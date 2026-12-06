@@ -16,7 +16,9 @@
 ;;;; step", each channel at most 1 apart). Then flat and Gouraud triangles in
 ;;;; the four blend modes: B+F and B-F on a flat source by the PICA's blend
 ;;;; (searched and proved when the presenter is built), the others refused
-;;;; and uploaded from the reference.
+;;;; and uploaded from the reference. Then the mask bit, the buffer's 1-bit
+;;;; alpha: forced, tested (the blend unit keeps a pixel whose alpha is set),
+;;;; both with B+F.
 
 (in-package :present)
 
@@ -99,5 +101,18 @@
   (compare (format nil "4 flat triangles, blend mode ~D" mode))
   (dotimes (k 4) (gp0 (logior #x32000000 (colour)) (vx) (colour) (vx) (colour) (vx)))
   (compare (format nil "4 Gouraud triangles, blend mode ~D" mode)))
-(format t "pcraster: 15 groups compared, ~D differ~%" *bad*)
+;; the mask bit (E6h): forced, then tested, then both with B+F
+(gp0 #xE1000000 #xE6000001)
+(dotimes (k 4) (gp0 (logior #x20000000 (colour)) (vx) (vx) (vx)))
+(compare "4 flat triangles, the mask bit forced")
+(gp0 #xE6000002)
+(dotimes (k 4) (gp0 (logior #x20000000 (colour)) (vx) (vx) (vx)))
+(compare "4 flat triangles, the mask bit tested")
+(dotimes (k 4) (gp0 (logior #x30000000 (colour)) (vx) (colour) (vx) (colour) (vx)))
+(compare "4 Gouraud triangles, the mask bit tested")
+(gp0 (logior #xE1000000 (ash 1 5)) #xE6000003)
+(dotimes (k 4) (gp0 (logior #x22000000 (colour)) (vx) (vx) (vx)))
+(compare "4 flat triangles, B+F, the mask bit forced and tested")
+(gp0 #xE1000000 #xE6000000)
+(format t "pcraster: 19 groups compared, ~D differ~%" *bad*)
 (pc-raster-summary)

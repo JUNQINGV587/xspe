@@ -18,3 +18,15 @@
   (dolist (flat '(t nil))
     (let ((r (pica-blend-match (apply #'ps1-guest (rest m)) :flat flat)))
       (format t "~A ~A: ~(~S~)~%" (first m) (if flat "flat" "smooth") (butlast r 2)))))
+
+;; the mask bit as the buffer's 1-bit alpha: a tested bit keeps the stored pixel (DM 1), a forced one is the
+;; source's alpha; the alpha channel's configuration matched the same way
+(dolist (m '(("tested" nil) ("tested, B+F" ("B+F" :s 0 128 :d))))
+  (dolist (flat '(t nil))
+    (let* ((base (if (second m) (apply #'ps1-guest (rest (second m))) '(ash s8 -3)))
+           (r (pica-blend-match `(if (= dm 1) d5 ,base) :flat flat)))
+      (format t "~A ~A: ~(~S~)~%" (first m) (if flat "flat" "smooth") (butlast r 2)))))
+(dolist (force '(0 1))
+  (dolist (test '(0 1))
+    (format t "alpha, forced ~D, tested ~D: ~(~S~)~%" force test
+            (pica-blend-alpha-match (if (= test 1) `(if (= dm 1) 1 ,force) force) :sa (* 255 force)))))

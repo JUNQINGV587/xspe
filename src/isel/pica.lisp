@@ -147,11 +147,13 @@
 ;;;      fields S8 D5 DM (FLAT: S8's low 3 bits 0 assumed)
 ;;;
 ;;; -> (:exact (:eq e :sf f :df g :kc k :ka a)) or (:none): no configuration is equal on the domain.
+;;; PICA-BLEND-ALPHA-MATCH is the same for the alpha channel: the stored bit (RGB5A1's A, the mask bit
+;;; of a guest that keeps one there) as an expression of DM, the constant's alpha the colour's KA.
 ;;; Nothing here is a table from a guest's modes to configurations: the presenter gives the guest's
 ;;; expression (src/present/pcraster.lisp) and refuses, by name, what has no configuration.
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(pica-blend-match))
+  (export '(pica-blend-match pica-blend-alpha-match))
 
   (defparameter *pica-blend-fields* '((s8 . 8) (d5 . 5) (dm . 1)))
 
@@ -159,7 +161,13 @@
     "a colour channel's stored result under the configuration: the blend of S8 over D5 as the buffer reads
      it, the destination alpha DM's, the source alpha SA; written back as 5 bits"
     (isa.pica::pica-c8to5-form
-     (isa.pica::pica-blend-form eq sf df 's8 (isa.pica::pica-c5to8-form 'd5) sa '(* 255 dm) kc ka 0)))
+     (isa.pica::pica-blend-form eq sf df 's8 (isa.pica::pica-c5to8-form 'd5) sa (isa.pica::pica-c1to8-form 'dm) kc ka 0)))
+
+  (defun pica-blend-alpha-host (eq sf df ka sa)
+    "the alpha channel's stored bit under the configuration: the blend of the source alpha SA over DM as the
+     buffer reads it, written back as 1 bit (the constant's alpha KA its factors' constant)"
+    (let ((da (isa.pica::pica-c1to8-form 'dm)))
+      (isa.pica::pica-c8to1-form (isa.pica::pica-blend-form eq sf df sa da sa da ka ka 1))))
 
   (defun pica-blend-domain (flat)
     (let ((out nil))
@@ -224,4 +232,19 @@
                           (when (eq (car r) :proved)
                             (return-from pica-blend-match
                               (list :exact (list :eq e :sf sf :df df :kc kc :ka ka) :tried tried))))))))))))
-        (list :none :tried tried)))))
+        (list :none :tried tried))))
+
+  (defun pica-blend-alpha-match (guest &key (sa 0) (ka 0))
+    "the alpha channel's configuration whose stored bit equals GUEST (an expression of DM), the source alpha
+     SA and the constant's alpha KA fixed -> (:exact (:eq e :sf f :df g)) or (:none)"
+    (let ((gfn (eval `(function (lambda (dm) (declare (ignorable dm)) ,guest))))
+          (hfn (eval `(function (lambda (dm eq sf df) (declare (ignorable dm eq sf df))
+                                  ,(pica-blend-alpha-host 'eq 'sf 'df ka sa))))))
+      (dotimes (e 5)
+        (dotimes (sf 15)
+          (dotimes (df 15)
+            (when (and (= (funcall hfn 0 e sf df) (funcall gfn 0)) (= (funcall hfn 1 e sf df) (funcall gfn 1))
+                       (eq (car (prove-same guest (pica-blend-alpha-host e sf df ka sa) :fields '((dm . 1))))
+                           :proved))
+              (return-from pica-blend-alpha-match (list :exact (list :eq e :sf sf :df df)))))))
+      (list :none))))

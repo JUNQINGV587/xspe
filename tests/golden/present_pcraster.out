@@ -14,10 +14,14 @@ fill: equal
 4 Gouraud triangles, blend mode 2: 29 pixels differ (0 one step), the first at 38,144: pica 35C0 ref 7FF4
 4 flat triangles, blend mode 3: 28 pixels differ (0 one step), the first at 31,147: pica 7FF4 ref 2E4C
 4 Gouraud triangles, blend mode 3: 9 pixels differ (0 one step), the first at 17,179: pica 0020 ref 2E4C
-pcraster: 15 groups compared, 12 differ
-present: raster drawn by the PICA: 40
+4 flat triangles, the mask bit forced: 10 pixels differ (0 one step), the first at 115,130: pica FA85 ref 7B57
+4 flat triangles, the mask bit tested: 10 pixels differ (0 one step), the first at 115,130: pica FA85 ref 6E87
+4 Gouraud triangles, the mask bit tested: 47 pixels differ (30 one step), the first at 247,18: pica 5B0D ref 2B96
+4 flat triangles, B+F, the mask bit forced and tested: 47 pixels differ (29 one step), the first at 247,18: pica 5B0D ref 2B96
+pcraster: 19 groups compared, 16 differ
+present: raster drawn by the PICA: 56
 present: raster the CPU side, cheaper by the cost models: 18
 present: raster refused: blended, and no PICA blend equals the combine equation on this source (searched and proved when the presenter was built): 24
-present: raster approx: an edge pixel may differ (the PICA's edge rule at pixel centres against the guest's spans): 40
-present: raster approx: Gouraud colours may differ by one 5-bit step (the PICA interpolates in floats, the guest in fixed point): 12
+present: raster approx: an edge pixel may differ (the PICA's edge rule at pixel centres against the guest's spans): 56
+present: raster approx: Gouraud colours may differ by one 5-bit step (the PICA interpolates in floats, the guest in fixed point): 16
 [exit 0]
