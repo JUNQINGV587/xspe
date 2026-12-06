@@ -13,7 +13,8 @@
 ;;;;
 ;;;; Here a transfer moves its words at once (the devices are always ready:
 ;;;; no DREQ is modelled but the MDEC's data in, below), and completes after one cycle per word (at least
-;;;; *DMA-MIN-CYCLES*): then CHCR.24 clears and, when DICR enables it
+;;;; *DMA-MIN-CYCLES*), the SPU's after the access time its Delay/Size register gives (bus.lisp,
+;;;; DMA-WORD-CYCLES): then CHCR.24 clears and, when DICR enables it
 ;;;; (bits 16+n and 23), flag 24+n sets; DICR.31 = bit 15 OR (bit 23 AND
 ;;;; flags), and its 0-to-1 transition raises IRQ3. MADR ends as the
 ;;;; manual says: unchanged in SyncMode 0, past the data in 1, the end
@@ -55,6 +56,9 @@
 (defun mdec-dma-read () 0)
 (defun spu-dma-write (w) (declare (type u32 w) (ignore w)) nil)
 (defun spu-dma-read () 0)
+;; the cycles a word of channel CH's transfer takes, TO-DEV 1 into the device (bus.lisp)
+(declaim (notinline dma-word-cycles))
+(defun dma-word-cycles (ch to-dev) (declare (type u8 ch to-dev) (ignore ch to-dev)) 1)
 
 (defun dicr-master ()
   (let ((d *dicr*))
@@ -243,7 +247,8 @@
   (when (dma-start-p ch)
     (setf (aref *dma-chcr* ch) (logand (aref *dma-chcr* ch) (lognot #x10000000)))
     (setq *dma-partial* 0)
-    (let* ((burst (dma-burst-p ch)) (n (dma-run ch)) (cycles (max *dma-min-cycles* n)))
+    (let* ((burst (dma-burst-p ch)) (n (dma-run ch))
+           (cycles (max *dma-min-cycles* (* n (dma-word-cycles ch (if (logbitp 0 (aref *dma-chcr* ch)) 1 0))))))
       (declare (type u64 n cycles))
       (if (= *dma-partial* 1)
           nil                                         ; still busy: on at the MDEC's next command

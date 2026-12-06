@@ -233,6 +233,22 @@
   (bus-store8 #x1F801800 1) (bus-store8 #x1F801803 #x1F) (bus-store8 #x1F801800 0)
   (setq *disc-open* 0 *cd-state* 0 *cd-mode* 0 *cd-motor* 1 *cd-next-sector* ev-never *cd-npend* 0 *cd-if* 0)
   (sched-at ev-cdrom ev-never)
+  ;; ---- DMA4 into the SPU takes the access time of the SPU's Delay/Size register ([PSXSPX] "Memory Control"): 15
+  ;; cycles a word with the BIOS's 200931E1h and COM_DELAY 00031125h, so 100h words in blocks of 10h end 3840 cycles
+  ;; on; an 8-bit bus with the write delay's field at 3 (00000003h), a first access of 7 and three of 6: 25 a word
+  (mips-bus-write32 #x1F8010F0 (logior (mips-bus-read32 #x1F8010F0) #x80000))   ; DPCR: DMA4 on
+  (dolist (c (list (list #x200931E1 3840) (list #x00000003 6400)))
+    (destructuring-bind (delay end) c
+      (mips-bus-write32 #x1F801014 delay) (mips-bus-write32 #x1F801020 #x00031125)
+      (mips-bus-write32 #x1F8010C0 #x10000)       ; MADR
+      (mips-bus-write32 #x1F8010C4 #x00100010)    ; BCR: 10h blocks of 10h words
+      (mips-bus-write32 #x1F8010C8 #x01000201)    ; CHCR: into the device, SyncMode 1, start
+      (advance (- end 1))
+      (let ((busy (bit-at (mips-bus-read32 #x1F8010C8) 24)))
+        (advance 1)
+        (say-hex (format nil "DMA4 into the SPU, 100h words, Delay/Size ~8,'0X: busy 1 cycle before ~X, then done"
+                         delay end)
+                 (list busy (bit-at (mips-bus-read32 #x1F8010C8) 24))))))
   ;; ---- DMA0 into the MDEC follows its data-in request ([PSXSPX] "MDEC Status Register", DREQ0): a count of 0
   ;; blocks (10000h) moves the command's parameters and stops there, busy, until the next command
   (mips-bus-write32 #x1F801824 #x80000000)

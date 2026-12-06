@@ -48,6 +48,37 @@
 (defparameter *ram-size* #x00000B88)
 (defparameter *cache-ctl* 0)
 
+(defun dev-word-cycles (delay com to-dev)
+  "the cycles a DMA takes to move a 32-bit word through a device whose Delay/Size register is DELAY, COM_DELAY COM
+   ([PSXSPX] \"Memory Control\"): its access time is DELAY's bits 24-27 when bit 29 selects them for DMA, else the
+   write (TO-DEV 1) or the read delay, each one more than its field; the first and the sequential access come from
+   1F801020h's formula, and a word is the first and then one sequential access on a 16-bit bus (bit 12, or the
+   32-bit one of bit 30: none), three on an 8-bit one"
+  (declare (type u32 delay com) (type u8 to-dev))
+  (let ((at (+ 1 (cond ((logbitp 29 delay) (bit-field delay 24 4))
+                       ((= to-dev 1) (bit-field delay 0 4))
+                       (t (bit-field delay 4 4)))))
+        (first 0) (seq 0) (least 0))
+    (declare (type s32 at first seq least))
+    (when (logbitp 8 delay)                       ; recovery: COM0
+      (setq first (+ first (bit-field com 0 4) -1) seq (+ seq (bit-field com 0 4) -1)))
+    (when (logbitp 10 delay)                      ; floating: COM2
+      (setq first (+ first (bit-field com 8 4)) seq (+ seq (bit-field com 8 4))))
+    (when (logbitp 11 delay)                      ; pre-strobe: COM3
+      (setq least (bit-field com 12 4)))
+    (when (< first 6) (setq first (+ first 1)))
+    (setq first (+ first at 2) seq (+ seq at 2))
+    (when (< first (+ least 6)) (setq first (+ least 6)))
+    (when (< seq (+ least 2)) (setq seq (+ least 2)))
+    (+ first (* seq (cond ((logbitp 30 delay) 0) ((logbitp 12 delay) 1) (t 3))))))
+
+(defun dma-word-cycles (ch to-dev)
+  "the cycles a word of channel CH's transfer takes: the SPU's (DEV4, 1F801014h) by its access time; [PSXSPX]
+   \"DMA Transfer Rates\" gives it 4 and doubts it, and a console moves 100h words in more than 666h cycles
+   ([PS1TESTS] spu/memory-transfer, testDMAWriteTiming); every other channel one"
+  (declare (type u8 ch to-dev))
+  (if (= ch 4) (dev-word-cycles (aref *memctl* 5) (aref *memctl* 8) to-dev) 1))
+
 (defun bus-error ()
   "a bus error on a data access of the CPU"
   (setf (mips-exc *cpu*) +exc-dbe+)

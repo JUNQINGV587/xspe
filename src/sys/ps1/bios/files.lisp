@@ -356,6 +356,11 @@
 
 (defun bios-hardware ()
   "the hardware as the BIOS leaves it before the boot program runs"
+  ;; [PSXSPX] "Memory Control": the devices' bases and Delay/Size, and COM_DELAY, as the BIOS sets them
+  (io-write32 #x1F801000 #x1F000000) (io-write32 #x1F801004 #x1F802000)
+  (io-write32 #x1F801008 #x0013243F) (io-write32 #x1F80100C #x00003022) (io-write32 #x1F801010 #x0013243F)
+  (io-write32 #x1F801014 #x200931E1) (io-write32 #x1F801018 #x00020843) (io-write32 #x1F80101C #x00070777)
+  (io-write32 #x1F801020 #x00031125)
   (io-write32 #x1F801060 #x00000B88)
   (io-write32 #x1F801814 0)
   (io-write32 #x1F801814 #x03000000)
