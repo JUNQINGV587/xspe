@@ -53,16 +53,19 @@
                        (list zero-other sub-local mselect reverse add invert)))
          ,(isa.voodoo::vd-combine-expr)))))
 
-(defun vd-config-eval (config in)
-  "the colour unit under CONFIG on the guest inputs IN (a list in *VD-GUEST-INPUTS*'s order)"
+(defun vd-config-evaluator (config)
+  "the colour unit under CONFIG as a function of the guest inputs IN (a list in *VD-GUEST-INPUTS*'s
+   order); CONFIG's fields and its sources' places in IN are read once, not at each input"
   (destructuring-bind (&key rgbselect aselect localselect alocalselect zero-other sub-local mselect reverse add invert
                             (shade-scale 1))
       config
-    (let ((src (mapcar (lambda (s) (if (symbolp s) (nth (position s *vd-guest-inputs*) in)
-                                       (min 255 (* 2 (nth (position 'sh *vd-guest-inputs*) in)))))
-                       (vd-config-sources rgbselect aselect localselect alocalselect shade-scale))))
-      (isa.voodoo::vd-combine (first src) (second src) (third src) (fourth src) (fifth src) (sixth src)
-                              zero-other sub-local mselect reverse add invert))))
+    (let ((places (mapcar (lambda (s) (if (symbolp s) (position s *vd-guest-inputs*) :doubled-shade))
+                          (vd-config-sources rgbselect aselect localselect alocalselect shade-scale)))
+          (sh (position 'sh *vd-guest-inputs*)))
+      (lambda (in)
+        (let ((src (mapcar (lambda (k) (if (eq k :doubled-shade) (min 255 (* 2 (nth sh in))) (nth k in))) places)))
+          (isa.voodoo::vd-combine (first src) (second src) (third src) (fourth src) (fifth src) (sixth src)
+                                  zero-other sub-local mselect reverse add invert))))))
 
 (defun vd-guest-eval (expr in &optional (names *vd-guest-inputs*))
   "the guest's EXPR on the inputs IN, named NAMES"
@@ -117,9 +120,12 @@
          (fields (mapcar (lambda (s) (cons s 8)) *vd-guest-inputs*))
          (best nil) (best-err nil) (tried 0) (candidates 0))
     (dolist (c (vd-configs mselects))
-      (let ((err 0))
+      (let ((err 0) (ev (vd-config-evaluator c)))
+        ;; a configuration whose error already reaches the best one's is neither a candidate nor the
+        ;; best: its other samples change nothing
         (loop for in in ins for w in want
-              do (setq err (max err (abs (- (vd-config-eval c in) w)))))
+              until (and best-err (> err 0) (>= err best-err))
+              do (setq err (max err (abs (- (funcall ev in) w)))))
         (when (= err 0)
           (incf candidates) (incf tried)
           (let ((r (prove-same guest (vd-config-expr c) :fields fields)))
