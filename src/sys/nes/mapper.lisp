@@ -27,8 +27,8 @@
 ;;;;   low for 3 CPU cycles (PPU-BUS): at 0 or after a reload it takes the latch,
 ;;;;   else it counts down, and at 0 with the IRQ on it asserts the IRQ.
 ;;;;
-;;;; PRG RAM's size is cart.lisp's. Power on fixes MMC1's last bank at $C000 and
-;;;; leaves MMC3's PRG RAM on.
+;;;; PRG RAM's size is the header's (cart.lisp). Power on fixes MMC1's last bank at
+;;;; $C000 and leaves MMC3's PRG RAM on.
 (in-package :sys.nes)
 
 (declaim (type (simple-array u32 (4)) *prg-map*) (type (simple-array u32 (8)) *chr-map* *mmc3-r*)

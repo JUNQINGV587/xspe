@@ -85,5 +85,8 @@ MMC3: the first clock takes the latch, 2: ok
 MMC3: A12 low for 16 master clocks is no clock: ok
 MMC3: two clocks more: 0, and the IRQ: ok
 MMC3: $E000 turns the IRQ off and drops it: ok
+iNES: byte 8 = 0 means 8 KiB of PRG RAM: ok
+NES 2.0: byte 10 = 0, no PRG RAM: ok
+NES 2.0: byte 10 = $70, 8 KiB of battery RAM: ok
 0 wrong
 [exit 0]

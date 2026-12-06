@@ -5,9 +5,11 @@
 ;;;; header ("NES" $1A; PRG ROM in 16 KiB units, CHR ROM in 8 KiB units; flags 6:
 ;;;; bit 0 the nametables' wiring, 1 a battery, 2 a 512-byte trainer, 3 four
 ;;;; screens, 4-7 the mapper's low nibble; flags 7: 4-7 its high nibble, 2-3
-;;;; $08 for NES 2.0, whose extra bits this reads as zero), the trainer, PRG ROM,
-;;;; CHR ROM (none: 8 KiB of CHR RAM). MMC1 and MMC3 boards get 8 KiB of PRG RAM,
-;;;; NROM only with a battery (Family BASIC's board).
+;;;; $08 for NES 2.0; byte 8 iNES's PRG RAM in 8 KiB units, 0 meaning 8 KiB; byte
+;;;; 10 NES 2.0's PRG RAM and battery RAM, 64 << n bytes each; NES 2.0's other bits
+;;;; this reads as zero), the trainer, PRG ROM, CHR ROM (none: 8 KiB of CHR RAM).
+;;;; So an iNES image has PRG RAM at $6000 whatever its mapper, as the format
+;;;; says and AccuracyCoin's notes allow; a NES 2.0 one has what its header gives.
 ;;;;
 ;;;; The mappers 0 to 4 (NROM, MMC1, UxROM, CNROM, MMC3) are mapper.lisp's; an
 ;;;; image with another is refused by its number.
@@ -43,6 +45,18 @@
   (declare (type u16 m))
   (host-write-string (case m (1 "(MMC1) ") (2 "(UxROM) ") (3 "(CNROM) ") (4 "(MMC3) ") (7 "(AxROM) ") (t "")))
   nil)
+
+(defun prg-ram-bytes (head)
+  "PRG RAM's size from the iNES header at HEAD: NES 2.0's byte 10 (64 << n bytes of RAM, low nibble, and of
+   battery RAM, high nibble; 0 none), else iNES's byte 8 in 8 KiB units, 0 meaning 8 KiB; at most 32 KiB"
+  (declare (type u32 head))
+  (let ((b8 (mem-read 8 (+ head 8))) (b10 (mem-read 8 (+ head 10))))
+    (declare (type u8 b8 b10))
+    (min 32768
+         (if (= (logand (mem-read 8 (+ head 7)) #x0C) #x08)
+             (+ (if (= (logand b10 15) 0) 0 (ash 64 (logand b10 15)))
+                (if (= (ash b10 -4) 0) 0 (ash 64 (ash b10 -4))))
+             (* (max b8 1) 8192)))))
 
 (defun cart-load (i)
   "the image named by command-line argument I -> 0, or an error (said): not an iNES image, too large, or a mapper
@@ -83,7 +97,7 @@
                        (host-file-close h)
                        (setq *prg-size* prg *chr-size* (if (= chr 0) 8192 chr) *chr-ram* (if (= chr 0) 1 0)
                              *mapper* m *mirror* (if (logbitp 3 f6) 2 (logand f6 1)) *battery* (bit-at f6 1)
-                             *prg-ram-size* (if (or (= m 1) (= m 4) (= (bit-at f6 1) 1)) 8192 0)
+                             *prg-ram-size* (prg-ram-bytes head)
                              *cart-name* (path-name-start name len)
                              *cart-name-len* (- len (- (path-name-start name len) name)))
                        0))))))))

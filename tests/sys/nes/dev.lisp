@@ -426,4 +426,13 @@
 (wr #xE000 0)
 (check "MMC3: $E000 turns the IRQ off and drops it" (logand *irq-sources* +irq-mapper+) 0)
 
+;; PRG RAM from the header [NESDEV INES, NES 2.0]
+(let ((h (stage-alloc 16)))
+  (dotimes (k 16) (mem-write 8 (+ h k) 0))
+  (check "iNES: byte 8 = 0 means 8 KiB of PRG RAM" (prg-ram-bytes h) 8192)
+  (mem-write 8 (+ h 7) #x08)
+  (check "NES 2.0: byte 10 = 0, no PRG RAM" (prg-ram-bytes h) 0)
+  (mem-write 8 (+ h 10) #x70)
+  (check "NES 2.0: byte 10 = $70, 8 KiB of battery RAM" (prg-ram-bytes h) 8192))
+
 (format t "~D wrong~%" *fails*)
