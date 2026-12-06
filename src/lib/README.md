@@ -20,6 +20,8 @@ uses it and adds what is its own.
 | `elf.lisp` | ELF64 headers, program headers, `elf-check` (for a machine), PT_LOAD segments |
 | `jclass.lisp` | Java class files ([JVMS21] chapter 4): the version, the constant pool, fields, methods and their `Code` attributes, indexed in guest memory; the `StackMapTable` located, not read or trusted (no verifier) |
 | `iso.lisp` | ISO 9660: the volume, directories, multi-extent files, lookup by path, the Joliet tree for a machine that asks for it; `iso-read`, which a machine with encrypted discs defines again |
+| `loopnet.lisp` | a console's network with none: 32 sockets that reach the console itself alone (127.0.0.0/8), streams (a connect made at once into the listener's backlog) and datagrams, in rings of 64 KiB in the staging area; Linux's error numbers, a machine's service laying its own call and numbers over it |
 
 Tests: `tests/sys/ps3/loader/*.lisp` (through the PS3 loader), `hle_nid`
-(SHA-1), `hle_pngdec` and `lower_png` (PNG), `jvm_clsread` (Java class files).
+(SHA-1), `hle_pngdec` and `lower_png` (PNG), `jvm_clsread` (Java class files), `lib_loopnet` and
+`lower_lib_loopnet` (the loopback network, `tests/lib/loopnet.lisp`).

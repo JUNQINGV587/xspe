@@ -1,0 +1,83 @@
+stream server 00000000
+stream client 00000001
+bind 127.0.0.1:0 00000000
+its port 0000C000
+its address 7F000001
+listen 00000000
+poll the listener before a connect 00000000
+accept before a connect FFFFFFFF error 0B
+connect 00000000
+poll the listener 00000001
+connect again FFFFFFFF error 6A
+accept 00000002
+the client's port, as accept gives it 0000C001
+the client's own port 0000C001
+recv before a send FFFFFFFF error 0B
+send 5 00000005
+peek 3 00000003
+recv 16 00000005
+the bytes 00000001
+send back 5 00000005
+the client's recv 00000005
+the bytes back 00000001
+send 70000 00010000
+send 1 more FFFFFFFF error 0B
+poll the client 00000000
+recv 65536 00010000
+the 64 KiB 00000001
+send 3 00000003
+close the client 00000000
+poll the server's end 00000005
+recv what was left 00000003
+recv at the end 00000000
+send to a closed end FFFFFFFF error 20
+close the server's end 00000000
+connect a 00000000
+connect b 00000000
+connect c, the backlog of 2 full FFFFFFFF error 6F
+close the listener 00000000
+a's recv FFFFFFFF error 68
+a's recv after 00000000
+connect c, no one listening FFFFFFFF error 6F
+bind a 00000000
+bind b 00000000
+b's address, any 00000000
+recv before a send FFFFFFFF error 0B
+send 5 to a 00000005
+send 7 to a 00000007
+recv 3 of the 5 00000003
+from 7F000001
+from b 00000001
+recv the 7 00000007
+the bytes 00000001
+recv when none waits FFFFFFFF error 0B
+send with no address, not connected FFFFFFFF error 59
+connect a to b 00000000
+send with no address 00000004
+b's recv 00000004
+send from c to a, connected to b 00000002
+a's recv, c's dropped FFFFFFFF error 0B
+send past 65507 FFFFFFFF error 5A
+send to an address the console has not FFFFFFFF error 65
+send to a port nothing holds 00000002
+bind a again FFFFFFFF error 16
+bind to b's port FFFFFFFF error 62
+bind to an address the console has not FFFFFFFF error 63
+a stream may take b's port 00000000
+listen on datagrams FFFFFFFF error 5F
+accept on a socket that does not listen FFFFFFFF error 16
+connect a stream to an address the console has not FFFFFFFF error 65
+recv on a stream not connected FFFFFFFF error 6B
+send on a stream not connected FFFFFFFF error 6B
+shutdown a stream not connected FFFFFFFF error 6B
+shutdown the client's sending 00000000
+the client's send FFFFFFFF error 20
+the server's recv 00000000
+the server's send still goes 00000002
+the client's recv 00000002
+shutdown with how 3 FFFFFFFF error 16
+getpeername 00000000
+the peer's address 7F000001
+sockets opened of 33 00000020
+the 33rd FFFFFFFF error 18
+changes counted 00000020

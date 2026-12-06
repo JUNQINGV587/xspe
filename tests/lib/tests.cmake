@@ -12,3 +12,8 @@ if(TARGET FFmpeg::avcodec)
     target_link_libraries(media_ffmpeg PRIVATE FFmpeg::avcodec FFmpeg::swscale)
     add_test(NAME media_ffmpeg COMMAND media_ffmpeg)
 endif()
+# The loopback network (src/lib/loopnet.lisp): streams and datagrams on 127.0.0.1, the ring's limit, a close, a
+# shutdown, a full backlog and each refusal, evaluated and lowered (both print the same).
+set(lib_loopnet ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/loopnet.lisp)
+xspe_eval_test(lib_loopnet ${lib_loopnet} ${CMAKE_CURRENT_LIST_DIR}/run.lisp)
+xspe_lower_run(lower_lib_loopnet lib_loopnet ${lib_loopnet})

@@ -54,6 +54,12 @@
     #:jclass-f-desc #:jclass-f-const #:jclass-method-size #:jclass-m-access #:jclass-m-name #:jclass-m-desc
     #:jclass-m-hascode #:jclass-m-maxstack #:jclass-m-maxlocals #:jclass-m-codelen #:jclass-m-code #:jclass-m-nxtab
     #:jclass-m-xtab #:jclass-m-smt #:jclass-m-smtlen
+    ;; the loopback network (loopnet.lisp)
+    #:+loopnet-sockets+ #:+loopnet-stream+ #:+loopnet-dgram+ #:+loopnet-fail+ #:+loopnet-loopback+
+    #:*loopnet-error* #:*loopnet-addr* #:*loopnet-port* #:*loopnet-changes* #:loopnet-reset #:loopnet-socket-p
+    #:loopnet-type #:loopnet-open #:loopnet-bind #:loopnet-name #:loopnet-peer-name #:loopnet-listen
+    #:loopnet-connect #:loopnet-accept #:loopnet-send #:loopnet-recv #:loopnet-shutdown #:loopnet-close
+    #:loopnet-poll
     ;; ISO 9660 (iso.lisp)
     #:iso-sector #:*iso-raw-size* #:*iso-raw-skip* #:*iso-handle* #:*iso-sectors* #:*iso-buf* #:*iso-root-lba* #:*iso-root-size*
     #:*iso-joliet-wanted* #:*iso-joliet*
