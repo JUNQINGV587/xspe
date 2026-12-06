@@ -32,21 +32,6 @@
              (setq a (+ a 8)))
     h))
 
-;; the recompiler's counts, in a build that has it (src/rec, docs/rec.md), as the Vita's main.lisp says them:
-;; a block's run is counted in the host thread's counters, which REC-RAN and REC-RAN-NATIVE read
-(defmacro rec-say-summary ()
-  (let ((p (find-package :rec)))
-    (when (and p (find-symbol "REC-RAN" p))
-      (flet ((s (n) (find-symbol n p)))
-        `(progn
-           (say 1 "run: blocks " (udec ,(s "*REC-BLOCKS*")) ", entered " (udec ,(s "*REC-ENTERED*"))
-                ", native " (udec ,(s "*REC-NATIVE*")) ", interpreted " (udec ,(s "*REC-FALLBACK*")))
-           (say 1 "run: instructions in blocks " (udec (,(s "REC-RAN"))) ", native " (udec (,(s "REC-RAN-NATIVE")))))))))
-
-(defmacro rec-reset-if-any ()
-  (let ((p (find-package :rec)))
-    (when (and p (find-symbol "REC-RESET" p)) `(,(find-symbol "REC-RESET" p)))))
-
 (define-state :packages (:sys.ctr))
 
 (defun apply-options () (setq *fmt-verbose* (min *opt-log* 3)))

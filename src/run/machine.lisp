@@ -636,6 +636,23 @@
 
 ;;; ---- for the machines' summaries ---------------------------------------------------------------
 
+;; a machine whose guest has a recompiler (src/rec, docs/rec.md): its counts for the summary, and its blocks dropped
+;; (a state loaded, the guest's code changed). Each expands where the machine uses it, after src/rec: to nothing
+;; in a build without it. A block's run is counted in the host thread's counters, which REC-RAN and
+;; REC-RAN-NATIVE read.
+(defmacro rec-say-summary ()
+  (let ((p (find-package :rec)))
+    (when (and p (find-symbol "REC-RAN" p))
+      (flet ((s (n) (find-symbol n p)))
+        `(progn
+           (say 1 "run: blocks " (udec ,(s "*REC-BLOCKS*")) ", entered " (udec ,(s "*REC-ENTERED*"))
+                ", native " (udec ,(s "*REC-NATIVE*")) ", interpreted " (udec ,(s "*REC-FALLBACK*")))
+           (say 1 "run: instructions in blocks " (udec (,(s "REC-RAN"))) ", native " (udec (,(s "REC-RAN-NATIVE")))))))))
+
+(defmacro rec-reset-if-any ()
+  (let ((p (find-package :rec)))
+    (when (and p (find-symbol "REC-RESET" p)) `(,(find-symbol "REC-RESET" p)))))
+
 (defun ratio100 (n d)
   "N / D with two decimals, as hundredths"
   (declare (type u64 n d))
