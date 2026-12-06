@@ -565,6 +565,12 @@
                                   (consp (fourth c)) (eq (car (second c)) '<) (eq (car (fourth c)) '>)
                                   (equal (cdr (second c)) (cdr (fourth c))))))
                       (cons '= (cdr (second (second x)))))
+                     ;; a field of 0, wherever it lies (a seed's field folded, read at a lane's place)
+                     ((and (member (car x) '(bit-field bit-at)) (eql (second x) 0)) 0)
+                     ;; a choice on two integers compared: its outcome
+                     ((and (eq (car x) 'if) (= (length x) 4) (consp (second x)) (member (car (second x)) '(= /=))
+                           (= (length (second x)) 3) (integerp (second (second x))) (integerp (third (second x))))
+                      (if (eq (= (second (second x)) (third (second x))) (eq (car (second x)) '=)) (third x) (fourth x)))
                      ;; 0 added
                      ((and (eq (car x) '+) (member 0 (cdr x)))
                       (let ((terms (remove 0 (cdr x))))
