@@ -1,4 +1,4 @@
-summary: passed=72 failed=0 skipped=11 crashed=0
+summary: passed=97 failed=0 skipped=14 crashed=0
 skip clocks: clock_gettime(CLOCK_MONOTONIC) never goes back over 20000 reads (unavailable)
 skip clocks: clock_gettime(CLOCK_MONOTONIC) moves by a step no document gives yet (unavailable)
 skip clocks: root counter 1's reset at each blank comes at a rate no document gives yet, timed by root counter 2 at an 8th of the CPU clock (unreferenced)
@@ -10,3 +10,6 @@ skip clocks: nanosleep of 1 ms never ends early and ends within 2 ms of it, time
 skip clocks: nanosleep of 5 ms never ends early and ends within 2 ms of it, timed by root counter 2 at an 8th of the CPU clock (unavailable)
 skip clocks: nanosleep of 20 ms never ends early and ends within 2 ms of it, timed by root counter 2 at an 8th of the CPU clock (unavailable)
 skip clocks: time() moves one second at a time, as root counter 2 at an 8th of the CPU clock's seconds go (unavailable)
+skip ps1cycles: a load from I_STAT, an I/O port, costs what no document gives yet (unreferenced)
+skip ps1cycles: sixteen stores in a row to RAM, more than the write queue holds, cost what no document gives yet (unreferenced)
+skip ps1cycles: a load from RAM with 6 instructions that do not need its value before one that does: whether they wait for it, which no docume (unreferenced)

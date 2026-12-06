@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The Amberlith releases the amberlith_* tests boot (tests/amberlith/tests.cmake). The disc tests:
-# scarletnx/amberlith's v1.7.0, at commit a89fc02, which carries each image with its .sha256, its files
+# scarletnx/amberlith's v1.22.0, at commit ad29b47, which carries each image with its .sha256, its files
 # named by the version alone. Each test holds the image it is given to these, a file's name then its
 # sha256; the PS1's release file is a zip of its CUE and its BIN, which the test takes unpacked.
-set(XSPE_AMBERLITH_RELEASE "https://github.com/scarletnx/amberlith/releases/tag/v1.7.0")
-# amberlith-ps1-disc-1.7.0.zip, 6c37afbe7863524a5a1e70bb4839fd1858db00666941fd4b8a340c332d9c5878
+set(XSPE_AMBERLITH_RELEASE "https://github.com/scarletnx/amberlith/releases/tag/v1.22.0")
+# amberlith-ps1-disc-1.22.0.zip, d72edd85e5bc3e8960857262928d21aa9f4ab09c14f8fc9e225e044312e7228c
 set(XSPE_AMBERLITH_PS1 "amberlith.cue=2addde44bee6857e768af3817500b27a5d247359c8a86cb1a15c68541833fd33"
-    "amberlith.bin=7b0a60d67a702d7f09588cbaa1c017add6007f9df85aa4c87f8e701734295f7b")
-set(XSPE_AMBERLITH_PS2 "amberlith-ps2-1.7.0.iso=16733d6a46f1d74751b5874ce7de2c85575b9c7a76f2e7670ab99dc159f51459")
-set(XSPE_AMBERLITH_PS3 "amberlith-ps3-1.7.0.iso=8c5ccdfe56b45a79aa81826c776db17ec65497e9c0b8fa9d5d47ab43e00240e4")
+    "amberlith.bin=f804200e158b79af505ce0cdcdcd4c84838312abd3e95000475ac75eaa595137")
+set(XSPE_AMBERLITH_PS2 "amberlith-ps2-1.22.0.iso=cd1952b970d1cf5d6b825ff3a6f769dc26460f799d351b3d0bcd878d35a73885")
+set(XSPE_AMBERLITH_PS3 "amberlith-ps3-1.22.0.iso=71a9007bf55d30a77f9a685c0df0a407f2ca6dfeb3c30f49dd73d300fcb35c22")
+# The Vita's VPK stays at the release v1.7.0, which carries it with its .sha256.
+set(XSPE_AMBERLITH_VITA_RELEASE "https://github.com/scarletnx/amberlith/releases/tag/v1.7.0")
 set(XSPE_AMBERLITH_VPK "amberlith-1.7.0.vpk=68ff29241d2ea7a8918f3aa9c3234bebf8fef3cc818a0e1b9204188a28809b2a")
 # Where amberlith_ps3_disc cuts the PS3's run: its 720th case, "wimsy: level 2 as asked passes near and far,
 # ...", one of the judge's Wimsy references, ends after 40 and before 50 billion instructions, and the 721st

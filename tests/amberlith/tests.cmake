@@ -109,7 +109,7 @@ elseif(XSPE_MACHINE STREQUAL "ounce")
     endif()
 elseif(XSPE_MACHINE STREQUAL "vita")
     xspe_test_input(XSPE_TEST_AMBERLITH_VPK FILEPATH
-        "Amberlith's VPK, amberlith-1.7.0.vpk from ${XSPE_AMBERLITH_RELEASE}" amberlith_vita_vpk)
+        "Amberlith's VPK, amberlith-1.7.0.vpk from ${XSPE_AMBERLITH_VITA_RELEASE}" amberlith_vita_vpk)
     if(TARGET ${XSPE_PREFIX} AND XSPE_TEST_AMBERLITH_VPK_GIVEN)
         amberlith_card_test(amberlith_vita_vpk ${XSPE_TEST_AMBERLITH_VPK} "${XSPE_AMBERLITH_VPK}" -DCARD=vita/ux0/data
             -DGPU=1 -DFRAMES=1000000 -DINSNS=${XSPE_AMBERLITH_VITA_INSNS} -DTIMEOUT=600
