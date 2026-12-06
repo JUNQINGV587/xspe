@@ -33,10 +33,11 @@
 ;;;; instruction.
 ;;;;
 ;;;; The instruction word is read ahead from the memory (M6502-PEEK) and
-;;;; not through the bus's read cycles, which the instruction makes itself:
-;;;; a program that runs from an I/O register whose reads have effects
-;;;; would see its operand bytes read twice there (the word's read is
-;;;; PEEK, the machine's side-effect-free read: bus.lisp). Named in README.md.
+;;;; not through the bus's read cycles, which the instruction makes itself;
+;;;; the word's read is PEEK, the machine's side-effect-free read (bus.lisp).
+;;;; Its opcode picks the instruction; on a machine's bus the operand bytes
+;;;; are the ones its fetch cycles read (defop.lisp M6502-FETCH-FIELDS), so
+;;;; one that changed between the two counts as the bus gave it.
 
 (in-package :isa.m6502)
 

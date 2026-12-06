@@ -117,6 +117,30 @@
                             features))
                    (m6502-models)))
 
+  ;; on a machine's bus (bus.lisp) the operand fields are the bytes the fetch cycles read, not the instruction word
+  ;; the step read ahead (exec.lisp): each (fetch K) of FORM becomes its read cycle, whose byte goes into the field
+  ;; that byte K holds in MODE (addr's low byte, then its high one; imm, zp or rel; BBR's zp, then rel). So a byte
+  ;; that changes between the read ahead and its cycle is the one taken: JSR's high byte read after its pushes, an
+  ;; instruction run from an I/O register or from a data bus a DMA changed [ACCURACYCOIN "JSR Edge Cases", "APU
+  ;; Register Activation"]. Without a bus FORM stays as it is: the fields are the word's
+  (defun m6502-fetch-fields (mode form)
+    (let ((byte1 (case mode
+                   (:imm 'imm) ((:zp :zpx :zpy :indx :indy :zpi :zprel) 'zp) (:rel 'rel)
+                   ((:abs :absx :absy :ind :absxi) 'addr) (t nil))))
+      (labels ((read-into (k)
+                 (let ((b `(bus-rd (+ (insn-pc) ,k))))
+                   (cond ((and (= k 1) (eq byte1 'addr)) `(progn (setq addr (logior (logand addr #xFF00) ,b)) nil))
+                         ((and (= k 2) (eq byte1 'addr)) `(progn (setq addr (logior (logand addr #xFF) (ash ,b 8))) nil))
+                         ((and (= k 1) byte1) `(progn (setq ,byte1 ,b) nil))
+                         ((and (= k 2) (eq mode :zprel)) `(progn (setq rel ,b) nil))
+                         (t `(fetch ,k)))))
+               (walk (f)
+                 (cond ((and (consp f) (eq (car f) 'fetch) (integerp (second f)) (null (cddr f)))
+                        (read-into (second f)))
+                       ((consp f) (cons (walk (car f)) (walk (cdr f))))
+                       (t f))))
+        (if *m6502-bus* (walk form) form))))
+
   ;; the body of an entry: the mode's cycles and the access's around BODY
   (defun m6502-operand-form (mode access body)
     (flet ((with-ea (ea-form)
@@ -200,7 +224,7 @@
                      ,(m6502-encoding mode opcode (m6502-model-prop m :insn-bits))
                      (:asm ,(string-downcase (symbol-name mnemonic)) ,mode ,@(m6502-mode-operands mode))
                      (:doc ,doc)
-                     ,(m6502-operand-form mode access (subst mode 'this-mode body)))
+                     ,(m6502-fetch-fields mode (m6502-operand-form mode access (subst mode 'this-mode body))))
                   forms)))))
     `(progn
        (eval-when (:compile-toplevel :load-toplevel :execute)

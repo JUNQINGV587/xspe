@@ -435,6 +435,21 @@
   (mem-write 8 (+ h 10) #x70)
   (check "NES 2.0: byte 10 = $70, 8 KiB of battery RAM" (prg-ram-bytes h) 8192))
 
+;;; ---- the 2A03 on the bus: its operand bytes are the ones its fetch cycles read -------------------------------
+
+(defun cpu-at (pc sp)
+  "the CPU about to run the instruction at PC, its stack pointer SP, no interrupt pending"
+  (setf (m6502-pc *cpu*) pc (m6502-npc *cpu*) pc (m6502-rst *cpu*) 0 (m6502-ipoll *cpu*) 0 (m6502-nmi *cpu*) 0
+        (m6502-halt *cpu*) +halt-run+ (m6502-s *cpu*) sp))
+
+;; JSR $1234 at $01F0 with S at $F3: its second push ($F2, the return address's low byte) lands on its own operand's
+;; high byte at $01F2, which its last cycle reads: the jump goes to $F234 [ACCURACYCOIN JSR Edge Cases]
+(fresh)
+(wr #x01F0 #x20) (wr #x01F1 #x34) (wr #x01F2 #x12)
+(cpu-at #x01F0 #xF3)
+(isa.m6502::rp2a03-step *cpu*)
+(check "JSR: its operand's high byte read after the push that overwrote it: $F234" (m6502-pc *cpu*) #xF234)
+
 ;;; ---- PAL: the 2A07 and the 2C07 [NESDEV "Clock rate", "PPU frame timing", "APU"] ----------------------------
 
 (tv-set 2)

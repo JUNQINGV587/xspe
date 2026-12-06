@@ -13,9 +13,11 @@
 ;;;;   (bus-wr a v)      a write cycle
 ;;;;   (bus-rd-late a)   a read cycle that does not poll the interrupt lines
 ;;;;                     (a taken branch's third cycle, [64DOC] "branch")
-;;;;   (fetch k)         the read of instruction byte K (at pc + K): its value
-;;;;                     is the instruction word's (the step read the word
-;;;;                     ahead: exec.lisp), the cycle is the bus's
+;;;;   (fetch k)         the read of instruction byte K (at pc + K): without a
+;;;;                     bus its value is the instruction word's (the step
+;;;;                     read the word ahead: exec.lisp); on a machine's bus
+;;;;                     the byte read goes into the operand field
+;;;;                     (defop.lisp M6502-FETCH-FIELDS)
 ;;;;   (push-byte v)     a stack write at $0100 + S, then S - 1
 ;;;;   (pull-byte)       S + 1, then a stack read
 ;;;;   (stack-rd)        a read at $0100 + S that moves nothing
@@ -107,7 +109,7 @@
 (defmacro io ()
   `(progn (tick) ,@(and *m6502-bus* '((m6502-bus-idle))) nil))
 
-;; instruction byte K's read cycle: its value is the word's (fields)
+;; instruction byte K's read cycle: its value is the word's (fields); on a bus DEFOP makes it set the field
 (defmacro fetch (k)
   `(progn (bus-rd (+ (insn-pc) ,k)) nil))
 
