@@ -27,6 +27,7 @@ checks that it does). Replace both when the machine's first area is written.
 | Nintendo Entertainment System (NTSC) | `nes` | `src/sys/nes` |
 | Nintendo 3DS | `ctr` | `src/sys/ctr` |
 | Atari 2600 | `a2600` | `src/sys/a2600` |
+| Microsoft Xbox (the machine, the XBE loader and the kernel's exports, mle; the guest stops at IA-32 forms not described yet; NV2A not connected) | `xbox` | `src/sys/xbox` |
 | Java (JVM) | `jvm` | `src/sys/jvm` |
 
 ## Skeletons
@@ -41,7 +42,6 @@ checks that it does). Replace both when the machine's first area is written.
 | Nintendo Wii | `wii` | PowerPC | the ISA is in xspe, this CPU's model is not |
 | Nintendo Wii U | `wiiu` | PowerPC | the ISA is in xspe, this CPU's model is not |
 | Microsoft Xbox 360 | `x360` | PowerPC | the ISA is in xspe, this CPU's model is not |
-| Microsoft Xbox | `xbox` | x86 | the CPU is in xspe |
 | Fujitsu FM Towns Marty | `towns` | x86 | the ISA is in xspe, this CPU's model is not |
 | Generic Q35 machine | `q35` | x86 | the CPU is in xspe |
 | Microsoft Xbox One | `xone` | x86 | the CPU is in xspe |
@@ -68,9 +68,10 @@ Work that more than one skeleton waits on, so it is worth doing once:
 - **The 32-bit PowerPC 750 of `src/isa/ppc`** (model `gekko`, with paired singles and its operating
   environment) runs the GameCube (`src/sys/gc`); Broadway (Wii) and Espresso (Wii U) are models of it to
   come, and `src/sys/gc`'s devices the Wii's base.
-- **The x86's system level** (real mode, segments, paging, interrupts): FM Towns Marty, Q35, the Xbox's LLE.
+- **The x86's system level** (real mode, segments, paging, interrupts): FM Towns Marty, Q35, the Xbox's LLE
+  (`src/sys/xbox` is mle).
 - **New ISAs** ([processors.md](processors.md) lists every processor and its public source): Z80 (Neo Geo)
   is a cousin of the SM83 (`src/isa/sm83`); V810 (PC-FX); the Jaguar's RISC;
   HuC6280 is a model of `src/isa/m6502`, not a new ISA; Allegrex and its VFPU a model of `src/isa/mips`.
 - **OS HLE:** BREW (Zeebo), Symbian (N-Gage), bionic (Android), the 3DS's Horizon, IOS and Cafe OS,
-  the Xbox kernels; the Vita's NID machinery (`src/sys/vita/hle`) is the pattern for the PSP.
+  the Xbox 360's kernel (the Xbox's is in `src/sys/xbox/kernel`); the Vita's NID machinery (`src/sys/vita/hle`) is the pattern for the PSP.
