@@ -7,6 +7,8 @@
 # hooks of the XDK's libraries (hle) are not written yet.
 set(XSPE_GUESTS i386)
 set(XSPE_MACHINE_INTERP ON)
+# the CPU's accesses go through the machine's map (bus.lisp: RAM, the NV2A's BAR, the APU's)
+set(XSPE_I386_BUS ON)
 # the CPU model: the P6 family with the Pentium III's features (src/isa/i386/model/i686.lisp), unless the user's
 # -DXSPE_I386_MODEL or -DXSPE_I386_FEATURES says otherwise. The x87's arithmetic and MMX are not described in
 # src/isa/i386 yet: the guest stops at the first such form, by its name (cpu.lisp)

@@ -54,7 +54,12 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/model.lisp
     ${XSPE_I386_FEAT_LISP}
     ${CMAKE_CURRENT_LIST_DIR}/model/${XSPE_I386_MODEL}.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/state.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/state.lisp)
+# a machine's memory map under the loads, stores and fetches (bus.lisp), before any body expands
+if(XSPE_I386_BUS)
+    list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/bus.lisp)
+endif()
+list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/defi386.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gen/gp.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gen/sse.lisp

@@ -71,7 +71,7 @@
 ;;; Guest code is not written while it runs; a machine that loads code over code calls
 ;;; i386-cache-flush.
 
-(defmacro i386-byte (a) `(mem-read 8 (wrap 32 ,a)))
+(defmacro i386-byte (a) `(with-isa (i386) (mem 8 ,a)))
 
 (defun i386-read-le (a n)
   "the N bytes at guest address A, little-endian"

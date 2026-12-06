@@ -36,6 +36,11 @@
 
 (in-package :isa.i386)
 
+;; the guest's memory as the instructions reach it (core's MEM: the flat memory, or a machine's bus,
+;; bus.lisp), little-endian
+(defmacro x87-mem (n a) `(with-isa (i386) (mem ,n ,a)))
+(defmacro x87-set-mem (n a v) `(with-isa (i386) (set-mem ,n ,a ,v)))
+
 ;;; ---- the register stack ------------------------------------------------------------------
 
 (defmacro x87-wait ()
@@ -192,12 +197,12 @@
 
 (defun x87-load80 (ea)
   (declare (type u32 ea))
-  (logior (mem-read 64 ea :le) (ash (mem-read 16 (wrap 32 (+ ea 8)) :le) 64)))
+  (logior (x87-mem 64 ea) (ash (x87-mem 16 (wrap 32 (+ ea 8))) 64)))
 
 (defun x87-store80 (ea v)
   (declare (type u32 ea) (type (unsigned-byte 80) v))
-  (mem-write 64 ea (wrap 64 v) :le)
-  (mem-write 16 (wrap 32 (+ ea 8)) (bit-field v 64 16) :le)
+  (x87-set-mem 64 ea (wrap 64 v))
+  (x87-set-mem 16 (wrap 32 (+ ea 8)) (bit-field v 64 16))
   nil)
 
 (defun x87-fld-st (cpu i)
@@ -234,9 +239,9 @@
                 (x87-val r))))
     (unless (or (x87-blocks-p cpu f) (and (= kind 0) (/= f f0)))
       (case w
-        (16 (mem-write 16 ea (wrap 16 v) :le))
-        (32 (mem-write 32 ea (wrap 32 v) :le))
-        (64 (mem-write 64 ea (wrap 64 v) :le))
+        (16 (x87-set-mem 16 ea (wrap 16 v)))
+        (32 (x87-set-mem 32 ea (wrap 32 v)))
+        (64 (x87-set-mem 64 ea (wrap 64 v)))
         (t (x87-store80 ea v)))
       (when (= pop 1) (x87-pop cpu)))
     (x87-status cpu f 1))
@@ -364,19 +369,19 @@
    all 1 *(unverified; the host's x87)*), the pointers and the opcode at 12-27 (not kept: 0)"
   (declare (type i386 cpu) (type u32 ea))
   (with-isa (i386)
-    (mem-write 32 ea (logior #xFFFF0000 (reg fcw)) :le)
-    (mem-write 32 (wrap 32 (+ ea 4)) (logior #xFFFF0000 (reg fsw)) :le)
-    (mem-write 32 (wrap 32 (+ ea 8)) (logior #xFFFF0000 (reg ftw)) :le))
-  (dotimes (k 4) (mem-write 32 (wrap 32 (+ ea 12 (* 4 k))) 0 :le))
+    (x87-set-mem 32 ea (logior #xFFFF0000 (reg fcw)))
+    (x87-set-mem 32 (wrap 32 (+ ea 4)) (logior #xFFFF0000 (reg fsw)))
+    (x87-set-mem 32 (wrap 32 (+ ea 8)) (logior #xFFFF0000 (reg ftw))))
+  (dotimes (k 4) (x87-set-mem 32 (wrap 32 (+ ea 12 (* 4 k))) 0))
   nil)
 
 (defun x87-env-load (cpu ea)
   "FLDENV's image (as X87-ENV-STORE); a tag that is not empty is the one the register's value has"
   (declare (type i386 cpu) (type u32 ea))
   (with-isa (i386)
-    (set-reg fcw (mem-read 16 ea :le))
-    (set-reg fsw (mem-read 16 (wrap 32 (+ ea 4)) :le))
-    (let ((w (mem-read 16 (wrap 32 (+ ea 8)) :le)))
+    (set-reg fcw (x87-mem 16 ea))
+    (set-reg fsw (x87-mem 16 (wrap 32 (+ ea 4))))
+    (let ((w (x87-mem 16 (wrap 32 (+ ea 8)))))
       (set-reg ftw w)
       (dotimes (n 8)
         (unless (= (bit-field w (* 2 n) 2) 3)
@@ -395,7 +400,7 @@
   "FRSTOR: the environment, then ST(0)..ST(7)"
   (declare (type i386 cpu) (type u32 ea))
   (with-isa (i386)
-    (set-reg fsw (mem-read 16 (wrap 32 (+ ea 4)) :le)))
+    (set-reg fsw (x87-mem 16 (wrap 32 (+ ea 4)))))
   (dotimes (k 8) (with-isa (i386) (set-reg st (x87-phys cpu k) (x87-load80 (wrap 32 (+ ea 28 (* 10 k))))))) 
   (x87-env-load cpu ea))
 
@@ -480,19 +485,19 @@
    processor; here 0)"
   (declare (type i386 cpu) (type u32 ea))
   (with-isa (i386)
-    (dotimes (k 32) (mem-write 128 (wrap 32 (+ ea (* 16 k))) 0 :le))
-    (mem-write 16 ea (reg fcw) :le)
-    (mem-write 16 (wrap 32 (+ ea 2)) (reg fsw) :le)
+    (dotimes (k 32) (x87-set-mem 128 (wrap 32 (+ ea (* 16 k))) 0))
+    (x87-set-mem 16 ea (reg fcw))
+    (x87-set-mem 16 (wrap 32 (+ ea 2)) (reg fsw))
     (let ((t8 0))
       (declare (type u8 t8))
       (dotimes (n 8) (unless (= (bit-field (reg ftw) (* 2 n) 2) 3) (setq t8 (logior t8 (ash 1 n)))))
-      (mem-write 8 (wrap 32 (+ ea 4)) t8 :le))
-    (mem-write 32 (wrap 32 (+ ea 24)) (reg mxcsr) :le)
+      (x87-set-mem 8 (wrap 32 (+ ea 4)) t8))
+    (x87-set-mem 32 (wrap 32 (+ ea 24)) (reg mxcsr))
     ;; MXCSR_MASK: the MXCSR bits the processor has; 0000FFBFH, no DAZ, is the Pentium III's
     ;; *(unverified: [SDM] FXSAVE gives 0000FFBFH as the default of a processor that writes 0)*
-    (mem-write 32 (wrap 32 (+ ea 28)) #xFFBF :le)
+    (x87-set-mem 32 (wrap 32 (+ ea 28)) #xFFBF)
     (dotimes (k 8) (x87-store80 (wrap 32 (+ ea 32 (* 16 k))) (x87-get cpu k)))
-    (dotimes (k 8) (mem-write 128 (wrap 32 (+ ea 160 (* 16 k))) (reg xmm k) :le)))
+    (dotimes (k 8) (x87-set-mem 128 (wrap 32 (+ ea 160 (* 16 k))) (reg xmm k))))
   nil)
 
 (defun x87-fxrstor (cpu ea)
@@ -500,15 +505,15 @@
    tag of its value"
   (declare (type i386 cpu) (type u32 ea))
   (with-isa (i386)
-    (set-reg fcw (mem-read 16 ea :le))
-    (set-reg fsw (mem-read 16 (wrap 32 (+ ea 2)) :le))
-    (set-reg mxcsr (logand (mem-read 32 (wrap 32 (+ ea 24)) :le) #xFFBF))
+    (set-reg fcw (x87-mem 16 ea))
+    (set-reg fsw (x87-mem 16 (wrap 32 (+ ea 2))))
+    (set-reg mxcsr (logand (x87-mem 32 (wrap 32 (+ ea 24))) #xFFBF))
     (dotimes (k 8) (set-reg st (x87-phys cpu k) (x87-load80 (wrap 32 (+ ea 32 (* 16 k))))))
-    (let ((t8 (mem-read 8 (wrap 32 (+ ea 4)) :le)) (w 0))
+    (let ((t8 (x87-mem 8 (wrap 32 (+ ea 4)))) (w 0))
       (declare (type u16 w))
       (dotimes (n 8)
         (setq w (dpb (if (logbitp n t8) (x87-tag (wrap 80 (reg st n))) 3) (byte 2 (* 2 n)) w)))
       (set-reg ftw w))
-    (dotimes (k 8) (set-reg xmm k (mem-read 128 (wrap 32 (+ ea 160 (* 16 k))) :le))))
+    (dotimes (k 8) (set-reg xmm k (x87-mem 128 (wrap 32 (+ ea 160 (* 16 k)))))))
   (x87-status cpu 0 0)
   nil)

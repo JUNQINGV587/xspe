@@ -19,12 +19,11 @@
 ;;;; table of blocks). The APU's accesses are counted and read 0: no APU is
 ;;;; described yet.
 ;;;;
-;;;; The IA-32 guest reaches the bus only when its memory goes through a
-;;;; machine's map (a bus of src/isa/i386, as src/isa/a32/bus.lisp is
-;;;; AArch32's: not there yet). Until then the CPU's accesses are of the
-;;;; flat memory: a write to FD000000h is kept as RAM keeps it, and no
-;;;; access reaches these functions (src/sys/xbox/README.md, "What is
-;;;; missing").
+;;;; The IA-32 guest reaches the bus through src/isa/i386/bus.lisp (the
+;;;; i386-bus switch, which machine.cmake sets): the CPU's fetches, loads
+;;;; and stores are I386-BUS-READ8 .. I386-BUS-WRITE64, defined again at
+;;;; the end of this file with BUS-READ and BUS-WRITE (an access of 8 bytes
+;;;; is two of 4, low first).
 
 (in-package :sys.xbox)
 
@@ -118,3 +117,18 @@
     (say 0 "run: APU reads " (udec *apu-reads*) ", writes " (udec *apu-writes*) "; accesses of nothing "
          (udec *bus-none*)))
   nil)
+
+;; the IA-32 guest's accesses (src/isa/i386/bus.lisp): this machine's map
+(defun i386-bus-read8 (a) (declare (type u32 a)) (bus-read a 1))
+(defun i386-bus-read16 (a) (declare (type u32 a)) (bus-read a 2))
+(defun i386-bus-read32 (a) (declare (type u32 a)) (bus-read a 4))
+(defun i386-bus-read64 (a)
+  (declare (type u32 a))
+  (logior (bus-read a 4) (ash (bus-read (wrap 32 (+ a 4)) 4) 32)))
+(defun i386-bus-write8 (a v) (declare (type u32 a) (type u8 v)) (bus-write a 1 v))
+(defun i386-bus-write16 (a v) (declare (type u32 a) (type u16 v)) (bus-write a 2 v))
+(defun i386-bus-write32 (a v) (declare (type u32 a) (type u32 v)) (bus-write a 4 v))
+(defun i386-bus-write64 (a v)
+  (declare (type u32 a) (type u64 v))
+  (bus-write a 4 (wrap 32 v))
+  (bus-write (wrap 32 (+ a 4)) 4 (bit-field v 32 32)))

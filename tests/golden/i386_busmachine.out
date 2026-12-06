@@ -1,0 +1,3 @@
+5 steps, stop 0, eip 8001001C
+eax 12345678, ebx 24, device writes 1 (last 12345678), the qword at 20010h 400921FB54442D18
+[exit 0]

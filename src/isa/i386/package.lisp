@@ -42,6 +42,9 @@
     #:i386-emit #:i386-emit-mem #:i386-decode #:i386-insn #:make-i386-insn
     #:i386i-form #:i386i-reg #:i386i-rm #:i386i-mem #:i386i-base #:i386i-index #:i386i-scale
     #:i386i-disp #:i386i-imm #:i386i-len
+    ;; a machine's memory map (bus.lisp, XSPE_I386_BUS): the accesses it defines again
+    #:i386-bus-read8 #:i386-bus-read16 #:i386-bus-read32 #:i386-bus-read64 #:i386-bus-read128
+    #:i386-bus-write8 #:i386-bus-write16 #:i386-bus-write32 #:i386-bus-write64 #:i386-bus-write128
     ;; the guest role (guest.lisp)
     #:i386-step #:i386-say-form #:i386-cache-flush #:*i386-last-form*
     #:+i386-ok+ #:+i386-fault+ #:+i386-undecoded+ #:+i386-unread+ #:+i386-hireg+ #:+i386-absent+))

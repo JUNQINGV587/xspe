@@ -35,6 +35,13 @@ endif()
 foreach(m i486 i686)
     xspe_eval_test(i386_step_${m} ${XSPE_CORE} ${files_${m}} ${i386_src}/guest.lisp ${i386_t}/step.lisp)
 endforeach()
+# a machine's own memory map under the guest (the i386-bus switch, src/isa/i386/bus.lisp): the fetch,
+# the loads and stores, the x87's, through the machine's functions
+set(files_i686_bus ${files_i686})
+list(FIND files_i686_bus ${i386_src}/state.lisp i386_state_at)
+math(EXPR i386_state_at "${i386_state_at} + 1")
+list(INSERT files_i686_bus ${i386_state_at} ${i386_src}/bus.lisp)
+xspe_eval_test(i386_busmachine ${XSPE_CORE} ${files_i686_bus} ${i386_src}/guest.lisp ${i386_t}/busmachine.lisp)
 # the emitter, the decoder and the step lowered to C (the i686)
 xspe_lower_test(i386 ${XSPE_CORE} ${files_i686} ${i386_src}/guest.lisp ${i386_t}/lower.lisp)
 # the cost models of the host role (cost.lisp, cost/<model>.lisp)
