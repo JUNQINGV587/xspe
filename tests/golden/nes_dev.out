@@ -41,10 +41,14 @@ DMC: its IRQ flag at the end, IRQ on [8]: ok
 DMC: a $4015 write clears its IRQ flag [A]: ok
 DMC: a reload DMA's halt on a put cycle: ok
 DMC: a load DMA's halt on a get cycle: ok
-DMC: a stop with the halt 1 cycles away: scheduled 1, cut 0: ok
-DMC: a stop with the halt 2 cycles away: scheduled 1, cut 1: ok
-DMC: a stop with the halt 3 cycles away: scheduled 1, cut 1: ok
-DMC: a stop with the halt 5 cycles away: scheduled 0, cut 0: ok
+DMC: stopped at R-4: a DMA 0, cut 0: ok
+DMC: stopped at R-3: a DMA 0, cut 0: ok
+DMC: stopped at R-2: a DMA 1, cut 1: ok
+DMC: stopped at R-1: a DMA 1, cut 1: ok
+DMC: stopped at R: a DMA 1, cut 0: ok
+DMC: a 1-byte sample read at R-1: a DMA, cut: ok
+DMC: $4010 written in the reload's cycle: the timer at 213: ok
+DMC: $4010 written a cycle after the reload: the timer at 26: ok
 evaluation from OAMADDR 1: the first byte read is taken as Y, four bytes copied: ok
 ... and it is the line's sprite 0 [ACCURACYCOIN Misaligned OAM behavior, 1]: ok
 0 wrong

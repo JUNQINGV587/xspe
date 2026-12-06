@@ -194,13 +194,37 @@
 (dmc-want 1)
 (check "DMC: a load DMA's halt on a get cycle" (logand *dmc-dma-at* 1) 0)
 (setq *dmc-dma* 0 *dmc-left* 0)
-;; a stop ($4015 D4 clear) with the halt 2 or 3 cycles away cuts the DMA after its halt, further drops it, 1 or
-;; less lets it go on [NESDEV DMA, "explicit abort"]
-(dolist (c '((1 1 0) (2 1 1) (3 1 1) (5 0 0)))
-  (setq *dmc-left* 5 *dmc-dma* 1 *dmc-abort* 0 *dmc-dma-at* (+ *cycles* (first c)))
-  (apu-write #x4015 0)
-  (check (format nil "DMC: a stop with the halt ~D cycles away: scheduled ~D, cut ~D" (first c) (second c) (third c))
-         (+ (* 2 *dmc-dma*) *dmc-abort*) (+ (* 2 (second c)) (third c))))
+;; the shift register's last bit with the sample stopped before it, J cycles after a put cycle: the timer at 2
+;; reloads on the third get cycle, R; a stop in the APU cycle before R (R-2, R-1) still starts the DMA, cut after
+;; its halt; one earlier drops it; one at R, after the reload scheduled it, lets it go on [NESDEV DMA, "explicit
+;; abort"; ACCURACYCOIN Explicit DMA Abort]
+(defun dmc-last-bit (timer)
+  "the DMC on its shift register's last bit, a byte in the buffer, the timer at TIMER, the next cycle a get"
+  (fresh)
+  (setq *dmc-ctrl* #x0F *dmc-left* 5 *dmc-buf-full* 1 *dmc-bits* 1 *dmc-timer* timer *dmc-dma* 0 *dmc-abort* 0)
+  (when (= (logand *cycles* 1) 0) (rd #x0000))
+  (setq *dmc-timer* timer))
+(dolist (c '((0 "R-4" 0 0) (1 "R-3" 0 0) (2 "R-2" 1 1) (3 "R-1" 1 1) (4 "R" 1 0)))
+  (dmc-last-bit 2)
+  (idle (first c))
+  (wr #x4015 0)
+  (idle (- 4 (first c)))
+  (check (format nil "DMC: stopped at ~A: a DMA ~D, cut ~D" (second c) (third c) (fourth c))
+         (+ (* 2 *dmc-dma*) *dmc-abort*) (+ (* 2 (third c)) (fourth c))))
+;; the sample's last byte read in the APU cycle before R: the same cut DMA [ACCURACYCOIN Implicit DMA Abort]
+(dmc-last-bit 1)
+(setq *dmc-left* 1 *dmc-buf-full* 0)
+(idle 2)
+(dmc-byte #x55)
+(idle 1)
+(check "DMC: a 1-byte sample read at R-1: a DMA, cut" (+ (* 2 *dmc-dma*) *dmc-abort*) 3)
+;; $4010 written in the cycle the timer reloads: the new rate's period [ACCURACYCOIN DMC Reload Timing]
+(dolist (c '((0 "in the reload's cycle" 213) (1 "a cycle after the reload" 26)))
+  (dmc-last-bit 0)
+  (setq *dmc-left* 0)
+  (idle (first c))
+  (wr #x4010 #x00)
+  (check (format nil "DMC: $4010 written ~A: the timer at ~D" (second c) (third c)) *dmc-timer* (third c)))
 (setq *dmc-dma* 0 *dmc-abort* 0 *dmc-left* 0)
 
 ;;; ---- sprite evaluation from a misaligned OAMADDR ----------------------------------------------------------

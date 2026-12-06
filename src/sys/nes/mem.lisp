@@ -126,7 +126,7 @@
 
 (defun dmc-finish (a from)
   "the DMC DMA halted at cycle FROM: no-op cycles (the CPU's read of A repeated) until a get cycle two or more
-   after the halt, then the sample's byte read there; a stopped sample's DMA ends after the halt"
+   after the halt, then the sample's byte read there; a cut DMA (DMC-CYCLE) ends after the halt"
   (declare (type u16 a) (type u64 from))
   (if (= *dmc-abort* 1)
       (setq *dmc-dma* 0 *dmc-abort* 0)
@@ -163,7 +163,9 @@
     ;; meanwhile takes a get cycle two or more after its halt, and the sprite DMA realigns on the put after it
     (loop while (< i 256) do
       (when (and (= due 0) (dmc-due-p)) (setq due (max *dmc-dma-at* (+ *cycles* 1))))
-      (if (and (/= due 0) (>= (+ *cycles* 1) (+ due 2)) (= *dmc-abort* 0) (> *dmc-left* 0))
+      ;; a cut DMC DMA's halt is one the sprite DMA already holds: it costs nothing here
+      (when (and (/= due 0) (= *dmc-abort* 1)) (setq *dmc-dma* 0 *dmc-abort* 0 due 0))
+      (if (and (/= due 0) (>= (+ *cycles* 1) (+ due 2)))
           (progn (dmc-byte (read-cycle *dmc-cur*))
                  (read-cycle a)
                  (setq due 0))

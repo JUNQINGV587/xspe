@@ -109,7 +109,10 @@
 (defparameter *dmc-dma* 0)              ; 1: a DMA scheduled (mem.lisp makes it)
 (declaim (type u64 *dmc-dma-at*) (type u8 *dmc-abort*))
 (defparameter *dmc-dma-at* 0)           ; the first CPU cycle its halt may take
-(defparameter *dmc-abort* 0)            ; 1: stopped just before its halt: one halt cycle, no read
+(declaim (type u64 *dmc-reload-at* *dmc-zero-at*))
+(defparameter *dmc-reload-at* 0)        ; the CPU cycle of the timer's last reload
+(defparameter *dmc-zero-at* 0)          ; the CPU cycle the sample's bytes left last fell to 0
+(defparameter *dmc-abort* 0)            ; 1: cut (DMC-CYCLE): its halt cycle only, no read
 (defparameter *dmc-start-in* 0)         ; CPU cycles to a $4015 write's start of the sample
 
 (defun envelope-clock (i)
@@ -239,15 +242,18 @@
   nil)
 
 (defun dmc-byte (v)
-  "the DMA's byte V into the sample buffer: the reader on, the sample's end"
+  "the DMA's byte V into the sample buffer: the reader on, the sample's end; a DMA that went on past a stop
+   ($4015) fills the buffer and leaves the stopped sample stopped, looping or not"
   (declare (type u8 v))
   (setq *dmc-buf* v *dmc-buf-full* 1 *dmc-dma* 0
-        *dmc-cur* (if (= *dmc-cur* #xFFFF) #x8000 (+ *dmc-cur* 1))
-        *dmc-left* (if (> *dmc-left* 0) (- *dmc-left* 1) 0))
-  (when (= *dmc-left* 0)
-    (cond ((logbitp 6 *dmc-ctrl*) (dmc-restart))
-          ((logbitp 7 *dmc-ctrl*) (dmc-irq-set 1))
-          (t nil)))
+        *dmc-cur* (if (= *dmc-cur* #xFFFF) #x8000 (+ *dmc-cur* 1)))
+  (when (> *dmc-left* 0)
+    (setq *dmc-left* (- *dmc-left* 1))
+    (when (= *dmc-left* 0)
+      (setq *dmc-zero-at* *cycles*)
+      (cond ((logbitp 6 *dmc-ctrl*) (dmc-restart))
+            ((logbitp 7 *dmc-ctrl*) (dmc-irq-set 1))
+            (t nil))))
   nil)
 
 (defun dmc-want (load)
@@ -268,12 +274,14 @@
   (when (and (> *dmc-start-in* 0) (= (setq *dmc-start-in* (- *dmc-start-in* 1)) 0))
     (when (= *dmc-left* 0) (dmc-restart))
     (dmc-want 1))
-  ;; the timer counts APU cycles (a CPU put cycle each), the rate table's CPU cycles halved
-  (when (not (get-cycle-p))
+  ;; the timer counts APU cycles, which begin on get cycles, the rate table's CPU cycles halved; a reload
+  ;; that empties the shift register has the DMA halt the CPU on the next cycle, a put [ACCURACYCOIN "DMC Reload
+  ;; Timing"]
+  (when (get-cycle-p)
   (if (> *dmc-timer* 0)
       (setq *dmc-timer* (- *dmc-timer* 1))
       (progn
-        (setq *dmc-timer* (- (ash (aref *dmc-rates* (logand *dmc-ctrl* 15)) -1) 1))
+        (setq *dmc-timer* (- (ash (aref *dmc-rates* (logand *dmc-ctrl* 15)) -1) 1) *dmc-reload-at* *cycles*)
         (when (= *dmc-silent* 0)
           (if (logbitp 0 *dmc-shift*)
               (when (<= *dmc-out* 125) (setq *dmc-out* (+ *dmc-out* 2)))
@@ -284,7 +292,12 @@
           (if (= *dmc-buf-full* 1)
               (setq *dmc-silent* 0 *dmc-shift* *dmc-buf* *dmc-buf-full* 0)
               (setq *dmc-silent* 1))
-          (dmc-want 0)))))
+          (dmc-want 0)
+          ;; the sample ended or was stopped in the APU cycle before: the DMA starts all the same and is cut
+          ;; after its halt cycle ("explicit" and "implicit abort" [NESDEV "DMA"])
+          (when (and (= *dmc-dma* 0) (= *dmc-buf-full* 0) (= *dmc-left* 0)
+                     (<= (- *cycles* *dmc-zero-at*) 2) (> *cycles* *dmc-zero-at*))
+            (setq *dmc-dma* 1 *dmc-abort* 1 *dmc-dma-at* (+ *cycles* 1)))))))
   nil)
 
 (defun fc-flag-set (on)
@@ -360,6 +373,10 @@
     (#x400E (setq *nz-ctrl* v))
     (#x400F (len-load 3 v) (setf (aref *env-start* 3) 1))
     (#x4010 (setq *dmc-ctrl* v)
+            ;; written in the cycle the timer reloads: it reloads with the new rate [ACCURACYCOIN "DMC Reload
+            ;; Timing"]
+            (when (= *dmc-reload-at* *cycles*)
+              (setq *dmc-timer* (- (ash (aref *dmc-rates* (logand v 15)) -1) 1)))
             (when (= (bit-at v 7) 0) (dmc-irq-set 0)))
     (#x4011 (setq *dmc-out* (logand v #x7F)))
     (#x4012 (setq *dmc-load* v))
@@ -369,18 +386,11 @@
               (when (= (aref *ch-on* i) 0) (setf (aref *len* i) 0)))
             (dmc-irq-set 0)
             (if (logbitp 4 v)
-                (setq *dmc-start-in* (if (get-cycle-p) 3 4))
-                ;; the sample stops: a DMA due within the 3 cycles after the write starts and is cut after its halt
-                ;; cycle; one due later is dropped ("explicit abort")
-                ;; a DMA whose halt is 1 cycle away or less goes on; 2 or 3 away it starts and is cut after its
-                ;; halt; further, it is dropped
+                ;; the load DMA halts on the get cycle of the second APU cycle after the write [NESDEV "DMA"]
+                (setq *dmc-start-in* (if (get-cycle-p) 3 2))
+                ;; the sample stops; a DMA already scheduled goes on (DMC-CYCLE: one about to be, "explicit abort")
                 (progn
-                  (when (= *dmc-dma* 1)
-                    (let ((d (- *dmc-dma-at* *cycles*)))
-                      (declare (type s64 d))
-                      (cond ((<= d 1) nil)
-                            ((<= d 3) (setq *dmc-abort* 1))
-                            (t (setq *dmc-dma* 0)))))
+                  (when (> *dmc-left* 0) (setq *dmc-zero-at* *cycles*))
                   (setq *dmc-left* 0 *dmc-start-in* 0))))
     (t nil))
   (when (= a #x4017)
@@ -395,7 +405,7 @@
   (when (= reset 0) (setq *fc-written* 0 *fc-flag* 0))
   (setq *fc-cycle* 0 *fc-reset-in* 0 *fc-clear* 0)
   (dotimes (i 4) (setf (aref *len* i) 0 (aref *ch-on* i) 0))
-  (setq *dmc-ctrl* 0 *dmc-left* 0 *dmc-irq* 0 *dmc-buf-full* 0 *dmc-dma* 0 *dmc-abort* 0 *dmc-start-in* 0 *dmc-bits* 8
+  (setq *dmc-ctrl* 0 *dmc-left* 0 *dmc-irq* 0 *dmc-buf-full* 0 *dmc-dma* 0 *dmc-abort* 0 *dmc-zero-at* 0 *dmc-start-in* 0 *dmc-bits* 8
         *dmc-silent* 1
         *dmc-timer* (- (ash (aref *dmc-rates* 0) -1) 1))
   (irq-set +irq-dmc+ 0)
