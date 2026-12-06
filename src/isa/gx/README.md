@@ -74,7 +74,7 @@ the GPU once the EFB is there.
 
 `tests/isa/gx`: `gx_cmd`, the stream on hand-made cases whose values are
 worked out by hand in each label (a rectangle's coverage, the finish and the
-token, the TEV's add, lerp and sixteen stages, an I8 texture, an RGBA8 copy, a
+token, the TEV's add, lerp and sixteen stages, an I8 and a CMPR texture, an RGBA8 copy, a
 display copy). The whole of it runs Amberlith's GameCube suites on the gc
 kit: its gcgx suite's 41 cases (drawing, the TEV, every texture format, the
 copies) all pass.

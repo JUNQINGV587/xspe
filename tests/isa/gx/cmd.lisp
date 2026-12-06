@@ -1,4 +1,4 @@
-;;;; cmd.lisp - GX's command stream on hand-made cases: a quad's coverage and colour, the TEV, a texture, a copy, the XFB.
+;;;; cmd.lisp - GX's command stream on hand-made cases: a quad's coverage and colour, the TEV, textures, a copy, the XFB.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Each case sends the words libogc's GX sends (gx.c) through the
@@ -120,6 +120,18 @@
   (quad 64 256 80 264 -2 #x000000FF)
   (show "I8 texels (0,0) (15,0) (3,5) (15,7): (FF000000 FF0F0F0F FF535353 FF7F7F7F)"
         (list (pix 64 256) (pix 79 256) (pix 67 261) (pix 79 263)))
+  ;; a CMPR texture of 8 x 8 at 18000h, its first row's indices 0 1 2 3 in both upper blocks: the left
+  ;; block red over black (four colours: the third 5/8 red, 9F; the fourth 3/8, 5F), the right black
+  ;; under blue (three: the third and fourth the mean, 7F)
+  (dolist (b '((#x18000 #xF800 #x0000) (#x18008 #x0000 #x001F)))
+    (mem-write 16 (first b) (second b)) (mem-write 16 (+ (first b) 2) (third b))
+    (dotimes (r 4) (mem-write 8 (+ (first b) 4 r) #x1B)))
+  (bp-load #x88 (logior 7 (ash 7 10) (ash 14 20)))
+  (bp-load #x94 (ash #x18000 -5))
+  (bp-load #x30 7) (bp-load #x31 7)
+  (quad 120 256 128 264 -2 #x000000FF)
+  (show "CMPR row 0: (FFFF0000 FF000000 FF9F0000 FF5F0000 FF000000 FF0000FF FF00007F FF00007F)"
+        (loop for x from 120 below 128 collect (pix x 256)))
   (bp-load #x28 0) (tev-pass)
   ;; an RGBA8 texture copy of (100, 40) 4 x 4 to 20000h: the rectangle's colour in every texel
   (bp-load #x49 (logior 100 (ash 40 10))) (bp-load #x4A (logior 3 (ash 3 10)))
