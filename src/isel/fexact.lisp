@@ -462,6 +462,11 @@
                       (list `(and (> (logand ,(third expr) ,(1- (ash 1 63))) #x7FF0000000000000)
                                   (= (logand ,(third expr) ,(ash 1 51)) 0)))))
         (fquiet (and (eq (second expr) :f64) (list `(logior ,(third expr) ,(ash 1 51)))))
+        ;; a denormal flushed (read as zero, DAZ; written as zero, FTZ): the zero of its sign where the
+        ;; exponent is 0, else the pattern
+        ((fdaz fftz) (and (eq (second expr) :f64)
+                          (list `(if (= (logand ,(third expr) #x7FF0000000000000) 0)
+                                     (logand ,(third expr) ,(ash 1 63)) ,(third expr)))))
         ;; the quiet comparisons of operands that are no NaN: two patterns not
         ;; negative and finite are ordered as the integers they are; any others
         ;; by their order keys (FKEY)
@@ -865,6 +870,10 @@
                                   (loop for (u v) in (list (list nx wx) (list wx nx) (list nx `(logxor ,nx ,(ash 1 63))))
                                         append (loop for op in '(flt fle feq)
                                                      collect (let ((e `(,op :f64 ,u ,v))) (list e (funcall spell e))))))
+                                ;; a flush, on a denormal (y's 23 bits under a zero exponent) and a normal
+                                (loop for v in (list `(logior (ash (bit-at y 31) 63) (bit-field y 0 23)) wx)
+                                      append (loop for op in '(fdaz fftz)
+                                                   collect (let ((e `(,op :f64 ,v))) (list e (funcall spell e)))))
                                 (list (let ((e `(fsign :f64 ,wx))) (list e (funcall spell e)))
                                       (let ((e `(fneg :f64 ,wx))) (list e (funcall spell e)))
                                       (let ((e `(fabs :f64 ,wx))) (list e (funcall spell e)))
