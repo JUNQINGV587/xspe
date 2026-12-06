@@ -726,14 +726,17 @@ before the next one, so that sector never arrives.
 
 The console's drive never waits for the program: it reads at 75 or 150
 sectors a second, the program only chooses the speed and pauses it, and
-programs build their own flow control on that fixed rate. A faster drive
-breaks the ones that rely on it, in at least two ways: a ring of sector
-buffers the main loop empties once a frame, which the interrupt's handler
-refills before the next frame and restarts in a loop when it overflows; and a
-stream parsed while the interrupt's handler fills it, overwritten before it
-is read. Whoever raises the speed takes that risk; nothing here knows which
-programs do it. The ps1cd cases of Amberlith (the read's rate) fail above 1,
-by design.
+programs build their own flow control on that fixed rate. At `2` the
+programs tried so far run. From `4` up, three of the four tried stop: at a
+black screen, at an assert of their own, frozen in a cutscene streamed from
+the disc. Two causes were read at `max`: a ring of sector buffers the main
+loop empties once a frame overflows, and the program pauses and restarts the
+read in a loop; and a stream parsed while the interrupt's handler fills it is
+overwritten before it is read, so its parser stops on a bad record. A program
+that only waits for its files to load runs at every value. Whoever raises the
+speed takes that risk; nothing here knows which programs do what, and a run
+above `1` says so in its first lines. The ps1cd cases of Amberlith (the
+read's rate) fail above 1, by design.
 
 Its tests (in a ps1 build): `ps1_dev` and `ps1_mdecdiff`. With the disc
 (`XSPE_TEST_PS1_CUE`) the game runs `gamerun_ps1_disc` (1000 frames of boot) and

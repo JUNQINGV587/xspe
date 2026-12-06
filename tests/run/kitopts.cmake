@@ -5,7 +5,8 @@
 # and exit status 2, and so are the values and combinations the machine's
 # own options do not take (the machine's kitopts.txt, when it has one); --help names the build's machine, its mode and the
 # machine's modes; a run's first line says the machine, the mode, the time
-# and the scheduler (before the image is read: none is needed).
+# and the scheduler (before the image is read: none is needed), and the lines
+# a machine's options add to a run's start (its kitopts.txt's > lines) are there.
 # cmake -DKIT=<kit> -DMACHINE=ps3 -DMODE=hle "-DMODES=hle;mle;lle" [-DCASES=<file>] -P kitopts.cmake
 set(failed "")
 set(tail "; kit --help lists the options\n")
@@ -28,13 +29,32 @@ foreach(case
 endforeach()
 
 # the machine's own, from its file of cases when it has one (tests/sys/<machine>/kitopts.txt): a line is the
-# arguments, a space between them, then | and the line wanted after "kit: "; a line that starts with # is a comment
+# arguments, a space between them, then | and the line wanted after "kit: "; a line that starts with > is a run's
+# instead, the line wanted one of its stdout's before the image is read (the arguments end in one that is none);
+# a line that starts with # is a comment
 set(own "")
+set(runs "")
 if(CASES AND EXISTS ${CASES})
-    file(STRINGS ${CASES} own REGEX "^[^#].*[|]")
+    file(STRINGS ${CASES} own REGEX "^[^#>].*[|]")
+    file(STRINGS ${CASES} runs REGEX "^>.*[|]")
     list(LENGTH own count)
-    message("${CASES}: ${count} cases")
+    list(LENGTH runs count_runs)
+    message("${CASES}: ${count} cases, ${count_runs} of a run's lines")
 endif()
+foreach(case IN LISTS runs)
+    string(FIND "${case}" "|" at)
+    math(EXPR length "${at} - 1")
+    string(SUBSTRING "${case}" 1 ${length} args)
+    math(EXPR at "${at} + 1")
+    string(SUBSTRING "${case}" ${at} -1 want)
+    string(REPLACE " " ";" args "${args}")
+    execute_process(COMMAND ${KIT} ${args} OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 60)
+    string(FIND "\n${out}" "\n${want}\n" at)
+    if(at EQUAL -1)
+        string(APPEND failed "\n  ${args}: exit ${rc}, its stdout has no line [${want}]:\n${out}${err}")
+    endif()
+    message("${args}: [${want}] at ${at}")
+endforeach()
 foreach(case IN LISTS own)
     string(FIND "${case}" "|" at)
     string(SUBSTRING "${case}" 0 ${at} args)

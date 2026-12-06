@@ -1,5 +1,6 @@
 # The machine's own refusals, for the test kit_options (tests/run/kitopts.cmake): the arguments, a space
-# between them, then | and the line the binary writes on stderr after "kit: " (exit status 2).
+# between them, then | and the line the binary writes on stderr after "kit: " (exit status 2); a line that
+# starts with > is a run's, the line wanted one it prints on stdout before reading the image.
 --cpi 0 no-such-image|--cpi takes 1 to 64, and was given 0
 --cpi 65 no-such-image|--cpi takes 1 to 64, and was given 65
 --present-every 0 no-such-image|--present-every takes 1 or more, and was given 0
@@ -9,3 +10,5 @@
 --exe --bios no-such-bios no-such-image|--exe side-loads IMAGE with the HLE BIOS, and --bios puts a BIOS image in the ROM: give one
 --video-aspect full no-such-image|--video-aspect takes 4:3, 16:9 or stretch (default 4:3), and was given 'full'
 --cd-read-speed 3 no-such-image|--cd-read-speed takes 1, 2, 4, 8 or max (default 1), and was given '3'
+>--cd-read-speed 2 --no-gpu --deterministic --frames 1 no-such-image|run: --cd-read-speed 2, not the console's 1: from 4 up a program that consumes its data a frame at a time can stop (docs/run.md)
+>--cd-read-speed max --no-gpu --deterministic --frames 1 no-such-image|run: --cd-read-speed max, not the console's 1: a program that consumes its data a frame at a time can stop (docs/run.md)

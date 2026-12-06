@@ -61,7 +61,12 @@
         *hash-every* *opt-hash* *cpi* *opt-cpi* *present-every* *opt-every*)
   (setq sys.ps1::*io-trace* (if (>= *opt-log* 4) 1 0) sys.ps1::*show-vram* (if (= *opt-vram* 1) 1 0)
         *gp0-trace* (if (>= *opt-log* 5) 1 0) sys.ps1::*raster-check* *opt-raster-check*
-        sys.ps1::*video-aspect* (wrap 8 *opt-video-aspect*) sys.ps1::*cd-read-speed* (wrap 8 *opt-cd-read-speed*)))
+        sys.ps1::*video-aspect* (wrap 8 *opt-video-aspect*) sys.ps1::*cd-read-speed* (wrap 8 *opt-cd-read-speed*))
+  (unless (= *opt-cd-read-speed* 0)
+    (if (= *opt-cd-read-speed* 4)
+        (say 1 "run: --cd-read-speed max, not the console's 1: a program that consumes its data a frame at a time can stop (docs/run.md)")
+        (say 1 "run: --cd-read-speed " (udec (ash 1 *opt-cd-read-speed*))
+             ", not the console's 1: from 4 up a program that consumes its data a frame at a time can stop (docs/run.md)"))))
 
 (defun virtual-usec ()
   "the machine's time in microseconds"
