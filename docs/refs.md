@@ -1732,6 +1732,13 @@ effects, rules) and short quotes, never their text as a whole.
   Specification version 3.3*. RFC 1950, 1996.
 - **[RFC1951]** P. Deutsch. *DEFLATE Compressed Data Format Specification
   version 1.3*. RFC 1951, 1996. Compressed SELF segments (src/lib/inflate.lisp).
+- **[APPNOTE]** PKWARE. *.ZIP File Format Specification* (APPNOTE.TXT),
+  version 6.3.10, 2022-11-01,
+  https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT. A zip's
+  records (4.3.7 the local header, 4.3.12 the central directory's, 4.3.16
+  its end), the flags (4.4.4), the methods (4.4.5), the CRC-32 (4.4.7) and
+  zip64's markers (4.4.8, 4.4.16, 4.4.22): a Vita VPK installed
+  (src/sys/vita/loader/vpk.lisp), lib's CRC32 (src/lib/inflate.lisp).
 - **[FIPS197]** NIST. *Advanced Encryption Standard (AES)*. FIPS PUB 197.
   SELF and disc sector decryption (src/lib/aes.lisp). The A64 AESE, AESD,
   AESMC, AESIMC (src/isa/a64/crypto.lisp); tests/isa/a64/vsem.lisp

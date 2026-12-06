@@ -50,11 +50,36 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD)
         COMMAND ${CMAKE_COMMAND} -DMC=${XSPE_LLVM_MC} -DLD=${XSPE_LD_LLD} -DCC=${CMAKE_C_COMPILER}
             -DSRC=${vt_t} -DOUT=${vt_out} -P ${vt_t}/mkfix.cmake)
     set_tests_properties(vita_fixtures PROPERTIES FIXTURES_SETUP vita_fix)
+    # a ";" would split the pattern into patterns any one of which passes: "." stands for it
+    set(vt_load_pass "2 modules, 5 exports, 13 relocations. imports: 2 from modules, 3 HLE, 1 unknown \\(1 functions\\). variables: 1 from modules, 0 HLE, 0 unknown.*unknown SceNope::NID DEADBEEF.*vita_load: \\[abc -42 0001f z  \\|\\].*the program exited \\(00011240\\).*peek 71001000 00001234\npeek 71001004 00000007\npeek 71001008 71000005")
     add_test(NAME vita_load COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --insns 1M
         --peek 0x71001000 ${vt_out}/app/TEST00001)
-    # a ";" would split the pattern into patterns any one of which passes: "." stands for it
-    set_tests_properties(vita_load PROPERTIES FIXTURES_REQUIRED vita_fix
-        PASS_REGULAR_EXPRESSION "2 modules, 5 exports, 13 relocations. imports: 2 from modules, 3 HLE, 1 unknown \\(1 functions\\). variables: 1 from modules, 0 HLE, 0 unknown.*unknown SceNope::NID DEADBEEF.*vita_load: \\[abc -42 0001f z  \\|\\].*the program exited \\(00011240\\).*peek 71001000 00001234\npeek 71001004 00000007\npeek 71001008 71000005")
+    set_tests_properties(vita_load PROPERTIES FIXTURES_REQUIRED vita_fix PASS_REGULAR_EXPRESSION "${vt_load_pass}")
+    # vita_vpk: vita_load's game as a VPK (mkfix.cmake: stored members, a folder, a deflated param.sfo), installed
+    # into its memory card's ux0:app/TEST00004 (emptied by vita_fixtures), then run as vita_load is; vita_vpk_again:
+    # run again, nothing written (each file there has its member's size and CRC-32)
+    add_test(NAME vita_vpk COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --insns 1M
+        --peek 0x71001000 --fs-root ${vt_out}/vpkfs ${vt_out}/vpk/TEST00004.vpk)
+    set_tests_properties(vita_vpk PROPERTIES FIXTURES_REQUIRED vita_fix FIXTURES_SETUP vita_vpk_fs
+        PASS_REGULAR_EXPRESSION "TEST00004.vpk installed into ux0:app/TEST00004: 4 members, 3 files written, 0 there already as the VPK has them\nvita: game TEST00004 at /vita/ux0/app/TEST00004\n.*${vt_load_pass}")
+    add_test(NAME vita_vpk_again COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --insns 1M
+        --peek 0x71001000 --fs-root ${vt_out}/vpkfs ${vt_out}/vpk/TEST00004.vpk)
+    set_tests_properties(vita_vpk_again PROPERTIES FIXTURES_REQUIRED "vita_fix;vita_vpk_fs"
+        PASS_REGULAR_EXPRESSION "TEST00004.vpk installed into ux0:app/TEST00004: 4 members, 0 files written, 3 there already as the VPK has them\n.*${vt_load_pass}")
+    # vita_vpk_out: a VPK with a member ../evil.bin, refused before a member is written; vita_vpk_crc: eboot.bin's
+    # CRC-32 written wrong, refused with both values; vita_vpk_update: --update refused with a VPK
+    add_test(NAME vita_vpk_out COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> -DVPK=${vt_out}/vpk/out.vpk
+        -DFS=${vt_out}/vpkfs-out -DNONE=${vt_out}/vpkfs-out/vita/ux0/app/TEST00004
+        "-DPASS=out.vpk: member \\.\\./evil\\.bin names a file outside the game's folder" -P ${vt_t}/vpkout.cmake)
+    set_tests_properties(vita_vpk_out PROPERTIES FIXTURES_REQUIRED vita_fix)
+    add_test(NAME vita_vpk_crc COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --insns 1M
+        --fs-root ${vt_out}/vpkfs-crc ${vt_out}/vpk/crc.vpk)
+    set_tests_properties(vita_vpk_crc PROPERTIES FIXTURES_REQUIRED vita_fix
+        PASS_REGULAR_EXPRESSION "crc.vpk: member eboot.bin's CRC-32 is [0-9A-F]+, its entry gives [0-9A-F]+\n")
+    add_test(NAME vita_vpk_update COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --insns 1M
+        --update ${vt_out}/patch/TEST00001 ${vt_out}/vpk/TEST00004.vpk)
+    set_tests_properties(vita_vpk_update PROPERTIES FIXTURES_REQUIRED vita_fix
+        PASS_REGULAR_EXPRESSION "vita: --update [^\n]*/patch/TEST00001 with the VPK [^\n]*/TEST00004.vpk: a VPK's game is installed into ux0:app/<title ID>, and its update is looked for at ux0:patch/<title ID>, not in a host folder")
     add_test(NAME vita_gxm COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --deterministic --insns 50M
         --frame-hashes ${vt_out}/app/TEST00003)
     set_tests_properties(vita_gxm PROPERTIES FIXTURES_REQUIRED vita_fix RUN_SERIAL TRUE

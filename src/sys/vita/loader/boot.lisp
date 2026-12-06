@@ -43,11 +43,6 @@
     (guest-move (+ p len 1) name name-len)
     p))
 
-(defun host-file-p (path len)
-  "1 when the host file named by the LEN bytes at PATH can be opened"
-  (declare (type u32 path len))
-  (let ((h (host-file-open path len)))
-    (if (< h 0) 0 (progn (host-file-close h) 1))))
 
 (declaim (type u32 *game-path-len*))
 (defparameter *game-path-len* 0)
@@ -58,7 +53,7 @@
   (declare (type u32 name name-len))
   (let ((p (if (= *game-patch-len* 0) 0 (path-with +game-patch+ *game-patch-len* name name-len))))
     (declare (type u32 p))
-    (if (and (/= p 0) (= (host-file-p p (+ *game-patch-len* name-len 1)) 1))
+    (if (and (/= p 0) (= (game-file-p p (+ *game-patch-len* name-len 1)) 1))
         (progn (setq *game-path-len* (+ *game-patch-len* name-len 1)) p)
         (progn (setq *game-path-len* (+ *game-app-len* name-len 1))
                (path-with +game-app+ *game-app-len* name name-len)))))
@@ -76,7 +71,7 @@
   (let* ((rel (stage-alloc (+ name-len 16))) (n (put-literal rel "sce_module/")))
     (guest-move (+ rel n) name name-len)
     (let ((p (game-file rel (+ n name-len))))
-      (when (= (host-file-p p *game-path-len*) 1)
+      (when (= (game-file-p p *game-path-len*) 1)
         (let ((m (module-load p *game-path-len* (+ +module-base+ (* slot +module-slot+)))))
           (if (>= m 0)
               (module-say (wrap 32 m))
@@ -120,18 +115,18 @@
       (put-literal (+ +game-patch+ at) "patch")
       (guest-move (+ +game-patch+ at 5) (+ app at 3) (- len at 3))
       (let* ((plen (+ len 2)) (name (stage-alloc 16)) (k (put-literal name "eboot.bin")))
-        (when (= (host-file-p (path-with +game-patch+ plen name k) (+ plen k 1)) 1)
+        (when (= (game-file-p (path-with +game-patch+ plen name k) (+ plen k 1)) 1)
           (setq *game-patch-len* plen))))
     nil))
 
-(defun sfo-title (path len)
-  "the TITLE_ID of the param.sfo at PATH -> 1 with it at +GAME-TITLE+, 0 when there is none. An SFO:
-   \"\\0PSF\", its key table's offset at 8, data table's at 12, the count at 16, then 16 bytes an entry
+(defun sfo-title-at (f size)
+  "the TITLE_ID of the param.sfo of SIZE bytes at F -> 1 with it at +GAME-TITLE+, 0 when there is none. An
+   SFO: \"\\0PSF\", its key table's offset at 8, data table's at 12, the count at 16, then 16 bytes an entry
    (key offset, format, length, room, data offset) [VITADEVWIKI \"System File Object (SFO) (PSF)\"]"
-  (declare (type u32 path len))
-  (let ((f (file-read-stage path len)) (r 0))
+  (declare (type u32 f size))
+  (let ((r 0))
     (declare (type u32 r))
-    (when (and (/= f 0) (>= *img-size* 20) (= (mem-read 32 f :be) #x00505346))
+    (when (and (/= f 0) (>= size 20) (= (mem-read 32 f :be) #x00505346))
       (let ((keys (+ f (mem-read 32 (+ f 8) :le))) (data (+ f (mem-read 32 (+ f 12) :le))))
         (dotimes (i (mem-read 32 (+ f 16) :le))
           (let ((e (+ f 20 (* 16 i))))
@@ -142,6 +137,11 @@
                 (mem-write 8 (+ +game-title+ *game-title-len*) 0)
                 (setq r 1)))))))
     r))
+
+(defun sfo-title (path len)
+  "the TITLE_ID of the game's param.sfo at PATH (LEN bytes) -> as SFO-TITLE-AT"
+  (declare (type u32 path len))
+  (let ((f (file-read-stage path len))) (sfo-title-at f (if (= f 0) 0 *img-size*))))
 
 (defun title-id ()
   "the game's title ID (+GAME-TITLE+): its param.sfo's, else its folder's name"

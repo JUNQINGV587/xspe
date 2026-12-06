@@ -17,7 +17,7 @@
     ;; the NID table (nidtab.lisp, nidname.lisp)
     #:vnid-say-name #:vnid-known-p
     ;; the loader (loader/)
-    #:vita-load-game #:image-top #:*mod-count* #:*exp-count* #:*imp-count* #:*link-lle* #:*link-hle* #:*link-unknown*
+    #:vita-load-game #:vpk-p #:vpk-install #:*game-fs* #:image-top #:*mod-count* #:*exp-count* #:*imp-count* #:*link-lle* #:*link-hle* #:*link-unknown*
     #:*var-lle* #:*var-hle* #:*var-unknown* #:*load-hash*
     ;; the CPU (cpu.lisp)
     #:*cpu* #:*cpu-insns* #:*cpu-stopped* #:*cpu-faulted* #:*exit-code* #:cpu-run #:vita-start #:+cpu-go+ #:+cpu-stop+

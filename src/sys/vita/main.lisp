@@ -18,7 +18,7 @@
 (defparameter *opt-hashes* 0)
 (defparameter *opt-state-hash* 0)
 
-(define-machine-options "IMAGE: a Vita game's folder (eboot.bin, sce_module/, sce_sys/), as ux0:app/<title ID>"
+(define-machine-options "IMAGE: a Vita game's folder (eboot.bin, sce_module/, sce_sys/), as ux0:app/<title ID>, or a VPK, installed there first (FS-ROOT/vita/ux0/app/<title ID>)"
   (:path "--update" *opt-update* "DIR" "the game's update (ux0:patch/<title ID>: its eboot.bin and files over the game's)")
   (:flag "--frame-hashes" *opt-hashes* "say each shown frame's hash (headless: its pixels read back)")
   (:flag "--state-hash" *opt-state-hash* "at the end: a hash of the CPU's registers and of guest memory"))
@@ -72,11 +72,26 @@
   (stage-reset)
   (let* ((p (stage-alloc 4096)) (n (host-arg *opt-image* p 4096))
          (u (stage-alloc 4096)) (un (if (= *opt-update* arg-none) 0 (host-arg *opt-update* u 4096))))
-    (if (or (<= n 0) (< un 0))
-        fmt-e-io
-        (let ((r (vita-load-game p (wrap 32 n) u (wrap 32 un))))
-          (when (= r 0) (vita-start))
-          r))))
+    (cond ((or (<= n 0) (< un 0)) fmt-e-io)
+          ((= (vpk-p p (wrap 32 n)) 0)
+           (let ((r (vita-load-game p (wrap 32 n) u (wrap 32 un))))
+             (when (= r 0) (vita-start))
+             r))
+          ((/= un 0)
+           (say 0 "vita: --update " (text u (wrap 32 un)) " with the VPK " (text p (wrap 32 n))
+                ": a VPK's game is installed into ux0:app/<title ID>, and its update is looked for at"
+                " ux0:patch/<title ID>, not in a host folder")
+           fmt-e-format)
+          ;; a VPK: installed into the platform's ux0:app/<title ID>, then read from there
+          (t (let* ((g (stage-alloc 64)) (gn (vpk-install p (wrap 32 n) g)))
+               (declare (type (signed-byte 32) gn))
+               (if (< gn 0)
+                   gn
+                   (progn
+                     (setq *game-fs* 1)
+                     (let ((r (vita-load-game g (wrap 32 gn) 0 0)))
+                       (when (= r 0) (vita-start))
+                       r))))))))
 
 (defun machine-run (until)
   (declare (type u64 until) (ignorable until))

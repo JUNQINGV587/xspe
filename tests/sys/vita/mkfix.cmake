@@ -6,7 +6,9 @@
 # fixed-address module in a SELF with its text segment zlib-compressed). The HLE's tests' game, OUT/app/TEST00002,
 # holds the eboot.bin of sys.s (a SELF), sce_module/mod.suprx (mod.s, a SELF that sys.s loads itself) and the
 # files under its sce_sys/ that the HLE reads.
-# OUT/app/TEST00003 holds vita_gxm's program (gxm.s), with no update.
+# OUT/app/TEST00003 holds vita_gxm's program (gxm.s), with no update. OUT/vpk/TEST00004.vpk is the loader tests' game
+# as a VPK (its update's eboot.bin, sce_module/libc.suprx, a deflated sce_sys/param.sfo with the title ID TEST00004);
+# OUT/vpk/out.vpk the same with a member ../evil.bin, OUT/vpk/crc.vpk with eboot.bin's CRC-32 written wrong.
 function(run)
     execute_process(COMMAND ${ARGN} RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
     if(NOT rc EQUAL 0)
@@ -32,6 +34,17 @@ run(${OUT}/vitapack exec self ${OUT}/sys.elf ${OUT}/app/TEST00002/eboot.bin)
 file(MAKE_DIRECTORY ${OUT}/app/TEST00002/sce_sys/trophy/NPWR00000_00 ${OUT}/app/TEST00002/sce_module)
 run(${OUT}/vitapack relexec self ${OUT}/mod.elf ${OUT}/app/TEST00002/sce_module/mod.suprx)
 run(${OUT}/vitapack trp ${SRC}/tropconf.sfm ${OUT}/app/TEST00002/sce_sys/trophy/NPWR00000_00/TROPHY.TRP)
+# the VPKs, and vita_vpk's memory card: empty at each run
+file(MAKE_DIRECTORY ${OUT}/vpk)
+run(${OUT}/vitapack sfo TEST00004 ${OUT}/vpk/param.sfo)
+set(vpk_members -:eboot.bin=${OUT}/patch/TEST00001/eboot.bin -:sce_module/
+    -:sce_module/libc.suprx=${OUT}/app/TEST00001/sce_module/libc.suprx d:sce_sys/param.sfo=${OUT}/vpk/param.sfo)
+run(${OUT}/vitapack vpk ${OUT}/vpk/TEST00004.vpk ${vpk_members})
+run(${OUT}/vitapack vpk ${OUT}/vpk/out.vpk ${vpk_members} -:../evil.bin=${OUT}/vpk/param.sfo)
+run(${OUT}/vitapack vpk ${OUT}/vpk/crc.vpk x:eboot.bin=${OUT}/patch/TEST00001/eboot.bin
+    d:sce_sys/param.sfo=${OUT}/vpk/param.sfo)
+file(REMOVE_RECURSE ${OUT}/vpkfs ${OUT}/vpkfs-out ${OUT}/vpkfs-crc)
+file(MAKE_DIRECTORY ${OUT}/vpkfs ${OUT}/vpkfs-out ${OUT}/vpkfs-crc)
 # vita_sys's memory card (--fs-root): empty at each run
 file(REMOVE_RECURSE ${OUT}/fs)
 file(MAKE_DIRECTORY ${OUT}/fs)

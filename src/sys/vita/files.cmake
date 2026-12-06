@@ -9,11 +9,13 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/gen/nid.lisp
     ${CMAKE_CURRENT_LIST_DIR}/nidmore.lisp
     ${CMAKE_CURRENT_LIST_DIR}/nidname.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/loader/gamefs.lisp
     ${CMAKE_CURRENT_LIST_DIR}/loader/self.lisp
     ${CMAKE_CURRENT_LIST_DIR}/loader/reloc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/loader/module.lisp
     ${CMAKE_CURRENT_LIST_DIR}/loader/link.lisp
     ${CMAKE_CURRENT_LIST_DIR}/cpu.lisp
     ${CMAKE_CURRENT_LIST_DIR}/loader/boot.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/loader/vpk.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gpu.lisp
     ${CMAKE_CURRENT_LIST_DIR}/display.lisp)

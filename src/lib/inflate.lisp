@@ -4,7 +4,9 @@
 ;;;; SELF segments are often zlib streams. (zlib-inflate src n dst max)
 ;;;; unpacks the stream of N bytes at guest SRC into at most MAX bytes at
 ;;;; guest DST and checks its Adler-32; (inflate ...) does a raw DEFLATE
-;;;; stream. Both return the bytes written, or LDR-E-INFLATE / LDR-E-SPACE.
+;;;; stream, as a zip's member is. Both return the bytes written, or
+;;;; LDR-E-INFLATE / LDR-E-SPACE. (crc32 ea n) is the check a zip keeps of
+;;;; each member.
 ;;;; The output is its own window: back references read the bytes already
 ;;;; written to DST.
 ;;;;
@@ -243,6 +245,17 @@
       (setq a (mod (+ a (mem-read 8 (+ ea i))) 65521)
             b (mod (+ b a) 65521)))
     (logior (ash b 16) a)))
+
+(defun crc32 (ea n)
+  "the CRC-32 of the N bytes at EA, as zip and gzip check their members: the reflected polynomial EDB88320h,
+   kept and given back inverted [APPNOTE 4.4.7]"
+  (declare (type u32 ea n))
+  (let ((c #xFFFFFFFF))
+    (declare (type u32 c))
+    (dotimes (i n)
+      (setq c (logxor c (mem-read 8 (+ ea i))))
+      (dotimes (b 8) (setq c (if (logbitp 0 c) (logxor (ash c -1) #xEDB88320) (ash c -1)))))
+    (logxor c #xFFFFFFFF)))
 
 (defun zlib-inflate (src n dst max)
   "the zlib stream of N bytes at SRC into at most MAX bytes at DST -> the

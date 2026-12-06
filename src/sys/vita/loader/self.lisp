@@ -100,11 +100,11 @@
   "the host file named by the LEN bytes at PATH, read whole into the staging area -> its address,
    *IMG-SIZE* its size; 0 when it can't be read"
   (declare (type u32 path len))
-  (let ((h (host-file-open path len)))
+  (let ((h (game-open path len)))
     (if (< h 0)
         0
-        (let* ((size (host-file-size h)) (buf (if (> size 0) (stage-alloc (wrap 32 size)) 0)))
-          (when (and (/= buf 0) (/= (host-file-read h 0 buf (wrap 32 size)) size)) (setq buf 0))
-          (host-file-close h)
+        (let* ((size (game-size h)) (buf (if (> size 0) (stage-alloc (wrap 32 size)) 0)))
+          (when (and (/= buf 0) (/= (game-read h 0 buf (wrap 32 size)) size)) (setq buf 0))
+          (game-close h)
           (setq *img-size* (if (> size 0) (wrap 32 size) 0))
           buf))))

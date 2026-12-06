@@ -29,24 +29,12 @@
 ;;;; listing's SceIoDirent is a SceIoStat, then the name (256 bytes) at #x58.
 ;;;; An app0: directory lists the update's entries, then the game's that the
 ;;;; update does not have, each by name in byte order (the host's
-;;;; host-file-dirent).
+;;;; GAME-DIRENT, loader/gamefs.lisp).
 
 (in-package :sys.vita)
 
-;; the platform's guest file system (unix: below KIT_FS_ROOT; the PS3's src/sys/ps3/lv2/hosts.lisp
-;; declares them with their reference implementations, declared again here)
-(defhost host-fs-open ((path u32) (len u32) (flags u32)) s32 -1)
-(defhost host-fs-close ((h u32)) s32 0)
-(defhost host-fs-read ((h u32) (ea u32) (n u64)) s64 0)
-(defhost host-fs-write ((h u32) (ea u32) (n u64)) s64 n)
-(defhost host-fs-seek ((h u32) (off s64) (whence u32)) s64 off)
-(defhost host-fs-size ((h u32)) s64 0)
-(defhost host-fs-stat ((path u32) (len u32)) s64 -1)
-(defhost host-fs-mkdir ((path u32) (len u32)) s32 0)
-(defhost host-fs-unlink ((path u32) (len u32)) s32 -1)
-(defhost host-fs-dirent ((path u32) (len u32) (index u32) (name u32) (max u32)) s32 -1)
-(defconstant +host-fs-isdir+ -3)
-(defconstant +host-fs-dirent-dir+ #x10000)
+;; the platform's guest file system (the host-fs functions) and the game's files (GAME-OPEN, ...):
+;; loader/gamefs.lisp
 
 (defconstant +max-fds+ 64)
 (defconstant +fd-free+ 0)
@@ -108,13 +96,6 @@
             (setq *io-len* n)
             buf)))))
 
-(defun fs-mkdirs (p n)
-  "every directory above the host-fs path P (N bytes)"
-  (declare (type u32 p n))
-  (loop for i from 1 below n
-        do (when (= (mem-read 8 (+ p i)) 47) (host-fs-mkdir p i)))
-  nil)
-
 (defun fd-new ()
   (let ((fd 0))
     (declare (type u32 fd))
@@ -145,10 +126,10 @@
       ((= *io-dev* 0)
        (if (/= (logand flags 2) 0)
            (setq r (io-error 30))                         ; EROFS: app0: is the game's
-           (let ((h (host-file-open p *io-len*)))
+           (let ((h (game-open p *io-len*)))
              (when (>= h 0)
                (setf (aref *fd-kind* fd) +fd-app+ (aref *fd-host* fd) h (aref *fd-pos* fd) 0
-                     (aref *fd-size* fd) (max 0 (host-file-size h)))
+                     (aref *fd-size* fd) (max 0 (game-size h)))
                (setq r fd)))))
       (t
        (let ((hf (logior (- (logand flags 3) 1) (if (logbitp 9 flags) #o100 0) (if (logbitp 11 flags) #o200 0)
@@ -170,7 +151,7 @@
       (io-error 9)
       (progn
         (case (aref *fd-kind* fd)
-          (1 (host-file-close (aref *fd-host* fd)))
+          (1 (game-close (aref *fd-host* fd)))
           (2 (host-fs-close (aref *fd-host* fd))))
         (setf (aref *fd-kind* fd) +fd-free+)
         0)))
@@ -183,7 +164,7 @@
         ((= (aref *fd-kind* fd) +fd-app+)
          (let* ((at (if (= off #xFFFFFFFFFFFFFFFF) (aref *fd-pos* fd) off))
                 (n (min size (max 0 (- (aref *fd-size* fd) (min at (aref *fd-size* fd))))))
-                (r (if (= n 0) 0 (host-file-read (aref *fd-host* fd) at buf (wrap 32 n)))))
+                (r (if (= n 0) 0 (game-read (aref *fd-host* fd) at buf (wrap 32 n)))))
            (if (< r 0)
                (io-error 5)
                (progn (when (= off #xFFFFFFFFFFFFFFFF) (setf (aref *fd-pos* fd) (+ at r))) r))))
@@ -243,15 +224,9 @@
   (let* ((top *stage-top*) (p (io-path file)) (r (io-error 2)))
     (declare (type u64 r))
     (if (= *io-dev* 0)
-        (let ((h (host-file-open p *io-len*)))
-          (when (>= h 0)
-            (let ((size (max 0 (host-file-size h))))
-              ;; a directory can be opened, not read
-              (if (and (> size 0) (< (host-file-read h 0 +io-scratch+ 1) 0))
-                  (stat-write stat +mode-dir+ 0)
-                  (stat-write stat +mode-file+ size))
-              (host-file-close h)
-              (setq r 0))))
+        (let ((st (game-stat p *io-len*)))
+          (cond ((= st +host-fs-isdir+) (stat-write stat +mode-dir+ 0) (setq r 0))
+                ((>= st 0) (stat-write stat +mode-file+ st) (setq r 0))))
         (let ((s (host-fs-stat p *io-len*)))
           (cond ((= s +host-fs-isdir+) (stat-write stat +mode-dir+ 0) (setq r 0))
                 ((>= s 0) (stat-write stat +mode-file+ s) (setq r 0)))))
@@ -303,8 +278,8 @@
           ((= *io-dev* 0)
            (let* ((rel (app-rel dirname)) (n (min 255 (cstr-len rel 255)))
                   (in-patch (and (/= *game-patch-len* 0)
-                                 (= (host-file-p (app-dir-path +game-patch+ rel n 0 0) *io-len*) 1)))
-                  (in-app (= (host-file-p (app-dir-path +game-app+ rel n 0 0) *io-len*) 1)))
+                                 (= (game-file-p (app-dir-path +game-patch+ rel n 0 0) *io-len*) 1)))
+                  (in-app (= (game-file-p (app-dir-path +game-app+ rel n 0 0) *io-len*) 1)))
              (when (or in-patch in-app)
                (guest-move (+ +io-paths+ (* 256 fd)) rel n)
                (setf (aref *fd-kind* fd) +fd-appdir+ (aref *fd-len* fd) n (aref *fd-pos* fd) (if in-patch 0 #x100000000))
@@ -325,21 +300,19 @@
     (loop while (= got 0) do
       (let* ((pos (aref *fd-pos* fd)) (game (logbitp 32 pos)) (i (wrap 32 pos))
              (d (app-dir-path (if game +game-app+ +game-patch+) rel n 0 0))
-             (e (host-file-dirent d *io-len* i name 255)))
+             (e (game-dirent d *io-len* i name 255)))
         (cond ((< e 0)
                (if game (return) (setf (aref *fd-pos* fd) #x100000000)))
               (t (setf (aref *fd-pos* fd) (+ pos 1))
                  (let ((k (logand e #xFFFF)))
                    ;; the game's entry that the update has too was listed already
                    (unless (and game (/= *game-patch-len* 0)
-                                (= (host-file-p (app-dir-path +game-patch+ rel n name k) *io-len*) 1))
+                                (= (game-file-p (app-dir-path +game-patch+ rel n name k) *io-len*) 1))
                      (mem-write 8 (+ name k) 0)
                      (if (/= (logand e +host-fs-dirent-dir+) 0)
                          (stat-write out +mode-dir+ 0)
-                         (let* ((f (app-dir-path (if game +game-app+ +game-patch+) rel n name k))
-                                (h (host-file-open f *io-len*)))
-                           (stat-write out +mode-file+ (if (< h 0) 0 (max 0 (host-file-size h))))
-                           (when (>= h 0) (host-file-close h))))
+                         (let ((f (app-dir-path (if game +game-app+ +game-patch+) rel n name k)))
+                           (stat-write out +mode-file+ (max 0 (game-stat f *io-len*)))))
                      (setq got 1)))))))
     (setq *stage-top* top)
     got))

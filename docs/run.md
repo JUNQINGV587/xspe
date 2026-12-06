@@ -917,7 +917,13 @@ encrypted SELF does not load). Its update, `ux0:patch/<title ID>`, is found
 beside it (`.../patch/<title ID>` for `.../app/<title ID>`) or given with
 `--update DIR`: its `eboot.bin` and `sce_module/` are the ones loaded, and
 its files are seen over the game's in app0:. Nothing is copied; files are
-read in place as the game asks for them. The shared options mean what they
+read in place as the game asks for them. `GAME` may also be a VPK (a zip of
+a game's folder, as homebrew ships): it is installed first, as the
+console's installers do, into `ux0:app/<title ID>` below the platform's
+root (`vita/ux0/app/<title ID>`, the title ID from its `param.sfo`), each
+member checked and written unless the file there has its size and CRC-32
+already, and the game is read from there; its update is the one at
+`ux0:patch/<title ID>` beside it (`--update` is refused with a VPK). The shared options mean what they
 do for every machine ("Options of every machine"); frames are vblanks (60 a
 virtual second). `--log N`: 1 the loader's summary, module starts, threads,
 unknown imports at their first call; 2 every import's binding, the files

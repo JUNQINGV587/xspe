@@ -26,11 +26,13 @@ test `vita_nid_regen` checks it (`cmake/vita.cmake`).
 | `machine.cmake`, `files.cmake`, `package.lisp` | the machine: its guest, its modes (hle, lle), its areas |
 | `params.lisp` | the memory map in the flat 4 GiB (the eboot at #x81000000, the shipped modules from #x71000000, the thunks at #x80000000, the kernel's data, user memory, CDRAM) and the clock (444 MHz) |
 | `nidtab.lisp`, `gen/nid.lisp`, `nidname.lisp` | the NID table: `defvnid` forms (NID, name, family, each argument's AAPCS32 place), read at transpile time; a NID's name at run time |
+| `loader/gamefs.lisp` | where the game's files are read: a host folder (lib's host files), or the platform's file system once a VPK is installed (`*game-fs*`); the host-fs functions the HLE's ux0: uses too |
 | `loader/self.lisp` | the SELF container (segment infos: offset, length, zlib, encryption) and the ELF32 headers |
 | `loader/reloc.lisp` | the PT_SCE_RELA streams: the ten entry formats, ARM ELF's relocation codes |
 | `loader/module.lisp` | a module placed (ET_SCE_EXEC at its addresses, ET_SCE_RELEXEC at an origin), relocated, its module info, its exports |
 | `loader/link.lisp` | the imports bound: a loaded module's export first (LLE), else the HLE (`hle-resolve`), else an unknown thunk; import stubs filled with MOVW, MOVT, BX R12; variable imports relocated |
 | `loader/boot.lisp` | a game: the update over the game (app0:), the title ID (param.sfo), the eboot and `sce_module/`'s libc, libfios2, libult and libsmart, linked, the summary |
+| `loader/vpk.lisp` | a VPK (a zip of a game's folder) installed into the platform's `ux0:app/<title ID>` as the console's installers do: its records ([APPNOTE]), every member checked first (names that leave the folder, encryption, methods, zip64), inflated and its CRC-32 checked, a file there with its size and CRC-32 already left as it is |
 | `cpu.lisp` | the run loop: the CPU's steps (`cpu-steps`: the interpreter, or a recompiled block, src/rec/a32x86.lisp), the thunks (the kit's own, the HLE's, unknown imports), guest calls, the start chain (each module_start on the main thread, then the program's), the HLE's hooks |
 | `gpu.lisp` | the GPU in the machine (its state is src/isa/gxm's): its time (a scene done 50 us plus 2 us a draw after the previous), the values it writes when that time comes (a scene's notifications), its events derived and drawn (src/isel/gxmvk.lisp) |
 | `display.lisp` | the frame buffer, vblanks on the guest's clock, a frame shown through the presenter: the GPU's image of it when the GPU drew it; `--frame-hashes` |
@@ -144,7 +146,8 @@ not known yet.
 
 ## The command line
 
-`kit [options] IMAGE`. The options and settings of every machine, what the
+`kit [options] IMAGE`, IMAGE a game's folder (`ux0:app/<title ID>`) or a VPK, installed into
+`FS-ROOT/vita/ux0/app/<title ID>` first (docs/run.md, "The Vita"). The options and settings of every machine, what the
 command line refuses and what a run says first are in
 [docs/run.md](../../../docs/run.md#options-of-every-machine). This page has
 the machine's own.
