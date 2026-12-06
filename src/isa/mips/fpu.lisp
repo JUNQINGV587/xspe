@@ -260,20 +260,14 @@
   (fpu-set (reg fpr fd) (fpu-fdiv (reg fpr fs) (reg fpr ft)) +ef-di+))
 (defmips sqrt.s (:only :r5900) (:asm "sqrt.s" fd ft) (:doc "Floating Point Square Root")
   (fpu-set (reg fpr fd) (fpu-fsqrt (reg fpr ft)) +ef-di+))
-;; RSQRT.S updates D and I. Whether a console's also updates O and U is
-;; not settled: PCSX2's RSQRT_S [PCSX2] (pcsx2/FPU.cpp) passes no flag
-;; to its overflow and underflow checks, the suite has no line that
-;; decides [PS2AUTOTESTS] (ee_fpu/sqrt prints no flags), a 90000-series
-;; console sets neither for DIV.S, SQRT.S or RSQRT.S, and the author of
-;; [PCSX2SF] answered there that an early revision does. They are updated
-;; here, as before, but in an hle build, which leaves them as they were
-;; (docs/design.md, "HLE and LLE": float flags no game reads; the PS2's
-;; builds are hle only for now). The result is the same in both.
+;; RSQRT.S updates D and I, and leaves O and U as they were, in every
+;; build: a 90000-series console sets neither for DIV.S, SQRT.S or RSQRT.S
+;; ([PCSX2SF]'s review thread), as PCSX2's RSQRT_S [PCSX2] (pcsx2/FPU.cpp)
+;; passes no flag to its overflow and underflow checks. The author of
+;; [PCSX2SF] answered there that an early revision does set them, which no
+;; measurement here shows *(unverified)*: the 90000-series' is the rule.
 (defmips rsqrt.s (:only :r5900) (:asm "rsqrt.s" fd fs ft) (:doc "Floating Point Reciprocal Square Root")
-  (fpu-set (reg fpr fd) (fpu-frsqrt (reg fpr fs) (reg fpr ft))
-           (build-case (:hle +ef-di+)
-                       ;; LLE: O and U of the result (an open point, README.md)
-                       (t (logior +ef-ou+ +ef-di+)))))
+  (fpu-set (reg fpr fd) (fpu-frsqrt (reg fpr fs) (reg fpr ft)) +ef-di+))
 
 ;; ABS.S, NEG.S: the sign bit only; O and U cleared
 (defmips abs.s (:only :r5900) (:asm "abs.s" fd fs) (:doc "Floating Point Absolute Value")

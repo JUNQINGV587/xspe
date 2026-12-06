@@ -1,12 +1,12 @@
 build: hle
 rsqrt.s MAX / sqrt(2^-126) = MAX             7FFFFFFF
-  flags (O SO; hle none)                     00000000
+  flags: none, O left as it was              00000000
 rsqrt.s 2^-126 / sqrt(MAX) = 0               00000000
-  flags (U SU; hle none)                     00000000
+  flags: none, U left as it was              00000000
 mul.s MAX * MAX = MAX                        7FFFFFFF
   flags O SO                                 00008010
 rsqrt.s 1 / sqrt(4)                          3F000000
-  flags (SO; hle O SO)                       00008010
+  flags O SO kept                            00008010
 rsqrt.s 1 / sqrt(0) = MAX                    7FFFFFFF
   flags D SD                                 00010020
 rsqrt.s 1 / sqrt(-4)                         3F000000

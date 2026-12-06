@@ -199,15 +199,11 @@ Opcodes"; compiled code has them zero).
 * **Open points**: the VU micro mode's RSQRT with ft a zero takes
   `ee-frsqrt`'s result (+-MAX by ft's sign, D), where VU0's macro mode
   takes PCSX2's _vuRSQRT (the signs' xor; 0 / 0 a zero with D and I):
-  one of them is to follow the other. Whether a console's `rsqrt.s`
-  updates O and U: it updates D and I; PCSX2's RSQRT_S [PCSX2] sets no
-  O or U, the suite's ee_fpu/sqrt [PS2AUTOTESTS] prints no flags, a
-  90000-series console sets neither ([PCSX2SF]'s review thread), and the
-  author of [PCSX2SF] answered there that an early revision does.
-  The description updates them, but in an hle build (`build-case` in `fpu.lisp`), which
-  leaves them as they were: the PS2's builds, hle only for now, set
-  none. An early revision's FCR31 after an `rsqrt.s` that overflows and
-  one that underflows would settle it.
+  one of them is to follow the other. `rsqrt.s` leaves O and U as they
+  were in every build, as a 90000-series console does ([PCSX2SF]'s
+  review thread); the author of [PCSX2SF] answered there that an early
+  revision sets them, which an early revision's FCR31 after an `rsqrt.s`
+  that overflows would show *(unverified)*.
 * **As a host**: `src/isel/mips.lisp` makes tiles from any model's
   semantics; `src/isel/mipsmips.lisp` pairs R5900 -> R5900 and R3000A ->
   R5900 (docs/isel.md), test `isel_mips`.

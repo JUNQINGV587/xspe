@@ -1,11 +1,11 @@
 ;;;; rsqflag.lisp - RSQRT.S's flags in both builds (src/isa/mips/fpu.lisp).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; RSQRT.S updates D and I in every build. O and U are an open point
-;;;; (src/isa/mips/README.md, "Open points"): the description updates them,
-;;;; but an hle build leaves them as they were. Run without a build model
-;;;; (mips_rsqflag: the LLE side) and with the hle switch on
-;;;; (mips_rsqflag_hle, eehle.lisp first). The results are the same in both.
+;;;; RSQRT.S updates D and I and leaves O and U as they were, in every build, as
+;;;; a 90000-series console does (src/isa/mips/fpu.lisp; an early revision, by
+;;;; [PCSX2SF]'s author, sets them: unverified). Run without a build model
+;;;; (mips_rsqflag: the LLE side) and with the hle switch on (mips_rsqflag_hle,
+;;;; eehle.lisp first). The results are the same in both.
 (in-package :isa.mips)
 
 (defvar *rsq-fails* 0)
@@ -29,17 +29,17 @@
     ;; MAX / sqrt(2^-126) is above the range: MAX
     (setf (mips-fcr31 cpu) 0)
     (want "rsqrt.s MAX / sqrt(2^-126) = MAX" (op 'rsqrt.s #x7FFFFFFF #x00800000) #x7FFFFFFF)
-    (want "  flags (O SO; hle none)" (flags) (build-case (:hle 0) (t #x8010)))
+    (want "  flags: none, O left as it was" (flags) 0)
     ;; 2^-126 / sqrt(MAX) is below the range: a zero
     (setf (mips-fcr31 cpu) 0)
     (want "rsqrt.s 2^-126 / sqrt(MAX) = 0" (op 'rsqrt.s #x00800000 #x7FFFFFFF) 0)
-    (want "  flags (U SU; hle none)" (flags) (build-case (:hle 0) (t #x4008)))
-    ;; O left by mul.s: an rsqrt.s in range clears it, an hle build's keeps it
+    (want "  flags: none, U left as it was" (flags) 0)
+    ;; O left by mul.s: an rsqrt.s in range keeps it
     (setf (mips-fcr31 cpu) 0)
     (want "mul.s MAX * MAX = MAX" (op 'mul.s #x7FFFFFFF #x7FFFFFFF) #x7FFFFFFF)
     (want "  flags O SO" (flags) #x8010)
     (want "rsqrt.s 1 / sqrt(4)" (op 'rsqrt.s #x3F800000 #x40800000) #x3F000000)
-    (want "  flags (SO; hle O SO)" (flags) (build-case (:hle #x8010) (t #x10)))
+    (want "  flags O SO kept" (flags) #x8010)
     ;; D and I in both builds
     (setf (mips-fcr31 cpu) 0)
     (want "rsqrt.s 1 / sqrt(0) = MAX" (op 'rsqrt.s #x3F800000 0) #x7FFFFFFF)
