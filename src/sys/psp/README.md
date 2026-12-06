@@ -32,10 +32,10 @@ Amberlith's `tools/autotests.py` runs pspautotests [PSPAUTOTESTS] this way (`--e
 --headless --deterministic {program}" --output-prefix "tty: "`), judging each program by what the
 console printed for it.
 
-The tests `psp_auto_cpu_*` (tests/sys/psp/tests.cmake) run the suite's 56 CPU programs the same way in a
-PSP build given the suite (`-DXSPE_PSPAUTOTESTS_SUITE=ON` fetches the pinned one), each against what a
-PSP printed; the ones this machine does not pass yet are listed there, each with where it parts from
-the console.
+The tests `psp_auto_*` (tests/sys/psp/tests.cmake) run the suite's 56 CPU and 164 thread programs the
+same way in a PSP build given the suite (`-DXSPE_PSPAUTOTESTS_SUITE=ON` fetches the pinned one), each
+against what a PSP printed; the ones this machine does not pass yet are listed there, each with where it
+parts from the console.
 
 Known failures of the CPU programs, each to stay until its cause is described:
 
@@ -58,7 +58,8 @@ ask never meets it.
 
 ## Status
 
-pspautotests' `cpu/` programs: 51 of 56 pass, the known failures above. Not
+pspautotests' `cpu/` programs: 51 of 56 pass, the known failures above; `threads/`: 1 of 164, the kernel's
+objects being described family by family (the known failures list them). Not
 described yet: files (`sceIoOpen` and the rest refuse), the GE, the display's picture, audio, the Media
 Engine, most of the kernel's objects (event flags, message pipes, mutexes, callbacks' notifications),
 interrupts and exceptions to the program (coprocessor 0 is refused).
