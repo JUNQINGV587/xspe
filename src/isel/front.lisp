@@ -574,6 +574,20 @@
           ((eq (car x) 'quote) nil)
           (t (some (lambda (y) (mentions-slot-p y slot)) x))))
 
+  (defun seeds-read-p (effects seeds)
+    "do EFFECTS read a field of one of SEEDS, (bit-field (:slot SLOT) POS WIDTH)?"
+    (labels ((walk (x)
+               (cond ((atom x) nil)
+                     ((eq (car x) 'quote) nil)
+                     ((and (member (car x) '(bit-field bit-at)) (consp (second x)) (eq (car (second x)) :slot)
+                           (some (lambda (sd) (and (core::same-name-p (first sd) (second (second x)))
+                                                   (eql (second sd) (third x))
+                                                   (eql (third sd) (if (eq (car x) 'bit-at) 1 (fourth x)))))
+                                 seeds))
+                      t)
+                     (t (or (walk (car x)) (some #'walk (cdr x)))))))
+      (walk (mapcar #'cdr effects))))
+
   (defun guest-seeded-effects (isa insn assume seeds &key host (memory-model nil mp) slots files extra-readers
                                                          drop-flags fpr-compat)
     "-> GUEST-EFFECTS of INSN with the slots of SEEDS among SLOTS and their fields
@@ -614,9 +628,14 @@
                 (let ((keys (list :host host :slots sl :files fl :extra-readers extra-readers
                                   :drop-flags drop-flags :fpr-compat fpr-compat)))
                   (multiple-value-bind (e st) (apply #'guest-effects isa insn assume keys)
-                    (if (and (eq e :fail) seeds)
-                        (apply #'guest-seeded-effects isa insn assume seeds keys)
-                        (values e st nil))))
+                    (cond ((and (eq e :fail) seeds)
+                           (apply #'guest-seeded-effects isa insn assume seeds keys))
+                          ;; a seed's slot the pair holds (the SPU's FPSCR, its moves native): an
+                          ;; instruction reading it only through the seeds' fields is planned under them
+                          ((and seeds (listp e) (seeds-read-p e seeds))
+                           (multiple-value-bind (se sst sg) (apply #'guest-seeded-effects isa insn assume seeds keys)
+                             (if (eq se :fail) (values e st nil) (values se sst sg))))
+                          (t (values e st nil)))))
               (unless (or (eq effects :fail)
                           (member effects seen :test #'equal)
                           (and no-stores (assoc :store effects :test #'equal)))
