@@ -92,7 +92,9 @@
 ;;; the divider's own algorithm is not documented *(unverified beyond those
 ;;; lines)*. The square root of a zero is +0, of -0 too. RSQRT.S with ft a
 ;;; zero gives +-MAX by the sign of fs (+0, -0: #x7FFFFFFF; -0, +0:
-;;; #xFFFFFFFF), where PCSX2's RSQRT_S takes the sign of ft.
+;;; #xFFFFFFFF), where PCSX2's RSQRT_S takes the sign of ft, with D, and
+;;; with I too when ft is -0, as for any negative ft (#xFF3CF542 / sqrt(-0) =
+;;; #xFFFFFFFF with D and I on a 90000-series console, [PCSX2SF]'s review).
 ;;;
 ;;; RSQRT.S's other results: the suite's 25 lines with both operands nonzero
 ;;; (ee_fpu/sqrt) are each fs / s with s the root of ft's magnitude rounded
@@ -131,17 +133,15 @@
    by it rounded to nearest at 25 bits and truncated to 24, which is a
    quarter of the last place (bit 27 of the double) added before EE-PACK's
    truncation. B a zero: +-MAX by A's sign, with EF-D; A a zero: a zero of
-   its sign; B negative: EF-I"
+   its sign; B negative, -0 too: EF-I"
   (declare (type (unsigned-byte 32) a b))
-  (if (ef-zero-p b)
-      (logior (ash (ef-sign a) 31) +ee-max+ (ash +ef-d+ 32))
-      (let ((flag (if (= (ef-sign b) 1) (ash +ef-i+ 32) 0)))
-        (declare (type (unsigned-byte 64) flag))
-        (if (ef-zero-p a)
-            (logior (ash (ef-sign a) 31) flag)
-            (let ((s (wrap 32 (fpu-fsqrt (logand b #x7FFFFFFF)))))
-              (declare (type (unsigned-byte 32) s))
-              (logior (ee-pack (wrap 64 (+ (fdiv :f64 :rtz (ee-f64 a) (ee-f64 s)) (ash 1 27)))) flag))))))
+  (let ((flag (if (= (ef-sign b) 1) (ash +ef-i+ 32) 0)))
+    (declare (type (unsigned-byte 64) flag))
+    (cond ((ef-zero-p b) (logior (ash (ef-sign a) 31) +ee-max+ (ash +ef-d+ 32) flag))
+          ((ef-zero-p a) (logior (ash (ef-sign a) 31) flag))
+          (t (let ((s (wrap 32 (fpu-fsqrt (logand b #x7FFFFFFF)))))
+               (declare (type (unsigned-byte 32) s))
+               (logior (ee-pack (wrap 64 (+ (fdiv :f64 :rtz (ee-f64 a) (ee-f64 s)) (ash 1 27)))) flag))))))
 
 ;;; ---- the multiplier ------------------------------------------------------------------
 ;;; On a console [PS2AUTOTESTS] (ee_fpu/muldiv) MUL.S does not commute: 1 *
@@ -261,9 +261,11 @@
 (defmips sqrt.s (:only :r5900) (:asm "sqrt.s" fd ft) (:doc "Floating Point Square Root")
   (fpu-set (reg fpr fd) (fpu-fsqrt (reg fpr ft)) +ef-di+))
 ;; RSQRT.S updates D and I. Whether a console's also updates O and U is
-;; not known: PCSX2's RSQRT_S [PCSX2] (pcsx2/FPU.cpp) passes no flag
-;; to its overflow and underflow checks, and the suite has no line that
-;; decides [PS2AUTOTESTS] (ee_fpu/sqrt prints no flags). They are updated
+;; not settled: PCSX2's RSQRT_S [PCSX2] (pcsx2/FPU.cpp) passes no flag
+;; to its overflow and underflow checks, the suite has no line that
+;; decides [PS2AUTOTESTS] (ee_fpu/sqrt prints no flags), a 90000-series
+;; console sets neither for DIV.S, SQRT.S or RSQRT.S, and the author of
+;; [PCSX2SF] answered there that an early revision does. They are updated
 ;; here, as before, but in an hle build, which leaves them as they were
 ;; (docs/design.md, "HLE and LLE": float flags no game reads; the PS2's
 ;; builds are hle only for now). The result is the same in both.

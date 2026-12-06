@@ -77,6 +77,10 @@ rsqrt.s 1 / sqrt(0) = MAX                7FFFFFFF
 rsqrt.s +0 / sqrt(-0) = MAX              7FFFFFFF
 rsqrt.s -0 / sqrt(+0) = -MAX             FFFFFFFF
 rsqrt.s -0 / sqrt(-0) = -MAX             FFFFFFFF
+rsqrt.s #xFF3CF542 / sqrt(-0) = -MAX     FFFFFFFF
+  flags D I SD SI                        00030060
+rsqrt.s #x3F80FD6C / sqrt(#xBF83566A): I SI 00020040
+rsqrt.s 1 / sqrt(+0): D SD               00010020
 rsqrt.s 1 / sqrt(a denormal) = MAX       7FFFFFFF
 rsqrt.s -MAX / sqrt(MAX)                 DFB504F2
 rsqrt.s 1 / sqrt(25) = #x3E4CCCCD        3E4CCCCD
