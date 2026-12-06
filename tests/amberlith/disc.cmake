@@ -12,8 +12,9 @@
 # reads it: OUT/fs/dev_hdd0/game/AMBR00001/USRDIR/mode under the binary's --fs-root. With PIECES=1 the
 # program's lines come in pieces of 254 bytes and a shorter last one with no mark before them, as the
 # PS1's BIOS TTY gives them (Amberlith's ps1/platform_ps1.c): a piece of 254 joins the next. With
-# CARDS=1 the run has the binary's memory cards (--cards), made blank under OUT/fs, which each run
-# starts empty: a case that writes a card writes the test's own, never a person's.
+# CARDS=1 the run has the binary's memory cards (--cards), made blank under OUT/fs (the PS1's
+# ps1/card1.mcd, the PS2's ps2/mcard0.bin), which each run starts empty: a case that writes a card
+# writes the test's own, never a person's.
 # cmake -DKIT=... -DIMAGE=... "-DFILES=name=sha256;..." -DEXPECTED=... -DOUT=... -DFRAMES=N
 #       -DTIMEOUT=S [-DINSNS=N] [-DSUMMARY=1] [-DTTY=1] [-DMODE=words] [-DPIECES=1] [-DCARDS=1] -P disc.cmake
 include(${CMAKE_CURRENT_LIST_DIR}/../goldcmp.cmake)
@@ -58,8 +59,9 @@ if(NOT rc EQUAL 0)
     message(FATAL_ERROR "the binary failed (${rc}); see ${OUT}/log.txt\n${err}")
 endif()
 # the cards the run was given, in the test's folder: none there means the run had none
-if(CARDS AND NOT EXISTS ${OUT}/fs/ps1/card1.mcd)
-    message(FATAL_ERROR "CARDS=1, and the run left no ${OUT}/fs/ps1/card1.mcd: it had no memory card; see ${OUT}/log.txt")
+if(CARDS AND NOT EXISTS ${OUT}/fs/ps1/card1.mcd AND NOT EXISTS ${OUT}/fs/ps2/mcard0.bin)
+    message(FATAL_ERROR "CARDS=1, and the run left no ${OUT}/fs/ps1/card1.mcd nor ${OUT}/fs/ps2/mcard0.bin: it had "
+        "no memory card; see ${OUT}/log.txt")
 endif()
 set(text "${out}")
 if(EXISTS ${tty})
@@ -68,8 +70,11 @@ if(EXISTS ${tty})
 endif()
 # The program's lines: on the PS2 each after the "tty: " the binary puts before the serial port's lines,
 # sent in pieces of 254 bytes and a shorter last one (Amberlith's ps2/platform_ps2.c), so a piece of 254
-# joins the next. A semicolon is kept apart from CMake's lists while the lines are one.
+# joins the next. A semicolon and the square brackets are kept apart from CMake's lists while the lines
+# are one: a "[" with no "]" (a detail cut at its piece's end) would hold the lines after it in one item.
 string(REPLACE ";" "<semicolon>" text "${text}")
+string(REPLACE "[" "<lbracket>" text "${text}")
+string(REPLACE "]" "<rbracket>" text "${text}")
 set(program_lines "")
 set(held "")
 set(marked FALSE)
@@ -91,6 +96,8 @@ foreach(piece IN LISTS raw)
     endif()
     string(APPEND held "${piece}")
     string(REPLACE "<semicolon>" ";" bytes "${piece}")
+    string(REPLACE "<lbracket>" "[" bytes "${bytes}")
+    string(REPLACE "<rbracket>" "]" bytes "${bytes}")
     string(LENGTH "${bytes}" length)
     if(NOT (marked OR PIECES) OR NOT length EQUAL 254)
         list(APPEND program_lines "${held}")
@@ -109,6 +116,8 @@ set(summary "")
 set(cases 0)
 foreach(line IN LISTS lines)
     string(REPLACE "<semicolon>" ";" line "${line}")
+    string(REPLACE "<lbracket>" "[" line "${line}")
+    string(REPLACE "<rbracket>" "]" line "${line}")
     string(JSON type GET "${line}" type)
     if(type STREQUAL "summary")
         foreach(count passed failed skipped crashed)

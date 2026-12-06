@@ -1,8 +1,24 @@
-summary: passed=151 failed=3 skipped=12 crashed=0
+summary: passed=346 failed=19 skipped=12 crashed=0
 skip selfcheck: nan never compares equal (unavailable)
 skip selfcheck: no budget is large enough to accept a nan (unavailable)
 skip selfcheck: absolute tolerance never accepts a nan (unavailable)
-fail support: there is a corner of the memory card to write in and read back
+fail support: a root as long as one can be still reads back what it wrote
+fail support: a picture the judge keeps itself is written whole, whatever its size, and not kept for the screens
+fail support: baseline: a missing file is made, and each run adds the next sample
+fail support: baseline: a run within its samples moves nothing
+fail support: baseline: a slower case, a faster one and one with no samples are told apart
+fail support: baseline: every case compared gets its line, a same one too
+fail support: baseline: a run with both words is held to the samples before it, then added
+fail support: baseline: a run that went on after the program ended is compared, not added
+fail support: baseline: a run with notime compares and adds nothing, and says both
+fail support: baseline: a name with a tab, quotes, a line end or past the cut is found
+fail support: baseline: a line cut short is no case, and hides no slower run
+fail support: baseline: a file cut short gets its line end before the next sample
+fail support: baseline: a sample short of the cases it opened with is left out, and said
+fail support: baseline: samples of more than one build say how many and the first two
+fail support: baseline: a case reported twice in a run is held by its last time
+fail support: baseline: two names a file cannot tell apart are one case, and said
+fail support: this suite takes its own files away again
 fail libc: strtod and strtol read hex floats, overflow with ERANGE and take base 0's prefixes
 fail libc: libm is within 1 ulp of the correctly rounded results
 skip clocks: GetTimerSystemTime moves by a step no document gives yet (unreferenced)

@@ -9,7 +9,9 @@
 #    254 bytes, which the test joins. Its memory cards are blank ones the kit makes in the test's folder, so
 #    the suite of the card's files runs there on a card of its own.
 #  - amberlith_ps2_disc (XSPE_TEST_AMBERLITH_PS2_ISO): its run to the summary. Amberlith's PS2 build
-#    writes its report on the EE's serial port (the "tty:" lines), so no FILEIO write is needed.
+#    writes its report on the EE's serial port (the "tty:" lines) in pieces of 254 bytes, which the test
+#    joins, and its files on the memory card in slot 1: blank cards the kit makes in the test's folder,
+#    as the PS1's.
 #  - amberlith_ps3_disc (XSPE_TEST_AMBERLITH_PS3_ISO): the judge's reference step runs in every mode and
 #    its Wimsy references take hours in the binary, so the run stops after a fixed count of instructions
 #    and every case it reported by then is checked; the golden file says which is the last.
@@ -67,7 +69,7 @@ elseif(XSPE_MACHINE STREQUAL "ps2")
         "Amberlith's PS2 disc image from ${XSPE_AMBERLITH_RELEASE}" amberlith_ps2_disc)
     if(TARGET ${XSPE_PREFIX} AND XSPE_TEST_AMBERLITH_PS2_ISO_GIVEN)
         amberlith_disc_test(amberlith_ps2_disc ${XSPE_TEST_AMBERLITH_PS2_ISO} "${XSPE_AMBERLITH_PS2}"
-            -DFRAMES=360000 -DTIMEOUT=600 -DSUMMARY=1)
+            -DFRAMES=360000 -DTIMEOUT=600 -DSUMMARY=1 -DPIECES=1 -DCARDS=1)
         set_tests_properties(amberlith_ps2_disc PROPERTIES TIMEOUT 700 LABELS amberlith)
     endif()
 elseif(XSPE_MACHINE STREQUAL "ps3")
