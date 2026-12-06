@@ -34,6 +34,9 @@ Init, then GetStat before Init's INT2: the interrupts in turn (3 3 2): 3 3 2
 Pause while reading, then Init: Pause's INT3, Init's INT3 and INT2, nothing after (3 3 2 0): 3 3 2 0
 Pause while reading, then GetStat: its INT3, GetStat's, Pause's INT2 (3 3 2): 3 3 2
 Stop while reading, then GetStat: its INT3, GetStat's, no INT2 (3 3 0): 3 3 0
+Pause, mode 80, reading: INT3, nothing 1 cycle before 10BD93, then INT2: 3 0 2
+Pause, mode 00, reading: INT3, nothing 1 cycle before 21181C, then INT2: 3 0 2
+Pause, mode 00, paused: INT3, nothing 1 cycle before 1DF2, then INT2: 3 0 2
 both tables taken: the MDEC waits for no word, a quant entry, a scale entry: 0 2 5A82
 MDEC: output words (10 macroblocks); DMA0 still busy, its MADR (2 blocks on): 780 1 20100
 the next command: output words, MADR (2 more blocks): 780 20200

@@ -212,6 +212,24 @@
           (say-hex (if (= c 9) "Pause while reading, then GetStat: its INT3, GetStat's, Pause's INT2 (3 3 2)"
                        "Stop while reading, then GetStat: its INT3, GetStat's, no INT2 (3 3 0)")
                    (list first stat3 (int-type)))))))
+  ;; ---- Pause's second response at [PSXSPX]'s measured averages ("Response Timings"): 010BD93h cycles after its
+  ;; first while reading at double speed, 021181Ch at single speed, 0001DF2h when the drive is already paused
+  (flet ((ack () (bus-store8 #x1F801800 1) (bus-store8 #x1F801803 #x1F) (bus-store8 #x1F801800 0))
+         (int-type () (bus-store8 #x1F801800 1) (prog1 (logand (mips-bus-read8 #x1F801803) 7) (bus-store8 #x1F801800 0))))
+    (dolist (c (list (list #x80 2 #x10BD93) (list 0 2 #x21181C) (list 0 0 #x1DF2)))
+      (destructuring-bind (mode state due) c
+        (setq *cd-mode* mode *cd-state* state *cd-npend* 0 *cd-if* 0 *cd-int-free-at* 0)
+        (ack)
+        (bus-store8 #x1F801801 #x09)              ; Pause
+        (advance cd-ack-delay)                    ; its INT3
+        (let ((first (int-type)))
+          (ack)
+          (advance (- due 1))
+          (let ((before (int-type)))
+            (advance 1)
+            (say-hex (format nil "Pause, mode ~2,'0X, ~A: INT3, nothing 1 cycle before ~X, then INT2"
+                             mode (if (= state 2) "reading" "paused") due)
+                     (list first before (int-type))))))))
   (bus-store8 #x1F801800 1) (bus-store8 #x1F801803 #x1F) (bus-store8 #x1F801800 0)
   (setq *disc-open* 0 *cd-state* 0 *cd-mode* 0 *cd-motor* 1 *cd-next-sector* ev-never *cd-npend* 0 *cd-if* 0)
   (sched-at ev-cdrom ev-never)

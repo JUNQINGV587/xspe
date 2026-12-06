@@ -21,9 +21,10 @@
 ;;;;
 ;;;; Delays, in CPU cycles: the first response 50401 (0C4E1h, GetStat's
 ;;;; average in "Command Summary"; Init 81102), a seek one sector period,
-;;;; Pause and Stop's second response as measured there; a read's first
-;;;; sector one period after its seek. The stat byte: bit 1 the motor, 5
-;;;; reading, 6 seeking, 7 playing (one of these at a time).
+;;;; Pause and Stop's second response the averages a console gave in
+;;;; "Response Timings"; a read's first sector one period after its seek.
+;;;; The stat byte: bit 1 the motor, 5 reading, 6 seeking, 7 playing (one
+;;;; of these at a time).
 ;;;;
 ;;;; Sectors come from the disc image (disc.lisp) into a sector buffer; a write
 ;;;; of HCHPCTL with bit 7 (BFRD) makes the last delivered one readable through
@@ -255,7 +256,7 @@
     (when (and (= *disc-open* 0) (case c ((1 #xA #xE #xF #x19 #x1C) nil) (t t)))
       (cd-error #x80)
       (return-from cd-command nil))
-    ;; [PSXSPX] "Init": it aborts every command, so the responses they still owe go (a Pause's INT2 1.2 M cycles
+    ;; [PSXSPX] "Init": it aborts every command, so the responses they still owe go (a Pause's INT2 1.1 M cycles
     ;; on would come among the next commands' answers); "BUSYSTS flag": a command after Stop's first response drops
     ;; Stop's second, while Pause's still comes
     (if (= c #x0A)
@@ -288,7 +289,8 @@
       (#x09 (cd-int-stat 3 0)                                             ; Pause
             (let ((was (/= *cd-state* 0)))
               (setq *cd-state* 0 *cd-next-sector* ev-never)
-              (cd-int-stat 2 (if was (* 33869 (if (logbitp 7 *cd-mode*) 35 70)) 7000))))
+              ;; [PSXSPX] "Response Timings", Second Response: the averages measured on a console
+              (cd-int-stat 2 (if was (if (logbitp 7 *cd-mode*) #x10BD93 #x21181C) #x1DF2))))
       (#x0A (setq *cd-mode* #x20 *cd-state* 0 *cd-next-sector* ev-never *cd-motor* 1)    ; Init
             (cd-int-stat 3 0) (cd-int-stat 2 cd-init-delay))
       (#x0B (setq *cd-mute* 1) (cd-int-stat 3 0))
