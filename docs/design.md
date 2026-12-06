@@ -79,8 +79,10 @@ by what things are, not by the PS3:
   build's models in `XSPE_<FAMILY>_MODELS`, each name checked against the
   family's `model/` and its description expanded once per model, with an
   executor and a step for each: MIPS's (`r3000a r5900` for the PS2, `vr4300
-  rsp` for the N64), the PDP-11's, AArch32's (`a9` for the PS Vita, `arm7tdmi`
-  for the GBA; `src/isa/a32/model/`). The list's order is the load order and
+  rsp` for the N64), the PDP-11's, the Alpha's, SuperH's, the JVM's
+  editions, the 6502 family's (`rp2a03` for the NES), the 680x0's,
+  AArch32's (`a9` for the PS Vita, `arm7tdmi` for the GBA;
+  `src/isa/a32/model/`). The list's order is the load order and
   decides the names: where the model files name one ISA (AArch32's `a32`,
   `t32`, `t16`), the first model listed keeps those names and each later one
   takes `<isa>-<model>`, so a machine of two lists first the model the other
