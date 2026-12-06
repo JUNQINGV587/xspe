@@ -1,0 +1,12 @@
+alu words 5714 why 0 at 0 hash 1ED42B78D4AF5314
+pred words 5520 why 0 at 0 hash 10CB652252DD506F
+cbuf words 5344 why 0 at 0 hash 6DB23C6EA58136AD
+alu-stage words 748 why 0 at 0 hash 441E71F8348183FF
+pred-stage words 659 why 0 at 0 hash 066C3A551EE0CFC6
+cbuf-stage words 491 why 0 at 0 hash 1CE4266475CDDB81
+flow words 0 why 3 at 2 hash CBF29CE484222325
+end words 0 why 4 at 2 hash CBF29CE484222325
+open words 0 why 7 at 2 hash CBF29CE484222325
+range words 0 why 6 at 1 hash CBF29CE484222325
+plan words 0 why 2 at 1 hash CBF29CE484222325
+encoding words 0 why 1 at 1 hash CBF29CE484222325

@@ -38,11 +38,16 @@
 ;;;; choice has no plan for these fields is refused.
 ;;;;
 ;;;; A variant's plan. Its writes' plans are made one graph of steps at
-;;;; build time (a value two writes read is one step). The static tests
-;;;; (fields) are evaluated first; a step is live when a write reads it on
-;;;; the path that the tests choose; only the live steps are written, in
-;;;; order. Every write's value is computed before a write is stored, so no
-;;;; write changes what another reads. The leaves:
+;;;; build time (a value two writes read is one step). The graph is rows of
+;;;; one step table (NAME's *STEPS*), so the generated code holds only the
+;;;; static tests and the leaves: each step of an operation would otherwise
+;;;; be code in each variant, and the lowered C of SM53 was 105 MB. The
+;;;; static tests (fields) are evaluated first; NAME-LIVENESS marks a step
+;;;; live when a write reads it on the path that the tests choose; the live
+;;;; leaves are written, then NAME-RUN writes the live operations in order
+;;;; (NAME-STEP-OP, one case for each distinct operation). Every write's value is
+;;;; computed before a write is stored, so no write changes what another
+;;;; reads. The leaves:
 ;;;;
 ;;;;   a constant, a field's form  an OpConstant (uint, or bool)
 ;;;;   (:reg f)                    OpLoad of the register's Private uint
@@ -142,25 +147,6 @@
       (dolist (s steps (reverse out))
         (when (eq (third s) :static) (pushnew (fourth s) out :test #'equal)))))
 
-  (defun spvxl-live-forms (steps live-roots tests)
-    "(var . form) for each step, last first: its liveness, 1 when a live
-     root or a live step reads it on the path the static TESTS choose (T0,
-     T1 ... their values)"
-    (let ((uses (make-hash-table :test 'eq)))
-      (dolist (s steps)
-        (destructuring-bind (v kind what &rest rest) s
-          (declare (ignore kind))
-          (let ((lv (spvxl-sym v "L")))
-            (case what
-              (:static (let ((tv (intern (format nil "T~D" (position (first rest) tests :test #'equal)) :isel)))
-                         (unless (eq (second rest) :none) (push `(and (= ,lv 1) (= ,tv 1)) (gethash (second rest) uses)))
-                         (unless (eq (third rest) :none) (push `(and (= ,lv 1) (= ,tv 0)) (gethash (third rest) uses)))))
-              (:op (dolist (a (cdr rest)) (unless (eq a :none) (pushnew `(= ,lv 1) (gethash a uses) :test #'equal))))))))
-      (loop for s in (reverse steps)
-            collect (let ((v (first s)))
-                      (cons (spvxl-sym v "L")
-                            (if (member v live-roots) 1 `(if (or ,@(gethash v uses)) 1 0)))))))
-
   (defun spvxl-static-value (steps v)
     "a form: the value of step V when the fields decide it (a constant on
      the chosen path), -1 when it is read at run time, -2 when the path has
@@ -216,43 +202,74 @@
     (or (position (symbol-name s) *spvxl-slots* :key (lambda (x) (symbol-name (car x))) :test #'string=)
         (error "define-spv-translator ~S: no slot ~S" name s)))
 
-  (defun spvxl-step-form (name step arrays)
-    "the form computing STEP's id when it is live"
+  (defvar *spvxl-rows* nil "the step table's rows so far, last first: (what a b c d) each")
+  (defvar *spvxl-ops* nil "the distinct operations of the steps, last first: (op kind nargs) each")
+  (defvar *spvxl-max-steps* 1 "the most steps of one block")
+  (defvar *spvxl-max-tests* 1 "the most static tests of one block")
+
+  (defconstant +spvxl-none+ #xFFFFFFFF "a row's absent argument")
+
+  (defun spvxl-op-index (op kind nargs)
+    "the number of operation OP (of KIND, NARGS arguments) in NAME-STEP-OP"
+    (let ((key (list op kind nargs)))
+      (or (position key (reverse *spvxl-ops*) :test #'equal)
+          (progn (push key *spvxl-ops*) (1- (length *spvxl-ops*))))))
+
+  (defun spvxl-row (step tests index)
+    "STEP's row of the step table: (what a b c d), WHAT 0 a leaf, 1 + 256 t
+     a static choice on test T (A when it holds, else B), 2 + 256 k
+     operation K on A B C D; an argument is a step's index in its block"
     (destructuring-bind (v kind what &rest rest) step
       (declare (ignore v))
-      (flet ((arg (a) (if (eq a :none) 0 a)))
+      (flet ((arg (a) (if (eq a :none) +spvxl-none+ (funcall index a))))
         (ecase what
-          (:leaf (spvxl-leaf-form name (spvxl-unquote (first rest)) kind arrays))
-          (:static `(if (= ,(intern (format nil "T~D" (second (member :index rest))) :isel) 1)
-                        ,(arg (second rest)) ,(arg (third rest))))
-          (:op (let ((op (first rest)))
-                 (if (and (consp op) (eq (car op) :window))
-                     `(,(spvxl-sym name "FAIL") x ,+spvxl-why-memory+)
-                     (spv-emit-step (list* nil op (mapcar #'arg (cdr rest)))
-                                    (lambda (o) (declare (ignore o)) (spvxl-type kind))))))))))
+          (:leaf (list 0 +spvxl-none+ +spvxl-none+ +spvxl-none+ +spvxl-none+))
+          (:static (list (+ 1 (* 256 (position (first rest) tests :test #'equal)))
+                         (arg (second rest)) (arg (third rest)) +spvxl-none+ +spvxl-none+))
+          (:op (let ((args (cdr rest)))
+                 (when (> (length args) 4)
+                   (error "define-spv-translator: the operation ~S has ~D arguments, the table holds 4"
+                          (first rest) (length args)))
+                 (cons (+ 2 (* 256 (spvxl-op-index (first rest) kind (length args))))
+                       (loop for k below 4 collect (if (< k (length args)) (arg (nth k args)) +spvxl-none+)))))))))
+
+  (defun spvxl-op-form (name key)
+    "the form writing operation KEY (op kind nargs) on the ids A B C D"
+    (destructuring-bind (op kind nargs) key
+      (if (and (consp op) (eq (car op) :window))
+          `(,(spvxl-sym name "FAIL") x ,+spvxl-why-memory+)
+          (spv-emit-step (list* nil op (subseq '(a b c d) 0 nargs))
+                         (lambda (o) (declare (ignore o)) (spvxl-type kind))))))
 
   (defun spvxl-block (name steps live-roots arrays body)
     "the forms that write STEPS' live steps (LIVE-ROOTS the vars the writes
-     read), then BODY, with each step's var bound to its id (0 when it is not
-     live)"
+     read), then BODY, with each root's var bound to its id (0 when it is not
+     live). The steps are rows of NAME's step table, which NAME-LIVENESS and
+     NAME-RUN walk; only the leaves and the static tests are code here"
     (let* ((tests (spvxl-static-tests steps))
-           ;; each static step knows its test's index
-           (steps (mapcar (lambda (s) (if (eq (third s) :static)
-                                          (append s (list :index (position (fourth s) tests :test #'equal)))
-                                          s))
-                          steps))
-           (tvars (loop for k below (length tests) collect (intern (format nil "T~D" k) :isel)))
-           (lives (spvxl-live-forms steps live-roots tests)))
-      `(let* (,@(mapcar (lambda (tv test) `(,tv (if ,test 1 0))) tvars tests))
-         (declare (type u1 ,@tvars) (ignorable ,@tvars))
-         (let* (,@(mapcar (lambda (l) (list (car l) (cdr l))) lives))
-           (declare (type u1 ,@(mapcar #'car lives)))
-           (let* (,@(mapcar (lambda (s) `(,(first s) (if (= ,(spvxl-sym (first s) "L") 1)
-                                                          ,(spvxl-step-form name s arrays)
-                                                          0)))
-                            steps))
-             (declare (type u32 ,@(mapcar #'first steps)) (ignorable ,@(mapcar #'first steps)))
-             ,@body)))))
+           (n (length steps))
+           (base (length *spvxl-rows*))
+           (index (lambda (v) (position v steps :key #'first)))
+           (roots (remove-duplicates live-roots))
+           (ids (spvxl-sym name "IDS")) (live (spvxl-sym name "LIVE")))
+      (dolist (s steps) (push (spvxl-row s tests index) *spvxl-rows*))
+      (setq *spvxl-max-steps* (max *spvxl-max-steps* n)
+            *spvxl-max-tests* (max *spvxl-max-tests* (length tests)))
+      `(progn
+         (,(spvxl-sym name "BEGIN") x ,n)
+         ,@(loop for test in tests for k from 0
+                 collect `(setf (aref (,(spvxl-sym name "TV") x) ,k) (if ,test 1 0)))
+         ,@(mapcar (lambda (r) `(setf (aref (,live x) ,(funcall index r)) 1)) roots)
+         (,(spvxl-sym name "LIVENESS") x ,base ,n)
+         ,@(loop for s in steps for i from 0
+                 when (eq (third s) :leaf)
+                   collect `(when (= (aref (,live x) ,i) 1)
+                              (setf (aref (,ids x) ,i)
+                                    ,(spvxl-leaf-form name (spvxl-unquote (fourth s)) (second s) arrays))))
+         (,(spvxl-sym name "RUN") x ,base ,n)
+         (let (,@(mapcar (lambda (r) `(,r (aref (,ids x) ,(funcall index r)))) roots))
+           (declare (type u32 ,@roots) (ignorable ,@roots))
+           ,@body))))
 
   ;; ---- the guard -----------------------------------------------------------------
 
@@ -362,6 +379,7 @@
          (bytes (getf ctrl :insn-bytes))
          (range uniform-range)
          (guard-plan (and guard (spvxl-guard-plan isa host-table guard)))
+         (*spvxl-rows* nil) (*spvxl-ops* nil) (*spvxl-max-steps* 1) (*spvxl-max-tests* 1)
          (fns nil) (cases nil))
     (dolist (x tilings)
       (let* ((insn (find-insn isa (car x)))
@@ -370,6 +388,32 @@
           (push (spvxl-insn-emitter name fn insn (cdr x) end 'npc arrays) fns)
           (push `(,(insn-index insn) (,fn x word pc)) cases))))
     (flet ((s (suffix) (spvxl-sym name suffix)))
+     (let* ((guard-fns
+              ;; the guard: its value when the fields decide it (-1: at run time, -2: no plan), and its id
+              (if guard-plan
+                  (multiple-value-bind (steps roots) (spvxl-dag (list (cons guard-plan :u32)))
+                    (let ((tests (spvxl-static-tests steps)))
+                      `((defun ,(s "GUARD-STATIC") (word)
+                          (declare (type (unsigned-byte 64) word) (ignorable word))
+                          (let* (,@(loop for test in tests for k from 0
+                                         collect `(,(intern (format nil "T~D" k) :isel) (if ,test 1 0))))
+                            (declare (ignorable ,@(loop for k below (length tests)
+                                                        collect (intern (format nil "T~D" k) :isel))))
+                            ,(sublis (loop for test in tests for k from 0
+                                           collect (cons test `(= ,(intern (format nil "T~D" k) :isel) 1)))
+                                     (spvxl-static-value steps (first roots)) :test #'equal)))
+                        (defun ,(s "GUARD-EMIT") (x word)
+                          (declare (type ,(s "XL") x) (type (unsigned-byte 64) word) (ignorable word))
+                          (let ((sh (,(s "SH") x)))
+                            (declare (type isa.spirv::spv-shader sh) (ignorable sh))
+                            ,(spvxl-block name steps (remove :none roots) arrays (list (first roots))))))))
+                  `((defun ,(s "GUARD-STATIC") (word) (declare (type (unsigned-byte 64) word) (ignore word)) 1)
+                    (defun ,(s "GUARD-EMIT") (x word) (declare (ignore x word)) 0))))
+            (rows (reverse *spvxl-rows*))
+            (table (or (loop for r in rows append r) (list 0 0 0 0 0)))
+            (ops (reverse *spvxl-ops*))
+            (nmax *spvxl-max-steps*) (tmax *spvxl-max-tests*)
+            (tab (s "*STEPS*")))
       `(progn
          (defstruct (,(s "XL") (:conc-name ,(s "")))
            (sh (isa.spirv::make-spv-shader) :type isa.spirv::spv-shader)
@@ -388,7 +432,19 @@
            (banks (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0)
             :type (simple-array (unsigned-byte 32) (64)))
            (p-priv 0 :type u32) (p-uni 0 :type u32) (bank-ptr 0 :type u32)
-           (buf 0 :type u32) (gid 0 :type u32) (t-v3u32 0 :type u32))
+           (buf 0 :type u32) (gid 0 :type u32) (t-v3u32 0 :type u32)
+           ;; a block's steps: each one's id, if it is live; its static tests' values
+           (ids (make-array ,nmax :element-type '(unsigned-byte 32) :initial-element 0)
+            :type (simple-array (unsigned-byte 32) (,nmax)))
+           (live (make-array ,nmax :element-type '(unsigned-byte 8) :initial-element 0)
+            :type (simple-array (unsigned-byte 8) (,nmax)))
+           (tv (make-array ,tmax :element-type '(unsigned-byte 8) :initial-element 0)
+            :type (simple-array (unsigned-byte 8) (,tmax))))
+
+         ;; the step table: five words a row (SPVXL-ROW)
+         (declaim (type (simple-array (unsigned-byte 32) (,(length table))) ,tab))
+         (defparameter ,tab
+           (make-array ,(length table) :element-type '(unsigned-byte 32) :initial-contents ',table))
 
          (defun ,(s "FAIL") (x why)
            "the translation is refused, WHY the first reason kept -> 0"
@@ -469,26 +525,69 @@
                                                                          (isa.spirv::sps-u32 sh (mod w 4)))))))))
                (otherwise (,(s "FAIL") x ,+spvxl-why-range+)))))
 
-         ;; the guard: its value when the fields decide it (-1: at run time, -2: no plan), and its id
-         ,@(if guard-plan
-               (multiple-value-bind (steps roots) (spvxl-dag (list (cons guard-plan :u32)))
-                 `((defun ,(s "GUARD-STATIC") (word)
-                     (declare (type (unsigned-byte 64) word) (ignorable word))
-                     (let* (,@(let ((tests (spvxl-static-tests steps)))
-                                (loop for test in tests for k from 0
-                                      collect `(,(intern (format nil "T~D" k) :isel) (if ,test 1 0)))))
-                       (declare (ignorable ,@(loop for k below (length (spvxl-static-tests steps))
-                                                   collect (intern (format nil "T~D" k) :isel))))
-                       ,(sublis (loop for test in (spvxl-static-tests steps) for k from 0
-                                      collect (cons test `(= ,(intern (format nil "T~D" k) :isel) 1)))
-                                (spvxl-static-value steps (first roots)) :test #'equal)))
-                   (defun ,(s "GUARD-EMIT") (x word)
-                     (declare (type ,(s "XL") x) (type (unsigned-byte 64) word) (ignorable word))
-                     (let ((sh (,(s "SH") x)))
-                       (declare (type isa.spirv::spv-shader sh) (ignorable sh))
-                       ,(spvxl-block name steps (remove :none roots) arrays (list (first roots)))))))
-               `((defun ,(s "GUARD-STATIC") (word) (declare (type (unsigned-byte 64) word) (ignore word)) 1)
-                 (defun ,(s "GUARD-EMIT") (x word) (declare (ignore x word)) 0)))
+         (defun ,(s "STEP-OP") (x k a b c d)
+           "operation K of the step table on the ids A B C D -> its id"
+           (declare (type ,(s "XL") x) (type u32 k a b c d) (ignorable a b c d))
+           (let ((sh (,(s "SH") x)))
+             (declare (type isa.spirv::spv-shader sh) (ignorable sh))
+             (case k
+               ,@(loop for key in ops for k from 0 collect `(,k ,(spvxl-op-form name key)))
+               (otherwise 0))))
+
+         (defun ,(s "BEGIN") (x n)
+           "a block of N steps: none live, no ids"
+           (declare (type ,(s "XL") x) (type u32 n))
+           (dotimes (i n) (setf (aref (,(s "LIVE") x) i) 0 (aref (,(s "IDS") x) i) 0))
+           nil)
+
+         (defun ,(s "LIVENESS") (x base n)
+           "from the live roots, last step first: a live step's arguments are
+            live (a static choice's on the path its test chooses)"
+           (declare (type ,(s "XL") x) (type u32 base n))
+           (dotimes (j n)
+             (let ((i (- n 1 j)))
+               (declare (type u32 i))
+               (when (= (aref (,(s "LIVE") x) i) 1)
+                 (let* ((w (* 5 (+ base i))) (head (aref ,tab w)) (what (ldb (byte 8 0) head))
+                        (k (ldb (byte 24 8) head))
+                        (a (aref ,tab (+ w 1))) (b (aref ,tab (+ w 2))) (c (aref ,tab (+ w 3)))
+                        (d (aref ,tab (+ w 4))))
+                   (declare (type u32 w head what k a b c d))
+                   (cond ((= what 1)
+                          (let ((pick (if (= (aref (,(s "TV") x) k) 1) a b)))
+                            (declare (type u32 pick))
+                            (unless (= pick ,+spvxl-none+) (setf (aref (,(s "LIVE") x) pick) 1))))
+                         ((= what 2)
+                          (unless (= a ,+spvxl-none+) (setf (aref (,(s "LIVE") x) a) 1))
+                          (unless (= b ,+spvxl-none+) (setf (aref (,(s "LIVE") x) b) 1))
+                          (unless (= c ,+spvxl-none+) (setf (aref (,(s "LIVE") x) c) 1))
+                          (unless (= d ,+spvxl-none+) (setf (aref (,(s "LIVE") x) d) 1))))))))
+           nil)
+
+         (defun ,(s "ARG") (x a)
+           (declare (type ,(s "XL") x) (type u32 a))
+           (if (= a ,+spvxl-none+) 0 (aref (,(s "IDS") x) a)))
+
+         (defun ,(s "RUN") (x base n)
+           "the live steps that are no leaves, in order: a static choice takes
+            its path's id, an operation is written"
+           (declare (type ,(s "XL") x) (type u32 base n))
+           (dotimes (i n)
+             (when (= (aref (,(s "LIVE") x) i) 1)
+               (let* ((w (* 5 (+ base i))) (head (aref ,tab w)) (what (ldb (byte 8 0) head))
+                      (k (ldb (byte 24 8) head))
+                      (a (aref ,tab (+ w 1))) (b (aref ,tab (+ w 2))) (c (aref ,tab (+ w 3)))
+                      (d (aref ,tab (+ w 4))))
+                 (declare (type u32 w head what k a b c d))
+                 (cond ((= what 1)
+                        (setf (aref (,(s "IDS") x) i)
+                              (if (= (aref (,(s "TV") x) k) 1) (,(s "ARG") x a) (,(s "ARG") x b))))
+                       ((= what 2)
+                        (setf (aref (,(s "IDS") x) i)
+                              (,(s "STEP-OP") x k (,(s "ARG") x a) (,(s "ARG") x b) (,(s "ARG") x c) (,(s "ARG") x d))))))))
+           nil)
+
+         ,@guard-fns
 
          ,@(reverse fns)
 
@@ -501,22 +600,27 @@
          (defun ,(s "INSN") (x index word pc)
            "instruction INDEX (WORD at byte address PC) under its guard -> 1 when it ends the program"
            (declare (type ,(s "XL") x) (type s32 index) (type (unsigned-byte 64) word) (type u64 pc))
-           (let ((g (,(s "GUARD-STATIC") word)) (sh (,(s "SH") x)))
-             (declare (type s64 g))
+           (let ((g (,(s "GUARD-STATIC") word)) (sh (,(s "SH") x)) (merge 0))
+             (declare (type s64 g) (type u32 merge))
              (cond ((= g 0) 0)
                    ((= g -2) (,(s "FAIL") x ,+spvxl-why-plan+))
-                   ((= g 1) (,(s "DISPATCH") x index word pc))
-                   (t (let* ((m (isa.spirv::sps-m sh))
+                   (t
+                    ;; a guard read at run time: a selection around the instruction
+                    (unless (= g 1)
+                      (let* ((m (isa.spirv::sps-m sh))
                              (c (isa.spirv:spv-op m OpINotEqual (isa.spirv::sps-t-bool sh) :new
                                                   (,(s "GUARD-EMIT") x word) (isa.spirv::sps-u32 sh 0)))
-                             (then (isa.spirv::spv-id m)) (merge (isa.spirv::spv-id m)))
+                             (then (isa.spirv::spv-id m)))
+                        (setq merge (isa.spirv::spv-id m))
                         (isa.spirv::sps-if sh c then merge merge)
-                        (isa.spirv::sps-label sh then)
-                        (let ((ended (,(s "DISPATCH") x index word pc)))
-                          (isa.spirv::sps-branch sh merge)
-                          (isa.spirv::sps-label sh merge)
-                          ;; an end under a guard read at run time is control flow
-                          (if (= ended 1) (,(s "FAIL") x ,+spvxl-why-end+) 0)))))))
+                        (isa.spirv::sps-label sh then)))
+                    ;; one call of the dispatch: each call is a copy in the lowered C
+                    (let ((ended (,(s "DISPATCH") x index word pc)))
+                      (cond ((= merge 0) ended)
+                            (t (isa.spirv::sps-branch sh merge)
+                               (isa.spirv::sps-label sh merge)
+                               ;; an end under a guard read at run time is control flow
+                               (if (= ended 1) (,(s "FAIL") x ,+spvxl-why-end+) 0))))))))
 
          (defun ,(s "WALK") (x n entry)
            "words ENTRY .. N - 1 into the block being written, to the program's end"
@@ -620,4 +724,4 @@
                (when (= harness 1) (,(s "HARNESS-IO") x 1)))
              (let ((k (isa.spirv::sps-finish sh (,(s "WORDS") x))))
                (setf (,(s "COUNT") x) (if (= (,(s "WHY") x) 0) k 0))
-               (,(s "COUNT") x))))))))
+               (,(s "COUNT") x)))))))))

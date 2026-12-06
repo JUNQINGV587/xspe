@@ -28,8 +28,9 @@
             (list 0 #xFFFFFFFFFFFFFFFF (xl-asm 'exit)))))
 
 (defparameter *low-xl-words* (xl-array (low-xl-words)))
-(defmacro low-xl-count () (length (low-xl-words)))
-(declaim (type (simple-array (unsigned-byte 64) ((low-xl-count))) *low-xl-words*))
+(defmacro low-xl-declaim ()
+  `(declaim (type (simple-array (unsigned-byte 64) (,(length (low-xl-words)))) *low-xl-words*)))
+(low-xl-declaim)
 (defvar *low-xl* (make-sm53xl-xl))
 (declaim (type sm53xl-xl *low-xl*))
 
