@@ -308,6 +308,14 @@
 (units-step 1)
 (check "... and shifts once rendering is on" (aref *unit-lo* 0) 0)
 
+;; with secondary OAM's writes off (OAMADDR past the end), the even dots read OAM2[OAM2 address] into the buffer
+;; [ACCURACYCOIN $2004 Stress Test: "03 FF 03 FB ..."]
+(fresh)
+(setq *eval-state* 3 *oam2-addr* 2 *oam-addr* 0 *oam-buf* 0)
+(oam2-write 2 #x03)
+(eval-dot 10 100)
+(check "evaluation done: an even dot's buffer is secondary OAM's byte at its address" *oam-buf* #x03)
+
 ;;; ---- sprite evaluation from a misaligned OAMADDR ----------------------------------------------------------
 
 (fresh)

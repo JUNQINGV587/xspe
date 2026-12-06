@@ -180,8 +180,15 @@
         (2 (if (in-range-p *oam-buf* line)
                (setq *ovf* 1 *eval-state* 3)
                ;; the bug: the byte index moves with the sprite index, its carry lost
-               (eval-on (+ 4 (- (logand (+ *oam-addr* 1) 3) (logand *oam-addr* 3))))))
-        (t (eval-on 4))))
+               (eval-on (+ 4 (- (logand (+ *oam-addr* 1) 3) (logand *oam-addr* 3)))))
+           (eval-read-oam2))
+        (t (eval-on 4) (eval-read-oam2))))
+  nil)
+
+(defun eval-read-oam2 ()
+  "an even dot whose write is off (secondary OAM full, or OAM read through): it reads secondary OAM at its address
+   into the buffer instead [ACCURACYCOIN \"$2004 Stress Test\": OAM and OAM2[OAM2Address] by turns]"
+  (setq *oam-buf* (oam2 *oam2-addr*))
   nil)
 
 (defun eval-on (n)

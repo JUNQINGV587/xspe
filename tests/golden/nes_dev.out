@@ -67,6 +67,7 @@ PPUMASK: the 3rd dot takes the written $1E: ok
 sprite unit: rendering off, its counter 2 counted to 0: ok
 ... then it draws, its shifter held while rendering is off: ok
 ... and shifts once rendering is on: ok
+evaluation done: an even dot's buffer is secondary OAM's byte at its address: ok
 evaluation from OAMADDR 1: the first byte read is taken as Y, four bytes copied: ok
 ... and it is the line's sprite 0 [ACCURACYCOIN Misaligned OAM behavior, 1]: ok
 evaluation from OAMADDR 1, X out of range: one sprite found, byte 5's $00 not taken: ok
