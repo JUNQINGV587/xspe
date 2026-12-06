@@ -86,8 +86,6 @@
 (defparameter *dsp-fb* 0)
 (defparameter *dsp-stride* 512)
 (defparameter *dsp-format* 3)
-;; a vblank every 1/59.94 s [PPSSPP]: 16683 microseconds
-(defconstant +vblank-usec+ 16683)
 (defphle #x0E20F177 "sceDisplaySetMode" (mode width height) (setq *dsp-mode* mode) 0)
 (defphle #x289D82FE "sceDisplaySetFrameBuf" (top stride format sync)
   (setq *dsp-fb* top *dsp-stride* stride *dsp-format* format) 0)

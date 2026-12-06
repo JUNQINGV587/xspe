@@ -22,3 +22,5 @@
 (defconstant +stub-base+ #x08000000)
 ;; the CPU's clock at its default setting [PPSSPP]
 (defconstant +cpu-hz+ 222000000)
+;; a vblank every 1/59.94 s [PPSSPP]: 16683 microseconds
+(defconstant +vblank-usec+ 16683)

@@ -12,7 +12,7 @@ imports by NID) is high-level emulated in `hle/`. Work in progress: see "Status"
 | `machine.cmake`, `files.cmake`, `package.lisp` | the machine: its guest, its mode (hle), its areas |
 | `params.lisp` | the memory map (scratchpad, VRAM, RAM, the user partition, where a PRX is placed) and the clock |
 | `bus.lisp` | the Allegrex's bus: the kernel and uncached address bits dropped, VRAM's mirrors, anything else a bus error |
-| `cpu.lisp` | the run loop: the CPU until an exception, a SYSCALL of an import to the HLE, a fault said; the threads' contexts and their deterministic scheduler, time from the instructions run |
+| `cpu.lisp` | the run loop: the CPU until an exception, a SYSCALL of an import to the HLE, a fault said; the vblank interrupt; the threads' contexts and their deterministic scheduler, time from the instructions run |
 | `loader.lisp` | an EBOOT.PBP's DATA.PSP, an ELF or a PRX placed and relocated, its module info, its imports bound to "jr ra; syscall N" stubs; an encrypted program (~PSP) refused |
 | `main.lisp` | the binary: IMAGE a program, the run interface's hooks |
 | `hle/hle.lisp` | `defphle`: a function by NID, its arguments in a0-a3 and t0-t3, its result in v0 (v1); `hle-wait` |

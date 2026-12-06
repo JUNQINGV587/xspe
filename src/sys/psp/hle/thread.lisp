@@ -77,7 +77,9 @@
         (let ((i (- uid +uid-base+)))
           (th-start i (+ len 1) path (+ +stub-base+ 8))
           (setq *th-cur* i)
-          (ctx-load i))))
+          (ctx-load i)
+          ;; a user program runs with the CPU's interrupts enabled
+          (setf (mips-ic *cpu*) 1))))
   nil)
 
 ;; the current thread ends with STATUS: dormant, its waiters woken, another scheduled

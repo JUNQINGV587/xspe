@@ -64,6 +64,23 @@
 (defparameter *time-skipped* 0)
 (defun now-usec () (+ (floor *cpu-insns* (floor +cpu-hz+ 1000000)) *time-skipped*))
 
+;; The vblank interrupt, at each multiple of +vblank-usec+: the CPU takes it when its interrupts are
+;; enabled (MTIC's, mips-ic), else at the first instruction they are. The kernel's handler runs and
+;; returns by ERET, which clears LL's link ([PSPAUTOTESTS] cpu/lsu/llsc: an SC after a few vblanks
+;; stores nothing).
+(declaim (type u64 *vblank-next*))
+(defparameter *vblank-next* +vblank-usec+)
+(defun vblank-take ()
+  (let ((now (now-usec)))
+    (when (and (>= now *vblank-next*) (/= (mips-ic *cpu*) 0))
+      (setf (mips-llbit *cpu*) 0)
+      (setq *vblank-next* (* (+ (floor now +vblank-usec+) 1) +vblank-usec+))))
+  nil)
+;; the instructions to run before the next vblank: a few while one waits for the interrupts' enable
+(defun vblank-insns ()
+  (let ((now (now-usec)))
+    (if (>= now *vblank-next*) 64 (* (- *vblank-next* now) (floor +cpu-hz+ 1000000)))))
+
 (defun ctx-save (i)
   (declare (type u32 i))
   (let ((c *cpu*))
@@ -198,7 +215,8 @@
     (declare (type u32 left))
     (loop
       (when (or (= *cpu-stopped* 1) (= left 0)) (return))
-      (let* ((c *cpu*) (n (allegrex-run c #xFFFFFFFF left)))
+      (vblank-take)
+      (let* ((c *cpu*) (n (allegrex-run c #xFFFFFFFF (min left (vblank-insns)))))
         (setq *cpu-insns* (+ *cpu-insns* n) left (- left (min left n)))
         (when (/= (mips-exc c) 0)
           (if (= (mips-exc c) +exc-syscall+)
