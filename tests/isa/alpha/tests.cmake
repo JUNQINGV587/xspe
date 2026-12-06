@@ -10,7 +10,27 @@ xspe_eval_test(alpha_sem ${XSPE_CORE} ${XSPE_ALPHA} ${alpha_t}/run.lisp ${alpha_
 xspe_eval_test(alpha_enc ${XSPE_CORE} ${XSPE_ALPHA} ${alpha_t}/run.lisp ${alpha_t}/enc.lisp)
 # a program assembled by alpha-assemble, run by every model: evaluated and lowered to C
 xspe_eval_test(alpha_prog ${XSPE_CORE} ${XSPE_ALPHA} ${alpha_t}/prog.lisp ${alpha_t}/main.lisp)
-xspe_lower_test(alpha ${XSPE_CORE} ${XSPE_ALPHA} ${alpha_t}/prog.lisp)
+# lowered in two tests, each over half the build's models (one C file of all 8 took most of a minute of
+# cc); each model prints the lines it prints alone
+set(alpha_lower_a ev4 ev45 ev5 ev56)
+set(alpha_lower_b pca56 ev6 ev67 ev68)
+foreach(m ${XSPE_ALPHA_MODELS})
+    if(NOT m IN_LIST alpha_lower_a AND NOT m IN_LIST alpha_lower_b)
+        message(FATAL_ERROR "tests/isa/alpha/tests.cmake: the model ${m} of XSPE_ALPHA_MODELS is in no lowering group")
+    endif()
+endforeach()
+foreach(g a b)
+    set(models)
+    foreach(m ${XSPE_ALPHA_MODELS})
+        if(m IN_LIST alpha_lower_${g})
+            list(APPEND models ${m})
+        endif()
+    endforeach()
+    if(models)
+        xspe_alpha_files(alpha_lower_files "${models}")
+        xspe_lower_test(alpha_${g} ${XSPE_CORE} ${alpha_lower_files} ${alpha_t}/prog.lisp)
+    endif()
+endforeach()
 # the host role: every encoder, alpha-emit32, each model's latencies and generic prices
 xspe_eval_test(alpha_host ${XSPE_CORE} ${XSPE_ALPHA} ${alpha_t}/run.lisp ${alpha_t}/host.lisp)
 

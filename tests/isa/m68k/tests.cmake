@@ -10,7 +10,30 @@ xspe_eval_test(m68k_fpu ${XSPE_CORE} ${XSPE_M68K} ${m68k_t}/run.lisp ${m68k_t}/f
 xspe_eval_test(m68k_mmu ${XSPE_CORE} ${XSPE_M68K} ${m68k_t}/run.lisp ${m68k_t}/mmu.lisp)
 # a program assembled by m68k-assemble, run by every model: evaluated and lowered to C
 xspe_eval_test(m68k_prog ${XSPE_CORE} ${XSPE_M68K} ${m68k_t}/prog.lisp ${m68k_t}/main.lisp)
-xspe_lower_test(m68k ${XSPE_CORE} ${XSPE_M68K} ${m68k_t}/prog.lisp)
+# lowered in four tests, each over a group of the build's models with one 68020-or-later FPU model in it
+# (one C file of all 15 models took a minute of cc); each model prints the lines it prints alone
+set(m68k_lower_a m68000 m68008 m68010 m68020)
+set(m68k_lower_b m68ec020 m68ec030 m68030 cpu32)
+set(m68k_lower_c m68ec040 m68lc040 m68040)
+set(m68k_lower_d m68ec060 m68lc060 m68060 scc68070)
+foreach(m ${XSPE_M68K_MODELS})
+    if(NOT m IN_LIST m68k_lower_a AND NOT m IN_LIST m68k_lower_b AND NOT m IN_LIST m68k_lower_c
+       AND NOT m IN_LIST m68k_lower_d)
+        message(FATAL_ERROR "tests/isa/m68k/tests.cmake: the model ${m} of XSPE_M68K_MODELS is in no lowering group")
+    endif()
+endforeach()
+foreach(g a b c d)
+    set(models)
+    foreach(m ${XSPE_M68K_MODELS})
+        if(m IN_LIST m68k_lower_${g})
+            list(APPEND models ${m})
+        endif()
+    endforeach()
+    if(models)
+        xspe_m68k_files(m68k_lower_files "${models}")
+        xspe_lower_test(m68k_${g} ${XSPE_CORE} ${m68k_lower_files} ${m68k_t}/prog.lisp)
+    endif()
+endforeach()
 # an FPU program, run by every model with an FPU: evaluated and lowered to C
 xspe_eval_test(m68k_fpuprog ${XSPE_CORE} ${XSPE_M68K} ${m68k_t}/fpuprog.lisp ${m68k_t}/main.lisp)
 xspe_lower_test(m68k_fpu ${XSPE_CORE} ${XSPE_M68K} ${m68k_t}/fpuprog.lisp)
