@@ -53,7 +53,7 @@
 
 ;; the top screen above the bottom one, as the console's two LCDs: 400x240 and 320x240
 (defun machine-size () (+ 400 (* 65536 480)))
-(defun machine-loaded () (apply-options) (mem-realias) nil)
+(defun machine-loaded () (apply-options) (mem-realias) (rec-reset-if-any) nil)
 (defun machine-frames () *vblanks*)
 (defun machine-insns () *cpu-insns*)
 (defun machine-clock () (floor (* *ticks* 1000000) +cpu-hz+))
@@ -87,6 +87,7 @@
   (when (>= *fmt-verbose* 2) (say-trail))
   (hle-say-summary)
   (gpu-say-summary)
+  (rec-say-summary)
   (say 0 "run: instructions " (udec *cpu-insns*) ", SVCs " (udec *svc-count*) ", vblanks " (udec *vblanks*)
        ", virtual " (udec (floor *ticks* (floor +cpu-hz+ 1000))) " ms, real " (udec (floor real-us 1000)) " ms")
   (when (= *opt-state-hash* 1)
