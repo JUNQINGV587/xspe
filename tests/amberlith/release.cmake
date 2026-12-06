@@ -13,15 +13,15 @@ set(XSPE_AMBERLITH_PS3 "amberlith-ps3-1.2.0-e72f522.iso=8a2fc704ad7f98a881901975
 # ...", one of the judge's Wimsy references, ends after 40 and before 50 billion instructions, and the 721st
 # is still running at 100 billion: at 60 billion, about three minutes, the run has reported the first 720.
 set(XSPE_AMBERLITH_PS3_INSNS 60000000000)
-# The Switch's builds the amberlith_nx_nro and amberlith_ounce_exefs tests run: the release v1.5.0, which
+# The Switch's builds the amberlith_nx_nro and amberlith_ounce_exefs tests run: the release v1.7.0, which
 # carries each file with its .sha256. The Switch 2's release file is a zip of its ExeFS folder, exefs/main
 # and exefs/main.npdm, which the test takes unpacked.
-set(XSPE_AMBERLITH_SWITCH_RELEASE "https://github.com/scarletnx/amberlith/releases/tag/v1.5.0")
-set(XSPE_AMBERLITH_NRO "amberlith-1.5.0.nro=0e3e36b71240f16491dca3dc7200c167f9ad11ab74523e7e747ef7842e6a2d96")
-# amberlith-ounce-1.5.0.zip, 0388ec34ade46dbc1cac16da989df1b771bda036cd4db63ffedcaaf4d60a83ca
-set(XSPE_AMBERLITH_OUNCE "exefs/main=63915f8f2421d536173b4c92136ba6a93106953cf292f89ddf46471dfea969af"
+set(XSPE_AMBERLITH_SWITCH_RELEASE "https://github.com/scarletnx/amberlith/releases/tag/v1.7.0")
+set(XSPE_AMBERLITH_NRO "amberlith-1.7.0.nro=8c56c6d04c36443e13f502704b6d516225f27fdb202c65175ae6468fdfc0edca")
+# amberlith-ounce-1.7.0.zip, 906007a74ea5efd3999afe6d193a457ce0d8c2232fb47d3d70faa2e355aed60a
+set(XSPE_AMBERLITH_OUNCE "exefs/main=050d4800fabea67c8a8ac9220c30a94c5a46739e005a4a1dd0e46ceafbbbf11f"
     "exefs/main.npdm=9f62f6ac44877e03984f59f5c107da1666bcccf10cc5da176cefdcb6263c5593")
 # The families the Switch's tests name in the mode file: those that need neither NVN nor the hooks mode,
 # the processor (cpu), the kernel (its sched and svc suites), the services (service) and the display's
-# binder (display: vi, nvdrv's buffers and nvflinger). Amberlith 1.5.0 has no suite of nvdrv's own.
+# binder (display: vi, nvdrv's buffers and nvflinger). Amberlith 1.7.0 has no suite of nvdrv's own.
 set(XSPE_AMBERLITH_SWITCH_MODE "quick cpu kernel service display")

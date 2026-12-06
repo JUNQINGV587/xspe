@@ -16,9 +16,9 @@
 # On the Switch's machines the program is no disc but a Switch program, its report a file on the SD card
 # (tests/amberlith/horizon.cmake), run with the families of XSPE_AMBERLITH_SWITCH_MODE in its mode file;
 # each mode of the build (XSPE_MODE) has its own golden file, <name>_<mode>.out:
-#  - amberlith_nx_nro (nx; XSPE_TEST_AMBERLITH_NRO, the release's amberlith-1.5.0.nro).
+#  - amberlith_nx_nro (nx; XSPE_TEST_AMBERLITH_NRO, the release's amberlith-1.7.0.nro).
 #  - amberlith_ounce_exefs (ounce; XSPE_TEST_AMBERLITH_OUNCE_EXEFS, the exefs folder of the release's
-#    amberlith-ounce-1.5.0.zip, unpacked).
+#    amberlith-ounce-1.7.0.zip, unpacked).
 add_test(NAME amberlith_disc_check
     COMMAND ${CMAKE_COMMAND} -DSCRIPT=${CMAKE_CURRENT_LIST_DIR}/disc.cmake
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/amberlith_disc_check -P ${CMAKE_CURRENT_LIST_DIR}/check.cmake)
@@ -76,13 +76,13 @@ elseif(XSPE_MACHINE STREQUAL "ps3")
     endif()
 elseif(XSPE_MACHINE STREQUAL "nx")
     xspe_test_input(XSPE_TEST_AMBERLITH_NRO FILEPATH
-        "Amberlith's NRO, amberlith-1.5.0.nro from ${XSPE_AMBERLITH_SWITCH_RELEASE}" amberlith_nx_nro)
+        "Amberlith's NRO, amberlith-1.7.0.nro from ${XSPE_AMBERLITH_SWITCH_RELEASE}" amberlith_nx_nro)
     if(TARGET ${XSPE_PREFIX} AND XSPE_TEST_AMBERLITH_NRO_GIVEN)
         amberlith_switch_test(amberlith_nx_nro ${XSPE_TEST_AMBERLITH_NRO} "${XSPE_AMBERLITH_NRO}")
     endif()
 elseif(XSPE_MACHINE STREQUAL "ounce")
     xspe_test_input(XSPE_TEST_AMBERLITH_OUNCE_EXEFS PATH
-        "Amberlith's Switch 2 ExeFS, the exefs folder of amberlith-ounce-1.5.0.zip from ${XSPE_AMBERLITH_SWITCH_RELEASE}, unpacked"
+        "Amberlith's Switch 2 ExeFS, the exefs folder of amberlith-ounce-1.7.0.zip from ${XSPE_AMBERLITH_SWITCH_RELEASE}, unpacked"
         amberlith_ounce_exefs)
     if(TARGET ${XSPE_PREFIX} AND XSPE_TEST_AMBERLITH_OUNCE_EXEFS_GIVEN)
         amberlith_switch_test(amberlith_ounce_exefs ${XSPE_TEST_AMBERLITH_OUNCE_EXEFS} "${XSPE_AMBERLITH_OUNCE}")
