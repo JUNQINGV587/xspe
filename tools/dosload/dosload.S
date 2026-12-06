@@ -30,7 +30,8 @@
  *   4 write(fd, buf, n): fd 1, 2 are    19 lseek(fd, offset, whence) -> the new offset
  *     the console                       136 mkdir(path)
  *   X_MAPPHYS(phys, len) -> virtual address of the range, uncached 4 KiB pages (0xF0000000+)
- *   X_DMABUF() -> a 64 KiB ISA DMA buffer below 1 MiB, physical = virtual (0: none)
+ *   X_DMABUF() -> a 64 KiB ISA DMA buffer below 1 MiB: its virtual address, 0x80000000 + its
+ *     physical one, which the card or DMA controller gets (0: none)
  *   X_TSCHZ() -> the TSC's Hz (0: no TSC)
  *   X_CLOCK() -> edx:eax the clock: the TSC, or PIT units (IRQ0 ticks * 65536 + channel 0)
  *   X_CLOCKHZ() -> the clock's units a second (the TSC's Hz, or 1193182)
@@ -41,8 +42,9 @@
  *   X_MEMINFO() -> 4 KiB frames free or evictable
  *   X_TRAP(virt, len) -> 0: touching those pages ends the run
  *   X_ATEXIT(fn): fn (flat, near ret) is called once when the run ends, in protected mode
- *   X_ENV() -> linear address of the DOS environment block
- *   X_ARGS() -> linear address of the arguments after PROGRAM.ELF (NUL-terminated)
+ *   X_ENV() -> virtual address of the DOS environment block (read-only)
+ *   X_ARGS(buf, max) -> the arguments after PROGRAM.ELF copied to buf, NUL-terminated, at most
+ *     max - 1 bytes of them: their length
  * Back in real mode: LOG.TXT (the console), the report (reason, code, the exception, the
  * paging counts) on the screen and port 0xE9, the DOS exit code (the program's, or 0x80 +
  * the reason when it did not exit); with XSPEEXIT=1 in the environment that code is also
@@ -61,6 +63,12 @@
 	.set SEL_UC, 0x38 | 3		/* the program: flat code, ring 3 */
 	.set SEL_UD, 0x40 | 3		/* the program: flat data, ring 3 */
 	.set SEL_TSS, 0x48		/* ring 0 stack for every interrupt */
+	.set SEL_C32L, 0x50		/* loader code, base = load segment's identity (the switches) */
+
+	/* the physical low 4 MiB (this loader, DOS, the BIOS data, the text screen, the DMA buffer)
+	 * a second time, at V_LOW: in protected mode the loader runs there (its segments' bases are
+	 * V_LOW + the load segment's linear address), and linear 0 to 4 MiB is the program's */
+	.set V_LOW, 0x80000000
 
 	.set V_LOG, 0x10000000		/* the console's text, up to LOG_MAX */
 	.set LOG_MAX, 0x00100000
@@ -69,7 +77,7 @@
 	.set V_SCR, 0xFFBFF000		/* scratch page (free-list links) */
 	.set V_PT, 0xFFC00000		/* page tables (PD[1023] = PD) */
 	.set V_PD, 0xFFFFF000
-	.set V_TEXT, 0xB8000		/* the text screen, 80 x 25 */
+	.set V_TEXT, V_LOW + 0xB8000	/* the text screen, 80 x 25 */
 
 	.set X_MAPPHYS, 0x6F360001
 	.set X_DMABUF, 0x6F360002
@@ -92,6 +100,7 @@
 	.set RG_PAT, 12			/* pattern; file: the DOS handle */
 	.set RG_FOFF, 16		/* file offset of RG_START */
 	.set RG_FLEN, 20		/* file bytes from there (then zeros) */
+	.set RG_SUP, 24			/* 1: the loader's own (supervisor pages) */
 	.set RG_EVICT, 28		/* 1: clean pages may be dropped */
 	.set RG_SIZE, 32
 	.set NREG, 32
@@ -119,6 +128,15 @@
 	outb %al, $0xE9
 	popw %ax
 #endif
+	.endm
+
+	/* FLUSH_TLB: after a PTE change the TLB is flushed whole (CR3 reloaded): [OPTN64] found
+	 * invlpg with a segment override not honoured by 86Box */
+	.macro FLUSH_TLB
+	pushl %eax
+	movl %cr3, %eax
+	movl %eax, %cr3
+	popl %eax
 	.endm
 
 	.text
@@ -165,6 +183,7 @@ start:
 	jc err_mem
 	movzwl %ax, %eax
 	shll $4, %eax
+	addl $V_LOW, %eax		/* (used in protected mode only) */
 	movl %eax, fifo_lin
 	smsw %ax			/* V86 (EMM386/JEMM): no raw switch */
 	testb $1, %al
@@ -348,7 +367,7 @@ unreal:
 	pushf
 	cli
 	call fill_gdt
-	lgdtl gdtr
+	lgdtl gdtr_lo
 	movl %cr0, %eax
 	orb $1, %al
 	movl %eax, %cr0
@@ -370,25 +389,32 @@ unreal:
 	popf
 	ret
 
-/* fill_gdt: descriptor bases at the load segment, GDTR / IDTR bases */
+/* fill_gdt: descriptor bases at the load segment: through the alias (V_LOW) for what runs with
+ * paging on, at the identity for the switches (SEL_C16, SEL_C32L, GDTR gdtr_lo); GDTR / IDTR
+ * bases */
 fill_gdt:
 	movl seg_lin, %eax
+	movw $gdt + SEL_C16, %bx
+	call set_base
+	movw $gdt + SEL_C32L, %bx
+	call set_base
+	addl $V_LOW, %eax
 	movw $gdt + SEL_C32, %bx
 	call set_base
 	movw $gdt + SEL_D32, %bx
 	call set_base
-	movw $gdt + SEL_C16, %bx
-	call set_base
 	movl seg_lin, %eax
-	addl $tss, %eax
+	addl $V_LOW + tss, %eax
 	movw $gdt + SEL_TSS, %bx
 	call set_base
 	movb $0x89, gdt + SEL_TSS + 5	/* (not busy: ltr follows) */
 	movl seg_lin, %eax
 	addl $gdt, %eax
+	movl %eax, gdtr_lo + 2
+	addl $V_LOW, %eax
 	movl %eax, gdtr + 2
 	movl seg_lin, %eax
-	addl $idt, %eax
+	addl $V_LOW + idt, %eax
 	movl %eax, idtr + 2
 	ret
 set_base:
@@ -419,33 +445,56 @@ rm_frame:
 	popl %edi
 	ret
 
-/* pg_init: the page directory (itself at PD[1023]), the low 4 MiB identity, the scratch
- * page's table; the console's log and the program's stack as zero regions */
+/* pg_init: the page directory (itself at PD[1023]), the low 4 MiB's table, the scratch
+ * page's table; the console's log (the loader's: supervisor) and the program's stack as zero
+ * regions */
 pg_init:
 	call rm_frame
 	movl %eax, pd_phys
 	movl %eax, %ebx
 	orl $3, %eax
 	movl %eax, %fs:1023 * 4(%ebx)	/* recursive */
-	/* 0-4 MiB identity (user: the text screen, the DMA buffer) */
+	/* the low 4 MiB: one table, at V_LOW (PD[512], always) and at 0 (PD[0], while the CPU
+	 * switches between real mode and paging: id_on); its pages supervisor, but for what the
+	 * program reads: the DOS environment (read-only), the DMA buffer */
 	call rm_frame
 	movl %eax, %edi
 	orl $7, %eax
+	movl %eax, id_pde
 	movl %eax, %fs:(%ebx)
+	movl %eax, %fs:(V_LOW >> 22) * 4(%ebx)
 	xorl %ecx, %ecx
-	movl $7, %eax
+	movl $3, %eax
 1:	movl %eax, %fs:(%edi,%ecx,4)
 	addl $0x1000, %eax
 	incl %ecx
 	cmpl $1024, %ecx
 	jb 1b
-	call rm_frame			/* the table of 0xFF800000 (scratch) */
+	movl env_lin, %eax		/* its size: its memory block's (MCB) paragraphs */
+	movl $0x1000, %edx
+	cmpb $'M', %fs:-16(%eax)
+	je 2f
+	cmpb $'Z', %fs:-16(%eax)
+	jne 3f
+2:	movzwl %fs:-13(%eax), %edx
+	shll $4, %edx
+3:	addl %eax, %edx
+	movw $0xFD04, %cx		/* user, not writable */
+	call pg_user
+	movl dma_phys, %eax
+	testl %eax, %eax
+	jz 4f
+	leal 0x10000(%eax), %edx
+	movw $0xFF04, %cx		/* user */
+	call pg_user
+4:	call rm_frame			/* the table of 0xFF800000 (scratch) */
 	orl $3, %eax
 	movl %eax, %fs:1022 * 4(%ebx)
 	movl $V_LOG, %eax
 	movl $V_LOG + LOG_MAX, %edx
 	movl $K_ZERO, %ecx
 	call rg_add
+	movl $1, RG_SUP(%bx)
 	movl $V_STK - 0x400000, %eax
 	movl $V_STK, %edx
 	movl $K_ZERO, %ecx
@@ -467,7 +516,28 @@ rg_add:
 	movl %ecx, RG_PAT(%bx)
 	movl %ecx, RG_FOFF(%bx)
 	movl %ecx, RG_FLEN(%bx)
+	movl %ecx, RG_SUP(%bx)
 	movl %ecx, RG_EVICT(%bx)
+	ret
+
+/* pg_user(eax=start, edx=end, edi=the low 4 MiB's table, cl=PTE bits set, ch=PTE bits kept): the
+ * pages of [start, end) below 4 MiB */
+pg_user:
+	pushl %eax
+	pushl %edx
+	shrl $12, %eax
+	addl $0xFFF, %edx
+	shrl $12, %edx
+1:	cmpl %edx, %eax
+	jae 2f
+	cmpl $1024, %eax
+	jae 2f
+	andb %ch, %fs:(%edi,%eax,4)
+	orb %cl, %fs:(%edi,%eax,4)
+	incl %eax
+	jmp 1b
+2:	popl %edx
+	popl %eax
 	ret
 
 /* ------------------------------------------------------------ the program */
@@ -663,31 +733,37 @@ go:
 	movw %sp, rm_sp
 	call pic_pm
 	call fill_gdt
-	lgdtl gdtr
-	lidtl idtr
+	lgdtl gdtr_lo
+	movl pd_phys, %ebx
 	movl %cr0, %eax
 	orb $1, %al
 	movl %eax, %cr0
-	ljmpl $SEL_C32, $pm32
+	ljmpl $SEL_C32L, $pm32
 
 	.code32
+/* pm32: paging on at the identity (PD[0] is still the low 4 MiB), then on through the alias,
+ * the GDT and IDT there; PD[0] the program's (nothing yet) */
 pm32:
-	movw $SEL_D32, %ax
-	movw %ax, %ds
-	movw %ax, %fs
-	movw %ax, %gs
-	movw %ax, %ss
-	movl $pm_stack_top, %esp
-	movw $SEL_FD, %ax
-	movw %ax, %es
-	movl pd_phys, %eax
-	movl %eax, %cr3
+	movl %ebx, %cr3
 	movl %cr0, %eax
 	andl $~0x0C, %eax		/* EM, TS off */
 	orl $0x80000022, %eax		/* PG, NE, MP */
 	movl %eax, %cr0
 	jmp 1f
-1:	fninit
+1:	ljmpl $SEL_C32, $2f
+2:	movw $SEL_D32, %ax
+	movw %ax, %ds
+	movw %ax, %fs
+	movw %ax, %gs
+	movw %ax, %ss
+	movl $pm_stack_top, %esp
+	lgdtl gdtr
+	lidtl idtr
+	movw $SEL_FD, %ax
+	movw %ax, %es
+	movl $0, %es:V_PD
+	FLUSH_TLB
+	fninit
 	movl entry, %ebx
 	call clock_read
 	movl %eax, clk_go
@@ -774,15 +850,7 @@ irq_spur:
 	iretl
 
 /* ------------------------------------------------------------ paging (PM)
- * DS = loader data, ES = flat; interrupts off. After a PTE change the TLB is flushed whole
- * (CR3 reloaded): [OPTN64] found invlpg with a segment override not honoured by 86Box. */
-
-	.macro FLUSH_TLB
-	pushl %eax
-	movl %cr3, %eax
-	movl %eax, %cr3
-	popl %eax
-	.endm
+ * DS = loader data, ES = flat; interrupts off. After a PTE change: FLUSH_TLB. */
 
 /* pte(eax=va) -> edx = flat address of its PTE (the table present) */
 	.macro PTE
@@ -944,7 +1012,11 @@ page_in:
 	jc 9f
 	cmpl $K_TRAP, RG_KIND(%ebx)
 	je 9f
-	call ensure_pt
+	movl $7, pi_flags		/* present, writable, user; the loader's: supervisor */
+	cmpl $0, RG_SUP(%ebx)
+	je 1f
+	movl $3, pi_flags
+1:	call ensure_pt
 	jc 8f
 	PTE
 	testl $1, %es:(%edx)
@@ -954,7 +1026,7 @@ page_in:
 	call frame_alloc
 	testl %eax, %eax
 	jz 8f
-	orl $7, %eax
+	orl pi_flags, %eax
 	movl %eax, %es:(%edx)
 	movl 28(%esp), %eax		/* va (pushal's eax) */
 	andl $~0xFFF, %eax
@@ -1007,7 +1079,7 @@ page_in:
 	jc 21f
 	PTE
 	popl %eax
-	orl $7, %eax
+	orl pi_flags, %eax
 	movl %eax, %es:(%edx)
 	FLUSH_TLB
 	movl %esi, %edi			/* copy 4 KiB (or what was read), then zeros */
@@ -1125,8 +1197,43 @@ pf_entry:
 
 /* ------------------------------------------------------------ real-mode calls */
 
+/* id_on: PD[0] the identity of the low 4 MiB (the program's PD[0] kept in pd0_save), the GDT
+ * at its identity address: for a switch from paging to real mode. DS = loader data */
+id_on:
+	pushl %eax
+	pushl %es
+	movw $SEL_FD, %ax
+	movw %ax, %es
+	movl %es:V_PD, %eax
+	movl %eax, pd0_save
+	movl id_pde, %eax
+	movl %eax, %es:V_PD
+	popl %es
+	FLUSH_TLB
+	lgdtl gdtr_lo
+	popl %eax
+	ret
+
+/* id_off: back from id_on, running through the alias: the GDT, IDT and TSS there, the
+ * program's PD[0]. ES is left flat (it held a real-mode segment) */
+id_off:
+	pushl %eax
+	lgdtl gdtr
+	lidtl idtr
+	andb $~2, gdt + SEL_TSS + 5	/* TR again (busy bit cleared) */
+	movw $SEL_TSS, %ax
+	ltr %ax
+	movw $SEL_FD, %ax
+	movw %ax, %es
+	movl pd0_save, %eax
+	movl %eax, %es:V_PD
+	FLUSH_TLB
+	popl %eax
+	ret
+
 /* rm_call(eax = 16-bit routine): run it in real mode with the BIOS interrupts back, then
- * return here (PM, paging); interrupts off on entry */
+ * return here (PM, paging); interrupts off on entry. Paging goes off and on at the identity
+ * (id_on, SEL_C32L), the loader goes on through the alias (id_off) */
 rm_call:
 	pushal
 	pushl %ds
@@ -1139,7 +1246,9 @@ rm_call:
 	movw $SEL_D32, %ax
 	movw %ax, %ss
 	movl $rmc_stack_top, %esp
-	movl %cr0, %eax			/* paging off (this code is identity-mapped) */
+	call id_on
+	ljmpl $SEL_C32L, $5f
+5:	movl %cr0, %eax			/* paging off (this code is identity-mapped) */
 	andl $0x7FFFFFFF, %eax
 	movl %eax, %cr0
 	ljmp $SEL_C16, $1f
@@ -1183,26 +1292,22 @@ rmc_seg:
 	adcl $0, ticks + 4
 	call pic_pm
 	call fill_gdt
-	lgdtl gdtr
-	lidtl idtr
+	lgdtl gdtr_lo
 	movl %cr0, %eax
 	orb $1, %al
 	movl %eax, %cr0
-	ljmpl $SEL_C32, $3f
+	ljmpl $SEL_C32L, $3f
 	.code32
-3:	movw $SEL_D32, %ax
-	movw %ax, %ds
-	movw %ax, %ss
-	movl $rmc_stack_top, %esp
-	movl %cr0, %eax
+3:	movl %cr0, %eax			/* paging on, at the identity */
 	orl $0x80000000, %eax
 	movl %eax, %cr0
 	jmp 4f
-4:	andb $~2, gdt + SEL_TSS + 5	/* TR again (busy bit cleared) */
-	movw $SEL_TSS, %ax
-	ltr %ax
-	movw $SEL_FD, %ax		/* (the saved ES comes back below) */
-	movw %ax, %es
+4:	ljmpl $SEL_C32, $6f
+6:	movw $SEL_D32, %ax
+	movw %ax, %ds
+	movw %ax, %ss
+	movl $rmc_stack_top, %esp
+	call id_off
 	lssl rmc_esp, %esp
 	popl %gs
 	popl %fs
@@ -1407,16 +1512,35 @@ sys_atexit:
 
 sys_env:
 	movl env_lin, %eax
+	addl $V_LOW, %eax
 	jmp sys_ret
 
+/* sys_args(buf, max): the arguments copied to buf, NUL-terminated, at most max - 1 bytes of
+ * them -> their length (the loader's own pages are not the program's to read) */
 sys_args:
-	movl seg_lin, %eax
-	addl $args_buf, %eax
-	jmp sys_ret
+	movl sc_a0, %edi
+	movl sc_a1, %ecx
+	xorl %eax, %eax
+	jecxz 3f
+	movl $args_buf, %esi
+1:	decl %ecx
+	jz 2f
+	movb (%esi,%eax), %dl
+	testb %dl, %dl
+	jz 2f
+	movb %dl, %es:(%edi,%eax)
+	incl %eax
+	jmp 1b
+2:	movb $0, %es:(%edi,%eax)
+3:	jmp sys_ret
 
+/* sys_dmabuf: the buffer's virtual address, V_LOW + its physical one */
 sys_dmabuf:
 	movl dma_phys, %eax
-	jmp sys_ret
+	testl %eax, %eax
+	jz 1f
+	addl $V_LOW, %eax
+1:	jmp sys_ret
 
 sys_meminfo:
 	movl phys_end, %eax
@@ -1801,13 +1925,13 @@ finish:
 	jz 1f
 	movl $0, atexit_fn
 	movl seg_lin, %ecx
-	addl $atexit_tramp, %ecx
+	addl $V_LOW + atexit_tramp, %ecx
 	movl %ecx, far_ptr
 	movw $SEL_FC, far_ptr + 4
 	/* on this loader's stack, flat: the program's stack pages may not be present, and a
 	 * page fault in ring 0 on its own stack is a triple fault */
 	movl seg_lin, %ecx
-	addl $pm_stack_top, %ecx
+	addl $V_LOW + pm_stack_top, %ecx
 	movw $SEL_FD, %bx
 	movw %bx, %ss
 	movl %ecx, %esp
@@ -1818,7 +1942,9 @@ finish:
 	movl $pm_stack_top, %esp
 1:	movw $SEL_D32, %ax
 	movw %ax, %es
-	movl %cr0, %eax
+	call id_on
+	ljmpl $SEL_C32L, $2f
+2:	movl %cr0, %eax			/* paging off, at the identity */
 	andl $0x7FFFFFFF, %eax
 	movl %eax, %cr0
 	ljmp $SEL_C16, $pm16
@@ -2203,8 +2329,12 @@ gdt:	.quad 0
 	.byte 0, 0xF2, 0xCF, 0
 	.word 103, 0			/* 0x48 TSS (base set at run time) */
 	.byte 0, 0x89, 0x00, 0
+	.word 0xFFFF, 0			/* 0x50 loader code 32, at the identity */
+	.byte 0, 0x9A, 0xCF, 0
 gdt_end:
-gdtr:	.word gdt_end - gdt - 1
+gdtr:	.word gdt_end - gdt - 1		/* through the alias */
+	.long 0
+gdtr_lo: .word gdt_end - gdt - 1	/* at the identity (real mode, the switches) */
 	.long 0
 idtr:	.word 256 * 8 - 1
 	.long 0
@@ -2245,6 +2375,9 @@ phys_lo:	.space 4
 phys_next:	.space 4
 phys_end:	.space 4
 pd_phys:	.space 4
+id_pde:		.space 4
+pd0_save:	.space 4
+pi_flags:	.space 4
 free_head:	.space 4
 nfree:		.space 4
 fifo_lin:	.space 4

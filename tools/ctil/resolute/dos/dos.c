@@ -251,13 +251,10 @@ static char args_copy[128];
 /* the loader's argument string split at blanks; argv[0] is the program */
 static void args_split(void)
 {
-	const char *s = (const char *)(uintptr_t)(uint32_t)dos_sys(DOS_X_ARGS, 0, 0, 0, 0);
 	char *p = args_copy;
-	size_t n = strlen(s);
-	if (n >= sizeof args_copy)
-		n = sizeof args_copy - 1;
-	memcpy(args_copy, s, n);
-	args_copy[n] = 0;
+	/* (copied by the loader: its own pages are supervisor-only) */
+	if (dos_sys(DOS_X_ARGS, (uint32_t)(uintptr_t)args_copy, sizeof args_copy, 0, 0) < 0)
+		args_copy[0] = 0;
 	CTIL_N(argv)[0] = (char *)CTIL_NAME;
 	CTIL_N(argc) = 1;
 	for (;;) {
