@@ -81,5 +81,12 @@ ok mcserv delete /G/a.bin
 ok MCMAN's open of /G/a.bin: no entry
 mcserv: function 7C has no HLE on a card: it answers -1 (said once, counted)
 ok mcserv SetFileInfo: no HLE here, -1
+mcserv: no memory card in port 2 (--cards puts one in each): MCMAN's -11 for an empty slot (said once)
+ok mcserv GetInfo, port 2 empty: -11
+ok   type 0, no card
+ok   not formatted
+ok mcserv open on port 2: -11
+fileio: mc1:/x: no memory card in slot 2 (--cards puts one in each): -6 (ENXIO) (said once)
+ok FILEIO's open of mc1:/x: ENXIO
 ok an unformatted card: not formatted
 ok   through FILEIO: EFORMAT

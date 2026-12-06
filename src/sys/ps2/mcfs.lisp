@@ -851,12 +851,36 @@
 (declaim (type (unsigned-byte 32) *mcserv-said*))
 (defparameter *mcserv-said* 0)
 
+(declaim (type (unsigned-byte 8) *mcserv-nocard-said*))
+(defparameter *mcserv-nocard-said* 0)
+
+(defun mcfs-mcserv-nocard (fn args ret ret-size port)
+  "MCSERV's function FN for PORT with no card in it: what MCMAN answers for an empty slot, -11 from its card
+   detection (mcsio2.c's mcman_probePS1Card after five tries), GetInfo's type 0, no free cluster, not formatted;
+   said once with the option that puts a card there -> 1"
+  (declare (type (unsigned-byte 32) fn args ret ret-size port))
+  (when (= *mcserv-nocard-said* 0)
+    (setq *mcserv-nocard-said* 1)
+    (say 0 "mcserv: no memory card in port " (udec (+ port 1)) " (--cards puts one in each): MCMAN's -11 for an "
+         "empty slot (said once)"))
+  (when (or (= fn #x78) (= fn 1))
+    (let ((buf (ee-addr (ram-read32 (+ args 28)))))
+      (declare (type (unsigned-byte 32) buf))
+      (unless (= buf 0) (ram-write32 buf 0) (ram-write32 (+ buf 4) 0) (ram-write32 (+ buf #x90) 0))))
+  (r32 0 -11)
+  1)
+
 (defun mcfs-mcserv (fn args ret ret-size)
-  "MCSERV's function FN on the card its arguments at flat ARGS name, with a card there (--cards): its answer to
-   RET, MCMAN's result as it is -> 1 when answered, 0 when FN is not one of a card's calls here"
+  "MCSERV's function FN on the card its arguments at flat ARGS name: its answer to RET, MCMAN's result as it is;
+   a call by name or GetInfo for a port with no card MCFS-MCSERV-NOCARD's, a call by descriptor -5 with no handle
+   open -> 1"
   (declare (type (unsigned-byte 32) fn args ret ret-size))
   (let ((port (logand (ram-read32 (+ args (if (or (= fn #x78) (= fn 1)) 4 0))) 1)))
     (declare (type (unsigned-byte 32) port))
+    (when (and (= (aref *mc-on* port) 0)
+               (or (= fn #x78) (= fn 1) (= fn #x71) (= fn 2) (= fn #x76) (= fn #x0D) (= fn #x79) (= fn #x0F)
+                   (= fn #x77) (= fn #x10) (= fn #x80) (= fn #x11)))
+      (return-from mcfs-mcserv (mcfs-mcserv-nocard fn args ret ret-size port)))
     (progn
       (case fn
         ((#x78 #x01)                                                       ; GetInfo
@@ -896,7 +920,3 @@
              (say 0 "mcserv: function " (hex fn 2) " has no HLE on a card: it answers -1 (said once, counted)"))
            (r32 0 -1)))))
   1)
-
-(defun mcfs-cards-p ()
-  "are there cards (--cards)?"
-  (or (= (aref *mc-on* 0) 1) (= (aref *mc-on* 1) 1)))

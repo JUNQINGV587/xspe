@@ -107,7 +107,7 @@ LOADFILE's versions become those their modules carry in the image
 | `#x80000003` | the IOP heap: alloc, free, AllocSysMemory (function 4, the size first) and the three sizes, on sysmem's blocks |
 | `#x80000006` LOADFILE | modules "load" (logged; their servers are HLE or answer 0); its init answers the version: the reset image's, before a reset `2710` |
 | `#x80000592`-`#x8000059C` CDVDFSV | init, disk type (CD or DVD from the image), status, reads to EE memory, SearchFile, disk ready |
-| `#x80000400` MCSERV | with --cards, the cards' files (`mcfs.lisp`): GetInfo (type, free clusters, formatted), open, mkdir, close, seek, read, write, flush, getdir with MCMAN's wildcards, delete, format, unformat, MCMAN's results on the image; its other functions answer -1, said once. Without, a formatted, empty card in each port, said once |
+| `#x80000400` MCSERV | with --cards, the cards' files (`mcfs.lisp`): GetInfo (type, free clusters, formatted), open, mkdir, close, seek, read, write, flush, getdir with MCMAN's wildcards, delete, format, unformat, MCMAN's results on the image; its other functions answer -1, said once. Without --cards no card, as the PS1's kit has none then: MCMAN's -11 for an empty slot, GetInfo's type 0, said once with the option |
 | `#x80000100` ... PADMAN | the pad areas, written at each vertical blank from the platform's pad (`--pad-script`) |
 | MSIFRPC | binds and calls answered (the network modules are not HLE) |
 | any other | answered at once, the answer's first word 0 (a game's own IRX, as Vib-Ripple's ISND) |
