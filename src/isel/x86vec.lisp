@@ -895,6 +895,33 @@
                          (out (if flush `(if (= (logand ,x #x7F800000) 0) (logand ,x #x80000000) ,x) x)))
                     (list `(if (= ,x ,ind) (if (= ,a ,ind) ,x (if (= ,b ,ind) ,x #x7FC00000)) ,out)))))))))))
 
+  (defun x86-lane-default-nan-alternatives (expr w)
+    "a guest's binary64 lane (OP :f64 MODE A B) of fadd fsub fmul fdiv, or (ffma :f64 MODE A B C), whose
+     NaN results are the primitive's own, the kit's default NaN (the SPU's doubles), as x86's exact value
+     X (X86-EXACT-FP-BODY, X86-EXACT-FMA-BODY) where the result is no NaN, and that NaN where an operand is
+     one or the operation is invalid: the two differ only in which NaN a NaN result is. The test reads the
+     operands, as X's own tests do, so the prover never reads a host result where it is a NaN"
+    (when (and (= w 64) (consp expr) (eq (second expr) :f64) (keywordp (third expr)))
+      (let* ((ops (cdddr expr))
+             (x (case (car expr)
+                  ((fadd fsub fmul fdiv)
+                   (and (= (length ops) 2) (x86-exact-fp-body (car expr) (third expr) (first ops) (second ops) :f64)))
+                  (ffma (and (= (length ops) 3)
+                             (x86-exact-fma-body (third expr) (first ops) (second ops) (third ops) :f64)))))
+             ;; the invalid cases (X86-FP-INVALID's, X86-EXACT-FMA-BODY's), signs compared by their bits
+             (sign-differs (lambda (&rest vs) `(/= (logand (logxor ,@vs) ,(ash 1 63)) 0)))
+             (invalid (and x (destructuring-bind (a b &optional c) ops
+                               (case (car expr)
+                                 (fadd `(and (finf-p :f64 ,a) (finf-p :f64 ,b) ,(funcall sign-differs a b)))
+                                 (fsub `(and (finf-p :f64 ,a) (finf-p :f64 ,b) (not ,(funcall sign-differs a b))))
+                                 (fmul `(or (and (finf-p :f64 ,a) (fzero-p :f64 ,b)) (and (fzero-p :f64 ,a) (finf-p :f64 ,b))))
+                                 (fdiv `(or (and (finf-p :f64 ,a) (finf-p :f64 ,b)) (and (fzero-p :f64 ,a) (fzero-p :f64 ,b))))
+                                 (t `(or (and (finf-p :f64 ,a) (fzero-p :f64 ,b)) (and (fzero-p :f64 ,a) (finf-p :f64 ,b))
+                                         (and (or (finf-p :f64 ,a) (finf-p :f64 ,b)) (finf-p :f64 ,c)
+                                              ,(funcall sign-differs a b c)))))))))
+        (when x
+          (list `(if (or ,@(mapcar (lambda (v) `(fnan-p :f64 ,v)) ops) ,invalid) #x7FF8000000000000 ,x))))))
+
   (defun x86-lane-alternatives (expr kind)
     "other spellings of EXPR as a lane of KIND (of width w): identities of the
      core vocabulary, true on any host, over w-bit lane values (proved in
@@ -912,6 +939,7 @@
              ;; the float exact cases (fexact.lisp)
              (out (append (and (= w 64) (reverse (fexact-alternatives expr)))
                           (x86-lane-flush-alternatives expr w)
+                          (x86-lane-default-nan-alternatives expr w)
                           (x86-lane-nan-rule-alternatives expr w)
                           (x86-lane-fma-rule-alternatives expr w)
                           (x86-lane-cmp-alternatives expr w))))
