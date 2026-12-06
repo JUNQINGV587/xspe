@@ -78,7 +78,7 @@ whose licence allows it (binutils, open-gpu-doc, a CC0 or MIT file).
 
 | Machine | Processor | Kind | In xspe | Source if missing |
 |---|---|---|---|---|
-| `gb`, `gbc`, `gba` | SM83 | CPU (the GBA runs Game Boy software on one) | **no** (in progress, Fuddles) | gbdev's `Opcodes.json` (gb-opcodes, CC0-1.0): every opcode's bytes, cycles, operands and flags, gen; SingleStepTests/sm83 (MIT) as test vectors |
+| `gb`, `gbc`, `gba` | SM83 | CPU (the GBA runs Game Boy software on one) | **no** | gbdev's `Opcodes.json` (gb-opcodes, CC0-1.0): every opcode's bytes, cycles, operands and flags, gen; SingleStepTests/sm83 (MIT) as test vectors |
 | `gba` | ARM7TDMI | CPU | yes: `a32`, model `arm7tdmi` (the DS's) | |
 | `gc`, `wii`, `wiiu` | Gekko, Broadway, Espresso (PowerPC 750) | CPU | model: `ppc` has no 32-bit 750 model nor paired singles | binutils' `ppc-opc.c` (pinned `binutils`): 65 `PPCPS` entries, gen |
 | `gc`, `wii` | Flipper, Hollywood: the GX (CP, XF, BP, TEV) | GPU commands | no | libogc's `gx.h`, YAGCD (no licence, read); hand |
