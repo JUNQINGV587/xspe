@@ -47,6 +47,10 @@
   (check "a second basic handler" (list (r3 cpu) *np-basic-handler*) (list sce_np_basic_error_exceeds_max #x7000))
   (call cpu np (nid "sceNpBasicUnregisterHandler"))
   (check "basic handler dropped" (list (r3 cpu) *np-basic-handler*) (list cell_ok 0))
+  (call cpu np (nid "sceNpBasicSetPresenceDetails2") 0 0)
+  (check "presence details2 null" (r3 cpu) sce_np_basic_error_invalid_argument)
+  (call cpu np (nid "sceNpBasicSetPresenceDetails2") out 0)
+  (check "presence details2 ok" (r3 cpu) cell_ok)
   ;; the score board: its start and end; no title context is ever made
   (call cpu np (nid "sceNpScoreTerm"))
   (check "score end before its start" (r3 cpu) sce_np_community_error_not_initialized)

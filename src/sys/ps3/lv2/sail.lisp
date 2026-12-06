@@ -182,7 +182,13 @@
   "cellSailPlayerFinalize" "cellSailPlayerOpenStream")
 
 (defconstant cell_vdec_error_arg #x80610101)
+(declaim (type (unsigned-byte 8) *vdec-query-said*))
+(defparameter *vdec-query-said* 0)
 
 (defhle "libvdec" "cellVdecQueryAttrEx" ((type u32) (attr u32))
-  (declare (ignorable type attr))
+  (declare (ignorable attr))
+  (when (= *vdec-query-said* 0)
+    (setq *vdec-query-said* 1)
+    (lib:say 0 "vdec: cellVdecQueryAttrEx codec " (udec (if (= type 0) 0 (mem-read 32 type)))
+             " refused (libvdec is not modelled)"))
   cell_vdec_error_arg)

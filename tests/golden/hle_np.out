@@ -16,6 +16,8 @@ ok basic handler: none given
 ok basic handler
 ok a second basic handler
 ok basic handler dropped
+ok presence details2 null
+ok presence details2 ok
 ok score end before its start
 ok score context before the start
 ok score start

@@ -149,6 +149,9 @@
 (defparameter *sys-license-area* 1)      ; TODO: confirm the default area code
 (defparameter *sys-pad-rumble* 1)
 
+(defhle "cellSysutilMisc" "cellSysutilGetLicenseArea" ()
+  *sys-license-area*)
+
 (defhle "cellSysutil" "cellSysutilGetSystemParamInt" ((id s32) (value u32))
   (let ((v 0) (known 1))
     (declare (type (signed-byte 32) v) (type (unsigned-byte 1) known))

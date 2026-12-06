@@ -87,6 +87,12 @@
         ((= *np-basic-handler* 0) sce_np_basic_error_not_registered)
         (t (setq *np-basic-handler* 0 *np-basic-context* 0 *np-basic-arg* 0) cell_ok)))
 
+(defhle "sceNp" "sceNpBasicSetPresenceDetails2" ((pres u32) (options u64))
+  (declare (ignorable options))
+  (cond ((= *np-init* 0) sce_np_basic_error_not_initialized)
+        ((= pres 0) sce_np_basic_error_invalid_argument)
+        (t cell_ok)))
+
 ;; The score board (rankings). Its start and end are state of the library;
 ;; nothing makes a title context here (sceNpScoreCreateTitleCtx has no
 ;; body), so no id names one.
