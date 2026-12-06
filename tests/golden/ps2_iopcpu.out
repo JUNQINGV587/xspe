@@ -24,4 +24,6 @@ ok a handler returning 1: its line on again
 ok channel 11's MADR and BCR, DPCR2, channel 2's MADR: kept
 iop: DMA channel 8 started: no device takes it yet, it stays started (said once)
 ok channel 8 (DEV9) started with no device to take it: it stays started, said
+iop: a jump to 00000000, under the exception vector where no code is, after the instruction at 00025008 (thread 0, ra 00000040, sp 80040000): the IOP stops
+ok a jump to 0: the IOP stops there, the jump's delay slot named, no exception taken
 [exit 0]

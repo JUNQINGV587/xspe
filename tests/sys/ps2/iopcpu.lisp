@@ -19,7 +19,8 @@
 ;;;; loaded word; I_CTRL reads once and then 0, and without it a pending
 ;;;; line does not reach the CPU; a line with no handler is acknowledged,
 ;;;; nothing called; a handler's 0 leaves its line masked, 1 puts it back;
-;;;; the DMA controller's registers keep what is written.
+;;;; the DMA controller's registers keep what is written; a jump to 0 stops the
+;;;; IOP there with the instruction before it named.
 
 (in-package :sys.ps2)
 
@@ -129,6 +130,14 @@
   (iop-io-write32 #x1F801518 #x01000201)
   (check "channel 8 (DEV9) started with no device to take it: it stays started, said" (iop-io-read32 #x1F801518)
          #x01000201)
+  ;; a jump through a null address stops at its target, before it runs on into the exception vector
+  (setq *iop-halt* 0)
+  (put-iop (isa.mips:mips-assemble :r3000a '((addiu 9 0 0) (jr 9) (addiu 31 0 #x40)) #x80025000) #x25000)
+  (iop-call-guest #x80025000 0 0 #x80040000 +iop-cont-test+)
+  (let ((intrs *iop-intrs*))
+    (iop-run 50)
+    (check "a jump to 0: the IOP stops there, the jump's delay slot named, no exception taken"
+           (list *iop-halt* (logand (mips-pc *iop*) #x1FFFFFFF) *iop-prev-pc* (- *iop-intrs* intrs)) (list 1 0 #x25008 0)))
   nil)
 
 (iopcpu-main)

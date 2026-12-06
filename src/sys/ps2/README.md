@@ -21,7 +21,7 @@ needed or read.
 | `sys.lisp` | the syscalls (numbers as ps2sdk's `syscallnr.h`), the custom syscall table |
 | `load.lisp` | disc images (2048 or raw 2352-byte sectors), `cdrom0:` paths, SYSTEM.CNF's BOOT2, ELF32 |
 | `iop.lisp` | the IOP at the SIF level: the command protocol, RPC servers (fileio, cdvdfsv, loadfile, the IOP heap, mcserv, padman), MSIFRPC |
-| `iopcpu.lisp` | the IOP's R3000A (the r3000a model the PS1 runs): its memory map (2 MiB RAM, scratchpad, interrupt controller), the bus shared with the EE through a flag, the kernel's traps, exceptions (interrupt handlers called on the kernel's stack, syscalls), its run loop |
+| `iopcpu.lisp` | the IOP's R3000A (the r3000a model the PS1 runs): its memory map (2 MiB RAM, scratchpad, interrupt controller), the bus shared with the EE through a flag, the kernel's traps, exceptions (interrupt handlers called on the kernel's stack, syscalls), its run loop (a jump under the exception vector stops the IOP, said) |
 | `iopk.lisp` | the IOP's kernel as HLE: its libraries (loadcore, sysclib, intrman, sysmem, stdio with printf), IRX modules loaded, relocated, their imports linked (to a kernel trap, or to a module's registered export table, as loadcore.c links), their entry run as modload runs it (a thread of priority 8), sysmem's blocks |
 | `iopsif.lisp` | the IOP kernel's sifcmd and sifman: RPC servers run by IOP modules (queue, register, sceSifRpcLoop or GetNextRequest/ExecRequest), bound and called from the EE's side; SIF DMA and commands to the EE |
 | `iopcnt.lisp` | the IOP's six root counters (the PS1's three and three of 32 bits), a bank of src/dev/rcnt: their clocks and prescales, gates and interrupt lines; each with its event cycle; counter 5 is the kernel's timer |

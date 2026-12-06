@@ -504,6 +504,19 @@
   (setf (aref (mips-cop0 *iop*) 12) 0)
   nil)
 
+(declaim (type (unsigned-byte 32) *iop-prev-pc*))
+(defparameter *iop-prev-pc* 0)           ; the physical pc of the last instruction IOP-RUN ran
+
+(defun iop-low-jump (pc)
+  "the IOP about to run at physical PC, under the exception vector, where no code is: a jump through a null or
+   lost address, which would run on into the vector as an exception that never happened"
+  (declare (type (unsigned-byte 32) pc))
+  (say 0 "iop: a jump to " (hex pc 8) ", under the exception vector where no code is, after the instruction at "
+       (hex *iop-prev-pc* 8) " (thread " (udec *iop-cur*) ", ra " (hex (iop-gpr 31) 8) ", sp " (hex (iop-gpr 29) 8)
+       "): the IOP stops")
+  (setq *iop-halt* 1)
+  nil)
+
 (defun iop-run (n)
   "the IOP for N of its cycles, a step a cycle (a trap a step), or until it stops (*IOP-HALT*); idle, its clock
    goes on to the next thing due -> the steps run"
@@ -518,9 +531,9 @@
                 ((/= (iop-best-ready) 0) (iop-schedule))
                 (t (setq *iop-cycles* (min end (max *icnt-next* (+ *iop-cycles* 1))))))
           (let ((pc (logand (mips-pc cpu) #x1FFFFFFF)))
-            (if (and (>= pc +iop-trap-base+) (< pc +iop-trap-end+))
-                (iop-trap pc)
-                (r3000a-sys-step cpu))
+            (cond ((and (>= pc +iop-trap-base+) (< pc +iop-trap-end+)) (iop-trap pc))
+                  ((< pc #x80) (iop-low-jump pc))
+                  (t (setq *iop-prev-pc* pc) (r3000a-sys-step cpu)))
             (setq k (+ k 1) *iop-cycles* (+ *iop-cycles* 1)))))
     (setq *iop-bus* 0 *iop-insns* (+ *iop-insns* k))
     k))
