@@ -13,7 +13,7 @@
 
 (defun services-reset ()
   (srv-reset) (apt-reset) (font-reset) (fs-reset) (hid-reset) (gsp-reset) (misc-reset) (y2r-reset) (audio-reset) (dsp-service-reset) (csnd-reset)
-  (soc-reset) (mic-reset) (ir-reset)
+  (soc-reset) (mic-reset) (ir-reset) (cam-reset)
   (setq *ipc-count* 0 *ipc-unknown-count* 0 *ipc-todo-count* 0 *said-count* 0 *svc-unknown* 0)
   nil)
 
@@ -26,11 +26,14 @@
   nil)
 
 ;; the services' own timed events: the DSP's audio frames, CSND's frames and fades, a Y2R conversion's end,
-;; the microphone's samples (HID samples at the vblank)
+;; the microphone's samples, the cameras' vsyncs and frames (HID samples at the vblank)
 (defun svc-next-event ()
   (min (if (= *dsp-next* 0) #xFFFFFFFFFFFFFFFF *dsp-next*) (csnd-next-event)
-       (if (= *y2r-done* 0) #xFFFFFFFFFFFFFFFF *y2r-done*) (mic-next-event)))
-(defun svc-tick (now) (declare (type u64 now)) (dsp-frames-due now) (csnd-due now) (y2r-due now) (mic-due now) nil)
+       (if (= *y2r-done* 0) #xFFFFFFFFFFFFFFFF *y2r-done*) (mic-next-event) (cam-next-event)))
+(defun svc-tick (now)
+  (declare (type u64 now))
+  (dsp-frames-due now) (csnd-due now) (y2r-due now) (mic-due now) (cam-due now)
+  nil)
 
 (defun hle-vblank ()
   (shared-time-update)

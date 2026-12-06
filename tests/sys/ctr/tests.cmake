@@ -45,7 +45,7 @@ endif()
 set(ctr_out ${CMAKE_CURRENT_BINARY_DIR}/ctr)
 add_test(NAME ctr_programs
     COMMAND ${CMAKE_COMMAND} -DMC=${XSPE_LLVM_MC} -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DSRC=${ctr_t} -DOUT=${ctr_out}
-        "-DPROGS=svcinfo;socket;timeref;amtest;frdtest;unknown;mictest;irtest" -P ${ctr_t}/mk3dsx.cmake)
+        "-DPROGS=svcinfo;socket;timeref;amtest;frdtest;unknown;mictest;irtest;camtest" -P ${ctr_t}/mk3dsx.cmake)
 set_tests_properties(ctr_programs PROPERTIES FIXTURES_SETUP ctr_prog)
 add_test(NAME ctr_svc_info COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 30
     ${ctr_out}/svcinfo.3dsx)
@@ -219,3 +219,35 @@ set(ctr_ir
 string(JOIN "[^\n]*\nctr: debug: ir: " ctr_ir_re ${ctr_ir})
 set_tests_properties(ctr_ir PROPERTIES FIXTURES_REQUIRED ctr_prog
     PASS_REGULAR_EXPRESSION "ctr: srv: ir:USER\nctr: debug: ir: ${ctr_ir_re}[^\n]*\nctr: ir:USER: InitializeIrNopShared's block lets others no write \\(permission 1\\): refused \\(D900182E\\)\nctr: debug: ir: InitializeIrNopShared, others read only 00000000 D900182E [^\n]*\nctr: the program exited")
+# cam:u pointed at nothing (src/sys/ctr/service/cam.lisp): camtest.s receives 200h bytes of the outer right camera's
+# frame at 30 fps: black (80008000h a word) a frame (33 ms) after StartCapture, the word after it untouched; the vsync
+# kept; GetMaxLines and GetMaxBytes of 640 x 480 (4, A00h) and of 0 x 0 (E0E053FD OutOfRange); the trimming centred
+# (72, 56, 88); the outer right and the inner camera at once refused (E0E053ED InvalidEnumValue).
+add_test(NAME ctr_cam COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 120
+    ${ctr_out}/camtest.3dsx)
+set(ctr_cam
+    "cam:u from srv:, a session 00000001 "
+    "DriverInitialize 00000000 00000000 "
+    "SetFrameRate 30 fps 00000000 00000000 "
+    "Activate the outer right camera 00000000 00000000 "
+    "GetVsyncInterruptEvent 00000000 00000000 "
+    "SetReceiving 00000000 00000000 "
+    "IsFinishedReceiving before StartCapture 00000000 00000000 00000000"
+    "StartCapture 00000000 00000000 "
+    "IsBusy 00000000 00000000 00000001"
+    "the completion event, a wait of 1 s, 33 ms or more 00000000 00000001 "
+    "the frame's first and last words, the word after 80008000 80008000 FFFFFFFF"
+    "IsFinishedReceiving 00000000 00000000 00000001"
+    "the vsync event, a wait of 0 00000000 "
+    "GetLatestVsyncTiming 2: the descriptor, the newest nonzero, the other's low word 00040002 00000001 00000000"
+    "GetMaxLines 640 480 00000000 00000000 00000004"
+    "GetMaxBytes 640 480 00000000 00000000 00000A00"
+    "GetMaxLines 0 0 00000000 E0E053FD "
+    "GetTrimmingParams after the centre: x0, y0, x1 00000048 00000038 00000058"
+    "Activate both the outer right and the inner 00000000 E0E053ED "
+    "StopCapture 00000000 00000000 "
+    "Activate none 00000000 00000000 "
+    "DriverFinalize 00000000 00000000 ")
+string(JOIN "[^\n]*\nctr: debug: cam: " ctr_cam_re ${ctr_cam})
+set_tests_properties(ctr_cam PROPERTIES FIXTURES_REQUIRED ctr_prog
+    PASS_REGULAR_EXPRESSION "ctr: srv: cam:u\nctr: debug: cam: ${ctr_cam_re}[^\n]*\nctr: the program exited")
