@@ -29,8 +29,11 @@
 ;;;; mode 0, and the screen shows white; turned on, the PPU starts line 0 at dot 0.
 ;;;; An OAM DMA in progress hides every object from the scan (dma.lisp).
 ;;;;
-;;;; The Color's pixels (its attribute map, its palettes, its priority) are the
-;;;; Color machine's (src/sys/gbc); in a Game Boy build *CGB* stays 0.
+;;;; On the Color (+GB-COLOR+ 1, src/sys/gbc) the screen holds RGB555: in its own
+;;;; mode the map's attributes in VRAM bank 1 (palette, tile bank, flips, over
+;;;; objects), the objects' palettes and tile bank, OPRI's order, and LCDC bit 0
+;;;; clear putting objects over everything; in the Game Boy's mode its shades
+;;;; through the compatibility palettes.
 
 (in-package :sys.gb)
 
@@ -114,7 +117,7 @@
     (setq *lcdc* v)
     (cond ((and was (not (lcd-on-p)))
            (setq *ly* 0 *ppu-dot* 0 *ppu-mode* 0 *stat-line* 0 *win-line* 0 *win-y-hit* 0 *m2-at-144* 0)
-           (dotimes (i (* 160 144)) (mem-write 16 (+ +screen+ (* 2 i)) (if (= *cgb* 1) #x7FFF 0) :le)))
+           (dotimes (i (* 160 144)) (mem-write 16 (+ +screen+ (* 2 i)) (if (= +gb-color+ 1) #x7FFF 0) :le)))
           ((and (not was) (lcd-on-p))
            (setq *ly* 0 *ppu-dot* 0 *ppu-mode* 0 *line-done* 0 *win-line* 0 *win-y-hit* 0)
            (stat-update))))
@@ -194,49 +197,82 @@
   (declare (type u8 pal c))
   (logand (ash pal (- (* 2 c))) 3))
 
+;; the Color's palettes (64 bytes each: eight palettes of four RGB555 colours, src/sys/gbc's registers) and its
+;; object priority (OPRI: 0 by OAM order, 1 by X); the Game Boy uses neither
+(declaim (type (simple-array u8 (64)) *bg-pal* *obj-pal*) (type u8 *opri*))
+(defparameter *bg-pal* (make-array 64 :element-type 'u8 :initial-element 0))
+(defparameter *obj-pal* (make-array 64 :element-type 'u8 :initial-element 0))
+(defparameter *opri* 1)
+
+(defun pal-colour (pals pal c)
+  "palette PAL's colour C (RGB555) from the 64 bytes PALS"
+  (declare (type (simple-array u8 (64)) pals) (type u8 pal c))
+  (let ((i (+ (* pal 8) (* c 2))))
+    (declare (type u8 i))
+    (logior (aref pals i) (ash (logand (aref pals (+ i 1)) #x7F) 8))))
+
 (defun ppu-line ()
-  "this line's 160 pixels into the screen, from the registers as they are now"
-  (let ((y *ly*) (win (window-on-line-p)) (win-used 0) (bgon (logbitp 0 *lcdc*)))
-    (declare (type u8 win-used))
+  "this line's 160 pixels into the screen: the Game Boy's shades, or on the Color RGB555, in its own mode with the
+   map's attributes and its palettes, in the Game Boy's mode through the compatibility palettes"
+  (let ((y *ly*) (win (window-on-line-p)) (win-used 0) (bgon (logbitp 0 *lcdc*)) (cgb *cgb*))
+    (declare (type u8 win-used cgb))
     (dotimes (x 160)
-      (let ((bgc 0))
-        (declare (type u8 bgc))
-        (when bgon
-          (if (and win (>= (+ x 7) *wx*))
-              (let* ((wxp (- (+ x 7) *wx*))
-                     (map (if (logbitp 6 *lcdc*) #x1C00 #x1800))
-                     (tile (mem-read 8 (+ +vram+ map (* 32 (ash *win-line* -3)) (ash wxp -3)))))
-                (setq win-used 1
-                      bgc (row-colour (tile-row tile (logand *win-line* 7) 0) (logand wxp 7))))
-              (let* ((bx (logand (+ x *scx*) 255)) (by (logand (+ y *scy*) 255))
-                     (map (if (logbitp 3 *lcdc*) #x1C00 #x1800))
-                     (tile (mem-read 8 (+ +vram+ map (* 32 (ash by -3)) (ash bx -3)))))
-                (setq bgc (row-colour (tile-row tile (logand by 7) 0) (logand bx 7))))))
-        ;; the monochrome's LCDC bit 0 clear: background and window white, whatever BGP says
-        (let ((shade (if bgon (palette-shade *bgp* bgc) 0)))
-          (declare (type u8 shade))
+      (let ((bgc 0) (battr 0))
+        (declare (type u8 bgc battr))
+        (when (or bgon (= cgb 1))
+          (let* ((inwin (and win (>= (+ x 7) *wx*)))
+                 (wxp (if inwin (- (+ x 7) *wx*) 0))
+                 (bx (logand (+ x *scx*) 255)) (by (logand (+ y *scy*) 255))
+                 (map (if inwin
+                          (+ (if (logbitp 6 *lcdc*) #x1C00 #x1800) (* 32 (ash *win-line* -3)) (ash wxp -3))
+                          (+ (if (logbitp 3 *lcdc*) #x1C00 #x1800) (* 32 (ash by -3)) (ash bx -3))))
+                 (col (if inwin (logand wxp 7) (logand bx 7)))
+                 (row (if inwin (logand *win-line* 7) (logand by 7)))
+                 (tile (mem-read 8 (+ +vram+ map))))
+            (declare (type u32 wxp bx by map) (type u8 col row tile))
+            (when inwin (setq win-used 1))
+            (when (= cgb 1) (setq battr (mem-read 8 (+ +vram+ #x2000 map))))
+            (let ((r (if (logbitp 6 battr) (- 7 row) row)) (cx (if (logbitp 5 battr) (- 7 col) col)))
+              (declare (type u8 r cx))
+              (setq bgc (row-colour (tile-row tile r (if (logbitp 3 battr) 1 0)) cx)))))
+        ;; the object pixel: by OAM order (OPRI 0) or the smallest X, then OAM order
+        (let ((oc 0) (oa 0) (best-x 256))
+          (declare (type u8 oc oa) (type u32 best-x))
           (when (logbitp 1 *lcdc*)
-            ;; the object pixel: the smallest X wins, then OAM order
-            (let ((best-x 256) (best-c 0) (best-a 0))
-              (declare (type u32 best-x best-c best-a))
-              (dotimes (k *nobj*)
-                (let* ((o (+ +oam+ (* 4 (aref *objs* k))))
-                       (oy (mem-read 8 o)) (ox (mem-read 8 (+ o 1))) (ot (mem-read 8 (+ o 2))) (oa (mem-read 8 (+ o 3)))
-                       (col (- (+ x 8) ox)))
-                  (declare (type s32 col))
-                  (when (and (>= col 0) (< col 8) (< ox best-x))
-                    (let* ((h (obj-height))
-                           (r0 (- (+ y 16) oy))
-                           (r (if (logbitp 6 oa) (- h 1 r0) r0))
-                           (tile (if (= h 16) (logior (logand ot #xFE) (ash r -3)) ot))
-                           (at (+ (* tile 16) (* 2 (logand r 7))))
-                           (row (+ (mem-read 8 (+ +vram+ at)) (ash (mem-read 8 (+ +vram+ at 1)) 8)))
-                           (c (row-colour row (if (logbitp 5 oa) (- 7 col) col))))
-                      (when (/= c 0)
-                        (setq best-x ox best-c c best-a oa))))))
-              (when (and (/= best-c 0) (or (not (logbitp 7 best-a)) (= bgc 0)))
-                (setq shade (palette-shade (if (logbitp 4 best-a) *obp1* *obp0*) best-c)))))
-          (mem-write 16 (+ +screen+ (* 2 (+ (* y 160) x))) shade :le))))
+            (dotimes (k *nobj*)
+              (let* ((o (+ +oam+ (* 4 (aref *objs* k))))
+                     (oy (mem-read 8 o)) (ox (mem-read 8 (+ o 1))) (ot (mem-read 8 (+ o 2))) (a (mem-read 8 (+ o 3)))
+                     (cx (- (+ x 8) ox)))
+                (declare (type s32 cx))
+                (when (and (>= cx 0) (< cx 8) (if (and (= +gb-color+ 1) (= *opri* 0)) (= oc 0) (< ox best-x)))
+                  (let* ((h (obj-height)) (r0 (- (+ y 16) oy)) (r (if (logbitp 6 a) (- h 1 r0) r0))
+                         (tl (if (= h 16) (logior (logand ot #xFE) (ash r -3)) ot))
+                         (at (+ (* tl 16) (* 2 (logand r 7)) (if (and (= cgb 1) (logbitp 3 a)) #x2000 0)))
+                         (row (+ (mem-read 8 (+ +vram+ at)) (ash (mem-read 8 (+ +vram+ at 1)) 8)))
+                         (c (row-colour row (if (logbitp 5 a) (- 7 cx) cx))))
+                    (when (/= c 0) (setq oc c oa a best-x ox)))))))
+          (let ((colour
+                  (cond
+                    ((= +gb-color+ 0)
+                     ;; the monochrome's LCDC bit 0 clear: background and window white, whatever BGP says
+                     (if (and (/= oc 0) (or (not (logbitp 7 oa)) (= bgc 0)))
+                         (palette-shade (if (logbitp 4 oa) *obp1* *obp0*) oc)
+                         (if bgon (palette-shade *bgp* bgc) 0)))
+                    ((= cgb 1)
+                      ;; LCDC bit 0 clear: objects over everything; else BG colour 1-3 wins over an object when
+                      ;; its own bit 7 or the object's is set
+                      (if (and (/= oc 0) (or (not bgon) (= bgc 0) (not (or (logbitp 7 battr) (logbitp 7 oa)))))
+                          (pal-colour *obj-pal* (logand oa 7) oc)
+                          (pal-colour *bg-pal* (logand battr 7) bgc)))
+                    (t
+                      (let ((shade (if bgon (palette-shade *bgp* bgc) 0)))
+                        (declare (type u8 shade))
+                        (if (and (/= oc 0) (or (not (logbitp 7 oa)) (= bgc 0)))
+                            (pal-colour *obj-pal* (if (logbitp 4 oa) 1 0)
+                                        (palette-shade (if (logbitp 4 oa) *obp1* *obp0*) oc))
+                            (pal-colour *bg-pal* 0 shade)))))))
+            (declare (type u16 colour))
+            (mem-write 16 (+ +screen+ (* 2 (+ (* y 160) x))) colour :le)))))
     (when (= win-used 1) (setq *win-line* (+ *win-line* 1))))
   nil)
 

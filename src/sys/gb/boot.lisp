@@ -19,6 +19,10 @@
 
 (in-package :sys.gb)
 
+;; the Color's own registers at power on: its machine's (src/sys/gbc), defined again there
+(declaim (notinline color-power-on))
+(defun color-power-on () nil)
+
 (defun gb-power-on ()
   "every device as power on makes it, then the boot ROM's end state unless a boot ROM runs"
   (setq *dots* 0 *insns* 0 *frames* 0 *frame-limit* 0 *insn-limit* 0 *gb-stop* 0 *frame-done* 0 *off-dots* 0
@@ -34,8 +38,9 @@
         *ppu-dot* 0 *stat-line* 0 *win-line* 0 *win-y-hit* 0 *nobj* 0)
   (setq *dma-active* 0 *dma-reg* #xFF *dma-wait* 0 *dma-pos* 0)
   (apu-power-on)
-  (dotimes (i (* 160 144)) (mem-write 16 (+ +screen+ (* 2 i)) 0 :le))
+  (dotimes (i (* 160 144)) (mem-write 16 (+ +screen+ (* 2 i)) (if (= +gb-color+ 1) #x7FFF 0) :le))
   (cart-power-on)
+  (color-power-on)
   (when (= *boot-on* 0) (boot-io))
   nil)
 

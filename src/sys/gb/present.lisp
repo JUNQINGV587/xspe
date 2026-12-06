@@ -16,7 +16,7 @@
 (defun shade-rgb (s)
   "a monochrome shade (0 to 3) or the Color's RGB555 pixel -> #xRRGGBB"
   (declare (type u16 s))
-  (if (= *cgb* 1)
+  (if (= +gb-color+ 1)
       (let ((r (logand s 31)) (g (logand (ash s -5) 31)) (b (logand (ash s -10) 31)))
         (logior (ash (logior (ash r 3) (ash r -2)) 16) (ash (logior (ash g 3) (ash g -2)) 8) (logior (ash b 3) (ash b -2))))
       (case (logand s 3) (0 #xFFFFFF) (1 #xAAAAAA) (2 #x555555) (t #x000000))))

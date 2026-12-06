@@ -21,7 +21,7 @@
 (defparameter *opt-boot-rom* arg-none)
 
 (define-machine-options "IMAGE: a cartridge image (.gb; MBC1, MBC2, MBC3 and MBC5 are described)"
-  (:path "--boot-rom" *opt-boot-rom* "FILE" "a boot ROM image (256 bytes) run from power on (default: none, the state it leaves at $0100)")
+  (:path "--boot-rom" *opt-boot-rom* "FILE" "a boot ROM image (256 bytes; the Color's 2304) run from power on (default: none, the state it leaves at $0100)")
   (:flag "--saves" *opt-saves* "battery RAM and the MBC3 clock kept in FS-ROOT/gb/NAME.sav, NAME the image's file name (default: none kept)")
   (:setting "--serial" "GB_SERIAL_OUT" "FILE" "the bytes the link port sends, to FILE; no partner answers (default: none written)")
   (:number "--frame-hash" *opt-hash* "N" "print a hash of the screen every N frames (default 0: never)"))
@@ -37,10 +37,13 @@
 ;;; ---- the boot ROM ------------------------------------------------------------------------------------
 
 (defun boot-rom-load (i)
-  "the boot ROM image of command-line argument I, mapped -> 0, or an error (said): it is 256 bytes"
+  "the boot ROM image of command-line argument I, mapped -> 0, or an error (said): it is 256 bytes, the Color's
+   2304"
   (declare (type u32 i))
-  (arg-file-load (size i sys.gb::+bootrom+ 256 256) "run" "the boot ROM image"
-    (setq *boot-on* 1 *boot-size* 256)
+  (arg-file-load (size i sys.gb::+bootrom+ (if (= sys.gb::+gb-color+ 1) 2304 256)
+                      (if (= sys.gb::+gb-color+ 1) 2304 256))
+      "run" "the boot ROM image"
+    (setq *boot-on* 1 *boot-size* (if (= sys.gb::+gb-color+ 1) 2304 256))
     0))
 
 ;;; ---- the run interface's hooks (src/run/machine.lisp) --------------------------------------------
@@ -59,6 +62,8 @@
           ((and (/= *opt-boot-rom* arg-none) (/= (boot-rom-load *opt-boot-rom*) 0)) fmt-e-io)
           (t
            (cart-say)
+           ;; the Color runs a cartridge whose header has its flag (bit 7 at $0143) in its own mode
+           (setq *cgb* (if (and (= sys.gb::+gb-color+ 1) (logbitp 7 (mem-read 8 (+ sys.gb::+cart-rom+ #x143)))) 1 0))
            (gb-power-on)
            (sys.gb::cart-save-load)
            (if (= *boot-on* 1)

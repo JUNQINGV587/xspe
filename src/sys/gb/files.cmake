@@ -3,8 +3,13 @@
 # interrupts (sched.lisp), the cartridge and its controllers (cart.lisp), the timer, the buttons, the serial port,
 # the OAM DMA, the PPU, the APU, the memory map, the picture, the start (boot.lisp), the SM83's bus (bus.lisp) and
 # the run loop. Each file's globals are defined before a later file reads them.
+# the model (model.lisp: the Game Boy), or the one of the machine built on this area (its XSPE_GB_MODEL)
+if(NOT XSPE_GB_MODEL)
+    set(XSPE_GB_MODEL ${CMAKE_CURRENT_LIST_DIR}/model.lisp)
+endif()
 list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
+    ${XSPE_GB_MODEL}
     ${CMAKE_CURRENT_LIST_DIR}/sched.lisp
     ${CMAKE_CURRENT_LIST_DIR}/cart.lisp
     ${CMAKE_CURRENT_LIST_DIR}/timer.lisp

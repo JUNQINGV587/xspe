@@ -57,11 +57,16 @@
   nil)
 
 (defun gb-cpu-start (checksum)
-  "the CPU where the boot ROM leaves it, at $0100 [PANDOCS \"Power-Up Sequence\", DMG]: A $01, F Z set and
-   H and C set when the header's checksum CHECKSUM is not 0, BC $0013, DE $00D8, HL $014D, SP $FFFE"
+  "the CPU where the boot ROM leaves it, at $0100 [PANDOCS \"Power-Up Sequence\"]: on the Game Boy A $01, F Z
+   set and H and C set when the header's checksum CHECKSUM is not 0, BC $0013, DE $00D8, HL $014D; on the Color
+   in its own mode A $11, F $80, BC $0000, DE $FF56, HL $000D, in the Game Boy's DE $0008, HL $007C; SP $FFFE"
   (declare (type u8 checksum))
   (let ((c *cpu*))
     (sm83-reset c #x0100)
-    (setf (sm83-a c) #x01 (sm83-f c) (if (= checksum 0) #x80 #xB0) (sm83-b c) #x00 (sm83-c c) #x13
-          (sm83-d c) #x00 (sm83-e c) #xD8 (sm83-h c) #x01 (sm83-l c) #x4D (sm83-sp c) #xFFFE))
+    (if (= +gb-color+ 1)
+        (setf (sm83-a c) #x11 (sm83-f c) #x80 (sm83-b c) #x00 (sm83-c c) #x00
+              (sm83-d c) (if (= *cgb* 1) #xFF #x00) (sm83-e c) (if (= *cgb* 1) #x56 #x08)
+              (sm83-h c) #x00 (sm83-l c) (if (= *cgb* 1) #x0D #x7C) (sm83-sp c) #xFFFE)
+        (setf (sm83-a c) #x01 (sm83-f c) (if (= checksum 0) #x80 #xB0) (sm83-b c) #x00 (sm83-c c) #x13
+              (sm83-d c) #x00 (sm83-e c) #xD8 (sm83-h c) #x01 (sm83-l c) #x4D (sm83-sp c) #xFFFE)))
   nil)
