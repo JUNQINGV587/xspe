@@ -47,6 +47,12 @@
         "url": "http://www.o3one.org/hwdocs/video/voodoo2.pdf",
         "version": "1.16"
     },
+    "gcdsp-manual": {
+        "hash": "47ca4e0bdbf6ccf4807b7182b590fbd143153cc4022d7a3ce56485baf4b7f32500469c2bad07608714d191b941c6aa1fc33fc14aacff5f89431fecf9e9e2b049",
+        "package": "GCDSPManual",
+        "url": "https://raw.githubusercontent.com/dolphin-emu/dolphin/288da38dc33fb977279289926d20177292f35b1c/docs/DSP/GameCube_DSP_Users_Manual/GameCube_DSP_Users_Manual.tex",
+        "version": "0.1.8"
+    },
     "intel-sdm-vol2": {
         "hash": "39f17472f89512683cf1fa5c04a5790e56b8ee049878741833aa671f92fb825d11e7723a3cb5fd1817c07679dbafb4aec7323006f649691203bbea7d6e4aeb56",
         "package": "IntelSDM",

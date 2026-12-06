@@ -2,10 +2,10 @@
 # Dependencies, pinned in cpmfile.json and fetched through cmake/cpmutil.
 # A normal build needs none of them: what is derived from them (the Lisp of
 # src/isa/spirv/gen, src/isa/x86/gen, src/isa/vk/gen, src/isa/rv64/gen, src/isa/mips/gen, src/isa/m68k/gen,
-# src/isa/maxwell/gen) is in the tree. XSPE_REGEN fetches the inputs so
+# src/isa/maxwell/gen, src/isa/gcdsp/gen) is in the tree. XSPE_REGEN fetches the inputs so
 # the generators and their regeneration tests can run.
 include_guard(GLOBAL)
-option(XSPE_REGEN "Fetch generator inputs (SPIR-V grammar, Intel SDM, Vulkan registry and profiles, riscv-opcodes, open-gpu-doc, nvgpu, binutils) and test the generated Lisp" OFF)
+option(XSPE_REGEN "Fetch generator inputs (SPIR-V grammar, Intel SDM, Vulkan registry and profiles, riscv-opcodes, open-gpu-doc, nvgpu, binutils, the GameCube DSP manual) and test the generated Lisp" OFF)
 if(XSPE_REGEN)
     if(NOT DEFINED CPM_SOURCE_CACHE AND DEFINED ENV{CPM_SOURCE_CACHE})
         set(CPM_SOURCE_CACHE "$ENV{CPM_SOURCE_CACHE}" CACHE PATH "Directory to download CPM dependencies")
@@ -113,6 +113,30 @@ if(XSPE_REGEN)
         set(XSPE_VD_${xspe_vd_key}_SHA256 "${xspe_vd_sha256}" CACHE INTERNAL "its SHA-256")
         message(STATUS "3dfx ${xspe_vd_name}: ${xspe_vd_pdf}")
     endforeach()
+
+    # Duddie's GameCube DSP User's Manual: its LaTeX source, kept as the SDM is (src/isa/gcdsp/gen,
+    # tools/gcdspgen, which reads only its facts: bit patterns, syntax, flags)
+    string(JSON xspe_gcdsp_url GET "${xspe_cpm_json}" gcdsp-manual url)
+    string(JSON xspe_gcdsp_version GET "${xspe_cpm_json}" gcdsp-manual version)
+    string(JSON xspe_gcdsp_package GET "${xspe_cpm_json}" gcdsp-manual package)
+    string(JSON xspe_gcdsp_hash GET "${xspe_cpm_json}" gcdsp-manual hash)
+    string(TOLOWER "${xspe_gcdsp_package}" xspe_gcdsp_package)
+    get_filename_component(xspe_gcdsp_file "${xspe_gcdsp_url}" NAME)
+    set(xspe_gcdsp_tex "${xspe_sdm_cache}/${xspe_gcdsp_package}/${xspe_gcdsp_version}/${xspe_gcdsp_file}")
+    if(NOT EXISTS "${xspe_gcdsp_tex}")
+        cpm_download("${xspe_gcdsp_url}" "${xspe_gcdsp_tex}" "${xspe_gcdsp_hash}")
+    endif()
+    file(SHA512 "${xspe_gcdsp_tex}" xspe_gcdsp_got)
+    if(NOT xspe_gcdsp_got STREQUAL xspe_gcdsp_hash)
+        message(FATAL_ERROR "${xspe_gcdsp_tex} is not Duddie's DSP manual ${xspe_gcdsp_version} cpmfile.json pins (SHA-512 ${xspe_gcdsp_got})")
+    endif()
+    file(SHA256 "${xspe_gcdsp_tex}" xspe_gcdsp_sha256)
+    string(REGEX MATCH "dolphin/([0-9a-f]+)/" xspe_gcdsp_commit "${xspe_gcdsp_url}")
+    set(XSPE_GCDSP_TEX "${xspe_gcdsp_tex}" CACHE INTERNAL "Duddie's GameCube DSP manual, its LaTeX source")
+    set(XSPE_GCDSP_SHA256 "${xspe_gcdsp_sha256}" CACHE INTERNAL "its SHA-256")
+    set(XSPE_GCDSP_VERSION "version ${xspe_gcdsp_version}, Dolphin's commit ${CMAKE_MATCH_1}" CACHE INTERNAL
+        "the manual's version and the commit it is read at")
+    message(STATUS "GameCube DSP manual: ${XSPE_GCDSP_TEX}")
 
     AddJsonPackage(NAME vulkan-headers DOWNLOAD_ONLY FORCE_BUNDLED_PACKAGE ON)
     set(XSPE_VK_REGISTRY "${Vulkan-Headers_SOURCE_DIR}/registry/vk.xml" CACHE INTERNAL "Vulkan registry")
