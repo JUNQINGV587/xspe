@@ -48,13 +48,17 @@
 ;;; On a model with the feature :oea it raises :cop-unusable, the FP
 ;;; unavailable exception, while MSR[FP] is clear ([PPC32PEM] 6.4.8),
 ;;; writing nothing; on the others it is DEFPPU's
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun fp-guarded (options-and-body)
+    "OPTIONS-AND-BODY, its body guarded by MSR[FP] on a model with :oea (DEFFP)"
+    (if (ppu-model-has :oea)
+        (let ((options (loop while (and (consp (car options-and-body)) (keywordp (caar options-and-body)))
+                             collect (pop options-and-body))))
+          (append options
+                  (list `(if (= (ldb (byte 1 13) (ppu-msr cpu)) 0) (raise :cop-unusable) (progn ,@options-and-body)))))
+        options-and-body)))
 (defmacro deffp (name pieces &rest options-and-body)
-  (if (ppu-model-has :oea)
-      (let ((options (loop while (and (consp (car options-and-body)) (keywordp (caar options-and-body)))
-                           collect (pop options-and-body))))
-        `(defppu ,name ,pieces ,@options
-           (if (= (ldb (byte 1 13) (ppu-msr cpu)) 0) (raise :cop-unusable) (progn ,@options-and-body))))
-      `(defppu ,name ,pieces ,@options-and-body)))
+  `(defppu ,name ,pieces ,@(fp-guarded options-and-body)))
 
 ;;; the register width (the header): the model's :xlen, 32 or 64
 

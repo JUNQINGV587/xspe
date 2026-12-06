@@ -37,6 +37,16 @@ xspe_eval_test(ppu_g32 ${XSPE_CORE} ${PPU_G32} ${PPU_T}/harness.lisp ${PPU_T}/g3
 # its operating environment (src/isa/ppc/oea.lisp): MSR, the SPR moves, exceptions to their vectors
 # and rfi back, BAT translation, the time base and the decrementer
 xspe_eval_test(ppu_oea ${XSPE_CORE} ${PPU_G32} ${PPU_T}/harness.lisp ${PPU_T}/oea.lisp)
+# its paired singles (src/isa/ppc/ps.lisp, gen/ps.lisp): the encodings against Dolphin's decode
+# tables, the operations, the quantized loads and stores, the single forms, the estimates
+xspe_eval_test(ppu_ps ${XSPE_CORE} ${PPU_G32} ${PPU_T}/harness.lisp ${PPU_T}/ps.lisp)
+# the committed src/isa/ppc/gen against a fresh run of the generator (tools/ppcgen)
+if(XSPE_REGEN AND TARGET ppcgen)
+    add_test(NAME ppc_regen
+        COMMAND ${CMAKE_COMMAND} -DPPCGEN=$<TARGET_FILE:ppcgen> "-DARGS=${XSPE_PPCGEN_ARGS}"
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/ppcgen -DREF=${PROJECT_SOURCE_DIR}/src/isa/ppc/gen/ps.lisp
+            -P ${PPU_T}/regen.cmake)
+endif()
 # the results Book I leaves undefined: the Cell's where a PS3 shows them, else undefined
 xspe_eval_test(ppu_undef ${XSPE_CORE} ${XSPE_PPC} ${PPU_T}/harness.lisp ${PPU_T}/undef.lisp)
 xspe_eval_test(ppu_undef_le ${XSPE_CORE} ${PPU_LE} ${PPU_T}/harness.lisp ${PPU_T}/undef.lisp)

@@ -257,7 +257,12 @@
            `(let ((ea ,ea-form))
               ,(if load-p
                    (if (= width 32)
-                       `(set-reg fpr frt (single->double (mem 32 ea)))
+                       (if (ppu-model-has :paired-singles)
+                           ;; both halves, as the Gekko loads a single ([DOLPHIN] lfs: Fill)
+                           `(let ((v (single->double (mem 32 ea))))
+                              (set-reg fpr frt v)
+                              (setf (aref (ppu-ps1 cpu) frt) v))
+                           `(set-reg fpr frt (single->double (mem 32 ea))))
                        `(set-reg fpr frt (mem 64 ea)))
                    (if (= width 32)
                        `(set-mem 32 ea (double->single-store (reg fpr frt)))

@@ -15,7 +15,10 @@
 ;;;; Its operating environment is described (:oea, oea.lisp: no HLE kernel
 ;;;; runs under a GameCube's program), it has the 32-bit PowerPC's mcrxr
 ;;;; (:ppc32), and its PVR reads #x00083214, a retail Gekko's ([DOLPHIN]
-;;;; PowerPC.cpp, "gekko 2.4e (8SE) - retail HW2").
+;;;; PowerPC.cpp, "gekko 2.4e (8SE) - retail HW2"). Its FPU is the paired
+;;;; singles' (:paired-singles, ps.lisp): two singles in each FPR, single
+;;;; results in both, a single multiply's C operand rounded to 25 bits, its
+;;;; own estimate tables.
 
 (in-package :isa.ppc)
 
@@ -23,7 +26,7 @@
   :doc "IBM Gekko (GameCube): a 32-bit PowerPC 750"
   :endian :big
   :xlen 32
-  :features (:oea :ppc32)
+  :features (:oea :ppc32 :paired-singles)
   :pvr #x00083214
   :cache-line 32
   :reservation 32

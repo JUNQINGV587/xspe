@@ -243,14 +243,30 @@
              (t (fp-round-op ,sgl fsqrt ,y))))))
 
 ;; an arithmetic instruction: FRT <- the result, FPSCR, CR1. fpx is what
-;; the operation in expr reports (set-fpx), for fp-commit
+;; the operation in expr reports (set-fpx), for fp-commit. On a model with
+;; :paired-singles a single-precision result goes to both halves of FRT
+;; (ps.lisp; [DOLPHIN] Interpreter_FloatingPoint.cpp, the single forms' Fill)
 (defmacro fp-arith (sgl expr)
-  `(let ((fpx 0))
-     (declare (ignorable fpx))
-     (let ((r ,expr))
-       (fp-commit ,sgl r)
-       (set-reg fpr frt r)
-       (rc-cr1))))
+  (if (ppu-model-has :paired-singles)
+      `(let ((fpx 0))
+         (declare (ignorable fpx))
+         (let ((r ,expr))
+           (fp-commit ,sgl r)
+           (set-reg fpr frt r)
+           (when (= ,sgl 1) (setf (aref (ppu-ps1 cpu) frt) r))
+           (rc-cr1)))
+      `(let ((fpx 0))
+         (declare (ignorable fpx))
+         (let ((r ,expr))
+           (fp-commit ,sgl r)
+           (set-reg fpr frt r)
+           (rc-cr1)))))
+
+;; the C operand of a multiply: on a model with :paired-singles a
+;; single-precision multiply takes it rounded to 25 bits of mantissa
+;; (ps.lisp's MUL-C25; [DOLPHIN] fmulsx, NI_madd_msub's Force25Bit)
+(defmacro mul-c (sgl c)
+  (if (ppu-model-has :paired-singles) `(if (= ,sgl 1) (mul-c25 ,c) ,c) c))
 
 ;; the instruction definitions: (op 63 double, 59 single)
 (defmacro def-fp-arith (name dname op xo fields asm-ops doc expr &optional features)
@@ -273,22 +289,22 @@
 (def-fp-arith fsub fsubs 63 20 "frt:5 fra:5 frb:5 00000" (frt fra frb) "Floating Subtract"
   (fp-add-op sgl (reg fpr fra) (reg fpr frb) 1))
 (def-fp-arith fmul fmuls 63 25 "frt:5 fra:5 00000 frc:5" (frt fra frc) "Floating Multiply"
-  (fp-mul-op sgl (reg fpr fra) (reg fpr frc)))
+  (fp-mul-op sgl (reg fpr fra) (mul-c sgl (reg fpr frc))))
 (def-fp-arith fdiv fdivs 63 18 "frt:5 fra:5 frb:5 00000" (frt fra frb) "Floating Divide"
   (fp-div-op sgl (reg fpr fra) (reg fpr frb)))
 (def-fp-arith fsqrt fsqrts 63 22 "frt:5 00000 frb:5 00000" (frt frb) "Floating Square Root"
   (fp-sqrt-op sgl (reg fpr frb))
   (:fsqrt))
 (def-fp-arith fmadd fmadds 63 29 "frt:5 fra:5 frb:5 frc:5" (frt fra frc frb) "Floating Multiply-Add"
-  (fp-fma-op sgl (reg fpr fra) (reg fpr frc) (reg fpr frb) (reg fpr frb)))
+  (fp-fma-op sgl (reg fpr fra) (mul-c sgl (reg fpr frc)) (reg fpr frb) (reg fpr frb)))
 (def-fp-arith fmsub fmsubs 63 28 "frt:5 fra:5 frb:5 frc:5" (frt fra frc frb) "Floating Multiply-Subtract"
-  (fp-fma-op sgl (reg fpr fra) (reg fpr frc) (fneg :f64 (reg fpr frb)) (reg fpr frb)))
+  (fp-fma-op sgl (reg fpr fra) (mul-c sgl (reg fpr frc)) (fneg :f64 (reg fpr frb)) (reg fpr frb)))
 (def-fp-arith fnmadd fnmadds 63 31 "frt:5 fra:5 frb:5 frc:5" (frt fra frc frb)
   "Floating Negative Multiply-Add"
-  (neg-result (fp-fma-op sgl (reg fpr fra) (reg fpr frc) (reg fpr frb) (reg fpr frb))))
+  (neg-result (fp-fma-op sgl (reg fpr fra) (mul-c sgl (reg fpr frc)) (reg fpr frb) (reg fpr frb))))
 (def-fp-arith fnmsub fnmsubs 63 30 "frt:5 fra:5 frb:5 frc:5" (frt fra frc frb)
   "Floating Negative Multiply-Subtract"
-  (neg-result (fp-fma-op sgl (reg fpr fra) (reg fpr frc) (fneg :f64 (reg fpr frb)) (reg fpr frb))))
+  (neg-result (fp-fma-op sgl (reg fpr fra) (mul-c sgl (reg fpr frc)) (fneg :f64 (reg fpr frb)) (reg fpr frb))))
 
 ;;; The estimates: Book I only bounds their error (5.2.1.1, p. 125), so they
 ;;; are the CPU model's (model.lisp). With :estimate-tables (the Cell) fres
@@ -358,6 +374,7 @@
                     (fp-div-op 1 #x3FF0000000000000 b)
                     (feature-case
                       (:estimate-tables (set-fpx 0 0) (fres-estimate b))
+                      (:paired-singles (set-fpx 0 0) (g750-fres b))
                       (t (fp-div-op 1 #x3FF0000000000000 b)))))))
 
 ;; the estimate of 1/sqrt(b) for a finite b > 0: (1 + m/2^20) * 2^(-1-floor(e/2))
@@ -377,6 +394,7 @@
                       ((finf-p :f64 b) (set-fpx 0 0) 0)
                       (t (feature-case
                            (:estimate-tables (set-fpx 0 0) (frsqrte-estimate b))
+                           (:paired-singles (set-fpx 0 0) (g750-frsqrte b))
                            (t (fp-div-op 0 #x3FF0000000000000 (fp-sqrt-op 0 b)))))))))
 
 ;; frC if frA >= 0 (-0 included), else frB; a NaN frA selects frB (5.2.2, p. 126)

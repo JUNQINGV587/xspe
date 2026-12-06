@@ -9,19 +9,24 @@ if(NOT XSPE_PPC_MODEL IN_LIST xspe_ppc_models)
     message(FATAL_ERROR "XSPE_PPC_MODEL=${XSPE_PPC_MODEL}: no such model (${xspe_ppc_models})")
 endif()
 # xspe_ppc_files(<var> <model>): the description's files for MODEL in load
-# order. The models whose operating environment is described (the feature
-# :oea, oea.lisp: MSR, the SPRs, BATs, exceptions delivered), the 750
-# family, load oea.lisp before the instructions. The tests of another model
-# call it for that model (tests/isa/ppc/tests.cmake: gekko's).
-set(xspe_ppc_oea_models gekko)
+# order. The 750 family (the features :oea and :paired-singles) loads its
+# operating environment (oea.lisp: MSR, the SPRs, BATs, exceptions
+# delivered) before the instructions, and its paired singles (psenc.lisp
+# and gen/ps.lisp, the encodings tools/ppcgen writes from binutils, and
+# ps.lisp) after the FPU's. The tests of another model call it for that model
+# (tests/isa/ppc/tests.cmake: gekko's).
+set(xspe_ppc_750_models gekko)
 function(xspe_ppc_files var model)
     set(d ${CMAKE_CURRENT_FUNCTION_LIST_DIR})
     set(l ${d}/package.lisp ${d}/model/${model}.lisp ${d}/state.lisp ${d}/util.lisp)
-    if(model IN_LIST xspe_ppc_oea_models)
+    if(model IN_LIST xspe_ppc_750_models)
         list(APPEND l ${d}/oea.lisp)
     endif()
-    list(APPEND l ${d}/alu.lisp ${d}/branch.lisp ${d}/ldst.lisp ${d}/fpu.lisp ${d}/vmx.lisp ${d}/exec.lisp
-        ${d}/asm.lisp)
+    list(APPEND l ${d}/alu.lisp ${d}/branch.lisp ${d}/ldst.lisp ${d}/fpu.lisp)
+    if(model IN_LIST xspe_ppc_750_models)
+        list(APPEND l ${d}/psenc.lisp ${d}/gen/ps.lisp ${d}/ps.lisp)
+    endif()
+    list(APPEND l ${d}/vmx.lisp ${d}/exec.lisp ${d}/asm.lisp)
     set(${var} ${l} PARENT_SCOPE)
 endfunction()
 xspe_ppc_files(xspe_ppc_model_files ${XSPE_PPC_MODEL})

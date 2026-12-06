@@ -59,6 +59,11 @@ they belong to.
   the FPSCR (4.2.2), single precision (4.3.5.1), rounding (4.3.6), the
   exceptions (4.4), the instructions (4.6), the estimates and fsel (5.2.1.1,
   5.2.2), the conversion models (appendix A).
+- **[BINUTILS]** (MIPS, below) also gives `opcodes/ppc-opc.c`, the PowerPC
+  opcode table (GPL-3.0-or-later): the Gekko's paired singles,
+  src/isa/ppc/gen/ps.lisp (tools/ppcgen, which compiles the table as it is
+  and walks `powerpc_opcodes` and `powerpc_operands`: the entries of
+  `PPC_OPCODE_PPCPS`, extended mnemonics left out).
 - **[PPC32PEM]** Motorola, IBM. *PowerPC Microprocessor Family: The
   Programming Environments for 32-Bit Microprocessors*, MPCFPE32B/AD Rev. 1,
   1/97 (`MPCFPE32B.pdf` from https://kib.kiev.ua/x86docs/POWER/ISA/, 689
@@ -1887,8 +1892,17 @@ code is never translated or copied. Cite the file and the commit.
   causes), Interpreter_Branch.cpp (rfi, sc), Interpreter_SystemRegisters.cpp
   (mfspr and mtspr: privilege, the UPMC mirrors, HID1, HID2, PVR, DEC,
   DMAL), Gekko.h (the SPR numbers, the BAT, DMAU and DMAL fields) and
-  MMU.cpp (UpdateBATs: a BAT's match and translation). Facts only;
-  nothing is translated.
+  MMU.cpp (UpdateBATs: a BAT's match and translation); its paired singles
+  (src/isa/ppc/ps.lisp): Interpreter_Paired.cpp and
+  Interpreter_LoadStorePaired.cpp (each operation's halves, the quantized
+  loads and stores, HID2's LSQE and LCE, dcbz_l), Interpreter_FPUtils.h
+  (Force25Bit, ConvertToSingleFTZ), Interpreter_FloatingPoint.cpp and
+  Interpreter_LoadStore.cpp (the single forms and lfs filling both halves),
+  Interpreter_Tables.cpp (the decode tables ppu_ps checks the encodings
+  against) and Source/Core/Common/FloatUtils.cpp (the Gekko's fres and
+  frsqrte tables, fres_expected and frsqrte_expected, and their
+  interpolation, measured on the console). Facts only; the tables are
+  numbers, written again in Lisp.
 
 - **[VITA3K]** Vita3K, https://github.com/Vita3K/Vita3K, GPL-2.0-or-later,
   commit `f68b6ee` for the shader facts (src/isa/usse, above):

@@ -6,7 +6,9 @@
 ;;;; Register files are indexed by register number; FPRs hold IEEE double
 ;;;; bits; VRs are v128 with big-endian lanes (src/core/vec.lisp). A model
 ;;;; with the feature :oea (the 750 family) has the slots of its operating
-;;;; environment after these (OEA-SLOTS, oea.lisp); the others have none.
+;;;; environment after these (OEA-SLOTS, oea.lisp), and one with
+;;;; :paired-singles each FPR's second half (PS-SLOTS, ps.lisp); the others
+;;;; have none.
 
 (in-package :isa.ppc)
 
@@ -23,12 +25,18 @@
       (sr (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0)
        :type (simple-array (unsigned-byte 32) (16)))
       (tbo 0 :type (unsigned-byte 64))
-      (dec-tb 0 :type (unsigned-byte 64)))))
+      (dec-tb 0 :type (unsigned-byte 64))))
+  ;; a model with :paired-singles' own (ps.lisp): each FPR's second half, ps1, as
+  ;; double bits (the FPR itself is ps0)
+  (defun ps-slots ()
+    '((ps1 (make-array 32 :element-type '(unsigned-byte 64) :initial-element 0)
+       :type (simple-array (unsigned-byte 64) (32))))))
 
 (defmacro define-ppu-state (&rest slots)
   `(defstruct (ppu (:conc-name ppu-))
      ,@slots
-     ,@(when (ppu-model-has :oea) (oea-slots))))
+     ,@(when (ppu-model-has :oea) (oea-slots))
+     ,@(when (ppu-model-has :paired-singles) (ps-slots))))
 
 (define-ppu-state
   (gpr (make-array 32 :element-type '(unsigned-byte 64) :initial-element 0)
