@@ -106,4 +106,18 @@
 (check "0, the page RW again" (progn (call #'svc-set-memory-permission #x1100000000 #x1000 3) (heap 0))
        '(0 #x1100000000))
 (check "  the heap region free" (query #x1100000000) (list 0 #x08008000 (- (ash 1 39) #x08008000) 0 0 0))
+;; the table's limit, 256 blocks (xspe's, vmem.lisp's VM-MAX): every other page of a heap of 4 MiB read-only, each
+;; change 2 blocks more, until one does not fit: OutOfResource, the table unchanged, and the log names the limit
+(heap #x400000)
+(let ((n 0) (r 0))
+  (loop for p from 0 below 1024 by 2
+        do (setq r (call #'svc-set-memory-permission (+ #x1100000000 (* p #x1000)) #x1000 1))
+        until (/= r 0) do (incf n))
+  (check "every other heap page R until the table is full: the refusal, OutOfResource" r #xCE01)
+  (check "  the table then: no more than 256 blocks, and no room for 2 more"
+         (list (<= *vm-count* 256) (> (+ *vm-count* 2) 256)) '(t t))
+  (check "  the changes that fitted, 2 blocks each" (<= (- 256 (* 2 n)) *vm-count*) t))
+(loop for p from 0 below 1024 by 2 do (call #'svc-set-memory-permission (+ #x1100000000 (* p #x1000)) #x1000 3))
+(check "the pages RW again: the heap one block" (query #x1100001000) '(0 #x1100000000 #x400000 5 0 3))
+(check "0" (heap 0) '(0 #x1100000000))
 (format t "~D wrong~%" *fails*)

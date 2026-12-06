@@ -18,8 +18,10 @@
 ;;;; (MemoryAttribute). A block ends where the next starts, the last at the
 ;;;; end of the space; from there up QueryMemory says one block that is
 ;;;; inaccessible, as the console does. Equal neighbours merge. The table
-;;;; has VM-MAX blocks: a change that would need more answers
-;;;; OutOfResource, as the console does when its block slab is empty.
+;;;; has VM-MAX (256) blocks, a limit of xspe, not of the console: a change
+;;;; that would need more answers OutOfResource, as the console does when
+;;;; its block slab is empty, and the log says the limit and the change
+;;;; (the first time in a run).
 ;;;;
 ;;;; The map is the kernel's record only. The wide space has no
 ;;;; permissions: every byte reads and writes, whatever its block says.
@@ -115,13 +117,14 @@
 (declaim (type (simple-array (unsigned-byte 64) (256)) *vm-addr*)
          (type (simple-array (unsigned-byte 32) (256)) *vm-state*)
          (type (simple-array (unsigned-byte 8) (256)) *vm-perm* *vm-attr*)
-         (type (unsigned-byte 32) *vm-count*)
+         (type (unsigned-byte 32) *vm-count* *vm-said-full*)
          (type (unsigned-byte 64) *vm-code* *vm-stack* *vm-heap*))
 (defparameter *vm-addr* (make-array 256 :element-type '(unsigned-byte 64) :initial-element 0))
 (defparameter *vm-state* (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *vm-perm* (make-array 256 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *vm-attr* (make-array 256 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *vm-count* 1)
+(defparameter *vm-said-full* 0)  ; 1 once the log says that the table is full
 (defparameter *vm-code* 0)       ; the account: the modules' bytes
 (defparameter *vm-stack* 0)      ; the main thread's stack
 (defparameter *vm-heap* 0)       ; the heap's size (SetHeapSize)
@@ -129,7 +132,7 @@
 (defun vm-reset ()
   "the whole space one free block, the account empty"
   (setf (aref *vm-addr* 0) 0 (aref *vm-state* 0) ms-free (aref *vm-perm* 0) perm-none (aref *vm-attr* 0) 0)
-  (setq *vm-count* 1 *vm-code* 0 *vm-stack* 0 *vm-heap* 0)
+  (setq *vm-count* 1 *vm-code* 0 *vm-stack* 0 *vm-heap* 0 *vm-said-full* 0)
   nil)
 
 (defun vm-end (i)
@@ -180,10 +183,19 @@
   "the blocks of [A, A + SIZE), a range of the space: their state STATE, their permission PERM, their
    attributes of MASK those of ATTR, as WHAT says (vm-set-) -> 1, or 0 when the table has no room"
   (declare (type (unsigned-byte 64) a size) (type (unsigned-byte 32) what state perm mask attr))
-  (if (> (+ *vm-count* 2) vm-max)
-      0
-      (let ((end (+ a size)))
-        (declare (type (unsigned-byte 64) end))
+  (let* ((end (+ a size))
+         (need (+ (if (= (aref *vm-addr* (vm-index a)) a) 0 1)
+                  (if (or (>= end +as-end+) (= (aref *vm-addr* (vm-index end)) end)) 0 1))))
+    (declare (type (unsigned-byte 64) end) (type (unsigned-byte 32) need))
+    (if (> (+ *vm-count* need) vm-max)
+      (progn
+        (when (= *vm-said-full* 0)
+          (setq *vm-said-full* 1)
+          (say 0 "nx: the memory map has " (udec *vm-count*) " blocks of its " (udec vm-max)
+               " (a limit of xspe, not of the console): a change of " (hex size 1) " bytes at " (hex a 10)
+               " needs " (udec need) " more, OutOfResource"))
+        0)
+      (progn
         (vm-split a)
         (when (< end +as-end+) (vm-split end))
         (let ((i (vm-index a)))
@@ -196,7 +208,7 @@
                                                (logand attr mask))))
             (setq i (+ i 1))))
         (vm-merge)
-        1)))
+        1))))
 
 (defun vm-range-ok (a size state flag perm mask attr)
   "every block of [A, A + SIZE), a range of the space, has the state flag FLAG (STATE itself when FLAG is 0),
