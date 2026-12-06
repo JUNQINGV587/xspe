@@ -24,6 +24,7 @@
 ;;;;                      write mask's, once per repeat (V is computed again each repeat)
 ;;;;   (usse-int-write v) the same for an integer destination
 ;;;;   (usse-any-write v) the same for a move, float or integer as the destination's type
+;;;;   (usse-pred-write n c v)  lane C of V (a test's 0 or 1 lanes) into predicate register N
 ;;;;
 ;;;; The guard predicate is the step's (exec.lisp, USSE-PREDICATE), not the body's.
 
@@ -77,6 +78,13 @@
 ;; a move: the destination's type says float or integer
 (defmacro usse-any-write (v)
   `(usse-write-repeats ,v (if (usse-float-type-p (aref (uo-type (usse-ops cpu)) 0)) 1 0)))
+
+;; a test's lanes (0 or 1 each): lane C of V into predicate register N (VTST), once
+(defmacro usse-pred-write (n c v)
+  `(let ((%r 0))
+     (let ((%v ,v))
+       (when (= (usse-exc cpu) 0)
+         (set-reg-field pred (p ,n) (logand (lane 32 %v (logand ,c 3)) 1))))))
 
 ;; hooks a harness defines again: a texture read and a derivative (here 0: one invocation has no
 ;; neighbours and no texture)

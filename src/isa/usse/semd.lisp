@@ -9,17 +9,24 @@
 
 ;;; ---- VMOV -----------------------------------------------------------------------------------------
 
-(defun usse-zero-test (x compare float signed)
-  "VMOV's test of X against zero: COMPARE 0 =, 1 /=, 2 <, 3 <= (a float's ordered: false for a NaN)"
-  (declare (type (unsigned-byte 32) x) (type (unsigned-byte 2) compare) (type (unsigned-byte 1) float signed))
-  (cond ((= float 1)
-         (case compare (0 (feq :f32 x 0)) (1 (if (fnan-p :f32 x) 0 (logxor 1 (feq :f32 x 0))))
-           (2 (flt :f32 x 0)) (otherwise (fle :f32 x 0))))
-        ((= compare 0) (b2i (= x 0)))
-        ((= compare 1) (b2i (/= x 0)))
-        ((= signed 0) (if (= compare 2) 0 (b2i (= x 0))))
-        ((= compare 2) (b2i (logbitp 31 x)))
-        (t (b2i (or (logbitp 31 x) (= x 0))))))
+;; the forms a lane body reads of the decoded operands: slot K's type, and if it is a float or a signed
+;; one (fixed for each word: a pair that translates one word reads them as static leaves)
+(defmacro usse-type-of (k) `(aref (uo-type (usse-ops cpu)) ,k))
+(defmacro usse-float-of (k) `(if (usse-float-type-p (usse-type-of ,k)) 1 0))
+(defmacro usse-signed-of (k) `(if (usse-signed-type-p (usse-type-of ,k)) 1 0))
+
+;; a macro, so that a lane body holds its choices: COMPARE, FLOAT and SIGNED are the word's
+(defmacro usse-zero-test (x compare float signed)
+  "VMOV's test of X (a variable) against zero -> 0 or 1: COMPARE 0 =, 1 /=, 2 <, 3 <= (a float's ordered:
+   false for a NaN, also /=)"
+  `(cond ((= ,float 1)
+          (case ,compare (0 (feq :f32 ,x 0)) (1 (- 1 (logior (funord :f32 ,x 0) (feq :f32 ,x 0))))
+            (2 (flt :f32 ,x 0)) (otherwise (fle :f32 ,x 0))))
+         ((= ,compare 0) (b2i (= ,x 0)))
+         ((= ,compare 1) (b2i (/= ,x 0)))
+         ((= ,signed 0) (if (= ,compare 2) 0 (b2i (= ,x 0))))
+         ((= ,compare 2) (b2i (< (sext 32 ,x) 0)))
+         (t (b2i (<= (sext 32 ,x) 0)))))
 
 (defun ops-vmov (cpu insn)
   "-> 1 when the move type is known"
@@ -46,29 +53,20 @@
     (setf (uo-count o) (fld 44 2) (uo-mode o) +r-slmsi+)
     (if (= move 3) (progn (setf (usse-why cpu) +why-encoding+) (usse-unsupported cpu +why-encoding+) 0) 1)))
 
-;; the plain move (move type 0) is its own encoding, a lane map; VMOVC the conditional ones
+;; the plain move (move type 0) is its own encoding, a lane map; VMOVC the conditional ones (the decode
+;; takes the most specific encoding, so VMOVC's move type is never 0; 3 is refused by OPS-VMOV)
 (defusse vmov "00111 pred:3 skipinv:1 test2:1 comp-sel:1 syncstart:1 dest-ext:1 src0-ext:1 src1-ext:1 src2-ext:1 00 repeat-count:2 nosched:1 data-type:3 test1:1 src0-swiz:4 src0-bank:1 dest-bank:2 src1-bank:2 src2-bank:2 mask:4 dest-n:6 src0-n:6 src1-n:6 src2-n:6"
   (:doc "src1 into the destination, in its type")
   (when (= (ops-vmov cpu insn) 1)
     (usse-any-write (vmap 32 (lambda (a) a) (usse-src 2)))))
 
 (defusse vmovc "00111 pred:3 skipinv:1 test2:1 comp-sel:1 syncstart:1 dest-ext:1 src0-ext:1 src1-ext:1 src2-ext:1 move-type:2 repeat-count:2 nosched:1 data-type:3 test1:1 src0-swiz:4 src0-bank:1 dest-bank:2 src1-bank:2 src2-bank:2 mask:4 dest-n:6 src0-n:6 src1-n:6 src2-n:6"
-  (:doc "src1 into the destination; with a move type, each component where src0's tests against zero, else src2's")
+  (:doc "each component of src1 where src0's tests against zero (in src0's type), else src2's")
   (when (= (ops-vmov cpu insn) 1)
-    (let* ((o (usse-ops cpu)) (type (aref (uo-type o) 0)) (float (if (usse-float-type-p type) 1 0))
-           (tfloat (if (usse-float-type-p (aref (uo-type o) 1)) 1 0))
-           (tsigned (if (usse-signed-type-p (aref (uo-type o) 1)) 1 0))
-           (compare (logior (ash test2 1) test1)))
-      (dotimes (%r (+ 1 (uo-count o)))
-        (when (= (usse-exc cpu) 0)
-          (let ((a (usse-src 2)))
-            (usse-store cpu 0
-                        (if (= move-type 0)
-                            a
-                            (let ((tv (usse-src 1)) (b (usse-src 3)))
-                              (vlanes 32 (c) (if (= (usse-zero-test (lane 32 tv c) compare tfloat tsigned) 1)
-                                                 (lane 32 a c) (lane 32 b c)))))
-                        (uo-mask o) (rep-of 0) float)))))))
+    (usse-any-write (vmap 32 (lambda (tv a b)
+                               (if (= (usse-zero-test tv (logior (ash test2 1) test1) (usse-float-of 1) (usse-signed-of 1)) 1)
+                                   a b))
+                          (usse-src 1) (usse-src 2) (usse-src 3)))))
 
 ;;; ---- VPCK: packs and conversions --------------------------------------------------------------------
 

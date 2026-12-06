@@ -81,10 +81,24 @@ Choices *(unverified)*, which the maintainer can change:
 
 ## Not covered by the matcher
 
-`src/isel/ussespv.lisp` covers 29 of 57 operations with SPIR-V tiles:
+`src/isel/ussespv.lisp` covers 32 of 57 operations with SPIR-V tiles:
 VMAD, VMAD2, the NMAD multiply, add, FRC, MIN and MAX (F32 and F16),
-VCOMP's four, VMOV, VBW's AND, OR, XOR, shifts and rotates, I16MAD,
-I32MAD, I32MAD2 and its pass-through. A rotate is described as two shifts
+VCOMP's four, VMOV, VMOVC, VBW's AND, OR, XOR, shifts and rotates, I16MAD,
+I32MAD, I32MAD2 and its pass-through, VTST and VTSTMSK.
+
+The translator translates one word at a time. So the word's fields, and
+the operand types that the decode gives from the word alone, are known
+values then: the lane reader keeps them in the lane body as static leaves
+(`lane-map :static`, `*static-leaves*`), and the cover makes each test on
+them a choice that the emitter makes at translation (the maintainer chose
+this generic mechanism, round 3 a). The static tests on the way to the
+write (an encoding that is refused, a test across the lanes) are choices
+too: a choice with no plan is refused with its name. So VMOVC's comparison
+(in src0's type), and VTST's and VTSTMSK's ALU operation and comparison,
+are the plan's choices, not hand cases. VTST writes a predicate:
+`(usse-pred-write n c v)`, lane C of a 0 or 1 lane map. VTST's and
+VTSTMSK's dot product and derivatives read other lanes: they have no plan,
+and the translator refuses them. A rotate is described as two shifts
 whose right one is by `(32 - n) mod 32`, which needs no select at 0;
 VBW-ROL16 (the partial bit set) is an instruction of its own, so that each
 body is one lane map. The shifts match the SPIR-V shifts through the
@@ -98,7 +112,8 @@ The others are written in `src/isel/ussespvt.lisp`, each for a reason:
 | NMAD's dot product, VDP | a lane reads the other lanes; the cover is lane by lane |
 | NMAD's DSX and DSY | the SPIR-V side has no semantics of derivatives |
 | SMP | the SPIR-V side has no semantics of images |
-| VMOVC, VTST, VTSTMSK | a field selects the comparison and its kind (float, signed, unsigned): a static choice in an instruction's cover, which the matcher has only for lane functions (rsxspv's DEFLANE) |
+| VTST's and VTSTMSK's dot product and derivatives | refused: a lane reads the other lanes (see NMAD's) |
+| VTST and VTSTMSK with ROL | refused: no plan (USSE-ROTL is a function; SPIR-V has no rotate) |
 | VPCK, SOP2 | conversions between integer and float lanes: spv.lisp has no conversion tiles yet |
 | VDUAL | two results from one word; each of its ALU operations is one that NMAD or VCOMP has |
 | LIMM | an immediate written, no operation |
