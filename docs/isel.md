@@ -115,6 +115,19 @@ one front-end per pair:
   guest for the generic front (`:spv-scalar`: a register or a state slot
   a uint, a store an effect; SM53 is its first guest, test
   `isel_sm53spv`);
+* `spvxl.lisp`: `define-spv-translator`, the run-time translator of a
+  guest's programs onto SPIR-V that the build makes from the guest's
+  description and a SPIR-V host table, with no pair code (step 9's G3):
+  the walk (fetch, the ISA's skipped words, its decoder), the plan of its
+  guard (PT: no code; a predicate: a selection), the first variant whose
+  field tests hold, its writes' plans as one graph of steps of which only
+  the live ones on the fields' path are written, the registers and slots
+  as Private variables, a global word array as Uniform blocks, and a
+  named reason for each program it refuses (`+spvxl-why-...+`). Straight
+  code only: a write of the next pc is refused until step 9d. SM53's in
+  the tests (`tests/isel/sm53xl.lisp`: `lower_sm53spv`,
+  `isel_sm53spv_val`, `isel_sm53spv_gpu`, bit for bit against the
+  interpreter);
 * `spuspv.lisp` (SPU -> SPIR-V): `spu-matches` finds a single SPIR-V
   operation with the same meaning as an SPU instruction; `spu-tilings`
   covers an SPU lane map with several of the integer tiles, cheapest

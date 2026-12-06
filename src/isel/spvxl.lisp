@@ -1,0 +1,623 @@
+;;;; spvxl.lisp - the generated run-time translator of a shader ISA onto SPIR-V: fetch, decode, plans, guards, module.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; Step 9's gap G3. A guest whose invocation is one lane (SM53) is
+;;;; translated at run time by code that this file generates from the ISA's
+;;;; description and a host table, with no pair code:
+;;;;
+;;;;   (define-spv-translator sm53xl :isa isa.sm53::sm53 :host :spv-scalar
+;;;;     :decode isa.sm53::sm53-decode :guard isa.sm53::sm53-guard
+;;;;     :skip isa.sm53::sm53-sched-p
+;;;;     :arrays ((isa.sm53:*sm53-cb* :bank-words 16384 :set 1))
+;;;;     :names (...))
+;;;;
+;;;; At build time the macro takes, for each instruction of NAMES, the
+;;;; variants that the generic front and the cover give on the host table
+;;;; (front.lisp, GUEST-SEARCH; spv.lisp, :spv-scalar), and the plan of the
+;;;; ISA's guard (GUARD, a macro of the instruction word: 1 where the word
+;;;; runs), covered the same way. It makes, named from NAME:
+;;;;
+;;;;   NAME-XL                    the translator's state (MAKE-NAME-XL):
+;;;;                              the shade builder (isa/spirv/shade.lisp),
+;;;;                              the module's words, the program's words
+;;;;                              (NAME-CODE), why it failed
+;;;;   (NAME-translate x n entry harness)
+;;;;                              words ENTRY .. N - 1 of NAME-CODE ->
+;;;;                              the module's word count in NAME-WORDS, 0
+;;;;                              when it failed (NAME-WHY, NAME-FAIL-PC,
+;;;;                              NAME-FAIL-OP say why)
+;;;;
+;;;; The walk. From ENTRY each word is fetched; a word that SKIP (a macro of
+;;;; its byte address and the address of NAME-CODE's first word, 0) names is
+;;;; passed over (SM53's scheduling words). DECODE gives the instruction's number. Its guard's
+;;;; plan is written first: a guard that the fields decide (PT) is no code,
+;;;; a guard that is never true drops the instruction, and one read at run
+;;;; time (a predicate of PR) opens a selection around the instruction. The
+;;;; first variant whose field tests hold is written. A word with no
+;;;; encoding, an instruction with no plan, or a variant whose static
+;;;; choice has no plan for these fields is refused.
+;;;;
+;;;; A variant's plan. Its writes' plans are made one graph of steps at
+;;;; build time (a value two writes read is one step). The static tests
+;;;; (fields) are evaluated first; a step is live when a write reads it on
+;;;; the path that the tests choose; only the live steps are written, in
+;;;; order. Every write's value is computed before a write is stored, so no
+;;;; write changes what another reads. The leaves:
+;;;;
+;;;;   a constant, a field's form  an OpConstant (uint, or bool)
+;;;;   (:reg f)                    OpLoad of the register's Private uint
+;;;;                               variable, made on first use (the file's
+;;;;                               :zero register reads 0, its writes are
+;;;;                               dropped)
+;;;;   (:slot s)                   OpLoad of the slot's Private variable
+;;;;   (aref *array* i)            a word of a declared array (ARRAYS): bank
+;;;;                               i / BANK-WORDS is a Uniform block of
+;;;;                               uvec4s in descriptor set SET, binding the
+;;;;                               bank; a word at UNIFORM-RANGE bytes or
+;;;;                               past it is refused (default 16384, the
+;;;;                               maxUniformBufferRange that Vulkan 1.0
+;;;;                               requires of each device: the spec's
+;;;;                               table of required limits, and
+;;;;                               src/isa/vk/gen/limits.lisp)
+;;;;
+;;;; The targets: (:gpr f) and (:slot s w) are stores of their variables. A
+;;;; write of the next pc (DEFCONTROL :npc) is control flow, refused here
+;;;; (step 9d). A store to memory is refused (step 9h). A write of the
+;;;; register of :role :end (SM53's DONE, at EXIT) ends the walk when its
+;;;; plan is the constant 1 under these fields and the guard is PT; an end
+;;;; that is decided at run time is refused (step 9d).
+;;;;
+;;;; The module (the state of each invocation): the registers and slots are
+;;;; Private uint variables. main calls the program's function between an
+;;;; init and a fini function, written after the walk, when it is known
+;;;; which variables exist. HARNESS 1 (the tests): a compute shader of 64
+;;;; invocations a workgroup on a storage buffer (set 2, binding 0) of
+;;;; 256 uints for each invocation g: init reads registers 0 .. R - 1 from
+;;;; words 256 g + r and the slots from the words after them (R = 128 less
+;;;; the slots), fini writes the same at 256 g + 128 + r, as tests/isel/
+;;;; gpurun.c reads them. HARNESS 0: the variables start at 0 and nothing is
+;;;; read or written; the stage's interface (SHADE-IFACE from the SPH) is
+;;;; step 9f's.
+;;;;
+;;;; The reasons a translation is refused (NAME-WHY): +SPVXL-WHY-ENCODING+
+;;;; a word no encoding matches; +SPVXL-WHY-PLAN+ no plan for the
+;;;; instruction or for its fields; +SPVXL-WHY-FLOW+ a write of the next pc;
+;;;; +SPVXL-WHY-END+ an end decided at run time; +SPVXL-WHY-MEMORY+ a store
+;;;; or a window access; +SPVXL-WHY-RANGE+ an array word past the uniform
+;;;; range; +SPVXL-WHY-OPEN+ no end before word N; +SPVXL-WHY-FILE+ a
+;;;; register file other than the GPRs.
+
+(in-package :isel)
+
+(defconstant +spvxl-why-encoding+ 1)
+(defconstant +spvxl-why-plan+ 2)
+(defconstant +spvxl-why-flow+ 3)
+(defconstant +spvxl-why-end+ 4)
+(defconstant +spvxl-why-memory+ 5)
+(defconstant +spvxl-why-range+ 6)
+(defconstant +spvxl-why-open+ 7)
+(defconstant +spvxl-why-file+ 8)
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (export '(define-spv-translator spvxl-guard-plan spvxl-dag))
+
+  (defun spvxl-sym (name suffix)
+    (intern (format nil "~A-~A" (symbol-name name) suffix) :isel))
+
+  (defun spvxl-unquote (form)
+    "FORM with each quoted integer as the integer (the front's (eql f '3))"
+    (cond ((atom form) form)
+          ((and (eq (car form) 'quote) (integerp (second form))) (second form))
+          (t (mapcar #'spvxl-unquote form))))
+
+  ;; ---- a variant's plans as one graph of steps -----------------------------------
+
+  (defun spvxl-dag (roots)
+    "ROOTS ((plan . kind) ...) as one graph: -> the steps in the order they
+     are computed, each (var kind :leaf x), (var kind :static test a b) or
+     (var kind :op name arg...), A and B a var or :none, and the root vars
+     (:none for no plan). An equal subplan of an equal kind is one step"
+    (let ((table (make-hash-table :test 'equal)) (steps nil) (n 0))
+      (labels ((node (p kind)
+                 (if (null p)
+                     :none
+                     (let ((key (cons kind p)))
+                       (or (gethash key table)
+                           (let ((step (ecase (car p)
+                                         (:leaf (list :leaf (second p)))
+                                         (:static (list :static (spvxl-unquote (second p))
+                                                        (node (third p) kind) (node (fourth p) kind)))
+                                         (:op (list* :op (second p)
+                                                     (mapcar #'node (cddddr p) (fourth p))))))
+                                 (v (intern (format nil "%~D" (incf n)) :isel)))
+                             ;; an operation's result has its own kind
+                             (push (list* v (if (eq (car p) :op) (third p) kind) step) steps)
+                             (setf (gethash key table) v)))))))
+        (let ((rs (mapcar (lambda (r) (node (car r) (cdr r))) roots)))
+          (values (reverse steps) rs)))))
+
+  (defun spvxl-static-tests (steps)
+    "the distinct tests of STEPS' static choices"
+    (let ((out nil))
+      (dolist (s steps (reverse out))
+        (when (eq (third s) :static) (pushnew (fourth s) out :test #'equal)))))
+
+  (defun spvxl-live-forms (steps live-roots tests)
+    "(var . form) for each step, last first: its liveness, 1 when a live
+     root or a live step reads it on the path the static TESTS choose (T0,
+     T1 ... their values)"
+    (let ((uses (make-hash-table :test 'eq)))
+      (dolist (s steps)
+        (destructuring-bind (v kind what &rest rest) s
+          (declare (ignore kind))
+          (let ((lv (spvxl-sym v "L")))
+            (case what
+              (:static (let ((tv (intern (format nil "T~D" (position (first rest) tests :test #'equal)) :isel)))
+                         (unless (eq (second rest) :none) (push `(and (= ,lv 1) (= ,tv 1)) (gethash (second rest) uses)))
+                         (unless (eq (third rest) :none) (push `(and (= ,lv 1) (= ,tv 0)) (gethash (third rest) uses)))))
+              (:op (dolist (a (cdr rest)) (unless (eq a :none) (pushnew `(= ,lv 1) (gethash a uses) :test #'equal))))))))
+      (loop for s in (reverse steps)
+            collect (let ((v (first s)))
+                      (cons (spvxl-sym v "L")
+                            (if (member v live-roots) 1 `(if (or ,@(gethash v uses)) 1 0)))))))
+
+  (defun spvxl-static-value (steps v)
+    "a form: the value of step V when the fields decide it (a constant on
+     the chosen path), -1 when it is read at run time, -2 when the path has
+     no plan"
+    (if (eq v :none)
+        -2
+        (let ((s (assoc v steps)))
+          (destructuring-bind (kind what &rest rest) (cdr s)
+            (declare (ignore kind))
+            (case what
+              ;; a constant or a field's form is known; a register, a slot or an array word is read at run time
+              (:leaf (let ((x (spvxl-unquote (first rest))))
+                       (cond ((integerp x) (ldb (byte 32 0) x))
+                             ((or (and (consp x) (keywordp (car x))) (spvxl-array-word-p x)) -1)
+                             (t `(ldb (byte 32 0) ,x)))))
+              (:static `(if ,(first rest) ,(spvxl-static-value steps (second rest))
+                            ,(spvxl-static-value steps (third rest))))
+              (t -1))))))
+
+  (defun spvxl-type (kind)
+    (ecase kind (:u32 '(isa.spirv::sps-t-u32 sh)) (:bool '(isa.spirv::sps-t-bool sh))))
+
+  (defun spvxl-leaf-form (name x kind arrays)
+    "the form writing leaf X (of KIND) -> its id"
+    (cond ((integerp x) (if (eq kind :bool)
+                            `(isa.spirv::sps-const sh 4 ,(if (= x 0) 0 1))
+                            `(isa.spirv::sps-u32 sh ,(ldb (byte 32 0) x))))
+          ((and (consp x) (eq (car x) :reg)) `(,(spvxl-sym name "GPR-LOAD") x (wrap 32 ,(second x))))
+          ;; the end's register and the next pc are no variables: a value read from them is control flow
+          ((and (consp x) (eq (car x) :slot) (not (spvxl-slot-p (second x))))
+           `(,(spvxl-sym name "FAIL") x ,(if (string= (symbol-name (second x)) "NPC") +spvxl-why-flow+ +spvxl-why-end+)))
+          ((and (consp x) (eq (car x) :slot)) `(,(spvxl-sym name "SLOT-LOAD") x ,(spvxl-slot-index name (second x))))
+          ((and (consp x) (eq (car x) :rf)) `(,(spvxl-sym name "FAIL") x ,+spvxl-why-file+))
+          ((spvxl-array-word-p x)
+           (let ((k (position (second x) arrays :key #'car)))
+             (unless k (error "define-spv-translator ~S: the array ~S is not declared (:arrays)" name (second x)))
+             `(,(spvxl-sym name "ARRAY-LOAD") x ,k (wrap 32 ,(third x)))))
+          ((eq kind :bool) `(isa.spirv::sps-const sh 4 (if (= ,x 0) 0 1)))
+          (t `(isa.spirv::sps-u32 sh (wrap 32 ,x)))))
+
+  (defvar *spvxl-slots* nil "the slots of the translator being made: ((slot . width) ...)")
+  (defvar *spvxl-arrays* nil "the arrays it declares (:ARRAYS)")
+
+  (defun spvxl-array-word-p (x)
+    "is leaf X a word of a declared array? (The cover's SPV-SCALAR-ARRAY-WORD-P
+     also asks that its index is static, which the plan already says)"
+    (and (consp x) (eq (car x) 'aref) (= (length x) 3) (member (second x) *spvxl-arrays* :key #'car) t))
+
+  (defun spvxl-slot-p (s)
+    (find (symbol-name s) *spvxl-slots* :key (lambda (x) (symbol-name (car x))) :test #'string=))
+
+  (defun spvxl-slot-index (name s)
+    (or (position (symbol-name s) *spvxl-slots* :key (lambda (x) (symbol-name (car x))) :test #'string=)
+        (error "define-spv-translator ~S: no slot ~S" name s)))
+
+  (defun spvxl-step-form (name step arrays)
+    "the form computing STEP's id when it is live"
+    (destructuring-bind (v kind what &rest rest) step
+      (declare (ignore v))
+      (flet ((arg (a) (if (eq a :none) 0 a)))
+        (ecase what
+          (:leaf (spvxl-leaf-form name (spvxl-unquote (first rest)) kind arrays))
+          (:static `(if (= ,(intern (format nil "T~D" (second (member :index rest))) :isel) 1)
+                        ,(arg (second rest)) ,(arg (third rest))))
+          (:op (let ((op (first rest)))
+                 (if (and (consp op) (eq (car op) :window))
+                     `(,(spvxl-sym name "FAIL") x ,+spvxl-why-memory+)
+                     (spv-emit-step (list* nil op (mapcar #'arg (cdr rest)))
+                                    (lambda (o) (declare (ignore o)) (spvxl-type kind))))))))))
+
+  (defun spvxl-block (name steps live-roots arrays body)
+    "the forms that write STEPS' live steps (LIVE-ROOTS the vars the writes
+     read), then BODY, with each step's var bound to its id (0 when it is not
+     live)"
+    (let* ((tests (spvxl-static-tests steps))
+           ;; each static step knows its test's index
+           (steps (mapcar (lambda (s) (if (eq (third s) :static)
+                                          (append s (list :index (position (fourth s) tests :test #'equal)))
+                                          s))
+                          steps))
+           (tvars (loop for k below (length tests) collect (intern (format nil "T~D" k) :isel)))
+           (lives (spvxl-live-forms steps live-roots tests)))
+      `(let* (,@(mapcar (lambda (tv test) `(,tv (if ,test 1 0))) tvars tests))
+         (declare (type u1 ,@tvars) (ignorable ,@tvars))
+         (let* (,@(mapcar (lambda (l) (list (car l) (cdr l))) lives))
+           (declare (type u1 ,@(mapcar #'car lives)))
+           (let* (,@(mapcar (lambda (s) `(,(first s) (if (= ,(spvxl-sym (first s) "L") 1)
+                                                          ,(spvxl-step-form name s arrays)
+                                                          0)))
+                            steps))
+             (declare (type u32 ,@(mapcar #'first steps)) (ignorable ,@(mapcar #'first steps)))
+             ,@body)))))
+
+  ;; ---- the guard -----------------------------------------------------------------
+
+  (defun spvxl-guard-plan (isa host guard)
+    "-> the plan (kind :u32) of (GUARD word), WORD the instruction word,
+     known when it is translated: symexec, the state's view, the cover"
+    (let* ((width (core::isa-width (core::find-isa isa)))
+           (*field-widths* `((word . ,width) (pc . 64)))
+           (*pure-fns* (guest-readers isa))
+           (form (let ((core::*isa-context* isa)) (canon `(,guard word))))
+           (v (cdr (assoc 'result (symexec (list `(setq result ,form))))))
+           (e (simp (guest-state-view isa v))))
+      (with-isel-host (host)
+        (let ((*static-p* #'static-p) (*uwidth-leaf* (guest-uwidth-leaf-for isa)))
+          (multiple-value-bind (cost plan) (cover (static-split (simp `(wrap 32 ,e))) :u32 nil
+                                                  (make-hash-table :test 'equal))
+            (unless cost (error "define-spv-translator: no plan for the guard ~S of ~S" guard isa))
+            plan)))))
+
+  ;; ---- one instruction's emitter -------------------------------------------------
+
+  (defun spvxl-variant-body (name variant end npc arrays)
+    "the forms writing VARIANT's plans and stores -> 1 when it ends the program"
+    (destructuring-bind (cost guards writes assume) variant
+      (declare (ignore cost guards assume))
+      ;; every write is a uint (SPV-SCALAR-WRITE-KIND)
+      (progn
+        (multiple-value-bind (steps roots) (spvxl-dag (mapcar (lambda (w) (cons (cdr w) :u32)) writes))
+          (let ((stores nil) (checks nil) (live nil) (ends nil))
+            (loop for w in writes for r in roots
+                  do (let ((target (car w)))
+                       (cond ((eq r :none)
+                              (push `(,(spvxl-sym name "FAIL") x ,+spvxl-why-plan+) checks))
+                             ((eq (car target) :store)
+                              (push `(,(spvxl-sym name "FAIL") x ,+spvxl-why-memory+) checks))
+                             ((and (eq (car target) :slot) (string= (symbol-name (second target)) (symbol-name npc)))
+                              (push `(,(spvxl-sym name "FAIL") x ,+spvxl-why-flow+) checks))
+                             ((and (eq (car target) :slot) end
+                                   (string= (symbol-name (second target)) (symbol-name end)))
+                              (push (spvxl-static-value steps r) ends))
+                             ((eq (car target) :gpr)
+                              (push r live)
+                              (push `(when (= ,r 0) (,(spvxl-sym name "FAIL") x ,+spvxl-why-plan+)) checks)
+                              (push `(,(spvxl-sym name "GPR-STORE") x (wrap 32 ,(second target)) ,r) stores))
+                             ((eq (car target) :slot)
+                              (push r live)
+                              (push `(when (= ,r 0) (,(spvxl-sym name "FAIL") x ,+spvxl-why-plan+)) checks)
+                              (push `(,(spvxl-sym name "SLOT-STORE") x ,(spvxl-slot-index name (second target)) ,r)
+                                    stores))
+                             (t (push `(,(spvxl-sym name "FAIL") x ,+spvxl-why-file+) checks)))))
+            (let ((end-form (if ends
+                                `(let ((e ,(first ends)))
+                                   (declare (type s64 e))
+                                   (cond ((= e 1) 1)
+                                         ((= e 0) 0)
+                                         (t (,(spvxl-sym name "FAIL") x ,+spvxl-why-end+) 0)))
+                                0)))
+              (spvxl-block name steps (remove :none live) arrays
+                           `(,@(reverse checks)
+                             (when (= (,(spvxl-sym name "WHY") x) 0)
+                               ,@(reverse stores))
+                             ,end-form))))))))
+
+  (defun spvxl-insn-emitter (name fn insn variants end npc arrays)
+    "(FN x word pc) for INSN's VARIANTS: the first whose field tests hold
+     writes its plans -> 1 when it ends the program; none -> refused"
+    (let ((fields (insn-fields insn)))
+      `(defun ,fn (x word pc)
+         (declare (type ,(spvxl-sym name "XL") x) (type (unsigned-byte 64) word) (type u64 pc)
+                  (ignorable word pc))
+         (let ((sh (,(spvxl-sym name "SH") x))
+               ,@(mapcar (lambda (f) `(,(first f) (ldb (byte ,(third f) ,(second f)) word))) fields))
+           (declare (type isa.spirv::spv-shader sh) (ignorable sh ,@(mapcar #'first fields)))
+           (cond
+             ,@(loop for v in variants
+                     unless (some #'seed-guard-p (second v))
+                       collect `((and ,@(spvxl-unquote (second v)))
+                                 ,(spvxl-variant-body name v end npc arrays)))
+             (t (,(spvxl-sym name "FAIL") x ,+spvxl-why-plan+) 0))))))
+
+  (defun spvxl-end-slot (isa)
+    "the name of ISA's register of :role :end, or nil"
+    (let ((f (find :end (core::find-regs isa nil) :key #'core::rf-role)))
+      (and f (guest-slot-sym (core::rf-name f)))))
+
+  (defun spvxl-gpr-file (isa)
+    (or (find :gpr (core::find-regs isa nil) :key #'core::rf-role)
+        (error "define-spv-translator: ~S has no register file of :role :gpr" isa))))
+
+;;; ---- the macro ---------------------------------------------------------------------------------------
+
+(defmacro define-spv-translator (name &key isa (host :spv-scalar) names decode guard skip arrays
+                                           (code-words 4096) (uniform-range 16384))
+  "the run-time translator NAME of ISA's programs onto SPIR-V (see the header)"
+  (let* ((host-table (isel-host host))
+         (tilings (guest-search isa host-table :names names))
+         (gfile (spvxl-gpr-file isa))
+         (gcount (core::rf-count gfile))
+         (gzero (core::rf-zero gfile))
+         (end (spvxl-end-slot isa))
+         (*spvxl-arrays* arrays)
+         (*spvxl-slots* (remove-if (lambda (s) (or (eq (car s) 'npc) (and end (eq (car s) end))))
+                                   (guest-slots isa)))
+         (nslots (length *spvxl-slots*))
+         (hregs (- 128 nslots))
+         (ctrl (find-control isa nil))
+         (bytes (getf ctrl :insn-bytes))
+         (range uniform-range)
+         (guard-plan (and guard (spvxl-guard-plan isa host-table guard)))
+         (fns nil) (cases nil))
+    (dolist (x tilings)
+      (let* ((insn (find-insn isa (car x)))
+             (fn (spvxl-sym name (format nil "I~D" (insn-index insn)))))
+        (when (cdr x)
+          (push (spvxl-insn-emitter name fn insn (cdr x) end 'npc arrays) fns)
+          (push `(,(insn-index insn) (,fn x word pc)) cases))))
+    (flet ((s (suffix) (spvxl-sym name suffix)))
+      `(progn
+         (defstruct (,(s "XL") (:conc-name ,(s "")))
+           (sh (isa.spirv::make-spv-shader) :type isa.spirv::spv-shader)
+           (words (isa.spirv::make-spv-words) :type (simple-array (unsigned-byte 32) (,(isa.spirv::spv-total-words))))
+           (count 0 :type u32)
+           (code (make-array ,code-words :element-type '(unsigned-byte 64) :initial-element 0)
+            :type (simple-array (unsigned-byte 64) (,code-words)))
+           (why 0 :type u8) (fail-pc 0 :type u32) (fail-op -1 :type s32)
+           ;; the word and the instruction being translated
+           (pc 0 :type u32) (op -1 :type s32)
+           ;; Private variables: a register's, a slot's (0: not made yet); a declared array's banks
+           (gpr (make-array ,gcount :element-type '(unsigned-byte 32) :initial-element 0)
+            :type (simple-array (unsigned-byte 32) (,gcount)))
+           (slots (make-array ,(max nslots 1) :element-type '(unsigned-byte 32) :initial-element 0)
+            :type (simple-array (unsigned-byte 32) (,(max nslots 1))))
+           (banks (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0)
+            :type (simple-array (unsigned-byte 32) (64)))
+           (p-priv 0 :type u32) (p-uni 0 :type u32) (bank-ptr 0 :type u32)
+           (buf 0 :type u32) (gid 0 :type u32) (t-v3u32 0 :type u32))
+
+         (defun ,(s "FAIL") (x why)
+           "the translation is refused, WHY the first reason kept -> 0"
+           (declare (type ,(s "XL") x) (type u8 why))
+           (when (= (,(s "WHY") x) 0)
+             (setf (,(s "WHY") x) why (,(s "FAIL-PC") x) (,(s "PC") x) (,(s "FAIL-OP") x) (,(s "OP") x)))
+           0)
+
+         (defun ,(s "VAR") (x)
+           "a new Private uint variable, 0 at the start"
+           (declare (type ,(s "XL") x))
+           (let ((sh (,(s "SH") x)))
+             (isa.spirv::sps-private-init sh (,(s "P-PRIV") x) (isa.spirv::sps-u32 sh 0))))
+
+         (defun ,(s "GPR-LOAD") (x r)
+           (declare (type ,(s "XL") x) (type u32 r))
+           (let ((sh (,(s "SH") x)))
+             (cond ((>= r ,gcount) (,(s "FAIL") x ,+spvxl-why-file+))
+                   ,@(and gzero `(((= r ,gzero) (isa.spirv::sps-u32 sh 0))))
+                   (t (when (= (aref (,(s "GPR") x) r) 0) (setf (aref (,(s "GPR") x) r) (,(s "VAR") x)))
+                      (isa.spirv:spv-op (isa.spirv::sps-m sh) OpLoad (isa.spirv::sps-t-u32 sh) :new
+                                        (aref (,(s "GPR") x) r))))))
+
+         (defun ,(s "GPR-STORE") (x r v)
+           (declare (type ,(s "XL") x) (type u32 r v))
+           (cond ((>= r ,gcount) (,(s "FAIL") x ,+spvxl-why-file+))
+                 ,@(and gzero `(((= r ,gzero) 0)))
+                 (t (when (= (aref (,(s "GPR") x) r) 0) (setf (aref (,(s "GPR") x) r) (,(s "VAR") x)))
+                    (isa.spirv:spv-op (isa.spirv::sps-m (,(s "SH") x)) OpStore (aref (,(s "GPR") x) r) v)
+                    0)))
+
+         (defun ,(s "SLOT-LOAD") (x k)
+           (declare (type ,(s "XL") x) (type u32 k))
+           (let ((sh (,(s "SH") x)))
+             (when (= (aref (,(s "SLOTS") x) k) 0) (setf (aref (,(s "SLOTS") x) k) (,(s "VAR") x)))
+             (isa.spirv:spv-op (isa.spirv::sps-m sh) OpLoad (isa.spirv::sps-t-u32 sh) :new (aref (,(s "SLOTS") x) k))))
+
+         (defun ,(s "SLOT-STORE") (x k v)
+           (declare (type ,(s "XL") x) (type u32 k v))
+           (when (= (aref (,(s "SLOTS") x) k) 0) (setf (aref (,(s "SLOTS") x) k) (,(s "VAR") x)))
+           (isa.spirv:spv-op (isa.spirv::sps-m (,(s "SH") x)) OpStore (aref (,(s "SLOTS") x) k) v)
+           0)
+
+         (defun ,(s "ARRAY-LOAD") (x a i)
+           "word I of declared array A: its bank's Uniform block, the word's component of a uvec4"
+           (declare (type ,(s "XL") x) (type u32 a i))
+           (let* ((sh (,(s "SH") x)) (m (isa.spirv::sps-m sh)) (u32 (isa.spirv::sps-t-u32 sh)))
+             (case a
+               ,@(loop for (bank-words set) in (mapcar (lambda (a) (list (getf (cdr a) :bank-words) (getf (cdr a) :set 1))) arrays)
+                       for k from 0
+                       collect
+                       `(,k (let ((bank (floor i ,bank-words)) (w (mod i ,bank-words)))
+                              (declare (type u32 bank w))
+                              (cond ((or (>= (* w 4) ,range) (>= bank 64)) (,(s "FAIL") x ,+spvxl-why-range+))
+                                    (t
+                                     (when (= (,(s "P-UNI") x) 0)
+                                       (setf (,(s "P-UNI") x) (isa.spirv:spv-op m OpTypePointer :new 'Uniform u32)))
+                                     (when (= (aref (,(s "BANKS") x) bank) 0)
+                                       (when (= (,(s "BANK-PTR") x) 0)
+                                         (let* ((v4 (isa.spirv:spv-op m OpTypeVector :new u32 4))
+                                                (arr (isa.spirv:spv-op m OpTypeArray :new v4
+                                                                       (isa.spirv::sps-u32 sh ,(floor range 16))))
+                                                (st (isa.spirv:spv-op m OpTypeStruct :new arr)))
+                                           (isa.spirv:spv-op m OpDecorate arr 'ArrayStride 16)
+                                           (isa.spirv:spv-op m OpMemberDecorate st 0 'Offset 0)
+                                           (isa.spirv:spv-op m OpDecorate st 'Block)
+                                           (setf (,(s "BANK-PTR") x) (isa.spirv:spv-op m OpTypePointer :new 'Uniform st))))
+                                       (let ((var (isa.spirv:spv-op-in m :types OpVariable (,(s "BANK-PTR") x) :new
+                                                                       'Uniform)))
+                                         (isa.spirv:spv-op m OpDecorate var 'DescriptorSet ,set)
+                                         (isa.spirv:spv-op m OpDecorate var 'Binding bank)
+                                         (setf (aref (,(s "BANKS") x) bank) var)))
+                                     (isa.spirv:spv-op m OpLoad u32 :new
+                                                       (isa.spirv:spv-op m OpAccessChain (,(s "P-UNI") x) :new
+                                                                         (aref (,(s "BANKS") x) bank)
+                                                                         (isa.spirv::sps-u32 sh 0)
+                                                                         (isa.spirv::sps-u32 sh (floor w 4))
+                                                                         (isa.spirv::sps-u32 sh (mod w 4)))))))))
+               (otherwise (,(s "FAIL") x ,+spvxl-why-range+)))))
+
+         ;; the guard: its value when the fields decide it (-1: at run time, -2: no plan), and its id
+         ,@(if guard-plan
+               (multiple-value-bind (steps roots) (spvxl-dag (list (cons guard-plan :u32)))
+                 `((defun ,(s "GUARD-STATIC") (word)
+                     (declare (type (unsigned-byte 64) word) (ignorable word))
+                     (let* (,@(let ((tests (spvxl-static-tests steps)))
+                                (loop for test in tests for k from 0
+                                      collect `(,(intern (format nil "T~D" k) :isel) (if ,test 1 0)))))
+                       (declare (ignorable ,@(loop for k below (length (spvxl-static-tests steps))
+                                                   collect (intern (format nil "T~D" k) :isel))))
+                       ,(sublis (loop for test in (spvxl-static-tests steps) for k from 0
+                                      collect (cons test `(= ,(intern (format nil "T~D" k) :isel) 1)))
+                                (spvxl-static-value steps (first roots)) :test #'equal)))
+                   (defun ,(s "GUARD-EMIT") (x word)
+                     (declare (type ,(s "XL") x) (type (unsigned-byte 64) word) (ignorable word))
+                     (let ((sh (,(s "SH") x)))
+                       (declare (type isa.spirv::spv-shader sh) (ignorable sh))
+                       ,(spvxl-block name steps (remove :none roots) arrays (list (first roots)))))))
+               `((defun ,(s "GUARD-STATIC") (word) (declare (type (unsigned-byte 64) word) (ignore word)) 1)
+                 (defun ,(s "GUARD-EMIT") (x word) (declare (ignore x word)) 0)))
+
+         ,@(reverse fns)
+
+         (defun ,(s "DISPATCH") (x index word pc)
+           (declare (type ,(s "XL") x) (type s32 index) (type (unsigned-byte 64) word) (type u64 pc))
+           (case index
+             ,@(reverse cases)
+             (otherwise (,(s "FAIL") x ,+spvxl-why-plan+) 0)))
+
+         (defun ,(s "INSN") (x index word pc)
+           "instruction INDEX (WORD at byte address PC) under its guard -> 1 when it ends the program"
+           (declare (type ,(s "XL") x) (type s32 index) (type (unsigned-byte 64) word) (type u64 pc))
+           (let ((g (,(s "GUARD-STATIC") word)) (sh (,(s "SH") x)))
+             (declare (type s64 g))
+             (cond ((= g 0) 0)
+                   ((= g -2) (,(s "FAIL") x ,+spvxl-why-plan+))
+                   ((= g 1) (,(s "DISPATCH") x index word pc))
+                   (t (let* ((m (isa.spirv::sps-m sh))
+                             (c (isa.spirv:spv-op m OpINotEqual (isa.spirv::sps-t-bool sh) :new
+                                                  (,(s "GUARD-EMIT") x word) (isa.spirv::sps-u32 sh 0)))
+                             (then (isa.spirv::spv-id m)) (merge (isa.spirv::spv-id m)))
+                        (isa.spirv::sps-if sh c then merge merge)
+                        (isa.spirv::sps-label sh then)
+                        (let ((ended (,(s "DISPATCH") x index word pc)))
+                          (isa.spirv::sps-branch sh merge)
+                          (isa.spirv::sps-label sh merge)
+                          ;; an end under a guard read at run time is control flow
+                          (if (= ended 1) (,(s "FAIL") x ,+spvxl-why-end+) 0)))))))
+
+         (defun ,(s "WALK") (x n entry)
+           "words ENTRY .. N - 1 into the block being written, to the program's end"
+           (declare (type ,(s "XL") x) (type u32 n entry))
+           (let ((i entry) (done 0))
+             (declare (type u32 i) (type u1 done))
+             (loop
+               (when (or (= done 1) (/= (,(s "WHY") x) 0)) (return))
+               (when (>= i n) (,(s "FAIL") x ,+spvxl-why-open+) (return))
+               (let ((pc (* i ,bytes)))
+                 (declare (type u64 pc))
+                 (setf (,(s "PC") x) i (,(s "OP") x) -1)
+                 (unless (= (,skip pc 0) 1)
+                   (let* ((word (aref (,(s "CODE") x) i)) (index (,decode word)))
+                     (declare (type (unsigned-byte 64) word) (type s32 index))
+                     (setf (,(s "OP") x) index)
+                     (if (< index 0)
+                         (,(s "FAIL") x ,+spvxl-why-encoding+)
+                         (setq done (if (= (,(s "INSN") x index word pc) 1) 1 0))))))
+               (setq i (+ i 1)))
+             nil))
+
+         (defun ,(s "HARNESS-BASE") (x)
+           "the id of 256 g, the first word of this invocation's (g's) uints in the harness's storage buffer"
+           (declare (type ,(s "XL") x))
+           (let* ((sh (,(s "SH") x)) (m (isa.spirv::sps-m sh)) (u32 (isa.spirv::sps-t-u32 sh)))
+             (when (= (,(s "BUF") x) 0)
+               (let* ((rt (isa.spirv:spv-op m OpTypeRuntimeArray :new u32))
+                      (st (isa.spirv:spv-op m OpTypeStruct :new rt))
+                      (ptr (isa.spirv:spv-op m OpTypePointer :new 'Uniform st))
+                      (v3 (isa.spirv:spv-op m OpTypeVector :new u32 3))
+                      (pg (isa.spirv:spv-op m OpTypePointer :new 'Input v3)))
+                 (isa.spirv:spv-op m OpDecorate rt 'ArrayStride 4)
+                 (isa.spirv:spv-op m OpMemberDecorate st 0 'Offset 0)
+                 (isa.spirv:spv-op m OpDecorate st 'BufferBlock)
+                 (when (= (,(s "P-UNI") x) 0)
+                   (setf (,(s "P-UNI") x) (isa.spirv:spv-op m OpTypePointer :new 'Uniform u32)))
+                 (setf (,(s "BUF") x) (isa.spirv:spv-op-in m :types OpVariable ptr :new 'Uniform)
+                       (,(s "GID") x) (isa.spirv:spv-op-in m :types OpVariable pg :new 'Input)
+                       (,(s "T-V3U32") x) v3)
+                 (isa.spirv:spv-op m OpDecorate (,(s "BUF") x) 'DescriptorSet 2)
+                 (isa.spirv:spv-op m OpDecorate (,(s "BUF") x) 'Binding 0)
+                 (isa.spirv:spv-op m OpDecorate (,(s "GID") x) 'BuiltIn 'GlobalInvocationId)
+                 ;; the entry point lists it (SPS-FINISH)
+                 (setf (isa.spirv::sps-gid sh) (,(s "GID") x))))
+             (let ((g (isa.spirv:spv-op m OpCompositeExtract u32 :new
+                                        (isa.spirv:spv-op m OpLoad (,(s "T-V3U32") x) :new (,(s "GID") x)) 0)))
+               (isa.spirv:spv-op m OpIMul u32 :new g (isa.spirv::sps-u32 sh 256)))))
+
+         (defun ,(s "HARNESS-AT") (x base word)
+           "a pointer to uint BASE + WORD of the harness's storage buffer"
+           (declare (type ,(s "XL") x) (type u32 base word))
+           (let* ((sh (,(s "SH") x)) (m (isa.spirv::sps-m sh)))
+             (isa.spirv:spv-op m OpAccessChain (,(s "P-UNI") x) :new (,(s "BUF") x) (isa.spirv::sps-u32 sh 0)
+                               (isa.spirv:spv-op m OpIAdd (isa.spirv::sps-t-u32 sh) :new base
+                                                 (isa.spirv::sps-u32 sh word)))))
+
+         (defun ,(s "HARNESS-IO") (x out)
+           "OUT 0: the variables of the registers and slots that the program uses from the harness's input
+            words; 1: each variable into its output word, the input word where the program made none"
+           (declare (type ,(s "XL") x) (type u1 out))
+           (let* ((sh (,(s "SH") x)) (m (isa.spirv::sps-m sh)) (u32 (isa.spirv::sps-t-u32 sh))
+                  (base (,(s "HARNESS-BASE") x)))
+             (dotimes (k 128)
+               (let ((var (cond ((< k ,hregs) (if (and ,(if gzero `(/= k ,gzero) t) (< k ,gcount))
+                                                   (aref (,(s "GPR") x) k)
+                                                   0))
+                                (t (aref (,(s "SLOTS") x) (- k ,hregs))))))
+                 (declare (type u32 var))
+                 (cond ((and (= out 0) (/= var 0))
+                        (isa.spirv:spv-op m OpStore var (isa.spirv:spv-op m OpLoad u32 :new (,(s "HARNESS-AT") x base k))))
+                       ((= out 1)
+                        (isa.spirv:spv-op m OpStore (,(s "HARNESS-AT") x base (+ 128 k))
+                                          (if (= var 0)
+                                              (isa.spirv:spv-op m OpLoad u32 :new (,(s "HARNESS-AT") x base k))
+                                              (isa.spirv:spv-op m OpLoad u32 :new var)))))))
+             nil))
+
+         (defun ,(s "TRANSLATE") (x n entry harness)
+           "words ENTRY .. N - 1 of NAME-CODE -> the module's word count in NAME-WORDS, 0 when it was refused"
+           (declare (type ,(s "XL") x) (type u32 n entry) (type u1 harness))
+           (let* ((sh (,(s "SH") x)))
+             (isa.spirv::sps-begin sh (gfx-code shade-stage vertex))
+             (setf (isa.spirv::sps-harness sh) harness
+                   (,(s "WHY") x) 0 (,(s "FAIL-PC") x) 0 (,(s "FAIL-OP") x) -1 (,(s "COUNT") x) 0
+                   (,(s "P-UNI") x) 0 (,(s "BANK-PTR") x) 0 (,(s "BUF") x) 0 (,(s "GID") x) 0)
+             (dotimes (i ,gcount) (setf (aref (,(s "GPR") x) i) 0))
+             (dotimes (i ,(max nslots 1)) (setf (aref (,(s "SLOTS") x) i) 0))
+             (dotimes (i 64) (setf (aref (,(s "BANKS") x) i) 0))
+             (let* ((m (isa.spirv::sps-m sh))
+                    (init (isa.spirv::spv-id m)) (body (isa.spirv::spv-id m)) (fini (isa.spirv::spv-id m)))
+               (setf (,(s "P-PRIV") x) (isa.spirv:spv-op m OpTypePointer :new 'Private (isa.spirv::sps-t-u32 sh)))
+               (isa.spirv::sps-call sh init)
+               (isa.spirv::sps-call sh body)
+               (isa.spirv::sps-call sh fini)
+               (isa.spirv::sps-begin-function sh body)
+               (,(s "WALK") x n entry)
+               (isa.spirv::sps-begin-function sh init)
+               (when (= harness 1) (,(s "HARNESS-IO") x 0))
+               (isa.spirv::sps-begin-function sh fini)
+               (when (= harness 1) (,(s "HARNESS-IO") x 1)))
+             (let ((k (isa.spirv::sps-finish sh (,(s "WORDS") x))))
+               (setf (,(s "COUNT") x) (if (= (,(s "WHY") x) 0) k 0))
+               (,(s "COUNT") x))))))))
