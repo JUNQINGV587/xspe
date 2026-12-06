@@ -2,6 +2,8 @@
 # SM53 (docs/a64-from-sail.md): the hand-written semantics on sample values.
 set(sm53_t ${CMAKE_CURRENT_LIST_DIR})
 xspe_eval_test(sm53_sem ${XSPE_CORE} ${XSPE_SM53} ${sm53_t}/sem.lisp)
+# an lle build's SM53 (a build model with devices before it): a misaligned LDG faults (Maty's answer 6 to 9b)
+xspe_eval_test(sm53_lle ${XSPE_CORE} ${sm53_t}/llemodel.lisp ${XSPE_SM53} ${sm53_t}/lle.lisp)
 xspe_eval_test(sm53_prog ${XSPE_CORE} ${XSPE_SM53} ${sm53_t}/prog.lisp ${sm53_t}/run.lisp)
 xspe_lower_test(sm53 ${XSPE_CORE} ${XSPE_SM53} ${sm53_t}/prog.lisp)
 xspe_eval_test(sm53_fp ${XSPE_CORE} ${XSPE_SM53} ${sm53_t}/fp.lisp ${sm53_t}/fprun.lisp)

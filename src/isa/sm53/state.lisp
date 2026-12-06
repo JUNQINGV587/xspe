@@ -109,6 +109,7 @@
 (defconstant +exc-illegal+ 1)
 (defconstant +exc-crs+ 2)             ; a push past +crs-depth+, or a pop with no token of its kind
 (defconstant +exc-refused+ 3)         ; a form the description does not give yet (its body says which)
+(defconstant +exc-misaligned+ 4)      ; LDG at an address its size does not divide (lle only, ldst.lisp)
 
 ;;; the CRS stack (flow.lisp): its depth, a bound of the build (the hardware keeps the stack in local memory,
 ;;; SHADER_LOCAL_MEMORY_CRS_SIZE of the SPH); the kinds of its tokens
@@ -131,7 +132,7 @@
   (done :width 1 :role :end :slot sm53-done))
 
 (defexceptions sm53 :place (sm53-exc cpu)
-  :kinds ((:illegal +exc-illegal+) (:crs +exc-crs+) (:not-described +exc-refused+)))
+  :kinds ((:illegal +exc-illegal+) (:crs +exc-crs+) (:not-described +exc-refused+) (:misaligned +exc-misaligned+)))
 
 ;; a branch's target counts from the next instruction (Maxwell's BRA)
 (defcontrol sm53 :pc (sm53-pc cpu) :npc (sm53-npc cpu) :addr-width 64 :insn-bytes 8 :rel-base :next)

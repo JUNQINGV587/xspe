@@ -56,6 +56,7 @@ stg: byte at #x2000              00000044
 ldg 32                           11223344
 ldg s8 of #x11                   00000011
 ldg s8 of #x80                   FFFFFF80
+ldg 32 at #x2001: no fault       00000000
 sts.u16 at 6, lds 32 at 4        ABCD0000
 lds.s16 at 6                     FFFFABCD
 stl.64, ldl the high word        00000009

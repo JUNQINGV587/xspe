@@ -1,0 +1,7 @@
+ldg size 4 at #x2000: exc 0 r14 11223344
+ldg size 4 at #x2001: exc 4 r14 DEADBEEF
+ldg size 2 at #x2002: exc 0 r14 00001122
+ldg size 2 at #x2001: exc 4 r14 DEADBEEF
+ldg size 0 at #x2003: exc 0 r14 00000011
+ldg size 5 at #x2004: exc 4 r14 DEADBEEF
+[exit 0]

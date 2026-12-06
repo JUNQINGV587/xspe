@@ -105,6 +105,8 @@
     (run1 cpu 'ldg :rd 14 :ra 12 :offset #xFFFFF3 :size 1) (want "ldg s8 of #x11" (r 14) #x11)
     (setr 13 #x80) (run1 cpu 'stg :rd 13 :ra 12 :offset #xFFFFF0 :size 0)
     (run1 cpu 'ldg :rd 14 :ra 12 :offset #xFFFFF0 :size 1) (want "ldg s8 of #x80" (r 14) #xFFFFFF80)
+    ;; a misaligned LDG: no fault outside the lle build (ldst.lisp, GLOBAL-ALIGNED; lle.lisp has the fault)
+    (run1 cpu 'ldg :rd 14 :ra 12 :offset #xFFFFF1 :size 4) (want "ldg 32 at #x2001: no fault" (sm53-exc cpu) 0)
     ;; LDS.html, LDL.html, LDC.html
     (setr 13 #xABCD)
     (run1 cpu 'sts :rd 13 :ra 255 :offset 6 :size 2)

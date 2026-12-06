@@ -37,12 +37,26 @@
 (defmacro ldg-address ()
   `(+ (logior (reg gpr ra) (if (= e 1) (ash (reg gpr (wrap 8 (+ ra 1))) 32) 0)) (sext 24 offset)))
 
+;; the low bits of an address that an access of SIZE must have clear: 0 for a
+;; byte, 1 for a halfword, 3, 7 and 15 for 32, 64 and 128 bits
+(defmacro size-align-mask (size) `(case ,size ((0 1) 0) ((2 3) 1) (5 7) ((6 7) 15) (t 3)))
+
+;; BODY where the global address EA suits SIZE. The hardware faults on a
+;; misaligned global access (Maty's answer 6 to PR 9b): the lle build, which
+;; models the hardware (the switch devices), raises :misaligned there; the
+;; mle and hle builds read the bytes at EA as they are
+(defmacro global-aligned ((ea size) &body body)
+  (if (build-has :devices)
+      `(if (= (logand ,ea (size-align-mask ,size)) 0) (progn ,@body) (raise :misaligned))
+      `(progn ,@body)))
+
 (defsm53 ldg (:doc "LDG")
   (let ((ea (ldg-address)))
-    (if (< size 4)
-        (set-reg gpr rd (subword-get (mem 32 (logand ea (lognot 3))) ea size))
-        (dotimes (k (size-words size))
-          (set-reg gpr (wrap 8 (+ rd k)) (mem 32 (+ ea (* k 4))))))))
+    (global-aligned (ea size)
+      (if (< size 4)
+          (set-reg gpr rd (subword-get (mem 32 (logand ea (lognot 3))) ea size))
+          (dotimes (k (size-words size))
+            (set-reg gpr (wrap 8 (+ rd k)) (mem 32 (+ ea (* k 4)))))))))
 
 (defsm53 stg (:doc "STG")
   (let ((ea (ldg-address)))
