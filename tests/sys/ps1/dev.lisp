@@ -176,8 +176,28 @@
       (let ((stat3 (int-type)))
         (ack)
         (advance 40000)
-        (say-hex "Init, then GetStat before Init's INT2: the interrupts in turn (3 3 2)" (list init3 stat3 (int-type))))))
-  (setq *cd-state* 0 *cd-next-sector* ev-never *cd-npend* 0 *cd-if* 0)
+        (say-hex "Init, then GetStat before Init's INT2: the interrupts in turn (3 3 2)" (list init3 stat3 (int-type)))))
+    ;; ---- Init aborts every command ([PSXSPX] "Init"): the INT2 a Pause of a read still owes (1185415 cycles on)
+    ;; goes, so none comes after Init's own (a program that paused, then sent Init, took that late INT2 for its next
+    ;; Setloc's answer and sent SeekL before the Setloc ran)
+    (setq *disc-open* 1 *cd-state* 2 *cd-mode* #x80 *cd-npend* 0 *cd-if* 0 *cd-int-free-at* 0)
+    (ack)
+    (bus-store8 #x1F801801 #x09)                  ; Pause
+    (advance 60000)
+    (let ((pause3 (int-type)))
+      (ack)
+      (bus-store8 #x1F801801 #x0A)                ; Init
+      (advance 81200)
+      (let ((init3 (int-type)))
+        (ack)
+        (advance 81200)
+        (let ((init2 (int-type)))
+          (ack)
+          (advance 1200000)
+          (say-hex "Pause while reading, then Init: Pause's INT3, Init's INT3 and INT2, nothing after (3 3 2 0)"
+                   (list pause3 init3 init2 (int-type)))))))
+  (bus-store8 #x1F801800 1) (bus-store8 #x1F801803 #x1F) (bus-store8 #x1F801800 0)
+  (setq *disc-open* 0 *cd-state* 0 *cd-mode* 0 *cd-next-sector* ev-never *cd-npend* 0 *cd-if* 0)
   (sched-at ev-cdrom ev-never)
   ;; ---- DMA0 into the MDEC follows its data-in request ([PSXSPX] "MDEC Status Register", DREQ0): a count of 0
   ;; blocks (10000h) moves the command's parameters and stops there, busy, until the next command

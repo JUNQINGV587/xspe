@@ -11,7 +11,8 @@
 ;;;; delivered once the last is acknowledged (HCLRCTL), no sooner than
 ;;;; CD-INT-GAP cycles after that ("a small delay between the acknowledge and
 ;;;; the next interrupt", "Data Request"; mednafen's cdc.c waits 2000). IRQ2
-;;;; is (HINTMSK AND HINTSTS) non-zero.
+;;;; is (HINTMSK AND HINTSTS) non-zero. Init aborts every command ("Init"):
+;;;; the second responses still to come go.
 ;;;;
 ;;;; A Setloc is unprocessed until a read, a seek or a play takes it ("Seek
 ;;;; Commands"); a read without one goes on if the drive is reading, or, paused,
@@ -255,6 +256,11 @@
     (when (and (= *disc-open* 0) (case c ((1 #xA #xE #xF #x19 #x1C) nil) (t t)))
       (cd-error #x80)
       (return-from cd-command nil))
+    ;; [PSXSPX] "Init": it aborts every command, so the responses they still owe go (a Pause's INT2 1.2 M cycles
+    ;; on would come among the next commands' answers)
+    (when (and (= c #x0A) (> *cd-npend* 0))
+      (say 3 "cdrom: Init aborts " (udec *cd-npend*) " pending interrupts, the first INT" (udec (aref *cd-pend-type* 0)))
+      (setq *cd-npend* 0))
     (case c
       (#x01 (cd-int-stat 3 0) (setq *cd-shell* 0))                        ; GetStat
       (#x02 (setq *cd-setloc* (+ (* (+ (* (from-bcd (aref *cd-param* 0)) 60) (from-bcd (aref *cd-param* 1))) 75)
