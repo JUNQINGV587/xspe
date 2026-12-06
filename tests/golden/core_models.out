@@ -1,0 +1,6 @@
+models duo-a duo-b
+isas duo duo-duo-b
+isa models duo-a duo-b
+instructions inc nop / inc nop
+duo-a after one inc 256, duo-b after two 2
+[exit 0]

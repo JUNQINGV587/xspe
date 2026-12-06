@@ -75,6 +75,9 @@ set(XSPE_MACHINE_SERVICE_AREAS)
 set(XSPE_MACHINE_DEVICE_AREAS)
 set(XSPE_MACHINE_BASE)
 set(XSPE_MACHINE_GPUS)
+# a family's models of the build (cmake/models.cmake): a machine's machine.cmake sets its list's default, and
+# every ISA's files.cmake reads it
+include(${PROJECT_SOURCE_DIR}/cmake/models.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/sys/${XSPE_MACHINE}/machine.cmake)
 # the GPU hosts the machine is described for (XSPE_MACHINE_GPUS, default vk): a machine whose GPU
 # reaches the presenter through Vulkan pairs only (src/isel/<gpu>vk*.lisp) has no other

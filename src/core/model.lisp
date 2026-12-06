@@ -22,6 +22,28 @@
 ;;;; :isa may list several ISAs that share one state and one model (AArch32's
 ;;;; A32, T32 and T16: (defmodel a9 :family a32 :isa (a32 t32 t16) ...)).
 ;;;;
+;;;; A build's models of a family (cmake/models.cmake: XSPE_<FAMILY>_MODELS, the
+;;;; models' files in the list's order). A family that says so,
+;;;;
+;;;;   (define-model-family a32)         before its model files load
+;;;;
+;;;; has its description expanded once per model of the build: its definer
+;;;; defines each instruction under every model's ISA, and it gives each model
+;;;; its executors and step (WITH-FAMILY-MODELS). A model whose file names an
+;;;; ISA that an earlier model of the family holds gets that ISA as
+;;;; <ISA>-<MODEL> (AArch32's arm946e then arm7tdmi: A32, T32, T16 the first's,
+;;;; A32-ARM7TDMI, T32-ARM7TDMI, T16-ARM7TDMI the second's), so the list's
+;;;; order decides the names: the first model listed keeps the ISAs' names. A
+;;;; family whose models each name their own ISA (MIPS's R3000A, R5900 ...)
+;;;; renames nothing.
+;;;;
+;;;;   (family-models family)        the build's models of FAMILY, in load order
+;;;;   (model-isa-of model isa)      the ISA MODEL has for the ISA its file names
+;;;;   (with-family-models (m family) form...)
+;;;;                                 FORMS evaluated when it expands, once per
+;;;;                                 model of FAMILY with M its name, each
+;;;;                                 giving a form: their PROGN
+;;;;
 ;;;; In a body, with the ISA in scope (isa.lisp, WITH-ISA), these are
 ;;;; resolved for the ISA's model when they expand:
 ;;;;
@@ -56,11 +78,29 @@
 
   (defvar *models* nil "every model loaded, ((name . plist) ...), the last defined first")
   (defvar *isa-models* (make-hash-table :test 'eq) "an ISA -> its CPU model's name")
+  (defvar *model-families* nil "the families whose description expands once per model (DEFINE-MODEL-FAMILY)")
+
+  (defun model-family-p (family)
+    (member family *model-families* :test #'same-name-p))
+
+  (defun own-isa (isa name family)
+    "ISA for model NAME of FAMILY: ISA, or <ISA>-<NAME> when an earlier model of the family holds ISA"
+    (let ((holder (gethash isa *isa-models*)))
+      (if (and holder (not (same-name-p holder name)) (model-family-p family)
+               (same-name-p (getf (find-model holder nil) :family) family))
+          (intern (format nil "~A-~A" (symbol-name isa) (symbol-name name)) (symbol-package isa))
+          isa)))
 
   (defun register-model (name props)
     (let ((props (copy-list props)))
       (unless (getf props :isa) (setf (getf props :isa) name))
       (unless (getf props :role) (setf (getf props :role) :cpu))
+      (when (and (member (getf props :role) '(:cpu :host :gpu)) (model-family-p (getf props :family)))
+        (let ((isas (getf props :isa)))
+          (setf (getf props :file-isa) isas
+                (getf props :isa) (if (listp isas)
+                                      (mapcar (lambda (i) (own-isa i name (getf props :family))) isas)
+                                      (own-isa isas name (getf props :family))))))
       (setq *models* (cons (cons name props)
                            (remove name *models* :key #'car :test #'same-name-p)))
       (when (member (getf props :role) '(:cpu :host :gpu))
@@ -107,7 +147,27 @@
              clauses))
 
   (defun env-model (env form)
-    (isa-model (isa-in-scope env form))))
+    (isa-model (isa-in-scope env form)))
+
+  (defun model-isa-of (model isa)
+    "the ISA MODEL has for ISA, the one its file names (its own when an earlier model of its family holds it)"
+    (let* ((p (find-model model)) (file (getf p :file-isa (getf p :isa))) (own (getf p :isa)))
+      (cond ((and (listp file) (member isa file)) (nth (position isa file) own))
+            ((eq isa file) own)
+            (t (error "the model ~(~A~) names no ISA ~S (~S)" model isa file))))))
+
+(defmacro define-model-family (family)
+  "FAMILY's description expands once per model of the build (see the header)"
+  `(eval-when (:compile-toplevel :load-toplevel :execute)
+     (unless (model-family-p ',family) (push ',family *model-families*))
+     ',family))
+
+(defmacro with-family-models ((var family) &body forms)
+  "FORMS evaluated when this expands, once per model of FAMILY in load order with VAR its name; each value a
+   form, the expansion their PROGN"
+  `(macrolet ((%each-model ()
+                (cons 'progn (mapcar (lambda (,var) (progn ,@forms)) (family-models ',family)))))
+     (%each-model)))
 
 (defmacro defmodel (name &rest props)
   "define model NAME with PROPS (:family :isa :role :doc :features, any other

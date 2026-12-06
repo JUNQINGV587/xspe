@@ -101,6 +101,7 @@
     #:defwait #:wait-until #:wait-for #:wait-plan #:wait-price #:host-wait-late #:host-wait-run
     #:wait-way-sleep #:wait-way-spin-pause #:wait-way-spin-mwaitx #:wait-way-sleep-pause #:wait-way-sleep-mwaitx
     #:find-model #:isa-model #:model-prop #:model-features #:model-has-all #:family-models #:*models*
+    #:define-model-family #:with-family-models #:model-isa-of
     ;; the IEEE 754 primitives on bit patterns (float.lisp, docs/float.md)
     #:fadd #:fsub #:fmul #:fdiv #:fsqrt #:ffma #:frem #:fround-int #:fmin #:fmax #:fminnum #:fmaxnum
     #:fcvt #:fcvt-to-int #:int-to-f #:feq #:flt #:fle #:funord #:fcmp-signals #:fneg #:fabs #:fcopysign
