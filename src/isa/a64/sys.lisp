@@ -25,24 +25,28 @@
 ;;;; Any other register is undefined at EL0 (:illegal): an EL1 register, or
 ;;;; one Horizon traps. ScarletNX reads 0 there instead.
 ;;;;
-;;;; The counter is a host interface (HOST-A64-COUNTER), at +A64-CNTFRQ+: a
-;;;; machine that runs on a virtual clock (the deterministic scheduler)
-;;;; redefines A64-COUNTER, as the recompiler redefines a step.
+;;;; The counter is a host interface (HOST-A64-COUNTER), at +A64-CNTFRQ+,
+;;;; which the build gives the host: a machine that runs on a virtual clock
+;;;; (the deterministic scheduler) redefines A64-COUNTER, as the recompiler
+;;;; redefines a step.
 
 (in-package :isa.a64)
 
-;; the Switch's system counter, 19.2 MHz (the Tegra X1's; Switchbrew's
-;; svcGetSystemTick); a CPU model's value when the ISA has models
-(defconstant +a64-cntfrq+ 19200000)
+;; the system counter's frequency: the build model's :a64-cntfrq, which a
+;; machine sets in its machine.cmake (XSPE_A64_CNTFRQ, cmake/switch.cmake),
+;; else the Switch's 19.2 MHz (the Tegra X1's; Switchbrew's
+;; svcGetSystemTick). The Switch 2's is 31.25 MHz (src/sys/ounce)
+(defconstant +a64-cntfrq+ (build-value :a64-cntfrq 19200000))
 (defconstant +a57-ctr+ #x8444C004)
 (defconstant +a57-dczid+ 4)
 (defconstant +a57-fpcr-mask+ #x07C00000)
 (defconstant +a57-fpsr-mask+ #xF800009F)
 
-;; the counter: monotonic at +A64-CNTFRQ+. The reference counts one per
-;; read, so tests give the same results everywhere (as PPC's timebase)
+;; the counter: monotonic at HZ ticks a second, the build's +A64-CNTFRQ+.
+;; The reference counts one per read, so tests give the same results
+;; everywhere (as PPC's timebase)
 (defvar *reference-a64-counter* 0)
-(defhost host-a64-counter () (unsigned-byte 64)
+(defhost host-a64-counter ((hz (unsigned-byte 32))) (unsigned-byte 64)
   (setq *reference-a64-counter* (wrap 64 (+ *reference-a64-counter* 1))))
 
 (when-a64-has (:el3) (declaim (notinline a64-counter)))
@@ -50,7 +54,7 @@
   "CNTPCT_EL0 for CPU: the host's counter; a machine may redefine it (in the a57 model it is
    declared notinline: the machine's, at its system counter's rate)"
   (declare (type a64 cpu) (ignore cpu))
-  (host-a64-counter))
+  (host-a64-counter +a64-cntfrq+))
 
 ;; o0:op1:CRn:CRm:op2 as one number
 (defmacro sysreg-key (o0 op1 crn crm op2)

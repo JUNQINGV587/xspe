@@ -231,13 +231,13 @@ uint64_t CTIL_N(host_timebase)(void)
 	return ns / 1000000000u * 79800000u + ns % 1000000000u * 798u / 10000u;
 }
 
-uint64_t CTIL_N(host_a64_counter)(void)
+uint64_t CTIL_N(host_a64_counter)(uint32_t hz)
 {
 	uint64_t ns = guest_clock_ns();
-	return ns / 1000000000u * 19200000u + ns % 1000000000u * 192u / 10000u;
+	return ns / 1000000000u * hz + ns % 1000000000u * hz / 1000000000u;
 }
 
-uint64_t CTIL_N(host_a32_counter)(void) { return CTIL_N(host_a64_counter)(); }
+uint64_t CTIL_N(host_a32_counter)(void) { return CTIL_N(host_a64_counter)(19200000u); }
 
 /* ---- the command line and the settings ---- */
 

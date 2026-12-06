@@ -20,6 +20,13 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD)
         ${oz_t}/load.lisp)
     set_tests_properties(ounce_load PROPERTIES FIXTURES_REQUIRED horizon_fix)
 endif()
+# ounce_counter and lower_ounce_counter, in every build: the 31.25 MHz counter of the build model
+# ouncebuild.lisp gives (XSPE_A64_CNTFRQ in a build of this machine), evaluated and lowered to C with the unix
+# resolute's counter
+set(oz_counter ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/ouncebuild.lisp ${XSPE_A64_EL0}
+    ${CMAKE_CURRENT_LIST_DIR}/counter.lisp)
+xspe_eval_test(ounce_counter ${oz_counter} ${PROJECT_SOURCE_DIR}/tests/isa/a64/run.lisp)
+xspe_lower_run(lower_ounce_counter ounce_counter ${oz_counter})
 # In a build of the Switch 2 (XSPE_MACHINE=ounce): the emulator binary loads
 # the NRO and the Switch 2 ExeFS, which run on the kernel to their
 # ExitProcess (without the kernel, the A64 interpreter runs them to that

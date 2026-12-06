@@ -122,14 +122,15 @@ uint64_t CTIL_N(host_timebase)(void)
 	return ns / 1000000000u * 79800000u + ns % 1000000000u * 798u / 10000u;
 }
 
-uint64_t CTIL_N(host_a64_counter)(void)
+uint64_t CTIL_N(host_a64_counter)(uint32_t hz)
 {
 	uint64_t ns = guest_clock_ns();
-	/* 19 200 000 ticks per second */
-	return ns / 1000000000u * 19200000u + ns % 1000000000u * 192u / 10000u;
+	/* whole seconds, then the rest: below 10^9 * 2^32, no overflow */
+	return ns / 1000000000u * hz + ns % 1000000000u * hz / 1000000000u;
 }
 
-uint64_t CTIL_N(host_a32_counter)(void) { return CTIL_N(host_a64_counter)(); }
+/* the a57 model's 19.2 MHz (src/isa/a32/model/a57.lisp) */
+uint64_t CTIL_N(host_a32_counter)(void) { return CTIL_N(host_a64_counter)(19200000u); }
 
 /* ---- host files (src/lib/hosts.lisp) ---- */
 

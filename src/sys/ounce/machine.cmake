@@ -25,6 +25,12 @@ set(XSPE_MACHINE_MODES hle mle)
 # 2026-12-06 to PR #328). It is a name only: the mle and hle builds load
 # the el0 model, as nx's do, until the A78C's EL0 model comes (above)
 set(XSPE_MACHINE_CPU a78c)
+# the system counter (CNTFRQ_EL0 and CNTPCT_EL0, src/isa/a64/sys.lisp): 31.25
+# MHz. The SDK's nn::os::GetSystemTickFrequency returns 31,250,000 as a
+# constant and never reads CNTFRQ_EL0 ([SCARLETNX] docs/platforms/nx/
+# ounce.md, src/nx/runtime/clock.c, clock_rate). That CNTFRQ_EL0 reads the
+# same on the console is a GUESS: no source says what it holds
+set(XSPE_A64_CNTFRQ 31250000)
 # the kernel, IPC, the services and the file system (src/sys/horizon/kernel)
 # in mle and hle; the nn hooks (src/sys/horizon/nn) on them in hle
 set(XSPE_MACHINE_AREAS sys/horizon/kernel sys/horizon/nn)

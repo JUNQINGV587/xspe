@@ -1,0 +1,4 @@
+ran 3 exc 0
+mrs x5, cntfrq_el0: 31250000
+cntvct_el0 then cntpct_el0 go forward: yes
+[exit 0]
