@@ -98,6 +98,11 @@ static const struct claim claims[] = {
     /* PIXLD's signed byte at 20: envytools only (pldmem_imm), Mesa writes none */
     {"pixld", "offset", 20, 8, NULL, {NULL}, "pixld", "PLDMEM", 0},
     {"s2r", "sr", 20, 8, "emitS2R", {"emitInsn(0xf0c80000)", "emitSYS(0x14,"}, "mov", "SYS_20", 0},
+    /* SHF's condition code write and its X and HI bits (int.lisp refuses both), ICMP's test and signedness */
+    {"shf-lr", "cc", 47, 1, "emitSHF", {"emitCC(0x2f)"}, "shf", "ON(47,cc)", 0},
+    {"shf-rr", "xmode", 48, 2, "emitSHF", {"emitX(0x31)", "emitField(0x30,1,"}, "shf", "T(5cf8_0)", 0},
+    {"icmp-r", "cmp", 49, 3, "emitICMP", {"emitCond3(0x31,cc)"}, "icmp", "T(5b60_0)", 0},
+    {"icmp-r", "signed", 48, 1, "emitICMP", {"emitField(0x30,1,isSignedType"}, "icmp", "T(5c30_0)", 0},
 };
 
 static char* slurp(const char* path) {

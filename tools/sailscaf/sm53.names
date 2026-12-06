@@ -90,6 +90,145 @@ POPC 40:1 inv
 FLO 40:1 inv
 FLO 41:1 sh
 FLO 48:1 signed
+# multiplies (sm53_int.sail execute_IMUL, execute_XMAD): the high word, the operands' signs, IMAD's mode (2 negates b,
+# 1 c, 3 adds one), .X; XMAD's halves, the select of C, PSL, MRG, .X, .CC. XMAD_CR's MRG is the bit at 56
+IMUL_R 39:1 hi
+IMUL_R 40:1 a-signed
+IMUL_R 41:1 b-signed
+IMUL_C 39:1 hi
+IMUL_C 40:1 a-signed
+IMUL_C 41:1 b-signed
+IMUL_I 39:1 hi
+IMUL_I 40:1 a-signed
+IMUL_I 41:1 b-signed
+IMUL32I 53:1 hi
+IMUL32I 54:1 a-signed
+IMUL32I 55:1 b-signed
+IMAD_R 54:1 hi
+IMAD_RC 54:1 hi
+IMAD_CR 54:1 hi
+IMAD_I 54:1 hi
+IMAD_R 53:1 b-signed
+IMAD_RC 53:1 b-signed
+IMAD_CR 53:1 b-signed
+IMAD_I 53:1 b-signed
+IMAD_R 51:2 mode
+IMAD_RC 51:2 mode
+IMAD_CR 51:2 mode
+IMAD_I 51:2 mode
+IMAD_R 49:1 x
+IMAD_RC 49:1 x
+IMAD_CR 49:1 x
+IMAD_I 49:1 x
+IMAD_R 48:1 a-signed
+IMAD_RC 48:1 a-signed
+IMAD_CR 48:1 a-signed
+IMAD_I 48:1 a-signed
+IMAD_R 39:8 rc
+IMAD_RC 39:8 rc
+IMAD_CR 39:8 rc
+IMAD_I 39:8 rc
+IMAD32I 57:1 b-signed
+IMAD32I 55:2 mode
+IMAD32I 54:1 a-signed
+IMAD32I 53:1 hi
+XMAD 53:1 half-a
+XMAD 49:1 b-signed
+XMAD 48:1 a-signed
+XMAD 47:1 cc
+XMAD 39:8 rc
+XMAD_R 50:3 sel
+XMAD_I 50:3 sel
+XMAD_RC 50:2 sel
+XMAD_CR 50:2 sel
+XMAD_R 38:1 x
+XMAD_I 38:1 x
+XMAD_RC 54:1 x
+XMAD_CR 54:1 x
+XMAD_R 37:1 mrg
+XMAD_I 37:1 mrg
+XMAD_CR 56:1 mrg
+XMAD_R 36:1 psl
+XMAD_I 36:1 psl
+XMAD_CR 55:1 psl
+XMAD_R 35:1 half-b
+XMAD_RC 52:1 half-b
+XMAD_CR 52:1 half-b
+XMAD_I 20:16 imm16
+# LEA (execute_LEA): the low forms' shift, negation, .X; the high forms' Rc (the high word), shift, negation, .X;
+# .CC, and the predicate of the carry out. LEA_HC's negation is the bit at 56
+LEA 48:3 pred-d
+LEA 47:1 cc
+LEA 39:5 shift
+LEA 45:1 neg
+LEA 46:1 x
+LEA 39:8 rc
+LEA_HR 28:5 shift
+LEA_HR 37:1 neg
+LEA_HR 38:1 x
+LEA_HC 51:5 shift
+LEA_HC 56:1 neg
+LEA_HC 57:1 x
+# SHF (execute_SHF): the count wrapped (50), Rc the high word, the limit of the count (37-38, Eden's MaxShift: 0 32 bits, 2 and
+# 3 64 bits, 3 signed; bits 37-38 of the immediate forms' count too). .CC at 47 and the X mode at 48-49, which the Sail
+# does not read: Eden's SHF ([EDEN] integer_funnel_shift.cpp) and Mesa's emitSHF ([MESAGM107]) place them there
+SHF 50:1 w
+SHF 39:8 rc
+SHF 37:2 max-shift
++SHF 47:1 cc
++SHF 48:2 xmode
+# PRMT (execute_PRMT): the mode, Rc (the high bytes)
+PRMT 48:3 mode
+PRMT 39:8 rc
+# ICMP (execute_ICMP): Rc, and the comparison at 49-51 signed with 48 (shader_integer_compare reads them)
+ICMP 39:8 rc
++ICMP 49:3 cmp
++ICMP 48:1 signed
+# I2I (execute_I2I): saturate, absolute value, .CC, negate, the byte selected, the formats' signs and sizes
+I2I 50:1 sat
+I2I 49:1 abs-b
+I2I 47:1 cc
+I2I 45:1 neg-b
+I2I 41:3 sel
+I2I 13:1 src-signed
+I2I 12:1 dst-signed
+I2I 10:2 src-size
+I2I 8:2 dst-size
+# PSET, PSETP, CSET, CSETP (execute_PSET, execute_PSETP, execute_CSETP): the predicates A, B and C with their
+# negations, the two combinations, 1.0 (bf), .CC, the condition code's test, the predicates written
+PSET 12:3 pred-a
+PSET 15:1 pred-a-not
+PSET 29:3 pred-b
+PSET 32:1 pred-b-not
+PSET 39:3 pred-c
+PSET 42:1 pred-c-not
+PSET 24:2 bop-ab
+PSET 45:2 bop
+PSET 44:1 bf
+PSET 47:1 cc
+PSETP 12:3 pred-a
+PSETP 15:1 pred-a-not
+PSETP 29:3 pred-b
+PSETP 32:1 pred-b-not
+PSETP 39:3 pred-c
+PSETP 42:1 pred-c-not
+PSETP 24:2 bop-ab
+PSETP 45:2 bop
+PSETP 3:3 pred-d
+PSETP 0:3 pred-dn
+CSETP 8:5 cc-test
+CSETP 39:3 pred-s
+CSETP 42:1 pred-s-not
+CSETP 45:2 bop
+CSETP 44:1 bf
+CSETP 47:1 cc
+CSETP 3:3 pred-d
+CSETP 0:3 pred-dn
+# P2R, R2P (execute_P2R, execute_R2P): the byte of Ra, and the flags (z s c o) in place of P0-P6
+P2R 41:2 byte-sel
+P2R 40:1 flags
+R2P 41:2 byte-sel
+R2P 40:1 flags
 # memory
 LDG 20:24 offset
 LDG 48:3 size

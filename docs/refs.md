@@ -683,8 +683,10 @@ they belong to.
   CAL and JCAL), and emitBRA's move of a target off a scheduling word;
   emitALD, emitAST, emitIPA (its modes' numbers, the IDX bit 38 when Ra is
   not RZ), emitOUT, emitPIXLD and emitS2R with emitSYS (the system
-  registers' numbers), for src/isa/sm53/io.lisp. Checked by the test
-  sm53_witness (XSPE_REGEN, XSPE_MESA_DIR).
+  registers' numbers), for src/isa/sm53/io.lisp; emitSHF (the condition
+  code at 47, X at 49, HI at 48) and emitICMP (the test at 49, 3 bits;
+  signed at 48), for int.lisp. Checked by the test sm53_witness
+  (XSPE_REGEN, XSPE_MESA_DIR).
 - **[ENVYGM107]** envytools' GM107 disassembler, `envydis/gm107.c`, MIT
   (copyright 2014 Red Hat Inc.); commit
   `f102b82381f3f11cee113d16374c87091db039d9` (2023-10-26), file SHA-256
@@ -693,7 +695,9 @@ they belong to.
   bits; U32_20; S24_20; T(f0f8_0), the condition code's test at 0 and the
   names of its 32 values; which flow instructions print a predicate; the
   "ld", "st", "ipa", "out", "pixld" and "mov" lines of the attribute and
-  system value instructions, sys_sr's names, tabefe8_0's PIXLD values).
+  system value instructions, sys_sr's names, tabefe8_0's PIXLD values;
+  SHF's ON(47, cc) and T(5cf8_0) at 48, 2 bits: none, hi, x, xhi; ICMP's
+  T(5b60_0) at 49 and T(5c30_0) at 48).
   Checked by sm53_witness (XSPE_ENVYTOOLS_DIR).
 - **[MESANVC0]** Mesa's nvc0 driver,
   `src/gallium/drivers/nouveau/nvc0/nvc0_program.c`, MIT (copyright 2010
