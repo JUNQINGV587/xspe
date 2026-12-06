@@ -87,6 +87,18 @@
   (declare (type (unsigned-byte 32) pfx) (type (unsigned-byte 8) n i))
   (and (= (ldb (byte 1 (+ 12 i)) pfx) 0) (>= (ldb (byte 2 (* 2 i)) pfx) n)))
 
+;; VDOT's sum of the N-lane vs and vt through the prefixes SP and TP (S's lanes in NEG negated): a lane
+;; whose swizzle is past the vector on either side takes no part, a constant does ([PSPAUTOTESTS]
+;; cpu/vfpu/prefix_lanes: S [x,y,z,3] T [x,y,z,1/2] adds 3/2 to a .t dot; cpu/vfpu/vector: VCRSP.T's z
+;; stays finite with an infinity beside a lane past its vectors)
+(defmacro vfpu-pdot (n sp tp &optional neg)
+  (flet ((lane (pfx reg k)
+           (let ((v `(vfpu-src cpu ,pfx ,reg ,n ,k)))
+             `(if (or (vfpu-past ,sp ,n ,k) (vfpu-past ,tp ,n ,k))
+                  0
+                  ,(if (and (eq reg 'vs) (member k neg)) `(logxor ,v #x80000000) v)))))
+    `(vfpu-dot ,@(loop for k below 4 collect (lane sp 'vs k)) ,@(loop for k below 4 collect (lane tp 'vt k)))))
+
 ;; V saturated as lane I of the D prefix DP says: 1 to [0, 1], 3 to [-1, 1] (a NaN kept, -0 to +0
 ;; under [0, 1]) [PPSSPP] vfpu_clamp
 (defun vfpu-sat (dp i v)
@@ -387,19 +399,13 @@
 ;; VDOT: the prefixes act on four lanes, the lanes past the vector zeros [PPSSPP] Int_VDot
 (defvfpu vdot (:s :p :t :q) (vd vs vt) "Vector Dot Product"
   (let ((sp (vfc 0)) (tp (vfc 1)))
-    (vfpu-single-out (vfpu-dot (vfpu-src cpu sp vs %n 0) (vfpu-src cpu sp vs %n 1)
-                               (vfpu-src cpu sp vs %n 2) (vfpu-src cpu sp vs %n 3)
-                               (vfpu-src cpu tp vt %n 0) (vfpu-src cpu tp vt %n 1)
-                               (vfpu-src cpu tp vt %n 2) (vfpu-src cpu tp vt %n 3)))))
+    (vfpu-single-out (vfpu-pdot %n sp tp))))
 ;; VHDP: VDOT with vs's last lane the constant one (through its prefix's negation; its abs bit picks
 ;; 1/3) [PPSSPP] Int_VHdp
 (defvfpu vhdp (:s :p :t :q) (vd vs vt) "Vector Homogeneous Dot Product"
   (let* ((sp (logior (logand (vfc 0) (lognot (ash 3 (* 2 (- %n 1))))) (ash 1 (* 2 (- %n 1))) (ash 1 (+ 12 (- %n 1)))))
          (tp (vfc 1)))
-    (vfpu-single-out (vfpu-dot (vfpu-src cpu sp vs %n 0) (vfpu-src cpu sp vs %n 1)
-                               (vfpu-src cpu sp vs %n 2) (vfpu-src cpu sp vs %n 3)
-                               (vfpu-src cpu tp vt %n 0) (vfpu-src cpu tp vt %n 1)
-                               (vfpu-src cpu tp vt %n 2) (vfpu-src cpu tp vt %n 3)))))
+    (vfpu-single-out (vfpu-pdot %n sp tp))))
 ;; VSCL: each lane of vs times the single vt; the T prefix keeps its abs, negation and constants on every
 ;; lane, its swizzle forced to vt [PPSSPP] Int_VScl
 (defvfpu vscl (:s :p :t :q) (vd vs vt) "Vector Scale"
@@ -869,10 +875,7 @@
 ;; swapped lane past .s a zero, so .s gives 0 ([PSPAUTOTESTS] cpu/vfpu/undefined)
 (defvfpu vdet (:s :p :t :q) (vd vs vt) "Vector Determinant"
   (let ((sp (vfc 0)) (tp (vfpu-rw (vfc 1) #x0F 1)))
-    (vfpu-single-out (vfpu-dot (vfpu-src cpu sp vs %n 0) (logxor (vfpu-src cpu sp vs %n 1) #x80000000)
-                               (vfpu-src cpu sp vs %n 2) (vfpu-src cpu sp vs %n 3)
-                               (vfpu-src cpu tp vt %n 0) (vfpu-src cpu tp vt %n 1)
-                               (vfpu-src cpu tp vt %n 2) (vfpu-src cpu tp vt %n 3)))))
+    (vfpu-single-out (vfpu-pdot %n sp tp (1)))))
 ;; VFAD: the sum of the lanes (a dot product with ones); VAVG: their mean (with 1/2, 1/3, 1/4) [PPSSPP]
 ;; Int_Vfad, Int_Vavg
 (defmacro vfpu-sum (n tp)
@@ -892,19 +895,24 @@
 (defmacro vfpu-rneg (x) `(logxor ,x #x80000000))
 (defmacro vfpu-sdot (n a b c d)
   `(vfpu-dot (vfpu-raw vs ,n 0) (vfpu-raw vs ,n 1) (vfpu-raw vs ,n 2) (vfpu-raw vs ,n 3) ,a ,b ,c ,d))
+;; the last lane: VDOT's sum of vs and vt (N-lane vectors) through the prefixes, T's swizzle and
+;; negations TADD
 (defmacro vfpu-plast (n tadd)
   `(let ((sp (vfc 0)) (tp (vfpu-rw (vfc 1) #xF00FF ,tadd)))
-     (vfpu-dot (vfpu-src cpu sp vs ,n 0) (vfpu-src cpu sp vs ,n 1) (vfpu-src cpu sp vs ,n 2) (vfpu-src cpu sp vs ,n 3)
-               (vfpu-src cpu tp vt ,n 0) (vfpu-src cpu tp vt ,n 1) (vfpu-src cpu tp vt ,n 2) (vfpu-src cpu tp vt ,n 3))))
+     (vfpu-pdot ,n sp tp)))
 ;; VCRSP's encoding at .s and .p writes zeros ([PSPAUTOTESTS] cpu/vfpu/undefined, overlap_vcrsp)
 (defvfpu vcrsp (:s :p) (vd vs vt) "(no instruction: VCRSP's encoding at .s and .p, zeros)"
   (vfpu-lanes %n (i) 0))
 ;; VCRSP.T computes z, y, then x, each written before the next reads the registers: a destination
-;; that overlaps a source feeds the later lanes ([PSPAUTOTESTS] cpu/vfpu/overlap_vcrsp)
+;; that overlaps a source feeds the later lanes ([PSPAUTOTESTS] cpu/vfpu/overlap_vcrsp). x and y are
+;; the sums of their two products alone, z VDOT's of the lanes its prefixes leave (VFPU-PDOT): an
+;; infinity in a lane none of its products takes gives no NaN (cpu/vfpu/vector)
 (defvfpu vcrsp (:t) (vd vs vt) "Vector Cross Product"
   (vfpu-dst-last cpu vd 3 (vfpu-plast 3 #x200B1))
-  (setf (vfr (vfpu-lane vd 3 1)) (vfpu-sdot 3 (vfpu-rneg (vfpu-raw vt 3 2)) 0 (vfpu-raw vt 3 0) 0))
-  (setf (vfr (vfpu-lane vd 3 0)) (vfpu-sdot 3 0 (vfpu-raw vt 3 2) (vfpu-rneg (vfpu-raw vt 3 1)) 0))
+  (setf (vfr (vfpu-lane vd 3 1)) (vfpu-dot (vfpu-raw vs 3 2) (vfpu-raw vs 3 0) 0 0
+                                           (vfpu-raw vt 3 0) (vfpu-rneg (vfpu-raw vt 3 2)) 0 0))
+  (setf (vfr (vfpu-lane vd 3 0)) (vfpu-dot (vfpu-raw vs 3 1) (vfpu-raw vs 3 2) 0 0
+                                           (vfpu-raw vt 3 2) (vfpu-rneg (vfpu-raw vt 3 1)) 0 0))
   (vfpu-eat cpu))
 (defvfpu vqmul (:q) (vd vs vt) "Vector Quaternion Multiply"
   (let ((d0 (vfpu-sdot 4 (vfpu-raw vt 4 3) (vfpu-raw vt 4 2) (vfpu-rneg (vfpu-raw vt 4 1)) (vfpu-raw vt 4 0)))
