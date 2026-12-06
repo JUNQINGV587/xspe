@@ -40,6 +40,12 @@
                      *sm53-unguarded*))
        1 0))
 
+;; the guard of INSN: 1 where it runs. The predicate at 16-18 negated by
+;; bit 19; 1 for an encoding with no guard. A translator reads the same form
+;; (src/isel/spvxl.lisp, :guard)
+(defmacro sm53-guard (insn)
+  `(if (= (sm53-unguarded-p ,insn) 1) 1 (pred-neg (bit-field ,insn 16 3) (bit-at ,insn 19))))
+
 ;; 1 when the word at PC is a scheduling word of the code at CODE
 (defmacro sm53-sched-p (pc code) `(if (= (logand (wrap 64 (- ,pc ,code)) 31) 0) 1 0))
 
@@ -50,7 +56,7 @@
   (with-isa (sm53)
     (setf (sm53-exc cpu) 0)
     (step-begin)
-    (when (or (= (sm53-unguarded-p insn) 1) (= (pred-neg (bit-field insn 16 3) (bit-at insn 19)) 1))
+    (when (= (sm53-guard insn) 1)
       (sm53-execute cpu insn))
     (when (= (sm53-exc cpu) 0)
       (step-end)

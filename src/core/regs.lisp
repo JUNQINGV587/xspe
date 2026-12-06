@@ -33,7 +33,9 @@
     zero           ; the hard-wired zero register (writes dropped), or nil
     zero-reads     ; the register that reads as 0 whatever its slot holds, or nil
     slot           ; the state accessor of the file (a function of the state)
-    role           ; :gpr, :flags or nil
+    role           ; :gpr, :flags, :end or nil. :end: a one-bit register
+                   ; whose 1 says that the program has ended (SM53's DONE,
+                   ; set by EXIT): a translator stops where it is set
     scratch        ; t: holds nothing between instructions (written and read
                    ; within one), so a write of it is no instruction's result
     fields         ; ((name lsb width count stride) ...), topic 2
