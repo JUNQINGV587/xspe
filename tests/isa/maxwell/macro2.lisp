@@ -1,0 +1,114 @@
+;; The GA10F's 3D engine (AMPERE_B, 0xC797) with its macro unit, the Turing one (src/isa/maxwell/macro-mme2.lisp on
+;; src/isa/mme2), on hand-built pushbuffers: the upload of the code and the starts (0x45 to 0x48), the calls (0xE00 +
+;; 2 n, increase-once), and what a macro reaches through the engine. The words come from tests/isa/mme2/asm.lisp;
+;; mme2_sem checks the unit itself against Mesa's simulator. Each result is worked out by hand from the rules in the
+;; header of macro-mme2.lisp: Mesa's mme_tu104_state_sim for the data RAM, MME_DMA_READ, MME_DMA_SYNC and the
+;; barrier of MME_DMA_READ_FIFOED (its hardware test dma_read_fifoed, [MESAMME]), and the HYPOTHESIS lines.
+
+(in-package :isa.maxwell)
+
+(host-wmem-reserve 39)
+
+(defconstant +guest+ #x1000000000)
+(defconstant +opb+ #x2000)
+(defconstant +done+ #x8000)
+(defconstant +data+ #x9000)               ; 1000, 1001, ... for the DMA reads
+(maxwell-reset)
+(gmmu-map 0 +guest+ #x10000 0)
+(defun gput (gva v) (wmem-write 32 (gmmu-translate gva) v))
+(defvar *opb* +opb+)
+(defvar *runs* 0)
+(defvar *words* nil)
+(defun w (&rest ws) (setq *words* (append *words* ws)))
+(defun wl (ws) (setq *words* (append *words* ws)))
+(defun h (mode sub m n) (pb-header mode sub m n))
+(defconstant +ch+ 21)
+(defun run ()
+  (setq *runs* (+ *runs* 1))
+  (w (h 1 0 4 4) 0 +done+ *runs* (logior 2 (ash 1 24)))
+  (let ((va *opb*) (n (length *words*)))
+    (loop for x in *words* for i from 0 do (gput (+ va (* 4 i)) x))
+    (setq *opb* (+ *opb* (* 4 n)) *words* nil)
+    (maxwell-submit-begin +ch+ 1 0 +no-syncpt+ 0)
+    (maxwell-submit-entry (logior va (ash n 42)))
+    (maxwell-run 0)))
+(defun check (what got want)
+  (format t "~A ~A: ~S~@[ (want ~S)~]~%" (if (equal got want) "ok" "FAIL") what got (unless (equal got want) want)))
+(defun regs (&rest ms) (mapcar (lambda (m) (mx-r3d +ch+ m)) ms))
+(defun clear () (dotimes (i 4) (setf (mx-r3d +ch+ (+ #xD00 i)) 0)))
+
+(dotimes (i 64) (gput (+ +data+ (* 4 i)) (+ 1000 i)))
+;; the 3D class on subchannel 0, as the Switch 2's driver binds it ([SCARLETNX] docs/platforms/nx/ounce.md)
+(w (h 1 0 0 1) #xC797)
+(run)
+
+;; macro K's words at code word 0x40 K, its start in slot K: the pointer, the words as a non-increasing batch, then
+;; the start
+(defun upload (k insns)
+  (let ((ws (isa.mme2::assemble insns)))
+    (w (h 1 0 #x45 1) (* #x40 k) (h 3 0 #x46 (length ws)))
+    (wl ws)
+    (w (h 1 0 #x47 1) k (h 1 0 #x48 1) (* #x40 k))
+    (run)))
+(defun call (k &rest params)
+  (clear)
+  (if params
+      (progn (w (h 5 0 (+ #xE00 (* 2 k)) (length params))) (wl params))
+      (w (h 4 0 (+ #xE00 (* 2 k)) 0)))
+  (run))
+
+(defmacro with-asm (&body body)
+  `(flet ((ins (&rest a) (apply #'isa.mme2::ins a))
+          (mov (&rest a) (apply #'isa.mme2::mov a))
+          (mov2 (&rest a) (apply #'isa.mme2::mov2 a))
+          (snd (&rest a) (apply #'isa.mme2::snd a))
+          (snd2 (&rest a) (apply #'isa.mme2::snd2 a))
+          (nop () (isa.mme2::nop)))
+     ,@body))
+
+(with-asm
+  ;; 0: Mesa's multi_param (mme2_sem's first case): the sends set the scratch registers 0xD0C, 0xD23, 0xD00, 0xD01
+  (upload 0 (list (ins :d0 'r0 :a0 'load1 :d1 'r1 :a1 'load0 :i0 #x1D0C :m0 'imm0 :e0 'load0 :i1 #x1D23 :m1 'imm1
+                       :e1 'load1)
+                  (snd2 #xD00 'r0 #xD01 'r1 1) (nop)))
+  ;; 1: SET_MME_DATA_RAM_ADDRESS 4, MME_DMA_READ of 2 words, DREAD 4 and 5; MME_DMA_SYNC 0xAB, DREAD 4; STATE of
+  ;; 0x156
+  (upload 1 (list (mov2 'r0 'imm 4 'r1 'imm 2) (snd #x156 'r0) (snd #x157 'r1)
+                  (ins :op0 'dread :d0 'r3 :a0 'imm :i0 4 :op1 'dread :d1 'r4 :a1 'imm :i1 5)
+                  (mov 'r2 'imm #xAB) (snd #x15C 'r2)
+                  (ins :op0 'dread :d0 'r5 :a0 'imm :i0 4 :op1 'state :d1 'r6 :a1 'imm :i1 #x156)
+                  (snd2 #xD00 'r3 #xD01 'r4) (snd2 #xD02 'r5 #xD03 'r6 1) (nop)))
+  ;; 2: Mesa's dma_read_fifoed: MME_DMA_READ_FIFOED 2, the barrier, then two loads
+  (upload 2 (list (mov 'r0 'imm 2) (snd #x158 'r0)
+                  (mov2 'r0 'imm #x1000 'r1 'imm 1) (ins :op0 'extended :a0 'r0 :b0 'r1)
+                  (mov2 'r2 'load0 0 'r3 'load1 0) (snd2 #xD00 'r2 #xD01 'r3 1) (nop)))
+  ;; 3: method 0xFFF, increment 1: two sends of 0x11, to 0xFFF and to 0x1000
+  (upload 3 (list (ins :i0 #x1FFF :i1 #x11 :m0 'imm0 :e0 'imm1 :e1 'imm1 :end 1) (nop)))
+  ;; 4: two loads
+  (upload 4 (list (mov2 'r0 'load0 0 'r1 'load1 0) (snd2 #xD00 'r0 #xD01 'r1 1) (nop))))
+
+;; the memory address of the DMA reads, from the pushbuffer: A (bits 16:0 the high word), B
+(w (h 1 0 #x154 2) 0 +data+)
+(run)
+
+(call 0 2581 3048)
+(check "multi-param" (regs #xD0C #xD23 #xD00 #xD01) '(2581 3048 3048 2581))
+(check "calls" *mx-macros* 1)
+;; 1000 and 1001 to words 4 and 5; the sync's 0xAB over word 4; SET_MME_DATA_RAM_ADDRESS is 4
+(call 1)
+(check "dma-read" (regs #xD00 #xD01 #xD02 #xD03) '(1000 1001 #xAB 4))
+(check "dram" (list (mx-mme2-dram +ch+ 4) (mx-mme2-dram +ch+ 5) (mx-mme2-dram +ch+ 6)) '(#xAB 1001 0))
+;; the parameter 7 is not read: the loads take the FIFO's two words, and none past them
+(call 2 7)
+(check "fifoed" (list (regs #xD00 #xD01) isa.mme2:*mme2-past-params*) '((1000 1001) 0))
+;; 0xFFF only set (no call starts inside a call); 0x1000 dropped and counted
+(let ((skipped *mx-skipped*))
+  (call 3)
+  (check "past-0xFFF" (list (mx-r3d +ch+ #xFFF) (- *mx-skipped* skipped)) '(#x11 1)))
+;; HYPOTHESIS: one parameter past the call's last reads 0, counted
+(call 4 5)
+(check "past-param" (list (regs #xD00 #xD01) isa.mme2:*mme2-past-params*) '((5 0) 1))
+(check "calls" *mx-macros* 5)
+;; a channel opens with a data RAM of 0
+(maxwell-reset)
+(check "reset" (list (mx-mme2-dram +ch+ 4) (mx-mme2-dram +ch+ 5) isa.mme2:*mme2-past-params*) '(0 0 0))

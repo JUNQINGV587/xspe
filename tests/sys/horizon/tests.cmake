@@ -251,7 +251,7 @@ set(hz_area_ounce ${XSPE_LISP})
 set(XSPE_HORIZON_PARAMS ${PROJECT_SOURCE_DIR}/src/sys/horizon/params.lisp)
 set(XSPE_LISP)
 include(${PROJECT_SOURCE_DIR}/src/sys/horizon/kernel/files.cmake)
-set(hz_kernel_ounce ${XSPE_MME} ${XSPE_MAXWELL_GA10F} ${XSPE_LISP})
+set(hz_kernel_ounce ${XSPE_MME2} ${XSPE_MAXWELL_GA10F} ${XSPE_LISP})
 set(XSPE_LISP ${XSPE_LISP_SAVED})
 xspe_eval_test(horizon_nvdrv_ounce ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_ounce} ${hz_kernel_ounce}
     ${hz_t}/ipcmsg.lisp ${hz_t}/svcmsg.lisp ${hz_t}/nvounce.lisp)

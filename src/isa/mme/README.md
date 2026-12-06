@@ -6,8 +6,10 @@ programs that a channel uploads into the engine's macro memory, and that a
 method call of 0xE00 and up starts. A macro reads its parameters from the
 call's data words and sends method calls back to the 3D engine. This is
 the unit as an ISA of its own, a guest of the Switch (`XSPE_GUESTS a64
-sm53 mme maxwell`). `src/isa/maxwell` (`m3d.lisp`) gives it its code, its
-parameters and the engine's registers, through four hooks.
+sm53 mme maxwell`). `src/isa/maxwell` (`m3d.lisp` and `macro-mme.lisp`,
+the model gm20b's `:macro`) gives it its code, its parameters and the
+engine's registers, through four hooks. The Switch 2's GPU has another
+unit (`src/isa/mme2`).
 
 | File | Contents |
 |---|---|

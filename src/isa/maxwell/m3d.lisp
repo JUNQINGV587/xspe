@@ -21,10 +21,7 @@
 ;;;;   * the macro calls, methods 0xE00 to 0xFFF: an even method starts a
 ;;;;     call of macro (method - 0xE00) / 2, and each word up to the last
 ;;;;     of its command header's data is a parameter; the call runs at the
-;;;;     last (src/isa/mme). A macro's send goes to this engine as a method
-;;;;     call (a send to 0xE00 or above only sets that register, as
-;;;;     Ryujinx's interpreter does: no call starts inside a call); a
-;;;;     macro's read reads this engine's register
+;;;;     last, on the model's macro unit (macro-mme.lisp, macro-mme2.lisp)
 ;;;;   * the shadow RAM (0x49, its mode in bits 1:0): with mode 0 or 1 a
 ;;;;     write of a register from 0x80 up also goes to the shadow RAM, with
 ;;;;     mode 2 it does not, with mode 3 the shadow RAM's value replaces the
@@ -53,45 +50,14 @@
 
 (in-package :isa.maxwell)
 
-;;; ---- the macro unit, and what a macro reaches -------------------------------------------------------------------
+;;; ---- the macro calls --------------------------------------------------------------------------------------------
+;;;
+;;; The model's macro unit (its :macro, model/<name>.lisp) runs a call: macro-mme.lisp (the GM20B's, src/isa/mme)
+;;; or macro-mme2.lisp (the GA10F's, src/isa/mme2) defines MX-MACRO-RUN, MX-MACRO-CHANNEL-RESET and
+;;; MX-MACRO-COUNTS-RESET. This file collects a call's parameters, the same for both.
 
-(declaim (type mme *mx-mme*) (type (unsigned-byte 32) *mx-mme-ch* *mx-mme-next* *mx-mme-n*)
-         (type (unsigned-byte 64) *mx-macros*))
-(defparameter *mx-mme* (make-mme))      ; the unit: one call runs at a time
-(defparameter *mx-mme-ch* 0)            ; the channel of the call that runs
-(defparameter *mx-mme-next* 0)          ; its next parameter
-(defparameter *mx-mme-n* 0)             ; its parameters
+(declaim (type (unsigned-byte 64) *mx-macros*))
 (defparameter *mx-macros* 0)            ; the calls run
-
-(defun mme-fetch (pc)
-  (declare (type (unsigned-byte 32) pc))
-  (mx-mme-code *mx-mme-ch* pc))
-
-(defun mme-param ()
-  (if (< *mx-mme-next* *mx-mme-n*)
-      (prog1 (mx-mme-param *mx-mme-ch* *mx-mme-next*) (setq *mx-mme-next* (+ *mx-mme-next* 1)))
-      0))
-
-(defun mme-send (method value)
-  (declare (type (unsigned-byte 32) method value))
-  (let ((m (logand method #xFFF)))
-    (declare (type (unsigned-byte 32) m))
-    (if (>= m (mxr :3d call-mme-macro))
-        (setf (mx-r3d *mx-mme-ch* m) value)
-        (mx-3d-method *mx-mme-ch* m value 1)))
-  nil)
-
-(defun mme-read (method)
-  (declare (type (unsigned-byte 32) method))
-  (mx-r3d *mx-mme-ch* (logand method #xFFF)))
-
-(defun mx-macro-run (ch index n)
-  "macro INDEX of channel CH over its N parameters"
-  (declare (type (unsigned-byte 32) ch index n))
-  (setq *mx-mme-ch* ch *mx-mme-next* 1 *mx-mme-n* n *mx-macros* (+ *mx-macros* 1))
-  (mme-start *mx-mme* (mx-mme-start ch index) (if (> n 0) (mx-mme-param ch 0) 0))
-  (mme-run *mx-mme*)
-  nil)
 
 ;;; ---- the methods ------------------------------------------------------------------------------------------------
 

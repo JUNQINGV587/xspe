@@ -1,0 +1,12 @@
+ok multi-param: (2581 3048 3048 2581)
+ok calls: 1
+ok dma-read: (1000 1001 171 4)
+ok dram: (171 1001 0)
+ok fifoed: ((1000 1001) 0)
+maxwell: a macro sends to a method past 0xFFF: the send is dropped
+ok past-0xFFF: (17 1)
+maxwell: a macro reads a parameter past its call's last: it reads 0
+ok past-param: ((5 0) 1)
+ok calls: 5
+ok reset: (0 0 0)
+[exit 0]

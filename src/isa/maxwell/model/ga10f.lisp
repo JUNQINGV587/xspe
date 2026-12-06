@@ -36,15 +36,19 @@
 ;;;; buffer), the description reads the Ampere method that the header has in
 ;;;; its place (draw.lisp, compute.lisp).
 ;;;;
+;;;; The 3D engine's macros run on the Turing macro unit (:macro :mme2,
+;;;; macro-mme2.lisp on src/isa/mme2): the game uploads Turing macros with
+;;;; methods 0x45 to 0x48 ([SCARLETNX] docs/platforms/nx/ounce.md, "The GPU
+;;;; path").
+;;;;
 ;;;; Not here yet (later steps of the plan): the T239's GOB (gob.lisp is the
 ;;;; GM20B's), the Ampere GMMU's entries (mmu.lisp's fine form is the
-;;;; GM20B's), the Turing macro unit (the 3D engine's macros run on the
-;;;; GM20B's, src/isa/mme), SM86 programs.
+;;;; GM20B's), SM86 programs.
 
 (in-package :isa.maxwell)
 
 (defmodel ga10f :family maxwell :isa maxwell :role :gpu
   :doc "the Switch 2's GPU (T239, GA10F): Ampere classes, QMD 3.0"
-  :methods :ga10f :qmd :qmd3
+  :methods :ga10f :qmd :qmd3 :macro :mme2
   :gpfifo-class #xC76F
   :features (:pcas2 :tsg :guest-va))

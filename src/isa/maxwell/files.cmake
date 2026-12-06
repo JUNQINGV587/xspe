@@ -14,8 +14,10 @@
 # XSPE_MAXWELL_MODEL: the GPU model the build loads (model/<name>.lisp, a core
 # defmodel): gm20b (the Switch's, the default) or ga10f (the Switch 2's
 # Ampere; src/sys/ounce/machine.cmake sets it). The model names its class
-# tables (:methods, gen/<name>.lisp) and its compute launch descriptor (:qmd,
-# gen/<name>.lisp); the other files are every model's. XSPE_MAXWELL_GM20B
+# tables (:methods, gen/<name>.lisp), its compute launch descriptor (:qmd,
+# gen/<name>.lisp) and the 3D engine's macro unit (:macro, macro-<name>.lisp:
+# mme, the GM20B's on src/isa/mme, or mme2, the GA10F's on src/isa/mme2; the
+# build loads that ISA before this one); the other files are every model's. XSPE_MAXWELL_GM20B
 # and XSPE_MAXWELL_GA10F are each model's files, whatever the build loads: a
 # test names the model it is written for.
 file(GLOB xspe_maxwell_models RELATIVE ${CMAKE_CURRENT_LIST_DIR}/model ${CMAKE_CURRENT_LIST_DIR}/model/*.lisp)
@@ -27,13 +29,18 @@ if(NOT XSPE_MAXWELL_MODEL IN_LIST xspe_maxwell_models)
 endif()
 foreach(m ${xspe_maxwell_models})
     # the model's tables: its :methods and :qmd (gen/<name>.lisp)
-    foreach(p methods qmd)
+    foreach(p methods qmd macro)
         file(STRINGS ${CMAKE_CURRENT_LIST_DIR}/model/${m}.lisp xspe_mx_${p} REGEX ":${p} :[a-z0-9]+")
         # the first match (a table can have the key's name, :methods :methods)
         string(REGEX MATCH ":${p} :[a-z0-9]+" xspe_mx_${p} "${xspe_mx_${p}}")
         string(REPLACE ":${p} :" "" xspe_mx_${p} "${xspe_mx_${p}}")
-        if(NOT EXISTS ${CMAKE_CURRENT_LIST_DIR}/gen/${xspe_mx_${p}}.lisp)
-            message(FATAL_ERROR "the Maxwell model ${m} names :${p} gen/${xspe_mx_${p}}.lisp, which is not there")
+        if(p STREQUAL "macro")
+            set(f macro-${xspe_mx_${p}}.lisp)
+        else()
+            set(f gen/${xspe_mx_${p}}.lisp)
+        endif()
+        if(NOT xspe_mx_${p} OR NOT EXISTS ${CMAKE_CURRENT_LIST_DIR}/${f})
+            message(FATAL_ERROR "the Maxwell model ${m} names :${p} ${f}, which is not there")
         endif()
     endforeach()
     string(TOUPPER ${m} M)
@@ -59,6 +66,7 @@ foreach(m ${xspe_maxwell_models})
         ${CMAKE_CURRENT_LIST_DIR}/fmtgfx.lisp
         ${CMAKE_CURRENT_LIST_DIR}/upload.lisp
         ${CMAKE_CURRENT_LIST_DIR}/m3d.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/macro-${xspe_mx_macro}.lisp
         ${CMAKE_CURRENT_LIST_DIR}/cbuf.lisp
         ${CMAKE_CURRENT_LIST_DIR}/draw.lisp
         ${CMAKE_CURRENT_LIST_DIR}/tex.lisp
@@ -69,4 +77,11 @@ foreach(m ${xspe_maxwell_models})
         ${CMAKE_CURRENT_LIST_DIR}/dispatch.lisp)
 endforeach()
 string(TOUPPER ${XSPE_MAXWELL_MODEL} M)
+# the model's macro unit is an ISA of its own, which the machine loads before this one
+file(STRINGS ${CMAKE_CURRENT_LIST_DIR}/model/${XSPE_MAXWELL_MODEL}.lisp xspe_mx_macro REGEX ":macro :[a-z0-9]+")
+string(REGEX REPLACE ".*:macro :([a-z0-9]+).*" "\\1" xspe_mx_macro "${xspe_mx_macro}")
+if("maxwell" IN_LIST XSPE_GUESTS AND NOT xspe_mx_macro IN_LIST XSPE_GUESTS)
+    message(FATAL_ERROR "the Maxwell model ${XSPE_MAXWELL_MODEL} runs its macros on src/isa/${xspe_mx_macro}: "
+        "XSPE_GUESTS (${XSPE_GUESTS}) must have ${xspe_mx_macro} before maxwell")
+endif()
 list(APPEND XSPE_LISP ${XSPE_MAXWELL_${M}})

@@ -15,11 +15,14 @@
 ;;;; It has none of ga10f's features (model/ga10f.lisp): no SEND_SIGNALING_PCAS2_B,
 ;;;; no TSG device, and the GPU addresses of nvdrv's allocator start at
 ;;;; Eden's split.
+;;;;
+;;;; Its 3D engine's macros run on the Switch's macro unit (:macro :mme,
+;;;; macro-mme.lisp on src/isa/mme).
 
 (in-package :isa.maxwell)
 
 (defmodel gm20b :family maxwell :isa maxwell :role :gpu
   :doc "the Switch's GPU (Tegra X1, GM20B): Maxwell classes, QMD 1.7"
-  :methods :methods :qmd :qmd
+  :methods :methods :qmd :qmd :macro :mme
   :gpfifo-class #xB06F
   :features ())

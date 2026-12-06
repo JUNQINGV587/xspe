@@ -413,7 +413,8 @@
 (defun mx-counts-reset ()
   "the engines' counts as at power on (maxwell-reset)"
   (dotimes (k 20480) (setf (aref *mx-said-method* k) 0))
-  (setq *mx-past* 0 *mx-noclass* 0 *mx-refused* 0 *mme-illegal* 0 *mme-alu-zero* 0 *mme-cut* 0)
+  (setq *mx-past* 0 *mx-noclass* 0 *mx-refused* 0)
+  (mx-macro-counts-reset)               ; the model's macro unit (macro-<unit>.lisp)
   nil)
 
 ;;; ---- the dispatch of a class ------------------------------------------------------------------------------------

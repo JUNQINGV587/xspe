@@ -2,7 +2,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (defpackage :isa.maxwell
-  (:use :cl :core :lib :isa.mme)
+  (:use :cl :core :lib)
   (:export
     ;; the host interface (host.lisp)
     #:gpfifo-addr #:gpfifo-size #:gpfifo-sync #:pb-header #:pb-header-method #:pb-header-subchannel

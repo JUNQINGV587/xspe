@@ -70,7 +70,12 @@ if(XSPE_REGEN AND XSPE_SCARLETNX_DIR)
 endif()
 # the GA10F's compute launch (compute.lisp, model/ga10f.lisp, gen/qmd3.lisp): the model's classes, a QMD 3.0 with
 # the values of maxwell_launch's, SEND_SIGNALING_PCAS2_B's SCHEDULE, the dependence counter down and up
-xspe_eval_test(maxwell_qmd3 ${XSPE_CORE} ${XSPE_LIB} ${XSPE_MME} ${XSPE_MAXWELL_GA10F} ${maxwell_t}/qmd3.lisp)
+xspe_eval_test(maxwell_qmd3 ${XSPE_CORE} ${XSPE_LIB} ${XSPE_MME2} ${XSPE_MAXWELL_GA10F} ${maxwell_t}/qmd3.lisp)
+# the GA10F's 3D engine with the Turing macro unit (macro-mme2.lisp, src/isa/mme2): the upload, the calls, the
+# data RAM and its DMA methods, the barrier of MME_DMA_READ_FIFOED, the sends past 0xFFF and the parameters past the
+# last, each result worked out by hand (Mesa's state simulator's rules, [MESAMME])
+xspe_eval_test(maxwell_macro2 ${XSPE_CORE} ${XSPE_LIB} ${XSPE_MME2} ${XSPE_MAXWELL_GA10F}
+    ${PROJECT_SOURCE_DIR}/tests/isa/mme2/asm.lisp ${maxwell_t}/macro2.lisp)
 # the compute launch (compute.lisp, gen/qmd.lisp): a QMD and the registers, the launch as an event; cxref.c runs
 # ScarletNX's mx_dispatch_state on the same words (with a checkout), which must give the lines of maxwell_launch.out
 # before "kit:"
