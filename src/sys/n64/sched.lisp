@@ -8,8 +8,10 @@
 ;;;; stalls). A device that does something at a time of its own (the VI's
 ;;;; next line, the end of a PI or SI DMA, a cartridge bus write going out,
 ;;;; the AI's buffer running out) keeps one slot: the cycle of its next
-;;;; event, or none. *NEXT-EVENT* is the earliest; the run loop (loop.lisp)
-;;;; runs every event due once the CPU has reached it, each with *NOW* at
+;;;; event, or none (src/lib/sched.lisp's slots, which the PS1 and the
+;;;; GameCube share). *NEXT-EVENT* is the earliest; RUN-EVENTS runs every
+;;;; event due once the CPU has reached it (RUN-EVENT, loop.lisp, dispatches
+;;;; it), each with *NOW* at
 ;;;; its own deadline (so that events that arm themselves again do not
 ;;;; drift when the CPU overshoots), then *NOW* back where the CPU is.
 ;;;; COP0's Count and Compare are the CPU's own (vr4300-count, src/isa/mips),
@@ -34,10 +36,8 @@
 (defvar *rsp* (make-mips))
 (defvar *rdp* (make-rdp))
 
-(declaim (type u64 *now* *next-event* *insns* *frames* *frame-limit* *insn-limit*)
+(declaim (type u64 *insns* *frames* *frame-limit* *insn-limit*)
          (type u32 *cpi*) (type u8 *n64-stop*))
-(defparameter *now* 0)
-(defparameter *next-event* #xFFFFFFFFFFFFFFFF)
 (defparameter *cpi* 1)                 ; PClock cycles an instruction
 (defparameter *insns* 0)
 (defparameter *frames* 0)              ; vertical periods the VI completed
@@ -53,31 +53,4 @@
 (defconstant ev-si-dma 3)               ; an SI DMA completed
 (defconstant ev-ai-buffer 4)            ; the AI finished playing its buffer
 (defconstant ev-sp-task 5)              ; an RSP task done in HLE ends (src/sys/n64/gfx)
-(defconstant ev-count 6)
-(defconstant ev-never #xFFFFFFFFFFFFFFFF)
-
-(declaim (type (simple-array (unsigned-byte 64) (6)) *ev-at*))
-(defparameter *ev-at* (make-array 6 :element-type '(unsigned-byte 64) :initial-element #xFFFFFFFFFFFFFFFF))
-
-(defun sched-recompute ()
-  (let ((m ev-never))
-    (declare (type u64 m))
-    (dotimes (i ev-count) (setq m (min m (aref *ev-at* i))))
-    (setq *next-event* m))
-  nil)
-
-(defun sched-in (slot cycles)
-  "event SLOT CYCLES from now"
-  (declare (type u8 slot) (type u64 cycles))
-  (setf (aref *ev-at* slot) (+ *now* cycles))
-  (sched-recompute))
-
-(defun sched-cancel (slot)
-  (declare (type u8 slot))
-  (setf (aref *ev-at* slot) ev-never)
-  (sched-recompute))
-
-(defun sched-reset ()
-  (dotimes (i ev-count) (setf (aref *ev-at* i) ev-never))
-  (setq *next-event* ev-never)
-  nil)
+(define-event-slots ev-count 6 run-event)

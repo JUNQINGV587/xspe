@@ -37,24 +37,6 @@
     (t (rsp-hle-finish)))
   nil)
 
-(defun run-events ()
-  "every event due at *NOW*, in deadline order, each with *NOW* at its deadline; then *NOW* back"
-  (let ((target *now*))
-    (declare (type u64 target))
-    (loop
-      (let ((slot 255) (at ev-never))
-        (declare (type u8 slot) (type u64 at))
-        (dotimes (i ev-count)
-          (when (and (<= (aref *ev-at* i) target) (< (aref *ev-at* i) at))
-            (setq at (aref *ev-at* i) slot i)))
-        (when (= slot 255) (return))
-        (setf (aref *ev-at* slot) ev-never)
-        (setq *now* at)
-        (run-event slot)))
-    (setq *now* target)
-    (sched-recompute))
-  nil)
-
 (defun n64-limits ()
   (when (or (and (/= *frame-limit* 0) (>= *frames* *frame-limit*))
             (and (/= *insn-limit* 0) (>= *insns* *insn-limit*)))

@@ -1,4 +1,4 @@
-;;;; package.lisp - the LIB package: file formats and codecs any machine may use.
+;;;; package.lisp - the LIB package: file formats, codecs and the pieces any machine may use.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (defpackage :lib
@@ -10,6 +10,8 @@
     #:stage-base #:stage-size #:*stage-top* #:stage-reset #:stage-alloc
     #:cstr-len #:guest-zero #:guest-move #:le16 #:le32 #:bytes= #:put-literal #:upcase8
     #:bytes-equal-ci #:put-table
+    ;; a machine's event slots (sched.lisp), its picture's hash and show (picture.lisp)
+    #:define-event-slots #:define-picture-hash #:define-picture-show #:picture-frame-end
     ;; structs in guest memory (gstruct.lisp)
     #:define-guest-struct #:guest-sizeof #:guest-offset #:guest-ref #:guest-set
     ;; host files, the console, the command line (hosts.lisp)

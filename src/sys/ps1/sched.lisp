@@ -83,29 +83,8 @@
 (defconstant ev-sio 6)
 (defconstant ev-spu 7)
 (defconstant ev-irq 8)                  ; a rise's latency ends (IRQ-RAISE)
-(defconstant ev-count 9)
-(defconstant ev-never #xFFFFFFFFFFFFFFFF)
-
-(declaim (type (simple-array (unsigned-byte 64) (9)) *ev-at*))
-(defparameter *ev-at* (make-array 9 :element-type '(unsigned-byte 64) :initial-element #xFFFFFFFFFFFFFFFF))
-
-(defun sched-recompute ()
-  (let ((m ev-never))
-    (declare (type u64 m))
-    (dotimes (i ev-count) (setq m (min m (aref *ev-at* i))))
-    (setq *next-event* m))
-  nil)
-
-(defun sched-at (slot at)
-  "event SLOT at cycle AT (EV-NEVER: none)"
-  (declare (type u8 slot) (type u64 at))
-  (setf (aref *ev-at* slot) at)
-  (if (< at *next-event*) (setq *next-event* at) (sched-recompute))
-  nil)
-
-(defun sched-in (slot cycles)
-  (declare (type u8 slot) (type u64 cycles))
-  (sched-at slot (+ *now* cycles)))
+;; the slots (src/lib/sched.lisp, as the N64's and the GameCube's)
+(define-event-slots ev-count 9)
 
 ;;; ---- interrupt latency ---------------------------------------------------------------------
 

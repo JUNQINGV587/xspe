@@ -636,3 +636,21 @@
   (host-write-string ".")
   (host-write-udec (floor (mod x 100) 10))
   (host-write-udec (mod x 10)))
+
+(defun say-run-times (virtual real frames insns)
+  "the summary's line of times: the machine's VIRTUAL and the REAL microseconds the run took, the FRAMES a second
+   in each, and the INSNS a real microsecond (millions a second)"
+  (declare (type u64 virtual real frames insns))
+  (host-write-string "run: virtual ")
+  (say-hundredths (ratio100 virtual 1000000))
+  (host-write-string " s, real ")
+  (say-hundredths (ratio100 real 1000000))
+  (host-write-string " s; fps emulated ")
+  (say-hundredths (ratio100 (* frames 1000000) virtual))
+  (host-write-string ", real ")
+  (say-hundredths (ratio100 (* frames 1000000) real))
+  (host-write-string "; ")
+  (host-write-udec (if (= real 0) 0 (floor insns real)))
+  (host-write-string " M instructions/s")
+  (host-newline)
+  nil)

@@ -69,14 +69,8 @@
                (logior (ash (logior (ash r 3) (ash r -2)) 24) (ash (logior (ash g 3) (ash g -2)) 16)
                        (ash (logior (ash b 3) (ash b -2)) 8) #xFF))))))
 
-(defun n64-frame-hash ()
-  "a 64-bit FNV-1a hash of the picture's pixels"
-  (let* ((s (vi-picture-size)) (w (logand s #xFFFF)) (h (ash s -16)) (hash #xCBF29CE484222325))
-    (declare (type u64 hash))
-    (dotimes (y h)
-      (dotimes (x w)
-        (setq hash (wrap 64 (* (logxor hash (vi-pixel x y)) #x100000001B3)))))
-    hash))
+;; a 64-bit FNV-1a hash of the picture's pixels (src/lib/picture.lisp)
+(define-picture-hash n64-frame-hash (vi-picture-size) (x y) (vi-pixel x y))
 
 ;; the binary defines it again (show.lisp): no direct calls
 (declaim (notinline n64-show n64-show-close))
@@ -92,12 +86,7 @@
   (pad-update)
   (n64-saves-flush)
   (rdp-flush *rdp*)                     ; what the RDP still holds, drawn before the VI reads it
-  (when (= (mod *frames* *present-every*) 0)
-    (n64-show))
-  (when (and (/= *hash-every* 0) (= (mod *frames* *hash-every*) 0))
-    (let ((s (vi-picture-size)))
-      (say 0 "frame " (udec *frames*) " hash " (hex (n64-frame-hash) 16) " size "
-           (udec (logand s #xFFFF)) "x" (udec (ash s -16)))))
+  (picture-frame-end *frames* *present-every* n64-show *hash-every* n64-frame-hash (vi-picture-size))
   nil)
 
 (defun put-dec4 (ea v)

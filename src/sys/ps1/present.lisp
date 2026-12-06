@@ -33,14 +33,8 @@
         (when (> (+ x w) 1024) (setq w (- 1024 x))))
     (+ w (* 65536 h))))
 
-(defun ps1-frame-hash ()
-  "a 64-bit FNV-1a hash of the displayed picture's RGB"
-  (let* ((s (display-size)) (w (logand s #xFFFF)) (h (ash s -16)) (hash #xCBF29CE484222325))
-    (declare (type u64 hash))
-    (dotimes (y h)
-      (dotimes (x w)
-        (setq hash (wrap 64 (* (logxor hash (display-rgb *gpu* x y)) #x100000001B3)))))
-    hash))
+;; a 64-bit FNV-1a hash of the displayed picture's RGB (src/lib/picture.lisp)
+(define-picture-hash ps1-frame-hash (display-size) (x y) (display-rgb *gpu* x y))
 
 (defun ps1-vblank ()
   "a frame: shown, hashed when asked"
