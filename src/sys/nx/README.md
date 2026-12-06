@@ -125,9 +125,13 @@ pcv's DIV; the closed loop locked in one sample; the monitor's NEW
 flag, which pcv polls; the I2C status; no voltage sent).
 Boot stops where pcv then puts PLLX in IDDQ and reads
 PLLX_HW_CTRL_CFG (CAR 548h) as 0: pcv asks for fatal:u at once (fatal
-is not up yet, so pcv waits for ever). What pcv expects in 548h is not
-known: no source describes the register's bits but SWCTRL (bit 0), and
-no value is guessed. With
+is not up yet, so pcv waits for ever). What pcv expects in 548h is
+refused for now; the reason: no public source gives the register's
+bits. Linux v6.12 clk-tegra210.c names only SWCTRL (bit 0) and does not
+use it; [COREBOOT210] and FreeBSD name only
+the register; the T210 TRM is behind NVIDIA's developer login; pcv is
+not disassembled (the maintainer does not allow it). No value is
+guessed. With
 `--log 2` each I2C transfer is said (`i2c:` lines), with `--log 3` each
 device access of a core at EL0. The end of a
 run says each core's pc, EL,

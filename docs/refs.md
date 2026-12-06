@@ -2002,6 +2002,12 @@ code is never translated or copied. Cite the file and the commit.
   The MAX77620 datasheet (Maxim, now Analog Devices) is not read: its
   pages refuse automated clients.
 
+- **[COREBOOT210]** coreboot, tag 4.11,
+  src/soc/nvidia/tegra210/include/soc/clk_rst.h and clst_clk.h
+  (GPL-2.0), https://github.com/coreboot/coreboot/tree/4.11, read
+  2026-12-06 for facts only: CAR's PLLX_HW_CTRL_CFG at 548h, with no
+  bits named. Used by src/sys/nx/README.md (the pcv stop).
+
 - **[LINUXDFLL]** The Linux kernel, tag v6.12,
   drivers/clk/tegra/clk-dfll.c (GPL-2.0),
   https://github.com/torvalds/linux/blob/v6.12/drivers/clk/tegra/clk-dfll.c,

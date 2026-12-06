@@ -50,7 +50,8 @@
 ;;;;     (the reason: it is behind NVIDIA's developer login), and Linux,
 ;;;;     Atmosphère and Hekate only write them; PLLU_BASE
 ;;;;     (C0h) and UTMIP_PLL_CFG0 (480h) start as the boot ROM's USB leaves
-;;;;     them (SOC-RESET);
+;;;;     them (SOC-RESET; the maintainer chose this state at reset,
+;;;;     *(unverified)*);
 ;;;;   * APB_MISC: GP_HIDREV (804h) gives the chip, 21h, major revision 1
 ;;;;     (the T210; 2 is the T210B01);
 ;;;;   * FUSE: SKU_INFO (110h) 83h, the Switch's ODIN; RESERVED_ODM4 (1D8h)
