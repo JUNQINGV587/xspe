@@ -653,6 +653,12 @@
              (cond ((null b) (acons pattern subject bindings))
                    ((equal (cdr b) subject) bindings)
                    (t :fail))))
+          ;; (sext w v) reads v modulo 2^w: a sum, difference or product in its place is that word (the
+          ;; normalisation removes its wrap there), so v is it wrapped
+          ((and (consp pattern) (eq (car pattern) 'sext) (= (length pattern) 3) (integerp (second pattern))
+                (member (third pattern) vars) (consp subject) (eq (car subject) 'sext) (eql (second subject) (second pattern))
+                (consp (third subject)) (member (car (third subject)) '(+ - *)))
+           (unify (third pattern) `(wrap ,(second pattern) ,(third subject)) vars bindings))
           (t
            (let ((r (cond ((and (consp pattern) (consp subject))
                            (if (/= (length pattern) (length subject))
