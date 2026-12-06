@@ -160,6 +160,8 @@
   ;;   :memory        (:order o :read r :write w :address-width n): the host's
   ;;                  accesses to guest memory, (r n a) and (w n a v), in byte
   ;;                  order O, at addresses of N bits (HOST-MEMORY-MODEL)
+  ;;   :write-kind    (target) -> the cover's kind of a write to TARGET
+  ;;                  (WRITE-KIND); absent: the kind from the target's form
   ;;   :emitter       what writes a plan as host code (x86: the recompiler's
   ;;                  GEN-EMITTER; SPIR-V: one SSA step's instruction)
   ;;

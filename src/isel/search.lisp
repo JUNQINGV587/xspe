@@ -68,10 +68,13 @@
                     variants)))))))
 
   (defun write-kind (target)
-    "the cover's kind of a write to TARGET: :effect for memory, :fpr for a
+    "the cover's kind of a write to TARGET: the host table's :write-kind's
+     (SPIR-V's view, spv.lisp), else :effect for memory, :fpr for a
      register of the guest's :fpr file (host.lisp), :v128 for a 128-bit
      target (when *PROVE-ISA* or the target declares width 128), else :i64"
-    (cond ((member (car target) '(:store :sstore)) :effect)
+    (cond ((and *isel-host* (host-entry *isel-host* :write-kind nil))
+           (funcall (host-entry *isel-host* :write-kind) target))
+          ((member (car target) '(:store :sstore)) :effect)
           ((and (eq (car target) :rf) *prove-isa* (eq (second target) (fpr-file-name *prove-isa*))) :fpr)
           ((and (eq (car target) :slot) (eql (third target) 128)) :v128)
           ((and *prove-isa* (eql (target-width *prove-isa* target) 128)) :v128)
