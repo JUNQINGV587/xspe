@@ -43,10 +43,12 @@ cmake --build build-nx && ctest --test-dir build-nx -R 'horizon_|kit_nx_|a64' --
 ```
 
 - A build reads the committed tables and needs no ScarletNX tree. `XSPE_REGEN` with `XSPE_SCARLETNX_DIR` adds the
-  `*_gen` targets that rewrite them and the `*_regen` tests that check them; commit what they write.
-- A new generated table follows `cmake/horizon.cmake`: a generator in `tools/<x>gen/` (C99), its output committed under
-  the area's `gen/`, a `*_gen` target that rewrites it and a `*_regen` test (`tests/regenfile.cmake`) that checks it,
-  both only with `XSPE_REGEN`, and a test that loads the output.
+  `*_gen` targets that rewrite them and the `*_regen` tests that check them. Commit what they write.
+- A new generated table follows `cmake/horizon.cmake`. It has these parts:
+  - A generator in `tools/<x>gen/` (C99), and its output in git under the area's `gen/`.
+  - A `*_gen` target that rewrites the output, and a `*_regen` test (`tests/regenfile.cmake`) that checks it. Both
+    are there only with `XSPE_REGEN`.
+  - A test that loads the output.
 - A generator that ports ScarletNX code keeps its copyright lines and says where it came from. `tools/svcgen/svcgen.c`
   is the example. It carries the ported parts of Eden's `tools/svc_generator.py`, with their licenses.
 - The SVC handlers read the registers of each argument from the table. No handler names a register by hand.

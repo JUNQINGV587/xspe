@@ -34,8 +34,8 @@ cmake -S . -B build-nx -G Ninja -DXSPE_MACHINE=nx
 | --- | --- | --- |
 | `XSPE_MACHINE` | `ps3` | `src/sys/<machine>/machine.cmake`: `ps1`, `ps2`, `ps3`, `ps4`, `ps5`, `nx` |
 | `XSPE_HOST` | `x86` | the CPU host ISA, `src/isa/<host>` |
-| `XSPE_GPU` | `vk` | the GPU host: `vk` (Vulkan, SPIR-V) or `voodoo` (a 3dfx Voodoo2: the card through PCI, or the reference Voodoo in memory without one; ps1, n64, nds) |
-| `XSPE_VOODOO_HYBRID` | `ON` | with `XSPE_GPU=voodoo`: HYBRID, the card and the CPU by cost; `OFF` FULL, the card only, the rest refused and counted |
+| `XSPE_GPU` | `vk` | the GPU host: `vk` (Vulkan, SPIR-V) or `voodoo` (a 3dfx Voodoo2 through PCI, or the reference Voodoo in memory). Only the PS1, the N64 and the NDS use `voodoo` |
+| `XSPE_VOODOO_HYBRID` | `ON` | with `XSPE_GPU=voodoo`: `ON` is HYBRID, the card and the CPU by cost. `OFF` is FULL: the card only, and the kit refuses and counts the rest |
 | `XSPE_MODE` | the first of `XSPE_MACHINE_MODES` | `hle` or `lle`. The PS1, PS2 and PS3 have only `hle` |
 | `XSPE_PPC_MODEL` | `cell` | the PowerPC model, `src/isa/ppc/model/<model>.lisp` |
 | `XSPE_COST_CPU`, `XSPE_COST_GPU` | `auto` | the cost models (`docs/cost.md`, `cmake/costauto.cmake`) |
@@ -83,8 +83,8 @@ areas.
 
 - `cpmfile.json` pins each input with its version and hash. `cmake/cpmutil` fetches it only with `-DXSPE_REGEN=ON`.
 - `CPM_SOURCE_CACHE` can point at a cache that you already have.
-- Tables made from another project's sources (ScarletNX's SVCs, NIDs and IPC files) are committed. A build reads them;
-  only `-DXSPE_REGEN=ON` with `XSPE_SCARLETNX_DIR` makes them again (`cmake/horizon.cmake`, `cmake/vita.cmake`).
+- Git keeps the tables that tools make from another project's sources (ScarletNX's SVCs, NIDs and IPC files). A build
+  reads them. Only `-DXSPE_REGEN=ON` with `XSPE_SCARLETNX_DIR` makes them again (`cmake/horizon.cmake`, `cmake/vita.cmake`).
   What depends on the build machine (the Vulkan limits, the host CPU, the isel plans) stays in `<build>/gen/`.
 - Do not add a dependency for a small decoder. Write it in Lisp. Put a large library behind a `defhost`, and record
   the decision in `docs/design.md`.

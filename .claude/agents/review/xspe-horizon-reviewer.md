@@ -40,8 +40,8 @@ You are a reviewer of Horizon emulation for xspe. You audit the Switch machine a
 ## Area checks
 
 - Read `src/sys/horizon/README.md`, `src/sys/nx/README.md` and `docs/a64-from-sail.md` first.
-- The SVC table comes from ScarletNX's `hos.svc` through `tools/svcgen` and is committed (`src/sys/horizon/gen/svc.lisp`).
-  A build reads it; only `-DXSPE_REGEN=ON` with `XSPE_SCARLETNX_DIR` makes it again (`docs/design.md`, "Tables of
+- `tools/svcgen` makes the SVC table from ScarletNX's `hos.svc`, and git keeps it (`src/sys/horizon/gen/svc.lisp`).
+  A build reads it. Only `-DXSPE_REGEN=ON` with `XSPE_SCARLETNX_DIR` makes it again (`docs/design.md`, "Tables of
   another project"). A hand edit of it, or a build step that regenerates it without `XSPE_REGEN`, is a finding.
 - A port from [SCARLETNX] (GPL-3.0-or-later) or [EDEN] (GPL-2.0-or-later) keeps the copyright lines and names
   the source. ScarletNX is C, so a port is a new description in Lisp in the normalized vocabulary.
