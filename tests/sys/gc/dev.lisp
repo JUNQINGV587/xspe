@@ -146,6 +146,8 @@
 (w16 #x0C00500A 0)
 (format t "; mail ~4,'0X ~4,'0X, then ~4,'0X~%" (r16 #x0C005004) (r16 #x0C005006) (r16 #x0C005004))
 
+;; ARAM's mode register reads its ready bit (0) set after power on: 0001
+(format t "aram: mode ~4,'0X~%" (r16 #x0C005016))
 ;; ARAM: 64 bytes from MEM1 at 1000h to ARAM 400h and back to 2000h: the same bytes; the DMA busy
 ;; (bit 9) until its end, then ARINT (bit 5), with ARINTMASK the DSP's cause in PI
 (dotimes (i 16) (mem-write 32 (+ #x1000 (* 4 i)) (* #x01010101 (+ i 1))))

@@ -12,7 +12,9 @@
 ;;;;          (4), ARINT (5) and its mask (6), DSPINT (7) and its mask (8),
 ;;;;          the ARAM DMA busy (9), DSPInitCode (10), DSPInit (11); an
 ;;;;          interrupt bit written 1 is cleared
-;;;;   12, 16, 1A  ARAM's size, mode and refresh, kept as written
+;;;;   12, 16, 1A  ARAM's size, mode and refresh, kept as written; the mode's
+;;;;          bit 0 reads 1, the ARAM ready (libogc's aram.c waits for it before
+;;;;          its first DMA; no ARAM controller's start is described)
 ;;;;   20/22, 24/26, 28/2A  an ARAM DMA's main memory address, ARAM address
 ;;;;          and count (its bit 31 the direction, 1 from ARAM); the write
 ;;;;          of 2A starts it
@@ -130,7 +132,7 @@
     (#x04 (logior (if (= *dsp-mail-full* 1) #x8000 0) (logand (ash *dsp-mail* -16) #x7FFF)))
     (#x06 (setq *dsp-mail-full* 0) (logand *dsp-mail* #xFFFF))
     (#x0A (dsp-control-read))
-    (#x12 *ar-info*) (#x16 *ar-mode*) (#x1A *ar-refresh*)
+    (#x12 *ar-info*) (#x16 (logior *ar-mode* 1)) (#x1A *ar-refresh*)
     (#x20 (ash *ar-mm* -16)) (#x22 (logand *ar-mm* #xFFFF))
     (#x24 (ash *ar-ar* -16)) (#x26 (logand *ar-ar* #xFFFF))
     (#x28 (ash *ar-cnt* -16)) (#x2A (logand *ar-cnt* #xFFFF))
