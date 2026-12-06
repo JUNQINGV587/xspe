@@ -38,3 +38,14 @@
       (format t "as written against on its path: ~D doubles, ~D differ~%" n bad))
     ;; outside a choice nothing is assumed
     (format t "the difference alone: ~(~S~)~%" (range-assume `(- 897 ,e)))))
+
+;; UNIFY's identities of a word read through a sign extension or a wrap: a constant in the range where
+;; (sext w v) or (wrap w v) changes nothing is v itself (out of range: no match), and (sext w v) against
+;; (sext w e) for a sum, difference or product binds v to e wrapped (the normalisation removes that wrap)
+(let ((*print-pretty* nil))
+  (format t "unify (sext 32 b) 0: ~S~%" (unify '(sext 32 b) 0 '(b) nil))
+  (format t "unify (sext 32 b) 2^31: ~S~%" (unify '(sext 32 b) (ash 1 31) '(b) nil))
+  (format t "unify (wrap 8 b) 255: ~S~%" (unify '(wrap 8 b) 255 '(b) nil))
+  (format t "unify (wrap 8 b) 256: ~S~%" (unify '(wrap 8 b) 256 '(b) nil))
+  (format t "unify (sext 32 a) (sext 32 (+ x y)): ~S~%" (unify '(sext 32 a) '(sext 32 (+ x y)) '(a) nil))
+  (format t "unify (sext 32 a) (sext 32 x): ~S~%" (unify '(sext 32 a) '(sext 32 x) '(a) nil)))

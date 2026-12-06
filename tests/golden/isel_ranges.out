@@ -20,4 +20,10 @@ on its path:
 the same again (no second wrap): T
 as written against on its path: 24576 doubles, 0 differ
 the difference alone: (- 897 (bit-field d 52 11))
+unify (sext 32 b) 0: ((B . 0))
+unify (sext 32 b) 2^31: :FAIL
+unify (wrap 8 b) 255: ((B . 255))
+unify (wrap 8 b) 256: :FAIL
+unify (sext 32 a) (sext 32 (+ x y)): ((A WRAP 32 (+ X Y)))
+unify (sext 32 a) (sext 32 x): ((A . X))
 [exit 0]
