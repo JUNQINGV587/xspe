@@ -22,24 +22,16 @@
   "run until a frame ends or a limit stops it"
   (let ((cpu *cpu*))
     (declare (type sm83 cpu))
-    (loop
-      (when (or (/= *gb-stop* 0) (/= *frame-done* 0)) (return))
-      (when (and (/= *insn-limit* 0) (>= *insns* *insn-limit*))
-        (setq *gb-stop* 1)
-        (return))
-      (gb-step cpu)
-      (when (/= (sm83-exc cpu) 0)
-        (say 0 "run: the SM83 stopped at " (hex (sm83-pc cpu) 4) ": an opcode the description refuses ("
-             (hex (gb-peek8 (sm83-pc cpu)) 2) ")")
-        (setq *gb-stop* 2)
-        (return)))
-    (when (/= *frame-done* 0)
-      (setq *frame-done* 0)
+    (run-until-frame-end (*gb-stop* *frame-done* *insns* *insn-limit* *frames* *frame-limit*)
+        (progn
+          (gb-step cpu)
+          (when (/= (sm83-exc cpu) 0)
+            (say 0 "run: the SM83 stopped at " (hex (sm83-pc cpu) 4) ": an opcode the description refuses ("
+                 (hex (gb-peek8 (sm83-pc cpu)) 2) ")")
+            (setq *gb-stop* 2)
+            (return)))
       (pad-set (logand (host-pad-state 0) #xFFFF))
       (when (and (= *stopped* 1) (/= (joyp-nibble) #x0F))
         (setq *stopped* 0)
         (setf (sm83-halt cpu) 0))
-      (cart-save))
-    (when (and (/= *frame-limit* 0) (>= *frames* *frame-limit*))
-      (setq *gb-stop* 1))
-    nil))
+      (cart-save))))

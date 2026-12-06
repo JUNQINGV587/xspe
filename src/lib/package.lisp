@@ -11,7 +11,7 @@
     #:path-name-start #:define-save-file #:cstr-len #:guest-zero #:guest-move #:le16 #:le32 #:bytes= #:put-literal #:upcase8
     #:bytes-equal-ci #:put-table
     ;; a machine's event slots (sched.lisp), its picture's hash and show (picture.lisp)
-    #:define-event-slots #:define-picture-hash #:define-picture-show #:picture-frame-end
+    #:define-event-slots #:run-until-frame-end #:define-picture-hash #:define-picture-show #:picture-frame-end
     ;; structs in guest memory (gstruct.lisp)
     #:define-guest-struct #:guest-sizeof #:guest-offset #:guest-ref #:guest-set
     ;; host files, the console, the command line (hosts.lisp)
