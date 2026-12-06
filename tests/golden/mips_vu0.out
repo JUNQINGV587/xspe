@@ -68,6 +68,16 @@ ctc2 I                             80000123
 cfc2.i I sign-extends              FFFFFFFF80000123
 ctc2 MAC is read-only              000000A0
 cfc2 R: 23 bits                    00000021
+ctc2 -1, cfc2 vi19                 00002E30
+ctc2 -1, cfc2 vi23                 00000000
+ctc2 -1, cfc2 vi24                 00000C0C
+ctc2 -1, cfc2 vi25                 00000000
+ctc2 -1, cfc2 vi27                 0000FFFF
+ctc2 -1, cfc2 vi28                 00000000
+ctc2 -1, cfc2 vi29                 00000000
+ctc2 -1, cfc2 vi31                 0000FFFF
+ctc2 FBRST #x0C0C: kept            00000C0C
+  VPU-STAT as it was               00000101
 sqc2 (aligned)                     0000803F
 lqc2                               3F800000 40000000 40400000 40800000
 vadd by the adder                  42546666 3F400000 7FFFFFFF 3F3FFFFF

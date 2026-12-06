@@ -24,8 +24,9 @@
 ;;;;    holds.
 ;;;;  - mips-vacc: ACC, lanes x y z w.
 ;;;;  - mips-cop2c, by CFC2 number: 0-15 vi0..vi15 (16 bits; vi0 reads 0),
-;;;;    16 Status, 17 MAC, 18 Clipping, 20 R, 21 I, 22 Q, 26 TPC, 27 CMSAR0,
-;;;;    28 FBRST, 29 VPU-STAT, 31 CMSAR1.
+;;;;;    16 Status, 17 MAC, 18 Clipping, 20 R, 21 I, 22 Q, 26 TPC, 27 CMSAR0,
+;;;;    28 FBRST, 29 VPU-STAT, 31 CMSAR1; 19, 23, 24, 25 as a console reads
+;;;;    them (CTC2, below).
 ;;;;  - VU0's data memory (4 KiB) is the EE's physical #x11004000 [EEUM]
 ;;;;    "Memory map"; VLQI, VSQI, VILWR ... address it by quadword (vi * 16,
 ;;;;    modulo 4 KiB) through the core's guest memory, little-endian, x at
@@ -379,23 +380,37 @@
 (defmips qmtc2.i (:asm "qmtc2.i" rt fs) (:doc "Move Quadword to VU0, Interlocked") (qmtc2-body))
 
 ;; CFC2: "rt <- sign_extend(the control register)"; R reads its 23 bits
-;; (PCSX2 CFC2); vi registers their 16 bits zero-extended
+;; (PCSX2 CFC2); vi registers their 16 bits zero-extended; register 19,
+;; reserved, reads #x2E30 whatever was written to it [PS2AUTOTESTS]
+;; (cpu/vu0_macro/transfer)
 (defmacro cfc2-body ()
   '(set-reg gpr rt (reg32 (cond ((= is 0) 0)
                             ((= is +vu-r+) (bit-field (vc2 +vu-r+) 0 23))
+                            ((= is 19) #x2E30)
                             (t (vc2 is))))))
 ;; CTC2: vi0, MAC, TPC, VPU-STAT are read-only; vi1-15 16 bits; Status
 ;; keeps its flags and takes the sticky bits 11..6; Clipping 24 bits; R as
-;; RINIT; FBRST keeps its bits 11, 10, 3, 2 (PCSX2 CTC2; the resets and
-;; CMSAR1's VU1 start are the machine's)
+;; RINIT; FBRST keeps its bits 11, 10, 3, 2, and its reset bits clear the
+;; byte of the unit they reset, VU0's (bit 1) bits 7..0 and VU1's (bit 9)
+;; bits 15..8, in FBRST and VPU-STAT (PCSX2 CTC2, vu0ResetRegs,
+;; vu1ResetRegs; the rest of a reset and CMSAR1's VU1 start are the
+;; machine's). A console after CTC2 of -1 [PS2AUTOTESTS]
+;; (cpu/vu0_macro/transfer) reads FBRST 0, as those resets leave it, the
+;; reserved 19, 23 and 25 as before (#x2E30, 0, 0), the reserved 24 #x0C0C
+;; (FBRST's kept bits, with no reset: no source says why), CMSAR0 and
+;; CMSAR1 #xFFFF (16 bits).
 (defmacro ctc2-body ()
   '(let ((v (wrap 32 (reg gpr rt))))
      (case is
-       ((0 17 26 29) nil)
+       ((0 17 19 23 25 26 29) nil)
        (16 (setf (vc2 16) (logior (logand (vc2 16) #x3F) (logand v #xFC0))))
        (18 (setf (vc2 18) (wrap 24 v)))
        (20 (setf (vc2 20) (logior #x3F800000 (bit-field v 0 23))))
-       (28 (setf (vc2 28) (logand v #x0C0C)))
+       (24 (setf (vc2 24) (logand v #x0C0C)))
+       ((27 31) (setf (vc2 is) (wrap 16 v)))
+       (28 (let ((keep (logior (if (logbitp 1 v) 0 #x00FF) (if (logbitp 9 v) 0 #xFF00))))
+             (setf (vc2 28) (logand v #x0C0C keep)
+                   (vc2 +vu-stat+) (logand (vc2 +vu-stat+) (logior keep (wrap 32 (lognot #xFFFF)))))))
        (t (setf (vc2 is) (if (< is 16) (wrap 16 v) v))))))
 (defmips cfc2 (:only :r5900) (:asm "cfc2" rt is) (:doc "Move Control from VU0") (cfc2-body))
 (defmips cfc2.i (:asm "cfc2.i" rt is) (:doc "Move Control from VU0, Interlocked") (cfc2-body))
