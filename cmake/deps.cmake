@@ -2,10 +2,10 @@
 # Dependencies, pinned in cpmfile.json and fetched through cmake/cpmutil.
 # A normal build needs none of them: what is derived from them (the Lisp of
 # src/isa/spirv/gen, src/isa/x86/gen, src/isa/vk/gen, src/isa/rv64/gen, src/isa/mips/gen, src/isa/m68k/gen,
-# src/isa/maxwell/gen, src/isa/gcdsp/gen, src/isa/r700/gen) is in the tree. XSPE_REGEN fetches the inputs so
+# src/isa/maxwell/gen, src/isa/gcdsp/gen, src/isa/r700/gen, src/isa/sm83/gen) is in the tree. XSPE_REGEN fetches the inputs so
 # the generators and their regeneration tests can run.
 include_guard(GLOBAL)
-option(XSPE_REGEN "Fetch generator inputs (SPIR-V grammar, Intel SDM, Vulkan registry and profiles, riscv-opcodes, open-gpu-doc, nvgpu, binutils, the GameCube DSP manual, AMD's R700 guide) and test the generated Lisp" OFF)
+option(XSPE_REGEN "Fetch generator inputs (SPIR-V grammar, Intel SDM, Vulkan registry and profiles, riscv-opcodes, open-gpu-doc, nvgpu, binutils, the GameCube DSP manual, AMD's R700 guide, gb-opcodes) and test the generated Lisp" OFF)
 if(XSPE_REGEN)
     if(NOT DEFINED CPM_SOURCE_CACHE AND DEFINED ENV{CPM_SOURCE_CACHE})
         set(CPM_SOURCE_CACHE "$ENV{CPM_SOURCE_CACHE}" CACHE PATH "Directory to download CPM dependencies")
@@ -188,6 +188,24 @@ if(XSPE_REGEN)
     set(XSPE_RISCV_OPCODES_DIR "${riscv-opcodes_SOURCE_DIR}" CACHE INTERNAL "riscv-opcodes")
     message(STATUS "riscv-opcodes: ${XSPE_RISCV_OPCODES_DIR}")
 
+    # the SM83's opcode table (src/isa/sm83/gen, tools/sm83gen): gbdev's gb-opcodes, CC0, read for facts only
+    string(JSON xspe_gbop_url GET "${xspe_cpm_json}" gb-opcodes url)
+    string(JSON xspe_gbop_version GET "${xspe_cpm_json}" gb-opcodes version)
+    string(JSON xspe_gbop_hash GET "${xspe_cpm_json}" gb-opcodes hash)
+    set(xspe_gbop_json "${xspe_sdm_cache}/gbopcodes/${xspe_gbop_version}/Opcodes.json")
+    if(NOT EXISTS "${xspe_gbop_json}")
+        cpm_download("${xspe_gbop_url}" "${xspe_gbop_json}" "${xspe_gbop_hash}")
+    endif()
+    file(SHA512 "${xspe_gbop_json}" xspe_gbop_got)
+    if(NOT xspe_gbop_got STREQUAL xspe_gbop_hash)
+        message(FATAL_ERROR "${xspe_gbop_json} is not gb-opcodes ${xspe_gbop_version} cpmfile.json pins (SHA-512 ${xspe_gbop_got})")
+    endif()
+    file(SHA256 "${xspe_gbop_json}" xspe_gbop_sha256)
+    set(XSPE_GB_OPCODES "${xspe_gbop_json}" CACHE INTERNAL "gbdev's Opcodes.json")
+    set(XSPE_GB_OPCODES_SHA256 "${xspe_gbop_sha256}" CACHE INTERNAL "its SHA-256")
+    set(XSPE_GB_OPCODES_VERSION "commit ${xspe_gbop_version}" CACHE INTERNAL "the gb-opcodes commit read")
+    message(STATUS "gb-opcodes: ${XSPE_GB_OPCODES}")
+
     # the Maxwell GPU's class tables (src/isa/maxwell/gen, tools/mxgen): NVIDIA's class headers (MIT)
     AddJsonPackage(NAME open-gpu-doc DOWNLOAD_ONLY FORCE_BUNDLED_PACKAGE ON)
     set(XSPE_OPEN_GPU_DOC_DIR "${open-gpu-doc_SOURCE_DIR}" CACHE INTERNAL "open-gpu-doc")
@@ -228,4 +246,10 @@ if(XSPE_M6502_SST)
     AddJsonPackage(NAME sst-65816 DOWNLOAD_ONLY FORCE_BUNDLED_PACKAGE ON)
     set(XSPE_SST65816_DIR "${sst65816_SOURCE_DIR}" CACHE PATH "a SingleStepTests/65816 checkout" FORCE)
     message(STATUS "SingleStepTests: ${XSPE_SST65X02_DIR} ${XSPE_SST65816_DIR}")
+endif()
+    list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake/cpmutil")
+    include(CPMUtil)
+    AddJsonPackage(NAME sst-sm83 DOWNLOAD_ONLY FORCE_BUNDLED_PACKAGE ON)
+    set(XSPE_SST_SM83_DIR "${sstsm83_SOURCE_DIR}" CACHE PATH "a SingleStepTests/sm83 checkout" FORCE)
+    message(STATUS "SingleStepTests: ${XSPE_SST_SM83_DIR}")
 endif()

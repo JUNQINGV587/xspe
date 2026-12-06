@@ -134,6 +134,12 @@
         "repo": "riscv/riscv-opcodes",
         "version": "0d854ad60bdd23ddbd13986563005a7187313e78"
     },
+    "gb-opcodes": {
+        "hash": "418ba53ff68cc190f8859cb784e796ac26201f69a91c7295ab0a7ff34a344099388605297358430d4d05bb7d0b15e47a74bd7221a16ed592c337b1b507453850",
+        "package": "GBOpcodes",
+        "url": "https://raw.githubusercontent.com/gbdev/gb-opcodes/376f61c86fdac2048f7ce5fe838ae756b306017e/Opcodes.json",
+        "version": "376f61c86fdac2048f7ce5fe838ae756b306017e"
+    },
     "open-gpu-doc": {
         "hash": "8e6856f1f73cbb779018a71e494713598de40f53b773f9589edb8a3703184e9c3acdc2411f04e9950b945ca51e7f0032785b8b2838d8cb3c8d2974c462b8cfb6",
         "package": "open-gpu-doc",
