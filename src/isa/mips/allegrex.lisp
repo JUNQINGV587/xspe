@@ -21,9 +21,13 @@
 ;;;; trap here, leaving fd alone and not setting the sticky flag"). The
 ;;;; kernel starts a thread with FCR31 = 00000E00h (invalid, divide by zero
 ;;;; and overflow enabled) [PPSSPP]: what its handler does is the PSP
-;;;; machine's. A NaN result is core's default NaN, 7FC00000h ([PPSSPP] the
-;;;; square root of a negative number, infinity times zero; *unverified*:
-;;;; the NaN an operation on NaN operands gives). A conversion to a word
+;;;; machine's. A NaN operand is the result, the first one (fs before ft)
+;;;; with its quiet bit (22) set, its sign and payload kept ([PSPAUTOTESTS]
+;;;; cpu/fpu/roundmode: FFC00000h + 1 is FFC00000h, 7F800001h + 1 is
+;;;; 7FC00001h, 7FC00000h + FFC00000h is 7FC00000h; *unverified*: a quiet fs
+;;;; with a signaling ft); a NaN made from numbers is core's default NaN,
+;;;; 7FC00000h ([PPSSPP] the square root of a negative number, infinity times
+;;;; zero; [PSPAUTOTESTS] cpu/fpu/fpu_nan). A conversion to a word
 ;;;; saturates (2^31 and above 7FFFFFFFh, -2^31 and below 80000000h) and
 ;;;; gives 7FFFFFFFh for a NaN [PPSSPP] (SaturatedFloatToInt). FCR31's FS
 ;;;; (bit 24) reads a denormal operand as a zero of its sign and flushes a
@@ -164,13 +168,14 @@
 (defmacro alx-out (x) `(let ((v ,x)) (if (alx-fs) (fftz :f32 v) v)))
 
 ;; an arithmetic operation OP of the operands ARGS: Cause cleared, its conditions signalled, fd written
-;; unless one raised the FPE
+;; unless one raised the FPE; a NaN operand is the result, the first one, quieted (header)
 (defmacro alx-fop (op &rest args)
   (let ((vars (mapcar (lambda (a) (declare (ignore a)) (gensym "A")) args)) (rm (gensym "RM")))
     `(let* ((,rm (fp-rm)) ,@(mapcar (lambda (v a) `(,v (alx-in ,a))) vars args))
        (fp-clear-cause)
        (when (= (mips-fp-raise cpu (mips-fp-flags (fflags ,op :f32 ,rm ,@vars))) 0)
-         (set-reg fpr fd (alx-out (,op :f32 ,rm ,@vars)))))))
+         (set-reg fpr fd (cond ,@(loop for v in vars collect `((fnan-p :f32 ,v) (fquiet :f32 ,v)))
+                               (t (alx-out (,op :f32 ,rm ,@vars)))))))))
 
 (defmips add.s (:only :allegrex) (:asm "add.s" fd fs ft) (:doc "Floating Point Add, single")
   (alx-fop fadd (reg fpr fs) (reg fpr ft)))

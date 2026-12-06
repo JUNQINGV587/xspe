@@ -30,7 +30,6 @@ set(psp_auto_xfail
     delayslot/branch                # a jump in a jump's delay slot
     fpu/denormal                    # SQRT.S and CEIL.W.S of a denormal
     fpu/fpu_branch_hazard           # BC1F right after a compare
-    fpu/roundmode                   # an operation on a NaN operand gives the default NaN
     icache/icache                   # lines past the console's output
     jump/unaligned                  # a jump to an address that is not a word's
     lsu/cacheop                     # the cache operations

@@ -46,6 +46,11 @@ div.s 2 / 0: +inf                                7F800000
 div.s 2 / 0: Cause Z, Flag Z                     8020
 sqrt.s -1: 7FC00000h (roundmode)                 7FC00000
 sqrt.s -1: Cause V only                          10000
+add.s FFC00000h + 2: the NaN operand             FFC00000
+mul.s 2 * 7F800001h: quieted                     7FC00001
+mul.s of a signaling NaN: Cause V                10000
+sub.s of two NaNs: the first                     FFC00000
+sqrt.s FFC00000h: the operand                    FFC00000
 div.s / 0, Z enabled: the FPE                    11
 div.s / 0, Z enabled: fd kept                    12345678
 div.s / 0, Z enabled: Cause Z, no Flag           8000
