@@ -29,7 +29,7 @@
 
 (defun apply-options ()
   "the options that set the machine's globals (again after a state is loaded)"
-  (setq *fmt-verbose* (min *opt-log* 3) *hash-every* *opt-hash*)
+  (setq *fmt-verbose* (min *opt-log* 3) *hash-every* *opt-hash* *saves* (wrap 8 *opt-saves*))
   nil)
 
 (defun tv-refused ()
@@ -64,7 +64,8 @@
         (let ((r (cart-load *opt-image*)))
           (when (= r 0)
             (cart-say)
-            (nes-power-on))
+            (nes-power-on)
+            (cart-save-load))
           r))))
 
 (defun machine-open ()
