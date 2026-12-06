@@ -2163,7 +2163,13 @@ code is never translated or copied. Cite the file and the commit.
   ConnectionStatus, the beacon reply's header; GPL-2.0-or-later) and
   src/core/hle/result.h (the descriptions, summaries, levels and module 68
   that make its results; GPL-2.0-or-later), for src/sys/ctr/service/uds.lisp
-  and tests/sys/ctr/udstest.s.
+  and tests/sys/ctr/udstest.s; APT's close,
+  src/core/hle/service/apt/apt.cpp and applet_manager.cpp
+  (PrepareToCloseApplication's checks and target, CloseApplication's end of
+  the emulation with no Home Menu loaded; GPL-3.0-or-later) and
+  apt/errors.h (InvalidAppletSlot 4, ParameterPresent 2; GPL-2.0-or-later),
+  for src/sys/ctr/service/apt.lisp and tests/sys/ctr/aptprep.s and
+  aptclose.s.
 - **[NIHSTRO]** nihstro, Tony Wasserka, https://github.com/neobrain/nihstro,
   BSD-3-Clause: include/nihstro/shader_bytecode.h, the PICA200 shader's
   opcodes, instruction formats and operand descriptors, as [SCARLETNX]'s

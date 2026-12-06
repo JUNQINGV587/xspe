@@ -45,7 +45,7 @@ endif()
 set(ctr_out ${CMAKE_CURRENT_BINARY_DIR}/ctr)
 add_test(NAME ctr_programs
     COMMAND ${CMAKE_COMMAND} -DMC=${XSPE_LLVM_MC} -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DSRC=${ctr_t} -DOUT=${ctr_out}
-        "-DPROGS=svcinfo;socket;timeref;amtest;frdtest;unknown;mictest;irtest;camtest;applets;crotest;udstest" -P ${ctr_t}/mk3dsx.cmake)
+        "-DPROGS=svcinfo;socket;timeref;amtest;frdtest;unknown;mictest;irtest;camtest;applets;crotest;udstest;aptprep;aptclose" -P ${ctr_t}/mk3dsx.cmake)
 set_tests_properties(ctr_programs PROPERTIES FIXTURES_SETUP ctr_prog)
 add_test(NAME ctr_svc_info COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 30
     ${ctr_out}/svcinfo.3dsx)
@@ -367,3 +367,36 @@ set(ctr_uds
 string(JOIN "\n" ctr_uds_re ${ctr_uds})
 set_tests_properties(ctr_uds PROPERTIES FIXTURES_REQUIRED ctr_prog
     PASS_REGULAR_EXPRESSION "${ctr_uds_re}\nctr: the program exited")
+# APT's PrepareToCloseApplication and CloseApplication (src/sys/ctr/service/apt.lisp): aptprep.s is refused
+# before Initialize (C8A0CC04), with the startup's Wakeup waiting (C8A0CC02) and not back to the system
+# (C8A0CC04), and runs on past a CloseApplication nothing prepared; aptclose.s prepares, closes and sleeps for
+# ever, and the run ends at the next vblank. Each run's lines whole, one after another.
+add_test(NAME ctr_apt_prepare COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 120
+    ${ctr_out}/aptprep.3dsx)
+set(ctr_apt_prepare
+    "ctr: debug: aptprep: APT:U from srv:, a session 00000001 00000000 00000000"
+    "ctr: APT: PrepareToCloseApplication before Initialize: no application is active, refused \\(C8A0CC04\\)"
+    "ctr: debug: aptprep: PrepareToCloseApplication before Initialize C8A0CC04 00000000 00000000"
+    "ctr: APT: application 300 initialized"
+    "ctr: debug: aptprep: Initialize 00000000 00000000 00000000"
+    "ctr: debug: aptprep: PrepareToCloseApplication with the Wakeup waiting C8A0CC02 00000000 00000000"
+    "ctr: debug: aptprep: ReceiveParameter: the result, the sender, the signal 00000000 00000000 00000001"
+    "ctr: APT: PrepareToCloseApplication not back to the system \\(0\\): no Home Menu or system applet runs to go to, refused \\(C8A0CC04\\)"
+    "ctr: debug: aptprep: PrepareToCloseApplication not back to the system C8A0CC04 00000000 00000000"
+    "ctr: debug: aptprep: CloseApplication not prepared 00000000 00000000 00000000"
+    "ctr: debug: aptprep: 100 ms later, running 00000001 00000000 00000000"
+    "ctr: debug: aptprep: PrepareToCloseApplication back to the system 00000000 00000000 00000000"
+    "ctr: the program exited")
+string(JOIN "\n" ctr_apt_prepare_re ${ctr_apt_prepare})
+set_tests_properties(ctr_apt_prepare PROPERTIES FIXTURES_REQUIRED ctr_prog PASS_REGULAR_EXPRESSION "${ctr_apt_prepare_re}")
+add_test(NAME ctr_apt_close COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 120
+    ${ctr_out}/aptclose.3dsx)
+set(ctr_apt_close
+    "ctr: debug: aptclose: APT:U from srv:, a session 00000001 00000000 00000000"
+    "ctr: APT: application 300 initialized"
+    "ctr: debug: aptclose: Initialize and the Wakeup: the result, the sender, the signal 00000000 00000000 00000001"
+    "ctr: debug: aptclose: PrepareToCloseApplication back to the system 00000000 00000000 00000000"
+    "ctr: debug: aptclose: CloseApplication 00000000 00000000 00000000"
+    "ctr: APT: the application closed itself \\(CloseApplication\\) and no Home Menu takes it back: the run ends, as the console ends its process")
+string(JOIN "\n" ctr_apt_close_re ${ctr_apt_close})
+set_tests_properties(ctr_apt_close PROPERTIES FIXTURES_REQUIRED ctr_prog PASS_REGULAR_EXPRESSION "${ctr_apt_close_re}")

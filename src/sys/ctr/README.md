@@ -82,6 +82,8 @@ accessory in range (the connection status event never comes); and `cam:u`, its c
 nothing: black frames at each camera's frame rate. APT plays two library applets, which answer at once
 in the player's place (`service/applets.lisp`): the software keyboard (the game's own text, else the
 user name, with OK, or Cancel when it breaks the game's rule) and the Mii selector (the kit's own Mii).
+An application that closes itself through APT (PrepareToCloseApplication, CloseApplication) ends the
+run at the next vblank: no Home Menu takes it back, and a game's own close never returns.
 `ldr:ro` loads a game's CRO modules against its static module (`service/ldr.lisp`, `cro.lisp`): checked,
 shown at their address, rebased, linked by name, by index and anonymously, fixed, unloaded; a step that
 fails puts back every word it changed. `nwm::UDS` is the local wireless of a console with no other console

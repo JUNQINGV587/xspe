@@ -17,6 +17,16 @@
 ;;;; signalled. Another library applet is refused by name. AppletUtility
 ;;;; answers zeros, but for TryLockTransition (6), which says 1. The shared
 ;;;; font is the open stand-in (font.lisp).
+;;;;
+;;;; The application's close, after Azahar's applet_manager.cpp [AZAHAR]:
+;;;; PrepareToCloseApplication (22h) with "back to the system" chooses the
+;;;; Home Menu; without it there is nowhere to go back to (InvalidAppletSlot,
+;;;; C8A0CC04, said), as before Initialize; a parameter still waiting for the
+;;;; application (the startup's Wakeup too) refuses it (C8A0CC02).
+;;;; CloseApplication (27h) after it ends the run at the next vblank, said,
+;;;; as the console ends the process (a game's own close never returns) and
+;;;; Azahar ends its emulation with no Home Menu loaded; before it, or after a
+;;;; refused one, it answers success and the application runs on.
 
 (in-package :sys.ctr.hle)
 
@@ -27,6 +37,7 @@
 (defconstant +apt-not-found+ #xC880CFFA)
 (defconstant +apt-parameter-present+ #xC8A0CC02)
 (defconstant +apt-already-exists+ #xC8A0CFFC)
+(defconstant +apt-invalid-slot+ #xC8A0CC04)   ; InvalidAppletSlot, Applet, InvalidState, Status [AZAHAR]
 (defconstant +apt-request+ 2)             ; the signals: a Request, its Response, a Message, an applet's exit
 (defconstant +apt-response+ 3)
 (defconstant +apt-message+ 5)
@@ -35,7 +46,7 @@
 
 (declaim (type u32 *apt-lock* *apt-notification* *apt-parameter* *apt-phase* *apt-percent* *apt-library*
                *apt-loaded* *apt-next* *apt-next-sender* *apt-next-signal* *apt-next-object* *apt-next-size*
-               *apt-next-buf* *apt-capture*))
+               *apt-next-buf* *apt-capture* *apt-close*))
 (defparameter *apt-lock* 0)
 (defparameter *apt-notification* 0)
 (defparameter *apt-parameter* 0)
@@ -50,10 +61,11 @@
 (defparameter *apt-next-size* 0)
 (defparameter *apt-next-buf* 0)
 (defparameter *apt-capture* 0)            ; the capture block a Request was answered with
+(defparameter *apt-close* 0)              ; 1 PrepareToCloseApplication chose the Home Menu, 2 the application closed
 
 (defun apt-reset ()
   (setq *apt-lock* 0 *apt-notification* 0 *apt-parameter* 0 *apt-phase* 0 *apt-percent* 0 *apt-library* 0
-        *apt-loaded* 0 *apt-next* 0 *apt-next-object* 0 *apt-capture* 0)
+        *apt-loaded* 0 *apt-next* 0 *apt-next-object* 0 *apt-capture* 0 *apt-close* 0)
   (when (= *apt-next-buf* 0) (setq *apt-next-buf* (stage-alloc #x1000)))
   nil)
 
@@ -255,6 +267,35 @@
   nil)
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (ctr-body-add "snx::ctr::apt_wire" #x4B 'ipc-apt-applet-utility))
+
+;; PrepareToCloseApplication(back to the system, a byte)
+(defctr-command "snx::ctr::apt_wire" #x22 (1 0)
+  (let ((back (logand (in 1) #xFF)))
+    (declare (type u32 back))
+    (setq *apt-close* 0)
+    (cond ((= *apt-phase* 0)
+           (say 0 "ctr: APT: PrepareToCloseApplication before Initialize: no application is active, refused (C8A0CC04)")
+           +apt-invalid-slot+)
+          ((= back 0)
+           (say 0 "ctr: APT: PrepareToCloseApplication not back to the system (0): no Home Menu or system applet "
+                "runs to go to, refused (C8A0CC04)")
+           +apt-invalid-slot+)
+          ((or (= *apt-phase* 1) (= *apt-next* 1)) +apt-parameter-present+)
+          (t (setq *apt-close* 1) +ok+))))
+
+;; CloseApplication(the parameter's size; a handle; the parameter as static buffer): for the Home Menu, which
+;; the kit has not: the run ends at the next vblank (APT-VBLANK)
+(defctr-command "snx::ctr::apt_wire" #x27 (1 0)
+  (when (= *apt-close* 1) (setq *apt-close* 2))
+  +ok+)
+
+(defun apt-vblank ()
+  "the application closed after PrepareToCloseApplication: the run ends, said"
+  (when (and (= *apt-close* 2) (= *cpu-stopped* 0))
+    (say 0 "ctr: APT: the application closed itself (CloseApplication) and no Home Menu takes it back: the run "
+         "ends, as the console ends its process")
+    (cpu-stop 0))
+  nil)
 
 ;; SetApplicationCpuTimeLimit(1, percent), GetApplicationCpuTimeLimit(1) -> the percent
 (defctr-command "snx::ctr::apt_wire" #x4F (1 0) (setq *apt-percent* (in 2)) +ok+)

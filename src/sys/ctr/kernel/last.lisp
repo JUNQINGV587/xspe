@@ -39,6 +39,7 @@
   (shared-time-update)
   (hid-sample)
   (gsp-vblank)
+  (apt-vblank)
   (schedule)
   (next-event)
   nil)
