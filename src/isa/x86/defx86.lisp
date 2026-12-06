@@ -13,7 +13,9 @@
 ;;;;   ROLE    :reg ModRM.reg, :rm ModRM.r/m, :vvvv VEX.vvvv, :imm an immediate,
 ;;;;           :is4 a register in imm8[7:4], :opreg the opcode's low 3 bits,
 ;;;;           :fixed an implicit register (:fixed N) or the constant 1
-;;;;   CLASS   gpr, vec (xmm/ymm), imm, mem (memory only), one
+;;;;   CLASS   gpr, vec (xmm/ymm), imm, mem (memory only), one, fpr (an x87
+;;;;           register ST(i): the operand's value is its number i), mm (an
+;;;;           MMX register)
 ;;;;   ACCESS  :r, :w, :rw
 ;;;;   :mem W  an r/m operand that may be W bits of memory
 ;;;;   :sext W an immediate sign extended to W bits (Vol. 2A, 2.2.1.5)
@@ -154,15 +156,21 @@
                 ((and (>= (length w) 2) (x86-hex-byte-p (subseq w 0 2)))
                  (let ((b (parse-integer w :end 2 :radix 16)) (rest (subseq w 2)))
                    (cond ((string= rest ""))
+                         ;; an x87 register in the second byte, 'D8 C0+i' (Vol. 2A, A.4.1 *(unverified)*):
+                         ;; the ModRM byte with mod 11, the digit (b >> 3) & 7 and the register ST(i) in r/m
+                         ((and (string= rest "+i") bytes (<= #xD8 (first bytes) #xDF) (>= b #xC0))
+                          (put 'modrm (+ 1 (ldb (byte 3 3) b)))
+                          (setq b nil))
                          ((char= (char rest 0) #\+) (put 'plusr 1))
                          ((string= rest "/r") (put 'modrm 9))
                          ((and (= b #x0F) (x86-hex-byte-p rest)) ; '0F38', the escape run together (S-11)
                           (push b bytes)
                           (setq b (parse-integer rest :radix 16)))
                          (t (error "opcode word ~A in ~S" w opcode)))
-                   (if (and (null bytes) (not vex) (member b '(#x66 #xF2 #xF3)))
-                       (if (= b #x66) (put 'p66 1) (put 'rep (if (= b #xF3) 1 2)))
-                       (push b bytes))))
+                   (cond ((null b))
+                         ((and (null bytes) (not vex) (member b '(#x66 #xF2 #xF3)))
+                          (if (= b #x66) (put 'p66 1) (put 'rep (if (= b #xF3) 1 2))))
+                         (t (push b bytes)))))
                 (t (error "opcode word ~A in ~S" w opcode))))
         (setq bytes (nreverse bytes) imms (nreverse imms))
         (when (and (not vex) (eql (first bytes) #x0F) (cdr bytes))
@@ -281,6 +289,8 @@
           (vec `(,(x86-mode-sym mode "X86-VREG") cpu ,n ,width))
           (sreg `(,(x86-mode-sym mode "X86-SREG") cpu ,n))
           (mem `(,(x86-mode-sym mode "X86-MEM") cpu ,width))
+          (fpr n)
+          (mm `(,(x86-mode-sym mode "X86-MMREG") cpu ,n))
           (one 1)
           ((imm rel) (if (getf opts :sext)
                          `(wrap ,(getf opts :sext) (sext ,width ,n))
@@ -299,7 +309,8 @@
           (vec `(,(x86-mode-sym mode "X86-SET-VREG") cpu ,n ,width ,name ,vex))
           (sreg `(,(x86-mode-sym mode "X86-SET-SREG") cpu ,n ,name))
           (mem `(,(x86-mode-sym mode "X86-SET-MEM") cpu ,width ,name))
-          ((imm rel one) (error "a write to the immediate ~S" name)))))))
+          (mm `(,(x86-mode-sym mode "X86-SET-MMREG") cpu ,n ,name))
+          ((imm rel one fpr) (error "a write to the immediate or x87 register number ~S" name)))))))
 
   (defun x86-semantics (operands body vex &optional memop (mode (x86-mode)))
     "the function body of a form: its register form, or with MEMOP (an operand) its memory form, where
@@ -342,7 +353,7 @@
                ,@body
                ,@(when fp '((x86-fp-end)))
                ,@(loop for o in ops
-                       when (and (member (first o) written) (not (member (third o) '(imm rel one))))
+                       when (and (member (first o) written) (not (member (third o) '(imm rel one fpr))))
                          collect (x86-operand-write o vex memop mode))
                ,@(loop for r in regs when (member r written)
                        collect `(set-reg gpr ,(position r gprs) (wrap ,width ,r)))

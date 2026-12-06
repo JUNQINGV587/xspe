@@ -9,10 +9,10 @@ model i486: (:fpu :i486), -march=i486
   clflushopt: 0 present, 1 absent
   clfsh: 0 present, 1 absent
   clwb: 0 present, 1 absent
-  cmov: 0 present, 60 absent
+  cmov: 0 present, 72 absent
   cpuid: 0 present, 1 absent
   cx8: 0 present, 1 absent
-  fpu: 50 present, 0 absent
+  fpu: 126 present, 15 absent
   fred: 0 present, 1 absent
   fxsr: 0 present, 2 absent
   gfni: 0 present, 2 absent
@@ -45,7 +45,7 @@ model i486: (:fpu :i486), -march=i486
   smap: 0 present, 2 absent
   sse: 0 present, 59 absent
   sse2: 0 present, 138 absent
-  sse3: 0 present, 10 absent
+  sse3: 0 present, 13 absent
   sse4-1: 0 present, 47 absent
   sse4-2: 0 present, 4 absent
   ssse3: 0 present, 16 absent
@@ -57,5 +57,5 @@ model i486: (:fpu :i486), -march=i486
   xsavec: 0 present, 1 absent
   xsaveopt: 0 present, 1 absent
   xss: 0 present, 2 absent
-583 forms present, 419 absent, 0 failures
+659 forms present, 434 absent, 0 failures
 [exit 0]

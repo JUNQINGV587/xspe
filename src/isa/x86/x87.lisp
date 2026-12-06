@@ -1,0 +1,355 @@
+;;;; x87.lisp - the x87 FPU's rules on its values: core's IEEE primitives on :ext80 under the FCW.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The x87 computes on core's :ext80 (src/core/float.lisp, docs/float.md)
+;;;; with these rules around the primitives. They are functions of values
+;;;; and of the control word only: the register stack, the tags and the
+;;;; status word are the description's (src/isa/i386/x87.lisp), so that the
+;;;; x86-64 guest can take the same rules. [SDM] is the pinned Vol. 2; the
+;;;; rules that Vol. 2 does not state are from Vol. 1, chapters 4 and 8
+;;;; *(unverified: the kit pins Vol. 2 only)*, and each one is checked
+;;;; against the host's own x87 (tests/isa/i386/x87diff.c, i386_x87diff).
+;;;;
+;;;; * FCW: the exception masks (bits 0-5: IM DM ZM OM UM PM), the
+;;;;   precision control PC (bits 8-9: 00 24 bits, 10 53 bits, 11 64 bits;
+;;;;   01 is reserved and computes as 64 bits *(unverified)*) and the
+;;;;   rounding control RC (bits 10-11: nearest even, down, up, toward
+;;;;   zero). PC applies to FADD, FSUB, FMUL, FDIV, FSQRT and their forms
+;;;;   only; each other result rounds to 64 bits, a store to its format.
+;;;; * The operands: an unnormal (exponent not 0, integer bit 0), a pseudo-
+;;;;   infinity and a pseudo-NaN are unsupported: the invalid operation
+;;;;   exception (IE). A denormal or a pseudo-denormal operand (exponent 0)
+;;;;   sets DE when it takes part in a computation.
+;;;; * NaNs (Vol. 1, Table 4-7): a signaling NaN operand sets IE; the result
+;;;;   is the NaN operand quieted, a quiet NaN before a signaling one, and of
+;;;;   two of the same kind the one of the larger significand (equal: the
+;;;;   positive one *(unverified)*). An invalid operation without NaN
+;;;;   operands gives the QNaN indefinite: sign 1, exponent 7FFFH,
+;;;;   significand C000000000000000H.
+;;;; * C1 ([SDM] FADD, FST...: "Set if result was rounded up; cleared
+;;;;   otherwise"): the rounded result's magnitude is above the exact one's:
+;;;;   it differs from the result rounded toward zero.
+;;;; * Underflow and overflow are IEEE's with tininess after rounding (core's
+;;;;   fflags :tiny :after); a masked underflow is tiny and inexact.
+;;;;
+;;;; A result is one integer: the value in bits 79-0 and the status bits of
+;;;; the FSW it sets in bits 95-80 (IE 0, DE 1, ZE 2, OE 3, UE 4, PE 5, C1
+;;;; 9), X87-VAL and X87-FLAGS.
+
+(in-package :isa.x86)
+
+;; the FSW's bits ([SDM] FSTSW: the status word; Vol. 1, Figure 8-4)
+(defconstant +x87-ie+ 1)
+(defconstant +x87-de+ 2)
+(defconstant +x87-ze+ 4)
+(defconstant +x87-oe+ 8)
+(defconstant +x87-ue+ 16)
+(defconstant +x87-pe+ 32)
+(defconstant +x87-sf+ 64)
+(defconstant +x87-es+ 128)
+(defconstant +x87-c0+ #x100)
+(defconstant +x87-c1+ #x200)
+(defconstant +x87-c2+ #x400)
+(defconstant +x87-c3+ #x4000)
+(defconstant +x87-b+ #x8000)
+
+;; the QNaN indefinite of the formats: :ext80, the 64-bit and 32-bit floats
+(defconstant +x87-indefinite+ #xFFFFC000000000000000)
+(defconstant +x87-indefinite64+ #xFFF8000000000000)
+(defconstant +x87-indefinite32+ #xFFC00000)
+
+(defmacro x87-val (r) `(ldb (byte 80 0) ,r))
+(defmacro x87-flags (r) `(ldb (byte 16 80) ,r))
+(defmacro x87-pack (v f) `(logior (ldb (byte 80 0) ,v) (ash (ldb (byte 16 0) ,f) 80)))
+
+(defmacro x87-rm (fcw)
+  "the FCW's RC as the kit's rounding mode"
+  `(x86-rc-code (bit-field ,fcw 10 2)))
+
+;;; ---- the classes of a value --------------------------------------------------------------
+
+(defmacro x87-exp (x) `(bit-field ,x 64 15))
+(defmacro x87-j (x) `(bit-at ,x 63))
+
+(defun x87-unsupported-p (x)
+  "an unnormal, a pseudo-infinity or a pseudo-NaN: an exponent not 0 with the integer bit 0"
+  (declare (type (unsigned-byte 80) x))
+  (and (/= (x87-exp x) 0) (= (x87-j x) 0)))
+
+(defun x87-denormal-p (x)
+  "a denormal or a pseudo-denormal: exponent 0, a significand not 0"
+  (declare (type (unsigned-byte 80) x))
+  (and (= (x87-exp x) 0) (/= (bit-field x 0 64) 0)))
+
+(defun x87-nan-p (x)
+  (declare (type (unsigned-byte 80) x))
+  (and (= (x87-exp x) #x7FFF) (= (x87-j x) 1) (/= (bit-field x 0 63) 0)))
+
+(defun x87-snan-p (x)
+  (declare (type (unsigned-byte 80) x))
+  (and (x87-nan-p x) (= (bit-at x 62) 0)))
+
+(defun x87-quiet (x)
+  (declare (type (unsigned-byte 80) x))
+  (logior x (ash 1 62)))
+
+(defun x87-tag (x)
+  "the tag of a register holding X ([SDM] FSTENV; Vol. 1, 8.1.7): 0 valid, 1 zero, 2 special (a NaN,
+   an infinity, a denormal, an unsupported value)"
+  (declare (type (unsigned-byte 80) x))
+  (cond ((or (= (x87-exp x) #x7FFF) (x87-unsupported-p x) (x87-denormal-p x)) 2)
+        ((= (bit-field x 0 64) 0) 1)
+        (t 0)))
+
+(defun x87-class (x)
+  "FXAM's C3, C2, C0 of a register holding X ([SDM] FXAM, Operation): 000 unsupported, 001 NaN,
+   010 normal, 011 infinity, 100 zero, 110 denormal (101, empty, is the caller's)"
+  (declare (type (unsigned-byte 80) x))
+  (cond ((x87-unsupported-p x) 0)
+        ((x87-nan-p x) 1)
+        ((= (x87-exp x) #x7FFF) 3)
+        ((= (bit-field x 0 64) 0) 4)
+        ((= (x87-exp x) 0) 6)
+        (t 2)))
+
+;;; ---- NaNs --------------------------------------------------------------------------------
+
+(defun x87-nan2 (a b)
+  "the NaN result of an operation on A and B, one of them a NaN (Vol. 1, Table 4-7), with IE for a
+   signaling one"
+  (declare (type (unsigned-byte 80) a b))
+  (let ((f (if (or (x87-snan-p a) (x87-snan-p b)) +x87-ie+ 0))
+        (qa (x87-quiet a)) (qb (x87-quiet b)))
+    (x87-pack
+     (cond ((not (x87-nan-p b)) qa)
+           ((not (x87-nan-p a)) qb)
+           ;; a quiet NaN before a signaling one
+           ((and (x87-snan-p a) (not (x87-snan-p b))) qb)
+           ((and (x87-snan-p b) (not (x87-snan-p a))) qa)
+           ;; the larger significand; equal, the positive one
+           ((> (bit-field qa 0 64) (bit-field qb 0 64)) qa)
+           ((< (bit-field qa 0 64) (bit-field qb 0 64)) qb)
+           ((= (bit-at qa 79) 0) qa)
+           (t qb))
+     f)))
+
+;;; ---- the IEEE operations -----------------------------------------------------------------
+
+(defun x87-core-flags (f)
+  "core's IEEE flags (invalid 1, divide-by-zero 2, overflow 4, underflow 8, inexact 16) as the FSW's"
+  (logior (logand f 1) (ash (logand f 30) 1)))
+
+;; FMT bound in BODY to the format of FCW's precision control
+(defmacro x87-with-pc ((fmt fcw) &body body)
+  `(case (bit-field ,fcw 8 2)
+     (0 ,(subst :ext80/p24 fmt `(progn ,@body)))
+     (2 ,(subst :ext80/p53 fmt `(progn ,@body)))
+     (t ,(subst :ext80 fmt `(progn ,@body)))))
+
+;; the result of the primitive call CALL with its flags, C1 (CALL's result differs from RTZ, the same call
+;; toward zero) and for an invalid operation INDEFINITE
+(defmacro x87-rounded (call rtz &optional (indefinite '+x87-indefinite+))
+  `(let* ((r ,call)
+          (f (x87-core-flags (fflags ,@call :tiny :after))))
+     (if (/= (logand f +x87-ie+) 0)
+         (x87-pack ,indefinite f)
+         (x87-pack r (logior f (if (and (/= (logand f +x87-pe+) 0) (/= r ,rtz)) +x87-c1+ 0))))))
+
+(defun x87-arith (op fcw a b)
+  "A op B (OP 0 +, 1 -, 2 *, 3 /, 4 the square root of A) under the FCW's precision and rounding
+   control: the result and its flags ([SDM] FADD, FSUB, FMUL, FDIV, FSQRT: their Operation, results
+   tables and exceptions)"
+  (declare (type u8 op) (type u16 fcw) (type (unsigned-byte 80) a b))
+  (let ((two (/= op 4)) (rm (x87-rm fcw)))
+    (cond ((or (x87-unsupported-p a) (and two (x87-unsupported-p b)))
+           (x87-pack +x87-indefinite+ +x87-ie+))
+          ((or (x87-nan-p a) (and two (x87-nan-p b)))
+           (x87-nan2 a (if two b a)))
+          (t
+           (let ((de (if (or (x87-denormal-p a) (and two (x87-denormal-p b))) +x87-de+ 0))
+                 (r (x87-with-pc (fmt fcw)
+                      (case op
+                        (0 (x87-rounded (fadd fmt rm a b) (fadd fmt :rtz a b)))
+                        (1 (x87-rounded (fsub fmt rm a b) (fsub fmt :rtz a b)))
+                        (2 (x87-rounded (fmul fmt rm a b) (fmul fmt :rtz a b)))
+                        (3 (x87-rounded (fdiv fmt rm a b) (fdiv fmt :rtz a b)))
+                        (t (x87-rounded (fsqrt fmt rm a) (fsqrt fmt :rtz a)))))))
+             (x87-pack (x87-val r) (logior (x87-flags r) de)))))))
+
+(defun x87-round-int (fcw a)
+  "A rounded to an integer in the FCW's rounding control, 64 bits (FRNDINT)"
+  (declare (type u16 fcw) (type (unsigned-byte 80) a))
+  (let ((rm (x87-rm fcw)))
+    (cond ((x87-unsupported-p a) (x87-pack +x87-indefinite+ +x87-ie+))
+          ((x87-nan-p a) (x87-nan2 a a))
+          (t (let ((r (x87-rounded (fround-int :ext80 rm a) (fround-int :ext80 :rtz a))))
+               (x87-pack (x87-val r) (logior (x87-flags r) (if (x87-denormal-p a) +x87-de+ 0))))))))
+
+;;; ---- conversions -------------------------------------------------------------------------
+
+(defun x87-from-f32 (s)
+  "the 32-bit float S as :ext80, exact (FLD m32fp, the arithmetic's m32fp source): a signaling NaN
+   sets IE and is quieted, a denormal sets DE"
+  (declare (type u32 s))
+  (cond ((fnan-p :f32 s)
+         (x87-pack (logior (ash (bit-at s 31) 79) (ash #x7FFF 64) (ash 3 62) (ash (bit-field s 0 22) 40))
+                   (if (fsnan-p :f32 s) +x87-ie+ 0)))
+        (t (x87-pack (fcvt :ext80 :f32 :rne s) (if (fsubnormal-p :f32 s) +x87-de+ 0)))))
+
+(defun x87-from-f64 (d)
+  "the 64-bit float D as :ext80, exact (as X87-FROM-F32)"
+  (declare (type u64 d))
+  (cond ((fnan-p :f64 d)
+         (x87-pack (logior (ash (bit-at d 63) 79) (ash #x7FFF 64) (ash 3 62) (ash (bit-field d 0 51) 11))
+                   (if (fsnan-p :f64 d) +x87-ie+ 0)))
+        (t (x87-pack (fcvt :ext80 :f64 :rne d) (if (fsubnormal-p :f64 d) +x87-de+ 0)))))
+
+(defun x87-from-int (i)
+  "the signed integer I as :ext80, exact (FILD)"
+  (declare (type (signed-byte 64) i))
+  (int-to-f :ext80 :rne i))
+
+(defun x87-to-f32 (fcw x)
+  "X rounded to a 32-bit float in the FCW's rounding control (FST m32fp): the bits and the flags; a
+   NaN keeps its sign and the high bits of its significand, quieted"
+  (declare (type u16 fcw) (type (unsigned-byte 80) x))
+  (let ((rm (x87-rm fcw)))
+    (cond ((x87-unsupported-p x) (x87-pack +x87-indefinite32+ +x87-ie+))
+          ((x87-nan-p x)
+           (x87-pack (logior (ash (bit-at x 79) 31) #x7FC00000 (bit-field x 40 22))
+                     (if (x87-snan-p x) +x87-ie+ 0)))
+          (t (x87-rounded (fcvt :f32 :ext80 rm x) (fcvt :f32 :ext80 :rtz x) +x87-indefinite32+)))))
+
+(defun x87-to-f64 (fcw x)
+  "X rounded to a 64-bit float (FST m64fp), as X87-TO-F32"
+  (declare (type u16 fcw) (type (unsigned-byte 80) x))
+  (let ((rm (x87-rm fcw)))
+    (cond ((x87-unsupported-p x) (x87-pack +x87-indefinite64+ +x87-ie+))
+          ((x87-nan-p x)
+           (x87-pack (logior (ash (bit-at x 79) 63) #x7FF8000000000000 (bit-field x 11 51))
+                     (if (x87-snan-p x) +x87-ie+ 0)))
+          (t (x87-rounded (fcvt :f64 :ext80 rm x) (fcvt :f64 :ext80 :rtz x) +x87-indefinite64+)))))
+
+(defmacro x87-to-int-of (w rm x)
+  `(let ((r (fcvt-to-int :ext80 ,rm ,x ,(- (ash 1 (- w 1))) ,(- (ash 1 (- w 1)) 1)))
+         (f (x87-core-flags (fflags fcvt-to-int :ext80 ,rm ,x ,(- (ash 1 (- w 1))) ,(- (ash 1 (- w 1)) 1)))))
+     (if (/= (logand f +x87-ie+) 0)
+         (x87-pack ,(ash 1 (- w 1)) +x87-ie+)
+         (x87-pack (wrap ,w r)
+                   (logior f (if (/= r (fcvt-to-int :ext80 :rtz ,x ,(- (ash 1 (- w 1))) ,(- (ash 1 (- w 1)) 1)))
+                                 +x87-c1+ 0))))))
+
+(defun x87-to-int (w trunc fcw x)
+  "X rounded to a signed W-bit integer (16, 32, 64) in the FCW's rounding control, or toward zero
+   with TRUNC 1 (FIST, FISTP, FISTTP): its bits and flags; a NaN, an infinity or a value out of range
+   is IE and the integer indefinite, 1 in the sign bit only ([SDM] FIST/FISTP, Table 3-30)"
+  (declare (type u8 w trunc) (type u16 fcw) (type (unsigned-byte 80) x))
+  (let ((rm (if (= trunc 1) 2 (x87-rm fcw))))
+    (cond ((or (x87-unsupported-p x) (x87-nan-p x) (= (x87-exp x) #x7FFF))
+           (x87-pack (ash 1 (- w 1)) +x87-ie+))
+          (t (case w
+               (16 (x87-to-int-of 16 rm x))
+               (32 (x87-to-int-of 32 rm x))
+               (t (x87-to-int-of 64 rm x)))))))
+
+;;; ---- comparisons -------------------------------------------------------------------------
+
+(defun x87-compare (quiet a b)
+  "A compared with B: 0 A > B, 1 A < B, 2 equal, 3 unordered, in bits 1-0, and the flags in bits
+   95-80 as a result's: IE for an unsupported operand, a signaling NaN, or with QUIET 0 any NaN
+   ([SDM] FCOM, FUCOM, FCOMI: their results tables); DE for a denormal"
+  (declare (type u1 quiet) (type (unsigned-byte 80) a b))
+  (cond ((or (x87-unsupported-p a) (x87-unsupported-p b)) (x87-pack 3 +x87-ie+))
+        ((or (x87-nan-p a) (x87-nan-p b))
+         (x87-pack 3 (if (or (= quiet 0) (x87-snan-p a) (x87-snan-p b)) +x87-ie+ 0)))
+        (t (x87-pack (cond ((= (feq :ext80 a b) 1) 2) ((= (flt :ext80 a b) 1) 1) (t 0))
+                     (if (or (x87-denormal-p a) (x87-denormal-p b)) +x87-de+ 0)))))
+
+;;; ---- scale, extract, remainder -----------------------------------------------------------
+
+(defun x87-scale (fcw a b)
+  "FSCALE: A * 2^RoundTowardZero(B), rounded to 64 bits in RC ([SDM] FSCALE, Operation and Table 3-36)"
+  (declare (type u16 fcw) (type (unsigned-byte 80) a b))
+  (let ((rm (x87-rm fcw)) (sa (bit-at a 79)) (sb (bit-at b 79))
+        (de (if (or (x87-denormal-p a) (x87-denormal-p b)) +x87-de+ 0)))
+    (cond ((or (x87-unsupported-p a) (x87-unsupported-p b)) (x87-pack +x87-indefinite+ +x87-ie+))
+          ((or (x87-nan-p a) (x87-nan-p b)) (x87-nan2 a b))
+          ((finf-p :ext80 b)
+           (cond ((= sb 0) (if (fzero-p :ext80 a) (x87-pack +x87-indefinite+ +x87-ie+)
+                               (x87-pack (finfinity :ext80 sa) (logand de +x87-de+))))
+                 (t (if (finf-p :ext80 a) (x87-pack +x87-indefinite+ +x87-ie+)
+                        (x87-pack (ash sa 79) (logand de +x87-de+))))))
+          ((or (finf-p :ext80 a) (fzero-p :ext80 a)) (x87-pack a de))
+          (t
+           ;; the scale truncated, bounded: past 2^20 every result overflows or underflows alike
+           (let* ((n (fcvt-to-int :ext80 :rtz b -1048576 1048576))
+                  (r (x87-rounded (fround-parts :ext80 rm sa (+ (funit-exp :ext80 a) n) (fsig :ext80 a))
+                                  (fround-parts :ext80 :rtz sa (+ (funit-exp :ext80 a) n) (fsig :ext80 a)))))
+             (x87-pack (x87-val r) (logior (x87-flags r) de)))))))
+
+(defun x87-lead-exp (x)
+  "the exponent of the leading bit of the finite nonzero X"
+  (declare (type (unsigned-byte 80) x))
+  (+ (funit-exp :ext80 x) (integer-length (fsig :ext80 x)) -1))
+
+(defun x87-xtract (part a)
+  "FXTRACT's significand (PART 0: the value with exponent 0, its sign) or exponent (PART 1: the
+   unbiased exponent as a value) of A, with the flags: a zero's exponent is -infinity with ZE ([SDM]
+   FXTRACT, Operation and Description)"
+  (declare (type u1 part) (type (unsigned-byte 80) a))
+  (cond ((x87-unsupported-p a) (x87-pack +x87-indefinite+ +x87-ie+))
+        ((x87-nan-p a) (x87-nan2 a a))
+        ((finf-p :ext80 a) (x87-pack (if (= part 0) a (finfinity :ext80 0)) 0))
+        ((fzero-p :ext80 a) (x87-pack (if (= part 0) a (finfinity :ext80 1)) +x87-ze+))
+        (t (let ((de (if (x87-denormal-p a) +x87-de+ 0)))
+             (if (= part 0)
+                 (x87-pack (fround-parts :ext80 :rne (bit-at a 79) (- 1 (integer-length (fsig :ext80 a)))
+                                         (fsig :ext80 a))
+                           de)
+                 (x87-pack (int-to-f :ext80 :rne (x87-lead-exp a)) de))))))
+
+;; N of FPREM's and FPREM1's partial remainder ([SDM] FPREM: "N := an implementation-dependent number
+;; between 32 and 63"): the host's x87 (i386_x87diff)
+(defconstant +x87-prem-n+ 63)
+
+(defun x87-rem (near a b)
+  "FPREM (NEAR 0: the quotient truncated) or FPREM1 (NEAR 1: rounded to nearest even) of A by B, exact:
+   the value, its flags, and C2 (incomplete), or C0 C3 C1 the quotient's bits 2, 1, 0 ([SDM] FPREM,
+   FPREM1: Operation and results tables)"
+  (declare (type u1 near) (type (unsigned-byte 80) a b))
+  (let ((de (if (or (x87-denormal-p a) (x87-denormal-p b)) +x87-de+ 0)) (sa (bit-at a 79)))
+    (cond ((or (x87-unsupported-p a) (x87-unsupported-p b)) (x87-pack +x87-indefinite+ +x87-ie+))
+          ((or (x87-nan-p a) (x87-nan-p b)) (x87-nan2 a b))
+          ((or (finf-p :ext80 a) (fzero-p :ext80 b)) (x87-pack +x87-indefinite+ +x87-ie+))
+          ((or (finf-p :ext80 b) (fzero-p :ext80 a)) (x87-pack a de))
+          (t
+           ;; the significands normalized to 64 bits, their units' exponents
+           (let* ((la (integer-length (fsig :ext80 a))) (lb (integer-length (fsig :ext80 b)))
+                  (ma (the u64 (ash (fsig :ext80 a) (- 64 la)))) (mb (the u64 (ash (fsig :ext80 b) (- 64 lb))))
+                  (ea (- (funit-exp :ext80 a) (- 64 la))) (eb (- (funit-exp :ext80 b) (- 64 lb)))
+                  (d (- ea eb)))
+             (if (< d 64)
+                 ;; complete: A and B in units of the smaller unit (A at most 127 bits there)
+                 (let* ((e0 (min ea eb))
+                        (aa (the (unsigned-byte 128) (ash ma (- ea e0))))
+                        (bb (the (unsigned-byte 128) (ash mb (- eb e0))))
+                        (q (if (< d 0) 0 (floor aa bb)))
+                        (r (- aa (* q bb)))
+                        (neg 0))
+                   (declare (type (unsigned-byte 128) q r) (type u1 neg))
+                   (when (and (= near 1) (or (> (* 2 r) bb) (and (= (* 2 r) bb) (oddp q))))
+                     (setq q (+ q 1) r (- bb r) neg 1))
+                   (x87-pack (if (= r 0)
+                                 (ash sa 79)
+                                 (fround-parts :ext80 :rne (logxor sa neg) e0 r))
+                             (logior de (* (bit-at q 2) +x87-c0+) (* (bit-at q 1) +x87-c3+)
+                                     (* (bit-at q 0) +x87-c1+))))
+                 ;; partial: QQ := the quotient / 2^(D - N), chopped; A - B * QQ * 2^(D - N) is
+                 ;; (MA * 2^N - QQ * MB) in units of 2^(EA - N)
+                 (let* ((n +x87-prem-n+)
+                        (aa (the (unsigned-byte 128) (ash ma n)))
+                        (qq (floor aa mb))
+                        (r (- aa (* qq mb))))
+                   (declare (type (unsigned-byte 128) qq r))
+                   (x87-pack (if (= r 0) (ash sa 79) (fround-parts :ext80 :rne sa (- ea n) r))
+                             (logior de +x87-c2+)))))))))

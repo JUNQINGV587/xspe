@@ -48,6 +48,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/../x86/package.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../x86/flags.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../x86/fp.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../x86/x87.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../x86/defx86.lisp
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
     ${CMAKE_CURRENT_LIST_DIR}/model.lisp
@@ -58,6 +59,8 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/gen/gp.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gen/sse.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gen/unread.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/x87.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/x87f.lisp
     ${CMAKE_CURRENT_LIST_DIR}/enc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/tables.lisp)
 # the host layer's family (src/isel/files.cmake): IA-32 shares x86-64's form reading (src/isel/host-x86.lisp)

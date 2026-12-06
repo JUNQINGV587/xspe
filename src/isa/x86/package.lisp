@@ -22,6 +22,13 @@
     ;; floating point under MXCSR (fp.lisp)
     #:x86-fp #:x86-rc #:*x86-fp-forms* #:x86-fp-fma #:x86-fp-min #:x86-fp-max #:x86-fp-cvt #:x86-fp-from-int
     #:x86-fp-to-int #:x86-fp-cmp #:x86-fp-compare #:x86-fp-round #:x86-fp-rcp #:x86-fp-rsqrt #:x86-fp-end
+    ;; the x87's rules on its values (x87.lisp)
+    #:x87-val #:x87-flags #:x87-pack #:x87-rm #:x87-tag #:x87-class #:x87-unsupported-p #:x87-denormal-p
+    #:x87-nan-p #:x87-snan-p #:x87-quiet #:x87-nan2 #:x87-arith #:x87-round-int #:x87-from-f32 #:x87-from-f64
+    #:x87-from-int #:x87-to-f32 #:x87-to-f64 #:x87-to-int #:x87-compare #:x87-scale #:x87-xtract #:x87-rem
+    #:x87-lead-exp #:+x87-ie+ #:+x87-de+ #:+x87-ze+ #:+x87-oe+ #:+x87-ue+ #:+x87-pe+ #:+x87-sf+ #:+x87-es+
+    #:+x87-c0+ #:+x87-c1+ #:+x87-c2+ #:+x87-c3+ #:+x87-b+ #:+x87-indefinite+ #:+x87-indefinite64+
+    #:+x87-indefinite32+
     ;; the emitter and decoder
     #:x86-form-index #:x86-emit #:x86-emit-mem #:x86-decode #:x86-insn #:make-x86-insn
     #:x86i-form #:x86i-reg #:x86i-rm #:x86i-vvvv #:x86i-mem #:x86i-base #:x86i-index #:x86i-scale

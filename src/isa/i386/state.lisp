@@ -26,6 +26,10 @@
   (fcw #x37F :type u16)
   (fsw 0 :type u16)
   (ftw #xFFFF :type u16)
+  ;; the x87's eight data registers R0-R7 (80 bits each; ST(i) is R((TOP + i) mod 8), TOP in FSW bits
+  ;; 13-11, src/isa/i386/x87.lisp); MMX's mm0-mm7 are their low 64 bits (mmx.lisp)
+  (st (make-array 8 :element-type '(unsigned-byte 128) :initial-element 0)
+   :type (simple-array (unsigned-byte 128) (8)))
   (fault 0 :type u8)
   (mval 0 :type (unsigned-byte 128))              ; a memory-only operand of the register function
   ;; the guest role: the instruction's address, the next one's (a branch writes it), the FS and GS
@@ -46,18 +50,22 @@
   (fcw :width 16 :fields ((im 0) (dm 1) (zm 2) (om 3) (um 4) (pm 5) (pc 8 2) (rc 10 2)))
   (fsw :width 16 :fields ((ie 0) (de 1) (ze 2) (oe 3) (ue 4) (pe 5) (sf 6) (es 7) (c0 8) (c1 9) (c2 10)
                           (top 11 3) (c3 14) (b 15)))
-  (ftw :width 16))
+  (ftw :width 16)
+  (st :count 8 :width 80 :storage 128 :slot i386-st))
 
 ;; the faults a form raises, by meaning, with the code I386-FAULT records: the vector + 1 of [SDM]
-;; Vol. 3A, Table 6-1, as x86-64's (src/isa/x86/state.lisp)
+;; Vol. 3A, Table 6-1 *(unverified: the kit pins Vol. 2; the vectors the pinned Vol. 2's pages name
+;; agree: #MF 16, #XM 19)*: #DE 0, #DB 1, NMI 2, #BP 3, #OF 4, #BR 5, #UD 6, #NM 7, #DF 8, the
+;; coprocessor segment overrun 9, #TS 10, #NP 11, #SS 12, #GP 13, #PF 14, #MF 16 (the x87's), #AC 17,
+;; #MC 18, #XM 19 (SSE's), #VE 20, #CP 21
 (defexceptions i386
   :place (i386-fault cpu)
   :exit (return-from isa.x86::x86-sem nil)
   :kinds ((:divide-error 1) (:debug 2) (:interrupt 3) (:breakpoint 4) (:overflow 5) (:bound 6)
-          (:illegal 7) (:cop-unusable 8) (:double-fault 9) (:x87-float 10) (:invalid-tss 11)
+          (:illegal 7) (:cop-unusable 8) (:double-fault 9) (:cop-overrun 10) (:invalid-tss 11)
           (:segment-not-present 12) (:stack-fault 13) (:protection 14) (:page-fault 15)
-          (:alignment 16) (:machine-check 17) (:float 18) (:virtualization 19)
-          (:control-protection 20)))
+          (:x87-float 17) (:alignment 18) (:machine-check 19) (:float 20) (:virtualization 21)
+          (:control-protection 22)))
 
 ;; memory is little-endian, 32-bit addresses ([SDM] Vol. 1, 1.3.1 and 3.3.4)
 (defmem i386 :order :le :addr-width 32)
