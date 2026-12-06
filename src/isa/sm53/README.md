@@ -17,7 +17,7 @@ description is made.
 | `int.lisp` | IADD, IADD32I, IADD3, LOP, LOP32I, LOP3, MOV, MOV32I, SEL, ISETP, ISET, IMNMX, SHL, SHR, BFE, BFI, ISCADD, ISCADD32I, POPC, FLO, IMUL, IMUL32I, IMAD, IMAD32I, XMAD, LEA, LEA.HI, SHF, PRMT, ICMP, I2I; the forms a body refuses (`raise :not-described`) are said at each body, and the choices that rest on a hypothesis are marked |
 | `pred.lisp` | PSET, PSETP, CSET, CSETP, P2R, R2P: the predicates and the condition code as values |
 | `ldst.lisp` | LDG, STG, LDS, STS, LDL, STL, LDC |
-| `fpu.lisp` | FADD, FADD32I, FMUL, FMUL32I, FFMA, FFMA32I, FMNMX, FSETP, FSET, F2F, F2I, I2F on the core's IEEE primitives (docs/float.md), with Maxwell's rules around them: the rounding field, FTZ, FMZ, .SAT, the canonical NaN, FMUL's scale |
+| `fpu.lisp` | FADD, FADD32I, FMUL, FMUL32I, FFMA, FFMA32I, FMNMX, FSETP, FSET, FCMP, FCHK, F2F, F2I, I2F, MUFU, RRO and the doubles (DADD, DMUL, DFMA, DMNMX, DSET, DSETP) on the core's IEEE primitives (docs/float.md), with Maxwell's rules around them: the rounding field, FTZ, FMZ, .SAT, the canonical NaN, FMUL's scale; MUFU's functions as core's `fapprox` of their exact values with PTX's bounds ([PTXISA]) |
 | `flow.lisp` | BRA, BRX, JMP, JMX, CAL, JCAL, PRET, RET, SSY, SYNC, PBK, BRK, PCNT, CONT, PEXIT, EXIT, KIL, BPT: one lane's control flow on its own copy of the reconvergence (CRS) stack, the condition code's test, the encodings with no guard |
 | `io.lisp` | ALD, AST, IPA, OUT, S2R, PIXLD: the lane's attribute spaces (`ain`, `aout`, a word for each attribute address), its system registers (`sv`) and pixel values (`pix`); the vertex and patch forms, IPA's sc and offset modes and OUT refused |
 | `exec.lisp` | the executor, the decoder, one lane's step (the guard, the scheduling words skipped), one warp's step with the reconvergence (the live lanes at the lowest pc run), `sm53-warp-start`, `sm53-warp-run` |
@@ -60,20 +60,25 @@ them now, step 9's gap G12):
 | `not32` | the 32-bit complement, `(wrap 32 (lognot x))` | int.lisp |
 | `umin` | the smaller of two integers | int.lisp |
 | `subword-get`, `subword-put` | the byte or halfword of a word that a byte address picks | ldst.lisp |
-| `fsat` | a float clamped to [+0, 1.0], a NaN +0 (GPU saturation) | fpu.lisp |
+| `gpu-sat` | a float clamped to [+0, 1.0], a NaN +0 (GPU saturation), where the field asks for it | fpu.lisp |
 | `fmod-f`, `fmod32` | an operand's absolute value, then its negation | fpu.lisp |
 
-What the core cannot express yet, so not written: MUFU (RCP, RSQ, SIN, COS,
-EX2, LG2, SQRT, and RCP64H, RSQ64H) gives approximations of a precision the
-hardware fixes, and no IEEE primitive has that meaning; RRO feeds it. The
-FP rules that rest on a hypothesis, not on a capture of the GM20B, are
-marked in fpu.lisp: the canonical NaN #x7FFFFFFF, .SAT of -0, and FMUL's
-scale as a second rounding.
+MUFU (COS, SIN, EX2, LG2, RCP, RSQ, SQRT, RCP64H, RSQ64H) is core's
+`fapprox` of each function's exact value, with the bound PTX states for
+the instruction NVIDIA's compiler makes of it ([PTXISA] 9.7.3), and exact
+at the special values; a function code past 8 raises `:not-described`.
+RRO is the identity on its operand (the Sail), and FCHK sets its predicate
+(the Sail); both are marked as hypotheses. Not written: FSWZADD (it reads
+the other lanes of a quad, step 9h) and the halves (HADD2 ..., gap G13).
+The FP rules that rest on a hypothesis, not on a capture of the GM20B, are
+marked in fpu.lisp: the canonical NaN #x7FFFFFFF, .SAT of -0, FMUL's scale
+as a second rounding, FCMP's FTZ, the doubles' rounding field.
 
 The ISA's own helpers (their meaning is Maxwell's): `int-add`,
 `int-compare`, `combine`, `cc-logic`, `lut3`, `half3`, `size-words`,
 `pred` and `set-pred` (a bit of PR, folded where the index is known),
-`rm-of`, `daz32`, `ftz32`, `canon`, `fb-imm`, `fcompare`, `negf`,
+`rm-of`, `daz32`, `ftz32`, `canon`, `fb-imm`, `fcompare`, `fcompare-f`, `negf`,
+`negd`, `dword-a`, `dword-rc`, `mufu-trig`, `mufu-lg2`, `mufu-64h`,
 `f2f-one`, `f2i-one`, `i2f-one`,
 `pred-neg`, `cbuf`, `shared-word`, `local-word`, `b-reg`, `b-cbuf`,
 `b-imm`, `ldg-address`, `shared-address`, `mul-word`, `imad-body`,

@@ -107,7 +107,7 @@
         (raise :not-described)
         (with-attr (a 1)
           (let ((v (ain-word a)))
-            (set-reg gpr rd (fsat :f32 (if (= mode 1) (fmul :f32 :rne v (reg gpr rb)) v) sat)))))))
+            (set-reg gpr rd (gpu-sat :f32 (if (= mode 1) (fmul :f32 :rne v (reg gpr rb)) v) sat)))))))
 
 ;;; ---- OUT ([SCARLETNX] execute_OUT): a geometry program's, not described yet ----
 (defsm53 out-r (:doc "OUT: a geometry program's emit or cut") (raise :not-described))

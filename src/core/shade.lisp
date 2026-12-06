@@ -94,11 +94,65 @@
       (:f32 `(f32-bits ,(apply fn (mapcar (lambda (a) `(bits-f32 ,a)) args))))
       (:f64 `(f64-bits ,(apply fn (mapcar (lambda (a) `(bits-f64 ,a)) args)))))))
 
-(defmacro fexp2 (fmt a) "2^A (local helper)" (host-float-form fmt (lambda (x) `(expt 2 ,x)) (list a)))
+;; IEEE 754-2019 9.2's special values are exact, around the host's
+;; function: exp2(+inf) = +inf, exp2(-inf) = +0, a result past the format's
+;; range its infinity or +0; log2(+-0) = -inf, log2 of a negative number a
+;; NaN, log2(+inf) = +inf; sin and cos of an infinity a NaN; a NaN operand
+;; the operand. GLSL.std.450 rev 17 gives the same values ([GLSL450R17], its
+;; Exp2, Log2, Sin and Cos), and so does PTX's table of each function
+;; ([PTXISA]). The host's function is not called on them (C's exp2 and log2
+;; give them too; CL's EXPT and LOG signal)
+(defmacro fexp2 (fmt a)
+  "2^A (local helper), exact at the special values"
+  (let ((v (gensym "V")) (hi (ecase fmt (:f32 128) (:f64 1024))) (lo (ecase fmt (:f32 -151) (:f64 -1076))))
+    `(let ((,v ,a))
+       (cond ((fnan-p ,fmt ,v) ,v)
+             ((finf-p ,fmt ,v) (if (= (fsign ,fmt ,v) 1) 0 ,v))
+             ((= (fle ,fmt (fconst ,fmt ,hi) ,v) 1) ,(ecase fmt (:f32 #x7F800000) (:f64 #x7FF0000000000000)))
+             ((= (fle ,fmt ,v (fconst ,fmt ,lo)) 1) 0)
+             (t ,(host-float-form fmt (lambda (x) `(expt 2 ,x)) (list v)))))))
 (defmacro fexp (fmt a) "e^A (local helper)" (host-float-form fmt (lambda (x) `(exp ,x)) (list a)))
-(defmacro flog2 (fmt a) "log2(A) (local helper)" (host-float-form fmt (lambda (x) `(log ,x 2)) (list a)))
-(defmacro fsin (fmt a) "sin(A) (local helper)" (host-float-form fmt (lambda (x) `(sin ,x)) (list a)))
-(defmacro fcos (fmt a) "cos(A) (local helper)" (host-float-form fmt (lambda (x) `(cos ,x)) (list a)))
+(defmacro flog2 (fmt a)
+  "log2(A) (local helper), exact at the special values"
+  (let ((v (gensym "V")))
+    `(let ((,v ,a))
+       (cond ((fnan-p ,fmt ,v) ,v)
+             ((fzero-p ,fmt ,v) ,(ecase fmt (:f32 #xFF800000) (:f64 #xFFF0000000000000)))
+             ((= (fsign ,fmt ,v) 1) (fdefault-nan ,fmt))
+             ((finf-p ,fmt ,v) ,v)
+             (t ,(host-float-form fmt (lambda (x) `(log ,x 2)) (list v)))))))
+(defmacro fsin (fmt a)
+  "sin(A) (local helper), a NaN for an infinity"
+  (let ((v (gensym "V")))
+    `(let ((,v ,a))
+       (cond ((fnan-p ,fmt ,v) ,v)
+             ((finf-p ,fmt ,v) (fdefault-nan ,fmt))
+             (t ,(host-float-form fmt (lambda (x) `(sin ,x)) (list v)))))))
+(defmacro fcos (fmt a)
+  "cos(A) (local helper), a NaN for an infinity"
+  (let ((v (gensym "V")))
+    `(let ((,v ,a))
+       (cond ((fnan-p ,fmt ,v) ,v)
+             ((finf-p ,fmt ,v) (fdefault-nan ,fmt))
+             (t ,(host-float-form fmt (lambda (x) `(cos ,x)) (list v)))))))
+
+;; (fapprox fmt unit bound x): a value of FMT that a function of an ISA
+;; computes within a declared error of X, the function's exact value in
+;; primitives and the helpers above (step 9's gap G7: SM53's MUFU). UNIT and
+;; BOUND, constants: :ulp and the bound in tenths of an ULP; :abs or :rel
+;; and the error's base-2 exponent in tenths (:abs -220 is an absolute error
+;; of 2^-22); :none 0, no bound. Where X is an infinity, a NaN or a zero, the
+;; value is X exactly: the special values of each function, which its ISA
+;; states (PTX's tables). The reference gives X. isel reads the form as it
+;; is (docs/isel.md): a target function matches it only with a bound that
+;; the policy of the pair accepts
+(defmacro fapprox (fmt unit bound x)
+  "a value of FMT within BOUND (in UNIT) of X; X itself where X is an infinity, a NaN or a zero"
+  (declare (ignore fmt))
+  (check-type unit (member :ulp :abs :rel :none))
+  (check-type bound integer)
+  x)
+
 (defmacro fpow (fmt a b) "A^B (local helper)" (host-float-form fmt (lambda (x y) `(expt ,x ,y)) (list a b)))
 
 ;;; ---- 4-lane float values --------------------------------------------------------------------------
