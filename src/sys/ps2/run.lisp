@@ -17,7 +17,6 @@
 
 (in-package :sys.ps2)
 
-(defconstant +ee-cpi+ 2)
 (defconstant +vblank-ntsc+ 4920115)       ; 294 912 000 Hz / 59.94 Hz
 (defconstant +vblank-pal+ 5898240)        ; 294 912 000 Hz / 50 Hz
 (defconstant +slice+ 2000)                ; instructions in a slice at most: a device the EE programs
@@ -123,7 +122,8 @@
                       1
                       (max 1 (min +slice+ room (if (= insns-limit 0) +slice+ (max 1 (- insns-limit *ee-insns*)))))))
                (ran (isa.mips::r5900-run *ee* #xFFFFFFFF n)))
-          (setq *ee-insns* (+ *ee-insns* ran) *ee-cycles* (+ *ee-cycles* (* ran +ee-cpi+)))
+          (setq *ee-insns* (+ *ee-insns* ran) *ee-cycles* (+ *ee-cycles* (* ran +ee-cpi+))
+                *ee-retired-mark* (mips-retired *ee*))
           (let ((exc (mips-exc *ee*)))
             (cond ((= exc 0))
                   ((= exc +exc-syscall+)

@@ -1,0 +1,7 @@
+ok stopped at the exit
+ok timer 0 read twice, an instruction apart: one BUSCLK count on
+ok Count read twice, an instruction apart: two cycles on
+ok counter 0, every mode, processor cycles: the loop's cycles
+ok counter 1, no mode: nothing
+ok nothing todo or unknown
+instructions 328 cycles 656

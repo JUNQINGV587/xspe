@@ -28,6 +28,16 @@
 ;;;; them. The count is computed from the cycle it was last set at, so a
 ;;;; timer costs nothing between its events. Gates (GATE/GATS/GATM) are not
 ;;;; modelled.
+;;;;
+;;;; The EE's clock in the middle of a run of instructions is EE-NOW: the
+;;;; run's start (*EE-CYCLES*) and +EE-CPI+ cycles for each instruction
+;;;; retired since, so a timer read twice in a row moves as the instructions
+;;;; between take. COP0's Count and the performance counters are brought up
+;;;; to it when a move reads or writes them (R5900-COUNTERS-SYNC): Count
+;;;; counts every CPU cycle [EEUM] 4.x, a counter PCR0/PCR1 the cycles while
+;;;; PCCR.CTE is set and its field enables the mode the core is in, for the
+;;;; event "processor cycle" (event 1, [PS2AUTOTESTS] cpu/ee_cop0/performance);
+;;;; its other events are not modelled.
 
 (in-package :sys.ps2)
 
@@ -38,7 +48,11 @@
 (defparameter *io* (make-array 16384 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *intc-stat* 0)
 (defparameter *intc-mask* 0)
-(defparameter *ee-cycles* 0)            ; the virtual clock: EE cycles since the reset
+(defparameter *ee-cycles* 0)            ; the virtual clock: EE cycles since the reset, at the run's start
+(defconstant +ee-cpi+ 2)                ; the cycles each instruction counts (run.lisp)
+(declaim (type (unsigned-byte 64) *ee-retired-mark* *cop0-synced*))
+(defparameter *ee-retired-mark* 0)      ; the EE's instructions retired when *EE-CYCLES* was last moved on
+(defparameter *cop0-synced* 0)          ; the clock Count and the performance counters were brought up to
 (defvar *gsm* (make-gsm))
 
 (defconstant +ee-hz+ 294912000)
@@ -77,6 +91,30 @@
   (setq *intc-stat* (logior *intc-stat* (ash 1 line)))
   nil)
 
+;; the EE's clock now: in the middle of a run, the run's start and the instructions retired since
+(defun ee-now ()
+  (wrap 64 (+ *ee-cycles* (* (- (mips-retired *ee*) *ee-retired-mark*) +ee-cpi+))))
+
+;; COP0's Count and its performance counters up to the clock (isa.mips's stub, called by the moves that read or
+;; write them): Count by the cycles since; PCR0 and PCR1 too, while PCCR.CTE and the counter's field holds event 1
+;; (processor cycle) and the bit of the core's mode (EXL 1, K 2, S 3, U 4; counter 1's field 10 bits above)
+(defun isa.mips::r5900-counters-sync (cpu)
+  (declare (type mips cpu))
+  (let* ((now (ee-now)) (d (wrap 64 (- now *cop0-synced*))) (c (mips-cop0 cpu)) (pccr (aref c 25)))
+    (declare (type (unsigned-byte 64) now d) (type (unsigned-byte 32) pccr))
+    (setq *cop0-synced* now)
+    (setf (aref c 9) (wrap 32 (+ (aref c 9) d)))
+    (when (logbitp 31 pccr)
+      (let* ((s (aref c 12))
+             (mode (if (/= (logand s 6) 0) 1 (case (ldb (byte 2 3) s) (0 2) (1 3) (t 4)))))
+        (declare (type (unsigned-byte 32) s mode))
+        (dotimes (k 2)
+          (let ((field (ash pccr (- (* 10 k)))))
+            (declare (type (unsigned-byte 32) field))
+            (when (and (logbitp mode field) (= (ldb (byte 5 5) field) 1))
+              (setf (aref (mips-cop0x cpu) (+ 8 k)) (wrap 32 (+ (aref (mips-cop0x cpu) (+ 8 k)) d)))))))))
+  nil)
+
 ;;; ---- timers -------------------------------------------------------------------------------
 
 (declaim (type (simple-array (unsigned-byte 64) (4)) *tm-base-cycle*)
@@ -96,12 +134,12 @@
   "timer N's count now (unwrapped: past #xFFFF until its event is handled)"
   (declare (type (unsigned-byte 8) n))
   (if (logbitp 7 (aref *tm-mode* n))
-      (+ (aref *tm-base-count* n) (floor (- *ee-cycles* (aref *tm-base-cycle* n)) (tm-div n)))
+      (+ (aref *tm-base-count* n) (floor (- (ee-now) (aref *tm-base-cycle* n)) (tm-div n)))
       (aref *tm-base-count* n)))
 
 (defun tm-rebase (n count)
   (declare (type (unsigned-byte 8) n) (type (unsigned-byte 32) count))
-  (setf (aref *tm-base-count* n) (logand count #xFFFF) (aref *tm-base-cycle* n) *ee-cycles*)
+  (setf (aref *tm-base-count* n) (logand count #xFFFF) (aref *tm-base-cycle* n) (ee-now))
   nil)
 
 (defun tm-next-event (n)

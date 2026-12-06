@@ -23,11 +23,22 @@
 ;;;; cycle [EEUM] 4.x) and the Compare interrupt (Cause.IP7), Random's
 ;;;; decrement, the interrupt lines (Cause.IP2 INTC, IP3 DMAC), CPCOND0 (the
 ;;;; DMAC's D_STAT/D_PCR, mips-cpcond0), the address translation that uses
-;;;; the TLB, and the performance and debug events. The machine calls
+;;;; the TLB, and the performance and debug events. Each step counts one in
+;;;; mips-retired (R5900-STEP-POST), so the machine's clock can read where a
+;;;; run of steps has got to; before a move reads or writes Count, PCCR or
+;;;; a counter, R5900-COUNTERS-SYNC lets the machine bring them up to it. The machine calls
 ;;;; R5900-TAKE-EXCEPTION when the run loop stops on an exception
 ;;;; (mips-exc), R5900-INTERRUPT-P and R5900-TAKE-INTERRUPT between steps.
 
 (in-package :isa.mips)
+
+;; each step: one more instruction retired, which the machine's clock reads in the middle of a run
+(defmacro r5900-step-post () '(setf (mips-retired cpu) (wrap 64 (+ (mips-retired cpu) 1))))
+
+;; Count, PCCR and the performance counters brought up to the machine's clock before a move reads or writes them;
+;; the machine defines it again (the PS2's io.lisp), and a core alone keeps them as written
+(declaim (notinline r5900-counters-sync))
+(defun r5900-counters-sync (cpu) (declare (type mips cpu) (ignore cpu)) nil)
 
 ;;; ---- Status and Cause fields ([EEUM] 4.x, "Status Register", "Cause Register") ----
 
@@ -61,6 +72,7 @@
 
 ;; MFC0: "GPR[rt] <- sign_extend(CPR[0, rd])"
 (defmips mfc0 (:only :r5900) (:asm "mfc0" rt rd) (:doc "Move from System Control Coprocessor")
+  (when (or (= rd 9) (= rd 25)) (r5900-counters-sync cpu))
   (set-reg gpr rt (reg32 (reg cop0 rd))))
 
 ;; MTC0: "CPR[0, rd] <- GPR[rt]31..0". Read-only registers keep their value
@@ -70,6 +82,7 @@
 ;; interrupt (Cause.IP7) [EEUM] "Compare Register".
 (defmips mtc0 (:only :r5900) (:asm "mtc0" rt rd) (:doc "Move to System Control Coprocessor")
   (let ((v (wrap 32 (reg gpr rt))) (c (mips-cop0 cpu)))
+    (when (or (= rd 9) (= rd 25)) (r5900-counters-sync cpu))
     (case rd
       ((1 8 13 15 23) nil)
       (12 (setf (aref c 12) (logior (logand v +st-writable+)
@@ -113,13 +126,17 @@
 ;; writable bits. MFPC/MTPC: counter PCR0 or PCR1 (the field's low bit,
 ;; the same lines).
 (defmips mfps (:only :r5900) (:asm "mfps" rt f1_5) (:doc "Move from Performance Counter Control")
+  (r5900-counters-sync cpu)
   (set-reg gpr rt (reg32 (reg cop0 25))))
 (defmips mtps (:only :r5900) (:asm "mtps" rt f1_5) (:doc "Move to Performance Counter Control")
   (when (= f1_5 0)
+    (r5900-counters-sync cpu)
     (set-reg cop0 25 (logand (wrap 32 (reg gpr rt)) +pccr-writable+))))
 (defmips mfpc (:only :r5900) (:asm "mfpc" rt f1_5) (:doc "Move from Performance Counter")
+  (r5900-counters-sync cpu)
   (set-reg gpr rt (reg32 (aref (mips-cop0x cpu) (+ 8 (wrap 1 f1_5))))))
 (defmips mtpc (:only :r5900) (:asm "mtpc" rt f1_5) (:doc "Move to Performance Counter")
+  (r5900-counters-sync cpu)
   (setf (aref (mips-cop0x cpu) (+ 8 (wrap 1 f1_5))) (wrap 32 (reg gpr rt))))
 
 ;;; ---- ERET, EI, DI ([EECORE] ERET EI DI) ----------------------------------------------
