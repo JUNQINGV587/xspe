@@ -78,6 +78,9 @@ foreach(f ${eval_rejects})
     get_filename_component(t ${f} NAME_WE)
     ctil_golden(eval_${t} --eval ${xspe_tests}/eval/${t}.out ${xspe_tests}/eval/${f})
 endforeach()
+# a macro defined again in another file, here another package's inherited through :use (#382)
+ctil_golden(eval_err_macro_again --eval ${xspe_tests}/eval/macro_again.out
+    ${xspe_tests}/eval/macro_again_a.lisp ${xspe_tests}/eval/macro_again_b.lisp)
 
 # Machine-description files: ctil --eval against tests/golden/<name>.out,
 # and against ECL under XSPE_ECL_ORACLE (<name>_ecl).

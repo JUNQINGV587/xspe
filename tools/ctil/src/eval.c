@@ -13,11 +13,55 @@ static L S_IF, S_PROGN, S_LET, S_LETX, S_SETQ, S_FLET, S_LABELS, S_MACROLET,
     S_BLOCK, S_RETURN_FROM, S_TAGBODY, S_GO, S_CATCH, S_THROW, S_UNWIND_PROTECT,
     S_THE, S_LOCALLY, S_EVAL_WHEN, S_MVB, S_MVL, S_MVPROG1, S_MVCALL,
     S_LOAD_TIME_VALUE, S_DEFUN_, S_DEFMACRO_, S_SYMBOL_MACROLET, S_SETF,
-    S_BLOCK_MARK, S_TAG_MARK, S_MACRO_MARK, S_SPECIAL, S_FRAME_MARK, S_FRAME_FWD;
+    S_BLOCK_MARK, S_TAG_MARK, S_MACRO_MARK, S_SPECIAL, S_FRAME_MARK, S_FRAME_FWD, S_MACRO_SITE;
 
 int mv_set;
 L mv_list;
+
+/* Where a macro was defined, (file id . line), under S_MACRO_SITE in its name's plist. A DEFMACRO of a name
+ * whose macro another file defined is refused, as that file's expansions would take the new one with no
+ * word (#382); a DEFUN defined again stays allowed, as the hooks do it on purpose (docs/lisp.md). */
+static L macro_site(L name)
+{
+	L p;
+	for (p = SYM_PLIST(name); CONSP(p) && CONSP(CDR(p)); p = CDR(CDR(p)))
+		if (CAR(p) == S_MACRO_SITE)
+			return CAR(CDR(p));
+	return NIL;
+}
+
+static void macro_site_set(L name, unsigned file, unsigned line)
+{
+	L p, site = cons(mk_int64((int64_t)file), mk_int64((int64_t)line));
+	for (p = SYM_PLIST(name); CONSP(p) && CONSP(CDR(p)); p = CDR(CDR(p)))
+		if (CAR(p) == S_MACRO_SITE) {
+			CAR(CDR(p)) = site;
+			return;
+		}
+	SYM_PLIST(name) = cons(S_MACRO_SITE, cons(site, SYM_PLIST(name)));
+}
+
+static void macro_again_check(L name, L where, unsigned file)
+{
+	L site = macro_site(name);
+	unsigned file0, line0;
+	if (!(SYM_FLAGS(name) & SF_MACRO) || !CONSP(site) || file == 0)
+		return;
+	file0 = (unsigned)iv_to_i64(INT_IV(CAR(site)));
+	line0 = (unsigned)iv_to_i64(INT_IV(CDR(site)));
+	if (file0 == 0 || strcmp(ctil_file_name((int)file0), ctil_file_name((int)file)) == 0)
+		return;
+	ctil_cur_form = where; /* the message's place: this second definition */
+	ctil_error(ABSENT,
+		   "the macro %s%s%s, defined first at %s:%u, is defined again here: refused, as a name has one "
+		   "macro (this one wants a name of its own)",
+		   SYM_HOME(name) ? SYM_HOME(name)->name : "#", (SYM_FLAGS(name) & SF_EXTERNAL) ? ":" : "::",
+		   SYM_NAME(name), ctil_file_name((int)file0), line0);
+}
 static L exp_cache = ABSENT; /* form -> (macro key . expansion) */
+/* The macro call whose expansion is being evaluated: a DEFMACRO's own form, when its %DEFMACRO runs. The
+ * conses an expansion makes carry the position of the macro's code (the prelude's), not the call's. */
+static L macro_call_form = ABSENT;
 static L macro_env_arg; /* the lexical environment a macro is expanded in (&environment) */
 
 static void exp_cache_clear(void) { exp_cache = ABSENT; }
@@ -1464,11 +1508,21 @@ L eval(L form, L env, L fenv)
 			r = name;
 		} else if (op == S_DEFMACRO_) {
 			L name = car(CDR(form));
-			L clo = mk_closure(name, car(CDR(CDR(form))), CDR(CDR(CDR(form))),
-					   closure_env(env, form, car(CDR(CDR(form))), CDR(CDR(CDR(form))), fenv, NIL),
-					   fenv);
+			/* the DEFMACRO call this %DEFMACRO is the expansion of, else a %DEFMACRO written as it is */
+			L where = macro_call_form != ABSENT && OBJ_LINE(macro_call_form) ? macro_call_form
+				  : OBJ_LINE(form)					   ? form
+											   : ctil_cur_form;
+			unsigned file = where != ABSENT ? OBJ_FILE(where) : 0u;
+			unsigned line = where != ABSENT ? OBJ_LINE(where) : 0u;
+			L clo;
+			macro_again_check(name, where, file);
+			clo = mk_closure(name, car(CDR(CDR(form))), CDR(CDR(CDR(form))),
+					 closure_env(env, form, car(CDR(CDR(form))), CDR(CDR(CDR(form))), fenv, NIL),
+					 fenv);
 			SYM_FN(name) = clo;
 			SYM_FLAGS(name) |= SF_FBOUND | SF_MACRO;
+			if (file)
+				macro_site_set(name, file, line);
 			r = name;
 		} else if (op == S_SYMBOL_MACROLET)
 			ctil_error(form, "SYMBOL-MACROLET is not supported");
@@ -1479,7 +1533,10 @@ L eval(L form, L env, L fenv)
 		L m = macro_fn_of(op, fenv);
 		L r;
 		if (m != ABSENT) {
+			L outer = macro_call_form;
+			macro_call_form = form;
 			r = eval(expand_form(form, fenv), env, fenv);
+			macro_call_form = outer;
 			ctil_cur_form = save;
 			return r;
 		}
@@ -1513,6 +1570,7 @@ L eval_toplevel(L form)
 	L r;
 	top_frame = NULL;
 	sp = 0;
+	macro_call_form = ABSENT; /* a non-local exit may have left an older call there */
 	lower_note_toplevel(form);
 	r = eval(form, NIL, NIL);
 	return r;
@@ -1604,6 +1662,7 @@ void eval_init(void)
 	S_MACRO_MARK = make_symbol("MACRO-MARK");
 	S_FRAME_MARK = make_symbol("FRAME-MARK");
 	S_FRAME_FWD = make_symbol("FRAME-FWD");
+	S_MACRO_SITE = make_symbol("MACRO-SITE");
 	closed_env = cons(cons(S_FRAME_FWD, NIL), NIL);
 }
 

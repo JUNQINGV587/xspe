@@ -140,6 +140,10 @@ its own entry points; `src/rec/ppcx86.lisp` makes `REC` use `ISA.PPC`.
   generic hook, such as `iso-read` or `rsx-event`) is declared
   `(declaim (notinline ...))` in its own file: a compiler may call a
   function of the same file directly.
+* A macro is defined in one file only: ctil refuses a `defmacro` of a name
+  whose macro another file defined, also one inherited through `:use`, and
+  names both definitions, since the first file's expansions would take the
+  second with no word (#382). A file may define its own macro again.
 
 ## Variants chosen at build time
 

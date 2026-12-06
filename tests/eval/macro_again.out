@@ -1,0 +1,3 @@
+note's second definition, in the same file
+ctil: <src>/tests/eval/macro_again_b.lisp:<line>: the macro A:TWICE, defined first at <src>/tests/eval/macro_again_a.lisp:6, is defined again here: refused, as a name has one macro (this one wants a name of its own)
+[exit 1]
