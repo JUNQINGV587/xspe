@@ -38,6 +38,9 @@
 
 (in-package :isa.sh)
 
+;; the build's models of the family (src/core/model.lisp, cmake/models.cmake); each names its own ISA
+(define-model-family sh)
+
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun sh-models ()
     "the build's SuperH models, as keywords, in load order"
@@ -45,7 +48,7 @@
 
   (defun sh-model-isa (m)
     "the ISA symbol of model M (:sh4 -> SH4), as DEFISA names it"
-    (intern (symbol-name m) :isa.sh))
+    (model-isa-of m (intern (symbol-name m) :isa.sh)))
 
   (defun sh-sym (m suffix)
     "the symbol M-SUFFIX in ISA.SH: a model's own function (sh4-step)"
