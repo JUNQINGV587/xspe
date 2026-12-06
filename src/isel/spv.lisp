@@ -30,11 +30,16 @@
 ;;;; predicate bit or a flag is a bit of its slot, which the cover reads into
 ;;;; a bool where a tile takes one (OpINotEqual of OpBitwiseAnd, or what is
 ;;;; cheaper); what a guest instruction knows when it is translated (its
-;;;; fields, PC, a constant) is a constant leaf; a guard is the front's
+;;;; fields, PC, a constant) is a constant leaf, and so is a word of a
+;;;; guest's global word array at such an index (a constant buffer's word,
+;;;; SPV-SCALAR-ARRAY-WORD-P); a guard is the front's
 ;;;; (static guards, variants) or a select in the plan. Every write is a
-;;;; uint (:u32) and a store an effect. Where a value lives (an SSA id or a
-;;;; Function variable) is the run-time translator's choice (step 9c), not
-;;;; the view's.
+;;;; uint (:u32) and a store an effect. Where a value lives is the run-time
+;;;; translator's choice, not the view's: spvxl.lisp's (step 9c) keeps each
+;;;; register and slot in a Private variable. The identities the cover also
+;;;; tries (SPV-SCALAR-ALTERNATIVES): a bit as a field of one bit, a value of
+;;;; one bit as a bool (its test against 0), an array word wrapped to 32
+;;;; bits or more as the word.
 
 (in-package :isel)
 
@@ -42,7 +47,7 @@
   (export '(spv-lane-type spv-tile spirv-int-ops spv-int-tiles spv-float-tiles spv-tile-cost
             spv-operand-value *spv-float-rules* spv-float-body spv-float-leaf-p spv-emit-step spv-float-host
             spv-scalar-int-tiles spv-scalar-float-tiles spv-scalar-tile-cost spv-scalar-leaf-p
-            spv-scalar-write-kind spv-scalar-host spv-window-tiles spv-scalar-mem-tiles))
+            spv-scalar-write-kind spv-scalar-alternatives spv-scalar-array-word-p spv-scalar-host spv-window-tiles spv-scalar-mem-tiles))
 
   ;; SPIR-V's SPV-VMAP, a vmap of any lane count and widths, counts as
   ;; vocabulary: it is a core candidate
@@ -343,11 +348,42 @@
     (case kind
       (:u32 (or (and (integerp expr) (<= 0 expr #xFFFFFFFF))
                 (and (consp expr) (member (car expr) '(:reg :rf :slot)))
+                (spv-scalar-array-word-p expr)
                 ;; a field (a symbol) or a form of fields and constants
                 (and (or (symbolp expr) (consp expr)) *static-p* (funcall *static-p* expr)
                      (not (mentions-p expr '(if))))))
       (:bool (and (integerp expr) (<= 0 expr 1)))
       (t nil)))
+
+  (defun spv-scalar-array-word-p (expr)
+    "is EXPR a word of a guest's global array of 32-bit words at an index
+     known when the instruction is translated, (aref *array* index)? It is a
+     uint leaf (header): SM53's constant buffer word c[bank][offset]. Where
+     the array lives in the module is the translator's (spvxl.lisp, :arrays)"
+    (and (consp expr) (eq (car expr) 'aref) (= (length expr) 3)
+         (symbolp (second expr)) (boundp (second expr))
+         (typep (symbol-value (second expr)) '(simple-array (unsigned-byte 32) (*)))
+         *static-p* (funcall *static-p* (third expr))))
+
+  (defun spv-scalar-alternatives (expr kind)
+    "the forms the SPIR-V view also covers EXPR as (the host's
+     :alternatives): the vocabulary's, and a bit of a value, (bit-at x k), as
+     a field of one bit, (bit-field x k 1), which OpBitFieldUExtract reads
+     (a predicate of PR, a flag of CC); a word of a guest's array
+     (SPV-SCALAR-ARRAY-WORD-P) wrapped to 32 bits or more, the word; a
+     value of one bit where a bool is read (OpSelect's condition), its test
+     against 0, (b2i (/= x 0)), which OpINotEqual makes (a predicate of PR
+     read by SEL). Each an identity"
+    (let ((out (vocabulary-alternatives expr kind)))
+      (cond ((and (eq kind :bool) (not (integerp expr)) (not (and (consp expr) (eq (car expr) 'b2i)))
+                  (eql (uwidth expr) 1))
+             (cons `(b2i (/= ,expr 0)) out))
+            ((and (consp expr) (eq (car expr) 'bit-at) (= (length expr) 3))
+             (cons `(bit-field ,(second expr) ,(third expr) 1) out))
+            ((and (consp expr) (eq (car expr) 'wrap) (integerp (second expr)) (>= (second expr) 32)
+                  (spv-scalar-array-word-p (third expr)))
+             (cons (third expr) out))
+            (t out))))
 
   (defun spv-scalar-write-kind (target)
     "the cover's kind of a write to TARGET in the SPIR-V view (header): a
@@ -361,7 +397,7 @@
                      (lambda () (append (spv-scalar-int-tiles) (spv-window-tiles) (spv-scalar-float-tiles fenv)))
                      #'spv-scalar-mem-tiles)
           :leaf-p #'spv-scalar-leaf-p :cost #'spv-scalar-tile-cost :operand #'spv-operand-value
-          :write-kind #'spv-scalar-write-kind :emitter #'spv-emit-step
+          :write-kind #'spv-scalar-write-kind :alternatives #'spv-scalar-alternatives :emitter #'spv-emit-step
           :memory '(:order :le :read x86-mem :write x86-store :address-width 32)))
 
   (defvar *spv-scalar-mem-tiles* nil)
@@ -373,5 +409,6 @@
 
   (define-isel-host :spv-scalar
     :tiles spv-scalar-mem-tiles :leaf-p spv-scalar-leaf-p :cost spv-scalar-tile-cost
-    :operand spv-operand-value :write-kind spv-scalar-write-kind :emitter spv-emit-step
+    :operand spv-operand-value :write-kind spv-scalar-write-kind :alternatives spv-scalar-alternatives
+    :emitter spv-emit-step
     :memory (:order :le :read x86-mem :write x86-store :address-width 32)))

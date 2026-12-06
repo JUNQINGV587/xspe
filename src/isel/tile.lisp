@@ -286,9 +286,15 @@
           (values b nil))))
 
   (defun guard-false-p (g)
-    "G (a guard with the operands bound) is false for every value: (>= x n) with x provably below n"
-    (and (consp g) (eq (car g) '>=) (integerp (third g))
-         (let ((w (uwidth (second g)))) (and w (<= (ash 1 w) (third g))))))
+    "G (a guard with the operands bound) is false for every value: (>= x n)
+     with x provably below n, (> x n) with x provably n or below (SPIR-V's
+     OpBitFieldUExtract at a static offset and count); X an integer, the
+     test itself"
+    (and (consp g) (member (car g) '(>= >)) (integerp (third g))
+         (let ((x (simp (second g))) (n (third g)) (strict (eq (car g) '>)))
+           (if (integerp x)
+               (if strict (<= x n) (< x n))
+               (let ((w (uwidth x))) (and w (if strict (<= (1- (ash 1 w)) n) (<= (ash 1 w) n))))))))
 
   (defun tiles-for (expr)
     "the tiles whose body could match EXPR: those of its shape, those whose

@@ -106,7 +106,8 @@
 
   (defun guest-uwidth-leaf-for (isa &key slots)
     "extended UWIDTH leaf function for ISA: GPR width, file widths, SLOTS
-     widths, field widths, static ranges, shifts and DPBs at static places"
+     widths, the element width of a global array's word, field widths,
+     static ranges, shifts and DPBs at static places"
     (let* ((sl (or slots (guest-slots isa)))
            (gpr (find :gpr (core::find-regs isa nil) :key #'core::rf-role))
            (gw (and gpr (let ((core::*isa-context* isa))
@@ -118,6 +119,14 @@
                (let ((f (core::regs-file isa (second x) nil)))
                  (and f (let ((core::*isa-context* isa)) (core::static-value (core::rf-width f) nil)))))
               ((and (consp x) (eq (car x) :slot)) (cdr (assoc (second x) sl)))
+              ;; a word of a global array of the ISA (SM53's constant banks): its element's width
+              ((and (consp x) (eq (car x) 'aref) (= (length x) 3) (symbolp (second x)) (boundp (second x)))
+               (let ((a (symbol-value (second x))))
+                 (cond ((typep a '(simple-array (unsigned-byte 8) (*))) 8)
+                       ((typep a '(simple-array (unsigned-byte 16) (*))) 16)
+                       ((typep a '(simple-array (unsigned-byte 32) (*))) 32)
+                       ((typep a '(simple-array (unsigned-byte 64) (*))) 64)
+                       (t nil))))
               ((symbolp x) (cdr (assoc x *field-widths*)))
               ((and (consp x) (static-p x))
                (multiple-value-bind (lo hi) (const-range x)
