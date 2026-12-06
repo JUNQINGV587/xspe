@@ -10,11 +10,15 @@
 ;;;;
 ;;;; A timeout (the u32 at its address, in microseconds) ends the wait no sooner
 ;;;; than 205 us plus the kernel's 30 us after it began ([PPSSPP] __KernelWaitTimeoutUs,
-;;;; measured by threads/semaphores/wait and threads/fpl/cancel); a timeout of 0
-;;;; ends it at once (*unverified*: PPSSPP draws that by chance for timeouts
-;;;; below 3 us; the console's outputs show 0 ending it). When the wait ends by
-;;;; its object, the time left is written back; at its timeout, 0, and the
-;;;; result is SCE_KERNEL_ERROR_WAIT_TIMEOUT.
+;;;; measured by threads/semaphores/wait and threads/fpl/cancel). A short one may end
+;;;; it at once, the call's result SCE_KERNEL_ERROR_WAIT_TIMEOUT, the CPU kept and the
+;;;; timeout not written: on the console about 85% of the time for 0 us, half the
+;;;; time for 1 us, 15% for 2 us, never from 3 us (a message pipe's: always to 2 us)
+;;;; ([PPSSPP] __KernelWaitTimesOutAtOnce, measured by [PSPAUTOTESTS]
+;;;; threads/scheduling/waittimeouts). An accumulator draws those rates the same way
+;;;; in every run (KCORE-CHANCE), so a thread that loops on a 1 us wait still lets the
+;;;; others run every other time. When the wait ends by its object, the time left is
+;;;; written back; at its timeout, 0, and the result is SCE_KERNEL_ERROR_WAIT_TIMEOUT.
 ;;;;
 ;;;; A thread let go is ready at the back of its priority's queue; when it
 ;;;; outranks the running thread, the running one is put back at its queue's
@@ -55,28 +59,42 @@
 (declaim (type u8 *hle-resched*))
 (defparameter *hle-resched* 0)
 
-;; the microseconds a wait of timeout address TPTR lasts: 0 none, 1 at once
-(defun kcore-timeout-us (tptr)
-  (declare (type u32 tptr))
+;; an event of PERCENT out of 100: never below 50, always from 100, else when the accumulator passes 100
+(declaim (type u32 *kcore-acc*))
+(defparameter *kcore-acc* 50)
+(defun kcore-chance (percent)
+  (declare (type (signed-byte 64) percent))
+  (cond ((< percent 50) 0)
+        ((>= percent 100) 1)
+        (t (setq *kcore-acc* (+ *kcore-acc* percent))
+           (if (>= *kcore-acc* 100) (progn (setq *kcore-acc* (- *kcore-acc* 100)) 1) 0))))
+
+;; the microseconds a wait of timeout address TPTR lasts: 0 none, 1 at once (a chance of BASE percent,
+;; STEP less for each us of the timeout)
+(defun kcore-timeout-us (tptr base step)
+  (declare (type u32 tptr base step))
   (if (= tptr 0)
       0
       (let ((us (mem-read 32 (logand tptr #x1FFFFFFF) :le)))
-        (if (= us 0) 1 (+ (max us 205) 30)))))
+        (if (= (kcore-chance (- base (* (min us 100) step))) 1) 1 (+ (max us 205) 30)))))
 
 ;; the current thread waits (type WT, object ID, value VAL, timeout address TPTR, or WAKE an absolute
-;; time for the waits that are times): its v0 0 until it is let go, another scheduled. A timeout of 0
-;; gives SCE_KERNEL_ERROR_WAIT_TIMEOUT at once, no wait.
-(defun kcore-wait (wt id val tptr)
-  (declare (type u8 wt) (type u32 id tptr) (type (signed-byte 64) val))
-  (let ((us (kcore-timeout-us tptr)))
+;; time for the waits that are times): its v0 0 until it is let go, another scheduled. A short timeout
+;; may give SCE_KERNEL_ERROR_WAIT_TIMEOUT at once, no wait (BASE and STEP, KCORE-TIMEOUT-US).
+(defun kcore-wait-n (wt id val tptr base step)
+  (declare (type u8 wt) (type u32 id tptr base step) (type (signed-byte 64) val))
+  (let ((us (kcore-timeout-us tptr base step)))
     (if (= us 1)
-        (progn (mem-write 32 (logand tptr #x1FFFFFFF) 0 :le) +sce-error-wait-timeout+)
+        +sce-error-wait-timeout+
         (progn
           (setq *wait-seq* (+ *wait-seq* 1))
           (setf (aref *th-wait-val* *th-cur*) val (aref *th-wait-tptr* *th-cur*) tptr
                 (aref *th-wait-seq* *th-cur*) *wait-seq*)
           (kcore-wait-until wt id (if (= us 0) 0 (+ (now-usec) us)))
           0))))
+(defun kcore-wait (wt id val tptr)
+  (declare (type u8 wt) (type u32 id tptr) (type (signed-byte 64) val))
+  (kcore-wait-n wt id val tptr 85 35))
 
 ;; the current thread waits for WT and ID until the absolute time WAKE (0 none)
 (defun kcore-wait-until (wt id wake)
@@ -90,12 +108,13 @@
   nil)
 
 ;; let thread I go with RESULT (its v0): the time its wait had left written back, ready, the call
-;; rescheduling
+;; rescheduling. The time left counts to the deadline, not the 18 us a timeout takes past it [PPSSPP]
+;; WAIT_TIMEOUT_LATENCY_US.
 (defun kcore-resume (i result)
   (declare (type u32 i result))
   (let ((tptr (aref *th-wait-tptr* i)) (wake (aref *th-wake* i)))
     (when (and (/= tptr 0) (/= wake 0))
-      (mem-write 32 (logand tptr #x1FFFFFFF) (wrap 32 (max 0 (- wake (now-usec)))) :le)))
+      (mem-write 32 (logand tptr #x1FFFFFFF) (wrap 32 (max 0 (- wake (now-usec) 18))) :le)))
   (setf (aref *th-wait* i) +wt-none+ (aref *th-wait-id* i) 0 (aref *th-wake* i) 0 (aref *th-wait-tptr* i) 0
         (aref *ctx-gpr* (+ (* i 32) 2)) result)
   (th-ready i 0)
