@@ -45,7 +45,7 @@ endif()
 set(ctr_out ${CMAKE_CURRENT_BINARY_DIR}/ctr)
 add_test(NAME ctr_programs
     COMMAND ${CMAKE_COMMAND} -DMC=${XSPE_LLVM_MC} -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DSRC=${ctr_t} -DOUT=${ctr_out}
-        "-DPROGS=svcinfo;socket;timeref;amtest;frdtest" -P ${ctr_t}/mk3dsx.cmake)
+        "-DPROGS=svcinfo;socket;timeref;amtest;frdtest;unknown" -P ${ctr_t}/mk3dsx.cmake)
 set_tests_properties(ctr_programs PROPERTIES FIXTURES_SETUP ctr_prog)
 add_test(NAME ctr_svc_info COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 30
     ${ctr_out}/svcinfo.3dsx)
@@ -172,3 +172,9 @@ set(ctr_frd
 string(JOIN "[^\n]*\nctr: debug: frd: " ctr_frd_re ${ctr_frd})
 set_tests_properties(ctr_frd PROPERTIES FIXTURES_REQUIRED ctr_prog
     PASS_REGULAR_EXPRESSION "ctr: srv: frd:u\nctr: debug: frd: frd:u from srv:, a session 00000001 [^\n]*\nctr: frd: the console is offline[^\n]*\nctr: debug: frd: ${ctr_frd_re}[^\n]*\nctr: the program exited")
+# a command the kit does not describe, of am:app and of a stand-in session (src/sys/ctr/ipc/ipc.lisp, IPC-ZEROS):
+# unknown.s's requests carry words of their own; each reply is success with zeros after it, not the request's words
+add_test(NAME ctr_unknown COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 60
+    ${ctr_out}/unknown.3dsx)
+set_tests_properties(ctr_unknown PROPERTIES FIXTURES_REQUIRED ctr_prog
+    PASS_REGULAR_EXPRESSION "is not described: answered success, its other words 0 \\(once\\)\nctr: debug: unknown: am:app 1002, not described 00000000 00000000 00000000\n.*is not described: answered success, its other words 0 \\(once\\)\nctr: debug: unknown: a stand-in's command 1 00000000 00000000 00000000\nctr: the program exited")

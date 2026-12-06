@@ -16,8 +16,10 @@
 ;;;; command's body runs and writes the reply over the request.
 ;;;;
 ;;;; A service the kit does not have gets a stand-in session, whose every
-;;;; command answers success and nothing else, said once for each name
-;;;; (README.md, an open question: the console would not give the handle).
+;;;; command answers success and zeros in the reply's other words, said once
+;;;; for each name (README.md, an open question: the console would not give
+;;;; the handle); so does a command the kit does not describe, as ScarletNX's
+;;;; system.c answers one [SCARLETNX src/3ds/services/system.c].
 
 (in-package :sys.ctr.hle)
 
@@ -136,27 +138,35 @@
       (ctr-iface-say (oa o)))
   nil)
 
+(defun ipc-zeros ()
+  "the reply's words after the result, 2 to 63, zeros: what a caller reads there is no word of its request"
+  (loop for k from 2 below 64 do (wr32 (+ *cb* (* 4 k)) 0))
+  nil)
+
 (defun ipc-unknown (iface cmd)
-  "a command the kit does not describe: success, the result alone; said once"
+  "a command the kit does not describe: success and zeros (IPC-ZEROS); said once"
   (declare (type u32 iface cmd))
   (setq *ipc-unknown-count* (+ *ipc-unknown-count* 1))
   (when (and (>= *fmt-verbose* 1)
              (first-time-p (logior (ash (if (= iface (iface-of "xspe::ctr::standin")) (+ #x100 (logand (oc *ipc-obj*) #xFF)) iface) 16) cmd)))
     (host-write-string "ctr: ")
     (say-session-name *ipc-obj*)
-    (say 1 " command " (hex cmd 4) " (" (hex (rd32 *cb*) 8) ") is not described: answered success (once)"))
+    (say 1 " command " (hex cmd 4) " (" (hex (rd32 *cb*) 8) ") is not described: answered success, its other "
+         "words 0 (once)"))
   (ipc-error +ok+)
+  (ipc-zeros)
   nil)
 
 (defun ipc-todo (iface cmd)
-  "a command the .swipc files lay out and the kit has no body for yet: success, said once"
+  "a command the .swipc files lay out and the kit has no body for yet: success and zeros, said once"
   (declare (type u32 iface cmd))
   (setq *ipc-todo-count* (+ *ipc-todo-count* 1))
   (when (and (>= *fmt-verbose* 1) (first-time-p (logior (ash iface 16) cmd #x80000000)))
     (host-write-string "ctr: ")
     (say-session-name *ipc-obj*)
-    (say 1 " command " (hex cmd 4) " has a layout and no body yet: answered success (once)"))
+    (say 1 " command " (hex cmd 4) " has a layout and no body yet: answered success, its other words 0 (once)"))
   (ipc-error +ok+)
+  (ipc-zeros)
   nil)
 
 (defun obj-gone (o)
