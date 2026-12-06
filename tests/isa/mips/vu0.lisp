@@ -150,6 +150,13 @@
     (setv 24 #x3E800001 #xBF000007 0 0)
     (run 'vsub :dest 12 :fd 22 :fs 23 :ft 24)
     (want "vsub x y by the adder" (list (first (v 22)) (second (v 22))) '(#x3F400000 #xC1180000))
+    ;; a difference below the range: the remainder with exponent 0, and MAC Z S U for x, as a 90000-series console
+    ;; gives it on vsub.x ([PCSX2SF]'s review)
+    (setv 29 #x0080008B 0 0 0)
+    (setv 30 #x008000EA 0 0 0)
+    (run 'vsub :dest 8 :fd 31 :fs 29 :ft 30)
+    (want "vsub.x #x0080008B - #x008000EA = #x803E0000" (first (v 31)) #x803E0000)
+    (want "  MAC: Z S U for x" (c2 17) #x888)
     (run 'vadda :dest 12 :fs 20 :ft 21)
     (want "vadda x y by the adder" (list (first (acc)) (second (acc))) '(#x42546666 #x3F400000))
     ;; the multiply-adds' sum: ACC.x = 1, fs.x * vf0.w = -+0.25(1 + 2^-23); exact: 3F3FFFFF

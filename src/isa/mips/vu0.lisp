@@ -87,10 +87,11 @@
 
 ;;; ---- flags ----------------------------------------------------------------------
 
-;; the MAC bits of lane L for the eefloat result R (with its flags)
+;; the MAC bits of lane L for the eefloat result R (with its flags): Z for a zero, and for an underflow whose
+;; result is the adder's nonzero remainder too, as a 90000-series console sets it (the review of [PCSX2SF])
 (defmacro vu-lane-mac (r l)
   (let ((sh (- 3 l)))
-    `(logior (ash (b2i (= (bit-field ,r 0 31) 0)) ,sh) (ash (bit-at ,r 31) ,(+ 4 sh))
+    `(logior (ash (b2i (or (= (bit-field ,r 0 31) 0) (= (bit-at ,r 33) 1))) ,sh) (ash (bit-at ,r 31) ,(+ 4 sh))
              (ash (bit-at ,r 33) ,(+ 8 sh)) (ash (bit-at ,r 32) ,(+ 12 sh)))))
 
 (defun vu0-set-mac (cpu mac)

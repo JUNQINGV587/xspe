@@ -76,9 +76,10 @@
 (defmacro dmem (q l) `(mem 32 (dmem-addr ,q ,l)))
 (defmacro set-dmem (q l v) `(set-mem 32 (dmem-addr ,q ,l) (wrap 32 ,v)))
 
+;; Z for a zero, and for an underflow whose result is the adder's nonzero remainder too (as VU0's, vu0.lisp)
 (defmacro lane-mac (r l)
   (let ((sh (- 3 l)))
-    `(logior (ash (b2i (= (ldb (byte 31 0) ,r) 0)) ,sh) (ash (ldb (byte 1 31) ,r) ,(+ 4 sh))
+    `(logior (ash (b2i (or (= (ldb (byte 31 0) ,r) 0) (= (ldb (byte 1 33) ,r) 1))) ,sh) (ash (ldb (byte 1 31) ,r) ,(+ 4 sh))
              (ash (ldb (byte 1 33) ,r) ,(+ 8 sh)) (ash (ldb (byte 1 32) ,r) ,(+ 12 sh)))))
 
 ;; MAC <- MAC (16 bits); status Z S U O from it, and their sticky copies

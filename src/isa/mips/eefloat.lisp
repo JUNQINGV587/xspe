@@ -159,15 +159,30 @@
           ((> d 24) (logand x #x80000000))
           (t (ash (ash x (- 1 d)) (- d 1))))))
 
+;;; A sum below 2^-126 that is not a zero is not a zero either: the adder
+;;; keeps its normalized significand's fraction with exponent 0, and U, as a
+;;; 90000-series console gives it on the FPU and on VU0's vadd.x and vsub.x
+;;; (the review of [PCSX2SF]: #x0080008B - #x008000EA = #x803E0000,
+;;; #x80C1AA65 + #x01200000 = #x007CAB36). A product below the range is a
+;;; zero there (EE-PACK), as the same console gave.
+
+(defun ee-pack-sum (r)
+  "the double R, a sum by the adder, as EE-PACK makes it, but below 2^-126 and not a zero: its fraction, truncated,
+   with exponent 0, and EF-U"
+  (declare (type (unsigned-byte 64) r))
+  (if (and (not (fzero-p :f64 r)) (< (- (bit-field r 52 11) 896) 1))
+      (logior (ash (bit-at r 63) 31) (bit-field r 29 23) (ash +ef-u+ 32))
+      (ee-pack r)))
+
 (defun ee-sum (a b)
   "A + B by the adder"
   (declare (type (unsigned-byte 32) a b))
-  (ee-fadd (ee-align a b) (ee-align b a)))
+  (ee-pack-sum (fadd :f64 :rtz (ee-f64 (ee-align a b)) (ee-f64 (ee-align b a)))))
 
 (defun ee-diff (a b)
   "A - B by the adder"
   (declare (type (unsigned-byte 32) a b))
-  (ee-fsub (ee-align a b) (ee-align b a)))
+  (ee-pack-sum (fsub :f64 :rtz (ee-f64 (ee-align a b)) (ee-f64 (ee-align b a)))))
 
 (defun ee-fmul (a b)
   "A * B (exact as a double: truncated once, by EE-PACK)"

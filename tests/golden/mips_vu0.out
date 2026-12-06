@@ -83,6 +83,8 @@ lqc2                               3F800000 40000000 40400000 40800000
 vadd by the adder                  42546666 3F400000 7FFFFFFF 3F3FFFFF
 vaddi x: #xB3E2A619 + I            42546666
 vsub x y by the adder              3F400000 C1180000
+vsub.x #x0080008B - #x008000EA = #x803E0000 803E0000
+  MAC: Z S U for x                 00000888
 vadda x y by the adder             42546666 3F400000
 vmaddw x: the sum by the adder     3F400000
 vmsubw x: the sum by the adder     3F400000

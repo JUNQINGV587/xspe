@@ -119,6 +119,14 @@ adda.s -MAX + 1 = -MAX                   FFFFFFFF
 suba.s MAX - 1 = MAX                     7FFFFFFF
 msub.s #x7F800001 - 1 * 1                7F800001
 msuba.s #x7F800001 - 1 * 1               7F800001
+sub.s #x0080008B - #x008000EA = #x803E0000 803E0000
+  flags U SU                             00004008
+add.s #x8080002C + #x008000EC = #x00400000 00400000
+add.s #x80800036 + #x00829F6A = #x0027CD00 0027CD00
+add.s #x80C1AA65 + #x01200000 = #x007CAB36 007CAB36
+sub.s #x00800001 - #x00800000 (one unit): +0 00000000
+madd.s 2^-125 + 2^-126 * 0.5 = 2^-125    01000000
+  flags SU alone                         00000008
 madd.s -MAX + MAX * MAX = MAX            7FFFFFFF
   flags O SO                             00008010
 madd.s MAX + MAX * -MAX = -MAX           FFFFFFFF

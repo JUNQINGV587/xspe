@@ -73,11 +73,13 @@
     (logior (logand fcr (wrap 32 (lognot (ef-cur track)))) (ef-cur f) (ef-sticky f))))
 
 ;; DEST, a register ((reg fpr fd), (reg facc)), <- the low 32 bits of R (an
-;; eefloat result), the flags of TRACK updated
+;; eefloat result), the flags of TRACK updated: R's bits 32-35 the current
+;; ones (and sticky), its bits 36-39 sticky ones alone
 (defmacro fpu-set (dest r track)
   `(let ((v ,r))
      (set-reg ,@(cdr dest) (wrap 32 v))
-     (set-reg fcr31 (ee-fcr31 (reg fcr31) (bit-field v 32 4) ,track))))
+     (set-reg fcr31 (logior (ee-fcr31 (reg fcr31) (bit-field v 32 4) ,track)
+                            (ef-sticky (logand (bit-field v 36 4) ,track))))))
 
 (defconstant +ef-ou+ 3)                 ; O and U
 (defconstant +ef-di+ 12)                ; D and I
@@ -232,11 +234,16 @@
 ;; A product that overflowed is the result, +-MAX by its sign (negated by
 ;; the subtracting forms): ACC is not added to it (-MAX + MAX * MAX = MAX,
 ;; #x7F800000 - #x7F800000 * #x7F800000 = -MAX, the same lines).
+;; The current flags are the result's, the product's when the product is the
+;; result; the product's flags are sticky ones too: a product that underflows
+;; into a sum in range sets SU alone (2^-125 + 2^-126 * 0.5 = 2^-125, FCR31
+;; #x01000009 on a 90000-series console, the review of [PCSX2SF]).
 (defmacro fpu-madd (acc a b sub)
   `(let* ((p (fpu-fmul ,a ,b))
           (q (wrap 32 ,(if sub '(ee-fneg (wrap 32 p)) 'p)))
-          (r (if (= (bit-at p 32) 1) q (ee-sum ,acc q))))
-     (logior r (logand p #xF00000000))))
+          (over (= (bit-at p 32) 1))
+          (r (if over q (ee-sum ,acc q))))
+     (logior r (if over (logand p #xF00000000) 0) (ash (bit-field p 32 4) 36))))
 
 ;;; ---- moves ([EECORE] MFC1 MTC1 CFC1 CTC1 LWC1 SWC1 MOV.S) ----------------------------
 
