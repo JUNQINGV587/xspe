@@ -32,8 +32,11 @@ list(TRANSFORM XSPE_PPC REPLACE "/model/${XSPE_PPC_MODEL}\\.lisp$" "/model/ppc64
 xspe_eval_test(ppu_bytes_le ${XSPE_CORE} ${PPU_LE} ${PPU_T}/harness.lisp ${PPU_T}/bytes.lisp)
 # the 32-bit model (gekko, the GameCube's 750): int.lisp's programs where 32-bit registers give
 # other values, and the 64-bit instructions, VMX and fsqrt absent
-list(TRANSFORM XSPE_PPC REPLACE "/model/${XSPE_PPC_MODEL}\\.lisp$" "/model/gekko.lisp" OUTPUT_VARIABLE PPU_G32)
+xspe_ppc_files(PPU_G32 gekko)
 xspe_eval_test(ppu_g32 ${XSPE_CORE} ${PPU_G32} ${PPU_T}/harness.lisp ${PPU_T}/g32.lisp)
+# its operating environment (src/isa/ppc/oea.lisp): MSR, the SPR moves, exceptions to their vectors
+# and rfi back, BAT translation, the time base and the decrementer
+xspe_eval_test(ppu_oea ${XSPE_CORE} ${PPU_G32} ${PPU_T}/harness.lisp ${PPU_T}/oea.lisp)
 # the results Book I leaves undefined: the Cell's where a PS3 shows them, else undefined
 xspe_eval_test(ppu_undef ${XSPE_CORE} ${XSPE_PPC} ${PPU_T}/harness.lisp ${PPU_T}/undef.lisp)
 xspe_eval_test(ppu_undef_le ${XSPE_CORE} ${PPU_LE} ${PPU_T}/harness.lisp ${PPU_T}/undef.lisp)

@@ -1,0 +1,295 @@
+;;;; oea.lisp - the 750 family's operating environment: MSR, SPRs, segment registers, BATs, exceptions.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; Loaded for a model with the feature :oea (gekko; files.cmake), after
+;;;; util.lisp and before the instructions: what the operating environment
+;;;; architecture of a 32-bit PowerPC ([PPC32PEM] chapters 2, 6 and 7) and
+;;;; the 750 add to the user ISA, for a machine that runs the console's own
+;;;; code with no kernel HLE under it (the GameCube's). The cell model has
+;;;; none of it: LV2's HLE answers sc there, and no exception is delivered.
+;;;;
+;;;; State (the slots state.lisp adds for :oea): msr; spr, the SPRs by
+;;;; number (the 750's, OEA-SPR-P; any other number is an illegal
+;;;; instruction); sr, the 16 segment registers; tbo, what mttbl and mttbu
+;;;; put between the machine's time base (ppu-timebase) and the one the
+;;;; program reads; dec-tb, the machine's time base when DEC was written.
+;;;; The decrementer counts down at the time base's rate from the value
+;;;; written and on past 0 ([PPC32PEM] 2.3.13.1); the machine raises its
+;;;; exception (it is told of each write, PPU-DEC-WRITTEN).
+;;;;
+;;;; Supervisor state is MSR[PR] = 0. In user state mfmsr, mtmsr, rfi, mfsr,
+;;;; mtsr, mfsrin, mtsrin, tlbie, tlbsync, dcbi and a move of an SPR whose
+;;;; number has bit 4 set raise :privileged, a program exception
+;;;; ([PPC32PEM] 6.4.7). The user SPRs are XER, LR, CTR, the time base's
+;;;; reads (268, 269) and the performance monitor's mirrors (936 to 942:
+;;;; what 952 to 958 hold, [DOLPHIN] mfspr's UPMC cases; read-only,
+;;;; *(unverified)*: Dolphin stores a write to them).
+;;;;
+;;;; Exceptions are delivered by the machine that runs the step: an
+;;;; instruction leaves its kind's code in ppu-exc with pc on itself
+;;;; (exec.lisp), and the machine calls (ppc-take-exception cpu). That saves
+;;;; SRR0 (the instruction, or the next one after sc), SRR1 (MSR's bits
+;;;; #x87C0FFFF, and a program exception's cause), clears MSR's #x04EF36,
+;;;; copies ILE into LE and jumps to the vector, at #xFFF00000 + its offset
+;;;; when MSR[IP] is set ([DOLPHIN] PowerPC.cpp CheckExceptions,
+;;;; ExceptionUtils.h; [PPC32PEM] 6.1, 6.4). The external interrupt and the
+;;;; decrementer's are the machine's to raise while MSR[EE] is set:
+;;;; (ppc-interrupt cpu offset).
+;;;;
+;;;; Address translation: (ppc-translate cpu ea fetch) is the physical
+;;;; address a BAT gives ([PPC32PEM] 7.4: (ea & ~BL) = BEPI, physical
+;;;; BRPN | (ea & BL), Vs in supervisor state and Vp in user state;
+;;;; [DOLPHIN] MMU.cpp UpdateBATs), ea itself in real mode (MSR[IR] clear
+;;;; for a fetch, MSR[DR] for data), or +PPC-NO-BAT+ when no BAT maps ea.
+;;;; The page table walk through the segment registers and SDR1 is not
+;;;; described yet: a machine says so and stops, rather than make one up.
+;;;; Not described either: the FP enabled exceptions (FE0, FE1), the trace
+;;;; and breakpoint exceptions, eciwx and ecowx (illegal).
+
+(in-package :isa.ppc)
+
+;;; the kinds the 750's code raises, beyond util.lisp's three: their codes in ppu-exc
+(defconstant +exc-privileged+ 3)         ; :privileged, util.lisp's +exc-spr+ under its name here
+(defconstant +exc-syscall+ 4)            ; :syscall, sc
+(defconstant +exc-fp-unavailable+ 5)     ; :cop-unusable, an FP instruction with MSR[FP] clear
+(defconstant +exc-float+ 6)              ; :float, an FP enabled exception (not raised yet)
+(defconstant +exc-alignment+ 7)          ; :alignment
+(defconstant +exc-dsi+ 8)                ; :page-fault of a load or a store (the machine's)
+(defconstant +exc-isi+ 9)                ; :page-fault of a fetch (the machine's)
+(defexceptions ppu :place (ppu-exc cpu)
+  :kinds ((:trap 1) (:illegal 2) (:privileged 3) (:syscall 4) (:cop-unusable 5) (:float 6) (:alignment 7)
+          (:page-fault (:load 8) (:store 8) (:fetch 9))))
+
+;;; MSR, LSB-0 ([PPC32PEM] 2.3.1)
+(defconstant +msr-ile+ 16)
+(defconstant +msr-ee+ 15)
+(defconstant +msr-pr+ 14)
+(defconstant +msr-fp+ 13)
+(defconstant +msr-ip+ 6)
+(defconstant +msr-ir+ 5)
+(defconstant +msr-dr+ 4)
+
+(defmacro msr-bit (i) `(ldb (byte 1 ,i) (ppu-msr cpu)))
+(defmacro spr-ref (n) `(aref (ppu-spr cpu) ,n))
+
+;; BODY in supervisor state; :privileged in user state
+(defmacro supervisor-only (&body body)
+  `(if (= (msr-bit +msr-pr+) 1) (raise :privileged) (progn ,@body)))
+
+;;; the SPRs this file gives a meaning (the others are stored as written)
+(defconstant +spr-dsisr+ 18)
+(defconstant +spr-dar+ 19)
+(defconstant +spr-dec+ 22)
+(defconstant +spr-sdr1+ 25)
+(defconstant +spr-srr0+ 26)
+(defconstant +spr-srr1+ 27)
+(defconstant +spr-tbl-w+ 284)
+(defconstant +spr-tbu-w+ 285)
+(defconstant +spr-pvr+ 287)
+(defconstant +spr-ibat0u+ 528)
+(defconstant +spr-dbat0u+ 536)
+(defconstant +spr-gqr0+ 912)
+(defconstant +spr-hid2+ 920)
+(defconstant +spr-wpar+ 921)
+(defconstant +spr-dmau+ 922)
+(defconstant +spr-dmal+ 923)
+(defconstant +spr-hid0+ 1008)
+(defconstant +spr-hid1+ 1009)
+
+;; the 750's SPRs ([DOLPHIN] Gekko.h, the SPR_ enumeration): XER LR CTR,
+;; DSISR DAR DEC SDR1 SRR0 SRR1, the time base, SPRG0-3, EAR, PVR, the BATs,
+;; GQR0-7 HID2 WPAR DMAU DMAL, the performance monitor's, HID0 HID1 IABR
+;; DABR L2CR ICTC THRM1-3
+(defun oea-spr-p (n)
+  (declare (type (unsigned-byte 10) n))
+  (or (= n 1) (= n 8) (= n 9) (= n 18) (= n 19) (= n 22) (= n 25) (= n 26) (= n 27)
+      (= n 268) (= n 269) (and (>= n 272) (<= n 275)) (= n 282) (= n 284) (= n 285) (= n 287)
+      (and (>= n 528) (<= n 543)) (and (>= n 912) (<= n 923)) (and (>= n 936) (<= n 942))
+      (and (>= n 952) (<= n 958)) (and (>= n 1008) (<= n 1010)) (= n 1013) (= n 1017)
+      (and (>= n 1019) (<= n 1022))))
+
+;;; the time base and the decrementer
+
+;; the time base the program reads: the machine's, moved by what mttbl and mttbu wrote
+(defmacro oea-timebase () `(wrap 64 (+ (ppu-timebase) (ppu-tbo cpu))))
+;; the decrementer now: the value written, less the time base's ticks since
+(defmacro oea-dec () `(wrap 32 (- (spr-ref +spr-dec+) (- (ppu-timebase) (ppu-dec-tb cpu)))))
+
+;; the machine defines them again: no direct calls
+(declaim (notinline ppu-dec-written ppu-locked-dma))
+(defun ppu-dec-written (cpu old new)
+  "DEC was written: NEW, where it had counted down to OLD (the machine raises its exception when it
+   passes 0, and at once when NEW's bit 31 is set and OLD's is not, [DOLPHIN] mtspr SPR_DEC)"
+  (declare (type ppu cpu) (type (unsigned-byte 32) old new) (ignore cpu old new))
+  nil)
+(defun ppu-locked-dma (cpu)
+  "DMAL was written with its T bit: the locked cache's DMA (DMAU, DMAL) is the machine's"
+  (declare (type ppu cpu) (ignore cpu))
+  nil)
+
+;;; the SPR moves of a model with :oea (branch.lisp's mfspr and mtspr): N
+;;; the SPR, RT or V in scope
+
+(defmacro oea-mfspr ()
+  `(cond ((= n +spr-xer+) (set-reg gpr rt (reg xer)))
+         ((= n +spr-lr+) (set-reg gpr rt (reg lr)))
+         ((= n +spr-ctr+) (set-reg gpr rt (reg ctr)))
+         ((= n +spr-tb+) (set-reg gpr rt (wrap 32 (oea-timebase))))
+         ((= n +spr-tbu+) (set-reg gpr rt (wrap 32 (ash (oea-timebase) -32))))
+         ((not (oea-spr-p n)) (raise :illegal))
+         ((and (>= n 936) (<= n 942)) (set-reg gpr rt (spr-ref (+ n 16))))
+         ((= (msr-bit +msr-pr+) 1) (raise :privileged))
+         ((= n +spr-dec+) (set-reg gpr rt (oea-dec)))
+         ((= n +spr-pvr+) (set-reg gpr rt (model-value :pvr)))
+         (t (set-reg gpr rt (spr-ref n)))))
+
+;; HID1 keeps its writable bits 0-4 (MSB-0) and HID2 its lower half but
+;; DMAQL ([DOLPHIN] mtspr SPR_HID1, SPR_HID2); PVR ignores a write
+;; ([DOLPHIN] mtspr SPR_PVR); a write to DEC, the time base or DMAL acts
+(defmacro oea-mtspr ()
+  `(cond ((= n +spr-xer+) (set-reg xer (logand v #xE000007F)))
+         ((= n +spr-lr+) (set-reg lr v))
+         ((= n +spr-ctr+) (set-reg ctr v))
+         ((not (oea-spr-p n)) (raise :illegal))
+         ((= (logand n #x10) 0) (raise :illegal))          ; the user SPRs but XER, LR, CTR are read-only
+         ((= (msr-bit +msr-pr+) 1) (raise :privileged))
+         ((= n +spr-dec+)
+          (let ((old (oea-dec)))
+            (setf (spr-ref +spr-dec+) (wrap 32 v) (ppu-dec-tb cpu) (ppu-timebase))
+            (ppu-dec-written cpu old (wrap 32 v))))
+         ((= n +spr-tbl-w+)
+          (setf (ppu-tbo cpu) (wrap 64 (- (logior (logand (oea-timebase) #xFFFFFFFF00000000) (wrap 32 v))
+                                          (ppu-timebase)))))
+         ((= n +spr-tbu-w+)
+          (setf (ppu-tbo cpu) (wrap 64 (- (logior (ash (wrap 32 v) 32) (logand (oea-timebase) #xFFFFFFFF))
+                                          (ppu-timebase)))))
+         ((= n +spr-pvr+) nil)
+         ((= n +spr-hid1+) (setf (spr-ref n) (logand v #xF8000000)))
+         ((= n +spr-hid2+) (setf (spr-ref n) (logior (logand v #xF0FF0000) (logand (spr-ref n) #x0F000000))))
+         ((= n +spr-dmal+)
+          (setf (spr-ref n) (wrap 32 v))
+          (when (= (ldb (byte 1 1) v) 1)
+            (ppu-locked-dma cpu)
+            (setf (spr-ref n) (logand (spr-ref n) (lognot 2)))))
+         (t (setf (spr-ref n) (wrap 32 v)))))
+
+;;; exceptions
+
+;; deliver the exception at OFFSET: SRR0 <- WHERE, SRR1 <- MSR's saved bits
+;; and CAUSE, MSR's bits cleared and LE <- ILE, pc at the vector
+(defun ppc-deliver (cpu offset where cause)
+  (declare (type ppu cpu) (type (unsigned-byte 32) offset cause) (type (unsigned-byte 64) where))
+  (let* ((msr (ppu-msr cpu))
+         (to (logior offset (if (= (ldb (byte 1 +msr-ip+) msr) 1) #xFFF00000 0))))
+    (setf (aref (ppu-spr cpu) +spr-srr0+) (wrap 32 where)
+          (aref (ppu-spr cpu) +spr-srr1+) (logior (logand msr #x87C0FFFF) cause)
+          (ppu-msr cpu) (logior (logand msr (lognot #x04EF37)) (ldb (byte 1 +msr-ile+) msr))
+          (ppu-pc cpu) to
+          (ppu-npc cpu) to))
+  nil)
+
+(defun ppc-take-exception (cpu)
+  "the exception the instruction at pc raised (its code in ppu-exc) delivered; ppu-exc cleared"
+  (declare (type ppu cpu))
+  (let ((code (ppu-exc cpu)) (pc (ppu-pc cpu)))
+    (setf (ppu-exc cpu) 0)
+    (cond ((= code +exc-trap+) (ppc-deliver cpu #x700 pc #x00020000))
+          ((= code +exc-illegal+) (ppc-deliver cpu #x700 pc #x00080000))
+          ((= code +exc-privileged+) (ppc-deliver cpu #x700 pc #x00040000))
+          ((= code +exc-float+) (ppc-deliver cpu #x700 pc #x00100000))
+          ((= code +exc-syscall+) (ppc-deliver cpu #xC00 (+ pc 4) 0))
+          ((= code +exc-fp-unavailable+) (ppc-deliver cpu #x800 pc 0))
+          ((= code +exc-alignment+) (ppc-deliver cpu #x600 pc 0))
+          ((= code +exc-dsi+) (ppc-deliver cpu #x300 pc 0))
+          ((= code +exc-isi+) (ppc-deliver cpu #x400 pc #x40000000))))
+  nil)
+
+(defun ppc-interrupt (cpu offset)
+  "an interrupt (#x500 external, #x900 the decrementer's) delivered before the instruction at pc,
+   when MSR[EE] is set -> 1, else 0 (it stays pending with whoever raised it)"
+  (declare (type ppu cpu) (type (unsigned-byte 32) offset))
+  (if (= (ldb (byte 1 +msr-ee+) (ppu-msr cpu)) 0)
+      0
+      (progn (ppc-deliver cpu offset (ppu-pc cpu) 0) 1)))
+
+;;; address translation
+
+(defconstant +ppc-no-bat+ #x100000000)
+
+(defun ppc-translate (cpu ea fetch)
+  "the physical address of EA (FETCH 1: an instruction's, through the IBATs; 0: data, the DBATs),
+   EA itself in real mode, or +ppc-no-bat+ when no BAT maps it"
+  (declare (type ppu cpu) (type (unsigned-byte 32) ea) (type (unsigned-byte 1) fetch))
+  (let ((msr (ppu-msr cpu)))
+    (if (= (ldb (byte 1 (if (= fetch 1) +msr-ir+ +msr-dr+)) msr) 0)
+        ea
+        (let ((base (if (= fetch 1) +spr-ibat0u+ +spr-dbat0u+))
+              (valid-bit (if (= (ldb (byte 1 +msr-pr+) msr) 1) 0 1))
+              (pa +ppc-no-bat+) (i 0))
+          (declare (type (unsigned-byte 64) pa) (type (unsigned-byte 8) i))
+          (loop
+            (when (or (>= i 4) (/= pa +ppc-no-bat+)) (return pa))
+            (let* ((u (aref (ppu-spr cpu) (+ base (* 2 i))))
+                   (l (aref (ppu-spr cpu) (+ base (* 2 i) 1)))
+                   (mask (logior (ash (ldb (byte 11 2) u) 17) #x1FFFF)))
+              (when (and (= (ldb (byte 1 valid-bit) u) 1)
+                         (= (logandc2 ea mask) (logandc2 (logand u #xFFFE0000) mask)))
+                (setq pa (logior (logandc2 (logand l #xFFFE0000) mask) (logand ea mask)))))
+            (setq i (+ i 1)))))))
+
+;;; the supervisor instructions ([PPC32PEM] 8, its instruction set)
+
+(defppu mfmsr ((31 6) "rt:5 ..... ....." (83 10) ".") (:asm "mfmsr" rt) (:feature :oea)
+  (:doc "Move From Machine State Register")
+  (supervisor-only (set-reg gpr rt (ppu-msr cpu))))
+
+(defppu mtmsr ((31 6) "rs:5 ..... ....." (146 10) ".") (:asm "mtmsr" rs) (:feature :oea)
+  (:doc "Move To Machine State Register")
+  (supervisor-only (setf (ppu-msr cpu) (wrap 32 (reg gpr rs)))))
+
+;; MSR's saved bits back from SRR1, POW (bit 18) cleared ([DOLPHIN] rfi), and on at SRR0
+(defppu rfi ((19 6) "..... ..... ....." (50 10) ".") (:asm "rfi") (:feature :oea)
+  (:doc "Return From Interrupt")
+  (supervisor-only
+    (setf (ppu-msr cpu) (logand (logior (logandc2 (ppu-msr cpu) #x87C0FFFF)
+                                        (logand (spr-ref +spr-srr1+) #x87C0FFFF))
+                                #xFFFBFFFF))
+    (branch-to (logand (spr-ref +spr-srr0+) #xFFFFFFFC))))
+
+(defppu mfsr ((31 6) "rt:5 . sr:4 ....." (595 10) ".") (:asm "mfsr" rt sr) (:feature :oea)
+  (:doc "Move From Segment Register")
+  (supervisor-only (set-reg gpr rt (aref (ppu-sr cpu) sr))))
+
+(defppu mtsr ((31 6) "rs:5 . sr:4 ....." (210 10) ".") (:asm "mtsr" sr rs) (:feature :oea)
+  (:doc "Move To Segment Register")
+  (supervisor-only (setf (aref (ppu-sr cpu) sr) (wrap 32 (reg gpr rs)))))
+
+(defppu mfsrin ((31 6) "rt:5 ..... rb:5" (659 10) ".") (:asm "mfsrin" rt rb) (:feature :oea)
+  (:doc "Move From Segment Register Indirect")
+  (supervisor-only (set-reg gpr rt (aref (ppu-sr cpu) (ldb (byte 4 28) (reg gpr rb))))))
+
+(defppu mtsrin ((31 6) "rs:5 ..... rb:5" (242 10) ".") (:asm "mtsrin" rs rb) (:feature :oea)
+  (:doc "Move To Segment Register Indirect")
+  (supervisor-only (setf (aref (ppu-sr cpu) (ldb (byte 4 28) (reg gpr rb))) (wrap 32 (reg gpr rs)))))
+
+;; no TLB is described (no page table walk): its invalidations have nothing to act on
+(defppu tlbie ((31 6) "..... ..... rb:5" (306 10) ".") (:asm "tlbie" rb) (:feature :oea)
+  (:doc "Translation Lookaside Buffer Invalidate Entry")
+  (supervisor-only nil))
+
+(defppu tlbsync ((31 6) "..... ..... ....." (566 10) ".") (:asm "tlbsync") (:feature :oea)
+  (:doc "TLB Synchronize")
+  (supervisor-only nil))
+
+;; no data cache is described: memory always holds what was stored, so
+;; there are no lines to discard
+(defppu dcbi ((31 6) "..... ra:5 rb:5" (470 10) ".") (:asm "dcbi" ra rb) (:feature :oea)
+  (:doc "Data Cache Block Invalidate")
+  (supervisor-only nil))
+
+;; a user instruction of the 32-bit PowerPC that 64-bit PowerISA left out:
+;; CR field bf <- XER's SO OV CA and a 0, which are cleared
+(defppu mcrxr ((31 6) "bf:3 .. ..... ....." (512 10) ".") (:asm "mcrxr" bf) (:feature :ppc32)
+  (:doc "Move to Condition Register from XER")
+  (set-cr-field bf (ldb (byte 4 28) (reg xer)))
+  (set-reg xer (logand (reg xer) #x0FFFFFFF)))

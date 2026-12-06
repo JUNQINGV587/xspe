@@ -12,6 +12,7 @@ and its state keep the name `ppu`.
 | `model/gekko.lisp` | the GameCube's Gekko, a 32-bit PowerPC 750 (`:xlen 32`): none of the 64-bit instructions, VMX or fsqrt; 32-byte line and granule, 40.5 MHz timebase; a 750's results where Book I leaves them undefined ([DOLPHIN], `g750-choice`) |
 | `state.lisp` | the `ppu` struct (HLE contract; slots added at the end only) and its `defregs ppu` (docs/norm.md): the files GPR, FPR, VR, the CR with its fields (`crf` the eight 4-bit fields, `crb` the 32 bits in the manual's MSB-0 numbering, `lt gt eq so` of CR0), XER (`so ov ca count`), LR, CTR, FPSCR, VSCR (`sat nj`), VRSAVE |
 | `util.lisp` | `defisa ppu`, `defppu`, MSB-0 helpers (`msb-bit`, `msb-field`, `ppc-mask`, `rotl32x`), the CR and XER conveniences over core's `reg-field` (`cr-bit`, `cr-field`, `xer-ca` ..., `set-xer-ov`), CR0 updates, `defexceptions ppu` and `defcontrol ppu`; `gpr`, `fpr`, `vr` stay as deprecated aliases for code outside an instruction |
+| `oea.lisp` | a model with `:oea` only (gekko; `xspe_ppc_files` in files.cmake): the 750's operating environment ([PPC32PEM]): MSR, the SPRs by number, the segment registers, the time base's offset and the decrementer, the supervisor instructions (mfmsr, mtmsr, rfi, mfsr, mtsr, mfsrin, mtsrin, tlbie, tlbsync, dcbi) and mcrxr, the exceptions delivered (`ppc-take-exception`, `ppc-interrupt`), BAT translation (`ppc-translate`) |
 | `alu.lisp` | fixed-point arithmetic, logical, compare, trap, rotate, shift |
 | `branch.lisp` | b/bc/bclr/bcctr, CR logical, mcrf, mfocrf/mtocrf, mfspr/mtspr/mftb (time base `defhost`), sc, sync and cache hints |
 | `ldst.lisp` | integer loads/stores (all widths, update, indexed, byte-reversed, multiple, string), reservations, dcbz, FP loads/stores |
@@ -41,7 +42,11 @@ output against `tests/golden/`; ECL under `XSPE_ECL_ORACLE`).
 * **Features** decide which instructions a model has: `:ppc64` the 64-bit
   ones (doubleword loads, stores, arithmetic, rotates and conversions),
   `:vmx` VMX (vmx.lisp's `defvmx`, and dst, dstst, dss), `:fsqrt` fsqrt and
-  fsqrts. The cell and ppc64le models have all three; gekko none.
+  fsqrts. The cell and ppc64le models have all three; gekko none. Gekko
+  has `:oea`, its operating environment (oea.lisp: the state slots
+  state.lisp adds, sc raising `:syscall`, the 750's SPR moves, every FP
+  instruction, `deffp`, raising `:cop-unusable` while MSR[FP] is clear, no
+  `hletrap`), and `:ppc32`, mcrxr.
 * **Byte order** is the model's (`defmem ppu :order (model-value
   :endian)`, docs/norm.md topic 8): `mem`/`set-mem` read and write in it,
   instruction fetches too; byte-reversed accesses are `(bswap n (mem n
@@ -51,10 +56,14 @@ output against `tests/golden/`; ECL under `XSPE_ECL_ORACLE`).
   `pc = npc` (`step-end`). Only a taken branch writes npc (core's
   `branch-to`, relative targets `pc-rel`). Link forms set LR to pc + 4
   (`link-address`).
-* **Exceptions.** Not delivered: an instruction raises a kind (core's
-  `raise`: `:trap`, `:illegal`, `:privileged` for an unknown SPR), which
-  sets `(ppu-exc cpu)` to its code (`+exc-trap+`, `+exc-illegal+`,
-  `+exc-spr+`); pc stays at it, the caller decides and clears it.
+* **Exceptions.** An instruction raises a kind (core's `raise`: `:trap`,
+  `:illegal`, `:privileged` for an unknown SPR), which sets `(ppu-exc cpu)`
+  to its code (`+exc-trap+`, `+exc-illegal+`, `+exc-spr+`); pc stays at
+  it. The HLE's models do not deliver it: the caller decides and clears
+  it. A model with `:oea` raises more kinds (`:syscall`, `:cop-unusable`,
+  `:float`, `:alignment`, `:page-fault`) and its machine delivers each to
+  its vector with `ppc-take-exception` (oea.lisp); tests:
+  `tests/isa/ppc/oea.lisp` (`ppu_oea`).
 * **Rc / OE / LK / AA** are fields of a single `definsn`; the assembler maps
   the suffixes `.`, `o`, `l`, `a`. Instructions with a fixed Rc bit
   (`andi.`, `stwcx.`) carry the dot in their name.
@@ -110,6 +119,8 @@ output against `tests/golden/`; ECL under `XSPE_ECL_ORACLE`).
   resolute's `host-timebase` counts at the Cell's 79.8 MHz; a second model
   needs the frequency passed to the host. `mftb` reads `ppu-timebase`, the
   host's unless a system defines it again (LV2: its virtual clock's).
-* Privileged instructions (`mfmsr`, `rfid`, `mtmsr`, SLB/TLB), `eciwx`/`ecowx`.
+* On a 64-bit model: privileged instructions (`mfmsr`, `rfid`, `mtmsr`, SLB/TLB). On the 750:
+  the page table walk (segment registers, SDR1), the FP enabled exceptions, trace and
+  breakpoints, `eciwx`/`ecowx`.
 * `mcrxr` (not in 64-bit PowerISA) and other SPRs (CTRL, PIR, ...) as needed by
   the HLE.

@@ -8,15 +8,21 @@ set_property(CACHE XSPE_PPC_MODEL PROPERTY STRINGS ${xspe_ppc_models})
 if(NOT XSPE_PPC_MODEL IN_LIST xspe_ppc_models)
     message(FATAL_ERROR "XSPE_PPC_MODEL=${XSPE_PPC_MODEL}: no such model (${xspe_ppc_models})")
 endif()
-list(APPEND XSPE_LISP
-    ${CMAKE_CURRENT_LIST_DIR}/package.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/model/${XSPE_PPC_MODEL}.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/state.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/util.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/alu.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/branch.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/ldst.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/fpu.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/vmx.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/exec.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/asm.lisp)
+# xspe_ppc_files(<var> <model>): the description's files for MODEL in load
+# order. The models whose operating environment is described (the feature
+# :oea, oea.lisp: MSR, the SPRs, BATs, exceptions delivered), the 750
+# family, load oea.lisp before the instructions. The tests of another model
+# call it for that model (tests/isa/ppc/tests.cmake: gekko's).
+set(xspe_ppc_oea_models gekko)
+function(xspe_ppc_files var model)
+    set(d ${CMAKE_CURRENT_FUNCTION_LIST_DIR})
+    set(l ${d}/package.lisp ${d}/model/${model}.lisp ${d}/state.lisp ${d}/util.lisp)
+    if(model IN_LIST xspe_ppc_oea_models)
+        list(APPEND l ${d}/oea.lisp)
+    endif()
+    list(APPEND l ${d}/alu.lisp ${d}/branch.lisp ${d}/ldst.lisp ${d}/fpu.lisp ${d}/vmx.lisp ${d}/exec.lisp
+        ${d}/asm.lisp)
+    set(${var} ${l} PARENT_SCOPE)
+endfunction()
+xspe_ppc_files(xspe_ppc_model_files ${XSPE_PPC_MODEL})
+list(APPEND XSPE_LISP ${xspe_ppc_model_files})

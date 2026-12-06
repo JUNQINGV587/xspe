@@ -8,4 +8,7 @@
     #:ppu-xer #:ppu-fpscr #:ppu-vscr #:ppu-pc #:ppu-npc #:ppu-reserve-addr #:ppu-reserve-valid
     #:ppu-reserve-data #:ppu-vrsave #:ppu-exc #:ppu-fpx #:lv2-syscall #:hle-trap #:ppu-execute #:ppu-decode
     #:ppu-step #:ppu-run #:ppu-assemble #:ppu-load-program
-    #:host-timebase #:ppu-timebase #:+ppu-timebase-hz+))
+    #:host-timebase #:ppu-timebase #:+ppu-timebase-hz+
+    ;; a model with :oea (oea.lisp): its state, exceptions, translation, the machine's hooks
+    #:ppu-msr #:ppu-spr #:ppu-sr #:ppu-tbo #:ppu-dec-tb #:ppc-take-exception #:ppc-interrupt
+    #:ppc-deliver #:ppc-translate #:+ppc-no-bat+ #:ppu-dec-written #:ppu-locked-dma))

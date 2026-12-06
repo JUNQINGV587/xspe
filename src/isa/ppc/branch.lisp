@@ -124,45 +124,69 @@
 (declaim (notinline ppu-timebase))
 (defun ppu-timebase () (host-timebase))
 
+;; The SPR moves: a model with :oea moves the 750's SPRs (oea.lisp's
+;; OEA-MFSPR and OEA-MTSPR); the others XER, LR, CTR, VRSAVE and the time
+;; base, :privileged for any other SPR (the HLE has nothing behind it)
+(defmacro mfspr-body ()
+  (if (ppu-model-has :oea)
+      '(oea-mfspr)
+      '(cond ((= n +spr-xer+) (set-reg gpr rt (reg xer)))
+             ((= n +spr-lr+) (set-reg gpr rt (reg lr)))
+             ((= n +spr-ctr+) (set-reg gpr rt (reg ctr)))
+             ((= n +spr-vrsave+) (set-reg gpr rt (reg vrsave)))
+             ((= n +spr-tb+) (set-reg gpr rt (gpr-value (ppu-timebase))))
+             ((= n +spr-tbu+) (set-reg gpr rt (ash (ppu-timebase) -32)))
+             (t (raise :privileged)))))
+
+(defmacro mtspr-body ()
+  (if (ppu-model-has :oea)
+      '(oea-mtspr)
+      '(cond ((= n +spr-xer+) (set-reg xer (logand v #xE000007F)))
+             ((= n +spr-lr+) (set-reg lr v))
+             ((= n +spr-ctr+) (set-reg ctr v))
+             ((= n +spr-vrsave+) (set-reg vrsave (wrap 32 v)))
+             (t (raise :privileged)))))
+
+;; the time base a program reads: with :oea, moved by what mttbl and mttbu wrote
+(defmacro mftb-value ()
+  (if (ppu-model-has :oea) '(oea-timebase) '(ppu-timebase)))
+
 (defppu mfspr ((31 6) "rt:5 spr:10" (339 10) ".") (:asm "mfspr" rt (spr spr))
   (:doc "Move From Special Purpose Register")
   (let ((n (spr-number spr)))
-    (cond ((= n +spr-xer+) (set-reg gpr rt (reg xer)))
-          ((= n +spr-lr+) (set-reg gpr rt (reg lr)))
-          ((= n +spr-ctr+) (set-reg gpr rt (reg ctr)))
-          ((= n +spr-vrsave+) (set-reg gpr rt (reg vrsave)))
-          ((= n +spr-tb+) (set-reg gpr rt (gpr-value (ppu-timebase))))
-          ((= n +spr-tbu+) (set-reg gpr rt (ash (ppu-timebase) -32)))
-          (t (raise :privileged)))))
+    (mfspr-body)))
 
 (defppu mtspr ((31 6) "rs:5 spr:10" (467 10) ".") (:asm "mtspr" (spr spr) rs)
   (:doc "Move To Special Purpose Register")
   (let ((n (spr-number spr)) (v (reg gpr rs)))
-    (cond ((= n +spr-xer+) (set-reg xer (logand v #xE000007F)))
-          ((= n +spr-lr+) (set-reg lr v))
-          ((= n +spr-ctr+) (set-reg ctr v))
-          ((= n +spr-vrsave+) (set-reg vrsave (wrap 32 v)))
-          (t (raise :privileged)))))
+    (mtspr-body)))
 
 (defppu mftb ((31 6) "rt:5 tbr:10" (371 10) ".") (:asm "mftb" rt (spr tbr))
   (:doc "Move From Time Base")
   (let ((n (spr-number tbr)))
-    (cond ((= n +spr-tb+) (set-reg gpr rt (gpr-value (ppu-timebase))))
-          ((= n +spr-tbu+) (set-reg gpr rt (ash (ppu-timebase) -32)))
+    (cond ((= n +spr-tb+) (set-reg gpr rt (gpr-value (mftb-value))))
+          ((= n +spr-tbu+) (set-reg gpr rt (gpr-value (ash (mftb-value) -32))))
           (t (raise :privileged)))))
 
 ;;; system call, traps elsewhere (alu.lisp)
 
 ;; lv2-syscall is defined by src/sys/ps3/lv2: syscall number in r11, arguments in
-;; r3..r10, result in r3
+;; r3..r10, result in r3. A model with :oea raises :syscall instead, the
+;; system call exception its own kernel takes (oea.lisp)
+(defmacro sc-action ()
+  (if (ppu-model-has :oea) '(raise :syscall) '(lv2-syscall cpu)))
 (defppu sc ((17 6) "..... ..... .... lev:7 ... 1 .") (:asm "sc" lev) (:doc "System Call")
-  (lv2-syscall cpu))
+  (sc-action))
 
 ;; Primary opcode 1 is not a PowerPC instruction. The HLE writes it into the
 ;; thunks that stand for firmware functions (src/sys/ps3/lv2/abi.lisp): the low 26
 ;; bits number the function, and hle-trap, which src/sys/ps3/lv2 defines, runs it.
-(defppu hletrap ((1 6) "index:26") (:asm "hletrap" index) (:doc "HLE function trap (emulator)")
-  (hle-trap cpu index))
+;; A model with :oea runs the console's own system: no thunks, the word is illegal.
+(defmacro def-hletrap ()
+  (unless (ppu-model-has :oea)
+    '(defppu hletrap ((1 6) "index:26") (:asm "hletrap" index) (:doc "HLE function trap (emulator)")
+      (hle-trap cpu index))))
+(def-hletrap)
 
 ;;; synchronization and cache hints: no architectural effect on one thread
 ;;; with coherent memory (dcbz, which zeroes a line, is in ldst.lisp)

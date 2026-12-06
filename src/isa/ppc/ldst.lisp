@@ -264,15 +264,15 @@
                        `(set-mem 64 ea (reg fpr frt))))
               ,@(when update `((set-reg gpr ra ea))))))
     `(progn
-       (defppu ,d ((,dop 6) "frt:5 ra:5 d:16") (:asm ,(ppu-mnemonic d) frt d ra) (:doc ,doc)
+       (deffp ,d ((,dop 6) "frt:5 ra:5 d:16") (:asm ,(ppu-mnemonic d) frt d ra) (:doc ,doc)
          ,(body '(ea-d ra d) nil))
-       (defppu ,du ((,(1+ dop) 6) "frt:5 ra:5 d:16") (:asm ,(ppu-mnemonic du) frt d ra)
+       (deffp ,du ((,(1+ dop) 6) "frt:5 ra:5 d:16") (:asm ,(ppu-mnemonic du) frt d ra)
          (:doc ,(concatenate 'string doc " with Update"))
          ,(body '(ea-du ra d) t))
-       (defppu ,x ((31 6) "frt:5 ra:5 rb:5" (,xop 10) ".") (:asm ,(ppu-mnemonic x) frt ra rb)
+       (deffp ,x ((31 6) "frt:5 ra:5 rb:5" (,xop 10) ".") (:asm ,(ppu-mnemonic x) frt ra rb)
          (:doc ,(concatenate 'string doc " Indexed"))
          ,(body '(ea-x ra rb) nil))
-       (defppu ,xu ((31 6) "frt:5 ra:5 rb:5" (,(+ xop 32) 10) ".") (:asm ,(ppu-mnemonic xu) frt ra rb)
+       (deffp ,xu ((31 6) "frt:5 ra:5 rb:5" (,(+ xop 32) 10) ".") (:asm ,(ppu-mnemonic xu) frt ra rb)
          (:doc ,(concatenate 'string doc " with Update Indexed"))
          ,(body '(ea-xu ra rb) t)))))
 
@@ -281,6 +281,6 @@
 (def-fp-ldst (stfs stfsu stfsx stfsux) 52 663 "Store Floating-Point Single" nil 32)
 (def-fp-ldst (stfd stfdu stfdx stfdux) 54 727 "Store Floating-Point Double" nil 64)
 
-(defppu stfiwx ((31 6) "frs:5 ra:5 rb:5" (983 10) ".") (:asm "stfiwx" frs ra rb)
+(deffp stfiwx ((31 6) "frs:5 ra:5 rb:5" (983 10) ".") (:asm "stfiwx" frs ra rb)
   (:doc "Store Floating-Point as Integer Word Indexed")
   (set-mem 32 (ea-x ra rb) (reg fpr frs)))

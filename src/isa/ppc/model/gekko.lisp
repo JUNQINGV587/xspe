@@ -12,6 +12,10 @@
 ;;;; 40.5 MHz ([DOLPHIN] SystemTimers.h TIMER_RATIO, SystemTimers.cpp
 ;;;; m_cpu_core_clock). Its results where Book I leaves them undefined are
 ;;;; a 750's as [DOLPHIN]'s interpreter gives them (g750-choice, util.lisp).
+;;;; Its operating environment is described (:oea, oea.lisp: no HLE kernel
+;;;; runs under a GameCube's program), it has the 32-bit PowerPC's mcrxr
+;;;; (:ppc32), and its PVR reads #x00083214, a retail Gekko's ([DOLPHIN]
+;;;; PowerPC.cpp, "gekko 2.4e (8SE) - retail HW2").
 
 (in-package :isa.ppc)
 
@@ -19,7 +23,8 @@
   :doc "IBM Gekko (GameCube): a 32-bit PowerPC 750"
   :endian :big
   :xlen 32
-  :features ()
+  :features (:oea :ppc32)
+  :pvr #x00083214
   :cache-line 32
   :reservation 32
   :timebase-hz 40500000)

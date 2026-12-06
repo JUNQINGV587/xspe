@@ -4,11 +4,33 @@
 ;;;; The HLE (src/sys/ps3/lv2) reads arguments from and writes results to this
 ;;;; struct, so these slot names are fixed. Slots may be added, not renamed.
 ;;;; Register files are indexed by register number; FPRs hold IEEE double
-;;;; bits; VRs are v128 with big-endian lanes (src/core/vec.lisp).
+;;;; bits; VRs are v128 with big-endian lanes (src/core/vec.lisp). A model
+;;;; with the feature :oea (the 750 family) has the slots of its operating
+;;;; environment after these (OEA-SLOTS, oea.lisp); the others have none.
 
 (in-package :isa.ppc)
 
-(defstruct (ppu (:conc-name ppu-))
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun ppu-model-has (&rest features)
+    "does the build's PowerPC model have FEATURES? (a constant at transpile time)"
+    (model-has-all (isa-model 'ppu) features))
+  ;; a model with :oea's own (oea.lisp): MSR, the SPRs by number, the
+  ;; segment registers, the time base's offset and the decrementer's start
+  (defun oea-slots ()
+    '((msr 0 :type (unsigned-byte 32))
+      (spr (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0)
+       :type (simple-array (unsigned-byte 32) (1024)))
+      (sr (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0)
+       :type (simple-array (unsigned-byte 32) (16)))
+      (tbo 0 :type (unsigned-byte 64))
+      (dec-tb 0 :type (unsigned-byte 64)))))
+
+(defmacro define-ppu-state (&rest slots)
+  `(defstruct (ppu (:conc-name ppu-))
+     ,@slots
+     ,@(when (ppu-model-has :oea) (oea-slots))))
+
+(define-ppu-state
   (gpr (make-array 32 :element-type '(unsigned-byte 64) :initial-element 0)
    :type (simple-array (unsigned-byte 64) (32)))
   (fpr (make-array 32 :element-type '(unsigned-byte 64) :initial-element 0)

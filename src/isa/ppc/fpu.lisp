@@ -255,11 +255,11 @@
 ;; the instruction definitions: (op 63 double, 59 single)
 (defmacro def-fp-arith (name dname op xo fields asm-ops doc expr &optional features)
   `(progn
-     (defppu ,name ((63 6) ,fields (,xo 5) "rc:1") (:asm ,(ppu-mnemonic name) ,@asm-ops)
+     (deffp ,name ((63 6) ,fields (,xo 5) "rc:1") (:asm ,(ppu-mnemonic name) ,@asm-ops)
        ,@(when features `((:feature ,@features))) (:doc ,doc)
        (let ((sgl 0)) (fp-arith sgl ,expr)))
      ,@(when dname
-         `((defppu ,dname ((59 6) ,fields (,xo 5) "rc:1") (:asm ,(ppu-mnemonic dname) ,@asm-ops)
+         `((deffp ,dname ((59 6) ,fields (,xo 5) "rc:1") (:asm ,(ppu-mnemonic dname) ,@asm-ops)
              ,@(when features `((:feature ,@features)))
              (:doc ,(concatenate 'string doc " Single"))
              (let ((sgl 1)) (fp-arith sgl ,expr)))))))
@@ -351,7 +351,7 @@
                            (logior s (ash (- 1022 e) 52)
                                    (ash (aref *fres-mantissas* (bit-field sig 45 7)) 29)))))))))
 
-(defppu fres ((59 6) "frt:5 00000 frb:5 00000" (24 5) "rc:1") (:asm "fres" frt frb)
+(deffp fres ((59 6) "frt:5 00000 frb:5 00000" (24 5) "rc:1") (:asm "fres" frt frb)
   (:doc "Floating Reciprocal Estimate Single")
   (fp-arith 1 (let ((b (reg fpr frb)))
                 (if (or (fnan-p :f64 b) (finf-p :f64 b) (fzero-p :f64 b))
@@ -367,7 +367,7 @@
     (logior (ash (- 1022 (ash e -1)) 52)
             (ash (aref *frsqrte-mantissas* (logior (ash (logand e 1) 3) (bit-field sig 49 3))) 32))))
 
-(defppu frsqrte ((63 6) "frt:5 00000 frb:5 00000" (26 5) "rc:1") (:asm "frsqrte" frt frb)
+(deffp frsqrte ((63 6) "frt:5 00000 frb:5 00000" (26 5) "rc:1") (:asm "frsqrte" frt frb)
   (:doc "Floating Reciprocal Square Root Estimate")
   (fp-arith 0 (let ((b (reg fpr frb)))
                 (cond ((fnan-p :f64 b) (fp-nan 0 b b b))
@@ -380,7 +380,7 @@
                            (t (fp-div-op 0 #x3FF0000000000000 (fp-sqrt-op 0 b)))))))))
 
 ;; frC if frA >= 0 (-0 included), else frB; a NaN frA selects frB (5.2.2, p. 126)
-(defppu fsel ((63 6) "frt:5 fra:5 frb:5 frc:5" (23 5) "rc:1") (:asm "fsel" frt fra frc frb)
+(deffp fsel ((63 6) "frt:5 fra:5 frb:5 frc:5" (23 5) "rc:1") (:asm "fsel" frt fra frc frb)
   (:doc "Floating Select")
   (set-reg fpr frt (if (= (fle :f64 0 (reg fpr fra)) 1) (reg fpr frc) (reg fpr frb)))
   (rc-cr1))
@@ -388,7 +388,7 @@
 ;;; moves: sign-bit operations, no FPSCR change (4.6.4, p. 110)
 
 (defmacro def-fp-move (name xo doc expr)
-  `(defppu ,name ((63 6) "frt:5 00000 frb:5" (,xo 10) "rc:1") (:asm ,(ppu-mnemonic name) frt frb)
+  `(deffp ,name ((63 6) "frt:5 00000 frb:5" (,xo 10) "rc:1") (:asm ,(ppu-mnemonic name) frt frb)
      (:doc ,doc)
      (let ((b (reg fpr frb))) (set-reg fpr frt ,expr) (rc-cr1))))
 
@@ -399,7 +399,7 @@
 
 ;;; rounding and conversion (4.6.6, p. 115-118; the models of appendix A, p. 137-144)
 
-(defppu frsp ((63 6) "frt:5 00000 frb:5" (12 10) "rc:1") (:asm "frsp" frt frb)
+(deffp frsp ((63 6) "frt:5 00000 frb:5" (12 10) "rc:1") (:asm "frsp" frt frb)
   (:doc "Floating Round to Single-Precision")
   (fp-arith 1 (let ((b (reg fpr frb)))
                 (if (fnan-p :f64 b)
@@ -444,20 +444,20 @@
                              '(wrap 64 r)))
        (rc-cr1))))
 
-(defppu fctiw ((63 6) "frt:5 00000 frb:5" (14 10) "rc:1") (:asm "fctiw" frt frb)
+(deffp fctiw ((63 6) "frt:5 00000 frb:5" (14 10) "rc:1") (:asm "fctiw" frt frb)
   (:doc "Floating Convert To Integer Word")
   (fp-to-int 32 (fpscr-rm)))
-(defppu fctiwz ((63 6) "frt:5 00000 frb:5" (15 10) "rc:1") (:asm "fctiwz" frt frb)
+(deffp fctiwz ((63 6) "frt:5 00000 frb:5" (15 10) "rc:1") (:asm "fctiwz" frt frb)
   (:doc "Floating Convert To Integer Word with round toward Zero")
   (fp-to-int 32 :rtz))
-(defppu fctid ((63 6) "frt:5 00000 frb:5" (814 10) "rc:1") (:asm "fctid" frt frb) (:feature :ppc64)
+(deffp fctid ((63 6) "frt:5 00000 frb:5" (814 10) "rc:1") (:asm "fctid" frt frb) (:feature :ppc64)
   (:doc "Floating Convert To Integer Doubleword")
   (fp-to-int 64 (fpscr-rm)))
-(defppu fctidz ((63 6) "frt:5 00000 frb:5" (815 10) "rc:1") (:asm "fctidz" frt frb) (:feature :ppc64)
+(deffp fctidz ((63 6) "frt:5 00000 frb:5" (815 10) "rc:1") (:asm "fctidz" frt frb) (:feature :ppc64)
   (:doc "Floating Convert To Integer Doubleword with round toward Zero")
   (fp-to-int 64 :rtz))
 
-(defppu fcfid ((63 6) "frt:5 00000 frb:5" (846 10) "rc:1") (:asm "fcfid" frt frb) (:feature :ppc64)
+(deffp fcfid ((63 6) "frt:5 00000 frb:5" (846 10) "rc:1") (:asm "fcfid" frt frb) (:feature :ppc64)
   (:doc "Floating Convert From Integer Doubleword")
   (fp-arith 0 (fp-round-op 0 int-to-f (sext 64 (reg fpr frb)))))
 
@@ -475,7 +475,7 @@
      (set-cr-field bf c)
      c))
 
-(defppu fcmpu ((63 6) "bf:3 .. fra:5 frb:5" (0 10) ".") (:asm "fcmpu" bf fra frb)
+(deffp fcmpu ((63 6) "bf:3 .. fra:5 frb:5" (0 10) ".") (:asm "fcmpu" bf fra frb)
   (:doc "Floating Compare Unordered")
   (let ((a (reg fpr fra)) (b (reg fpr frb)))
     (fp-compare a b)
@@ -484,7 +484,7 @@
       (fpscr-summary))))
 
 ;; VXVC for any NaN; with a signalling one only when VE = 0
-(defppu fcmpo ((63 6) "bf:3 .. fra:5 frb:5" (32 10) ".") (:asm "fcmpo" bf fra frb)
+(deffp fcmpo ((63 6) "bf:3 .. fra:5 frb:5" (32 10) ".") (:asm "fcmpo" bf fra frb)
   (:doc "Floating Compare Ordered")
   (let ((a (reg fpr fra)) (b (reg fpr frb)))
     (fp-compare a b)
@@ -497,7 +497,7 @@
 
 ;;; FPSCR moves (4.6.8, p. 120)
 
-(defppu mffs ((63 6) "frt:5 ..... ....." (583 10) "rc:1") (:asm "mffs" frt)
+(deffp mffs ((63 6) "frt:5 ..... ....." (583 10) "rc:1") (:asm "mffs" frt)
   (:doc "Move From FPSCR")
   (set-reg fpr frt (logior (ash (undefined 32) 32) (reg fpscr)))
   (rc-cr1))
@@ -506,7 +506,7 @@
 (defmacro set-fpscr-field (n v)
   `(set-reg fpscr (dpb ,v (byte 4 (* 4 (- 7 ,n))) (reg fpscr))))
 
-(defppu mtfsf ((63 6) ". flm:8 . frb:5" (711 10) "rc:1") (:asm "mtfsf" flm frb)
+(deffp mtfsf ((63 6) ". flm:8 . frb:5" (711 10) "rc:1") (:asm "mtfsf" flm frb)
   (:doc "Move To FPSCR Fields")
   (let ((v (wrap 32 (reg fpr frb))))
     (dotimes (i 8)
@@ -515,26 +515,26 @@
     (fpscr-summary)
     (rc-cr1)))
 
-(defppu mtfsfi ((63 6) "bf:3 ....... u:4 ." (134 10) "rc:1") (:asm "mtfsfi" bf u)
+(deffp mtfsfi ((63 6) "bf:3 ....... u:4 ." (134 10) "rc:1") (:asm "mtfsfi" bf u)
   (:doc "Move To FPSCR Field Immediate")
   (set-fpscr-field bf u)
   (fpscr-summary)
   (rc-cr1))
 
-(defppu mtfsb0 ((63 6) "bt:5 ..... ....." (70 10) "rc:1") (:asm "mtfsb0" bt)
+(deffp mtfsb0 ((63 6) "bt:5 ..... ....." (70 10) "rc:1") (:asm "mtfsb0" bt)
   (:doc "Move To FPSCR Bit 0")
   (set-fpscr-bit bt 0)
   (fpscr-summary)
   (rc-cr1))
 
-(defppu mtfsb1 ((63 6) "bt:5 ..... ....." (38 10) "rc:1") (:asm "mtfsb1" bt)
+(deffp mtfsb1 ((63 6) "bt:5 ..... ....." (38 10) "rc:1") (:asm "mtfsb1" bt)
   (:doc "Move To FPSCR Bit 1")
   (if (= (msb-bit 32 +fpscr-exc-mask+ bt) 1) (fpscr-raise bt) (set-fpscr-bit bt 1))
   (fpscr-summary)
   (rc-cr1))
 
 ;; CR field bf <- FPSCR field bfa; the exception bits copied are cleared
-(defppu mcrfs ((63 6) "bf:3 .. bfa:3 .. ....." (64 10) ".") (:asm "mcrfs" bf bfa)
+(deffp mcrfs ((63 6) "bf:3 .. bfa:3 .. ....." (64 10) ".") (:asm "mcrfs" bf bfa)
   (:doc "Move to Condition Register from FPSCR")
   (set-cr-field bf (msb-field 32 (reg fpscr) (* 4 bfa) 4))
   (set-reg fpscr (logand (reg fpscr)

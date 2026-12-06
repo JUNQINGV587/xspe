@@ -59,6 +59,15 @@ they belong to.
   the FPSCR (4.2.2), single precision (4.3.5.1), rounding (4.3.6), the
   exceptions (4.4), the instructions (4.6), the estimates and fsel (5.2.1.1,
   5.2.2), the conversion models (appendix A).
+- **[PPC32PEM]** Motorola, IBM. *PowerPC Microprocessor Family: The
+  Programming Environments for 32-Bit Microprocessors*, MPCFPE32B/AD Rev. 1,
+  1/97 (`MPCFPE32B.pdf` from https://kib.kiev.ua/x86docs/POWER/ISA/, 689
+  pages, PDF SHA-256
+  `58354914652da87b930b71e2f65e5dd51bd0b08b09fa0d9f1291804e0761497a`). The
+  operating environment of a 32-bit PowerPC (src/isa/ppc/oea.lisp): the MSR
+  (2.3.1), the time base and the decrementer (2.3.12, 2.3.13), the
+  exceptions (6.1, and 6.4.7 program, 6.4.8 FP unavailable, 6.4.9
+  decrementer, 6.4.10 system call), block address translation (7.4).
 - **[AVPEM]** Freescale Semiconductor. *AltiVec Technology Programming
   Environments Manual* (ALTIVECPEM), Rev. 3, 04/2006 (`ALTIVECPEM.pdf` from
   https://www.nxp.com/docs/en/reference-manual/ALTIVECPEM.pdf, PDF SHA-256
@@ -1871,8 +1880,15 @@ code is never translated or copied. Cite the file and the commit.
   field ignored), Interpreter_Tables.cpp (the Gekko's instructions: no
   fsqrt), Interpreter_LoadStore.cpp (dcbz's 32-byte line), and
   Source/Core/Core/HW/SystemTimers.h and SystemTimers.cpp (TIMER_RATIO, the
-  core clock: the time base at 486 MHz / 12). Facts only; nothing is
-  translated.
+  core clock: the time base at 486 MHz / 12); its operating environment
+  (src/isa/ppc/oea.lisp): PowerPC.cpp (CheckExceptions, CheckExternalExceptions:
+  SRR0, SRR1's mask #x87C0FFFF, MSR's #x04EF36, the vectors; the retail
+  Gekko's PVR), Interpreter/ExceptionUtils.h (the program exception's
+  causes), Interpreter_Branch.cpp (rfi, sc), Interpreter_SystemRegisters.cpp
+  (mfspr and mtspr: privilege, the UPMC mirrors, HID1, HID2, PVR, DEC,
+  DMAL), Gekko.h (the SPR numbers, the BAT, DMAU and DMAL fields) and
+  MMU.cpp (UpdateBATs: a BAT's match and translation). Facts only;
+  nothing is translated.
 
 - **[VITA3K]** Vita3K, https://github.com/Vita3K/Vita3K, GPL-2.0-or-later,
   commit `f68b6ee` for the shader facts (src/isa/usse, above):

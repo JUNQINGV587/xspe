@@ -1,0 +1,51 @@
+sc: SRR0 the next instruction, MSR's bits cleared, rfi back
+ exceptions 1 msr=0001B032 srr0=10008 srr1=0000B032
+ r3=7 r4=8 r20=10008 r21=B032 r22=1 r24=11001
+privileged instructions in user state: program exception, cause #x40000
+ exceptions 3 msr=00004000 srr0=10018 srr1=00044000
+ r20=10014 r21=44000 r22=3
+an SPR the 750 does not have: illegal, cause #x80000; a user SPR's write: illegal
+ exceptions 3 msr=00002000 srr0=1000C srr1=00082000
+ r20=10008 r21=82000 r22=3
+FP unavailable: the instruction again once the handler sets MSR[FP]
+ exceptions 1 msr=00002000 srr0=10008 srr1=00002000
+ r4=1 r20=10008 r21=2000 r22=1
+ f1=4000000000000000
+trap: program exception, cause #x20000, SRR0 the trap
+ exceptions 1 msr=00002000 srr0=10008 srr1=00022000
+ r20=10004 r21=22000 r22=1
+MSR[IP]: the vectors at #xFFF00000
+ stopped at FFF00C00 after 1 steps
+ exceptions 1 msr=00000040 srr0=10004 srr1=00002040
+ pc=FFF00C00 msr=40
+an interrupt: delivered only with MSR[EE] set, SRR0 the next instruction
+ EE clear: 0, pc=80001234
+ EE set: 1, pc=900 srr0=80001234 srr1=A032 msr=0
+SPR writes: HID1, HID2 and PVR keep their read-only bits
+ exceptions 1 msr=00002000 srr0=1002C srr1=00082000
+ r4=F8000000 r6=F0FF0000 r7=83214 r8=FFFFFFFF r22=1
+user mirrors of the performance monitor read the supervisor SPRs
+ exceptions 0 msr=00004000 srr0=0 srr1=00000000
+ r5=4D2
+segment registers
+ exceptions 0 msr=00002000 srr0=0 srr1=00000000
+ r4=12340000 r8=A0000000 r9=A0000000
+mcrxr
+ exceptions 0 msr=00002000 srr0=0 srr1=00000000
+ r4=E0000 r5=0
+the time base: mttbl and mttbu move it, mftb reads it
+ exceptions 0 msr=00002000 srr0=0 srr1=00000000
+ r6=101 r7=1230000 r8=103
+the decrementer counts down from the value written
+ exceptions 0 msr=00002000 srr0=0 srr1=00000000
+ r4=63 r5=62 r7=0 r8=FFFFFFFF r9=FFFFFFFE
+BAT translation
+ real mode: 80001234
+ supervisor: 1234 C003000 10001F00 FFFFFFC, a miss: 100000000, fetch: 3100 100000000
+ user: 1234, Vp clear: 100000000
+dcbz clears the 750's 32-byte line
+ exceptions 0 msr=00002000 srr0=0 srr1=00000000
+ r7=FFFFFFFF r8=0 r9=0 r10=FFFFFFFF
+the 750's instructions
+ mfmsr defined mtmsr defined rfi defined mfsr defined mtsr defined mfsrin defined mtsrin defined tlbie defined tlbsync defined dcbi defined mcrxr defined hletrap absent
+[exit 0]

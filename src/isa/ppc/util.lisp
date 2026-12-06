@@ -44,6 +44,18 @@
 (defmacro defppu (name pieces &rest options-and-body)
   `(definsn ppu ,name ,(ppu-enc pieces) ,@options-and-body))
 
+;;; (deffp name pieces options-and-body...): a floating-point instruction.
+;;; On a model with the feature :oea it raises :cop-unusable, the FP
+;;; unavailable exception, while MSR[FP] is clear ([PPC32PEM] 6.4.8),
+;;; writing nothing; on the others it is DEFPPU's
+(defmacro deffp (name pieces &rest options-and-body)
+  (if (ppu-model-has :oea)
+      (let ((options (loop while (and (consp (car options-and-body)) (keywordp (caar options-and-body)))
+                           collect (pop options-and-body))))
+        `(defppu ,name ,pieces ,@options
+           (if (= (ldb (byte 1 13) (ppu-msr cpu)) 0) (raise :cop-unusable) (progn ,@options-and-body))))
+      `(defppu ,name ,pieces ,@options-and-body)))
+
 ;;; the register width (the header): the model's :xlen, 32 or 64
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
