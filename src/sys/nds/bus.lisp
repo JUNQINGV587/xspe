@@ -81,6 +81,11 @@
           ((= (ash a -24) 4) (io-read width a))
           (t (let ((g (mem-addr a))) (plain-read width g))))))
 
+(defun peek (width a)
+  "a read for a stop's report (src/sys/gbads/cpu.lisp): the ARM9's, as BUS-READ gives it"
+  (declare (type u8 width) (type u32 a))
+  (bus-read width a))
+
 ;; --watch: a write to the word watched (cpu.lisp says it, with the pc)
 (declaim (notinline watch-say))
 (defun watch-say (width a v) (declare (type u8 width) (type u32 a v) (ignore width a v)) nil)

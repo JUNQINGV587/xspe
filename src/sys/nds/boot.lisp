@@ -26,7 +26,7 @@
 
 (in-package :sys.nds)
 
-(defun nds-power-on ()
+(defun board-power-on ()
   "every memory of the board zero, before the card is loaded"
   (guest-zero +main-base+ +main-size+)
   (guest-zero +wram-base+ +wram-size+)
@@ -57,10 +57,10 @@
     (w8 (+ s #x66) 26))                  ; the year, from 2000
   nil)
 
-(defun nds-boot ()
+(defun board-boot ()
   "the direct boot's state, the card loaded (card.lisp): memory, CP15, the registers, the ARM9 at its entry"
   ;; the board's devices from their reset
-  (setq *cycles* 0 *half* 0 *insns* 0 *frames* 0 *nds-stop* 0 *frame-done* 0 *halted* 0 *swi-count* 0
+  (setq *cycles* 0 *half* 0 *insns* 0 *frames* 0 *board-stop* 0 *frame-done* 0 *halted* 0 *swi-count* 0
         *irq-count* 0 *next-event* +ev-never+)
   (dotimes (i +ev-count+) (setf (aref *ev-at* i) +ev-never+))
   (io-reset)

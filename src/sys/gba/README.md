@@ -23,7 +23,9 @@ behaviour written from those facts and [NBA]. Build with `-DXSPE_MACHINE=gba`; r
 
 | Area | Files | What |
 |---|---|---|
-| `sys/gba` (the machine) | `params.lisp`, `sched.lisp` | the board's constants, its clock (the CPU's cycles), its events, IE/IF/IME, the BIOS's last fetched opcode, the hooks of the HLE |
+| `sys/gbads` (the base) | | what the GBA shares with the DS ([README](../gbads/README.md)): the board's clock, events and IE/IF/IME, the run loop, the BIOS calls both have, the run interface's functions |
+| `sys/gba` (the machine) | `base.lisp` | the GBA's parameters of `sys/gbads`: 7 event slots, IE and IF of 14 bits, the BIOS at 0-3FFFh, its fetch a cycle, the bus counting each access's cycles |
+| | `params.lisp`, `sched.lisp` | the board's constants, its event slots and interrupt bits, the cartridge's extent, the BIOS's last fetched opcode |
 | | `bus.lisp` | the memory map (`src/isa/a32/bus.lisp`, the a32-bus switch) with each access's cycles: WAITCNT's wait states, sequential accesses, the open bus, the BIOS read from outside it, VRAM's mirror and the bitmap modes' hole, byte writes to the palette, VRAM and the OAM |
 | | `save.lisp` | the save memory: its kind from the ROM's tag (SRAM, flash of 64 or 128 KiB, EEPROM of 512 bytes or 8 KiB), SRAM's mirror, flash's commands, banks and ID, the EEPROM's requests a bit a halfword and its busy time; its file with `--saves` |
 | | `gpio.lisp` | the cartridge's GPIO port at C4h-C9h of each window and the real-time clock on it (the ROM's SIIRTC_V tag): its serial protocol, the date and time in BCD from the host's clock in UTC, or from 2026-01-01 with `--deterministic` |
@@ -34,11 +36,11 @@ behaviour written from those facts and [NBA]. Build with `-DXSPE_MACHINE=gba`; r
 | | `lcd.lisp` | the display's timing: lines, the blanks, DISPSTAT, VCOUNT and their interrupts, the DMA starts |
 | | `io.lisp` | the registers: what each read gives (the registers that read back, those that read 0 or the open bus), the keypad and its interrupt, WAITCNT, POSTFLG, HALTCNT, the internal memory control; the devices' registers kept as written |
 | | `gpu.lisp`, `gpushow.lisp` | the display: src/isa/nds2d's 2D engine as the GBA's (the agb-2d switch: 240 dots, BG modes 0-5, its 5-bit colour effects, its objects' mapping), over the board's VRAM, palette and OAM; a line made at its horizontal blank; the frame through the presenter, 240 x 160 (gpushow.lisp is part of XSPE_MACHINE_MAIN) |
-| | `cpu.lisp`, `boot.lisp`, `main.lisp` | the run loop (a frame until line 160), the boot's state (the stacks, the registers, the display at line 126), the program (options, the state hash) |
-| `sys/gba/bios` (HLE) | `bios.lisp` | the BIOS: the IRQ vector's entry and return (the handler at 03007FFCh), the SWI vector, Halt, Stop, IntrWait and VBlankIntrWait as the BIOS waits |
-| | `calls.lisp` | the calls that end at once: Div, DivArm, Sqrt, ArcTan, ArcTan2, CpuSet, CpuFastSet, GetBiosChecksum, BgAffineSet, ObjAffineSet, BitUnPack, LZ77, Huffman, run length, the difference unfilters, RegisterRamReset, SoftReset, SoundBias, MidiKey2Freq, MultiBoot (no cable), SoundDriverGetJumpList; the BIOS's sound driver said once, not described |
+| | `cpu.lisp`, `boot.lisp`, `main.lisp` | the events the board's loop runs and the run's summary, the boot's state (the stacks, the registers, the display at line 126), the program (options, the state hash) |
+| `sys/gba/bios` (HLE) | `bios.lisp` | the BIOS: the IRQ vector's entry and return (the handler at 03007FFCh), the SWI vector (each call's number and registers; Div, DivArm, Sqrt, CpuSet, CpuFastSet, BitUnPack, LZ77, Huffman, run length and the difference unfilters are `sys/gbads/bios.lisp`'s), Halt, Stop, IntrWait and VBlankIntrWait as the BIOS waits |
+| | `calls.lisp` | the GBA's own calls that end at once: ArcTan, ArcTan2, GetBiosChecksum, BgAffineSet, ObjAffineSet, RegisterRamReset, SoftReset, SoundBias, MidiKey2Freq, MultiBoot (no cable), SoundDriverGetJumpList; the BIOS's sound driver said once, not described |
 
-The machine calls the HLE only through the hooks `sched.lisp` declares (`bios-call`, ...):
+The machine calls the HLE only through the hooks `sys/gbads/board.lisp` declares (`bios-call`, ...):
 without the hle mode they say what is missing, once.
 
 ## Not described yet

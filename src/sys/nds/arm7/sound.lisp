@@ -59,7 +59,7 @@
   (let ((first +ev-never+))
     (declare (type u64 first))
     (dotimes (i 8) (when (< (aref *alarm-due* i) first) (setq first (aref *alarm-due* i))))
-    (nds-schedule +ev-arm7-alarm+ first))
+    (board-schedule +ev-arm7-alarm+ first))
   nil)
 
 (defun early-command (cmd)
@@ -270,7 +270,7 @@
   nil)
 
 (defun arm7-tick ()
-  (nds-schedule +ev-arm7-tick+ (+ *cycles* +snd-tick+))
+  (board-schedule +ev-arm7-tick+ (+ *cycles* +snd-tick+))
   (snd-process 1)
   (spu-run)
   nil)
@@ -295,14 +295,14 @@
   (dotimes (i 8)
     (setf (aref *alarm-due* i) +ev-never+ (aref *alarm-delay* i) 0 (aref *alarm-repeat* i) 0 (aref *alarm-param* i) 0
           (aref *alarm-on* i) 0))
-  (nds-schedule +ev-arm7-alarm+ +ev-never+)
+  (board-schedule +ev-arm7-alarm+ +ev-never+)
   (setq *snd-version* (if (and (/= *sdk-version* 0) (<= (ash *sdk-version* -16) #x0200))
                           (let ((step (logand *sdk-version* #xFFFF)))
                             (cond ((< step #x4000) 1) ((< step #x7532) 2) (t 3)))
                           0))
   (dotimes (i 16) (setf (aref *c-flags* i) 0))
   (spu-write 16 #x04000500 #x807F)
-  (nds-schedule +ev-arm7-tick+ (+ *cycles* +snd-tick+))
+  (board-schedule +ev-arm7-tick+ (+ *cycles* +snd-tick+))
   nil)
 
 (defun sound-say-summary ()

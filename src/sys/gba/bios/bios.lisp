@@ -163,6 +163,11 @@
     (say 1 "bios: SWI " (hex number 2) " is the BIOS's sound driver, not described: it returns at once"))
   nil)
 
+(defun bios-stream-ends ()
+  "R0 and R1 where Huffman's or an unfilter's streams ended, as the GBA's BIOS leaves them"
+  (setf (gr 0) *bios-src-end* (gr 1) *bios-dst-end*)
+  nil)
+
 (defun bios-swi (number)
   "the call NUMBER, on the registers -> 1 when it does not return to its caller (it waits, its frames made, or it
    reset the machine), else 0"
@@ -208,12 +213,12 @@
         (#x10 (bios-bit-unpack (gr 0) (gr 1) (gr 2)) 0)
         (#x11 (bios-lz77 (gr 0) (gr 1) 0) 0)
         (#x12 (bios-lz77 (gr 0) (gr 1) 1) 0)
-        (#x13 (bios-huffman (gr 0) (gr 1)) 0)
+        (#x13 (bios-huffman (gr 0) (gr 1)) (bios-stream-ends) 0)
         (#x14 (bios-run-length (gr 0) (gr 1) 0) 0)
         (#x15 (bios-run-length (gr 0) (gr 1) 1) 0)
-        (#x16 (bios-unfilter (gr 0) (gr 1) 1 1) 0)
-        (#x17 (bios-unfilter (gr 0) (gr 1) 1 2) 0)
-        (#x18 (bios-unfilter (gr 0) (gr 1) 2 2) 0)
+        (#x16 (bios-unfilter (gr 0) (gr 1) 1 1) (bios-stream-ends) 0)
+        (#x17 (bios-unfilter (gr 0) (gr 1) 1 2) (bios-stream-ends) 0)
+        (#x18 (bios-unfilter (gr 0) (gr 1) 2 2) (bios-stream-ends) 0)
         ;; SoundBias: the level at once (the BIOS steps it there)
         (#x19 (cw16 #x04000088 (logior (logand (cr16 #x04000088) #xFC00) (if (= (gr 0) 0) 0 #x200))) 0)
         (#x1F (setf (gr 0) (bios-midi-key-2-freq (gr 0) (gr 1) (gr 2))) 0)

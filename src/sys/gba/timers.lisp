@@ -88,7 +88,7 @@
     (when (tm-clocked-p i) (setq at (tm-overflow-at i)))
     (when (and (/= (aref *tm-reload-at* i) 0) (< (aref *tm-reload-at* i) at)) (setq at (aref *tm-reload-at* i)))
     (when (and (/= (aref *tm-control-at* i) 0) (< (aref *tm-control-at* i) at)) (setq at (aref *tm-control-at* i)))
-    (gba-schedule (+ +ev-timer0+ i) at))
+    (board-schedule (+ +ev-timer0+ i) at))
   nil)
 
 (defun tm-overflow (i at)
@@ -100,7 +100,7 @@
     (loop while go-on
           do (setf (aref *tm-counter* k) (aref *tm-reload* k) (aref *tm-since* k) at)
              (when (< k 2) (timer-fifo k))
-             (when (logbitp 6 (aref *tm-control* k)) (gba-irq-raise (+ +irq-timer0+ k)))
+             (when (logbitp 6 (aref *tm-control* k)) (board-irq-raise (+ +irq-timer0+ k)))
              (setq go-on nil)
              (when (< k 3)
                (let ((c (aref *tm-control* (+ k 1))))
@@ -172,5 +172,5 @@
   (dotimes (i 4)
     (setf (aref *tm-reload* i) 0 (aref *tm-control* i) 0 (aref *tm-next-reload* i) 0 (aref *tm-next-control* i) 0
           (aref *tm-counter* i) 0 (aref *tm-since* i) 0 (aref *tm-reload-at* i) 0 (aref *tm-control-at* i) 0)
-    (gba-schedule (+ +ev-timer0+ i) +ev-never+))
+    (board-schedule (+ +ev-timer0+ i) +ev-never+))
   nil)

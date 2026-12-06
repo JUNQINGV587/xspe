@@ -18,7 +18,7 @@
 (defconstant +boot-line+ 126)
 (defconstant +boot-dot+ 919)
 
-(defun gba-power-on ()
+(defun board-power-on ()
   "every memory of the board zero, before the cartridge is loaded"
   (guest-zero +ewram-base+ +ewram-size+)
   (guest-zero +iwram-base+ +iwram-size+)
@@ -29,10 +29,10 @@
   (dotimes (i +save-max+) (mem-write 8 (+ +save-base+ i) #xFF :le))
   nil)
 
-(defun gba-boot ()
+(defun board-boot ()
   "the boot's state, the cartridge loaded (cart.lisp): the board's devices, the registers, the CPU at the
    cartridge's entry"
-  (setq *cycles* +boot-dot+ *insns* 0 *frames* 0 *gba-stop* 0 *frame-done* 0 *halted* 0 *swi-count* 0 *irq-count* 0
+  (setq *cycles* +boot-dot+ *insns* 0 *frames* 0 *board-stop* 0 *frame-done* 0 *halted* 0 *swi-count* 0 *irq-count* 0
         *next-event* +ev-never+ *bus-next* 0 *bios-op* +bios-op-boot+)
   (dotimes (i +ev-count+) (setf (aref *ev-at* i) +ev-never+))
   (io-reset)

@@ -29,7 +29,7 @@
   "DISPSTAT's VCOUNT match flag again, its interrupt raised when the match begins"
   (let ((m (if (= *vcount* (ash *dispstat* -8)) 1 0)))
     (declare (type u16 m))
-    (when (and (= m 1) (= (bit-at *dispstat* 2) 0) (= (bit-at *dispstat* 5) 1)) (gba-irq-raise +irq-vcount+))
+    (when (and (= m 1) (= (bit-at *dispstat* 2) 0) (= (bit-at *dispstat* 5) 1)) (board-irq-raise +irq-vcount+))
     (setq *dispstat* (logior (logand *dispstat* (lognot 4)) (ash m 2))))
   nil)
 
@@ -49,7 +49,7 @@
         *dispstat* (logior (if (and (>= line +screen-lines+) (< line (- +frame-lines+ 1))) 1 0)
                            (if (>= dot +hblank-cycle+) 2 0)))
   (vcount-match)
-  (gba-schedule +ev-lcd+ (+ *line-start* (if (= *in-hblank* 1) +line-cycles+ +hblank-cycle+)))
+  (board-schedule +ev-lcd+ (+ *line-start* (if (= *in-hblank* 1) +line-cycles+ +hblank-cycle+)))
   nil)
 
 (defun line-begins ()
@@ -60,7 +60,7 @@
   (cond ((= *vcount* +screen-lines+)
          (dma-trigger +dma-vblank+)
          (setq *dispstat* (logior *dispstat* 1))
-         (when (= (bit-at *dispstat* 3) 1) (gba-irq-raise +irq-vblank+))
+         (when (= (bit-at *dispstat* 3) 1) (board-irq-raise +irq-vblank+))
          (gpu-vblank)
          (saves-flush)
          (setq *frames* (+ *frames* 1) *frame-done* 1))
@@ -77,12 +77,12 @@
           (gpu-line *vcount*)
           (dma-trigger +dma-hblank+))
         (when (= *vcount* (- +frame-lines+ 1)) (gpu-frame-start))
-        (when (= (bit-at *dispstat* 4) 1) (gba-irq-raise +irq-hblank+))
-        (gba-schedule +ev-lcd+ (+ *line-start* +line-cycles+)))
+        (when (= (bit-at *dispstat* 4) 1) (board-irq-raise +irq-hblank+))
+        (board-schedule +ev-lcd+ (+ *line-start* +line-cycles+)))
       (progn
         (setq *in-hblank* 0 *dispstat* (logand *dispstat* (lognot 2))
               *line-start* (+ *line-start* +line-cycles+)
               *vcount* (if (>= (+ *vcount* 1) +frame-lines+) 0 (+ *vcount* 1)))
-        (gba-schedule +ev-lcd+ (+ *line-start* +hblank-cycle+))
+        (board-schedule +ev-lcd+ (+ *line-start* +hblank-cycle+))
         (line-begins)))
   nil)

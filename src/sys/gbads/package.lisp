@@ -1,0 +1,35 @@
+;;;; package.lisp - the SYS.GBADS package: what the Game Boy Advance and the DS share.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; src/sys/gbads is the base area of XSPE_MACHINE=gba and nds
+;;;; (XSPE_MACHINE_BASE, as src/sys/orbis is the PS4's and the PS5's): the
+;;;; board's clock, events and interrupts and the hooks the machine defines
+;;;; again (board.lisp), the CPU's privileged state for the machine, its stop
+;;;; and the run loop (cpu.lisp), the calls both BIOSes have (bios.lisp), and
+;;;; the run interface's functions (runmain.lisp, loaded with the machine's
+;;;; entry). The machine's parameters (XSPE_GBADS_PARAMS: src/sys/gba/base.lisp,
+;;;; src/sys/nds/base.lisp) come right after this file. SYS.GBA and SYS.NDS use
+;;;; this package: a function they define with one of its names is that hook.
+
+(defpackage :sys.gbads
+  (:use :cl :core :lib :isa.a32)
+  (:export
+    ;; the machine's parameters (base.lisp of each)
+    #:*board-name* #:*board-cpu* #:+ev-count+ #:+irq-mask+ #:+bios-start+ #:+bios-end+ #:+bios-fetch-cycles+
+    #:+insns-per-cycle+ #:+board-hz+
+    ;; the board (board.lisp)
+    #:board-say #:*cpu* #:gr #:+ev-never+ #:*cycles* #:*next-event* #:*ev-at* #:*insns* #:*frames* #:*board-stop*
+    #:*frame-done* #:*halted* #:*half* #:board-schedule #:*ime* #:*ie* #:*if* #:board-irq-raise #:irq-pending-p
+    #:once #:*opt-saves* #:*board-deterministic*
+    ;; the hooks the machine defines again (board.lisp)
+    #:io-read #:io-write #:cpu-read #:cpu-write #:peek #:board-event #:bios-call #:bios-reset #:bios-say-summary
+    ;; the CPU and the run loop (cpu.lisp)
+    #:cpu-mode-set #:cpu-cpsr-set #:cpu-spsr #:cpu-jump #:*cpu-trail* #:*swi-count* #:*irq-count* #:say-trail
+    #:say-regs #:say-stop #:*insn-limit* #:run-events #:cpu-step #:board-run-frame
+    ;; the BIOS's calls (bios.lisp)
+    #:cr8 #:cr16 #:cr32 #:cw8 #:cw16 #:cw32 #:s32 #:bios-div #:bios-sqrt #:bios-cpu-set #:bios-bit-unpack
+    #:out-start #:out-put #:out-end #:bios-lz77 #:bios-huffman #:bios-run-length #:bios-unfilter
+    #:*bios-src-end* #:*bios-dst-end*
+    ;; what the machine's entry gives runmain.lisp
+    #:*opt-hashes* #:*opt-state-hash* #:board-power-on #:board-load #:board-load-say #:board-boot
+    #:board-keys-update #:board-frame-hash #:board-say-summary #:board-state-hash))

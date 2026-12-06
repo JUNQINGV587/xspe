@@ -90,7 +90,7 @@
   (gba-gpu-show)
   nil)
 
-(defun gba-frame-hash ()
+(defun board-frame-hash ()
   "a 64-bit FNV-1a hash of the frame (240 x 160, 6 bits a channel)"
   (let ((h #xCBF29CE484222325))
     (declare (type u64 h))

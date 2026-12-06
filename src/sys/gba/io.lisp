@@ -135,7 +135,7 @@
       (let ((held (logand (logxor *keyinput* #x3FF) cnt #x3FF)) (want (logand cnt #x3FF)))
         (declare (type u16 held want))
         (when (if (= (bit-at cnt 15) 1) (and (/= want 0) (= held want)) (/= held 0))
-          (gba-irq-raise +irq-keypad+)))))
+          (board-irq-raise +irq-keypad+)))))
   nil)
 
 (defun io-write16 (a v mask)
@@ -195,7 +195,7 @@
 
 ;;; ---- the keys --------------------------------------------------------------------------------------
 
-(defun gba-keys-update ()
+(defun board-keys-update ()
   "the keys from the host, once a frame: pad 0 in the DualShock's order (src/lib/hosts.lisp): circle A,
    cross B, L1 L, R1 R, Start, Select, the D-pad"
   (let* ((s (host-pad-state 0))

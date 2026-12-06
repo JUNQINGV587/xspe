@@ -1,0 +1,21 @@
+;;;; base.lisp - the DS's build-time parameters of src/sys/gbads, the area it shares with the GBA.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; What differs between the GBA and the DS in src/sys/gbads is a constant
+;;;; here (XSPE_GBADS_PARAMS, machine.cmake), never a run-time test
+;;;; (docs/design.md, "Zero cost"). The names are those of
+;;;; src/sys/gba/base.lisp.
+
+(in-package :sys.gbads)
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *board-name* "nds" "the machine's name, first in its messages")
+  (defparameter *board-cpu* "the ARM9" "the CPU, as the messages name it"))
+
+(defconstant +ev-count+ 8)              ; the event slots (sched.lisp): the LCD, the four timers, the ARM7's three
+(defconstant +irq-mask+ #xFFFFFFFF)     ; every bit of IE and IF
+(defconstant +bios-start+ #xFFFF0000)   ; the ARM9's BIOS's range, FFFF0000h on: a pc there is the HLE BIOS's
+(defconstant +bios-end+ #x100000000)
+(defconstant +bios-fetch-cycles+ 0)     ; the instruction's half cycle counts it
+(defconstant +insns-per-cycle+ 2)       ; the ARM9 runs two instructions a bus cycle, as [SCARLETNX-NDS]
+                                        ; src/nds/cpu/cpu.c charges its blocks

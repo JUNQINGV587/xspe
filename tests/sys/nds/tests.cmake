@@ -24,13 +24,13 @@ xspe_lower_test(nds_gpu_board ${nds_gpu_board})
 # The board on a program of its own (boot.lisp, in a build of the DS: XSPE_MACHINE=nds), no card image:
 # the direct boot's MAC address, the IPC send FIFO's bits, its interrupt and the ARM7's latency.
 if(XSPE_MACHINE STREQUAL "nds")
-    set(nds_boot ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_A32} ${XSPE_NDSGX} ${XSPE_NDS2D} ${XSPE_NDS}
-        ${XSPE_BIOS} ${XSPE_ARM7} ${nds_t}/boot.lisp)
+    set(nds_boot ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_A32} ${XSPE_NDSGX} ${XSPE_NDS2D} ${XSPE_GBADS}
+        ${XSPE_NDS} ${XSPE_BIOS} ${XSPE_ARM7} ${nds_t}/boot.lisp)
     xspe_eval_test(nds_boot ${nds_boot} ${nds_t}/runboot.lisp)
     xspe_lower_test(nds_boot ${nds_boot})
     # The HLE ARM7 on requests of its own (arm7.lisp): the sound commands' numbering by SDK build, power request 61h.
-    set(nds_arm7 ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_A32} ${XSPE_NDSGX} ${XSPE_NDS2D} ${XSPE_NDS}
-        ${XSPE_BIOS} ${XSPE_ARM7} ${nds_t}/arm7.lisp)
+    set(nds_arm7 ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_A32} ${XSPE_NDSGX} ${XSPE_NDS2D} ${XSPE_GBADS}
+        ${XSPE_NDS} ${XSPE_BIOS} ${XSPE_ARM7} ${nds_t}/arm7.lisp)
     xspe_eval_test(nds_arm7 ${nds_arm7} ${nds_t}/runarm7.lisp)
     xspe_lower_test(nds_arm7 ${nds_arm7})
 endif()

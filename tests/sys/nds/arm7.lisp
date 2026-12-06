@@ -59,10 +59,10 @@
 
 (define-entry main "main" ()
   (setq *fmt-verbose* 0)
-  (nds-power-on)
+  (board-power-on)
   (bus-write 32 +t-org+ #xEAFFFFFE)         ; b .
   (setq *arm9-entry* +t-org+)
-  (nds-boot)
+  (board-boot)
   (t-shared-block #x7531 #x1A)
   (t-shared-block #x7532 #x1B)
   (t-shared-block #x7533 #x1B)

@@ -366,7 +366,7 @@
                            (setq *card-hash* h))
                          0)))))))))
 
-(defun nds-card-say ()
+(defun board-load-say ()
   "the card's lines: its title and code, its programs, its tables"
   (say 1 "card: '" (text +card-base+ (cstr-len +card-base+ 12)) "' [" (text (+ +card-base+ 12) 4) "] v"
        (udec (mem-read 8 (+ +card-base+ #x1E))) ", " (udec (ash *card-size* -10)) " KiB, chip ID " (hex *chip-id* 8))
@@ -395,7 +395,7 @@
 
 (defun card-done ()
   (setq *romctrl* (logand *romctrl* (lognot #x80800000)) *card-left* 0)
-  (when (logbitp 14 *auxspicnt*) (nds-irq-raise +irq-card-done+))
+  (when (logbitp 14 *auxspicnt*) (board-irq-raise +irq-card-done+))
   nil)
 
 (defun card-romctrl-write (v)

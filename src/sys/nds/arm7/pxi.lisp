@@ -148,7 +148,7 @@
 
 (defun clock-seconds ()
   "the seconds since 1970-01-01 00:00:00 UTC: the host's, or with --deterministic 2026-01-01 and the guest's time"
-  (if (= *nds-deterministic* 1)
+  (if (= *board-deterministic* 1)
       (+ 1767225600 (floor *cycles* +bus-hz+))
       (floor (host-time-usec 1) 1000000)))
 

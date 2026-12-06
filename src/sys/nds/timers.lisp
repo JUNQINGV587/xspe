@@ -40,7 +40,7 @@
   "timer I's overflow event"
   (declare (type u8 i))
   (let ((c (aref *tm-control* i)))
-    (nds-schedule (+ +ev-timer0+ i)
+    (board-schedule (+ +ev-timer0+ i)
                   (if (and (tm-runs c) (not (tm-up i c)))
                       (+ (aref *tm-since* i) (ash (- #x10000 (aref *tm-counter* i)) (tm-shift c)))
                       +ev-never+)))
@@ -76,7 +76,7 @@
     (declare (type u8 k))
     (loop while go-on
           do (setf (aref *tm-counter* k) (aref *tm-reload* k))
-             (when (logbitp 6 (aref *tm-control* k)) (nds-irq-raise (+ +irq-timer0+ k)))
+             (when (logbitp 6 (aref *tm-control* k)) (board-irq-raise (+ +irq-timer0+ k)))
              (setq go-on nil)
              (when (< k 3)
                (let ((c (aref *tm-control* (+ k 1))))
@@ -97,5 +97,5 @@
 (defun timers-reset ()
   (dotimes (i 4)
     (setf (aref *tm-reload* i) 0 (aref *tm-control* i) 0 (aref *tm-counter* i) 0 (aref *tm-since* i) 0)
-    (nds-schedule (+ +ev-timer0+ i) +ev-never+))
+    (board-schedule (+ +ev-timer0+ i) +ev-never+))
   nil)

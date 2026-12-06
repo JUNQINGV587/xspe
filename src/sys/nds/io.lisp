@@ -54,10 +54,10 @@
   (when (logbitp 14 *keycnt*)
     (let ((held (logand (logxor *keyinput* #x3FF) *keycnt* #x3FF)) (want (logand *keycnt* #x3FF)))
       (when (if (logbitp 15 *keycnt*) (and (/= want 0) (= held want)) (/= held 0))
-        (nds-irq-raise +irq-keypad+))))
+        (board-irq-raise +irq-keypad+))))
   nil)
 
-(defun nds-keys-update ()
+(defun board-keys-update ()
   "the keys and the pen from the host, once a frame: pad 0 in the DualShock's order (src/lib/hosts.lisp):
    circle A, cross B, triangle X, square Y, L1 L, R1 R, Start, Select, the D-pad; the pointer on the
    window's lower half the pen"
@@ -152,7 +152,7 @@
         (say 3 "ipc: the ARM7 answers " (hex word 8))
         (setf (aref *ipc-recv* (logand (+ *ipc-at* *ipc-count*) 63)) word)
         (setq *ipc-count* (+ *ipc-count* 1) *ipc-replied* (+ *ipc-replied* 1))
-        (when (and (= *ipc-count* 1) (logbitp 10 *ipcfifocnt*)) (nds-irq-raise +irq-ipc-recv+))))
+        (when (and (= *ipc-count* 1) (logbitp 10 *ipcfifocnt*)) (board-irq-raise +irq-ipc-recv+))))
   nil)
 
 (defun nds-ipc-sync-in (v)
@@ -183,7 +183,7 @@
           (say 3 "ipc: the ARM9 sends " (hex word 8) " at frame " (udec *frames*))
           (setf (aref *ipc-send-q* (logand (+ *ipc-sq-at* *ipc-sq-count*) 15)) word)
           (setq *ipc-sq-count* (+ *ipc-sq-count* 1))
-          (when (= *ipc-sq-count* 1) (nds-schedule +ev-ipc+ (+ *cycles* +ipc-latency+))))))
+          (when (= *ipc-sq-count* 1) (board-schedule +ev-ipc+ (+ *cycles* +ipc-latency+))))))
   nil)
 
 (defun ipc-event ()
@@ -193,17 +193,17 @@
       (setq *ipc-sq-at* (logand (+ *ipc-sq-at* 1) 15) *ipc-sq-count* (- *ipc-sq-count* 1))
       (arm7-send w)))
   (if (= *ipc-sq-count* 0)
-      (when (logbitp 2 *ipcfifocnt*) (nds-irq-raise +irq-ipc-send-empty+))
-      (nds-schedule +ev-ipc+ (+ *cycles* +ipc-latency+)))
+      (when (logbitp 2 *ipcfifocnt*) (board-irq-raise +irq-ipc-send-empty+))
+      (board-schedule +ev-ipc+ (+ *cycles* +ipc-latency+)))
   nil)
 
 (defun ipcfifocnt-write (v mask)
   (declare (type u16 v mask))
   (let* ((old *ipcfifocnt*) (nv (logior (logand old (lognot mask)) (logand v mask))) (err (logand old #x4000)))
     (declare (type u16 old nv err))
-    (when (logbitp 3 nv) (setq *ipc-sq-at* 0 *ipc-sq-count* 0) (nds-schedule +ev-ipc+ +ev-never+))
-    (when (and (logbitp 2 nv) (not (logbitp 2 old)) (= *ipc-sq-count* 0)) (nds-irq-raise +irq-ipc-send-empty+))
-    (when (and (logbitp 10 nv) (not (logbitp 10 old)) (/= *ipc-count* 0)) (nds-irq-raise +irq-ipc-recv+))
+    (when (logbitp 3 nv) (setq *ipc-sq-at* 0 *ipc-sq-count* 0) (board-schedule +ev-ipc+ +ev-never+))
+    (when (and (logbitp 2 nv) (not (logbitp 2 old)) (= *ipc-sq-count* 0)) (board-irq-raise +irq-ipc-send-empty+))
+    (when (and (logbitp 10 nv) (not (logbitp 10 old)) (/= *ipc-count* 0)) (board-irq-raise +irq-ipc-recv+))
     (when (logbitp 14 nv) (setq err 0))
     (setq *ipcfifocnt* (logior (logand nv #x8404) err)))
   nil)

@@ -34,7 +34,7 @@
 (defhost host-time-usec ((clock u32)) u64 0)
 
 (declaim (type u8 *gp-rtc* *gp-touched* *gp-readable* *gp-pins* *gp-dir* *gp-latch* *rtc-sck* *rtc-sio* *rtc-count*
-               *rtc-bits* *rtc-command* *rtc-left* *rtc-active* *rtc-control* *gba-deterministic*)
+               *rtc-bits* *rtc-command* *rtc-left* *rtc-active* *rtc-control*)
          (type (simple-array u8 (7)) *rtc-time*))
 (defparameter *gp-rtc* 0)                ; the cartridge has the clock
 (defparameter *gp-touched* 0)            ; a write reached the port: reads give its registers
@@ -51,7 +51,6 @@
 (defparameter *rtc-active* 0)
 (defparameter *rtc-control* #x40)
 (defparameter *rtc-time* (make-array 7 :element-type 'u8 :initial-element 0))
-(defparameter *gba-deterministic* 0)     ; main.lisp's --deterministic: the clock from the guest's time
 
 (defmacro rtc-cmd () `(logand (ash *rtc-command* -4) 7))
 (defun rtc-bytes (cmd) (declare (type u8 cmd)) (case cmd (2 7) (4 1) (6 3) (t 0)))
@@ -59,7 +58,7 @@
 
 (defun rtc-latch ()
   "the date and time now into *RTC-TIME*, BCD"
-  (let* ((secs (if (= *gba-deterministic* 1)
+  (let* ((secs (if (= *board-deterministic* 1)
                    (+ 1767225600 (floor *cycles* +cpu-hz+))
                    (floor (host-time-usec 1) 1000000)))
          (days (floor secs 86400)) (tod (mod secs 86400))

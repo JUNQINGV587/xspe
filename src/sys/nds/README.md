@@ -11,7 +11,9 @@ boot); the ARM7 is not run, its side is answered by an HLE. A port of [SCARLETNX
 
 | Area | Files | What |
 |---|---|---|
-| `sys/nds` (the machine) | `params.lisp`, `sched.lisp` | the board's constants, its clock (two instructions a bus cycle), its events, IE/IF/IME, the hooks of the HLE areas |
+| `sys/gbads` (the base) | | what the DS shares with the GBA ([README](../gbads/README.md)): the board's clock, events and IE/IF/IME, the run loop, the BIOS calls both have, the run interface's functions |
+| `sys/nds` (the machine) | `base.lisp` | the DS's parameters of `sys/gbads`: 8 event slots, IE and IF of 32 bits, the BIOS from FFFF0000h on, two instructions a bus cycle |
+| | `params.lisp`, `sched.lisp` | the board's constants, its event slots and interrupt bits, the hooks of the HLE ARM7 |
 | | `vram.lisp` | the nine VRAM banks, their mapping from VRAMCNT, the GPU's view (`nds-vram-read`, `-write`, `nds-pal-read`, `nds-oam-read`) |
 | | `bus.lisp` | the ARM9's memory map (`src/isa/a32/bus.lisp`, the a32-bus switch): ITCM, DTCM, main memory, the shared WRAM by WRAMCNT, the registers, palettes, VRAM, OAM |
 | | `timers.lisp`, `dma.lisp` | the four timers (count-up cascade), the four DMA channels and their start modes |
@@ -20,11 +22,11 @@ boot); the ARM7 is not run, its side is answered by an HLE. A port of [SCARLETNX
 | | `lcd.lisp` | 2130 cycles a line, 263 lines: DISPSTAT, VCOUNT, their interrupts, the DMA starts, `nds-gpu-line`, `nds-gpu-vblank` |
 | | `io.lisp` | the registers: keys, the divider, the square root, the IPC sync and FIFO, VRAMCNT, WRAMCNT, POSTFLG, EXMEMCNT; the GPU's ranges go to `nds-gpu-io-read`, `-write` |
 | | `gpu.lisp`, `gpushow.lisp` | the display's glue: the board's calls to the 2D and 3D engines (src/isa/nds2d, src/isa/ndsgx), both screens to the presenter (gpushow.lisp is part of XSPE_MACHINE_MAIN) |
-| | `cpu.lisp`, `boot.lisp`, `main.lisp` | the CP15 hook (`arm-cp15-written`: the TCMs, the vectors, the wait for interrupt), the run loop (a frame until line 192), the direct boot, the program (options, frame hashes of the pixels, the state hash, `--watch ADDR`: the ARM9's writes to a word) |
-| `sys/nds/bios` (HLE) | `bios.lisp` | the ARM9 BIOS: the IRQ vector's entry and return, the SWIs (Div, Sqrt, CpuSet, CpuFastSet, GetCRC16, BitUnPack, LZ77, Huffman, RL, the diff filters, WaitByLoop, Halt, IntrWait, VBlankIntrWait, IsDebugger, CustomPost) |
+| | `cpu.lisp`, `boot.lisp`, `main.lisp` | the CP15 hook (`arm-cp15-written`: the TCMs, the vectors, the wait for interrupt), the events the board's loop runs (a frame until line 192) and the run's summary, the direct boot, the program (options, frame hashes of the pixels, the state hash, `--watch ADDR`: the ARM9's writes to a word) |
+| `sys/nds/bios` (HLE) | `bios.lisp` | the ARM9 BIOS: the IRQ vector's entry and return, the SWIs (GetCRC16, WaitByLoop, Halt, IntrWait, VBlankIntrWait, IsDebugger, CustomPost; Div, Sqrt, CpuSet, CpuFastSet, BitUnPack, LZ77, Huffman, RL and the diff filters are `sys/gbads/bios.lisp`'s, the GBA's too) |
 | `sys/nds/arm7` (HLE) | `pxi.lisp`, `sndtab.lisp`, `seq.lisp`, `sound.lisp`, `hooks.lisp` | the ARM7's services over the FIFO: the handshake, the firmware's flash, the RTC (the host's clock, UTC), touch, power, mic (silent), the save memory (`--saves`), the SDK's sound driver (its commands, alarms, the sequence player with its tracks, instruments, envelopes, sweeps and LFOs); wireless gets no answer |
 
-The machine calls the HLE only through the hooks `sched.lisp` declares (`bios-call`,
+The machine calls the HLE only through the hooks `sys/gbads/board.lisp` and `sched.lisp` declare (`bios-call`,
 `arm7-send`, ...): without the hle mode they say what is missing, once.
 
 ## Choices

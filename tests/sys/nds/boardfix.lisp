@@ -14,7 +14,7 @@
   (:export
     #:+vram-bga+ #:+vram-obja+ #:+vram-bgb+ #:+vram-objb+ #:+vram-lcdc+ #:+vram-tex+ #:+vram-texpal+
     #:+vram-bgexta+ #:+vram-objexta+ #:+vram-bgextb+ #:+vram-objextb+
-    #:nds-vram-read #:nds-vram-write #:nds-pal-read #:nds-oam-read #:nds-irq-raise
+    #:nds-vram-read #:nds-vram-write #:nds-pal-read #:nds-oam-read #:board-irq-raise
     ;; the display (gpu.lisp)
     #:nds-gpu-io-read #:nds-gpu-io-write #:nds-gpu-line #:nds-gpu-vblank #:nds-gx-fifo-wants-dma
     #:nds-gpu-reset #:nds-gpu-show #:nds-frame-hash #:*nds-frame* #:*nds-gx* #:*nds-ea* #:*nds-eb*))
@@ -41,13 +41,13 @@
   (when (= (aref *stub-calls* k) 0)
     (host-write-string "boardfix: ")
     (host-write-string (case k (0 "nds-vram-read") (1 "nds-vram-write") (2 "nds-pal-read") (3 "nds-oam-read")
-                         (t "nds-irq-raise")))
+                         (t "board-irq-raise")))
     (host-write-string " is not described yet")
     (host-newline))
   (setf (aref *stub-calls* k) (wrap 64 (+ (aref *stub-calls* k) 1)))
   nil)
 
-(declaim (notinline nds-vram-read nds-vram-write nds-pal-read nds-oam-read nds-irq-raise))
+(declaim (notinline nds-vram-read nds-vram-write nds-pal-read nds-oam-read board-irq-raise))
 
 (defun nds-vram-read (width space offset)
   (declare (type u8 width space) (type u32 offset) (ignorable width space offset))
@@ -69,7 +69,7 @@
   (stub-call 3)
   0)
 
-(defun nds-irq-raise (bit)
+(defun board-irq-raise (bit)
   (declare (type u8 bit) (ignorable bit))
   (stub-call 4)
   nil)

@@ -66,7 +66,7 @@
                    (setq *rom-size* size)
                    (cart-parse)))))))
 
-(defun gba-cart-say ()
+(defun board-load-say ()
   "the loaded cartridge in a line: its title, codes, version and size"
   (say 0 "cart: \"" (text (+ +rom-base+ #xA0) (cstr-len (+ +rom-base+ #xA0) 12)) "\" code "
        (text (+ +rom-base+ #xAC) 4) " maker " (text (+ +rom-base+ #xB0) 2) " version "

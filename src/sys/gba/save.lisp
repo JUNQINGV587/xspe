@@ -60,7 +60,7 @@
 (defconstant +ee-read+ 4)
 
 (declaim (type u8 *save-kind* *flash-phase* *flash-cmd* *flash-id* *flash-bank* *save-dirty* *ee-state* *ee-left*)
-         (type u16 *ee-block*) (type u64 *ee-busy-until* *opt-saves*) (type u32 *save-path*))
+         (type u16 *ee-block*) (type u64 *ee-busy-until*) (type u32 *save-path*))
 (defparameter *save-kind* +save-none+)
 (defparameter *flash-phase* 0)           ; the unlock: AAh seen (1), then 55h (2)
 (defparameter *flash-cmd* +flash-none+)  ; the command waiting for its write
@@ -71,7 +71,6 @@
 (defparameter *ee-left* 0)               ; the bits a read's answer has left
 (defparameter *ee-block* 0)
 (defparameter *ee-busy-until* 0)
-(defparameter *opt-saves* 0)             ; main.lisp's --saves
 (defparameter *save-path* 0)
 
 (defun save-detect ()

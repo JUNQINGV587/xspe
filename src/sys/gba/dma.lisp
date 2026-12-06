@@ -96,7 +96,7 @@
         (setf (aref *dma-at-dst* ch) (if (or (= fifo 1) (= dmode 3)) (aref *dma-dst* ch) d)
               (aref *dma-left* ch) (dma-units ch))
         (setf (aref *dma-control* ch) (logand c #x7FFF) (aref *dma-at-dst* ch) d))
-    (when (logbitp 14 c) (gba-irq-raise (+ +irq-dma0+ ch))))
+    (when (logbitp 14 c) (board-irq-raise (+ +irq-dma0+ ch))))
   nil)
 
 (defun dma-write (byte v)

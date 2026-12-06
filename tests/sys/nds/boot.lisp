@@ -71,10 +71,10 @@
 
 (define-entry main "main" ()
   (setq *fmt-verbose* 0)
-  (nds-power-on)
+  (board-power-on)
   (dotimes (i 18) (mem-write 32 (+ +t-org+ (* 4 i)) (aref *t-prog* i) :le))
   (setq *arm9-entry* +t-org+)
-  (nds-boot)
+  (board-boot)
   ;; the MAC address
   (host-write-string "mac")
   (dotimes (i 6)

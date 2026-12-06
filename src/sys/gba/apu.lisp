@@ -341,7 +341,7 @@
       (when (and (= i 0) (= (logand step 3) 2) (= (sweep-tick) 0)) (setf (aref *ps-on* i) 0))
       (when (and (= step 7) (/= i 2)) (env-tick i))
       (setf (aref *ps-step* i) (logand (+ step 1) 7))))
-  (gba-schedule +ev-sound-seq+ (+ at +seq-cycles+))
+  (board-schedule +ev-sound-seq+ (+ at +seq-cycles+))
   nil)
 
 (defun sound-out (l r)
@@ -379,7 +379,7 @@
   (psg-catch-up at)
   (setq *snd-samples* (+ *snd-samples* 1))
   (if (= *snd-master* 1) (sound-out (mix-side 1) (mix-side 0)) (sound-out 0 0))
-  (gba-schedule +ev-sound-mix+ (+ at (snd-interval)))
+  (board-schedule +ev-sound-mix+ (+ at (snd-interval)))
   nil)
 
 ;;; ---- the registers ------------------------------------------------------------------------------------
@@ -497,6 +497,6 @@
   (setq *snd-master* 0 *psg-vol* 0 *psg-left* 0 *psg-right* 0 *psg-enables* 0 *dma-ctl* 0 *dma-vols* 0
         *bias-level* #x200 *bias-res* 0 *snd-out-n* 0 *snd-acc* 0 *snd-samples* 0)
   (when (= *snd-out-buf* 0) (setq *snd-out-buf* (stage-alloc 2048)))
-  (gba-schedule +ev-sound-mix+ (+ *cycles* (snd-interval)))
-  (gba-schedule +ev-sound-seq+ (+ *cycles* +seq-cycles+))
+  (board-schedule +ev-sound-mix+ (+ *cycles* (snd-interval)))
+  (board-schedule +ev-sound-seq+ (+ *cycles* +seq-cycles+))
   nil)

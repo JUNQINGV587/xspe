@@ -24,7 +24,7 @@
   (declare (type u8 width) (type u32 offset) (ignore width offset))
   #x0200)                                 ; every object hidden
 
-(defun nds-irq-raise (bit)
+(defun board-irq-raise (bit)
   (declare (type u8 bit))
   (setf (aref *irqs* bit) (+ (aref *irqs* bit) 1))
   nil)

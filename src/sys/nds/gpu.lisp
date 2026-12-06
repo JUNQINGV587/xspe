@@ -89,7 +89,7 @@
   nil)
 
 (defun gx-irq-check ()
-  (when (= (isa.ndsgx:gx-irq-level *nds-gx*) 1) (nds-irq-raise 21))
+  (when (= (isa.ndsgx:gx-irq-level *nds-gx*) 1) (board-irq-raise 21))
   nil)
 
 (defun nds-gpu-io-read (width addr)

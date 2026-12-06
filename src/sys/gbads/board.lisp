@@ -1,0 +1,120 @@
+;;;; board.lisp - the board's clock, its events, the CPU's interrupts, and the hooks the machine defines again.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; Time is counted in *CYCLES*, the machine's unit: the GBA's CPU cycles, the
+;;;; DS's bus cycles (+BOARD-HZ+ a second; the clock per instruction is
+;;;; cpu.lisp's). Each part of the board that acts at a time of its own keeps
+;;;; one event slot (the machine's sched.lisp numbers them, +EV-COUNT+ of
+;;;; them): the cycle of its next event, or none. *NEXT-EVENT* is the
+;;;; earliest; the run loop (cpu.lisp) runs every event due before the next
+;;;; instruction, through the machine's BOARD-EVENT. Everything happens in that
+;;;; one order: a run is the same for the same image and input.
+;;;;
+;;;; The CPU's interrupt controller: IME (bit 0), IE and IF (a 1 written to IF
+;;;; clears a bit; the machine's io.lisp has the registers, its sched.lisp the
+;;;; bits). The CPU's IRQ line is IME on and IE AND IF not zero, in the bits
+;;;; +IRQ-MASK+ keeps (the GBA's 14).
+;;;;
+;;;; The hooks at the end are the machine's (bus.lisp, io.lisp, sched.lisp)
+;;;; and its HLE BIOS's (bios/): each file defines them again. Their versions
+;;;; here are what a build without them does.
+
+(in-package :sys.gbads)
+
+;; (board-say level item...): SAY with the machine's name first, and :CPU the CPU's name ("gba: the CPU ...",
+;; "nds: the ARM9 ..."), both strings of the machine's base.lisp
+(defmacro board-say (level &rest items)
+  `(say ,level ,*board-name* ": " ,@(mapcar (lambda (i) (if (eq i :cpu) *board-cpu* i)) items)))
+
+;;; ---- the CPU (cpu.lisp runs it; the bus and the BIOS read its registers) ------------------------------
+
+(declaim (type arm *cpu*))
+(defparameter *cpu* (make-arm))
+
+(defmacro gr (n) "register N of the CPU" `(aref (arm-r *cpu*) ,n))
+
+;;; ---- the clock and the events ----------------------------------------------------------------------------
+
+(defconstant +ev-never+ #xFFFFFFFFFFFFFFFF)
+
+(defmacro define-event-slots ()
+  `(progn
+     (declaim (type (simple-array u64 (,+ev-count+)) *ev-at*))
+     (defparameter *ev-at* (make-array ,+ev-count+ :element-type 'u64 :initial-element +ev-never+))))
+(define-event-slots)
+
+(declaim (type u64 *cycles* *next-event* *insns* *frames*) (type u8 *board-stop* *frame-done* *halted* *half*))
+(defparameter *cycles* 0)
+(defparameter *next-event* +ev-never+)
+(defparameter *insns* 0)                 ; instructions run
+(defparameter *frames* 0)                ; frames whole (the vertical blank began)
+(defparameter *board-stop* 0)            ; 0 the run goes on; 1 a limit; 2 the program ended; 3 a fault
+(defparameter *frame-done* 0)            ; 1 once the vertical blank began in this run of a frame
+(defparameter *halted* 0)                ; 1 while the CPU waits for an interrupt
+(defparameter *half* 0)                  ; an instruction run in this cycle (+INSNS-PER-CYCLE+ 2)
+
+(defun board-schedule (slot at)
+  "event SLOT due at cycle AT (+EV-NEVER+: none)"
+  (declare (type u8 slot) (type u64 at))
+  (setf (aref *ev-at* slot) at)
+  (let ((m +ev-never+))
+    (declare (type u64 m))
+    (dotimes (i +ev-count+) (when (< (aref *ev-at* i) m) (setq m (aref *ev-at* i))))
+    (setq *next-event* m))
+  nil)
+
+;;; ---- the CPU's interrupts --------------------------------------------------------------------------------
+
+(declaim (type u32 *ime* *ie* *if*))
+(defparameter *ime* 0)
+(defparameter *ie* 0)
+(defparameter *if* 0)
+
+(defun board-irq-raise (bit)
+  "interrupt BIT of IF set (a device's request)"
+  (declare (type u8 bit))
+  (setq *if* (logior *if* (ash 1 bit)))
+  nil)
+
+(defun irq-pending-p ()
+  "an interrupt the CPU takes when its CPSR's I bit is clear: IME on and IE AND IF not zero"
+  (and (= (logand *ime* 1) 1) (/= (logand *ie* *if* +irq-mask+) 0)))
+
+;;; ---- what the board says one time --------------------------------------------------------------------------
+
+(declaim (type (simple-array u8 (64)) *told*))
+(defparameter *told* (make-array 64 :element-type 'u8 :initial-element 0))
+
+(defun once (key)
+  "T the first time KEY (0-63) is asked: a line the board says one time"
+  (declare (type u8 key))
+  (if (= (aref *told* key) 0)
+      (progn (setf (aref *told* key) 1) t)
+      nil))
+
+;; the machine's options that its devices read: --saves (the save memory in its file), --deterministic (a
+;; clock from the guest's time)
+(declaim (type u64 *opt-saves*) (type u8 *board-deterministic*))
+(defparameter *opt-saves* 0)
+(defparameter *board-deterministic* 0)
+
+;;; ---- the hooks ----------------------------------------------------------------------------------------------
+
+(declaim (notinline io-read io-write cpu-read cpu-write peek board-event bios-call bios-reset bios-say-summary))
+(defun io-read (width a) "a register at 04000000h read (io.lisp)" (declare (type u8 width) (type u32 a) (ignore width a)) 0)
+(defun io-write (width a v) "a register written" (declare (type u8 width) (type u32 a v) (ignore width a v)) nil)
+(defun cpu-read (width a) "the CPU's read through the bus (bus.lisp)" (declare (type u8 width) (type u32 a) (ignore width a)) 0)
+(defun cpu-write (width a v) "the CPU's write" (declare (type u8 width) (type u32 a v) (ignore width a v)) nil)
+(defun peek (width a) "a read that changes nothing (a stop's report)" (declare (type u8 width) (type u32 a) (ignore width a)) 0)
+(defun board-event (slot at)
+  "the event of SLOT, due at cycle AT, run (sched.lisp names the slots)"
+  (declare (type u8 slot) (type u64 at) (ignore slot at))
+  nil)
+(defun bios-call (pc)
+  "the CPU reached PC in the BIOS's range: an exception vector, or a return address the HLE BIOS left -> T
+   when the BIOS ran it, NIL when nothing did (the run stops)"
+  (declare (type u32 pc))
+  (when (once 0) (board-say 0 :cpu " reached the BIOS at " (hex pc 8) ", and this build has no BIOS (hle off)"))
+  nil)
+(defun bios-reset () nil)
+(defun bios-say-summary () nil)

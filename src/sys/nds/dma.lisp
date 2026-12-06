@@ -71,7 +71,7 @@
                 (setf (aref *dma-left* ch) (dma-count c))
                 (when (= to 3) (setf (aref *dma-at-dst* ch) (aref *dma-dst* ch))))
               (setf (aref *dma-cnt* ch) (logand c #x7FFFFFFF) (aref *dma-running* ch) 0))
-          (when (logbitp 30 c) (nds-irq-raise (+ +irq-dma0+ ch))))))
+          (when (logbitp 30 c) (board-irq-raise (+ +irq-dma0+ ch))))))
   nil)
 
 (defun dma-card-feed (ch)
