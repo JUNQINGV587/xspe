@@ -3,7 +3,8 @@
 
 The DS as xspe runs it: the ARM9 (an ARM946E-S, `src/isa/a32`'s model `arm946e`,
 interpreted) runs a game's card image from the state the firmware leaves it in (a direct
-boot). The ARM7 runs the card's own program when the card has no SDK's module parameters
+boot). The ARM7 (an ARM7TDMI, the model `arm7tdmi`, the build's second: `XSPE_A32_MODELS`
+is `arm946e arm7tdmi`) runs the card's own program when the card has no SDK's module parameters
 (homebrew: calico's or libnds' ARM7 program, beside the ARM9 as the PS2's IOP beside its EE);
 an SDK's card has its ARM7 side answered by an HLE. A port of [SCARLETNX-NDS]'s
 `src/nds` (`docs/refs.md`). Build with `-DXSPE_MACHINE=nds`; run
@@ -24,7 +25,7 @@ an SDK's card has its ARM7 side answered by an HLE. A port of [SCARLETNX-NDS]'s
 | | `lcd.lisp` | 2130 cycles a line, 263 lines: DISPSTAT, VCOUNT, their interrupts, the DMA starts, `nds-gpu-line`, `nds-gpu-vblank` |
 | | `io.lisp` | the registers: keys, the divider, the square root, the IPC sync and FIFO, VRAMCNT, WRAMCNT, POSTFLG, EXMEMCNT; the GPU's ranges go to `nds-gpu-io-read`, `-write`; no$gba's debug port, a line for each CPU |
 | | `ipc.lisp` | the IPC port's two sides for an ARM7 that runs its program ([MELONDS]'s): the sync registers, two FIFOs of 16 words, their interrupts and the error bit |
-| | `arm7cpu.lisp`, `bus7.lisp`, `io7.lisp` | the ARM7 that runs its program: its steps (an instruction a bus cycle), interrupts, HALTCNT and start state; its memory map (main memory, the shared WRAM by WRAMCNT, its own 64 KiB); its registers (DISPSTAT, the timers, the keys, the IPC side, IME/IE/IF, HALTCNT, POWCNT2, the sound; DMA 4-7 kept, nothing copied) |
+| | `arm7cpu.lisp`, `bus7.lisp`, `io7.lisp` | the ARM7 that runs its program: its steps on the model `arm7tdmi`, the build's second (an instruction a bus cycle), interrupts, HALTCNT and start state; its memory map (main memory, the shared WRAM by WRAMCNT, its own 64 KiB); its registers (DISPSTAT, the timers, the keys, the IPC side, IME/IE/IF, HALTCNT, POWCNT2, the sound; DMA 4-7 kept, nothing copied) |
 | | `spi.lisp`, `rtc.lisp` | the ARM7's SPI bus ([MELONDS]'s): the power chip (its power off ends the run), the firmware's flash, the touch screen; the RTC chip's serial port, and the clock both it and the HLE ARM7 read (the host's in UTC; `--deterministic`: 2026-01-01) |
 | | `gpu.lisp`, `gpushow.lisp` | the display's glue: the board's calls to the 2D and 3D engines (src/isa/nds2d, src/isa/ndsgx), both screens to the presenter (gpushow.lisp is part of XSPE_MACHINE_MAIN) |
 | | `cpu.lisp`, `boot.lisp`, `main.lisp` | the CP15 hook (`arm-cp15-written`: the TCMs, the vectors, the wait for interrupt), the events the board's loop runs (a frame until line 192) and the run's summary, the direct boot, the program (options, frame hashes of the pixels, the state hash, `--watch ADDR`: the ARM9's writes to a word) |
@@ -56,7 +57,6 @@ The maintainer chose:
 
 - The sound capture units (they keep their registers, capture nothing).
 - The BIOS and firmware run (an LLE boot); the SDK's ARM7 program run (its side is the HLE's).
-- The ARM7 steps on the ARM9's AArch32 model (`arm946e`): a32 builds one model.
 - The ARM7's DMA 4-7 (their registers are kept; a channel started is said once and copies nothing), the
   RTC's alarm interrupts, a date or time the program writes to the RTC (the clock stays the host's), the
   wireless.

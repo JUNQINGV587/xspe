@@ -4,7 +4,8 @@
 ;;;; A card whose ARM9 program carries no SDK's module parameters (homebrew,
 ;;;; with calico's or libnds' ARM7 program) has its ARM7 program run, as the
 ;;;; PS2's IOP runs beside its EE (src/sys/ps2/iopcpu.lisp): *ARM7* is a second
-;;;; AArch32 state, its accesses go through its own map while it runs
+;;;; AArch32 state, run on the build's second AArch32 model, arm7tdmi (ARMv4T:
+;;;; ARM-STEP-OF, src/isa/a32/exec.lisp), its accesses go through its own map while it runs
 ;;;; (bus7.lisp, *ARM7-BUS* 1), and its interrupt controller and timers are
 ;;;; the board's second CPU's (src/sys/gbads/board.lisp, timers.lisp). A card
 ;;;; with the SDK's ARM7 program keeps the HLE ARM7 (arm7/) in its place.
@@ -51,7 +52,7 @@
           (say 0 "nds: the ARM7 is in its BIOS at " (hex pc 8) " (lr " (hex (gr7 14) 8) "), which runs no code there")
           (setq *board-stop* 3))
         (progn
-          (arm-step c)
+          (arm-step-of arm7tdmi c)
           (unless (= (arm-exc c) 0)
             (if (= (arm-exc c) +exc-syscall+)
                 (arm-take-exception c)

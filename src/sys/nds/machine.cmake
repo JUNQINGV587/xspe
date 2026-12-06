@@ -12,11 +12,19 @@ set(XSPE_GUESTS a32 ndsgx nds2d)
 set(XSPE_MACHINE_INTERP ON)
 set(XSPE_A32_BUS ON)
 # the DS's ARM9: ARMv5TE, the ARM946E-S with its CP15 (src/isa/a32/model/arm946e.lisp), unless the user's
-# -DXSPE_A32_MODELS says otherwise (a9 brings the board up before that model is in the tree)
+# -DXSPE_A32_MODELS says otherwise; then its ARM7: ARMv4T, the ARM7TDMI (model/arm7tdmi.lisp), which runs a card's
+# own ARM7 program (arm7cpu.lisp: ARM-STEP-OF). The ARM9's model comes first: it keeps the ISAs' names
+# (cmake/models.cmake), which the board's ARM9 code uses.
 if(NOT DEFINED CACHE{XSPE_A32_MODELS})
-    set(XSPE_A32_MODELS arm946e CACHE STRING "AArch32 CPU models: src/isa/a32/model/<model>.lisp, a list (cmake/models.cmake)")
+    set(XSPE_A32_MODELS arm946e arm7tdmi CACHE STRING "AArch32 CPU models: src/isa/a32/model/<model>.lisp, a list (cmake/models.cmake)")
 endif()
 xspe_isa_old_model(a32 XSPE_A32_MODEL)
+list(GET XSPE_A32_MODELS 0 xspe_nds_arm9)
+string(REPLACE ";" " " xspe_nds_models "${XSPE_A32_MODELS}")
+if(xspe_nds_arm9 STREQUAL "arm7tdmi" OR NOT arm7tdmi IN_LIST XSPE_A32_MODELS)
+    message(FATAL_ERROR "XSPE_A32_MODELS=${xspe_nds_models}: the DS needs its ARM9's model first and arm7tdmi, its "
+        "ARM7's, after it (-DXSPE_A32_MODELS=\"arm946e;arm7tdmi\")")
+endif()
 set(XSPE_MACHINE_MODES hle)
 # the main CPU's model, which a window's title names after the machine (cmake/switch.cmake): the ARM9's model
 list(GET XSPE_A32_MODELS 0 XSPE_MACHINE_CPU)
