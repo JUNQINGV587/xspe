@@ -1095,8 +1095,10 @@
                   (pushnew "results no NaN by the operands' facts" *prove-exact* :test #'string=)
                   (push (logxor 1 (bv-fnan result 64)) *prove-float-facts*)))
            ;; IEEE 754 (7.2): an operation gives a NaN only from a NaN operand or an invalid one
-           ;; (BV-FNAN-RESULT), so a value no NaN goes into and no invalid case makes is no NaN; and an
-           ;; invalid one of no NaN operand gives the primitive's default NaN (the core's quiet positive one)
+           ;; (BV-FNAN-RESULT), so a value no NaN goes into and no invalid case makes is no NaN; and a
+           ;; primitive whose result is a NaN, of a NaN operand or an invalid case, gives the core's default
+           ;; NaN (the quiet positive one: src/core/float.lisp, "the primitives"), which a guest whose
+           ;; description lets its operations make their NaNs (the SPU's doubles) reads
            ;; an ordered comparison (flt, fle, feq) of a NaN is false (IEEE 754, 5.11)
            (when (and (member op '(flt fle feq)) (= rw 1))
              (let ((nan-in 0))
@@ -1112,11 +1114,8 @@
                ;; and such an operation's NaN cases (BV-FNAN-RESULT: a NaN operand, an invalid one) give a
                ;; NaN (IEEE 754 6.2, 7.2)
                (push (aig-or (logxor 1 other) (bv-fnan result w)) *prove-float-facts*)
-               (let ((nan-in 0))
-                 (dolist (v operands) (setq nan-in (aig-or nan-in (bv-fnan v w))))
-                 (push (aig-or (logxor 1 (aig-and other (logxor 1 nan-in)))
-                               (bv-eq result (bv-const (if (= w 64) #x7FF8000000000000 #x7FC00000))))
-                       *prove-float-facts*))))
+               (push (aig-or (logxor 1 other) (bv-eq result (bv-const (if (= w 64) #x7FF8000000000000 #x7FC00000))))
+                     *prove-float-facts*)))
            ;; a host form whose result is a NaN: any value; under *PROVE-HOST-IEEE-NAN* any NaN for an
            ;; arithmetic operation, whose NaN cases BV-FNAN-RESULT gives exactly (IEEE 754 6.2: its
            ;; payload the host's), and a comparison's IEEE value
