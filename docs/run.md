@@ -9,6 +9,7 @@
 * [What the command line refuses](#what-the-command-line-refuses)
 * [Time](#time)
 * [Settings: options and environment variables](#settings-options-and-environment-variables)
+* [The firmware's fonts](#the-firmwares-fonts)
 * [Keys](#keys)
 * [Window, pad and audio](#window-pad-and-audio)
 * [Video out](#video-out)
