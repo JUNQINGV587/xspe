@@ -2453,6 +2453,22 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
 These are read for facts only (encodings, numbers, observed behaviour); their
 code is never translated or copied. Cite the file and the commit.
 
+- **[XEMU]** xemu, the original Xbox emulator, https://github.com/xemu-project/xemu, commit
+  `04ff7fb4a750496e311498550bfb8ce5f54b7534` (2026-12-04). `hw/xbox/nv2a/`: `nv2a_regs.h`,
+  `nv2a.c`, `pmc.c`, `pbus.c`, `pfb.c`, `pcrtc.c`, `pramdac.c`, `ptimer.c`, `user.c`, `pfifo.c`,
+  `pgraph/pgraph.c`, `pgraph/swizzle.c` (LGPL-2.0-or-later); `pgraph/vsh_regs.h`,
+  `pgraph/psh_regs.h`, `pgraph/glsl/vsh-prog.c`, `pgraph/glsl/psh.c` (GPL-2.0 or GPL-3.0).
+  Read for facts only, for src/isa/nv2a: the MMIO blocks and their registers, the DMA pusher's
+  header forms and errors, RAMHT's hash and entries, the DMA objects in RAMIN, the Kelvin
+  methods' effects, the transform program's field layout, the register combiners' input
+  mappings, output mappings and final combiner.
+- **[NV2AVSH]** nv2a_vsh_cpu, https://github.com/xemu-project/nv2a_vsh_cpu, commit
+  `1115255708c10c4841b65dcd2223262e7a316598` (2025-03-03), public domain (the Unlicense):
+  `src/nv2a_vsh_cpu.c` (each MAC and ILU operation as the hardware computes it: products that
+  do not overflow to infinity, -0 < 0 in SLT/SGE, RCP/RCC/RSQ special cases, the LOG exponent
+  and mantissa, LIT's clamp of the power), `src/nv2a_vsh_disassembler.c` (the fields of a slot,
+  which input each operation reads, a paired ILU's temporary write to R1), `src/nv2a_vsh_emulator.c`
+  (both operations read their inputs before either writes; R12 reads the output position).
 - **[DOLPHINDSP]** Dolphin, https://github.com/dolphin-emu/dolphin, GPL-2.0-or-later, commit
   `ab643b93f698f8d5b26b491db6e408d83edf33b1` (2026-12-05): `Source/Core/Core/DSP/Interpreter/`
   (DSPInterpreter.cpp, DSPIntArithmetic.cpp, DSPIntMultiplier.cpp, DSPIntLoadStore.cpp,
@@ -3091,6 +3107,9 @@ code is never translated or copied. Cite the file and the commit.
 - **[ENVYTOOLS]** envytools / nouveau documentation of NVIDIA hardware
   (https://github.com/envytools/envytools), for the NV40-family 3D class the
   RSX derives from. *Commit not pinned yet.*
+  For the NV2A (src/isa/nv2a): commit `f102b82381f3f11cee113d16374c87091db039d9`
+  (2023-10-26), MIT licence: `rnndb/graph/nv20_3d.xml` and `nv_3ddefs.xml` (the Kelvin
+  class's method names and addresses).
 
 - **[NOUVEAU-VMM]** nouveau, the NVIDIA driver of Linux, at tag v6.12,
   `drivers/gpu/drm/nouveau/nvkm/subdev/mmu/`: `vmmgf100.c`
