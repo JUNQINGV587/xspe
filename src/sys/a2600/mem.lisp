@@ -48,26 +48,19 @@
 (declaim (type u8 *residue*))
 (defparameter *residue* 0)
 
-;;; ---- one cycle, and the WSYNC halt -----------------------------------------------------------------
+;;; ---- one cycle ----------------------------------------------------------------------------------------
 
 (defun a2600-cycle ()
   "one CPU cycle: the TIA's three colour clocks, then the RIOT's clock, both before the access.
-   The cycle is counted first, so the devices' work in the cycle is the cycle's own"
+   The cycle is counted first, so the devices' work in the cycle is the cycle's own. At the line's
+   colour clock 0 WSYNC's latch clears and the CPU's RDY rises: the read it held goes through next
+   [SPG TIA 1A 2.D; MCS6500 'Ready (RDY)'; VCSFACTS bus.md]"
   (setq *cycles* (wrap 64 (+ *cycles* 1)))
   (tia-tick) (tia-tick) (tia-tick)
   (riot-tick)
-  nil)
-
-(defun a2600-hold (a)
-  "the WSYNC halt: the CPU's RDY is low, so its read cycle is repeated with the address held,
-   each held cycle a full one for the TIA (three colour clocks) and the RIOT, until the line's
-   colour clock 0, where the latch clears and the read goes through [SPG TIA 1A 2.D; MCS6500
-   'Ready (RDY)'; VCSFACTS bus.md]"
-  (declare (type u16 a))
-  (loop until (= *hclk* 0) do
-    (a2600-cycle)
-    (a2600-read a))
-  (setq *wsync* 0)
+  (when (and (/= *wsync* 0) (= *hclk* 0))
+    (setq *wsync* 0)
+    (setf (m6502-rdy *cpu*) 1))
   nil)
 
 ;;; ---- the decode's access ---------------------------------------------------------------------------
@@ -97,9 +90,8 @@
 ;;; ---- the cycle functions (bus.lisp's) ----------------------------------------------------------------
 
 (defun m6502-bus-read8 (a)
-  "a read cycle: the WSYNC halt first, the cycle's clocks, then the access"
+  "a read cycle: the cycle's clocks, then the access (one WSYNC holds with RDY: the CPU repeats it)"
   (declare (type u16 a))
-  (when (/= *wsync* 0) (a2600-hold a))
   (a2600-cycle)
   (a2600-read a))
 

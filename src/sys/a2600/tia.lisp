@@ -39,8 +39,9 @@
 ;;;; WSYNC drives the CPU's RDY low until the line's next colour clock 0 [SPG
 ;;;; TIA 1A 2.D, SPG WSYNC]; the 6502's RDY holds only a read, never a write, so
 ;;;; a write cycle always completes and the CPU holds at its next read
-;;;; [MCS6500 "Ready"; VCSFACTS bus.md]. The halt is mem.lisp's; the RIOT counts
-;;;; through it (riot.lisp).
+;;;; [MCS6500 "Ready"; VCSFACTS bus.md]. The CPU's RDY is the 6502's own line
+;;;; (src/isa/m6502), which mem.lisp releases; the RIOT counts through the
+;;;; hold (riot.lisp).
 
 (in-package :sys.a2600)
 
@@ -898,7 +899,8 @@
     (setf (aref *tia-r* r) v)
     (cond ((= r +tia-vsync+) (tia-vsync-write v))
               ((= r +tia-vblank+) (tia-vblank-write v old))
-              ((= r +tia-wsync+) (setq *wsync* 1))
+              ;; RDY low until the line's colour clock 0 (mem.lisp releases it); written on clock 0, it holds nothing
+              ((= r +tia-wsync+) (unless (= *hclk* 0) (setq *wsync* 1) (setf (m6502-rdy *cpu*) 0)))
               ((= r +tia-rsync+) (tia-rsync))
               ((and (>= r #x15) (<= r #x1A)) (tia-audio-write r v))
               ((= r +tia-cxclr+) (dotimes (i 8)
@@ -931,6 +933,7 @@
    latches start disabled and at true, and the dumped ports' capacitors start discharged
    (choices, README.md)"
   (setq *hclk* 0 *hbrelease* +blank-end+ *cclk* 0 *vsync* 0 *wsync* 0 *latch0* 1 *latch1* 1)
+  (setf (m6502-rdy *cpu*) 1)
   (setq *grp0o* 0 *grp1o* 0 *enablo* 0)
   (setq *marm* 0 *mjust* 0 *mrip* #xFF *mextp* #xFF *mexta* 0)
   (setq *wreg* #xFF *wval* 0 *wdelay* 0 *rsync-in* 0)

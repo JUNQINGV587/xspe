@@ -347,8 +347,9 @@
   ;; the timer counts through a WSYNC halt (the suite's riot/timer code $02)
   (tim-write #x0294 40)
   (setq *hclk* 60)                              ; the line's colour clock, to make the hold plain
-  (m6502-bus-write8 #x0002 #x00)                ; WSYNC, written on the line's clock 63
-  (read-cycle #x0294)                           ; 55 held cycles, then the read's own
+  (m6502-bus-write8 #x0002 #x00)                ; WSYNC, written on the line's clock 63: RDY low
+  (loop while (= (m6502-rdy *cpu*) 0) do (read-cycle #x0294))   ; the 55 cycles the 6502 holds its read
+  (read-cycle #x0294)                           ; then the read's own
   (check "INTIM through the halt: 17 cycles of free run" (read-cycle #x0284) #xEE)
   nil)
 
@@ -425,14 +426,15 @@
 
 (defun hold-cost (h)
   "the CPU cycles one read costs after a WSYNC written by the cycle that starts at the line's
-   colour clock H (the held cycles plus the read's own)"
+   colour clock H (the held cycles plus the read's own): the next instruction's (the spin's JMP,
+   3 cycles) with the hold, less its 2 other cycles; the hold is the 6502's RDY (src/isa/m6502)"
   (declare (type u16 h))
   (setq *hclk* h)
   (m6502-bus-write8 #x0002 #x00)                ; the WSYNC write: never held
   (let ((c0 *cycles*))
     (declare (type u64 c0))
-    (m6502-bus-read8 #x1000)                    ; the held read
-    (- *cycles* c0)))
+    (a2600-step *cpu*)                          ; its opcode read held, then its two operand reads
+    (- *cycles* c0 2)))
 
 (defun sync-marker (image)
   "boot IMAGE, run past the marker write and read $0080: the timer's count at the read, one
@@ -446,6 +448,7 @@
 
 (defun test-wsync ()
   (boot-image +cart-4k+ *img-spin*)
+  (a2600-step *cpu*)                            ; the reset sequence: the spin's JMP is next
   ;; the halt's length from where in the line the write lands (the sheet's worked examples)
   (check "a WSYNC on the line's cycle 76 costs nothing" (hold-cost 225) 1)
   (check "a WSYNC on the line's cycle 75 holds one cycle" (hold-cost 222) 2)
