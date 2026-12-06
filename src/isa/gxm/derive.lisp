@@ -9,7 +9,7 @@
 ;;;;              pitch in bytes, layout: linear, tile32 or morton-yx) and the depth
 ;;;;              target; the pass is the colour surface's size (the render
 ;;;;              target's without one)
-;;;;   programs   the vertex and fragment GXPs' addresses (program vertex, fragment)
+;;;;   programs   the vertex and fragment GXPs' addresses (program, the vertex and fragment stages)
 ;;;;   geometry   the topology (SceGxmPrimitiveType: triangles, lines, points, a
 ;;;;              strip, a fan; triangle edges as triangles), the polygon modes, cull
 ;;;;   viewport   x = xoffset - xscale, width = 2 xscale (y alike, a negative height
@@ -176,7 +176,7 @@
           (gs depth-attachment layout) (gxm-surface-layout (sgx-depth-tiled g))
           (gs multisample samples) (case (sgx-target-msaa g) (1 2) (2 4) (otherwise 1)))
     ;; programs and geometry
-    (setf (gs program vertex) (sgx-vertex-gxp g) (gs program fragment) (sgx-fragment-gxp g)
+    (setf (gs program (gfx-code shade-stage vertex) identity) (sgx-vertex-gxp g) (gs program (gfx-code shade-stage fragment) identity) (sgx-fragment-gxp g)
           (gs primitive topology) (case (ldb (byte 3 26) (sgx-primitive g))
                                     (1 (gfx-code topology line-list)) (2 (gfx-code topology point-list))
                                     (3 (gfx-code topology triangle-strip)) (4 (gfx-code topology triangle-fan))

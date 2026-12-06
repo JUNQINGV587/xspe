@@ -10,7 +10,7 @@
 
 (let* ((wants '(((raster cull-mode) 2) ((depth compare) 3) ((viewport 0 width) 320.0)
                 ((viewport 0 x) 16.0) ((scissor 0 x) 16) ((scissor 0 width) 100) ((blend 0 enable) 1)
-                ((blend 0 src-color) 6) ((primitive topology) 4) ((program vertex) #x8000)))
+                ((blend 0 src-color) 6) ((primitive topology) 4) ((program 0 identity) #x8000)))
        (g (make-sgx)) (fresh (make-sgx)) (bad 0))
   (gxm-begin-scene g #x10000 0 0 640 480 640)
   (gxm-begin-scene fresh #x10000 0 0 640 480 640)

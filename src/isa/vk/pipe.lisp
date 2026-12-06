@@ -58,8 +58,8 @@
           (let* ((s (vk-elt VkPipelineShaderStageCreateInfo stages i))
                  (stage (vk-read m VkPipelineShaderStageCreateInfo s :stage))
                  (module (vk-read m VkPipelineShaderStageCreateInfo s :module)))
-            (cond ((= stage (vk-value VK_SHADER_STAGE_VERTEX_BIT)) (setf (gs program vertex) module))
-                  ((= stage (vk-value VK_SHADER_STAGE_FRAGMENT_BIT)) (setf (gs program fragment) module))))))
+            (cond ((= stage (vk-value VK_SHADER_STAGE_VERTEX_BIT)) (setf (gs program (gfx-code shade-stage vertex) identity) module))
+                  ((= stage (vk-value VK_SHADER_STAGE_FRAGMENT_BIT)) (setf (gs program (gfx-code shade-stage fragment) identity) module))))))
       ;; vertex input
       (let ((vi (vk-read m VkGraphicsPipelineCreateInfo info :p-vertex-input-state)))
         (unless (= vi 0)

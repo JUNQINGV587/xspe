@@ -24,7 +24,7 @@
 ;;;; = component k), saturation (FSAT), condition codes (SHADE-COND-MASK:
 ;;;; which lanes of a condition register compare with 0 as asked).
 ;;;;
-;;;; Stages and interfaces. A stage (SHADE-STAGE: vertex, fragment) reads
+;;;; Stages and interfaces. A stage (SHADE-STAGE: vertex, fragment, ...) reads
 ;;;; inputs and writes outputs through slots whose meaning is a SHADE-SLOT:
 ;;;; a vertex attribute, a value interpolated from the previous stage (a
 ;;;; varying, with an interpolation mode), the position, point size, clip
@@ -47,7 +47,8 @@
 
 ;;; ---- enumerations: canonical codes (gfx-code reads them) -------------------------------------------
 
-(defgfxenum shade-stage vertex fragment)
+;; the stages, in the order of the PROGRAM group's elements (gfx.lisp, 6 of them)
+(defgfxenum shade-stage vertex fragment tess-control tess-eval geometry compute)
 
 ;; what an input or output slot carries
 (defgfxenum shade-slot

@@ -41,8 +41,8 @@
     (let ((gfx (aref (mtlm-pipes mtl) k))
           (m (mtlm-arena mtl)))
       ;; shaders
-      (setf (gs program vertex) (mtl-read m MtlRenderPipelineDesc desc :vertex-function)
-            (gs program fragment) (mtl-read m MtlRenderPipelineDesc desc :fragment-function))
+      (setf (gs program (gfx-code shade-stage vertex) identity) (mtl-read m MtlRenderPipelineDesc desc :vertex-function)
+            (gs program (gfx-code shade-stage fragment) identity) (mtl-read m MtlRenderPipelineDesc desc :fragment-function))
       ;; vertex descriptor: layouts + attributes
       (let ((layouts (mtl-read m MtlRenderPipelineDesc desc :vertex-layouts))
             (nlay (mtl-read m MtlRenderPipelineDesc desc :vertex-layout-count))

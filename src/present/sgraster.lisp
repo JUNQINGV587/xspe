@@ -149,7 +149,7 @@
       ((attachment 0 layout) ,(gfx-code texture-layout linear))
       ((viewport 0 x) 0.0) ((viewport 0 y) 0.0) ((viewport 0 width) 1024.0) ((viewport 0 height) 512.0)
       ((raster cull-mode) ,(gfx-code cull-mode none))
-      ((program vertex) ,+sp-vgxp+) ((program fragment) ,+sp-fgxp+)
+      ((program ,(gfx-code shade-stage vertex) identity) ,+sp-vgxp+) ((program ,(gfx-code shade-stage fragment) identity) ,+sp-fgxp+)
       ((vertex-attribute 0 enable) 1) ((vertex-attribute 0 format) ,(sp-attribute-format))
       ((vertex-attribute 0 offset) 0) ((vertex-attribute 0 binding) 0)
       ((vertex-attribute 1 enable) 1) ((vertex-attribute 1 format) ,(sp-attribute-format))

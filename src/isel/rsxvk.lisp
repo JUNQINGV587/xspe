@@ -150,8 +150,8 @@
       (setf (gfx-ref pg depth-target format) (present-surface-vk-format (gfx-ref g depth-target format))
             (gfx-ref pg depth-target stencil-format) (present-surface-vk-format (gfx-ref g depth-target stencil-format))))
     (progn
-      (setf (gfx-ref pg program vertex) (psh-vs *present-shaders*)
-            (gfx-ref pg program fragment) (psh-fs *present-shaders*)
+      (setf (gfx-ref pg program (gfx-code shade-stage vertex) identity) (psh-vs *present-shaders*)
+            (gfx-ref pg program (gfx-code shade-stage fragment) identity) (psh-fs *present-shaders*)
             (gfx-ref pg viewport count) 1 (gfx-ref pg scissor count) 1
             (gfx-ref pg primitive topology) topology
             (gfx-ref pg multisample samples) 1)

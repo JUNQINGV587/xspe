@@ -34,7 +34,7 @@
 
 ;; Blend or shader change switches render pipeline (or compiles one)
 (plan '((blend enable) (raster cull-mode)))
-(plan '((program vertex)) :pipeline-cached nil)
+(plan '((program identity)) :pipeline-cached nil)
 
 ;; Vertex stride changes bind dynamically via MTL4ArgumentTable
 (plan '((vertex-binding stride) (vertex-buffer buffer)))

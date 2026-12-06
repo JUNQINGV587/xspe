@@ -623,8 +623,8 @@
         (pv-vertex-input pg)
         (setf (gfx-ref pg color-target 0 format) (present-surface-vk-format +pv-target-code+))
         (when (= (aref (pr-pass-color p) 0) 0) (setf (gfx-ref pg color-target 0 format) 0))
-        (setf (gfx-ref pg program vertex) (pv-module-at (- *pv-vs* 1))
-              (gfx-ref pg program fragment) (pv-module-at (- fs 1))
+        (setf (gfx-ref pg program (gfx-code shade-stage vertex) identity) (pv-module-at (- *pv-vs* 1))
+              (gfx-ref pg program (gfx-code shade-stage fragment) identity) (pv-module-at (- fs 1))
               (gfx-ref pg viewport count) 1 (gfx-ref pg scissor count) 1 (gfx-ref pg multisample samples) 1
               (gfx-ref pg primitive restart) 0
               (gfx-ref pg depth-target format) (present-surface-vk-format (gfx-ref gfx depth-target format))

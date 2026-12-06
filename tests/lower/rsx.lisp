@@ -119,7 +119,7 @@
       (hex "strides" (logior (ash (gs vertex-binding 0 stride) 8) (gs vertex-binding 3 stride)) 4)
       (hex "buffers" (logior (ash (gs vertex-buffer 0 address) 32) (gs vertex-buffer 1 address)) 16)
       (hex "index" (logior (ash (gs index address) 8) (gs index type)) 10)
-      (hex "programs" (logior (ash (gs program fragment) 32) (gs program vertex)) 16)
+      (hex "programs" (logior (ash (gs program (gfx-code shade-stage fragment) identity) 32) (gs program (gfx-code shade-stage vertex) identity)) 16)
       (hex "draws" (logior (ash (gs draw serial) 48) (ash (gs draw kind) 40) (ash (gs draw count) 16)
                            (ash (gs draw first) 8) (gs draw vertex-offset)) 16)
       (hex "topology" (gs primitive topology) 2)

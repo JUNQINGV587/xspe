@@ -187,8 +187,8 @@
                                                (= (gs attachment c read) 1))
                                           1 0)))
     (mtl-set a MtlRenderPipelineDesc desc
-             :vertex-function (gs program vertex)
-             :fragment-function (gs program fragment)
+             :vertex-function (gs program (gfx-code shade-stage vertex) identity)
+             :fragment-function (gs program (gfx-code shade-stage fragment) identity)
              :vertex-layout-count nlay :vertex-layouts layouts
              :vertex-attr-count nattr :vertex-attrs attrs
              :input-primitive-topology (mtl-topology-class (gs primitive topology))

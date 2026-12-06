@@ -77,5 +77,5 @@
 (let ((gfx (lvp-gfx *g*)))
   (format t "derived: rt0 ~X pitch ~D format ~X count ~D, topology ~D, vs ~X ps ~X, index ~X type ~D, draw serial ~D~%"
           (gs attachment 0 address) (gs attachment 0 pitch) (gs color-target 0 format) (gs color-target count)
-          (gs primitive topology) (gs program vertex) (gs program fragment) (gs index address) (gs index type)
+          (gs primitive topology) (gs program (gfx-code shade-stage vertex) identity) (gs program (gfx-code shade-stage fragment) identity) (gs index address) (gs index type)
           (gs draw serial)))

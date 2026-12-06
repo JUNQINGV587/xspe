@@ -5,7 +5,7 @@
 (defun set-up-state (gfx)
   "a state with something in most groups"
   (declare (type gfx gfx))
-  (setf (gs program vertex) #x51 (gs program fragment) #x52
+  (setf (gs program (gfx-code shade-stage vertex) identity) #x51 (gs program (gfx-code shade-stage fragment) identity) #x52
         (gs primitive topology) (gfx-code topology triangle-strip) (gs primitive restart) 1)
   (setf (gs vertex-binding count) 2 (gs vertex-binding 0 stride) 16 (gs vertex-binding 1 stride) 8
         (gs vertex-binding 1 input-rate) (gfx-code input-rate instance))

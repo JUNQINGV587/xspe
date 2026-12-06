@@ -342,7 +342,7 @@
     (pica-derive-proctex g gfx)
     ;; what is drawn
     (setf (gs primitive topology) (gfx-code topology triangle-list) (gs primitive restart) 0
-          (gs program vertex) (pg-vs-version g) (gs program fragment) 0
+          (gs program (gfx-code shade-stage vertex) identity) (pg-vs-version g) (gs program (gfx-code shade-stage fragment) identity) 0
           (gs raster cull-mode) (if (or (= cull 0) (= cull 3)) (gfx-code cull-mode none) (gfx-code cull-mode back))
           (gs raster front-face) (if (= cull 1) (gfx-code front-face clockwise) (gfx-code front-face counter-clockwise))
           (gs raster depth-clamp) 1)

@@ -834,14 +834,14 @@
 
 (defmethod-rsx NV4097_SET_SHADER_PROGRAM #x08E4 (value)
   "location + 1 in bits 0..1, the offset of the fragment program above"
-  (setf (gs program fragment)
+  (setf (gs program (gfx-code shade-stage fragment) identity)
         (if (= (ldb (byte 2 0) value) 0) 0
             (rsx-address rsx (- (ldb (byte 2 0) value) 1) (logand value #xFFFFFFFC)))))
 
 (define-rsx-registers (NV4097_SET_TRANSFORM_PROGRAM_START #x1EA0))
 
 (defrsx-derive rsx-derive-vertex-program ()
-  (setf (gs program vertex)
+  (setf (gs program (gfx-code shade-stage vertex) identity)
         (logior (ash (rsx-program-uploads rsx) 16) (ldb (byte 16 0) (mreg NV4097_SET_TRANSFORM_PROGRAM_START)))))
 
 (defmethod-rsx NV4097_SET_TRANSFORM_PROGRAM_START #x1EA0 (value)

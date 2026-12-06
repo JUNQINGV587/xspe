@@ -37,8 +37,8 @@ state after the surface setup:
 to p2 (117C):
   15 steps: idle, get 117C
 changed by depth/blend/cull/stencil/arrays/programs:
-  program vertex #x80000
-  program fragment #xC0200000
+  program 0 identity #x80000
+  program 1 identity #xC0200000
   vertex-binding 0 stride #x18
   vertex-binding 1 stride #x18
   vertex-binding count #x2

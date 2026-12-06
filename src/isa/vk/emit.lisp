@@ -217,9 +217,9 @@
     ;; shaders: the program's modules, entry point "main"
     (vk-set a "uint32_t" entry #x6E69616D)              ; "main", then a zero word
     (vk-set a VkPipelineShaderStageCreateInfo stages
-            :stage (vk-value VK_SHADER_STAGE_VERTEX_BIT) :module (gs program vertex) :p-name entry)
+            :stage (vk-value VK_SHADER_STAGE_VERTEX_BIT) :module (gs program (gfx-code shade-stage vertex) identity) :p-name entry)
     (vk-set a VkPipelineShaderStageCreateInfo (vk-elt VkPipelineShaderStageCreateInfo stages 1)
-            :stage (vk-value VK_SHADER_STAGE_FRAGMENT_BIT) :module (gs program fragment) :p-name entry)
+            :stage (vk-value VK_SHADER_STAGE_FRAGMENT_BIT) :module (gs program (gfx-code shade-stage fragment) identity) :p-name entry)
     ;; vertex input
     (dotimes (b (gs vertex-binding count))
       (vk-set a VkVertexInputBindingDescription (vk-elt VkVertexInputBindingDescription bindings nbind)
@@ -326,7 +326,7 @@
             :depth-attachment-format (gs depth-target format)
             :stencil-attachment-format (gs depth-target stencil-format))
     (vk-set a VkGraphicsPipelineCreateInfo info :p-next rend
-            :stage-count (if (= (gs program fragment) 0) 1 2) :p-stages stages
+            :stage-count (if (= (gs program (gfx-code shade-stage fragment) identity) 0) 1 2) :p-stages stages
             :p-vertex-input-state vi :p-input-assembly-state ia :p-tessellation-state ts
             :p-viewport-state vs :p-rasterization-state rs :p-multisample-state ms
             :p-depth-stencil-state ds :p-color-blend-state cb :p-dynamic-state dyn

@@ -91,8 +91,10 @@
 ;;;;
 ;;;; The programs. The abstract state has a vertex and a fragment program:
 ;;;; slot 1 (VERTEX) and slot 5 (PIXEL), each the code region plus its
-;;;; offset, 0 when the slot is off. Slots 0 (NVN's VertexA), 2, 3 and 4
-;;;; have no place there yet: a draw with one on is counted and said once.
+;;;; offset, 0 when the slot is off. Slot 0 (NVN's VertexA, with slot 1 its
+;;;; VertexB) is the vertex stage's PREFIX: it runs first, in the same
+;;;; stage (step 9f). Slots 2, 3 and 4 have no place there yet: a draw with
+;;;; one on is counted and said once.
 ;;;; The textures and samplers (the header pools, which a program's handles
 ;;;; index) and the constant buffers are not derived yet.
 ;;;;
@@ -235,8 +237,8 @@
   (setq *mx-undrawn* (+ *mx-undrawn* 1))
   (when (mx-say-once (if (< what 5) (+ 37 what) 47))
     (case what
-      (0 (say 0 "maxwell: a draw with program slot 0, 2, 3 or 4 on: the abstract state has the vertex and pixel"
-              " slots only"))
+      (0 (say 0 "maxwell: a draw with program slot 2, 3 or 4 on: the abstract state has the vertex and pixel"
+              " stages only"))
       (1 (say 0 "maxwell: a draw with vertex attributes 16 to 31 active: the abstract state has 16"))
       (2 (say 0 "maxwell: a viewport swizzle other than +x +y +z +w or +x -y +z +w: it is taken as +x +y +z +w"))
       (3 (say 0 "maxwell: a clear of a layer other than 0, or with the stencil mask kept: the clear has no place"
@@ -679,14 +681,19 @@
           (gs primitive restart) (mxf :3d set-da-primitive-restart enable (reg-3d ch set-da-primitive-restart))
           (gs primitive restart-index) (reg-3d ch set-da-primitive-restart-index)
           (gs primitive patch-points) (mxf :3d set-patch size (reg-3d ch set-patch))
-          (gs program vertex) (if (= (mxf :3d set-pipeline-shader enable (reg-3d ch set-pipeline-shader 1)) 1)
+          (gs program (gfx-code shade-stage vertex) identity) (if (= (mxf :3d set-pipeline-shader enable (reg-3d ch set-pipeline-shader 1)) 1)
                                   (mx-program-address ch 1)
                                   0)
-          (gs program fragment) (if (= (mxf :3d set-pipeline-shader enable (reg-3d ch set-pipeline-shader 5)) 1)
+          (gs program (gfx-code shade-stage fragment) identity) (if (= (mxf :3d set-pipeline-shader enable (reg-3d ch set-pipeline-shader 5)) 1)
                                     (mx-program-address ch 5)
-                                    0))
-    (setq other (logior (mxf :3d set-pipeline-shader enable (reg-3d ch set-pipeline-shader 0))
-                        (mxf :3d set-pipeline-shader enable (reg-3d ch set-pipeline-shader 2))
+                                    0)
+          ;; slot 0 (NVN's VertexA) runs before slot 1 in the vertex stage: its prefix
+          (gs program (gfx-code shade-stage vertex) prefix)
+          (if (and (= (mxf :3d set-pipeline-shader enable (reg-3d ch set-pipeline-shader 0)) 1)
+                   (= (mxf :3d set-pipeline-shader enable (reg-3d ch set-pipeline-shader 1)) 1))
+              (mx-program-address ch 0)
+              0))
+    (setq other (logior (mxf :3d set-pipeline-shader enable (reg-3d ch set-pipeline-shader 2))
                         (mxf :3d set-pipeline-shader enable (reg-3d ch set-pipeline-shader 3))
                         (mxf :3d set-pipeline-shader enable (reg-3d ch set-pipeline-shader 4))))
     (when (= other 1) (mx-undrawn 0))

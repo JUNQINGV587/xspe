@@ -309,8 +309,13 @@
   ;; what is drawn
   (primitive (:part :vertex-input)
     (topology (enum topology)) (restart u1) (restart-index u32 #xFFFFFFFF) (patch-points u8))
-  (program (:part :shaders)                             ; shader identities
-    (vertex u64) (fragment u64))
+  ;; the programs, element s for the stage s (a shade-stage code, shade.lisp: vertex,
+  ;; fragment, tessellation control and evaluation, geometry, compute). IDENTITY is
+  ;; the program's (a guest's address or hash, a host's module); PREFIX the identity
+  ;; of a program that runs before it in the same stage, as one program (0: none;
+  ;; Maxwell's VertexA before VertexB, the dual vertex program)
+  (program (:index 6 :part :shaders)
+    (identity u64) (prefix u64))
   (vertex-binding (:index 16 :count t :part :vertex-input)
     (stride u32) (input-rate (enum input-rate)) (divisor u32 1))
   (vertex-attribute (:index 16 :part :vertex-input)     ; element i = shader location i

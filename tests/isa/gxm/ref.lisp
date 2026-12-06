@@ -43,7 +43,7 @@
           ((attachment 0 pitch) 128) ((pass width) 64) ((pass height) 32)
           ((viewport 0 x) 0.0) ((viewport 0 y) 0.0) ((viewport 0 width) 64.0) ((viewport 0 height) 32.0)
           ((raster cull-mode) ,(gfx-code cull-mode none))
-          ((program vertex) ,+t-vgxp+) ((program fragment) ,+t-fgxp+)
+          ((program ,(gfx-code shade-stage vertex) identity) ,+t-vgxp+) ((program ,(gfx-code shade-stage fragment) identity) ,+t-fgxp+)
           ((vertex-attribute 0 enable) 1) ((vertex-attribute 0 format) ,(t-f32x4))
           ((vertex-attribute 0 offset) 0) ((vertex-attribute 0 binding) 0)
           ((vertex-attribute 1 enable) 1) ((vertex-attribute 1 format) ,(t-f32x4))

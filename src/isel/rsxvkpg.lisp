@@ -147,7 +147,7 @@
 (defun present-fragment-module (p ps rsx)
   "the bound fragment program's module, translated when new -> 1, or 0 on failure (or no program)"
   (declare (type present p) (type present-shaders ps) (type rsx rsx))
-  (let* ((rs (psh-rs ps)) (address (wrap 32 (gfx-ref (rsx-gfx rsx) program fragment))))
+  (let* ((rs (psh-rs ps)) (address (wrap 32 (gfx-ref (rsx-gfx rsx) program (gfx-code shade-stage fragment) identity))))
     (when (= address 0)
       (return-from present-fragment-module 0))
     (let ((h (isel::rsx-mix (isel:rsx-fp-hash address) (isel:rsx-shade-key-hash (isel:rss-key rs) 1 (isel:rsx-fp-units address)))))
@@ -220,7 +220,7 @@
     (host-vkp-put32 fp (f32-bits (gfx-ref g alpha-test reference)))
     (host-vkp-put32 (+ fp 4) (f32-bits (float (ldb (byte 12 0) (mreg NV4097_SET_SHADER_WINDOW)) 1.0)))
     (loop for i from 2 below (* 4 isel:+rsx-fp-params+) do (host-vkp-put32 (+ fp (* 4 i)) 0))
-    (let ((e (psh-fs-entry ps)) (address (wrap 32 (gfx-ref g program fragment))))
+    (let ((e (psh-fs-entry ps)) (address (wrap 32 (gfx-ref g program (gfx-code shade-stage fragment) identity))))
       (dotimes (i (aref (psh-fs-consts ps) e))
         (let ((slot (aref (psh-fs-slots ps) (+ (* e (present-fp-constants)) i)))
               (at (+ fp (* 16 (+ isel:+rsx-fp-params+ i)))))

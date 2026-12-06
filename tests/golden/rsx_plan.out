@@ -14,7 +14,7 @@ NV4097_SET_STENCIL_FUNC_REF writes ((stencil-face reference))
 NV4097_SET_BACK_STENCIL_FUNC_REF writes ((stencil-face reference))
 NV4097_SET_VIEWPORT_SCALE writes ((viewport count) (viewport x) (viewport width) (viewport y) (viewport height) (viewport min-depth) (viewport max-depth))
 NV4097_SET_VERTEX_DATA_ARRAY_OFFSET writes ((vertex-buffer address))
-NV4097_SET_SHADER_PROGRAM writes ((program fragment))
+NV4097_SET_SHADER_PROGRAM writes ((program identity))
 NV4097_CLEAR_SURFACE writes ((clear aspects) (clear attachment) (clear r) (clear g) (clear b) (clear a) (clear depth) (clear stencil) (clear x) (clear y) (clear width) (clear height) (clear write-mask) (clear serial))
 texture rsx-tex-b8 #x10081 -> VK_FORMAT_R8_UNORM :copy cost 8 swizzle r r r one
 texture rsx-tex-a1r5g5b5 #x10082 -> VK_FORMAT_A1R5G5B5_UNORM_PACK16 (:swap 2) cost 32 swizzle r g b a
@@ -151,7 +151,7 @@ a frame:
   draw 6 changes ((alpha-test enable) (alpha-test compare) (alpha-test reference))
     1.3:  (:COST 25 :COMMANDS NIL :PIPELINE :SWITCH :PASS NIL :SHADER-KEY ((CORE::ALPHA-TEST CORE::ENABLE) (CORE::ALPHA-TEST CORE::COMPARE) (CORE::ALPHA-TEST CORE::REFERENCE)) :DATA NIL)
     eds3: (:COST 25 :COMMANDS NIL :PIPELINE :SWITCH :PASS NIL :SHADER-KEY ((CORE::ALPHA-TEST CORE::ENABLE) (CORE::ALPHA-TEST CORE::COMPARE) (CORE::ALPHA-TEST CORE::REFERENCE)) :DATA NIL)
-  draw 7 changes ((program fragment) (stencil-face reference))
+  draw 7 changes ((program identity) (stencil-face reference))
     1.3:  (:COST 26 :COMMANDS ("vkCmdSetStencilReference") :PIPELINE :SWITCH :PASS NIL :SHADER-KEY NIL :DATA NIL)
     eds3: (:COST 26 :COMMANDS ("vkCmdSetStencilReference") :PIPELINE :SWITCH :PASS NIL :SHADER-KEY NIL :DATA NIL)
   draw 8 changes ((primitive restart) (primitive restart-index) (attachment address))

@@ -676,7 +676,7 @@
           (if (= (pr-pass-depth p) 0) 0 (present-surface-vk-format (gfx-ref g depth-target format)))
           (gfx-ref cg depth-target stencil-format)
           (if (= (pr-pass-depth p) 0) 0 (present-surface-vk-format (gfx-ref g depth-target stencil-format)))
-          (gfx-ref cg program vertex) (pr-vs p) (gfx-ref cg program fragment) fs
+          (gfx-ref cg program (gfx-code shade-stage vertex) identity) (pr-vs p) (gfx-ref cg program (gfx-code shade-stage fragment) identity) fs
           (gfx-ref cg primitive topology) (gfx-code topology triangle-list) (gfx-ref cg primitive restart) 0
           (gfx-ref cg vertex-binding count) 1 (gfx-ref cg vertex-binding 0 stride) 32
           (gfx-ref cg vertex-binding 0 input-rate) (gfx-code input-rate vertex) (gfx-ref cg vertex-binding 0 divisor) 1

@@ -300,8 +300,8 @@ plus NV406E, GCM flips, NV0039, NV308A; the rest are named registers.
   `vp.lisp` (`RSX-VPV`, `RSX-VPS`) and `fp.lisp` (`RSX-FP`), with
   interpreters, translated to SPIR-V by `src/isel/rsxspv*.lisp`
   ([docs/shade.md](../../../docs/shade.md)); their identities are recorded in
-  the state (`program vertex`: upload count and start slot; `program
-  fragment`: the guest address).
+  the state (`program` of the vertex stage: upload count and start slot; of
+  the fragment stage: the guest address).
 
 ## Tests
 

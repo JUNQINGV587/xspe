@@ -149,10 +149,10 @@
     (mtl/4-render-command-encoder-set-render-pipeline-state *m* p)
     (mtl/4-render-command-encoder-set-depth-stencil-state *m* d1)
     (format t "after pipe+ds1: prog ~X/~X wmask ~X dtest ~D dwrite ~D dcmp ~D~%"
-            (st program vertex) (st program fragment) (st blend 0 write-mask)
+            (st program (gfx-code shade-stage vertex) identity) (st program (gfx-code shade-stage fragment) identity) (st blend 0 write-mask)
             (st depth test) (st depth write) (st depth compare))
     (mtl/4-render-command-encoder-set-depth-stencil-state *m* d2)
     (format t "after ds2: pipe ~D ds ~D prog ~X dtest ~D dwrite ~D dcmp ~D stest ~D fcmp ~D~%"
-            (st pipeline handle) (mtlm-ds-handle *m*) (st program vertex)
+            (st pipeline handle) (mtlm-ds-handle *m*) (st program (gfx-code shade-stage vertex) identity)
             (st depth test) (st depth write) (st depth compare)
             (st stencil test) (st stencil-face 0 compare))))

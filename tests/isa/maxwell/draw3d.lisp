@@ -85,7 +85,7 @@
     (terpri)
     (format t "ix ~X ~D ~D restart ~D ~X patch ~D~%" (gs index address) (gs index size) (gs index type)
             (gs primitive restart) (gs primitive restart-index) (gs primitive patch-points))
-    (format t "pg ~X ~X~%}~%" (gs program vertex) (gs program fragment))))
+    (format t "pg ~X ~X~%}~%" (gs program (gfx-code shade-stage vertex) identity) (gs program (gfx-code shade-stage fragment) identity))))
 
 (defvar *state* t)                      ; print the state lines at the next event
 (defun mx-event (ch kind)
