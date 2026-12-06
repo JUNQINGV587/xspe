@@ -38,6 +38,12 @@ mdec: the out FIFO is full (131072 words): decode 30000006 made 192 words, 72 ta
 a full out FIFO: its words: 20000
 MotorOn: its INT, then after the acknowledge at once, 1999 cycles on, 2000 on: 3 0 0 2
 pad answers (nothing pressed: switches FFFFh): FF415AFFFF
+43h 01h (enter config), as 42h: FF 41 5A FF FF
+45h in config mode: F3h 5Ah type 01h, 02h, LED 0, 02h 01h 00h: FF F3 5A 1 2 0 2 1 0
+46h 01h: 01h 01h 01h 14h: FF F3 5A 0 0 1 1 1 14
+44h 01h 03h (analog, locked): FF F3 5A 0 0 0 0 0 0
+43h 00h (leave config): FF F3 5A 0 0 0 0 0 0
+42h in analog mode: 73h 5Ah switches, sticks: FF 73 5A FF FF 80 80 80 80
 SIO IRQ7 raised by the acknowledgements, SR.9: 1 1
 card read frame 0: FLAG ID1 ID2, ack, the data's first bytes, end byte: 8 5A 5D 5C 5D 4D 43 47
 card write frame 5: ack, end byte (47h good): 5C 5D 47

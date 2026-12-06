@@ -232,6 +232,22 @@
       (advance 2000)
       (setq answers (logior (ash answers 8) (mips-bus-read8 #x1F801040))))
     (say-hex "pad answers (nothing pressed: switches FFFFh)" answers))
+  ;; the analog pad's config mode ([PSXSPX] "Controllers - Configuration Commands"): 43h 01h enters it, 45h
+  ;; gives the type and the LED, 44h 01h turns analog on, 43h 00h leaves it; then 42h answers 73h and the sticks
+  (flet ((transfer (bytes)
+           (bus-store16 #x1F80104A 0) (bus-store16 #x1F80104A #x1003)
+           (let ((got '()))
+             (dolist (b bytes)
+               (bus-store8 #x1F801040 b)
+               (advance 2000)
+               (push (mips-bus-read8 #x1F801040) got))
+             (reverse got))))
+    (say-hex "43h 01h (enter config), as 42h" (transfer '(1 #x43 0 1 0)))
+    (say-hex "45h in config mode: F3h 5Ah type 01h, 02h, LED 0, 02h 01h 00h" (transfer '(1 #x45 0 0 0 0 0 0 0)))
+    (say-hex "46h 01h: 01h 01h 01h 14h" (transfer '(1 #x46 0 1 0 0 0 0 0)))
+    (say-hex "44h 01h 03h (analog, locked)" (transfer '(1 #x44 0 1 3 0 0 0 0)))
+    (say-hex "43h 00h (leave config)" (transfer '(1 #x43 0 0 0 0 0 0 0)))
+    (say-hex "42h in analog mode: 73h 5Ah switches, sticks" (transfer '(1 #x42 0 0 0 0 0 0 0))))
   (say-hex "SIO IRQ7 raised by the acknowledgements, SR.9" (list (bit-at *i-stat* 7) (bit-at (mips-bus-read16 #x1F801044) 9)))
 ;; ---- a memory card in slot 1 (blank): read frame 0 ("MC"), write frame 5, read it back
   (card-open 0)

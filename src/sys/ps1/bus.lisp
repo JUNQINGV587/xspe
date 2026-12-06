@@ -323,5 +323,6 @@
   (cdrom-init)
   (spu-reset)
   (sio-reset)
+  (pad-reset)
   (mdec-reset)
   nil)
