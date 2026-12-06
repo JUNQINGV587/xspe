@@ -38,6 +38,11 @@
   (let ((a (gethash name *ref-host-settings*)))
     (if (and a (> (length a) 0)) 1 0)))
 
+;; the platform setting NAME becomes a fresh, empty directory of the platform's own (unix: under $TMPDIR or
+;; /tmp, removed with what is in it at exit) -> 0, or -1 when none could be made
+(defhost host-setting-fresh-dir ((name string)) s32
+  (progn (setf (gethash name *ref-host-settings*) "ref-fresh-dir") 0))
+
 ;; byte K of the platform setting NAME's value (unix: the environment variable <PREFIX>_NAME) -> 0..255, -1 past
 ;; its end, -2 when it has no value
 (defhost host-setting-byte ((name string) (k u32)) s32

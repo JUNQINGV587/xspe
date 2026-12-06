@@ -109,8 +109,9 @@ if(XSPE_TEST_VITA_GAME_GIVEN)
     # gamerun_vita_game_gxm: the same game, headless with the GPU, 8000M instructions (its epilepsy warning,
     # whose text programs read their pixel's colour): its draws through SceGxm and the presenter, none skipped,
     # no program failed, frames shown by its display queue (counts only: no frame of a game is kept). On the
-    # GT 1030: 547 draws, 6 modules, 122 frames (at 1500M only 36 draws, all clears of black); the counts are
-    # not compared exactly
+    # GT 1030, from an empty file system (--deterministic's own, the maintainer's answer D (a)): 634 draws,
+    # 6 modules, 139 frames, 9054356315 instructions (at 1500M only 36 draws, all clears of black); the counts
+    # are not compared exactly
     add_custom_target(gamerun_vita_game_gxm
         COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> "-DGAME=${XSPE_TEST_VITA_GAME}"
             "-DARGS=--headless --deterministic --insns 8000M"

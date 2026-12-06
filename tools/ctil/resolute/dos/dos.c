@@ -321,6 +321,14 @@ uint8_t CTIL_N(host_setting_given)(const char *name)
 	return v != NULL && *v != 0;
 }
 
+/* a fresh, empty directory for a setting: not made on MS-DOS (no temporary directory of its own, and a
+ * removal at exit is not written): -1, so that the run asks for --fs-root */
+int32_t CTIL_N(host_setting_fresh_dir)(const char *name)
+{
+	(void)name;
+	return -1;
+}
+
 int32_t CTIL_N(host_setting_byte)(const char *name, uint32_t k)
 {
 	char var[sizeof settings[0].name];

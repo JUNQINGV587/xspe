@@ -96,7 +96,7 @@
       (:flag "--control" *opt-control* "commands on stdin: run N, press/release B, stick L|R X Y, shot, status, save F, load F, trace N, quit")
       (:setting "--control-log" "CONTROL_LOG" "FILE" "with --control: log the pad commands with their frames, a pad script (default: no log)")
       (:setting "--load-state" "LOAD_STATE" "FILE" "start from a save state (written by the control mode's save)")
-      (:setting "--fs-root" "FS_ROOT" "DIR" "the platform's file system root (default ./kit-fs)")
+      (:setting "--fs-root" "FS_ROOT" "DIR" "the platform's file system root (default ./kit-fs; with --deterministic a fresh, empty one, removed at exit)")
       (:number "--width" *opt-width* "N" "the presenter's width (default 0: the machine's)")
       (:number "--height" *opt-height* "N" "the presenter's height (default 0: the machine's)")
       (:number "--peek" *opt-peek* "ADDR" "at the end: 64 guest words from ADDR (for a disassembler)")
@@ -503,6 +503,13 @@
       (host-write-string "--load-state needs the deterministic scheduler, and this run's guest threads are host threads: ")
       (host-write-string "run it with --deterministic"))
     (return-from run-main 2))
+  ;; a deterministic run starts from an empty file system (the maintainer's answer D (a)): what an earlier
+  ;; run saved there (a game's save data) would take it another way; a root given (--fs-root, KIT_FS_ROOT)
+  ;; is kept
+  (when (and (= *opt-deterministic* 1) (= (host-setting-given "FS_ROOT") 0))
+    (unless (= (host-setting-fresh-dir "FS_ROOT") 0)
+      (option-error (host-write-string "--deterministic: no fresh file system root could be made: give one with --fs-root"))
+      (return-from run-main 2)))
   (when (>= *opt-log* 1)
     (say-run-mode))
   (let ((r (machine-boot)))

@@ -6,6 +6,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <ftw.h>
 #include <inttypes.h>
 #include <pthread.h>
 #include <sched.h>
@@ -2047,6 +2048,38 @@ uint8_t CTIL_N(host_setting_given)(const char *name)
 	snprintf(var, sizeof var, CTIL_ENV("%s"), name);
 	v = getenv(var);
 	return v != NULL && *v != 0;
+}
+
+/* the fresh directory host_setting_fresh_dir made, removed with what is in it at exit */
+static char fresh_dir[512];
+
+static int fresh_remove_one(const char *path, const struct stat *st, int flag, struct FTW *ftw)
+{
+	(void)st; (void)flag; (void)ftw;
+	remove(path);
+	return 0;
+}
+
+static void fresh_remove(void)
+{
+	if (fresh_dir[0])
+		nftw(fresh_dir, fresh_remove_one, 16, FTW_DEPTH | FTW_PHYS);
+}
+
+int32_t CTIL_N(host_setting_fresh_dir)(const char *name)
+{
+	char var[256];
+	const char *tmp = getenv("TMPDIR");
+	if (fresh_dir[0])
+		return -1;
+	snprintf(fresh_dir, sizeof fresh_dir, "%s/%s-fs-XXXXXX", tmp && *tmp ? tmp : "/tmp", CTIL_NAME);
+	if (!mkdtemp(fresh_dir)) {
+		fresh_dir[0] = 0;
+		return -1;
+	}
+	atexit(fresh_remove);
+	snprintf(var, sizeof var, CTIL_ENV("%s"), name);
+	return setenv(var, fresh_dir, 1) == 0 ? 0 : -1;
 }
 
 int32_t CTIL_N(host_setting_byte)(const char *name, uint32_t k)

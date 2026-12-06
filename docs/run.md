@@ -159,7 +159,7 @@ machine's own are in its page ("Each machine's page").
 | `--control` | off | wait for commands on stdin between runs ("Scripted input") |
 | `--control-log FILE` | no log | with `--control`: log the pad commands with their frames, a pad script; refused without `--control` |
 | `--load-state FILE` | none | start from a save state ("Save states") |
-| `--fs-root DIR` | `./kit-fs` | the root of the guest's file systems on the host |
+| `--fs-root DIR` | `./kit-fs` | the root of the guest's file systems on the host; with `--deterministic` and no root given, a fresh, empty directory (under `$TMPDIR` or `/tmp`), removed at exit, so that a run does not depend on what an earlier one saved |
 | `--width N`, `--height N` | 0: the machine's size | the presenter's size |
 | `--peek ADDR` | 0: none | at the end: 64 guest words from ADDR, for a disassembler |
 | `--watchdog S` | 60 | after S seconds of running with no new frame, every guest thread's state, once; 0: never |
@@ -310,7 +310,7 @@ page ("Each machine's page").
 | `KIT_CONTROL_LOG` | `--control-log` | a file the control mode's pad commands are logged to (default: none) |
 | `KIT_LOAD_STATE` | `--load-state` | a save state to start from (default: none) |
 | `KIT_VIDEO_OUT` | `--video-out` | the video modes the console offers the game (default auto) |
-| `KIT_FS_ROOT` | `--fs-root` | the guest file systems' root (default `./kit-fs`) |
+| `KIT_FS_ROOT` | `--fs-root` | the guest file systems' root (default `./kit-fs`; with `--deterministic`, a fresh, empty one) |
 | `KIT_VK_DEVICE` |  | the Vulkan physical device by index (default: the build's `XSPE_VK_GPU` in a device build, else the first discrete GPU) |
 | `KIT_VK_OFF` |  | keys turned off as the driver table (`tools/ctil/resolute/vulkan/bans.h`) turns them off, a comma list: an extension (`VK_KHR_push_descriptor`, `VK_KHR_dynamic_rendering_local_read`, `VK_EXT_depth_clip_control`, ...) or a command (`vkCmdPushDescriptorSet`); the planner takes another plan (a test of it; default: none) |
 | `KIT_VK_UPLOAD_CHUNK` |  | the upload buffer in allocations of at most this many MB (a test of the split; default: the driver's maximum allocation) |
