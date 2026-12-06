@@ -575,6 +575,11 @@
                      ((and (eq (car x) '+) (member 0 (cdr x)))
                       (let ((terms (remove 0 (cdr x))))
                         (cond ((null terms) 0) ((null (cdr terms)) (car terms)) (t (cons '+ terms)))))
+                     ;; the low N bits of X with the bits of C cleared: a mask of them
+                     ((and (eq (car x) 'wrap) (integerp (second x)) (consp (third x))
+                           (eq (car (third x)) 'logandc2) (= (length (third x)) 3) (integerp (third (third x))))
+                      (simp (list 'logand (second (third x))
+                                  (logand (lognot (third (third x))) (1- (ash 1 (second x)))))))
                      ((and (eq (car x) 'wrap) (integerp (second x)))
                       (let ((y (strip-mod (third x) (second x))))
                         (cond ((and (uwidth y) (<= (uwidth y) (second x))) y) ; cannot change y
