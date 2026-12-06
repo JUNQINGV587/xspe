@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """dos86.py: run an xspe DOS program (an i386 ELF for XSPE.COM) in 86Box, headless.
 
-  dos86.py --out DIR --loader XSPE.COM --prog PROG.ELF [--data FILE]... [--machine 486|p5]
+  dos86.py --out DIR --loader XSPE.COM --prog PROG.ELF [--data FILE]... [--machine 486|p5|p2]
            [--mem KIB] [--voodoo] [--timeout S] [--env NAME=VALUE]... [--shots S] [--regs S] [-- ARGS...]
 
 The disks, after [OPTN64] dos/mkdisks.sh and dos/run86.py (commit 75bdb30), made under
@@ -14,14 +14,16 @@ $XSPE_DOS_CACHE (default ~/.cache/xspe-dos), never in the tree:
             file once by its path's hash (D:\\F<hash>.<ext>), added under a lock; read only by
             guests. In ARGS, @1, @2 ... name the --data files as the guest sees them.
 86Box (~/86Box/build/src/86Box with [OPTN64] dos/86box.patch, which this tree's 86Box has) runs
-offscreen as its manager socket's server: ESC every 4 s in the first minute (a fresh machine's
-BIOS stops at a CMOS prompt), a screenshot every --shots s, the CPU's registers into
+offscreen as its manager socket's server: ESC (F1 on p2) every 4 s in the first minute (a fresh
+machine's BIOS stops at a CMOS prompt), no floppy drives on p2, a screenshot every --shots s, the CPU's registers into
 DIR/con.txt every --regs s. The guest's port 0xE9 goes to
 DIR/con.txt (XSPECON=1); the loader writes the program's exit code to port 0xEA (XSPEEXIT=1),
 which ends 86Box with that status. The exit status: the program's, 124 for a timeout.
 The x87 is 86Box's SoftFloat one (fpu_softfloat = 1): with its default x87, case 4 of
 tests/lower/x87.lisp (a 64-bit FILD then a store to single) came out rounded twice (5F000000). Machines: 486 (Intel Classic/PCI i420TX, i486DX2-66, no TSC, a Cirrus GD5430 PCI; 16 MiB unless
---mem), p5 (Intel TC430HX, Pentium 200, the board's video; 64 MiB unless --mem). --voodoo adds a
+--mem), p5 (Intel TC430HX, Pentium 200, the board's video; 64 MiB unless --mem), p2 (Intel SE440BX-2,
+i440BX, a Pentium II (Deschutes) 400: MMX, SYSENTER, FXSAVE, no SSE (86Box has no Pentium III), a
+Cirrus GD5446 PCI; 512 MiB unless --mem; the baseline of a PS3 build). --voodoo adds a
 3dfx Voodoo2 (86Box's voodoo_2) on PCI.
 """
 import argparse, hashlib, os, shutil, socket, subprocess, sys, tempfile, time
@@ -149,8 +151,10 @@ def main():
         machine, family, speed, multi, mem, gfx = 'alfredo', 'i486dx2', 66666666, 2, 16384, 'cl_gd5430_pci'
     elif a.machine == 'p5':
         machine, family, speed, multi, mem, gfx = 'tc430hx', 'pentium_p54c', 200000000, 3, 65536, 'internal'
+    elif a.machine == 'p2':
+        machine, family, speed, multi, mem, gfx = 'se440bx2', 'pentium2_deschutes', 400000000, 4, 524288, 'cl_gd5446_pci'
     else:
-        sys.exit('dos86.py: --machine 486 or p5')
+        sys.exit('dos86.py: --machine 486, p5 or p2')
     mem = a.mem or mem
     with open(os.path.join(vm, '86box.cfg'), 'w') as f:
         f.write('[General]\nconfirm_exit = 0\nconfirm_reset = 0\nconfirm_save = 0\nvid_renderer = qt_software\n\n'
@@ -159,8 +163,10 @@ def main():
                 '[Video]\ngfxcard = %s\n%s\n'
                 '[Storage controllers]\nhdc = internal\n\n'
                 '[Hard disks]\nhdd_01_parameters = 63, 16, 65, 0, ide\nhdd_01_fn = %s\nhdd_01_ide_channel = 0:0\n'
-                'hdd_02_parameters = 63, 16, 1000, 0, ide\nhdd_02_fn = %s\nhdd_02_ide_channel = 0:1\n\n%s'
+                'hdd_02_parameters = 63, 16, 1000, 0, ide\nhdd_02_fn = %s\nhdd_02_ide_channel = 0:1\n\n'
+                '%s%s'
                 % (machine, family, speed, multi, mem, gfx, 'voodoo = 1\n' if a.voodoo else '', boot, data,
+                   '[Floppy and CD-ROM drives]\nfdd_01_type = none\nfdd_02_type = none\n\n' if a.machine == 'p2' else '',
                    '[3Dfx Voodoo Graphics]\ntype = voodoo_2\n' if a.voodoo else ''))
     con = os.path.join(out, 'con.txt')
     if os.path.exists(con):
@@ -193,7 +199,8 @@ def main():
             try:
                 if c and keys and now >= keys[0]:
                     keys.pop(0)
-                    c.sendall(b'key 01\n')
+                    # the Award BIOS of the p2 board stops at its CMOS error for F1, the others for ESC
+                    c.sendall(b'key 3b\n' if a.machine == 'p2' else b'key 01\n')
                 if c and a.shots and now >= nshot:
                     c.sendall(b'screenshot\n')
                     nshot += a.shots
