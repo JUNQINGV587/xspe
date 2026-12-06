@@ -1,0 +1,220 @@
+;;;; ppu.lisp - the NES's 2C02 PPU: its registers, its I/O latch, its memory, VBlank and the NMI, dot by dot.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; [NESDEV] "PPU registers", "PPU scrolling", "PPU frame timing", "PPU
+;;;; rendering", "PPU power up state", "Open bus behavior", "NMI". A frame is 262
+;;;; lines of 341 dots: 0-239 the picture, 240 idle, 241-260 the vertical blank,
+;;;; 261 the pre-render line, whose last dot an odd frame skips while the
+;;;; background or the sprites are shown. *PPU-LINE* and *PPU-DOT* are the dot
+;;;; the PPU makes next (PPU-DOT, at the master clock mem.lisp gives).
+;;;;
+;;;; - VBlank: the flag is set at line 241's dot 1 and cleared, with sprite 0
+;;;;   hit and the overflow, at line 261's dot 1. The NMI output is the flag
+;;;;   ANDed with PPUCTRL's bit 7 (*NMI-LINE*); the CPU samples it at the end of
+;;;;   each of its cycles and takes a rising edge (mem.lisp), so an NMI enabled
+;;;;   during the blank comes at once, and a PPUSTATUS read in the CPU cycle
+;;;;   whose dots set the flag reads it set and the NMI never comes. A read the
+;;;;   dot before the flag's set reads it clear, and the flag stays clear that
+;;;;   frame, with no NMI [NESDEV "NMI", "PPU frame timing"].
+;;;; - The registers' I/O latch: a write fills it; a read gives it where the
+;;;;   register drives nothing (the write-only ones, PPUSTATUS's low 5 bits, a
+;;;;   palette read's top 2 bits on the 2C02G) and fills what the register
+;;;;   drives. A bit not refreshed with a 1 for 600 ms reads 0 ("Open bus
+;;;;   behavior": "decays after ~600 ms"; 600 is a choice in that range).
+;;;; - Until the pre-render line of the first frame after power on or reset,
+;;;;   PPUCTRL, PPUMASK, PPUSCROLL and PPUADDR take no write ("PPU power up state").
+;;;; - The PPU's memory: the pattern tables (the cartridge's), the nametables
+;;;;   (the console's 2 KiB through the cartridge's wiring), the palette
+;;;;   ($3F10, $3F14, $3F18, $3F1C are $3F00, $3F04, $3F08, $3F0C), read with
+;;;;   its low 4 bits 0 in greyscale mode ("PPU palettes"; PPUMASK bit 0).
+
+(in-package :sys.nes)
+
+(defconstant +decay+ 12885714)          ; 600 ms in master clocks (21477272 x 0.6)
+
+(declaim (type u16 *ppu-line* *ppu-dot* *v* *t*)
+         (type u8 *ppu-ctrl* *ppu-mask* *vbl* *s0hit* *ovf* *oam-addr* *fine-x* *w* *rbuf* *latch*
+              *nmi-line* *vbl-suppress* *ppu-ready* *ppu-odd*)
+         (type (simple-array u64 (8)) *latch-at*))
+(defparameter *ppu-line* 0)
+(defparameter *ppu-dot* 0)
+(defparameter *ppu-ctrl* 0)             ; PPUCTRL
+(defparameter *ppu-mask* 0)             ; PPUMASK
+(defparameter *vbl* 0)                  ; PPUSTATUS bit 7
+(defparameter *s0hit* 0)                ; bit 6
+(defparameter *ovf* 0)                  ; bit 5
+(defparameter *oam-addr* 0)
+(defparameter *v* 0)                    ; the current VRAM address (15 bits)
+(defparameter *t* 0)                    ; the temporary one
+(defparameter *fine-x* 0)
+(defparameter *w* 0)                    ; the write toggle of PPUSCROLL and PPUADDR
+(defparameter *rbuf* 0)                 ; PPUDATA's read buffer
+(defparameter *latch* 0)                ; the registers' I/O latch
+(defparameter *latch-at* (make-array 8 :element-type 'u64 :initial-element 0))   ; each bit's last refresh
+(defparameter *nmi-line* 0)             ; VBlank AND PPUCTRL bit 7
+(defparameter *vbl-suppress* 0)         ; 1: a PPUSTATUS read the dot before: no flag, no NMI this frame
+(defparameter *ppu-ready* 0)            ; 0: after power on or reset, until the first pre-render line
+(defparameter *ppu-odd* 0)              ; 1: an odd frame
+
+(defun rendering-p ()
+  "the background or the sprites shown"
+  (/= (logand *ppu-mask* #x18) 0))
+
+(defun nmi-update ()
+  "the NMI output again (the CPU samples it at its cycle's end: mem.lisp)"
+  (setq *nmi-line* (if (and (= *vbl* 1) (logbitp 7 *ppu-ctrl*)) 1 0))
+  nil)
+
+;;; ---- the I/O latch ------------------------------------------------------------------------------------
+
+(defun latch-read ()
+  "the latch, its bits that decayed read (and kept) as 0"
+  (dotimes (b 8)
+    (when (and (logbitp b *latch*) (> (- *master* (aref *latch-at* b)) +decay+))
+      (setq *latch* (logand *latch* (logxor (ash 1 b) #xFF)))))
+  *latch*)
+
+(defun latch-fill (v mask)
+  "the bits MASK selects of V into the latch, its 1s refreshed"
+  (declare (type u8 v mask))
+  (setq *latch* (logior (logand (latch-read) (logxor mask #xFF)) (logand v mask)))
+  (dotimes (b 8)
+    (when (and (logbitp b mask) (logbitp b v)) (setf (aref *latch-at* b) *master*)))
+  nil)
+
+;;; ---- the PPU's memory ---------------------------------------------------------------------------------
+
+(defun palette-index (a)
+  (declare (type u16 a))
+  (let ((i (logand a #x1F)))
+    (declare (type u8 i))
+    (if (= (logand i #x13) #x10) (logand i #x0F) i)))
+
+(defun ppu-mem-read (a)
+  "the byte at the PPU's address A (14 bits)"
+  (declare (type u16 a))
+  (let ((a (logand a #x3FFF)))
+    (declare (type u16 a))
+    (cond ((< a #x2000) (chr-read a))
+          ((< a #x3F00) (mem-read 8 (+ +ciram+ (nametable-offset a))))
+          (t (mem-read 8 (+ +pal-ram+ (palette-index a)))))))
+
+(defun ppu-mem-write (a v)
+  (declare (type u16 a) (type u8 v))
+  (let ((a (logand a #x3FFF)))
+    (declare (type u16 a))
+    (cond ((< a #x2000) (chr-write a v))
+          ((< a #x3F00) (mem-write 8 (+ +ciram+ (nametable-offset a)) v))
+          (t (mem-write 8 (+ +pal-ram+ (palette-index a)) (logand v #x3F)))))
+  nil)
+
+(defun v-step ()
+  "PPUDATA's access done: V on by 1 or 32 (PPUCTRL bit 2)"
+  (setq *v* (logand (+ *v* (if (logbitp 2 *ppu-ctrl*) 32 1)) #x7FFF))
+  nil)
+
+;;; ---- the registers ------------------------------------------------------------------------------------
+
+(defun ppu-read (r)
+  "a CPU read of register R (0-7, $2000-$2007 and their mirrors)"
+  (declare (type u8 r))
+  (case r
+    (2 (let ((v (logior (ash *vbl* 7) (ash *s0hit* 6) (ash *ovf* 5) (logand (latch-read) #x1F))))
+         (declare (type u8 v))
+         (when (and (= *ppu-line* 241) (= *ppu-dot* 1)) (setq *vbl-suppress* 1))
+         (setq *vbl* 0 *w* 0)
+         (nmi-update)
+         (latch-fill v #xE0)
+         v))
+    (4 (let* ((v (if (and (rendering-p) (or (< *ppu-line* 240) (= *ppu-line* 261)))
+                     *oam-buf*
+                     (mem-read 8 (+ +oam+ *oam-addr*))))
+              (v (if (= (logand *oam-addr* 3) 2) (logand v #xE3) v)))
+         (declare (type u8 v))
+         (latch-fill v #xFF)
+         v))
+    (7 (let ((a (logand *v* #x3FFF)))
+         (declare (type u16 a))
+         (if (>= a #x3F00)
+             (let ((v (logior (logand (ppu-mem-read a) (if (logbitp 0 *ppu-mask*) #x30 #x3F))
+                              (logand (latch-read) #xC0))))
+               (declare (type u8 v))
+               ;; the buffer takes the nametable byte under the palette
+               (setq *rbuf* (ppu-mem-read (- a #x1000)))
+               (v-step)
+               (latch-fill v #x3F)
+               v)
+             (let ((v *rbuf*))
+               (declare (type u8 v))
+               (setq *rbuf* (ppu-mem-read a))
+               (v-step)
+               (latch-fill v #xFF)
+               v))))
+    (t (latch-read))))
+
+(defun ppu-write (r v)
+  "a CPU write of V to register R"
+  (declare (type u8 r v))
+  (latch-fill v #xFF)
+  (case r
+    (0 (when (= *ppu-ready* 1)
+         (setq *ppu-ctrl* v *t* (logior (logand *t* #x73FF) (ash (logand v 3) 10)))
+         (nmi-update)))
+    (1 (when (= *ppu-ready* 1) (setq *ppu-mask* v)))
+    (3 (setq *oam-addr* v))
+    (4 (if (and (rendering-p) (or (< *ppu-line* 240) (= *ppu-line* 261)))
+           ;; during rendering a write moves the address by 4 and writes nothing ("PPU OAM")
+           (setq *oam-addr* (logand (+ *oam-addr* 4) #xFC))
+           (progn (mem-write 8 (+ +oam+ *oam-addr*) v)
+                  (setq *oam-addr* (logand (+ *oam-addr* 1) #xFF)))))
+    (5 (when (= *ppu-ready* 1)
+         (if (= *w* 0)
+             (setq *t* (logior (logand *t* #x7FE0) (ash v -3)) *fine-x* (logand v 7) *w* 1)
+             (setq *t* (logior (logand *t* #x0C1F) (ash (logand v 7) 12) (ash (ash v -3) 5)) *w* 0))))
+    (6 (when (= *ppu-ready* 1)
+         (if (= *w* 0)
+             (setq *t* (logior (logand *t* #x00FF) (ash (logand v #x3F) 8)) *w* 1)
+             (setq *t* (logior (logand *t* #x7F00) v) *v* (logior (logand *t* #x7F00) v) *w* 0))))
+    (7 (ppu-mem-write *v* v)
+       (v-step))
+    (t nil))
+  nil)
+
+;;; ---- the dots -----------------------------------------------------------------------------------------
+
+;; the picture's dots: render.lisp, loaded after this file
+(declaim (notinline ppu-render-dot))
+
+(defun ppu-dot ()
+  "the PPU's next dot: VBlank's set and clear, the picture's work, then the dot after (an odd frame's skip)"
+  (let ((line *ppu-line*) (dot *ppu-dot*))
+    (declare (type u16 line dot))
+    (when (= dot 1)
+      (cond ((= line 241)
+             (if (= *vbl-suppress* 1)
+                 (setq *vbl-suppress* 0)
+                 (setq *vbl* 1))
+             (nmi-update)
+             (frame-end))
+            ((= line 261)
+             (setq *vbl* 0 *s0hit* 0 *ovf* 0 *ppu-ready* 1)
+             (nmi-update))
+            (t nil)))
+    (when (or (< line 240) (= line 261)) (ppu-render-dot line dot))
+    (cond ((and (= line 261) (= dot 339) (= *ppu-odd* 1) (rendering-p))
+           (setq *ppu-line* 0 *ppu-dot* 0 *ppu-odd* 0))
+          ((< dot 340) (setq *ppu-dot* (+ dot 1)))
+          ((< line 261) (setq *ppu-dot* 0 *ppu-line* (+ line 1)))
+          (t (setq *ppu-dot* 0 *ppu-line* 0 *ppu-odd* (logxor *ppu-odd* 1)))))
+  nil)
+
+(defun ppu-power-on (reset)
+  "the PPU at power on (RESET 0) or reset (1): PPUCTRL, PPUMASK, the toggle and the buffer cleared, the writes
+   held until the first pre-render line; at power on also the flags, the addresses and the dot"
+  (declare (type u8 reset))
+  (setq *ppu-ctrl* 0 *ppu-mask* 0 *w* 0 *rbuf* 0 *ppu-ready* 0 *nmi-line* 0 *vbl-suppress* 0)
+  (when (= reset 0)
+    (setq *vbl* 0 *s0hit* 0 *ovf* 0 *oam-addr* 0 *v* 0 *t* 0 *fine-x* 0 *latch* 0
+          *ppu-line* 0 *ppu-dot* 0 *ppu-odd* 0)
+    (dotimes (b 8) (setf (aref *latch-at* b) 0)))
+  nil)

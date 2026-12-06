@@ -1,0 +1,33 @@
+RAM: $0801 is $0001: ok
+RAM: $1801 is $0001: ok
+PPU registers mirrored every 8: OAMADDR from $3FFB: ok
+open bus: $4018 gives the last byte on the bus: ok
+open bus: $5000 (nothing on NROM) gives the bus: ok
+$4015 is read inside the 2A03: the bus keeps its byte [ACCURACYCOIN Open Bus, 7]: ok
+controller: A first ... Right last, A and Start pressed: ok
+controller: past eight reads, 1: ok
+controller: bits 5-7 are the bus's ($E0 last on it): ok
+frame counter: reset, its count 0: ok
+frame counter: no flag at 29827 [ACCURACYCOIN Frame Counter IRQ, I]: ok
+frame counter: the flag at 29828 [J]: ok
+frame counter: the IRQ line: ok
+frame counter: a $4015 read clears it at the next get cycle, not before [6, 7]: ok
+frame counter: cleared at that get cycle: ok
+frame counter: inhibited, the IRQ line released: ok
+VBlank: clear before line 241: ok
+VBlank: set at line 241, dot 1: ok
+the NMI: its edge taken at the cycle's end: ok
+VBlank: cleared at line 261, dot 1: ok
+$2002 read the dot before the set: clear: ok
+... and the flag stays clear that frame [NESDEV NMI]: ok
+... with no NMI: ok
+sprite DMA: 513 or 514 cycles, then the read: ok
+sprite DMA: OAM byte $7F: ok
+palette: $3F10 is $3F00: ok
+palette: read in greyscale, its low 4 bits 0 [ACCURACYCOIN Palette RAM Quirks, 6]: ok
+a tile: pixel (0,0) is background colour 3, $30: ok
+pixel (8,0) is the backdrop, $0F: ok
+sprite 0 at X 254 on line 1: pixel (254,1) is the sprite's, $16: ok
+sprite 0 hit at X 254 [ACCURACYCOIN Sprite 0 Hit behavior, 6]: ok
+0 wrong
+[exit 0]

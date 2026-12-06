@@ -1,0 +1,158 @@
+;;;; dev.lisp - the NES's hardware on hand-made cases, the bus's cycles made straight from here.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; No CPU runs: each case makes the 2A03's read and write cycles (READ-CYCLE,
+;;;; WRITE-CYCLE, mem.lisp), which move the PPU's dots and the APU as the
+;;;; console's do, and reads the machine's globals. The values are [NESDEV]'s
+;;;; and AccuracyCoin's [ACCURACYCOIN] (each case names its page or test);
+;;;; each line says "ok" or what it got and expected.
+
+(in-package :sys.nes)
+
+(defparameter *fails* 0)
+
+(defun check (what got expected)
+  (if (eql got expected)
+      (format t "~A: ok~%" what)
+      (progn (setq *fails* (+ *fails* 1))
+             (format t "~A: BAD, got ~X expected ~X~%" what got expected))))
+
+(defun rd (a) (read-cycle a))
+(defun wr (a v) (write-cycle a v))
+(defun idle (n) (dotimes (i n) (rd #x0000)))
+
+(defun fresh ()
+  "power on with an NROM board of 32 KiB of PRG ROM (zeros) and 8 KiB of CHR RAM"
+  (setq *prg-size* 32768 *chr-size* 8192 *chr-ram* 1 *prg-ram-size* 0 *mapper* 0 *mirror* 1 *battery* 0)
+  (dotimes (k 32768) (mem-write 8 (+ +prg-rom+ k) 0))
+  (dotimes (k 8192) (mem-write 8 (+ +chr+ k) 0))
+  (nes-power-on))
+
+(defun to-dot (line dot)
+  "read cycles until the PPU's next dot is LINE's DOT or past it"
+  (loop until (and (= *ppu-line* line) (>= *ppu-dot* dot)) do (rd #x0000)))
+
+;;; ---- the map, the data bus ------------------------------------------------------------------------------
+
+(fresh)
+(wr #x0001 #x5A)
+(check "RAM: $0801 is $0001" (rd #x0801) #x5A)
+(check "RAM: $1801 is $0001" (rd #x1801) #x5A)
+(wr #x3FFB #x40)                        ; $2003 eight KiB up
+(check "PPU registers mirrored every 8: OAMADDR from $3FFB" *oam-addr* #x40)
+(rd #x0001)
+(check "open bus: $4018 gives the last byte on the bus" (rd #x4018) #x5A)
+(wr #x0002 #xC3)
+(check "open bus: $5000 (nothing on NROM) gives the bus" (rd #x5000) #xC3)
+(rd #x4015)
+(check "$4015 is read inside the 2A03: the bus keeps its byte [ACCURACYCOIN Open Bus, 7]" (rd #x4018) #xC3)
+
+;;; ---- the controllers ------------------------------------------------------------------------------------
+
+(fresh)
+(setf (aref *pad-buttons* 0) #x09)       ; A and Start
+(if (get-cycle-p) (rd 0) nil)           ; the write on a get cycle: the next is a put cycle
+(wr #x4016 1)
+(rd 0)
+(wr #x4016 0)
+(rd 0)
+(let ((bits 0))
+  (dotimes (i 8) (setq bits (logior bits (ash (logand (rd #x4016) 1) i))))
+  (check "controller: A first ... Right last, A and Start pressed" bits #x09))
+(check "controller: past eight reads, 1" (logand (rd #x4016) 1) 1)
+(wr #x0000 #xE0)
+(check "controller: bits 5-7 are the bus's ($E0 last on it)" (logand (rd #x4016) #xE0) #xE0)
+
+;;; ---- the frame counter ----------------------------------------------------------------------------------
+
+(fresh)
+(loop until (not (get-cycle-p)) do (rd 0))   ; the next cycle is a get cycle
+(wr #x4017 0)                           ; on a get cycle: the reset 4 cycles later
+(idle 4)
+(check "frame counter: reset, its count 0" *fc-cycle* 0)
+(idle 29827)
+(check "frame counter: no flag at 29827 [ACCURACYCOIN Frame Counter IRQ, I]" *fc-flag* 0)
+(idle 1)
+(check "frame counter: the flag at 29828 [J]" *fc-flag* 1)
+(check "frame counter: the IRQ line" (m6502-irq *cpu*) 1)
+(idle 3)                                ; past 29829 and 29830, which set it again
+(loop until (not (get-cycle-p)) do (rd 0))
+(rd #x4015)                             ; read on a get cycle: still set over the put cycle after it
+(idle 1)
+(check "frame counter: a $4015 read clears it at the next get cycle, not before [6, 7]" *fc-flag* 1)
+(idle 1)
+(check "frame counter: cleared at that get cycle" *fc-flag* 0)
+(wr #x4017 #x40)
+(check "frame counter: inhibited, the IRQ line released" (m6502-irq *cpu*) 0)
+
+;;; ---- VBlank, the NMI, the $2002 race ----------------------------------------------------------------------
+
+(fresh)
+(to-dot 261 2)                          ; the first pre-render line: the writes taken from here
+(wr #x2000 #x80)                        ; the NMI on
+(to-dot 241 0)
+(check "VBlank: clear before line 241" *vbl* 0)
+(to-dot 241 2)
+(check "VBlank: set at line 241, dot 1" *vbl* 1)
+(rd 0)
+(check "the NMI: its edge taken at the cycle's end" (m6502-nmi *cpu*) 1)
+(to-dot 261 2)
+(check "VBlank: cleared at line 261, dot 1" *vbl* 0)
+(setf (m6502-nmi *cpu*) 0)
+;; a read whose access comes with the set's dot next: the PPU placed there, its dot 6 master clocks on
+(to-dot 241 0)
+(setq *ppu-line* 241 *ppu-dot* 1 *ppu-next* (+ *master* 6))
+(check "$2002 read the dot before the set: clear" (logand (rd #x2002) #x80) 0)
+(to-dot 241 20)
+(check "... and the flag stays clear that frame [NESDEV NMI]" *vbl* 0)
+(check "... with no NMI" (m6502-nmi *cpu*) 0)
+
+;;; ---- the sprite DMA -------------------------------------------------------------------------------------
+
+(fresh)
+(dotimes (k 256) (wr (+ #x0200 k) k))
+(let ((c0 0))
+  (wr #x4014 2)
+  (setq c0 *cycles*)
+  (m6502-bus-read8 #x8000)              ; the CPU's next read: the DMA first
+  (check "sprite DMA: 513 or 514 cycles, then the read" (if (member (- *cycles* c0) '(514 515)) 1 0) 1))
+(check "sprite DMA: OAM byte $7F" (mem-read 8 (+ +oam+ #x7F)) #x7F)
+
+;;; ---- the palette ----------------------------------------------------------------------------------------
+
+(fresh)
+(to-dot 261 2)
+(wr #x2006 #x3F) (wr #x2006 #x10) (wr #x2007 #x21)
+(wr #x2006 #x3F) (wr #x2006 #x00)
+(check "palette: $3F10 is $3F00" (logand (rd #x2007) #x3F) #x21)
+(wr #x2001 #x01)                        ; greyscale
+(wr #x2006 #x3F) (wr #x2006 #x00)
+(check "palette: read in greyscale, its low 4 bits 0 [ACCURACYCOIN Palette RAM Quirks, 6]"
+       (logand (rd #x2007) #x3F) #x20)
+
+;;; ---- a tile and a sprite ----------------------------------------------------------------------------------
+
+(fresh)
+(to-dot 261 2)
+;; tile 1: all colour 3; the backdrop $0F, background palette 0 colour 3 $30, sprite palette 0
+;; colour 3 $16
+(wr #x2006 #x00) (wr #x2006 #x10)
+(dotimes (k 16) (wr #x2007 #xFF))       ; every row colour 3
+(wr #x2006 #x20) (wr #x2006 #x00) (wr #x2007 #x01)        ; nametable (0,0): tile 1
+(wr #x2006 #x3F) (wr #x2006 #x00) (wr #x2007 #x0F) (wr #x2007 #x00) (wr #x2007 #x00) (wr #x2007 #x30)
+(wr #x2006 #x3F) (wr #x2006 #x13) (wr #x2007 #x16)
+;; sprite 0 at X 254, its first row on line 1 (Y 0), tile 1; the background at x 248-255 is tile 1 too
+(wr #x2006 #x20) (wr #x2006 #x1F) (wr #x2007 #x01)
+(wr #x2003 0) (wr #x2004 0) (wr #x2004 1) (wr #x2004 0) (wr #x2004 254)
+(wr #x2006 0) (wr #x2006 0)
+(wr #x2001 #x1E)                        ; background and sprites, no left clip
+(to-dot 0 1)
+(to-dot 0 20)
+(check "a tile: pixel (0,0) is background colour 3, $30" (logand (mem-read 16 +screen+ :le) #x3F) #x30)
+(check "pixel (8,0) is the backdrop, $0F" (logand (mem-read 16 (+ +screen+ 16) :le) #x3F) #x0F)
+(to-dot 1 260)
+(check "sprite 0 at X 254 on line 1: pixel (254,1) is the sprite's, $16"
+       (logand (mem-read 16 (+ +screen+ (* 2 (+ 254 256))) :le) #x3F) #x16)
+(check "sprite 0 hit at X 254 [ACCURACYCOIN Sprite 0 Hit behavior, 6]" *s0hit* 1)
+
+(format t "~D wrong~%" *fails*)

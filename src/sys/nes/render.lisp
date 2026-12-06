@@ -1,0 +1,270 @@
+;;;; render.lisp - the 2C02's picture, dot by dot: the background's fetches and shifters, sprite evaluation, the
+;;;; sprites' fetches and units, the pixel, sprite 0 hit, the scroll's increments.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; [NESDEV] "PPU rendering", "PPU sprite evaluation", "PPU scrolling", "PPU
+;;;; OAM", "PPU sprite priority". On the visible lines (0-239) and the pre-render
+;;;; line (261), with the background or the sprites shown:
+;;;;
+;;;; - Background: the tile fetches, two dots each (the nametable byte at dot
+;;;;   1 of each 8, the attribute byte at 3, the pattern's low plane at 5, its
+;;;;   high one at 7), over dots 1-256 and 321-336, coarse X on at each 8th dot,
+;;;;   fine Y and coarse Y on at dot 256, the horizontal bits from t at 257 and,
+;;;;   on the pre-render line, the vertical ones at 280-304. The 16-bit shifters
+;;;;   shift at dots 2-257 and 322-337 (a 1 comes in at bit 0, the serial input
+;;;;   tied high) and take the next tile in their low byte at dots 9, 17, ...,
+;;;;   257, 329 and 337.
+;;;; - Sprites: secondary OAM filled with $FF over dots 1-64 (a write each even
+;;;;   dot); evaluation over 65-256, a read on odd dots and a write on even
+;;;;   ones, from OAMADDR on: a sprite in range is copied whole, the ninth sets
+;;;;   the overflow flag, and while looking for it the hardware's bug moves the
+;;;;   byte index with the sprite index; the eight slots' fetches over 257-320
+;;;;   (OAMADDR held at 0), each a unit with its X counter, attribute and two
+;;;;   pattern shifters (flipped at the fetch). After each pixel a unit whose
+;;;;   counter reached 0 shifts; else its counter counts down (NESdev's dots
+;;;;   2-257, the pixel being dot - 2 there, dot - 1 here).
+;;;; - The pixel, dots 1-256 of a visible line, x = dot - 1: the background's
+;;;;   bit (15 - fine X) of its shifters and its attribute's, the first opaque
+;;;;   unit's, each 0 in the left 8 pixels where PPUMASK clips it; the sprite
+;;;;   in front unless its priority bit is set and the background is opaque;
+;;;;   sprite 0 hit when slot 0 holds sprite 0, both are opaque and x is not
+;;;;   255. With both hidden, the backdrop (or the palette entry v points at,
+;;;;   when v is in the palette). The screen keeps the entry with PPUMASK's
+;;;;   greyscale (AND $30) and its emphasis bits above it.
+;;;;
+;;;; $2004 reads during rendering give the OAM buffer the evaluation uses:
+;;;; $FF over dots 1-64, the byte last read from OAM over 65-256, secondary
+;;;; OAM's over 257-320 ("PPU OAM", "OAM buffer").
+
+(in-package :sys.nes)
+
+(declaim (type u8 *nt-byte* *at-byte* *pt-lo* *pt-hi* *at-latch* *oam-buf* *oam2-addr* *eval-n* *eval-m*
+              *eval-found* *eval-state* *eval-sprite0* *line-sprite0* *nunits*)
+         (type u16 *bg-lo* *bg-hi* *at-lo* *at-hi*)
+         (type (simple-array u8 (8)) *unit-lo* *unit-hi* *unit-attr* *unit-x*))
+(defparameter *nt-byte* 0)
+(defparameter *at-byte* 0)              ; the tile's 2-bit palette, from the attribute byte
+(defparameter *pt-lo* 0)
+(defparameter *pt-hi* 0)
+(defparameter *at-latch* 0)
+(defparameter *bg-lo* 0)
+(defparameter *bg-hi* 0)
+(defparameter *at-lo* 0)                ; the attribute shifters, 8 bits used each, as wide as the pattern's
+(defparameter *at-hi* 0)
+(defparameter *oam-buf* #xFF)           ; the value the evaluation moves; $2004 reads it during rendering
+(defparameter *oam2-addr* 0)
+(defparameter *eval-n* 0)               ; the sprite the evaluation reads
+(defparameter *eval-m* 0)               ; its byte
+(defparameter *eval-found* 0)           ; sprites copied this line
+(defparameter *eval-state* 0)           ; 0 Y, 1 copying the rest, 2 overflow search, 3 done (reads, no writes)
+(defparameter *eval-sprite0* 0)         ; 1: sprite 0 went into slot 0 this line
+(defparameter *line-sprite0* 0)         ; the same, for the line the units draw
+(defparameter *nunits* 0)
+(defparameter *unit-lo* (make-array 8 :element-type 'u8 :initial-element 0))
+(defparameter *unit-hi* (make-array 8 :element-type 'u8 :initial-element 0))
+(defparameter *unit-attr* (make-array 8 :element-type 'u8 :initial-element 0))
+(defparameter *unit-x* (make-array 8 :element-type 'u8 :initial-element 0))
+
+(defun sprite-height () (if (logbitp 5 *ppu-ctrl*) 16 8))
+
+;;; ---- the scroll's increments ("PPU scrolling") --------------------------------------------------------
+
+(defun inc-coarse-x ()
+  (if (= (logand *v* #x1F) 31)
+      (setq *v* (logxor (logand *v* #x7FE0) #x0400))
+      (setq *v* (+ *v* 1)))
+  nil)
+
+(defun inc-y ()
+  (if (/= (logand *v* #x7000) #x7000)
+      (setq *v* (+ *v* #x1000))
+      (let ((y (logand (ash *v* -5) 31)))
+        (declare (type u16 y))
+        (setq *v* (logand *v* #x0FFF))
+        (cond ((= y 29) (setq *v* (logxor (logand *v* #x7C1F) #x0800)))
+              ((= y 31) (setq *v* (logand *v* #x7C1F)))
+              (t (setq *v* (logior (logand *v* #x7C1F) (ash (+ y 1) 5)))))))
+  nil)
+
+;;; ---- the background -------------------------------------------------------------------------------------
+
+(defun bg-reload ()
+  (setq *bg-lo* (logior (logand *bg-lo* #xFF00) *pt-lo*)
+        *bg-hi* (logior (logand *bg-hi* #xFF00) *pt-hi*)
+        *at-lo* (logior (logand *at-lo* #xFF00) (if (logbitp 0 *at-byte*) #xFF 0))
+        *at-hi* (logior (logand *at-hi* #xFF00) (if (logbitp 1 *at-byte*) #xFF 0)))
+  nil)
+
+(defun bg-shift ()
+  (setq *bg-lo* (logand (logior (ash *bg-lo* 1) 1) #xFFFF) *bg-hi* (logand (logior (ash *bg-hi* 1) 1) #xFFFF)
+        *at-lo* (logand (logior (ash *at-lo* 1) 1) #xFFFF) *at-hi* (logand (logior (ash *at-hi* 1) 1) #xFFFF))
+  nil)
+
+(defun bg-fetch (phase)
+  "the tile fetch's step PHASE (dot mod 8)"
+  (declare (type u8 phase))
+  (case phase
+    (1 (setq *nt-byte* (ppu-mem-read (logior #x2000 (logand *v* #x0FFF)))))
+    (3 (let ((a (ppu-mem-read (logior #x23C0 (logand *v* #x0C00) (logand (ash *v* -4) #x38)
+                                       (logand (ash *v* -2) #x07)))))
+         (declare (type u8 a))
+         (setq *at-byte* (logand (ash a (- (logior (if (logbitp 6 *v*) 4 0) (if (logbitp 1 *v*) 2 0)))) 3))))
+    (5 (setq *pt-lo* (ppu-mem-read (+ (if (logbitp 4 *ppu-ctrl*) #x1000 0) (* *nt-byte* 16) (ash *v* -12)))))
+    (7 (setq *pt-hi* (ppu-mem-read (+ (if (logbitp 4 *ppu-ctrl*) #x1000 0) (* *nt-byte* 16) (ash *v* -12) 8))))
+    (0 (inc-coarse-x))
+    (t nil))
+  nil)
+
+;;; ---- sprite evaluation -------------------------------------------------------------------------------
+
+(defun oam2 (i) (declare (type u8 i)) (mem-read 8 (+ +oam2+ (logand i 31))))
+(defun oam2-write (i v) (declare (type u8 i v)) (mem-write 8 (+ +oam2+ (logand i 31)) v) nil)
+
+(defun in-range-p (y line)
+  "sprite Y's rows hold LINE (the line it is evaluated on)"
+  (declare (type u8 y) (type u16 line))
+  (and (>= line y) (< (- line y) (sprite-height))))
+
+(defun eval-dot (line dot)
+  "a dot of 65-256: an odd dot reads OAM into the buffer, an even one acts on it"
+  (declare (type u16 line dot))
+  (when (= dot 65)
+    (setq *eval-n* (ash *oam-addr* -2) *eval-m* (logand *oam-addr* 3) *eval-found* 0 *eval-state* 0
+          *oam2-addr* 0 *eval-sprite0* 0))
+  (if (= (logand dot 1) 1)
+      (setq *oam-buf* (mem-read 8 (+ +oam+ (logand (+ (* *eval-n* 4) *eval-m*) #xFF))))
+      (case *eval-state*
+        (0 (when (< *eval-found* 8) (oam2-write *oam2-addr* *oam-buf*))
+           (if (in-range-p *oam-buf* line)
+               (progn
+                 ;; the first sprite evaluated is the line's sprite 0, whatever OAMADDR started at
+                 (when (= dot 66) (setq *eval-sprite0* 1))
+                 (setq *oam2-addr* (+ *oam2-addr* 1) *eval-m* (logand (+ *eval-m* 1) 3) *eval-state* 1))
+               (eval-next-sprite)))
+        (1 (oam2-write *oam2-addr* *oam-buf*)
+           (setq *oam2-addr* (+ *oam2-addr* 1) *eval-m* (logand (+ *eval-m* 1) 3))
+           (when (= *eval-m* 0)
+             (setq *eval-found* (+ *eval-found* 1))
+             (eval-next-sprite)))
+        (2 (if (in-range-p *oam-buf* line)
+               (setq *ovf* 1 *eval-state* 3)
+               ;; the bug: the byte index moves with the sprite index
+               (progn (setq *eval-m* (logand (+ *eval-m* 1) 3))
+                      (eval-next-sprite))))
+        (t (setq *eval-n* (logand (+ *eval-n* 1) 63)))))
+  nil)
+
+(defun eval-next-sprite ()
+  "the next sprite: all 64 seen, the end; eight found, the overflow search"
+  (setq *eval-n* (logand (+ *eval-n* 1) 63))
+  (cond ((= *eval-n* 0) (setq *eval-state* 3))
+        ((>= *eval-found* 8) (setq *eval-state* 2))
+        (t (setq *eval-state* 0 *eval-m* 0)))
+  nil)
+
+;;; ---- the sprites' fetches and units ------------------------------------------------------------------
+
+(defun sprite-fetch (slot line)
+  "slot SLOT's pattern for LINE + 1, its unit loaded; an empty slot fetches tile $FF and loads transparent"
+  (declare (type u8 slot) (type u16 line))
+  (let* ((y (oam2 (* slot 4))) (tile (oam2 (+ (* slot 4) 1))) (attr (oam2 (+ (* slot 4) 2)))
+         (x (oam2 (+ (* slot 4) 3))) (top (- (sprite-height) 1))
+         (row (logand (- (+ line 256) y) top)) (row (if (logbitp 7 attr) (- top row) row))
+         (addr (if (= (sprite-height) 16)
+                   (+ (if (logbitp 0 tile) #x1000 0) (* (logand tile #xFE) 16) (if (>= row 8) 16 0) (logand row 7))
+                   (+ (if (logbitp 3 *ppu-ctrl*) #x1000 0) (* tile 16) (logand row 7))))
+         (lo (ppu-mem-read addr)) (hi (ppu-mem-read (+ addr 8))))
+    (declare (type u8 y tile attr x top row lo hi) (type u16 addr))
+    (when (>= slot *nunits*) (setq lo 0 hi 0))
+    (when (logbitp 6 attr) (setq lo (bit-reverse8 lo) hi (bit-reverse8 hi)))
+    (setf (aref *unit-lo* slot) lo (aref *unit-hi* slot) hi (aref *unit-attr* slot) attr (aref *unit-x* slot) x))
+  nil)
+
+(defun bit-reverse8 (b)
+  (declare (type u8 b))
+  (let ((r 0))
+    (declare (type u8 r))
+    (dotimes (i 8) (when (logbitp i b) (setq r (logior r (ash 1 (- 7 i))))))
+    r))
+
+;;; ---- the pixel ---------------------------------------------------------------------------------------
+
+(defun put-pixel (line x)
+  "the pixel at X of LINE from the background's shifters and the units"
+  (declare (type u16 line x))
+  (let* ((fx (- 15 *fine-x*))
+         (bg (if (and (logbitp 3 *ppu-mask*) (or (>= x 8) (logbitp 1 *ppu-mask*)))
+                 (logior (if (logbitp fx *bg-lo*) 1 0) (if (logbitp fx *bg-hi*) 2 0))
+                 0))
+         (bgpal (logior (if (logbitp fx *at-lo*) 1 0) (if (logbitp fx *at-hi*) 2 0)))
+         (sp 0) (sppal 0) (front 0) (s0 0))
+    (declare (type u8 fx bg bgpal sp sppal front s0))
+    (when (and (logbitp 4 *ppu-mask*) (or (>= x 8) (logbitp 2 *ppu-mask*)))
+      (dotimes (i 8)
+        (when (and (= sp 0) (= (aref *unit-x* i) 0))
+          (let ((p (logior (if (logbitp 7 (aref *unit-lo* i)) 1 0) (if (logbitp 7 (aref *unit-hi* i)) 2 0))))
+            (declare (type u8 p))
+            (when (/= p 0)
+              (setq sp p sppal (logand (aref *unit-attr* i) 3) front (if (logbitp 5 (aref *unit-attr* i)) 0 1))
+              (when (and (= i 0) (= *line-sprite0* 1)) (setq s0 1)))))))
+    (when (and (= s0 1) (/= bg 0) (/= x 255)) (setq *s0hit* 1))
+    (let* ((entry (cond ((and (/= sp 0) (or (= bg 0) (= front 1))) (+ #x10 (* sppal 4) sp))
+                        ((/= bg 0) (+ (* bgpal 4) bg))
+                        (t 0)))
+           (c (logand (mem-read 8 (+ +pal-ram+ (palette-index entry))) (if (logbitp 0 *ppu-mask*) #x30 #x3F))))
+      (declare (type u8 entry c))
+      (mem-write 16 (+ +screen+ (* 2 (+ x (* 256 line)))) (logior c (ash (ash *ppu-mask* -5) 6)) :le)))
+  nil)
+
+(defun units-step ()
+  "the units' dot: a unit at 0 shifts, else its counter counts down"
+  (dotimes (i 8)
+    (if (= (aref *unit-x* i) 0)
+        (setf (aref *unit-lo* i) (logand (ash (aref *unit-lo* i) 1) #xFF)
+              (aref *unit-hi* i) (logand (ash (aref *unit-hi* i) 1) #xFF))
+        (setf (aref *unit-x* i) (- (aref *unit-x* i) 1))))
+  nil)
+
+(defun backdrop-pixel (line x)
+  "the pixel with the picture hidden: the backdrop, or the palette entry v points at"
+  (declare (type u16 line x))
+  (let* ((a (logand *v* #x3FFF)) (entry (if (>= a #x3F00) (logand a #x1F) 0))
+         (c (logand (mem-read 8 (+ +pal-ram+ (palette-index entry))) (if (logbitp 0 *ppu-mask*) #x30 #x3F))))
+    (declare (type u16 a) (type u8 entry c))
+    (mem-write 16 (+ +screen+ (* 2 (+ x (* 256 line)))) (logior c (ash (ash *ppu-mask* -5) 6)) :le))
+  nil)
+
+;;; ---- a dot ---------------------------------------------------------------------------------------------
+
+(defun ppu-render-dot (line dot)
+  "the picture's work at LINE's DOT (a visible line or the pre-render one)"
+  (declare (type u16 line dot))
+  (let ((visible (< line 240)))
+    (if (not (rendering-p))
+        (when (and visible (>= dot 1) (<= dot 256)) (backdrop-pixel line (- dot 1)))
+        (progn
+          ;; the background's shifters and fetches
+          (when (or (and (>= dot 2) (<= dot 257)) (and (>= dot 322) (<= dot 337))) (bg-shift))
+          (when (and (= (logand dot 7) 1) (or (and (>= dot 9) (<= dot 257)) (= dot 329) (= dot 337))) (bg-reload))
+          (when (or (and (>= dot 1) (<= dot 256)) (and (>= dot 321) (<= dot 336))) (bg-fetch (logand dot 7)))
+          (when (= dot 256) (inc-y))
+          (when (= dot 257) (setq *v* (logior (logand *v* #x7BE0) (logand *t* #x041F))))
+          (when (and (= line 261) (>= dot 280) (<= dot 304)) (setq *v* (logior (logand *v* #x041F) (logand *t* #x7BE0))))
+          (when (or (= dot 337) (= dot 339)) (setq *nt-byte* (ppu-mem-read (logior #x2000 (logand *v* #x0FFF)))))
+          ;; the pixel, then the units' dot
+          (when (and visible (>= dot 1) (<= dot 256))
+            (put-pixel line (- dot 1)))
+          (when (and visible (>= dot 1) (<= dot 256)) (units-step))
+          ;; sprite evaluation (the visible lines), the fetches (also the pre-render line's)
+          (cond ((and visible (>= dot 1) (<= dot 64))
+                 (setq *oam-buf* #xFF)
+                 (when (= (logand dot 1) 0) (oam2-write (- (ash dot -1) 1) #xFF)))
+                ((and visible (>= dot 65) (<= dot 256)) (eval-dot line dot))
+                ((and (>= dot 257) (<= dot 320))
+                 (setq *oam-addr* 0)
+                 ;; the pre-render line fetches what secondary OAM still holds from line 239
+                 (when (= dot 257) (setq *nunits* *eval-found* *line-sprite0* *eval-sprite0*))
+                 (setq *oam-buf* (oam2 (+ (* (ash (- dot 257) -3) 4) (min 3 (logand (- dot 257) 7)))))
+                 (when (= (logand (- dot 257) 7) 7) (sprite-fetch (ash (- dot 257) -3) line)))
+                (t nil)))))
+  nil)

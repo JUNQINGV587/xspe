@@ -1,0 +1,144 @@
+;;;; mem.lisp - the NES's memory map under the 2A03, its bus cycles, the data bus, the sprite DMA.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; [NESDEV] "CPU memory map", "Open bus behavior", "DMA". The map:
+;;;;
+;;;;   $0000-$1FFF  2 KiB of RAM, mirrored every $800
+;;;;   $2000-$3FFF  the PPU's eight registers, mirrored every 8 (ppu.lisp)
+;;;;   $4000-$4013  the APU's channels (write only), $4015 its status (apu.lisp)
+;;;;   $4014        the sprite DMA's page (write only)
+;;;;   $4016-$4017  the controllers (pad.lisp); $4017's write the frame counter
+;;;;   $4018-$401F  the APU's test registers: nothing, on a retail console
+;;;;   $4020-$FFFF  the cartridge (cart.lisp)
+;;;;
+;;;; The data bus holds the last byte read or written (*BUS*): a read where
+;;;; nothing drives the lines gives it, and a register that drives only some
+;;;; lines gives it in the others ($4015's bit 5, the controllers' bits 5-7).
+;;;; $4015 is read inside the 2A03 and leaves the bus as it was.
+;;;;
+;;;; Each read or write of the CPU is one cycle, twelve master clocks, which
+;;;; move the PPU's dots and the APU around the access: five before a read and
+;;;; seven after it, seven before a write and five after (where a cycle's
+;;;; access falls between the 2C02's dots: a choice, the read's and the write's
+;;;; edges of the CPU's clock [NESDEV "CPU pin out and signal description", M2]),
+;;;; the APU's cycle at its start; at its end the CPU samples the PPU's NMI
+;;;; output, whose rising edge is its NMI [NESDEV "NMI", "CPU interrupts"]. The sprite DMA ($4014) halts the CPU at its
+;;;; next read cycle: the CPU's read repeated in a halt cycle, then in an
+;;;; alignment cycle when the next would not be a get (even) cycle, then 256
+;;;; reads of the page, each with its write to $2004: 513 or 514 cycles.
+
+(in-package :sys.nes)
+
+(declaim (type u8 *bus* *dma-pending* *dma-page* *nmi-seen*))
+(defparameter *bus* 0)                  ; the data bus
+(defparameter *dma-pending* 0)          ; 1: a sprite DMA written, waiting for a read cycle
+(defparameter *dma-page* 0)
+(defparameter *nmi-seen* 0)             ; the PPU's NMI output at the last cycle's end
+
+(defun cycle-end (after)
+  "a CPU cycle's end: AFTER master clocks, then the NMI output sampled, its rising edge the CPU's NMI"
+  (declare (type u8 after))
+  (master-step after)
+  (when (and (= *nmi-line* 1) (= *nmi-seen* 0)) (setf (m6502-nmi *cpu*) 1))
+  (setq *nmi-seen* *nmi-line*)
+  nil)
+
+(defun master-step (n)
+  "N master clocks: the PPU's dots that fall in them"
+  (declare (type u8 n))
+  (setq *master* (+ *master* n))
+  (loop while (>= *master* *ppu-next*) do
+    (ppu-dot)
+    (setq *ppu-next* (+ *ppu-next* 4)))
+  nil)
+
+(defun cycle-begin (before)
+  "a CPU cycle's start: counted, BEFORE master clocks, the APU's cycle"
+  (declare (type u8 before))
+  (setq *cycles* (wrap 64 (+ *cycles* 1)))
+  (master-step before)
+  (apu-cycle)
+  (pad-cycle (if (get-cycle-p) 0 1))
+  nil)
+
+(defun nes-read (a)
+  "a read cycle's access at A: the byte the CPU reads, which the data bus keeps, but $4015's: that register is
+   read inside the 2A03, and the bus keeps what it held [ACCURACYCOIN \"Open Bus\", error 7]"
+  (declare (type u16 a))
+  (if (= a #x4015)
+      (logior (apu-status) (logand *bus* #x20))
+      (setq *bus*
+            (cond ((< a #x2000) (mem-read 8 (+ +ram+ (logand a #x7FF))))
+                  ((< a #x4000) (ppu-read (logand a 7)))
+                  ((= a #x4016) (logior (pad-read 0) (logand *bus* #xE0)))
+                  ((= a #x4017) (logior (pad-read 1) (logand *bus* #xE0)))
+                  ((< a #x4020) *bus*)
+                  (t (cart-read a *bus*))))))
+
+(defun nes-write (a v)
+  "a write cycle's access of V at A"
+  (declare (type u16 a) (type u8 v))
+  (setq *bus* v)
+  (cond ((< a #x2000) (mem-write 8 (+ +ram+ (logand a #x7FF)) v))
+        ((< a #x4000) (ppu-write (logand a 7) v))
+        ((= a #x4014) (setq *dma-page* v *dma-pending* 1))
+        ((= a #x4016) (pad-strobe v))
+        ((< a #x4018) (apu-write a v))
+        ((< a #x4020) nil)
+        (t (cart-write a v)))
+  nil)
+
+(defun nes-peek8 (a)
+  "the byte at A with no cycle and no effect: the instruction's bytes read ahead, the run's --peek"
+  (declare (type u16 a))
+  (cond ((< a #x2000) (mem-read 8 (+ +ram+ (logand a #x7FF))))
+        ((< a #x4000) *latch*)
+        ((< a #x4020) *bus*)
+        (t (cart-read a *bus*))))
+
+(defun read-cycle (a)
+  (declare (type u16 a))
+  (cycle-begin 5)
+  (let ((v (nes-read a)))
+    (declare (type u8 v))
+    (cycle-end 7)
+    v))
+
+(defun write-cycle (a v)
+  (declare (type u16 a) (type u8 v))
+  (cycle-begin 7)
+  (nes-write a v)
+  (cycle-end 5)
+  nil)
+
+(defun oam-dma (a)
+  "the sprite DMA, the CPU halted at its read of A"
+  (declare (type u16 a))
+  (setq *dma-pending* 0)
+  (read-cycle a)                                    ; the halt
+  (when (= (logand *cycles* 1) 0) (read-cycle a))   ; the alignment: the next is a put cycle
+  (dotimes (i 256)
+    (write-cycle #x2004 (read-cycle (logior (ash *dma-page* 8) i))))
+  nil)
+
+;;; ---- the cycle functions (src/isa/m6502/bus.lisp's) ---------------------------------------------------
+
+(defun m6502-bus-read8 (a)
+  "a read cycle, after the sprite DMA when one waits"
+  (declare (type u32 a))
+  (when (= *dma-pending* 1) (oam-dma (logand a #xFFFF)))
+  (read-cycle (logand a #xFFFF)))
+
+(defun m6502-bus-write8 (a v)
+  (declare (type u32 a) (type (unsigned-byte 8) v))
+  (write-cycle (logand a #xFFFF) v))
+
+(defun m6502-bus-peek8 (a)
+  (declare (type u32 a))
+  (nes-peek8 (logand a #xFFFF)))
+
+(defun m6502-bus-idle ()
+  "an internal cycle (none on the 2A03's NMOS core)"
+  (cycle-begin 5)
+  (cycle-end 7)
+  nil)

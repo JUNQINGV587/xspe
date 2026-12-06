@@ -279,6 +279,9 @@ src/sys/jvm       the Java Virtual Machine as a machine: one class file loaded a
 src/sys/jvm/hle   its HLE: the few classes and natives of the Java SE library (System.out.println)
 src/sys/gc        the Nintendo GameCube: the Gekko's memory map behind its BATs, PI, VI, EXI, SI, the DSP's
                   interface and ARAM, AI, DI, the DOL boot, the XFB's picture; main.lisp
+src/sys/nes       the NES: the 2A03 (m6502's rp2a03) on its bus, twelve master clocks a cycle moving the 2C02's
+                  dots (registers, VBlank and the NMI, the picture dot by dot) and the APU's frame counter;
+                  NROM; main.lisp
 src/sys/gb        the Nintendo Game Boy: the SM83's bus, an M-cycle of every device per access (timer, serial,
                   OAM DMA, PPU, APU over src/dev/psg, the cartridge's MBC and clock); main.lisp
 src/sys/<other>   25 skeletons (3DO to Q35): a README each, future planning work, and a

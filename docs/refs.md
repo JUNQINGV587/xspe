@@ -1461,7 +1461,22 @@ they belong to.
   7-bit port of the C128's CPU.
 - **[NESDEV]** NESdev wiki, https://www.nesdev.org/wiki/ (the pages
   "CPU", "CPU unofficial opcodes", "CPU interrupts"). *Not pinned (a wiki;
-  read 2026-12).* The 2A03 and 2A07: the NMOS core without decimal mode.
+  read 2026-12).* The 2A03 and 2A07: the NMOS core without decimal mode. The
+  machine (src/sys/nes) reads "CPU memory map", "Cycle reference chart", "Open
+  bus behavior", "DMA", "INES", "NES 2.0", "NROM", "Mirroring", "PPU
+  registers", "PPU scrolling", "PPU frame timing", "PPU rendering", "PPU
+  sprite evaluation", "PPU OAM", "PPU power up state", "NMI", "APU", "APU
+  Frame Counter", "Standard controller", "Controller reading" and "NTSC video"
+  (the 2C02's measured signal levels, from which present.lisp works out the
+  colours); each file names the pages it used.
+- **[ACCURACYCOIN]** C. Siebert (100thCoin). *AccuracyCoin*,
+  https://github.com/100thCoin/AccuracyCoin at commit
+  `a4807f1cd4d0ef47e86a599b9acc04e5d09ab1b7` (2026-12-03), MIT: 147 tests of
+  the NES on one NROM cartridge, checked on an NTSC console (RP2A03G,
+  RP2C02G), each writing its verdict to RAM. Read for timings NESdev does not
+  pin (the frame counter's IRQ flag and its clear, OUT0's put cycle, $4015
+  read inside the 2A03, the first sprite evaluated as sprite 0); Amberlith's
+  `tools/autotests.py accuracycoin` runs it. Never committed.
 - **[W65C02S]** The Western Design Center, Inc. *W65C02S 8-bit
   Microprocessor* data sheet *(unverified: the revision is from memory)*.
   The 65C02's instructions and modes (table 5-2), its cycles and bus
