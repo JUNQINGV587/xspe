@@ -187,10 +187,11 @@
 
 ;;; permute, merge, splat
 
+;; byte vC[i][3:7] of the 32 bytes vA || vB: its bit 4 picks the register (as SPU shufb's selection reads)
 (defva vperm 43 "Vector Permute"
   (let ((a (reg vr va)) (b (reg vr vb)) (c (reg vr vc)))
-    (set-reg vr vd (vlanes-be 8 (i) (let ((k (bit-field (lane-be 8 c i) 0 5)))
-                                      (if (< k 16) (lane-be 8 a k) (lane-be 8 b (- k 16))))))))
+    (set-reg vr vd (vlanes-be 8 (i) (let ((k (lane-be 8 c i)))
+                                      (if (logbitp 4 k) (lane-be 8 b (bit-field k 0 4)) (lane-be 8 a (bit-field k 0 4))))))))
 
 (defmacro defmerge (name xo w base doc)
   `(defvx3 ,name ,xo ,doc
