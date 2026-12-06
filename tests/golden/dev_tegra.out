@@ -3,10 +3,18 @@ ok i2c normal: GO clears itself, STATUS 0
 ok i2c normal: LDO0 CFG2 POK
 ok i2c normal: no slave at 50h: no acknowledge, INT_STATUS 8
 ok i2c: INT_STATUS is write one to clear
+ok i2c: TFIFO_DATA_REQ follows the empty TX FIFO, RFIFO_DATA_REQ the empty RX FIFO
+ok i2c: FIFO_CONTROL keeps the triggers, its flushes read 0
 ok i2c packet write: PACKET_TRANSFER_STATUS, INT_STATUS
 ok i2c packet read: one RX word
 ok i2c packet read: the byte written
 ok i2c packet read: the FIFO empty
+ok i2c line: low with nothing complete
+ok i2c long read: the RX FIFO full (8 words), not yet complete
+ok i2c long read: the last 2 words after the first 8 are read, complete, the line up
+ok i2c line: down when masked
+ok max77620 rtc: WRITE_UPDATE done: UPDATE0 0, UPDATE1 UDF
+ok max77620 rtc: READ_UPDATE done: RBUDF alone, kept after a read
 ok i2c bus clear: done, status 1, CONFIG_LOAD reads 0
 ok gpio: PZ1 reads the board's pull-up
 ok gpio: a card in: PZ1 low, its edge latched, bank 6's line
@@ -107,4 +115,12 @@ tegra tsec: the Falcon is not described (no ISA, signed firmware): it halts at o
 ok tsec STARTCPU: refused, halted, the mailboxes unchanged
 tegra tsec: HLE: STARTCPU answered as a keygen firmware succeeds (MAILBOX1 B0B0B0B0h), the firmware not run (an open issue)
 ok tsec STARTCPU answered (HLE): halted, MAILBOX1 B0B0B0B0h, counted
+ok dfll: disabled: the monitor says no rate, no sample ended
+ok dfll: disabled: no output sent
+ok dfll: closed in sample 1: sample 1 ended, the old rate
+ok dfll: NEW cleared by the read
+ok dfll: sample 2 started after the change: locked, VAL = 2 x MULT
+ok dfll: closed loop: the output at MIN
+ok dfll: the output forced
+ok dfll: MONITOR_DATA is read only
 [exit 0]
