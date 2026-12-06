@@ -46,12 +46,5 @@
 (defun pad-set (digital)
   "the host pad's digital bits (src/lib/hosts.lisp's layout) onto the eight buttons"
   (declare (type u32 digital))
-  (setq *pad* (logior (if (logbitp 13 digital) 1 0)       ; circle: A
-                      (if (logbitp 14 digital) 2 0)       ; cross: B
-                      (if (logbitp 0 digital) 4 0)        ; select
-                      (if (logbitp 3 digital) 8 0)        ; start
-                      (if (logbitp 5 digital) #x10 0)     ; right
-                      (if (logbitp 7 digital) #x20 0)     ; left
-                      (if (logbitp 4 digital) #x40 0)     ; up
-                      (if (logbitp 6 digital) #x80 0)))   ; down
+  (setq *pad* (pad-map digital (circle 0) (cross 1) (select 2) (start 3) (right 4) (left 5) (up 6) (down 7)))
   (joyp-update))

@@ -145,6 +145,19 @@
 (defhost host-pad-state ((port u32)) u64
   (if (= port 0) (ash 1 32) 0))
 
+;; (pad-map DIGITAL (BUTTON BIT) ...): a machine's buttons from HOST-PAD-STATE's digital bits, each host BUTTON
+;; named as above (select l3 r3 start up right down left l2 r2 l1 r1 triangle circle cross square) going to the
+;; machine's bit BIT
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun pad-host-bit (button)
+    (or (position (string button) '("SELECT" "L3" "R3" "START" "UP" "RIGHT" "DOWN" "LEFT" "L2" "R2" "L1" "R1"
+                                    "TRIANGLE" "CIRCLE" "CROSS" "SQUARE") :test #'string=)
+        (error "pad-map: ~S is no button of the host pad" button))))
+(defmacro pad-map (digital &rest pairs)
+  (let ((d (gensym "D")))
+    `(let ((,d ,digital))
+       (logior ,@(mapcar (lambda (p) `(if (logbitp ,(pad-host-bit (first p)) ,d) ,(ash 1 (second p)) 0)) pairs)))))
+
 ;; the sticks of pad PORT: right x, right y, left x, left y, a byte each
 ;; from the top, 0..255 centred at #x80. Reference: centred.
 (defhost host-pad-axes ((port u32)) u32

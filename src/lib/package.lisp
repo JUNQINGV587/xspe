@@ -8,7 +8,7 @@
     #:fmt-ok #:fmt-e-io #:fmt-e-format #:fmt-e-nokey #:fmt-e-decrypt #:fmt-e-inflate #:fmt-e-space
     #:fmt-e-unsupported #:fmt-e-notfound #:*fmt-verbose* #:say
     #:stage-base #:stage-size #:*stage-top* #:stage-reset #:stage-alloc
-    #:cstr-len #:guest-zero #:guest-move #:le16 #:le32 #:bytes= #:put-literal #:upcase8
+    #:path-name-start #:cstr-len #:guest-zero #:guest-move #:le16 #:le32 #:bytes= #:put-literal #:upcase8
     #:bytes-equal-ci #:put-table
     ;; a machine's event slots (sched.lisp), its picture's hash and show (picture.lisp)
     #:define-event-slots #:define-picture-hash #:define-picture-show #:picture-frame-end
@@ -26,13 +26,13 @@
     #:media-color-grey #:media-color-ycbcr #:media-color-rgb
     #:host-file-open #:host-file-size #:host-file-read #:host-file-close #:host-write-bytes #:host-arg
     ;; pads and the audio sink (hosts.lisp)
-    #:host-pad-state #:host-pad-axes #:host-pointer #:host-file-dirent #:host-audio-block #:host-audio-period
+    #:host-pad-state #:pad-map #:host-pad-axes #:host-pointer #:host-file-dirent #:host-audio-block #:host-audio-period
     #:*ref-audio-blocks* #:*ref-audio-periods* #:*ref-audio-sum*
     ;; AES (aes.lisp)
     #:*aes-iv* #:aes-set-key #:aes-set-key-table #:aes-set-iv #:aes-set-iv-table #:aes-set-iv-zero
     #:aes-set-iv-sector #:aes-ecb-encrypt #:aes-ecb-decrypt #:aes-cbc-encrypt #:aes-cbc-decrypt #:aes-ctr
     ;; zlib and DEFLATE (inflate.lisp)
-    #:inflate #:adler32 #:crc32 #:zlib-inflate
+    #:inflate #:adler32 #:zlib-inflate
     ;; PNG (png.lisp)
     #:png-parse #:png-raw-size #:png-decode #:png-crc #:*png-width* #:*png-height* #:*png-depth*
     #:*png-ctype* #:*png-interlace* #:*png-idat-size* #:*png-chunks-head* #:*png-chunks* #:*png-text*

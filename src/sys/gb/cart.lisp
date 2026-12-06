@@ -257,17 +257,9 @@
                                      *cart-ram-size* (if (= mbc +mbc2+) 512
                                                          (if (= (cart-has-ram type) 1)
                                                              (cart-ram-bytes (mem-read 8 (+ +cart-rom+ #x149))) 0)))
-                               (setq *cart-name* (file-name-start name len) *cart-name-len* (- len (- (file-name-start name len) name)))
+                               (setq *cart-name* (path-name-start name len) *cart-name-len* (- len (- (path-name-start name len) name)))
                                (cart-power-on)
                                0)))))))))))
-
-(defun file-name-start (name len)
-  "where the last path component of the LEN bytes at NAME starts"
-  (declare (type u32 name len))
-  (let ((at name))
-    (declare (type u32 at))
-    (dotimes (k len) (when (= (mem-read 8 (+ name k)) 47) (setq at (+ name k 1))))
-    at))
 
 (defun cart-say ()
   "the cartridge's line: its controller, its sizes, what it carries"

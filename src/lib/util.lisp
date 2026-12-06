@@ -65,6 +65,14 @@
 
 ;;; ---- guest bytes ------------------------------------------------------------------------
 
+(defun path-name-start (path len)
+  "the guest address where the last component of the LEN-byte path at PATH starts (after its last /)"
+  (declare (type u32 path len))
+  (let ((at path))
+    (declare (type u32 at))
+    (dotimes (k len) (when (= (mem-read 8 (+ path k)) 47) (setq at (+ path k 1))))
+    at))
+
 (defun cstr-len (ea max)
   "the length of the NUL-terminated string at EA, at most MAX"
   (declare (type u32 ea max))
