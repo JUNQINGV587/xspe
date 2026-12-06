@@ -990,14 +990,105 @@
     "how many static tests STATIC-SPLIT lifts on one path (a lane pair that translates one word binds more:
      a test's operation and comparison are chosen by its fields)")
 
+  ;; ---- the assignments that can occur ----------------------------------------
+  ;; The static things are not free of each other: a decode gives its static
+  ;; leaves (an operand's type) from its fields. A pair that knows the relation
+  ;; gives it as rows, the assignments of its static atoms that can occur
+  ;; (*STATIC-ROWS*). STATIC-SPLIT then follows the rows a path reaches and
+  ;; drops a branch that no row reaches: "an integer comparison of a float
+  ;; operation" is no outcome. Without rows each atom is free (as before).
+
+  (defvar *static-atoms* nil
+    "the static things (field names, static leaves) that each of *STATIC-ROWS* gives a value of, in order")
+
+  (defvar *static-rows* nil
+    "nil (every assignment of the static atoms can occur), or a vector of the assignments of *STATIC-ATOMS*
+     that can occur, each a list of values in *STATIC-ATOMS*' order")
+
+  (defvar *static-live* nil
+    "the indexes into *STATIC-ROWS* that the path STATIC-SPLIT is on reaches")
+
+  (defvar *static-row-memo* nil
+    "an EQUAL hash table: a test -> its value on each row (STATIC-ROW-VALUES)")
+
+  (defun static-mentions-p (form x)
+    "does FORM hold X (a symbol, or a form compared with EQUAL) out of a quote?"
+    (cond ((equal form x) t)
+          ((atom form) nil)
+          ((eq (car form) 'quote) nil)
+          (t (some (lambda (y) (static-mentions-p y x)) form))))
+
+  (defun static-test-atoms (x)
+    "the static atoms (field names, static leaves) that the static tests of X (an IF's test, a comparison)
+     read"
+    (let ((out nil))
+      (labels ((atoms (test)
+                 (dolist (f *field-widths*) (when (static-mentions-p test (car f)) (pushnew (car f) out)))
+                 (dolist (l *static-leaves*) (when (static-mentions-p test l) (pushnew l out :test #'equal))))
+               (walk (y)
+                 (cond ((atom y) nil)
+                       ((eq (car y) 'quote) nil)
+                       (t (when (and (eq (car y) 'if) (cdr y) (static-p (second y))) (atoms (second y)))
+                          (when (and (member (car y) '(< <= > >= = /=)) (static-p y)) (atoms y))
+                          (mapc #'walk (cdr y))))))
+        (walk x))
+      (nreverse out)))
+
+  (defun static-row-values (test)
+    "TEST's value on each of *STATIC-ROWS* (a vector of t and nil), or nil when TEST reads a static thing
+     the rows do not give"
+    (multiple-value-bind (v found) (gethash test *static-row-memo*)
+      (if found
+          v
+          (setf (gethash test *static-row-memo*)
+                (let* ((named (remove-if-not (lambda (a) (static-mentions-p test a)) *static-atoms*))
+                       (vars (loop for k from 0 below (length named) collect (intern (format nil "STATIC-ROW-~D" k) :isel)))
+                       (form (sublis (mapcar #'cons named vars) test :test #'equal))
+                       (pos (mapcar (lambda (a) (position a *static-atoms* :test #'equal)) named)))
+                  (when (and (not (mentions-p form (mapcar #'car *field-widths*)))
+                             (notany (lambda (l) (static-mentions-p form l)) *static-leaves*))
+                    (let ((memo (make-hash-table :test 'equal))
+                          (out (make-array (length *static-rows*))))
+                      (dotimes (r (length *static-rows*) out)
+                        (let ((key (mapcar (lambda (p) (nth p (aref *static-rows* r))) pos)))
+                          (setf (aref out r)
+                                (multiple-value-bind (b hit) (gethash key memo)
+                                  (if hit
+                                      b
+                                      (setf (gethash key memo)
+                                            (and (eval `(let ,(mapcar #'list vars key)
+                                                          (declare (ignorable ,@vars))
+                                                          ,form))
+                                                 t)))))))))))))))
+
+  (defmacro with-static-rows ((atoms rows) &body body)
+    "BODY with ROWS (a list of the assignments of ATOMS that can occur, or nil: any) as STATIC-SPLIT's"
+    (let ((r (gensym)))
+      `(let* ((,r ,rows)
+              (*static-atoms* (and ,r ,atoms))
+              (*static-rows* (and ,r (coerce ,r 'vector)))
+              (*static-live* (and ,r (loop for k from 0 below (length ,r) collect k)))
+              (*static-row-memo* (and ,r (make-hash-table :test 'equal))))
+         ,@body)))
+
   (defun static-split (x &optional (depth 0))
-    "X as a tree of (if static-test a b) whose leaves test no static thing"
-    (let* ((x (static-fold x)) (test (and (< depth *static-split-depth*) (static-test-of x))))
-      (if test
-          (list 'if test
-                (static-split (static-assume x test t) (1+ depth))
-                (static-split (static-assume x test nil) (1+ depth)))
-          x))))
+    "X as a tree of (if static-test a b) whose leaves test no static thing; with *STATIC-ROWS*, a branch
+     no row on the path reaches is dropped (its test is then no choice)"
+    (let* ((x (static-fold x)) (test (and (< depth *static-split-depth*) (static-test-of x)))
+           (vals (and test *static-rows* (static-row-values test))))
+      (cond ((null test) x)
+            ((null vals)
+             (list 'if test
+                   (static-split (static-assume x test t) (1+ depth))
+                   (static-split (static-assume x test nil) (1+ depth))))
+            (t
+             (let ((yes (remove-if-not (lambda (r) (aref vals r)) *static-live*))
+                   (no (remove-if (lambda (r) (aref vals r)) *static-live*)))
+               (cond ((null yes) (let ((*static-live* no)) (static-split (static-assume x test nil) depth)))
+                     ((null no) (let ((*static-live* yes)) (static-split (static-assume x test t) depth)))
+                     (t (list 'if test
+                              (let ((*static-live* yes)) (static-split (static-assume x test t) (1+ depth)))
+                              (let ((*static-live* no)) (static-split (static-assume x test nil) (1+ depth)))))))))))
 
 ;;; ---- the rewrites --------------------------------------------------------------
 

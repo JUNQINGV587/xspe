@@ -98,7 +98,15 @@ too: a choice with no plan is refused with its name. So VMOVC's comparison
 are the plan's choices, not hand cases. VTST writes a predicate:
 `(usse-pred-write n c v)`, lane C of a 0 or 1 lane map. VTST's and
 VTSTMSK's dot product and derivatives read other lanes: they have no plan,
-and the translator refuses them. A rotate is described as two shifts
+and the translator refuses them. The decoded types are not free of the
+fields: the decode gives them from the fields (a test's sources are floats
+for ALU select 0 only). `usse-static-rows` (guest-usse.lisp) runs the
+decode at build time on the words of every value of the fields the tests
+read, and of the fields a type they read depends on, and gives the
+assignments that occur; `static-split` drops each outcome no assignment
+reaches (the maintainer chose (a3)). VTST and VTSTMSK: 140 outcomes, 138
+with a plan (the other two are the refused encodings and the tests across
+the lanes), where they were 322 (242). A rotate is described as two shifts
 whose right one is by `(32 - n) mod 32`, which needs no select at 0;
 VBW-ROL16 (the partial bit set) is an instruction of its own, so that each
 body is one lane map. The shifts match the SPIR-V shifts through the

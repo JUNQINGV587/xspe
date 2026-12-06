@@ -72,9 +72,91 @@
   (defun usse-insn-fields (insn)
     (mapcar (lambda (f) (cons (first f) (third f))) (insn-fields insn)))
 
+  ;; The decoded types are not free: the decode gives them from the fields (VTST's sources are floats for
+  ;; ALU select 0 only). The relation comes from the decode itself, run at build time (the maintainer
+  ;; chose (a3)): the rows of LANE-TILINGS' STATIC-OF. Enumerated are the fields the tests read and the
+  ;; fields a type they read depends on (a field whose change changes the type, as USSE-ENCODE finds a
+  ;; goal's fields); the other fields take the values of a few base words the decode accepts. A word the
+  ;; decode refuses is no row: the translator refuses it before its plan.
+  (defparameter *usse-row-bits* 14 "at most this many bits of fields enumerated, else no rows (any assignment)")
+  (defparameter *usse-row-bases* 4 "how many base words")
+
+  (defun usse-row-word (base fields n)
+    "BASE with the values N gives FIELDS (the first field in the low bits)"
+    (let ((w base))
+      (dolist (f fields w)
+        (setq w (dpb (ldb (byte (third f) 0) n) (byte (third f) (second f)) w)
+              n (ash n (- (third f)))))))
+
+  (defun usse-row-decode (w)
+    "the decoded types of word W, or nil when the decode refuses it"
+    (let ((o (isa.usse::usse-enc-decode w)))
+      (and (= (isa.usse:usse-exc isa.usse::*usse-enc-cpu*) 0) (copy-seq (isa.usse:uo-type o)))))
+
+  (defun usse-row-bases (insn fields)
+    "up to *USSE-ROW-BASES* words of INSN (each with values of FIELDS the decode accepts), the others' fields
+     from a fixed pseudo-random sequence"
+    (let ((all (isa.usse::usse-enc-fields insn)) (seed 7) (out nil)
+          (bits (reduce #'+ (mapcar #'third fields))))
+      (flet ((rnd64 () (let ((r 0))
+                         (dotimes (i 3 (ldb (byte 64 0) r))
+                           (setq seed (mod (+ (* seed 1103515245) 12345) 2147483648) r (logior (ash r 31) seed))))))
+        (dotimes (k 64 (nreverse out))
+          (let ((w (insn-match insn)) (r (case k (0 0) (1 (ldb (byte 64 0) -1)) (t (rnd64)))))
+            (dolist (f all) (setq w (dpb (ldb (byte (third f) (second f)) r) (byte (third f) (second f)) w)))
+            (dotimes (i 16)
+              (let ((v (usse-row-word w fields (if (< i 2) (* i (1- (ash 1 bits))) (ldb (byte bits 0) (rnd64))))))
+                (when (usse-row-decode v) (push v out) (return))))
+            (when (>= (length out) *usse-row-bases*) (return (nreverse out))))))))
+
+  (defun usse-static-rows (insn atoms)
+    "-> the values of ATOMS (INSN's field names, *USSE-STATIC-LEAVES*) that the decode of INSN's words
+     gives, a list of rows (lists in ATOMS' order), or nil (too many fields: any assignment)"
+    (let* ((all (isa.usse::usse-enc-fields insn))
+           (named (mapcar (lambda (a) (find a all :key #'first)) (remove-if-not #'symbolp atoms)))
+           (slots (loop for a in atoms unless (symbolp a) collect (position a *usse-static-leaves* :test #'equal)))
+           (rows nil))
+      (unless (member nil named)
+        (let* ((bases (usse-row-bases insn named))
+               (nbits (reduce #'+ (mapcar #'third named)))
+               ;; words to find the dependencies from: each base with values of the named fields it accepts
+               (probes (let ((seed 11) (out nil))
+                         (dolist (b bases out)
+                           (dotimes (i 64)
+                             (setq seed (mod (+ (* seed 1103515245) 12345) 2147483648))
+                             (let ((w (usse-row-word b named (ldb (byte nbits 0) (logxor seed (ash seed -16))))))
+                               (when (usse-row-decode w) (pushnew w out)))))))
+               ;; the fields a type read depends on: those whose change changes it in a probe
+               (deps (remove-if-not
+                      (lambda (f)
+                        (and (not (member f named))
+                             (some (lambda (w)
+                                     (let ((ty (usse-row-decode w)))
+                                       (some (lambda (v)
+                                               (let ((ty2 (usse-row-decode (dpb v (byte (third f) (second f)) w))))
+                                                 (and ty ty2 (notevery (lambda (k) (eql (aref ty k) (aref ty2 k))) slots))))
+                                             (list (logxor (ldb (byte (third f) (second f)) w) 1)
+                                                   (logxor (ldb (byte (third f) (second f)) w) (1- (ash 1 (third f))))))))
+                                   probes)))
+                      all))
+               (fields (append named deps))
+               (bits (reduce #'+ (mapcar #'third fields))))
+          (when (and bases (<= bits *usse-row-bits*))
+            (dolist (base bases)
+              (dotimes (n (ash 1 bits))
+                (let* ((w (usse-row-word base fields n)) (ty (usse-row-decode w)))
+                  (when ty
+                    (pushnew (mapcar (lambda (a)
+                                       (if (symbolp a)
+                                           (let ((f (find a all :key #'first))) (ldb (byte (third f) (second f)) w))
+                                           (aref ty (position a *usse-static-leaves* :test #'equal))))
+                                     atoms)
+                             rows :test #'equal))))))))
+      (nreverse rows)))
+
   (defun usse-static-of (insn)
-    "-> INSN's fields and the static leaves (LANE-TILINGS' STATIC-OF)"
-    (values (usse-insn-fields insn) *usse-static-leaves*))
+    "-> INSN's fields, the static leaves and the rows of the atoms (LANE-TILINGS' STATIC-OF)"
+    (values (usse-insn-fields insn) *usse-static-leaves* (lambda (atoms) (usse-static-rows insn atoms))))
 
   (defun usse-write-path (body)
     "-> the write form of BODY and the static tests on the way to it (each true there), the variables of

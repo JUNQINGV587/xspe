@@ -112,7 +112,9 @@
      gives with HOST's (a table) tiles as a result of lane KIND, its leaves
      the lane variables; nothing for an instruction LANE-MAP gives none.
      STATIC-OF (insn -> its fields ((name . width) ...) and its static
-     leaves, *STATIC-LEAVES*): the pair translates one word at a time, so
+     leaves, *STATIC-LEAVES*, and optionally a function of the static atoms
+     the body's tests read -> the assignments of them that can occur, or nil:
+     WITH-STATIC-ROWS): the pair translates one word at a time, so
      a test on them is a choice made then (*STATIC-P*, a :static plan), and
      LANE-MAP may give a fourth value, the static tests under which the
      body writes its lanes (each a :static choice around the plan, the
@@ -123,7 +125,7 @@
       (with-isel-host (host)
         (let ((*alternatives* nil) (*uwidth-leaf* nil))
           (dolist (insn insns (nreverse out))
-            (multiple-value-bind (fields leaves) (and static-of (funcall static-of insn))
+            (multiple-value-bind (fields leaves rows-of) (and static-of (funcall static-of insn))
               (let ((*field-widths* (if static-of fields *field-widths*))
                     (*static-leaves* (if static-of leaves *static-leaves*))
                     (*static-p* (if static-of #'static-p *static-p*)))
@@ -131,7 +133,12 @@
                   (when params
                     ;; the static tests lifted to the top, where the cover makes them choices
                     (let ((expr (explicit-conditions
-                                 (if static-of (let ((*static-split-depth* 40)) (static-split (if-forms body))) body)))
+                                 (if static-of
+                                     (let* ((*static-split-depth* 40) (body (if-forms body))
+                                            (atoms (and rows-of (static-test-atoms body))))
+                                       (with-static-rows (atoms (and atoms (funcall rows-of atoms)))
+                                         (static-split body)))
+                                     body)))
                           (memo (make-hash-table :test 'equal)))
                       (multiple-value-bind (cost plan)
                           (cover expr kind params memo)

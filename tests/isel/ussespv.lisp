@@ -40,8 +40,9 @@
 
 (print-ussespv-plans)
 
-;; each covering on samples: the lane variables, and for one with static choices the word's fields and the
-;; decoded types at random (a choice with no plan, or a path that writes nothing, skipped)
+;; each covering on samples: the lane variables, and for one with static choices the word's fields at random
+;; and the types its decode gives (a word the decode refuses, a choice with no plan, or a path that writes
+;; nothing, skipped)
 (let ((plans 0) (checked 0) (skipped 0) (failed nil))
   (dolist (p (ussespv-plans))
     (when (third p)
@@ -51,17 +52,25 @@
              (inexact (labels ((g (x) (and (consp x) (or (and (eq (car x) :op) (consp (second x))) (some #'g x))))) (g plan))))
         (multiple-value-bind (params body) (usse-lane-map-static insn)
           (let ((body (sublis *leaf-vars* body :test #'equal)) (plan (sublis *leaf-vars* plan :test #'equal)))
-            (dotimes (s (if static 600 60))
+            (dotimes (s (if static 1000 60))
               (let* ((vals (loop for i below (length params)
                                  collect (sample (if (< s 14) (mod (+ s (* 5 i)) 14) (+ 14 s))
                                                  (if (and static (oddp (floor s 2))) (if (eq kind :f32) :u32 :f32) kind))))
+                     (fields (and static (mapcar (lambda (f) (list (first f) (rnd (third f)))) (insn-fields insn))))
+                     ;; the decoded types: the decode's of the word these fields make (nil: it refuses it)
+                     (o (and static (isa.usse::usse-enc-decode
+                                     (apply #'isa-encode 'isa.usse::usse (first p)
+                                            (loop for (f v) in fields
+                                                  append (list (intern (symbol-name f) :keyword) v))))))
+                     (refused (and static (/= (isa.usse:usse-exc isa.usse::*usse-enc-cpu*) 0)))
                      (word (if static
-                               (append (mapcar (lambda (f) (list (first f) (rnd (third f)))) (insn-fields insn))
-                                       (mapcar (lambda (l) (list (cdr l) (mod (rnd 4) 9))) *leaf-vars*)
+                               (append fields
+                                       (loop for l in *leaf-vars* for k from 0
+                                             collect (list (cdr l) (aref (isa.usse:uo-type o) k)))
                                        (list (list 'isa.usse::cpu nil)))
                                nil))
                      (bindings (append (mapcar #'list params vals) word))
-                     (got (ussespv-plan-value plan bindings)))
+                     (got (if refused :none (ussespv-plan-value plan bindings))))
                 (if (eq got :none)
                     (incf skipped)
                     (let ((want (eval `(let ,bindings (declare (ignorable ,@(mapcar #'first bindings))) ,body))))

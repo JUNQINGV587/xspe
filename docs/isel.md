@@ -265,7 +265,12 @@ lifts every static test of an expression to its top, as a tree of choices,
 simplifying each branch under the test's outcome (a field's bit compared
 with something else counts: bc's BO bits pick one of its shapes);
 `cover` makes such a choice a plan node `(:static test a b)` that the
-emitter decides, and a branch with no cover (nil) a guard.
+emitter decides, and a branch with no cover (nil) a guard. The static
+things need not be free of each other: a pair whose decode gives static
+leaves from the fields (a lane pair's decoded operand types) gives the
+assignments that can occur as rows (`with-static-rows`, LANE-TILINGS'
+STATIC-OF); `static-split` then keeps the rows each path reaches and drops
+a branch no row reaches, so no outcome is planned that no word has.
 
 **The x86 host layer** (`x86.lisp`) makes the tiles: one per form (its
 memory variant too), and flag pairs `(:cc producer consumer)`: a form that
