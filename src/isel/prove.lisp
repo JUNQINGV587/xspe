@@ -671,7 +671,7 @@
          (let ((a (blast (first args) env nil)))
            (bv-mux (svref a (1- (length a))) (bv-neg a nil) a need)))
         ;; memory: a function from addresses to bytes (flat, wide, or declared local space)
-        ((and name (or (string= name "MEM-READ") (string= name "X86-MEM")))
+        ((and name (or (string= name "MEM-READ") (string= name "LE-MEM")))
          (let ((n (const-int (first args) nil)))
            (unless n (unprovable "a variable access width" x))
            (mem-value n (bv-low (blast (second args) env 32) 32)
@@ -703,7 +703,7 @@
          (when *prove-run* (throw 'prove-run "an undefined value"))
          (bv-input (or (const-int (first args) nil) 64)))
         ((and (macro-function op)
-              (not (member name '("MEM-WRITE" "X86-STORE" "WMEM-WRITE" "SMEM-WRITE" "X86-SSTORE") :test #'string=)))
+              (not (member name '("MEM-WRITE" "LE-STORE" "WMEM-WRITE" "SMEM-WRITE" "X86-SSTORE") :test #'string=)))
          (blast (macroexpand-1 x) env need))
         (t (unprovable "an operation the prover does not know" op)))))
 
@@ -834,7 +834,7 @@
         ((member (car x) '(let let*))
          (multiple-value-bind (new names) (blast-bindings (car x) (second x) env)
            (let ((*fexact-bindings* names)) (blast-store (car (last (cddr x))) new))))
-        ((or (string= name "MEM-WRITE") (string= name "X86-STORE"))
+        ((or (string= name "MEM-WRITE") (string= name "LE-STORE"))
          (let* ((n (const-int (second x) nil)) (k (floor n 8)) (be (string= name "MEM-WRITE"))
                 (a (bv-low (blast (third x) env 32) 32)) (v (blast (fourth x) env n)))
            (values

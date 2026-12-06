@@ -23,7 +23,7 @@
       bswap rotl rotr clz ctz popcnt integer-length logcount
       b2i carry-out add-overflow if min max abs
       = /= < > <= >= zerop plusp minusp logbitp logtest
-      not null and or mem-read x86-mem bit-at byte the progn))
+      not null and or mem-read le-mem bit-at byte the progn))
 
   (defun poly-subst-raw (x raw-env)
     "Substitute LET-bound variables in X using RAW-ENV so opaque atoms match
@@ -74,7 +74,7 @@
             (every (lambda (f) (poly-total-p f (1+ depth))) (cddr x))))
       ((or (member (car x) *poly-total-ops*)
            (let ((nm (symbol-name (car x))))
-             (or (string= nm "MEM-READ") (string= nm "X86-MEM")
+             (or (string= nm "MEM-READ") (string= nm "LE-MEM")
                  (and (> (length nm) 13) (string= (subseq nm 0 13) "HOST-MEM-READ")))))
        (every (lambda (y) (poly-total-p y (1+ depth))) (cdr x)))
       (t nil)))

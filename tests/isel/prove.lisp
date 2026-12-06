@@ -54,11 +54,11 @@
 (show "a load is a function of its address"
       (prove-same '(mem-read 32 (+ (:reg a) 4)) '(mem-read 32 (+ 4 (:reg a)))))
 (show "big-endian = byte-swapped little-endian"
-      (prove-same '(mem-read 32 (:reg a)) '(bswap 32 (x86-mem 32 (wrap 32 (:reg a))))))
+      (prove-same '(mem-read 32 (:reg a)) '(bswap 32 (le-mem 32 (wrap 32 (:reg a))))))
 (show "two loads at different addresses (false)"
       (prove-same '(mem-read 8 (:reg a)) '(mem-read 8 (+ (:reg a) 1))))
 (show "a store, either byte order"
-      (prove-store-same '(mem-write 32 (:reg a) (:reg b)) '(x86-store 32 (wrap 32 (:reg a)) (bswap 32 (:reg b)))))
+      (prove-store-same '(mem-write 32 (:reg a) (:reg b)) '(le-store 32 (wrap 32 (:reg a)) (bswap 32 (:reg b)))))
 (show "under an assumption: x << k = x * 2^k for k < 8"
       (prove-same '(wrap 64 (ash (:reg a) k)) '(wrap 64 (* (:reg a) (ash 1 k))) :fields '((k . 3))))
 ;; a count that is the negation of a value never negative shifts down only, so an exact

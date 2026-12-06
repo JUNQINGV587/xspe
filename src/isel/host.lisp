@@ -25,25 +25,25 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(fpr-file-name fpr-place-p tree-has reads-other-state-p width-normal width-tidy insn-result insn-tile insn-tiles
-            insn-leaf-p insn-tile-cost insn-operand-value insn-host x86-mem x86-store narrow-masks))
+            insn-leaf-p insn-tile-cost insn-operand-value insn-host le-mem le-store narrow-masks))
 
   ;; ---- an x86 host's accesses to guest memory ------------------------------------
   ;; x86-64 (x86.lisp) and IA-32 (i386.lisp) read and write guest memory the
   ;; same way: little-endian, at membase + the 32-bit offset the core's host
-  ;; map gives (src/core/mem.lisp, HOST-EA). (x86-mem w a) is the w-bit
-  ;; little-endian value at offset A, (x86-store w a v) writes one; the
+  ;; map gives (src/core/mem.lisp, HOST-EA). (le-mem w a) is the w-bit
+  ;; little-endian value at offset A, (le-store w a v) writes one; the
   ;; prover, the e-graph and the synthesis know them by these names. The
   ;; host's memory read is an N-bit value (UWIDTH).
 
-  (pushnew 'x86-mem *sized-forms*)
+  (pushnew 'le-mem *sized-forms*)
 
-  (defun x86-mem (w a)
+  (defun le-mem (w a)
     "the W-bit little-endian value at guest address A (verification)"
     (let ((v 0))
       (dotimes (i (floor w 8) v)
         (setq v (logior v (ash (mem-read 8 (+ a i)) (* 8 i)))))))
 
-  (defun x86-store (w a v)
+  (defun le-store (w a v)
     "write V's low W bits little-endian at guest address A (verification)"
     (dotimes (i (floor w 8) nil)
       (mem-write 8 (+ a i) (ldb (byte 8 (* 8 i)) v))))

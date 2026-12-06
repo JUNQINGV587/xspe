@@ -7,7 +7,7 @@
 ;;;;
 ;;;;   :op       the form's name; (:mem name) its memory variant (the r/m is
 ;;;;             [membase + addr], ADDR an extra operand: a load reads
-;;;;             (x86-mem w addr), a store is the effect (x86-store w addr v));
+;;;;             (le-mem w addr), a store is the effect (le-store w addr v));
 ;;;;             (:cc producer consumer) a flags pair: a form that only sets
 ;;;;             flags (CMP, TEST, BT) then SETcc (and MOVZX r32, r/m8) or
 ;;;;             CMOVcc, whose condition is read as the comparison of the
@@ -57,8 +57,8 @@
   ;; ---- guest memory as the host sees it ----------------------------------------
   ;; The unix resolute maps the guest's 4 GiB effective address space flat,
   ;; at membase (docs/rec.md): guest address a is host address membase +
-  ;; (wrap 32 a), and the host is little-endian: (x86-mem w a) and
-  ;; (x86-store w a v), host.lisp's, which IA-32 shares. A declared
+  ;; (wrap 32 a), and the host is little-endian: (le-mem w a) and
+  ;; (le-store w a v), host.lisp's, which IA-32 shares. A declared
   ;; secondary space (DEFMEM :space, e.g. A64's 39-bit wide space or the
   ;; SPU's 18-bit local store) uses (x86-smem w a space) and (x86-sstore w
   ;; a v space). An x86 form's memory operand is [membase + a], the address
@@ -102,8 +102,8 @@
 
   (defun x86-tile-variant (f mem)
     "the tile of form F, its operand MEM (or nil) being memory: a load (MEM
-     read: its value is (x86-mem w addr)) or a store (MEM the destination:
-     the tile's result is the effect (x86-store w addr value)); the address
+     read: its value is (le-mem w addr)) or a store (MEM the destination:
+     the tile's result is the effect (le-store w addr value)); the address
      is the extra operand ADDR"
     (let* ((ops (isa.x86:x86f-operands f))
            (outs (remove-if-not (lambda (o) (member (fifth o) '(:w :rw))) ops))
@@ -127,7 +127,7 @@
                      (append
                       (mapcar (lambda (o)
                                 (cons (first o)
-                                      (if (and (eq o mem) (not store)) `(x86-mem ,(x86-mem-width o) addr) (first o))))
+                                      (if (and (eq o mem) (not store)) `(le-mem ,(x86-mem-width o) addr) (first o))))
                               ops)
                       ;; the memory operand's address (LEA's EffectiveAddress, <name>-EA) is ADDR
                       (and mem (list (cons (isa.x86::x86-ea-name mem) 'addr)))))
@@ -156,7 +156,7 @@
                                              (t nil))))))
                 (setq e (cond (store
                                (let ((width (x86-mem-width mem)))
-                                 `(x86-store ,width addr ,(simp `(wrap ,width ,e)))))
+                                 `(le-store ,width addr ,(simp `(wrap ,width ,e)))))
                               ((eq dkind :v128) (simp `(wrap 128 ,e)))
                               (t (simp `(wrap 64 ,e)))))
                 (setq e (simp (strip-operand-wraps e (mapcar #'first ops))))))
@@ -176,17 +176,17 @@
                        (and (eq dkind :v128) (not mem) (list :lanes (x86-form-lanes f)))))))))))
 
   (defun x86-smem-body (e)
-    "E with (x86-mem w addr) -> (x86-smem w addr space) and (x86-store w addr v) -> (x86-sstore w addr v space)"
+    "E with (le-mem w addr) -> (x86-smem w addr space) and (le-store w addr v) -> (x86-sstore w addr v space)"
     (cond ((atom e) e)
           ((eq (car e) 'quote) e)
-          ((eq (car e) 'x86-mem) (list 'x86-smem (second e) (x86-smem-body (third e)) 'space))
-          ((eq (car e) 'x86-store)
+          ((eq (car e) 'le-mem) (list 'x86-smem (second e) (x86-smem-body (third e)) 'space))
+          ((eq (car e) 'le-store)
            (list 'x86-sstore (second e) (x86-smem-body (third e)) (x86-smem-body (fourth e)) 'space))
           (t (cons (car e) (mapcar #'x86-smem-body (cdr e))))))
 
   (defun x86-smem-tile (mem-tile)
     "the secondary-space counterpart (:smem name) of a flat memory tile (:mem name)"
-    (when (and mem-tile (mentions-p (getf mem-tile :body) '(x86-mem x86-store)))
+    (when (and mem-tile (mentions-p (getf mem-tile :body) '(le-mem le-store)))
       (list :op (list :smem (second (getf mem-tile :op)))
             :rkind (getf mem-tile :rkind)
             :params (append (getf mem-tile :params) '(space))
@@ -1256,5 +1256,5 @@
     :alternatives x86-scalar-alternatives
     :plan-cost x86-plan-cost :share-saving x86-share-saving :leaf-cost x86-leaf-cost :unify-hook x86-unify-hook :bind-target x86-bind-target
     :operand x86-operand-value :lane-cover x86-vec-lane-cover
-    :memory (:order :le :read x86-mem :write x86-store :address-width 32 :space-read x86-smem :space-write x86-sstore)
+    :memory (:order :le :read le-mem :write le-store :address-width 32 :space-read x86-smem :space-write x86-sstore)
     :emitter (:rec "GEN-EMITTER")))

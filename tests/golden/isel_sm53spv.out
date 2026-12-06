@@ -4,10 +4,10 @@ OpShiftRightArithmetic :u32 (:u32 :u32): (IF (>= ISA.SPIRV::SHIFT 32) (UNDEFINED
 OpSLessThan :bool (:u32 :u32): (B2I (< (SEXT 32 ISA.SPIRV::A) (SEXT 32 ISA.SPIRV::B)))
 OpSelect :u32 (:bool :u32 :u32): (IF (= CONDITION 1) ISA.SPIRV::OBJECT1 ISA.SPIRV::OBJECT2)
 OpLogicalNotEqual :bool (:bool :bool): (B2I (/= ISA.SPIRV::A ISA.SPIRV::B))
-window OpLoad :u32: (X86-MEM 32 (LOGAND (WRAP 32 ADDR) 4294967292))
-  from (X86-MEM 32 (WRAP 32 (+ 0 (* (SEXT 32 (IF (>= 2 32) (UNDEFINED 32) (ASH ADDR (- 2)))) 4))))
-window OpStore :effect: (X86-STORE 32 (LOGAND (WRAP 32 ADDR) 4294967292) (WRAP 32 VALUE))
-  from (X86-STORE 32 (WRAP 32 (+ 0 (* (SEXT 32 (IF (>= 2 32) (UNDEFINED 32) (ASH ADDR (- 2)))) 4))) VALUE)
+window OpLoad :u32: (LE-MEM 32 (LOGAND (WRAP 32 ADDR) 4294967292))
+  from (LE-MEM 32 (WRAP 32 (+ 0 (* (SEXT 32 (IF (>= 2 32) (UNDEFINED 32) (ASH ADDR (- 2)))) 4))))
+window OpStore :effect: (LE-STORE 32 (LOGAND (WRAP 32 ADDR) 4294967292) (WRAP 32 VALUE))
+  from (LE-STORE 32 (WRAP 32 (+ 0 (* (SEXT 32 (IF (>= 2 32) (UNDEFINED 32) (ASH ADDR (- 2)))) 4))) VALUE)
 the load's body is its composed meaning: proved
 the store's: proved
 a load at the byte address, not its word (false): refuted

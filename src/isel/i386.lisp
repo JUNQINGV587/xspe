@@ -16,7 +16,7 @@
 ;;;;    keeps the matcher's name, :i64 (tile.lisp: "a GPR");
 ;;;;  - a shift by CL names its count register: the tile's :fixed is ((param
 ;;;;    . register number)), the register the emitter must put it in (1, ECX);
-;;;;  - memory: little-endian, (x86-mem w off) and (x86-store w off v) at
+;;;;  - memory: little-endian, (le-mem w off) and (le-store w off v) at
 ;;;;    membase + off (host.lisp), where OFF is the 32-bit offset of the
 ;;;;    core's host map (src/core/mem.lisp, HOST-EA). The map is in the
 ;;;;    guest's semantics already: a build with (:xor k) reads (mem-read n
@@ -76,7 +76,7 @@
                      (append
                       (mapcar (lambda (o)
                                 (cons (first o)
-                                      (if (and (eq o mem) (not store)) `(x86-mem ,(x86-mem-width o) addr) (first o))))
+                                      (if (and (eq o mem) (not store)) `(le-mem ,(x86-mem-width o) addr) (first o))))
                               ops)
                       (and mem (list (cons (isa.x86::x86-ea-name mem) 'addr)))))
           (let ((e (second (assoc (first dest) env))))
@@ -96,7 +96,7 @@
                                        (and o (eq (third o) 'isa.x86::gpr) 32)))))
                 (setq e (if store
                             (let ((width (x86-mem-width mem)))
-                              `(x86-store ,width addr ,(simp `(wrap ,width ,e))))
+                              `(le-store ,width addr ,(simp `(wrap ,width ,e))))
                             (simp `(wrap 32 ,e))))
                 (setq e (simp (narrow-masks (strip-operand-wraps e (mapcar #'first ops)))))))
             (when (and e (not (eq e :unknown)) (not (mentions-p e '(:unknown)))
@@ -293,4 +293,4 @@
   (define-isel-host :i386
     :tiles i386-tiles :leaf-p i386-leaf-p :cost i386-cost :leaf-cost i386-leaf-cost
     :unify-hook x86-unify-hook :bind-target i386-bind-target :operand i386-operand-value
-    :memory (:order :le :read x86-mem :write x86-store :address-width 32)))
+    :memory (:order :le :read le-mem :write le-store :address-width 32)))

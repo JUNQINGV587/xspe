@@ -208,7 +208,7 @@
                        ((and (symbolp x) (assoc x (eg-fields g))) (cdr (assoc x (eg-fields g))))
                        (*uwidth-leaf* (funcall *uwidth-leaf* x))
                        (t nil))))
-              ((and (member (symbol-name op) '("WRAP" "BSWAP" "MEM-READ" "X86-MEM" "CLZ" "POPCNT") :test #'string=)
+              ((and (member (symbol-name op) '("WRAP" "BSWAP" "MEM-READ" "LE-MEM" "CLZ" "POPCNT") :test #'string=)
                     (k (first args)) (>= (k (first args)) 0))
                (let ((n (k (first args))))
                  (if (member (symbol-name op) '("CLZ" "POPCNT") :test #'string=) (integer-length n) n)))

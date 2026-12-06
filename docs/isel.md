@@ -240,12 +240,12 @@ MOVDIRI) are never selected: the semantics do not model ordering.
 **Memory.** The unix resolute maps guest memory flat at a base (`r9` in
 recompiled code, [rec.md](rec.md)), and the host is little-endian, so a guest
 access of n bits at `a` is the host's at `[base + (wrap 32 a)]`, byte-swapped:
-`guest-memory-model` writes `(mem-read 32 a)` as `(bswap 32 (x86-mem 32 (wrap
-32 a)))` and `(mem-write ...)` as `(x86-store ...)`. Each form whose r/m may be
-memory also gives a memory tile: a load (the operand's value is `(x86-mem w
-addr)`) or a store (the tile's result is the effect `(x86-store w addr v)`),
+`guest-memory-model` writes `(mem-read 32 a)` as `(bswap 32 (le-mem 32 (wrap
+32 a)))` and `(mem-write ...)` as `(le-store ...)`. Each form whose r/m may be
+memory also gives a memory tile: a load (the operand's value is `(le-mem w
+addr)`) or a store (the tile's result is the effect `(le-store w addr v)`),
 the address a register operand holding a 32-bit value. The SDM's MOVBE reads
-as `(bswap 32 (x86-mem 32 addr))`, so lwz is ADD r32 (the address) and MOVBE.
+as `(bswap 32 (le-mem 32 addr))`, so lwz is ADD r32 (the address) and MOVBE.
 
 **Variants and writes.** An instruction is covered under its base assumptions
 (`rc = oe = 0`, register fields nonzero and distinct) and under each with one

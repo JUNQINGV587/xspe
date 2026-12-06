@@ -734,7 +734,7 @@ Its guest side gives the expression to cover: `ppu-result` and
 that write one register, or memory and nothing else. When the guest and host
 memory layouts differ it also rewrites guest memory accesses into the
 host's terms (`guest-memory-model` in `ppcx86.lisp`: a big-endian guest
-read is `(bswap n (x86-mem n (wrap 32 a)))`). It computes guards
+read is `(bswap n (le-mem n (wrap 32 a)))`). It computes guards
 (`guest-guards`), and it prints and verifies the coverings.
 
 **Verify every covering** on random inputs: `verify-plans` (`src/isel/verify.lisp`;

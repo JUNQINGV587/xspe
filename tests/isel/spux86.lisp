@@ -23,7 +23,7 @@
 (show "a quadword load at any address (false)"
       (prove-same '(smem-read 128 (wrap 18 (:reg a)) 18) '(x86-smem 128 (wrap 18 (:reg a)) 18)))
 (show "the local store is not the flat memory (false)"
-      (prove-same '(smem-read 8 (wrap 18 (:reg a)) 18) '(x86-mem 8 (wrap 18 (:reg a)))))
+      (prove-same '(smem-read 8 (wrap 18 (:reg a)) 18) '(le-mem 8 (wrap 18 (:reg a)))))
 (show "one space is not another (false)"
       (prove-same '(x86-smem 8 (wrap 18 (:reg a)) 18) '(x86-smem 8 (wrap 18 (:reg a)) :wide)))
 (show "an aligned quadword store"

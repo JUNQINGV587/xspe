@@ -286,7 +286,7 @@
   ;; ---- Pure integer eligibility & subterm collection (for Pieces 4 & 5) ----
 
   (defparameter *port-impure-heads*
-    '(mem-read mem-write x86-mem x86-store :static quote
+    '(mem-read mem-write le-mem le-store :static quote
       fadd fsub fmul fdiv fsqrt ffma fcmp f2i i2f fneg fabs
       fzero-p fnan-p finf-p fsign fdefault-nan fbits float-bits
       truncate floor ceiling round mod rem / undefined undefined-behavior
@@ -320,8 +320,8 @@
                      ((eq (car x) 'byte) (mapc #'walk (cdr x)))
                      ((member (car x) *port-impure-heads*) (setq ok nil))
                      ((and (symbolp (car x))
-                           (or (string= (symbol-name (car x)) "X86-MEM")
-                               (string= (symbol-name (car x)) "X86-STORE")))
+                           (or (string= (symbol-name (car x)) "LE-MEM")
+                               (string= (symbol-name (car x)) "LE-STORE")))
                       (setq ok nil))
                      (t (mapc #'walk (cdr x)))))))
         (walk expr))

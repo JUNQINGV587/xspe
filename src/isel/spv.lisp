@@ -287,8 +287,8 @@
   ;; access is OpShiftRightLogical of the address by 2, OpAccessChain to that
   ;; element, and OpLoad or OpStore; its meaning comes from those DEFSPVs
   ;; composed, and its reads and writes of the window are the host memory
-  ;; forms the prover and HOST-MEMORY-MODEL know (host.lisp's X86-MEM and
-  ;; X86-STORE: the w-bit little-endian value at a guest offset, which the
+  ;; forms the prover and HOST-MEMORY-MODEL know (host.lisp's LE-MEM and
+  ;; LE-STORE: the w-bit little-endian value at a guest offset, which the
   ;; window is). So a word access is at A's word, A with its low two bits
   ;; clear: a guest access the cover cannot show aligned is not covered.
 
@@ -310,9 +310,9 @@
      :storage-buffer) as the host memory forms (header)"
     (cond ((atom form) form)
           ((and (eq (car form) 'isa.spirv::spv-space-read) (eq (second form) :storage-buffer))
-           `(x86-mem ,(third form) ,(spv-window-form (fourth form))))
+           `(le-mem ,(third form) ,(spv-window-form (fourth form))))
           ((and (eq (car form) 'isa.spirv::spv-space-write) (eq (second form) :storage-buffer))
-           `(x86-store ,(third form) ,(spv-window-form (fourth form)) ,(spv-window-form (fifth form))))
+           `(le-store ,(third form) ,(spv-window-form (fourth form)) ,(spv-window-form (fifth form))))
           (t (mapcar #'spv-window-form form))))
 
   (defun spv-window-tiles ()
@@ -328,14 +328,14 @@
       (list (list :op '(:window "OpShiftRightLogical" "OpAccessChain" "OpLoad") :rkind :u32
                   :params '(addr) :okinds '(:u32) :lanes 1
                   :spec (spv-window-form (sublis (list (cons (first (second load)) addr)) (car (last load))))
-                  :body '(x86-mem 32 (logand (wrap 32 addr) #xFFFFFFFC)))
+                  :body '(le-mem 32 (logand (wrap 32 addr) #xFFFFFFFC)))
             (list :op '(:window "OpShiftRightLogical" "OpAccessChain" "OpStore") :rkind :effect
                   :params '(addr value) :okinds '(:u32 :u32) :lanes 1
                   :spec (spv-window-form
                          (sublis (list (cons (first (second store)) addr) (cons (second (second store)) 'value))
                                  ;; OpStore's form is (progn writes nil): the effect is the write
                                  (second (car (last store)))))
-                  :body '(x86-store 32 (logand (wrap 32 addr) #xFFFFFFFC) (wrap 32 value))))))
+                  :body '(le-store 32 (logand (wrap 32 addr) #xFFFFFFFC) (wrap 32 value))))))
 
   ;; ---- the scalar host: the SPIR-V view of a DEFINSN guest (header) -------------
 
@@ -398,7 +398,7 @@
                      #'spv-scalar-mem-tiles)
           :leaf-p #'spv-scalar-leaf-p :cost #'spv-scalar-tile-cost :operand #'spv-operand-value
           :write-kind #'spv-scalar-write-kind :alternatives #'spv-scalar-alternatives :emitter #'spv-emit-step
-          :memory '(:order :le :read x86-mem :write x86-store :address-width 32)))
+          :memory '(:order :le :read le-mem :write le-store :address-width 32)))
 
   (defvar *spv-scalar-mem-tiles* nil)
 
@@ -411,4 +411,4 @@
     :tiles spv-scalar-mem-tiles :leaf-p spv-scalar-leaf-p :cost spv-scalar-tile-cost
     :operand spv-operand-value :write-kind spv-scalar-write-kind :alternatives spv-scalar-alternatives
     :emitter spv-emit-step
-    :memory (:order :le :read x86-mem :write x86-store :address-width 32)))
+    :memory (:order :le :read le-mem :write le-store :address-width 32)))

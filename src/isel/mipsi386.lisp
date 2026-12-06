@@ -58,7 +58,7 @@
     (let* ((regs (loop for f in (insn-fields insn)
                        collect (cons (list :reg (first f)) `(wrap 32 (:reg ,(first f))))))
            (x (host-memory-model (sublis regs e :test #'equal) (isel-host :i386) (insn-isa insn))))
-      (if (and (consp x) (eq (car x) 'x86-store))
+      (if (and (consp x) (eq (car x) 'le-store))
           (list (first x) (second x) (mips-i386-normal (third x) insn)
                 (mips-i386-normal `(wrap ,(second x) ,(fourth x)) insn))
           (mips-i386-normal `(wrap 32 ,x) insn))))

@@ -80,7 +80,7 @@
     "X with its memory reads as the samples' memory"
     (cond ((atom x) x)
           ((eq (car x) 'quote) x)
-          ((and (symbolp (car x)) (string= (symbol-name (car x)) "X86-MEM")) (cons 'synth-mem-le (mapcar #'synth-code (cdr x))))
+          ((and (symbolp (car x)) (string= (symbol-name (car x)) "LE-MEM")) (cons 'synth-mem-le (mapcar #'synth-code (cdr x))))
           ((eq (car x) 'mem-read) (cons 'synth-mem-be (mapcar #'synth-code (cdr x))))
           (t (cons (car x) (mapcar #'synth-code (cdr x))))))
 
@@ -198,7 +198,7 @@
     "the widths of the memory reads in X"
     (let ((out nil))
       (dolist (s (subterms x) out)
-        (when (and (symbolp (car s)) (member (symbol-name (car s)) '("X86-MEM" "MEM-READ") :test #'string=))
+        (when (and (symbolp (car s)) (member (symbol-name (car s)) '("LE-MEM" "MEM-READ") :test #'string=))
           (pushnew (second s) out)))))
 
   (defun synth-tiles (spec)
@@ -213,7 +213,7 @@
         (let ((body (getf tl :body)) (op (getf tl :op)))
           (when (and (eq (getf tl :rkind) :i64) (not (getf tl :cover-only))
                      (or compares (not (and (consp op) (eq (car op) :cc))))
-                     (every (lambda (o) (or (member o ops) (string= (symbol-name o) "X86-MEM"))) (form-ops body))
+                     (every (lambda (o) (or (member o ops) (string= (symbol-name o) "LE-MEM"))) (form-ops body))
                      (every (lambda (m) (member m widths)) (mem-widths body)))
             (let* ((key (list body (getf tl :okinds))) (old (gethash key best)))
               (unless old (push key keys))
@@ -266,7 +266,7 @@
     "-> register values (vals) and immediates ((term . sig) ...)"
     (let ((vals nil) (imms nil) (memo (make-hash-table :test 'equal))
           (addrs (loop for s in (remove-if (lambda (y) (unsampled y fields)) (subterms spec))
-                       when (and (symbolp (car s)) (member (symbol-name (car s)) '("X86-MEM" "MEM-READ") :test #'string=))
+                       when (and (symbolp (car s)) (member (symbol-name (car s)) '("LE-MEM" "MEM-READ") :test #'string=))
                          collect (third s))))
       (flet ((sig-of (x) (let ((fn (synth-fn x leaves fields))) (mapcar (lambda (s) (sample-eval fn s)) samples))))
         ;; immediates: static subterms, SPEC's own constants and a few others

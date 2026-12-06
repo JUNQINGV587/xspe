@@ -16,7 +16,7 @@
 (show "the same without the mask (false)"
       (prove-same '(wmem-read 64 (ldb (byte 39 0) (:reg a))) '(x86-smem 64 (wrap 64 (:reg a)) :wide)))
 (show "the wide space is not the flat memory (false)"
-      (prove-same '(wmem-read 8 (wrap 32 (:reg a))) '(x86-mem 8 (wrap 32 (:reg a)))))
+      (prove-same '(wmem-read 8 (wrap 32 (:reg a))) '(le-mem 8 (wrap 32 (:reg a)))))
 (show "a store in the wide space"
       (prove-store-same '(wmem-write 32 (ldb (byte 39 0) (:reg a)) (:reg b))
                         '(x86-sstore 32 (wrap 39 (:reg a)) (wrap 32 (:reg b)) :wide)))

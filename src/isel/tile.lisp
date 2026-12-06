@@ -746,7 +746,7 @@
           (t nil)))
 
   (defparameter *never-static*
-    '(mem-read mem-write wmem-read wmem-write smem-read smem-write x86-mem x86-store x86-smem x86-sstore)
+    '(mem-read mem-write wmem-read wmem-write smem-read smem-write le-mem le-store x86-smem x86-sstore)
     "forms whose value is not known when an instruction is translated")
 
   (defvar *static-leaves* nil

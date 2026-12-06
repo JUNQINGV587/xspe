@@ -32,7 +32,7 @@
             (car (prove-same (getf load :spec) (getf load :body))))
     (format t "the store's: ~(~A~)~%" (car (prove-store-same (getf store :spec) (getf store :body))))
     (format t "a load at the byte address, not its word (false): ~(~A~)~%"
-            (car (prove-same (getf load :spec) '(x86-mem 32 (wrap 32 (:reg a))))))))
+            (car (prove-same (getf load :spec) '(le-mem 32 (wrap 32 (:reg a))))))))
 
 ;; 2. The plans of every integer encoding, and of LDG and STG through the window:
 ;;    8 samples each, then each write proved.
