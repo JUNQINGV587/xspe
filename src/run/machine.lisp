@@ -426,14 +426,17 @@
         t)))
 
 (defun control-loop ()
-  "commands from the platform until quit or the end of the run -> the last stop code"
+  "commands from the platform until quit or the end of the run -> the last stop code. Each answer starts on a
+   line of its own, whatever the guest printed last"
   (loop
     (when (/= (host-stop-requested) 0) (return +run-stopped+))
     (let ((code (host-control-read (machine-frames))))
+      (unless (= code 1) (host-fresh-line))
       (case code
         (0 (return +run-go+))
         (1 (setq *opt-frames* (+ (machine-frames) (host-control-arg)))
            (let ((stop (run-loop)))
+             (host-fresh-line)
              (unless (= stop +run-go+)
                (when (= stop +run-exit+) (say 0 "ok the program ended"))
                (return stop)))
@@ -454,9 +457,11 @@
                       (say 0 "error: the state was not loaded (" (dec r) "): it replaced the machine's globals, so the run stops")
                       (return +run-fault+))
                      (t (say 0 "error: the state was not loaded (" (dec r) ")"))))))
-        (8 (if (= (machine-trace (+ (machine-frames) (host-control-arg))) 0)
-               (say 0 "ok trace to frame " (udec (+ (machine-frames) (host-control-arg))))
-               (say 0 "error: no trace on this machine")))
+        (8 (let ((r (machine-trace (+ (machine-frames) (host-control-arg)))))
+             (host-fresh-line)
+             (if (= r 0)
+                 (say 0 "ok trace to frame " (udec (+ (machine-frames) (host-control-arg))))
+                 (say 0 "error: no trace on this machine"))))
         (otherwise (say 0 "error: not a command"))))))
 
 (defun shared-options-check ()

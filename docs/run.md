@@ -451,7 +451,7 @@ happened (a slice is at most 2 million instructions, under a frame). With
 
 **The control mode** (`--control`) keeps the emulator waiting for commands
 on stdin, one per line, each answered by one line starting with `ok` or
-`error`:
+`error`, on a line of its own after text the guest left without a newline:
 
 | Command | |
 |---|---|

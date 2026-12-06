@@ -58,8 +58,12 @@ void dos_flush(void)
 	con_n = 0;
 }
 
+/* 1 while the console's text has not ended its line (host_fresh_line) */
+static int con_mid;
+
 void dos_putc(int c)
 {
+	con_mid = c != '\n';
 	if (c == '\n')
 		con_buf[con_n++] = '\r';
 	con_buf[con_n++] = (char)c;
@@ -101,6 +105,11 @@ void CTIL_N(host_write_dec)(int64_t x)
 void CTIL_N(host_write_udec)(uint64_t x) { put_num(x, 10, 1); }
 void CTIL_N(host_write_hex)(uint64_t x, uint8_t digits) { put_num(x, 16, digits); }
 void CTIL_N(host_newline)(void) { dos_putc('\n'); }
+void CTIL_N(host_fresh_line)(void)
+{
+	if (con_mid)
+		dos_putc('\n');
+}
 void CTIL_N(host_write_char)(uint32_t c) { dos_putc((int)c); }
 /* DOS has one console: an error's text goes where the rest does */
 void CTIL_N(host_console_error)(uint8_t on) { (void)on; }

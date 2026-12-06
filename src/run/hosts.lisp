@@ -82,6 +82,12 @@
   (write-char (code-char c))
   nil)
 
+;; a newline unless the console's text (stdout's) ended its line: what a guest printed without one stays apart
+;; from the control mode's answer after it
+(defhost host-fresh-line () nil
+  (fresh-line)
+  nil)
+
 ;;; ---- scripted input and the control mode (docs/run.md, "Scripted input")
 
 ;; apply the pad script's lines (the setting PAD_SCRIPT) due once FRAME flips

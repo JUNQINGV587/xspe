@@ -46,12 +46,34 @@ void CTIL_N(trap)(const char *what, const char *where)
 /* where the console text goes: stdout, or stderr while it is an error's (host_console_error) */
 static int console_error;
 #define CONSOLE (console_error ? stderr : stdout)
+/* 1 while the text on stdout has not ended its line (a guest's console text that ends mid-line): host_fresh_line
+   starts the next answer on a line of its own */
+static int console_mid;
 
-void CTIL_N(host_write_string)(const char *s) { fputs(s, CONSOLE); }
-void CTIL_N(host_write_dec)(int64_t x) { fprintf(CONSOLE, "%" PRId64, x); }
-void CTIL_N(host_write_udec)(uint64_t x) { fprintf(CONSOLE, "%" PRIu64, x); }
-void CTIL_N(host_write_hex)(uint64_t x, uint8_t digits) { fprintf(CONSOLE, "%0*" PRIX64, (int)digits, x); }
-void CTIL_N(host_newline)(void) { putc('\n', CONSOLE); }
+static void console_ends(int c)
+{
+	if (!console_error)
+		console_mid = c != '\n';
+}
+
+void CTIL_N(host_write_string)(const char *s)
+{
+	fputs(s, CONSOLE);
+	if (*s)
+		console_ends((unsigned char)s[strlen(s) - 1]);
+}
+void CTIL_N(host_write_dec)(int64_t x) { fprintf(CONSOLE, "%" PRId64, x); console_ends(0); }
+void CTIL_N(host_write_udec)(uint64_t x) { fprintf(CONSOLE, "%" PRIu64, x); console_ends(0); }
+void CTIL_N(host_write_hex)(uint64_t x, uint8_t digits) { fprintf(CONSOLE, "%0*" PRIX64, (int)digits, x); console_ends(0); }
+void CTIL_N(host_newline)(void) { putc('\n', CONSOLE); console_ends('\n'); }
+
+void CTIL_N(host_fresh_line)(void)
+{
+	if (console_mid) {
+		putc('\n', stdout);
+		console_mid = 0;
+	}
+}
 
 /* The file a setting names (KIT_<SETTING>=PATH), opened: one that does not open is said, with the setting, the
  * path, why, and what the run does WITHOUT it */
@@ -193,6 +215,8 @@ void CTIL_N(host_write_bytes)(uint32_t ea, uint32_t len)
 	uint32_t i;
 	for (i = 0; i < len; i++)
 		putchar(*CTIL_N(mem_at)((uint32_t)(ea + i)));
+	if (len)
+		console_mid = *CTIL_N(mem_at)((uint32_t)(ea + len - 1)) != '\n';
 }
 
 int32_t CTIL_N(host_arg)(uint32_t i, uint32_t ea, uint32_t max)
@@ -2066,7 +2090,7 @@ int32_t CTIL_N(host_arg_setting)(const char *name, uint32_t i)
 	return setenv(var, CTIL_N(argv)[i + 1], 1) == 0 ? 0 : -1;
 }
 
-void CTIL_N(host_write_char)(uint32_t c) { putc((int)c, CONSOLE); }
+void CTIL_N(host_write_char)(uint32_t c) { putc((int)c, CONSOLE); console_ends((int)c); }
 
 /* an error's text follows what stdout holds, so that a terminal and a file that takes both show it last */
 void CTIL_N(host_console_error)(uint8_t on)

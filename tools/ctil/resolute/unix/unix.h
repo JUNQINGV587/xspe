@@ -18,6 +18,7 @@ void CTIL_N(host_write_dec)(int64_t x);
 void CTIL_N(host_write_udec)(uint64_t x);
 void CTIL_N(host_write_hex)(uint64_t x, uint8_t digits);
 void CTIL_N(host_newline)(void);
+void CTIL_N(host_fresh_line)(void);
 
 /* the guest timebase (src/isa/ppc/branch.lisp): monotonic, at the
  * frequency of the build's PPC model (the Cell's 79.8 MHz) */
