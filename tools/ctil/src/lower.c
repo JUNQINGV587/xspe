@@ -2605,7 +2605,9 @@ static cv lw_if(fctx *c, L form, int want)
 		if (rt->k == LT_NIL)
 			rt = lt_k(LT_BOOL);
 		if (ba.n == 0 && bb.n == 0 && a.t->k != LT_BOT && b.t->k != LT_BOT) {
-			char *t = fmt("(%s ? %s : %s)", test.e, conv(c, a, rt, form), conv(c, b, rt, form));
+			/* A bit test can have unsigned C type even though a Lisp boolean is stored as int. */
+			const char *pattern = rt->k == LT_BOOL ? "(%s ? (int)(%s) : (int)(%s))" : "(%s ? %s : %s)";
+			char *t = fmt(pattern, test.e, conv(c, a, rt, form), conv(c, b, rt, form));
 			if (paren_depth(t) <= CTIL_IF_DEPTH)
 				return CV(t, rt);
 		}
