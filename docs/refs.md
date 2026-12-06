@@ -199,6 +199,14 @@ they belong to.
   `extinst.glsl.std.450.grammar.json`). The semantics of the GLSL.std.450
   instructions in src/isa/spirv/ext450.lisp, the packing functions of
   src/core/shade.lisp (packUnorm4x8 and friends).
+- **[GLSL450R17]** The Khronos Group. *GLSL.std.450*, version 1.00,
+  revision 17, https://registry.khronos.org/SPIR-V/specs/unified1/GLSL.std.450.html
+  (last updated 2026-07-15). The special values of Exp2, Log2, Sin and Cos
+  (Log2: "log(Inf) = Inf. log(1.0) = +0. log(±0) = -Inf", NaN for x < 0;
+  Exp2(-Inf) = +0; Sin and Cos of ±Inf NaN), and its introduction: "by
+  default these special values may be ignored". The guards of those
+  instructions in src/isa/spirv/ext450.lisp, the log2-one rule of
+  src/isel/spv.lisp.
 - **[VKSPEC]** The Khronos Group. *Vulkan 1.4 specification*, Vulkan-Docs tag
   `v1.4.367` (the release of [VKXML]): "Precision and Operation of SPIR-V
   Instructions" (operation precisions in src/isa/spirv/flt.lisp, ext450.lisp)
@@ -912,6 +920,16 @@ they belong to.
   maintainer. Cited by section. The Switch's T210 as src/sys/nx/soc and
   src/dev/tegra model it: CAR (chapter 5), the DFLL (CL-DVFS), the display
   controller and host1x.
+
+- **[PTXISA]** NVIDIA. *Parallel Thread Execution ISA*, version 9.5,
+  https://docs.nvidia.com/cuda/parallel-thread-execution/index.html (the
+  page has no date; read 2026-12-05). Section 9.7.3, the single-precision
+  instructions: the error bounds and special-value tables of `rcp`,
+  `rsqrt`, `sqrt`, `sin`, `cos`, `lg2` and `ex2` `.approx.f32` (9.7.3.13
+  to 9.7.3.21), and `.sat` and `.ftz`. The bounds of SM53's MUFU
+  (src/isa/sm53/fpu.lisp, core's FAPPROX), for the instruction NVIDIA's
+  compiler makes of each, and the reason mle's float policy refuses MUFU
+  (src/isel/spv.lisp): no bound of [VKSPEC] is as tight.
 
 ### PlayStation Vita (src/sys/vita)
 

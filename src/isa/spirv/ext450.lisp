@@ -2,9 +2,13 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Named (glsl Name). Quotes are from the GLSL.std.450 specification
-;;;; (version 1.00 revision 2); precisions from Vulkan's "Precision and
-;;;; Operation of SPIR-V Instructions". The Find* instructions are "limited
-;;;; to 32-bit width components".
+;;;; (version 1.00 revision 2, [GLSL450]); the special values of Exp2, Log2,
+;;;; Sin and Cos from its revision 17 ([GLSL450R17]), which adds them and
+;;;; says that "by default these special values may be ignored": each is
+;;;; FNONFINITE, exact under SignedZeroInfNanPreserve and undefined without
+;;;; it. Precisions are from Vulkan's "Precision and Operation of SPIR-V
+;;;; Instructions". The Find* instructions are "limited to 32-bit width
+;;;; components".
 
 
 (in-package :isa.spirv)
@@ -148,24 +152,36 @@
 ;;; ---- transcendental functions [GLSL450]: Vulkan bounds them by absolute or relative
 ;;; error ([VKSPEC], "Precision and Operation of SPIR-V Instructions"), written as
 ;;; inherited precision around the function (FEXP2 ...: src/core/shade.lisp's local
-;;; helpers until float.lisp has IEEE 754-2019's recommended operations)
+;;; helpers, exact at IEEE 754-2019 9.2's special values, until float.lisp has
+;;; IEEE 754-2019's recommended operations). The special values that [GLSL450R17]
+;;; states are guards with the helper's exact value: an infinite or NaN operand
+;;; is the fop's own (undefined in the fast environment); a zero or a negative
+;;; operand of Log2 is FNONFINITE (revision 2 said only "undefined if x <= 0")
 
 (defspv (glsl Exp2) (x)
-  "2^x. Vulkan: within 3 + 2|x| ULP."
-  (:float (w) (fop w (x) (fexp2 (ffmt w) x) :inexact t)))
+  "2^x. Exp2(-Inf) = +0 [GLSL450R17]. Vulkan: within 3 + 2|x| ULP."
+  (:float (w) (fop w (x) (fexp2 (ffmt w) x) :inexact t
+                   :guard ((finf-p (ffmt w) x) (fnonfinite w (fexp2 (ffmt w) x))))))
 
 (defspv (glsl Log2) (x)
-  "log2(x); a negative x makes a NaN. Vulkan: absolute error 2^-21 in
-   [0.5, 2.0], else 3 ULP."
-  (:float (w) (fop w (x) (flog2 (ffmt w) x) :inexact t)))
+  "log2(x). NaN if x < 0, log(Inf) = Inf, log(1.0) = +0, log(+-0) = -Inf
+   [GLSL450R17]. Vulkan: absolute error 2^-21 in [0.5, 2.0], else 3 ULP."
+  (:float (w) (fop w (x) (flog2 (ffmt w) x) :inexact t
+                   :guard ((or (fzero-p (ffmt w) x) (= (fsign (ffmt w) x) 1) (finf-p (ffmt w) x)
+                               (= (feq (ffmt w) x (fconst (ffmt w) 1.0)) 1))
+                           (if (= (feq (ffmt w) x (fconst (ffmt w) 1.0)) 1)
+                               0
+                               (fnonfinite w (flog2 (ffmt w) x)))))))
 
 (defspv (glsl Sin) (x)
-  "sin(x). Vulkan: absolute error 2^-11 in [-pi, pi]."
-  (:float (w) (fop w (x) (fsin (ffmt w) x) :inexact t)))
+  "sin(x). NaN for +-Inf [GLSL450R17]. Vulkan: absolute error 2^-11 in [-pi, pi]."
+  (:float (w) (fop w (x) (fsin (ffmt w) x) :inexact t
+                   :guard ((finf-p (ffmt w) x) (fnonfinite w (fsin (ffmt w) x))))))
 
 (defspv (glsl Cos) (x)
-  "cos(x). Vulkan: absolute error 2^-11 in [-pi, pi]."
-  (:float (w) (fop w (x) (fcos (ffmt w) x) :inexact t)))
+  "cos(x). NaN for +-Inf [GLSL450R17]. Vulkan: absolute error 2^-11 in [-pi, pi]."
+  (:float (w) (fop w (x) (fcos (ffmt w) x) :inexact t
+                   :guard ((finf-p (ffmt w) x) (fnonfinite w (fcos (ffmt w) x))))))
 
 (defspv (glsl Pow) (x y)
   "x^y; undefined for x < 0, or x = 0 and y <= 0. Vulkan: inherited from exp2(y * log2(x))."

@@ -95,6 +95,9 @@
   ;; declare SignedZeroInfNanPreserve for f32 (SPV_KHR_float_controls): the
   ;; guest's IEEE infinities and NaNs kept, as the translator matched them
   (nan-preserve 0 :type u1)
+  ;; declare a denormal mode for f32 (SPV_KHR_float_controls): 0 none (the
+  ;; device's default, either), 1 DenormPreserve, 2 DenormFlushToZero
+  (denorm 0 :type u8)
   ;; a compute stage (SPS-BEGIN-COMPUTE): GLCompute with LocalSize LOCAL-X/Y/Z; its storage images
   ;; (SPS-STORAGE-IMAGE: set 0, binding 20 + k) and their image types
   (compute 0 :type u1)
@@ -763,8 +766,14 @@
       (spv-op m OpExecutionMode (sps-main sh) 'LocalSize (sps-local-x sh) (sps-local-y sh) (sps-local-z sh)))
     (when (= (sps-nan-preserve sh) 1)
       (spv-op m OpCapability 'SignedZeroInfNanPreserve)
-      (spv-op m OpExtension "SPV_KHR_float_controls")
       (spv-op m OpExecutionMode (sps-main sh) 'SignedZeroInfNanPreserve 32))
+    (case (sps-denorm sh)
+      (1 (spv-op m OpCapability 'DenormPreserve)
+         (spv-op m OpExecutionMode (sps-main sh) 'DenormPreserve 32))
+      (2 (spv-op m OpCapability 'DenormFlushToZero)
+         (spv-op m OpExecutionMode (sps-main sh) 'DenormFlushToZero 32)))
+    (when (or (= (sps-nan-preserve sh) 1) (/= (sps-denorm sh) 0))
+      (spv-op m OpExtension "SPV_KHR_float_controls"))
     (when (and frag (= (sps-harness sh) 0))
       (spv-op m OpExecutionMode (sps-main sh) 'OriginUpperLeft)
       (dotimes (i 32)
