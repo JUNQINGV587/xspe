@@ -35,7 +35,8 @@
 ;;;;               names, the forms' widths and the calling convention (SysV
 ;;;;               AMD64: arguments in rdi, rsi; cdecl: on the stack)
 ;;;;   :gprs       (not a role) the guest GPR numbers the emitter places, 32
-;;;;               when absent (a VR4300's on IA-32: 64, two halves each)
+;;;;               when absent (a VR4300's or a PPU's on IA-32: 64, two
+;;;;               halves each; a guest's own map's, for its context)
 ;;;;
 ;;;; On IA-32 there are 7 registers: no membase (a guest address's host
 ;;;; offset is the displacement's base, HOST-EA's window, or an access is a
@@ -109,11 +110,15 @@
            (width (rf-width gpr))
            (fpr (regs-file state 'fpr nil))
            (c (find-control state))
-           (aw (getf c :addr-width)))
+           (aw (getf c :addr-width))
+           ;; a map that holds a register as halves (:gprs, :gpr-bits: the PPU on IA-32) says so itself
+           (map (cdr (assoc guest *rec-regmaps*)))
+           (mgprs (second (assoc :gprs map)))
+           (mbits (second (assoc :gpr-bits map))))
       (unless (integerp width) (error "~S's GPR file has a width of the model's (~S): not yet" state width))
       (list :state state
-            :gprs (if (<= width 64) (rf-count gpr) 0)
-            :gpr-bytes (floor width 8)
+            :gprs (cond (mgprs) ((<= width 64) (rf-count gpr)) (t 0))
+            :gpr-bytes (floor (or mbits width) 8)
             :gpr-slot (state-slot state (rf-slot gpr))
             :fpr-slot (and fpr (state-slot state (rf-slot fpr)))
             :pc-slot (state-slot state (car (getf c :pc)))

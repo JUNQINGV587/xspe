@@ -207,13 +207,15 @@
   nil)
 
 (defun rec-x86-mem (form reg addr vvvv imm)
-  "form FORM with the memory operand [membase + ADDR]: guest memory at the
-   32-bit guest address in register ADDR"
+  "form FORM with the memory operand [membase + ADDR] (IA-32: [ADDR +
+   guest memory's host address]): guest memory at the 32-bit guest address
+   in register ADDR"
   (declare (type u32 form) (type u8 reg addr vvvv) (type u64 imm))
   (rec-host-case
     :x86-64 ((rec-emit-m form reg (rec-reg :membase) addr 1 0 vvvv imm))
-    ;; IA-32: no membase (regmap.lisp); no plan of an IA-32 pair holds a memory operand yet
-    :i386 ((error "rec-x86-mem: no guest memory operand on IA-32 (~D ~D ~D ~D ~D)" form reg addr vvvv imm)))
+    ;; IA-32: no membase (regmap.lisp): [ADDR + the host address of guest address 0], one
+    ;; displacement (hosts.lisp, host-mem-base: DOS's 80000000h), as the signed value the encoder takes
+    :i386 ((rec-emit-m form reg addr (rec-no-index) 1 (sext 32 (host-mem-base)) vvvv imm)))
   nil)
 
 (defun rec-mov (dst src)

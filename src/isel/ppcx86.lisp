@@ -23,11 +23,6 @@
   (defun ppu-uwidth-leaf (x)
     (funcall (guest-uwidth-leaf-for 'isa.ppc::ppu :slots *ppu-slots*) x))
 
-  (defun ppu-writes (insn &optional (assume (guest-assumptions insn)))
-    "what INSN writes (GUEST-WRITES) under ASSUME, the PPU's state readers pure"
-    (let ((*pure-fns* (ppu-readers)))
-      (guest-writes insn assume)))
-
   (defun ppu-effects (insn assume)
     "GUEST-EFFECTS of PPU instruction INSN under ASSUME, in the x86-64 host's terms"
     (guest-effects 'isa.ppc::ppu insn assume :host (isel-host :x86) :slots *ppu-slots* :files *ppu-files*

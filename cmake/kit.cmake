@@ -91,6 +91,32 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         endif()
         list(INSERT kit_lisp ${at} ${kit_plans})
     endif()
+    # the PPU -> IA-32 plans (src/isel/ppci386.lisp), the same way: searched with what the kit
+    # loads up to that file
+    if("ppci386" IN_LIST xspe_isel_host_pairs)
+        list(FIND kit_lisp ${PROJECT_SOURCE_DIR}/src/isel/ppci386.lisp at)
+        if(at LESS 0)
+            message(FATAL_ERROR "kit.cmake: no src/isel/ppci386.lisp in XSPE_LISP")
+        endif()
+        math(EXPR n "${at} + 1")
+        list(SUBLIST kit_lisp 0 ${n} kit_plans_in)
+        set(kit_plans ${XSPE_GEN_DIR}/ppci386pl.lisp)
+        set(script ${XSPE_GEN_DIR}/ppci386pl.in.lisp)
+        file(WRITE ${script} "(in-package :isel)\n(dump-ppu-i386-tilings)\n")
+        add_custom_command(OUTPUT ${kit_plans}
+            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DINPUT=${kit_plans_in}"
+                -DSCRIPT=${script} -DOUT=${kit_plans}
+                -DWORKERS=${XSPE_CTIL_WORKERS} -P ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+            DEPENDS ctil ${kit_plans_in} ${script} ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+                ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
+            COMMENT "isel: the PPU -> IA-32 plans"
+            VERBATIM)
+        list(FIND kit_lisp ${PROJECT_SOURCE_DIR}/src/rec/package.lisp at)
+        if(at LESS 0)
+            message(FATAL_ERROR "kit.cmake: no src/rec/package.lisp in XSPE_LISP")
+        endif()
+        list(INSERT kit_lisp ${at} ${kit_plans})
+    endif()
     # the AArch32 -> x86-64 plans, the same way, searched in parts at once
     # (src/isel/a32x86.lisp, DUMP-A32-X86-TILINGS's SHARD)
     if("a32x86" IN_LIST xspe_isel_host_pairs)
