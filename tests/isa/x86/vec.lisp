@@ -111,6 +111,14 @@
 (fresh 0 (lanes 64 1 2 3 4) (lanes 64 5 6 7 8))
 (x86-run vperm2i128.ymm.ymm.ymm/m256.imm8 0 1 2 #x21)
 (check "vperm2i128" (ymm 0) (lanes 64 3 4 5 6))
+(fresh (logior (ash #xFFFFFFFFFFFFFFFF 128)
+               (lanes 8 0 15 16 31 #x80 #x9F #xE2 #xF3 1 2 17 18 5 21 14 30))
+       (lanes 8 #x00 #x01 #x02 #x03 #x04 #x05 #x06 #x07 #x08 #x09 #x0A #x0B #x0C #x0D #x0E #x0F)
+       (lanes 8 #x10 #x11 #x12 #x13 #x14 #x15 #x16 #x17 #x18 #x19 #x1A #x1B #x1C #x1D #x1E #x1F))
+(x86-run vpermi2b.xmm.xmm.xmm/m128 0 1 2)
+(check "vpermi2b zeroes upper half and ignores bits 5..7"
+       (ymm 0)
+       (lanes 8 #x00 #x0F #x10 #x1F #x00 #x1F #x02 #x13 #x01 #x02 #x11 #x12 #x05 #x15 #x0E #x1E))
 
 ;;; floating point lanes
 (fresh (lanes 32 (f32-bits 1.5) (f32-bits -2.0) 0 (f32-bits 1e10)) (lanes 32 (f32-bits 2.25) (f32-bits 0.5) 0 (f32-bits 1.0)))

@@ -91,7 +91,7 @@
      movhps movlps movhpd movlpd vpermilps vpermilpd)
     (:vperm vpermd vpermq vpermps vpermpd vperm2i128 vperm2f128 vinserti128 vinsertf128
      vextracti128 vextractf128 vpbroadcastb vpbroadcastw vpbroadcastd vpbroadcastq
-     vbroadcastss vbroadcastsd vbroadcasti128 vbroadcastf128)
+     vbroadcastss vbroadcastsd vbroadcasti128 vbroadcastf128 vpermi2b)
     (:vblend vpblendd blendps blendpd)
     (:vblendv pblendvb blendvps blendvpd)
     (:vmul pmullw pmulhw pmulhuw pmulhrsw pmuludq pmuldq pmaddwd pmaddubsw)
@@ -154,7 +154,8 @@
     (:avx2 . "avx2") (:fma . "fma") (:f16c . "f16c") (:pclmulqdq . "pclmul") (:aes . "aes")
     (:adx . "adx") (:movbe . "movbe") (:gfni . "gfni") (:vaes . "vaes") (:avx512f . "avx512f")
     (:avx512vl . "avx512vl") (:avx512cd . "avx512cd") (:avx512bw . "avx512bw")
-    (:avx512dq . "avx512dq") (:avx512bitalg . "avx512bitalg") (:avx512vpopcntdq . "avx512vpopcntdq"))
+    (:avx512dq . "avx512dq") (:avx512vbmi . "avx512vbmi") (:avx512bitalg . "avx512bitalg")
+    (:avx512vpopcntdq . "avx512vpopcntdq"))
   "a form's CPUID features (:cpuid) that ucas tracks, by ucas's name")
 
 (defvar *x86-mnemonic-classes* (make-hash-table :test 'equal))
