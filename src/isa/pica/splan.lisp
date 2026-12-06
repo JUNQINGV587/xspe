@@ -125,6 +125,15 @@
          (start (pica-words s ids)))
     (dolist (f fields)
       (setq start (dpb (ldb (byte (cdr f) (car f)) rnd) (byte (cdr f) (car f)) start)))
+    ;; a gate no single bit opens (a field read only when another register's field is nonzero, as the
+    ;; colour write mask is read only when FB_COLOR_WRITE's four bits are not all 0): when no field
+    ;; counts from the start, one register's whole word from the pseudo-random base, the first that opens
+    ;; it; the derivation's check after the plan finds a want that word undid
+    (when (null (gfx-deps (lambda (x) (pica-probe-many s ids x)) start fields place))
+      (let ((open (loop for k below (length ids)
+                        for x = (dpb (ldb (byte 32 (* 32 k)) rnd) (byte 32 (* 32 k)) start)
+                        when (gfx-deps (lambda (y) (pica-probe-many s ids y)) x fields place) return x)))
+        (when open (setq start open))))
     (multiple-value-bind (v r)
         (gfx-solve-word (lambda (x) (pica-probe-many s ids x)) start fields (list (list place target))
                         :name (format nil "registers ~{#x~3,'0X~^ ~}" ids))
@@ -132,9 +141,10 @@
         (loop for id in ids for k from 0 do (setf (pg-reg s id) (ldb (byte 32 (* 32 k)) v))))
       (first r))))
 
-(defun pica-state-plan (g wants)
+(defun pica-state-plan (g wants &key all)
   "the register writes giving WANTS ((place value) ...) from G's registers -> (values ((id . value) ...)
-   refused), REFUSED ((place value why) ...)"
+   refused), REFUSED ((place value why) ...). ALL: every register a want's place reads, written or not (a
+   GPU whose registers are not known to be G's)"
   (let ((s (make-pica-gpu)) (touched nil) (refused nil) (groups nil))
     (replace (pg-regs s) (pg-regs g))
     (replace (pg-lut-fog s) (pg-lut-fog g))
@@ -174,7 +184,45 @@
                 (if ok (setq progress t) (push why left))))
             (setq failed (nreverse left))
             (when (or (not progress) (null failed)) (return))))
-        (setq refused (append refused failed))))
+        (setq refused (append refused failed))
+        ;; a want a later solve undid (the scissor's width, solved before its x moved the corner): solved
+        ;; again with the others in place, while that changes something, four rounds at most
+        ;; a register's solution kept only when it undoes no want that held, or when more wants hold after it
+        (flet ((held ()
+                 (let ((d (pica-probe s +pica-plan-first+ (pg-reg s +pica-plan-first+))))
+                   (remove-if-not (lambda (w) (and (not (find (first w) refused :key #'first :test #'equal))
+                                                   (gfx-same (gfx-place-get d (first w)) (second w))))
+                                  wants))))
+          (loop repeat 4
+                do (let ((undone (set-difference (remove-if (lambda (w) (find (first w) refused :key #'first :test #'equal))
+                                                            wants)
+                                                 (held))))
+                     (when (null undone) (return))
+                     (dolist (w undone)
+                       (let ((regs (union (pica-place-regs g (first w)) (pica-find-regs-2 g (first w)))) (ok nil))
+                         (dolist (id regs)
+                           (unless ok
+                             (let ((before (held)) (old (pg-reg s id)))
+                               (if (and (null (solve id (list w)))
+                                        (or (subsetp before (held)) (> (length (held)) (length before))))
+                                   (setq ok t)
+                                   (setf (pg-reg s id) old)))))
+                         (when (and (not ok) (<= 2 (length regs) 4))
+                           (let ((before (held)) (old (mapcar (lambda (id) (pg-reg s id)) regs)))
+                             (if (and (null (pica-solve-joint s (first w) (second w) regs))
+                                      (or (subsetp before (held)) (> (length (held)) (length before))))
+                                 (dolist (id regs) (pushnew id touched))
+                                 (loop for id in regs for v in old do (setf (pg-reg s id) v))))))))))))
+    ;; the bits no want reads put back to G's: each bit of a written register that differs from G's,
+    ;; flipped back when every want still derives the same (the joint solve's whole words)
+    (dolist (id touched)
+      (dotimes (b 32)
+        (unless (= (ldb (byte 1 b) (pg-reg s id)) (ldb (byte 1 b) (pg-reg g id)))
+          (let* ((x (logxor (pg-reg s id) (ash 1 b))) (d (pica-probe s id x)))
+            (when (every (lambda (w) (gfx-same (gfx-place-get d (first w))
+                                               (gfx-place-get (pica-probe s id (pg-reg s id)) (first w))))
+                         wants)
+              (setf (pg-reg s id) x))))))
     ;; checked: every want derived again from the registers
     (setf (pg-gfx s) (make-gfx))
     (pica-derive s)
@@ -182,6 +230,9 @@
       (unless (or (eql (gfx-place-get (pg-gfx s) (first w)) (second w))
                   (find (first w) refused :key #'first :test #'equal))
         (push (list (first w) (second w) "a later write undid it") refused)))
+    (when all
+      (dolist (w wants)
+        (dolist (id (union (pica-place-regs g (first w)) (pica-find-regs-2 g (first w)))) (pushnew id touched))))
     (values (loop for id in (sort touched #'<)
-                  unless (= (pg-reg s id) (pg-reg g id)) collect (cons id (pg-reg s id)))
+                  when (or all (/= (pg-reg s id) (pg-reg g id))) collect (cons id (pg-reg s id)))
             (nreverse refused))))
