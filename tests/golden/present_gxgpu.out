@@ -1,4 +1,3 @@
-gxvk: the EFB's depth is not read back yet: a depth copy or read sees the reference's
 raster check copy 1: EFB equal
 rectangle inside (100,40) (FF3CB478) FF3CB478
 raster check copy 2: EFB equal
@@ -11,5 +10,19 @@ raster check copy 5: EFB equal
 I8 texel (3,5) (FF535353) FF535353
 raster check copy 6: EFB equal
 CMPR texel (2,0) (FF9F0000) FF9F0000
-gxvk: draws 6, skipped 0 (modules 0, data 0, vertices 0, pass 0, pipeline 0, EFB images 0, descriptors 0), fragment modules 6, textures decoded 2, EFB read back 6, loaded 6
-raster check: 6 compares, 0 pixels differed
+CPU writes, the GPU alone
+  a rectangle first (FF123456) FF123456
+  the colour written (FF112233) FF112233
+  under the depth written (FF000000) FF000000
+  beside it (FF3CB478) FF3CB478
+  the depth written (F00000) F00000
+CPU writes, the reference beside it
+raster check copy 9: EFB equal
+  a rectangle first (FF123456) FF123456
+raster check copy 10: EFB equal
+  the colour written (FF112233) FF112233
+  under the depth written (FF000000) FF000000
+  beside it (FF3CB478) FF3CB478
+  the depth written (F00000) F00000
+gxvk: draws 10, skipped 0 (modules 0, data 0, vertices 0, pass 0, pipeline 0, EFB images 0, descriptors 0), fragment modules 6, textures decoded 2, EFB read back 10, loaded 9, its depth read back 1, loaded 3
+raster check: 8 compares, 0 pixels differed

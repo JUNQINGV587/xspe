@@ -10,8 +10,12 @@
 ;;;; one colour over a fill; the TEV's C0 + C1; c of one half; sixteen stages
 ;;;; of K0-K3; an I8 texture at one texel a pixel; a CMPR texture. Each prints
 ;;;; its compare's line ("raster check copy C: EFB equal") and the pixel the
-;;;; CPU then reads. Lowered with the vulkan resolute (gpu.cmake); prints
-;;;; "SKIP: ..." without a device.
+;;;; CPU then reads. Then the CPU's writes, on the GPU alone and again with the
+;;;; reference beside it: a pixel's colour written, and a pixel's depth written
+;;;; nearer than a rectangle drawn over it with the depth test GREATER; the
+;;;; colour written reads back, the rectangle leaves the pixel of the depth
+;;;; written as it was, and that depth reads back. Lowered with the vulkan
+;;;; resolute (gpu.cmake); prints "SKIP: ..." without a device.
 
 (in-package :gxvk)
 
@@ -31,6 +35,11 @@
   (present-gx-clear g x0 y0 w h)
   nil)
 (defun isa.gx:gx-host-flush (g) (declare (type isa.gx:flipper g)) (present-gx-flush g) nil)
+(defun isa.gx:gx-host-sync-depth (g) (declare (type isa.gx:flipper g)) (present-gx-sync-depth g) nil)
+(defun isa.gx:gx-host-poked (g depth)
+  (declare (type isa.gx:flipper g) (type (unsigned-byte 1) depth))
+  (present-gx-poked g depth)
+  nil)
 
 (defun push8 (b) (declare (type u32 b)) (isa.gx:gx-fifo-push *g* 1 b) nil)
 (defun push16 (h) (declare (type u32 h)) (isa.gx:gx-fifo-push *g* 2 h) nil)
@@ -86,6 +95,30 @@
   (let ((c (isa.gx:gx-peek-color *g* x y 1)))
     (declare (type u32 c))
     (host-write-string label) (host-write-string " ") (host-write-hex c 8) (host-newline))
+  nil)
+
+(defun depth (label x y)
+  "the EFB's depth as the CPU reads it"
+  (declare (type u32 x y))
+  (host-write-string label) (host-write-string " ") (host-write-hex (isa.gx:gx-peek-depth *g* x y) 6) (host-newline)
+  nil)
+
+(defun pokes (y)
+  "a rectangle drawn and read first (nothing of the CPU's side waits to be loaded), then a colour written
+   at (300, Y), a depth nearer than the rectangle's at (330, Y), then the rectangle over (320-339, Y - 5 to
+   Y + 14) with the depth test GREATER and the depth written; the pixels read"
+  (declare (type u32 y))
+  (quad 600.0 (float y 1.0) 610.0 (float (+ y 10) 1.0) #x123456FF)
+  (pixel "  a rectangle first (FF123456)" 600 y)
+  (isa.gx:gx-poke-color *g* 300 y #xFF112233)
+  (isa.gx:gx-poke-depth *g* 330 y #xF00000)
+  (bp-load #x40 (logior 1 (ash 4 1) (ash 1 4)))
+  (quad 320.0 (float (- y 5) 1.0) 340.0 (float (+ y 15) 1.0) #x3CB478FF)
+  (pixel "  the colour written (FF112233)" 300 y)
+  (pixel "  under the depth written (FF000000)" 330 y)
+  (pixel "  beside it (FF3CB478)" 325 y)
+  (depth "  the depth written (F00000)" 330 y)
+  (bp-load #x40 0)
   nil)
 
 (define-entry main "main" ()
@@ -145,5 +178,14 @@
         (bp-load #x30 7) (bp-load #x31 7)
         (quad 120.0 256.0 128.0 264.0 #x000000FF)
         (pixel "CMPR texel (2,0) (FF9F0000)" 122 256)
+        ;; the CPU's writes: on the GPU alone, then with the reference beside it
+        (bp-load #x28 0)
+        (tev-pass)
+        (setq *gv-check-every* 0)
+        (host-write-string "CPU writes, the GPU alone") (host-newline)
+        (pokes 300)
+        (setq *gv-check-every* 1)
+        (host-write-string "CPU writes, the reference beside it") (host-newline)
+        (pokes 340)
         (gx-vk-say-status)
         (present-close))))

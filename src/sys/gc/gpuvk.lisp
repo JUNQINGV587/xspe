@@ -25,6 +25,16 @@
   (gxvk:present-gx-sync g)
   nil)
 
+(defun isa.gx:gx-host-sync-depth (g)
+  (declare (type isa.gx:flipper g))
+  (gxvk:present-gx-sync-depth g)
+  nil)
+
+(defun isa.gx:gx-host-poked (g depth)
+  (declare (type isa.gx:flipper g) (type (unsigned-byte 1) depth))
+  (gxvk:present-gx-poked g depth)
+  nil)
+
 (defun isa.gx:gx-host-clear (g x0 y0 w h)
   (declare (type isa.gx:flipper g) (type u32 x0 y0 w h))
   (gxvk:present-gx-clear g x0 y0 w h)

@@ -28,6 +28,11 @@
 ;;;; are a gap (+gap-format+). The clear then fills the source rectangle with
 ;;;; BP 4Fh-51h's colour (red 0-7 and alpha 8-15, blue 0-7 and green 8-15) and
 ;;;; depth, as the colour, alpha and depth updates allow.
+;;;;
+;;;; With a GPU host the EFB is the host's: a copy and the CPU's reads first
+;;;; bring this side up to date (GX-HOST-SYNC; GX-HOST-SYNC-DEPTH for a depth
+;;;; copy or read), and a CPU write tells the host what changed here
+;;;; (GX-HOST-POKED), so that its next draw starts from it.
 
 (in-package :isa.gx)
 
@@ -177,6 +182,7 @@
     (declare (type u32 ctl x0 y0 w h dest stride))
     (setf (fl-copies g) (wrap 64 (+ (fl-copies g) 1)))
     (gx-host-sync g)
+    (when (and (not (logbitp 14 ctl)) (= (bpf g #x43 0 3) 3)) (gx-host-sync-depth g))
     (if (logbitp 14 ctl) (copy-xfb g x0 y0 w h dest stride) (copy-texture g x0 y0 w h dest stride))
     (when (logbitp 11 ctl) (efb-clear g x0 y0 w h) (gx-host-clear g x0 y0 w h)))
   nil)
@@ -196,16 +202,21 @@
 
 (defun gx-peek-depth (g x y)
   (declare (type flipper g) (type u32 x y))
+  (gx-host-sync-depth g)
   (if (or (>= x +efb-width+) (>= y +efb-height+)) 0 (aref (fl-depth g) (+ (* y +efb-width+) x))))
 
 (defun gx-poke-color (g x y argb)
   (declare (type flipper g) (type u32 x y argb))
   (when (and (< x +efb-width+) (< y +efb-height+))
-    (setf (aref (fl-color g) (+ (* y +efb-width+) x)) (logior (wrap 32 (ash argb 8)) (ldb (byte 8 24) argb))))
+    (gx-host-sync g)
+    (setf (aref (fl-color g) (+ (* y +efb-width+) x)) (logior (wrap 32 (ash argb 8)) (ldb (byte 8 24) argb)))
+    (gx-host-poked g 0))
   nil)
 
 (defun gx-poke-depth (g x y z)
   (declare (type flipper g) (type u32 x y z))
   (when (and (< x +efb-width+) (< y +efb-height+))
-    (setf (aref (fl-depth g) (+ (* y +efb-width+) x)) (logand z #xFFFFFF)))
+    (gx-host-sync-depth g)
+    (setf (aref (fl-depth g) (+ (* y +efb-width+) x)) (logand z #xFFFFFF))
+    (gx-host-poked g 1))
   nil)

@@ -26,13 +26,14 @@
 ;;;;              modules, samplers, views and textures are kept in the
 ;;;;              presenter's PAIR-CACHE (src/present/paircache.lisp), as the
 ;;;;              PICA's pair keeps its own
-;;;;   coherence  the EFB's colour is the GPU's: before a copy or the CPU
-;;;;              reads it (GX-HOST-SYNC) it is read back into the reference's
-;;;;              (FL-COLOR), and what the CPU's side changes there (a copy's
-;;;;              clear, a write) is loaded back (GX-HOST-CLEAR); the depth a
-;;;;              clear writes is cleared on the GPU too. Not yet: the depth read
-;;;;              back (a depth copy or read sees the reference's), the copies
-;;;;              kept on the GPU (each copy reads the EFB back)
+;;;;   coherence  the EFB is the GPU's: before a copy or the CPU reads it
+;;;;              (GX-HOST-SYNC; GX-HOST-SYNC-DEPTH for a depth copy or read) its
+;;;;              colour or depth is read back into the reference's (FL-COLOR,
+;;;;              FL-DEPTH), drawn since; what the CPU's side changes there (a
+;;;;              copy's clear: GX-HOST-CLEAR; the CPU's write: GX-HOST-POKED) is
+;;;;              loaded back before the next draw, the depth a clear writes
+;;;;              cleared on the GPU too. Not yet: the copies kept on the GPU
+;;;;              (each copy reads the EFB back)
 ;;;;   check      with --raster-check N, every N-th sync after a draw compares the GPU's EFB
 ;;;;              with the reference rasterizer's, run beside it, and carries
 ;;;;              on from the reference's pixels (GV-CHECK)
@@ -40,6 +41,7 @@
 (defpackage :gxvk
   (:use :cl :core :isa.vk :present)
   (:export #:present-gx-triangle #:present-gx-flush #:present-gx-sync #:present-gx-clear #:gx-vk-say-status
+           #:present-gx-sync-depth #:present-gx-poked
            #:*gv-draws* #:*gv-skips* #:*gv-syncs* #:*gv-loads* #:*gv-check-every* #:*gv-checks* #:*gv-differ*))
 
 (in-package :gxvk)
@@ -53,7 +55,8 @@
 (defconstant +gv-rgba8+ 37)               ; VK_FORMAT_R8G8B8A8_UNORM
 
 (declaim (type u32 *gv-draws* *gv-skips* *gv-why* *gv-syncs* *gv-loads* *gv-pending* *gv-dirty* *gv-cpu-newer*
-               *gv-count* *gv-vs* *gv-tex-decoded* *gv-check-every* *gv-sync-number* *gv-checks* *gv-depth-said*)
+               *gv-count* *gv-vs* *gv-tex-decoded* *gv-check-every* *gv-sync-number* *gv-checks* *gv-zdirty*
+               *gv-zcpu-newer* *gv-zsyncs* *gv-zloads*)
          (type u64 *gv-differ*)
          (type (simple-array u32 (9)) *gv-why-count*)
          (type (simple-array single-float (540672)) *gv-batch*)
@@ -80,7 +83,10 @@
 (defparameter *gv-sync-number* 0)
 (defparameter *gv-checks* 0)
 (defparameter *gv-differ* 0)
-(defparameter *gv-depth-said* 0)
+(defparameter *gv-zdirty* 0)              ; 1: the EFB's depth drawn since it was last read back
+(defparameter *gv-zcpu-newer* 1)          ; 1: the CPU's side of the depth is newer (load it before the next draw)
+(defparameter *gv-zsyncs* 0)              ; EFB depth read back
+(defparameter *gv-zloads* 0)              ; EFB depth loaded from the CPU's side
 
 (defun gv-skip (p why)
   (declare (type present p) (type u32 why))
@@ -92,7 +98,7 @@
 (defun present-gpu-open (p)
   (declare (type present p) (ignorable p))
   (pair-cache-open *gv-cache*)
-  (setq *gv-vs* 0 *gv-pending* 0 *gv-dirty* 0 *gv-cpu-newer* 1 *gv-count* 0)
+  (setq *gv-vs* 0 *gv-pending* 0 *gv-dirty* 0 *gv-cpu-newer* 1 *gv-zdirty* 0 *gv-zcpu-newer* 1 *gv-count* 0)
   nil)
 
 (defun present-gpu-close (p)
@@ -327,6 +333,30 @@
       (setq *gv-loads* (wrap 32 (+ *gv-loads* 1)) *gv-cpu-newer* 0)
       1)))
 
+(defun gv-depth-format ()
+  "the Vulkan format the EFB's depth image is"
+  (present-surface-vk-format +gv-depth-code+))
+
+(defun gv-load-depth (p g image)
+  "the CPU's side of the EFB's depth (FL-DEPTH, 24 bits) into IMAGE"
+  (declare (type present p) (type isa.gx:flipper g) (type u32 image))
+  (let* ((vkf (gv-depth-format)) (tb (pair-depth-texel vkf)) (bytes (* tb isa.gx:+efb-width+ isa.gx:+efb-height+))
+         (depth (isa.gx:fl-depth g)))
+    (declare (type u32 vkf tb bytes))
+    (present-end-pass p)
+    (present-upload-room p (+ bytes 16))
+    (let ((at (present-align p)))
+      (declare (type u32 at))
+      (when (> (+ at bytes) (pr-upload-size p)) (return-from gv-load-depth 0))
+      (dotimes (i (* isa.gx:+efb-width+ isa.gx:+efb-height+))
+        (let ((v (pair-depth-from-bits vkf (aref depth i) 24)))
+          (declare (type u32 v))
+          (if (= tb 2) (host-vkp-put16 (+ at (* 2 i)) v) (host-vkp-put32 (+ at (* 4 i)) v))))
+      (setf (pr-upload p) (+ at bytes))
+      (host-vkp-texture-copy image 0 0 isa.gx:+efb-width+ isa.gx:+efb-height+ 1 at)
+      (setq *gv-zloads* (wrap 32 (+ *gv-zloads* 1)) *gv-zcpu-newer* 0)
+      1)))
+
 (defun gv-clear-depth (p g x y w h)
   "the EFB's depth in the rectangle cleared to BP 51h's value, inside a rendering of the EFB"
   (declare (type present p) (type isa.gx:flipper g) (type u32 x y w h))
@@ -364,6 +394,7 @@
       (gv-targets gfx)
       ;; the CPU's side first when it is newer (a load ends the rendering)
       (when (= *gv-cpu-newer* 1) (gv-load p g cimg))
+      (when (= *gv-zcpu-newer* 1) (gv-load-depth p g (ldb (byte 32 32) images)))
       (when (= *gv-vs* 0) (setq *gv-vs* (gv-module p gfx 0)))
       (let ((fs (gv-module p gfx 1)))
         (declare (type u32 fs))
@@ -404,6 +435,7 @@
           (vk-emit-draw a cb *gv-count* 1 0 0))
         (vka-reset a)
         (setq *gv-pending* 1 *gv-dirty* 1 *gv-draws* (+ *gv-draws* 1) *gv-count* 0)
+        (when (= (gfx-ref pg depth write) 1) (setq *gv-zdirty* 1))
         (setf (pr-draws p) (+ (pr-draws p) 1)))))
   nil)
 
@@ -422,16 +454,27 @@
 
 ;;; ---- coherence and the check ----------------------------------------------------------------------
 
-(defun gv-read-back (p image)
-  "IMAGE (the EFB's colour) read into the host's buffer -> 1, or 0 when it could not be"
-  (declare (type present p) (type u32 image))
+(defun gv-read-image (p image w h texel)
+  "IMAGE (W x H, TEXEL bytes a texel) read into the host's buffer, the frame's commands done -> 1, or 0
+   when it could not be"
+  (declare (type present p) (type u32 image w h texel))
   (present-end-pass p)
   (present-frame p)
-  (unless (= (host-vkp-read-image image isa.gx:+efb-width+ isa.gx:+efb-height+ 0 4) 0) (return-from gv-read-back 0))
+  (let ((r (host-vkp-read-image image w h 0 texel)))
+    (declare (type (signed-byte 32) r))
+    (unless (= r 0)
+      (lib:say 0 "gxvk: an image of the EFB (" (udec w) "x" (udec h) ", " (udec texel) " bytes a texel) was not read back ("
+               (dec r) "): the CPU's side keeps what it last read")
+      (return-from gv-read-image 0)))
   (present-flush p)
   (host-vkp-wait)
   (setq *gv-pending* 0)
   1)
+
+(defun gv-read-back (p image)
+  "IMAGE (the EFB's colour) read into the host's buffer -> 1, or 0 when it could not be"
+  (declare (type present p) (type u32 image))
+  (gv-read-image p image isa.gx:+efb-width+ isa.gx:+efb-height+ 4))
 
 (defun gv-gpu-pixel (i)
   "pixel I of the read-back EFB as #xRRGGBBAA"
@@ -468,9 +511,6 @@
     (present-gx-flush g)
     ;; the syncs that follow a draw are counted: a read of an EFB nothing drew on since is not
     (when (= *gv-dirty* 1) (setq *gv-sync-number* (+ *gv-sync-number* 1)))
-    (when (= *gv-depth-said* 0)
-      (setq *gv-depth-said* 1)
-      (lib:say 1 "gxvk: the EFB's depth is not read back yet: a depth copy or read sees the reference's"))
     ;; with the check on, the reference draws beside the GPU and its side stays its own: the GPU's
     ;; EFB is read only on the syncs it names, compared, then loaded from the reference's
     (if (/= *gv-check-every* 0)
@@ -490,6 +530,34 @@
               (let ((color (isa.gx:fl-color g)))
                 (dotimes (i (* isa.gx:+efb-width+ isa.gx:+efb-height+))
                   (setf (aref color i) (gv-gpu-pixel i)))))))))
+  nil)
+
+(defun present-gx-sync-depth (g)
+  "before the EFB's depth is read on the CPU's side: the batch drawn, then the GPU's depth, drawn since it
+   was last read, read back into FL-DEPTH; with --raster-check the reference's stays its own"
+  (declare (type isa.gx:flipper g))
+  (let ((p *present*))
+    (when (or (= (pr-open p) 0) (/= *gv-check-every* 0)) (return-from present-gx-sync-depth nil))
+    (present-gx-flush g)
+    (when (= *gv-zdirty* 1)
+      (let ((images (gv-efb-images p)) (vkf (gv-depth-format)))
+        (declare (type u64 images) (type u32 vkf))
+        (unless (or (= images 0)
+                    (= (gv-read-image p (ldb (byte 32 32) images) isa.gx:+efb-width+ isa.gx:+efb-height+
+                                      (pair-depth-texel vkf))
+                       0))
+          (let ((depth (isa.gx:fl-depth g)) (tb (pair-depth-texel vkf)))
+            (declare (type u32 tb))
+            (dotimes (i (* isa.gx:+efb-width+ isa.gx:+efb-height+))
+              (setf (aref depth i) (pair-depth-to-bits vkf (host-vkp-get (* tb i) tb) 24))))
+          (setq *gv-zsyncs* (wrap 32 (+ *gv-zsyncs* 1)) *gv-zdirty* 0)))))
+  nil)
+
+(defun present-gx-poked (g depth)
+  "the CPU wrote the CPU's side of the EFB's colour (DEPTH 0) or depth (1), brought up to date first:
+   loaded before the next draw"
+  (declare (type isa.gx:flipper g) (type (unsigned-byte 1) depth) (ignorable g))
+  (if (= depth 1) (setq *gv-zcpu-newer* 1) (setq *gv-cpu-newer* 1))
   nil)
 
 (defun present-gx-clear (g x0 y0 w h)
@@ -514,7 +582,8 @@
            (udec (aref *gv-why-count* 3)) ", pass " (udec (aref *gv-why-count* 4)) ", pipeline "
            (udec (aref *gv-why-count* 5)) ", EFB images " (udec (aref *gv-why-count* 6)) ", descriptors "
            (udec (aref *gv-why-count* 8)) "), fragment modules " (udec (pc-mod-count *gv-cache*)) ", textures decoded "
-           (udec *gv-tex-decoded*) ", EFB read back " (udec *gv-syncs*) ", loaded " (udec *gv-loads*))
+           (udec *gv-tex-decoded*) ", EFB read back " (udec *gv-syncs*) ", loaded " (udec *gv-loads*)
+           ", its depth read back " (udec *gv-zsyncs*) ", loaded " (udec *gv-zloads*))
   (unless (= *gv-check-every* 0)
     (lib:say 0 "raster check: " (udec *gv-checks*) " compares, " (udec *gv-differ*) " pixels differed"))
   nil)

@@ -421,10 +421,12 @@
 
 ;;; ---- the GPU host's hooks ------------------------------------------------------------------------
 ;;; A machine that draws GX on a GPU host defines these again (src/sys/gc/gpuvk.lisp): the
-;;; triangles go to it instead, and the CPU's side of the EFB is brought up to date before
-;;; anything reads it there (a copy, the CPU's read), cleared where a copy clears.
+;;; triangles go to it instead, and the CPU's side of the EFB, colour and depth, is brought up to
+;;; date before anything reads it there (a copy, the CPU's read), cleared where a copy clears,
+;;; and handed back to the host where the CPU writes it.
 
-(declaim (notinline gx-host-triangle gx-host-sync gx-host-clear gx-host-flush gx-host-clock))
+(declaim (notinline gx-host-triangle gx-host-sync gx-host-clear gx-host-flush gx-host-clock gx-host-sync-depth
+                    gx-host-poked))
 
 (defun gx-host-clock ()
   "the host's real time in microseconds, to time the vertices' transform (0: not timed)"
@@ -438,6 +440,16 @@
 (defun gx-host-sync (g)
   "before the EFB's colour (FL-COLOR) is read: what the host drew written there"
   (declare (type flipper g) (ignorable g))
+  nil)
+
+(defun gx-host-sync-depth (g)
+  "before the EFB's depth (FL-DEPTH) is read: what the host drew written there"
+  (declare (type flipper g) (ignorable g))
+  nil)
+
+(defun gx-host-poked (g depth)
+  "the CPU wrote the CPU's side of the EFB's colour (DEPTH 0) or depth (1): the host takes it from there"
+  (declare (type flipper g) (type (unsigned-byte 1) depth) (ignorable g depth))
   nil)
 
 (defun gx-host-clear (g x0 y0 w h)
