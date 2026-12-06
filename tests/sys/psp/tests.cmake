@@ -77,10 +77,11 @@ list(APPEND psp_auto_xfail
     # fixed pools not described yet
     threads/fpl/allocate threads/fpl/cancel threads/fpl/create threads/fpl/delete threads/fpl/fpl
     threads/fpl/free threads/fpl/priority threads/fpl/refer threads/fpl/tryallocate
-    # lightweight mutexes not described yet
-    threads/lwmutex/callbacks threads/lwmutex/create threads/lwmutex/delete threads/lwmutex/lock
-    threads/lwmutex/priority threads/lwmutex/refer threads/lwmutex/try threads/lwmutex/try600
-    threads/lwmutex/unlock
+    # (light) mutexes: a waiter's 1000 us timeout races the main thread's two 500 us delays, and the
+    # console's call costs (sceKernelDelayThread's among them), not described yet, end the wait first;
+    # callbacks need the kernel's callbacks
+    threads/lwmutex/callbacks threads/lwmutex/lock threads/lwmutex/try threads/lwmutex/try600
+    threads/lwmutex/unlock threads/mutex/lock threads/mutex/try threads/mutex/unlock
     # message boxes not described yet
     threads/mbx/cancel/cancel threads/mbx/create/create threads/mbx/delete/delete threads/mbx/mbx
     threads/mbx/poll/poll threads/mbx/priority/priority threads/mbx/receive/receive threads/mbx/refer/refer
@@ -89,15 +90,12 @@ list(APPEND psp_auto_xfail
     threads/msgpipe/cancel threads/msgpipe/create threads/msgpipe/data threads/msgpipe/delete
     threads/msgpipe/msgpipe threads/msgpipe/receive threads/msgpipe/refer threads/msgpipe/send
     threads/msgpipe/tryreceive threads/msgpipe/trysend
-    # mutexes not described yet
-    threads/mutex/cancel threads/mutex/create threads/mutex/delete threads/mutex/lock threads/mutex/mutex
-    threads/mutex/priority threads/mutex/refer threads/mutex/try threads/mutex/unlock threads/mutex/unlock2
     # the scheduler's costs and orders not described yet
     threads/scheduling/alarmcosts threads/scheduling/callcosts threads/scheduling/costs
     threads/scheduling/delaylen threads/scheduling/delayzero threads/scheduling/dispatch
-    threads/scheduling/dispatchwake threads/scheduling/handoff threads/scheduling/mutexhandoff
-    threads/scheduling/preemptsyscall threads/scheduling/preemptuser threads/scheduling/scheduling
-    threads/scheduling/syscallkinds threads/scheduling/vblankwake threads/scheduling/waittimeouts
+    threads/scheduling/dispatchwake threads/scheduling/handoff threads/scheduling/preemptsyscall
+    threads/scheduling/preemptuser threads/scheduling/scheduling threads/scheduling/syscallkinds
+    threads/scheduling/vblankwake threads/scheduling/waittimeouts
     # the thread functions in part
     threads/threads/change threads/threads/create threads/threads/extend threads/threads/kernel/priority
     threads/threads/profiler threads/threads/refer threads/threads/stackfree threads/threads/start

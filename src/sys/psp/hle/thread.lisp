@@ -117,6 +117,7 @@
   (setf (aref *th-state* i) +th-dormant+ (aref *th-exit* i) status (aref *th-wait* i) +wt-none+
         (aref *th-wake* i) 0 (aref *th-susp* i) 0 (aref *th-prio* i) (aref *th-iprio* i))
   (kcore-release-all +wt-threadend+ (aref *th-uid* i) status)
+  (mutex-thread-end (aref *th-uid* i))
   nil)
 
 ;; the current thread ends with STATUS (FREE 1: deleted too), another scheduled
@@ -323,12 +324,6 @@
 ;; callbacks are not described yet: a UID no thread is notified on
 (defphle #xE81CAF8F "sceKernelCreateCallback" (name func arg) #x200)
 
-;;; ---- the lightweight mutexes newlib's locks use: one thread at a time takes them here --------
-
-(defphle #x19CFF145 "sceKernelCreateLwMutex" (work name attr count opt) 0)
-(defphle #x60107536 "sceKernelDeleteLwMutex" (work) 0)
-(defphle #xBEA46419 "sceKernelLockLwMutex" (work count timeout) 0)
-(defphle #x15B6446B "sceKernelUnlockLwMutex" (work count) 0)
 
 ;;; ---- the kernel's UIDs and a thread's stack ---------------------------------------------------
 

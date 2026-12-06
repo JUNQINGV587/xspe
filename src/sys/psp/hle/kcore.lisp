@@ -23,6 +23,10 @@
 (in-package :sys.psp)
 
 (defun put32 (p v) (declare (type u32 p v)) (mem-write 32 p v :le))
+;; are the LEN bytes at guest address A memory the bus answers (bus.lisp PSP-MAP), A not 0
+(defun guest-range-p (a len)
+  (declare (type u32 a len))
+  (and (/= a 0) (/= (psp-map a) #xFFFFFFFF) (/= (psp-map (wrap 32 (+ a len -1))) #xFFFFFFFF)))
 
 ;;; wait types
 (defconstant +wt-none+ 0)

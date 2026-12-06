@@ -20,6 +20,8 @@ imports by NID) is high-level emulated in `hle/`. Work in progress: see "Status"
 | `hle/sysmem.lisp` | the user partition's memory |
 | `hle/thread.lisp` | the threads: create, start, exit, terminate, delete, delay, sleep and wakeups, waiting for one's end, suspend and resume, priorities and the ready queue, status |
 | `hle/sema.lisp` | semaphores |
+| `hle/eventflag.lisp` | event flags |
+| `hle/mutex.lisp` | mutexes and lightweight mutexes (their state in the guest's work area); a thread that stops lets its mutexes go |
 | `hle/kernel.lisp` | the standard streams (stdout and stderr as the run's `tty:` lines), the exit, the caches, the interrupt enable, libc's time, the display's mode and frame buffer, the GE's eDRAM, system parameters, the test suites' emulator device |
 | `hle/last.lisp` | the dispatch by NID; an import with no HLE said at its first call and counted |
 
@@ -61,8 +63,9 @@ ask never meets it.
 
 ## Status
 
-pspautotests' `cpu/` programs: 51 of 56 pass, the known failures above; `threads/`: 1 of 164, the kernel's
-objects being described family by family (the known failures list them). Not
+pspautotests' `cpu/` programs: 51 of 56 pass, the known failures above; `threads/`: 40 of 164, the kernel's
+objects being described family by family (the known failures list them with their reasons). Not
 described yet: files (`sceIoOpen` and the rest refuse), the GE, the display's picture, audio, the Media
-Engine, most of the kernel's objects (event flags, message pipes, mutexes, callbacks' notifications),
-interrupts and exceptions to the program (coprocessor 0 is refused).
+Engine, some of the kernel's objects (message boxes and pipes, memory pools, thread-local storage, alarms,
+virtual timers, callbacks' notifications), the console's per-call costs, interrupts and exceptions to the
+program (coprocessor 0 is refused).
