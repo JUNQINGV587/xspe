@@ -45,9 +45,6 @@ page they used. AccuracyCoin's tests ([ACCURACYCOIN]), each checked on an NTSC c
 - A PPUMASK write takes effect 3 dots after it: AccuracyCoin gives 2 to 5 by the PPU and
   the clock alignment, and 3 is the one at which its tests pass with the alignment above.
 - The CPU takes the PPU's NMI output a master clock before its cycle ends.
-- The sprite DMA decodes the APU's registers by its own address, not the CPU's: with the
-  CPU's, AccuracyCoin's "APU Register Activation" runs `STA $4014` from `$3FFE`, which
-  src/isa/m6502 decodes from the bytes it reads ahead, and the program runs off.
 - The colours come from the 2C02's measured signal levels decoded as YUV, with no
   copied palette (`present.lisp`); the 2C07 takes the same colours, its emphasis bits for
   red and green swapped.

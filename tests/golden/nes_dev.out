@@ -26,6 +26,8 @@ the NMI enabled, VBlank ending a dot before the cycle's end: NMI 0: ok
 $2002 read across line 261's dot 1: VBlank read set, sprite 0 hit read clear: ok
 internal data bus: a DMA reads $00, $4015's bit 5 the CPU's $20: ok
 ... and the external bus keeps the DMA's $00: ok
+sprite DMA of page $40, the CPU halted at $4001: OAM $15 bit 6 is $40: ok
+sprite DMA of page $40, the CPU halted at $8000: OAM $15 bit 6 is $00: ok
 DMA at $8016, the CPU halted at $4000: port 1's bit 0 over the byte's 5-7: ok
 DMA at $8016, the CPU halted at $8000: the byte: ok
 DMA at $8015, the CPU halted at $4000: the byte stays on the bus: ok

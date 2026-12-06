@@ -130,7 +130,7 @@
 (defun dma-read-cycle (d a)
   "a DMA's read cycle at D, the CPU halted at its read of A. The 2A03 decodes its registers from the CPU's bits
    15-5 and the DMA's bits 4-0: with A in $4000-$401F the register at $4000 | (D & $1F) answers as well, $4015 inside
-   the 2A03 (the DMA reading the register itself gets its value, a byte from outside stays on the bus) and a
+   the 2A03 (its value taken where nothing outside drives D, a byte from outside staying on the bus) and a
    controller port with its bits 0-4 over the byte's 5-7; with A elsewhere, $4000-$401F are open bus to the DMA. The
    internal data bus keeps the CPU's byte [ACCURACYCOIN \"APU Register Activation\", \"DMC DMA Bus Conflicts\",
    \"Internal Data Bus\"; NESDEV \"DMA\"]"
@@ -142,7 +142,7 @@
       (case (logand d #x1F)
         (#x15 (let ((s (logior (apu-status) (logand *ibus* #x20))))
                 (declare (type u8 s))
-                (when (= (logand d #xFFE0) #x4000) (setq v s))))
+                (unless (cart-drives-p d) (setq v s))))
         (#x16 (setq v (logior (pad-read 0) (logand v #xE0))))
         (#x17 (setq v (logior (pad-read 1) (logand v #xE0))))
         (t nil)))
@@ -201,10 +201,7 @@
           (progn (dmc-byte (dma-read-cycle *dmc-cur* a))
                  (read-cycle a)
                  (setq due 0))
-          ;; the 2A03 decodes its registers here as if the CPU's address were the DMA's: with the halted address
-          ;; (DMA-READ-CYCLE's rule), APU Register Activation's next case runs STA $4014 from $3FFE, which the
-          ;; 6502 step decodes from its read-ahead as STA $8D8D, and the program runs off into open bus and resets
-          (progn (write-cycle #x2004 (dma-read-cycle (logior (ash *dma-page* 8) i) (logior (ash *dma-page* 8) i)))
+          (progn (write-cycle #x2004 (dma-read-cycle (logior (ash *dma-page* 8) i) a))
                  (setq i (+ i 1)))))
     ;; one due at the end goes on past it
     (when (and (= due 0) (dmc-due-p)) (setq due (max *dmc-dma-at* (+ *cycles* 1))))

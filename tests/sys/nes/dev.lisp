@@ -135,6 +135,15 @@
 (check "internal data bus: a DMA reads $00, $4015's bit 5 the CPU's $20" (logand (rd #x4015) #x20) #x20)
 (check "... and the external bus keeps the DMA's $00" *bus* 0)
 ;; the DMA's register decode: the CPU's bits 15-5 with the DMA's 4-0 [ACCURACYCOIN DMC DMA Bus Conflicts]
+;; the sprite DMA from page $40: with the CPU halted at $4001 the APU's registers answer ($4015's frame flag, bit 6,
+;; in OAM byte $15), with the CPU elsewhere the page is open bus [ACCURACYCOIN APU Register Activation]
+(dolist (c '((#x4001 #x40) (#x8000 0)))
+  (fresh)
+  (setq *fc-flag* 1 *bus* 0 *dma-page* #x40)
+  (oam-dma (first c))
+  (check (format nil "sprite DMA of page $40, the CPU halted at $~4,'0X: OAM $15 bit 6 is $~2,'0X" (first c) (second c))
+         (logand (mem-read 8 (+ +oam+ #x15)) #x40) (second c)))
+
 (fresh)
 (mem-write 8 (+ +prg-rom+ #x16) #xFF)
 (mem-write 8 (+ +prg-rom+ #x15) #xA0)
