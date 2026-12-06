@@ -84,38 +84,21 @@
                (t 0)))))))
 
 ;; BODY where the lane's condition code passes the test CODE; a test that
-;; is not lane state is refused
+;; is not lane state is refused (an IF around the raise: a translator reads
+;; it as a trap condition, symexec.lisp's SPLIT-TRAPS)
 (defmacro when-flow (code &body body)
-  `(cond ((not (flow-test-known ,code)) (raise :not-described))
-         ((= (flow-test ,code) 1) ,@body)
-         (t nil)))
+  `(if (not (flow-test-known ,code))
+       (raise :not-described)
+       (when (= (flow-test ,code) 1) ,@body)))
 
 ;; BODY unless the encoding takes its target from a constant buffer (bit 5)
 (defmacro unless-cbuf-form (&body body)
   `(if (= cbuf-form 1) (raise :not-described) (progn ,@body)))
 
-;;; the stack
-(defmacro crs-push (kind target)
-  (let ((d (gensym "D")))
-    `(let ((,d (sm53-crs-depth cpu)))
-       (if (>= ,d +crs-depth+)
-           (raise :crs)
-           (progn (setf (aref (sm53-crs-kind cpu) ,d) ,kind
-                        (aref (sm53-crs-target cpu) ,d) (wrap 64 ,target)
-                        (sm53-crs-depth cpu) (+ ,d 1))
-                  nil)))))
-
+;;; the stack: the core's control stack (state.lisp, DEFSTACK)
+(defmacro crs-push (kind target) `(push-token ,kind ,target))
 ;; to the nearest token of KIND: the tokens from it up dropped, its target the next pc
-(defmacro crs-pop (kind)
-  (let ((at (gensym "AT")) (found (gensym "FOUND")))
-    `(let ((,at 0) (,found 0))
-       (dotimes (i +crs-depth+)
-         (when (and (< i (sm53-crs-depth cpu)) (= (aref (sm53-crs-kind cpu) i) ,kind))
-           (setf ,at i ,found 1)))
-       (if (= ,found 1)
-           (progn (setf (sm53-crs-depth cpu) ,at)
-                  (branch-to (aref (sm53-crs-target cpu) ,at)))
-           (raise :crs)))))
+(defmacro crs-pop (kind) `(pop-token ,kind))
 
 ;; a relative target: 24 signed bits from the next instruction
 (defmacro rel-target () `(pc-rel (sext 24 target)))

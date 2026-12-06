@@ -392,6 +392,8 @@ instruction, and with no exception pending moves the chain forward.
 | `(nullify)` | delay 1 only: the delay slot is not executed (a branch-likely not taken) |
 | `(branch-now target)` | delay 0: `branch-to`; delay 1: a branch without a delay slot, `npc` <- target and `nnpc` <- target + bytes, `:taken` not written (SuperH's BT and BF beside its delayed branches) |
 | `(set-reg-load file n v)` | with a load delay in effect (`:load-delay`'s `:when`): the in-flight register and value (a load to register 0 is dropped); else `(set-reg file n v)` |
+| `(push-token kind target)` | with a control stack (`defstack`: its kind and target arrays, depth, size, and the exceptions): a token of KIND (a constant) and TARGET on top; past the size, `(raise overflow)` |
+| `(pop-token kind)` | to the nearest token of KIND: it and the tokens above it dropped, `(branch-to its-target)`; with none, `(raise underflow)`. A translator follows the stack at translation time (src/isel/spvxlf.lisp) |
 | `(end-block)` | nothing at run time: a marker that the instruction ends a translation block although it writes no pc (a context synchronizing instruction, an `mtmsr`) |
 | `(step-begin)` / `(step-end)` | the fall-through before the instruction / the chain moved forward after it (no exception pending) |
 

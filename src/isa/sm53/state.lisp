@@ -153,6 +153,11 @@
 ;; a branch's target counts from the next instruction (Maxwell's BRA)
 (defcontrol sm53 :pc (sm53-pc cpu) :npc (sm53-npc cpu) :addr-width 64 :insn-bytes 8 :rel-base :next)
 
+;; the CRS stack as the core's control stack (core/flow.lisp: PUSH-TOKEN, POP-TOKEN): a push past its depth
+;; and a pop with no token of its kind raise :crs
+(defstack sm53 :kind (sm53-crs-kind cpu) :target (sm53-crs-target cpu) :depth (sm53-crs-depth cpu)
+  :size +crs-depth+ :overflow :crs :underflow :crs)
+
 (defmem sm53 :order :le :addr-width 64)
 
 ;;; predicate n: a bit of PR. PT (7) is bit 7, which is always 1. A read of

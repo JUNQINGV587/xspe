@@ -37,6 +37,25 @@
 ;;;;                            where one is in effect
 ;;;;   (end-block)              ends a translation block (nothing at run time)
 ;;;;   (step-begin) (step-end)  the step's fall-through and its move forward
+;;;;
+;;;; A control stack: an ISA that keeps the targets of later branches on a
+;;;; stack of tokens, each of a kind (SM53's reconvergence stack: SSY pushes
+;;;; a SYNC token that SYNC pops), declares it once,
+;;;;
+;;;;   (defstack sm53 :kind (sm53-crs-kind cpu) :target (sm53-crs-target cpu)
+;;;;     :depth (sm53-crs-depth cpu) :size +crs-depth+ :overflow :crs :underflow :crs)
+;;;;
+;;;; (KIND and TARGET arrays of SIZE, DEPTH the tokens held), and the bodies say
+;;;;
+;;;;   (push-token kind target) a token of KIND (a constant) whose target is
+;;;;                            TARGET; past SIZE tokens, (raise OVERFLOW)
+;;;;   (pop-token kind)         to the nearest token of KIND: it and the tokens
+;;;;                            above it are dropped, and (branch-to its target);
+;;;;                            with none, (raise UNDERFLOW)
+;;;;
+;;;; A translator reads the two forms as they are (src/isel/symexec.lisp
+;;;; records them as effects), so it can follow the stack at translation
+;;;; time: a pop whose token is known is a plain branch.
 
 (in-package :core)
 
@@ -160,3 +179,48 @@
     (if (= (getf c :delay) 0)
         `(progn (setf ,(getf c :pc) ,(getf c :npc)) nil)
         `(progn (setf ,(getf c :pc) ,(getf c :npc) ,(getf c :npc) ,(getf c :nnpc)) nil))))
+
+;;; ---- a control stack --------------------------------------------------------------------------
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defvar *stacks* (make-hash-table :test 'eq) "state type -> its control stack's plist")
+
+  (defun find-stack (key &optional (errorp t))
+    (or (gethash (isa-key key) *stacks*)
+        (and errorp (error "no control stack is declared for ~S (DEFSTACK)" key)))))
+
+(defmacro defstack (state &key kind target depth size overflow underflow)
+  "declare the ISA's control stack (see the header): the places of the
+   tokens' KIND and TARGET arrays and of the DEPTH, the SIZE, and the
+   exceptions of a push past it (OVERFLOW) and of a pop with no token of
+   its kind (UNDERFLOW)"
+  (unless (and kind target depth size overflow underflow)
+    (error "DEFSTACK ~S: :kind :target :depth :size :overflow and :underflow are all needed" state))
+  `(eval-when (:compile-toplevel :load-toplevel :execute)
+     (setf (gethash ',state *stacks*)
+           '(:kind ,kind :target ,target :depth ,depth :size ,size :overflow ,overflow :underflow ,underflow))
+     ',state))
+
+(defmacro push-token (kind target &environment env)
+  (let* ((s (find-stack (isa-in-scope env `(push-token ,kind))))
+         (aw (getf (env-control env `(push-token ,kind)) :addr-width))
+         (d (gensym "D")))
+    `(let ((,d ,(getf s :depth)))
+       (if (>= ,d ,(getf s :size))
+           (raise ,(getf s :overflow))
+           (progn (setf (aref ,(getf s :kind) ,d) ,kind
+                        (aref ,(getf s :target) ,d) (wrap ,aw ,target)
+                        ,(getf s :depth) (+ ,d 1))
+                  nil)))))
+
+(defmacro pop-token (kind &environment env)
+  (let* ((s (find-stack (isa-in-scope env `(pop-token ,kind))))
+         (at (gensym "AT")) (found (gensym "FOUND")) (i (gensym "I")))
+    `(let ((,at 0) (,found 0))
+       (dotimes (,i ,(getf s :size))
+         (when (and (< ,i ,(getf s :depth)) (= (aref ,(getf s :kind) ,i) ,kind))
+           (setf ,at ,i ,found 1)))
+       (if (= ,found 1)
+           (progn (setf ,(getf s :depth) ,at)
+                  (branch-to (aref ,(getf s :target) ,at)))
+           (raise ,(getf s :underflow))))))
