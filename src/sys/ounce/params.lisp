@@ -133,3 +133,12 @@
 ;;; ([SCARLETNX] src/nx/nn/audio.c, nnaudio_list_ins); the Switch has none.
 
 (defconstant +audio-in-microphone+ 1)
+
+;;; am's ISelfController GetGraphicsSupervisor (2000) gives a session of the
+;;; graphics supervisor (src/sys/horizon/service/gsv.lisp; [SCARLETNX]
+;;; src/nx/hle/services/am.swipc, am.c); the Switch refuses it by name
+;;; (src/sys/horizon/params.lisp), and *AM-GSV-OTHER* is not said here.
+
+(defconstant +am-graphics-supervisor+ 1)
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *am-gsv-other* "" "not said: this machine answers GetGraphicsSupervisor"))

@@ -128,3 +128,16 @@
 ;;; nnaudio_list_ins).
 
 (defconstant +audio-in-microphone+ 0)
+
+;;; am's ISelfController GetGraphicsSupervisor (2000), which gives the
+;;; graphics supervisor (src/sys/horizon/service/gsv.lisp): the Switch 2's.
+;;; No source shows a Switch firmware with command 2000; ScarletNX answers it
+;;; on each machine with no gate (src/nx/hle/services/am.swipc, am.c), a
+;;; convenience of that runtime, not a fact of the console. So the Switch
+;;; refuses it by name, as a command that its console does not have
+;;; (UnknownMethodId, 10-221), and *AM-GSV-OTHER* says why.
+
+(defconstant +am-graphics-supervisor+ 0)
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *am-gsv-other* "the Switch has no such command (the Switch 2's): XSPE_MACHINE=ounce answers it"
+    "what the refusal of GetGraphicsSupervisor on this machine says"))

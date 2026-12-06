@@ -33,6 +33,7 @@
 ;;;;     until TryLock, its event signaled while it is free.
 ;;;;   * The self controller: Exit ends the run as ExitProcess does.
 ;;;;     GetGraphicsSupervisor (2000, the Switch 2's) gives a session of gsv
+;;;;     on the Switch 2, and the Switch refuses it by name, UnknownMethodId
 ;;;;     (its body is in gsv.lisp). The
 ;;;;     managed display layers count from 1. The idle time extension and
 ;;;;     the auto sleep flag are kept. The library applet launchable event

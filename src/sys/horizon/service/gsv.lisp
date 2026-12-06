@@ -10,7 +10,9 @@
 ;;;; ScarletNX's, here; src/sys/horizon/ipc/gen/ifaces.lisp). gsv is a TIPC
 ;;;; service that has no name: am's ISelfController GetGraphicsSupervisor
 ;;;; (2000) gives a session to its UserSession (below, with the other
-;;;; ISelfController bodies in am.lisp). Each session below is an object of
+;;;; ISelfController bodies in am.lisp). Only the Switch 2 has command 2000:
+;;;; the Switch refuses it by name, UnknownMethodId (params.lisp,
+;;;; +AM-GRAPHICS-SUPERVISOR+). Each session below is an object of
 ;;;; the IPC area; the state of the supervisor is one for the process, as
 ;;;; ScarletNX keeps it.
 ;;;;
@@ -274,9 +276,20 @@
 
 ;;; ---- the interfaces -------------------------------------------------------------------------------------------
 
-;; am's ISelfController GetGraphicsSupervisor (2000): a session of the supervisor (am.lisp has the other bodies)
+;; am's ISelfController GetGraphicsSupervisor (2000): on the Switch 2, a session of the supervisor; on the Switch,
+;; a command that its console does not have, refused by name (+AM-GRAPHICS-SUPERVISOR+ and *AM-GSV-OTHER*,
+;; params.lisp). The machine's constant picks the body when it is made: no run-time test. am.lisp has the other bodies
+(defmacro am-graphics-supervisor (var)
+  (if (= +am-graphics-supervisor+ 1)
+      `(gsv-session ,var "nn::gsv::UserSession")
+      `(progn (setq *ipc-unknown* (+ *ipc-unknown* 1))
+              (when (ipc-say-once (logior (ash (+ (aref *obj-iface* self) 1) 16) 2000))
+                (ipc-say 1 "am: refused: ISelfController cmd 2000 (GetGraphicsSupervisor): " ,*am-gsv-other*
+                         " -> UnknownMethodId"))
+              rc-sf-unknown-method)))
+
 (defservice amself "nn::am::service::ISelfController"
-  (get-graphics-supervisor (gsv-session session "nn::gsv::UserSession")))
+  (get-graphics-supervisor (am-graphics-supervisor session)))
 
 (defservice gsvu "nn::gsv::UserSession"
   (boot-with-remote-memory rc-ok)

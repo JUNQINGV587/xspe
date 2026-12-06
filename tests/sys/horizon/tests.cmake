@@ -192,29 +192,38 @@ foreach(svc time acc am hid)
     xspe_eval_test(horizon_${svc} ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}
         ${hz_t}/ipcmsg.lisp ${hz_t}/svcmsg.lisp ${hz_t}/${svc}svc.lisp)
 endforeach()
+# the shared area with the Switch 2's parameters (src/sys/ounce/params.lisp), for the tests of what only the Switch 2
+# has
+set(XSPE_LISP_SAVED ${XSPE_LISP})
+set(XSPE_LISP)
+set(XSPE_HORIZON_PARAMS ${PROJECT_SOURCE_DIR}/src/sys/ounce/params.lisp)
+include(${PROJECT_SOURCE_DIR}/src/sys/horizon/files.cmake)
+set(XSPE_HORIZON_PARAMS ${PROJECT_SOURCE_DIR}/src/sys/horizon/params.lisp)
+set(hz_area_ounce ${XSPE_LISP})
+set(XSPE_LISP)
+include(${PROJECT_SOURCE_DIR}/src/sys/horizon/nn/files.cmake)
+set(hz_nn_s2 ${XSPE_LISP})
+set(XSPE_LISP ${XSPE_LISP_SAVED})
 # the Switch 2's graphics supervisor (src/sys/horizon/service/gsv.lisp) through am's GetGraphicsSupervisor: its
 # sessions, native memories, images and video pools, and am's resolution with the TV at 3840x2160 (horizon_gsv);
-# the camera's session, with no camera plugged in (horizon_camera). Each answer checked against ScarletNX's
-xspe_eval_test(horizon_gsv ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}
+# the camera's session, with no camera plugged in (horizon_camera). Each answer checked against ScarletNX's. With
+# the Switch's parameters, am refuses command 2000 by name, as a command that the Switch does not have
+# (horizon_gsv_nx)
+xspe_eval_test(horizon_gsv ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_ounce} ${hz_kernel_ipc}
     ${hz_t}/ipcmsg.lisp ${hz_t}/svcmsg.lisp ${hz_t}/gsvsvc.lisp)
-xspe_eval_test(horizon_camera ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}
+xspe_eval_test(horizon_camera ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_ounce} ${hz_kernel_ipc}
     ${hz_t}/ipcmsg.lisp ${hz_t}/svcmsg.lisp ${hz_t}/camsvc.lisp)
+xspe_eval_test(horizon_gsv_nx ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}
+    ${hz_t}/ipcmsg.lisp ${hz_t}/svcmsg.lisp ${hz_t}/gsvnx.lisp)
 # the Switch 2 SDK's hooks of nn::pl and nn::audio's audio ins (src/sys/horizon/nn/pl.lisp, audio.lisp), with the
 # Switch 2's parameters (horizon_nn_s2: the microphone) and the Switch's (horizon_nn_s2_nx: none)
+xspe_eval_test(horizon_nn_s2 ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_ounce} ${hz_kernel_ipc}
+    ${hz_nn_s2} ${hz_t}/nns2.lisp)
 set(XSPE_LISP_SAVED ${XSPE_LISP})
-foreach(hz_s2 s2 s2_nx)
-    set(XSPE_LISP)
-    if(hz_s2 STREQUAL "s2")
-        set(XSPE_HORIZON_PARAMS ${PROJECT_SOURCE_DIR}/src/sys/ounce/params.lisp)
-    endif()
-    include(${PROJECT_SOURCE_DIR}/src/sys/horizon/files.cmake)
-    set(XSPE_HORIZON_PARAMS ${PROJECT_SOURCE_DIR}/src/sys/horizon/params.lisp)
-    set(hz_area_s2 ${XSPE_LISP})
-    set(XSPE_LISP)
-    include(${PROJECT_SOURCE_DIR}/src/sys/horizon/nn/files.cmake)
-    xspe_eval_test(horizon_nn_${hz_s2} ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_s2} ${hz_kernel_ipc}
-        ${XSPE_LISP} ${hz_t}/nns2.lisp)
-endforeach()
+set(XSPE_LISP)
+include(${PROJECT_SOURCE_DIR}/src/sys/horizon/nn/files.cmake)
+xspe_eval_test(horizon_nn_s2_nx ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}
+    ${XSPE_LISP} ${hz_t}/nns2.lisp)
 set(XSPE_LISP ${XSPE_LISP_SAVED})
 # nvdrv (src/sys/horizon/service/nvdrv.lisp, nvmem.lisp) through sm, with the cases and values of ScarletNX's
 # nvdrv_service.c, and a pushbuffer that a GPU channel of src/isa/maxwell runs

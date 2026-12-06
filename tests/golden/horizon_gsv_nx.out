@@ -1,0 +1,12 @@
+ConnectToNamedPort "sm:": 0, handle 8000
+sm GetServiceHandle appletOE: 0
+OpenApplicationProxy: 0 handles 18002
+GetSelfController: 0 handles 20003
+am: refused: ISelfController cmd 2000 (GetGraphicsSupervisor): the Switch has no such command (the Switch 2's): XSPE_MACHINE=ounce answers it -> UnknownMethodId
+GetGraphicsSupervisor: 1BA0A
+ok: GetGraphicsSupervisor: UnknownMethodId
+ok: no session
+GetGraphicsSupervisor: 1BA0A
+ok: the same again, said once
+commands with no body: 0, undeclared: 2
+[exit 0]

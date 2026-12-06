@@ -51,7 +51,10 @@ save and SD card, with its refusals) and `horizon_fs_run` (`fsread.s`: A64
 code that reads a RomFS file through sm and fsp-srv); `horizon_time`, `horizon_acc`, `horizon_am`, `horizon_hid` (each service through sm, as a program calls it at its boot: each `ok` line checks an answer against ScarletNX's); `horizon_amhid_run` (`amhid.s`: A64 code that opens the application proxy and its message event, takes the messages, then maps hid's shared memory and reads Npad No1's latest state); `horizon_nvdrv` (nvdrv through sm: each `ok` line checks an answer against ScarletNX's `nvdrv_service.c`, then a pushbuffer that a GPU channel runs, the blocking waits and the syncpoint limit; `horizon_nvdrv_hle` the same in an hle build: the GPU thread's turns, the waits answered at once; `horizon_nvdrv_ounce` with the GPU model ga10f and the Switch 2's parameters: the TSG, the Ampere's characteristics, the GPU addresses below the guest's end, against ScarletNX's cases); `horizon_hid_layout` (the layout's values with their names) and `horizon_hid_layout_scarletnx` (that test's golden file against ScarletNX's `hid_layout.h`, tests/sys/horizon/hidlay.cmake).
 
 The Switch 2's services (`gsv.lisp`): am's GetGraphicsSupervisor answers
-in each machine, as in ScarletNX; the TV size (`*AM-TV-2160*`) comes from
+only on the ounce machine. The nx machine refuses it by name, as a command
+that the Switch does not have (UnknownMethodId; `+AM-GRAPHICS-SUPERVISOR+`
+in each `params.lisp`). ScarletNX answers it on each machine, but no source
+shows a Switch firmware with command 2000. The TV size (`*AM-TV-2160*`) comes from
 the ounce machine's `--tv-resolution`. Not ported yet: gsv's syncpoint
 cache and its waits, the KUserWorker's GPU memory and maps, Map, Unmap and
 QueryNativeImage, the codec's commands, vi2's displays, clients and
@@ -59,4 +62,5 @@ presents (stubs, counted). The graphics supervisor in the list above is
 now ported. Tests: `horizon_gsv` (am and gsv through sm: the memories, the
 images and their sizes, the pools, the sessions and the TV size, each
 `ok` line against ScarletNX's) and `horizon_camera` (the camera context
-with no camera).
+with no camera), both with the ounce machine's parameters, and
+`horizon_gsv_nx` (the nx machine's refusal of command 2000).
