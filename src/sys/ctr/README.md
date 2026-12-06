@@ -75,7 +75,8 @@ host below `KIT_FS_ROOT`), `hid:USER`/`hid:SPVR`, `ir:rst`, `gsp::Gpu`, `cfg:u`/
 on the CPU), `dsp::DSP`, and `soc:U`/`soc:P`: the sockets of a console that is offline, which
 reach the console itself alone over 127.0.0.0/8 (`service/soc.lisp` on `src/lib/loopnet.lisp`); a
 call that would block parks its thread until a socket changes (`ipc-park`), and a name is an
-address written as numbers; and `am:app` as a console with no add-on content answers it. The DSP is a named gap: its firmware is not loaded and nothing plays. A service name that the kit does not have gets a
+address written as numbers; `am:app` as a console with no add-on content answers it; and `frd:u`/`frd:a`, the friends
+module of a console that is offline (a login's event signalled at once, logged out). The DSP is a named gap: its firmware is not loaded and nothing plays. A service name that the kit does not have gets a
 stand-in session. That session answers each command with success, and says so once per name.
 
 ## Gaps

@@ -45,7 +45,7 @@ endif()
 set(ctr_out ${CMAKE_CURRENT_BINARY_DIR}/ctr)
 add_test(NAME ctr_programs
     COMMAND ${CMAKE_COMMAND} -DMC=${XSPE_LLVM_MC} -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DSRC=${ctr_t} -DOUT=${ctr_out}
-        "-DPROGS=svcinfo;socket;timeref;amtest" -P ${ctr_t}/mk3dsx.cmake)
+        "-DPROGS=svcinfo;socket;timeref;amtest;frdtest" -P ${ctr_t}/mk3dsx.cmake)
 set_tests_properties(ctr_programs PROPERTIES FIXTURES_SETUP ctr_prog)
 add_test(NAME ctr_svc_info COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 30
     ${ctr_out}/svcinfo.3dsx)
@@ -147,3 +147,28 @@ set(ctr_am
 string(JOIN "[^\n]*\nctr: debug: am: " ctr_am_re ${ctr_am})
 set_tests_properties(ctr_am PROPERTIES FIXTURES_REQUIRED ctr_prog
     PASS_REGULAR_EXPRESSION "ctr: srv: am:app\nctr: debug: am: ${ctr_am_re}[^\n]*\nctr: the program exited")
+# frd:u, the friends module of a console that is offline (src/sys/ctr/service/frd.lisp): frdtest.s logs in and asks
+# for a game's server login, each event signalled at once with the module logged out, and asks for the account's
+# answers. A line's words: the SVC's result, the reply's result and word 2, or the words its name says.
+add_test(NAME ctr_frd COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 60
+    ${ctr_out}/frdtest.3dsx)
+set(ctr_frd
+    "Login 00000000 00000000 "
+    "the login's event, a wait of 0 00000000 "
+    "HasLoggedIn 00000000 00000000 00000000"
+    "IsOnline 00000000 00000000 00000000"
+    "GetMyFriendKey, word 3 00000000 00000000 00000000"
+    "GetMyPreference, word 3 00000001 00000000 00000001"
+    "GetMyProfile, word 3 00000001 00000000 01010101"
+    "GetMyPresence, its buffer at r9 \\+ 100h 00000100 00000000 004B0002"
+    "GetMyScreenName, word 3 00650070 00000000 00730078"
+    "GetMyPlayingGame, word 3 0004000E 00000000 00030700"
+    "GetMyComment, word 3 00210079 00000000 00650048"
+    "GetFriendKeyList, its buffer's descriptor 00000002 00000000 00000000"
+    "RequestGameAuthentication 00000000 00000000 "
+    "its event, a wait of 0 00000000 "
+    "GetGameAuthenticationData, its buffer at r9 \\+ 100h 00000100 00000000 004E0002"
+    "SetClientSdkVersion 00000000 00000000 ")
+string(JOIN "[^\n]*\nctr: debug: frd: " ctr_frd_re ${ctr_frd})
+set_tests_properties(ctr_frd PROPERTIES FIXTURES_REQUIRED ctr_prog
+    PASS_REGULAR_EXPRESSION "ctr: srv: frd:u\nctr: debug: frd: frd:u from srv:, a session 00000001 [^\n]*\nctr: frd: the console is offline[^\n]*\nctr: debug: frd: ${ctr_frd_re}[^\n]*\nctr: the program exited")
