@@ -3,7 +3,8 @@
 # pinned, and one that is not there, each stop it with an error naming the sha256 found and the one
 # pinned, or the file and the one pinned. Then its reading of a run that gives its lines in pieces of
 # 254 bytes (PIECES=1, the PS1's): a line of over 254 bytes in two pieces, and one of exactly 254 in its
-# piece and an empty one, read back as the two cases they are, by a stand-in binary that prints them.
+# piece and an empty one, read back as the two cases they are, by a stand-in binary that prints them;
+# and with CARDS=1, a run whose binary made no memory card under OUT/fs refused.
 # cmake -DSCRIPT=<disc.cmake> -DOUT=<dir> -P check.cmake
 file(REMOVE_RECURSE ${OUT})
 file(MAKE_DIRECTORY ${OUT})
@@ -49,4 +50,13 @@ execute_process(COMMAND ${CMAKE_COMMAND} -DKIT=${OUT}/fakekit -DIMAGE=${OUT}/dis
 if(NOT rc EQUAL 0 OR NOT first_length GREATER 254 OR NOT fill GREATER 0)
     message(FATAL_ERROR "lines in pieces of 254 (one of ${first_length} bytes, one of 254): rc ${rc}\n${out}${err}")
 endif()
-message("another image: refused naming both sha256; a missing file: refused naming it; lines in pieces of 254: read whole")
+# CARDS=1 with a binary that made no card (the stand-in makes none): refused, naming the card it looked for
+execute_process(COMMAND ${CMAKE_COMMAND} -DKIT=${OUT}/fakekit -DIMAGE=${OUT}/disc.iso "-DFILES=disc.iso=${found}"
+    -DEXPECTED=${OUT}/want.out -DOUT=${OUT}/cards -DFRAMES=1 -DTIMEOUT=10 -DSUMMARY=1 -DPIECES=1 -DCARDS=1 -P ${SCRIPT}
+    RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
+string(REGEX REPLACE "[ \t\r\n]+" " " text "${out}${err}")
+if(rc EQUAL 0 OR NOT text MATCHES "left no ${OUT}/cards/fs/ps1/card1.mcd: it had no memory card")
+    message(FATAL_ERROR "CARDS=1 and no card made: rc ${rc}, no error naming the card:\n${text}")
+endif()
+message("another image: refused naming both sha256; a missing file: refused naming it; lines in pieces of 254: read "
+    "whole; a run that was to have cards and made none: refused")

@@ -11,9 +11,11 @@
 # OUT/tty.log (the PS3's --tty). MODE, when given, is the PS3 frontend's mode file, written where it
 # reads it: OUT/fs/dev_hdd0/game/AMBR00001/USRDIR/mode under the binary's --fs-root. With PIECES=1 the
 # program's lines come in pieces of 254 bytes and a shorter last one with no mark before them, as the
-# PS1's BIOS TTY gives them (Amberlith's ps1/platform_ps1.c): a piece of 254 joins the next.
+# PS1's BIOS TTY gives them (Amberlith's ps1/platform_ps1.c): a piece of 254 joins the next. With
+# CARDS=1 the run has the binary's memory cards (--cards), made blank under OUT/fs, which each run
+# starts empty: a case that writes a card writes the test's own, never a person's.
 # cmake -DKIT=... -DIMAGE=... "-DFILES=name=sha256;..." -DEXPECTED=... -DOUT=... -DFRAMES=N
-#       -DTIMEOUT=S [-DINSNS=N] [-DSUMMARY=1] [-DTTY=1] [-DMODE=words] [-DPIECES=1] -P disc.cmake
+#       -DTIMEOUT=S [-DINSNS=N] [-DSUMMARY=1] [-DTTY=1] [-DMODE=words] [-DPIECES=1] [-DCARDS=1] -P disc.cmake
 include(${CMAKE_CURRENT_LIST_DIR}/../goldcmp.cmake)
 get_filename_component(dir "${IMAGE}" DIRECTORY)
 foreach(pair IN LISTS FILES)
@@ -45,11 +47,19 @@ set(tty_args)
 if(TTY)
     set(tty_args --tty ${tty})
 endif()
-execute_process(COMMAND ${KIT} --no-gpu --deterministic ${bound} --fs-root ${OUT}/fs ${tty_args} "${IMAGE}"
+set(cards)
+if(CARDS)
+    set(cards --cards)
+endif()
+execute_process(COMMAND ${KIT} --no-gpu --deterministic ${bound} --fs-root ${OUT}/fs ${tty_args} ${cards} "${IMAGE}"
     OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT ${TIMEOUT})
 file(WRITE ${OUT}/log.txt "${out}${err}")
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "the binary failed (${rc}); see ${OUT}/log.txt\n${err}")
+endif()
+# the cards the run was given, in the test's folder: none there means the run had none
+if(CARDS AND NOT EXISTS ${OUT}/fs/ps1/card1.mcd)
+    message(FATAL_ERROR "CARDS=1, and the run left no ${OUT}/fs/ps1/card1.mcd: it had no memory card; see ${OUT}/log.txt")
 endif()
 set(text "${out}")
 if(EXISTS ${tty})
