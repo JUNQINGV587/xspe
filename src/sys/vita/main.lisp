@@ -63,6 +63,8 @@
 
 (defun machine-size () (+ 960 (* 65536 544)))
 (defun machine-loaded () (apply-options) (rec-reset-if-any) nil)
+;; a block translated before the HLE rewrote its code (an import stub a module's load binds) must not run again
+(defun sys.vita::cpu-code-changed () (rec-reset-if-any) nil)
 (defun machine-frames () *dsp-vblanks*)
 (defun machine-insns () *cpu-insns*)
 (defun machine-clock () (floor *cpu-insns* +insns-per-usec+))

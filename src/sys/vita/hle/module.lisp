@@ -19,7 +19,9 @@
 ;;;;
 ;;;; Unloading a module disables its exports (the imports bound to them
 ;;;; stay, as stubs into memory the console would have taken back) and frees
-;;;; its slot.
+;;;; its slot. After a load and after an unload the code under the CPU has
+;;;; changed (CPU-CODE-CHANGED): a build with the recompiler drops its blocks,
+;;;; so an import stub translated before its bind is translated again.
 
 (in-package :sys.vita)
 
@@ -52,7 +54,7 @@
                    (say 0 "kernel: module " (text path (cstr-len path 200)) " is not on app0: and is not loaded")
                    +mm-err-noent+)
                   (t (let ((m (module-load-late p *io-len*)))
-                       (cond ((>= m 0) (module-uid (wrap 32 m)))
+                       (cond ((>= m 0) (cpu-code-changed) (module-uid (wrap 32 m)))
                              ((= m fmt-e-io) +mm-err-noent+)
                              (t (say 0 "kernel: module " (text path (cstr-len path 200)) " can't be loaded ("
                                      (dec m) ")")
@@ -65,6 +67,7 @@
   (declare (type u32 m))
   (dotimes (e *exp-count*) (when (= (aref *exp-module* e) m) (setf (aref *exp-kind* e) 255)))
   (setf (aref *mod-type* m) 0 (aref *mod-base* m) 0 (aref *mod-end* m) 0 (aref *mod-started* m) 0)
+  (cpu-code-changed)
   (say 1 "kernel: module " (udec m) " unloaded")
   nil)
 

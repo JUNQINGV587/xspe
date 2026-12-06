@@ -57,7 +57,8 @@
 (defparameter *hle-todo-calls* 0)
 (defparameter *hle-unknown-calls* 0)
 (defparameter *cpu-pc-set* 0)        ; 1 when an HLE call set the pc itself: the thunk's return is not done
-(declaim (notinline hle-call hle-tick thread-returned hle-say-summary cpu-set-tpidruro cpu-main-thread hle-kit-thunk))
+(declaim (notinline hle-call hle-tick thread-returned hle-say-summary cpu-set-tpidruro cpu-main-thread hle-kit-thunk
+                    cpu-code-changed))
 (defun hle-call (cpu index)
   "the guest called HLE function INDEX's thunk"
   (declare (type arm cpu) (type u32 index) (ignorable cpu index))
@@ -72,6 +73,10 @@
   nil)
 (defun hle-say-summary ()
   "at a run's end: the HLE's threads and counts"
+  nil)
+(defun cpu-code-changed ()
+  "the HLE changed guest code between the CPU's runs (a module loaded and its imports bound, or unloaded): a
+   build that keeps translated code drops it (main.lisp defines this again in a build with the recompiler)"
   nil)
 (defun hle-kit-thunk (k)
   "the guest reached the kit's thunk K (+K-HLE-FIRST+ or above), which the HLE uses as a return address
