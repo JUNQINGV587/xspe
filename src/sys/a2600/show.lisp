@@ -12,21 +12,5 @@
 
 (in-package :sys.a2600)
 
-(defun a2600-show ()
-  "show the TIA's frame at the window's size, or black when it is empty"
-  (let* ((w +win-w+)
-         (h (win-height)))
-    (declare (type u32 w h))
-    (if (or (= w 0) (= h 0) (/= (present:present-picture w h) 1))
-        (present:present-show-black)
-        (let ((i 0))
-          (declare (type u32 i))
-          (dotimes (y h)
-            (declare (type u32 y))
-            (dotimes (x w)
-              (declare (type u32 x))
-              ;; #xRRGGBBAA to R G B A bytes (#xAABBGGRR)
-              (present:present-picture-put i (bswap 32 (aref *pix* (+ (* y w) x))))
-              (setq i (+ i 1))))
-          (present:present-show))))
-  nil)
+;; src/lib/picture.lisp: the presenter's picture from the frame's pixels, or black
+(define-picture-show a2600-show (+ +win-w+ (* 65536 (win-height))) (x y) (aref *pix* (+ (* y +win-w+) x)))
