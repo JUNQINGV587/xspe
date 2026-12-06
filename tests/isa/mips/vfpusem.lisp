@@ -55,6 +55,12 @@
     (sets 10 #xFF800000) (sets 11 0)
     (vf-run cpu 'vmul.s :vd 12 :vs 10 :vt 11)
     (vf-want "vmul.s -inf * 0: FF800001h" (s 12) #xFF800001)
+    (sets 11 #x7F800000)
+    (vf-run cpu 'vadd.s :vd 12 :vs 10 :vt 11)
+    (vf-want "vadd.s -inf + inf: 7F800001h, positive" (s 12) #x7F800001)
+    (sets 10 #xFFBFFFFF) (sets 11 #x3F800000)
+    (vf-run cpu 'vsub.s :vd 12 :vs 10 :vt 11)
+    (vf-want "vsub.s of a NaN of sign 1: 7F800001h" (s 12) #x7F800001)
     ;; ---- VDOT [PPSSPP] vfpu_dot_reference: 1 + 1.5 * 2^-24 is 1.0 (IEEE: 3F800001h)
     (sets 16 #x3F800000) (sets 48 #x33C00000) (sets 17 #x3F800000) (sets 49 #x3F800000)
     (vf-run cpu 'vdot.p :vd 18 :vs 16 :vt 17)                    ; C400 . C410

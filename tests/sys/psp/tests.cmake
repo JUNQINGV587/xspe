@@ -37,13 +37,10 @@ set(psp_auto_xfail
     lsu/lsu                         # lines past the console's output
     vfpu/convert                    # a VFPU word refused as reserved
     vfpu/fcr31                      # VMUL of denormals
-    vfpu/nan_gen                    # the NaN VADD makes of inf + -inf
     vfpu/overlap_vcrsp              # a VFPU word refused as reserved
     vfpu/prefix_consume             # a VFPU word refused
     vfpu/prefix_lanes               # a VFPU word refused as reserved
-    vfpu/prefix_sat                 # a saturating D prefix on a NaN of sign 1
     vfpu/prefix_unpack              # VUC2I.S under a source prefix
-    vfpu/specials                   # VBFY1 of NaN operands
     vfpu/undefined                  # a VFPU word refused as reserved
     vfpu/vavg                       # VAVG of negative zeros
     vfpu/vbranch_hazard             # BVF right after MTVC

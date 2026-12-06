@@ -27,13 +27,15 @@
 ;;;; lane gives the lane a zero.
 ;;;;
 ;;;; The arithmetic is IEEE single precision rounded to nearest, with
-;;;; denormal operands read as zeros and denormal results flushed to zeros,
-;;;; and a NaN result 7F800001h with the operands' signs' xor ([PPSSPP]
-;;;; vfpu_mul, vfpu_div, "assumed to be bitwise-exact to PSP", issue 21070;
-;;;; a result whose exact value lies in [FLT_MIN - FLT_TRUE_MIN/2,
-;;;; FLT_MIN - FLT_TRUE_MIN/4) is FLT_MIN here, a zero on the console).
-;;;; VADD and VSUB take the same rules *(unverified: the reference covers
-;;;; VMUL and VDIV)*. VDOT's sum is its own (VFPU-DOT).
+;;;; denormal operands read as zeros and denormal results flushed to zeros
+;;;; ([PPSSPP] vfpu_mul, vfpu_div, "assumed to be bitwise-exact to PSP",
+;;;; issue 21070; a result whose exact value lies in [FLT_MIN -
+;;;; FLT_TRUE_MIN/2, FLT_MIN - FLT_TRUE_MIN/4) is FLT_MIN here, a zero on the
+;;;; console). A NaN result, a NaN operand's included, is 7F800001h: of a
+;;;; product or a quotient with the operands' signs' xor [PPSSPP], of a sum
+;;;; (VADD, VSUB, and VOCP, VSOCP, VBFY1, VBFY2 built on them) positive
+;;;; ([PSPAUTOTESTS] cpu/vfpu/nan_gen: inf + -inf; cpu/vfpu/specials: the
+;;;; sums of 7FBFFFFFh and FFBFFFFFh). VDOT's sum is its own (VFPU-DOT).
 
 (in-package :isa.mips)
 
@@ -219,11 +221,13 @@
 
 ;;; ---- arithmetic ------------------------------------------------------------------------
 
-;; OP of A and B as the VFPU computes it (header)
+;; OP of A and B as the VFPU computes it, its NaN by OP's kind (header)
 (defmacro vfpu-ieee (op a b)
   (let ((x (gensym "X")) (y (gensym "Y")) (z (gensym "Z")))
     `(let* ((,x (fdaz :f32 ,a)) (,y (fdaz :f32 ,b)) (,z (fftz :f32 (,op :f32 :rne ,x ,y))))
-       (if (fnan-p :f32 ,z) (logior (logand (logxor ,x ,y) #x80000000) #x7F800001) ,z))))
+       (if (fnan-p :f32 ,z)
+           ,(if (member op '(fadd fsub)) #x7F800001 `(logior (logand (logxor ,x ,y) #x80000000) #x7F800001))
+           ,z))))
 
 ;; VADD VSUB VMUL: each lane through the S and T prefixes, a swizzle past the last lane a zero
 ;; [PPSSPP] Int_VecDo3
@@ -798,15 +802,13 @@
 (defun vfpu-swz (a b c d) (logior a (ash b 2) (ash c 4) (ash d 6)))
 (defun vfpu-neg (a b c d) (ash (logior a (ash b 1) (ash c 2) (ash d 3)) 16))
 
-;; VOCP: 1 - x (the S prefix's negations forced, T the constant one, its abs giving 1/3); a NaN its
-;; magnitude [PPSSPP] Int_Vocp
+;; VOCP: 1 - x (the S prefix's negations forced, T the constant one, its abs giving 1/3) [PPSSPP]
+;; Int_Vocp, a sum: a NaN 7F800001h (header)
 (defvfpu vocp (:s :p :t :q) (vd vs) "Vector One's Complement"
   (let ((sp (logior (vfc 0) #xF0000)) (tp (vfpu-rw (vfc 1) #xFF #xF055)))
     (vfpu-lanes %n (i) (if (vfpu-past (vfc 0) %n i)
                            0
-                           (let ((s (vfpu-src cpu sp vs %n i)))
-                             (if (fnan-p :f32 s) (logand s #x7FFFFFFF)
-                                 (vfpu-ieee fadd (vfpu-src cpu tp vs %n i) s)))))))
+                           (vfpu-ieee fadd (vfpu-src cpu tp vs %n i) (vfpu-src cpu sp vs %n i))))))
 ;; VSOCP: each lane x as the pair 1 - x, x, saturated to [0, 1] (twice the lanes: .s a pair, .p a quad);
 ;; the D prefix's mask only [PPSSPP] Int_Vsocp
 (defmacro vfpu-socp (n m)

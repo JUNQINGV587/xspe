@@ -11,6 +11,8 @@ vpfxd: lane 1 masked, kept                           12345678
 vpfxd: lane 2 written                                40C00000
 vmul.s denormal * 1024: zero (DAZ)                   00000000
 vmul.s -inf * 0: FF800001h                           FF800001
+vadd.s -inf + inf: 7F800001h, positive               7F800001
+vsub.s of a NaN of sign 1: 7F800001h                 7F800001
 vdot.p (1, 1.5*2^-24).(1, 1): 1.0 (truncation)       3F800000
 vdot.q (1,2,3,4).(1,2,3,4) = 30                      41F00000
 vdiv.p lane 0: no prefix, 1                          3F800000
