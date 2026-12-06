@@ -92,6 +92,33 @@
 (w32 #x0C006800 0)
 (format t "exi: after the UART, CSR ~8,'0X, slot A's EXT ~D, UART bytes ~D~%" (r32 #x0C006800)
         (ldb (byte 1 12) (r32 #x0C006800)) *uart-bytes*)
+;; the UART's bytes are one stream: "one " in a transfer and "line\n" in the next, each with its
+;; command, are one line ("exi uart: one line"), 12 bytes in all
+(w32 #x0C006800 (logior #x100 4))
+(exi-imm #xA0010000 4 1)
+(exi-imm #x6F6E6520 4 1)                              ; "one "
+(w32 #x0C006800 0)
+(w32 #x0C006800 (logior #x100 4))
+(exi-imm #xA0010000 4 1)
+(exi-imm #x6C696E65 4 1)                              ; "line"
+(exi-imm #x0A000000 1 1)                              ; "\n"
+(w32 #x0C006800 0)
+(format t "exi: two transfers, UART bytes ~D~%" *uart-bytes*)
+;; a line of 256 bytes (A to P, sixteen times over) is said in two: its first 255 bytes, then the
+;; last "P" with the newline; none lost, 12 + 257 = 269 bytes in all
+(w32 #x0C006800 (logior #x100 4))
+(exi-imm #xA0010000 4 1)
+(dotimes (i 64) (exi-imm (+ #x41424344 (* #x04040404 (mod i 4))) 4 1))
+(exi-imm #x0A000000 1 1)
+(w32 #x0C006800 0)
+(format t "exi: a long line, UART bytes ~D~%" *uart-bytes*)
+;; "a" CR LF, LF, "b" CR: three lines, the second empty (CR LF ends one line), 269 + 6 = 275 bytes
+(w32 #x0C006800 (logior #x100 4))
+(exi-imm #xA0010000 4 1)
+(exi-imm #x610D0A0A 4 1)
+(exi-imm #x620D0000 2 1)
+(w32 #x0C006800 0)
+(format t "exi: line ends, UART bytes ~D~%" *uart-bytes*)
 
 ;; SI: the type of channel 0's controller (09 00 00), channel 1 has none (COMERR, NOREP1); the
 ;; poll with EN0 at a field's end: RDST0, INBUFH buttons 0 with PAD_USE_ORIGIN, the stick centred

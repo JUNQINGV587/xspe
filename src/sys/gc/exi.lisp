@@ -22,7 +22,8 @@
 ;;;; 200000h (not described: no IPL image is loaded, it reads 0, said
 ;;;; once), the RTC (4 bytes, big-endian) and the SRAM (64 bytes) at
 ;;;; 800000h and 800004h, the UART at 800400h (what a program prints:
-;;;; the console's log, each line said). No other device is in a slot or on
+;;;; the console's log: one stream of bytes across transfers, each line said
+;;;; at its newline or carriage return, or at 255 bytes). No other device is in a slot or on
 ;;;; a channel (EXT 0; a transfer to an empty place reads 0): no memory
 ;;;; cards, no network adapter.
 ;;;;
@@ -46,9 +47,10 @@
 (defparameter *ipl-said* 0)
 
 ;; the UART's line being written (in staging memory, 256 bytes), then said
-(declaim (type u32 *uart-ea* *uart-len*))
+(declaim (type u32 *uart-ea* *uart-len*) (type u8 *uart-cr*))
 (defparameter *uart-ea* 0)
 (defparameter *uart-len* 0)
+(defparameter *uart-cr* 0)              ; 1: the last byte was a carriage return
 
 (defmacro exi-reg (ch r) `(aref *exi-regs* (+ (* 5 ,ch) ,r)))
 
@@ -68,7 +70,7 @@
 
 (defun exi-reset ()
   (dotimes (i 15) (setf (aref *exi-regs* i) 0))
-  (setq *ipl-command* 0 *ipl-got* 0 *ipl-cursor* 0 *uart-len* 0 *ipl-said* 0)
+  (setq *ipl-command* 0 *ipl-got* 0 *ipl-cursor* 0 *uart-len* 0 *uart-cr* 0 *ipl-said* 0)
   (when (= *uart-ea* 0) (setq *uart-ea* (stage-alloc 256)))
   (sram-reset)
   nil)
@@ -77,16 +79,26 @@
   "seconds since 2000-01-01: the machine's time"
   (floor *now* +cpu-hz+))
 
+(defun uart-say ()
+  "the UART's line so far, said, empty or not"
+  (host-write-string "exi uart: ")
+  (host-write-bytes *uart-ea* *uart-len*)
+  (host-newline)
+  (setq *uart-len* 0)
+  nil)
+
 (defun uart-byte (b)
+  "a byte to the UART: a carriage return, a newline, or the two together end a line, an empty one
+   too; a line full at 255 bytes is said and the byte starts the next"
   (declare (type u8 b))
   (setq *uart-bytes* (+ *uart-bytes* 1))
-  (cond ((or (= b 10) (= b 13) (>= *uart-len* 255))
-         (when (> *uart-len* 0)
-           (host-write-string "exi uart: ")
-           (host-write-bytes *uart-ea* *uart-len*)
-           (host-newline))
-         (setq *uart-len* 0))
-        ((/= b 0) (mem-write 8 (+ *uart-ea* *uart-len*) b) (setq *uart-len* (+ *uart-len* 1))))
+  (cond ((= b 13) (uart-say) (setq *uart-cr* 1))
+        ((= b 10) (if (= *uart-cr* 1) (setq *uart-cr* 0) (uart-say)))
+        (t (setq *uart-cr* 0)
+           (when (/= b 0)
+             (when (>= *uart-len* 255) (uart-say))
+             (mem-write 8 (+ *uart-ea* *uart-len*) b)
+             (setq *uart-len* (+ *uart-len* 1)))))
   nil)
 
 (defun ipl-byte (in)
@@ -182,11 +194,9 @@
                   (keep (logior #x5 (ash 7 4) (ash 7 7) (if (< ch 2) #x400 0) (if (= ch 0) #x2000 0)))
                   (status (logandc2 (logand old (logior #x2 #x8 #x800)) (logand v (logior #x2 #x8 #x800)))))
              (declare (type u32 old keep status))
-             ;; a device deselected: its command ends ([DOLPHIN] CEXIIPL::SetCS)
+             ;; a device deselected: its command ends ([DOLPHIN] CEXIIPL::SetCS); the UART's line goes on,
+             ;; its bytes one stream across transfers
              (when (and (= ch 0) (logbitp 8 old) (not (logbitp 8 v)))
-               (when (and (logbitp 31 *ipl-command*) (= (logand (ash *ipl-command* -6) #x1FFFFFF) #x800400)
-                          (> *uart-len* 0))
-                 (uart-byte 10))
                (setq *ipl-got* 0 *ipl-cursor* 0 *ipl-command* 0))
              (setf (exi-reg ch 0) (logior (logand v keep) status))
              (exi-update-interrupts)))
