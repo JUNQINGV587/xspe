@@ -161,10 +161,13 @@
   (defun lcg (n)
     (setq *seed* (ldb (byte 64 0) (+ (* *seed* 6364136223846793005) 1442695040888963407)))
     (mod (ash *seed* -24) n))
-  ;; fields of an instruction's first sample that are not random: iret
-  ;; without its D and E bits, the form that has native code (with one of
-  ;; them it changes the interrupt enable, through the interpreter)
-  (defparameter *first-sample* '((isa.spu::iret isa.spu::rb 0)))
+  ;; fields of an instruction's first sample that are not random: the
+  ;; indirect branches without their D and E bits, the form that has native
+  ;; code (with one of them the branch changes the interrupt enable, through
+  ;; the interpreter)
+  (defparameter *first-sample*
+    (mapcar (lambda (n) (list n 'isa.spu::rb 0))
+            '(isa.spu::iret isa.spu::bi isa.spu::bisl isa.spu::biz isa.spu::binz isa.spu::bihz isa.spu::bihnz)))
   (defun word (name k)
     "the K-th sample word of instruction NAME: random fields; in the third
      sample every register field is one register"

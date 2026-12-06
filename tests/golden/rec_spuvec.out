@@ -147,10 +147,24 @@ brz: 3 of 3 same
 brnz: 3 of 3 same
 brhz: 3 of 3 same
 brhnz: 3 of 3 same
+bi: 2 of 2 same (1 sample not native: a guard on its fields)
+bisl: 2 of 2 same (1 sample not native: a guard on its fields)
 iret: 2 of 2 same (1 sample not native: a guard on its fields)
+biz: 1 of 1 same (2 sample not native: a guard on its fields)
+binz: 2 of 2 same (1 sample not native: a guard on its fields)
+bihz: 2 of 2 same (1 sample not native: a guard on its fields)
+bihnz: 1 of 1 same (2 sample not native: a guard on its fields)
 hbr: 3 of 3 same
 hbra: 3 of 3 same
 hbrr: 3 of 3 same
+stop: 3 of 3 same
+stopd: 3 of 3 same
+heq: 3 of 3 same
+hgt: 3 of 3 same
+hlgt: 3 of 3 same
+heqi: 3 of 3 same
+hgti: 3 of 3 same
+hlgti: 3 of 3 same
 lnop: 3 of 3 same
 nop: 3 of 3 same
 sync: 3 of 3 same
