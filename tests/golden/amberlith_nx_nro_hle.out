@@ -1,0 +1,3 @@
+mode: quick cpu kernel service display
+stop: nx: svc #02 SetMemoryPermission at 00081C1F88: the kernel has no body for it
+no report

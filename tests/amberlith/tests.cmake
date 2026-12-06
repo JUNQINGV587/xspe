@@ -13,9 +13,18 @@
 #    and every case it reported by then is checked; the golden file says which is the last.
 #    amberlith_ps3_disc_full runs it to its summary in a quick mode file, hours long: registered only with
 #    -DXSPE_TEST_AMBERLITH_PS3_FULL=ON, and configure says when it is not.
+# On the Switch's machines the program is no disc but a Switch program, its report a file on the SD card
+# (tests/amberlith/horizon.cmake), run with the families of XSPE_AMBERLITH_SWITCH_MODE in its mode file;
+# each mode of the build (XSPE_MODE) has its own golden file, <name>_<mode>.out:
+#  - amberlith_nx_nro (nx; XSPE_TEST_AMBERLITH_NRO, the release's amberlith-1.5.0.nro).
+#  - amberlith_ounce_exefs (ounce; XSPE_TEST_AMBERLITH_OUNCE_EXEFS, the exefs folder of the release's
+#    amberlith-ounce-1.5.0.zip, unpacked).
 add_test(NAME amberlith_disc_check
     COMMAND ${CMAKE_COMMAND} -DSCRIPT=${CMAKE_CURRENT_LIST_DIR}/disc.cmake
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/amberlith_disc_check -P ${CMAKE_CURRENT_LIST_DIR}/check.cmake)
+add_test(NAME amberlith_horizon_check
+    COMMAND ${CMAKE_COMMAND} -DSCRIPT=${CMAKE_CURRENT_LIST_DIR}/horizon.cmake
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/amberlith_horizon_check -P ${CMAKE_CURRENT_LIST_DIR}/check.cmake)
 include(${PROJECT_SOURCE_DIR}/tests/input.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/release.cmake)
 set(amberlith_t ${CMAKE_CURRENT_LIST_DIR})
@@ -24,6 +33,14 @@ function(amberlith_disc_test name image files)
         COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> "-DIMAGE=${image}" "-DFILES=${files}"
             -DEXPECTED=${XSPE_GOLDEN_DIR}/${name}.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/${name} ${ARGN}
             ${xspe_golden_args} -P ${amberlith_t}/disc.cmake)
+endfunction()
+function(amberlith_switch_test name image files)
+    add_test(NAME ${name}
+        COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> "-DIMAGE=${image}" "-DFILES=${files}"
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/${name}_${XSPE_MODE}.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/${name}
+            "-DMODE=${XSPE_AMBERLITH_SWITCH_MODE}" -DFRAMES=36000 -DTIMEOUT=600 ${xspe_golden_args}
+            -P ${amberlith_t}/horizon.cmake)
+    set_tests_properties(${name} PROPERTIES TIMEOUT 700 LABELS amberlith)
 endfunction()
 if(XSPE_MACHINE STREQUAL "ps1")
     xspe_test_input(XSPE_TEST_AMBERLITH_PS1_CUE FILEPATH
@@ -56,5 +73,18 @@ elseif(XSPE_MACHINE STREQUAL "ps3")
         else()
             message(STATUS "amberlith_ps3_disc_full: not registered, XSPE_TEST_AMBERLITH_PS3_FULL is OFF (hours long)")
         endif()
+    endif()
+elseif(XSPE_MACHINE STREQUAL "nx")
+    xspe_test_input(XSPE_TEST_AMBERLITH_NRO FILEPATH
+        "Amberlith's NRO, amberlith-1.5.0.nro from ${XSPE_AMBERLITH_SWITCH_RELEASE}" amberlith_nx_nro)
+    if(TARGET ${XSPE_PREFIX} AND XSPE_TEST_AMBERLITH_NRO_GIVEN)
+        amberlith_switch_test(amberlith_nx_nro ${XSPE_TEST_AMBERLITH_NRO} "${XSPE_AMBERLITH_NRO}")
+    endif()
+elseif(XSPE_MACHINE STREQUAL "ounce")
+    xspe_test_input(XSPE_TEST_AMBERLITH_OUNCE_EXEFS PATH
+        "Amberlith's Switch 2 ExeFS, the exefs folder of amberlith-ounce-1.5.0.zip from ${XSPE_AMBERLITH_SWITCH_RELEASE}, unpacked"
+        amberlith_ounce_exefs)
+    if(TARGET ${XSPE_PREFIX} AND XSPE_TEST_AMBERLITH_OUNCE_EXEFS_GIVEN)
+        amberlith_switch_test(amberlith_ounce_exefs ${XSPE_TEST_AMBERLITH_OUNCE_EXEFS} "${XSPE_AMBERLITH_OUNCE}")
     endif()
 endif()
