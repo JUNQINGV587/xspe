@@ -25,7 +25,8 @@
 ;;;; output, whose rising edge is its NMI [NESDEV "NMI", "CPU interrupts"]. The sprite DMA ($4014) halts the CPU at its
 ;;;; next read cycle: the CPU's read repeated in a halt cycle, then in an
 ;;;; alignment cycle when the next would not be a get (even) cycle, then 256
-;;;; reads of the page, each with its write to $2004: 513 or 514 cycles.
+;;;; reads of the page, each with its write to $2004: 513 or 514 cycles. The
+;;;; DMC's DMA takes its byte the same way (DMC-DMA), first when both wait.
 
 (in-package :sys.nes)
 
@@ -111,6 +112,20 @@
   (cycle-end 5)
   nil)
 
+(defun dmc-dma (a)
+  "the DMC's DMA, the CPU halted at its read of A: the halt cycle, a dummy one, an alignment one when the next
+   would be a put cycle, then the sample's byte read on a get cycle, each halted cycle the CPU's read repeated
+   [NESDEV \"DMA\"]"
+  (declare (type u16 a))
+  (read-cycle a)                                    ; the halt
+  (read-cycle a)                                    ; the dummy
+  (when (= (logand *cycles* 1) 0) (read-cycle a))   ; the alignment: the next is a put cycle
+  ;; the sample stopped meanwhile ($4015): the halted cycles were all
+  (if (and (= *dmc-dma* 1) (> *dmc-left* 0))
+      (dmc-byte (read-cycle *dmc-cur*))
+      (setq *dmc-dma* 0))
+  nil)
+
 (defun oam-dma (a)
   "the sprite DMA, the CPU halted at its read of A"
   (declare (type u16 a))
@@ -126,6 +141,7 @@
 (defun m6502-bus-read8 (a)
   "a read cycle, after the sprite DMA when one waits"
   (declare (type u32 a))
+  (when (= *dmc-dma* 1) (dmc-dma (logand a #xFFFF)))
   (when (= *dma-pending* 1) (oam-dma (logand a #xFFFF)))
   (read-cycle (logand a #xFFFF)))
 

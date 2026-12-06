@@ -17,9 +17,23 @@
 ;;;; get cycle is an even CPU cycle here (*CYCLES*), a choice of the alignment.
 ;;;; Each CPU cycle runs APU-CYCLE (mem.lisp).
 ;;;;
-;;;; Not described yet (milestone 3): the channels, their length counters
-;;;; ($4015's bits 0-4 read 0), the DMC and its DMA; the quarter and half frames
-;;;; clock nothing yet.
+;;;; The channels ([NESDEV] "APU Length Counter", "APU Envelope", "APU Sweep",
+;;;; "APU Triangle", "APU Noise", "APU DMC"): pulse 1 and 2, the triangle, the
+;;;; noise, each a length counter (loaded from the table by its fourth register's
+;;;; bits 3-7 while $4015 enables it, cleared when it disables it, clocked at each
+;;;; half frame unless halted), the pulses' and the noise's envelopes and the
+;;;; triangle's linear counter at each quarter frame, the pulses' sweeps at each
+;;;; half frame. The DMC: its timer from the rate table counts CPU cycles; the
+;;;; output unit plays 8 bits of its shift register, refilled from the one-byte
+;;;; sample buffer, which the memory reader fills by a DMA (mem.lisp) from the
+;;;; sample address ($C000 + 64 x $4012, wrapping to $8000) for 16 x $4013 + 1
+;;;; bytes, looping or ending with its IRQ. $4015's read: bits 0-3 the lengths
+;;;; not 0, 4 the DMC's bytes left, 6 the frame flag, 7 the DMC's IRQ flag; its
+;;;; write enables the channels, starts or stops the DMC (its first DMA after
+;;;; the write's delay of 3 or 4 cycles) and clears the DMC's IRQ flag.
+;;;;
+;;;; Not described yet: the channels' sound out to the host (their timers and
+;;;; sequencers' outputs, the mixer).
 
 (in-package :sys.nes)
 
@@ -36,8 +50,152 @@
   "the APU's get cycle: an even CPU cycle"
   (= (logand *cycles* 1) 0))
 
-(defun quarter-frame () nil)
-(defun half-frame () nil)
+(declaim (type (simple-array u8 (32)) *len-table*) (type (simple-array u16 (16)) *dmc-rates*))
+(defparameter *len-table* (make-array 32 :element-type 'u8 :initial-contents
+                                      '(10 254 20 2 40 4 80 6 160 8 60 10 14 12 26 14
+                                        12 16 24 18 48 20 96 22 192 24 72 26 16 28 32 30)))
+;; the DMC's periods in CPU cycles, NTSC
+(defparameter *dmc-rates* (make-array 16 :element-type 'u16 :initial-contents
+                                      '(428 380 340 320 286 254 226 214 190 160 142 128 106 84 72 54)))
+
+;; the four channels with a length counter: 0, 1 the pulses, 2 the triangle, 3 the noise
+(declaim (type (simple-array u8 (4)) *len* *len-halt* *ch-on* *env-start* *env-div* *env-decay* *env-param*
+               *env-const*)
+         (type (simple-array u16 (2)) *sweep-period*) (type (simple-array u8 (2)) *sweep-reg* *sweep-div* *sweep-reload*)
+         (type u8 *lin-counter* *lin-reload* *lin-flag*))
+(defparameter *len* (make-array 4 :element-type 'u8 :initial-element 0))
+(defparameter *len-halt* (make-array 4 :element-type 'u8 :initial-element 0))
+(defparameter *ch-on* (make-array 4 :element-type 'u8 :initial-element 0))        ; $4015's bits 0-3
+(defparameter *env-start* (make-array 4 :element-type 'u8 :initial-element 0))
+(defparameter *env-div* (make-array 4 :element-type 'u8 :initial-element 0))
+(defparameter *env-decay* (make-array 4 :element-type 'u8 :initial-element 0))
+(defparameter *env-param* (make-array 4 :element-type 'u8 :initial-element 0))
+(defparameter *env-const* (make-array 4 :element-type 'u8 :initial-element 0))
+(defparameter *sweep-period* (make-array 2 :element-type 'u16 :initial-element 0)) ; the pulses' timer periods
+(defparameter *sweep-reg* (make-array 2 :element-type 'u8 :initial-element 0))
+(defparameter *sweep-div* (make-array 2 :element-type 'u8 :initial-element 0))
+(defparameter *sweep-reload* (make-array 2 :element-type 'u8 :initial-element 0))
+(defparameter *lin-counter* 0)
+(defparameter *lin-reload* 0)
+(defparameter *lin-flag* 0)
+
+;; the DMC
+(declaim (type u16 *dmc-timer* *dmc-addr* *dmc-left* *dmc-cur*) (type u8 *dmc-ctrl* *dmc-load* *dmc-len* *dmc-irq*
+               *dmc-out* *dmc-shift* *dmc-bits* *dmc-silent* *dmc-buf* *dmc-buf-full* *dmc-dma* *dmc-start-in*))
+(defparameter *dmc-ctrl* 0)             ; $4010
+(defparameter *dmc-load* 0)             ; $4012
+(defparameter *dmc-len* 0)              ; $4013
+(defparameter *dmc-timer* 0)
+(defparameter *dmc-addr* 0)             ; the reader's next address
+(defparameter *dmc-cur* 0)
+(defparameter *dmc-left* 0)             ; the reader's bytes left
+(defparameter *dmc-irq* 0)              ; the DMC's IRQ flag
+(defparameter *dmc-out* 0)              ; the output level, 7 bits
+(defparameter *dmc-shift* 0)
+(defparameter *dmc-bits* 8)
+(defparameter *dmc-silent* 1)
+(defparameter *dmc-buf* 0)
+(defparameter *dmc-buf-full* 0)
+(defparameter *dmc-dma* 0)              ; 1: a DMA requested (mem.lisp makes it)
+(defparameter *dmc-start-in* 0)         ; CPU cycles to a $4015 write's start of the sample
+
+(defun envelope-clock (i)
+  (declare (type u8 i))
+  (if (= (aref *env-start* i) 1)
+      (setf (aref *env-start* i) 0 (aref *env-decay* i) 15 (aref *env-div* i) (aref *env-param* i))
+      (if (= (aref *env-div* i) 0)
+          (progn (setf (aref *env-div* i) (aref *env-param* i))
+                 (cond ((> (aref *env-decay* i) 0) (setf (aref *env-decay* i) (- (aref *env-decay* i) 1)))
+                       ((= (aref *len-halt* i) 1) (setf (aref *env-decay* i) 15))
+                       (t nil)))
+          (setf (aref *env-div* i) (- (aref *env-div* i) 1))))
+  nil)
+
+(defun sweep-target (i)
+  (declare (type u8 i))
+  (let* ((p (aref *sweep-period* i)) (d (ash p (- (logand (aref *sweep-reg* i) 7)))))
+    (declare (type u16 p d))
+    (if (logbitp 3 (aref *sweep-reg* i))
+        (max 0 (- p d (if (= i 0) 1 0)))
+        (+ p d))))
+
+(defun sweep-clock (i)
+  (declare (type u8 i))
+  (let ((r (aref *sweep-reg* i)))
+    (declare (type u8 r))
+    (when (and (= (aref *sweep-div* i) 0) (logbitp 7 r) (/= (logand r 7) 0)
+               (>= (aref *sweep-period* i) 8) (<= (sweep-target i) #x7FF))
+      (setf (aref *sweep-period* i) (sweep-target i)))
+    (if (or (= (aref *sweep-div* i) 0) (= (aref *sweep-reload* i) 1))
+        (setf (aref *sweep-div* i) (logand (ash r -4) 7) (aref *sweep-reload* i) 0)
+        (setf (aref *sweep-div* i) (- (aref *sweep-div* i) 1))))
+  nil)
+
+(defun quarter-frame ()
+  "the envelopes and the triangle's linear counter"
+  (envelope-clock 0) (envelope-clock 1) (envelope-clock 3)
+  (if (= *lin-flag* 1)
+      (setq *lin-counter* *lin-reload*)
+      (when (> *lin-counter* 0) (setq *lin-counter* (- *lin-counter* 1))))
+  (when (= (aref *len-halt* 2) 0) (setq *lin-flag* 0))
+  nil)
+
+(defun half-frame ()
+  "the length counters and the sweeps"
+  (dotimes (i 4)
+    (when (and (= (aref *len-halt* i) 0) (> (aref *len* i) 0))
+      (setf (aref *len* i) (- (aref *len* i) 1))))
+  (sweep-clock 0) (sweep-clock 1)
+  nil)
+
+(defun dmc-irq-set (on)
+  (declare (type u8 on))
+  (setq *dmc-irq* on)
+  (irq-set +irq-dmc+ on)
+  nil)
+
+(defun dmc-restart ()
+  (setq *dmc-cur* (logior #xC000 (ash *dmc-load* 6)) *dmc-left* (+ (* *dmc-len* 16) 1))
+  nil)
+
+(defun dmc-byte (v)
+  "the DMA's byte V into the sample buffer: the reader on, the sample's end"
+  (declare (type u8 v))
+  (setq *dmc-buf* v *dmc-buf-full* 1 *dmc-dma* 0
+        *dmc-cur* (if (= *dmc-cur* #xFFFF) #x8000 (+ *dmc-cur* 1))
+        *dmc-left* (- *dmc-left* 1))
+  (when (= *dmc-left* 0)
+    (cond ((logbitp 6 *dmc-ctrl*) (dmc-restart))
+          ((logbitp 7 *dmc-ctrl*) (dmc-irq-set 1))
+          (t nil)))
+  nil)
+
+(defun dmc-want ()
+  "the memory reader asks for a byte when the buffer is empty and the sample has bytes left"
+  (when (and (= *dmc-buf-full* 0) (> *dmc-left* 0)) (setq *dmc-dma* 1))
+  nil)
+
+(defun dmc-cycle ()
+  "one CPU cycle of the DMC: a pending start, its timer, the output unit"
+  (when (and (> *dmc-start-in* 0) (= (setq *dmc-start-in* (- *dmc-start-in* 1)) 0))
+    (when (= *dmc-left* 0) (dmc-restart))
+    (dmc-want))
+  (if (> *dmc-timer* 0)
+      (setq *dmc-timer* (- *dmc-timer* 1))
+      (progn
+        (setq *dmc-timer* (- (aref *dmc-rates* (logand *dmc-ctrl* 15)) 1))
+        (when (= *dmc-silent* 0)
+          (if (logbitp 0 *dmc-shift*)
+              (when (<= *dmc-out* 125) (setq *dmc-out* (+ *dmc-out* 2)))
+              (when (>= *dmc-out* 2) (setq *dmc-out* (- *dmc-out* 2)))))
+        (setq *dmc-shift* (ash *dmc-shift* -1) *dmc-bits* (- *dmc-bits* 1))
+        (when (= *dmc-bits* 0)
+          (setq *dmc-bits* 8)
+          (if (= *dmc-buf-full* 1)
+              (setq *dmc-silent* 0 *dmc-shift* *dmc-buf* *dmc-buf-full* 0)
+              (setq *dmc-silent* 1))
+          (dmc-want))))
+  nil)
 
 (defun fc-flag-set (on)
   "the frame interrupt flag ON or off, and the IRQ it asserts while not inhibited"
@@ -56,6 +214,7 @@
   (when (and (= *fc-clear* 1) (get-cycle-p))
     (setq *fc-clear* 0)
     (fc-flag-set 0))
+  (dmc-cycle)
   (let ((c *fc-cycle*))
     (declare (type u32 c))
     (if (= *fc-mode* 0)
@@ -77,14 +236,49 @@
   nil)
 
 (defun apu-status ()
-  "$4015 read: the frame flag in bit 6, cleared at the next get cycle; the channels' bits 0-4 and the DMC's 7
-   are 0 yet"
+  "$4015 read: the lengths not 0 (bits 0-3), the DMC's bytes left (4), the frame flag (6, cleared at the next
+   get cycle), the DMC's IRQ flag (7)"
   (setq *fc-clear* 1)
-  (ash *fc-flag* 6))
+  (logior (if (> (aref *len* 0) 0) 1 0) (if (> (aref *len* 1) 0) 2 0) (if (> (aref *len* 2) 0) 4 0)
+          (if (> (aref *len* 3) 0) 8 0) (if (> *dmc-left* 0) #x10 0) (ash *fc-flag* 6) (ash *dmc-irq* 7)))
+
+(defun len-load (i v)
+  "channel I's fourth register's write V: its length from the table while the channel is on"
+  (declare (type u8 i v))
+  (when (= (aref *ch-on* i) 1) (setf (aref *len* i) (aref *len-table* (ash v -3))))
+  nil)
 
 (defun apu-write (a v)
   "a write to $4000-$4013, $4015 or $4017"
   (declare (type u16 a) (type u8 v))
+  (case a
+    ((#x4000 #x4004 #x400C)
+     (let ((i (if (= a #x4000) 0 (if (= a #x4004) 1 3))))
+       (setf (aref *len-halt* i) (bit-at v 5) (aref *env-const* i) (bit-at v 4) (aref *env-param* i) (logand v 15))))
+    ((#x4001 #x4005) (let ((i (if (= a #x4001) 0 1))) (setf (aref *sweep-reg* i) v (aref *sweep-reload* i) 1)))
+    ((#x4002 #x4006) (let ((i (if (= a #x4002) 0 1)))
+                       (setf (aref *sweep-period* i) (logior (logand (aref *sweep-period* i) #x700) v))))
+    ((#x4003 #x4007) (let ((i (if (= a #x4003) 0 1)))
+                       (setf (aref *sweep-period* i) (logior (logand (aref *sweep-period* i) #xFF) (ash (logand v 7) 8))
+                             (aref *env-start* i) 1)
+                       (len-load i v)))
+    (#x4008 (setf (aref *len-halt* 2) (bit-at v 7)) (setq *lin-reload* (logand v #x7F)))
+    (#x400B (len-load 2 v) (setq *lin-flag* 1))
+    (#x400F (len-load 3 v) (setf (aref *env-start* 3) 1))
+    (#x4010 (setq *dmc-ctrl* v)
+            (when (= (bit-at v 7) 0) (dmc-irq-set 0)))
+    (#x4011 (setq *dmc-out* (logand v #x7F)))
+    (#x4012 (setq *dmc-load* v))
+    (#x4013 (setq *dmc-len* v))
+    (#x4015 (dotimes (i 4)
+              (setf (aref *ch-on* i) (if (logbitp i v) 1 0))
+              (when (= (aref *ch-on* i) 0) (setf (aref *len* i) 0)))
+            (dmc-irq-set 0)
+            (if (logbitp 4 v)
+                (setq *dmc-start-in* (if (get-cycle-p) 3 4))
+                ;; the sample stops; a DMA asked for and not begun is dropped
+                (setq *dmc-left* 0 *dmc-start-in* 0 *dmc-dma* 0)))
+    (t nil))
   (when (= a #x4017)
     (setq *fc-written* v *fc-mode* (bit-at v 7) *fc-inhibit* (bit-at v 6)
           *fc-reset-in* (if (get-cycle-p) 4 3))
@@ -96,5 +290,9 @@
   (declare (type u8 reset))
   (when (= reset 0) (setq *fc-written* 0 *fc-flag* 0))
   (setq *fc-cycle* 0 *fc-reset-in* 0 *fc-clear* 0)
+  (dotimes (i 4) (setf (aref *len* i) 0 (aref *ch-on* i) 0))
+  (setq *dmc-ctrl* 0 *dmc-left* 0 *dmc-irq* 0 *dmc-buf-full* 0 *dmc-dma* 0 *dmc-start-in* 0 *dmc-bits* 8 *dmc-silent* 1
+        *dmc-timer* (- (aref *dmc-rates* 0) 1))
+  (irq-set +irq-dmc+ 0)
   (apu-write #x4017 *fc-written*)
   nil)
