@@ -1534,7 +1534,7 @@
                      ((and (eq (car x) 'logbitp) (= (length x) 3) (not (mentions-p (third x) params))
                            ;; a value known at translation leaves the lanes constant (fsmbi's mask)
                            (not (static-p (third x)))
-                           (let ((u (uwidth (third x)))) (or (null u) (> u w))))
+                           (let ((u (uwidth (third x)))) (and u (> u w))))
                       (let ((ks (x86-lane-values (second x) w params args)))
                         (cond ((and ks (every (lambda (k) (and (integerp k) (<= 0 k) (< k w))) ks))
                                (list 'logbitp (second x) (list 'wrap w (third x))))
@@ -1545,7 +1545,8 @@
                                                (ash ,(second x) ,(- (integer-length (1- w)))))))
                               (t x))))
                      (t (cons (car x) (mapcar #'walk (cdr x)))))))
-      (walk body)))
+      ;; its LETs put in first: a LET's variable is no scalar, its value may read the lane (vperm's control)
+      (walk (x86-lane-normal body))))
 
   (defun x86-lift-scalars (parts)
     "PARTS, (w params body args), with each value of the body that reads no
