@@ -241,6 +241,7 @@
           ;; 3100 cycles, 4000 more with waiters [PPSSPP] sceKernelDeleteMsgPipe
           (hle-eat (if (> (kcore-waiters +wt-msgpipe+ uid) 0) 7100 3100))
           (mpp-release k uid +sce-error-wait-delete+)
+          (when (/= (mpp-buf k) 0) (user-free (mpp-buf k)))
           (setf (aref *ko-type* k) 0)
           0))))
 (defphle #x876DBFAD "sceKernelSendMsgPipe" (uid p size mode xfer timeout) (mpp-transfer uid p size mode xfer timeout 0 0))

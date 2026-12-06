@@ -17,7 +17,7 @@ imports by NID) is high-level emulated in `hle/`. Work in progress: see "Status"
 | `main.lisp` | the binary: IMAGE a program, the run interface's hooks |
 | `hle/hle.lisp` | `defphle`: a function by NID, its arguments in a0-a3 and t0-t3, its result in v0 (v1); `hle-wait` |
 | `hle/kcore.lisp` | the kernel's waits (an object's FIFO or priority queue, timeouts and the time they leave, let go, rescheduled) its objects' table (UIDs never taken twice, names, attributes), and the cycles a call takes on the console beyond its instructions |
-| `hle/sysmem.lisp` | the user partition's memory |
+| `hle/sysmem.lisp` | the user partition's memory: blocks from either end of its free runs, given back and merged |
 | `hle/thread.lisp` | the threads: create, start, exit, terminate, delete, delay, sleep and wakeups, waiting for one's end, suspend and resume, priorities and the ready queue, status |
 | `hle/sema.lisp` | semaphores |
 | `hle/eventflag.lisp` | event flags |

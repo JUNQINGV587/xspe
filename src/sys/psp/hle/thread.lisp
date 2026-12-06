@@ -99,7 +99,7 @@
 ;; argument block, on the machine's start
 (defun hle-start (path len)
   (declare (type u32 path len))
-  (setq *mem-low* (logand (+ *mod-end* 255) #xFFFFFF00) *mem-high* +ram-end+)
+  (mb-init (logand (+ *mod-end* 255) #xFFFFFF00) +ram-end+)
   (let ((uid (th-create (stage-string "user_main") *mod-entry* 32 #x40000 (logior +th-attr-user+ #x40FF))))
     (if (>= uid #x80000000)
         (progn (say 0 "psp: no memory for the first thread") (setq *cpu-stopped* 1))
@@ -109,6 +109,13 @@
           (ctx-load i)
           ;; a user program runs with the CPU's interrupts enabled
           (setf (mips-ic *cpu*) 1))))
+  nil)
+
+;; slot I deleted: free, its stack given back
+(defun th-forget (i)
+  (declare (type u32 i))
+  (setf (aref *th-state* i) +th-free+)
+  (user-free (- (aref *th-stack* i) (aref *th-stack-size* i)))
   nil)
 
 ;; slot I stops with STATUS: dormant, its waiters let go with STATUS, its priority its first
@@ -125,7 +132,7 @@
   (declare (type u32 status free))
   (let ((me *th-cur*))
     (th-stop me status)
-    (when (= free 1) (setf (aref *th-state* me) +th-free+))
+    (when (= free 1) (th-forget me))
     (setq *hle-switched* 1 *hle-resched* 0)
     (th-schedule)
     nil))
@@ -177,7 +184,7 @@
           ((< i 0) +sce-error-unknown-thid+)
           ((/= (aref *th-state* i) +th-dormant+) +sce-error-not-dormant+)
           ;; 50 to 100 us whatever the stack's size [PPSSPP] sceKernelDeleteThread
-          (t (hle-eat 15000) (setf (aref *th-state* i) +th-free+) 0))))
+          (t (hle-eat 15000) (th-forget i) 0))))
 (defphle #x616403BA "sceKernelTerminateThread" (uid)
   (let ((i (th-slot uid)))
     (cond ((or (= uid 0) (= i *th-cur*)) +sce-error-illegal-thid+)
@@ -189,7 +196,7 @@
     (cond ((or (= uid 0) (= i *th-cur*)) +sce-error-illegal-thid+)
           ((< i 0) +sce-error-unknown-thid+)
           (t (unless (= (aref *th-state* i) +th-dormant+) (th-stop i +sce-error-thread-terminated+))
-             (setf (aref *th-state* i) +th-free+)
+             (th-forget i)
              0))))
 
 ;;; ---- waiting: delays, sleep and wakeups, a thread's end ------------------------------------
