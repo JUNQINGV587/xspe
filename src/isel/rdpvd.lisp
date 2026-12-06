@@ -537,28 +537,51 @@
 
 (defmacro rv-shade-product (x k) `(ash (* ,x (+ ,k 1)) -8))
 
-(defun rv-unit (ci alpha s)
-  "the colour unit (ALPHA 0) under configuration CI, or the alpha unit (ALPHA 1) under CI, on
-   sample S"
-  (declare (type u32 ci) (type u8 alpha s))
+;; a configuration's fields are read once for all the samples it is run on, and a scan of them all
+;; loops over the fields: a search runs tens of thousands of configurations, and taking each apart
+;; again took most of its time
+(defmacro with-rv-config ((ci alpha) (lsel rgbsel alsel asel shade iv ad rv ms sl zo) &body body)
+  "BODY with configuration CI's fields bound to the names given: the colour unit's (ALPHA 0) LSEL
+   (cc_localselect) and RGBSEL, 0 for the alpha unit's; the group's ALSEL (cca_localselect), ASEL
+   and SHADE; the six controls IV AD RV MS SL ZO"
+  (let ((k (gensym "K")) (g (gensym "G")))
+    `(let* ((,k (mod ,ci +rv-controls+)) (,g (floor ,ci +rv-controls+)) (,lsel 0) (,rgbsel 0))
+       (when (= ,alpha 0)
+         (setq ,lsel (mod ,g 2) ,rgbsel (mod (floor ,g 2) 3) ,g (floor ,g 6)))
+       (let* ((,alsel (mod ,g 2)) (,asel (mod (floor ,g 2) 3)) (,shade (floor ,g 6))
+              (,iv (mod ,k 2)) (,ad (mod (floor ,k 2) 3)) (,rv (mod (floor ,k 6) 2)) (,ms (mod (floor ,k 12) 6))
+              (,sl (mod (floor ,k 72) 2)) (,zo (floor ,k 144)))
+         ,@body))))
+
+(defmacro do-rv-colour-configs ((ci down) (lsel rgbsel alsel asel shade iv ad rv ms sl zo) &body body)
+  "BODY for each configuration CI of the colour unit, in their numbers' order (DOWN t: from the last), with
+   the fields WITH-RV-CONFIG gives bound: a loop over each field, none taken apart from CI"
+  (let ((inner `(progn ,@(and down `((setq ,ci (- ,ci 1)))) ,@body ,@(and (not down) `((setq ,ci (+ ,ci 1)))))))
+    ;; the fields from the fastest: CI = ((((shade * 3 + asel) * 2 + alsel) * 3 + rgbsel) * 2 + lsel) * 288 + the
+    ;; controls, zo * 144 + sl * 72 + ms * 12 + rv * 6 + ad * 2 + iv
+    (dolist (f `((,iv 2) (,ad 3) (,rv 2) (,ms 6) (,sl 2) (,zo 2) (,lsel 2) (,rgbsel 3) (,alsel 2) (,asel 3) (,shade 3)))
+      (setq inner (if down
+                      `(loop for ,(first f) from ,(- (second f) 1) downto 0 do ,inner)
+                      `(dotimes (,(first f) ,(second f)) ,inner))))
+    `(let ((,ci ,(if down '+rv-colour-configs+ 0)))
+       (declare (type u32 ,ci))
+       ,inner)))
+
+(defun rv-unit-at (alpha s lsel rgbsel alsel asel shade iv ad rv ms sl zo)
+  "the colour unit (ALPHA 0) or the alpha unit (ALPHA 1) on sample S, under the configuration whose
+   fields WITH-RV-CONFIG gives"
+  (declare (type u8 alpha s lsel rgbsel alsel asel shade iv ad rv ms sl zo))
   (let* ((o (* 8 s)) (tx (aref *rv-sample* o)) (ta (aref *rv-sample* (+ o 1)))
          (sh0 (aref *rv-sample* (+ o 2))) (sa0 (aref *rv-sample* (+ o 3)))
          (k0 (aref *rv-sample* (+ o 4))) (k0a (aref *rv-sample* (+ o 5)))
          (k1 (aref *rv-sample* (+ o 6))) (k1a (aref *rv-sample* (+ o 7)))
-         (k (mod ci +rv-controls+)) (g (floor ci +rv-controls+))
-         (lsel 0) (rgbsel 0))
-    (when (= alpha 0)
-      (setq lsel (mod g 2) rgbsel (mod (floor g 2) 3) g (floor g 6)))
-    (let* ((alsel (mod g 2)) (asel (mod (floor g 2) 3)) (shade (floor g 6))
-           (sh (case shade (0 sh0) (1 (rv-shade-product sh0 k0)) (t (rv-shade-product sh0 k1))))
-           (sa (case shade (0 sa0) (1 (rv-shade-product sa0 k0a)) (t (rv-shade-product sa0 k1a))))
-           (aother (case asel (0 sa) (1 ta) (t k1a))) (alocal (if (= alsel 0) sa k0a))
-           (iv (mod k 2)) (ad (mod (floor k 2) 3)) (rv (mod (floor k 6) 2)) (ms (mod (floor k 12) 6))
-           (sl (mod (floor k 72) 2)) (zo (floor k 144)))
-      (if (= alpha 1)
-          (vd-combine aother alocal aother alocal ta ta zo sl ms rv ad iv)
-          (vd-combine (case rgbsel (0 sh) (1 tx) (t k1)) (if (= lsel 0) sh k0) aother alocal ta tx
-                      zo sl ms rv ad iv)))))
+         (sh (case shade (0 sh0) (1 (rv-shade-product sh0 k0)) (t (rv-shade-product sh0 k1))))
+         (sa (case shade (0 sa0) (1 (rv-shade-product sa0 k0a)) (t (rv-shade-product sa0 k1a))))
+         (aother (case asel (0 sa) (1 ta) (t k1a))) (alocal (if (= alsel 0) sa k0a)))
+    (if (= alpha 1)
+        (vd-combine aother alocal aother alocal ta ta zo sl ms rv ad iv)
+        (vd-combine (case rgbsel (0 sh) (1 tx) (t k1)) (if (= lsel 0) sh k0) aother alocal ta tx
+                    zo sl ms rv ad iv))))
 
 (defun rv-config-group (ci alpha)
   "the shared group (shade * 6 + aselect * 2 + cca_localselect) of CI"
@@ -576,7 +599,9 @@
   (let ((h 2166136261))
     (declare (type u32 h))
     (when (= alpha 1) (setq h (rv-hash-step h (rv-config-group ci 1))))
-    (dotimes (s +rv-samples+) (setq h (rv-hash-step h (rv-unit ci alpha s))))
+    (with-rv-config (ci alpha) (lsel rgbsel alsel asel shade iv ad rv ms sl zo)
+      (dotimes (s +rv-samples+)
+        (setq h (rv-hash-step h (rv-unit-at alpha s lsel rgbsel alsel asel shade iv ad rv ms sl zo)))))
     h))
 
 ;;; The table: each configuration's key, hash << 16 | number, sorted. Made here when no
@@ -802,15 +827,23 @@
       (setq h (rv-hash-step h (if (= alpha 1) (aref *rv-want-a* s) (aref *rv-want-c* s)))))
     h))
 
-(defun rv-config-error (ci alpha limit)
-  "the largest |unit - wanted| of CI on the samples, stopping above LIMIT"
-  (declare (type u32 ci limit) (type u8 alpha))
+(defun rv-fields-error (alpha limit lsel rgbsel alsel asel shade iv ad rv ms sl zo)
+  "the largest |unit - wanted| on the samples of the configuration with these fields (WITH-RV-CONFIG),
+   stopping above LIMIT"
+  (declare (type u8 alpha lsel rgbsel alsel asel shade iv ad rv ms sl zo) (type u32 limit))
   (let ((e 0))
     (declare (type u32 e))
     (dotimes (s +rv-samples+)
-      (when (<= e limit)
-        (setq e (max e (abs (- (rv-unit ci alpha s) (if (= alpha 1) (aref *rv-want-a* s) (aref *rv-want-c* s))))))))
+      (when (> e limit) (return))
+      (setq e (max e (abs (- (rv-unit-at alpha s lsel rgbsel alsel asel shade iv ad rv ms sl zo)
+                             (if (= alpha 1) (aref *rv-want-a* s) (aref *rv-want-c* s)))))))
     e))
+
+(defun rv-config-error (ci alpha limit)
+  "the largest |unit - wanted| of CI on the samples, stopping above LIMIT"
+  (declare (type u32 ci limit) (type u8 alpha))
+  (with-rv-config (ci alpha) (lsel rgbsel alsel asel shade iv ad rv ms sl zo)
+    (rv-fields-error alpha limit lsel rgbsel alsel asel shade iv ad rv ms sl zo)))
 
 (defun rv-keys-first (alpha h)
   "the first place of hash H in the keys, or their length"
@@ -856,14 +889,15 @@
       ;; their order first) the alpha unit's least in their group (the first)
       (let ((best 1000))
         (declare (type u32 best))
-        (dotimes (ci +rv-colour-configs+)
-          (when (logbitp (floor ci (* 36 +rv-controls+)) shades)
-            (setq best (min best (rv-config-error ci 0 best)))))
+        (do-rv-colour-configs (ci nil) (lsel rgbsel alsel asel shade iv ad rv ms sl zo)
+          (when (logbitp shade shades)
+            (setq best (min best (rv-fields-error 0 best lsel rgbsel alsel asel shade iv ad rv ms sl zo)))))
         (dotimes (g 18) (setf (aref *rv-group-e* g) #xFFFFFFFF))
         (let ((pick-e #xFFFFFFFF))
           (declare (type u32 pick-e))
-          (loop for ci from (- +rv-colour-configs+ 1) downto 0 do
-            (when (and (logbitp (floor ci (* 36 +rv-controls+)) shades) (= (rv-config-error ci 0 best) best))
+          (do-rv-colour-configs (ci t) (lsel rgbsel alsel asel shade iv ad rv ms sl zo)
+            (when (and (logbitp shade shades)
+                       (= (rv-fields-error 0 best lsel rgbsel alsel asel shade iv ad rv ms sl zo) best))
               (let ((g (rv-config-group ci 0)))
                 (when (= (aref *rv-group-e* g) #xFFFFFFFF)
                   ;; the group's best alpha configuration, the first of the least error
