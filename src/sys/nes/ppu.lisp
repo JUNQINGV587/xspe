@@ -100,10 +100,11 @@
     (if (= (logand i #x13) #x10) (logand i #x0F) i)))
 
 (defun ppu-mem-read (a)
-  "the byte at the PPU's address A (14 bits)"
+  "the byte at the PPU's address A (14 bits), A on its address bus (the MMC3 watches A12: mapper.lisp)"
   (declare (type u16 a))
   (let ((a (logand a #x3FFF)))
     (declare (type u16 a))
+    (ppu-bus a)
     (cond ((< a #x2000) (chr-read a))
           ((< a #x3F00) (mem-read 8 (+ +ciram+ (nametable-offset a))))
           (t (mem-read 8 (+ +pal-ram+ (palette-index a)))))))
@@ -112,6 +113,7 @@
   (declare (type u16 a) (type u8 v))
   (let ((a (logand a #x3FFF)))
     (declare (type u16 a))
+    (ppu-bus a)
     (cond ((< a #x2000) (chr-write a v))
           ((< a #x3F00) (mem-write 8 (+ +ciram+ (nametable-offset a)) v))
           (t (mem-write 8 (+ +pal-ram+ (palette-index a)) (logand v #x3F)))))
@@ -122,7 +124,13 @@
    (\"PPU scrolling\", \"$2007 reads and writes\")"
   (if (and (rendering-p) (or (< *ppu-line* 240) (= *ppu-line* 261)))
       (progn (inc-coarse-x) (inc-y))
-      (setq *v* (logand (+ *v* (if (logbitp 2 *ppu-ctrl*) 32 1)) #x7FFF)))
+      (progn (setq *v* (logand (+ *v* (if (logbitp 2 *ppu-ctrl*) 32 1)) #x7FFF))
+             (idle-bus)))
+  nil)
+
+(defun idle-bus ()
+  "outside rendering the PPU's address bus holds V"
+  (unless (and (rendering-p) (or (< *ppu-line* 240) (= *ppu-line* 261))) (ppu-bus (logand *v* #x3FFF)))
   nil)
 
 ;;; ---- the registers ------------------------------------------------------------------------------------
@@ -186,7 +194,8 @@
     (6 (when (= *ppu-ready* 1)
          (if (= *w* 0)
              (setq *t* (logior (logand *t* #x00FF) (ash (logand v #x3F) 8)) *w* 1)
-             (setq *t* (logior (logand *t* #x7F00) v) *v* (logior (logand *t* #x7F00) v) *w* 0))))
+             (progn (setq *t* (logior (logand *t* #x7F00) v) *v* (logior (logand *t* #x7F00) v) *w* 0)
+                    (idle-bus)))))
     (7 (ppu-mem-write *v* v)
        (v-step))
     (t nil))

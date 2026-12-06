@@ -71,5 +71,19 @@ evaluation done: an even dot's buffer is secondary OAM's byte at its address: ok
 evaluation from OAMADDR 1: the first byte read is taken as Y, four bytes copied: ok
 ... and it is the line's sprite 0 [ACCURACYCOIN Misaligned OAM behavior, 1]: ok
 evaluation from OAMADDR 1, X out of range: one sprite found, byte 5's $00 not taken: ok
+MMC1: power on, $C000 the last 16 KiB (8 KiB bank 14): ok
+MMC1: PRG bank 3 at $8000 (8 KiB bank 6), mode 3: ok
+MMC1: mode 2 fixes bank 0 at $8000 and switches $C000 to bank 3: ok
+MMC1: CHR 4 KiB banks 5 and 2 at $0000 and $1000 (1 KiB 20 and 8): ok
+MMC1: of two writes on consecutive cycles only the first counts: %11101, bank 13 (8 KiB 26, wrapped 10): ok
+UxROM: bank 5 at $8000 (8 KiB 10), the last at $C000 (14): ok
+CNROM: CHR bank 2 (1 KiB 16 at $0000): ok
+MMC3: R6 3 at $8000, R7 5 at $A000, 14 at $C000, 15 at $E000: ok
+MMC3: PRG mode 1 puts R6 at $C000 and 14 at $8000: ok
+MMC3: R0 9 -> 1 KiB 8 and 9 at $0000, R2 33 at $1000: ok
+MMC3: the first clock takes the latch, 2: ok
+MMC3: A12 low for 16 master clocks is no clock: ok
+MMC3: two clocks more: 0, and the IRQ: ok
+MMC3: $E000 turns the IRQ off and drops it: ok
 0 wrong
 [exit 0]

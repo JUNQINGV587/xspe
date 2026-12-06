@@ -16,7 +16,8 @@ firmware the games call: hle, mle and lle are the same machine.
 | File | What it holds |
 |---|---|
 | `sched.lisp` | the master clock, the CPU's cycles, where each memory sits in guest memory, the IRQ sources |
-| `cart.lisp` | the iNES header, NROM, the nametables' wiring, the PRG RAM of a battery-backed board and its save (`--saves`) |
+| `cart.lisp` | the iNES header, the image read in, PRG RAM's save (`--saves`) |
+| `mapper.lisp` | the mappers (NROM, MMC1, UxROM, CNROM, MMC3): the PRG and CHR banks, PRG RAM, the nametables' wiring, the MMC3's IRQ on the PPU's A12 |
 | `present.lisp` | the 512 colours from the 2C02's signal, the screen's hash (`--frame-hash`), a frame's end |
 | `ppu.lisp` | the PPU's registers, its I/O latch and its decay, its memory, VBlank and the NMI, dot by dot |
 | `render.lisp` | the picture dot by dot: the background's fetches and shifters, sprite evaluation, the sprite units, the pixel, sprite 0 hit |
@@ -61,8 +62,7 @@ page they used. AccuracyCoin's tests ([ACCURACYCOIN]), each checked on an NTSC c
 - SHA, SHX, SHY and SHS with RDY, and the interrupt sequence's NMI timing (BRK and IRQ
   hijacked): src/isa/m6502's.
 - The console's other audio filters (a 667 Hz high-pass, a 14 kHz low-pass).
-- Every mapper but NROM (milestone 4): an image that names another is refused by its
-  number.
+- Mappers past 0-4: an image that names another is refused by its number.
 - PAL (the 2A07 and the 2C07, milestone 5).
 
 ## Options

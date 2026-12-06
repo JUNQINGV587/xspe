@@ -1,4 +1,4 @@
-;;;; cart.lisp - the NES's cartridge: an iNES image, its mapper's ROM, RAM and nametable wiring.
+;;;; cart.lisp - the NES's cartridge: an iNES image read in, its PRG RAM's save.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; [NESDEV] "INES", "NES 2.0", "NROM", "Mirroring". An image is a 16-byte
@@ -6,14 +6,11 @@
 ;;;; bit 0 the nametables' wiring, 1 a battery, 2 a 512-byte trainer, 3 four
 ;;;; screens, 4-7 the mapper's low nibble; flags 7: 4-7 its high nibble, 2-3
 ;;;; $08 for NES 2.0, whose extra bits this reads as zero), the trainer, PRG ROM,
-;;;; CHR ROM (none: 8 KiB of CHR RAM).
+;;;; CHR ROM (none: 8 KiB of CHR RAM). MMC1 and MMC3 boards get 8 KiB of PRG RAM,
+;;;; NROM only with a battery (Family BASIC's board).
 ;;;;
-;;;; NROM (mapper 0): PRG ROM at $8000-$FFFF, 16 KiB mirrored or 32 KiB; the
-;;;; pattern tables at the PPU's $0000-$1FFF; the nametables wired horizontally
-;;;; (PPU A11 picks one of the console's two) or vertically (A10). Nothing sits at
-;;;; $4020-$7FFF, unless the header gives a battery: then 8 KiB of PRG RAM at
-;;;; $6000 (Family BASIC's board; a choice for the rest). An image with another
-;;;; mapper is refused by its number.
+;;;; The mappers 0 to 4 (NROM, MMC1, UxROM, CNROM, MMC3) are mapper.lisp's; an
+;;;; image with another is refused by its number.
 ;;;;
 ;;;; The saves (--saves): a battery's PRG RAM in the file nes/NAME.sav of the
 ;;;; platform's file system root, NAME the image's file name, read at power on
@@ -40,41 +37,6 @@
 (defparameter *saves* 0)                ; --saves
 (defparameter *cart-dirty* 0)           ; 1: PRG RAM written since the last save
 (defparameter *save-buf* 0)             ; staging: the save's path
-
-(defun cart-read (a open)
-  "the CPU's read at A ($4020-$FFFF): the cartridge's byte, or OPEN, the data bus, where it drives nothing"
-  (declare (type u16 a) (type u8 open))
-  (cond ((>= a #x8000) (mem-read 8 (+ +prg-rom+ (mod (- a #x8000) *prg-size*))))
-        ((and (>= a #x6000) (> *prg-ram-size* 0)) (mem-read 8 (+ +prg-ram+ (mod (- a #x6000) *prg-ram-size*))))
-        (t open)))
-
-(defun cart-write (a v)
-  "the CPU's write of V at A ($4020-$FFFF): PRG RAM's, or nothing (NROM's ROM takes no write)"
-  (declare (type u16 a) (type u8 v))
-  (when (and (>= a #x6000) (< a #x8000) (> *prg-ram-size* 0))
-    (mem-write 8 (+ +prg-ram+ (mod (- a #x6000) *prg-ram-size*)) v)
-    (setq *cart-dirty* 1))
-  nil)
-
-(defun chr-read (a)
-  "the pattern tables' byte at the PPU's A ($0000-$1FFF)"
-  (declare (type u16 a))
-  (mem-read 8 (+ +chr+ (mod a *chr-size*))))
-
-(defun chr-write (a v)
-  (declare (type u16 a) (type u8 v))
-  (when (= *chr-ram* 1) (mem-write 8 (+ +chr+ (mod a *chr-size*)) v))
-  nil)
-
-(defun nametable-offset (a)
-  "the console's nametable RAM's offset for the PPU's A ($2000-$3EFF), by the cartridge's wiring"
-  (declare (type u16 a))
-  (let ((n (logand a #x0FFF)))
-    (declare (type u16 n))
-    (case *mirror*
-      (0 (logior (logand n #x3FF) (if (logbitp 11 n) #x400 0)))      ; horizontal: A11
-      (1 (logand n #x7FF))                                            ; vertical: A10
-      (t n))))
 
 (defun say-mapper-name (m)
   "the common name of mapper M, when it has one the README lists"
@@ -106,13 +68,14 @@
                        (say 0 "cart: the header gives " (udec prg) " bytes of PRG ROM and " (udec chr)
                             " of CHR ROM, which the image's " (dec size) " bytes do not hold")
                        fmt-e-format)
-                      ((/= m 0)
+                      ((> m 4)
                        (host-file-close h)
                        (host-write-string "cart: mapper ")
                        (host-write-udec m)
                        (host-write-string " ")
                        (say-mapper-name m)
-                       (say 0 "is not described yet (NROM, mapper 0, is; src/sys/nes/README.md)")
+                       (say 0 "is not described yet (0 NROM, 1 MMC1, 2 UxROM, 3 CNROM and 4 MMC3 are; "
+                            "src/sys/nes/README.md)")
                        fmt-e-unsupported)
                       (t
                        (host-file-read h skip +prg-rom+ prg)
@@ -120,7 +83,7 @@
                        (host-file-close h)
                        (setq *prg-size* prg *chr-size* (if (= chr 0) 8192 chr) *chr-ram* (if (= chr 0) 1 0)
                              *mapper* m *mirror* (if (logbitp 3 f6) 2 (logand f6 1)) *battery* (bit-at f6 1)
-                             *prg-ram-size* (if (= (bit-at f6 1) 1) 8192 0)
+                             *prg-ram-size* (if (or (= m 1) (= m 4) (= (bit-at f6 1) 1)) 8192 0)
                              *cart-name* (path-name-start name len)
                              *cart-name-len* (- len (- (path-name-start name len) name)))
                        0))))))))

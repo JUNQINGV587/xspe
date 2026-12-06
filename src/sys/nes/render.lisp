@@ -39,7 +39,7 @@
 (in-package :sys.nes)
 
 (declaim (type u8 *nt-byte* *at-byte* *pt-lo* *pt-hi* *at-latch* *oam-buf* *oam2-addr* *oam2-full* *eval-m*
-              *spr-y* *spr-tile* *spr-attr* *spr-x*
+              *spr-y* *spr-tile* *spr-attr* *spr-x* *spr-lo* *spr-hi*
               *eval-found* *eval-state* *eval-sprite0* *line-sprite0* *nunits*)
          (type u16 *bg-lo* *bg-hi* *at-lo* *at-hi*)
          (type (simple-array u8 (8)) *unit-lo* *unit-hi* *unit-attr* *unit-x* *unit-on*))
@@ -59,6 +59,8 @@
 (defparameter *spr-tile* 0)
 (defparameter *spr-attr* 0)
 (defparameter *spr-x* 0)
+(defparameter *spr-lo* 0)                ; its pattern's planes
+(defparameter *spr-hi* 0)
 (defparameter *eval-m* 0)               ; the byte of the sprite being copied
 (defparameter *eval-found* 0)           ; sprites copied this line
 (defparameter *eval-state* 0)           ; 0 Y, 1 copying the rest, 2 overflow search, 3 done (reads, no writes)
@@ -202,21 +204,40 @@
 
 ;;; ---- the sprites' fetches and units ------------------------------------------------------------------
 
-(defun sprite-fetch (slot line)
-  "slot SLOT's pattern for LINE + 1 from the bytes read from secondary OAM, its unit loaded; an empty slot fetches
-   tile $FF and loads transparent, and so does a sprite out of range of LINE's low 8 bits: the pre-render line is
-   line 5 here, so what secondary OAM still holds can be drawn on line 0 [ACCURACYCOIN \"Sprites On Scanline 0\"]"
+(defun sprite-pattern-addr (line)
+  "the pattern address of the slot being fetched, its row for LINE + 1 (8x16: the tile's bit 0 the table)"
+  (declare (type u16 line))
+  (let* ((top (- (sprite-height) 1)) (row (logand (- (+ line 256) *spr-y*) top))
+         (row (if (logbitp 7 *spr-attr*) (- top row) row)) (tile *spr-tile*))
+    (declare (type u8 top row tile))
+    (if (= (sprite-height) 16)
+        (+ (if (logbitp 0 tile) #x1000 0) (* (logand tile #xFE) 16) (if (>= row 8) 16 0) (logand row 7))
+        (+ (if (logbitp 3 *ppu-ctrl*) #x1000 0) (* tile 16) (logand row 7)))))
+
+(defun sprite-fetch-lo (line)
+  "the slot's pattern's low plane (dot 4 of its 8)"
+  (declare (type u16 line))
+  (setq *spr-lo* (ppu-mem-read (sprite-pattern-addr line)))
+  nil)
+
+(defun sprite-fetch-hi (line)
+  "the slot's pattern's high plane (dot 6 of its 8)"
+  (declare (type u16 line))
+  (setq *spr-hi* (ppu-mem-read (+ (sprite-pattern-addr line) 8)))
+  nil)
+
+(defun sprite-load (slot line)
+  "the slot's unit loaded (dot 7 of its 8) from the bytes read from secondary OAM and the pattern; an empty slot
+   fetches tile $FF and loads transparent, and so does a sprite out of range of LINE's low 8 bits: the pre-render
+   line is line 5 here, so what secondary OAM still holds can be drawn on line 0 [ACCURACYCOIN \"Sprites On
+   Scanline 0\"]"
   (declare (type u8 slot) (type u16 line))
-  (let* ((y *spr-y*) (tile *spr-tile*) (attr *spr-attr*) (x *spr-x*) (top (- (sprite-height) 1))
-         (row (logand (- (+ line 256) y) top)) (row (if (logbitp 7 attr) (- top row) row))
-         (addr (if (= (sprite-height) 16)
-                   (+ (if (logbitp 0 tile) #x1000 0) (* (logand tile #xFE) 16) (if (>= row 8) 16 0) (logand row 7))
-                   (+ (if (logbitp 3 *ppu-ctrl*) #x1000 0) (* tile 16) (logand row 7))))
-         (lo (ppu-mem-read addr)) (hi (ppu-mem-read (+ addr 8))))
-    (declare (type u8 y tile attr x top row lo hi) (type u16 addr))
-    (when (or (>= slot *nunits*) (> (logand (- (logand line 255) y) 255) top)) (setq lo 0 hi 0))
-    (when (logbitp 6 attr) (setq lo (bit-reverse8 lo) hi (bit-reverse8 hi)))
-    (setf (aref *unit-lo* slot) lo (aref *unit-hi* slot) hi (aref *unit-attr* slot) attr (aref *unit-x* slot) x))
+  (let ((lo *spr-lo*) (hi *spr-hi*) (top (- (sprite-height) 1)))
+    (declare (type u8 lo hi top))
+    (when (or (>= slot *nunits*) (> (logand (- (logand line 255) *spr-y*) 255) top)) (setq lo 0 hi 0))
+    (when (logbitp 6 *spr-attr*) (setq lo (bit-reverse8 lo) hi (bit-reverse8 hi)))
+    (setf (aref *unit-lo* slot) lo (aref *unit-hi* slot) hi (aref *unit-attr* slot) *spr-attr*
+          (aref *unit-x* slot) *spr-x*))
   nil)
 
 (defun bit-reverse8 (b)
@@ -292,6 +313,11 @@
           (backdrop-pixel line (- dot 1))
           (units-step 0))
         (progn
+          ;; dot 0 of a visible line holds the next tile's pattern address on the bus, from the nametable byte
+          ;; the line before read at 339 ("PPU rendering": so an MMC3 sees A12 high there when the background is at
+          ;; $1000); the pre-render line follows idle ones and has none
+          (when (and (= dot 0) visible)
+            (ppu-bus (+ (if (logbitp 4 *ppu-ctrl*) #x1000 0) (* *nt-byte* 16) (ash *v* -12))))
           ;; the background's shifters and fetches
           (when (or (and (>= dot 2) (<= dot 257)) (and (>= dot 322) (<= dot 337))) (bg-shift))
           (when (and (= (logand dot 7) 1) (or (and (>= dot 9) (<= dot 257)) (= dot 329) (= dot 337))) (bg-reload))
@@ -329,7 +355,13 @@
                      (2 (setq *spr-attr* *oam-buf*))
                      (t (setq *spr-x* *oam-buf*)))
                    (when (or (< d 3) (= d 7)) (oam2-step))
-                   (when (= d 7) (sprite-fetch (ash (- dot 257) -3) line))))
+                   ;; the PPU's reads: two nametable bytes it does not use, then the pattern's planes
+                   (case d
+                     ((0 2) (ppu-mem-read (logior #x2000 (logand *v* #x0FFF))))
+                     (4 (sprite-fetch-lo line))
+                     (6 (sprite-fetch-hi line))
+                     (7 (sprite-load (ash (- dot 257) -3) line))
+                     (t nil))))
                 ;; then secondary OAM's byte at the address, index 0 when the fetches wrapped it
                 ((and (>= dot 321) (<= dot 340)) (setq *oam-buf* (oam2 *oam2-addr*)))
                 (t nil)))))

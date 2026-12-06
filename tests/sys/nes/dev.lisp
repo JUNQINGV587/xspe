@@ -271,9 +271,13 @@
 (fresh)
 (mem-write 8 (+ +chr+ 16 5) #x80)       ; tile 1, row 5: its left pixel
 (setq *nunits* 2 *spr-y* 0 *spr-tile* 1 *spr-attr* 0 *spr-x* 40)
-(sprite-fetch 0 261)
+(sprite-fetch-lo 261)
+(sprite-fetch-hi 261)
+(sprite-load 0 261)
 (setq *spr-y* 200)
-(sprite-fetch 1 261)
+(sprite-fetch-lo 261)
+(sprite-fetch-hi 261)
+(sprite-load 1 261)
 (check "pre-render fetch: Y 0 is in range of line 5, its row 5" (aref *unit-lo* 0) #x80)
 (check "pre-render fetch: Y 200 is out of range, transparent" (aref *unit-lo* 1) 0)
 
@@ -347,5 +351,79 @@
 (wr #x2003 1)
 (to-dot 0 300)
 (check "evaluation from OAMADDR 1, X out of range: one sprite found, byte 5's $00 not taken" *eval-found* 1)
+
+;;; ---- the mappers ------------------------------------------------------------------------------------------
+
+(defun cart-banks (mapper prg chr)
+  "a board of MAPPER with PRG bytes of PRG ROM and CHR bytes of CHR ROM, each 8 KiB PRG bank's first byte its
+   number, each 1 KiB CHR bank's first byte its number; powered on"
+  (fresh)
+  (setq *mapper* mapper *prg-size* prg *chr-size* chr *chr-ram* 0 *prg-ram-size* 8192)
+  (dotimes (k (floor prg 8192)) (mem-write 8 (+ +prg-rom+ (* k 8192)) k))
+  (dotimes (k (floor chr 1024)) (mem-write 8 (+ +chr+ (* k 1024)) k))
+  (nes-power-on))
+
+(defun bytes4 (a b c d) "four bytes as one number, for CHECK's EQL" (+ (* 16777216 a) (* 65536 b) (* 256 c) d))
+
+(defun mmc1-write (a v)
+  "MMC1's register at A takes V's low 5 bits, a bit a write, each write a cycle apart from the last"
+  (dotimes (k 5) (wr a (logand (ash v (- k)) 1)) (rd 0)))
+
+;; MMC1 [NESDEV MMC1]: power on fixes the last bank at $C000; five writes fill a register
+(cart-banks 1 131072 32768)
+(check "MMC1: power on, $C000 the last 16 KiB (8 KiB bank 14)" (rd #xC000) 14)
+(mmc1-write #xE000 3)
+(check "MMC1: PRG bank 3 at $8000 (8 KiB bank 6), mode 3" (rd #x8000) 6)
+(mmc1-write #x8000 #x08)                ; PRG mode 2: the first bank fixed at $8000, CHR 8 KiB, one screen
+(check "MMC1: mode 2 fixes bank 0 at $8000 and switches $C000 to bank 3" (+ (* 256 (rd #x8000)) (rd #xC000)) 6)
+(mmc1-write #x8000 #x10)                ; CHR mode 1: 4 KiB banks
+(mmc1-write #xA000 5)
+(mmc1-write #xC000 2)
+(check "MMC1: CHR 4 KiB banks 5 and 2 at $0000 and $1000 (1 KiB 20 and 8)"
+       (+ (* 256 (chr-read #x0000)) (chr-read #x1000)) (+ (* 256 20) 8))
+;; a read-modify-write's two writes on consecutive cycles: the second is not taken
+(wr #x8000 #x80)                        ; reset the shift register (PRG mode 3)
+(rd 0)
+(wr #xE000 1)
+(wr #xE000 0)                           ; the next cycle: not taken
+(dotimes (k 4) (rd 0) (wr #xE000 (if (= k 0) 0 1)))
+(check "MMC1: of two writes on consecutive cycles only the first counts: %11101, bank 13 (8 KiB 26, wrapped 10)"
+       (rd #x8000) 10)
+
+;; UxROM and CNROM [NESDEV UxROM, CNROM]
+(cart-banks 2 131072 8192)
+(wr #x8000 5)
+(check "UxROM: bank 5 at $8000 (8 KiB 10), the last at $C000 (14)" (+ (* 256 (rd #x8000)) (rd #xC000)) (+ (* 256 10) 14))
+(cart-banks 3 32768 32768)
+(wr #x8000 2)
+(check "CNROM: CHR bank 2 (1 KiB 16 at $0000)" (chr-read #x0000) 16)
+
+;; MMC3 [NESDEV MMC3]: R6 and R7, the PRG mode's swap, R0's 2 KiB and R2's 1 KiB banks
+(cart-banks 4 131072 65536)
+(wr #x8000 6) (wr #x8001 3)
+(wr #x8000 7) (wr #x8001 5)
+(check "MMC3: R6 3 at $8000, R7 5 at $A000, 14 at $C000, 15 at $E000"
+       (bytes4 (rd #x8000) (rd #xA000) (rd #xC000) (rd #xE000)) (bytes4 3 5 14 15))
+(wr #x8000 #x46)
+(check "MMC3: PRG mode 1 puts R6 at $C000 and 14 at $8000" (bytes4 0 0 (rd #x8000) (rd #xC000)) (bytes4 0 0 14 3))
+(wr #x8000 0) (wr #x8001 9)
+(wr #x8000 2) (wr #x8001 33)
+(check "MMC3: R0 9 -> 1 KiB 8 and 9 at $0000, R2 33 at $1000"
+       (bytes4 0 (chr-read 0) (chr-read #x400) (chr-read #x1000)) (bytes4 0 8 9 33))
+;; the IRQ counter: a rise of A12 after 3 cycles low clocks it; the latch at 0, the IRQ when it counts to 0
+(wr #xC000 2) (wr #xC001 0) (wr #xE001 0)
+(defun a12-pulse (low)
+  "A12 low for LOW master clocks, then high"
+  (ppu-bus 0) (setq *master* (+ *master* low) *ppu-next* (+ *master* 4)) (ppu-bus #x1000))
+(a12-pulse 100)
+(check "MMC3: the first clock takes the latch, 2" *irq-count* 2)
+(a12-pulse 16)
+(check "MMC3: A12 low for 16 master clocks is no clock" *irq-count* 2)
+(a12-pulse 100)
+(a12-pulse 100)
+(check "MMC3: two clocks more: 0, and the IRQ" (bytes4 0 0 *irq-count* (logand *irq-sources* +irq-mapper+))
+       (bytes4 0 0 0 +irq-mapper+))
+(wr #xE000 0)
+(check "MMC3: $E000 turns the IRQ off and drops it" (logand *irq-sources* +irq-mapper+) 0)
 
 (format t "~D wrong~%" *fails*)

@@ -48,10 +48,10 @@
 (defparameter *irq-sources* 0)          ; the IRQ sources asserting the line (+IRQ-FRAME+ ...)
 
 (defun irq-set (bit on)
-  "source BIT's IRQ asserted (ON 1) or released, and the CPU's IRQ line as their OR"
+  "source BIT's IRQ asserted (ON 1) or released; the CPU takes their OR at its cycle's sample (mem.lisp's
+   CYCLE-END)"
   (declare (type u8 bit on))
   (setq *irq-sources* (if (= on 1) (logior *irq-sources* bit) (logand *irq-sources* (logxor bit #xFF))))
-  (setf (m6502-irq *cpu*) (if (= *irq-sources* 0) 0 1))
   nil)
 
 (defun nes-clock-usec ()

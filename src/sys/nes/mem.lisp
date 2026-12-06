@@ -47,6 +47,9 @@
   (master-step (- after 1))
   (when (and (= *nmi-line* 1) (= *nmi-seen* 0)) (setf (m6502-nmi *cpu*) 1))
   (setq *nmi-seen* *nmi-line*)
+  ;; the IRQ line's level, taken at the same point: an MMC3 IRQ raised by a dot on the cycle's last master clock is
+  ;; the next cycle's [blargg's mmc3_test_2 4-scanline_timing]
+  (setf (m6502-irq *cpu*) (if (= *irq-sources* 0) 0 1))
   (master-step 1)
   nil)
 
