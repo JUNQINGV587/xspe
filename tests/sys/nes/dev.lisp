@@ -324,4 +324,20 @@
        (+ (* 256 (mem-read 8 +oam2+)) (mem-read 8 (+ +oam2+ 3))) #x00F0)
 (check "... and it is the line's sprite 0 [ACCURACYCOIN Misaligned OAM behavior, 1]" *eval-sprite0* 1)
 
+;; its X byte ($F0, byte 4) out of range of line 0: OAMADDR goes from 5 back to 4, whose $F0 is no Y in range, so the
+;; $00 at byte 5 is never taken as a Y [ACCURACYCOIN Misaligned OAM behavior, 4]
+(fresh)
+(to-dot 261 2)
+(wr #x2003 0)
+(dotimes (k 256) (wr #x2004 #xF0))
+(wr #x2003 1)
+(wr #x2004 #x00)
+(wr #x2003 5)
+(wr #x2004 #x00)
+(wr #x2001 #x18)
+(to-dot 0 10)
+(wr #x2003 1)
+(to-dot 0 300)
+(check "evaluation from OAMADDR 1, X out of range: one sprite found, byte 5's $00 not taken" *eval-found* 1)
+
 (format t "~D wrong~%" *fails*)

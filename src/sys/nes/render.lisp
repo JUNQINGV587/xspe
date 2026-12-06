@@ -169,6 +169,10 @@
            (oam2-step)
            (setq *eval-m* (+ *eval-m* 1))
            (eval-on 1)
+           ;; the X byte gets Y's range check too: out of range, OAMADDR goes back to a multiple of 4, so a misaligned
+           ;; OAMADDR realigns [ACCURACYCOIN "Misaligned OAM behavior" 4]
+           (when (and (= *eval-m* 4) (not (in-range-p *oam-buf* line)))
+             (setq *oam-addr* (logand *oam-addr* #xFC)))
            (when (= *eval-m* 4)
              (setq *eval-found* (+ *eval-found* 1) *eval-m* 0)
              (when (and (< *eval-state* 3) (>= *eval-found* 8)) (setq *eval-state* 2))

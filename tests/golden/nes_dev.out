@@ -69,5 +69,6 @@ sprite unit: rendering off, its counter 2 counted to 0: ok
 ... and shifts once rendering is on: ok
 evaluation from OAMADDR 1: the first byte read is taken as Y, four bytes copied: ok
 ... and it is the line's sprite 0 [ACCURACYCOIN Misaligned OAM behavior, 1]: ok
+evaluation from OAMADDR 1, X out of range: one sprite found, byte 5's $00 not taken: ok
 0 wrong
 [exit 0]
