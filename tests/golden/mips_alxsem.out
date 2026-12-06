@@ -1,0 +1,76 @@
+clz 00F00000h                                    8
+clz 0                                            20
+clo FF0F0000h                                    8
+max -5, 3 (signed)                               3
+min -5, 3 (signed)                               FFFFFFFB
+seb 80h                                          FFFFFF80
+seh 8000h                                        FFFF8000
+wsbh 12345678h                                   34127856
+wsbw 12345678h                                   78563412
+bitrev 12345678h                                 1E6A2C48
+ror 12345678h, 8                                 78123456
+ror 12345678h, 0                                 12345678
+rorv 12345678h, 36 (mod 32: 4)                   81234567
+ext 12345678h, 4, 8                              67
+ext the whole word                               12345678
+ins AAAAAAAAh, 12345678h, 8..15                  AAAA78AA
+ins, msb 3 below lsb 16: rt kept                 AAAAAAAA
+madd 10 + -3*7: lo                               FFFFFFF5
+madd 10 + -3*7: hi                               FFFFFFFF
+msub back to 10: lo                              A
+msub back to 10: hi                              0
+maddu 10 + FFFFFFFDh*7: lo                       FFFFFFF5
+maddu 10 + FFFFFFFDh*7: hi                       6
+msubu back: lo                                   A
+msubu back: hi                                   0
+mult -3*7: lo                                    FFFFFFEB
+mult -3*7: hi                                    FFFFFFFF
+divu 1234h / 0: lo FFFFh (cpu_div)               FFFF
+divu 1234h / 0: hi the dividend                  1234
+divu 12345h / 0: lo FFFFFFFFh                    FFFFFFFF
+div -2^31 / -1: lo                               80000000
+div -2^31 / -1: hi 0 (cpu_div)                   0
+div -7 / 0: lo 1                                 1
+movz 5 when 0                                    5
+mtic 5: bit 0 kept                               1
+mtic 2 disables                                  0
+mfic register 1: refused                         67
+sc with no link: rt 0                            0
+sc with no link: nothing stored                  0
+ll then sc: rt 1                                 1
+ll then sc: stored                               1234
+sc not word-aligned: address error               6
+add.s 1.5 + 2                                    40600000
+mul.s 1.5 * 2                                    40400000
+div.s 2 / 0: +inf                                7F800000
+div.s 2 / 0: Cause Z, Flag Z                     8020
+sqrt.s -1: 7FC00000h (roundmode)                 7FC00000
+sqrt.s -1: Cause V only                          10000
+div.s / 0, Z enabled: the FPE                    11
+div.s / 0, Z enabled: fd kept                    12345678
+div.s / 0, Z enabled: Cause Z, no Flag           8000
+round.w.s 1.5: 2 (ties to even)                  2
+round.w.s 2.5: 2 (ties to even)                  2
+trunc.w.s -1                                     FFFFFFFF
+ceil.w.s 1.5                                     2
+floor.w.s 1.5                                    1
+cvt.w.s NaN: 7FFFFFFFh                           7FFFFFFF
+cvt.w.s 2^31: 7FFFFFFFh                          7FFFFFFF
+cvt.w.s 2.5, RM toward zero                      2
+ceil.w.s a denormal: 1                           1
+ceil.w.s a denormal, FS: 0 (denormal)            0
+cvt.s.w -3                                       C0400000
+c.lt.s 1.5 < 2                                   1
+c.un.s 1.5, NaN                                  1
+c.eq.s 1.5, NaN                                  0
+c.eq.s on a quiet NaN: no V                      0
+c.seq.s on a quiet NaN: V                        10000
+cfc1 FCR0                                        3351
+ctc1 FFFFFFFFh: the writable bits                181FFFF
+cfc1 FCR30: refused                              66
+mfc0: the kernel's, refused                      65
+mfc0: pending as unsupported                     12
+dbreak: refused                                  64
+syscall: the exception                           2
+PASS (0 wrong)
+[exit 0]

@@ -1,0 +1,170 @@
+allegrex: encodings 164, with semantics 164
+  add      000000 rs:5 rt:5 rd:5 00000100000 add rd rs rt
+  addi     001000 rs:5 rt:5 imm:16 addi rt rs (simm imm)
+  addu     000000 rs:5 rt:5 rd:5 00000100001 addu rd rs rt
+  addiu    001001 rs:5 rt:5 imm:16 addiu rt rs (simm imm)
+  sub      000000 rs:5 rt:5 rd:5 00000100010 sub rd rs rt
+  subu     000000 rs:5 rt:5 rd:5 00000100011 subu rd rs rt
+  and      000000 rs:5 rt:5 rd:5 00000100100 and rd rs rt
+  or       000000 rs:5 rt:5 rd:5 00000100101 or rd rs rt
+  xor      000000 rs:5 rt:5 rd:5 00000100110 xor rd rs rt
+  nor      000000 rs:5 rt:5 rd:5 00000100111 nor rd rs rt
+  andi     001100 rs:5 rt:5 imm:16 andi rt rs imm
+  ori      001101 rs:5 rt:5 imm:16 ori rt rs imm
+  xori     001110 rs:5 rt:5 imm:16 xori rt rs imm
+  lui      00111100000 rt:5 imm:16 lui rt imm
+  sll      00000000000 rt:5 rd:5 sa:5 000000 sll rd rt sa
+  srl      00000000000 rt:5 rd:5 sa:5 000010 srl rd rt sa
+  sra      00000000000 rt:5 rd:5 sa:5 000011 sra rd rt sa
+  sllv     000000 rs:5 rt:5 rd:5 00000000100 sllv rd rt rs
+  srlv     000000 rs:5 rt:5 rd:5 00000000110 srlv rd rt rs
+  srav     000000 rs:5 rt:5 rd:5 00000000111 srav rd rt rs
+  slt      000000 rs:5 rt:5 rd:5 00000101010 slt rd rs rt
+  sltu     000000 rs:5 rt:5 rd:5 00000101011 sltu rd rs rt
+  slti     001010 rs:5 rt:5 imm:16 slti rt rs (simm imm)
+  sltiu    001011 rs:5 rt:5 imm:16 sltiu rt rs (simm imm)
+  mult     000000 rs:5 rt:5 0000000000011000 mult rs rt
+  multu    000000 rs:5 rt:5 0000000000011001 multu rs rt
+  div      000000 rs:5 rt:5 0000000000011010 div rs rt
+  mfhi     0000000000000000 rd:5 00000010000 mfhi rd
+  mflo     0000000000000000 rd:5 00000010010 mflo rd
+  mthi     000000 rs:5 000000000000000010001 mthi rs
+  mtlo     000000 rs:5 000000000000000010011 mtlo rs
+  lb       100000 rs:5 rt:5 imm:16 lb rt (simm imm) rs
+  lbu      100100 rs:5 rt:5 imm:16 lbu rt (simm imm) rs
+  lh       100001 rs:5 rt:5 imm:16 lh rt (simm imm) rs
+  lhu      100101 rs:5 rt:5 imm:16 lhu rt (simm imm) rs
+  lw       100011 rs:5 rt:5 imm:16 lw rt (simm imm) rs
+  lwl      100010 rs:5 rt:5 imm:16 lwl rt (simm imm) rs
+  lwr      100110 rs:5 rt:5 imm:16 lwr rt (simm imm) rs
+  sb       101000 rs:5 rt:5 imm:16 sb rt (simm imm) rs
+  sh       101001 rs:5 rt:5 imm:16 sh rt (simm imm) rs
+  sw       101011 rs:5 rt:5 imm:16 sw rt (simm imm) rs
+  swl      101010 rs:5 rt:5 imm:16 swl rt (simm imm) rs
+  swr      101110 rs:5 rt:5 imm:16 swr rt (simm imm) rs
+  beq      000100 rs:5 rt:5 offset:16 beq rs rt (b-rel offset)
+  bne      000101 rs:5 rt:5 offset:16 bne rs rt (b-rel offset)
+  blez     000110 rs:5 00000 offset:16 blez rs (b-rel offset)
+  bgtz     000111 rs:5 00000 offset:16 bgtz rs (b-rel offset)
+  bltz     000001 rs:5 00000 offset:16 bltz rs (b-rel offset)
+  bgez     000001 rs:5 00001 offset:16 bgez rs (b-rel offset)
+  bltzal   000001 rs:5 10000 offset:16 bltzal rs (b-rel offset)
+  bgezal   000001 rs:5 10001 offset:16 bgezal rs (b-rel offset)
+  j        000010 target:26 j (j-abs target)
+  jal      000011 target:26 jal (j-abs target)
+  jr       000000 rs:5 000000000000000001000 jr rs
+  jalr     000000 rs:5 00000 rd:5 00000001001 jalr rd rs
+  syscall  000000 code:20 001100 syscall code
+  break    000000 code:10 code2:10 001101 break code code2
+  movn     000000 rs:5 rt:5 rd:5 00000001011 movn rd rs rt
+  movz     000000 rs:5 rt:5 rd:5 00000001010 movz rd rs rt
+  beql     010100 rs:5 rt:5 offset:16 beql rs rt (b-rel offset)
+  bnel     010101 rs:5 rt:5 offset:16 bnel rs rt (b-rel offset)
+  blezl    010110 rs:5 00000 offset:16 blezl rs (b-rel offset)
+  bgtzl    010111 rs:5 00000 offset:16 bgtzl rs (b-rel offset)
+  bltzl    000001 rs:5 00010 offset:16 bltzl rs (b-rel offset)
+  bgezl    000001 rs:5 00011 offset:16 bgezl rs (b-rel offset)
+  bltzall  000001 rs:5 10010 offset:16 bltzall rs (b-rel offset)
+  bgezall  000001 rs:5 10011 offset:16 bgezall rs (b-rel offset)
+  sync     00000000000000000000000000001111 sync
+  sync.p   00000000000000000000010000001111 sync.p
+  mfc1     01000100000 rt:5 fs:5 00000000000 mfc1 rt fs
+  mtc1     01000100100 rt:5 fs:5 00000000000 mtc1 rt fs
+  lwc1     110001 rs:5 ft:5 imm:16 lwc1 ft (simm imm) rs
+  swc1     111001 rs:5 ft:5 imm:16 swc1 ft (simm imm) rs
+  bc1f     0100010100000000 offset:16 bc1f (b-rel offset)
+  bc1t     0100010100000001 offset:16 bc1t (b-rel offset)
+  bc1fl    0100010100000010 offset:16 bc1fl (b-rel offset)
+  bc1tl    0100010100000011 offset:16 bc1tl (b-rel offset)
+  clo      000000 rs:5 00000 rd:5 00000010111 clo rd rs
+  clz      000000 rs:5 00000 rd:5 00000010110 clz rd rs
+  max      000000 rs:5 rt:5 rd:5 00000101100 max rd rs rt
+  min      000000 rs:5 rt:5 rd:5 00000101101 min rd rs rt
+  seb      01111100000 rt:5 rd:5 10000100000 seb rd rt
+  seh      01111100000 rt:5 rd:5 11000100000 seh rd rt
+  wsbh     01111100000 rt:5 rd:5 00010100000 wsbh rd rt
+  wsbw     01111100000 rt:5 rd:5 00011100000 wsbw rd rt
+  bitrev   01111100000 rt:5 rd:5 10100100000 bitrev rd rt
+  ror      00000000001 rt:5 rd:5 sa:5 000010 ror rd rt sa
+  rorv     000000 rs:5 rt:5 rd:5 00001000110 rorv rd rt rs
+  ext      011111 rs:5 rt:5 rd:5 sa:5 000000 ext rt rs sa rd
+  ins      011111 rs:5 rt:5 rd:5 sa:5 000100 ins rt rs sa rd
+  divu     000000 rs:5 rt:5 0000000000011011 divu rs rt
+  madd     000000 rs:5 rt:5 0000000000011100 madd rs rt
+  maddu    000000 rs:5 rt:5 0000000000011101 maddu rs rt
+  msub     000000 rs:5 rt:5 0000000000101110 msub rs rt
+  msubu    000000 rs:5 rt:5 0000000000101111 msubu rs rt
+  mfic     01110000000 rt:5 rd:5 00000100100 mfic rt rd
+  mtic     01110000000 rt:5 rd:5 00000100110 mtic rt rd
+  ll       110000 rs:5 rt:5 imm:16 ll rt (simm imm) rs
+  sc       111000 rs:5 rt:5 imm:16 sc rt (simm imm) rs
+  cache    101111 rs:5 op:5 imm:16 cache op (simm imm) rs
+  dbreak   01110000000000000000000000111111 dbreak
+  dret     01110000000000000000000000111110 dret
+  mfdr     01110000000 rt:5 rd:5 00000111101 mfdr rt rd
+  mtdr     01110000100 rt:5 rd:5 00000111101 mtdr rt rd
+  jalx     011101 target:26 jalx (j-abs target)
+  c3       0100111 cofun:25 c3 cofun
+  c1       0100011 cofun:25 c1 cofun
+  mfc0     01000000000 rt:5 rd:5 00000000000 mfc0 rt rd
+  mtc0     01000000100 rt:5 rd:5 00000000000 mtc0 rt rd
+  cfc0     01000000010 rt:5 rd:5 00000000000 cfc0 rt rd
+  ctc0     01000000110 rt:5 rd:5 00000000000 ctc0 rt rd
+  eret     01000010000000000000000000011000 eret
+  tlbp     01000010000000000000000000001000 tlbp
+  tlbr     01000010000000000000000000000001 tlbr
+  tlbwi    01000010000000000000000000000010 tlbwi
+  tlbwr    01000010000000000000000000000110 tlbwr
+  c0       0100001 cofun:25 c0 cofun
+  bc0f     0100000100000000 offset:16 bc0f (b-rel offset)
+  bc0t     0100000100000001 offset:16 bc0t (b-rel offset)
+  bc0fl    0100000100000010 offset:16 bc0fl (b-rel offset)
+  bc0tl    0100000100000011 offset:16 bc0tl (b-rel offset)
+  add.s    01000110000 ft:5 fs:5 fd:5 000000 add.s fd fs ft
+  sub.s    01000110000 ft:5 fs:5 fd:5 000001 sub.s fd fs ft
+  mul.s    01000110000 ft:5 fs:5 fd:5 000010 mul.s fd fs ft
+  div.s    01000110000 ft:5 fs:5 fd:5 000011 div.s fd fs ft
+  sqrt.s   0100011000000000 fs:5 fd:5 000100 sqrt.s fd fs
+  abs.s    0100011000000000 fs:5 fd:5 000101 abs.s fd fs
+  neg.s    0100011000000000 fs:5 fd:5 000111 neg.s fd fs
+  mov.s    0100011000000000 fs:5 fd:5 000110 mov.s fd fs
+  cvt.s.w  0100011010000000 fs:5 fd:5 100000 cvt.s.w fd fs
+  cvt.w.s  0100011000000000 fs:5 fd:5 100100 cvt.w.s fd fs
+  round.w.s 0100011000000000 fs:5 fd:5 001100 round.w.s fd fs
+  trunc.w.s 0100011000000000 fs:5 fd:5 001101 trunc.w.s fd fs
+  ceil.w.s 0100011000000000 fs:5 fd:5 001110 ceil.w.s fd fs
+  floor.w.s 0100011000000000 fs:5 fd:5 001111 floor.w.s fd fs
+  c.f.s    01000110000 ft:5 fs:5 00000110000 c.f.s fs ft
+  c.un.s   01000110000 ft:5 fs:5 00000110001 c.un.s fs ft
+  c.eq.s   01000110000 ft:5 fs:5 00000110010 c.eq.s fs ft
+  c.ueq.s  01000110000 ft:5 fs:5 00000110011 c.ueq.s fs ft
+  c.olt.s  01000110000 ft:5 fs:5 00000110100 c.olt.s fs ft
+  c.ult.s  01000110000 ft:5 fs:5 00000110101 c.ult.s fs ft
+  c.ole.s  01000110000 ft:5 fs:5 00000110110 c.ole.s fs ft
+  c.ule.s  01000110000 ft:5 fs:5 00000110111 c.ule.s fs ft
+  c.sf.s   01000110000 ft:5 fs:5 00000111000 c.sf.s fs ft
+  c.ngle.s 01000110000 ft:5 fs:5 00000111001 c.ngle.s fs ft
+  c.seq.s  01000110000 ft:5 fs:5 00000111010 c.seq.s fs ft
+  c.ngl.s  01000110000 ft:5 fs:5 00000111011 c.ngl.s fs ft
+  c.lt.s   01000110000 ft:5 fs:5 00000111100 c.lt.s fs ft
+  c.nge.s  01000110000 ft:5 fs:5 00000111101 c.nge.s fs ft
+  c.le.s   01000110000 ft:5 fs:5 00000111110 c.le.s fs ft
+  c.ngt.s  01000110000 ft:5 fs:5 00000111111 c.ngt.s fs ft
+  cfc1     01000100010 rt:5 rd:5 00000000000 cfc1 rt rd
+  ctc1     01000100110 rt:5 rd:5 00000000000 ctc1 rt rd
+  mfc2     01001000000 rt:5 rd:5 00000000000 mfc2 rt rd
+  mtc2     01001000100 rt:5 rd:5 00000000000 mtc2 rt rd
+  cfc2     01001000010 rt:5 rd:5 00000000000 cfc2 rt rd
+  ctc2     01001000110 rt:5 rd:5 00000000000 ctc2 rt rd
+  c2       0100101 cofun:25 c2 cofun
+  lwc2     110010 rs:5 rt:5 imm:16 lwc2 rt (simm imm) rs
+  swc2     111010 rs:5 rt:5 imm:16 swc2 rt (simm imm) rs
+  bc2f     0100100100000000 offset:16 bc2f (b-rel offset)
+  bc2t     0100100100000001 offset:16 bc2t (b-rel offset)
+  bc2fl    0100100100000010 offset:16 bc2fl (b-rel offset)
+  bc2tl    0100100100000011 offset:16 bc2tl (b-rel offset)
+allegrex assembler: 00851820 00E83021 2549FFF9 018D5823 01F07024 02538825 02B6A026 0319B827 3062FF00 34A41234 3C068001 00083940 014B482A 01AE602B 8FAFFFF0 AFB00028 1420FFFE 10430004 08100004 0C100008 03E00008
+allegrex encoders: 00E83021 2549FFF9 8FAFFFF0 08100004
+allegrex round trips: 3280, decoded as another instruction with the word: 0
+mult: r3000a 000000 rs:5 rt:5 0000000000011000, r5900 000000 rs:5 rt:5 rd:5 00000011000
+[exit 0]

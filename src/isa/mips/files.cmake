@@ -2,7 +2,8 @@
 # MIPS (src/isa/mips/README.md, docs/isa.md): one description, instantiated
 # for each CPU model of XSPE_MIPS_MODELS (model/<name>.lisp), the PS1's
 # R3000A and the PS2's R5900 by default (a machine narrows it: the PS1
-# needs r3000a only, the PS2 r5900 and r3000a, its IOP; the N64 vr4300).
+# needs r3000a only, the PS2 r5900 and r3000a, its IOP; the N64 vr4300; the
+# PSP allegrex).
 # Encodings from binutils (gen/, tools/mipsgen); the guest role (exec,
 # asm) and the host role's encoders (enc).
 file(GLOB xspe_mips_models RELATIVE ${CMAKE_CURRENT_LIST_DIR}/model ${CMAKE_CURRENT_LIST_DIR}/model/*.lisp)
@@ -34,6 +35,10 @@ function(xspe_mips_files var models bus)
     if(rsp IN_LIST models)
         list(APPEND l ${d}/rspenc.lisp)
     endif()
+    # the Allegrex's MADD and MADDU, its own beside the R5900's (the same)
+    if(allegrex IN_LIST models)
+        list(APPEND l ${d}/alxenc.lisp)
+    endif()
     # the VR4300's definitions and caches, which the shared loads and stores use
     if(vr4300 IN_LIST models)
         list(APPEND l ${d}/vrdefs.lisp ${d}/cache4k.lisp)
@@ -43,9 +48,17 @@ function(xspe_mips_files var models bus)
     if(r3000a IN_LIST models)
         list(APPEND l ${d}/cop0r3k.lisp ${d}/gte.lisp)
     endif()
-    # MIPS III, the R5900's and the VR4300's
-    if(r5900 IN_LIST models OR vr4300 IN_LIST models)
+    # MIPS II and III, the R5900's and the VR4300's (MIPS II's alone the Allegrex's)
+    if(r5900 IN_LIST models OR vr4300 IN_LIST models OR allegrex IN_LIST models)
         list(APPEND l ${d}/mips3.lisp)
+    endif()
+    # coprocessor 1's moves and branches, the R5900's and the Allegrex's;
+    # FCR31's exception fields, the VR4300's and the Allegrex's
+    if(r5900 IN_LIST models OR allegrex IN_LIST models)
+        list(APPEND l ${d}/cop1.lisp)
+    endif()
+    if(vr4300 IN_LIST models OR allegrex IN_LIST models)
+        list(APPEND l ${d}/fcsr.lisp)
     endif()
     # the R5900's (the EE's own, COP0, MMI, FPU, VU0 macro mode)
     if(r5900 IN_LIST models)
@@ -59,6 +72,10 @@ function(xspe_mips_files var models bus)
     # the VR4300's (the N64's: its multiplier, LL/SC, TLB, COP0, FPU)
     if(vr4300 IN_LIST models)
         list(APPEND l ${d}/mips4k.lisp ${d}/mmu4k.lisp ${d}/cop0r4k.lisp ${d}/fpu4k.lisp)
+    endif()
+    # the Allegrex's (the PSP's: its own instructions, its FPU)
+    if(allegrex IN_LIST models)
+        list(APPEND l ${d}/allegrex.lisp)
     endif()
     list(APPEND l ${d}/exec.lisp ${d}/enc.lisp ${d}/asm.lisp)
     set(${var} ${l} PARENT_SCOPE)

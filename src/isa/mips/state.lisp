@@ -182,7 +182,9 @@
    :type (simple-array (unsigned-byte 32) (8)))
   (pcx 0 :type (unsigned-byte 32))
   (npcx 0 :type (unsigned-byte 32))
-  (nnpcx 0 :type (unsigned-byte 32)))
+  (nnpcx 0 :type (unsigned-byte 32))
+  ;; the Allegrex's (allegrex.lisp): its interrupt controller's enable (MFIC, MTIC)
+  (ic 0 :type (unsigned-byte 32)))
 
 ;;; pending exceptions (mips-exc): the ExcCode of Cause [MIPSIV] 5.2, plus 1
 ;;; for "illegal" (reserved instruction: no instruction of the model has

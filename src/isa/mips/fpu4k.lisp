@@ -55,50 +55,18 @@
 (in-package :isa.mips)
 
 ;;; ---- FCR31 ------------------------------------------------------------------------
+;;; (fcsr.lisp: the conditions I U O Z V, Cause, MIPS-FP-RAISE, MIPS-FP-FLAGS, FP-RM)
 
-(defconstant +f4-i+ 1)                  ; inexact
-(defconstant +f4-u+ 2)                  ; underflow
-(defconstant +f4-o+ 4)                  ; overflow
-(defconstant +f4-z+ 8)                  ; division by zero
-(defconstant +f4-v+ 16)                 ; invalid
 (defconstant +f4-e+ 32)                 ; unimplemented (Cause only)
 (defconstant +f4-c+ #x800000)           ; the condition
 (defconstant +f4-fs+ #x1000000)         ; flush tiny results
-(defconstant +f4-cause+ #x3F000)
 (defconstant +f4-write+ #x0183FFFF)     ; what CTC1 writes
-
-(defun vr4300-fp-raise (cpu bits)
-  "signal the IEEE conditions BITS (I U O Z V): each sets its Cause bit;
-   the enabled ones raise the FPE (-> 1), the others set their Flag (-> 0)"
-  (declare (type mips cpu) (type (unsigned-byte 8) bits))
-  (let* ((f (mips-fcr31 cpu)) (enabled (bit-field f 7 5)))
-    (setf (mips-fcr31 cpu) (logior f (ash bits 12) (ash (logand bits (wrap 5 (lognot enabled))) 2)))
-    (if (/= (logand bits enabled) 0)
-        (progn (with-isa (vr4300) (raise :float)) 1)
-        0)))
 
 (defun vr4300-fp-unimplemented (cpu)
   "an unimplemented operation: Cause is E alone, and the FPE (no enable)"
   (declare (type mips cpu))
-  (setf (mips-fcr31 cpu) (logior (logand (mips-fcr31 cpu) (wrap 32 (lognot +f4-cause+))) (ash +f4-e+ 12)))
+  (setf (mips-fcr31 cpu) (logior (logand (mips-fcr31 cpu) (wrap 32 (lognot +fcsr-cause+))) (ash +f4-e+ 12)))
   (with-isa (vr4300) (raise :float)))
-
-(defun vr4300-fp-flags (flags)
-  "core's IEEE flags (float.lisp: invalid 1, divide 2, overflow 4,
-   underflow 8, inexact 16) as FCR31's (I 1, U 2, O 4, Z 8, V 16)"
-  (declare (type (unsigned-byte 8) flags))
-  (logior (if (/= (logand flags +fflag-invalid+) 0) +f4-v+ 0)
-          (if (/= (logand flags +fflag-divzero+) 0) +f4-z+ 0)
-          (if (/= (logand flags +fflag-overflow+) 0) +f4-o+ 0)
-          (if (/= (logand flags +fflag-underflow+) 0) +f4-u+ 0)
-          (if (/= (logand flags +fflag-inexact+) 0) +f4-i+ 0)))
-
-;; FCR31.RM as core's rounding mode code (float.lisp: 0 nearest even, 2
-;; toward zero, 3 toward +inf, 4 toward -inf)
-(defmacro fp-rm () '(case (wrap 2 (mips-fcr31 cpu)) (0 0) (1 2) (2 3) (t 4)))
-
-(defmacro fp-clear-cause ()
-  '(setf (mips-fcr31 cpu) (logand (mips-fcr31 cpu) (wrap 32 (lognot +f4-cause+)))))
 
 ;;; ---- the register file ([AETHER64] r4300_fpr_read32 ... src_fs ft fd) ------------------
 
@@ -158,7 +126,7 @@
           (vr4300-fp-unimplemented cpu)
           nil)
          ((or (mips-snan-p ,fmt ,a) (mips-snan-p ,fmt ,b))
-          (= (vr4300-fp-raise cpu +f4-v+) 0))
+          (= (mips-fp-raise cpu +fcsr-v+) 0))
          (t t)))
 
 ;; (fp-finish-s cpu r flags), (fp-finish-d ...): the result R of an
@@ -171,22 +139,22 @@
     (let ((w (+ we wm 1)) (dnan (if (eq fmt :f32) #x7FBFFFFF #x7FF7FFFFFFFFFFFF)))
       `(defun ,name (cpu r flags)
          (declare (type mips cpu) (type (unsigned-byte ,w) r) (type (unsigned-byte 8) flags))
-         (let ((bits (vr4300-fp-flags flags)) (v r))
+         (let ((bits (mips-fp-flags flags)) (v r))
            (when (or (/= (logand flags +fflag-underflow+) 0) (fsubnormal-p ,fmt r))
              (if (or (= (logand (mips-fcr31 cpu) +f4-fs+) 0)
-                     (/= (logand (bit-field (mips-fcr31 cpu) 7 5) (logior +f4-u+ +f4-i+)) 0))
+                     (/= (logand (bit-field (mips-fcr31 cpu) 7 5) (logior +fcsr-u+ +fcsr-i+)) 0))
                  (vr4300-fp-unimplemented cpu)
                  ;; flushed: zero, or the smallest normal of the sign where
                  ;; the mode rounds away from zero (+inf for a positive, -inf
                  ;; for a negative)
                  (let* ((neg (bit-at r ,(1- w))) (rm (wrap 2 (mips-fcr31 cpu)))
                         (zero (ash neg ,(1- w))))
-                   (setq bits (logior bits +f4-u+ +f4-i+)
+                   (setq bits (logior bits +fcsr-u+ +fcsr-i+)
                          v (if (or (and (= rm 2) (= neg 0)) (and (= rm 3) (= neg 1)))
                                (logior zero ,(ash 1 wm))
                                zero)))))
            (when (and (= (mips-exc cpu) 0) (/= bits 0))
-             (vr4300-fp-raise cpu bits))
+             (mips-fp-raise cpu bits))
            (if (fnan-p ,fmt v) ,dnan v))))))
 
 (define-fp-finish fp-finish-s :f32)
@@ -297,7 +265,7 @@
                       `(or (>= v ,(ash 1 31)) (< v ,(- (ash 1 31))))
                       `(or (>= v ,(ash 1 53)) (<= v ,(- (ash 1 53)))))
                  (vr4300-fp-unimplemented cpu)
-                 (when (or (= (feq ,fmt r a) 1) (= (vr4300-fp-raise cpu +f4-i+) 0))
+                 (when (or (= (feq ,fmt r a) 1) (= (mips-fp-raise cpu +fcsr-i+) 0))
                    (setf (aref (mips-fpd cpu) fd) (wrap ,width v)))))))))
 
 (defmacro define-fp-to-ints ()
@@ -347,7 +315,7 @@
             (un (or (fnan-p ,fmt a) (fnan-p ,fmt b))))
        (when (or (not un)
                  ,@(unless (logbitp 3 cnd) `((not (or (mips-snan-p ,fmt a) (mips-snan-p ,fmt b)))))
-                 (= (vr4300-fp-raise cpu +f4-v+) 0))
+                 (= (mips-fp-raise cpu +fcsr-v+) 0))
          (if (or ,@(when (logbitp 2 cnd) `((and (not un) (= (flt ,fmt a b) 1))))
                  ,@(when (logbitp 1 cnd) `((and (not un) (= (feq ,fmt a b) 1))))
                  ,@(when (logbitp 0 cnd) '(un)))

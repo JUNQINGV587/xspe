@@ -18,6 +18,9 @@
 ;;;; mult, multu, div and divu are its own (mips4k.lisp: what its multiplier
 ;;;; and divider do with registers that are not sign-extended words), and
 ;;;; its sra and srav shift the whole register ([AETHER64] interp.c).
+;;;; The Allegrex, 32-bit as the R3000A, shares them (its mult, multu, div
+;;;; and lwr are the R3000A's [PPSSPP] Interpreter.cpp, its load without a
+;;;; delay); its divu by zero is its own (allegrex.lisp).
 ;;;;
 ;;;; Loads and stores reach memory through WITH-VADDR and BYTE-LANE
 ;;;; (state.lisp): one body for the little-endian models (an address
@@ -191,13 +194,13 @@
 
 ;; MULT: "prod <- GPR[rs]31..0 * GPR[rt]31..0; LO <- sign_extend(prod31..0);
 ;; HI <- sign_extend(prod63..32)", signed. The R3000A's (rs, rt only).
-(defmips mult (:only :r3000a) (:asm "mult" rs rt) (:doc "Multiply Word")
+(defmips mult (:only :r3000a :allegrex) (:asm "mult" rs rt) (:doc "Multiply Word")
   (let ((p (* (sext 32 (reg gpr rs)) (sext 32 (reg gpr rt)))))
     (progn (set-reg lo (reg32 p)) (set-reg hi (reg32 (ash p -32))))))
 
 ;; MULTU: the same, unsigned (the VR4300's too: [AETHER64] interp.c, the
 ;; words' product)
-(defmips multu (:only :r3000a :vr4300) (:asm "multu" rs rt) (:doc "Multiply Unsigned Word")
+(defmips multu (:only :r3000a :vr4300 :allegrex) (:asm "multu" rs rt) (:doc "Multiply Unsigned Word")
   (let ((p (* (wrap 32 (reg gpr rs)) (wrap 32 (reg gpr rt)))))
     (progn (set-reg lo (reg32 p)) (set-reg hi (reg32 (ash p -32))))))
 
@@ -208,7 +211,7 @@
 ;; R3000A gives [PSXSPX]: "div 0..+7FFFFFFFh 0 --> Hi=Rs Lo=-1", "div
 ;; -80000000h..-1 0 --> Rs, +1", "div -80000000h -1 --> 0, -80000000h" (no
 ;; exception).
-(defmips div (:only :r3000a) (:asm "div" rs rt) (:doc "Divide Word")
+(defmips div (:only :r3000a :allegrex) (:asm "div" rs rt) (:doc "Divide Word")
   (let ((n (sext 32 (reg gpr rs))) (d (sext 32 (reg gpr rt))))
     (cond ((= d 0)
            (progn (set-reg lo (reg32 (if (< n 0) 1 -1))) (set-reg hi (reg32 n))))
@@ -293,7 +296,7 @@
 ;; register's least significant, replaces the register's low 8 * (4 - b)
 ;; bits ("lwr [N*4+0] transfer whole 32bit of Rt ... lwr [N*4+3] transfer
 ;; lower 8bit"). The R3000A's; it merges with a load of rt still in flight.
-(defmips lwr (:only :r3000a) (:asm "lwr" rt (simm imm) rs) (:doc "Load Word Right")
+(defmips lwr (:only :r3000a :allegrex) (:asm "lwr" rt (simm imm) rs) (:doc "Load Word Right")
   (let* ((va (vaddr rs imm)) (b (byte-lane 2 va)))
     (with-vaddr (a (- va (wrap 2 va)) :load 4 :aligned t :fault va)
       (let ((m (mem 32 a)))

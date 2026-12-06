@@ -9,7 +9,7 @@ The facts below are from general knowledge and are not checked against a source 
 becomes a cited entry in `docs/refs.md` when the area that uses it is written (`CLAUDE.md`).
 "To check" marks the ones most in doubt.
 
-CPU status: the ISA is in xspe, this CPU's model is not.
+CPU status: the Allegrex is a model of `src/isa/mips` (`allegrex`); its VFPU is not described yet.
 
 ## The hardware
 
@@ -20,14 +20,14 @@ CPU status: the ISA is in xspe, this CPU's model is not.
 
 ## What xspe has for it
 
-- `src/isa/mips`: models `r3000a`, `r5900`, `vr4300`, `rsp`
+- `src/isa/mips`: models `r3000a`, `r5900`, `vr4300`, `rsp`, and `allegrex`, the PSP's CPU with its FPU
+  (`src/isa/mips/README.md`, "The Allegrex")
 
 ## What is missing, in order
 
-1. An Allegrex model of `src/isa/mips`: MIPS32 with ext, ins, seb, seh, wsbh, wsbw, clz, clo, min, max, madd/msub, the bit-reverse
-2. The VFPU (a large ISA of its own: matrices, prefixes, its own encodings)
-3. The kernel as HLE by NID (as the Vita's, `src/sys/vita/hle`): the PRX/ELF loader, threads, IO, the display, the GE's lists
-4. The GE as a guest GPU
+1. The VFPU (a large ISA of its own: matrices, prefixes, its own encodings)
+2. The kernel as HLE by NID (as the Vita's, `src/sys/vita/hle`): the PRX/ELF loader, threads, IO, the display, the GE's lists
+3. The GE as a guest GPU
 
 ## Quirks to keep in mind
 

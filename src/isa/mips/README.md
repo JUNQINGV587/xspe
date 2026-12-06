@@ -1,4 +1,4 @@
-# src/isa/mips: MIPS, the PS1's R3000A, the PS2's R5900, the N64's VR4300 and RSP
+# src/isa/mips: MIPS, the PS1's R3000A, the PS2's R5900, the N64's VR4300 and RSP, the PSP's Allegrex
 
 Package `ISA.MIPS`. One description of MIPS, instantiated per CPU **model**
 on one abstract machine (the `mips` state struct). Each model is an ISA of
@@ -12,7 +12,8 @@ See [docs/isa.md](../../../docs/isa.md) for the general recipe.
   `tools/mipsgen` into `gen/opcodes.lisp` (committed): 526 encodings,
   152 of them the R3000A's (MIPS I), 439 the R5900's (MIPS III and the EE's
   MMI, VU0 macro mode, its FPU), 233 the VR4300's (MIPS III, target
-  `vr4300:3`), each tagged with its models (`:in`). The
+  `vr4300:3`), 164 the Allegrex's (MIPS II and `INSN_ALLEGREX`), each tagged
+  with its models (`:in`). The
   same name can have different encodings in different models (`mult`, the
   `c.cond.s` compares). The PS1 GTE's 22 command encodings, which binutils
   lacks, are written by hand in `gte.lisp` from [PSXSPX].
@@ -38,24 +39,29 @@ See [docs/isa.md](../../../docs/isa.md) for the general recipe.
 | `state.lisp` | the `mips` struct and its `defregs mips` (GPRs XLEN bits wide in 64-bit slots, r0 hard-wired; HI/LO; the R5900's upper halves, HI1/LO1, SA, FPU and VU0 registers; COP0; COP2 data and control), read and written with core's `reg`/`set-reg` (docs/norm.md, topic 1); the model helpers over them `set-gpr32` (`set-reg-ext ... :sign`), `set-gprx`, `xgpr`, `sgpr`, `xwrap`, `reg32`; `defmem mips` (the models' byte order, `(mips-order)`, 32-bit addresses; a machine's `bus.lisp` declares it again with its bus; an LLE VR4300 reaches it through its data cache), `with-vaddr` (the VR4300 translates, the others check alignment) and `byte-lane` (lwl/lwr ... in the model's byte order) for core's `mem`/`set-mem`, `set-mem-lanes` and `lane-shift` (SB's and SH's data lines: "A machine's bus"), `vaddr` over `ea`, `mips-load`/`mips-store` for code outside an instruction; `defcontrol mips` (one delay slot, the load delay of a model with `:load-delay`) for core's `branch-to`, `nullify`, `link-address`, `set-reg-load`, with `branch-target` over `pc-rel`; the exception codes and `defexceptions mips` for core's `raise` (BadVAddr and Cause.CE recorded) |
 | `model/r3000a.lisp` | the PS1's CPU: MIPS I, 32-bit, `:load-delay`, `:gte` |
 | `model/r5900.lisp` | the PS2's EE core: MIPS III, 64-bit, `:mmi`, `:pipe1`, `:fpu-single`, `:vu0` |
+| `model/allegrex.lisp` | the PSP's CPU: MIPS II, 32-bit, little-endian, no load delay (not a default model: its own tests) |
+| `alxenc.lisp` | the Allegrex's MADD and MADDU marked its own (`:own t`): HI:LO alone, where the R5900's write a register too |
+| `cop1.lisp` | coprocessor 1's moves, loads, stores and branches on 32 single registers, the R5900's and the Allegrex's |
+| `fcsr.lisp` | FCR31's conditions, Cause, Enables and Flags (`mips-fp-raise`, `mips-fp-flags`, `fp-rm`, `fp-clear-cause`), the VR4300's and the Allegrex's |
+| `allegrex.lisp` | the Allegrex's own instructions, its IEEE single-precision FPU, its refusals [MIPS32R2] [PPSSPP] |
 | `model/vr4300.lisp` | the N64's CPU: MIPS III, 64-bit, big-endian, `:translate`, `:fpu64`, `:caches` (not a default model: its own tests) |
 | `vrdefs.lisp` | the VR4300's Status/Cause bits, `vr4300-mode`, `with-cop`, the physical accesses (loaded before `mips1.lisp` when `vr4300` is a model) |
 | `cache4k.lisp` | the VR4300's caches (LLE only): lines, fills, write-backs, `vr4300-cache-op`, CACHE [AETHER64] |
 | `mips4k.lisp` | the VR4300's own integer instructions: MULT/DIV's 35-bit operands, DMULT/DDIV, LL/SC/LLD/SCD, the COP2 latch [AETHER64] |
 | `mmu4k.lisp` | the VR4300's translation: segments, the 32-entry TLB, address and TLB exceptions, `vr4300-translate`, `vr4300-vtop`, the fetch [AETHER64] |
 | `cop0r4k.lisp` | the VR4300's COP0: registers and moves, Random, TLB instructions, ERET, `vr4300-take-exception`, interrupts, `vr4300-count`, `vr4300-reset` [AETHER64] |
-| `fpu4k.lisp` | the VR4300's FPU: MIPS III's S/D/W/L, FR=0/1, FCR31, the unimplemented-operation rules [AETHER64] |
+| `fpu4k.lisp` | the VR4300's FPU: MIPS III's S/D/W/L, FR=0/1, the unimplemented-operation rules around `fcsr.lisp`'s FCR31 [AETHER64] |
 | `defmips.lisp` | `defmipsenc` (the table), `defmips` (semantics, per model) |
 | `gen/opcodes.lisp` | the encodings (generated, do not edit) |
 | `mips1.lisp` | MIPS I semantics, for every model, quoting [MIPSIV] and [PSXSPX] |
 | `cop0r3k.lisp` | the R3000A's coprocessor 0 (mfc0, mtc0, rfe, the absent coprocessors 1 and 3), `r3000a-take-exception`, `r3000a-interrupt`, `r3000a-sys-step`/`-run`, `r3000a-reset` (loaded when `r3000a` is a model) |
 | `gte.lisp` | the R3000A's coprocessor 2, the PS1's GTE: registers, moves, the 22 commands and their encodings (loaded when `r3000a` is a model) |
-| `mips3.lisp` | MIPS II/III/IV of the R5900 and the VR4300: 64-bit arithmetic and shifts (`op64`: reserved in the VR4300's 32-bit user mode), ld/sd/lwu/ldl/ldr/sdl/sdr, branch likely, traps, movn/movz/pref (R5900), sync, cache (R5900) [MIPSIV] |
+| `mips3.lisp` | MIPS II/III/IV of the R5900 and the VR4300 (MIPS II's the Allegrex's too): 64-bit arithmetic and shifts (`op64`: reserved in the VR4300's 32-bit user mode), ld/sd/lwu/ldl/ldr/sdl/sdr, branch likely, traps, movn/movz/pref (R5900), sync, cache (R5900) [MIPSIV] |
 | `ee.lisp` | the R5900's own: 3-operand mult/multu, div/divu, madd/maddu, pipeline 1 (mult1 ... mtlo1 on hi1/lo1), SA (mfsa, mtsa, mtsab, mtsah), lq/sq; `gprq`/`set-gprq` (128-bit GPRs) [EECORE] [EEUM] |
 | `cop0.lisp` | the R5900's COP0: mfc0/mtc0, the debug and counter moves, eret, ei/di, bc0*, the TLB instructions; `r5900-take-exception`, `r5900-take-level2`, `r5900-interrupt-p`, `r5900-take-interrupt`, `r5900-reset-cop0` [EEUM] |
 | `mmi.lisp` | the multimedia instructions (all of the table's) on 128-bit GPRs, HI and LO; lane order stated [EECORE] |
 | `eefloat.lisp` | the EE's single precision (no Inf/NaN/denormals, truncation, +-MAX) as rules around the IEEE primitives (an EE value is exactly a double; the double operation toward zero, then truncated to the EE's format), for the FPU and the VUs |
-| `fpu.lisp` | the R5900's FPU (COP1): moves, arithmetic, ACC, compares, conversions, bc1*, FCR31's flags |
+| `fpu.lisp` | the R5900's FPU (COP1): CFC1/CTC1, arithmetic, ACC, compares, conversions, FCR31's flags (its moves and bc1*: `cop1.lisp`) |
 | `vu0.lisp` | VU0 in macro mode (COP2): every macro instruction of the table, the flags, VU0 data memory, the EE's moves [VUUM] |
 | `model/rsp.lisp` | the N64's RSP: 32-bit, big-endian, `:rsp-vu` (loaded when `rsp` is a model) |
 | `rspenc.lisp` | the RSP's encodings, by hand from [AETHER64]'s decoder: the MIPS ones it shares with `mips1.lisp`, its own (`:own t`: no shared body applies), COP2's moves, 64 vector functions, LWC2/SWC2 |
@@ -343,6 +349,35 @@ lists every model, includes the RSP when it is built; `sem`, `sem1`,
 Not described: timing (the vector unit's pipeline, the dual issue, the
 stalls on DMA and on the DP), SP_STATUS's single-step bit, and the
 machine's COP0 registers (src/sys/n64).
+
+## The Allegrex (the PSP's CPU)
+
+Model `allegrex` (`model/allegrex.lisp`: MIPS II, `:xlen 32`, little-endian, no load delay), the PSP's
+CPU and its Media Engine's. Not a default model: its own tests (`mips_alx*`), over the flat memory.
+
+* **Encodings:** binutils' `allegrex` target (`INSN_ALLEGREX`, `tools/mipsgen` `-t allegrex:2:INSN_ALLEGREX`):
+  164 encodings. mipsgen takes an entry whose ASE column is set when the target's own flag names it
+  (`ror`/`rorv`, SmartMIPS' and the Allegrex's), which changes no other model's table.
+* **Shared, not copied:** MIPS I from `mips1.lisp` (with the R3000A's `mult`, `multu`, `div` and `lwr`,
+  the 32-bit ones), MIPS II's branch-likely, `movz`, `movn` and `sync` from `mips3.lisp`, coprocessor 1's
+  moves, loads, stores and branches with the R5900 (`cop1.lisp`), FCR31's Cause, Enables and Flags with
+  the VR4300 (`fcsr.lisp`: `mips-fp-raise`, `mips-fp-flags`, `fp-rm`).
+* **Its own** (`allegrex.lisp`): `clo` `clz` `min` `max` `seb` `seh` `wsbh` `wsbw` `bitrev` `ror` `rorv`
+  `ext` `ins`, HI:LO's `madd` `maddu` `msub` `msubu` (`alxenc.lisp` marks the first two its own: the
+  R5900's write a register too), `divu` by zero (LO FFFFh for a dividend up to FFFFh [PPSSPP]), `ll`/`sc`,
+  `mfic`/`mtic` (the interrupt enable, `mips-ic`, bit 0), `cache` (no cache: nothing a program reads
+  changes), and the IEEE single-precision FPU: FCR31's rounding and FS, the conversions to a word
+  saturated (a NaN 7FFFFFFFh), the 16 compares, FCR0 00003351h, an enabled exception raising the FPE
+  with its destination unwritten.
+* **Refused** (`mips-why`, `+exc-unsupported+`): coprocessor 0 (`mfc0` ... `eret`, the TLB
+  instructions: the kernel's, which the PSP machine describes), the debug unit (`dbreak`, `dret`,
+  `mfdr`, `mtdr`), `jalx`, `c1`/`c3`, and binutils' generic coprocessor 2 encodings until the VFPU's
+  replace them.
+* **Sources:** [MIPS32R2] for what MIPS32 Release 2 has under the same name, [PPSSPP] (read for facts)
+  for the Allegrex's own and the results a manual leaves undefined.
+
+Not described yet: the VFPU (coprocessor 2), the Media Engine's own instructions, cycles, the NaN an FPU
+operation on NaN operands gives, tininess before or after rounding under FS.
 
 ## What a PS2 machine needs from here
 

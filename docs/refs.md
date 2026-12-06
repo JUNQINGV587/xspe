@@ -8,7 +8,7 @@
   * [Host: Metal (src/isa/mtl)](#host-metal-srcisamtl)
   * [GPU: AMD GCN (src/isa/gcn)](#gpu-amd-gcn-srcisagcn)
   * [RISC-V (src/isa/rv64, the skeleton of docs/isa.md)](#risc-v-srcisarv64-the-skeleton-of-docsisamd)
-  * [MIPS (src/isa/mips: the PS1's R3000A, the PS2's R5900)](#mips-srcisamips-the-ps1s-r3000a-the-ps2s-r5900)
+  * [MIPS (src/isa/mips: the PS1's R3000A, the PS2's R5900, the N64's VR4300 and RSP, the PSP's Allegrex)](#mips-srcisamips-the-ps1s-r3000a-the-ps2s-r5900-the-n64s-vr4300-and-rsp-the-psps-allegrex)
   * [AArch64 and the Switch's GPUs (src/isa/a64, src/isa/sm53, src/isa/sm86)](#aarch64-and-the-switchs-gpus-srcisaa64-srcisasm53-srcisasm86)
   * [PlayStation Vita (src/sys/vita)](#playstation-vita-srcsysvita)
   * [The PS Vita's GPU shaders (src/isa/usse, src/isel/ussespv*.lisp)](#the-ps-vitas-gpu-shaders-srcisausse-srciselussespvlisp)
@@ -303,14 +303,25 @@ they belong to.
   rv64_f,rv_d,rv64_d,rv_zicsr,rv_zifencei}`. Every encoding in
   src/isa/rv64/gen/opcodes.lisp (tools/rvgen; cpmfile `riscv-opcodes`).
 
-### MIPS (src/isa/mips: the PS1's R3000A, the PS2's R5900)
+### MIPS (src/isa/mips: the PS1's R3000A, the PS2's R5900, the N64's VR4300 and RSP, the PSP's Allegrex)
 
 - **[BINUTILS]** GNU binutils 2.44, `opcodes/mips-opc.c` (the MIPS opcode
   table of the GNU assembler and disassembler), GPL-3.0-or-later;
   `binutils-2.44.tar.xz` from https://ftp.gnu.org/gnu/binutils/, SHA-512 in
   cpmfile.json (`binutils`). Every encoding in src/isa/mips/gen/opcodes.lisp
-  (tools/mipsgen), with each instruction's membership of MIPS I, MIPS III
-  and the R5900 (`INSN_5900`).
+  (tools/mipsgen), with each instruction's membership of MIPS I, MIPS III,
+  the R5900 (`INSN_5900`) and the Allegrex (`INSN_ALLEGREX`).
+- **[MIPS32R2]** MIPS Technologies. *MIPS32 Architecture For Programmers, Volume II: The MIPS32
+  Instruction Set*, document MD00086, revision 2.50, July 2005 (a copy at
+  https://faculty.kfupm.edu.sa/coe/mudawar/coe233/tools/MIPS32Vol2.InstructionSet.pdf). The operations of
+  the MIPS32 Release 2 instructions the Allegrex has under the same name (CLO, CLZ, SEB, SEH, WSBH, EXT,
+  INS, ROTR, MADD, MSUB, LL, SC, C.cond.fmt), read for facts into src/isa/mips/allegrex.lisp.
+- **[PPSSPP]** PPSSPP, https://github.com/hrydgard/ppsspp at commit
+  `cac5340fd5f1d83e157105653aeb2af7469fb6d6`, GPL-2.0-or-later, read for facts: `Core/MIPS/Interpreter.cpp`
+  (the Allegrex's own instructions; the results a manual leaves undefined, measured on the console with
+  the hardware tests it names: DIVU by zero, INS with msb below lsb, the FPU's conversions, its NaN,
+  FCR0, CTC1's bits, the FPE's trap), `Core/MIPS/MIPS.h` (FCR31, the thread's 00000E00h), and
+  `Common/Math/math_util.h` (the saturated conversion). Nothing translated.
 - **[MIPSIV]** C. Price. *MIPS IV Instruction Set*, revision 3.2, MIPS
   Technologies, September 1995. The instruction descriptions (operation
   pseudo-code) of MIPS I-IV for 32- and 64-bit processors: the semantics in

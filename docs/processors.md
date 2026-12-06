@@ -90,7 +90,7 @@ whose licence allows it (binutils, open-gpu-doc, a CC0 or MIT file).
 | `wii`, `wiiu` | Starlet, Starbuck (ARM926EJ-S) | security and I/O CPU | model: `a32` has no ARMv5TEJ model | ARM's ARM926EJ-S TRM; hand (a model) |
 | `wiiu` | Latte (GPU7): R7xx (TeraScale) shaders | shaders | **no** | AMD's *R700-Family Instruction Set Architecture*, Revision 1.0a (392 pages): CF, ALU (VLIW5), vertex and texture fetch, memory and data-share formats (chapter 10) and every instruction (chapter 9), gen through `pdftotext`; Mesa's `r600_isa.h`/`r700_sq.h` (MIT) to check it |
 | `wiiu` | Latte's command processor | PM4 (R6xx/R7xx packets and registers) | model: `pm4` is gfx7's | Mesa's `r600d.h` (MIT), AMD's R6xx/R7xx 3D register guide; gen or hand |
-| `psp` | Allegrex (two: the CPU and the Media Engine) | CPU | model: `mips` has no Allegrex model | binutils' `mips-opc.c`: 86 entries flagged `ALX`, gen (pinned `binutils`) |
+| `psp` | Allegrex (two: the CPU and the Media Engine) | CPU | **yes**: the model `allegrex` of `mips` (its FPU too; the Media Engine's own instructions not yet) | |
 | `psp` | the VFPU | vector unit (COP2) | **no**: a part of `mips` and its Allegrex model, as the GTE and the RSP's vector unit are | pspdev's binutils, branch `allegrex-v2.44` (commit `a8b53fe2`, GPL-3.0): `mips-opc.c` with 289 VFPU entries in the table format `tools/mipsgen` reads, gen |
 | `psp` | the GE | GPU commands | no | pspsdk's `pspge.h`/`pspgu.h` (BSD); hand |
 

@@ -134,25 +134,10 @@
 
 ;;; ---- moves ([EECORE] MFC1 MTC1 CFC1 CTC1 LWC1 SWC1 MOV.S) ----------------------------
 
-(defmips mfc1 (:only :r5900) (:asm "mfc1" rt fs) (:doc "Move Word from Floating Point")
-  (set-reg gpr rt (reg32 (reg fpr fs))))
-(defmips mtc1 (:only :r5900) (:asm "mtc1" rt fs) (:doc "Move Word to Floating Point")
-  (set-reg fpr fs (wrap 32 (reg gpr rt))))
 (defmips cfc1 (:only :r5900) (:asm "cfc1" rt rd) (:doc "Move Control Word from Floating Point")
   (set-reg gpr rt (reg32 (if (< rd 16) +fcr0+ (logior (reg fcr31) +fcr31-ones+)))))
 (defmips ctc1 (:only :r5900) (:asm "ctc1" rt rd) (:doc "Move Control Word to Floating Point")
   (when (= rd 31) (set-reg fcr31 (logand (wrap 32 (reg gpr rt)) +fcr31-writable+))))
-
-(defmips lwc1 (:only :r5900) (:asm "lwc1" ft (simm imm) rs) (:doc "Load Word to Floating Point")
-  (let ((a (vaddr rs imm)))
-    (if (/= (wrap 2 a) 0)
-        (raise :address-error :access :load)
-        (set-reg fpr ft (mem 32 a)))))
-(defmips swc1 (:only :r5900) (:asm "swc1" ft (simm imm) rs) (:doc "Store Word from Floating Point")
-  (let ((a (vaddr rs imm)))
-    (if (/= (wrap 2 a) 0)
-        (raise :address-error :access :store)
-        (set-mem 32 a (reg fpr ft)))))
 
 (defmips mov.s (:only :r5900) (:asm "mov.s" fd fs) (:doc "Floating Point Move")
   (set-reg fpr fd (reg fpr fs)))
@@ -235,13 +220,3 @@
 (defmips c.le.s (:only :r5900) (:asm "c.le.s" fs ft) (:doc "Floating Point Compare Less Than or Equal")
   (set-fcc (= (ee-fle (reg fpr fs) (reg fpr ft)) 1)))
 
-(defmacro fcc () `(reg-field fcr31 c))
-
-(defmips bc1f (:only :r5900) (:asm "bc1f" (b-rel offset)) (:doc "Branch on FP False")
-  (when (= (fcc) 0) (branch-to (branch-target offset))))
-(defmips bc1t (:only :r5900) (:asm "bc1t" (b-rel offset)) (:doc "Branch on FP True")
-  (when (= (fcc) 1) (branch-to (branch-target offset))))
-(defmips bc1fl (:only :r5900) (:asm "bc1fl" (b-rel offset)) (:doc "Branch on FP False Likely")
-  (if (= (fcc) 0) (branch-to (branch-target offset)) (nullify)))
-(defmips bc1tl (:only :r5900) (:asm "bc1tl" (b-rel offset)) (:doc "Branch on FP True Likely")
-  (if (= (fcc) 1) (branch-to (branch-target offset)) (nullify)))
