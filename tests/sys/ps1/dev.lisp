@@ -195,9 +195,25 @@
           (ack)
           (advance 1200000)
           (say-hex "Pause while reading, then Init: Pause's INT3, Init's INT3 and INT2, nothing after (3 3 2 0)"
-                   (list pause3 init3 init2 (int-type)))))))
+                   (list pause3 init3 init2 (int-type))))))
+    ;; ---- Pause's second response stays when another command follows ([PSXSPX] "BUSYSTS flag"); Stop's goes
+    (dolist (c '(#x09 #x08))
+      (setq *cd-state* 2 *cd-mode* 0 *cd-motor* 1 *cd-npend* 0 *cd-if* 0 *cd-int-free-at* 0)
+      (ack)
+      (bus-store8 #x1F801801 c)
+      (advance 60000)
+      (let ((first (int-type)))
+        (ack)
+        (bus-store8 #x1F801801 #x01)              ; GetStat
+        (advance 60000)
+        (let ((stat3 (int-type)))
+          (ack)
+          (advance 14000000)
+          (say-hex (if (= c 9) "Pause while reading, then GetStat: its INT3, GetStat's, Pause's INT2 (3 3 2)"
+                       "Stop while reading, then GetStat: its INT3, GetStat's, no INT2 (3 3 0)")
+                   (list first stat3 (int-type)))))))
   (bus-store8 #x1F801800 1) (bus-store8 #x1F801803 #x1F) (bus-store8 #x1F801800 0)
-  (setq *disc-open* 0 *cd-state* 0 *cd-mode* 0 *cd-next-sector* ev-never *cd-npend* 0 *cd-if* 0)
+  (setq *disc-open* 0 *cd-state* 0 *cd-mode* 0 *cd-motor* 1 *cd-next-sector* ev-never *cd-npend* 0 *cd-if* 0)
   (sched-at ev-cdrom ev-never)
   ;; ---- DMA0 into the MDEC follows its data-in request ([PSXSPX] "MDEC Status Register", DREQ0): a count of 0
   ;; blocks (10000h) moves the command's parameters and stops there, busy, until the next command

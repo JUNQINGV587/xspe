@@ -12,7 +12,8 @@
 ;;;; CD-INT-GAP cycles after that ("a small delay between the acknowledge and
 ;;;; the next interrupt", "Data Request"; mednafen's cdc.c waits 2000). IRQ2
 ;;;; is (HINTMSK AND HINTSTS) non-zero. Init aborts every command ("Init"):
-;;;; the second responses still to come go.
+;;;; the second responses still to come go; a command after Stop drops Stop's
+;;;; ("BUSYSTS flag"), while Pause's still comes.
 ;;;;
 ;;;; A Setloc is unprocessed until a read, a seek or a play takes it ("Seek
 ;;;; Commands"); a read without one goes on if the drive is reading, or, paused,
@@ -43,12 +44,12 @@
 
 (declaim (type u8 *cd-bank* *cd-ie* *cd-if* *cd-pcount* *cd-rcount* *cd-rpos* *cd-busy* *cd-cmd*
                *cd-mode* *cd-state* *cd-motor* *cd-bfrd* *cd-filter-file* *cd-filter-chan* *cd-mute*
-               *cd-shell* *cd-npend* *cd-report-n* *cd-setloc-new*)
+               *cd-shell* *cd-npend* *cd-report-n* *cd-setloc-new* *cd-exec*)
          (type u32 *cd-lba* *cd-setloc* *cd-data-pos* *cd-data-size* *cd-sector* *cd-data*
                    *cd-ready* *cd-ready-n* *cd-data-n*)
          (type u64 *cd-ack-at* *cd-next-sector* *cd-ready-at* *cd-int-free-at*)
          (type (simple-array (unsigned-byte 8) (16)) *cd-param* *cd-resp*)
-         (type (simple-array (unsigned-byte 8) (4)) *cd-pend-type* *cd-pend-len*)
+         (type (simple-array (unsigned-byte 8) (4)) *cd-pend-type* *cd-pend-len* *cd-pend-cmd*)
          (type (simple-array (unsigned-byte 64) (4)) *cd-pend-at*)
          (type (simple-array (unsigned-byte 8) (64)) *cd-pend-bytes*))
 (defparameter *cd-bank* 0)
@@ -84,12 +85,14 @@
 (defparameter *cd-data-n* 0)           ; and which of them the sector buffer holds
 (defparameter *cd-report-n* 0)
 (defparameter *cd-ready-at* 0)
-;; queued interrupts: type, the time they are due, their response bytes (16 each)
+;; queued interrupts: type, the command they answer, the time they are due, their response bytes (16 each)
 (defparameter *cd-npend* 0)
 (defparameter *cd-pend-type* (make-array 4 :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *cd-pend-cmd* (make-array 4 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *cd-pend-len* (make-array 4 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *cd-pend-at* (make-array 4 :element-type '(unsigned-byte 64) :initial-element 0))
 (defparameter *cd-pend-bytes* (make-array 64 :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *cd-exec* 0)              ; the command executing, the one its interrupts answer (0: the drive's own)
 
 ;; the CD audio volume matrix ([PSXSPX] "ATV0 (L->L volume)" ...), 80h = normal
 (declaim (type u32 *cd-atv0* *cd-atv1* *cd-atv2* *cd-atv3* *cd-atvn0* *cd-atvn1* *cd-atvn2* *cd-atvn3*))
@@ -109,7 +112,7 @@
 (defun cdrom-init ()
   (setq *cd-sector* (stage-alloc 2352) *cd-data* (stage-alloc 2352) *cd-ready* (stage-alloc 2352)
         *cd-lba* 150 *cd-setloc* 150 *cd-setloc-new* 0 *cd-state* 0 *cd-npend* 0 *cd-if* 0 *cd-ie* 0
-        *cd-int-free-at* 0 *cd-ready-n* 0 *cd-data-n* 0 *cd-motor* (if (= *disc-open* 1) 1 0))
+        *cd-int-free-at* 0 *cd-exec* 0 *cd-ready-n* 0 *cd-data-n* 0 *cd-motor* (if (= *disc-open* 1) 1 0))
   nil)
 
 ;;; ---- status and interrupts ------------------------------------------------------------------
@@ -127,6 +130,7 @@
   "pending interrupt FROM's slot copied to slot TO"
   (declare (type u8 from to))
   (setf (aref *cd-pend-type* to) (aref *cd-pend-type* from)
+        (aref *cd-pend-cmd* to) (aref *cd-pend-cmd* from)
         (aref *cd-pend-len* to) (aref *cd-pend-len* from)
         (aref *cd-pend-at* to) (aref *cd-pend-at* from))
   (dotimes (k 16) (setf (aref *cd-pend-bytes* (+ (* 16 to) k)) (aref *cd-pend-bytes* (+ (* 16 from) k))))
@@ -148,7 +152,8 @@
       (loop while (and (> slot 0) (> (aref *cd-pend-at* (- slot 1)) at)) do
         (cd-pend-move (- slot 1) slot)
         (setq slot (- slot 1)))
-      (setf (aref *cd-pend-type* slot) type (aref *cd-pend-len* slot) 0 (aref *cd-pend-at* slot) at)
+      (setf (aref *cd-pend-type* slot) type (aref *cd-pend-cmd* slot) *cd-exec* (aref *cd-pend-len* slot) 0
+            (aref *cd-pend-at* slot) at)
       (setq *cd-npend* (+ n 1))
       slot)))
 
@@ -171,19 +176,17 @@
     (cd-push s (logior (cd-stat) 1))
     (cd-push s err)))
 
-(defun cd-drop-int1 ()
-  "a newer sector replaces an INT1 still queued"
-  (let ((j 0))
-    (declare (type u8 j))
-    (dotimes (i *cd-npend*)
-      (unless (= (aref *cd-pend-type* i) 1)
-        (unless (= i j)
-          (setf (aref *cd-pend-type* j) (aref *cd-pend-type* i) (aref *cd-pend-len* j) (aref *cd-pend-len* i)
-                (aref *cd-pend-at* j) (aref *cd-pend-at* i))
-          (dotimes (k 16) (setf (aref *cd-pend-bytes* (+ (* 16 j) k)) (aref *cd-pend-bytes* (+ (* 16 i) k)))))
+(defun cd-drop (type cmd)
+  "the queued interrupts of TYPE that command CMD gave (0: the drive's own, as a sector's INT1) go -> how many"
+  (declare (type u8 type cmd))
+  (let ((j 0) (n *cd-npend*))
+    (declare (type u8 j n))
+    (dotimes (i n)
+      (unless (and (= (aref *cd-pend-type* i) type) (= (aref *cd-pend-cmd* i) cmd))
+        (unless (= i j) (cd-pend-move i j))
         (setq j (+ j 1))))
-    (setq *cd-npend* j))
-  nil)
+    (setq *cd-npend* j)
+    (- n j)))
 
 (defun cd-deliver ()
   "the first queued interrupt, when it is due and the last one is acknowledged"
@@ -192,11 +195,7 @@
     (setq *cd-if* (logior (logand *cd-if* #x18) (aref *cd-pend-type* 0))
           *cd-rcount* (aref *cd-pend-len* 0) *cd-rpos* 0)
     (dotimes (k 16) (setf (aref *cd-resp* k) (if (< k *cd-rcount*) (aref *cd-pend-bytes* k) 0)))
-    (dotimes (i (- *cd-npend* 1))
-      (setf (aref *cd-pend-type* i) (aref *cd-pend-type* (+ i 1))
-            (aref *cd-pend-len* i) (aref *cd-pend-len* (+ i 1))
-            (aref *cd-pend-at* i) (aref *cd-pend-at* (+ i 1)))
-      (dotimes (k 16) (setf (aref *cd-pend-bytes* (+ (* 16 i) k)) (aref *cd-pend-bytes* (+ (* 16 i) 16 k)))))
+    (dotimes (i (- *cd-npend* 1)) (cd-pend-move (+ i 1) i))
     (setq *cd-npend* (- *cd-npend* 1))
     (say 3 "cdrom: INT" (udec (logand *cd-if* 7)) " " (hex (aref *cd-resp* 0) 2) " " (hex (aref *cd-resp* 1) 2)
          " ie " (hex *cd-ie* 2) " at " (udec *now*))
@@ -257,10 +256,15 @@
       (cd-error #x80)
       (return-from cd-command nil))
     ;; [PSXSPX] "Init": it aborts every command, so the responses they still owe go (a Pause's INT2 1.2 M cycles
-    ;; on would come among the next commands' answers)
-    (when (and (= c #x0A) (> *cd-npend* 0))
-      (say 3 "cdrom: Init aborts " (udec *cd-npend*) " pending interrupts, the first INT" (udec (aref *cd-pend-type* 0)))
-      (setq *cd-npend* 0))
+    ;; on would come among the next commands' answers); "BUSYSTS flag": a command after Stop's first response drops
+    ;; Stop's second, while Pause's still comes
+    (if (= c #x0A)
+        (when (> *cd-npend* 0)
+          (say 3 "cdrom: Init aborts " (udec *cd-npend*) " pending interrupts, the first INT"
+               (udec (aref *cd-pend-type* 0)) " of command " (hex (aref *cd-pend-cmd* 0) 2))
+          (setq *cd-npend* 0))
+        (when (> (cd-drop 2 #x08) 0)
+          (say 3 "cdrom: command " (hex c 2) " drops Stop's INT2")))
     (case c
       (#x01 (cd-int-stat 3 0) (setq *cd-shell* 0))                        ; GetStat
       (#x02 (setq *cd-setloc* (+ (* (+ (* (from-bcd (aref *cd-param* 0)) 60) (from-bcd (aref *cd-param* 1))) 75)
@@ -398,15 +402,16 @@
                           (mem-read 8 (+ buf 18)) (mem-read 8 (+ buf 16)) (mem-read 8 (+ buf 17)))
             (2 (xa-sector buf))
             (1 (cd-take-sector buf)
-               (cd-drop-int1)
+               (cd-drop 1 0)
                (cd-int-stat 1 0))))))
   (setq *cd-next-sector* (if (= *cd-state* 0) ev-never (+ *now* (cd-period))))
   nil)
 
 (defun cdrom-event ()
   (when (<= *cd-ack-at* *now*)
-    (setq *cd-ack-at* ev-never *cd-busy* 0)
-    (cd-command *cd-cmd*))
+    (setq *cd-ack-at* ev-never *cd-busy* 0 *cd-exec* *cd-cmd*)
+    (cd-command *cd-cmd*)
+    (setq *cd-exec* 0))
   (when (<= *cd-next-sector* *now*)
     (cd-sector-event))
   (cd-deliver)
