@@ -927,6 +927,37 @@ are mostly translation.
 `gamerun_n64_dos` (tests/dos/tests.cmake) runs `XSPE_TEST_N64_ROM` for 60
 frames on that machine.
 
+### The PS3 on MS-DOS
+
+The PS3's DOS baseline is a Pentium II (MMX, SYSENTER, FXSAVE; 86Box has
+no Pentium III), FreeDOS, and a 3dfx Voodoo2 for its pictures. Its guest
+memory is the `regions` layout, not a window (docs/design.md, "The PS3 on
+a 32-bit host"): the machine sets it, nothing to give.
+
+```sh
+cmake -S . -B build-dos-ps3 -G Ninja -DCMAKE_C_COMPILER=clang -DXSPE_PLATFORM=dos \
+    -DXSPE_HOST=i386 -DXSPE_I386_MODEL=i686 -DXSPE_I386_FEATURES="mmx;sep;fxsr" \
+    -DXSPE_MACHINE=ps3 -DXSPE_MODE=hle -DXSPE_GPU=voodoo -DXSPE_MACHINE_INTERP=ON
+cmake --build build-dos-ps3 --target kit dosload
+```
+
+The PS3 has no PPU or SPU recompiler onto IA-32 yet, so the build is the
+interpreted one (`XSPE_MACHINE_INTERP=ON`); without it the configure says
+what the host lacks and the binary is not built. On DOS:
+
+```
+XSPE KIT.ELF --deterministic --fs-root FS D:\BASIC.ELF
+```
+
+DOS has no host threads, so the guest threads are always on the
+deterministic scheduler; `--fs-root` names the folder that holds the
+console's file system (8.3 names). On the Voodoo a flip shows its display
+buffer, shrunk by a whole step to 640 x 480 (`src/sys/ps3/presentvd.lisp`);
+the RSX's draws are not drawn yet, and the status line counts them. In
+86Box on the Intel SE440BX-2 with a Pentium II 400 and 512 MiB
+(`dos86.py --machine p2`), the ps3autotests' `cpu/basic` prints its
+`Hello World!` and exits 0, 31 s from power on.
+
 ## The Vita
 
 A build with `-DXSPE_MACHINE=vita` makes the PS Vita's binary
