@@ -302,6 +302,12 @@ vandc: proved
 vor: proved
 vxor: proved
 vsel: proved
+vslh: proved
+vslw: proved
+vsrh: proved
+vsrw: proved
+vsrah: proved
+vsraw: proved
 vsldoi: proved
 vcmpequb: proved
 vcmpequh: proved
@@ -329,7 +335,7 @@ lvsl: proved
 lvsl/2: proved
 lvsr: proved
 lvsr/2: proved
-ppu -> x86-64: 281 coverings, 281 proved, 0 refuted, 0 unknown, 0 unsupported
+ppu -> x86-64: 287 coverings, 287 proved, 0 refuted, 0 unknown, 0 unsupported
 ppu -> x86-64: 0 proved only under the variant's register numbers
 add's plan for subf (false): refuted
 rlwinm's plan for rlwimi (false): refuted

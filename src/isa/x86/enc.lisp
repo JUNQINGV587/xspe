@@ -150,7 +150,7 @@
          (r (x86-modrm-reg e reg))
          (dispsize (cond (rip 4)
                          ((and (= disp 0) (/= (logand base 7) 5)) 0)
-                         ((and (>= disp -128) (< disp 128)) 1)
+                         ((and (= (x86e evex e) 0) (>= disp -128) (< disp 128)) 1)
                          (t 4)))
          (mod (cond (rip 0) ((= dispsize 0) 0) ((= dispsize 1) 1) (t 2)))
          (sib (and (not rip) (or (not noindex) (= (logand base 7) 4)))))

@@ -86,6 +86,12 @@ int main(void)
     F(BIT(l7[1], 5) && ymm, "avx2");
     F(BIT(l7[1], 8), "bmi2");
     F(BIT(l7[1], 16) && zmm, "avx512f");
+    F(BIT(l7[1], 17) && zmm, "avx512dq");
+    F(BIT(l7[1], 28) && zmm, "avx512cd");
+    F(BIT(l7[1], 30) && zmm, "avx512bw");
+    F(BIT(l7[1], 31) && zmm, "avx512vl");
+    F(BIT(l7[2], 12) && zmm, "avx512bitalg");
+    F(BIT(l7[2], 14) && zmm, "avx512vpopcntdq");
     F(BIT(l7[1], 11), "rtm");
     F(BIT(l7[1], 18), "rdseed");
     F(BIT(l7[1], 19), "adx");

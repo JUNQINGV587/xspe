@@ -890,7 +890,7 @@
                          ((integerp x) (<= 0 x (1- (ash 1 w))))
                          ((and (consp x) (eq (car x) 'if) (= (length x) 4)) (and (fits (third x)) (fits (fourth x))))
                          (t (let ((u (uwidth x))) (and u (<= u w))))))
-                 (count-p (n) (and (static-p n) (multiple-value-bind (lo) (const-range n) (and lo (>= lo 0)))))
+                 (count-p (n) (or (fits n) (multiple-value-bind (lo) (const-range n) (and lo (>= lo 0)))))
                  (neg-count (y) (cond ((and (integerp y) (< y 0)) (- y))
                                       ((and (consp y) (eq (car y) '-) (= (length y) 2) (count-p (second y)))
                                        (second y)))))
@@ -1039,7 +1039,12 @@
           ;; a rotate
           (when (and (eq (car expr) 'rotl) (eql (second expr) w))
             (let ((x (third expr)) (n (fourth expr)))
-              (push `(logior (wrap ,w (ash ,x ,n)) (ash ,x (- (- ,w ,n)))) out))))
+              (when (and (consp n) (eq (car n) 'bit-field) (eql (third n) 0) (integerp (fourth n)))
+                (push `(rotl ,w ,x (logand ,(second n) ,(1- (ash 1 (fourth n))))) out))
+              (push `(logior (wrap ,w (ash ,x ,n)) (ash ,x (- (- ,w ,n)))) out)
+              (let ((u (uwidth n)))
+                (when (and u (<= (ash 1 u) w))
+                  (push `(logior (wrap ,w (ash ,x ,n)) (ash ,x (- (wrap ,w (- ,w ,n))))) out))))))
         (nreverse out))))
 
   ;; ---- a lane map covered lane by lane (the :x86 table's :lane-cover) ------------------

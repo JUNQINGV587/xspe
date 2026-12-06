@@ -7,7 +7,7 @@ one space is not another (false): refuted
 an aligned quadword store: proved
 a halfword store at any address (false): refuted
 a store into another space (false): refuted
-x86 tiles: 2353 (cost model znver4)
+x86 tiles: 2373 (cost model znver4)
 a [252] (:GPR ISA.SPU::RT): (%1 ISA.X86::PADDD.XMM.XMM/M128 (:REG ISA.SPU::RB) (:REG ISA.SPU::RA)) verified 8/8
 ah [252] (:GPR ISA.SPU::RT): (%1 ISA.X86::PADDW.XMM.XMM/M128 (:REG ISA.SPU::RB) (:REG ISA.SPU::RA)) verified 8/8
 ai [252] (:GPR ISA.SPU::RT): (%1 ISA.X86::PADDD.XMM.XMM/M128 (VSPLAT 32 (SEXT 10 ISA.SPU::I10)) (:REG ISA.SPU::RA)) verified 8/8
@@ -29,6 +29,8 @@ mpyhh [1007] (:GPR ISA.SPU::RT): (%1 ISA.X86::PSRAD.XMM.IMM8 (:REG ISA.SPU::RB) 
 mpyhha [1009] (:GPR ISA.SPU::RT): (%1 ISA.X86::PSRAD.XMM.IMM8 (:REG ISA.SPU::RA) 16) (%2 ISA.X86::PSRAD.XMM.IMM8 (:REG ISA.SPU::RB) 16) (%3 ISA.X86::PMULLD.XMM.XMM/M128 %1 %2) (%4 ISA.X86::PADDD.XMM.XMM/M128 (:REG ISA.SPU::RT) %3) verified 8/8
 mpyhhu [1007] (:GPR ISA.SPU::RT): (%1 ISA.X86::PSRLD.XMM.IMM8 (:REG ISA.SPU::RB) 16) (%2 ISA.X86::PSRLD.XMM.IMM8 (:REG ISA.SPU::RA) 16) (%3 ISA.X86::PMULLD.XMM.XMM/M128 %1 %2) verified 8/8
 mpyhhau [1009] (:GPR ISA.SPU::RT): (%1 ISA.X86::PSRLD.XMM.IMM8 (:REG ISA.SPU::RA) 16) (%2 ISA.X86::PSRLD.XMM.IMM8 (:REG ISA.SPU::RB) 16) (%3 ISA.X86::PMULLD.XMM.XMM/M128 %1 %2) (%4 ISA.X86::PADDD.XMM.XMM/M128 (:REG ISA.SPU::RT) %3) verified 8/8
+clz [503] (:GPR ISA.SPU::RT): (%1 ISA.X86::VPLZCNTD.XMM.XMM/M128 (:REG ISA.SPU::RA)) verified 8/8
+cntb [503] (:GPR ISA.SPU::RT): (%1 ISA.X86::VPOPCNTB.XMM.XMM/M128 (:REG ISA.SPU::RA)) verified 8/8
 xsbh [1004] (:GPR ISA.SPU::RT): (%1 ISA.X86::PSLLW.XMM.IMM8 (:REG ISA.SPU::RA) 8) (%2 ISA.X86::PSRAW.XMM.IMM8 %1 8) verified 8/8
 xshw [1004] (:GPR ISA.SPU::RT): (%1 ISA.X86::PSLLD.XMM.IMM8 (:REG ISA.SPU::RA) 16) (%2 ISA.X86::PSRAD.XMM.IMM8 %1 16) verified 8/8
 avgb [252] (:GPR ISA.SPU::RT): (%1 ISA.X86::PAVGB.XMM.XMM/M128 (:REG ISA.SPU::RB) (:REG ISA.SPU::RA)) verified 8/8
@@ -66,12 +68,20 @@ cbx [3030] (:GPR ISA.SPU::RT): (%1 ISA.X86::PSHUFB.XMM.XMM/M128 (:REG ISA.SPU::R
 chx [3030] (:GPR ISA.SPU::RT): (%1 ISA.X86::PSHUFB.XMM.XMM/M128 (:REG ISA.SPU::RA) 170808403787765189503184116669729344780) (%2 ISA.X86::MOVQ.R/M64.XMM %1) (%3 ISA.X86::PSHUFB.XMM.XMM/M128 (:REG ISA.SPU::RB) 170808403787765189503184116669729344780) (%4 ISA.X86::MOVQ.R/M64.XMM %3) (%5 ISA.X86::ADD.R/M64.R64 %2 %4) (%6 ISA.X86::AND.R/M64.IMM32 %5 14) (%7 ISA.X86::MOVQ.XMM.R/M64 %6) (%8 ISA.X86::VPBROADCASTB.XMM.XMM/M8 %7) (%9 ISA.X86::PCMPEQB.XMM.XMM/M128 40724518336519891447123702189582 %8) (%10 ISA.X86::PANDN.XMM.XMM/M128 %9 21356283574076891493948969979685445151) (%11 ISA.X86::PSUBB.XMM.XMM/M128 5233100606242806050955395731361295 %8) (%12 ISA.X86::PADDB.XMM.XMM/M128 (VSPLAT 8 2) %11) (%13 ISA.X86::PAND.XMM.XMM/M128 %12 %9) (%14 ISA.X86::POR.XMM.XMM/M128 %10 %13) verified 8/8
 cwx [3028] (:GPR ISA.SPU::RT): (%1 ISA.X86::PSHUFB.XMM.XMM/M128 (:REG ISA.SPU::RA) 170808403787765189503184116669729344780) (%2 ISA.X86::MOVQ.R/M64.XMM %1) (%3 ISA.X86::PSHUFB.XMM.XMM/M128 (:REG ISA.SPU::RB) 170808403787765189503184116669729344780) (%4 ISA.X86::MOVQ.R/M64.XMM %3) (%5 ISA.X86::ADD.R/M64.R64 %2 %4) (%6 ISA.X86::AND.R/M64.IMM32 %5 12) (%7 ISA.X86::MOVQ.XMM.R/M64 %6) (%8 ISA.X86::VPBROADCASTB.XMM.XMM/M8 %7) (%9 ISA.X86::PCMPEQB.XMM.XMM/M128 1242794706395467947788995596 %8) (%10 ISA.X86::PANDN.XMM.XMM/M128 %9 21356283574076891493948969979685445151) (%11 ISA.X86::PSUBB.XMM.XMM/M128 5233100606242806050955395731361295 %8) (%12 ISA.X86::PAND.XMM.XMM/M128 %11 %9) (%13 ISA.X86::POR.XMM.XMM/M128 %10 %12) verified 8/8
 cdx [3028] (:GPR ISA.SPU::RT): (%1 ISA.X86::PSHUFB.XMM.XMM/M128 (:REG ISA.SPU::RA) 170808403787765189503184116669729344780) (%2 ISA.X86::MOVQ.R/M64.XMM %1) (%3 ISA.X86::PSHUFB.XMM.XMM/M128 (:REG ISA.SPU::RB) 170808403787765189503184116669729344780) (%4 ISA.X86::MOVQ.R/M64.XMM %3) (%5 ISA.X86::ADD.R/M64.R64 %2 %4) (%6 ISA.X86::AND.R/M64.IMM32 %5 8) (%7 ISA.X86::MOVQ.XMM.R/M64 %6) (%8 ISA.X86::VPBROADCASTB.XMM.XMM/M8 %7) (%9 ISA.X86::PCMPEQB.XMM.XMM/M128 578721382704613384 %8) (%10 ISA.X86::PANDN.XMM.XMM/M128 %9 21356283574076891493948969979685445151) (%11 ISA.X86::PSUBB.XMM.XMM/M128 5233100606242806050955395731361295 %8) (%12 ISA.X86::PAND.XMM.XMM/M128 %11 %9) (%13 ISA.X86::POR.XMM.XMM/M128 %10 %12) verified 8/8
+shl [504] (:GPR ISA.SPU::RT): (%1 ISA.X86::PAND.XMM.XMM/M128 (VSPLAT 32 63) (:REG ISA.SPU::RB)) (%2 ISA.X86::VPSLLVD.XMM.XMM.XMM/M128 (:REG ISA.SPU::RA) %1) verified 8/8
+shlh [504] (:GPR ISA.SPU::RT): (%1 ISA.X86::PAND.XMM.XMM/M128 (VSPLAT 16 31) (:REG ISA.SPU::RB)) (%2 ISA.X86::VPSLLVW.XMM.XMM.XMM/M128 (:REG ISA.SPU::RA) %1) verified 8/8
 shli [502] (:GPR ISA.SPU::RT): (%1 ISA.X86::PSLLD.XMM.IMM8 (:REG ISA.SPU::RA) (BIT-FIELD ISA.SPU::I7 0 6)) verified 8/8
 shlhi [502] (:GPR ISA.SPU::RT): (%1 ISA.X86::PSLLW.XMM.IMM8 (:REG ISA.SPU::RA) (BIT-FIELD ISA.SPU::I7 0 5)) verified 8/8
-roti [1005] (:GPR ISA.SPU::RT): (%1 ISA.X86::PSRLD.XMM.IMM8 (:REG ISA.SPU::RA) (- 32 (BIT-FIELD ISA.SPU::I7 0 5))) (%2 ISA.X86::PSLLD.XMM.IMM8 (:REG ISA.SPU::RA) (BIT-FIELD ISA.SPU::I7 0 5)) (%3 ISA.X86::POR.XMM.XMM/M128 %1 %2) verified 8/8
-rothi [1005] (:GPR ISA.SPU::RT): (%1 ISA.X86::PSRLW.XMM.IMM8 (:REG ISA.SPU::RA) (- 16 (BIT-FIELD ISA.SPU::I7 0 4))) (%2 ISA.X86::PSLLW.XMM.IMM8 (:REG ISA.SPU::RA) (BIT-FIELD ISA.SPU::I7 0 4)) (%3 ISA.X86::POR.XMM.XMM/M128 %1 %2) verified 8/8
+rot [1259] (:GPR ISA.SPU::RT): (%1 ISA.X86::PAND.XMM.XMM/M128 (VSPLAT 32 31) (:REG ISA.SPU::RB)) (%2 ISA.X86::PSUBD.XMM.XMM/M128 (VSPLAT 32 32) %1) (%3 ISA.X86::VPSRLVD.XMM.XMM.XMM/M128 (:REG ISA.SPU::RA) %2) (%4 ISA.X86::VPSLLVD.XMM.XMM.XMM/M128 (:REG ISA.SPU::RA) %1) (%5 ISA.X86::POR.XMM.XMM/M128 %3 %4) verified 8/8
+roth [1259] (:GPR ISA.SPU::RT): (%1 ISA.X86::PAND.XMM.XMM/M128 (VSPLAT 16 15) (:REG ISA.SPU::RB)) (%2 ISA.X86::PSUBW.XMM.XMM/M128 (VSPLAT 16 16) %1) (%3 ISA.X86::VPSRLVW.XMM.XMM.XMM/M128 (:REG ISA.SPU::RA) %2) (%4 ISA.X86::VPSLLVW.XMM.XMM.XMM/M128 (:REG ISA.SPU::RA) %1) (%5 ISA.X86::POR.XMM.XMM/M128 %3 %4) verified 8/8
+roti [1005] (:GPR ISA.SPU::RT): (%1 ISA.X86::PSRLD.XMM.IMM8 (:REG ISA.SPU::RA) (- 32 (LOGAND ISA.SPU::I7 31))) (%2 ISA.X86::PSLLD.XMM.IMM8 (:REG ISA.SPU::RA) (LOGAND ISA.SPU::I7 31)) (%3 ISA.X86::POR.XMM.XMM/M128 %1 %2) verified 8/8
+rothi [1005] (:GPR ISA.SPU::RT): (%1 ISA.X86::PSRLW.XMM.IMM8 (:REG ISA.SPU::RA) (- 16 (LOGAND ISA.SPU::I7 15))) (%2 ISA.X86::PSLLW.XMM.IMM8 (:REG ISA.SPU::RA) (LOGAND ISA.SPU::I7 15)) (%3 ISA.X86::POR.XMM.XMM/M128 %1 %2) verified 8/8
+rotm [756] (:GPR ISA.SPU::RT): (%1 ISA.X86::PSUBD.XMM.XMM/M128 (VSPLAT 32 0) (:REG ISA.SPU::RB)) (%2 ISA.X86::PAND.XMM.XMM/M128 (VSPLAT 32 63) %1) (%3 ISA.X86::VPSRLVD.XMM.XMM.XMM/M128 (:REG ISA.SPU::RA) %2) verified 8/8
+rothm [756] (:GPR ISA.SPU::RT): (%1 ISA.X86::PSUBW.XMM.XMM/M128 (VSPLAT 16 0) (:REG ISA.SPU::RB)) (%2 ISA.X86::PAND.XMM.XMM/M128 (VSPLAT 16 31) %1) (%3 ISA.X86::VPSRLVW.XMM.XMM.XMM/M128 (:REG ISA.SPU::RA) %2) verified 8/8
 rotmi [502] (:GPR ISA.SPU::RT): (%1 ISA.X86::PSRLD.XMM.IMM8 (:REG ISA.SPU::RA) (WRAP 6 (- ISA.SPU::I7))) verified 8/8
 rothmi [502] (:GPR ISA.SPU::RT): (%1 ISA.X86::PSRLW.XMM.IMM8 (:REG ISA.SPU::RA) (WRAP 5 (- ISA.SPU::I7))) verified 8/8
+rotma [756] (:GPR ISA.SPU::RT): (%1 ISA.X86::PSUBD.XMM.XMM/M128 (VSPLAT 32 0) (:REG ISA.SPU::RB)) (%2 ISA.X86::PAND.XMM.XMM/M128 (VSPLAT 32 63) %1) (%3 ISA.X86::VPSRAVD.XMM.XMM.XMM/M128 (:REG ISA.SPU::RA) %2) verified 8/8
+rotmah [756] (:GPR ISA.SPU::RT): (%1 ISA.X86::PSUBW.XMM.XMM/M128 (VSPLAT 16 0) (:REG ISA.SPU::RB)) (%2 ISA.X86::PAND.XMM.XMM/M128 (VSPLAT 16 31) %1) (%3 ISA.X86::VPSRAVW.XMM.XMM.XMM/M128 (:REG ISA.SPU::RA) %2) verified 8/8
 rotmai [502] (:GPR ISA.SPU::RT): (%1 ISA.X86::PSRAD.XMM.IMM8 (:REG ISA.SPU::RA) (WRAP 6 (- ISA.SPU::I7))) verified 8/8
 rotmahi [502] (:GPR ISA.SPU::RT): (%1 ISA.X86::PSRAW.XMM.IMM8 (:REG ISA.SPU::RA) (WRAP 5 (- ISA.SPU::I7))) verified 8/8
 rotqby [2014] (:GPR ISA.SPU::RT): (%1 ISA.X86::PSHUFB.XMM.XMM/M128 (:REG ISA.SPU::RB) 170808403787765189503184116669729344780) (%2 ISA.X86::PAND.XMM.XMM/M128 15 %1) (%3 ISA.X86::VPBROADCASTB.XMM.XMM/M8 %2) (%4 ISA.X86::PSUBB.XMM.XMM/M128 20011376718272490338853433276725592320 %3) (%5 ISA.X86::PAND.XMM.XMM/M128 (VSPLAT 8 15) %4) (%6 ISA.X86::PSHUFB.XMM.XMM/M128 (:REG ISA.SPU::RA) %5) verified 8/8
@@ -138,8 +148,8 @@ sync [0] verified 8/8
 dsync [0] verified 8/8
 mfspr [0] (:GPR ISA.SPU::RT): (:LEAF 0) verified 8/8
 mtspr [0] verified 8/8
-spu: 199 instructions, 130 with native code
-not native: sfx cgx bgx mpys clz cntb xswd absdb sumb gb gbh gbb fsm fsmh fsmb shl shlh rot roth rotm rothm rotma rotmah rotqbi rotqbii rotqmbi rotqmbii shlqbi shlqbii fa fs fm fma fms fnms csflt cuflt dfa dfs dfm dfma dfms dfnms dfnma dfceq dfcgt dfcmeq dfcmgt dftsv fesd frds bi bisl bisled biz binz bihz bihnz stop stopd heq hgt hlgt heqi hgti hlgti rdch wrch rchcnt
+spu: 199 instructions, 140 with native code
+not native: sfx cgx bgx mpys xswd absdb sumb gb gbh gbb fsm fsmh fsmb rotqbi rotqbii rotqmbi rotqmbii shlqbi shlqbii fa fs fm fma fms fnms csflt cuflt dfa dfs dfm dfma dfms dfnms dfnma dfceq dfcgt dfcmeq dfcmgt dftsv fesd frds bi bisl bisled biz binz bihz bihnz stop stopd heq hgt hlgt heqi hgti hlgti rdch wrch rchcnt
 a: proved
 ah: proved
 ai: proved
@@ -161,6 +171,8 @@ mpyhh: proved
 mpyhha: proved
 mpyhhu: proved
 mpyhhau: proved
+clz: proved
+cntb: proved
 xsbh: proved
 xshw: proved
 avgb: proved
@@ -198,12 +210,20 @@ cbx: proved
 chx: proved
 cwx: proved
 cdx: proved
+shl: proved
+shlh: proved
 shli: proved
 shlhi: proved
+rot: proved
+roth: proved
 roti: proved
 rothi: proved
+rotm: proved
+rothm: proved
 rotmi: proved
 rothmi: proved
+rotma: proved
+rotmah: proved
 rotmai: proved
 rotmahi: proved
 rotqby: proved
@@ -270,7 +290,7 @@ sync: proved
 dsync: proved
 mfspr: proved
 mtspr: proved
-spu -> x86-64: 130 coverings, 129 proved, 0 refuted, 1 unknown, 0 unsupported
+spu -> x86-64: 140 coverings, 139 proved, 0 refuted, 1 unknown, 0 unsupported
 spu -> x86-64: 0 proved only under the variant's register numbers
 a's plan as sf: refuted
 ah's plan as a: refuted

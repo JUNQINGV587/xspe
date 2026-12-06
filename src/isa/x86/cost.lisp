@@ -83,7 +83,7 @@
      pabsb pabsw pabsd pavgb pavgw paddsb paddsw paddusb paddusw
      psubsb psubsw psubusb psubusw psignb psignw psignd)
     (:vshiftx psllw pslld psllq psrlw psrld psrlq psraw psrad)
-    (:vshift vpsllvd vpsllvq vpsrlvd vpsrlvq vpsravd)
+    (:vshift vpsllvd vpsllvq vpsrlvd vpsrlvq vpsravd vprolvd vpsllvw vpsrlvw vpsravw)
     (:vshuf pshufb pshufd pshuflw pshufhw palignr pslldq psrldq
      punpcklbw punpcklwd punpckldq punpcklqdq punpckhbw punpckhwd punpckhdq punpckhqdq
      packsswb packssdw packuswb packusdw shufps shufpd unpcklps unpckhps unpcklpd unpckhpd
@@ -96,6 +96,10 @@
     (:vblendv pblendvb blendvps blendvpd)
     (:vmul pmullw pmulhw pmulhuw pmulhrsw pmuludq pmuldq pmaddwd pmaddubsw)
     (:vmulld pmulld)
+    (:vmullq vpmullq)
+    (:vternlog vpternlogd vpternlogq)
+    (:vpopcnt vpopcntb vpopcntw vpopcntd vpopcntq)
+    (:vlzcnt vplzcntd vplzcntq)
     (:vsad psadbw)
     (:vpcmpq pcmpgtq)
     (:vmovmsk pmovmskb movmskps movmskpd)
@@ -148,7 +152,9 @@
   '((:sse2 . "sse2") (:sse3 . "sse3") (:ssse3 . "ssse3") (:sse4-1 . "sse4.1") (:sse4-2 . "sse4.2")
     (:popcnt . "popcnt") (:lzcnt . "lzcnt") (:bmi1 . "bmi") (:bmi2 . "bmi2") (:avx . "avx")
     (:avx2 . "avx2") (:fma . "fma") (:f16c . "f16c") (:pclmulqdq . "pclmul") (:aes . "aes")
-    (:adx . "adx") (:movbe . "movbe") (:gfni . "gfni") (:vaes . "vaes") (:avx512f . "avx512f"))
+    (:adx . "adx") (:movbe . "movbe") (:gfni . "gfni") (:vaes . "vaes") (:avx512f . "avx512f")
+    (:avx512vl . "avx512vl") (:avx512cd . "avx512cd") (:avx512bw . "avx512bw")
+    (:avx512dq . "avx512dq") (:avx512bitalg . "avx512bitalg") (:avx512vpopcntdq . "avx512vpopcntdq"))
   "a form's CPUID features (:cpuid) that ucas tracks, by ucas's name")
 
 (defvar *x86-mnemonic-classes* (make-hash-table :test 'equal))

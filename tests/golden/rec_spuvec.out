@@ -19,6 +19,8 @@ mpyhh: 3 of 3 same
 mpyhha: 3 of 3 same
 mpyhhu: 3 of 3 same
 mpyhhau: 3 of 3 same
+clz: 3 of 3 same
+cntb: 3 of 3 same
 xsbh: 3 of 3 same
 xshw: 3 of 3 same
 avgb: 3 of 3 same
@@ -56,12 +58,20 @@ cbx: 3 of 3 same
 chx: 3 of 3 same
 cwx: 3 of 3 same
 cdx: 3 of 3 same
+shl: 3 of 3 same
+shlh: 3 of 3 same
 shli: 3 of 3 same
 shlhi: 3 of 3 same
+rot: 3 of 3 same
+roth: 3 of 3 same
 roti: 3 of 3 same
 rothi: 3 of 3 same
+rotm: 3 of 3 same
+rothm: 3 of 3 same
 rotmi: 3 of 3 same
 rothmi: 3 of 3 same
+rotma: 3 of 3 same
+rotmah: 3 of 3 same
 rotmai: 3 of 3 same
 rotmahi: 3 of 3 same
 rotqby: 3 of 3 same
@@ -118,7 +128,7 @@ brz: 3 of 3 same
 brnz: 3 of 3 same
 brhz: 3 of 3 same
 brhnz: 3 of 3 same
-iret: 3 of 3 same
+iret: 1 of 1 same (2 sample not native: a guard on its fields)
 hbr: 3 of 3 same
 hbra: 3 of 3 same
 hbrr: 3 of 3 same
