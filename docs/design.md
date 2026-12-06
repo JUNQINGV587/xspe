@@ -306,6 +306,8 @@ src/isa/usse      the PS Vita's GPU shaders (the SGX543's USSE): the operand mod
                   semantics, the interpreter, GXP programs (gxp.lisp)
 src/isa/pica      the 3DS's GPU (the DMP PICA200): its shader units' ISA (vertex and geometry shaders), the
                   command processor's register lists as GPU state
+src/isa/nv2a      the Xbox's GPU (the NVIDIA NV2A): MMIO, the PFIFO pusher, the Kelvin methods as the abstract
+                  graphics state, the vertex program (MAC and ILU slots), the register combiners
 src/isa/vu        the PS2's vector units in micro mode (upper and lower ISAs) and the VIF
 src/isa/rdna      AMD RDNA (gfx10), the PS5 GPU's shaders: a wave's state and the encoding families (a stub)
 src/isa/sm89      NVIDIA Ada Lovelace (SM89) shaders: 128-bit host<->guest ISA, scheduling control-code bits,

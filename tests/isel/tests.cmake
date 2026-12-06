@@ -512,3 +512,7 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
             -P ${PROJECT_SOURCE_DIR}/tests/present/gpu.cmake)
     set_tests_properties(dx12_to_vk_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
 endif()
+# NV2A vertex programs (the Xbox's) -> SPIR-V (src/isel/nv2aspv.lisp): the plans, each covering against the
+# NV2A's semantics on special and pseudo-random floats
+xspe_eval_test(isel_nv2aspv ${XSPE_CORE} ${XSPE_NV2A} ${XSPE_SPIRV} ${XSPE_VK_PINNED} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV}
+    ${XSPE_ISEL_NV2ASPV} ${CMAKE_CURRENT_LIST_DIR}/nv2aspv.lisp)
