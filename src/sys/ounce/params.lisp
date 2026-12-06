@@ -120,13 +120,15 @@
 (defconstant +nv-fds+ 256)                ; nvdrv's fds (0 is never one)
 (defconstant +nv-ctrl-slots+ 64)          ; the event slots of an nvhost-ctrl fd
 (defconstant +nv-fd-events+ 4)            ; the events of another fd: ids 1 to 3 (0 is not one)
+(defconstant +vi-events+ (+ 3 8))         ; vi: the vsync, mode change and hotplug events, a buffer queue's for each layer
 (defconstant +ev-requests+ (+ 128 128))   ; the kernel's handles (handle-max), IPC's service objects (obj-max)
 
 (defconstant +ev-am+ 0)
 (defconstant +ev-hid+ (+ +ev-am+ +am-events+))
 (defconstant +ev-nv-ctrl+ (+ +ev-hid+ +npad-entries+))
 (defconstant +ev-nv-fd+ (+ +ev-nv-ctrl+ (* +nv-fds+ +nv-ctrl-slots+)))
-(defconstant +ev-devices+ (+ +ev-nv-fd+ (* +nv-fds+ +nv-fd-events+)))
+(defconstant +ev-vi+ (+ +ev-nv-fd+ (* +nv-fds+ +nv-fd-events+)))
+(defconstant +ev-devices+ (+ +ev-vi+ +vi-events+))
 (defconstant +event-max+ (+ +ev-devices+ +ev-requests+))
 
 ;;; The audio ins that nn::audio's ListAudioIns names, in the hle mode

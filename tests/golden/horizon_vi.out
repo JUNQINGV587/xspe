@@ -1,0 +1,77 @@
+ConnectToNamedPort "sm:": 0, handle 8000
+sm GetServiceHandle vi:m: 0
+GetDisplayService: 0 handles 18002
+GetRelayService: 0 handles 20003
+
+---- the display
+OpenDisplay Default: 0 00000000 00000000
+OpenDisplay Nowhere: 272
+ok: OpenDisplay of a name that is not a display: OperationFailed
+GetDisplayResolution: 0 00000500 00000000 000002D0 00000000
+GetIndirectLayerImageRequiredMemoryInfo 1280x720: 0 003A0000 00000000 00001000 00000000
+ok: its size and alignment
+GetIndirectLayerImageRequiredMemoryInfo 2^62x4: 0 00000000 00000000 00001000 00000000
+ok: the product past 64 bits: 0
+GetDisplayVsyncEvent: 0 handles 28004
+GetManagerDisplayService: 0 handles 30005
+GetDisplayHotplugEvent: 0 handles 38006
+GetDisplayModeChangedEvent: 0 handles 40007
+ok: the hotplug and mode events: not signaled
+
+---- the native window
+OpenLayer Default 1: 0 0000003C 00000000
+ok: a parcel of one flattened binder, id 1: its size, header, type, id, "dispdrv"
+OpenLayer Nowhere 1: 272
+ok: OpenLayer of a display that is not there: OperationFailed
+CreateStrayLayer: 0 00010000 00000000 0000003C 00000000
+ok: a stray layer: binder 2, its native window 0x3C bytes
+
+---- the buffer queue
+ok: transaction 14: the reply's header
+ok: SET_PREALLOCATED_BUFFER slot 0: a status, 0
+ok: transaction 10: the reply's header
+ok: CONNECT: the buffers' size, the hint and count, then the status
+ok: transaction 9: the reply's header
+ok: QUERY MinUndequeuedBuffers: 0
+ok: transaction 9: the reply's header
+ok: QUERY the buffer count: 2 by default
+ok: transaction 2: the reply's header
+ok: transaction 9: the reply's header
+ok: SET_BUFFER_COUNT 3, then the query
+ok: transaction 2: the reply's header
+ok: transaction 9: the reply's header
+ok: SET_BUFFER_COUNT 0 puts the default back
+ok: transaction 2: the reply's header
+ok: SET_BUFFER_COUNT 65: BAD_VALUE
+ok: transaction 3: the reply's header
+ok: DEQUEUE_BUFFER: slot 0, a fence with none in it, the status
+ok: transaction 1: the reply's header
+ok: REQUEST_BUFFER: the NvGraphicBuffer as it was preallocated, the status
+vi: a frame of 1280x720 is done; nothing shows it yet (the presenter shows no target of this GPU)
+ok: transaction 7: the reply's header
+ok: QUEUE_BUFFER: the buffers' size, the hint, one pending, the status
+ok: its fence is reached: the frame done (ScarletNX: shown), the slot free
+ok: transaction 3: the reply's header
+ok: DEQUEUE_BUFFER again: slot 0, no wait
+ok: transaction 1: the reply's header
+ok: REQUEST_BUFFER of slot 64: BAD_VALUE
+ok: a binder that is not there: NotFound
+
+---- a DEQUEUE with each buffer in use
+ok: the one buffer is dequeued: the request parks, with no reply, the pc back on the SVC, for one vsync at most
+ok: transaction 8: the reply's header
+ok: another thread cancels slot 0: thread 0 runs again
+ok: transaction 3: the reply's header
+ok: the request again: slot 0
+ok: transaction 7: the reply's header
+ok: a fence the GPU has not reached (syncpoint 5 at 9): the frame waits, queued
+
+---- the layers closed
+DestroyStrayLayer: 0
+ok: its binder: NotFound
+CloseLayer 1: 0
+ok: the layer's binder: NotFound, its queued frame dropped
+OpenLayer Default 2: 0 0000003C 00000000
+ok: transaction 1: the reply's header
+ok: a layer opened again: binder 1, its slots empty
+[exit 0]

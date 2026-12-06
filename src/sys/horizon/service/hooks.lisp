@@ -17,6 +17,7 @@
   (hid-reset)
   (nvdrv-reset)
   (gsv-reset)
+  (vi-reset)
   nil)
 
 (defun services-tick (now)
@@ -24,6 +25,7 @@
   (declare (type u64 now))
   (hid-tick now)
   (nvdrv-tick now)
+  (vi-tick now)
   nil)
 
 (defun obj-freed (o)

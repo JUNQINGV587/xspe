@@ -16,7 +16,7 @@
     #:+heap-region-size+ #:+stack-region-base+ #:+stack-region-size+ #:+heap-size-max+ #:+application-pool+
     #:+acid-magic+ #:+acid-magic-other+ #:*acid-other* #:+nrr-header-size+ #:+nrr-size-at+
     #:+npad-max+ #:+npad-hotplug+ #:*hotplug* #:+am-events+ #:+npad-entries+ #:+nv-fds+ #:+nv-ctrl-slots+ #:+nv-fd-events+ #:+ev-requests+ #:+ev-am+
-    #:+ev-hid+ #:+ev-nv-ctrl+ #:+ev-nv-fd+ #:+ev-devices+ #:+event-max+
+    #:+ev-hid+ #:+ev-nv-ctrl+ #:+ev-nv-fd+ #:+vi-events+ #:+ev-vi+ #:+ev-devices+ #:+event-max+
     #:+audio-in-microphone+ #:+am-graphics-supervisor+ #:*am-gsv-other*
     ;; the wide space (loader/lz4.lisp)
     #:wr8 #:wr32 #:wr64 #:ww8 #:ww32 #:ww64 #:lz4-decode

@@ -260,6 +260,10 @@ set(hz_kernel_ounce ${XSPE_MME2} ${XSPE_SM53_GA10F} ${XSPE_LISP})
 set(XSPE_LISP ${XSPE_LISP_SAVED})
 xspe_eval_test(horizon_nvdrv_ounce ${XSPE_CORE} ${hz_t}/hlebuild.lisp ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_ounce}
     ${hz_kernel_ounce} ${hz_t}/ipcmsg.lisp ${hz_t}/svcmsg.lisp ${hz_t}/nvounce.lisp)
+# vi (src/sys/horizon/service/vi.lisp) through sm: the display, a layer's native window and its buffer queue's binder
+# transactions, with the cases and values of ScarletNX's vi_service.c, then a DEQUEUE that parks
+xspe_eval_test(horizon_vi ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}
+    ${hz_t}/ipcmsg.lisp ${hz_t}/svcmsg.lisp ${hz_t}/visvc.lisp)
 # HID's shared memory layout (src/sys/horizon/service/hidlay.lisp), and its golden file against
 # ScarletNX's hid_layout.h (hidlay.cmake)
 xspe_eval_test(horizon_hid_layout ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}

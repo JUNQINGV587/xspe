@@ -710,7 +710,15 @@ they belong to.
   copyright 2025 and 2026 Eden Emulator Project, 2018, 2021 and 2023 yuzu
   Emulator Project, GPL-2.0-or-later), whose `#define` lines the test
   horizon_hid_layout_scarletnx reads (src/sys/horizon/service/hid.lisp,
-  hidlay.lisp).
+  hidlay.lisp);
+  `src/nx/hle/services/vi.c` and `vi.h` (the display service, its layers,
+  the binder driver and each layer's buffer queue; ported from Eden's
+  `src/core/hle/service/vi/` and `src/core/hle/service/nvnflinger/`,
+  copyright 2026 Eden Emulator Project, 2021 and 2024 yuzu Emulator
+  Project, GPL-2.0-or-later, and 2010 The Android Open Source Project,
+  with the NvGraphicBuffer's planes as libnx lays them out, ISC) and
+  `src/nx/hle/result_codes.inc`'s vi results
+  (src/sys/horizon/service/vi.lisp).
   The NVN HLE layer (src/sys/nx/nvn): at commit
   `c2057750a376efca3f983cdadb2c5ad6b060ab1f`, `docs/layers/gpu/nvn.md`,
   `docs/history/nvn-investigation.md`, `src/nx/gpu/nvn/nvn.h` (MIT,
