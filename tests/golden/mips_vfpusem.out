@@ -27,6 +27,8 @@ vfim.s half 1.0                                      3F800000
 vfim.s half NaN: significand unshifted               7F800001
 vcmp.q LT: lanes 1 2 3, any, not all                 0000001E
 vcmp.s EQ of a denormal and -0: true                 00000001
+vsgn.s 2: 1                                          3F800000
+vsgn.s 2, T's abs: 2 - 3, -1                         BF800000
 bvt on CC bit 1: taken                               08800014
 vmin.s +0, -0: vt's                                  80000000
 vmax.s -0, +0: vt's                                  00000000
@@ -37,7 +39,8 @@ vmmul.q I*I: diagonal one                            3F800000
 vmmul.q I*I: off-diagonal zero                       00000000
 vmmul.q, S lane 3 negated: element (3, 3) -1         BF800000
 vmmul.q, S lane 3 negated: element (0, 0) 1          3F800000
-vmidt.q with a saturating D prefix: refused          0000006A
+vmidt.q, D [0:1]: element (0, 0) 1                   3F800000
+vmidt.q, D [0:1]: the prefix eaten                   00000000
 vh2f.s: the low half first, 2.0                      40000000
 vh2f.s: then 1.0                                     3F800000
 vf2h.p back: 3C00_4000h                              3C004000

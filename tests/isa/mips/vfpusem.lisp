@@ -91,6 +91,10 @@
     (sets 127 1) (sets 126 #x80000000)
     (vf-run cpu 'vcmp.s :vcc 1 :vs 127 :vt 126)                 ; EQ: a denormal and -0
     (vf-want "vcmp.s EQ of a denormal and -0: true" (logand (aref (mips-vfc cpu) 3) 1) 1)
+    (sets 127 #x40000000)
+    (vf-run cpu 'vsgn.s :vd 126 :vs 127) (vf-want "vsgn.s 2: 1" (s 126) #x3F800000)
+    (vf-run cpu 'vpfxt :vpfx #x1E4) (vf-run cpu 'vsgn.s :vd 126 :vs 127)
+    (vf-want "vsgn.s 2, T's abs: 2 - 3, -1" (s 126) #xBF800000)
     (vf-run cpu 'bvt :vbcond 1 :offset 4)
     (vf-want "bvt on CC bit 1: taken" (mips-nnpc cpu) (+ #x08800004 16))
     ;; ---- min and max: a tie (+0, -0) gives vt's
@@ -112,11 +116,11 @@
     (vf-run cpu 'vmmul.q :vd 12 :vs 4 :vt 4)
     (vf-want "vmmul.q, S lane 3 negated: element (3, 3) -1" (s 111) #xBF800000)
     (vf-want "vmmul.q, S lane 3 negated: element (0, 0) 1" (s 12) #x3F800000)
-    ;; a D prefix that saturates hangs the console under VMIDT: refused
+    ;; under a D prefix that saturates VMIDT writes its constants and eats the prefix
     (vf-run cpu 'vpfxd :vpfx 1)
     (vf-run cpu 'vmidt.q :vd 12)
-    (vf-want "vmidt.q with a saturating D prefix: refused" (mips-why cpu) +alx-why-vfpu-pfx+)
-    (setf (aref (mips-vfc cpu) 2) 0)
+    (vf-want "vmidt.q, D [0:1]: element (0, 0) 1" (s 12) #x3F800000)
+    (vf-want "vmidt.q, D [0:1]: the prefix eaten" (aref (mips-vfc cpu) 2) 0)
     ;; ---- half floats, packed integers, colours (results in matrices 6 and 7)
     (sets 40 #x3C004000)                                        ; the halves 2.0 (low) and 1.0 (high)
     (vf-run cpu 'vh2f.s :vd 24 :vs 40)                          ; a pair: C600 = singles 24 56

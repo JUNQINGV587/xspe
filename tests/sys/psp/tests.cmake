@@ -34,9 +34,10 @@ set(psp_auto_xfail
     vfpu/convert                    # a VFPU word refused as reserved
     vfpu/fcr31                      # VMUL of denormals
     vfpu/overlap_vcrsp              # a VFPU word refused as reserved
-    vfpu/prefix_consume             # a VFPU word refused
+    vfpu/prefix_consume             # VUC2I.S with S's swizzle past its lane, as prefix_unpack
     vfpu/prefix_lanes               # a VFPU word refused as reserved
-    vfpu/prefix_unpack              # VUC2I.S under a source prefix
+    vfpu/prefix_unpack              # an unpack's S swizzle past its lanes replays an earlier prefixed
+                                    # value on the console, a rule the suite records but has not found
     vfpu/undefined                  # a VFPU word refused as reserved
     vfpu/vavg                       # VAVG of negative zeros
     vfpu/vbranch_hazard             # BVT sees MTVC's CC at once, the console's 3 to 6 steps later

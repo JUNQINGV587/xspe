@@ -477,15 +477,23 @@
                       (kb (if (logbitp 31 b) (- (logand b #x7FFFFFFF)) (logand b #x7FFFFFFF))))
                   (cond ((> ka kb) #x3F800000) ((< ka kb) #xBF800000) (t 0)))
                 (cond ((= (flt :f32 0 d) 1) #x3F800000) ((= (flt :f32 d 0) 1) #xBF800000) (t 0))))))))
-;; VSGN: the sign of each lane as -1, 0 (a zero or denormal) or 1; a NaN's own sign counts [PPSSPP]
-;; Int_Vsgn (cpu/vfpu/specials). The T prefix's abs and negation move the compare to 3 or -3
-;; *(not described: vsgn with a T prefix is refused)*.
+;; VSGN: the sign of each lane of s - t as -1, 0 (a zero or denormal) or 1, a NaN s's own sign
+;; counting [PPSSPP] Int_Vsgn (cpu/vfpu/specials). t is the T prefix on zeros: its swizzle and
+;; constants dropped, its abs giving 3 and its negation -0 or -3, so a lane compares against 0, 3 or
+;; -3; a lane of S's swizzle past the vector reads t's lane there ([PPSSPP] Int_Vsgn;
+;; [PSPAUTOTESTS] cpu/vfpu/prefix_consume: T [1, 1/2, 3, 0] compares 4.5 with 3)
+(defun vfpu-sgn-src (cpu sp tp vs n i)
+  (declare (type mips cpu) (type (unsigned-byte 32) sp tp) (type (unsigned-byte 8) vs n i))
+  (let ((sw (ldb (byte 2 (* 2 i)) sp)))
+    (if (or (= (ldb (byte 1 (+ 12 i)) sp) 1) (< sw n))
+        (vfpu-src cpu sp vs n i)
+        (let* ((x (vfpu-src cpu tp 0 4 sw)) (v (if (= (ldb (byte 1 (+ 8 i)) sp) 1) (logand x #x7FFFFFFF) x)))
+          (if (= (ldb (byte 1 (+ 16 i)) sp) 1) (logxor v #x80000000) v)))))
 (defvfpu vsgn (:s :p :t :q) (vd vs) "Vector Sign"
-  (if (/= (vfc 1) #xE4)
-      (alx-refuse +alx-why-vfpu+)
-      (let ((sp (vfc 0)))
-        (vfpu-lanes %n (i) (let ((x (vfpu-src cpu sp vs %n i)))
-                             (cond ((= (ldb (byte 8 23) x) 0) 0) ((logbitp 31 x) #xBF800000) (t #x3F800000)))))))
+  (let ((sp (vfc 0)) (tp (vfpu-rw (vfc 1) #xFF #xF000)))
+    (vfpu-lanes %n (i) (let* ((x (vfpu-sgn-src cpu sp tp vs %n i)) (y (vfpu-src cpu tp 0 4 i))
+                              (d (if (fnan-p :f32 x) x (fsub :f32 :rne x y))))
+                         (cond ((= (ldb (byte 8 23) d) 0) 0) ((logbitp 31 d) #xBF800000) (t #x3F800000))))))
 
 ;; VCMOVT VCMOVF: vd, read through the T prefix, takes vs's lane where CC bit vmcond is set (clear);
 ;; vmcond 6 takes each lane's own bit, 7 a bit always clear [PPSSPP] Int_Vcmov (cpu/vfpu/undefined)
@@ -605,19 +613,18 @@
 ;; VMMOV: the last column through the S prefix
 (defvfpu vmmov (:p :t :q) (vd vs) "Matrix Move"
   (vfpu-mtx %n (r c) (if (= c (- %n 1)) (vfpu-srcm cpu (vfc 0) vs %n c r) (vfpu-m vs %n r c)) (vfc 2)))
-;; VMIDT VMZERO VMONE: the last column's constants through the S prefix's abs and negations; a D prefix
-;; that saturates hangs the console: refused (+alx-why-vfpu-pfx+)
+;; VMIDT VMZERO VMONE: the last column's constants through the S prefix's abs and negations, the D
+;; prefix as every matrix write takes it ([PSPAUTOTESTS] cpu/vfpu/prefix_consume: under D [0:1 x4]
+;; they write their constants and eat the prefixes)
 (defmacro vfpu-minit (n value)
-  `(if (/= (logand (vfc 2) #xFF) 0)
-       (alx-refuse +alx-why-vfpu-pfx+)
-       (vfpu-mtx ,n (r c)
-                 (let ((v ,value))
-                   (if (= c (- ,n 1))
-                       (let* ((sp (vfc 0)) (abs (ldb (byte 1 (+ 8 r)) sp))
-                              (k (if (= v 0) (vfpu-pfx-const (* 4 abs)) (vfpu-pfx-const (+ 1 (* 4 abs))))))
-                         (if (= (ldb (byte 1 (+ 16 r)) sp) 1) (logxor k #x80000000) k))
-                       v))
-                 (vfc 2))))
+  `(vfpu-mtx ,n (r c)
+             (let ((v ,value))
+               (if (= c (- ,n 1))
+                   (let* ((sp (vfc 0)) (abs (ldb (byte 1 (+ 8 r)) sp))
+                          (k (if (= v 0) (vfpu-pfx-const (* 4 abs)) (vfpu-pfx-const (+ 1 (* 4 abs))))))
+                     (if (= (ldb (byte 1 (+ 16 r)) sp) 1) (logxor k #x80000000) k))
+                   v))
+             (vfc 2)))
 (defvfpu vmidt (:p :t :q) (vd) "Matrix Identity" (vfpu-minit %n (if (= r c) #x3F800000 0)))
 (defvfpu vmzero (:p :t :q) (vd) "Matrix Zero" (vfpu-minit %n 0))
 (defvfpu vmone (:p :t :q) (vd) "Matrix One" (vfpu-minit %n #x3F800000))

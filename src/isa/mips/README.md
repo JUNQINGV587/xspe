@@ -395,9 +395,7 @@ CPU and its Media Engine's. Not a default model: its own tests (`mips_alx*`), ov
   `tools/vfpugen` from PPSSPP's arrays, fitted to fp64's hardware tables), VROT; the random generator
   (VRNDS VRNDI VRNDF1 VRNDF2); VF2H VH2F, VUC2I (binutils' `vuc2ifs`) VC2I VUS2I VS2I VI2UC VI2C VI2US
   VI2S, VT4444 VT5551 VT5650; VOCP VSOCP VBFY1 VBFY2 VSRT1-4 VFAD VAVG; VCRS VCRSP VQMUL VDET; VLGB VWBN
-  VSBN VSBZ. Every VFPU encoding of the table is described. Refused by name: VMIDT VMZERO VMONE under a
-  saturating D prefix, which hangs the console (`+alx-why-vfpu-pfx+`), and VSGN under a T prefix
-  (`+alx-why-vfpu+`).
+  VSBN VSBZ. Every VFPU encoding of the table is described.
 * **Sources:** [MIPS32R2] for what MIPS32 Release 2 has under the same name, [PPSSPP] (read for facts)
   for the Allegrex's own and the results a manual leaves undefined.
 
