@@ -254,6 +254,17 @@ trailing zero fraction bits and its exponent range:
 * a fused multiply-add whose product is exact (`fexact-product`) is the sum
   of that product, rounded once: `(ffma :f64 rm a b c)` is
   `(fadd :f64 rm (fmul :f64 :rne a b) c)`;
+* `fdir-sum32`: a sum of two singles in `:rtz`, `:rup` or `:rdn`, on their
+  bits, from the nearest-even sum `s`: a NaN, or an infinite `s` from an
+  infinite operand, is `s`; an overflow is the largest finite value or
+  `s` by the mode; else Fast2Sum (the larger magnitude first) gives the
+  exact error `e = (a + b) - s`, and `s` moves one unit toward zero (or
+  toward the mode's infinity) when `e` points that way; an exact zero in
+  `:rdn` is -0 unless both operands are +0. The IEEE argument is in the
+  header of the function. A SPIR-V module has only nearest-even
+  addition, so this is SM53's FADD.RZ, .RM and .RP on the scalar float
+  tiles (`float-alternatives`); the prover spells such a sum the same way
+  under `*prove-fdir32*`;
 * a difference is the sum of the negated subtrahend (IEEE 754 defines it so):
   `(fsub :f64 rm a b)` is `(fadd :f64 rm a (fneg :f64 b))`;
 * the sign-bit spellings (`fbits-alternatives`): `fsign` is bit 63, `fzero-p`

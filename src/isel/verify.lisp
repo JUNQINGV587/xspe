@@ -99,8 +99,9 @@
      (prove.lisp's MITER), or the status of the first of PLANS ((target .
      plan) ...) not proved equal to its write in WRITES ((target . expr) ...,
      the same targets in the same order); KEYS as PROVE-WRITE's"
-    (declare (ignore host fields slots assume isa))
-    (let ((exact nil) (lemma nil))
+    (declare (ignore fields slots assume isa))
+    (let ((exact nil) (lemma nil)
+          (*prove-host-ieee-nan* (and (consp host) (eq (getf (getf host :fenv) :nan) :preserve))))
       (or (loop for (target . plan) in plans
                 for w in writes
                 for r = (apply #'prove-write target (cdr w) plan keys)

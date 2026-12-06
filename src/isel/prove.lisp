@@ -414,6 +414,12 @@
   (defvar *prove-exact* nil "the exact cases (fexact.lisp) the question's guest spelling used")
   (defvar *prove-node-memo* (make-hash-table) "plan node number -> its vector (PLAN-EXPR's %PLAN-NODE)")
   (defvar *prove-host* nil "t while the host's side is blasted: its float forms are the core primitive where their result is no NaN")
+  (defvar *prove-host-ieee-nan* nil
+    "t: the host keeps IEEE 754's NaN rules (a SPIR-V host with a float
+     environment, SignedZeroInfNanPreserve: PROVE-WRITES binds it from the
+     host's :fenv). Its ordered comparison of a NaN is false, as the core's,
+     and its arithmetic operation whose IEEE result is a NaN gives a NaN,
+     any payload; with nil a host's NaN result is any value")
   (defvar *prove-float-facts* nil "literals: float results DOUBLE-FACTS shows finite are")
   (defvar *prove-run* nil "t while a counterexample is run (RUN-COUNTEREXAMPLE): every input is its value there")
   (defvar *prove-run-inputs* nil "alist: leaf -> its value in the counterexample being run")
@@ -528,7 +534,7 @@
                                (byte-address addr j addr-bits))
                            space))
               (pos (if big-endian (- k 1 j) j)))
-          (dotimes (i 8) (setf (svref v (+ (* 8 pos) i)) (svref b i)))))))
+          (dotimes (i 8) (setf (svref v (+ (* 8 pos) i)) (bv-bit b i)))))))
 
   (defun head-name (x) (and (consp x) (symbolp (car x)) (symbol-name (car x))))
 
@@ -660,6 +666,9 @@
         ((and (member op '(fadd fsub fmul fdiv ffma fsqrt fneg fabs fsign flt fle feq funord int-to-f fcvt-to-int))
               (keywordp (first args)))
          (blast-float x env))
+        ;; FSAT, FMIN and FMAX of singles: the comparisons that define them (tile.lisp's FLOAT-BODY)
+        ((and (member op '(fsat fmin fmax)) (float-body x))
+         (blast (float-body x) env need))
         ;; a denormal flushed to the zero of its sign (fdaz, fftz: DAZ, FTZ, VMX's NJ): a test of the exponent's
         ;; bits, exact
         ((and (member op '(fdaz fftz)) (member (first args) '(:f32 :f64)))
@@ -983,11 +992,20 @@
         ((flt fle feq fcvt) (nan operands))
         (t (let ((r 0)) (dolist (v operands r) (setq r (aig-or r (bv-fnonfinite v w)))))))))
 
+  (defvar *prove-fdir32* nil
+    "t: a sum of singles in a directed rounding is spelled as FDIR-SUM32
+     (fexact.lisp), the Fast2Sum case. SPIR-V's plans of one are made from
+     that spelling (tile.lisp, FLOAT-ALTERNATIVES); a host with the directed
+     sum as one operation (x86's static roundings) needs no spelling")
+
   (defun float-exact-spelling (x)
     "-> X spelled by an exact case (FEXACT-ALTERNATIVES' first) and the case's
      name, or nil; a difference is always the sum of the negated subtrahend,
      and an operation whose mode is a value the choice among its modes"
     (cond ((fexact-mode-choice x) (values (fexact-mode-choice x) *fexact-mode-case*))
+          ((and *prove-fdir32* (eq (car x) 'fadd) (eq (second x) :f32) (= (length x) 5)
+                (member (third x) '(:rtz :rup :rdn)))
+           (values (fdir-sum32 (fourth x) (fifth x) (third x)) *fexact-fdir32-case*))
           ((and (eq (car x) 'fsub) (= (length x) 5))
            (values `(fadd ,(second x) ,(third x) ,(fourth x) (fneg ,(second x) ,(fifth x))) nil))
           (t (let ((alt (first (fexact-alternatives x))))
@@ -1052,14 +1070,31 @@
                (push (aig-or (logxor 1 nan-in) (logxor 1 (bv-bit result 0))) *prove-float-facts*)))
            (when (= rw w)
              (push (aig-or other (logxor 1 (bv-fnan result w))) *prove-float-facts*)
+             ;; a sum with an infinite operand and no NaN result is that infinity (IEEE 754 6.1)
+             (when (and (eq op 'fadd) (= (length operands) 2))
+               (dolist (v operands)
+                 (push (aig-or (aig-or other (logxor 1 (bv-finf v w))) (bv-eq (bv-low result w) v)) *prove-float-facts*)))
              (when (member op '(fadd fsub fmul fdiv fsqrt ffma))
+               ;; and such an operation's NaN cases (BV-FNAN-RESULT: a NaN operand, an invalid one) give a
+               ;; NaN (IEEE 754 6.2, 7.2)
+               (push (aig-or (logxor 1 other) (bv-fnan result w)) *prove-float-facts*)
                (let ((nan-in 0))
                  (dolist (v operands) (setq nan-in (aig-or nan-in (bv-fnan v w))))
                  (push (aig-or (logxor 1 (aig-and other (logxor 1 nan-in)))
                                (bv-eq result (bv-const (if (= w 64) #x7FF8000000000000 #x7FC00000))))
                        *prove-float-facts*))))
-           ;; a host form whose result is a NaN: any value
-           (let ((out (if *prove-host* (bv-mux other (bv-input rw) result nil) result)))
+           ;; a host form whose result is a NaN: any value; under *PROVE-HOST-IEEE-NAN* any NaN for an
+           ;; arithmetic operation, whose NaN cases BV-FNAN-RESULT gives exactly (IEEE 754 6.2: its
+           ;; payload the host's), and a comparison's IEEE value
+           (let ((out (cond ((not *prove-host*) result)
+                            ((not *prove-host-ieee-nan*) (bv-mux other (bv-input rw) result nil))
+                            ((and (= rw w) (member op '(fadd fsub fmul fdiv fsqrt ffma)))
+                             (let ((any (bv-input rw)))
+                               (push (aig-or (logxor 1 other) (bv-fnan any w)) *prove-float-facts*)
+                               (bv-mux other any result nil)))
+                            ;; a comparison: the IEEE one (above)
+                            ((member op '(flt fle feq)) result)
+                            (t (bv-mux other (bv-input rw) result nil)))))
              (push (list key operands result *prove-host* out other) *prove-floats*)
              out)))))))
 
@@ -1096,7 +1131,9 @@
                                      (ldb (byte w 0) k))))))
       ;; a host form fed what its tile does not hold for (BLAST-FLOAT's free value): operands
       ;; whose IEEE result is a NaN, or a comparison's NaN operand
-      (when (and *prove-host* (member op '(fadd fsub fmul fdiv ffma fsqrt flt fle feq)))
+      (when (and *prove-host* (member op (if *prove-host-ieee-nan*
+                                             '(fadd fsub fmul fdiv ffma fsqrt)
+                                             '(fadd fsub fmul fdiv ffma fsqrt flt fle feq))))
         (flet ((nan (k) (let ((fw (if (= w 64) 52 23)))
                           (and (= (ldb (byte (if (= w 64) 11 8) fw) k) (if (= w 64) 2047 255))
                                (/= (ldb (byte fw 0) k) 0)))))
@@ -1108,8 +1145,11 @@
             (push (cons (list op fmt rm) vals) *prove-run-fed*)
             (when *prove-run-other*
               (return-from run-float
+                ;; under *PROVE-HOST-IEEE-NAN* another NaN: the sign flipped
                 (bv-const (logxor (eval `(,op ,fmt ,@(and rm (list rm)) ,@vals))
-                                  (if (member op '(flt fle feq)) 1 (1- (ash 1 w))))))))))
+                                  (cond ((member op '(flt fle feq)) 1)
+                                        (*prove-host-ieee-nan* (ash 1 (1- w)))
+                                        (t (1- (ash 1 w)))))))))))
       (bv-const (eval `(,op ,fmt ,@(and rm (list rm)) ,@vals)))))
 
   (defun run-once (inputs bytes sides assume other)

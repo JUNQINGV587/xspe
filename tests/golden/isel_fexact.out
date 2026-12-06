@@ -139,4 +139,13 @@ an infinity = its magnitude's bits: (:proved)
 NaN bits, sampled by the run: 0 of 1600 differ
 a mode that is a value, as a choice of modes, sampled by the run: 0 of 1400 differ
 inexact as two directed results, sampled by the run: 0 of 3600 differ
+directed sums of singles: 5000 pairs, 298 NaN operands, 634 infinite sums
+sum in rtz = FDIR-SUM32: 0 of 5000 differ
+  without the overflow case: 581 differ; the operands unordered: 658 differ
+sum in rup = FDIR-SUM32: 0 of 5000 differ
+  without the overflow case: 270 differ; the operands unordered: 659 differ
+sum in rdn = FDIR-SUM32: 0 of 5000 differ
+  without the overflow case: 311 differ; the operands unordered: 656 differ
+  without the zero sum's sign: 241 differ
+the step of the wrong mode (toward +inf for toward zero): 1753 differ
 [exit 0]

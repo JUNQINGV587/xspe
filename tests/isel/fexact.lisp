@@ -522,3 +522,54 @@
     (dolist (name (list "NaN bits" *fexact-mode-case* *fexact-inexact-case*))
       (let ((c (assoc name (fexact-check) :test #'string=)))
         (format t "~A, sampled by the run: ~D of ~D differ~%" (car c) (cadr c) (cddr c))))))
+
+;; 4. A sum of singles in a directed rounding as TwoSum's step for every operand
+;; (FDIR-SUM32, step 9's G8: SM53's FADD .RM .RP .RZ on SPIR-V): the rule against
+;; FADD in each mode on sampled singles, a third of them edges (zeros, subnormals,
+;; the largest finite values, infinities, NaNs), with sums that cancel and sums
+;; that overflow; and each case of the rule shown needed, each mutant on the same samples
+(defun top-bits (n)
+  ;; N bits from the generator's top (RBIT's reason)
+  (ash (rnd 31) (- n 31)))
+
+(defun edge-single ()
+  (logior (ash (rbit) 31) (ash (nth (top-bits 3) '(0 1 2 126 127 253 254 255)) 23)
+          (nth (top-bits 2) '(0 1 #x7FFFFF #x400000))))
+
+(defun any-single ()
+  (case (top-bits 2) (0 (edge-single)) (1 (sample-single)) (t (logior (ash (rbit) 31) (rnd 31)))))
+
+(defun dir32-pairs ()
+  (append
+   (loop repeat 3000 collect (cons (any-single) (any-single)))
+   ;; cancellation: x and -x moved by a few units
+   (loop repeat 1000 collect (let ((x (any-single)))
+                               (cons x (logxor #x80000000 (ldb (byte 32 0) (+ x (- (top-bits 2) 2)))))))
+   ;; overflow: two large values of one sign
+   (loop repeat 1000 collect (let ((s (ash (rbit) 31)))
+                               (cons (logior s (ash 254 23) (rnd 23)) (logior s (ash (+ 252 (top-bits 1)) 23) (rnd 23)))))))
+
+(let* ((*print-pretty* nil) (pairs (dir32-pairs)))
+  (format t "directed sums of singles: ~D pairs, ~D NaN operands, ~D infinite sums~%" (length pairs)
+          (count-if (lambda (p) (or (fnan-p :f32 (car p)) (fnan-p :f32 (cdr p)))) pairs)
+          (count-if (lambda (p) (finf-p :f32 (fadd :f32 :rne (car p) (cdr p)))) pairs))
+  (dolist (rm '(:rtz :rup :rdn))
+    (let* ((rule (fdir-sum32 'x 'y rm))
+           (s (third rule))
+           ;; the overflow case taken out: an infinite sum of finite operands left as s
+           (no-overflow `(if ,(second rule) ,s (if ,(second (fourth rule)) ,s ,(fourth (fourth rule)))))
+           ;; the larger magnitude not first: Fast2Sum's error is then not exact
+           (unordered (subst '(= 0 0) '(>= (logand x #x7FFFFFFF) (logand y #x7FFFFFFF)) rule :test #'equal)))
+      (format t "sum in ~(~A~) = FDIR-SUM32: ~D of ~D differ~%" rm
+              (count-differences `(fadd :f32 ,rm x y) rule pairs '(x y)) (length pairs))
+      (format t "  without the overflow case: ~D differ; the operands unordered: ~D differ~%"
+              (count-differences `(fadd :f32 ,rm x y) no-overflow pairs '(x y))
+              (count-differences `(fadd :f32 ,rm x y) unordered pairs '(x y)))
+      (when (eq rm :rdn)
+        ;; the exact zero sum's sign taken out: x + -x is -0 downward
+        (let ((no-zero `(if ,(second rule) ,s (if ,(second (third (cdr rule))) ,(third (third (cdr rule)))
+                                                    ,(fourth (fourth (third (cdr rule))))))))
+          (format t "  without the zero sum's sign: ~D differ~%"
+                  (count-differences `(fadd :f32 ,rm x y) no-zero pairs '(x y)))))))
+  (format t "the step of the wrong mode (toward +inf for toward zero): ~D differ~%"
+          (count-differences '(fadd :f32 :rtz x y) (fdir-sum32 'x 'y :rup) pairs '(x y))))

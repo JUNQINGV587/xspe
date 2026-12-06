@@ -164,6 +164,8 @@
   ;;                  (WRITE-KIND); absent: the kind from the target's form
   ;;   :emitter       what writes a plan as host code (x86: the recompiler's
   ;;                  GEN-EMITTER; SPIR-V: one SSA step's instruction)
+  ;;   :fenv :policy  a SPIR-V host's float environment and policy (spv.lisp),
+  ;;                  read by the run-time translator
   ;;
   ;; A function loaded after isel (the recompiler's) is named (package name).
 
@@ -946,17 +948,92 @@
          (when (and (eq (car expr) 'if) (= (length expr) 4))
            (let ((spelled (fexact-spell-test (second expr))))
              (when spelled (push `(if ,spelled ,(third expr) ,(fourth expr)) out))))
-         (when (and (eq (car expr) 'if) (= (length expr) 4) (consp (second expr)))
-           (let ((c (second expr)) (a (third expr)) (b (fourth expr)))
-             (cond ((and (eq (car c) 'if) (= (length c) 4) (null (fourth c)))    ; (and p q)
-                    (push `(if ,(second c) (if ,(third c) ,a ,b) ,b) out))
-                   ((and (eq (car c) 'if) (= (length c) 4) (eq (third c) t))     ; (or p q)
-                    (push `(if ,(second c) ,a (if ,(fourth c) ,a ,b)) out))
-                   ((and (eq (car c) 'if) (= (length c) 4) (equal (second c) (third c))) ; (or p q) as (if p p q)
-                    (push `(if ,(second c) ,a (if ,(fourth c) ,a ,b)) out))
-                   ((eq (car c) 'not) (push `(if ,(second c) ,b ,a) out)))))
+         (dolist (r (choice-alternatives expr)) (push r out))
          (nreverse out)))
       (t nil)))
+
+  (defun choice-alternatives (expr)
+    "a choice on (and p q), (or p q) or (not p), as IF-FORMS writes them,
+     as choices on P and Q"
+    (when (and (consp expr) (eq (car expr) 'if) (= (length expr) 4) (consp (second expr)))
+      (let ((c (second expr)) (a (third expr)) (b (fourth expr)))
+        (cond ((and (eq (car c) 'if) (= (length c) 4) (null (fourth c)))    ; (and p q)
+               (list `(if ,(second c) (if ,(third c) ,a ,b) ,b)))
+              ((and (eq (car c) 'if) (= (length c) 4) (eq (third c) t))     ; (or p q)
+               (list `(if ,(second c) ,a (if ,(fourth c) ,a ,b))))
+              ((and (eq (car c) 'if) (= (length c) 4) (equal (second c) (third c))) ; (or p q) as (if p p q)
+               (list `(if ,(second c) ,a (if ,(fourth c) ,a ,b))))
+              ((eq (car c) 'not) (list `(if ,(second c) ,b ,a)))))))
+
+  (defun float-body (expr)
+    "EXPR, core's FSAT of a single or FMIN or FMAX of singles, as the
+     comparisons that define it (src/core/shade.lisp), else nil: FSAT 1.0
+     above 1.0, the value above +0, else +0 (a NaN, -0); IEEE 754-2019's
+     minimum and maximum a NaN if either is (the default NaN), else the
+     comparisons, -0 below +0. The cover's alternatives and the prover
+     (prove.lisp) read the same body"
+    (cond ((and (consp expr) (eq (car expr) 'fsat) (= (length expr) 2))
+           (let ((x (second expr)))
+             `(if (= (flt :f32 #x3F800000 ,x) 1) #x3F800000 (if (= (flt :f32 0 ,x) 1) ,x 0))))
+          ((and (consp expr) (member (car expr) '(fmin fmax)) (eq (second expr) :f32) (= (length expr) 4))
+           (destructuring-bind (a b) (cddr expr)
+             (let ((lo (if (eq (car expr) 'fmin) a b)) (hi (if (eq (car expr) 'fmin) b a)))
+               `(if (fnan-p :f32 ,a) #x7FC00000
+                    (if (fnan-p :f32 ,b) #x7FC00000
+                        (if (= (flt :f32 ,a ,b) 1) ,lo
+                            (if (= (flt :f32 ,b ,a) 1) ,hi
+                                (if (= (bit-at ,a 31) 1) ,lo ,hi))))))))
+          (t nil)))
+
+  ;; The core's float identities, as a host's alternatives (spv.lisp's scalar host reads them): each an
+  ;; IEEE identity of the primitives on a single, true on any host (docs/float.md)
+  (defun float-alternatives (expr)
+    "other spellings of EXPR, a float form of the core: a float constant
+     (FCONST) as its bits; a single's FDAZ or FFTZ wrapped to 32 bits or
+     more, the flush; FSAT as its body
+     (src/core/shade.lisp); FDAZ and FFTZ of a single as a choice on its
+     magnitude, a subnormal (below 2^-126, a NaN not) times 0, the zero of
+     its sign, or the same on its bits; FSAT on the bits; a choice on a
+     single's class (FNAN-P, FINF-P) as a test of its bits; FMIN and FMAX
+     of singles as comparisons and a NaN test; a sum of singles in a
+     directed rounding as TwoSum's step (FDIR-SUM32); a choice on (and p
+     q), (or p q) or (not p) as choices on P and Q"
+    (let ((out nil))
+      (when (consp expr)
+        ;; a float constant (MUFU.RCP's 1.0): its bits, as a tile's body has them (FLOAT-LITERALS)
+        (when (eq (car expr) 'fconst)
+          (push (float-literals expr) out))
+        (let ((body (float-body expr)))
+          (when body (push body out)))
+        ;; a single's flush wrapped to 32 bits or more: the flush, which is its operand (of 32 bits)
+        ;; or that operand's sign alone
+        (when (and (eq (car expr) 'wrap) (integerp (second expr)) (>= (second expr) 32)
+                   (consp (third expr)) (member (car (third expr)) '(fdaz fftz)) (eq (second (third expr)) :f32)
+                   (let ((w (uwidth (third (third expr))))) (and w (<= w 32))))
+          (push (third expr) out))
+        (when (and (member (car expr) '(fdaz fftz)) (eq (second expr) :f32))
+          (let ((x (third expr)))
+            (push `(if (= (flt :f32 (wrap 31 ,x) #x00800000) 1) (fmul :f32 :rne ,x 0) ,x) out)
+            ;; the same on the bits: a magnitude below the smallest normal's is the sign alone
+            (push `(if (< (logand ,x #x7FFFFFFF) #x00800000) (logand ,x #x80000000) ,x) out)))
+        ;; FSAT on the bits: a negative value (-0 too) or a NaN is +0, 1.0 or more (+inf) is 1.0
+        (when (and (eq (car expr) 'fsat) (= (length expr) 2))
+          (let ((x (second expr)))
+            (push `(if (>= ,x #x80000000) 0 (if (> ,x #x7F800000) 0 (if (>= ,x #x3F800000) #x3F800000 ,x))) out)))
+        ;; a choice on a single's class, on its bits: a NaN's magnitude is above the infinity's
+        (when (and (eq (car expr) 'if) (= (length expr) 4) (consp (second expr))
+                   (member (car (second expr)) '(fnan-p finf-p)) (eq (second (second expr)) :f32))
+          (let ((x (third (second expr))))
+            (push `(if ,(if (eq (car (second expr)) 'fnan-p)
+                            `(> (logand ,x #x7FFFFFFF) #x7F800000)
+                            `(= (logand ,x #x7FFFFFFF) #x7F800000))
+                       ,(third expr) ,(fourth expr))
+                  out)))
+        (when (and (eq (car expr) 'fadd) (eq (second expr) :f32) (member (third expr) '(:rtz :rup :rdn))
+                   (= (length expr) 5))
+          (push (fdir-sum32 (fourth expr) (fifth expr) (third expr)) out))
+        (dolist (r (choice-alternatives expr)) (push r out)))
+      (nreverse out)))
 
   (defun if-forms (x)
     "X with Common Lisp's choices (COND, CASE, AND, OR, WHEN, UNLESS) written as IF, so that STATIC-SPLIT

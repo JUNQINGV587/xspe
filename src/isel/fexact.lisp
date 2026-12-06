@@ -60,7 +60,7 @@
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(double-facts fexact-product fexact-sum fexact-alternatives fexact-single-read))
+  (export '(double-facts fexact-product fexact-sum fexact-alternatives fexact-single-read fdir-sum32))
 
   ;; ---- one reading of a form, for every fact ------------------------------------------
   ;; The cover reads a guest's lane as one tree; the prover meets the same lane
@@ -333,6 +333,65 @@
         (ecase rm
           (:rtz `(if ,toward (wrap 64 (- ,s 1)) ,s))
           (:rup `(if ,toward (if (= (fsign :f64 ,s) 0) (wrap 64 (+ ,s 1)) (wrap 64 (- ,s 1))) ,s))))))
+
+;; ---- a sum of singles in a directed rounding, for every operand -------------------
+  ;; (step 9's G8: SM53's FADD .RM, .RP, .RZ on SPIR-V, whose arithmetic rounds
+  ;; to nearest even only; Q3 says no module-wide RTZ). The same rule as
+  ;; ctilrt.h's fdir_add, with its two refusals made exact cases, so it has no
+  ;; condition to read off the expression. Let s = RN(a + b):
+  ;;  - s a NaN: the sum is that NaN in every mode (the NaN rules read no mode);
+  ;;  - s an infinity and a or b one: the exact sum is that infinity;
+  ;;  - s an infinity of finite a and b: the sum overflowed. Toward zero it is
+  ;;    the largest finite value of s's sign, the infinity's pattern less 1;
+  ;;    upward +inf for a positive s, -max for a negative one; downward the
+  ;;    other way (IEEE 754-2019 7.4);
+  ;;  - else s is finite, and Fast2Sum (Dekker) with the operand of the larger
+  ;;    magnitude first, z = RN(s - big), e = RN(small - z), gives the exact
+  ;;    error e = a + b - s: with |big| >= |small| and no overflow in s, z is
+  ;;    exact by Sterbenz's lemma and e is a float (the error of a rounded sum
+  ;;    is one, also among the subnormals: every sum of singles is a multiple
+  ;;    of 2^-149). Neither step overflows: |z| <= |small| + ulp, |e| <= ulp(s).
+  ;;    The exact sum lies on e's side of s, within one unit, so the mode's
+  ;;    result is s or its neighbour on that side, the pattern one more or one
+  ;;    less in magnitude (an s of the largest magnitude steps to the
+  ;;    infinity). e = 0 when s is the exact sum; s = 0 only when the exact sum
+  ;;    is 0, since a nonzero multiple of 2^-149 does not round to 0;
+  ;;  - an exact zero sum is +0 unless both operands are -0, but -0 downward
+  ;;    unless both are +0 (IEEE 754-2019 6.3): the sign bit of a OR b.
+  ;; The bit operations read the patterns as SPIR-V's uints (spv.lisp's
+  ;; bitcasts); the magnitudes compare as integers. tests/isel/fexact.lisp
+  ;; checks the rule against FADD in each mode on sampled singles and their
+  ;; edges, and that each case is needed.
+
+  (defun fdir-sum32 (a b rm)
+    "(fadd :f32 RM A B), RM :rtz, :rup or :rdn, from the nearest-even sum and
+     Fast2Sum's error (the rule above), in the core vocabulary"
+    (let* ((s `(fadd :f32 :rne ,a ,b))
+           (ge `(>= (logand ,a #x7FFFFFFF) (logand ,b #x7FFFFFFF)))
+           ;; the choice on the order as a select on its bit (OpSelect's shape, EXPLICIT-CONDITIONS)
+           (big `(if (= (b2i ,ge) 1) ,a ,b)) (small `(if (= (b2i ,ge) 1) ,b ,a))
+           (e `(fsub :f32 :rne ,small (fsub :f32 :rne ,s ,big)))
+           (e-zero `(= (logand ,e #x7FFFFFFF) 0))
+           (s-neg `(= (bit-at ,s 31) 1))
+           (e-neg `(= (bit-at ,e 31) 1))
+           (less `(wrap 32 (- ,s 1))) (more `(wrap 32 (+ ,s 1)))
+           (overflow (ecase rm
+                       (:rtz less)
+                       (:rup `(if ,s-neg ,less ,s))
+                       (:rdn `(if ,s-neg ,s ,less))))
+           (finite (ecase rm
+                     ;; one less in magnitude where e's sign is not s's
+                     (:rtz `(if ,e-zero ,s (if (= (bit-at ,s 31) (bit-at ,e 31)) ,s ,less)))
+                     ;; toward +inf where e > 0
+                     (:rup `(if ,e-zero ,s (if ,e-neg ,s (if ,s-neg ,less ,more))))
+                     ;; toward -inf where e < 0; an exact zero by the operands' signs
+                     (:rdn `(if (= (logand ,s #x7FFFFFFF) 0)
+                                (logand (logior ,a ,b) #x80000000)
+                                (if ,e-zero ,s (if ,e-neg (if ,s-neg ,more ,less) ,s)))))))
+      `(if (fnan-p :f32 ,s) ,s
+           (if (finf-p :f32 ,s)
+               (if (finf-p :f32 ,a) ,s (if (finf-p :f32 ,b) ,s ,overflow))
+               ,finite))))
 
   (defun fnonneg-finite-p (x)
     "is the binary64 pattern X known not negative and finite: the sign
@@ -652,6 +711,8 @@
   ;;    static rounding give no flags.
 
   (defparameter *fexact-mode-case* "a mode that is a value, as a choice of modes")
+  (defparameter *fexact-fdir32-case* "Fast2Sum step of a single"
+    "the case the prover cites for FDIR-SUM32's spelling (prove.lisp, *PROVE-FDIR32*)")
   (defparameter *fexact-inexact-case* "inexact as two directed results")
 
   (defun fexact-mode-position (expr)
@@ -837,6 +898,10 @@
                               append (list (let ((e `(fdiv :f64 :rtz ,a ,wx))) (list e (funcall spell e)))
                                            (let ((e `(fdiv :f64 :rtz ,a (fsqrt :f64 :rne (wrap 63 ,wx)))))
                                              (list e (funcall spell e)))))))
+                 ;; a sum of singles in a directed rounding as Fast2Sum's step, on their bits
+                 (cons *fexact-fdir32-case*
+                       (fexact-differences (loop for rm in '(:rtz :rup :rdn)
+                                                 collect (list `(fadd :f32 ,rm x y) (fdir-sum32 'x 'y rm)))))
                  (cons "exact integer conversion"
                        (fexact-differences (loop for v in '((sext 32 x) (wrap 32 x))
                                                  collect (let ((e `(int-to-f :f64 :rne ,v))) (list e (funcall spell e))))))
