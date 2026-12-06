@@ -109,6 +109,9 @@
      (declare (type u32 n))
      (case n
        ,@(mapcar (lambda (e) `(,(first e) (host-write-string ,(second e)))) *kernel-exports*)
+       ;; the kernel's own traps (thread.lisp)
+       (512 (host-write-string "(a thread's routine returned)"))
+       (513 (host-write-string "(a DPC's routine returned)"))
        (otherwise (host-write-string "(no export)")))
      nil))
 (define-say-export)

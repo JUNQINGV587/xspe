@@ -118,18 +118,7 @@
 ;; IdexChannelObject: the IDE channel's object; the program passes its address to the kernel *(unverified)*
 (defkdata "IdexChannelObject" (a) (mem-zero a 64))
 
-;;; ---- the bind --------------------------------------------------------------------------------------
+;;; ---- the bind (last.lisp's XBOX-EXPORT) ---------------------------------------------------------------
 
 (declaim (type (simple-array u8 (512)) *kdata-said*))
 (defparameter *kdata-said* (make-array 512 :element-type 'u8 :initial-element 0))
-
-(defun xbox-export (ordinal)
-  "a thunk slot of ORDINAL: a function's trap, or a datum's address in the kernel's part"
-  (declare (type u32 ordinal))
-  (let* ((n (logand ordinal #x1FF)) (k (kdata-kind n)))
-    (declare (type u32 n k))
-    (when (and (= k 2) (= (aref *kdata-said* n) 0))
-      (setf (aref *kdata-said* n) 1)
-      (host-write-string "kernel: the datum ") (say-export n)
-      (say 0 " (ordinal " (udec n) ") has no contents yet: it reads 0"))
-    (if (= k 0) (+ +trap-base+ (* 4 n)) (kdata-addr n))))

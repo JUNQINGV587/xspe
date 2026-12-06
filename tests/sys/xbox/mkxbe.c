@@ -1,0 +1,252 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * mkxbe: an Xbox disc image of our own for the machine's tests (tests.cmake): an XISO (XDVDFS [XDVDFS])
+ * whose root has default.xbe and data\hello.txt. The XBE [CAUSTIK-XBE] (retail keys) calls the kernel
+ * by its thunk table, with the IA-32 forms src/isa/i386 decodes, in this order:
+ *
+ *   1  NtAllocateVirtualMemory, then a word written and read back in the pages it gave
+ *   2  RtlInitAnsiString, NtOpenFile of D:\data\hello.txt
+ *   3  NtReadFile of its 6 bytes
+ *   4  NtClose
+ *   5  PsCreateSystemThreadEx: the thread stores its context and sets an event
+ *   6  KeWaitForSingleObject on the event; the context stored
+ *   7  NtWaitForSingleObject on the thread's handle: it has ended
+ *   8  NtCreateFile of \Device\Harddisk0\Partition1\out.txt
+ *   9  NtWriteFile "ok", NtClose
+ *  10  XeLoadSection of the section that is not preloaded; its first word
+ *  11  DbgPrint, KeQuerySystemTime, then HalReturnToFirmware(2): the run ends
+ *
+ * A step that fails calls KeBugCheck with its number. Usage: mkxbe OUTDIR -> OUTDIR/test.iso.
+ */
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define SECTOR 2048
+#define SECTORS 44
+static uint8_t iso[SECTORS * SECTOR];
+
+#define XBE_SIZE 0x4000
+static uint8_t xbe[XBE_SIZE];
+#define BASE 0x10000u
+#define TEXT 0x11000u
+#define DATA 0x12000u
+#define EXTRA 0x13000u
+
+static void put16(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
+static void put32(uint8_t *p, uint32_t v) { put16(p, v); put16(p + 2, v >> 16); }
+static uint8_t *at(uint32_t va) { return xbe + (va - BASE); }
+
+/* ---- the thunk table: the ordinals the program imports, in its slots ---- */
+enum { NtAllocateVirtualMemory, RtlInitAnsiString, NtOpenFile, NtReadFile, NtClose, PsCreateSystemThreadEx,
+       KeWaitForSingleObject, KeSetEvent, NtWaitForSingleObject, NtCreateFile, NtWriteFile, XeLoadSection,
+       DbgPrint, KeQuerySystemTime, HalReturnToFirmware, KeBugCheck, IMPORTS };
+static const uint32_t ordinal[IMPORTS] = { 184, 289, 202, 219, 187, 255, 159, 145, 233, 190, 236, 327, 8, 128, 49, 95 };
+#define THUNK(i) (DATA + 4u * (i))
+
+/* the data: variables and strings */
+#define V_BASE (DATA + 0x100)
+#define V_SIZE (DATA + 0x104)
+#define V_HANDLE (DATA + 0x108)
+#define V_IOSB (DATA + 0x110)
+#define V_STR (DATA + 0x120)
+#define V_OA (DATA + 0x130)
+#define V_BUF (DATA + 0x140)
+#define V_EVENT (DATA + 0x160)
+#define V_THREAD (DATA + 0x170)
+#define V_FLAG (DATA + 0x174)
+#define S_HELLO (DATA + 0x200)
+#define S_OUT (DATA + 0x220)
+#define S_OK (DATA + 0x260)
+#define S_DBG (DATA + 0x270)
+#define SEC_HEADERS (BASE + 0x300)
+
+/* ---- a few IA-32 forms ---- */
+static uint32_t pc = TEXT;
+static void b(uint32_t v) { *at(pc) = (uint8_t)v; pc++; }
+static void d(uint32_t v) { put32(at(pc), v); pc += 4; }
+static void push_imm(uint32_t v) { b(0x68); d(v); }
+static void push_mem(uint32_t a) { b(0xFF); b(0x35); d(a); }                 /* PUSH r/m32, [disp32] */
+static void call_thunk(int i) { b(0xFF); b(0x15); d(THUNK(i)); }            /* CALL r/m32, [disp32] */
+static void mov_eax_mem(uint32_t a) { b(0x8B); b(0x05); d(a); }             /* MOV r32, r/m32 (not moffs) */
+static void mov_ebx_mem(uint32_t a) { b(0x8B); b(0x1D); d(a); }
+static void mov_mem_eax(uint32_t a) { b(0x89); b(0x05); d(a); }
+static void cmp_eax(uint32_t v) { b(0x3D); d(v); }
+static void add_esp(uint32_t v) { b(0x83); b(0xC4); b(v); }
+
+static uint32_t fail_at[16];
+static uint32_t fixup[64], fixup_step[64];
+static int fixups;
+static void jcc_fail(uint32_t cc, int step)                                 /* Jcc rel32 to step's failure */
+{
+	b(0x0F); b(cc);
+	fixup[fixups] = pc; fixup_step[fixups++] = (uint32_t)step;
+	d(0);
+}
+static void jne_fail(int step) { jcc_fail(0x85, step); }
+static void je_fail(int step) { jcc_fail(0x84, step); }
+static void check_eax(uint32_t v, int step) { cmp_eax(v); jne_fail(step); }
+
+static void program(void)
+{
+	uint32_t thread_fn;
+	int s;
+	/* 1: 64 KiB of virtual memory, then a word in it */
+	push_imm(4); push_imm(0x1000); push_imm(V_SIZE); push_imm(0); push_imm(V_BASE);
+	call_thunk(NtAllocateVirtualMemory); check_eax(0, 1);
+	mov_eax_mem(V_BASE); cmp_eax(0); je_fail(1);
+	mov_ebx_mem(V_BASE);
+	b(0xC7); b(0x03); d(0x55AA55AA);                                         /* MOV [EBX], imm32 */
+	b(0x8B); b(0x03);                                                        /* MOV EAX, [EBX] */
+	check_eax(0x55AA55AA, 1);
+	/* 2: D:\data\hello.txt opened */
+	push_imm(S_HELLO); push_imm(V_STR); call_thunk(RtlInitAnsiString);
+	push_imm(0x60); push_imm(1); push_imm(V_IOSB); push_imm(V_OA); push_imm(0x80100000u); push_imm(V_HANDLE);
+	call_thunk(NtOpenFile); check_eax(0, 2);
+	/* 3: its bytes */
+	push_imm(0); push_imm(16); push_imm(V_BUF); push_imm(V_IOSB); push_imm(0); push_imm(0); push_imm(0);
+	push_mem(V_HANDLE); call_thunk(NtReadFile); check_eax(0, 3);
+	mov_eax_mem(V_IOSB + 4); check_eax(6, 3);
+	mov_eax_mem(V_BUF); check_eax(0x6C6C6568, 3);                            /* "hell" */
+	/* 4 */
+	push_mem(V_HANDLE); call_thunk(NtClose); check_eax(0, 4);
+	/* 5: a thread (its routine below) */
+	push_imm(0); push_imm(0); push_imm(0); push_imm(0x77);
+	fixup[fixups] = pc + 1; fixup_step[fixups++] = 100;                     /* the routine's address */
+	push_imm(0);
+	push_imm(0); push_imm(0); push_imm(0x4000); push_imm(0); push_imm(V_THREAD);
+	call_thunk(PsCreateSystemThreadEx); check_eax(0, 5);
+	/* 6 */
+	push_imm(0); push_imm(0); push_imm(0); push_imm(0); push_imm(V_EVENT);
+	call_thunk(KeWaitForSingleObject); check_eax(0, 6);
+	mov_eax_mem(V_FLAG); check_eax(0x77, 6);
+	/* 7 */
+	push_imm(0); push_imm(0); push_mem(V_THREAD); call_thunk(NtWaitForSingleObject); check_eax(0, 7);
+	/* 8: a file on the hard disk */
+	push_imm(S_OUT); push_imm(V_STR); call_thunk(RtlInitAnsiString);
+	push_imm(0x60); push_imm(5); push_imm(0); push_imm(0x80); push_imm(0); push_imm(V_IOSB); push_imm(V_OA);
+	push_imm(0xC0100000u); push_imm(V_HANDLE);
+	call_thunk(NtCreateFile); check_eax(0, 8);
+	/* 9 */
+	push_imm(0); push_imm(2); push_imm(S_OK); push_imm(V_IOSB); push_imm(0); push_imm(0); push_imm(0);
+	push_mem(V_HANDLE); call_thunk(NtWriteFile); check_eax(0, 9);
+	push_mem(V_HANDLE); call_thunk(NtClose); check_eax(0, 9);
+	/* 10: the third section */
+	push_imm(SEC_HEADERS + 2 * 56); call_thunk(XeLoadSection); check_eax(0, 10);
+	mov_eax_mem(EXTRA); check_eax(0xC0DEF00Du, 10);
+	/* 11 */
+	push_imm(S_DBG); call_thunk(DbgPrint); add_esp(4);
+	push_imm(V_BUF); call_thunk(KeQuerySystemTime);
+	push_imm(2); call_thunk(HalReturnToFirmware);
+	b(0xEB); b(0xFE);                                                        /* JMP $: not reached */
+	/* the failures */
+	for (s = 1; s <= 11; s++) {
+		fail_at[s] = pc;
+		push_imm((uint32_t)s); call_thunk(KeBugCheck);
+		b(0xEB); b(0xFE);
+	}
+	/* the thread's routine (stdcall, its context): the context stored, the event set */
+	thread_fn = pc;
+	b(0x8B); b(0x44); b(0x24); b(0x04);                                      /* MOV EAX, [ESP+4] */
+	mov_mem_eax(V_FLAG);
+	push_imm(0); push_imm(1); push_imm(V_EVENT); call_thunk(KeSetEvent);
+	b(0xC2); b(0x04); b(0x00);                                               /* RET 4 */
+	for (s = 0; s < fixups; s++) {
+		if (fixup_step[s] == 100)
+			put32(at(fixup[s]), thread_fn);
+		else
+			put32(at(fixup[s]), fail_at[fixup_step[s]] - (fixup[s] + 4));
+	}
+}
+
+static void xbe_make(void)
+{
+	static const char *names[3] = { ".text", ".data", ".extra" };
+	uint32_t name_at = BASE + 0x400;
+	int i;
+	memcpy(xbe, "XBEH", 4);
+	put32(xbe + 0x104, BASE);
+	put32(xbe + 0x108, 0x1000);
+	put32(xbe + 0x10C, XBE_SIZE);
+	put32(xbe + 0x110, 0x178);
+	put32(xbe + 0x118, BASE + 0x200);                                        /* the certificate */
+	put32(xbe + 0x11C, 3);
+	put32(xbe + 0x120, SEC_HEADERS);
+	put32(xbe + 0x128, TEXT ^ 0xA8FC57ABu);                                  /* the retail keys */
+	put32(xbe + 0x130, 0x10000);
+	put32(xbe + 0x158, DATA ^ 0x5B6D40B6u);
+	put32(at(BASE + 0x200), 0x1D0);
+	put32(at(BASE + 0x208), 0x58540001);                                     /* the title: "XT" 0001 */
+	for (i = 0; i < 3; i++) {
+		uint8_t *h = at(SEC_HEADERS + 56u * (uint32_t)i);
+		uint32_t va = TEXT + 0x1000u * (uint32_t)i;
+		put32(h, i == 0 ? 6 : i == 1 ? 3 : 1);                               /* bit 1: preloaded */
+		put32(h + 4, va);
+		put32(h + 8, 0x1000);
+		put32(h + 12, va - BASE);
+		put32(h + 16, i == 2 ? 0x100 : 0x1000);
+		put32(h + 20, name_at);
+		strcpy((char *)at(name_at), names[i]);
+		name_at += (uint32_t)strlen(names[i]) + 1;
+	}
+	for (i = 0; i < IMPORTS; i++)
+		put32(at(THUNK(i)), 0x80000000u | ordinal[i]);
+	put32(at(V_SIZE), 0x10000);
+	/* the OBJECT_ATTRIBUTES: no root, the name V_STR, OBJ_CASE_INSENSITIVE */
+	put32(at(V_OA + 4), V_STR);
+	put32(at(V_OA + 8), 0x40);
+	/* a notification event, not signaled: its header's list empty */
+	*at(V_EVENT) = 0; *at(V_EVENT + 2) = 4;
+	put32(at(V_EVENT + 8), V_EVENT + 8); put32(at(V_EVENT + 12), V_EVENT + 8);
+	strcpy((char *)at(S_HELLO), "D:\\data\\hello.txt");
+	strcpy((char *)at(S_OUT), "\\Device\\Harddisk0\\Partition1\\out.txt");
+	strcpy((char *)at(S_OK), "ok");
+	strcpy((char *)at(S_DBG), "mkxbe: the program ran its steps\n");
+	put32(at(EXTRA), 0xC0DEF00Du);
+	program();
+}
+
+/* ---- the XISO: sector 32 the volume, 33 the root, 34 data\, 35 hello.txt, 36.. default.xbe ---- */
+static uint32_t entry(uint8_t *dir, uint32_t off, uint16_t left, uint16_t right, uint32_t sector, uint32_t size,
+                      uint8_t attr, const char *name)
+{
+	uint32_t n = (uint32_t)strlen(name);
+	put16(dir + off, left); put16(dir + off + 2, right);
+	put32(dir + off + 4, sector); put32(dir + off + 8, size);
+	dir[off + 12] = attr; dir[off + 13] = (uint8_t)n;
+	memcpy(dir + off + 14, name, n);
+	return (off + 14 + n + 3) & ~3u;
+}
+
+int main(int argc, char **argv)
+{
+	char path[4096];
+	uint8_t *vol = iso + 32 * SECTOR, *root = iso + 33 * SECTOR, *data = iso + 34 * SECTOR;
+	uint32_t next;
+	FILE *f;
+	if (argc != 2) {
+		fprintf(stderr, "usage: mkxbe OUTDIR\n");
+		return 2;
+	}
+	xbe_make();
+	memcpy(vol, "MICROSOFT*XBOX*MEDIA", 20);
+	put32(vol + 0x14, 33); put32(vol + 0x18, SECTOR);
+	memcpy(vol + 0x7EC, "MICROSOFT*XBOX*MEDIA", 20);
+	memset(root, 0xFF, SECTOR);
+	memset(data, 0xFF, SECTOR);
+	/* the root's tree: "data" first, "default.xbe" to its right (names compare in upper case) */
+	next = entry(root, 0, 0, 0, 34, SECTOR, 0x10, "data");
+	put16(root + 2, (uint16_t)(next / 4));
+	entry(root, next, 0, 0, 36, XBE_SIZE, 0x80, "default.xbe");
+	entry(data, 0, 0, 0, 35, 6, 0x80, "hello.txt");
+	memcpy(iso + 35 * SECTOR, "hello\n", 6);
+	memcpy(iso + 36 * SECTOR, xbe, XBE_SIZE);
+	snprintf(path, sizeof path, "%s/test.iso", argv[1]);
+	f = fopen(path, "wb");
+	if (!f || fwrite(iso, 1, sizeof iso, f) != sizeof iso || fclose(f) != 0) {
+		fprintf(stderr, "mkxbe: cannot write %s\n", path);
+		return 1;
+	}
+	return 0;
+}

@@ -109,7 +109,8 @@
            (say 0 " at " (hex pc 8) " is not described yet (its Operation is not read)"))
           ((= st +i386-hireg+) (say 0 "AH..BH and the same register in one instruction at " (hex pc 8)))
           (t (say 0 "stop " (udec st) " at " (hex pc 8))))
-    (say 0 "cpu: bytes " (hex (rd32 pc) 8) " " (hex (rd32 (+ pc 4)) 8) " " (hex (rd32 (+ pc 8)) 8)
+    (say 0 "cpu: bytes " (hex (bswap 32 (rd32 pc)) 8) " " (hex (bswap 32 (rd32 (+ pc 4))) 8) " "
+         (hex (bswap 32 (rd32 (+ pc 8))) 8) " (in memory order)"
          " after " (udec *cpu-insns*) " instructions, " (udec *kcalls*) " kernel calls")
     (say-regs c)
     (say-trail)))

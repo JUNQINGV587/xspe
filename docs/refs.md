@@ -2322,8 +2322,24 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   lib/xboxkrnl/xboxkrnl.exe.def (CC0-1.0): the kernel's exports by ordinal, their names, calling
   conventions and argument bytes, and which are data (the generated src/sys/xbox/kernel/gen/exports.lisp,
   tools/xkgen); lib/xboxkrnl/xboxkrnl.h (CC0-1.0): the kernel's structures (KTHREAD, ETHREAD,
-  DISPATCHER_HEADER, the object types, OBJECT_ATTRIBUTES, IO_STATUS_BLOCK) and the NTSTATUS values of
-  ntstatus.h.
+  DISPATCHER_HEADER, the object types, OBJECT_ATTRIBUTES, IO_STATUS_BLOCK, KDPC, KTIMER, RTL_CRITICAL_SECTION,
+  TIME_FIELDS, ANSI_STRING, MM_STATISTICS, XBOX_HARDWARE_INFO, XBOX_KRNL_VERSION), the kernel calls'
+  prototypes (src/sys/xbox/kernel), the settings' indices (XC_*) and the AV packs, and the NTSTATUS values
+  of ntstatus.h; lib/hal/video.h and video.c (MIT): the video encoder's option VIDEO_ENC_GET_SETTINGS (6)
+  and its result's fields (the AV pack in bits 0-7, the standard in bits 8-15, VIDEO_REGION_PAL 300h)
+  (src/sys/xbox/kernel/misc.lisp).
+- **[XEMU-XBOX]** xemu, https://github.com/xemu-project/xemu, commit
+  `04ff7fb4a750496e311498550bfb8ce5f54b7534`, hw/xbox/nv2a/nv2a.c (LGPL-2.0-or-later; used as facts
+  only, no code taken): the NV2A's MMIO blocks and their offsets in its 16 MiB (PMC, PBUS, PFIFO, PRMA,
+  PVIDEO, PTIMER, PCOUNTER, PVPE, PTV, PRMVIO, PFB, PSTRAPS, PGRAPH, PCRTC, PRMCIO, PRAMDAC, PRMDIO,
+  PRAMIN, USER), which src/sys/xbox/bus.lisp names when it counts the accesses.
+- **[HINNANT-DATE]** Howard Hinnant, "chrono-Compatible Low-Level Date Algorithms",
+  http://howardhinnant.github.io/date_algorithms.html, read 2026-12-06 (the page puts the algorithms in
+  the public domain): days_from_civil and civil_from_days, the 400-year era from 0000-03-01
+  (src/sys/xbox/kernel/misc.lisp's RtlTimeFieldsToTime and RtlTimeToTimeFields, written again in Lisp).
+- **[RFC2104]** H. Krawczyk, M. Bellare, R. Canetti, "HMAC: Keyed-Hashing for Message Authentication",
+  RFC 2104, February 1997: the inner and outer pads 36h and 5Ch over a 64-byte block (XcHMAC,
+  src/sys/xbox/kernel/misc.lisp; lib's hmac-sha1).
 - **[CAUSTIK-XBE]** Caustik, ".XBE File Format 1.1", http://www.caustik.com/cxbx/download/xbe.htm, read
   2026-12-06: the section header (flags, virtual address and size, raw address and size, name, the
   reference counts, the digest) and the library version's flags (src/sys/xbox/xbe.lisp).

@@ -81,6 +81,31 @@
   (dotimes (i 20) (setf (aref out i) (ldb (byte 8 (* 8 (- 3 (mod i 4)))) (aref *sha1-h* (floor i 4)))))
   nil)
 
+(defun sha1-finish-guest (ea)
+  "the digest to 20 bytes of guest memory at EA"
+  (declare (type u32 ea))
+  (sha1-finish *hmac-inner*)
+  (dotimes (i 20) (mem-write 8 (+ ea i) (aref *hmac-inner* i)))
+  nil)
+
+;; a digest kept in guest memory between calls (the Xbox kernel's XcSHA* context): the byte count (8 bytes
+;; LE) at 0, the bytes of the block not full at 8 (count) and 32 (bytes), the five words at 12
+(defun sha1-set-state (h0 h1 h2 h3 h4 len)
+  "the five words and the byte count; the bytes of the block not full fed before"
+  (declare (type u32 h0 h1 h2 h3 h4) (type (unsigned-byte 64) len))
+  (setf (aref *sha1-h* 0) h0 (aref *sha1-h* 1) h1 (aref *sha1-h* 2) h2 (aref *sha1-h* 3) h3 (aref *sha1-h* 4) h4)
+  (setq *sha1-len* len)
+  nil)
+
+(defun sha1-save-state (ea)
+  "the digest's state to guest memory at EA (the layout above)"
+  (declare (type u32 ea))
+  (dotimes (i 8) (mem-write 8 (+ ea i) (ldb (byte 8 (* 8 i)) *sha1-len*)))
+  (mem-write 8 (+ ea 8) *sha1-fill*)
+  (dotimes (k 5) (dotimes (i 4) (mem-write 8 (+ ea 12 (* 4 k) i) (ldb (byte 8 (* 8 i)) (aref *sha1-h* k)))))
+  (dotimes (i *sha1-fill*) (mem-write 8 (+ ea 32 i) (aref *sha1-buf* i)))
+  nil)
+
 (defun hmac-sha1 (key klen ea n out)
   "HMAC-SHA1 of N bytes of guest memory at EA under the first KLEN (at most 20) octets of KEY -> OUT"
   (declare (type (simple-array (unsigned-byte 8) (20)) key out) (type u32 klen ea n))

@@ -475,6 +475,7 @@
   "the kernel's state, the data exports, the main thread at the XBE's entry, the DPC thread"
   (kernel-reset)
   (kdata-init)
+  (pool-init)
   (handles-reset)
   (io-reset)
   (mem-zero +kpcr-base+ #x20000)

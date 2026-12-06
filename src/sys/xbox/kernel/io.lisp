@@ -107,9 +107,9 @@
   (dotimes (k 26) (setf (aref *drive-len* k) 0))
   (setf (aref *drive-len* 3) (put-literal (+ +drive-str+ (* 3 256)) "\\Device\\CdRom0"))
   ;; the hard disk's partitions: host directories, made when missing
-  (host-fs-mkdir +host-buf+ (put-literal +host-buf+ "xbox"))
-  (host-fs-mkdir +host-buf+ (put-literal +host-buf+ "xbox/hdd"))
-  (let ((n (put-literal +host-buf+ "xbox/hdd/partition0")))
+  (host-fs-mkdir +host-buf+ (put-literal +host-buf+ "/xbox"))
+  (host-fs-mkdir +host-buf+ (put-literal +host-buf+ "/xbox/hdd"))
+  (let ((n (put-literal +host-buf+ "/xbox/hdd/partition0")))
     (dotimes (p 6)
       (wr8 (+ +host-buf+ n -1) (+ 48 p))
       (host-fs-mkdir +host-buf+ n)))
@@ -177,7 +177,7 @@
 
 (defun host-path ()
   "the hard disk path (*PATH-PART*, *REST*) as a host path in +HOST-BUF+, lower case, '/' separated"
-  (let ((n (put-literal +host-buf+ "xbox/hdd/partition0")))
+  (let ((n (put-literal +host-buf+ "/xbox/hdd/partition0")))
     (declare (type u32 n))
     (wr8 (+ +host-buf+ n -1) (+ 48 *path-part*))
     (dotimes (i (min *rest-len* 400))

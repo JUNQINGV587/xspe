@@ -40,7 +40,7 @@
     ;; SHA-1, at compile time (sha1.lisp)
     #:sha1-bytes #:string-octets #:sha1-hex
     ;; SHA-1 at run time, HMAC-SHA1, AES-CMAC (mac.lisp)
-    #:sha1-start #:sha1-byte #:sha1-guest #:sha1-finish #:hmac-sha1 #:aes-cmac
+    #:sha1-start #:sha1-byte #:sha1-guest #:sha1-finish #:sha1-finish-guest #:sha1-set-state #:sha1-save-state #:hmac-sha1 #:aes-cmac
     ;; SHA-256, at run time (sha256.lisp)
     #:sha256-init #:sha256-block
     ;; ELF64 (elf.lisp)
