@@ -39,6 +39,15 @@ mul.s denormal * 2^100                   00000000
 mul.s -2^-100 * 2^-100 = -0              80000000
   flags U SU                             00004008
 mul.s 2^-63 * 2^-63 = 2^-126 (normal)    00800000
+mul.s 1 * #x3FFFFFFF = #x3FFFFFFE        3FFFFFFE
+mul.s #x3FFFFFFF * 1 = #x3FFFFFFF        3FFFFFFF
+mul.s 1 * MAX = #x7FFFFFFE               7FFFFFFE
+mul.s 1 * -MAX = #xFFFFFFFE              FFFFFFFE
+mul.s #x3FFFFFFF * #x3FFFFFFF = #x407FFFFE 407FFFFE
+mul.s 3 * #x3F317180 = #x4005151F        4005151F
+mul.s #x3FE5BEE2 * #xBFA6AB62 = #xC0159394 C0159394
+mul.s #x3FA6AB62 * #xBFE5BEE2 = #xC0159394 C0159394
+mul.s #x3FD25921 * #xBF942D15 = #xBFF38123 BFF38123
 div.s 1 / 0 = MAX                        7FFFFFFF
   flags D SD                             00010020
 div.s -1 / +0 = -MAX                     FFFFFFFF
@@ -91,6 +100,9 @@ msub.s 1 - 2 * 3                         C0A00000
 mula.s 2 * 3                             40C00000
 madda.s 6 + 6                            41400000
 msuba.s 12 - 4                           41000000
+madd.s 0 + 1 * #x3FFFFFFF = #x3FFFFFFE   3FFFFFFE
+madd.s 0 + #x3FFFFFFF * 1 = #x3FFFFFFF   3FFFFFFF
+mula.s 1 * #x3FFFFFFF = #x3FFFFFFE       3FFFFFFE
 adda.s 2 + 3                             40A00000
 suba.s 2 - 3                             BF800000
 adda.s -MAX + 1 = -MAX                   FFFFFFFF

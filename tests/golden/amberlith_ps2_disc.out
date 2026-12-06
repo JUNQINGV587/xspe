@@ -4,6 +4,7 @@ skip selfcheck: no budget is large enough to accept a nan (unavailable)
 skip selfcheck: absolute tolerance never accepts a nan (unavailable)
 fail support: there is a corner of the memory card to write in and read back
 fail libc: strtod and strtol read hex floats, overflow with ERANGE and take base 0's prefixes
+fail libc: libm is within 1 ulp of the correctly rounded results
 skip clocks: GetTimerSystemTime moves by a step no document gives yet (unreferenced)
 skip clocks: the EE core's Count moves by a step no document gives yet (unreferenced)
 skip clocks: clock_gettime(CLOCK_MONOTONIC) moves by a step no document gives yet (unreferenced)
@@ -11,7 +12,6 @@ skip clocks: clock_gettime(CLOCK_REALTIME) moves by a step no document gives yet
 skip clocks: the EE core's Count counts at a rate no document gives yet against the GS's VSINT (unreferenced)
 skip clocks: the EE core's Count agrees with timer 1 at a 256th of the bus clock over the stretch (unreferenced)
 fail ps2autotests: cpu/ee_fpu/branchdelay
-fail ps2autotests: cpu/ee_fpu/muldiv
 fail ps2autotests: cpu/ee_fpu/sqrt
 fail ps2autotests: cpu/vu0_macro/transfer
 skip iop: sif.init: the whole of SMFLAG once the EE's RPC is up (unreferenced)

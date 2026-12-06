@@ -476,6 +476,19 @@ they belong to.
   memory, drawing and transfers. *Version not pinned (not on the
   server); every fact taken from it was checked against [PCSX2] or
   [PS2TEK].*
+- **[PCSX2SF]** PCSX2 pull request 12001, "Soft-Float",
+  https://github.com/PCSX2/pcsx2/pull/12001, head
+  `0392a64e992ac3fa5445dbe484933616cb204674` (open), GPL-3.0-or-later:
+  `pcsx2/PS2Float.cpp` (SHA-256
+  `2fa504d2ec7fbad7c3c7a40ea0e106f67e19321d46c2b6c54328327be53f5511`),
+  its MulMantissa (the EE's multiplier: a radix-4 Booth recoding summed
+  by a carry-save tree) ported to src/isa/mips/fpu.lisp
+  (FPU-MUL-SIGNIFICANDS), its Div and Sqrt (a radix-2 SRT divider) read.
+  Its review thread compares it with a 90000-series console
+  (https://github.com/PCSX2/pcsx2/pull/12001#issuecomment-5074203305,
+  2026-07-24): 65,536 multiply-add vectors matched once the
+  accumulator's overflow latch was fed in, DIV.S, SQRT.S and RSQRT.S set
+  no O or U, and RSQRT.S with ft negative or -0 sets I.
 - **[PCSX2VID]** PCSX2, https://github.com/PCSX2/pcsx2, commit
   `ac2e6bbfa47b5184f96c1874c064377924ebd809` (2026-12-05),
   GPL-3.0-or-later, read for facts: `pcsx2/R5900OpcodeImpl.cpp` (the

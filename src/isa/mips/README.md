@@ -180,11 +180,13 @@ Opcodes"; compiled code has them zero).
   SQRT and RSQRT truncate and their multiply-add adds ACC to a clamped
   product: the FPU's rules there (nearest; the kept product) are a
   console's FPU lines, and no source says them of a VU.
+* **The FPU's multiplier** (fpu.lisp) is [PCSX2SF]'s (`mul.s` does not
+  commute: 1 * #x3FFFFFFF is #x3FFFFFFE on a console,
+  #x3FFFFFFF * 1 is #x3FFFFFFF), which matched a console on 65,536
+  multiply-add vectors. The VUs keep eefloat.lisp's exact product.
 * **Approximate or left out** (each documented in its file): `rsqrt.s`'s
   last place (fs / sqrt(ft) truncated once: 2 of the 39 lines of a
-  console's ee_fpu/sqrt [PS2AUTOTESTS] are one unit away) and the FPU
-  multiplier's (3 of the 36 `mul.s` lines of its ee_fpu/muldiv: 1 *
-  #x3FFFFFFF is #x3FFFFFFE on a console, #x3FFFFFFF * 1 is #x3FFFFFFF);
+  console's ee_fpu/sqrt [PS2AUTOTESTS] are one unit away);
   PMADDW's HI correction that PCSX2 applies; VU0 micro programs
   (`vcallms`/`vcallmsr` record TPC and VPU-STAT, a machine runs them);
   Count/Compare, Random, the interrupt lines, CPCOND0, address
