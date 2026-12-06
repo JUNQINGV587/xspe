@@ -261,14 +261,16 @@
 ;; 0x04 -0, 0x02 +denormal, 0x01 -denormal
 (defspu dftsv :ri7 #x3bf (rt ra i7)
   (set-reg gpr rt (vmap 64 (lambda (x)
-                             (let ((p (= (fsign :f64 x) 0)))
+                             ;; the sign as a number, so that what reads the description takes no boolean
+                             ;; from a LET
+                             (let ((s (fsign :f64 x)))
                                (lane-mask 64 (or (and (logbitp 6 i7) (fnan-p :f64 x))
-                                                 (and (logbitp 5 i7) (finf-p :f64 x) p)
-                                                 (and (logbitp 4 i7) (finf-p :f64 x) (not p))
-                                                 (and (logbitp 3 i7) (fzero-p :f64 x) p)
-                                                 (and (logbitp 2 i7) (fzero-p :f64 x) (not p))
-                                                 (and (logbitp 1 i7) (fsubnormal-p :f64 x) p)
-                                                 (and (logbitp 0 i7) (fsubnormal-p :f64 x) (not p))))))
+                                                 (and (logbitp 5 i7) (finf-p :f64 x) (= s 0))
+                                                 (and (logbitp 4 i7) (finf-p :f64 x) (= s 1))
+                                                 (and (logbitp 3 i7) (fzero-p :f64 x) (= s 0))
+                                                 (and (logbitp 2 i7) (fzero-p :f64 x) (= s 1))
+                                                 (and (logbitp 1 i7) (fsubnormal-p :f64 x) (= s 0))
+                                                 (and (logbitp 0 i7) (fsubnormal-p :f64 x) (= s 1))))))
                         (reg gpr ra))))
 
 ;; extend single (word lanes 0 and 2, IEEE) to double (9.2.1, p. 198): a
