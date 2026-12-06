@@ -35,7 +35,9 @@
 ;;;; of its sign, unless an operand is a zero (an ADD or SUB then gives the
 ;;;; other as it is); operands, compares and conversions read denormals as
 ;;;; they are ([PSPAUTOTESTS] cpu/fpu/denormal, in the four rounding modes;
-;;;; *unverified*: the flags of a flushed result). FCR0 reads 00003351h
+;;;; *unverified*: the flags of a flushed result, and an exact value in
+;;;; [2^-126 - 2^-151, 2^-126), where the VFPU keeps 2^-126 and which the
+;;;; tests do not reach). FCR0 reads 00003351h
 ;;;; [PPSSPP], a write to it changing nothing, and FCR25 to FCR28 (MIPS32's
 ;;;; FCCR, FEXR, FENR views) read 0 [PSPAUTOTESTS] cpu/fpu/fcr; CTC1 writes
 ;;;; FCR31's bits 0181FFFFh (no E, unimplemented, in Cause); the other control

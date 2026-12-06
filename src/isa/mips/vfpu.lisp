@@ -27,11 +27,11 @@
 ;;;; lane gives the lane a zero.
 ;;;;
 ;;;; The arithmetic is IEEE single precision rounded to nearest, with
-;;;; denormal operands read as zeros and denormal results flushed to zeros
-;;;; ([PPSSPP] vfpu_mul, vfpu_div, "assumed to be bitwise-exact to PSP",
-;;;; issue 21070; a result whose exact value lies in [FLT_MIN -
-;;;; FLT_TRUE_MIN/2, FLT_MIN - FLT_TRUE_MIN/4) is FLT_MIN here, a zero on the
-;;;; console). A NaN result, a NaN operand's included, is 7F800001h: of a
+;;;; denormal operands read as zeros and denormal results flushed to zeros,
+;;;; a product or a quotient whose exact value is below FLT_MIN -
+;;;; FLT_TRUE_MIN/4 included, though it rounds to FLT_MIN ([PPSSPP] vfpu_mul,
+;;;; vfpu_div, "assumed to be bitwise-exact to PSP", issue 21070;
+;;;; [PSPAUTOTESTS] cpu/vfpu/fcr31: 80FFFFFFh * 1/2 is 80000000h). A NaN result, a NaN operand's included, is 7F800001h: of a
 ;;;; product or a quotient with the operands' signs' xor [PPSSPP], of a sum
 ;;;; (VADD, VSUB, and VOCP, VSOCP, VBFY1, VBFY2 built on them) positive
 ;;;; ([PSPAUTOTESTS] cpu/vfpu/nan_gen: inf + -inf; cpu/vfpu/specials: the
@@ -221,10 +221,21 @@
 
 ;;; ---- arithmetic ------------------------------------------------------------------------
 
-;; OP of A and B as the VFPU computes it, its NaN by OP's kind (header)
+;; OP of A and B as the VFPU computes it, its NaN by OP's kind (header); a product's or a quotient's
+;; result at or below 2^-126 kept only when its exact value, as a double, reaches 2^-126 - 2^-151
+;; (380FFFFFF0000000h), a sum's denormal flushed (an exact sum below 2^-126 is a denormal)
 (defmacro vfpu-ieee (op a b)
   (let ((x (gensym "X")) (y (gensym "Y")) (z (gensym "Z")))
-    `(let* ((,x (fdaz :f32 ,a)) (,y (fdaz :f32 ,b)) (,z (fftz :f32 (,op :f32 :rne ,x ,y))))
+    `(let* ((,x (fdaz :f32 ,a)) (,y (fdaz :f32 ,b))
+            (,z ,(if (member op '(fadd fsub))
+                     `(fftz :f32 (,op :f32 :rne ,x ,y))
+                     `(let ((r (,op :f32 :rne ,x ,y)))
+                        (if (and (<= (logand r #x7FFFFFFF) #x00800000) (/= (logand r #x7FFFFFFF) 0)
+                                 (= (flt :f64 (fabs :f64 (,op :f64 :rne (fcvt :f64 :f32 :rne ,x) (fcvt :f64 :f32 :rne ,y)))
+                                         #x380FFFFFF0000000)
+                                    1))
+                            (logand r #x80000000)
+                            r)))))
        (if (fnan-p :f32 ,z)
            ,(if (member op '(fadd fsub)) #x7F800001 `(logior (logand (logxor ,x ,y) #x80000000) #x7F800001))
            ,z))))
@@ -522,11 +533,12 @@
   (let ((c (vfpu-cst vconst))) (vfpu-lanes %n (i) c)))
 
 ;; VF2IN VF2IZ VF2IU VF2ID: lane times 2^vscale to a word, rounded to nearest even, toward zero, up,
-;; down; saturated; a NaN 7FFFFFFFh; the D prefix's mask only [PPSSPP] Int_Vf2i
+;; down; saturated; a NaN 7FFFFFFFh; the D prefix's mask only [PPSSPP] Int_Vf2i; a denormal lane read
+;; as a zero ([PSPAUTOTESTS] cpu/vfpu/fcr31: VF2IU of 2^-127 is 0)
 (defmacro vfpu-f2i (rm n)
   `(let ((sp (vfc 0)) (k (ash (+ 127 vscale) 23)))
      (setf (vfc 2) (logand (vfc 2) #xF00))
-     (vfpu-lanes ,n (i) (let ((x (vfpu-src cpu sp vs ,n i)))
+     (vfpu-lanes ,n (i) (let ((x (fdaz :f32 (vfpu-src cpu sp vs ,n i))))
                           (if (fnan-p :f32 x)
                               #x7FFFFFFF
                               (wrap 32 (fcvt-to-int :f32 ,rm (fmul :f32 :rne x k) #x-80000000 #x7FFFFFFF)))))))
