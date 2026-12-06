@@ -81,7 +81,7 @@ list(APPEND psp_auto_xfail
     threads/scheduling/delaylen threads/scheduling/delayzero threads/scheduling/dispatch
     threads/scheduling/dispatchwake threads/scheduling/handoff threads/scheduling/preemptsyscall
     threads/scheduling/preemptuser threads/scheduling/scheduling threads/scheduling/syscallkinds
-    threads/scheduling/vblankwake threads/scheduling/waittimeouts
+    threads/scheduling/vblankwake
     # the thread functions in part
     threads/threads/change threads/threads/create threads/threads/extend threads/threads/kernel/priority
     threads/threads/profiler threads/threads/refer threads/threads/stackfree threads/threads/start
@@ -91,10 +91,10 @@ list(APPEND psp_auto_xfail
     threads/tls/allocate threads/tls/create threads/tls/delete threads/tls/free threads/tls/get
     threads/tls/kernel/partition threads/tls/memory threads/tls/partition threads/tls/priority threads/tls/refer
     threads/tls/timeout
-    # variable pools not described yet
-    threads/vpl/allocate threads/vpl/cancel threads/vpl/create threads/vpl/delete threads/vpl/fifo
-    threads/vpl/free threads/vpl/memory threads/vpl/order threads/vpl/priority threads/vpl/refer threads/vpl/try
-    threads/vpl/vpl
+    # variable pools: allocate needs the kernel's callbacks; memory counts the pools the free memory
+    # holds, which the suite's own note says "depends on how much of the user partition is free when
+    # the test runs, which is a property of the setup that recorded the .expected, not of the API"
+    threads/vpl/allocate threads/vpl/memory
     # virtual timers not described yet
     threads/vtimers/cancelhandler threads/vtimers/create threads/vtimers/delete threads/vtimers/getbase
     threads/vtimers/gettime threads/vtimers/interrupt threads/vtimers/pending/cancelpending
