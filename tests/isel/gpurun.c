@@ -10,7 +10,8 @@
  * invocation, inputs in slots 0..31) and NAME.want (the reference: 64 vec4s
  * per invocation). The slots of COMPARE-MASK (bit k: slot 32 + k) of every
  * invocation must agree within ABS + REL * |want|, where the reference is
- * finite and below 1e30. NAME.skip, when there is one (64 words per
+ * finite and below 1e30; with ABS below 0, bit for bit (an integer case:
+ * SM53's registers, tests/isel/sm53gpu.lisp). NAME.skip, when there is one (64 words per
  * invocation, bit c of word 32 + k: component c of slot 32 + k), names the
  * lanes whose reference went through a NaN or an infinity in the
  * interpreter: a module that does not declare SignedZeroInfNanPreserve (the
@@ -316,6 +317,16 @@ static int run_case(const char *dir, const char *name, uint32_t invocations, uin
 					continue;
 				}
 				memcpy(&b, &want[at], 4);
+				if (abs_tol < 0) {
+					/* bit for bit: the words are integers */
+					uint32_t wa, wb;
+					memcpy(&wa, &got[at], 4);
+					memcpy(&wb, &want[at], 4);
+					if (wa != wb && bad++ < 4)
+						printf("%s: invocation %u word %u: got %08x, the interpreter %08x\n", name, g,
+						       (32 + k) * 4 + c, wa, wb);
+					continue;
+				}
 				/* a non-finite or huge reference is where IEEE arithmetic and the
 				   device's (0 * inf, NaN handling, the float environment's
 				   freedoms) may part: not compared */

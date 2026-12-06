@@ -1,0 +1,96 @@
+;;;; sm53xl.lisp - SM53's straight-line run-time translator onto SPIR-V, made for the tests (lower_sm53spv, isel_sm53spv_*).
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; DEFINE-SPV-TRANSLATOR (src/isel/spvxl.lisp) on SM53 and the scalar
+;;;; SPIR-V tiles, with the integer instructions that step 9c's programs
+;;;; use and EXIT. The ISA gives the rest: its decoder (DEFINE-DECODER),
+;;;; its guard (SM53-GUARD: PT, or a predicate of PR), its scheduling words
+;;;; (SM53-SCHED-P), its constant buffers (*SM53-CB*, 32 banks of 16384
+;;;; words). Step 9f makes the build's own translator from all the
+;;;; instructions; this one is smaller, so that a test builds it in
+;;;; seconds.
+
+(in-package :isel)
+
+(define-spv-translator sm53xl :isa isa.sm53::sm53 :host :spv-scalar
+  :decode isa.sm53::sm53-decode :guard isa.sm53::sm53-guard :skip isa.sm53::sm53-sched-p
+  :arrays ((isa.sm53::*sm53-cb* :bank-words 16384 :set 1))
+  :names (isa.sm53::exit
+          isa.sm53::mov-r isa.sm53::mov-c isa.sm53::mov-i isa.sm53::mov32i
+          isa.sm53::iadd-r isa.sm53::iadd-c isa.sm53::iadd-i isa.sm53::iadd32i isa.sm53::iadd3-r
+          isa.sm53::lop-r isa.sm53::lop-c isa.sm53::lop32i
+          isa.sm53::sel-r isa.sm53::sel-c
+          isa.sm53::isetp-r isa.sm53::isetp-c isa.sm53::isetp-i isa.sm53::iset-r isa.sm53::imnmx-r
+          isa.sm53::shl-i isa.sm53::shr-i isa.sm53::shl-r
+          isa.sm53::iscadd-r isa.sm53::iscadd32i isa.sm53::popc-r
+          isa.sm53::imul-r isa.sm53::imad-r isa.sm53::xmad-r isa.sm53::lea-lr isa.sm53::shf-lr
+          isa.sm53::icmp-r isa.sm53::i2i-r
+          isa.sm53::pset isa.sm53::psetp
+          isa.sm53::bra))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun xl-asm (name &rest fields)
+    "the word of SM53 instruction NAME (a symbol of any package) with FIELDS (SM53-ASSEMBLE)"
+    (apply #'isa.sm53::sm53-assemble (intern (symbol-name name) :isa.sm53) fields))
+
+  (defun xl-program (items)
+    "ITEMS ((name field value ...) ...) laid out from word 0, a scheduling word before each three
+     (SM53-PROGRAM) -> the words"
+    (coerce (isa.sm53::sm53-program (mapcar (lambda (it) (cons (intern (symbol-name (car it)) :isa.sm53) (cdr it)))
+                                            items))
+            'list))
+
+  ;; the programs of the tests: straight-line integer code, its predicates and the constant banks
+  (defun xl-programs ()
+    (list
+     ;; the adds, the logic, the moves, the shifts, the multiplies, LEA, ICMP, IMNMX, a write of RZ
+     (cons "alu"
+           '((mov32i :rd 3 :imm32 #x12345678)
+             (iadd-r :rd 4 :ra 1 :rb 2)
+             (iadd32i :rd 5 :ra 4 :imm32 #xFFFFFF00)
+             (iadd-r :rd 6 :ra 1 :rb 2 :avg 1)
+             (iadd3-r :rd 7 :ra 1 :rb 2 :rc 3)
+             (lop-r :rd 8 :ra 1 :rb 2 :op 1 :inv-b 1 :pred-d 7)
+             (lop32i :rd 9 :ra 2 :imm32 #x00FF00FF :op 0)
+             (lop-r :rd 10 :ra 1 :rb 4 :op 2 :pred-d 7)
+             (mov-r :rd 11 :rb 10 :mask 15)
+             (shl-i :rd 12 :ra 1 :imm 7 :w 1)
+             (shr-i :rd 13 :ra 2 :imm 3 :w 1)
+             (shr-i :rd 14 :ra 2 :imm 29 :w 0)
+             (iscadd-r :rd 17 :ra 1 :rb 2 :shift 4)
+             (popc-r :rd 18 :rb 1)
+             (imul-r :rd 22 :ra 1 :rb 2)
+             (imad-r :rd 23 :ra 1 :rb 2 :rc 3)
+             (xmad-r :rd 24 :ra 1 :rb 2 :rc 3)
+             (lea-lr :rd 25 :ra 1 :rb 2 :shift 3 :pred-d 7)
+             (icmp-r :rd 27 :ra 1 :rb 2 :rc 3 :cmp 2)
+             (imnmx-r :rd 28 :ra 1 :rb 2 :signed 1 :pred-s 7)
+             (iadd32i :rd 255 :ra 1 :imm32 5)
+             (exit)))
+     ;; the predicates: ISETP and PSETP into P0-P3, instructions under @P0, @!P1 and @!PT, SEL, PSET
+     (cons "pred"
+           '((isetp-r :pred-d 0 :pred-dn 7 :ra 1 :rb 2 :cmp 1 :signed 1 :pred-s 7)
+             (isetp-r :pred-d 1 :pred-dn 7 :ra 1 :rb 2 :cmp 2 :pred-s 7)
+             (psetp :pred-d 2 :pred-dn 7 :pred-a 0 :pred-b 1 :bop-ab 1 :pred-c 7 :bop 0)
+             (iadd32i :rd 3 :ra 1 :imm32 1 :pred 0)
+             (iadd32i :rd 4 :ra 2 :imm32 2 :pred 1 :pred-not 1)
+             (mov32i :rd 5 :imm32 7 :pred 7 :pred-not 1)
+             (sel-r :rd 6 :ra 1 :rb 2 :pred-s 2)
+             (sel-r :rd 7 :ra 1 :rb 2 :pred-s 0 :pred-s-not 1)
+             (pset :rd 11 :pred-a 0 :pred-b 1 :bop-ab 0 :pred-c 7 :bop 0 :bf 0)
+             (isetp-i :pred-d 3 :pred-dn 7 :ra 1 :imm 100 :cmp 1 :pred-s 7)
+             (exit :pred 7)))
+     ;; the constant banks: words of banks 0 and 1 read by MOV, IADD, LOP, SEL and ISETP
+     (cons "cbuf"
+           '((mov-c :rd 3 :cbuf-bank 0 :cbuf-offset 0 :mask 15)
+             (mov-c :rd 4 :cbuf-bank 0 :cbuf-offset 100 :mask 15)
+             (iadd-c :rd 5 :ra 1 :cbuf-bank 1 :cbuf-offset 8)
+             (lop-c :rd 6 :ra 2 :cbuf-bank 1 :cbuf-offset 4000 :op 2 :pred-d 7)
+             (isetp-c :pred-d 0 :pred-dn 7 :ra 1 :cbuf-bank 0 :cbuf-offset 12 :cmp 1 :pred-s 7)
+             (sel-c :rd 7 :ra 2 :cbuf-bank 1 :cbuf-offset 16 :pred-s 0)
+             (exit))))))
+
+(defmacro xl-array (form)
+  "FORM's list of 64-bit words, evaluated at build time, as an array"
+  (let ((w (eval form)))
+    `(make-array ,(length w) :element-type '(unsigned-byte 64) :initial-contents ',w)))

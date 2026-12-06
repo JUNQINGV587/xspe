@@ -330,8 +330,25 @@ xspe_eval_test(isel_a64x86 ${XSPE_CORE} ${XSPE_A64_EL0} ${XSPE_X86} ${XSPE_ISEL_
     ${CMAKE_CURRENT_LIST_DIR}/a64x86.lisp)
 # SM53's integer instructions on SPIR-V's scalar tiles (src/isel/spv.lisp, :spv-scalar) through the generic
 # front: no pair code (step 9); each plan checked on samples and proved, the others counted by reason
-xspe_eval_test(isel_sm53spv ${XSPE_CORE} ${XSPE_SM53} ${XSPE_SPIRV} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV}
-    ${CMAKE_CURRENT_LIST_DIR}/sm53spv.lisp)
+set(sm53spv_lisp ${XSPE_CORE} ${XSPE_SM53} ${XSPE_SPIRV} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV})
+xspe_eval_test(isel_sm53spv ${sm53spv_lisp} ${CMAKE_CURRENT_LIST_DIR}/sm53spv.lisp)
+# the generated run-time translator (src/isel/spvxl.lisp) on SM53 (sm53xl.lisp): lowered to C, its modules'
+# hashes and each reason it refuses (sm53low.lisp); its modules valid for Vulkan 1.2 (spirv-val); and on the
+# device against the interpreter, bit for bit (sm53gpu.lisp, the RSX's runner)
+xspe_lower_test(sm53spv ${sm53spv_lisp} ${CMAKE_CURRENT_LIST_DIR}/sm53xl.lisp ${CMAKE_CURRENT_LIST_DIR}/sm53low.lisp)
+add_test(NAME isel_sm53spv_val
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DVAL=${XSPE_SPIRV_VAL} -DSPV_ENV=vulkan1.2
+        "-DINPUT=${sm53spv_lisp};${CMAKE_CURRENT_LIST_DIR}/sm53xl.lisp;${CMAKE_CURRENT_LIST_DIR}/sm53gpu.lisp"
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/sm53val -P ${CMAKE_CURRENT_LIST_DIR}/usseval.cmake)
+if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
+    add_test(NAME isel_sm53spv_gpu
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${XSPE_VK_PINNED_CC_ARG}
+            -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
+            "-DINPUT=${sm53spv_lisp};${CMAKE_CURRENT_LIST_DIR}/sm53xl.lisp;${CMAKE_CURRENT_LIST_DIR}/sm53gpu.lisp"
+            -DRUNNER=${CMAKE_CURRENT_LIST_DIR}/gpurun.c -DOUT=${CMAKE_CURRENT_BINARY_DIR}/sm53gpu
+            -P ${CMAKE_CURRENT_LIST_DIR}/rsxgpu.cmake)
+    set_tests_properties(isel_sm53spv_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
+endif()
 # a pair's plan search past its limit stops, the pair and the limit said, where a build would seem
 # to hang (src/isel/front.lisp, pair-search)
 xspe_eval_test(isel_pairsearch ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_SPUX86}

@@ -1,0 +1,97 @@
+;;;; sm53gpu.lisp - differential GPU tests: SM53 straight-line programs through the interpreter and through SPIR-V (isel_sm53spv_gpu).
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The programs of sm53xl.lisp, each translated by the generated
+;;;; translator (src/isel/spvxl.lisp) in the harness mode (a compute shader
+;;;; on a storage buffer) and run on the interpreter (src/isa/sm53, two warps
+;;;; of 32 lanes) for 64 invocations. Each invocation has 256 words: R0-R125,
+;;;; PR and CC in words 0-127 (random; PR with PT set, as the hardware keeps
+;;;; it), what the interpreter leaves in them in words 128-255.
+;;;; tests/isel/gpurun.c (rsxgpu.cmake's runner) runs the modules on the
+;;;; device and compares the words bit for bit (ABS -1). The constant banks 0
+;;;; and 1 are random, their first 16 KiB in NAME.u0 and NAME.u1 (set 1,
+;;;; bindings 0 and 1). The same file writes the modules for spirv-val
+;;;; (isel_sm53spv_val, usseval.cmake with Vulkan 1.2), whichever of the two
+;;;; directory variables is bound; for spirv-val also each program's module
+;;;; with no harness.
+
+(in-package :isel)
+
+(defvar *xg-dir* (if (boundp '*rsxgpu-dir*) (symbol-value '*rsxgpu-dir*) (symbol-value '*usseval-dir*)))
+(defvar *xg-seed* 20261206)
+(defun xg-rnd (bits)
+  (let ((r 0))
+    (loop for i below (ceiling bits 31)
+          do (setq *xg-seed* (mod (+ (* *xg-seed* 1103515245) 12345) 2147483648)
+                   r (logior (ash r 31) *xg-seed*)))
+    (ldb (byte bits 0) r)))
+
+(defconstant +xg-n+ 64)
+(defconstant +xg-bank-words+ 4096)
+(defvar *xg-x* (make-sm53xl-xl))
+(defvar *xg-warp* (isa.sm53::make-sm53-warp))
+(defvar *xg-cases* nil)
+
+(defun xg-write (name ext words)
+  (with-open-file (f (format nil "~A/~A.~A" *xg-dir* name ext) :direction :output
+                                                              :element-type '(unsigned-byte 8) :if-exists :supersede)
+    (map nil (lambda (w) (dotimes (b 4) (write-byte (ldb (byte 8 (* 8 b)) w) f))) words)))
+
+(defun xg-inputs ()
+  "64 invocations' input words: R0-R125 random (a few small, for the shifts and compares), PR with PT, CC"
+  (loop for g below +xg-n+
+        collect (append (loop for r below 126 collect (if (< (xg-rnd 3) 2) (xg-rnd 6) (xg-rnd 32)))
+                        (list (logior #x80 (xg-rnd 7)) (xg-rnd 4)))))
+
+(defun xg-run (words inputs)
+  "WORDS on the interpreter for each of INPUTS -> the 128 words each leaves"
+  (let ((code #x10000) (out nil) (w *xg-warp*))
+    (loop for word in words for i from 0
+          do (with-isa (isa.sm53::sm53) (set-mem 64 (+ code (* 8 i)) word)))
+    (loop for base from 0 below +xg-n+ by 32
+          do (dotimes (lane 32)
+               (let ((cpu (aref (isa.sm53::sm53-warp-lanes w) lane)) (in (nth (+ base lane) inputs)))
+                 (dotimes (r 256) (setf (aref (isa.sm53::sm53-r cpu) r) (if (< r 126) (nth r in) 0)))
+                 (setf (isa.sm53::sm53-pr cpu) (nth 126 in) (isa.sm53::sm53-cc cpu) (nth 127 in))))
+             (isa.sm53::sm53-warp-start w #xFFFFFFFF code 0)
+             (isa.sm53::sm53-warp-run w 10000)
+             (dotimes (lane 32)
+               (let ((cpu (aref (isa.sm53::sm53-warp-lanes w) lane)))
+                 (unless (and (= (isa.sm53::sm53-warp-exc w) 0) (= (isa.sm53::sm53-done cpu) 1))
+                   (error "the interpreter stopped: exc ~D, lane ~D done ~D" (isa.sm53::sm53-warp-exc w) lane
+                          (isa.sm53::sm53-done cpu)))
+                 (push (append (loop for r below 126 collect (aref (isa.sm53::sm53-r cpu) r))
+                               (list (isa.sm53::sm53-pr cpu) (isa.sm53::sm53-cc cpu)))
+                       out))))
+    (reverse out)))
+
+(defun xg-case (name items)
+  "translate ITEMS' program from word 0 in the harness, run it on the interpreter, write the case"
+  (let ((words (xl-program items)))
+    (loop for word in words for i from 0 do (setf (aref (sm53xl-code *xg-x*) i) word))
+    (let ((n (sm53xl-translate *xg-x* (length words) 0 1)))
+      (when (= n 0)
+        (error "~A: not translated: why ~D at word ~D (op ~D)" name (sm53xl-why *xg-x*) (sm53xl-fail-pc *xg-x*)
+               (sm53xl-fail-op *xg-x*)))
+      (xg-write name "spv" (loop for i below n collect (aref (sm53xl-words *xg-x*) i)))
+      (format t "~A: ~D words~%" name n))
+    ;; for spirv-val, the module of the stage with no harness too
+    (when (boundp '*usseval-dir*)
+      (let ((n (sm53xl-translate *xg-x* (length words) 0 0)))
+        (when (= n 0) (error "~A: not translated as a stage: why ~D" name (sm53xl-why *xg-x*)))
+        (xg-write (concatenate 'string name "-stage") "spv" (loop for i below n collect (aref (sm53xl-words *xg-x*) i)))))
+    ;; banks 0 and 1: random words, the same in the interpreter's banks and the uniform buffers
+    (dotimes (bank 2)
+      (dotimes (i +xg-bank-words+) (setf (aref isa.sm53:*sm53-cb* (+ (* bank 16384) i)) (xg-rnd 32)))
+      (xg-write name (if (= bank 0) "u0" "u1")
+                (loop for i below +xg-bank-words+ collect (aref isa.sm53:*sm53-cb* (+ (* bank 16384) i)))))
+    (let* ((inputs (xg-inputs)) (outputs (xg-run words inputs)))
+      (xg-write name "in" (loop for in in inputs append in append (make-list 128 :initial-element 0)))
+      (xg-write name "want" (loop for in in inputs for o in outputs append in append o)))
+    (push (format nil "~A ~D ~8,'0X -1 0" name +xg-n+ #xFFFFFFFF) *xg-cases*)))
+
+(dolist (p (xl-programs)) (xg-case (car p) (cdr p)))
+
+(with-open-file (f (format nil "~A/cases" *xg-dir*) :direction :output :if-exists :supersede)
+  (dolist (c (reverse *xg-cases*)) (format f "~A~%" c)))
+(format t "~D cases written~%" (length *xg-cases*))

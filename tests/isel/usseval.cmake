@@ -1,9 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# isel_ussespv_val: the USSE translator's modules (tests/isel/usselow.lisp) through spirv-val (Vulkan 1.0).
-# cmake -DCTIL=... -DVAL=... -DINPUT="files" -DOUT=dir -P usseval.cmake. Prints "SKIP: " without spirv-val.
+# isel_ussespv_val: the USSE translator's modules (tests/isel/usselow.lisp) through spirv-val (Vulkan 1.0, or
+# the environment SPV_ENV names: vulkan1.2 for SM53's, isel_sm53spv_val).
+# cmake -DCTIL=... -DVAL=... -DINPUT="files" -DOUT=dir [-DSPV_ENV=vulkan1.2] -P usseval.cmake. Prints "SKIP: "
+# without spirv-val.
 if(NOT VAL)
     message("SKIP: no spirv-val")
     return()
+endif()
+if(NOT SPV_ENV)
+    set(SPV_ENV vulkan1.0)
 endif()
 file(REMOVE_RECURSE ${OUT})
 file(MAKE_DIRECTORY ${OUT})
@@ -20,7 +25,7 @@ if(n EQUAL 0)
     message(FATAL_ERROR "no module written")
 endif()
 foreach(m ${modules})
-    execute_process(COMMAND ${VAL} --target-env vulkan1.0 ${m} ERROR_VARIABLE err OUTPUT_VARIABLE out RESULT_VARIABLE rc)
+    execute_process(COMMAND ${VAL} --target-env ${SPV_ENV} ${m} ERROR_VARIABLE err OUTPUT_VARIABLE out RESULT_VARIABLE rc)
     if(NOT rc EQUAL 0)
         message(FATAL_ERROR "spirv-val: ${m}: ${out}${err}")
     endif()
