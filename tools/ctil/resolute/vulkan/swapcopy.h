@@ -50,12 +50,62 @@ static inline void swap_copy(uint8_t *restrict to, const uint8_t *restrict from,
 	}
 }
 
+static inline uint32_t swap_u32(uint32_t v)
+{
+	return (v >> 24) | ((v >> 8) & 0xFF00u) | ((v << 8) & 0xFF0000u) | (v << 24);
+}
+
+static inline void swap4_words(uint8_t *restrict to, const uint8_t *restrict from, uint32_t words)
+{
+	uint32_t i;
+	for (i = 0; i < words; i++) {
+		uint32_t v;
+		memcpy(&v, from + i * 4u, 4);
+		v = swap_u32(v);
+		memcpy(to + i * 4u, &v, 4);
+	}
+}
+
 /* COUNT elements of BYTES each, FROM_STRIDE apart at FROM and TO_STRIDE apart at TO, each copied as swap_copy
    copies it: an array of interleaved vertices in one call rather than one call a vertex */
 static inline void swap_copy_strided(uint8_t *restrict to, const uint8_t *restrict from, uint32_t count,
 	uint32_t bytes, uint32_t from_stride, uint32_t to_stride, uint32_t swap)
 {
 	uint32_t k;
+	if (count == 0)
+		return;
+	if (from_stride == bytes && to_stride == bytes &&
+	    (swap <= 1u || (bytes % swap) == 0u) &&
+	    (uint64_t)count * bytes <= 0xFFFFFFFFull) {
+		swap_copy(to, from, count * bytes, swap);
+		return;
+	}
+	if (swap == 4u) {
+		if (bytes == 4u) {
+			for (k = 0; k < count; k++, to += to_stride, from += from_stride)
+				swap4_words(to, from, 1u);
+			return;
+		}
+		if (bytes == 8u) {
+			for (k = 0; k < count; k++, to += to_stride, from += from_stride)
+				swap4_words(to, from, 2u);
+			return;
+		}
+		if (bytes == 12u) {
+			for (k = 0; k < count; k++, to += to_stride, from += from_stride)
+				swap4_words(to, from, 3u);
+			return;
+		}
+		if (bytes == 16u) {
+			for (k = 0; k < count; k++, to += to_stride, from += from_stride)
+				swap4_words(to, from, 4u);
+			return;
+		}
+	} else if (swap <= 1u) {
+		for (k = 0; k < count; k++, to += to_stride, from += from_stride)
+			memcpy(to, from, bytes);
+		return;
+	}
 	for (k = 0; k < count; k++)
 		swap_copy(to + (size_t)k * to_stride, from + (size_t)k * from_stride, bytes, swap);
 }
