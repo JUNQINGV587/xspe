@@ -39,6 +39,7 @@
   (timers-reset)
   (dma-reset)
   (lcd-reset +boot-line+ +boot-dot+)
+  (apu-reset)
   (let ((c *cpu*))
     (arm-reset c)
     (dotimes (i 15) (setf (gr i) 0))

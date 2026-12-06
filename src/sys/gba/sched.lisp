@@ -6,7 +6,8 @@
 ;;;; an instruction takes the cycles of its fetch and of its loads and stores.
 ;;;; Each part of the board that acts at a time of its own keeps one event
 ;;;; slot, the cycle of its next event or none: the LCD (a line's horizontal
-;;;; blank, then its end, lcd.lisp) and the four timers. *NEXT-EVENT* is the
+;;;; blank, then its end, lcd.lisp), the four timers and the sound's mixer and
+;;;; frame sequencer (apu.lisp). *NEXT-EVENT* is the
 ;;;; earliest; the run loop (cpu.lisp) runs every event due before the next
 ;;;; instruction. Everything happens in that one order: a run is the same for
 ;;;; the same cartridge and input.
@@ -32,15 +33,17 @@
 
 (defconstant +ev-lcd+ 0)
 (defconstant +ev-timer0+ 1)              ; to 4: the four timers
-(defconstant +ev-count+ 5)
+(defconstant +ev-sound-mix+ 5)           ; the sound's mixer takes a sample
+(defconstant +ev-sound-seq+ 6)           ; the sound's frame sequencer steps
+(defconstant +ev-count+ 7)
 (defconstant +ev-never+ #xFFFFFFFFFFFFFFFF)
 
 (declaim (type u64 *cycles* *next-event* *insns* *frames*)
-         (type (simple-array u64 (5)) *ev-at*)
+         (type (simple-array u64 (7)) *ev-at*)
          (type u8 *gba-stop* *frame-done* *halted*))
 (defparameter *cycles* 0)
 (defparameter *next-event* +ev-never+)
-(defparameter *ev-at* (make-array 5 :element-type 'u64 :initial-element +ev-never+))
+(defparameter *ev-at* (make-array 7 :element-type 'u64 :initial-element +ev-never+))
 (defparameter *insns* 0)                 ; instructions run
 (defparameter *frames* 0)                ; frames whole (line 160 began)
 (defparameter *gba-stop* 0)              ; 0 the run goes on; 1 a limit; 3 a fault

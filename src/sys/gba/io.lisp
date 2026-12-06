@@ -16,9 +16,10 @@
 ;;;; addresses) and the unused ones.
 ;;;;
 ;;;; The display's registers are gpu.lisp's (the 2D engine's), but DISPSTAT
-;;;; and VCOUNT, lcd.lisp's; the DMA channels' dma.lisp's, the timers'
-;;;; timers.lisp's. The other devices' registers are kept here as written
-;;;; until their device is described: the sound's and the serial port's. Each access first runs the board's
+;;;; and VCOUNT, lcd.lisp's; the sound's apu.lisp's (the FIFOs take each
+;;;; access whole, a word, a halfword or a byte); the DMA channels'
+;;;; dma.lisp's, the timers' timers.lisp's. The serial port's are kept here as
+;;;; written until it is described. Each access first runs the board's
 ;;;; events due by now (RUN-EVENTS), so a timer's count, a DMA's end or an
 ;;;; interrupt lands within the instruction where the console has it.
 ;;;;
@@ -84,6 +85,7 @@
   (cond ((= byte #x004) *dispstat*)
         ((= byte #x006) *vcount*)
         ((< byte #x060) (gba-gpu-io-read byte))
+        ((< byte #x0A0) (apu-read byte))
         ((and (>= byte #x0B0) (< byte #x0E0)) (dma-read byte))
         ((and (>= byte #x100) (< byte #x110)) (timer-read byte))
         ((= byte #x130) *keyinput*)
@@ -148,6 +150,7 @@
                (setq *memcnt-hi* (logior (logand v mask) (logand *memcnt-hi* (lognot mask))))))
           ((>= byte #x400) nil)
           ((and (< byte #x060) (/= byte #x004) (/= byte #x006)) (gba-gpu-io-write byte v mask))
+          ((and (>= byte #x060) (< byte #x0A0)) (apu-write byte v mask))
           ((and (>= byte #x0B0) (< byte #x0E0))
            (dma-write byte (logior (logand v mask) (logand (io-written byte) (lognot mask)))))
           ((and (>= byte #x100) (< byte #x110))
@@ -174,6 +177,15 @@
   nil)
 
 (defun io-write (width a v)
+  (declare (type u8 width) (type u32 a v))
+  (if (and (>= (logand a #xFFFFFF) #x0A0) (< (logand a #xFFFFFF) #x0A8))
+      ;; the FIFOs take each access whole: a word, a halfword or a byte pushes a word
+      (progn (run-events) (apu-fifo-write (logand a #xFFFFFF) width v))
+      (io-write-halves width a v))
+  nil)
+
+(defun io-write-halves (width a v)
+  "WIDTH bits of V at A as halfword registers"
   (declare (type u8 width) (type u32 a v))
   (case width
     (8 (io-write16 (logand a (lognot 1)) (* (logand v #xFF) #x0101) (if (= (logand a 1) 0) #x00FF #xFF00)))
@@ -204,7 +216,7 @@
   (gba-gpu-io-write #x000 #x0080 #xFFFF)
   (gba-gpu-io-write #x020 #x0100 #xFFFF) (gba-gpu-io-write #x026 #x0100 #xFFFF)
   (gba-gpu-io-write #x030 #x0100 #xFFFF) (gba-gpu-io-write #x036 #x0100 #xFFFF)
-  (setf (io-reg #x134) #x8000 (io-reg #x088) #x0200 (io-reg #x300) 1)
+  (setf (io-reg #x134) #x8000 (io-reg #x300) 1)
   (setq *keyinput* #x3FF *memcnt-lo* #x0020 *memcnt-hi* #x0D00 *ie* 0 *if* 0 *ime* 0)
   (waitcnt-set 0)
   nil)

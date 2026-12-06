@@ -23,7 +23,7 @@
 ;;;;   gives its first count at t + 2 at a prescaler of 1); one that held
 ;;;;   FFFFh on the prescaler's edge keeps counting from there.
 ;;;; - At an overflow: the reload, timer 0's and 1's sample to the sound
-;;;;   FIFOs that take them (TIMER-FIFO, the sound's), the interrupt, a tick of
+;;;;   FIFOs that take them (TIMER-FIFO, apu.lisp), the interrupt, a tick of
 ;;;;   the next timer where it counts this one's.
 ;;;;
 ;;;; NanoBoyAdvance's notice: Redistribution and use in source and binary
@@ -58,10 +58,6 @@
 (defparameter *tm-since* (make-array 4 :element-type 'u64 :initial-element 0))
 (defparameter *tm-reload-at* (make-array 4 :element-type 'u64 :initial-element 0)) ; the cycle a write lands, 0 none
 (defparameter *tm-control-at* (make-array 4 :element-type 'u64 :initial-element 0))
-
-;; the sound FIFOs at a timer's overflow (the sound defines it again)
-(declaim (notinline timer-fifo))
-(defun timer-fifo (i) "timer I (0 or 1) overflowed" (declare (type u8 i) (ignore i)) nil)
 
 (defmacro tm-shift (c) `(case (logand ,c 3) (0 0) (1 6) (2 8) (t 10)))
 

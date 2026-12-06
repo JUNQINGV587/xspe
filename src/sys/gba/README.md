@@ -27,6 +27,7 @@ behaviour written from those facts and [NBA]. Build with `-DXSPE_MACHINE=gba`; r
 | | `bus.lisp` | the memory map (`src/isa/a32/bus.lisp`, the a32-bus switch) with each access's cycles: WAITCNT's wait states, sequential accesses, the open bus, the BIOS read from outside it, VRAM's mirror and the bitmap modes' hole, byte writes to the palette, VRAM and the OAM |
 | | `save.lisp` | the save memory: its kind from the ROM's tag (SRAM, flash of 64 or 128 KiB, EEPROM of 512 bytes or 8 KiB), SRAM's mirror, flash's commands, banks and ID, the EEPROM's requests a bit a halfword and its busy time; its file with `--saves` |
 | | `cart.lisp` | the cartridge: the ROM image, its header's checks (the entry branch, the fixed byte, the complement check), a 1 MiB image's mirror |
+| | `apu.lisp` | the sound ([NBA]'s): the two square channels (the first with its sweep), the wave channel, the noise channel, their length counters and envelopes on the 512 Hz frame sequencer; FIFOs A and B fed by their DMA at their timer's overflows; the mixer at 32768 << SOUNDBIAS's resolution Hz with the PSG's and the FIFOs' volumes and the bias, out to the host at 48 kHz |
 | | `timers.lisp` | the four timers: their prescalers, count-up, interrupts, a write landing a cycle after the store, a started timer's first count ([SCARLETNX-AGB] and [NBA]'s timing) |
 | | `dma.lisp` | the four DMA channels: their starts (at once, the blanks, the sound FIFOs, the video capture), steps, repeat, interrupts, the bus time the CPU waits out, the latch of a read of nothing |
 | | `lcd.lisp` | the display's timing: lines, the blanks, DISPSTAT, VCOUNT and their interrupts, the DMA starts |
@@ -41,7 +42,9 @@ without the hle mode they say what is missing, once.
 
 ## Not described yet
 
-- The sound, the serial port: their registers are kept as written.
+- The serial port: its registers are kept as written.
+- The sound's analog filter; a test of the mixer's samples (gba_sound checks the channels'
+  states and the FIFOs' DMA, not what reaches the host).
 - The display within a line (a register written during a line takes effect at the next), its hold
   on VRAM, the palette and the OAM, the objects' limit of cycles a line, the green swap, the
   console's unlit screen's colours.

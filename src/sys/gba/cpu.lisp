@@ -83,7 +83,9 @@
              (gba-schedule slot +ev-never+)
              (case slot
                (0 (lcd-event))
-               (t (timer-event (- slot 1) at)))))
+               ((1 2 3 4) (timer-event (- slot 1) at))
+               (5 (sound-mix-event at))
+               (t (sound-seq-event at)))))
   nil)
 
 (defun cpu-step ()
@@ -124,7 +126,7 @@
 
 (defun gba-say-summary ()
   (bios-say-summary)
-  (say 1 "run: DMA units " (udec *dma-units*))
+  (say 1 "run: DMA units " (udec *dma-units*) "; sound samples mixed " (udec *snd-samples*))
   (say 0 "run: instructions " (udec *insns*) ", frames " (udec *frames*) ", cycles " (udec *cycles*)
        ", SWIs " (udec *swi-count*) ", IRQs " (udec *irq-count*) ", pc " (hex (arm-pc *cpu*) 8))
   (say 1 "run: IME " (hex *ime* 1) ", IE " (hex *ie* 4) ", IF " (hex *if* 4) ", halted " (udec *halted*)
