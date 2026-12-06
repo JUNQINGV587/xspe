@@ -13,4 +13,7 @@
     #:ppu-msr #:ppu-spr #:ppu-sr #:ppu-tbo #:ppu-dec-tb #:ppc-take-exception #:ppc-interrupt
     #:ppc-deliver #:ppc-translate #:+ppc-no-bat+ #:ppu-dec-written #:ppu-locked-dma
     ;; a model with :paired-singles (ps.lisp)
-    #:ppu-ps1))
+    #:ppu-ps1
+    ;; a machine's memory map under the accesses (bus.lisp, the ppc-bus switch): the machine defines them again
+    #:ppc-bus-read8 #:ppc-bus-read16 #:ppc-bus-read32 #:ppc-bus-read64 #:ppc-bus-write8 #:ppc-bus-write16
+    #:ppc-bus-write32 #:ppc-bus-write64 #:ppc-bus-fetch32))

@@ -49,6 +49,8 @@ ctil_golden(ppu_oea_bus --eval ${XSPE_GOLDEN_DIR}/ppu_oea.out
     ${XSPE_CORE} ${PPU_G32_BUS} ${PPU_T}/harness.lisp ${PPU_T}/oea.lisp)
 ctil_golden(ppu_ps_bus --eval ${XSPE_GOLDEN_DIR}/ppu_ps.out
     ${XSPE_CORE} ${PPU_G32_BUS} ${PPU_T}/harness.lisp ${PPU_T}/ps.lisp)
+# a machine's own definitions of the accesses, in its own package, are the ones the CPU calls
+xspe_eval_test(ppu_busmachine ${XSPE_CORE} ${PPU_G32_BUS} ${PPU_T}/busmachine.lisp)
 # the committed src/isa/ppc/gen against a fresh run of the generator (tools/ppcgen)
 if(XSPE_REGEN AND TARGET ppcgen)
     add_test(NAME ppc_regen
