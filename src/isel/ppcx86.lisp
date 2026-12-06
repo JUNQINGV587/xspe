@@ -20,14 +20,6 @@
      instruction runs: FPSCR[RN] (bits 0-1: 0 round to nearest, FPSCR's reset value, and the mode games run
      in) and VSCR[NJ] (bit 16: 1, denormals flushed, as lv2 starts every thread: src/sys/ps3/lv2/thread.lisp)")
 
-  (defparameter *ppu-extra-readers*
-    (mapcar (lambda (n) (find-symbol n :isa.ppc))
-            '("PPU-RESERVE-ADDR" "PPU-RESERVE-VALID" "PPU-RESERVE-DATA"))
-    "reservation struct slots outside DEFREGS that PPU bodies read")
-
-  (defun ppu-readers ()
-    (guest-readers 'isa.ppc::ppu :extra *ppu-extra-readers*))
-
   (defun ppu-uwidth-leaf (x)
     (funcall (guest-uwidth-leaf-for 'isa.ppc::ppu :slots *ppu-slots*) x))
 

@@ -703,6 +703,13 @@
           ((and (eq (car x) 'ash) (integerp (third x)) (>= (third x) 0))
            (multiple-value-bind (lo hi) (const-range (second x))
              (and lo (values (ash lo (third x)) (ash hi (third x))))))
+          ;; a nonnegative value shifted left by a count known in a range (a field's: a CR field's
+          ;; place): from the least shifted least to the most shifted most
+          ((and (eq (car x) 'ash) (not (integerp (third x))))
+           (multiple-value-bind (lo hi) (const-range (second x))
+             (multiple-value-bind (klo khi) (const-range (third x))
+               (and lo klo (>= lo 0) (>= klo 0) (<= khi 64)
+                    (values (ash lo klo) (ash hi khi))))))
           ((eq (car x) '+)
            (let ((lo 0) (hi 0))
              (dolist (a (cdr x) (values lo hi))

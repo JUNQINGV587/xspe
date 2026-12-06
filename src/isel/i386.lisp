@@ -218,12 +218,13 @@
           (t x)))
 
   (defun i386-leaf-p (expr kind leaves)
-    "a register operand: a guest register, or a constant (loaded: MOV r32,
-     imm32); an immediate: a constant that fits it"
+    "a register operand: a guest register or a word of the guest's state (a
+     slot, its 32 bits the pair's view: ppci386.lisp), or a constant (loaded:
+     MOV r32, imm32); an immediate: a constant that fits it"
     (declare (ignore leaves))
     (cond ((eq kind :space) (or (eq expr :wide) (integerp expr)))
           ((eq kind :i64)
-           (or (and (consp expr) (eq (car expr) :reg))
+           (or (and (consp expr) (member (car expr) '(:reg :slot)))
                (and (static-p expr)
                     (multiple-value-bind (lo hi) (const-range expr)
                       (and lo (>= lo (- (ash 1 31))) (< hi (ash 1 32)))))))
@@ -295,7 +296,7 @@
     "a constant as a register operand is loaded first (MOV r32, imm32);
      guest registers and immediates are free"
     (cond ((not (eq kind :i64)) 0)
-          ((and (consp expr) (eq (car expr) :reg)) 0)
+          ((and (consp expr) (member (car expr) '(:reg :slot))) 0)
           (t (i386-class-units :alu))))
 
   ;; the host table (tile.lisp): what a pair onto IA-32 binds with
