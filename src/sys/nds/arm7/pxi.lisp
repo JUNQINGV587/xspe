@@ -44,7 +44,6 @@
 
 ;; the host's clock (src/sys/ps3/lv2/hosts.lisp has it; clock 1 is the epoch's microseconds) and the guest file
 ;; system (as src/sys/n64/save.lisp declares them again)
-(defhost host-time-usec ((clock u32)) u64 0)
 (defhost host-fs-open ((path u32) (len u32) (flags u32)) s32 -1)
 (defhost host-fs-close ((h u32)) s32 0)
 (defhost host-fs-read ((h u32) (ea u32) (n u64)) s64 0)
@@ -144,32 +143,13 @@
 
 ;;; ---- the clock --------------------------------------------------------------------------------------------
 
-(defun bcd (v) (declare (type u32 v)) (logior (ash (floor v 10) 4) (mod v 10)))
-
-(defun clock-seconds ()
-  "the seconds since 1970-01-01 00:00:00 UTC: the host's, or with --deterministic 2026-01-01 and the guest's time"
-  (if (= *board-deterministic* 1)
-      (+ 1767225600 (floor *cycles* +bus-hz+))
-      (floor (host-time-usec 1) 1000000)))
-
 (defun clock-read (date hours)
-  "the clock's date and time at 027FFDE8h as the RTC gives them: BCD, the afternoon's bit in the hour"
+  "the clock's date and time at 027FFDE8h as the RTC gives them (rtc.lisp): BCD, 24 hours, the afternoon's bit"
   (declare (type u8 date hours))
-  (let* ((secs (clock-seconds)) (days (floor secs 86400)) (tod (mod secs 86400))
-         ;; the civil date of DAYS since 1970-01-01 (H. Hinnant's days_from_civil, inverted)
-         (z (+ days 719468)) (era (floor z 146097)) (doe (- z (* era 146097)))
-         (yoe (floor (- doe (floor doe 1460) (- (floor doe 36524)) (floor doe 146096)) 365))
-         (doy (- doe (- (+ (* 365 yoe) (floor yoe 4)) (floor yoe 100))))
-         (mp (floor (+ (* 5 doy) 2) 153)) (d (+ (- doy (floor (+ (* 153 mp) 2) 5)) 1))
-         (m (if (< mp 10) (+ mp 3) (- mp 9))) (y (+ yoe (* era 400) (if (<= m 2) 1 0)))
-         (hour (floor tod 3600)) (o #x027FFDE8))
-    (declare (type u64 secs days tod z era doe yoe doy mp d m y hour))
-    (when (= date 1)
-      (dma-write 8 o (bcd (mod y 100))) (dma-write 8 (+ o 1) (bcd m)) (dma-write 8 (+ o 2) (bcd d))
-      (dma-write 8 (+ o 3) (mod (+ days 4) 7)))
-    (when (= hours 1)
-      (dma-write 8 (+ o 4) (logior (bcd hour) (if (>= hour 12) #x40 0)))
-      (dma-write 8 (+ o 5) (bcd (floor (mod tod 3600) 60))) (dma-write 8 (+ o 6) (bcd (mod tod 60)))))
+  (clock-date 1)
+  (let ((o #x027FFDE8))
+    (when (= date 1) (dotimes (i 4) (dma-write 8 (+ o i) (aref *clock-bytes* i))))
+    (when (= hours 1) (dotimes (i 3) (dma-write 8 (+ o 4 i) (aref *clock-bytes* (+ 4 i))))))
   nil)
 
 (defun pxi-rtc (data)

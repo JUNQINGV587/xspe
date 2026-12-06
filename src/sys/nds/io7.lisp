@@ -6,24 +6,33 @@
 ;;;; src/NDS.cpp's ARM7IORead and ARM7IOWrite):
 ;;;;
 ;;;;   004h DISPSTAT   its own (lcd.lisp), 006h VCOUNT the line
+;;;;   0B0h-0DFh       DMA 4-7: kept, no transfer (a channel turned on is
+;;;;                   said once: the ARM7's DMA is not described)
 ;;;;   100h-10Eh       its four timers (src/sys/gbads/timers.lisp: the
 ;;;;                   running CPU's, the board's second)
 ;;;;   130h KEYINPUT   the keys (io.lisp's), 132h KEYCNT its own, 134h RCNT
 ;;;;                   kept, 136h EXTKEYIN X, Y, the pen, the hinge (io.lisp's)
+;;;;   138h RTC        the RTC chip's serial port (rtc.lisp)
 ;;;;   180h-188h       the IPC port's ARM7 side (ipc.lisp), 04100000h its
 ;;;;                   receive FIFO
+;;;;   1C0h SPICNT, 1C2h SPIDATA  the SPI bus (spi.lisp)
 ;;;;   208h IME, 210h IE, 214h IF  its own (the board's second CPU's: the
 ;;;;                   running CPU's *IME*, *IE*, *IF*)
 ;;;;   241h WRAMSTAT   WRAMCNT, as the ARM9 set it
 ;;;;   300h POSTFLG, 301h HALTCNT (2 halts it), 304h POWCNT2, 308h BIOSPROT
 ;;;;   400h-51Fh       the sound (spu.lisp)
+;;;;   04FFFA1Ch       no$gba's debug port, the ARM7's own line (io.lisp)
 ;;;;
-;;;; Every other register reads 0 and keeps nothing: counted, its offset said
+;;;; The high halves of IME, IPCFIFOCNT and POWCNT2 read 0 and keep nothing
+;;;; (a word's access reaches them). Every other register reads 0 and keeps
+;;;; nothing: counted, its offset said
 ;;;; the first time (*IO7-UNKNOWN*), and each one at --log 2.
 
 (in-package :sys.nds)
 
-(declaim (type u16 *keycnt7* *rcnt7* *powcnt2* *biosprot*) (type u8 *postflg7*) (type u64 *io7-unknown*))
+(declaim (type u16 *keycnt7* *rcnt7* *powcnt2* *biosprot*) (type u8 *postflg7*) (type u64 *io7-unknown*)
+         (type (simple-array u16 (24)) *dma7-regs*))
+(defparameter *dma7-regs* (make-array 24 :element-type 'u16 :initial-element 0))   ; 0B0h-0DFh by halfword
 (defparameter *keycnt7* 0)
 (defparameter *rcnt7* #x8000)
 (defparameter *powcnt2* 0)
@@ -33,6 +42,9 @@
 
 (defun io7-reset ()
   (setq *keycnt7* 0 *rcnt7* #x8000 *powcnt2* 0 *biosprot* 0 *postflg7* 1 *io7-unknown* 0)
+  (dotimes (i 24) (setf (aref *dma7-regs* i) 0))
+  (spi-reset)
+  (rtc-reset)
   nil)
 
 (defun io7-unknown (what a)
@@ -50,13 +62,18 @@
   (declare (type u32 off))
   (cond ((= off #x004) (dispstat7-read))
         ((= off #x006) *vcount*)
+        ((and (>= off #xB0) (< off #xE0)) (aref *dma7-regs* (ash (- off #xB0) -1)))
         ((and (>= off #x100) (< off #x110)) (timer-read off))
         ((= off #x130) *keyinput*)
         ((= off #x132) *keycnt7*)
         ((= off #x134) *rcnt7*)
         ((= off #x136) *extkeyin*)
+        ((= off #x138) (rtc-read))
         ((= off #x180) (ipc2-sync-read 1))
         ((= off #x184) (ipc2-cnt-read 1))
+        ((= off #x1C0) (spicnt-read))
+        ((= off #x1C2) (spidata-read))
+        ((or (= off #x186) (= off #x20A) (= off #x306)) 0)
         ((= off #x208) *ime*)
         ((= off #x210) (logand *ie* #xFFFF))
         ((= off #x212) (ash *ie* -16))
@@ -77,14 +94,26 @@
   (progn
     (cond ((= off #x004) (dispstat7-write v mask))
           ((= off #x006) nil)
+          ((and (>= off #xB0) (< off #xE0))
+           (let ((i (ash (- off #xB0) -1)))
+             (setf (aref *dma7-regs* i) (merged (aref *dma7-regs* i)))
+             ;; each channel's control's high half (0BAh, 0C6h, 0D2h, 0DEh): bit 15 starts it
+             (when (and (= (mod i 6) 5) (logbitp 15 (aref *dma7-regs* i)) (once 6))
+               (say 0 "nds: the ARM7 starts a DMA channel (" (hex (+ #x04000000 off) 8)
+                    "), which is not described: nothing is copied"))))
           ((and (>= off #x100) (< off #x110)) (timer-write off (merged (timer-written off))))
           ((= off #x130) nil)
           ((= off #x132) (setq *keycnt7* (merged *keycnt7*)))
           ((= off #x134) (setq *rcnt7* (merged *rcnt7*)))
           ((= off #x136) nil)
+          ;; a byte written to 139h alone does nothing, as [MELONDS]'s ARM7IOWrite8 has it
+          ((= off #x138) (unless (= mask #xFF00) (rtc-write v (if (= mask #xFFFF) 0 1))))
           ((= off #x180) (ipc2-sync-write 1 (merged (ipc2-sync-read 1))))
           ;; the error bit kept is no 1 written: a write to the other byte leaves it
           ((= off #x184) (ipc2-cnt-write 1 (logior (logand (aref *ipc2-cnt* 1) #xBFFF (lognot mask)) (logand v mask))))
+          ((= off #x1C0) (spicnt-write (merged (logand *spicnt* #xCF03))))
+          ((= off #x1C2) (when (/= (logand mask #xFF) 0) (spidata-write (logand v #xFF))))
+          ((or (= off #x186) (= off #x20A) (= off #x306)) nil)
           ((= off #x208) (setq *ime* (logand (merged *ime*) 1)))
           ((= off #x210) (setq *ie* (logior (logand *ie* #xFFFF0000) (merged (logand *ie* #xFFFF)))))
           ((= off #x212) (setq *ie* (logior (logand *ie* #xFFFF) (ash (merged (ash *ie* -16)) 16))))

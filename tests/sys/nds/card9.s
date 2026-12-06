@@ -1,7 +1,8 @@
 @ SPDX-License-Identifier: GPL-3.0-or-later
 @ card9.s - nds_arm7_card's ARM9 program (mkcard.cmake), at 02000000h: our own code, no game content. It turns its IPC
-@ FIFO on, sends 00001234h to the ARM7 (card7.s), takes its answer, says "arm9: ipc AAAAAAAA" on no$gba's debug port
-@ and waits.
+@ FIFO on, sends 00001234h to the ARM7 (card7.s), takes its three words (the answer, the RTC's date, the firmware's
+@ JEDEC ID), says "arm9: ipc AAAAAAAA rtc RRRRRRRR jedec JJJJJJJJ" on no$gba's debug port, sends a last word that
+@ lets the ARM7 turn the power off, and waits.
         .syntax unified
         .arm
         .text
@@ -16,14 +17,34 @@ start:
         mov     lr, pc
         b       recv
         mov     r4, r0                  @ the answer
+        mov     lr, pc
+        b       recv
+        mov     r5, r0                  @ the RTC's date
+        mov     lr, pc
+        b       recv
+        mov     r6, r0                  @ the JEDEC ID
         adr     r1, t_ipc
         mov     lr, pc
         b       say_text
         mov     r0, r4
         mov     lr, pc
         b       say_hex
+        adr     r1, t_rtc
+        mov     lr, pc
+        b       say_text
+        mov     r0, r5
+        mov     lr, pc
+        b       say_hex
+        adr     r1, t_jedec
+        mov     lr, pc
+        b       say_text
+        mov     r0, r6
+        mov     lr, pc
+        b       say_hex
         mov     r0, #10
         strb    r0, [r11]
+        mov     r0, #0xD0
+        str     r0, [r9, #8]            @ the last word: the ARM7 turns the power off
 1:      b       1b
 
 recv:                                   @ the next word of the receive FIFO into r0, waited for
@@ -54,5 +75,7 @@ say_hex:                                @ r0 as 8 hexadecimal digits on the debu
         mov     pc, lr
 
 t_ipc:  .asciz  "arm9: ipc "
+t_rtc:  .asciz  " rtc "
+t_jedec: .asciz " jedec "
         .balign 4
         .ltorg

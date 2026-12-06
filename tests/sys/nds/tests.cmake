@@ -35,8 +35,9 @@ if(XSPE_MACHINE STREQUAL "nds")
     xspe_lower_test(nds_arm7 ${nds_arm7})
 endif()
 # Both CPUs on a card of our own (card.s, card9.s, card7.s; mkcard.cmake: llvm-mc and llvm-objcopy), which has no
-# SDK's module parameters, so its ARM7 program runs: the ARM9 sends a word over the IPC FIFO, the ARM7 says a line on
-# the debug port and answers it plus 1, and the ARM9 says the answer.
+# SDK's module parameters, so its ARM7 program runs: the ARM9 sends a word over the IPC FIFO and the ARM7 answers it
+# plus 1, reads the RTC's date (2026-01-01, a Thursday: --deterministic) and the firmware flash's JEDEC ID over SPI,
+# says a line on the debug port and sends both; the ARM9 says the three words, then the ARM7 turns the power off.
 if(XSPE_MACHINE STREQUAL "nds" AND TARGET ${XSPE_PREFIX})
     find_program(XSPE_LLVM_MC llvm-mc)
     find_program(XSPE_LLVM_OBJCOPY llvm-objcopy)
@@ -48,8 +49,8 @@ if(XSPE_MACHINE STREQUAL "nds" AND TARGET ${XSPE_PREFIX})
             -DSRC=${nds_t} -DOUT=${nds_out} -P ${nds_t}/mkcard.cmake)
         set_tests_properties(nds_card PROPERTIES FIXTURES_SETUP nds_card)
         add_test(NAME nds_arm7_card COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic
-            --frames 10 ${nds_out}/arm7.nds)
+            --frames 60 ${nds_out}/arm7.nds)
         set_tests_properties(nds_arm7_card PROPERTIES FIXTURES_REQUIRED nds_card
-            PASS_REGULAR_EXPRESSION "card: 'XSPEARM7TEST' .*its own ARM7 program.*\nnds: arm7 debug: arm7: done\nnds: debug: arm9: ipc 00001235\n.*run: ARM7 instructions [0-9]+, its registers not described 0,")
+            PASS_REGULAR_EXPRESSION "card: 'XSPEARM7TEST' .*its own ARM7 program.*\nnds: arm7 debug: arm7: done\nnds: debug: arm9: ipc 00001235 rtc 04010126 jedec 00124020\nnds: the ARM7 turned the power off .*run: the program ended\n.*run: ARM7 instructions [0-9]+, its registers not described 0,")
     endif()
 endif()
