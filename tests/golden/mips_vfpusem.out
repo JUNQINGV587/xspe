@@ -33,7 +33,25 @@ mfvc the S prefix                                    000000E4
 vmmul.q I*I: diagonal one                            3F800000
 vmmul.q I*I: off-diagonal zero                       00000000
 vmmul.q under a prefix: refused                      0000006A
-vsin.s: refused, not described yet                   0000006B
+vh2f.s: the low half first, 2.0                      40000000
+vh2f.s: then 1.0                                     3F800000
+vf2h.p back: 3C00_4000h                              3C004000
+vi2uc.q (0, max, 2^30, -1): bytes 00 FF 80 00        0080FF00
+vt5650.q red, green: 07E0_001Fh                      07E0001F
+vt5650.q blue, white: FFFF_F800h                     FFFFF800
+vbfy1.p (1, 2): 1 + 2                                40400000
+vbfy1.p (1, 2): 1 - 2                                BF800000
+vsrt1.q (4 3 2 1) -> (3 4 1 2): lane 0               40400000
+vsrt1.q (4 3 2 1) -> (3 4 1 2): lane 3               40000000
+vfad.q (1 2 3 4): 10                                 41200000
+vavg.q (1 2 3 4): 2.5                                40200000
+vocp.s 0.25: 0.75                                    3F400000
+vcrsp.t x cross y = z: lane 2                        3F800000
+vcrsp.t x cross y = z: lane 0                        00000000
+vqmul.q identity * (1 2 3 4): lane 0                 3F800000
+vqmul.q identity * (1 2 3 4): lane 3                 40800000
+vrcp.s 2: 0.5                                        3F000000
+vlgb.s: refused, not described yet                   0000006B
 mfc2 (no VFPU instruction): refused                  00000069
 PASS (0 wrong)
 [exit 0]

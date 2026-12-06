@@ -9,8 +9,8 @@ The facts below are from general knowledge and are not checked against a source 
 becomes a cited entry in `docs/refs.md` when the area that uses it is written (`CLAUDE.md`).
 "To check" marks the ones most in doubt.
 
-CPU status: the Allegrex is a model of `src/isa/mips` (`allegrex`); its VFPU is in part (its functions,
-random generator, colour conversions and matrix prefixes are refused by name).
+CPU status: the Allegrex is a model of `src/isa/mips` (`allegrex`); its VFPU is in part (vlgb, vwbn,
+vsbn, vsbz and the matrix instructions under a prefix are refused by name).
 
 ## The hardware
 

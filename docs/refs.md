@@ -326,7 +326,19 @@ they belong to.
   (the Allegrex's own instructions; the results a manual leaves undefined, measured on the console with
   the hardware tests it names: DIVU by zero, INS with msb below lsb, the FPU's conversions, its NaN,
   FCR0, CTC1's bits, the FPE's trap), `Core/MIPS/MIPS.h` (FCR31, the thread's 00000E00h), and
-  `Common/Math/math_util.h` (the saturated conversion). Nothing translated.
+  `Common/Math/math_util.h` (the saturated conversion), `Core/MIPS/InterpreterVFPU.cpp` and
+  `Core/MIPS/MIPSVFPUUtils.cpp` (the VFPU: its prefixes and each instruction's quirks, the measured
+  arithmetic, VDOT's sum, the random generator, the functions' interpolator). Nothing translated. The
+  functions' coefficients (`src/isa/mips/gen/vfputab.lisp`, tools/vfpugen) are MIPSVFPUUtils.cpp's arrays
+  at that commit, pinned in `cpmfile.json` as `ppsspp-vfpu-utils`: PPSSPP fitted them to fp64's
+  hardware-derived tables (https://github.com/hrydgard/ppsspp/issues/16946), and they reproduce them bit
+  for bit.
+- **[PSPAUTOTESTS]** pspautotests, https://github.com/hrydgard/pspautotests at commit
+  `e614d1e058b931a2a728923e71456ddf37449516`, no licence stated, read for facts: the outputs a PSP printed
+  for its test programs, `tests/cpu/vfpu/exact.expected` (the VFPU functions on 368 inputs) and
+  `vrnd.expected` (the random generator from six seeds), the expected values of the tests `mips_vfpufn` and
+  `mips_vfpurnd`. The two files stay outside the tree: pinned in `cpmfile.json` (`pspautotests-vfpu-exact`,
+  `pspautotests-vfpu-vrnd`), fetched with `-DXSPE_PSPAUTOTESTS=ON` and read by `tests/isa/mips/pspauto.c`.
 - **[MIPSIV]** C. Price. *MIPS IV Instruction Set*, revision 3.2, MIPS
   Technologies, September 1995. The instruction descriptions (operation
   pseudo-code) of MIPS I-IV for 32- and 64-bit processors: the semantics in

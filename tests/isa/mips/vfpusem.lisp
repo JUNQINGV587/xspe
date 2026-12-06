@@ -102,9 +102,52 @@
     (vf-run cpu 'vmmul.q :vd 12 :vs 4 :vt 4)
     (vf-want "vmmul.q under a prefix: refused" (mips-why cpu) +alx-why-vfpu-pfx+)
     (setf (aref (mips-vfc cpu) 0) #xE4)
+    ;; ---- half floats, packed integers, colours (results in matrices 6 and 7)
+    (sets 40 #x3C004000)                                        ; the halves 2.0 (low) and 1.0 (high)
+    (vf-run cpu 'vh2f.s :vd 24 :vs 40)                          ; a pair: C600 = singles 24 56
+    (vf-want "vh2f.s: the low half first, 2.0" (s 24) #x40000000)
+    (vf-want "vh2f.s: then 1.0" (s 56) #x3F800000)
+    (vf-run cpu 'vf2h.p :vd 25 :vs 24)
+    (vf-want "vf2h.p back: 3C00_4000h" (s 25) #x3C004000)
+    (sets 26 0) (sets 58 #x7FFFFFFF) (sets 90 #x40000000) (sets 122 #xFFFFFFFF) ; C620 = 0, max, 2^30, -1
+    (vf-run cpu 'vi2uc.q :vd 27 :vs 26)
+    (vf-want "vi2uc.q (0, max, 2^30, -1): bytes 00 FF 80 00" (s 27) #x0080FF00)
+    (sets 26 #xFF0000FF) (sets 58 #xFF00FF00) (sets 90 #xFFFF0000) (sets 122 #xFFFFFFFF) ; red green blue white
+    (vf-run cpu 'vt5650.q :vd 28 :vs 26)                        ; a pair: C700 = singles 28 60
+    (vf-want "vt5650.q red, green: 07E0_001Fh" (s 28) #x07E0001F)
+    (vf-want "vt5650.q blue, white: FFFF_F800h" (s 60) #xFFFFF800)
+    ;; ---- butterflies, sorts, sums
+    (sets 29 #x3F800000) (sets 61 #x40000000)                   ; C710 = 1, 2
+    (vf-run cpu 'vbfy1.p :vd 30 :vs 29)
+    (vf-want "vbfy1.p (1, 2): 1 + 2" (s 30) #x40400000)
+    (vf-want "vbfy1.p (1, 2): 1 - 2" (s 62) #xBF800000)
+    (sets 31 #x40800000) (sets 63 #x40400000) (sets 95 #x40000000) (sets 127 #x3F800000) ; C730 = 4 3 2 1
+    (vf-run cpu 'vsrt1.q :vd 30 :vs 31)
+    (vf-want "vsrt1.q (4 3 2 1) -> (3 4 1 2): lane 0" (s 30) #x40400000)
+    (vf-want "vsrt1.q (4 3 2 1) -> (3 4 1 2): lane 3" (s 126) #x40000000)
+    (vf-run cpu 'vfad.q :vd 1 :vs 0)
+    (vf-want "vfad.q (1 2 3 4): 10" (s 1) #x41200000)
+    (vf-run cpu 'vavg.q :vd 1 :vs 0)
+    (vf-want "vavg.q (1 2 3 4): 2.5" (s 1) #x40200000)
+    (sets 2 #x3E800000)
+    (vf-run cpu 'vocp.s :vd 2 :vs 2)
+    (vf-want "vocp.s 0.25: 0.75" (s 2) #x3F400000)
+    ;; ---- the cross and quaternion products
+    (sets 3 #x3F800000) (sets 35 0) (sets 67 0)                 ; C030 = x
+    (sets 7 0) (sets 39 #x3F800000) (sets 71 0)                 ; C130 = y
+    (vf-run cpu 'vcrsp.t :vd 11 :vs 3 :vt 7)                    ; C230
+    (vf-want "vcrsp.t x cross y = z: lane 2" (s 75) #x3F800000)
+    (vf-want "vcrsp.t x cross y = z: lane 0" (s 11) 0)
+    (sets 3 0) (sets 35 0) (sets 67 0) (sets 99 #x3F800000)     ; C030 = the identity quaternion
+    (vf-run cpu 'vqmul.q :vd 7 :vs 3 :vt 0)
+    (vf-want "vqmul.q identity * (1 2 3 4): lane 0" (s 7) #x3F800000)
+    (vf-want "vqmul.q identity * (1 2 3 4): lane 3" (s 103) #x40800000)
+    ;; ---- the functions (their console values: vfpufn.lisp) and the generator (vfpurnd.lisp)
+    (sets 4 #x40000000)
+    (vf-run cpu 'vrcp.s :vd 5 :vs 4) (vf-want "vrcp.s 2: 0.5" (s 5) #x3F000000)
     ;; ---- not described yet
-    (vf-run cpu 'vsin.s :vd 1 :vs 2)
-    (vf-want "vsin.s: refused, not described yet" (mips-why cpu) +alx-why-vfpu-todo+)
+    (vf-run cpu 'vlgb.s :vd 1 :vs 2)
+    (vf-want "vlgb.s: refused, not described yet" (mips-why cpu) +alx-why-vfpu-todo+)
     (vf-run cpu 'mfc2 :rt 1 :rd 0)
     (vf-want "mfc2 (no VFPU instruction): refused" (mips-why cpu) +alx-why-vfpu+)))
 

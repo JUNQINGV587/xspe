@@ -21,6 +21,13 @@ if(XSPE_REGEN AND TARGET mipsgen)
             -DOPC=${XSPE_MIPS_OPC} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/mipsgen
             -DREF=${PROJECT_SOURCE_DIR}/src/isa/mips/gen/opcodes.lisp -P ${mips_t}/regen.cmake)
 endif()
+# the committed gen/vfputab.lisp against a fresh run of vfpugen
+if(XSPE_REGEN AND TARGET vfpugen)
+    add_test(NAME mips_vfpu_regen
+        COMMAND ${CMAKE_COMMAND} -DVFPUGEN=$<TARGET_FILE:vfpugen> -DVERSION=${XSPE_PPSSPP_VFPU_VERSION}
+            -DIN=${XSPE_PPSSPP_VFPU_UTILS} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/vfpugen
+            -DREF=${PROJECT_SOURCE_DIR}/src/isa/mips/gen/vfputab.lisp -P ${mips_t}/vfpuregen.cmake)
+endif()
 
 # the R3000A (the PS1's CPU): MIPS I complete, against LLVM and the manuals
 xspe_eval_test(mips_enc1 ${XSPE_CORE} ${XSPE_MIPS} ${mips_t}/enc1.lisp)
@@ -142,6 +149,21 @@ xspe_eval_test(mips_vrgaph ${mips_vrhle} ${mips_t}/vrgaph.lisp)
 xspe_mips_files(mips_alx allegrex OFF)
 xspe_eval_test(mips_alxsem ${XSPE_CORE} ${mips_alx} ${mips_t}/alxsem.lisp)
 xspe_eval_test(mips_vfpusem ${XSPE_CORE} ${mips_alx} ${mips_t}/vfpusem.lisp)
+# the functions and the generator against what a PSP printed (pspautotests' outputs, fetched at the pin
+# with XSPE_PSPAUTOTESTS=ON, or a folder holding them; each file's SHA-512 is checked)
+include(${PROJECT_SOURCE_DIR}/tests/input.cmake)
+xspe_test_input(XSPE_PSPAUTOTESTS_DIR PATH "a folder with pspautotests' exact.expected and vrnd.expected (XSPE_PSPAUTOTESTS=ON fetches them)"
+    mips_vfpufn mips_vfpurnd)
+if(XSPE_PSPAUTOTESTS_DIR_GIVEN)
+    set(cases ${CMAKE_CURRENT_BINARY_DIR}/mips/pspauto.lisp)
+    add_test(NAME mips_pspauto_cases
+        COMMAND ${CMAKE_COMMAND} -DCC=${CMAKE_C_COMPILER} -DSRC=${mips_t}/pspauto.c -DDIR=${XSPE_PSPAUTOTESTS_DIR}
+            -DJSON=${PROJECT_SOURCE_DIR}/cpmfile.json -DOUT=${cases} -P ${mips_t}/pspauto.cmake)
+    set_tests_properties(mips_pspauto_cases PROPERTIES FIXTURES_SETUP mips_pspauto)
+    xspe_eval_test(mips_vfpufn ${XSPE_CORE} ${mips_alx} ${cases} ${mips_t}/vfpufn.lisp)
+    xspe_eval_test(mips_vfpurnd ${XSPE_CORE} ${mips_alx} ${cases} ${mips_t}/vfpurnd.lisp)
+    set_tests_properties(mips_vfpufn mips_vfpurnd PROPERTIES FIXTURES_REQUIRED mips_pspauto)
+endif()
 xspe_eval_test(mips_alxenc ${XSPE_CORE} ${mips_alx} ${mips_t}/enc.lisp)
 xspe_eval_test(mips_alxprog ${XSPE_CORE} ${mips_alx} ${mips_t}/alxprog.lisp ${mips_t}/run.lisp)
 xspe_lower_test(mips_alx ${XSPE_CORE} ${mips_alx} ${mips_t}/alxprog.lisp)

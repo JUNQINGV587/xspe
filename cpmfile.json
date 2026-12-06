@@ -193,5 +193,23 @@
         "package": "BinutilsAllegrexVfpu",
         "url": "https://raw.githubusercontent.com/pspdev/binutils-gdb/a8b53fe2b5825fa86337623c743d21a19aeb0daf/include/opcode/vfpu.h",
         "version": "a8b53fe2b5825fa86337623c743d21a19aeb0daf"
+    },
+    "ppsspp-vfpu-utils": {
+        "hash": "7db5c7337149129bd0df18d33a574b7c8b4d4d182a5eedae98423b01ef02d7a89e2442331cc2401bd634a82a935314b2fbbff8d125cd6264de6d31efa9a2d803",
+        "package": "PpssppVfpuUtils",
+        "url": "https://raw.githubusercontent.com/hrydgard/ppsspp/cac5340fd5f1d83e157105653aeb2af7469fb6d6/Core/MIPS/MIPSVFPUUtils.cpp",
+        "version": "cac5340fd5f1d83e157105653aeb2af7469fb6d6"
+    },
+    "pspautotests-vfpu-exact": {
+        "hash": "2f467f43360698b41f4a3ee0cf0798c38180edcf84e70f0220fa03954650922a053e0d829978bd8dade825495873263b97d4c958507a5b8e8548ab232978ddcb",
+        "package": "PspautotestsVfpuExact",
+        "url": "https://raw.githubusercontent.com/hrydgard/pspautotests/e614d1e058b931a2a728923e71456ddf37449516/tests/cpu/vfpu/exact.expected",
+        "version": "e614d1e058b931a2a728923e71456ddf37449516"
+    },
+    "pspautotests-vfpu-vrnd": {
+        "hash": "d77c46edfb497bea302918446e3e1b4cbe2672ac6c82d287ff193a7b936ed327d19951d1fbf0282e2c7a97d32fb773a46f8a0bba2af75b68a7580b74ef96d138",
+        "package": "PspautotestsVfpuVrnd",
+        "url": "https://raw.githubusercontent.com/hrydgard/pspautotests/e614d1e058b931a2a728923e71456ddf37449516/tests/cpu/vfpu/vrnd.expected",
+        "version": "e614d1e058b931a2a728923e71456ddf37449516"
     }
 }

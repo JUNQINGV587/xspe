@@ -584,11 +584,453 @@
 (define-vfpu-tfm vhtfm 3 2 t)
 (define-vfpu-tfm vhtfm 4 3 t)
 
+;;; ---- the random generator (control registers 8 to 15) ----------------------------------
+
+;; one step of the generator: five words kept across RCX0..7 (A and B and C and D their low and high
+;; halves, E a nibble of each), A an LCG, B a xorshift, C and D a Pell-like sequence carrying into E;
+;; the result A + B + D [PPSSPP] vrnd_generate ("matches the available test data"; how E is set is
+;; PPSSPP's own guess there)
+(defun vfpu-rnd (cpu)
+  (declare (type mips cpu))
+  (let* ((r (mips-vfc cpu))
+         (a (logior (ldb (byte 16 0) (aref r 8)) (ash (ldb (byte 16 0) (aref r 12)) 16)))
+         (b (logior (ldb (byte 16 0) (aref r 9)) (ash (ldb (byte 16 0) (aref r 13)) 16)))
+         (c (logior (ldb (byte 16 0) (aref r 10)) (ash (ldb (byte 16 0) (aref r 14)) 16)))
+         (d (logior (ldb (byte 16 0) (aref r 11)) (ash (ldb (byte 16 0) (aref r 15)) 16)))
+         (e (logior (ldb (byte 4 16) (aref r 8)) (ash (ldb (byte 4 16) (aref r 9)) 4)
+                    (ash (ldb (byte 4 16) (aref r 10)) 8) (ash (ldb (byte 4 16) (aref r 11)) 12)
+                    (ash (ldb (byte 4 16) (aref r 12)) 16) (ash (ldb (byte 4 16) (aref r 13)) 20)
+                    (ash (ldb (byte 4 16) (aref r 14)) 24) (ash (ldb (byte 4 16) (aref r 15)) 28))))
+    (setq a (wrap 32 (+ (* 69069 a) 1)))
+    (setq b (logxor b (wrap 32 (ash b 13))))
+    (setq b (logxor b (ash b -17)))
+    (setq b (logxor b (wrap 32 (ash b 5))))
+    (let ((tt (wrap 32 (+ (* 2 d) c e))) (e2 (ash (+ c (ash d -1) e) -32)))
+      (setq c d d tt e e2))
+    (dotimes (i 4)
+      (setf (aref r (+ 8 i)) (logior #x3F800000 (ash (ldb (byte 4 (* 4 i)) e) 16)
+                                     (ldb (byte 16 0) (case i (0 a) (1 b) (2 c) (t d)))))
+      (setf (aref r (+ 12 i)) (logior #x3F800000 (ash (ldb (byte 4 (+ 16 (* 4 i))) e) 16)
+                                      (ldb (byte 16 16) (case i (0 a) (1 b) (2 c) (t d))))))
+    (wrap 32 (+ a b d))))
+
+;; VRNDS: the generator seeded from the single vs (through the S prefix): RCX i the seed's low (i < 4)
+;; or high half with nibble i of the seed at bit 16 [PPSSPP] vrnd_init
+(defmips vrnds.s (:only :allegrex) (:asm "vrnds.s" vs) (:doc "Vector Random Seed")
+  (let ((seed (vfpu-src cpu (vfc 0) vs 1 0)))
+    (dotimes (i 8)
+      (setf (vfc (+ 8 i)) (logior #x3F800000 (ldb (byte 16 (* 16 (floor i 4))) seed)
+                                  (ash (ldb (byte 4 (* 4 i)) seed) 16))))
+    (vfpu-eat cpu)))
+;; VRNDI VRNDF1 VRNDF2: a value per lane from the last lane to the first: the word, a single in [1, 2),
+;; one in [2, 4); the D prefix's lane 0 acts on the last lane alone [PPSSPP] Int_VrndX
+(defmacro vfpu-rndx (n top)
+  (let ((vars (loop for k below n collect (gensym "R"))))
+    `(let* (,@(loop for v in (reverse vars)
+                    collect `(,v ,(if top `(logior ,top (logand (vfpu-rnd cpu) #x7FFFFF)) '(vfpu-rnd cpu)))))
+       ,@(loop for v in (butlast vars) for k from 0 collect `(setf (vfr (vfpu-lane vd ,n ,k)) ,v))
+       (vfpu-dst-last cpu vd ,n ,(car (last vars)))
+       (vfpu-eat cpu))))
+(defvfpu vrndi (:s :p :t :q) (vd) "Vector Random Integer" (vfpu-rndx %n nil))
+(defvfpu vrndf1 (:s :p :t :q) (vd) "Vector Random Float in [1, 2)" (vfpu-rndx %n #x3F800000))
+(defvfpu vrndf2 (:s :p :t :q) (vd) "Vector Random Float in [2, 4)" (vfpu-rndx %n #x40000000))
+
+;;; ---- half floats and packed integers ---------------------------------------------------
+
+;; a single as a half: the significand truncated, below 2^-14 a zero, from 65536 an infinity, an infinity
+;; or NaN keeping its low ten significand bits [PPSSPP] vfpu_f2h (cpu/vfpu/specials)
+(defun vfpu-f2h (f)
+  (declare (type (unsigned-byte 32) f))
+  (let ((s (ash (ldb (byte 1 31) f) 15)) (e (ldb (byte 8 23) f)) (m (ldb (byte 23 0) f)))
+    (cond ((= e 255) (logior s #x7C00 (ldb (byte 10 0) m)))
+          ((< e 113) s)
+          ((>= e 143) (logior s #x7C00))
+          (t (logior s (ash (- e 112) 10) (ash m -13))))))
+;; lane I of vs through the S prefix as four lanes, a swizzle past the vector a plain zero
+(defmacro vfpu-src4 (n i) `(if (vfpu-past (vfc 0) ,n ,i) 0 (vfpu-src cpu (vfc 0) vs ,n ,i)))
+;; (vfpu-out M (V...)): write the M-lane result V... to vd through the D prefix
+(defmacro vfpu-out (m &rest vals)
+  (let ((vars (loop for v in vals collect (gensym "O"))))
+    `(let (,@(loop for v in vars for x in vals collect `(,v ,x)))
+       ,@(loop for v in vars for k from 0 collect `(vfpu-dst cpu vd ,m ,k ,v))
+       (vfpu-eat cpu))))
+;; VF2H: pairs of lanes packed as halves, the low half the first (.s and .p a single, .t and .q a pair);
+;; VH2F: the halves of the first word (.s) or two words (the other sizes) as singles [PPSSPP] Int_Vf2h,
+;; Int_Vh2f
+(defmacro vfpu-pack2 (n a b) `(logior (vfpu-f2h (vfpu-src4 ,n ,a)) (ash (vfpu-f2h (vfpu-src4 ,n ,b)) 16)))
+(defvfpu vf2h (:s :p) (vd vs) "Vector Float to Half" (vfpu-out 1 (vfpu-pack2 %n 0 1)))
+(defvfpu vf2h (:t :q) (vd vs) "Vector Float to Half" (vfpu-out 2 (vfpu-pack2 %n 0 1) (vfpu-pack2 %n 2 3)))
+(defvfpu vh2f (:s) (vd vs) "Vector Half to Float"
+  (let ((w (vfpu-src cpu (vfc 0) vs 1 0)))
+    (vfpu-out 2 (vfpu-h2f (ldb (byte 16 0) w)) (vfpu-h2f (ldb (byte 16 16) w)))))
+(defvfpu vh2f (:p :t :q) (vd vs) "Vector Half to Float"
+  (let ((w0 (vfpu-src cpu (vfc 0) vs %n 0)) (w1 (vfpu-src cpu (vfc 0) vs %n 1)))
+    (vfpu-out 4 (vfpu-h2f (ldb (byte 16 0) w0)) (vfpu-h2f (ldb (byte 16 16) w0))
+              (vfpu-h2f (ldb (byte 16 0) w1)) (vfpu-h2f (ldb (byte 16 16) w1)))))
+;; VUC2I: the four unsigned bytes of the first lane as words, each byte repeated and halved (FFh ->
+;; 7FFFFFFFh); VC2I: the four signed bytes as the words' top bytes; VUS2I and VS2I: the halves of one
+;; lane (.s) or two (the others) as words, unsigned shifted to bit 15, signed to bit 16 [PPSSPP] Int_Vx2i
+(defmacro vfpu-ucb (w k) `(ash (* (ldb (byte 8 (* 8 ,k)) ,w) #x01010101) -1))
+;; binutils' name for VUC2I is vuc2ifs
+(defvfpu vuc2ifs (:s) (vd vs) "Vector Unsigned Char to Integer"
+  (let ((w (vfpu-src cpu (vfc 0) vs 1 0)))
+    (vfpu-out 4 (vfpu-ucb w 0) (vfpu-ucb w 1) (vfpu-ucb w 2) (vfpu-ucb w 3))))
+(defvfpu vc2i (:s) (vd vs) "Vector Char to Integer"
+  (let ((w (vfpu-src cpu (vfc 0) vs 1 0)))
+    (vfpu-out 4 (ash (ldb (byte 8 0) w) 24) (ash (ldb (byte 8 8) w) 24) (ash (ldb (byte 8 16) w) 24)
+              (logand w #xFF000000))))
+(defvfpu vus2i (:s) (vd vs) "Vector Unsigned Short to Integer"
+  (let ((w (vfpu-src cpu (vfc 0) vs 1 0)))
+    (vfpu-out 2 (ash (ldb (byte 16 0) w) 15) (ash (ldb (byte 16 16) w) 15))))
+(defvfpu vus2i (:p :t :q) (vd vs) "Vector Unsigned Short to Integer"
+  (let ((w0 (vfpu-src cpu (vfc 0) vs %n 0)) (w1 (vfpu-src cpu (vfc 0) vs %n 1)))
+    (vfpu-out 4 (ash (ldb (byte 16 0) w0) 15) (ash (ldb (byte 16 16) w0) 15)
+              (ash (ldb (byte 16 0) w1) 15) (ash (ldb (byte 16 16) w1) 15))))
+(defvfpu vs2i (:s) (vd vs) "Vector Short to Integer"
+  (let ((w (vfpu-src cpu (vfc 0) vs 1 0)))
+    (vfpu-out 2 (ash (ldb (byte 16 0) w) 16) (logand w #xFFFF0000))))
+(defvfpu vs2i (:p :t :q) (vd vs) "Vector Short to Integer"
+  (let ((w0 (vfpu-src cpu (vfc 0) vs %n 0)) (w1 (vfpu-src cpu (vfc 0) vs %n 1)))
+    (vfpu-out 4 (ash (ldb (byte 16 0) w0) 16) (logand w0 #xFFFF0000)
+              (ash (ldb (byte 16 0) w1) 16) (logand w1 #xFFFF0000))))
+;; VI2UC: four lanes' bits 30..23 (a negative word 0) packed as bytes; VI2C: their top bytes; VI2US and
+;; VI2S: pairs of lanes' bits 30..15 (negative 0) or top halves packed as halves (.p a single, .t and .q a
+;; pair); the lanes through the S prefix as four [PPSSPP] Int_Vi2x
+(defmacro vfpu-pos (x) `(let ((v ,x)) (if (logbitp 31 v) 0 v)))
+(defmacro vfpu-uc (i) `(ash (ldb (byte 8 23) (vfpu-pos (vfpu-src4 4 ,i))) ,(* 8 i)))
+(defmacro vfpu-c (i) `(ash (ldb (byte 8 24) (vfpu-src4 4 ,i)) ,(* 8 i)))
+(defvfpu vi2uc (:q) (vd vs) "Vector Integer to Unsigned Char"
+  (vfpu-out 1 (logior (vfpu-uc 0) (vfpu-uc 1) (vfpu-uc 2) (vfpu-uc 3))))
+(defvfpu vi2c (:q) (vd vs) "Vector Integer to Char"
+  (vfpu-out 1 (logior (vfpu-c 0) (vfpu-c 1) (vfpu-c 2) (vfpu-c 3))))
+(defmacro vfpu-i2us (n a b) `(logior (ldb (byte 16 15) (vfpu-pos (vfpu-src4 ,n ,a))) (ash (ldb (byte 16 15) (vfpu-pos (vfpu-src4 ,n ,b))) 16)))
+(defmacro vfpu-i2s (n a b) `(logior (ldb (byte 16 16) (vfpu-src4 ,n ,a)) (ash (ldb (byte 16 16) (vfpu-src4 ,n ,b)) 16)))
+(defvfpu vi2us (:p) (vd vs) "Vector Integer to Unsigned Short" (vfpu-out 1 (vfpu-i2us %n 0 1)))
+(defvfpu vi2us (:t :q) (vd vs) "Vector Integer to Unsigned Short" (vfpu-out 2 (vfpu-i2us %n 0 1) (vfpu-i2us %n 2 3)))
+(defvfpu vi2s (:p) (vd vs) "Vector Integer to Short" (vfpu-out 1 (vfpu-i2s %n 0 1)))
+(defvfpu vi2s (:t :q) (vd vs) "Vector Integer to Short" (vfpu-out 2 (vfpu-i2s %n 0 1) (vfpu-i2s %n 2 3)))
+;; VT4444 VT5551 VT5650: four ABGR8888 lanes as 16-bit colours, two to a word, low first [PPSSPP]
+;; Int_ColorConv; a swizzle past the vector is a zero here *(the console reuses a previous colour,
+;; PPSSPP notes, unmeasured)*
+(defmacro vfpu-col (kind w)
+  `(let ((c ,w))
+     ,(ecase kind
+        (:4444 '(logior (ash (ldb (byte 4 28) c) 12) (ash (ldb (byte 4 20) c) 8) (ash (ldb (byte 4 12) c) 4) (ldb (byte 4 4) c)))
+        (:5551 '(logior (ash (ldb (byte 1 31) c) 15) (ash (ldb (byte 5 19) c) 10) (ash (ldb (byte 5 11) c) 5) (ldb (byte 5 3) c)))
+        (:5650 '(logior (ash (ldb (byte 5 19) c) 11) (ash (ldb (byte 6 10) c) 5) (ldb (byte 5 3) c))))))
+(defmacro vfpu-colq (kind)
+  `(vfpu-out 2 (logior (vfpu-col ,kind (vfpu-src4 4 0)) (ash (vfpu-col ,kind (vfpu-src4 4 1)) 16))
+             (logior (vfpu-col ,kind (vfpu-src4 4 2)) (ash (vfpu-col ,kind (vfpu-src4 4 3)) 16))))
+(defvfpu vt4444 (:q) (vd vs) "Vector Convert to 4444" (vfpu-colq :4444))
+(defvfpu vt5551 (:q) (vd vs) "Vector Convert to 5551" (vfpu-colq :5551))
+(defvfpu vt5650 (:q) (vd vs) "Vector Convert to 5650" (vfpu-colq :5650))
+
+;;; ---- the instructions that rewrite their prefixes ([PPSSPP] VFPURewritePrefix: some fields of the
+;;; S or T prefix forced, the others kept; both operands then read vs, or vs and vt) -------------
+
+;; PFX with the bits of REMOVE cleared and those of ADD set
+(defmacro vfpu-rw (pfx remove add) `(logior (logand ,pfx ,(logand (lognot remove) #xFFFFFFFF)) ,add))
+;; a swizzle field of lanes A B C D, and the negations of lanes A B C D
+(defun vfpu-swz (a b c d) (logior a (ash b 2) (ash c 4) (ash d 6)))
+(defun vfpu-neg (a b c d) (ash (logior a (ash b 1) (ash c 2) (ash d 3)) 16))
+
+;; VOCP: 1 - x (the S prefix's negations forced, T the constant one, its abs giving 1/3); a NaN its
+;; magnitude [PPSSPP] Int_Vocp
+(defvfpu vocp (:s :p :t :q) (vd vs) "Vector One's Complement"
+  (let ((sp (logior (vfc 0) #xF0000)) (tp (vfpu-rw (vfc 1) #xFF #xF055)))
+    (vfpu-lanes %n (i) (if (vfpu-past (vfc 0) %n i)
+                           0
+                           (let ((s (vfpu-src cpu sp vs %n i)))
+                             (if (fnan-p :f32 s) (logand s #x7FFFFFFF)
+                                 (vfpu-ieee fadd (vfpu-src cpu tp vs %n i) s)))))))
+;; VSOCP: each lane x as the pair 1 - x, x, saturated to [0, 1] (twice the lanes: .s a pair, .p a quad);
+;; the D prefix's mask only [PPSSPP] Int_Vsocp
+(defmacro vfpu-socp (n m)
+  `(let ((sp (vfpu-rw (vfc 0) #xF00FF (logior (vfpu-swz 0 0 1 1) (vfpu-neg 1 0 1 0))))
+         (tp (vfpu-rw (vfc 1) #xFF (logior #xF000 (vfpu-swz 1 0 1 0)))))
+     (setf (vfc 2) (logand (vfc 2) #xF00))
+     (vfpu-out ,m ,@(loop for i below m collect
+                          `(vfpu-sat 1 0 (vfpu-ieee fadd (vfpu-src cpu tp vs ,n ,i) (vfpu-src cpu sp vs ,n ,i)))))))
+(defvfpu vsocp (:s) (vd vs) "Vector Saturated One's Complement Pair" (vfpu-socp 1 2))
+(defvfpu vsocp (:p) (vd vs) "Vector Saturated One's Complement Pair" (vfpu-socp 2 4))
+;; VBFY1 (x+y, x-y, z+w, z-w) and VBFY2 (x+z, y+w, x-z, y-w): S's negations and T's swizzle forced
+;; [PPSSPP] Int_Vbfy
+(defmacro vfpu-bfy (n neg swz)
+  `(let ((sp (logior (vfc 0) ,neg)) (tp (vfpu-rw (vfc 1) #xFF ,swz)))
+     (vfpu-lanes ,n (i) (vfpu-ieee fadd (vfpu-src cpu sp vs ,n i) (vfpu-src cpu tp vs ,n i)))))
+(defvfpu vbfy1 (:p :q) (vd vs) "Vector Butterfly 1" (vfpu-bfy %n #xA0000 #xB1))
+(defvfpu vbfy2 (:q) (vd vs) "Vector Butterfly 2" (vfpu-bfy %n #xC0000 #x4E))
+;; VSRT1..4: a step of a sort, lanes against T's forced swizzle (yxwz or wzyx) of vs, VMIN/VMAX's order
+;; and ties [PPSSPP] Int_Vsrt1..4
+(defmacro vfpu-mn (a b) `(let ((x ,a) (y ,b)) (if (< (vfpu-key x) (vfpu-key y)) x y)))
+(defmacro vfpu-mx (a b) `(let ((x ,a) (y ,b)) (if (> (vfpu-key x) (vfpu-key y)) x y)))
+(defmacro vfpu-srt (swz ops)
+  `(let ((sp (vfc 0)) (tp (vfpu-rw (vfc 1) #xFF ,swz)))
+     (vfpu-out 4 ,@(loop for op in ops for i from 0
+                         collect (if (eq op :min)
+                                     `(vfpu-mn (vfpu-src cpu tp vs 4 ,i) (vfpu-src cpu sp vs 4 ,i))
+                                     `(vfpu-mx (vfpu-src cpu sp vs 4 ,i) (vfpu-src cpu tp vs 4 ,i)))))))
+(defvfpu vsrt1 (:q) (vd vs) "Vector Sort 1" (vfpu-srt #xB1 (:min :max :min :max)))
+(defvfpu vsrt2 (:q) (vd vs) "Vector Sort 2" (vfpu-srt #x1B (:min :min :max :max)))
+(defvfpu vsrt3 (:q) (vd vs) "Vector Sort 3" (vfpu-srt #xB1 (:max :min :max :min)))
+(defvfpu vsrt4 (:q) (vd vs) "Vector Sort 4" (vfpu-srt #x1B (:max :max :min :min)))
+;; VCRS.T: (y1 z2, z1 x2, x1 y2), half a cross product, the swizzles forced [PPSSPP] Int_Vcrs
+(defvfpu vcrs (:t) (vd vs vt) "Vector Cross Product, half"
+  (let ((sp (vfpu-rw (vfc 0) #x3F 9)) (tp (vfpu-rw (vfc 1) #x3F #x12)))
+    (vfpu-lanes 3 (i) (vfpu-ieee fmul (vfpu-src cpu sp vs 3 i) (vfpu-src cpu tp vt 3 i)))))
+;; VDET.P: x1 y2 - y1 x2, VDOT's sum [PPSSPP] Int_Vdet
+(defvfpu vdet (:p) (vd vs vt) "Vector Determinant"
+  (let ((sp (vfc 0)) (tp (vfpu-rw (vfc 1) #x0F 1)))
+    (vfpu-single-out (vfpu-dot (vfpu-src cpu sp vs 2 0) (logxor (vfpu-src cpu sp vs 2 1) #x80000000)
+                               (vfpu-src cpu sp vs 2 2) (vfpu-src cpu sp vs 2 3)
+                               (vfpu-src cpu tp vt 2 0) (vfpu-src cpu tp vt 2 1)
+                               (vfpu-src cpu tp vt 2 2) (vfpu-src cpu tp vt 2 3)))))
+;; VFAD: the sum of the lanes (a dot product with ones); VAVG: their mean (with 1/2, 1/3, 1/4) [PPSSPP]
+;; Int_Vfad, Int_Vavg
+(defmacro vfpu-sum (n tp)
+  `(let ((sp (vfc 0)) (tp ,tp))
+     (vfpu-single-out (vfpu-dot (vfpu-src cpu sp vs ,n 0) (vfpu-src cpu sp vs ,n 1)
+                                (vfpu-src cpu sp vs ,n 2) (vfpu-src cpu sp vs ,n 3)
+                                (vfpu-src cpu tp vs 4 0) (vfpu-src cpu tp vs 4 1)
+                                (vfpu-src cpu tp vs 4 2) (vfpu-src cpu tp vs 4 3)))))
+(defvfpu vfad (:p :t :q) (vd vs) "Vector Funnel Add" (vfpu-sum %n (vfpu-rw (vfc 1) #xFF #xF055)))
+(defvfpu vavg (:p :t :q) (vd vs) "Vector Average"
+  (vfpu-sum %n (vfpu-rw (vfc 1) #xFFF (case %n (2 #xF0FF) (3 #xFF55) (t #xFFAA)))))
+
+;; VCRSP.T (the cross product) and VQMUL.Q (the quaternion product): VDOT's sums of vs and vt's lanes
+;; rearranged, the prefixes on the last lane's alone (T's swizzle and negations forced), the D prefix's
+;; lane 0 on the last lane [PPSSPP] Int_CrossQuat (cpu/vfpu/nan_gen)
+(defmacro vfpu-raw (reg n k) (if (< k n) `(vfr (vfpu-lane ,reg ,n ,k)) 0))
+(defmacro vfpu-rneg (x) `(logxor ,x #x80000000))
+(defmacro vfpu-sdot (n a b c d)
+  `(vfpu-dot (vfpu-raw vs ,n 0) (vfpu-raw vs ,n 1) (vfpu-raw vs ,n 2) (vfpu-raw vs ,n 3) ,a ,b ,c ,d))
+(defmacro vfpu-plast (n tadd)
+  `(let ((sp (vfc 0)) (tp (vfpu-rw (vfc 1) #xF00FF ,tadd)))
+     (vfpu-dot (vfpu-src cpu sp vs ,n 0) (vfpu-src cpu sp vs ,n 1) (vfpu-src cpu sp vs ,n 2) (vfpu-src cpu sp vs ,n 3)
+               (vfpu-src cpu tp vt ,n 0) (vfpu-src cpu tp vt ,n 1) (vfpu-src cpu tp vt ,n 2) (vfpu-src cpu tp vt ,n 3))))
+(defvfpu vcrsp (:t) (vd vs vt) "Vector Cross Product"
+  (let ((d0 (vfpu-sdot 3 0 (vfpu-raw vt 3 2) (vfpu-rneg (vfpu-raw vt 3 1)) 0))
+        (d1 (vfpu-sdot 3 (vfpu-rneg (vfpu-raw vt 3 2)) 0 (vfpu-raw vt 3 0) 0))
+        (d2 (vfpu-plast 3 #x200B1)))
+    (setf (vfr (vfpu-lane vd 3 0)) d0 (vfr (vfpu-lane vd 3 1)) d1)
+    (vfpu-dst-last cpu vd 3 d2)
+    (vfpu-eat cpu)))
+(defvfpu vqmul (:q) (vd vs vt) "Vector Quaternion Multiply"
+  (let ((d0 (vfpu-sdot 4 (vfpu-raw vt 4 3) (vfpu-raw vt 4 2) (vfpu-rneg (vfpu-raw vt 4 1)) (vfpu-raw vt 4 0)))
+        (d1 (vfpu-sdot 4 (vfpu-rneg (vfpu-raw vt 4 2)) (vfpu-raw vt 4 3) (vfpu-raw vt 4 0) (vfpu-raw vt 4 1)))
+        (d2 (vfpu-sdot 4 (vfpu-raw vt 4 1) (vfpu-rneg (vfpu-raw vt 4 0)) (vfpu-raw vt 4 3) (vfpu-raw vt 4 2)))
+        (d3 (vfpu-plast 4 #x700E4)))
+    (setf (vfr (vfpu-lane vd 4 0)) d0 (vfr (vfpu-lane vd 4 1)) d1 (vfr (vfpu-lane vd 4 2)) d2)
+    (vfpu-dst-last cpu vd 4 d3)
+    (vfpu-eat cpu)))
+
+;;; ---- the functions ----------------------------------------------------------------------
+;;; One quadratic interpolator ([PPSSPP] MIPSVFPUUtils.cpp's description, its coefficients fitted to
+;;; fp64's hardware-derived tables, PPSSPP issue 16946; gen/vfputab.lisp): a 23-bit index's top 7 bits
+;;; pick one of 128 segments (c0, m, n, e); its low 16 bits x2 enter the linear term whole, m x2 / 2^17
+;;; floored; the squared term sees the distance t of x2's top 10 bits from the segment's middle, t^2
+;;; rounded up to a multiple of 256, n t^2 / 2^17 floored on its own. The sum is a significand in ulps
+;;; of 2^(e - 150), truncated to 22 bits as every VFPU result is.
+
+;; c0 m n e of segment K of table TAB
+(defmacro vfpu-seg (tab k i) `(aref ,tab (+ (* 4 ,k) ,i)))
+(defun vfpu-square (x2)
+  (declare (type (unsigned-byte 16) x2))
+  (let ((tt (abs (- (ash x2 -6) 512)))) (ash (+ (* tt tt) 255) -8)))
+;; the untruncated value of segment K at X2
+(defun vfpu-interp (tab k x2)
+  (declare (type (simple-array (signed-byte 32) (512)) tab) (type (unsigned-byte 8) k) (type (unsigned-byte 16) x2))
+  (+ (vfpu-seg tab k 0) (ash (* (vfpu-seg tab k 1) x2) -17) (ash (* (vfpu-seg tab k 2) (vfpu-square x2)) -9)))
+;; the bits of the result of table TAB at the 23-bit INDEX: its segment's binade, the sum, 22 bits; then
+;; BIAS added to the exponent field (the reciprocal's and the square roots' exponent arithmetic)
+(defun vfpu-interp-bits (tab index bias)
+  (declare (type (simple-array (signed-byte 32) (512)) tab) (type (unsigned-byte 32) index) (type (signed-byte 32) bias))
+  (let ((k (ldb (byte 7 16) index)))
+    (logand (wrap 32 (+ (ash (- (vfpu-seg tab k 3) 1) 23) bias (vfpu-interp tab k (ldb (byte 16 0) index)))) #xFFFFFFFC)))
+;; V / 2^FRAC as a single (V fits 24 bits once normalized), negative when NEG (a zero too)
+(defun vfpu-fixed-bits (v frac neg)
+  (declare (type (unsigned-byte 64) v) (type (unsigned-byte 8) frac))
+  (let ((s (if neg #x80000000 0)))
+    (if (= v 0)
+        s
+        (let* ((top (- (integer-length v) 1))
+               (m (if (<= top 23) (ash v (- 23 top)) (ash v (- 23 top)))))
+          (+ s (ash (+ (- top frac) 127) 23) (logand m #x7FFFFF))))))
+
+;; 1/x: normal x with a normal result through the table, the exponent negated; else a zero or
+;; denormal gives an infinity, a NaN 7F800001h, the rest a zero, each with x's sign [PPSSPP] vfpu_rcp
+(defun vfpu-rcp (x)
+  (declare (type (unsigned-byte 32) x))
+  (if (<= (wrap 32 (- (wrap 32 (ash x 1)) #x01000000)) #xFC000000)
+      (vfpu-interp-bits *vfpu-rcp-seg* x (wrap 32 (- (ash 127 23) (logand x #xFF800000))))
+      (let ((a (logand x #x7FFFFFFF)))
+        (logxor (logand x #x80000000) (cond ((< a #x800000) #x7F800000) ((> a #x7F800000) #x7F800001) (t 0))))))
+;; the square roots: a positive normal x halved into (x + 2^23) / 2's index, the result's exponent
+;; that half's (sqrt) or its negation (rsqrt); sqrt of a zero or denormal +0, of a negative or NaN
+;; 7F800001h, of +inf +inf; rsqrt of a zero or denormal an infinity of its sign, of a negative
+;; FF800001h, of a NaN 7F800001h, of +inf 0 [PPSSPP] vfpu_sqrt, vfpu_rsqrt
+(defun vfpu-sqrt (x)
+  (declare (type (unsigned-byte 32) x))
+  (if (< (wrap 32 (- x #x800000)) #x7F000000)
+      (let ((w (ash (+ x #x800000) -1)))
+        (vfpu-interp-bits *vfpu-sqrt-seg* w (- (logand w #x7F800000) (ash 64 23))))
+      (cond ((< (logand x #x7FFFFFFF) #x800000) 0) ((= x #x7F800000) #x7F800000) (t #x7F800001))))
+(defun vfpu-rsqrt (x)
+  (declare (type (unsigned-byte 32) x))
+  (if (< (wrap 32 (- x #x800000)) #x7F000000)
+      (let ((w (ash (+ x #x800000) -1)))
+        (vfpu-interp-bits *vfpu-rsqrt-seg* w (- (ash 64 23) (logand w #x7F800000))))
+      (cond ((< (logand x #x7FFFFFFF) #x800000) (logior (logand x #x80000000) #x7F800000))
+            ((logbitp 31 x) #xFF800001) ((> x #x7F800000) #x7F800001) (t 0))))
+
+;; the sine of a quarter-wave angle in [0, 2^23] (0 to pi/2), fixed point with 28 fraction bits: the
+;; table indexed from the quarter's top, each segment's result truncated to 4 of its ulps
+(defun vfpu-sin-fixed (arg)
+  (declare (type (unsigned-byte 32) arg))
+  (cond ((= arg 0) 0)
+        ((= arg #x800000) #x10000000)
+        (t (let* ((y (- #x800000 arg)) (k (ldb (byte 7 16) y)) (e (vfpu-seg *vfpu-sin-seg* k 3))
+                  (v (logand (vfpu-interp *vfpu-sin-seg* k (ldb (byte 16 0) y)) #xFFFFFFFC)))
+             (if (>= e 122) (ash v (- e 122)) (ash v (- e 122)))))))
+;; an angle in quarter turns (the VFPU's unit) to a half turn in 2^-23 quarter turns, and whether the
+;; half turn is odd; an infinity or NaN gives -1 (with the large exponents' quirks PPSSPP measured)
+(defun vfpu-sin-reduce (x)
+  (declare (type (unsigned-byte 32) x))
+  (let ((e (ldb (byte 8 23) x)) (m (logior (ldb (byte 23 0) x) #x800000)))
+    (if (= e 255)
+        -1
+        (let ((s (cond ((< e 127) (if (< e (- 127 23)) 0 (ash m (- e 127))))
+                       ((> e 127) (if (or (and (>= (- e 127) 25) (< (- e 127) 32)) (= (logand e #x9F) #x9F))
+                                      0
+                                      (wrap 32 (ash m (logand (- e 127) 31)))))
+                       (t m))))
+          (ldb (byte 25 0) s)))))
+(defun vfpu-sin (x)
+  (declare (type (unsigned-byte 32) x))
+  (let ((r (vfpu-sin-reduce x)))
+    (if (< r 0)
+        (logxor (logand x #x80000000) #x7F800001)
+        (let* ((a (ldb (byte 24 0) r)) (odd (ldb (byte 1 24) r)) (a2 (if (> a #x800000) (- #x1000000 a) a)))
+          (vfpu-fixed-bits (vfpu-sin-fixed a2) 28 (/= (ldb (byte 1 31) x) odd))))))
+(defun vfpu-cos (x)
+  (declare (type (unsigned-byte 32) x))
+  (let ((r (vfpu-sin-reduce x)))
+    (if (< r 0)
+        #x7F800001
+        (let* ((a (ldb (byte 24 0) r)) (neg (= (ldb (byte 1 24) r) 1)))
+          (when (>= a #x800000) (setq a (- #x1000000 a) neg (not neg)))
+          (vfpu-fixed-bits (vfpu-sin-fixed (- #x800000 a)) 28 neg)))))
+
+;; asin x times 2/pi: |x| above 1 a NaN of x's sign; else |x| in 23-bit fixed point (below 2^-23 a
+;; zero), its table value with 30 fraction bits (the first segment linear, to 2 ulps) [PPSSPP] vfpu_asin
+(defun vfpu-asin (x)
+  (declare (type (unsigned-byte 32) x))
+  (let ((s (logand x #x80000000)) (a (logand x #x7FFFFFFF)))
+    (if (> a #x3F800000)
+        (logxor #x7F800001 s)
+        (let* ((e (ash a -23)) (m (logior (ldb (byte 23 0) a) #x800000))
+               (fx (if (< e 104) 0 (ash m (- e 127))))
+               (v (cond ((= fx 0) 0)
+                        ((= fx #x800000) (ash 1 30))
+                        (t (let* ((k (ldb (byte 7 16) fx)) (se (vfpu-seg *vfpu-asin-seg* k 3))
+                                  (w (logand (vfpu-interp *vfpu-asin-seg* k (ldb (byte 16 0) fx))
+                                             (if (= k 0) #xFFFFFFFE #xFFFFFFFC))))
+                             (ash w (- se 120)))))))
+          (vfpu-fixed-bits v 30 (/= s 0))))))
+
+;; 2^x: a zero or denormal 1, a NaN 7F800001h, -126 and below +0, 128 and above +inf; else x * 2^23
+;; truncated toward zero (one less when negative), its integer part the exponent and its fraction the
+;; table's index [PPSSPP] vfpu_exp2 (rexp2: of -x)
+(defun vfpu-exp2 (x)
+  (declare (type (unsigned-byte 32) x))
+  (let ((a (logand x #x7FFFFFFF)) (neg (logbitp 31 x)))
+    (cond ((<= a #x7FFFFF) #x3F800000)
+          ((> a #x7F800000) #x7F800001)
+          ((and neg (>= a #x42FC0000)) 0)
+          ((and (not neg) (>= a #x43000000)) #x7F800000)
+          (t (let* ((e (ash a -23)) (m (logior (ldb (byte 23 0) a) #x800000))
+                    (fx (cond ((>= e 127) (ash m (- e 127))) ((< e 104) 0) (t (ash m (- e 127)))))
+                    (f (wrap 32 (if neg (- -1 fx) fx)))
+                    (frac (ldb (byte 23 0) f)))
+               (wrap 32 (+ #x3F800000 (logand f #xFF800000)
+                           (if (= frac 0) 0 (- (vfpu-interp-bits *vfpu-exp2-seg* frac 0) #x3F800000)))))))))
+
+;; log2 x: a zero or denormal -inf, a negative 7F800001h, a NaN 7F800001h, +inf +inf; else the exponent
+;; plus the table's log2 of the significand, truncated toward zero to 22 significant bits, the
+;; coefficients' low bits dropped where the step is coarser [PPSSPP] vfpu_log2
+(defun vfpu-log2 (x)
+  (declare (type (unsigned-byte 32) x))
+  (cond ((<= (logand x #x7FFFFFFF) #x7FFFFF) #xFF800000)
+        ((logbitp 31 x) #x7F800001)
+        ((= (ash x -23) 255) (+ #x7F800000 (if (/= (ldb (byte 23 0) x) 0) 1 0)))
+        (t (let* ((ex (- (ash x -23) 127)) (index (ldb (byte 23 0) x))
+                  (d (cond ((< ex 0) 7) ((< ex 2) 0) (t (- (integer-length ex) 1))))
+                  (p (ash 1 d)) (step (ash (ash 4 d) 17))
+                  (k (ldb (byte 7 16) index)) (x2 (ldb (byte 16 0) index))
+                  (sn (vfpu-seg *vfpu-log2-seg* k 2))
+                  (n (if (< sn 0) (- (logand (- sn) (lognot (- p 1)))) (logand sn (lognot (- p 1)))))
+                  (c0 (logand (+ (vfpu-seg *vfpu-log2-seg* k 0) (* 2 (- sn n))) (lognot (- p 1))))
+                  (sq (logand (ash (* n (vfpu-square x2)) -9) (lognot (- p 1))))
+                  (m (logand (vfpu-seg *vfpu-log2-seg* k 1) (lognot (- (ash 4 d) 1))))
+                  (y (+ (ash (+ c0 sq) 17) (* m x2)))
+                  (frac (if (>= ex 0) (logand y (lognot (- step 1))) (- (logand (- y) (lognot (- step 1))))))
+                  (sum (+ (ash ex 41) frac)))
+             (vfpu-fixed-bits (abs sum) 41 (< ex 0))))))
+
+;; VRCP VRSQ VSIN VCOS VEXP2 VLOG2 VSQRT VASIN, and VNRCP VNSIN (negated: the S prefix's lane-0
+;; negation not applied to the last lane) and VREXP2 (2^-x, the same): the "last lane" prefixes
+;; [PPSSPP] Int_VV2Op
+(defmacro vfpu-fn (n fn &optional negated)
+  `(vfpu-last ,n (x) ,(if negated `(logxor (,fn x) #x80000000) `(,fn x))))
+(defmacro vfpu-fn-nopfxneg (n form)
+  `(let ((saved (vfc 0)))
+     (setf (vfc 0) (logand saved #xFFFEFFFF))
+     ,form))
+(defvfpu vrcp (:s :p :t :q) (vd vs) "Vector Reciprocal" (vfpu-fn %n vfpu-rcp))
+(defvfpu vrsq (:s :p :t :q) (vd vs) "Vector Reciprocal Square Root" (vfpu-fn %n vfpu-rsqrt))
+(defvfpu vsin (:s :p :t :q) (vd vs) "Vector Sine, in quarter turns" (vfpu-fn %n vfpu-sin))
+(defvfpu vcos (:s :p :t :q) (vd vs) "Vector Cosine, in quarter turns" (vfpu-fn %n vfpu-cos))
+(defvfpu vexp2 (:s :p :t :q) (vd vs) "Vector Exponent Base 2" (vfpu-fn %n vfpu-exp2))
+(defvfpu vlog2 (:s :p :t :q) (vd vs) "Vector Logarithm Base 2" (vfpu-fn %n vfpu-log2))
+(defvfpu vsqrt (:s :p :t :q) (vd vs) "Vector Square Root" (vfpu-fn %n vfpu-sqrt))
+(defvfpu vasin (:s :p :t :q) (vd vs) "Vector Arc Sine, in quarter turns" (vfpu-fn %n vfpu-asin))
+(defvfpu vnrcp (:s :p :t :q) (vd vs) "Vector Negative Reciprocal"
+  (vfpu-fn-nopfxneg %n (vfpu-fn %n vfpu-rcp t)))
+(defvfpu vnsin (:s :p :t :q) (vd vs) "Vector Negative Sine"
+  (vfpu-fn-nopfxneg %n (vfpu-fn %n vfpu-sin t)))
+(defmacro vfpu-rexp2 (x) `(vfpu-exp2 (logxor ,x #x80000000)))
+(defvfpu vrexp2 (:s :p :t :q) (vd vs) "Vector Reciprocal Exponent Base 2"
+  (vfpu-fn-nopfxneg %n (vfpu-fn %n vfpu-rexp2)))
+
+;; VROT: a row of a rotation matrix from the angle vs (quarter turns): lane vrot[3:2] its sine (negated
+;; with vrot[4]; every lane when it is also the cosine's), lane vrot[1:0] its cosine, the others zero.
+;; An S prefix acts on the sine alone (its lane-0 negation left out, a swizzle past x giving a zero); the
+;; D prefix acts on every lane but the cosine's. When vd and vs share a matrix and a lane of vd is vs,
+;; the cosine is that lane's value's [PPSSPP] Int_Vrot
+(defmacro vfpu-pick (i d0 d1 d2 d3) `(case ,i (0 ,d0) (1 ,d1) (2 ,d2) (t ,d3)))
+(defvfpu vrot (:p :t :q) (vd vs vrot) "Vector Rotation Matrix Row"
+  (let* ((x (vfr vs)) (sp (vfc 0)) (sl (ldb (byte 2 2) vrot)) (cl (ldb (byte 2 0) vrot))
+         (sine (if (= sp #xE4)
+                   (if (logbitp 4 vrot) (logxor (vfpu-sin x) #x80000000) (vfpu-sin x))
+                   (if (vfpu-past1 sp)
+                       0
+                       (let ((v (vfpu-sin (vfpu-src1 (logand sp #xFFFEFFFF) x))))
+                         (if (logbitp 4 vrot) (logxor v #x80000000) v)))))
+         (d0 (if (or (= sl cl) (= sl 0)) sine 0)) (d1 (if (or (= sl cl) (= sl 1)) sine 0))
+         (d2 (if (or (= sl cl) (= sl 2)) sine 0)) (d3 (if (or (= sl cl) (= sl 3)) sine 0))
+         (cosv (let ((hit -1))
+                 (when (= (ldb (byte 3 2) vd) (ldb (byte 3 2) vs))
+                   (dotimes (i %n) (when (and (< hit 0) (= (vfpu-lane vd %n i) vs)) (setq hit i))))
+                 (if (< hit 0) (vfpu-cos x) (vfpu-cos (vfpu-pick hit d0 d1 d2 d3))))))
+    (dotimes (i %n)
+      (if (= i cl)
+          (setf (vfr (vfpu-lane vd %n i)) cosv)
+          (vfpu-dst cpu vd %n i (vfpu-pick i d0 d1 d2 d3))))
+    (vfpu-eat cpu)))
+
 ;;; ---- not described yet ------------------------------------------------------------------
-;;; Every other VFPU instruction of the table is refused by name (+alx-why-vfpu-todo+): the functions
-;;; (VRCP VRSQ VSIN VCOS VEXP2 VLOG2 VSQRT VASIN VNRCP VNSIN VREXP2) and their measured tables, the
-;;; random generator, the colour and half-float conversions, the sorts and butterflies, VCRS VCRSP
-;;; VQMUL VDET VROT, VLGB VWBN VSBN VSBZ.
+;;; Every other VFPU instruction of the table is refused by name (+alx-why-vfpu-todo+): VLGB,
+;;; VWBN, VSBN, VSBZ.
 
 (defmacro define-vfpu-undescribed ()
   (let ((have (mapcar #'insn-name (isa-insn-list 'allegrex))))
