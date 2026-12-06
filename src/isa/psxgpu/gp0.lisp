@@ -102,7 +102,8 @@
   "the abstract state of the next primitive: TOPOLOGY of N immediate vertices (written by the
    command), texturing (RAW: the texel as it is, else modulated), Gouraud shading, semi-
    transparency (textured: only where the texel's bit 15 is set), dithering (GPUSTAT.9 where
-   the primitive is shaded or modulated); then its draw"
+   the primitive is shaded or modulated); then its draw. The caller draws it in VRAM, then calls
+   GPU-DRAWN: the presenter's CPU side uploads what the reference drew"
   (declare (type gpu gpu) (type u8 topology n textured raw shaded semi dither))
   (let ((gfx (gpu-gfx gpu)))
     (setf (gs primitive topology) topology (gs immediate count) n
@@ -115,7 +116,6 @@
                                   (gfx-code combine-select all))
           (gs raster dither) (if (and (= (bit-at (gpu-stat gpu) 9) 1) (= dither 1)) 1 0))
     (gfx-draw gfx (gfx-code draw-kind direct) n 1 0 0 0)
-    (gpu-drawn gpu)
     nil))
 
 (defun gpu-set-clut (gpu clut)
@@ -209,7 +209,8 @@
       (raster-triangle cpu 0 1 2)
       (when (= n 4)
         (gpu-charge cpu (+ 46 extra))
-        (raster-triangle cpu 1 2 3)))))
+        (raster-triangle cpu 1 2 3)))
+    (gpu-drawn cpu)))
 
 ;;; ---- lines ------------------------------------------------------------------------------
 
@@ -227,7 +228,8 @@
         (vertex-xy 1 (word (+ 2 iip)))
         (gpu-primitive cpu (gfx-code topology line-list) 2 0 0 iip abe iip)
         (gpu-charge cpu 16)
-        (raster-line cpu))))
+        (raster-line cpu)
+        (gpu-drawn cpu))))
 
 (defun gpu-polyline-word (cpu w)
   "word W of a polyline after its first vertex: a colour (Gouraud), a
@@ -249,6 +251,7 @@
            (gpu-primitive cpu (gfx-code topology line-list) 2 0 0 iip (bit-at cmd 25) iip)
            (gpu-charge cpu 16)
            (raster-line cpu)
+           (gpu-drawn cpu)
            (setf (gpu-line-xy cpu) w (gpu-line-have-color cpu) 0)
            (when (= iip 1)
              (setf (gpu-line-color cpu) (gpu-line-color-next cpu)))))
@@ -276,7 +279,8 @@
     ;; through GPUSTAT's page (texture 0 already); never dithered
     (gpu-primitive cpu (gfx-code topology rectangle-list) 2 tme tge 0 abe 0)
     (gpu-charge cpu 16)
-    (raster-rect cpu)))
+    (raster-rect cpu)
+    (gpu-drawn cpu)))
 
 ;;; ---- VRAM transfers ---------------------------------------------------------------------
 
