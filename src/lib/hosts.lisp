@@ -189,3 +189,23 @@
 (defhost host-audio-period ((counter u64)) nil
   (setq *ref-audio-periods* (+ *ref-audio-periods* 1))
   nil)
+
+;; (audio-put LEFT RIGHT): one 48 kHz stereo frame, each side an f32 of -1 to 1, into the block of 256 that
+;; goes to the platform when full (HOST-AUDIO-BLOCK, then HOST-AUDIO-PERIOD), as every machine's sound gives it
+(declaim (type u32 *audio-buf* *audio-n*) (type u64 *audio-periods*))
+(defparameter *audio-buf* 0)
+(defparameter *audio-n* 0)
+(defparameter *audio-periods* 0)
+(defun audio-put (left right)
+  (declare (type single-float left right))
+  (when (= *audio-buf* 0) (setq *audio-buf* (stage-alloc (* 8 256))))
+  (let ((ea (+ *audio-buf* (* 8 *audio-n*))))
+    (declare (type u32 ea))
+    (mem-write 32 ea (f32-bits left))
+    (mem-write 32 (+ ea 4) (f32-bits right)))
+  (setq *audio-n* (+ *audio-n* 1))
+  (when (>= *audio-n* 256)
+    (host-audio-block 0 *audio-buf* 2 #x3F800000)
+    (host-audio-period *audio-periods*)
+    (setq *audio-periods* (+ *audio-periods* 1) *audio-n* 0))
+  nil)

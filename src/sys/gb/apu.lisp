@@ -23,12 +23,9 @@
 
 (in-package :sys.gb)
 
-(declaim (type u8 *apu-on* *audio-on* *vin*) (type u64 *apu-acc* *apu-periods*) (type u32 *apu-buf* *apu-n*))
+(declaim (type u8 *apu-on* *audio-on* *vin*) (type u64 *apu-acc*))
 (defparameter *apu-on* 0)               ; NR52 bit 7
 (defparameter *apu-acc* 0)              ; 48000 x dots, against 4194304 a sample
-(defparameter *apu-periods* 0)
-(defparameter *apu-buf* 0)
-(defparameter *apu-n* 0)
 (defparameter *audio-on* 1)             ; 0: no samples made (the binary's audio off)
 (defparameter *vin* 0)                  ; NR50's VIN bits (3, 7): kept for reads, no cartridge sound is mixed
 
@@ -87,17 +84,9 @@
           (when (logbitp (+ c 4) en) (setq l (+ l s)))
           (when (logbitp c en) (setq r (+ r s)))))
       (setq l (* l (+ *psg-left* 1)) r (* r (+ *psg-right* 1))))
-    ;; at most 4 x 128 x 8 = 4096 a side
+    ;; at most 4 x 128 x 8 = 4096 a side (lib's AUDIO-PUT blocks them for the platform)
     (when (= *audio-on* 1)
-      (when (= *apu-buf* 0) (setq *apu-buf* (stage-alloc (* 8 256))))
-      (let ((ea (+ *apu-buf* (* 8 *apu-n*))))
-        (mem-write 32 ea (f32-bits (/ (float l 1.0) 4096.0)))
-        (mem-write 32 (+ ea 4) (f32-bits (/ (float r 1.0) 4096.0))))
-      (setq *apu-n* (+ *apu-n* 1))
-      (when (>= *apu-n* 256)
-        (host-audio-block 0 *apu-buf* 2 #x3F800000)
-        (host-audio-period *apu-periods*)
-        (setq *apu-periods* (+ *apu-periods* 1) *apu-n* 0))))
+      (audio-put (/ (float l 1.0) 4096.0) (/ (float r 1.0) 4096.0))))
   nil)
 
 (defun apu-tick (dots)
