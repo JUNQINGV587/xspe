@@ -21,13 +21,14 @@
       (divu 1 0) (mflo 20)                                      ; by zero: FFFFFFFFh (above FFFFh)
       (lui 21 #x3FC0) (mtc1 21 1) (lui 22 #x4000) (mtc1 22 2)   ; f1 = 1.5, f2 = 2
       (add.s 3 1 2) (mul.s 4 1 2) (round.w.s 5 1) (sqrt.s 7 2)
-      ;; taken, bc1t in the slots of bc1t as MIPS's branches: the first target's instruction as the second's
-      ;; slot, r23 = 2 (the R5900's replace the branch before them, cop1.lisp)
-      (c.lt.s 1 2) (bc1t c1) (bc1t c2) (bc1t c3) (bc1t c4) (sll 0 0 0)
-      c1 (addiu 23 0 1) (beq 0 0 skip) (sll 0 0 0)
-      c2 (addiu 23 0 2) (beq 0 0 skip) (sll 0 0 0)
-      c3 (addiu 23 0 3) (beq 0 0 skip) (sll 0 0 0)
-      c4 (addiu 23 0 4) (beq 0 0 skip) (sll 0 0 0)
+      (c.lt.s 1 2) (bc1t past) (sll 0 0 0) (addiu 23 0 1)       ; right after the compare: false, r23 = 1
+      ;; a step later, true: bc1t in the slots of bc1t as MIPS's branches, the first target's instruction as
+      ;; the second's slot, r23 = 31h (the R5900's replace the branch before them, cop1.lisp)
+      past (bc1t c1) (bc1t c2) (bc1t c3) (bc1t c4) (sll 0 0 0)
+      c1 (addiu 23 23 #x10) (beq 0 0 skip) (sll 0 0 0)
+      c2 (addiu 23 23 #x20) (beq 0 0 skip) (sll 0 0 0)
+      c3 (addiu 23 23 #x30) (beq 0 0 skip) (sll 0 0 0)
+      c4 (addiu 23 23 #x40) (beq 0 0 skip) (sll 0 0 0)
       skip (mfc1 24 3) (mfc1 25 4) (mfc1 26 5) (cvt.s.w 6 5) (mfc1 27 6) (mfc1 28 7)
       (cfc1 29 31)
       (lui 30 #x3F80) (mtvc 30 0) (mtvc 30 32)                  ; the VFPU: C000 = 1, 1, 2, 2

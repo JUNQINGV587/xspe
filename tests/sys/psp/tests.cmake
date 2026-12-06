@@ -29,7 +29,6 @@ set(psp_auto_xfail
     cpu_alu/shift_encodings         # the same
     delayslot/branch                # a jump in a jump's delay slot
     fpu/denormal                    # SQRT.S and CEIL.W.S of a denormal
-    fpu/fpu_branch_hazard           # BC1F right after a compare
     icache/icache                   # lines past the console's output
     jump/unaligned                  # a jump to an address that is not a word's
     lsu/cacheop                     # the cache operations
@@ -42,7 +41,7 @@ set(psp_auto_xfail
     vfpu/prefix_unpack              # VUC2I.S under a source prefix
     vfpu/undefined                  # a VFPU word refused as reserved
     vfpu/vavg                       # VAVG of negative zeros
-    vfpu/vbranch_hazard             # BVF right after MTVC
+    vfpu/vbranch_hazard             # BVT sees MTVC's CC at once, the console's 3 to 6 steps later
     vfpu/vector                     # VCRSP.T of infinities
     vfpu/vregs                      # a VFPU word refused as reserved
     vfpu/vrnd                       # a VFPU word refused as reserved

@@ -231,11 +231,26 @@
                         (let* ((a (alx-in (reg fpr fs))) (b (alx-in (reg fpr ft))) (un (funord :f32 a b)))
                           (fp-clear-cause)
                           (when (= (mips-fp-raise cpu ,(if (>= cond 8) '(if (= un 1) +fcsr-v+ 0) 0)) 0)
+                            (setf (mips-fcco cpu) (reg-field fcr31 c) (mips-fcch cpu) 2)
                             (set-reg-field fcr31 c
                                            (logior ,(if (logbitp 0 cond) 'un 0)
                                                    ,(if (logbitp 1 cond) '(feq :f32 a b) 0)
                                                    ,(if (logbitp 2 cond) '(flt :f32 a b) 0)))))))))
 (define-alx-compares)
+
+;; BC1F, BC1T and their likely forms right after a compare see the condition as it was before it,
+;; two instructions after it the compare's ([PSPAUTOTESTS] cpu/fpu/fpu_branch_hazard: the step after
+;; a compare reads fcco while fcch is 1); after CTC1 at once, as CFC1 after a compare
+(defmacro alx-fcc () '(if (= (mips-fcch cpu) 1) (mips-fcco cpu) (reg-field fcr31 c)))
+(defmacro allegrex-step-post () '(when (/= (mips-fcch cpu) 0) (setf (mips-fcch cpu) (- (mips-fcch cpu) 1))))
+(defmips bc1f (:only :allegrex) (:asm "bc1f" (b-rel offset)) (:doc "Branch on FP False")
+  (when (= (alx-fcc) 0) (branch-to (branch-target offset))))
+(defmips bc1t (:only :allegrex) (:asm "bc1t" (b-rel offset)) (:doc "Branch on FP True")
+  (when (= (alx-fcc) 1) (branch-to (branch-target offset))))
+(defmips bc1fl (:only :allegrex) (:asm "bc1fl" (b-rel offset)) (:doc "Branch on FP False Likely")
+  (if (= (alx-fcc) 0) (branch-to (branch-target offset)) (nullify)))
+(defmips bc1tl (:only :allegrex) (:asm "bc1tl" (b-rel offset)) (:doc "Branch on FP True Likely")
+  (if (= (alx-fcc) 1) (branch-to (branch-target offset)) (nullify)))
 
 (defmips cfc1 (:only :allegrex) (:asm "cfc1" rt rd) (:doc "Move Control Word from Floating Point")
   (case rd
@@ -246,7 +261,7 @@
 (defmips ctc1 (:only :allegrex) (:asm "ctc1" rt rd) (:doc "Move Control Word to Floating Point")
   (case rd
     (0 nil)
-    (31 (set-reg fcr31 (logand (reg gpr rt) #x0181FFFF)))
+    (31 (set-reg fcr31 (logand (reg gpr rt) #x0181FFFF)) (setf (mips-fcch cpu) 0))
     (t (alx-refuse +alx-why-fcr+))))
 
 ;;; ---- coprocessor 2: binutils' generic encodings the VFPU's (vfpu.lisp) leave ---------------

@@ -56,6 +56,6 @@
     #:vr4300-fpr-read32 #:vr4300-fpr-write32 #:vr4300-fpr-read64 #:vr4300-fpr-write64
     ;; the Allegrex's (the PSP's: allegrex.lisp, vfpu.lisp): its step and run, its interrupt enable, the VFPU's
     ;; registers
-    #:allegrex-step #:allegrex-run #:allegrex-execute #:mips-ic #:mips-vfr #:mips-vfc
+    #:allegrex-step #:allegrex-run #:allegrex-execute #:mips-ic #:mips-fcch #:mips-vfr #:mips-vfc
     ;; the host role (enc.lisp)
     #:mips-emit32 #:mips-encoder-name))

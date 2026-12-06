@@ -73,7 +73,8 @@
 (defun vblank-take ()
   (let ((now (now-usec)))
     (when (and (>= now *vblank-next*) (/= (mips-ic *cpu*) 0))
-      (setf (mips-llbit *cpu*) 0)
+      ;; the exception empties the pipeline: a BC1 after it sees the last compare's condition
+      (setf (mips-llbit *cpu*) 0 (mips-fcch *cpu*) 0)
       (setq *vblank-next* (* (+ (floor now +vblank-usec+) 1) +vblank-usec+))))
   nil)
 ;; the instructions to run before the next vblank: a few while one waits for the interrupts' enable
@@ -103,6 +104,7 @@
     (setf (mips-hi c) (aref *ctx-misc* (* i 8)) (mips-lo c) (aref *ctx-misc* (+ (* i 8) 1))
           (mips-pc c) (wrap 32 (aref *ctx-misc* (+ (* i 8) 2))) (mips-npc c) (wrap 32 (aref *ctx-misc* (+ (* i 8) 3)))
           (mips-fcr31 c) (wrap 32 (aref *ctx-misc* (+ (* i 8) 4))) (mips-llbit c) (wrap 8 (aref *ctx-misc* (+ (* i 8) 5)))
+          (mips-fcch c) 0
           (mips-nnpc c) (wrap 32 (+ (mips-npc c) 4)) (mips-bd c) 0 (mips-jmp c) 0 (mips-exc c) 0)
     nil))
 

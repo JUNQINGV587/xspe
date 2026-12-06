@@ -72,10 +72,6 @@ allegrex: encodings 425, with semantics 425
   mtc1     01000100100 rt:5 fs:5 00000000000 mtc1 rt fs
   lwc1     110001 rs:5 ft:5 imm:16 lwc1 ft (simm imm) rs
   swc1     111001 rs:5 ft:5 imm:16 swc1 ft (simm imm) rs
-  bc1f     0100010100000000 offset:16 bc1f (b-rel offset)
-  bc1t     0100010100000001 offset:16 bc1t (b-rel offset)
-  bc1fl    0100010100000010 offset:16 bc1fl (b-rel offset)
-  bc1tl    0100010100000011 offset:16 bc1tl (b-rel offset)
   clo      000000 rs:5 00000 rd:5 00000010111 clo rd rs
   clz      000000 rs:5 00000 rd:5 00000010110 clz rd rs
   max      000000 rs:5 rt:5 rd:5 00000101100 max rd rs rt
@@ -150,6 +146,10 @@ allegrex: encodings 425, with semantics 425
   c.nge.s  01000110000 ft:5 fs:5 00000111101 c.nge.s fs ft
   c.le.s   01000110000 ft:5 fs:5 00000111110 c.le.s fs ft
   c.ngt.s  01000110000 ft:5 fs:5 00000111111 c.ngt.s fs ft
+  bc1f     0100010100000000 offset:16 bc1f (b-rel offset)
+  bc1t     0100010100000001 offset:16 bc1t (b-rel offset)
+  bc1fl    0100010100000010 offset:16 bc1fl (b-rel offset)
+  bc1tl    0100010100000011 offset:16 bc1tl (b-rel offset)
   cfc1     01000100010 rt:5 rd:5 00000000000 cfc1 rt rd
   ctc1     01000100110 rt:5 rd:5 00000000000 ctc1 rt rd
   mfc2     01001000000 rt:5 rd:5 00000000000 mfc2 rt rd
