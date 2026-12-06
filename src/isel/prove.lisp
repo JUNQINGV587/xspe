@@ -472,6 +472,16 @@
              (and (every #'integerp args) (apply (symbol-function (car x)) args))))
           (t nil)))
 
+  (defun field-const (x env)
+    "a field's size or place X as a constant integer: a constant expression,
+     or a value whose vector is constant (a tile's operand bound in ENV to a
+     constant, as OpBitFieldInsert's count 1), else nil"
+    (or (const-int x nil)
+        (and (or (symbolp x) (consp x))
+             ;; a value the prover cannot blast is no constant here: the caller says why
+             (let ((v (catch 'unprovable (blast x env nil))))
+               (and (vectorp v) (bv-constant v))))))
+
   (defun mem-byte (addr &optional (space :flat))
     "the byte at ADDR in memory SPACE (:flat, :wide, or an integer bit-width):
      fresh inputs per address"
@@ -521,6 +531,16 @@
           (dotimes (i 8) (setf (svref v (+ (* 8 pos) i)) (svref b i)))))))
 
   (defun head-name (x) (and (consp x) (symbolp (car x)) (symbol-name (car x))))
+
+  (defun word-array-width (sym)
+    "N when SYM is a global array of N-bit words (8, 16, 32 or 64), else nil"
+    (and (symbolp sym) (boundp sym)
+         (let ((a (symbol-value sym)))
+           (cond ((typep a '(simple-array (unsigned-byte 8) (*))) 8)
+                 ((typep a '(simple-array (unsigned-byte 16) (*))) 16)
+                 ((typep a '(simple-array (unsigned-byte 32) (*))) 32)
+                 ((typep a '(simple-array (unsigned-byte 64) (*))) 64)
+                 (t nil)))))
 
   (defun blast (x env need)
     "the vector of integer expression X; only its low NEED bits (all when
@@ -609,15 +629,15 @@
          (let ((spec (first args)))
            (unless (and (consp spec) (eq (car spec) 'byte))
              (unprovable "a byte specifier" spec))
-           (let ((s (const-int (second spec) nil)) (p (const-int (third spec) nil)))
+           (let ((s (field-const (second spec) env)) (p (field-const (third spec) env)))
              (unless s (unprovable "a variable field size" spec))
              (if p
                  (bv-low (bv-shr-const (blast (second args) env (+ s p)) p) s)
                  (bv-low (blast-ash (second args) `(- ,(third spec)) env s) s)))))
         ((eq op 'dpb)
          (let ((spec (second args)))
-           (let ((s (and (consp spec) (const-int (second spec) nil)))
-                 (p (and (consp spec) (const-int (third spec) nil))))
+           (let ((s (and (consp spec) (field-const (second spec) env)))
+                 (p (and (consp spec) (field-const (third spec) env))))
              (unless s (unprovable "a variable field size" spec))
              (unless p
                ;; at a variable place: mask, shift and or
@@ -670,6 +690,12 @@
         ((eq op 'abs)
          (let ((a (blast (first args) env nil)))
            (bv-mux (svref a (1- (length a))) (bv-neg a nil) a need)))
+        ;; a word of a guest's global array of N-bit words (SM53's constant banks): a space of its own,
+        ;; named by the array, that the front infers from the array's type (Maty's answer 2 to PR 9b, no
+        ;; declaration); word I is the N bits at byte I * N / 8 of that space
+        ((and (eq op 'aref) (= (length args) 2) (word-array-width (first args)))
+         (let ((n (word-array-width (first args))))
+           (mem-value n (bv-low (blast `(* ,(second args) ,(floor n 8)) env 32) 32) nil :space (first args))))
         ;; memory: a function from addresses to bytes (flat, wide, or declared local space)
         ((and name (or (string= name "MEM-READ") (string= name "LE-MEM")))
          (let ((n (const-int (first args) nil)))
