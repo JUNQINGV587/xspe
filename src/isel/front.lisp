@@ -196,7 +196,8 @@
                        ((guest-slot-of-form isa e sl scratch)
                         (let ((s (guest-slot-of-form isa e sl scratch)))
                           (if (eq s 'pc) 'pc (list :slot s))))
-                       (t (cons (car e) (mapcar #'walk (cdr e)))))))
+                       ;; a head that is itself a form: a LET's bindings in a lane map's body
+                       (t (cons (walk (car e)) (mapcar #'walk (cdr e)))))))
         (walk x))))
 
   (defun guest-unnamed-state-p (x slots files)
@@ -210,7 +211,7 @@
            (if (cddr x)
                (or (not (member (guest-slot-sym (second x)) files)) (guest-unnamed-state-p (third x) slots files))
                (not (assoc (guest-slot-sym (second x)) slots))))
-          (t (some (lambda (y) (guest-unnamed-state-p y slots files)) (cdr x)))))
+          (t (some (lambda (y) (guest-unnamed-state-p y slots files)) (if (consp (car x)) x (cdr x))))))
 
   (defun guest-effects (isa insn assume &key host (memory-model nil mp) slots files extra-readers drop-flags fpr-compat)
     "-> ((target . expr) ...) and static guards for INSN of ISA under ASSUME,

@@ -6,3 +6,11 @@
 ;; register it does not name: the one-operand IMUL writes RDX:RAX, not its r/m
 (format t "one-operand IMUL r/m64 as a tile: ~S~%"
         (and (find 'isa.x86::imul.r/m64 (x86-tiles) :key (lambda (tl) (getf tl :op))) t))
+;; the state view reaches a register read in a lane map's LET bindings (vperm's vC), and state the pair names
+;; no leaf for is found there too (VSCR, which it leaves out)
+(let ((*print-pretty* nil)
+      (body '(vmap 8 (lambda (i) (let ((k (lane-le 8 (:rf isa.ppc::vr isa.ppc::vc) i))) k)) 0))
+      (vscr '(vmap 32 (lambda (x) (let ((nj (:rf isa.ppc::vscr))) (logand x nj))) (:rf vr isa.ppc::va))))
+  (format t "a VR read in a LET binding, viewed: ~S~%"
+          (guest-state-view 'isa.ppc::ppu body :slots *ppu-slots* :files '(fpr vr) :fpr-compat t))
+  (format t "VSCR read in a LET binding: unnamed state ~S~%" (and (guest-unnamed-state-p vscr *ppu-slots* '(fpr vr)) t)))
