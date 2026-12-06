@@ -83,7 +83,8 @@
   nil)
 
 (defun rcnt-vblank ()
-  ;; timer 1, synchronisation mode 1: "Reset counter to 0000h at Vblank(s)"
+  ;; timer 1, synchronisation mode 1: "Reset counter to 0000h at Vblank(s)", where the vblank starts (the video's
+  ;; line 240, sched.lisp VIDEO-EVENT), once a frame
   (when (rcnt-vblank-resets-p *rc* 1)
     (rc-sync 1)
     (setf (aref (rcnt-count *rc*) 1) 0)

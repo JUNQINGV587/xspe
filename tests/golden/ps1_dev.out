@@ -5,6 +5,7 @@ timer 2 after 60 cycles: 3C
 after 110: count (110 - 101), IRQ6, mode bits 10-12: 9 1 3
 mode read again: bit 11 cleared by the read: 1
 timer 2 / 8 after 800 cycles: 64
+timer 1, synchronisation mode 1: at line 100, the hblanks since the vblank's start (7B): 7B
 OTC at 1000h, FFCh, FE4h: FFC FF8 FFFFFF
 CHCR.24 after the start: a burst is complete: 0
 CHCR after; DICR flag 30 and 31; IRQ3: 0 3 1

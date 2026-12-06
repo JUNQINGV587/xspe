@@ -185,8 +185,7 @@
             (rcnt-vblank)
             (ps1-vblank))
           (when (>= *line* lines)
-            (setq *line* 0 *field* (logxor *field* 1))
-            (rcnt-vblank))
+            (setq *line* 0 *field* (logxor *field* 1)))
           (setq *video-gclk* (+ *video-gclk* 2560)))))
   (video-schedule))
 

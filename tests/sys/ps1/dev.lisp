@@ -41,6 +41,15 @@
   (mips-bus-write32 #x1F801124 #x200)           ; system clock / 8, free running
   (advance 800)
   (say-hex "timer 2 / 8 after 800 cycles" (mips-bus-read32 #x1F801120))
+  ;; ---- timer 1 in synchronisation mode 1 at the hblank clock ([PSXSPX] "Timers": "Reset counter to 0000h at
+  ;; Vblank(s)"): it restarts where the vblank starts (line 240), once a frame, so at line 100 of the next frame it
+  ;; holds the hblanks since: 23 of the vblank's lines and 100
+  (mips-bus-write32 #x1F801114 #x103)           ; synchronisation on, mode 1, the hblank clock
+  (loop repeat 12000 until (= *line* 240) do (advance 100))
+  (loop repeat 12000 until (= *line* 100) do (advance 100))
+  (say-hex "timer 1, synchronisation mode 1: at line 100, the hblanks since the vblank's start (7B)"
+           (mips-bus-read32 #x1F801110))
+  (mips-bus-write32 #x1F801114 0)
   ;; ---- DMA6 (OTC): 8 entries ending at 1000h, the last the end marker
   (mips-bus-write32 #x1F8010F0 #x08000000)
   (mips-bus-write32 #x1F8010F4 #x00C00000)      ; channel 6's IRQ, master enable
