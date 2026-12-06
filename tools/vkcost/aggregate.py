@@ -19,7 +19,9 @@ device.txt: the first run's, its "run:" line replaced by a "joined:" line naming
 Then it says the folder of tools/vkcost/results the join goes in (results/README.md):
 <vendor>/<family>/<chip>/<device>/<driver>/v<case set>/reference, the chip and family from
 src/isa/vk/gpus.lisp, the device its deviceID and PCI revision (a phone's SoC), the driver device.txt's
-driver-id: line.
+driver-id: line. Runs of vkcost --missing-from (their run: line says so) go in .../v<case set>/missing,
+beside the older case set's folder they complete, which it names with the caveat its report.md carries;
+they join only runs that measured the same cases (missing-from with the same counts).
 """
 import csv
 import os
@@ -30,6 +32,10 @@ from collections import OrderedDict
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GPUS = os.path.join(HERE, "..", "..", "src", "isa", "vk", "gpus.lisp")
+# the run: line's clause of a vkcost --missing-from run: the folder, its case set, the cases measured
+MISSING = re.compile(r", missing-from (.+) \(case set (\w+)(?:, (\d+) of case set (\d+)'s (\d+) cases)?\)$")
+CAVEAT = ("A partial run's cases follow only each other and run in minutes, not in a full run's hour, so the state "
+          "they inherit (L2, clocks, a phone's heat) differs from the full run's.")
 VENDORS = {0x1002: "amd", 0x10de: "nvidia", 0x8086: "intel", 0x106b: "apple", 0x5143: "qualcomm", 0x13b5: "arm"}
 
 
@@ -127,6 +133,15 @@ def case_set(keys):
     return m.group(1)
 
 
+def missing_from(keys):
+    """a run's --missing-from (its run: line): (the folder, its case set, "N of case set C's T cases"), or None"""
+    m = MISSING.search(keys.get("run", ""))
+    if not m:
+        return None
+    counts = f"{m.group(3)} of case set {m.group(4)}'s {m.group(5)} cases" if m.group(3) else "no count"
+    return m.group(1), m.group(2), counts
+
+
 def refuse_mixed(what, values):
     """VALUES: [(run, value)]; more than one value -> stop, naming each and its runs"""
     seen = OrderedDict()
@@ -147,6 +162,9 @@ def main():
                  [(d, case_set(k)) for d, _, k in info])
     for key in ("device", "ids", "driver"):
         refuse_mixed(f"{key} (device.txt's {key}: line)", [(d, k.get(key, "(no line)")) for d, _, k in info])
+    refuse_mixed("the cases measured (run: line's missing-from)",
+                 [(d, "every case" if not missing_from(k) else
+                   f"the cases case set {missing_from(k)[1]} lacks, {missing_from(k)[2]}") for d, _, k in info])
     cases = case_set(info[0][2])
 
     rows = OrderedDict()
@@ -192,7 +210,14 @@ def main():
         if "run" not in info[0][2]:
             o.write(joined + "\n")
     print(f"{len(keys)} rows from {len(runs)} runs of case set {cases} -> {out}/vkcost.csv, {out}/device.txt")
-    if os.path.exists(GPUS):
+    missing = missing_from(info[0][2])
+    if os.path.exists(GPUS) and missing:
+        folder = result_folder(info[0][2], gpu_table())
+        done = folder.rsplit("/", 1)[0] + f"/v{missing[1]}/" + os.path.basename(os.path.normpath(missing[0]))
+        print(f"its folder in tools/vkcost/results: {folder}/missing (results/README.md); it completes {done} "
+              f"(the runs read {missing[0]}): its report.md and its row of results/README.md say so, and report.md "
+              f"says: {CAVEAT}")
+    elif os.path.exists(GPUS):
         print(f"its folder in tools/vkcost/results: {result_folder(info[0][2], gpu_table())}/reference "
               "(results/README.md)")
     else:

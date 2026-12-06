@@ -16,7 +16,9 @@ Each card's results, by what was measured:
 - `v<case set>`: `device.txt`'s `vkcost: ... cases N` (../README.md, "Versions"). A new folder only for a new case
   set; runs again on the same case set and setup take the place of the old files, which git keeps;
 - `run`: `reference/` is the five runs a cost model takes; another name says what differs (`cold/`, the whole machine)
-  or what it studies (`dispatch-barrier/`). `report.md` beside the runs says which run is which and what stands out.
+  or what it studies (`dispatch-barrier/`); `missing/` the cases an older case set's folder lacks (`vkcost
+  --missing-from`, ../README.md "Completing older results"), whose `report.md` and index row name the folder they
+  complete. `report.md` beside the runs says which run is which and what stands out.
 
 `aggregate.py` says the folder of the runs it joins. When a run was made is data, not a name: `device.txt`'s
 `measured:` (ISO 8601, UTC; a join gives its first and last run's). A chip has many products, and a deviceID can too:

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Run vkcost into OUT, with nvidia-smi sampling the clocks every 250 ms (when it exists).
 # usage: run.ps1 -Bin build-vkcost\vkcost.exe -Out results\2026-12-05 [-Extra '--only vkCmdDraw']
+#        (-Extra takes any vkcost option, '--missing-from RESULTS' among them: README.md)
 param([string]$Bin = "$PSScriptRoot\vkcost.exe", [string]$Out = "results\$(Get-Date -Format yyyy-MM-dd)",
       [string]$Extra = '')
 New-Item -ItemType Directory -Force $Out | Out-Null

@@ -112,7 +112,9 @@ gives a program of the shell only the system's driver. `device.txt` then says
 `driver-library:` with its path and SHA-256; a library that cannot be read, does
 not load or is no driver is refused, named, with why. vkcost measures the first
 discrete GPU, else the first GPU; `device.txt` names it. `vkcost --list` prints
-the version, the case set and every case in it, and needs no GPU.
+the version, the case set and every case in it, and needs no GPU. `--missing-from
+RESULTS` runs only the cases a results folder of this device and driver lacks
+("Completing older results").
 
 For a price, run it 5 times with different seeds and join the runs with
 `aggregate.py`, then `fit.py` (`fits.csv`, `fits.md`) and `summarize.py`
@@ -204,13 +206,58 @@ deviceID with its PCI revision, which tells the products of one deviceID apart. 
 again on the same case set take the place of the old ones; a new case set gets its
 own `v` folder. A cost model then takes the reference ("Into a cost model").
 
+## Completing older results
+
+A device measured on an older case set lacks the cases a newer one added: case set 1
+lacks case set 2's dispatch and barrier pair. `--missing-from RESULTS` measures only
+those, without the hour of a full run. RESULTS is a results folder of the same device and
+driver, a joined `reference/` or one run's folder. vkcost reads its `device.txt` (the
+`vkcost:` line's case set, the `ids:` and `driver:` lines, the driver library's SHA-256
+on `driver-library:`; a note `(added: ...)` on a line is left out) and its `vkcost.csv`
+(each row's command, variant and pipeline), and measures each case of its own case set
+that has no row there for its main metric (`gpu`, or `cpu` for a CPU case), and each case
+`vkc_completes` in vkcost.c lists as changed since RESULTS' case set (from 1 to 2, none
+changed). They run after the usual warm-up, in the seed's order; with `--only`, the
+cases that match it too. Rows of RESULTS whose case the code's set dropped are listed on
+the output, not measured.
+
+vkcost refuses, with exit status 2 and the value found beside the one wanted: a RESULTS
+without `device.txt` or `vkcost.csv`; a case set newer than the code's, one it cannot
+complete, or none (a run from before versions); a RESULTS that lacks no case (`--only`
+included), so that an empty run is never recorded; and once the device is open, another
+GPU or driver (the `ids:` or `driver:` line, or the driver library's SHA-256, against this
+run's). The folder's own checks come before the run's folder is made.
+
+A run writes its folder as any other. Its `run:` line ends with
+`missing-from RESULTS (case set 1, 4 of case set 2's 403 cases)`: the folder, its case
+set, and how many of the code's cases it measured. Five seeds, as for a reference:
+
+```sh
+for s in 1 2 3 4 5; do tools/vkcost/run.sh build-vkcost/vkcost results/missing-seed$s --seed $s \
+    --missing-from tools/vkcost/results/amd/rdna2/navi22/73df-c5/radv/v1/reference || break; done
+python3 tools/vkcost/aggregate.py results/missing results/missing-seed1 results/missing-seed2 \
+    results/missing-seed3 results/missing-seed4 results/missing-seed5
+python3 tools/vkcost/fit.py results/missing && python3 tools/vkcost/summarize.py results/missing
+```
+
+`run.ps1` takes it in `-Extra "--seed $s --missing-from RESULTS"`; `run-adb.py SERIAL
+BINARY OUT --missing-from RESULTS` pushes RESULTS' two files beside vkcost on the phone,
+and each `run:` line names RESULTS as given on the computer. `aggregate.py` joins such runs
+as any runs of the code's case set, never with full ones, and names their folder,
+`<driver>/v2/missing/` beside the `v1/reference/` they complete. Their `report.md` and
+their row of [results/README.md](results/README.md) say what they complete; nothing is
+merged into the older folder or relabelled. The report also says what `aggregate.py`
+prints: a partial run's cases follow only each other and run in minutes, not in a full
+run's hour, so the state they inherit (L2, clocks, a phone's heat) differs from the full
+run's.
+
 ## The result folder
 
 A run writes one folder, plain text that can be zipped and sent as it is:
 
 | file | what |
 |---|---|
-| `device.txt` | `key: value` lines, one each (a driver's value over several lines joined by `; `): `vkcost:` (the version and the case set, below), `measured:` (when the run began, ISO 8601 in UTC), `run:` (runs, the largest N, seed, `--only`, validation), `os:`, `android:` (on Android: the phone's model, platform, SoC, Android version and build), `device:` (the driver's name for it), `ids:` (vendorID, deviceID and the PCI revision in hex, where the system gives it, and the device type), `pci:` (the device's PCI address, with VK_EXT_pci_bus_info), `driver:`, `api:`, `timestampPeriod:`, the features and extensions the cases depend on, and every extension |
+| `device.txt` | `key: value` lines, one each (a driver's value over several lines joined by `; `): `vkcost:` (the version and the case set, below), `measured:` (when the run began, ISO 8601 in UTC), `run:` (runs, the largest N, seed, `--only`, validation, and `--missing-from`'s folder and cases), `os:`, `android:` (on Android: the phone's model, platform, SoC, Android version and build), `device:` (the driver's name for it), `ids:` (vendorID, deviceID and the PCI revision in hex, where the system gives it, and the device type), `pci:` (the device's PCI address, with VK_EXT_pci_bus_info), `driver:`, `api:`, `timestampPeriod:`, the features and extensions the cases depend on, and every extension |
 | `vkcost.csv` | one row per case, metric and N: `command,variant,size,pipeline,metric,n,median_ns,p5_ns,p95_ns,runs,cases` (the metrics above; `p5_ns` and `p95_ns` are empty for `gpu_slope`; `cases` is the case set) |
 | `progress.txt`, `run.txt` | the run's own output and its exit status and seconds (`run.sh`, `run.ps1`) |
 | `clocks.csv` | the clocks every 250 ms, where the script can read them (`run-adb.py`: the GPU's busy and total time, and its clock where readable) |
@@ -259,6 +306,7 @@ own); `vkcost_scripts` checks `aggregate.py`'s refusals, and that `fit.py` and
 | 1 | 1 | the first |
 | 2 | 2 | the dispatch and barrier pair |
 | 3 | 2 | `driver-id:`, `android:` and `driver-library:` in device.txt, `--driver`, the folder made; for a phone's GPU, the warm-up's submits kept short and a sweep's submit kept under 300 ms by the CPU's clock too |
+| 4 | 2 | `--missing-from RESULTS` and the `run:` line's `missing-from` ("Completing older results") |
 
 ## Into a cost model
 

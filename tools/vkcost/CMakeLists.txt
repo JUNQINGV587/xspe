@@ -64,3 +64,14 @@ if(NOT WIN32)
         -P ${CMAKE_CURRENT_SOURCE_DIR}/test_driver.cmake)
 endif()
 
+# --missing-from on folders test_scripts.py makes: each refusal with its values, and with lavapipe another GPU and
+# driver refused and a folder of case set 1 completed by exactly the cases it lacks
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+    set(vkcost_missing_lvp)
+    if(NOT WIN32 AND VKCOST_LVP_ICD)
+        set(vkcost_missing_lvp --lvp-icd ${VKCOST_LVP_ICD})
+    endif()
+    add_test(NAME vkcost_missing COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test_scripts.py
+        --vkcost $<TARGET_FILE:vkcost> ${vkcost_missing_lvp})
+endif()

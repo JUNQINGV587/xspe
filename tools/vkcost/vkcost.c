@@ -11,6 +11,7 @@
  *
  * Build and run: README.md (CMake with -DXSPE_BUILD_VKCOST=ON, or this folder on its own).
  * Run:   vkcost --out DIR [--only SUBSTRING] [--quick] [--runs N] [--seed N] [--validate] [--driver LIBRARY]
+ *               [--missing-from RESULTS]   (only the cases a results folder of this device and driver lacks)
  *        vkcost --list      (the version, the case set and its fingerprint, with no device)
  * fit.py fits cost = A + B1*C1 + ... to the rows; summarize.py makes the tables.
  *
@@ -145,7 +146,7 @@ static VkPhysicalDeviceDescriptorBufferPropertiesEXT dbprops = {
  * case_set_fingerprint() of that set: vkcost refuses to run when the code's set differs from it,
  * so a change to the cases cannot keep the old number. VKCOST_VERSION numbers the program: any
  * change to what it writes or how it runs, the case set's included. */
-#define VKCOST_VERSION 3
+#define VKCOST_VERSION 4
 #define VKCOST_CASES 2
 #define VKCOST_CASES_FINGERPRINT 0x6ff8ed89c8539916ull
 
@@ -169,6 +170,7 @@ typedef struct {
     unsigned seed;    /* 0: the cases in their order; else a shuffle, so that no case always follows the same one */
     int validate;     /* VK_LAYER_KHRONOS_validation */
     const char *driver; /* NULL: the system loader's driver; else the Vulkan driver library loaded from this path */
+    const char *missing_from; /* NULL; else a results folder of this device and driver: only the cases it lacks */
 } VkcOptions;
 
 /* one row of vkcost.csv: a statistic of a case at one N, in ns */
@@ -1012,9 +1014,18 @@ static uint64_t cpu_fingerprint;
 static void (*list_line)(void *ctx, const char *line);
 static void *list_ctx;
 
-/* run the CPU case CMD VAR? Under vkc_list() it is named (and fingerprinted), never run */
+static int counting; /* missing_read(), with listing: the CPU cases are counted against the folder, never run */
+static void missing_count_cpu(const char *cmd, const char *var);
+static int missing_case(const char *cmd, const char *var, const char *pipe, int cpu);
+
+/* run the CPU case CMD VAR? Under vkc_list() it is named (and fingerprinted), under missing_read() counted, never
+ * run; with --missing-from only where the folder lacks it */
 static int want(const char *cmd, const char *var)
 {
+    if (counting) {
+        missing_count_cpu(cmd, var);
+        return 0;
+    }
     if (listing) {
         cpu_fingerprint = fnv_str(fnv_str(cpu_fingerprint, cmd), var);
         if (list_line) {
@@ -1024,7 +1035,9 @@ static int want(const char *cmd, const char *var)
         }
         return 0;
     }
-    return !opt.only || strstr(cmd, opt.only) || strstr(var, opt.only);
+    if (opt.only && !strstr(cmd, opt.only) && !strstr(var, opt.only))
+        return 0;
+    return !opt.missing_from || missing_case(cmd, var, "", 1);
 }
 
 static void cpu_cases(void)
@@ -1314,6 +1327,15 @@ static void write_sets(VkDescriptorSet s)
 }
 
 /* a line of device.txt: a value that runs over lines (a driverInfo) is put on this one, its lines joined by "; " */
+/* device.txt's lines kept back, each with its terminating 0: a --missing-from run's run: line says how many cases it
+ * measures, which only the open device tells, and it goes before the device's lines (missing_release) */
+static char *held;
+static size_t held_len, held_cap;
+static int holding;
+/* this run's ids:, driver: and driver-library: values as device.txt has them: a --missing-from run compares its
+ * folder's with them */
+static char now_ids[512], now_driver[512], now_lib[1024];
+
 static void dev_line(const char *fmt, ...)
 {
     char l[1024], one[1024];
@@ -1334,6 +1356,26 @@ static void dev_line(const char *fmt, ...)
             one[o++] = *c;
     }
     one[o] = 0;
+    if (!strncmp(one, "ids: ", 5))
+        snprintf(now_ids, sizeof now_ids, "%s", one + 5);
+    else if (!strncmp(one, "driver: ", 8))
+        snprintf(now_driver, sizeof now_driver, "%s", one + 8);
+    else if (!strncmp(one, "driver-library: ", 16))
+        snprintf(now_lib, sizeof now_lib, "%s", one + 16);
+    if (holding) {
+        size_t n = o + 1;
+        if (held_len + n > held_cap) {
+            char *more = realloc(held, held_cap = 2 * (held_len + n));
+            if (!more) {
+                fprintf(stderr, "vkcost: no memory for %zu bytes of device.txt's lines\n", held_cap);
+                exit(1);
+            }
+            held = more;
+        }
+        memcpy(held + held_len, one, n);
+        held_len += n;
+        return;
+    }
     out.device(out.ctx, one);
 }
 
@@ -2845,6 +2887,450 @@ static int case_set_current(uint64_t fp)
     return 0;
 }
 
+/* ---- --missing-from RESULTS: only the cases a results folder lacks (README.md, "Completing older results") ---- */
+
+/* The case sets a --missing-from run completes besides the code's own, and for each the cases the code's set
+ * measures otherwise: those run again although the folder has rows of them. Kept beside README.md's "Versions"
+ * table: a new case set adds the one before it here. */
+typedef struct {
+    const char *cmd, *var; /* var NULL: every case of cmd */
+} VkcChanged;
+typedef struct {
+    int cases;
+    const VkcChanged *changed;
+    int nchanged;
+} VkcCompletes;
+static const VkcCompletes vkc_completes[] = {
+    {1, NULL, 0}, /* 1 to 2: the pair dispatch+barrier added, no case changed */
+};
+
+#define VKC_MISSING_KEYS 4096 /* the folder's cases that have gpu or cpu rows */
+typedef struct {
+    char cmd[64], var[112], pipe[48]; /* a Case's sizes */
+    int cpu;                          /* its rows are metric cpu, else gpu */
+    int whole;                        /* no field was longer than its size (else it is no case of this vkcost) */
+    int matched;                      /* a case of the code's set is it */
+} VkcKey;
+static struct {
+    int loaded, counted;
+    int cases;                             /* the folder's case set */
+    const VkcChanged *changed;             /* its cases measured otherwise since, which run again */
+    int nchanged;
+    long rows;                             /* vkcost.csv's rows */
+    char ids[512], driver[512], lib[1024]; /* device.txt's ids:, driver: and driver-library: ("" none), no added note */
+    VkcKey key[VKC_MISSING_KEYS];
+    int nkey;
+    int total, cpu_run, gpu_run;           /* the case set's cases; the CPU and GPU cases this run measures */
+} miss;
+
+/* a line of F into BUF (N bytes) without its line end -> its length; -1 at the end of the file; -2 for a line that
+ * does not fit (BUF holds its start, the rest is read and dropped) */
+static long read_line(FILE *f, char *buf, size_t n)
+{
+    if (!fgets(buf, (int)n, f))
+        return -1;
+    size_t len = strlen(buf);
+    if ((!len || buf[len - 1] != '\n') && !feof(f)) {
+        int c;
+        while ((c = fgetc(f)) != EOF && c != '\n')
+            ;
+        return -2;
+    }
+    while (len && (buf[len - 1] == '\n' || buf[len - 1] == '\r'))
+        buf[--len] = 0;
+    return (long)len;
+}
+
+/* LINE's comma-separated fields, split in place, into F (up to MAX of them) -> how many it has: a field in double
+ * quotes may hold commas, and a quote doubled in it is one quote (csv_text's and Python's csv) */
+static int csv_fields(char *line, char **f, int max)
+{
+    int n = 0;
+    char *r = line, *w = line;
+    for (;;) {
+        char *start = w;
+        if (*r == '"') {
+            for (r++; *r; r++) {
+                if (*r == '"' && r[1] != '"') {
+                    r++;
+                    break;
+                }
+                if (*r == '"')
+                    r++;
+                *w++ = *r;
+            }
+        }
+        while (*r && *r != ',')
+            *w++ = *r++;
+        int more = *r == ',';
+        *w++ = 0;
+        if (n < max)
+            f[n] = start;
+        n++;
+        if (!more)
+            return n;
+        r++;
+    }
+}
+
+/* a value of device.txt without the note " (added: ...)" a results folder gives a line its runs predate */
+static void cut_added(char *value)
+{
+    char *a = strstr(value, " (added: ");
+    if (a)
+        *a = 0;
+}
+
+/* the case set N of a vkcost: line's VALUE ("version 3, cases 2 (...)", "cases 1") -> 1, or 0 for none */
+static int cases_of(const char *value, int *n)
+{
+    for (const char *c = strstr(value, "cases "); c; c = strstr(c + 1, "cases ")) {
+        char *end;
+        long v = strtol(c + 6, &end, 10);
+        if ((c == value || c[-1] == ' ' || c[-1] == ',') && end > c + 6 && c[6] >= '0' && c[6] <= '9' &&
+            (!*end || *end == ' ' || *end == ',') && v >= 0 && v < 1000000) {
+            *n = (int)v;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* the SHA-256 of a driver-library: VALUE ("PATH (sha256 HEX, ...") into HEX -> 1, or 0 for none */
+static int lib_sha(const char *value, char *hex)
+{
+    const char *s = strstr(value, "(sha256 ");
+    if (!s || strspn(s + 8, "0123456789abcdef") != 64)
+        return 0;
+    memcpy(hex, s + 8, 64);
+    hex[64] = 0;
+    return 1;
+}
+
+/* the case sets a --missing-from run completes, in words ("case sets 1 and 2") */
+static void completes_words(char *w, size_t n)
+{
+    int count = (int)COUNT(vkc_completes) + 1;
+    size_t o = (size_t)snprintf(w, n, "case set%s", count > 1 ? "s" : "");
+    for (int i = 0; i < count && o < n; i++)
+        o += (size_t)snprintf(w + o, n - o, "%s%d", !i ? " " : i == count - 1 ? " and " : ", ",
+                              i < count - 1 ? vkc_completes[i].cases : VKCOST_CASES);
+}
+
+/* the folder's case CMD VAR PIPE, cpu (CPU 1) or gpu (0) rows, or NULL */
+static VkcKey *missing_key(const char *cmd, const char *var, const char *pipe, int cpu)
+{
+    for (int i = 0; i < miss.nkey; i++) {
+        VkcKey *k = &miss.key[i];
+        if (k->cpu == cpu && k->whole && !strcmp(k->cmd, cmd) && !strcmp(k->var, var) && !strcmp(k->pipe, pipe))
+            return k;
+    }
+    return NULL;
+}
+
+static int missing_changed(const char *cmd, const char *var)
+{
+    for (int i = 0; i < miss.nchanged; i++)
+        if (!strcmp(miss.changed[i].cmd, cmd) && (!miss.changed[i].var || !strcmp(miss.changed[i].var, var)))
+            return 1;
+    return 0;
+}
+
+/* does the folder lack the case CMD VAR PIPE (its main metric: cpu for CPU 1, else gpu), or did it change since? */
+static int missing_case(const char *cmd, const char *var, const char *pipe, int cpu)
+{
+    return !missing_key(cmd, var, pipe, cpu) || missing_changed(cmd, var);
+}
+
+static int only_gpu(const Case *c)
+{
+    return !opt.only || strstr(c->cmd, opt.only) || strstr(c->var, opt.only) || strstr(c->pipe, opt.only);
+}
+
+/* under counting (missing_read): a CPU case of the code's set */
+static void missing_count_cpu(const char *cmd, const char *var)
+{
+    VkcKey *k = missing_key(cmd, var, "", 1);
+    miss.total++;
+    if (k)
+        k->matched = 1;
+    if (missing_case(cmd, var, "", 1) && (!opt.only || strstr(cmd, opt.only) || strstr(var, opt.only)))
+        miss.cpu_run++;
+}
+
+/* RESULTS/device.txt: its case set, which this vkcost must complete, and its ids:, driver: and driver-library:
+ * values -> 1, or 0 with why said */
+static int missing_device_txt(FILE *f, const char *dir)
+{
+    static const char *const want[4] = {"vkcost: ", "ids: ", "driver: ", "driver-library: "};
+    char line[8192], vk[512] = "", can[64];
+    char *to[4] = {vk, miss.ids, miss.driver, miss.lib};
+    const size_t size[4] = {sizeof vk, sizeof miss.ids, sizeof miss.driver, sizeof miss.lib};
+    int seen[4] = {0, 0, 0, 0};
+    long len;
+    completes_words(can, sizeof can);
+    while ((len = read_line(f, line, sizeof line)) != -1)
+        for (int i = 0; i < 4; i++)
+            if (!seen[i] && !strncmp(line, want[i], strlen(want[i]))) {
+                if (len == -2 || strlen(line + strlen(want[i])) >= size[i]) {
+                    fprintf(stderr, "vkcost: --missing-from %s: its device.txt's %sline is longer than the %zu "
+                                    "bytes this vkcost reads\n", dir, want[i], size[i] - 1);
+                    return 0;
+                }
+                seen[i] = 1;
+                snprintf(to[i], size[i], "%s", line + strlen(want[i]));
+                cut_added(to[i]);
+            }
+    if (!seen[0]) {
+        fprintf(stderr, "vkcost: --missing-from %s: its device.txt has no vkcost: line, so its case set is none (a "
+                        "vkcost from before versions); this vkcost completes %s\n", dir, can);
+        return 0;
+    }
+    if (!cases_of(vk, &miss.cases)) {
+        fprintf(stderr, "vkcost: --missing-from %s: its device.txt's vkcost: line names no case set (vkcost: %s); "
+                        "this vkcost completes %s\n", dir, vk, can);
+        return 0;
+    }
+    if (miss.cases > VKCOST_CASES) {
+        fprintf(stderr, "vkcost: --missing-from %s: its case set is %d, newer than this vkcost's %d; this vkcost "
+                        "completes %s\n", dir, miss.cases, VKCOST_CASES, can);
+        return 0;
+    }
+    if (miss.cases == VKCOST_CASES)
+        return 1;
+    for (size_t i = 0; i < COUNT(vkc_completes); i++)
+        if (vkc_completes[i].cases == miss.cases) {
+            miss.changed = vkc_completes[i].changed;
+            miss.nchanged = vkc_completes[i].nchanged;
+            return 1;
+        }
+    fprintf(stderr, "vkcost: --missing-from %s: its case set is %d, which this vkcost (case set %d) cannot complete; "
+                    "it completes %s\n", dir, miss.cases, VKCOST_CASES, can);
+    return 0;
+}
+
+/* RESULTS/vkcost.csv: each case with a gpu or cpu row -> 1, or 0 with why said */
+static int missing_csv(FILE *f, const char *dir)
+{
+    static const char *const names[5] = {"command", "variant", "pipeline", "metric", "cases"};
+    char line[8192], head[8192], *fld[64];
+    int col[5] = {-1, -1, -1, -1, -1};
+    long len = read_line(f, line, sizeof line);
+    if (len < 0) {
+        fprintf(stderr, "vkcost: --missing-from %s: its vkcost.csv %s\n", dir,
+                len == -1 ? "is empty" : "has a first line longer than 8191 bytes");
+        return 0;
+    }
+    snprintf(head, sizeof head, "%s", line);
+    int nf = csv_fields(line, fld, 64);
+    for (int i = 0; i < nf && i < 64; i++)
+        for (int j = 0; j < 5; j++)
+            if (!strcmp(fld[i], names[j]))
+                col[j] = i;
+    for (int j = 0; j < 4; j++)
+        if (col[j] < 0) {
+            fprintf(stderr, "vkcost: --missing-from %s: its vkcost.csv's first line has no %s column: %s\n", dir,
+                    names[j], head);
+            return 0;
+        }
+    int need = 0;
+    for (int j = 0; j < 5; j++)
+        if (col[j] >= need)
+            need = col[j] + 1;
+    for (long at = 2; (len = read_line(f, line, sizeof line)) != -1; at++) {
+        if (len == -2) {
+            fprintf(stderr, "vkcost: --missing-from %s: its vkcost.csv's line %ld is longer than 8191 bytes\n", dir,
+                    at);
+            return 0;
+        }
+        if (!len)
+            continue;
+        nf = csv_fields(line, fld, 64);
+        if (nf < need || nf > 64) {
+            fprintf(stderr, "vkcost: --missing-from %s: its vkcost.csv's line %ld has %d fields, its first line "
+                            "names %d\n", dir, at, nf, need);
+            return 0;
+        }
+        miss.rows++;
+        if (col[4] >= 0 && fld[col[4]][0]) {
+            char *end;
+            long rc = strtol(fld[col[4]], &end, 10);
+            if (*end || rc != miss.cases) {
+                fprintf(stderr, "vkcost: --missing-from %s: its vkcost.csv's line %ld is a row of case set %s, its "
+                                "device.txt says %d: the two files are of different runs\n", dir, at, fld[col[4]],
+                        miss.cases);
+                return 0;
+            }
+        }
+        const char *metric = fld[col[3]];
+        int cpu = !strcmp(metric, "cpu");
+        if (!cpu && strcmp(metric, "gpu"))
+            continue;
+        const char *cmd = fld[col[0]], *var = fld[col[1]], *pipe = fld[col[2]];
+        int whole = strlen(cmd) < sizeof miss.key[0].cmd && strlen(var) < sizeof miss.key[0].var &&
+                    strlen(pipe) < sizeof miss.key[0].pipe;
+        if (whole && missing_key(cmd, var, pipe, cpu))
+            continue;
+        if (miss.nkey == VKC_MISSING_KEYS) {
+            fprintf(stderr, "vkcost: --missing-from %s: its vkcost.csv has more than %d cases, the most this vkcost "
+                            "reads\n", dir, VKC_MISSING_KEYS);
+            return 0;
+        }
+        VkcKey *k = &miss.key[miss.nkey++];
+        snprintf(k->cmd, sizeof k->cmd, "%s", cmd);
+        snprintf(k->var, sizeof k->var, "%s", var);
+        snprintf(k->pipe, sizeof k->pipe, "%s", pipe);
+        k->cpu = cpu;
+        k->whole = whole;
+        k->matched = 0;
+    }
+    return 1;
+}
+
+/* Read the results folder O->missing_from, with no device: its case set, which this vkcost must complete, and the
+ * cases it has; count the code's cases it lacks (those that match --only) and list its cases the code's set dropped
+ * -> 1, or 0 with why said: no device.txt or vkcost.csv, a case set this vkcost cannot complete, nothing to measure */
+static int missing_read(const VkcOptions *o)
+{
+    const char *dir = o->missing_from;
+    char path[1024];
+    FILE *dev, *csv = NULL;
+    opt = *o;
+    memset(&miss, 0, sizeof miss);
+    snprintf(path, sizeof path, "%s/device.txt", dir);
+    dev = fopen(path, "r");
+    if (dev) {
+        snprintf(path, sizeof path, "%s/vkcost.csv", dir);
+        csv = fopen(path, "r");
+    }
+    if (!dev || !csv) {
+        fprintf(stderr, "vkcost: --missing-from %s: %s cannot be read (%s): a results folder holds device.txt and "
+                        "vkcost.csv (README.md, \"The result folder\")\n", dir, path, strerror(errno));
+        if (dev)
+            fclose(dev);
+        return 0;
+    }
+    int ok = missing_device_txt(dev, dir) && missing_csv(csv, dir);
+    fclose(dev);
+    fclose(csv);
+    if (!ok)
+        return 0;
+
+    /* the code's cases, every optional feature on as in the fingerprint: which the folder has, which it lacks */
+    const int had[4] = {has_eds3_blend, has_eds3_mask, has_pushdesc, has_descbuf};
+    has_eds3_blend = has_eds3_mask = has_pushdesc = has_descbuf = 1;
+    ncases = 0;
+    build_cases();
+    int gpu_lacked = 0;
+    for (int i = 0; i < ncases; i++) {
+        const Case *c = &cases[i];
+        if (c->hidden)
+            continue;
+        VkcKey *k = missing_key(c->cmd, c->var, c->pipe, 0);
+        miss.total++;
+        if (k)
+            k->matched = 1;
+        if (missing_case(c->cmd, c->var, c->pipe, 0) && only_gpu(c))
+            gpu_lacked++;
+    }
+    ncases = 0;
+    listing = counting = 1;
+    cpu_cases();
+    listing = counting = 0;
+    has_eds3_blend = had[0];
+    has_eds3_mask = had[1];
+    has_pushdesc = had[2];
+    has_descbuf = had[3];
+
+    int dropped = 0;
+    for (int i = 0; i < miss.nkey; i++)
+        dropped += !miss.key[i].matched;
+    if (dropped) {
+        fprintf(stderr, "vkcost: --missing-from %s: case set %d has none of these %d of its cases; their rows stay "
+                        "there and none is measured:\n", dir, VKCOST_CASES, dropped);
+        for (int i = 0; i < miss.nkey; i++)
+            if (!miss.key[i].matched)
+                fprintf(stderr, "  %s | %s | %s | %s%s\n", miss.key[i].cpu ? "cpu" : "gpu", miss.key[i].cmd,
+                        miss.key[i].var, miss.key[i].pipe, miss.key[i].whole ? "" : " (a field cut here)");
+    }
+    if (!gpu_lacked && !miss.cpu_run) {
+        fprintf(stderr, "vkcost: --missing-from %s: nothing to measure: its %ld rows of case set %d have every case of "
+                        "case set %d%s%s%s, so this run would record nothing\n", dir, miss.rows, miss.cases,
+                VKCOST_CASES, opt.only ? " that --only " : "", opt.only ? opt.only : "", opt.only ? " matches" : "");
+        return 0;
+    }
+    fprintf(stderr, "vkcost: --missing-from %s: case set %d, %ld rows; it lacks %d of case set %d's %d cases (%d GPU, %d "
+                    "CPU)%s%s%s, the GPU ones run where this device has their features\n", dir, miss.cases, miss.rows,
+            gpu_lacked + miss.cpu_run, VKCOST_CASES, miss.total, gpu_lacked, miss.cpu_run,
+            opt.only ? " that --only " : "", opt.only ? opt.only : "", opt.only ? " matches" : "");
+    miss.loaded = 1;
+    return 1;
+}
+
+/* With the device open and its cases built: the folder is this device's and driver's (ids:, driver:, and the driver
+ * library's SHA-256), and the cases this run measures are counted -> 1, or 0 with both values said */
+static int missing_on_device(void)
+{
+    const char *dir = opt.missing_from;
+    char a[65], b[65];
+    if (strcmp(miss.ids, now_ids)) {
+        fprintf(stderr, "vkcost: --missing-from %s is another GPU's: its ids: line is \"%s\", this device's is \"%s\"\n",
+                dir, miss.ids[0] ? miss.ids : "(none)", now_ids);
+        return 0;
+    }
+    if (strcmp(miss.driver, now_driver)) {
+        fprintf(stderr, "vkcost: --missing-from %s is another driver's: its driver: line is \"%s\", this run's is "
+                        "\"%s\"\n", dir, miss.driver[0] ? miss.driver : "(none)", now_driver);
+        return 0;
+    }
+    int la = lib_sha(miss.lib, a), lb = lib_sha(now_lib, b);
+    if (!miss.lib[0] != !now_lib[0] || (miss.lib[0] && (!la || !lb || strcmp(a, b)))) {
+        fprintf(stderr, "vkcost: --missing-from %s ran another driver: its driver-library: line is %s, this run's is "
+                        "%s\n", dir, miss.lib[0] ? miss.lib : "none (the system loader's driver)",
+                now_lib[0] ? now_lib : "none (the system loader's driver)");
+        return 0;
+    }
+    miss.gpu_run = 0;
+    for (int i = 0; i < ncases; i++)
+        if (!cases[i].hidden && only_gpu(&cases[i]) && missing_case(cases[i].cmd, cases[i].var, cases[i].pipe, 0))
+            miss.gpu_run++;
+    miss.counted = 1;
+    if (!miss.gpu_run && !miss.cpu_run) {
+        fprintf(stderr, "vkcost: --missing-from %s: nothing to measure on this device: every case of case set %d that "
+                        "it lacks needs a feature this device does not have (device.txt says which)\n", dir,
+                VKCOST_CASES);
+        return 0;
+    }
+    return 1;
+}
+
+/* device.txt's run: line */
+static void run_line(const char *more)
+{
+    dev_line("run: runs %d, n 1 to %u, seed %u, only %s, validation %s%s", opt.runs, opt.nmax, opt.seed,
+             opt.only ? opt.only : "(every case)", opt.validate ? "on" : "off", more);
+}
+
+/* A --missing-from run's run: line, with the cases it measures once they are known, then device.txt's lines held
+ * back since (dev_line); also at exit, should the device end the run before */
+static void missing_release(void)
+{
+    if (!holding)
+        return;
+    holding = 0;
+    char more[1280], counts[96] = "";
+    if (miss.counted)
+        snprintf(counts, sizeof counts, ", %d of case set %d's %d cases", miss.gpu_run + miss.cpu_run, VKCOST_CASES,
+                 miss.total);
+    snprintf(more, sizeof more, ", missing-from %s (case set %d%s)", opt.missing_from, miss.cases, counts);
+    run_line(more);
+    for (size_t at = 0; at < held_len; at += strlen(held + at) + 1)
+        out.device(out.ctx, held + at);
+    free(held);
+    held = NULL;
+    held_len = held_cap = 0;
+}
+
 /* ---- the measure ---- */
 
 /* The version, the case set and every case of it, with no device -> 0, or 2 when the code's case set
@@ -2860,15 +3346,17 @@ static int vkc_list(void (*line)(void *ctx, const char *line), void *ctx)
     return case_set_current(fp) ? 0 : 2;
 }
 
-/* Measure the cases (O's only: those that match) on the first discrete GPU, else the first one, and give
- * device.txt's lines and vkcost.csv's rows to S -> 0, or 2 when the code's case set is not VKCOST_CASES's
- * (nothing measured) */
+/* Measure the cases (O's only: those that match, and with missing_from those its folder lacks) on the first
+ * discrete GPU, else the first one, and give device.txt's lines and vkcost.csv's rows to S -> 0, or 2 when the
+ * code's case set is not VKCOST_CASES's or missing_from's folder is refused (nothing measured) */
 static int vkc_measure(const VkcOptions *o, const VkcSink *s)
 {
     opt = *o;
     out = *s;
     uint64_t fp = case_set_fingerprint(NULL, NULL);
     if (!case_set_current(fp))
+        return 2;
+    if (opt.missing_from && !miss.loaded && !missing_read(o))
         return 2;
     char when[32], os[192];
     time_t now = time(NULL);
@@ -2877,17 +3365,28 @@ static int vkc_measure(const VkcOptions *o, const VkcSink *s)
     dev_line("vkcost: version %d, cases %d (fingerprint %016llx)", VKCOST_VERSION, VKCOST_CASES,
              (unsigned long long)fp);
     dev_line("measured: %s", when);
-    dev_line("run: runs %d, n 1 to %u, seed %u, only %s, validation %s", opt.runs, opt.nmax, opt.seed,
-             opt.only ? opt.only : "(every case)", opt.validate ? "on" : "off");
+    if (opt.missing_from) {
+        holding = 1; /* missing_release() writes the run: line once the device says which cases run */
+        atexit(missing_release);
+    } else
+        run_line("");
     dev_line("os: %s", os);
-    if (!load_driver())
+    if (!load_driver()) {
+        missing_release();
         return 2;
+    }
     char phone[512];
     android_words(phone, sizeof phone);
     if (*phone)
         dev_line("android: %s", phone);
     init();
     build_cases();
+    if (opt.missing_from) {
+        int ok = missing_on_device();
+        missing_release();
+        if (!ok)
+            return 2;
+    }
 
     /* warm the clocks: heavy dispatches for VKC_WARMUP_NS, in submits of up to 64 that grow from one while a submit
      * stays under VKC_WARMUP_SUBMIT_NS: a phone's GPU takes a second over 64, and its watchdog ends the device */
@@ -2924,7 +3423,7 @@ static int vkc_measure(const VkcOptions *o, const VkcSink *s)
         const Case *c = &cases[order[oi]];
         if (c->hidden)
             continue;
-        if (opt.only && !strstr(c->cmd, opt.only) && !strstr(c->var, opt.only) && !strstr(c->pipe, opt.only))
+        if (!only_gpu(c) || (opt.missing_from && !missing_case(c->cmd, c->var, c->pipe, 0)))
             continue;
         measure(c);
         done++;
@@ -3000,9 +3499,10 @@ int main(int argc, char **argv)
 {
     static const char usage[] =
         "usage: vkcost [--out DIR] [--only SUBSTRING] [--quick] [--runs N] [--seed N] [--validate] [--driver LIBRARY]\n"
+        "              [--missing-from RESULTS]\n"
         "       vkcost --list\n";
     const char *dir = "results";
-    VkcOptions o = {VKC_RUNS_DEFAULT, VKC_NMAX, NULL, 0, 0, NULL};
+    VkcOptions o = {VKC_RUNS_DEFAULT, VKC_NMAX, NULL, 0, 0, NULL, NULL};
     unsigned long n;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--list")) {
@@ -3037,12 +3537,16 @@ int main(int argc, char **argv)
 #else
             o.driver = argv[++i];
 #endif
-        }
+        } else if (!strcmp(argv[i], "--missing-from") && i + 1 < argc)
+            o.missing_from = argv[++i];
         else {
             fprintf(stderr, "vkcost: %s is not an option here\n%s", argv[i], usage);
             return 2;
         }
     }
+    /* a results folder that cannot be completed is refused before the run's own folder is made */
+    if (o.missing_from && !missing_read(&o))
+        return 2;
     char path[512];
     Files f;
     snprintf(path, sizeof path, "%s", dir);
@@ -3079,6 +3583,7 @@ int main(int argc, char **argv)
     fprintf(f.csv, "command,variant,size,pipeline,metric,n,median_ns,p5_ns,p95_ns,runs,cases\n");
     VkcSink s = {&f, file_device, file_row};
     int rc = vkc_measure(&o, &s);
+    missing_release();
     fclose(f.dev);
     fclose(f.csv);
     return rc;

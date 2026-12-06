@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Run vkcost into results/<date>, sampling the clocks every 250 ms into clocks.csv: nvidia-smi where it
 # exists, else an AMD card's amdgpu files (Linux).
-# usage: run.sh VKCOST_BINARY [OUT_DIR] [vkcost options...]
+# usage: run.sh VKCOST_BINARY [OUT_DIR] [vkcost options...]   (--missing-from RESULTS among them: README.md)
 set -eu
 bin=$1; shift
 out=${1:-results/$(date +%Y-%m-%d)}; [ $# -gt 0 ] && shift

@@ -3,9 +3,15 @@
 different case sets, devices or drivers, a run from before versions among versioned ones, and a
 vkcost.csv of another case set than its device.txt are refused, with each value and its runs named
 and nothing written; a join's dates and its folder. fit.py and summarize.py: a joined run of
-dispatches alone (vkcost --only). results/: each run in the folder its device.txt names, and
-results/README.md's table holding a row for each, as its device.txt says.
-usage: python test_scripts.py (exit 0: every check passed)"""
+dispatches alone (vkcost --only). Runs of vkcost --missing-from: their join goes in v<case set>/missing and
+names the folder it completes; such runs do not join full ones. results/: each run in the folder its
+device.txt names, and results/README.md's table holding a row for each, as its device.txt says.
+With --vkcost BINARY, that vkcost's --missing-from on folders made here: each refusal (no device.txt, no
+vkcost.csv, no vkcost: line, a newer case set, one it cannot complete, nothing lacked, rows of another case
+set) with exit 2, nothing written and both values in the message; with --lvp-icd FILE (lavapipe's loader
+file) also another GPU and another driver refused, and a folder of case set 1 run on lavapipe measuring
+exactly the pair dispatch+barrier's 4 cases.
+usage: python test_scripts.py [--vkcost BINARY [--lvp-icd FILE]] (exit 0: every check passed)"""
 import csv
 import os
 import re
@@ -18,15 +24,17 @@ failed = []
 
 
 def run_dir(root, name, cases=1, device="AMD Radeon RX 6700 XT (RADV NAVI22)", driver="radv Mesa 26.2.6",
-            ids="vendorID 0x1002, deviceID 0x73df, revision 0xc5, discrete", csv_cases=None, median=100.0, seed=1):
-    """a run folder as vkcost writes it; cases None: a run from before versions (no vkcost: line, no column)"""
+            ids="vendorID 0x1002, deviceID 0x73df, revision 0xc5, discrete", csv_cases=None, median=100.0, seed=1,
+            missing=""):
+    """a run folder as vkcost writes it; cases None: a run from before versions (no vkcost: line, no column);
+    MISSING: the run: line's missing-from clause"""
     d = os.path.join(root, name)
     os.makedirs(d)
     with open(os.path.join(d, "device.txt"), "w") as f:
         if cases is not None:
             f.write(f"vkcost: version {cases}, cases {cases} (fingerprint 7ccf5a95d58d91a6)\n")
             f.write(f"measured: 2026-12-05T1{seed}:00:00Z\n")
-            f.write(f"run: runs 30, n 1 to 4096, seed {seed}, only (every case), validation off\n")
+            f.write(f"run: runs 30, n 1 to 4096, seed {seed}, only (every case), validation off{missing}\n")
         f.write(f"device: {device}\nids: {ids}\ndriver: {driver}\ndriver-id: radv (VkDriverId 3)\napi: 1.4.335\n")
     cols = ["command", "variant", "size", "pipeline", "metric", "n", "median_ns", "p5_ns", "p95_ns", "runs"]
     col_cases = cases if csv_cases is None else csv_cases
@@ -72,6 +80,112 @@ def check(name, ok, detail=""):
     if not ok:
         failed.append(name)
 
+
+RX6700XT_IDS = "vendorID 0x1002, deviceID 0x73df, revision 0xc5, discrete"
+RADV = "radv Mesa 26.2.6 (driverVersion 0x06802006)"
+PAIR = "pair dispatch+barrier"
+
+
+def results_dir(root, name, listed, cases=1, vk=True, write_csv=True, skip=(PAIR,), ids=RX6700XT_IDS, driver=RADV,
+                csv_cases=None):
+    """a results folder of the cases vkcost --list gives (LISTED), one main-metric row each but SKIP's commands;
+    vk False: no vkcost: line; write_csv False: no vkcost.csv"""
+    d = os.path.join(root, name)
+    os.makedirs(d)
+    with open(os.path.join(d, "device.txt"), "w") as f:
+        if vk:
+            f.write(f"vkcost: version 2, cases {cases} (fingerprint 7ccf5a95d58d91a6)\n")
+        f.write(f"device: a GPU\nids: {ids}\ndriver: {driver}\n")
+    if write_csv:
+        with open(os.path.join(d, "vkcost.csv"), "w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(["command", "variant", "size", "pipeline", "metric", "n", "median_ns", "p5_ns", "p95_ns",
+                        "runs", "cases"])
+            for line in listed:
+                part = line.split(" | ")
+                if part[1] in skip:
+                    continue
+                if part[0] == "gpu":
+                    w.writerow([part[1], part[2], part[4], part[3], "gpu", 16, "10.00", "9.00", "11.00", 30,
+                                csv_cases or cases])
+                else:
+                    w.writerow([part[1], part[2], 0, "", "cpu", 1, "5.00", "4.00", "6.00", 30, csv_cases or cases])
+    return d
+
+
+def vkcost_missing(root, binary, lvp_icd):
+    """vkcost --missing-from: its refusals (exit 2, both values said); with lavapipe, another GPU and driver refused
+    and a folder of case set 1 completed by exactly the pair's 4 cases"""
+    root = os.path.join(root, "vkcost-missing")
+    os.makedirs(root)
+    env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
+    listed = subprocess.run([binary, "--list"], capture_output=True, text=True, timeout=60).stdout.splitlines()[1:]
+    check("vkcost --list gives the case set", len(listed) > 300, len(listed))
+
+    def run(name, d, extra_env=None, timeout=60):
+        out = os.path.join(root, name + "-out")
+        p = subprocess.run([binary, "--out", out, "--quick", "--missing-from", d], capture_output=True, text=True,
+                           env={**env, **(extra_env or {})}, timeout=timeout)
+        return p.returncode, p.stderr, out
+
+    def refused(name, d, wants, made=False, extra_env=None):
+        rc, err, out = run(name, d, extra_env)
+        check(f"--missing-from: {name} refused, the values said",
+              rc == 2 and all(w in err for w in wants) and (made or not os.path.exists(out)),
+              f"exit {rc}, out made {os.path.exists(out)}, said: {err}")
+        return err
+
+    empty = os.path.join(root, "empty")
+    os.makedirs(empty)
+    refused("a folder without device.txt", empty, [f"{empty}/device.txt cannot be read"])
+    d = results_dir(root, "nocsv", listed, write_csv=False)
+    refused("a folder without vkcost.csv", d, [f"{d}/vkcost.csv cannot be read"])
+    d = results_dir(root, "novk", listed, vk=False)
+    refused("a folder from before versions", d, [f"--missing-from {d}: its device.txt has no vkcost: line",
+                                                 "this vkcost completes case sets 1 and 2"])
+    d = results_dir(root, "newer", listed, cases=3)
+    refused("a newer case set", d, ["its case set is 3, newer than this vkcost's 2", "case sets 1 and 2"])
+    d = results_dir(root, "set0", listed, cases=0)
+    refused("a case set it cannot complete", d, ["its case set is 0, which this vkcost (case set 2) cannot complete; "
+                                                 "it completes case sets 1 and 2"])
+    d = results_dir(root, "whole", listed, skip=())
+    refused("a folder that lacks nothing", d, [f"--missing-from {d}: nothing to measure: its {len(listed)} rows of "
+                                               "case set 1 have every case of case set 2"])
+    d = results_dir(root, "split", listed, csv_cases=2)
+    refused("a vkcost.csv of another case set than its device.txt", d, ["is a row of case set 2, its device.txt says 1"])
+    if not lvp_icd:
+        print("skip another GPU, another driver and a run on lavapipe: no --lvp-icd (no lavapipe where this was built)")
+        return
+    lvp = {"VK_ICD_FILENAMES": lvp_icd, "VK_DRIVER_FILES": lvp_icd}
+    d = results_dir(root, "gpu", listed)
+    err = refused("another GPU's folder", d, [f'is another GPU\'s: its ids: line is "{RX6700XT_IDS}", this device\'s '
+                                              'is "vendorID 0x10005'], made=True, extra_env=lvp)
+    m = re.search(r'this device\'s is "([^"]+)"', err)
+    ids = m.group(1) if m else "(not said)"
+    d = results_dir(root, "driver", listed, ids=ids)
+    err = refused("another driver's folder", d, [f'is another driver\'s: its driver: line is "{RADV}", this run\'s '
+                                                 'is "llvmpipe'], made=True, extra_env=lvp)
+    m = re.search(r'this run\'s is "([^"]+)"', err)
+    d = results_dir(root, "lavapipe", listed, ids=ids, driver=m.group(1) if m else "(not said)")
+    rc, err, out = run("lavapipe", d, lvp, timeout=600)
+    got = sorted({(r["command"], r["variant"]) for r in csv.DictReader(open(os.path.join(out, "vkcost.csv")))}) \
+        if rc == 0 else []
+    want = sorted((PAIR, f"dispatch {g} groups of 64; barrier compute->compute") for g in (1, 16, 64, 1024))
+    check("a folder of case set 1 on lavapipe: exactly the pair's 4 cases measured", rc == 0 and got == want,
+          f"exit {rc}: {got}; said {err[-600:]}")
+    dev = open(os.path.join(out, "device.txt")).read() if rc == 0 else ""
+    check("its run: line says what it completes",
+          f", missing-from {d} (case set 1, 4 of case set 2's {len(listed)} cases)\n" in dev
+          and dev.startswith("vkcost: version ") and "\nrun: " in dev.split("\nos: ")[0], dev[:600])
+
+
+args = sys.argv[1:]
+opts = {}
+while args:
+    o = args.pop(0)
+    if o not in ("--vkcost", "--lvp-icd") or not args:
+        sys.exit(f"test_scripts.py: {o} is not an option here, or wants its value\n{__doc__}")
+    opts[o] = args.pop(0)
 
 with tempfile.TemporaryDirectory() as t:
     a = run_dir(t, "a", seed=1, median=100)
@@ -135,6 +249,29 @@ with tempfile.TemporaryDirectory() as t:
     check("fit.py and summarize.py take a run of dispatches alone",
           rc == 0 and rc_fit == 0 and rc_sum == 0 and "No draw case in these runs" in summary
           and "| heavy |" in summary, msg + msg_fit + msg_sum)
+
+    # runs of vkcost --missing-from: their own folder, beside the one they complete
+    clause = ", missing-from results/v1/reference (case set 1, 4 of case set 2's 403 cases)"
+    m1, m2 = (run_dir(t, f"m{s}", cases=2, seed=s, missing=clause) for s in (1, 2))
+    rc, msg = aggregate(os.path.join(t, "m"), m1, m2)
+    path = os.path.join(t, "m", "device.txt")
+    dev = open(path).read() if os.path.exists(path) else ""
+    check("missing-from runs join, in v2/missing, naming the folder they complete and the caveat",
+          rc == 0 and "its folder in tools/vkcost/results: amd/rdna2/navi22/73df-c5/radv/v2/missing" in msg
+          and "it completes amd/rdna2/navi22/73df-c5/radv/v1/reference (the runs read results/v1/reference)" in msg
+          and "the state they inherit (L2, clocks, a phone's heat) differs from the full run's" in msg, msg)
+    check("the join's device.txt keeps each run's missing-from",
+          "seed 2, only (every case), validation off, missing-from results/v1/reference (case set 1, 4 of case "
+          "set 2's 403 cases))" in dev, dev)
+    full = run_dir(t, "full2", cases=2, seed=3)
+    out = os.path.join(t, "mixed-missing")
+    rc, msg = aggregate(out, m1, full)
+    check("a missing-from run and a full one refused, both named",
+          rc != 0 and "'every case' in " + full in msg and "4 of case set 2's 403 cases\" in " + m1 in msg
+          and not os.path.exists(out), msg)
+
+    if "--vkcost" in opts:
+        vkcost_missing(t, opts["--vkcost"], opts.get("--lvp-icd"))
 
 
 # the folder of a run by its device.txt, as aggregate.py says it

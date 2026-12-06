@@ -9,7 +9,9 @@ removes its folder from the device whatever happens, and joins the runs as aggre
 and summarize.py do.
 
 usage: python run-adb.py SERIAL VKCOST_BINARY OUT_DIR [vkcost options...]
-       (--driver LIBRARY: a library on this computer, pushed beside vkcost)
+       (--driver LIBRARY: a library on this computer, pushed beside vkcost; --missing-from RESULTS: a results
+       folder on this computer, whose device.txt and vkcost.csv are pushed beside vkcost, and each run's run:
+       line then names RESULTS as given here, not the copy on the device)
        -> OUT_DIR/seed1 ... seed5 (device.txt, vkcost.csv, progress.txt, run.txt, clocks.csv), OUT_DIR/joined
 """
 import os
@@ -91,6 +93,16 @@ def main():
                      f"{opts[at + 1] if at + 1 < len(opts) else 'none'} is not a file")
         driver = opts[at + 1]
         opts[at + 1] = f"{REMOTE}/{os.path.basename(driver)}"
+    # --missing-from RESULTS names a results folder on the computer: its two files go to the device
+    missing = None
+    if "--missing-from" in opts:
+        at = opts.index("--missing-from")
+        missing = opts[at + 1] if at + 1 < len(opts) else None
+        lacks = [f for f in ("device.txt", "vkcost.csv") if not missing or not os.path.isfile(os.path.join(missing, f))]
+        if lacks:
+            sys.exit(f"run-adb.py: --missing-from wants a results folder on this computer with device.txt and "
+                     f"vkcost.csv; {missing or 'none'} has no {' or '.join(lacks)}")
+        opts[at + 1] = f"{REMOTE}/missing-from"
     if not os.path.isfile(binary):
         sys.exit(f"run-adb.py: {binary} is not a file: the vkcost built for Android (README.md, \"Android\")")
     state = adb(serial, "get-state", check=False)
@@ -111,6 +123,10 @@ def main():
         adb(serial, "shell", f"chmod 755 {REMOTE}/vkcost")
         if driver:
             adb(serial, "push", driver, f"{REMOTE}/{os.path.basename(driver)}", timeout=300)
+        if missing:
+            adb(serial, "shell", f"mkdir -p {REMOTE}/missing-from")
+            for f in ("device.txt", "vkcost.csv"):
+                adb(serial, "push", os.path.join(missing, f), f"{REMOTE}/missing-from/{f}", timeout=300)
         for s in SEEDS:
             run = os.path.join(out, f"seed{s}")
             os.makedirs(run, exist_ok=True)
@@ -131,8 +147,15 @@ def main():
             secs = int(time.time() - start)
             open(os.path.join(run, "progress.txt"), "w").write(err)
             open(os.path.join(run, "run.txt"), "w").write(f"exit {rc}, {secs} s\n")
+            # a run vkcost refused may have made no folder: its message, below, says why
             for f in ("device.txt", "vkcost.csv"):
-                adb(serial, "pull", f"{REMOTE}/seed{s}/{f}", os.path.join(run, f), timeout=300)
+                adb(serial, "pull", f"{REMOTE}/seed{s}/{f}", os.path.join(run, f), timeout=300, check=rc == 0)
+            dev = os.path.join(run, "device.txt")
+            copy = f", missing-from {REMOTE}/missing-from ("
+            if missing and os.path.exists(dev) and copy in open(dev).read():
+                text = open(dev).read()
+                with open(dev, "w") as d:
+                    d.write(text.replace(copy, f", missing-from {missing} (", 1))
             if changed:
                 with open(os.path.join(run, "device.txt"), "a") as d:
                     d.write(f"kgsl: {note} for the runs (run-adb.py, adb root), put back after them\n")
