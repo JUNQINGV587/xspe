@@ -63,7 +63,10 @@ cvt.w.s NaN: 7FFFFFFFh                           7FFFFFFF
 cvt.w.s 2^31: 7FFFFFFFh                          7FFFFFFF
 cvt.w.s 2.5, RM toward zero                      2
 ceil.w.s a denormal: 1                           1
-ceil.w.s a denormal, FS: 0 (denormal)            0
+ceil.w.s a denormal, FS: 1, read as it is        1
+mul.s 2^-127 * 1, FS: flushed                    0
+add.s 2^-127 + 0, FS: as it is                   400000
+div.s just below 2^-126, FS: flushed             0
 cvt.s.w -3                                       C0400000
 c.lt.s 1.5 < 2                                   1
 c.un.s 1.5, NaN                                  1

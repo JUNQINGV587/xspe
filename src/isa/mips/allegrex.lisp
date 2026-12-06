@@ -30,12 +30,16 @@
 ;;;; zero; [PSPAUTOTESTS] cpu/fpu/fpu_nan). A conversion to a word
 ;;;; saturates (2^31 and above 7FFFFFFFh, -2^31 and below 80000000h) and
 ;;;; gives 7FFFFFFFh for a NaN [PPSSPP] (SaturatedFloatToInt). FCR31's FS
-;;;; (bit 24) reads a denormal operand as a zero of its sign and flushes a
-;;;; denormal result ([PPSSPP] cpu/fpu/denormal; *unverified*: tininess
-;;;; before or after rounding). FCR0 reads 00003351h [PPSSPP], a write to it
-;;;; changing nothing, and FCR25 to FCR28 (MIPS32's FCCR, FEXR, FENR views) read
-;;;; 0 [PSPAUTOTESTS] cpu/fpu/fcr; CTC1 writes FCR31's bits 0181FFFFh (no E,
-;;;; unimplemented, in Cause); the other control registers are refused.
+;;;; (bit 24) flushes a result that is tiny before rounding (its exact value
+;;;; nonzero and below 2^-126, so one that rounds up to 2^-126 too) to a zero
+;;;; of its sign, unless an operand is a zero (an ADD or SUB then gives the
+;;;; other as it is); operands, compares and conversions read denormals as
+;;;; they are ([PSPAUTOTESTS] cpu/fpu/denormal, in the four rounding modes;
+;;;; *unverified*: the flags of a flushed result). FCR0 reads 00003351h
+;;;; [PPSSPP], a write to it changing nothing, and FCR25 to FCR28 (MIPS32's
+;;;; FCCR, FEXR, FENR views) read 0 [PSPAUTOTESTS] cpu/fpu/fcr; CTC1 writes
+;;;; FCR31's bits 0181FFFFh (no E, unimplemented, in Cause); the other control
+;;;; registers are refused.
 
 (in-package :isa.mips)
 
@@ -163,20 +167,27 @@
 
 ;;; ---- the FPU ---------------------------------------------------------------------------
 
-;; FCR31's FS: denormal operands read as zeros, denormal results flushed (header)
+;; FCR31's FS (header)
 (defmacro alx-fs () '(/= (logand (mips-fcr31 cpu) #x1000000) 0))
-(defmacro alx-in (x) `(let ((v ,x)) (if (alx-fs) (fdaz :f32 v) v)))
-(defmacro alx-out (x) `(let ((v ,x)) (if (alx-fs) (fftz :f32 v) v)))
+;; R, rounded in FCR31's mode, flushed under FS when RZ, the same result rounded toward zero, is
+;; tiny (header)
+(defmacro alx-out (r rz)
+  `(let ((r ,r) (rz ,rz))
+     (if (and (alx-fs) (= (ldb (byte 8 23) rz) 0) (or (/= (logand rz #x7FFFFFFF) 0) (/= (logand r #x7FFFFFFF) 0)))
+         (logand r #x80000000)
+         r)))
 
 ;; an arithmetic operation OP of the operands ARGS: Cause cleared, its conditions signalled, fd written
 ;; unless one raised the FPE; a NaN operand is the result, the first one, quieted (header)
 (defmacro alx-fop (op &rest args)
   (let ((vars (mapcar (lambda (a) (declare (ignore a)) (gensym "A")) args)) (rm (gensym "RM")))
-    `(let* ((,rm (fp-rm)) ,@(mapcar (lambda (v a) `(,v (alx-in ,a))) vars args))
+    `(let* ((,rm (fp-rm)) ,@(mapcar (lambda (v a) `(,v ,a)) vars args))
        (fp-clear-cause)
        (when (= (mips-fp-raise cpu (mips-fp-flags (fflags ,op :f32 ,rm ,@vars))) 0)
          (set-reg fpr fd (cond ,@(loop for v in vars collect `((fnan-p :f32 ,v) (fquiet :f32 ,v)))
-                               (t (alx-out (,op :f32 ,rm ,@vars)))))))))
+                               ((or ,@(loop for v in vars collect `(fzero-p :f32 ,v)))
+                                (,op :f32 ,rm ,@vars))
+                               (t (alx-out (,op :f32 ,rm ,@vars) (,op :f32 2 ,@vars)))))))))
 
 (defmips add.s (:only :allegrex) (:asm "add.s" fd fs ft) (:doc "Floating Point Add, single")
   (alx-fop fadd (reg fpr fs) (reg fpr ft)))
@@ -203,7 +214,7 @@
 
 ;; a conversion to a word in rounding RM (core's code), saturated, a NaN 7FFFFFFFh (header)
 (defmacro alx-to-word (rm)
-  `(let* ((r ,rm) (a (alx-in (reg fpr fs))))
+  `(let* ((r ,rm) (a (reg fpr fs)))
      (fp-clear-cause)
      (when (= (mips-fp-raise cpu (mips-fp-flags (fflags fcvt-to-int :f32 r a #x-80000000 #x7FFFFFFF))) 0)
        (set-reg fpr fd (if (fnan-p :f32 a) #x7FFFFFFF (wrap 32 (fcvt-to-int :f32 r a #x-80000000 #x7FFFFFFF)))))))
@@ -229,7 +240,7 @@
              for cond from 0
              collect `(defmips ,name (:only :allegrex) (:asm ,(string-downcase (symbol-name name)) fs ft)
                         (:doc "Floating Point Compare, single")
-                        (let* ((a (alx-in (reg fpr fs))) (b (alx-in (reg fpr ft))) (un (funord :f32 a b)))
+                        (let* ((a (reg fpr fs)) (b (reg fpr ft)) (un (funord :f32 a b)))
                           (fp-clear-cause)
                           (when (= (mips-fp-raise cpu ,(if (>= cond 8) '(if (= un 1) +fcsr-v+ 0) 0)) 0)
                             (setf (mips-fcco cpu) (reg-field fcr31 c) (mips-fcch cpu) 2)
