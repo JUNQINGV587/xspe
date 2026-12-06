@@ -17,6 +17,8 @@ the Gekko's estimates
 quantized loads and stores
  f1=3FF0000000000000/BFF0000000000000 f2=4018000000000000/4079000000000000 f3=3FF0000000000000/3FF0000000000000
  r5=4FC0000 r6=187F0000 r7=60190 r8=10000 r9=20028 r10=3F800000 r11=BF800000
+quantized stores of NaNs and infinities
+ r5=FF00 r6=7FFF8000 r7=FF00 r8=7FFF8000
 a reserved type, HID2[LSQE] clear, dcbz_l's checks
  stopped at 4 after 2 steps, exc 2
  stopped at 4 after 2 steps, exc 2

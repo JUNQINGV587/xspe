@@ -282,15 +282,16 @@
 
 ;; the double d times 2^scale in single precision, clamped to TYPE's range
 ;; and truncated toward zero (fcvt-to-int's saturation), as the bits of the
-;; type; a NaN gives 0 *(unverified)*
+;; type; a NaN as the infinity of its sign, so it stores the end of the range
+;; its sign gives ([750CL] 2.3.4.3: a NaN with a 0 in its high-order bit as
+;; +Inf, with a 1 as -Inf)
 (defmacro quantize (type d scale)
-  `(let ((s (fmul :f32 :rne (fcvt :f32 :f64 :rne ,d) (fcvt :f32 :f64 :rne (pow2-double (sext 6 ,scale))))))
-     (if (fnan-p :f32 s)
-         0
-         (cond ((= ,type 4) (fcvt-to-int :f32 :rtz s 0 255))
-               ((= ,type 5) (fcvt-to-int :f32 :rtz s 0 65535))
-               ((= ,type 6) (wrap 8 (fcvt-to-int :f32 :rtz s -128 127)))
-               (t (wrap 16 (fcvt-to-int :f32 :rtz s -32768 32767)))))))
+  `(let* ((p (fmul :f32 :rne (fcvt :f32 :f64 :rne ,d) (fcvt :f32 :f64 :rne (pow2-double (sext 6 ,scale)))))
+          (s (if (fnan-p :f32 p) (if (logbitp 63 ,d) #xFF800000 #x7F800000) p)))
+     (cond ((= ,type 4) (fcvt-to-int :f32 :rtz s 0 255))
+           ((= ,type 5) (fcvt-to-int :f32 :rtz s 0 65535))
+           ((= ,type 6) (wrap 8 (fcvt-to-int :f32 :rtz s -128 127)))
+           (t (wrap 16 (fcvt-to-int :f32 :rtz s -32768 32767))))))
 
 ;; a single stored with its denormals flushed to zero of the sign ([DOLPHIN] ConvertToSingleFTZ)
 (defmacro single-ftz (d)

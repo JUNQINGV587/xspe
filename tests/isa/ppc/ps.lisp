@@ -144,6 +144,19 @@
   (show-ps cpu 1 2 3)
   (show-gprs cpu 5 6 7 8 9 10 11))
 
+;; a NaN stores the end of the range its sign gives, as an infinity of that sign does ([750CL]
+;; 2.3.4.3): f1 = (+NaN, -NaN), f2 = (+inf, -inf); GQR3 stores u8, GQR4 s16: FF 00 at +0,
+;; 7FFF 8000 at +4, FF 00 at +8, 7FFF 8000 at +12, from #x30000 (the cases after read #x20000)
+(format t "quantized stores of NaNs and infinities~%")
+(let ((cpu (run-ps '((lis 3 3)
+                     (psq_st 1 0 3 0 3) (psq_st 1 4 3 0 4) (psq_st 2 8 3 0 3) (psq_st 2 12 3 0 4)
+                     (lhz 5 0 3) (lwz 6 4 3) (lhz 7 8 3) (lwz 8 12 3))
+                   (lambda (cpu)
+                     (set-pair cpu 1 #x7FF8000000000000 #xFFF8000000000000)
+                     (set-pair cpu 2 #x7FF0000000000000 #xFFF0000000000000)
+                     (setf (aref (ppu-spr cpu) 915) #x00000004 (aref (ppu-spr cpu) 916) #x00000007)))))
+  (show-gprs cpu 5 6 7 8))
+
 (format t "a reserved type, HID2[LSQE] clear, dcbz_l's checks~%")
 (let ((cpu (run-ps '((lis 3 2) (psq_l 1 0 3 0 3)) (lambda (cpu) (setf (aref (ppu-spr cpu) 915) #x00010000)))))
   (declare (ignore cpu)))
