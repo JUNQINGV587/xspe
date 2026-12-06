@@ -32,7 +32,7 @@
   * [The R700 family's shader ISA (src/isa/r700)](#the-r700-familys-shader-isa-srcisar700)
   * [The GameCube DSP (src/isa/gcdsp)](#the-gamecube-dsp-srcisagcdsp)
   * [The SM83 (src/isa/sm83: the Game Boy's CPU)](#the-sm83-srcisasm83-the-game-boys-cpu)
-  * [USB host controllers (src/dev/ehci)](#usb-host-controllers-srcdevehci)
+  * [USB host controllers (src/dev/ehci, src/dev/xhci)](#usb-host-controllers-srcdevehci-srcdevxhci)
   * [File formats and algorithms](#file-formats-and-algorithms)
 * [Papers (methods)](#papers-methods)
 * [Projects read as facts references](#projects-read-as-facts-references)
@@ -2129,7 +2129,7 @@ effects, rules) and short quotes, never their text as a whole.
   with `XSPE_SM83_SST=ON`): 1000 cases of each of the SM83's 500 instructions, the state before and after
   and each M-cycle's bus access, which `tests/isa/sm83/sstdiff.lisp` compares with the description.
 
-### USB host controllers (src/dev/ehci)
+### USB host controllers (src/dev/ehci, src/dev/xhci)
 
 The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
 
@@ -2144,19 +2144,41 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   download); every register and descriptor bit taken from it was checked
   against [FBSDUSB], and the values the specification leaves to the
   implementation are [QEMU]'s.*
+- **[XHCI]** Intel Corporation. *eXtensible Host Controller Interface for
+  Universal Serial Bus (xHCI)*, Revision 1.2, May 2019. The host
+  controller of src/dev/xhci: the command, event and transfer rings, the
+  commands, the interrupters and the root hub (chapter 4), the
+  registers (chapter 5), the TRBs and the event ring segment table
+  (chapter 6), the Supported Protocol capability (7.2); the sections are
+  cited in the file and in its tests (tests/dev/xhci). *Version not
+  pinned (not on the server, as [EHCI]); every register, TRB and
+  completion code bit taken from it was checked against [FBSDUSB], and
+  the values the specification leaves to the implementation are
+  [QEMU]'s.*
 - **[FBSDUSB]** FreeBSD 15.1-RELEASE-p6, `/usr/src/sys/dev/usb/controller`,
   BSD-2-Clause: `ehcireg.h` (SHA-256
   `b5e0ee3cdde82b0357f0a58169ac295ac1b95ac4aa38f3ceead54df625c3a6ac`) and
   `ehci.h` (`20ac0547847878ad0c2819ec8d575b737fd2ee7bc6cdd2a00478272a3996d417`):
   the EHCI registers' offsets and bits, the link pointers' types, the
-  iTD's, qTD's and QH's fields. Read for facts, nothing copied.
+  iTD's, qTD's and QH's fields; `xhcireg.h`
+  (`3975398c4daa705e6713d94bf27285821e8360f8b8d024bb8bc3a4f64c11596d`) and
+  `xhci.h` (`da0cf72e76e914d33be091df552b997e38059dfb12c324fe059b2213859225eb`):
+  the xHCI registers' offsets and bits, the TRB types, the completion
+  codes, the slot context's fields, the event ring segment table's
+  entry. Read for facts, nothing copied.
 - **[QEMU]** QEMU, https://gitlab.com/qemu-project/qemu, commit
   `75cad51ead69055b4b192587856afffb5df63f9b` (2026-11-16),
   GPL-2.0-or-later, read for facts: `hw/usb/hcd-ehci.c` (the capability
   registers' values: CAPLENGTH 20h, no companion, IST 8; a port's reset
   value; an iTD's XactErr on an IN only; NakCnt reloaded from RL; a
   qTD halted at the first error of a port with no device, which
-  src/dev/ehci reads [EHCI] another way and says so).
+  src/dev/ehci reads [EHCI] another way and says so), `hw/usb/hcd-xhci.c`
+  (the register space's layout: CAPLENGTH 40h, RTSOFF 1000h, DBOFF
+  2000h; HCSPARAMS2 and HCCPARAMS1; the Supported Protocol
+  capabilities' words, the USB 3 ports first; a port's PORTSC with no
+  device, PR and WPR doing nothing there; CSS and CRS; the event ring
+  full; Address Device for a port with no device: USB Transaction Error,
+  before any context is written).
 
 ### File formats and algorithms
 

@@ -1,0 +1,74 @@
+ok 5.3 CAPLENGTH 40h, HCIVERSION 0100h; HCSPARAMS1 32 slots, 1 interrupter, 4 ports; HCSPARAMS2, 3; HCCPARAMS1 64-bit, xECP 20h
+ok 5.3.7, 5.3.8, 5.3.9 DBOFF 2000h, RTSOFF 1000h, HCCPARAMS2 0
+ok 7.2 Supported Protocol: USB 2.0, "USB ", ports 3-4, the next capability 4 words on
+ok 7.2 Supported Protocol: USB 3.0, "USB ", ports 1-2, the last capability
+ok 5.4 reset: USBCMD 0, USBSTS HCHalted, PAGESIZE 4 KiB, DNCTRL, CRCR, DCBAAP, CONFIG 0
+ok 4.19, 5.4.8 reset: each port PP and RxDetect, no device; PORTPMSC, PORTLI, PORTHLPMC 0
+ok 5.5 reset: MFINDEX, IMAN 0, IMOD's interval 4000, ERSTSZ, ERSTBA, ERDP 0
+ok reset: the doorbells read 0, the line down, no time due
+ok the capability registers, PAGESIZE and MFINDEX are not written
+ok 5.4.1 USBCMD keeps INTE, HSEE, EWE, EU3S; CSS and CRS done in the write: Save/Restore Error, nothing saved to restore
+ok 5.4.2 a 1 written clears SRE; HCHalted the controller's
+ok 5.4.1 CSS alone: no Save/Restore Error
+ok 5.4.4, 5.4.6, 5.4.7 DNCTRL's 16 bits, DCBAAP's 6 low bits 0, CONFIG's MaxSlotsEn
+ok 5.5.2.2, 5.5.2.3 IMOD's interval and counter, ERSTSZ's 16 bits, ERSTBA's 6 low bits 0
+ok 5.5.2.1 IMAN: IE written, IP cleared by a 1
+ok a half word of 0s to IMOD's lanes 0-1: its interval
+ok a byte to CONFIG's lane 1: nothing there
+ok 5.4.8 all ones to a port with no device: the wake enables; PR, WPR, LWS's link state, PED do nothing
+ok 5.4.8 U0 written with LWS: nothing; 0s: the wake enables clear
+ok PORTPMSC, PORTLI, PORTHLPMC are not written
+ok 5.4.1 HCRST: done in the write, every register at its reset value
+ok 5.4.1 RS set: HCHalted clear, a microframe of 500 ticks due
+ok 499 ticks: MFINDEX 0
+ok 5.5.1 2001 more: MFINDEX 5
+ok 5.4.1 RS clear: HCHalted, MFINDEX holds
+ok 5.5.1 16383 microframes: MFINDEX 3FFFh, no event
+ok 6.4.2.8 MFINDEX wraps with EWE: an MFINDEX Wrap Event, Success; IP, EINT, the line
+ok the event taken: IP clear, the line down
+ok 4.9.3 a command written, the doorbell not rung: nothing
+ok 4.6.2 No Op: a Command Completion Event, Success, the command's address
+ok 4.17 IP and EHB set, EINT, the line; CRR, the pointer reading 0
+ok 6.4.2.2 the event's words
+ok 5.5.2.3.3 ERDP past it with EHB cleared, IP cleared: the line down, nothing pending
+ok 4.6.3 Enable Slot: slots 1 to 4 (MaxSlotsEn 4), then No Slots Available
+ok 4.6.4 Disable Slot 2: Success; again: Slot Not Enabled; Enable Slot: slot 2 again
+ok 4.6.5 Address Device, no device on any port: USB Transaction Error; slot 9: Slot Not Enabled
+ok 4.6.6, 4.6.11 Configure Endpoint, Reset Device on a slot only Enabled: Context State Error
+ok 4.6 a Normal TRB, Negotiate Bandwidth (BNC 0) on the command ring: TRB Error
+ok 4.9.3 the Link TRB at the ring's end with TC: the next command at 2000h, its cycle bit 0
+ok 4.6.1.1 CS while the ring runs: CRR 0, Command Ring Stopped at the dequeue pointer
+ok the ring started again: the command at the dequeue pointer
+ok 5.4.5 CRCR written while the ring runs, without CS or CA: nothing
+ok 5.6 doorbell 0's target 5, a slot's doorbell: nothing (the next event's TRB still the first lap's, cycle 1)
+ok 5.4.1 RS clear: CRR 0, a doorbell does nothing
+xhci: an event with the event ring full is lost
+ok 4.9.4 ERDP at the start: 14 events, then an Event Ring Full Error, then the event lost
+ok 5.5.2.3.3 ERDP to the full error's TRB, EHB cleared: an event left past it, IP again
+ok 5.5.2.3.3 ERDP at the enqueue pointer: nothing left, no IP
+ok 6.5 the segment's end: the cycle state toggles, the next event at its start with cycle bit 0
+ok 4.17.2 IMODC 0: IP at once, IMODC loaded with IMODI
+ok 4.17.2 IMODC 100: the event pending, no IP, 100 ticks to it
+ok 99 ticks: still no IP
+ok 4.17.2 IMODC 0: IP, the line, IMODC loaded again
+ok 4.17.2 EHB still set: an event holds no IP
+ok 5.5.2.3.3 EHB cleared, ERDP short of the enqueue pointer: IP
+ok 4.17 INTE clear: the line down, IP kept
+xhci: Address Device with BSR set is refused (a slot in the Default state is not described): the command ring stops there
+ok Address Device with BSR set: refused, the ring stopped there, running
+ok and again at the next doorbell
+xhci: Get Port Bandwidth is refused (the ports' bandwidth is not described): the command ring stops there
+ok Get Port Bandwidth: refused, no event
+xhci: the command ring still has TRBs after 16384: its service stops there
+ok a command ring of one Link TRB to itself: refused after 16384 TRBs, nothing else
+xhci: an event ring segment of fewer than 16 or more than 4096 TRBs is refused: no event ring
+xhci: an event with no event ring is lost (ERSTBA not written, or its segment's size refused)
+ok an event ring segment of 8 TRBs: refused, no event ring; the event lost
+xhci: an event with ERDP outside the event ring's segment is lost
+ok ERDP outside the segment: the event lost
+ok 5.4.2 the command ring outside the memory: HSE, RS clear, halted, the line (HSEE)
+ok no microframe until a reset
+ok a 1 written clears HSE: the line down
+ok HCRST: running again
+ok a hardware reset: the registers at their reset values, the line down
+[exit 0]

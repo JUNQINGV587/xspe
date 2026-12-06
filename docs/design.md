@@ -93,7 +93,7 @@ by what things are, not by the PS3:
   may use (ELF, ISO 9660, AES, inflate, SHA-1); `src/dev` the devices
   machines share, each described once and instantiated by each machine
   (`src/dev/rcnt`, the root counters of the PS1 and of the PS2's IOP; `src/dev/ohci`, a USB host
-  controller, the PS2's IOP's; `src/dev/ehci`, a USB 2.0 one; `src/dev/psg`, the sound channels of the Game Boy and the GBA). The PS3 is the first; the
+  controller, the PS2's IOP's; `src/dev/ehci`, a USB 2.0 one; `src/dev/xhci`, an xHCI one; `src/dev/psg`, the sound channels of the Game Boy and the GBA). The PS3 is the first; the
   PS1 (`-DXSPE_MACHINE=ps1`, src/sys/ps1/README.md) the second: its
   `machine.cmake` routes the R3000A's memory accesses through its memory
   map (the `mips-bus` switch) and runs its guests interpreted (`interp`),
@@ -370,6 +370,9 @@ src/dev/ohci      an OpenHCI USB host controller on the baseline device (src/dev
                   memory, its clock in bit times and its interrupt line
 src/dev/ehci      an EHCI USB 2.0 host controller on the baseline device, no device on its ports yet;
                   no machine maps one yet, and its tests load it themselves
+src/dev/xhci      an xHCI USB host controller on the baseline device (registers, ports, command and
+                  event rings, interrupter), no device on its ports yet; mapped by no machine yet, as
+                  src/dev/ehci
 src/present       the presenter: the abstract graphics state as Vulkan commands, shown
 src/isel          instruction selection: the generic matcher, pair front-ends
 src/rec           the recompiler (x86-64 host): the core, pair glue
