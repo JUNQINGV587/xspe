@@ -16,7 +16,7 @@ firmware the games call: hle, mle and lle are the same machine.
 | File | What it holds |
 |---|---|
 | `sched.lisp` | the master clock, the CPU's cycles, where each memory sits in guest memory, the IRQ sources |
-| `cart.lisp` | the iNES header, NROM, the nametables' wiring, the PRG RAM of a battery-backed board |
+| `cart.lisp` | the iNES header, NROM, the nametables' wiring, the PRG RAM of a battery-backed board and its save (`--saves`) |
 | `present.lisp` | the 512 colours from the 2C02's signal, the screen's hash (`--frame-hash`), a frame's end |
 | `ppu.lisp` | the PPU's registers, its I/O latch and its decay, its memory, VBlank and the NMI, dot by dot |
 | `render.lisp` | the picture dot by dot: the background's fetches and shifters, sprite evaluation, the sprite units, the pixel, sprite 0 hit |
@@ -41,19 +41,26 @@ page they used. AccuracyCoin's tests ([ACCURACYCOIN]), each checked on an NTSC c
 - A CPU read's access falls five master clocks into its cycle, a write's seven.
 - The APU's get cycles are the even CPU cycles.
 - The PPU's I/O latch decays after 600 ms.
+- A PPUMASK write takes effect 3 dots after it: AccuracyCoin gives 2 to 5 by the PPU and
+  the clock alignment, and 3 is the one at which its tests pass with the alignment above.
+- The CPU takes the PPU's NMI output a master clock before its cycle ends.
+- The sprite DMA decodes the APU's registers by its own address, not the CPU's: with the
+  CPU's, AccuracyCoin's "APU Register Activation" runs `STA $4014` from `$3FFE`, which
+  src/isa/m6502 decodes from the bytes it reads ahead, and the program runs off.
 - The colours come from the 2C02's measured signal levels decoded as YUV, with no
   copied palette (`present.lisp`).
 
 ## What is not described yet
 
-- The picture's odd corners: the OAM corruption a mid-frame rendering change makes,
-  $2007's read buffer two dots after the read and its conflicts with the fetches,
-  the stale units after rendering is turned off at dot 339 (AccuracyCoin's "OAM
-  Corruption", "$2007 Stress Test", "Stale BG Shift Registers").
-- The console's other audio filters (a 667 Hz high-pass, a 14 kHz low-pass); the DMC DMA's
-  overlap with the sprite DMA and its aborts to the cycle; the APU registers' bus
-  conflicts (AccuracyCoin's "DMC DMA + OAM DMA", "Explicit/Implicit DMA Abort",
-  "DMC DMA Bus Conflicts", "APU Register Activation").
+- The picture's last corners (AccuracyCoin): the OAM corruption a mid-frame rendering
+  change makes ("OAM Corruption"), `$2007`'s read buffer two dots after the read and its
+  conflicts with the fetches ("$2007 Stress Test"), the rest of the buffer `$2004` reads
+  ("$2004 Stress Test"), the PPU address bus under a `$2007` read or a `$2006` write during
+  the fetches ("ALE + Read", "Hybrid Addresses"), where the serial-in strip lands ("BG
+  Serial In"), and the dot `$2002`'s sprite flags are set at ("$2002 flag timing").
+- SHA, SHX, SHY and SHS with RDY, and the interrupt sequence's NMI timing (BRK and IRQ
+  hijacked): src/isa/m6502's.
+- The console's other audio filters (a 667 Hz high-pass, a 14 kHz low-pass).
 - Every mapper but NROM (milestone 4): an image that names another is refused by its
   number.
 - PAL (the 2A07 and the 2C07, milestone 5).
