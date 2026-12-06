@@ -58,13 +58,13 @@
 (declaim (type (simple-array (unsigned-byte 32) (256)) *itag*))
 (defparameter *itag* (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0))
 
-(defun dev-word-cycles (delay com to-dev)
-  "the cycles a DMA takes to move a 32-bit word through a device whose Delay/Size register is DELAY, COM_DELAY COM
-   ([PSXSPX] \"Memory Control\"): its access time is DELAY's bits 24-27 when bit 29 selects them for DMA, else the
-   write (TO-DEV 1) or the read delay, each one more than its field; the first and the sequential access come from
-   1F801020h's formula, and a word is the first and then one sequential access on a 16-bit bus (bit 12, or the
-   32-bit one of bit 30: none), three on an 8-bit one"
-  (declare (type u32 delay com) (type u8 to-dev))
+(defun dev-access-cycles (delay com to-dev bytes)
+  "the cycles an access of BYTES (1, 2 or 4) takes through a device whose Delay/Size register is DELAY, COM_DELAY
+   COM ([PSXSPX] \"Memory Control\"): its access time is DELAY's bits 24-27 when bit 29 selects them for DMA, else
+   the write (TO-DEV 1) or the read delay, each one more than its field; the first and the sequential access come
+   from 1F801020h's formula, and BYTES take the first and then a sequential access for each more bus width they
+   need: 16 bits (bit 12), 32 (bit 30), else 8"
+  (declare (type u32 delay com) (type u8 to-dev bytes))
   (let ((at (+ 1 (cond ((logbitp 29 delay) (bit-field delay 24 4))
                        ((= to-dev 1) (bit-field delay 0 4))
                        (t (bit-field delay 4 4)))))
@@ -80,7 +80,46 @@
     (setq first (+ first at 2) seq (+ seq at 2))
     (when (< first (+ least 6)) (setq first (+ least 6)))
     (when (< seq (+ least 2)) (setq seq (+ least 2)))
-    (+ first (* seq (cond ((logbitp 30 delay) 0) ((logbitp 12 delay) 1) (t 3))))))
+    (+ first (* seq (- (cond ((logbitp 30 delay) 1) ((logbitp 12 delay) (ash (+ bytes 1) -1)) (t bytes)) 1)))))
+
+(defun dev-word-cycles (delay com to-dev)
+  "the cycles a 32-bit word takes through the device of DEV-ACCESS-CYCLES"
+  (declare (type u32 delay com) (type u8 to-dev))
+  (dev-access-cycles delay com to-dev 4))
+
+(defun dev-load-cycles (i bytes)
+  "the cycles a CPU load of BYTES waits beyond its instruction's through the device whose Delay/Size is Memory
+   Control's register I: its access time less that cycle, bit 29's DMA timing aside"
+  (declare (type u32 i) (type u8 bytes))
+  (- (dev-access-cycles (logand (aref *memctl* i) #xDFFFFFFF) (aref *memctl* 8) 0 bytes) 1))
+
+(defun port-load-cycles (p bytes)
+  "the cycles a load of BYTES from the port at physical P (1F801000h-1F802FFFh) waits beyond its instruction's: the
+   CD-ROM's (1F801800h-1F80180Fh) and the SPU's (1F801C00h-1F801FFFh) their access time less that cycle, by their
+   Delay/Size (1F801018h, 1F801014h) and COM_DELAY, as the CPU reads them (bit 29's DMA timing aside); expansion
+   region 2 (1F802000h on) by DEV8's (1F80101Ch); every other port 2 *(unverified)*: no document gives one; it is
+   DuckStation's (its bus.cpp, \"BUS_CYCLES(2)\"), and Amberlith's ps1cycles measures I_STAT's"
+  (declare (type u32 p) (type u8 bytes))
+  (cond ((and (>= p #x1F801800) (< p #x1F801810)) (dev-load-cycles 6 bytes))
+        ((and (>= p #x1F801C00) (< p #x1F802000)) (dev-load-cycles 5 bytes))
+        ((>= p #x1F802000) (dev-load-cycles 7 bytes))
+        (t 2)))
+
+(defun load-cycles (p bytes)
+  "the cycles a CPU load of BYTES from physical P waits beyond its instruction's one ([PSXSPX] \"DMA Channels\", a
+   CPU DRAM access \"takes 1 opcode cycle plus 6 waitstates, ie. 7 cycles in total\"; \"Memory Map\", the scratchpad
+   is the data cache used as fast RAM): 6 from RAM, which no data cache serves; none from the scratchpad; the BIOS
+   ROM's and expansion region 1's access time less that cycle, by their Delay/Size (1F801010h, 1F801008h); a port's
+   PORT-LOAD-CYCLES. A store waits for nothing: the write queue takes four words, and how fast it empties, which a
+   run of more would wait for, no document gives"
+  (declare (type u32 p) (type u8 bytes))
+  (cond ((< p #x800000) 6)
+        ((< p #x1F000000) 0)                            ; a bus error
+        ((< p #x1F800000) (dev-load-cycles 2 bytes))
+        ((< p #x1F801000) 0)
+        ((< p #x1F803000) (port-load-cycles p bytes))
+        ((and (>= p #x1FC00000) (< p #x1FC80000)) (dev-load-cycles 4 bytes))
+        (t 0)))
 
 (defun dma-word-cycles (ch to-dev)
   "the cycles a word of channel CH's transfer takes: the SPU's (DEV4, 1F801014h) by its access time; [PSXSPX]
@@ -249,6 +288,7 @@
   (if (>= a #xC0000000)
       (if (= a #xFFFE0130) *cache-ctl* (bus-error))
       (let ((p (logand a #x1FFFFFFF)))
+        (setq *data-cycles* (+ *data-cycles* (load-cycles p 4)))
         (cond ((< p #x800000) (ram-read32 (logand p #x1FFFFC)))
               ((and (>= p #x1F801000) (< p #x1F803000)) (io-read32 p))
               ((and (>= p #x1F800000) (< p #x1F800400) (< a #xA0000000)) (ram-read32 p))
@@ -275,6 +315,7 @@
   (if (>= a #xC0000000)
       (bus-error)
       (let ((p (logand a #x1FFFFFFF)))
+        (setq *data-cycles* (+ *data-cycles* (load-cycles p 2)))
         (cond ((< p #x800000) (ram-read16 (logand p #x1FFFFE)))
               ((and (>= p #x1F801000) (< p #x1F803000)) (io-read16 p))
               ((and (>= p #x1F800000) (< p #x1F800400) (< a #xA0000000)) (ram-read16 p))
@@ -287,6 +328,7 @@
   (if (>= a #xC0000000)
       (bus-error)
       (let ((p (logand a #x1FFFFFFF)))
+        (setq *data-cycles* (+ *data-cycles* (load-cycles p 1)))
         (cond ((< p #x800000) (ram-read8 (logand p #x1FFFFF)))
               ((and (>= p #x1F801000) (< p #x1F803000)) (io-read8 p))
               ((and (>= p #x1F800000) (< p #x1F800400) (< a #xA0000000)) (ram-read8 p))

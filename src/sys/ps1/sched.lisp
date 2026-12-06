@@ -40,8 +40,9 @@
 (defparameter *now* 0)
 (defparameter *next-event* 0)
 (defparameter *cpi* 0)                 ; 0: each instruction its fetch's cycles; N: N each (--cpi)
-(declaim (type u32 *fetch-cycles*))
+(declaim (type u32 *fetch-cycles* *data-cycles*))
 (defparameter *fetch-cycles* 1)         ; the cycles the instruction just fetched takes (bus.lisp FETCH-CYCLES)
+(defparameter *data-cycles* 0)          ; the cycles its loads wait beyond that (bus.lisp LOAD-CYCLES)
 (defparameter *insns* 0)
 (defparameter *vblanks* 0)
 (defparameter *frames* 0)              ; frames shown (one per vblank with the display on)
@@ -268,9 +269,9 @@
 (defun ps1-cpu-step (cpu)
   "an instruction of CPU (or the interrupt it takes) and the cycles it costs"
   (declare (type mips cpu))
-  (setq *fetch-cycles* 1)
+  (setq *fetch-cycles* 1 *data-cycles* 0)
   (r3000a-sys-step cpu)
-  (setq *now* (+ *now* (if (= *cpi* 0) *fetch-cycles* *cpi*)) *insns* (+ *insns* 1))
+  (setq *now* (+ *now* (if (= *cpi* 0) (+ *fetch-cycles* *data-cycles*) *cpi*)) *insns* (+ *insns* 1))
   nil)
 
 (defun ps1-run ()

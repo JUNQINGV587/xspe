@@ -272,6 +272,36 @@
       (let* ((cold (pass code)) (warm (pass code)) (uncached (pass (+ code #x20000000))))
         (say-hex "63 instructions from an empty cache, from the cache, through KSEG1 (7F 3F 1B9)"
                  (list cold warm uncached)))))
+  ;; ---- a load's wait beyond its instruction's cycle (bus.lisp LOAD-CYCLES), from the cache: a loop of 63 (the
+  ;; decrement, 30 loads of a word each with an add of its register, the branch and its slot) at the scratchpad (63:
+  ;; none), RAM (243: 6 a load), the BIOS ROM through KSEG1 with the BIOS's Delay/Size 0013243Fh and COM_DELAY
+  ;; 00031125h (903: 28) and I_STAT (123: 2); and 4 stores and 56 NOPs to RAM (63: a store waits for nothing). The
+  ;; two loops sit on lines 00h and 40h of the cache, apart
+  (let ((code #x80024000) (stores #x80024400))
+    (mips-bus-write32 #x1F801010 #x0013243F)
+    (mips-bus-write32 #x1F801020 #x00031125)
+    (mips-bus-write32 code #x2484FFFF)                        ; addiu a0, a0, -1
+    (dotimes (i 30)
+      (mips-bus-write32 (+ code 4 (* 8 i)) #x8CA80000)        ; lw t0, 0(a1)
+      (mips-bus-write32 (+ code 8 (* 8 i)) #x01284821))       ; addu t1, t1, t0
+    (mips-bus-write32 (+ code 244) #x1480FFC2)                ; bnez a0, back to the decrement
+    (mips-bus-write32 (+ code 248) 0)
+    (mips-bus-write32 stores #x2484FFFF)
+    (dotimes (i 4) (mips-bus-write32 (+ stores 4 (* 4 i)) (logior #xACA40000 (* 4 i))))   ; sw a0, 4i(a1)
+    (dotimes (i 56) (mips-bus-write32 (+ stores 20 (* 4 i)) 0))
+    (mips-bus-write32 (+ stores 244) #x1480FFC2)
+    (mips-bus-write32 (+ stores 248) 0)
+    (flet ((pass (at where)
+             (setf (aref (mips-gpr *cpu*) 4) 1 (aref (mips-gpr *cpu*) 5) where)
+             (mips-reset *cpu* at)
+             (let ((t0 *now*))
+               (loop repeat 63 do (ps1-cpu-step *cpu*))
+               (- *now* t0))))
+      (pass code #x1F800000)
+      (pass stores #x80026000)
+      (say-hex "63 instructions with 30 loads from the scratchpad, RAM, the BIOS ROM, I_STAT (3F F3 387 7B)"
+               (list (pass code #x1F800000) (pass code #x80026000) (pass code #xBFC00000) (pass code #x1F801070)))
+      (say-hex "63 instructions with 4 stores to RAM (3F)" (list (pass stores #x80026000)))))
   ;; ---- --cd-read-speed: a double-speed data read's sector period over 2, 4 or 8 (its index 1 to 3); the console's
   ;; with XA-ADPCM (Setmode bit 6), CD-DA (bit 0), at single speed, after a real-time sector and in a play; at max (4)
   ;; the next sector 2000 cycles after the program read the last one's 800h bytes
