@@ -128,6 +128,13 @@ GM20B, size on GA10F), `vertex-attribute` 0..15 (`fmtgfx.lisp` texel formats
 with R/B swap; 16..31 counted), `index`, `program` (vertex with VertexA
 `prefix`, fragment), 90 `constant-buffer` slots (cbuf.lisp), and `texture` /
 `sampler` units from the channel's TIC/TSC pools (tex.lisp).
+The Xbox's NV2A (src/isa/nv2a, kelvin.lisp) writes its register combiners as
+`rc-stage` (up to 8 general stages: the colour and alpha input and output
+words and the two constants of each stage, in the Kelvin class's own words)
+and `rc-final` (the final combiner's two input words, its constants, the
+COMBINER_CONTROL flags, the texture stages' program, their inputs and the dot
+product mapping). src/isa/nv2a/combine.lisp gives the arithmetic of these
+words.
 
 ### Combining
 

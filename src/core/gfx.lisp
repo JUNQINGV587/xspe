@@ -453,6 +453,19 @@
   ;; against the draw's references, joined by LOGIC (0 and, 1 or, 2 xor, 3 xnor); ENABLE 0: none
   (tev-alpha (:part :fragment-shader)
     (enable u1) (compare0 u8 7) (compare1 u8 7) (logic u8))
+  ;; the NV2A's register combiners (src/isa/nv2a/combine.lisp has the arithmetic), as the Kelvin
+  ;; class's words ([XEMU] psh_regs.h): COUNT general stages, each with its colour and alpha input
+  ;; words (four operands A B C D, a byte each: register 0-15, alpha channel bit 4, mapping bits 5-7),
+  ;; output words (destinations of AB, CD and their sum or mux; dot products, scale and bias, blue to
+  ;; alpha) and two constants (ARGB8888). FINAL: the final combiner's two input words (A B C D, E F G)
+  ;; and its constants; FLAGS is COMBINER_CONTROL above its count (the mux bit, unique constants).
+  ;; The texture stages: STAGE-PROGRAM (5 bits a stage, PS_TEXTUREMODES), OTHER-INPUT (the dot
+  ;; product mappings and which earlier stage a stage reads), DOT-MAPPING
+  (rc-stage (:index 8 :count t :part :fragment-shader)
+    (color-in u32) (color-out u32) (alpha-in u32) (alpha-out u32) (factor0 u32) (factor1 u32))
+  (rc-final (:part :fragment-shader)
+    (enable u1) (in0 u32) (in1 u32) (factor0 u32) (factor1 u32) (flags u32) (stage-program u32)
+    (other-input u32) (dot-mapping u32))
   ;; fog of source DEPTH-LUT: for the depth d (1 - d with FOG-DEPTH FLIP) times 128, entry i = its whole
   ;; part, k = VALUE (0..2047 as 0..1) plus DELTA (signed, the same scale) times its fraction, clamped to
   ;; [0, 1]: the factor of the incoming colour, Cout = k * Cin + (1 - k) * Cfog (FOG's f is 1 - k). The
