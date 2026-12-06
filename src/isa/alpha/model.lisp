@@ -34,6 +34,9 @@
 
 (in-package :isa.alpha)
 
+;; the build's models of the family (src/core/model.lisp, cmake/models.cmake); each names its own ISA
+(define-model-family alpha)
+
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun alpha-models ()
     "the build's Alpha models, as keywords, in load order"
@@ -41,7 +44,7 @@
 
   (defun alpha-model-isa (m)
     "the ISA symbol of model M (:ev6 -> EV6), as DEFISA names it"
-    (intern (symbol-name m) :isa.alpha))
+    (model-isa-of m (intern (symbol-name m) :isa.alpha)))
 
   (defun alpha-sym (m suffix)
     "the symbol M-SUFFIX in ISA.ALPHA: a model's own function (ev6-step)"

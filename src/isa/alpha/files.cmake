@@ -4,23 +4,14 @@
 # (model/<name>.lisp), all of them by default. Encodings from binutils
 # (gen/, tools/alphagen); the guest role (exec, pal, asm); the host role
 # (enc, cost).
-file(GLOB xspe_alpha_models RELATIVE ${CMAKE_CURRENT_LIST_DIR}/model ${CMAKE_CURRENT_LIST_DIR}/model/*.lisp)
-list(TRANSFORM xspe_alpha_models REPLACE "\\.lisp$" "")
-set(XSPE_ALPHA_MODELS ev4 ev45 ev5 ev56 pca56 ev6 ev67 ev68 CACHE STRING
-    "Alpha CPU models: src/isa/alpha/model/<model>.lisp, a list")
-foreach(m ${XSPE_ALPHA_MODELS})
-    if(NOT m IN_LIST xspe_alpha_models)
-        message(FATAL_ERROR "XSPE_ALPHA_MODELS: no model ${m} (${xspe_alpha_models})")
-    endif()
-endforeach()
+# the build's models of the family (cmake/models.cmake)
+xspe_isa_models(alpha ${CMAKE_CURRENT_LIST_DIR} ev4 ev45 ev5 ev56 pca56 ev6 ev67 ev68)
 # xspe_alpha_files(<var> <models>): the files of a description of MODELS (a
 # list of model names) in load order
 function(xspe_alpha_files var models)
     set(d ${CMAKE_CURRENT_FUNCTION_LIST_DIR})
-    set(l ${d}/package.lisp ${d}/model.lisp)
-    foreach(m ${models})
-        list(APPEND l ${d}/model/${m}.lisp)
-    endforeach()
+    xspe_isa_model_files(model_files alpha ${d} "${models}")
+    set(l ${d}/package.lisp ${d}/model.lisp ${model_files})
     list(APPEND l ${d}/state.lisp ${d}/defalpha.lisp ${d}/gen/opcodes.lisp ${d}/lat.lisp ${d}/int.lisp
         ${d}/byte.lisp ${d}/ieee.lisp ${d}/vax.lisp ${d}/pal.lisp ${d}/exec.lisp ${d}/asm.lisp ${d}/enc.lisp
         ${d}/cost.lisp)
