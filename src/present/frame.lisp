@@ -43,9 +43,12 @@
    :type (simple-array (unsigned-byte 64) (8)))
   (upload-chunk 0 :type u32)
   (upload-total 0 :type u32)
+  (upload-limit 0 :type u32)            ; end of the active frame slot's half of the upload space
   (upload-buffer 0 :type u64)
   (upload-size 0 :type u32)
   (upload 0 :type u32)                  ; the next free byte of the upload space in this frame
+  (in-flight 1 :type u8)                ; 2 in a window (double-buffered upload & command buffers), 1 headless
+  (slot 0 :type u8)                     ; active frame-in-flight slot (0 or 1)
   (cb 0 :type u64)                      ; the frame's command buffer, 0 between frames
   ;; the rendering open in the frame
   (pass-open 0 :type u1)
@@ -79,10 +82,14 @@
    :type (simple-array (unsigned-byte 64) (1024)))
   (pipe-count 0 :type u32)
   (pipe-next 0 :type u32)
-  ;; pipelines put out of the cache in this frame: destroyed when the next one begins, the GPU done with them
+  ;; pipelines put out of the cache: with 2 frames in flight, retired pipelines wait one extra frame
+  ;; (pipe-retired -> pipe-retired-prev -> destroyed) so the previous GPU frame is done with them
   (pipe-retired (make-array 1024 :element-type '(unsigned-byte 64) :initial-element 0)
    :type (simple-array (unsigned-byte 64) (1024)))
   (pipe-retired-count 0 :type u32)
+  (pipe-retired-prev (make-array 1024 :element-type '(unsigned-byte 64) :initial-element 0)
+   :type (simple-array (unsigned-byte 64) (1024)))
+  (pipe-retired-prev-count 0 :type u32)
   (pipeline 0 :type u64)                ; bound in this frame
   ;; the picture a machine made itself (picture.lisp)
   (pic-image 0 :type u32) (pic-width 0 :type u32) (pic-height 0 :type u32)
@@ -174,7 +181,8 @@
         (pr-target-next p) 0 (pr-pipe-count p) 0 (pr-pipe-next p) 0 (pr-pipeline p) 0 (pr-frames p) 0 (pr-uploads p) 0
         (pr-draws p) 0 (pr-clears p) 0 (pr-skipped p) 0 (pr-pic-image p) 0 (pr-pic-width p) 0
         (pr-pic-height p) 0 (pr-no-format p) 0 (pr-no-format-said p) 0 (pr-aspect-w p) 0 (pr-aspect-h p) 0
-        (pr-place p) 0)
+        (pr-place p) 0 (pr-in-flight p) 1 (pr-slot p) 0 (pr-upload-limit p) 0
+        (pr-pipe-retired-count p) 0 (pr-pipe-retired-prev-count p) 0)
   (dotimes (i 8) (setf (aref (pr-skip-why p) i) 0 (aref (pr-no-format-codes p) i) 0))
   (dotimes (i 4) (setf (aref (pr-pass-color p) i) 0))
   (dotimes (i (present-max-images)) (setf (aref (pr-sampled p) i) 0))
@@ -198,7 +206,10 @@
     (setf (pr-device p) (host-vkp-device)
           (pr-layout p) (host-vkp-pipeline-layout)
           (pr-upload-total p) (host-vkp-upload-size)
-          (pr-upload-chunk p) (max 1 (min (host-vkp-upload-chunk) (host-vkp-upload-size))))
+          (pr-upload-chunk p) (max 1 (min (host-vkp-upload-chunk) (host-vkp-upload-size)))
+          (pr-in-flight p) (if (and (>= (host-vkp-in-flight) 2) (>= (pr-upload-total p) (* 2 1024 1024))) 2 1)
+          (pr-slot p) 0
+          (pr-upload-limit p) (if (= (pr-in-flight p) 2) (ash (pr-upload-total p) -1) (pr-upload-total p)))
     (dotimes (k 8)
       (setf (aref (pr-upload-buffers p) k)
             (if (< k (floor (pr-upload-total p) (pr-upload-chunk p))) (host-vkp-upload-buffer k) 0)))
@@ -227,9 +238,13 @@
       (present-end-pass p)
       (unless (= (pr-cb p) 0)
         (host-vkp-frame-end 0))
+      (when (= (pr-in-flight p) 2)
+        (host-vkp-wait))
       (dotimes (i (pr-pipe-count p))
         (host-vk-destroy-pipeline (pr-device p) (aref (pr-pipe-handle p) i) 0))
       (present-destroy-retired p)
+      (when (= (pr-in-flight p) 2)
+        (present-destroy-retired p))
       (present-gpu-close p)
       (host-vk-destroy-shader-module (pr-device p) (pr-vs p) 0)
       (host-vk-destroy-shader-module (pr-device p) (pr-fs p) 0)
@@ -271,28 +286,34 @@
   "begin a frame unless one is being recorded"
   (declare (type present p))
   (when (= (pr-cb p) 0)
-    (setf (pr-cb p) (host-vkp-frame-begin)
-          (pr-pipeline p) 0 (pr-pass-open p) 0 (pr-uploads p) (wrap 32 (+ (pr-uploads p) 1)))
-    (present-upload-chunk-at p 0)
-    ;; the last frame is done (host-vkp-frame-begin waited for it): what it evicted can go
-    (present-destroy-retired p))
+    (let* ((half (if (= (pr-in-flight p) 2) (ash (pr-upload-total p) -1) (pr-upload-total p)))
+           (base (if (and (= (pr-in-flight p) 2) (= (pr-slot p) 1)) half 0))
+           (lim  (if (and (= (pr-in-flight p) 2) (= (pr-slot p) 0)) half (pr-upload-total p))))
+      (setf (pr-cb p) (host-vkp-frame-begin)
+            (pr-pipeline p) 0 (pr-pass-open p) 0 (pr-uploads p) (wrap 32 (+ (pr-uploads p) 1))
+            (pr-upload-limit p) lim)
+      (present-upload-chunk-at p base)
+      ;; this slot's previous frame is done (host-vkp-frame-begin waited for it): what it evicted can go
+      (present-destroy-retired p)))
   ;; a draw begins: with less room than a draw's in the chunk, the next chunk
   (present-upload-room p (min (* 32 1024 1024) (floor (pr-upload-chunk p) 4)))
   nil)
 
 (defun present-upload-chunk-at (p at)
-  "fill the upload space from AT, the start of a chunk"
+  "fill the upload space from AT within the active slot's range"
   (declare (type present p) (type u32 at))
-  (let ((k (floor at (max 1 (pr-upload-chunk p)))))
+  (let* ((chunk (max 1 (pr-upload-chunk p)))
+         (k (floor at chunk))
+         (chunk-end (* (+ k 1) chunk)))
     (setf (pr-upload p) at
-          (pr-upload-size p) (min (pr-upload-total p) (+ at (pr-upload-chunk p)))
+          (pr-upload-size p) (min (pr-upload-limit p) chunk-end)
           (pr-upload-buffer p) (aref (pr-upload-buffers p) (min k 7))))
   nil)
 
 (defun present-upload-room (p bytes)
-  "BYTES of room in the chunk being filled, or the next chunk (if there is one)"
+  "BYTES of room in the chunk being filled, or the next chunk in the active slot (if there is one)"
   (declare (type present p) (type u32 bytes))
-  (when (and (> (+ (pr-upload p) bytes) (pr-upload-size p)) (< (pr-upload-size p) (pr-upload-total p)))
+  (when (and (> (+ (pr-upload p) bytes) (pr-upload-size p)) (< (pr-upload-size p) (pr-upload-limit p)))
     (present-upload-chunk-at p (pr-upload-size p)))
   nil)
 
@@ -308,9 +329,18 @@
 
 (defun present-destroy-retired (p)
   (declare (type present p))
-  (dotimes (i (pr-pipe-retired-count p))
-    (host-vk-destroy-pipeline (pr-device p) (aref (pr-pipe-retired p) i) 0))
-  (setf (pr-pipe-retired-count p) 0))
+  (if (= (pr-in-flight p) 2)
+      (progn
+        (dotimes (i (pr-pipe-retired-prev-count p))
+          (host-vk-destroy-pipeline (pr-device p) (aref (pr-pipe-retired-prev p) i) 0))
+        (dotimes (i (pr-pipe-retired-count p))
+          (setf (aref (pr-pipe-retired-prev p) i) (aref (pr-pipe-retired p) i)))
+        (setf (pr-pipe-retired-prev-count p) (pr-pipe-retired-count p)
+              (pr-pipe-retired-count p) 0))
+      (progn
+        (dotimes (i (pr-pipe-retired-count p))
+          (host-vk-destroy-pipeline (pr-device p) (aref (pr-pipe-retired p) i) 0))
+        (setf (pr-pipe-retired-count p) 0))))
 
 (defun present-video-mode (width height aspect-w aspect-h)
   "the console's output mode, as the machine sets it (the game's choice, or the console's own): a window
@@ -359,18 +389,21 @@
   (present-end-pass p)
   (present-place p)
   (host-vkp-frame-end image)
+  (when (= (pr-in-flight p) 2)
+    (setf (pr-slot p) (logxor (pr-slot p) 1)))
   (setf (pr-cb p) 0 (pr-pipeline p) 0 (pr-frames p) (+ (pr-frames p) 1))
   (when (= (host-vkp-poll) 1)
     (setf (pr-quit p) 1))
   nil)
 
 (defun present-flush (p)
-  "submit what the frame recorded without showing it; the next command begins a frame (and
-   waits for this one first: the upload buffer is free again)"
+  "submit what the frame recorded without showing it; the next command begins a frame on the next slot"
   (declare (type present p))
   (present-end-pass p)
   (unless (= (pr-cb p) 0)
-    (host-vkp-flush))
+    (host-vkp-flush)
+    (when (= (pr-in-flight p) 2)
+      (setf (pr-slot p) (logxor (pr-slot p) 1))))
   (setf (pr-cb p) 0 (pr-pipeline p) 0)
   nil)
 

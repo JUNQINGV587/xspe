@@ -361,6 +361,11 @@ uint32_t CTIL_N(host_vkp_upload_size)(void)
 	return 0;
 }
 
+uint32_t CTIL_N(host_vkp_in_flight)(void)
+{
+	return 1u;
+}
+
 uint32_t CTIL_N(host_vkp_format_features)(uint32_t format)
 {
 	(void)format;
