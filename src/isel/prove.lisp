@@ -640,6 +640,14 @@
         ((and (member op '(fadd fsub fmul fdiv ffma fsqrt fneg fabs fsign flt fle feq funord int-to-f fcvt-to-int))
               (keywordp (first args)))
          (blast-float x env))
+        ;; a denormal flushed to the zero of its sign (fdaz, fftz: DAZ, FTZ, VMX's NJ): a test of the exponent's
+        ;; bits, exact
+        ((and (member op '(fdaz fftz)) (member (first args) '(:f32 :f64)))
+         (let ((v (second args)) (f64 (eq (first args) :f64)))
+           (blast `(if (= (logand ,v ,(if f64 #x7FF0000000000000 #x7F800000)) 0)
+                       (logand ,v ,(if f64 #x8000000000000000 #x80000000))
+                       ,v)
+                  env need)))
         ;; a plan node: closed, the same vector wherever the plan uses it
         ((and (eq op '%plan-node) (null env))
          (or (gethash (first args) *prove-node-memo*)
@@ -1009,9 +1017,16 @@
                   (pushnew "results no NaN by the operands' facts" *prove-exact* :test #'string=)
                   (push (logxor 1 (bv-fnan result 64)) *prove-float-facts*)))
            ;; IEEE 754 (7.2): an operation gives a NaN only from a NaN operand or an invalid one
-           ;; (BV-FNAN-RESULT), so a value no NaN goes into and no invalid case makes is no NaN
+           ;; (BV-FNAN-RESULT), so a value no NaN goes into and no invalid case makes is no NaN; and an
+           ;; invalid one of no NaN operand gives the primitive's default NaN (the core's quiet positive one)
            (when (= rw w)
-             (push (aig-or other (logxor 1 (bv-fnan result w))) *prove-float-facts*))
+             (push (aig-or other (logxor 1 (bv-fnan result w))) *prove-float-facts*)
+             (when (member op '(fadd fsub fmul fdiv fsqrt ffma))
+               (let ((nan-in 0))
+                 (dolist (v operands) (setq nan-in (aig-or nan-in (bv-fnan v w))))
+                 (push (aig-or (logxor 1 (aig-and other (logxor 1 nan-in)))
+                               (bv-eq result (bv-const (if (= w 64) #x7FF8000000000000 #x7FC00000))))
+                       *prove-float-facts*))))
            ;; a host form whose result is a NaN: any value
            (let ((out (if *prove-host* (bv-mux other (bv-input rw) result nil) result)))
              (push (list key operands result *prove-host* out other) *prove-floats*)

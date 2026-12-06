@@ -592,6 +592,16 @@ native and proved; the prover reads that a float result is a NaN only from a
 NaN operand or an invalid case (IEEE 754, 7.2), without which the proof had
 no way to know a sum of finite values is no NaN.
 
+The lanes take the same rule (`x86-exact-lane-body`): a lane-map float
+form's `:v128` tile has each lane's exact value as its body, which the
+prover and verify read (whole registers still refuse a `:finite` tile), and
+each `:finite` lane tile has an exact one beside it, so the SPU's lane plans
+under its finiteness facts stay as they were while a guest whose lanes may
+hold NaNs is covered through the exact ones. VMX's floats under VSCR[NJ] = 1
+(a seed, "Seeds" above) are so native: the lane alternatives write the
+flushes (`fdaz`, `fftz`) as tests of the exponent's bits and VMX's NaN rule,
+its multiply-add's included, as x86's value fixed where the two differ.
+
 A 32-bit lane map computed through binary64 (the SPU's singles: `spu-wide`,
 the operation, `spu-narrow`) is covered in 64-bit lanes
 (`x86-vec-widened-cover`): each operand's two halves zero-extended by a

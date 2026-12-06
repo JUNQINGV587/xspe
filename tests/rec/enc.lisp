@@ -76,14 +76,32 @@
 (defun static-plans-p (name)
   (some (lambda (p) (isel::mentions-p p '(:static))) (variant-plans name)))
 
+;; a seeded variant's (front.lisp's seeds, VSCR[NJ]'s): its seed's TEST and jump before the plan, then a
+;; JMP past the interpreter's way (REC-EMIT-FALLBACK's call and exit) after it (emit.lisp, REC-SEED-CHECK
+;; and REC-SEED-JOIN)
+(defvar *seed-forms* '(isa.x86::jmp.rel32 isa.x86::push.r64 isa.x86::pop.r64 isa.x86::mov.r64.imm64
+                       isa.x86::mov.r32.imm32 isa.x86::call.r/m64 isa.x86::test.r/m8.r8 isa.x86::je.rel8
+                       isa.x86::add.r/m32.imm32 isa.x86::mov.r/m64.r64 isa.x86::mov.r/m32.imm32 isa.x86::jmp.rel8))
+
+(defun seeded-p (name)
+  (some #'isel::seed-guard-p (second (second (find name *tilings* :key #'first)))))
+
 (defun check-plan (name forms)
   "are FORMS the plans' forms in order, with only moves between? (with a
-   static choice: some of them in order, those of the branches taken)"
-  (let ((want (plan-forms name)) (got (mapcar #'first forms)) (static (static-plans-p name)))
+   static choice: some of them in order, those of the branches taken; a
+   seeded variant: its seed's test and jump first, its interpreter's way
+   after)"
+  (let ((want (plan-forms name)) (got (mapcar #'first forms)) (static (static-plans-p name)) (seeded (seeded-p name)))
+    (when seeded
+      (unless (and (eq (first got) 'isa.x86::test.r/m32.imm32)
+                   (member (second got) '(isa.x86::jne.rel32 isa.x86::je.rel32)))
+        (return-from check-plan nil))
+      (setq got (cddr got)))
     (loop for g in got
           do (cond ((and want (eq g (car want))) (pop want))
                    ((member g *moves*))
                    ((and static (member g want)) (setq want (cdr (member g want))))
+                   ((and seeded (null want) (member g *seed-forms*)))
                    (t (return-from check-plan nil))))
     (or static (null want))))
 

@@ -4,10 +4,11 @@
 ;; (rec-reference-run, the interpreter), so both print "same" only when the
 ;; machine code computes what the PPU semantics say.
 ;;
-;; The programs: four written out (a loop over the covered instructions,
+;; The programs: five written out (a loop over the covered instructions,
 ;; one with memory, calls, floats, vectors and a system call, fcfid with
-;; FPSCR[RN] switched around it, and the double sum, difference, product and
-;; quotient on NaNs, infinities and their invalid cases), and random
+;; FPSCR[RN] switched around it, the double sum, difference, product and
+;; quotient on NaNs, infinities and their invalid cases, and VMX floats under
+;; VSCR[NJ] 1 and 0), and random
 ;; ones made at build time: covered instructions with random register
 ;; fields (r0, equal fields), rc and oe set at times (no plan then), other
 ;; integer instructions, forward conditional branches and sc. Memory
@@ -85,13 +86,23 @@
                       (loop for (f pos w) in (insn-fields insn)
                             append (list (intern (symbol-name f) :keyword) (random-field f w mem update)))))))))
 
+  (defun vr-words (vr off words)
+    "VR set to the four 32-bit WORDS (big-endian element 0 first) through r3 and the data area at OFF, with
+     r7 its offset (lvx vr, r31, r7): r31 the data area in every program, so a linked run that goes on
+     past a shorter program into these words still writes and reads that area"
+    (append (loop for w in words for k from 0
+                  append (let ((hi (ldb (byte 16 16) w)) (lo (ldb (byte 16 0) w)))
+                           `((lis 3 ,(if (>= hi #x8000) (- hi #x10000) hi)) (ori 3 3 ,lo) (stw 3 ,(+ off (* 4 k)) 31))))
+            `((li 7 ,off) (lvx ,vr 31 7))))
+
   (defun fp-constants (values)
-    "FPRs 1, 2... set to VALUES, each (hi << 48) | lo of 16-bit hi and lo, through r3 and the data area"
+    "FPRs 1, 2... set to VALUES, each (hi << 48) | lo of 16-bit hi and lo, through r3 and the data area
+     (r31, as VR-WORDS)"
     (loop for v in values for f from 1
           append (let ((hi (ldb (byte 16 48) v)) (lo (ldb (byte 16 0) v)))
                    (unless (= v (logior (ash hi 48) lo)) (error "fp-constants: ~X is no (hi << 48) | lo" v))
                    `((lis 3 ,(if (>= hi #x8000) (- hi #x10000) hi)) (sldi 3 3 32) (ori 3 3 ,lo)
-                     (std 3 ,(+ 64 (* 8 f)) 6) (lfd ,f ,(+ 64 (* 8 f)) 6)))))
+                     (std 3 ,(+ 64 (* 8 f)) 31) (lfd ,f ,(+ 64 (* 8 f)) 31)))))
 
   (defparameter *fixed*
     (list
@@ -123,13 +134,23 @@
      ;; the double operations natively (FPSCR[RN] = 0) where the PowerPC's NaN rule and x86's differ or
      ;; may: an invalid case (x86's NaN is #xFFF8000000000000, the PowerPC's #x7FF8000000000000), that
      ;; NaN as an operand, a signaling one quieted, the first of two NaNs
-     (append '((lis 6 4) (mtfsfi 7 0))
+     (append '((mtfsfi 7 0))
              (fp-constants '(#xFFF0000000000000 #x7FF0000000000000 #xFFF8000000000000 #x3FF0000000000000
                              #x7FF0000000000001 #xFFF8000000000123 #x7FF8000000000042 0
                              #x4002000000000000 #x3FF8000000000000))
              '((fadd 11 1 2) (fadd 12 3 4) (fadd 13 4 3) (fadd 14 5 4) (fadd 15 4 6) (fadd 16 7 6)
                (fsub 17 1 1) (fmul 18 8 2) (fdiv 19 8 8) (fdiv 20 2 2)
-               (fadd 21 9 10) (fsub 22 9 10) (fmul 23 9 10) (fdiv 24 9 10)))))
+               (fadd 21 9 10) (fsub 22 9 10) (fmul 23 9 10) (fdiv 24 9 10)))
+     ;; the VMX float operations natively (VSCR[NJ] = 1, the seed) and through the interpreter (NJ = 0): a
+     ;; denormal's sum flushed in the one and kept in the other, an invalid case, NaNs (vmaddfp's vB and vC
+     ;; both NaN: the PowerPC's vB), an infinity
+     (append '()
+             (vr-words 1 0 '(#x00000001 #xFF800000 #x7FC00001 #x3FC00000))
+             (vr-words 2 16 '(#x00000002 #x7F800000 #xFFC00002 #x40000000))
+             (vr-words 3 32 '(#x3F800000 #x00000000 #x7F800003 #x3F000000))
+             (vr-words 4 48 '(0 0 0 #x00010000))
+             '((mtvscr 4) (vaddfp 10 1 2) (vsubfp 11 1 2) (vmaddfp 12 1 3 2)
+               (vxor 5 5 5) (mtvscr 5) (vaddfp 13 1 2) (vsubfp 14 1 2) (vmaddfp 15 1 3 2)))))
 
   (defconstant +nrandom+ 48)
   (defconstant +rlen+ 40)
@@ -395,6 +416,26 @@
     (host-write-string (if (and (= n1 n2) (same-p *a* *b*)) "  same" "  DIFFER"))
     (host-newline)))
 
+;; The VMX program (the fifth written out): its float operations' results, VRs 10-12 natively under
+;; VSCR[NJ] = 1 and 13-15 through the interpreter under NJ = 0, the interpreter's too when "same"
+(defun run-vmx (k)
+  (declare (type u32 k))
+  (let ((end (load-program k)) (n1 0) (n2 0))
+    (declare (type u32 n1 n2))
+    (init *a* k)
+    (setq n1 (ppu-run *a* end 100000))
+    (init *b* k)
+    (rec-reset)
+    (setq n2 (rec-run *b* end 100000))
+    (host-write-string "prog ") (host-write-dec k) (host-write-string ", VMX floats under NJ = 1, then 0:")
+    (host-newline)
+    (dotimes (v 6)
+      (host-write-string "  v") (host-write-dec (+ v 10)) (host-write-string " ")
+      (host-write-hex (ldb (byte 64 64) (aref (ppu-vr *b*) (+ v 10))) 16)
+      (host-write-hex (ldb (byte 64 0) (aref (ppu-vr *b*) (+ v 10))) 16) (host-newline))
+    (host-write-string (if (and (= n1 n2) (same-p *a* *b*)) "  same" "  DIFFER"))
+    (host-newline)))
+
 ;; Linked blocks (block.lisp, hosts.lisp). With no stop (all ones) a run goes on from a block's
 ;; normal end through its cell to the next block while the budget covers it. Each program is run
 ;; twice from the same state, the second time with the cells the first filled, against the
@@ -546,6 +587,7 @@
   (host-newline)
   (run-seeded 2)
   (run-nans 3)
+  (run-vmx 4)
   ;; linked blocks: no stop, so a run follows its exits' cells
   (dotimes (k +nprogs+) (run-linked k))
   (run-linked-budgets 80)

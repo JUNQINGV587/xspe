@@ -351,6 +351,43 @@
           ((symbolp (car x)) (cons (car x) (mapcar #'x86-reset-mxcsr-form (cdr x))))
           (t (mapcar #'x86-reset-mxcsr-form x))))
 
+  (defun x86-exact-fma-body (mode a b c fmt)
+    "the value of x86's fused A*B + C in MODE of format FMT, NaNs included: the first NaN of A, B, C (the
+     expression's order, fp.lisp's X86-FP-FMA) quieted, the indefinite NaN where invalid (a zero times an
+     infinity, an infinite product less an infinity of its sign), else the primitive"
+    (simp `(if (fnan-p ,fmt ,a) (fquiet ,fmt ,a)
+               (if (fnan-p ,fmt ,b) (fquiet ,fmt ,b)
+                   (if (fnan-p ,fmt ,c) (fquiet ,fmt ,c)
+                       (if (or (and (finf-p ,fmt ,a) (fzero-p ,fmt ,b)) (and (fzero-p ,fmt ,a) (finf-p ,fmt ,b))
+                               (and (or (finf-p ,fmt ,a) (finf-p ,fmt ,b)) (finf-p ,fmt ,c)
+                                    (/= (logxor (fsign ,fmt ,a) (fsign ,fmt ,b)) (fsign ,fmt ,c))))
+                           ,(if (eq fmt :f32) +x86-indefinite-f32+ +x86-indefinite-f64+)
+                           (ffma ,fmt ,mode ,a ,b ,c)))))))
+
+  (defun x86-exact-lane-body (body params)
+    "BODY, a lane's (OP FMT MODE p1 p2) of PARAMS (fadd fsub fmul fdiv) or (ffma FMT MODE p q r), as x86's
+     exact value of that lane (X86-EXACT-FP-BODY, X86-EXACT-FMA-BODY); nil for another body"
+    (cond ((and (consp body) (member (car body) '(fadd fsub fmul fdiv)) (= (length body) 5)
+                (member (second body) '(:f32 :f64)) (keywordp (third body)) (equal (cdddr body) params))
+           (x86-exact-fp-body (first body) (third body) (fourth body) (fifth body) (second body)))
+          ((and (consp body) (eq (car body) 'ffma) (= (length body) 6)
+                (member (second body) '(:f32 :f64)) (keywordp (third body))
+                (every (lambda (x) (member x params)) (cdddr body))
+                (= (length (remove-duplicates (cdddr body))) 3))
+           (destructuring-bind (fmt mode a b c) (cdr body)
+             (x86-exact-fma-body mode a b c fmt)))))
+
+  (defun x86-exact-v128-body (lanes body)
+    "a float form's value BODY as the map of its one lane body (LANES, X86-FLOAT-TILES': each lane the same
+     function of the operands' same lane, however the SDM writes it, a VMAP or a DPB chain) with each lane
+     x86's exact value (X86-EXACT-LANE-BODY); BODY as it is for another form"
+    (let ((exact (and (= (length lanes) 1)
+                      (destructuring-bind (w params lane okinds) (first lanes)
+                        (declare (ignore okinds))
+                        (let ((e (x86-exact-lane-body lane params)))
+                          (and e `(vmap ,w (lambda ,params ,e) ,@params)))))))
+      (or exact body)))
+
   (defvar *x86-float-tiles* nil)
 
   (defun x86-float-tiles ()
@@ -381,7 +418,10 @@
                             (when env
                               (push (list :op (isa.x86:x86f-name f) :rkind :v128
                                           :params (mapcar #'first params) :okinds (mapcar (constantly :v128) params)
-                                          :body (cdr (assoc (first dest) env)) :lanes lanes :finite t)
+                                          ;; a lane map of a sum, difference, product or quotient: each lane x86's
+                                          ;; exact value, NaNs included, which a plan through its lane tiles is
+                                          :body (x86-exact-v128-body lanes (cdr (assoc (first dest) env)))
+                                          :lanes lanes :finite t)
                                     out))))))))))))
 
   ;; ---- scalar float tiles ---------------------------------------------------------
@@ -543,19 +583,24 @@
 
   (defconstant +x86-indefinite-f64+ #xFFF8000000000000 "x86's default NaN of a binary64 result: the QNaN indefinite")
 
-  (defun x86-fp-invalid (op a b)
-    "the test that OP (fadd fsub fmul fdiv) of binary64 A and B, neither a NaN, is invalid"
-    (ecase op
-      (fadd `(and (finf-p :f64 ,a) (finf-p :f64 ,b) (/= (fsign :f64 ,a) (fsign :f64 ,b))))
-      (fsub `(and (finf-p :f64 ,a) (finf-p :f64 ,b) (= (fsign :f64 ,a) (fsign :f64 ,b))))
-      (fmul `(or (and (finf-p :f64 ,a) (fzero-p :f64 ,b)) (and (fzero-p :f64 ,a) (finf-p :f64 ,b))))
-      (fdiv `(or (and (finf-p :f64 ,a) (finf-p :f64 ,b)) (and (fzero-p :f64 ,a) (fzero-p :f64 ,b))))))
+  (defconstant +x86-indefinite-f32+ #xFFC00000 "x86's default NaN of a binary32 result: the QNaN indefinite")
 
-  (defun x86-exact-fp-body (op mode a b)
-    "the value of x86's OP (fadd fsub fmul fdiv) in MODE of binary64 A (SRC1) and B, NaNs included (above)"
-    (simp `(if (fnan-p :f64 ,a) (fquiet :f64 ,a)
-               (if (fnan-p :f64 ,b) (fquiet :f64 ,b)
-                   (if ,(x86-fp-invalid op a b) ,+x86-indefinite-f64+ (,op :f64 ,mode ,a ,b))))))
+  (defun x86-fp-invalid (op a b &optional (fmt :f64))
+    "the test that OP (fadd fsub fmul fdiv) of A and B of format FMT, neither a NaN, is invalid"
+    (ecase op
+      (fadd `(and (finf-p ,fmt ,a) (finf-p ,fmt ,b) (/= (fsign ,fmt ,a) (fsign ,fmt ,b))))
+      (fsub `(and (finf-p ,fmt ,a) (finf-p ,fmt ,b) (= (fsign ,fmt ,a) (fsign ,fmt ,b))))
+      (fmul `(or (and (finf-p ,fmt ,a) (fzero-p ,fmt ,b)) (and (fzero-p ,fmt ,a) (finf-p ,fmt ,b))))
+      (fdiv `(or (and (finf-p ,fmt ,a) (finf-p ,fmt ,b)) (and (fzero-p ,fmt ,a) (fzero-p ,fmt ,b))))))
+
+  (defun x86-exact-fp-body (op mode a b &optional (fmt :f64))
+    "the value of x86's OP (fadd fsub fmul fdiv) in MODE of A (SRC1) and B of format FMT (:f64, :f32), NaNs
+     included (above)"
+    (simp `(if (fnan-p ,fmt ,a) (fquiet ,fmt ,a)
+               (if (fnan-p ,fmt ,b) (fquiet ,fmt ,b)
+                   (if ,(x86-fp-invalid op a b fmt)
+                       ,(if (eq fmt :f32) +x86-indefinite-f32+ +x86-indefinite-f64+)
+                       (,op ,fmt ,mode ,a ,b))))))
 
   (defun x86-exact-gpr-tiles ()
     "the scalar float tiles on general registers whose body is exact (X86-SCALAR-GPR-TILES)"
@@ -610,9 +655,16 @@
                     (append
                      (loop for tl in tiles
                            append (loop for (w params body okinds) in (getf tl :lanes)
+                                        for exact = (x86-exact-lane-body body params)
                                         collect (list :op (getf tl :op) :rkind (x86-lane-kind w)
                                                       :params params :okinds okinds :body body
-                                                      :finite (getf tl :finite))))))))
+                                                      :finite (getf tl :finite))
+                                        ;; beside it, a sum's, a difference's, a product's or a quotient's exact
+                                        ;; lane (x86's NaN rule), no :finite; a plan of either is proved by the
+                                        ;; :v128 tile's body, exact (X86-FLOAT-TILES)
+                                        when exact
+                                          collect (list :op (getf tl :op) :rkind (x86-lane-kind w)
+                                                        :params params :okinds okinds :body exact :exact t)))))))
       (cdr *x86-vec-tiles*)))
 
   (defun x86-vec-width-tiles (w)
@@ -684,6 +736,65 @@
         (let ((a (x86-lane-uwidth (third x))) (b (x86-lane-uwidth (fourth x)))) (and a b (max a b)))
         (uwidth x)))
 
+  (defun x86-lane-flush-alternatives (expr w)
+    "a binary32 lane's flush of a denormal (fdaz, fftz: VMX's NJ) as a test of its exponent's bits: the
+     zero of its sign where the exponent is 0, else the value"
+    (when (and (= w 32) (member (car expr) '(fdaz fftz fquiet)) (eq (second expr) :f32) (= (length expr) 3))
+      (let ((v (third expr)))
+        (if (eq (car expr) 'fquiet)
+            ;; a NaN's quiet bit set (FQUIET of any value: the bit, as the prover spells it)
+            (list `(logior ,v #x00400000))
+            (list `(if (= (logand ,v #x7F800000) 0) (logand ,v #x80000000) ,v))))))
+
+  (defun x86-lane-fma-rule-alternatives (expr w)
+    "a guest's binary32 lane A*C + B (VMX's vmaddfp: (ffma A C B), the first NaN of A, B, C quieted, the
+     primitive's invalid NaN #x7FC00000, the result flushed or not) as x86's fused A*C + B, whose NaN rule
+     takes A, C, B (X86-EXACT-FMA-BODY): its value where A is a NaN or B is none, B quieted where B and C are
+     NaNs and A is none, and #x7FC00000 where x86's is the indefinite NaN and no operand is"
+    (when (and (= w 32) (eq (car expr) 'if) (= (length expr) 4))
+      (destructuring-bind (test nan rest) (cdr expr)
+        (let* ((tail (if (and (consp rest) (eq (car rest) 'wrap) (eql (second rest) 32)) (third rest) rest))
+               (flush (and (consp tail) (eq (car tail) 'fftz)))
+               (op-form (if flush (third tail) tail)))
+          (when (and (consp op-form) (eq (car op-form) 'ffma) (= (length op-form) 6)
+                     (eq (second op-form) :f32) (keywordp (third op-form)))
+            (destructuring-bind (fmt mode a c b) (cdr op-form)
+              (declare (ignore fmt))
+              (when (and (equal test `(or (fnan-p :f32 ,a) (fnan-p :f32 ,b) (fnan-p :f32 ,c)))
+                         (equal nan `(fquiet :f32 (if (fnan-p :f32 ,a) ,a (if (fnan-p :f32 ,b) ,b ,c)))))
+                (let* ((x (x86-exact-fma-body mode a c b :f32)) (ind +x86-indefinite-f32+)
+                       (nanp (lambda (v) `(> (logand ,v #x7FFFFFFF) #x7F800000)))
+                       (out (if flush `(if (= (logand ,x #x7F800000) 0) (logand ,x #x80000000) ,x) x))
+                       (x1 `(if (= ,x ,ind) (if (= ,a ,ind) ,x (if (= ,c ,ind) ,x (if (= ,b ,ind) ,x #x7FC00000))) ,out)))
+                  (list `(if ,(funcall nanp a) ,x1
+                             (if ,(funcall nanp b) (if ,(funcall nanp c) (logior ,b #x00400000) ,x1) ,x1)))))))))))
+
+  (defun x86-lane-nan-rule-alternatives (expr w)
+    "a guest's binary32 lane OP of A and B with VMX's NaN rule (the first NaN quieted, else the primitive,
+     whose invalid NaN is #x7FC00000), its result flushed or not, as x86's exact value X (X86-EXACT-FP-BODY)
+     flushed, and #x7FC00000 where X is x86's indefinite NaN and neither operand is: the only place they
+     differ"
+    (when (and (= w 32) (eq (car expr) 'if) (= (length expr) 4))
+      (destructuring-bind (test nan rest) (cdr expr)
+        (let* ((tail (if (and (consp rest) (eq (car rest) 'wrap) (eql (second rest) 32)) (third rest) rest))
+               (flush (and (consp tail) (eq (car tail) 'fftz)))
+               (op-form (if flush (third tail) tail)))
+          (when (and (consp op-form) (member (car op-form) '(fadd fsub fmul fdiv)) (= (length op-form) 5)
+                     (eq (second op-form) :f32) (keywordp (third op-form))
+                     (consp test) (eq (car test) 'or) (= (length test) 3)
+                     (equal (second test) `(fnan-p :f32 ,(fourth op-form)))
+                     (equal (third test) `(fnan-p :f32 ,(fifth op-form)))
+                     (consp nan) (eq (car nan) 'fquiet) (eq (second nan) :f32))
+            (destructuring-bind (op fmt mode a b) op-form
+              (declare (ignore fmt))
+              ;; the NaN arm: the first NaN of A, B quieted, however its tests are written
+              (let ((first-nan (simp (third nan))))
+                (when (equal (simp (static-fold (simp `(if (fnan-p :f32 ,a) ,a ,b))))
+                             (simp (static-fold (simp (cond-as-if first-nan)))))
+                  (let* ((x (x86-exact-fp-body op mode a b :f32)) (ind +x86-indefinite-f32+)
+                         (out (if flush `(if (= (logand ,x #x7F800000) 0) (logand ,x #x80000000) ,x) x)))
+                    (list `(if (= ,x ,ind) (if (= ,a ,ind) ,x (if (= ,b ,ind) ,x #x7FC00000)) ,out)))))))))))
+
   (defun x86-lane-alternatives (expr kind)
     "other spellings of EXPR as a lane of KIND (of width w): identities of the
      core vocabulary, true on any host, over w-bit lane values (proved in
@@ -699,7 +810,10 @@
     (when (and (x86-lane-kind-width kind) (consp expr))
       (let* ((w (x86-lane-kind-width kind)) (top (ash 1 (1- w)))
              ;; the float exact cases (fexact.lisp)
-             (out (and (= w 64) (reverse (fexact-alternatives expr)))))
+             (out (append (and (= w 64) (reverse (fexact-alternatives expr)))
+                          (x86-lane-flush-alternatives expr w)
+                          (x86-lane-nan-rule-alternatives expr w)
+                          (x86-lane-fma-rule-alternatives expr w))))
         ;; a reader of single precision off the quotient to nearest even
         ;; (fexact.lisp): its value is no binary64, so a lane of any width,
         ;; and in a choice's test as well

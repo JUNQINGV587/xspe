@@ -1,7 +1,7 @@
 lane tiles of 8 bits: 53
 lane tiles of 16 bits: 69
-lane tiles of 32 bits: 88
-lane tiles of 64 bits: 74
+lane tiles of 32 bits: 99
+lane tiles of 64 bits: 85
 paddd.xmm.xmm/m128: (32 (WRAP 32 (+ ISA.X86::DEST ISA.X86::SRC)))
 pcmpgtd.xmm.xmm/m128: (32 (IF (> (SEXT 32 ISA.X86::DEST) (SEXT 32 ISA.X86::SRC)) 4294967295 0))
 pmulld.xmm.xmm/m128: (32 (WRAP 32 (* ISA.X86::DEST ISA.X86::SRC)))

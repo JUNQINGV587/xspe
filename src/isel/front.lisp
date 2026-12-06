@@ -404,6 +404,35 @@
 
   (defun seed-guard-p (g) (and (consp g) (eq (car g) 'seed)))
 
+  (defun cond-as-if (x)
+    "X with each COND a chain of IFs (a COND's clause tests are heads, which SIMP and STATIC-FOLD do not
+     walk)"
+    (cond ((atom x) x)
+          ((eq (car x) 'quote) x)
+          ((eq (car x) 'cond)
+           (let ((clauses (cdr x)))
+             (if (null clauses) 0
+                 (let ((c (first clauses)))
+                   (if (eq (first c) t)
+                       (cond-as-if (second c))
+                       (let ((then (cond-as-if (second c))) (else (cond-as-if (cons 'cond (rest clauses)))))
+                         ;; a test whose outcomes are one value is that value
+                         (if (equal then else) then `(if ,(cond-as-if (first c)) ,then ,else))))))))
+          (t (cons (cond-as-if (car x)) (mapcar #'cond-as-if (cdr x))))))
+
+  (defun let-inline (x)
+    "X with each LET and LET* of it replaced by its body, the bound values written in (the values are
+     expressions, side-effect free; a lane map's body the lane cover takes only so, X86-LIFT-SCALARS)"
+    (cond ((atom x) x)
+          ((eq (car x) 'quote) x)
+          ((and (member (car x) '(let let*)) (listp (second x)) (= (length x) 3))
+           (let ((body (third x)) (env nil))
+             (dolist (b (second x))
+               (let ((name (if (consp b) (first b) b)) (val (if (consp b) (let-inline (second b)) nil)))
+                 (push (cons name (if (eq (car x) 'let*) (sublis env val) val)) env)))
+             (let-inline (sublis env body))))
+          (t (cons (let-inline (car x)) (mapcar #'let-inline (cdr x))))))
+
   (defun mentions-slot-p (x slot)
     "does X read the state slot SLOT, (:slot SLOT ...)?"
     (cond ((atom x) nil)
@@ -428,7 +457,7 @@
             (values :fail nil)
             (let* ((used (remove-if-not (lambda (sd) (mentions-slot-p (mapcar #'cdr effects) (first sd))) seeds))
                    ;; the field's value folded through what reads it (FPSCR[RN]'s choice of a mode)
-                   (folded (mapcar (lambda (e) (cons (car e) (simp (static-fold (simp (seed-fold (cdr e) used))))))
+                   (folded (mapcar (lambda (e) (cons (car e) (simp (static-fold (simp (cond-as-if (let-inline (seed-fold (cdr e) used))))))))
                                    effects)))
               (if (or (null used)
                       (some (lambda (sd) (mentions-slot-p (mapcar #'cdr folded) (first sd))) used)
