@@ -94,13 +94,13 @@
            "the write hook's call for the instruction's store (the file's header)"
            (when (= *rec-store-pending* 1)
              (setq *rec-store-pending* 0)
-             (rec-flush-dirty)
-             (let ((skip 0))
+             (let ((skip 0) (saved-dirty *rec-dirty*) (saved-vdirty *rec-vdirty*))
                ,@(when wanted
                    ;; the filter's register 0: no page the hook hears of was written
                    `((rec-x86-ctx-imm (x86-form-index 'cmp.r/m64.imm8) (slot-offset ,state ,wanted) 0)
                      (rec-x86 (x86-form-index 'je.rel32) 0 0 0 0)
                      (setq skip *rec-pos*)))
+               (rec-flush-dirty)
              ;; SysV: membase and context are caller-saved; two pushes keep rsp aligned
              (rec-x86 (x86-form-index 'push.r64) 0 (rec-reg :membase) 0 0)
              (rec-x86 (x86-form-index 'push.r64) 0 (rec-reg :context) 0 0)
@@ -122,6 +122,7 @@
              ;; the hook may have written any guest register
              (rec-load-hot)
              (unless (= skip 0)
+               (setq *rec-dirty* saved-dirty *rec-vdirty* saved-vdirty)
                (let ((d (- *rec-pos* skip)))
                  (dotimes (k 4) (setf (aref *rec-code* (+ (- skip 4) k)) (ldb (byte 8 (* 8 k)) d)))))))
            nil)))))
