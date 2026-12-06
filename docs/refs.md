@@ -745,7 +745,13 @@ they belong to.
   registers' numbers), for src/isa/sm53/io.lisp; emitSHF (the condition
   code at 47, X at 49, HI at 48) and emitICMP (the test at 49, 3 bits;
   signed at 48), for int.lisp. Checked by the test sm53_witness
-  (XSPE_REGEN, XSPE_MESA_DIR).
+  (XSPE_REGEN, XSPE_MESA_DIR). At the same commit,
+  `nv50_ir_lowering_nvc0.cpp`, MIT (copyright 2011 Christoph Bumiller),
+  file SHA-256
+  `78208c342ee274d33725a73b49a8e4a5bc9094ee5734f2318577e653784ae41b`:
+  the lowering of a 64-bit SHR sets NV50_IR_SUBOP_SHIFT_HIGH only on the
+  shift of the high half (line 276), the form of SHF .HI that int.lisp
+  describes (Maty's answer 5 to PR 9b).
 - **[ENVYGM107]** envytools' GM107 disassembler, `envydis/gm107.c`, MIT
   (copyright 2014 Red Hat Inc.); commit
   `f102b82381f3f11cee113d16374c87091db039d9` (2023-10-26), file SHA-256

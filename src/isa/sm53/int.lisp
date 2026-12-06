@@ -429,11 +429,16 @@
 ;; bits, 2 and 3 64 bits, 3 signed (a right shift past 32 fills with c's
 ;; sign). The immediate forms' count is the 19-bit immediate, and its bits
 ;; 17-18 (the word's 37-38) are max-shift, as the Sail and Eden read it.
-;; Refused: max-shift 1 (Eden: undefined), .CC and the X mode (bits 47-49:
-;; the Sail ignores them, Eden refuses them).
+;; .HI (bit 48, xmode's bit 0; [MESAGM107] emitSHF, NV50_IR_SUBOP_SHIFT_HIGH)
+;; on a right shift of 64 bits: the high word of the shifted (c:a), c shifted
+;; alone (with its sign for max-shift 3). Mesa sets it only there, on the high
+;; half of a 64-bit SHR (nv50_ir_lowering_nvc0.cpp), so that is the form
+;; described (Maty's answer 5 to PR 9b). Refused: max-shift 1 (Eden:
+;; undefined), .CC (bit 47), .HI elsewhere, and .X (bit 49: Mesa's emitX
+;; sets it for a flags source, and Mesa gives SHF none).
 (defmacro shf-body (count-form max-form left)
   `(let ((ms ,max-form))
-     (if (or (= ms 1) (/= xmode 0) (= cc 1))
+     (if (or (= ms 1) (>= xmode 2) (= cc 1) (and (= xmode 1) ,(if left t '(< ms 2))))
          (raise :not-described)
          (let* ((n ,count-form)
                 (long (>= ms 2))
@@ -441,7 +446,8 @@
                 (lo (reg gpr ra))
                 (hi (reg gpr rc)))
            (set-reg gpr rd
-                    (cond ((= safe 0) ,(if left 'hi 'lo))
+                    (cond ,@(if left nil '(((= xmode 1) (wrap 32 (ash (if (= ms 3) (sext 32 hi) hi) (- safe))))))
+                          ((= safe 0) ,(if left 'hi 'lo))
                           ((< safe 32)
                            ,(if left
                                 '(wrap 32 (logior (ash hi safe) (ash lo (- safe 32))))

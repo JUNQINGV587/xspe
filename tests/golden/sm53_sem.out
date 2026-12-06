@@ -112,6 +112,13 @@ shf.r.u32 by 40 clamps to 32     9ABCDEF0
 shf.r.w by 40 is by 8            F0123456
 shf.l imm 4                      23456789
 shf max-shift 1: refused         00000003
+shf.r.hi.s64 by 8                FF9ABCDE
+shf.r.hi.u64 by 8                009ABCDE
+shf.r.hi.s64 by 40               FFFFFFFF
+shf.r.hi.u64 by 40               00000000
+shf.r.hi of 32 bits: refused     00000003
+shf.l.hi: refused                00000003
+shf.r.x: refused                 00000003
 prmt 0x5140                      55114480
 prmt 0x8: the sign of byte 0     808080FF
 prmt.f4e 1                       44332211

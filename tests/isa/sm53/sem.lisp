@@ -196,6 +196,15 @@
     (run1 cpu 'shf-rr :rd 38 :ra 42 :rc 41 :rb 44 :w 1) (want "shf.r.w by 40 is by 8" (r 38) #xF0123456)
     (run1 cpu 'shf-li :rd 38 :ra 41 :rc 42 :imm 4) (want "shf.l imm 4" (r 38) #x23456789)
     (run1 cpu 'shf-lr :rd 38 :ra 41 :rc 42 :rb 43 :max-shift 1) (want "shf max-shift 1: refused" (sm53-exc cpu) +exc-refused+)
+    ;; .HI (xmode 1) on SHF.R of 64 bits: the high word, (HI,LO) >> x = (HI >> x, ...), as Mesa's
+    ;; nv50_ir_lowering_nvc0.cpp writes a 64-bit SHR ([MESAGM107]); elsewhere and .X refused
+    (run1 cpu 'shf-rr :rd 38 :ra 42 :rc 41 :rb 43 :max-shift 3 :xmode 1) (want "shf.r.hi.s64 by 8" (r 38) #xFF9ABCDE)
+    (run1 cpu 'shf-rr :rd 38 :ra 42 :rc 41 :rb 43 :max-shift 2 :xmode 1) (want "shf.r.hi.u64 by 8" (r 38) #x009ABCDE)
+    (run1 cpu 'shf-rr :rd 38 :ra 42 :rc 41 :rb 44 :max-shift 3 :xmode 1) (want "shf.r.hi.s64 by 40" (r 38) #xFFFFFFFF)
+    (run1 cpu 'shf-rr :rd 38 :ra 42 :rc 41 :rb 44 :max-shift 2 :xmode 1) (want "shf.r.hi.u64 by 40" (r 38) 0)
+    (run1 cpu 'shf-rr :rd 38 :ra 42 :rc 41 :rb 43 :xmode 1) (want "shf.r.hi of 32 bits: refused" (sm53-exc cpu) +exc-refused+)
+    (run1 cpu 'shf-lr :rd 38 :ra 41 :rc 42 :rb 43 :max-shift 2 :xmode 1) (want "shf.l.hi: refused" (sm53-exc cpu) +exc-refused+)
+    (run1 cpu 'shf-rr :rd 38 :ra 42 :rc 41 :rb 43 :max-shift 2 :xmode 2) (want "shf.r.x: refused" (sm53-exc cpu) +exc-refused+)
     ;; PRMT.html ([sm53_int.sail] execute_PRMT): the index mode and the sign of
     ;; a nibble's bit 3, then PTX's modes on a = 0x33221180, c = 0x77665544
     (setr 45 #x33221180) (setr 46 #x77665544)
