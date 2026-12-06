@@ -14,6 +14,7 @@ same grammar also drives the run-time encoder that writes modules.
 | `int.lisp` | Integer arithmetic, bits, comparisons, bools, select, integer conversions |
 | `flt.lisp` | Float arithmetic, comparisons and conversions, under Vulkan's float environment |
 | `comp.lisp` | Composite and vector operations, `OpBitcast` |
+| `mem.lisp` | Pointers as byte offsets in their storage class, `OpVariable`, `OpAccessChain`, `OpLoad`, `OpStore`, the integer `OpAtomic*`, `OpControlBarrier` (one invocation's view) |
 | `ext450.lisp` | GLSL.std.450: `FindUMsb`, `SAbs`, `FClamp`, `Fma`, rounding, ... |
 | `emit.lisp` | The run-time module builder and encoder |
 | `cost/<vendor>/<family>/<chip>.lisp` (`nvidia/pascal/gp108`, `nvidia/ampere/ga104`, `nvidia/ada/ad102`, `amd/rdna2/vangogh`, `amd/rdna2/navi22`, `apple/apple10/m5`), `cost/generic.lisp` | The GT 1030, RTX 3060 Ti, RTX 4090, Steam Deck, RX 6700 XT and Apple M5 cost models, each named by its chip, transliterated from ucas (its prelude; the RTX 4090 and Apple M5 fitted blocks) by `tools/costgen`, and the generic model, their median per class; the build loads `XSPE_COST_GPU` (default `auto`: the build GPU's, else `generic`) |
@@ -198,5 +199,7 @@ instruction whose length is only known at run time. A full section sets
 * `OpDot`, matrix operations, `OpQuantizeToF16`, `OpSatConvert*`, the
   Kernel-only `OpIsFinite`/`OpOrdered`/..., packing, `Step`, and the other
   transcendentals.
-* Image, memory, atomic, barrier and control-flow semantics. These are
-  not needed for selection yet.
+* Image and control-flow semantics. The memory, atomic and barrier
+  semantics are in `mem.lisp` (one invocation's view: the memory model
+  between invocations, the scopes and the memory semantics are not
+  described), and only for the packed layout of 32-bit scalars.

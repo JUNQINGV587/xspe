@@ -22,4 +22,26 @@ fdiv0 FF800000
 ftos FFFFFFFE
 findumsb 17
 trunc 80000000
+(WRAP 32 (+ BASE (* (SEXT 32 X1) 4)))
+(SPV-SPACE-READ :STORAGE-BUFFER 32 POINTER)
+(PROGN (SPV-SPACE-WRITE :WORKGROUP 32 POINTER (LDB (BYTE 32 32) OBJECT)) (SPV-SPACE-WRITE :WORKGROUP 32 (WRAP 32 (+ POINTER 4)) (LDB (BYTE 32 0) OBJECT)) NIL)
+(LET ((OLD (SPV-SPACE-READ :WORKGROUP 32 POINTER))) (SPV-SPACE-WRITE :WORKGROUP 32 POINTER (WRAP 32 (+ OLD VALUE))) OLD)
+(SPV-BARRIER)
+chain 100
+load-window 11223344
+load-window-16 1122
+store-v2 then load x 1
+store-v2 then load y 2
+atomic-iadd old 1
+atomic-iadd new 0
+atomic-smin old 2
+atomic-smin new FFFFFFFE
+cmpxchg unequal 0
+cmpxchg kept 0
+cmpxchg equal 0
+cmpxchg written 7
+classes apart 0
+variable 0
+variable 2 C
+variable 2 value 55
 [exit 0]

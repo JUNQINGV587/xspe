@@ -99,9 +99,12 @@
   ;; ---- types
   (defun spv-type (x)
     "Normalize a type designator: (:int w) (:float w) (:bool) (:vec n T)
-     (:struct T...) (:array n T), or the symbols i8..i64 u8..u64 f16..f64
-     bool and vN<scalar> (v4i32, v2f64, v3bool)."
+     (:struct T...) (:array n T) (N 0: a run-time array), (:ptr class T)
+     (mem.lisp), (:void), or the symbols i8..i64 u8..u64 f16..f64 bool,
+     void and vN<scalar> (v4i32, v2f64, v3bool)."
     (cond
+      ((and (consp x) (eq (car x) :ptr)) (list :ptr (cadr x) (spv-type (caddr x))))
+      ((or (equal x '(:void)) (and (symbolp x) (string= (symbol-name x) "VOID"))) '(:void))
       ((and (consp x) (member (car x) '(:int :float)))
        (list (car x) (cadr x)))
       ((and (consp x) (eq (car x) :bool)) '(:bool))
@@ -128,6 +131,8 @@
       (ecase (car ty)
         ((:int :float) (cadr ty))
         (:bool 1)
+        (:void 0)
+        (:ptr 32)
         ((:vec :array) (* (cadr ty) (spv-type-bits (caddr ty))))
         (:struct (reduce #'+ (mapcar #'spv-type-bits (cdr ty)) :initial-value 0)))))
 
@@ -290,7 +295,8 @@
 
   (defun spv-check-params (inst params)
     "PARAMS must name the grammar's operands in order (&rest for a * one).
-     -> ((name kind) ...), the &rest parameter as (name kind :rest)."
+     -> ((name kind) ...), the &rest parameter as (name kind :rest), an
+     optional one (? in the grammar) as (name kind :optional)."
     (let* ((ops (spv-value-operands inst))
            (r (position '&rest params))
            (fixed (if r (subseq params 0 r) params))
@@ -299,11 +305,19 @@
                    (eq (not r) (not star)))
         (error "DEFSPV ~A: parameters ~S do not match the grammar's operands ~S"
                (spvi-name inst) params ops))
-      (append (mapcar (lambda (p o) (list p (first o))) fixed (remove star ops))
+      (append (mapcar (lambda (p o) (if (eq (third o) :?) (list p (first o) :optional) (list p (first o))))
+                      fixed (remove star ops))
               (and r (list (list (nth (1+ r) params) (first star) :rest))))))
 
   (defun spv-literal-kind-p (kind)
     (and (> (length kind) 7) (string= (subseq kind 0 7) "Literal")))
+
+  (defun spv-nonvalue-kind-p (kind)
+    "an operand a semantics does not take as a value: a literal, or what a
+     memory instruction names at translation (mem.lisp): a storage class,
+     memory operands, a scope or memory semantics (an id of a constant)"
+    (or (spv-literal-kind-p kind)
+        (member kind '("StorageClass" "MemoryAccess" "IdScope" "IdMemorySemantics") :test #'string=)))
 
   (defstruct (spv-sem (:conc-name spvs-))
     name params doc clauses expander)
@@ -353,9 +367,15 @@
      the value operands, under the float environment FENV."
     (let* ((*spv-fenv* fenv)
            (sem (spv-find-sem op))
-           (vals (loop for (p kind) in (spvs-params sem)
-                       unless (spv-literal-kind-p kind) collect p))
-           (restp (find-if (lambda (p) (and (eq (third p) :rest) (not (spv-literal-kind-p (second p)))))
+           ;; an optional value operand (OpVariable's initializer) is one only when OPS gives its type
+           (vals (let ((all (loop for (p kind) in (spvs-params sem)
+                                  unless (spv-nonvalue-kind-p kind) collect p))
+                       (optional (loop for (p kind o) in (spvs-params sem)
+                                       when (and (eq o :optional) (not (spv-nonvalue-kind-p kind))) collect p)))
+                   (if (> (length all) (length ops))
+                       (remove-if (lambda (p) (member p optional)) all)
+                       all)))
+           (restp (find-if (lambda (p) (and (eq (third p) :rest) (not (spv-nonvalue-kind-p (second p)))))
                            (spvs-params sem)))
            (rtype (spv-type rtype))
            (otypes (if ops (mapcar #'spv-type ops) (make-list (length vals) :initial-element rtype)))
