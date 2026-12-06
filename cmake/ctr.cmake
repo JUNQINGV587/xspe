@@ -6,8 +6,9 @@
 #
 # The shared font APT gives (src/sys/ctr/service/font.lisp): no system title's, but the open stand-in Azahar carries
 # (docs/refs.md [AZAHARFONT]), a C header pinned in cpmfile.json (azahar-shared-font) and fetched at configure time
-# into the package cache. tools/ctrfont writes its bytes, a RomFS, to <build>/ctr/shared_font.romfs, and
-# <build>/gen/ctrfont.lisp gives the kit that path. Without it (no network, no cache) the font is refused by name.
+# into the package cache (cmake/cpmfile.cmake). tools/ctrfont writes its bytes, a RomFS, to
+# <build>/ctr/shared_font.romfs, and <build>/gen/ctrfont.lisp gives the kit that path. Without it (no network, no
+# cache) the configure warns and the font is refused by name.
 if(XSPE_MACHINE STREQUAL "ctr")
     # the committed interface table is made again only on request (XSPE_REGEN)
     if(XSPE_REGEN)
@@ -23,35 +24,11 @@ if(XSPE_MACHINE STREQUAL "ctr")
             VERBATIM)
     endif()
 
+    include(${CMAKE_CURRENT_LIST_DIR}/cpmfile.cmake)
     file(READ "${PROJECT_SOURCE_DIR}/cpmfile.json" ctr_cpm_json)
-    string(JSON ctr_font_url GET "${ctr_cpm_json}" azahar-shared-font url)
-    string(JSON ctr_font_version GET "${ctr_cpm_json}" azahar-shared-font version)
-    string(JSON ctr_font_hash GET "${ctr_cpm_json}" azahar-shared-font hash)
-    if(CPM_SOURCE_CACHE)
-        set(ctr_font_cache "${CPM_SOURCE_CACHE}")
-    elseif(DEFINED ENV{CPM_SOURCE_CACHE})
-        set(ctr_font_cache "$ENV{CPM_SOURCE_CACHE}")
-    else()
-        set(ctr_font_cache "${PROJECT_SOURCE_DIR}/.cache/cpm")
-    endif()
-    get_filename_component(ctr_font_name "${ctr_font_url}" NAME)
-    set(ctr_font_header "${ctr_font_cache}/azaharsharedfont/${ctr_font_version}/${ctr_font_name}")
-    if(EXISTS "${ctr_font_header}")
-        file(SHA512 "${ctr_font_header}" ctr_font_got)
-        if(NOT ctr_font_got STREQUAL ctr_font_hash)
-            file(REMOVE "${ctr_font_header}")
-        endif()
-    endif()
-    if(NOT EXISTS "${ctr_font_header}")
-        file(DOWNLOAD "${ctr_font_url}" "${ctr_font_header}" EXPECTED_HASH SHA512=${ctr_font_hash} STATUS ctr_font_status)
-        list(GET ctr_font_status 0 ctr_font_code)
-        if(NOT ctr_font_code EQUAL 0)
-            file(REMOVE "${ctr_font_header}")
-            message(WARNING "the 3DS's shared font stand-in could not be fetched (${ctr_font_status}): APT will refuse it")
-        endif()
-    endif()
+    xspe_cpm_file("${ctr_cpm_json}" azahar-shared-font ctr_font_header "APT will refuse the 3DS's shared font stand-in")
     set(ctr_font_romfs "")
-    if(EXISTS "${ctr_font_header}")
+    if(ctr_font_header)
         set(ctr_font_romfs "${PROJECT_BINARY_DIR}/ctr/shared_font.romfs")
         add_executable(ctrfont ${PROJECT_SOURCE_DIR}/tools/ctrfont/ctrfont.c)
         target_compile_definitions(ctrfont PRIVATE "CTR_FONT_HEADER=\"${ctr_font_header}\"")
