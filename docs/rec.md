@@ -177,9 +177,10 @@ own temporaries (`plan-temps` counts them apart, the XMM ones are the map's
 |---|---|
 | 128-bit guest register leaf | `(rec-vec-in g)`: an XMM temporary, MOVDQU from the state |
 | 128-bit state slot leaf | `(rec-vstate-in off)` |
+| register of a 128-bit file (the PPU's VRs, isel's `(:rf vr n)`) | `(rec-vstate-in (rec-file-off vr n))`: the file's slot offset plus 16 n, from its DEFREGS |
 | static 128-bit leaf (an immediate splatted over the lanes) | `(rec-vconst-in hi lo)`: MOVDQU xmm, [rip + d] from the block's constant pool |
 | form with an XMM result | `(rec-vdest want rwin o1 o2)`, then the form: PADDD, PAND, EXTRACTPS into a general register |
-| 128-bit target | `(rec-vec-out g r)`, `(rec-vstate-out off r)`: MOVDQU to the state |
+| 128-bit target | `(rec-vec-out g r)`, `(rec-vstate-out off r)`, `(rec-vstate-out (rec-file-off vr n) r)`: MOVDQU to the state |
 
 A 128-bit guest register is read from the state and written back by each
 instruction: none is kept in an XMM register across instructions yet (the

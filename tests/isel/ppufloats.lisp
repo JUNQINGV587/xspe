@@ -56,11 +56,11 @@
                ;; under the PPU's seed, FPSCR[RN] = 0 (front.lisp, *ppu-seeds*)
                (seeded (and (not (listp today))
                             (guest-seeded-effects 'isa.ppc::ppu insn assume *ppu-seeds* :host (isel-host :x86)
-                                                  :slots *ppu-slots* :files '(fpr)
+                                                  :slots *ppu-slots* :files *ppu-files*
                                                   :extra-readers *ppu-extra-readers* :fpr-compat t)))
                ;; the effects with FPSCR a slot, as a pair that names it would see them
                (effs (guest-effects 'isa.ppc::ppu insn assume :host (isel-host :x86)
-                                    :slots (guest-slots 'isa.ppc::ppu) :files '(fpr)
+                                    :slots (guest-slots 'isa.ppc::ppu) :files *ppu-files*
                                     :extra-readers *ppu-extra-readers* :fpr-compat t))
                (fpr (and (listp effs) (find :fpr effs :key #'caar)))
                (memo (make-hash-table :test 'equal)))

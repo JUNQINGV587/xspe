@@ -61,6 +61,18 @@
            (or (cdr (assoc (symbol-name (second form)) (isel::guest-slots state)
                            :key #'symbol-name :test #'string=))
                (error "~S has no state slot ~S (DEFREGS, DEFCONTROL)" state (second form))))
+          ;; a register of a file (isel's (:rf FILE n)): its offset, the file's start and N elements in, and bits
+          ((and (member (car form) '(rec-file-off rec-file-width)) (symbolp (second form)))
+           (let ((f (or (find (symbol-name (second form)) (find-regs state)
+                              :key (lambda (r) (symbol-name (rf-name r))) :test #'string=)
+                        (error "~S has no register file ~S (DEFREGS)" state (second form)))))
+             (unless (and (integerp (rf-width f)) (member (rf-width f) '(32 64 128)))
+               (error "the file ~S of ~S is ~S bits wide: the emitter moves 32, 64 or 128" (second form) state
+                      (rf-width f)))
+             (if (eq (car form) 'rec-file-width)
+                 (rf-width f)
+                 `(+ (slot-offset ,state ,(state-slot state (rf-slot f)))
+                     (* ,(floor (rf-width f) 8) ,(rec-guest-slots (third form) state))))))
           (t (cons (rec-guest-slots (car form) state) (rec-guest-slots (cdr form) state)))))
 
   (defun rec-guest-emitters (guest isa prefix plans)

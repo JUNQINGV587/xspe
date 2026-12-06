@@ -277,7 +277,54 @@ fmr: proved
 fneg: proved
 fabs: proved
 fnabs: proved
-ppu -> x86-64: 229 coverings, 229 proved, 0 refuted, 0 unknown, 0 unsupported
+vaddubm: proved
+vadduhm: proved
+vadduwm: proved
+vsububm: proved
+vsubuhm: proved
+vsubuwm: proved
+vaddcuw: proved
+vsubcuw: proved
+vmaxub: proved
+vmaxuh: proved
+vmaxuw: proved
+vmaxsb: proved
+vmaxsh: proved
+vmaxsw: proved
+vminub: proved
+vminuh: proved
+vminuw: proved
+vminsb: proved
+vminsh: proved
+vminsw: proved
+vand: proved
+vandc: proved
+vor: proved
+vxor: proved
+vsel: proved
+vsldoi: proved
+vcmpequb: proved
+vcmpequh: proved
+vcmpequw: proved
+vcmpgtub: proved
+vcmpgtuh: proved
+vcmpgtuw: proved
+vcmpgtsb: proved
+vcmpgtsh: proved
+vcmpgtsw: proved
+vperm: proved
+vspltb: proved
+vsplth: proved
+vspltw: proved
+vspltisb: proved
+vspltish: proved
+vspltisw: proved
+vmladduhm: proved
+lvsl: proved
+lvsl/2: proved
+lvsr: proved
+lvsr/2: proved
+ppu -> x86-64: 276 coverings, 276 proved, 0 refuted, 0 unknown, 0 unsupported
 ppu -> x86-64: 0 proved only under the variant's register numbers
 add's plan for subf (false): refuted
 rlwinm's plan for rlwimi (false): refuted

@@ -8,8 +8,12 @@
 
 (defvar *names* (let ((v (make-array isa.x86::+x86-forms+ :initial-element nil)))
                   (dolist (f (x86-form-list) v) (setf (aref v (x86f-index f)) (x86f-name f)))))
+;; a 128-bit register's load and store (a VR, a constant from the block's pool) are MOVDQU, the copy
+;; before a two-address form whose destination is a source MOVDQA
 (defvar *moves* '(isa.x86::mov.r64.r/m64 isa.x86::mov.r/m64.r64 isa.x86::mov.r64.imm64
-                  isa.x86::mov.r32.r/m32 isa.x86::mov.r/m32.r32))
+                  isa.x86::mov.r32.r/m32 isa.x86::mov.r/m32.r32
+                  isa.x86::movdqu.xmm.xmm/m128 isa.x86::movdqu.xmm/m128.xmm
+                  isa.x86::movdqa.xmm.xmm/m128 isa.x86::movdqa.xmm/m128.xmm))
 (defvar *fails* 0)
 
 (defun decoded (start end)
@@ -99,7 +103,8 @@
   (setq *rec-dirty* 0))
 
 (defun emit-one (insn)
-  (setq *rec-pos* 0)
+  ;; a block of its own: no constant from the one before in the pool
+  (setq *rec-pos* 0 *rec-npool* 0 *rec-nfix* 0)
   (rec-begin)
   (rec-begin-insn)
   (rec-native insn t))

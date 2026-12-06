@@ -465,16 +465,17 @@
 
   (defvar *guest-tile-sets* nil "((tiles wide space . kept) ...): GUEST-TILES's results")
 
-  (defun guest-tiles (isa tiles &key slots files narrow)
+  (defun guest-tiles (isa tiles &key slots files narrow (wide :pair))
     "the tiles of TILES (a function: a host table's) that the pair's leaves can use: the
      128-bit ones only when ISA's general registers, one of SLOTS or one of
-     the files FILES is wider than 64 bits, a declared space's only when its
-     DEFMEM has one, the flat memory's only when it has none. The cover then
-     tries, for a guest of general registers and flat memory, the tiles it
-     tried before there were others; with NARROW (the table's :narrow-tiles:
-     its tiles without the 128-bit ones) such a guest's are made from it, and
-     the others are never made"
-    (let* ((wide (and (or (some (lambda (s) (and (integerp (cdr s)) (> (cdr s) 64))) slots)
+     the files FILES is wider than 64 bits (WIDE :pair; t or nil says it), a
+     declared space's only when its DEFMEM has one, the flat memory's only
+     when it has none. The cover then tries, for a guest of general registers
+     and flat memory, the tiles it tried before there were others; with NARROW
+     (the table's :narrow-tiles: its tiles without the 128-bit ones) such a
+     guest's are made from it, and the others are never made"
+    (let* ((wide (and (if (eq wide :pair)
+                          (or (some (lambda (s) (and (integerp (cdr s)) (> (cdr s) 64))) slots)
                           (some (lambda (f)
                                   (and (or (eq (core::rf-role f) :gpr)
                                            (member (guest-slot-sym (core::rf-name f)) files))
@@ -482,6 +483,7 @@
                                                   (core::static-value (core::rf-width f) nil))))
                                          (and (integerp w) (> w 64)))))
                                 (core::find-regs isa nil)))
+                          wide)
                       t))
            (space (and (getf (core::find-mem isa nil) :space) t))
            (tiles (funcall (if (and narrow (not wide)) narrow tiles)))
@@ -497,6 +499,28 @@
                                  tiles)))
             (push (list* tiles wide space kept) *guest-tile-sets*)
             kept))))
+
+  (defun guest-wide-state-p (isa items slots files)
+    "do the front's ITEMS ((assume effects ...) ...) read or write state wider than 64 bits: a
+     register of such a file of FILES, or a slot of SLOTS that wide?"
+    (let* ((width (lambda (f) (let ((core::*isa-context* isa)) (core::static-value (core::rf-width f) nil))))
+           (wide-files (loop for f in (core::find-regs isa nil)
+                             for w = (funcall width f)
+                             when (and (integerp w) (> w 64) (member (guest-slot-sym (core::rf-name f)) files))
+                               collect (guest-slot-sym (core::rf-name f))))
+           (wide-gprs (some (lambda (f) (and (eq (core::rf-role f) :gpr)
+                                             (let ((w (funcall width f))) (and (integerp w) (> w 64)))))
+                            (core::find-regs isa nil)))
+           (wide-slots (loop for s in slots when (and (integerp (cdr s)) (> (cdr s) 64)) collect (car s))))
+      (labels ((wide-p (x)
+                 (cond ((atom x) nil)
+                       ((eq (car x) 'quote) nil)
+                       ((and wide-gprs (member (car x) '(:reg :gpr))) t)
+                       ((and (eq (car x) :rf) (cddr x) (symbolp (second x)))
+                        (or (member (guest-slot-sym (second x)) wide-files) (wide-p (third x))))
+                       ((and (eq (car x) :slot) (symbolp (second x))) (member (second x) wide-slots))
+                       (t (or (wide-p (car x)) (wide-p (cdr x)))))))
+        (some (lambda (item) (and (listp (second item)) (wide-p (second item)))) items))))
 
   (defun guest-memo (isa insn memos)
     (let ((k (sort (mapcar (lambda (f) (format nil "~A:~D" (car f) (cdr f)))
@@ -569,10 +593,13 @@
              (first *pair-search*) *pair-search-limit* done total)))
 
   (defun guest-search (isa host &key names (strategy :cover) no-stores slots files extra-readers drop-flags fpr-compat
-                                    seeds)
+                                    seeds narrow-scalar)
     "for each instruction of ISA (of NAMES, or all), (name variant ...);
      STRATEGY: :cover, :egraph or :synth (SEARCH-VARIANTS). The
-     instructions are searched in WORKER-COUNT workers at once (WORKER-MAP)"
+     instructions are searched in WORKER-COUNT workers at once (WORKER-MAP).
+     NARROW-SCALAR: an instruction that touches none of the pair's state
+     wider than 64 bits is covered with the tiles the pair would have without
+     that state (GUEST-WIDE-STATE-P)"
     (let* ((sl (or slots (guest-slots isa)))
            (fl (if files files (guest-files isa)))
            (front (guest-front isa host :no-stores (or no-stores (eq strategy :synth))
@@ -586,16 +613,36 @@
               (*pure-fns* (guest-readers isa :extra extra-readers))
               (*prove-isa* isa)
               (memos (make-hash-table :test 'equal))
+              (narrow-memos (make-hash-table :test 'equal))
               (*port-cover-memo* (or *port-cover-memo* (make-hash-table :test 'equal)))
+              (narrow-port-memo (make-hash-table :test 'equal))
               ;; the guest's tiles, chosen once: the cover asks for them at every node
               (*tile-source* (let ((source (if (eq strategy :synth) (host-entry host :search-tiles) *tile-source*))
                                    (narrow (and (not (eq strategy :synth)) (host-entry host :narrow-tiles nil)))
                                    (mine nil))
                                (lambda ()
                                  (or mine (setq mine (guest-tiles isa source :slots sl :files fl :narrow narrow)))))))
+          ;; NARROW-SCALAR (the PowerPC's, whose VRs made it a pair with wider state): its scalar
+          ;; instructions keep the plans of the pair it was without them, where the wider set's cover
+          ;; found costlier ones (lfs) or ones MCA prices at more cycles (a CR field through POR); A64's,
+          ;; always that wide, would lose plans so (ANDS costlier, MOVK none)
+          (let* ((pair-source *tile-source*)
+                 (narrow-source (let ((source *tile-source*)
+                                      (narrow (and (not (eq strategy :synth)) (host-entry host :narrow-tiles nil)))
+                                      (mine nil))
+                                  (lambda ()
+                                    (or mine (setq mine (guest-tiles isa (if (eq strategy :synth)
+                                                                             (host-entry host :search-tiles)
+                                                                             source)
+                                                                     :slots sl :files fl :narrow narrow :wide nil)))))))
           ;; the tiles made once before the workers start, not once in each
           (when (> (worker-count) 1)
-            (funcall *tile-source*))
+            (funcall pair-source)
+            (funcall narrow-source))
+          ;; the pair's own set is the narrow one already: one set
+          (setq narrow-source (if (or (not narrow-scalar) (eq (funcall pair-source) (funcall narrow-source)))
+                                  nil
+                                  narrow-source))
           (let* ((todo (remove-if-not (lambda (i) (or (null names) (member (insn-name i) names)))
                                       (isa-insn-list isa)))
                  (total (length todo)))
@@ -603,18 +650,28 @@
             (worker-map (lambda (x)
                           (destructuring-bind (done . insn) x
                             (pair-search-check done total)
-                            (let ((*field-widths* (guest-field-widths isa insn))
-                                  (*uwidth-memo* (make-hash-table :test 'equal))
-                                  (*synth-cache* (make-hash-table :test 'equal)))
-                              (cons (insn-name insn)
-                                    (search-variants insn front
-                                                     (ecase strategy
-                                                       (:cover (cover-strategy (guest-memo isa insn memos) sl))
-                                                       (:egraph (egraph-strategy))
-                                                       (:synth (synth-strategy :slots sl :isa isa))))))))
+                            (let* ((*field-widths* (guest-field-widths isa insn))
+                                   (*uwidth-memo* (make-hash-table :test 'equal))
+                                   (*synth-cache* (make-hash-table :test 'equal))
+                                   (items (funcall front insn))
+                                   (port-memo *port-cover-memo*))
+                              (flet ((search-with (source memo-table port)
+                                       ;; a cover's memos hold what one tile set found
+                                       (let ((*tile-source* source) (*port-cover-memo* port)
+                                             (*synth-cache* (make-hash-table :test 'equal)))
+                                         (search-variants insn (lambda (i) (declare (ignore i)) items)
+                                                          (ecase strategy
+                                                            (:cover (cover-strategy (guest-memo isa insn memo-table) sl))
+                                                            (:egraph (egraph-strategy))
+                                                            (:synth (synth-strategy :slots sl :isa isa)))))))
+                                (cons (insn-name insn)
+                                      ;; each set with memos of its own: one holds what that set's cover found
+                                      (if (or (null narrow-source) (guest-wide-state-p isa items sl fl))
+                                          (search-with pair-source memos port-memo)
+                                          (search-with narrow-source narrow-memos narrow-port-memo)))))))
                         (loop for insn in todo for done from 0 collect (cons done insn))
                         :what (format nil "the ~(~A~) plan search" (core::isa-key isa))
-                        :name (lambda (x) (insn-name (cdr x)))))))))
+                        :name (lambda (x) (insn-name (cdr x))))))))))
 
   (defun verify-guest-variant (isa host name variant samples &key slots files extra-readers)
     "VERIFY-PLANS of VARIANT of ISA instruction NAME on HOST"

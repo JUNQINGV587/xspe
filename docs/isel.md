@@ -388,8 +388,10 @@ variants `(cost guards writes assume)` as before.
 | `defmem` | the flat memory, or a declared space (below) |
 
 A pair passes only what it leaves out: the PowerPC its slots without FPSCR
-and VSCR, and its FPRs under the name the recompiler knows (`:fpr-compat`).
-State the pair names no leaf for makes the instruction not native.
+and VSCR, its FPRs under the name the recompiler knows (`:fpr-compat`) and
+its vector registers as `(:rf vr n)` (`*ppu-files*`). State the pair names
+no leaf for makes the instruction not native, wherever it is read: a lane
+map's `let` bindings too.
 
 **Seeds.** A pair may name fields of slots it leaves out that a machine
 declares a value of (`guest-search :seeds`; the PPU's `*ppu-seeds*`:
