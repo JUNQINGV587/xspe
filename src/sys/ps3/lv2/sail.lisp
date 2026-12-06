@@ -180,3 +180,9 @@
   "cellSailDescriptorCreateDatabase" "cellSailDescriptorDestroyDatabase" "cellSailDescriptorSetEs"
   "cellSailGraphicsAdapterGetFrame" "cellSailGraphicsAdapterUpdateAvSync"
   "cellSailPlayerFinalize" "cellSailPlayerOpenStream")
+
+(defconstant cell_vdec_error_arg #x80610101)
+
+(defhle "libvdec" "cellVdecQueryAttrEx" ((type u32) (attr u32))
+  (declare (ignorable type attr))
+  cell_vdec_error_arg)
