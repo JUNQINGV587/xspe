@@ -1,8 +1,25 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Microsoft Xbox: a skeleton (README.md), future planning work. Nothing of the machine
-# is written yet, so a build of it stops here and names what is missing first. Replace
-# this file with the machine's own when its first area exists (src/sys/ps5/machine.cmake
-# is a small one to follow). tests/sys/skeleton.cmake checks that it stops.
-message(FATAL_ERROR "XSPE_MACHINE=xbox (Microsoft Xbox) is a skeleton, not buildable yet "
-    "(the CPU is in xspe). First missing: The XBE loader and the kernel's exports (xboxkrnl.exe, by ordinal) as HLE. "
-    "See src/sys/xbox/README.md.")
+# The original Microsoft Xbox (README.md): its CPU is a Pentium III, IA-32 (src/isa/i386 as a guest, the model
+# i686 with MMX, FXSR and SSE, interpreted: no IA-32 -> x86-64 pair yet). The machine's own area (src/sys/xbox:
+# RAM and its views, the bus, the XBE loader, the CPU's run loop) has no family to share with. The kernel's
+# exports (xboxkrnl.exe by ordinal: memory, threads, objects, files, the HAL, the Xbox's own) are a service area,
+# sys/xbox/kernel (docs/design.md, "HLE, MLE and LLE"): mle, a traditional emulator, answers the kernel; the
+# hooks of the XDK's libraries (hle) are not written yet.
+set(XSPE_GUESTS i386)
+set(XSPE_MACHINE_INTERP ON)
+# the CPU model: the P6 family with the Pentium III's features (src/isa/i386/model/i686.lisp), unless the user's
+# -DXSPE_I386_MODEL or -DXSPE_I386_FEATURES says otherwise. The x87's arithmetic and MMX are not described in
+# src/isa/i386 yet: the guest stops at the first such form, by its name (cpu.lisp)
+if(NOT DEFINED CACHE{XSPE_I386_MODEL})
+    set(XSPE_I386_MODEL i686 CACHE STRING "IA-32 model: src/isa/i386/model/<model>.lisp (i486, i586, i686)")
+endif()
+if(NOT DEFINED CACHE{XSPE_I386_FEATURES})
+    set(XSPE_I386_FEATURES mmx fxsr sse CACHE STRING "IA-32 optional features of the model (a list: mmx, sep, fxsr, sse)")
+endif()
+set(XSPE_MACHINE_MODES mle)
+# the main CPU's model, which a window's title names after the machine (cmake/switch.cmake)
+set(XSPE_MACHINE_CPU p3)
+set(XSPE_MACHINE_AREAS sys/xbox/kernel)
+set(XSPE_MACHINE_SERVICE_AREAS sys/xbox/kernel)
+# the binary only: the entry
+set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/main.lisp)

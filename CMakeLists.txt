@@ -90,6 +90,8 @@ include(cmake/horizon.cmake)
 include(cmake/ctr.cmake)
 # the Vita's NID table, the same way
 include(cmake/vita.cmake)
+# the Xbox's kernel exports, the same way
+include(cmake/xbox.cmake)
 # the PS3's firmware fonts' open stand-ins, fetched: <build>/gen/ps3font.lisp
 include(cmake/ps3.cmake)
 include(cmake/kit.cmake)
