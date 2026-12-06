@@ -370,16 +370,19 @@
           ((eq (car x) 'fconst) (macroexpand-1 x))
           (t (mapcar #'float-literals x))))
 
-  (defun lane-map (value fields &key (width 32) (operand-p (constantly t)))
+  (defun lane-map (value fields &key (width 32) (operand-p (constantly t)) static)
     "-> the lane variables, the lane body and the operands of VALUE, what a
      vector instruction writes, when it is a map of WIDTH-bit lanes (a VMAP,
      or a whole-register bitwise form) whose operands OPERAND-P accepts; its
      immediates (uses of FIELDS, ((name . width) ...), that are no lane's)
      lifted into splatted operands, its float constants their bits; nil
-     otherwise"
+     otherwise. STATIC: a pair translates one instruction word, so its
+     fields are known values: they stay in the body as static leaves (the
+     cover decides a test on them at translation, *STATIC-P*), not lifted"
     (let* ((v (or (bitwise-as-lanes value) value)) (parts (vmap-parts v)))
       (when (and parts (= (first parts) width))
-        (destructuring-bind (w params body args) (vmap-parts (lift-immediates v (mapcar #'car fields) fields))
+        (destructuring-bind (w params body args)
+            (if static parts (vmap-parts (lift-immediates v (mapcar #'car fields) fields)))
           (declare (ignore w))
           (when (every operand-p args)
             (values params (float-literals body) args)))))))

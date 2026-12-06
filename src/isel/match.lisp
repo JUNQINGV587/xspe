@@ -663,6 +663,12 @@
                                  b)))
                           ((equal pattern subject) bindings)
                           (t :fail))))
+             ;; a constant the pattern reads through (sext w v) or (wrap w v) is v itself when it is in the
+             ;; range where that changes nothing: a tile compares with (sext 32 b), the guest with 0
+             (when (and (eq r :fail) (integerp subject) (consp pattern) (member (car pattern) '(sext wrap))
+                        (= (length pattern) 3) (integerp (second pattern)) (member (third pattern) vars)
+                        (<= 0 subject) (< subject (ash 1 (if (eq (car pattern) 'sext) (1- (second pattern)) (second pattern)))))
+               (setq r (unify (third pattern) subject vars bindings)))
              ;; as written failed: the pair's own reading of an operand's view
              (if (and (eq r :fail) *unify-hook* (consp pattern))
                  (let ((h (funcall *unify-hook* pattern subject vars bindings)))

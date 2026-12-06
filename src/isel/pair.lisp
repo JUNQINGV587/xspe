@@ -106,28 +106,43 @@
 
   ;; ---- a lane guest -------------------------------------------------------------------
 
-  (defun lane-tilings (insns lane-map host kind)
+  (defun lane-tilings (insns lane-map host kind &key static-of)
     "for each of INSNS: (insn cost plan params args), PLAN covering the lane
      body LANE-MAP (insn -> lane variables, lane body, operands, or nil)
      gives with HOST's (a table) tiles as a result of lane KIND, its leaves
      the lane variables; nothing for an instruction LANE-MAP gives none.
-     When ISEL-SUPEROPT-ENABLED-P and KIND is :u32, also invokes the ported
-     superoptimization engines (Pieces 2, 4, 5) with PROVE-SAME proof gating."
+     STATIC-OF (insn -> its fields ((name . width) ...) and its static
+     leaves, *STATIC-LEAVES*): the pair translates one word at a time, so
+     a test on them is a choice made then (*STATIC-P*, a :static plan), and
+     LANE-MAP may give a fourth value, the static tests under which the
+     body writes its lanes (each a :static choice around the plan, the
+     other way no plan). When ISEL-SUPEROPT-ENABLED-P and KIND is :u32 (and
+     no STATIC-OF), also invokes the ported superoptimization engines
+     (Pieces 2, 4, 5) with PROVE-SAME proof gating."
     (let ((out nil) (*port-cover-memo* (or *port-cover-memo* (make-hash-table :test 'equal))))
       (with-isel-host (host)
         (let ((*alternatives* nil) (*uwidth-leaf* nil))
           (dolist (insn insns (nreverse out))
-            (multiple-value-bind (params body args) (funcall lane-map insn)
-              (when params
-                (let ((expr (explicit-conditions body))
-                      (memo (make-hash-table :test 'equal)))
-                  (multiple-value-bind (cost plan)
-                      (cover expr kind params memo)
-                    (when (and (eq kind :u32) (isel-superopt-enabled-p))
-                      (multiple-value-bind (pc pp)
-                          (port-improve-cover expr kind 32 cost plan
-                                              :memo memo :cover-leaves params
-                                              :fields (mapcar (lambda (p) (cons p 32)) params)
-                                              :reg-width 32 :allow-stoke t)
-                        (setq cost pc plan pp)))
-                    (push (list insn cost plan params args) out)))))))))))
+            (multiple-value-bind (fields leaves) (and static-of (funcall static-of insn))
+              (let ((*field-widths* (if static-of fields *field-widths*))
+                    (*static-leaves* (if static-of leaves *static-leaves*))
+                    (*static-p* (if static-of #'static-p *static-p*)))
+                (multiple-value-bind (params body args conds) (funcall lane-map insn)
+                  (when params
+                    ;; the static tests lifted to the top, where the cover makes them choices
+                    (let ((expr (explicit-conditions
+                                 (if static-of (let ((*static-split-depth* 40)) (static-split (if-forms body))) body)))
+                          (memo (make-hash-table :test 'equal)))
+                      (multiple-value-bind (cost plan)
+                          (cover expr kind params memo)
+                        (when (and (eq kind :u32) (null static-of) (isel-superopt-enabled-p))
+                          (multiple-value-bind (pc pp)
+                              (port-improve-cover expr kind 32 cost plan
+                                                  :memo memo :cover-leaves params
+                                                  :fields (mapcar (lambda (p) (cons p 32)) params)
+                                                  :reg-width 32 :allow-stoke t)
+                            (setq cost pc plan pp)))
+                        (when cost
+                          (dolist (c (reverse conds))
+                            (setq plan (list :static c plan nil))))
+                        (push (list insn cost plan params args) out)))))))))))))

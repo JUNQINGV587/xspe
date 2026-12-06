@@ -741,19 +741,24 @@
     '(mem-read mem-write wmem-read wmem-write smem-read smem-write x86-mem x86-store x86-smem x86-sstore)
     "forms whose value is not known when an instruction is translated")
 
+  (defvar *static-leaves* nil
+    "forms other than the fields that a pair knows when it translates one instruction word (a decoded
+     operand's type, which the word alone gives): STATIC-P counts each one (EQUAL) as static")
+
   (defvar *static-memo* nil
     "STATIC-P's answers for the forms of the instruction being searched (an EQ hash table, or nil: none
-     kept), each with the *FIELD-WIDTHS*, *PURE-FNS* and *NEVER-STATIC* it was found under")
+     kept), each with the *FIELD-WIDTHS*, *PURE-FNS*, *NEVER-STATIC* and *STATIC-LEAVES* it was found under")
 
   (defun static-p (x)
     "is X known when the instruction is translated: built of its fields
      (*FIELD-WIDTHS*, with PC), constants and pure functions of them?"
     (if (and *static-memo* (consp x))
         (let ((m (gethash x *static-memo*)))
-          (if (and m (eq (first m) *field-widths*) (eq (second m) *pure-fns*) (eq (third m) *never-static*))
+          (if (and m (eq (first m) *field-widths*) (eq (second m) *pure-fns*) (eq (third m) *never-static*)
+                   (eq (fifth m) *static-leaves*))
               (fourth m)
               (let ((v (static-p-1 x)))
-                (setf (gethash x *static-memo*) (list *field-widths* *pure-fns* *never-static* v))
+                (setf (gethash x *static-memo*) (list *field-widths* *pure-fns* *never-static* v *static-leaves*))
                 v)))
         (static-p-1 x)))
 
@@ -765,6 +770,7 @@
                            (and (not (keywordp x)) (constantp x) (integerp (symbol-value x)))))
           ((atom x) nil)
           ((eq (car x) 'quote) t)
+          ((and *static-leaves* (member x *static-leaves* :test #'equal)) t)
           ((or (not (symbolp (car x))) (keywordp (car x))) nil)
           ((member (car x) *never-static*) nil)
           ((member (car x) *pure-fns*) nil)
@@ -944,9 +950,47 @@
          (nreverse out)))
       (t nil)))
 
+  (defun if-forms (x)
+    "X with Common Lisp's choices (COND, CASE, AND, OR, WHEN, UNLESS) written as IF, so that STATIC-SPLIT
+     and the cover see each test (a CASE key compared with = for each key, as often as it has keys; AND
+     and OR as symexec writes them: (if p q nil), (if p t q))"
+    (labels ((case-test (k keys)
+               (let ((keys (if (listp keys) keys (list keys))))
+                 (if (cdr keys) `(or ,@(mapcar (lambda (c) `(= ,k ,c)) keys)) `(= ,k ,(car keys)))))
+             (body (forms) (if (cdr forms) `(progn ,@forms) (car forms))))
+      (cond ((atom x) x)
+            ((eq (car x) 'quote) x)
+            ((eq (car x) 'cond)
+             (if (null (cdr x))
+                 nil
+                 (destructuring-bind (test &rest forms) (second x)
+                   (if-forms (if (eq test t)
+                                 (body forms)
+                                 `(if ,test ,(if forms (body forms) test) (cond ,@(cddr x))))))))
+            ((member (car x) '(case ecase))
+             (let ((k (second x)))
+               (labels ((clauses (cs)
+                          (cond ((null cs) nil)
+                                ((member (caar cs) '(t otherwise)) (body (cdar cs)))
+                                (t `(if ,(case-test k (caar cs)) ,(body (cdar cs)) ,(clauses (cdr cs)))))))
+                 (if-forms (clauses (cddr x))))))
+            ((eq (car x) 'and)
+             (cond ((null (cdr x)) t) ((null (cddr x)) (if-forms (second x)))
+                   (t `(if ,(if-forms (second x)) ,(if-forms `(and ,@(cddr x))) nil))))
+            ((eq (car x) 'or)
+             (cond ((null (cdr x)) nil) ((null (cddr x)) (if-forms (second x)))
+                   (t `(if ,(if-forms (second x)) t ,(if-forms `(or ,@(cddr x)))))))
+            ((eq (car x) 'when) `(if ,(if-forms (second x)) ,(if-forms (body (cddr x))) nil))
+            ((eq (car x) 'unless) `(if ,(if-forms (second x)) nil ,(if-forms (body (cddr x)))))
+            (t (cons (car x) (mapcar #'if-forms (cdr x)))))))
+
+  (defvar *static-split-depth* 8
+    "how many static tests STATIC-SPLIT lifts on one path (a lane pair that translates one word binds more:
+     a test's operation and comparison are chosen by its fields)")
+
   (defun static-split (x &optional (depth 0))
     "X as a tree of (if static-test a b) whose leaves test no static thing"
-    (let* ((x (static-fold x)) (test (and (< depth 8) (static-test-of x))))
+    (let* ((x (static-fold x)) (test (and (< depth *static-split-depth*) (static-test-of x))))
       (if test
           (list 'if test
                 (static-split (static-assume x test t) (1+ depth))
