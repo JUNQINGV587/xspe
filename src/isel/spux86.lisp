@@ -10,9 +10,14 @@
   (defvar *spu-x86-tilings* nil
     "precomputed SPU -> x86-64 plans when generated at build time")
 
+  ;; the FPSCR's double rounding modes, a slice's two bits each (bits 104-107 read as one:
+  ;; src/isa/spu/float.lisp's DP-RM), 0, round to nearest even, as the SPU starts and as no game
+  ;; seen changes them (the seeds of front.lisp, as the PPU's FPSCR[RN])
+  (defparameter *spu-seeds* '((fpscr 104 4 0)))
+
   (defun spu-x86-search (&optional names (strategy :cover))
     "SPU -> x86-64 variants via the generic DEFINSN front (GUEST-SEARCH)"
-    (guest-search 'isa.spu::spu (isel-host :x86) :names names :strategy strategy))
+    (guest-search 'isa.spu::spu (isel-host :x86) :names names :strategy strategy :seeds *spu-seeds*))
 
   (defun spu-x86-tilings ()
     "SPU-X86-SEARCH's result, from the build's file when there is one, its search limited (PAIR-SEARCH)"
