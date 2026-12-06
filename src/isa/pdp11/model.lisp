@@ -72,6 +72,9 @@
 
 (in-package :isa.pdp11)
 
+;; the build's models of the family (src/core/model.lisp, cmake/models.cmake); each names its own ISA
+(define-model-family pdp11)
+
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun pdp11-models ()
     "the build's PDP-11 models, as keywords, in load order"
@@ -79,7 +82,7 @@
 
   (defun pdp11-model-isa (m)
     "the ISA symbol of model M (:j11 -> J11), as DEFISA names it"
-    (intern (symbol-name m) :isa.pdp11))
+    (model-isa-of m (intern (symbol-name m) :isa.pdp11)))
 
   (defun pdp11-sym (m suffix)
     "the symbol M-SUFFIX in ISA.PDP11: a model's own function (j11-step)"
