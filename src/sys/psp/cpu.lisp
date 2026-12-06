@@ -82,10 +82,12 @@
 (def-th-array *ctx-vfc* (unsigned-byte 32) 1024)      ; 16 a thread
 (def-th-array *ctx-misc* (unsigned-byte 64) 512)      ; hi lo pc npc fcr31 llbit slot, 8 a thread
 
-;; the current time: the instructions run, at the CPU's clock, plus the waits skipped
-(declaim (type u64 *time-skipped*))
+;; the current time: the instructions run and the cycles the kernel's calls took beyond theirs (hle/
+;; kcore.lisp HLE-EAT), at the CPU's clock, plus the waits skipped
+(declaim (type u64 *time-skipped* *cpu-eaten*))
 (defparameter *time-skipped* 0)
-(defun now-usec () (+ (floor *cpu-insns* (floor +cpu-hz+ 1000000)) *time-skipped*))
+(defparameter *cpu-eaten* 0)
+(defun now-usec () (+ (floor (+ *cpu-insns* *cpu-eaten*) (floor +cpu-hz+ 1000000)) *time-skipped*))
 
 ;; The vblank interrupt, at each multiple of +vblank-usec+: the CPU takes it when its interrupts are
 ;; enabled (MTIC's, mips-ic), else at the first instruction they are. The kernel's handler runs and

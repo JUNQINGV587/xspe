@@ -77,11 +77,8 @@ list(APPEND psp_auto_xfail
     # fixed pools not described yet
     threads/fpl/allocate threads/fpl/cancel threads/fpl/create threads/fpl/delete threads/fpl/fpl
     threads/fpl/free threads/fpl/priority threads/fpl/refer threads/fpl/tryallocate
-    # (light) mutexes: a waiter's 1000 us timeout races the main thread's two 500 us delays, and the
-    # console's call costs (sceKernelDelayThread's among them), not described yet, end the wait first;
-    # callbacks need the kernel's callbacks
-    threads/lwmutex/callbacks threads/lwmutex/lock threads/lwmutex/try threads/lwmutex/try600
-    threads/lwmutex/unlock threads/mutex/lock threads/mutex/try threads/mutex/unlock
+    # the kernel's callbacks not described yet
+    threads/lwmutex/callbacks
     # message boxes not described yet
     threads/mbx/cancel/cancel threads/mbx/create/create threads/mbx/delete/delete threads/mbx/mbx
     threads/mbx/poll/poll threads/mbx/priority/priority threads/mbx/receive/receive threads/mbx/refer/refer

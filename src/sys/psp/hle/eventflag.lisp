@@ -85,21 +85,27 @@
                 (let ((v (aref *th-wait-val* n)))
                   (when (= (evf-apply k (wrap 32 v) (wrap 32 (ash v -32)) (aref *th-wait-out* n)) 1)
                     (kcore-resume n 0))))))
+          (hle-eat 430)                 ; [PPSSPP] sceKernelSetEventFlag
           0))))
 (defphle #x812346E4 "sceKernelClearEventFlag" (uid bits)
   (let ((k (ko-slot uid +tmid-eventflag+)))
-    (if (< k 0) +sce-error-unknown-evfid+ (progn (setf (ko-v k 1) (logand (wrap 32 (ko-v k 1)) bits)) 0))))
+    (if (< k 0)
+        +sce-error-unknown-evfid+
+        (progn (setf (ko-v k 1) (logand (wrap 32 (ko-v k 1)) bits)) (hle-eat 430) 0))))   ; [PPSSPP]
 (defun evf-wait (uid bits mode out timeout)
   (declare (type u32 uid bits mode out timeout))
   (let ((k (ko-slot uid +tmid-eventflag+)))
     (cond ((/= (logand mode (wrap 32 (lognot (logior +evf-or+ +evf-clear+ +evf-clearall+)))) 0) +sce-error-illegal-mode+)
           ((= bits 0) +sce-error-evf-ilpat+)
           ((< k 0) +sce-error-unknown-evfid+)
-          ((= (evf-apply k bits mode out) 1) 0)
+          ;; 500 cycles when it matches or waits [PPSSPP] sceKernelWaitEventFlag
+          ((= (evf-apply k bits mode out) 1) (hle-eat 500) 0)
           ((and (> (kcore-waiters +wt-eventflag+ uid) 0) (= (logand (aref *ko-attr* k) +evf-attr-multi+) 0))
            +sce-error-evf-multi+)
           (t (setf (aref *th-wait-out* *th-cur*) out)
-             (kcore-wait +wt-eventflag+ uid (logior bits (ash mode 32)) timeout)))))
+             (let ((r (kcore-wait +wt-eventflag+ uid (logior bits (ash mode 32)) timeout)))
+               (when (= r 0) (hle-eat 500))
+               r)))))
 (defphle #x402FCF22 "sceKernelWaitEventFlag" (uid bits mode out timeout) (evf-wait uid bits mode out timeout))
 (defphle #x328C546A "sceKernelWaitEventFlagCB" (uid bits mode out timeout) (evf-wait uid bits mode out timeout))
 (defphle #x30FD48F0 "sceKernelPollEventFlag" (uid bits mode out)
@@ -107,7 +113,7 @@
     (cond ((/= (logand mode (wrap 32 (lognot (logior +evf-or+ +evf-clear+ +evf-clearall+)))) 0) +sce-error-illegal-mode+)
           ((and (/= (logand mode +evf-clear+) 0) (/= (logand mode +evf-clearall+) 0)) +sce-error-illegal-mode+)
           ((= bits 0) +sce-error-evf-ilpat+)
-          ((< k 0) +sce-error-unknown-evfid+)
+          ((progn (hle-eat 360) (< k 0)) +sce-error-unknown-evfid+)     ; [PPSSPP] sceKernelPollEventFlag
           ((= (evf-apply k bits mode out) 1) 0)
           (t (when (/= out 0) (put32 (logand out #x1FFFFFFF) (wrap 32 (ko-v k 1))))
              (if (and (> (kcore-waiters +wt-eventflag+ uid) 0) (= (logand (aref *ko-attr* k) +evf-attr-multi+) 0))
@@ -121,6 +127,7 @@
           (when (/= numptr 0) (put32 (logand numptr #x1FFFFFFF) (kcore-waiters +wt-eventflag+ uid)))
           (setf (ko-v k 1) pattern)
           (evf-release-all uid +sce-error-wait-cancel+)
+          (hle-eat 580)                 ; [PPSSPP] sceKernelCancelEventFlag
           0))))
 (defphle #xA66B0120 "sceKernelReferEventFlagStatus" (uid info)
   (let ((k (ko-slot uid +tmid-eventflag+)) (p (logand info #x1FFFFFFF)))

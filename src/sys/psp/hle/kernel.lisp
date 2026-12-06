@@ -58,14 +58,16 @@
 
 ;;; ---- the caches (none in the description), the interrupts, time ----------------------------
 
-(defphle #x79D1C3FA "sceKernelDcacheWritebackAll" () 0)
-(defphle #xB435DEC5 "sceKernelDcacheWritebackInvalidateAll" () 0)
-(defphle #x3EE30821 "sceKernelDcacheWritebackRange" (p size) 0)
-(defphle #x34B9FA9E "sceKernelDcacheWritebackInvalidateRange" (p size) 0)
+;; their costs, and a reschedule after the whole cache's [PPSSPP] sceKernel.cpp
+(defphle #x79D1C3FA "sceKernelDcacheWritebackAll" () (hle-eat 3524) (setq *hle-resched* 1) 0)
+(defphle #xB435DEC5 "sceKernelDcacheWritebackInvalidateAll" () (hle-eat 1165) (setq *hle-resched* 1) 0)
+(defphle #x3EE30821 "sceKernelDcacheWritebackRange" (p size) (hle-eat 165) 0)
+(defphle #x34B9FA9E "sceKernelDcacheWritebackInvalidateRange" (p size) (hle-eat 165) 0)
 (defphle #x920F104A "sceKernelIcacheInvalidateAll" () 0)
 ;; the interrupt enable is the CPU's (MFIC/MTIC, mips-ic): suspend gives the old state and clears it
-(defphle #x092968F4 "sceKernelCpuSuspendIntr" () (let ((f (mips-ic *cpu*))) (setf (mips-ic *cpu*) 0) f))
-(defphle #x5F10D406 "sceKernelCpuResumeIntr" (f) (setf (mips-ic *cpu*) (logand f 1)) 0)
+;; 15 cycles each [PPSSPP] sceKernelInterrupt.cpp
+(defphle #x092968F4 "sceKernelCpuSuspendIntr" () (hle-eat 15) (let ((f (mips-ic *cpu*))) (setf (mips-ic *cpu*) 0) f))
+(defphle #x5F10D406 "sceKernelCpuResumeIntr" (f) (hle-eat 15) (setf (mips-ic *cpu*) (logand f 1)) 0)
 ;; libc's time: the seconds since the epoch of a clock that starts at 0
 (defphle #x27CC57F0 "sceKernelLibcTime" (p)
   (let ((s (wrap 32 (floor (now-usec) 1000000))))

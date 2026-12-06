@@ -39,7 +39,9 @@
                                                               collect `(wrap 32 (aref (mips-gpr c) ,(nth k regs)))))))
                         (t (hle-unknown index)))))
               (when (= *hle-switched* 0)
-                (setf (aref (mips-gpr *cpu*) 2) (wrap 32 r) (aref (mips-gpr *cpu*) 3) (wrap 32 *hle-hi*)))
+                (setf (aref (mips-gpr *cpu*) 2) (wrap 32 r) (aref (mips-gpr *cpu*) 3) (wrap 32 *hle-hi*))
+                ;; the waits whose time passed during the call end now (a better thread among them runs)
+                (th-wake-due))
               (when (= *hle-resched* 1) (kcore-resched)))))
          nil))))
 

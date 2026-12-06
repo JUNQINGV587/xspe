@@ -134,7 +134,9 @@
 ;; threads/returnstatus)
 (defun th-exit-status (s) (declare (type u32 s)) (if (>= s #x80000000) +sce-error-illegal-argument+ s))
 ;; the special stubs (cpu.lisp): a thread returned (v0 its status); module_start returned
-(defun thread-return () (th-end (th-exit-status (wrap 32 (aref (mips-gpr *cpu*) 2))) 0))
+;; a thread's end takes 3300 cycles [PPSSPP] THREAD_EXIT_CYCLES
+(defconstant +th-exit-cycles+ 3300)
+(defun thread-return () (hle-eat +th-exit-cycles+) (th-end (th-exit-status (wrap 32 (aref (mips-gpr *cpu*) 2))) 0))
 (defun start-return () (th-end (th-exit-status (wrap 32 (aref (mips-gpr *cpu*) 2))) 0))
 
 ;; a user thread's priority: 8 to 119
@@ -149,24 +151,33 @@
         ((/= (logand attr (wrap 32 (lognot +th-attr-user-mask+))) 0) +sce-error-illegal-attr+)
         ;; a user thread's attributes carry FFh, the UID's user permissions ([PSPAUTOTESTS]
         ;; threads/threads/create: attribute 0 reads back 800000FFh)
-        (t (let ((a (logand attr (wrap 32 (lognot +th-attr-user-erase+)))))
-             (th-create name entry prio stack
-                        (if (= (logand a +th-attr-kernel+) 0) (logior a +th-attr-user+ #xFF) a))))))
+        (t (let* ((a (logand attr (wrap 32 (lognot +th-attr-user-erase+))))
+                  (r (th-create name entry prio stack
+                                (if (= (logand a +th-attr-kernel+) 0) (logior a +th-attr-user+ #xFF) a))))
+             ;; about 150 us, and a cycle a byte of the stack it fills [PPSSPP] __KernelCreateThread
+             (when (< r #x80000000)
+               (hle-eat (+ 32000 (if (= (logand attr +th-attr-no-fillstack+) 0) (- stack (floor stack 64)) 0))))
+             r))))
 (defphle #xF475845D "sceKernelStartThread" (uid len p)
   (let ((i (th-slot uid)))
     (cond ((= uid 0) +sce-error-illegal-thid+)
           ((or (>= len #x80000000) (/= (logand p #x80000000) 0)) +sce-error-illegal-addr+)
           ((< i 0) +sce-error-unknown-thid+)
           ((/= (aref *th-state* i) +th-dormant+) +sce-error-not-dormant+)
-          (t (th-start i len p +stub-base+) (setq *hle-resched* 1) 0))))
-(defphle #xAA73C935 "sceKernelExitThread" (status) (th-end (th-exit-status status) 0) 0)
-(defphle #x809CE29B "sceKernelExitDeleteThread" (status) (th-end status 1) 0)
+          ;; 3400 cycles; 2000 more when the thread started outranks its starter and runs [PPSSPP]
+          ;; __KernelStartThreadValidate, __KernelStartThread
+          (t (hle-eat (if (and (< (aref *th-prio* i) (aref *th-prio* *th-cur*)) (= (mips-ic *cpu*) 1)) 5400 3400))
+             (th-start i len p +stub-base+) (setq *hle-resched* 1) 0))))
+(defphle #xAA73C935 "sceKernelExitThread" (status)
+  (hle-eat +th-exit-cycles+) (th-end (th-exit-status status) 0) 0)
+(defphle #x809CE29B "sceKernelExitDeleteThread" (status) (hle-eat +th-exit-cycles+) (th-end status 1) 0)
 (defphle #x9FA03CD3 "sceKernelDeleteThread" (uid)
   (let ((i (th-slot uid)))
     (cond ((or (= uid 0) (= i *th-cur*)) +sce-error-not-dormant+)
           ((< i 0) +sce-error-unknown-thid+)
           ((/= (aref *th-state* i) +th-dormant+) +sce-error-not-dormant+)
-          (t (setf (aref *th-state* i) +th-free+) 0))))
+          ;; 50 to 100 us whatever the stack's size [PPSSPP] sceKernelDeleteThread
+          (t (hle-eat 15000) (setf (aref *th-state* i) +th-free+) 0))))
 (defphle #x616403BA "sceKernelTerminateThread" (uid)
   (let ((i (th-slot uid)))
     (cond ((or (= uid 0) (= i *th-cur*)) +sce-error-illegal-thid+)
@@ -186,6 +197,7 @@
 ;; a delay of USEC: 210 us below 200, else USEC plus 10 [PPSSPP] __KernelDelayThreadUs
 (defun th-delay (usec)
   (declare (type u32 usec))
+  (hle-eat 2000)                        ; [PPSSPP] sceKernelDelayThread
   (kcore-wait-until +wt-delay+ (aref *th-uid* *th-cur*) (+ (now-usec) (if (< usec 200) 210 (+ usec 10))))
   0)
 (defphle #xCEADEB47 "sceKernelDelayThread" (usec) (th-delay usec))
@@ -218,6 +230,7 @@
 (defphle #x278C0DF5 "sceKernelWaitThreadEnd" (uid timeout) (th-wait-end uid timeout))
 (defphle #x840E8133 "sceKernelWaitThreadEndCB" (uid timeout) (th-wait-end uid timeout))
 (defphle #x3B183E26 "sceKernelGetThreadExitStatus" (uid)
+  (hle-eat 330)                         ; [PPSSPP] sceKernelGetThreadExitStatus
   (let ((i (th-slot uid)))
     (cond ((< i 0) +sce-error-unknown-thid+)
           ((= (aref *th-state* i) +th-dormant+) (aref *th-exit* i))
@@ -247,7 +260,7 @@
              (when (= (aref *th-state* i) +th-ready+) (th-ready i 0))
              (setq *hle-resched* 1)
              0))))
-(defphle #x293B45B8 "sceKernelGetThreadId" () (aref *th-uid* *th-cur*))
+(defphle #x293B45B8 "sceKernelGetThreadId" () (hle-eat 180) (aref *th-uid* *th-cur*))   ; [PPSSPP]
 (defphle #x94AA61EE "sceKernelGetThreadCurrentPriority" () (aref *th-prio* *th-cur*))
 (defphle #x71BC9871 "sceKernelChangeThreadPriority" (uid prio)
   (let ((i (if (= uid 0) *th-cur* (th-slot uid))) (p (if (= prio 0) (aref *th-prio* *th-cur*) prio)))
@@ -255,6 +268,7 @@
           ((= (aref *th-state* i) +th-dormant+) +sce-error-dormant+)
           ((not (th-prio-ok p)) +sce-error-illegal-priority+)
           (t (setf (aref *th-prio* i) p)
+             (hle-eat 450)                ; [PPSSPP] sceKernelChangeThreadPriority
              ;; a ready thread, the running one too, goes to the back of its new priority's queue
              ;; [PPSSPP] KernelChangeThreadPriority
              (when (= (aref *th-state* i) +th-ready+)
@@ -267,6 +281,7 @@
     (if (not (th-prio-ok p))
         +sce-error-illegal-priority+
         (progn
+          (hle-eat 250)                 ; [PPSSPP] sceKernelRotateThreadReadyQueue
           (if (= p (aref *th-prio* *th-cur*))
               (let ((other 0))
                 (dotimes (i +max-threads+)
@@ -307,11 +322,14 @@
     nil))
 (defphle #x17C1684E "sceKernelReferThreadStatus" (uid info)
   (let ((i (if (= uid 0) *th-cur* (th-slot uid))) (p (logand info #x1FFFFFFF)))
+    ;; 700 cycles for an unknown thread, else 1400, and a reschedule [PPSSPP] sceKernelReferThreadStatus
+    (setq *hle-resched* 1)
     (if (< i 0)
-        +sce-error-unknown-thid+
+        (progn (hle-eat 700) +sce-error-unknown-thid+)
 ;; SDK versions to 2.60 (sceKernelGetCompiledSdkVersion's 0 here) take 104 bytes at most [PPSSPP]
         (let ((size (mem-read 32 p :le)))
           (when (> size 0) (th-info i p size))
+          (hle-eat 1400)
           0))))
 
 ;;; ---- the system's time -----------------------------------------------------------------------

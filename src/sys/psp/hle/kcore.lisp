@@ -43,6 +43,14 @@
 (defconstant +wt-mutex+ 13)
 (defconstant +wt-lwmutex+ 14)
 
+;; the cycles a kernel call takes on the console beyond its instructions: time passes while its caller
+;; runs, and a timed wait that ends meanwhile ends when the call returns ([PPSSPP] each call's
+;; hleEatCycles, measured by [PSPAUTOTESTS] threads/scheduling/costs and the others it names)
+(defun hle-eat (cycles)
+  (declare (type u32 cycles))
+  (setq *cpu-eaten* (+ *cpu-eaten* cycles))
+  nil)
+
 ;; a thread made ready by another's call: the call reschedules before it returns
 (declaim (type u8 *hle-resched*))
 (defparameter *hle-resched* 0)

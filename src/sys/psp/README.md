@@ -16,7 +16,7 @@ imports by NID) is high-level emulated in `hle/`. Work in progress: see "Status"
 | `loader.lisp` | an EBOOT.PBP's DATA.PSP, an ELF or a PRX placed and relocated, its module info, its imports bound to "jr ra; syscall N" stubs; an encrypted program (~PSP) refused |
 | `main.lisp` | the binary: IMAGE a program, the run interface's hooks |
 | `hle/hle.lisp` | `defphle`: a function by NID, its arguments in a0-a3 and t0-t3, its result in v0 (v1); `hle-wait` |
-| `hle/kcore.lisp` | the kernel's waits (an object's FIFO or priority queue, timeouts and the time they leave, let go, rescheduled) and its objects' table (UIDs never taken twice, names, attributes) |
+| `hle/kcore.lisp` | the kernel's waits (an object's FIFO or priority queue, timeouts and the time they leave, let go, rescheduled) its objects' table (UIDs never taken twice, names, attributes), and the cycles a call takes on the console beyond its instructions |
 | `hle/sysmem.lisp` | the user partition's memory |
 | `hle/thread.lisp` | the threads: create, start, exit, terminate, delete, delay, sleep and wakeups, waiting for one's end, suspend and resume, priorities and the ready queue, status |
 | `hle/sema.lisp` | semaphores |
@@ -63,9 +63,9 @@ ask never meets it.
 
 ## Status
 
-pspautotests' `cpu/` programs: 51 of 56 pass, the known failures above; `threads/`: 40 of 164, the kernel's
+pspautotests' `cpu/` programs: 51 of 56 pass, the known failures above; `threads/`: 47 of 164, the kernel's
 objects being described family by family (the known failures list them with their reasons). Not
 described yet: files (`sceIoOpen` and the rest refuse), the GE, the display's picture, audio, the Media
 Engine, some of the kernel's objects (message boxes and pipes, memory pools, thread-local storage, alarms,
-virtual timers, callbacks' notifications), the console's per-call costs, interrupts and exceptions to the
-program (coprocessor 0 is refused).
+virtual timers, callbacks' notifications), the costs of the calls not described yet, interrupts and
+exceptions to the program (coprocessor 0 is refused).

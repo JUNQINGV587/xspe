@@ -55,10 +55,13 @@
           ((> (- (+ (ko-v k 1) (sext 32 signal)) (kcore-waiters +wt-sema+ uid)) (ko-v k 2)) +sce-error-sema-ovf+)
           (t (setf (ko-v k 1) (+ (ko-v k 1) (sext 32 signal)))
              (sema-serve uid 0)
+             (hle-eat 900)                ; [PPSSPP] sceKernelSignalSema
              0))))
 (defun sema-wait (uid count timeout)
   (declare (type u32 uid count timeout))
   (let ((k (ko-slot uid +tmid-sema+)) (n (sext 32 count)))
+    ;; 900 cycles, 500 more past the count's check [PPSSPP] __KernelWaitSema
+    (hle-eat (if (<= n 0) 900 1400))
     (cond ((<= n 0) +sce-error-illegal-count+)
           ((< k 0) +sce-error-unknown-semid+)
           ((> n (ko-v k 2)) +sce-error-illegal-count+)
