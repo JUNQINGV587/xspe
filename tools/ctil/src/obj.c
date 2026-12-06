@@ -57,8 +57,7 @@ typedef struct {
 	uint32_t top;             /* past the highest index made */
 	uint32_t used;            /* the slots in use */
 	uint32_t due;             /* used this far brings the next collection forward: half the room left */
-	uint32_t nfree;
-	uint32_t *free; /* the indices given back, a stack */
+	uint32_t cur;             /* where the search for a free slot goes on: no slot below it is free */
 	uint64_t *res;  /* a slot in use */
 	uint64_t *mark; /* reached at the last mark */
 } box;
@@ -154,7 +153,6 @@ static void box_init(int k, const char *what, const char *macro, uint32_t max)
 	b->macro = macro;
 	b->max = max;
 	b->due = max / 2;
-	RESERVE(b->free, max);
 	RESERVE(b->res, (max + 63) / 64);
 	RESERVE(b->mark, (max + 63) / 64);
 	FIELDS(k, g_objs.file[k], max);
@@ -224,7 +222,7 @@ static void objs_init(void)
 	/* symbol 0 is NIL, the first symbol made; symbol 1 is ABSENT, never made, never given back */
 	BIT_SET(g_box[K_SYM].res, 1);
 	/* cons 0 unused (a handle that stands out), then the evaluator's stack */
-	g_box[K_CONS].first = g_box[K_CONS].top = 1 + CTIL_MAX_FRAME_SLOTS;
+	g_box[K_CONS].first = g_box[K_CONS].top = g_box[K_CONS].cur = 1 + CTIL_MAX_FRAME_SLOTS;
 }
 
 /* ---- the evaluator's stack (lisp.h) ------------------------------------------ */
@@ -470,6 +468,12 @@ static size_t live_count(void)
 	return n;
 }
 
+/* whether kind K's objects own memory that finalize gives back */
+static int owns_memory(int k)
+{
+	return k == K_STR || k == K_VEC || k == K_STRUCT || k == K_HASH || k == K_STREAM || k == K_SYM;
+}
+
 static void gc_collect_inner(void)
 {
 	size_t i;
@@ -493,7 +497,8 @@ static void gc_collect_inner(void)
 		trace(mark_stack[--mark_sp]);
 	for (k = 0; k < K_NKINDS; k++)
 		used[k] = g_box[k].used;
-	/* sweep: a resident slot left unmarked goes back */
+	/* sweep: a resident slot left unmarked is free again, its residency bit cleared 64 at a time; only the
+	 * kinds that own memory look at each one */
 	for (k = 0; k < K_NKINDS; k++) {
 		box *b = &g_box[k];
 		uint32_t w, nw = (b->top + 63) / 64;
@@ -501,18 +506,16 @@ static void gc_collect_inner(void)
 			uint64_t dead = b->res[w] & ~b->mark[w];
 			if (k == K_SYM && w == 0)
 				dead &= ~(uint64_t)2; /* ABSENT */
-			while (dead) {
-				uint32_t i2 = w * 64 + (uint32_t)__builtin_ctzll(dead);
-				dead &= dead - 1;
-				if (i2 < b->first)
-					continue;
-				finalize(H_MAKE(k, i2));
-				BIT_CLR(b->res, i2);
-				b->free[b->nfree++] = i2;
-				b->used--;
-			}
 			b->mark[w] = 0;
+			if (!dead)
+				continue;
+			b->res[w] &= ~dead;
+			b->used -= (uint32_t)__builtin_popcountll(dead);
+			if (owns_memory(k))
+				for (; dead; dead &= dead - 1)
+					finalize(H_MAKE(k, w * 64 + (uint32_t)__builtin_ctzll(dead)));
 		}
+		b->cur = b->first;
 		b->due = b->used + (b->max - b->used) / 2;
 	}
 	live_after_gc = live_count();
@@ -551,22 +554,37 @@ L gc_cut(L keep)
 static long gc_stress = -1; /* CTIL_GC_STRESS=N: collect every N allocations */
 
 /* a slot of kind K's container, all its fields 0 but its objects ABSENT */
+static void box_full(const box *b)
+#if defined(__GNUC__)
+    __attribute__((noreturn))
+#endif
+    ;
+static void box_full(const box *b)
+{
+	ctil_error(ABSENT,
+		   "the %s container is full: %s is %u, all in use; %zu objects were made since the last "
+		   "collection (one runs where a call returns, once CTIL_PHASE_OBJECTS = %u were made or a "
+		   "container used half the room it had left)",
+		   b->what, b->macro, (unsigned)b->max, ctil_made, (unsigned)CTIL_PHASE_OBJECTS);
+}
+
+/* the first slot from the cursor whose residency bit is clear (symbol 1's, ABSENT's, never is) */
 static uint32_t slot_new(int k)
 {
 	box *b = &g_box[k];
-	uint32_t i;
-	if (b->nfree)
-		i = b->free[--b->nfree];
-	else if (b->top < b->max) {
-		if (k == K_SYM && b->top == 1)
-			b->top = 2; /* ABSENT's */
-		i = b->top++;
-	} else
-		ctil_error(ABSENT,
-			   "the %s container is full: %s is %u, all in use; %zu objects were made since the last "
-			   "collection (one runs where a call returns, once CTIL_PHASE_OBJECTS = %u were made or a "
-			   "container used half the room it had left)",
-			   b->what, b->macro, (unsigned)b->max, ctil_made, (unsigned)CTIL_PHASE_OBJECTS);
+	uint32_t i, w = b->cur >> 6, nw = (b->max + 63) / 64;
+	uint64_t avail = ~b->res[w] & (~(uint64_t)0 << (b->cur & 63));
+	while (!avail) {
+		if (++w >= nw)
+			box_full(b);
+		avail = ~b->res[w];
+	}
+	i = w * 64 + (uint32_t)__builtin_ctzll(avail);
+	if (i >= b->max)
+		box_full(b);
+	b->cur = i + 1;
+	if (i >= b->top)
+		b->top = i + 1;
 	if (++b->used >= b->due)
 		ctil_cut_due = 1;
 	BIT_SET(b->res, i);
