@@ -34,6 +34,7 @@ results being apart already.
 | nvidia | Ada | AD102 | NVIDIA GeForce RTX 4090 | 10de:2684:a1 | 1 | 2026-12-05 | NVIDIA 621.01 | `nvidia/ada/ad102/2684-a1/nvidia/v1` | `reference` | `ad102` |
 | qualcomm | Adreno6 | ADRENO610 | POCO M3 (Adreno 610) | 5143:6010000 | 1 | 2026-12-05 | PurpleVK public driver PurpleVK 26.3.0-devel | `qualcomm/adreno6/adreno610/sm6115/turnip/v1` | `reference` | |
 | qualcomm | Adreno8 | ADRENO830 | POCO F8 Pro (Adreno 830) | 5143:44050001 | 2 | 2026-12-05 | Qualcomm Technologies Inc. Adreno Vulkan Driver | `qualcomm/adreno8/adreno830/sm8750/qualcomm/v2` | `reference` | |
+| qualcomm | Adreno8 | ADRENO830 | POCO F8 Pro (Adreno 830) | 5143:44050001 | 2 | 2026-12-05 | PurpleVK public driver PurpleVK 26.3.0-devel | `qualcomm/adreno8/adreno830/sm8750/turnip/v2` | `reference` | |
 
 The test `vkcost_scripts` holds this table to the folders: a row for every `v<case set>` folder, its runs, and each
 run's `device.txt` (case set, deviceID, revision, date, driver) and folder by the rule above. A run's `device.txt`
