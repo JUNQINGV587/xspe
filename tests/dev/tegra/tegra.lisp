@@ -518,9 +518,25 @@
     (check "tsec STARTCPU answered (HLE): halted, MAILBOX1 B0B0B0B0h, counted"
            (list (ttsec-read ts #x1100) (ttsec-read ts #x1044) (ttsec-answered ts)) '(#x10 #xB0B0B0B0 1))))
 
+(defun test-dfll ()
+  (let ((d (make-tegra-dfll)))
+    (dev-reset d)
+    (tdfll-write d #x28 6 +all+)
+    (check "dfll: disabled: the monitor says no rate" (tdfll-read d #x2C) #x10000)
+    (check "dfll: disabled: no output sent" (tdfll-read d #x48) 0)
+    (tdfll-write d #x14 #x10408DA4 +all+)
+    (tdfll-write d #x20 #x4C0E0B00 +all+)
+    (tdfll-write d 0 2 +all+)
+    (check "dfll: closed loop: VAL = 2 x MULT, NEW" (tdfll-read d #x2C) (logior #x10000 72))
+    (check "dfll: closed loop: the output at MIN" (tdfll-read d #x48) (ash #x0B 1))
+    (tdfll-write d #x24 #x4C +all+)
+    (check "dfll: the output forced" (tdfll-read d #x48) (ash #x0C 1))
+    (tdfll-write d #x2C 0 +all+)
+    (check "dfll: MONITOR_DATA is read only" (tdfll-read d #x2C) (logior #x10000 72))))
+
 (defun tegra-main ()
   (host-wmem-reserve 39)
-  (test-i2c) (test-gpio) (test-mc) (test-sdmmc) (test-sparse) (test-emmc) (test-smmu) (test-dc) (test-dsi) (test-se) (test-tsec)
+  (test-i2c) (test-gpio) (test-mc) (test-sdmmc) (test-sparse) (test-emmc) (test-smmu) (test-dc) (test-dsi) (test-se) (test-tsec) (test-dfll)
   nil)
 
 (tegra-main)

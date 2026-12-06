@@ -108,9 +108,16 @@ window through the MC's SMMU (the DC's client, MC_SMMU_DC_ASID), each
 4 KiB page of the surface translated at each frame; boot then waits for
 5 frames on host1x's sync point 9, which the DC increments at each
 frame (src/dev/tegra/host1x.lisp: only the sync points of host1x), and
-tells pm that boot is done. pm launches boot2's system modules. Boot
-stops where pcv sets a clock in CAR and reads its CLK_ENB_x_SET
-register back as 0: pcv asks for fatal:u, which is not up yet. With
+tells pm that boot is done. pm launches boot2's system modules. pcv
+(the module that registers pcv, clkrst, rgltr, rtc and bpc) sets its
+clocks through CAR's CLK_ENB_x_SET registers and reads them back, then
+moves the CPU's clock to the DFLL (src/dev/tegra/dfll.lisp: the closed
+loop locked at once, its monitor and its I2C status; no voltage sent).
+Boot stops where pcv then puts PLLX in IDDQ and reads
+PLLX_HW_CTRL_CFG (CAR 548h) as 0: pcv asks for fatal:u at once (fatal
+is not up yet, so pcv waits for ever). What pcv expects in 548h is not
+known: no source describes the register's bits but SWCTRL (bit 0), and
+no value is guessed. With
 `--log 2` each I2C transfer is said (`i2c:` lines), with `--log 3` each
 device access of a core at EL0. The end of a
 run says each core's pc, EL,

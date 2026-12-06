@@ -1983,7 +1983,18 @@ code is never translated or copied. Cite the file and the commit.
   (GPL-2.0), as installed in /usr/src of the build machine. Read for
   facts only: the T210's shared interrupt numbers (SDMMC1-4 SPI 14, 15,
   19, 31; the DC 73; the GPIO banks 32-35, 55, 87, 89, 125; I2C1-6 38,
-  84, 92, 120, 53, 63). Used by src/sys/nx/soc.
+  84, 92, 120, 53, 63; the DFLL at 7011_0000h). Used by src/sys/nx/soc.
+
+- **[LINUXDFLL]** The Linux kernel, tag v6.12,
+  drivers/clk/tegra/clk-dfll.c (GPL-2.0),
+  https://github.com/torvalds/linux/blob/v6.12/drivers/clk/tegra/clk-dfll.c,
+  read 2026-12-05. Read for facts only: the DFLL's registers (DFLL_CTRL
+  00h and its modes, DFLL_FREQ_REQ 14h and its fields, DFLL_MONITOR_CTRL
+  28h with the source FREQ 6, DFLL_MONITOR_DATA 2Ch with VAL 15:0 and
+  NEW 16), the DVCO's rate as MULT x (the reference / 2)
+  (DVCO_RATE_TO_MULT) and the monitor's unit, 4 cycles of the reference
+  (REF_CLK_CYC_PER_DVCO_SAMPLE, dfll_calc_monitored_rate). Used by
+  src/dev/tegra (dfll.lisp).
 
 - **[GCCINT11]** Free Software Foundation. *GNU Compiler Collection (GCC)
   Internals*, for GCC 11.1.0, section 18.15 "Condition Code Status" with

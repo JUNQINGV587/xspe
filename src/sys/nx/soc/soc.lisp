@@ -19,6 +19,7 @@
 ;;;;   7001_9000h  MC (7001_C000h, 7001_D000h its channels)
 ;;;;   7001_B000h  EMC (7001_E000h, 7001_F000h its channels)
 ;;;;   700B_0000h  SDMMC1-4 (+200h each)
+;;;;   7011_0000h  DFLL (CL-DVFS)
 ;;;;
 ;;;; IRAM, TZRAM and DRAM are the core's wide space at their physical addresses
 ;;;; (the devices' DMA reaches them there, src/dev/dev). A device window is
@@ -42,7 +43,9 @@
 ;;;;     its read latching SECONDS (08h) into SHADOW_SECONDS (0Ch);
 ;;;;   * CAR: a PLL's BASE register (80h ... E8h, 5A4h, 5E8h) reads LOCK (27) while its
 ;;;;     ENABLE (30) is set; CLK_ENB_x_SET / _CLR and RST_DEV_x_SET / _CLR
-;;;;     set and clear bits of CLK_OUT_ENB_x and RST_DEVICES_x; PLLU_BASE
+;;;;     set and clear bits of CLK_OUT_ENB_x and RST_DEVICES_x, and read as
+;;;;     them (Horizon's pcv sets a clock and reads the SET register back:
+;;;;     seen in its accesses; the TRM not read, *(unverified)*); PLLU_BASE
 ;;;;     (C0h) and UTMIP_PLL_CFG0 (480h) start as the boot ROM's USB leaves
 ;;;;     them (SOC-RESET);
 ;;;;   * APB_MISC: GP_HIDREV (804h) gives the chip, 21h, major revision 1
@@ -86,6 +89,7 @@
 
 (declaim (type tegra-mc *mc*) (type tegra-emc *emc0* *emc1*) (type tegra-dc *dc*) (type tegra-dsi *dsi*)
          (type tegra-se *se*) (type tegra-tsec *tsec*) (type tegra-gpio *gpio*) (type tegra-host1x *host1x*)
+         (type tegra-dfll *dfll*)
          (type tegra-i2c *i2c1* *i2c2* *i2c3* *i2c4* *i2c5* *i2c6*)
          (type tegra-sdmmc *sdmmc1* *sdmmc2* *sdmmc3* *sdmmc4*)
          (type dev *car* *tmr* *rtc* *pmc* *misc* *pinmux* *fuse* *bpcache* *flow* *sb* *sysctr* *uart*)
@@ -100,6 +104,7 @@
 (defparameter *se* (make-tegra-se))
 (defparameter *tsec* (make-tegra-tsec))
 (defparameter *host1x* (make-tegra-host1x))
+(defparameter *dfll* (make-tegra-dfll))
 (defparameter *gpio* (make-tegra-gpio))
 (defparameter *i2c1* (make-tegra-i2c))
 (defparameter *i2c2* (make-tegra-i2c))
@@ -157,6 +162,7 @@
   (dotimes (i 128) (setf (aref (tmc-ptb *mc*) i) 0))
   (gic-reset *gic*)
   (th1x-reset *host1x*)
+  (dev-reset *dfll*)
   (setq *cpug-rst* #xFFFFFFFF *soc-cpu* 0 *soc-ns* 0 *ctr-base* 0 *ctr-us* 0 *uart-len* 0 *soc-lines* 0)
   (tsdmmc-reset *sdmmc1*) (tsdmmc-reset *sdmmc2*) (tsdmmc-reset *sdmmc3*) (tsdmmc-reset *sdmmc4*)
   (sdhci-attach *sdmmc1*) (sdhci-attach *sdmmc2*) (sdhci-attach *sdmmc3*) (sdhci-attach *sdmmc4*)
@@ -265,8 +271,10 @@
 ;;; ---- the small blocks ------------------------------------------------------------------------
 
 (defun car-read (off)
+  "a PLL's BASE with its LOCK while it is enabled; a SET or CLR register reads as the register it acts on"
   (declare (type u32 off))
-  (let ((v (dev-read *car* off)))
+  (let* ((sc (car-set-clr off))
+         (v (dev-read *car* (if (= sc #xFFFF) off (ldb (byte 16 0) sc)))))
     (if (and (or (= off #x80) (= off #x90) (= off #xA0) (= off #xB0) (= off #xC0) (= off #xD0) (= off #xE0) (= off #xE8)
                  (= off #x5A4) (= off #x5E8))
              (logbitp 30 v))
@@ -522,6 +530,7 @@
           ((and (>= w #x7001E000) (< w #x7001F000)) (temc-read *emc0* (logand w #xFFF)))
           ((and (>= w #x7001F000) (< w #x70020000)) (temc-read *emc1* (logand w #xFFF)))
           ((and (>= w #x700B0000) (< w #x700B0800)) (soc-sdmmc-read w))
+          ((and (>= w #x70110000) (< w #x70110400)) (tdfll-read *dfll* (logand w #x3FF)))
           (t (soc-unmapped pa) (if (soc-mmio-plain-p w) (dev-dma-read32 w) 0)))))
 
 (defun soc-write32 (pa v mask)
@@ -569,6 +578,7 @@
           ((and (>= w #x7001E000) (< w #x7001F000)) (temc-write *emc0* (logand w #xFFF) v mask))
           ((and (>= w #x7001F000) (< w #x70020000)) (temc-write *emc1* (logand w #xFFF) v mask))
           ((and (>= w #x700B0000) (< w #x700B0800)) (soc-sdmmc-write w v mask))
+          ((and (>= w #x70110000) (< w #x70110400)) (tdfll-write *dfll* (logand w #x3FF) v mask))
           (t (soc-unmapped pa)
              (when (soc-mmio-plain-p w) (dev-dma-write32 w (dev-merge (dev-dma-read32 w) v mask))))))
   nil)

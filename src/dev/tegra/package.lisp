@@ -22,4 +22,6 @@
     ;; TSEC (tsec.lisp)
     #:tegra-tsec #:make-tegra-tsec #:ttsec-read #:ttsec-write #:ttsec-imem #:ttsec-dmem #:ttsec-answer #:ttsec-answered
     ;; host1x (host1x.lisp)
-    #:tegra-host1x #:make-tegra-host1x #:th1x-reset #:th1x-incr #:th1x-read #:th1x-write))
+    #:tegra-host1x #:make-tegra-host1x #:th1x-reset #:th1x-incr #:th1x-read #:th1x-write
+    ;; DFLL (dfll.lisp)
+    #:tegra-dfll #:make-tegra-dfll #:tdfll-read #:tdfll-write))
