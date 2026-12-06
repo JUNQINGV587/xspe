@@ -24,7 +24,8 @@
 ;;;; shows, 8-11 what the ARM9 shows, 14 its interrupt on; IPCFIFOCNT
 ;;;; 04000184h: bit 0 the send FIFO empty, 1 full, 2 its interrupt, 3 its
 ;;;; clear, 8 the receive FIFO empty, 9 full, 10 its interrupt, 14 an error,
-;;;; 15 the FIFOs on). A word the ARM9 sends waits in the send FIFO (16
+;;;; 15 the FIFOs on; its high half, 04000186h, reads 0 and keeps nothing: a
+;;;; word's access reaches it). A word the ARM9 sends waits in the send FIFO (16
 ;;;; words) until the ARM7's side takes it (ARM7-SEND), +IPC-LATENCY+ bus
 ;;;; cycles after the one before it: the ARM7 is a CPU of its own that takes
 ;;;; an interrupt and serves the word, never in the same instant. A program's
@@ -260,6 +261,7 @@
              (#x132 *keycnt*)
              (#x180 (if (= *arm7-lle* 1) (ipc2-sync-read 0) *ipcsync*))
              (#x184 (if (= *arm7-lle* 1) (ipc2-cnt-read 0) (ipc-status)))
+             (#x186 0)
              (#x1A0 *auxspicnt*)
              (#x1A2 *auxspidata*)
              (#x1A4 (ldb (byte 16 0) *romctrl*))
@@ -333,6 +335,7 @@
                         ;; the error bit kept is no 1 written: a write to the other byte leaves it
                         (ipc2-cnt-write 0 (logior (logand (aref *ipc2-cnt* 0) #xBFFF (lognot mask)) (logand v mask)))
                         (ipcfifocnt-write v mask)))
+             (#x186 nil)
              (#x1A0 (setq *auxspicnt* (logior (logand *auxspicnt* (lognot mask)) (logand v mask #xE043))))
              (#x1A2 (when (once 3) (say 1 "nds: the ARM9 drives the card's serial bus (AUXSPI): nothing answers there"))
                     (setq *auxspidata* #xFF))

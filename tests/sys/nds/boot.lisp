@@ -18,7 +18,8 @@
 ;;;;   (Animal Crossing: Wild World's save reads began again for ever).
 ;;;; - 16 words fill the send FIFO (bit 1), a 17th sets the error bit (14),
 ;;;;   the clear bit (3) empties it, and writing bit 14 acknowledges the error
-;;;;   (GBATEK "DS Inter Process Communication" *(unverified)*).
+;;;;   (GBATEK "DS Inter Process Communication" *(unverified)*). A word's read
+;;;;   of IPCFIFOCNT reads its high half as 0, no unknown register.
 ;;;; - no$gba's debug port (04FFFA1Ch): a character a write, the low byte of
 ;;;;   a word's, said a line at a time at its line feed or at 4095 characters.
 ;;;;
@@ -119,6 +120,12 @@
   (t-say "cleared" (t-fifo) (t-ipc-if))
   (bus-write 16 #x04000184 #xC400)
   (t-say "error acknowledged" (t-fifo) (t-ipc-if))
+  (let ((before *io-unknown*))
+    (host-write-string "a word's read: IPCFIFOCNT ")
+    (host-write-hex (bus-read 32 #x04000184) 8)
+    (host-write-string ", unknown registers read ")
+    (host-write-udec (- *io-unknown* before))
+    (host-newline))
   (host-write-string "ipc sent ")
   (host-write-udec *ipc-sent*)
   (host-write-string ", answered ")
