@@ -79,3 +79,26 @@ hardware it is the top of video memory: *unverified*).
 A method the area does not describe is counted, and its name is said one
 time (`nv2a-refused`). An MMIO block the area does not describe reads 0,
 and its name is said one time.
+
+The list:
+
+- MMIO: the blocks PRMA, PVIDEO, PCOUNTER, PVPE, PTV, PRMFB, PRMVIO,
+  PSTRAPS, PRMCIO and PRMDIO; PGRAPH RDI (the internal RAMs); a USER
+  access to a channel that is not current or not in DMA mode.
+- PFIFO: a handle with no valid RAMHT entry (a chained search is not
+  described); a method below `0x100` that is not SET_OBJECT; the methods of
+  a class other than Kelvin (`0x97`), named by class.
+- Kelvin: the window clip rectangles, smooth points, lines and polygons,
+  the point size, the clip range, the z-pass reports, the depth clamp
+  control, antialiasing, the shadow depth compare,
+  SET_TRANSFORM_DATA and LAUNCH_TRANSFORM_PROGRAM (`define-kel-unrun`);
+  a float or w depth buffer (CONTROL0); a depth bias on points or
+  lines; palette, YUV and float depth textures; a clear of a B8 or G8B8
+  surface; a transform program past slot 135 or a constant past 191; more
+  than 65536 inline words in one draw; INLINE_ARRAY with no array enabled.
+- The combiners: a pixel without a final combiner.
+- The fixed vertex path: skinning, lighting, texture coordinate
+  generation, texture matrices, fog and point parameters.
+- The vertex program has no run-time SPIR-V translator yet. The pair
+  (`src/isel/nv2aspv.lisp`) covers MOV, ADD, MIN, MAX (MAC) and MOV, RCP,
+  RSQ (ILU) with SPIR-V tiles; it names the other 13 operations.
