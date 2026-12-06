@@ -79,6 +79,12 @@
   patch (stop 2) (nop) (nop) (nop)
   new (stop 3) (nop) (nop) (nop))
 
+;; a hundred stores into the data at 0x1000 (page 1), the code in page 0: the write filter
+;; (defmem spu) tells the table of none of them, then stop 6
+(defprogram *datastores* 0
+  (il 3 100) (ila 1 #x1000) (il 2 7)
+  dloop (stqd 2 0 1) (ai 1 1 16) (ai 3 3 -1) (brnz 3 dloop) (stop 6))
+
 ;; a loop whose block rewrites itself on its first lap (its first word
 ;; becomes ai 4 4 16): r4 ends at 1 + 16 + 16 = 33, then stop 5
 (defprogram *self* 0
@@ -240,6 +246,11 @@
   (isa.spu::spu-write-in-mbox (aref *rec* 0) #xCAFE)
   (host-write-string "  resumed:") (compare 0 (isa.spu:spu-run (aref *ref* 0) 1000)
                                            (spu-rec-run (aref *rec* 0) 0 1000))
+  (let ((told (lcode-told)) (epochs (lcode-bumps)))
+    (host-write-string "data stores:") (fresh 0) (program 0 *datastores*) (run-both 0 0 2000)
+    (host-write-string "  stop ") (host-write-hex (isa.spu:spu-stop-code (aref *rec* 0)) 4)
+    (host-write-string ", writes told ") (host-write-udec (- (lcode-told) told))
+    (host-write-string ", new epochs ") (host-write-udec (- (lcode-bumps) epochs)) (host-newline))
   (host-write-string "store into the next block:") (fresh 0) (program 0 *smc*) (run-both 0 0 100)
   (host-write-string "  stop ") (host-write-hex (isa.spu:spu-stop-code (aref *rec* 0)) 4) (host-newline)
   ;; no check: the table hears of the store through the hook alone

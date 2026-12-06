@@ -128,7 +128,7 @@ and recompiled against or interpreted: differs
 ai recompiled against sfi interpreted: differs
 il recompiled against ilh interpreted: differs
 brz recompiled against brnz interpreted: differs
-store at 00800, no code there: 16 bytes stored, hook heard 1 (00800, 16), ran 2, pc 00108, next run
+store at 00800, no code there: 16 bytes stored, hook heard 0 (00000, 0), ran 2, pc 00108, next run
 store at 00800, code there: 16 bytes stored, hook heard 1 (00800, 16), ran 1, pc 00104, next not run
 store at 00C40, code there: 16 bytes stored, hook heard 1 (00C40, 16), ran 1, pc 00104, next not run
 shufb, the bytes of ra in order: same

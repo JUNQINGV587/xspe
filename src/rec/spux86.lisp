@@ -107,7 +107,9 @@
 (defparameter *spu-rec-pre-word* 0 "the word the call's entry was given")
 (defparameter *spu-rec-pre-index* 0 "the instruction whose entry the call was")
 
-(define-state-mirror spu-mirror-copy spu-mirror-same isa.spu:spu)
+(define-state-mirror spu-mirror-copy spu-mirror-same isa.spu:spu
+  ;; the write filter's pages (defmem spu): the run loop's, which an interpreter alone keeps none of
+  :unchecked (code-pages written-pages wanted-pages))
 
 (defmacro spu-step-body (fn)
   "one SPU instruction (its function FN) as spu-step runs it, the decoding
@@ -291,6 +293,9 @@
       (let* ((pc (isa.spu:spu-pc cpu))
              (slot (spu-rec-lookup inst ls pc))
              (len (aref *lcode-len* slot)))
+        ;; the stores' write filter reads the instance's code pages from the state (defmem spu): a
+        ;; copy of the table's, made after every lookup, which is where they grow
+        (setf (isa.spu:spu-code-pages cpu) (aref *lcode-pages* inst))
         (if (<= len (- limit ran))
             (progn
               (when (= *spu-rec-lockstep* 1) (spu-mirror-copy *spu-rec-ref* cpu))
@@ -324,6 +329,9 @@
                             (/= (isa.spu:spu-pc cpu) (logand (+ p0 +lcode-insn-bytes+) +lcode-addr-mask+)))
                     (return))))
               (host-lcode-leave-set 0)))))
+    ;; the pages the stores wrote go back to the table's (place.lisp prices them)
+    (setf (aref *lcode-touched* inst) (logior (aref *lcode-touched* inst) (isa.spu:spu-written-pages cpu))
+          (isa.spu:spu-written-pages cpu) 0)
     (host-lcode-arm +lcode-none+)
     ran))
 

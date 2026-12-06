@@ -1,5 +1,9 @@
 ran 4 status 2
-store, load: 02000+16
+store into a data page, load:
+  written pages 0000000000000004, wanted 0000000000000000
+ran 3 status 2
+store into a code page: 02000+16
+  written pages 0000000000000004, wanted 0000000000000004
 ran 15 status 2
 get, put: 01000+32
 ran 11 status 2

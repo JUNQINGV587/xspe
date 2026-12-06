@@ -244,7 +244,7 @@
                                                    (aref (,slot cpu) (logand (+ ,a ,i) ,mask)))
                                               ,shift))))))))
 
-(defmacro smem-write (slot bits n ea value &optional (order :le) hook &environment env)
+(defmacro smem-write (slot bits n ea value &optional (order :le) hook wanted &environment env)
   (let ((mask (1- (ash 1 bits)))
         (k (floor n 8))
         (be (eq (mem-order-key order env) :be))
@@ -253,20 +253,21 @@
     (if (= k 1)
         `(let ((,a ,ea))
            (setf (aref (,slot cpu) (logand ,a ,mask)) (ldb (byte 8 0) ,value))
-           ,@(when hook `((,hook cpu ,a 1)))
+           ,@(when hook (if wanted `((unless (= (reg ,wanted) 0) (,hook cpu ,a 1))) `((,hook cpu ,a 1))))
            nil)
         `(let ((,a ,ea) (,v (ldb (byte ,n 0) ,value)))
            (declare (type (unsigned-byte ,n) ,v))
            ,@(loop for i below k
                    for shift = (* 8 (if be (- k 1 i) i))
                    collect `(setf (aref (,slot cpu) (logand (+ ,a ,i) ,mask)) (ldb (byte 8 ,shift) ,v)))
-           ,@(when hook `((,hook cpu ,a ,k)))
+           ,@(when hook (if wanted `((unless (= (reg ,wanted) 0) (,hook cpu ,a ,k))) `((,hook cpu ,a ,k))))
            nil))))
 
 ;;; ---- the ISA's memory ---------------------------------------------------------------
 ;;;
 ;;;   (defmem mips :order :le :addr-width 32 [:bus mips-bus] [:space bits] [:slot acc]
-;;;                [:instances n] [:write-hook fn])
+;;;                [:instances n] [:write-hook fn]
+;;;                [:write-filter (:pages file :written file :wanted file :page-shift s [:aligned t])])
 ;;;   (mem n a) (set-mem n a v)   an access in the ISA's order at (ea a)
 ;;;   (ea x)                      (wrap addr-width x): the effective address
 ;;;   (mem-order)                 the ISA's order, :be or :le
@@ -282,6 +283,15 @@
 ;;; write hook (<state>-mem-wrote cpu addr nbytes) that a recompiler may
 ;;; redefine to invalidate code pages, and optional :instances N declares
 ;;; per-instance local code memory (N instances of 2^BITS bytes).
+;;; :write-filter, on a space held in the state, says which writes the hook
+;;; hears of, in three of the state's one-register files (DEFREGS): each
+;;; store first marks the pages (2^S bytes each) it writes in :written and
+;;; sets :wanted to the pages of those that :pages holds (the recompiler's
+;;; code pages, which it keeps there), and the hook is called only when
+;;; :wanted is not 0 (:aligned: no store crosses a page, so its first byte's
+;;; page is all it writes). The marks are written as the store's own state writes,
+;;; so a recompiler plans them as it plans the instruction, and calls the
+;;; hook after the instruction only when :wanted says so (space.lisp).
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defvar *mems* (make-hash-table :test 'eq) "state type -> its memory plist")
@@ -301,7 +311,7 @@
     (let ((b (getf m :bus)))
       (if (consp b) (static-value b env) b))))
 
-(defmacro defmem (state &key (order :be) (addr-width 32) bus space slot instances write-hook host-map)
+(defmacro defmem (state &key (order :be) (addr-width 32) bus space slot instances write-hook write-filter host-map)
   "declare the memory of the ISA of state type STATE: its byte ORDER (a
    keyword or a model form), ADDR-WIDTH, and optionally a machine's BUS,
    or a secondary SPACE of 2^BITS bytes (global wide space, or per-state
@@ -316,7 +326,7 @@
        (eval-when (:compile-toplevel :load-toplevel :execute)
          (setf (gethash ',state *mems*)
                (list :order ',order :addr-width ,addr-width :bus ',bus :space ,space :slot ',slot
-                     :instances ,instances :write-hook ',hook
+                     :instances ,instances :write-hook ',hook :write-filter ',write-filter
                      ;; a machine's DEFMEM-HOST-MAP may come first
                      :host-map (or ',host-map (getf (gethash ',state *mems*) :host-map)))))
        ,@(when hook
@@ -421,6 +431,23 @@
 (defmacro set-mem (n a v &environment env)
   (let* ((m (env-mem env `(set-mem ,n))) (bus (mem-bus m env)))
     (cond (bus `(,(bus-fn bus "WRITE" n) (wrap ,(max 32 (getf m :addr-width)) ,a) (wrap ,n ,v)))
+          ((and (getf m :space) (getf m :slot) (getf m :write-filter))
+           (let* ((f (getf m :write-filter)) (bits (getf m :space)) (sh (getf f :page-shift))
+                  (k (floor n 8)) (ad (gensym "A")) (pg (gensym "PAGES")))
+             (unless (and (integerp sh) (< 0 sh bits) (<= (- bits sh) 6)
+                          (getf f :pages) (getf f :written) (getf f :wanted))
+               (error "DEFMEM ~S: :write-filter ~S needs :pages, :written, :wanted and a :page-shift that ~
+                       makes at most 64 pages of the space's ~D bits" (isa-in-scope env '(set-mem)) f bits))
+             ;; a page's bit as a 64-bit shift by a count masked to 6 bits, as the host's shift is
+             `(let* ((,ad (ldb (byte ,bits 0) ,a))
+                     (,pg ,(if (getf f :aligned)
+                               `(wrap 64 (ash 1 (logand (ash ,ad ,(- sh)) 63)))
+                               `(logior (wrap 64 (ash 1 (logand (ash ,ad ,(- sh)) 63)))
+                                        (wrap 64 (ash 1 (logand (ash (ldb (byte ,bits 0) (+ ,ad ,(- k 1))) ,(- sh)) 63)))))))
+                (set-reg ,(getf f :written) (logior (reg ,(getf f :written)) ,pg))
+                (set-reg ,(getf f :wanted) (logand (reg ,(getf f :pages)) ,pg))
+                (smem-write ,(getf m :slot) ,bits ,n ,ad ,v ,(mem-order-key (getf m :order) env)
+                            ,(getf m :write-hook) ,(getf f :wanted)))))
           ((and (getf m :space) (getf m :slot))
            `(smem-write ,(getf m :slot) ,(getf m :space) ,n (ldb (byte ,(getf m :space) 0) ,a) ,v
                         ,(mem-order-key (getf m :order) env) ,(getf m :write-hook)))

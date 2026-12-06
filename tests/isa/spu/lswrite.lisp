@@ -1,7 +1,9 @@
 ;; The LS write hook (spu-mem-wrote, defmem spu): every write into the
 ;; local store from the SPU's side says its range once, as a recompiler
 ;; that keeps blocks of LS code needs (src/rec/lcode.lisp); loads, puts and
-;; the channel writes that only set parameters say nothing.
+;; the channel writes that only set parameters say nothing. A store says it
+;; only into a page its write filter has as code (code-pages), and marks the
+;; pages it writes (written-pages) either way.
 
 (in-package :isa.spu)
 
@@ -25,9 +27,17 @@
 
 (dotimes (i 64) (mem-write 32 (+ #x10000 (* 4 i)) (* #x01010101 (1+ i))))
 
-(run-quiet '((ila 1 #x2000) (stqd 1 0 1)        ; a store: 16 bytes at 0x2000
-             (lqd 2 0 1) (stop 0)))
-(show-written "store, load")
+(let ((cpu (make-spu)))
+  (run-quiet '((ila 1 #x2000) (stqd 1 0 1)      ; a store: 16 bytes at 0x2000, page 2, no code there
+               (lqd 2 0 1) (stop 0))
+             cpu)
+  (show-written "store into a data page, load")
+  (format t "  written pages ~16,'0X, wanted ~16,'0X~%" (spu-written-pages cpu) (spu-wanted-pages cpu)))
+(let ((cpu (make-spu)))
+  (setf (spu-code-pages cpu) #x4)                ; page 2 holds code
+  (run-quiet '((ila 1 #x2000) (stqd 1 0 1) (stop 0)) cpu)
+  (show-written "store into a code page")
+  (format t "  written pages ~16,'0X, wanted ~16,'0X~%" (spu-written-pages cpu) (spu-wanted-pages cpu)))
 
 (run-quiet '((ila 1 #x1000) (wrch 16 1) (il 2 0) (wrch 17 2) (ilhu 3 1) (wrch 18 3)
              (il 4 32) (wrch 19 4) (il 5 3) (wrch 20 5)

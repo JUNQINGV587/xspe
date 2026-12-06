@@ -89,6 +89,7 @@
 (defconstant +lcode-count-ran+ 7 "guest instructions run by blocks")
 (defconstant +lcode-count-ran-native+ 8 "of those, natively")
 (defconstant +lcode-count-linked+ 10 "runs that went on through a link past their first block (after block.lisp's 9)")
+(defconstant +lcode-count-told+ 11 "writes of a run's own stores and DMA told to the table")
 
 (defun lcode-found () (host-rec-count +lcode-count-found+))
 (defun lcode-bumps () (host-rec-count +lcode-count-bumps+))
@@ -97,6 +98,7 @@
 (defun lcode-ran () (host-rec-count +lcode-count-ran+))
 (defun lcode-ran-native () (host-rec-count +lcode-count-ran-native+))
 (defun lcode-linked () (host-rec-count +lcode-count-linked+))
+(defun lcode-told () (host-rec-count +lcode-count-told+))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defvar *lcode-mem-type* nil "the type of the build's local code memory (define-local-code's :mem-type)"))
@@ -261,6 +263,7 @@
           t then (the ISA's write hook: a native store's block leaves on t)"
          (declare (type u32 addr nbytes))
          (let ((inst (host-lcode-unit)))
+           (unless (= inst +lcode-none+) (host-rec-count-add +lcode-count-told+ 1))
            (if (and (/= inst +lcode-none+) (lcode-wrote inst addr nbytes))
                (progn (host-lcode-leave-set 1) t)
                nil)))

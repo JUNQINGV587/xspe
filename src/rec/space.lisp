@@ -27,7 +27,12 @@
 ;;;;
 ;;;; and the entry the call goes to (rec_space_wrote). The call is the
 ;;;; fallback's sequence: the aliases written are stored first and reloaded
-;;;; after, membase and context saved around it.
+;;;; after, membase and context saved around it. A space whose DEFMEM has a
+;;;; :write-filter has the store's own plan mark the pages it wrote and set
+;;;; its :wanted register (core/mem.lisp): the call is then made only when
+;;;; that register, in the state once the instruction's writes are, is not
+;;;; 0; the aliases are stored on both paths, so the block goes on with the
+;;;; same registers whichever was taken.
 
 (in-package :rec)
 
@@ -55,6 +60,14 @@
          (c (find-control state))
          (prefix (concatenate 'string (symbol-name state) "-"))
          (slot (and acc (intern (subseq (symbol-name acc) (length prefix)) (symbol-package state))))
+         (filter (getf m :write-filter))
+         (wanted (and filter
+                      (let ((f (find (getf filter :wanted) (gethash state core::*regs*)
+                                     :key #'core::rf-name :test #'core::same-name-p)))
+                        (unless f
+                          (error "define-rec-space: ~S's :write-filter names ~S, no register file of it (DEFREGS)"
+                                 state (getf filter :wanted)))
+                        (intern (subseq (symbol-name (core::rf-slot f)) (length prefix)) (symbol-package state)))))
          (pc-bits (or (getf c :storage) (getf c :addr-width)))
          (next `(wrap ,(getf c :addr-width) (+ *rec-insn-pc* ,(getf c :insn-bytes)))))
     (unless (and (getf m :space) acc hook)
@@ -81,6 +94,12 @@
            (when (= *rec-store-pending* 1)
              (setq *rec-store-pending* 0)
              (rec-flush-dirty)
+             (let ((skip 0))
+               ,@(when wanted
+                   ;; the filter's register 0: no page the hook hears of was written
+                   `((rec-x86-ctx-imm (x86-form-index 'cmp.r/m64.imm8) (slot-offset ,state ,wanted) 0)
+                     (rec-x86 (x86-form-index 'je.rel32) 0 0 0 0)
+                     (setq skip *rec-pos*)))
              ;; SysV: membase and context are caller-saved; two pushes keep rsp aligned
              (rec-x86 (x86-form-index 'push.r64) 0 (rec-reg :membase) 0 0)
              (rec-x86 (x86-form-index 'push.r64) 0 (rec-reg :context) 0 0)
@@ -100,5 +119,8 @@
                (rec-emit-jmp *rec-exit*)
                (setf (aref *rec-code* patch) (- *rec-pos* (+ patch 1))))
              ;; the hook may have written any guest register
-             (rec-load-hot))
+             (rec-load-hot)
+             (unless (= skip 0)
+               (let ((d (- *rec-pos* skip)))
+                 (dotimes (k 4) (setf (aref *rec-code* (+ (- skip 4) k)) (ldb (byte 8 (* 8 k)) d)))))))
            nil)))))

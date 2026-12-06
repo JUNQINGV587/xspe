@@ -12,7 +12,7 @@
     #:spu-mfc-tag-mask #:spu-mfc-tag-update #:spu-mfc-tag-req #:spu-mfc-tag-busy
     #:spu-mfc-stall-stat #:spu-mfc-atomic-stat #:spu-mfc-atomic-count #:spu-mfc-error #:mfc-error-say #:spu-mfc-qcmd
     #:spu-mfc-qtag #:spu-mfc-qsize #:spu-mfc-qlsa #:spu-mfc-qea #:spu-mfc-qcount #:spu-llr-ea
-    #:spu-llr-valid #:spu-llr-data #:spu-execute #:spu-decode #:spu-step #:spu-start #:spu-run
+    #:spu-llr-valid #:spu-llr-data #:spu-code-pages #:spu-written-pages #:spu-wanted-pages #:spu-execute #:spu-decode #:spu-step #:spu-start #:spu-run
     #:spu-assemble #:spu-load-program #:spu-load-words #:spu-ls-load #:spu-ls-store
     ;; what a system running SPUs looks at (the PS3's HLE, src/sys/ps3/lv2/spu.lisp)
     #:+spu-running+ #:+spu-stopped+ #:+spu-halted+ #:+spu-waiting+ #:+spu-invalid+ #:+spu-event-lr+

@@ -91,14 +91,25 @@
   (llr-ea 0 :type (unsigned-byte 32))
   (llr-valid 0 :type (unsigned-byte 1))
   (llr-data (make-array 128 :element-type '(unsigned-byte 8) :initial-element 0)
-   :type (simple-array (unsigned-byte 8) (128))))
+   :type (simple-array (unsigned-byte 8) (128)))
+  ;; the local store's write filter (defmem spu below): the recompiler's code
+  ;; pages of the instance this SPU runs, which its run loop copies here from
+  ;; its table (rec/lcode.lisp) so that a store reads them from the state it
+  ;; already has; the pages the stores wrote, which the run loop gives back
+  ;; to the table; and the pages of the last store that hit code
+  (code-pages 0 :type (unsigned-byte 64))
+  (written-pages 0 :type (unsigned-byte 64))
+  (wanted-pages 0 :type (unsigned-byte 64)))
 
 ;;; ---- registers and accessors used by semantics bodies (CPU is the spu) ---------
 
 (defregs spu
   (gpr :count 128 :width 128 :role :gpr)
   (fpscr :width 128)
-  (srr0 :width 32))
+  (srr0 :width 32)
+  (code-pages :width 64)
+  (written-pages :width 64)
+  (wanted-pages :width 64))
 
 ;; register n as a v128: deprecated, (reg gpr n) inside an instruction
 (defmacro gpr (n) `(aref (spu-gpr cpu) ,n))
@@ -154,7 +165,10 @@
 ;;; memory (topic 8): the 256 KiB local store is a per-SPU wrapping secondary
 ;;; space, big-endian, 18-bit addresses. :instances is how many SPUs a machine
 ;;; may run at once: the HLE pool's 8 slots (a game gets 6 on the console)
-(defmem spu :order :be :addr-width 18 :space 18 :slot spu-ls :instances 8)
+(defmem spu :order :be :addr-width 18 :space 18 :slot spu-ls :instances 8
+  ;; 64 pages of 4 KiB, the recompiler's code pages (rec/lcode.lisp); every store is a quadword at a
+  ;; 16-byte boundary, so none crosses a page
+  :write-filter (:pages code-pages :written written-pages :wanted wanted-pages :page-shift 12 :aligned t))
 
 ;;; exceptions (topic 3): an invalid instruction halts the SPU with the
 ;;; invalid flag; the status is +spu-running+ alone while one runs (exec.lisp)

@@ -56,7 +56,9 @@
 ;; sets every slot of DST to SRC's, and (same a b) -> t when every slot
 ;; agrees, else nil after saying the first that does not (its name, the
 ;; element, both values). What a lockstep check of a recompiler compares
-;; with the interpreter: every slot, not a list kept by hand.
+;; with the interpreter: every slot, not a list kept by hand, but those
+;; :unchecked names, which copy copies and same skips: the recompiler's own
+;; bookkeeping kept in the state, which the interpreter alone does not keep.
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun struct-slot-specs (type)
     "((name type) ...) of TYPE's slots, in order"
@@ -70,7 +72,7 @@
           ((and (symbolp ty) (string= (symbol-name ty) "BIT")) 1)
           (t nil))))
 
-(defmacro define-state-mirror (copy same type)
+(defmacro define-state-mirror (copy same type &key unchecked)
   (let ((specs (struct-slot-specs type))
         (conc (concatenate 'string (symbol-name type) "-"))
         (copies nil) (checks nil))
@@ -83,7 +85,9 @@
       (dolist (s specs)
         (destructuring-bind (name ty) s
           (let ((a (acc name)))
-            (cond ((int-type-bits ty)
+            (cond ((and (int-type-bits ty) (member name unchecked :test #'string= :key #'symbol-name))
+                   (push `(setf (,a dst) (,a src)) copies))
+                  ((int-type-bits ty)
                    (let ((bits (int-type-bits ty)))
                      (push `(setf (,a dst) (,a src)) copies)
                      (push `(unless (= (,a x) (,a y))

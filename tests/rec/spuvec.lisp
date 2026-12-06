@@ -259,7 +259,11 @@
   (init *b* 9)
   (setf (aref (spu-gpr *a*) 6) (ash (logior addr 5) 96)
         (aref (spu-gpr *b*) 6) (ash (logior addr 5) 96))
-  (let ((left (>= addr code-from)))
+  ;; the write filter's code pages (defmem spu): those from CODE-FROM's on; the hook hears a store
+  ;; into one of them, and no other
+  (let ((pages (if (< code-from #x40000) (wrap 64 (ash #xFFFFFFFFFFFFFFFF (ash code-from -12))) 0)))
+    (setf (spu-code-pages *a*) pages (spu-code-pages *b*) pages))
+  (let ((left (>= addr code-from)) (hears (logbitp (ash addr -12) (spu-code-pages *b*))))
     ;; the interpreter: the store, and the next instruction unless the hook said code was written
     (spu-step *a*)
     (unless left (spu-step *a*))
@@ -274,7 +278,8 @@
       (host-write-string ", pc ") (host-write-hex (spu-pc *b*) 5)
       (host-write-string (if (= (aref (spu-gpr *b*) 7) r7) ", next not run" ", next run"))
       (host-newline)
-      (unless (and stored (= *heard* 1) (= *heard-addr* addr) (= *heard-bytes* 16)
+      (unless (and stored (= *heard* (if hears 1 0)) (= *heard-addr* (if hears addr 0))
+                   (= *heard-bytes* (if hears 16 0))
                    (= ran (if left 1 2)) (= (spu-pc *b*) (+ +org+ (* 4 ran)))
                    (if left (= (aref (spu-gpr *b*) 7) r7) (/= (aref (spu-gpr *b*) 7) r7)))
         (setq *fails* (+ *fails* 1))))))

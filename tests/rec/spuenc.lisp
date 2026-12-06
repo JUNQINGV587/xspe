@@ -11,8 +11,10 @@
 (defvar *moves* '(isa.x86::mov.r64.r/m64 isa.x86::mov.r/m64.r64 isa.x86::mov.r64.imm64
                   isa.x86::mov.r32.r/m32 isa.x86::mov.r/m32.r32 isa.x86::mov.r/m32.imm32 isa.x86::mov.r32.imm32
                   isa.x86::movdqu.xmm.xmm/m128 isa.x86::movdqu.xmm/m128.xmm isa.x86::movdqa.xmm.xmm/m128))
-;; after a store into the space: the write hook's call and the block left on a true result
-(defvar *hook-call* '(isa.x86::push.r64 isa.x86::pop.r64 isa.x86::call.r/m64 isa.x86::test.r/m8.r8 isa.x86::je.rel8
+;; after a store into the space: the write filter's test (defmem spu: no call when its register is
+;; 0), the write hook's call and the block left on a true result
+(defvar *hook-call* '(isa.x86::cmp.r/m64.imm8 isa.x86::je.rel32
+                      isa.x86::push.r64 isa.x86::pop.r64 isa.x86::call.r/m64 isa.x86::test.r/m8.r8 isa.x86::je.rel8
                       isa.x86::jmp.rel32))
 (defvar *fails* 0)
 
@@ -115,8 +117,9 @@
           (and at (let ((target (+ at (isa.x86::x86-read *rec-code* (- at 4) 4))))
                     (and (>= target base) (< target *rec-pos*) (= (mod (- target base) 16) 0))))))
 
-;; the store written for the test: the address computed, the store through
-;; the space, then the write hook's call and the block left on a true result
+;; the store written for the test: the address computed, the filter's pages marked, the store through
+;; the space, then the write hook's call, skipped when the filter wants none, and the block left on a
+;; true result
 (let ((end (emit-one (isa-encode 'spu 'isa.spu::stqd :rt 5 :ra 6 :i10 0))))
   (show "store rt 5 at ra 6" (decoded 0 end)))
 
