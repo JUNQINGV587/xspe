@@ -44,8 +44,11 @@
 ;;;;   * CAR: a PLL's BASE register (80h ... E8h, 5A4h, 5E8h) reads LOCK (27) while its
 ;;;;     ENABLE (30) is set; CLK_ENB_x_SET / _CLR and RST_DEV_x_SET / _CLR
 ;;;;     set and clear bits of CLK_OUT_ENB_x and RST_DEVICES_x, and read as
-;;;;     them (Horizon's pcv sets a clock and reads the SET register back:
-;;;;     seen in its accesses; the TRM not read, *(unverified)*); PLLU_BASE
+;;;;     them (Horizon's pcv sets a clock, reads the SET register back and
+;;;;     asks for fatal when it reads 0: seen in its accesses). What the
+;;;;     T210 TRM says they read is *(unverified)*: the TRM was not read
+;;;;     (the reason: it is behind NVIDIA's developer login), and Linux,
+;;;;     Atmosphère and Hekate only write them; PLLU_BASE
 ;;;;     (C0h) and UTMIP_PLL_CFG0 (480h) start as the boot ROM's USB leaves
 ;;;;     them (SOC-RESET);
 ;;;;   * APB_MISC: GP_HIDREV (804h) gives the chip, 21h, major revision 1
