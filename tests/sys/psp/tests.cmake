@@ -28,7 +28,6 @@ set(psp_auto_xfail
     delayslot/branch                # a jump in a jump's delay slot
     fpu/denormal                    # SQRT.S and CEIL.W.S of a denormal
     icache/icache                   # lines past the console's output
-    jump/unaligned                  # a jump to an address that is not a word's
     lsu/cacheop                     # the cache operations
     lsu/lsu                         # lines past the console's output
     vfpu/fcr31                      # VMUL of denormals

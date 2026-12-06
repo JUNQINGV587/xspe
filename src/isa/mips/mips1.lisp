@@ -416,7 +416,8 @@
   (branch-to (j-target target)))
 
 ;; JR: "temp <- GPR[rs]; PC <- temp" (an address with its low two bits set
-;; raises an address error at the fetch, exec.lisp)
+;; raises an address error at the fetch, exec.lisp; the Allegrex drops them,
+;; model/allegrex.lisp :jr-align)
 (defmips jr (:asm "jr" rs) (:doc "Jump Register")
   (branch-to (jump-target (reg gpr rs))))
 

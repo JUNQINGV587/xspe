@@ -142,6 +142,8 @@
     (alx-run cpu 'ctc1 :rt 1 :rd 0) (alx-run cpu 'cfc1 :rt 6 :rd 0) (alx-want "ctc1 FCR0: no change" (r 6) #x3351)
     (alx-run cpu 'cfc1 :rt 6 :rd 26) (alx-want "cfc1 FCR26: 0" (r 6) 0)
     (alx-run cpu 'cfc1 :rt 6 :rd 30) (alx-want "cfc1 FCR30: refused" (mips-why cpu) +alx-why-fcr+)
+    (setr 1 #x08800103)
+    (alx-run cpu 'jr :rs 1) (alx-want "jr 08800103h: the low two bits dropped" (mips-nnpc cpu) #x08800100)
     ;; ---- refused
     (alx-run cpu 'mfc0 :rt 6 :rd 12) (alx-want "mfc0: the kernel's, refused" (mips-why cpu) +alx-why-cop0+)
     (alx-want "mfc0: pending as unsupported" (mips-exc cpu) +exc-unsupported+)

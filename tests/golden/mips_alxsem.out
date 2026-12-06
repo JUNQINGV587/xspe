@@ -77,6 +77,7 @@ ctc1 FFFFFFFFh: the writable bits                181FFFF
 ctc1 FCR0: no change                             3351
 cfc1 FCR26: 0                                    0
 cfc1 FCR30: refused                              66
+jr 08800103h: the low two bits dropped           8800100
 mfc0: the kernel's, refused                      65
 mfc0: pending as unsupported                     12
 dbreak: refused                                  64
