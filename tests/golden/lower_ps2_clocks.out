@@ -3,5 +3,7 @@ ok timer 0 read twice, an instruction apart: one BUSCLK count on
 ok Count read twice, an instruction apart: two cycles on
 ok counter 0, every mode, processor cycles: the loop's cycles
 ok counter 1, no mode: nothing
+ok timer 1 at a 256th of BUSCLK, MODE written 1000 times: the ticks Count saw go by, within one
+ok and that is past the first 10
 ok nothing todo or unknown
-instructions 328 cycles 656
+instructions 4338 cycles 8676

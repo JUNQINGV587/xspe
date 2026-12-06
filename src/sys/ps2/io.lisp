@@ -26,8 +26,10 @@
 ;;;; interrupts (EQUF) and with ZRET clears the count; the overflow past
 ;;;; #xFFFF with OVFE interrupts (OVFF); writing 1 to EQUF/OVFF clears
 ;;;; them. The count is computed from the cycle it was last set at, so a
-;;;; timer costs nothing between its events. Gates (GATE/GATS/GATM) are not
-;;;; modelled.
+;;;; timer costs nothing between its events; its ticks fall on the EE clock's
+;;;; multiples of its rate, whatever the cycle a write came at (PCSX2's
+;;;; Counters.cpp keeps that phase, rcntWmode's startCycle), so a write
+;;;; drops no part of a tick. Gates (GATE/GATS/GATM) are not modelled.
 ;;;;
 ;;;; The EE's clock in the middle of a run of instructions is EE-NOW: the
 ;;;; run's start (*EE-CYCLES*) and +EE-CPI+ cycles for each instruction
@@ -131,10 +133,12 @@
   (case (logand (aref *tm-mode* n) 3) (0 2) (1 32) (2 512) (t *hsync-cycles*)))
 
 (defun tm-count (n)
-  "timer N's count now (unwrapped: past #xFFFF until its event is handled)"
+  "timer N's count now (unwrapped: past #xFFFF until its event is handled): its ticks since it was set, each at a
+   multiple of its rate on the EE's clock"
   (declare (type (unsigned-byte 8) n))
   (if (logbitp 7 (aref *tm-mode* n))
-      (+ (aref *tm-base-count* n) (floor (- (ee-now) (aref *tm-base-cycle* n)) (tm-div n)))
+      (let ((div (tm-div n)))
+        (+ (aref *tm-base-count* n) (- (floor (ee-now) div) (floor (aref *tm-base-cycle* n) div))))
       (aref *tm-base-count* n)))
 
 (defun tm-rebase (n count)
@@ -148,11 +152,13 @@
   (let ((mode (aref *tm-mode* n)) (best #xFFFFFFFFFFFFFFFF))
     (declare (type (unsigned-byte 64) best))
     (when (logbitp 7 mode)
-      (let ((c (tm-count n)) (div (tm-div n)) (base (aref *tm-base-count* n)) (bc (aref *tm-base-cycle* n)))
+      ;; the tick that brings the count to K is the (K - base)th multiple of the rate past the one before BC
+      (let* ((c (tm-count n)) (div (tm-div n)) (base (aref *tm-base-count* n))
+             (tick0 (floor (aref *tm-base-cycle* n) div)))
         (when (and (logbitp 8 mode) (< c (aref *tm-comp* n)))
-          (setq best (min best (+ bc (* div (- (aref *tm-comp* n) base))))))
+          (setq best (min best (* div (+ tick0 (- (aref *tm-comp* n) base))))))
         (when (logbitp 9 mode)
-          (setq best (min best (+ bc (* div (- #x10000 base))))))))
+          (setq best (min best (* div (+ tick0 (- #x10000 base))))))))
     best))
 
 (defun timers-update ()
