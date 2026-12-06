@@ -261,12 +261,21 @@ they belong to.
 
 ### Host: Metal (src/isa/mtl)
 
-- **[MTLSDK]** Apple Inc. *Metal.framework SDK Headers*, macOS SDK `27.2`
-  (build `26B118`), `System/Library/Frameworks/Metal.framework/Headers/`:
-  enums, bitmasks, value structs, descriptor classes, and protocol selectors
-  extracted by `tools/mtlgen/mtlgen.c` into
-  `src/isa/mtl/gen/{enums,types,structs,cmds}.lisp`, and probed at configure
-  time by `cmake/mtldevice.m` (`cmake/mtllimits.cmake`).
+- **[MTLSDK]** Apple Inc. *Metal.framework and QuartzCore.framework SDK
+  Headers*, macOS SDK `27.2` (build `26B118`),
+  `System/Library/Frameworks/Metal.framework/Headers/` and
+  `QuartzCore.framework/Headers/`: enums, bitmasks, value structs,
+  descriptor classes, and protocol selectors extracted by
+  `tools/mtlgen/mtlgen.c` into
+  `src/isa/mtl/gen/{enums,types,structs,cmds}.lisp`, probed at configure
+  time by `cmake/mtldevice.m` (`cmake/mtllimits.cmake`), and implemented by
+  `tools/ctil/resolute/metal/` (`MTLDevice.h`, `MTLLibrary.h`,
+  `MTLResource.h`, `MTLCommandBuffer.h`, `MTLResidencySet.h`,
+  `MTLBinaryArchive.h`, `MTLCaptureManager.h`, `MTL4CommandQueue.h`,
+  `MTL4CommandAllocator.h`, `MTL4CommandBuffer.h`, `MTL4CommandEncoder.h`,
+  `MTL4ArgumentTable.h`, `MTL4ComputeCommandEncoder.h`,
+  `MTL4RenderCommandEncoder.h`, `MTL4RenderPass.h`,
+  `MTL4CommitFeedback.h`, `QuartzCore/CAMetalLayer.h`).
 - **[MTLFST]** Apple Inc. *Metal Feature Set Tables*, 23 October 2026
   (`Metal-Feature-Set-Tables.pdf` from
   https://developer.apple.com/metal/Metal-Feature-Set-Tables.pdf, PDF
@@ -277,6 +286,34 @@ they belong to.
   `src/isa/mtl/gen/formats.lisp`, `src/isa/mtl/model/apple*.lisp`).
   Footnote 1: `Apple7` is the Metal 4 baseline. Pages 11-15: no
   `Depth24Unorm_Stencil8` on Apple GPUs.
+- **[MTLVAL]** Apple Inc. `MetalValidation(1)` manual page, Darwin (dated
+  `05/03/20`, shipped with macOS `27.2.1` build `26B131` and macOS SDK
+  `27.2` build `26B118`, `man MetalValidation`). API validation
+  (`MTL_DEBUG_LAYER*`: `ERROR_MODE`, `WARNING_MODE`,
+  `VALIDATE_LOAD_ACTIONS`, `VALIDATE_STORE_ACTIONS`,
+  `VALIDATE_UNRETAINED_RESOURCES` bitfield `0x1`/`0x2`/`0x4`) and GPU shader
+  validation (`MTL_SHADER_VALIDATION*`), their failure modes, and the
+  requirement to set every variable before `MTLDevice` creation
+  (`tools/ctil/resolute/metal/metal.m`, `tests/isa/mtl/resolute.cmake`).
+- **[MTLTBDR]** Apple Inc. *Tailor Your Apps for Apple GPUs and Tile-Based
+  Deferred Rendering*
+  (https://developer.apple.com/documentation/metal/tailor_your_apps_for_apple_gpus_and_tile_based_deferred_rendering)
+  and *Understanding the Metal 4 Core API*
+  (https://developer.apple.com/documentation/metal/understanding_the_metal_4_core_api),
+  read 2026-12-04 (online developer documentation, API surfaces
+  cross-checked against `[MTLSDK]` and `[MTLFST]`): `MTLStorageModePrivate`
+  lossless compression, `MTLStorageModeMemoryless` transient depth/MSAA
+  attachments, `MTLStorageModeShared` unified memory, and Metal 4 command
+  allocators, argument tables, and residency sets
+  (`tools/ctil/resolute/metal/{metal.m,present.m}`).
+- **[MTLPROF]** Apple Inc. *Monitoring Your Metal App's Graphics
+  Performance*
+  (https://developer.apple.com/documentation/metal/monitoring_your_metal_app_s_graphics_performance)
+  and Xcode Metal Debugger (`MTLCaptureManager`, macOS SDK `27.2`, read
+  2026-12-04): `MTL_CAPTURE_ENABLED`, `MTLCaptureDescriptor`, and
+  `MTLCaptureDestinationGPUTraceDocument` for programmatic `.gputrace`
+  capture via `KIT_MTL_CAPTURE` (`tools/ctil/resolute/metal/present.m`,
+  `tests/isa/mtl/resolute.cmake`).
 
 ### GPU: AMD GCN (src/isa/gcn)
 
@@ -2898,8 +2935,27 @@ code is never translated or copied. Cite the file and the commit.
   tests/isa/mips/vrenc.lisp (MIPS III big-endian, its FPU, COP0 and the
   TLB instructions).
 
+- **[SDL3MTL]** Simple DirectMedia Layer 3,
+  https://github.com/libsdl-org/SDL, tag `release-3.4.22` (commit
+  `4efb4a0d95e8187a77f2574d197e6843e483c5bf`, 2026-12-01), Zlib
+  (`LICENSE.txt`). Cocoa and UIKit Metal window integration
+  (`src/video/cocoa/SDL_cocoametalview.m`, `SDL_WINDOW_METAL`,
+  `SDL_Metal_CreateView`, `SDL_Metal_GetLayer`, `SDL_Metal_DestroyView`
+  before `SDL_DestroyWindow`, `CAMetalLayer`) used by
+  `tools/ctil/resolute/sdl3/sdl3.c` and `tools/ctil/resolute/metal/present.m`.
+
 ## Measurements
 
+- **[APPLEM5]** Capabilities and Metal 4 object creation probed on an Apple
+  M5 MacBook Air (`applegpu_g17g`, `Apple10`, macOS `27.2.1` build
+  `26B131`, macOS SDK `27.2` build `26B118`, 2026-12-04):
+  `hasUnifiedMemory=true`, `argumentBuffersSupport=Tier2`,
+  `MTLGPUFamilyApple1` through `Apple10` and `Metal4` supported (`Mac2`
+  deprecated in macOS 27.0 in favour of `Apple7`,
+  `isDepth24Stencil8PixelFormatSupported=false`), and `MTLResidencySet`,
+  `MTL4CommandQueue`, `MTL4CommandAllocator`, `MTL4CommandBuffer`, and
+  `MTL4ArgumentTable` creation verified under `MTL_DEBUG_LAYER=1` and
+  `MTL_SHADER_VALIDATION=1` (`tools/ctil/resolute/metal/`).
 - **[GT1030]** Costs and limits measured on, or reported by, the author's
   NVIDIA GT 1030: the gp108 cost model ([UCAS]) and the device limits and
   format support from `vulkaninfo --json` at build time

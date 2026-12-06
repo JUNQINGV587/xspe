@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 cmake_minimum_required(VERSION 3.28)
 project(xspe LANGUAGES C)
+if(APPLE)
+    enable_language(OBJC)
+endif()
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     # ctil evaluates the whole description at build time: build it optimised

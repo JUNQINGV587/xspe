@@ -1,11 +1,11 @@
 /* sdl3.h - the sdl3 resolute: the window the presenter shows frames in, and audio out.
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * No description code calls SDL directly: the vulkan resolute's device
- * layer (tools/ctil/resolute/vulkan/present.c, built with CTIL_HAVE_SDL3)
- * opens the window, takes the instance extensions and the surface from
- * here, and polls the window's events (host-vkp-poll). The description
- * sees the window only as a mode of host-vkp-open.
+ * No description code calls SDL directly: the vulkan or metal resolute's device
+ * layer (tools/ctil/resolute/vulkan/present.c or tools/ctil/resolute/metal/present.m,
+ * built with CTIL_HAVE_SDL3) opens the window, takes the surface or CAMetalLayer
+ * from here, and polls the window's events. The description sees the window only
+ * as a mode of host-vkp-open / host-mtlp-open.
  */
 #ifndef CTIL_SDL3_H
 #define CTIL_SDL3_H
@@ -45,28 +45,32 @@ int CTIL_N(sdl3_pointer)(uint32_t panel, uint32_t *x, uint32_t *y);
  * serve it too. */
 int CTIL_N(sdl3_open_picture)(uint32_t width, uint32_t height);
 int CTIL_N(sdl3_show_picture)(const uint32_t *rgba, uint32_t width, uint32_t height);
-int CTIL_N(sdl3_available)(void);
-int CTIL_N(sdl3_poll)(void);
-void CTIL_N(sdl3_close)(void);
-
-#ifdef VK_VERSION_1_0
 /* 1 when a display can be opened (a window makes sense) */
 int CTIL_N(sdl3_available)(void);
-/* open a window of WIDTH x HEIGHT, or full screen at the screen's resolution (FULLSCREEN 1) -> 0, or -1 */
-int CTIL_N(sdl3_open)(uint32_t width, uint32_t height, uint32_t fullscreen);
 /* the window at WIDTH x HEIGHT, or the largest size of that shape its display's usable area takes */
 void CTIL_N(sdl3_fit)(uint32_t width, uint32_t height);
 /* the window's size in pixels to WIDTH and HEIGHT (left as they are without a window) */
 void CTIL_N(sdl3_pixel_size)(uint32_t *width, uint32_t *height);
 /* the window's title is TEXT from now on; a failure is said */
 void CTIL_N(sdl3_title)(const char *text);
+/* handle the window's events -> 1 once it was asked to close */
+int CTIL_N(sdl3_poll)(void);
+void CTIL_N(sdl3_close)(void);
+
+#if defined(__APPLE__) || defined(CTIL_SDL3_METAL)
+/* open a Metal window of WIDTH x HEIGHT, or full screen (FULLSCREEN 1) -> 0, or -1 */
+int CTIL_N(sdl3_open_metal)(uint32_t width, uint32_t height, uint32_t fullscreen);
+/* the backing CAMetalLayer pointer for the open Metal window, or NULL */
+void *CTIL_N(sdl3_metal_layer)(void);
+#endif
+
+#ifdef VK_VERSION_1_0
+/* open a window of WIDTH x HEIGHT, or full screen at the screen's resolution (FULLSCREEN 1) -> 0, or -1 */
+int CTIL_N(sdl3_open)(uint32_t width, uint32_t height, uint32_t fullscreen);
 /* the instance extensions a surface of the window needs */
 const char *const *CTIL_N(sdl3_instance_extensions)(uint32_t *count);
 /* the window's surface -> 0, or -1 */
 int CTIL_N(sdl3_surface)(VkInstance instance, VkSurfaceKHR *surface);
-/* handle the window's events -> 1 once it was asked to close */
-int CTIL_N(sdl3_poll)(void);
-void CTIL_N(sdl3_close)(void);
 #endif
 
 #endif

@@ -208,6 +208,19 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
                 -P ${present_t}/sdl3.cmake)
     endif()
 endif()
+if(APPLE)
+    find_path(XSPE_SDL3_INCLUDE SDL3/SDL.h)
+    find_library(XSPE_SDL3_LIBRARY SDL3)
+    if(XSPE_SDL3_INCLUDE AND XSPE_SDL3_LIBRARY)
+        get_filename_component(mtl_sdl3_libdir ${XSPE_SDL3_LIBRARY} DIRECTORY)
+        add_test(NAME present_mtl_sdl3
+            COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DPREFIX=${XSPE_PREFIX} -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
+                -DSDLINC=${XSPE_SDL3_INCLUDE} -DSDLLIB=${mtl_sdl3_libdir}
+                -DT=${present_t} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/present_mtl
+                -P ${present_t}/mtl_sdl3.cmake)
+        set_tests_properties(present_mtl_sdl3 PROPERTIES RUN_SERIAL TRUE)
+    endif()
+endif()
 # the Switch's 3D engine through the presenter (src/sys/nx/gpuvk.lisp): two clears, one of some channels, and a
 # draw that is refused (mxgpu.lisp); in ctil --eval against the reference device and model (mxtrace.lisp), and on the
 # real device

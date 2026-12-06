@@ -46,6 +46,11 @@ if(APPLE)
                 "-DINPUT=${XSPE_CORE};${XSPE_MTL};${mtl_dir}/layout.lisp"
                 -DOUT=${CMAKE_CURRENT_BINARY_DIR}/mtllayout -P ${mtl_dir}/layout.cmake)
     endif()
+    add_test(NAME mtl_resolute
+        COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DPREFIX=${XSPE_PREFIX}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DT=${mtl_dir}
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/mtlresolute -P ${mtl_dir}/resolute.cmake)
+    set_tests_properties(mtl_resolute PROPERTIES RUN_SERIAL TRUE)
 endif()
 
 # Build-time limits (XSPE_MTL_LIMITS): load, fold to C constants and mtllimits.h,

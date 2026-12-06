@@ -9,6 +9,10 @@
 #include <vulkan/vulkan.h>
 #endif
 #include <SDL3/SDL.h>
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#include <SDL3/SDL_metal.h>
+#endif
 #ifndef CTIL_SDL3_NO_VULKAN
 #include <SDL3/SDL_vulkan.h>
 #endif
@@ -47,8 +51,59 @@ static void set_icon(void)
 
 int CTIL_N(sdl3_available)(void)
 {
+#if defined(__APPLE__)
+#if TARGET_OS_IPHONE
+	return 1;
+#else
+	/* Cocoa WindowServer is available on local GUI sessions without DISPLAY or
+	 * WAYLAND_DISPLAY. Treat SSH sessions without an explicit SDL_VIDEODRIVER
+	 * as headless. */
+	return getenv("SDL_VIDEODRIVER") != NULL || getenv("SSH_TTY") == NULL;
+#endif
+#elif defined(_WIN32)
+	return 1;
+#else
 	return getenv("DISPLAY") != NULL || getenv("WAYLAND_DISPLAY") != NULL;
+#endif
 }
+
+#if defined(__APPLE__)
+static SDL_MetalView metal_view;
+
+int CTIL_N(sdl3_open_metal)(uint32_t width, uint32_t height, uint32_t fullscreen)
+{
+	/* SIGTERM and SIGINT are the binary's (unix.c's stop_handlers), not an event to poll */
+	SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
+	if (!SDL_Init(SDL_INIT_VIDEO)) {
+		SDL_Log(CTIL_NAME ": SDL_Init: %s", SDL_GetError());
+		return -1;
+	}
+	/* [SDL3MTL]: SDL_WINDOW_METAL attaches a CAMetalLayer-backed view via SDL_Metal_CreateView */
+	window = SDL_CreateWindow("", (int)width, (int)height,
+				  SDL_WINDOW_METAL | SDL_WINDOW_RESIZABLE | (fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
+	if (!window) {
+		SDL_Log(CTIL_NAME ": SDL_CreateWindow: %s", SDL_GetError());
+		SDL_Quit();
+		return -1;
+	}
+	set_icon();
+	metal_view = SDL_Metal_CreateView(window);
+	if (!metal_view) {
+		SDL_Log(CTIL_NAME ": SDL_Metal_CreateView: %s", SDL_GetError());
+		SDL_DestroyWindow(window);
+		window = NULL;
+		SDL_Quit();
+		return -1;
+	}
+	quit = 0;
+	return 0;
+}
+
+void *CTIL_N(sdl3_metal_layer)(void)
+{
+	return metal_view ? SDL_Metal_GetLayer(metal_view) : NULL;
+}
+#endif
 
 int CTIL_N(sdl3_open)(uint32_t width, uint32_t height, uint32_t fullscreen)
 {
@@ -317,6 +372,11 @@ void CTIL_N(sdl3_close)(void)
 	if (renderer)
 		SDL_DestroyRenderer(renderer);
 	renderer = NULL;
+#if defined(__APPLE__)
+	if (metal_view)
+		SDL_Metal_DestroyView(metal_view);
+	metal_view = NULL;
+#endif
 	if (window)
 		SDL_DestroyWindow(window);
 	window = NULL;
