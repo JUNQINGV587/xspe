@@ -38,11 +38,13 @@
 (defconstant +ev-never+ #xFFFFFFFFFFFFFFFF)
 (defconstant +ev-timer0+ 1)              ; to 4: the four timers' slots (timers.lisp), on both machines
 
-(defmacro define-event-slots ()
+;; the slots' array, sized by the machine's +EV-COUNT+ (lib's DEFINE-EVENT-SLOTS is another clock's: it runs
+;; each event at its deadline and puts the clock back, where the GBA's bus adds an event's own cycles to it)
+(defmacro define-board-slots ()
   `(progn
      (declaim (type (simple-array u64 (,+ev-count+)) *ev-at*))
      (defparameter *ev-at* (make-array ,+ev-count+ :element-type 'u64 :initial-element +ev-never+))))
-(define-event-slots)
+(define-board-slots)
 
 (declaim (type u64 *cycles* *next-event* *insns* *frames*) (type u8 *board-stop* *frame-done* *halted* *half*))
 (defparameter *cycles* 0)
