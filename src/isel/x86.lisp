@@ -564,11 +564,28 @@
   ;; here instead of making every tile again (the flag pairs' sampling).
   (defvar *x86-plan-tiles* nil "((op . tile) ...) of the plans of this build")
 
+  (defvar *x86-scalar-tiles-by-op* nil
+    "(tiles . table): the tiles of the list X86-SCALAR-TILES last gave X86-TILE-OF, by operation")
+  (defvar *x86-tiles-by-op* nil
+    "(tiles . table): the tiles of the list X86-TILES last gave X86-TILE-OF, by operation")
+
+  (defun x86-tiles-by-op (tiles memo)
+    "MEMO when it is the table of TILES, else TILES's table: (TILES . an EQUAL table of each operation's
+     first tile), the tile a search of TILES finds"
+    (if (and memo (eq (car memo) tiles))
+        memo
+        (let ((by-op (make-hash-table :test 'equal)))
+          (dolist (tl (reverse tiles)) (setf (gethash (getf tl :op) by-op) tl))
+          (cons tiles by-op))))
+
   (defun x86-tile-of (op)
-    "the tile named OP (a form name, (:mem name), (:cc producer consumer))"
+    "the tile named OP (a form name, (:mem name), (:cc producer consumer)): the first of
+     *X86-PLAN-TILES*, X86-SCALAR-TILES, then X86-TILES whose operation is OP (EQUAL), from a
+     table per list (the search and the emitters ask it at every node)"
     (or (cdr (assoc op *x86-plan-tiles* :test #'equal))
-        (find op (x86-scalar-tiles) :key (lambda (x) (getf x :op)) :test #'equal)
-        (find op (x86-tiles) :key (lambda (x) (getf x :op)) :test #'equal)))
+        (values (gethash op (cdr (setq *x86-scalar-tiles-by-op*
+                                       (x86-tiles-by-op (x86-scalar-tiles) *x86-scalar-tiles-by-op*)))))
+        (values (gethash op (cdr (setq *x86-tiles-by-op* (x86-tiles-by-op (x86-tiles) *x86-tiles-by-op*)))))))
 
   (defun x86-plan-ops (plan)
     "the tile names a plan uses"
