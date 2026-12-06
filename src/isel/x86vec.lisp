@@ -834,14 +834,17 @@
         (uwidth x)))
 
   (defun x86-lane-flush-alternatives (expr w)
-    "a binary32 lane's flush of a denormal (fdaz, fftz: VMX's NJ) as a test of its exponent's bits: the
-     zero of its sign where the exponent is 0, else the value"
-    (when (and (= w 32) (member (car expr) '(fdaz fftz fquiet)) (eq (second expr) :f32) (= (length expr) 3))
-      (let ((v (third expr)))
+    "a binary32 or binary64 lane's flush of a denormal (fdaz, fftz: VMX's NJ, the SPU's double operands)
+     as a test of its exponent's bits: the zero of its sign where the exponent is 0, else the value"
+    (when (and (member (car expr) '(fdaz fftz fquiet)) (= (length expr) 3)
+               (eq (second expr) (case w (32 :f32) (64 :f64) (t nil))))
+      (let ((v (third expr))
+            (exponent (if (= w 32) #x7F800000 #x7FF0000000000000))
+            (sign (ash 1 (1- w))))
         (if (eq (car expr) 'fquiet)
             ;; a NaN's quiet bit set (FQUIET of any value: the bit, as the prover spells it)
-            (list `(logior ,v #x00400000))
-            (list `(if (= (logand ,v #x7F800000) 0) (logand ,v #x80000000) ,v))))))
+            (list `(logior ,v ,(if (= w 32) #x00400000 (ash 1 51))))
+            (list `(if (= (logand ,v ,exponent) 0) (logand ,v ,sign) ,v))))))
 
   (defun x86-lane-fma-rule-alternatives (expr w)
     "a guest's binary32 lane A*C + B (VMX's vmaddfp: (ffma A C B), the first NaN of A, B, C quieted, the
