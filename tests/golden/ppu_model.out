@@ -1,4 +1,4 @@
-model cell of ppc: big-endian, features estimate-tables fctiw-sext vmx-left-right, line 128, reservation 128, timebase 79800000 Hz
+model cell of ppc: big-endian, features estimate-tables fctiw-sext vmx-left-right ppc64 vmx fsqrt, line 128, reservation 128, timebase 79800000 Hz
 (PROGN 1)
 (PROGN 2)
 NIL

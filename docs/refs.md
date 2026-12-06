@@ -1862,6 +1862,18 @@ code is never translated or copied. Cite the file and the commit.
   multiplies read SU, the order of an extended opcode's writes and the second load of 'LD and 'LDAX
   in one 1024-word area, the loop hardware's counter test, the memory map's mirrors, which requests
   IE masks and what taking one clears, the reset.
+- **[DOLPHIN]** Dolphin, the GameCube and Wii emulator,
+  https://github.com/dolphin-emu/dolphin, GPL-2.0-or-later, commit
+  `257a6d0eac1d915216dbc974e9390af3050af2b9` (2026-11-07). The 750
+  family's PowerPC as the GameCube's Gekko runs it (src/isa/ppc,
+  model/gekko.lisp): Source/Core/Core/PowerPC/Interpreter/Interpreter_Integer.cpp
+  (divwx, divwux: the results Book I leaves undefined; cmp, cmpl: the L
+  field ignored), Interpreter_Tables.cpp (the Gekko's instructions: no
+  fsqrt), Interpreter_LoadStore.cpp (dcbz's 32-byte line), and
+  Source/Core/Core/HW/SystemTimers.h and SystemTimers.cpp (TIMER_RATIO, the
+  core clock: the time base at 486 MHz / 12). Facts only; nothing is
+  translated.
+
 - **[VITA3K]** Vita3K, https://github.com/Vita3K/Vita3K, GPL-2.0-or-later,
   commit `f68b6ee` for the shader facts (src/isa/usse, above):
   read for facts only, through [SCARLETNX], whose image.c follows its

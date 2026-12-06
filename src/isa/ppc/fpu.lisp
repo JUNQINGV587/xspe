@@ -253,12 +253,14 @@
        (rc-cr1))))
 
 ;; the instruction definitions: (op 63 double, 59 single)
-(defmacro def-fp-arith (name dname op xo fields asm-ops doc expr)
+(defmacro def-fp-arith (name dname op xo fields asm-ops doc expr &optional features)
   `(progn
-     (defppu ,name ((63 6) ,fields (,xo 5) "rc:1") (:asm ,(ppu-mnemonic name) ,@asm-ops) (:doc ,doc)
+     (defppu ,name ((63 6) ,fields (,xo 5) "rc:1") (:asm ,(ppu-mnemonic name) ,@asm-ops)
+       ,@(when features `((:feature ,@features))) (:doc ,doc)
        (let ((sgl 0)) (fp-arith sgl ,expr)))
      ,@(when dname
          `((defppu ,dname ((59 6) ,fields (,xo 5) "rc:1") (:asm ,(ppu-mnemonic dname) ,@asm-ops)
+             ,@(when features `((:feature ,@features)))
              (:doc ,(concatenate 'string doc " Single"))
              (let ((sgl 1)) (fp-arith sgl ,expr)))))))
 
@@ -275,7 +277,8 @@
 (def-fp-arith fdiv fdivs 63 18 "frt:5 fra:5 frb:5 00000" (frt fra frb) "Floating Divide"
   (fp-div-op sgl (reg fpr fra) (reg fpr frb)))
 (def-fp-arith fsqrt fsqrts 63 22 "frt:5 00000 frb:5 00000" (frt frb) "Floating Square Root"
-  (fp-sqrt-op sgl (reg fpr frb)))
+  (fp-sqrt-op sgl (reg fpr frb))
+  (:fsqrt))
 (def-fp-arith fmadd fmadds 63 29 "frt:5 fra:5 frb:5 frc:5" (frt fra frc frb) "Floating Multiply-Add"
   (fp-fma-op sgl (reg fpr fra) (reg fpr frc) (reg fpr frb) (reg fpr frb)))
 (def-fp-arith fmsub fmsubs 63 28 "frt:5 fra:5 frb:5 frc:5" (frt fra frc frb) "Floating Multiply-Subtract"
@@ -447,14 +450,14 @@
 (defppu fctiwz ((63 6) "frt:5 00000 frb:5" (15 10) "rc:1") (:asm "fctiwz" frt frb)
   (:doc "Floating Convert To Integer Word with round toward Zero")
   (fp-to-int 32 :rtz))
-(defppu fctid ((63 6) "frt:5 00000 frb:5" (814 10) "rc:1") (:asm "fctid" frt frb)
+(defppu fctid ((63 6) "frt:5 00000 frb:5" (814 10) "rc:1") (:asm "fctid" frt frb) (:feature :ppc64)
   (:doc "Floating Convert To Integer Doubleword")
   (fp-to-int 64 (fpscr-rm)))
-(defppu fctidz ((63 6) "frt:5 00000 frb:5" (815 10) "rc:1") (:asm "fctidz" frt frb)
+(defppu fctidz ((63 6) "frt:5 00000 frb:5" (815 10) "rc:1") (:asm "fctidz" frt frb) (:feature :ppc64)
   (:doc "Floating Convert To Integer Doubleword with round toward Zero")
   (fp-to-int 64 :rtz))
 
-(defppu fcfid ((63 6) "frt:5 00000 frb:5" (846 10) "rc:1") (:asm "fcfid" frt frb)
+(defppu fcfid ((63 6) "frt:5 00000 frb:5" (846 10) "rc:1") (:asm "fcfid" frt frb) (:feature :ppc64)
   (:doc "Floating Convert From Integer Doubleword")
   (fp-arith 0 (fp-round-op 0 int-to-f (sext 64 (reg fpr frb)))))
 

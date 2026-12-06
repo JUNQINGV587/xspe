@@ -5,13 +5,21 @@
 ;;;; significant bit. The core (src/core/bits.lisp) is LSB-0; the helpers here
 ;;;; convert. Encoding strings are written MSB first as everywhere.
 ;;;;
-;;;; User code runs in 64-bit mode (MSR[SF] = 1; the Cell's PPU, the cell
-;;;; model, always), so every GPR result, CR0 comparison and branch address
-;;;; is 64-bit. Effective addresses are 64-bit too; guest main memory
-;;;; (mem/set-mem, in the model's byte order) takes them modulo 2^32 (the
-;;;; PS3's user address space). The ISA and its state keep the name PPU
-;;;; (PowerPC processor unit) whatever the model; model/<name>.lisp has what
-;;;; differs between models.
+;;;; The register width is the model's :xlen. On a 64-bit model (the Cell's
+;;;; PPU, ppc64le) user code runs in 64-bit mode (MSR[SF] = 1, always), so
+;;;; every GPR result, CR0 comparison and branch address is 64-bit.
+;;;; Effective addresses are 64-bit too; guest main memory (mem/set-mem, in
+;;;; the model's byte order) takes them modulo 2^32 (the PS3's user address
+;;;; space). On a 32-bit model (the 750 family: gekko) each GPR, LR and CTR
+;;;; holds its 32-bit value zero-extended (the high half always 0, as
+;;;; src/isa/mips's :xlen 32 does), and CR0, CA, OV, branch addresses and
+;;;; effective addresses are 32-bit: the computations [PPCISA] Book I gives
+;;;; for 32-bit mode, which a 32-bit implementation has alone. The macros
+;;;; XWRAP, XSEXT, XONES, XUNDEFINED, XCARRY, XOVERFLOW, GPR-VALUE,
+;;;; WORD-RESULT and CMP-WIDTH below give a 64-bit model exactly the forms
+;;;; it had. The ISA and its state keep the name PPU (PowerPC processor
+;;;; unit) whatever the model; model/<name>.lisp has what differs between
+;;;; models.
 ;;;;
 ;;;; Every macro below that touches the machine state refers to the variable
 ;;;; CPU, which definsn binds in every semantics body.
@@ -36,6 +44,40 @@
 (defmacro defppu (name pieces &rest options-and-body)
   `(definsn ppu ,name ,(ppu-enc pieces) ,@options-and-body))
 
+;;; the register width (the header): the model's :xlen, 32 or 64
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun env-xlen (env)
+    "the GPR width of the PowerPC model in scope in ENV: 32 or 64"
+    (static-value '(model-value :xlen) env))
+  (defun ppu-xlen ()
+    "the GPR width of the build's PowerPC model, with no ISA in scope"
+    (model-prop (isa-model 'ppu) :xlen)))
+
+;; v as a register value: its low XLEN bits
+(defmacro xwrap (v &environment env) `(wrap ,(env-xlen env) ,v))
+;; the register value v as a signed integer
+(defmacro xsext (v &environment env) `(sext ,(env-xlen env) ,v))
+;; a register of ones
+(defmacro xones (&environment env) (1- (ash 1 (env-xlen env))))
+;; a register value Book I leaves undefined
+(defmacro xundefined (&environment env) `(undefined ,(env-xlen env)))
+;; the carry out of, and the signed overflow of, an XLEN-bit addition a + b [+ cin]
+(defmacro xcarry (&rest a-b-cin &environment env) `(carry-out ,(env-xlen env) ,@a-b-cin))
+(defmacro xoverflow (&rest a-b-cin &environment env) `(add-overflow ,(env-xlen env) ,@a-b-cin))
+;; v, which is a register value of a 64-bit model as it stands, cut to its low word on a 32-bit model
+(defmacro gpr-value (v &environment env) (if (= (env-xlen env) 64) v `(wrap 32 ,v)))
+;; the word w as the result of a word instruction whose high word Book I leaves
+;; undefined: a 32-bit register has no high word
+(defmacro word-result (w &environment env)
+  (if (= (env-xlen env) 64) `(logior (ash (undefined 32) 32) ,w) w))
+;; a compare's L field: on a 64-bit model, the doubleword compare DW when L = 1,
+;; else the word compare W; a 32-bit model compares words whatever L is, as
+;; the 750 does ([DOLPHIN] cmp, cmpi, cmpl, cmpli), where Book I calls L = 1
+;; an invalid form
+(defmacro cmp-width (l dw w &environment env)
+  (if (= (env-xlen env) 64) `(if (= ,l 1) ,dw ,w) w))
+
 ;;; pending exceptions (ppu-exc), polled by the step function's caller:
 ;;; core's RAISE by kind (docs/norm.md, topic 3), these codes in (ppu-exc cpu)
 (defconstant +exc-none+ 0)
@@ -47,12 +89,17 @@
 
 ;;; control flow (topic 4): the step sets npc to pc + 4, runs the
 ;;; instruction, then moves pc to npc when no exception is pending
-(defcontrol ppu :pc (ppu-pc cpu) :npc (ppu-npc cpu) :addr-width 64 :insn-bytes 4 :rel-base :pc)
+;;; control, its addresses the model's width
+(defmacro def-ppu-control ()
+  `(defcontrol ppu :pc (ppu-pc cpu) :npc (ppu-npc cpu) :addr-width ,(ppu-xlen) :insn-bytes 4 :rel-base :pc))
+(def-ppu-control)
 
-;;; memory (topic 8): 64-bit effective addresses, in the model's byte order
-;;; (the Cell big-endian; little-endian mode is a model's, chosen at build
-;;; time, not MSR[LE] at run time)
-(defmem ppu :order (model-value :endian) :addr-width 64)
+;;; memory (topic 8): effective addresses of the model's width, in the
+;;; model's byte order (the Cell big-endian; little-endian mode is a
+;;; model's, chosen at build time, not MSR[LE] at run time)
+(defmacro def-ppu-memory ()
+  `(defmem ppu :order (model-value :endian) :addr-width ,(ppu-xlen)))
+(def-ppu-memory)
 
 ;;; results Book I leaves undefined (topic 6): (cell-choice V SOURCE OTHER) is
 ;;; V, what a PS3 gives (SOURCE: the [PS3AUTO] program that shows it, docs/
@@ -60,6 +107,16 @@
 ;;; where it is undefined, on a model nobody observed
 (defmacro cell-choice (v source other)
   `(model-case (:cell (model-choice ,v ,source)) (t ,other)))
+
+;; (g750-choice V SOURCE OTHER): V, what a 750 of the GameCube's, Wii's and
+;; Wii U's gives (SOURCE: the [DOLPHIN] function that gives it, from the
+;; console), on those models (gekko, broadway, espresso), and OTHER
+;; elsewhere
+(defmacro g750-choice (v source other &environment env)
+  (if (member (symbol-name (isa-model (isa-in-scope env '(g750-choice)))) '("GEKKO" "BROADWAY" "ESPRESSO")
+              :test #'string=)
+      `(model-choice ,v ,source)
+      other))
 
 ;;; MSB-0 views
 
@@ -130,8 +187,8 @@
   (let ((x (gensym "A")) (y (gensym "B")))
     `(let ((,x ,a) (,y ,b)) (set-cr-field ,bf (cmp-field (< ,x ,y) (> ,x ,y))))))
 
-;; CR0 <- the 64-bit result v compared with 0 (record forms, Rc = 1)
-(defmacro update-cr0 (v) `(set-cr-cmps 0 (sext 64 ,v) 0))
+;; CR0 <- the result v, signed XLEN bits, compared with 0 (record forms, Rc = 1)
+(defmacro update-cr0 (v) `(set-cr-cmps 0 (xsext ,v) 0))
 
 ;; the record-form tail every Rc instruction shares
 (defmacro rc-cr0 (v) `(when (= rc 1) (update-cr0 ,v)))

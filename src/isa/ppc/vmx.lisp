@@ -15,8 +15,16 @@
 ;;;; TODO: vrefp/vrsqrtefp return the correctly rounded value where the Cell
 ;;;; gives its estimate (a model feature, model.lisp, once known); vexptefp
 ;;;; and vlogefp are not defined yet (illegal).
+;;;;
+;;;; Every instruction here is a model's with the feature :vmx (the Cell,
+;;;; ppc64le); the 750 family has none, and primary opcode 4 is its paired
+;;;; singles' there.
 
 (in-package :isa.ppc)
+
+;; a VMX instruction: defined when the model has the feature :vmx
+(defmacro defvmx (name pieces &rest options-and-body)
+  `(defppu ,name ,pieces (:feature :vmx) ,@options-and-body))
 
 (defmacro vscr-nj () `(reg-field vscr nj))
 (defmacro set-sat () `(set-reg-field vscr sat 1))
@@ -37,13 +45,13 @@
        r)))
 
 (defmacro defvx (name xo fields asm-ops doc &body body)
-  `(defppu ,name ((4 6) ,fields (,xo 11)) (:asm ,(ppu-mnemonic name) ,@asm-ops) (:doc ,doc) ,@body))
+  `(defvmx ,name ((4 6) ,fields (,xo 11)) (:asm ,(ppu-mnemonic name) ,@asm-ops) (:doc ,doc) ,@body))
 (defmacro defva (name xo doc &body body)
-  `(defppu ,name ((4 6) "vd:5 va:5 vb:5 vc:5" (,xo 6)) (:asm ,(ppu-mnemonic name) vd va vb vc)
+  `(defvmx ,name ((4 6) "vd:5 va:5 vb:5 vc:5" (,xo 6)) (:asm ,(ppu-mnemonic name) vd va vb vc)
      (:doc ,doc) ,@body))
 ;; the float multiply-adds are written vD, vA, vC, vB in assembler
 (defmacro defva-acb (name xo doc &body body)
-  `(defppu ,name ((4 6) "vd:5 va:5 vb:5 vc:5" (,xo 6)) (:asm ,(ppu-mnemonic name) vd va vc vb)
+  `(defvmx ,name ((4 6) "vd:5 va:5 vb:5 vc:5" (,xo 6)) (:asm ,(ppu-mnemonic name) vd va vc vb)
      (:doc ,doc) ,@body))
 
 ;; the common VX shape: vd <- f(va, vb)
@@ -159,7 +167,7 @@
 (defvx3 vslo 1036 "Vector Shift Left by Octet" (wrap 128 (ash a (* 8 (bit-field b 3 4)))))
 (defvx3 vsro 1100 "Vector Shift Right by Octet" (ash a (- (* 8 (bit-field b 3 4)))))
 
-(defppu vsldoi ((4 6) "vd:5 va:5 vb:5 . shb:4" (44 6)) (:asm "vsldoi" vd va vb shb)
+(defvmx vsldoi ((4 6) "vd:5 va:5 vb:5 . shb:4" (44 6)) (:asm "vsldoi" vd va vb shb)
   (:doc "Vector Shift Left Double by Octet Immediate")
   ;; the high 128 bits of vA:vB shifted left, with no value wider than a register
   (set-reg vr vd (if (= shb 0)
@@ -169,7 +177,7 @@
 ;;; compare (Rc = 1: CR6 <- all true, 0, all false, 0)
 
 (defmacro defvcmp (name xo doc w test)
-  `(defppu ,name ((4 6) "vd:5 va:5 vb:5 rc:1" (,xo 10)) (:asm ,(ppu-mnemonic name) vd va vb) (:doc ,doc)
+  `(defvmx ,name ((4 6) "vd:5 va:5 vb:5 rc:1" (,xo 10)) (:asm ,(ppu-mnemonic name) vd va vb) (:doc ,doc)
      (let ((r (vmap ,w (lambda (x y) (if ,test (ones ,w) 0)) (reg vr va) (reg vr vb))))
        (set-reg vr vd r)
        (when (= rc 1)
@@ -470,7 +478,7 @@
 
 ;; bounds: bit 0 <- not (a <= b), bit 1 <- not (a >= -b): both for a NaN;
 ;; Rc = 1: CR6 <- 0 0 (all within bounds) 0 ([AVPEM] vcmpbfp)
-(defppu vcmpbfp ((4 6) "vd:5 va:5 vb:5 rc:1" (966 10)) (:asm "vcmpbfp" vd va vb)
+(defvmx vcmpbfp ((4 6) "vd:5 va:5 vb:5 rc:1" (966 10)) (:asm "vcmpbfp" vd va vb)
   (:doc "Vector Compare Bounds Floating-Point")
   (let ((r (vmap 32 (lambda (x y)
                       (let ((a (vf-in x)) (b (vf-in y)))
@@ -488,7 +496,7 @@
   "a VMX load or store indexed; options (:feature ...) before the body"
   (let ((options (loop while (and (consp (car options-and-body)) (keywordp (caar options-and-body)))
                        collect (pop options-and-body))))
-    `(defppu ,name ((31 6) "vd:5 ra:5 rb:5" (,xo 10) ".") (:asm ,(ppu-mnemonic name) vd ra rb) (:doc ,doc)
+    `(defvmx ,name ((31 6) "vd:5 ra:5 rb:5" (,xo 10) ".") (:asm ,(ppu-mnemonic name) vd ra rb) (:doc ,doc)
        ,@options
        (let ((ea (vea))) ,@options-and-body))))
 

@@ -9,14 +9,16 @@
 ;;;; and stvrx are not defined. Its sizes are POWER8's and POWER9's: a
 ;;;; 128-byte cache line and reservation granule, a 512 MHz timebase. VMX
 ;;;; keeps the big-endian element numbering until a little-endian one is
-;;;; written (docs/norm.md, topic 8).
+;;;; written (docs/norm.md, topic 8). Its registers are 64-bit, and it has
+;;;; the 64-bit instructions, VMX and fsqrt (:xlen 64, :ppc64 :vmx :fsqrt).
 
 (in-package :isa.ppc)
 
 (defmodel ppc64le :family ppc :isa ppu
   :doc "a generic 64-bit little-endian PowerPC (PowerISA, POWER8 and later)"
   :endian :little
-  :features ()
+  :xlen 64
+  :features (:ppc64 :vmx :fsqrt)
   :cache-line 128
   :reservation 128
   :timebase-hz 512000000)

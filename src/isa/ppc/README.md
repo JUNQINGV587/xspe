@@ -9,6 +9,7 @@ and its state keep the name `ppu`.
 |---|---|
 | `model/cell.lisp` | the Cell PPU, a core `defmodel` of the ISA `ppu` (docs/norm.md, topic 9): big-endian; features `:estimate-tables`, `:fctiw-sext`, `:vmx-left-right`; 128-byte cache line and reservation granule; 79.8 MHz timebase |
 | `model/ppc64le.lisp` | a generic 64-bit little-endian PowerPC (POWER8 and later): no Cell features; 128-byte line and granule, 512 MHz timebase; VMX lanes still numbered big-endian |
+| `model/gekko.lisp` | the GameCube's Gekko, a 32-bit PowerPC 750 (`:xlen 32`): none of the 64-bit instructions, VMX or fsqrt; 32-byte line and granule, 40.5 MHz timebase; a 750's results where Book I leaves them undefined ([DOLPHIN], `g750-choice`) |
 | `state.lisp` | the `ppu` struct (HLE contract; slots added at the end only) and its `defregs ppu` (docs/norm.md): the files GPR, FPR, VR, the CR with its fields (`crf` the eight 4-bit fields, `crb` the 32 bits in the manual's MSB-0 numbering, `lt gt eq so` of CR0), XER (`so ov ca count`), LR, CTR, FPSCR, VSCR (`sat nj`), VRSAVE |
 | `util.lisp` | `defisa ppu`, `defppu`, MSB-0 helpers (`msb-bit`, `msb-field`, `ppc-mask`, `rotl32x`), the CR and XER conveniences over core's `reg-field` (`cr-bit`, `cr-field`, `xer-ca` ..., `set-xer-ov`), CR0 updates, `defexceptions ppu` and `defcontrol ppu`; `gpr`, `fpr`, `vr` stay as deprecated aliases for code outside an instruction |
 | `alu.lisp` | fixed-point arithmetic, logical, compare, trap, rotate, shift |
@@ -29,8 +30,18 @@ output against `tests/golden/`; ECL under `XSPE_ECL_ORACLE`).
   the ISA is in scope there. A function outside one (a test) wraps its
   body in `(with-isa (ppu) ...)`.
 
-* **64-bit mode.** Results, CR0 and branch targets are 64-bit; effective
-  addresses are 64-bit (`ea`) and memory takes them modulo 2^32.
+* **The register width** is the model's `:xlen` (util.lisp's header). 64:
+  results, CR0 and branch targets are 64-bit (64-bit mode, MSR[SF] = 1);
+  effective addresses are 64-bit (`ea`) and memory takes them modulo
+  2^32. 32 (gekko): every GPR, LR and CTR holds a 32-bit value
+  zero-extended, as src/isa/mips's `:xlen 32`, and CR0, CA, OV, branch
+  targets and effective addresses are 32-bit. `xwrap`, `xsext`,
+  `xcarry`, `xoverflow`, `gpr-value`, `word-result` and `cmp-width` say it
+  once; on a 64-bit model they expand to the forms the instructions had.
+* **Features** decide which instructions a model has: `:ppc64` the 64-bit
+  ones (doubleword loads, stores, arithmetic, rotates and conversions),
+  `:vmx` VMX (vmx.lisp's `defvmx`, and dst, dstst, dss), `:fsqrt` fsqrt and
+  fsqrts. The cell and ppc64le models have all three; gekko none.
 * **Byte order** is the model's (`defmem ppu :order (model-value
   :endian)`, docs/norm.md topic 8): `mem`/`set-mem` read and write in it,
   instruction fetches too; byte-reversed accesses are `(bswap n (mem n
@@ -63,9 +74,9 @@ output against `tests/golden/`; ECL under `XSPE_ECL_ORACLE`).
   forms (`model-case`, `feature-case`, `model-value`; an instruction of
   one model only takes `(:feature ...)`), so the generated C holds only
   the selected model's code. A new model is a file `model/<name>.lisp`
-  with its `(defmodel name :family ppc :isa ppu ...)` (gekko and broadway
-  would add paired singles under `(model-case ((:gekko :broadway) ...))`);
-  tests: `tests/isa/ppc/model.lisp`.
+  with its `(defmodel name :family ppc :isa ppu ...)`; tests:
+  `tests/isa/ppc/model.lisp`, and `tests/isa/ppc/g32.lisp` for gekko's
+  32-bit registers (`ppu_g32`).
 * **Floats** are core's IEEE primitives (`fadd`, `ffma`, `fcvt`, `fflags`
   ..., docs/float.md) with PowerPC's rules written around them: NaN
   results, the VX* kinds, FR, single precision through round to odd.

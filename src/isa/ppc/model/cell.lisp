@@ -11,13 +11,16 @@
 ;;;;                     stvrx (and their LRU forms), vmx.lisp
 ;;;; and its sizes: a 128-byte cache line (dcbz) and reservation granule
 ;;;; (lwarx/stwcx.), a 79.8 MHz timebase (the unix resolute's host-timebase).
+;;;; Its registers are 64-bit (:xlen 64) and it has the 64-bit instructions
+;;;; (:ppc64), VMX (:vmx) and the optional fsqrt and fsqrts (:fsqrt).
 
 (in-package :isa.ppc)
 
 (defmodel cell :family ppc :isa ppu
   :doc "Cell Broadband Engine PPU: 64-bit PowerPC (PowerISA 2.02) with VMX"
   :endian :big
-  :features (:estimate-tables :fctiw-sext :vmx-left-right)
+  :xlen 64
+  :features (:estimate-tables :fctiw-sext :vmx-left-right :ppc64 :vmx :fsqrt)
   :cache-line 128
   :reservation 128
   :timebase-hz 79800000)

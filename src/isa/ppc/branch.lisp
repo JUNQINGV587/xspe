@@ -11,7 +11,7 @@
 
 ;; the address after this instruction
 
-(defmacro next-pc () `(wrap 64 (link-address)))
+(defmacro next-pc () `(xwrap (link-address)))
 
 ;; BO, MSB-0: 0 ignore CR, 1 the CR value wanted, 2 do not decrement CTR,
 ;; 3 branch when CTR = 0 (else when CTR /= 0), 4 a prediction hint.
@@ -19,7 +19,7 @@
 (defmacro bo-cond (bo bi)
   `(progn
      (when (= (msb-bit 5 ,bo 2) 0)
-       (set-reg ctr (wrap 64 (- (reg ctr) 1))))
+       (set-reg ctr (xwrap (- (reg ctr) 1))))
      (and (or (= (msb-bit 5 ,bo 2) 1)
               (/= (b2i (/= (reg ctr) 0)) (msb-bit 5 ,bo 3)))
           (or (= (msb-bit 5 ,bo 0) 1)
@@ -86,8 +86,8 @@
           (when (= (msb-bit 8 fxm i) 1)
             (setq m (logior m (ones 4 (* 4 (- 7 i)))))))
         (set-reg gpr rt (if (= (popcnt 8 fxm) 1)
-                            (logior (logand (reg cr) m) (logandc2 (undefined 64) m))
-                            (undefined 64))))))
+                            (logior (logand (reg cr) m) (logandc2 (xundefined) m))
+                            (xundefined))))))
 
 ;; mtcrf and mtocrf (one = 1, a single FXM bit): the fields FXM selects
 (defppu mtocrf ((31 6) "rs:5 one:1 fxm:8 ." (144 10) ".") (:asm "mtocrf" fxm rs (const one 1))
@@ -131,7 +131,7 @@
           ((= n +spr-lr+) (set-reg gpr rt (reg lr)))
           ((= n +spr-ctr+) (set-reg gpr rt (reg ctr)))
           ((= n +spr-vrsave+) (set-reg gpr rt (reg vrsave)))
-          ((= n +spr-tb+) (set-reg gpr rt (ppu-timebase)))
+          ((= n +spr-tb+) (set-reg gpr rt (gpr-value (ppu-timebase))))
           ((= n +spr-tbu+) (set-reg gpr rt (ash (ppu-timebase) -32)))
           (t (raise :privileged)))))
 
@@ -147,7 +147,7 @@
 (defppu mftb ((31 6) "rt:5 tbr:10" (371 10) ".") (:asm "mftb" rt (spr tbr))
   (:doc "Move From Time Base")
   (let ((n (spr-number tbr)))
-    (cond ((= n +spr-tb+) (set-reg gpr rt (ppu-timebase)))
+    (cond ((= n +spr-tb+) (set-reg gpr rt (gpr-value (ppu-timebase))))
           ((= n +spr-tbu+) (set-reg gpr rt (ash (ppu-timebase) -32)))
           (t (raise :privileged)))))
 
@@ -178,6 +178,7 @@
 (defppu dcbst ((31 6) "..... ra:5 rb:5" (54 10) ".") (:asm "dcbst" ra rb) (:doc "Data Cache Block Store"))
 (defppu icbi ((31 6) "..... ra:5 rb:5" (982 10) ".") (:asm "icbi" ra rb)
   (:doc "Instruction Cache Block Invalidate"))
-(defppu dst ((31 6) "..... ..... ....." (342 10) ".") (:asm "dst") (:doc "Data Stream Touch"))
-(defppu dstst ((31 6) "..... ..... ....." (374 10) ".") (:asm "dstst") (:doc "Data Stream Touch for Store"))
-(defppu dss ((31 6) "..... ..... ....." (822 10) ".") (:asm "dss") (:doc "Data Stream Stop"))
+(defppu dst ((31 6) "..... ..... ....." (342 10) ".") (:asm "dst") (:feature :vmx) (:doc "Data Stream Touch"))
+(defppu dstst ((31 6) "..... ..... ....." (374 10) ".") (:asm "dstst") (:feature :vmx)
+  (:doc "Data Stream Touch for Store"))
+(defppu dss ((31 6) "..... ..... ....." (822 10) ".") (:asm "dss") (:feature :vmx) (:doc "Data Stream Stop"))
