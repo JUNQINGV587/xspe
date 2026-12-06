@@ -98,6 +98,9 @@
   (dotimes (k 16) (setf (aref *ctx-vfc* (+ (* i 16) k)) 0))
   (setf (aref *ctx-vfc* (* i 16)) #xE4 (aref *ctx-vfc* (+ (* i 16) 1)) #xE4)
   (dotimes (k 8) (setf (aref *ctx-misc* (+ (* i 8) k)) 0))
+  ;; the kernel starts a thread with FCR31 = 00000E00h: invalid, divide by zero and overflow enabled
+  ;; [PSPAUTOTESTS] cpu/fpu/fcr
+  (setf (aref *ctx-misc* (+ (* i 8) 4)) #xE00)
   (setf (aref *ctx-gpr* (+ (* i 32) 4)) a0 (aref *ctx-gpr* (+ (* i 32) 5)) a1
         (aref *ctx-gpr* (+ (* i 32) 28)) gp (aref *ctx-gpr* (+ (* i 32) 29)) sp
         (aref *ctx-gpr* (+ (* i 32) 31)) ra

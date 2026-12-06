@@ -28,15 +28,17 @@
 ;;;; gives 7FFFFFFFh for a NaN [PPSSPP] (SaturatedFloatToInt). FCR31's FS
 ;;;; (bit 24) reads a denormal operand as a zero of its sign and flushes a
 ;;;; denormal result ([PPSSPP] cpu/fpu/denormal; *unverified*: tininess
-;;;; before or after rounding). FCR0 reads 00003351h [PPSSPP]; CTC1 writes
-;;;; FCR31's bits 0181FFFFh (no E, unimplemented, in Cause).
+;;;; before or after rounding). FCR0 reads 00003351h [PPSSPP], a write to it
+;;;; changing nothing, and FCR25 to FCR28 (MIPS32's FCCR, FEXR, FENR views) read
+;;;; 0 [PSPAUTOTESTS] cpu/fpu/fcr; CTC1 writes FCR31's bits 0181FFFFh (no E,
+;;;; unimplemented, in Cause); the other control registers are refused.
 
 (in-package :isa.mips)
 
 ;;; what the Allegrex refuses (mips-why): numbers past the VR4300's gaps (vrdefs.lisp)
 (defconstant +alx-why-debug+ 100)        ; the debug unit (DBREAK DRET MFDR MTDR)
 (defconstant +alx-why-cop0+ 101)         ; coprocessor 0: the kernel's, which the PSP machine describes in HLE
-(defconstant +alx-why-fcr+ 102)          ; an FPU control register other than FCR0 and FCR31
+(defconstant +alx-why-fcr+ 102)          ; an FPU control register other than FCR0, FCR25-28 (read) and FCR31
 (defconstant +alx-why-ic+ 103)           ; an interrupt controller register other than 0
 (defconstant +alx-why-reserved+ 104)     ; JALX, a coprocessor 1 or 3 operation the Allegrex has none of
 (defconstant +alx-why-vfpu+ 105)         ; a coprocessor 2 encoding that is no VFPU instruction
@@ -211,7 +213,8 @@
   (alx-to-word 4))
 
 ;; C.cond.S: cond's bit 0 true when unordered, 1 when equal, 2 when less; a cond from 8 up is
-;; signaling (invalid on any NaN, the others on a signaling NaN only) [MIPS32R2] C.cond.fmt; the
+;; signaling, invalid on any NaN [MIPS32R2] C.cond.fmt; the others signal nothing, a signaling NaN
+;; included ([PSPAUTOTESTS] cpu/fpu/fpu: C.UN.S of 7FBFFFFFh goes on with invalid enabled); the
 ;; condition is left as it was when the FPE is raised
 (defmacro define-alx-compares ()
   `(progn
@@ -222,10 +225,7 @@
                         (:doc "Floating Point Compare, single")
                         (let* ((a (alx-in (reg fpr fs))) (b (alx-in (reg fpr ft))) (un (funord :f32 a b)))
                           (fp-clear-cause)
-                          (when (= (mips-fp-raise cpu (if (or ,(if (>= cond 8) '(= un 1) 'nil)
-                                                              (fsnan-p :f32 a) (fsnan-p :f32 b))
-                                                          +fcsr-v+ 0))
-                                   0)
+                          (when (= (mips-fp-raise cpu ,(if (>= cond 8) '(if (= un 1) +fcsr-v+ 0) 0)) 0)
                             (set-reg-field fcr31 c
                                            (logior ,(if (logbitp 0 cond) 'un 0)
                                                    ,(if (logbitp 1 cond) '(feq :f32 a b) 0)
@@ -235,10 +235,14 @@
 (defmips cfc1 (:only :allegrex) (:asm "cfc1" rt rd) (:doc "Move Control Word from Floating Point")
   (case rd
     (0 (set-reg gpr rt #x3351))
+    ((25 26 27 28) (set-reg gpr rt 0))
     (31 (set-reg gpr rt (reg fcr31)))
     (t (alx-refuse +alx-why-fcr+))))
 (defmips ctc1 (:only :allegrex) (:asm "ctc1" rt rd) (:doc "Move Control Word to Floating Point")
-  (if (/= rd 31) (alx-refuse +alx-why-fcr+) (set-reg fcr31 (logand (reg gpr rt) #x0181FFFF))))
+  (case rd
+    (0 nil)
+    (31 (set-reg fcr31 (logand (reg gpr rt) #x0181FFFF)))
+    (t (alx-refuse +alx-why-fcr+))))
 
 ;;; ---- coprocessor 2: binutils' generic encodings the VFPU's (vfpu.lisp) leave ---------------
 

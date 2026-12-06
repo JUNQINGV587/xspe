@@ -29,8 +29,6 @@ set(psp_auto_xfail
     cpu_alu/shift_encodings         # the same
     delayslot/branch                # a jump in a jump's delay slot
     fpu/denormal                    # SQRT.S and CEIL.W.S of a denormal
-    fpu/fcr                         # FCR25 to FCR28 are refused
-    fpu/fpu_branch                  # a thread's first FCR31
     fpu/fpu_branch_hazard           # BC1F right after a compare
     fpu/roundmode                   # an operation on a NaN operand gives the default NaN
     icache/icache                   # lines past the console's output

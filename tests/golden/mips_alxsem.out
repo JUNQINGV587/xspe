@@ -64,9 +64,13 @@ c.lt.s 1.5 < 2                                   1
 c.un.s 1.5, NaN                                  1
 c.eq.s 1.5, NaN                                  0
 c.eq.s on a quiet NaN: no V                      0
+c.un.s on a signaling NaN, V enabled: no FPE     0
+c.un.s on a signaling NaN: true                  1
 c.seq.s on a quiet NaN: V                        10000
 cfc1 FCR0                                        3351
 ctc1 FFFFFFFFh: the writable bits                181FFFF
+ctc1 FCR0: no change                             3351
+cfc1 FCR26: 0                                    0
 cfc1 FCR30: refused                              66
 mfc0: the kernel's, refused                      65
 mfc0: pending as unsupported                     12
