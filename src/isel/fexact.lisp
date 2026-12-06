@@ -432,6 +432,11 @@
      one key, and the keys are ordered as the values)"
     `(sext 64 (wrap 64 (if (logbitp 63 ,x) (- 0 (logand ,x ,(1- (ash 1 63)))) (logand ,x ,(1- (ash 1 63)))))))
 
+  (defun fnot-nan-tests (a b)
+    "the tests that the binary64 patterns A and B are no NaNs, none for one known so (FNONNAN-P)"
+    (loop for x in (list a b)
+          unless (fnonnan-p x) collect `(not (> (logand ,x ,(1- (ash 1 63))) #x7FF0000000000000))))
+
   (defun fbits-alternatives (expr)
     "the sign-bit spellings of float predicates on binary64 patterns
      (docs/meta.md's exact cases: sign-bit operations): a negation flips bit
@@ -446,6 +451,10 @@
         (fsign (and (eq (second expr) :f64) (list `(ash ,(third expr) -63))))
         (fzero-p (and (eq (second expr) :f64) (list `(= (logand ,(third expr) ,(1- (ash 1 63))) 0))))
         (finf-p (and (eq (second expr) :f64) (list `(= (logand ,(third expr) ,(1- (ash 1 63))) #x7FF0000000000000))))
+        ;; a denormal: the exponent 0 and a fraction
+        (fsubnormal-p (and (eq (second expr) :f64)
+                           (list `(and (= (logand ,(third expr) #x7FF0000000000000) 0)
+                                       (/= (logand ,(third expr) ,(1- (ash 1 52))) 0)))))
         ;; a NaN: the exponent all ones and a fraction; a signaling one with the quiet bit (51) clear; a
         ;; NaN quieted: that bit set
         (fnan-p (and (eq (second expr) :f64) (list `(> (logand ,(third expr) ,(1- (ash 1 63))) #x7FF0000000000000))))
@@ -456,15 +465,18 @@
         ;; the quiet comparisons of operands that are no NaN: two patterns not
         ;; negative and finite are ordered as the integers they are; any others
         ;; by their order keys (FKEY)
+        ;; and operands that may be NaNs: false where either is one (IEEE 754-2019 5.11: an unordered
+        ;; pair satisfies no ordering and no equality), else as above by their order keys
         ((flt fle)
          (let ((a (third expr)) (b (fourth expr)) (op (if (eq (car expr) 'flt) '< '<=)))
            (and (eq (second expr) :f64)
                 (cond ((and (fnonneg-finite-p a) (fnonneg-finite-p b)) (list `(b2i (,op ,a ,b))))
-                      ((and (fnonnan-p a) (fnonnan-p b)) (list `(b2i (,op ,(fkey a) ,(fkey b)))))))))
+                      ((and (fnonnan-p a) (fnonnan-p b)) (list `(b2i (,op ,(fkey a) ,(fkey b)))))
+                      (t (list `(b2i (and ,@(fnot-nan-tests a b) (,op ,(fkey a) ,(fkey b))))))))))
         ;; equal keys: as 64-bit patterns (the sign extension no equality needs)
         (feq (let ((a (third expr)) (b (fourth expr)))
-               (and (eq (second expr) :f64) (fnonnan-p a) (fnonnan-p b)
-                    (list `(b2i (= ,(third (fkey a)) ,(third (fkey b))))))))
+               (and (eq (second expr) :f64)
+                    (list `(b2i (and ,@(fnot-nan-tests a b) (= ,(third (fkey a)) ,(third (fkey b)))))))))
         (t nil))))
 
   (defun fexact-spell-test (test)
@@ -485,7 +497,7 @@
                                                                           (first (fbits-alternatives a)))))
                                                             (if alt (progn (setq changed t) alt) a)))
                                               (cdr x))))
-                       ((member (car x) '(fzero-p fnan-p fsnan-p finf-p))
+                       ((member (car x) '(fzero-p fnan-p fsnan-p finf-p fsubnormal-p))
                         (let ((alt (first (fbits-alternatives x))))
                           (if alt (progn (setq changed t) alt) x)))
                        ;; an operation's inexact flag: its two directed results
@@ -847,6 +859,12 @@
                                       collect (let ((e `(,op :f64 ,wx ,wy))) (list e (funcall spell e))))
                                 (loop for op in '(flt fle feq)
                                       collect (let ((e `(,op :f64 (wrap 63 ,wx) (wrap 63 ,wy)))) (list e (funcall spell e))))
+                                ;; with operands that may be NaNs or infinities (an exponent of all
+                                ;; ones, either sign, a fraction or none) and finite ones, each order
+                                (let ((nx `(logior #x7FF0000000000000 (ash (bit-field z 0 23) 29) (ash (bit-at y 31) 63))))
+                                  (loop for (u v) in (list (list nx wx) (list wx nx) (list nx `(logxor ,nx ,(ash 1 63))))
+                                        append (loop for op in '(flt fle feq)
+                                                     collect (let ((e `(,op :f64 ,u ,v))) (list e (funcall spell e))))))
                                 (list (let ((e `(fsign :f64 ,wx))) (list e (funcall spell e)))
                                       (let ((e `(fneg :f64 ,wx))) (list e (funcall spell e)))
                                       (let ((e `(fabs :f64 ,wx))) (list e (funcall spell e)))
@@ -858,7 +876,7 @@
                        (fexact-differences
                         (let ((nx `(logior #x7FF0000000000000 (ash (bit-field x 0 23) 29) (ash (bit-at y 31) 63))))
                           (loop for v in (list nx wx)
-                                append (append (loop for op in '(fnan-p fsnan-p finf-p)
+                                append (append (loop for op in '(fnan-p fsnan-p finf-p fsubnormal-p)
                                                      collect (let ((e `(,op :f64 ,v)))
                                                                (list `(b2i ,e) (let ((a (funcall spell e))) (and a `(b2i ,a))))))
                                                (list (let ((e `(fquiet :f64 ,v))) (list e (funcall spell e)))))))))
