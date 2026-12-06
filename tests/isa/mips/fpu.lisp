@@ -4,8 +4,8 @@
 ;; underflow to a signed zero, division by zero, the flags of FCR31.
 ;; Sums are the adder's: the smaller operand aligned with one guard bit,
 ;; then the sum truncated (src/isa/mips/eefloat.lisp, EE-ALIGN). The lines
-;; marked [PS2AUTOTESTS] are a console's (ee_fpu/arithmetic, ee_fpu/muldiv), those
-;; marked [PCSX2SF] its multiplier's (src/isa/mips/fpu.lisp).
+;; marked [PS2AUTOTESTS] are a console's (ee_fpu/arithmetic, ee_fpu/muldiv,
+;; ee_fpu/sqrt), those marked [PCSX2SF] its multiplier's (src/isa/mips/fpu.lisp).
 (in-package :isa.mips)
 
 (defvar *fpu-fails* 0)
@@ -130,6 +130,13 @@
     (want "rsqrt.s -0 / sqrt(-0) = -MAX" (op 'rsqrt.s #x80000000 #x80000000) #xFFFFFFFF)
     (want "rsqrt.s 1 / sqrt(a denormal) = MAX" (op 'rsqrt.s #x3F800000 #x00000001) #x7FFFFFFF)
     (want "rsqrt.s -MAX / sqrt(MAX)" (op 'rsqrt.s #xFFFFFFFF #x7FFFFFFF) #xDFB504F2)
+    ;; the root rounded to nearest, the quotient to nearest at 25 bits, then truncated [PS2AUTOTESTS] ee_fpu/sqrt
+    (want "rsqrt.s 1 / sqrt(25) = #x3E4CCCCD" (op 'rsqrt.s #x3F800000 #x41C80000) #x3E4CCCCD)
+    (want "rsqrt.s 1 / sqrt(#x7F800001) = #x1F800000" (op 'rsqrt.s #x3F800000 #x7F800001) #x1F800000)
+    (want "rsqrt.s 3 / sqrt(3) = #x3FDDB3D7" (op 'rsqrt.s #x40400000 #x40400000) #x3FDDB3D7)
+    (want "rsqrt.s MAX / sqrt(MAX) = #x5FB504F2" (op 'rsqrt.s #x7FFFFFFF #x7FFFFFFF) #x5FB504F2)
+    (want "rsqrt.s 1 / sqrt(#x3FFFFFFF) = #x3F3504F3" (op 'rsqrt.s #x3F800000 #x3FFFFFFF) #x3F3504F3)
+    (want "rsqrt.s MAX / sqrt(1) = MAX" (op 'rsqrt.s #x7FFFFFFF #x3F800000) #x7FFFFFFF)
     ;; abs, neg, max, min, mov
     (want "abs.s -2" (progn (setf-f 1 #xC0000000) (run 'abs.s :fd 3 :fs 1) (f 3)) #x40000000)
     (want "neg.s 2" (progn (setf-f 1 #x40000000) (run 'neg.s :fd 3 :fs 1) (f 3)) #xC0000000)

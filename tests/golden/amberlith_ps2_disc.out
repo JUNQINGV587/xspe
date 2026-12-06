@@ -1,4 +1,4 @@
-summary: passed=148 failed=6 skipped=12 crashed=0
+summary: passed=149 failed=5 skipped=12 crashed=0
 skip selfcheck: nan never compares equal (unavailable)
 skip selfcheck: no budget is large enough to accept a nan (unavailable)
 skip selfcheck: absolute tolerance never accepts a nan (unavailable)
@@ -12,7 +12,6 @@ skip clocks: clock_gettime(CLOCK_REALTIME) moves by a step no document gives yet
 skip clocks: the EE core's Count counts at a rate no document gives yet against the GS's VSINT (unreferenced)
 skip clocks: the EE core's Count agrees with timer 1 at a 256th of the bus clock over the stretch (unreferenced)
 fail ps2autotests: cpu/ee_fpu/branchdelay
-fail ps2autotests: cpu/ee_fpu/sqrt
 fail ps2autotests: cpu/vu0_macro/transfer
 skip iop: sif.init: the whole of SMFLAG once the EE's RPC is up (unreferenced)
 skip iop: module.load_start: argv[0] of a module loaded from a buffer (unreferenced)

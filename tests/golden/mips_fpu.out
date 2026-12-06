@@ -79,6 +79,12 @@ rsqrt.s -0 / sqrt(+0) = -MAX             FFFFFFFF
 rsqrt.s -0 / sqrt(-0) = -MAX             FFFFFFFF
 rsqrt.s 1 / sqrt(a denormal) = MAX       7FFFFFFF
 rsqrt.s -MAX / sqrt(MAX)                 DFB504F2
+rsqrt.s 1 / sqrt(25) = #x3E4CCCCD        3E4CCCCD
+rsqrt.s 1 / sqrt(#x7F800001) = #x1F800000 1F800000
+rsqrt.s 3 / sqrt(3) = #x3FDDB3D7         3FDDB3D7
+rsqrt.s MAX / sqrt(MAX) = #x5FB504F2     5FB504F2
+rsqrt.s 1 / sqrt(#x3FFFFFFF) = #x3F3504F3 3F3504F3
+rsqrt.s MAX / sqrt(1) = MAX              7FFFFFFF
 abs.s -2                                 40000000
 neg.s 2                                  C0000000
 max.s -1 2                               40000000

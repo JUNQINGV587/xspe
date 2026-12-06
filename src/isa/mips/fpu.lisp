@@ -92,11 +92,23 @@
 ;;; the divider's own algorithm is not documented *(unverified beyond those
 ;;; lines)*. The square root of a zero is +0, of -0 too. RSQRT.S with ft a
 ;;; zero gives +-MAX by the sign of fs (+0, -0: #x7FFFFFFF; -0, +0:
-;;; #xFFFFFFFF), where PCSX2's RSQRT_S takes the sign of ft. RSQRT.S's
-;;; other results are eefloat.lisp's (fs / sqrt(ft) truncated once): 2 of
-;;; the suite's 39 lines are one unit above it (1 / sqrt(25) = #x3E4CCCCD,
-;;; 1 / sqrt(#x7F800001) = #x1F800000), and no rule of one or two
-;;; roundings gives all 39 (README.md, "Approximate or left out").
+;;; #xFFFFFFFF), where PCSX2's RSQRT_S takes the sign of ft.
+;;;
+;;; RSQRT.S's other results: the suite's 25 lines with both operands nonzero
+;;; (ee_fpu/sqrt) are each fs / s with s the root of ft's magnitude rounded
+;;; to nearest (SQRT.S's), the quotient rounded to nearest at 25 bits and
+;;; then truncated to 24, and no other combination of a rounding of the root
+;;; and one of the quotient gives all 25 (each to nearest, toward zero or
+;;; up, at 24 to 29 bits): 1 / sqrt(25) = #x3E4CCCCD, 3 / sqrt(3) =
+;;; #x3FDDB3D7, MAX / sqrt(MAX) = #x5FB504F2, 1 / sqrt(#x7F800001) =
+;;; #x1F800000. That is a fit to those outputs, not a documented algorithm:
+;;; DIV.S's 36 lines are not it (1 / #x3FFFFFFF would be #x3F000000), so
+;;; the quotient of RSQRT.S is not DIV.S's *(unverified beyond those lines)*.
+;;; [PCSX2SF]'s divider (a radix-2 SRT with carry-save remainders, its
+;;; RSQRT.S that divider's quotient by its root) gives every one of those
+;;; lines too, and differs from these rules on random operands (DIV.S 14%,
+;;; SQRT.S 26%, RSQRT.S 31% of 20,000): the suite's lines do not choose
+;;; between them, a console's results for random operands would.
 
 (defun fpu-fdiv (a b)
   "A / B rounded to nearest; a zero operand as EE-FDIV"
@@ -115,11 +127,21 @@
               (if (= (ef-sign b) 1) (ash +ef-i+ 32) 0))))
 
 (defun fpu-frsqrt (a b)
-  "A / sqrt(B) as EE-FRSQRT; B a zero: +-MAX by A's sign, with EF-D"
+  "A / sqrt(B): the root of B's magnitude rounded to nearest (FPU-FSQRT), A
+   by it rounded to nearest at 25 bits and truncated to 24, which is a
+   quarter of the last place (bit 27 of the double) added before EE-PACK's
+   truncation. B a zero: +-MAX by A's sign, with EF-D; A a zero: a zero of
+   its sign; B negative: EF-I"
   (declare (type (unsigned-byte 32) a b))
   (if (ef-zero-p b)
       (logior (ash (ef-sign a) 31) +ee-max+ (ash +ef-d+ 32))
-      (ee-frsqrt a b)))
+      (let ((flag (if (= (ef-sign b) 1) (ash +ef-i+ 32) 0)))
+        (declare (type (unsigned-byte 64) flag))
+        (if (ef-zero-p a)
+            (logior (ash (ef-sign a) 31) flag)
+            (let ((s (wrap 32 (fpu-fsqrt (logand b #x7FFFFFFF)))))
+              (declare (type (unsigned-byte 32) s))
+              (logior (ee-pack (wrap 64 (+ (fdiv :f64 :rtz (ee-f64 a) (ee-f64 s)) (ash 1 27)))) flag))))))
 
 ;;; ---- the multiplier ------------------------------------------------------------------
 ;;; On a console [PS2AUTOTESTS] (ee_fpu/muldiv) MUL.S does not commute: 1 *
