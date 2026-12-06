@@ -89,6 +89,10 @@ iNES: byte 8 = 0 means 8 KiB of PRG RAM: ok
 NES 2.0: byte 10 = 0, no PRG RAM: ok
 NES 2.0: byte 10 = $70, 8 KiB of battery RAM: ok
 JSR: its operand's high byte read after the push that overwrote it: $F234: ok
+BRK, the NMI seen in its 4th cycle: the NMI's vector ($0300): ok
+BRK, the NMI seen in its 5th cycle: the IRQ's vector ($0400): ok
+... the handler's first instruction runs before the NMI: ok
+... then the NMI: ok
 PAL: 16 master clocks a CPU cycle, 5 a dot, the pre-render line 311: ok
 PAL: the noise's longest period 3778: ok
 PAL: the DMC's slowest period 398: ok

@@ -450,6 +450,27 @@
 (isa.m6502::rp2a03-step *cpu*)
 (check "JSR: its operand's high byte read after the push that overwrote it: $F234" (m6502-pc *cpu*) #xF234)
 
+;; BRK and an NMI: the vector is picked by the NMI seen by its 4th cycle (PCL pushed), and the sequence polls no
+;; interrupt at its end, so an NMI seen later waits for the handler's first instruction [ACCURACYCOIN NMI Overlap BRK]
+(defun brk-with-vbl-at (at)
+  "BRK at $0200 with VBlank's NMI rising AT master clocks into it; NMI's handler at $0300, IRQ's at $0400 (NOPs)"
+  (fresh)
+  (mem-write 8 (+ +prg-rom+ #x7FFA) #x00) (mem-write 8 (+ +prg-rom+ #x7FFB) #x03)
+  (mem-write 8 (+ +prg-rom+ #x7FFE) #x00) (mem-write 8 (+ +prg-rom+ #x7FFF) #x04)
+  (wr #x0200 #x00) (wr #x0201 #x00) (wr #x0300 #xEA) (wr #x0400 #xEA)
+  (cpu-at #x0200 #xFD)
+  (setq *ppu-ready* 1 *ppu-ctrl* #x80 *vbl* 0 *vbl-suppress* 0 *nmi-line* 0 *nmi-seen* 0
+        *ppu-line* 241 *ppu-dot* 1 *ppu-next* (+ *master* at))
+  (isa.m6502::rp2a03-step *cpu*))
+(brk-with-vbl-at 40)
+(check "BRK, the NMI seen in its 4th cycle: the NMI's vector ($0300)" (m6502-pc *cpu*) #x0300)
+(brk-with-vbl-at 52)
+(check "BRK, the NMI seen in its 5th cycle: the IRQ's vector ($0400)" (m6502-pc *cpu*) #x0400)
+(isa.m6502::rp2a03-step *cpu*)
+(check "... the handler's first instruction runs before the NMI" (m6502-pc *cpu*) #x0401)
+(isa.m6502::rp2a03-step *cpu*)
+(check "... then the NMI" (m6502-pc *cpu*) #x0300)
+
 ;;; ---- PAL: the 2A07 and the 2C07 [NESDEV "Clock rate", "PPU frame timing", "APU"] ----------------------------
 
 (tv-set 2)

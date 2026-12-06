@@ -232,9 +232,12 @@
 ;;; BRK and an interrupt share their cycles: two reads, PCH, PCL and P
 ;;; pushed, I set, the vector read. BRK skips its padding byte (the
 ;;; address pushed is BRK's + 2) and pushes B = 1. Which vector is read is
-;;; decided after P is pushed: an NMI edge seen by then sends the sequence
-;;; to the NMI vector, a BRK or an IRQ included ([64DOC] "interrupt
-;;; hijacking" *(unverified on the 65C02)*). The 65C02 clears D [W65C02S] 7.x.
+;;; decided before P is pushed: an NMI edge seen by the PCL push sends the
+;;; sequence to the NMI vector, a BRK or an IRQ included ([64DOC]
+;;; "interrupt hijacking" *(unverified on the 65C02)*; [ACCURACYCOIN] "NMI
+;;; Overlap BRK", "NMI Overlap IRQ"). The sequence polls no interrupt at
+;;; its end, so the handler's first instruction runs before another one
+;;; ([NESDEV] "CPU interrupts"). The 65C02 clears D [W65C02S] 7.x.
 
 (defconstant +vector-nmi+ #xFFFA)
 (defconstant +vector-reset+ #xFFFC)
@@ -244,14 +247,16 @@
   `(let ((ret ,ret))
      (push-byte (ash ret -8))
      (push-byte (wrap 8 ret))
-     (push-byte (p-pushed ,b))
-     (set-reg-field p i 1)
-     (feature-case (:cmos (set-reg-field p d 0)))
      (let ((vec (if (/= (m6502-nmi cpu) 0)
                     (progn (setf (m6502-nmi cpu) 0) +vector-nmi+)
                     +vector-irq+)))
+       (push-byte (p-pushed ,b))
+       (set-reg-field p i 1)
+       (feature-case (:cmos (set-reg-field p d 0)))
        (let* ((lo (bus-rd vec)) (hi (bus-rd (+ vec 1))))
-         (branch-to (logior lo (ash hi 8)))))))
+         (branch-to (logior lo (ash hi 8))))
+       ;; no poll at the sequence's end
+       (set-reg ipoll 0))))
 
 (defop brk "Force Break" :none ((:imp #x00))
   (fetch 1)
