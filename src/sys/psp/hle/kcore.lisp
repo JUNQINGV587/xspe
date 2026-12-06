@@ -141,6 +141,21 @@
       (< (aref *th-prio* i) (aref *th-prio* n))
       (< (aref *th-wait-seq* i) (aref *th-wait-seq* n))))
 
+;; the first waiter of WT and ID in a queue of order PRIO (KCORE-BEFORE), or -1
+(defun kcore-first (wt id prio)
+  (declare (type u8 wt prio) (type u32 id))
+  (let ((n -1))
+    (declare (type (signed-byte 32) n))
+    (dotimes (i +max-threads+)
+      (when (and (kcore-waits-for i wt id) (or (< n 0) (kcore-before i n prio))) (setq n i)))
+    n))
+;; every waiter of WT and ID let go with RESULT in its queue's order PRIO -> how many
+(defun kcore-release-ordered (wt id result prio)
+  (declare (type u8 wt prio) (type u32 id result))
+  (let ((n 0))
+    (loop (let ((i (kcore-first wt id prio))) (when (< i 0) (return)) (kcore-resume i result) (setq n (+ n 1))))
+    n))
+
 ;; let every waiter of WT and ID go with RESULT (a deletion's, a cancel's) -> how many
 (defun kcore-release-all (wt id result)
   (declare (type u8 wt) (type u32 id result))

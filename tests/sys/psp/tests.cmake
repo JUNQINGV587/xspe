@@ -74,9 +74,6 @@ list(APPEND psp_auto_xfail
     threads/callbacks/delete threads/callbacks/delivery threads/callbacks/exit threads/callbacks/intrnotify
     threads/callbacks/nested threads/callbacks/notify threads/callbacks/otherthread threads/callbacks/recursion
     threads/callbacks/refer threads/callbacks/releasewait threads/callbacks/waittypes
-    # fixed pools not described yet
-    threads/fpl/allocate threads/fpl/cancel threads/fpl/create threads/fpl/delete threads/fpl/fpl
-    threads/fpl/free threads/fpl/priority threads/fpl/refer threads/fpl/tryallocate
     # the kernel's callbacks not described yet
     threads/lwmutex/callbacks
     # the scheduler's costs and orders not described yet

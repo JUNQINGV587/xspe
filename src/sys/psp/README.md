@@ -24,6 +24,7 @@ imports by NID) is high-level emulated in `hle/`. Work in progress: see "Status"
 | `hle/mutex.lisp` | mutexes and lightweight mutexes (their state in the guest's work area); a thread that stops lets its mutexes go |
 | `hle/mbx.lisp` | message boxes: their messages a ring of the guest's packets, walked as it is in memory |
 | `hle/msgpipe.lisp` | message pipes: bytes from senders to receivers through a buffer or directly, each side's waiters in their order |
+| `hle/fpl.lisp` | fixed-size memory pools |
 | `hle/kernel.lisp` | the standard streams (stdout and stderr as the run's `tty:` lines), the exit, the caches, the interrupt enable, libc's time, the display's mode and frame buffer, the GE's eDRAM, system parameters, the test suites' emulator device |
 | `hle/last.lisp` | the dispatch by NID; an import with no HLE said at its first call and counted |
 
