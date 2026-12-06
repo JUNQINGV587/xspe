@@ -83,7 +83,8 @@
      pabsb pabsw pabsd pavgb pavgw paddsb paddsw paddusb paddusw
      psubsb psubsw psubusb psubusw psignb psignw psignd)
     (:vshiftx psllw pslld psllq psrlw psrld psrlq psraw psrad)
-    (:vshift vpsllvd vpsllvq vpsrlvd vpsrlvq vpsravd vprolvd vpsllvw vpsrlvw vpsravw)
+    (:vshift vpsllvd vpsllvq vpsrlvd vpsrlvq vpsravd vprolvd vpsllvw vpsrlvw vpsravw
+             vpshldq vpshldvq vpshrdq vpshrdvq)
     (:vshuf pshufb pshufd pshuflw pshufhw palignr pslldq psrldq
      punpcklbw punpcklwd punpckldq punpcklqdq punpckhbw punpckhwd punpckhdq punpckhqdq
      packsswb packssdw packuswb packusdw shufps shufpd unpcklps unpckhps unpcklpd unpckhpd

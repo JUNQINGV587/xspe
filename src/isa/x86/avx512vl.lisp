@@ -53,6 +53,22 @@
   (setq dest (dpb (if (> (bit-field src2 64 32) 31) 0 (wrap 32 (ash (bit-field src1 64 32) (bit-field src2 64 32)))) (byte 32 64) dest))
   (setq dest (dpb (if (> (bit-field src2 96 32) 31) 0 (wrap 32 (ash (bit-field src1 96 32) (bit-field src2 96 32)))) (byte 32 96) dest)))
 
+;; The SDM's text for this form reads "64THEN" (tools/sdmgen leaves the form unread) and its second ELSE clears
+;; DEST[127:96]: the lane is 64 bits, cleared whole, as VPSRLVQ's text and the doubleword forms have it.
+(defx86 vpsllvq.xmm.xmm.xmm/m128 "VEX.128.66.0F38.W1 47 /r"
+  ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
+  (:asm "VPSLLVQ xmm1, xmm2, xmm3/m128") (:page "VPSLLVW/VPSLLVD/VPSLLVQ") (:vlen 128) (:cpuid :avx2)
+  (setq dest (dpb (if (> (bit-field src2 0 64) 63) 0 (wrap 64 (ash (bit-field src1 0 64) (bit-field src2 0 64)))) (byte 64 0) dest))
+  (setq dest (dpb (if (> (bit-field src2 64 64) 63) 0 (wrap 64 (ash (bit-field src1 64 64) (bit-field src2 64 64)))) (byte 64 64) dest)))
+
+;; The SDM's form, read by tools/sdmgen, keeps its counts in local variables, which no lane map is found through:
+;; the same operation, each lane its own.
+(defx86 vpsrlvq.xmm.xmm.xmm/m128 "VEX.128.66.0F38.W1 45 /r"
+  ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
+  (:asm "VPSRLVQ xmm1, xmm2, xmm3/m128") (:page "VPSRLVW/VPSRLVD/VPSRLVQ") (:vlen 128) (:cpuid :avx2)
+  (setq dest (dpb (if (> (bit-field src2 0 64) 63) 0 (wrap 64 (ash (bit-field src1 0 64) (- (bit-field src2 0 64))))) (byte 64 0) dest))
+  (setq dest (dpb (if (> (bit-field src2 64 64) 63) 0 (wrap 64 (ash (bit-field src1 64 64) (- (bit-field src2 64 64))))) (byte 64 64) dest)))
+
 (defx86 vpsrlvd.xmm.xmm.xmm/m128 "VEX.128.66.0F38.W0 45 /r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
   (:asm "VPSRLVD xmm1, xmm2, xmm3/m128") (:page "VPSRLVD") (:vlen 128) (:cpuid :avx2)
