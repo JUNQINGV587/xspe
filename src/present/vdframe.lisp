@@ -88,6 +88,7 @@
       (return-from present-open r))
     (setq *vp-screen* (if (= r 0) 1 0)))
   (setq *vp-open* 1 *vp-frames* 0 *vp-shown-w* 0 *vp-shown-h* 0)
+  (setf (pr-open *present*) 1 (pr-frames *present*) 0)
   (if (= *vp-card* 1)
       (host-write-string "present: on the Voodoo card (PCI): it drives the monitor")
       (host-write-string "present: no Voodoo card: the reference Voodoo draws in memory, its front buffer read back"))
@@ -152,6 +153,7 @@
     (vd-restore "lfbMode")
     (host-scr-show *vp-shown-w* *vp-shown-h*))
   (setq *vp-frames* (+ *vp-frames* 1))
+  (setf (pr-frames *present*) *vp-frames*)
   nil)
 
 (defun present-show ()
@@ -228,5 +230,6 @@
     (vp-raster-summary)
     (when (= *vp-card* 1) (vd-display-close))
     (when (= *vp-screen* 1) (host-scr-close))
-    (setq *vp-open* 0 *vp-screen* 0))
+    (setq *vp-open* 0 *vp-screen* 0)
+    (setf (pr-open *present*) 0))
   nil)

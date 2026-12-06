@@ -19,4 +19,6 @@
     #:present-raster-put16 #:present-raster-get #:present-raster-show #:present-raster-read
     #:present-raster-want-x #:present-raster-want-y #:present-raster-want-w #:present-raster-want-h
     ;; the platform's screen (vdhosts.lisp)
-    #:host-scr-open #:host-scr-put #:host-scr-show #:host-scr-poll #:host-scr-dump #:host-scr-close))
+    #:host-scr-open #:host-scr-put #:host-scr-show #:host-scr-poll #:host-scr-dump #:host-scr-close
+    ;; what the run layer's title reads (vdhosts.lisp)
+    #:host-vkp-title #:host-vkp-title-fact #:*present* #:pr-open #:pr-frames))

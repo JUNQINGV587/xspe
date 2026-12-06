@@ -1,4 +1,4 @@
-;;;; vdhosts.lisp - the platform's screen for a picture in memory: a window, or offscreen.
+;;;; vdhosts.lisp - the platform's screen for a picture in memory (the Voodoo's and the SGX's): a window, or offscreen.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; A build whose GPU host is the Voodoo shows on the card when there is one (it drives the
@@ -24,3 +24,15 @@
 ;; the last picture as a PPM file at PATH -> 0, or -1
 (defhost host-scr-dump ((path string)) s32 -1)
 (defhost host-scr-close () nil nil)
+
+;; the window's title, a character a call (the run layer's names, src/run/machine.lisp, as on Vulkan): the
+;; screen resolute sets no title yet (a gap, named here), so these take the characters and drop them
+(defun host-vkp-title (c) (declare (type u32 c) (ignore c)) nil)
+(defun host-vkp-title-fact (which) (declare (type u32 which) (ignore which)) nil)
+
+;; what the run layer reads of the presenter for the title: open, and the frames shown (the frame files keep it)
+(defstruct (present (:conc-name pr-))
+  (open 0 :type u1)
+  (frames 0 :type u64))
+(declaim (type present *present*))
+(defvar *present* (make-present))
