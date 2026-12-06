@@ -10,6 +10,7 @@
 @   18h  a byte written to the palette's 05000001h, read as the halfword at 05000000h: in both halves
 @   1Ch  a byte written over the OAM's halfword 1234h: lost
 @   20h  600D600Dh at the end
+@   24h  a halfword AABBh stored at 0E000001h, the save memory's 8-bit bus, read as the byte there: AAh
 @ No logo at 04h (the loader does not check it); the header's complement check is the right one.
         .syntax unified
         .arm
@@ -48,6 +49,12 @@ main:
         strb    r1, [r0]
         ldrh    r1, [r0]
         str     r1, [r11, #0x1C]
+        @ a halfword stored at an odd address of the save memory's 8-bit bus: the byte of its lane, AAh
+        ldr     r0, =0x0E000001
+        ldr     r1, =0xAABB
+        strh    r1, [r0]
+        ldrb    r1, [r0]
+        str     r1, [r11, #0x24]
         @ the handler at 03007FFCh; the vertical blank's interrupt on: DISPSTAT, IE, IME
         ldr     r0, =0x03007FFC
         ldr     r1, handler_at

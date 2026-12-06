@@ -147,6 +147,7 @@ the body expands ([ARMARM5]):
 | Behaviour | Models | Here |
 |---|---|---|
 | a word load from an address not word-aligned | without `:armv7` | the aligned word rotated right by 8 times bits 1-0 (LDR, SWP); a halfword's ignores bit 0; a store's address ignores the bits below its size |
+| the address of a legacy load or store, with a machine's bus (the a32-bus switch) | without `:armv7` | the address goes to the bus whole and the bus drops the bits below the width, as the machines' memories do; one 8 bits wide (the GBA's save memory) answers the byte the whole address names; without a bus the model drops them (above) |
 | LDM's and STM's address | without `:armv7` | bits 1-0 ignored; the a9 and a57 raise `:alignment` |
 | SCTLR.U and SCTLR.A (control register bits 22 and 1), read at run time | `:armv6` with `:cp15` (arm11) | U 0 and A 0: the legacy rows above; U 1: LDR, STR, LDRH, STRH, LDRSH and their T forms reach any address, LDM, STM and SWP raise `:alignment` for one not word-aligned; A 1: every unaligned access raises `:alignment` ([ARMARM7] appendix on ARMv6, its alignment table *(unverified: the section from memory)*). LDRD, STRD and the exclusives always need alignment. The machine sets U (the 3DS's kernel boots with it 1: libctru's gxCmdQueueClear stores a word at an offset of 6 *(unverified)*) |
 | a load of the pc (LDR, LDM, Thumb's POP) | without `:armv5t` | a branch in the current state (no interworking); ARMv5T interworks |

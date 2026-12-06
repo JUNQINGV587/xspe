@@ -32,13 +32,18 @@
 ;; rotated right by 8 in 32 bits, and LDRSH from one the byte there sign-extended, as LDRSB ([SCARLETNX-AGB],
 ;; as mGBA has it, *(unverified)*; [GBATESTS] arm/halfword_transfer.asm tests 408 and 409 check it on the
 ;; console)
+;; With a machine's bus (the a32-bus switch, bus.lisp) the address goes to the bus whole, as the CPU puts it on
+;; its address lines, and the bus drops the bits below the width, as the machines' memories do; one 8 bits
+;; wide (the GBA's save memory) answers the byte the whole address names.
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun legacy-aligned (addr mask) (if (build-has :a32-bus) addr `(logand ,addr ,mask))))
 (defmacro load-value (size addr signed)
   (if (and (= size 2) (a32-has :half-rotate))
       (if signed
           `(if (= (logand ,addr 1) 1) (wrap 32 (sext 8 (mem 8 ,addr))) (wrap 32 (sext 16 (mem 16 ,addr))))
-          `(rotr 32 (mem 16 (logand ,addr #xFFFFFFFE)) (* 8 (logand ,addr 1))))
-      (let* ((legacy (cond ((= size 4) `(rotr 32 (mem 32 (logand ,addr #xFFFFFFFC)) (* 8 (logand ,addr 3))))
-                           ((= size 2) `(mem 16 (logand ,addr #xFFFFFFFE)))
+          `(rotr 32 (mem 16 ,(legacy-aligned addr #xFFFFFFFE)) (* 8 (logand ,addr 1))))
+      (let* ((legacy (cond ((= size 4) `(rotr 32 (mem 32 ,(legacy-aligned addr #xFFFFFFFC)) (* 8 (logand ,addr 3))))
+                           ((= size 2) `(mem 16 ,(legacy-aligned addr #xFFFFFFFE)))
                            (t `(mem 8 ,addr))))
              (v (cond ((a32-has :armv7) `(mem ,(* 8 size) ,addr))
                       ((and (v6-align-p) (> size 1)) `(if (= (sctlr-u) 1) (mem ,(* 8 size) ,addr) ,legacy))
@@ -46,9 +51,10 @@
         (if (and signed (< size 4)) `(wrap 32 (sext ,(* 8 size) ,v)) v))))
 
 ;; the address a store of SIZE bytes uses: before ARMv7 the bits below the
-;; size are ignored ([ARMARM5] A2.8)
+;; size are ignored ([ARMARM5] A2.8), by the bus where the machine has one
+;; (LEGACY-ALIGNED)
 (defmacro store-address (size addr)
-  (let ((legacy `(logand ,addr ,(if (= size 4) #xFFFFFFFC #xFFFFFFFE))))
+  (let ((legacy (legacy-aligned addr (if (= size 4) #xFFFFFFFC #xFFFFFFFE))))
     (cond ((or (a32-has :armv7) (= size 1)) addr)
           ((v6-align-p) `(if (= (sctlr-u) 1) ,addr ,legacy))
           (t legacy))))

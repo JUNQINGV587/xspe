@@ -5,7 +5,8 @@
 #   read from outside it after the boot (E129F000h), in the interrupt's handler (E25EF004h) and after a SWI
 #   (E3A02004h); the open bus of a read of 01000000h, the word at pc + 8 (DEADBEEFh); three vertical blanks taken
 #   by the HLE BIOS's interrupt entry and waited for by VBlankIntrWait from Thumb; a sum in Thumb (13BAh); a byte
-#   to the palette in both halves (7F7Fh), one to the OAM lost (1234h); the end (600D600Dh).
+#   to the palette in both halves (7F7Fh), one to the OAM lost (1234h); the end (600D600Dh); a halfword stored at an
+#   odd address of the save memory, the byte of its lane there (AAh).
 # - gba_devices: devices.s, 10 frames: a timer read at once after its start (its reload, at a prescaler of 1024);
 #   DMA3 at once, words from the cartridge with its interrupt (DMA3CNT_H 4400h after it: bit 15 clear), halfwords
 #   from one in IWRAM (its source held), and from the cartridge with its source held (it counts up there:
@@ -34,7 +35,7 @@ set_tests_properties(gba_roms PROPERTIES FIXTURES_SETUP gba_rom)
 add_test(NAME gba_boot COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 10
     --peek 0x03000000 ${gba_out}/boot.gba)
 set_tests_properties(gba_boot PROPERTIES FIXTURES_REQUIRED gba_rom
-    PASS_REGULAR_EXPRESSION "cart: \"XSPEBOOTTEST\" code XSPE maker 01 version 0, 460 bytes.*SWIs 3, IRQs 3.*peek 03000000 E129F000\npeek 03000004 DEADBEEF\npeek 03000008 E25EF004\npeek 0300000C E3A02004\npeek 03000010 00000003\npeek 03000014 000013BA\npeek 03000018 00007F7F\npeek 0300001C 00001234\npeek 03000020 600D600D")
+    PASS_REGULAR_EXPRESSION "cart: \"XSPEBOOTTEST\" code XSPE maker 01 version 0, 488 bytes.*SWIs 3, IRQs 3.*peek 03000000 E129F000\npeek 03000004 DEADBEEF\npeek 03000008 E25EF004\npeek 0300000C E3A02004\npeek 03000010 00000003\npeek 03000014 000013BA\npeek 03000018 00007F7F\npeek 0300001C 00001234\npeek 03000020 600D600D\npeek 03000024 000000AA")
 add_test(NAME gba_devices COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 10
     --peek 0x03000000 ${gba_out}/devices.gba)
 set_tests_properties(gba_devices PROPERTIES FIXTURES_REQUIRED gba_rom
