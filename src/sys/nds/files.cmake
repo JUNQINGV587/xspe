@@ -10,7 +10,6 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/sched.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vram.lisp
     ${CMAKE_CURRENT_LIST_DIR}/bus.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/timers.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gpu.lisp
     ${CMAKE_CURRENT_LIST_DIR}/dma.lisp
     ${CMAKE_CURRENT_LIST_DIR}/key1.lisp

@@ -24,7 +24,6 @@
 ;;; ---- the event slots (base.lisp's +EV-COUNT+ is 7) -----------------------------------------------------
 
 (defconstant +ev-lcd+ 0)
-(defconstant +ev-timer0+ 1)              ; to 4: the four timers
 (defconstant +ev-sound-mix+ 5)           ; the sound's mixer takes a sample
 (defconstant +ev-sound-seq+ 6)           ; the sound's frame sequencer steps
 
@@ -33,7 +32,6 @@
 (defconstant +irq-vblank+ 0)
 (defconstant +irq-hblank+ 1)
 (defconstant +irq-vcount+ 2)
-(defconstant +irq-timer0+ 3)
 (defconstant +irq-serial+ 7)
 (defconstant +irq-dma0+ 8)
 (defconstant +irq-keypad+ 12)

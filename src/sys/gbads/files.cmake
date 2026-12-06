@@ -11,4 +11,5 @@ list(APPEND XSPE_LISP
     ${XSPE_GBADS_PARAMS}
     ${CMAKE_CURRENT_LIST_DIR}/board.lisp
     ${CMAKE_CURRENT_LIST_DIR}/cpu.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/timers.lisp
     ${CMAKE_CURRENT_LIST_DIR}/bios.lisp)

@@ -18,3 +18,6 @@
 (defconstant +bios-end+ #x4000)
 (defconstant +bios-fetch-cycles+ 1)     ; the BIOS's code takes the bus too: its fetch, one cycle
 (defconstant +insns-per-cycle+ 0)       ; 0: the bus counts each access's cycles (bus.lisp)
+(defconstant +bios-idle-irq-cycles+ 0)   ; an IRQ with no handler set returns after these
+(defconstant +bios-flags-width+ 16)     ; the bits of IntrWait's flags word the game's handler sets
+(defconstant +bios-wait-regs+ 1)        ; the GBA's BIOS leaves R11, R0 and R2 at its waits (mGBA's tests)

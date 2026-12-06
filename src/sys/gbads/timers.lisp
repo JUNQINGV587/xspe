@@ -1,19 +1,21 @@
-;;;; timers.lisp - the four timers: 04000100h-0400010Fh, the sound FIFOs' clock.
+;;;; timers.lisp - the four timers of the GBA and of the DS's ARM9: 04000100h-0400010Fh, the GBA's sound FIFOs' clock.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later AND BSD-2-Clause
 ;;;; Copyright 2026 the ScarletNX contributors
 ;;;; Copyright 2026 Mireille Meyer, Gloria Goertz
 ;;;;
 ;;;; TMxCNT_L (the count read, the reload written) and TMxCNT_H (bits 0-1
-;;;; the prescaler: the CPU's clock / 1, 64, 256, 1024; bit 2 count-up: the
-;;;; timer counts the overflows of the one below it, not timer 0's; bit 6 an
-;;;; interrupt at overflow; bit 7 on) (GBATEK "GBA Timers" *(unverified)*).
-;;;; A port of [SCARLETNX-AGB] src/agb/board/timers.c, whose times of a write
-;;;; and of a timer's first count follow [NBA] Sources/HW/Timer.cc (its
-;;;; BSD-2-Clause notice below):
+;;;; the prescaler: the board's clock (*CYCLES*: the GBA's CPU clock, the DS's
+;;;; bus clock) / 1, 64, 256, 1024; bit 2 count-up: the timer counts the
+;;;; overflows of the one below it, not timer 0's; bit 6 an interrupt at
+;;;; overflow; bit 7 on) (GBATEK "GBA Timers", "DS Timers": the DS's are the
+;;;; GBA's *(unverified)*). A port of [SCARLETNX-AGB] src/agb/board/timers.c,
+;;;; whose times of a write and of a timer's first count follow [NBA]
+;;;; Sources/HW/Timer.cc (its BSD-2-Clause notice below); those times are the
+;;;; GBA's, taken for the DS's too, which no test on a DS has checked:
 ;;;;
 ;;;; - A timer that counts the clock is not stepped: its count is what it
 ;;;;   held at SINCE plus a tick per prescaler period since; its overflow is
-;;;;   an event at the cycle it comes (sched.lisp's slot of the timer). A
+;;;;   an event at the cycle it comes (the timer's slot, board.lisp). A
 ;;;;   count-up timer steps at the overflows of the one below it.
 ;;;; - A write reaches a timer a cycle after the CPU's store: the reload and
 ;;;;   the control wait, each with the cycle it lands at. At one cycle an
@@ -23,8 +25,8 @@
 ;;;;   gives its first count at t + 2 at a prescaler of 1); one that held
 ;;;;   FFFFh on the prescaler's edge keeps counting from there.
 ;;;; - At an overflow: the reload, timer 0's and 1's sample to the sound
-;;;;   FIFOs that take them (TIMER-FIFO, apu.lisp), the interrupt, a tick of
-;;;;   the next timer where it counts this one's.
+;;;;   FIFOs that take them (TIMER-FIFO, the GBA's apu.lisp; none on the DS),
+;;;;   the interrupt, a tick of the next timer where it counts this one's.
 ;;;;
 ;;;; NanoBoyAdvance's notice: Redistribution and use in source and binary
 ;;;; forms, with or without modification, are permitted provided that the
@@ -45,7 +47,7 @@
 ;;;; NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 ;;;; SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-(in-package :sys.gba)
+(in-package :sys.gbads)
 
 (declaim (type (simple-array u16 (4)) *tm-reload* *tm-control* *tm-next-reload* *tm-next-control*)
          (type (simple-array u32 (4)) *tm-counter*)

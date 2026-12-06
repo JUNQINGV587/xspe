@@ -36,6 +36,7 @@
 ;;; ---- the clock and the events ----------------------------------------------------------------------------
 
 (defconstant +ev-never+ #xFFFFFFFFFFFFFFFF)
+(defconstant +ev-timer0+ 1)              ; to 4: the four timers' slots (timers.lisp), on both machines
 
 (defmacro define-event-slots ()
   `(progn
@@ -64,6 +65,8 @@
   nil)
 
 ;;; ---- the CPU's interrupts --------------------------------------------------------------------------------
+
+(defconstant +irq-timer0+ 3)             ; to 6: the timers' interrupt bits, on both machines
 
 (declaim (type u32 *ime* *ie* *if*))
 (defparameter *ime* 0)
@@ -100,7 +103,8 @@
 
 ;;; ---- the hooks ----------------------------------------------------------------------------------------------
 
-(declaim (notinline io-read io-write cpu-read cpu-write peek board-event bios-call bios-reset bios-say-summary))
+(declaim (notinline io-read io-write cpu-read cpu-write peek board-event bios-call bios-reset bios-say-summary
+                    timer-fifo))
 (defun io-read (width a) "a register at 04000000h read (io.lisp)" (declare (type u8 width) (type u32 a) (ignore width a)) 0)
 (defun io-write (width a v) "a register written" (declare (type u8 width) (type u32 a v) (ignore width a v)) nil)
 (defun cpu-read (width a) "the CPU's read through the bus (bus.lisp)" (declare (type u8 width) (type u32 a) (ignore width a)) 0)
@@ -115,6 +119,10 @@
    when the BIOS ran it, NIL when nothing did (the run stops)"
   (declare (type u32 pc))
   (when (once 0) (board-say 0 :cpu " reached the BIOS at " (hex pc 8) ", and this build has no BIOS (hle off)"))
+  nil)
+(defun timer-fifo (i)
+  "timer I (0 or 1) overflowed: the sound FIFOs it clocks take a sample (the GBA's apu.lisp; the DS has none)"
+  (declare (type u8 i) (ignore i))
   nil)
 (defun bios-reset () nil)
 (defun bios-say-summary () nil)

@@ -29,6 +29,10 @@
 ;;;;   ends the wait, else the ARM9 halts again.
 ;;;; - FFFF02F0h (Halt's wake) and FFFF0310h: the waiting call's return.
 ;;;;
+;;;; The entry, the return, the waits' frames and IntrWait's check are
+;;;; src/sys/gbads/bios.lisp's, the GBA's too, with this file's places and
+;;;; addresses (BIOS-HANDLER-SLOT, ...).
+;;;;
 ;;;; LZ77UnCompReadByCallback, RLUnCompReadByCallback and HuffUnCompReadBy-
 ;;;; Callback read through functions the game gives (R3); every one the SDK
 ;;;; gives reads memory from R0 on, so memory is read here and the functions
@@ -43,75 +47,25 @@
 (defconstant +bios-halt+ #xFFFF02F0)
 (defconstant +bios-swi-return+ #xFFFF0310)
 
-(declaim (type u64 *bios-calls* *bios-unknown* *bios-irqs*) (type u32 *bios-unknown-last*))
-(defparameter *bios-calls* 0)
-(defparameter *bios-unknown* 0)
-(defparameter *bios-unknown-last* 0)
-(defparameter *bios-irqs* 0)
-
-
 (defun dtcm-end () (+ (logand *cp15-dtcm* #xFFFFF000) #x4000))
 
 ;;; ---- the interrupt's entry and return -------------------------------------------------------------------
 
-(defun bios-irq-enter ()
-  (let ((handler (cr32 (- (dtcm-end) 4))))
-    (if (= handler 0)
-        (progn (cpu-cpsr-set (cpu-spsr))
-               (setf (arm-pc *cpu*) (wrap 32 (- (gr 14) 4)))
-               (setq *cycles* (+ *cycles* 64)))
-        (let ((sp (wrap 32 (- (gr 13) 24))))
-          (setq *bios-irqs* (+ *bios-irqs* 1))
-          (dotimes (i 4) (cw32 (+ sp (* 4 i)) (gr i)))
-          (cw32 (+ sp 16) (gr 12))
-          (cw32 (+ sp 20) (gr 14))
-          (setf (gr 13) sp (gr 0) (dtcm-end) (gr 14) +bios-irq-return+)
-          (cpu-jump handler))))
-  nil)
-
-(defun bios-irq-return ()
-  (let ((sp (gr 13)))
-    (dotimes (i 4) (setf (gr i) (cr32 (+ sp (* 4 i)))))
-    (setf (gr 12) (cr32 (+ sp 16)) (gr 14) (cr32 (+ sp 20)) (gr 13) (wrap 32 (+ sp 24)))
-    (let ((back (gr 14)))
-      (cpu-cpsr-set (cpu-spsr))
-      (setf (arm-pc *cpu*) (logand (wrap 32 (- back 4)) (if (logbitp 5 (arm-cpsr *cpu*)) #xFFFFFFFE #xFFFFFFFC)))))
-  nil)
+(defun bios-handler-slot () (- (dtcm-end) 4))
+(defun bios-irq-r0 () (dtcm-end))
+(defun bios-irq-return-at () +bios-irq-return+)
+(defun bios-swi-return-at () +bios-swi-return+)
+(defun bios-flags-at () (- (dtcm-end) 8))
 
 ;;; ---- the calls that wait ----------------------------------------------------------------------------------
 
-(defun bios-wait-enter (at)
-  "in supervisor mode from the SWI's vector: the waiting call's frames, then the pc AT, the ARM9 halted"
+(defun bios-wait-at (at)
+  "a call that waits: its frames (src/sys/gbads/bios.lisp), then the pc AT, the ARM9 halted"
   (declare (type u32 at))
-  (let ((caller (cpu-spsr)) (back (gr 14)))
-    (let ((sp (wrap 32 (- (gr 13) 16))))
-      (cw32 sp caller) (cw32 (+ sp 4) (gr 11)) (cw32 (+ sp 8) (gr 12)) (cw32 (+ sp 12) back)
-      (setf (gr 13) sp))
-    (cpu-mode-set #x1F)
-    (setf (arm-cpsr *cpu*) (logior (logand (arm-cpsr *cpu*) (lognot #xA0)) (logand caller #x80)))
-    (let ((sp (wrap 32 (- (gr 13) 8))))
-      (cw32 sp (gr 2)) (cw32 (+ sp 4) (gr 14))
-      (setf (gr 13) sp (gr 14) +bios-swi-return+)))
+  (bios-wait-enter)
   (setf (arm-pc *cpu*) at)
   (setq *halted* 1)
   nil)
-
-(defun bios-wait-return ()
-  (let ((sp (gr 13)))
-    (setf (gr 2) (cr32 sp) (gr 14) (cr32 (+ sp 4)) (gr 13) (wrap 32 (+ sp 8))))
-  (cpu-mode-set #x13)
-  (let* ((sp (gr 13)) (caller (cr32 sp)) (back (cr32 (+ sp 12))))
-    (setf (gr 11) (cr32 (+ sp 4)) (gr 12) (cr32 (+ sp 8)) (gr 13) (wrap 32 (+ sp 16)) (gr 14) back)
-    (cpu-cpsr-set caller)
-    (setf (arm-pc *cpu*) back))
-  nil)
-
-(defun intr-check ()
-  "the flags R1 names, out of those the handler keeps at the DTCM's end - 8; IME on -> the ones found"
-  (let* ((at (- (dtcm-end) 8)) (flags (cr32 at)) (found (logand flags (gr 1))))
-    (unless (= found 0) (cw32 at (logxor flags found)))
-    (setq *ime* 1)
-    found))
 
 ;;; ---- the calls that end at once -----------------------------------------------------------------------------
 ;;; Div, Sqrt, CpuSet, CpuFastSet, BitUnPack, the decompressors and the unfilters are src/sys/gbads/bios.lisp's,
@@ -131,11 +85,11 @@
     ((#x04 #x05)
      (when (= number 5) (setf (gr 0) 1 (gr 1) 1))
      (let ((discard (/= (gr 0) 0)))
-       (bios-wait-enter +bios-intr-wait+)
+       (bios-wait-at +bios-intr-wait+)
        (when discard (intr-check))
        (setq *ime* 1))
      1)
-    (#x06 (bios-wait-enter +bios-halt+) 1)
+    (#x06 (bios-wait-at +bios-halt+) 1)
     (#x09 (bios-div (sext 32 (gr 0)) (sext 32 (gr 1))) 0)
     (#x0B (bios-cpu-set (gr 0) (gr 1) (gr 2) 0) 0)
     (#x0C (bios-cpu-set (gr 0) (gr 1) (gr 2) 1) 0)

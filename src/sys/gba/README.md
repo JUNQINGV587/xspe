@@ -23,7 +23,7 @@ behaviour written from those facts and [NBA]. Build with `-DXSPE_MACHINE=gba`; r
 
 | Area | Files | What |
 |---|---|---|
-| `sys/gbads` (the base) | | what the GBA shares with the DS ([README](../gbads/README.md)): the board's clock, events and IE/IF/IME, the run loop, the BIOS calls both have, the run interface's functions |
+| `sys/gbads` (the base) | | what the GBA shares with the DS ([README](../gbads/README.md)): the board's clock, events and IE/IF/IME, the run loop, the four timers, the BIOS's IRQ stub, waits and the calls both have, the run interface's functions |
 | `sys/gba` (the machine) | `base.lisp` | the GBA's parameters of `sys/gbads`: 7 event slots, IE and IF of 14 bits, the BIOS at 0-3FFFh, its fetch a cycle, the bus counting each access's cycles |
 | | `params.lisp`, `sched.lisp` | the board's constants, its event slots and interrupt bits, the cartridge's extent, the BIOS's last fetched opcode |
 | | `bus.lisp` | the memory map (`src/isa/a32/bus.lisp`, the a32-bus switch) with each access's cycles: WAITCNT's wait states, sequential accesses, the open bus, the BIOS read from outside it, VRAM's mirror and the bitmap modes' hole, byte writes to the palette, VRAM and the OAM |
@@ -31,13 +31,12 @@ behaviour written from those facts and [NBA]. Build with `-DXSPE_MACHINE=gba`; r
 | | `gpio.lisp` | the cartridge's GPIO port at C4h-C9h of each window and the real-time clock on it (the ROM's SIIRTC_V tag): its serial protocol, the date and time in BCD from the host's clock in UTC, or from 2026-01-01 with `--deterministic` |
 | | `cart.lisp` | the cartridge: the ROM image, its header's checks (the entry branch, the fixed byte, the complement check), a 1 MiB image's mirror |
 | | `apu.lisp` | the sound ([NBA]'s): the two square channels (the first with its sweep), the wave channel, the noise channel, their length counters and envelopes on the 512 Hz frame sequencer; FIFOs A and B fed by their DMA at their timer's overflows; the mixer at 32768 << SOUNDBIAS's resolution Hz with the PSG's and the FIFOs' volumes and the bias, out to the host at 48 kHz |
-| | `timers.lisp` | the four timers: their prescalers, count-up, interrupts, a write landing a cycle after the store, a started timer's first count ([SCARLETNX-AGB] and [NBA]'s timing) |
 | | `dma.lisp` | the four DMA channels: their starts (at once, the blanks, the sound FIFOs, the video capture), steps, repeat, interrupts, the bus time the CPU waits out, the latch of a read of nothing |
 | | `lcd.lisp` | the display's timing: lines, the blanks, DISPSTAT, VCOUNT and their interrupts, the DMA starts |
 | | `io.lisp` | the registers: what each read gives (the registers that read back, those that read 0 or the open bus), the keypad and its interrupt, WAITCNT, POSTFLG, HALTCNT, the internal memory control; the devices' registers kept as written |
 | | `gpu.lisp`, `gpushow.lisp` | the display: src/isa/nds2d's 2D engine as the GBA's (the agb-2d switch: 240 dots, BG modes 0-5, its 5-bit colour effects, its objects' mapping), over the board's VRAM, palette and OAM; a line made at its horizontal blank; the frame through the presenter, 240 x 160 (gpushow.lisp is part of XSPE_MACHINE_MAIN) |
 | | `cpu.lisp`, `boot.lisp`, `main.lisp` | the events the board's loop runs and the run's summary, the boot's state (the stacks, the registers, the display at line 126), the program (options, the state hash) |
-| `sys/gba/bios` (HLE) | `bios.lisp` | the BIOS: the IRQ vector's entry and return (the handler at 03007FFCh), the SWI vector (each call's number and registers; Div, DivArm, Sqrt, CpuSet, CpuFastSet, BitUnPack, LZ77, Huffman, run length and the difference unfilters are `sys/gbads/bios.lisp`'s), Halt, Stop, IntrWait and VBlankIntrWait as the BIOS waits |
+| `sys/gba/bios` (HLE) | `bios.lisp` | the BIOS's places and addresses for `sys/gbads/bios.lisp`'s IRQ stub and waits (the handler at 03007FFCh, its last fetched opcode), the SWI vector (each call's number and registers; Div, DivArm, Sqrt, CpuSet, CpuFastSet, BitUnPack, LZ77, Huffman, run length and the difference unfilters are `sys/gbads/bios.lisp`'s), Halt, Stop, IntrWait and VBlankIntrWait as the BIOS waits |
 | | `calls.lisp` | the GBA's own calls that end at once: ArcTan, ArcTan2, GetBiosChecksum, BgAffineSet, ObjAffineSet, RegisterRamReset, SoftReset, SoundBias, MidiKey2Freq, MultiBoot (no cable), SoundDriverGetJumpList; the BIOS's sound driver said once, not described |
 
 The machine calls the HLE only through the hooks `sys/gbads/board.lisp` declares (`bios-call`, ...):

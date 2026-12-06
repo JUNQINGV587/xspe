@@ -13,7 +13,6 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/cart.lisp
     ${CMAKE_CURRENT_LIST_DIR}/dma.lisp
     ${CMAKE_CURRENT_LIST_DIR}/apu.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/timers.lisp
     ${CMAKE_CURRENT_LIST_DIR}/lcd.lisp
     ${CMAKE_CURRENT_LIST_DIR}/io.lisp
     ${CMAKE_CURRENT_LIST_DIR}/cpu.lisp

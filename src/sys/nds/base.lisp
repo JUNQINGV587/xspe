@@ -19,3 +19,6 @@
 (defconstant +bios-fetch-cycles+ 0)     ; the instruction's half cycle counts it
 (defconstant +insns-per-cycle+ 2)       ; the ARM9 runs two instructions a bus cycle, as [SCARLETNX-NDS]
                                         ; src/nds/cpu/cpu.c charges its blocks
+(defconstant +bios-idle-irq-cycles+ 64)  ; an IRQ with no handler set returns after these
+(defconstant +bios-flags-width+ 32)     ; the bits of IntrWait's flags word the game's handler sets
+(defconstant +bios-wait-regs+ 0)        ; not observed on a DS

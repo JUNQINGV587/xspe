@@ -1,4 +1,4 @@
-;;;; bios.lisp - the calls the GBA's and the DS's BIOSes both have: Div, Sqrt, CpuSet, BitUnPack, the decompressors.
+;;;; bios.lisp - what the GBA's and the DS's BIOSes both do: the IRQ stub, the waits' frames, Div, Sqrt, CpuSet, the decompressors.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Each call reads and writes memory through the CPU's bus (CPU-READ,
@@ -240,3 +240,111 @@
                      (t (cw16 d v) (setq d (wrap 32 (+ d 2)) remaining (- remaining 2))))))
     (setq *bios-src-end* src *bios-dst-end* d))
   nil)
+
+;;; ---- the interrupt's entry and return, the waits' frames ---------------------------------------------------
+;;; Both BIOSes' IRQ stub and their calls that wait are one routine ([SCARLETNX-AGB] src/agb/cpu/cpu.c,
+;;; [SCARLETNX-NDS] src/nds/bios/bios.c): at the IRQ vector R0-R3, R12 and LR pushed on the IRQ stack, R0 a
+;;; value of the machine's, LR the stub's return, then the handler the game left in the machine's slot (ARM or
+;;; Thumb by its bit 0); with none there the interrupt returns at once, +BIOS-IDLE-IRQ-CYCLES+ later. The
+;;; return pops them, the CPSR from the SPSR, the pc LR - 4. A call that waits keeps the caller's CPSR, R11, R12
+;;; and return on the supervisor's stack, goes to system mode in ARM state with the caller's I bit, R2 and LR
+;;; on its stack, LR the waits' return; that return undoes it. IntrWait's check takes the flags R1 names out of
+;;; those the game's handler keeps (the machine's place, +BIOS-FLAGS-WIDTH+ bits), IME on. With +BIOS-WAIT-REGS+
+;;; the registers the GBA's BIOS leaves, as mGBA's tests saw them: R11 the system mode and the caller's I bit at
+;;; a wait, R0 the flags found and R2 the rest after the check. The machine's hooks give the places and the
+;;; addresses (the machine's bios/ defines them again); BIOS-LEFT tells it where control leaves the BIOS
+;;; (the GBA's last fetched opcode).
+
+(declaim (type u64 *bios-calls* *bios-unknown* *bios-irqs*) (type u32 *bios-unknown-last*))
+(defparameter *bios-calls* 0)
+(defparameter *bios-unknown* 0)
+(defparameter *bios-unknown-last* 0)
+(defparameter *bios-irqs* 0)
+
+(defconstant +bios-left-irq+ 1)          ; into the game's IRQ handler
+(defconstant +bios-left-irq-return+ 2)   ; back from it through the BIOS
+(defconstant +bios-left-swi+ 3)          ; back from a call
+
+(declaim (notinline bios-handler-slot bios-irq-r0 bios-irq-return-at bios-swi-return-at bios-flags-at bios-left))
+(defun bios-handler-slot () "the address of the word the game leaves its IRQ handler in" 0)
+(defun bios-irq-r0 () "R0 when the BIOS calls the handler" 0)
+(defun bios-irq-return-at () "the stub's return the handler returns to" 0)
+(defun bios-swi-return-at () "the waits' return" 0)
+(defun bios-flags-at () "the address of the flags the game's handler sets for IntrWait" 0)
+(defun bios-left (where) "control leaves the BIOS at WHERE (+BIOS-LEFT-...+)" (declare (type u8 where) (ignore where)) nil)
+
+(defun bios-irq-enter ()
+  (let ((handler (cr32 (bios-handler-slot))))
+    (declare (type u32 handler))
+    (if (= handler 0)
+        (progn (cpu-cpsr-set (cpu-spsr))
+               (setf (arm-pc *cpu*) (logand (wrap 32 (- (gr 14) 4))
+                                            (if (logbitp 5 (arm-cpsr *cpu*)) #xFFFFFFFE #xFFFFFFFC)))
+               (setq *cycles* (+ *cycles* +bios-idle-irq-cycles+)))
+        (let ((sp (wrap 32 (- (gr 13) 24))))
+          (declare (type u32 sp))
+          (setq *bios-irqs* (+ *bios-irqs* 1))
+          (dotimes (i 4) (cw32 (+ sp (* 4 i)) (gr i)))
+          (cw32 (+ sp 16) (gr 12))
+          (cw32 (+ sp 20) (gr 14))
+          (setf (gr 13) sp (gr 0) (bios-irq-r0) (gr 14) (bios-irq-return-at))
+          (bios-left +bios-left-irq+)
+          (cpu-jump handler))))
+  nil)
+
+(defun bios-irq-return ()
+  (let ((sp (gr 13)))
+    (declare (type u32 sp))
+    (dotimes (i 4) (setf (gr i) (cr32 (+ sp (* 4 i)))))
+    (setf (gr 12) (cr32 (+ sp 16)) (gr 14) (cr32 (+ sp 20)) (gr 13) (wrap 32 (+ sp 24)))
+    (let ((back (gr 14)))
+      (declare (type u32 back))
+      (cpu-cpsr-set (cpu-spsr))
+      (setf (arm-pc *cpu*) (logand (wrap 32 (- back 4)) (if (logbitp 5 (arm-cpsr *cpu*)) #xFFFFFFFE #xFFFFFFFC)))))
+  (bios-left +bios-left-irq-return+)
+  nil)
+
+(defun bios-wait-enter ()
+  "in supervisor mode from the SWI's vector: the caller's frame on the supervisor stack, system mode in ARM
+   state with the caller's I bit, R2 and LR on its stack, LR the waits' return"
+  (let ((caller (cpu-spsr)) (back (gr 14)))
+    (declare (type u32 caller back))
+    (let ((sp (wrap 32 (- (gr 13) 16))))
+      (declare (type u32 sp))
+      (cw32 sp caller) (cw32 (+ sp 4) (gr 11)) (cw32 (+ sp 8) (gr 12)) (cw32 (+ sp 12) back)
+      (setf (gr 13) sp))
+    (cpu-mode-set #x1F)
+    (setf (arm-cpsr *cpu*) (logior (logand (arm-cpsr *cpu*) (lognot #xA0)) (logand caller #x80)))
+    (let ((sp (wrap 32 (- (gr 13) 8))))
+      (declare (type u32 sp))
+      (cw32 sp (gr 2)) (cw32 (+ sp 4) (gr 14))
+      (setf (gr 13) sp (gr 14) (bios-swi-return-at))
+      (when (= +bios-wait-regs+ 1) (setf (gr 11) (logior (logand caller #x80) #x1F)))))
+  nil)
+
+(defun bios-wait-return ()
+  "R2 and LR back from the system stack, then the caller's frame from the supervisor's"
+  (let ((sp (gr 13)))
+    (declare (type u32 sp))
+    (setf (gr 2) (cr32 sp) (gr 14) (cr32 (+ sp 4)) (gr 13) (wrap 32 (+ sp 8))))
+  (cpu-mode-set #x13)
+  (let* ((sp (gr 13)) (caller (cr32 sp)) (back (cr32 (+ sp 12))))
+    (declare (type u32 sp caller back))
+    (setf (gr 11) (cr32 (+ sp 4)) (gr 12) (cr32 (+ sp 8)) (gr 13) (wrap 32 (+ sp 16)) (gr 14) back)
+    (arm-set-spsr-of *cpu* caller)
+    (cpu-cpsr-set caller)
+    (setf (arm-pc *cpu*) (logand back (if (logbitp 5 caller) #xFFFFFFFE #xFFFFFFFC))))
+  (bios-left +bios-left-swi+)
+  nil)
+
+(defmacro bios-flags-read (a) (if (= +bios-flags-width+ 16) `(cr16 ,a) `(cr32 ,a)))
+(defmacro bios-flags-write (a v) (if (= +bios-flags-width+ 16) `(cw16 ,a ,v) `(cw32 ,a ,v)))
+
+(defun intr-check ()
+  "the interrupts R1 names that the game's handler flagged, taken out of its flags; IME on -> the ones found"
+  (let* ((at (bios-flags-at)) (flags (bios-flags-read at)) (found (logand flags (gr 1))))
+    (declare (type u32 at flags found))
+    (unless (= found 0) (bios-flags-write at (logxor flags found)))
+    (when (= +bios-wait-regs+ 1) (setf (gr 0) found (gr 2) (logxor flags found)))
+    (setq *ime* 1)
+    found))

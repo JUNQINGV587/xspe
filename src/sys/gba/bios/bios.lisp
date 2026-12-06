@@ -34,7 +34,10 @@
 ;;;; - 1B4h (Halt's wake) and 170h: the waiting call's return.
 ;;;; - 3FF0h: a call that returns at once (SoundDriverGetJumpList's pointers).
 ;;;;
-;;;; The calls that end at once are calls.lisp's; a number the BIOS does not
+;;;; The entry, the return, the waits' frames and IntrWait's check are
+;;;; src/sys/gbads/bios.lisp's, the DS's too, with this file's places and
+;;;; addresses (BIOS-HANDLER-SLOT, ...). The calls that end at once are
+;;;; calls.lisp's and src/sys/gbads/bios.lisp's; a number the BIOS does not
 ;;;; have is counted and said once, and returns with the registers as they
 ;;;; were. Not described: the BIOS's own time for a call ([SCARLETNX-AGB]
 ;;;; bios_time.c replays it), so a call takes the cycles of its memory
@@ -50,88 +53,25 @@
 (defconstant +bios-intr-wait+ #x348)
 (defconstant +bios-flags+ #x03007FF8)    ; the interrupts the game's handler flags for IntrWait
 
-(declaim (type u64 *bios-calls* *bios-unknown* *bios-irqs* *bios-sound*) (type u32 *bios-unknown-last*))
-(defparameter *bios-calls* 0)
+;; the counters, the entry, the return, the waits' frames and IntrWait's check are src/sys/gbads/bios.lisp's; this
+;; file gives their places and addresses
+(declaim (type u64 *bios-sound*))
 (defparameter *bios-sound* 0)
-(defparameter *bios-unknown* 0)
-(defparameter *bios-unknown-last* 0)
-(defparameter *bios-irqs* 0)
 
 ;;; ---- the interrupt's entry and return -------------------------------------------------------------------
 
-(defun bios-irq-enter ()
-  (let ((handler (cr32 #x03FFFFFC)))
-    (declare (type u32 handler))
-    (if (= handler 0)
-        (progn (cpu-cpsr-set (cpu-spsr))
-               (setf (arm-pc *cpu*) (logand (wrap 32 (- (gr 14) 4))
-                                            (if (logbitp 5 (arm-cpsr *cpu*)) #xFFFFFFFE #xFFFFFFFC))))
-        (let ((sp (wrap 32 (- (gr 13) 24))))
-          (declare (type u32 sp))
-          (setq *bios-irqs* (+ *bios-irqs* 1))
-          (dotimes (i 4) (cw32 (+ sp (* 4 i)) (gr i)))
-          (cw32 (+ sp 16) (gr 12))
-          (cw32 (+ sp 20) (gr 14))
-          (setf (gr 13) sp (gr 0) #x04000000 (gr 14) +bios-irq-return+)
-          (setq *bios-op* +bios-op-irq+)
-          (cpu-jump handler))))
-  nil)
-
-(defun bios-irq-return ()
-  (let ((sp (gr 13)))
-    (declare (type u32 sp))
-    (dotimes (i 4) (setf (gr i) (cr32 (+ sp (* 4 i)))))
-    (setf (gr 12) (cr32 (+ sp 16)) (gr 14) (cr32 (+ sp 20)) (gr 13) (wrap 32 (+ sp 24)))
-    (let ((back (gr 14)))
-      (declare (type u32 back))
-      (cpu-cpsr-set (cpu-spsr))
-      (setf (arm-pc *cpu*) (logand (wrap 32 (- back 4)) (if (logbitp 5 (arm-cpsr *cpu*)) #xFFFFFFFE #xFFFFFFFC)))))
-  (setq *bios-op* +bios-op-irq-return+)
+(defun bios-handler-slot () #x03FFFFFC)      ; 03007FFCh, read at its mirror
+(defun bios-irq-r0 () #x04000000)
+(defun bios-irq-return-at () +bios-irq-return+)
+(defun bios-swi-return-at () +bios-swi-return+)
+(defun bios-flags-at () +bios-flags+)
+(defun bios-left (where)
+  "the BIOS's last fetched opcode where control leaves it"
+  (declare (type u8 where))
+  (setq *bios-op* (case where (1 +bios-op-irq+) (2 +bios-op-irq-return+) (t +bios-op-swi+)))
   nil)
 
 ;;; ---- the calls that wait ----------------------------------------------------------------------------------
-
-(defun bios-wait-enter ()
-  "in supervisor mode from the SWI's vector: the caller's frame on the supervisor stack, system mode in ARM
-   state with the caller's I bit, R2 and LR on its stack, LR the call's return"
-  (let ((caller (cpu-spsr)) (back (gr 14)))
-    (declare (type u32 caller back))
-    (let ((sp (wrap 32 (- (gr 13) 16))))
-      (declare (type u32 sp))
-      (cw32 sp caller) (cw32 (+ sp 4) (gr 11)) (cw32 (+ sp 8) (gr 12)) (cw32 (+ sp 12) back)
-      (setf (gr 13) sp))
-    (cpu-mode-set #x1F)
-    (setf (arm-cpsr *cpu*) (logior (logand (arm-cpsr *cpu*) (lognot #xA0)) (logand caller #x80)))
-    (let ((sp (wrap 32 (- (gr 13) 8))))
-      (declare (type u32 sp))
-      (cw32 sp (gr 2)) (cw32 (+ sp 4) (gr 14))
-      (setf (gr 13) sp (gr 11) (logior (logand caller #x80) #x1F) (gr 14) +bios-swi-return+)))
-  nil)
-
-(defun bios-wait-return ()
-  "at 170h: R2 and LR back from the system stack, then the caller's frame from the supervisor's"
-  (let ((sp (gr 13)))
-    (declare (type u32 sp))
-    (setf (gr 2) (cr32 sp) (gr 14) (cr32 (+ sp 4)) (gr 13) (wrap 32 (+ sp 8))))
-  (cpu-mode-set #x13)
-  (let* ((sp (gr 13)) (caller (cr32 sp)) (back (cr32 (+ sp 12))))
-    (declare (type u32 sp caller back))
-    (setf (gr 11) (cr32 (+ sp 4)) (gr 12) (cr32 (+ sp 8)) (gr 13) (wrap 32 (+ sp 16)) (gr 14) back)
-    (arm-set-spsr-of *cpu* caller)
-    (cpu-cpsr-set caller)
-    (setf (arm-pc *cpu*) (logand back (if (logbitp 5 caller) #xFFFFFFFE #xFFFFFFFC))))
-  (setq *bios-op* +bios-op-swi+)
-  nil)
-
-(defun intr-check ()
-  "the interrupts R1 names that the game's handler flagged: out of the flags into R0, the rest in R2; IME on
-   -> the ones found"
-  (let* ((flags (cr16 +bios-flags+)) (found (logand flags (gr 1))))
-    (declare (type u32 flags found))
-    (unless (= found 0) (cw16 +bios-flags+ (logxor flags found)))
-    (setf (gr 0) found (gr 2) (logxor flags found))
-    (setq *ime* 1)
-    found))
 
 (defun intr-wait ()
   "IntrWait's loop at 348h: over once a flag it waits for is set (R4 and its return popped), else halted"
