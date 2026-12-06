@@ -1,0 +1,12 @@
+rectangle: (100,40) (163,79) inside, (99,40) (164,79) (100,80) outside (FF3CB478 FF3CB478 FF123456 FF123456 FF123456): FF3CB478 FF3CB478 FF123456 FF123456 FF123456
+triangles drawn, pixels written: 90 x 60 + 64 x 40 = 7960 (4 1F18): 4 1F18
+finish, token, token interrupts (1 BEEF 1): 1 BEEF 1
+TEV C0 + C1 (FF517293): FF517293
+TEV lerp by one half (FF3296E1): FF3296E1
+sixteen stages of K0-K3 (FF586878): FF586878
+I8 texels (0,0) (15,0) (3,5) (15,7): (FF000000 FF0F0F0F FF535353 FF7F7F7F): FF000000 FF0F0F0F FF535353 FF7F7F7F
+RGBA8 copy, texel 0's AR and GB, texel 15's (FF3C B478 FF3C B478): FF3C B478 FF3C B478
+display copy of white: Y0 Cb Y1 Cr (EB 80 EB 80): EB 80 EB 80
+copies (2): 2
+gaps: opcode lighting primitive clip format (0 0 0 0 0): 0 0 0 0 0
+[exit 0]
