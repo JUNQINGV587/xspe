@@ -81,4 +81,6 @@ the peer's address 7F000001
 sockets opened of 33 00000020
 the 33rd FFFFFFFF error 18
 changes counted 00000020
+after a reset, a datagram of 100h 00000100
+the block taken before the rings kept its bytes 00000001
 [exit 0]

@@ -8,7 +8,10 @@
 ;;;; error numbers over it and decides what a call that would block does.
 ;;;;
 ;;;; 32 sockets, numbered 0 to 31, each a stream (1) or datagrams (2), with
-;;;; a receive ring of 64 KiB in the staging area (LOOPNET-RESET takes it).
+;;;; a receive ring of 64 KiB in the staging area, taken at the first socket
+;;;; after each LOOPNET-RESET: a machine resets its staging area before its
+;;;; services (the PS3's boot), so rings kept from a run before would be
+;;;; handed out again (ENOBUFS when the area is full).
 ;;;; Addresses are IPv4 in the host's order; one the console does not have
 ;;;; (anything outside 127.0.0.0/8 and 0.0.0.0) cannot be bound
 ;;;; (EADDRNOTAVAIL) nor reached (ENETUNREACH). A port of 0 takes the next
@@ -80,10 +83,9 @@
 (defparameter *loopnet-changes* 0)
 
 (defun loopnet-reset ()
-  "every socket closed; the rings taken from the staging area the first time"
-  (when (= *ln-base* 0) (setq *ln-base* (stage-alloc (* +loopnet-sockets+ +loopnet-ring+))))
+  "every socket closed; the rings let go, taken again at the next socket"
   (dotimes (i +loopnet-sockets+) (setf (aref *ln-used* i) 0))
-  (setq *ln-next-port* 0 *ln-next-seq* 0 *loopnet-error* 0 *loopnet-changes* 0)
+  (setq *ln-base* 0 *ln-next-port* 0 *ln-next-seq* 0 *loopnet-error* 0 *loopnet-changes* 0)
   nil)
 
 (defun ln-fail (e)
@@ -163,11 +165,15 @@
     s))
 
 (defun loopnet-open (type)
-  "a socket of TYPE (+LOOPNET-STREAM+ or +LOOPNET-DGRAM+) -> its number; EMFILE when 32 are open"
+  "a socket of TYPE (+LOOPNET-STREAM+ or +LOOPNET-DGRAM+) -> its number; EMFILE when 32 are open, ENOBUFS
+   when the staging area has no room for the rings"
   (declare (type u32 type))
-  (let ((s (ln-new type)))
-    (declare (type u32 s))
-    (if (= s 32) (ln-fail +e-mfile+) s)))
+  (when (= *ln-base* 0) (setq *ln-base* (stage-alloc (* +loopnet-sockets+ +loopnet-ring+))))
+  (if (= *ln-base* 0)
+      (ln-fail +e-nobufs+)
+      (let ((s (ln-new type)))
+        (declare (type u32 s))
+        (if (= s 32) (ln-fail +e-mfile+) s))))
 
 (defun ln-port-taken-p (type port)
   (declare (type u32 type port))
