@@ -255,8 +255,8 @@
         (mips-bd cpu) 0 (mips-jmp cpu) 0 (mips-ldr cpu) 0 (mips-exc cpu) 0
         (mips-lfr cpu) 0 (mips-bt cpu) 0
         (mips-pcx cpu) 0
-        ;; the Allegrex's VFPU: no S or T prefix (vfpu.lisp)
-        (aref (mips-vfc cpu) 0) #xE4 (aref (mips-vfc cpu) 1) #xE4
+        ;; the Allegrex's VFPU: no S or T prefix, REV its constant (vfpu.lisp)
+        (aref (mips-vfc cpu) 0) #xE4 (aref (mips-vfc cpu) 1) #xE4 (aref (mips-vfc cpu) 7) #x7772CEAB
         ;; LLE: a VR4300's 64-bit npc and nnpc follow the sign-extended PC
         ;; (state.lisp VR-PC64; from 7FFF_FFFCh they are not sign-extended)
         (mips-npcx cpu) (build-case (:hle 0) (t (vr-x (wrap 64 (+ (sext 32 pc) 4)))))

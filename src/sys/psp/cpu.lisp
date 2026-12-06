@@ -120,7 +120,8 @@
   (dotimes (k 32) (setf (aref *ctx-gpr* (+ (* i 32) k)) 0 (aref *ctx-fpr* (+ (* i 32) k)) 0))
   (dotimes (k 128) (setf (aref *ctx-vfr* (+ (* i 128) k)) #x7F800001))
   (dotimes (k 16) (setf (aref *ctx-vfc* (+ (* i 16) k)) 0))
-  (setf (aref *ctx-vfc* (* i 16)) #xE4 (aref *ctx-vfc* (+ (* i 16) 1)) #xE4 (aref *ctx-vfc* (+ (* i 16) 3)) #x3F)
+  (setf (aref *ctx-vfc* (* i 16)) #xE4 (aref *ctx-vfc* (+ (* i 16) 1)) #xE4 (aref *ctx-vfc* (+ (* i 16) 3)) #x3F
+        (aref *ctx-vfc* (+ (* i 16) 7)) #x7772CEAB)                 ; REV, a constant (vfpu.lisp)
   (dotimes (k 8) (setf (aref *ctx-misc* (+ (* i 8) k)) 0))
   ;; the kernel starts a thread with FCR31 = 00000E00h: invalid, divide by zero and overflow enabled
   ;; [PSPAUTOTESTS] cpu/fpu/fcr

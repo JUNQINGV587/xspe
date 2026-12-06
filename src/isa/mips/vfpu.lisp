@@ -15,7 +15,8 @@
 ;;;; vector the single of column r+i (VFPU-LANE). A matrix of side N is N
 ;;;; vectors, one per column (VFPU-MLANE). Control registers (mips-vfc): 0 the
 ;;;; S prefix, 1 the T prefix, 2 the D prefix, 3 CC, 4 INF4, 5 and 6 reserved,
-;;;; 7 REV, 8 to 15 the random generator's state.
+;;;; 7 REV (7772CEABh, set at a reset: [PPSSPP] MIPS.cpp, [PSPAUTOTESTS]
+;;;; cpu/vfpu/undefined), 8 to 15 the random generator's state.
 ;;;;
 ;;;; The prefixes (VPFXS, VPFXT, VPFXD) change the next VFPU instruction's
 ;;;; operands and result, then go back to none (S and T 000000E4h, D 0): an
@@ -603,8 +604,8 @@
 (defmacro vfpu-dp-last (n) `(logior (ash (logand (vfc 2) #x100) ,(- n 1)) (ash (logand (vfc 2) 3) ,(* 2 (- n 1)))))
 
 ;; VMMUL: element (r, c) the dot product of column r of vs and column c of vt; the last element's
-;; through the S and T prefixes [PPSSPP] Int_Vmmul
-(defvfpu vmmul (:p :t :q) (vd vs vt) "Matrix Multiply"
+;; through the S and T prefixes [PPSSPP] Int_Vmmul; at .s the singles' product (cpu/vfpu/undefined)
+(defvfpu vmmul (:s :p :t :q) (vd vs vt) "Matrix Multiply"
   (vfpu-mtx %n (r c)
             (if (and (= r (- %n 1)) (= c (- %n 1)))
                 (vfpu-dot (vfpu-srcm cpu (vfc 0) vs %n r 0) (vfpu-srcm cpu (vfc 0) vs %n r 1)
@@ -648,15 +649,16 @@
 (defvfpu vmone (:p :t :q) (vd) "Matrix One" (vfpu-minit %n #x3F800000))
 
 ;; VTFMn: lane i of vd (n lanes) the dot product of column i of the side-n matrix vs and the vector
-;; vt; VHTFMn the same with vt one lane shorter and a one in its place. The last lane's through the S
+;; vt; VHTFMn the same with vt one lane shorter and a one in its place (LANES of DEFINE-VFPU-TFM below
+;; the side). The last lane's through the S
 ;; prefix on its column and the T prefix on vt, the lanes past vt the T prefix's constants (zero, or the
 ;; homogeneous one), the D prefix's lane 0 on the last lane [PPSSPP] Int_Vtfm
-(defmacro define-vfpu-tfm (name side lanes homogeneous)
-  (let ((full (intern (format nil "~A~D.~A" name side (case side (2 "P") (3 "T") (t "Q"))) :isa.mips))
-        (ds (loop for i below side collect (intern (format nil "D~D" i) :isa.mips)))
-        (tadd (logior (loop for k from lanes below 4 sum (ash 1 (+ 12 k)))
-                      (if homogeneous (ash 1 (* 2 (- side 1))) 0)))
-        (tremove (loop for k from lanes below 4 sum (ash 3 (* 2 k)))))
+(defmacro define-vfpu-tfm (full side lanes)
+  (let* ((homogeneous (< lanes side))
+         (ds (loop for i below side collect (intern (format nil "D~D" i) :isa.mips)))
+         (tadd (logior (loop for k from lanes below 4 sum (ash 1 (+ 12 k)))
+                       (if homogeneous (ash 1 (* 2 (- side 1))) 0)))
+         (tremove (loop for k from lanes below 4 sum (ash 3 (* 2 k)))))
     `(defmips ,full (:only :allegrex) (:asm ,(string-downcase (symbol-name full)) vd vs vt)
        (:doc ,(if homogeneous "Homogeneous Transform Vector by Matrix" "Transform Vector by Matrix"))
        (let (,@(loop for d in (butlast ds) for i from 0 collect
@@ -672,12 +674,21 @@
          ,@(loop for d in (butlast ds) for i from 0 collect `(setf (vfr (vfpu-lane vd ,side ,i)) ,d))
          (vfpu-dst-last cpu vd ,side ,(car (last ds)))
          (vfpu-eat cpu)))))
-(define-vfpu-tfm vtfm 2 2 nil)
-(define-vfpu-tfm vtfm 3 3 nil)
-(define-vfpu-tfm vtfm 4 4 nil)
-(define-vfpu-tfm vhtfm 2 1 t)
-(define-vfpu-tfm vhtfm 3 2 t)
-(define-vfpu-tfm vhtfm 4 3 t)
+(define-vfpu-tfm vtfm2.p 2 2)
+(define-vfpu-tfm vtfm3.t 3 3)
+(define-vfpu-tfm vtfm4.q 4 4)
+(define-vfpu-tfm vhtfm2.p 2 1)
+(define-vfpu-tfm vhtfm3.t 3 2)
+(define-vfpu-tfm vhtfm4.q 4 3)
+;; the encodings of VTFM2 VTFM3 VTFM4 at the other sizes (alxenc.lisp): a size of at least the side the
+;; plain transform, a smaller one vt's first lanes, zeros, and the homogeneous one in the last
+;; ([PSPAUTOTESTS] cpu/vfpu/undefined: VTFM4 at .p sums x, y and the column's last element)
+(define-vfpu-tfm vtfm2.t 2 2)
+(define-vfpu-tfm vtfm2.q 2 2)
+(define-vfpu-tfm vtfm3.s 3 1)
+(define-vfpu-tfm vtfm3.q 3 3)
+(define-vfpu-tfm vtfm4.s 4 1)
+(define-vfpu-tfm vtfm4.p 4 2)
 
 ;;; ---- the random generator (control registers 8 to 15) ----------------------------------
 
