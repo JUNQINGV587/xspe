@@ -122,6 +122,9 @@ add_custom_command(OUTPUT ${isel_ppu_plans}
     COMMENT "isel: the PPU -> x86-64 plans of the tests' pinned selection"
     VERBATIM)
 add_custom_target(isel_ppu_plans ALL DEPENDS ${isel_ppu_plans})
+# the tiles' file is another target's output: without this dependency, a parallel build runs its
+# command in both targets, and the two write the same file
+add_dependencies(isel_ppu_plans isel_x86_tiles)
 function(xspe_eval_test name)
     ctil_golden(${name} --eval ${XSPE_GOLDEN_DIR}/${name}.out ${ARGN})
     if(XSPE_ECL_ORACLE)
