@@ -107,6 +107,11 @@
                          va))))
                 (t (+ (tmc-entry-base pde) (ldb (byte 22 0) va))))))))
 
+;; a translation keeps the page offset (bits 11:0; a 4 MiB page's base is a 4 KiB page's) and depends on the
+;; page and the tables: computed once for each page by a loop that stores nothing (the DC's fetches,
+;; dc.lisp); the fault it refuses is said once
+(define-paged tmc-translate 2 12)
+
 (defun tmc-dram-mib (m)
   "the DRAM's size in MiB, as EMEM_CFG says"
   (declare (type tegra-mc m))

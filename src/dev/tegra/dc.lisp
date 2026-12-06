@@ -52,8 +52,9 @@
 ;;;; each fetch of a pixel (TDC-FETCH) goes through the SMMU's tables as
 ;;;; they are at that time. The maintainer chose: describe the fetch, and
 ;;;; let the transpiler derive the cheap form (a translation per 4 KiB
-;;;; page, not per pixel). ctil does not derive it yet: the gap is said in
-;;;; src/sys/nx/README.md ("The lle mode"), with its measured cost.
+;;;; page, not per pixel): TMC-TRANSLATE is DEFINE-PAGED (mc.lisp), so a
+;;;; loop of fetches that stores nothing (TDC-HASH, the machine's picture)
+;;;; translates each page once (docs/ctil.md, "Calls once for each page").
 
 (in-package :dev.tegra)
 

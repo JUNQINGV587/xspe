@@ -106,14 +106,14 @@ clocks that the boot ROM leaves in CAR (PLLU and UTMIP) and reboots to
 the payload when they differ. Boot shows its splash: the DC reads its
 window through the MC's SMMU (the DC's client, MC_SMMU_DC_ASID): as
 the hardware does, each fetch of a pixel is translated (TDC-FETCH).
-The cheap form, one translation for each 4 KiB page, is for the
-transpiler to derive; ctil does not derive it yet. The gap: ctil has no
-code motion for a call whose argument changes in the loop but whose
-result depends only on the argument's page (bits 63:12) and on memory
-that the loop does not write. Its measured cost: a run to frame 1900
-takes 136.9 s with a translation for each pixel and 128.7 s with a page
-map filled at each frame (fbsd-srv, one run each, the same picture
-hash E2E2D1F2). Boot's splash shows at frame 1900. Boot then waits for
+The cheap form, one translation for each 4 KiB page, is the
+transpiler's: the translation is DEFINE-PAGED (src/dev/tegra/mc.lisp),
+so a loop of fetches that stores nothing translates each page once
+(docs/ctil.md, "Calls once for each page"). Measured to frame 1900
+(fbsd-srv, two runs each, the same picture hash E2E2D1F2): 132.8 and
+133.1 s of user time with it, 130.3 and 132.1 s without; the wall
+times (137.0, 158.8 s with; 160.4, 139.9 s without) vary more than
+that. The translation is a small part of this run. Boot's splash shows at frame 1900. Boot then waits for
 5 frames on host1x's sync point 9, which the DC increments at each
 frame (src/dev/tegra/host1x.lisp: only the sync points of host1x), and
 tells pm that boot is done. pm launches boot2's system modules. pcv
