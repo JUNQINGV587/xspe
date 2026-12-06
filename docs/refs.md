@@ -169,7 +169,11 @@ they belong to.
   and SET_ZT_FORMAT values: the formats, in
   src/isa/maxwell/gen/formats.lisp (tools/mxgen; cpmfile `open-gpu-doc`,
   fetched only with XSPE_REGEN). `classes/3d/cla097sph.h`: the shader
-  program header's type 1 (SPHV3T1_) and type 2 (SPHV3T2_) fields, in
+  program header's type 1 (SPHV3T1_) and type 2 (SPHV3T2_) fields, and
+  `classes/3d/clc797sph.h` (file SHA-256
+  `06133cfa73ea27ab72129a804b054f2bad9b9706a1e679a43e8fd46c870e090b`,
+  "Copyright (c) 2003-2021 NVIDIA CORPORATION & AFFILIATES", MIT) those of
+  version 4 (SPHV4T1_, SPHV4T2_: SM73 and later, the Switch 2's SM86), in
   src/isa/maxwell/gen/sph.lisp (tools/mxgen `--sph`); and
   `Shader-Program-Header/Shader-Program-Header.html`, the header's
   structure (Tables 8 on: the IMAP and OMAP parts in order) and its
@@ -736,7 +740,18 @@ they belong to.
   `docs/platforms/nx/memory-accounting.md` (src/sys/horizon/params.lisp,
   src/sys/ounce/params.lisp and machine.cmake,
   src/sys/horizon/kernel/info.lisp, the tests horizon_getinfo,
-  ounce_getinfo and ounce_counter).
+  ounce_getinfo and ounce_counter). The SM86 semantics without control
+  flow (src/isa/sm86: int.lisp, pred.lisp, io.lisp, exec.lisp), at this
+  commit: `src/nx/gpu/shader/sail/sm86.sail`, `gpu.sail` and `lut3.sail`
+  (each operation: IADD3's carries, FLO of zero, LEA, ISETP's .EX, PLOP3,
+  PRMT, the refusals of their notes); `src/nx/gpu/shader/sm86.h`
+  (`sm86_uniform_guard`: the guard of a uniform ALU form, ULDC and
+  ULDC.IDX is a uniform predicate); `sm86_translate.c` (`program_sr`: the
+  system registers by SM53's numbers); `sm86.decode` (ULDC.IDX, opcode
+  0xabb, which [NAK] does not emit for SM86); and
+  `docs/platforms/nx/ounce.md` (a graphics program starts with a 128-byte
+  header of version 4, word 0 `0x020c0481` for a vertex program and
+  `0x000c5482` for a fragment program: tests/isa/maxwell/sph.lisp).
   src/isa/a64/gen/enc.lisp (412 encodings), src/isa/sm53/gen/enc.lisp (252
   forms) and src/isa/sm86/gen/enc.lisp (355 forms) as committed are what
   sailscaf writes from this commit, byte for byte. The input is not pinned
@@ -835,7 +850,31 @@ they belong to.
   The SM86 opcodes and operand fields of [SCARLETNX]'s `sm86.decode`, and
   through it of src/isa/sm86/gen/enc.lisp. The opcodes NAK does not emit
   (FSEL, R2P, I2FP, DEPBAR and four surface forms) are ScarletNX's own,
-  from programs it captured, as `sm86.decode`'s header says.
+  from programs it captured, as `sm86.decode`'s header says. Read again
+  for step s2j at the same commit, facts only, nothing ported (file
+  SHA-256s: `sm70_encode.rs`
+  `b2c329bf674050d102c0028e2691b0f0cc74ea365ba43da0d443d6f2bf524924`,
+  `sph.rs`
+  `24b6c754ec0593c8d1a081b03066371a76b18a674c535766176ee9547b11d440`,
+  `ir.rs`
+  `745e675fc3eeef15909e71e19ff52d87fc1f5179cdcf871ce0bfca7d105f8ffa`,
+  `sm70.rs`
+  `be828e01acaaa1d858be76032fffe87da92ee9225453041d55d601806c63c435`,
+  `hw_tests.rs`
+  `ed83a9a799303c48c10673fd197306b01c5eb70952d4709ea3bb1808bd94b54b`):
+  the places of the fields that the Sail does not read
+  (tools/sailscaf/sm86.names: IMAD's and IPA's unwritten predicate at 81,
+  IMNMX's .X, its predicates at 77 and 87 and its p and q, MOV's lane mask
+  at 72), the words an assembler writes where no field gives one
+  (`set_pred_dst` PT, `set_pred_src` !PT for a carry in, LOP3's !PT,
+  `quad_lanes` 0xF), bit 91 (`encode_ualu_base`, "All uniform ALU requires
+  bit 91 set"; `encode_alu_ureg`; `set_src_cb`'s bindless bit, the field
+  cbuf-cx), the uniform register's 6 bits before SM100 (`set_ureg`), LDC's
+  memory types (`set_mem_type`), IPA's modes (OpIpa: no multiply mode on
+  SM70 and later), FLO's fold of zero (a divergence: src/isa/sm86/int.lisp),
+  and the header's size (SPHV4_SHADER_HEADER_SIZE, 32 words; version 4
+  where sm >= 73). Checked by the test sm86_enc_nak (XSPE_REGEN,
+  XSPE_MESA_DIR: a checkout of the fork at this commit).
 - **[MESAMME]** Mesa's macro unit of the Turing and later 3D engines,
   `src/nouveau/mme/`, MIT (copyright 2022 Collabora, Ltd.); read in the
   scarletnx/mesa fork at commit `ddccd84425715d8b60525627bcd526800b863235`.
