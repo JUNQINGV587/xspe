@@ -10,6 +10,17 @@
 ;;      then exits with its own status. The PPU thread joins the group and
 ;;      reads both exit statuses. In the host mode both SPUs run on host
 ;;      threads of their own beside the PPU thread.
+;;   M  what a PPU thread sends one SPU thread: before the start, two values
+;;      for signal notification register 1 (overwrite: the second stays),
+;;      two for register 2 in OR mode (sys_spu_thread_set_spu_cfg 2: their
+;;      OR) and five words for its inbound mailbox (the fifth refused, EBUSY:
+;;      four wait unread); after it, four more words, each when the last came
+;;      back, and a value for register 1. The SPU sends back (throws on SPU
+;;      port 1) the two signals, each word and the last signal, and exits
+;;      with the sum of the words. It polls the mailbox and register 1
+;;      rather than waiting on them, so that in the host mode the PPU's
+;;      writes land while its code runs. Then the refusals: a thread that is
+;;      not there, register 3, a configuration over 3.
 (in-package :sys.ps3.lv2)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
@@ -26,6 +37,74 @@
       (brnz 13 s-send)
       (ai 10 10 1) (ceq 14 10 3) (brz 14 s-loop)
       (wrch 28 5) (stop #x102)))                     ; sys_spu_thread_exit
+
+  ;; M: r3 K, the words to read; r12 a throw on SPU port 1; r20 the sum
+  (defparameter *spum-asm*
+    '((rotqbyi 3 3 4)
+      (ilhu 12 #x4100)
+      (rdch 10 3) (wrch 28 10) (wrch 30 12)          ; signal 1, sent back
+      (rdch 11 4) (wrch 28 11) (wrch 30 12)          ; signal 2
+      (il 20 0)
+      m-word
+      (rchcnt 14 29) (brz 14 m-word)                 ; SPU_RdInMbox polled
+      (rdch 13 29) (a 20 20 13) (wrch 28 13) (wrch 30 12)
+      (ai 3 3 -1) (brnz 3 m-word)
+      m-sig
+      (rchcnt 14 3) (brz 14 m-sig)                   ; SPU_RdSigNotify1 polled
+      (rdch 10 3) (wrch 28 10) (wrch 30 12)
+      (wrch 28 20) (stop #x102)))                    ; sys_spu_thread_exit with the sum
+
+  (defun m-recv ()
+    "receive an event on M's queue: its data3 at r27, r27 to the next word, r29 counts"
+    `((lwz 3 #x10 30) (li 4 0) (li 5 0) ,@(syscall 130)
+      (cmpwi 3 0) (bne m-fail)
+      (stw 7 0 27) (addi 27 27 4) (addi 29 29 1)))
+
+  ;; r30 the data (prog-data + 0x800, the same as S's, which never runs with it), r28 the next word
+  (defparameter *ppum-asm*
+    `(main-m
+      (lis 30 4) (addi 30 30 #x800)
+      (addi 3 30 0) (addi 4 30 #x200) (li 5 1) ,@(hcall-in "sysPrxForUser" "sys_spu_image_import")
+      (stw 3 #x100 30)
+      (addi 3 30 #x10) (addi 4 30 #x18) (li 5 0) (li 6 64) ,@(syscall 128)
+      (addi 3 30 #x30) (li 4 1) (li 5 100) (addi 6 30 #x38) ,@(syscall 170)
+      (addi 3 30 #x50) (lwz 4 #x30 30) (li 5 0) (addi 6 30 0) (addi 7 30 #x60) (addi 8 30 #x80) ,@(syscall 172)
+      (lwz 3 #x50 30) (lwz 4 #x10 30) (li 5 1) (li 6 1) ,@(syscall 191)
+      ;; refused: a thread that is not there (to each), signal register 3, a configuration over 3
+      (li 3 0) (li 4 1) ,@(syscall 190) (stw 3 #x120 30)
+      (li 3 0) (li 4 0) (li 5 1) ,@(syscall 184) (stw 3 #x124 30)
+      (lwz 3 #x50 30) (li 4 2) (li 5 1) ,@(syscall 184) (stw 3 #x128 30)
+      (lwz 3 #x50 30) (li 4 4) ,@(syscall 187) (stw 3 #x12C 30)
+      ;; register 2 in OR mode, the configuration read back
+      (lwz 3 #x50 30) (li 4 2) ,@(syscall 187) (stw 3 #x110 30)
+      (lwz 3 #x50 30) (addi 4 30 #x118) ,@(syscall 188) (stw 3 #x114 30)
+      ;; before the start
+      (lwz 3 #x50 30) (li 4 0) (li 5 #x111) ,@(syscall 184)
+      (lwz 3 #x50 30) (li 4 0) (li 5 #x222) ,@(syscall 184)
+      (lwz 3 #x50 30) (li 4 1) (li 5 #x10) ,@(syscall 184)
+      (lwz 3 #x50 30) (li 4 1) (li 5 #x20) ,@(syscall 184)
+      (li 28 1) (addi 27 30 #x1A0)                    ; r27 where each write's result goes
+      m-pre
+      (lwz 3 #x50 30) (mr 4 28) ,@(syscall 190)
+      (stw 3 0 27) (addi 27 27 4)
+      (addi 28 28 1) (cmpwi 28 6) (bne m-pre)
+      (lwz 3 #x30 30) ,@(syscall 173) (stw 3 #x104 30)
+      ;; r27 where the next event's data3 goes, r29 the events received
+      (addi 27 30 #x130) (li 29 0)
+      m-first                                         ; the two signals, the four words kept
+      ,@(m-recv) (cmpwi 29 6) (bne m-first)
+      m-more
+      (lwz 3 #x50 30) (mr 4 28) ,@(syscall 190)
+      ,@(m-recv)
+      (addi 28 28 1) (cmpwi 28 10) (bne m-more)
+      (lwz 3 #x50 30) (li 4 0) (li 5 #x333) ,@(syscall 184)
+      ,@(m-recv)
+      (stw 29 #x1EC 30)
+      (lwz 3 #x30 30) (addi 4 30 #x1E0) (addi 5 30 #x1E4) ,@(syscall 178) (stw 3 #x108 30)
+      (lwz 3 #x50 30) (addi 4 30 #x1E8) ,@(syscall 165)
+      (li 3 0) ,@(syscall 41)
+      m-fail
+      (stw 3 #x10C 30) (li 3 0) ,@(syscall 41)))
 
   ;; r30 the data (prog-data + 0x800), r29 the events left, r27 the sum of the
   ;; threads' values, r26 the RUN events, r25 the thread events
@@ -64,6 +143,7 @@
       (stw 3 #x1FC 30) (li 3 0) ,@(syscall 41))))
 
 (define-spu-words *spus-prog* *spus-asm*)
+(define-spu-words *spum-prog* *spum-asm*)
 
 (defconstant ppus-org #x2A000)
 (defmacro define-ppus-program (name)
@@ -71,28 +151,42 @@
 (define-ppus-program *ppus-prog*)
 (defmacro ppus-label (label) (asm-label *ppus-asm* label ppus-org))
 
+(defconstant ppum-org #x2C000)
+(defmacro define-ppum-program (name)
+  `(define-words ,name ,(ppu-assemble *ppum-asm* ppum-org)))
+(define-ppum-program *ppum-prog*)
+(defmacro ppum-label (label) (asm-label *ppum-asm* label ppum-org))
+
 (defconstant spus-data (+ prog-data #x800))
 
-(defun put-spus-elf (elf)
-  "the SPU ELF of *SPUS-PROG* at ELF: one LOAD at LS 0 (the code, then 0x80 bytes of zeros) and a NOTE"
-  (declare (type (unsigned-byte 32) elf))
-  (let ((code (* 16 (ceiling (* 4 (length *spus-prog*)) 16))))
-    (declare (type (unsigned-byte 32) code))
-    (guest-fill elf (+ #x100 code) 0)
-    (mem-write 32 elf #x7F454C46) (mem-write 8 (+ elf 4) 1) (mem-write 8 (+ elf 5) 2) (mem-write 8 (+ elf 6) 1)
-    (mem-write 16 (+ elf 16) 2) (mem-write 16 (+ elf 18) #x17) (mem-write 32 (+ elf 20) 1)
-    (mem-write 32 (+ elf 24) 0) (mem-write 32 (+ elf 28) 52) (mem-write 16 (+ elf 40) 52)
-    (mem-write 16 (+ elf 42) 32) (mem-write 16 (+ elf 44) 2)
-    ;; LOAD: file 0x100, LS 0, CODE bytes, CODE + 0x80 in memory
-    (let ((ph (+ elf 52)))
-      (mem-write 32 ph 1) (mem-write 32 (+ ph 4) #x100) (mem-write 32 (+ ph 8) 0) (mem-write 32 (+ ph 12) 0)
-      (mem-write 32 (+ ph 16) code) (mem-write 32 (+ ph 20) (+ code #x80)) (mem-write 32 (+ ph 24) 7))
-    ;; NOTE: file 0xC0, 0x20 bytes
-    (let ((ph (+ elf 84)))
-      (mem-write 32 ph 4) (mem-write 32 (+ ph 4) #xC0) (mem-write 32 (+ ph 16) #x20) (mem-write 32 (+ ph 20) #x20))
-    (dotimes (i (length *spus-prog*))
-      (mem-write 32 (+ elf #x100 (* 4 i)) (aref *spus-prog* i)))
-    nil))
+(defmacro define-spu-elf (name prog)
+  `(defun ,name (elf)
+     ,(format nil "the SPU ELF of ~A at ELF: one LOAD at LS 0 (the code, then 0x80 bytes of zeros) and a NOTE" prog)
+     (declare (type (unsigned-byte 32) elf))
+     (put-spu-elf-of elf (* 16 (ceiling (* 4 (length ,prog)) 16)))
+     (dotimes (i (length ,prog))
+       (mem-write 32 (+ elf #x100 (* 4 i)) (aref ,prog i)))
+     nil))
+
+(defun put-spu-elf-of (elf code)
+  "an SPU ELF's headers at ELF for CODE bytes of code at file offset 0x100"
+  (declare (type (unsigned-byte 32) elf code))
+  (guest-fill elf (+ #x100 code) 0)
+  (mem-write 32 elf #x7F454C46) (mem-write 8 (+ elf 4) 1) (mem-write 8 (+ elf 5) 2) (mem-write 8 (+ elf 6) 1)
+  (mem-write 16 (+ elf 16) 2) (mem-write 16 (+ elf 18) #x17) (mem-write 32 (+ elf 20) 1)
+  (mem-write 32 (+ elf 24) 0) (mem-write 32 (+ elf 28) 52) (mem-write 16 (+ elf 40) 52)
+  (mem-write 16 (+ elf 42) 32) (mem-write 16 (+ elf 44) 2)
+  ;; LOAD: file 0x100, LS 0, CODE bytes, CODE + 0x80 in memory
+  (let ((ph (+ elf 52)))
+    (mem-write 32 ph 1) (mem-write 32 (+ ph 4) #x100) (mem-write 32 (+ ph 8) 0) (mem-write 32 (+ ph 12) 0)
+    (mem-write 32 (+ ph 16) code) (mem-write 32 (+ ph 20) (+ code #x80)) (mem-write 32 (+ ph 24) 7))
+  ;; NOTE: file 0xC0, 0x20 bytes
+  (let ((ph (+ elf 84)))
+    (mem-write 32 ph 4) (mem-write 32 (+ ph 4) #xC0) (mem-write 32 (+ ph 16) #x20) (mem-write 32 (+ ph 20) #x20))
+  nil)
+
+(define-spu-elf put-spus-elf *spus-prog*)
+(define-spu-elf put-spum-elf *spum-prog*)
 
 (defun run-program-s (cpu k max)
   "program S, each thread sending K events, run for at most MAX instructions -> the events received"
@@ -122,3 +216,36 @@
   (show-word "join status" (mem-read 32 (+ spus-data #xD4)))
   (show-word "exit status of thread 0" (mem-read 32 (+ spus-data #xD8)))
   (show-word "exit status of thread 1" (mem-read 32 (+ spus-data #xDC))))
+
+(defun run-program-m (cpu max)
+  "program M run for at most MAX instructions -> the events received"
+  (declare (type ppu cpu) (type (unsigned-byte 64) max))
+  (sched-program cpu (ppum-label main-m))
+  (dotimes (i (length *ppum-prog*))
+    (mem-write 32 (+ ppum-org (* 4 i)) (aref *ppum-prog* i)))
+  (put-spum-elf (+ spus-data #x200))
+  (mem-write 32 (+ spus-data #x18) sys_sync_fifo)
+  (mem-write 32 (+ spus-data #x1C) sys_ppu_queue)
+  ;; the thread reads 8 words: the four taken of the five sent before the start, then four more
+  (mem-write 64 (+ spus-data #x80) 8)
+  (sched-run cpu max)
+  (mem-read 32 (+ spus-data #x1EC)))
+
+(defun show-program-m ()
+  (show-word "import" (mem-read 32 (+ spus-data #x100)))
+  (show-word "start" (mem-read 32 (+ spus-data #x104)))
+  (show-word "join" (mem-read 32 (+ spus-data #x108)))
+  (show-word "a receive that failed" (mem-read 32 (+ spus-data #x10C)))
+  (show-word "write_spu_mb to no thread" (mem-read 32 (+ spus-data #x120)))
+  (show-word "write_snr to no thread" (mem-read 32 (+ spus-data #x124)))
+  (show-word "write_snr to register 3" (mem-read 32 (+ spus-data #x128)))
+  (show-word "set_spu_cfg 4" (mem-read 32 (+ spus-data #x12C)))
+  (show-word "set_spu_cfg 2" (mem-read 32 (+ spus-data #x110)))
+  (show-word "get_spu_cfg" (mem-read 32 (+ spus-data #x114)))
+  (show-word "its value" (mem-read 64 (+ spus-data #x118)))
+  (dotimes (i 5)
+    (show-word "a word before the start" (mem-read 32 (+ spus-data #x1A0 (* 4 i)))))
+  (dotimes (i 11)
+    (show-word "sent back" (mem-read 32 (+ spus-data #x130 (* 4 i)))))
+  (show-word "join cause" (mem-read 32 (+ spus-data #x1E0)))
+  (show-word "exit status, the words' sum" (mem-read 32 (+ spus-data #x1E8))))

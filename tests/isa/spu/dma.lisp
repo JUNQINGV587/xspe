@@ -30,6 +30,17 @@
   (format t "out mbox ~A ~X~%" (spu-out-mbox-count cpu) (spu-read-out-mbox cpu))
   (format t "put ~{~8,'0X~^ ~}~%" (loop for i below 8 collect (mem-read 32 (+ #x20000 (* 4 i))))))
 
+;; the PPU's writes before the SPU reads: the full inbound mailbox takes no fifth word; signal
+;; notification 1 overwritten (the last value), 2 in OR mode (their OR)
+(let ((cpu (run-spu '((rdch 3 29) (rdch 4 29) (rdch 5 29) (rdch 6 29) (rchcnt 9 29)
+                      (rdch 7 3) (rdch 8 4) (rchcnt 10 4) (stop #x10)))))
+  (format t "waiting ch ~A~%" (spu-wait-ch cpu))
+  (format t "room ~{~A~^ ~}~%" (loop for v from 1 to 5 collect (if (spu-write-in-mbox cpu v) 1 0)))
+  (spu-write-signal cpu 1 #x111) (spu-write-signal cpu 1 #x222)
+  (spu-or-signal cpu 2 #x10) (spu-or-signal cpu 2 #x20)
+  (format t "resumed ~A stop ~X~%" (spu-run cpu 100) (spu-stop-code cpu))
+  (show-regs cpu 3 4 5 6 7 8 9 10))
+
 ;; list get: two elements, the second lands at the base + 16 with its EA's low bits
 (mem-write 128 #x30000 #x000102030405060708090A0B0C0D0E0F)
 (mem-write 64 #x30108 #x1112131415161718)

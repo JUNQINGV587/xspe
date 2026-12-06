@@ -79,4 +79,8 @@
   ;; 2000 x 1000 + 2000 x 2000 + 2 x 1999000
   (show-word "the group's events" (run-program-s *cpu* 2000 100000000))
   (show-stop)
-  (show-program-s))
+  (show-program-s)
+  ;; M (sputhrprg.lisp): what a PPU thread sends one SPU thread, which polls for it on its host thread
+  (show-word "the events sent back" (run-program-m *cpu* 100000000))
+  (show-stop)
+  (show-program-m))

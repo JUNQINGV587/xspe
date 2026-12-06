@@ -219,3 +219,8 @@
       (setf (spu-sig2 cpu) v (spu-sig2-count cpu) 1
             (spu-event-stat cpu) (logior (spu-event-stat cpu) +spu-event-s2+)))
   nil)
+
+(defun spu-or-signal (cpu which v)
+  "signal notification register WHICH (1 or 2) in OR mode: V or'd into what it holds unread"
+  (declare (type spu cpu) (type (unsigned-byte 2) which) (type (unsigned-byte 32) v))
+  (spu-write-signal cpu which (logior v (if (= which 1) (spu-sig1 cpu) (spu-sig2 cpu)))))
