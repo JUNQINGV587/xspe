@@ -1081,14 +1081,16 @@
 
   (defun seeded-emit (seeds emit)
     "EMIT, a seeded variant's forms, behind the test of its seed (emit.lisp,
-     REC-SEED-CHECK and REC-SEED-JOIN): one seed, of value 0, as FPSCR[RN]'s"
+     REC-SEED-CHECK and REC-SEED-JOIN): one seed, of value 0 (FPSCR[RN]'s) or
+     its field's all ones (VSCR[NJ]'s 1)"
     (unless (= (length seeds) 1)
       (error "a variant of ~D seeds (~S): the emitter tests one" (length seeds) seeds))
     (destructuring-bind (slot pos width value) (cdr (first seeds))
-      (unless (eql value 0)
-        (error "the seed ~S: the emitter tests a field for 0, this one is ~S" (first seeds) value))
+      (unless (or (eql value 0) (eql value (- (ash 1 width) 1)))
+        (error "the seed ~S: the emitter tests a field for 0 or all ones (~D), this one is ~S"
+               (first seeds) (- (ash 1 width) 1) value))
       (let ((slow (gensym "SLOW")))
-        `((let ((,slow (rec-seed-check (rec-state-off ,slot) ,(ash (- (ash 1 width) 1) pos))))
+        `((let ((,slow (rec-seed-check (rec-state-off ,slot) ,(ash (- (ash 1 width) 1) pos) ,(if (eql value 0) 0 1))))
             (declare (type u32 ,slow))
             ,@emit
             (rec-seed-join ,slow insn))))))

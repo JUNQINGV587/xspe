@@ -390,14 +390,17 @@
   ;; GEN-EMITTER), and which the proof and the samples hold the plans to.
 
   (defun seed-fold (x seeds)
-    "X with each read of a seed's field, (bit-field (:slot SLOT) POS WIDTH), its value"
+    "X with each read of a seed's field, (bit-field (:slot SLOT) POS WIDTH), or (bit-at (:slot SLOT) POS)
+     of a field of one bit, its value"
     (cond ((atom x) x)
-          ((and (eq (car x) 'bit-field) (consp (second x)) (eq (car (second x)) :slot))
+          ((and (member (car x) '(bit-field bit-at)) (consp (second x)) (eq (car (second x)) :slot))
            (let ((sd (find-if (lambda (sd) (and (core::same-name-p (first sd) (second (second x)))
-                                                 (eql (second sd) (third x)) (eql (third sd) (fourth x))))
+                                                 (eql (second sd) (third x))
+                                                 (eql (third sd) (if (eq (car x) 'bit-at) 1 (fourth x)))))
                               seeds)))
              (if sd (fourth sd) x)))
-          (t (cons (car x) (mapcar (lambda (y) (seed-fold y seeds)) (cdr x))))))
+          ;; a head that is a form too: a LET's bindings in a lane map's body (VSCR[NJ]'s reads)
+          (t (cons (seed-fold (car x) seeds) (mapcar (lambda (y) (seed-fold y seeds)) (cdr x))))))
 
   (defun seed-guard-p (g) (and (consp g) (eq (car g) 'seed)))
 
@@ -680,18 +683,20 @@
       (destructuring-bind (cost guards writes assume) variant
         (declare (ignore cost))
         (let ((*pure-fns* (guest-readers isa :extra extra-readers)))
-          ;; the samples' state is the reset one but for SLOTS: a seed's field keeps its reset value, which
-          ;; must be the seed's for the samples to hold the plans to it
-          (dolist (g (remove-if-not #'seed-guard-p guards))
-            (destructuring-bind (slot pos width value) (cdr g)
-              (let* ((make (symbol-function (find-symbol (concatenate 'string "MAKE-" (symbol-name (core::isa-key isa)))
-                                                         (symbol-package (core::isa-key isa)))))
-                     (reset (ldb (byte width pos) (funcall (state-access isa slot) (funcall make) 0))))
-                (unless (= reset value)
-                  (error "the seed ~S: the samples' ~A holds ~D there (its reset value), the seed ~D"
-                         g slot reset value)))))
-          (verify-plans (find-insn isa name) writes samples :guards (remove-if #'seed-guard-p guards)
-                        :assume assume :host host :slots sl :files fl)))))
+          ;; a seed's slot sampled too, its field the seed's value: the plans are held to the seed, the
+          ;; rest of the slot (which the folded effects never read) to any value
+          (let* ((seeds (mapcar #'cdr (remove-if-not #'seed-guard-p guards)))
+                 (seed-slots (loop for sd in seeds
+                                   for s = (find-if (lambda (x) (core::same-name-p (car x) (first sd))) (guest-slots isa))
+                                   unless s do (error "the seed ~S: ~A is no slot of ~A" sd (first sd) (core::isa-key isa))
+                                   unless (assoc (car s) sl) collect s)))
+            (verify-plans (find-insn isa name) writes samples :guards (remove-if #'seed-guard-p guards)
+                          :assume assume :host host :slots (append sl seed-slots) :files fl
+                          :slot-value (and seeds
+                                           (lambda (slot v)
+                                             (dolist (sd seeds v)
+                                               (when (core::same-name-p slot (first sd))
+                                                 (setq v (dpb (fourth sd) (byte (third sd) (second sd)) v))))))))))))
 
   (defun guest-proof-effects (isa insn guards writes assume &key slots files extra-readers fpr-compat)
     "-> guest writes for SAT proof (memory-model = #'identity) and optional pin assumption"

@@ -94,3 +94,21 @@
                 (dolist (x (ppuf-frontier e memo))
                   (let ((text (format nil "~(~S~)" x)))
                     (format t "    ~A~%" (if (> (length text) 240) (concatenate 'string (subseq text 0 240) " ...") text))))))))))))
+
+;; the VMX float instructions: their VSCR reads (NJ, bit 16) under its seed (1, denormals flushed, as lv2
+;; starts every thread), and whether the pair has a plan for them
+(let ((*print-pretty* nil) (*package* (find-package :isa.ppc)))
+  (dolist (n '(vaddfp vsubfp vmaddfp vnmsubfp vmaxfp vminfp vcmpgtfp))
+    (let* ((insn (find-insn 'isa.ppc::ppu (intern (symbol-name n) :isa.ppc)))
+           (assume (first (guest-variant-assumptions insn)))
+           (*field-widths* (ppu-field-widths insn)))
+      (with-ppu-x86
+        (let ((seeded (guest-seeded-effects 'isa.ppc::ppu insn assume *ppu-seeds* :host (isel-host :x86)
+                                            :slots *ppu-slots* :files *ppu-files*
+                                            :extra-readers *ppu-extra-readers* :fpr-compat t))
+              (v (first (rest (first (ppu-x86-search (list (insn-name insn))))))))
+          (format t "~(~A~): ~A; ~A~%" n
+                  (if (listp seeded)
+                      (format nil "the pair takes it under its seed: ~(~{~S~^ ~}~)" (mapcar #'car seeded))
+                      "not taken")
+                  (if v (format nil "a plan, ~(~A~)" (first (prove-ppu-variant (insn-name insn) v))) "no plan")))))))

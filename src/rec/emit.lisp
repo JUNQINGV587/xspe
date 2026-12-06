@@ -731,14 +731,17 @@
 ;; (REC-EMIT-FALLBACK). Both ways start and end with every alias stored (REC-FLUSH-DIRTY; the fallback reloads
 ;; them), so the code after them sees the guest registers alike.
 
-(defun rec-seed-check (off mask)
-  "the test of a seed whose value is 0: TEST dword [context + OFF], MASK
-   (the field's bits), then JNZ to the interpreter's way -> where that jump's
-   rel32 ends (REC-SEED-JOIN patches it)"
-  (declare (type u32 off mask))
+(defun rec-seed-check (off mask set)
+  "the test of a seed: TEST dword [context + OFF], MASK (the field's bits),
+   then a jump to the interpreter's way where the field is not the seed's:
+   JNZ for a seed of 0, JZ for one whose field is all ones (SET 1) -> where
+   that jump's rel32 ends (REC-SEED-JOIN patches it)"
+  (declare (type u32 off mask) (type u8 set))
   (rec-flush-dirty)
   (rec-x86-ctx-imm (rec-form test.r/m32.imm32) off mask)
-  (rec-x86 (rec-form jne.rel32) 0 0 0 0)
+  (if (= set 1)
+      (rec-x86 (rec-form je.rel32) 0 0 0 0)
+      (rec-x86 (rec-form jne.rel32) 0 0 0 0))
   *rec-pos*)
 
 (defun rec-seed-join (slow insn)

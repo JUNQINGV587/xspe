@@ -15,9 +15,10 @@
     "the PPU register files plans read and write: the FPRs (named (:fpr n), as the recompiler knows them) and
      the vector registers ((:rf vr n), 128 bits)")
 
-  (defparameter *ppu-seeds* '((fpscr 0 2 0))
-    "the fields of slots the pair leaves out that a plan may take as a seed (front.lisp): FPSCR[RN] (bits 0-1:
-     0 round to nearest, FPSCR's reset value, and the mode games run in), checked when the instruction runs")
+  (defparameter *ppu-seeds* '((fpscr 0 2 0) (vscr 16 1 1))
+    "the fields of slots the pair leaves out that a plan may take as a seed (front.lisp), checked when the
+     instruction runs: FPSCR[RN] (bits 0-1: 0 round to nearest, FPSCR's reset value, and the mode games run
+     in) and VSCR[NJ] (bit 16: 1, denormals flushed, as lv2 starts every thread: src/sys/ps3/lv2/thread.lisp)")
 
   (defparameter *ppu-extra-readers*
     (mapcar (lambda (n) (find-symbol n :isa.ppc))
