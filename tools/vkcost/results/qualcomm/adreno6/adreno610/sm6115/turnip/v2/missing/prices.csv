@@ -1,0 +1,5 @@
+command,variant,pipeline,size,n_max,gpu_ns,gpu_p5,gpu_p95,gpu_n1,slope_ns,cpu_record_ns,cpu_ns,cpu_p5,cpu_p95
+pair dispatch+barrier,dispatch 1 groups of 64; barrier compute->compute,medium,1,4096,552.9,448.3,1086.2,1125.8,595.0,2514.7,,,
+pair dispatch+barrier,dispatch 16 groups of 64; barrier compute->compute,medium,16,4096,2343.6,1462.7,2346.3,1721.8,2721.0,2587.2,,,
+pair dispatch+barrier,dispatch 64 groups of 64; barrier compute->compute,medium,64,4096,4412.0,3546.9,4413.2,11821.2,2458.2,2547.4,,,
+pair dispatch+barrier,dispatch 1024 groups of 64; barrier compute->compute,medium,1024,1024,49717.3,49717.0,49718.2,64337.8,47089.4,2514.3,,,

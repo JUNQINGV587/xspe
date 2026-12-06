@@ -322,8 +322,10 @@ for v in versions:
     if not row:
         check(f"results/README.md has a row for {v}", False, "none")
         continue
-    listed = sorted(x.strip(" `") for x in row[col["runs"]].split(","))
+    listed = sorted(re.sub(r" \(completes .*\)$", "", x).strip(" `") for x in row[col["runs"]].split(","))
     check(f"{v}: its runs in the table", runs == listed, f"{runs} against {listed}")
+    for done in re.findall(r"\(completes `([^`]+)`\)", row[col["runs"]]):
+        check(f"{v}: the folder it completes, {done}, is there", os.path.isdir(os.path.join(RES, v, "..", done)), done)
     for r in runs:
         _, keys = aggregate.device_lines(os.path.join(RES, v, r))
         m = re.search(r"vendorID 0x([0-9a-f]+), deviceID 0x([0-9a-f]+), revision (0x([0-9a-f]+)|unknown)",

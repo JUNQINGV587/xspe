@@ -1,0 +1,9 @@
+metric,command,group,param,value_ns,stderr_ns,points,max_rel_resid
+gpu,pair dispatch+barrier,dispatch 1 groups of 64; barrier compute->compute [medium],A,552.88,307,1,0.000
+cpu_record,pair dispatch+barrier,dispatch 1 groups of 64; barrier compute->compute [medium],A,2514.73,334,1,0.000
+gpu,pair dispatch+barrier,dispatch 16 groups of 64; barrier compute->compute [medium],A,2343.58,457,1,0.000
+cpu_record,pair dispatch+barrier,dispatch 16 groups of 64; barrier compute->compute [medium],A,2587.22,42.5,1,0.000
+gpu,pair dispatch+barrier,dispatch 64 groups of 64; barrier compute->compute [medium],A,4412.04,459,1,0.000
+cpu_record,pair dispatch+barrier,dispatch 64 groups of 64; barrier compute->compute [medium],A,2547.44,60.3,1,0.000
+gpu,pair dispatch+barrier,dispatch 1024 groups of 64; barrier compute->compute [medium],A,49717.3,0.0559,1,0.000
+cpu_record,pair dispatch+barrier,dispatch 1024 groups of 64; barrier compute->compute [medium],A,2514.29,71.8,1,0.000

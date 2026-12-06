@@ -18,7 +18,7 @@ Each card's results, by what was measured:
 - `run`: `reference/` is the five runs a cost model takes; another name says what differs (`cold/`, the whole machine)
   or what it studies (`dispatch-barrier/`); `missing/` the cases an older case set's folder lacks (`vkcost
   --missing-from`, ../README.md "Completing older results"), whose `report.md` and index row name the folder they
-  complete. `report.md` beside the runs says which run is which and what stands out.
+  complete (`missing` (completes `v1/reference`) in the column of runs). `report.md` beside the runs says which run is which and what stands out.
 
 `aggregate.py` says the folder of the runs it joins. When a run was made is data, not a name: `device.txt`'s
 `measured:` (ISO 8601, UTC; a join gives its first and last run's). A chip has many products, and a deviceID can too:
@@ -38,6 +38,7 @@ results being apart already.
 | nvidia | Ada | AD104 | NVIDIA L4 | 10de:27b8:a1 | 2 | 2026-12-06 | NVIDIA 580.196.07 | `nvidia/ada/ad104/27b8-a1/nvidia/v2` | `reference` | |
 | nvidia | unknown | 10de-1eb8 | Tesla T4 | 10de:1eb8:a1 | 2 | 2026-12-06 | NVIDIA 580.196.07 | `nvidia/unknown/10de-1eb8/1eb8-a1/nvidia/v2` | `reference` | |
 | qualcomm | Adreno6 | ADRENO610 | POCO M3 (Adreno 610) | 5143:6010000 | 1 | 2026-12-05 | PurpleVK public driver PurpleVK 26.3.0-devel | `qualcomm/adreno6/adreno610/sm6115/turnip/v1` | `reference` | |
+| qualcomm | Adreno6 | ADRENO610 | POCO M3 (Adreno 610) | 5143:6010000 | 2 | 2026-12-06 | PurpleVK public driver PurpleVK 26.3.0-devel | `qualcomm/adreno6/adreno610/sm6115/turnip/v2` | `missing` (completes `v1/reference`) | |
 | qualcomm | Adreno8 | ADRENO830 | POCO F8 Pro (Adreno 830) | 5143:44050001 | 2 | 2026-12-05 | Qualcomm Technologies Inc. Adreno Vulkan Driver | `qualcomm/adreno8/adreno830/sm8750/qualcomm/v2` | `reference` | |
 | qualcomm | Adreno8 | ADRENO830 | POCO F8 Pro (Adreno 830) | 5143:44050001 | 2 | 2026-12-05 | PurpleVK public driver PurpleVK 26.3.0-devel | `qualcomm/adreno8/adreno830/sm8750/turnip/v2` | `reference` | |
 | intel | Gen9 | KBL_GT2 | Intel HD Graphics 620 | 8086:5921:06 | 2 | 2026-12-05 | Intel open-source Mesa driver Mesa 26.1.8 | `intel/gen9/kbl_gt2/5921-06/anv/v2` | `reference` | |
