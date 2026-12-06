@@ -170,7 +170,9 @@
 ;;; ---- the sprites' fetches and units ------------------------------------------------------------------
 
 (defun sprite-fetch (slot line)
-  "slot SLOT's pattern for LINE + 1, its unit loaded; an empty slot fetches tile $FF and loads transparent"
+  "slot SLOT's pattern for LINE + 1, its unit loaded; an empty slot fetches tile $FF and loads transparent, and so
+   does a sprite out of range of LINE's low 8 bits: the pre-render line is line 5 here, so what secondary OAM still
+   holds can be drawn on line 0 [ACCURACYCOIN \"Sprites On Scanline 0\"]"
   (declare (type u8 slot) (type u16 line))
   (let* ((y (oam2 (* slot 4))) (tile (oam2 (+ (* slot 4) 1))) (attr (oam2 (+ (* slot 4) 2)))
          (x (oam2 (+ (* slot 4) 3))) (top (- (sprite-height) 1))
@@ -180,7 +182,7 @@
                    (+ (if (logbitp 3 *ppu-ctrl*) #x1000 0) (* tile 16) (logand row 7))))
          (lo (ppu-mem-read addr)) (hi (ppu-mem-read (+ addr 8))))
     (declare (type u8 y tile attr x top row lo hi) (type u16 addr))
-    (when (>= slot *nunits*) (setq lo 0 hi 0))
+    (when (or (>= slot *nunits*) (> (logand (- (logand line 255) y) 255) top)) (setq lo 0 hi 0))
     (when (logbitp 6 attr) (setq lo (bit-reverse8 lo) hi (bit-reverse8 hi)))
     (setf (aref *unit-lo* slot) lo (aref *unit-hi* slot) hi (aref *unit-attr* slot) attr (aref *unit-x* slot) x))
   nil)
@@ -267,9 +269,9 @@
                 ((and visible (>= dot 65) (<= dot 256)) (eval-dot line dot))
                 ((and (>= dot 257) (<= dot 320))
                  (setq *oam-addr* 0)
-                 ;; the pre-render line fetches what secondary OAM still holds from line 239
-                 ;; (line 0 has no sprite 0 hit: no evaluation made its sprite 0 [ACCURACYCOIN Sprite 0 Hit behavior, C])
-                 (when (= dot 257) (setq *nunits* *eval-found* *line-sprite0* (if visible *eval-sprite0* 0)))
+                 ;; the pre-render line fetches what secondary OAM still holds from line 239, or from the last line
+                 ;; evaluated before rendering went off, with that evaluation's sprite 0 flag
+                 (when (= dot 257) (setq *nunits* *eval-found* *line-sprite0* *eval-sprite0*))
                  (setq *oam-buf* (oam2 (+ (* (ash (- dot 257) -3) 4) (min 3 (logand (- dot 257) 7)))))
                  (when (= (logand (- dot 257) 7) 7) (sprite-fetch (ash (- dot 257) -3) line)))
                 (t nil)))))

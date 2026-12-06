@@ -266,6 +266,17 @@
 (check "BG shifters: one shift brings in low 0, high 1, attribute 0 and 1 (the latch's %10)"
        (logior (ash (logand *bg-lo* 1) 3) (ash (logand *bg-hi* 1) 2) (ash (logand *at-lo* 1) 1) (logand *at-hi* 1)) 5)
 
+;; the pre-render line's sprite fetch takes it as line 5: a sprite still in secondary OAM at Y 0 gives its row 5 for
+;; line 0, one out of range of line 5 gives nothing [ACCURACYCOIN Sprites On Scanline 0]
+(fresh)
+(mem-write 8 (+ +chr+ 16 5) #x80)       ; tile 1, row 5: its left pixel
+(let ((k 0)) (dolist (b '(0 1 0 40 200 1 0 80)) (oam2-write k b) (setq k (+ k 1))))
+(setq *nunits* 2)
+(sprite-fetch 0 261)
+(sprite-fetch 1 261)
+(check "pre-render fetch: Y 0 is in range of line 5, its row 5" (aref *unit-lo* 0) #x80)
+(check "pre-render fetch: Y 200 is out of range, transparent" (aref *unit-lo* 1) 0)
+
 ;;; ---- sprite evaluation from a misaligned OAMADDR ----------------------------------------------------------
 
 (fresh)

@@ -58,6 +58,8 @@ DMC: a 1-byte sample read at R-1: a DMA, cut: ok
 DMC: $4010 written in the reload's cycle: the timer at 213: ok
 DMC: $4010 written a cycle after the reload: the timer at 26: ok
 BG shifters: one shift brings in low 0, high 1, attribute 0 and 1 (the latch's %10): ok
+pre-render fetch: Y 0 is in range of line 5, its row 5: ok
+pre-render fetch: Y 200 is out of range, transparent: ok
 evaluation from OAMADDR 1: the first byte read is taken as Y, four bytes copied: ok
 ... and it is the line's sprite 0 [ACCURACYCOIN Misaligned OAM behavior, 1]: ok
 0 wrong
