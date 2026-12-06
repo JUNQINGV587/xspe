@@ -160,6 +160,12 @@ its second, the name past "bu00:"                            80012005
 then back at the caller                                      00000001
 the HLE's firstfile2 from the FCB: the name's "bu00"         30307562
 and its ":X*"                                                002A583A
+A(27h) bcopy to 1F800080h: the scratchpad's word             44332211
+and its second                                               88776655
+RAM at 80h, the exception vector, as it was                  3C1ABFC1
+bcopy from 1F800080h to 9F800100h: the scratchpad's word     44332211
+RAM at 100h, the table of tables' first entry, as it was     80006000
+A(1Bh) strlen of 1F800080h, 8 bytes and a 00h                00000008
 bios: 16 events already wait for the next interrupt: F4000001/2000 is dropped
 events waiting after 17 posted                               00000010
 0 wrong

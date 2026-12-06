@@ -48,6 +48,10 @@
 ;;;; delivered as F0000003h, spec 200h; with the handler removed, a program's
 ;;;; HookEntryInt hook gets it.
 ;;;;
+;;;; A pointer into the scratchpad (1F800000h, or 9F800000h through KSEG0) that a function is handed reaches
+;;;; the scratchpad, as the CPU's stores do: A(27h) bcopy there leaves RAM's first KiB, the exception
+;;;; vector and the kernel's table of tables, as it was.
+;;;;
 ;;;; An exception with no handler at each of 1000 instructions: the first 16
 ;;;; said in full, one line that the rest are counted, and at the end the
 ;;;; count by code with the last one.
@@ -344,6 +348,18 @@
       (dev-firstfile2)
       (want "the HLE's firstfile2 from the FCB: the name's \"bu00\"" (rd32 #x0FD0) #x30307562)
       (want "and its \":X*\"" (rd32 #x0FD4) #x002A583A)))
+  ;; ---- a pointer into the scratchpad reaches the scratchpad, not RAM's first KiB (the exception vector)
+  (kernel-setup 4 16)
+  (let ((vec (ram-read32 #x80)) (tot (ram-read32 #x100)))
+    (dotimes (i 8) (wr8 (+ #x80010000 i) (+ #x11 (* #x11 i))))
+    (bios-call #xA #x27 #x80010000 #x1F800080 8)                  ; bcopy(src, dst, len)
+    (want "A(27h) bcopy to 1F800080h: the scratchpad's word" (ram-read32 #x1F800080) #x44332211)
+    (want "and its second" (ram-read32 #x1F800084) #x88776655)
+    (want "RAM at 80h, the exception vector, as it was" (ram-read32 #x80) vec)
+    (bios-call #xA #x27 #x1F800080 #x9F800100 4)                  ; through KSEG0
+    (want "bcopy from 1F800080h to 9F800100h: the scratchpad's word" (ram-read32 #x1F800100) #x44332211)
+    (want "RAM at 100h, the table of tables' first entry, as it was" (ram-read32 #x100) tot)
+    (want "A(1Bh) strlen of 1F800080h, 8 bytes and a 00h" (progn (wr8 #x1F800088 0) (bios-call #xA #x1B #x1F800080 0 0)) 8))
   ;; ---- past 16 events waiting for the next interrupt, the next is said as dropped
   (setq *async-n* 0)
   (dotimes (i 17) (post-event #xF4000001 (if (= i 16) #x2000 4)))

@@ -156,11 +156,21 @@
 
 ;;; ---- guest memory and registers ---------------------------------------------------------------
 
-(defmacro rd32 (a) `(ram-read32 (logand ,a #x1FFFFC)))
-(defmacro rd16 (a) `(ram-read16 (logand ,a #x1FFFFE)))
-(defmacro rd8 (a) `(ram-read8 (logand ,a #x1FFFFF)))
-(defmacro wr32 (a v) `(ram-write32 (logand ,a #x1FFFFC) (wrap 32 ,v)))
-(defmacro wr8 (a v) `(ram-write8 (logand ,a #x1FFFFF) (wrap 8 ,v)))
+;; The BIOS's functions run on the CPU, so a pointer a program hands one reaches what the CPU's loads and
+;; stores reach (bus.lisp): the scratchpad at 1F800000h-1F8003FFh through KUSEG and KSEG0, RAM and its
+;; mirrors otherwise. MASK keeps RAM's 2 MiB and the access's alignment.
+(defmacro guest-addr (a mask)
+  `(let* ((aa ,a) (pp (logand aa #x1FFFFFFF)))
+     (declare (type u32 aa pp))
+     (if (and (>= pp #x1F800000) (< pp #x1F800400) (< aa #xA0000000))
+         (logand pp (logior #x1FFFFC00 ,mask))
+         (logand aa ,mask))))
+
+(defmacro rd32 (a) `(ram-read32 (guest-addr ,a #x1FFFFC)))
+(defmacro rd16 (a) `(ram-read16 (guest-addr ,a #x1FFFFE)))
+(defmacro rd8 (a) `(ram-read8 (guest-addr ,a #x1FFFFF)))
+(defmacro wr32 (a v) `(ram-write32 (guest-addr ,a #x1FFFFC) (wrap 32 ,v)))
+(defmacro wr8 (a v) `(ram-write8 (guest-addr ,a #x1FFFFF) (wrap 8 ,v)))
 
 (defmacro reg (n) `(wrap 32 (aref (mips-gpr *cpu*) ,n)))
 (defmacro set-reg (n v) `(setf (aref (mips-gpr *cpu*) ,n) (wrap 32 ,v)))
