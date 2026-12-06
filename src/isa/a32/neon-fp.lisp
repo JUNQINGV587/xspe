@@ -36,7 +36,6 @@
             (t (flt :f32 y x)))))))
 
 ;; all ones of SIZE bits where TEST holds, else 0
-(defmacro mask-if (size test) `(if ,test ,(- (ash 1 size) 1) 0))
 
 ;; (neonf3 (x y z) expr): the three-register f32 forms (sz 0), C the
 ;; standard FPSCR value in EXPR; sz 1 and Q with an odd register UNDEFINED

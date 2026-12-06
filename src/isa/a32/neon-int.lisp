@@ -80,7 +80,6 @@
 (defmacro ones-of (esize) (- (ash 1 esize) 1))
 (defmacro min-of (esize) (- (ash 1 (- esize 1))))
 (defmacro max-of (esize) (- (ash 1 (- esize 1)) 1))
-(defmacro mask-if (esize test) `(if ,test ,(- (ash 1 esize) 1) 0))
 
 ;; VQADD, VQSUB of two ESIZE-bit elements, U unsigned
 (defmacro qadd (esize x y u &key sub)

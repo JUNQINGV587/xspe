@@ -24,6 +24,8 @@
 (defmacro lanes (size (i) expr) `(vlanes-le ,size ,(floor 64 size) (,i) ,expr))
 ;; a 128-bit value (a Q register, two D) the same way
 (defmacro lanes128 (size (i) expr) `(vlanes-le ,size ,(floor 128 size) (,i) ,expr))
+;; all ones in a SIZE-bit element where TEST holds, else 0: a compare's element (neon-int.lisp, neon-fp.lisp)
+(defmacro mask-if (size test) `(if ,test ,(- (ash 1 size) 1) 0))
 
 ;; (neon-sized (sizes...) body...): BODY for each size field value listed,
 ;; ESIZE in it 8 << size and ESIZE2 twice that; any other size UNDEFINED. A
