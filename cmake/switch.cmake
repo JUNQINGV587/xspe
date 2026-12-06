@@ -149,7 +149,7 @@ endif()
 xspe_switch(threads-host VAR XSPE_THREADS_HOST
     DOC "the kit carries host threads, one machine lock for the HLE (src/sched/host.lisp): a run uses them unless --deterministic")
 xspe_switch(a64-cas VAR XSPE_A64_CAS DEFAULT ${XSPE_THREADS_HOST}
-    DOC "A64's store-exclusives are host compare-and-swaps (src/isa/a64/ldst.lisp): on with threads-host")
+    DOC "A64's store-exclusives are host compare-and-swaps and its LSE atomics host atomics (src/isa/a64/ldst.lisp, lse.lisp): on with threads-host")
 xspe_switch(ppc-cas VAR XSPE_PPC_CAS DEFAULT ${XSPE_THREADS_HOST}
     DOC "the PowerPC's store-conditionals are host compare-and-swaps (src/isa/ppc/ldst.lisp): on with threads-host")
 xspe_switch(spu-cas VAR XSPE_SPU_CAS DEFAULT ${XSPE_THREADS_HOST}

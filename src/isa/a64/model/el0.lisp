@@ -12,10 +12,11 @@
 ;;;; bus.lisp define nothing here, and the generated code is the code of
 ;;;; the ISA before the models. Its features: the ordered accesses after
 ;;;; ARMv8.0 that the Switch 2's CPU has (ldst.lisp): :lor (LDLAR, STLLR,
-;;;; ARMv8.1), :rcpc (LDAPR, ARMv8.3), :rcpc2 (LDAPUR, STLUR, ARMv8.4).
+;;;; ARMv8.1), :rcpc (LDAPR, ARMv8.3), :rcpc2 (LDAPUR, STLUR, ARMv8.4); and
+;;;; its atomics (lse.lisp): :lse (CAS, CASP, LDADD .. LDUMIN, SWP, ARMv8.1).
 
 (in-package :isa.a64)
 
 (defmodel el0 :family a64 :isa a64
   :doc "A64 at EL0 under an HLE system: no EL1-EL3, no translation, SVC left to the machine"
-  :features (:lor :rcpc :rcpc2))
+  :features (:lor :rcpc :rcpc2 :lse))

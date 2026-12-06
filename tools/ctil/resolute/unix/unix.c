@@ -2513,6 +2513,28 @@ uint8_t CTIL_N(host_wmem_cas128)(uint64_t ea, uint64_t oldlo, uint64_t oldhi, ui
 	return r;
 }
 
+CTIL_N(u128) CTIL_N(host_wmem_cmpxchg128)(uint64_t ea, CTIL_N(u128) v, CTIL_N(u128) c)
+{
+	CTIL_N(u128) old;
+#if defined(__x86_64__) && !(defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__)
+	if (!(ea & 15)) {
+		/* cmpxchg16b: RDX:RAX the compare value, RCX:RBX the new; RDX:RAX what the bytes held after it */
+		uint64_t lo = c.lo, hi = c.hi;
+		__asm__ __volatile__("lock cmpxchg16b %0"
+				     : "+m"(*(volatile uint64_t(*)[2])(void *)(CTIL_N(wmem) + ea)), "+a"(lo), "+d"(hi)
+				     : "b"(v.lo), "c"(v.hi)
+				     : "cc", "memory");
+		return CTIL_N(mk128)(hi, lo);
+	}
+#endif
+	CTIL_N(host_cas_lock)();
+	old = CTIL_N(host_wmem_read128)(ea);
+	if (old.lo == c.lo && old.hi == c.hi)
+		CTIL_N(host_wmem_write128)(ea, v);
+	CTIL_N(host_cas_unlock)();
+	return old;
+}
+
 /* N bytes at EA, a range that runs past the top: a byte at a time, as the reference does (past a window's
  * top the first byte stops the program; the whole 32-bit space wraps to offset 0) */
 void CTIL_N(host_mem_get_wrapped)(uint8_t *dst, uint32_t ea, uint32_t n)

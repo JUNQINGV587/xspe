@@ -970,6 +970,14 @@ uint8_t CTIL_N(host_wmem_cas128)(uint64_t ea, uint64_t oldlo, uint64_t oldhi, ui
 	return r;
 }
 
+CTIL_N(u128) CTIL_N(host_wmem_cmpxchg128)(uint64_t ea, CTIL_N(u128) v, CTIL_N(u128) c)
+{
+	CTIL_N(u128) old = CTIL_N(host_wmem_read128)(ea);
+	if (old.lo == c.lo && old.hi == c.hi)
+		CTIL_N(host_wmem_write128)(ea, v);
+	return old;
+}
+
 /* ---- the thread machinery's host mode: none (a DOS build runs its guests' threads in turn,
  * XSPE_THREADS_HOST off) ---- */
 

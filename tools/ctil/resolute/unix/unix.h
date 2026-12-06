@@ -545,4 +545,60 @@ static inline uint8_t CTIL_N(host_wmem_cas64)(uint64_t ea, uint64_t old, uint64_
 	return CTIL_CAS((uint64_t *)(void *)(CTIL_N(wmem) + ea), o, CTIL_WMEM_LE64(new_));
 }
 
+/* an atomic read-modify-write of the wide space (src/core/mem.lisp, RMW-MEM): the word at EA becomes OP of it and
+ * V, -> the word it held. OP is the position in core's *RMW-OPS*, a constant of each call: 0 add, 1 and, 2 or, 3 xor,
+ * 4 smax, 5 smin, 6 umax, 7 umin, 8 swap, 9 cas (V when the word is C). Sequentially consistent, as the
+ * compare-and-swaps are. On a little-endian host the operations the host has are one instruction; the others, and
+ * each one on a big-endian host (the word is stored little-endian), a compare-and-swap loop */
+#define CTIL_RMW_NEW(T, S, op, o, v, c)                                                                         \
+	((op) == 0   ? (T)((o) + (v))                                                                           \
+	 : (op) == 1 ? (T)((o) & (v))                                                                           \
+	 : (op) == 2 ? (T)((o) | (v))                                                                           \
+	 : (op) == 3 ? (T)((o) ^ (v))                                                                           \
+	 : (op) == 4 ? ((S)(o) > (S)(v) ? (o) : (v))                                                            \
+	 : (op) == 5 ? ((S)(o) < (S)(v) ? (o) : (v))                                                            \
+	 : (op) == 6 ? ((o) > (v) ? (o) : (v))                                                                  \
+	 : (op) == 7 ? ((o) < (v) ? (o) : (v))                                                                  \
+	 : (op) == 8 ? (v)                                                                                      \
+		     : ((o) == (c) ? (v) : (o)))
+#define CTIL_LE8(v) (v)
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+#define CTIL_RMW_NATIVE 0
+#else
+#define CTIL_RMW_NATIVE 1
+#endif
+#define CTIL_RMW_FN(N, T, S, LE)                                                                                \
+	static inline T CTIL_N(host_wmem_rmw##N)(uint64_t ea, uint8_t op, T v, T c)                             \
+	{                                                                                                       \
+		T *p = (T *)(void *)(CTIL_N(wmem) + ea);                                                        \
+		T o, n;                                                                                         \
+		if (op == 9) {                                                                                  \
+			o = LE(c);                                                                              \
+			__atomic_compare_exchange_n(p, &o, LE(v), 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);       \
+			return LE(o);                                                                           \
+		}                                                                                               \
+		if (CTIL_RMW_NATIVE) {                                                                          \
+			switch (op) {                                                                           \
+			case 0: return __atomic_fetch_add(p, v, __ATOMIC_SEQ_CST);                              \
+			case 1: return __atomic_fetch_and(p, v, __ATOMIC_SEQ_CST);                              \
+			case 2: return __atomic_fetch_or(p, v, __ATOMIC_SEQ_CST);                               \
+			case 3: return __atomic_fetch_xor(p, v, __ATOMIC_SEQ_CST);                              \
+			case 8: return __atomic_exchange_n(p, v, __ATOMIC_SEQ_CST);                             \
+			default: break;                                                                         \
+			}                                                                                       \
+		}                                                                                               \
+		o = __atomic_load_n(p, __ATOMIC_RELAXED);                                                       \
+		do {                                                                                            \
+			T x = LE(o);                                                                            \
+			n = LE((T)CTIL_RMW_NEW(T, S, op, x, v, c));                                             \
+		} while (!__atomic_compare_exchange_n(p, &o, n, 1, __ATOMIC_SEQ_CST, __ATOMIC_RELAXED));       \
+		return LE(o);                                                                                   \
+	}
+CTIL_RMW_FN(8, uint8_t, int8_t, CTIL_LE8)
+CTIL_RMW_FN(16, uint16_t, int16_t, CTIL_WMEM_LE16)
+CTIL_RMW_FN(32, uint32_t, int32_t, CTIL_WMEM_LE32)
+CTIL_RMW_FN(64, uint64_t, int64_t, CTIL_WMEM_LE64)
+/* the 16 bytes at EA, 16-aligned, the low doubleword first: a compare-and-swap, -> what they held (unix.c) */
+CTIL_N(u128) CTIL_N(host_wmem_cmpxchg128)(uint64_t ea, CTIL_N(u128) v, CTIL_N(u128) c);
+
 #endif

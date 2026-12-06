@@ -525,6 +525,107 @@
       (error "CAS-MEM128: only in the wide space, in its order"))
     `(wmem-cas128 (ldb (byte ,(getf m :space) 0) ,a) ,oldlo ,oldhi ,newlo ,newhi)))
 
+;;; ---- atomic read-modify-write ------------------------------------------------------
+;;;
+;;; (rmw-mem n a op v [:cmp c] [:atomic t]): the n-bit word at A (n one of
+;;; 8 16 32 64, and 128 for :cas) becomes (rmw-op op n old v c), -> OLD, the
+;;; word it held. OP, a constant: :add (the sum, wrapped), :and, :or, :xor,
+;;; :smax, :smin (the words as n-bit signed), :umax, :umin, :swap (V), :cas
+;;; (V when OLD is C, else nothing is written). With :atomic t (the
+;;; default) it is one step that no compare-and-swap or atomic of another
+;;; host thread splits: the ISA's atomics in a build whose guest threads are
+;;; host threads (A64's LSE, LDADD .. LDUMIN, SWP, CAS, CASP: its a64-cas
+;;; switch). With :atomic nil it is the plain read and write, which one
+;;; guest thread at a time needs. One primitive, the operation an argument
+;;; (docs/a64-from-sail.md); the atomic form only in the wide space, in its
+;;; order, as CAS-MEM128 (a host atomic of a byte-swapped word adds wrong).
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *rmw-ops* '(:add :and :or :xor :smax :smin :umax :umin :swap :cas)
+    "RMW-MEM's operations; an operation's code for the host is its position")
+  (defun rmw-code (op)
+    (or (position op *rmw-ops*) (error "RMW-MEM: no operation ~S (~{~S~^ ~})" op *rmw-ops*))))
+
+;; the word an operation stores, from the OLD word, the operand V and (:cas) the compare value C
+(defmacro rmw-op (op n old v &optional (c 0))
+  (ecase op
+    (:add `(wrap ,n (+ ,old ,v)))
+    (:and `(logand ,old ,v))
+    (:or `(logior ,old ,v))
+    (:xor `(logxor ,old ,v))
+    (:smax `(if (> (sext ,n ,old) (sext ,n ,v)) ,old ,v))
+    (:smin `(if (< (sext ,n ,old) (sext ,n ,v)) ,old ,v))
+    (:umax `(if (> ,old ,v) ,old ,v))
+    (:umin `(if (< ,old ,v) ,old ,v))
+    (:swap v)
+    (:cas `(if (= ,old ,c) ,v ,old))))
+
+;; the same, OP a code of *RMW-OPS* at run time: the host functions' references
+(defmacro rmw-op-code (code n old v c)
+  `(case ,code
+     ,@(loop for op in *rmw-ops* for i from 0 collect `(,i (rmw-op ,op ,n ,old ,v ,c)))
+     (t ,old)))
+
+(defhost host-wmem-rmw8 ((ea (unsigned-byte 64)) (op (unsigned-byte 8)) (v (unsigned-byte 8))
+                         (c (unsigned-byte 8)))
+    (unsigned-byte 8)
+  (let ((old (host-wmem-read8 ea)))
+    (host-wmem-write8 ea (rmw-op-code op 8 old v c))
+    old))
+(defhost host-wmem-rmw16 ((ea (unsigned-byte 64)) (op (unsigned-byte 8)) (v (unsigned-byte 16))
+                          (c (unsigned-byte 16)))
+    (unsigned-byte 16)
+  (let ((old (host-wmem-read16 ea)))
+    (host-wmem-write16 ea (rmw-op-code op 16 old v c))
+    old))
+(defhost host-wmem-rmw32 ((ea (unsigned-byte 64)) (op (unsigned-byte 8)) (v (unsigned-byte 32))
+                          (c (unsigned-byte 32)))
+    (unsigned-byte 32)
+  (let ((old (host-wmem-read32 ea)))
+    (host-wmem-write32 ea (rmw-op-code op 32 old v c))
+    old))
+(defhost host-wmem-rmw64 ((ea (unsigned-byte 64)) (op (unsigned-byte 8)) (v (unsigned-byte 64))
+                          (c (unsigned-byte 64)))
+    (unsigned-byte 64)
+  (let ((old (host-wmem-read64 ea)))
+    (host-wmem-write64 ea (rmw-op-code op 64 old v c))
+    old))
+;; the 16 bytes at EA, 16-aligned, the low doubleword first: a compare-and-swap only (A64's pair of doublewords)
+(defhost host-wmem-cmpxchg128 ((ea (unsigned-byte 64)) (v (unsigned-byte 128)) (c (unsigned-byte 128)))
+    (unsigned-byte 128)
+  (let ((old (host-wmem-read128 ea)))
+    (when (= old c) (host-wmem-write128 ea v))
+    old))
+
+(defmacro rmw-mem (n a op v &key (cmp 0) (atomic t) &environment env)
+  (let ((m (env-mem env `(rmw-mem ,n))))
+    (unless (or (eq op :cas) (/= n 128))
+      (error "RMW-MEM: a 128-bit word has only :cas, not ~S" op))
+    (rmw-code op)
+    (cond ((not atomic)
+           (let ((ad (gensym "A")) (old (gensym "OLD")) (val (gensym "V")))
+             `(let* ((,ad ,a) (,val (ldb (byte ,n 0) ,v)) (,old (mem ,n ,ad)))
+                ,(if (eq op :cas)
+                     `(when (= ,old (ldb (byte ,n 0) ,cmp)) (set-mem ,n ,ad ,val))
+                     `(set-mem ,n ,ad (rmw-op ,op ,n ,old ,val)))
+                ,old)))
+          ((or (mem-bus m env) (not (getf m :space)) (getf m :slot)
+               (not (eq (mem-order-key (getf m :order) env) *wmem-layout*)))
+           (error "RMW-MEM: an atomic only in the wide space, in its order, with no slot"))
+          (t
+           ;; the space's write hook after the atomic, as WMEM-WRITE calls it after a store
+           (let* ((ad (gensym "A")) (old (gensym "OLD")) (hook (getf m :write-hook))
+                  (call (if (= n 128)
+                            `(host-wmem-cmpxchg128 ,ad (ldb (byte 128 0) ,v) (ldb (byte 128 0) ,cmp))
+                            `(,(ecase n (8 'host-wmem-rmw8) (16 'host-wmem-rmw16) (32 'host-wmem-rmw32)
+                                        (64 'host-wmem-rmw64))
+                              ,ad ,(rmw-code op) (ldb (byte ,n 0) ,v) (ldb (byte ,n 0) ,cmp)))))
+             (if hook
+                 `(let* ((,ad (ldb (byte ,(getf m :space) 0) ,a)) (,old ,call))
+                    (,hook ,ad ,(floor n 8))
+                    ,old)
+                 `(let ((,ad (ldb (byte ,(getf m :space) 0) ,a))) ,call)))))))
+
 ;;; ---- the lock of a 128-byte line ---------------------------------------------------
 ;;;
 ;;; (line-locked ea body...): BODY with the stripe of the 128-byte line that

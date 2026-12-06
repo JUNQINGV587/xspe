@@ -23,6 +23,19 @@ add_test(NAME lower_a64_cas
         "-DINPUT=${XSPE_CORE};${xspe_tests}/core/casmode.lisp;${XSPE_A64_EL0};${a64_t}/prog.lisp"
         -DNAME=a64_cas -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_a64.out ${xspe_golden_args} -P ${xspe_tests}/lowcmp.cmake)
 set_tests_properties(lower_a64_cas PROPERTIES LABELS golden)
+# the atomics (FEAT_LSE, src/isa/a64/lse.lisp): a64_sem's cases again as host atomics (the a64-cas switch,
+# core's RMW-MEM), with the same results; a program of them evaluated, lowered with the plain read and write,
+# and lowered with the unix resolute's host atomics, all three with the same output
+ctil_golden(a64_sem_cas --eval ${XSPE_GOLDEN_DIR}/a64_sem.out
+    ${XSPE_CORE} ${xspe_tests}/core/casmode.lisp ${XSPE_A64_EL0} ${a64_t}/sem.lisp)
+xspe_eval_test(a64_lseprog ${XSPE_CORE} ${XSPE_A64_EL0} ${a64_t}/lseprog.lisp ${a64_t}/run.lisp)
+xspe_lower_test(a64lse ${XSPE_CORE} ${XSPE_A64_EL0} ${a64_t}/lseprog.lisp)
+add_test(NAME lower_a64lse_cas
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+        -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
+        "-DINPUT=${XSPE_CORE};${xspe_tests}/core/casmode.lisp;${XSPE_A64_EL0};${a64_t}/lseprog.lisp"
+        -DNAME=a64lse_cas -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_a64lse.out ${xspe_golden_args} -P ${xspe_tests}/lowcmp.cmake)
+set_tests_properties(lower_a64lse_cas PROPERTIES LABELS golden)
 # the system instructions at EL0: MRS, MSR, DC ZVA, hints and barriers
 xspe_eval_test(a64_sys ${XSPE_CORE} ${XSPE_A64_EL0} ${a64_t}/sys.lisp)
 # the groups against qemu-aarch64 -cpu cortex-a57 (qemu/qemu.cmake): left out, and configure says so,
@@ -38,6 +51,13 @@ if(XSPE_QEMU_AARCH64 AND XSPE_LLVM_MC AND XSPE_LD_LLD AND XSPE_LLVM_OBJCOPY)
         COMMAND ${CMAKE_COMMAND} "-DQEMU=${XSPE_QEMU_AARCH64}" -DMC=${XSPE_LLVM_MC} -DLD=${XSPE_LD_LLD}
             -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DCTIL=$<TARGET_FILE:ctil> "-DLISP=${a64_qemu_lisp}"
             -DSRC=${a64_t}/qemu -DOUT=${CMAKE_CURRENT_BINARY_DIR}/a64_qemu -P ${a64_t}/qemu/qemu.cmake)
+    # the same routines and the atomics (qemu/lse.s: FEAT_LSE) in a CPU of qemu's that has every EL0
+    # feature of the Switch 2's Cortex-A78C (src/sys/ounce/README.md); qemu has no A78C of its own
+    add_test(NAME a64_qemu_a78c
+        COMMAND ${CMAKE_COMMAND} "-DQEMU=${XSPE_QEMU_AARCH64}" -DCPU=neoverse-v1 -DBODIES=body,lse
+            -DMC=${XSPE_LLVM_MC} -DLD=${XSPE_LD_LLD} -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DCTIL=$<TARGET_FILE:ctil>
+            "-DLISP=${a64_qemu_lisp}" -DSRC=${a64_t}/qemu -DOUT=${CMAKE_CURRENT_BINARY_DIR}/a64_qemu_a78c
+            -P ${a64_t}/qemu/qemu.cmake)
     # the SIMD and FP groups: a record after each checked instruction (qemu/simd.cmake)
     add_test(NAME a64_qemu_simd
         COMMAND ${CMAKE_COMMAND} "-DQEMU=${XSPE_QEMU_AARCH64}" -DMC=${XSPE_LLVM_MC} -DLD=${XSPE_LD_LLD}

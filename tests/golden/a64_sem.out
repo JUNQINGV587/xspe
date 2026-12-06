@@ -115,6 +115,80 @@ adr x5, #1048575                     00000000100FFFFF
 adr x6, #-1048576                    000000000FF00000
 adrp x7, #4294963200                 000000010FFFF000
 adrp x8, #-4294967296                FFFFFFFF10000000
-821 encodings, 859 with semantics
+ldadd w1, w2, [x3]                   00000000FFFFFFFF
+  memory                             0000000000000001
+ldaddal x4, x5, [sp]                 8000000000000000
+  memory                             0000000000000001
+ldaddb w6, w7, [x8]                  00000000000000F0
+  memory                             0000000000001110
+ldaddlh w9, w10, [x11]               0000000000008001
+  memory                             0000000000008000
+stadd w12, [x13]                     000000000000000C
+ldclr x1, x2, [x3]                   FF00FF00FF00FF00
+  memory                             F000F000F000F000
+ldclrah w4, w5, [x6]                 000000000000FFFF
+  memory                             000000000000FF0F
+ldeor w7, w8, [x9]                   00000000AAAAAAAA
+  memory                             000000005555AAAA
+ldeorlb w10, w11, [x12]              000000000000000F
+  memory                             00000000000000F0
+ldset x13, x14, [x15]                0000000000000001
+  memory                             8000000000000001
+ldsetb w1, w2, [x3]                  0000000000000040
+  memory                             00000000000000C1
+ldsmax w4, w5, [x6]                  00000000FFFFFFFF
+  memory                             000000007FFFFFFF
+ldsmax x7, x8, [x9]                  0000000000000005
+  memory                             0000000000000005
+ldsmaxb w10, w11, [x12]              0000000000000080
+  memory                             000000000000007F
+ldsmin w13, w14, [x15]               0000000000000001
+  memory                             0000000080000000
+ldsminh w16, w17, [x18]              0000000000007FFF
+  memory                             0000000000008000
+ldumax x19, x20, [x21]               8000000000000000
+  memory                             8000000000000000
+ldumaxb w22, w23, [x24]              000000000000007F
+  memory                             0000000000000080
+ldumin w25, w26, [x27]               0000000080000000
+  memory                             000000007FFFFFFF
+lduminh w1, w2, [x3]                 0000000000000003
+  memory                             0000000000000003
+swp w4, w5, [x6]                     0000000012345678
+  memory                             000000009ABCDEF0
+swpal x7, x8, [x9]                   1122334455667788
+  memory                             000000000000CAFE
+swpb w10, w11, [x12]                 00000000000000AB
+  memory                             00000000000000CD
+swph w13, w14, [x15]                 000000000000BEEF
+  memory                             0000000000000000
+swp w16, w16, [x17]                  0000000000000007
+  memory                             0000000000000009
+cas w1, w2, [x3]: equal              0000000000000055
+  memory                             0000000000000066
+cas w1, w2, [x3]: not equal          0000000000000066
+  memory                             0000000000000066
+casal x4, x5, [x6]                   8000000000000000
+  memory                             0000000000000001
+casb w7, w8, [x9]                    00000000000000FF
+  memory                             0000000000002200
+cash w10, w11, [x12]: not equal      0000000000001234
+  memory                             0000000000001234
+casp w2, w3, w4, w5, [x6]: equal     0000000011111111
+  w3                                 0000000022222222
+  memory                             BBBBBBBBAAAAAAAA
+casp w2, w3, w4, w5, [x6]: not equal 00000000AAAAAAAA
+  w3                                 00000000BBBBBBBB
+  memory                             BBBBBBBBAAAAAAAA
+caspal x8, x9, x10, x11, [x12]       0000000000000001
+  x9                                 0000000000000002
+  memory                             0000000000000010
+  memory + 8                         0000000000000020
+casp x30, xzr, x0, x1, [x2]          0000000000000077
+  memory                             0000000000000005
+  memory + 8                         0000000000000006
+casp, Rs 3: undefined                0000000000000001
+  memory                             2222222211111111
+821 encodings, 901 with semantics
 PASS
 [exit 0]

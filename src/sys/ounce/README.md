@@ -131,7 +131,8 @@ of this machine (`ouncebuild.lisp`), evaluated and lowered.
 
 ## Plan
 
-The Switch 2's plan, after this step: LSE, the A78C's EL0
+The Switch 2's plan, after this step: LSE (done: the el0 model's `:lse`,
+src/isa/a64/lse.lisp), the A78C's EL0
 model and its features, FP16, nvdrv and the Ampere GPU model, the T239's
 GOB and GMMU, the Turing macros, the Switch 2's services (gsv), then SM86
 to SPIR-V and the NVN2 hooks.

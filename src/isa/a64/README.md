@@ -12,7 +12,7 @@ the semantics are written by hand in the normalized vocabulary
 
 | File | Contents |
 |---|---|
-| `model/el0.lisp` | the default model: EL0 only, SVC raises `:syscall` for the HLE system; the ordered accesses after ARMv8.0 (`:lor`, `:rcpc`, `:rcpc2`) |
+| `model/el0.lisp` | the default model: EL0 only, SVC raises `:syscall` for the HLE system; the ordered accesses after ARMv8.0 (`:lor`, `:rcpc`, `:rcpc2`) and the atomics (`:lse`) |
 | `model/a57.lisp` | the Cortex-A57 (r1p1): features `:el2 :el3 :mmu`; MIDR, CTR, DCZID, CLIDR, CCSIDR, the AArch64 and AArch32 ID registers, the PA size, the SCTLR resets |
 | `sreg.lisp` | `*a57-sysregs*`: every system register of the a57 model, its encoding, access rule, kind and reset; `when-a64-has`; the slot indices `+sr-...+` |
 | `state.lisp` | `defisa a64`; `defregs` (`gpr`, 32 registers of 64 bits, 31 the SP; `nzcv`, a flags register; `vreg`, V0-V31 of 128 bits; `fpcr` with AHP, DN, FZ, RMode; `fpsr` with QC and the cumulative flags), `defexceptions`, `defcontrol`, `defmem` (little-endian); register 31 as ZR or SP (`xreg`, `xreg-sp`, `set-x`, `set-x-sp`); the flags of a sum and of a logical result |
@@ -28,6 +28,7 @@ the semantics are written by hand in the normalized vocabulary
 | `mul.lisp` | MADD, MSUB (MUL, MNEG), SMADDL, UMADDL, SMSUBL, UMSUBL, SMULH, UMULH (the core's `mulh`), SDIV, UDIV (a divisor of 0 gives 0, INT_MIN / -1 gives INT_MIN) |
 | `branch.lisp` | B, BL, BR, BLR, RET, B.cond, CBZ, CBNZ, TBZ, TBNZ (`branch-to`, `pc-rel`, `link-address`), ADR, ADRP |
 | `ldst.lisp` | the integer loads and stores in every addressing form (LDR, STR, LDRB, LDRH, LDRSB, LDRSH, LDRSW: post-indexed, pre-indexed, unsigned offset, unscaled LDUR/STUR, unprivileged LDTR/STTR, register offset; literal), the pairs (LDP, STP, LDPSW, LDNP, STNP), the prefetches (PRFM, PRFUM: nothing), the exclusives (LDXR, LDAXR, STXR, STLXR of each size, LDXP, LDAXP, STXP, STLXP, CLREX) on a value-based monitor, the ordered accesses (LDAR, STLR, LDLAR, STLLR, LDAPR, LDAPUR, STLUR, LDAPURS*), SVC, BRK and HLT. A field the decode clause fixes in part is fixed by `defa64x`, one instruction for each value |
+| `lse.lisp` | the atomics of FEAT_LSE (model feature `:lse`): LDADD, LDCLR, LDEOR, LDSET, LDSMAX, LDSMIN, LDUMAX, LDUMIN, SWP (and ST<op>, Rt XZR), CAS, CASP, of each size and each order (A, L, AL: one body each, sequentially consistent as nx.sail's MemAtomic is), on core's `rmw-mem`: with the `a64-cas` switch a host atomic in the stripe of its line, else the plain read and write. An odd Rs or Rt of CASP is undefined |
 | `sys.lisp` | MRS and MSR of the EL0 system registers (NZCV, FPCR, FPSR, TPIDR_EL0, TPIDRRO_EL0 read only, CTR_EL0, DCZID_EL0, CNTFRQ_EL0, CNTVCT_EL0 and CNTPCT_EL0 from `host-a64-counter`), SYS (DC ZVA; IC IVAU, DC CVAC, CVAU, CVAP, CIVAC do nothing), HINT (NOP, YIELD...), DMB, DSB, ISB; any other register or SYS is undefined at EL0 |
 | `fp.lisp` | the FP rules around the core's IEEE primitives, from [SAILARM]'s `v8_base.sail`: FPCR's modes (RMode, FZ with IDC and UFC, DN, AHP), NaN processing and order, tininess before rounding, FPSR's flags (only where the build has `:hle`'s flag tracking); FPMulAdd, FPMulX, FPCompare, FPRoundInt, FPMax/Min(Num), FPRecpX, FPToFixed, FixedToFP, FPConvert (single, double, half; round to odd), the reciprocal and square root estimates and steps, URECPE and URSQRTE |
 | `fpu.lisp` | the scalar FP: FMOV (register, immediate, general), FABS, FNEG, FSQRT, FADD, FSUB, FMUL, FNMUL, FDIV, FMAX, FMIN, FMAXNM, FMINNM, FMADD, FMSUB, FNMADD, FNMSUB, FCMP, FCMPE, FCCMP, FCCMPE, FCSEL, FCVT, FRINTN/A/P/M/Z/X/I, FCVT{N,A,P,M,Z}{S,U}, SCVTF, UCVTF (integer and fixed point) |
@@ -67,12 +68,27 @@ five FPCR settings, the crypto, CRC32 and the other integer
 instructions; 16107 records) compare a record of V0 or x0, FPSR and NZCV
 after each instruction. They are skipped where qemu-aarch64 is missing.
 
+The atomics (`lse.lisp`): `a64_sem` has a case of each instruction, size
+and edge (the signed and unsigned order, a compare that fails, CASP with
+XZR and with an odd Rs), and `a64_sem_cas` runs it again as host atomics
+(the `a64-cas` switch) with the same output. `a64_lseprog` is a program
+of them, evaluated, lowered with the plain read and write
+(`lower_a64lse`) and with the unix resolute's host atomics
+(`lower_a64lse_cas`). `a64_lse_kernel` and `a64_lse_host`
+(tests/sys/horizon, `lse.s`) run four guest threads of them on Horizon's
+kernel, in the deterministic mode and on host threads: a count that an
+atomic loses comes out short. `a64_qemu_a78c` runs `qemu/body.s` and
+`qemu/lse.s` in qemu-aarch64 -cpu neoverse-v1, a CPU with FEAT_LSE (qemu
+has no Cortex-A78C).
+
 ## Not implemented
 
 The encodings of features the Cortex-A57 does not have ([A57TRM]) have
-no semantics, so they are undefined: FlagM (CFINV, RMIF, SETF8/16),
+no semantics, so they are undefined (LSE and the ordered accesses after
+ARMv8.0 are the el0 model's, for the Switch 2: in the a57 model they are
+undefined too): FlagM (CFINV, RMIF, SETF8/16),
 pointer authentication beyond the hints (AUT*, PAC*, XPAC, BLRA*, BRA*,
-RETA*, LDRA*), LSE (CAS*, CASP*, LDADD ... LDUMIN*, SWP*), BC.cond, BTI,
+RETA*, LDRA*), BC.cond, BTI,
 CHKFEAT, CLRBHB, GCSB, ESB, DGH, CSDB, FRINT32X/Z, FRINT64X/Z, FJCVTZS
 and BFCVT. The roots leave out FEAT_FP16's half-precision arithmetic,
 BF16, the dot products, FCMLA, FCADD, FMLAL, SQRDMLAH, SHA512, SHA3, SM3

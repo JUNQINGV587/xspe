@@ -1,0 +1,19 @@
+iterations 20000
+stop 00000006
+CreateThread core 0 00000000
+CreateThread core 1 00000000
+CreateThread core 2 00000000
+ldaddal word 00013880
+staddl doubleword 0000000000013880
+ldaddb byte 80
+ldaddlh halfword 3880
+swpa lock 00000000
+the word under the lock 00013880
+casal loop 0000000000013880
+caspal loop, low 0000000000013880
+caspal loop, high 0000000000027100
+ldeoral 00000000
+ldumax 00004E20
+ldsmin FFFFB1E0
+ldsetal 0000000F
+ldclral FFFFFFF0
