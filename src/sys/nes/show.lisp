@@ -1,8 +1,8 @@
 ;;;; show.lisp - the NES's screen through the presenter: NES-SHOW defined again for the binary.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; The 256 x 240 screen (present.lisp's colours), shown at the 8:7 pixels of
-;;;; an NTSC television (main.lisp's video mode).
+;;;; The 256 x 240 screen (present.lisp's colours), shown at the pixels' aspect of
+;;;; the TV standard (main.lisp's video mode).
 
 (in-package :sys.nes)
 

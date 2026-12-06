@@ -61,9 +61,14 @@
 (defparameter *len-table* (make-array 32 :element-type 'u8 :initial-contents
                                       '(10 254 20 2 40 4 80 6 160 8 60 10 14 12 26 14
                                         12 16 24 18 48 20 96 22 192 24 72 26 16 28 32 30)))
-;; the DMC's periods in CPU cycles, NTSC
-(defparameter *dmc-rates* (make-array 16 :element-type 'u16 :initial-contents
-                                      '(428 380 340 320 286 254 226 214 190 160 142 128 106 84 72 54)))
+;; the DMC's periods in CPU cycles, NTSC's and PAL's [NESDEV "APU DMC"]
+(defparameter *dmc-rates-ntsc* (make-array 16 :element-type 'u16 :initial-contents
+                                           '(428 380 340 320 286 254 226 214 190 160 142 128 106 84 72 54)))
+(defparameter *dmc-rates-pal* (make-array 16 :element-type 'u16 :initial-contents
+                                          '(398 354 316 298 276 236 210 198 176 148 132 118 98 78 66 50)))
+;; the TV standard's periods (APU-POWER-ON fills them)
+(defparameter *dmc-rates* (make-array 16 :element-type 'u16 :initial-element 0))
+(declaim (type (simple-array u16 (16)) *dmc-rates-ntsc* *dmc-rates-pal*))
 
 ;; the four channels with a length counter: 0, 1 the pulses, 2 the triangle, 3 the noise
 (declaim (type (simple-array u8 (4)) *len* *len-halt* *ch-on* *env-start* *env-div* *env-decay* *env-param*
@@ -155,10 +160,16 @@
 (defparameter *ch-step* (make-array 4 :element-type 'u8 :initial-element 0))
 (defparameter *nz-lfsr* 1)
 (defparameter *nz-ctrl* 0)              ; $400E
-(defparameter *nz-periods* (make-array 16 :element-type 'u16 :initial-contents
-                                       '(4 8 16 32 64 96 128 160 202 254 380 508 762 1016 2034 4068)))
+;; the noise's periods in CPU cycles, NTSC's and PAL's [NESDEV "APU Noise"]
+(defparameter *nz-periods-ntsc* (make-array 16 :element-type 'u16 :initial-contents
+                                            '(4 8 16 32 64 96 128 160 202 254 380 508 762 1016 2034 4068)))
+(defparameter *nz-periods-pal* (make-array 16 :element-type 'u16 :initial-contents
+                                           '(4 8 14 30 60 88 118 148 188 236 354 472 708 944 1890 3778)))
+;; the TV standard's periods (APU-POWER-ON fills them)
+(defparameter *nz-periods* (make-array 16 :element-type 'u16 :initial-element 0))
+(declaim (type (simple-array u16 (16)) *nz-periods-ntsc* *nz-periods-pal*))
 (defparameter *audio-on* 1)             ; 0: no samples made (the tests')
-(defparameter *snd-acc* 0)              ; 48000 x CPU cycles, against 1789773 a sample
+(defparameter *snd-acc* 0)              ; 48000 x CPU cycles, against *CPU-HZ* a sample
 (defparameter *hp-x* 0.0)
 (defparameter *hp-y* 0.0)
 
@@ -200,8 +211,8 @@
       (setf (aref *ch-timer* 3) (- (aref *ch-timer* 3) 1)))
   (when (= *audio-on* 1)
     (setq *snd-acc* (+ *snd-acc* 48000))
-    (when (>= *snd-acc* 1789773)
-      (setq *snd-acc* (- *snd-acc* 1789773))
+    (when (>= *snd-acc* *cpu-hz*)
+      (setq *snd-acc* (- *snd-acc* *cpu-hz*))
       (let* ((p (+ (pulse-out 0) (pulse-out 1)))
              (pa (if (= p 0) 0.0 (/ 95.88 (+ (/ 8128.0 (float p 1.0)) 100.0))))
              (tt (+ (/ (float (triangle-out) 1.0) 8227.0) (/ (float (noise-out) 1.0) 12241.0)
@@ -319,24 +330,22 @@
     (fc-flag-set 0))
   (dmc-cycle)
   (sound-cycle)
-  (let ((c *fc-cycle*))
-    (declare (type u32 c))
-    (if (= *fc-mode* 0)
-        (case c
-          (7457 (quarter-frame))
-          (14913 (quarter-frame) (half-frame))
-          (22371 (quarter-frame))
-          (29828 (fc-flag-set 1))
-          (29829 (quarter-frame) (half-frame) (fc-flag-set 1))
-          (29830 (fc-flag-set (if (= *fc-inhibit* 0) 1 0)) (setq *fc-cycle* 0))
-          (t nil))
-        (case c
-          (7457 (quarter-frame))
-          (14913 (quarter-frame) (half-frame))
-          (22371 (quarter-frame))
-          (37281 (quarter-frame) (half-frame))
-          (37282 (setq *fc-cycle* 0))
-          (t nil))))
+  ;; the steps in CPU cycles, NTSC's 7457 14913 22371 29829 (37281), PAL's 8313 16627 24939 33253 (41565)
+  ;; [NESDEV "APU Frame Counter"]
+  (let* ((c *fc-cycle*) (pal (= *tv* 2))
+         (s1 (if pal 8313 7457)) (s2 (if pal 16627 14913)) (s3 (if pal 24939 22371)) (s4 (if pal 33253 29829))
+         (s5 (if pal 41565 37281)))
+    (declare (type u32 c s1 s2 s3 s4 s5))
+    (cond ((or (= c s1) (= c s3)) (quarter-frame))
+          ((= c s2) (quarter-frame) (half-frame))
+          ((= *fc-mode* 0)
+           (cond ((= c (- s4 1)) (fc-flag-set 1))
+                 ((= c s4) (quarter-frame) (half-frame) (fc-flag-set 1))
+                 ((= c (+ s4 1)) (fc-flag-set (if (= *fc-inhibit* 0) 1 0)) (setq *fc-cycle* 0))
+                 (t nil)))
+          ((= c s5) (quarter-frame) (half-frame))
+          ((= c (+ s5 1)) (setq *fc-cycle* 0))
+          (t nil)))
   nil)
 
 (defun apu-status ()
@@ -403,9 +412,13 @@
   "the APU at power on (RESET 0: as if $4017 were written 0) or reset ($4017's last value written again)"
   (declare (type u8 reset))
   (when (= reset 0) (setq *fc-written* 0 *fc-flag* 0))
+  (dotimes (i 16)
+    (setf (aref *dmc-rates* i) (if (= *tv* 2) (aref *dmc-rates-pal* i) (aref *dmc-rates-ntsc* i))
+          (aref *nz-periods* i) (if (= *tv* 2) (aref *nz-periods-pal* i) (aref *nz-periods-ntsc* i))))
   (setq *fc-cycle* 0 *fc-reset-in* 0 *fc-clear* 0)
   (dotimes (i 4) (setf (aref *len* i) 0 (aref *ch-on* i) 0))
-  (setq *dmc-ctrl* 0 *dmc-left* 0 *dmc-irq* 0 *dmc-buf-full* 0 *dmc-dma* 0 *dmc-abort* 0 *dmc-zero-at* 0 *dmc-start-in* 0 *dmc-bits* 8
+  (setq *dmc-ctrl* 0 *dmc-left* 0 *dmc-irq* 0 *dmc-buf-full* 0 *dmc-dma* 0 *dmc-abort* 0 *dmc-zero-at* 0
+        *dmc-start-in* 0 *dmc-bits* 8
         *dmc-silent* 1
         *dmc-timer* (- (ash (aref *dmc-rates* 0) -1) 1))
   (irq-set +irq-dmc+ 0)

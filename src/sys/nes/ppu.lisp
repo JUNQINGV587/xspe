@@ -3,13 +3,15 @@
 ;;;;
 ;;;; [NESDEV] "PPU registers", "PPU scrolling", "PPU frame timing", "PPU
 ;;;; rendering", "PPU power up state", "Open bus behavior", "NMI". A frame is 262
-;;;; lines of 341 dots: 0-239 the picture, 240 idle, 241-260 the vertical blank,
-;;;; 261 the pre-render line, whose last dot an odd frame skips while the
-;;;; background or the sprites are shown. *PPU-LINE* and *PPU-DOT* are the dot
-;;;; the PPU makes next (PPU-DOT, at the master clock mem.lisp gives).
+;;;; lines of 341 dots on the NTSC 2C02 (312 on the PAL 2C07): 0-239 the
+;;;; picture, 240 idle, 241-260 the vertical blank (241-310), 261 (311) the
+;;;; pre-render line, *PRE-LINE*, whose last dot the 2C02's odd frames skip
+;;;; while the background or the sprites are shown (the 2C07 skips none).
+;;;; *PPU-LINE* and *PPU-DOT* are the dot the PPU makes next (PPU-DOT, at the
+;;;; master clock mem.lisp gives).
 ;;;;
 ;;;; - VBlank: the flag is set at line 241's dot 1 and cleared, with sprite 0
-;;;;   hit and the overflow, at line 261's dot 1. A PPUSTATUS read latches the
+;;;;   hit and the overflow, at the pre-render line's dot 1. A PPUSTATUS read latches the
 ;;;;   VBlank flag at its start but the sprite flags at its end, the CPU
 ;;;;   cycle's end here (the 2A03G's M2 is high 7.5 master clocks [ACCURACYCOIN
 ;;;;   "$2002 flag timing"]; mem.lisp's READ-CYCLE). The NMI output is the flag
@@ -33,7 +35,7 @@
 
 (in-package :sys.nes)
 
-(defconstant +decay+ 12885714)          ; 600 ms in master clocks (21477272 x 0.6)
+(defun latch-decay () "600 ms in master clocks" (if (= *tv* 2) 15961027 12885714))
 
 (declaim (type u16 *ppu-line* *ppu-dot* *v* *t*)
          (type u8 *ppu-ctrl* *ppu-mask* *vbl* *s0hit* *ovf* *oam-addr* *fine-x* *w* *rbuf* *latch*
@@ -65,6 +67,13 @@
 (defparameter *ppu-ready* 0)            ; 0: after power on or reset, until the first pre-render line
 (defparameter *ppu-odd* 0)              ; 1: an odd frame
 
+(defun emphasis ()
+  "PPUMASK's emphasis bits as the screen keeps them (red, green, blue): the 2C07 has red and green the other way
+   round [NESDEV \"PPU registers\", \"Colour emphasis\"]"
+  (let ((e (ash *ppu-mask* -5)))
+    (declare (type u8 e))
+    (if (= *tv* 2) (logior (logand e 4) (ash (logand e 1) 1) (ash (logand e 2) -1)) e)))
+
 (defun rendering-p ()
   "the background or the sprites shown"
   (/= (logand *ppu-mask* #x18) 0))
@@ -79,7 +88,7 @@
 (defun latch-read ()
   "the latch, its bits that decayed read (and kept) as 0"
   (dotimes (b 8)
-    (when (and (logbitp b *latch*) (> (- *master* (aref *latch-at* b)) +decay+))
+    (when (and (logbitp b *latch*) (> (- *master* (aref *latch-at* b)) (latch-decay)))
       (setq *latch* (logand *latch* (logxor (ash 1 b) #xFF)))))
   *latch*)
 
@@ -122,7 +131,7 @@
 (defun v-step ()
   "PPUDATA's access done: V on by 1 or 32 (PPUCTRL bit 2); during rendering, coarse X and Y on at once
    (\"PPU scrolling\", \"$2007 reads and writes\")"
-  (if (and (rendering-p) (or (< *ppu-line* 240) (= *ppu-line* 261)))
+  (if (and (rendering-p) (or (< *ppu-line* 240) (= *ppu-line* *pre-line*)))
       (progn (inc-coarse-x) (inc-y))
       (progn (setq *v* (logand (+ *v* (if (logbitp 2 *ppu-ctrl*) 32 1)) #x7FFF))
              (idle-bus)))
@@ -130,7 +139,7 @@
 
 (defun idle-bus ()
   "outside rendering the PPU's address bus holds V"
-  (unless (and (rendering-p) (or (< *ppu-line* 240) (= *ppu-line* 261))) (ppu-bus (logand *v* #x3FFF)))
+  (unless (and (rendering-p) (or (< *ppu-line* 240) (= *ppu-line* *pre-line*))) (ppu-bus (logand *v* #x3FFF)))
   nil)
 
 ;;; ---- the registers ------------------------------------------------------------------------------------
@@ -146,7 +155,7 @@
          (nmi-update)
          (latch-fill v #xE0)
          v))
-    (4 (let* ((v (if (and (rendering-p) (or (< *ppu-line* 240) (= *ppu-line* 261)))
+    (4 (let* ((v (if (and (rendering-p) (or (< *ppu-line* 240) (= *ppu-line* *pre-line*)))
                      *oam-buf*
                      (mem-read 8 (+ +oam+ *oam-addr*))))
               (v (if (= (logand *oam-addr* 3) 2) (logand v #xE3) v)))
@@ -182,7 +191,7 @@
          (nmi-update)))
     (1 (when (= *ppu-ready* 1) (setq *mask-next* v *mask-in* +mask-delay+)))
     (3 (setq *oam-addr* v))
-    (4 (if (and (rendering-p) (or (< *ppu-line* 240) (= *ppu-line* 261)))
+    (4 (if (and (rendering-p) (or (< *ppu-line* 240) (= *ppu-line* *pre-line*)))
            ;; during rendering a write moves the address by 4 and writes nothing ("PPU OAM")
            (setq *oam-addr* (logand (+ *oam-addr* 4) #xFC))
            (progn (mem-write 8 (+ +oam+ *oam-addr*) v)
@@ -218,15 +227,16 @@
                  (setq *vbl* 1))
              (nmi-update)
              (frame-end))
-            ((= line 261)
+            ((= line *pre-line*)
              (setq *vbl* 0 *s0hit* 0 *ovf* 0 *ppu-ready* 1)
              (nmi-update))
             (t nil)))
-    (when (or (< line 240) (= line 261)) (ppu-render-dot line dot))
-    (cond ((and (= line 261) (= dot 339) (= *ppu-odd* 1) (rendering-p))
+    (when (or (< line 240) (= line *pre-line*)) (ppu-render-dot line dot))
+    ;; NTSC's odd frames skip the pre-render line's last dot; PAL's 2C07 skips none
+    (cond ((and (= line *pre-line*) (= dot 339) (= *ppu-odd* 1) (= *tv* 1) (rendering-p))
            (setq *ppu-line* 0 *ppu-dot* 0 *ppu-odd* 0))
           ((< dot 340) (setq *ppu-dot* (+ dot 1)))
-          ((< line 261) (setq *ppu-dot* 0 *ppu-line* (+ line 1)))
+          ((< line *pre-line*) (setq *ppu-dot* 0 *ppu-line* (+ line 1)))
           (t (setq *ppu-dot* 0 *ppu-line* 0 *ppu-odd* (logxor *ppu-odd* 1)))))
   nil)
 

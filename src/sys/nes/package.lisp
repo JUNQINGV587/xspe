@@ -13,6 +13,7 @@
   (:export
     ;; the machine and its clocks (sched.lisp, loop.lisp, boot.lisp)
     #:*cpu* #:*cycles* #:*master* #:*insns* #:*frames* #:*frame-done* #:*nes-stop* #:*frame-limit* #:*insn-limit*
+    #:*tv* #:tv-set
     #:nes-power-on #:nes-reset #:nes-run #:nes-clock-usec
     ;; memory (mem.lisp)
     #:nes-peek8 #:*bus* #:m6502-bus-read8 #:m6502-bus-write8 #:m6502-bus-peek8 #:m6502-bus-idle

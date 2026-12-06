@@ -4,7 +4,7 @@
 ;;;;
 ;;;; [NESDEV] "PPU rendering", "PPU sprite evaluation", "PPU scrolling", "PPU
 ;;;; OAM", "PPU sprite priority". On the visible lines (0-239) and the pre-render
-;;;; line (261), with the background or the sprites shown:
+;;;; line (*PRE-LINE*), with the background or the sprites shown:
 ;;;;
 ;;;; - Background: the tile fetches, two dots each (the nametable byte at dot
 ;;;;   1 of each 8, the attribute byte at 3, the pattern's low plane at 5, its
@@ -273,7 +273,7 @@
                         (t 0)))
            (c (logand (mem-read 8 (+ +pal-ram+ (palette-index entry))) (if (logbitp 0 *ppu-mask*) #x30 #x3F))))
       (declare (type u8 entry c))
-      (mem-write 16 (+ +screen+ (* 2 (+ x (* 256 line)))) (logior c (ash (ash *ppu-mask* -5) 6)) :le)))
+      (mem-write 16 (+ +screen+ (* 2 (+ x (* 256 line)))) (logior c (ash (emphasis) 6)) :le)))
   nil)
 
 (defun units-step (shift)
@@ -299,7 +299,7 @@
   (let* ((a (logand *v* #x3FFF)) (entry (if (>= a #x3F00) (logand a #x1F) 0))
          (c (logand (mem-read 8 (+ +pal-ram+ (palette-index entry))) (if (logbitp 0 *ppu-mask*) #x30 #x3F))))
     (declare (type u16 a) (type u8 entry c))
-    (mem-write 16 (+ +screen+ (* 2 (+ x (* 256 line)))) (logior c (ash (ash *ppu-mask* -5) 6)) :le))
+    (mem-write 16 (+ +screen+ (* 2 (+ x (* 256 line)))) (logior c (ash (emphasis) 6)) :le))
   nil)
 
 ;;; ---- a dot ---------------------------------------------------------------------------------------------
@@ -324,7 +324,7 @@
           (when (or (and (>= dot 1) (<= dot 256)) (and (>= dot 321) (<= dot 336))) (bg-fetch (logand dot 7)))
           (when (= dot 256) (inc-y))
           (when (= dot 257) (setq *v* (logior (logand *v* #x7BE0) (logand *t* #x041F))))
-          (when (and (= line 261) (>= dot 280) (<= dot 304))
+          (when (and (= line *pre-line*) (>= dot 280) (<= dot 304))
             (setq *v* (logior (logand *v* #x041F) (logand *t* #x7BE0))))
           (when (or (= dot 337) (= dot 339)) (setq *nt-byte* (ppu-mem-read (logior #x2000 (logand *v* #x0FFF)))))
           ;; the pixel, then the units' dot

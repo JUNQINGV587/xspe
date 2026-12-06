@@ -22,7 +22,7 @@
 (define-machine-options "IMAGE: a cartridge image (.nes, iNES; NROM is described)"
   (:flag "--saves" *opt-saves* "battery RAM kept in FS-ROOT/nes/NAME.sav, NAME the image's file name (default: none kept)")
   (:number "--frame-hash" *opt-hash* "N" "print a hash of the screen every N frames (default 0: never)")
-  (:number "--tv" *opt-tv* "N" "the TV standard: 1 NTSC (default); 2 PAL is not described yet"))
+  (:number "--tv" *opt-tv* "N" "the TV standard: 1 NTSC (default), 2 PAL"))
 
 ;; the machine's state, for save states: the 2A03, the PPU, the APU, the cartridge
 (define-state :packages (:sys.nes))
@@ -33,11 +33,9 @@
   nil)
 
 (defun tv-refused ()
-  "--tv's value, when this build cannot take it: said, with the standard in effect -> an error, or 0"
-  (cond ((= *opt-tv* 1) 0)
-        ((= *opt-tv* 2)
-         (say 0 "run: --tv 2 (PAL: the 2A07 and the 2C07) is not described yet; the NES runs NTSC, --tv 1")
-         fmt-e-unsupported)
+  "--tv's standard set, or its value refused (said, with the standards there are) -> an error, or 0"
+  (cond ((= *opt-tv* 1) (tv-set 1) 0)
+        ((= *opt-tv* 2) (tv-set 2) (say 1 "run: TV PAL: the 2A07 and the 2C07") 0)
         (t
          (say 0 "run: --tv " (udec *opt-tv*) " is no TV standard of the NES: 1 NTSC or 2 PAL")
          fmt-e-format)))
@@ -69,7 +67,10 @@
           r))))
 
 (defun machine-open ()
-  (present:present-video-mode 256 240 128 105)
+  ;; the pixels' aspect: NTSC's 8:7, PAL's 2950000:2128137 [NESDEV "Overscan"]
+  (if (= *tv* 2)
+      (present:present-video-mode 256 240 (* 16 2950000) (* 15 2128137))
+      (present:present-video-mode 256 240 128 105))
   0)
 
 (defun machine-run (until)

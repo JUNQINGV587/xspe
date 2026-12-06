@@ -435,4 +435,44 @@
   (mem-write 8 (+ h 10) #x70)
   (check "NES 2.0: byte 10 = $70, 8 KiB of battery RAM" (prg-ram-bytes h) 8192))
 
+;;; ---- PAL: the 2A07 and the 2C07 [NESDEV "Clock rate", "PPU frame timing", "APU"] ----------------------------
+
+(tv-set 2)
+(fresh)
+(check "PAL: 16 master clocks a CPU cycle, 5 a dot, the pre-render line 311"
+       (bytes4 0 *cpu-div* *dot-div* (- *pre-line* 256)) (bytes4 0 16 5 55))
+(check "PAL: the noise's longest period 3778" (aref *nz-periods* 15) 3778)
+(check "PAL: the DMC's slowest period 398" (aref *dmc-rates* 0) 398)
+(to-dot 241 2)
+(let ((m *master*))
+  (to-dot 242 0)
+  (to-dot 241 2)
+  (check "PAL: a frame of 312 lines of 341 dots, 531960 master clocks, within a CPU cycle"
+         (if (< (abs (- (- *master* m) 531960)) 16) 1 0) 1))
+(to-dot 310 2)
+(check "PAL: line 310 still in VBlank" *vbl* 1)
+(to-dot 311 2)
+(check "PAL: VBlank cleared at line 311, dot 1" *vbl* 0)
+;; rendering on, two frames from line 0: the 2C07 skips no dot on its odd frames
+(wr #x2001 #x08)
+(to-dot 0 10)
+(let ((m *master*))
+  (to-dot 1 0)
+  (to-dot 0 10)
+  (to-dot 1 0)
+  (to-dot 0 10)
+  (check "PAL: rendering on, two frames are 2 x 531960 master clocks, no dot skipped"
+         (if (< (abs (- (- *master* m) (* 2 531960))) 16) 1 0) 1))
+(fresh)
+(loop until (not (get-cycle-p)) do (rd 0))
+(wr #x4017 0)
+(idle 4)
+(idle 33251)
+(check "PAL: frame counter, no flag at 33251" *fc-flag* 0)
+(idle 1)
+(check "PAL: frame counter, the flag at 33252" *fc-flag* 1)
+(setq *ppu-mask* #x20)
+(check "PAL: PPUMASK's bit 5 is the 2C07's green, kept as the screen's bit 1" (emphasis) 2)
+(tv-set 1)
+
 (format t "~D wrong~%" *fails*)

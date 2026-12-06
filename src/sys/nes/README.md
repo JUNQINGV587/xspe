@@ -49,7 +49,11 @@ page they used. AccuracyCoin's tests ([ACCURACYCOIN]), each checked on an NTSC c
   CPU's, AccuracyCoin's "APU Register Activation" runs `STA $4014` from `$3FFE`, which
   src/isa/m6502 decodes from the bytes it reads ahead, and the program runs off.
 - The colours come from the 2C02's measured signal levels decoded as YUV, with no
-  copied palette (`present.lisp`).
+  copied palette (`present.lisp`); the 2C07 takes the same colours, its emphasis bits for
+  red and green swapped.
+- PAL (`--tv 2`): a master clock of 26.601712 MHz, a CPU cycle of 16 of it and a dot of 5,
+  312 lines with no skipped dot, the APU's own frame counter steps, noise and DMC periods.
+  The 2A07's accesses are taken 7 and 9 master clocks into its cycle, the 2A03's fraction.
 
 ## What is not described yet
 
@@ -63,7 +67,7 @@ page they used. AccuracyCoin's tests ([ACCURACYCOIN]), each checked on an NTSC c
   hijacked): src/isa/m6502's.
 - The console's other audio filters (a 667 Hz high-pass, a 14 kHz low-pass).
 - Mappers past 0-4: an image that names another is refused by its number.
-- PAL (the 2A07 and the 2C07, milestone 5).
+- PAL's OAM refresh during its long vertical blank, and the 2A07's own DMA quirks.
 
 ## Options
 
@@ -80,7 +84,7 @@ the games call.
 |---|---|---|
 | `--saves` | off: none kept | battery RAM kept in `FS-ROOT/nes/NAME.sav`, NAME the image's file name |
 | `--frame-hash N` | 0: never | print `frame F hash H size 256x240` every N frames: an FNV-1a hash of the screen's RGB, row by row |
-| `--tv N` | 1: NTSC | the TV standard; 2 (PAL) is refused until it is described |
+| `--tv N` | 1: NTSC | the TV standard: 1 NTSC (the 2A03 and the 2C02), 2 PAL (the 2A07 and the 2C07) |
 
 ## Inputs
 

@@ -205,7 +205,7 @@
   (let ((hi (if (logbitp 12 a) 1 0)) (now (min *master* *ppu-next*)))
     (declare (type u8 hi) (type u64 now))
     (cond ((and (= hi 1) (= *a12* 0))
-           (when (and (= *mapper* 4) (>= (- now *a12-low-at*) 36)) (mmc3-clock))
+           (when (and (= *mapper* 4) (>= (- now *a12-low-at*) (* 3 *cpu-div*))) (mmc3-clock))
            (setq *a12* 1))
           ((and (= hi 0) (= *a12* 1))
            (setq *a12* 0 *a12-low-at* now))

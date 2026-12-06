@@ -88,5 +88,15 @@ MMC3: $E000 turns the IRQ off and drops it: ok
 iNES: byte 8 = 0 means 8 KiB of PRG RAM: ok
 NES 2.0: byte 10 = 0, no PRG RAM: ok
 NES 2.0: byte 10 = $70, 8 KiB of battery RAM: ok
+PAL: 16 master clocks a CPU cycle, 5 a dot, the pre-render line 311: ok
+PAL: the noise's longest period 3778: ok
+PAL: the DMC's slowest period 398: ok
+PAL: a frame of 312 lines of 341 dots, 531960 master clocks, within a CPU cycle: ok
+PAL: line 310 still in VBlank: ok
+PAL: VBlank cleared at line 311, dot 1: ok
+PAL: rendering on, two frames are 2 x 531960 master clocks, no dot skipped: ok
+PAL: frame counter, no flag at 33251: ok
+PAL: frame counter, the flag at 33252: ok
+PAL: PPUMASK's bit 5 is the 2C07's green, kept as the screen's bit 1: ok
 0 wrong
 [exit 0]

@@ -55,5 +55,26 @@
   nil)
 
 (defun nes-clock-usec ()
-  "the machine's time in microseconds: a master clock is 11/236.25 of one"
-  (floor (* *master* 44) 945))
+  "the machine's time in microseconds: an NTSC master clock is 11/236.25 of one, a PAL one 1/26.601712"
+  (if (= *tv* 2) (floor (* *master* 1000000) 26601712) (floor (* *master* 44) 945)))
+
+;; the TV standard [NESDEV "Clock rate", "Cycle reference chart"]: NTSC's 2A03 and 2C02, master clock 21.477272 MHz,
+;; a CPU cycle 12 of it, a dot 4, 262 lines; PAL's 2A07 and 2C07, master clock 26.601712 MHz, a CPU cycle 16, a dot 5,
+;; 312 lines. Within a CPU cycle the access falls 5 master clocks in for a read and 7 for a write on the 2A03; the
+;; 2A07's are taken at the same fraction of its cycle (7 and 9 of 16), a choice
+(declaim (type u8 *tv* *cpu-div* *dot-div* *read-at* *write-at*) (type u16 *pre-line*) (type u32 *cpu-hz*))
+(defparameter *tv* 1)                   ; 1 NTSC, 2 PAL
+(defparameter *cpu-div* 12)             ; master clocks a CPU cycle
+(defparameter *dot-div* 4)              ; master clocks a dot
+(defparameter *read-at* 5)              ; master clocks into a read cycle its access falls
+(defparameter *write-at* 7)             ; ... into a write cycle
+(defparameter *pre-line* 261)           ; the pre-render line, the frame's last
+(defparameter *cpu-hz* 1789773)         ; CPU cycles a second
+
+(defun tv-set (tv)
+  "the clocks of TV standard TV (1 NTSC, 2 PAL)"
+  (declare (type u8 tv))
+  (if (= tv 2)
+      (setq *tv* 2 *cpu-div* 16 *dot-div* 5 *read-at* 7 *write-at* 9 *pre-line* 311 *cpu-hz* 1662607)
+      (setq *tv* 1 *cpu-div* 12 *dot-div* 4 *read-at* 5 *write-at* 7 *pre-line* 261 *cpu-hz* 1789773))
+  nil)

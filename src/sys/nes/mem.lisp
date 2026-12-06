@@ -59,7 +59,7 @@
   (setq *master* (+ *master* n))
   (loop while (>= *master* *ppu-next*) do
     (ppu-dot)
-    (setq *ppu-next* (+ *ppu-next* 4)))
+    (setq *ppu-next* (+ *ppu-next* *dot-div*)))
   nil)
 
 (defun cycle-begin (before)
@@ -110,10 +110,10 @@
 (defun read-cycle (a)
   "a read cycle at A; PPUSTATUS's sprite flags are the ones at the cycle's end (ppu.lisp)"
   (declare (type u16 a))
-  (cycle-begin 5)
+  (cycle-begin *read-at*)
   (let ((v (nes-read a)))
     (declare (type u8 v))
-    (cycle-end 7)
+    (cycle-end (- *cpu-div* *read-at*))
     (when (and (>= a #x2000) (< a #x4000) (= (logand a 7) 2))
       (setq v (logior (logand v #x9F) (ash *s0hit* 6) (ash *ovf* 5)) *bus* v))
     (setq *ibus* v)
@@ -121,10 +121,10 @@
 
 (defun write-cycle (a v)
   (declare (type u16 a) (type u8 v))
-  (cycle-begin 7)
+  (cycle-begin *write-at*)
   (nes-write a v)
   (setq *ibus* v)
-  (cycle-end 5)
+  (cycle-end (- *cpu-div* *write-at*))
   nil)
 
 (defun dma-read-cycle (d a)
@@ -135,7 +135,7 @@
    internal data bus keeps the CPU's byte [ACCURACYCOIN \"APU Register Activation\", \"DMC DMA Bus Conflicts\",
    \"Internal Data Bus\"; NESDEV \"DMA\"]"
   (declare (type u16 d a))
-  (cycle-begin 5)
+  (cycle-begin *read-at*)
   (let ((v (if (= (logand d #xFFE0) #x4000) *bus* (nes-read d))))
     (declare (type u8 v))
     (when (= (logand a #xFFE0) #x4000)
@@ -147,7 +147,7 @@
         (#x17 (setq v (logior (pad-read 1) (logand v #xE0))))
         (t nil)))
     (setq *bus* v)
-    (cycle-end 7)
+    (cycle-end (- *cpu-div* *read-at*))
     v))
 
 (defun dmc-due-p ()
@@ -229,6 +229,6 @@
 
 (defun m6502-bus-idle ()
   "an internal cycle (none on the 2A03's NMOS core)"
-  (cycle-begin 5)
-  (cycle-end 7)
+  (cycle-begin *read-at*)
+  (cycle-end (- *cpu-div* *read-at*))
   nil)
