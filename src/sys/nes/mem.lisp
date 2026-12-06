@@ -31,7 +31,9 @@
 (in-package :sys.nes)
 
 (declaim (type u8 *bus* *dma-pending* *dma-page* *nmi-seen* *nmi-high2*))
-(defparameter *bus* 0)                  ; the data bus
+(defparameter *bus* 0)                  ; the external data bus
+(declaim (type u8 *ibus*))
+(defparameter *ibus* 0)                 ; the 2A03's internal data bus (NES-READ)
 (defparameter *dma-pending* 0)          ; 1: a sprite DMA written, waiting for a read cycle
 (defparameter *dma-page* 0)
 (defparameter *nmi-seen* 0)             ; the PPU's NMI output as the last cycle's second half saw it
@@ -69,10 +71,11 @@
 
 (defun nes-read (a)
   "a read cycle's access at A: the byte the CPU reads, which the data bus keeps, but $4015's: that register is
-   read inside the 2A03, and the bus keeps what it held [ACCURACYCOIN \"Open Bus\", error 7]"
+   read inside the 2A03, onto its internal data bus only, and its bit 5 is that bus's; every CPU access drives the
+   internal bus, the DMAs only the external one [ACCURACYCOIN \"Open Bus\", error 7; \"Internal Data Bus\"]"
   (declare (type u16 a))
   (if (= a #x4015)
-      (logior (apu-status) (logand *bus* #x20))
+      (logior (apu-status) (logand *ibus* #x20))
       (setq *bus*
             (cond ((< a #x2000) (mem-read 8 (+ +ram+ (logand a #x7FF))))
                   ((< a #x4000) (ppu-read (logand a 7)))
@@ -111,14 +114,39 @@
     (cycle-end 7)
     (when (and (>= a #x2000) (< a #x4000) (= (logand a 7) 2))
       (setq v (logior (logand v #x9F) (ash *s0hit* 6) (ash *ovf* 5)) *bus* v))
+    (setq *ibus* v)
     v))
 
 (defun write-cycle (a v)
   (declare (type u16 a) (type u8 v))
   (cycle-begin 7)
   (nes-write a v)
+  (setq *ibus* v)
   (cycle-end 5)
   nil)
+
+(defun dma-read-cycle (d a)
+  "a DMA's read cycle at D, the CPU halted at its read of A. The 2A03 decodes its registers from the CPU's bits
+   15-5 and the DMA's bits 4-0: with A in $4000-$401F the register at $4000 | (D & $1F) answers as well, $4015 inside
+   the 2A03 (the DMA reading the register itself gets its value, a byte from outside stays on the bus) and a
+   controller port with its bits 0-4 over the byte's 5-7; with A elsewhere, $4000-$401F are open bus to the DMA. The
+   internal data bus keeps the CPU's byte [ACCURACYCOIN \"APU Register Activation\", \"DMC DMA Bus Conflicts\",
+   \"Internal Data Bus\"; NESDEV \"DMA\"]"
+  (declare (type u16 d a))
+  (cycle-begin 5)
+  (let ((v (if (= (logand d #xFFE0) #x4000) *bus* (nes-read d))))
+    (declare (type u8 v))
+    (when (= (logand a #xFFE0) #x4000)
+      (case (logand d #x1F)
+        (#x15 (let ((s (logior (apu-status) (logand *ibus* #x20))))
+                (declare (type u8 s))
+                (when (= (logand d #xFFE0) #x4000) (setq v s))))
+        (#x16 (setq v (logior (pad-read 0) (logand v #xE0))))
+        (#x17 (setq v (logior (pad-read 1) (logand v #xE0))))
+        (t nil)))
+    (setq *bus* v)
+    (cycle-end 7)
+    v))
 
 (defun dmc-due-p ()
   "a DMC DMA scheduled, its halt cycle reached"
@@ -132,7 +160,7 @@
       (setq *dmc-dma* 0 *dmc-abort* 0)
       (progn
         (loop until (and (= (logand (+ *cycles* 1) 1) 0) (>= (+ *cycles* 1) (+ from 2))) do (read-cycle a))
-        (dmc-byte (read-cycle *dmc-cur*))))
+        (dmc-byte (dma-read-cycle *dmc-cur* a))))
   nil)
 
 (defun dmc-dma (a)
@@ -166,10 +194,13 @@
       ;; a cut DMC DMA's halt is one the sprite DMA already holds: it costs nothing here
       (when (and (/= due 0) (= *dmc-abort* 1)) (setq *dmc-dma* 0 *dmc-abort* 0 due 0))
       (if (and (/= due 0) (>= (+ *cycles* 1) (+ due 2)))
-          (progn (dmc-byte (read-cycle *dmc-cur*))
+          (progn (dmc-byte (dma-read-cycle *dmc-cur* a))
                  (read-cycle a)
                  (setq due 0))
-          (progn (write-cycle #x2004 (read-cycle (logior (ash *dma-page* 8) i)))
+          ;; the 2A03 decodes its registers here as if the CPU's address were the DMA's: with the halted address
+          ;; (DMA-READ-CYCLE's rule), APU Register Activation's next case runs STA $4014 from $3FFE, which the
+          ;; 6502 step decodes from its read-ahead as STA $8D8D, and the program runs off into open bus and resets
+          (progn (write-cycle #x2004 (dma-read-cycle (logior (ash *dma-page* 8) i) (logior (ash *dma-page* 8) i)))
                  (setq i (+ i 1)))))
     ;; one due at the end goes on past it
     (when (and (= due 0) (dmc-due-p)) (setq due (max *dmc-dma-at* (+ *cycles* 1))))

@@ -19,7 +19,7 @@
 (defun nes-power-on ()
   "the console's power switch"
   (setq *master* 0 *ppu-next* 0 *cycles* 0 *insns* 0 *frames* 0 *nes-stop* 0 *frame-done* 0
-        *irq-sources* 0 *bus* 0 *dma-pending* 0 *dma-page* 0 *strobe* 0 *strobe-out* 0 *nmi-seen* 0)
+        *irq-sources* 0 *bus* 0 *ibus* 0 *dma-pending* 0 *dma-page* 0 *strobe* 0 *strobe-out* 0 *nmi-seen* 0)
   (dotimes (k #x800) (mem-write 8 (+ +ram+ k) 0) (mem-write 8 (+ +ciram+ k) 0))
   (dotimes (k 256) (mem-write 8 (+ +oam+ k) 0))
   (dotimes (k 32) (mem-write 8 (+ +pal-ram+ k) 0) (mem-write 8 (+ +oam2+ k) #xFF))

@@ -114,6 +114,25 @@
 (let ((v (rd #x2002)))
   (check "$2002 read across line 261's dot 1: VBlank read set, sprite 0 hit read clear" (logand v #xC0) #x80))
 
+;; the internal data bus: a DMA's byte reaches only the external one, so $4015's bit 5 is still the CPU's last
+;; byte [ACCURACYCOIN Internal Data Bus, 2]
+(fresh)
+(wr #x0000 #x20)
+(rd #x0000)
+(dma-read-cycle #x8000 #x0000)
+(check "internal data bus: a DMA reads $00, $4015's bit 5 the CPU's $20" (logand (rd #x4015) #x20) #x20)
+(check "... and the external bus keeps the DMA's $00" *bus* 0)
+;; the DMA's register decode: the CPU's bits 15-5 with the DMA's 4-0 [ACCURACYCOIN DMC DMA Bus Conflicts]
+(fresh)
+(mem-write 8 (+ +prg-rom+ #x16) #xFF)
+(mem-write 8 (+ +prg-rom+ #x15) #xA0)
+(setf (aref *pad-count* 0) 8)           ; the eight buttons read: bit 0 now 1
+(check "DMA at $8016, the CPU halted at $4000: port 1's bit 0 over the byte's 5-7" (dma-read-cycle #x8016 #x4000) #xE1)
+(check "DMA at $8016, the CPU halted at $8000: the byte" (dma-read-cycle #x8016 #x8000) #xFF)
+(setq *fc-flag* 1 *fc-clear* 0)
+(check "DMA at $8015, the CPU halted at $4000: the byte stays on the bus" (dma-read-cycle #x8015 #x4000) #xA0)
+(check "... and $4015 was read inside the 2A03: the frame flag's clear pending" *fc-clear* 1)
+
 ;;; ---- the sprite DMA -------------------------------------------------------------------------------------
 
 (fresh)
