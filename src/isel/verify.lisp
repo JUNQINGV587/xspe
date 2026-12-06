@@ -274,7 +274,12 @@
            (guard-fn (state-function `(and ,@guards) isa args))
            (trap-fn (and traps (state-function `(or ,@(mapcar (lambda (tr) `(= ,tr 1)) traps)) isa args)))
            (exc (find-exceptions isa nil))
-           (exc-read (and exc (place-function (core::exct-place exc))))
+           ;; a plan that writes the exceptions' place itself (the SPU's stop and halts write the status, where
+           ;; an exception is told too): the place is compared as the plan's write, no raise is looked for
+           (exc-slot (and exc (guest-slot-of-form isa (core::exct-place exc) slots nil)))
+           (exc-read (and exc (not (find-if (lambda (w) (and (eq (car (car w)) :slot) (eq (second (car w)) exc-slot)))
+                                            plans))
+                          (place-function (core::exct-place exc))))
            (ld (getf control :load-delay))
            (ld-reg (and ld (place-function (getf ld :reg))))
            (ld-val (and ld (place-function (getf ld :value))))
