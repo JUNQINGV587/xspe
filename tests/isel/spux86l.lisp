@@ -142,3 +142,34 @@
                (logior 1 (if (= isa.spu::i7 0) isa.spu::i16 (+ isa.spu::i16 1)))
                (if (logbitp 3 isa.spu::i16) (:reg isa.spu::ra) 0)))
     (format t "known at translation ~S: ~S~%" x (and (static-p x) t))))
+
+;; 6. the quadword bit shifts and rotates (#342): a 128-bit value moved by under 64 bits is one map of
+;;    64-bit lanes (X86-FUNNEL-ALTERNATIVES); two lanes shifted together are VPSHLD's or VPSHRD's
+;;    concatenation (X86-LANE-ALTERNATIVES); each with a wrong one. (64 - n, of 1 to 64, written
+;;    (wrap 7 ...): the prover bounds a variable shift count by its width)
+(let ((xn '((x . 128) (n . 6))) (abn '((a . 64) (b . 64) (n . 6))))
+  (show-identity "a 128-bit rotate by under 64 is a map of 64-bit lanes and the lanes swapped"
+                 '(rotl 128 x n)
+                 '(vmap 64 (lambda (a b) (logior (wrap 64 (ash a n)) (ash b (- (wrap 7 (- 64 n)))))) x (rotl 128 x 64)) xn)
+  (show-identity "  the lanes not swapped (wrong)"
+                 '(rotl 128 x n)
+                 '(vmap 64 (lambda (a b) (logior (wrap 64 (ash a n)) (ash b (- (wrap 7 (- 64 n)))))) x x) xn)
+  (show-identity "a 128-bit left shift by under 64, the lanes moved up"
+                 '(wrap 128 (ash x n))
+                 '(vmap 64 (lambda (a b) (logior (wrap 64 (ash a n)) (ash b (- (wrap 7 (- 64 n)))))) x (wrap 128 (ash x 64))) xn)
+  (show-identity "a 128-bit right shift by under 64, the lanes moved down"
+                 '(ash x (- n))
+                 '(vmap 64 (lambda (a b) (logior (ash a (- n)) (wrap 64 (ash b (wrap 7 (- 64 n)))))) x (ash x -64)) xn)
+  (show-identity "two lanes shifted left together: their concatenation's high half"
+                 '(logior (wrap 64 (ash a n)) (ash b (- (wrap 7 (- 64 n)))))
+                 '(bit-field (ash (logior (ash a 64) b) (logand n 63)) 64 64) abn)
+  (show-identity "two lanes shifted right together: their concatenation's low half"
+                 '(logior (ash a (- n)) (wrap 64 (ash b (wrap 7 (- 64 n)))))
+                 '(wrap 64 (ash (logior (ash b 64) a) (- (logand n 63)))) abn)
+  (show-identity "  the halves the other way round (wrong)"
+                 '(logior (ash a (- n)) (wrap 64 (ash b (wrap 7 (- 64 n)))))
+                 '(wrap 64 (ash (logior (ash a 64) b) (- (logand n 63)))) abn))
+;; a lane variable of a known width has that range (a lifted count of 3 bits: 0 to 7)
+(let ((*uwidth-leaf* (lambda (x) (and (eq x 's0) 3))))
+  (format t "the range of a 3-bit lane variable: ~{~D~^ to ~}~%" (multiple-value-list (const-range 's0))))
+
