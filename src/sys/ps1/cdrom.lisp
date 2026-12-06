@@ -68,7 +68,7 @@
 (defparameter *cd-shell* 0)
 (defparameter *cd-lba* 150)            ; the head
 (defparameter *cd-setloc* 150)
-(defparameter *cd-setloc-new* 0)        ; 1: a Setloc no read, seek or play has taken yet
+(defparameter *cd-setloc-new* 0)        ; 1: a Setloc no read or play has taken yet (a seek leaves the head on it)
 (defparameter *cd-next-sector* #xFFFFFFFFFFFFFFFF)
 (defparameter *cd-bfrd* 0)
 (defparameter *cd-sector* 0)           ; the last sector delivered (raw, staging memory)
@@ -290,8 +290,10 @@
       (#x14 (let* ((s (cd-queue 3 0)) (tr (from-bcd (aref *cd-param* 0)))  ; GetTD
                    (lba (if (or (= tr 0) (> tr *disc-tracks*)) (disc-end-lba) (disc-track-start tr))))
               (cd-push s (cd-stat)) (cd-push s (bcd (floor lba 4500))) (cd-push s (bcd (mod (floor lba 75) 60)))))
+      ;; the head stays on Setloc's sector, so a read after the seek starts there ([PSXSPX] "Seek Commands"), not at
+      ;; the sector before it as after a paused read
       ((#x15 #x16) (cd-int-stat 3 0)                                      ; SeekL, SeekP
-       (setq *cd-lba* *cd-setloc* *cd-setloc-new* 0 *cd-state* 0 *cd-next-sector* ev-never)
+       (setq *cd-lba* *cd-setloc* *cd-state* 0 *cd-next-sector* ev-never)
        (cd-int-stat 2 (cd-period)))
       (#x19 (let ((s (cd-queue 3 0)))                                     ; Test
               (case (aref *cd-param* 0)

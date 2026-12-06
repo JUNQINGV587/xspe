@@ -133,7 +133,7 @@
     (say-hex "CD-DA, report on: INT1 reports in 300 sectors, the count to the next (a byte)" (list reports *cd-report-n*)))
   (setq *cd-mode* 0 *cd-state* 0 *cd-npend* 0 *cd-if* 0)
   ;; ---- a read without a new Setloc ([PSXSPX] "Seek Commands"): paused, it starts again at the sector it delivered
-  ;; last; with a Setloc it seeks there; reading, it goes on
+  ;; last; with a Setloc it seeks there; reading, it goes on; after SeekL it starts at the seek's sector
   (setq *disc-open* 1 *cd-state* 0 *cd-mode* 0 *cd-npend* 0 *cd-if* 0)
   (flet ((command (c &rest params)
            (bus-store8 #x1F801800 1) (bus-store8 #x1F801803 #x1F)   ; acknowledge what came before
@@ -151,7 +151,14 @@
     (say-hex "paused, ReadN without a Setloc: it starts at the sector delivered last" *cd-lba*)
     (let ((at *cd-lba*))
       (command 6)
-      (say-hex "reading, ReadN again: it goes on (the head moved on, not back)" (if (>= *cd-lba* at) 1 0))))
+      (say-hex "reading, ReadN again: it goes on (the head moved on, not back)" (if (>= *cd-lba* at) 1 0)))
+    (command 9)
+    (advance 3000000)
+    (command 2 #x00 #x20 #x00)                    ; Setloc 00:20:00, sector 1500
+    (command #x15)                                ; SeekL
+    (advance 300000)
+    (command #x1B)                                ; ReadS without a new Setloc
+    (say-hex "SeekL to 00:20:00, then ReadS: the sector it reads first, Setloc's" *cd-lba*))
   (setq *disc-open* 0 *cd-state* 0 *cd-next-sector* ev-never *cd-npend* 0 *cd-if* 0)
   (sched-at ev-cdrom ev-never)
   ;; ---- DMA0 into the MDEC follows its data-in request ([PSXSPX] "MDEC Status Register", DREQ0): a count of 0
