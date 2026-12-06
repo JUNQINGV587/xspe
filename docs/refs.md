@@ -1957,8 +1957,9 @@ code is never translated or copied. Cite the file and the commit.
   in xspe. Read again 2026-12-05 (the same commit): bdk/soc/t210.h's host1x
   (HOST1X_BASE 5000_0000h, HOST1X_CH0_SYNC_BASE 2100h, the sync points
   from F80h in it, SYNCPT_9 at 24h of them) and bdk/display/di.h
-  (DC_CMD_GENERAL_INCR_SYNCPT 00h: index 7:0, condition 15:8;
-  DC_CMD_CONT_SYNCPT_VSYNC 28h: index 7:0, ENABLE 8). Used by
+  (DC_CMD_GENERAL_INCR_SYNCPT 00h: index 7:0, condition 15:8, the
+  condition COND_REG_WR_SAFE 3; DC_CMD_CONT_SYNCPT_VSYNC 28h: index
+  7:0, ENABLE 8). Used by
   src/dev/tegra (host1x.lisp) and src/sys/nx/soc.
 
 - **[GICV2]** Arm Limited. *ARM Generic Interrupt Controller Architecture
@@ -1984,6 +1985,13 @@ code is never translated or copied. Cite the file and the commit.
   facts only: the T210's shared interrupt numbers (SDMMC1-4 SPI 14, 15,
   19, 31; the DC 73; the GPIO banks 32-35, 55, 87, 89, 125; I2C1-6 38,
   84, 92, 120, 53, 63; the DFLL at 7011_0000h). Used by src/sys/nx/soc.
+
+- **[LINUXHOST1X]** The Linux kernel, tag v6.12 (GPL-2.0), read
+  2026-12-06 for facts only: drivers/gpu/host1x/hw/hw_host1x05_uclass.h
+  (INCR_SYNCPT: INDX 7:0, COND 15:8) and drivers/gpu/host1x/hw/channel_hw.c
+  (the condition 4 used "to ensure engine is idle"). No other condition
+  of INCR_SYNCPT has a name in this tree, nor in drivers/gpu/drm/tegra
+  dc.h or dc.c. Used by src/sys/nx/soc.
 
 - **[LINUXDFLL]** The Linux kernel, tag v6.12,
   drivers/clk/tegra/clk-dfll.c (GPL-2.0),

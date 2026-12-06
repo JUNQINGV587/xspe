@@ -546,9 +546,16 @@
           ((and (>= w #x50042000) (< w #x50044000)) (gic-cpu-write *gic* *soc-cpu* *soc-ns* (logand w #x1FFF) v mask))
           ((and (>= w #x54200000) (< w #x54240000))
            (tdc-write *dc* (logand w #x3FFFF) v mask)
-           ;; DC_CMD_GENERAL_INCR_SYNCPT: its sync point (7:0) incremented; every condition (15:8) taken as met
-           ;; at once *(unverified)*
-           (when (and (= (logand w #x3FFFF) 0) (logbitp 0 mask)) (th1x-incr *host1x* (ldb (byte 8 0) v))))
+           ;; DC_CMD_GENERAL_INCR_SYNCPT: INDX (7:0) is incremented when COND (15:8) is met ([HEKATE] di.h,
+           ;; [LINUXHOST1X] hw_host1x05_uclass.h). REG_WR_SAFE (3, [HEKATE]): the registers may be written,
+           ;; no activation request pending; the DC's requests complete at once (dc.lisp), so it is met at
+           ;; once. The other conditions (4 is an engine's idle in [LINUXHOST1X] channel_hw.c; 0-2 and 5-255
+           ;; have no name there) are refused: what the DC waits for is not in a public source
+           (when (and (= (logand w #x3FFFF) 0) (logbitp 0 mask))
+             (if (= (ldb (byte 8 8) v) 3)
+                 (th1x-incr *host1x* (ldb (byte 8 0) v))
+                 (dev-refuse *dc* 1 "tegra dc: GENERAL_INCR_SYNCPT condition " (udec (ldb (byte 8 8) v))
+                             " refused: what the DC waits for is not in a public source (no increment)"))))
           ((and (>= w #x54300000) (< w #x54340000)) (tdsi-write *dsi* (logand w #x3FFFF) v mask))
           ((and (>= w #x54500000) (< w #x54540000))
            (let ((n (ttsec-answered *tsec*)))
