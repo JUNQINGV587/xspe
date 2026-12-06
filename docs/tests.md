@@ -122,7 +122,9 @@ cross-checks, with the label `oracle`:
   `cost_regen`, which also needs `-DXSPE_UCAS_DIR`) is checked against its generator when
   the inputs are available (`-DXSPE_REGEN=ON`, inputs from `cpmfile.json`;
   `CPM_SOURCE_CACHE` may point at an existing cache).
-* `rec_bench` prints the recompiler's speed.
+* `rec_bench` is a build target, not a test (`ninja rec_bench`): it prints the recompiler's speed against
+  the interpreter's and fails when a loop recompiled ends in another state than interpreted ("DIFFER"),
+  the check `rec_diff` makes on more programs; `rec_bench_differ` holds the target to that failure.
 * **Inputs git never holds** (a disc, a ROM, a suite's checkout) are named by a variable
   (`tests/input.cmake`): empty, what needs it is left out and configure says so; a path
   that does not exist stops configure, naming the variable and its value. Nothing is
@@ -210,8 +212,8 @@ configure step's files), and compares them with the changed files:
 * `ps3` always runs; `ps1` and `ps2` run when a file their build or tests read changed, or one of their tests
   changed.
 * The heavy tests (`HEAVY` in the script: `isel_prove`, `isel_synth`, `isel_egraph`, `isel_ppu`, `rec_enc`,
-  `rec_diff`, `rec_bench`, `all_areas`, each over 5 minutes) run when a file they read changed, or their command
-  line changed; the rest of the suite always runs.
+  `rec_diff`, `all_areas`, each over 5 minutes) run when a file they read changed, or their command line
+  changed; the rest of the suite always runs.
 * Where a test's inputs cannot be read, or there is no base, the areas decide instead (`AREA_HEAVY`,
   `AREA_SHARED`).
 

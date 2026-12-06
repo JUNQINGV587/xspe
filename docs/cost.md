@@ -245,8 +245,8 @@ CPU.
 **Tests.** Golden tests that print plans or costs (`isel_*`, `rec_enc`,
 `x86_cost`, `spirv_cost` ...) pin `znver4`, `gp108` and a CPU with every
 feature (`src/isa/x86/hostall.lisp`), so their output does not change with
-the machine. The tests that run the recompiled code (`rec_diff`, `rec_bench`,
-`gamerun_rec_disc`) use the build's own selection, as the kit does.
+the machine. What runs the recompiled code (the test `rec_diff`, the targets `rec_bench`
+and `gamerun_rec_disc`) uses the build's own selection, as the kit does.
 
 ## Where the numbers come from
 

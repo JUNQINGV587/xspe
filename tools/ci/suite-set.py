@@ -25,7 +25,7 @@ A build tree's map is kept in it (suite-map.json) while its build.ninja, its tes
 import argparse, hashlib, json, os, subprocess, sys
 
 # over 5 minutes each on the reference runner (4 cores): the rest of the suite always runs
-HEAVY = ['isel_prove', 'isel_synth', 'isel_egraph', 'isel_ppu', 'rec_enc', 'rec_diff', 'rec_bench', 'all_areas']
+HEAVY = ['isel_prove', 'isel_synth', 'isel_egraph', 'isel_ppu', 'rec_enc', 'rec_diff', 'all_areas']
 # the area rule, where a test's inputs cannot be read
 AREA_HEAVY = ['src/isel/', 'src/rec/', 'src/isa/', 'src/core/', 'tools/ctil/',
               'tests/isel/', 'tests/rec/', 'tests/isa/', 'tests/core/']

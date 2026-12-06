@@ -14,7 +14,8 @@
 ;; integer instructions, forward conditional branches and sc. Memory
 ;; accesses stay in a window both runs start from alike (init): based on
 ;; r31 (+data+), r30 for the update forms (which move it), indexed by r29
-;; (a small offset); random register fields leave r29..r31 alone.
+;; (a small offset); random register fields leave r29..r31 alone. Last,
+;; once: rec_bench's sum loop (lwzx and cmpw over 256 words).
 (in-package :rec)
 
 ;; the HLE hooks, stubbed (src/sys/ps3/lv2 defines the real ones)
@@ -158,14 +159,23 @@
   (defun all-programs ()
     (append (mapcar (lambda (p) (ppu-assemble p +org+)) *fixed*)
             (loop repeat +nrandom+
-                  collect (loop for i below +rlen+ collect (random-insn i +rlen+))))))
+                  collect (loop for i below +rlen+ collect (random-insn i +rlen+)))))
+
+  ;; run once at the end, so that nothing before it changes: rec_bench's sum loop (bench.lisp, a build
+  ;; target), whose indexed load and compare no other program here is sure to have, over 256 words
+  (defparameter *after*
+    (list '((li 3 0) (li 4 0) (li 5 1024) (mr 6 31)
+            top (lwzx 7 6 4) (add 3 3 7) (addi 4 4 4) (cmpw 4 5) (blt top)))))
 
 (defmacro define-programs ()
-  (let* ((progs (all-programs))
+  (let* ((main (all-programs))
+         (progs (append main (mapcar (lambda (p) (ppu-assemble p +org+)) *after*)))
          (words (apply #'append progs))
          (starts (let ((a 0)) (mapcar (lambda (p) (prog1 a (incf a (length p)))) progs))))
     `(progn
-       (defconstant +nprogs+ ,(length progs))
+       ;; the programs every part runs; *AFTER*'s follow them in the tables
+       (defconstant +nprogs+ ,(length main))
+       (defconstant +nafter+ ,(length *after*))
        (declaim (type (simple-array u32 (,(length words))) *words*)
                 (type (simple-array u32 (,(length progs))) *starts* *lens*)
                 (type (simple-array u64 (,(* 36 (length progs)))) *init*))
@@ -605,6 +615,7 @@
     (setq *rec-region-limit* +code-size+)
     (host-write-string "under a region of 2 KiB: resets for the region ") (host-write-udec (- *rec-resets-region* r0))
     (host-write-string ", for the table ") (host-write-udec (- *rec-resets-table* t0))
-    (host-newline)))
+    (host-newline))
+  (dotimes (k +nafter+) (run-one (+ +nprogs+ k) 0 100000)))
 
 #-ctil (main)

@@ -122,11 +122,22 @@ add_custom_target(gamerun_rec_disc
     DEPENDS ctil USES_TERMINAL VERBATIM)
 endif()
 
-# the speed of recompiled code against the interpreter's (prints its times)
-add_test(NAME rec_bench
-    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+# the speed of recompiled code against the interpreter's: a target, not a test (`ninja rec_bench`), as nothing
+# compares its times and its check, the end state recompiled against interpreted, is rec_diff's on more
+# programs. It prints its times and fails when a loop ends in another state ("DIFFER"); it reads the build's
+# search cache as the rec tests do
+add_custom_target(rec_bench
+    COMMAND ${CMAKE_COMMAND} -E env CTIL_WORKERS=${XSPE_CTIL_WORKERS} XSPE_SEARCH_CACHE=${xspe_search_cache}
+        ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
         -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/bench
-        "-DINPUT=${rec_lisp};${rec_t}/bench.lisp" -P ${rec_t}/bench.cmake)
+        "-DINPUT=${rec_lisp};${rec_t}/bench.lisp" -P ${rec_t}/bench.cmake
+    DEPENDS ctil USES_TERMINAL VERBATIM)
+# ... and its script's failure: a program that says DIFFER
+add_test(NAME rec_bench_differ
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+        -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/benchdiffer
+        "-DINPUT=${XSPE_CORE};${rec_t}/benchdiffer.lisp" -P ${rec_t}/bench.cmake)
+set_tests_properties(rec_bench_differ PROPERTIES PASS_REGULAR_EXPRESSION "the benchmark failed \\(0\\)")
 
 # blocks of code in a guest's own memory (lcode.lisp), found by content, on
 # SPU local stores: jobs loaded over each other, writes told and not told
@@ -150,6 +161,6 @@ if(xspe_search_cache)
     add_test(NAME rec_search COMMAND $<TARGET_FILE:ctil> --eval ${rec_lisp})
     set_tests_properties(rec_search PROPERTIES FIXTURES_SETUP rec_search PROCESSORS ${XSPE_CTIL_WORKERS}
         ENVIRONMENT CTIL_WORKERS=${XSPE_CTIL_WORKERS})
-    set_tests_properties(rec_diff rec_threads rec_regmapmix rec_regmapvec rec_bench rec_lcode rec_lcode_threads
+    set_tests_properties(rec_diff rec_threads rec_regmapmix rec_regmapvec rec_lcode rec_lcode_threads
         rec_lcodemach rec_place rec_spudiff rec_spupagelinks rec_sputhreads PROPERTIES FIXTURES_REQUIRED rec_search)
 endif()
