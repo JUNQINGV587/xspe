@@ -33,6 +33,7 @@ behaviour written from those facts and [NBA]. Build with `-DXSPE_MACHINE=gba`; r
 | | `io.lisp` | the registers: what each read gives (the registers that read back, those that read 0 or the open bus), the keypad and its interrupt, WAITCNT, POSTFLG, HALTCNT, the internal memory control; the devices' registers kept as written |
 | | `cpu.lisp`, `boot.lisp`, `main.lisp` | the run loop (a frame until line 160), the boot's state (the stacks, the registers, the display at line 126), the program (options, the state hash) |
 | `sys/gba/bios` (HLE) | `bios.lisp` | the BIOS: the IRQ vector's entry and return (the handler at 03007FFCh), the SWI vector, Halt, Stop, IntrWait and VBlankIntrWait as the BIOS waits |
+| | `calls.lisp` | the calls that end at once: Div, DivArm, Sqrt, ArcTan, ArcTan2, CpuSet, CpuFastSet, GetBiosChecksum, BgAffineSet, ObjAffineSet, BitUnPack, LZ77, Huffman, run length, the difference unfilters, RegisterRamReset, SoftReset, SoundBias, MidiKey2Freq, MultiBoot (no cable), SoundDriverGetJumpList; the BIOS's sound driver said once, not described |
 
 The machine calls the HLE only through the hooks `sched.lisp` declares (`bios-call`, ...):
 without the hle mode they say what is missing, once.
@@ -42,8 +43,8 @@ without the hle mode they say what is missing, once.
 - The display (the PPU), the sound, the serial port: their registers are kept as written.
 - A DMA channel of higher priority taking the bus from one that runs, the two cycles before a
   channel starts, the cartridge's DMA request.
-- The BIOS's other calls (each said once, returning with the registers as they were), and the
-  BIOS's own time for a call.
+- The BIOS's own time for a call, its sound driver (the games' own players run without it),
+  HardReset.
 - The cartridge's clock (its GPIO port), MultiBoot images.
 - The cartridge's prefetch unit, the CPU's internal cycles, the PPU's hold on VRAM; the three
   cycles an interrupt's line takes to rise.

@@ -32,11 +32,13 @@
 ;;;;   else the CPU halts again. VBlankIntrWait is IntrWait with R0 and R1 1;
 ;;;;   with R0 not 0 the flags asked for are dropped first and the CPU halts.
 ;;;; - 1B4h (Halt's wake) and 170h: the waiting call's return.
+;;;; - 3FF0h: a call that returns at once (SoundDriverGetJumpList's pointers).
 ;;;;
-;;;; The other calls are not described yet: each is counted and said once,
-;;;; and returns with the registers as they were. Not described: the BIOS's
-;;;; own time for a call ([SCARLETNX-AGB] bios_time.c replays it), so a call
-;;;; takes the cycles of its memory accesses only.
+;;;; The calls that end at once are calls.lisp's; a number the BIOS does not
+;;;; have is counted and said once, and returns with the registers as they
+;;;; were. Not described: the BIOS's own time for a call ([SCARLETNX-AGB]
+;;;; bios_time.c replays it), so a call takes the cycles of its memory
+;;;; accesses only.
 
 (in-package :sys.gba)
 
@@ -48,17 +50,12 @@
 (defconstant +bios-intr-wait+ #x348)
 (defconstant +bios-flags+ #x03007FF8)    ; the interrupts the game's handler flags for IntrWait
 
-(declaim (type u64 *bios-calls* *bios-unknown* *bios-irqs*) (type u32 *bios-unknown-last*))
+(declaim (type u64 *bios-calls* *bios-unknown* *bios-irqs* *bios-sound*) (type u32 *bios-unknown-last*))
 (defparameter *bios-calls* 0)
+(defparameter *bios-sound* 0)
 (defparameter *bios-unknown* 0)
 (defparameter *bios-unknown-last* 0)
 (defparameter *bios-irqs* 0)
-
-(defmacro cr8 (a) `(cpu-read 8 ,a))
-(defmacro cr16 (a) `(cpu-read 16 ,a))
-(defmacro cr32 (a) `(cpu-read 32 ,a))
-(defmacro cw16 (a v) `(cpu-write 16 ,a ,v))
-(defmacro cw32 (a v) `(cpu-write 32 ,a ,v))
 
 ;;; ---- the interrupt's entry and return -------------------------------------------------------------------
 
@@ -147,36 +144,90 @@
         (setf (arm-pc *cpu*) (logand (gr 14) #xFFFFFFFC))))
   nil)
 
-;;; ---- the calls ----------------------------------------------------------------------------------------------
+;;; ---- the calls -------------------------------------------------------------------------------------------------
+
+(defun bios-refused-p (number src)
+  "the call NUMBER from the source SRC does nothing: a copy or an unpack from below EWRAM, a decompression from an
+   address with none of bits 25-27 (calls.lisp)"
+  (declare (type u32 number src))
+  (case number
+    ((#x0B #x0C #x10) (< src #x02000000))
+    ((#x11 #x12 #x13 #x14 #x15 #x16 #x17 #x18) (= (logand src #x0E000000) 0))
+    (t nil)))
+
+(defun bios-sound-driver (number)
+  "the BIOS's sound driver, not described: the call returns at once, said once"
+  (declare (type u32 number))
+  (setq *bios-sound* (+ *bios-sound* 1))
+  (when (once (+ 48 (logand number 15)))
+    (say 1 "bios: SWI " (hex number 2) " is the BIOS's sound driver, not described: it returns at once"))
+  nil)
 
 (defun bios-swi (number)
-  "the call NUMBER, on the registers -> 1 when it waits (its frames made), else 0"
+  "the call NUMBER, on the registers -> 1 when it does not return to its caller (it waits, its frames made, or it
+   reset the machine), else 0"
   (declare (type u32 number))
   (setq *bios-calls* (+ *bios-calls* 1))
-  (case number
-    ((#x02 #x03)
-     (bios-wait-enter)
-     (setf (gr 2) 0 (gr 12) #x04000000 (arm-pc *cpu*) +bios-halt+)
-     (setq *halted* 1)
-     1)
-    ((#x04 #x05)
-     (when (= number 5) (setf (gr 0) 1 (gr 1) 1))
-     (let ((discard (/= (gr 0) 0)))
-       (bios-wait-enter)
-       (let ((sp (wrap 32 (- (gr 13) 8))))
-         (declare (type u32 sp))
-         (cw32 sp (gr 4)) (cw32 (+ sp 4) (gr 14))
-         (setf (gr 13) sp))
-       (setf (gr 3) 0 (gr 4) 1 (gr 12) #x04000000 (arm-pc *cpu*) +bios-intr-wait+)
-       (when discard
-         (intr-check)
-         (setf (gr 14) (- +bios-intr-wait+ 4))
-         (setq *halted* 1)))
-     1)
-    (t (setq *bios-unknown* (+ *bios-unknown* 1) *bios-unknown-last* number)
-       (when (once (+ 16 (logand number 31)))
-         (say 0 "bios: SWI " (hex number 2) " is not described yet: it returns at once, the registers as they were"))
-       0)))
+  (if (bios-refused-p number (gr 0))
+      0
+      (case number
+        (#x00 (bios-soft-reset) 1)
+        (#x01 (bios-register-ram-reset (gr 0)) 0)
+        ((#x02 #x03)
+         (bios-wait-enter)
+         (setf (gr 2) 0 (gr 12) #x04000000 (arm-pc *cpu*) +bios-halt+)
+         (setq *halted* 1)
+         1)
+        ((#x04 #x05)
+         (when (= number 5) (setf (gr 0) 1 (gr 1) 1))
+         (let ((discard (/= (gr 0) 0)))
+           (bios-wait-enter)
+           (let ((sp (wrap 32 (- (gr 13) 8))))
+             (declare (type u32 sp))
+             (cw32 sp (gr 4)) (cw32 (+ sp 4) (gr 14))
+             (setf (gr 13) sp))
+           (setf (gr 3) 0 (gr 4) 1 (gr 12) #x04000000 (arm-pc *cpu*) +bios-intr-wait+)
+           (when discard
+             (intr-check)
+             (setf (gr 14) (- +bios-intr-wait+ 4))
+             (setq *halted* 1)))
+         1)
+        (#x06 (bios-div (sext 32 (gr 0)) (sext 32 (gr 1))) 0)
+        (#x07 (bios-div (sext 32 (gr 1)) (sext 32 (gr 0))) 0)
+        (#x08 (setf (gr 0) (bios-sqrt (gr 0))) 0)
+        (#x09 (setf (gr 0) (wrap 32 (bios-arctan (sext 32 (gr 0)))) (gr 1) (wrap 32 *atan-a*) (gr 3) (wrap 32 *atan-b*))
+         0)
+        (#x0A (setq *atan-a* (sext 32 (gr 1)))
+         (setf (gr 0) (bios-arctan2 (sext 32 (gr 0)) (sext 32 (gr 1))) (gr 1) (wrap 32 *atan-a*) (gr 3) #x170)
+         0)
+        (#x0B (bios-cpu-set (gr 0) (gr 1) (gr 2) 0) 0)
+        (#x0C (bios-cpu-set (gr 0) (gr 1) (gr 2) 1) 0)
+        (#x0D (setf (gr 0) #xBAAE187F) 0)
+        (#x0E (bios-bg-affine-set (gr 0) (gr 1) (gr 2)) 0)
+        (#x0F (bios-obj-affine-set (gr 0) (gr 1) (gr 2) (gr 3)) 0)
+        (#x10 (bios-bit-unpack (gr 0) (gr 1) (gr 2)) 0)
+        (#x11 (bios-lz77 (gr 0) (gr 1) 0) 0)
+        (#x12 (bios-lz77 (gr 0) (gr 1) 1) 0)
+        (#x13 (bios-huffman (gr 0) (gr 1)) 0)
+        (#x14 (bios-run-length (gr 0) (gr 1) 0) 0)
+        (#x15 (bios-run-length (gr 0) (gr 1) 1) 0)
+        (#x16 (bios-unfilter (gr 0) (gr 1) 1 1) 0)
+        (#x17 (bios-unfilter (gr 0) (gr 1) 1 2) 0)
+        (#x18 (bios-unfilter (gr 0) (gr 1) 2 2) 0)
+        ;; SoundBias: the level at once (the BIOS steps it there)
+        (#x19 (cw16 #x04000088 (logior (logand (cr16 #x04000088) #xFC00) (if (= (gr 0) 0) 0 #x200))) 0)
+        (#x1F (setf (gr 0) (bios-midi-key-2-freq (gr 0) (gr 1) (gr 2))) 0)
+        ((#x1A #x1B #x1C #x1D #x1E #x20 #x21 #x22 #x23 #x24 #x28 #x29 #x2F) (bios-sound-driver number) 0)
+        ;; MultiBoot: no cable, the transfer fails
+        (#x25 (setf (gr 0) 1) 0)
+        ;; SoundDriverGetJumpList: 36 pointers to a call that returns at once
+        (#x2A (dotimes (i 36) (cw32 (wrap 32 (+ (gr 0) (* 4 i))) +bios-nop+))
+         (setf (gr 0) (wrap 32 (+ (gr 0) (* 36 4))) (gr 1) 0)
+         0)
+        (t (setq *bios-unknown* (+ *bios-unknown* 1) *bios-unknown-last* number)
+           (when (once (+ 16 (logand number 31)))
+             (say 0 "bios: SWI " (hex number 2) " is not described: it returns at once, the registers as they were"))
+           0))))
 
 ;;; ---- the hooks ------------------------------------------------------------------------------------------------
 
@@ -195,14 +246,15 @@
          (setf (arm-pc *cpu*) back)))
      t)
     (#x348 (intr-wait) t)
+    (#x3FF0 (cpu-jump (gr 14)) t)
     ((#x1B4 #x170) (bios-wait-return) t)
     (t nil)))
 
 (defun bios-reset ()
-  (setq *bios-calls* 0 *bios-unknown* 0 *bios-irqs* 0 *bios-unknown-last* 0)
+  (setq *bios-calls* 0 *bios-unknown* 0 *bios-irqs* 0 *bios-unknown-last* 0 *bios-sound* 0)
   nil)
 
 (defun bios-say-summary ()
-  (say 1 "bios: calls " (udec *bios-calls*) ", interrupts entered " (udec *bios-irqs*) ", calls not described "
-       (udec *bios-unknown*) " (the last " (hex *bios-unknown-last* 2) ")")
+  (say 1 "bios: calls " (udec *bios-calls*) ", interrupts entered " (udec *bios-irqs*) ", the sound driver's "
+       (udec *bios-sound*) ", calls not described " (udec *bios-unknown*) " (the last " (hex *bios-unknown-last* 2) ")")
   nil)

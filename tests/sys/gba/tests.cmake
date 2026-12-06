@@ -16,6 +16,9 @@
 # - gba_eeprom: eeprom.s, the EEPROM save (its tag in the ROM) through DMA3 a bit a halfword: block 1 written,
 #   reads of 0 while the write is busy, then 1 (D87h of them: 115000 cycles at its loop's pace), the block asked for
 #   and read back (its four first bits 0); gba_eeprom_file: the same with --saves, its file (savefile.cmake).
+# - gba_bioscalls: bioscalls.s, the HLE BIOS's calls on inputs worked out by hand (the file's header lists them):
+#   Div, Sqrt, ArcTan2, GetBiosChecksum, BitUnPack, LZ77, run length, the 8-bit difference unfilter, ObjAffineSet,
+#   CpuFastSet's rounding, MidiKey2Freq, RegisterRamReset.
 # Without llvm-mc or llvm-objcopy they are not added.
 if(NOT XSPE_MACHINE STREQUAL "gba" OR NOT TARGET ${XSPE_PREFIX})
     return()
@@ -24,13 +27,14 @@ set(gba_t ${CMAKE_CURRENT_LIST_DIR})
 find_program(XSPE_LLVM_MC llvm-mc)
 find_program(XSPE_LLVM_OBJCOPY llvm-objcopy)
 if(NOT XSPE_LLVM_MC OR NOT XSPE_LLVM_OBJCOPY)
-    message(STATUS "gba_boot, gba_devices, gba_eeprom, gba_eeprom_file: not registered, they need llvm-mc and llvm-objcopy")
+    message(STATUS "gba_boot, gba_devices, gba_eeprom, gba_eeprom_file, gba_bioscalls: not registered, they need llvm-mc and "
+        "llvm-objcopy")
     return()
 endif()
 set(gba_out ${CMAKE_CURRENT_BINARY_DIR}/gba)
 add_test(NAME gba_roms
     COMMAND ${CMAKE_COMMAND} -DMC=${XSPE_LLVM_MC} -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DSRC=${gba_t} -DOUT=${gba_out}
-        "-DROMS=boot;devices;eeprom" -P ${gba_t}/mkrom.cmake)
+        "-DROMS=boot;devices;eeprom;bioscalls" -P ${gba_t}/mkrom.cmake)
 set_tests_properties(gba_roms PROPERTIES FIXTURES_SETUP gba_rom)
 add_test(NAME gba_boot COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 10
     --peek 0x03000000 ${gba_out}/boot.gba)
@@ -47,3 +51,7 @@ set_tests_properties(gba_eeprom PROPERTIES FIXTURES_REQUIRED gba_rom
 add_test(NAME gba_eeprom_file COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> -DROM=${gba_out}/eeprom.gba
     -DFS=${gba_out}/eeprom-fs -P ${gba_t}/savefile.cmake)
 set_tests_properties(gba_eeprom_file PROPERTIES FIXTURES_REQUIRED gba_rom)
+add_test(NAME gba_bioscalls COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 3
+    --peek 0x03000000 ${gba_out}/bioscalls.gba)
+set_tests_properties(gba_bioscalls PROPERTIES FIXTURES_REQUIRED gba_rom
+    PASS_REGULAR_EXPRESSION "peek 03000000 FFFFFFFD\npeek 03000004 00000001\npeek 03000008 00000003\npeek 0300000C 00000001\npeek 03000010 00000005\npeek 03000014 00000001\npeek 03000018 0000001F\npeek 0300001C 00002000\npeek 03000020 FFFFC000\npeek 03000024 00000170\npeek 03000028 BAAE187F\npeek 0300002C 20200202\npeek 03000030 41434241\npeek 03000034 42414342\npeek 03000038 00000043\n.*peek 03000040 5A5A5A5A\npeek 03000044 0079785A\npeek 03000048 04030201\npeek 0300004C FF000000\npeek 03000050 00000100\npeek 03000054 CAFEF00D\npeek 03000058 00008000\npeek 0300005C 00000000\n.*peek 0300007C 600D600D")
