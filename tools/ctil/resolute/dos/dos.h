@@ -14,6 +14,15 @@
 
 #include <stdint.h>
 
+/* guest memory's second views are the loader's page tables (X_ALIAS, dos.c), on 4 KiB pages: unix.h's 4 KiB
+ * software table of aliased pages (CTIL_SOFT_ALIAS, for hosts whose pages are larger) is not used. unix.h would
+ * choose 0 by itself on an i386 host; it is said here, and forcing it is refused */
+#if defined(CTIL_FORCE_SOFT_ALIAS) && CTIL_FORCE_SOFT_ALIAS
+#error "the dos resolute aliases pages in the loader's page tables (X_ALIAS): CTIL_FORCE_SOFT_ALIAS is not for it"
+#endif
+#undef CTIL_SOFT_ALIAS
+#define CTIL_SOFT_ALIAS 0
+
 #include "unix.h"
 
 /* the loader's system calls (dosload.S): int $0x80, the arguments on the stack */
@@ -37,6 +46,8 @@
 #define DOS_X_ENV 0x6F360012u
 #define DOS_X_ARGS 0x6F360013u
 #define DOS_X_CLOCKHZ 0x6F360014u
+#define DOS_X_ALIAS 0x6F360015u
+#define DOS_X_UNALIAS 0x6F360016u
 
 /* a system call: eax the result (edx the high word of X_CLOCK's) */
 int32_t dos_sys(uint32_t n, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3);

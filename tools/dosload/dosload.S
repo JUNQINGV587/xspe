@@ -51,13 +51,19 @@
  *   X_MAPFILE(virt, fd, offset, len) -> 0: [virt, virt + len) reads as the file's bytes from
  *     offset (virt and offset on page boundaries), its own DOS handle; clean pages evictable
  *   X_REGION(virt, len, pattern) -> 0: untouched pages there read as the pattern
- *   X_DISCARD(virt, len) -> 0: the pages dropped, their frames freed
+ *   X_DISCARD(virt, len) -> 0: the pages dropped, their frames freed (a page whose frame
+ *     X_ALIAS shows twice: zeroed, at both views)
  *   X_MEMINFO() -> 4 KiB frames free or evictable
  *   X_TRAP(virt, len) -> 0: touching those pages ends the run
  *   X_ATEXIT(fn): fn (flat, near ret) is called once when the run ends, in protected mode
  *   X_ENV() -> virtual address of the DOS environment block (read-only)
  *   X_ARGS(buf, max) -> the arguments after PROGRAM.ELF copied to buf, NUL-terminated, at most
  *     max - 1 bytes of them: their length
+ *   X_ALIAS(to, from, len) -> 0: the pages at to show the frames of the pages at from (whole
+ *     pages, the ranges apart; from paged in, the program's); -1: refused
+ *   X_UNALIAS(to, len) -> 0: the pages at to their own again (what to's region gives)
+ * X_MAPFILE, X_REGION, X_TRAP, X_DISCARD, X_ALIAS and X_UNALIAS refuse (-1) a range that meets
+ * the loader's places (the alias of the low 4 MiB, the log, 0xF0000000 and up).
  * Back in real mode: LOG.TXT (the console), the report (reason, code, the exception, the
  * paging counts) on the screen and port 0xE9, the DOS exit code (the program's, or 0x80 +
  * the reason when it did not exit); with XSPEEXIT=1 in the environment that code is also
@@ -106,6 +112,12 @@
 	.set X_ENV, 0x6F360012
 	.set X_ARGS, 0x6F360013
 	.set X_CLOCKHZ, 0x6F360014
+	.set X_ALIAS, 0x6F360015
+	.set X_UNALIAS, 0x6F360016
+
+	/* PTE bits the CPU leaves to software (AVL, bits 9 to 11) */
+	.set PTE_ALIAS, 0x200		/* the frame is another page's (X_ALIAS): never freed here */
+	.set PTE_SHARED, 0x400		/* X_ALIAS pages show this frame: never freed, never evicted */
 
 	/* regions: 32 bytes each */
 	.set RG_START, 0
@@ -129,6 +141,7 @@
 	.set R_SYS, 4			/* unknown system call */
 	.set R_EXIT, 5			/* exit() */
 	.set R_OOM, 6			/* no frame for a page */
+	.set R_NOMAP, 7			/* a page fault where no region is (cr2: the address) */
 
 	.set IOSZ, 0x8000
 
@@ -952,6 +965,8 @@ frame_alloc:
 	jz 3b				/* (gone already: discarded) */
 	testl $0x40, %ebx		/* written: it stays, and leaves the FIFO */
 	jnz 3b
+	testl $PTE_ALIAS | PTE_SHARED, %ebx /* its frame shown twice: it stays, and leaves */
+	jnz 3b
 	testl $0x20, %ebx		/* accessed: once more around */
 	jz 4f
 	decl %ecx
@@ -1026,7 +1041,7 @@ page_in:
 	pushal
 	andl $~0xFFF, %eax
 	call rg_find
-	jc 9f
+	jc 22f
 	cmpl $K_TRAP, RG_KIND(%ebx)
 	je 9f
 	movl $7, pi_flags		/* present, writable, user; the loader's: supervisor */
@@ -1147,8 +1162,14 @@ page_in:
 	jmp 7b
 21:	popl %eax
 	jmp 8b
+22:	movl $1, pf_nomap
+	jmp 9b
 
-/* discard(eax=start, edx=end): present pages dropped, their frames freed */
+/* discard(eax=start, edx=end): present pages dropped, their frames freed. A page whose frame
+ * is shown twice (PTE_ALIAS, PTE_SHARED) keeps the frame: with disc_zero 1 (X_DISCARD) the
+ * page stays and is zeroed, so that both views read zeros, as a memset of guest memory does
+ * on unix; else (a new region there, X_UNALIAS, X_ALIAS's to) it is unmapped, and a touch
+ * gets a page of its own */
 discard:
 	pushal
 	andl $~0xFFF, %eax
@@ -1163,6 +1184,8 @@ discard:
 	movl %es:(%edx), %ebx
 	testl $1, %ebx
 	jz 3f
+	testl $PTE_ALIAS | PTE_SHARED, %ebx
+	jnz 6f
 	movl $0, %es:(%edx)
 	FLUSH_TLB
 	pushl %eax
@@ -1178,6 +1201,58 @@ discard:
 	jmp 1b
 5:	popal
 	ret
+6:	cmpl $0, disc_zero
+	je 7f
+	pushl %edi
+	pushl %ecx
+	pushl %eax
+	movl %eax, %edi
+	xorl %eax, %eax
+	movl $1024, %ecx
+	rep stosl
+	popl %eax
+	popl %ecx
+	popl %edi
+	jmp 3b
+7:	movl $0, %es:(%edx)
+	FLUSH_TLB
+	jmp 3b
+
+/* pg_present(eax=va) -> CF clear and edx = its PTE's address when the page is present */
+pg_present:
+	movl %eax, %edx
+	shrl $22, %edx
+	testl $1, %es:V_PD(,%edx,4)
+	jz 1f
+	PTE
+	testl $1, %es:(%edx)
+	jz 1f
+	clc
+	ret
+1:	stc
+	ret
+
+/* ld_check(eax=start, edx=end): CF when [start, end) wraps or meets the loader's places (the
+ * alias of the low 4 MiB, the console's log, X_MAPPHYS and the page tables): a program's
+ * call may not change them */
+ld_check:
+	cmpl %eax, %edx
+	jb 9f
+	je 8f
+	cmpl $V_MMIO, %edx
+	ja 9f
+	cmpl $V_LOW + 0x400000, %eax
+	jae 1f
+	cmpl $V_LOW, %edx
+	ja 9f
+1:	cmpl $V_LOG + LOG_MAX, %eax
+	jae 8f
+	cmpl $V_LOG, %edx
+	ja 9f
+8:	clc
+	ret
+9:	stc
+	ret
 
 /* pf_entry: #PF: page in, or end the run as an exception */
 pf_entry:
@@ -1189,6 +1264,8 @@ pf_entry:
 	movw $SEL_FD, %ax
 	movw %ax, %es
 	incl n_pf
+	movl $0, pf_oom
+	movl $0, pf_nomap
 	testb $1, 40(%esp)		/* present: a protection fault */
 	jnz 1f
 	movl %cr2, %eax
@@ -1208,8 +1285,12 @@ pf_entry:
 	movl $14, r_vec
 	movl $R_EXC, r_reason
 	cmpl $0, pf_oom
-	je finish
+	je 2f
 	movl $R_OOM, r_reason
+	jmp finish
+2:	cmpl $0, pf_nomap
+	je finish
+	movl $R_NOMAP, r_reason
 	jmp finish
 
 /* ------------------------------------------------------------ real-mode calls */
@@ -1497,9 +1578,15 @@ sys80:
 	je sys_env
 	cmpl $X_ARGS, %eax
 	je sys_args
+	cmpl $X_ALIAS, %eax
+	je sys_alias
+	cmpl $X_UNALIAS, %eax
+	je sys_unalias
 	movl %eax, r_sys
 	movl $R_SYS, r_reason
 	jmp finish
+sys_fail:
+	movl $-1, %eax
 sys_ret:
 	movl %eax, 36(%ebp)
 	andl $~1, 48(%ebp)
@@ -1570,6 +1657,14 @@ sys_meminfo:
 /* sys_mapfile(virt, fd, offset, len): a region of the file's bytes, through a handle of its
  * own (DOS function 45h), its clean pages evictable */
 sys_mapfile:
+	movl sc_a0, %eax
+	movl %eax, %edx
+	addl sc_a3, %edx
+	addl $0xFFF, %edx
+	andl $~0xFFF, %edx
+	andl $~0xFFF, %eax
+	call ld_check
+	jc sys_fail
 	movl sc_a1, %eax
 	movw %ax, rmc_fh
 	movl $rm_dup, %eax
@@ -1606,6 +1701,8 @@ sys_region:
 	andl $~0xFFF, %edx
 	addl $0xFFF, %eax
 	andl $~0xFFF, %eax
+	call ld_check
+	jc sys_fail
 	call discard
 	pushl %ebx
 	call rg_add32
@@ -1624,6 +1721,8 @@ sys_trap:
 	andl $~0xFFF, %edx
 	addl $0xFFF, %eax
 	andl $~0xFFF, %eax
+	call ld_check
+	jc sys_fail
 	call discard
 	pushl %ebx
 	call rg_add32
@@ -1640,6 +1739,109 @@ sys_discard:
 	addl $0xFFF, %eax		/* whole pages inside the range only */
 	andl $~0xFFF, %eax
 	andl $~0xFFF, %edx
+	call ld_check
+	jc sys_fail
+	movl $1, disc_zero		/* (a page shown twice: zeroed at both) */
+	call discard
+	movl $0, disc_zero
+	xorl %eax, %eax
+	jmp sys_ret
+
+/* sys_alias(to, from, len): the pages at to show the frames of the pages at from, from now on
+ * (whole pages: each argument on a page boundary; the two ranges apart, neither in the
+ * loader's places) -> 0, or -1 with to unchanged (but when a page table finds no frame: the
+ * pages done by then stay aliased). from's pages are paged in first, and must be
+ * the program's (user pages); they are never evicted or freed after (PTE_SHARED). What was at
+ * to goes (discard). to's pages are PTE_ALIAS: a discard there zeroes the shared frame
+ * (X_DISCARD) or unmaps it (X_UNALIAS, a new region), never frees it */
+sys_alias:
+	movl sc_a0, %eax
+	orl sc_a1, %eax
+	orl sc_a2, %eax
+	testl $0xFFF, %eax
+	jnz sys_fail
+	cmpl $0, sc_a2
+	je 9f
+	movl sc_a0, %eax
+	movl %eax, %edx
+	addl sc_a2, %edx
+	jc sys_fail
+	call ld_check
+	jc sys_fail
+	movl sc_a1, %eax
+	movl %eax, %edx
+	addl sc_a2, %edx
+	jc sys_fail
+	call ld_check
+	jc sys_fail
+	movl sc_a0, %eax		/* apart: to + len <= from or from + len <= to */
+	addl sc_a2, %eax
+	cmpl sc_a1, %eax
+	jbe 1f
+	movl sc_a1, %eax
+	addl sc_a2, %eax
+	cmpl sc_a0, %eax
+	ja sys_fail
+1:	movl sc_a1, %esi		/* from's pages present, the program's, kept */
+	movl sc_a2, %ecx
+	shrl $12, %ecx
+2:	movl %esi, %eax
+	call pg_present
+	jnc 3f
+	call page_in
+	jc sys_fail
+	PTE
+3:	movl %es:(%edx), %ebx
+	testl $4, %ebx
+	jz sys_fail
+	testl $PTE_ALIAS, %ebx		/* (an alias's frame is its owner's, kept already) */
+	jnz 4f
+	orl $PTE_SHARED, %es:(%edx)
+4:	addl $0x1000, %esi
+	decl %ecx
+	jnz 2b
+	movl sc_a0, %eax		/* what was at to goes */
+	movl %eax, %edx
+	addl sc_a2, %edx
+	call discard
+	movl sc_a0, %edi
+	movl sc_a1, %esi
+	movl sc_a2, %ecx
+	shrl $12, %ecx
+5:	movl %edi, %eax
+	call ensure_pt
+	jc 8f
+	movl %esi, %eax
+	PTE
+	movl %es:(%edx), %ebx
+	andl $~0xFFF, %ebx
+	orl $7 | PTE_ALIAS, %ebx
+	movl %edi, %eax
+	PTE
+	movl %ebx, %es:(%edx)
+	addl $0x1000, %edi
+	addl $0x1000, %esi
+	decl %ecx
+	jnz 5b
+	FLUSH_TLB
+9:	xorl %eax, %eax
+	jmp sys_ret
+8:	FLUSH_TLB			/* no frame for a page table: what is done stays */
+	jmp sys_fail
+
+/* sys_unalias(to, len): the pages at to their own again (whole pages): unmapped, so that a
+ * touch gets what to's region gives (zeros) -> 0, or -1 */
+sys_unalias:
+	movl sc_a0, %eax
+	orl sc_a1, %eax
+	testl $0xFFF, %eax
+	jnz sys_fail
+	movl sc_a0, %eax
+	movl %eax, %edx
+	addl sc_a1, %edx
+	jc sys_fail
+	call ld_check
+	jc sys_fail
 	call discard
 	xorl %eax, %eax
 	jmp sys_ret
@@ -2431,6 +2633,8 @@ rmc_t0:		.space 4
 pi_have:	.space 4
 pi_off:		.space 4
 pf_oom:		.space 4
+pf_nomap:	.space 4
+disc_zero:	.space 4
 n_pf:		.space 4
 n_filein:	.space 4
 n_anon:		.space 4

@@ -5,9 +5,9 @@
 # port 0xEA), its ROM folder, and the FreeDOS 1.4 Lite USB zip (the boot disk is made from it, under
 # XSPE_DOS_CACHE; nothing of it goes into the tree).
 include(${xspe_tests}/input.cmake)
-xspe_test_input(XSPE_86BOX FILEPATH "an 86Box binary with tools/dosload's debug ports (86box.patch of [OPTN64])" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos dos_vdcard)
-xspe_test_input(XSPE_86BOX_ROMS PATH "86Box's ROM folder" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos dos_vdcard)
-xspe_test_input(XSPE_FREEDOS_ZIP FILEPATH "FreeDOS 1.4 Lite USB (FD14-LiteUSB.zip)" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos dos_vdcard)
+xspe_test_input(XSPE_86BOX FILEPATH "an 86Box binary with tools/dosload's debug ports (86box.patch of [OPTN64])" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard)
+xspe_test_input(XSPE_86BOX_ROMS PATH "86Box's ROM folder" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard)
+xspe_test_input(XSPE_FREEDOS_ZIP FILEPATH "FreeDOS 1.4 Lite USB (FD14-LiteUSB.zip)" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard)
 set(XSPE_DOS_CACHE "$ENV{HOME}/.cache/xspe-dos" CACHE PATH "where the DOS tests keep their disks (not tmpfs: they are large)")
 find_program(XSPE_PYTHON3 python3)
 if(XSPE_86BOX_GIVEN AND XSPE_86BOX_ROMS_GIVEN AND XSPE_FREEDOS_ZIP_GIVEN AND XSPE_DOSLOAD AND XSPE_PYTHON3
@@ -46,12 +46,18 @@ if(XSPE_86BOX_GIVEN AND XSPE_86BOX_ROMS_GIVEN AND XSPE_FREEDOS_ZIP_GIVEN AND XSP
         COMMAND ${CMAKE_COMMAND} ${dos_args}
             "-DINPUT=${XSPE_CORE};${xspe_tests}/core/hostmem-window.lisp;${xspe_tests}/core/hostmem.lisp"
             -DNAME=hostmem -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_hostmem_window.out -P ${xspe_tests}/doscmp.cmake)
+    # two views of guest memory's pages (tests/core/fmalias.lisp): the loader's page tables show a frame
+    # twice (X_ALIAS); the same output as the reference's and the unix resolute's
+    add_test(NAME lower_fmalias_dos
+        COMMAND ${CMAKE_COMMAND} ${dos_args} "-DINPUT=${XSPE_CORE};${xspe_tests}/core/fmalias.lisp"
+            -DNAME=fmalias -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_fmalias.out -P ${xspe_tests}/doscmp.cmake)
     # the Voodoo2 found (PCI configuration mechanism #2 on this board), set up, swapped
     add_test(NAME dos_vdcard
         COMMAND ${CMAKE_COMMAND} ${dos_args} "-DINPUT=${XSPE_CORE};${XSPE_VOODOO};${xspe_tests}/dos/vdcard.lisp"
             -DNAME=vdcard -DVOODOO=ON -DEXPECTED=${XSPE_GOLDEN_DIR}/dos_vdcard.out -P ${xspe_tests}/doscmp.cmake)
     # one 86Box at a time: they share the data disk's lock and the machine is slow
-    set_tests_properties(dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos dos_vdcard PROPERTIES
+    set_tests_properties(dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard
+    PROPERTIES
         LABELS "golden;dos" TIMEOUT 1200 RESOURCE_LOCK xspe_86box)
 endif()
 

@@ -956,7 +956,8 @@ void CTIL_N(host_wmem_reserve)(uint8_t bits)
 	CTIL_N(wmem) = (uint8_t *)(uintptr_t)DOS_WMEM_BASE;
 }
 
-/* the loader's regions have no second view of a page: no machine of a dos build maps one */
+/* the wide space's second views: refused (no machine of a dos build has a wide space; X_ALIAS could show them, as
+ * host_fmem_alias does below) */
 void CTIL_N(host_wmem_alias)(uint64_t to, uint64_t from, uint64_t size)
 {
 	(void)to;
@@ -973,7 +974,7 @@ void CTIL_N(host_wmem_unalias)(uint64_t to, uint64_t size)
 }
 
 /* as host_mem_zero: the whole pages go back to the loader (X_DISCARD) and come again as zero pages when touched;
- * the parts of pages at the ends get zeros written. The wide space is at most 1 GiB, so each offset fits 32 bits */
+ * the parts of pages at the ends get zeros written. The wide space is at most 768 MiB, so each offset fits 32 bits */
 void CTIL_N(host_wmem_zero)(uint64_t to, uint64_t size)
 {
 	uint32_t at = (uint32_t)to, bytes = (uint32_t)size, head, tail;
@@ -992,27 +993,50 @@ void CTIL_N(host_wmem_zero)(uint64_t to, uint64_t size)
 	memset(CTIL_N(wmem) + at + (bytes - tail), 0, tail);
 }
 
-/* nor of the flat memory's (src/core/mem.lisp, HOST-FMEM-ALIAS): a machine that needs one stops, with a message */
+/* two views of guest memory's pages (unix.h, src/core/mem.lisp HOST-FMEM-ALIAS): the loader's page tables show
+ * the frames of the pages at FROM at TO as well (X_ALIAS), and give TO pages of its own again (X_UNALIAS). A frame
+ * is one memory already, so a share needs nothing more than the checks, and there is no table of shared ranges
+ * (CTIL_FMEM_ALIASES is no limit here). A zeroed range (host_mem_zero, X_DISCARD) reads zeros at both views */
+static void fmem_check(uint32_t ea, uint32_t size, const char *who)
+{
+	if ((ea | size) & 4095u || (uint64_t)ea + size - 1 > CTIL_MEM_TOP)
+		CTIL_N(trap)("an alias of guest memory is not whole pages of it", who);
+#ifdef CTIL_MEM_REGIONS
+	{
+		uint32_t r;
+		for (r = ea >> 28; r <= (uint32_t)(((uint64_t)ea + size - 1) >> 28); r++)
+			if (!(CTIL_MEM_REGIONS & (1u << r)))
+				CTIL_N(trap)("an alias of guest memory is in a region that is not mapped (XSPE_HOST_MEM)", who);
+	}
+#endif
+}
+
 void CTIL_N(host_fmem_share)(uint32_t from, uint32_t size)
 {
-	(void)from;
-	(void)size;
-	dos_fatal("a second view of guest memory's pages", "CTIL_N(host_fmem_share)");
+	if (size == 0)
+		return;
+	fmem_check(from, size, "CTIL_N(host_fmem_share)");
 }
 
 void CTIL_N(host_fmem_alias)(uint32_t to, uint32_t from, uint32_t size)
 {
-	(void)to;
-	(void)from;
-	(void)size;
-	dos_fatal("a second view of guest memory's pages", "CTIL_N(host_fmem_alias)");
+	if (size == 0)
+		return;
+	fmem_check(to, size, "CTIL_N(host_fmem_alias)");
+	fmem_check(from, size, "CTIL_N(host_fmem_alias)");
+	if (dos_sys(DOS_X_ALIAS, (uint32_t)(uintptr_t)CTIL_MEM_PTR(to), (uint32_t)(uintptr_t)CTIL_MEM_PTR(from), size, 0))
+		dos_fatal("an alias the loader refused (X_ALIAS: the ranges meet, a page of FROM has no region, or no "
+			  "frame for a page table)",
+			  "CTIL_N(host_fmem_alias)");
 }
 
 void CTIL_N(host_fmem_unalias)(uint32_t to, uint32_t size)
 {
-	(void)to;
-	(void)size;
-	dos_fatal("a second view of guest memory's pages", "CTIL_N(host_fmem_unalias)");
+	if (size == 0)
+		return;
+	fmem_check(to, size, "CTIL_N(host_fmem_unalias)");
+	if (dos_sys(DOS_X_UNALIAS, (uint32_t)(uintptr_t)CTIL_MEM_PTR(to), size, 0, 0))
+		dos_fatal("an unalias the loader refused (X_UNALIAS)", "CTIL_N(host_fmem_unalias)");
 }
 
 void CTIL_N(host_cas_lock)(void) {}
