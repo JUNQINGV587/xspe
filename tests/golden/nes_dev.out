@@ -21,6 +21,8 @@ VBlank: cleared at line 261, dot 1: ok
 $2002 read the dot before the set: clear: ok
 ... and the flag stays clear that frame [NESDEV NMI]: ok
 ... with no NMI: ok
+the NMI enabled, VBlank ending on the cycle's last master clock: NMI 1: ok
+the NMI enabled, VBlank ending a dot before the cycle's end: NMI 0: ok
 $2002 read across line 261's dot 1: VBlank read set, sprite 0 hit read clear: ok
 internal data bus: a DMA reads $00, $4015's bit 5 the CPU's $20: ok
 ... and the external bus keeps the DMA's $00: ok

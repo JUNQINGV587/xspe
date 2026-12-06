@@ -107,6 +107,18 @@
 (check "... and the flag stays clear that frame [NESDEV NMI]" *vbl* 0)
 (check "... with no NMI" (m6502-nmi *cpu*) 0)
 
+;; the NMI enabled on the cycle VBlank ends: seen when the flag clears on the cycle's last master clock, not when
+;; it clears a dot earlier, between the write and the sample [ACCURACYCOIN NMI at VBlank end]
+(dolist (c '((12 "on the cycle's last master clock" 1) (8 "a dot before the cycle's end" 0)))
+  (fresh)
+  (to-dot 261 2)
+  (to-dot 241 2)
+  (setf (m6502-nmi *cpu*) 0)
+  (setq *ppu-line* 261 *ppu-dot* 1 *ppu-next* (+ *master* (first c)))
+  (wr #x2000 #x80)
+  (check (format nil "the NMI enabled, VBlank ending ~A: NMI ~D" (second c) (third c))
+         (m6502-nmi *cpu*) (third c)))
+
 ;; PPUSTATUS: VBlank latched at the read's start, the sprite flags at its end [ACCURACYCOIN $2002 flag timing]
 (fresh)
 (to-dot 261 0)

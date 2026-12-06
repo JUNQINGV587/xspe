@@ -64,9 +64,8 @@
   (/= (logand *ppu-mask* #x18) 0))
 
 (defun nmi-update ()
-  "the NMI output again (the CPU samples it over its cycle's second half: mem.lisp)"
+  "the NMI output again (the CPU samples it at its cycle's end: mem.lisp's CYCLE-END)"
   (setq *nmi-line* (if (and (= *vbl* 1) (logbitp 7 *ppu-ctrl*)) 1 0))
-  (when (= *nmi-line* 1) (setq *nmi-high2* 1))
   nil)
 
 ;;; ---- the I/O latch ------------------------------------------------------------------------------------
