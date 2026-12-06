@@ -276,7 +276,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/sys/skeleton.cmake)
 add_test(NAME cmake_test_input
     COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_CURRENT_SOURCE_DIR}/input -DOUT=${CMAKE_CURRENT_BINARY_DIR}/input
         -P ${CMAKE_CURRENT_SOURCE_DIR}/input/check.cmake)
-# a file cpmfile.json pins for a build that can go without it (cmake/cpmfile.cmake, the HLEs' fonts): fetched and
+# a file cpmfile.json pins for a build that can go without it (cmake/cpmfile.cmake, the PS1's font): fetched and
 # checked, or a warning naming why, and the configure goes on (file:// entries, no network)
 add_test(NAME cmake_cpm_file
     COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR} -DBIN=${CMAKE_CURRENT_BINARY_DIR}/cpmfile
