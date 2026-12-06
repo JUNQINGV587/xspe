@@ -39,6 +39,9 @@
 
 (in-package :isa.jvm)
 
+;; the build's models of the family (src/core/model.lisp, cmake/models.cmake); each names its own ISA
+(define-model-family jvm)
+
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun jvm-models ()
     "the build's models of the family, as keywords, in load order"
@@ -46,7 +49,7 @@
 
   (defun jvm-model-isa (m)
     "the ISA symbol of model M (:se21 -> SE21), as DEFISA names it"
-    (intern (symbol-name m) :isa.jvm))
+    (model-isa-of m (intern (symbol-name m) :isa.jvm)))
 
   (defun jvm-model-prop (m key &optional (default nil defaultp))
     "model M's property KEY (DEFAULT, or an error, when it has none)"
