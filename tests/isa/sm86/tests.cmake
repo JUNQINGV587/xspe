@@ -10,3 +10,13 @@ xspe_eval_test(sm86_prog ${XSPE_CORE} ${XSPE_SM86} ${sm86_t}/prog.lisp ${sm86_t}
 xspe_lower_test(sm86 ${XSPE_CORE} ${XSPE_SM86} ${sm86_t}/prog.lisp)
 # the assembler (asm.lisp): words against the places of NAK's SM70 encoder, a program's layout and labels
 xspe_eval_test(sm86_asm ${XSPE_CORE} ${XSPE_SM86} ${sm86_t}/asm.lisp)
+# the fields of gen/enc.lisp against NAK's SM70 encoder, field places only (XSPE_REGEN, with a checkout of the
+# scarletnx/mesa fork at [NAK]'s commit in XSPE_MESA_DIR, which sm53_witness reads too)
+set(XSPE_MESA_DIR "" CACHE PATH "a Mesa checkout, for sm53_witness and sm86_enc_nak (docs/refs.md [MESAGM107], [NAK])")
+if(XSPE_REGEN AND XSPE_MESA_DIR)
+    add_test(NAME sm86_enc_nak
+        COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DSRC=${sm86_t}/nak.c
+            -DENC=${PROJECT_SOURCE_DIR}/src/isa/sm86/gen/enc.lisp -DMESA=${XSPE_MESA_DIR}
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/sm86-enc-nak -P ${sm86_t}/nak.cmake)
+    set_tests_properties(sm86_enc_nak PROPERTIES PASS_REGULAR_EXPRESSION "PASS")
+endif()

@@ -12,9 +12,7 @@
    This checks the field positions, not the semantics. (Mesa's emitCond5 writes 4 bits through emitCond4, envytools
    masks 5: both put the test at 0.) Usage: witness ENC.lisp MESA.cpp ENVY.c (the test's cmake script passes the
    files of the checkouts that XSPE_MESA_DIR and XSPE_ENVYTOOLS_DIR name). */
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
+#include "../witness.h"
 
 struct claim {
     const char* enc;   /* the encoding in enc.lisp */
@@ -105,65 +103,6 @@ static const struct claim claims[] = {
     {"icmp-r", "signed", 48, 1, "emitICMP", {"emitField(0x30,1,isSignedType"}, "icmp", "T(5c30_0)", 0},
 };
 
-static char* slurp(const char* path) {
-    FILE* f = fopen(path, "rb");
-    char* s;
-    long n;
-    if (!f) {
-        fprintf(stderr, "witness: cannot read %s\n", path);
-        exit(2);
-    }
-    fseek(f, 0, SEEK_END);
-    n = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    s = malloc((size_t)n + 1);
-    if (!s || fread(s, 1, (size_t)n, f) != (size_t)n) exit(2);
-    s[n] = 0;
-    fclose(f);
-    return s;
-}
-
-/* S without spaces and tabs, in a new string */
-static char* squeeze(const char* s, size_t n) {
-    char* o = malloc(n + 1);
-    size_t k = 0, i;
-    for (i = 0; i < n; i++)
-        if (s[i] != ' ' && s[i] != '\t') o[k++] = s[i];
-    o[k] = 0;
-    return o;
-}
-
-/* the bit and width of FIELD in ENC's pattern in enc.lisp; 0 when found */
-static int enc_field(const char* lisp, const char* enc, const char* field, int* lo, int* width) {
-    char key[64];
-    const char *p, *q;
-    int bit = 64;
-    snprintf(key, sizeof key, "(defsm53enc %s \"", enc);
-    p = strstr(lisp, key);
-    if (!p) return 1;
-    p += strlen(key);
-    for (q = p; *q && *q != '"'; q++) {
-        if (*q == ' ') continue;
-        if (*q == '0' || *q == '1' || *q == '.') {
-            bit--;
-            continue;
-        }
-        {
-            const char* colon = strchr(q, ':');
-            int n = atoi(colon + 1);
-            bit -= n;
-            if ((size_t)(colon - q) == strlen(field) && !strncmp(q, field, strlen(field))) {
-                *lo = bit;
-                *width = n;
-                return 0;
-            }
-            q = colon + 1;
-            while (q[1] >= '0' && q[1] <= '9') q++;
-        }
-    }
-    return 1;
-}
-
 /* Mesa's body of CodeEmitterGM107::FN(), squeezed */
 static char* mesa_body(const char* mesa, const char* fn) {
     char key[96];
@@ -211,7 +150,7 @@ int main(int argc, char** argv) {
     for (i = 0; i < sizeof claims / sizeof claims[0]; i++) {
         const struct claim* c = &claims[i];
         int lo = -1, width = -1, ok_enc, ok_mesa = 1, ok_envy, k;
-        ok_enc = !enc_field(lisp, c->enc, c->field, &lo, &width) && lo == c->lo && width == c->width;
+        ok_enc = !enc_field(lisp, "defsm53enc", 64, c->enc, c->field, &lo, &width) && lo == c->lo && width == c->width;
         if (c->mesa_fn) {
             char* body = mesa_body(mesa, c->mesa_fn);
             ok_mesa = body != NULL;

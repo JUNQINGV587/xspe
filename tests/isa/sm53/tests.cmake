@@ -16,7 +16,7 @@ xspe_lower_run(lower_sm53flow sm53flow ${XSPE_CORE} ${XSPE_SM53} ${sm53_t}/flow.
 xspe_eval_test(sm53_asm ${XSPE_CORE} ${XSPE_SM53} ${sm53_t}/asm.lisp)
 # the fields the Sail does not read (tools/sailscaf/sm53.names) against Mesa's GM107 emitter and envytools'
 # disassembler, field positions only (XSPE_REGEN, with checkouts of both: the maintainer's choice, step 9's Q11 (a))
-set(XSPE_MESA_DIR "" CACHE PATH "a Mesa checkout, for sm53_witness (docs/refs.md [MESAGM107])")
+set(XSPE_MESA_DIR "" CACHE PATH "a Mesa checkout, for sm53_witness and sm86_enc_nak (docs/refs.md [MESAGM107], [NAK])")
 set(XSPE_ENVYTOOLS_DIR "" CACHE PATH "an envytools checkout, for sm53_witness (docs/refs.md [ENVYGM107])")
 if(XSPE_REGEN AND XSPE_MESA_DIR AND XSPE_ENVYTOOLS_DIR)
     add_test(NAME sm53_witness
