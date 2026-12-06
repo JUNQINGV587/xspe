@@ -5,7 +5,8 @@
 ;; instruction a direct call of its interpreter entry); the run is also
 ;; checked block by block (lockstep). The programs: a loop, a call through
 ;; brsl and bi, stores and loads, a branch on a halfword, halts and an
-;; invalid word, DMA with a channel stall and its resume, a store into the
+;; invalid word, halts whose test fails then one that holds, a stop with
+;; dependencies, DMA with a channel stall and its resume, a store into the
 ;; program's own next block, a cached block rewritten with the check off by a
 ;; store and by a DMA get, a block rewritten under it (the block that
 ;; stores leaves), an atomic update (its putllc's call run once, the block
@@ -51,6 +52,10 @@
   table (:quad #x0123456789ABCDEFFEDCBA9876543210))
 
 (defprogram *halt* 0 (il 1 5) (heqi 1 5) (stop 1))
+;; halts whose test fails, then one that holds; a stop with dependencies, its code 3FFFh: each the status (and the
+;; code) the interpreter leaves, the block that has it ending there
+(defprogram *halts* 0 (il 1 5) (il 2 3) (hgt 2 1) (hlgt 2 1) (heq 1 2) (hgti 2 3) (hlgti 1 4) (stop 2))
+(defprogram *stopd* 0 (il 1 1) (stopd 0 0 0) (stop 5))
 (defprogram *invalid* 0 (il 1 7) (:word #x00800000) (stop 4))
 
 ;; a get of 32 bytes, then a read of the inbound mailbox, which stalls
@@ -240,6 +245,9 @@
   (host-write-string "  then on:") (compare 0 (isa.spu:spu-run (aref *ref* 0) 10000)
                                            (spu-rec-run (aref *rec* 0) 0 10000))
   (host-write-string "halt:") (fresh 0) (program 0 *halt*) (run-both 0 0 100)
+  (host-write-string "halts not taken, then one:") (fresh 0) (program 0 *halts*) (run-both 0 0 100)
+  (host-write-string "stopd:") (fresh 0) (program 0 *stopd*) (run-both 0 0 100)
+  (host-write-string "  its code ") (host-write-hex (isa.spu:spu-stop-code (aref *rec* 0)) 4) (host-newline)
   (host-write-string "invalid word:") (fresh 0) (program 0 *invalid*) (run-both 0 0 100)
   (host-write-string "dma, stalls:") (fresh 0) (program 0 *dma*) (run-both 0 0 1000)
   (isa.spu::spu-write-in-mbox (aref *ref* 0) #xCAFE)

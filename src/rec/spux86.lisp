@@ -55,8 +55,8 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun spu-machine-call-p (insn)
-    "does INSN call into the machine (a channel, a stop, a halt: an effect
-     of a defined function other than a memory write)? Read from its
+    "does INSN call into the machine (a channel: an effect of a defined
+     function other than a memory write)? Read from its
      semantics, with the SPU's state readers pure (isel's GUEST-READERS).
      What such a call does may reach past the SPU's state (the MFC's DMA
      into main memory)"
