@@ -5422,8 +5422,13 @@ static void emit_init(sbuf *b, L v, lt *t, L form)
 			else
 				emit_init(b, VEC_P(v)[i], t->elem, form);
 		}
-		if (!n)
-			sb_add(b, "0");
+		if (!n) {
+			/* A wide array element is itself an aggregate in C. */
+			if (is_wide_t(t->elem))
+				emit_init(b, mk_int(iv_from_i64(0)), t->elem, form);
+			else
+				sb_add(b, "0");
+		}
 		sb_add(b, "}");
 		break;
 	}
