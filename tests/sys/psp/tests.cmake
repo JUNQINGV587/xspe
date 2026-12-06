@@ -43,7 +43,7 @@ set(psp_auto_xfail
     vfpu/prefix_lanes               # a VFPU word refused as reserved
     vfpu/prefix_sat                 # a saturating D prefix on a NaN of sign 1
     vfpu/prefix_unpack              # VUC2I.S under a source prefix
-    vfpu/specials                   # VCMP of denormals
+    vfpu/specials                   # VBFY1 of NaN operands
     vfpu/undefined                  # a VFPU word refused as reserved
     vfpu/vavg                       # VAVG of negative zeros
     vfpu/vbranch_hazard             # BVF right after MTVC

@@ -400,16 +400,18 @@
 ;;; ---- compares, minimum and maximum, the condition codes ------------------------------
 
 ;; VCMP: CC bit i the condition of lane i, bit 4 any of them, bit 5 all; the bits of the lanes past
-;; the vector kept [PPSSPP] Int_Vcmp; conditions FL EQ LT LE TR NE GE GT EZ EN EI ES NZ NN NI NS
-(defun vfpu-cond (c s v)
-  (declare (type (unsigned-byte 8) c) (type (unsigned-byte 32) s v))
-  (case c
-    (0 0) (1 (feq :f32 s v)) (2 (flt :f32 s v)) (3 (fle :f32 s v))
-    (4 1) (5 (- 1 (feq :f32 s v))) (6 (fle :f32 v s)) (7 (flt :f32 v s))
-    (8 (if (fzero-p :f32 s) 1 0)) (9 (if (fnan-p :f32 s) 1 0)) (10 (if (finf-p :f32 s) 1 0))
-    (11 (if (or (fnan-p :f32 s) (finf-p :f32 s)) 1 0))
-    (12 (if (fzero-p :f32 s) 0 1)) (13 (if (fnan-p :f32 s) 0 1)) (14 (if (finf-p :f32 s) 0 1))
-    (t (if (or (fnan-p :f32 s) (finf-p :f32 s)) 0 1))))
+;; the vector kept [PPSSPP] Int_Vcmp; conditions FL EQ LT LE TR NE GE GT EZ EN EI ES NZ NN NI NS, a
+;; denormal operand read as a zero of its sign ([PSPAUTOTESTS] cpu/vfpu/specials: EZ of a denormal)
+(defun vfpu-cond (c s0 v0)
+  (declare (type (unsigned-byte 8) c) (type (unsigned-byte 32) s0 v0))
+  (let ((s (fdaz :f32 s0)) (v (fdaz :f32 v0)))
+    (case c
+      (0 0) (1 (feq :f32 s v)) (2 (flt :f32 s v)) (3 (fle :f32 s v))
+      (4 1) (5 (- 1 (feq :f32 s v))) (6 (fle :f32 v s)) (7 (flt :f32 v s))
+      (8 (if (fzero-p :f32 s) 1 0)) (9 (if (fnan-p :f32 s) 1 0)) (10 (if (finf-p :f32 s) 1 0))
+      (11 (if (or (fnan-p :f32 s) (finf-p :f32 s)) 1 0))
+      (12 (if (fzero-p :f32 s) 0 1)) (13 (if (fnan-p :f32 s) 0 1)) (14 (if (finf-p :f32 s) 0 1))
+      (t (if (or (fnan-p :f32 s) (finf-p :f32 s)) 0 1)))))
 (defvfpu vcmp (:s :p :t :q) (vcc vs vt) "Vector Compare"
   (let ((sp (vfc 0)) (tp (vfc 1)) (cc 0) (any 0) (all 1))
     (dotimes (i %n)

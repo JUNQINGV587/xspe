@@ -82,6 +82,9 @@
     ;; ---- compares and branches
     (vf-run cpu 'vcmp.q :vcc 2 :vs 0 :vt 8)                     ; LT: (1,2,3,4) < (-3, 3.5, 5, 5)
     (vf-want "vcmp.q LT: lanes 1 2 3, any, not all" (aref (mips-vfc cpu) 3) #x1E)
+    (sets 127 1) (sets 126 #x80000000)
+    (vf-run cpu 'vcmp.s :vcc 1 :vs 127 :vt 126)                 ; EQ: a denormal and -0
+    (vf-want "vcmp.s EQ of a denormal and -0: true" (logand (aref (mips-vfc cpu) 3) 1) 1)
     (vf-run cpu 'bvt :vbcond 1 :offset 4)
     (vf-want "bvt on CC bit 1: taken" (mips-nnpc cpu) (+ #x08800004 16))
     ;; ---- min and max: a tie (+0, -0) gives vt's

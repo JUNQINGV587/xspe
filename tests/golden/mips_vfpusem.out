@@ -24,6 +24,7 @@ viim.s -3                                            C0400000
 vfim.s half 1.0                                      3F800000
 vfim.s half NaN: significand unshifted               7F800001
 vcmp.q LT: lanes 1 2 3, any, not all                 0000001E
+vcmp.s EQ of a denormal and -0: true                 00000001
 bvt on CC bit 1: taken                               08800014
 vmin.s +0, -0: vt's                                  80000000
 vmax.s -0, +0: vt's                                  00000000
