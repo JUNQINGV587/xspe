@@ -440,8 +440,6 @@
 
 ;; CellSpursTaskAttribute2 (256 bytes): the revision, the context's size and address, the LS
 ;; pattern (16 bytes) and the name; RPCS3 sets those fields and leaves the rest as it was.
-;; TODO: cellSpursCreateTask2 and cellSpursTaskGetContextSaveAreaSize: RPCS3 has no body for
-;; them and no public header gives their prototypes (PSL1GHT names only their NIDs)
 (defhle "cellSpurs" "_cellSpursTaskAttribute2Initialize" ((attr u32) (revision u32))
   (cond ((= attr 0) cell_spurs_task_error_null_pointer)
         ((/= (logand attr 15) 0) cell_spurs_task_error_align)
@@ -451,6 +449,18 @@
            (guest-fill (+ attr 16) 16 0)
            (mem-write 32 (+ attr 32) 0)
            cell_ok)))
+
+;; context save area size for LS-PATTERN (128-bit mask of 2 KiB LS blocks; 0x400 header + 0x800/block,
+;; max 122 user blocks -> 0x3D400, matching cellSpursCreateTask's context-size encoding)
+(defhle "cellSpurs" "cellSpursTaskGetContextSaveAreaSize" ((size u32) (ls-pattern u32))
+  (cond ((or (= size 0) (= ls-pattern 0)) cell_spurs_task_error_null_pointer)
+        ((or (/= (logand size 3) 0) (/= (logand ls-pattern 15) 0)) cell_spurs_task_error_align)
+        (t (let* ((hi (logand (mem-read 64 ls-pattern) #x03FFFFFFFFFFFFFF))
+                  (lo (mem-read 64 (+ ls-pattern 8)))
+                  (blocks (+ (logcount hi) (logcount lo))))
+             (declare (type u64 hi lo) (type u32 blocks))
+             (mem-write 32 size (+ #x400 (* 2048 blocks)))
+             cell_ok))))
 
 ;; a barrier for TOTAL tasks (1 to 128) of TASKSET. CellSpursBarrier (128 bytes): 0 at 0x00,
 ;; the tasks still to notify at 0x04, its taskset at 0x34
@@ -492,8 +502,8 @@
 
 ;;; ---- tasks -------------------------------------------------------------------------------------
 
-(defhle "cellSpurs" "cellSpursCreateTask"
-    ((taskset u32) (task-id u32) (elf u32) (context u32) (size u32) (ls-pattern u32) (argument u32))
+(defun spurs-task-create (taskset task-id elf context size ls-pattern argument)
+  (declare (type u32 taskset task-id elf context size ls-pattern argument))
   (let ((ts (spurs-ts-find taskset)))
     (cond ((or (= taskset 0) (= elf 0)) cell_spurs_task_error_null_pointer)
           ((or (/= (logand taskset 127) 0) (/= (logand elf 15) 0)) cell_spurs_task_error_align)
@@ -527,6 +537,22 @@
                   (unless (= task-id 0) (mem-write 32 task-id id))
                   (spurs-task-launch tk)
                   cell_ok))))))))
+
+(defhle "cellSpurs" "cellSpursCreateTask"
+    ((taskset u32) (task-id u32) (elf u32) (context u32) (size u32) (ls-pattern u32) (argument u32))
+  (spurs-task-create taskset task-id elf context size ls-pattern argument))
+
+(defhle "cellSpurs" "cellSpursCreateTask2"
+    ((taskset u32) (task-id u32) (elf u32) (argument u32) (attr u32))
+  (if (= attr 0)
+      (spurs-task-create taskset task-id elf 0 0 0 argument)
+      (if (/= (logand attr 15) 0)
+          cell_spurs_task_error_align
+          (spurs-task-create taskset task-id elf
+                             (wrap 32 (mem-read 64 (+ attr 8)))
+                             (mem-read 32 (+ attr 4))
+                             (+ attr 16)
+                             argument))))
 
 (declaim (type (unsigned-byte 32) *spurs-elf-low*))
 (defparameter *spurs-elf-low* 0)

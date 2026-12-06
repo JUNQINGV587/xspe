@@ -96,4 +96,13 @@ ok a barrier of 129 tasks
 ok barrier: 0, 4 to notify, its taskset, the rest 0
 ok task attribute 2 not aligned
 ok task attribute 2: revision, no context, LS pattern 0, no name; the reserved bytes as they were
+ok context save area size: null size
+ok context save area size: null pattern
+ok context save area size: misaligned size
+ok context save area size: misaligned pattern
+ok context save area size: all 128 bits set masks top 6 reserved blocks (122 blocks)
+ok context save area size: 2 blocks
+ok create task 2: misaligned attr
+ok create task 2: with attribute
+ok create task 2: null attr defaults
 [exit 0]
