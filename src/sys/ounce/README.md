@@ -40,8 +40,9 @@ There is no `lle` mode: xspe has no description of the T239 and no boot
 chain to run on it.
 
 **The guests and the CPU model are the Switch's for now:** `a64`, `sm53`,
-`mme` and `maxwell`, and `a57` as the CPU's name in a window's title (the
-mle and hle builds load the `el0` model, as `nx`'s do). The Switch 2 has a
+`mme` and `maxwell` (the mle and hle builds load the `el0` model, as
+`nx`'s do). A window's title names the CPU `a78c`, a name only
+(`XSPE_MACHINE_CPU`: `ounce-a78c-hle`). The Switch 2 has a
 Cortex-A78C and an Ampere GPU (GA10F) with SM86 shaders and Turing's macro
 unit ([SCARLETNX]). Each of those descriptions comes in a later step and
 replaces the Switch's in `machine.cmake`. Until then the GPU's methods and

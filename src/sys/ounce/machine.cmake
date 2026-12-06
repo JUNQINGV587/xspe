@@ -20,9 +20,11 @@ set(XSPE_HORIZON_PARAMS ${CMAKE_CURRENT_LIST_DIR}/params.lisp)
 # functions on those. hle stays the default. No lle: xspe has no description
 # of the T239 and no boot chain to run on it.
 set(XSPE_MACHINE_MODES hle mle)
-# the main CPU's model, which a window's title names after the machine
-# (cmake/switch.cmake): the Switch's for now (above)
-set(XSPE_MACHINE_CPU a57)
+# the main CPU's name, which a window's title names after the machine
+# (cmake/switch.cmake): a78c, the Switch 2's Cortex-A78C (Maty's answer of
+# 2026-12-06 to PR #328). It is a name only: the mle and hle builds load
+# the el0 model, as nx's do, until the A78C's EL0 model comes (above)
+set(XSPE_MACHINE_CPU a78c)
 # the kernel, IPC, the services and the file system (src/sys/horizon/kernel)
 # in mle and hle; the nn hooks (src/sys/horizon/nn) on them in hle
 set(XSPE_MACHINE_AREAS sys/horizon/kernel sys/horizon/nn)
