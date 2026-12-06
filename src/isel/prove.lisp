@@ -879,6 +879,13 @@
               (if (eq op 'finf-p)
                   (aig-and (bv-fnonfinite v w) (logxor 1 (bv-fnan v w)))
                   (aig-and (bv-fnan v w) (logxor 1 (bv-bit v q))))))
+           ;; a denormal: the exponent all zeros, a fraction
+           ((and (eq op 'fsubnormal-p) (member (first args) '(:f32 :f64)))
+            (let* ((w (float-width (first args))) (v (blast (second args) env w)) (f (if (= w 64) 52 23))
+                   (zero-exponent 1) (fraction 0))
+              (loop for i from f below (1- w) do (setq zero-exponent (aig-and zero-exponent (logxor 1 (bv-bit v i)))))
+              (dotimes (i f) (setq fraction (aig-or fraction (bv-bit v i))))
+              (aig-and zero-exponent fraction)))
            ((eq op 'progn) (let ((r 1)) (dolist (f args r) (setq r (blast-bool f env)))))
            ((and (symbolp op) (macro-function op)) (blast-bool (macroexpand-1 x) env))
            (t (unprovable "a test the prover does not know" op)))))))
