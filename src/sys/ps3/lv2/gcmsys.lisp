@@ -97,7 +97,7 @@
                *gcm-queue-handler* *gcm-graphics-handler* *gcm-flip-mode* *gcm-vblank-count*
                *gcm-vblank-handlers* *gcm-reserved* *gcm-command-size* *gcm-segment-size* *gcm-handler-arg*)
          (type (unsigned-byte 64) *gcm-last-flip-time* *gcm-last-vblank-time*)
-         (type (unsigned-byte 8) *gcm-trace*)
+         (type (unsigned-byte 8) *gcm-trace* *gcm-imm-flip-pending* *gcm-imm-flip-id*)
          (type (simple-array (unsigned-byte 16) (4096)) *gcm-ea-io*))
 (defparameter *gcm-rsx* (make-rsx))
 (defparameter *gcm-io-address* 0)
@@ -127,6 +127,8 @@
 (defparameter *gcm-last-flip-time* 0)
 (defparameter *gcm-last-vblank-time* 0)  ; the clock at the last vblank (cellGcmGetLastSecondVTime)
 (defparameter *gcm-trace* 0)
+(defparameter *gcm-imm-flip-pending* 0)  ; 1: a cellGcmSetFlipImmediate waits for the next vblank (VSYNC)
+(defparameter *gcm-imm-flip-id* 0)       ; display buffer ID of that pending immediate flip
 
 ;; cellGcmInitSystemMode's mode, which a game sets before cellGcmInit and
 ;; which a new cellGcmInit keeps. RPCS3's Modules/cellGcmSys.cpp keeps it
@@ -148,7 +150,7 @@
         *gcm-queue-handler* 0 *gcm-graphics-handler* 0 *gcm-flip-mode* cell_gcm_display_vsync
         *gcm-vblank-count* 0 *gcm-vblank-handlers* 0 *gcm-handler-arg* 0 *gcm-reserved* 0
         *gcm-command-size* #x400 *gcm-segment-size* #x100 *gcm-last-flip-time* 0
-        *gcm-last-vblank-time* 0)
+        *gcm-last-vblank-time* 0 *gcm-imm-flip-pending* 0 *gcm-imm-flip-id* 0)
   (setf (rsx-flip-sync *gcm-rsx*) 1)    ; the VSYNC mode's
   (dotimes (i 4096) (setf (aref *gcm-ea-io* i) #xFFFF)))
 
@@ -234,6 +236,10 @@
         *gcm-last-vblank-time* at)
   (unless (= *gcm-vblank-handler* 0)
     (setq *gcm-vblank-handlers* (wrap 32 (+ *gcm-vblank-handlers* 1))))
+  (when (= *gcm-imm-flip-pending* 1)
+    (setq *gcm-imm-flip-pending* 0)
+    (rsx-flip *gcm-rsx* *gcm-imm-flip-id*)
+    (setq *gcm-last-flip-time* at))
   (when (and (= (rsx-vblank *gcm-rsx*) 1) (/= *gcm-control* 0))
     (let ((flips (rsx-flips *gcm-rsx*)))
       (gcm-service)
@@ -243,8 +249,8 @@
   nil)
 
 (defun gcm-flip-waits-p ()
-  "does the FIFO wait at a flip for the next vblank?"
-  (= (rsx-flip-wait *gcm-rsx*) 1))
+  "does a VSYNC flip (FIFO or immediate) wait for the next vblank?"
+  (or (= (rsx-flip-wait *gcm-rsx*) 1) (= *gcm-imm-flip-pending* 1)))
 
 (defun gcm-next-handler ()
   "The next handler call the RSX owes the PPU -> the OPD of the handler (0
@@ -684,9 +690,13 @@
       (hle-retry cpu *gcm-control*)))
 
 (defhle "cellGcmSys" "cellGcmSetFlipImmediate" ((id u8))
-  ;; the flip, without the FIFO: display buffer ID now, the flip handler owed
+  ;; the flip, without the FIFO: at once in HSYNC, or held until the next
+  ;; vblank in VSYNC mode (RPCS3's RSXDisplayEngine.cpp [RPCS3], facts only)
   (gcm-trace "flip immediate" id)
   (cond ((> id 7) cell_gcm_error_failure)
+        ((= *gcm-flip-mode* cell_gcm_display_vsync)
+         (setq *gcm-imm-flip-pending* 1 *gcm-imm-flip-id* id)
+         cell_ok)
         (t (rsx-flip *gcm-rsx* id)
            (setq *gcm-last-flip-time* (clock-now))
            cell_ok)))

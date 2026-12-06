@@ -60,11 +60,13 @@ ok tile info bad enum
 ok tiled pitches
 ok flip immediate
 ok flip immediate, bad id
+ok flip immediate VSYNC: waits
+ok flip immediate VSYNC: shown at vblank
 ok a handler call runs
 ok the next call waits for it
 ok the game creates a thread
 ok the next call runs beside it
-gcm: 15338 commands, 6 flips
+gcm: 15338 commands, 7 flips
 ok system mode 512 MiB
 ok init again
 ok max io at 512 MiB

@@ -177,6 +177,20 @@
        (list cell_ok 4 1 #x12340))
 (check "flip immediate, bad id" (list (gcm "cellGcmSetFlipImmediate" 8) (rsx-flips *gcm-rsx*))
        (list cell_gcm_error_failure 4))
+;;; in VSYNC mode cellGcmSetFlipImmediate waits for the next vblank
+(gcm "cellGcmSetFlipMode" cell_gcm_display_vsync)
+(gcm "cellGcmResetFlipStatus")
+(check "flip immediate VSYNC: waits"
+       (list (gcm "cellGcmSetFlipImmediate" 0) (rsx-flips *gcm-rsx*)
+             (gcm "cellGcmGetFlipStatus") (gcm-flip-waits-p))
+       (list cell_ok 4 cell_gcm_display_flip_status_waiting t))
+(gcm-vblank 123456)
+(check "flip immediate VSYNC: shown at vblank"
+       (list (rsx-flips *gcm-rsx*) (rsx-flip-buffer *gcm-rsx*)
+             (gcm "cellGcmGetFlipStatus") (gcm "cellGcmGetLastFlipTime")
+             (gcm-next-handler) (gcm-flip-waits-p))
+       (list 5 0 cell_gcm_display_flip_status_done 123456 #x12340 nil))
+(gcm "cellGcmSetFlipMode" cell_gcm_display_hsync)
 
 ;;; a handler's call ends with its thread. The game creates a thread right after: it takes
 ;;; the slot the handler left (the lowest free one). The next owed call starts all the same,
