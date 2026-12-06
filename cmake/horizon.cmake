@@ -3,7 +3,8 @@
 #   src/sys/horizon/gen/svc.lisp          the SVC table (tools/svcgen) from src/nx/hle/svc/hos.svc
 #   src/sys/horizon/ipc/gen/ifaces.lisp   the IPC interfaces (tools/swipcgen) from its .swipc files and the
 #                                         copies xspe keeps (src/sys/horizon/service)
-#   src/sys/horizon/nn/gen/hooks.lisp     the nn hooks' declarations (tools/hookgen) from src/nx/nn/hooks.hook
+#   src/sys/horizon/nn/gen/hooks.lisp     the nn hooks' declarations (tools/hookgen) from src/nx/nn/hooks.hook,
+#                                         pl.hook and audio.hook
 # A build reads the committed files and needs no ScarletNX tree. They are made again only on request: with
 # -DXSPE_REGEN=ON and -DXSPE_SCARLETNX_DIR=<a ScarletNX checkout>, the targets horizon_svc_gen, horizon_ipc_gen and
 # horizon_hook_gen rewrite them and the tests horizon_svc_regen, horizon_ipc_regen and horizon_hook_regen check them
@@ -25,7 +26,8 @@ if(XSPE_REGEN AND XSPE_SCARLETNX_DIR)
     # (src/sys/horizon/service: the .swipc files that ScarletNX removed when it answered them natively, each as
     # its last commit before the removal had it: fs.swipc, time.swipc, pl.swipc; and copies of the files of the
     # services that xspe ports, at the commit docs/refs.md [SCARLETNX] names: acc.swipc, vi.swipc (am.swipc
-    # names its IHOSBinderDriver), am.swipc, hid.swipc)
+    # names its IHOSBinderDriver), am.swipc, hid.swipc, nvdrv.swipc; the Switch 2's native_video.swipc, whose
+    # types gsv.swipc's commands take, and gsv.swipc)
     if(NOT TARGET swipcgen)
         add_subdirectory(${PROJECT_SOURCE_DIR}/tools/swipcgen)
     endif()
@@ -34,13 +36,16 @@ if(XSPE_REGEN AND XSPE_SCARLETNX_DIR)
         --root ${PROJECT_SOURCE_DIR}/src sys/horizon/service/fs.swipc sys/horizon/service/time.swipc
         sys/horizon/service/pl.swipc sys/horizon/service/acc.swipc
         sys/horizon/service/vi.swipc sys/horizon/service/am.swipc sys/horizon/service/hid.swipc
-        sys/horizon/service/nvdrv.swipc CACHE INTERNAL "")
-    # the nn hooks (tools/hookgen) from ScarletNX's hooks.hook
+        sys/horizon/service/nvdrv.swipc sys/horizon/service/native_video.swipc sys/horizon/service/gsv.swipc
+        CACHE INTERNAL "")
+    # the nn hooks (tools/hookgen) from ScarletNX's hooks.hook, pl.hook (nn::pl) and audio.hook (nn::audio's outs,
+    # ins and device)
     add_subdirectory(${PROJECT_SOURCE_DIR}/tools/hookgen)
-    set(XSPE_HOOKGEN_ARGS --root ${XSPE_SCARLETNX_DIR}/src nx/nn/hooks.hook CACHE INTERNAL "")
+    set(XSPE_HOOKGEN_ARGS --root ${XSPE_SCARLETNX_DIR}/src nx/nn/hooks.hook nx/nn/pl.hook nx/nn/audio.hook
+        CACHE INTERNAL "")
     add_custom_target(horizon_hook_gen
         COMMAND hookgen -o ${PROJECT_SOURCE_DIR}/src/sys/horizon/nn/gen/hooks.lisp ${XSPE_HOOKGEN_ARGS}
-        COMMENT "hookgen: src/sys/horizon/nn/gen/hooks.lisp from ScarletNX's hooks.hook"
+        COMMENT "hookgen: src/sys/horizon/nn/gen/hooks.lisp from ScarletNX's hooks.hook, pl.hook and audio.hook"
         VERBATIM)
     add_custom_target(horizon_ipc_gen
         COMMAND swipcgen -o ${PROJECT_SOURCE_DIR}/src/sys/horizon/ipc/gen/ifaces.lisp ${XSPE_SWIPCGEN_ARGS}

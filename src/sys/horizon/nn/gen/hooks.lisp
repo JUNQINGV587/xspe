@@ -3,7 +3,7 @@
 ;;;; Copyright 2026 the ScarletNX contributors
 ;;;;
 ;;;; From ScarletNX's .hook files ([SCARLETNX]):
-;;;;   nx/nn/hooks.hook
+;;;;   nx/nn/hooks.hook nx/nn/pl.hook nx/nn/audio.hook
 ;;;; Made again with the target horizon_hook_gen (XSPE_SCARLETNX_DIR); the test
 ;;;; horizon_hook_regen (XSPE_REGEN) checks this file against a fresh run.
 ;;;; src/sys/horizon/nn/hook.lisp reads the forms.
@@ -25,11 +25,18 @@
 (defhook-family codec)
 (defhook-family audio-stream)
 (defhook-family string)
+(defhook-family nn-pl)
+(defhook-family nn-audio-out)
+(defhook-family nn-audio-device)
+(defhook-family nn-audio-in)
+(defhook-family nn-audio-applet)
 
 (defhook-struct "nn::os::LightEventType" nn-os-light-event-type 0 :key :sdk :lo #x060500 :hi #x0C0302 :size #xC
   :fields ((waiter :u32 #x0) (auto-clear :bool #x4) (initialized :bool #x5)))
 (defhook-struct "nn::os::LightEventType" nn-os-light-event-type 1 :key :sdk :lo #x0D0300 :hi #xFFFFFFFF :size #x8
   :fields ((auto-clear :bool #x0) (initialized :bool #x1) (waiter :u32 #x4)))
+(defhook-struct "nn::audio::AudioOut" nn-audio-audio-out 0 :key :any :lo #x000000 :hi #xFFFFFFFF :size #x110
+  :fields ((sample-rate :u32 #x0) (channel-count :u32 #x4) (sample-format :u32 #x8) (state :u32 #xC) (name :u8 #x10)))
 
 (defhook-decl "_ZN2nn2gs3sdk17ReadUserImageNv12EPvmmS2_mmRKNS_3gsv22CpuUserImageDescriptorEPKvtttt"
   :family gs :handler gs-read-user-image-nv12 :ret :u32
@@ -231,10 +238,86 @@
   :family os-sync :handler os-cv-init :ret :void
   :args ((cv :addr))
   :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 306)
+(defhook-decl "_ZN2nn2pl13GetSharedFontEPiPNS0_14SharedFontDataEiNS_8settings12LanguageCodeE"
+  :family nn-pl :handler nnpl-get-shared-font :ret :bool
+  :args ((count :addr) (data :addr) (max :i32) (language :u64))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 20)
+(defhook-decl "_ZN2nn2pl17GetSharedFontSizeENS0_14SharedFontTypeE"
+  :family nn-pl :handler nnpl-get-shared-font-size :ret :usize
+  :args ((type :i32))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 1 :line 15)
+(defhook-decl "_ZN2nn2pl18GetBuiltInFontDataEPNS0_20BuiltInFontDataOunceENS0_20BuiltInFontTypeOunceEb"
+  :family nn-pl :handler nnpl-get-built-in-font-data :ret :bool
+  :args ((font :addr) (type :u8) (flag :bool))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 24)
+(defhook-decl "_ZN2nn2pl20GetSharedFontAddressENS0_14SharedFontTypeE"
+  :family nn-pl :handler nnpl-get-shared-font-address :ret :addr
+  :args ((type :i32))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 1 :line 16)
+(defhook-decl "_ZN2nn2pl21GetBuiltInFontDataSetEPiPNS0_20BuiltInFontDataOunceEPKNS0_20BuiltInFontTypeOunceEiNS_8settings12LanguageCodeEb"
+  :family nn-pl :handler nnpl-get-built-in-font-data-set :ret :bool
+  :args ((count :addr) (fonts :addr) (types :addr) (n :i32) (language :u64) (flag :bool))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 25)
+(defhook-decl "_ZN2nn2pl21RequestSharedFontLoadENS0_14SharedFontTypeE"
+  :family nn-pl :handler nnpl-request-shared-font-load :ret :void
+  :args ((type :i32))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 1 :line 13)
+(defhook-decl "_ZN2nn2pl22GetSharedFontLoadStateENS0_14SharedFontTypeE"
+  :family nn-pl :handler nnpl-get-shared-font-load-state :ret :i32
+  :args ((type :i32))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 1 :line 14)
+(defhook-decl "_ZN2nn2pl30GetSharedFontInOrderOfPriorityEPiPNS0_14SharedFontTypeEPPKvPmiNS_8settings12LanguageCodeE"
+  :family nn-pl :handler nnpl-get-shared-font-in-order-of-priority :ret :bool
+  :args ((count :addr) (types :addr) (addresses :addr) (sizes :addr) (max :i32) (language :u64))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 18)
+(defhook-decl "_ZN2nn2pl39GetSharedFontInOrderOfPriorityForSystemEPiPNS0_23SharedFontTypeForSystemEPPKvPmiNS_8settings12LanguageCodeE"
+  :family nn-pl :handler nnpl-get-shared-font-in-order-of-priority-for-system :ret :bool
+  :args ((count :addr) (types :addr) (addresses :addr) (sizes :addr) (max :i32) (language :u64))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 19)
 (defhook-decl "_ZN2nn4diag6detail10VAbortImplEPKcS3_S3_iPKNS_6ResultEPKNS_2os17UserExceptionInfoES3_RSt9__va_list"
   :family diag :handler diag-abort :ret :void
   :args ((condition :addr) (function :addr) (file :addr) (line :i32) (result :addr) (exception :addr) (format :addr) (args :addr))
   :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 347)
+(defhook-decl "_ZN2nn5audio11GetDspUsageEv"
+  :family nn-audio-applet :handler nnaudio-get-dsp-usage :ret :u32
+  :args ()
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 125)
+(defhook-decl "_ZN2nn5audio11OpenAudioInEPNS0_7AudioInEPKcRKNS0_16AudioInParameterE"
+  :family nn-audio-in :handler nnaudio-open-in :ret :u32
+  :args ((in :addr) (name :addr) (params :addr))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 74)
+(defhook-decl "_ZN2nn5audio11OpenAudioInEPNS0_7AudioInEPNS_2os11SystemEventEPKcRKNS0_16AudioInParameterE"
+  :family nn-audio-in :handler nnaudio-open-in-event :ret :u32
+  :args ((in :addr) (event :addr) (name :addr) (params :addr))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 75)
+(defhook-decl "_ZN2nn5audio12ListAudioInsEPNS0_11AudioInInfoEi"
+  :family nn-audio-in :handler nnaudio-list-ins :ret :i32
+  :args ((infos :addr) (count :i32))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 73)
+(defhook-decl "_ZN2nn5audio12OpenAudioOutEPNS0_8AudioOutEPKcRKNS0_17AudioOutParameterE"
+  :family nn-audio-out :handler nnaudio-open-out :ret :u32
+  :args ((out :addr) (name :addr) (params :addr))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts ((nn-audio-audio-out 0)) :pure 0 :check nil :pattern 0 :a32 0 :line 18)
+(defhook-decl "_ZN2nn5audio12OpenAudioOutEPNS0_8AudioOutEPNS_2os11SystemEventEPKcRKNS0_17AudioOutParameterE"
+  :family nn-audio-out :handler nnaudio-open-out-event :ret :u32
+  :args ((out :addr) (event :addr) (name :addr) (params :addr))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts ((nn-audio-audio-out 0)) :pure 0 :check nil :pattern 0 :a32 0 :line 20)
+(defhook-decl "_ZN2nn5audio12StopAudioOutEPNS0_8AudioOutE"
+  :family nn-audio-out :handler nnaudio-stop-out :ret :void
+  :args ((out :addr))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 1 :line 32)
+(defhook-decl "_ZN2nn5audio13CloseAudioOutEPNS0_8AudioOutE"
+  :family nn-audio-out :handler nnaudio-close-out :ret :void
+  :args ((out :addr))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts ((nn-audio-audio-out 0)) :pure 0 :check nil :pattern 0 :a32 0 :line 27)
+(defhook-decl "_ZN2nn5audio13ListAudioOutsEPNS0_12AudioOutInfoEi"
+  :family nn-audio-out :handler nnaudio-list-outs :ret :i32
+  :args ((infos :addr) (count :i32))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 1 :line 41)
+(defhook-decl "_ZN2nn5audio13StartAudioOutEPNS0_8AudioOutE"
+  :family nn-audio-out :handler nnaudio-start-out :ret :u32
+  :args ((out :addr))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 1 :line 31)
 (defhook-decl "_ZN2nn5audio15OpenInputStreamEPNS0_15InputStreamTypeEPNS_2os11SystemEventEPvmRKNS0_15AudioDeviceNameERKNS0_12StreamFormatEii"
   :family audio-stream :handler audio-open-input-event :ret :u32
   :args ((stream :addr) (event :addr) (work :addr) (size :u64) (device :addr) (format :addr) (capacity :i32) (threshold :i32))
@@ -255,6 +338,14 @@
   :family audio-stream :handler audio-close-input :ret :void
   :args ((stream :addr))
   :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 399)
+(defhook-decl "_ZN2nn5audio16GetAudioOutStateEPKNS0_8AudioOutE"
+  :family nn-audio-out :handler nnaudio-get-out-state :ret :u32
+  :args ((out :addr))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts ((nn-audio-audio-out 0)) :pure 0 :check nil :pattern 0 :a32 0 :line 29)
+(defhook-decl "_ZN2nn5audio16GetDspStatisticsEPNS0_13DspStatisticsE"
+  :family nn-audio-applet :handler nnaudio-get-dsp-statistics :ret :u32
+  :args ((statistics :addr))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 126)
 (defhook-decl "_ZN2nn5audio16OpenOutputStreamEPNS0_16OutputStreamTypeEPNS_2os11SystemEventEPvmRKNS0_15AudioDeviceNameERKNS0_12StreamFormatEii"
   :family audio-stream :handler audio-open-stream-event :ret :u32
   :args ((stream :addr) (event :addr) (work :addr) (size :u64) (device :addr) (format :addr) (capacity :i32) (threshold :i32))
@@ -283,10 +374,18 @@
   :family audio-stream :handler audio-close-stream :ret :void
   :args ((stream :addr))
   :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 381)
+(defhook-decl "_ZN2nn5audio17GetAudioOutVolumeEPKNS0_8AudioOutE"
+  :family nn-audio-out :handler nnaudio-get-out-volume :ret :f32
+  :args ((out :addr))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 1 :line 40)
 (defhook-decl "_ZN2nn5audio17PurgeOutputStreamEPNS0_16OutputStreamTypeE"
   :family audio-stream :handler audio-purge-stream :ret :u32
   :args ((stream :addr))
   :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 384)
+(defhook-decl "_ZN2nn5audio17SetAudioOutVolumeEPNS0_8AudioOutEf"
+  :family nn-audio-out :handler nnaudio-set-out-volume :ret :void
+  :args ((out :addr) (volume :f32))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 1 :line 39)
 (defhook-decl "_ZN2nn5audio17StartOutputStreamEPNS0_16OutputStreamTypeE"
   :family audio-stream :handler audio-start-stream :ret :u32
   :args ((stream :addr))
@@ -299,6 +398,14 @@
   :family audio-stream :handler audio-input-gain :ret :f32
   :args ((stream :addr))
   :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 410)
+(defhook-decl "_ZN2nn5audio18OpenDefaultAudioInEPNS0_7AudioInEPNS_2os11SystemEventERKNS0_16AudioInParameterE"
+  :family nn-audio-in :handler nnaudio-open-default-in-event :ret :u32
+  :args ((in :addr) (event :addr) (params :addr))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 76)
+(defhook-decl "_ZN2nn5audio18RequestResumeAudioENS_6applet20AppletResourceUserIdENS_8TimeSpanE"
+  :family nn-audio-applet :handler nnaudio-applet-fade :ret :u32
+  :args ((user :u64) (fade :i64))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 95)
 (defhook-decl "_ZN2nn5audio18SetInputStreamGainEPNS0_15InputStreamTypeEfNS_8TimeSpanE"
   :family audio-stream :handler audio-set-input-gain :ret :void
   :args ((stream :addr) (gain :f32) (fade :i64))
@@ -307,10 +414,38 @@
   :family audio-stream :handler audio-input-state :ret :u32
   :args ((stream :addr))
   :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 400)
+(defhook-decl "_ZN2nn5audio19ListAudioDeviceNameEPNS0_15AudioDeviceNameEi"
+  :family nn-audio-device :handler nnaudio-list-device-names :ret :i32
+  :args ((names :addr) (count :i32))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 1 :line 50)
+(defhook-decl "_ZN2nn5audio19OpenDefaultAudioOutEPNS0_8AudioOutEPNS_2os11SystemEventERKNS0_17AudioOutParameterE"
+  :family nn-audio-out :handler nnaudio-open-default-out-event :ret :u32
+  :args ((out :addr) (event :addr) (params :addr))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts ((nn-audio-audio-out 0)) :pure 0 :check nil :pattern 0 :a32 0 :line 24)
+(defhook-decl "_ZN2nn5audio19OpenDefaultAudioOutEPNS0_8AudioOutERKNS0_17AudioOutParameterE"
+  :family nn-audio-out :handler nnaudio-open-default-out :ret :u32
+  :args ((out :addr) (params :addr))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts ((nn-audio-audio-out 0)) :pure 0 :check nil :pattern 0 :a32 0 :line 22)
+(defhook-decl "_ZN2nn5audio19RegisterBufferEventEPNS0_8AudioOutEPNS_2os11SystemEventE"
+  :family nn-audio-out :handler nnaudio-register-buffer-event :ret :void
+  :args ((out :addr) (event :addr))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 1 :line 26)
+(defhook-decl "_ZN2nn5audio19RequestSuspendAudioENS_6applet20AppletResourceUserIdENS_8TimeSpanE"
+  :family nn-audio-applet :handler nnaudio-applet-fade :ret :u32
+  :args ((user :u64) (fade :i64))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 96)
 (defhook-decl "_ZN2nn5audio19SetOutputStreamGainEPNS0_16OutputStreamTypeEfNS_8TimeSpanE"
   :family audio-stream :handler audio-set-stream-gain :ret :void
   :args ((stream :addr) (gain :f32) (fade :i64))
   :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 388)
+(defhook-decl "_ZN2nn5audio20AppendAudioOutBufferEPNS0_8AudioOutEPNS0_14AudioOutBufferE"
+  :family nn-audio-out :handler nnaudio-append-out-buffer :ret :bool
+  :args ((out :addr) (buffer :addr))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 1 :line 33)
+(defhook-decl "_ZN2nn5audio20FlushAudioOutBuffersEPNS0_8AudioOutE"
+  :family nn-audio-out :handler nnaudio-flush-out-buffers :ret :bool
+  :args ((out :addr))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 1 :line 38)
 (defhook-decl "_ZN2nn5audio20GetInputStreamFormatEPKNS0_15InputStreamTypeE"
   :family audio-stream :handler audio-input-format :ret :addr
   :args ((stream :addr))
@@ -319,18 +454,114 @@
   :family audio-stream :handler audio-stream-state :ret :u32
   :args ((stream :addr))
   :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 385)
+(defhook-decl "_ZN2nn5audio21GetActiveChannelCountEv"
+  :family nn-audio-device :handler nnaudio-get-active-device-channel-count :ret :i32
+  :args ()
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 1 :line 56)
+(defhook-decl "_ZN2nn5audio21RequestResumeAudioInsENS_6applet20AppletResourceUserIdENS_8TimeSpanE"
+  :family nn-audio-applet :handler nnaudio-applet-fade :ret :u32
+  :args ((user :u64) (fade :i64))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 97)
+(defhook-decl "_ZN2nn5audio21RequestResumeAudioInsENS_6applet20AppletResourceUserIdENS_8TimeSpanEPNS_2os15SystemEventTypeE"
+  :family nn-audio-applet :handler nnaudio-applet-fade-event :ret :u32
+  :args ((user :u64) (fade :i64) (event :addr))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 103)
+(defhook-decl "_ZN2nn5audio22ContainsAudioOutBufferEPKNS0_8AudioOutEPKNS0_14AudioOutBufferE"
+  :family nn-audio-out :handler nnaudio-contains-out-buffer :ret :bool
+  :args ((out :addr) (buffer :addr))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 1 :line 35)
+(defhook-decl "_ZN2nn5audio22GetAudioOutBufferCountEPKNS0_8AudioOutE"
+  :family nn-audio-out :handler nnaudio-get-out-buffer-count :ret :i32
+  :args ((out :addr))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 1 :line 36)
+(defhook-decl "_ZN2nn5audio22RequestResumeAudioOutsENS_6applet20AppletResourceUserIdENS_8TimeSpanE"
+  :family nn-audio-applet :handler nnaudio-applet-fade :ret :u32
+  :args ((user :u64) (fade :i64))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 98)
+(defhook-decl "_ZN2nn5audio22RequestResumeAudioOutsENS_6applet20AppletResourceUserIdENS_8TimeSpanEPNS_2os15SystemEventTypeE"
+  :family nn-audio-applet :handler nnaudio-applet-fade-event :ret :u32
+  :args ((user :u64) (fade :i64) (event :addr))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 104)
+(defhook-decl "_ZN2nn5audio22RequestSuspendAudioInsENS_6applet20AppletResourceUserIdENS_8TimeSpanE"
+  :family nn-audio-applet :handler nnaudio-applet-fade :ret :u32
+  :args ((user :u64) (fade :i64))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 99)
+(defhook-decl "_ZN2nn5audio22RequestSuspendAudioInsENS_6applet20AppletResourceUserIdENS_8TimeSpanEPNS_2os15SystemEventTypeE"
+  :family nn-audio-applet :handler nnaudio-applet-fade-event :ret :u32
+  :args ((user :u64) (fade :i64) (event :addr))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 105)
+(defhook-decl "_ZN2nn5audio23GetAppletStateSummariesEPNS0_18AppletStateSummaryEi"
+  :family nn-audio-applet :handler nnaudio-get-applet-state-summaries :ret :i32
+  :args ((summaries :addr) (count :i32))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 127)
 (defhook-decl "_ZN2nn5audio23ListVirtualInputDevicesEPNS0_15AudioDeviceNameEi"
   :family audio-stream :handler audio-list-virtual-inputs :ret :i32
   :args ((names :addr) (count :i32))
   :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 393)
+(defhook-decl "_ZN2nn5audio23RequestSuspendAudioOutsENS_6applet20AppletResourceUserIdENS_8TimeSpanE"
+  :family nn-audio-applet :handler nnaudio-applet-fade :ret :u32
+  :args ((user :u64) (fade :i64))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 100)
+(defhook-decl "_ZN2nn5audio23RequestSuspendAudioOutsENS_6applet20AppletResourceUserIdENS_8TimeSpanEPNS_2os15SystemEventTypeE"
+  :family nn-audio-applet :handler nnaudio-applet-fade-event :ret :u32
+  :args ((user :u64) (fade :i64) (event :addr))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 106)
+(defhook-decl "_ZN2nn5audio24GetActiveAudioDeviceNameEPNS0_15AudioDeviceNameE"
+  :family nn-audio-device :handler nnaudio-get-active-device-name :ret :void
+  :args ((name :addr))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 1 :line 52)
 (defhook-decl "_ZN2nn5audio24GetInputStreamStatisticsEPNS0_15InputStreamTypeEb"
   :family audio-stream :handler audio-stream-statistics :ret :void
   :args ((stream :addr) (reset :bool))
   :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 405)
+(defhook-decl "_ZN2nn5audio25EnableDspUsageMeasurementEv"
+  :family nn-audio-applet :handler nnaudio-set-dsp-usage-measurement :ret :void
+  :args ()
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 128)
 (defhook-decl "_ZN2nn5audio25GetOutputStreamStatisticsEPNS0_16OutputStreamTypeEb"
   :family audio-stream :handler audio-stream-statistics :ret :void
   :args ((stream :addr) (reset :bool))
   :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 389)
+(defhook-decl "_ZN2nn5audio25GetReleasedAudioOutBufferEPNS0_8AudioOutE"
+  :family nn-audio-out :handler nnaudio-get-released-out-buffer :ret :addr
+  :args ((out :addr))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 1 :line 34)
+(defhook-decl "_ZN2nn5audio25ListAudioOutputDeviceNameEPNS0_15AudioDeviceNameEi"
+  :family nn-audio-device :handler nnaudio-list-device-names :ret :i32
+  :args ((names :addr) (count :i32))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 51)
+(defhook-decl "_ZN2nn5audio26DisableDspUsageMeasurementEv"
+  :family nn-audio-applet :handler nnaudio-set-dsp-usage-measurement :ret :void
+  :args ()
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 129)
+(defhook-decl "_ZN2nn5audio26GetAudioDeviceOutputVolumeEPKNS0_15AudioDeviceNameE"
+  :family nn-audio-device :handler nnaudio-get-device-output-volume :ret :f32
+  :args ((name :addr))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 1 :line 58)
+(defhook-decl "_ZN2nn5audio26RequestResumeAudioForDebugENS_6applet20AppletResourceUserIdE"
+  :family nn-audio-applet :handler nnaudio-applet-user :ret :u32
+  :args ((user :u64))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 85)
+(defhook-decl "_ZN2nn5audio26SetAudioDeviceOutputVolumeEPKNS0_15AudioDeviceNameEf"
+  :family nn-audio-device :handler nnaudio-set-device-output-volume :ret :void
+  :args ((name :addr) (volume :f32))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 1 :line 57)
+(defhook-decl "_ZN2nn5audio27RequestResumeAudioRenderersENS_6applet20AppletResourceUserIdENS_8TimeSpanE"
+  :family nn-audio-applet :handler nnaudio-applet-fade :ret :u32
+  :args ((user :u64) (fade :i64))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 101)
+(defhook-decl "_ZN2nn5audio27RequestResumeAudioRenderersENS_6applet20AppletResourceUserIdENS_8TimeSpanEPNS_2os15SystemEventTypeE"
+  :family nn-audio-applet :handler nnaudio-applet-fade-event :ret :u32
+  :args ((user :u64) (fade :i64) (event :addr))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 107)
+(defhook-decl "_ZN2nn5audio27RequestSuspendAudioForDebugENS_6applet20AppletResourceUserIdE"
+  :family nn-audio-applet :handler nnaudio-applet-user :ret :u32
+  :args ((user :u64))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 86)
+(defhook-decl "_ZN2nn5audio28GetAudioOutPlayedSampleCountEPKNS0_8AudioOutE"
+  :family nn-audio-out :handler nnaudio-get-out-played-sample-count :ret :i64
+  :args ((out :addr))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 1 :line 37)
 (defhook-decl "_ZN2nn5audio28GetDefaultVirtualInputDeviceEPNS0_15AudioDeviceNameE"
   :family audio-stream :handler audio-default-virtual-input :ret :u32
   :args ((name :addr))
@@ -339,6 +570,18 @@
   :family audio-stream :handler audio-input-free-frames :ret :i32
   :args ((stream :addr))
   :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 402)
+(defhook-decl "_ZN2nn5audio28RegisterAppletResourceUserIdENS_6applet20AppletResourceUserIdE"
+  :family nn-audio-applet :handler nnaudio-applet-user :ret :u32
+  :args ((user :u64))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 87)
+(defhook-decl "_ZN2nn5audio28RequestSuspendAudioRenderersENS_6applet20AppletResourceUserIdENS_8TimeSpanE"
+  :family nn-audio-applet :handler nnaudio-applet-fade :ret :u32
+  :args ((user :u64) (fade :i64))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 102)
+(defhook-decl "_ZN2nn5audio28RequestSuspendAudioRenderersENS_6applet20AppletResourceUserIdENS_8TimeSpanEPNS_2os15SystemEventTypeE"
+  :family nn-audio-applet :handler nnaudio-applet-fade-event :ret :u32
+  :args ((user :u64) (fade :i64) (event :addr))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 108)
 (defhook-decl "_ZN2nn5audio29GetDefaultVirtualOutputDeviceEPNS0_15AudioDeviceNameE"
   :family audio-stream :handler audio-default-virtual-output :ret :u32
   :args ((name :addr))
@@ -347,10 +590,46 @@
   :family audio-stream :handler audio-stream-free-frames :ret :i32
   :args ((stream :addr))
   :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 386)
+(defhook-decl "_ZN2nn5audio29RequestResumeAudioInsForDebugENS_6applet20AppletResourceUserIdE"
+  :family nn-audio-applet :handler nnaudio-applet-user :ret :u32
+  :args ((user :u64))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 88)
+(defhook-decl "_ZN2nn5audio30GetActiveAudioOutputDeviceNameEPNS0_15AudioDeviceNameE"
+  :family nn-audio-device :handler nnaudio-get-active-device-name :ret :void
+  :args ((name :addr))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 53)
+(defhook-decl "_ZN2nn5audio30GetAudioInsProcessMasterVolumeEPfNS_6applet20AppletResourceUserIdE"
+  :family nn-audio-applet :handler nnaudio-applet-get-volume :ret :u32
+  :args ((volume :addr) (user :u64))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 109)
 (defhook-decl "_ZN2nn5audio30GetInputStreamFilledFrameCountEPKNS0_15InputStreamTypeE"
   :family audio-stream :handler audio-input-filled-frames :ret :i32
   :args ((stream :addr))
   :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 401)
+(defhook-decl "_ZN2nn5audio30RequestResumeAudioOutsForDebugENS_6applet20AppletResourceUserIdE"
+  :family nn-audio-applet :handler nnaudio-applet-user :ret :u32
+  :args ((user :u64))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 89)
+(defhook-decl "_ZN2nn5audio30RequestSuspendAudioInsForDebugENS_6applet20AppletResourceUserIdE"
+  :family nn-audio-applet :handler nnaudio-applet-user :ret :u32
+  :args ((user :u64))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 90)
+(defhook-decl "_ZN2nn5audio30SetAudioInsProcessMasterVolumeENS_6applet20AppletResourceUserIdEfNS_8TimeSpanE"
+  :family nn-audio-applet :handler nnaudio-applet-set-volume :ret :u32
+  :args ((user :u64) (volume :f32) (fade :i64))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 117)
+(defhook-decl "_ZN2nn5audio30UnregisterAppletResourceUserIdENS_6applet20AppletResourceUserIdE"
+  :family nn-audio-applet :handler nnaudio-applet-user :ret :u32
+  :args ((user :u64))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 91)
+(defhook-decl "_ZN2nn5audio31GetAudioOutsProcessMasterVolumeEPfNS_6applet20AppletResourceUserIdE"
+  :family nn-audio-applet :handler nnaudio-applet-get-volume :ret :u32
+  :args ((volume :addr) (user :u64))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 110)
+(defhook-decl "_ZN2nn5audio31GetAudioOutsProcessRecordVolumeEPfNS_6applet20AppletResourceUserIdE"
+  :family nn-audio-applet :handler nnaudio-applet-get-volume :ret :u32
+  :args ((volume :addr) (user :u64))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 111)
 (defhook-decl "_ZN2nn5audio31GetOutputStreamFilledFrameCountEPKNS0_16OutputStreamTypeE"
   :family audio-stream :handler audio-stream-filled-frames :ret :i32
   :args ((stream :addr))
@@ -359,6 +638,22 @@
   :family audio-stream :handler audio-virtual-input-properties :ret :u32
   :args ((props :addr) (name :addr))
   :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 407)
+(defhook-decl "_ZN2nn5audio31RequestSuspendAudioOutsForDebugENS_6applet20AppletResourceUserIdE"
+  :family nn-audio-applet :handler nnaudio-applet-user :ret :u32
+  :args ((user :u64))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 92)
+(defhook-decl "_ZN2nn5audio31SetAudioOutsProcessMasterVolumeENS_6applet20AppletResourceUserIdEfNS_8TimeSpanE"
+  :family nn-audio-applet :handler nnaudio-applet-set-volume :ret :u32
+  :args ((user :u64) (volume :f32) (fade :i64))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 118)
+(defhook-decl "_ZN2nn5audio31SetAudioOutsProcessRecordVolumeENS_6applet20AppletResourceUserIdEfNS_8TimeSpanE"
+  :family nn-audio-applet :handler nnaudio-applet-set-volume :ret :u32
+  :args ((user :u64) (volume :f32) (fade :i64))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 119)
+(defhook-decl "_ZN2nn5audio32GetAudioInputProcessMasterVolumeEPfNS_6applet20AppletResourceUserIdE"
+  :family nn-audio-applet :handler nnaudio-applet-get-volume :ret :u32
+  :args ((volume :addr) (user :u64))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 112)
 (defhook-decl "_ZN2nn5audio32GetInputStreamCapacityFrameCountEPKNS0_15InputStreamTypeE"
   :family audio-stream :handler audio-input-capacity-frames :ret :i32
   :args ((stream :addr))
@@ -367,6 +662,90 @@
   :family audio-stream :handler audio-virtual-output-properties :ret :u32
   :args ((props :addr) (name :addr))
   :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 392)
+(defhook-decl "_ZN2nn5audio32SetAudioInputProcessMasterVolumeENS_6applet20AppletResourceUserIdEfNS_8TimeSpanE"
+  :family nn-audio-applet :handler nnaudio-applet-set-volume :ret :u32
+  :args ((user :u64) (volume :f32) (fade :i64))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 120)
+(defhook-decl "_ZN2nn5audio33GetAudioOutputProcessMasterVolumeEPfNS_6applet20AppletResourceUserIdE"
+  :family nn-audio-applet :handler nnaudio-applet-get-volume :ret :u32
+  :args ((volume :addr) (user :u64))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 113)
+(defhook-decl "_ZN2nn5audio33GetAudioOutputProcessRecordVolumeEPfNS_6applet20AppletResourceUserIdE"
+  :family nn-audio-applet :handler nnaudio-applet-get-volume :ret :u32
+  :args ((volume :addr) (user :u64))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 114)
+(defhook-decl "_ZN2nn5audio33SetAudioOutputProcessMasterVolumeENS_6applet20AppletResourceUserIdEfNS_8TimeSpanE"
+  :family nn-audio-applet :handler nnaudio-applet-set-volume :ret :u32
+  :args ((user :u64) (volume :f32) (fade :i64))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 121)
+(defhook-decl "_ZN2nn5audio33SetAudioOutputProcessRecordVolumeENS_6applet20AppletResourceUserIdEfNS_8TimeSpanE"
+  :family nn-audio-applet :handler nnaudio-applet-set-volume :ret :u32
+  :args ((user :u64) (volume :f32) (fade :i64))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 122)
+(defhook-decl "_ZN2nn5audio35AcquireAudioInputDeviceNotificationEPNS_2os11SystemEventE"
+  :family nn-audio-device :handler nnaudio-acquire-device-notification :ret :void
+  :args ((event :addr))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 65)
+(defhook-decl "_ZN2nn5audio35ReleaseAudioInputDeviceNotificationEPNS_2os11SystemEventE"
+  :family nn-audio-device :handler nnaudio-release-device-notification :ret :void
+  :args ((event :addr))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 67)
+(defhook-decl "_ZN2nn5audio35RequestResumeAudioRenderersForDebugENS_6applet20AppletResourceUserIdE"
+  :family nn-audio-applet :handler nnaudio-applet-user :ret :u32
+  :args ((user :u64))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 93)
+(defhook-decl "_ZN2nn5audio36AcquireAudioDeviceSwitchNotificationEPNS_2os11SystemEventE"
+  :family nn-audio-device :handler nnaudio-acquire-device-switch-event :ret :void
+  :args ((event :addr))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 1 :line 61)
+(defhook-decl "_ZN2nn5audio36AcquireAudioOutputDeviceNotificationEPNS_2os11SystemEventE"
+  :family nn-audio-device :handler nnaudio-acquire-device-notification :ret :void
+  :args ((event :addr))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 64)
+(defhook-decl "_ZN2nn5audio36GetAudioRenderersProcessMasterVolumeEPfNS_6applet20AppletResourceUserIdE"
+  :family nn-audio-applet :handler nnaudio-applet-get-volume :ret :u32
+  :args ((volume :addr) (user :u64))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 115)
+(defhook-decl "_ZN2nn5audio36GetAudioRenderersProcessRecordVolumeEPfNS_6applet20AppletResourceUserIdE"
+  :family nn-audio-applet :handler nnaudio-applet-get-volume :ret :u32
+  :args ((volume :addr) (user :u64))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 116)
+(defhook-decl "_ZN2nn5audio36ReleaseAudioOutputDeviceNotificationEPNS_2os11SystemEventE"
+  :family nn-audio-device :handler nnaudio-release-device-notification :ret :void
+  :args ((event :addr))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 66)
+(defhook-decl "_ZN2nn5audio36RequestSuspendAudioRenderersForDebugENS_6applet20AppletResourceUserIdE"
+  :family nn-audio-applet :handler nnaudio-applet-user :ret :u32
+  :args ((user :u64))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 94)
+(defhook-decl "_ZN2nn5audio36SetAudioRenderersProcessMasterVolumeENS_6applet20AppletResourceUserIdEfNS_8TimeSpanE"
+  :family nn-audio-applet :handler nnaudio-applet-set-volume :ret :u32
+  :args ((user :u64) (volume :f32) (fade :i64))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 123)
+(defhook-decl "_ZN2nn5audio36SetAudioRenderersProcessRecordVolumeENS_6applet20AppletResourceUserIdEfNS_8TimeSpanE"
+  :family nn-audio-applet :handler nnaudio-applet-set-volume :ret :u32
+  :args ((user :u64) (volume :f32) (fade :i64))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 124)
+(defhook-decl "_ZN2nn5audio38AcquireAudioDeviceNotificationForInputEPNS_2os11SystemEventE"
+  :family nn-audio-device :handler nnaudio-acquire-device-input-event :ret :void
+  :args ((event :addr))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 1 :line 60)
+(defhook-decl "_ZN2nn5audio39AcquireAudioDeviceNotificationForOutputEPNS_2os11SystemEventE"
+  :family nn-audio-device :handler nnaudio-acquire-device-output-event :ret :void
+  :args ((event :addr))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 1 :line 59)
+(defhook-decl "_ZN2nn5audio39IsDeviceOutputVolumeAutoTuneModeEnabledEv"
+  :family nn-audio-device :handler nnaudio-is-device-auto-tune :ret :bool
+  :args ()
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 63)
+(defhook-decl "_ZN2nn5audio40SetDeviceOutputVolumeAutoTuneModeEnabledEb"
+  :family nn-audio-device :handler nnaudio-set-device-auto-tune :ret :void
+  :args ((enabled :bool))
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 62)
+(defhook-decl "_ZN2nn5audio41GetActiveAudioDeviceChannelCountForOutputEv"
+  :family nn-audio-device :handler nnaudio-get-active-device-channel-count :ret :i32
+  :args ()
+  :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 1 :line 54)
 (defhook-decl "_ZN2nn5codec24ResetHardwareOpusDecoderEPNS0_23HardwareOpusDecoderTypeE"
   :family codec :handler codec-decoder-reset :ret :void
   :args ((decoder :addr))
@@ -1428,4 +1807,4 @@
   :args ((dst :addr) (wc :u32) (n :u64))
   :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 138)
 
-;;;; 349 entries, 9 of them patterns; 15 families; 2 struct declarations
+;;;; 442 entries, 9 of them patterns; 20 families; 3 struct declarations

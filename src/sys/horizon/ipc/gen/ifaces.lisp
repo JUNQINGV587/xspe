@@ -4,7 +4,7 @@
 ;;;;
 ;;;; From ScarletNX's .swipc files ([SCARLETNX]), under its src/ (nx/...), and the
 ;;;; copies of them that xspe keeps, under xspe's src/ (sys/...):
-;;;;   nx/hle/services/types.swipc nx/hle/services/sm.swipc nx/hle/services/set.swipc sys/horizon/service/fs.swipc sys/horizon/service/time.swipc sys/horizon/service/pl.swipc sys/horizon/service/acc.swipc sys/horizon/service/vi.swipc sys/horizon/service/am.swipc sys/horizon/service/hid.swipc sys/horizon/service/nvdrv.swipc
+;;;;   nx/hle/services/types.swipc nx/hle/services/sm.swipc nx/hle/services/set.swipc sys/horizon/service/fs.swipc sys/horizon/service/time.swipc sys/horizon/service/pl.swipc sys/horizon/service/acc.swipc sys/horizon/service/vi.swipc sys/horizon/service/am.swipc sys/horizon/service/hid.swipc sys/horizon/service/nvdrv.swipc sys/horizon/service/native_video.swipc sys/horizon/service/gsv.swipc
 ;;;; Made again with the target horizon_ipc_gen (XSPE_SCARLETNX_DIR); the test
 ;;;; horizon_ipc_regen (XSPE_REGEN) checks this file against a fresh run.
 ;;;; src/sys/horizon/ipc/iface.lisp reads the forms.
@@ -3291,3 +3291,713 @@
     :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
     :args (
      (enabled "enabled" :in :int :size 8 :signed 0 :offset 0 :tipc-offset 0)))))
+
+(defipc-interface "nn::gsv::INativeVideoContext"
+  :services ()
+  :fallback "ipc_unknown"
+  :commands
+  ((1 create-codec "CreateCodec" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (codec "codec" :out :handle :move 1 :index 0)))))
+
+(defipc-interface "nn::gsv::INativeVideoCodec"
+  :services ()
+  :fallback "ipc_unknown"
+  :commands
+  ((3 get-submission-event "GetSubmissionEvent" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (event "event" :out :handle :move 0 :index 0)))
+   (6 start "Start" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (8 flush "Flush" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (101 configure "Configure" :stub 0 :unsorted 0
+    :pid 0 :na 1 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 32 :tipc-in-size 32 :out-size 8
+    :args (
+     (mime "mime" :in :buffer :list :a :index 0 :attr #x5 :fixed-size #x0 :element 1)
+     (configuration "configuration" :in :bytes :size 32 :align 4 :offset 0 :tipc-offset 0 :type "nn::gsv::VideoConfiguration")
+     (reserved "reserved" :out :int :size 8 :signed 0 :offset 0)))
+   (109 submit "Submit" :stub 0 :unsorted 1
+    :pid 0 :na 1 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 9 :tipc-in-size 9 :out-size 8
+    :args (
+     (input "input" :in :buffer :list :a :index 0 :attr #x5 :fixed-size #x0 :element 1)
+     (timestamp "timestamp" :in :int :size 8 :signed 0 :offset 0 :tipc-offset 0)
+     (eos "eos" :in :int :size 1 :signed 0 :offset 8 :tipc-offset 8)
+     (consumed "consumed" :out :int :size 8 :signed 0 :offset 0)))
+   (115 finalize "Finalize" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (200 initialize-with-transfer-memory "InitializeWithTransferMemory" :stub 0 :unsorted 1
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 1 :in-objs 0 :in-size 20 :tipc-in-size 20 :out-size 0
+    :args (
+     (memory "memory" :in :handle :move 0 :index 0)
+     (size "size" :in :int :size 8 :signed 0 :offset 0 :tipc-offset 0)
+     (codec "codec" :in :int :size 4 :signed 0 :offset 8 :tipc-offset 8)
+     (input-format "input_format" :in :int :size 4 :signed 0 :offset 12 :tipc-offset 12)
+     (output-format "output_format" :in :int :size 4 :signed 0 :offset 16 :tipc-offset 16)))
+   (201 initialize-h264-with-transfer-memory "InitializeH264WithTransferMemory" :stub 0 :unsorted 1
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 1 :in-objs 0 :in-size 24 :tipc-in-size 24 :out-size 0
+    :args (
+     (memory "memory" :in :handle :move 0 :index 0)
+     (size "size" :in :int :size 8 :signed 0 :offset 0 :tipc-offset 0)
+     (codec "codec" :in :int :size 4 :signed 0 :offset 8 :tipc-offset 8)
+     (input-format "input_format" :in :int :size 4 :signed 0 :offset 12 :tipc-offset 12)
+     (output-format "output_format" :in :int :size 4 :signed 0 :offset 16 :tipc-offset 16)
+     (extra "extra" :in :int :size 4 :signed 0 :offset 20 :tipc-offset 20)))
+   (207 stop "Stop" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (210 initialize-with-process "InitializeWithProcess" :stub 0 :unsorted 1
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 1 :in-objs 0 :in-size 20 :tipc-in-size 20 :out-size 0
+    :args (
+     (process "process" :in :handle :move 0 :index 0)
+     (size "size" :in :int :size 8 :signed 0 :offset 0 :tipc-offset 0)
+     (codec "codec" :in :int :size 4 :signed 0 :offset 8 :tipc-offset 8)
+     (input-format "input_format" :in :int :size 4 :signed 0 :offset 12 :tipc-offset 12)
+     (output-format "output_format" :in :int :size 4 :signed 0 :offset 16 :tipc-offset 16)))
+   (212 unregister-image "UnregisterImage" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 32 :tipc-in-size 32 :out-size 0
+    :args (
+     (image "image" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (reserved "reserved" :in :bytes :size 28 :align 4 :offset 4 :tipc-offset 4)))
+   (213 get-output-properties "GetOutputProperties" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 64
+    :args (
+     (properties "properties" :out :bytes :size 64 :align 4 :offset 0)))
+   (311 register-image "RegisterImage" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 16 :out-size 32
+    :args (
+     (image "image" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (reserved "reserved" :in :bytes :size 12 :align 4 :offset 4 :tipc-offset 4)
+     (fence "fence" :out :bytes :size 32 :align 8 :offset 0 :type "nn::gsv::VideoFence")))
+   (314 release-image "ReleaseImage" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 32 :tipc-in-size 32 :out-size 32
+    :args (
+     (image "image" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (reserved "reserved" :in :int :size 4 :signed 0 :offset 4 :tipc-offset 4)
+     (wait "wait" :in :bytes :size 16 :align 8 :offset 8 :tipc-offset 8 :type "nn::gsv::NativeSyncHandle")
+     (reserved2 "reserved2" :in :int :size 8 :signed 0 :offset 24 :tipc-offset 24)
+     (fence "fence" :out :bytes :size 32 :align 8 :offset 0 :type "nn::gsv::VideoFence")))))
+
+(defipc-interface "nn::gsv::UserSession"
+  :services ()
+  :fallback "gsv_user_unknown"
+  :commands
+  ((4 boot-with-remote-memory "BootWithRemoteMemory" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 1 :in-objs 0 :in-size 48 :tipc-in-size 48 :out-size 0
+    :args (
+     (aruid "aruid" :in :int :size 8 :signed 0 :offset 0 :tipc-offset 0)
+     (version "version" :in :int :size 8 :signed 0 :offset 8 :tipc-offset 8)
+     (reserved0 "reserved0" :in :int :size 8 :signed 0 :offset 16 :tipc-offset 16)
+     (reserved1 "reserved1" :in :int :size 8 :signed 0 :offset 24 :tipc-offset 24)
+     (reserved2 "reserved2" :in :int :size 8 :signed 0 :offset 32 :tipc-offset 32)
+     (usage "usage" :in :int :size 8 :signed 0 :offset 40 :tipc-offset 40)
+     (process "process" :in :handle :move 0 :index 0)))
+   (11 set-current-process-handle "SetCurrentProcessHandle" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 1 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (process "process" :in :handle :move 0 :index 0)))
+   (101 create-context "CreateContext" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (111 create-native-memory "CreateNativeMemory" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 12 :tipc-in-size 12 :out-size 4
+    :args (
+     (request "request" :in :bytes :size 12 :align 1 :offset 0 :tipc-offset 0)
+     (memory-handle "memory_handle" :out :int :size 4 :signed 0 :offset 0)))
+   (112 destroy-native-memory "DestroyNativeMemory" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 0
+    :args (
+     (memory-handle "memory_handle" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)))
+   (114 bind-native-memory-to-cpu "BindNativeMemoryToCpu" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 36 :tipc-in-size 36 :out-size 0
+    :args (
+     (memory-handle "memory_handle" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (address "address" :in :bytes :size 8 :align 4 :offset 4 :tipc-offset 4)
+     (size "size" :in :bytes :size 8 :align 4 :offset 12 :tipc-offset 12)
+     (flags "flags" :in :bytes :size 8 :align 4 :offset 20 :tipc-offset 20)
+     (offset "offset" :in :bytes :size 8 :align 4 :offset 28 :tipc-offset 28)))
+   (115 boot-native-memory-management "BootNativeMemoryManagement" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 8
+    :args (
+     (mode "mode" :in :int :size 8 :signed 0 :offset 0 :tipc-offset 0)
+     (attributes "attributes" :out :int :size 8 :signed 0 :offset 0)))
+   (126 get-post-boot-mode "GetPostBootMode" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (mode "mode" :out :int :size 4 :signed 0 :offset 0)))
+   (201 create-syncpt-context "CreateSyncptContext" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (202 initialize-syncpt-context "InitializeSyncptContext" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (session "session" :out :handle :move 0 :index 0)))
+   (204 bind-syncpoint-memory "BindSyncpointMemory" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 2 :in-objs 0 :in-size 24 :tipc-in-size 24 :out-size 0
+    :args (
+     (rw "rw" :in :handle :move 0 :index 0)
+     (ro "ro" :in :handle :move 0 :index 1)
+     (request "request" :in :bytes :size 24 :align 1 :offset 0 :tipc-offset 0)
+     (request-event "request_event" :out :handle :move 1 :index 0)
+     (completed-event "completed_event" :out :handle :move 1 :index 0)))
+   (301 create-display-context "CreateDisplayContext" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (303 finalize-display-context "FinalizeDisplayContext" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (305 initialize-display-context "InitializeDisplayContext" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
+    :args (
+     (version "version" :in :int :size 8 :signed 0 :offset 0 :tipc-offset 0)
+     (session "session" :out :handle :move 0 :index 0)))
+   (315 set-display-layer-image "SetDisplayLayerImage" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
+    :args (
+     (layer-id "layer_id" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (image-handle "image_handle" :in :int :size 4 :signed 0 :offset 4 :tipc-offset 4)))
+   (401 create-gpu-context "CreateGpuContext" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (402 initialize-gpu-context "InitializeGpuContext" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (423 bind-native-memory "BindNativeMemory" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 48 :tipc-in-size 48 :out-size 0
+    :args (
+     (request "request" :in :bytes :size 48 :align 1 :offset 0 :tipc-offset 0)))
+   (426 map-native-image "MapNativeImage" :stub 0 :unsorted 1
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 13 :tipc-in-size 13 :out-size 148
+    :args (
+     (image "image" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (one "one" :in :int :size 4 :signed 0 :offset 4 :tipc-offset 4)
+     (address-space "address_space" :in :int :size 4 :signed 0 :offset 8 :tipc-offset 8)
+     (mode "mode" :in :int :size 1 :signed 0 :offset 12 :tipc-offset 12)
+     (first "first" :out :int :size 8 :signed 0 :offset 0)
+     (last "last" :out :int :size 8 :signed 0 :offset 8)
+     (descriptor "descriptor" :out :bytes :size 128 :align 8 :offset 16 :type "nn::gsv::VideoDescriptor")
+     (flags "flags" :out :int :size 4 :signed 0 :offset 144)))
+   (427 unmap-native-image "UnmapNativeImage" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 24 :tipc-in-size 24 :out-size 0
+    :args (
+     (image "image" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (address-space "address_space" :in :int :size 4 :signed 0 :offset 4 :tipc-offset 4)
+     (first "first" :in :int :size 8 :signed 0 :offset 8 :tipc-offset 8)
+     (last "last" :in :int :size 8 :signed 0 :offset 16 :tipc-offset 16)))
+   (428 query-native-image "QueryNativeImage" :stub 0 :unsorted 1
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 148
+    :args (
+     (image "image" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (first "first" :out :int :size 8 :signed 0 :offset 0)
+     (last "last" :out :int :size 8 :signed 0 :offset 8)
+     (descriptor "descriptor" :out :bytes :size 128 :align 8 :offset 16 :type "nn::gsv::VideoDescriptor")
+     (flags "flags" :out :int :size 4 :signed 0 :offset 144)))
+   (429 create-native-image "CreateNativeImage" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 72 :tipc-in-size 72 :out-size 4
+    :args (
+     (request "request" :in :bytes :size 72 :align 1 :offset 0 :tipc-offset 0)
+     (image-handle "image_handle" :out :int :size 4 :signed 0 :offset 0)))
+   (434 exists-address-space "ExistsAddressSpace" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 0
+    :args (
+     (address-space "address_space" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)))
+   (435 calculate-native-image-size "CalculateNativeImageSize" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 68 :tipc-in-size 68 :out-size 8
+    :args (
+     (preference "preference" :in :bytes :size 68 :align 1 :offset 0 :tipc-offset 0)
+     (size "size" :out :int :size 8 :signed 0 :offset 0)))
+   (497 create-gpu-session-with-remote-memory "CreateGpuSessionWithRemoteMemory" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
+    :args (
+     (version "version" :in :int :size 8 :signed 0 :offset 0 :tipc-offset 0)
+     (session "session" :out :handle :move 0 :index 0)))
+   (601 create-camera-context "CreateCameraContext" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (602 initialize-camera-context "InitializeCameraContext" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
+    :args (
+     (version "version" :in :int :size 8 :signed 0 :offset 0 :tipc-offset 0)
+     (session "session" :out :handle :move 0 :index 0)))
+   (603 destroy-camera-context "DestroyCameraContext" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (901 initialize-video-decoder "InitializeVideoDecoder" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (902 open-video-decoder-context "OpenVideoDecoderContext" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (context "context" :out :handle :move 1 :index 0)))
+   (903 finalize-video-decoder "FinalizeVideoDecoder" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (905 open-video-decoder-context-with-flag "OpenVideoDecoderContextWithFlag" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 1 :tipc-in-size 1 :out-size 0
+    :args (
+     (flag "flag" :in :int :size 1 :signed 0 :offset 0 :tipc-offset 0)
+     (context "context" :out :handle :move 1 :index 0)))
+   (906 open-video-decoder-context-with-version "OpenVideoDecoderContextWithVersion" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 12 :tipc-in-size 12 :out-size 0
+    :args (
+     (flag "flag" :in :int :size 1 :signed 0 :offset 0 :tipc-offset 0)
+     (version "version" :in :bytes :size 8 :align 4 :offset 4 :tipc-offset 4)
+     (context "context" :out :handle :move 1 :index 0)))
+   (911 create-video-image-pool "CreateVideoImagePool" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 72 :tipc-in-size 72 :out-size 4
+    :args (
+     (preference "preference" :in :bytes :size 64 :align 4 :offset 0 :tipc-offset 0 :type "nn::gsv::VideoImagePreference")
+     (count "count" :in :int :size 4 :signed 0 :offset 64 :tipc-offset 64)
+     (memory-handle "memory_handle" :in :int :size 4 :signed 0 :offset 68 :tipc-offset 68)
+     (image "image" :out :int :size 4 :signed 0 :offset 0)))
+   (912 destroy-video-image-pool "DestroyVideoImagePool" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 0
+    :args (
+     (image "image" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)))
+   (961 query-video-image "QueryVideoImage" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 128
+    :args (
+     (image "image" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (descriptor "descriptor" :out :bytes :size 128 :align 8 :offset 0 :type "nn::gsv::VideoDescriptor")))
+   (991 calculate-video-image-requirements "CalculateVideoImageRequirements" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 68 :tipc-in-size 68 :out-size 16
+    :args (
+     (preference "preference" :in :bytes :size 64 :align 4 :offset 0 :tipc-offset 0 :type "nn::gsv::VideoImagePreference")
+     (count "count" :in :int :size 4 :signed 0 :offset 64 :tipc-offset 64)
+     (size "size" :out :int :size 8 :signed 0 :offset 0)
+     (alignment "alignment" :out :int :size 8 :signed 0 :offset 8)))
+   (1001 initialize-video-encoder "InitializeVideoEncoder" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (1002 open-video-encoder-context "OpenVideoEncoderContext" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (context "context" :out :handle :move 1 :index 0)))
+   (1003 finalize-video-encoder "FinalizeVideoEncoder" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (1201 create-chat-context "CreateChatContext" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (1202 initialize-chat-context "InitializeChatContext" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (session "session" :out :handle :move 0 :index 0)))
+   (1203 destroy-chat-context "DestroyChatContext" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (1211 create-chat-image-pool "CreateChatImagePool" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 72 :tipc-in-size 72 :out-size 4
+    :args (
+     (preference "preference" :in :bytes :size 64 :align 4 :offset 0 :tipc-offset 0 :type "nn::gsv::VideoImagePreference")
+     (count "count" :in :int :size 4 :signed 0 :offset 64 :tipc-offset 64)
+     (memory-handle "memory_handle" :in :int :size 4 :signed 0 :offset 68 :tipc-offset 68)
+     (image "image" :out :int :size 4 :signed 0 :offset 0)))
+   (1212 destroy-chat-image-pool "DestroyChatImagePool" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 0
+    :args (
+     (image "image" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)))
+   (1291 calculate-chat-image-requirements "CalculateChatImageRequirements" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 68 :tipc-in-size 68 :out-size 16
+    :args (
+     (preference "preference" :in :bytes :size 64 :align 4 :offset 0 :tipc-offset 0 :type "nn::gsv::VideoImagePreference")
+     (count "count" :in :int :size 4 :signed 0 :offset 64 :tipc-offset 64)
+     (size "size" :out :int :size 8 :signed 0 :offset 0)
+     (alignment "alignment" :out :int :size 8 :signed 0 :offset 8)))
+   (1101 create-graphics-frame-context "CreateGraphicsFrameContext" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (1102 initialize-graphics-frame-context "InitializeGraphicsFrameContext" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (1111 set-graphics-frame-length-mode "SetGraphicsFrameLengthMode" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 0
+    :args (
+     (mode "mode" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)))
+   (1112 set-graphics-frame-restart-mode "SetGraphicsFrameRestartMode" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 0
+    :args (
+     (mode "mode" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)))
+   (1113 set-graphics-frame-gpu-timeslice-mode "SetGraphicsFrameGpuTimesliceMode" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 0
+    :args (
+     (mode "mode" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)))
+   (1121 open-graphics-frame-session "OpenGraphicsFrameSession" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (session "session" :out :handle :move 1 :index 0)))
+   (1402 create-nv-drv2-user-session-with-remote-memory "CreateNvDrv2UserSessionWithRemoteMemory" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (session "session" :out :handle :move 0 :index 0)))
+   (1501 create-inter-module-image-context "CreateInterModuleImageContext" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (1502 initialize-inter-module-image-context "InitializeInterModuleImageContext" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())))
+
+(defipc-interface "nn::gsv::CameraSession"
+  :services ()
+  :fallback "gsv_camera_none"
+  :commands
+  ((3 initialize "Initialize" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 16 :out-size 8
+    :args (
+     (name "name" :in :bytes :size 16 :align 1 :offset 0 :tipc-offset 0)
+     (device "device" :out :int :size 8 :signed 0 :offset 0)))
+   (4 finalize "Finalize" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (21 get-event "GetEvent" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 0
+    :args (
+     (id "id" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (event "event" :out :handle :move 0 :index 0)))))
+
+(defipc-interface "nn::gsv::GraphicsFrameSession"
+  :services ()
+  :fallback "stub_ok"
+  :commands
+  ((0 ping "Ping" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 8
+    :args (
+     (token "token" :in :int :size 8 :signed 0 :offset 0 :tipc-offset 0)
+     (echo "echo" :out :int :size 8 :signed 0 :offset 0)))
+   (11 query-application-gpu-time-span "QueryApplicationGpuTimeSpan" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 16 :out-size 8
+    :args (
+     (first "first" :in :int :size 8 :signed 0 :offset 0 :tipc-offset 0)
+     (second "second" :in :int :size 8 :signed 0 :offset 8 :tipc-offset 8)
+     (span "span" :out :int :size 8 :signed 0 :offset 0)))))
+
+(defipc-interface "nn::gsv::ChatSession"
+  :services ()
+  :fallback "stub_ok"
+  :commands
+  ((1 get-event-id "GetEventId" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (id "id" :out :int :size 4 :signed 0 :offset 0)))
+   (11 get-event "GetEvent" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 0
+    :args (
+     (id "id" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (event "event" :out :handle :move 0 :index 0)))))
+
+(defipc-interface "nn::gsv::SyncptSession"
+  :services ()
+  :fallback "ipc_unknown"
+  :commands
+  ((0 ping "Ping" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 8
+    :args (
+     (tick "tick" :in :int :size 8 :signed 0 :offset 0 :tipc-offset 0)
+     (echoed-tick "echoed_tick" :out :int :size 8 :signed 0 :offset 0)))
+   (1 allocate-syncpoint "AllocateSyncpoint" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (id "id" :out :int :size 4 :signed 0 :offset 0)))
+   (21 set-syncpoint-limit "SetSyncpointLimit" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 0
+    :args (
+     (id "id" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)))
+   (22 get-event "GetEvent" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 0
+    :args (
+     (slot "slot" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (event "event" :out :handle :move 0 :index 0)))
+   (103 query-counter "QueryCounter" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 16
+    :args (
+     (id "id" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (value "value" :out :int :size 8 :signed 0 :offset 8)
+     (reserved "reserved" :out :int :size 4 :signed 0 :offset 0)))
+   (201 arm-wait "ArmWait" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 20 :tipc-in-size 20 :out-size 0
+    :args (
+     (request "request" :in :bytes :size 20 :align 1 :offset 0 :tipc-offset 0)))
+   (202 cancel-wait "CancelWait" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 0
+    :args (
+     (slot "slot" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)))))
+
+(defipc-interface "nn::gsv::GpuSession"
+  :services ()
+  :fallback "ipc_unknown"
+  :commands
+  ((11 get-event-id-range "GetEventIdRange" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 8
+    :args (
+     (min-id "min_id" :out :int :size 4 :signed 0 :offset 0)
+     (max-id "max_id" :out :int :size 4 :signed 0 :offset 4)))
+   (12 create-event "CreateEvent" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 0
+    :args (
+     (id "id" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (event "event" :out :handle :move 0 :index 0)))
+   (21 request-k-user-worker-session "RequestKUserWorkerSession" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 0
+    :args (
+     (id "id" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)))
+   (22 get-k-user-worker-session "GetKUserWorkerSession" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (session "session" :out :handle :move 0 :index 0)))
+   (33 create-gpu-address-space "CreateGpuAddressSpace" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (address-space "address_space" :out :int :size 4 :signed 0 :offset 0)))
+   (41 create-graphics-device "CreateGraphicsDevice" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 24 :tipc-in-size 24 :out-size 4
+    :args (
+     (name "name" :in :int :size 8 :signed 0 :offset 0 :tipc-offset 0)
+     (flags "flags" :in :int :size 8 :signed 0 :offset 8 :tipc-offset 8)
+     (sdk-label "sdk_label" :in :int :size 8 :signed 0 :offset 16 :tipc-offset 16)
+     (device-type "device_type" :out :int :size 1 :signed 0 :offset 0)))
+   (201 get-user-partition-gpu-address "GetUserPartitionGpuAddress" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 16
+    :args (
+     (address-space "address_space" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (min-address "min_address" :out :int :size 8 :signed 0 :offset 0)
+     (max-address "max_address" :out :int :size 8 :signed 0 :offset 8)))
+   (202 get-gsv-partition-gpu-address "GetGsvPartitionGpuAddress" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 16
+    :args (
+     (address-space "address_space" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (min-address "min_address" :out :int :size 8 :signed 0 :offset 0)
+     (max-address "max_address" :out :int :size 8 :signed 0 :offset 8)))))
+
+(defipc-interface "nn::gsv::KUserWorkerSession"
+  :services ()
+  :fallback "gsv_kuser_unknown"
+  :commands
+  ((101 create-gpu-memory "CreateGpuMemory" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 24 :tipc-in-size 24 :out-size 4
+    :args (
+     (request "request" :in :bytes :size 24 :align 1 :offset 0 :tipc-offset 0)
+     (memory-handle "memory_handle" :out :int :size 4 :signed 0 :offset 0)))
+   (102 destroy-gpu-memory "DestroyGpuMemory" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
+    :args (
+     (memory-handle "memory_handle" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (event-id "event_id" :in :int :size 4 :signed 0 :offset 4 :tipc-offset 4)))
+   (211 normal-map-gpu-memory4-k "NormalMapGpuMemory4K" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 64 :tipc-in-size 64 :out-size 0
+    :args (
+     (request "request" :in :bytes :size 64 :align 1 :offset 0 :tipc-offset 0)))
+   (212 normal-modify-gpu-memory4-k "NormalModifyGpuMemory4K" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 36 :tipc-in-size 36 :out-size 0
+    :args (
+     (request "request" :in :bytes :size 36 :align 1 :offset 0 :tipc-offset 0)))
+   (213 normal-unmap-gpu-memory4-k "NormalUnmapGpuMemory4K" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 28 :tipc-in-size 28 :out-size 0
+    :args (
+     (request "request" :in :bytes :size 28 :align 1 :offset 0 :tipc-offset 0)))
+   (214 create-sparse-region "CreateSparseRegion" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 40 :tipc-in-size 40 :out-size 0
+    :args (
+     (request "request" :in :bytes :size 40 :align 1 :offset 0 :tipc-offset 0)))
+   (215 destroy-sparse-region "DestroySparseRegion" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 28 :tipc-in-size 28 :out-size 0
+    :args (
+     (request "request" :in :bytes :size 28 :align 1 :offset 0 :tipc-offset 0)))
+   (216 execute-sparse-map-requests "ExecuteSparseMapRequests" :stub 0 :unsorted 0
+    :pid 0 :na 1 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 28 :tipc-in-size 28 :out-size 8
+    :args (
+     (request "request" :in :bytes :size 28 :align 1 :offset 0 :tipc-offset 0)
+     (in "in" :in :buffer :list :a :index 0 :attr #x5 :fixed-size #x0 :element 1)
+     (out "out" :in :buffer :list :b :index 0 :attr #x6 :fixed-size #x0 :element 1)
+     (processed "processed" :out :int :size 8 :signed 0 :offset 0)))))
+
+(defipc-interface "nn::vi2::IVi2Session"
+  :services ()
+  :fallback "ipc_unknown"
+  :commands
+  ((1 get-notification-limit "GetNotificationLimit" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (limit "limit" :out :int :size 4 :signed 0 :offset 0)))
+   (3 get-session-limit "GetSessionLimit" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (limit "limit" :out :int :size 4 :signed 0 :offset 0)))
+   (5 get-request-group-limit "GetRequestGroupLimit" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (limit "limit" :out :int :size 4 :signed 0 :offset 0)))
+   (11 get-notification-event "GetNotificationEvent" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 0
+    :args (
+     (request "request" :in :bytes :size 4 :align 1 :offset 0 :tipc-offset 0)
+     (event "event" :out :handle :move 0 :index 0)))
+   (13 release-notification-event "ReleaseNotificationEvent" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 0
+    :args (
+     (request "request" :in :bytes :size 4 :align 1 :offset 0 :tipc-offset 0)))
+   (21 get-notifications "GetNotifications" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (out "out" :in :buffer :list :b :index 0 :attr #x6 :fixed-size #x0 :element 1)))
+   (31 create-request-group-event "CreateRequestGroupEvent" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 0
+    :args (
+     (request "request" :in :bytes :size 4 :align 1 :offset 0 :tipc-offset 0)
+     (event "event" :out :handle :move 0 :index 0)))
+   (32 duplicate-request-group-event "DuplicateRequestGroupEvent" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 1 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 0
+    :args (
+     (request "request" :in :bytes :size 4 :align 1 :offset 0 :tipc-offset 0)
+     (copied "copied" :in :handle :move 0 :index 0)
+     (event "event" :out :handle :move 0 :index 0)))
+   (51 configure-request-groups "ConfigureRequestGroups" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 0
+    :args (
+     (request "request" :in :bytes :size 4 :align 1 :offset 0 :tipc-offset 0)))
+   (101 open-display "OpenDisplay" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 12 :tipc-in-size 12 :out-size 0
+    :args (
+     (request "request" :in :bytes :size 12 :align 1 :offset 0 :tipc-offset 0)))
+   (102 close-display "CloseDisplay" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
+    :args (
+     (request "request" :in :bytes :size 8 :align 1 :offset 0 :tipc-offset 0)))
+   (103 get-display-refresh-rate "GetDisplayRefreshRate" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 8
+    :args (
+     (request "request" :in :bytes :size 8 :align 1 :offset 0 :tipc-offset 0)
+     (rate "rate" :out :int :size 8 :signed 0 :offset 0)))
+   (104 get-hdr-status "GetHdrStatus" :stub 0 :unsorted 1
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 12
+    :args (
+     (request "request" :in :bytes :size 8 :align 1 :offset 0 :tipc-offset 0)
+     (format "format" :out :int :size 8 :signed 0 :offset 0)
+     (peak "peak" :out :int :size 4 :signed 0 :offset 8)))
+   (105 get-hdr-paper-white "GetHdrPaperWhite" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 4
+    :args (
+     (request "request" :in :bytes :size 8 :align 1 :offset 0 :tipc-offset 0)
+     (paper-white "paper_white" :out :int :size 4 :signed 0 :offset 0)))
+   (106 get-buffer-max-resolution "GetBufferMaxResolution" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 8
+    :args (
+     (request "request" :in :bytes :size 8 :align 1 :offset 0 :tipc-offset 0)
+     (resolution "resolution" :out :int :size 8 :signed 0 :offset 0)))
+   (107 get-display-mode-capability "GetDisplayModeCapability" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 24
+    :args (
+     (request "request" :in :bytes :size 8 :align 1 :offset 0 :tipc-offset 0)
+     (refresh-rates "refresh_rates" :out :int :size 8 :signed 0 :offset 0)
+     (hdr-formats "hdr_formats" :out :int :size 8 :signed 0 :offset 8)
+     (refresh-rates2 "refresh_rates2" :out :int :size 8 :signed 0 :offset 16)))
+   (111 open-endpoint "OpenEndpoint" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 24 :tipc-in-size 24 :out-size 0
+    :args (
+     (request "request" :in :bytes :size 24 :align 1 :offset 0 :tipc-offset 0)))
+   (112 close-endpoint "CloseEndpoint" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 16 :out-size 0
+    :args (
+     (request "request" :in :bytes :size 16 :align 1 :offset 0 :tipc-offset 0)))
+   (201 register-client-state "RegisterClientState" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 16 :out-size 0
+    :args (
+     (request "request" :in :bytes :size 16 :align 1 :offset 0 :tipc-offset 0)))
+   (202 unregister-client-state "UnregisterClientState" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
+    :args (
+     (request "request" :in :bytes :size 8 :align 1 :offset 0 :tipc-offset 0)))
+   (212 get-client-availability "GetClientAvailability" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 8
+    :args (
+     (request "request" :in :bytes :size 8 :align 1 :offset 0 :tipc-offset 0)
+     (available "available" :out :int :size 8 :signed 0 :offset 0)))
+   (228 cancel-client-buffer "CancelClientBuffer" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 76 :tipc-in-size 76 :out-size 16
+    :args (
+     (request "request" :in :bytes :size 76 :align 1 :offset 0 :tipc-offset 0)
+     (available "available" :out :int :size 8 :signed 0 :offset 0)
+     (reserved "reserved" :out :int :size 8 :signed 0 :offset 8)))
+   (229 present-client-buffer "PresentClientBuffer" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 96 :tipc-in-size 96 :out-size 16
+    :args (
+     (request "request" :in :bytes :size 96 :align 1 :offset 0 :tipc-offset 0)
+     (available "available" :out :int :size 8 :signed 0 :offset 0)
+     (reserved "reserved" :out :int :size 8 :signed 0 :offset 8)))
+   (251 bind-client-display "BindClientDisplay" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 16 :out-size 0
+    :args (
+     (request "request" :in :bytes :size 16 :align 1 :offset 0 :tipc-offset 0)))
+   (252 unbind-client-display "UnbindClientDisplay" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
+    :args (
+     (request "request" :in :bytes :size 8 :align 1 :offset 0 :tipc-offset 0)))
+   (261 register-display-event-monitor "RegisterDisplayEventMonitor" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 12 :tipc-in-size 12 :out-size 0
+    :args (
+     (request "request" :in :bytes :size 12 :align 1 :offset 0 :tipc-offset 0)))
+   (262 unregister-display-event-monitor "UnregisterDisplayEventMonitor" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 12 :tipc-in-size 12 :out-size 0
+    :args (
+     (request "request" :in :bytes :size 12 :align 1 :offset 0 :tipc-offset 0)))
+   (263 register-refresh-rate-monitor "RegisterRefreshRateMonitor" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 12 :tipc-in-size 12 :out-size 0
+    :args (
+     (request "request" :in :bytes :size 12 :align 1 :offset 0 :tipc-offset 0)))
+   (264 unregister-refresh-rate-monitor "UnregisterRefreshRateMonitor" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 12 :tipc-in-size 12 :out-size 0
+    :args (
+     (request "request" :in :bytes :size 12 :align 1 :offset 0 :tipc-offset 0)))
+   (265 register-hdr-status-monitor "RegisterHdrStatusMonitor" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 12 :tipc-in-size 12 :out-size 0
+    :args (
+     (request "request" :in :bytes :size 12 :align 1 :offset 0 :tipc-offset 0)))
+   (266 unregister-hdr-status-monitor "UnregisterHdrStatusMonitor" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 12 :tipc-in-size 12 :out-size 0
+    :args (
+     (request "request" :in :bytes :size 12 :align 1 :offset 0 :tipc-offset 0)))
+   (267 register-display-monitor267 "RegisterDisplayMonitor267" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 12 :tipc-in-size 12 :out-size 0
+    :args (
+     (request "request" :in :bytes :size 12 :align 1 :offset 0 :tipc-offset 0)))
+   (268 unregister-display-monitor268 "UnregisterDisplayMonitor268" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 12 :tipc-in-size 12 :out-size 0
+    :args (
+     (request "request" :in :bytes :size 12 :align 1 :offset 0 :tipc-offset 0)))
+   (269 register-buffer-max-resolution-monitor "RegisterBufferMaxResolutionMonitor" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 12 :tipc-in-size 12 :out-size 0
+    :args (
+     (request "request" :in :bytes :size 12 :align 1 :offset 0 :tipc-offset 0)))
+   (270 unregister-buffer-max-resolution-monitor "UnregisterBufferMaxResolutionMonitor" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 12 :tipc-in-size 12 :out-size 0
+    :args (
+     (request "request" :in :bytes :size 12 :align 1 :offset 0 :tipc-offset 0)))
+   (271 register-display-monitor271 "RegisterDisplayMonitor271" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 12 :tipc-in-size 12 :out-size 0
+    :args (
+     (request "request" :in :bytes :size 12 :align 1 :offset 0 :tipc-offset 0)))
+   (272 unregister-display-monitor272 "UnregisterDisplayMonitor272" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 12 :tipc-in-size 12 :out-size 0
+    :args (
+     (request "request" :in :bytes :size 12 :align 1 :offset 0 :tipc-offset 0)))
+   (301 set-display-refresh-rate-capability "SetDisplayRefreshRateCapability" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 24 :tipc-in-size 24 :out-size 0
+    :args (
+     (request "request" :in :bytes :size 24 :align 1 :offset 0 :tipc-offset 0)))
+   (351 set-client-output-encoding "SetClientOutputEncoding" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 16 :out-size 0
+    :args (
+     (request "request" :in :bytes :size 16 :align 1 :offset 0 :tipc-offset 0)))
+   (352 set-client-output-levels "SetClientOutputLevels" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 20 :tipc-in-size 20 :out-size 0
+    :args (
+     (request "request" :in :bytes :size 20 :align 1 :offset 0 :tipc-offset 0)))
+   (354 get-display-refresh-rate-bits "GetDisplayRefreshRateBits" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 8
+    :args (
+     (request "request" :in :bytes :size 8 :align 1 :offset 0 :tipc-offset 0)
+     (rate "rate" :out :int :size 8 :signed 0 :offset 0)))))
