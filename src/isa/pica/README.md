@@ -168,3 +168,24 @@ decompiler does [AZAHAR]. Its header has the interface. Tests:
 `isel_picaspvt_gpu` (against the interpreter on the device; with
 SignedZeroInfNanPreserve, which the pinned limits do not declare, the
 0 * inf lanes agree too).
+
+## As a GPU host (`-DXSPE_GPU=pica`)
+
+The same semantics serve the other direction: another machine's graphics
+planned onto the PICA. The parts:
+
+| Part | File | What it does |
+|---|---|---|
+| tiles | `src/isel/guest-pica.lisp`, `src/isel/pica.lisp` | each lane-map instruction is a tile; its body is the instruction's lane semantics (`pica-lane-map`), never written by hand; `pica-cover` covers an f32 lane expression, `pica-program` assembles the plan |
+| state | `splan.lisp` | `pica-state-plan`: wanted gfx state to register values, by inverting `pica-derive`; refusals by name |
+| costs | `cost.lisp` | `pica200`, `:role :gpu`; every figure an open gap ([PICAGAPS]) |
+| list | `list.lisp` | the command list writer, run back through `cmd.lisp` in `pica_list` |
+| platform | `host.lisp`, `tools/ctil/resolute/pica` | the GSP calls (open, alloc, flush, submit, wait, display); "no GPU" on unix |
+| reference | `raster.lisp` | with no PICA, the presenter's lists run in its own memory and the reference rasterizes |
+| presenter | `src/present/pc*.lisp`, `bake.lisp` | the PS1's primitives (`src/present/pcraster.lisp`) |
+
+Only the PS1 is planned so far (`src/sys/ps1/machine.cmake` lists `pica`
+in `XSPE_MACHINE_GPUS`). The NDS, the N64 and the PS2 are not.
+What the presenter does not yet plan goes to the CPU side, counted by
+reason: textures, blending, dithering, lines and the mask bit. The open
+gaps are in `src/present/pcraster.lisp`'s header.

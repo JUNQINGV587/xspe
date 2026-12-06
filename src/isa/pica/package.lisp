@@ -32,4 +32,11 @@
     ;; formats (format.lisp)
     #:pica-texture-format #:pica-color-format #:pica-fb-color-format #:pica-depth-format #:pica-pixel-bytes
     #:pica-depth-bytes #:pica-morton8 #:pica-tile8-offset #:pica-pixel-decode #:pica-pixel-encode #:pica-rgba
-    #:pica-texel #:pica-etc1 #:pica-tile-bytes))
+    #:pica-texel #:pica-etc1 #:pica-tile-bytes
+    ;; the PICA as a GPU host: the reference, the planner, the costs, the list, the platform (raster.lisp,
+    ;; splan.lisp, cost.lisp, list.lisp, host.lisp)
+    #:pica-raster-batch #:pica-state-plan #:pica-cost-model
+    #:pica-list-begin #:pica-list-put #:pica-list-head #:pica-list-more #:pica-list-align #:pica-list-finish
+    #:*pica-list* #:*pica-list-n*
+    #:host-pica-open #:host-pica-alloc #:host-pica-read32 #:host-pica-write32 #:host-pica-flush
+    #:host-pica-submit #:host-pica-wait #:host-pica-display #:host-pica-close))

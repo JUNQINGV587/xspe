@@ -1,0 +1,11 @@
+present: no PICA200: the reference PICA200 draws in memory
+fill: equal
+12 flat triangles: 5 pixels differ, the first at 57,73: pica 3F25 ref 2E4C
+12 Gouraud triangles: 164 pixels differ, the first at 278,31: pica 39E9 ref 39E8
+6 flat quads: 4 pixels differ, the first at 278,31: pica 39E9 ref 39E8
+6 Gouraud quads: 3 pixels differ, the first at 278,31: pica 39E9 ref 39E8
+6 rectangles: 2 pixels differ, the first at 278,31: pica 39E9 ref 39E8
+8 clipped triangles: 3 pixels differ, the first at 278,31: pica 39E9 ref 39E8
+pcraster: 7 groups compared, 6 differ
+present: raster drawn by the PICA: 32
+present: raster the CPU side, cheaper by the cost models: 18

@@ -244,3 +244,11 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/mxready -DVALIDATE=ON -P ${present_t}/gpu.cmake)
     set_tests_properties(present_mxready PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
 endif()
+# the PICA200 presenter (src/present/pcraster.lisp, XSPE_GPU=pica): the PS1's primitives of our own planned onto the
+# reference PICA200 or uploaded from the PS1's reference, the VRAMs compared. The presenter's planning (the state
+# planner, the bake, the vertex program's cover) runs in the evaluator first: about 15 minutes
+xspe_eval_test(present_pcraster ${XSPE_CORE} ${XSPE_PSXGPU} ${XSPE_PICA} ${XSPE_PICA_GPU_HOST} ${XSPE_ISEL_CORE}
+    ${XSPE_ISEL_PICA} ${PROJECT_SOURCE_DIR}/src/present/pcpkg.lisp ${PROJECT_SOURCE_DIR}/src/present/vdhosts.lisp
+    ${PROJECT_SOURCE_DIR}/src/present/bake.lisp ${PROJECT_SOURCE_DIR}/src/present/pcframe.lisp
+    ${PROJECT_SOURCE_DIR}/src/present/pcraster.lisp ${present_t}/pcraster.lisp)
+set_tests_properties(present_pcraster PROPERTIES TIMEOUT 2400)
