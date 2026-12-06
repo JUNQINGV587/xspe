@@ -301,7 +301,7 @@
   (declare (type i386 cpu) (type u1 quiet) (type u8 i pop))
   (let* ((empty (or (x87-empty-p cpu 0) (x87-empty-p cpu i)))
          (r (if empty (x87-pack 3 +x87-underflow+) (x87-compare quiet (x87-get cpu 0) (x87-get cpu i))))
-         (f (x87-flags r)) (c (x87-val r)) (out (case (x87-val r) (0 0) (1 1) (2 4) (t 7))))
+         (f (x87-flags r)) (c (x87-val r)) (out (case (ldb (byte 2 0) r) (0 0) (1 1) (2 4) (t 7))))
     (declare (ignorable c))
     (unless (x87-blocks-p cpu f)
       (when (= pop 1) (x87-pop cpu)))
