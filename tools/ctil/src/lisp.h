@@ -268,7 +268,10 @@ static inline unsigned *obj_line_p(L o)
 iv int_iv(L o); /* an integer's value, immediate or not */
 #define INT_IV(o) int_iv(o)
 
-extern L NIL, T;
+/* NIL is symbol 0, the word 0: a constant, so that a test of NIL loads nothing and C truth is Lisp truth
+ * (lisp_init_symbols makes it first and checks) */
+#define NIL ((L)0)
+extern L T;
 /* frequently used symbols */
 extern L S_QUOTE, S_QUASI, S_UNQUOTE, S_UNQUOTE_SPLICING, S_FUNCTION,
     S_LAMBDA, S_OPTIONAL, S_REST, S_BODY, S_KEY, S_AUX, S_ALLOW_OTHER_KEYS,

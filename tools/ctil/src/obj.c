@@ -717,7 +717,7 @@ L *absent_slots(size_t n)
 	return p;
 }
 
-L NIL, T;
+L T;
 L S_QUOTE, S_QUASI, S_UNQUOTE, S_UNQUOTE_SPLICING, S_FUNCTION, S_LAMBDA,
     S_OPTIONAL, S_REST, S_BODY, S_KEY, S_AUX, S_ALLOW_OTHER_KEYS, S_WHOLE,
     S_ENVIRONMENT, S_DECLARE;
@@ -753,6 +753,7 @@ iv int_iv(L o)
 	return g_objs.i.v[H_IDX(o)];
 }
 
+/* an integer an immediate can hold is always one, never a box: eql and hash_obj rely on it */
 L mk_int(iv v)
 {
 	L o;
@@ -855,7 +856,7 @@ static L new_symbol(const char *name)
 	SYM_NAME(s) = name;
 	SYM_VALUE(s) = ABSENT;
 	SYM_FN(s) = ABSENT;
-	SYM_PLIST(s) = NIL != ABSENT ? NIL : s;
+	SYM_PLIST(s) = NIL;
 	SYM_ID(s) = sym_count++;
 	SYM_HOME(s) = NULL;
 	return s;
@@ -871,7 +872,7 @@ pkg *pkg_make(const char *name)
 {
 	pkg *p = calloc(1, sizeof *p);
 	p->name = ctil_strdup(name, strlen(name));
-	p->nicknames = NIL != ABSENT ? NIL : ABSENT;
+	p->nicknames = NIL;
 	p->obj = new_obj(K_PKG);
 	PKG_P(p->obj) = p;
 	p->next = packages;
@@ -1253,7 +1254,11 @@ void lisp_init_symbols(void)
 {
 	pkg_cl = pkg_make("COMMON-LISP");
 	pkg_kw = pkg_make("KEYWORD");
-	NIL = intern("NIL");
+	if (intern("NIL") != NIL) {
+		fprintf(stderr, "ctil: internal error: the symbol NIL is the object 0x%08x, not 0x%08x\n",
+			(unsigned)intern("NIL"), (unsigned)NIL);
+		abort();
+	}
 	SYM_PLIST(NIL) = NIL;
 	SYM_VALUE(NIL) = NIL;
 	SYM_FLAGS(NIL) |= SF_CONST | SF_BOUND;

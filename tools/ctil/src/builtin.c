@@ -3,6 +3,7 @@
  */
 #define _DEFAULT_SOURCE /* glibc: clock_gettime under -std=c99 */
 #include "lisp.h"
+#include "value.h"
 
 #include <ctype.h>
 #include <math.h>
@@ -462,8 +463,8 @@ int eql(L a, L b)
 		return 1;
 	if (KIND(a) != KIND(b))
 		return 0;
-	if (KIND(a) == K_INT)
-		return iv_eq(INT_IV(a), INT_IV(b));
+	if (KIND(a) == K_INT) /* an integer an immediate holds is never boxed (mk_int): two differ as words */
+		return !IMMP(a) && !IMMP(b) && iv_eq(INT_IV(a), INT_IV(b));
 	if (KIND(a) == K_FLT)
 		return FLT_DBL(a) == FLT_DBL(b) && FLT_V(a) == FLT_V(b);
 	if (KIND(a) == K_CHR)
@@ -1646,8 +1647,13 @@ DEF(p_sort)
 static unsigned long hash_obj(L x, int test)
 {
 	switch (KIND(x)) {
-	case K_INT:
-		return (unsigned long)(INT_IV(x).w[0] * 0x9E3779B97F4A7C15ull ^ INT_IV(x).w[1] ^ INT_IV(x).w[3]);
+	case K_INT: {
+		iv v;
+		if (IMMP(x)) /* the hash below, read off the word: an immediate's iv words past the first are 0 */
+			return (unsigned long)((uint64_t)ctil_imm_decode(x) * 0x9E3779B97F4A7C15ull);
+		v = INT_IV(x);
+		return (unsigned long)(v.w[0] * 0x9E3779B97F4A7C15ull ^ v.w[1] ^ v.w[3]);
+	}
 	case K_CHR:
 		return (unsigned long)CHR_CODE(x) * 31u;
 	case K_FLT: {
