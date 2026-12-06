@@ -4,7 +4,7 @@ the map's general scratch registers: 8
 a chain of 9 additions of constants, in the tiles' order: 10 registers; the heaviest first: 2
 it fits: yes, in the order :I64
 the constants loaded in the order 9 10 8 7 6 5 4 3 2 1
-what the count pass says it takes: ((REC-NEED-TEMPS 2) (REC-COUNT ISA.PPC::RT))
+what the count pass says it takes: ((REC-NEED-TEMPS 2) (REC-NEED-VTEMPS 0) (REC-COUNT ISA.PPC::RT))
 a load twice on a path, as trees, reads guest memory twice: yes; emitted shared: yes, loads 1
 a load in each branch of a static choice, as trees, reads guest memory twice: no
 the write orders tried: ((:GPR ISA.PPC::RT) (:GPR ISA.PPC::RA) (:STORE)) ((:GPR ISA.PPC::RA) (:GPR ISA.PPC::RT) (:STORE))
