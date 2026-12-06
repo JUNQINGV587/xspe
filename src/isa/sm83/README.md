@@ -68,6 +68,8 @@ functions.
 `sm83_sst` (with `XSPE_SST_SM83_DIR`, or `-DXSPE_SM83_SST=ON` to fetch it) runs 4 sampled cases of each
 of SingleStepTests' 500 instructions [SSTSM83], evaluated and lowered to C, and compares the registers,
 the memory, the cycles and each M-cycle's bus access (its kind, address and value) with the case's. All
-of its 1996 cases agree. Two differences are
+of its 1996 cases agree, and so do all of the set's 500,000 (499,000 compared, STOP's 1,000 left out),
+evaluated in 50 parts of 10 opcodes (`sst.c` with N 1000, stride 1; one part lowered to C as well). Two
+differences are
 the set's model, not the CPU's: HALT's cycles (the set counts the halted M-cycles, the machine does here)
 and STOP (one byte in the set, two in gbdev's table), whose cases are left out.
