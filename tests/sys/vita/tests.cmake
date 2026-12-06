@@ -52,8 +52,9 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD)
     set_tests_properties(vita_fixtures PROPERTIES FIXTURES_SETUP vita_fix)
     add_test(NAME vita_load COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --insns 1M
         --peek 0x71001000 ${vt_out}/app/TEST00001)
+    # a ";" would split the pattern into patterns any one of which passes: "." stands for it
     set_tests_properties(vita_load PROPERTIES FIXTURES_REQUIRED vita_fix
-        PASS_REGULAR_EXPRESSION "2 modules, 5 exports, 13 relocations; imports: 2 from modules, 3 HLE, 1 unknown \\(1 functions\\); variables: 1 from modules, 0 HLE, 0 unknown.*unknown SceNope::NID DEADBEEF.*vita_load: \\[abc -42 0001f z  \\|\\].*the program exited \\(00011240\\).*peek 71001000 00001234\npeek 71001004 00000007\npeek 71001008 71000005")
+        PASS_REGULAR_EXPRESSION "2 modules, 5 exports, 13 relocations. imports: 2 from modules, 3 HLE, 1 unknown \\(1 functions\\). variables: 1 from modules, 0 HLE, 0 unknown.*unknown SceNope::NID DEADBEEF.*vita_load: \\[abc -42 0001f z  \\|\\].*the program exited \\(00011240\\).*peek 71001000 00001234\npeek 71001004 00000007\npeek 71001008 71000005")
     add_test(NAME vita_gxm COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --deterministic --insns 50M
         --frame-hashes ${vt_out}/app/TEST00003)
     set_tests_properties(vita_gxm PROPERTIES FIXTURES_REQUIRED vita_fix RUN_SERIAL TRUE
