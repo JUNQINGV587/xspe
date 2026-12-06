@@ -61,6 +61,8 @@
   (set-reg gpr rd (if (> (sext 32 (reg gpr rs)) (sext 32 (reg gpr rt))) (reg gpr rs) (reg gpr rt))))
 (defmips min (:only :allegrex) (:asm "min" rd rs rt) (:doc "Minimum, signed")
   (set-reg gpr rd (if (< (sext 32 (reg gpr rs)) (sext 32 (reg gpr rt))) (reg gpr rs) (reg gpr rt))))
+(defmips sp3nop (:only :allegrex) (:asm "sp3nop") (:doc "(no instruction: SPECIAL3 function 18h, run as nothing)")
+  nil)
 (defmips seb (:only :allegrex) (:asm "seb" rd rt) (:doc "Sign-Extend Byte")
   (set-reg gpr rd (wrap 32 (sext 8 (reg gpr rt)))))
 (defmips seh (:only :allegrex) (:asm "seh" rd rt) (:doc "Sign-Extend Halfword")

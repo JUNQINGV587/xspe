@@ -1,4 +1,4 @@
-allegrex: encodings 425, with semantics 425
+allegrex: encodings 426, with semantics 426
   add      000000 rs:5 rt:5 rd:5 00000100000 add rd rs rt
   addi     001000 rs:5 rt:5 imm:16 addi rt rs (simm imm)
   addu     000000 rs:5 rt:5 rd:5 00000100001 addu rd rs rt
@@ -13,12 +13,12 @@ allegrex: encodings 425, with semantics 425
   ori      001101 rs:5 rt:5 imm:16 ori rt rs imm
   xori     001110 rs:5 rt:5 imm:16 xori rt rs imm
   lui      00111100000 rt:5 imm:16 lui rt imm
-  sll      00000000000 rt:5 rd:5 sa:5 000000 sll rd rt sa
-  srl      00000000000 rt:5 rd:5 sa:5 000010 srl rd rt sa
-  sra      00000000000 rt:5 rd:5 sa:5 000011 sra rd rt sa
-  sllv     000000 rs:5 rt:5 rd:5 00000000100 sllv rd rt rs
-  srlv     000000 rs:5 rt:5 rd:5 00000000110 srlv rd rt rs
-  srav     000000 rs:5 rt:5 rd:5 00000000111 srav rd rt rs
+  sll      000000 ..... rt:5 rd:5 sa:5 000000 sll rd rt sa
+  srl      000000 ....0 rt:5 rd:5 sa:5 000010 srl rd rt sa
+  sra      000000 ..... rt:5 rd:5 sa:5 000011 sra rd rt sa
+  sllv     000000 rs:5 rt:5 rd:5 ..... 000100 sllv rd rt rs
+  srlv     000000 rs:5 rt:5 rd:5 ....0 000110 srlv rd rt rs
+  srav     000000 rs:5 rt:5 rd:5 ..... 000111 srav rd rt rs
   slt      000000 rs:5 rt:5 rd:5 00000101010 slt rd rs rt
   sltu     000000 rs:5 rt:5 rd:5 00000101011 sltu rd rs rt
   slti     001010 rs:5 rt:5 imm:16 slti rt rs (simm imm)
@@ -76,13 +76,14 @@ allegrex: encodings 425, with semantics 425
   clz      000000 rs:5 00000 rd:5 00000010110 clz rd rs
   max      000000 rs:5 rt:5 rd:5 00000101100 max rd rs rt
   min      000000 rs:5 rt:5 rd:5 00000101101 min rd rs rt
-  seb      01111100000 rt:5 rd:5 10000100000 seb rd rt
-  seh      01111100000 rt:5 rd:5 11000100000 seh rd rt
-  wsbh     01111100000 rt:5 rd:5 00010100000 wsbh rd rt
-  wsbw     01111100000 rt:5 rd:5 00011100000 wsbw rd rt
-  bitrev   01111100000 rt:5 rd:5 10100100000 bitrev rd rt
-  ror      00000000001 rt:5 rd:5 sa:5 000010 ror rd rt sa
-  rorv     000000 rs:5 rt:5 rd:5 00001000110 rorv rd rt rs
+  sp3nop   011111 .................... 011000 sp3nop
+  seb      011111 ..... rt:5 rd:5 100.. 100000 seb rd rt
+  seh      011111 ..... rt:5 rd:5 110.. 100000 seh rd rt
+  wsbh     011111 ..... rt:5 rd:5 0...0 100000 wsbh rd rt
+  wsbw     011111 ..... rt:5 rd:5 0...1 100000 wsbw rd rt
+  bitrev   011111 ..... rt:5 rd:5 1.1.. 100000 bitrev rd rt
+  ror      000000 ....1 rt:5 rd:5 sa:5 000010 ror rd rt sa
+  rorv     000000 rs:5 rt:5 rd:5 ....1 000110 rorv rd rt rs
   ext      011111 rs:5 rt:5 rd:5 sa:5 000000 ext rt rs sa rd
   ins      011111 rs:5 rt:5 rd:5 sa:5 000100 ins rt rs sa rd
   divu     000000 rs:5 rt:5 0000000000011011 divu rs rt
@@ -426,6 +427,6 @@ allegrex: encodings 425, with semantics 425
   vsbz.s   11010000001101100 vs:7 0 vd:7 vsbz.s vd vs
 allegrex assembler: 00851820 00E83021 2549FFF9 018D5823 01F07024 02538825 02B6A026 0319B827 3062FF00 34A41234 3C068001 00083940 014B482A 01AE602B 8FAFFFF0 AFB00028 1420FFFE 10430004 08100004 0C100008 03E00008
 allegrex encoders: 00E83021 2549FFF9 8FAFFFF0 08100004
-allegrex round trips: 8500, decoded as another instruction with the word: 0
+allegrex round trips: 8520, decoded as another instruction with the word: 0
 mult: r3000a 000000 rs:5 rt:5 0000000000011000, r5900 000000 rs:5 rt:5 rd:5 00000011000
 [exit 0]

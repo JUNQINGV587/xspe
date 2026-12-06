@@ -25,8 +25,6 @@ set(psp_auto_cpu
 # where it parts from the console's output, or stops:
 set(psp_auto_xfail
     cop0/eret                       # coprocessor 0 (EXL, EPC, ERET) is refused
-    cpu_alu/allegrex_encodings      # a word it writes and runs is refused as reserved
-    cpu_alu/shift_encodings         # the same
     delayslot/branch                # a jump in a jump's delay slot
     fpu/denormal                    # SQRT.S and CEIL.W.S of a denormal
     icache/icache                   # lines past the console's output
