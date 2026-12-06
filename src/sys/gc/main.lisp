@@ -20,20 +20,32 @@
 
 (in-package :sys.gc.main)
 
-(declaim (type u64 *opt-hash* *opt-cpi*))
+(declaim (type u64 *opt-hash* *opt-cpi* *opt-raster-check*))
 (defparameter *opt-hash* 0)
 (defparameter *opt-cpi* 1)
+(defparameter *opt-raster-check* 0)
 
 (define-machine-options "IMAGE: a DOL (a GameCube program)"
   (:number "--frame-hash" *opt-hash* "N" "print a hash of the VI's picture every N frames (default 0: never)")
-  (:number "--cpi" *opt-cpi* "N" "core cycles an instruction takes, 1 to 64 (default 1)" :range (1 64)))
+  (:number "--cpi" *opt-cpi* "N" "core cycles an instruction takes, 1 to 64 (default 1)" :range (1 64))
+  (:number "--raster-check" *opt-raster-check* "N" "every N-th EFB copy or CPU read of the EFB after a draw, the GPU's EFB against the reference rasterizer's (default 0: never)"))
 
 ;; the machine's state, for save states: the Gekko, the devices, MEM1 and ARAM in guest memory
 (define-state :packages (:sys.gc))
 
 (defun apply-options ()
   "the options that set the machine's globals (again after a state is loaded)"
-  (setq *fmt-verbose* (min *opt-log* 3) *hash-every* *opt-hash* *cpi* *opt-cpi*))
+  (setq *fmt-verbose* (min *opt-log* 3) *hash-every* *opt-hash* *cpi* *opt-cpi*
+        gxvk:*gv-check-every* *opt-raster-check*))
+
+(defun machine-options-check ()
+  "the options that would be given for nothing -> 0, or -1 after saying which"
+  (if (and (/= *opt-raster-check* 0) (= *opt-no-gpu* 1))
+      (progn
+        (option-error
+          (host-write-string "--raster-check compares the EFB the GPU draws with the reference rasterizer's, and --no-gpu opens no GPU: nothing would be compared"))
+        -1)
+      0))
 
 (defun virtual-usec ()
   "the machine's time in microseconds (486 core cycles each)"
@@ -72,6 +84,11 @@
     (say 0 "run: instructions " (udec *insns*) ", frames " (udec *frames*) ", pc " (hex (wrap 32 (ppu-pc *cpu*)) 8)
          ", unmapped accesses " (udec *gc-unmapped*) ", UART bytes " (udec *uart-bytes*))
     (say-run-times virtual real-us *frames* *insns*)
+    ;; GX: what the transform of its vertices cost the host, a frame (the CPU's side: src/isa/gx/vtx.lisp)
+    (let ((g *gx*))
+      (say 0 "run: gx vertices " (udec (isa.gx:fl-vertices g)) ", transformed in " (udec (isa.gx:fl-xform-usec g))
+           " us of the host's time, " (udec (floor (* 1000 (isa.gx:fl-xform-usec g)) (max 1 *frames*))) " ns a frame"))
+    (unless (= (present:pr-open present:*present*) 0) (gxvk:gx-vk-say-status))
     (say 2 "run: msr " (hex (ppu-msr *cpu*) 8) " lr " (hex (wrap 32 (ppu-lr *cpu*)) 8) " pi "
          (hex *pi-cause* 8) "/" (hex *pi-mask* 8) " srr0 " (hex (aref (ppu-spr *cpu*) 26) 8))))
 

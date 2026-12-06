@@ -1,0 +1,5 @@
+# The machine's own refusals, for the test kit_options (tests/run/kitopts.cmake): the arguments, a space
+# between them, then | and the line the binary writes on stderr after "kit: " (exit status 2).
+--cpi 0 no-such-image|--cpi takes 1 to 64, and was given 0
+--cpi 65 no-such-image|--cpi takes 1 to 64, and was given 65
+--no-gpu --raster-check 1 no-such-image|--raster-check compares the EFB the GPU draws with the reference rasterizer's, and --no-gpu opens no GPU: nothing would be compared

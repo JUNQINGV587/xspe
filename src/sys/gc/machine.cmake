@@ -18,5 +18,6 @@ set(XSPE_MACHINE_INTERP ON)
 set(XSPE_PPC_BUS ON)
 # the GPU host it is described for: Vulkan, through the presenter (the VI's picture)
 set(XSPE_MACHINE_GPUS vk)
-# the binary only: the picture shown through the presenter, the entry
-set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/show.lisp ${CMAKE_CURRENT_LIST_DIR}/main.lisp)
+# the binary only: GX drawn through the presenter (gpuvk.lisp, the pair src/isel/gxvk.lisp), the picture shown
+# through it, the entry
+set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/gpuvk.lisp ${CMAKE_CURRENT_LIST_DIR}/show.lisp ${CMAKE_CURRENT_LIST_DIR}/main.lisp)

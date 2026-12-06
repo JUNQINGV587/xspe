@@ -16,4 +16,6 @@
     ;; the picture (present.lisp)
     #:gc-frame-hash #:gc-show #:*hash-every* #:*present-every* #:xfb-picture-size #:xfb-pixel
     ;; the expansion interface's UART: the text a program writes to it (exi.lisp)
-    #:*uart-bytes*))
+    #:*uart-bytes*
+    ;; GX (gx.lisp: src/isa/gx's machine)
+    #:*gx*))
