@@ -14,7 +14,7 @@
     #:tegra-mc #:make-tegra-mc #:tmc-read #:tmc-write #:tmc-dram-mib #:tmc-translate #:tmc-ptb
     #:tegra-emc #:make-tegra-emc #:temc-read #:temc-write
     ;; DC (dc.lisp)
-    #:tegra-dc #:make-tegra-dc #:tdc-read #:tdc-write #:tdc-frame #:tdc-map
+    #:tegra-dc #:make-tegra-dc #:tdc-read #:tdc-write #:tdc-frame #:tdc-fetch #:tdc-hash
     ;; DSI (dsi.lisp)
     #:tegra-dsi #:make-tegra-dsi #:tdsi-read #:tdsi-write
     ;; SE (se.lisp)

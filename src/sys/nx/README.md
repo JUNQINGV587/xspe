@@ -104,8 +104,16 @@ FIFOs' DATA_REQ levels, a long read streamed through the RX FIFO; the
 lines on the GIC's SPIs 38, 84, 92, 120, 53 and 63); boot checks the USB
 clocks that the boot ROM leaves in CAR (PLLU and UTMIP) and reboots to
 the payload when they differ. Boot shows its splash: the DC reads its
-window through the MC's SMMU (the DC's client, MC_SMMU_DC_ASID), each
-4 KiB page of the surface translated at each frame; boot then waits for
+window through the MC's SMMU (the DC's client, MC_SMMU_DC_ASID): as
+the hardware does, each fetch of a pixel is translated (TDC-FETCH).
+The cheap form, one translation for each 4 KiB page, is for the
+transpiler to derive; ctil does not derive it yet. The gap: ctil has no
+code motion for a call whose argument changes in the loop but whose
+result depends only on the argument's page (bits 63:12) and on memory
+that the loop does not write. Its measured cost: a run to frame 1900
+takes 136.9 s with a translation for each pixel and 128.7 s with a page
+map filled at each frame (fbsd-srv, one run each, the same picture
+hash E2E2D1F2). Boot's splash shows at frame 1900. Boot then waits for
 5 frames on host1x's sync point 9, which the DC increments at each
 frame (src/dev/tegra/host1x.lisp: only the sync points of host1x), and
 tells pm that boot is done. pm launches boot2's system modules. pcv

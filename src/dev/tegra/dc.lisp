@@ -30,9 +30,12 @@
 ;;;; The DC is a client of the MC's SMMU (its ASID register MC_SMMU_DC_ASID,
 ;;;; 240h: [AMS] tegra_mc.hpp; Horizon's kernel attaches DeviceName_Dc to
 ;;;; it, kern_k_device_page_table.cpp): WINBUF_START_ADDR is a device
-;;;; address while the SMMU translates the client. TDC-MAP translates each
-;;;; 4 KiB page of the surface into the scanout's page map, as the DC
-;;;; fetches it; the machine calls it at each frame's end.
+;;;; address while the SMMU translates the client. As the hardware does,
+;;;; each fetch of a pixel (TDC-FETCH) goes through the SMMU's tables as
+;;;; they are at that time. The maintainer chose: describe the fetch, and
+;;;; let the transpiler derive the cheap form (a translation per 4 KiB
+;;;; page, not per pixel). ctil does not derive it yet: the gap is said in
+;;;; src/sys/nx/README.md ("The lle mode"), with its measured cost.
 
 (in-package :dev.tegra)
 
@@ -127,20 +130,20 @@
 
 (defconstant +dc-asid-reg+ #x240)         ; MC_SMMU_DC_ASID
 
-(defun tdc-map (d m)
-  "the surface's pages through the SMMU of M (the DC's client): the scanout's page map; a surface larger
-   than the map is refused once"
+(defun tdc-fetch (d m off)
+  "the pixel at byte OFF of window A's surface, as the DC fetches it: the device address through the SMMU of M
+   (the DC's client), the pixel as A:R:G:B"
+  (declare (type tegra-dc d) (type tegra-mc m) (type u64 off))
+  (fb-rgba (fb-format d) (tmc-translate m +dc-asid-reg+ (+ (fb-addr d) off))))
+
+(defun tdc-hash (d m)
+  "FB-HASH of the surface as the DC fetches it (TDC-FETCH); 0 when nothing is shown"
   (declare (type tegra-dc d) (type tegra-mc m))
   (if (not (fb-shown-p d))
-      (setf (fb-mapped d) 0)
-      (let* ((first (ash (fb-addr d) -12))
-             (last (ash (+ (fb-addr d) (* (fb-stride d) (fb-height d))) -12))
-             (n (+ (- last first) 1)))
-        (if (> n +fb-map-pages+)
-            (progn (dev-refuse d 1 "tegra dc: a surface of more than 8 MiB is not translated by the SMMU")
-                   (setf (fb-mapped d) 0))
-            (progn
-              (dotimes (i n)
-                (setf (aref (fb-pages d) i) (logand (tmc-translate m +dc-asid-reg+ (ash (+ first i) 12)) (lognot #xFFF))))
-              (setf (fb-page0 d) first (fb-mapped d) 1)))))
-  nil)
+      0
+      (let ((h #x811C9DC5) (bpp (fb-bpp (fb-format d))))
+        (declare (type u32 h))
+        (dotimes (y (fb-height d))
+          (dotimes (x (fb-width d))
+            (setq h (fb-hash-pixel h (tdc-fetch d m (+ (* y (fb-stride d)) (* x bpp)))))))
+        h)))

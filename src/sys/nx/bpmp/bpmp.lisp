@@ -167,7 +167,7 @@
           (dotimes (y h)
             (dotimes (x w)
               (present:present-picture-put (+ (* y w) x)
-                (logior #xFF000000 (fb-rgba (fb-format d) (fb-pa d (+ (* (- w 1 x) (fb-stride d)) (* y bpp))))))))
+                (logior #xFF000000 (tdc-fetch d *mc* (+ (* (- w 1 x) (fb-stride d)) (* y bpp)))))))
           (present:present-show))
         (present:present-show-black)))
   nil)
@@ -179,7 +179,7 @@
        "; the last device register read " (hex *soc-last-read* 8))
   (if (fb-shown-p *dc*)
       (say 0 "bpmp: the display shows " (udec (fb-width *dc*)) " x " (udec (fb-height *dc*)) " at "
-           (hex (fb-addr *dc*) 8) ", hash " (hex (fb-hash *dc*) 8))
+           (hex (fb-addr *dc*) 8) ", hash " (hex (tdc-hash *dc* *mc*) 8))
       (say 0 "bpmp: the display shows nothing"))
   (let ((card (sdhci-card *sdmmc1*)))
     (when (sd-present-p card)

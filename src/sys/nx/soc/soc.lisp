@@ -260,7 +260,6 @@
   (setq *soc-us* (+ *soc-us* us))
   (loop while (>= *soc-us* *soc-next-frame*) do
     (tdc-frame *dc*)
-    (tdc-map *dc* *mc*)
     ;; the frame's sync point: DC_CMD_CONT_SYNCPT_VSYNC (28h) ENABLE (8), its index (7:0), while the display runs
     (let ((v (dev-reg *dc* (* 4 #x28))))
       (when (and (logbitp 8 v) (/= (ldb (byte 2 5) (dev-reg *dc* (* 4 #x32))) 0))
