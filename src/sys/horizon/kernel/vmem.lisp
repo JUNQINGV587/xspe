@@ -1,0 +1,349 @@
+;;;; vmem.lisp - the process's memory map, and the SVCs of the heap, permissions, attributes and QueryMemory.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;; Copyright 2026 the ScarletNX contributors
+;;;; Ported from ScarletNX's src/nx/hle/svc/svc_mem.c (check_range,
+;;;; range_ok, svc_set_heap_size, svc_set_mem_perm, svc_set_mem_attr,
+;;;; svc_query, used_memory), src/nx/memory/mem.c (mem_query, mem_heap_set) and
+;;;; src/nx/runtime/loader.c (protect) ([SCARLETNX]). svc_mem.c ports
+;;;; Eden's svc_memory.cpp, svc_query_memory.cpp, k_page_table_base.cpp and
+;;;; k_memory_block.h ([EDEN]):
+;;;;   SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
+;;;;   SPDX-FileCopyrightText: Copyright 2023 yuzu Emulator Project
+;;;;   SPDX-FileCopyrightText: Copyright 2020 yuzu Emulator Project
+;;;;
+;;;; The map. The 39-bit space is a list of blocks, sorted by address, with
+;;;; no gap: each has a state (Switchbrew "SVC", MemoryState: the type in
+;;;; the low byte, the kernel's flags above it, as k_memory_block.h has
+;;;; them), a permission (MemoryPermission) and an attribute
+;;;; (MemoryAttribute). A block ends where the next starts, the last at the
+;;;; end of the space; from there up QueryMemory says one block that is
+;;;; inaccessible, as the console does. Equal neighbours merge. The table
+;;;; has VM-MAX blocks: a change that would need more answers
+;;;; OutOfResource, as the console does when its block slab is empty.
+;;;;
+;;;; The map is the kernel's record only. The wide space has no
+;;;; permissions: every byte reads and writes, whatever its block says.
+;;;; A fault on a page that the program may not touch is not modelled.
+;;;;
+;;;; At the boot (vm-boot), as ScarletNX's loader and kernel map them:
+;;;;   * each module: its text Code RX, its read-only data Code R, its data
+;;;;     and BSS CodeData RW (protect: a page that two segments share takes
+;;;;     the text's permission, or the data's);
+;;;;   * the main thread's stack: the NPDM's size below the stack pointer,
+;;;;     Stack RW;
+;;;;   * the threads' TLS blocks at +TLS-BASE+: ThreadLocal RW.
+;;;;
+;;;; The account (GetInfo 7 and 22, info.lisp; SetHeapSize's limit): the
+;;;; modules, the main thread's stack, the heap and the NPDM's system
+;;;; resource, each once (used_memory).
+;;;;
+;;;; The SVCs (Switchbrew "SVC"; the checks and their order ScarletNX's):
+;;;;
+;;;;   * SetHeapSize (0x01): a size off the 2 MiB step, or of +HEAP-SIZE-MAX+
+;;;;     or more, InvalidSize; more than the heap region leaves beside the
+;;;;     modules and the main stack, OutOfMemory; more than the account
+;;;;     leaves of the total memory, LimitReached. A heap that grows needs
+;;;;     its new pages free, and maps them Normal RW. A heap that shrinks
+;;;;     needs each page that goes Normal RW with no attribute, and frees
+;;;;     it; the pages read as zero after it (HOST-WMEM-UNALIAS). Then the
+;;;;     heap region's base.
+;;;;   * SetMemoryPermission (0x02): the range's checks (check_range), a
+;;;;     permission other than none, R or RW, InvalidNewMemoryPermission;
+;;;;     a range out of the space, or a block in it whose state may not be
+;;;;     reprotected or has an attribute, InvalidCurrentMemory.
+;;;;   * SetMemoryAttribute (0x03): the range's checks; a MASK that does
+;;;;     not hold ATTR, or names more than Uncached and PermissionLocked,
+;;;;     InvalidCombination; a range out of the space, or a block in it whose
+;;;;     state may not change its attribute or that has an attribute other
+;;;;     than those two (and GpuSharable), InvalidCurrentMemory. The
+;;;;     attributes of MASK then become ATTR's. A block that is
+;;;;     PermissionLocked refuses SetMemoryPermission.
+;;;;   * QueryMemory (0x06): the block at the address as the console's
+;;;;     MemoryInfo (base, size, the state's type, the attribute, the
+;;;;     permission, the IPC and device references, 0x28 bytes) at
+;;;;     OUT-MEMORY-INFO, which must be mapped and writable
+;;;;     (InvalidPointer). The page info is 0.
+;;;;
+;;;; A shared memory that the program maps is Shared memory with its
+;;;; permission until the unmap (shmem.lisp).
+;;;;
+;;;; Not done yet: MapMemory and UnmapMemory, the physical memory SVCs,
+;;;; transfer and code memory, the IPC and device references, the region
+;;;; checks of shared memory, and xspe's own blocks in the space (the nn
+;;;; hooks', the shared memories' backing), which the map says are free.
+
+(in-package :sys.horizon.kernel)
+
+;;; ---- states, permissions and attributes ----------------------------------------------------
+
+(defconstant ms-free 0)
+(defconstant ms-code #x04DC7E03)
+(defconstant ms-code-data #x07FEBD04)
+(defconstant ms-normal #x077EBD05)
+(defconstant ms-shared #x04402006)
+(defconstant ms-stack #x045C3C0B)
+(defconstant ms-tls #x0400000C)
+(defconstant ms-inaccessible #x10)
+(defconstant msf-can-reprotect #x100)          ; the state's flags (k_memory_block.h)
+(defconstant msf-can-change-attr #x1000000)
+(defconstant perm-none 0)
+(defconstant perm-r 1)
+(defconstant perm-w 2)
+(defconstant perm-rw 3)
+(defconstant perm-rx 5)
+(defconstant perm-any #xFF)                    ; vm-range-ok: any permission
+(defconstant ma-locked 1)
+(defconstant ma-set-mask #x18)                ; Uncached and PermissionLocked: what SetMemoryAttribute sets
+(defconstant ma-gpu-sharable #x20)
+(defconstant ma-all #xFF)
+
+(defconstant rc-out-of-memory #xD001)          ; 104
+(defconstant rc-invalid-memory-region #xDC01)  ; 110
+(defconstant rc-limit-reached #x10801)         ; 132
+
+(defconstant +as-end+ (ash 1 +aspace-bits+))
+(defconstant +page-mask+ #xFFF)
+
+;;; ---- the map -----------------------------------------------------------------------------------
+
+(defconstant vm-max 256)
+;; what vm-change changes: the state, the permission, the attributes of a mask
+(defconstant vm-set-state 1)
+(defconstant vm-set-perm 2)
+(defconstant vm-set-attr 4)
+
+(declaim (type (simple-array (unsigned-byte 64) (256)) *vm-addr*)
+         (type (simple-array (unsigned-byte 32) (256)) *vm-state*)
+         (type (simple-array (unsigned-byte 8) (256)) *vm-perm* *vm-attr*)
+         (type (unsigned-byte 32) *vm-count*)
+         (type (unsigned-byte 64) *vm-code* *vm-stack* *vm-heap*))
+(defparameter *vm-addr* (make-array 256 :element-type '(unsigned-byte 64) :initial-element 0))
+(defparameter *vm-state* (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *vm-perm* (make-array 256 :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *vm-attr* (make-array 256 :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *vm-count* 1)
+(defparameter *vm-code* 0)       ; the account: the modules' bytes
+(defparameter *vm-stack* 0)      ; the main thread's stack
+(defparameter *vm-heap* 0)       ; the heap's size (SetHeapSize)
+
+(defun vm-reset ()
+  "the whole space one free block, the account empty"
+  (setf (aref *vm-addr* 0) 0 (aref *vm-state* 0) ms-free (aref *vm-perm* 0) perm-none (aref *vm-attr* 0) 0)
+  (setq *vm-count* 1 *vm-code* 0 *vm-stack* 0 *vm-heap* 0)
+  nil)
+
+(defun vm-end (i)
+  "where block I ends"
+  (declare (type (unsigned-byte 32) i))
+  (if (< (+ i 1) *vm-count*) (aref *vm-addr* (+ i 1)) +as-end+))
+
+(defun vm-index (a)
+  "the block that holds A, an address of the space"
+  (declare (type (unsigned-byte 64) a))
+  (let ((i 0))
+    (declare (type (unsigned-byte 32) i))
+    (loop while (and (< (+ i 1) *vm-count*) (<= (aref *vm-addr* (+ i 1)) a)) do (setq i (+ i 1)))
+    i))
+
+(defun vm-in-space (a size)
+  (declare (type (unsigned-byte 64) a size))
+  (and (< a +as-end+) (<= size (- +as-end+ a))))
+
+(defun vm-split (a)
+  "a block starts at A, an address of the space; the table has room for one more"
+  (declare (type (unsigned-byte 64) a))
+  (let ((i (vm-index a)))
+    (declare (type (unsigned-byte 32) i))
+    (when (/= (aref *vm-addr* i) a)
+      (loop for j from *vm-count* downto (+ i 2) do
+        (setf (aref *vm-addr* j) (aref *vm-addr* (- j 1)) (aref *vm-state* j) (aref *vm-state* (- j 1))
+              (aref *vm-perm* j) (aref *vm-perm* (- j 1)) (aref *vm-attr* j) (aref *vm-attr* (- j 1))))
+      (setf (aref *vm-addr* (+ i 1)) a (aref *vm-state* (+ i 1)) (aref *vm-state* i)
+            (aref *vm-perm* (+ i 1)) (aref *vm-perm* i) (aref *vm-attr* (+ i 1)) (aref *vm-attr* i))
+      (setq *vm-count* (+ *vm-count* 1)))
+    nil))
+
+(defun vm-merge ()
+  "each block that equals the one before it joins it"
+  (let ((k 0))
+    (declare (type (unsigned-byte 32) k))
+    (dotimes (i *vm-count*)
+      (unless (and (> i 0) (= (aref *vm-state* i) (aref *vm-state* k)) (= (aref *vm-perm* i) (aref *vm-perm* k))
+                   (= (aref *vm-attr* i) (aref *vm-attr* k)))
+        (when (> i 0) (setq k (+ k 1)))
+        (setf (aref *vm-addr* k) (aref *vm-addr* i) (aref *vm-state* k) (aref *vm-state* i)
+              (aref *vm-perm* k) (aref *vm-perm* i) (aref *vm-attr* k) (aref *vm-attr* i))))
+    (setq *vm-count* (+ k 1))
+    nil))
+
+(defun vm-change (a size what state perm mask attr)
+  "the blocks of [A, A + SIZE), a range of the space: their state STATE, their permission PERM, their
+   attributes of MASK those of ATTR, as WHAT says (vm-set-) -> 1, or 0 when the table has no room"
+  (declare (type (unsigned-byte 64) a size) (type (unsigned-byte 32) what state perm mask attr))
+  (if (> (+ *vm-count* 2) vm-max)
+      0
+      (let ((end (+ a size)))
+        (declare (type (unsigned-byte 64) end))
+        (vm-split a)
+        (when (< end +as-end+) (vm-split end))
+        (let ((i (vm-index a)))
+          (declare (type (unsigned-byte 32) i))
+          (loop while (and (< i *vm-count*) (< (aref *vm-addr* i) end)) do
+            (when (logbitp 0 what) (setf (aref *vm-state* i) state))
+            (when (logbitp 1 what) (setf (aref *vm-perm* i) perm))
+            (when (logbitp 2 what)
+              (setf (aref *vm-attr* i) (logior (logand (aref *vm-attr* i) (logand (lognot mask) ma-all))
+                                               (logand attr mask))))
+            (setq i (+ i 1))))
+        (vm-merge)
+        1)))
+
+(defun vm-range-ok (a size state flag perm mask attr)
+  "every block of [A, A + SIZE), a range of the space, has the state flag FLAG (STATE itself when FLAG is 0),
+   the permission PERM (PERM-ANY: any) and, of the attributes in MASK, exactly ATTR"
+  (declare (type (unsigned-byte 64) a size) (type (unsigned-byte 32) state flag perm mask attr))
+  (let ((i (vm-index a)) (end (+ a size)) (ok 1))
+    (declare (type (unsigned-byte 32) i ok) (type (unsigned-byte 64) end))
+    (loop while (and (= ok 1) (< i *vm-count*) (< (aref *vm-addr* i) end)) do
+      (let ((s (aref *vm-state* i)))
+        (declare (type (unsigned-byte 32) s))
+        (when (or (if (= flag 0) (/= s state) (= (logand s flag) 0))
+                  (and (/= perm perm-any) (/= (aref *vm-perm* i) perm))
+                  (/= (logand (aref *vm-attr* i) mask) attr))
+          (setq ok 0)))
+      (setq i (+ i 1)))
+    (= ok 1)))
+
+(defun vm-writable (a size)
+  "[A, A + SIZE) is in the space, mapped and writable: memory the kernel writes for the program"
+  (declare (type (unsigned-byte 64) a size))
+  (and (vm-in-space a size)
+       (let ((i (vm-index a)) (end (+ a size)) (ok 1))
+         (declare (type (unsigned-byte 32) i ok) (type (unsigned-byte 64) end))
+         (loop while (and (= ok 1) (< i *vm-count*) (< (aref *vm-addr* i) end)) do
+           (when (or (= (aref *vm-state* i) ms-free) (= (logand (aref *vm-perm* i) perm-w) 0)) (setq ok 0))
+           (setq i (+ i 1)))
+         (= ok 1))))
+
+(defun vm-page-up (x)
+  (declare (type (unsigned-byte 64) x))
+  (logand (+ x +page-mask+) (lognot +page-mask+)))
+
+;;; ---- the boot and the account --------------------------------------------------------------
+
+(defun vm-module (m)
+  "module M's segments in the map (ScarletNX's loader.c, protect), its bytes in the account"
+  (declare (type (unsigned-byte 32) m))
+  (let* ((base (aref *mod-base* m)) (size (aref *mod-size* m))
+         (text (logand (aref *mod-text* m) (lognot +page-mask+)))
+         (text-end (vm-page-up (+ (aref *mod-text* m) (aref *mod-text-size* m))))
+         (data (max text-end (logand (aref *mod-data* m) (lognot +page-mask+)))))
+    (declare (type (unsigned-byte 64) base size text text-end data))
+    (when (> text-end text) (vm-change (+ base text) (- text-end text) 7 ms-code perm-rx ma-all 0))
+    (when (> data text-end) (vm-change (+ base text-end) (- data text-end) 7 ms-code perm-r ma-all 0))
+    (when (> size data) (vm-change (+ base data) (- size data) 7 ms-code-data perm-rw ma-all 0))
+    (setq *vm-code* (+ *vm-code* size))
+    nil))
+
+(defun vm-boot (stack)
+  "the map at the boot: the modules, the main thread's stack below STACK, the TLS blocks"
+  (declare (type (unsigned-byte 64) stack))
+  (vm-reset)
+  (dotimes (m *mod-count*) (vm-module m))
+  (let ((n (vm-page-up *npdm-stack*)))
+    (declare (type (unsigned-byte 64) n))
+    (vm-change (- stack n) n 7 ms-stack perm-rw ma-all 0)
+    (setq *vm-stack* n))
+  (vm-change +tls-base+ (vm-page-up (* thread-max +tls-size+)) 7 ms-tls perm-rw ma-all 0)
+  nil)
+
+(defun vm-used ()
+  "the memory the process uses: its modules, its main stack, its heap, its system resource"
+  (+ *vm-code* *vm-stack* *vm-heap* *npdm-sysres*))
+
+(defun vm-total ()
+  "the total memory: the application pool, at most the heap region (info.lisp's GetInfo 6)"
+  (min +application-pool+ +heap-region-size+))
+
+;;; ---- the heap ----------------------------------------------------------------------------------
+
+(defun vm-heap-set (size)
+  "the heap SIZE bytes from the heap region's base (mem_heap_set) -> the result"
+  (declare (type (unsigned-byte 64) size))
+  (let* ((cur *vm-heap*) (fixed (+ *vm-code* *vm-stack* *npdm-sysres*)) (total (vm-total))
+         (budget (if (< fixed total) (- total fixed) 0)))
+    (declare (type (unsigned-byte 64) cur fixed total budget))
+    (cond ((= size cur) rc-ok)
+          ((> size cur)
+           (let ((a (+ +heap-region-base+ cur)) (grow (- size cur)))
+             (declare (type (unsigned-byte 64) a grow))
+             (cond ((> size budget) rc-limit-reached)
+                   ((not (vm-range-ok a grow ms-free 0 perm-any 0 0)) rc-invalid-current-memory)
+                   ((= (vm-change a grow 7 ms-normal perm-rw ma-all 0) 0) rc-out-of-resource)
+                   (t (setq *vm-heap* size) rc-ok))))
+          (t
+           (let ((a (+ +heap-region-base+ size)) (n (- cur size)))
+             (declare (type (unsigned-byte 64) a n))
+             (cond ((not (vm-range-ok a n ms-normal 0 perm-rw ma-all 0)) rc-invalid-current-memory)
+                   ((= (vm-change a n 7 ms-free perm-none ma-all 0) 0) rc-out-of-resource)
+                   (t (host-wmem-unalias a n) (setq *vm-heap* size) rc-ok)))))))
+
+;; svcSetHeapSize
+(defsvc set-heap-size
+  (let ((fixed (+ *vm-code* *vm-stack*)))
+    (declare (type (unsigned-byte 64) fixed))
+    (cond ((or (/= (logand size #x1FFFFF) 0) (>= size +heap-size-max+)) rc-invalid-size)
+          ((or (> fixed +heap-region-size+) (> size (- +heap-region-size+ fixed))) rc-out-of-memory)
+          (t (let ((r (vm-heap-set size)))
+               (declare (type (unsigned-byte 32) r))
+               (when (= r rc-ok) (setq out-address +heap-region-base+))
+               r)))))
+
+;;; ---- permissions -------------------------------------------------------------------------------
+
+;; svcSetMemoryPermission
+(defsvc set-memory-permission
+  (let ((r (shm-check-range address size)))
+    (declare (type (unsigned-byte 32) r))
+    (cond ((/= r rc-ok) r)
+          ((and (/= perm perm-none) (/= perm perm-r) (/= perm perm-rw)) rc-invalid-new-memory-permission)
+          ((or (not (vm-in-space address size))
+               (not (vm-range-ok address size 0 msf-can-reprotect perm-any ma-all 0)))
+           rc-invalid-current-memory)
+          ((= (vm-change address size vm-set-perm 0 perm 0 0) 0) rc-out-of-resource)
+          (t rc-ok))))
+
+;; svcSetMemoryAttribute
+(defsvc set-memory-attribute
+  (let ((r (shm-check-range address size)))
+    (declare (type (unsigned-byte 32) r))
+    (cond ((/= r rc-ok) r)
+          ((or (/= (logior mask attr) mask) (/= (logior mask attr ma-set-mask) ma-set-mask)) rc-invalid-combination)
+          ((or (not (vm-in-space address size))
+               (not (vm-range-ok address size 0 msf-can-change-attr perm-any
+                                 (logand (lognot (logior ma-set-mask ma-gpu-sharable)) ma-all) 0)))
+           rc-invalid-current-memory)
+          ((= (vm-change address size vm-set-attr 0 0 mask attr) 0) rc-out-of-resource)
+          (t rc-ok))))
+
+;;; ---- QueryMemory -------------------------------------------------------------------------------
+
+;; svcQueryMemory
+(defsvc query-memory
+  (if (not (vm-writable out-memory-info #x28))
+      rc-invalid-pointer
+      (let ((p out-memory-info))
+        (declare (type (unsigned-byte 64) p))
+        (if (>= address +as-end+)
+            (progn (ww64 p +as-end+) (ww64 (+ p 8) (wrap 64 (- 0 +as-end+)))
+                   (ww32 (+ p 16) ms-inaccessible) (ww32 (+ p 20) 0) (ww32 (+ p 24) 0))
+            (let ((i (vm-index address)))
+              (declare (type (unsigned-byte 32) i))
+              (ww64 p (aref *vm-addr* i))
+              (ww64 (+ p 8) (- (vm-end i) (aref *vm-addr* i)))
+              (ww32 (+ p 16) (logand (aref *vm-state* i) #xFF))
+              (ww32 (+ p 20) (aref *vm-attr* i))
+              (ww32 (+ p 24) (aref *vm-perm* i))))
+        (ww32 (+ p 28) 0) (ww32 (+ p 32) 0) (ww32 (+ p 36) 0)   ; the IPC and device references, padding
+        (setq out-page-info 0)
+        rc-ok)))

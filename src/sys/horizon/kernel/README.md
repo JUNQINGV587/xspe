@@ -17,8 +17,9 @@ on it (`boot.lisp`).
 | `thread.lisp` | the results, the threads beside the machinery's table (A64 registers, entry, stack, TLS, handle), the handles and their kinds (a thread, an IPC session), the policy hooks, the thread SVCs, a request that waits in the kernel (`request-park`: its SVC runs again when the wait ends, its reply written then); an SVC of 0x8000 or above goes to the nn hooks' trap (`hook-trap`, src/sys/horizon/nn) |
 | `sync.lisp` | mutexes and condition variables in guest memory, address arbitration, WaitSynchronization (on threads and events) |
 | `event.lisp` | events that the services keep and signal (kind `handle-event`), ClearEvent, ResetSignal. The machine's parameters fix the table (`+event-max+`, src/sys/horizon/params.lisp): each device's events at fixed slots from the boot on, then one slot for each handle and each service object, for the events a request makes |
+| `vmem.lisp` | the process's memory map: blocks of state, permission and attribute, from the boot's modules, main stack and TLS blocks; the account of the memory it uses (GetInfo 7 and 22); SetHeapSize, SetMemoryPermission, SetMemoryAttribute, QueryMemory. The map is a record only: the wide space has no permissions |
 | `shmem.lisp` | shared memory that the services write and the program maps (kind `handle-shmem`), its bytes in a backing block (`+shm-base+`); MapSharedMemory, UnmapSharedMemory: mle copies the block to the mapping and back, hle makes the mapping a second view of the block (the `shm-alias` switch, core's `host-wmem-alias`, `src/core/mem.lisp`) |
-| `info.lisp` | GetInfo: the alias, heap, stack and ASLR regions, the total memory and the NPDM's system resource size and program id, from the machine's parameters (`params.lisp`: the Switch's or the Switch 2's); an id with no answer here stops the run as an SVC with no body does (`*k-todo*`) |
+| `info.lisp` | GetInfo: the alias, heap, stack and ASLR regions, the total and the used memory, the NPDM's system resource size and program id, from the machine's parameters (`params.lisp`: the Switch's or the Switch 2's); an id with no answer here stops the run as an SVC with no body does (`*k-todo*`) |
 | `dispatch.lisp` | the SVC dispatch, made from the `defsvc` forms |
 | `boot.lisp` | a binary's launch on the kernel (`horizon-boot`: the kernel, IPC and the services reset, the file system's launch, the nn hooks' install, the main thread) and its run (`horizon-run`; a stop is said, and a deadlock names each thread that waits, its wait kind and the word or address it waits on: `horizon-say-waits`), loaded after every area |
 
@@ -28,7 +29,8 @@ SetThreadCoreMask, CloseHandle (of a thread or a session), ExitProcess, Arbitrat
 ArbitrateUnlock, WaitProcessWideKeyAtomic, SignalProcessWideKey,
 WaitForAddress, SignalToAddress, WaitSynchronization (on threads and
 events), ClearEvent, ResetSignal, MapSharedMemory, UnmapSharedMemory,
-GetInfo (the ids of the regions and the total memory). Their
+GetInfo (the ids of the regions and the memory), SetHeapSize,
+SetMemoryPermission, SetMemoryAttribute, QueryMemory. Their
 checks, results and their order are ScarletNX's (`svc.c`, `sync.c`, ported
 from Eden), with the process's defaults before an NPDM says: cores 0-3,
 priorities 4-63. IPC (src/sys/horizon/ipc, with the services of src/sys/horizon/service,
@@ -44,8 +46,9 @@ every ready thread, and the kernel's read-modify-writes of guest words are
 host compare-and-swaps, as the guest's exclusives are (the `a64-cas`
 switch).
 
-Not done yet: priority inheritance, the memory map's checks (a word's page
-mapped, the region of a shared memory's map), CreateEvent and
+Not done yet: priority inheritance, the memory map's checks in the other
+SVCs (a word's page mapped, the region of a shared memory's map),
+MapMemory and UnmapMemory, CreateEvent and
 SignalEvent, the other objects WaitSynchronization takes,
 CancelSynchronization, the thread's TLS contents beyond its address, and
 the binary's use of the kernel.
@@ -54,7 +57,9 @@ Tests (tests/sys/horizon): `horizon_kernel` runs the four parts of
 `kern.s` (an NRO that `mkfix.cmake` makes, no game content) in the
 deterministic mode, and `lower_horizon_kernel_host` lowers the same in the
 host mode; both print the results the parts wrote, with golden files.
-`horizon_kobj` calls the SVCs of events and shared memory on a thread's
+`horizon_vmem` calls the memory SVCs on a thread's registers, on a map
+with a module, the main stack and the TLS blocks, each answer against
+ScarletNX's. `horizon_kobj` calls the SVCs of events and shared memory on a thread's
 registers: the waits, the clears, the maps and their refusals; then the
 event table's size, a device's event that an unref does not free, and a
 handle table full of events with slots still free. `horizon_kobj_hle` runs

@@ -29,5 +29,5 @@
 (format t "a thread's pseudo-handle: ~X~%" (first (get-info 5 #xFFFF8000 0)))
 (format t "a subtype and a handle: ~X~%" (first (get-info 5 #xFFFF8000 1)))
 (setq *k-todo* 0)
-(format t "~&the used memory: ~X, the run stops: ~D~%" (first (get-info 7 #xFFFF8001 0)) *k-todo*)
+(format t "~&the core mask: ~X, the run stops: ~D~%" (first (get-info 0 #xFFFF8001 0)) *k-todo*)
 (format t "~D wrong~%" *fails*)

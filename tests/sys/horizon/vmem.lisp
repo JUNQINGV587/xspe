@@ -1,0 +1,109 @@
+;; The process's memory map and its SVCs (src/sys/horizon/kernel/vmem.lisp) on thread 0's registers, as the
+;; A64 code calls them: a module of 0x7000 bytes and 0x1000 of BSS (text 0x3000, read-only data 0x2000, data
+;; 0x2000), the NPDM's default stack of 1 MiB below the code base, the TLS blocks; then QueryMemory,
+;; SetMemoryPermission, SetMemoryAttribute and SetHeapSize with their refusals. Each answer is checked
+;; against a value worked out by hand from [SCARLETNX], not taken from xspe's output:
+;;  - the blocks: src/nx/runtime/loader.c's protect (text Code RX, read-only data Code R, data and BSS
+;;    CodeData RW), the main stack Stack RW; the types are the low bytes of mem.h's MS_ states (Code 3,
+;;    CodeData 4, Normal 5, Stack 0xB, ThreadLocal 0xC, Inaccessible 0x10), the permissions mem.h's PERM_;
+;;    from the end of the 39-bit space up one Inaccessible block (mem.c, mem_query);
+;;  - the results: Switchbrew "Error codes", module 1 (InvalidSize 101 = CA01, InvalidAddress 102 = CC01,
+;;    InvalidCurrentMemory 106 = D401, InvalidNewMemoryPermission 108 = D801, InvalidPointer 115 = E601,
+;;    InvalidCombination 116 = E801, LimitReached 132 = 10801), in svc_mem.c's order;
+;;  - the account: svc_mem.c's used_memory (the module 0x8000, the stack 0x100000, the heap, the NPDM's
+;;    16 MiB of system resource) against the 3285 MiB pool (pool_of).
+;; Each line: the call, its answer, and WRONG with the wanted answer when they differ.
+(in-package :sys.horizon.kernel)
+
+(defvar *fails* 0)
+(defconstant +info+ #x07FFF000)      ; QueryMemory's MemoryInfo: in the main stack
+(defun cpu0 () (aref *k-cpu* 0))
+(defun x (i) (aref (a64-x (cpu0)) i))
+(defun call (fn &rest args)
+  "run the SVC FN with ARGS in X0.. -> X0, the result"
+  (loop for a in args for i from 0 do (setf (aref (a64-x (cpu0)) i) a))
+  (funcall fn (cpu0))
+  (x 0))
+(defun hexes (v) (if (listp v) (format nil "~{~X~^ ~}" v) (format nil "~X" v)))
+(defun check (what got want)
+  (format t "~A: ~A~:[  WRONG, want ~A~;~]~%" what (hexes got) (equal got want) (hexes want))
+  (unless (equal got want) (incf *fails*)))
+(defun query (a)
+  "QueryMemory of A -> (result base size type attr perm)"
+  (let ((r (call #'svc-query-memory +info+ 0 a)))
+    (list r (wr64 +info+) (wr64 (+ +info+ 8)) (wr32 (+ +info+ 16)) (wr32 (+ +info+ 20)) (wr32 (+ +info+ 24)))))
+
+(kernel-reset)
+(setq *thr-current* 0)
+(npdm-default)
+(setq *npdm-sysres* #x1000000)
+(setq *mod-count* 1)
+(setf (aref *mod-base* 0) +code-base+ (aref *mod-size* 0) #x8000
+      (aref *mod-text* 0) 0 (aref *mod-text-size* 0) #x3000 (aref *mod-ro* 0) #x3000
+      (aref *mod-ro-size* 0) #x2000 (aref *mod-data* 0) #x5000 (aref *mod-data-size* 0) #x2000)
+(vm-boot +code-base+)
+
+(format t "---- the map at the boot~%")
+(check "the text" (query #x08000010) '(0 #x08000000 #x3000 3 0 5))
+(check "the read-only data" (query #x08003000) '(0 #x08003000 #x2000 3 0 1))
+(check "the data and BSS" (query #x08007FFF) '(0 #x08005000 #x3000 4 0 3))
+(check "the main stack" (query #x07F00000) '(0 #x07F00000 #x100000 #xB 0 3))
+(check "the TLS blocks" (query #x06000200) '(0 #x06000000 #x8000 #xC 0 3))
+(check "free after the module" (query #x08008000) (list 0 #x08008000 (- (ash 1 39) #x08008000) 0 0 0))
+(check "past the space" (query (ash 1 39)) (list 0 (ash 1 39) (- (ash 1 64) (ash 1 39)) #x10 0 0))
+(check "QueryMemory into free memory" (call #'svc-query-memory #x10000000 0 #x08000000) #xE601)
+(check "QueryMemory into the text (read and execute)" (call #'svc-query-memory #x08000000 0 #x08000000) #xE601)
+
+(format t "---- SetMemoryPermission~%")
+(check "the data, R" (call #'svc-set-memory-permission #x08005000 #x1000 1) 0)
+(check "  then" (query #x08005000) '(0 #x08005000 #x1000 4 0 1))
+(check "  and the rest of the data" (query #x08006000) '(0 #x08006000 #x2000 4 0 3))
+(check "the data, RW again: the blocks merge" (progn (call #'svc-set-memory-permission #x08005000 #x1000 3)
+                                                     (query #x08005000))
+       '(0 #x08005000 #x3000 4 0 3))
+(check "the read-only data (Code: no reprotect)" (call #'svc-set-memory-permission #x08003000 #x1000 3) #xD401)
+(check "free memory" (call #'svc-set-memory-permission #x10000000 #x1000 1) #xD401)
+(check "RX" (call #'svc-set-memory-permission #x08005000 #x1000 5) #xD801)
+(check "an address off a page" (call #'svc-set-memory-permission #x08005010 #x1000 1) #xCC01)
+(check "a size of 0" (call #'svc-set-memory-permission #x08005000 0 1) #xCA01)
+(check "a size off a page" (call #'svc-set-memory-permission #x08005000 #x800 1) #xCA01)
+(check "a range that wraps" (call #'svc-set-memory-permission #xFFFFFFFFFFFFF000 #x2000 1) #xD401)
+
+(format t "---- SetMemoryAttribute~%")
+(check "the data, PermissionLocked" (call #'svc-set-memory-attribute #x08005000 #x1000 #x10 #x10) 0)
+(check "  then" (query #x08005000) '(0 #x08005000 #x1000 4 #x10 3))
+(check "  SetMemoryPermission on it" (call #'svc-set-memory-permission #x08005000 #x1000 1) #xD401)
+(check "  PermissionLocked off" (progn (call #'svc-set-memory-attribute #x08005000 #x1000 #x10 0)
+                                       (query #x08005000))
+       '(0 #x08005000 #x3000 4 0 3))
+(check "Locked (not Uncached or PermissionLocked)" (call #'svc-set-memory-attribute #x08005000 #x1000 1 1) #xE801)
+(check "an attribute out of the mask" (call #'svc-set-memory-attribute #x08005000 #x1000 #x8 #x18) #xE801)
+(check "the text (Code: no attribute change)" (call #'svc-set-memory-attribute #x08000000 #x1000 #x8 #x8) #xD401)
+
+(format t "---- SetHeapSize and the account~%")
+(defun heap (size)
+  "SetHeapSize SIZE -> (result address)"
+  (setf (aref (a64-x (cpu0)) 1) 0)
+  (list (call #'svc-set-heap-size 0 size) (x 1)))
+(defun used () (setf (aref (a64-x (cpu0)) 1) 7 (aref (a64-x (cpu0)) 2) #xFFFF8001 (aref (a64-x (cpu0)) 3) 0)
+  (svc-get-info (cpu0)) (x 1))
+(check "the memory used: the module, the stack, the system resource" (used) #x1108000)
+(check "4 MiB" (heap #x400000) '(0 #x1100000000))
+(check "  the heap" (query #x1100001000) '(0 #x1100000000 #x400000 5 0 3))
+(check "  the memory used" (used) #x1508000)
+(check "  GetInfo 22, less the system resource" (progn (setf (aref (a64-x (cpu0)) 1) 22) (svc-get-info (cpu0)) (x 1))
+       #x508000)
+(check "2 MiB: it shrinks" (heap #x200000) '(0 #x1100000000))
+(check "  the pages that went" (query #x1100200000) (list 0 #x1100200000 (- (ash 1 39) #x1100200000) 0 0 0))
+(check "1 MiB (off the 2 MiB step)" (heap #x100000) '(#xCA01 0))
+(check "8 GiB (the limit)" (heap (ash 8 30)) '(#xCA01 0))
+(check "3284 MiB (more than the pool leaves)" (heap (* 3284 (ash 1 20))) '(#x10801 0))
+(check "the most the pool leaves, 3266 MiB" (heap (* 3266 (ash 1 20))) '(0 #x1100000000))
+(check "  the memory used, within the pool" (used) (+ (* 3266 (ash 1 20)) #x1108000))
+(check "a heap page locked: the heap may not shrink" (progn (call #'svc-set-memory-permission #x1100000000 #x1000 1)
+                                                            (heap 0))
+       '(#xD401 0))
+(check "0, the page RW again" (progn (call #'svc-set-memory-permission #x1100000000 #x1000 3) (heap 0))
+       '(0 #x1100000000))
+(check "  the heap region free" (query #x1100000000) (list 0 #x08008000 (- (ash 1 39) #x08008000) 0 0 0))
+(format t "~D wrong~%" *fails*)

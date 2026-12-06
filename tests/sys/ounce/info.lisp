@@ -6,10 +6,10 @@
 ;; 64 GiB up): the alias region 128 GiB at 4 GiB, the heap region 12 GiB at 0x2100000000, the stack region
 ;; 2 GiB at 0x2400000000. The pool: svc_mem.c's OUNCE_POOL, 9152 MiB = #x23C000000, less the NPDM's 16 MiB of
 ;; system resource for 21 ("21 the same less its 16 MiB of system resource"). 28 is 0 (mem.c). The ASLR
-;; region as the Switch's.
+;; region as the Switch's. 7 and 22 as the Switch's: the system resource alone, then 0 (used_memory).
 ;; (id value)
 (in-package :sys.horizon.kernel)
 (defparameter *info-want*
-  '((2 #x100000000) (3 #x2000000000) (4 #x2100000000) (5 #x300000000) (6 #x23C000000)
+  '((2 #x100000000) (3 #x2000000000) (4 #x2100000000) (5 #x300000000) (6 #x23C000000) (7 #x1000000)
     (12 #x8000000) (13 #x7FF8000000) (14 #x2400000000) (15 #x80000000) (16 #x1000000)
-    (18 #x0100000000010000) (21 #x23B000000) (23 1) (28 0)))
+    (18 #x0100000000010000) (21 #x23B000000) (22 0) (23 1) (28 0)))

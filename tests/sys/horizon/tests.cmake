@@ -179,6 +179,11 @@ xspe_eval_test(horizon_kobj_hle ${XSPE_CORE} ${hz_t}/hlebuild.lisp ${XSPE_LIB} $
 # tests/sys/ounce, has the Switch 2's)
 xspe_eval_test(horizon_getinfo ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}
     ${hz_t}/infonx.lisp ${hz_t}/getinfo.lisp)
+# the process's memory map (src/sys/horizon/kernel/vmem.lisp): a module, the main stack and the TLS blocks at
+# the boot, then QueryMemory, SetMemoryPermission, SetMemoryAttribute and SetHeapSize with their refusals and
+# the account of GetInfo 7 and 22, each against ScarletNX's value
+xspe_eval_test(horizon_vmem ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}
+    ${hz_t}/vmem.lisp)
 # fsp-srv and its storage (src/sys/horizon/service/fsp.lisp, src/sys/horizon/fs): a
 # synthetic RomFS and save folder, through IStorage, IFileSystem, IFile and IDirectory
 xspe_eval_test(horizon_fs ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}

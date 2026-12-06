@@ -40,6 +40,9 @@
 ;;;;   * UnmapSharedMemory (0x14): the same checks of the range; an address
 ;;;;     where the object is not mapped, InvalidCurrentMemory.
 ;;;;
+;;;; The memory map (vmem.lisp) records a mapping as Shared memory with its
+;;;; permission, and the range as free after the unmap.
+;;;;
 ;;;; Not done yet: the memory map's checks (the range free and in a region
 ;;;; that may hold shared memory: InvalidMemoryRegion), and the permission
 ;;;; of the mapped pages (the wide space has none).
@@ -139,6 +142,7 @@
                     (build-case (:shm-alias (host-wmem-alias address (shm-backing s) (shm-pages s)))
                                 (t (shm-copy (shm-backing s) address (shm-pages s))))
                     (setf (aref *shm-addr* s) address (aref *shm-refs* s) (+ (aref *shm-refs* s) 1))
+                    (vm-change address (shm-pages s) 7 ms-shared map-perm ma-all 0)
                     rc-ok)))))))
 
 ;; svcUnmapSharedMemory
@@ -151,6 +155,7 @@
                 ((or (= (aref *shm-addr* s) 0) (/= (aref *shm-addr* s) address)) rc-invalid-current-memory)
                 (t (build-case (:shm-alias (host-wmem-unalias address (shm-pages s)))
                                (t (shm-copy address (shm-backing s) (shm-pages s))))
+                   (vm-change address (shm-pages s) 7 ms-free perm-none ma-all 0)
                    (setf (aref *shm-addr* s) 0)
                    (shm-unref s)
                    rc-ok))))))

@@ -1,0 +1,48 @@
+---- the map at the boot
+the text: 0 8000000 3000 3 0 5
+the read-only data: 0 8003000 2000 3 0 1
+the data and BSS: 0 8005000 3000 4 0 3
+the main stack: 0 7F00000 100000 B 0 3
+the TLS blocks: 0 6000000 8000 C 0 3
+free after the module: 0 8008000 7FF7FF8000 0 0 0
+past the space: 0 8000000000 FFFFFF8000000000 10 0 0
+QueryMemory into free memory: E601
+QueryMemory into the text (read and execute): E601
+---- SetMemoryPermission
+the data, R: 0
+  then: 0 8005000 1000 4 0 1
+  and the rest of the data: 0 8006000 2000 4 0 3
+the data, RW again: the blocks merge: 0 8005000 3000 4 0 3
+the read-only data (Code: no reprotect): D401
+free memory: D401
+RX: D801
+an address off a page: CC01
+a size of 0: CA01
+a size off a page: CA01
+a range that wraps: D401
+---- SetMemoryAttribute
+the data, PermissionLocked: 0
+  then: 0 8005000 1000 4 10 3
+  SetMemoryPermission on it: D401
+  PermissionLocked off: 0 8005000 3000 4 0 3
+Locked (not Uncached or PermissionLocked): E801
+an attribute out of the mask: E801
+the text (Code: no attribute change): D401
+---- SetHeapSize and the account
+the memory used: the module, the stack, the system resource: 1108000
+4 MiB: 0 1100000000
+  the heap: 0 1100000000 400000 5 0 3
+  the memory used: 1508000
+  GetInfo 22, less the system resource: 508000
+2 MiB: it shrinks: 0 1100000000
+  the pages that went: 0 1100200000 6EFFE00000 0 0 0
+1 MiB (off the 2 MiB step): CA01 0
+8 GiB (the limit): CA01 0
+3284 MiB (more than the pool leaves): 10801 0
+the most the pool leaves, 3266 MiB: 0 1100000000
+  the memory used, within the pool: CD308000
+a heap page locked: the heap may not shrink: D401 0
+0, the page RW again: 0 1100000000
+  the heap region free: 0 8008000 7FF7FF8000 0 0 0
+0 wrong
+[exit 0]

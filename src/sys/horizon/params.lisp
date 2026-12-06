@@ -54,6 +54,7 @@
 (defconstant +heap-region-size+ (ash 8 30))
 (defconstant +stack-region-base+ (+ +heap-region-base+ +heap-region-size+))    ; #x1300000000
 (defconstant +stack-region-size+ (ash 2 30))
+(defconstant +heap-size-max+ (ash 8 30))  ; SetHeapSize asks for less: [SCARLETNX] svc_mem.c, svc_set_heap_size
 (defconstant +application-pool+ (* 3285 (ash 1 20)))
 
 ;;; The NPDM's ACID tells the Switch's programs from the Switch 2's. A

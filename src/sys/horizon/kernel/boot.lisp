@@ -35,6 +35,7 @@
 (defun horizon-boot (entry dir len stack)
   (declare (type (unsigned-byte 64) entry stack) (type (unsigned-byte 32) dir len))
   (kernel-reset)
+  (vm-boot stack)
   (sys.horizon.ipc:ipc-reset)
   (sys.horizon.fs:fs-launch dir len)
   (hook-install)
