@@ -1,0 +1,181 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+# Processors
+
+## Index
+
+* [How to read the tables](#how-to-read-the-tables)
+* [Machines with code](#machines-with-code)
+* [Skeletons](#skeletons)
+  * [Nintendo](#nintendo)
+  * [Microsoft](#microsoft)
+  * [Sega, SNK, NEC, Atari, Commodore and others](#sega-snk-nec-atari-commodore-and-others)
+  * [Phones](#phones)
+* [Sources](#sources)
+* [NPUs and the other engines](#npus-and-the-other-engines)
+
+Every processor of every machine of `src/sys`: the CPUs, the GPUs and their shader ISAs, the DSPs and
+audio processors, the vector units and geometry engines, the command processors and the other
+coprocessors. For each, whether xspe describes it, and if not, the public source that does, its licence,
+whether `cpmfile.json` can pin it and whether a generator can read it ([isa.md](isa.md), "Generating from
+a specification"). The machines' own facts (clocks, chips) are their READMEs', which are not checked
+against a source yet; the sources below were each fetched or found on 2026-12-06, and the licence is the
+one the file or its repository states. A source marked *(unverified)* was found but not downloaded.
+
+## How to read the tables
+
+| Word | Meaning |
+|---|---|
+| **yes** | described: the ISA area (and its model, where the family has models) is in `src/isa` |
+| **model** | the ISA is in xspe, this processor's model is not (`src/isa/<isa>/model/`) |
+| **no** | a new ISA area is needed |
+| **device** | not an instruction set: registers a program writes (a sound chip, a DMA engine, a decoder), described with the machine in `src/sys/<machine>` |
+| **gen** | a machine-readable source exists: a generator can read it (an opcode table, an XML or JSON file, a PDF's tables through `pdftotext`) |
+| **hand** | only prose or scans: the description is written by hand, citing them |
+
+Projects read as facts references (the emulators) follow [refs.md](refs.md)'s rule: their facts are
+used, their code is never translated or copied. A generator reads a specification, a manual, or a table
+whose licence allows it (binutils, open-gpu-doc, a CC0 or MIT file).
+
+## Machines with code
+
+| Machine | Processor | Kind | In xspe | Source if missing |
+|---|---|---|---|---|
+| `ps1` | R3000A | CPU | yes: `mips`, model `r3000a` | |
+| `ps1` | GTE | geometry coprocessor (COP2) | yes: `src/isa/mips/gte.lisp` | |
+| `ps1` | GPU | GPU commands | yes: `psxgpu` | |
+| `ps1` | MDEC, SPU | decoder, sound | device: `src/sys/ps1/mdec.lisp`, `spu.lisp` | |
+| `ps2` | R5900 (EE) with MMI | CPU | yes: `mips`, model `r5900`, `ee.lisp` | |
+| `ps2` | VU0, VU1, VIF | vector units | yes: `vu` | |
+| `ps2` | GS | GPU | yes: `gs` | |
+| `ps2` | IOP (R3000A) | I/O CPU | yes: `mips`, model `r3000a` | |
+| `ps2` | IPU, SPU2 | decoder, sound | device: `src/sys/ps2/ipu.lisp`, `spu2io.lisp` | |
+| `ps3` | PPU, SPU, RSX | CPU, vector cores, GPU | yes: `ppc` (`cell`), `spu`, `rsx` | |
+| `ps4` | Jaguar cores | CPU | yes: `x86` | |
+| `ps4` | Liverpool: GCN gfx7, its command processor | shaders, PM4 | yes: `gcn`, `pm4` | |
+| `ps4` | ACP (audio), SAMU (security) | DSP, security | no | no public ISA |
+| `ps5` | Zen 2 cores | CPU | yes: `x86` | |
+| `ps5` | RDNA 2 | shaders | yes: `rdna` (`gfx1013`, `gfx1030`) | |
+| `ps5` | Tempest | audio (an adapted compute unit) | no | no public ISA beyond RDNA's |
+| `vita` | Cortex-A9 | CPU | yes: `a32`, model `a9` | |
+| `vita` | SGX543MP4+ shaders, SceGxm | shaders, GPU | yes: `usse`, `gxm` | |
+| `vita` | the security processor and the media cores (Toshiba MeP) | CPU | no | binutils' `mep-opc.c` (GPL-3.0, pinned `binutils`): gen; only for an LLE of the security side |
+| `nx`, `ounce` | Cortex-A57, A78C | CPU | yes: `a64` | |
+| `nx`, `ounce` | Maxwell, Ampere (with its tensor cores' MMA) | shaders, GPU | yes: `sm53`, `sm86`, `maxwell`, `mme` | |
+| `n64` | VR4300 | CPU | yes: `mips`, model `vr4300` | |
+| `n64` | RSP (scalar and vector) | vector coprocessor | yes: `mips`, model `rsp`, `rspvu.lisp` | |
+| `n64` | RDP | GPU | yes: `rdp` | |
+| `nds` | ARM946E-S, ARM7TDMI | CPUs | yes: `a32`, models `arm946e`, `arm7tdmi` | |
+| `nds` | 2D engines, 3D engine | GPU | yes: `nds2d`, `ndsgx` | |
+| `ctr` | ARM11 MPCore, ARM946E-S, ARM7TDMI | CPUs | yes: `a32`, models `arm11`, `arm946e`, `arm7tdmi` | |
+| `ctr` | PICA200 | GPU | yes: `pica` | |
+| `ctr` | the DSP (XpertTeak, a Teak-family core) | DSP | **no** (the machine's named gap: `dsp::DSP`) | Teakra's `src/decoder.h` (MIT): 443 patterns with their operand fields, gen; its `src/*.md` notes (MIT) |
+| `a2600` | 6507 | CPU | yes: `m6502`, model `mos6507` | |
+| `jvm` | the JVM | bytecode | yes: `jvm` | |
+
+## Skeletons
+
+### Nintendo
+
+| Machine | Processor | Kind | In xspe | Source if missing |
+|---|---|---|---|---|
+| `gb`, `gbc`, `gba` | SM83 | CPU (the GBA runs Game Boy software on one) | **no** | gbdev's `Opcodes.json` (gb-opcodes, CC0-1.0): every opcode's bytes, cycles, operands and flags, gen; SingleStepTests/sm83 (MIT) as test vectors |
+| `gba` | ARM7TDMI | CPU | yes: `a32`, model `arm7tdmi` (the DS's) | |
+| `gc`, `wii`, `wiiu` | Gekko, Broadway, Espresso (PowerPC 750) | CPU | model: `ppc` has no 32-bit 750 model nor paired singles | binutils' `ppc-opc.c` (pinned `binutils`): 65 `PPCPS` entries, gen |
+| `gc`, `wii` | Flipper, Hollywood: the GX (CP, XF, BP, TEV) | GPU commands | no | libogc's `gx.h`, YAGCD (no licence, read); hand |
+| `gc`, `wii`, `wiiu` | the audio DSP | DSP | **no** | Duddie's *GameCube DSP User's Manual* (GFDL-1.2-or-later), whose LaTeX source is in Dolphin's repository (`docs/DSP/GameCube_DSP_Users_Manual/`): 156 opcodes and extended opcodes, each with its bit pattern, syntax, operation and flags, gen |
+| `wii`, `wiiu` | Starlet, Starbuck (ARM926EJ-S) | security and I/O CPU | model: `a32` has no ARMv5TEJ model | ARM's ARM926EJ-S TRM; hand (a model) |
+| `wiiu` | Latte (GPU7): R7xx (TeraScale) shaders | shaders | **no** | AMD's *R700-Family Instruction Set Architecture*, Revision 1.0a (392 pages): CF, ALU (VLIW5), vertex and texture fetch, memory and data-share formats (chapter 10) and every instruction (chapter 9), gen through `pdftotext`; Mesa's `r600_isa.h`/`r700_sq.h` (MIT) to check it |
+| `wiiu` | Latte's command processor | PM4 (R6xx/R7xx packets and registers) | model: `pm4` is gfx7's | Mesa's `r600d.h` (MIT), AMD's R6xx/R7xx 3D register guide; gen or hand |
+| `psp` | Allegrex (two: the CPU and the Media Engine) | CPU | model: `mips` has no Allegrex model | binutils' `mips-opc.c`: 86 entries flagged `ALX`, gen (pinned `binutils`) |
+| `psp` | the VFPU | vector unit (COP2) | **no**: a part of `mips` and its Allegrex model, as the GTE and the RSP's vector unit are | pspdev's binutils, branch `allegrex-v2.44` (commit `a8b53fe2`, GPL-3.0): `mips-opc.c` with 289 VFPU entries in the table format `tools/mipsgen` reads, gen |
+| `psp` | the GE | GPU commands | no | pspsdk's `pspge.h`/`pspgu.h` (BSD); hand |
+
+### Microsoft
+
+| Machine | Processor | Kind | In xspe | Source if missing |
+|---|---|---|---|---|
+| `x360` | Xenon (PowerPC with VMX128) | CPU | model: `ppc` has VMX, not VMX128 | Xenia's `tools/ppc-instructions.xml` (BSD-3-Clause), gen |
+| `x360` | Xenos shaders | shaders | **no** | Xenia's `src/xenia/gpu/ucode.h` (BSD-3-Clause); Mesa's freedreno `ir2` (a2xx, Xenos' descendant, MIT); hand or gen from the C structs |
+| `x360` | XMA | audio decoder | device: FFmpeg decodes XMA | |
+| `xbox` | Pentium III | CPU | yes: `i386`, model `i686` | |
+| `xbox` | NV2A: the Kelvin class (register combiners, vertex program uploads) | GPU commands | **no** | envytools' `rnndb/graph/nv20_3d.xml` (MIT): methods `RC_*`, `VP_UPLOAD_*`, gen (as `tools/mxgen` reads open-gpu-doc) |
+| `xbox` | NV2A vertex programs | shaders (128-bit microcode) | **no** | NV_vertex_program1_1's spec (the operations); xemu's `vsh-prog.c` (GPL-2.0-or-later, facts); hand |
+| `xbox` | MCPX audio: the GP and EP DSPs (DSP56300 family) | DSP | **no** | NXP's *DSP56300 Family Manual*, Rev. 5 (2005), appendix A's encodings *(unverified)*; xemu's `dsp_cpu.c` (GPL-2.0-or-later, facts); gen through `pdftotext` or hand |
+| `xone`, `xsx` | Jaguar, Zen 2 | CPU | yes: `x86` | |
+| `xone`, `xsx` | GCN gfx7, RDNA 2 | shaders | yes: `gcn`, `rdna` (`xbsx`) | |
+| `xone`, `xsx` | audio processors | DSP | no | no public ISA |
+
+### Sega, SNK, NEC, Atari, Commodore and others
+
+| Machine | Processor | Kind | In xspe | Source if missing |
+|---|---|---|---|---|
+| `dc` | SH-4 | CPU | yes: `sh`, model `sh4` | |
+| `dc` | PowerVR2 (CLX2) and its tile accelerator | GPU commands (display lists) | no | KallistiOS' `dc/pvr.h` (KOS licence, BSD-style) *(unverified)*; hand |
+| `dc` | AICA's ARM7DI (ARMv3) | sound CPU | model: `a32` has no ARMv3 model | |
+| `dc` | AICA's DSP | effects DSP (microprogram) | **no** | MAME's `aicadsp.cpp` (BSD-3-Clause, facts); hand |
+| `saturn` | two SH-2, the CD block's SH-1 | CPUs | yes: `sh`, models `sh2`, `sh1` | |
+| `saturn` | 68EC000 | sound CPU | yes: `m68k`, model `m68000` | |
+| `saturn` | the SCU's DSP | DSP | **no** | Sega's *SCU User's Manual* (ST-097-R5), chapter 4 *(unverified)*; MAME's `scudsp` (BSD-3-Clause, facts); hand |
+| `saturn` | the SCSP's DSP | effects DSP (microprogram) | **no** | Sega's *SCSP User's Manual* (ST-077-R2) *(unverified)*; MAME's `scspdsp.cpp` (BSD-3-Clause, facts); hand |
+| `saturn` | VDP1 | GPU commands (command tables) | no | Sega's *VDP1 User's Manual* (ST-013-R3) *(unverified)*; hand |
+| `neogeo` | 68000 | CPU | yes: `m68k`, model `m68000` | |
+| `neogeo` | Z80 | sound CPU | **no** | Zilog's *Z80 CPU User Manual* (UM0080; zilog.com now redirects, mirrors only); SingleStepTests/z80 (MIT) as test vectors; MAME's `z80` (BSD-3-Clause, facts); hand |
+| `pce` | HuC6280 (a 65C02 with block moves, an MMU, ST0-ST2) | CPU | model: `m6502` has no HuC6280 model | MAME's `h6280` (BSD-3-Clause, facts); hand (a model) |
+| `pcfx` | V810 | CPU | **no** | NEC's *V810 Family 32-bit Microprocessor User's Manual* (U10082EJ1V0UM00, 1995), at virtual-boy.com *(unverified)*; MAME's `v810` (BSD-3-Clause, facts); hand |
+| `jaguar` | 68000 | CPU | yes: `m68k`, model `m68000` | |
+| `jaguar` | Tom's GPU and Jerry's DSP (JRISC) | RISC coprocessors | **no** | Atari's *Tom & Jerry Software Reference Manual*, Revision 8 (2001) *(unverified)*; MAME's `jaguar` (BSD-3-Clause, facts); hand (64 opcodes, one description for both) |
+| `jaguar` | Tom's object processor | display list | no | the same manual; hand |
+| `amiga` | 68000 | CPU | yes: `m68k` | |
+| `amiga` | the Copper | coprocessor (3 instructions) | **no** | the Amiga Hardware Reference Manual; hand |
+| `st`, `quadra800` | 68000, 68040 | CPU | yes: `m68k`, models `m68000`, `m68040` | |
+| `towns` | 386SX | CPU | model: `i386` has `i486`, `i586`, `i686` | |
+| `c64` | 6510, the 1541's 6502 | CPUs | yes: `m6502`, models `mos6510`, `mos6502` | |
+| `threedo` | ARM60 (ARMv3) | CPU | model: `a32` has no ARMv3 model | |
+| `threedo` | MADAM's CEL engine | GPU commands (cel control blocks) | no | the 3DO's Portfolio documentation; hand |
+| `threedo` | CLIO's DSP (DSPP) | audio DSP | **no** | MAME's `dspp.cpp` (BSD-3-Clause, facts); hand |
+| `ngage` | ARM920T (ARMv4T with an MMU) | CPU | model: `a32` | |
+| `zeebo` | ARM1136EJ-S, ARM926EJ-S | CPUs | model: `a32` (`arm11` is the 3DS's ARMv6K) | |
+| `zeebo` | Adreno 130 | GPU (fixed function) | no | no public ISA (no shaders: OpenGL ES 1.x) |
+
+### Phones
+
+| Machine | Processor | Kind | In xspe | Source if missing |
+|---|---|---|---|---|
+| `android`, `s20p` | ARMv8 cores (Kryo 585) | CPU | yes: `a64` | |
+| `s20p` | Adreno 650 | shaders (ir3) | no | Mesa's freedreno isaspec, `src/freedreno/isa/ir3-cat*.xml` (MIT): gen |
+| `s20p` | Hexagon 698 with HVX | DSP | no | QEMU's `target/hexagon/imported/*.def` and `*.idef` (GPL-2.0-or-later): every encoding and its semantics in a C-like notation, gen; LLVM's `HexagonDepInstrInfo.td` (Apache-2.0 with LLVM exception) |
+| `s20p` | Hexagon Tensor Accelerator | NPU | no | no public ISA |
+
+## Sources
+
+How each source can be pinned in `cpmfile.json` (a `repo` at a commit, or a `url` with its SHA-512, as
+`azahar-shared-font` pins a single file):
+
+| Source | Pin | Notes |
+|---|---|---|
+| AMD R700 ISA guide | `url` https://xorg.freedesktop.org/docs/AMD/old/R700-Family_Instruction_Set_Architecture.pdf (1981803 bytes) | AMD's own TechDocs link answers with no file; `pdftotext -layout`, as `amd-gcn-ci-isa` |
+| Duddie's DSP manual | `url` of the `.tex` at a Dolphin commit (raw.githubusercontent.com) | a document, not Dolphin's code: its tables are LaTeX environments (`DSPOpcode`, `DSPOpcodeBytefield`, `DSPOpcodeOperation`, `DSPOpcodeFlags`) |
+| Teakra | `repo` wwylele/teakra at `3d697a18` (2025-08-24) | MIT |
+| gb-opcodes | `repo` gbdev/gb-opcodes at `376f61c8` (2024-12-13) | CC0-1.0 |
+| SingleStepTests sm83, z80 | `repo` at a commit (sm83 `f9c30210`) | MIT; test data, fetched by an option as `sst-65x02` is |
+| pspdev binutils | `repo` pspdev/binutils-gdb at `a8b53fe2` (branch `allegrex-v2.44`) | GPL-3.0, as the pinned `binutils` |
+| Mesa (r600, freedreno) | `url` of a release tarball at archive.mesa3d.org | MIT; gitlab.freedesktop.org's raw files sit behind a browser check |
+| envytools | `repo` envytools/envytools at a commit | MIT |
+| Xenia | `repo` xenia-project/xenia at a commit | BSD-3-Clause (each file's header) |
+| QEMU | a release tarball | `target/hexagon`: GPL-2.0-or-later |
+| Scanned manuals (Sega, Atari, NEC, Zilog, NXP) | `url` with SHA-512 where a stable host exists | read by hand; a generator only for a manual with text tables (NXP's) |
+
+## NPUs and the other engines
+
+No console of `src/sys` has an NPU with a public instruction set. The Switch 2's tensor cores are
+instructions of its SMs (the MMA of `sm86`), not a separate processor; the Xbox Series' machine-learning
+support is RDNA 2's packed dot products (`rdna`). The one NPU among the machines is the Galaxy S20+'s
+Hexagon Tensor Accelerator, with no public ISA; its Hexagon DSP and HVX vector unit beside it are public
+(QEMU, LLVM).
+
+The other engines that run programs of their own are the audio DSPs (the GameCube's, the 3DS's Teak, the
+Xbox's DSP56300 pair, the Saturn's SCU and SCSP DSPs, the Dreamcast's AICA DSP, the 3DO's DSPP, the
+Jaguar's Jerry), the coprocessors with instruction streams (the Amiga's Copper, the Jaguar's object
+processor, the GX, the GE, the PowerVR2's display lists, the VDP1's command tables, the CEL engine) and
+the security and I/O processors (Starlet, Starbuck, the Vita's MeP, the 3DS's ARM9), which matter only
+to an LLE. Decoders such as the MDEC, the IPU, XMA and the PC-FX's KING are devices.

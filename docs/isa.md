@@ -454,6 +454,9 @@ cmake --build build --target rv64-regen && git diff src/isa/rv64/gen
 
 ### Candidate sources for the next ISAs
 
+[processors.md](processors.md) lists every processor of the machines with the public source that
+describes it, its licence and whether a generator can read it. For RISC-V and AArch64:
+
 **RISC-V** (checked for this document):
 
 | Source | What it gives | Licence | How it plugs in |

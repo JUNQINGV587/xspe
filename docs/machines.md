@@ -65,7 +65,8 @@ Work that more than one skeleton waits on, so it is worth doing once:
   ARMv5TE (DS's ARM9, 3DS's ARM9, Wii's Starlet), ARMv6/ARMv6K (Zeebo, 3DS's ARM11).
 - **A 32-bit PowerPC 750 model of `src/isa/ppc`** with paired singles: GameCube, Wii, Wii U.
 - **The x86's system level** (real mode, segments, paging, interrupts): FM Towns Marty, Q35, the Xbox's LLE.
-- **New ISAs:** Z80 (Neo Geo) and SM83 (Game Boy, Color) are cousins; V810 (PC-FX); the Jaguar's RISC;
+- **New ISAs** ([processors.md](processors.md) lists every processor and its public source): Z80 (Neo Geo)
+  and SM83 (Game Boy, Color) are cousins; V810 (PC-FX); the Jaguar's RISC;
   HuC6280 is a model of `src/isa/m6502`, not a new ISA; Allegrex and its VFPU a model of `src/isa/mips`.
 - **OS HLE:** BREW (Zeebo), Symbian (N-Gage), bionic (Android), the 3DS's Horizon, IOS and Cafe OS,
   the Xbox kernels; the Vita's NID machinery (`src/sys/vita/hle`) is the pattern for the PSP.
