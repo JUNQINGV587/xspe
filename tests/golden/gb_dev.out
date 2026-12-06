@@ -73,6 +73,7 @@ MBC1 mode 1: $0000 shows bank $40: ok
 MBC1 $20 written (low 5 bits 0, read as 1): bank $41: ok
 MBC1 256 KiB, $13 written: masked to bank 3: ok
 MBC1 256 KiB, $10 written (not 0, so not 1): masked to bank 0: ok
+MBC5 at power on: bank 1 at $4000 [MOONEYE emulator-only/mbc5]: ok
 MBC5 bank 0 written: bank 0: ok
 MBC5 the 9th bit: bank $100: ok
 MBC5 $12A: ok

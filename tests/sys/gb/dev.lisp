@@ -139,6 +139,7 @@
 (fresh)
 (rom-image 512)                         ; 8 MiB
 (setq *cart-mbc* +mbc5+) (cart-power-on)
+(check "MBC5 at power on: bank 1 at $4000 [MOONEYE emulator-only/mbc5]" (bankx) 1)
 (gb-write8 #x2000 0)
 (check "MBC5 bank 0 written: bank 0" (bankx) 0)
 (gb-write8 #x3000 1)

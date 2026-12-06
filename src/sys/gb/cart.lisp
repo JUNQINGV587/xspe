@@ -220,8 +220,11 @@
   (case code (2 #x2000) (3 #x8000) (4 #x20000) (5 #x10000) (t 0)))
 
 (defun cart-power-on ()
-  "the controller's registers at power on: all 0, the ROM bank reading as 1 [PANDOCS \"MBC1\"]"
-  (setq *ram-on* 0 *mbc-rom-bank* 0 *mbc1-hi* 0 *mbc1-mode* 0 *mbc-ram-bank* 0 *rtc-latch* 1 *cart-dirty* 0)
+  "the controller's registers at power on: all 0, the ROM bank reading as 1 [PANDOCS \"MBC1\"]; MBC5's, which
+   reads 0 as bank 0, is 1 (mooneye's emulator-only/mbc5 programs call bank 1 before writing it, and pass on a
+   genuine MBC5 [MOONEYE])"
+  (setq *ram-on* 0 *mbc-rom-bank* (if (= *cart-mbc* +mbc5+) 1 0) *mbc1-hi* 0 *mbc1-mode* 0 *mbc-ram-bank* 0
+        *rtc-latch* 1 *cart-dirty* 0)
   nil)
 
 (defun cart-load (i)
