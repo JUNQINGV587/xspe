@@ -16,7 +16,12 @@
 ;;;;              keeps it; another device D: /vita/D/; read and written in place
 ;;;;
 ;;;; A descriptor is a small number from 3 (0, 1 and 2 the standard streams:
-;;;; writes to 1 and 2 go to the host's output). Flags: SCE_O_RDONLY 1,
+;;;; writes to 1 and 2 go to the host's output). The console's ttys, ttyN: and
+;;;; sdttyN: (N 0 to 9), always open: the C libraries open tty0: for their
+;;;; standard streams at start, and libc.suprx refuses to set up stdio when one
+;;;; fails. A tty's write goes to the host's output; its read gives 0 (nothing
+;;;; typed); it has no position (a seek: EINVAL); its stat is a character
+;;;; device's, mode #x31B6 and attribute #x36 [SCARLETNX src/vita/hle/io.c]. Flags: SCE_O_RDONLY 1,
 ;;;; WRONLY 2, RDWR 3, APPEND #x100, CREAT #x200, TRUNC #x400, EXCL #x800;
 ;;;; errors #x80010000 + errno. A file's SceIoStat (#x58 bytes): st_mode
 ;;;; (SCE_S_IFDIR #x1000, SCE_S_IFREG #x2000, and the permission bits), st_attr,
@@ -50,6 +55,7 @@
 (defconstant +fd-dir+ 3)           ; a host-fs directory being listed: the path kept, the next index
 (defconstant +fd-appdir+ 4)        ; an app0: directory: its path in the game kept, the next index (bit 32:
                                    ; the game's entries, after the update's)
+(defconstant +fd-tty+ 5)           ; a tty: its device number kept
 (defconstant +io-paths+ (+ +kdata-base+ #x8000))   ; a directory's path, 256 bytes a descriptor
 (defconstant +io-scratch+ (+ +kdata-base+ #x7000))
 
@@ -123,11 +129,19 @@
     (say 2 " -> " (hex r 8)))
   nil)
 
+(defun tty-device (path)
+  "the tty device number (0 to 9) the guest PATH names, ttyN: or sdttyN:, or -1"
+  (declare (type u32 path))
+  (let ((n (cond ((bytes= path "sdtty") (+ path 5)) ((bytes= path "tty") (+ path 3)) (t 0))))
+    (declare (type u32 n))
+    (if (and (/= n 0) (<= 48 (mem-read 8 n) 57) (= (mem-read 8 (+ n 1)) 58)) (- (mem-read 8 n) 48) -1)))
+
 (defvhle "sceIoOpen" (file flags mode)
-  (let* ((top *stage-top*) (p (io-path file)) (fd (fd-new)) (r (io-error 2)))
+  (let* ((top *stage-top*) (p (io-path file)) (fd (fd-new)) (r (io-error 2)) (tty (tty-device file)))
     (declare (type u64 r))
     (cond
       ((= fd 0) (setq r (io-error 24)))
+      ((>= tty 0) (setf (aref *fd-kind* fd) +fd-tty+ (aref *fd-host* fd) tty) (setq r fd))
       ((= *io-dev* 0)
        (if (/= (logand flags 2) 0)
            (setq r (io-error 30))                         ; EROFS: app0: is the game's
@@ -165,6 +179,7 @@
   "SIZE bytes of descriptor FD at OFF (its position when OFF is all ones) into BUF -> the count or an error"
   (declare (type u32 fd buf size) (type u64 off))
   (cond ((not (fd-ok fd)) (io-error 9))
+        ((= (aref *fd-kind* fd) +fd-tty+) 0)
         ((= (aref *fd-kind* fd) +fd-app+)
          (let* ((at (if (= off #xFFFFFFFFFFFFFFFF) (aref *fd-pos* fd) off))
                 (n (min size (max 0 (- (aref *fd-size* fd) (min at (aref *fd-size* fd))))))
@@ -189,6 +204,7 @@
 (defvhle "sceIoWrite" (fd buf size)
   (cond ((or (= fd 1) (= fd 2)) (host-write-bytes buf size) size)
         ((not (fd-ok fd)) (io-error 9))
+        ((= (aref *fd-kind* fd) +fd-tty+) (host-write-bytes buf size) size)
         ((= (aref *fd-kind* fd) +fd-fs+)
          (let ((r (host-fs-write (aref *fd-host* fd) buf size))) (if (< r 0) (io-error (fs-errno r)) r)))
         (t (io-error 30))))
@@ -245,6 +261,7 @@
 
 (defvhle "sceIoGetstatByFd" (fd out)
   (cond ((not (fd-ok fd)) (io-error 9))
+        ((= (aref *fd-kind* fd) +fd-tty+) (stat-write out #x31B6 0) (mem-write 32 (+ out 4) #x36 :le) 0)
         ((= (aref *fd-kind* fd) +fd-app+) (stat-write out +mode-file+ (aref *fd-size* fd)) 0)
         ((= (aref *fd-kind* fd) +fd-fs+) (stat-write out +mode-file+ (max 0 (host-fs-size (aref *fd-host* fd)))) 0)
         (t (stat-write out +mode-dir+ 0) 0)))

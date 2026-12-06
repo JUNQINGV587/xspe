@@ -72,6 +72,10 @@ ents:
         imp s_safeload, 0x3424D772      @ sceAppUtilLoadSafeMemory
         imp s_ioopen, 0x6C60AC61        @ sceIoOpen
         imp s_ioread, 0xFDB32293        @ sceIoRead
+        imp s_iowrite, 0x34EFD876       @ sceIoWrite
+        imp s_ioclose, 0xC70B8886       @ sceIoClose
+        imp s_iofstat, 0x57F8CD25       @ sceIoGetstatByFd
+        imp s_ioseek32, 0x49252B9B      @ sceIoLseek32
         imp s_drmopen, 0x2DB7BE3B       @ sceAppUtilDrmOpen
         imp s_smload, 0x79A0160A        @ sceSysmoduleLoadModule
         imp s_smis, 0x53099B7A          @ sceSysmoduleIsLoaded
@@ -209,6 +213,8 @@ netctl_cb:
 fmt_line:   .asciz "vita_sys %s %x\n"
 fmt_str:    .asciz "vita_sys %s [%s]\n"
 fname:      .asciz "testfiber"
+ttyname:    .asciz "tty0:"
+ttytext:    .ascii "vita_sys tty out\n"
 commid:     .asciz "NPWR00000"
             .byte 0, 0
 path_data:  .asciz "savedata0:data.bin"
@@ -251,6 +257,17 @@ calls:
         t mem.base.at, 1, mb_base
         t mem.find, s_mbfind, 0x82100000
         t mem.free, s_mbfree, -1
+        @ SceIofilemgr's ttys: tty0: opens, as the C libraries open it for their standard streams; a write goes to
+        @ the host's output (the line "vita_sys tty out"), a read gives 0, its stat is a character device's (mode
+        @ 0x31B6, attribute 0x36), a seek fails EINVAL
+        t tty.open, s_ioopen, ttyname, 2, 0
+        t tty.write, s_iowrite, 3, ttytext, 17
+        t tty.read, s_ioread, 3, buf, 16
+        t tty.stat, s_iofstat, 3, buf
+        t tty.mode, 1, buf
+        t tty.attr, 1, buf + 4
+        t tty.seek, s_ioseek32, 3, 0, 0
+        t tty.close, s_ioclose, 3
         @ SceFiber
         t fiber.init, s_finit, fiber, fname, fiber_entry, 0x10, fiber_ctx, 0x1000
         t fiber.run, s_frun, fiber, 0x20, fiber_out

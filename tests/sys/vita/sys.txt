@@ -3,6 +3,15 @@ vita_sys mem.base 0
 vita_sys mem.base.at 82100000
 vita_sys mem.find 40010003
 vita_sys mem.free 0
+vita_sys tty.open 3
+vita_sys tty out
+vita_sys tty.write 11
+vita_sys tty.read 0
+vita_sys tty.stat 0
+vita_sys tty.mode 31b6
+vita_sys tty.attr 36
+vita_sys tty.seek 80010016
+vita_sys tty.close 0
 vita_sys fiber.init 0
 vita_sys fiber.run 0
 vita_sys fiber.out 30
