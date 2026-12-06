@@ -4,15 +4,18 @@
 ;;;; A program starts an OTC transfer (channel 6) of 8000h words and loads
 ;;;; CHCR in its next instruction, as testOtcControlBitsAfterTransfer of the
 ;;;; dma/otc-test program of [PS1TESTS] does: a console reads 00000002h. A
-;;;; burst has no period in which the CPU runs ([PSXSPX] "CPU Operation
-;;;; during DMA"), and takes 1 clock for each word ("DMA Transfer Rates",
-;;;; without the cycles of the DRAM rows, which the machine does not count).
+;;;; burst lets the CPU run only from its cache ([PSXSPX] "CPU Operation
+;;;; during DMA"): the store that starts it takes no time, and the load,
+;;;; a port's read, waits for its end, 1 clock for each word ("DMA Transfer
+;;;; Rates", without the cycles of the DRAM rows, which the machine does not
+;;;; count).
 ;;;; A transfer in SyncMode 1 is not a burst: its CHCR.24 stays until its
 ;;;; event.
 
 (in-package :sys.ps1)
 
 (defvar *fails* 0)
+(defvar *load-cycles* 0)                ; the clock cycles the load of CHCR took (START-AND-LOAD)
 
 (defun want (what got expected)
   (format t "~56A ~8,'0X~:[  WRONG, want ~8,'0X~;~]~%" what got (= got expected) expected)
@@ -32,8 +35,10 @@
     (r3000a-sys-step cpu) (r3000a-sys-step cpu)
     (setq before *now*)
     (r3000a-sys-step cpu)
-    (setq before (- *now* before))
-    (r3000a-sys-step cpu) (r3000a-sys-step cpu)
+    (setq before (- *now* before) *load-cycles* *now*)
+    (r3000a-sys-step cpu)
+    (setq *load-cycles* (- *now* *load-cycles*))
+    (r3000a-sys-step cpu)
     before))
 
 (defun dmawait-main ()
@@ -46,7 +51,8 @@
     (ram-write32 #x11FFFC #x22222222)
     (let ((cycles (start-and-load #x10E0 #x0011FFFC #x8000 #x11000002)))
       (want "OTC 8000h words: CHCR in the next instruction" (aref (mips-gpr cpu) 2) #x00000002)
-      (want "OTC 8000h words: the clock during the store" cycles #x8000)
+      (want "OTC 8000h words: the clock during the store" cycles 0)
+      (want "OTC 8000h words: the clock during the load" *load-cycles* #x8000)
       (want "OTC 8000h words: the first entry" (ram-read32 #x11FFFC) #x11FFF8)
       (want "OTC 8000h words: the last entry" (ram-read32 #x100000) #xFFFFFF)
       (want "OTC 8000h words: DICR's flag 30 and bit 31" (bit-field *dicr* 30 2) 3)
@@ -55,7 +61,8 @@
     (ram-write32 #x2000 0) (ram-write32 #x2004 0)
     (let ((cycles (start-and-load #x10A0 #x00002000 #x00010002 #x01000201)))
       (want "SyncMode 1: CHCR in the next instruction" (aref (mips-gpr cpu) 2) #x01000201)
-      (want "SyncMode 1: the clock during the store" cycles 0))
+      (want "SyncMode 1: the clock during the store" cycles 0)
+      (want "SyncMode 1: the clock during the load" *load-cycles* 0))
     (setq *now* (+ *now* 100))
     (run-events)
     (want "SyncMode 1: CHCR after its event" (mips-bus-read32 #x1F8010A8) #x00000201))

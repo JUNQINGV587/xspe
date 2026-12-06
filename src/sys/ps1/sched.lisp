@@ -46,6 +46,8 @@
 (defparameter *fetch-word* 0)           ; the instruction just fetched (0, a NOP, when an interrupt came instead)
 (defparameter *muldiv-free* 0)          ; when the multiplier, and the GTE, end what they run (isa timing3k.lisp)
 (defparameter *gte-free* 0)
+(declaim (type u64 *dma-busy-until*))
+(defparameter *dma-busy-until* 0)       ; the end of a running DMA burst (dma.lisp DMA-KICK, bus.lisp DMA-WAIT)
 (defparameter *insns* 0)
 (defparameter *vblanks* 0)
 (defparameter *frames* 0)              ; frames shown (one per vblank with the display on)

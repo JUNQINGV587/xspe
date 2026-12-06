@@ -343,6 +343,30 @@
       (run short 12 #x123 1)
       (say-hex "MULTU, 6 NOPs, MFLO; MULTU, 2 NOPs, MFLO (8 8)"
                (list (run short 8 #x123 1) (- (run short 12 #x123 1) (run short 8 #x123 1))))))
+  ;; ---- a DMA burst lets the CPU run from its cache (dma.lisp DMA-KICK, bus.lisp DMA-WAIT): a store that starts an
+  ;; OTC burst of 2000h words (8192 cycles), 65 passes of the 63-instruction loop from the cache (4095), then a load
+  ;; of I_STAT, which waits for the burst's end, and a NOP: 8196 cycles, where a CPU stopped for the burst takes 12292
+  (let ((code #x8002A000))
+    (mips-bus-write32 #x1F8010F0 (logior (mips-bus-read32 #x1F8010F0) #x08000000))   ; DPCR: channel 6
+    (mips-bus-write32 code #xAD0910E8)                        ; sw t1, 10E8h(t0): D6_CHCR, the burst
+    (mips-bus-write32 (+ code 4) #x2484FFFF)                  ; addiu a0, a0, -1
+    (dotimes (i 60) (mips-bus-write32 (+ code 8 (* 4 i)) 0))
+    (mips-bus-write32 (+ code 248) #x1480FFC2)                ; bnez a0, back to the decrement
+    (mips-bus-write32 (+ code 252) 0)
+    (mips-bus-write32 (+ code 256) #x8D0B1070)                ; lw t3, 1070h(t0): I_STAT
+    (mips-bus-write32 (+ code 260) 0)
+    (flet ((burst ()
+             (mips-bus-write32 #x1F8010E0 #x0011FFFC)          ; D6_MADR
+             (mips-bus-write32 #x1F8010E4 #x2000)              ; D6_BCR
+             (setf (aref (mips-gpr *cpu*) 4) 65 (aref (mips-gpr *cpu*) 8) #x1F800000
+                   (aref (mips-gpr *cpu*) 9) #x11000002)
+             (mips-reset *cpu* code)
+             (let ((t0 *now*))
+               (loop repeat 4098 do (ps1-cpu-step *cpu*))
+               (- *now* t0))))
+      (burst)
+      (say-hex "an OTC burst of 2000h words, 4095 instructions from the cache, a load of a port (2004)"
+               (list (burst)))))
   ;; ---- --cd-read-speed: a double-speed data read's sector period over 2, 4 or 8 (its index 1 to 3); the console's
   ;; with XA-ADPCM (Setmode bit 6), CD-DA (bit 0), at single speed, after a real-time sector and in a play; at max (4)
   ;; the next sector 2000 cycles after the program read the last one's 800h bytes

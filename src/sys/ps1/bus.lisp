@@ -282,6 +282,15 @@
 
 ;;; ---- the CPU's accesses -----------------------------------------------------------------------
 
+(defun dma-wait ()
+  "a CPU read of RAM or a port, or a fetch that misses the instruction cache, during a DMA burst: the clock moves to
+   the burst's end and the transfer completes first ([PSXSPX] \"CPU Operation during DMA\": \"Any read access from
+   RAM or I/O registers ... will stall the CPU until the DMA is finished\")"
+  (when (> *dma-busy-until* *now*)
+    (setq *now* *dma-busy-until*)
+    (dma-event))
+  nil)
+
 (defun isolated-p ()
   (logbitp 16 (aref (mips-cop0 *cpu*) 12)))
 
@@ -290,6 +299,7 @@
   (if (>= a #xC0000000)
       (if (= a #xFFFE0130) *cache-ctl* (bus-error))
       (let ((p (logand a #x1FFFFFFF)))
+        (when (or (< p #x800000) (and (>= p #x1F801000) (< p #x1F803000))) (dma-wait))
         (setq *data-cycles* (+ *data-cycles* (load-cycles p 4)))
         (cond ((< p #x800000) (ram-read32 (logand p #x1FFFFC)))
               ((and (>= p #x1F801000) (< p #x1F803000)) (io-read32 p))
@@ -306,6 +316,7 @@
       (fetch-error)                                       ; KSEG2 *(unverified)*: nothing there is known to be code
       (let ((p (logand a #x1FFFFFFF)))
         (setq *fetch-cycles* (fetch-cycles a p))
+        (when (> *fetch-cycles* 1) (dma-wait))             ; no cache hit: the fetch reads memory
         (setq *fetch-word* (cond ((< p #x800000) (ram-read32 (logand p #x1FFFFC)))
                                  ((and (>= p #x1F801000) (< p #x1F803000)) (io-read32 p))
                                  ((and (>= p #x1FC00000) (< p #x1FC80000)) (ram-read32 p))
@@ -318,6 +329,7 @@
   (if (>= a #xC0000000)
       (bus-error)
       (let ((p (logand a #x1FFFFFFF)))
+        (when (or (< p #x800000) (and (>= p #x1F801000) (< p #x1F803000))) (dma-wait))
         (setq *data-cycles* (+ *data-cycles* (load-cycles p 2)))
         (cond ((< p #x800000) (ram-read16 (logand p #x1FFFFE)))
               ((and (>= p #x1F801000) (< p #x1F803000)) (io-read16 p))
@@ -331,6 +343,7 @@
   (if (>= a #xC0000000)
       (bus-error)
       (let ((p (logand a #x1FFFFFFF)))
+        (when (or (< p #x800000) (and (>= p #x1F801000) (< p #x1F803000))) (dma-wait))
         (setq *data-cycles* (+ *data-cycles* (load-cycles p 1)))
         (cond ((< p #x800000) (ram-read8 (logand p #x1FFFFF)))
               ((and (>= p #x1F801000) (< p #x1F803000)) (io-read8 p))
@@ -417,7 +430,7 @@
   (r3k-icache-flush *itag*)
   (gpu-reset *gpu*)
   (setq *gpu-busy-until* 0 *gpu-work-seen* (gpu-work *gpu*))
-  (setq *now* 0 *insns* 0 *vblanks* 0 *frames* 0 *ps1-stop* 0 *muldiv-free* 0 *gte-free* 0
+  (setq *now* 0 *insns* 0 *vblanks* 0 *frames* 0 *ps1-stop* 0 *muldiv-free* 0 *gte-free* 0 *dma-busy-until* 0
         *i-stat* 0 *i-mask* 0 *irq-due* 0 *line* 0 *in-hblank* 0 *video-gclk* 2560 *video-base-gclk* 0
         *video-base-cycle* 0 *dpcr* #x07654321 *dicr* 0)
   (dotimes (i ev-count) (setf (aref *ev-at* i) ev-never))

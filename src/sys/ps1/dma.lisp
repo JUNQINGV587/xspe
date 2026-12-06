@@ -24,17 +24,17 @@
 ;;;; access from RAM or I/O registers ... will stall the CPU until the DMA
 ;;;; is finished", and "the CPU operation resumes during periods when DMA
 ;;;; gets interrupted (ie. after SyncMode 1 blocks, after SyncMode 2 list
-;;;; entries) (or in SyncMode 0 with Chopping enabled)". So a burst
-;;;; (SyncMode 0 without chopping, CHCR.8) has no such period: the CPU's
-;;;; next fetch from RAM waits for its end, the machine's clock is moved
-;;;; on by the transfer's cycles when it starts, and the transfer is
-;;;; complete before the next instruction. A console reads CHCR 00000002h
-;;;; in the instruction after it started an OTC transfer of 8000h words
-;;;; ([PS1TESTS] dma/otc-test, testOtcControlBitsAfterTransfer). The
-;;;; instructions that a console can run from its cache during a burst
-;;;; are not described (the machine has no instruction cache). The other
-;;;; transfers complete at an event, with the CPU running: their periods
-;;;; are not described either.
+;;;; entries) (or in SyncMode 0 with Chopping enabled)", and it "can be
+;;;; kept running when accessing only cache, scratchpad, COP0 and GTE".
+;;;; So a burst (SyncMode 0 without chopping, CHCR.8) completes at its
+;;;; event and holds the CPU's next read of RAM or a port, and its next
+;;;; fetch that is no cache hit, until then (bus.lisp DMA-WAIT): the
+;;;; instructions before run from the cache meanwhile. A console reads CHCR
+;;;; 00000002h in the instruction after it started an OTC transfer of 8000h
+;;;; words ([PS1TESTS] dma/otc-test, testOtcControlBitsAfterTransfer): that
+;;;; load waits. The other transfers complete at an event, with the CPU
+;;;; running: their periods, in which a console's CPU waits, are not
+;;;; described.
 
 (in-package :sys.ps1)
 
@@ -241,8 +241,8 @@
     (and (= (bit-field c 9 2) 0) (not (logbitp 8 c)))))
 
 (defun dma-kick (ch)
-  "start channel CH's transfer if it is due. The CPU waits for the end of a burst: the clock moves on by its
-   cycles, and it completes here. Another transfer completes at its event"
+  "start channel CH's transfer if it is due; it completes at its event, and a burst holds the CPU's reads of RAM
+   and the ports until then (*DMA-BUSY-UNTIL*, bus.lisp DMA-WAIT)"
   (declare (type u8 ch))
   (when (dma-start-p ch)
     (setf (aref *dma-chcr* ch) (logand (aref *dma-chcr* ch) (lognot #x10000000)))
@@ -250,15 +250,10 @@
     (let* ((burst (dma-burst-p ch)) (n (dma-run ch))
            (cycles (max *dma-min-cycles* (* n (dma-word-cycles ch (if (logbitp 0 (aref *dma-chcr* ch)) 1 0))))))
       (declare (type u64 n cycles))
-      (if (= *dma-partial* 1)
-          nil                                         ; still busy: on at the MDEC's next command
-      (if burst
-          (progn
-            (setq *now* (+ *now* cycles))
-            (dma-finish ch))
-          (progn
-            (setf (aref *dma-done-at* ch) (+ *now* cycles))
-            (dma-schedule))))))
+      (unless (= *dma-partial* 1)                     ; still busy: on at the MDEC's next command
+        (setf (aref *dma-done-at* ch) (+ *now* cycles))
+        (when burst (setq *dma-busy-until* (max *dma-busy-until* (+ *now* cycles))))
+        (dma-schedule))))
   nil)
 
 (defun dma-read (a)
