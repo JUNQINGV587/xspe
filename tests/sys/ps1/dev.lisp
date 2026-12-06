@@ -306,6 +306,43 @@
       ;; access time, 29, its own cycle in it as in a load (1827)
       (dotimes (i 63) (ram-write32 (+ #x1FC7F000 (* 4 i)) (mips-bus-read32 (+ #x80020000 (* 4 i)))))
       (say-hex "63 instructions fetched from the BIOS ROM through KSEG1 (723)" (list (pass #xBFC7F000 0)))))
+  ;; ---- the multiplier's and the GTE's waits (isa timing3k.lisp, sched.lisp PS1-CPU-STEP), from the cache: a loop of
+  ;; 63, the decrement, 30 of an operation each followed by a read of its result, the branch and its slot: MULTU with
+  ;; rs 123h, 12345h, 12345678h then MFLO (243: a 6-cycle wait, 333: 9, 453: 13), DIVU (1143: 36), RTPS then MFC2
+  ;; (513: 15), NCCT (1233: 39); and MULTU, 6 NOPs, MFLO and MULTU, 2 NOPs, MFLO (8 each: no wait, a wait of 4)
+  (let ((code #x80028000) (short #x80029000))
+    (setf (aref (mips-cop0 *cpu*) 12) #x40000000)            ; COP2 usable, interrupts off
+    (flet ((loop-of (op read)
+             (mips-bus-write32 code #x2484FFFF)              ; addiu a0, a0, -1
+             (dotimes (i 30)
+               (mips-bus-write32 (+ code 4 (* 8 i)) op)
+               (mips-bus-write32 (+ code 8 (* 8 i)) read))
+             (mips-bus-write32 (+ code 244) #x1480FFC2)      ; bnez a0, back to the decrement
+             (mips-bus-write32 (+ code 248) 0))
+           (run (at n rs rt)
+             (setf (aref (mips-gpr *cpu*) 4) 1 (aref (mips-gpr *cpu*) 5) rs (aref (mips-gpr *cpu*) 6) rt)
+             (mips-reset *cpu* at)
+             (let ((t0 *now*))
+               (loop repeat n do (ps1-cpu-step *cpu*))
+               (- *now* t0))))
+      (let ((got nil))
+        (dolist (c (list (list #x00A60019 #x00004012 #x123) (list #x00A60019 #x00004012 #x12345)
+                         (list #x00A60019 #x00004012 #x12345678) (list #x00A6001B #x00004012 #x12345678)
+                         (list #x4A180001 #x48083800 0) (list #x4B18043F #x48083800 0)))
+          (loop-of (first c) (second c))
+          (run code 63 (third c) #x12345678)                ; the loop's lines in the cache
+          (push (run code 63 (third c) #x12345678) got))
+        (say-hex "30 MULTU (rs 123h, 12345h, 12345678h), DIVU, RTPS, NCCT, each read at once (F3 14D 1C5 477 201 4D1)"
+                 (reverse got)))
+      (mips-bus-write32 short #x00A60019)                     ; multu a1, a2
+      (dotimes (i 6) (mips-bus-write32 (+ short 4 (* 4 i)) 0))
+      (mips-bus-write32 (+ short 28) #x00004012)              ; mflo t0
+      (mips-bus-write32 (+ short 32) #x00A60019)
+      (dotimes (i 2) (mips-bus-write32 (+ short 36 (* 4 i)) 0))
+      (mips-bus-write32 (+ short 44) #x00004012)
+      (run short 12 #x123 1)
+      (say-hex "MULTU, 6 NOPs, MFLO; MULTU, 2 NOPs, MFLO (8 8)"
+               (list (run short 8 #x123 1) (- (run short 12 #x123 1) (run short 8 #x123 1))))))
   ;; ---- --cd-read-speed: a double-speed data read's sector period over 2, 4 or 8 (its index 1 to 3); the console's
   ;; with XA-ADPCM (Setmode bit 6), CD-DA (bit 0), at single speed, after a real-time sector and in a play; at max (4)
   ;; the next sector 2000 cycles after the program read the last one's 800h bytes

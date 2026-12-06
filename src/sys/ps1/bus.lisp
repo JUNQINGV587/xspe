@@ -306,11 +306,12 @@
       (fetch-error)                                       ; KSEG2 *(unverified)*: nothing there is known to be code
       (let ((p (logand a #x1FFFFFFF)))
         (setq *fetch-cycles* (fetch-cycles a p))
-        (cond ((< p #x800000) (ram-read32 (logand p #x1FFFFC)))
-              ((and (>= p #x1F801000) (< p #x1F803000)) (io-read32 p))
-              ((and (>= p #x1FC00000) (< p #x1FC80000)) (ram-read32 p))
-              ((and (>= p #x1F000000) (< p #x1F800000)) #xFFFFFFFF)
-              (t (fetch-error))))))
+        (setq *fetch-word* (cond ((< p #x800000) (ram-read32 (logand p #x1FFFFC)))
+                                 ((and (>= p #x1F801000) (< p #x1F803000)) (io-read32 p))
+                                 ((and (>= p #x1FC00000) (< p #x1FC80000)) (ram-read32 p))
+                                 ((and (>= p #x1F000000) (< p #x1F800000)) #xFFFFFFFF)
+                                 (t (fetch-error))))
+        *fetch-word*)))
 
 (defun mips-bus-read16 (a)
   (declare (type u32 a))
@@ -416,7 +417,7 @@
   (r3k-icache-flush *itag*)
   (gpu-reset *gpu*)
   (setq *gpu-busy-until* 0 *gpu-work-seen* (gpu-work *gpu*))
-  (setq *now* 0 *insns* 0 *vblanks* 0 *frames* 0 *ps1-stop* 0
+  (setq *now* 0 *insns* 0 *vblanks* 0 *frames* 0 *ps1-stop* 0 *muldiv-free* 0 *gte-free* 0
         *i-stat* 0 *i-mask* 0 *irq-due* 0 *line* 0 *in-hblank* 0 *video-gclk* 2560 *video-base-gclk* 0
         *video-base-cycle* 0 *dpcr* #x07654321 *dicr* 0)
   (dotimes (i ev-count) (setf (aref *ev-at* i) ev-never))

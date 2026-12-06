@@ -57,8 +57,10 @@ the BIOS is `SYS.PS1.BIOS`, the binary's entry `SYS.PS1.MAIN`.
   scratchpad, the BIOS ROM's, expansion 1's, the CD-ROM's and the SPU's
   access time less a cycle, 2 from another port (DuckStation's figure: no
   document gives one); a store waits for nothing (the write queue's 4 words;
-  how fast it empties no document gives). `--cpi N` makes every instruction
-  N instead. The multiplier's and the GTE's latencies are not modelled yet.
+  how fast it empties no document gives). MFHI and MFLO wait for a multiply
+  (6, 9 or 13 cycles by rs's size) or a divide (36) to end, and a GTE read
+  or command for the running command (its cycles from [PSXSPX]'s list;
+  src/isa/mips/timing3k.lisp). `--cpi N` makes every instruction N instead.
   Devices keep event slots; the run loop runs
   them when due. Video: 3413/3406 GPU clocks a line (NTSC/PAL), 263/314
   lines, vblank (IRQ0) at line 240, as [XPS1EMU]; GPU clocks to CPU cycles
@@ -153,8 +155,7 @@ Speed (interpreted, the host's one core): 40-110 M instructions a
 second; a frame runs about 560 000 of them (an instruction a cycle from the
 cache), so 70-250 frames a second (PAL needs 50).
 
-Missing or approximate: the write queue's stalls, the multiplier's and the
-GTE's latencies, the GPU's drawing
+Missing or approximate: the write queue's stalls, the GPU's drawing
 time and texture cache, timers' synchronisation modes but two, the
 CD-ROM's exact timings and the sound map, the XA decoder's interpolation
 (samples repeated, not the 7-tap filter), the SPU's reverb resampling and

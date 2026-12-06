@@ -37,6 +37,7 @@
     #:+exc-interrupt+ #:r3000a-exc-code #:r3000a-take-exception #:r3000a-interrupt
     #:r3000a-interrupt-pending-p #:r3000a-sys-step #:r3000a-sys-run #:r3000a-reset
     #:r3k-icache-fetch #:r3k-icache-invalidate #:r3k-icache-flush
+    #:r3k-muldiv-cycles #:r3k-reads-hilo #:r3k-gte-cycles #:r3k-waits-gte
     ;; the R3000A's coprocessor 2, the GTE (gte.lisp): its registers 0-63
     #:gte-read #:gte-write
     ;; the N64 RSP (model rsp: rsp.lisp, rspvu.lisp): the step and run are
