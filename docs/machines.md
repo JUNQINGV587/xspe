@@ -52,7 +52,7 @@ checks that it does). Replace both when the machine's first area is written.
 | SNK Neo Geo (MVS / AES) | `neogeo` | 68k | the CPU's ISA is not in xspe |
 | Sega Saturn | `saturn` | SH | the CPU is in xspe |
 | Sega Dreamcast | `dc` | SH | the CPU is in xspe |
-| Sony PlayStation Portable | `psp` | MIPS | the CPU and its VFPU are in xspe (`allegrex`); the machine is not |
+| Sony PlayStation Portable | `psp` | MIPS | in progress: programs load and run their threads; no GE, display or files yet |
 | Commodore 64 | `c64` | 8-bit | the CPU is in xspe |
 | NEC TurboGrafx-16 / PC Engine | `pce` | 8-bit | the ISA is in xspe, this CPU's model is not |
 | Nintendo Game Boy Color | `gbc` | 8-bit | the CPU is in xspe |

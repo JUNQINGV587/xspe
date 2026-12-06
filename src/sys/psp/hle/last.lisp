@@ -1,0 +1,49 @@
+;;;; last.lisp - the HLE's dispatch: every DEFPHLE by NID, after all of them; the run's summary.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+
+(in-package :sys.psp)
+
+;; the imports with no HLE: each one's first call said
+(declaim (type (simple-array (unsigned-byte 8) (4096)) *imp-said*))
+(defparameter *imp-said* (make-array 4096 :element-type '(unsigned-byte 8) :initial-element 0))
+(defun hle-unknown (index)
+  (declare (type u32 index))
+  (setq *hle-unknown-calls* (+ *hle-unknown-calls* 1))
+  (when (= (aref *imp-said* index) 0)
+    (setf (aref *imp-said* index) 1)
+    (let ((lib (logand (aref *imp-lib* index) #x1FFFFFFF)))
+      (say 0 "hle: NID " (hex (aref *imp-nid* index) 8) " of " (text lib (cstr-len lib 64))
+           " has no HLE yet: it returns 0")))
+  0)
+
+(defmacro define-psp-dispatch ()
+  (let ((defs (reverse *phle-defs*)) (regs '(4 5 6 7 8 9 10 11)))
+    `(progn
+       (defun hle-known (nid)
+         (declare (type u32 nid))
+         (case nid (,(mapcar #'first defs) 1) (t 0)))
+       (defun hle-call (index)
+         (declare (type u32 index))
+         (cond
+           ((= index +code-thread-return+) (thread-return))
+           ((= index +code-start-return+) (start-return))
+           ((>= index *imp-count*)
+            (say 0 "psp: a syscall of code " (hex index 5) " that no import has, at pc " (hex (mips-pc *cpu*) 8))
+            (setq *cpu-stopped* 1 *cpu-faulted* 1))
+           (t
+            (setq *hle-switched* 0 *hle-hi* 0)
+            (let* ((c *cpu*)
+                   (r (case (aref *imp-nid* index)
+                        ,@(loop for (nid name sym n) in defs
+                                collect `(,nid (,sym ,@(loop for k below n
+                                                              collect `(wrap 32 (aref (mips-gpr c) ,(nth k regs)))))))
+                        (t (hle-unknown index)))))
+              (when (= *hle-switched* 0)
+                (setf (aref (mips-gpr *cpu*) 2) (wrap 32 r) (aref (mips-gpr *cpu*) 3) (wrap 32 *hle-hi*))))))
+         nil))))
+(define-psp-dispatch)
+
+(defun hle-tick () nil)
+(defun hle-say-summary ()
+  (when (> *tty-len* 0) (tty-flush))
+  (say 0 "run: hle unknown calls " (udec *hle-unknown-calls*)))

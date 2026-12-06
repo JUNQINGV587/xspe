@@ -54,5 +54,8 @@
     #:vr4300-gap #:vr4300-refuse #:+vr-gap-pc64+ #:+vr-gap-hle-mode+ #:+vr-gap-div-sign+
     #:+vr-gap-watch+ #:+vr-gap-ksu3+
     #:vr4300-fpr-read32 #:vr4300-fpr-write32 #:vr4300-fpr-read64 #:vr4300-fpr-write64
+    ;; the Allegrex's (the PSP's: allegrex.lisp, vfpu.lisp): its step and run, its interrupt enable, the VFPU's
+    ;; registers
+    #:allegrex-step #:allegrex-run #:allegrex-execute #:mips-ic #:mips-vfr #:mips-vfc
     ;; the host role (enc.lisp)
     #:mips-emit32 #:mips-encoder-name))

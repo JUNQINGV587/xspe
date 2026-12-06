@@ -1,49 +1,47 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-# src/sys/psp: Sony PlayStation Portable (a skeleton)
+# src/sys/psp: Sony PlayStation Portable
 
-**Future planning work.** Nothing of this machine is written yet. This README says what the
-machine is, what xspe already has for it and where work can start. A build with
-`-DXSPE_MACHINE=psp` stops at configure time (`machine.cmake`) and names what is missing.
+`XSPE_MACHINE=psp`. Package `SYS.PSP` (the machine, and its HLE in its own area) and `SYS.PSP.MAIN`
+(the binary's entry). The PSP's CPU is the Allegrex, a model of `src/isa/mips` (`allegrex`, with its
+FPU and its VFPU), interpreted. The machine is a behaviour model of the console: its memory map, the
+loader of its programs, the CPU's threads; the system's software (the kernel, the libraries a program
+imports by NID) is high-level emulated in `hle/`. Work in progress: see "Status".
 
-The facts below are from general knowledge and are not checked against a source yet; each
-becomes a cited entry in `docs/refs.md` when the area that uses it is written (`CLAUDE.md`).
-"To check" marks the ones most in doubt.
+| File | What |
+|---|---|
+| `machine.cmake`, `files.cmake`, `package.lisp` | the machine: its guest, its mode (hle), its areas |
+| `params.lisp` | the memory map (scratchpad, VRAM, RAM, the user partition, where a PRX is placed) and the clock |
+| `bus.lisp` | the Allegrex's bus: the kernel and uncached address bits dropped, VRAM's mirrors, anything else a bus error |
+| `cpu.lisp` | the run loop: the CPU until an exception, a SYSCALL of an import to the HLE, a fault said; the threads' contexts and their deterministic scheduler, time from the instructions run |
+| `loader.lisp` | an EBOOT.PBP's DATA.PSP, an ELF or a PRX placed and relocated, its module info, its imports bound to "jr ra; syscall N" stubs; an encrypted program (~PSP) refused |
+| `main.lisp` | the binary: IMAGE a program, the run interface's hooks |
+| `hle/hle.lisp` | `defphle`: a function by NID, its arguments in a0-a3 and t0-t3, its result in v0 (v1); `hle-wait` |
+| `hle/thread.lisp` | the threads (create, start, exit, delay, sleep, wait for one's end, status), semaphores, the lightweight mutexes, the user partition's memory |
+| `hle/kernel.lisp` | the standard streams (stdout and stderr as the run's `tty:` lines), the exit, the caches, the interrupt enable, libc's time, the display's mode and frame buffer, the GE's eDRAM, system parameters, the test suites' emulator device |
+| `hle/last.lisp` | the dispatch by NID; an import with no HLE said at its first call and counted |
 
-CPU status: the Allegrex is a model of `src/isa/mips` (`allegrex`), with its FPU and its VFPU.
+<!-- modes -->
+Modes: `hle` (the only one; `-DXSPE_MODE`).
 
-## The hardware
+## Running
 
-- CPU: Allegrex (MIPS32 R4000-class with some MIPS32 R2 instructions) at up to 333 MHz, with an FPU and the VFPU (128 single-precision vector registers)
-- A second Allegrex: the Media Engine
-- GPU: the GE (fixed function, display lists)
-- Memory: 32 MiB (64 MiB on the 2000 and later)
+    kit --headless --deterministic program.prx
 
-## What xspe has for it
+IMAGE is an EBOOT.PBP, a PRX or an ELF. The guest's standard output is printed as `tty: ` lines.
+Amberlith's `tools/autotests.py` runs pspautotests [PSPAUTOTESTS] this way (`--emulator "kit
+--headless --deterministic {program}" --output-prefix "tty: "`), judging each program by what the
+console printed for it.
 
-- `src/isa/mips`: models `r3000a`, `r5900`, `vr4300`, `rsp`, and `allegrex`, the PSP's CPU with its FPU
-  (`src/isa/mips/README.md`, "The Allegrex")
+## The test suites' emulator device
 
-## What is missing, in order
+pspautotests' programs ask a device `emulator:` (or `kemulator:`) through `sceIoDevctl` whether they run
+on an emulator, whether it has a display, and send it their output (`common/common.c`). The HLE answers:
+an emulator, no display, the output as `tty:` lines. No console has the device; a program that does not
+ask never meets it.
 
-1. The kernel as HLE by NID (as the Vita's, `src/sys/vita/hle`): the PRX/ELF loader, threads, IO, the display, the GE's lists
-2. The GE as a guest GPU
+## Status
 
-## Quirks to keep in mind
-
-- VFPU prefixes change the next instruction's operands
-- Executables are often encrypted (~PSP): decryption needs keys (local only)
-
-## Inputs
-
-- Keys for encrypted executables, game images (local only)
-- No game, ROM, BIOS, firmware or key goes into git; tests take them through `xspe_test_input`
-  (`tests/input.cmake`) or are left out (`docs/tests.md`).
-
-## Where to start
-
-- `docs/design.md`, "Guests, hosts and machines": what a machine area holds and how a build selects it
-- `src/sys/ps5`: a stub machine on an existing guest (machine.cmake, package.lisp, main.lisp, README.md)
-- `docs/isa.md`: how an ISA is described, for a CPU xspe does not have yet
-- `docs/tests.md`: tests take their inputs through `xspe_test_input`, or are left out
-- `CLAUDE.md`: describe, don't hack; refuse what is not described, by name; cite sources in `docs/refs.md`
-- `docs/machines.md`: every machine and its state
+pspautotests' `cpu/` programs (56) on this machine, counted at each step in the pull request. Not
+described yet: files (`sceIoOpen` and the rest refuse), the GE, the display's picture, audio, the Media
+Engine, most of the kernel's objects (event flags, message pipes, mutexes, callbacks' notifications),
+interrupts and exceptions to the program (coprocessor 0 is refused).
