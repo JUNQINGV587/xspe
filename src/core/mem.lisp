@@ -140,10 +140,10 @@
 ;;; aliases again from its own tables (MACHINE-LOADED).
 ;;;
 ;;; The reference shares the page vectors of *GUEST-WIDE-MEMORY* and of
-;;; *GUEST-MEMORY*. The unix resolute maps one memory with no file behind it
-;;; at both places (on a host whose page is larger than 4 KiB, an argument
-;;; that is not on a host page stops the run, with a message). The dos
-;;; resolute has none: it stops the run, with a message.
+;;; *GUEST-MEMORY*. On 4 KiB hosts the unix resolute maps one memory with no
+;;; file behind it at both places; on hosts whose page is larger than 4 KiB
+;;; it keeps a 4 KiB software page table of aliased pages. The dos resolute
+;;; has none: it stops the run, with a message.
 
 (defhost host-wmem-alias ((to (unsigned-byte 64)) (from (unsigned-byte 64)) (size (unsigned-byte 64))) nil
   (dotimes (i (ash size -12))

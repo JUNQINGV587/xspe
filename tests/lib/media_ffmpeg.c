@@ -18,6 +18,9 @@
 #include "unix.h"
 
 uint8_t *CTIL_N(mem); /* the guest memory the media layer reads pictures from and writes them to */
+#if CTIL_SOFT_ALIAS
+uint8_t **CTIL_N(fmem_soft);
+#endif
 
 static const uint8_t mp3[] = {
 	0xff, 0xfb, 0x94, 0x04, 0x00, 0x00, 0x02, 0x91, 0x10, 0xce, 0x95, 0x68, 0xc0, 0x00, 0x51, 0xa2,

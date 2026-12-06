@@ -106,9 +106,11 @@ int32_t CTIL_N(host_media_open)(uint32_t codec)
 
 int32_t CTIL_N(host_media_open_config)(uint32_t codec, uint32_t ea, uint32_t n, uint32_t align)
 {
+	uint8_t cfg[256];
 	if (n > 256 || n > ((uint64_t)1 << 32) - ea)
 		return MEDIA_INVALID;
-	return media_open(codec, CTIL_N(mem) + ea, n, align);
+	CTIL_N(mem_copy_from)(cfg, ea, n);
+	return media_open(codec, cfg, n, align);
 }
 
 void CTIL_N(host_media_close)(uint32_t h)
@@ -136,7 +138,7 @@ int32_t CTIL_N(host_media_input)(uint32_t h, uint32_t ea, uint32_t n)
 	struct media *m = media_get(h);
 	if (!m || n > ((uint64_t)1 << 32) - ea || media_room(m, n) < 0)
 		return MEDIA_INVALID;
-	memcpy(m->in, CTIL_N(mem) + ea, n);
+	CTIL_N(mem_copy_from)(m->in, ea, n);
 	return (int32_t)n;
 }
 
@@ -265,10 +267,37 @@ int32_t CTIL_N(host_media_image)(uint32_t h, uint32_t ea, uint32_t pitch, uint32
 	if (full)
 		sws_setColorspaceDetails(sws, sws_getCoefficients(SWS_CS_ITU601), 1, sws_getCoefficients(SWS_CS_ITU601), 1,
 					 0, 1 << 16, 1 << 16);
-	dst[0] = CTIL_N(mem) + ea;
-	dst_pitch[0] = (int)pitch;
-	r = sws_scale(sws, (const uint8_t *const *)f->data, f->linesize, 0, f->height, dst, dst_pitch);
-	sws_freeContext(sws);
+	{
+		uint32_t row_bytes = bytes * (uint32_t)f->width;
+		uint64_t span = (uint64_t)pitch * (uint64_t)(f->height - 1) + row_bytes;
+		uint8_t *p = span <= 0xFFFFFFFFull ? CTIL_N(mem_span)(ea, (uint32_t)span) : NULL;
+		uint8_t *tmp = NULL;
+		if (!p) {
+			if (span > SIZE_MAX) {
+				sws_freeContext(sws);
+				return MEDIA_INVALID;
+			}
+			tmp = malloc((size_t)span);
+			if (!tmp) {
+				sws_freeContext(sws);
+				return MEDIA_INVALID;
+			}
+			p = tmp;
+		}
+		dst[0] = p;
+		dst_pitch[0] = (int)pitch;
+		r = sws_scale(sws, (const uint8_t *const *)f->data, f->linesize, 0, f->height, dst, dst_pitch);
+		sws_freeContext(sws);
+		if (tmp) {
+			if (r == f->height) {
+				int y;
+				for (y = 0; y < f->height; y++)
+					CTIL_N(mem_copy_to)((uint32_t)(ea + (uint64_t)y * pitch),
+							    tmp + (size_t)y * pitch, row_bytes);
+			}
+			free(tmp);
+		}
+	}
 	return r == f->height ? 0 : MEDIA_INVALID;
 }
 

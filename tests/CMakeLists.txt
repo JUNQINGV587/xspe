@@ -146,6 +146,7 @@ xspe_eval_test(core_vecmem ${XSPE_CORE} ${xspe_tests}/core/vecmem.lisp)
 xspe_eval_test(core_wmem ${XSPE_CORE} ${xspe_tests}/core/wmem.lisp ${xspe_tests}/core/run.lisp)
 # two views of the same pages of the flat memory (src/core/mem.lisp, HOST-FMEM-ALIAS): the reference
 xspe_eval_test(core_fmalias ${XSPE_CORE} ${xspe_tests}/core/fmalias.lisp ${xspe_tests}/core/run.lisp)
+xspe_eval_test(core_aliasedge ${XSPE_CORE} ${xspe_tests}/core/aliasedge.lisp ${xspe_tests}/core/run.lisp)
 # the normalized vocabulary (docs/norm.md) on a test ISA, evaluated and lowered
 xspe_eval_test(core_norm ${XSPE_CORE} ${xspe_tests}/core/nisa.lisp ${xspe_tests}/core/norm.lisp)
 xspe_eval_test(core_float ${XSPE_CORE} ${xspe_tests}/core/float.lisp)
@@ -384,6 +385,14 @@ xspe_lower_test(deepif ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/deepif.lis
 xspe_lower_test(wmem ${XSPE_CORE} ${xspe_tests}/core/wmem.lisp)
 # the same on the unix resolute: a memory with no file behind it, mapped at both places
 xspe_lower_test(fmalias ${XSPE_CORE} ${xspe_tests}/core/fmalias.lisp)
+xspe_lower_test(aliasedge ${XSPE_CORE} ${xspe_tests}/core/aliasedge.lisp)
+add_test(NAME lower_softalias
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} "${XSPE_CC_ARG}"
+        -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
+        -DLOWCMP=${xspe_tests}/lowcmp.cmake -DGOLDEN=${XSPE_GOLDEN_DIR}
+        "-DINPUT_FMALIAS=${XSPE_CORE};${xspe_tests}/core/fmalias.lisp"
+        "-DINPUT_ALIASEDGE=${XSPE_CORE};${xspe_tests}/core/aliasedge.lisp"
+        -P ${xspe_tests}/core/softalias.cmake)
 xspe_lower_test(pt ${XSPE_CORE} ${xspe_tests}/core/pt.lisp)
 xspe_lower_test(pt486 ${XSPE_CORE} ${xspe_tests}/core/pt486.lisp)
 xspe_lower_test(sextw ${XSPE_CORE} ${xspe_tests}/core/sextw.lisp)

@@ -66,6 +66,7 @@
 #include "bans.h"
 #include "handover.h"       /* the frame handed to the thread that shows it in the window */
 #include "swapcopy.h"       /* swap_copy: guest bytes to host bytes, every n reversed */
+#include "unix.h"
 #include "vklimits.h"       /* this build's Vulkan limits, features, extensions (<build>/gen) */
 
 #ifdef CTIL_HAVE_SDL3
@@ -2049,8 +2050,6 @@ int32_t CTIL_N(host_vkp_dump)(const char *path)
 
 /* ---- textures (src/present/texture.lisp) ------------------------------------------------------ */
 
-extern uint8_t *CTIL_N(mem);    /* guest memory (the unix resolute) */
-
 /* FLAGS: bit 0 cube (6 layers per cube), bit 1 3D, bit 2 a view may use another format of the
    same size (sRGB) -> the image number, 0 on failure. The image starts UNDEFINED. */
 uint32_t CTIL_N(host_vkp_texture)(uint32_t width, uint32_t height, uint32_t depth, uint32_t layers,
@@ -2187,9 +2186,39 @@ void CTIL_N(host_vkp_texture_copy)(uint32_t image, uint32_t level, uint32_t laye
 void CTIL_N(host_vkp_put_guest)(uint32_t offset, uint32_t ea, uint32_t bytes, uint32_t swap)
 {
 	uint8_t *q = up_at(offset, bytes);
+	uint8_t *src;
 	if (!q || (uint64_t)ea + bytes > 0x100000000ull)
 		return;
-	swap_copy(q, CTIL_N(mem) + ea, bytes, swap);
+	src = CTIL_N(mem_span)(ea, bytes);
+	if (__builtin_expect(src != NULL, 1)) {
+		swap_copy(q, src, bytes, swap);
+		return;
+	}
+	if (swap <= 1) {
+		CTIL_N(mem_copy_from)(q, ea, bytes);
+		return;
+	}
+	if (swap <= 4096) {
+		uint8_t buf[4096];
+		uint32_t step = (4096u / swap) * swap;
+		while (bytes >= swap) {
+			uint32_t n = bytes < step ? (bytes / swap) * swap : step;
+			CTIL_N(mem_copy_from)(buf, ea, n);
+			swap_copy(q, buf, n, swap);
+			q += n;
+			ea += n;
+			bytes -= n;
+		}
+		return;
+	}
+	{
+		uint8_t *tmp = malloc(bytes);
+		if (!tmp)
+			return;
+		CTIL_N(mem_copy_from)(tmp, ea, bytes);
+		swap_copy(q, tmp, bytes, swap);
+		free(tmp);
+	}
 }
 
 /* COUNT indices of guest memory at EA, big-endian, 4 bytes each when WIDE else 2, into the upload buffer at OFFSET as
@@ -2206,10 +2235,17 @@ uint32_t CTIL_N(host_vkp_put_indices)(uint32_t offset, uint32_t ea, uint32_t cou
 	q = up_at(offset, count * 4);
 	if (!q)
 		return 0xFFFFFFFFu;
-	s = CTIL_N(mem) + ea;
-	for (k = 0; k < count; k++, s += size) {
-		uint32_t i = wide ? (uint32_t)s[0] << 24 | (uint32_t)s[1] << 16 | (uint32_t)s[2] << 8 | s[3]
-				  : (uint32_t)s[0] << 8 | s[1];
+	s = CTIL_N(mem_span)(ea, count * size);
+	for (k = 0; k < count; k++) {
+		uint32_t i;
+		if (__builtin_expect(s != NULL, 1)) {
+			i = wide ? (uint32_t)s[0] << 24 | (uint32_t)s[1] << 16 | (uint32_t)s[2] << 8 | s[3]
+				 : (uint32_t)s[0] << 8 | s[1];
+			s += size;
+		} else {
+			uint32_t at = ea + k * size;
+			i = wide ? CTIL_N(host_mem_read32)(at) : CTIL_N(host_mem_read16)(at);
+		}
 		if (restart && i == restart_index)
 			i = 0xFFFFFFFFu;
 		else if (i != 0xFFFFFFFFu && i > largest)
@@ -2239,12 +2275,41 @@ void CTIL_N(host_vkp_put_guest_strided)(uint32_t offset, uint32_t ea, uint32_t c
 	uint32_t step, uint32_t swap)
 {
 	uint64_t span = count ? (uint64_t)(count - 1) * step + bytes : 0, from = count ? (uint64_t)(count - 1) * stride + bytes : 0;
-	uint8_t *q;
+	uint8_t *q, *src;
 	if (count == 0 || span > 0xFFFFFFFFull || (uint64_t)ea + from > 0x100000000ull)
 		return;
 	q = up_at(offset, (uint32_t)span);
-	if (q)
-		swap_copy_strided(q, CTIL_N(mem) + ea, count, bytes, stride, step, swap);
+	if (!q)
+		return;
+	src = from <= 0xFFFFFFFFull ? CTIL_N(mem_span)(ea, (uint32_t)from) : NULL;
+	if (__builtin_expect(src != NULL, 1)) {
+		swap_copy_strided(q, src, count, bytes, stride, step, swap);
+		return;
+	}
+	{
+		uint8_t stack[256];
+		uint8_t *tmp = bytes <= sizeof stack ? stack : malloc(bytes);
+		uint32_t k;
+		if (!tmp)
+			return;
+		for (k = 0; k < count; k++) {
+			uint32_t src_ea = (uint32_t)(ea + (uint64_t)k * stride);
+			uint8_t *dst = q + (size_t)k * step;
+			if (swap <= 1) {
+				CTIL_N(mem_copy_from)(dst, src_ea, bytes);
+			} else {
+				const uint8_t *sp = CTIL_N(mem_span)(src_ea, bytes);
+				if (sp) {
+					swap_copy(dst, sp, bytes, swap);
+				} else {
+					CTIL_N(mem_copy_from)(tmp, src_ea, bytes);
+					swap_copy(dst, tmp, bytes, swap);
+				}
+			}
+		}
+		if (tmp != stack)
+			free(tmp);
+	}
 }
 
 /* record a copy of WIDTH x HEIGHT texels of level 0, layer 0 of IMAGE (its depth aspect for a
@@ -2294,9 +2359,41 @@ void CTIL_N(host_vkp_wait)(void)
 /* BYTES of the write-back buffer at OFFSET into guest memory at EA, every SWAP bytes reversed */
 void CTIL_N(host_vkp_get_guest)(uint32_t ea, uint32_t offset, uint32_t bytes, uint32_t swap)
 {
+	uint8_t *dst;
+	const uint8_t *src;
 	if ((uint64_t)offset + bytes > WRITEBACK_SIZE || (uint64_t)ea + bytes > 0x100000000ull)
 		return;
-	swap_copy(CTIL_N(mem) + ea, P.wb_ptr + offset, bytes, swap);
+	dst = CTIL_N(mem_span)(ea, bytes);
+	src = P.wb_ptr + offset;
+	if (__builtin_expect(dst != NULL, 1)) {
+		swap_copy(dst, src, bytes, swap);
+		return;
+	}
+	if (swap <= 1) {
+		CTIL_N(mem_copy_to)(ea, src, bytes);
+		return;
+	}
+	if (swap <= 4096) {
+		uint8_t buf[4096];
+		uint32_t step = (4096u / swap) * swap;
+		while (bytes >= swap) {
+			uint32_t n = bytes < step ? (bytes / swap) * swap : step;
+			swap_copy(buf, src, n, swap);
+			CTIL_N(mem_copy_to)(ea, buf, n);
+			src += n;
+			ea += n;
+			bytes -= n;
+		}
+		return;
+	}
+	{
+		uint8_t *tmp = malloc(bytes);
+		if (!tmp)
+			return;
+		swap_copy(tmp, src, bytes, swap);
+		CTIL_N(mem_copy_to)(ea, tmp, bytes);
+		free(tmp);
+	}
 }
 
 /* a word of the write-back buffer (little-endian), BYTES 1, 2 or 4 */
@@ -2799,7 +2896,7 @@ void CTIL_N(host_vkp_upload_to_guest)(uint32_t ea, uint32_t offset, uint32_t byt
 	uint8_t *q = P.open ? up_at(offset, bytes) : NULL;
 	if (!q || (uint64_t)ea + bytes > 0x100000000ull)
 		return;
-	memcpy(CTIL_N(mem) + ea, q, bytes);
+	CTIL_N(mem_copy_to)(ea, q, bytes);
 }
 
 /* submit what the frame recorded without showing anything (host_vkp_wait waits for it) */
