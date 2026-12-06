@@ -68,7 +68,8 @@
     (static-value '(model-value :xlen) env))
   (defun ppu-xlen ()
     "the GPR width of the build's PowerPC model, with no ISA in scope"
-    (model-prop (isa-model 'ppu) :xlen)))
+    (model-prop (isa-model 'ppu) :xlen))
+  (defvar *ppc-bus* nil "t when a machine's memory map is under the loads, stores and fetches (bus.lisp)"))
 
 ;; v as a register value: its low XLEN bits
 (defmacro xwrap (v &environment env) `(wrap ,(env-xlen env) ,v))

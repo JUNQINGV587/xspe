@@ -2,7 +2,8 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Loaded after every file that defines PPU instructions. One step fetches
-;;;; the big-endian word at pc, sets npc to pc + 4, runs the instruction
+;;;; the word at pc (through the machine's PPC-BUS-FETCH32 with the ppc-bus
+;;;; switch, bus.lisp), sets npc to pc + 4, runs the instruction
 ;;;; (a taken branch overwrites npc) and moves npc to pc. Exceptions are not
 ;;;; delivered here: the instruction leaves a code in (ppu-exc cpu), pc stays
 ;;;; at the faulting instruction, and the caller decides (the HLE has no
@@ -17,10 +18,14 @@
 (define-executor ppu-execute ppu :illegal ppu-illegal)
 (define-decoder ppu-decode ppu)
 
+;; the instruction word at pc: the machine's fetch with a bus (bus.lisp), else memory
+(defmacro ppu-fetch ()
+  (if *ppc-bus* '(ppc-bus-fetch32 (wrap 32 (insn-pc))) '(mem 32 (insn-pc))))
+
 (defun ppu-step (cpu)
   (declare (type ppu cpu))
   (with-isa (ppu)
-    (let ((insn (mem 32 (insn-pc))))
+    (let ((insn (ppu-fetch)))
       (step-begin)
       (ppu-execute cpu insn)
       (when (= (ppu-exc cpu) 0)

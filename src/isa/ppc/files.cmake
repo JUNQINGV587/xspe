@@ -8,17 +8,21 @@ set_property(CACHE XSPE_PPC_MODEL PROPERTY STRINGS ${xspe_ppc_models})
 if(NOT XSPE_PPC_MODEL IN_LIST xspe_ppc_models)
     message(FATAL_ERROR "XSPE_PPC_MODEL=${XSPE_PPC_MODEL}: no such model (${xspe_ppc_models})")
 endif()
-# xspe_ppc_files(<var> <model>): the description's files for MODEL in load
-# order. The 750 family (the features :oea and :paired-singles) loads its
+# xspe_ppc_files(<var> <model> <bus>): the description's files for MODEL in
+# load order, with the machine's memory map under the loads, stores and
+# fetches (bus.lisp, the ppc-bus switch: XSPE_PPC_BUS) when BUS is true. The 750 family (the features :oea and :paired-singles) loads its
 # operating environment (oea.lisp: MSR, the SPRs, BATs, exceptions
 # delivered) before the instructions, and its paired singles (psenc.lisp
 # and gen/ps.lisp, the encodings tools/ppcgen writes from binutils, and
 # ps.lisp) after the FPU's. The tests of another model call it for that model
 # (tests/isa/ppc/tests.cmake: gekko's).
 set(xspe_ppc_750_models gekko)
-function(xspe_ppc_files var model)
+function(xspe_ppc_files var model bus)
     set(d ${CMAKE_CURRENT_FUNCTION_LIST_DIR})
     set(l ${d}/package.lisp ${d}/model/${model}.lisp ${d}/state.lisp ${d}/util.lisp)
+    if(bus)
+        list(APPEND l ${d}/bus.lisp)
+    endif()
     if(model IN_LIST xspe_ppc_750_models)
         list(APPEND l ${d}/oea.lisp)
     endif()
@@ -29,5 +33,5 @@ function(xspe_ppc_files var model)
     list(APPEND l ${d}/vmx.lisp ${d}/exec.lisp ${d}/asm.lisp)
     set(${var} ${l} PARENT_SCOPE)
 endfunction()
-xspe_ppc_files(xspe_ppc_model_files ${XSPE_PPC_MODEL})
+xspe_ppc_files(xspe_ppc_model_files ${XSPE_PPC_MODEL} "${XSPE_PPC_BUS}")
 list(APPEND XSPE_LISP ${xspe_ppc_model_files})

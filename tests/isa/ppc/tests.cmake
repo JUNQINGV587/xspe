@@ -32,7 +32,7 @@ list(TRANSFORM XSPE_PPC REPLACE "/model/${XSPE_PPC_MODEL}\\.lisp$" "/model/ppc64
 xspe_eval_test(ppu_bytes_le ${XSPE_CORE} ${PPU_LE} ${PPU_T}/harness.lisp ${PPU_T}/bytes.lisp)
 # the 32-bit model (gekko, the GameCube's 750): int.lisp's programs where 32-bit registers give
 # other values, and the 64-bit instructions, VMX and fsqrt absent
-xspe_ppc_files(PPU_G32 gekko)
+xspe_ppc_files(PPU_G32 gekko OFF)
 xspe_eval_test(ppu_g32 ${XSPE_CORE} ${PPU_G32} ${PPU_T}/harness.lisp ${PPU_T}/g32.lisp)
 # its operating environment (src/isa/ppc/oea.lisp): MSR, the SPR moves, exceptions to their vectors
 # and rfi back, BAT translation, the time base and the decrementer
@@ -40,6 +40,15 @@ xspe_eval_test(ppu_oea ${XSPE_CORE} ${PPU_G32} ${PPU_T}/harness.lisp ${PPU_T}/oe
 # its paired singles (src/isa/ppc/ps.lisp, gen/ps.lisp): the encodings against Dolphin's decode
 # tables, the operations, the quantized loads and stores, the single forms, the estimates
 xspe_eval_test(ppu_ps ${XSPE_CORE} ${PPU_G32} ${PPU_T}/harness.lisp ${PPU_T}/ps.lisp)
+# the same programs through a machine's memory map (the ppc-bus switch, src/isa/ppc/bus.lisp, whose
+# own definitions are the flat memory): the same output
+xspe_ppc_files(PPU_G32_BUS gekko ON)
+ctil_golden(ppu_g32_bus --eval ${XSPE_GOLDEN_DIR}/ppu_g32.out
+    ${XSPE_CORE} ${PPU_G32_BUS} ${PPU_T}/harness.lisp ${PPU_T}/g32.lisp)
+ctil_golden(ppu_oea_bus --eval ${XSPE_GOLDEN_DIR}/ppu_oea.out
+    ${XSPE_CORE} ${PPU_G32_BUS} ${PPU_T}/harness.lisp ${PPU_T}/oea.lisp)
+ctil_golden(ppu_ps_bus --eval ${XSPE_GOLDEN_DIR}/ppu_ps.out
+    ${XSPE_CORE} ${PPU_G32_BUS} ${PPU_T}/harness.lisp ${PPU_T}/ps.lisp)
 # the committed src/isa/ppc/gen against a fresh run of the generator (tools/ppcgen)
 if(XSPE_REGEN AND TARGET ppcgen)
     add_test(NAME ppc_regen
