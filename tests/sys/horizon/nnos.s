@@ -24,6 +24,10 @@ _start: b       start
         .word   __mod0 - _start         // MOD0's offset
         .space  0x78                    // room for the NRO header
 start:
+        adrp    x9, qbuf                // the queue's buffer, set here: an NRO
+        add     x9, x9, :lo12:qbuf      // relocates itself, and this one has
+        adrp    x10, queue              // no code to do it
+        str     x9, [x10, :lo12:queue]
         adrp    x20, res
         add     x20, x20, :lo12:res
         adrp    x0, cs
@@ -238,7 +242,7 @@ mtx:    .word   0                       // the SdkMutex
 ev:     .space  0x10                    // the light event
 sem:    .space  0x20                    // the light semaphore: its count 0
         .p2align 3
-queue:  .quad   qbuf                    // the light message queue: its buffer, room for 4
+queue:  .quad   0                       // the light message queue: its buffer (set at start), room for 4
         .word   4, 0, 0, 0
         .space  0x18
 qbuf:   .space  0x20

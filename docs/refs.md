@@ -842,8 +842,8 @@ they belong to.
   `47ff1c95a125e34ada367b497684e5b3fd4670a9`. The dynamic relocations
   (5.7.12) src/sys/horizon/loader/relocate.lisp applies.
 - **[SWITCHBREW]** Switchbrew, https://switchbrew.org/wiki, the pages
-  "NSO", "NRO", "NPDM" and "SVC" as of 2026-12-02, and "IPC Marshalling"
-  and "Error codes" as of 2026-12-03 (a wiki: no revision is pinned, the
+  "NSO", "NRO", "NPDM" and "SVC" as of 2026-12-02, "IPC Marshalling"
+  and "Error codes" as of 2026-12-03, and "Rtld" as of 2026-12-06 (a wiki: no revision is pinned, the
   facts are checked against [SCARLETNX]'s loader.c, hos.svc, ipc.c and
   result_codes.inc). The executable formats of src/sys/horizon/loader, the
   SVC numbers, the message format and the results of src/sys/horizon/ipc.

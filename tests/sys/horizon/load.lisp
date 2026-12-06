@@ -1,11 +1,15 @@
 ;; Horizon's loader on programs made from tests/sys/horizon's assembly
-;; (mkfix.cmake): hello.nro, one module with RELR, ABS64 and GLOB_DAT; and an
-;; ExeFS of main.npdm and two NSOs (LZ4), main importing a function (a
-;; JUMP_SLOT through the PLT) and a variable (GLOB_DAT) from subsdk0. Each is
-;; loaded, its module table and relocations printed, and run by the A64
-;; interpreter to its svc #0x7; the registers are what the assembly says it
-;; leaves. The same ExeFS with a Switch 2 NPDM (exefs2/) is refused. Only
-;; computed values are printed, no path.
+;; (mkfix.cmake): hello.nro, one module that relocates itself (its RELR
+;; table, as libnx's crt0 does); an ExeFS of main.npdm and two NSOs (LZ4)
+;; with no rtld, main importing a function (a JUMP_SLOT through the PLT) and
+;; a variable (GLOB_DAT, ABS64) from subsdk0; and the same ExeFS behind an
+;; rtld (hello's code). Each is loaded, its module table and relocations
+;; printed, and run by the A64 interpreter to its svc #0x7; the registers
+;; are what the assembly says it leaves. The loader relocates only the
+;; ExeFS with no rtld: in the two others, each word gets the base one time,
+;; from the program's own code ([SWITCHBREW] "Rtld", [SCARLETNX]
+;; linker.c). The same ExeFS with a Switch 2 NPDM (exefs2/) is refused.
+;; Only computed values are printed, no path.
 (in-package :sys.horizon)
 
 (defvar *fails* 0)
@@ -69,18 +73,23 @@
   (want "load hello.nro" (program-load-nro p n) fmt-ok))
 (show-modules)
 (show-relocations)
+(want "the program relocates itself" *rel-by-program* 1)
 (want "entry" *program-entry* +code-base+)
 (want "the NRO header kept: NRO0 at 0x10" (wr32 (+ +code-base+ #x10)) #x304F524E)
-;; table: &local_a, &local_b (RELR), &counter (ABS64); the GOT (GLOB_DAT)
-(want "table[0], RELR" (wr64 (+ +code-base+ #x2018)) (+ +code-base+ #x2008))
-(want "table[1], RELR" (wr64 (+ +code-base+ #x2020)) (+ +code-base+ #x2010))
-(want "table[2], ABS64 to counter" (wr64 (+ +code-base+ #x2028)) (+ +code-base+ #x2000))
+;; table: &local_a, &local_b, &counter, each a RELR word: as the file has
+;; them before the program runs
+(want "table[0] before the run: the offset" (wr64 (+ +code-base+ #x2018)) #x2008)
+(want "table[2] before the run: the offset" (wr64 (+ +code-base+ #x2028)) #x2000)
 (run-program)
+;; the base one time: the loader applied none of them, the program each
+(want "table[0], RELR, the base one time" (wr64 (+ +code-base+ #x2018)) (+ +code-base+ #x2008))
+(want "table[1], RELR, the base one time" (wr64 (+ +code-base+ #x2020)) (+ +code-base+ #x2010))
+(want "table[2], RELR, the base one time" (wr64 (+ +code-base+ #x2028)) (+ +code-base+ #x2000))
 (want "x0: &counter, from the GOT" (x 0) (+ +code-base+ #x2000))
 (want "x1: counter" (x 1) #x0123456789ABCDEF)
 (want "x3: local_a" (x 3) #x1111111111111111)
 (want "x4: local_b" (x 4) #x2222222222222222)
-(want "x5: ABS64 - GLOB_DAT" (x 5) 0)
+(want "x5: the table - the GOT" (x 5) 0)
 (want "x6: BSS" (x 6) 0)
 
 ;;; ---- the ExeFS: main.npdm, main, subsdk0 ----
@@ -96,6 +105,7 @@
 (want "modules" *mod-count* 2)
 (show-modules)
 (show-relocations)
+(want "the loader relocates it: no rtld" *rel-by-program* 0)
 (want "subsdk0 after main" (aref *mod-base* 1) (+ (aref *mod-base* 0) (aref *mod-size* 0)))
 (let ((name "helper_fn") (at #x5000000000))
   (dotimes (i (length name)) (ww8 (+ at i) (char-code (char name i))))
@@ -105,6 +115,23 @@
 (want "x0: helper_fn(5) = 5 * 3 + 0x40" (x 0) #x4F)
 (want "x1: helper_value through main's GOT" (x 1) #x40)
 (want "x2: main's own data, RELATIVE" (x 2) #x3333333333333333)
+(want "x3: helper_value through main's table, ABS64" (x 3) #x40)
+
+;;; ---- the ExeFS behind an rtld (hello's code) ----
+(stage-reset)
+(fix "exefs3/main.npdm") (fix "exefs3/rtld") (fix "exefs3/main") (fix "exefs3/subsdk0")
+(multiple-value-bind (p n) (stage-string (concatenate 'string *fix-dir* "/exefs3"))
+  (want "load the ExeFS with rtld" (program-load-exefs p n) fmt-ok))
+(want "modules" *mod-count* 3)
+(show-relocations)
+(want "the program relocates itself" *rel-by-program* 1)
+(want "entry: rtld" *program-entry* +code-base+)
+;; main's &own (RELA RELATIVE): rtld links it on the console, not the loader
+(want "main's &own: not written" (wr64 (+ (aref *mod-base* 1) #x2008)) 0)
+(run-program)
+(want "rtld's table[0], the base one time" (wr64 (+ +code-base+ #x2018)) (+ +code-base+ #x2008))
+(want "x3: rtld's local_a" (x 3) #x1111111111111111)
+(want "x5: the table - the GOT" (x 5) 0)
 
 ;;; ---- the same ExeFS with a Switch 2 NPDM: refused by name ----
 (stage-reset)

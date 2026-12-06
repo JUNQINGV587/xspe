@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The main module of a two-module ExeFS for the loader's tests (nxpack.c
 // makes it an NSO): it imports helper_fn (a call through the PLT, a
-// JUMP_SLOT) and helper_value (GLOB_DAT) from the subsdk0 module (sub.s),
-// and points at its own data (RELATIVE). It leaves what it got in x0-x4
-// and ends with svc #0x7 (ExitProcess).
+// JUMP_SLOT) and helper_value (GLOB_DAT, and ABS64 in a table) from the
+// subsdk0 module (sub.s), and points at its own data (RELATIVE). The
+// ExeFS has no rtld, so the loader applies these. It leaves what it got
+// in x0-x3 and ends with svc #0x7 (ExitProcess).
         .section .text.crt0, "ax"
         .global _start
 _start: b       start
@@ -17,6 +18,9 @@ start:  mov     x0, #5
         adrp    x2, mine
         ldr     x2, [x2, :lo12:mine]    // &own, RELATIVE
         ldr     x2, [x2]
+        adrp    x3, theirs
+        ldr     x3, [x3, :lo12:theirs]  // &helper_value, ABS64
+        ldr     x3, [x3]
         mov     x0, x19
         svc     #0x7
 
@@ -34,3 +38,4 @@ __mod0: .ascii  "MOD0"
         .p2align 3
 own:    .quad   0x3333333333333333
 mine:   .quad   own
+theirs: .quad   helper_value

@@ -2,8 +2,8 @@
 // The nn hooks from A64 code (nnrun.lisp): a program that exports
 // functions the hook table declares, each with a body that answers wrong,
 // so that a result shows whether the hook ran. Its read-only data has an
-// SDK middleware label (version 9.3.0). The main thread calls each through
-// the PLT, writes the results to `res` and ends with svc #0x7
+// SDK middleware label (version 9.3.0). The main thread calls each (a
+// direct call: -Bsymbolic, mkfix.cmake), writes the results to `res` and ends with svc #0x7
 // (ExitProcess):
 //   * nn::os::GetCurrentCoreNumber: hooked, the thread's core (its own
 //     code answers 77);

@@ -20,7 +20,8 @@
 ;;;; RELR entry ([ELF] gABI, DT_RELR): an even word is the offset of a word to
 ;;;; relocate by B, and the bitmaps after it cover the 63 words that follow
 ;;;; it, bit i the word i words on. The TLS relocations are not done yet
-;;;; (*REL-UNKNOWN*).
+;;;; (*REL-UNKNOWN*). The loader does this only for an ExeFS with no rtld:
+;;;; an NRO and an ExeFS with rtld relocate themselves (program.lisp).
 
 (in-package :sys.horizon)
 
@@ -128,10 +129,15 @@
                     (setq *rel-relr* (+ *rel-relr* 1)))))
               (setq where (+ where (* 63 8)))))))))
 
-(defun relocate-all ()
-  "apply every module's relocations, in load order"
+(defun relocate-reset ()
+  "no relocation counted"
   (setq *rel-relative* 0 *rel-abs* 0 *rel-glob* 0 *rel-jump* 0 *rel-relr* 0 *rel-unresolved* 0
         *rel-unknown* 0)
+  nil)
+
+(defun relocate-all ()
+  "apply every module's relocations, in load order"
+  (relocate-reset)
   (dotimes (m *mod-count*)
     (when (/= (aref *mod-relasz* m) 0) (relocate-table m (aref *mod-rela* m) (aref *mod-relasz* m) 1))
     (when (/= (aref *mod-relsz* m) 0) (relocate-table m (aref *mod-rel* m) (aref *mod-relsz* m) 0))

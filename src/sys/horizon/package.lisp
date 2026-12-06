@@ -30,7 +30,7 @@
     #:npdm-read #:npdm-default #:*npdm-is64* #:*npdm-aspace* #:*npdm-prio* #:*npdm-core* #:*npdm-stack*
     #:*npdm-title* #:*npdm-name* #:*npdm-sysres*
     ;; relocations (loader/relocate.lisp)
-    #:relocate-all #:symbol-find #:*rel-relative* #:*rel-abs* #:*rel-glob* #:*rel-jump* #:*rel-relr*
+    #:relocate-all #:symbol-find #:*rel-by-program* #:*rel-relative* #:*rel-abs* #:*rel-glob* #:*rel-jump* #:*rel-relr*
     #:*rel-unresolved* #:*rel-unknown* #:+r-relative+ #:+r-abs64+ #:+r-glob-dat+ #:+r-jump-slot+
     ;; programs (loader/program.lisp)
     #:program-load-nro #:program-load-exefs #:*program-entry*

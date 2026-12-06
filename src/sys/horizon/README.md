@@ -17,8 +17,8 @@ port of ScarletNX's HLE (docs/refs.md, [SCARLETNX]).
 | `loader/nro.lisp` | an NRO's image placed (an NRO's assets are not mapped) |
 | `loader/npdm.lisp` | main.npdm: 64-bit, the address space, the main thread's priority, core and stack, the program id; the ACID's magic at this machine's offset, the other machine's NPDM refused by name |
 | `loader/mod0.lisp` | MOD0, the dynamic table, the symbol count (DT_HASH, DT_GNU_HASH, else the tables' gap) |
-| `loader/relocate.lisp` | RELA, REL, RELR and the jump slots of every module: RELATIVE, ABS64, GLOB_DAT, JUMP_SLOT, symbols bound across modules in load order |
-| `loader/program.lisp` | a program: an NRO, or an ExeFS (main.npdm, rtld, main, subsdk0-9, sdk) |
+| `loader/relocate.lisp` | RELA, REL, RELR and the jump slots of every module: RELATIVE, ABS64, GLOB_DAT, JUMP_SLOT, symbols bound across modules in load order; only for an ExeFS with no rtld |
+| `loader/program.lisp` | a program: an NRO, or an ExeFS (main.npdm, rtld, main, subsdk0-9, sdk); an NRO and an ExeFS with rtld relocate themselves, as on the console |
 
 A loader reads each file into the flat space's staging area (lib's
 `stage-alloc`, `host-file-read`) and writes the program into the wide
@@ -38,4 +38,6 @@ Tests (`tests/sys/horizon`): `horizon_load` loads an NRO and a two-module
 ExeFS that `mkfix.cmake` makes from the directory's assembly (llvm-mc,
 ld.lld, `nxpack.c`: no game content), checks the module table, the
 relocations and the words they wrote, and runs each program in the A64
-interpreter to its `svc #0x7`.
+interpreter to its `svc #0x7`. The NRO relocates itself (its crt0 applies
+its RELR table, as libnx's does), and the test checks that each word gets
+the base one time.

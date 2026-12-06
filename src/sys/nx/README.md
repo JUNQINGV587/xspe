@@ -18,8 +18,9 @@ The modes (`XSPE_MODE`, docs/design.md "HLE, MLE and LLE"):
 | `mle` | a program (a game or homebrew) on Horizon's kernel and SwIPC services as xspe answers them, as a traditional emulator | the `services` switch: src/sys/horizon/kernel (IPC, the services, the file system inside it) |
 | `hle` (the default) | as mle, with the nn hooks of the game's SDK functions (src/sys/horizon/nn: nn::os, the allocators, the C library), commercial games only | the `services` and `hle` switches: src/sys/horizon/nn after the kernel |
 
-In mle and hle the binary takes an NRO or an ExeFS folder, loads and
-relocates it in the wide space; the step that boots the kernel resets the
+In mle and hle the binary takes an NRO or an ExeFS folder and loads it in
+the wide space (an NRO and an ExeFS with rtld relocate themselves, as on
+the console; the loader relocates an ExeFS with no rtld); the step that boots the kernel resets the
 kernel, IPC and the services, launches the file system (the temporary
 storage emptied, the RomFS of the game folder, the parent of the ExeFS
 folder) and runs the main thread on the kernel. With `-DXSPE_SERVICES=OFF`

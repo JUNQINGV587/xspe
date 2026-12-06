@@ -136,6 +136,8 @@
                (r (if (= nro 1) (program-load-nro p n) (program-load-exefs p n))))
           (declare (type u32 nro) (type (signed-byte 32) r))
           (when (= r fmt-ok)
+            (when (= *rel-by-program* 1)
+              (say 0 "nx: the program relocates itself (an NRO, or an ExeFS with rtld), as on the console"))
             (say 0 "nx: " (udec *mod-count*) " modules from " (hex *program-entry* 10)
                  "; relocations: " (udec (+ *rel-relative* *rel-relr*)) " relative, "
                  (udec (+ *rel-abs* *rel-glob* *rel-jump*)) " by symbol, " (udec *rel-unresolved*)

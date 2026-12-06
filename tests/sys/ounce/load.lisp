@@ -47,8 +47,10 @@
   (want "load hello.nro" (program-load-nro p n) fmt-ok))
 (want "entry" *program-entry* +code-base+)
 (want "modules" *mod-count* 1)
+(want "the program relocates itself" *rel-by-program* 1)
 (run-program)
 (want "x1: counter" (x 1) #x0123456789ABCDEF)
+(want "table[0], RELR, the base one time" (wr64 (+ +code-base+ #x2018)) (+ +code-base+ #x2008))
 
 ;;; ---- exefs2: a Switch 2 NPDM, main, subsdk0 ----
 (stage-reset)
@@ -66,6 +68,7 @@
 (want "x0: helper_fn(5) = 5 * 3 + 0x40" (x 0) #x4F)
 (want "x1: helper_value through main's GOT" (x 1) #x40)
 (want "x2: main's own data, RELATIVE" (x 2) #x3333333333333333)
+(want "x3: helper_value through main's table, ABS64" (x 3) #x40)
 
 ;;; ---- exefs: the Switch's NPDM, refused by name ----
 (stage-reset)
