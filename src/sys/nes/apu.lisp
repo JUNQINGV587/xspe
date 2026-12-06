@@ -243,7 +243,7 @@
   (declare (type u8 v))
   (setq *dmc-buf* v *dmc-buf-full* 1 *dmc-dma* 0
         *dmc-cur* (if (= *dmc-cur* #xFFFF) #x8000 (+ *dmc-cur* 1))
-        *dmc-left* (- *dmc-left* 1))
+        *dmc-left* (if (> *dmc-left* 0) (- *dmc-left* 1) 0))
   (when (= *dmc-left* 0)
     (cond ((logbitp 6 *dmc-ctrl*) (dmc-restart))
           ((logbitp 7 *dmc-ctrl*) (dmc-irq-set 1))
@@ -372,10 +372,15 @@
                 (setq *dmc-start-in* (if (get-cycle-p) 3 4))
                 ;; the sample stops: a DMA due within the 3 cycles after the write starts and is cut after its halt
                 ;; cycle; one due later is dropped ("explicit abort")
+                ;; a DMA whose halt is 1 cycle away or less goes on; 2 or 3 away it starts and is cut after its
+                ;; halt; further, it is dropped
                 (progn
-                  (if (and (= *dmc-dma* 1) (<= *dmc-dma-at* (+ *cycles* 3)))
-                      (setq *dmc-abort* 1)
-                      (setq *dmc-dma* 0))
+                  (when (= *dmc-dma* 1)
+                    (let ((d (- *dmc-dma-at* *cycles*)))
+                      (declare (type s64 d))
+                      (cond ((<= d 1) nil)
+                            ((<= d 3) (setq *dmc-abort* 1))
+                            (t (setq *dmc-dma* 0)))))
                   (setq *dmc-left* 0 *dmc-start-in* 0))))
     (t nil))
   (when (= a #x4017)

@@ -194,6 +194,14 @@
 (dmc-want 1)
 (check "DMC: a load DMA's halt on a get cycle" (logand *dmc-dma-at* 1) 0)
 (setq *dmc-dma* 0 *dmc-left* 0)
+;; a stop ($4015 D4 clear) with the halt 2 or 3 cycles away cuts the DMA after its halt, further drops it, 1 or
+;; less lets it go on [NESDEV DMA, "explicit abort"]
+(dolist (c '((1 1 0) (2 1 1) (3 1 1) (5 0 0)))
+  (setq *dmc-left* 5 *dmc-dma* 1 *dmc-abort* 0 *dmc-dma-at* (+ *cycles* (first c)))
+  (apu-write #x4015 0)
+  (check (format nil "DMC: a stop with the halt ~D cycles away: scheduled ~D, cut ~D" (first c) (second c) (third c))
+         (+ (* 2 *dmc-dma*) *dmc-abort*) (+ (* 2 (second c)) (third c))))
+(setq *dmc-dma* 0 *dmc-abort* 0 *dmc-left* 0)
 
 ;;; ---- sprite evaluation from a misaligned OAMADDR ----------------------------------------------------------
 

@@ -128,7 +128,7 @@
   "the DMC DMA halted at cycle FROM: no-op cycles (the CPU's read of A repeated) until a get cycle two or more
    after the halt, then the sample's byte read there; a stopped sample's DMA ends after the halt"
   (declare (type u16 a) (type u64 from))
-  (if (or (= *dmc-abort* 1) (= *dmc-left* 0))
+  (if (= *dmc-abort* 1)
       (setq *dmc-dma* 0 *dmc-abort* 0)
       (progn
         (loop until (and (= (logand (+ *cycles* 1) 1) 0) (>= (+ *cycles* 1) (+ from 2))) do (read-cycle a))
