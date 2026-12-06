@@ -1,0 +1,40 @@
+ok CH2 triggered: NR52's bit 1
+ok CH2 at 50% duty from step 1 (10000111): 4 steps low, 4 high, +-8 x 15
+ok NR11 reads its duty
+ok NR12 reads as written
+ok CH2's DAC off: NR52's bit 1 clear
+ok CH1 on with its length
+ok CH1 off after one length step (64 - 63)
+ok CH1 with its length off: still on after 8 steps
+ok the sweep past 2047 at the trigger: CH1 off at once
+ok the sweep before its step: CH1 on
+ok the sweep's step writes #x780, the second check passes 2047: CH1 off
+ok NR10 reads as written
+ok the sweep down: f #x400 -> #x200, CH1 on
+ok the direction cleared after a subtraction: CH1 off
+ok the envelope before step 7: 15
+ok the envelope at step 7: 14
+ok a period later: 13
+ok CH3 triggered: NR52's bit 2
+ok CH3 at 100% from sample 1: (s - 8) x 16
+ok CH3 at 50%: the next sample, 0, (0 - 8) x 8
+ok CH3's DAC off (NR30 bit 7): NR52's bit 2 clear
+ok NR30 on a Game Boy reads its DAC bit only
+ok NR30 on a GBA reads its bank bits
+ok CH4 triggered: NR52's bit 3
+ok CH4's first steps, the LFSR from 0: bit 0 low
+ok CH4's LFSR after 4 clocks: 1s fed in from the top
+ok CH4 with a shift of 14: the LFSR has no clock
+ok NR43 reads as written
+ok a trigger with the length run out: 64
+ok the same with the length counting, before step 1: 63
+ok the enable turned on before step 1: one length step at once
+ok again, the length at 0 without a trigger: CH1 off
+ok a trigger before step 7: the envelope's timer one longer (3 + 1)
+ok power off on a monochrome console: the lengths kept
+ok and written with the sound off
+ok power off on the others: the lengths cleared
+ok power on: the sequencer's next step 0
+ok NR50, NR51 read back
+ok the reset: NR50, NR51 0, the wave RAM kept
+[exit 0]

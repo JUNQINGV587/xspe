@@ -14,7 +14,7 @@
 ;;;; defines again.
 
 (defpackage :sys.gba
-  (:use :cl :core :lib :isa.a32 :sys.gbads)
+  (:use :cl :core :lib :isa.a32 :sys.gbads :dev.psg)
   (:export
     ;; the board (params.lisp; its clock and run are src/sys/gbads's)
     #:+cpu-hz+ #:+line-cycles+ #:+frame-lines+

@@ -82,7 +82,8 @@ by what things are, not by the PS3:
   may use (ELF, ISO 9660, AES, inflate, SHA-1); `src/dev` the devices
   machines share, each described once and instantiated by each machine
   (`src/dev/rcnt`, the root counters of the PS1 and of the PS2's IOP; `src/dev/ohci`, a USB host
-  controller, the PS2's IOP's). The PS3 is the first; the
+  controller, the PS2's IOP's; `src/dev/psg`, the sound channels of the Game Boy and the
+  GBA). The PS3 is the first; the
   PS1 (`-DXSPE_MACHINE=ps1`, src/sys/ps1/README.md) the second: its
   `machine.cmake` routes the R3000A's memory accesses through its memory
   map (the `mips-bus` switch) and runs its guests interpreted (`interp`),
@@ -287,6 +288,9 @@ src/dev/spu       the voices of the PlayStation sound chips described once (ADPC
                   pitch, noise), a bank of 24 the PS1's SPU makes and each core of the PS2's SPU2; the
                   registers, the RAM and the mix stay the chip's. Its files are XSPE_DEV_SPU: XSPE_SPU
                   is the Cell's SPU (src/isa/spu)
+src/dev/psg       the Game Boy's four sound channels described once (squares, sweep, wave, noise, lengths,
+                  envelopes, the frame sequencer's step), behind NR10-NR52 by number: the Game Boy's APU
+                  and the GBA's sound make them; the addresses, the clock and the mix stay the machine's
 src/dev/ohci      an OpenHCI USB host controller on the baseline device (src/dev/dev), no device on its
                   ports yet; the PS2 maps one for its IOP (its XSPE_MACHINE_BASE), and gives it its
                   memory, its clock in bit times and its interrupt line

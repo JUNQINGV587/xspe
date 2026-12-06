@@ -1096,7 +1096,10 @@ they belong to.
   horizontal blank from cycle 1007, the vertical blank lines 160-226,
   DISPSTAT's VCOUNT match at each write, `Registers.cc`) and the bus's wait
   states (`Sources/Bus/Bus.cc`: each region's cycles, the cartridge's first
-  and sequential accesses, a sequence broken at a 128 KiB boundary).
+  and sequential accesses, a sequence broken at a 128 KiB boundary). Its
+  sound (`Sources/HW/APU`) is ported: the FIFOs and the mixer in
+  src/sys/gba/apu.lisp, the PSG's four channels (`PSG/*.cc`) in src/dev/psg,
+  which the Game Boy's APU makes too.
 - **[GBATESTS]** J. Smolka, gba-tests, https://github.com/jsmolka/gba-tests,
   commit `a7113b67e63f83a9b321696ddd7042ccfad6c881`, MIT: test programs of
   the ARM and Thumb instruction sets, the memory map, the BIOS and the save

@@ -2,7 +2,8 @@
 @ gba_sound's cartridge (tests/sys/gba/tests.cmake): the sound's channels as SOUNDCNT_X shows them, and FIFO A fed
 @ by DMA1 at timer 0's pace. At 03000000h, read with --peek:
 @   00h, 04h  square 1 with a length of 1 (1/256 s): SOUNDCNT_X 81h once started, 80h a frame later (it ran out)
-@   08h, 0Ch  square 1 with its sweep up by f >> 1 from 2032: 81h, then 80h (3048 passes 2047 at the sweep's step)
+@   08h, 0Ch  square 1 with its sweep up by f >> 1 from 1280: 81h (the trigger's check, 1920, passes), then 80h (the
+@            sweep's step writes 1920 and its second check, 2880, passes 2047)
 @   10h      square 2, its envelope down from 1 to 0, a frame later: 82h (an envelope at 0 keeps it on)
 @   14h      the wave channel started beside it: 86h
 @   18h, 1Ch  the sound off: SOUNDCNT_X 0, and SOUND1CNT_L written 77h meanwhile reads 0
@@ -51,12 +52,12 @@ main:
         swi     0x50000
         ldrh    r0, [r8, #4]
         str     r0, [r11, #0x04]
-        @ square 1, its sweep up by f >> 1 every step from 2032
+        @ square 1, its sweep up by f >> 1 every step from 1280
         mov     r0, #0x11
         strh    r0, [r7]
         ldr     r0, =0xF000
         strh    r0, [r7, #2]
-        ldr     r0, =0x87F0             @ start, no length, f 7F0h
+        ldr     r0, =0x8500             @ start, no length, f 500h
         strh    r0, [r7, #4]
         ldrh    r0, [r8, #4]
         str     r0, [r11, #0x08]

@@ -23,8 +23,9 @@ set(XSPE_MACHINE_AREAS sys/gba/bios)
 set(XSPE_MACHINE_HLE_AREAS sys/gba/bios)
 # the binary only: the screen through the presenter, the entry
 # the area the GBA shares with the DS (src/sys/gbads), before the machine's own files, with the GBA's
-# parameters of it; its run interface's functions after the machine's entry
-set(XSPE_MACHINE_BASE sys/gbads)
+# parameters of it; its run interface's functions after the machine's entry. The Game Boy's four sound
+# channels before it, shared with the Game Boy (src/dev/psg)
+set(XSPE_MACHINE_BASE dev/psg sys/gbads)
 set(XSPE_GBADS_PARAMS ${CMAKE_CURRENT_LIST_DIR}/base.lisp)
 set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/gpushow.lisp ${CMAKE_CURRENT_LIST_DIR}/main.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../gbads/runmain.lisp)
