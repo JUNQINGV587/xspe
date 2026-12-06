@@ -60,6 +60,13 @@
 ;; (llvm-mc -disassemble) 'mov dword ptr [4096], eax', 'mov eax, dword ptr [4*ecx + 4096]'
 (emits-mem "mov dword ptr [4096], eax" mov.r/m32.r32 0 8 8 1 4096 0 #x89 #x05 #x00 #x10 #x00 #x00)
 (emits-mem "mov eax, dword ptr [4*ecx + 4096]" mov.r32.r/m32 0 8 1 4 4096 0 #x8B #x04 #x8D #x00 #x10 #x00 #x00)
+;; MOV with a memory offset (A0-A3): the address an immediate of 32 bits, no ModRM (llvm-mc19)
+(emits "mov eax, dword ptr [0x10108]" mov.eax.moffs32 0 0 #x10108 #xA1 #x08 #x01 #x01 #x00)
+(emits "mov al, byte ptr [0x12345678]" mov.al.moffs8 0 0 #x12345678 #xA0 #x78 #x56 #x34 #x12)
+(emits "mov ax, word ptr [0x80]" mov.ax.moffs16 0 0 #x80 #x66 #xA1 #x80 #x00 #x00 #x00)
+(emits "mov dword ptr [0xFD000000], eax" mov.moffs32.eax 0 0 #xFD000000 #xA3 #x00 #x00 #x00 #xFD)
+(emits "mov byte ptr [0x10], al" mov.moffs8.al 0 0 #x10 #xA2 #x10 #x00 #x00 #x00)
+(emits "mov word ptr [0x1234], ax" mov.moffs16.ax 0 0 #x1234 #x66 #xA3 #x34 #x12 #x00 #x00)
 ;; the x87 forms (x87f.lisp): ST(i) in the second byte, the memory operands' widths (llvm-mc19, Intel
 ;; syntax; its AT&T listing swaps FSUB/FSUBR and FDIV/FDIVR of ST(i), ST(0), the Intel input does not)
 (emits "fadd st, st(3)" fadd.st0.sti 0 3 0 #xD8 #xC3)

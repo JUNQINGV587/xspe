@@ -274,7 +274,15 @@ static int operand(Form* f, const char* s, Opnd* o, const char** why) {
     /* the x87 environment and state images (FLDENV, FNSTENV, FRSTOR, FNSAVE): memory at an address, as 'm' */
     if (!strcmp(s, "m14/28byte") || !strcmp(s, "m94/108byte")) return o->cls = CL_MEM, o->width = 64, o->mem = 8, 1;
     if (starts(s, "vm")) return *why = "a vector of indices (VSIB) is not modelled", 0;
-    if (starts(s, "moffs")) return *why = "a memory offset operand is not modelled", 0;
+    /* MOV's memory offset (A0-A3): the operand at an address the instruction holds, of the address size
+       (Vol. 2B, MOV, note 3: 'a simple offset relative to the segment base'; L-67). 64-bit mode's (an 8-byte
+       offset, or 4 with 67H) is not modelled */
+    if (starts(s, "moffs")) {
+        n = (int)strtol(s + 5, &end, 10);
+        if ((n != 8 && n != 16 && n != 32 && n != 64) || *end) return *why = "an operand it can't read", 0;
+        if (sd_mode == 64) return *why = "a memory offset operand is not modelled in 64-bit mode", 0;
+        return o->cls = CL_MEM, o->width = n, o->role = R_MOFFS, 1;
+    }
     /* a segment register (ModRM.reg): defx86's sreg class, what 64-bit mode makes of it (Vol. 3A, 3.4.4) */
     if (!strcmp(s, "Sreg")) return o->cls = CL_SREG, o->width = 16, o->regonly = 1, 1;
     if (starts(s, "CR") || starts(s, "DR") || starts(s, "ptr") || starts(s, "bnd") ||
@@ -301,6 +309,7 @@ static int role_of(const char* s, int* read, int* write) {
         starts(s, "Offset") || starts(s, "offset"))
         return *read = 1, R_IMM;
     if (starts(s, "opcode") || starts(s, "Opcode")) return R_OPREG;
+    if (starts(s, "Moffs")) return *read = !*write || *read, R_MOFFS;
     return R_FIXED;
 }
 
@@ -468,6 +477,15 @@ static void forms_of(const Page* p, Forms* out) {
                 memmove(ins + ml, ins + ml + 1, strlen(ins + ml + 1) + 1);
                 sp = strchr(ins, ' ');
             }
+            /* L-67: (pdftotext) MOV's note mark run into the memory offset's width ('MOV AL, moffs83', 'moffs163',
+               'moffs643'): the widths are 8, 16, 32 and 64 */
+            {
+                char* m = strstr(ins, "moffs");
+                if (m && (!strncmp(m + 5, "83", 2) || !strncmp(m + 5, "163", 3) || !strncmp(m + 5, "643", 3))) {
+                    char* d = m + 5 + (m[5] == '8' ? 1 : 2);
+                    memmove(d, d + 1, strlen(d + 1) + 1);
+                }
+            }
             snprintf(f.text, sizeof f.text, "%s", ins);
             q = sp ? sp + 1 : NULL;
             while (q && n < 6) {
@@ -518,7 +536,7 @@ static void forms_of(const Page* p, Forms* out) {
             Opnd* o = &f.op[k];
             if (enc) {
                 int role = role_of(enc->op[k + skipcol], &o->read, &o->write);
-                if (o->role != R_FIXED) o->role = role;
+                if (o->role != R_FIXED && o->role != R_MOFFS) o->role = role;
                 /* L-49: a register the column names with no access, first ('I | AL/AX/EAX/RAX | imm8/16/32' of
                    ADD, AND, SUB, ...): the destination, read and written (CMP and TEST only read it, and their
                    Operation doesn't assign it) */
@@ -538,7 +556,7 @@ static void forms_of(const Page* p, Forms* out) {
                 for (j = 0; j < k; ++j) regs_before += f.op[j].role == R_REG || f.op[j].role == R_RM;
                 for (j = 0; j < n; ++j)
                     if (j != k && f.op[j].mem) other_memory = 1;
-                if (o->role == R_FIXED) continue;
+                if (o->role == R_FIXED || o->role == R_MOFFS) continue;
                 if (o->cls == CL_IMM || o->cls == CL_REL) o->role = R_IMM;
                 else if (f.plus_r) o->role = R_OPREG;
                 else if (o->mem || (f.modrm >= 0 && f.modrm < 8)) o->role = R_RM;

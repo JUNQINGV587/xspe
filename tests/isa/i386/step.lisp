@@ -85,5 +85,14 @@
 (check "bswap runs" (run-to #x4300 #x4302 '(#x0F #xC9)) +i386-ok+)
 (check "bswap" (gpr 1) #x44332211)
 
+;; a memory offset (MOV A0-A3, every model): mov eax, [0x10108] (A1 08 01 01 00); mov [0x6000], eax
+;;   (A3 00 60 00 00); mov al, [0x6001] (A0 01 60 00 00); mov [0x6010], al (A2 10 60 00 00)
+(fresh 0 0 0 0)
+(mem-write 32 #x10108 #x11223344 :le)
+(check "moffs runs" (run-to #x4400 #x4414 '(#xA1 8 1 1 0 #xA3 0 #x60 0 0 #xA0 1 #x60 0 0 #xA2 #x10 #x60 0 0))
+       +i386-ok+)
+(check "moffs: eax" (gpr 0) #x11223333)
+(check "moffs: [0x6000]" (mem-read 32 #x6000 :le) #x11223344)
+(check "moffs: [0x6010]" (mem-read 8 #x6010 :le) #x33)
 (format t "model ~(~A~): ~D checks, ~D failed~%" (i386-model) *checks* *failed*)
 (unless (= *failed* 0) (error "~D i386 step checks failed" *failed*))

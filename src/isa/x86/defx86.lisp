@@ -12,7 +12,10 @@
 ;;;; use. Each operand is (NAME ROLE CLASS WIDTH ACCESS . OPTIONS):
 ;;;;   ROLE    :reg ModRM.reg, :rm ModRM.r/m, :vvvv VEX.vvvv, :imm an immediate,
 ;;;;           :is4 a register in imm8[7:4], :opreg the opcode's low 3 bits,
-;;;;           :fixed an implicit register (:fixed N) or the constant 1
+;;;;           :fixed an implicit register (:fixed N) or the constant 1,
+;;;;           :moffs memory at an address the instruction holds (MOV A0-A3: an
+;;;;           immediate of the address size, the mode's GPR width; its value
+;;;;           is the operand in memory there)
 ;;;;   CLASS   gpr, vec (xmm/ymm), imm, mem (memory only), one, fpr (an x87
 ;;;;           register ST(i): the operand's value is its number i), mm (an
 ;;;;           MMX register)
@@ -113,8 +116,8 @@
       (push (subseq s start) parts)
       (nreverse parts)))
 
-  (defun x86-encoding (opcode operands opsize vlen)
-    "the encoding word of the opcode column OPCODE"
+  (defun x86-encoding (opcode operands opsize vlen &optional (addr 64))
+    "the encoding word of the opcode column OPCODE; ADDR the address size (a :moffs operand's bits)"
     (let ((f (list 'modrm 0 'extra 0)) (bytes nil) (vex nil) (imms nil))
       (flet ((put (k v) (setf (getf f k) v)))
         (dolist (w (x86-words opcode))
@@ -172,6 +175,7 @@
                           (if (= b #x66) (put 'p66 1) (put 'rep (if (= b #xF3) 1 2))))
                          (t (push b bytes)))))
                 (t (error "opcode word ~A in ~S" w opcode))))
+        (when (find :moffs operands :key #'second) (push (floor addr 8) imms))
         (setq bytes (nreverse bytes) imms (nreverse imms))
         (when (and (not vex) (eql (first bytes) #x0F) (cdr bytes))
           (pop bytes)
@@ -228,7 +232,7 @@
                              :float (x86-float-body-p body)
                              :fn (unless (or (assoc :unread options) (assoc :absent options)) (x86-fn-name name mode))
                              :body body)))
-      (setf (x86f-enc f) (x86-encoding opcode operands (x86f-opsize f) (x86f-vlen f)))
+      (setf (x86f-enc f) (x86-encoding opcode operands (x86f-opsize f) (x86f-vlen f) (x86-mode-width mode)))
       (if old
           (progn (setf (x86f-index f) (x86f-index old))
                  (setf (x86-mode-list mode) (substitute f old (x86-mode-list mode))))
@@ -279,11 +283,15 @@
   (defun x86-operand-read (o vex &optional memop (mode (x86-mode)))
     (declare (ignore vex))
     (destructuring-bind (name role class width access &rest opts) o
-      (declare (ignore name access))
+      (declare (ignore name))
       (let ((n (if (eq role :fixed) (getf opts :fixed 0) (x86-arg-name o mode))))
-        (if (eq o memop)
+        (cond
+          ((eq o memop)
             ;; the memory form: the operand's bits in memory at its address, zero extended to its width
-            `(,(x86-mode-sym mode "X86-LOAD") ,(x86-mem-width o) ,(x86-ea-name o mode))
+            `(,(x86-mode-sym mode "X86-LOAD") ,(x86-mem-width o) ,(x86-ea-name o mode)))
+          ;; a memory offset: the operand in memory at the address the argument is
+          ((eq role :moffs) (if (eq access :w) 0 `(,(x86-mode-sym mode "X86-LOAD") ,width ,n)))
+          (t
         (ecase class
           (gpr `(wrap ,width (reg gpr ,n)))
           (vec `(,(x86-mode-sym mode "X86-VREG") cpu ,n ,width))
@@ -294,14 +302,17 @@
           (one 1)
           ((imm rel) (if (getf opts :sext)
                          `(wrap ,(getf opts :sext) (sext ,width ,n))
-                         n)))))))
+                         n))))))))
 
   (defun x86-operand-write (o vex &optional memop (mode (x86-mode)))
     (destructuring-bind (name role class width access &rest opts) o
       (declare (ignore access))
       (let ((n (if (eq role :fixed) (getf opts :fixed 0) (x86-arg-name o mode))))
-        (if (eq o memop)
-            `(,(x86-mode-sym mode "X86-STORE") ,(x86-mem-width o) ,(x86-ea-name o mode) ,name)
+        (cond
+          ((eq o memop)
+            `(,(x86-mode-sym mode "X86-STORE") ,(x86-mem-width o) ,(x86-ea-name o mode) ,name))
+          ((eq role :moffs) `(,(x86-mode-sym mode "X86-STORE") ,width ,n ,name))
+          (t
         (ecase class
           ;; a 32-bit write zero extends, an 8- or 16-bit one keeps the rest ([SDM] Vol. 1, 3.4.1.1; in
           ;; 32-bit mode a 32-bit write is the whole register)
@@ -310,7 +321,7 @@
           (sreg `(,(x86-mode-sym mode "X86-SET-SREG") cpu ,n ,name))
           (mem `(,(x86-mode-sym mode "X86-SET-MEM") cpu ,width ,name))
           (mm `(,(x86-mode-sym mode "X86-SET-MMREG") cpu ,n ,name))
-          ((imm rel one fpr) (error "a write to the immediate or x87 register number ~S" name)))))))
+          ((imm rel one fpr) (error "a write to the immediate or x87 register number ~S" name))))))))
 
   (defun x86-semantics (operands body vex &optional memop (mode (x86-mode)))
     "the function body of a form: its register form, or with MEMOP (an operand) its memory form, where
@@ -377,6 +388,7 @@
                   (:reg 'reg)
                   (:rm (if (eq o m) 'ea 'rm))
                   (:opreg 'rm)
+                  (:moffs 'imm)
                   (:vvvv 'vvvv)
                   (:is4 '(ldb (byte 4 4) imm))
                   (:imm (prog1 (if (< imms 2) 'imm (if (= k 0) '(ldb (byte 32 0) imm) '(ash imm -32)))

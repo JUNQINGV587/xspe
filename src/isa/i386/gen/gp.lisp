@@ -3142,6 +3142,36 @@
   (:asm "MOV r/m16, Sreg") (:page "MOV") (:opsize 16)
   (setq dest src))
 
+(defx86 mov.al.moffs8 "A0"
+  ((dest :fixed gpr 8 :rw :fixed 0) (src :moffs mem 8 :r))
+  (:asm "MOV AL, moffs8") (:page "MOV") (:opsize 8)
+  (setq dest src))
+
+(defx86 mov.ax.moffs16 "A1"
+  ((dest :fixed gpr 16 :rw :fixed 0) (src :moffs mem 16 :r))
+  (:asm "MOV AX, moffs16") (:page "MOV") (:opsize 16)
+  (setq dest src))
+
+(defx86 mov.eax.moffs32 "A1"
+  ((dest :fixed gpr 32 :rw :fixed 0) (src :moffs mem 32 :r))
+  (:asm "MOV EAX, moffs32") (:page "MOV") (:opsize 32)
+  (setq dest src))
+
+(defx86 mov.moffs8.al "A2"
+  ((dest :moffs mem 8 :w) (src :fixed gpr 8 :r :fixed 0))
+  (:asm "MOV moffs8, AL") (:page "MOV") (:opsize 8)
+  (setq dest src))
+
+(defx86 mov.moffs16.ax "A3"
+  ((dest :moffs mem 16 :w) (src :fixed gpr 16 :r :fixed 0))
+  (:asm "MOV moffs16, AX") (:page "MOV") (:opsize 16)
+  (setq dest src))
+
+(defx86 mov.moffs32.eax "A3"
+  ((dest :moffs mem 32 :w) (src :fixed gpr 32 :r :fixed 0))
+  (:asm "MOV moffs32, EAX") (:page "MOV") (:opsize 32)
+  (setq dest src))
+
 (defx86 mov.r8.imm8 "B0+ rb ib"
   ((dest :opreg gpr 8 :w) (src :imm imm 8 :r))
   (:asm "MOV r8, imm8") (:page "MOV") (:opsize 8)
@@ -6520,4 +6550,4 @@
   (:asm "PREFETCHWT1 m8") (:page "PREFETCHWT1") (:opsize 32) (:cpuid :prefetchwt1)
   (:unread "a statement: PREFETCH ( mem , Level , State ) Prefetches a byte memory location pointed by ' mem ' into the cache level specified by ' Level '"))
 
-;;; 732 forms: 571 with semantics, 161 unread
+;;; 738 forms: 577 with semantics, 161 unread

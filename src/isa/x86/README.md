@@ -272,6 +272,7 @@ L-*n* found here.
 | L-64 | PMOVMSKB | two Operation sections for each form, `r32`/`r64` chosen in words | each form's byte sign bits, `DEST[31:n] := 0` | `PMOVMSKB.sdm` |
 | L-65 | VFMSUB231SS, VFNMADD231SS, VFNMSUB231SS | the EVEX version reads `SRC3[63:0]` of a single precision operand | `SRC3[31:0]`, as the VEX version and the 132 and 213 forms | `VFMSUB132SS.sdm`, `VFNMADD132SS.sdm`, `VFNMSUB132SS.sdm` |
 | L-66 | VMOVSD, VMOVSS (11 /r, three registers) | the VEX row shares the EVEX row's Op/En, which names `EVEX.vvvv`: read as a fixed register, the merge's upper half came from xmm0 | the VEX.vvvv register (`vmovsd.xmm.xmm.xmm~2`) | `forms.c` |
+| L-67 | MOV (A0-A3) | (pdftotext) note 3's mark run into the memory offset's width: `MOV AL, moffs83`, `moffs163`, `moffs643` | `moffs8`, `moffs16`, `moffs64` | `forms.c` |
 | L-19 | COMISD, COMISS, UCOMISD, UCOMISS | `RESULT := OrderedCompare(DEST[63:0] <> SRC[63:0]) { CASE (RESULT) OF UNORDERED: ZF,PF,CF := 111; ... }` | the compare of two operands, then each flag | the four `.sdm` |
 
 Floating-point pages (a title that says `Floating-Point`, a precision, or

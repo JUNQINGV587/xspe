@@ -672,12 +672,6 @@
     ("MOV r64/m16, Sreg2" "REX.W: 64-bit mode only" "REX.W + 8C /r")
     ("MOV Sreg, r/m162" "an operand it can't read" "8E /r")
     ("MOV Sreg, r/m64" "REX.W: 64-bit mode only" "REX.W + 8E /r")
-    ("MOV AL, moffs83" "a memory offset operand is not modelled" "A0")
-    ("MOV AX, moffs163" "a memory offset operand is not modelled" "A1")
-    ("MOV EAX, moffs32" "a memory offset operand is not modelled" "A1")
-    ("MOV moffs8, AL" "a memory offset operand is not modelled" "A2")
-    ("MOV moffs16, AX" "a memory offset operand is not modelled" "A3")
-    ("MOV moffs32, EAX" "a memory offset operand is not modelled" "A3")
     ("MOV r32, CR0–CR7" "a system or segment operand is not modelled" "0F 20/r")
     ("MOV CR0–CR7, r32" "a system or segment operand is not modelled" "0F 22 /r")
     ("MOV r32, DR0–DR7" "a system or segment operand is not modelled" "0F 21/r")
@@ -3009,4 +3003,4 @@
     ("VSCATTERPF1QPS vm64z {k1}" "EVEX (AVX-512) is not modelled" "EVEX.512.66.0F38.W0 C7 /6 /vsib")
     ("VSCATTERPF1DPD vm32y {k1}" "EVEX (AVX-512) is not modelled" "EVEX.512.66.0F38.W1 C6 /6 /vsib")
     ("VSCATTERPF1QPD vm64z {k1}" "EVEX (AVX-512) is not modelled" "EVEX.512.66.0F38.W1 C7 /6 /vsib")))
-;;; 2789 rows not read as forms
+;;; 2783 rows not read as forms
