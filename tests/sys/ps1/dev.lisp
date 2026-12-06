@@ -301,7 +301,11 @@
       (pass stores #x80026000)
       (say-hex "63 instructions with 30 loads from the scratchpad, RAM, the BIOS ROM, I_STAT (3F F3 387 7B)"
                (list (pass code #x1F800000) (pass code #x80026000) (pass code #xBFC00000) (pass code #x1F801070)))
-      (say-hex "63 instructions with 4 stores to RAM (3F)" (list (pass stores #x80026000)))))
+      (say-hex "63 instructions with 4 stores to RAM (3F)" (list (pass stores #x80026000)))
+      ;; the first loop (63 NOPs and its count) fetched from the BIOS ROM through KSEG1: each instruction the ROM's
+      ;; access time, 29, its own cycle in it as in a load (1827)
+      (dotimes (i 63) (ram-write32 (+ #x1FC7F000 (* 4 i)) (mips-bus-read32 (+ #x80020000 (* 4 i)))))
+      (say-hex "63 instructions fetched from the BIOS ROM through KSEG1 (723)" (list (pass #xBFC7F000 0)))))
   ;; ---- --cd-read-speed: a double-speed data read's sector period over 2, 4 or 8 (its index 1 to 3); the console's
   ;; with XA-ADPCM (Setmode bit 6), CD-DA (bit 0), at single speed, after a real-time sector and in a play; at max (4)
   ;; the next sector 2000 cycles after the program read the last one's 800h bytes

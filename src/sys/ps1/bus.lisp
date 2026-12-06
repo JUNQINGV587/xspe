@@ -129,7 +129,9 @@
   (if (= ch 4) (dev-word-cycles (aref *memctl* 5) (aref *memctl* 8) to-dev) 1))
 
 (defun fetch-cycles (a p)
-  "the cycles to fetch and run the instruction at virtual A, physical P"
+  "the cycles to fetch and run the instruction at virtual A, physical P: uncached, RAM's 7 (1 and 6 waitstates), the
+   ROM's and expansion region 1's access time, which holds the instruction's cycle as a load's does (LOAD-CYCLES),
+   a port's 2; through the cache, 1 and each refilled word at a cycle from RAM, at the access time from the ROM"
   (declare (type u32 a p))
   (let ((word (cond ((< p #x800000) 6)
                     ((>= p #x1FC00000) (dev-word-cycles (logand (aref *memctl* 4) #xDFFFFFFF) (aref *memctl* 8) 0))
@@ -140,7 +142,7 @@
         (let ((n (r3k-icache-fetch *itag* p (if (= (bit-field *cache-ctl* 8 2) 0) 1 0))))
           (declare (type u32 n))
           (+ 1 (* n (if (< p #x800000) 1 word))))
-        (+ 1 word))))
+        (if (or (< p #x800000) (and (>= p #x1F801000) (< p #x1F803000))) (+ 1 word) word))))
 
 (defun bus-error ()
   "a bus error on a data access of the CPU"
