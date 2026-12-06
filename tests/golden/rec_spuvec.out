@@ -9,12 +9,16 @@ sfhi: 3 of 3 same
 cg: 3 of 3 same
 bg: 3 of 3 same
 addx: 3 of 3 same
+sfx: 3 of 3 same
+cgx: 3 of 3 same
+bgx: 3 of 3 same
 mpy: 3 of 3 same
 mpyu: 3 of 3 same
 mpyi: 3 of 3 same
 mpyui: 3 of 3 same
 mpya: 3 of 3 same
 mpyh: 3 of 3 same
+mpys: 3 of 3 same
 mpyhh: 3 of 3 same
 mpyhha: 3 of 3 same
 mpyhhu: 3 of 3 same
@@ -23,6 +27,8 @@ clz: 3 of 3 same
 cntb: 3 of 3 same
 xsbh: 3 of 3 same
 xshw: 3 of 3 same
+xswd: 3 of 3 same
+absdb: 3 of 3 same
 avgb: 3 of 3 same
 and: 3 of 3 same
 or: 3 of 3 same
@@ -128,7 +134,7 @@ brz: 3 of 3 same
 brnz: 3 of 3 same
 brhz: 3 of 3 same
 brhnz: 3 of 3 same
-iret: 1 of 1 same (2 sample not native: a guard on its fields)
+iret: 2 of 2 same (1 sample not native: a guard on its fields)
 hbr: 3 of 3 same
 hbra: 3 of 3 same
 hbrr: 3 of 3 same
