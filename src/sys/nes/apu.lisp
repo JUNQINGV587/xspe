@@ -106,7 +106,10 @@
 (defparameter *dmc-silent* 1)
 (defparameter *dmc-buf* 0)
 (defparameter *dmc-buf-full* 0)
-(defparameter *dmc-dma* 0)              ; 1: a DMA requested (mem.lisp makes it)
+(defparameter *dmc-dma* 0)              ; 1: a DMA scheduled (mem.lisp makes it)
+(declaim (type u64 *dmc-dma-at*) (type u8 *dmc-abort*))
+(defparameter *dmc-dma-at* 0)           ; the first CPU cycle its halt may take
+(defparameter *dmc-abort* 0)            ; 1: stopped just before its halt: one halt cycle, no read
 (defparameter *dmc-start-in* 0)         ; CPU cycles to a $4015 write's start of the sample
 
 (defun envelope-clock (i)
@@ -247,20 +250,30 @@
           (t nil)))
   nil)
 
-(defun dmc-want ()
-  "the memory reader asks for a byte when the buffer is empty and the sample has bytes left"
-  (when (and (= *dmc-buf-full* 0) (> *dmc-left* 0)) (setq *dmc-dma* 1))
+(defun dmc-want (load)
+  "the memory reader asks for a byte when the buffer is empty and the sample has bytes left: the DMA's halt
+   scheduled on the next get cycle after a $4015 start (LOAD 1), on the next put cycle after a reload
+   [NESDEV \"DMA\": load DMA, reload DMA]"
+  (declare (type u8 load))
+  (when (and (= *dmc-buf-full* 0) (> *dmc-left* 0) (= *dmc-dma* 0))
+    (let ((n (+ *cycles* 1)))
+      (declare (type u64 n))
+      ;; a get cycle is an even CPU cycle (GET-CYCLE-P)
+      (setq *dmc-dma* 1 *dmc-abort* 0
+            *dmc-dma-at* (if (= (logand n 1) (if (= load 1) 0 1)) n (+ n 1)))))
   nil)
 
 (defun dmc-cycle ()
   "one CPU cycle of the DMC: a pending start, its timer, the output unit"
   (when (and (> *dmc-start-in* 0) (= (setq *dmc-start-in* (- *dmc-start-in* 1)) 0))
     (when (= *dmc-left* 0) (dmc-restart))
-    (dmc-want))
+    (dmc-want 1))
+  ;; the timer counts APU cycles (a CPU put cycle each), the rate table's CPU cycles halved
+  (when (not (get-cycle-p))
   (if (> *dmc-timer* 0)
       (setq *dmc-timer* (- *dmc-timer* 1))
       (progn
-        (setq *dmc-timer* (- (aref *dmc-rates* (logand *dmc-ctrl* 15)) 1))
+        (setq *dmc-timer* (- (ash (aref *dmc-rates* (logand *dmc-ctrl* 15)) -1) 1))
         (when (= *dmc-silent* 0)
           (if (logbitp 0 *dmc-shift*)
               (when (<= *dmc-out* 125) (setq *dmc-out* (+ *dmc-out* 2)))
@@ -271,7 +284,7 @@
           (if (= *dmc-buf-full* 1)
               (setq *dmc-silent* 0 *dmc-shift* *dmc-buf* *dmc-buf-full* 0)
               (setq *dmc-silent* 1))
-          (dmc-want))))
+          (dmc-want 0)))))
   nil)
 
 (defun fc-flag-set (on)
@@ -357,8 +370,13 @@
             (dmc-irq-set 0)
             (if (logbitp 4 v)
                 (setq *dmc-start-in* (if (get-cycle-p) 3 4))
-                ;; the sample stops; a DMA asked for and not begun is dropped
-                (setq *dmc-left* 0 *dmc-start-in* 0 *dmc-dma* 0)))
+                ;; the sample stops: a DMA due within the 3 cycles after the write starts and is cut after its halt
+                ;; cycle; one due later is dropped ("explicit abort")
+                (progn
+                  (if (and (= *dmc-dma* 1) (<= *dmc-dma-at* (+ *cycles* 3)))
+                      (setq *dmc-abort* 1)
+                      (setq *dmc-dma* 0))
+                  (setq *dmc-left* 0 *dmc-start-in* 0))))
     (t nil))
   (when (= a #x4017)
     (setq *fc-written* v *fc-mode* (bit-at v 7) *fc-inhibit* (bit-at v 6)
@@ -372,8 +390,9 @@
   (when (= reset 0) (setq *fc-written* 0 *fc-flag* 0))
   (setq *fc-cycle* 0 *fc-reset-in* 0 *fc-clear* 0)
   (dotimes (i 4) (setf (aref *len* i) 0 (aref *ch-on* i) 0))
-  (setq *dmc-ctrl* 0 *dmc-left* 0 *dmc-irq* 0 *dmc-buf-full* 0 *dmc-dma* 0 *dmc-start-in* 0 *dmc-bits* 8 *dmc-silent* 1
-        *dmc-timer* (- (aref *dmc-rates* 0) 1))
+  (setq *dmc-ctrl* 0 *dmc-left* 0 *dmc-irq* 0 *dmc-buf-full* 0 *dmc-dma* 0 *dmc-abort* 0 *dmc-start-in* 0 *dmc-bits* 8
+        *dmc-silent* 1
+        *dmc-timer* (- (ash (aref *dmc-rates* 0) -1) 1))
   (irq-set +irq-dmc+ 0)
   (setq *nz-lfsr* 1 *snd-acc* 0 *hp-x* 0.0 *hp-y* 0.0)
   (apu-write #x4017 *fc-written*)

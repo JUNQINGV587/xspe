@@ -185,6 +185,16 @@
 (wr #x4015 #x00)
 (check "DMC: a $4015 write clears its IRQ flag [A]" *dmc-irq* 0)
 
+;; the DMC DMA's halt: a reload DMA's on a put (odd) cycle, a load DMA's on a get (even) one [NESDEV DMA]
+(fresh)
+(setq *dmc-left* 5 *dmc-buf-full* 0 *dmc-dma* 0)
+(dmc-want 0)
+(check "DMC: a reload DMA's halt on a put cycle" (logand *dmc-dma-at* 1) 1)
+(setq *dmc-dma* 0)
+(dmc-want 1)
+(check "DMC: a load DMA's halt on a get cycle" (logand *dmc-dma-at* 1) 0)
+(setq *dmc-dma* 0 *dmc-left* 0)
+
 ;;; ---- sprite evaluation from a misaligned OAMADDR ----------------------------------------------------------
 
 (fresh)

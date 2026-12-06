@@ -39,6 +39,8 @@ DMC: playing, $4015 bit 4 [Delta Modulation Channel, 1]: ok
 DMC: the one byte read, the sample's end: ok
 DMC: its IRQ flag at the end, IRQ on [8]: ok
 DMC: a $4015 write clears its IRQ flag [A]: ok
+DMC: a reload DMA's halt on a put cycle: ok
+DMC: a load DMA's halt on a get cycle: ok
 evaluation from OAMADDR 1: the first byte read is taken as Y, four bytes copied: ok
 ... and it is the line's sprite 0 [ACCURACYCOIN Misaligned OAM behavior, 1]: ok
 0 wrong

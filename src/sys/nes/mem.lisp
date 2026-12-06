@@ -120,28 +120,58 @@
   (cycle-end 5)
   nil)
 
+(defun dmc-due-p ()
+  "a DMC DMA scheduled, its halt cycle reached"
+  (and (= *dmc-dma* 1) (>= (+ *cycles* 1) *dmc-dma-at*)))
+
+(defun dmc-finish (a from)
+  "the DMC DMA halted at cycle FROM: no-op cycles (the CPU's read of A repeated) until a get cycle two or more
+   after the halt, then the sample's byte read there; a stopped sample's DMA ends after the halt"
+  (declare (type u16 a) (type u64 from))
+  (if (or (= *dmc-abort* 1) (= *dmc-left* 0))
+      (setq *dmc-dma* 0 *dmc-abort* 0)
+      (progn
+        (loop until (and (= (logand (+ *cycles* 1) 1) 0) (>= (+ *cycles* 1) (+ from 2))) do (read-cycle a))
+        (dmc-byte (read-cycle *dmc-cur*))))
+  nil)
+
 (defun dmc-dma (a)
   "the DMC's DMA, the CPU halted at its read of A: the halt cycle, a dummy one, an alignment one when the next
-   would be a put cycle, then the sample's byte read on a get cycle, each halted cycle the CPU's read repeated
-   [NESDEV \"DMA\"]"
+   would be a put cycle, then the byte read on a get cycle, each no-op cycle the CPU's read repeated; a halt
+   delayed past its cycle by a write takes no cycle when the sample was stopped [NESDEV \"DMA\"]"
   (declare (type u16 a))
-  (read-cycle a)                                    ; the halt
-  (read-cycle a)                                    ; the dummy
-  (when (= (logand *cycles* 1) 0) (read-cycle a))   ; the alignment: the next is a put cycle
-  ;; the sample stopped meanwhile ($4015): the halted cycles were all
-  (if (and (= *dmc-dma* 1) (> *dmc-left* 0))
-      (dmc-byte (read-cycle *dmc-cur*))
-      (setq *dmc-dma* 0))
+  (if (and (= *dmc-abort* 1) (> (+ *cycles* 1) *dmc-dma-at*))
+      (setq *dmc-dma* 0 *dmc-abort* 0)
+      (let ((from (+ *cycles* 1)))
+        (declare (type u64 from))
+        (read-cycle a)                                ; the halt
+        (dmc-finish a from)))
   nil)
 
 (defun oam-dma (a)
   "the sprite DMA, the CPU halted at its read of A"
   (declare (type u16 a))
   (setq *dma-pending* 0)
-  (read-cycle a)                                    ; the halt
-  (when (= (logand *cycles* 1) 0) (read-cycle a))   ; the alignment: the next is a put cycle
-  (dotimes (i 256)
-    (write-cycle #x2004 (read-cycle (logior (ash *dma-page* 8) i))))
+  (let ((due 0) (i 0))
+    (declare (type u64 due) (type u16 i))
+    ;; a DMC DMA due at the halt or the alignment counts its own halt from there
+    (when (dmc-due-p) (setq due (max *dmc-dma-at* (+ *cycles* 1))))
+    (read-cycle a)                                    ; the halt
+    (when (and (= due 0) (dmc-due-p)) (setq due (max *dmc-dma-at* (+ *cycles* 1))))
+    (when (= (logand *cycles* 1) 0) (read-cycle a))   ; the alignment: the next is a put cycle
+    ;; each get cycle reads the page's next byte, and the put after it writes it to $2004; a DMC DMA that came due
+    ;; meanwhile takes a get cycle two or more after its halt, and the sprite DMA realigns on the put after it
+    (loop while (< i 256) do
+      (when (and (= due 0) (dmc-due-p)) (setq due (max *dmc-dma-at* (+ *cycles* 1))))
+      (if (and (/= due 0) (>= (+ *cycles* 1) (+ due 2)) (= *dmc-abort* 0) (> *dmc-left* 0))
+          (progn (dmc-byte (read-cycle *dmc-cur*))
+                 (read-cycle a)
+                 (setq due 0))
+          (progn (write-cycle #x2004 (read-cycle (logior (ash *dma-page* 8) i)))
+                 (setq i (+ i 1)))))
+    ;; one due at the end goes on past it
+    (when (and (= due 0) (dmc-due-p)) (setq due (max *dmc-dma-at* (+ *cycles* 1))))
+    (when (/= due 0) (dmc-finish a due)))
   nil)
 
 ;;; ---- the cycle functions (src/isa/m6502/bus.lisp's) ---------------------------------------------------
@@ -149,8 +179,9 @@
 (defun m6502-bus-read8 (a)
   "a read cycle, after the sprite DMA when one waits"
   (declare (type u32 a))
-  (when (= *dmc-dma* 1) (dmc-dma (logand a #xFFFF)))
+  ;; both due: the sprite DMA halts the CPU and the DMC's takes its cycles inside it
   (when (= *dma-pending* 1) (oam-dma (logand a #xFFFF)))
+  (when (dmc-due-p) (dmc-dma (logand a #xFFFF)))
   (read-cycle (logand a #xFFFF)))
 
 (defun m6502-bus-write8 (a v)
