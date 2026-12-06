@@ -1,0 +1,12 @@
+described (1): 00000001
+oPos.x 2 / 2 + 320 (43A08000): 43A08000
+oPos.y 6 / 2 + 240 (43730000): 43730000
+oPos.z 0.5, not divided (3F000000): 3F000000
+oPos.w 2 (40000000): 40000000
+oD0.y = diffuse.y (3F000000): 3F000000
+oT1.y = attribute 10's y (3E000000): 3E000000
+oPos.w of a w of +0 (1F800000): 1F800000
+nv2a: the fixed vertex path with lighting (SET_LIGHTING_ENABLE) is refused: counted
+with lighting: refused (0): 00000000
+refused, counted twice (2): 00000002
+[exit 0]

@@ -71,6 +71,7 @@ hardware it is the top of video memory: *unverified*).
 | `dispatch.lisp` | `kelvin-method`: a case generated from the table |
 | `vp.lisp` | the vertex program: the MAC and ILU slots as ISAs on the shading machine, the interpreter, an assembler |
 | `combine.lisp` | the register combiners: the arithmetic of the RC-STAGE and RC-FINAL words |
+| `ffvp.lisp` | the fixed vertex path: the composite transform and the pass-through; lighting, skinning, texgen, fog refused |
 | `pfifo.lisp` | the DMA pusher and puller, RAMHT, SET_OBJECT; `nv2a-assemble` for the tests |
 
 ## What is refused
