@@ -173,7 +173,8 @@
   (let* ((th *iop-cur*) (k (aref *ithr-evbits* th)) (q (aref *srv-q* (aref *call-srv* k))))
     (declare (type (unsigned-byte 32) th k q))
     (iop-rpc-answer k (iop-gpr 2))
-    (iop-rpc-loop q (aref *iop-ctx* (+ (* th 40) 29))))
+    ;; func has returned, so sp is the loop's again; the context's sp is wherever func last waited
+    (iop-rpc-loop q (iop-gpr 29)))
   nil)
 
 (defun iop-rpc-loop (q sp)

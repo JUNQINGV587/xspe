@@ -14,6 +14,8 @@
 ;;;;  - calls sent before the IOP runs (one, then three) are answered in order: each one's
 ;;;;    data, sent to the buffer as the EE's library does, comes back changed
 ;;;;    in the EE's receive buffer, with an RPC_END each;
+;;;;  - a call whose func waits (DelayThread) inside its own frame, and the
+;;;;    call after it: both funcs start on the stack the loop calls from;
 ;;;;  - an IOP reset leaves no module, server or thread, and sysmem as it was
 ;;;;    before the module; a bind of the module's server is then none.
 
@@ -41,12 +43,16 @@
     (:la 4 sd) (:li 5 #x12345) (:la 6 func) (:la 7 rbuf) (:call sceSifRegisterRpc)
     (:la 4 qd) (:call sceSifRpcLoop)
     (lw 31 36 29) (addiu 29 29 40) (jr 31) (sll 0 0 0)
-    ;; func(number, buffer, size)
-    func (:store 6 lastsize) (addiu 8 0 0)
+    ;; func(number, buffer, size): call 5 first waits in DelayThread inside a frame of its own
+    func (:store 29 fsp) (addiu 8 0 5) (bne 4 8 fbody) (sll 0 0 0)
+    (addiu 29 29 -64) (sw 31 60 29) (sw 4 56 29) (sw 5 52 29) (sw 6 48 29)
+    (addiu 4 0 200) (:call DelayThread)
+    (lw 31 60 29) (lw 4 56 29) (lw 5 52 29) (lw 6 48 29) (addiu 29 29 64)
+    fbody (:store 6 lastsize) (addiu 8 0 0)
     floop (beq 8 6 fdone) (sll 0 0 0)
     (addu 9 5 8) (lbu 10 0 9) (sll 0 0 0) (addu 10 10 4) (sb 10 0 9) (addiu 8 8 1) (beq 0 0 floop) (sll 0 0 0)
     fdone (jr 31) (addu 2 5 0)
-    (:import "thbase" #x0101 (4 CreateThread) (6 StartThread) (20 GetThreadId))
+    (:import "thbase" #x0101 (4 CreateThread) (6 StartThread) (20 GetThreadId) (33 DelayThread))
     (:import "sifman" #x0101 (7 sceSifSetDma))
     (:import "sifcmd" #x0101 (12 sceSifSendCmd) (17 sceSifRegisterRpc) (19 sceSifSetRpcQueue) (22 sceSifRpcLoop))
     thS #x02000000 0 (:ptr srvmain) #x800 30
@@ -54,6 +60,7 @@
     msg (:asciz "sent by sifman!")
     pkt 0 0 0 0
     lastsize 0
+    fsp 0
     qd 0 0 0 0 0 0
     sd 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     rbuf 0 0 0 0 0 0 0 0))
@@ -126,7 +133,24 @@
           (check "three calls answered in order" (list (ee-bytes #x161000 4) (ee-bytes #x162000 4) (ee-bytes #x163000 4)
                                                        (nth 4 (sif-packet 2)) (nth 4 (sif-packet 1)) (nth 4 (sif-packet 0)))
                  '((11 11 11 11) (13 13 13 13) (17 17 17 17) #x51 #x61 #x71))
-          (check "the server waits again" (list *iop-idle* (- *sifq-tail* tail)) '(1 4)))
+          (check "the server waits again" (list *iop-idle* (- *sifq-tail* tail)) '(1 4))
+          ;; call 5's func waits inside its frame, so the thread's saved context holds func's sp, 64 under the
+          ;; loop's: each call after it still starts where the loop calls from
+          (let ((sp0 (iop-ram (lab 'fsp))))
+            (dotimes (i 4) (ram-write8 (+ #x170000 i) 20))
+            (sif-dma #x170000 (lab 'rbuf) 4 0)
+            (send-packet (list 56 0 #x8000000A 0 #x81 #x40000 #x82 #x83 5 4 #x164000 4 0 (lab 'sd)))
+            (iop-run 100000)
+            (check "a call whose func waits inside it: answered, func on the loop's stack"
+                   (list (ee-bytes #x164000 4) (format nil "~8,'0X" (iop-ram (lab 'fsp))))
+                   (list '(25 25 25 25) (format nil "~8,'0X" sp0)))
+            (dotimes (i 4) (ram-write8 (+ #x170000 i) 30))
+            (sif-dma #x170000 (lab 'rbuf) 4 0)
+            (send-packet (list 56 0 #x8000000A 0 #x91 #x40000 #x92 #x93 1 4 #x165000 4 0 (lab 'sd)))
+            (iop-run 100000)
+            (check "the next call: its func on the same stack, not 64 bytes under it"
+                   (list (ee-bytes #x165000 4) (format nil "~8,'0X" (iop-ram (lab 'fsp))))
+                   (list '(31 31 31 31) (format nil "~8,'0X" sp0)))))
         ;; an IOP reset (SifIopReset's command, no image): the IOP starts again, empty
         (dotimes (i 16) (ram-write32 (+ #x41000 (* 4 i)) 0))
         (ram-write32 #x41008 #x80000003)
