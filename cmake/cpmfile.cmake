@@ -3,8 +3,9 @@
 # the package cache at <cache>/<package lower case>/<version>/<the url's file name>, fetched where it is missing and
 # checked against the entry's SHA-512 -> its path in OUT; or "" in OUT after a warning that names the entry, why it
 # could not be had (the download's status, or the SHA-512 it has) and CONSEQUENCE. For the files a build can go
-# without, as the fonts an HLE serves in place of a console's own (cmake/ps1.cmake, cmake/ps3.cmake), which the
-# machine refuses by name when they are missing. The cache: CPM_SOURCE_CACHE, else its environment variable, else <source>/.cache/cpm.
+# without, as the fonts an HLE serves in place of a console's own (cmake/ctr.cmake, cmake/ps1.cmake, cmake/ps3.cmake),
+# which the machine refuses by name when they are missing. The cache: CPM_SOURCE_CACHE, else its environment
+# variable, else <source>/.cache/cpm.
 include_guard(GLOBAL)
 
 function(xspe_cpm_file json key out consequence)
