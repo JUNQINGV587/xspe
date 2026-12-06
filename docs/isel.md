@@ -561,11 +561,16 @@ lane at another index the lanes compute is a read of the whole register,
 which PSHUFB's lane body (read off its SDM body like the others: byte k is 0
 or the data's byte at the
 control's low bits) covers; a scalar every lane reads alike is splatted by a
-broadcast form found by its bytes (VPBROADCASTB ...); a choice between two
+broadcast form found by its bytes (VPBROADCASTB ...), and so is a lane read
+at an index no lane computes (fsm's preferred slot); a choice between two
 lanes is each masked by the test's lane; a bit field compared with a
-constant is the masked lane compared. The insertion controls (cbd ... cdx)
-and shufb are covered and proved this way. gb, gbh and gbb gather each
-lane's low bit as orx gathers its words, a term per lane. The tree cover repeats a value a
+constant is the masked lane compared; a bit tested at an index the index
+vectors give is the lane masked by a constant vector, the scalar it tests
+cut to the lane where the index stays below the lane's width (fsmh) and read
+byte by byte by index where it does not (fsmb's bits 8-15). The insertion
+controls (cbd ... cdx), shufb, fsm, fsmh and fsmb are covered and proved
+this way. gb, gbh and gbb gather each lane's low bit as orx gathers its
+words, a term per lane. The tree cover repeats a value a
 plan uses twice (the splat, a mask): sharing them is open.
 
 **The domain crossing.** A float-domain form (ANDPS, XORPS, EXTRACTPS: the SSE

@@ -64,7 +64,20 @@
   (show-identity "a complement is an exclusive or with all ones"
                  '(wrap 32 (lognot x)) '(logxor x 4294967295) '((x . 32)))
   (show-identity "a bit field is a shift and a mask"
-                 '(bit-field x 5 9) '(logand (wrap 32 (ash x (- 5))) 511) '((x . 32))))
+                 '(bit-field x 5 9) '(logand (wrap 32 (ash x (- 5))) 511) '((x . 32)))
+  ;; a bit test whose index the index vectors give (fsm, fsmh, fsmb: X86-NARROW-BIT-TESTS)
+  (show-identity "a bit index below the lane tests the lane's bits"
+                 '(if (logbitp k x) 1 0) '(if (logbitp k (wrap 16 x)) 1 0) '((x . 32) (k . 4)))
+  (show-identity "  an index up to 31 (wrong)"
+                 '(if (logbitp k x) 1 0) '(if (logbitp k (wrap 16 x)) 1 0) '((x . 32) (k . 5)))
+  (show-identity "a bit of a wider value is bit k mod 8 of its byte k div 8"
+                 '(if (logbitp k x) 1 0) '(if (logbitp (logand k 7) (lane-le 8 x (ash k -3))) 1 0)
+                 '((x . 16) (k . 4)))
+  (show-identity "  its byte k div 4 (wrong)"
+                 '(if (logbitp k x) 1 0) '(if (logbitp (logand k 7) (lane-le 8 x (ash k -2))) 1 0)
+                 '((x . 16) (k . 4)))
+  (show-identity "a bit tested at a variable index is the lane masked against 0"
+                 '(if (logbitp k x) 255 0) '(if (= (logand x (wrap 8 (ash 1 k))) 0) 0 255) '((x . 8) (k . 3))))
 
 ;; the clamp is put on a count once: the alternatives of a clamped shift clamp it no further (an if of
 ;; known values is known, so a clamp of the clamp would nest without end; ahi's search never ended)

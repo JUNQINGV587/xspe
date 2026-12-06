@@ -756,6 +756,17 @@
             v)
           (cons 'logior (loop for l in lanes for k from 0 collect `(ash (wrap ,w ,l) ,(* w k)))))))
 
+  (defun x86-lane-range (expr w)
+    "the least and greatest value of EXPR, a lane's: over its lanes where it is a constant vector
+     (X86-CONSTANT-LANE-P: an index the index vectors give), else CONST-RANGE's"
+    (if (x86-constant-lane-p expr)
+        (let ((v (x86-lane-constant expr w)))
+          (if (integerp v)
+              (let ((ls (loop for k below (floor 128 w) collect (ldb (byte w (* w k)) v))))
+                (values (reduce #'min ls) (reduce #'max ls)))
+              (const-range expr)))
+        (const-range expr)))
+
   (defun x86-vec-leaf-p (expr kind leaves)
     "a free operand of KIND: a lane variable or a value known at
      translation for a lane, a known value that fits for an immediate"
@@ -1022,7 +1033,7 @@
           ;; index with its top bit clear, a gather's spelling (PSHUFB's lane)
           (when (and (eq (car expr) 'lane-le) (eql (second expr) w) (= w 8)
                      (not (and (consp (fourth expr)) (eq (car (fourth expr)) 'logand) (eql (third (fourth expr)) 15))))
-            (multiple-value-bind (lo hi) (const-range (fourth expr))
+            (multiple-value-bind (lo hi) (x86-lane-range (fourth expr) w)
               (when (and lo (>= lo 0) (<= hi 15))
                 (push `(if (= (logand ,(fourth expr) 128) 128) 0 (lane-le 8 ,(third expr) (logand ,(fourth expr) 15))) out))))
           ;; a two-table byte gather selected by bit 4 of an index (e.g. big-endian
@@ -1050,10 +1061,15 @@
                      (integerp (third (second (second expr)))) (integerp (fourth (second (second expr)))))
             (destructuring-bind (x k m) (cdr (second (second expr)))
               (push `(if (= (logand ,x ,(ash (1- (ash 1 m)) k)) ,(ash (third (second expr)) k)) ,(third expr) ,(fourth expr)) out)))
-          ;; a bit tested: the masked lane against 0
+          ;; a bit tested: the masked lane against 0; a bit index the index vectors give, a constant
+          ;; vector of masks (fsm)
           (when (and (eq (car expr) 'if) (= (length expr) 4) (consp (second expr))
-                     (eq (car (second expr)) 'logbitp) (integerp (second (second expr))))
-            (push `(if (= (logand ,(third (second expr)) ,(ash 1 (second (second expr)))) 0) ,(fourth expr) ,(third expr)) out))
+                     (eq (car (second expr)) 'logbitp)
+                     (or (integerp (second (second expr))) (x86-constant-lane-p (second (second expr)))))
+            (let ((k (second (second expr))))
+              (push `(if (= (logand ,(third (second expr)) ,(if (integerp k) (ash 1 k) `(ash 1 ,k))) 0)
+                         ,(fourth expr) ,(third expr))
+                    out)))
           ;; a bit of a lane: shifted down and masked
           (when (and (eq (car expr) 'bit-at) (integerp (third expr)) (< (third expr) w))
             (push `(logand (wrap ,w (ash ,(second expr) (- ,(third expr)))) 1) out))
@@ -1451,6 +1467,11 @@
                          iotas))
                  (walk (x)
                    (cond ((or (atom x) (eq (car x) 'quote)) x)
+                         ;; a lane at an index no lane computes: a scalar every lane reads alike
+                         ;; (X86-LIFT-SCALARS splats it)
+                         ((and (eq (car x) 'lane-le) (eql (second x) w) (not (member (third x) params))
+                               (not (mentions-p (fourth x) params)) (static-p (fourth x)))
+                          x)
                          ((and (eq (car x) 'lane-le) (eql (second x) w) (not (member (third x) params)))
                           (if (own-index-p (fourth x))
                               (or (cdr (assoc (third x) own :test #'equal))
@@ -1467,13 +1488,55 @@
             (values (list w (append params (mapcar #'cdr own)) b (append args (mapcar #'car own)))
                     (mapcar (lambda (c) (cons (cdr c) (car c))) whole)))))))
 
+  (defun x86-lane-values (expr w params args)
+    "the value of EXPR in each w-bit lane, lane 0 first, when it reads only
+     the lane variables whose operand is a constant vector (an index vector);
+     nil otherwise"
+    (let ((consts (loop for p in params for a in args when (integerp a) collect (cons p a))))
+      (when (and consts (not (mentions-p expr (set-difference params (mapcar #'car consts)))))
+        (loop for k below (floor 128 w)
+              for v = (sublis (mapcar (lambda (c) (cons (car c) (ldb (byte w (* w k)) (cdr c)))) consts) expr)
+              unless (and (not (free-symbols-p v)) (static-p v)) return nil
+              collect (eval v)))))
+
+  (defun x86-lane-as-field (x)
+    "X, a lane at a constant index ((lane-le 32 R 3)), as the bit field it is, which a byte
+     gather reads as a value of R's bytes; X itself otherwise"
+    (if (and (consp x) (eq (car x) 'lane-le) (integerp (second x)) (integerp (fourth x)))
+        `(bit-field ,(third x) ,(* (second x) (fourth x)) ,(second x))
+        x))
+
+  (defun x86-narrow-bit-tests (w params body args)
+    "BODY with each (logbitp K X) of a scalar X wider than the lane, K a
+     function of the index vectors: where K stays below W in every lane, a
+     test of (wrap W X), the bits it reads being a lane's (fsmh's preferred
+     slot, which splats); where it stays below 128, a test of bit K mod W of
+     X's lane K div W, a lane read by index (fsmb's mask, a gather)"
+    (labels ((walk (x)
+               (cond ((or (atom x) (eq (car x) 'quote)) x)
+                     ((and (eq (car x) 'logbitp) (= (length x) 3) (not (mentions-p (third x) params))
+                           ;; a value known at translation leaves the lanes constant (fsmbi's mask)
+                           (not (static-p (third x)))
+                           (let ((u (uwidth (third x)))) (or (null u) (> u w))))
+                      (let ((ks (x86-lane-values (second x) w params args)))
+                        (cond ((and ks (every (lambda (k) (and (integerp k) (<= 0 k) (< k w))) ks))
+                               (list 'logbitp (second x) (list 'wrap w (third x))))
+                              ((and ks (every (lambda (k) (and (integerp k) (<= 0 k) (< k 128))) ks)
+                                    (let ((u (uwidth (third x)))) (and u (<= u 128))))
+                               (list 'logbitp `(logand ,(second x) ,(1- w))
+                                     `(lane-le ,w ,(x86-lane-as-field (third x))
+                                               (ash ,(second x) ,(- (integer-length (1- w)))))))
+                              (t x))))
+                     (t (cons (car x) (mapcar #'walk (cdr x)))))))
+      (walk body)))
+
   (defun x86-lift-scalars (parts)
     "PARTS, (w params body args), with each value of the body that reads no
      lane and is not known at translation (a scalar of the registers, at
      most w bits) a lane variable of its own, its operand that value
      splatted: what every lane reads alike"
     (destructuring-bind (w params body args) parts
-      (let ((lifted nil))
+      (let ((lifted nil) (body (x86-narrow-bit-tests w params body args)))
         (labels ((walk (x)
                    (cond ((or (atom x) (eq (car x) 'quote)) x)
                          ((and (not (mentions-p x params)) (not (static-p x))
@@ -1600,7 +1663,9 @@
     (let ((parts (and (eq kind :v128)
                       (vmap-parts (if (eq (car expr) 'vmap) expr (bitwise-as-lanes expr))))))
       (when (and parts (member (first parts) *x86-lane-widths*))
-        (multiple-value-bind (parts whole) (x86-lane-registers parts)
+        (multiple-value-bind (parts whole)
+            (x86-lane-registers (destructuring-bind (w params body args) parts
+                                  (list w params (x86-narrow-bit-tests w params body args) args)))
         (let ((*x86-whole-leaves* (mapcar #'car whole)) (whole-plans nil))
         ;; the whole registers, covered as such
         (dolist (wv whole)

@@ -57,6 +57,9 @@ fsmbi: 3 of 3 same
 gb: 3 of 3 same
 gbh: 3 of 3 same
 gbb: 3 of 3 same
+fsm: 3 of 3 same
+fsmh: 3 of 3 same
+fsmb: 3 of 3 same
 selb: 3 of 3 same
 shufb: 3 of 3 same
 cbd: 3 of 3 same
@@ -137,7 +140,7 @@ brz: 3 of 3 same
 brnz: 3 of 3 same
 brhz: 3 of 3 same
 brhnz: 3 of 3 same
-iret: 1 of 1 same (2 sample not native: a guard on its fields)
+iret: 2 of 2 same (1 sample not native: a guard on its fields)
 hbr: 3 of 3 same
 hbra: 3 of 3 same
 hbrr: 3 of 3 same
