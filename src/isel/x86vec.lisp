@@ -1465,6 +1465,19 @@
                    (some (lambda (io) (if (eq (cdr io) :le) (eq idx (car io))
                                           (equal idx `(- ,(1- n) ,(car io)))))
                          iotas))
+                 (own-lane (r)
+                   (or (cdr (assoc r own :test #'equal))
+                       (let ((v (intern (format nil "OWN~D" (length own)) :isel)))
+                         (push (cons r v) own) v)))
+                 (sub-lane-offset (v idx)
+                   ;; the bit offset in the lane of the v-bit lane IDX names, the same in every lane (lane k
+                   ;; of the result reading inside lane k); nil when it is not
+                   (let ((js (and iotas (x86-lane-values idx w params args))))
+                     (when (and js (every #'integerp js))
+                       (let ((offs (loop for j in js for k from 0
+                                         collect (and (= (floor (* j v) w) k) (mod (* j v) w)))))
+                         (and (every #'integerp offs) (every (lambda (o) (eql o (first offs))) offs)
+                              (first offs))))))
                  (walk (x)
                    (cond ((or (atom x) (eq (car x) 'quote)) x)
                          ;; a lane at an index no lane computes: a scalar every lane reads alike
@@ -1472,11 +1485,15 @@
                          ((and (eq (car x) 'lane-le) (eql (second x) w) (not (member (third x) params))
                                (not (mentions-p (fourth x) params)) (static-p (fourth x)))
                           x)
+                         ;; a narrower lane inside the lane's own, at one offset in every lane (sumb's
+                         ;; bytes of its word): that bit field of the own lane
+                         ((and (eq (car x) 'lane-le) (integerp (second x)) (< (second x) w)
+                               (zerop (mod w (second x))) (not (member (third x) params))
+                               (sub-lane-offset (second x) (fourth x)))
+                          `(bit-field ,(own-lane (third x)) ,(sub-lane-offset (second x) (fourth x)) ,(second x)))
                          ((and (eq (car x) 'lane-le) (eql (second x) w) (not (member (third x) params)))
                           (if (own-index-p (fourth x))
-                              (or (cdr (assoc (third x) own :test #'equal))
-                                  (let ((v (intern (format nil "OWN~D" (length own)) :isel)))
-                                    (push (cons (third x) v) own) v))
+                              (own-lane (third x))
                               (list 'lane-le w
                                     (or (cdr (assoc (third x) whole :test #'equal))
                                         (let ((v (intern (format nil "WHOLE~D" (length whole)) :isel)))

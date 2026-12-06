@@ -567,10 +567,11 @@ lanes is each masked by the test's lane; a bit field compared with a
 constant is the masked lane compared; a bit tested at an index the index
 vectors give is the lane masked by a constant vector, the scalar it tests
 cut to the lane where the index stays below the lane's width (fsmh) and read
-byte by byte by index where it does not (fsmb's bits 8-15). The insertion
-controls (cbd ... cdx), shufb, fsm, fsmh and fsmb are covered and proved
-this way. gb, gbh and gbb gather each lane's low bit as orx gathers its
-words, a term per lane. The tree cover repeats a value a
+byte by byte by index where it does not (fsmb's bits 8-15); a narrower lane
+read inside the lane's own at one offset in every lane is that bit field of
+it (sumb's four bytes of a word). The insertion controls (cbd ... cdx),
+shufb, fsm, fsmh, fsmb and sumb are covered and proved this way. gb, gbh and
+gbb gather each lane's low bit as orx gathers its words, a term per lane. The tree cover repeats a value a
 plan uses twice (the splat, a mask): sharing them is open.
 
 **The domain crossing.** A float-domain form (ANDPS, XORPS, EXTRACTPS: the SSE
