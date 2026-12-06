@@ -158,10 +158,5 @@
    (defun n64-load-pif (i)
      "the PIF ROM image named by command-line argument I (7C0h bytes) -> 0, or an error"
      (declare (type u32 i))
-     (let* ((name (stage-alloc 4096)) (len (host-arg i name 4000))
-            (h (if (< len 0) -1 (host-file-open name len))))
-       (if (< h 0)
-           fmt-e-io
-           (let ((n (host-file-read h 0 +pif-rom+ +pif-rom-size+)))
-             (host-file-close h)
-             (if (< n +pif-rom-size+) fmt-e-format 0)))))))
+     (arg-file-load (size i +pif-rom+ +pif-rom-size+ +pif-rom-size+) "boot" "the PIF ROM image"
+       0))))

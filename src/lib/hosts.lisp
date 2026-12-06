@@ -134,6 +134,44 @@
           (dotimes (k n) (mem-write 8 (+ ea k) (char-code (char a k))))
           n))))
 
+;; (arg-file-load (SIZE I EA MIN MAX &key NAME LEN) PREFIX WHAT BODY...): the host file
+;; command-line argument I names, read whole into guest memory at EA, then BODY with SIZE (and NAME
+;; and LEN, the file's name in staging memory and its length, when given) bound -> BODY's value, or
+;; SIZE without a body; or a negative FMT-E- code, said on the log as PREFIX ": " WHAT with the file's
+;; name and the value that failed: no argument, a file that does not open, a size the host cannot
+;; give, a size outside MIN to MAX bytes (FMT-E-FORMAT), a short read. EA is evaluated once the size
+;; passed, so it may name SIZE (a buffer of that size). PREFIX and WHAT are string literals. Every
+;; machine's image, ROM or boot file is read this way.
+(defmacro arg-file-load ((size i ea min max &key name len) prefix what &body body)
+  (let ((name (or name (gensym "NAME"))) (len (or len (gensym "LEN"))) (h (gensym "H"))
+        (exact (equal min max)))
+    `(let* ((,name (stage-alloc 4096)) (,len (host-arg ,i ,name 4000))
+            (,h (if (< ,len 0) -1 (host-file-open ,name ,len))))
+       (declare (type s32 ,len ,h))
+       (cond ((< ,len 0) (say 0 ,prefix ": no " ,what " was named (argument " (udec ,i) ")") fmt-e-io)
+             ((< ,h 0) (say 0 ,prefix ": cannot open " ,what " " (text ,name ,len)) fmt-e-io)
+             (t
+              (let ((,size (host-file-size ,h)))
+                (declare (type s64 ,size))
+                (cond ((< ,size 0)
+                       (host-file-close ,h)
+                       (say 0 ,prefix ": cannot read the size of " ,what " " (text ,name ,len))
+                       fmt-e-io)
+                      ((or (< ,size ,min) (> ,size ,max))
+                       (host-file-close ,h)
+                       ,(if exact
+                            `(say 0 ,prefix ": " ,what " " (text ,name ,len) " is " (dec ,size) " bytes, not "
+                                  (udec ,min))
+                            `(say 0 ,prefix ": " ,what " " (text ,name ,len) " is " (dec ,size) " bytes, outside "
+                                  (udec ,min) " to " (udec ,max)))
+                       fmt-e-format)
+                      ((< (host-file-read ,h 0 ,ea ,size) ,size)
+                       (host-file-close ,h)
+                       (say 0 ,prefix ": " ,what " " (text ,name ,len) " could not be read whole (" (dec ,size)
+                            " bytes)")
+                       fmt-e-io)
+                      (t (host-file-close ,h) ,@(or body (list size))))))))))
+
 ;;; ---- pads and the audio sink: every machine's (declared here once) -------------------
 
 ;; pad PORT: bit 32 set when connected, bits 0..15 its digital buttons, active

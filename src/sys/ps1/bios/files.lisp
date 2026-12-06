@@ -428,15 +428,16 @@
   "side-load the PS-X EXE host file of command-line argument I -> 0 or an error"
   (declare (type u32 i))
   (bios-hardware)
-  (let* ((name (stage-alloc 4096)) (len (host-arg i name 4000)) (h (if (< len 0) -1 (host-file-open name len))))
-    (when (< h 0) (return-from bios-boot-exe fmt-e-io))
-    (let ((buf (stage-alloc #x200000)) (size (min #x200000 (max 0 (host-file-size h)))))
-      (host-file-read h 0 buf size)
-      (host-file-close h)
-      (unless (bytes= buf "PS-X EXE") (return-from bios-boot-exe fmt-e-format))
-      (kernel-setup 4 16)
-      (let ((hdr (logior k-exehdr #x80000000)))
-        (to-ram hdr (+ buf #x10) #x3C)
-        (to-ram (rd32 (+ hdr xh-taddr)) (+ buf #x800) (min (rd32 (+ hdr xh-tsize)) (- size #x800)))
-        (start-program hdr #x801FFFF0))))
-  0)
+  (let ((buf 0))
+    (declare (type u32 buf))
+    ;; the header's 2048 bytes, and at most the 2 MiB of RAM
+    (arg-file-load (size i (setq buf (stage-alloc size)) #x800 #x200000) "bios" "the PS-X EXE"
+      (if (not (bytes= buf "PS-X EXE"))
+          (progn (say 0 "bios: the file is no PS-X EXE: it does not start with \"PS-X EXE\"") fmt-e-format)
+          (progn
+            (kernel-setup 4 16)
+            (let ((hdr (logior k-exehdr #x80000000)))
+              (to-ram hdr (+ buf #x10) #x3C)
+              (to-ram (rd32 (+ hdr xh-taddr)) (+ buf #x800) (min (rd32 (+ hdr xh-tsize)) (- size #x800)))
+              (start-program hdr #x801FFFF0))
+            0)))))

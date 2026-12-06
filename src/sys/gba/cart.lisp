@@ -49,22 +49,9 @@
 (defun gba-load-cart (image-arg)
   "the ROM image named by command-line argument IMAGE-ARG into the cartridge's window -> 0, or an error (said)"
   (declare (type u32 image-arg))
-  (let* ((name (stage-alloc 4096)) (len (host-arg image-arg name 4000))
-         (h (if (< len 0) -1 (host-file-open name len))))
-    (if (< h 0)
-        (progn (say 0 "cart: cannot open the image") fmt-e-io)
-        (let ((size (host-file-size h)))
-          (cond ((or (< size #xC0) (> size +rom-max+))
-                 (host-file-close h)
-                 (say 0 "cart: " (dec size) " bytes is no GBA ROM image (192 bytes to 32 MiB)")
-                 fmt-e-format)
-                ((< (host-file-read h 0 +rom-base+ size) size)
-                 (host-file-close h)
-                 (say 0 "cart: the image could not be read whole")
-                 fmt-e-io)
-                (t (host-file-close h)
-                   (setq *rom-size* size)
-                   (cart-parse)))))))
+  (arg-file-load (size image-arg +rom-base+ #xC0 +rom-max+) "cart" "the GBA ROM image"
+    (setq *rom-size* size)
+    (cart-parse)))
 
 (defun board-load-say ()
   "the loaded cartridge in a line: its title, codes, version and size"

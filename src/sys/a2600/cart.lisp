@@ -298,36 +298,25 @@
   "the cartridge image named by command-line argument I into the machine's board -> 0, or an
    error (said)"
   (declare (type u32 i))
-  (let* ((name (stage-alloc 4096)) (len (host-arg i name 4000)) (h (if (< len 0) -1 (host-file-open name len))))
-    (if (< h 0)
-        (progn (say 0 "cart: cannot open the cartridge image") fmt-e-io)
-        (let ((size (host-file-size h)))
-          (cond ((< size 0)
-                 (host-file-close h)
-                 (say 0 "cart: cannot read the cartridge image's size")
-                 fmt-e-io)
-                ((or (> size +cart-max-size+) (= (cart-mapper-kind *cart-mapper* size) 0))
-                 (host-file-close h)
-                 (say 0 "cart: the image is " (udec size) " bytes: unsupported size or mapper (src/sys/a2600/README.md)")
+  (arg-file-load (size i +cart-base+ 1 +cart-max-size+) "cart" "the cartridge image"
+    (let ((kind (cart-mapper-kind *cart-mapper* size)))
+      (declare (type u8 kind))
+      (if (= kind 0)
+          (progn (say 0 "cart: the image is " (udec size) " bytes, which no board of --mapper " (udec *cart-mapper*)
+                      " takes (src/sys/a2600/README.md)")
                  fmt-e-unsupported)
-                (t
-                 (let ((n (host-file-read h 0 +cart-base+ (wrap 32 size))))
-                   (host-file-close h)
-                   (if (< n size)
-                       fmt-e-io
-                       (let ((kind (cart-mapper-kind *cart-mapper* size)))
-                         (declare (type u8 kind))
-                         (setq *cart-kind* kind
-                               *cart-size* (wrap 32 size)
-                               *cart-bank* 0
-                               *cart-ram-bank* 0
-                               *cart-fe-arm* 0
-                               *cart-sc* (if (or (= kind +cart-f8+) (= kind +cart-f6+) (= kind +cart-f4+))
-                                             (cart-detect-sc (wrap 32 size))
-                                             0))
-                         (setf (aref *cart-slot* 0) 0 (aref *cart-slot* 1) 0
-                               (aref *cart-slot* 2) 0 (aref *cart-slot* 3) 7)
-                         0)))))))))
+          (progn
+            (setq *cart-kind* kind
+                  *cart-size* (wrap 32 size)
+                  *cart-bank* 0
+                  *cart-ram-bank* 0
+                  *cart-fe-arm* 0
+                  *cart-sc* (if (or (= kind +cart-f8+) (= kind +cart-f6+) (= kind +cart-f4+))
+                                (cart-detect-sc (wrap 32 size))
+                                0))
+            (setf (aref *cart-slot* 0) 0 (aref *cart-slot* 1) 0
+                  (aref *cart-slot* 2) 0 (aref *cart-slot* 3) 7)
+            0)))))
 
 (defun cart-say ()
   "the cartridge's line: its board and its entry point"

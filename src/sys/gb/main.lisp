@@ -39,18 +39,9 @@
 (defun boot-rom-load (i)
   "the boot ROM image of command-line argument I, mapped -> 0, or an error (said): it is 256 bytes"
   (declare (type u32 i))
-  (let* ((name (stage-alloc 4096)) (len (host-arg i name 4000)) (h (if (< len 0) -1 (host-file-open name len))))
-    (if (< h 0)
-        (progn (say 0 "run: cannot open the boot ROM image") fmt-e-io)
-        (let ((size (host-file-size h)))
-          (if (/= size 256)
-              (progn (host-file-close h)
-                     (say 0 "run: the boot ROM image is " (dec size) " bytes, not the Game Boy's 256")
-                     fmt-e-format)
-              (progn (host-file-read h 0 sys.gb::+bootrom+ 256)
-                     (host-file-close h)
-                     (setq *boot-on* 1 *boot-size* 256)
-                     0))))))
+  (arg-file-load (size i sys.gb::+bootrom+ 256 256) "run" "the boot ROM image"
+    (setq *boot-on* 1 *boot-size* 256)
+    0))
 
 ;;; ---- the run interface's hooks (src/run/machine.lisp) --------------------------------------------
 

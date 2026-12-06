@@ -50,21 +50,8 @@
 (defun dol-load (path-arg)
   "the DOL named by command-line argument PATH-ARG into MEM1 -> 0, or an error (said)"
   (declare (type u32 path-arg))
-  (let* ((name (stage-alloc 4096)) (len (host-arg path-arg name 4000))
-         (h (if (< len 0) -1 (host-file-open name len))))
-    (declare (type s32 len h))
-    (if (< h 0)
-        (progn (say 0 "dol: cannot open the DOL") fmt-e-io)
-        (let ((size (host-file-size h)))
-          (declare (type s64 size))
-          (cond ((or (< size #x100) (> size +mem1-size+))
-                 (host-file-close h)
-                 (say 0 "dol: a DOL of " (dec size) " bytes is outside 256 to " (udec +mem1-size+) " bytes")
-                 fmt-e-format)
-                (t (setq *dol-ea* (stage-alloc size))
-                   (let ((n (host-file-read h 0 *dol-ea* size)))
-                     (host-file-close h)
-                     (if (< n size) fmt-e-io (dol-parse size)))))))))
+  (arg-file-load (size path-arg (setq *dol-ea* (stage-alloc size)) #x100 +mem1-size+) "dol" "the DOL"
+    (dol-parse size)))
 
 ;; the header's word at O of the DOL at D
 (defmacro dol-word (o) `(mem-read 32 (+ d ,o)))

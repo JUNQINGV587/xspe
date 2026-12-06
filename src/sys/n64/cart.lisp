@@ -202,15 +202,8 @@
 (defun cart-load (i)
   "the ROM image named by command-line argument I into the cartridge -> 0, or an error (said)"
   (declare (type u32 i))
-  (let* ((name (stage-alloc 4096)) (len (host-arg i name 4000)) (h (if (< len 0) -1 (host-file-open name len))))
-    (if (< h 0)
-        (progn (say 0 "cart: cannot open the ROM image") fmt-e-io)
-        (let ((size (host-file-size h)))
-          (if (or (< size 0) (> size +rom-max+))
-              (progn (host-file-close h) (say 0 "cart: the ROM image is too large") fmt-e-format)
-              (let ((n (host-file-read h 0 +rom-base+ size)))
-                (host-file-close h)
-                (if (< n size) fmt-e-io (cart-parse size))))))))
+  (arg-file-load (size i +rom-base+ 0 +rom-max+) "cart" "the ROM image"
+    (cart-parse size)))
 
 (defun cart-say ()
   "the cartridge's lines: its title, ID, size, format; entry, CRCs, CIC, TV, save"
