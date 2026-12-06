@@ -55,6 +55,9 @@
 
 (in-package :isa.m68k)
 
+;; the build's models of the family (src/core/model.lisp, cmake/models.cmake); each names its own ISA
+(define-model-family m68k)
+
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun m68k-models ()
     "the build's 680x0 models, as keywords, in load order"
@@ -62,7 +65,7 @@
 
   (defun m68k-model-isa (m)
     "the ISA symbol of model M (:m68030 -> M68030), as DEFISA names it"
-    (intern (symbol-name m) :isa.m68k))
+    (model-isa-of m (intern (symbol-name m) :isa.m68k)))
 
   (defun m68k-sym (m suffix)
     "the symbol M-SUFFIX in ISA.M68K: a model's own function (m68030-step)"
