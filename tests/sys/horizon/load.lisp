@@ -1,15 +1,16 @@
 ;; Horizon's loader on programs made from tests/sys/horizon's assembly
 ;; (mkfix.cmake): hello.nro, one module that relocates itself (its RELR
-;; table, as libnx's crt0 does); an ExeFS of main.npdm and two NSOs (LZ4)
-;; with no rtld, main importing a function (a JUMP_SLOT through the PLT) and
-;; a variable (GLOB_DAT, ABS64) from subsdk0; and the same ExeFS behind an
-;; rtld (hello's code). Each is loaded, its module table and relocations
-;; printed, and run by the A64 interpreter to its svc #0x7; the registers
-;; are what the assembly says it leaves. The loader relocates only the
-;; ExeFS with no rtld: in the two others, each word gets the base one time,
-;; from the program's own code ([SWITCHBREW] "Rtld", [SCARLETNX]
-;; linker.c). The same ExeFS with a Switch 2 NPDM (exefs2/) is refused.
-;; Only computed values are printed, no path.
+;; table, as libnx's crt0 does); and an ExeFS of main.npdm and three NSOs
+;; (LZ4): a test rtld (rtld.s), then main, which imports a function (a
+;; JUMP_SLOT through the PLT) and a variable (GLOB_DAT, ABS64) from
+;; subsdk0. Each is loaded, its module table printed, and run by the A64
+;; interpreter to its svc #0x7; the registers are what the assembly says it
+;; leaves. The loader relocates nothing, as the console's: each word gets
+;; the base one time, from the program's own code ([SWITCHBREW] "Rtld",
+;; [SCARLETNX] linker.c). relocate.lisp, which the loader does not call,
+;; must write the same words as the test rtld. The same ExeFS with a
+;; Switch 2 NPDM (exefs2/) is refused. Only computed values are printed,
+;; no path.
 (in-package :sys.horizon)
 
 (defvar *fails* 0)
@@ -60,7 +61,7 @@
 (defun run-program ()
   (setf *cpu* (make-a64))
   (setf (a64-pc *cpu*) *program-entry* (aref (a64-x *cpu*) 31) #x4000000000)
-  (let ((n (a64-run *cpu* 0 1000)))
+  (let ((n (a64-run *cpu* 0 100000)))
     (show "ran" n)
     (want "  stopped at svc" (a64-exc *cpu*) +exc-syscall+)
     (want "  svc #0x7" (ldb (byte 16 5) (wr32 (a64-pc *cpu*))) 7)))
@@ -72,8 +73,6 @@
 (multiple-value-bind (p n) (stage-string (fix "hello.nro"))
   (want "load hello.nro" (program-load-nro p n) fmt-ok))
 (show-modules)
-(show-relocations)
-(want "the program relocates itself" *rel-by-program* 1)
 (want "entry" *program-entry* +code-base+)
 (want "the NRO header kept: NRO0 at 0x10" (wr32 (+ +code-base+ #x10)) #x304F524E)
 ;; table: &local_a, &local_b, &counter, each a RELR word: as the file has
@@ -92,50 +91,55 @@
 (want "x5: the table - the GOT" (x 5) 0)
 (want "x6: BSS" (x 6) 0)
 
-;;; ---- the ExeFS: main.npdm, main, subsdk0 ----
-(stage-reset)
-(fix "exefs/main.npdm") (fix "exefs/main") (fix "exefs/subsdk0")
-(multiple-value-bind (p n) (stage-string (concatenate 'string *fix-dir* "/exefs"))
-  (want "load the ExeFS" (program-load-exefs p n) fmt-ok))
+;;; ---- the ExeFS: main.npdm, rtld, main, subsdk0 ----
+(defun load-exefs ()
+  (stage-reset)
+  (fix "exefs/main.npdm") (fix "exefs/rtld") (fix "exefs/main") (fix "exefs/subsdk0")
+  (multiple-value-bind (p n) (stage-string (concatenate 'string *fix-dir* "/exefs"))
+    (program-load-exefs p n)))
+
+(want "load the ExeFS" (load-exefs) fmt-ok)
 (want "npdm: 64-bit" *npdm-is64* 1)
 (want "npdm: 39-bit space" *npdm-aspace* 3)
 (want "npdm: priority" *npdm-prio* 44)
 (want "npdm: stack" *npdm-stack* #x40000)
 (want "npdm: program id" *npdm-title* #x0100000000001234)
-(want "modules" *mod-count* 2)
+(want "modules" *mod-count* 3)
 (show-modules)
-(show-relocations)
-(want "the loader relocates it: no rtld" *rel-by-program* 0)
-(want "subsdk0 after main" (aref *mod-base* 1) (+ (aref *mod-base* 0) (aref *mod-size* 0)))
+(want "entry: rtld" *program-entry* +code-base+)
+(want "main after rtld" (aref *mod-base* 1) (+ (aref *mod-base* 0) (aref *mod-size* 0)))
+(want "subsdk0 after main" (aref *mod-base* 2) (+ (aref *mod-base* 1) (aref *mod-size* 1)))
 (let ((name "helper_fn") (at #x5000000000))
   (dotimes (i (length name)) (ww8 (+ at i) (char-code (char name i))))
   (ww8 (+ at (length name)) 0)
-  (want "helper_fn found, in subsdk0" (symbol-find at) (+ (aref *mod-base* 1) #x8)))
+  (want "helper_fn found, in subsdk0" (symbol-find at) (+ (aref *mod-base* 2) #x8)))
+;; main's &own (RELA RELATIVE, at data + 8): the file holds 0 there, and the
+;; loader writes nothing
+(want "main's &own before the run: 0" (wr64 (+ (aref *mod-base* 1) #x2008)) 0)
 (run-program)
 (want "x0: helper_fn(5) = 5 * 3 + 0x40" (x 0) #x4F)
 (want "x1: helper_value through main's GOT" (x 1) #x40)
 (want "x2: main's own data, RELATIVE" (x 2) #x3333333333333333)
 (want "x3: helper_value through main's table, ABS64" (x 3) #x40)
+(want "main's &own, from rtld: the base one time" (wr64 (+ (aref *mod-base* 1) #x2008))
+      (+ (aref *mod-base* 1) #x2000))
 
-;;; ---- the ExeFS behind an rtld (hello's code) ----
-(stage-reset)
-(fix "exefs3/main.npdm") (fix "exefs3/rtld") (fix "exefs3/main") (fix "exefs3/subsdk0")
-(multiple-value-bind (p n) (stage-string (concatenate 'string *fix-dir* "/exefs3"))
-  (want "load the ExeFS with rtld" (program-load-exefs p n) fmt-ok))
-(want "modules" *mod-count* 3)
-(show-relocations)
-(want "the program relocates itself" *rel-by-program* 1)
-(want "entry: rtld" *program-entry* +code-base+)
-;; main's &own (RELA RELATIVE): rtld links it on the console, not the loader
-(want "main's &own: not written" (wr64 (+ (aref *mod-base* 1) #x2008)) 0)
-(run-program)
-(want "rtld's table[0], the base one time" (wr64 (+ +code-base+ #x2018)) (+ +code-base+ #x2008))
-(want "x3: rtld's local_a" (x 3) #x1111111111111111)
-(want "x5: the table - the GOT" (x 5) 0)
+;; relocate.lisp against the test rtld: the words of main's and subsdk0's
+;; data after the run, then after a new load and relocate-all
+(defun data-words (m)
+  (let ((a (+ (aref *mod-base* m) (aref *mod-data* m))))
+    (loop for i below (floor (aref *mod-data-size* m) 8) collect (wr64 (+ a (* 8 i))))))
+(let ((by-rtld (append (data-words 1) (data-words 2))))
+  (want "load the ExeFS again" (load-exefs) fmt-ok)
+  (relocate-all)
+  (show-relocations)
+  (let ((by-lisp (append (data-words 1) (data-words 2))))
+    (show "data words compared" (length by-rtld))
+    (want "  relocate-all and rtld differ in" (count nil (mapcar #'= by-rtld by-lisp)) 0)))
 
 ;;; ---- the same ExeFS with a Switch 2 NPDM: refused by name ----
 (stage-reset)
-(fix "exefs2/main.npdm") (fix "exefs2/main") (fix "exefs2/subsdk0")
+(fix "exefs2/main.npdm") (fix "exefs2/rtld") (fix "exefs2/main") (fix "exefs2/subsdk0")
 (multiple-value-bind (p n) (stage-string (concatenate 'string *fix-dir* "/exefs2"))
   (want "a Switch 2 NPDM refused" (program-load-exefs p n) fmt-e-unsupported))
 (want "  no module loaded" *mod-count* 0)

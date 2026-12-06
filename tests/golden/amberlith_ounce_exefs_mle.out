@@ -1,3 +1,3 @@
 mode: quick cpu kernel service display
-stop: nx: exception 1 at 0000000000
+stop: nx: svc #26 Break at 000812D568: the kernel has no body for it
 no report

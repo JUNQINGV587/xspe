@@ -10,14 +10,6 @@ module 0
   dynamic                                0000000000002030
   MOD0 bss start, end                    000020E8000020F0
   symbols                                0000000000000003
-relocations: RELATIVE                    0000000000000000
-  RELR                                   0000000000000000
-  ABS64                                  0000000000000000
-  GLOB_DAT                               0000000000000000
-  JUMP_SLOT                              0000000000000000
-  unresolved                             0000000000000000
-  unknown                                0000000000000000
-the program relocates itself             0000000000000001
 entry                                    0000000008000000
 the NRO header kept: NRO0 at 0x10        00000000304F524E
 table[0] before the run: the offset      0000000000002008
@@ -40,9 +32,20 @@ npdm: 39-bit space                       0000000000000003
 npdm: priority                           000000000000002C
 npdm: stack                              0000000000040000
 npdm: program id                         0100000000001234
-modules                                  0000000000000002
+modules                                  0000000000000003
 module 0
   base                                   0000000008000000
+  size                                   0000000000003000
+  text off, size                         0000000000001000
+  ro off, size                           0000100000001000
+  data off, size                         0000200000000080
+  bss                                    0000000000000140
+  MOD0                                   0000000000001000
+  dynamic                                0000000000002000
+  MOD0 bss start, end                    00002080000021C0
+  symbols                                0000000000000002
+module 1
+  base                                   0000000008003000
   size                                   0000000000003000
   text off, size                         0000000000001000
   ro off, size                           0000100000001000
@@ -52,8 +55,8 @@ module 0
   dynamic                                0000000000002018
   MOD0 bss start, end                    0000214000002140
   symbols                                0000000000000004
-module 1
-  base                                   0000000008003000
+module 2
+  base                                   0000000008006000
   size                                   0000000000003000
   text off, size                         0000000000001000
   ro off, size                           0000100000001000
@@ -63,6 +66,20 @@ module 1
   dynamic                                0000000000002008
   MOD0 bss start, end                    000020B0000020B0
   symbols                                0000000000000004
+entry: rtld                              0000000008000000
+main after rtld                          0000000008003000
+subsdk0 after main                       0000000008006000
+helper_fn found, in subsdk0              0000000008006008
+main's &own before the run: 0            0000000000000000
+ran                                      00000000000007F5
+  stopped at svc                         0000000000000002
+  svc #0x7                               0000000000000007
+x0: helper_fn(5) = 5 * 3 + 0x40          000000000000004F
+x1: helper_value through main's GOT      0000000000000040
+x2: main's own data, RELATIVE            3333333333333333
+x3: helper_value through main's table, ABS64 0000000000000040
+main's &own, from rtld: the base one time 0000000008005000
+load the ExeFS again                     0000000000000000
 relocations: RELATIVE                    0000000000000001
   RELR                                   0000000000000000
   ABS64                                  0000000000000001
@@ -70,34 +87,8 @@ relocations: RELATIVE                    0000000000000001
   JUMP_SLOT                              0000000000000001
   unresolved                             0000000000000000
   unknown                                0000000000000000
-the loader relocates it: no rtld         0000000000000000
-subsdk0 after main                       0000000008003000
-helper_fn found, in subsdk0              0000000008003008
-ran                                      0000000000000019
-  stopped at svc                         0000000000000002
-  svc #0x7                               0000000000000007
-x0: helper_fn(5) = 5 * 3 + 0x40          000000000000004F
-x1: helper_value through main's GOT      0000000000000040
-x2: main's own data, RELATIVE            3333333333333333
-x3: helper_value through main's table, ABS64 0000000000000040
-load the ExeFS with rtld                 0000000000000000
-modules                                  0000000000000003
-relocations: RELATIVE                    0000000000000000
-  RELR                                   0000000000000000
-  ABS64                                  0000000000000000
-  GLOB_DAT                               0000000000000000
-  JUMP_SLOT                              0000000000000000
-  unresolved                             0000000000000000
-  unknown                                0000000000000000
-the program relocates itself             0000000000000001
-entry: rtld                              0000000008000000
-main's &own: not written                 0000000000000000
-ran                                      00000000000000F9
-  stopped at svc                         0000000000000002
-  svc #0x7                               0000000000000007
-rtld's table[0], the base one time       0000000008002008
-x3: rtld's local_a                       1111111111111111
-x5: the table - the GOT                  0000000000000000
+data words compared                      000000000000003E
+  relocate-all and rtld differ in        0000000000000000
 npdm: refused: the NPDM is a Switch 2 program's (its ACID's magic at 0x300): XSPE_MACHINE=ounce runs it
 a Switch 2 NPDM refused                  00000000000000-7
   no module loaded                       0000000000000000

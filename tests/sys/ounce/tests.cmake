@@ -47,10 +47,10 @@ xspe_eval_test(ounce_getinfo ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${oz_area_
 # other refusal (kit_nx_ounce_refused, tests/sys/horizon).
 if(XSPE_LLVM_MC AND XSPE_LD_LLD AND TARGET ${XSPE_PREFIX} AND XSPE_MACHINE STREQUAL "ounce")
     if(XSPE_SERVICES)
-        set(oz_kit_nro "0 unresolved, 0 unknown\nfs: an NRO has no game folder: no RomFS\nnx: the process exited")
-        set(oz_kit_exefs2 "0 unresolved, 0 unknown\nfs: the game has no RomFS [^\n]*\nnx: the process exited")
+        set(oz_kit_nro "the program relocates itself, as on the console\nfs: an NRO has no game folder: no RomFS\nnx: the process exited")
+        set(oz_kit_exefs2 "the program relocates itself, as on the console\nfs: the game has no RomFS [^\n]*\nnx: the process exited")
     else()
-        set(oz_kit_nro "0 unresolved, 0 unknown\nounce: svc #07 ExitProcess at [0-9A-F]+: no kernel in this build")
+        set(oz_kit_nro "the program relocates itself, as on the console\nounce: svc #07 ExitProcess at [0-9A-F]+: no kernel in this build")
         set(oz_kit_exefs2 "${oz_kit_nro}")
     endif()
     set(oz_kit_exefs "npdm: refused: the NPDM is a Switch program's [^\n]*XSPE_MACHINE=nx runs it\nrun: the image did not boot")

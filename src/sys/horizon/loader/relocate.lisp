@@ -20,8 +20,10 @@
 ;;;; RELR entry ([ELF] gABI, DT_RELR): an even word is the offset of a word to
 ;;;; relocate by B, and the bitmaps after it cover the 63 words that follow
 ;;;; it, bit i the word i words on. The TLS relocations are not done yet
-;;;; (*REL-UNKNOWN*). The loader does this only for an ExeFS with no rtld:
-;;;; an NRO and an ExeFS with rtld relocate themselves (program.lisp).
+;;;; (*REL-UNKNOWN*). The loader does not call this: on the console the
+;;;; program relocates itself (program.lisp). It is for a linker that runs
+;;;; in place of rtld, as ScarletNX's own_linker ([SCARLETNX] linker.c), and
+;;;; horizon_load checks it against the test rtld (tests/sys/horizon/rtld.s).
 
 (in-package :sys.horizon)
 

@@ -1,4 +1,4 @@
-;;;; program.lisp - a program loaded: an NRO, or an ExeFS's NPDM and NSOs, placed and relocated.
+;;;; program.lisp - a program loaded: an NRO, or an ExeFS's NPDM and NSOs, placed for the program to relocate.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; (program-load-nro path len): the NRO named by the LEN bytes at PATH (a
@@ -17,18 +17,17 @@
 ;;;; (libnx's __nx_dynamic, RELA, REL and RELR). ScarletNX's runtime does
 ;;;; not relocate an NRO, and it relocates an ExeFS only when it runs it
 ;;;; in place of rtld, which then does not run ([SCARLETNX] linker.c,
-;;;; own_linker). So the loader here applies no relocation to an NRO or to
-;;;; an ExeFS with rtld: applied two times, a RELR or REL word gets the
-;;;; base two times. It relocates an ExeFS with no rtld (relocate.lisp),
-;;;; because no code of the program does it. *REL-BY-PROGRAM* is 1 when the
-;;;; program relocates itself.
+;;;; own_linker). So the loader here applies no relocation, as the
+;;;; console's: applied two times, a RELR or REL word gets the base two
+;;;; times. An ExeFS with no rtld is one module that relocates itself
+;;;; (libnx's crt0), else it does not run, as on the console.
+;;;; relocate.lisp holds what rtld does, for a linker that runs in place
+;;;; of rtld; the loader does not call it.
 
 (in-package :sys.horizon)
 
 (declaim (type u64 *program-entry*))
 (defparameter *program-entry* 0)
-(declaim (type u32 *rel-by-program*))
-(defparameter *rel-by-program* 0)
 
 ;; the staged copy of the host file named by the LEN bytes at PATH -> its
 ;; address in the flat space, its size in *STAGED-SIZE*; 0 when it is missing
@@ -48,17 +47,12 @@
           (host-file-close h)
           f))))
 
-(defun program-finish (by-program)
-  "read each module's MOD0; relocate them all unless BY-PROGRAM is 1 -> FMT-OK or a FMT-E- code"
-  (declare (type u32 by-program))
+(defun program-finish ()
+  "read each module's MOD0 -> FMT-OK or a FMT-E- code"
   (let ((r fmt-ok))
     (dotimes (m *mod-count*)
       (when (= r fmt-ok) (setq r (mod0-read m))))
     (when (= r fmt-ok)
-      (setq *rel-by-program* by-program)
-      (if (= by-program 1)
-          (relocate-reset)
-          (relocate-all))
       (setq *program-entry* (aref *mod-base* 0)))
     r))
 
@@ -70,7 +64,7 @@
     (if (= f 0)
         fmt-e-io
         (let ((m (nro-load f *staged-size* path len)))
-          (if (< m 0) m (program-finish 1))))))
+          (if (< m 0) m (program-finish))))))
 
 
 ;; stage DIR's path joined to the literal NAME -> the path's address; its
@@ -100,14 +94,13 @@
   (declare (type u32 dir len))
   (module-reset)
   (npdm-default)
-  (let ((r fmt-ok) (rtld 0))
-    (declare (type (signed-byte 32) r) (type u32 rtld))
+  (let ((r fmt-ok))
+    (declare (type (signed-byte 32) r))
     (let ((p (join-path dir len "main.npdm")))
       (when (/= p 0)
         (let ((f (stage-file p *joined-len*)))
           (when (/= f 0) (setq r (npdm-read f *staged-size*))))))
     (load-exefs-module dir len "rtld" r)
-    (when (> *mod-count* 0) (setq rtld 1))
     (load-exefs-module dir len "main" r)
     (load-exefs-module dir len "subsdk0" r)
     (load-exefs-module dir len "subsdk1" r)
@@ -123,4 +116,4 @@
     (cond ((/= r fmt-ok) r)
           ((= *mod-count* 0) fmt-e-notfound)
           ((= *npdm-is64* 0) fmt-e-unsupported)        ; a 32-bit program: A32 is another ISA's work
-          (t (program-finish rtld)))))
+          (t (program-finish)))))

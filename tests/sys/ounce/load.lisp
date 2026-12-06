@@ -1,9 +1,9 @@
 ;; The Switch 2's loader: Horizon's loader (src/sys/horizon) with the
 ;; Switch 2's parameters (src/sys/ounce/params.lisp), on the programs of
 ;; tests/sys/horizon (mkfix.cmake). hello.nro loads (an NRO has no NPDM);
-;; exefs2/, main and subsdk0 with a Switch 2 NPDM (nxpack npdm2: its ACID's
-;; magic at 0x300), loads, relocates and runs to its svc #0x7 with the
-;; values the assembly leaves; exefs/, the same with a Switch NPDM (its
+;; exefs2/, the test rtld, main and subsdk0 with a Switch 2 NPDM (nxpack
+;; npdm2: its ACID's magic at 0x300), loads and runs to its svc #0x7 (its
+;; rtld relocates it) with the values the assembly leaves; exefs/, the same with a Switch NPDM (its
 ;; magic at 0x200), is refused. Only computed values are printed, no path.
 (in-package :sys.horizon)
 
@@ -29,7 +29,7 @@
 (defun run-program ()
   (setf *cpu* (make-a64))
   (setf (a64-pc *cpu*) *program-entry* (aref (a64-x *cpu*) 31) #x4000000000)
-  (a64-run *cpu* 0 1000)
+  (a64-run *cpu* 0 100000)
   (want "  stopped at svc" (a64-exc *cpu*) +exc-syscall+)
   (want "  svc #0x7" (ldb (byte 16 5) (wr32 (a64-pc *cpu*))) 7))
 
@@ -47,23 +47,21 @@
   (want "load hello.nro" (program-load-nro p n) fmt-ok))
 (want "entry" *program-entry* +code-base+)
 (want "modules" *mod-count* 1)
-(want "the program relocates itself" *rel-by-program* 1)
 (run-program)
 (want "x1: counter" (x 1) #x0123456789ABCDEF)
 (want "table[0], RELR, the base one time" (wr64 (+ +code-base+ #x2018)) (+ +code-base+ #x2008))
 
-;;; ---- exefs2: a Switch 2 NPDM, main, subsdk0 ----
+;;; ---- exefs2: a Switch 2 NPDM, the test rtld, main, subsdk0 ----
 (stage-reset)
-(fix "exefs2/main.npdm") (fix "exefs2/main") (fix "exefs2/subsdk0")
+(fix "exefs2/main.npdm") (fix "exefs2/rtld") (fix "exefs2/main") (fix "exefs2/subsdk0")
 (multiple-value-bind (p n) (stage-string (concatenate 'string *fix-dir* "/exefs2"))
   (want "load the Switch 2 ExeFS" (program-load-exefs p n) fmt-ok))
 (want "npdm: 64-bit" *npdm-is64* 1)
 (want "npdm: stack" *npdm-stack* #x40000)
 (want "npdm: program id" *npdm-title* #x0100000000001234)
-(want "modules" *mod-count* 2)
-(want "subsdk0 after main" (aref *mod-base* 1) (+ (aref *mod-base* 0) (aref *mod-size* 0)))
-(want "unresolved" *rel-unresolved* 0)
-(want "unknown" *rel-unknown* 0)
+(want "modules" *mod-count* 3)
+(want "main after rtld" (aref *mod-base* 1) (+ (aref *mod-base* 0) (aref *mod-size* 0)))
+(want "subsdk0 after main" (aref *mod-base* 2) (+ (aref *mod-base* 1) (aref *mod-size* 1)))
 (run-program)
 (want "x0: helper_fn(5) = 5 * 3 + 0x40" (x 0) #x4F)
 (want "x1: helper_value through main's GOT" (x 1) #x40)
@@ -72,7 +70,7 @@
 
 ;;; ---- exefs: the Switch's NPDM, refused by name ----
 (stage-reset)
-(fix "exefs/main.npdm") (fix "exefs/main") (fix "exefs/subsdk0")
+(fix "exefs/main.npdm") (fix "exefs/rtld") (fix "exefs/main") (fix "exefs/subsdk0")
 (multiple-value-bind (p n) (stage-string (concatenate 'string *fix-dir* "/exefs"))
   (want "a Switch NPDM refused" (program-load-exefs p n) fmt-e-unsupported))
 (want "  no module loaded" *mod-count* 0)

@@ -5,7 +5,6 @@ an NRR's size at                         00000000000004B8
 load hello.nro                           0000000000000000
 entry                                    0000000008000000
 modules                                  0000000000000001
-the program relocates itself             0000000000000001
   stopped at svc                         0000000000000002
   svc #0x7                               0000000000000007
 x1: counter                              0123456789ABCDEF
@@ -14,10 +13,9 @@ load the Switch 2 ExeFS                  0000000000000000
 npdm: 64-bit                             0000000000000001
 npdm: stack                              0000000000040000
 npdm: program id                         0100000000001234
-modules                                  0000000000000002
-subsdk0 after main                       0000000008003000
-unresolved                               0000000000000000
-unknown                                  0000000000000000
+modules                                  0000000000000003
+main after rtld                          0000000008003000
+subsdk0 after main                       0000000008006000
   stopped at svc                         0000000000000002
   svc #0x7                               0000000000000007
 x0: helper_fn(5) = 5 * 3 + 0x40          000000000000004F

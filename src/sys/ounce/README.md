@@ -12,7 +12,7 @@ facts here (docs/refs.md).
 
 The first two steps of the Switch 2's plan are done: the machine, its
 build and its loader, then the system's parameters (the regions and the
-memory that GetInfo gives, the 31.25 MHz counter). A Switch 2 program loads, relocates and runs on Horizon's
+memory that GetInfo gives, the 31.25 MHz counter). A Switch 2 program loads and runs on Horizon's
 kernel as a Switch program does on `nx`, with the Switch's CPU and GPU
 descriptions.
 
@@ -117,7 +117,7 @@ offset (the allocator's own start past it). The test is
 `tests/sys/ounce`: `ounce_load` (in every build) loads the NRO and the
 ExeFS of `tests/sys/horizon` with this machine's parameters, the ExeFS
 with a Switch 2 NPDM (`nxpack npdm2`, its ACID's magic at 0x300), checks
-the module table and the relocations, runs each program in the A64
+the module table, runs each program in the A64
 interpreter to its `svc #0x7`, and checks that the Switch's NPDM is
 refused. In a build of this machine, `kit_ounce_nro` and `kit_ounce_exefs`
 run them in the binary to their exit, and `kit_ounce_nx_refused` checks

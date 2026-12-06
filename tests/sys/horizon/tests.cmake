@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Horizon's loader (src/sys/horizon): an NRO, and an ExeFS of an NPDM and two
-# NSOs, made from this directory's assembly (mkfix.cmake: llvm-mc, ld.lld,
-# nxpack.c), loaded, relocated and run by the A64 interpreter to their SVC.
+# NSOs behind a test rtld, made from this directory's assembly (mkfix.cmake:
+# llvm-mc, ld.lld, nxpack.c), loaded and run by the A64 interpreter to their
+# SVC. Each relocates itself, as on the console: the NRO in its crt0, the
+# ExeFS in its rtld.
 # Without llvm-mc or ld.lld the tests are not added.
 set(hz_t ${CMAKE_CURRENT_LIST_DIR})
 # the shared area's tests run with the Switch's parameters in every build,
@@ -34,10 +36,10 @@ endif()
 # for the BPMP instead: no program to load.
 if(XSPE_LLVM_MC AND XSPE_LD_LLD AND TARGET ${XSPE_PREFIX} AND XSPE_MACHINE STREQUAL "nx" AND NOT XSPE_BOOT_DIRECT)
     if(XSPE_SERVICES)
-        set(hz_kit_nro "0 unresolved, 0 unknown\nfs: an NRO has no game folder: no RomFS\nnx: the process exited")
-        set(hz_kit_exefs "0 unresolved, 0 unknown\nfs: the game has no RomFS [^\n]*\nnx: the process exited")
+        set(hz_kit_nro "the program relocates itself, as on the console\nfs: an NRO has no game folder: no RomFS\nnx: the process exited")
+        set(hz_kit_exefs "the program relocates itself, as on the console\nfs: the game has no RomFS [^\n]*\nnx: the process exited")
     else()
-        set(hz_kit_nro "0 unresolved, 0 unknown\nnx: svc #07 ExitProcess at [0-9A-F]+: no kernel in this build")
+        set(hz_kit_nro "the program relocates itself, as on the console\nnx: svc #07 ExitProcess at [0-9A-F]+: no kernel in this build")
         set(hz_kit_exefs "${hz_kit_nro}")
     endif()
     foreach(p hello.nro exefs)

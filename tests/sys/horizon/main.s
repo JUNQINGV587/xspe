@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The main module of a two-module ExeFS for the loader's tests (nxpack.c
-// makes it an NSO): it imports helper_fn (a call through the PLT, a
-// JUMP_SLOT) and helper_value (GLOB_DAT, and ABS64 in a table) from the
-// subsdk0 module (sub.s), and points at its own data (RELATIVE). The
-// ExeFS has no rtld, so the loader applies these. It leaves what it got
-// in x0-x3 and ends with svc #0x7 (ExitProcess).
+// The main module of the loader tests' ExeFS (nxpack.c makes it an NSO,
+// after the test rtld, rtld.s): it imports helper_fn (a call through the
+// PLT, a JUMP_SLOT) and helper_value (GLOB_DAT, and ABS64 in a table) from
+// the subsdk0 module (sub.s), and points at its own data (RELATIVE). The
+// rtld applies these, then branches here. It leaves what it got in x0-x3
+// and ends with svc #0x7 (ExitProcess).
         .section .text.crt0, "ax"
         .global _start
 _start: b       start
