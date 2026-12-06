@@ -25,7 +25,7 @@
     #:ctr-paddr->vaddr #:ctr-vaddr->paddr #:fc-alloc #:fc-alloc-linear #:fc-alloc-sys #:fc-free
     #:fc-used #:mem-reset #:mem-set-mode #:*linear-base* #:*app-size* #:*sys-size* #:*base-size*
     #:fc-linear #:linear-p #:mem-set-linear #:fc-show #:mem-realias #:ctr-mirror #:ctr-unmirror #:ctr-alias-map
-    #:ctr-alias-unmap #:+mm-ok+ #:+mm-bad-address+ #:+mm-bad-state+ #:+mm-full+ #:+mm-no-pair+ #:view-add
+    #:ctr-alias-unmap #:heap-private-p #:+mm-ok+ #:+mm-bad-address+ #:+mm-bad-state+ #:+mm-full+ #:+mm-no-pair+ #:view-add
     #:view-find #:view-free-p #:*view-va* #:*view-size* #:*view-key* #:+views+
     #:rd8 #:rd16 #:rd32 #:rd64 #:wr8 #:wr16 #:wr32 #:wr64
     ;; the loaded program (loader/)

@@ -45,7 +45,7 @@ endif()
 set(ctr_out ${CMAKE_CURRENT_BINARY_DIR}/ctr)
 add_test(NAME ctr_programs
     COMMAND ${CMAKE_COMMAND} -DMC=${XSPE_LLVM_MC} -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DSRC=${ctr_t} -DOUT=${ctr_out}
-        "-DPROGS=svcinfo;socket;timeref;amtest;frdtest;unknown;mictest;irtest;camtest;applets" -P ${ctr_t}/mk3dsx.cmake)
+        "-DPROGS=svcinfo;socket;timeref;amtest;frdtest;unknown;mictest;irtest;camtest;applets;crotest" -P ${ctr_t}/mk3dsx.cmake)
 set_tests_properties(ctr_programs PROPERTIES FIXTURES_SETUP ctr_prog)
 add_test(NAME ctr_svc_info COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 30
     ${ctr_out}/svcinfo.3dsx)
@@ -276,3 +276,27 @@ set(ctr_applets
 string(JOIN "[^\n]*\n(ctr: [^d][^\n]*\n)*ctr: debug: applets: " ctr_applets_re ${ctr_applets})
 set_tests_properties(ctr_applets PROPERTIES FIXTURES_REQUIRED ctr_prog
     PASS_REGULAR_EXPRESSION "ctr: debug: applets: ${ctr_applets_re}[^\n]*\nctr: the program exited")
+# ldr:ro and the CRO format (src/sys/ctr/service/ldr.lisp, cro.lisp): crotest.s lays out a static module exporting
+# "entry" (00100044h) and a CRO importing it into .data, with an internal relocation to its own code plus 8
+# (00900140h); a load before Initialize refused (D9612FF8), the load and its chain, the unload back to file offsets,
+# a load fixed at level 3 (FIXD, its imports dropped), a broken CRO refused (D8601803 InvalidImage), Shutdown.
+add_test(NAME ctr_cro COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 60
+    ${ctr_out}/crotest.3dsx)
+set(ctr_cro
+    "ControlMemory, the heap 00000000 08000000 "
+    "ldr:ro from srv:, a session 00000001 "
+    "LoadCRO_New before Initialize 00000000 D9612FF8 "
+    "Initialize 00000000 00000000 "
+    "LoadCRO_New: the result, the size kept 00000000 00000000 00001000"
+    "the CRO's .data: the import, the internal word, its magic 00100044 00900140 304F5243"
+    "the CRS's next, the CRO's previous 00900000 00900000 "
+    "UnloadCRO 00000000 00000000 "
+    "the CRO's segment table and code offset fields after the unload 0000014C 00000138 "
+    "LoadCRO_New at fix level 3: the result, the size kept 00000000 00000000 00001000"
+    "its magic, its named exports' and named imports' counts 44584946 00000000 00000000"
+    "UnloadCRO of the fixed one 00000000 00000000 "
+    "LoadCRO_New of a broken CRO 00000000 D8601803 "
+    "Shutdown 00000000 00000000 ")
+string(JOIN "[^\n]*\n(ctr: [^d][^\n]*\n)*ctr: debug: cro: " ctr_cro_re ${ctr_cro})
+set_tests_properties(ctr_cro PROPERTIES FIXTURES_REQUIRED ctr_prog
+    PASS_REGULAR_EXPRESSION "ctr: debug: cro: ${ctr_cro_re}[^\n]*\nctr: the program exited")

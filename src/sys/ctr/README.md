@@ -81,7 +81,10 @@ which samples silence into the block a game lends, at the rate it asks; and `ir:
 accessory in range (the connection status event never comes); and `cam:u`, its cameras pointed at
 nothing: black frames at each camera's frame rate. APT plays two library applets, which answer at once
 in the player's place (`service/applets.lisp`): the software keyboard (the game's own text, else the
-user name, with OK, or Cancel when it breaks the game's rule) and the Mii selector (the kit's own Mii). The DSP is a named gap: its firmware is not loaded and nothing plays. A service name that the kit does not have gets a
+user name, with OK, or Cancel when it breaks the game's rule) and the Mii selector (the kit's own Mii).
+`ldr:ro` loads a game's CRO modules against its static module (`service/ldr.lisp`, `cro.lisp`): checked,
+shown at their address, rebased, linked by name, by index and anonymously, fixed, unloaded; a step that
+fails puts back every word it changed. The DSP is a named gap: its firmware is not loaded and nothing plays. A service name that the kit does not have gets a
 stand-in session. That session answers each command with success and zeros in every other word of
 the reply, never the request's own, and says so once per name; a command a service's file does not
 describe is answered so too.
