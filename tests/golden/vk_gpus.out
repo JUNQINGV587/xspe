@@ -46,7 +46,7 @@ ok generic: no deviceID; no chip of src/isa/vk/gpus.lisp in the name "Intel(R) U
 ok generic: no deviceID; no chip of src/isa/vk/gpus.lisp in the name "NVIDIA GeForce GT 1030" -> generic
 ok generic: deviceID 5143:44050001 -> chip ADRENO830 (no model) -> family Adreno8 (no model) -> generic
 ok generic: deviceID 5143:6010000 -> chip ADRENO610 (no model) -> family Adreno6 (no model) -> generic
-ok generic: deviceID 8086:5916 -> chip KBL_GT2 (no model) -> family Gen9 (no model) -> generic
+ok generic: deviceID 8086:5921 -> chip KBL_GT2 (no model) -> family Gen9 (no model) -> generic
 ok generic: deviceID 8086:1616 -> chip BDW_GT2 (no model) -> family Gen8 (no model) -> generic
 ok generic: no Vulkan device -> generic
 [exit 0]

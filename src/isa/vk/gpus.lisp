@@ -629,4 +629,4 @@
 (defgpudevice #x5143 #x6010000 "ADRENO610" nil "Adreno (TM) 610 (freedreno: GPUId 610)")
 (defgpudevice #x5143 #x44050001 "ADRENO830" nil "Adreno (TM) 830 (freedreno: chip_id 0x44050001, KGSL)")
 (defgpudevice #x8086 #x1616 "BDW_GT2" nil "HD Graphics 5500 (Mesa: bdw_gt2)")
-(defgpudevice #x8086 #x5916 "KBL_GT2" nil "HD Graphics 620 (Mesa: kbl_gt2)")
+(defgpudevice #x8086 #x5921 "KBL_GT2" nil "HD Graphics 620 (Mesa: kbl_gt2, KBL GT2F)")
