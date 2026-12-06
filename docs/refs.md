@@ -34,6 +34,7 @@
   * [The SM83 (src/isa/sm83: the Game Boy's CPU)](#the-sm83-srcisasm83-the-game-boys-cpu)
   * [USB host controllers (src/dev/ehci, src/dev/xhci)](#usb-host-controllers-srcdevehci-srcdevxhci)
   * [File formats and algorithms](#file-formats-and-algorithms)
+  * [Microsoft Xbox (src/sys/xbox, src/lib/xdvdfs.lisp)](#microsoft-xbox-srcsysxbox-srclibxdvdfslisp)
 * [Papers (methods)](#papers-methods)
 * [Projects read as facts references](#projects-read-as-facts-references)
 * [Measurements](#measurements)
@@ -2299,6 +2300,33 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   "Memory layout", "Configuration Memory", "SVC", "IPC", "HID Shared
   Memory", "Filesystem services". The layouts of src/sys/ctr's loader and
   of its kernel's pages and IPC words *(unverified against the console)*.
+
+### Microsoft Xbox (src/sys/xbox, src/lib/xdvdfs.lisp)
+
+- **[XBOXDEVWIKI]** XboxDevWiki, https://xboxdevwiki.net, read 2026-12-06 (a wiki: no revision is pinned;
+  the pages' last changes: "XDVDFS" 2022-03-06, "Xbe" 2026-03-25, "Memory" 2025-08-12, "Kernel"
+  2018-10-21, "Boot Process" 2024-12-06). "XDVDFS": the 2048-byte sectors, the volume descriptor at
+  sector 32 with its two magics, the root's sector and size (src/lib/xdvdfs.lisp). "Xbe": the image
+  header's fields, the XOR keys of the entry point and of the kernel thunk table's address (retail,
+  debug), the library version table, the TLS table (src/sys/xbox/xbe.lisp). "Memory": the retail
+  memory map: 64 MiB of RAM, the NV2A's registers at FD000000h, the APU's at FE800000h, the flash at
+  FF000000h (src/sys/xbox/params.lisp). "Boot Process": the kernel's page directory maps RAM at
+  80000000h as well as at 0 (the contiguous memory's addresses).
+- **[XDVDFS]** xdvdfs, https://github.com/antangelo/xdvdfs, MIT, commit
+  `6b05af7fba79d567ef8c9698c8702b8d782248b8`: xdvdfs-core/src/layout (dirent_node.rs, disk_data.rs,
+  attributes.rs, name.rs) and read/dirent_table.rs: a directory entry's layout (the left and right
+  subtree offsets in 4-byte units, sector, size, attributes, name length, name), the padding of FFH or
+  0, the names compared in upper case (a shorter before a longer), the search down the tree and the
+  preorder walk (src/lib/xdvdfs.lisp, written again in Lisp).
+- **[NXDK]** nxdk, https://github.com/XboxDev/nxdk, commit `848bc0e9b4cfbc07905b95acd63d7a08f82f89dc`:
+  lib/xboxkrnl/xboxkrnl.exe.def (CC0-1.0): the kernel's exports by ordinal, their names, calling
+  conventions and argument bytes, and which are data (the generated src/sys/xbox/kernel/gen/exports.lisp,
+  tools/xkgen); lib/xboxkrnl/xboxkrnl.h (CC0-1.0): the kernel's structures (KTHREAD, ETHREAD,
+  DISPATCHER_HEADER, the object types, OBJECT_ATTRIBUTES, IO_STATUS_BLOCK) and the NTSTATUS values of
+  ntstatus.h.
+- **[CAUSTIK-XBE]** Caustik, ".XBE File Format 1.1", http://www.caustik.com/cxbx/download/xbe.htm, read
+  2026-12-06: the section header (flags, virtual address and size, raw address and size, name, the
+  reference counts, the digest) and the library version's flags (src/sys/xbox/xbe.lisp).
 
 ## Papers (methods)
 

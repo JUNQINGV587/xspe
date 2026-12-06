@@ -65,4 +65,8 @@
     #:*iso-joliet-wanted* #:*iso-joliet*
     #:*iso-file-lba* #:*iso-file-size* #:*iso-file-dir* #:*iso-rec-size*
     #:iso-read-raw #:iso-read #:iso-next-record #:iso-extents-size #:iso-find-in-dir #:iso-lookup
-    #:iso-lookup-literal #:iso-attach #:iso-read-volume #:iso-volume-name-length))
+    #:iso-lookup-literal #:iso-attach #:iso-read-volume #:iso-volume-name-length
+    ;; XDVDFS, the Xbox's discs (xdvdfs.lisp)
+    #:xdvd-sector #:xdvd-attr-dir #:*xdvd-handle* #:*xdvd-root-lba* #:*xdvd-root-size* #:*xdvd-file-lba*
+    #:*xdvd-file-size* #:*xdvd-file-attr* #:*xdvd-name* #:*xdvd-name-len* #:xdvd-attach #:xdvd-find
+    #:xdvd-lookup #:xdvd-entry #:xdvd-read))

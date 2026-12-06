@@ -1,0 +1,24 @@
+ok not an XISO
+ok attach
+ok root
+ok root node
+ok any case
+ok left child
+ok right right
+ok backslashes, leading
+ok slashes
+ok the root itself
+ok missing
+ok missing, between
+ok a prefix
+ok a file as a directory
+ok empty directory
+ok in an empty directory
+ok preorder
+ok preorder, two sectors
+ok an empty directory's entries
+ok read across a sector
+ok read at the end
+ok read past the end
+ok read a file
+[exit 0]
