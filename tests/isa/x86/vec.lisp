@@ -143,6 +143,19 @@
 (x86-run vmovss.xmm.xmm.xmm~2 1 2 3)
 (check "vmovss 11 /r: lanes 1-3 of the vvvv register" (xmm 1) (lanes 32 13 10 11 12))
 
+;;; VPTERNLOGD (avx512vl.lisp): each bit of the result is the immediate's bit indexed by the three
+;;; operands' bits (dest the high one), checked bit by bit against that rule on three patterned vectors
+(defun ternlog-want (imm a b c)
+  (let ((r 0))
+    (dotimes (h 128 r)
+      (when (logbitp (logior (ash (ldb (byte 1 h) a) 2) (ash (ldb (byte 1 h) b) 1) (ldb (byte 1 h) c)) imm)
+        (setq r (logior r (ash 1 h)))))))
+(let ((a #x0123456789ABCDEFFEDCBA9876543210) (b #xF0F0F0F0CCCCCCCCAAAAAAAA0000FFFF) (c #x5A5A5A5A3C3C3C3C9696969601234567))
+  (dolist (imm '(#x00 #xFF #xCA #x96 #xE8 #x0F #x55 #x3C #x01 #x80))
+    (fresh a b c)
+    (x86-run vpternlogd.xmm.xmm.xmm/m128.imm8 0 1 2 imm)
+    (check (format nil "vpternlogd imm ~2,'0X" imm) (xmm 0) (ternlog-want imm a b c))))
+
 ;;; EVEX's embedded rounding (gen/avx512.lisp): the mode the form names, MXCSR's left as it is (no flag: SAE)
 (defun mxcsr () (x86-mxcsr *cpu*))
 (fresh (lanes 64 (f64-bits 1d0) 9) (lanes 64 #x3C30000000000000 0)) ; 1, 2^-60

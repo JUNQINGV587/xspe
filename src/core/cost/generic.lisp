@@ -64,7 +64,7 @@
                   (:fminmax :vfminmax)
                   (:fcmp :vfcmp)
                   (:fcvt :vcvtw)
-                  (:valu :valu)
+                  (:valu :valu :vternlog)
                   (:vcmp :valu01 :vpcmpq)
                   (:vshift :vshift :vshiftx)
                   (:vmul :vmul)

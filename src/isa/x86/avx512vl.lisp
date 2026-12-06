@@ -141,3 +141,19 @@
           dest (dpb (if (= (logand b 16) 16) (ldb (byte 8 (* 8 pos)) src2) (ldb (byte 8 (* 8 pos)) src1)) (byte 8 112) dest))
     (setq b (ldb (byte 8 120) idx) pos (logand b 15)
           dest (dpb (if (= (logand b 16) 16) (ldb (byte 8 (* 8 pos)) src2) (ldb (byte 8 (* 8 pos)) src1)) (byte 8 120) dest))))
+
+;; bit h of the result is bit ((dest_h << 2) | (src1_h << 1) | src2_h) of imm8, for every bit h: as the
+;; OR of imm8's set bits' minterms ([SDM] VPTERNLOGD)
+(defx86 vpternlogd.xmm.xmm.xmm/m128.imm8 "EVEX.128.66.0F3A.W0 25 /r ib"
+  ((dest :reg vec 128 :rw) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128) (src3 :imm imm 8 :r))
+  (:asm "VPTERNLOGD xmm1, xmm2, xmm3/m128, imm8") (:page "VPTERNLOGD") (:vlen 128) (:cpuid :avx512f :avx512vl)
+  (let ((a dest) (b src1) (c src2)
+        (na (wrap 128 (lognot dest))) (nb (wrap 128 (lognot src1))) (nc (wrap 128 (lognot src2))))
+    (setq dest (logior (if (= (bit-at src3 0) 1) (logand na nb nc) 0)
+                       (if (= (bit-at src3 1) 1) (logand na nb c) 0)
+                       (if (= (bit-at src3 2) 1) (logand na b nc) 0)
+                       (if (= (bit-at src3 3) 1) (logand na b c) 0)
+                       (if (= (bit-at src3 4) 1) (logand a nb nc) 0)
+                       (if (= (bit-at src3 5) 1) (logand a nb c) 0)
+                       (if (= (bit-at src3 6) 1) (logand a b nc) 0)
+                       (if (= (bit-at src3 7) 1) (logand a b c) 0)))))
