@@ -121,7 +121,7 @@
 ;; sets U (the 3DS's kernel boots with it 1). The arm7tdmi, arm946e, a9 and
 ;; a57 read neither.
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun v6-align-p () (a32-has :armv6 :cp15)))
+  (defun v6-align-p (env) (a32-has-in env :armv6 :cp15)))
 (defmacro sctlr-u () `(ldb (byte 1 22) (aref (arm-cp15 cpu) +cp15-control+)))
 (defmacro sctlr-a () `(ldb (byte 1 1) (aref (arm-cp15 cpu) +cp15-control+)))
 

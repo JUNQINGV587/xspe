@@ -12,13 +12,14 @@ set(XSPE_GUESTS a32 ndsgx nds2d)
 set(XSPE_MACHINE_INTERP ON)
 set(XSPE_A32_BUS ON)
 # the DS's ARM9: ARMv5TE, the ARM946E-S with its CP15 (src/isa/a32/model/arm946e.lisp), unless the user's
-# -DXSPE_A32_MODEL says otherwise (a9 brings the board up before that model is in the tree)
-if(NOT DEFINED CACHE{XSPE_A32_MODEL})
-    set(XSPE_A32_MODEL arm946e CACHE STRING "AArch32 CPU model: src/isa/a32/model/<model>.lisp")
+# -DXSPE_A32_MODELS says otherwise (a9 brings the board up before that model is in the tree)
+if(NOT DEFINED CACHE{XSPE_A32_MODELS})
+    set(XSPE_A32_MODELS arm946e CACHE STRING "AArch32 CPU models: src/isa/a32/model/<model>.lisp, a list (cmake/models.cmake)")
 endif()
+xspe_isa_old_model(a32 XSPE_A32_MODEL)
 set(XSPE_MACHINE_MODES hle)
 # the main CPU's model, which a window's title names after the machine (cmake/switch.cmake): the ARM9's model
-set(XSPE_MACHINE_CPU ${XSPE_A32_MODEL})
+list(GET XSPE_A32_MODELS 0 XSPE_MACHINE_CPU)
 set(XSPE_MACHINE_AREAS sys/nds/bios sys/nds/arm7)
 set(XSPE_MACHINE_HLE_AREAS sys/nds/bios sys/nds/arm7)
 # the binary only: the entry

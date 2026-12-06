@@ -104,13 +104,13 @@
 ;; coprocessor: MRC and MCR to p14 and p15 are UNDEFINED (the arm7tdmi).
 ;; With :cp15 they reach cp15.lisp's registers
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun no-coprocessors-p () (and (a32-has :privileged) (not (a32-has :cp15)))))
+  (defun no-coprocessors-p (env) (and (a32-has-in env :privileged) (not (a32-has-in env :cp15)))))
 
 ;; MRC ([instrs32] MRC_Op_A): CP15's registers at EL0 into Rt (Rt 15, the
 ;; APSR, is no such register's)
-(defmacro mrc-op (cp opc1 crn crm opc2 tt)
-  (cond ((no-coprocessors-p) '(raise :illegal))
-        ((a32-has :cp15)
+(defmacro mrc-op (cp opc1 crn crm opc2 tt &environment env)
+  (cond ((no-coprocessors-p env) '(raise :illegal))
+        ((a32-has-in env :cp15)
          `(if (/= ,cp 1)
               (raise :illegal)
               (let ((val (arm-cp15-read cpu (logior (ash ,opc1 12) (ash ,crn 8) (ash ,crm 4) ,opc2))))
@@ -128,9 +128,9 @@
                 (t (raise :illegal)))))))))
 
 ;; MCR ([instrs32] MCR_Op_A): Rt into TPIDRURW; the CP15 barriers
-(defmacro mcr-op (cp opc1 crn crm opc2 tt)
-  (cond ((no-coprocessors-p) '(raise :illegal))
-        ((a32-has :cp15)
+(defmacro mcr-op (cp opc1 crn crm opc2 tt &environment env)
+  (cond ((no-coprocessors-p env) '(raise :illegal))
+        ((a32-has-in env :cp15)
          `(if (/= ,cp 1)
               (raise :illegal)
               (progn

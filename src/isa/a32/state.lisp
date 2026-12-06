@@ -44,11 +44,31 @@
   :doc "AArch32 T32 (32-bit Thumb) at EL0: the first halfword in the high bits")
 (defisa t16 :width 16 :endian :little :state arm
   :doc "AArch32 T16 (16-bit Thumb) at EL0")
+;; the ISAs of the build's later models (package.lisp), on the same state
+(with-family-models (m a32)
+  `(progn
+     ,@(unless (eq (a32-isa 'a32 m) 'a32)
+         (loop for (set width) in '((a32 32) (t32 32) (t16 16))
+               collect `(defisa ,(a32-isa set m) :width ,width :endian :little :state arm
+                          :doc ,(format nil "AArch32 ~A of the model ~(~A~)" (symbol-name set) m))))))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun a32-has (&rest features)
-    "does the build's AArch32 model have FEATURES? (a constant at transpile time)"
-    (model-has-all (isa-model 'a32) features)))
+    "does the build's AArch32 model (its first) have FEATURES? (a constant at transpile time)"
+    (model-has-all (isa-model 'a32) features))
+
+  (defun a32-any-has (&rest features)
+    "does one of the build's AArch32 models have FEATURES? (the state's places, the functions they need)"
+    (some (lambda (m) (model-has-all m features)) (a32-models)))
+
+  (defun a32-env-model (env)
+    "the model of the AArch32 ISA in scope in the macro environment ENV (a body's), else the build's first"
+    (let ((x (macroexpand-1 '(core::%isa) env)))
+      (if (and (consp x) (eq (car x) 'quote)) (isa-model (second x)) (isa-model 'a32))))
+
+  (defun a32-has-in (env &rest features)
+    "does the model of the ISA in scope in ENV have FEATURES? (a constant at transpile time)"
+    (model-has-all (a32-env-model env) features)))
 
 ;; the state; a model with :privileged has the banked registers, the SPSRs,
 ;; the IRQ and FIQ lines, the vector base and CP15's registers too
@@ -56,7 +76,7 @@
 (defmacro define-arm-state (&rest slots)
   `(defstruct (arm (:conc-name arm-))
      ,@slots
-     ,@(when (a32-has :privileged)
+     ,@(when (a32-any-has :privileged)
          '((bank (make-array 22 :element-type '(unsigned-byte 32) :initial-element 0)
             :type (simple-array (unsigned-byte 32) (22)))  ; R8-R14 of the other modes (mode.lisp)
            (spsr (make-array 6 :element-type '(unsigned-byte 32) :initial-element 0)
@@ -65,7 +85,7 @@
            (fiq-line 0 :type (unsigned-byte 1))
            (vbase 0 :type (unsigned-byte 32))
            (halted 0 :type (unsigned-byte 1))))  ; waiting for an interrupt (mode.lisp)
-     ,@(when (a32-has :cp15)
+     ,@(when (a32-any-has :cp15)
          '((cp15 (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0)
             :type (simple-array (unsigned-byte 32) (32)))))))  ; CP15's registers (cp15.lisp)
 
@@ -120,7 +140,7 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun thumb-in-scope-p (env)
-    (ecase (isa-in-scope env '(thumb-p))
+    (ecase (a32-set-of (isa-in-scope env '(thumb-p)))
       (a32 nil)
       ((t32 t16) t))))
 
@@ -166,8 +186,8 @@
 ;; LoadWritePC: interworking (ARMv5T and later); ARMv4T's load of the pc
 ;; is a branch in the current state, bit 0 or bits 1-0 ignored ([ARMARM5]
 ;; A4.1.23: LDR, LDM, Thumb's POP)
-(defmacro load-write-pc (address)
-  (if (a32-has :armv5t) `(bx-write-pc ,address) `(branch-write-pc ,address)))
+(defmacro load-write-pc (address &environment env)
+  (if (a32-has-in env :armv5t) `(bx-write-pc ,address) `(branch-write-pc ,address)))
 
 ;;; ---- the IT block (Arm ARM E1.2.4; the Sail's ITSTATE, PSTATE.IT) ------------------
 

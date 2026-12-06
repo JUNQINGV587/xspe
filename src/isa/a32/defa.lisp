@@ -24,6 +24,9 @@
 ;;;;
 ;;;; Each also gets the model features its architecture version needs
 ;;;; (arch.lisp, A32-ARCH-FEATURES): the model defines it only with them.
+;;;; Each defines the instruction once for each of the build's models, under
+;;;; that model's ISA of the set (package.lisp, A32-ISA): the body expands
+;;;; again for each, resolved for its model.
 
 (in-package :isa.a32)
 
@@ -41,22 +44,24 @@
     (let ((own (find :own-cond body :key (lambda (x) (and (consp x) (car x))))))
       (values (remove own body) (and own (second own)))))
 
-  (defun %defarm (isa name options-and-body)
+  (defun %defarm (want name options-and-body)
     (destructuring-bind (encoding set sail) (a32-encoding name)
       (declare (ignore sail))
-      (unless (eq set isa) (error "~S is a ~S encoding, not ~S" name set isa))
+      (unless (eq set want) (error "~S is a ~S encoding, not ~S" name set want))
       (multiple-value-bind (body own-cond) (split-own-cond options-and-body)
         (let* ((options (loop while (and (consp (car body)) (keywordp (caar body))) collect (pop body)))
                (arch (a32-arch-features name set))
                (options (if arch (cons (cons :feature arch) options) options))
                (has-cond (search "cond:4" encoding))
-               (guarded (cond ((eq isa 'a32)
+               (guarded (cond ((eq set 'a32)
                                (if has-cond
                                    `((if (= cond 15) (raise :illegal) (when (condition-holds cond) ,@body)))
                                    body))
                               (own-cond body)
-                              (t `((when (it-condition-passed) ,@body))))))
-          `(definsn ,isa ,name ,encoding ,@options ,@guarded))))))
+                              (t `((when (it-condition-passed) ,@body)))))
+               (forms (mapcar (lambda (m) `(definsn ,(a32-isa set m) ,name ,encoding ,@options ,@guarded))
+                              (or (a32-models) '(nil)))))   ; a test with no model loaded: the ISAs themselves
+          (if (cdr forms) `(progn ,@forms) (first forms)))))))
 
 (defmacro defa32enc (name encoding &key set sail)
   `(eval-when (:compile-toplevel :load-toplevel :execute)

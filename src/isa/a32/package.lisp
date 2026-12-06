@@ -14,7 +14,7 @@
     ;; the guest role (exec.lisp)
     #:a32-execute #:t32-execute #:t16-execute #:a32-decode #:t32-decode #:t16-decode
     #:a32-uncond-execute #:a32-uncond-decode
-    #:arm-step #:arm-run #:it-advance
+    #:arm-step #:arm-run #:it-advance #:arm-step-of
     ;; the privileged state of a model with :privileged (mode.lisp)
     #:arm-bank #:arm-spsr #:arm-irq-line #:arm-fiq-line #:arm-vbase #:arm-halted
     ;; CP15 of a model with :cp15 (cp15.lisp)
@@ -29,7 +29,31 @@
     #:arm-mode #:arm-bank-of #:arm-switch-mode #:arm-write-cpsr #:arm-spsr-of #:arm-set-spsr-of
     #:arm-user-r #:arm-set-user-r #:arm-mode-r13 #:arm-set-mode-r13
     #:arm-enter-exception #:arm-take-exception #:arm-take-interrupt #:arm-exception-return #:arm-reset
-    #:a32-has
+    #:a32-has #:a32-models
     ;; a machine's bus (bus.lisp, XSPE_A32_BUS): defined again by the machine
     #:arm-bus-read8 #:arm-bus-read16 #:arm-bus-read32 #:arm-bus-read64
     #:arm-bus-write8 #:arm-bus-write16 #:arm-bus-write32 #:arm-bus-write64))
+
+(in-package :isa.a32)
+
+;;; The build's AArch32 models (cmake/models.cmake: XSPE_A32_MODELS; src/core/model.lisp): each model's file names
+;;; the ISAs A32, T32 and T16; the first model listed keeps those names, a later one (a machine's second CPU: the
+;;; DS's ARM7 after its ARM9) gets A32-<NAME>, T32-<NAME> and T16-<NAME>, so the list's order decides the names
+;;; (the recompiler's and every single-model build's are the first's). DEFA32, DEFT32 and DEFT16 (defa.lisp)
+;;; define each instruction once a model, its body resolved for that model's features; each model has its
+;;; executors and its step (exec.lisp: ARM-STEP-OF). They share one state, ARM.
+(define-model-family a32)
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun a32-models () (family-models 'a32))
+
+  (defun a32-isa (set model)
+    "the ISA of instruction set SET (A32, T32 or T16) in MODEL (nil: the build's first model)"
+    (if model (model-isa-of model set) set))
+
+  (defun a32-set-of (isa)
+    "the instruction set (A32, T32 or T16) of an AArch32 ISA"
+    (or (find isa '(a32 t32 t16))
+        (loop for m in (a32-models)
+              thereis (find-if (lambda (set) (eq (model-isa-of m set) isa)) '(a32 t32 t16)))
+        (error "~S is no AArch32 ISA" isa))))

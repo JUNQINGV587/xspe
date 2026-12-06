@@ -72,11 +72,20 @@ by what things are, not by the PS3:
 * **CPU models.** What an ISA's specification leaves to the implementation
   is a CPU model chosen at build time, as a cost model is: the PowerPC's
   `XSPE_PPC_MODEL` (`cell` for the PS3; `src/isa/ppc/model/cell.lisp`),
-  AArch32's `XSPE_A32_MODEL` (`a57` for the Switch, `a9` for the PS Vita;
-  `src/isa/a32/model/`), the host's `XSPE_COST_CPU`. A family with several
-  models in one build (MIPS's `XSPE_MIPS_MODELS`, the 680x0's
-  `XSPE_M68K_MODELS`: the 68000 to the 68060, the CPU32, the SCC68070)
-  makes each model its own ISA on one state.
+  the host's `XSPE_COST_CPU`. A family with several models in one build
+  makes each model its own ISA on one state (the 680x0's `XSPE_M68K_MODELS`:
+  the 68000 to the 68060, the CPU32, the SCC68070). The families on the
+  shared facility (`cmake/models.cmake`, `src/core/model.lisp`) list a
+  build's models in `XSPE_<FAMILY>_MODELS`, each name checked against the
+  family's `model/` and its description expanded once per model, with an
+  executor and a step for each: MIPS's (`r3000a r5900` for the PS2, `vr4300
+  rsp` for the N64), the PDP-11's, AArch32's (`a9` for the PS Vita, `arm7tdmi`
+  for the GBA; `src/isa/a32/model/`). The list's order is the load order and
+  decides the names: where the model files name one ISA (AArch32's `a32`,
+  `t32`, `t16`), the first model listed keeps those names and each later one
+  takes `<isa>-<model>`, so a machine of two lists first the model the other
+  areas name (the recompiler, the tests). AArch32's `XSPE_A32_MODEL`, its one
+  model's key before the list, is still read: as the list's first.
 * **Machines.** `src/sys/<machine>` is a machine: the guest ISAs it needs,
   its firmware (HLE) and its loader. `src/lib` has the formats any machine
   may use (ELF, ISO 9660, AES, inflate, SHA-1); `src/dev` the devices

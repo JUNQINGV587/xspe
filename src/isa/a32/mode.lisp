@@ -78,9 +78,9 @@
 (defconstant +vec-irq+ #x18)
 (defconstant +vec-fiq+ #x1C)
 
-;; (when-a32-has (feature...) form...): FORMS, top-level, only on a model with every FEATURE
+;; (when-a32-has (feature...) form...): FORMS, top-level, only where one of the build's models has every FEATURE
 (defmacro when-a32-has ((&rest features) &body forms)
-  (if (apply #'a32-has features) `(progn ,@forms) nil))
+  (if (apply #'a32-any-has features) `(progn ,@forms) nil))
 
 ;; ALUExceptionReturn and LDM's: CPSR := SPSR (ARM-EXCEPTION-RETURN), then
 ;; the pc := ADDRESS aligned for the state restored; UNPREDICTABLE in User

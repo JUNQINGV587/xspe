@@ -18,9 +18,9 @@
 ;; SETFLAGS; S with Rd 15 is ALUExceptionReturn, UNPREDICTABLE at EL0
 ;; (Arm ARM G1.13.4: an exception return from User mode)
 ;; (in a privileged model, CPSR := SPSR and the branch: mode.lisp)
-(defmacro dp-write (d r setflags flags)
+(defmacro dp-write (d r setflags flags &environment env)
   `(if (and (= ,d 15) ,setflags)
-       ,(if (a32-has :privileged) `(exception-return-to ,r) '(raise :unpredictable))
+       ,(if (a32-has-in env :privileged) `(exception-return-to ,r) '(raise :unpredictable))
        (if (= ,d 15)
            (alu-write-pc ,r)
            (progn (set-r ,d ,r) (when ,setflags ,flags)))))
@@ -77,10 +77,14 @@
 ;; operand"; [GBATESTS] arm/data_processing.asm tests 224 and 225 check Rm and Rn). Other models keep
 ;; the Arm ARM's UNPREDICTABLE for every register of them 15.
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun pc-shift-12-p () (eql (getf (find-model (isa-model 'a32)) :pc-shift-offset 8) 12))
-  (defun rsr-unpredictable (regs) (if (pc-shift-12-p) (remove-if-not (lambda (x) (eq x 'rs)) regs) regs)))
-(defmacro r-rsr (n)
-  (if (pc-shift-12-p)
+  (defun pc-shift-12-p (env) (eql (getf (find-model (a32-env-model env)) :pc-shift-offset 8) 12))
+  (defun rsr-unpredictable (env regs) (if (pc-shift-12-p env) (remove-if-not (lambda (x) (eq x 'rs)) regs) regs)))
+;; (unless-pc-rsr (reg...) body...): UNLESS-PC of the registers a register-shifted register form may not
+;; give as 15, for the model in scope (each model's body expands it again)
+(defmacro unless-pc-rsr ((&rest regs) &body body &environment env)
+  `(unless-pc ,(rsr-unpredictable env regs) ,@body))
+(defmacro r-rsr (n &environment env)
+  (if (pc-shift-12-p env)
       (let ((g (gensym "N"))) `(let ((,g ,n)) (if (= ,g 15) (wrap 32 (+ (insn-pc) 12)) (reg gpr ,g))))
       `(r ,n)))
 
@@ -94,7 +98,7 @@
        (defa32 ,(dp-name base "I") (arith-op ,kind ,(if cmp 0 'rd) (r rn) (imm-a32) ,(if cmp nil '(= s 1))))
        (defa32 ,(dp-name base "R") (arith-op ,kind ,(if cmp 0 'rd) (r rn) (shifted-imm rm) ,(if cmp nil '(= s 1))))
        (defa32 ,(dp-name base "RR")
-         (unless-pc ,(rsr-unpredictable `(,@(if cmp nil '(rd)) rn rm rs))
+         (unless-pc-rsr (,@(if cmp nil '(rd)) rn rm rs)
            (arith-op ,kind ,(if cmp 0 'rd) (r-rsr rn) (shifted-reg rm rs) ,(if cmp nil '(= s 1))))))))
 
 ;; NAME-i-a1, NAME-r-a1, NAME-rr-a1 of a logical instruction; MOV and MVN read no Rn
@@ -106,7 +110,7 @@
          (defa32 ,(dp-name base "R")
            (logic-op ,kind ,(if test 0 'rd) ,(a) (shifted-imm rm) (shifted-imm-c rm) ,(if test nil '(= s 1))))
          (defa32 ,(dp-name base "RR")
-           (unless-pc ,(rsr-unpredictable `(,@(if test nil '(rd)) ,@(if move nil '(rn)) rm rs))
+           (unless-pc-rsr (,@(if test nil '(rd)) ,@(if move nil '(rn)) rm rs)
              (logic-op ,kind ,(if test 0 'rd) ,(a-rsr) (shifted-reg rm rs) (shifted-reg-c rm rs) ,(if test nil '(= s 1)))))))))
 
 ;;; ---- A32: ADD, ADC, SUB, SBC, RSB, RSC, CMP, CMN ----------------------------------

@@ -77,12 +77,12 @@
 ;; keeps the rule of an LDM (LEGACY-LDM-WBACK-P); an STM ^ stores the
 ;; base's value before the write-back.
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun user-wback-p () (and (a32-has :privileged) (not (a32-has :armv6)))))
+  (defun user-wback-p (env) (and (a32-has-in env :privileged) (not (a32-has-in env :armv6)))))
 ;; W 1 UNPREDICTABLE (ARMv6), or the write-back of the current mode's Rn
-(defmacro user-w-unpredictable () (if (user-wback-p) nil '(= w 1)))
-(defmacro user-ldm-wback ()
-  (and (user-wback-p) '(when (and (= w 1) (legacy-ldm-wback-p register_list rn)) (set-r rn wback))))
-(defmacro user-stm-wback () (and (user-wback-p) '(when (= w 1) (set-r rn wback))))
+(defmacro user-w-unpredictable (&environment env) (if (user-wback-p env) nil '(= w 1)))
+(defmacro user-ldm-wback (&environment env)
+  (and (user-wback-p env) '(when (and (= w 1) (legacy-ldm-wback-p register_list rn)) (set-r rn wback))))
+(defmacro user-stm-wback (&environment env) (and (user-wback-p env) '(when (= w 1) (set-r rn wback))))
 
 ;; LDM (User registers): R0-R14 of User mode
 (defa32 ldm-u-a1 (:feature :privileged)

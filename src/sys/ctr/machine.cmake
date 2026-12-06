@@ -9,13 +9,14 @@
 set(XSPE_GUESTS a32 pica)
 set(XSPE_MACHINE_INTERP ON)
 # the CPU model: the ARM11 MPCore's ARMv6K with VFPv2 and its CP15 (src/isa/a32/model/arm11.lisp), unless the
-# user's -DXSPE_A32_MODEL says otherwise
-if(NOT DEFINED CACHE{XSPE_A32_MODEL})
-    set(XSPE_A32_MODEL arm11 CACHE STRING "AArch32 CPU model: src/isa/a32/model/<model>.lisp (arm11, a9, ...)")
+# user's -DXSPE_A32_MODELS says otherwise
+if(NOT DEFINED CACHE{XSPE_A32_MODELS})
+    set(XSPE_A32_MODELS arm11 CACHE STRING "AArch32 CPU models: src/isa/a32/model/<model>.lisp, a list (cmake/models.cmake)")
 endif()
+xspe_isa_old_model(a32 XSPE_A32_MODEL)
 set(XSPE_MACHINE_MODES hle lle)
 # the main CPU's model, which a window's title names after the machine (cmake/switch.cmake): the ARM11's model
-set(XSPE_MACHINE_CPU ${XSPE_A32_MODEL})
+list(GET XSPE_A32_MODELS 0 XSPE_MACHINE_CPU)
 set(XSPE_MACHINE_AREAS sys/ctr/kernel)
 set(XSPE_MACHINE_HLE_AREAS sys/ctr/kernel)
 # the binary only: the entry

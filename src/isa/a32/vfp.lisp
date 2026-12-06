@@ -44,7 +44,7 @@
 ;; the cond clause that makes TEST's D16-D31 access UNDEFINED on a model
 ;; without :d32 (none on the others)
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun d16-clauses (test) (if (a32-has :d32) nil `((,test (raise :illegal))))))
+  (defun d16-clauses (env test) (if (a32-has-in env :d32) nil `((,test (raise :illegal))))))
 
 ;; (vfp-sized ((name v x) ...) [:len t] body...): BODY with each NAME the
 ;; register number its fields V and X give for the size field's precision;

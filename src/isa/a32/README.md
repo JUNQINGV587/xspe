@@ -5,7 +5,9 @@ A 32-bit program of a Switch's Cortex-A57 runs AArch32 at EL0, and a PS
 Vita's program the ARMv7-A of its Cortex-A9 at PL0. The Nintendo DS's
 ARM7TDMI (ARMv4T) and ARM946E-S (ARMv5TE) and the 3DS's ARM11 MPCore
 (ARMv6K) are models of the same description: five CPU models
-(`XSPE_A32_MODEL`: `a57`, `a9`, `arm7tdmi`, `arm946e`, `arm11`). The
+(`a57`, `a9`, `arm7tdmi`, `arm946e`, `arm11`), a build's in the list
+`XSPE_A32_MODELS` (cmake/models.cmake; the old `XSPE_A32_MODEL` is read as
+its first). The
 description is made as [docs/a32-from-sail.md](../../../docs/a32-from-sail.md)
 says: the encodings come from the decode clauses of sail-arm's
 `instrs32.sail` (Armv9.4-A, BSD-3-Clause-Clear), and the semantics are
@@ -13,9 +15,21 @@ written by hand in the normalized vocabulary (docs/norm.md) from the stubs.
 The three instruction sets share one state and the Sail's execute
 functions; each encoding adds its decode.
 
+A build may hold two models (a machine with two AArch32 CPUs). Each
+instruction is then defined once per model and its body expanded for that
+model (`model-case`, `feature-case`, and the macros that read the model
+through their `&environment`: `a32-has-in`); each model has its executors,
+decoders and step. The list's order decides the names: the first model
+keeps the ISAs `a32`, `t32`, `t16` and the functions `a32-execute`,
+`arm-step` ...; a later model gets `a32-<model>` ... and `arm-step-<model>`,
+reached as `(arm-step-of <model> cpu)`. So a machine lists first the model
+whose names the other areas use (the recompiler, the tests). Code outside an
+instruction that reads the model (the privileged state's entry, CP15, the
+FP helpers) is the first model's: a second model shares it.
+
 | File | Contents |
 |---|---|
-| `model/a57.lisp`, `model/a9.lisp` | the CPU models, one per build: `defmodel` of the ISAs `a32`, `t32`, `t16` with their features (`:armv8`, `:vfpv4`, `:idiv`, `:crc32`, `:crypto`, `:generic-timer`: the a57 has them, the a9 none; both have every feature of arch.lisp); docs/a32-from-sail.md, "The models" |
+| `model/a57.lisp`, `model/a9.lisp` | the CPU models, one or more per build: `defmodel` of the ISAs `a32`, `t32`, `t16` with their features (`:armv8`, `:vfpv4`, `:idiv`, `:crc32`, `:crypto`, `:generic-timer`: the a57 has them, the a9 none; both have every feature of arch.lisp); docs/a32-from-sail.md, "The models" |
 | `model/arm7tdmi.lisp`, `model/arm946e.lisp`, `model/arm11.lisp` | the DS's ARM7 (ARMv4T), the DS's ARM9 (ARMv5TE) and the 3DS's ARM11 MPCore (ARMv6K, VFPv2-D16): fewer of arch.lisp's features, and `:bl-halves` |
 | `arch.lisp` | the architecture version each encoding needs (`:armv5t`, `:armv5te`, `:armv6`, `:armv6k`, `:thumb2`, `:armv7`, `:vfp`, `:vfpv3`, `:fp16`, `:neon`), which `defa32`, `deft32`, `deft16` add to the encoding's features |
 | `mode.lisp` | the privileged state (`:privileged`): the modes, the banked registers (the file holds the current mode's view, `bank` the others'), the SPSRs, exception entry (`arm-enter-exception`, `arm-take-exception`), the IRQ and FIQ lines (`arm-take-interrupt`, which the step calls), exception return, reset |

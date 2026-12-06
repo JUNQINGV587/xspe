@@ -22,12 +22,12 @@
 
 ;; VLDR, VSTR ([instrs32] VLDR_Op_A, VSTR_Op_A): Rn (Align(PC, 4) for the
 ;; pc) plus or minus imm8 * 4; size 10 S[Vd:D], 11 D[D:Vd]; 00 and 01 (FP16) UNDEFINED
-(defmacro vldr-op (store)
+(defmacro vldr-op (store &environment env)
   `(if (< size 2)
        (raise :illegal)
        (let* ((base (if (= rn 15) (pc-align4) (r rn)))
               (addr (wrap 32 (if (= u 1) (+ base (ash imm8 2)) (- base (ash imm8 2))))))
-         (cond ,@(d16-clauses '(and (= size 3) (= d 1)))
+         (cond ,@(d16-clauses env '(and (= size 3) (= d 1)))
                ((/= (logand addr 3) 0) (raise :alignment))
                ((= size 2)
                 ,(if store
@@ -44,12 +44,12 @@
 ;; VLDM, VSTM ([instrs32] VLDM_Op_A, VSTM_Op_A): SINGLE, S[Vd:D] and imm8
 ;; registers; else D[D:Vd] and imm8 / 2; from Rn up (U 1) or from Rn minus
 ;; the size (U 0, decrement before); W writes the other end back
-(defmacro vldm-op (store single)
+(defmacro vldm-op (store single &environment env)
   `(let* ((dd ,(if single '(s-index vd d) '(d-index vd d)))
           (regs ,(if single 'imm8 '(ash imm8 -1)))
           (size (ash imm8 2)))
      (cond ((or (and (= p 0) (= u 0) (= w 0)) (and (= p u) (= w 1))) (raise :illegal))
-           ,@(unless single (d16-clauses '(> (+ dd regs) 16)))
+           ,@(unless single (d16-clauses env '(> (+ dd regs) 16)))
            ((or (and (= rn 15) (or (= w 1) (not (a32-p))))
                 (= regs 0) ,@(unless single '((> regs 16))) (> (+ dd regs) 32)
                 ,@(unless single '((and (= (logand imm8 1) 1) (> (+ dd regs) 16)))))
@@ -101,18 +101,18 @@
 ;; Advanced SIMD does not have: a byte or a halfword (only the word is
 ;; VFPv2's, [ARMARM7] A8.8.341), or a D16-D31 one without :d32
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun vfp-only-word (sel x)
-    "the cond clauses that make such a VMOV UNDEFINED on this model (none on a9 and a57)"
-    (let ((tests (append (unless (a32-has :neon) `((/= (logand ,sel 11) 0)))
-                         (unless (a32-has :d32) `((= ,x 1))))))
+  (defun vfp-only-word (env sel x)
+    "the cond clauses that make such a VMOV UNDEFINED on the model in scope (none on a9 and a57)"
+    (let ((tests (append (unless (a32-has-in env :neon) `((/= (logand ,sel 11) 0)))
+                         (unless (a32-has-in env :d32) `((= ,x 1))))))
       (and tests `(((or ,@tests) (raise :illegal)))))))
 
 ;; VMOV from a core register to a scalar ([instrs32] VMOV_rs_Op_A):
 ;; opc1:opc2 1xxx a byte, 0xx1 a halfword, 0x00 a word; 0x10 UNDEFINED
-(defmacro vmov-rs-op ()
+(defmacro vmov-rs-op (&environment env)
   `(let ((dd (d-index vd d)) (sel (logior (ash opc1 2) opc2)))
      (cond ((= (logand sel 11) 2) (raise :illegal))
-           ,@(vfp-only-word 'sel 'd)
+           ,@(vfp-only-word env 'sel 'd)
            ((= rt 15) (raise :unpredictable))
            ((= (bit-at sel 3) 1)
             (set-dreg dd (set-lane-le 8 (dreg dd) (logand sel 7) (logand (r rt) #xFF))))
@@ -122,10 +122,10 @@
 
 ;; VMOV from a scalar to a core register ([instrs32] VMOV_sr_Op_A): as
 ;; VMOV_rs, U:opc1:opc2; U 1 zero-extends; a word with U 1, and x0x10, UNDEFINED
-(defmacro vmov-sr-op ()
+(defmacro vmov-sr-op (&environment env)
   `(let ((nn (d-index vn n)) (sel (logior (ash opc1 2) opc2)))
      (cond ((or (= (logand sel 11) 2) (and (= u 1) (= (logand sel 11) 0))) (raise :illegal))
-           ,@(vfp-only-word 'sel 'n)
+           ,@(vfp-only-word env 'sel 'n)
            ((= rt 15) (raise :unpredictable))
            ((= (bit-at sel 3) 1)
             (let ((x (lane-le 8 (dreg nn) (logand sel 7)))) (set-r rt (if (= u 1) x (wrap 32 (sext 8 x))))))

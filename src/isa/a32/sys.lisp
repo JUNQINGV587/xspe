@@ -51,21 +51,21 @@
                 (arm-write-cpsr cpu (logior (logand (reg cpsr) (logxor w #xFFFFFFFF)) (logand v w))))))))
 
 ;; the bodies of MRS and MSR: EL0's, or a privileged model's
-(defmacro mrs-a32 ()
-  (if (a32-has :privileged)
+(defmacro mrs-a32 (&environment env)
+  (if (a32-has-in env :privileged)
       `(cond ((= rd 15) (raise :unpredictable))
              ((= r 0) (set-r rd (reg cpsr)))
              ((= (arm-bank-of (reg cpsr)) 0) (raise :unpredictable))
              (t (set-r rd (arm-spsr-of cpu))))
       `(if (or (= rd 15) (= r 1)) (raise :unpredictable) (mrs-op rd))))
-(defmacro msr-a32 (value (&rest unpredictable))
-  (if (a32-has :privileged)
+(defmacro msr-a32 (value (&rest unpredictable) &environment env)
+  (if (a32-has-in env :privileged)
       `(if (or (= mask 0) ,@unpredictable) (raise :unpredictable) (msr-priv-op ,value mask r))
       `(if (or (= mask 0) ,@unpredictable (= r 1)) (raise :unpredictable) (msr-op ,value mask))))
 
 ;; WFI in a privileged model: wait for interrupt (ARM-HALTED, mode.lisp);
 ;; at EL0 (a9, a57) nothing
-(defmacro wfi-op () (if (a32-has :privileged) '(setf (arm-halted cpu) 1) nil))
+(defmacro wfi-op (&environment env) (if (a32-has-in env :privileged) '(setf (arm-halted cpu) 1) nil))
 
 ;;; ---- A32 ------------------------------------------------------------------------------
 (defa32 mrs-a1 (mrs-a32))

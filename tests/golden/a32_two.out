@@ -1,0 +1,13 @@
+models arm946e arm7tdmi
+isas a32 t32 t16 / a32-arm7tdmi t32-arm7tdmi t16-arm7tdmi
+arm946e clz r0, r1: 15                       000000000000000F
+arm7tdmi clz r0, r1: undefined               0000000000000001
+arm7tdmi ldrh r0, [r1] (0x2001): rotated     0000000044000033
+arm946e ldr pc, [r1] (0x3001): pc            0000000000003000
+  Thumb                                      0000000000000001
+arm7tdmi ldr pc, [r1] (0x3001): pc           0000000000003000
+  still A32                                  0000000000000000
+arm7tdmi mrc p15 (control): undefined        0000000000000001
+arm946e mrc p15 (control): no exception      0000000000000000
+0 wrong
+[exit 0]

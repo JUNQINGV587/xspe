@@ -31,10 +31,10 @@
 ;; (list-aligned (addr) body...): BODY with ADDR a list's first address as
 ;; the access uses it: ARMv7 raises :alignment for one not word-aligned
 ;; (MemS); before ARMv7 its bits 1-0 are ignored (LIST-ADDRESS)
-(defmacro list-aligned ((addr) &body body)
-  (cond ((a32-has :armv7) `(if (/= (logand ,addr 3) 0) (raise :alignment) (progn ,@body)))
+(defmacro list-aligned ((addr) &body body &environment env)
+  (cond ((a32-has-in env :armv7) `(if (/= (logand ,addr 3) 0) (raise :alignment) (progn ,@body)))
         ;; the arm11: SCTLR.U or A 1, :alignment (cp15.lisp)
-        ((v6-align-p)
+        ((v6-align-p env)
          `(if (and (/= (logand ,addr 3) 0) (= (logior (sctlr-u) (sctlr-a)) 1))
               (raise :alignment)
               (progn (setq ,addr (list-address ,addr)) ,@body)))
@@ -43,8 +43,8 @@
 ;; (with-list-address (addr start) body...): BODY with ADDR the list's
 ;; first address, as LIST-ALIGNED gives it (SRS, RFE, LDM and STM (user
 ;; registers): priv.lisp)
-(defmacro with-list-address ((addr start) &body body)
-  (if (v6-align-p)
+(defmacro with-list-address ((addr start) &body body &environment env)
+  (if (v6-align-p env)
       `(let ((,addr ,start)) (list-aligned (,addr) ,@body))
       `(let ((,addr (list-address ,start))) ,@body)))
 
@@ -53,8 +53,8 @@
 ;; only register or not its last ([SCARLETNX] src/nds/cpu/cpu.c for the
 ;; ARM9; the ARM7TDMI's from GBATEK *(unverified)*). A store of the base
 ;; that is not the list's lowest stores the written-back value *(unverified)*
-(defmacro legacy-ldm-wback-p (list n)
-  (if (a32-has :armv5t)
+(defmacro legacy-ldm-wback-p (list n &environment env)
+  (if (a32-has-in env :armv5t)
       `(or (= (bit-at ,list ,n) 0) (= ,list (ash 1 ,n)) (>= ,list (ash 2 ,n)))
       `(= (bit-at ,list ,n) 0)))
 
@@ -62,7 +62,7 @@
 
 ;; LDM, LDMIB, LDMDA, LDMDB ([instrs32] LDM_Op_A ...): R0-R14 of the list,
 ;; then the pc; the write-back of Rn + or - 4n
-(defmacro ldm-op (n registers wback mode)
+(defmacro ldm-op (n registers wback mode &environment env)
   (let ((base (gensym "BASE")) (count (gensym "COUNT")) (addr (gensym "ADDR")) (list (gensym "LIST")))
     `(let* ((,list ,registers) (,base (r ,n)) (,count (popcnt 16 ,list)) (,addr (list-start ,base ,count ,mode)))
        (list-aligned (,addr)
@@ -71,21 +71,21 @@
                             (set-r ,i (mem 32 ,addr))
                             (setq ,addr (wrap 32 (+ ,addr 4)))))
          (when ,wback
-           ,(if (a32-has :armv7)
+           ,(if (a32-has-in env :armv7)
                 `(set-r ,n (if (= (bit-at ,list ,n) 0) (list-wback ,base ,count ,mode) (undefined 32)))
                 `(when (legacy-ldm-wback-p ,list ,n) (set-r ,n (list-wback ,base ,count ,mode)))))
          (when (= (bit-at ,list 15) 1) (load-write-pc (mem 32 ,addr)))))))
 
 ;; STM, STMIB, STMDA, STMDB ([instrs32] STM_Op_A ...): R0-R14 of the list,
 ;; then the pc (PCStoreValue); the write-back of Rn + or - 4n
-(defmacro stm-op (n registers wback mode)
+(defmacro stm-op (n registers wback mode &environment env)
   (let ((base (gensym "BASE")) (count (gensym "COUNT")) (addr (gensym "ADDR")) (list (gensym "LIST")))
     `(let* ((,list ,registers) (,base (r ,n)) (,count (popcnt 16 ,list)) (,addr (list-start ,base ,count ,mode)))
        (list-aligned (,addr)
          ,@(loop for i below 15
                  collect `(when (= (bit-at ,list ,i) 1)
                             (set-mem 32 ,addr (if (and (= ,i ,n) ,wback (/= ,i (ctz 16 ,list)))
-                                                  ,(if (a32-has :armv7) '(undefined 32) `(list-wback ,base ,count ,mode))
+                                                  ,(if (a32-has-in env :armv7) '(undefined 32) `(list-wback ,base ,count ,mode))
                                                   (r ,i)))
                             (setq ,addr (wrap 32 (+ ,addr 4)))))
          (when (= (bit-at ,list 15) 1) (set-mem 32 ,addr (pc-store-value)))
@@ -107,15 +107,15 @@
                     (when ,wback (set-r ,n (list-wback ,base 16 ,mode))))))))
 ;; (on-empty-list form): FORM on a model with :empty-list, else UNPREDICTABLE; (if-empty-list (form)
 ;; body...): that for an empty list, BODY for a list of registers
-(defmacro on-empty-list (form) (if (a32-has :empty-list) form '(raise :unpredictable)))
+(defmacro on-empty-list (form &environment env) (if (a32-has-in env :empty-list) form '(raise :unpredictable)))
 (defmacro if-empty-list ((form) &body body)
   `(if (= register-list 0) (on-empty-list ,form) (progn ,@body)))
 
 ;;; ---- A32 ------------------------------------------------------------------------------
 ;; Rn 15 is UNPREDICTABLE, and so is a load with write-back to a register of the list (before ARMv7,
 ;; LEGACY-LDM-WBACK-P); an empty list above
-(defmacro ldm-a32 (mode)
-  `(if (or (= rn 15) ,@(when (a32-has :armv7) '((and (= w 1) (= (bit-at register-list rn) 1)))))
+(defmacro ldm-a32 (mode &environment env)
+  `(if (or (= rn 15) ,@(when (a32-has-in env :armv7) '((and (= w 1) (= (bit-at register-list rn) 1)))))
        (raise :unpredictable)
        (if-empty-list ((empty-list-op rn t (= w 1) ,mode nil))
          (ldm-op rn register-list (= w 1) ,mode))))

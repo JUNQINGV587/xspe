@@ -11,14 +11,15 @@ set(XSPE_MACHINE_INTERP ON)
 set(XSPE_A32_BUS ON)
 # the display: the DS's 2D engine, which grew from the GBA's, as the GBA's (src/isa/nds2d, the agb-2d switch)
 set(XSPE_NDS2D_AGB ON)
-# the GBA's CPU: ARMv4T, the ARM7TDMI (src/isa/a32/model/arm7tdmi.lisp), unless the user's -DXSPE_A32_MODEL says
+# the GBA's CPU: ARMv4T, the ARM7TDMI (src/isa/a32/model/arm7tdmi.lisp), unless the user's -DXSPE_A32_MODELS says
 # otherwise
-if(NOT DEFINED CACHE{XSPE_A32_MODEL})
-    set(XSPE_A32_MODEL arm7tdmi CACHE STRING "AArch32 CPU model: src/isa/a32/model/<model>.lisp")
+if(NOT DEFINED CACHE{XSPE_A32_MODELS})
+    set(XSPE_A32_MODELS arm7tdmi CACHE STRING "AArch32 CPU models: src/isa/a32/model/<model>.lisp, a list (cmake/models.cmake)")
 endif()
+xspe_isa_old_model(a32 XSPE_A32_MODEL)
 set(XSPE_MACHINE_MODES hle)
 # the main CPU's model, which a window's title names after the machine (cmake/switch.cmake)
-set(XSPE_MACHINE_CPU ${XSPE_A32_MODEL})
+list(GET XSPE_A32_MODELS 0 XSPE_MACHINE_CPU)
 set(XSPE_MACHINE_AREAS sys/gba/bios)
 set(XSPE_MACHINE_HLE_AREAS sys/gba/bios)
 # the binary only: the screen through the presenter, the entry

@@ -10,13 +10,14 @@
 set(XSPE_GUESTS a32 usse gxm)
 set(XSPE_MACHINE_INTERP ON)
 # the Vita's CPU model: the Cortex-A9's ARMv7-A, VFPv3-D32 and NEON (src/isa/a32/model/a9.lisp), unless the
-# user's -DXSPE_A32_MODEL says otherwise
-if(NOT DEFINED CACHE{XSPE_A32_MODEL})
-    set(XSPE_A32_MODEL a9 CACHE STRING "AArch32 CPU model: src/isa/a32/model/<model>.lisp (a57, a9)")
+# user's -DXSPE_A32_MODELS says otherwise
+if(NOT DEFINED CACHE{XSPE_A32_MODELS})
+    set(XSPE_A32_MODELS a9 CACHE STRING "AArch32 CPU models: src/isa/a32/model/<model>.lisp, a list (cmake/models.cmake)")
 endif()
+xspe_isa_old_model(a32 XSPE_A32_MODEL)
 set(XSPE_MACHINE_MODES hle lle)
 # the main CPU's model, which a window's title names after the machine (cmake/switch.cmake): the Cortex-A9's model
-set(XSPE_MACHINE_CPU ${XSPE_A32_MODEL})
+list(GET XSPE_A32_MODELS 0 XSPE_MACHINE_CPU)
 set(XSPE_MACHINE_AREAS sys/vita/hle)
 set(XSPE_MACHINE_HLE_AREAS sys/vita/hle)
 # the binary only: the entry

@@ -37,51 +37,51 @@
 ;; wide (the GBA's save memory) answers the byte the whole address names.
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun legacy-aligned (addr mask) (if (build-has :a32-bus) addr `(logand ,addr ,mask))))
-(defmacro load-value (size addr signed)
-  (if (and (= size 2) (a32-has :half-rotate))
+(defmacro load-value (size addr signed &environment env)
+  (if (and (= size 2) (a32-has-in env :half-rotate))
       (if signed
           `(if (= (logand ,addr 1) 1) (wrap 32 (sext 8 (mem 8 ,addr))) (wrap 32 (sext 16 (mem 16 ,addr))))
           `(rotr 32 (mem 16 ,(legacy-aligned addr #xFFFFFFFE)) (* 8 (logand ,addr 1))))
       (let* ((legacy (cond ((= size 4) `(rotr 32 (mem 32 ,(legacy-aligned addr #xFFFFFFFC)) (* 8 (logand ,addr 3))))
                            ((= size 2) `(mem 16 ,(legacy-aligned addr #xFFFFFFFE)))
                            (t `(mem 8 ,addr))))
-             (v (cond ((a32-has :armv7) `(mem ,(* 8 size) ,addr))
-                      ((and (v6-align-p) (> size 1)) `(if (= (sctlr-u) 1) (mem ,(* 8 size) ,addr) ,legacy))
+             (v (cond ((a32-has-in env :armv7) `(mem ,(* 8 size) ,addr))
+                      ((and (v6-align-p env) (> size 1)) `(if (= (sctlr-u) 1) (mem ,(* 8 size) ,addr) ,legacy))
                       (t legacy))))
         (if (and signed (< size 4)) `(wrap 32 (sext ,(* 8 size) ,v)) v))))
 
 ;; the address a store of SIZE bytes uses: before ARMv7 the bits below the
 ;; size are ignored ([ARMARM5] A2.8), by the bus where the machine has one
 ;; (LEGACY-ALIGNED)
-(defmacro store-address (size addr)
+(defmacro store-address (size addr &environment env)
   (let ((legacy (legacy-aligned addr (if (= size 4) #xFFFFFFFC #xFFFFFFFE))))
-    (cond ((or (a32-has :armv7) (= size 1)) addr)
-          ((v6-align-p) `(if (= (sctlr-u) 1) ,addr ,legacy))
+    (cond ((or (a32-has-in env :armv7) (= size 1)) addr)
+          ((v6-align-p env) `(if (= (sctlr-u) 1) ,addr ,legacy))
           (t legacy))))
 
 ;; (single-aligned (size addr) body...): BODY, or with SCTLR.A 1 (the
 ;; arm11) :alignment for an address not aligned to SIZE (LDR, STR, LDRH ...)
 ;; (the forms themselves on the other models: their code stays the same)
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun single-aligned-forms (size addr body)
-    (if (and (v6-align-p) (> size 1))
+  (defun single-aligned-forms (env size addr body)
+    (if (and (v6-align-p env) (> size 1))
         `((if (and (= (sctlr-a) 1) (/= (logand ,addr ,(- size 1)) 0)) (raise :alignment) (progn ,@body)))
         body)))
-(defmacro single-aligned ((size addr) &body body)
-  (let ((forms (single-aligned-forms size addr body)))
+(defmacro single-aligned ((size addr) &body body &environment env)
+  (let ((forms (single-aligned-forms env size addr body)))
     (if (cdr forms) `(progn ,@forms) (car forms))))
 
 ;; the value a store of R15 gives (STR, STM): PC + 8, or the instruction's
 ;; address + 12 where the model's :pc-store-offset is 12 (IMPLEMENTATION
 ;; DEFINED in ARMv4 and ARMv5, [ARMARM5] A2.4.3: the ARM7TDMI's
 ;; [ARM7TDMITRM] *(unverified)*)
-(defmacro pc-store-value ()
-  (if (eql (getf (find-model (isa-model 'a32)) :pc-store-offset 8) 12)
+(defmacro pc-store-value (&environment env)
+  (if (eql (getf (find-model (a32-env-model env)) :pc-store-offset 8) 12)
       '(wrap 32 (+ (insn-pc) 12))
       '(r 15)))
 ;; R_read(n) of a register a store writes to memory
-(defmacro store-r (n)
-  (if (eql (getf (find-model (isa-model 'a32)) :pc-store-offset 8) 12)
+(defmacro store-r (n &environment env)
+  (if (eql (getf (find-model (a32-env-model env)) :pc-store-offset 8) 12)
       `(if (= ,n 15) (pc-store-value) (r ,n))
       `(r ,n)))
 
@@ -107,7 +107,7 @@
 
 ;; the literal forms ([instrs32] LDR_l_Op_A ...): from Align(PC, 4)
 ;; plus or minus the offset, with no write-back
-(defmacro load-literal-op (size signed tt add imm32)
+(defmacro load-literal-op (size signed tt add imm32 &environment env)
   (let* ((addr (gensym "ADDR")) (data (gensym "DATA"))
          (pc `(wrap 32 (if ,add (+ (pc-align4) ,imm32) (- (pc-align4) ,imm32))))
          (write (if (= size 4)
@@ -115,7 +115,7 @@
                          (raise :unpredictable)
                          (if (= ,tt 15) (load-write-pc ,data) (set-r ,tt ,data)))
                     `(set-r ,tt ,data))))
-    (if (and (v6-align-p) (> size 1))
+    (if (and (v6-align-p env) (> size 1))
         `(let ((,addr ,pc))
            (single-aligned (,size ,addr)
              (let ((,data (load-value ,size ,addr ,signed))) ,write)))
@@ -124,10 +124,10 @@
 ;; STR, STRB, STRH ([instrs32] STR_i_OpA ... STRH_r_Op_A) and the
 ;; unprivileged forms: Rt (the pc's PCStoreValue, R15) at the address,
 ;; then the write-back
-(defmacro store-op (size tt n offset add index wback)
+(defmacro store-op (size tt n offset add index wback &environment env)
   (let ((addr (gensym "ADDR")) (oa (gensym "OA")))
     `(with-address (,addr ,oa) (,n ,offset ,add ,index)
-       ,@(single-aligned-forms size addr
+       ,@(single-aligned-forms env size addr
            `((set-mem ,(* 8 size) (store-address ,size ,addr) ,(if (= size 4) `(store-r ,tt) `(logand (r ,tt) ,(ones (* 8 size)))))
              (when ,wback (set-r ,n ,oa)))))))
 
@@ -178,7 +178,7 @@
 ;; but on the ARM7TDMI (:wback-rt) its order: the write-back, then a load's data into Rt (the data wins); a
 ;; store stores Rt as it was before the write-back (LOAD-OP, STORE-OP; [SCARLETNX-AGB] cpu.c's transfer
 ;; quirk, *(unverified)*; [GBATESTS] arm/single_transfer.asm checks it on the console)
-(defmacro wback-rt (n tt) (if (a32-has :wback-rt) nil `(= ,n ,tt)))
+(defmacro wback-rt (n tt &environment env) (if (a32-has-in env :wback-rt) nil `(= ,n ,tt)))
 
 ;;; ---- A32: LDR, LDRB, STR, STRB (immediate, literal, register) --------------------------
 ;; P 0 with W 1 is the unprivileged form's (LDRT ...), taken first; Rn 1111
@@ -263,8 +263,8 @@
 (defa32 strht-a2 (unpriv (store-op 2 rt rn (r rm) (u-add) nil t) :reg t))
 ;; (word-aligned (addr) body...): BODY, or on the arm11 with SCTLR.U or A
 ;; 1, :alignment for an address not word-aligned (SWP; cp15.lisp)
-(defmacro word-aligned ((addr) &body body)
-  (if (v6-align-p)
+(defmacro word-aligned ((addr) &body body &environment env)
+  (if (v6-align-p env)
       `(if (and (/= (logand ,addr 3) 0) (= (logior (sctlr-u) (sctlr-a)) 1)) (raise :alignment) (progn ,@body))
       `(progn ,@body)))
 

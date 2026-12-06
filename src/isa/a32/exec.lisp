@@ -7,12 +7,21 @@
   (declare (type arm cpu) (ignore insn))
   (with-isa (a32) (raise :illegal)))
 
-(define-executor a32-execute a32 :illegal arm-illegal)
-(define-executor t32-execute t32 :illegal arm-illegal)
-(define-executor t16-execute t16 :illegal arm-illegal)
-(define-decoder a32-decode a32)
-(define-decoder t32-decode t32)
-(define-decoder t16-decode t16)
+;; each model's (package.lisp): the build's first model's under these names, another's under NAME-<model>
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun a32-model-name (base model)
+    "BASE's name for MODEL: BASE for the build's first model, BASE-<MODEL> for another"
+    (if (or (null (a32-models)) (null model) (string= (symbol-name model) (symbol-name (first (a32-models)))))
+        base
+        (intern (format nil "~A-~A" (symbol-name base) (symbol-name model)) :isa.a32))))
+(with-family-models (m a32)
+  `(progn
+     (define-executor ,(a32-model-name 'a32-execute m) ,(a32-isa 'a32 m) :illegal arm-illegal)
+     (define-executor ,(a32-model-name 't32-execute m) ,(a32-isa 't32 m) :illegal arm-illegal)
+     (define-executor ,(a32-model-name 't16-execute m) ,(a32-isa 't16 m) :illegal arm-illegal)
+     (define-decoder ,(a32-model-name 'a32-decode m) ,(a32-isa 'a32 m))
+     (define-decoder ,(a32-model-name 't32-decode m) ,(a32-isa 't32 m))
+     (define-decoder ,(a32-model-name 't16-decode m) ,(a32-isa 't16 m))))
 
 ;; A word with cond 1111 is the unconditional space's (Arm ARM F4.1): the
 ;; encodings that fix bits 31-28 to 1111. The decoder of all of A32 can
@@ -20,18 +29,17 @@
 ;; (immediate) and VHSUB), and that encoding's cond 1111 is UNDEFINED; so
 ;; the step decodes such a word among the unconditional encodings alone.
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun a32-uncond-insns ()
+  (defun a32-uncond-insns (isa)
     (remove-if-not (lambda (i) (and (= (ldb (byte 4 28) (insn-mask i)) 15) (= (ldb (byte 4 28) (insn-match i)) 15)))
-                   (isa-insn-list 'a32))))
-(defmacro define-a32-uncond ()
+                   (isa-insn-list isa))))
+(with-family-models (m a32)
   `(progn
-     (defun a32-uncond-execute (cpu insn)
+     (defun ,(a32-model-name 'a32-uncond-execute m) (cpu insn)
        (declare (type arm cpu) (type (unsigned-byte 32) insn))
-       ,(decode-tree (a32-uncond-insns) 0 (lambda (i) `(,(insn-fn i) cpu insn)) '(arm-illegal cpu insn)))
-     (defun a32-uncond-decode (insn)
+       ,(decode-tree (a32-uncond-insns (a32-isa 'a32 m)) 0 (lambda (i) `(,(insn-fn i) cpu insn)) '(arm-illegal cpu insn)))
+     (defun ,(a32-model-name 'a32-uncond-decode m) (insn)
        (declare (type (unsigned-byte 32) insn))
-       ,(decode-tree (a32-uncond-insns) 0 (lambda (i) (insn-index i)) -1))))
-(define-a32-uncond)
+       ,(decode-tree (a32-uncond-insns (a32-isa 'a32 m)) 0 (lambda (i) (insn-index i)) -1))))
 
 ;; One instruction of the set CPSR.T selects (Arm ARM E1.2). A32: the word
 ;; at the pc, which must be word-aligned (a BX to an A32 address with bit 1
@@ -55,28 +63,31 @@
 ;; 11110 or 11111 (Arm ARM F3.1), on a model with Thumb-2; before ARMv6T2
 ;; every Thumb instruction is a halfword, BL's and BLX's halves too
 ;; (arch.lisp, :bl-halves). A constant of the model: the step and the
-;; recompiler's fetch share it.
-(defmacro thumb32-first-p (hw)
-  (if (model-has-all (isa-model 'a32) '(:thumb2)) `(>= (ash ,hw -11) #b11101) nil))
+;; recompiler's fetch share it. The model is the ISA's in scope (each
+;; model's step), else the build's first (the recompiler's).
+(defmacro thumb32-first-p (hw &environment env)
+  (if (a32-has-in env :thumb2) `(>= (ash ,hw -11) #b11101) nil))
 
-;; one instruction (ARM-STEP's body)
-(defmacro arm-step-insn ()
+;; one instruction (ARM-STEP's body), on MODEL's executors
+(defmacro arm-step-insn (&optional model)
   `(let ((pc (arm-pc cpu)))
       (if (= (reg-field cpsr thumb) 0)
           (if (/= (logand pc 3) 0)
               (raise :alignment)
               (let ((insn (mem 32 pc)))
                 (step-begin 4)
-                (if (= (ash insn -28) 15) (a32-uncond-execute cpu insn) (a32-execute cpu insn))
+                (if (= (ash insn -28) 15)
+                    (,(a32-model-name 'a32-uncond-execute model) cpu insn)
+                    (,(a32-model-name 'a32-execute model) cpu insn))
                 (when (= (arm-exc cpu) 0) (step-end))))
           (let* ((hw (mem 16 pc)) (it (itstate)) (in-block (/= (logand it 15) 0)))
             (if (thumb32-first-p hw)
                 (let ((insn (logior (ash hw 16) (mem 16 (wrap 32 (+ pc 2))))))
                   (step-begin 4)
-                  (t32-execute cpu insn))
+                  (,(a32-model-name 't32-execute model) cpu insn))
                 (progn
                   (step-begin 2)
-                  (t16-execute cpu hw)))
+                  (,(a32-model-name 't16-execute model) cpu hw)))
             (when (= (arm-exc cpu) 0)
               (when in-block
                 (set-itstate (it-advance it)))
@@ -85,16 +96,25 @@
 ;; a privileged model (mode.lisp) takes a pending FIQ or IRQ instead of the
 ;; instruction: the interrupt is the step. Halted (a wait for interrupt,
 ;; ARM-HALTED), it runs nothing until the IRQ or FIQ line is 1, which
-;; wakes it whether or not CPSR.I or F masks it ([ARMARM7] B1.8.13)
-(defun arm-step (cpu)
-  (declare (type arm cpu))
-  (with-isa (a32)
-    (feature-case
-      (:privileged
-       (unless (and (= (arm-halted cpu) 1) (= (logior (arm-irq-line cpu) (arm-fiq-line cpu)) 0))
-         (setf (arm-halted cpu) 0)
-         (when (= (arm-take-interrupt cpu) 0) (arm-step-insn))))
-      (t (arm-step-insn)))))
+;; wakes it whether or not CPSR.I or F masks it ([ARMARM7] B1.8.13). Each
+;; model has its step: ARM-STEP the build's first's, (ARM-STEP-OF model cpu)
+;; another's.
+(with-family-models (m a32)
+  `(defun ,(a32-model-name 'arm-step m) (cpu)
+     (declare (type arm cpu))
+     (with-isa (,(a32-isa 'a32 m))
+       (feature-case
+         (:privileged
+          (unless (and (= (arm-halted cpu) 1) (= (logior (arm-irq-line cpu) (arm-fiq-line cpu)) 0))
+            (setf (arm-halted cpu) 0)
+            (when (= (arm-take-interrupt cpu) 0) (arm-step-insn ,m))))
+         (t (arm-step-insn ,m))))))
+
+;; (arm-step-of model cpu): one step of CPU on MODEL, one of the build's AArch32 models
+(defmacro arm-step-of (model cpu)
+  (unless (member (symbol-name model) (a32-models) :key #'symbol-name :test #'string=)
+    (error "ARM-STEP-OF: ~(~A~) is not one of the build's AArch32 models (~{~(~A~)~^ ~})" model (a32-models)))
+  `(,(a32-model-name 'arm-step model) ,cpu))
 
 ;; step until pc = STOP, an exception, or MAX steps; -> the steps run
 (defun arm-run (cpu stop max)
