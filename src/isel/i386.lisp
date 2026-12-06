@@ -22,6 +22,9 @@
 ;;;;    guest's semantics already: a build with (:xor k) reads (mem-read n
 ;;;;    (logxor a k)), and the cover finds the XOR before the access like any
 ;;;;    other operation; :flat and :r4o28 are (wrap 32 a) for a 32-bit guest.
+;;;;    A guest's declared secondary space (the SPU's local store) is
+;;;;    (x86-smem w a space) and (x86-sstore w a v space), the :smem tiles
+;;;;    (host-x86.lisp, X86-SMEM-TILE), as on x86-64.
 ;;;;
 ;;;; Not done (docs/isa.md's host checklist): the carry pairs and the
 ;;;; results in implicit registers (x86.lisp's search tiles: ADC, MUL's
@@ -113,9 +116,11 @@
                       :body e))))))))
 
   (defun i386-tile (f)
-    "the tiles of form F: with registers, and with its memory operand"
-    (let ((m (find-if #'x86-mem-operand-p (isa.x86:x86f-operands f))))
-      (remove nil (list (i386-tile-variant f nil) (and m (i386-tile-variant f m))))))
+    "the tiles of form F: with registers, with its flat memory operand, and
+     with a declared secondary space's (host-x86.lisp, X86-SMEM-TILE)"
+    (let* ((m (find-if #'x86-mem-operand-p (isa.x86:x86f-operands f)))
+           (mt (and m (i386-tile-variant f m))))
+      (remove nil (list (i386-tile-variant f nil) mt (x86-smem-tile mt)))))
 
   ;; ---- flags as tile operands (x86.lisp's header) ----------------------------------
 
@@ -204,6 +209,8 @@
     "operand X as an IA-32 form sees it: a register its 32 bits, an immediate
      of w bits its low w bits, sign-extended for a :sext operand"
     (cond ((eq kind :i64) `(wrap 32 ,x))
+          ;; a declared space's operand: its name, as x86.lisp's
+          ((eq kind :space) x)
           ((and (consp kind) (eq (car kind) :imm))
            (if (eq (third kind) :sext)
                `(sext ,(second kind) (wrap ,(second kind) ,x))
@@ -214,7 +221,8 @@
     "a register operand: a guest register, or a constant (loaded: MOV r32,
      imm32); an immediate: a constant that fits it"
     (declare (ignore leaves))
-    (cond ((eq kind :i64)
+    (cond ((eq kind :space) (or (eq expr :wide) (integerp expr)))
+          ((eq kind :i64)
            (or (and (consp expr) (eq (car expr) :reg))
                (and (static-p expr)
                     (multiple-value-bind (lo hi) (const-range expr)
@@ -232,7 +240,8 @@
     "a 32-bit register operand holds (wrap 32 SUB): sound when SUB is a
      32-bit value or the tile uses the operand only modulo 2^32 or as a
      signed 32-bit value (x86.lisp's X86-BIND-TARGET at 32 bits)"
-    (cond ((consp kind)
+    (cond ((eq kind :space) sub)
+          ((consp kind)
            (let ((m (modular-width var (getf tile :body))) (w (second kind)))
              (cond ((and m (<= m w) (not (i386-leaf-p sub kind nil)))
                     (simp (if (eq (third kind) :sext) `(sext ,m (wrap ,m ,sub)) `(wrap ,m ,sub))))
@@ -293,4 +302,4 @@
   (define-isel-host :i386
     :tiles i386-tiles :leaf-p i386-leaf-p :cost i386-cost :leaf-cost i386-leaf-cost
     :unify-hook x86-unify-hook :bind-target i386-bind-target :operand i386-operand-value
-    :memory (:order :le :read le-mem :write le-store :address-width 32)))
+    :memory (:order :le :read le-mem :write le-store :address-width 32 :space-read x86-smem :space-write x86-sstore)))

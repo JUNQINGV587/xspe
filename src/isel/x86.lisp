@@ -32,9 +32,6 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
 
-  ;; the host's reads of a declared secondary space are N-bit values (UWIDTH)
-  (pushnew 'x86-smem *sized-forms*)
-
   (defparameter *x86-implicit-gprs* '("RAX" "RCX" "RDX" "RBX" "RSI" "RDI")
     "the registers a form may read or write without naming them as operands")
 
@@ -53,36 +50,6 @@
             ((and (eq class 'isa.x86::imm) (<= width 32))
              (list :imm width (if (member :sext opts) :sext :zext)))
             (t nil))))
-
-  ;; ---- guest memory as the host sees it ----------------------------------------
-  ;; The unix resolute maps the guest's 4 GiB effective address space flat,
-  ;; at membase (docs/rec.md): guest address a is host address membase +
-  ;; (wrap 32 a), and the host is little-endian: (le-mem w a) and
-  ;; (le-store w a v), host.lisp's, which IA-32 shares. A declared
-  ;; secondary space (DEFMEM :space, e.g. A64's 39-bit wide space or the
-  ;; SPU's 18-bit local store) uses (x86-smem w a space) and (x86-sstore w
-  ;; a v space). An x86 form's memory operand is [membase + a], the address
-  ;; a in a register.
-
-  (defvar *verify-space-read* nil "bound by VERIFY-PLANS for a per-state secondary space")
-  (defvar *verify-space-write* nil "bound by VERIFY-PLANS for a per-state secondary space")
-
-  (defun x86-smem (w a space)
-    "the W-bit little-endian value at address A in secondary SPACE (verification)"
-    (cond ((eq space :wide)
-           (let ((v 0))
-             (dotimes (i (floor w 8) v)
-               (setq v (logior v (ash (wmem-read 8 (ldb (byte 64 0) (+ a i)) :le) (* 8 i)))))))
-          (*verify-space-read* (funcall *verify-space-read* w a space))
-          (t (error "no reader for secondary memory space ~S" space))))
-
-  (defun x86-sstore (w a v space)
-    "write V's low W bits little-endian at address A in secondary SPACE (verification)"
-    (cond ((eq space :wide)
-           (dotimes (i (floor w 8) nil)
-             (wmem-write 8 (ldb (byte 64 0) (+ a i)) (ldb (byte 8 (* 8 i)) v) :le)))
-          (*verify-space-write* (funcall *verify-space-write* w a v space))
-          (t (error "no writer for secondary memory space ~S" space))))
 
   (defvar *x86-tiles* nil
     "the tiles of every form, made once per process, or set by the build's file (<build>/gen/x86tiles.lisp,
@@ -174,25 +141,6 @@
                        ;; an xmm result's lane bodies (x86vec.lisp), for a
                        ;; guest's lane maps: the cover's :lane-cover
                        (and (eq dkind :v128) (not mem) (list :lanes (x86-form-lanes f)))))))))))
-
-  (defun x86-smem-body (e)
-    "E with (le-mem w addr) -> (x86-smem w addr space) and (le-store w addr v) -> (x86-sstore w addr v space)"
-    (cond ((atom e) e)
-          ((eq (car e) 'quote) e)
-          ((eq (car e) 'le-mem) (list 'x86-smem (second e) (x86-smem-body (third e)) 'space))
-          ((eq (car e) 'le-store)
-           (list 'x86-sstore (second e) (x86-smem-body (third e)) (x86-smem-body (fourth e)) 'space))
-          (t (cons (car e) (mapcar #'x86-smem-body (cdr e))))))
-
-  (defun x86-smem-tile (mem-tile)
-    "the secondary-space counterpart (:smem name) of a flat memory tile (:mem name)"
-    (when (and mem-tile (mentions-p (getf mem-tile :body) '(le-mem le-store)))
-      (list :op (list :smem (second (getf mem-tile :op)))
-            :rkind (getf mem-tile :rkind)
-            :params (append (getf mem-tile :params) '(space))
-            :okinds (append (getf mem-tile :okinds) '(:space))
-            :mem (getf mem-tile :mem)
-            :body (x86-smem-body (getf mem-tile :body)))))
 
   (defun x86-tile (f)
     "the tiles of form F: with registers, with its flat memory operand, and
