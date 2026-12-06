@@ -78,6 +78,8 @@
                   (if (= abs 1) (logand x #x7FFFFFFF) x)))))
     (if (= (ldb (byte 1 (+ 16 i)) pfx) 1) (logxor v #x80000000) v)))
 
+;; PFX with the bits of REMOVE cleared and those of ADD set
+(defmacro vfpu-rw (pfx remove add) `(logior (logand ,pfx ,(logand (lognot remove) #xFFFFFFFF)) ,add))
 ;; is lane I's swizzle in PFX past the N-lane vector (a zero result) [PPSSPP] RetainInvalidSwizzleST
 (defun vfpu-past (pfx n i)
   (declare (type (unsigned-byte 32) pfx) (type (unsigned-byte 8) n i))
@@ -536,47 +538,109 @@
   (progn (vfpu-dst cpu vt 1 0 (vfpu-h2f vhfloat)) (vfpu-eat cpu)))
 
 ;;; ---- matrices (vs, vt, vd of side %N: row r, column c is VFPU-MLANE) ------------------
-;;; A matrix instruction takes its prefixes on its last row alone, each its own way [PPSSPP]
-;;; Int_Vmmul ... : not described yet, refused while a prefix is set (+alx-why-vfpu-pfx+).
+;;; A matrix instruction computes its last element, or its last column, through its prefixes and the
+;;; rest without them, each its own way [PPSSPP] Int_Vmmul, Int_Vmscl, Int_Vmmov, Int_VMatrixInit,
+;;; Int_Vtfm; the D prefix's mask acts on the last column when vd is written (WriteMatrix).
 
-(defmacro vfpu-plain (&body body)
-  `(if (or (/= (vfc 0) #xE4) (/= (vfc 1) #xE4) (/= (vfc 2) 0))
-       (alx-refuse +alx-why-vfpu-pfx+)
-       (progn ,@body)))
-;; (vfpu-mtx N (R C) EXPR): every element computed, then written to vd
-(defmacro vfpu-mtx (n (r c) expr)
-  (let ((cells (loop for rr below n append (loop for cc below n collect (list rr cc (gensym "M"))))))
-    `(let (,@(loop for (rr cc v) in cells collect `(,v ,(subst cc c (subst rr r expr)))))
-       ,@(loop for (rr cc v) in cells collect `(setf (vfr (vfpu-mlane vd ,n ,rr ,cc)) ,v)))))
 (defmacro vfpu-m (reg n r c) (if (and (integerp r) (>= r n)) 0 `(vfr (vfpu-mlane ,reg ,n ,r ,c))))
+;; row I of column COL of the side-N matrix REG through the S or T prefix PFX (VFPU-SRC's rules)
+(defun vfpu-srcm (cpu pfx reg n col i)
+  (declare (type mips cpu) (type (unsigned-byte 32) pfx) (type (unsigned-byte 8) reg n col i))
+  (let* ((sw (ldb (byte 2 (* 2 i)) pfx)) (abs (ldb (byte 1 (+ 8 i)) pfx))
+         (v (if (= (ldb (byte 1 (+ 12 i)) pfx) 1)
+                (vfpu-pfx-const (+ sw (* 4 abs)))
+                (let ((x (if (< sw n) (aref (mips-vfr cpu) (vfpu-mlane reg n sw col)) 0)))
+                  (if (= abs 1) (logand x #x7FFFFFFF) x)))))
+    (if (= (ldb (byte 1 (+ 16 i)) pfx) 1) (logxor v #x80000000) v)))
+;; write element (R, C) of vd: the last column through the D prefix DP (saturated, masked)
+(defun vfpu-mdst (cpu reg n r c v dp)
+  (declare (type mips cpu) (type (unsigned-byte 8) reg n r c) (type (unsigned-byte 32) v dp))
+  (if (/= c (- n 1))
+      (setf (aref (mips-vfr cpu) (vfpu-mlane reg n r c)) v)
+      (when (= (ldb (byte 1 (+ 8 r)) dp) 0)
+        (setf (aref (mips-vfr cpu) (vfpu-mlane reg n r c)) (vfpu-sat dp r v))))
+  nil)
+;; (vfpu-mtx N (R C) EXPR DP): every element computed, then written to vd, the last column through DP
+(defmacro vfpu-mtx (n (r c) expr dp)
+  (let ((cells (loop for rr below n append (loop for cc below n collect (list rr cc (gensym "M"))))))
+    `(let ((dp ,dp) ,@(loop for (rr cc v) in cells collect `(,v ,(subst cc c (subst rr r expr)))))
+       ,@(loop for (rr cc v) in cells collect `(vfpu-mdst cpu vd ,n ,rr ,cc ,v dp))
+       (vfpu-eat cpu))))
+;; a D prefix's lane-0 mask and saturation moved to lane N-1 (the instructions that apply it to their
+;; last element alone)
+(defmacro vfpu-dp-last (n) `(logior (ash (logand (vfc 2) #x100) ,(- n 1)) (ash (logand (vfc 2) 3) ,(* 2 (- n 1)))))
 
-;; VMMUL: element (r, c) the dot product of column r of vs and column c of vt [PPSSPP] Int_Vmmul
+;; VMMUL: element (r, c) the dot product of column r of vs and column c of vt; the last element's
+;; through the S and T prefixes [PPSSPP] Int_Vmmul
 (defvfpu vmmul (:p :t :q) (vd vs vt) "Matrix Multiply"
-  (vfpu-plain (vfpu-mtx %n (r c) (vfpu-dot (vfpu-m vs %n 0 r) (vfpu-m vs %n 1 r) (vfpu-m vs %n 2 r) (vfpu-m vs %n 3 r)
-                                           (vfpu-m vt %n 0 c) (vfpu-m vt %n 1 c) (vfpu-m vt %n 2 c) (vfpu-m vt %n 3 c)))))
-;; VMSCL: every element times the single vt
+  (vfpu-mtx %n (r c)
+            (if (and (= r (- %n 1)) (= c (- %n 1)))
+                (vfpu-dot (vfpu-srcm cpu (vfc 0) vs %n r 0) (vfpu-srcm cpu (vfc 0) vs %n r 1)
+                          (vfpu-srcm cpu (vfc 0) vs %n r 2) (vfpu-srcm cpu (vfc 0) vs %n r 3)
+                          (vfpu-srcm cpu (vfc 1) vt %n c 0) (vfpu-srcm cpu (vfc 1) vt %n c 1)
+                          (vfpu-srcm cpu (vfc 1) vt %n c 2) (vfpu-srcm cpu (vfc 1) vt %n c 3))
+                (vfpu-dot (vfpu-m vs %n 0 r) (vfpu-m vs %n 1 r) (vfpu-m vs %n 2 r) (vfpu-m vs %n 3 r)
+                          (vfpu-m vt %n 0 c) (vfpu-m vt %n 1 c) (vfpu-m vt %n 2 c) (vfpu-m vt %n 3 c)))
+            (vfpu-dp-last %n)))
+;; VMSCL: every element times the single vt; the last column's through the S prefix, and vt through the
+;; T prefix's abs, negation and constants per row [PPSSPP] Int_Vmscl
 (defvfpu vmscl (:p :t :q) (vd vs vt) "Matrix Scale"
-  (vfpu-plain (let ((k (vfr vt))) (vfpu-mtx %n (r c) (vfpu-ieee fmul (vfpu-m vs %n r c) k)))))
-(defvfpu vmmov (:p :t :q) (vd vs) "Matrix Move" (vfpu-plain (vfpu-mtx %n (r c) (vfpu-m vs %n r c))))
-(defvfpu vmidt (:p :t :q) (vd) "Matrix Identity" (vfpu-plain (vfpu-mtx %n (r c) (if (= r c) #x3F800000 0))))
-(defvfpu vmzero (:p :t :q) (vd) "Matrix Zero" (vfpu-plain (vfpu-mtx %n (r c) 0)))
-(defvfpu vmone (:p :t :q) (vd) "Matrix One" (vfpu-plain (vfpu-mtx %n (r c) #x3F800000)))
+  (let ((k (vfr vt)) (tp (vfc 1)) (tl (ldb (byte 2 5) vt)))
+    (vfpu-mtx %n (r c)
+              (if (= c (- %n 1))
+                  (vfpu-ieee fmul (vfpu-srcm cpu (vfc 0) vs %n c r)
+                             (let* ((abs (ldb (byte 1 (+ 8 r)) tp))
+                                    (v (if (= (ldb (byte 1 (+ 12 r)) tp) 1)
+                                           (vfpu-pfx-const (+ tl (* 4 abs)))
+                                           (if (= abs 1) (logand k #x7FFFFFFF) k))))
+                               (if (= (ldb (byte 1 (+ 16 r)) tp) 1) (logxor v #x80000000) v)))
+                  (vfpu-ieee fmul (vfpu-m vs %n r c) k))
+              (vfc 2))))
+;; VMMOV: the last column through the S prefix
+(defvfpu vmmov (:p :t :q) (vd vs) "Matrix Move"
+  (vfpu-mtx %n (r c) (if (= c (- %n 1)) (vfpu-srcm cpu (vfc 0) vs %n c r) (vfpu-m vs %n r c)) (vfc 2)))
+;; VMIDT VMZERO VMONE: the last column's constants through the S prefix's abs and negations; a D prefix
+;; that saturates hangs the console: refused (+alx-why-vfpu-pfx+)
+(defmacro vfpu-minit (n value)
+  `(if (/= (logand (vfc 2) #xFF) 0)
+       (alx-refuse +alx-why-vfpu-pfx+)
+       (vfpu-mtx ,n (r c)
+                 (let ((v ,value))
+                   (if (= c (- ,n 1))
+                       (let* ((sp (vfc 0)) (abs (ldb (byte 1 (+ 8 r)) sp))
+                              (k (if (= v 0) (vfpu-pfx-const (* 4 abs)) (vfpu-pfx-const (+ 1 (* 4 abs))))))
+                         (if (= (ldb (byte 1 (+ 16 r)) sp) 1) (logxor k #x80000000) k))
+                       v))
+                 (vfc 2))))
+(defvfpu vmidt (:p :t :q) (vd) "Matrix Identity" (vfpu-minit %n (if (= r c) #x3F800000 0)))
+(defvfpu vmzero (:p :t :q) (vd) "Matrix Zero" (vfpu-minit %n 0))
+(defvfpu vmone (:p :t :q) (vd) "Matrix One" (vfpu-minit %n #x3F800000))
 
 ;; VTFMn: lane i of vd (n lanes) the dot product of column i of the side-n matrix vs and the vector
-;; vt; VHTFMn the same with vt one lane shorter and a one in its place [PPSSPP] Int_Vtfm
+;; vt; VHTFMn the same with vt one lane shorter and a one in its place. The last lane's through the S
+;; prefix on its column and the T prefix on vt, the lanes past vt the T prefix's constants (zero, or the
+;; homogeneous one), the D prefix's lane 0 on the last lane [PPSSPP] Int_Vtfm
 (defmacro define-vfpu-tfm (name side lanes homogeneous)
-  (let ((full (intern (format nil "~A~D.~A" name side (case side (2 "P") (3 "T") (t "Q"))) :isa.mips)))
+  (let ((full (intern (format nil "~A~D.~A" name side (case side (2 "P") (3 "T") (t "Q"))) :isa.mips))
+        (ds (loop for i below side collect (intern (format nil "D~D" i) :isa.mips)))
+        (tadd (logior (loop for k from lanes below 4 sum (ash 1 (+ 12 k)))
+                      (if homogeneous (ash 1 (* 2 (- side 1))) 0)))
+        (tremove (loop for k from lanes below 4 sum (ash 3 (* 2 k)))))
     `(defmips ,full (:only :allegrex) (:asm ,(string-downcase (symbol-name full)) vd vs vt)
        (:doc ,(if homogeneous "Homogeneous Transform Vector by Matrix" "Transform Vector by Matrix"))
-       (vfpu-plain
-        (let (,@(loop for i below side collect
-                      `(,(intern (format nil "D~D" i) :isa.mips)
-                        (vfpu-dot ,@(loop for k below 4 collect `(vfpu-m vs ,side ,k ,i))
-                                  ,@(loop for k below 4 collect
-                                          (cond ((< k lanes) `(vfr (vfpu-lane vt ,lanes ,k)))
-                                                ((and homogeneous (= k (- side 1))) #x3F800000)
-                                                (t 0)))))))
-          ,@(loop for i below side collect `(setf (vfr (vfpu-lane vd ,side ,i)) ,(intern (format nil "D~D" i) :isa.mips))))))))
+       (let (,@(loop for d in (butlast ds) for i from 0 collect
+                     `(,d (vfpu-dot ,@(loop for k below 4 collect `(vfpu-m vs ,side ,k ,i))
+                                    ,@(loop for k below 4 collect
+                                            (cond ((< k lanes) `(vfr (vfpu-lane vt ,lanes ,k)))
+                                                  ((and homogeneous (= k (- side 1))) #x3F800000)
+                                                  (t 0))))))
+             (,(car (last ds))
+              (let ((tp (vfpu-rw (vfc 1) ,tremove ,tadd)))
+                (vfpu-dot ,@(loop for k below 4 collect `(vfpu-srcm cpu (vfc 0) vs ,side ,(- side 1) ,k))
+                          ,@(loop for k below 4 collect `(vfpu-src cpu tp vt ,lanes ,k))))))
+         ,@(loop for d in (butlast ds) for i from 0 collect `(setf (vfr (vfpu-lane vd ,side ,i)) ,d))
+         (vfpu-dst-last cpu vd ,side ,(car (last ds)))
+         (vfpu-eat cpu)))))
 (define-vfpu-tfm vtfm 2 2 nil)
 (define-vfpu-tfm vtfm 3 3 nil)
 (define-vfpu-tfm vtfm 4 4 nil)
@@ -728,8 +792,6 @@
 ;;; ---- the instructions that rewrite their prefixes ([PPSSPP] VFPURewritePrefix: some fields of the
 ;;; S or T prefix forced, the others kept; both operands then read vs, or vs and vt) -------------
 
-;; PFX with the bits of REMOVE cleared and those of ADD set
-(defmacro vfpu-rw (pfx remove add) `(logior (logand ,pfx ,(logand (lognot remove) #xFFFFFFFF)) ,add))
 ;; a swizzle field of lanes A B C D, and the negations of lanes A B C D
 (defun vfpu-swz (a b c d) (logior a (ash b 2) (ash c 4) (ash d 6)))
 (defun vfpu-neg (a b c d) (ash (logior a (ash b 1) (ash c 2) (ash d 3)) 16))
@@ -1028,9 +1090,38 @@
           (vfpu-dst cpu vd %n i (vfpu-pick i d0 d1 d2 d3))))
     (vfpu-eat cpu)))
 
+;;; ---- exponents ----------------------------------------------------------------------------
+;;; VLGB VWBN VSBN VSBZ act on a single (vs through the S prefix; a swizzle past x a zero for VLGB and
+;;; VWBN) [PPSSPP] Int_Vlgb, Int_Vwbn, Int_Vsbn, Int_Vsbz
+
+;; VLGB: the unbiased exponent as a single (an infinity or NaN kept, a zero or denormal -inf)
+(defmips vlgb.s (:only :allegrex) (:asm "vlgb.s" vd vs) (:doc "Vector Log Binary")
+  (let* ((x (vfpu-src cpu (vfc 0) vs 1 0)) (e (ldb (byte 8 23) x)))
+    (vfpu-out 1 (cond ((vfpu-past (vfc 0) 1 0) 0) ((= e 255) x) ((= e 0) #xFF800000)
+                      (t (int-to-f :f32 :rne (- e 127)))))))
+;; VWBN: the exponent field set to vwrap, the significand (its hidden one included) shifted right by the
+;; exponent's rise or left by its fall (the difference's low four bits), what leaves the 23-bit field
+;; dropped; an infinity, NaN, zero or denormal ORs vwrap into its field as it is
+(defmips vwbn.s (:only :allegrex) (:asm "vwbn.s" vd vs vwrap) (:doc "Vector Wrap Binary")
+  (let* ((x (vfpu-src cpu (vfc 0) vs 1 0)) (pe (ldb (byte 8 23) x)) (m (logior (ldb (byte 23 0) x) #x800000)))
+    (vfpu-out 1 (cond ((vfpu-past (vfc 0) 1 0) 0)
+                      ((or (= pe 255) (= pe 0)) (logior x (ash vwrap 23)))
+                      (t (let ((m2 (if (> vwrap pe) (ash m (- (logand (- vwrap pe) 15))) (wrap 32 (ash m (logand (- pe vwrap) 15))))))
+                           (logior (logand x #x80000000) (logand m2 #x7FFFFF) (ash vwrap 23))))))))
+;; VSBN: the exponent field set to 127 + the word vt (through the T prefix), a zero, denormal, infinity
+;; or NaN kept
+(defmips vsbn.s (:only :allegrex) (:asm "vsbn.s" vd vs vt) (:doc "Vector Scale Binary")
+  (let* ((x (vfpu-src cpu (vfc 0) vs 1 0)) (e (logand (+ 127 (vfpu-src cpu (vfc 1) vt 1 0)) #xFF))
+         (prev (logand x #x7F800000)))
+    (vfpu-out 1 (if (or (= prev 0) (= prev #x7F800000)) x (logior (logand x #x807FFFFF) (ash e 23))))))
+;; VSBZ: the significand with the exponent of one, a NaN, zero or denormal kept
+(defmips vsbz.s (:only :allegrex) (:asm "vsbz.s" vd vs) (:doc "Vector Scale Binary to Zero")
+  (let ((x (vfpu-src cpu (vfc 0) vs 1 0)))
+    (vfpu-out 1 (if (or (fnan-p :f32 x) (= (logand x #x7F800000) 0)) x (logior (ash 127 23) (ldb (byte 23 0) x))))))
+
 ;;; ---- not described yet ------------------------------------------------------------------
-;;; Every other VFPU instruction of the table is refused by name (+alx-why-vfpu-todo+): VLGB,
-;;; VWBN, VSBN, VSBZ.
+;;; Every VFPU instruction of the table is described; one a later table adds is refused by name
+;;; (+alx-why-vfpu-todo+) until it is.
 
 (defmacro define-vfpu-undescribed ()
   (let ((have (mapcar #'insn-name (isa-insn-list 'allegrex))))

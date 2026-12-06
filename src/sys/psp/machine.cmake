@@ -4,5 +4,5 @@
 # this file with the machine's own when its first area exists (src/sys/ps5/machine.cmake
 # is a small one to follow). tests/sys/skeleton.cmake checks that it stops.
 message(FATAL_ERROR "XSPE_MACHINE=psp (Sony PlayStation Portable) is a skeleton, not buildable yet "
-    "(the CPU is a model of src/isa/mips, its VFPU in part). First missing: the rest of the VFPU. "
+    "(the CPU is a model of src/isa/mips, with its VFPU). First missing: the kernel as HLE by NID. "
     "See src/sys/psp/README.md.")

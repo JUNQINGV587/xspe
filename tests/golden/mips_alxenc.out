@@ -420,10 +420,10 @@ allegrex: encodings 425, with semantics 425
   vrot.p   11110011101 vrot:5 0 vs:7 1 vd:7 vrot.p vd vs vrot
   vrot.t   11110011101 vrot:5 1 vs:7 0 vd:7 vrot.t vd vs vrot
   vrot.q   11110011101 vrot:5 1 vs:7 1 vd:7 vrot.q vd vs vrot
-  vsbz.s   11010000001101100 vs:7 0 vd:7 
-  vsbn.s   011000010 vt:7 0 vs:7 0 vd:7 
-  vlgb.s   11010000001101110 vs:7 0 vd:7 
-  vwbn.s   11010011 vwrap:8 0 vs:7 0 vd:7 
+  vlgb.s   11010000001101110 vs:7 0 vd:7 vlgb.s vd vs
+  vwbn.s   11010011 vwrap:8 0 vs:7 0 vd:7 vwbn.s vd vs vwrap
+  vsbn.s   011000010 vt:7 0 vs:7 0 vd:7 vsbn.s vd vs vt
+  vsbz.s   11010000001101100 vs:7 0 vd:7 vsbz.s vd vs
 allegrex assembler: 00851820 00E83021 2549FFF9 018D5823 01F07024 02538825 02B6A026 0319B827 3062FF00 34A41234 3C068001 00083940 014B482A 01AE602B 8FAFFFF0 AFB00028 1420FFFE 10430004 08100004 0C100008 03E00008
 allegrex encoders: 00E83021 2549FFF9 8FAFFFF0 08100004
 allegrex round trips: 8500, decoded as another instruction with the word: 0

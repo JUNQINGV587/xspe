@@ -32,7 +32,9 @@ mtvc to CC: its 6 bits                               0000001B
 mfvc the S prefix                                    000000E4
 vmmul.q I*I: diagonal one                            3F800000
 vmmul.q I*I: off-diagonal zero                       00000000
-vmmul.q under a prefix: refused                      0000006A
+vmmul.q, S lane 3 negated: element (3, 3) -1         BF800000
+vmmul.q, S lane 3 negated: element (0, 0) 1          3F800000
+vmidt.q with a saturating D prefix: refused          0000006A
 vh2f.s: the low half first, 2.0                      40000000
 vh2f.s: then 1.0                                     3F800000
 vf2h.p back: 3C00_4000h                              3C004000
@@ -51,7 +53,10 @@ vcrsp.t x cross y = z: lane 0                        00000000
 vqmul.q identity * (1 2 3 4): lane 0                 3F800000
 vqmul.q identity * (1 2 3 4): lane 3                 40800000
 vrcp.s 2: 0.5                                        3F000000
-vlgb.s: refused, not described yet                   0000006B
+vlgb.s 10: 3                                         40400000
+vsbz.s 10: 1.25                                      3FA00000
+vsbn.s 10, -1: 1.25 * 2^-1                           3F200000
+vwbn.s 10 (1.25 * 2^3) to exponent 128: 2.0          40000000
 mfc2 (no VFPU instruction): refused                  00000069
 PASS (0 wrong)
 [exit 0]

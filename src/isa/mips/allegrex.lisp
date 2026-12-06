@@ -40,7 +40,7 @@
 (defconstant +alx-why-ic+ 103)           ; an interrupt controller register other than 0
 (defconstant +alx-why-reserved+ 104)     ; JALX, a coprocessor 1 or 3 operation the Allegrex has none of
 (defconstant +alx-why-vfpu+ 105)         ; a coprocessor 2 encoding that is no VFPU instruction
-(defconstant +alx-why-vfpu-pfx+ 106)     ; a VFPU matrix instruction under a prefix (vfpu.lisp: not described yet)
+(defconstant +alx-why-vfpu-pfx+ 106)     ; VMIDT VMZERO VMONE under a saturating D prefix (the console hangs)
 (defconstant +alx-why-vfpu-todo+ 107)    ; a VFPU instruction not described yet (vfpu.lisp)
 
 (defmacro alx-refuse (why) `(progn (setf (mips-why cpu) ,why) (raise :unsupported)))

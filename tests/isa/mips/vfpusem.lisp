@@ -98,10 +98,16 @@
     (vf-run cpu 'vmmul.q :vd 12 :vs 4 :vt 4)                    ; M300 = I * I
     (vf-want "vmmul.q I*I: diagonal one" (s 12) #x3F800000)
     (vf-want "vmmul.q I*I: off-diagonal zero" (s 13) 0)
-    (vf-run cpu 'vpfxs :vpfx #x1B)
+    ;; under a prefix only the last element's dot product takes it [PPSSPP] Int_Vmmul
+    (vf-run cpu 'vpfxs :vpfx (logior #xE4 #x80000))             ; lane 3 negated
     (vf-run cpu 'vmmul.q :vd 12 :vs 4 :vt 4)
-    (vf-want "vmmul.q under a prefix: refused" (mips-why cpu) +alx-why-vfpu-pfx+)
-    (setf (aref (mips-vfc cpu) 0) #xE4)
+    (vf-want "vmmul.q, S lane 3 negated: element (3, 3) -1" (s 111) #xBF800000)
+    (vf-want "vmmul.q, S lane 3 negated: element (0, 0) 1" (s 12) #x3F800000)
+    ;; a D prefix that saturates hangs the console under VMIDT: refused
+    (vf-run cpu 'vpfxd :vpfx 1)
+    (vf-run cpu 'vmidt.q :vd 12)
+    (vf-want "vmidt.q with a saturating D prefix: refused" (mips-why cpu) +alx-why-vfpu-pfx+)
+    (setf (aref (mips-vfc cpu) 2) 0)
     ;; ---- half floats, packed integers, colours (results in matrices 6 and 7)
     (sets 40 #x3C004000)                                        ; the halves 2.0 (low) and 1.0 (high)
     (vf-run cpu 'vh2f.s :vd 24 :vs 40)                          ; a pair: C600 = singles 24 56
@@ -145,9 +151,14 @@
     ;; ---- the functions (their console values: vfpufn.lisp) and the generator (vfpurnd.lisp)
     (sets 4 #x40000000)
     (vf-run cpu 'vrcp.s :vd 5 :vs 4) (vf-want "vrcp.s 2: 0.5" (s 5) #x3F000000)
-    ;; ---- not described yet
-    (vf-run cpu 'vlgb.s :vd 1 :vs 2)
-    (vf-want "vlgb.s: refused, not described yet" (mips-why cpu) +alx-why-vfpu-todo+)
+    ;; ---- exponents
+    (sets 4 #x41200000)                                         ; 10.0 = 1.25 * 2^3
+    (vf-run cpu 'vlgb.s :vd 5 :vs 4) (vf-want "vlgb.s 10: 3" (s 5) #x40400000)
+    (vf-run cpu 'vsbz.s :vd 5 :vs 4) (vf-want "vsbz.s 10: 1.25" (s 5) #x3FA00000)
+    (sets 6 #xFFFFFFFF)                                         ; -1
+    (vf-run cpu 'vsbn.s :vd 5 :vs 4 :vt 6) (vf-want "vsbn.s 10, -1: 1.25 * 2^-1" (s 5) #x3F200000)
+    (vf-run cpu 'vwbn.s :vd 5 :vs 4 :vwrap 128)                ; the significand 1.25 shifted left 2: its bits wrap out
+    (vf-want "vwbn.s 10 (1.25 * 2^3) to exponent 128: 2.0" (s 5) #x40000000)
     (vf-run cpu 'mfc2 :rt 1 :rd 0)
     (vf-want "mfc2 (no VFPU instruction): refused" (mips-why cpu) +alx-why-vfpu+)))
 
