@@ -10,5 +10,6 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/sema.lisp
     ${CMAKE_CURRENT_LIST_DIR}/eventflag.lisp
     ${CMAKE_CURRENT_LIST_DIR}/mutex.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/mbx.lisp
     ${CMAKE_CURRENT_LIST_DIR}/kernel.lisp
     ${CMAKE_CURRENT_LIST_DIR}/last.lisp)

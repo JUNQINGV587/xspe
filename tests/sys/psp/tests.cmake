@@ -79,10 +79,6 @@ list(APPEND psp_auto_xfail
     threads/fpl/free threads/fpl/priority threads/fpl/refer threads/fpl/tryallocate
     # the kernel's callbacks not described yet
     threads/lwmutex/callbacks
-    # message boxes not described yet
-    threads/mbx/cancel/cancel threads/mbx/create/create threads/mbx/delete/delete threads/mbx/mbx
-    threads/mbx/poll/poll threads/mbx/priority/priority threads/mbx/receive/receive threads/mbx/refer/refer
-    threads/mbx/send/send
     # message pipes not described yet
     threads/msgpipe/cancel threads/msgpipe/create threads/msgpipe/data threads/msgpipe/delete
     threads/msgpipe/msgpipe threads/msgpipe/receive threads/msgpipe/refer threads/msgpipe/send
