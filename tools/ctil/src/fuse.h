@@ -98,6 +98,8 @@ struct ctil_fgraph {
 	int64_t *hi;      /* range analysis upper bound */
 	uint8_t *ranged;  /* 1 when lo/hi are valid */
 	uint64_t *dem;    /* demanded-bit mask per node */
+	uint64_t *known0; /* bits proved to be 0 per node */
+	uint64_t *known1; /* bits proved to be 1 per node */
 	int *wrap_w;      /* for FOP_WRAP: wrap width (1..64), else 0 */
 };
 
@@ -109,6 +111,18 @@ void ctil_fg_ranges(struct ctil_fgraph *g, const int64_t *tlo, const int64_t *th
 
 /* Backward demanded-bit mask propagation (matches ucas/src/fuse.c:fg_demanded). */
 void ctil_fg_demanded(struct ctil_fgraph *g, const int *width);
+
+/* Forward sound known-bits propagation (known0 & known1 == 0 invariant).
+ * in_k0 / in_k1 are optional per-node incoming contracts (may be NULL). */
+void ctil_fg_known_bits(struct ctil_fgraph *g, const int *width,
+                        const uint64_t *in_k0, const uint64_t *in_k1);
+
+/* Joint block-level contract analysis: ranges + known-bits cross-tightening +
+ * backward demanded-bit propagation with optional per-root demanded contracts. */
+void ctil_fg_block_contracts(struct ctil_fgraph *g, const int *width,
+                             const int64_t *tlo, const int64_t *thi,
+                             const uint64_t *in_k0, const uint64_t *in_k1,
+                             const uint64_t *root_dem);
 
 /* Exact DAG cover with pattern fusions, modifiers, and k-feasible LUT cuts
  * (matches ucas/src/fuse.c:fg_cover). Returns total cover cost. */

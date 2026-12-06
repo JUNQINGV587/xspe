@@ -24,6 +24,10 @@
 #define A0 car(args)
 #define A1 car(cdr(args))
 #define A2 car(cdr(cdr(args)))
+#define A3 car(cdr(cdr(cdr(args))))
+#define A4 car(cdr(cdr(cdr(cdr(args)))))
+#define A5 car(cdr(cdr(cdr(cdr(cdr(args))))))
+#define A6 car(cdr(cdr(cdr(cdr(cdr(cdr(args)))))))
 #define DEF(name) static L name(L args, L form)
 #endif
 
@@ -142,6 +146,8 @@ void ctil_fg_free(struct ctil_fgraph *g)
 	free(g->hi);
 	free(g->ranged);
 	free(g->dem);
+	free(g->known0);
+	free(g->known1);
 	free(g->wrap_w);
 	memset(g, 0, sizeof *g);
 }
@@ -429,6 +435,355 @@ void ctil_fg_demanded(struct ctil_fgraph *g, const int *width)
 				int ww = g->wrap_w[i];
 				uint64_t wm = (ww <= 0 || ww >= 64) ? ~0ULL : (1ULL << ww) - 1ULL;
 				g->dem[a] |= D & wm;
+			}
+			break;
+		default:
+			for (k = 0; k < 3; k++)
+				if (g->arg[i][k] >= 0)
+					g->dem[g->arg[i][k]] = full[g->arg[i][k]];
+			break;
+		}
+	}
+	free(full);
+}
+
+/* ---- forward known-bits analysis & block-level contract propagation ---- */
+
+static uint64_t fuse_wmask(int w)
+{
+	return w <= 0 ? 0ULL : w >= 64 ? ~0ULL : (1ULL << w) - 1ULL;
+}
+
+static int fuse_ctz_u64(uint64_t x, int w)
+{
+	int n = 0;
+	if (w <= 0)
+		return 0;
+	if (w > 64)
+		w = 64;
+	while (n < w && !(x & 1ULL)) {
+		x >>= 1;
+		n++;
+	}
+	return n;
+}
+
+void ctil_fg_known_bits(struct ctil_fgraph *g, const int *width,
+                        const uint64_t *in_k0, const uint64_t *in_k1)
+{
+	int i, alloc = g->n > 0 ? g->n : 1;
+
+	free(g->known0);
+	free(g->known1);
+	g->known0 = fuse_calloc((size_t)alloc, sizeof *g->known0);
+	g->known1 = fuse_calloc((size_t)alloc, sizeof *g->known1);
+
+	for (i = 0; i < g->n; i++) {
+		int w = width[i];
+		uint64_t fm = fuse_wmask(w);
+		uint64_t k0 = 0ULL, k1 = 0ULL;
+		int a = g->arg[i][0], b = g->arg[i][1], c = g->arg[i][2];
+		uint64_t k0a = (a >= 0 && a < i) ? g->known0[a] : 0ULL;
+		uint64_t k1a = (a >= 0 && a < i) ? g->known1[a] : 0ULL;
+		uint64_t k0b = (b >= 0 && b < i) ? g->known0[b] : 0ULL;
+		uint64_t k1b = (b >= 0 && b < i) ? g->known1[b] : 0ULL;
+		uint64_t k0c = (c >= 0 && c < i) ? g->known0[c] : 0ULL;
+		uint64_t k1c = (c >= 0 && c < i) ? g->known1[c] : 0ULL;
+
+		if (!fm)
+			continue;
+
+		switch (g->op[i]) {
+		case FOP_CONST: {
+			uint64_t v = (uint64_t)g->kv[i] & fm;
+			k1 = v;
+			k0 = (~v) & fm;
+			break;
+		}
+		case FOP_NOT:
+			if (a >= 0 && a < i) {
+				k0 = k1a & fm;
+				k1 = k0a & fm;
+			}
+			break;
+		case FOP_AND:
+			if (a >= 0 && a < i && b >= 0 && b < i) {
+				k0 = (k0a | k0b) & fm;
+				k1 = (k1a & k1b) & fm;
+			}
+			break;
+		case FOP_OR:
+			if (a >= 0 && a < i && b >= 0 && b < i) {
+				k0 = (k0a & k0b) & fm;
+				k1 = (k1a | k1b) & fm;
+			}
+			break;
+		case FOP_XOR:
+			if (a >= 0 && a < i && b >= 0 && b < i) {
+				k0 = ((k0a & k0b) | (k1a & k1b)) & fm;
+				k1 = ((k0a & k1b) | (k1a & k0b)) & fm;
+			}
+			break;
+		case FOP_WRAP:
+			if (a >= 0 && a < i) {
+				uint64_t wm = fuse_wmask(g->wrap_w[i]);
+				k0 = ((k0a & wm) | (~wm)) & fm;
+				k1 = (k1a & wm) & fm;
+			}
+			break;
+		case FOP_SHL:
+			if (a >= 0 && a < i && b >= 0 && b < i && g->isk[b] &&
+			    g->kv[b] >= 0 && g->kv[b] < w) {
+				int sh = (int)g->kv[b];
+				uint64_t low = sh == 0 ? 0ULL : (1ULL << sh) - 1ULL;
+				k0 = ((k0a << sh) | low) & fm;
+				k1 = (k1a << sh) & fm;
+			}
+			break;
+		case FOP_SHR:
+			if (a >= 0 && a < i && b >= 0 && b < i && g->isk[b] &&
+			    g->kv[b] >= 0 && g->kv[b] < w && width[a] == w) {
+				int sh = (int)g->kv[b];
+				uint64_t high = sh == 0 ? 0ULL : (fm & ~(fm >> sh));
+				k0 = ((k0a >> sh) | high) & fm;
+				k1 = (k1a >> sh) & fm;
+			}
+			break;
+		case FOP_ADD:
+			if (a >= 0 && a < i && b >= 0 && b < i) {
+				uint64_t min_a = k1a & fm, max_a = (~k0a) & fm;
+				uint64_t min_b = k1b & fm, max_b = (~k0b) & fm;
+				uint64_t sum_min = (min_a + min_b) & fm;
+				uint64_t sum_max = (max_a + max_b) & fm;
+				uint64_t c_min = (sum_min ^ min_a ^ min_b) & fm;
+				uint64_t c_max = (sum_max ^ max_a ^ max_b) & fm;
+				uint64_t known = (k0a | k1a) & (k0b | k1b) & ~(c_min ^ c_max) & fm;
+				k1 = known & sum_min;
+				k0 = known & (~sum_min) & fm;
+			}
+			break;
+		case FOP_SUB:
+			if (a >= 0 && a < i && b >= 0 && b < i) {
+				uint64_t min_a = k1a & fm, max_a = (~k0a) & fm;
+				uint64_t min_bi = k0b & fm, max_bi = (~k1b) & fm;
+				uint64_t sum_min = (min_a + min_bi + 1ULL) & fm;
+				uint64_t sum_max = (max_a + max_bi + 1ULL) & fm;
+				uint64_t c_min = (sum_min ^ min_a ^ min_bi) & fm;
+				uint64_t c_max = (sum_max ^ max_a ^ max_bi) & fm;
+				uint64_t known = (k0a | k1a) & (k0b | k1b) & ~(c_min ^ c_max) & fm;
+				k1 = known & sum_min;
+				k0 = known & (~sum_min) & fm;
+			}
+			break;
+		case FOP_NEG:
+			if (a >= 0 && a < i) {
+				uint64_t min_ai = k0a & fm, max_ai = (~k1a) & fm;
+				uint64_t sum_min = (min_ai + 1ULL) & fm;
+				uint64_t sum_max = (max_ai + 1ULL) & fm;
+				uint64_t c_min = (sum_min ^ min_ai) & fm;
+				uint64_t c_max = (sum_max ^ max_ai) & fm;
+				uint64_t known = (k0a | k1a) & ~(c_min ^ c_max) & fm;
+				k1 = known & sum_min;
+				k0 = known & (~sum_min) & fm;
+			}
+			break;
+		case FOP_MUL:
+			if (a >= 0 && a < i && b >= 0 && b < i) {
+				if (((k0a | k1a) & fm) == fm && ((k0b | k1b) & fm) == fm) {
+					uint64_t prod = ((k1a & fm) * (k1b & fm)) & fm;
+					k1 = prod;
+					k0 = (~prod) & fm;
+				} else {
+					int tza = fuse_ctz_u64((~k0a) & fm, w);
+					int tzb = fuse_ctz_u64((~k0b) & fm, w);
+					int tz = tza + tzb;
+					if (tz > w)
+						tz = w;
+					k0 = fuse_wmask(tz) & fm;
+					if ((k1a & 1ULL) && (k1b & 1ULL))
+						k1 = 1ULL & fm;
+				}
+			}
+			break;
+		case FOP_SEL:
+			if (b >= 0 && b < i && c >= 0 && c < i) {
+				uint64_t fma = (a >= 0 && a < i) ? fuse_wmask(width[a]) : 0ULL;
+				if (a >= 0 && a < i && fma && (k0a & fma) == fma) {
+					k0 = k0c & fm;
+					k1 = k1c & fm;
+				} else if (a >= 0 && a < i && (k1a & fma) != 0ULL) {
+					k0 = k0b & fm;
+					k1 = k1b & fm;
+				} else {
+					k0 = (k0b & k0c) & fm;
+					k1 = (k1b & k1c) & fm;
+				}
+			}
+			break;
+		default:
+			break;
+		}
+
+		/* Cross-tighten from proved non-negative interval bounds if available. */
+		if (g->ranged && g->ranged[i] && g->lo[i] >= 0 && g->hi[i] >= g->lo[i]) {
+			if (g->lo[i] == g->hi[i]) {
+				uint64_t v = (uint64_t)g->lo[i] & fm;
+				k1 = v;
+				k0 = (~v) & fm;
+			} else {
+				int hb = bits_for_u64((uint64_t)g->hi[i]);
+				uint64_t hm = fuse_wmask(hb);
+				k0 |= (~hm) & fm;
+			}
+		}
+
+		/* Merge incoming known-bit contracts without violating known0 & known1 == 0. */
+		if (in_k0 || in_k1) {
+			uint64_t ek0 = in_k0 ? (in_k0[i] & fm) : 0ULL;
+			uint64_t ek1 = in_k1 ? (in_k1[i] & fm) : 0ULL;
+			uint64_t bad = ek0 & ek1;
+			ek0 &= ~bad;
+			ek1 &= ~bad;
+			k0 |= ek0 & ~k1;
+			k1 |= ek1 & ~k0;
+		}
+		{
+			uint64_t bad = k0 & k1;
+			k0 &= ~bad;
+			k1 &= ~bad;
+		}
+		g->known0[i] = k0 & fm;
+		g->known1[i] = k1 & fm;
+	}
+}
+
+void ctil_fg_block_contracts(struct ctil_fgraph *g, const int *width,
+                             const int64_t *tlo, const int64_t *thi,
+                             const uint64_t *in_k0, const uint64_t *in_k1,
+                             const uint64_t *root_dem)
+{
+	int i, k, alloc = g->n > 0 ? g->n : 1;
+	uint64_t *full = fuse_calloc((size_t)alloc, sizeof *full);
+
+	if (tlo && thi)
+		ctil_fg_ranges(g, tlo, thi);
+	ctil_fg_known_bits(g, width, in_k0, in_k1);
+
+	/* Tighten non-negative ranges from proved known0/known1. */
+	if (g->ranged) {
+		for (i = 0; i < g->n; i++) {
+			if (g->ranged[i] && g->lo[i] >= 0 && width[i] > 0 && width[i] < 63) {
+				uint64_t fm = fuse_wmask(width[i]);
+				int64_t kmin = (int64_t)(g->known1[i] & fm);
+				int64_t kmax = (int64_t)((~g->known0[i]) & fm);
+				if (kmin <= kmax) {
+					if (kmin > g->lo[i] && kmin <= g->hi[i])
+						g->lo[i] = kmin;
+					if (kmax < g->hi[i] && kmax >= g->lo[i])
+						g->hi[i] = kmax;
+				}
+			}
+		}
+	}
+
+	/* Backward demanded-bit propagation with optional per-root contracts and
+	 * sound known-bit pruning for AND/OR/SEL. */
+	free(g->dem);
+	g->dem = fuse_calloc((size_t)alloc, sizeof *g->dem);
+
+	for (i = 0; i < g->n; i++) {
+		full[i] = fuse_wmask(width[i]);
+		if (g->pinned[i] || g->uses[i] == 0 || g->op[i] == FOP_NONE)
+			g->dem[i] = root_dem ? (root_dem[i] & full[i]) : full[i];
+	}
+	for (i = 0; i < g->n; i++) {
+		if (g->op[i] == FOP_NONE && !g->isk[i] && g->dem[i] != 0ULL) {
+			for (k = 0; k < 3; k++)
+				if (g->arg[i][k] >= 0)
+					g->dem[g->arg[i][k]] = full[g->arg[i][k]];
+		}
+	}
+
+	for (i = g->n - 1; i >= 0; i--) {
+		int a = g->arg[i][0], b = g->arg[i][1], c = g->arg[i][2];
+		uint64_t D = g->dem[i] & full[i], m;
+		int sh;
+
+		if (g->isk[i] || g->op[i] == FOP_NONE || !full[i] || D == 0ULL)
+			continue;
+		switch (g->op[i]) {
+		case FOP_ADD:
+		case FOP_SUB:
+		case FOP_MUL:
+		case FOP_NEG:
+			m = lowmask(D);
+			if (a >= 0) g->dem[a] |= m;
+			if (b >= 0) g->dem[b] |= m;
+			break;
+		case FOP_AND:
+			if (a >= 0 && b >= 0) {
+				uint64_t k0a = a < i ? g->known0[a] : 0ULL;
+				uint64_t k0b = b < i ? g->known0[b] : 0ULL;
+				/* Sound asymmetric rule when both sides zero a bit: drop
+				 * demand on a, preserve demand on b so both masks are not
+				 * deleted simultaneously. */
+				g->dem[a] |= D & ~k0b;
+				g->dem[b] |= D & (~k0a | k0b);
+			} else {
+				if (a >= 0) g->dem[a] |= D;
+				if (b >= 0) g->dem[b] |= D;
+			}
+			break;
+		case FOP_OR:
+			if (a >= 0 && b >= 0) {
+				uint64_t k1a = a < i ? g->known1[a] : 0ULL;
+				uint64_t k1b = b < i ? g->known1[b] : 0ULL;
+				g->dem[a] |= D & ~k1b;
+				g->dem[b] |= D & (~k1a | k1b);
+			} else {
+				if (a >= 0) g->dem[a] |= D;
+				if (b >= 0) g->dem[b] |= D;
+			}
+			break;
+		case FOP_XOR:
+		case FOP_NOT:
+			if (a >= 0) g->dem[a] |= D;
+			if (b >= 0) g->dem[b] |= D;
+			break;
+		case FOP_SHL:
+			sh = b >= 0 && g->isk[b] && g->kv[b] >= 0 && g->kv[b] < width[i]
+			     ? (int)g->kv[b] : -1;
+			if (a >= 0)
+				g->dem[a] |= sh >= 0 ? D >> sh : lowmask(D);
+			if (b >= 0)
+				g->dem[b] = full[b];
+			break;
+		case FOP_SHR:
+			sh = b >= 0 && g->isk[b] && g->kv[b] > 0 && g->kv[b] < width[i]
+			     ? (int)g->kv[b] : -1;
+			if (a >= 0)
+				g->dem[a] |= sh < 0 ? full[a]
+				    : ((D << sh) & full[a]) |
+				      (D >> (width[i] - sh) ? 1ULL << (width[a] - 1) : 0ULL);
+			if (b >= 0)
+				g->dem[b] = full[b];
+			break;
+		case FOP_WRAP:
+			if (a >= 0) {
+				uint64_t wm = fuse_wmask(g->wrap_w[i]);
+				g->dem[a] |= D & wm;
+			}
+			break;
+		case FOP_SEL:
+			if (a >= 0)
+				g->dem[a] |= full[a];
+			if (a >= 0 && a < i && full[a] && (g->known0[a] & full[a]) == full[a]) {
+				if (c >= 0) g->dem[c] |= D;
+			} else if (a >= 0 && a < i && (g->known1[a] & full[a]) != 0ULL) {
+				if (b >= 0) g->dem[b] |= D;
+			} else {
+				if (b >= 0) g->dem[b] |= D;
+				if (c >= 0) g->dem[c] |= D;
 			}
 			break;
 		default:
@@ -1144,6 +1499,129 @@ DEF(p_fuse_ranges)
 	return list3(vr, vlo, vhi);
 }
 
+static uint64_t *fuse_parse_u64_seq(L seq, int n, const char *what, L form)
+{
+	uint64_t *arr;
+	L cur = seq;
+	int i;
+
+	if (seq == NIL)
+		return NULL;
+	arr = fuse_calloc((size_t)(n ? n : 1), sizeof *arr);
+	for (i = 0; i < n; i++) {
+		L xi = KIND(seq) == K_VEC ? VEC_P(seq)[i] : CAR(cur);
+		if (KIND(seq) != K_VEC)
+			cur = CDR(cur);
+		arr[i] = (uint64_t)fuse_i64(xi, what, form);
+	}
+	return arr;
+}
+
+/* (%fuse-known-bits nodes widths [in-k0 in-k1]) -> (k0-vec k1-vec) */
+DEF(p_fuse_known_bits)
+{
+	struct ctil_fgraph g;
+	int *w, i;
+	uint64_t *ik0 = NULL, *ik1 = NULL;
+	L cur, vk0, vk1;
+
+	fuse_parse_graph(A0, &g, form);
+	w = fuse_calloc((size_t)(g.n ? g.n : 1), sizeof *w);
+	cur = A1;
+	for (i = 0; i < g.n; i++) {
+		L wi = KIND(A1) == K_VEC ? VEC_P(A1)[i] : CAR(cur);
+		if (KIND(A1) != K_VEC)
+			cur = CDR(cur);
+		w[i] = (int)fuse_i64(wi, "width", form);
+	}
+	if (CONSP(cdr(cdr(args))))
+		ik0 = fuse_parse_u64_seq(A2, g.n, "in-k0", form);
+	if (CONSP(cdr(cdr(cdr(args)))))
+		ik1 = fuse_parse_u64_seq(A3, g.n, "in-k1", form);
+
+	ctil_fg_known_bits(&g, w, ik0, ik1);
+	vk0 = mk_vec((size_t)g.n, NIL);
+	vk1 = mk_vec((size_t)g.n, NIL);
+	for (i = 0; i < g.n; i++) {
+		VEC_P(vk0)[i] = mk_int(iv_from_u64(g.known0[i]));
+		VEC_P(vk1)[i] = mk_int(iv_from_u64(g.known1[i]));
+	}
+	free(w);
+	free(ik0);
+	free(ik1);
+	ctil_fg_free(&g);
+	return list2(vk0, vk1);
+}
+
+/* (%fuse-block-contracts nodes widths tlo thi in-k0 in-k1 root-dem)
+ * -> (ranged-vec lo-vec hi-vec k0-vec k1-vec dem-vec) */
+DEF(p_fuse_block_contracts)
+{
+	struct ctil_fgraph g;
+	int *w, i;
+	int64_t *tlo = NULL, *thi = NULL;
+	uint64_t *ik0 = NULL, *ik1 = NULL, *rdem = NULL;
+	L cur, vr, vlo, vhi, vk0, vk1, vdem, res;
+
+	fuse_parse_graph(A0, &g, form);
+	w = fuse_calloc((size_t)(g.n ? g.n : 1), sizeof *w);
+	cur = A1;
+	for (i = 0; i < g.n; i++) {
+		L wi = KIND(A1) == K_VEC ? VEC_P(A1)[i] : CAR(cur);
+		if (KIND(A1) != K_VEC)
+			cur = CDR(cur);
+		w[i] = (int)fuse_i64(wi, "width", form);
+	}
+	if (A2 != NIL && A3 != NIL) {
+		L clo = A2, chi = A3;
+		tlo = fuse_calloc((size_t)(g.n ? g.n : 1), sizeof *tlo);
+		thi = fuse_calloc((size_t)(g.n ? g.n : 1), sizeof *thi);
+		for (i = 0; i < g.n; i++) {
+			L lx = KIND(A2) == K_VEC ? VEC_P(A2)[i] : CAR(clo);
+			L hx = KIND(A3) == K_VEC ? VEC_P(A3)[i] : CAR(chi);
+			if (KIND(A2) != K_VEC) clo = CDR(clo);
+			if (KIND(A3) != K_VEC) chi = CDR(chi);
+			tlo[i] = fuse_i64(lx, "tlo", form);
+			thi[i] = fuse_i64(hx, "thi", form);
+		}
+	}
+	ik0 = fuse_parse_u64_seq(A4, g.n, "in-k0", form);
+	ik1 = fuse_parse_u64_seq(A5, g.n, "in-k1", form);
+	rdem = fuse_parse_u64_seq(A6, g.n, "root-dem", form);
+
+	ctil_fg_block_contracts(&g, w, tlo, thi, ik0, ik1, rdem);
+
+	vr = mk_vec((size_t)g.n, NIL);
+	vlo = mk_vec((size_t)g.n, NIL);
+	vhi = mk_vec((size_t)g.n, NIL);
+	vk0 = mk_vec((size_t)g.n, NIL);
+	vk1 = mk_vec((size_t)g.n, NIL);
+	vdem = mk_vec((size_t)g.n, NIL);
+	for (i = 0; i < g.n; i++) {
+		VEC_P(vr)[i] = BOOL(g.ranged && g.ranged[i]);
+		VEC_P(vlo)[i] = mk_int64(g.lo ? g.lo[i] : 0);
+		VEC_P(vhi)[i] = mk_int64(g.hi ? g.hi[i] : 0);
+		VEC_P(vk0)[i] = mk_int(iv_from_u64(g.known0[i]));
+		VEC_P(vk1)[i] = mk_int(iv_from_u64(g.known1[i]));
+		VEC_P(vdem)[i] = mk_int(iv_from_u64(g.dem[i]));
+	}
+	res = cons(vdem, NIL);
+	res = cons(vk1, res);
+	res = cons(vk0, res);
+	res = cons(vhi, res);
+	res = cons(vlo, res);
+	res = cons(vr, res);
+
+	free(w);
+	free(tlo);
+	free(thi);
+	free(ik0);
+	free(ik1);
+	free(rdem);
+	ctil_fg_free(&g);
+	return res;
+}
+
 struct fpbuf {
 	struct ctil_fpat_node *p;
 	int n, cap;
@@ -1277,6 +1755,8 @@ void fuse_init(void)
 	defprim("%FUSE-DEMANDED", p_fuse_demanded, 2, 2);
 	defprim("%FUSE-RANGES", p_fuse_ranges, 3, 3);
 	defprim("%FUSE-COVER", p_fuse_cover, 2, 2);
+	defprim("%FUSE-KNOWN-BITS", p_fuse_known_bits, 2, 4);
+	defprim("%FUSE-BLOCK-CONTRACTS", p_fuse_block_contracts, 7, 7);
 }
 
 #endif /* !CTIL_FUSE_STANDALONE */

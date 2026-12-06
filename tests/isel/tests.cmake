@@ -145,6 +145,16 @@ add_test(NAME ctil_holes_test COMMAND $<TARGET_FILE:ctil_holes_test>)
 xspe_eval_test(isel_stoke ${isel_ppcx86_lisp} ${CMAKE_CURRENT_LIST_DIR}/stoke.lisp)
 # Unified ported engines wired into isel plan search (PPU + SPU + CEGIS)
 xspe_eval_test(isel_port ${XSPE_CORE} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_SPIRV} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_SPUSPV} ${XSPE_ISEL_X86} ${isel_x86_tiles} ${XSPE_ISEL_PPCX86} ${CMAKE_CURRENT_LIST_DIR}/port.lisp)
+# Forward known-bits and block-level range/demanded-bit contracts (fuse.c + fuse.lisp)
+xspe_eval_test(isel_fuse_known ${XSPE_CORE} ${XSPE_PPC} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/fuse_known.lisp)
+add_executable(ctil_fuse_known_test
+    ${PROJECT_SOURCE_DIR}/tests/ctil/fuse_known_test.c
+    ${PROJECT_SOURCE_DIR}/tools/ctil/src/fuse.c)
+target_compile_definitions(ctil_fuse_known_test PRIVATE CTIL_FUSE_STANDALONE)
+target_include_directories(ctil_fuse_known_test PRIVATE ${PROJECT_SOURCE_DIR}/tools/ctil/src)
+target_compile_options(ctil_fuse_known_test PRIVATE -Wall -Wextra -Wno-unused-parameter)
+target_link_libraries(ctil_fuse_known_test PRIVATE m)
+add_test(NAME ctil_fuse_known_test COMMAND $<TARGET_FILE:ctil_fuse_known_test>)
 add_executable(ctil_stoke_test
     ${PROJECT_SOURCE_DIR}/tests/ctil/stoke_test.c
     ${PROJECT_SOURCE_DIR}/tools/ctil/src/stoke.c

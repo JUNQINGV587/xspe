@@ -1,0 +1,10 @@
+parity known-bits: T
+parity block-contracts: T
+range->k0 n0=#xFFF0 kbits->range n1=[1,7] dead-flag n9=0
+case const-fold-even-sum: match=T proved=T
+case redundant-outer-and: match=T proved=T
+case redundant-outer-or: match=T proved=T
+case redundant-inner-wrap-add: match=T proved=T
+case asym-and-sound: match=T proved=T
+leaf-contract: got=(WRAP 32 0)
+[exit 0]
