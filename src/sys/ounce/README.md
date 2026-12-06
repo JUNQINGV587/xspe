@@ -147,4 +147,14 @@ the machine's own.
 <!-- modes -->
 Modes: `hle`, `mle` (the first is the default; `-DXSPE_MODE`).
 
-The machine declares no option of its own.
+<!-- options -->
+| Option | Default | |
+|---|---|---|
+| `--tv-resolution R` | 1080 | the picture am tells the game the TV in the dock shows: `1080` (1920x1080) or `2160` (3840x2160); in the handheld mode, 1280x720 |
+
+Its own settings (environment variables; the Option cell has the option that sets one):
+
+<!-- settings -->
+| Variable | Option | |
+|---|---|---|
+| `KIT_TV_RESOLUTION` | `--tv-resolution` | the TV's picture in the dock: `1080` or `2160` (default 1080) |

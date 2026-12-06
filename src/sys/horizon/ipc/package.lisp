@@ -27,4 +27,4 @@
     ;; the interfaces (iface.lisp, gen/ifaces.lisp, dispatch.lisp)
     #:defipc-interface #:defservice #:iface-of #:service-iface #:iface-say-name #:+iface-count+
     ;; a service's other names and the fallbacks of its interfaces (iface.lisp, cmif.lisp)
-    #:defipc-alias #:defipc-fallback #:ipc-stub-ok #:*rq-cmd*))
+    #:defipc-alias #:defipc-fallback #:ipc-stub-ok #:ipc-unknown #:*rq-cmd*))

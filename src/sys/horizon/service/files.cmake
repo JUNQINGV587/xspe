@@ -18,4 +18,5 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/hid.lisp
     ${CMAKE_CURRENT_LIST_DIR}/nvmem.lisp
     ${CMAKE_CURRENT_LIST_DIR}/nvdrv.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/gsv.lisp
     ${CMAKE_CURRENT_LIST_DIR}/hooks.lisp)

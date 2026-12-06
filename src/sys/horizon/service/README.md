@@ -21,6 +21,8 @@ ScarletNX's (`src/nx/hle/services/`, [SCARLETNX]).
 | `time.swipc`, `pl.swipc` | the interfaces of time:a and time:s, and of pl:u and pl:s: copies of ScarletNX's at 8faabf08 and d0e7cedb, before it answered them natively; pl has no bodies here yet, so each of its commands answers as a stub, counted |
 | `fsp.lisp` | `fsp-srv`: the RomFS as an IStorage, the saves and the SD card as IFileSystems, their IFiles and IDirectories, on the storage of src/sys/horizon/fs (README.md there) |
 | `acc.swipc`, `vi.swipc`, `am.swipc`, `hid.swipc`, `nvdrv.swipc` | copies of ScarletNX's at 6954af42 (`vi.swipc` because `am.swipc` names its IHOSBinderDriver: vi has no bodies here yet) |
+| `gsv.swipc`, `native_video.swipc` | the Switch 2's gsv and native video interfaces: copies of ScarletNX's at 6954af42 |
+| `gsv.lisp` | the Switch 2's graphics supervisor (am's GetGraphicsSupervisor, 2000): its UserSession (the native memories and images, CalculateNativeImageSize, the video memory pools), the camera context with no camera (each command but Initialize, Finalize and GetEvent answers DeviceNotDetected, 452-3), the frame, chat, sync, GPU and video sessions, vi2's limits |
 | `time.lisp` | `time:u`, `time:a`, `time:s`: the steady clock and the system clocks on the virtual clock (2026-01-01 at the boot of a deterministic run, the host's time in the host mode), their shared memory, the UTC zone and its calendar, the snapshots; time:u's writes refused (NoCapability); time's results |
 | `acc.lisp` | `acc:u0`, `acc:u1`, `acc:su`: one user (ScarletNX's first, "Player"), open since the launch; its profile with no picture; a network service account with no server (no token, no license, no online account); acc's results |
 | `am.lisp` | `appletOE`, `appletAE`: the application proxy and its objects; the message queue (focus, performance mode, the start-up logo), focus and operation mode (*AM-DOCKED*), the self and window controllers, the lock accessors, the expected volumes, the launch parameter (the preselected user) in a storage; am's results |
@@ -47,3 +49,14 @@ Tests: `horizon_ipc` and `horizon_ipc_run` (tests/sys/horizon,
 src/sys/horizon/ipc/README.md); `horizon_fs` (fsp-srv on a synthetic RomFS,
 save and SD card, with its refusals) and `horizon_fs_run` (`fsread.s`: A64
 code that reads a RomFS file through sm and fsp-srv); `horizon_time`, `horizon_acc`, `horizon_am`, `horizon_hid` (each service through sm, as a program calls it at its boot: each `ok` line checks an answer against ScarletNX's); `horizon_amhid_run` (`amhid.s`: A64 code that opens the application proxy and its message event, takes the messages, then maps hid's shared memory and reads Npad No1's latest state); `horizon_nvdrv` (nvdrv through sm: each `ok` line checks an answer against ScarletNX's `nvdrv_service.c`, then a pushbuffer that a GPU channel runs, the blocking waits and the syncpoint limit; `horizon_nvdrv_hle` the same in an hle build: the GPU thread's turns, the waits answered at once; `horizon_nvdrv_ounce` with the GPU model ga10f and the Switch 2's parameters: the TSG, the Ampere's characteristics, the GPU addresses below the guest's end, against ScarletNX's cases); `horizon_hid_layout` (the layout's values with their names) and `horizon_hid_layout_scarletnx` (that test's golden file against ScarletNX's `hid_layout.h`, tests/sys/horizon/hidlay.cmake).
+
+The Switch 2's services (`gsv.lisp`): am's GetGraphicsSupervisor answers
+in each machine, as in ScarletNX; the TV size (`*AM-TV-2160*`) comes from
+the ounce machine's `--tv-resolution`. Not ported yet: gsv's syncpoint
+cache and its waits, the KUserWorker's GPU memory and maps, Map, Unmap and
+QueryNativeImage, the codec's commands, vi2's displays, clients and
+presents (stubs, counted). The graphics supervisor in the list above is
+now ported. Tests: `horizon_gsv` (am and gsv through sm: the memories, the
+images and their sizes, the pools, the sessions and the TV size, each
+`ok` line against ScarletNX's) and `horizon_camera` (the camera context
+with no camera).

@@ -127,3 +127,9 @@
 (defconstant +ev-nv-fd+ (+ +ev-nv-ctrl+ (* +nv-fds+ +nv-ctrl-slots+)))
 (defconstant +ev-devices+ (+ +ev-nv-fd+ (* +nv-fds+ +nv-fd-events+)))
 (defconstant +event-max+ (+ +ev-devices+ +ev-requests+))
+
+;;; The audio ins that nn::audio's ListAudioIns names, in the hle mode
+;;; (src/sys/horizon/nn/audio.lisp): the Switch 2's microphone, built in
+;;; ([SCARLETNX] src/nx/nn/audio.c, nnaudio_list_ins); the Switch has none.
+
+(defconstant +audio-in-microphone+ 1)

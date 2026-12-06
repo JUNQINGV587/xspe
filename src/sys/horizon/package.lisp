@@ -17,6 +17,7 @@
     #:+acid-magic+ #:+acid-magic-other+ #:*acid-other* #:+nrr-header-size+ #:+nrr-size-at+
     #:+npad-max+ #:+npad-hotplug+ #:*hotplug* #:+am-events+ #:+npad-entries+ #:+nv-fds+ #:+nv-ctrl-slots+ #:+nv-fd-events+ #:+ev-requests+ #:+ev-am+
     #:+ev-hid+ #:+ev-nv-ctrl+ #:+ev-nv-fd+ #:+ev-devices+ #:+event-max+
+    #:+audio-in-microphone+
     ;; the wide space (loader/lz4.lisp)
     #:wr8 #:wr32 #:wr64 #:ww8 #:ww32 #:ww64 #:lz4-decode
     ;; the module table (loader/nso.lisp, nro.lisp, mod0.lisp)

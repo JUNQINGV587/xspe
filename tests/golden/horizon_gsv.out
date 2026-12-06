@@ -1,0 +1,159 @@
+ConnectToNamedPort "sm:": 0, handle 8000
+sm GetServiceHandle appletOE: 0
+OpenApplicationProxy: 0 handles 18002
+GetSelfController: 0 handles 20003
+GetGraphicsSupervisor: 0 handles 28004
+ok: a session of gsv
+
+---- the user session
+CreateContext: 0
+BootNativeMemoryManagement: 0 00000000 00000000
+ok: attributes 0: the memory stays cached
+GetPostBootMode: 0 00000000
+ok: 0: no command 120
+ExistsAddressSpace: 0
+
+---- the native memories
+CreateNativeMemory 64 KiB: 0 00000001
+ok: the first is 1
+CreateNativeMemory 4 MiB: 0 00000002
+ok: then 2
+CreateNativeMemory 0x10001: CA01
+ok: a size of no whole pages: InvalidSize
+CreateNativeMemory 0: CA01
+ok: a size of 0: InvalidSize
+BindNativeMemory: 0
+ok: memory 2 bound at 0x80000000
+BindNativeMemory: D401
+ok: past its size: InvalidCurrentMemory
+BindNativeMemoryToCpu: D401
+ok: an address of no whole page: InvalidCurrentMemory
+BindNativeMemoryToCpu: D401
+ok: an offset: InvalidCurrentMemory
+BindNativeMemoryToCpu: D401
+ok: past the address space: InvalidCurrentMemory
+BindNativeMemoryToCpu: 0
+ok: memory 1 bound at 0x90000000
+BindNativeMemory: D401
+ok: a handle never made: InvalidCurrentMemory
+
+---- the native images
+CreateNativeImage in memory 1: 0 00000001
+ok: the first image is 1
+CreateNativeImage in memory 7: D401
+ok: in a memory never made: InvalidCurrentMemory
+SetDisplayLayerImage: 0
+ok: a layer and image 1
+SetDisplayLayerImage 2: D401
+ok: an image not made: InvalidCurrentMemory
+SetDisplayLayerImage, layer 0: D401
+ok: no layer: InvalidCurrentMemory
+CalculateNativeImageSize 1280x720 x2: 0 00708000 00000000
+ok: 80 * 64 * 720 * 2
+CalculateNativeImageSize 100x100: 0 0000B600 00000000
+ok: 7 * 64 * 104
+CalculateNativeImageSize, 79 GOBs: CA01
+ok: a pitch short of the width: InvalidSize
+CalculateNativeImageSize, block 9: CA01
+ok: a block of 2^9 rows: InvalidSize
+CalculateNativeImageSize, count 0: CA01
+ok: no image: InvalidSize
+
+---- the video image pools
+CalculateVideoImageRequirements NV12 640x360 x2: 0 000D0000 00000000 00001000 00000000
+ok: two images of whole pages, 4 KiB aligned
+CalculateChatImageRequirements RGBA 256x256: 0 00040000 00000000 00001000 00000000
+ok: 1024 * 256, as the decoder's
+CalculateVideoImageRequirements, kind 7: 17726F
+ok: kind 7: BadArgument
+CalculateVideoImageRequirements, 257: 17726F
+ok: 257 images: BadArgument
+CreateVideoImagePool in memory 1: 17726F
+ok: in memory 1, too small: BadArgument
+CreateVideoImagePool in memory 9: 17766F
+ok: in an unbound memory: NotFound
+CreateVideoImagePool in memory 2: 0 00000002
+ok: its images from 2, after the native image
+CreateChatImagePool in memory 2: 0 00000004
+ok: then 4
+QueryVideoImage 3: 0 0000000A 0167027F 00068000 00045000 00000300 00000000 000AD000 00022800 00000300 00000000
+ok: NV12: 0xA and the extent
+ok: the luma at the second image, its bytes
+ok: the pitch
+ok: the chroma after the luma rows
+QueryVideoImage 4: 0 00000009 00FF00FF 00000000 00040000 00000400 00000000
+ok: four bytes a pixel, kind 2: 9
+QueryVideoImage 5: 17766F
+ok: an image of no pool: NotFound
+DestroyVideoImagePool 3: 17766F
+ok: not a pool's first image: NotFound
+DestroyVideoImagePool 2: 0
+ok: the first pool goes
+QueryVideoImage 2: 17766F
+ok: its images with it
+DestroyChatImagePool 4: 0
+ok: the chat's pool goes
+DestroyNativeMemory 2: 0
+CreateNativeImage in memory 2: D401
+ok: a destroyed memory: InvalidCurrentMemory
+
+---- the sessions
+OpenGraphicsFrameSession: 0 handles 30005
+GraphicsFrame Ping: 0 23456789 00000001
+ok: the token back
+QueryApplicationGpuTimeSpan: 0 00000000 00000000
+ok: no time measured
+InitializeChatContext: 0 handles 38006
+Chat GetEventId: 0 00000000
+ok: event id 0
+Chat GetEvent: 0 handles 40007
+   never signaled: WaitSynchronization EA01, index -1
+InitializeSyncptContext: 0 handles 48008
+Syncpt Ping: 0 0000004D 00000000
+ok: the tick back
+CreateGpuSessionWithRemoteMemory: 0 handles 50009
+GetEventIdRange: 0 00000000 00000020
+ok: event ids 0 to 32
+CreateEvent 3: 0 handles 5800A
+   signaled: WaitSynchronization 0, index 0
+CreateGpuAddressSpace: 0 00000001
+ok: address space 1
+CreateGraphicsDevice: 0 00000001
+ok: device type 1
+GetUserPartitionGpuAddress: 0 08000000 00000000 00000000 000000C0
+ok: 0x8000000 to 0xC000000000
+GetGsvPartitionGpuAddress: 0 00000000 000000C0 00000000 00000100
+ok: 0xC000000000 to 1 << 40
+GetKUserWorkerSession: 0 handles 6000B
+ok: a KUserWorker session
+ipc: [unknown] nn::gsv::KUserWorkerSession cmd 999 -> UnknownMethodId
+KUserWorker 999: 1BA0A
+ok: a command it does not declare: UnknownMethodId
+InitializeDisplayContext: 0 handles 6800C
+vi2 GetRequestGroupLimit: 0 00000007
+ok: 7 groups
+vi2 GetNotificationLimit: 0 00000000
+ok: 0
+CreateNvDrv2UserSessionWithRemoteMemory: 0 handles 7000D
+ok: an nvdrv session
+OpenVideoDecoderContext: 0 handles 7800E
+InitializeVideoDecoder: 0
+CreateCodec: 0 handles 8000F
+ok: a codec session
+ipc: [unknown] nn::gsv::INativeVideoContext cmd 2 -> UnknownMethodId
+context 2: 1BA0A
+ok: a command the context does not declare: UnknownMethodId
+ipc: [unknown] nn::gsv::UserSession cmd 999 -> UnknownMethodId
+UserSession 999: 1BA0A
+ok: a command the user session does not declare: UnknownMethodId
+commands with no body: 0, undeclared: 3
+
+---- am's resolution with the TV at 3840x2160
+GetCommonStateGetter: 0 handles 88010
+GetDefaultDisplayResolution: 0 00000780 00000438
+ok: 1920x1080 by default
+GetDefaultDisplayResolution, TV 2160: 0 00000F00 00000870
+ok: 3840x2160 in the dock
+GetDefaultDisplayResolution, handheld: 0 00000500 000002D0
+ok: 1280x720 in the hands
+[exit 0]

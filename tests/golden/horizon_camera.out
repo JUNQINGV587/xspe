@@ -1,0 +1,28 @@
+ConnectToNamedPort "sm:": 0, handle 8000
+sm GetServiceHandle appletOE: 0
+OpenApplicationProxy: 0 handles 18002
+GetSelfController: 0 handles 20003
+GetGraphicsSupervisor: 0 handles 28004
+CreateCameraContext: 0
+ok: CreateCameraContext
+InitializeCameraContext 1: 0 handles 30005
+ok: a camera session
+Initialize: 0 00000000 00000000
+ok: Initialize "Default"
+GetEvent 0: 0 handles 38006
+ok: GetEvent
+   never signaled: WaitSynchronization EA01, index -1
+gsv: camera cmd 29: no camera is plugged in, DeviceNotDetected
+QueryDeviceConnection: 7C4
+ok: QueryDeviceConnection: DeviceNotDetected
+gsv: camera cmd 10: no camera is plugged in, DeviceNotDetected
+command 10: 7C4
+ok: another command: DeviceNotDetected
+QueryDeviceConnection: 7C4
+ok: the same again, said once
+Finalize: 0
+ok: Finalize
+DestroyCameraContext: 0
+ok: DestroyCameraContext
+commands with no body: 0, undeclared: 0
+[exit 0]

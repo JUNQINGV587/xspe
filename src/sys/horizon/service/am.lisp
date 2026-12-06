@@ -23,12 +23,17 @@
 ;;;;     from the start. The operation mode and the performance mode are
 ;;;;     Console and Boost (1) while *AM-DOCKED* is 1 (ScarletNX's docked=1,
 ;;;;     its default), else Handheld and Normal (0); the default display
-;;;;     resolution 1920x1080 or 1280x720 to go with them. The performance
+;;;;     resolution 1920x1080 or 1280x720 to go with them, or 3840x2160 in the
+;;;;     dock while *AM-TV-2160* is 1 (a Switch 2's run that asks for it, as
+;;;;     ScarletNX's tv_resolution setting does: src/sys/ounce/main.lisp's
+;;;;     --tv-resolution; a Switch's stays 0). The performance
 ;;;;     configuration: apm's default of both modes, 0x00020003. HDCP is
 ;;;;     authenticated (1, as Eden answers), the platform region Global (1).
 ;;;;     The VR modes and the sleep lock are kept; each lock accessor is free
 ;;;;     until TryLock, its event signaled while it is free.
-;;;;   * The self controller: Exit ends the run as ExitProcess does. The
+;;;;   * The self controller: Exit ends the run as ExitProcess does.
+;;;;     GetGraphicsSupervisor (2000, the Switch 2's) gives a session of gsv
+;;;;     (its body is in gsv.lisp). The
 ;;;;     managed display layers count from 1. The idle time extension and
 ;;;;     the auto sleep flag are kept. The library applet launchable event
 ;;;;     is signaled.
@@ -53,7 +58,7 @@
 ;;;;
 ;;;; Not ported: the library applets (ILibraryAppletCreator and its
 ;;;; storages over a transfer memory), ExecuteProgram and the user channel's
-;;;; storages, the movie maker and the graphics supervisor. Their commands
+;;;; storages and the movie maker. Their commands
 ;;;; answer with success and zeros, counted and said once (*IPC-TODO*).
 ;;;;
 ;;;; Results: Switchbrew "Error codes", module 128.
@@ -78,7 +83,7 @@
 
 (declaim (type (simple-array (unsigned-byte 32) (16)) *am-msgs*)
          (type (unsigned-byte 32) *am-head* *am-count* *am-msg-ev* *am-sleep-ev* *am-launch-ev* *am-res-ev*
-               *am-idle-extension* *am-main-volume* *am-library-volume* *am-docked*)
+               *am-idle-extension* *am-main-volume* *am-library-volume* *am-docked* *am-tv-2160*)
          (type (unsigned-byte 8) *am-vr* *am-vr3d* *am-auto-sleep-disabled* *am-preselected-popped*)
          (type (unsigned-byte 64) *am-next-layer*)
          (type (simple-array (unsigned-byte 64) (4)) *am-save-size*)
@@ -86,6 +91,7 @@
          (type (simple-array (unsigned-byte 32) (8)) *am-st-refs* *am-st-size*)
          (type (simple-array (unsigned-byte 8) (8192)) *am-st-bytes*))
 (defparameter *am-docked* 1)                       ; 1: in the dock (TV mode), 0: handheld
+(defparameter *am-tv-2160* 0)                      ; 1: the TV in the dock shows 3840x2160 (a Switch 2's run)
 (defparameter *am-msgs* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *am-head* 0)
 (defparameter *am-count* 0)
@@ -259,7 +265,9 @@
   (begin-vr-mode-ex (setq *am-vr* 1) rc-ok)
   (end-vr-mode-ex (setq *am-vr* 0) rc-ok)
   (get-default-display-resolution
-   (if (= *am-docked* 1) (setq width 1920 height 1080) (setq width 1280 height 720))
+   (cond ((= *am-docked* 0) (setq width 1280 height 720))
+         ((= *am-tv-2160* 1) (setq width 3840 height 2160))
+         (t (setq width 1920 height 1080)))
    rc-ok)
   (get-default-display-resolution-change-event (am-event event *am-res-ev*))
   (get-hdcp-authentication-state (setq state 1) rc-ok)

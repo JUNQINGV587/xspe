@@ -1,0 +1,13 @@
+ListAudioIns: 0
+  the first entry left: AA
+  zero to 0x100: -, the next entry left: AA
+ListAudioIns with no room: 0
+ListAudioIns with no array: 0
+OpenAudioIn: 299
+OpenAudioIn with an event: 299
+OpenDefaultAudioIn: 299
+hooks: nn::pl's GetBuiltInFontData: the kit has no shared fonts, so it gives none
+GetBuiltInFontData: 0
+hooks: nn::pl's GetBuiltInFontDataSet: the kit has no shared fonts, so it gives none
+GetBuiltInFontDataSet: 1, the count 0
+[exit 0]

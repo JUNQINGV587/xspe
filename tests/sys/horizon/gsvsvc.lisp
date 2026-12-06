@@ -1,0 +1,206 @@
+;; The Switch 2's graphics supervisor (src/sys/horizon/service/gsv.lisp)
+;; through am, as a Switch 2 program's SDK reaches it: am's
+;; GetGraphicsSupervisor, then gsv's UserSession in TIPC messages, each
+;; session it gives and their answers, the native memories and images, the
+;; video image pools, and am's default display resolution with the TV at
+;; 3840x2160. Each "ok" line checks a value against the one ScarletNX's
+;; gsv.c, native_video.c and native_video_core.c (at 6954af42) answer;
+;; the image size against the arithmetic of CalculateNativeImageSize by hand.
+;; The camera's session is horizon_camera's (camsvc.lisp).
+(in-package :sys.horizon.ipc)
+
+;; a TIPC reply at +MSG+: (values result handles), the handles copy then move; its raw output words from OUT
+(defparameter *tipc-out* 0 "the byte offset of the last TIPC reply's first output word")
+(defun tipc-reply ()
+  (let* ((special (logbitp 31 (wr32 (+ +msg+ 4))))
+         (sh (if special (wr32 (+ +msg+ 8)) 0))
+         (n (+ (ldb (byte 4 1) sh) (ldb (byte 4 5) sh)))
+         (off (+ 8 (if special 4 0) (* 4 n))))
+    (setq *handles* (loop for i below n collect (wr32 (+ +msg+ 12 (* 4 i)))))
+    (setq *tipc-out* (+ off 4))
+    (wr32 (+ +msg+ off))))
+(defun tout32 (i) (wr32 (+ +msg+ *tipc-out* (* 4 i))))
+(defun tout64 (i) (logior (tout32 i) (ash (tout32 (+ i 1)) 32)))
+
+;; TIPC command CMD with the raw words RAW on H: print WHAT, the result, N output words and the handles -> the result
+(defun tipc (h cmd raw what n)
+  (tipc-request cmd raw)
+  (ipc-request h +msg+ +msg-size+)
+  (let ((rc (tipc-reply)))
+    (format t "~A: ~X~@[ ~{~8,'0X~^ ~}~]~@[ handles ~{~X~^ ~}~]~%" what rc
+            (when (and (= rc 0) (> n 0)) (loop for i below n collect (tout32 i)))
+            *handles*)
+    rc))
+(defun tipc-h (h cmd raw what)
+  (tipc h cmd raw what 0)
+  (or (first *handles*) 0))
+
+(defun w64 (v) (list (lo v) (hi v)))
+
+(boot)
+(defparameter *oe* (open-service "appletOE"))
+(request 4 0 '(0 0) :pid t :copy (list #xFFFF8001))
+(ask *oe* "OpenApplicationProxy" 0)
+(defparameter *proxy* (first (last *handles*)))
+(defparameter *self* (ask-h *proxy* 1 '() "GetSelfController"))
+(defparameter *gsv* (ask-h *self* 2000 '() "GetGraphicsSupervisor"))
+(check "a session of gsv" (/= *gsv* 0) t)
+
+(format t "~%---- the user session~%")
+(tipc *gsv* 101 '() "CreateContext" 0)
+(tipc *gsv* 115 (w64 1) "BootNativeMemoryManagement" 2)
+(check "attributes 0: the memory stays cached" (tout64 0) 0)
+(tipc *gsv* 126 '() "GetPostBootMode" 1)
+(check "0: no command 120" (tout32 0) 0)
+(tipc *gsv* 434 '(1) "ExistsAddressSpace" 0)
+
+(format t "~%---- the native memories~%")
+(tipc *gsv* 111 (list 0 #x10000 0) "CreateNativeMemory 64 KiB" 1)
+(check "the first is 1" (tout32 0) 1)
+(tipc *gsv* 111 (list 0 #x400000 0) "CreateNativeMemory 4 MiB" 1)
+(check "then 2" (tout32 0) 2)
+(check "a size of no whole pages: InvalidSize"
+       (tipc *gsv* 111 (list 0 #x10001 0) "CreateNativeMemory 0x10001" 0) #xCA01)
+(check "a size of 0: InvalidSize" (tipc *gsv* 111 (list 0 0 0) "CreateNativeMemory 0" 0) #xCA01)
+;; 423 BindNativeMemory: the handle, the CPU address and the size, packed (0x30 bytes)
+(defun bind423 (m cpu size)
+  (append (list m (lo cpu)) (list (hi cpu) (lo size)) (list (hi size)) (make-list 7 :initial-element 0)))
+;; 114 BindNativeMemoryToCpu: the handle, then the address, size, flags and offset, 8 bytes each from byte 4
+(defun bind114 (m cpu size offset)
+  (append (list m) (w64 cpu) (w64 size) (w64 0) (w64 offset)))
+(check "memory 2 bound at 0x80000000" (tipc *gsv* 423 (bind423 2 #x80000000 #x400000) "BindNativeMemory" 0) 0)
+(check "past its size: InvalidCurrentMemory"
+       (tipc *gsv* 423 (bind423 1 #x80000000 #x20000) "BindNativeMemory" 0) #xD401)
+(check "an address of no whole page: InvalidCurrentMemory"
+       (tipc *gsv* 114 (bind114 1 #x80000800 #x10000 0) "BindNativeMemoryToCpu" 0) #xD401)
+(check "an offset: InvalidCurrentMemory"
+       (tipc *gsv* 114 (bind114 1 #x80000000 #x10000 #x1000) "BindNativeMemoryToCpu" 0) #xD401)
+(check "past the address space: InvalidCurrentMemory"
+       (tipc *gsv* 114 (bind114 1 (- (ash 1 39) #x1000) #x10000 0) "BindNativeMemoryToCpu" 0) #xD401)
+(check "memory 1 bound at 0x90000000" (tipc *gsv* 114 (bind114 1 #x90000000 #x10000 0) "BindNativeMemoryToCpu" 0) 0)
+(check "a handle never made: InvalidCurrentMemory"
+       (tipc *gsv* 423 (bind423 9 #x80000000 #x1000) "BindNativeMemory" 0) #xD401)
+
+(format t "~%---- the native images~%")
+;; CreateNativeImage: 0x48 bytes, the memory's handle at 0x44
+(defun image-request (m) (append (make-list 17 :initial-element 0) (list m)))
+(tipc *gsv* 429 (image-request 1) "CreateNativeImage in memory 1" 1)
+(check "the first image is 1" (tout32 0) 1)
+(check "in a memory never made: InvalidCurrentMemory"
+       (tipc *gsv* 429 (image-request 7) "CreateNativeImage in memory 7" 0) #xD401)
+(check "a layer and image 1" (tipc *gsv* 315 '(1 1) "SetDisplayLayerImage" 0) 0)
+(check "an image not made: InvalidCurrentMemory" (tipc *gsv* 315 '(1 2) "SetDisplayLayerImage 2" 0) #xD401)
+(check "no layer: InvalidCurrentMemory" (tipc *gsv* 315 '(0 1) "SetDisplayLayerImage, layer 0" 0) #xD401)
+;; CalculateNativeImageSize: 17 words, [1] 1, [2] the extent, [4] the block height's log2, [5] the pitch in GOBs,
+;; [6] the format, [7] 1, [16] the count
+(defun preference (extent bh gobs format count)
+  (list 0 1 extent 0 bh gobs format 1 0 0 0 0 0 0 0 0 count))
+;; 1280x720, a block of 16 rows, 80 GOBs a row (1280 * 4 / 64), 2 images: 80 * 64 * 720 * 2 (720 is 45 blocks)
+(tipc *gsv* 435 (preference (logior 1279 (ash 719 16)) 4 80 1 2) "CalculateNativeImageSize 1280x720 x2" 2)
+(check "80 * 64 * 720 * 2" (tout64 0) (* 80 64 720 2))
+;; 100x100, a block of 8 rows: 100 rows up to 104; 7 GOBs (400 bytes)
+(tipc *gsv* 435 (preference (logior 99 (ash 99 16)) 3 7 4 1) "CalculateNativeImageSize 100x100" 2)
+(check "7 * 64 * 104" (tout64 0) (* 7 64 104))
+(check "a pitch short of the width: InvalidSize"
+       (tipc *gsv* 435 (preference (logior 1279 (ash 719 16)) 4 79 1 1) "CalculateNativeImageSize, 79 GOBs" 0) #xCA01)
+(check "a block of 2^9 rows: InvalidSize"
+       (tipc *gsv* 435 (preference 0 9 1 1 1) "CalculateNativeImageSize, block 9" 0) #xCA01)
+(check "no image: InvalidSize" (tipc *gsv* 435 (preference 0 3 1 1 0) "CalculateNativeImageSize, count 0" 0) #xCA01)
+
+(format t "~%---- the video image pools~%")
+;; a VideoImagePreference: 16 words, [1] the kind, [2] the extent; then the count (and the memory's handle)
+(defun vpref (kind extent) (list 0 kind extent 0 0 0 0 0 0 0 0 0 0 0 0 0))
+(defparameter *nv12-640* (vpref 1 (logior 639 (ash 359 16))))
+;; NV12 640x360: a pitch of 768 (640 up to 256s), 368 rows (360 up to 16s), 184 chroma rows, whole pages
+(defparameter *nv12-bytes* (* 4096 (ceiling (* 768 (+ 368 184)) 4096)))
+(tipc *gsv* 991 (append *nv12-640* '(2)) "CalculateVideoImageRequirements NV12 640x360 x2" 4)
+(check "two images of whole pages, 4 KiB aligned" (list (tout64 0) (tout64 2)) (list (* 2 *nv12-bytes*) 4096))
+(tipc *gsv* 1291 (append (vpref 2 (logior 255 (ash 255 16))) '(1)) "CalculateChatImageRequirements RGBA 256x256" 4)
+(check "1024 * 256, as the decoder's" (tout64 0) (* 1024 256))
+(check "kind 7: BadArgument"
+       (tipc *gsv* 991 (append (vpref 7 0) '(1)) "CalculateVideoImageRequirements, kind 7" 0) #x17726F)
+(check "257 images: BadArgument"
+       (tipc *gsv* 991 (append *nv12-640* '(257)) "CalculateVideoImageRequirements, 257" 0) #x17726F)
+(check "in memory 1, too small: BadArgument"
+       (tipc *gsv* 911 (append *nv12-640* '(2 1)) "CreateVideoImagePool in memory 1" 0) #x17726F)
+(check "in an unbound memory: NotFound"
+       (tipc *gsv* 911 (append *nv12-640* '(2 9)) "CreateVideoImagePool in memory 9" 0) #x17766F)
+(tipc *gsv* 911 (append *nv12-640* '(2 2)) "CreateVideoImagePool in memory 2" 1)
+(check "its images from 2, after the native image" (tout32 0) 2)
+(tipc *gsv* 1211 (append (vpref 2 (logior 255 (ash 255 16))) '(1 2)) "CreateChatImagePool in memory 2" 1)
+(check "then 4" (tout32 0) 4)
+(tipc *gsv* 961 '(3) "QueryVideoImage 3" 10)
+(check "NV12: 0xA and the extent" (tout64 0) (logior #xA (ash (logior 639 (ash 359 16)) 32)))
+(check "the luma at the second image, its bytes" (tout64 2) (logior *nv12-bytes* (ash (* 768 368) 32)))
+(check "the pitch" (tout64 4) 768)
+(check "the chroma after the luma rows" (tout64 6) (logior (+ *nv12-bytes* (* 768 368)) (ash (* 768 184) 32)))
+(tipc *gsv* 961 '(4) "QueryVideoImage 4" 6)
+(check "four bytes a pixel, kind 2: 9" (tout64 0) (logior 9 (ash (logior 255 (ash 255 16)) 32)))
+(check "an image of no pool: NotFound" (tipc *gsv* 961 '(5) "QueryVideoImage 5" 0) #x17766F)
+(check "not a pool's first image: NotFound" (tipc *gsv* 912 '(3) "DestroyVideoImagePool 3" 0) #x17766F)
+(check "the first pool goes" (tipc *gsv* 912 '(2) "DestroyVideoImagePool 2" 0) 0)
+(check "its images with it" (tipc *gsv* 961 '(2) "QueryVideoImage 2" 0) #x17766F)
+(check "the chat's pool goes" (tipc *gsv* 1212 '(4) "DestroyChatImagePool 4" 0) 0)
+(tipc *gsv* 112 '(2) "DestroyNativeMemory 2" 0)
+(check "a destroyed memory: InvalidCurrentMemory"
+       (tipc *gsv* 429 (image-request 2) "CreateNativeImage in memory 2" 0) #xD401)
+
+(format t "~%---- the sessions~%")
+(defparameter *frame* (tipc-h *gsv* 1121 '() "OpenGraphicsFrameSession"))
+(tipc *frame* 0 (w64 #x123456789) "GraphicsFrame Ping" 2)
+(check "the token back" (tout64 0) #x123456789)
+(tipc *frame* 11 (append (w64 5) (w64 9)) "QueryApplicationGpuTimeSpan" 2)
+(check "no time measured" (tout64 0) 0)
+(defparameter *chat* (tipc-h *gsv* 1202 '() "InitializeChatContext"))
+(tipc *chat* 1 '() "Chat GetEventId" 1)
+(check "event id 0" (tout32 0) 0)
+(tipc *chat* 11 '(0) "Chat GetEvent" 0)
+(format t "   never signaled: WaitSynchronization ~A~%" (poll *handles*))
+(defparameter *sync* (tipc-h *gsv* 202 '() "InitializeSyncptContext"))
+(tipc *sync* 0 (w64 77) "Syncpt Ping" 2)
+(check "the tick back" (tout64 0) 77)
+(defparameter *gpu* (tipc-h *gsv* 497 (w64 1) "CreateGpuSessionWithRemoteMemory"))
+(tipc *gpu* 11 '() "GetEventIdRange" 2)
+(check "event ids 0 to 32" (list (tout32 0) (tout32 1)) '(0 32))
+(tipc *gpu* 12 '(3) "CreateEvent 3" 0)
+(format t "   signaled: WaitSynchronization ~A~%" (poll *handles*))
+(tipc *gpu* 33 '() "CreateGpuAddressSpace" 1)
+(check "address space 1" (tout32 0) 1)
+(tipc *gpu* 41 (append (w64 #x6E) (w64 0) (w64 0)) "CreateGraphicsDevice" 1)
+(check "device type 1" (logand (tout32 0) #xFF) 1)
+(tipc *gpu* 201 '(1) "GetUserPartitionGpuAddress" 4)
+(check "0x8000000 to 0xC000000000" (list (tout64 0) (tout64 2)) (list #x8000000 #xC000000000))
+(tipc *gpu* 202 '(1) "GetGsvPartitionGpuAddress" 4)
+(check "0xC000000000 to 1 << 40" (list (tout64 0) (tout64 2)) (list #xC000000000 (ash 1 40)))
+(defparameter *worker* (tipc-h *gpu* 22 '() "GetKUserWorkerSession"))
+(check "a KUserWorker session" (/= *worker* 0) t)
+(check "a command it does not declare: UnknownMethodId" (tipc *worker* 999 '() "KUserWorker 999" 0) #x1BA0A)
+(defparameter *vi2* (tipc-h *gsv* 305 (w64 1) "InitializeDisplayContext"))
+(tipc *vi2* 5 '() "vi2 GetRequestGroupLimit" 1)
+(check "7 groups" (tout32 0) 7)
+(tipc *vi2* 1 '() "vi2 GetNotificationLimit" 1)
+(check "0" (tout32 0) 0)
+(defparameter *nvdrv2* (tipc-h *gsv* 1402 '() "CreateNvDrv2UserSessionWithRemoteMemory"))
+(check "an nvdrv session" (/= *nvdrv2* 0) t)
+(defparameter *decoder* (tipc-h *gsv* 902 '() "OpenVideoDecoderContext"))
+(tipc *gsv* 901 '() "InitializeVideoDecoder" 0)
+(defparameter *codec* (tipc-h *decoder* 1 '() "CreateCodec"))
+(check "a codec session" (/= *codec* 0) t)
+(check "a command the context does not declare: UnknownMethodId" (tipc *decoder* 2 '() "context 2" 0) #x1BA0A)
+(check "a command the user session does not declare: UnknownMethodId" (tipc *gsv* 999 '() "UserSession 999" 0)
+       #x1BA0A)
+(format t "commands with no body: ~D, undeclared: ~D~%" *ipc-todo* *ipc-unknown*)
+
+(format t "~%---- am's resolution with the TV at 3840x2160~%")
+(defparameter *state* (ask-h *proxy* 0 '() "GetCommonStateGetter"))
+(request 4 60 '())
+(ask *state* "GetDefaultDisplayResolution" 2)
+(check "1920x1080 by default" (list (out32 0) (out32 1)) '(1920 1080))
+(setq sys.horizon.service::*am-tv-2160* 1)
+(request 4 60 '())
+(ask *state* "GetDefaultDisplayResolution, TV 2160" 2)
+(check "3840x2160 in the dock" (list (out32 0) (out32 1)) '(3840 2160))
+(setq sys.horizon.service::*am-docked* 0)
+(request 4 60 '())
+(ask *state* "GetDefaultDisplayResolution, handheld" 2)
+(check "1280x720 in the hands" (list (out32 0) (out32 1)) '(1280 720))

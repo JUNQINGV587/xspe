@@ -16,6 +16,7 @@
   (am-reset)
   (hid-reset)
   (nvdrv-reset)
+  (gsv-reset)
   nil)
 
 (defun services-tick (now)

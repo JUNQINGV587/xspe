@@ -30,7 +30,17 @@
 
 (in-package :sys.ounce.main)
 
-(define-machine-options "IMAGE: a Switch 2 program, an NRO or an ExeFS folder (main.npdm, main, subsdk*)")
+(declaim (type u64 *opt-tv-resolution*))
+(defparameter *opt-tv-resolution* 0)          ; 0 1080, 1 2160
+
+(define-machine-options "IMAGE: a Switch 2 program, an NRO or an ExeFS folder (main.npdm, main, subsdk*)"
+  (:word "--tv-resolution" *opt-tv-resolution* "R" "the picture am tells the game the TV in the dock shows: 1080 (1920x1080) or 2160 (3840x2160) (default 1080)" ("1080" "2160") :setting "TV_RESOLUTION"))
+
+;; the TV's picture to am (src/sys/horizon/service/am.lisp), in a build with the services: am's variable is
+;; found when this expands, not named where a build without them reads it
+(defmacro ounce-apply-tv ()
+  (when (build-has :services)
+    `(setq ,(find-symbol "*AM-TV-2160*" "SYS.HORIZON.SERVICE") (if (= *opt-tv-resolution* 1) 1 0))))
 
 ;; the save state: with the kernel, the thread machinery's too (sched's define-machine-state); sched is loaded
 ;; with the kernel only, so its macro is found when this expands, not named where a build without it reads it
@@ -45,7 +55,9 @@
 (defconstant +stack-top+ +code-base+)
 
 (defun apply-options ()
-  (setq *fmt-verbose* (min *opt-log* 3)))
+  (setq *fmt-verbose* (min *opt-log* 3))
+  (ounce-apply-tv)
+  nil)
 
 (defun machine-size () (+ 1280 (* 65536 720)))
 (defun machine-frames () *ounce-frames*)

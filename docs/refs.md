@@ -614,6 +614,19 @@ they belong to.
   GPL-2.0-or-later). The test maxwell_engines compares with the output of
   a program that runs these files and `tests/gpu_park.c`'s harness on the
   same pushbuffers.
+  The Switch 2's services (src/sys/horizon/service/gsv.lisp, am.lisp,
+  src/sys/horizon/nn/pl.lisp, audio.lisp): at this commit,
+  `src/nx/hle/services/gsv.swipc` and `native_video.swipc`, copied
+  unchanged (below a note) into src/sys/horizon/service and read by
+  swipcgen after `nvdrv.swipc`; `src/nx/hle/services/gsv.c`,
+  `native_video.c` and `native_video_core.c` (the native memories and
+  images, CalculateNativeImageSize, the video memory pools, the sessions,
+  the camera context; its image layout is the one of [EDEN] PR #4588,
+  copyright 2026 Eden Emulator Project, GPL-2.0-or-later); the TV size of
+  `am.c`; `src/nx/nn/pl.hook` and `pl.c`, `src/nx/nn/audio.hook` and
+  `audio.c` (the built-in fonts, the audio inputs), which tools/hookgen
+  reads after `hooks.hook` (src/sys/horizon/nn/gen/hooks.lisp as
+  committed is what it writes from the three files).
   At this commit, `src/nx/hle/services/nvdrv.swipc`, copied unchanged (below
   a note) into src/sys/horizon/service and read by swipcgen after hid.swipc;
   `src/nx/hle/services/nvdrv.c`, `nvdrv.h`, `nvdrv_ioctl.h`,
