@@ -5,8 +5,9 @@
 ;;;; 228 lines, 160 of them shown (params.lisp). As [NBA] Sources/HW/PPU/
 ;;;; PPU.cc has it: at a line's horizontal blank DISPSTAT's bit 1 is set and
 ;;;; its interrupt raised (DISPSTAT bit 4), on every line; a shown line is
-;;;; made then (GPU-LINE) and the DMA channels that wait for the horizontal
-;;;; blank run (on a shown line). At the next line's start VCOUNT counts on and
+;;;; made then (GPU-LINE, gpu.lisp) and the DMA channels that wait for the
+;;;; horizontal blank run (on a shown line); at line 227's the next frame
+;;;; begins for the display (GPU-FRAME-START). At the next line's start VCOUNT counts on and
 ;;;; DISPSTAT's bit 2 says whether it matches DISPSTAT's bits 8-15, its
 ;;;; interrupt (bit 5) raised when the match begins, as it is again at each
 ;;;; write of DISPSTAT ([NBA] Registers.cc). At line 160 the vertical blank
@@ -23,11 +24,6 @@
 (defparameter *vcount* 0)
 (defparameter *in-hblank* 0)
 (defparameter *line-start* 0)            ; the cycle the line began at
-
-;; the display's glue (the PPU's area defines them again): a shown line made, the vertical blank
-(declaim (notinline gpu-line gpu-vblank))
-(defun gpu-line (line) "line LINE (0-159) made, at its horizontal blank" (declare (type u32 line) (ignore line)) nil)
-(defun gpu-vblank () "the vertical blank: the frame whole" nil)
 
 (defun vcount-match ()
   "DISPSTAT's VCOUNT match flag again, its interrupt raised when the match begins"
@@ -80,6 +76,7 @@
         (when (< *vcount* +screen-lines+)
           (gpu-line *vcount*)
           (dma-trigger +dma-hblank+))
+        (when (= *vcount* (- +frame-lines+ 1)) (gpu-frame-start))
         (when (= (bit-at *dispstat* 4) 1) (gba-irq-raise +irq-hblank+))
         (gba-schedule +ev-lcd+ (+ *line-start* +line-cycles+)))
       (progn

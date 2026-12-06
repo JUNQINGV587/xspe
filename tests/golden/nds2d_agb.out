@@ -1,0 +1,18 @@
+mode 3 (10, 5): magenta doubled (3E003E) 003E003E
+  (11, 5) bit 15 set: the same (3E003E) 003E003E
+mode 4 frame 1 (0, 0): green (3E00) 00003E00
+  frame 0 there: index 0, the backdrop (14) 00000014
+mode 5 x 200, outside 160: the backdrop (14) 00000014
+mode 3 x 239: red (3E) 0000003E
+  x 240, past the line: untouched (0) 00000000
+alpha 8:8 of red 31 over red 10: 20 doubled (28) 00000028
+brighten 8 of red 10: 20, green and blue 15, doubled (1E1E28) 001E1E28
+darken 4 of red 31: 24 doubled (30) 00000030
+forced blank: white (3E3E3E) 003E3E3E
+1D object's second tile (line 20): green, tile 2 (3E00) 00003E00
+  2D: blue, tile 33 (3E0000) 003E0000
+  its first tile (line 12): white (3E3E3E) 003E3E3E
+mode 3, object tile 1: hidden, the backdrop (14) 00000014
+  tile 512: white (3E3E3E) 003E3E3E
+frame hash 42337D68038DAE35 lines 183
+[exit 0]

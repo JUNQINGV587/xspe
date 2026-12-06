@@ -31,6 +31,7 @@ behaviour written from those facts and [NBA]. Build with `-DXSPE_MACHINE=gba`; r
 | | `dma.lisp` | the four DMA channels: their starts (at once, the blanks, the sound FIFOs, the video capture), steps, repeat, interrupts, the bus time the CPU waits out, the latch of a read of nothing |
 | | `lcd.lisp` | the display's timing: lines, the blanks, DISPSTAT, VCOUNT and their interrupts, the DMA starts |
 | | `io.lisp` | the registers: what each read gives (the registers that read back, those that read 0 or the open bus), the keypad and its interrupt, WAITCNT, POSTFLG, HALTCNT, the internal memory control; the devices' registers kept as written |
+| | `gpu.lisp`, `gpushow.lisp` | the display: src/isa/nds2d's 2D engine as the GBA's (the agb-2d switch: 240 dots, BG modes 0-5, its 5-bit colour effects, its objects' mapping), over the board's VRAM, palette and OAM; a line made at its horizontal blank; the frame through the presenter, 240 x 160 (gpushow.lisp is part of XSPE_MACHINE_MAIN) |
 | | `cpu.lisp`, `boot.lisp`, `main.lisp` | the run loop (a frame until line 160), the boot's state (the stacks, the registers, the display at line 126), the program (options, the state hash) |
 | `sys/gba/bios` (HLE) | `bios.lisp` | the BIOS: the IRQ vector's entry and return (the handler at 03007FFCh), the SWI vector, Halt, Stop, IntrWait and VBlankIntrWait as the BIOS waits |
 | | `calls.lisp` | the calls that end at once: Div, DivArm, Sqrt, ArcTan, ArcTan2, CpuSet, CpuFastSet, GetBiosChecksum, BgAffineSet, ObjAffineSet, BitUnPack, LZ77, Huffman, run length, the difference unfilters, RegisterRamReset, SoftReset, SoundBias, MidiKey2Freq, MultiBoot (no cable), SoundDriverGetJumpList; the BIOS's sound driver said once, not described |
@@ -40,7 +41,12 @@ without the hle mode they say what is missing, once.
 
 ## Not described yet
 
-- The display (the PPU), the sound, the serial port: their registers are kept as written.
+- The sound, the serial port: their registers are kept as written.
+- The display within a line (a register written during a line takes effect at the next), its hold
+  on VRAM, the palette and the OAM, the objects' limit of cycles a line, the green swap, the
+  console's unlit screen's colours.
+- The CPU's pipeline: an instruction stored over one of the next two that the CPU fetched
+  already runs as stored, not as fetched (jsmolka's nes ROM checks it; it fails its test 1).
 - A DMA channel of higher priority taking the bus from one that runs, the two cycles before a
   channel starts, the cartridge's DMA request.
 - The BIOS's own time for a call, its sound driver (the games' own players run without it),
@@ -53,7 +59,8 @@ without the hle mode they say what is missing, once.
 ## Inputs
 
 Cartridges are the user's: no game, BIOS or firmware goes into git. The tests run programs of
-ours assembled from `tests/sys/gba` (`docs/tests.md`).
+ours assembled from `tests/sys/gba` (`docs/tests.md`), and jsmolka's gba-tests from a local
+checkout (`XSPE_GBA_TESTS_DIR`, [GBATESTS]).
 
 ## The command line
 
@@ -69,4 +76,5 @@ Modes: `hle` (the first is the default; `-DXSPE_MODE`).
 | Option | Default | |
 |---|---|---|
 | `--saves` | off: kept in memory for the run | the cartridge's save memory in a file: `FS-ROOT/gba/<game code>.sav` |
+| `--frame-hashes` | off | say each frame's hash (its pixels) |
 | `--state-hash` | off | at the end: a hash of the CPU's registers and of the work RAMs |

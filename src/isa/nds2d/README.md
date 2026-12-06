@@ -10,8 +10,13 @@ and captures (cap.lisp).
 
 An area of its own, not machine glue: the PS1's display control and
 display reading are in its GPU area too (src/isa/psxgpu, GP1 and
-display-rgb), the 2D engine is the GBA's as well (a GBA machine can take
-it), and it is tested without the nds machine. It is not an ISA (no
+display-rgb), the 2D engine is the GBA's as well, and it is tested
+without the nds machine. The GBA's display, which the DS's engines grew
+from, is this engine built with the agb-2d switch (src/sys/gba): 240 dots
+a line, BG modes 0-5 (3-5 BG2 a bitmap through its affine transform), its
+colour effects at 5 bits with no rounding, the objects' 1D mapping at
+DISPCNT bit 6 and tiles 0-511 hidden in the bitmap modes, none of the
+DS's additions (`AGB-OR` in the files, a constant of the build). It is not an ISA (no
 commands, only registers): a machine as psxgpu's state is.
 
 Package `ISA.NDS2D` (uses `CL` and `CORE`). Pair name: `nds2d`.
@@ -48,6 +53,13 @@ a line (a register change takes effect at the next line), the 3D
 picture's anti-aliased edges (src/isa/ndsgx's gap).
 
 ## Tests (`tests/isa/nds2d`)
+
+`nds2d_agb`, `lower_nds2d_agb` (agbbuild.lisp, agb.lisp): the GBA's
+display, lines whose labels hold the value worked out by hand (the
+bitmap modes, a frame of mode 4, mode 5's size, the 240th dot, alpha,
+brighten and darken at 5 bits, forced blank, an object's 1D and 2D
+mapping, its tiles in a bitmap mode), then a frame hashed.
+
 
 `nds2d_line`, `lower_nds2d_line`: lines whose labels hold the value worked
 out by hand (text BGs and scroll, an object, a window, alpha, brighten,

@@ -64,11 +64,17 @@
   (capturing 0 :type u8)
   (lines 0 :type u64) (captured 0 :type u64))
 
+;; (agb-or agb ds): AGB in a build of the GBA's display (the agb-2d switch), else DS: a constant of the build
+(defmacro agb-or (agb ds) (if (build-has :agb-2d) agb ds))
+;; a line's dots: 240 on the GBA, 256 on the DS
+(defmacro e2d-width () (if (build-has :agb-2d) 240 256))
+
 (defmacro reg8 (e at) `(aref (e2d-regs ,e) ,at))
 (defmacro reg16 (e at) `(logior (aref (e2d-regs ,e) ,at) (ash (aref (e2d-regs ,e) (+ ,at 1)) 8)))
 (defmacro reg32 (e at) `(logior (reg16 ,e ,at) (ash (reg16 ,e (+ ,at 2)) 16)))
 
-(defun e2d-dispcnt (e) (declare (type e2d e)) (reg32 e #x00))
+;; DISPCNT: 32 bits on the DS; the GBA's is 16 (its next halfword is the green swap, which no rule here reads)
+(defun e2d-dispcnt (e) (declare (type e2d e)) (agb-or (reg16 e #x00) (reg32 e #x00)))
 (defun e2d-capcnt (e) (declare (type e2d e)) (reg32 e #x64))
 (defun bgcnt (e bg) (declare (type e2d e) (type u8 bg)) (reg16 e (+ 8 (* 2 bg))))
 

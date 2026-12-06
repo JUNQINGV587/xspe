@@ -6,9 +6,11 @@
 # the BIOS's boot state; the run loop) depends on no HLE. Its HLE is one area (docs/design.md, "Build switches"), in
 # the build with the hle switch on (XSPE_MODE=hle, the default and only mode now): sys/gba/bios, the BIOS's
 # interrupt entry and its software interrupts. No BIOS image runs.
-set(XSPE_GUESTS a32)
+set(XSPE_GUESTS a32 nds2d)
 set(XSPE_MACHINE_INTERP ON)
 set(XSPE_A32_BUS ON)
+# the display: the DS's 2D engine, which grew from the GBA's, as the GBA's (src/isa/nds2d, the agb-2d switch)
+set(XSPE_NDS2D_AGB ON)
 # the GBA's CPU: ARMv4T, the ARM7TDMI (src/isa/a32/model/arm7tdmi.lisp), unless the user's -DXSPE_A32_MODEL says
 # otherwise
 if(NOT DEFINED CACHE{XSPE_A32_MODEL})
@@ -19,5 +21,5 @@ set(XSPE_MACHINE_MODES hle)
 set(XSPE_MACHINE_CPU ${XSPE_A32_MODEL})
 set(XSPE_MACHINE_AREAS sys/gba/bios)
 set(XSPE_MACHINE_HLE_AREAS sys/gba/bios)
-# the binary only: the entry
-set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/main.lisp)
+# the binary only: the screen through the presenter, the entry
+set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/gpushow.lisp ${CMAKE_CURRENT_LIST_DIR}/main.lisp)

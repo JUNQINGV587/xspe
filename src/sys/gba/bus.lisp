@@ -48,12 +48,13 @@
 
 (in-package :sys.gba)
 
-;;; ---- the registers as written (io.lisp reads and writes them; DISPCNT's mode decides VRAM's map) --------
+;;; ---- the registers as written (io.lisp reads and writes them; the display's are gpu.lisp's) ------------
 
 (declaim (type (simple-array u16 (512)) *io*))
 (defparameter *io* (make-array 512 :element-type 'u16 :initial-element 0))
 
-(defmacro bg-mode () `(logand (aref *io* 0) 7))
+;; DISPCNT's BG mode, which decides VRAM's map
+(defmacro bg-mode () `(logand (gba-gpu-written 0) 7))
 
 ;;; ---- the wait states (WAITCNT, io.lisp) ------------------------------------------------------------
 

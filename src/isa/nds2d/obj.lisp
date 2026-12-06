@@ -8,7 +8,11 @@
 ;;;; GPU2D_Soft.cpp). The result is a line of o-col (15-bit colour),
 ;;;; o-prio (0-3, 4 none), o-kind (0 plain, 1 semi-transparent, 2 bitmap,
 ;;;; whose alpha + 1 is in o-alpha) and o-win (the object window covers the
-;;;; pixel). An object with the mosaic bit shows at each pixel what it has
+;;;; pixel). On the GBA (the agb-2d switch): the 1D mapping is DISPCNT bit 6
+;;;; at 32 bytes a tile, there are no extended palettes and no bitmap objects
+;;;; (attribute 0's mode 3 shows nothing), and in the bitmap modes tiles
+;;;; 0-511 show nothing ([NBA] Sources/HW/PPU/Sprite.cc).
+;;;; An object with the mosaic bit shows at each pixel what it has
 ;;;; at its mosaic block's first pixel. The objects take no time: the
 ;;;; console's limit of object pixels a line is not described.
 
@@ -27,9 +31,11 @@
 (defun obj-texel (e a0 a2 w x y)
   "the colour of an object's texel X Y (of width W), bit 16 set when it is not transparent"
   (declare (type e2d e) (type u32 a0 a2 w x y))
-  (let* ((cnt (e2d-dispcnt e)) (tile (logand a2 #x3FF)) (d1 (bit-at cnt 4))
-         (address (if (= d1 1) (ash tile (+ 5 (bit-field cnt 20 2))) (ash tile 5))) (index 0))
+  (let* ((cnt (e2d-dispcnt e)) (tile (logand a2 #x3FF)) (d1 (agb-or (bit-at cnt 6) (bit-at cnt 4)))
+         (address (if (= d1 1) (ash tile (+ 5 (agb-or 0 (bit-field cnt 20 2)))) (ash tile 5))) (index 0))
     (declare (type u32 cnt tile d1 address index))
+    ;; the GBA's bitmap modes keep the objects' first 16 KiB for BG2: tiles 0-511 show nothing
+    (agb-or (when (and (>= (logand cnt 7) 3) (< tile 512)) (return-from obj-texel 0)) nil)
     (if (= (bit-at a0 13) 1)
         (progn
           (setq address (+ address (* (ash y -3) (if (= d1 1) (ash w 3) #x400)) (* (logand y 7) 8)))
@@ -37,7 +43,7 @@
           (if (= index 0)
               0
               (logior #x10000
-                      (if (= (bit-at cnt 31) 1)
+                      (if (agb-or nil (= (bit-at cnt 31) 1))
                           (e2d-vram e 16 +sp-objext+ (+ (* (ash a2 -12) 512) (* index 2)))
                           (e2d-pal e 16 (+ (* (e2d-id e) #x400) #x200 (* index 2)))))))
         (progn
@@ -106,7 +112,7 @@
                  (dy (logand (- (if (= mosaic 1) (- line (mod line mh)) line) (logand a0 #xFF)) #xFF))
                  (sx (sext 9 (logand a1 #x1FF))))
             (declare (type u32 shape bw bh mosaic mode prio dy) (type s32 sx))
-            (when (and (< dy bh) (not (and (= mode 3) (= (ash a2 -12) 0))))
+            (when (and (< dy bh) (not (and (= mode 3) (agb-or t (= (ash a2 -12) 0)))))
               (dotimes (k bw)
                 (let ((px (+ sx k)))
                   (declare (type s32 px))

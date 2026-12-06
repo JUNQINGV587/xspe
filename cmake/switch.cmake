@@ -181,6 +181,9 @@ xspe_switch(n64-gfx VAR XSPE_N64_GFX_HLE HLE ON MLE OFF LLE OFF
     DOC "the N64's graphics tasks of a known microcode done in HLE, not on the RSP (src/sys/n64/gfx)")
 xspe_switch(n64-gfx-check VAR XSPE_N64_GFX_CHECK
     DOC "each graphics task the HLE does also runs on the RSP first; their RDP commands are compared (src/sys/n64/gfx)")
+# the DS's 2D engine as the GBA's display (src/sys/gba/machine.cmake sets it)
+xspe_switch(agb-2d VAR XSPE_NDS2D_AGB
+    DOC "the 2D engine (src/isa/nds2d) is the GBA's display: 240 dots a line, its bitmap modes, its 5-bit colour effects, none of the DS's additions")
 # Horizon's choices that differ by mode (the maintainer's answers of 2026-12-05): mle keeps what a
 # traditional emulator guarantees, hle does what is enough for a commercial game
 xspe_switch(shm-alias VAR XSPE_SHM_ALIAS HLE ON MLE OFF LLE OFF

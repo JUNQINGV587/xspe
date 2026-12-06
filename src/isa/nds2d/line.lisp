@@ -12,6 +12,12 @@
 ;;;; effects, mosaic, the display modes (off, graphics, VRAM, main memory)
 ;;;; and the master brightness.
 ;;;;
+;;;; The GBA's display is this engine's ancestor (the agb-2d switch, AGB-OR):
+;;;; 240 dots a line, BG modes 0-5 (3-5 BG2 a bitmap through its affine
+;;;; transform, BG-AGB-BITMAP), its colour effects at 5 bits, none of the DS's
+;;;; additions (the extended palettes, the 3D BG0, the display modes, the
+;;;; capture, the master brightness).
+;;;;
 ;;;; Not described: the vertical window's state machine (the window is the
 ;;;; lines Y1 <= y < Y2, wrapping, compared each line); the VRAM display
 ;;;; mode's and the capture's timing within the line, but for their order: a
@@ -19,12 +25,19 @@
 
 (in-package :isa.nds2d)
 
+;; The GBA's display (the agb-2d switch, AGB-OR) works at 5 bits a channel: its colour effects take
+;; no rounding and saturate at 31 ([NBA] Sources/HW/PPU/Merge.cc); the line goes out at 6 bits (each
+;; channel doubled), as the DS's does. Its forced blank is white too.
 (defun e2d-rgb6 (c)
-  "a 15-bit colour at 6 bits a channel (#x00BBGGRR): green's low bit is the colour's bit 15"
+  "a 15-bit colour at the engine's bits a channel (#x00BBGGRR): the DS's 6, green's low bit the colour's
+   bit 15; the GBA's 5"
   (declare (type u32 c))
-  (logior (ash (logand c #x1F) 1)
-          (ash (logior (logand (ash c -4) #x3E) (bit-at c 15)) 8)
-          (ash (logand (ash c -9) #x3E) 16)))
+  (agb-or (logior (logand c #x1F) (ash (logand (ash c -5) #x1F) 8) (ash (logand (ash c -10) #x1F) 16))
+          (logior (ash (logand c #x1F) 1)
+                  (ash (logior (logand (ash c -4) #x3E) (bit-at c 15)) 8)
+                  (ash (logand (ash c -9) #x3E) 16))))
+
+(defmacro ch-max () (if (build-has :agb-2d) 31 63))
 
 (defmacro ch (c i) `(bit-field ,c (* 8 ,i) 8))
 
@@ -34,7 +47,7 @@
   (let ((r 0))
     (declare (type u32 r))
     (dotimes (i 3)
-      (setq r (logior r (ash (min 63 (ash (+ (* (ch a i) ea) (* (ch b i) eb) rnd) (- sh))) (* 8 i)))))
+      (setq r (logior r (ash (min (ch-max) (ash (+ (* (ch a i) ea) (* (ch b i) eb) rnd) (- sh))) (* 8 i)))))
     r))
 
 (defun brighter (a f rnd)
@@ -42,7 +55,7 @@
   (let ((r 0))
     (declare (type u32 r))
     (dotimes (i 3)
-      (setq r (logior r (ash (+ (ch a i) (ash (+ (* (- 63 (ch a i)) f) rnd) -4)) (* 8 i)))))
+      (setq r (logior r (ash (+ (ch a i) (ash (+ (* (- (ch-max) (ch a i)) f) rnd) -4)) (* 8 i)))))
     r))
 
 (defun darker (a f rnd)
@@ -63,14 +76,16 @@
 (defun bg16 (e at) (declare (type e2d e) (type u32 at)) (e2d-vram e 16 +sp-bg+ (logand at (lognot 1))))
 
 (defun bg-tiles (e cnt)
-  "a background's tiles' base (engine A adds DISPCNT bits 24-26 x 64 KiB)"
+  "a background's tiles' base (engine A adds DISPCNT bits 24-26 x 64 KiB; the GBA's BGxCNT has 2 bits)"
   (declare (type e2d e) (type u32 cnt))
-  (+ (ash (bit-field cnt 2 4) 14) (if (= (e2d-id e) 0) (ash (bit-field (e2d-dispcnt e) 24 3) 16) 0)))
+  (agb-or (ash (bit-field cnt 2 2) 14)
+          (+ (ash (bit-field cnt 2 4) 14) (if (= (e2d-id e) 0) (ash (bit-field (e2d-dispcnt e) 24 3) 16) 0))))
 
 (defun bg-map (e cnt)
   "a background's map's base (engine A adds DISPCNT bits 27-29 x 64 KiB)"
   (declare (type e2d e) (type u32 cnt))
-  (+ (ash (bit-field cnt 8 5) 11) (if (= (e2d-id e) 0) (ash (bit-field (e2d-dispcnt e) 27 3) 16) 0)))
+  (agb-or (ash (bit-field cnt 8 5) 11)
+          (+ (ash (bit-field cnt 8 5) 11) (if (= (e2d-id e) 0) (ash (bit-field (e2d-dispcnt e) 27 3) 16) 0))))
 
 (defun bg-text (e bg px py)
   (declare (type e2d e) (type u32 bg px py))
@@ -95,7 +110,7 @@
             (progn
               (setq index (bg8 e (+ tiles (* (logand entry #x3FF) 64) (* ty 8) tx)))
               (cond ((= index 0) 0)
-                    ((= (bit-at (e2d-dispcnt e) 30) 1)
+                    ((agb-or nil (= (bit-at (e2d-dispcnt e) 30) 1))
                      (logior #x10000 (e2d-vram e 16 +sp-bgext+
                                                (+ (* (if (and (< bg 2) (= (bit-at cnt 13) 1)) (+ bg 2) bg) #x2000)
                                                   (* (ash entry -12) 512) (* index 2)))))
@@ -172,14 +187,33 @@
       (setq c (bg8 e (+ (* y w) x)))
       (if (= c 0) 0 (bg-pal e c)))))
 
+(defun bg-agb-bitmap (e mode px)
+  "the GBA's BG2 in its bitmap modes, through BG2's affine transform: mode 3 240 x 160 of 15-bit colours,
+   mode 4 240 x 160 of palette indices (0 transparent), mode 5 160 x 128 of 15-bit colours; modes 4 and 5
+   show the frame DISPCNT bit 4 picks, at 0 or A000h; outside it, nothing ([NBA] Sources/HW/PPU/Background.cc)"
+  (declare (type e2d e) (type u32 mode px))
+  (let ((x (affine-at e 2 px 0)) (y (affine-at e 2 px 1))
+        (w (if (= mode 5) 160 240)) (h (if (= mode 5) 128 160))
+        (frame (if (and (>= mode 4) (= (bit-at (e2d-dispcnt e) 4) 1)) #xA000 0)))
+    (declare (type s32 x y w h) (type u32 frame))
+    (cond ((or (< x 0) (< y 0) (>= x w) (>= y h)) 0)
+          ((= mode 4) (let ((c (bg8 e (+ frame (* y w) x)))) (declare (type u32 c)) (if (= c 0) 0 (bg-pal e c))))
+          (t (logior #x10000 (logand (bg16 e (+ frame (* 2 (+ (* y w) x)))) #x7FFF))))))
+
 (defun bg-pixel (e bg mode px py)
-  "background BG's pixel in BG mode MODE"
+  "background BG's pixel in BG mode MODE: the GBA's modes 0-5 (0 four text BGs, 1 two and BG2 affine, 2 BG2
+   and BG3 affine, 3-5 BG2 a bitmap), or the DS's 0-6"
   (declare (type e2d e) (type u32 bg mode px py))
-  (cond ((= mode 6) (cond ((= bg 2) (bg-large e px)) ((= bg 0) (bg-text e bg px py)) (t 0)))
-        ((= mode 7) (if (< bg 2) (bg-text e bg px py) 0))
-        ((or (< bg 2) (and (= bg 2) (or (< mode 2) (= mode 3))) (and (= bg 3) (= mode 0))) (bg-text e bg px py))
-        ((= bg 3) (bg-affine e bg (if (>= mode 3) 1 0) px))
-        (t (bg-affine e bg (if (= mode 5) 1 0) px))))
+  (agb-or
+   (cond ((or (= mode 0) (and (= mode 1) (< bg 2))) (bg-text e bg px py))
+         ((or (and (= mode 1) (= bg 2)) (and (= mode 2) (>= bg 2))) (bg-affine e bg 0 px))
+         ((and (>= mode 3) (<= mode 5) (= bg 2)) (bg-agb-bitmap e mode px))
+         (t 0))
+   (cond ((= mode 6) (cond ((= bg 2) (bg-large e px)) ((= bg 0) (bg-text e bg px py)) (t 0)))
+         ((= mode 7) (if (< bg 2) (bg-text e bg px py) 0))
+         ((or (< bg 2) (and (= bg 2) (or (< mode 2) (= mode 3))) (and (= bg 3) (= mode 0))) (bg-text e bg px py))
+         ((= bg 3) (bg-affine e bg (if (>= mode 3) 1 0) px))
+         (t (bg-affine e bg (if (= mode 5) 1 0) px)))))
 
 ;;; ---- windows ----
 
@@ -216,7 +250,7 @@
          (t-rgb (e2d-rgb6 (e2d-pal e 16 (* (e2d-id e) #x400)))) (t-layer #x20) (t-kind 0) (t-alpha 0)
          (b-rgb t-rgb) (b-layer #x20) (op (aref (e2d-o-prio e) px)) (rgb 0) (second 0))
     (declare (type u32 cnt mask mode layers bld ab eva evb evy t-rgb t-layer t-kind t-alpha b-rgb b-layer op rgb second))
-    (when (= (bit-at cnt 7) 1) (return-from graphics #x3F3F3F))   ; forced blank
+    (when (= (bit-at cnt 7) 1) (return-from graphics (agb-or #x1F1F1F #x3F3F3F)))   ; forced blank: white
     (let ((p 3))
       (declare (type s32 p))
       (loop
@@ -226,7 +260,7 @@
           (loop
             (when (< n 0) (return))
             (when (and (= (bit-at layers n) 1) (= (logand (bgcnt e n) 3) p))
-              (if (and (= n 0) (= (e2d-id e) 0) (= (bit-at cnt 3) 1))
+              (if (agb-or nil (and (= n 0) (= (e2d-id e) 0) (= (bit-at cnt 3) 1)))
                   ;; the 3D picture, moved by BG0's horizontal scroll
                   (let ((x (+ px (sext 9 (logand (reg16 e #x10) #x1FF)))))
                     (declare (type s32 x))
@@ -252,7 +286,7 @@
            ;; a semi-transparent or bitmap object blends whatever BLDCNT's effect is
            (if (= t-kind 2)
                (mix t-rgb b-rgb t-alpha (- 16 (min 16 t-alpha)) 4 8)
-               (mix t-rgb b-rgb eva evb 4 8)))
+               (mix t-rgb b-rgb eva evb 4 (agb-or 0 8))))
           ((and (= t-kind 3) (= second 1))
            ;; a 3D pixel blends by its own alpha
            (if (= t-alpha 31) t-rgb (mix t-rgb b-rgb (+ t-alpha 1) (- 31 t-alpha) 5 16)))
@@ -260,15 +294,15 @@
           ((= (bit-at mask 5) 0) t-rgb)
           (t (let ((effect (bit-field bld 6 2)))
                (declare (type u32 effect))
-               (cond ((and (= effect 1) (= second 1)) (mix t-rgb b-rgb eva evb 4 8))
-                     ((= effect 2) (brighter t-rgb evy 8))
-                     ((= effect 3) (darker t-rgb evy 7))
+               (cond ((and (= effect 1) (= second 1)) (mix t-rgb b-rgb eva evb 4 (agb-or 0 8)))
+                     ((= effect 2) (brighter t-rgb evy (agb-or 0 8)))
+                     ((= effect 3) (darker t-rgb evy (agb-or 0 7)))
                      (t t-rgb)))))))
 
 (defun e2d-line (e line)
   "the engine's line LINE (0-191) into e2d-out; engine A's capture of it; the affine points moved on"
   (declare (type e2d e) (type u32 line))
-  (let* ((cnt (e2d-dispcnt e)) (display (logand (ash cnt -16) (if (= (e2d-id e) 0) 3 1)))
+  (let* ((cnt (e2d-dispcnt e)) (display (agb-or 1 (logand (ash cnt -16) (if (= (e2d-id e) 0) 3 1))))
          (capturing (e2d-capturing e)) (mos (reg16 e #x4C)) (mb (reg16 e #x6C))
          (f (min 16 (bit-field mb 0 5))) (bm (bit-field mb 14 2)) (c 0))
     (declare (type u32 cnt display capturing mos mb f bm c))
@@ -278,18 +312,19 @@
         (setf (aref (e2d-mref-x e) k) (aref (e2d-ref-x e) k) (aref (e2d-mref-y e) k) (aref (e2d-ref-y e) k))))
     (when (and (= (e2d-on e) 1) (or (= display 1) (= capturing 1)))
       (e2d-objects e line)
-      (dotimes (x 256) (setf (aref (e2d-shown e) x) (graphics e x line))))
-    (dotimes (x 256)
+      (dotimes (x (e2d-width)) (setf (aref (e2d-shown e) x) (graphics e x line))))
+    (dotimes (x (e2d-width))
       (setq c (cond ((= (e2d-on e) 0) (if (= (e2d-id e) 0) 0 #x3F3F3F))
                     ((= display 0) #x3F3F3F)
                     ((= display 1) (aref (e2d-shown e) x))
                     ((= display 2) (e2d-rgb6 (e2d-vram e 16 +sp-lcdc+ (+ (* (bit-field cnt 18 2) #x20000) (* 2 (+ (* line 256) x))))))
                     (t (e2d-rgb6 (aref (e2d-mmem e) (+ (* line 256) x))))))
-      ;; the master brightness: toward white (1) or black (2)
-      (setf (aref (e2d-out e) x) (cond ((= bm 1) (brighter c f 0)) ((= bm 2) (darker c f 0)) (t c))))
+      ;; the master brightness: toward white (1) or black (2); the GBA's line out at 6 bits a channel
+      (setf (aref (e2d-out e) x)
+            (agb-or (ash c 1) (cond ((= bm 1) (brighter c f 0)) ((= bm 2) (darker c f 0)) (t c)))))
     ;; the capture after the line is shown: display mode 2 reads a bank the capture may be writing, and shows
     ;; what it held (the last frame's capture), as games that draw 3D on both screens need
-    (when (and (= (e2d-on e) 1) (= capturing 1)) (e2d-capture-line e line))
+    (agb-or nil (when (and (= (e2d-on e) 1) (= capturing 1)) (e2d-capture-line e line)))
     ;; BG2's and BG3's points move by PB and PD
     (dotimes (k 2)
       (let ((at (+ #x20 (* 16 k))))

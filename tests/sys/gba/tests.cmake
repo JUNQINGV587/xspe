@@ -20,8 +20,26 @@
 #   Div, Sqrt, ArcTan2, GetBiosChecksum, BitUnPack, LZ77, run length, the 8-bit difference unfilter, ObjAffineSet,
 #   CpuFastSet's rounding, MidiKey2Freq, RegisterRamReset.
 # Without llvm-mc or llvm-objcopy they are not added.
+include(${PROJECT_SOURCE_DIR}/tests/input.cmake)
+if(XSPE_MACHINE STREQUAL "gba")
+    xspe_test_input(XSPE_GBA_TESTS_DIR PATH "a jsmolka/gba-tests checkout ([GBATESTS], docs/refs.md)" gba_jsmolka_*)
+endif()
 if(NOT XSPE_MACHINE STREQUAL "gba" OR NOT TARGET ${XSPE_PREFIX})
     return()
+endif()
+# - gba_jsmolka_<rom>: jsmolka's gba-tests ([GBATESTS], from XSPE_GBA_TESTS_DIR, never in git), each ROM 300 frames
+#   headless and its last frame shot (gbatests.py): the CPU's, the memory's, the BIOS's and the save memory's ROMs
+#   pass with their failed test's register 0 and their verdict on the screen; the display ROMs' pictures are what
+#   their source draws. Skipped without a presenter. Not registered: nes (it runs code the CPU's pipeline fetched
+#   before a store changed it, not described: src/sys/gba/README.md) and unsafe (its README: it fails on the
+#   console too).
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(XSPE_GBA_TESTS_DIR_GIVEN AND Python3_Interpreter_FOUND)
+    foreach(rom arm thumb memory bios save_none save_sram save_flash64 save_flash128 ppu_hello ppu_shades ppu_stripes)
+        add_test(NAME gba_jsmolka_${rom} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_LIST_DIR}/gbatests.py
+            $<TARGET_FILE:${XSPE_PREFIX}> ${XSPE_GBA_TESTS_DIR} ${rom} ${CMAKE_CURRENT_BINARY_DIR}/gba-jsmolka/${rom})
+        set_tests_properties(gba_jsmolka_${rom} PROPERTIES SKIP_RETURN_CODE 77 RUN_SERIAL TRUE)
+    endforeach()
 endif()
 set(gba_t ${CMAKE_CURRENT_LIST_DIR})
 find_program(XSPE_LLVM_MC llvm-mc)

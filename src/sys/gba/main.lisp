@@ -12,11 +12,13 @@
 
 (in-package :sys.gba.main)
 
-(declaim (type u64 *opt-state-hash*))
+(declaim (type u64 *opt-state-hash* *opt-hashes*))
 (defparameter *opt-state-hash* 0)
+(defparameter *opt-hashes* 0)
 
 (define-machine-options "IMAGE: a GBA ROM image (.gba)"
   (:flag "--saves" *opt-saves* "the cartridge's save memory in a file: FS-ROOT/gba/<game code>.sav")
+  (:flag "--frame-hashes" *opt-hashes* "say each frame's hash (its pixels)")
   (:flag "--state-hash" *opt-state-hash* "at the end: a hash of the CPU's registers and of the work RAMs"))
 
 (defmacro hash-mix (h w) `(setq ,h (wrap 64 (* (logxor ,h ,w) #x100000001B3))))
@@ -62,6 +64,8 @@
   (declare (type u64 until) (ignorable until))
   (gba-keys-update)
   (gba-run-frame)
+  (when (and (= *opt-hashes* 1) (= *frame-done* 1))
+    (say 0 "frame " (udec *frames*) " hash " (hex (gba-frame-hash) 16)))
   (case *gba-stop*
     (0 +run-go+)
     (1 +run-exit+)

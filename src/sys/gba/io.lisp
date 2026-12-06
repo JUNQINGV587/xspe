@@ -15,10 +15,10 @@
 ;;;; affine parameters, the windows' edges, MOSAIC, BLDY, the FIFOs, the DMA
 ;;;; addresses) and the unused ones.
 ;;;;
-;;;; The DMA channels' registers are dma.lisp's, the timers' timers.lisp's,
-;;;; DISPSTAT and VCOUNT lcd.lisp's. The other devices' registers are kept
-;;;; here as written until their device is described: the display's, the
-;;;; sound's and the serial port's. Each access first runs the board's
+;;;; The display's registers are gpu.lisp's (the 2D engine's), but DISPSTAT
+;;;; and VCOUNT, lcd.lisp's; the DMA channels' dma.lisp's, the timers'
+;;;; timers.lisp's. The other devices' registers are kept here as written
+;;;; until their device is described: the sound's and the serial port's. Each access first runs the board's
 ;;;; events due by now (RUN-EVENTS), so a timer's count, a DMA's end or an
 ;;;; interrupt lands within the instruction where the console has it.
 ;;;;
@@ -83,6 +83,7 @@
   (declare (type u32 byte))
   (cond ((= byte #x004) *dispstat*)
         ((= byte #x006) *vcount*)
+        ((< byte #x060) (gba-gpu-io-read byte))
         ((and (>= byte #x0B0) (< byte #x0E0)) (dma-read byte))
         ((and (>= byte #x100) (< byte #x110)) (timer-read byte))
         ((= byte #x130) *keyinput*)
@@ -97,7 +98,8 @@
   "the register at BYTE as last written, which a byte's write merges into: a device's own copy where a read
    gives another value"
   (declare (type u32 byte))
-  (cond ((and (>= byte #x0B0) (< byte #x0E0)) (dma-written byte))
+  (cond ((and (< byte #x060) (/= byte #x004) (/= byte #x006)) (gba-gpu-written byte))
+        ((and (>= byte #x0B0) (< byte #x0E0)) (dma-written byte))
         ((and (>= byte #x100) (< byte #x110)) (timer-written byte))
         (t (io-value byte))))
 
@@ -145,6 +147,7 @@
                (setq *memcnt-lo* (logior (logand v mask) (logand *memcnt-lo* (lognot mask))))
                (setq *memcnt-hi* (logior (logand v mask) (logand *memcnt-hi* (lognot mask))))))
           ((>= byte #x400) nil)
+          ((and (< byte #x060) (/= byte #x004) (/= byte #x006)) (gba-gpu-io-write byte v mask))
           ((and (>= byte #x0B0) (< byte #x0E0))
            (dma-write byte (logior (logand v mask) (logand (io-written byte) (lognot mask)))))
           ((and (>= byte #x100) (< byte #x110))
@@ -197,9 +200,11 @@
    display in forced blank, the serial port in its general purpose mode (RCNT 8000h), the sound's bias at
    its middle (SOUNDBIAS 200h), the affine backgrounds unscaled, POSTFLG 1"
   (dotimes (i 512) (setf (aref *io* i) 0))
-  (setf (io-reg #x000) #x0080 (io-reg #x134) #x8000 (io-reg #x088) #x0200
-        (io-reg #x020) #x0100 (io-reg #x026) #x0100 (io-reg #x030) #x0100 (io-reg #x036) #x0100
-        (io-reg #x300) 1)
+  (gba-gpu-reset)
+  (gba-gpu-io-write #x000 #x0080 #xFFFF)
+  (gba-gpu-io-write #x020 #x0100 #xFFFF) (gba-gpu-io-write #x026 #x0100 #xFFFF)
+  (gba-gpu-io-write #x030 #x0100 #xFFFF) (gba-gpu-io-write #x036 #x0100 #xFFFF)
+  (setf (io-reg #x134) #x8000 (io-reg #x088) #x0200 (io-reg #x300) 1)
   (setq *keyinput* #x3FF *memcnt-lo* #x0020 *memcnt-hi* #x0D00 *ie* 0 *if* 0 *ime* 0)
   (waitcnt-set 0)
   nil)
