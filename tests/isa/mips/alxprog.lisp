@@ -27,7 +27,8 @@
       (lui 30 #x3F80) (mtvc 30 0) (mtvc 30 32)                  ; the VFPU: C000 = 1, 1, 2, 2
       (lui 30 #x4000) (mtvc 30 64) (mtvc 30 96)
       (vadd.q 8 0 0) (vdot.q 12 0 8) (mfvc 30 12)               ; C200 = 2C000; r30 = C000.C200 = 20
-      (vcst.s 13 9) (mfvc 31 13))))                             ; r31 = pi
+      (vcst.s 13 9) (mfvc 31 13)                                ; r31 = pi
+      (lui 30 #xC000) (mtvc 30 14) (vrcp.s 15 14) (mfvc 30 15))))  ; r30 = 1/-2: its exponent's bias below -2^31
 
 (defmacro define-alx-prog ()
   (let ((words (mips-assemble :allegrex *alx-src* +alx-org+)))

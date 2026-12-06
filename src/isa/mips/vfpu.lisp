@@ -906,7 +906,7 @@
 ;; the bits of the result of table TAB at the 23-bit INDEX: its segment's binade, the sum, 22 bits; then
 ;; BIAS added to the exponent field (the reciprocal's and the square roots' exponent arithmetic)
 (defun vfpu-interp-bits (tab index bias)
-  (declare (type (simple-array (signed-byte 32) (512)) tab) (type (unsigned-byte 32) index) (type (signed-byte 32) bias))
+  (declare (type (simple-array (signed-byte 32) (512)) tab) (type (unsigned-byte 32) index) (type (signed-byte 64) bias))
   (let ((k (ldb (byte 7 16) index)))
     (logand (wrap 32 (+ (ash (- (vfpu-seg tab k 3) 1) 23) bias (vfpu-interp tab k (ldb (byte 16 0) index)))) #xFFFFFFFC)))
 ;; V / 2^FRAC as a single (V fits 24 bits once normalized), negative when NEG (a zero too)
@@ -924,7 +924,7 @@
 (defun vfpu-rcp (x)
   (declare (type (unsigned-byte 32) x))
   (if (<= (wrap 32 (- (wrap 32 (ash x 1)) #x01000000)) #xFC000000)
-      (vfpu-interp-bits *vfpu-rcp-seg* x (wrap 32 (- (ash 127 23) (logand x #xFF800000))))
+      (vfpu-interp-bits *vfpu-rcp-seg* x (- (ash 127 23) (logand x #xFF800000)))
       (let ((a (logand x #x7FFFFFFF)))
         (logxor (logand x #x80000000) (cond ((< a #x800000) #x7F800000) ((> a #x7F800000) #x7F800001) (t 0))))))
 ;; the square roots: a positive normal x halved into (x + 2^23) / 2's index, the result's exponent
