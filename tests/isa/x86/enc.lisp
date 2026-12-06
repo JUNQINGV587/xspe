@@ -103,14 +103,12 @@
              '(none)))))
 
 ;;; every form: emitted (registers 9, 10, 3 and an immediate; memory for a
-;;; memory-only r/m), decoded, emitted again from the decoder's fields. An EVEX
-;;; form is a register one: the emitter has no EVEX memory operand (its
-;;; compressed disp8*N, [SDM] Vol. 2A, 2.7.5, is not written)
+;;; memory-only r/m), decoded, emitted again from the decoder's fields. For an
+;;; EVEX form with a memory operand, x86-emit-mem emits uncompressed disp32
+;;; (mod=2) rather than compressed disp8*N ([SDM] Vol. 2A, 2.7.5). Verify
+;;; that memory round-trip as well.
 (let ((insn (make-x86-insn)) (round 0) (bad 0))
   (dolist (f (x86-form-list))
-    (when (and (= (x86e evex (aref *x86-enc* (x86f-index f))) 1) (x86-mem-operand (x86f-operands f)))
-      (setq bad (+ bad 1))
-      (format t "FAIL ~A: an EVEX form with a memory operand~%" (x86f-name f)))
     (let* ((i (x86f-index f))
            (e (aref *x86-enc* i))
            (mem (= (x86e rmmem e) 1))
@@ -129,7 +127,26 @@
             (unless (and (= end2 end) (= (x86i-len insn) end) (equal (bytes-of end2) want))
               (setq bad (+ bad 1))
               (format t "FAIL round trip ~A as ~A: ~{~2,'0X~^ ~} -> ~{~2,'0X~^ ~}~%"
-                      (x86f-name f) (x86f-name (nth form (x86-form-list))) want (bytes-of end2)))))))
+                      (x86f-name f) (x86f-name (nth form (x86-form-list))) want (bytes-of end2))))))
+    (when (and (= (x86e evex (aref *x86-enc* (x86f-index f))) 1) (x86-mem-operand (x86f-operands f)))
+      (let* ((i (x86f-index f))
+             (end (x86-emit-mem *buf* 0 i 9 10 16 1 #x40 3 #x7F))
+             (want (bytes-of end))
+             (form (x86-decode *buf* 0 insn)))
+        (setq round (+ round 1))
+        (cond ((< form 0)
+               (setq bad (+ bad 1))
+               (format t "FAIL evex mem decode ~A: ~{~2,'0X~^ ~}~%" (x86f-name f) want))
+              ((not (and (= (x86i-mem insn) 1) (= (x86i-disp insn) #x40)))
+               (setq bad (+ bad 1))
+               (format t "FAIL evex mem fields ~A: mem=~D disp=~D~%"
+                       (x86f-name f) (x86i-mem insn) (x86i-disp insn)))
+              (t (let ((end2 (x86-emit-mem *buf* 0 form (x86i-reg insn) (x86i-base insn) (x86i-index insn)
+                                           (x86i-scale insn) (x86i-disp insn) (x86i-vvvv insn) (x86i-imm insn))))
+                   (unless (and (= end2 end) (= (x86i-len insn) end) (equal (bytes-of end2) want))
+                     (setq bad (+ bad 1))
+                     (format t "FAIL evex mem round trip ~A as ~A: ~{~2,'0X~^ ~} -> ~{~2,'0X~^ ~}~%"
+                             (x86f-name f) (x86f-name (nth form (x86-form-list))) want (bytes-of end2)))))))))
   (setq *checks* (+ *checks* round) *failed* (+ *failed* bad)))
 
 (format t "~D checks, ~D failed~%" *checks* *failed*)
