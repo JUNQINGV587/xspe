@@ -95,8 +95,9 @@ test `m68k_regen` checks that the committed file is current.
 
 `tests/isa/m68k`: `m68k_sem` (results, condition codes, exceptions and frames
 for each model), `m68k_enc` (decoder and encoders against GNU as),
-`m68k_prog` and `lower_m68k` (a program run by every model, evaluated and
-lowered to C), `m68k_fpu` (the FPU per model: results, FPSR, the
-conditionals, FSAVE frames, the 68040/060 traps), `m68k_fpuprog` and
-`lower_m68k_fpu` (an FPU program, evaluated and lowered), `m68k_mmu` (the
+`m68k_prog` and `lower_m68k_a` to `_d` (a program run by every model,
+evaluated, and lowered to C by groups of models), `m68k_fpu` (the FPU per
+model: results, FPSR, the conditionals, FSAVE frames, the 68040/060 traps),
+`m68k_fpuprog` and `lower_m68k_fpu_m68020` to `_m68060` (an FPU program,
+evaluated, and lowered once per model with an FPU), `m68k_mmu` (the
 68040's and 68060's MMU), `m68k_regen`. `tests/isel`: `isel_m68k` (the host role).

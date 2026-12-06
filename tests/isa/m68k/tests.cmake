@@ -34,9 +34,15 @@ foreach(g a b c d)
         xspe_lower_test(m68k_${g} ${XSPE_CORE} ${m68k_lower_files} ${m68k_t}/prog.lisp)
     endif()
 endforeach()
-# an FPU program, run by every model with an FPU: evaluated and lowered to C
+# an FPU program, run by every model with an FPU: evaluated, and lowered to C in a test per model with only
+# that model's files (one C file of the four took 15 s of cc); each prints the line it printed with the others
 xspe_eval_test(m68k_fpuprog ${XSPE_CORE} ${XSPE_M68K} ${m68k_t}/fpuprog.lisp ${m68k_t}/main.lisp)
-xspe_lower_test(m68k_fpu ${XSPE_CORE} ${XSPE_M68K} ${m68k_t}/fpuprog.lisp)
+foreach(m m68020 m68030 m68040 m68060)
+    if(m IN_LIST XSPE_M68K_MODELS)
+        xspe_m68k_files(m68k_fpu_files "${m}")
+        xspe_lower_test(m68k_fpu_${m} ${XSPE_CORE} ${m68k_fpu_files} ${m68k_t}/fpuprog.lisp)
+    endif()
+endforeach()
 
 # Decoding against the GNU assembler: enc/*.s assembled and disassembled by
 # a 680x0 binutils (XSPE_M68K_TOOLCHAIN, m68k-elf-as and m68k-elf-objdump;
