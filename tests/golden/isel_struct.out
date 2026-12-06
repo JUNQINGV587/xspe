@@ -1,0 +1,18 @@
+straight: B0 B1 R |
+if: {0 B0 IF B1 K0 ELSE K0 ENDIF }0 B2 R |
+if-else: {0 B0 IF B1 K0 ELSE B2 K0 ENDIF }0 B3 R |
+if-exits: B0 IF B1 R ELSE B2 R ENDIF |
+do-while: B0 {0 L1 B1 IF C1 ELSE K1 ENDIF }1 }0 B2 R |
+while: {0 L1 B0 IF B1 B2 C1 ELSE K1 ENDIF }1 }0 B3 R |
+loop-break: B0 {0 {1 L2 B1 IF K2=1 ELSE B2 IF C2 ELSE K2 ENDIF ENDIF }2 }1 B3 K0 }0 B4 R | check1a check2b
+two-out: {0 L1 B0 {2 L3 B1 IF K3=1 ELSE B2 IF C3 ELSE K3 ENDIF ENDIF }3 }2 B3 IF C1 ELSE K1 ENDIF }1 }0 B4 R | check1a check2b check3b
+loop-if: {0 L1 {2 B0 IF B1 K2 ELSE K2 ENDIF }2 B2 IF C1 ELSE K1 ENDIF }1 }0 B3 R |
+loop-exit: {0 {1 L2 B0 IF K2=1 ELSE B1 IF C2 ELSE K2 ENDIF ENDIF }2 }1 B3 R }0 B2 R | check1a check2b
+switch: {0 B0 SW CASE0:B1 B1 K0 CASE1:B2 B2 K0 CASE2:B3 B3 K0 DEF E ENDSW }0 B4 R |
+switch-next: {0 B0 SW CASE0:B1 B1 K0 CASE1:B2 K0 DEF E ENDSW }0 B2 R |
+end: {0 B0 IF B1 K0 ELSE K0 ENDIF }0 B2 E |
+irreducible: refused, why 2
+no-block: refused, why 1
+400 random graphs: 368 reducible, 368 structured, 7360 walks; refused: 32 irreducible, 0 other
+0 failures
+[exit 0]

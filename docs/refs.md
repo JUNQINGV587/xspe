@@ -594,6 +594,11 @@ they belong to.
   reads (docs/a64-from-sail.md): `src/common/cpu/aarch64/sail/a64.sail`
   (an extract of [SAILARM]), `nx.sail` (its EL0 fixups) and `a64.roots`;
   `src/nx/gpu/shader/sail/*.sail` with `sm53.roots` and `sm86.roots`;
+  `src/nx/gpu/shader/structure.c` (Ramsey's placement [RAMSEY22] with its
+  one change, and its tokens: ported to src/isel/struct.lisp) and
+  `emit_flow.c` (`shader_structure_step`, the tokens written as SPIR-V
+  constructs, and `shader_dynamic_pop`, the unrolled search of a stack of
+  each invocation: ported to src/isel/spvxlf.lisp);
   `src/nx/gpu/shader/sm53.decode` (its encodings are [EDEN]'s) and
   `sm86.decode` (its encodings are [NAK]'s); `src/nx/hle/svc/hos.svc`, which
   tools/svcgen reads (cmake/horizon.cmake: src/sys/horizon/gen/svc.lisp as
@@ -2094,6 +2099,17 @@ effects, rules) and short quotes, never their text as a whole.
 
 ## Papers (methods)
 
+- **[RAMSEY22]** N. Ramsey. Beyond Relooper: recursive translation of
+  unstructured control flow to structured control flow (functional pearl).
+  *Proc. ACM Program. Lang.* 6(ICFP), 2022, pp. 1–22. doi:10.1145/3547621
+  (Crossref's record). The placement of block and loop scopes on the
+  dominator tree of a reducible graph: src/isel/struct.lisp, through
+  [SCARLETNX]'s `structure.c`, which cites the same paper.
+- **[CHK01]** K. D. Cooper, T. J. Harvey, K. Kennedy. A Simple, Fast
+  Dominance Algorithm. Rice University; cited as *Software: Practice and
+  Experience* 4:1–10, 2001 (the volume and pages as others cite them, not
+  read from the journal). The dominators by iteration over reverse
+  postorder: src/isel/struct.lisp `scfg-dominators`.
 - **[BURS88]** E. Pelegrí-Llopart, S. L. Graham. Optimal code generation for
   expression trees: an application BURS theory. *Proc. 15th ACM
   SIGPLAN-SIGACT Symposium on Principles of Programming Languages (POPL '88)*,
