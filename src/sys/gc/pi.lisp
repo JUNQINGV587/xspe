@@ -12,7 +12,7 @@
 ;;;;              them: PI-SET).
 ;;;;   04 INTMR   the mask
 ;;;;   0C, 10, 14 the CPU's FIFO base, end and write pointer (32-byte
-;;;;              aligned): the graphics FIFO's (gx.lisp)
+;;;;              aligned): the graphics FIFO's, which GX takes at once (gx.lisp)
 ;;;;   18 FIFO reset, 1C and 20 the error cause and address, 24 the reset
 ;;;;              code, 28 an unknown register (#x1FF), 2C the Flipper's
 ;;;;              revision (#x246500B1, rev C), 30 the bus strength

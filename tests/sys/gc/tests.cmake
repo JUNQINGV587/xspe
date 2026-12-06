@@ -5,7 +5,7 @@
 # IPL leaves one, draws its XFB and takes the VI's and the decrementer's interrupts.
 if(XSPE_MACHINE STREQUAL "gc")
     set(gc_t ${CMAKE_CURRENT_LIST_DIR})
-    set(gc_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_PPC_MACHINE} ${XSPE_GC})
+    set(gc_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_PPC_MACHINE} ${XSPE_GX} ${XSPE_GC})
     xspe_eval_test(gc_dev ${gc_lisp} ${gc_t}/dev.lisp)
     xspe_eval_test(gc_low ${gc_lisp} ${gc_t}/low.lisp ${gc_t}/run.lisp)
     xspe_lower_test(gc_low ${gc_lisp} ${gc_t}/low.lisp)

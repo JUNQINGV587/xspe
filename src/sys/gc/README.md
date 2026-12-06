@@ -4,8 +4,9 @@
 The GameCube machine (`-DXSPE_MACHINE=gc`): the Gekko (`src/isa/ppc`, model `gekko`) runs a DOL
 as the IPL leaves one, on the hardware around it. A program built with devkitPPC and libogc
 boots, writes its picture to the XFB, reads the controllers and takes the VI's, the
-decrementer's and the devices' interrupts. GX (the graphics processor's commands) is not
-described yet: the next piece (below).
+decrementer's and the devices' interrupts. GX, the graphics processor, draws through its
+reference rasterizer (`src/isa/gx`): the program's commands into the EFB and its copies to the
+XFB and to textures; the presenter's Vulkan path for it is the next piece (below).
 
 The facts are [DOLPHIN]'s (`docs/refs.md`: the files each device's header names) and the 32-bit
 PowerPC manual's ([PPC32PEM]); each file says which it takes and what it leaves out.
@@ -30,7 +31,7 @@ PowerPC manual's ([PPC32PEM]); each file says which it takes and what it leaves 
 | `dsp.lisp` | the DSP's interface: the mailboxes, the control register, the init microcode's mail (no DSP runs), ARAM and its DMA, the audio DMA's registers |
 | `ai.lisp` | the audio interface: its control, the stream's sample counter and interrupt |
 | `di.lisp` | the disc interface with no disc: the cover open, a command refused |
-| `gx.lisp` | the CP's and PE's registers kept, the write-gather pipe counted (GX is not described yet) |
+| `gx.lisp` | the write-gather pipe into GX (`src/isa/gx`), the CP's and PE's registers, the pixel engine's finish and token interrupts, the EFB at 08000000h for the CPU |
 | `bus.lisp` | the memory map behind the BATs: MEM1, the locked cache, the devices' registers by width; the CPU's accesses (`ppc-bus-*`) |
 | `dol.lisp` | the DOL loader, and the CPU and low memory as the IPL leaves them |
 | `present.lisp` | the picture: the XFB to RGB (BT.601), its hash (`src/lib/picture.lisp`), each field's end |
@@ -78,8 +79,9 @@ and the C stick the right one (`si.lisp`).
 - The DSP does not run: the interface answers the IPL's init microcode's mail (as [DOLPHIN]'s
   DSP HLE does) and takes the CPU's mails unread (said once). ARAM and its DMA work; the audio
   DMA and the AI's stream make no sound.
-- GX is not described: the CP's and PE's registers are kept, what goes into the graphics FIFO is
-  counted (said once). A program that waits for a drawing to finish waits for ever.
+- GX runs each command when it arrives, on the CPU (`src/isa/gx`, its gaps in its README): no
+  lighting, lines, points, clipping, fog or indirect texturing yet, each said once; the picture
+  shown is still the XFB from memory.
 - No disc: the cover reads open, a DI command stops the run (said). No memory cards, no IPL ROM
   image (its bytes read 0, said once).
 - Any register or address no device describes is said once (64 places at most), counted, and
@@ -87,9 +89,9 @@ and the C stick the right one (`si.lisp`).
 
 ## What is missing, in order
 
-1. GX as a guest GPU (a new area, `src/isa/gx`): the command processor's FIFO and display lists,
-   the vertex loader, XF, BP, the TEV stages, the textures, a rasteriser into the EFB and its
-   copies to the XFB and to textures; then on the presenter's Vulkan path
+1. GX on the presenter's Vulkan path (`src/isa/gx` is its reference): the TEV through
+   `src/present/envshade.lisp`, the EFB in Vulkan images; then GX's gaps (lighting, clipping, lines
+   and points, fog, indirect texturing)
 2. The recompiler: the ppcx86 pair for the 32-bit model and its paired singles
 3. The DSP: its microcodes run (`src/isa/gcdsp`, with a DSP ROM given locally) or in HLE; the
    audio DMA and the AI's sound out
@@ -100,7 +102,8 @@ and the C stick the right one (`si.lisp`).
 
 - Paired singles round to single precision on each operation; ps_ instructions see the FPR's two
   halves (`src/isa/ppc/ps.lisp`)
-- Programs write GX commands to the write-gather pipe at 0C008000h
+- Programs write GX commands to the write-gather pipe at 0C008000h; the CPU reads the EFB at
+  08000000h (libogc's GX_PeekARGB)
 
 ## Inputs
 

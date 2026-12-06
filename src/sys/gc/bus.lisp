@@ -18,6 +18,7 @@
 ;;;;             32-bit registers (a narrower read takes its part of the
 ;;;;             word; a narrower write is not described but the SI's buffer's)
 ;;;;   0C008000  the graphics FIFO's write-gather pipe (writes, gx.lisp)
+;;;;   08000000-0BFFFFFF  the EFB as the CPU reads and writes it (words, gx.lisp)
 ;;;;   E0000000-E0003FFF  the locked cache's 16 KiB (guest memory at the same
 ;;;;             address; HID2[LCE] is not checked)
 ;;;;
@@ -114,6 +115,7 @@
   (cond ((ram-p pa 32) (mem-read 32 pa))
         ((io32-p pa) (io32-read (logand pa #xFFFFFFFC)))
         ((io16-p pa) (logior (ash (io16-read pa) 16) (io16-read (+ pa 2))))
+        ((efb-p pa) (efb-read32 pa))
         (t (unmapped pa 32 0 0) 0)))
 
 (defun gc-read16 (pa)
@@ -139,7 +141,8 @@
 (defun gc-write32 (pa v)
   (declare (type u32 pa v))
   (cond ((ram-p pa 32) (mem-write 32 pa v))
-        ((pipe-p pa) (gx-fifo-write 4))
+        ((pipe-p pa) (gx-fifo-write 4 v))
+        ((efb-p pa) (efb-write32 pa v))
         ((io32-p pa) (io32-write (logand pa #xFFFFFFFC) v))
         ((io16-p pa) (io16-write pa (ash v -16)) (io16-write (+ pa 2) (logand v #xFFFF)))
         (t (unmapped pa 32 1 v)))
@@ -148,7 +151,7 @@
 (defun gc-write16 (pa v)
   (declare (type u32 pa) (type u16 v))
   (cond ((ram-p pa 16) (mem-write 16 pa v))
-        ((pipe-p pa) (gx-fifo-write 2))
+        ((pipe-p pa) (gx-fifo-write 2 v))
         ((io16-p pa) (io16-write pa v))
         ;; the SI's communication buffer takes a halfword in its word
         ((and (= (logand pa #xFFFFFF80) #x0C006480) (< (logand pa #x7F) #x80))
@@ -161,14 +164,14 @@
 (defun gc-write8 (pa v)
   (declare (type u32 pa) (type u8 v))
   (cond ((ram-p pa 8) (mem-write 8 pa v))
-        ((pipe-p pa) (gx-fifo-write 1))
+        ((pipe-p pa) (gx-fifo-write 1 v))
         (t (unmapped pa 8 1 v)))
   nil)
 
 (defun gc-write64 (pa v)
   (declare (type u32 pa) (type u64 v))
   (cond ((ram-p pa 64) (mem-write 64 pa v))
-        ((pipe-p pa) (gx-fifo-write 8))
+        ((pipe-p pa) (gx-fifo-write 8 v))
         (t (gc-write32 pa (ash v -32)) (gc-write32 (+ pa 4) (logand v #xFFFFFFFF))))
   nil)
 

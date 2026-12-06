@@ -809,8 +809,8 @@ build-gc/kit [options] IMAGE
 `IMAGE` is a DOL (a program built with devkitPPC and libogc). It starts as
 the IPL leaves a program: MSR, the BATs, HID0-2 and low memory set
 (src/sys/gc/dol.lisp). Frames are the VI's fields (60 a second in NTSC).
-GX is not described yet: what a program writes to the graphics FIFO is
-counted and said once. The GameCube's own options are in its page,
+GX draws through its reference rasterizer (src/isa/gx), on the CPU; the
+picture shown is the XFB the program copies to memory. The GameCube's own options are in its page,
 [src/sys/gc/README.md](../src/sys/gc/README.md#the-command-line).
 
 Time is the machine's clock, core cycles: a run is the same for the same
