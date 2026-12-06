@@ -50,5 +50,11 @@ every other heap page R until the table is full: the refusal, OutOfResource: CE0
   the changes that fitted, 2 blocks each: T
 the pages RW again: the heap one block: 0 1100000000 400000 5 0 3
 0: 0 1100000000
+nx: [program] a line
+OutputDebugString of a buffer of 16 bytes: "a line", a newline, a NUL, then more: 0
+nx: [program] tail
+OutputDebugString of 16 bytes at 4 before the BSS ends: "tail": 0
+nx: [program] 
+OutputDebugString of free memory: an empty line: 0
 0 wrong
 [exit 0]

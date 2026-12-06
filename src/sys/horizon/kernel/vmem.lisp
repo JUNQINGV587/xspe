@@ -237,6 +237,18 @@
            (setq i (+ i 1)))
          (= ok 1))))
 
+;; the bytes of [A, A + N) that the program can read, from A on: mapped, with R
+(defun vm-readable-len (a n)
+  (declare (type (unsigned-byte 64) a n))
+  (if (or (>= a +as-end+) (= n 0))
+      0
+      (let ((i (vm-index a)) (end (min (+ a n) +as-end+)) (at a))
+        (declare (type (unsigned-byte 32) i) (type (unsigned-byte 64) end at))
+        (loop while (and (< at end) (< i *vm-count*) (/= (aref *vm-state* i) ms-free)
+                         (/= (logand (aref *vm-perm* i) perm-r) 0)) do
+          (setq at (min end (vm-end i)) i (+ i 1)))
+        (- at a))))
+
 (defun vm-page-up (x)
   (declare (type (unsigned-byte 64) x))
   (logand (+ x +page-mask+) (lognot +page-mask+)))
@@ -359,3 +371,21 @@
         (ww32 (+ p 28) 0) (ww32 (+ p 32) 0) (ww32 (+ p 36) 0)   ; the IPC and device references, padding
         (setq out-page-info 0)
         rc-ok)))
+
+;; svcOutputDebugString: the program's text, to the log. The console gives it to a debugger, and with none it
+;; returns. As [SCARLETNX] src/nx/hle/svc/svc.c (output_debug_string): 4096 bytes at most, those the program can
+;; read, up to a NUL (ScarletNX's "%.*s" stops there), with no newline at the end; always Success
+(defconstant debug-string-max 4096)
+(defsvc output-debug-string
+  (let ((n (vm-readable-len debug-str (min len debug-string-max))))
+    (declare (type (unsigned-byte 64) n))
+    (dotimes (i n) (when (and (= (wr8 (+ debug-str i)) 0) (> n i)) (setq n i)))
+    (loop while (and (> n 0) (or (= (wr8 (+ debug-str n -1)) 10) (= (wr8 (+ debug-str n -1)) 13)))
+          do (setq n (- n 1)))
+    (let* ((top *stage-top*) (buf (stage-alloc (wrap 32 n))))
+      (declare (type (unsigned-byte 64) top buf))
+      (when (/= buf 0)
+        (dotimes (i n) (mem-write 8 (+ buf i) (wr8 (+ debug-str i))))   ; as romfs.lisp stages
+        (say 0 "nx: [program] " (text buf (wrap 32 n))))
+      (setq *stage-top* top))
+    rc-ok))

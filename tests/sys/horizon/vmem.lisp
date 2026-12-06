@@ -120,4 +120,16 @@
 (loop for p from 0 below 1024 by 2 do (call #'svc-set-memory-permission (+ #x1100000000 (* p #x1000)) #x1000 3))
 (check "the pages RW again: the heap one block" (query #x1100001000) '(0 #x1100000000 #x400000 5 0 3))
 (check "0" (heap 0) '(0 #x1100000000))
+;; OutputDebugString ([SCARLETNX] svc.c, output_debug_string): Success, and the text in the log up to its NUL, with
+;; no newline at its end; a string past the mapped memory is cut where the memory ends
+(defconstant +str+ #x07FFE000)       ; in the main stack
+(defun put-bytes (a s) (loop for c across s for i from 0 do (ww8 (+ a i) (char-code c))))
+(put-bytes +str+ "a line")
+(ww8 (+ +str+ 6) 10) (ww8 (+ +str+ 7) 0) (put-bytes (+ +str+ 8) "not this")
+(check "OutputDebugString of a buffer of 16 bytes: \"a line\", a newline, a NUL, then more"
+       (call #'svc-output-debug-string +str+ 16) 0)
+(put-bytes #x08007FFC "tail")
+(check "OutputDebugString of 16 bytes at 4 before the BSS ends: \"tail\""
+       (call #'svc-output-debug-string #x08007FFC 16) 0)
+(check "OutputDebugString of free memory: an empty line" (call #'svc-output-debug-string #x09000000 16) 0)
 (format t "~D wrong~%" *fails*)
