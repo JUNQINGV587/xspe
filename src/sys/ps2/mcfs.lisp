@@ -712,3 +712,191 @@
                  (mcfs-stat slot e buf)
                  (dotimes (k 256) (ram-write8 (+ buf 40 k) (if (< k 32) (mcfs-r8 slot (+ e 64 k)) 0))))
                1))))
+
+;;; ---- MCSERV's calls (iop.lisp's MCSERV calls these with a card in the port) ------------------------------
+;;; [PS2SDK] ee/rpc/memorycard/src/libmc.c lays the arguments out: a name's call (open, getdir, delete) port,
+;;; slot, flags, maxent, the table's EE address, the name (at 20); a descriptor's (close, seek, read, write,
+;;; getinfo) fd, port, slot, size, offset, origin, the EE buffer, the end parameter, 16 bytes of data (at 32).
+;;; MCSERV answers MCMAN's results as they are.
+
+(defun mcfs-pch (pat k)
+  (declare (type (unsigned-byte 32) pat k))
+  (ram-read8 (+ pat k)))
+
+(defun mcfs-nch (slot e k)
+  "byte K of the name of the entry at E (0 past its 32)"
+  (declare (type (unsigned-byte 32) slot e k))
+  (if (< k 32) (mcfs-r8 slot (+ e 64 k)) 0))
+
+(defun mcfs-match (slot e n pat p)
+  "does the entry's name from byte N match the pattern at guest PAT from byte P, ? one byte and * any
+   (mcman_checkdirpath)?"
+  (declare (type (unsigned-byte 32) slot e n pat p))
+  (loop
+    (let ((q p) (pos #xFFFFFFFF))
+      (declare (type (unsigned-byte 32) q pos))
+      (loop until (= (mcfs-pch pat q) 0) do
+        (when (or (= (mcfs-pch pat q) 63) (= (mcfs-pch pat q) 42)) (setq pos (- q p)) (return))
+        (setq q (+ q 1)))
+      (when (= pos #xFFFFFFFF)
+        (let ((k 0))
+          (declare (type (unsigned-byte 32) k))
+          (loop (unless (= (mcfs-pch pat (+ p k)) (mcfs-nch slot e (+ n k))) (return-from mcfs-match nil))
+                (when (= (mcfs-pch pat (+ p k)) 0) (return-from mcfs-match t))
+                (setq k (+ k 1)))))
+      (dotimes (k pos)
+        (unless (= (mcfs-pch pat (+ p k)) (mcfs-nch slot e (+ n k))) (return-from mcfs-match nil))
+        (when (= (mcfs-pch pat (+ p k)) 0) (return)))
+      (setq p (+ p pos) n (+ n pos))
+      (loop while (= (mcfs-pch pat p) 63) do
+        (when (= (mcfs-nch slot e n) 0) (return-from mcfs-match t))
+        (setq p (+ p 1) n (+ n 1)))
+      (when (= (mcfs-pch pat p) 42) (return))))
+  (loop while (or (= (mcfs-pch pat p) 42) (= (mcfs-pch pat p) 63)) do (setq p (+ p 1)))
+  (when (/= (mcfs-pch pat p) 0)
+    (loop
+      (let ((c (mcfs-pch pat p)) (k n))
+        (declare (type (unsigned-byte 32) c k))
+        (loop until (or (>= k 33) (= (mcfs-nch slot e k) c)) do (setq k (+ k 1)))
+        (when (>= k 33) (return-from mcfs-match nil))
+        (when (mcfs-match slot e k pat p) (return-from mcfs-match t))
+        (setq n (+ k 1)))))
+  t)
+
+;; GetDir's place between calls (flags 1 goes on): the directory's first cluster, its length, the next index, and
+;; where the pattern starts in guest memory (MCMAN's mcman_curdir*)
+(declaim (type (unsigned-byte 32) *mcg-cl* *mcg-len* *mcg-next* *mcg-pat* *mcg-slot*))
+(defparameter *mcg-cl* #xFFFFFFFF)
+(defparameter *mcg-len* 0)
+(defparameter *mcg-next* 0)
+(defparameter *mcg-pat* 0)
+(defparameter *mcg-slot* 0)
+(declaim (type (unsigned-byte 32) *mcg-base*))
+(defparameter *mcg-base* 0)               ; staging: the directory's path (0), the pattern (1024)
+
+(defun mcfs-tbl (slot e name-from tbl)
+  "the sceMcTblGetDir (64 bytes) of the entry at E to guest TBL: created, modified, the size (a file's), the mode,
+   the word after it, the name; NAME-FROM 1 \".\", 2 \"..\", 0 the entry's own"
+  (declare (type (unsigned-byte 32) slot e name-from tbl))
+  (dotimes (k 64) (ram-write8 (+ tbl k) 0))
+  (dotimes (k 8) (ram-write8 (+ tbl k) (mcfs-r8 slot (+ e 8 k))) (ram-write8 (+ tbl 8 k) (mcfs-r8 slot (+ e 24 k))))
+  (unless (logbitp 5 (mcfs-mode slot e)) (ram-write32 (+ tbl 16) (mcfs-r32 slot (+ e 4))))
+  (ram-write32 (+ tbl 20) (mcfs-r32 slot e))
+  (case name-from
+    (1 (ram-write8 (+ tbl 32) 46))
+    (2 (ram-write8 (+ tbl 32) 46) (ram-write8 (+ tbl 33) 46))
+    (t (dotimes (k 32) (ram-write8 (+ tbl 32 k) (mcfs-r8 slot (+ e 64 k))))))
+  nil)
+
+(defun mcfs-getdir (slot name flags maxent tbl)
+  "McGetDir: the entries of the directory the path at guest NAME is in whose names match its last part, up to
+   MAXENT of them to guest TBL; FLAGS 1 goes on from the last call -> how many, or a negative result
+   (mcman_getdir2)"
+  (declare (type (unsigned-byte 32) slot name flags maxent tbl))
+  (unless (mcfs-formatted-p slot) (return-from mcfs-getdir -2))
+  (when (= (logand flags #xFFFF) 0)
+    ;; the directory: the path up to its last /, kept with the pattern after it
+    (when (= *mcg-base* 0) (setq *mcg-base* (stage-alloc 2048)))
+    (let ((n (min (cstr-len name 1023) 1023)) (last #xFFFFFFFF) (base *mcg-base*) (from 0))
+      (declare (type (unsigned-byte 32) n last base from))
+      (dotimes (k n) (when (= (ram-read8 (+ name k)) 47) (setq last k)))
+      (dotimes (k n) (ram-write8 (+ base k) (ram-read8 (+ name k))))
+      (ram-write8 (+ base n) 0)
+      (cond ((= last #xFFFFFFFF) (ram-write8 base 0) (setq from 0))
+            ((= last 0) (ram-write8 (+ base 1) 0) (setq from 1))
+            (t (ram-write8 (+ base last) 0) (setq from (+ last 1))))
+      ;; the pattern kept apart: a call that goes on finds it here, whatever its own name holds
+      (dotimes (k (- (+ n 1) from)) (ram-write8 (+ base 1024 k) (ram-read8 (+ name from k))))
+      (setq *mcg-pat* (+ base 1024))
+      (let ((r (mcfs-find slot base)))
+        (declare (type (unsigned-byte 32) r))
+        (unless (= r 0) (setq *mcg-cl* #xFFFFFFFF) (return-from mcfs-getdir (if (= r 3) -5 -4))))
+      (let ((d (mcfs-entry slot *mcf-cl* *mcf-idx*)))
+        (declare (type (unsigned-byte 32) d))
+        (unless (logbitp 5 (mcfs-mode slot d)) (setq *mcg-cl* #xFFFFFFFF) (return-from mcfs-getdir -4))
+        (setq *mcg-slot* slot *mcg-cl* (mcfs-r32 slot (+ d 16)) *mcg-len* (mcfs-r32 slot (+ d 4))
+              *mcg-next* (if (and (= *mcf-cl* 0) (= *mcf-idx* 0)) 2 0)))))
+  (when (= *mcg-cl* #xFFFFFFFF) (return-from mcfs-getdir -4))
+  (let ((count 0) (left maxent))
+    (declare (type (unsigned-byte 32) count left))
+    (loop while (and (> left 0) (< *mcg-next* *mcg-len*)) do
+      (let* ((i *mcg-next*) (e (mcfs-entry slot *mcg-cl* i)) (m (mcfs-mode slot e)))
+        (declare (type (unsigned-byte 32) i e m))
+        (setq *mcg-next* (+ i 1))
+        (when (and (logbitp 15 m) (not (logbitp 13 m)) (mcfs-match slot e 0 *mcg-pat* 0))
+          (cond ((= i 1)
+                 (let* ((self (mcfs-entry slot *mcg-cl* 0)) (up (mcfs-entry slot (mcfs-r32 slot (+ self 16)) 0))
+                        (named (mcfs-entry slot (mcfs-r32 slot (+ up 16)) (mcfs-r32 slot (+ up 20)))))
+                   (declare (type (unsigned-byte 32) self up named))
+                   (mcfs-tbl slot named 2 (+ tbl (* 64 count)))))
+                ((= i 0)
+                 (let* ((self (mcfs-entry slot *mcg-cl* 0))
+                        (named (mcfs-entry slot (mcfs-r32 slot (+ self 16)) (mcfs-r32 slot (+ self 20)))))
+                   (declare (type (unsigned-byte 32) self named))
+                   (mcfs-tbl slot named 1 (+ tbl (* 64 count)))))
+                (t (mcfs-tbl slot e 0 (+ tbl (* 64 count)))))
+          (setq count (+ count 1) left (- left 1)))))
+    count))
+
+(defun mcfs-unformat (slot)
+  "the card in SLOT erased, every page FFh, and back to its file (McUnformat)"
+  (declare (type (unsigned-byte 32) slot))
+  (let ((base (* slot +mc-bytes+)))
+    (declare (type (unsigned-byte 32) base))
+    (dotimes (i +mc-bytes+) (setf (aref *mc-data* (+ base i)) #xFF)))
+  (setq *mcfs-ndirty* 0)
+  (mc-save slot 0 16384)
+  0)
+
+(declaim (type (unsigned-byte 32) *mcserv-said*))
+(defparameter *mcserv-said* 0)
+
+(defun mcfs-mcserv (fn args ret ret-size)
+  "MCSERV's function FN on the card its arguments at flat ARGS name, with a card there (--cards): its answer to
+   RET, MCMAN's result as it is -> 1 when answered, 0 when FN is not one of a card's calls here"
+  (declare (type (unsigned-byte 32) fn args ret ret-size))
+  (let ((port (logand (ram-read32 (+ args (if (or (= fn #x78) (= fn 1)) 4 0))) 1)))
+    (declare (type (unsigned-byte 32) port))
+    (progn
+      (case fn
+        ((#x78 #x01)                                                       ; GetInfo
+         (let ((buf (ee-addr (ram-read32 (+ args 28)))) (fmt (mcfs-formatted-p port)))
+           (declare (type (unsigned-byte 32) buf))
+           (unless (= buf 0)
+             (ram-write32 buf 2)
+             (ram-write32 (+ buf 4) (if fmt (mcfs-free-clusters port) 0))
+             (ram-write32 (+ buf #x90) (if fmt 1 0)))
+           (r32 0 (cond ((not (logbitp port *mc-known*)) -1) (fmt 0) (t -2)))
+           (setq *mc-known* (logior *mc-known* (ash 1 port)))))
+        ((#x71 #x02) (r32 0 (mcfs-open port (+ args 20) (ram-read32 (+ args 8)))))
+        ((#x72 #x03) (r32 0 (mcfs-close (ram-read32 args))))
+        ((#x75 #x04) (r32 0 (mcfs-seek (ram-read32 args) (sext 32 (ram-read32 (+ args 16))) (ram-read32 (+ args 20)))))
+        ((#x73 #x05)                                                       ; read: all to the EE's buffer, no part
+         (let ((end (ee-addr (ram-read32 (+ args 28)))))                  ; left for the end parameter's copies
+           (declare (type (unsigned-byte 32) end))
+           (unless (= end 0) (ram-write32 end 0) (ram-write32 (+ end 4) 0))
+           (r32 0 (mcfs-read (ram-read32 args) (ee-addr (ram-read32 (+ args 24))) (ram-read32 (+ args 12))))))
+        ((#x74 #x06)                                                       ; write: the head in the data, the rest
+         (let* ((fd (ram-read32 args)) (head (min (ram-read32 (+ args 20)) 16)) (size (ram-read32 (+ args 12)))
+                (a (if (= head 0) 0 (mcfs-write fd (+ args 32) head))))
+           (declare (type (unsigned-byte 32) fd head size) (type (signed-byte 64) a))
+           (r32 0 (cond ((< a 0) a)
+                         ((= size 0) a)
+                         (t (let ((b (mcfs-write fd (ee-addr (ram-read32 (+ args 24))) size)))
+                              (declare (type (signed-byte 64) b))
+                              (if (< b 0) b (+ a b))))))))
+        ((#x7A #x0A) (r32 0 (if (and (< (ram-read32 args) 3) (/= (aref *mch-state* (ram-read32 args)) 0)) 0 -5)))
+        ((#x76 #x0D) (r32 0 (mcfs-getdir port (+ args 20) (ram-read32 (+ args 8)) (ram-read32 (+ args 12))
+                                          (ee-addr (ram-read32 (+ args 16))))))
+        ((#x79 #x0F) (r32 0 (mcfs-delete port (+ args 20))))
+        ((#x77 #x10) (mcfs-format port) (r32 0 0))
+        ((#x80 #x11) (r32 0 (mcfs-unformat port)))
+        (t (setq *mcserv-said* (+ *mcserv-said* 1))
+           (when (= *mcserv-said* 1)
+             (say 0 "mcserv: function " (hex fn 2) " has no HLE on a card: it answers -1 (said once, counted)"))
+           (r32 0 -1)))))
+  1)
+
+(defun mcfs-cards-p ()
+  "are there cards (--cards)?"
+  (or (= (aref *mc-on* 0) 1) (= (aref *mc-on* 1) 1)))

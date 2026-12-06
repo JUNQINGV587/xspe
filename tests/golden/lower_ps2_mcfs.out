@@ -58,5 +58,28 @@ ok remove it again: no entry
 ok rmdir /SAVE, empty
 ok getstat /SAVE: no entry
 ok free: every cluster but the root's two (a removed entry's place stays)
+ok mcserv GetInfo: a new card
+ok   type 2
+ok   its free clusters
+ok   formatted
+ok mcserv GetInfo again: the same card
+ok mcserv open /G/a.bin to read: a handle
+ok mcserv read 16: the 5 there
+ok   HELLO
+ok mcserv close
+ok mcserv write: 3 in its data, 4 from the buffer
+ok MCMAN's getstat of /G/b.bin: size 7
+ok   abcdefg
+ok mcserv getdir /G/*: . .. a.bin b.bin
+ok   the third: a.bin
+ok   its size
+ok   its mode: a file, closed
+ok mcserv getdir /G/?.bin
+ok mcserv getdir /G/* one at a time: the first
+ok   then the other three
+ok mcserv delete /G/a.bin
+ok MCMAN's open of /G/a.bin: no entry
+mcserv: function 7C has no HLE on a card: it answers -1 (said once, counted)
+ok mcserv SetFileInfo: no HLE here, -1
 ok an unformatted card: not formatted
 ok   through FILEIO: EFORMAT

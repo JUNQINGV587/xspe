@@ -628,16 +628,25 @@
     ((#x8000059A #x8000059C) (r32 0 2) 1)
     (t (r32 0 0) 1)))
 
-;;; ---- MCSERV (#x80000400): a formatted, empty card in each port ------------------------------------
-;;; Play!'s Iop_McServ.cpp [PLAY]: functions by id (the newer ids #x70-#x7C alike); answers at once.
-;;; GetInfo: type 2 (PS2 card), #x2000 free clusters, formatted, -1 for a new card then 0 (the
-;;; same card). Files: none (TODO: a card on the host, as the PS3's save data).
+;;; ---- MCSERV (#x80000400): the cards of --cards, or without them a formatted, empty card in each port ----
+;;; Functions by id, the newer ids #x70-#x80 and the older #x01-#x14 alike; answers at once. With --cards
+;;; every call is the cards' (mcfs.lisp, MCFS-MCSERV): MCMAN's results on the image. Without, Play!'s
+;;; Iop_McServ.cpp [PLAY]: GetInfo type 2 (PS2 card), #x2000 free clusters, formatted, -1 for a new card then 0
+;;; (the same card), no files; said once.
 
 (declaim (type (unsigned-byte 8) *mc-known*))
 (defparameter *mc-known* 0)               ; ports whose card was seen (bits)
 
+(declaim (type (unsigned-byte 8) *mcserv-nocard-said*))
+(defparameter *mcserv-nocard-said* 0)
+
 (defun iop-mcserv (fn args ret ret-size)
   (declare (type (unsigned-byte 32) fn args ret ret-size))
+  (when (and (/= fn #xFE) (/= fn #x70))
+    (when (mcfs-cards-p) (return-from iop-mcserv (mcfs-mcserv fn args ret ret-size)))
+    (when (= *mcserv-nocard-said* 0)
+      (setq *mcserv-nocard-said* 1)
+      (say 0 "mcserv: no --cards: it answers a formatted, empty card in each port, with no files (said once)")))
   (case fn
     ((#xFE #x70) (r32 0 0) (r32 1 #x20A) (r32 2 #x20E))                  ; init: mcserv, mcman versions
     ((#x01 #x78)                                                          ; GetInfo(port, slot, format, free, type, -, buffer)
