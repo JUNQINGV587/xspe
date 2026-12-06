@@ -64,11 +64,20 @@
                      (t (mapcar #'drop y)))))
       (reads-other-state-p (drop x) isa)))
 
+  (defvar *alpha-insn-results* (make-hash-table :test 'eq)
+    "an instruction -> ALPHA-INSN-RESULT's values, as a list: the pair asks for an instruction's
+     several times (its tile, its guest side, its clobbers)")
+
   (defun alpha-insn-result (insn)
     "-> the key of INSN's one write besides the cycle counter's, the lock's
      and FPCR's ((:reg f), (:rf f f) or (:effect mem-write)), its value, the
      trap conditions, and the clobbers (:pcc, :lock, :fpcr); nil when it
      writes anything else or reads other state"
+    (values-list (or (gethash insn *alpha-insn-results*)
+                     (setf (gethash insn *alpha-insn-results*) (multiple-value-list (alpha-insn-result-1 insn))))))
+
+  (defun alpha-insn-result-1 (insn)
+    "ALPHA-INSN-RESULT, without the memo"
     (multiple-value-bind (w traps) (guest-writes insn (guest-assumptions insn) :traps t)
       (let* ((isa (insn-isa insn))
              (lock (some (lambda (x) (alpha-rf-write-p x "LOCK")) w))

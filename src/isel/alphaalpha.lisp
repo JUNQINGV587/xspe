@@ -41,12 +41,14 @@
     "for each instruction of model GUEST with one register result or a
      store: (name cost plan dest guards traps), cost and plan nil when the
      tiles of model HOST cover none"
-    (insn-pair-tilings guest (alpha-host host) :result #'alpha-guest-result :uwidth t))
+    (with-insn-canon-memo
+      (insn-pair-tilings guest (alpha-host host) :result #'alpha-guest-result :uwidth t)))
 
   (defun verify-alpha (guest host name plan dest traps samples)
     "VERIFY-INSN-PAIR of GUEST instruction NAME's PLAN on HOST"
-    (verify-insn-pair guest (alpha-host host) name plan dest traps samples
-                      :files (alpha-sampled-files guest name) :clobbered '(fpcr)))
+    (with-insn-canon-memo
+      (verify-insn-pair guest (alpha-host host) name plan dest traps samples
+                        :files (alpha-sampled-files guest name) :clobbered '(fpcr))))
 
   (defun alpha-sampled-files (guest name)
     "the files a sample of GUEST instruction NAME sets besides the GPRs: the F
@@ -64,6 +66,10 @@
 
   (defun print-alpha-alpha (guest host &optional (samples 0))
     "every plan of GUEST on HOST (model ISAs), verified on SAMPLES random inputs"
+    (with-insn-canon-memo (print-alpha-alpha-1 guest host samples)))
+
+  (defun print-alpha-alpha-1 (guest host samples)
+    "PRINT-ALPHA-ALPHA, inside its memo"
     (let ((ts (alpha-alpha-tilings guest host)) (*print-pretty* nil))
       (format t "~(~A -> ~A~): ~D ~(~A~) tiles (prices: the model's latency tables)~%"
               guest host (length (alpha-tiles host)) host)

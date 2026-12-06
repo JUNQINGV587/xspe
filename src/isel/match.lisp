@@ -172,8 +172,25 @@
         ((member op *canon-expand* :test #'string=) (canon (macroexpand-1 form *canon-env*)))
         (t :none))))
 
+  (defvar *insn-canon-memo* nil
+    "INSN-CANON's bodies by instruction (an EQ hash table, or nil: none kept), bound by a pair whose
+     code reads them without changing them (alphaalpha.lisp): each call gives the same body, with the
+     names a macro's expansion made (GENSYM) the same each time")
+
+  (defmacro with-insn-canon-memo (&body body)
+    "BODY with INSN-CANON's bodies kept (*INSN-CANON-MEMO*), in the table of a WITH-INSN-CANON-MEMO
+     around it if there is one"
+    `(let ((*insn-canon-memo* (or *insn-canon-memo* (make-hash-table :test 'eq)))) ,@body))
+
   (defun insn-canon (insn)
-    "INSN's semantics as isel reads them: CANON with its ISA in scope"
+    "INSN's semantics as isel reads them: CANON with its ISA in scope (kept in *INSN-CANON-MEMO*)"
+    (if *insn-canon-memo*
+        (multiple-value-bind (body kept) (gethash insn *insn-canon-memo*)
+          (if kept body (setf (gethash insn *insn-canon-memo*) (insn-canon-1 insn))))
+        (insn-canon-1 insn)))
+
+  (defun insn-canon-1 (insn)
+    "INSN-CANON, without the memo"
     (let ((*isa-context* (insn-isa insn)))
       (mapcar #'canon (insn-body insn))))
 
