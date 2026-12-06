@@ -5,8 +5,8 @@
 # (appending to XSPE_LISP); core comes first.
 set(XSPE_MACHINE ps3 CACHE STRING "the machine: src/sys/<machine>")
 set(XSPE_HOST x86 CACHE STRING "the CPU host ISA: src/isa/<host>")
-set(XSPE_GPU vk CACHE STRING "the GPU host: vk (Vulkan, shaders in SPIR-V), voodoo (a 3dfx Voodoo: the card, or the reference Voodoo without one) or sgx (the Vita's SGX: SceGxm and USSE programs, or the reference SGX without a Vita)")
-set_property(CACHE XSPE_GPU PROPERTY STRINGS vk voodoo sgx)
+set(XSPE_GPU vk CACHE STRING "the GPU host: vk (Vulkan, shaders in SPIR-V), voodoo (a 3dfx Voodoo: the card, or the reference Voodoo without one), sgx (the Vita's SGX: SceGxm and USSE programs, or the reference SGX without a Vita) or pica (the 3DS's PICA200: through the GSP, or the reference PICA200 without one)")
+set_property(CACHE XSPE_GPU PROPERTY STRINGS vk voodoo sgx pica)
 if(NOT EXISTS ${CMAKE_CURRENT_LIST_DIR}/sys/${XSPE_MACHINE}/machine.cmake)
     message(FATAL_ERROR "XSPE_MACHINE=${XSPE_MACHINE}: no src/sys/${XSPE_MACHINE}/machine.cmake")
 endif()
@@ -22,8 +22,10 @@ elseif(XSPE_GPU STREQUAL "voodoo")
 elseif(XSPE_GPU STREQUAL "sgx")
     # the SGX543MP4+: its shaders' ISA, the USSE, and SceGxm's commands (src/isa/usse, src/isa/gxm)
     set(XSPE_GPU_ISAS usse gxm)
+elseif(XSPE_GPU STREQUAL "pica")
+    set(XSPE_GPU_ISAS pica)
 else()
-    message(FATAL_ERROR "XSPE_GPU=${XSPE_GPU}: vk, voodoo or sgx")
+    message(FATAL_ERROR "XSPE_GPU=${XSPE_GPU}: vk, voodoo, sgx or pica")
 endif()
 
 set(XSPE_LISP
@@ -155,8 +157,9 @@ endif()
 # XSPE_MACHINE_BASE: areas a machine shares with others of its family, loaded
 # before the machine's own (src/sys/orbis for the PS4 and the PS5)
 # (on the Voodoo the presenter comes after isel: it plans with src/isel/vd.lisp's combine match,
-# and no pair of isel uses it; on the SGX it covers its programs with src/isel/usse.lisp)
-if(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx")
+# and no pair of isel uses it; on the SGX it covers its programs with src/isel/usse.lisp;
+# on the PICA200 the presenter's vertex program is covered by src/isel/pica.lisp)
+if(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUAL "pica")
     set(xspe_present_isel isel present)
 else()
     set(xspe_present_isel present isel)

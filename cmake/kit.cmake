@@ -33,6 +33,9 @@ if(XSPE_GPU STREQUAL "voodoo")
 elseif(XSPE_GPU STREQUAL "sgx")
     # the SGX: no resolute of a Vita yet, the reference SGX (src/isa/gxm/ref.lisp), its pictures on screen
     set(xspe_gpu_resolutes screen)
+elseif(XSPE_GPU STREQUAL "pica")
+    # the PICA200 (tools/ctil/resolute/pica: no GPU on unix) and screen, as on the Voodoo
+    set(xspe_gpu_resolutes pica,screen)
     set(xspe_dos_gpu_resolutes "")
 else()
     set(xspe_gpu_resolutes vulkan)
@@ -48,7 +51,7 @@ endif()
 if(XSPE_HOST_MISSING)
     # src/files.cmake warned what the host lacks
     message(STATUS "XSPE_HOST=${XSPE_HOST} is incomplete: the emulator binary is not built")
-elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR NOT XSPE_WITH_VULKAN OR (XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB))
+elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUAL "pica" OR NOT XSPE_WITH_VULKAN OR (XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB))
     set(kit_c ${CMAKE_BINARY_DIR}/${XSPE_PREFIX}.c)
     set(kit_lisp ${XSPE_LISP})
     # the PPU -> x86-64 plans, searched once per change of what they depend on
@@ -147,6 +150,8 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR NOT XSPE_WITH_VU
         set(xspe_gpu_rt ${xspe_rt}/voodoo/voodoo.c ${xspe_rt}/screen/screen.c)
     elseif(XSPE_GPU STREQUAL "sgx")
         set(xspe_gpu_rt ${xspe_rt}/screen/screen.c)
+    elseif(XSPE_GPU STREQUAL "pica")
+        set(xspe_gpu_rt ${xspe_rt}/pica/pica.c ${xspe_rt}/screen/screen.c)
     elseif(XSPE_WITH_VULKAN)
         set(xspe_gpu_rt ${xspe_rt}/vulkan/vulkan.c ${xspe_rt}/vulkan/present.c)
     else()
@@ -168,14 +173,14 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR NOT XSPE_WITH_VU
     target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_PREFIX=${XSPE_PREFIX}
         "CTIL_ENV_PREFIX=\"${xspe_env_prefix}_\"")
     target_include_directories(${XSPE_PREFIX} PRIVATE ${xspe_rt}/common ${xspe_rt}/unix ${xspe_rt}/vulkan
-        ${xspe_rt}/voodoo ${xspe_rt}/screen ${XSPE_GEN_DIR})
+        ${xspe_rt}/voodoo ${xspe_rt}/screen ${xspe_rt}/pica ${XSPE_GEN_DIR})
     # the checkout's commit for the window's title, looked up at each build (cmake/commit.cmake)
     add_custom_target(${XSPE_PREFIX}_commit
         COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR} -DOUT=${XSPE_GEN_DIR}/xspe_commit.h
             -P ${PROJECT_SOURCE_DIR}/cmake/commit.cmake
         BYPRODUCTS ${XSPE_GEN_DIR}/xspe_commit.h VERBATIM)
     add_dependencies(${XSPE_PREFIX} ${XSPE_PREFIX}_commit)
-    if(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx")
+    if(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUAL "pica")
         # the window without a Vulkan surface (tools/ctil/resolute/sdl3/sdl3.c)
         target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_SDL3_NO_VULKAN)
     elseif(XSPE_WITH_VULKAN)

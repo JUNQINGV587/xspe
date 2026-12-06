@@ -471,9 +471,9 @@
                                   "--fullscreen fills the screen with the presenter's window, and --no-gpu opens none"
                                   "--fullscreen fills the screen with the presenter's window, and --headless opens it offscreen")))
          -1)
-        ((and (= *opt-fullscreen* 1) (build-case (:gpu-voodoo t) (t nil)))
+        ((and (= *opt-fullscreen* 1) (build-case (:gpu-voodoo t) (:gpu-pica t) (t nil)))
          (option-error
-           (host-write-string "--fullscreen is the Vulkan presenter's, and this build shows its pictures on the Voodoo's screen (XSPE_GPU=voodoo)"))
+           (host-write-string "--fullscreen is the Vulkan presenter's, and this build shows its pictures on the platform's screen (XSPE_GPU=voodoo or pica)"))
          -1)
         ((and (= *opt-control* 0) (= (host-setting-given "CONTROL_LOG") 1))
          (option-error

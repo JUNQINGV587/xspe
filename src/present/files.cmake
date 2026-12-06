@@ -31,10 +31,21 @@ set(XSPE_PRESENT_SG
     ${CMAKE_CURRENT_LIST_DIR}/vdhosts.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sgframe.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sgraster.lisp)
+# on the PICA200 (XSPE_GPU=pica): the same interface, planned onto the PICA (pc*.lisp); the screen's
+# defhosts are vdhosts.lisp's, the baking of planned state bake.lisp's
+set(XSPE_PRESENT_PC
+    ${CMAKE_CURRENT_LIST_DIR}/pcpkg.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/vdhosts.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/bake.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/pcframe.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/pcraster.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/texcache.lisp)
 if(XSPE_GPU STREQUAL "voodoo")
     list(APPEND XSPE_LISP ${XSPE_PRESENT_VD})
 elseif(XSPE_GPU STREQUAL "sgx")
     list(APPEND XSPE_LISP ${XSPE_PRESENT_SG})
+elseif(XSPE_GPU STREQUAL "pica")
+    list(APPEND XSPE_LISP ${XSPE_PRESENT_PC})
 else()
     list(APPEND XSPE_LISP ${XSPE_PRESENT_VK})
 endif()

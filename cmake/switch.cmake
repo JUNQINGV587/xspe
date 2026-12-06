@@ -217,6 +217,13 @@ else()
 endif()
 xspe_switch(gpu-sgx VAR XSPE_GPU_SGX
     DOC "the GPU host is the Vita's SGX (XSPE_GPU=sgx): SceGxm calls planned, USSE programs covered, the presenter on it (src/present/sg*.lisp); the USSE's memory the SGX's device memory")
+if(XSPE_GPU STREQUAL "pica")
+    set(XSPE_GPU_PICA ON)
+else()
+    set(XSPE_GPU_PICA OFF)
+endif()
+xspe_switch(gpu-pica VAR XSPE_GPU_PICA
+    DOC "the GPU host is the 3DS's PICA200 (XSPE_GPU=pica): the presenter on it (src/present/pc*.lisp)")
 xspe_switch(vd-hybrid VAR XSPE_VOODOO_HYBRID DEFAULT ON
     DOC "on the Voodoo: what the card cannot do, or does at a higher cost, goes to the CPU host (HYBRID, docs/gfx.md); off: FULL, only the card draws, the rest refused by name and counted")
 xspe_switch(ps4-write-back VAR XSPE_PS4_WRITE_BACK

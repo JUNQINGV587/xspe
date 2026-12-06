@@ -21,6 +21,7 @@ set(XSPE_MACHINE_AREAS sys/ps1/bios)
 set(XSPE_MACHINE_HLE_AREAS sys/ps1/bios)
 # the binary only: the picture shown through the presenter, the entry
 # the GPU hosts it is described for: Vulkan, the Voodoo (its pictures and draws through
-# the presenter's planner, src/present/vd*.lisp), and the Vita's SGX (src/present/sg*.lisp)
-set(XSPE_MACHINE_GPUS vk voodoo sgx)
+# the presenter's planner, src/present/vd*.lisp), and the Vita's SGX (src/present/sg*.lisp),
+# and the 3DS's PICA200 (src/present/pc*.lisp)
+set(XSPE_MACHINE_GPUS vk voodoo sgx pica)
 set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/show.lisp ${CMAKE_CURRENT_LIST_DIR}/main.lisp)
