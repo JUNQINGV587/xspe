@@ -17,11 +17,24 @@
  * controller messages, the keyboard, VBE, DUMP.BIN.
  *
  * The program is an i386 ELF (ELF32, EM_386) whose PT_LOAD segments start on page
- * boundaries at or above 0x00400000. It runs flat in ring 3 with IOPL 3 (port I/O, cli/sti);
- * every interrupt and exception switches to this loader's stack (TSS), so a page fault
- * anywhere in the program is a page-in. Memory: the low 4 MiB are identity-mapped (this
- * loader, BIOS data, the text screen); the rest is what regions say a first touch gets:
- * zeros, a 32-bit pattern, or a file's bytes. Frames come from one locked XMS block.
+ * boundaries in the program's area, 0x80400000 to 0x8FFFFFFF. It runs flat in ring 3 with
+ * IOPL 3 (port I/O, cli/sti); every interrupt and exception switches to this loader's stack
+ * (TSS), so a page fault anywhere in the program is a page-in. Memory (the linear addresses):
+ *   0x00000000-0x7FFFFFFF  the program's: what its regions say (the N64's window at
+ *                          0x40000000; the PS3's guest memory, guest address = this address)
+ *   0x80000000-0x803FFFFF  the physical low 4 MiB (this loader, DOS, BIOS data, the text
+ *                          screen, the DMA buffer), supervisor-only but the DOS environment
+ *                          (read-only) and the DMA buffer. The loader runs here; PD[0] is the
+ *                          identity only while the CPU switches to or from real mode
+ *   0x80400000-0x8FFFFFFF  the program's ELF
+ *   0x90000000             the console's log (LOG_MAX bytes, supervisor-only)
+ *   0xA0000000-0xA03FFFFF  the program's stack
+ *   0xB0000000-0xEFFFFFFF  the program's: what its regions say (the code cache at
+ *                          0xB0000000, the wide space at 0xC0000000, PS3 regions C to E)
+ *   0xF0000000-0xFF7FFFFF  X_MAPPHYS; 0xFFBFF000 the scratch page; 0xFFC00000 the page tables
+ * Every other page is what a region says a first touch gets: zeros, a 32-bit pattern, or a
+ * file's bytes; a touch where no region is ends the run (the report's cr2 is the address).
+ * Frames come from one locked XMS block.
  *
  * System calls: int $0x80, eax the number, the arguments on the stack above a return
  * address (FreeBSD i386's convention), the result in eax (-1 for an error):
@@ -70,9 +83,10 @@
 	 * V_LOW + the load segment's linear address), and linear 0 to 4 MiB is the program's */
 	.set V_LOW, 0x80000000
 
-	.set V_LOG, 0x10000000		/* the console's text, up to LOG_MAX */
+	.set V_PROG, 0x80400000		/* the program's area: its PT_LOAD segments, to V_LOG */
+	.set V_LOG, 0x90000000		/* the console's text, up to LOG_MAX */
 	.set LOG_MAX, 0x00100000
-	.set V_STK, 0x20400000		/* the program's stack top (4 MiB below) */
+	.set V_STK, 0xA0400000		/* the program's stack top (4 MiB below) */
 	.set V_MMIO, 0xF0000000		/* X_MAPPHYS windows (to 0xFF800000) */
 	.set V_SCR, 0xFFBFF000		/* scratch page (free-list links) */
 	.set V_PT, 0xFFC00000		/* page tables (PD[1023] = PD) */
@@ -594,11 +608,14 @@ load_prog:
 1:	pushw %cx
 	cmpl $1, (%si)			/* PT_LOAD */
 	jne 2f
-	movl 8(%si), %eax		/* vaddr */
-	cmpl $0x400000, %eax		/* (not in the identity-mapped low 4 MiB) */
+	movl 8(%si), %eax		/* vaddr: in the program's area */
+	cmpl $V_PROG, %eax
 	jb err_elf
 	movl %eax, %edx
 	addl 20(%si), %edx		/* + memsz */
+	jc err_elf
+	cmpl $V_LOG, %edx
+	ja err_elf
 	addl $0xFFF, %edx
 	andl $~0xFFF, %edx
 	movl $K_FILE, %ecx
@@ -2264,7 +2281,7 @@ msg_xms:	.ascii "xspe: no usable XMS (HIMEMX)\r\n$"
 msg_mem:	.ascii "xspe: not enough memory\r\n$"
 msg_reg:	.ascii "xspe: too many regions\r\n$"
 msg_file:	.ascii "xspe: file error\r\n$"
-msg_elf:	.ascii "xspe: not an i386 ELF linked at 4 MiB or above\r\n$"
+msg_elf:	.ascii "xspe: not an i386 ELF linked in 0x80400000 to 0x8FFFFFFF\r\n$"
 msg_nl:		.ascii "\r\n$"
 msg_run:	.ascii "xspe-dos: loaded, running\r\n$"
 name_log:	.asciz "LOG.TXT"

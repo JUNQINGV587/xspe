@@ -947,8 +947,8 @@ void CTIL_N(host_wmem_reserve)(uint8_t bits)
 {
 	if (CTIL_N(wmem))
 		return;
-	if (bits > 30)
-		dos_fatal("a wide guest space past 1 GiB", "CTIL_N(host_wmem_reserve)");
+	if (bits > 29 || (1u << bits) + 4096u > DOS_WMEM_MAX)
+		dos_fatal("a wide guest space past 768 MiB (0xC0000000 to 0xEFFFFFFF, dos.h)", "CTIL_N(host_wmem_reserve)");
 #ifdef CTIL_MEM_REGIONS
 	dos_fatal("a wide guest space beside guest memory's regions (dos.h)", "CTIL_N(host_wmem_reserve)");
 #endif

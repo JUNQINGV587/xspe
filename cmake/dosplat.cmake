@@ -3,7 +3,7 @@
 # cmake/kit.cmake in place of the unix binary. The machine is lowered with the dos resolute
 # (tools/ctil/resolute/dos: ctil -R dos,vulkan, the vulkan declarations kept for the presenter's
 # calls, which nogpu.c answers), compiled freestanding for XSPE_I386_MARCH and linked by ld.lld to
-# a static i386 ELF at 0x400000: <build>/<prefix>.elf, which the loader XSPE.COM runs
+# a static i386 ELF at 0x80400000: <build>/<prefix>.elf, which the loader XSPE.COM runs
 # (tools/dosload/README.md). Guest memory is one window (XSPE_HOST_MEM=window, at most 1 GiB, at
 # 0x40000000), or the 256 MiB regions of XSPE_HOST_MEM_REGIONS at the offset plus 0x80000000
 # (XSPE_HOST_MEM=regions; not regions 7 to 11, the loader's and the resolute's: dos.h). No SDL 3,
@@ -44,7 +44,7 @@ function(dos_kit_target kit_c)
         "CTIL_ENV_PREFIX=\"${xspe_env_prefix}_\"" ${xspe_dos_mem} CTIL_ONE_THREAD)
     target_include_directories(${XSPE_PREFIX} PRIVATE ${rt}/dos ${rt}/unix ${rt}/common ${rt}/vulkan ${XSPE_GEN_DIR})
     target_link_options(${XSPE_PREFIX} PRIVATE -m32 -nostdlib -static -fuse-ld=lld --ld-path=${XSPE_LLD}
-        -Wl,-e,_start -Wl,--image-base=0x400000 -Wl,-z,max-page-size=4096 -Wl,-z,norelro -Wl,--no-dynamic-linker)
+        -Wl,-e,_start -Wl,--image-base=0x80400000 -Wl,-z,max-page-size=4096 -Wl,-z,norelro -Wl,--no-dynamic-linker)
     target_link_libraries(${XSPE_PREFIX} PRIVATE ${XSPE_DOS_LIBDIR}/libcompiler_rt.a)
     add_dependencies(${XSPE_PREFIX} vk_limits)
 endfunction()

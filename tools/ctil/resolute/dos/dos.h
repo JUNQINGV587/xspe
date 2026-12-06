@@ -6,7 +6,7 @@
  * CTIL_N(mem)), so a machine needs no change. dos.c implements it over the loader's system
  * calls (tools/dosload/dosload.S, tools/dosload/README.md): memory from the loader's regions,
  * files through DOS, the clock, the console, the exit. A program built for it is a
- * freestanding i386 ELF linked at 0x400000 (tools/dosload/dosprog.cmake): dosrt.c gives the C library
+ * freestanding i386 ELF linked at 0x80400000 (tools/dosload/dosprog.cmake): dosrt.c gives the C library
  * functions the generated C and the resolutes need.
  */
 #ifndef CTIL_DOS_H
@@ -69,8 +69,9 @@ void CTIL_N(host_scr_close)(void);
  * console's log, the stack), 11 (the code cache). The wide space has no place beside them */
 #define DOS_REGIONS_BASE 0x80000000u
 #define DOS_REGIONS_ALLOWED 0xF07Fu
-#define DOS_WMEM_BASE 0x80000000u /* the wide space, at most 1 GiB */
-#define DOS_CODE_BASE 0x30000000u /* the recompiler's code cache */
+#define DOS_WMEM_BASE 0xC0000000u /* the wide space, at most 768 MiB (to the loader's 0xF0000000) */
+#define DOS_WMEM_MAX 0x30000000u
+#define DOS_CODE_BASE 0xB0000000u /* the recompiler's code cache */
 #define DOS_CODE_SIZE 0x08000000u /* 128 MiB, demand-paged */
 
 /* the console (dos.c): bytes to fd 1, buffered to the end of a line */
