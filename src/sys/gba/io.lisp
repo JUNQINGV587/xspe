@@ -1,0 +1,187 @@
+;;;; io.lisp - the registers at 04000000h: the keypad, the interrupts, the wait states, POSTFLG and HALTCNT, what each read gives.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; GBATEK's "GBA I/O Map" *(unverified)*. A register is a halfword here: a
+;;;; byte's write merges into its halfword and a word's is two halfwords. The
+;;;; window decodes 04000000h-040003FEh and the internal memory control at
+;;;; 04000800h, both again every 64 KiB; nothing else answers there: a read
+;;;; gives the open bus, a write is lost ([SCARLETNX-AGB] board.c, from mGBA).
+;;;;
+;;;; What a read gives ([SCARLETNX-AGB] board.c, from mGBA's test suite's
+;;;; io-read on the console): the registers that read back, with their unused
+;;;; bits 0 (IO-READ-MASK); the unused halfwords between them that read 0
+;;;; (the sound's, DMAxCNT_L, a few past the serial port and the interrupts);
+;;;; the open bus for every other one, the write-only ones (scrolls, the
+;;;; affine parameters, the windows' edges, MOSAIC, BLDY, the FIFOs, the DMA
+;;;; addresses) and the unused ones.
+;;;;
+;;;; The devices' registers are kept here as written until their device is
+;;;; described: the display's (but DISPSTAT and VCOUNT, lcd.lisp), the
+;;;; sound's, the DMA channels', the timers' and the serial port's.
+;;;;
+;;;; KEYINPUT (130h): 0 A, 1 B, 2 Select, 3 Start, 4 Right, 5 Left, 6 Up, 7
+;;;; Down, 8 R, 9 L, a bit 0 while its key is held. KEYCNT (132h): the keys of
+;;;; the keypad's interrupt, bit 14 on, bit 15 all of them held (AND), else any
+;;;; (OR). WAITCNT (204h): bus.lisp's wait states; bit 15, the cartridge's
+;;;; type, reads 0 (a GBA cartridge). POSTFLG (300h): bit 0, 1 after the
+;;;; BIOS's boot. HALTCNT (301h, written): bit 7 0 halts the CPU until an
+;;;; interrupt IE and IF share, 1 stops it until the keypad's, the serial
+;;;; port's or the cartridge's (the display and the sound off: not described,
+;;;; it halts as Halt does).
+
+(in-package :sys.gba)
+
+(defmacro io-reg (byte) `(aref *io* (ash ,byte -1)))
+
+(declaim (type u16 *keyinput* *memcnt-lo* *memcnt-hi*))
+(defparameter *keyinput* #x3FF)
+(defparameter *memcnt-lo* #x0020)        ; 04000800h as the BIOS leaves it: 256 KiB of EWRAM, 2 wait states
+(defparameter *memcnt-hi* #x0D00)
+
+;;; ---- what a read gives -----------------------------------------------------------------------------
+
+(defun io-kind (byte)
+  "the register at BYTE (0-3FEh, even): 2 it reads back, 1 it reads 0, 0 it reads the open bus"
+  (declare (type u32 byte))
+  (cond ((or (<= byte #x00E) (and (>= byte #x048) (<= byte #x04A)) (= byte #x050) (= byte #x052)
+             (and (>= byte #x060) (<= byte #x064)) (= byte #x068) (= byte #x06C) (and (>= byte #x070) (<= byte #x074))
+             (= byte #x078) (= byte #x07C) (and (>= byte #x080) (<= byte #x084)) (= byte #x088)
+             (and (>= byte #x090) (<= byte #x09E)) (= byte #x0BA) (= byte #x0C6) (= byte #x0D2) (= byte #x0DE)
+             (and (>= byte #x100) (<= byte #x10E)) (and (>= byte #x120) (<= byte #x12A))
+             (and (>= byte #x130) (<= byte #x134)) (= byte #x140) (and (>= byte #x150) (<= byte #x158))
+             (and (>= byte #x200) (<= byte #x204)) (= byte #x208) (= byte #x300))
+         2)
+        (t (case byte
+             ((#x066 #x06A #x06E #x076 #x07A #x07E #x086 #x08A #x0B8 #x0C4 #x0D0 #x0DC #x136 #x142 #x15A #x206 #x20A
+               #x302)
+              1)
+             (t 0)))))
+
+(defun io-read-mask (byte)
+  "the bits of the register at BYTE a read gives back, the rest reading 0: BG0CNT's and BG1CNT's wrap bit, the
+   windows' and the blend's unused bits, the sound's write-only lengths and resets, the DMA controls' unused
+   bits and DMA0-2's cartridge request"
+  (declare (type u32 byte))
+  (case byte
+    ((#x008 #x00A) #xDFFF)
+    ((#x048 #x04A) #x3F3F)
+    (#x050 #x3FFF)
+    (#x052 #x1F1F)
+    ((#x062 #x068) #xFFC0)
+    (#x072 #xE000)
+    (#x078 #xFF00)
+    (#x082 #x770F)
+    ((#x0BA #x0C6 #x0D2) #xF7E0)
+    (#x0DE #xFFE0)
+    (t #xFFFF)))
+
+(defun io-value (byte)
+  "the register at BYTE as the board holds it"
+  (declare (type u32 byte))
+  (case byte
+    (#x004 *dispstat*)
+    (#x006 *vcount*)
+    (#x130 *keyinput*)
+    (#x200 *ie*)
+    (#x202 *if*)
+    (#x204 (logand (io-reg #x204) #x7FFF))
+    (#x208 *ime*)
+    (#x300 (logand (io-reg #x300) 1))
+    (t (io-reg byte))))
+
+(defun io-read16 (a)
+  "the halfword register at A (even)"
+  (declare (type u32 a))
+  (let ((byte (logand a #xFFFFFF)))
+    (declare (type u32 byte))
+    (cond ((= (logand a #xFFFC) #x800) (if (= (bit-at a 1) 0) *memcnt-lo* *memcnt-hi*))
+          ((>= byte #x400) (open-bus 16 a))
+          (t (case (io-kind byte)
+               (2 (logand (io-value byte) (io-read-mask byte)))
+               (1 0)
+               (t (open-bus 16 a)))))))
+
+(defun io-read (width a)
+  (declare (type u8 width) (type u32 a))
+  (case width
+    (8 (bit-field (io-read16 (logand a (lognot 1))) (* 8 (logand a 1)) 8))
+    (16 (io-read16 a))
+    (t (logior (io-read16 a) (ash (io-read16 (+ a 2)) 16)))))
+
+;;; ---- writes ----------------------------------------------------------------------------------------
+
+(defun keypad-irq-check ()
+  "the keypad's interrupt, when KEYCNT asks for it and its keys are held as it says"
+  (let ((cnt (io-reg #x132)))
+    (declare (type u16 cnt))
+    (when (= (bit-at cnt 14) 1)
+      (let ((held (logand (logxor *keyinput* #x3FF) cnt #x3FF)) (want (logand cnt #x3FF)))
+        (declare (type u16 held want))
+        (when (if (= (bit-at cnt 15) 1) (and (/= want 0) (= held want)) (/= held 0))
+          (gba-irq-raise +irq-keypad+)))))
+  nil)
+
+(defun io-write16 (a v mask)
+  "the halfword register at A (even) written: the bits MASK selects of V"
+  (declare (type u32 a) (type u16 v mask))
+  (let ((byte (logand a #xFFFFFF)))
+    (declare (type u32 byte))
+    (cond ((= (logand a #xFFFC) #x800)
+           (if (= (bit-at a 1) 0)
+               (setq *memcnt-lo* (logior (logand v mask) (logand *memcnt-lo* (lognot mask))))
+               (setq *memcnt-hi* (logior (logand v mask) (logand *memcnt-hi* (lognot mask))))))
+          ((>= byte #x400) nil)
+          (t (let ((merged (logior (logand v mask) (logand (io-value byte) (lognot mask)))))
+               (declare (type u16 merged))
+               (case byte
+                 (#x004 (dispstat-write v mask))
+                 ((#x006 #x130) nil)
+                 (#x200 (setq *ie* merged))
+                 (#x202 (setq *if* (logand *if* (lognot (logand v mask)))))
+                 (#x204 (setf (io-reg #x204) (logand merged #x5FFF)) (waitcnt-set merged))
+                 (#x208 (setq *ime* (logand merged 1)))
+                 (#x132 (setf (io-reg #x132) merged) (keypad-irq-check))
+                 (#x300
+                  (when (/= (logand mask #xFF) 0) (setf (io-reg #x300) (logand merged 1)))
+                  ;; HALTCNT: halt (bit 7 clear) or stop
+                  (when (/= (logand mask #xFF00) 0)
+                    (when (and (= (bit-at v 15) 1) (once 2))
+                      (say 0 "gba: HALTCNT asks for the stop mode (" (hex v 4) "): it halts as Halt does, the "
+                           "display and the sound kept on"))
+                    (setq *halted* 1)))
+                 (t (setf (io-reg byte) merged)))))))
+  nil)
+
+(defun io-write (width a v)
+  (declare (type u8 width) (type u32 a v))
+  (case width
+    (8 (io-write16 (logand a (lognot 1)) (* (logand v #xFF) #x0101) (if (= (logand a 1) 0) #x00FF #xFF00)))
+    (16 (io-write16 a (logand v #xFFFF) #xFFFF))
+    (t (io-write16 a (logand v #xFFFF) #xFFFF) (io-write16 (+ a 2) (ash v -16) #xFFFF)))
+  nil)
+
+;;; ---- the keys --------------------------------------------------------------------------------------
+
+(defun gba-keys-update ()
+  "the keys from the host, once a frame: pad 0 in the DualShock's order (src/lib/hosts.lisp): circle A,
+   cross B, L1 L, R1 R, Start, Select, the D-pad"
+  (let* ((s (host-pad-state 0))
+         (k (logior (if (logbitp 13 s) 1 0) (if (logbitp 14 s) 2 0) (if (logbitp 0 s) 4 0) (if (logbitp 3 s) 8 0)
+                    (if (logbitp 5 s) #x10 0) (if (logbitp 7 s) #x20 0) (if (logbitp 4 s) #x40 0)
+                    (if (logbitp 6 s) #x80 0) (if (logbitp 11 s) #x100 0) (if (logbitp 10 s) #x200 0))))
+    (declare (type u64 s) (type u32 k))
+    (setq *keyinput* (logxor k #x3FF)))
+  (keypad-irq-check)
+  nil)
+
+(defun io-reset ()
+  "the registers as the BIOS leaves them for the cartridge ([SCARLETNX-AGB] board.c, from mGBA): the
+   display in forced blank, the serial port in its general purpose mode (RCNT 8000h), the sound's bias at
+   its middle (SOUNDBIAS 200h), the affine backgrounds unscaled, POSTFLG 1"
+  (dotimes (i 512) (setf (aref *io* i) 0))
+  (setf (io-reg #x000) #x0080 (io-reg #x134) #x8000 (io-reg #x088) #x0200
+        (io-reg #x020) #x0100 (io-reg #x026) #x0100 (io-reg #x030) #x0100 (io-reg #x036) #x0100
+        (io-reg #x300) 1)
+  (setq *keyinput* #x3FF *memcnt-lo* #x0020 *memcnt-hi* #x0D00 *ie* 0 *if* 0 *ime* 0)
+  (waitcnt-set 0)
+  nil)

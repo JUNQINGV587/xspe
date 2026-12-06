@@ -1,0 +1,83 @@
+;;;; lcd.lisp - the display's timing: lines, the blanks, DISPSTAT, VCOUNT and their interrupts.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; A line is 1232 cycles, its horizontal blank from cycle 1007; a frame is
+;;;; 228 lines, 160 of them shown (params.lisp). As [NBA] Sources/HW/PPU/
+;;;; PPU.cc has it: at a line's horizontal blank DISPSTAT's bit 1 is set and
+;;;; its interrupt raised (DISPSTAT bit 4), on every line; a shown line is
+;;;; made then (GPU-LINE). At the next line's start VCOUNT counts on and
+;;;; DISPSTAT's bit 2 says whether it matches DISPSTAT's bits 8-15, its
+;;;; interrupt (bit 5) raised when the match begins, as it is again at each
+;;;; write of DISPSTAT ([NBA] Registers.cc). At line 160 the vertical blank
+;;;; begins: DISPSTAT's bit 0, its interrupt (bit 3), the frame whole
+;;;; (GPU-VBLANK); bit 0 goes at line 227. Not described: the cycle each
+;;;; interrupt takes to follow its flag ([NBA]), the frame's lines made in
+;;;; step with the dots.
+
+(in-package :sys.gba)
+
+(declaim (type u16 *dispstat* *vcount*) (type u8 *in-hblank*) (type u64 *line-start*))
+(defparameter *dispstat* 0)              ; bits 0-2 the flags, 3-5 the interrupts asked for, 8-15 VCOUNT's match
+(defparameter *vcount* 0)
+(defparameter *in-hblank* 0)
+(defparameter *line-start* 0)            ; the cycle the line began at
+
+;; the display's glue (the PPU's area defines them again): a shown line made, the vertical blank
+(declaim (notinline gpu-line gpu-vblank))
+(defun gpu-line (line) "line LINE (0-159) made, at its horizontal blank" (declare (type u32 line) (ignore line)) nil)
+(defun gpu-vblank () "the vertical blank: the frame whole" nil)
+
+(defun vcount-match ()
+  "DISPSTAT's VCOUNT match flag again, its interrupt raised when the match begins"
+  (let ((m (if (= *vcount* (ash *dispstat* -8)) 1 0)))
+    (declare (type u16 m))
+    (when (and (= m 1) (= (bit-at *dispstat* 2) 0) (= (bit-at *dispstat* 5) 1)) (gba-irq-raise +irq-vcount+))
+    (setq *dispstat* (logior (logand *dispstat* (lognot 4)) (ash m 2))))
+  nil)
+
+(defun dispstat-write (v mask)
+  "DISPSTAT written: its interrupts asked for and VCOUNT's match line (bits 3-5, 8-15); the flags are read only"
+  (declare (type u16 v mask))
+  (let ((m (logand mask #xFF38)))
+    (declare (type u16 m))
+    (setq *dispstat* (logior (logand *dispstat* (lognot m)) (logand v m))))
+  (vcount-match)
+  nil)
+
+(defun lcd-reset (line dot)
+  "the display at line LINE, DOT cycles into it (the place the BIOS's boot leaves it; *CYCLES* is DOT or more)"
+  (declare (type u16 line) (type u32 dot))
+  (setq *vcount* line *line-start* (- *cycles* dot) *in-hblank* (if (>= dot +hblank-cycle+) 1 0)
+        *dispstat* (logior (if (and (>= line +screen-lines+) (< line (- +frame-lines+ 1))) 1 0)
+                           (if (>= dot +hblank-cycle+) 2 0)))
+  (vcount-match)
+  (gba-schedule +ev-lcd+ (+ *line-start* (if (= *in-hblank* 1) +line-cycles+ +hblank-cycle+)))
+  nil)
+
+(defun line-begins ()
+  "a line begins: VCOUNT's match, the vertical blank's start or end"
+  (vcount-match)
+  (cond ((= *vcount* +screen-lines+)
+         (setq *dispstat* (logior *dispstat* 1))
+         (when (= (bit-at *dispstat* 3) 1) (gba-irq-raise +irq-vblank+))
+         (gpu-vblank)
+         (setq *frames* (+ *frames* 1) *frame-done* 1))
+        ((= *vcount* (- +frame-lines+ 1))
+         (setq *dispstat* (logand *dispstat* (lognot 1)))))
+  nil)
+
+(defun lcd-event ()
+  "the line's horizontal blank, or its end"
+  (if (= *in-hblank* 0)
+      (progn
+        (setq *in-hblank* 1 *dispstat* (logior *dispstat* 2))
+        (when (< *vcount* +screen-lines+) (gpu-line *vcount*))
+        (when (= (bit-at *dispstat* 4) 1) (gba-irq-raise +irq-hblank+))
+        (gba-schedule +ev-lcd+ (+ *line-start* +line-cycles+)))
+      (progn
+        (setq *in-hblank* 0 *dispstat* (logand *dispstat* (lognot 2))
+              *line-start* (+ *line-start* +line-cycles+)
+              *vcount* (if (>= (+ *vcount* 1) +frame-lines+) 0 (+ *vcount* 1)))
+        (gba-schedule +ev-lcd+ (+ *line-start* +hblank-cycle+))
+        (line-begins)))
+  nil)

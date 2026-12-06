@@ -1,8 +1,23 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Nintendo Game Boy Advance: a skeleton (README.md), future planning work. Nothing of the machine
-# is written yet, so a build of it stops here and names what is missing first. Replace
-# this file with the machine's own when its first area exists (src/sys/ps5/machine.cmake
-# is a small one to follow). tests/sys/skeleton.cmake checks that it stops.
-message(FATAL_ERROR "XSPE_MACHINE=gba (Nintendo Game Boy Advance) is a skeleton, not buildable yet "
-    "(the ISA is in xspe, this CPU's model is not). First missing: An ARMv4T model of `src/isa/a32`. "
-    "See src/sys/gba/README.md.")
+# The Nintendo Game Boy Advance (README.md): its CPU is an ARM7TDMI running ARMv4T's A32 and T16 (src/isa/a32 as a
+# guest, the model arm7tdmi, interpreted: the interp switch), every access of it through the GBA's memory map (the
+# a32-bus switch, src/isa/a32/bus.lisp, src/sys/gba/bus.lisp), which counts each access's cycles. The machine's own
+# area (src/sys/gba: the cartridge's loader, the board: memory, registers, interrupts, the LCD's timing, the keypad;
+# the BIOS's boot state; the run loop) depends on no HLE. Its HLE is one area (docs/design.md, "Build switches"), in
+# the build with the hle switch on (XSPE_MODE=hle, the default and only mode now): sys/gba/bios, the BIOS's
+# interrupt entry and its software interrupts. No BIOS image runs.
+set(XSPE_GUESTS a32)
+set(XSPE_MACHINE_INTERP ON)
+set(XSPE_A32_BUS ON)
+# the GBA's CPU: ARMv4T, the ARM7TDMI (src/isa/a32/model/arm7tdmi.lisp), unless the user's -DXSPE_A32_MODEL says
+# otherwise
+if(NOT DEFINED CACHE{XSPE_A32_MODEL})
+    set(XSPE_A32_MODEL arm7tdmi CACHE STRING "AArch32 CPU model: src/isa/a32/model/<model>.lisp")
+endif()
+set(XSPE_MACHINE_MODES hle)
+# the main CPU's model, which a window's title names after the machine (cmake/switch.cmake)
+set(XSPE_MACHINE_CPU ${XSPE_A32_MODEL})
+set(XSPE_MACHINE_AREAS sys/gba/bios)
+set(XSPE_MACHINE_HLE_AREAS sys/gba/bios)
+# the binary only: the entry
+set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/main.lisp)

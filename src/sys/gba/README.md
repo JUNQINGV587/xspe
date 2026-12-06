@@ -1,51 +1,66 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-# src/sys/gba: Nintendo Game Boy Advance (a skeleton)
+# src/sys/gba: Nintendo Game Boy Advance
 
-**Future planning work.** Nothing of this machine is written yet. This README says what the
-machine is, what xspe already has for it and where work can start. A build with
-`-DXSPE_MACHINE=gba` stops at configure time (`machine.cmake`) and names what is missing.
-
-The facts below are from general knowledge and are not checked against a source yet; each
-becomes a cited entry in `docs/refs.md` when the area that uses it is written (`CLAUDE.md`).
-"To check" marks the ones most in doubt.
-
-CPU status: the ISA is in xspe, this CPU's model is not.
+The GBA as xspe runs it: the ARM7TDMI (`src/isa/a32`'s model `arm7tdmi`, interpreted)
+runs a cartridge from the state the BIOS's boot leaves it in; no BIOS image runs, its calls
+are answered by an HLE. A port of [SCARLETNX-AGB]'s `src/agb` (`docs/refs.md`): its own
+files' behaviour; the files it took from mGBA (MPL-2.0) are read for facts only, the
+behaviour written from those facts and [NBA]. Build with `-DXSPE_MACHINE=gba`; run
+`build-gba/kit IMAGE.gba`.
 
 ## The hardware
 
-- CPU: ARM7TDMI (ARMv4T) at 16.78 MHz
-- Memory: 32 KiB IWRAM (32-bit bus), 256 KiB EWRAM (16-bit bus), 96 KiB VRAM, 1 KiB palette, 1 KiB OAM
-- Video: tile modes 0-2 and bitmap modes 3-5, sprites, affine backgrounds
-- Also: 4 DMA channels, 4 timers, the Game Boy's sound channels plus two DMA sound channels; an SM83 for Game Boy software (see `src/sys/gbc`)
+- CPU: ARM7TDMI (ARMv4T) at 16.777216 MHz.
+- Memory: the BIOS 16 KiB, EWRAM 256 KiB (a 16-bit bus, 2 wait states), IWRAM 32 KiB, VRAM
+  96 KiB, the palette 1 KiB, the OAM 1 KiB; the cartridge's ROM up to 32 MiB and its save
+  memory.
+- Video: 240 x 160, tile modes 0-2 and bitmap modes 3-5, 128 objects, affine backgrounds; a
+  line 1232 cycles, a frame 228 lines (59.7275 a second).
+- Also: 4 DMA channels, 4 timers, the Game Boy's four sound channels and two DMA sound
+  channels, the serial port, the keypad.
 
-## What xspe has for it
+## Areas
 
-- `src/isa/a32` with its A32 and T16 encodings (ARMv7-A `a9`, `a57`)
+| Area | Files | What |
+|---|---|---|
+| `sys/gba` (the machine) | `params.lisp`, `sched.lisp` | the board's constants, its clock (the CPU's cycles), its events, IE/IF/IME, the BIOS's last fetched opcode, the hooks of the HLE |
+| | `bus.lisp` | the memory map (`src/isa/a32/bus.lisp`, the a32-bus switch) with each access's cycles: WAITCNT's wait states, sequential accesses, the open bus, the BIOS read from outside it, VRAM's mirror and the bitmap modes' hole, byte writes to the palette, VRAM and the OAM |
+| | `cart.lisp` | the cartridge: the ROM image, its header's checks (the entry branch, the fixed byte, the complement check), a 1 MiB image's mirror |
+| | `lcd.lisp` | the display's timing: lines, the blanks, DISPSTAT, VCOUNT and their interrupts |
+| | `io.lisp` | the registers: what each read gives (the registers that read back, those that read 0 or the open bus), the keypad and its interrupt, WAITCNT, POSTFLG, HALTCNT, the internal memory control; the devices' registers kept as written |
+| | `cpu.lisp`, `boot.lisp`, `main.lisp` | the run loop (a frame until line 160), the boot's state (the stacks, the registers, the display at line 126), the program (options, the state hash) |
+| `sys/gba/bios` (HLE) | `bios.lisp` | the BIOS: the IRQ vector's entry and return (the handler at 03007FFCh), the SWI vector, Halt, Stop, IntrWait and VBlankIntrWait as the BIOS waits |
 
-## What is missing, in order
+The machine calls the HLE only through the hooks `sched.lisp` declares (`bios-call`, ...):
+without the hle mode they say what is missing, once.
 
-1. An ARMv4T model of `src/isa/a32`
-2. The memory map with its wait states (the cartridge's are set by WAITCNT), the open bus
-3. The PPU (the scanline renderer), DMA, timers, interrupts, the APU
-4. The BIOS calls (SWI 0x00-0x2A) as HLE; or the BIOS run LLE
+## Not described yet
 
-## Quirks to keep in mind
-
-- Most games run Thumb code from the cartridge: the 16-bit bus's wait states decide their speed
-- Reads of unmapped memory give the open bus (the last fetched opcode)
-- Unaligned loads rotate (ARMv4T)
+- The display (the PPU), the sound, the DMA channels, the timers, the serial port: their
+  registers are kept as written.
+- The BIOS's other calls (each said once, returning with the registers as they were), and the
+  BIOS's own time for a call.
+- The save memory (SRAM, flash, EEPROM), the cartridge's clock, MultiBoot images.
+- The cartridge's prefetch unit, the CPU's internal cycles, the PPU's hold on VRAM; the three
+  cycles an interrupt's line takes to rise.
+- An LLE mode (the BIOS image run).
 
 ## Inputs
 
-- Games (local only); the BIOS only for an LLE run (local only)
-- No game, ROM, BIOS, firmware or key goes into git; tests take them through `xspe_test_input`
-  (`tests/input.cmake`) or are left out (`docs/tests.md`).
+Cartridges are the user's: no game, BIOS or firmware goes into git. The tests run programs of
+ours assembled from `tests/sys/gba` (`docs/tests.md`).
 
-## Where to start
+## The command line
 
-- `docs/design.md`, "Guests, hosts and machines": what a machine area holds and how a build selects it
-- `src/sys/ps5`: a stub machine on an existing guest (machine.cmake, package.lisp, main.lisp, README.md)
-- `docs/isa.md`: how an ISA is described, for a CPU xspe does not have yet
-- `docs/tests.md`: tests take their inputs through `xspe_test_input`, or are left out
-- `CLAUDE.md`: describe, don't hack; refuse what is not described, by name; cite sources in `docs/refs.md`
-- `docs/machines.md`: every machine and its state
+`kit [options] IMAGE`. The options and settings of every machine, what the
+command line refuses and what a run says first are in
+[docs/run.md](../../../docs/run.md#options-of-every-machine). This page has
+the machine's own.
+
+<!-- modes -->
+Modes: `hle` (the first is the default; `-DXSPE_MODE`).
+
+<!-- options -->
+| Option | Default | |
+|---|---|---|
+| `--state-hash` | off | at the end: a hash of the CPU's registers and of the work RAMs |
