@@ -283,35 +283,32 @@
 (defhost host-fs-mkdir ((path u32) (len u32)) s32 0)
 
 (declaim (type u32 *save-buf*))
-(defparameter *save-buf* 0)             ; staging: the path, then the clock's bytes
+(defparameter *save-buf* 0)             ; staging: the path, then the clock's bytes at 3500
 
-(defun save-path ()
-  "\"/gb/NAME.sav\" in staging, NAME the image's file name -> its length"
+(define-save-file save-file-load save-file-store "gb" *cart-name* *cart-name-len* *save-buf*)
+
+(defun save-bytes ()
+  "the save's bytes, the staging buffer made"
   (when (= *save-buf* 0) (setq *save-buf* (stage-alloc 4096)))
-  (let ((n (put-literal *save-buf* "/gb/")) (k (min *cart-name-len* 3000)))
-    (declare (type u32 n k))
-    (dotimes (j k) (mem-write 8 (+ *save-buf* n j) (mem-read 8 (+ *cart-name* j))))
-    (+ n k (put-literal (+ *save-buf* n k) ".sav"))))
-
-(defun save-bytes () (+ *cart-ram-size* (if (= *cart-rtc* 1) 5 0)))
+  (+ *cart-ram-size* (if (= *cart-rtc* 1) 5 0)))
 
 (defun cart-save-load ()
   "the battery's RAM (and the clock's registers) from the save, with --saves and a battery; else the RAM at $FF"
   (dotimes (j *cart-ram-size*) (mem-write 8 (+ +cart-ram+ j) #xFF))
+  (when (and (= *saves* 1) (= *cart-battery* 0))
+    (say 0 "cart: --saves given, but the cartridge has no battery: nothing of this image is saved"))
   (when (and (= *saves* 1) (= *cart-battery* 1) (> (save-bytes) 0))
-    (let* ((len (save-path)) (h (host-fs-open *save-buf* len 0)))
-      (declare (type s32 h))
-      (if (< h 0)
-          (say 1 "cart: no save yet (gb/" (text *cart-name* *cart-name-len*) ".sav): the RAM starts at $FF")
-          (let ((n (host-fs-read h +cart-ram+ *cart-ram-size*)))
-            (when (= *cart-rtc* 1)
-              (host-fs-read h (+ *save-buf* 3500) 5)
-              (dotimes (j 5) (setf (aref *rtc* j) (mem-read 8 (+ *save-buf* 3500 j))
-                                   (aref *rtc-latched* j) (aref *rtc* j))))
-            (host-fs-close h)
-            (unless (= n *cart-ram-size*)
-              (say 0 "cart: the save has " (dec n) " bytes of the RAM's " (udec *cart-ram-size*)
-                   ": the rest stays $FF"))))))
+    (let ((n (save-file-load +cart-ram+ *cart-ram-size* (+ *save-buf* 3500) (if (= *cart-rtc* 1) 5 0))))
+      (declare (type s64 n))
+      (cond ((< n 0)
+             (say 1 "cart: no save yet (gb/" (text *cart-name* *cart-name-len*) ".sav): the RAM starts at $FF"))
+            (t
+             (when (= *cart-rtc* 1)
+               (dotimes (j 5) (setf (aref *rtc* j) (mem-read 8 (+ *save-buf* 3500 j))
+                                    (aref *rtc-latched* j) (aref *rtc* j))))
+             (unless (>= n *cart-ram-size*)
+               (say 0 "cart: the save has " (dec n) " bytes of the RAM's " (udec *cart-ram-size*)
+                    ": the rest stays $FF"))))))
   (setq *cart-dirty* 0)
   nil)
 
@@ -319,16 +316,8 @@
   "the battery's RAM (and the clock) back to the save, once a frame when it changed (--saves)"
   (when (and (= *saves* 1) (= *cart-battery* 1) (= *cart-dirty* 1) (> (save-bytes) 0))
     (setq *cart-dirty* 0)
-    (host-fs-mkdir *save-buf* 3)
-    (let ((h (host-fs-open *save-buf* (save-path) #o1101)))    ; write, create, truncate
-      (declare (type s32 h))
-      (if (< h 0)
-          (say 0 "cart: the save gb/" (text *cart-name* *cart-name-len*) ".sav cannot be written: the RAM is kept "
-               "in the run only")
-          (progn
-            (host-fs-write h +cart-ram+ *cart-ram-size*)
-            (when (= *cart-rtc* 1)
-              (dotimes (j 5) (mem-write 8 (+ *save-buf* 3500 j) (aref *rtc* j)))
-              (host-fs-write h (+ *save-buf* 3500) 5))
-            (host-fs-close h)))))
+    (dotimes (j 5) (mem-write 8 (+ *save-buf* 3500 j) (aref *rtc* j)))
+    (when (= (save-file-store +cart-ram+ *cart-ram-size* (+ *save-buf* 3500) (if (= *cart-rtc* 1) 5 0)) 0)
+      (say 0 "cart: the save gb/" (text *cart-name* *cart-name-len*) ".sav cannot be written: the RAM is kept "
+           "in the run only")))
   nil)
