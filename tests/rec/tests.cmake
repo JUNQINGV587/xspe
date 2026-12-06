@@ -32,6 +32,10 @@ endif()
 set(rec_t ${CMAKE_CURRENT_LIST_DIR})
 set(rec_lisp ${XSPE_CORE} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_SPIRV} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_SPUSPV} ${XSPE_ISEL_X86} ${XSPE_ISEL_PPCX86} ${XSPE_ISEL_SPUX86} ${isel_ppu_plans} ${XSPE_REC})
 xspe_eval_test(rec_enc ${rec_lisp} ${rec_t}/enc.lisp)
+# each SPU instruction's price on the CPU host and on the GPU, and programs
+# priced whole at a job chain's parallelism (place.lisp), in the
+# pinned selection: the prices are the same on any building CPU
+xspe_eval_test(rec_place ${rec_lisp} ${rec_t}/place.lisp)
 # the tests below run the recompiled code: the build's own x86 selection
 # (its cost model, the building CPU's features; tests/CMakeLists.txt), and
 # so the kit's plans, searched once per build (cmake/kit.cmake), when the
@@ -118,9 +122,6 @@ xspe_lower_run(rec_lcode rec_lcode ${rec_lisp} ${rec_t}/lcode.lisp)
 xspe_lower_run(rec_lcode_threads rec_lcode_threads ${rec_lisp} ${rec_t}/lcodethreads.lisp ${rec_t}/threads.h ${rec_t}/threads.c)
 # fewer instances in the table than the machine runs: refused, both counts said
 xspe_eval_test(rec_lcodemach ${rec_lisp} ${rec_t}/lcodemach.lisp)
-# each SPU instruction's price on the CPU host and on the GPU, and programs
-# priced whole at a job chain's parallelism (place.lisp)
-xspe_eval_test(rec_place ${rec_lisp} ${rec_t}/place.lisp)
 # the SPU recompiled (spux86.lisp) against interpreted: every slot of the
 # state after each program, and each block in lockstep
 xspe_lower_run(rec_spudiff rec_spudiff ${rec_lisp} ${rec_t}/spudiff.lisp)
