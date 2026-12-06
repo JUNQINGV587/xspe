@@ -1,47 +1,49 @@
 ;;;; dfll.lisp - Tegra's DFLL (CL-DVFS): the CPU clock's closed loop, and its monitor.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; The registers as [LINUXDFLL] clk-dfll.c names them (the T210 TRM's
-;;;; "CL-DVFS" not read here):
+;;;; The registers ([T210TRM] 6.1, "CL-DVFS Registers"; [LINUXDFLL]
+;;;; clk-dfll.c uses the same):
 ;;;;
-;;;;   00h CTRL: MODE (1:0): 0 disabled, 1 open loop, 2 closed loop
+;;;;   00h CTRL: MODE (1:0): 0 disabled, 1 open loop, 2 closed loop (6.1.1)
+;;;;   04h CONFIG: DIV (7:0), the loop's sample rate divider (6.1.2)
 ;;;;   14h FREQ_REQ: MULT (6:0), FREQ_VALID (7), SCALE (15:8),
-;;;;       FORCE (27:16), FORCE_ENABLE (28)
+;;;;       FORCE (27:16), FORCE_ENABLE (28) (6.1.6)
 ;;;;   20h OUTPUT_CFG: I2C_ENABLE (30), the output's SAFE, MAX and MIN
-;;;;       (29:24, 21:16, 13:8)
-;;;;   24h OUTPUT_FORCE: VALUE (5:0), ENABLE (6)
-;;;;   28h MONITOR_CTRL: the monitor's source, 6 the DVCO's frequency
-;;;;   2Ch MONITOR_DATA: VAL (15:0), NEW (16), read only
-;;;;   48h I2C_STS: REQ_PENDING (0), I2C_LAST (the last output sent to
-;;;;       the PMIC, from bit 1), read only
+;;;;       (29:24, 21:16, 13:8) (6.1.9)
+;;;;   24h OUTPUT_FORCE: VALUE (5:0), ENABLE (6) (6.1.10)
+;;;;   28h MONITOR_CTRL: the monitor's source, 6 the DVCO's frequency (6.1.11)
+;;;;   2Ch MONITOR_DATA: VAL (15:0), NEW (16), read only (6.1.12)
+;;;;   48h I2C_STS: REQ_PENDING (0), I2C_LAST_VALUE (6:1), the last output
+;;;;       sent to the PMIC, read only (6.1.15)
 ;;;;
-;;;; In the closed loop the DVCO runs at MULT x (the reference / 2), and
-;;;; the monitor counts its cycles in 4 cycles of the reference, so VAL =
-;;;; 2 x MULT ([LINUXDFLL]: DVCO_RATE_TO_MULT, REF_CLK_CYC_PER_DVCO_SAMPLE,
-;;;; dfll_calc_monitored_rate). The reference is 51 MHz (REF_CLOCK_RATE).
-;;;; The loop samples every 32 x DIV cycles of the reference, DIV being
-;;;; CONFIG's (04h) 7:0 ([LINUXDFLL] dfll_set_default_params: DIV =
-;;;; reference / (sample rate x 32)); the monitor gives the sample that
-;;;; ended last. The maintainer chose (f) B: the sample period is
-;;;; modelled. NEW (16) says that a sample ended since MONITOR_DATA was
-;;;; last read; the read clears it *(unverified: no public source says
-;;;; how NEW clears)*. The loop locks in one sample: the first sample
-;;;; that starts after the loop is closed or FREQ_REQ changes gives the
-;;;; new rate, an earlier one the rate before (*(unverified)*: the
-;;;; integrator and its time are in no public source). The rate before
-;;;; the closed loop, in the open loop or with FREQ_VALID clear, is 0:
-;;;; the open loop's rate comes from the output's force value and the
-;;;; DVCO's tuning, which are not described. The time is the machine's,
-;;;; in microseconds (the NOW argument).
+;;;; In the closed loop the DVCO runs at MULT x (the reference / 2)
+;;;; ([T210TRM] 6.1.6), and the monitor counts its cycles in 4 cycles of
+;;;; the reference (the unit of DROOP_CTRL's MIN_FREQ, 6.1.8; [LINUXDFLL]
+;;;; REF_CLK_CYC_PER_DVCO_SAMPLE, dfll_calc_monitored_rate), so VAL =
+;;;; 2 x MULT. The reference is 51 MHz ([LINUXDFLL] REF_CLOCK_RATE). The
+;;;; loop's sample rate is the reference divided by 32 x DIV ([T210TRM]
+;;;; 6.1.2). The monitor gives the sample that ended last: VAL "is updated
+;;;; every sample period" while a source is selected, and NEW "is set to
+;;;; '1' whenever a new sample is generated" and is "cleared on reads"
+;;;; ([T210TRM] 6.1.12). The maintainer chose (B): the TRM decides these.
+;;;; The lock time is in no source: the TRM gives the registers only (its
+;;;; chapter 6 says that it is not a programming guide) and not the
+;;;; integrator's time. The model's choice, *(unverified)*: the loop locks
+;;;; in one sample: the first sample that starts after the loop is closed
+;;;; or FREQ_REQ changes gives the new rate, an earlier one the rate
+;;;; before. The rate before the closed loop, in the open loop or with
+;;;; FREQ_VALID clear, is 0: the open loop's rate comes from the output's
+;;;; force value and the DVCO's tuning, which are not described. The time
+;;;; is the machine's, in microseconds (the NOW argument).
 
-;;;; The output (an index in the LUT at 200h, the PMIC's voltage codes) is
-;;;; sent at once while I2C_ENABLE is set and the loop runs: I2C_STS
-;;;; says no request pending and, as the last output, OUTPUT_FORCE's
-;;;; value when it is enabled, else MIN (the integrator, which moves the
-;;;; output between MIN and MAX, is not described: the loop sits at its
-;;;; floor, *(unverified)*). The width of I2C_LAST (6 bits, OUT_MASK) is
-;;;; *(unverified)*. No byte reaches the PMIC on the I2C bus: the voltage
-;;;; is not modelled. The other registers hold what is written.
+;;;; The output (an index in the LUT at 200h, the PMIC's voltage codes,
+;;;; [T210TRM] 6.1.19) is sent at once while I2C_ENABLE is set and the loop
+;;;; runs: I2C_STS says no request pending and, as the last output,
+;;;; OUTPUT_FORCE's value when it is enabled, else MIN (the integrator,
+;;;; which moves the output between MIN and MAX, is not described: the
+;;;; loop sits at its floor, *(unverified)*). No byte reaches the PMIC on
+;;;; the I2C bus: the voltage is not modelled. The other registers hold
+;;;; what is written.
 
 (in-package :dev.tegra)
 
