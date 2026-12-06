@@ -2406,6 +2406,22 @@ uint8_t CTIL_N(host_wmem_cas128)(uint64_t ea, uint64_t oldlo, uint64_t oldhi, ui
 	return r;
 }
 
+/* N bytes at EA, a range that runs past the top: a byte at a time, as the reference does (past a window's
+ * top the first byte stops the program; the whole 32-bit space wraps to offset 0) */
+void CTIL_N(host_mem_get_wrapped)(uint8_t *dst, uint32_t ea, uint32_t n)
+{
+	uint32_t k;
+	for (k = 0; k < n; k++)
+		dst[k] = CTIL_N(host_mem_read8)((uint32_t)(ea + k));
+}
+
+void CTIL_N(host_mem_put_wrapped)(const uint8_t *src, uint32_t ea, uint32_t n)
+{
+	uint32_t k;
+	for (k = 0; k < n; k++)
+		CTIL_N(host_mem_write8)((uint32_t)(ea + k), src[k]);
+}
+
 uint64_t CTIL_N(host_mem_hash)(uint32_t ea, uint32_t bytes)
 {
 	/* eight bytes a step (the first byte lowest), then the bytes past the last group (FNV-1a), as

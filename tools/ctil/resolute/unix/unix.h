@@ -279,26 +279,28 @@ static inline void CTIL_N(host_mem_put)(const uint8_t *src, uint32_t ea, uint32_
  * as the reference does; past a window's top a byte stops the program) */
 #define CTIL_MEM_FITS(ea, n) ((ea) <= CTIL_MEM_TOP - ((n) - 1))
 
+/* a range that runs past the top (unix.c): out of line, so that a range known at compile time is not
+ * folded with the copy that fits. FreeBSD clang 19.1.7 at -O2 read a byte loop over (uint32_t)(ea + k)
+ * inlined with EA = FFFFFFF8 as one 16-byte load at EA, past the memory (lower_memcopy) */
+void CTIL_N(host_mem_get_wrapped)(uint8_t *dst, uint32_t ea, uint32_t n);
+void CTIL_N(host_mem_put_wrapped)(const uint8_t *src, uint32_t ea, uint32_t n);
+
 static inline void CTIL_N(host_mem_get)(uint8_t *dst, uint32_t ea, uint32_t n)
 {
-	uint32_t k;
 	if (CTIL_MEM_RANGE_FITS(ea, n)) {
 		memcpy(dst, CTIL_N(mem) + ea, n);
 		return;
 	}
-	for (k = 0; k < n; k++)
-		dst[k] = CTIL_N(host_mem_read8)((uint32_t)(ea + k));
+	CTIL_N(host_mem_get_wrapped)(dst, ea, n);
 }
 
 static inline void CTIL_N(host_mem_put)(const uint8_t *src, uint32_t ea, uint32_t n)
 {
-	uint32_t k;
 	if (CTIL_MEM_RANGE_FITS(ea, n)) {
 		memcpy(CTIL_N(mem) + ea, src, n);
 		return;
 	}
-	for (k = 0; k < n; k++)
-		CTIL_N(host_mem_write8)((uint32_t)(ea + k), src[k]);
+	CTIL_N(host_mem_put_wrapped)(src, ea, n);
 }
 
 static inline uint16_t CTIL_N(host_mem_read16)(uint32_t ea)
