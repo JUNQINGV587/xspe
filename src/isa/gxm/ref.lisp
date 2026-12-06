@@ -20,10 +20,12 @@
 ;;;;              descriptors (ScarletNX fragment_inputs: F32 ones), the fragment GXP run; its colour
 ;;;;              in PA (O with the native colour flag) at the output register, F32
 ;;;;   surface    the colour written in the surface's format, each field from its F32 channel
-;;;;              (TEXFMT-F32-UNORM), through the colour mask
+;;;;              (TEXFMT-F32-UNORM), blended over the stored pixel when the blend is on (blend.lisp:
+;;;;              the abstract state's functions and factors, F32 steps *(unverified)*), through the
+;;;;              colour mask
 ;;;;
 ;;;; What it does not do is named, counted and said once (REF-REFUSE): another topology, a format
-;;;; of attribute or input other than F32, a surface not linear or not of unorm fields, blending,
+;;;; of attribute or input other than F32, a surface not linear or not of unorm fields,
 ;;;; a depth or stencil surface, more than +REF-MAX-VERTICES+ indices, a program's exception.
 
 (in-package :isa.gxm)
@@ -34,7 +36,7 @@
       (+ref-attribute+ "a vertex attribute of a format other than F32 or UNTYPED")
       (+ref-vertices+ "more indices in one draw than the reference keeps (64)")
       (+ref-surface+ "a colour surface that is not linear, or whose fields are not all unorm in one word")
-      (+ref-blend+ "blending (the reference writes the colour as it is)")
+      (+ref-blend+ "blending (no longer refused: blend.lisp; the reason kept for the counts' order)")
       (+ref-depth+ "a depth or stencil surface (the reference has no depth test)")
       (+ref-input+ "a fragment input that is not an F32 varying, or a texture read")
       (+ref-program+ "a program stopped with an exception (illegal or unsupported) or no GXP header"))))
@@ -111,6 +113,37 @@
                    codes)
          (otherwise 0)))))
 (define-ref-pack)
+
+(defmacro define-ref-unpack ()
+  "REF-UNPACK: channel CH (0 R, 1 G, 2 B, 3 A) of a pixel of a REF-PACK format as F32 (the surface's read,
+   blend.lisp); a channel the format has not: 0, and 1.0 for alpha *(unverified)*"
+  (let ((codes (loop for f in *texfmts*
+                     when (and (<= #x15400 (tf-code f) #x154FF) (ref-pack-fields (tf-code f))) collect (tf-code f))))
+    `(defun ref-unpack (code p ch)
+       (declare (type u32 code p ch))
+       (case code
+         ,@(mapcar (lambda (c)
+                     `(,c (case ch
+                            ,@(loop for name in '("R" "G" "B" "A") for k from 0
+                                    collect `(,k ,(let ((fl (find name (ref-pack-fields c) :key #'first :test #'string=)))
+                                                    (if fl
+                                                        (sgx-unorm-f32-form `(ldb (byte ,(third fl) ,(second fl)) p) (third fl))
+                                                        (if (= k 3) #x3F800000 0)))))
+                            (otherwise 0))))
+                   codes)
+         (otherwise 0)))))
+(define-ref-unpack)
+
+;; the blend of a colour channel and of alpha (blend.lisp, the one description the planners match)
+(defmacro define-ref-blend ()
+  `(progn
+     (defun ref-blend-color (op sf df s d sa da)
+       (declare (type u32 op sf df s d sa da))
+       ,(sgx-blend-form 'op 'sf 'df 's 'd 'sa 'da))
+     (defun ref-blend-alpha (op sf df s d)
+       (declare (type u32 op sf df s d))
+       ,(sgx-blend-form 'op 'sf 'df 's 'd 's 'd t))))
+(define-ref-blend)
 
 ;;; ---- the vertices ------------------------------------------------------------------------------
 
@@ -271,21 +304,31 @@
       (let* ((native (logbitp 6 (isa.usse:gxp-flags p)))
              (o (if (and (not native) (= (isa.usse:gxp-out-type p) 1)) (isa.usse:gxp-out-reg p) 0))
              (bank (if native (isa.usse:usse-out cpu) (isa.usse:usse-pa cpu)))
-             (v (ref-pack code (aref bank o) (aref bank (+ o 1)) (aref bank (+ o 2)) (aref bank (+ o 3))))
+             (at (wrap 32 (+ (sgx-color-data g) (* bytes (+ x (* y (sgx-color-stride g)))))))
+             (sr (aref bank o)) (sg (aref bank (+ o 1))) (sb (aref bank (+ o 2))) (sa (aref bank (+ o 3)))
+             (old (if (= bytes 2) (isa.usse:sgx-dev-read16 at) (isa.usse:sgx-dev-read32 at)))
+             (gfx (sgx-gfx g))
+             (v (if (= (gs blend 0 enable) 1)
+                    ;; blended over the stored pixel (blend.lisp)
+                    (let ((op (gs blend 0 color-op)) (sf (gs blend 0 src-color)) (df (gs blend 0 dst-color))
+                          (da (ref-unpack code old 3)))
+                      (declare (type u32 op sf df da))
+                      (ref-pack code (ref-blend-color op sf df sr (ref-unpack code old 0) sa da)
+                                (ref-blend-color op sf df sg (ref-unpack code old 1) sa da)
+                                (ref-blend-color op sf df sb (ref-unpack code old 2) sa da)
+                                (ref-blend-alpha (gs blend 0 alpha-op) (gs blend 0 src-alpha) (gs blend 0 dst-alpha) sa da)))
+                    (ref-pack code sr sg sb sa)))
              (m (ldb (byte 4 0) (sgx-blend-info g)))
              ;; the colour mask (A R G B in bits 0..3) over the fields: a field kept where its channel's bit is 0
              (keep (logior (if (logbitp 1 m) 0 (ref-pack code #x3F800000 0 0 0))
                            (if (logbitp 2 m) 0 (ref-pack code 0 #x3F800000 0 0))
                            (if (logbitp 3 m) 0 (ref-pack code 0 0 #x3F800000 0))
                            (if (logbitp 0 m) 0 (ref-pack code 0 0 0 #x3F800000))))
-             (keep (ldb (byte 32 0) keep))
-             (at (wrap 32 (+ (sgx-color-data g) (* bytes (+ x (* y (sgx-color-stride g))))))))
-        (declare (type u64 v keep) (type u32 m at))
+             (keep (ldb (byte 32 0) keep)))
+        (declare (type u64 v keep) (type u32 m at sr sg sb sa old))
         (if (= bytes 2)
-            (isa.usse:sgx-dev-write16 at (ldb (byte 16 0) (logior (logand v (lognot keep))
-                                                                    (logand keep (isa.usse:sgx-dev-read16 at)))))
-            (isa.usse:sgx-dev-write32 at (ldb (byte 32 0) (logior (logand v (lognot keep))
-                                                                    (logand keep (isa.usse:sgx-dev-read32 at))))))
+            (isa.usse:sgx-dev-write16 at (ldb (byte 16 0) (logior (logand v (lognot keep)) (logand keep old))))
+            (isa.usse:sgx-dev-write32 at (ldb (byte 32 0) (logior (logand v (lognot keep)) (logand keep old)))))
         (setq *ref-pixels* (+ *ref-pixels* 1))))
     1))
 
@@ -350,7 +393,6 @@
           ((/= (ldb (byte 3 26) (sgx-primitive g)) 0) (ref-refuse +ref-topology+))
           ((> n +ref-max-vertices+) (ref-refuse +ref-vertices+))
           ((or (/= (sgx-color-type g) 0) (= bytes 0) (> bytes 4) (= bytes 3)) (ref-refuse +ref-surface+))
-          ((= (sgx-blend-on g) 1) (ref-refuse +ref-blend+))
           ((/= (sgx-depth-format g) 0) (ref-refuse +ref-depth+))
           ((= (ref-vertices g n) 0) nil)
           (t

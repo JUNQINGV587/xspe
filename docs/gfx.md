@@ -121,8 +121,12 @@ COLCLAMP off). The PS1's semi-transparency modes are four of its cases
 A guest's description declares the equations it can state
 (`gfx-declare-combines`; the PS1's four in `src/isa/psxgpu/gp0.lisp`). A GPU
 host that plans each one when the presenter is built reads them
-(`*gfx-combines*`): the PICA's blend unit, matched and proved by
-`pica-blend-match` (`src/isel/pica.lisp`).
+(`*gfx-combines*`): the PICA's blend unit (`pica-blend-match`,
+`src/isel/pica.lisp`) and the SGX's (`src/present/sgraster.lisp`), each
+matched by one search (`config-match`, `src/isel/prove.lisp`) against the
+guest's stored channel (`gfx-combine-channel-form`): proved by SAT, or by
+exhaustion where the host's form has float conversions the prover does not
+take and the domain is every input.
 
 `select`: every pixel, or only those whose source alpha's top bit is set
 (the GS's PABE; on the PS1 a textured pixel's texel bit 15, its 1-bit

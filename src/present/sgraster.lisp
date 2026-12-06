@@ -15,7 +15,8 @@
 ;;;;   state     the calls whose meaning gives the wanted gfx places (DEFINE-GXM-CALLS: the planner
 ;;;;             inverts SceGxm's commands, cmd.lisp): the scene on the surface, the programs, the
 ;;;;             vertex layout, the viewport, no cull and no blend once (SP-SETUP); for each primitive
-;;;;             the scissor and the draw, their arguments affine in the run-time values (SP-DRAW)
+;;;;             the scissor and the draw, their arguments affine in the run-time values (SP-DRAW); a
+;;;;             blend configuration searched for each declared combine equation (SP-BLEND-K)
 ;;;;   geometry  the vertices in a vertex buffer of device memory: each moved by half a pixel, so that
 ;;;;             the SGX's centre test is the guest's corner test; a quad two triangles, a rectangle
 ;;;;             two, a line a parallelogram of two (as vdraster.lisp); the colour (c - 4) / 248 a
@@ -36,9 +37,10 @@
   (defparameter *sp-reasons*
     '((+sp-sgx+ :mapped "drawn by the SGX")
       (+sp-empty+ :mapped "nothing in the scissor")
-      (+sp-textured+ :cpu "textured: the texture (CLUT expansion, the texture window) is not described on the SGX path yet")
+      (+sp-textured+ :cpu "textured, 15-bit texels: the SGX texture format that holds them is found (SP-TEXTURE-PLAN); the fragment program's texture read (SMP), the texture window, the modulation and the transparent texel are not described on the SGX path yet")
+      (+sp-clut+ :cpu "textured, 4- or 8-bit CLUT: no SGX texture equals it (its palettes hold U8U8U8U8 entries, src/isa/gxm/format.lisp; the PS1's CLUT is a1b5g5r5 in VRAM, SP-TEXTURE-PLAN)")
       (+sp-mask+ :cpu "the mask test: a draw that reads the surface's mask bit (no stencil of it on the SGX path)")
-      (+sp-blend+ :cpu "semi-transparency: the guest's combine equation is not planned onto SceGxm's blending yet")
+      (+sp-blend+ :cpu "semi-transparency: no SceGxm blend equals the guest's combine equation with this mask bit (the build's search: *SP-BLEND-PLANS*)")
       (+sp-rules+ :cpu "rasterization rules other than psx-spans")
       (+sp-target+ :cpu "a target other than the a1b5g5r5 memory at 0, pitch 2048")
       (+sp-size+ :cpu "a primitive 1024 pixels wide or 512 high, or more")
@@ -155,6 +157,140 @@
       ((vertex-binding 0 stride) 32) ((vertex-buffer 0 address) ,+sp-vb+)
       ((blend 0 enable) 0) ((blend 0 write-mask) 15))))
 
+;;; ---- the blend, searched when the presenter is built ------------------------------------------------
+;;; The guest's semi-transparency is a declared combine equation (*GFX-COMBINES*: the PS1's four modes,
+;;; GFX-COMBINE-CHANNEL-FORM). The SGX's blend is blend.lisp's (the reference draws the same
+;;; description). For each equation with a fixed factor and each mask bit forced (0, 1), CONFIG-MATCH
+;;; (src/isel/prove.lisp, the PICA's mechanism) searches a configuration whose stored channel is the
+;;; guest's on every source channel S8, stored channel D5 and stored mask bit DM (2^14 inputs: the proof by
+;;; exhaustion; the prover takes no float conversion):
+;;;
+;;;   colour   the function and the two factors (SceGxm's), the source's offset O (the vertex colour is
+;;;            (S8 >> 3 - O) / 31: O in eighths, 0 to 15/8) and the vertex alpha A (k / 16, 0 to 1)
+;;;   alpha    the alpha function and factors, the source alpha A: the stored mask bit the forced one
+;;;
+;;; A has a candidate only where an alpha configuration gives the mask bit with it. An equation with no
+;;; configuration stays the CPU side, by name (+SP-BLEND+; the build's plans: *SP-BLEND-PLANS*). The
+;;; source offset is exact for a flat primitive; a Gouraud one is the SGX's interpolation of the
+;;; vertices' (+SP-A-SHADE+).
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *sp-blend-fields* '((isel::s8 . 8) (isel::d5 . 5) (isel::dm . 1)))
+
+  (defun sp-blend-domain ()
+    (let ((out nil))
+      (dotimes (dm 2 (nreverse out))
+        (dotimes (d5 32)
+          (dotimes (s8 256)
+            (push (list s8 d5 dm) out))))))
+
+  (defun sp-blend-source-form (o)
+    "the vertex colour channel of a blended primitive, F32 bits: (S8 >> 3 - O) / 31"
+    `(f32-bits (/ (- (float (ash isel::s8 -3) 1.0) ,o) 31.0)))
+
+  (defun sp-blend-alphas () (loop for k from 0 to 16 collect (f32-bits (/ (float k 1.0) 16.0))))
+  (defun sp-blend-offsets () (loop for k from 0 below 16 collect (/ (float k 1.0) 8.0)))
+
+  (defun sp-blend-alpha-config (a force)
+    "the alpha function and factors (canonical codes) whose stored mask bit is FORCE with the source alpha
+     A, on either stored bit -> (op sf df), or nil"
+    (let ((r (isel:config-match
+              force (lambda (op sf df) (isa.gxm::sgx-blend-channel-form op sf df a 'isel::dm 1 a 'isel::dm 1 t))
+              '(op sf df)
+              (lambda (ok try)
+                (declare (ignore ok))
+                (dolist (op isa.gxm::*sgx-blend-ops*)
+                  (dolist (sf isa.gxm::*sgx-blend-factors*)
+                    (dolist (df isa.gxm::*sgx-blend-factors*)
+                      (funcall try (list op sf df))))))
+              :fields '((isel::dm . 1)) :domain '((0) (1)) :exhaustive t :prove nil)))
+      (and (eq (first r) :exact) (second r))))
+
+  (defun sp-blend-match (guest force)
+    "the configuration (op sf df a o (aop asf adf)) whose stored channel is GUEST's (an expression of S8 D5)
+     and stored mask bit FORCE, or nil"
+    (let* ((alphas (remove nil (mapcar (lambda (a) (let ((c (sp-blend-alpha-config a force))) (and c (cons a c))))
+                                       (sp-blend-alphas))))
+           (reads-a (list (gfx-code blend-factor src-alpha) (gfx-code blend-factor one-minus-src-alpha)
+                          (gfx-code blend-factor src-alpha-saturate)))
+           (r (and alphas
+                   (isel:config-match
+                    guest (lambda (op sf df a o)
+                            (isa.gxm::sgx-blend-channel-form op sf df (sp-blend-source-form o) 'isel::d5 5 a 'isel::dm 1))
+                    '(op sf df a o)
+                    (lambda (ok try)
+                      (declare (ignore ok))
+                      (dolist (op isa.gxm::*sgx-blend-ops*)
+                        (dolist (sf isa.gxm::*sgx-blend-factors*)
+                          (dolist (df isa.gxm::*sgx-blend-factors*)
+                            (dolist (a (if (or (member sf reads-a) (member df reads-a))
+                                           (mapcar #'car alphas)
+                                           (list (car (first alphas)))))
+                              (dolist (o (sp-blend-offsets))
+                                (funcall try (list op sf df a o))))))))
+                    :fields *sp-blend-fields* :domain (sp-blend-domain) :exhaustive t :prove nil))))
+      (and r (eq (first r) :exact)
+           (append (second r) (list (cdr (assoc (fourth (second r)) alphas)))))))
+
+  (defvar *sp-blend-plans* nil)
+  (defun sp-blend-plans ()
+    "((equation force config) ...): each declared combine equation with a fixed factor, each forced mask bit,
+     the configuration found (nil: none)"
+    (or *sp-blend-plans*
+        (setq *sp-blend-plans*
+              (loop for e in *gfx-combines*
+                    when (= (third e) (gfx-code combine-alpha fixed))
+                      append (loop for force in '(0 1)
+                                   collect (list e force
+                                                 (destructuring-bind (a b c d fixed) e
+                                                   (declare (ignore c))
+                                                   (sp-blend-match (gfx-combine-channel-form a b d fixed 'isel::s8 'isel::d5)
+                                                                   force))))))))
+
+  (defun sp-blend-configs ()
+    "the distinct configurations found, in order: slot 1 up"
+    (remove-duplicates (remove nil (mapcar #'third (sp-blend-plans))) :test #'equal :from-end t))
+
+  (defun sp-blend-wants (config)
+    "the gfx places of a configuration (nil: the blend off)"
+    (if config
+        (destructuring-bind (op sf df a o (aop asf adf)) config
+          (declare (ignore a o))
+          ;; the function, then the destination factor: SceGxm's function "none" gives source one, destination zero
+          `(((blend 0 enable) 1) ((blend 0 color-op) ,op) ((blend 0 dst-color) ,df) ((blend 0 src-color) ,sf)
+            ((blend 0 alpha-op) ,aop) ((blend 0 dst-alpha) ,adf) ((blend 0 src-alpha) ,asf)
+            ((blend 0 write-mask) 15)))
+        '(((blend 0 enable) 0) ((blend 0 write-mask) 15)))))
+
+;;; ---- the textures, matched when the presenter is built ----------------------------------------------
+;;; A PS1 texture is 15-bit texels (a1b5g5r5) or 4- or 8-bit indices into a CLUT of a1b5g5r5 entries, all
+;;; in VRAM, the surface (src/isa/psxgpu/gp0.lisp). TEXFMT-SELECT finds the SGX texture format (format.lisp,
+;;; codes #x15000 up) that holds the texels as they are; a palette format reads its entries as U8U8U8U8
+;;; (#x1500C), so the CLUT's entries must be that format as they are (SP-TEXTURE-PLAN).
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun sp-texture-select (guest hosts)
+    "the plan of GUEST's texels in one of HOSTS (format codes) as they are: (host transform), or nil"
+    (let ((p (texfmt-select (find guest *texfmts* :key #'tf-code)
+                            (remove-if-not (lambda (f) (member (tf-code f) hosts)) *texfmts*) :swizzle nil)))
+      (and p (or (eq (getf p :transform) :copy) (and (consp (getf p :transform)) (eq (first (getf p :transform)) :swap)))
+           (list (tf-code (getf p :host)) (getf p :transform)))))
+
+  (defun sp-texture-plan ()
+    "the PS1's 15-bit texels and CLUT entries in the SGX's texture formats as they are (nil: no format)"
+    (list (cons 'a1b5g5r5 (sp-texture-select (texfmt-code a1b5g5r5)
+                                             (loop for f in *texfmts* when (<= #x15000 (tf-code f) #x1503F)
+                                                   collect (tf-code f))))
+          (cons 'clut (sp-texture-select (texfmt-code a1b5g5r5) (list #x1500C))))))
+
+;; the reasons +SP-TEXTURED+ and +SP-CLUT+ say what the plan is: checked when the presenter is built
+(defmacro check-sp-texture-plan ()
+  (let ((p (sp-texture-plan)))
+    (unless (cdr (assoc 'a1b5g5r5 p)) (error "present (SGX): no SGX texture format holds a1b5g5r5: ~S" p))
+    (when (cdr (assoc 'clut p)) (error "present (SGX): an SGX palette holds the PS1's CLUT: ~S (+SP-CLUT+ is wrong)" p))
+    nil))
+(check-sp-texture-plan)
+
 ;; the program's fact the shader patcher reads from a GXP's parameters: attribute 1 (the colour) is read
 ;; from PA4 (sp-vertex-gxp); attribute 0 from PA0
 (defmacro define-sp-calls ()
@@ -166,8 +302,47 @@
           (sw (scissor 0 width) 128 129 500) (sh (scissor 0 height) 128 129 200)
           (n (draw count) 3 4 12 :op))
          draw (((primitive topology) ,(gfx-code topology triangle-list)) ((index type) ,(gfx-code index-type uint16))
-               ((index address) ,+sp-ib+))))))
+               ((index address) ,+sp-ib+)))
+       ;; each blend configuration found (SP-BLEND-K), and the blend off again (SP-BLEND-0)
+       ,@(loop for c in (sp-blend-configs) for k from 1
+               collect `(define-gxm-calls ,(intern (format nil "SP-BLEND-~D" k) :present) (sp-setup) ,prep
+                          ,(sp-blend-wants c) ()))
+       ,@(when (sp-blend-configs)
+           `((define-gxm-calls sp-blend-0 (sp-setup sp-blend-1) ,prep ,(sp-blend-wants nil) ())))
+       (defun sp-blend-set (slot)
+         "the calls of blend slot SLOT (0 the blend off)"
+         (declare (type u32 slot))
+         (case slot
+           ,@(loop for k from 0 to (if (sp-blend-configs) (length (sp-blend-configs)) -1)
+                   collect `(,k (,(intern (format nil "SP-BLEND-~D" k) :present))))
+           (otherwise nil))
+         nil))))
 (define-sp-calls)
+
+(defmacro define-sp-blend-slot ()
+  "(SP-BLEND-SLOT g) -> the slot of G's combine equation and forced mask bit: 1 up a configuration found,
+   254 none equals it, 255 an equation not declared; (SP-BLEND-ALPHA slot), (SP-BLEND-OFFSET slot): its
+   vertex alpha (F32 bits) and source offset"
+  (let ((configs (sp-blend-configs)))
+    `(progn
+       (defun sp-blend-slot (g)
+         (declare (type gfx g))
+         (let ((a (gfx-ref g combine a)) (b (gfx-ref g combine b)) (c (gfx-ref g combine c))
+               (d (gfx-ref g combine d)) (fixed (gfx-ref g combine fixed)) (force (gfx-ref g mask-bit force)))
+           (declare (type u32 a b c d fixed force))
+           (cond
+             ,@(loop for (e pforce config) in (sp-blend-plans)
+                     collect (destructuring-bind (pa pb pc pd pfixed) e
+                               `((and (= a ,pa) (= b ,pb) (= c ,pc) (= d ,pd) (= fixed ,pfixed) (= force ,pforce))
+                                 ,(if config (+ 1 (position config configs :test #'equal)) 254))))
+             (t 255))))
+       (defun sp-blend-alpha (slot)
+         (declare (type u32 slot))
+         (case slot ,@(loop for c in configs for k from 1 collect `(,k ,(fourth c))) (otherwise 0)))
+       (defun sp-blend-offset (slot)
+         (declare (type u32 slot))
+         (case slot ,@(loop for c in configs for k from 1 collect `(,k ,(fifth c))) (otherwise 0.0))))))
+(define-sp-blend-slot)
 
 ;; the GXPs' words, uploaded when the memory is opened
 (defmacro define-sp-programs ()
@@ -283,8 +458,17 @@
   "an 8-bit channel C as the F32 whose rounding to 5 bits is C's truncation: (C - 3.999) / 248"
   `(f32-bits (max 0.0 (/ (- (float ,c 1.0) 3.999) 248.0))))
 
+(declaim (type u32 *sp-slot* *sp-set-slot*))
+(defparameter *sp-slot* 0)          ; the draw's blend slot (0 none)
+(defparameter *sp-set-slot* 0)      ; the slot whose calls were made last
+
+(defmacro sp-blend-channel (c)
+  "a blended primitive's 8-bit channel C: (C >> 3 - O) / 31, O the slot's source offset"
+  `(f32-bits (/ (- (float (ash ,c -3) 1.0) (sp-blend-offset *sp-slot*)) 31.0)))
+
 (defun sp-vertex (k x y c alpha)
-  "vertex K of the buffer: the pixel X Y moved by half a pixel, the colour #xBBGGRR, ALPHA 0 or 1"
+  "vertex K of the buffer: the pixel X Y moved by half a pixel, the colour #xBBGGRR, ALPHA 0 or 1 (with a
+   blend slot: the slot's alpha and source offset)"
   (declare (type u32 k c alpha) (type s32 x y))
   (let ((at (+ +sp-vb+ (* 32 k))))
     (declare (type u32 at))
@@ -292,10 +476,17 @@
     (isa.usse:sgx-dev-write32 (+ at 4) (f32-bits (+ (float y 1.0) 0.5)))
     (isa.usse:sgx-dev-write32 (+ at 8) 0)
     (isa.usse:sgx-dev-write32 (+ at 12) #x3F800000)
-    (isa.usse:sgx-dev-write32 (+ at 16) (sp-channel (ldb (byte 8 0) c)))
-    (isa.usse:sgx-dev-write32 (+ at 20) (sp-channel (ldb (byte 8 8) c)))
-    (isa.usse:sgx-dev-write32 (+ at 24) (sp-channel (ldb (byte 8 16) c)))
-    (isa.usse:sgx-dev-write32 (+ at 28) (if (= alpha 1) #x3F800000 0)))
+    (if (= *sp-slot* 0)
+        (progn
+          (isa.usse:sgx-dev-write32 (+ at 16) (sp-channel (ldb (byte 8 0) c)))
+          (isa.usse:sgx-dev-write32 (+ at 20) (sp-channel (ldb (byte 8 8) c)))
+          (isa.usse:sgx-dev-write32 (+ at 24) (sp-channel (ldb (byte 8 16) c)))
+          (isa.usse:sgx-dev-write32 (+ at 28) (if (= alpha 1) #x3F800000 0)))
+        (progn
+          (isa.usse:sgx-dev-write32 (+ at 16) (sp-blend-channel (ldb (byte 8 0) c)))
+          (isa.usse:sgx-dev-write32 (+ at 20) (sp-blend-channel (ldb (byte 8 8) c)))
+          (isa.usse:sgx-dev-write32 (+ at 24) (sp-blend-channel (ldb (byte 8 16) c)))
+          (isa.usse:sgx-dev-write32 (+ at 28) (sp-blend-alpha *sp-slot*)))))
   nil)
 
 (defmacro sp-colour (g i)
@@ -383,12 +574,19 @@
           ((or (/= (gfx-ref g color-target 0 format) (texfmt-code a1b5g5r5))
                (/= (gfx-ref g attachment 0 address) 0) (/= (gfx-ref g attachment 0 pitch) 2048))
            (return-from present-raster-draw (sp-cpu +sp-target+)))
+          ((and (= (gfx-ref g texture 0 enable) 1) (/= (gfx-ref g texture 0 format) (texfmt-code a1b5g5r5)))
+           (return-from present-raster-draw (sp-cpu +sp-clut+)))
           ((= (gfx-ref g texture 0 enable) 1)
            (return-from present-raster-draw (sp-cpu +sp-textured+)))
           ((= (gfx-ref g mask-bit test) 1)
            (return-from present-raster-draw (sp-cpu +sp-mask+)))
-          ((= (gfx-ref g combine enable) 1)
+          ((and (= (gfx-ref g combine enable) 1) (>= (sp-blend-slot g) 254))
            (return-from present-raster-draw (sp-cpu +sp-blend+))))
+    ;; the blend slot's calls when it changes
+    (setq *sp-slot* (if (= (gfx-ref g combine enable) 1) (sp-blend-slot g) 0))
+    (unless (= *sp-slot* *sp-set-slot*)
+      (sp-blend-set *sp-slot*)
+      (setq *sp-set-slot* *sp-slot*))
     ;; the SGX: the vertices, the scissor and the draw (SP-DRAW's calls)
     (let ((count (sp-geometry g kind (gfx-ref g mask-bit force))))
       (declare (type u32 count))

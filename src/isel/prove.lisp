@@ -1567,3 +1567,63 @@
       `(let ((,t0 (get-internal-real-time)))
          (values (progn ,@body)
                  (round (* (- (get-internal-real-time) ,t0) 1000000) internal-time-units-per-second))))))
+
+;;; ---- a configuration searched and proved ---------------------------------------------------------
+;;;
+;;; A fixed-function unit of a host (a blend unit: its equation, factors, constants) is a family of
+;;; expressions, one for each configuration. CONFIG-MATCH finds the configuration whose expression is the
+;;; guest's, over the finite domain of the guest's inputs (fields of a few bits each):
+;;;
+;;;   1. samples: 16 points of the domain (its corners, then a 32-bit LCG's picks), then every point
+;;;   2. proof: PROVE-SAME of the guest's expression and the configuration's (by SAT). Where the prover
+;;;      cannot take a form (a float's conversion) and the domain is every value of the inputs
+;;;      (EXHAUSTIVE), step 1 has compared the two on every input: that is the proof (by exhaustion)
+;;;
+;;; The host's code gives the configurations in its order of preference, and may prune them with the
+;;; check it is given (OK: a configuration's values against the guest's on some points). Used by the
+;;; PICA's blend (pica.lisp) and the SGX's (src/isa/gxm/blend.lisp); nothing here knows a unit.
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (export '(config-match config-samples))
+
+  (defun config-samples (domain)
+    "16 points of DOMAIN: its corners, then a 32-bit LCG's picks"
+    (let ((n (length domain)) (x 12345) (out nil))
+      (push (first domain) out)
+      (push (car (last domain)) out)
+      (dotimes (i 14 (nreverse out))
+        (setq x (logand (+ (* x 1103515245) 12345) #xFFFFFFFF))
+        (push (nth (mod (ash x -8) n) domain) out))))
+
+  (defun config-match (guest host vars configs &key fields domain assume exhaustive (prove t))
+    "the first configuration CONFIGS gives whose expression equals GUEST: GUEST an expression of FIELDS
+     ((name . width) ...), HOST a function of a configuration (one value, or symbol, for each of VARS) ->
+     its expression of the same fields, DOMAIN the points (lists of FIELDS' values) the two must agree on,
+     ASSUME what holds there (a test, or nil), EXHAUSTIVE: DOMAIN is every value of the fields. CONFIGS is
+     a function of OK (points configuration -> does the configuration give the guest's values on the
+     points) and TRY: it calls TRY on each configuration (a list of VARS' values) in order. -> (:exact
+     configuration :by :sat or :exhaustion :tried n) or (:none :tried n): TRIED the configurations given
+     to the proof. PROVE nil: no SAT (forms the prover does not take), EXHAUSTIVE's comparison the proof"
+    (let* ((names (mapcar #'car fields))
+           (samples (config-samples domain))
+           (gfn (eval `(function (lambda ,names (declare (ignorable ,@names)) ,guest))))
+           (hfn (eval `(function (lambda (,@names ,@vars) (declare (ignorable ,@names ,@vars))
+                                   ,(apply host vars)))))
+           (want (make-hash-table :test #'equal))
+           (tried 0))
+      (dolist (p domain) (setf (gethash p want) (apply gfn p)))
+      (labels ((ok (points config)
+                 (dolist (p points t)
+                   (unless (eql (apply hfn (append p config)) (gethash p want))
+                     (return nil))))
+               (try (config)
+                 (when (and (ok samples config) (ok domain config))
+                   (incf tried)
+                   (let ((r (if prove (prove-same guest (apply host config) :fields fields :assume assume) '(:unsupported))))
+                     (cond ((eq (car r) :proved)
+                            (throw 'config-match (list :exact config :by :sat :tried tried)))
+                           ((and exhaustive (member (car r) '(:unsupported :unknown)))
+                            (throw 'config-match (list :exact config :by :exhaustion :tried tried))))))))
+        (catch 'config-match
+          (funcall configs #'ok #'try)
+          (list :none :tried tried))))))

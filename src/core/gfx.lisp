@@ -282,7 +282,16 @@
   (defvar *gfx-combines* nil)
   (defun gfx-declare-combine (a b c d fixed)
     (unless (member (list a b c d fixed) *gfx-combines* :test #'equal)
-      (setq *gfx-combines* (append *gfx-combines* (list (list a b c d fixed)))))))
+      (setq *gfx-combines* (append *gfx-combines* (list (list a b c d fixed))))))
+  (defun gfx-combine-channel-form (a b d fixed s8 d5)
+    "the stored 5-bit channel under the combine equation ((A - B) * FIXED >> 7) + D (codes), clamped to
+     0..31 (docs/gfx.md, 'Combining'): an expression of S8, the source's 8-bit channel (the guest keeps its
+     top 5 bits), and D5, the stored channel (symbols). What a GPU host's fixed-function unit must equal
+     (CONFIG-MATCH: the PICA's blend, the SGX's)"
+    (flet ((term (x) (cond ((= x (gfx-code combine-color source)) `(ash ,s8 -3))
+                           ((= x (gfx-code combine-color destination)) d5)
+                           (t 0))))
+      `(min (max (+ (ash (* (- ,(term a) ,(term b)) ,fixed) -7) ,(term d)) 0) 31))))
 (defmacro gfx-declare-combines (&rest equations)
   "EQUATIONS ((a b c d fixed) ...), A B D combine-color names, C a combine-alpha name, FIXED 0-255:
    the combine equations the description can state, for the GPU hosts that plan them at build time"

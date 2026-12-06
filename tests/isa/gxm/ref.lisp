@@ -12,6 +12,8 @@
 ;;;;   the colour #x3264C8 (r 200 g 100 b 50)      (c - 3.999) / 248 a channel: 25 12 6, the
 ;;;;                                               truncation to 5 bits; the alpha 1: bit 15
 ;;;;   a scissor (0,0)-(8,8) on the triangle       64 pixels: the 8 x 8 square lies in x + y < 16
+;;;;   the rectangle drawn again with the blend on (one and one) over the scissored triangle's colour: the
+;;;;   stored colour plus the source's
 ;;;;   a draw of a vertex format the reference does not read: refused by name, nothing drawn
 
 (in-package :isa.gxm)
@@ -54,7 +56,15 @@
           (sw (scissor 0 width) 20 21 40) (sh (scissor 0 height) 10 11 20)
           (n (draw count) 3 4 12 :op))
          draw (((primitive topology) ,(gfx-code topology triangle-list)) ((index type) ,(gfx-code index-type uint16))
-               ((index address) ,+t-ib+))))))
+               ((index address) ,+t-ib+)))
+       ;; the blend on (the sum: colour one and one, the alpha the source's), and off again
+       (define-gxm-calls t-blend (t-setup) ,prep
+         (((blend 0 enable) 1) ((blend 0 dst-color) ,(gfx-code blend-factor one))
+          ((blend 0 src-color) ,(gfx-code blend-factor one)) ((blend 0 color-op) ,(gfx-code blend-op add))
+          ((blend 0 dst-alpha) ,(gfx-code blend-factor zero)) ((blend 0 src-alpha) ,(gfx-code blend-factor one))
+          ((blend 0 alpha-op) ,(gfx-code blend-op add)) ((blend 0 write-mask) 15))
+         ())
+       (define-gxm-calls t-blend-off (t-setup t-blend) ,prep (((blend 0 enable) 0) ((blend 0 write-mask) 15)) ()))))
 (t-calls)
 
 (defun t-put (at words) (loop for w in words for i from 0 do (isa.usse:sgx-dev-write32 (+ at (* 4 i)) w)))
@@ -106,6 +116,13 @@
     (t-draw 0 0 8 8 3)
     (multiple-value-bind (n out) (t-pixels (lambda (x y) (and (< x 8) (< y 8))))
       (check "scissored pixels" n 64) (check "scissored pixels outside" out 0))
+    ;; the rectangle again, blended over itself (blend.lisp): red 25 + 24.5 saturates, green 12 + 12, blue
+    ;; 6 + 5.75
+    (t-vertex 0 3 4) (t-vertex 1 13 4) (t-vertex 2 3 9) (t-vertex 3 13 4) (t-vertex 4 13 9) (t-vertex 5 3 9)
+    (t-blend)
+    (t-draw 0 0 64 32 6)
+    (check "blended colour" (isa.usse:sgx-dev-read16 (+ +t-surface+ (* 2 (+ 3 (* 64 4))))) (logior #x8000 (ash 12 10) (ash 24 5) 31))
+    (t-blend-off)
     ;; a format the reference refuses
     (t-clear)
     (setf (aref (sgx-attr-format *sgx-ref*) 0) 4)

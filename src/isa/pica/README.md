@@ -177,7 +177,7 @@ planned onto the PICA. The parts:
 | Part | File | What it does |
 |---|---|---|
 | tiles | `src/isel/guest-pica.lisp`, `src/isel/pica.lisp` | each lane-map instruction is a tile; its body is the instruction's lane semantics (`pica-lane-map`), never written by hand; `pica-cover` covers an f32 lane expression, `pica-program` assembles the plan |
-| blend | `frag.lisp`, `format.lisp`, `src/isel/pica.lisp` | `pica-blend-match`: a guest's stored channel (its combine equation) against the declared blend (`*pica-blend-expr*`, `*pica-blend-factor-expr*`) between the buffer's read and write (`*pica-c5to8-expr*`, `*pica-c8to5-expr*`): the equation, the factors and the constant searched, the find proved by SAT |
+| blend | `frag.lisp`, `format.lisp`, `src/isel/pica.lisp` | `pica-blend-match`: a guest's stored channel (its combine equation) against the declared blend (`*pica-blend-expr*`, `*pica-blend-factor-expr*`) between the buffer's read and write (`*pica-c5to8-expr*`, `*pica-c8to5-expr*`): the equation, the factors and the constant searched (`config-match`, src/isel/prove.lisp, shared with the SGX), the find proved by SAT |
 | state | `splan.lisp` | `pica-state-plan`: wanted gfx state to register values, by inverting `pica-derive`; refusals by name |
 | costs | `cost.lisp` | `pica200`, `:role :gpu`; every figure an open gap ([PICAGAPS]) |
 | list | `list.lisp` | the command list writer, run back through `cmd.lisp` in `pica_list` |

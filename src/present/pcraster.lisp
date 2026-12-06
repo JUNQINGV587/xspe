@@ -232,10 +232,7 @@
     "the guest's stored channel under the combine equation ((A - B) * FIXED >> 7) + D, clamped to the
      target's 5 bits (docs/gfx.md, 'Combining'): an expression of the source's 8-bit channel S8 (the guest
      keeps its top 5 bits) and the stored channel D5"
-    (flet ((term (x) (cond ((= x (gfx-code combine-color source)) '(ash isel::s8 -3))
-                           ((= x (gfx-code combine-color destination)) 'isel::d5)
-                           (t 0))))
-      `(min (max (+ (ash (* (- ,(term a) ,(term b)) ,fixed) -7) ,(term d)) 0) 31)))
+    (gfx-combine-channel-form a b d fixed 'isel::s8 'isel::d5))
 
   (defvar *pc-blend-plans* nil)
   (defun pc-blend-plans ()

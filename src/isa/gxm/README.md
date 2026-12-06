@@ -21,6 +21,7 @@ presenter (`src/isel/gxmvk*.lisp`). Nothing here depends on the HLE.
 | `plan.lisp` | the planner, loaded where the SGX is the GPU host: the calls that give wanted gfx places, found by running each command and deriving (probes, enumeration, affine solve); refused places named |
 | `host.lisp` | where the SGX is the GPU host: a host function for each command (`host-gxm-<name>`, made from DEFGXM's table), `host-gxm-finish`; the reference bodies run the command on `*sgx-ref*` |
 | `ref.lisp` | the reference SGX: a draw's vertices through the vertex GXP on the USSE interpreter, triangles at pixel centres, the fragment GXP per pixel, the colour in the surface's format; on the device memory (src/isa/usse/dev.lisp) |
+| `blend.lisp` | the SGX's blend of a channel (SceGxmBlendInfo's functions and factors, F32 steps *(unverified)*) as one form: the reference draws it, the presenter's search matches it |
 | `derive.lisp` | a draw's abstract graphics state (docs/gfx.md): targets, programs, topology, viewport, region clip, depth, stencil faces, cull, polygon modes, blend, samples; a texture unit and its sampler |
 
 ## The GPU host (`-DXSPE_GPU=sgx`)
@@ -39,12 +40,22 @@ same interface as the Vulkan one); the machines described for it say so in
   (the maintainer's answer B; src/isa/usse/dev.lisp, the USSE's bus in this
   build). Refused by name, counted, said once: other topologies than a
   triangle list, attributes and fragment inputs other than F32, texture
-  reads, blending, depth and stencil, surfaces not linear or not of unorm
-  fields.
+  reads, depth and stencil, surfaces not linear or not of unorm fields.
+  Blending is blend.lisp's form on the stored pixel.
 * src/present/sgraster.lisp: the PS1's primitives. The surface format is
   found by TEXFMT-SELECT, the programs are covered by the USSE's tiles, the
-  state by the planner. Textures, the mask test and semi-transparency are
-  the CPU side (the caller uploads the reference's pixels), named.
+  state by the planner. Semi-transparency: for each declared combine
+  equation and forced mask bit, a SceGxm blend configuration (functions,
+  factors, the vertex alpha, the source's offset) is searched when the
+  presenter is built (CONFIG-MATCH, the PICA's mechanism; proved by
+  exhaustion on the 2^14 inputs). Found: B+F, B-F, B+F/4, and B/2+F/2 with
+  the mask bit not forced. Refused by name (+SP-BLEND+): B/2+F/2 with the
+  mask bit forced (its colour needs the vertex alpha 0.5, and no alpha
+  configuration stores 1 from 0.5). Textures: the 15-bit texels are
+  U1U5U5U5 with the bytes swapped (TEXFMT-SELECT); the texture read, window
+  and modulation are not described yet (+SP-TEXTURED+). A CLUT has no SGX
+  form: a palette's entries are U8U8U8U8 (+SP-CLUT+). The mask test is the
+  CPU side (the caller uploads the reference's pixels), named.
   *(unverified)*: the SGX's sub-pixel precision (1/16), its fill rule
   (top-left), which winding SceGxm's clockwise is.
 
