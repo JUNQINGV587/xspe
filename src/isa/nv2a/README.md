@@ -69,6 +69,7 @@ hardware it is the top of video memory: *unverified*).
 | `defkel.lisp` | the Kelvin method table: `defmethod-kel`, `define-kel-registers`, `define-kel-unrun`, the enums |
 | `kelvin.lisp` | the Kelvin (NV097) methods as effects on the abstract graphics state |
 | `dispatch.lisp` | `kelvin-method`: a case generated from the table |
+| `vp.lisp` | the vertex program: the MAC and ILU slots as ISAs on the shading machine, the interpreter, an assembler |
 | `pfifo.lisp` | the DMA pusher and puller, RAMHT, SET_OBJECT; `nv2a-assemble` for the tests |
 
 ## What is refused
