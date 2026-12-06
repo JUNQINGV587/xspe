@@ -353,6 +353,9 @@
                r
                (progn
                  (load-arm7)
+                 ;; an ARM9 program with no SDK's module parameters is homebrew's: its ARM7 program (calico's,
+                 ;; libnds') runs; the SDK's ARM7 is the HLE's (arm7/)
+                 (setq *arm7-lle* (if (= *sdk-version* 0) 1 0))
                  (setq *fnt-dirs* (if (>= (hdr32 #x44) 8) (hdr16 (+ (hdr32 #x40) 6)) 0))
                  (let ((n9 (overlay-table (hdr32 #x50) (hdr32 #x54))) (n7 (overlay-table (hdr32 #x58) (hdr32 #x5C))))
                    (declare (type s32 n9 n7))
@@ -373,8 +376,11 @@
   (say 1 "card: ARM9 at " (hex *arm9-addr* 8) " entry " (hex *arm9-entry* 8) ", " (hex *arm9-rom-size* 1)
        " bytes (compressed: " (hex *blz-from* 1) ", in memory " (hex *arm9-size* 1) "), SDK " (hex *sdk-version* 8)
        ", autoload blocks " (udec *autoload-count*))
-  (say 1 "card: ARM7 at " (hex *arm7-addr* 8) " entry " (hex *arm7-entry* 8) ", " (hex *arm7-size* 1)
-       " bytes (loaded; not run, the HLE ARM7 answers in its place)")
+  (if (= *arm7-lle* 1)
+      (say 1 "card: ARM7 at " (hex *arm7-addr* 8) " entry " (hex *arm7-entry* 8) ", " (hex *arm7-size* 1)
+           " bytes (run: the card has no SDK's module parameters, so its own ARM7 program)")
+      (say 1 "card: ARM7 at " (hex *arm7-addr* 8) " entry " (hex *arm7-entry* 8) ", " (hex *arm7-size* 1)
+           " bytes (loaded; not run, the HLE ARM7 answers in its place)"))
   (say 1 "card: secure area " (udec *secure-kind*)
        " (0 zero, 1 decrypted, 2 code, 3 decrypted with its ID, 4 decrypted with the ARM7 BIOS); files " (udec *fat-files*) ", directories " (udec *fnt-dirs*) ", overlays ARM9 " (udec *ovl9-count*)
        " ARM7 " (udec *ovl7-count*) " (compressed " (udec *ovl-compressed*) ")")

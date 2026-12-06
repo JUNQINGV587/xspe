@@ -103,7 +103,10 @@
     (setf (arm-exc c) 0 (arm-irq-line c) 0 (arm-fiq-line c) 0 (arm-halted c) 0)
     (setf (gr 13) #x03002F7C (gr 12) *arm9-entry* (gr 14) *arm9-entry*)
     (cpu-jump *arm9-entry*))
-  ;; the HLE's sides: the BIOS's state, the ARM7's devices and events
+  ;; the ARM7: its own program (arm7cpu.lisp), as the card loader chose, or the HLE's devices and events
+  (setq *others-at* 0)
+  (ipc2-reset)
+  (io7-reset)
   (bios-reset)
-  (arm7-reset)
+  (if (= *arm7-lle* 1) (arm7-boot *arm7-entry*) (arm7-reset))
   nil)

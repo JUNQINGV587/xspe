@@ -51,11 +51,13 @@
 
 ;;; ---- the interrupt's entry and return -------------------------------------------------------------------
 
-(defun bios-handler-slot () (- (dtcm-end) 4))
-(defun bios-irq-r0 () (dtcm-end))
-(defun bios-irq-return-at () +bios-irq-return+)
-(defun bios-swi-return-at () +bios-swi-return+)
-(defun bios-flags-at () (- (dtcm-end) 8))
+;; the running CPU's: the ARM9's, or an ARM7's that runs its program (bios7.lisp: its handler at 0380FFFCh, its
+;; flags at 0380FFF8h, R0 04000000h)
+(defun bios-handler-slot () (if (= *running-cpu* 1) #x0380FFFC (- (dtcm-end) 4)))
+(defun bios-irq-r0 () (if (= *running-cpu* 1) #x04000000 (dtcm-end)))
+(defun bios-irq-return-at () (if (= *running-cpu* 1) +bios7-irq-return+ +bios-irq-return+))
+(defun bios-swi-return-at () (if (= *running-cpu* 1) +bios7-swi-return+ +bios-swi-return+))
+(defun bios-flags-at () (if (= *running-cpu* 1) #x0380FFF8 (- (dtcm-end) 8)))
 
 ;;; ---- the calls that wait ----------------------------------------------------------------------------------
 
@@ -94,14 +96,7 @@
     (#x0B (bios-cpu-set (gr 0) (gr 1) (gr 2) 0) 0)
     (#x0C (bios-cpu-set (gr 0) (gr 1) (gr 2) 1) 0)
     (#x0D (setf (gr 0) (bios-sqrt (gr 0))) 0)
-    (#x0E (unless (= (ash (gr 1) -24) 4)
-            (let ((c (logand (gr 0) #xFFFF)))
-              (declare (type u16 c))
-              (dotimes (i (gr 2))
-                (setq c (logxor c (cr8 (wrap 32 (+ (gr 1) i)))))
-                (dotimes (b 8) (setq c (if (logbitp 0 c) (logxor (ash c -1) #xA001) (ash c -1)))))
-              (setf (gr 0) c)))
-          0)
+    (#x0E (unless (= (ash (gr 1) -24) 4) (setf (gr 0) (bios-crc16 (gr 0) (gr 1) (gr 2)))) 0)
     (#x0F (setf (gr 0) 0) 0)
     (#x10 (bios-bit-unpack (gr 0) (gr 1) (gr 2)) 0)
     (#x11 (bios-lz77 (gr 0) (gr 1) 0) 0)

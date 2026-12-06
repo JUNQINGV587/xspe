@@ -32,14 +32,14 @@
 ;;; src/isa/a32's (mode.lisp: the banks, the SPSRs, the exception entry); these name its calls on *CPU* for the
 ;;; machine and the HLE BIOS
 
-(defun cpu-mode-set (mode) (declare (type u32 mode)) (arm-switch-mode *cpu* mode) nil)
-(defun cpu-cpsr-set (v) (declare (type u32 v)) (arm-write-cpsr *cpu* v) nil)
-(defun cpu-spsr () (arm-spsr-of *cpu*))
+(defun cpu-mode-set (mode) (declare (type u32 mode)) (arm-switch-mode (running-arm) mode) nil)
+(defun cpu-cpsr-set (v) (declare (type u32 v)) (arm-write-cpsr (running-arm) v) nil)
+(defun cpu-spsr () (arm-spsr-of (running-arm)))
 
 (defun cpu-jump (addr)
   "the pc to ADDR, Thumb when its bit 0 is set (BX)"
   (declare (type u32 addr))
-  (let ((c *cpu*))
+  (let ((c (running-arm)))
     (setf (arm-pc c) (logand addr #xFFFFFFFE)
           (arm-cpsr c) (logior (logand (arm-cpsr c) (lognot #x20)) (if (logbitp 0 addr) #x20 0))))
   nil)
@@ -127,13 +127,26 @@
                   (t (say-stop) (setq *board-stop* 3)))))))
   nil)
 
+;; a board of more than one CPU: the others run up to the first's time every +BOARD-SLICE+ cycles (base.lisp),
+;; BOARD-RUN-OTHERS the machine's (the DS's ARM7); the first, halted, waits a slice at most, so that what the
+;; others do in it (an IPC word) can wake it
+(declaim (type u64 *others-at*))
+(defparameter *others-at* 0)
+(defmacro others-due ()
+  (if (= +board-cpus+ 1)
+      nil
+      '(when (>= *cycles* *others-at*) (board-run-others) (setq *others-at* (+ *cycles* +board-slice+)))))
+(defmacro halted-until ()
+  (if (= +board-cpus+ 1) '*next-event* '(min *next-event* *others-at*)))
+
 (defun board-run-frame ()
   "run the machine until its frame is whole (the vertical blank begins), a limit or a stop"
   (setq *frame-done* 0)
   (loop while (and (= *frame-done* 0) (= *board-stop* 0))
-        do (cond ((>= *cycles* *next-event*) (run-events))
+        do (others-due)
+           (cond ((>= *cycles* *next-event*) (run-events))
                  ((= *halted* 1)
-                  (if (/= (logand *ie* *if* +irq-mask+) 0) (setq *halted* 0) (setq *cycles* *next-event*)))
+                  (if (/= (logand *ie* *if* +irq-mask+) 0) (setq *halted* 0) (setq *cycles* (max (+ *cycles* 1) (halted-until)))))
                  ((progn (setf (arm-irq-line *cpu*) (if (irq-pending-p) 1 0))
                          (= (arm-take-interrupt *cpu*) 1))
                   (setq *irq-count* (+ *irq-count* 1)))

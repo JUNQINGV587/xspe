@@ -102,23 +102,6 @@
           (t (let ((g (mem-addr a))) (plain-write width g v)))))
   nil)
 
-(defun arm-bus-read8 (a) (declare (type u32 a)) (bus-read 8 a))
-(defun arm-bus-read16 (a) (declare (type u32 a)) (bus-read 16 (logand a #xFFFFFFFE)))
-(defun arm-bus-read32 (a) (declare (type u32 a)) (bus-read 32 (logand a #xFFFFFFFC)))
-(defun arm-bus-read64 (a)
-  (declare (type u32 a))
-  (let ((w (logand a #xFFFFFFFC)))
-    (logior (bus-read 32 w) (ash (bus-read 32 (wrap 32 (+ w 4))) 32))))
-(defun arm-bus-write8 (a v) (declare (type u32 a) (type u8 v)) (bus-write 8 a v) nil)
-(defun arm-bus-write16 (a v) (declare (type u32 a) (type u16 v)) (bus-write 16 (logand a #xFFFFFFFE) v) nil)
-(defun arm-bus-write32 (a v) (declare (type u32 a) (type u32 v)) (bus-write 32 (logand a #xFFFFFFFC) v) nil)
-(defun arm-bus-write64 (a v)
-  (declare (type u32 a) (type u64 v))
-  (let ((w (logand a #xFFFFFFFC)))
-    (bus-write 32 w (ldb (byte 32 0) v))
-    (bus-write 32 (wrap 32 (+ w 4)) (ldb (byte 32 32) v)))
-  nil)
-
 ;;; ---- the bus without the TCMs: DMA, and what the HLE ARM7 reads and writes ----------------------------
 
 (defun dma-read (width a)
@@ -132,19 +115,4 @@
   (cond ((= (ash a -24) 4) (io-write width a v))
         ((and (= width 8) (>= (ash a -24) 5) (<= (ash a -24) 7)) nil)
         (t (let ((g (mem-addr a))) (plain-write width g v))))
-  nil)
-
-;; the ARM9's own view, for the HLE BIOS (which runs on the ARM9)
-(defun cpu-read (width a)
-  (declare (type u8 width) (type u32 a))
-  (case width
-    (8 (bus-read 8 a))
-    (16 (bus-read 16 (logand a #xFFFFFFFE)))
-    (t (bus-read 32 (logand a #xFFFFFFFC)))))
-(defun cpu-write (width a v)
-  (declare (type u8 width) (type u32 a v))
-  (case width
-    (8 (bus-write 8 a v))
-    (16 (bus-write 16 (logand a #xFFFFFFFE) v))
-    (t (bus-write 32 (logand a #xFFFFFFFC) v)))
   nil)

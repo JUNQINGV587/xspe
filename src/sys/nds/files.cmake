@@ -16,6 +16,10 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/card.lisp
     ${CMAKE_CURRENT_LIST_DIR}/spu.lisp
     ${CMAKE_CURRENT_LIST_DIR}/lcd.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/ipc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/io.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/io7.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/bus7.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/arm7cpu.lisp
     ${CMAKE_CURRENT_LIST_DIR}/cpu.lisp
     ${CMAKE_CURRENT_LIST_DIR}/boot.lisp)

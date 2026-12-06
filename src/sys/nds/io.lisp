@@ -258,8 +258,8 @@
         (t (case off
              (#x130 *keyinput*)
              (#x132 *keycnt*)
-             (#x180 *ipcsync*)
-             (#x184 (ipc-status))
+             (#x180 (if (= *arm7-lle* 1) (ipc2-sync-read 0) *ipcsync*))
+             (#x184 (if (= *arm7-lle* 1) (ipc2-cnt-read 0) (ipc-status)))
              (#x1A0 *auxspicnt*)
              (#x1A2 *auxspidata*)
              (#x1A4 (ldb (byte 16 0) *romctrl*))
@@ -324,10 +324,15 @@
              (#x130 nil)
              (#x132 (setq *keycnt* (logior (logand *keycnt* (lognot mask)) (logand v mask))) (keypad-irq-check))
              (#x180 (say 3 "ipc: IPCSYNC " (hex v 4) " at frame " (udec *frames*))
-                    (when (/= (logand mask #xFF00) 0)
-                      (setq *ipcsync* (logior (logand *ipcsync* #x000F) (logand v #x4F00)))
-                      (arm7-sync)))
-             (#x184 (ipcfifocnt-write v mask))
+                    (cond ((= *arm7-lle* 1)
+                           (ipc2-sync-write 0 (logior (logand (ipc2-sync-read 0) (lognot mask)) (logand v mask))))
+                          ((/= (logand mask #xFF00) 0)
+                           (setq *ipcsync* (logior (logand *ipcsync* #x000F) (logand v #x4F00)))
+                           (arm7-sync))))
+             (#x184 (if (= *arm7-lle* 1)
+                        ;; the error bit kept is no 1 written: a write to the other byte leaves it
+                        (ipc2-cnt-write 0 (logior (logand (aref *ipc2-cnt* 0) #xBFFF (lognot mask)) (logand v mask)))
+                        (ipcfifocnt-write v mask)))
              (#x1A0 (setq *auxspicnt* (logior (logand *auxspicnt* (lognot mask)) (logand v mask #xE043))))
              (#x1A2 (when (once 3) (say 1 "nds: the ARM9 drives the card's serial bus (AUXSPI): nothing answers there"))
                     (setq *auxspidata* #xFF))
@@ -356,7 +361,7 @@
   (declare (type u8 width) (type u32 a))
   (let ((off (logand a #xFFFFFF)))
     (cond ((gpu-reg-p off) (nds-gpu-io-read width a))
-          ((= off #x100000) (ipc-recv-read))
+          ((= off #x100000) (if (= *arm7-lle* 1) (ipc2-recv 0) (ipc-recv-read)))
           ((= off #x100010) (card-data-read))
           ((>= off #x2000) 0)
           ((= width 32) (logior (read16 (logand off #xFFFFFC)) (ash (read16 (+ (logand off #xFFFFFC) 2)) 16)))
@@ -368,11 +373,11 @@
   (declare (type u8 width) (type u32 a v))
   (let ((off (logand a #xFFFFFF)))
     (cond ((gpu-reg-p off) (nds-gpu-io-write width a v))
-          ((= off #xFFFA1C) (debug-char (logand v #xFF)))
+          ((= off #xFFFA1C) (debug-char 0 (logand v #xFF)))
           ((>= off #x2000) nil)
           ((= width 32)
            (case off
-             (#x188 (ipc-send v))
+             (#x188 (if (= *arm7-lle* 1) (ipc2-send 0 v) (ipc-send v)))
              (#x1A4 (card-romctrl-write v))
              (#x208 (setq *ime* (logand v 1)))
              (t (write16 off (ldb (byte 16 0) v) #xFFFF)
@@ -386,24 +391,35 @@
 ;;; A character a write at 04FFFA1Ch, its low byte (no$gba's "Char Out", GBATEK "Debug Messages"
 ;;; *(unverified)*): homebrew's log (calico's and libnds' nocashWrite), which no$gba prints and a console
 ;;; ignores. The board says it a line at a time, "nds: debug: " and the line, at its line feed or at 4095
-;;; characters (+DEBUG-STORE+ holds it): a report's line (Amberlith's longest, about 460) stays whole.
+;;; characters (+DEBUG-STORE+ holds it): a report's line (Amberlith's longest, about 460) stays whole. Each CPU
+;;; keeps its own line (CPU 0 the ARM9; 1 the ARM7, said as "nds: arm7 debug: "), so the two never mix.
 
-(declaim (type u32 *debug-len*))
-(defparameter *debug-len* 0)
+(declaim (type (simple-array u32 (2)) *debug-len*))
+(defparameter *debug-len* (make-array 2 :element-type 'u32 :initial-element 0))
 
-(defun debug-char (c)
-  (declare (type u32 c))
+(defun debug-say (cpu)
+  (declare (type u8 cpu))
+  (let ((n (aref *debug-len* cpu)))
+    (if (= cpu 0)
+        (say 0 "nds: debug: " (text +debug-store+ n))
+        (say 0 "nds: arm7 debug: " (text (+ +debug-store+ #x1000) n))))
+  (setf (aref *debug-len* cpu) 0)
+  nil)
+
+(defun debug-char (cpu c)
+  "CPU writes the character C to the debug port"
+  (declare (type u8 cpu) (type u32 c))
   (if (= c 10)
-      (progn (say 0 "nds: debug: " (text +debug-store+ *debug-len*)) (setq *debug-len* 0))
-      (progn (mem-write 8 (+ +debug-store+ *debug-len*) c)
-             (setq *debug-len* (+ *debug-len* 1))
-             (when (= *debug-len* 4095)
-               (say 0 "nds: debug: " (text +debug-store+ *debug-len*))
-               (setq *debug-len* 0))))
+      (debug-say cpu)
+      (let ((n (aref *debug-len* cpu)))
+        (mem-write 8 (+ +debug-store+ (* cpu #x1000) n) c)
+        (setf (aref *debug-len* cpu) (+ n 1))
+        (when (= n 4094) (debug-say cpu))))
   nil)
 
 (defun io-reset ()
   (setq *keyinput* #x3FF *keycnt* 0 *extkeyin* #x7F *touching* 0 *divcnt* 0 *sqrtcnt* 0 *div-numer* 0
-        *div-denom* 0 *div-quot* 0 *div-rem* 0 *sqrt-param* 0 *sqrt-result* 0 *debug-len* 0 *ipcsync* 0 *ipcfifocnt* 0
+        *div-denom* 0 *div-quot* 0 *div-rem* 0 *sqrt-param* 0 *sqrt-result* 0 *ipcsync* 0 *ipcfifocnt* 0
         *ipc-at* 0 *ipc-count* 0 *ipc-last* 0 *ipc-sq-at* 0 *ipc-sq-count* 0 *exmemcnt* #xE880 *postflg* 1 *ime* 0 *ie* 0 *if* 0 *wramcnt* 3)
+  (dotimes (c 2) (setf (aref *debug-len* c) 0))
   nil)

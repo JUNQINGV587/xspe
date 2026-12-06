@@ -19,9 +19,9 @@
     #:*board-name* #:*board-cpu* #:+ev-count+ #:+irq-mask+ #:+bios-start+ #:+bios-end+ #:+bios-fetch-cycles+
     #:+insns-per-cycle+ #:+board-hz+ #:+board-cpus+ #:+ev-timer7+ #:+bios-idle-irq-cycles+ #:+bios-flags-width+ #:+bios-wait-regs+
     ;; the board (board.lisp)
-    #:board-say #:*cpu* #:gr #:+ev-never+ #:*cycles* #:*next-event* #:*ev-at* #:*insns* #:*frames* #:*board-stop*
+    #:board-say #:*cpu* #:*arm7* #:running-arm #:gr #:+ev-never+ #:*cycles* #:*next-event* #:*ev-at* #:*insns* #:*frames* #:*board-stop*
     #:*frame-done* #:*halted* #:*half* #:board-schedule #:*ime* #:*ie* #:*if* #:board-irq-raise #:irq-pending-p
-    #:*running-cpu* #:board-cpu-switch #:board-irq-raise-cpu
+    #:*running-cpu* #:board-cpu-switch #:board-irq-raise-cpu #:+board-slice+ #:board-run-others #:*others-at*
     #:once #:*opt-saves* #:*board-deterministic* #:+ev-timer0+ #:+irq-timer0+
     ;; the hooks the machine defines again (board.lisp)
     #:io-read #:io-write #:cpu-read #:cpu-write #:peek #:board-event #:bios-call #:bios-reset #:bios-say-summary

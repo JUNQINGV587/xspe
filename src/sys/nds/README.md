@@ -3,7 +3,9 @@
 
 The DS as xspe runs it: the ARM9 (an ARM946E-S, `src/isa/a32`'s model `arm946e`,
 interpreted) runs a game's card image from the state the firmware leaves it in (a direct
-boot); the ARM7 is not run, its side is answered by an HLE. A port of [SCARLETNX-NDS]'s
+boot). The ARM7 runs the card's own program when the card has no SDK's module parameters
+(homebrew: calico's or libnds' ARM7 program, beside the ARM9 as the PS2's IOP beside its EE);
+an SDK's card has its ARM7 side answered by an HLE. A port of [SCARLETNX-NDS]'s
 `src/nds` (`docs/refs.md`). Build with `-DXSPE_MACHINE=nds`; run
 `build-nds/kit [--bios7 FILE] [--saves] IMAGE.nds`.
 
@@ -12,7 +14,7 @@ boot); the ARM7 is not run, its side is answered by an HLE. A port of [SCARLETNX
 | Area | Files | What |
 |---|---|---|
 | `sys/gbads` (the base) | | what the DS shares with the GBA ([README](../gbads/README.md)): the board's clock, events and IE/IF/IME, the run loop, the four timers, the BIOS's IRQ stub, waits and the calls both have, the run interface's functions |
-| `sys/nds` (the machine) | `base.lisp` | the DS's parameters of `sys/gbads`: 8 event slots, IE and IF of 32 bits, the BIOS from FFFF0000h on, two instructions a bus cycle |
+| `sys/nds` (the machine) | `base.lisp` | the DS's parameters of `sys/gbads`: two CPUs (each its timers, IME, IE and IF), 12 event slots, IE and IF of 32 bits, the BIOS from FFFF0000h on, two instructions a bus cycle, the ARM7 catching up every 32 bus cycles |
 | | `params.lisp`, `sched.lisp` | the board's constants, its event slots and interrupt bits, the hooks of the HLE ARM7 |
 | | `vram.lisp` | the nine VRAM banks, their mapping from VRAMCNT, the GPU's view (`nds-vram-read`, `-write`, `nds-pal-read`, `nds-oam-read`) |
 | | `bus.lisp` | the ARM9's memory map (`src/isa/a32/bus.lisp`, the a32-bus switch): ITCM, DTCM, main memory, the shared WRAM by WRAMCNT, the registers, palettes, VRAM, OAM |
@@ -20,10 +22,13 @@ boot); the ARM7 is not run, its side is answered by an HLE. A port of [SCARLETNX
 | | `key1.lisp`, `card.lisp` | the card image's loader (the header, the two programs, the backwards LZ, the module parameters, the overlays and the FAT checked, the secure area: KEY1 only with `--bios7`), the card slot (ROMCTRL, the commands B7h, B8h, 90h, the data port), AUXSPI (nothing answers) |
 | | `spu.lisp` | the sound hardware: 16 channels (PCM8, PCM16, IMA-ADPCM, square, noise), the mixer at 32728.5 Hz, out to the host at 48 kHz (`host-audio-block`); the capture units keep their registers |
 | | `lcd.lisp` | 2130 cycles a line, 263 lines: DISPSTAT, VCOUNT, their interrupts, the DMA starts, `nds-gpu-line`, `nds-gpu-vblank` |
-| | `io.lisp` | the registers: keys, the divider, the square root, the IPC sync and FIFO, VRAMCNT, WRAMCNT, POSTFLG, EXMEMCNT; the GPU's ranges go to `nds-gpu-io-read`, `-write` |
+| | `io.lisp` | the registers: keys, the divider, the square root, the IPC sync and FIFO, VRAMCNT, WRAMCNT, POSTFLG, EXMEMCNT; the GPU's ranges go to `nds-gpu-io-read`, `-write`; no$gba's debug port, a line for each CPU |
+| | `ipc.lisp` | the IPC port's two sides for an ARM7 that runs its program ([MELONDS]'s): the sync registers, two FIFOs of 16 words, their interrupts and the error bit |
+| | `arm7cpu.lisp`, `bus7.lisp`, `io7.lisp` | the ARM7 that runs its program: its steps (an instruction a bus cycle), interrupts, HALTCNT and start state; its memory map (main memory, the shared WRAM by WRAMCNT, its own 64 KiB); its registers (DISPSTAT, the timers, the keys, the IPC side, IME/IE/IF, HALTCNT, POWCNT2, the sound) |
 | | `gpu.lisp`, `gpushow.lisp` | the display's glue: the board's calls to the 2D and 3D engines (src/isa/nds2d, src/isa/ndsgx), both screens to the presenter (gpushow.lisp is part of XSPE_MACHINE_MAIN) |
 | | `cpu.lisp`, `boot.lisp`, `main.lisp` | the CP15 hook (`arm-cp15-written`: the TCMs, the vectors, the wait for interrupt), the events the board's loop runs (a frame until line 192) and the run's summary, the direct boot, the program (options, frame hashes of the pixels, the state hash, `--watch ADDR`: the ARM9's writes to a word) |
-| `sys/nds/bios` (HLE) | `bios.lisp` | the ARM9 BIOS: its places and addresses for `sys/gbads/bios.lisp`'s IRQ stub and waits (the handler at the DTCM's end), the SWIs (GetCRC16, WaitByLoop, Halt, IntrWait, VBlankIntrWait, IsDebugger, CustomPost; Div, Sqrt, CpuSet, CpuFastSet, BitUnPack, LZ77, Huffman, RL and the diff filters are `sys/gbads/bios.lisp`'s, the GBA's too) |
+| `sys/nds/bios` (HLE) | `bios7.lisp` | the ARM7 BIOS, for an ARM7 that runs its program: the IRQ stub and waits at its places (the handler at 0380FFFCh), its SWIs (WaitByLoop, IntrWait, VBlankIntrWait, Halt, CustomHalt, SoundBias, IsDebugger, GetCRC16 shared with the ARM9's; Div, CpuSet, CpuFastSet, Sqrt, BitUnPack and the decompressors are `sys/gbads/bios.lisp`'s) |
+| | `bios.lisp` | the ARM9 BIOS: its places and addresses for `sys/gbads/bios.lisp`'s IRQ stub and waits (the handler at the DTCM's end), the SWIs (GetCRC16, WaitByLoop, Halt, IntrWait, VBlankIntrWait, IsDebugger, CustomPost; Div, Sqrt, CpuSet, CpuFastSet, BitUnPack, LZ77, Huffman, RL and the diff filters are `sys/gbads/bios.lisp`'s, the GBA's too) |
 | `sys/nds/arm7` (HLE) | `pxi.lisp`, `sndtab.lisp`, `seq.lisp`, `sound.lisp`, `hooks.lisp` | the ARM7's services over the FIFO: the handshake, the firmware's flash, the RTC (the host's clock, UTC), touch, power, mic (silent), the save memory (`--saves`), the SDK's sound driver (its commands, alarms, the sequence player with its tracks, instruments, envelopes, sweeps and LFOs); wireless gets no answer |
 
 The machine calls the HLE only through the hooks `sys/gbads/board.lisp` and `sched.lisp` declare (`bios-call`,
@@ -49,7 +54,8 @@ The maintainer chose:
 ## Not described yet
 
 - The sound capture units (they keep their registers, capture nothing).
-- An LLE mode (the BIOS and firmware run, an ARM7 interpreted).
+- The BIOS and firmware run (an LLE boot); the SDK's ARM7 program run (its side is the HLE's).
+- The ARM7 steps on the ARM9's AArch32 model (`arm946e`): a32 builds one model.
 - The protection unit's checks, the caches, wait states (the cycle counts are flat).
 
 ## Inputs

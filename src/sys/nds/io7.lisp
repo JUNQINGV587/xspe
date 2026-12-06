@@ -1,0 +1,130 @@
+;;;; io7.lisp - the ARM7's registers at 04000000h, for an ARM7 that runs its program.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The ARM7's own registers where it has them, the board's shared devices
+;;;; where they are one (GBATEK "DS I/O Map" *(unverified)*, [MELONDS]
+;;;; src/NDS.cpp's ARM7IORead and ARM7IOWrite):
+;;;;
+;;;;   004h DISPSTAT   its own (lcd.lisp), 006h VCOUNT the line
+;;;;   100h-10Eh       its four timers (src/sys/gbads/timers.lisp: the
+;;;;                   running CPU's, the board's second)
+;;;;   130h KEYINPUT   the keys (io.lisp's), 132h KEYCNT its own, 134h RCNT
+;;;;                   kept, 136h EXTKEYIN X, Y, the pen, the hinge (io.lisp's)
+;;;;   180h-188h       the IPC port's ARM7 side (ipc.lisp), 04100000h its
+;;;;                   receive FIFO
+;;;;   208h IME, 210h IE, 214h IF  its own (the board's second CPU's: the
+;;;;                   running CPU's *IME*, *IE*, *IF*)
+;;;;   241h WRAMSTAT   WRAMCNT, as the ARM9 set it
+;;;;   300h POSTFLG, 301h HALTCNT (2 halts it), 304h POWCNT2, 308h BIOSPROT
+;;;;   400h-51Fh       the sound (spu.lisp)
+;;;;
+;;;; Every other register reads 0 and keeps nothing: counted, its offset said
+;;;; the first time (*IO7-UNKNOWN*), and each one at --log 2.
+
+(in-package :sys.nds)
+
+(declaim (type u16 *keycnt7* *rcnt7* *powcnt2* *biosprot*) (type u8 *postflg7*) (type u64 *io7-unknown*))
+(defparameter *keycnt7* 0)
+(defparameter *rcnt7* #x8000)
+(defparameter *powcnt2* 0)
+(defparameter *biosprot* 0)
+(defparameter *postflg7* 1)
+(defparameter *io7-unknown* 0)
+
+(defun io7-reset ()
+  (setq *keycnt7* 0 *rcnt7* #x8000 *powcnt2* 0 *biosprot* 0 *postflg7* 1 *io7-unknown* 0)
+  nil)
+
+(defun io7-unknown (what a)
+  "a register this file does not describe, read or written"
+  (declare (type u32 a))
+  (setq *io7-unknown* (+ *io7-unknown* 1))
+  (when (once 4)
+    (say 0 "nds: the ARM7 reaches registers not described (the first at " (hex a 8) "): they read 0, keep nothing"))
+  (when (>= *fmt-verbose* 2)
+    (if (= what 0) (say 2 "arm7 io: read " (hex a 8)) (say 2 "arm7 io: write " (hex a 8))))
+  nil)
+
+(defun read7-16 (off)
+  "the ARM7's halfword register at OFF (even)"
+  (declare (type u32 off))
+  (cond ((= off #x004) (dispstat7-read))
+        ((= off #x006) *vcount*)
+        ((and (>= off #x100) (< off #x110)) (timer-read off))
+        ((= off #x130) *keyinput*)
+        ((= off #x132) *keycnt7*)
+        ((= off #x134) *rcnt7*)
+        ((= off #x136) *extkeyin*)
+        ((= off #x180) (ipc2-sync-read 1))
+        ((= off #x184) (ipc2-cnt-read 1))
+        ((= off #x208) *ime*)
+        ((= off #x210) (logand *ie* #xFFFF))
+        ((= off #x212) (ash *ie* -16))
+        ((= off #x214) (logand *if* #xFFFF))
+        ((= off #x216) (ash *if* -16))
+        ((= off #x240) (ash *wramcnt* 8))
+        ((= off #x300) *postflg7*)
+        ((= off #x304) *powcnt2*)
+        ((= off #x308) *biosprot*)
+        (t (io7-unknown 0 (+ #x04000000 off)) 0)))
+
+;; OLD with the bits MASK of V written (V and MASK the caller's)
+(defmacro merged (old) `(logior (logand ,old (lognot mask)) (logand v mask)))
+
+(defun write7-16 (off v mask)
+  "the ARM7's halfword register at OFF (even): the bits MASK of V"
+  (declare (type u32 off) (type u16 v mask))
+  (progn
+    (cond ((= off #x004) (dispstat7-write v mask))
+          ((= off #x006) nil)
+          ((and (>= off #x100) (< off #x110)) (timer-write off (merged (timer-written off))))
+          ((= off #x130) nil)
+          ((= off #x132) (setq *keycnt7* (merged *keycnt7*)))
+          ((= off #x134) (setq *rcnt7* (merged *rcnt7*)))
+          ((= off #x136) nil)
+          ((= off #x180) (ipc2-sync-write 1 (merged (ipc2-sync-read 1))))
+          ;; the error bit kept is no 1 written: a write to the other byte leaves it
+          ((= off #x184) (ipc2-cnt-write 1 (logior (logand (aref *ipc2-cnt* 1) #xBFFF (lognot mask)) (logand v mask))))
+          ((= off #x208) (setq *ime* (logand (merged *ime*) 1)))
+          ((= off #x210) (setq *ie* (logior (logand *ie* #xFFFF0000) (merged (logand *ie* #xFFFF)))))
+          ((= off #x212) (setq *ie* (logior (logand *ie* #xFFFF) (ash (merged (ash *ie* -16)) 16))))
+          ((= off #x214) (setq *if* (logand *if* (lognot (logand v mask)))))
+          ((= off #x216) (setq *if* (logand *if* (lognot (ash (logand v mask) 16)))))
+          ((= off #x300)
+           (when (/= (logand mask #xFF) 0) (setq *postflg7* (logior *postflg7* (logand v 1))))
+           ;; HALTCNT, the high byte: 2 halts the ARM7 until IE AND IF
+           (when (and (/= (logand mask #xFF00) 0) (= (ldb (byte 2 14) v) 2)) (setq *arm7-halted* 1)))
+          ((= off #x304) (setq *powcnt2* (logand (merged *powcnt2*) 3)))
+          ((= off #x308) (when (= *biosprot* 0) (setq *biosprot* (merged *biosprot*))))
+          (t (io7-unknown 1 (+ #x04000000 off)))))
+  nil)
+
+(defun io7-read (width a)
+  "WIDTH bits of the ARM7's register at A (04xxxxxxh)"
+  (declare (type u8 width) (type u32 a))
+  (let ((off (logand a #xFFFFFF)))
+    (cond ((= off #x100000) (ipc2-recv 1))
+          ((>= off #x800000) 0)                   ; the Wi-Fi registers and RAM: not described, 0
+          ((and (>= off #x400) (< off #x520)) (spu-read width a))
+          ((>= off #x2000) (io7-unknown 0 a) 0)
+          ((= width 32) (logior (read7-16 (logand off #xFFFFFC)) (ash (read7-16 (+ (logand off #xFFFFFC) 2)) 16)))
+          ((= width 16) (read7-16 (logand off #xFFFFFE)))
+          (t (logand (ash (read7-16 (logand off #xFFFFFE)) (- (* 8 (logand off 1)))) #xFF)))))
+
+(defun io7-write (width a v)
+  "WIDTH bits of V to the ARM7's register at A"
+  (declare (type u8 width) (type u32 a v))
+  (let ((off (logand a #xFFFFFF)))
+    (cond ((= off #xFFFA1C) (debug-char 1 (logand v #xFF)))
+          ((>= off #x800000) nil)
+          ((and (>= off #x400) (< off #x520)) (spu-write width a v))
+          ((>= off #x2000) (io7-unknown 1 a))
+          ((= width 32)
+           (if (= off #x188)
+               (ipc2-send 1 v)
+               (progn (write7-16 off (ldb (byte 16 0) v) #xFFFF)
+                      (write7-16 (+ off 2) (ldb (byte 16 16) v) #xFFFF))))
+          ((= width 16) (write7-16 off (ldb (byte 16 0) v) #xFFFF))
+          (t (let ((sh (* 8 (logand off 1))))
+               (write7-16 (logand off #xFFFFFE) (ash (logand v #xFF) sh) (ash #xFF sh))))))
+  nil)

@@ -26,7 +26,7 @@
 (defparameter *line-start* 0)            ; the cycle the line began at
 
 (defun lcd-reset ()
-  (setq *dispstat* 0 *vcount* 0 *in-hblank* 0 *line-start* *cycles*)
+  (setq *dispstat* 0 *dispstat7* 0 *vcount* 0 *in-hblank* 0 *line-start* *cycles*)
   (board-schedule +ev-lcd+ (+ *line-start* +hblank-cycle+))
   nil)
 
@@ -37,6 +37,16 @@
     (setq *dispstat* (logior (logand *dispstat* (lognot m)) (logand v m))))
   nil)
 
+(defun dispstat7-read ()
+  "the ARM7's DISPSTAT: the blanks' flags the ARM9's, its own match, interrupts and match line"
+  (logior (logand *dispstat* 3) (logand *dispstat7* #xFFFC)))
+
+(defun dispstat7-write (v mask)
+  (declare (type u16 v mask))
+  (let ((m (logand mask #xFFB8)))
+    (setq *dispstat7* (logior (logand *dispstat7* (lognot m)) (logand v m))))
+  nil)
+
 (defun line-begins ()
   "a line begins: VCOUNT's match, the DMA starts, the ARM7's line, the vertical blank"
   (let ((line *vcount*) (match (logior (ash *dispstat* -8) (ash (logand *dispstat* #x80) 1))))
@@ -44,9 +54,16 @@
         (progn (setq *dispstat* (logior *dispstat* 4))
                (when (logbitp 5 *dispstat*) (board-irq-raise +irq-vcount+)))
         (setq *dispstat* (logand *dispstat* (lognot 4))))
+    ;; an ARM7 that runs its program: its own match and interrupts
+    (when (= *arm7-lle* 1)
+      (if (= line (logior (ash *dispstat7* -8) (ash (logand *dispstat7* #x80) 1)))
+          (progn (setq *dispstat7* (logior *dispstat7* 4))
+                 (when (logbitp 5 *dispstat7*) (board-irq-raise-cpu 1 +irq-vcount+)))
+          (setq *dispstat7* (logand *dispstat7* (lognot 4))))
+      (when (and (= line +screen-lines+) (logbitp 3 *dispstat7*)) (board-irq-raise-cpu 1 +irq-vblank+)))
     (when (and (>= line 2) (< line 194)) (dma-trigger +dma-line+))
     (when (< line +screen-lines+) (dma-trigger +dma-display+))
-    (arm7-line line)
+    (when (= *arm7-lle* 0) (arm7-line line))
     (cond ((= line +screen-lines+)
            (setq *dispstat* (logior *dispstat* 1))
            (nds-gpu-vblank)
@@ -66,6 +83,7 @@
         (nds-gpu-line line)
         (when (< line +screen-lines+) (dma-trigger +dma-hblank+))
         (when (logbitp 4 *dispstat*) (board-irq-raise +irq-hblank+))
+        (when (and (= *arm7-lle* 1) (logbitp 4 *dispstat7*)) (board-irq-raise-cpu 1 +irq-hblank+))
         ;; a geometry FIFO channel takes the room the FIFO made
         (dma-trigger +dma-gxfifo+)
         (board-schedule +ev-lcd+ (+ *line-start* +line-cycles+)))
