@@ -683,7 +683,8 @@ L cons(L a, L d)
 	return o;
 }
 
-/* the integers from -256 to -1 were shared objects before immediates: they still are */
+/* the integers from -256 to -1 were shared objects before immediates: they still are (NIL, the zeroed
+ * slot, is no integer: not made yet) */
 #define SMALL_MIN (-256)
 static L small_negs[-SMALL_MIN];
 
@@ -708,7 +709,7 @@ L mk_int(iv v)
 		return ctil_imm_encode(iv_to_i64(v));
 	if (iv_fits_i64(v) && iv_to_i64(v) >= SMALL_MIN && iv_to_i64(v) < 0) {
 		int k = (int)iv_to_i64(v) - SMALL_MIN;
-		if (small_negs[k] == ABSENT || small_negs[k] == 0) {
+		if (small_negs[k] == NIL) {
 			static int rooted;
 			if (!rooted) {
 				rooted = 1;
@@ -744,10 +745,32 @@ L mk_str(const char *p, size_t n)
 	return o;
 }
 
+/* the characters from 0 to 255, one object each, made once and kept: a character is never changed, and
+ * EQL compares them by code anyway (NIL, the zeroed slot, is no character: not made yet) */
+static L chars[256];
+
+static void mark_chars(void)
+{
+	int i;
+	for (i = 0; i < 256; i++)
+		gc_mark(chars[i]);
+}
+
 L mk_chr(int c)
 {
-	L o = new_obj(K_CHR);
+	L o;
+	if (c >= 0 && c < 256 && chars[c] != NIL)
+		return chars[c];
+	o = new_obj(K_CHR);
 	CHR_CODE(o) = c;
+	if (c >= 0 && c < 256) {
+		static int rooted;
+		if (!rooted) {
+			rooted = 1;
+			gc_root_fn(mark_chars);
+		}
+		chars[c] = o;
+	}
 	return o;
 }
 
