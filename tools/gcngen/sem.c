@@ -198,8 +198,11 @@ static Node* primary(void) {
             n->type = T_F;
             return n;
         }
-        snprintf(whybuf, sizeof whybuf, "the name %s", name);
-        fail(whybuf);
+        {
+            char w[sizeof whybuf];
+            snprintf(w, sizeof w, "the name %s", name);
+            fail(w);
+        }
         return mk('n');
     }
     fail("an unknown token");
@@ -697,8 +700,9 @@ int sem_read(FILE* o, const char* name, const char* fmt, const char* desc_in) {
                 }
             } else if (isupper((unsigned char)*rest) && (!strncmp(rest, "SCC", 3) || !strncmp(rest, "VCC", 3) ||
                                                          !strncmp(rest, "EXEC", 4) || !strncmp(rest, "D", 1))) {
-                snprintf(whybuf, sizeof whybuf, "a sentence: %.60s", rest);
-                fail(whybuf);
+                char w[sizeof whybuf];
+                snprintf(w, sizeof w, "a sentence: %.60s", rest);
+                fail(w);
             } else
                 break;    /* prose: K is a 32-bit inline constant; (i = threadID); bitfield insert */
         }
