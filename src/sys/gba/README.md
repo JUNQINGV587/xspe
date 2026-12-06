@@ -26,6 +26,7 @@ behaviour written from those facts and [NBA]. Build with `-DXSPE_MACHINE=gba`; r
 | `sys/gba` (the machine) | `params.lisp`, `sched.lisp` | the board's constants, its clock (the CPU's cycles), its events, IE/IF/IME, the BIOS's last fetched opcode, the hooks of the HLE |
 | | `bus.lisp` | the memory map (`src/isa/a32/bus.lisp`, the a32-bus switch) with each access's cycles: WAITCNT's wait states, sequential accesses, the open bus, the BIOS read from outside it, VRAM's mirror and the bitmap modes' hole, byte writes to the palette, VRAM and the OAM |
 | | `save.lisp` | the save memory: its kind from the ROM's tag (SRAM, flash of 64 or 128 KiB, EEPROM of 512 bytes or 8 KiB), SRAM's mirror, flash's commands, banks and ID, the EEPROM's requests a bit a halfword and its busy time; its file with `--saves` |
+| | `gpio.lisp` | the cartridge's GPIO port at C4h-C9h of each window and the real-time clock on it (the ROM's SIIRTC_V tag): its serial protocol, the date and time in BCD from the host's clock in UTC, or from 2026-01-01 with `--deterministic` |
 | | `cart.lisp` | the cartridge: the ROM image, its header's checks (the entry branch, the fixed byte, the complement check), a 1 MiB image's mirror |
 | | `apu.lisp` | the sound ([NBA]'s): the two square channels (the first with its sweep), the wave channel, the noise channel, their length counters and envelopes on the 512 Hz frame sequencer; FIFOs A and B fed by their DMA at their timer's overflows; the mixer at 32768 << SOUNDBIAS's resolution Hz with the PSG's and the FIFOs' volumes and the bias, out to the host at 48 kHz |
 | | `timers.lisp` | the four timers: their prescalers, count-up, interrupts, a write landing a cycle after the store, a started timer's first count ([SCARLETNX-AGB] and [NBA]'s timing) |
@@ -54,7 +55,8 @@ without the hle mode they say what is missing, once.
   channel starts, the cartridge's DMA request.
 - The BIOS's own time for a call, its sound driver (the games' own players run without it),
   HardReset.
-- The cartridge's clock (its GPIO port), MultiBoot images.
+- MultiBoot images; a rumble cartridge's motor (its pin kept, no host rumble); the clock's alarm
+  and a write of its date.
 - The cartridge's prefetch unit, the CPU's internal cycles, the PPU's hold on VRAM; the three
   cycles an interrupt's line takes to rise.
 - An LLE mode (the BIOS image run).

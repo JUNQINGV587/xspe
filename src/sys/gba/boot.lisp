@@ -50,6 +50,7 @@
     (setf (gr 13) #x03007F00)
     (cpu-jump +rom-base+))
   (save-reset)
+  (gpio-reset)
   (when (= *opt-saves* 1) (saves-open))
   (bios-reset)
   nil)

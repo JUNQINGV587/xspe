@@ -41,7 +41,7 @@
 
 (define-state :packages (:sys.gba))
 
-(defun apply-options () (setq *fmt-verbose* (min *opt-log* 3)))
+(defun apply-options () (setq *fmt-verbose* (min *opt-log* 3) *gba-deterministic* (if (= *opt-deterministic* 1) 1 0)))
 
 (defun machine-size () (+ 240 (* 65536 160)))
 (defun machine-loaded () (apply-options) nil)

@@ -22,6 +22,8 @@
 # - gba_sound: sound.s, the sound's channels as SOUNDCNT_X shows them (a length running out, the sweep passing
 #   2047, an envelope at 0 that keeps its channel on, the wave channel, the sound off and its registers then) and
 #   FIFO A at timer 0's pace fed by DMA1: 5 transfers in 64 overflows, worked out by hand from the FIFO's rule.
+# - gba_rtc: rtc.s, the clock on the GPIO port (its tag in the ROM) read bit by bit with --deterministic: the date
+#   2026-01-01, a Thursday, 00:00:00 in BCD, the status register's 24-hour mode, the port's control read back.
 # Without llvm-mc or llvm-objcopy they are not added.
 include(${PROJECT_SOURCE_DIR}/tests/input.cmake)
 if(XSPE_MACHINE STREQUAL "gba")
@@ -48,14 +50,14 @@ set(gba_t ${CMAKE_CURRENT_LIST_DIR})
 find_program(XSPE_LLVM_MC llvm-mc)
 find_program(XSPE_LLVM_OBJCOPY llvm-objcopy)
 if(NOT XSPE_LLVM_MC OR NOT XSPE_LLVM_OBJCOPY)
-    message(STATUS "gba_boot, gba_devices, gba_eeprom, gba_eeprom_file, gba_bioscalls, gba_sound: not registered, they "
-        "need llvm-mc and llvm-objcopy")
+    message(STATUS "gba_boot, gba_devices, gba_eeprom, gba_eeprom_file, gba_bioscalls, gba_sound, gba_rtc: not "
+        "registered, they need llvm-mc and llvm-objcopy")
     return()
 endif()
 set(gba_out ${CMAKE_CURRENT_BINARY_DIR}/gba)
 add_test(NAME gba_roms
     COMMAND ${CMAKE_COMMAND} -DMC=${XSPE_LLVM_MC} -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DSRC=${gba_t} -DOUT=${gba_out}
-        "-DROMS=boot;devices;eeprom;bioscalls;sound" -P ${gba_t}/mkrom.cmake)
+        "-DROMS=boot;devices;eeprom;bioscalls;sound;rtc" -P ${gba_t}/mkrom.cmake)
 set_tests_properties(gba_roms PROPERTIES FIXTURES_SETUP gba_rom)
 add_test(NAME gba_boot COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 10
     --peek 0x03000000 ${gba_out}/boot.gba)
@@ -80,3 +82,7 @@ add_test(NAME gba_sound COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gp
     --peek 0x03000000 ${gba_out}/sound.gba)
 set_tests_properties(gba_sound PROPERTIES FIXTURES_REQUIRED gba_rom
     PASS_REGULAR_EXPRESSION "peek 03000000 00000081\npeek 03000004 00000080\npeek 03000008 00000081\npeek 0300000C 00000080\npeek 03000010 00000082\npeek 03000014 00000086\npeek 03000018 00000000\npeek 0300001C 00000000\npeek 03000020 00000005\npeek 03000024 600D600D")
+add_test(NAME gba_rtc COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 3
+    --peek 0x03000000 ${gba_out}/rtc.gba)
+set_tests_properties(gba_rtc PROPERTIES FIXTURES_REQUIRED gba_rom
+    PASS_REGULAR_EXPRESSION "peek 03000000 04010126\npeek 03000004 00000000\npeek 03000008 00000040\npeek 0300000C 00000001\n.*peek 03000020 600D600D")

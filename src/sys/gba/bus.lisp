@@ -20,7 +20,8 @@
 ;;;;              write ([SCARLETNX-AGB], as mGBA and [NBA] have it)
 ;;;;   07000000h  the OAM, 1 KiB, mirrored
 ;;;;   08000000h  the cartridge's ROM (wait states 0), again at 0A000000h (1) and
-;;;;              0C000000h (2) (cart.lisp)
+;;;;              0C000000h (2) (cart.lisp); its GPIO port at C4h-C9h of each
+;;;;              (gpio.lisp)
 ;;;;   0E000000h  the cartridge's save memory, 8 bits wide; its EEPROM at
 ;;;;              0D000000h (save.lisp)
 ;;;;
@@ -113,11 +114,12 @@
           (t o))))
 
 (defun rom-half (o)
-  "the ROM's halfword at offset O (even): the image's over its extent, past it the address the cartridge latched"
+  "the ROM's halfword at offset O (even): the image's over its extent, past it the address the cartridge latched;
+   the GPIO port's registers once it was written (gpio.lisp)"
   (declare (type u32 o))
-  (if (< o *rom-extent*)
-      (mem-read 16 (+ +rom-base+ (mod o *rom-size*)) :le)
-      (logand (ash o -1) #xFFFF)))
+  (cond ((and (= *gp-touched* 1) (>= o #xC4) (< o #xCA)) (logior (gpio-view o) (ash (gpio-view (+ o 1)) 8)))
+        ((< o *rom-extent*) (mem-read 16 (+ +rom-base+ (mod o *rom-size*)) :le))
+        (t (logand (ash o -1) #xFFFF))))
 
 (defun rom-read (width a)
   (declare (type u8 width) (type u32 a))
@@ -207,6 +209,8 @@
                     (mem-write 16 (+ +vram-base+ (logand o (lognot 1))) (* (logand v #xFF) #x0101) :le)))
                  (t (mem-wr width (+ +vram-base+ o) v)))))
       (7 (unless (= width 8) (mem-wr width (+ +oam-base+ (logand al #x3FF)) v)))
+      ;; the cartridge's GPIO port (gpio.lisp)
+      ((8 10 12) (when (and (= width 16) (gpio-write-p al)) (gpio-write al v)))
       ;; the CPU's store to the EEPROM is a transfer of one halfword
       (13 (when (eeprom-at-p al) (eeprom-write v 1)))
       ;; a wider store to the save memory puts down the byte of the lane A names
