@@ -296,6 +296,18 @@
 (ppu-dot)
 (check "PPUMASK: the 3rd dot takes the written $1E" *ppu-mask* #x1E)
 
+;; a sprite unit's counter runs in forced blanking, its shifter does not [ACCURACYCOIN Stale Sprite Shift Regs]
+(fresh)
+(dotimes (i 8) (setf (aref *unit-x* i) 200 (aref *unit-on* i) 0))
+(setf (aref *unit-x* 0) 2 (aref *unit-lo* 0) #x80)
+(units-step 0)
+(units-step 0)
+(check "sprite unit: rendering off, its counter 2 counted to 0" (aref *unit-x* 0) 0)
+(units-step 0)
+(check "... then it draws, its shifter held while rendering is off" (+ (* 256 (aref *unit-on* 0)) (aref *unit-lo* 0)) #x180)
+(units-step 1)
+(check "... and shifts once rendering is on" (aref *unit-lo* 0) 0)
+
 ;;; ---- sprite evaluation from a misaligned OAMADDR ----------------------------------------------------------
 
 (fresh)

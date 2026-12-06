@@ -64,6 +64,9 @@ OAM2 address: 30, 31, then the wrap to 0 raises the flag: ok
 ... and with the flag up it stays at 0: ok
 PPUMASK: 2 dots after the write, still the old value: ok
 PPUMASK: the 3rd dot takes the written $1E: ok
+sprite unit: rendering off, its counter 2 counted to 0: ok
+... then it draws, its shifter held while rendering is off: ok
+... and shifts once rendering is on: ok
 evaluation from OAMADDR 1: the first byte read is taken as Y, four bytes copied: ok
 ... and it is the line's sprite 0 [ACCURACYCOIN Misaligned OAM behavior, 1]: ok
 0 wrong

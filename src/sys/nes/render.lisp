@@ -42,7 +42,7 @@
               *spr-y* *spr-tile* *spr-attr* *spr-x*
               *eval-found* *eval-state* *eval-sprite0* *line-sprite0* *nunits*)
          (type u16 *bg-lo* *bg-hi* *at-lo* *at-hi*)
-         (type (simple-array u8 (8)) *unit-lo* *unit-hi* *unit-attr* *unit-x*))
+         (type (simple-array u8 (8)) *unit-lo* *unit-hi* *unit-attr* *unit-x* *unit-on*))
 (defparameter *nt-byte* 0)
 (defparameter *at-byte* 0)              ; the tile's 2-bit palette, from the attribute byte
 (defparameter *pt-lo* 0)
@@ -69,6 +69,7 @@
 (defparameter *unit-hi* (make-array 8 :element-type 'u8 :initial-element 0))
 (defparameter *unit-attr* (make-array 8 :element-type 'u8 :initial-element 0))
 (defparameter *unit-x* (make-array 8 :element-type 'u8 :initial-element 0))
+(defparameter *unit-on* (make-array 8 :element-type 'u8 :initial-element 0))   ; 1: drawing (its counter halted)
 
 (defun sprite-height () (if (logbitp 5 *ppu-ctrl*) 16 8))
 
@@ -228,7 +229,7 @@
     (declare (type u8 fx bg bgpal sp sppal front s0))
     (when (and (logbitp 4 *ppu-mask*) (or (>= x 8) (logbitp 2 *ppu-mask*)))
       (dotimes (i 8)
-        (when (and (= sp 0) (= (aref *unit-x* i) 0))
+        (when (and (= sp 0) (or (= (aref *unit-on* i) 1) (= (aref *unit-x* i) 0)))
           (let ((p (logior (if (logbitp 7 (aref *unit-lo* i)) 1 0) (if (logbitp 7 (aref *unit-hi* i)) 2 0))))
             (declare (type u8 p))
             (when (/= p 0)
@@ -243,12 +244,20 @@
       (mem-write 16 (+ +screen+ (* 2 (+ x (* 256 line)))) (logior c (ash (ash *ppu-mask* -5) 6)) :le)))
   nil)
 
-(defun units-step ()
-  "the units' dot: a unit at 0 shifts, else its counter counts down"
+(defun units-step (shift)
+  "the units' dot (1-256 of a visible line): a counting unit counts down, rendering or not, and at 0 halts its
+   counter and draws; a drawing unit shifts when SHIFT is 1 (rendering on), and stays as it is in forced blanking.
+   Dot 339 with rendering on sets every unit counting again (PPU-RENDER-DOT), so with rendering off there a unit
+   left drawing draws again from the next line's first pixel [ACCURACYCOIN \"Stale Sprite Shift Regs\", \"Stale BG
+   Shift Registers\" 4]"
+  (declare (type u8 shift))
   (dotimes (i 8)
-    (if (= (aref *unit-x* i) 0)
-        (setf (aref *unit-lo* i) (logand (ash (aref *unit-lo* i) 1) #xFF)
-              (aref *unit-hi* i) (logand (ash (aref *unit-hi* i) 1) #xFF))
+    (if (or (= (aref *unit-on* i) 1) (= (aref *unit-x* i) 0))
+        (progn
+          (setf (aref *unit-on* i) 1)
+          (when (= shift 1)
+            (setf (aref *unit-lo* i) (logand (ash (aref *unit-lo* i) 1) #xFF)
+                  (aref *unit-hi* i) (logand (ash (aref *unit-hi* i) 1) #xFF))))
         (setf (aref *unit-x* i) (- (aref *unit-x* i) 1))))
   nil)
 
@@ -268,7 +277,9 @@
   (declare (type u16 line dot))
   (let ((visible (< line 240)))
     (if (not (rendering-p))
-        (when (and visible (>= dot 1) (<= dot 256)) (backdrop-pixel line (- dot 1)))
+        (when (and visible (>= dot 1) (<= dot 256))
+          (backdrop-pixel line (- dot 1))
+          (units-step 0))
         (progn
           ;; the background's shifters and fetches
           (when (or (and (>= dot 2) (<= dot 257)) (and (>= dot 322) (<= dot 337))) (bg-shift))
@@ -282,7 +293,8 @@
           ;; the pixel, then the units' dot
           (when (and visible (>= dot 1) (<= dot 256))
             (put-pixel line (- dot 1)))
-          (when (and visible (>= dot 1) (<= dot 256)) (units-step))
+          (when (and visible (>= dot 1) (<= dot 256)) (units-step 1))
+          (when (= dot 339) (dotimes (i 8) (setf (aref *unit-on* i) 0)))
           ;; sprite evaluation (the visible lines), the fetches (also the pre-render line's)
           ;; secondary OAM's address stops when it wraps until these dots clear the flag
           (when (or (= dot 63) (= dot 255) (= dot 339)) (setq *oam2-full* 0))
