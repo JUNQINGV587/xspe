@@ -9,6 +9,10 @@ gt k 127 (always false) = 0
 le k 127 (always true) = 1
 and lt-ea-0 gt-ea-255 (a settled false ends it) = 0
 and ge-ea-0 gt-ea-0 (a settled true adds nothing) = 1
+le 0 ea (always true, the constant on the left) = 1
+gt 0 ea (always false, the constant on the left) = 0
+lt 127 k (always false, the constant on the left) = 0
+ne ea 300 (always true) = 1
 lt ea 2 = 0
 ge k 0 = 0
 lt 0 ea (the constant on the left) = 1
@@ -17,3 +21,5 @@ lt 1 ea (the constant on the left) = 1
 lt 0 k (the constant on the left) = 0
 and lt-ea-2 lt-ea-0 = 0
 and ge-k-0 lt-0-k = 0
+le ea 0 (at the range's end: ea = 0) = 0
+ge 0 ea (at the range's end, the constant on the left: ea = 0) = 0

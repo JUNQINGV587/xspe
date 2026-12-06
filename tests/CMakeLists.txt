@@ -347,8 +347,8 @@ add_test(NAME lower_paged_c
 # a host call's value dropped in a LET's last form beside NIL: the call still made (lower_dropeff)
 xspe_lower_test(dropeff ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/dropeff.lisp)
 # a comparison whose answer its own types already settle is folded, which keeps the
-# generated C free of the comparisons a compiler sees as always true or false; in the C,
-# the relation with the constant on the left answers the other way, so none is emitted
+# generated C free of the comparisons a compiler sees as always true or false, the constant
+# on either side; one at its range's end is emitted as an equality
 add_test(NAME lower_fold_c
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower -DNAME=fold_c
         "-DINPUT=${XSPE_CORE};${CMAKE_CURRENT_SOURCE_DIR}/lower/fold.lisp"

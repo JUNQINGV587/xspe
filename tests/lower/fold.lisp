@@ -39,6 +39,10 @@
   (show "and lt-ea-0 gt-ea-255 (a settled false ends it)" (if (and (< ea 0) (> ea 255)) 1 0))
   (show "and ge-ea-0 gt-ea-0 (a settled true adds nothing)"
         (if (and (>= ea 0) (> ea 0)) 1 0))
+  (show "le 0 ea (always true, the constant on the left)" (if (<= 0 ea) 1 0))
+  (show "gt 0 ea (always false, the constant on the left)" (if (> 0 ea) 1 0))
+  (show "lt 127 k (always false, the constant on the left)" (if (< 127 k) 1 0))
+  (show "ne ea 300 (always true)" (if (/= ea 300) 1 0))
   nil)
 
 (defun not-folded (ea k)
@@ -52,6 +56,8 @@
   (show "lt 0 k (the constant on the left)" (if (< 0 k) 1 0))
   (show "and lt-ea-2 lt-ea-0" (if (and (< ea 2) (< ea 0)) 1 0))
   (show "and ge-k-0 lt-0-k" (if (and (>= k 0) (< 0 k)) 1 0))
+  (show "le ea 0 (at the range's end: ea = 0)" (if (<= ea 0) 1 0))
+  (show "ge 0 ea (at the range's end, the constant on the left: ea = 0)" (if (>= 0 ea) 1 0))
   nil)
 
 (define-entry main "main" ()
