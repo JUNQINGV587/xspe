@@ -230,6 +230,48 @@
             (say-hex (format nil "Pause, mode ~2,'0X, ~A: INT3, nothing 1 cycle before ~X, then INT2"
                              mode (if (= state 2) "reading" "paused") due)
                      (list first before (int-type))))))))
+  ;; ---- a program that pauses a read, then starts another (A(43h) Exec), whose crt0 clears a BSS of 71778h bytes
+  ;; over the first's interrupt handler before it masks interrupts (I_MASK = 0): the clear and the mask, run on the
+  ;; CPU at its cost of an instruction, end before the Pause's INT2, as on a console; an INT2 sooner would enter the
+  ;; cleared handler. The loop is the crt0's: sw, addiu, sltu, bnez and its slot, 5 instructions a word.
+  (let ((code #x80010000) (words (list #x3C028008 #x3C03800F #x34631778         ; v0 = 80080000h, v1 = 800F1778h
+                                         #xAC400000 #x24420004 #x0043082B #x1420FFFC 0 ; the clear
+                                         #x3C011F80 #xA4201074                   ; I_MASK = 0
+                                         #x1000FFFF 0)))                         ; here for ever
+    (loop for w in words for i from 0 do (mips-bus-write32 (+ code (* 4 i)) w))
+    (bus-store8 #x1F801800 1) (bus-store8 #x1F801803 #x1F) (bus-store8 #x1F801800 0)
+    (setq *cd-state* 2 *cd-mode* #x80 *cd-npend* 0 *cd-if* 0 *cd-int-free-at* 0)
+    (bus-store8 #x1F801801 #x09)                  ; Pause, then the new program
+    (setf (aref (mips-cop0 *cpu*) 12) 0)          ; interrupts off: the run reads the queue, takes none
+    (mips-bus-write32 #xFFFE0130 #x0001E988)      ; the instruction cache on, as the BIOS leaves it
+    (mips-reset *cpu* code)
+;; the run stops at the first event past the limit, a little later than the mask: the measure errs late
+    (setq *insn-limit* (+ *insns* 3 (* 5 (floor #x71778 4)) 2) *ps1-stop* 0)
+    (ps1-run)
+    (setq *insn-limit* 0 *ps1-stop* 0)
+    (let ((int2 ev-never))
+      (dotimes (i *cd-npend*)
+        (when (= (aref *cd-pend-type* i) 2) (setq int2 (aref *cd-pend-at* i))))
+      (say-hex "Pause, then a 71778h-byte BSS clear and the I_MASK write on the CPU: there, and before Pause's INT2 (1 1)"
+               (list (if (>= (mips-pc *cpu*) (+ code 40)) 1 0) (if (< *now* int2) 1 0)))))
+  ;; ---- the R3000A's cost of an instruction (bus.lisp FETCH-CYCLES): a loop of 63 (its count's decrement, 60 NOPs,
+  ;; the branch and its slot) run once from an empty instruction cache (each of its 16 lines' 4 words refilled at a
+  ;; cycle a word on top), once from the cache (1 an instruction), once through KSEG1 (7: RAM's 1 and 6 waitstates)
+  (let ((code #x80020000))
+    (mips-bus-write32 code #x2484FFFF)                       ; addiu a0, a0, -1
+    (dotimes (i 60) (mips-bus-write32 (+ code 4 (* 4 i)) 0)) ; nop
+    (mips-bus-write32 (+ code 244) #x1480FFC2)               ; bnez a0, back to the decrement
+    (mips-bus-write32 (+ code 248) 0)
+    (flet ((pass (at)
+             (setf (aref (mips-gpr *cpu*) 4) 1)
+             (mips-reset *cpu* at)
+             (let ((t0 *now*))
+               (loop repeat 63 do (ps1-cpu-step *cpu*))
+               (- *now* t0))))
+      (r3k-icache-flush *itag*)
+      (let* ((cold (pass code)) (warm (pass code)) (uncached (pass (+ code #x20000000))))
+        (say-hex "63 instructions from an empty cache, from the cache, through KSEG1 (7F 3F 1B9)"
+                 (list cold warm uncached)))))
   (bus-store8 #x1F801800 1) (bus-store8 #x1F801803 #x1F) (bus-store8 #x1F801800 0)
   (setq *disc-open* 0 *cd-state* 0 *cd-mode* 0 *cd-motor* 1 *cd-next-sector* ev-never *cd-npend* 0 *cd-if* 0)
   (sched-at ev-cdrom ev-never)

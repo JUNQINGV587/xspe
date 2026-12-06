@@ -1,5 +1,4 @@
-summary: passed=71 failed=1 skipped=11 crashed=0
-fail clocks: root counter 0 at the CPU clock moves 1 at a time
+summary: passed=72 failed=0 skipped=11 crashed=0
 skip clocks: clock_gettime(CLOCK_MONOTONIC) never goes back over 20000 reads (unavailable)
 skip clocks: clock_gettime(CLOCK_MONOTONIC) moves by a step no document gives yet (unavailable)
 skip clocks: root counter 1's reset at each blank comes at a rate no document gives yet, timed by root counter 2 at an 8th of the CPU clock (unreferenced)

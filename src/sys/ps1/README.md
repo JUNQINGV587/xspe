@@ -46,10 +46,16 @@ the BIOS is `SYS.PS1.BIOS`, the binary's entry `SYS.PS1.MAIN`.
   and fetch of the CPU goes through `bus.lisp` (src/isa/mips/bus.lisp
   routes them there in this build); I/O accesses of 8, 16 and 32 bits go
   to the devices' ports. Bus errors (DBE) for unmapped addresses; stores
-  are dropped while SR.Isc isolates the cache.
-* **Time.** CPU cycles in `*now*`, each instruction `*cpi*` of them
-  (default 2, `--cpi`): caches, wait states, the multiplier's and the GTE's
-  latencies are not modelled. Devices keep event slots; the run loop runs
+  are dropped while SR.Isc isolates the cache, and clear their line in the
+  instruction cache.
+* **Time.** CPU cycles in `*now*`. An instruction costs its fetch: 1 from
+  the instruction cache (src/isa/mips/icache3k.lisp, 4 KiB, KUSEG and KSEG0
+  while FFFE0130h's bit 11 has it on), plus a miss's refilled words at a
+  cycle each from RAM or at the ROM's access time; uncached, 1 and its
+  region's access time (RAM's 6 waitstates, the ROM's and expansion 1's
+  Delay/Size). `--cpi N` makes it N each instead. The data side's wait
+  states and the multiplier's and the GTE's latencies are not modelled yet.
+  Devices keep event slots; the run loop runs
   them when due. Video: 3413/3406 GPU clocks a line (NTSC/PAL), 263/314
   lines, vblank (IRQ0) at line 240, as [XPS1EMU]; GPU clocks to CPU cycles
   by the exact ratio of 53.693175/53.203425 MHz to 33.8688 MHz. A run is a
@@ -140,9 +146,11 @@ reads the music through the SPU's capture buffers to build the level;
 [XPS1EMU] stops at that point, "LOADING").
 
 Speed (interpreted, the host's one core): 40-110 M instructions a
-second, 85-200 frames a second (PAL needs 50).
+second; a frame runs about 560 000 of them (an instruction a cycle from the
+cache), so 70-250 frames a second (PAL needs 50).
 
-Missing or approximate: the CPU's timing (a fixed CPI), the GPU's drawing
+Missing or approximate: the CPU's data side (wait states, the write
+buffer) and the multiplier's and the GTE's latencies, the GPU's drawing
 time and texture cache, timers' synchronisation modes but two, the
 CD-ROM's exact timings and the sound map, the XA decoder's interpolation
 (samples repeated, not the 7-tap filter), the SPU's reverb resampling and
@@ -181,7 +189,7 @@ Modes: `hle` (the first is the default; `-DXSPE_MODE`).
 | `--show-vram` | off | show all of VRAM (1024 x 512) instead of the display area |
 | `--raster N` | 0 | 1: the GPU's primitives also drawn on Vulkan, exactly (src/present/raster.lisp), and VRAM shown from there; the machine's VRAM stays the reference's; 0 or 1, and 1 is refused with `--no-gpu` |
 | `--raster-check N` | 0: never | every N frames shown, the Vulkan VRAM read back and compared with the reference's (`raster check frame F: VRAM equal`); refused without `--raster 1` |
-| `--cpi N` | 2 | the CPU cycles an instruction counts, 1 to 64 |
+| `--cpi N` | the R3000A's costs | every instruction N cycles, 1 to 64, instead of the R3000A's costs: 1 from the instruction cache, a miss's words refilled on top, an uncached fetch at its region's access time (RAM 7, the BIOS ROM from its Delay/Size) |
 | `--video-aspect ASPECT` | 4:3 | the window's shape for the picture: `4:3`, `16:9`, or `stretch` (it fills the window); the PS1 tells the game nothing, so `--video-out auto` changes nothing in the machine (docs/run.md, "Video out") |
 
 Its own settings (environment variables; the Option cell has the option that sets one):

@@ -21,8 +21,8 @@
 ;;;; cpu/code-in-io program of [PS1TESTS], testCodeInScratchpad, has that
 ;;;; exception). A fetch from an I/O port gives what the port reads. With
 ;;;; SR.Isc (cache isolation, bit 16) stores
-;;;; reach the cache, not memory: they are dropped (the BIOS flushes the
-;;;; instruction cache that way). Memory here is the core's flat guest
+;;;; reach the cache, not memory: they are dropped, and clear their line's
+;;;; valid bits in the instruction cache (the BIOS flushes it that way). Memory here is the core's flat guest
 ;;;; memory (src/core/mem.lisp) at the physical address: RAM at 0, the
 ;;;; scratchpad at 1F800000h, the ROM at 1FC00000h, the bytes in the PS1's
 ;;;; order (MIPS-LOAD byte-swaps the core's big-endian reads, as the
@@ -47,6 +47,16 @@
 (defparameter *memctl* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *ram-size* #x00000B88)
 (defparameter *cache-ctl* 0)
+
+;;; ---- the time an instruction takes -----------------------------------------------------------
+;;; [PSXSPX]: the R3000A runs an instruction a cycle from its instruction cache (src/isa/mips/icache3k.lisp, the
+;;; tags here), which serves KUSEG and KSEG0 while FFFE0130h's bit 11 (IS1) has it on; a miss refills its words
+;;; from RAM at a word a cycle (the DRAM's hyper page mode: "1 clock cycle per word", "DMA Channels") or from
+;;; the ROM at its access time. An uncached fetch (KSEG1, the cache off, I/O) is a bus access: RAM's "1 opcode
+;;; cycle plus 6 waitstates", the BIOS ROM's and expansion 1's from their Delay/Size registers and COM_DELAY
+;;; (DEV-WORD-CYCLES, without the DMA override). Loads, stores and the multiplier cost nothing more here.
+(declaim (type (simple-array (unsigned-byte 32) (256)) *itag*))
+(defparameter *itag* (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0))
 
 (defun dev-word-cycles (delay com to-dev)
   "the cycles a DMA takes to move a 32-bit word through a device whose Delay/Size register is DELAY, COM_DELAY COM
@@ -78,6 +88,20 @@
    ([PS1TESTS] spu/memory-transfer, testDMAWriteTiming); every other channel one"
   (declare (type u8 ch to-dev))
   (if (= ch 4) (dev-word-cycles (aref *memctl* 5) (aref *memctl* 8) to-dev) 1))
+
+(defun fetch-cycles (a p)
+  "the cycles to fetch and run the instruction at virtual A, physical P"
+  (declare (type u32 a p))
+  (let ((word (cond ((< p #x800000) 6)
+                    ((>= p #x1FC00000) (dev-word-cycles (logand (aref *memctl* 4) #xDFFFFFFF) (aref *memctl* 8) 0))
+                    ((< p #x1F800000) (dev-word-cycles (logand (aref *memctl* 2) #xDFFFFFFF) (aref *memctl* 8) 0))
+                    (t 1))))
+    (declare (type u32 word))
+    (if (and (< a #xA0000000) (logbitp 11 *cache-ctl*) (or (< p #x800000) (>= p #x1FC00000)))
+        (let ((n (r3k-icache-fetch *itag* p (if (= (bit-field *cache-ctl* 8 2) 0) 1 0))))
+          (declare (type u32 n))
+          (+ 1 (* n (if (< p #x800000) 1 word))))
+        (+ 1 word))))
 
 (defun bus-error ()
   "a bus error on a data access of the CPU"
@@ -239,6 +263,7 @@
   (if (>= a #xC0000000)
       (fetch-error)                                       ; KSEG2 *(unverified)*: nothing there is known to be code
       (let ((p (logand a #x1FFFFFFF)))
+        (setq *fetch-cycles* (fetch-cycles a p))
         (cond ((< p #x800000) (ram-read32 (logand p #x1FFFFC)))
               ((and (>= p #x1F801000) (< p #x1F803000)) (io-read32 p))
               ((and (>= p #x1FC00000) (< p #x1FC80000)) (ram-read32 p))
@@ -273,7 +298,7 @@
   (declare (type u32 a v))
   (cond ((>= a #xC0000000)
          (if (= a #xFFFE0130) (setq *cache-ctl* v) (bus-error)))
-        ((isolated-p) nil)
+        ((isolated-p) (when (< a #xA0000000) (r3k-icache-invalidate *itag* (logand a #x1FFFFFFF))))
         (t (let ((p (logand a #x1FFFFFFF)))
              (cond ((< p #x800000) (ram-write32 (logand p #x1FFFFC) v))
                    ((and (>= p #x1F801000) (< p #x1F803000)) (io-write32 p v))
@@ -287,7 +312,7 @@
   "the CPU's halfword V to A"
   (declare (type u32 a) (type u16 v))
   (cond ((>= a #xC0000000) (bus-error))
-        ((isolated-p) nil)
+        ((isolated-p) (when (< a #xA0000000) (r3k-icache-invalidate *itag* (logand a #x1FFFFFFF))))
         (t (let ((p (logand a #x1FFFFFFF)))
              (cond ((< p #x800000) (ram-write16 (logand p #x1FFFFE) v))
                    ((and (>= p #x1F801000) (< p #x1F803000)) (io-write16 p v))
@@ -301,7 +326,7 @@
   "the CPU's byte V to A"
   (declare (type u32 a) (type u8 v))
   (cond ((>= a #xC0000000) (bus-error))
-        ((isolated-p) nil)
+        ((isolated-p) (when (< a #xA0000000) (r3k-icache-invalidate *itag* (logand a #x1FFFFFFF))))
         (t (let ((p (logand a #x1FFFFFFF)))
              (cond ((< p #x800000) (ram-write8 (logand p #x1FFFFF) v))
                    ((and (>= p #x1F801000) (< p #x1F803000)) (io-write8 p v))
@@ -344,6 +369,7 @@
 (defun ps1-reset ()
   "power on: the CPU at the reset vector, the devices in their reset state"
   (r3000a-reset *cpu*)
+  (r3k-icache-flush *itag*)
   (gpu-reset *gpu*)
   (setq *gpu-busy-until* 0 *gpu-work-seen* (gpu-work *gpu*))
   (setq *now* 0 *insns* 0 *vblanks* 0 *frames* 0 *ps1-stop* 0

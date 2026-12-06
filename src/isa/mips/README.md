@@ -48,6 +48,7 @@ See [docs/isa.md](../../../docs/isa.md) for the general recipe.
 | `vfpu.lisp` | the Allegrex's VFPU (coprocessor 2): lanes of vectors and matrices, the prefixes, moves, loads and stores, the measured arithmetic and dot product, compares, conversions, matrices; the rest refused by name [PPSSPP] |
 | `model/vr4300.lisp` | the N64's CPU: MIPS III, 64-bit, big-endian, `:translate`, `:fpu64`, `:caches` (not a default model: its own tests) |
 | `vrdefs.lisp` | the VR4300's Status/Cause bits, `vr4300-mode`, `with-cop`, the physical accesses (loaded before `mips1.lisp` when `vr4300` is a model) |
+| `icache3k.lisp` | the R3000A's instruction cache as a timing model: the tags a machine owns, which fetch hits, the words a miss refills ([PSXSPX] "i-Cache") |
 | `cache4k.lisp` | the VR4300's caches (LLE only): lines, fills, write-backs, `vr4300-cache-op`, CACHE [AETHER64] |
 | `mips4k.lisp` | the VR4300's own integer instructions: MULT/DIV's 35-bit operands, DMULT/DDIV, LL/SC/LLD/SCD, the COP2 latch [AETHER64] |
 | `mmu4k.lisp` | the VR4300's translation: segments, the 32-entry TLB, address and TLB exceptions, `vr4300-translate`, `vr4300-vtop`, the fetch [AETHER64] |

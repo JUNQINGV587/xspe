@@ -356,6 +356,8 @@
 
 (defun bios-hardware ()
   "the hardware as the BIOS leaves it before the boot program runs"
+  ;; [PSXSPX] "BIU/Cache Configuration": the BIOS's 0001E988h, the instruction cache on (bit 11), 4-word refills
+  (mips-bus-write32 #xFFFE0130 #x0001E988)
   ;; [PSXSPX] "Memory Control": the devices' bases and Delay/Size, and COM_DELAY, as the BIOS sets them
   (io-write32 #x1F801000 #x1F000000) (io-write32 #x1F801004 #x1F802000)
   (io-write32 #x1F801008 #x0013243F) (io-write32 #x1F80100C #x00003022) (io-write32 #x1F801010 #x0013243F)

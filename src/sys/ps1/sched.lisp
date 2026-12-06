@@ -2,9 +2,11 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Time is counted in CPU cycles (33.8688 MHz, [PSXSPX] "Hardware
-;;;; Numbers"), in *NOW*; every instruction counts *CPI* of them (a
-;;;; constant: caches, wait states and the multiplier's and GTE's latency
-;;;; are not modelled). Each device that does something at a time of its
+;;;; Numbers"), in *NOW*; an instruction counts the cycles its fetch takes
+;;;; (bus.lisp FETCH-CYCLES: 1 from the instruction cache, a miss's refill or
+;;;; an uncached region's access time on top), or *CPI* each when --cpi sets
+;;;; it; the data side's wait states and the multiplier's and GTE's latency
+;;;; are not modelled. Each device that does something at a time of its
 ;;;; own (the video beam, the timers, the CD-ROM drive, DMA completions,
 ;;;; the serial port, the SPU's output) keeps one event slot: the cycle of
 ;;;; its next event, or none. *NEXT-EVENT* is the earliest; the run loop
@@ -37,7 +39,9 @@
          (type u32 *cpi*) (type u8 *ps1-stop*))
 (defparameter *now* 0)
 (defparameter *next-event* 0)
-(defparameter *cpi* 2)                 ; cycles per instruction
+(defparameter *cpi* 0)                 ; 0: each instruction its fetch's cycles; N: N each (--cpi)
+(declaim (type u32 *fetch-cycles*))
+(defparameter *fetch-cycles* 1)         ; the cycles the instruction just fetched takes (bus.lisp FETCH-CYCLES)
 (defparameter *insns* 0)
 (defparameter *vblanks* 0)
 (defparameter *frames* 0)              ; frames shown (one per vblank with the display on)
@@ -261,6 +265,14 @@
     (when (= *ps1-stop* 0) (setq *ps1-stop* 1)))
   nil)
 
+(defun ps1-cpu-step (cpu)
+  "an instruction of CPU (or the interrupt it takes) and the cycles it costs"
+  (declare (type mips cpu))
+  (setq *fetch-cycles* 1)
+  (r3000a-sys-step cpu)
+  (setq *now* (+ *now* (if (= *cpi* 0) *fetch-cycles* *cpi*)) *insns* (+ *insns* 1))
+  nil)
+
 (defun ps1-run ()
   "run the machine until a limit (*FRAME-LIMIT*, *INSN-LIMIT*) or the end:
    *PS1-STOP* then says why (1 a limit, 2 the program ended)"
@@ -275,7 +287,5 @@
             (let ((r (the u8 (ps1-hle-trap))))
               (cond ((= r 1) (ps1-idle) (ps1-limits))
                     ((= r 2) (setq *ps1-stop* 2))))
-            (progn
-              (r3000a-sys-step cpu)
-              (setq *now* (+ *now* *cpi*) *insns* (+ *insns* 1)))))))
+            (ps1-cpu-step cpu)))))
   nil)

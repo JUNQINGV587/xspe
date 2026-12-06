@@ -340,7 +340,8 @@
                 (ret 0)))
       (#x42 (ret (load-exe a0 a1)))                            ; LoadExeFile
       (#x43 (hle-exec a0 a1 a2))                               ; DoExecute
-      ((#x44 #x45) (ret-void))                                 ; FlushCache, init_a0_b0_c0_vectors
+      (#x44 (r3k-icache-flush *itag*) (ret-void))             ; FlushCache: every line of the instruction cache empty
+      (#x45 (ret-void))                                        ; init_a0_b0_c0_vectors
       ((#x46 #x47) (gpu-upload a0 a1 a2 (reg r-a3) (arg 4)) (ret 0))   ; GPU_dw, gpu_send_dma
       (#x48 (io-write32 #x1F801814 a0) (ret 0))                 ; SendGP1Command
       (#x49 (io-write32 #x1F801810 a0) (ret 0))                 ; GPU_cw

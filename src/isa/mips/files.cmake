@@ -44,9 +44,10 @@ function(xspe_mips_files var models bus)
         list(APPEND l ${d}/vrdefs.lisp ${d}/cache4k.lisp)
     endif()
     list(APPEND l ${d}/mips1.lisp)
-    # the R3000A's own: its coprocessor 0 (the PS1's) and its coprocessor 2, the GTE
+    # the R3000A's own: its coprocessor 0 (the PS1's), its coprocessor 2, the GTE, and its instruction cache's
+    # timing, which a machine charges (the PS1's fetch costs)
     if(r3000a IN_LIST models)
-        list(APPEND l ${d}/cop0r3k.lisp ${d}/gte.lisp)
+        list(APPEND l ${d}/cop0r3k.lisp ${d}/gte.lisp ${d}/icache3k.lisp)
     endif()
     # MIPS II and III, the R5900's and the VR4300's (MIPS II's alone the Allegrex's)
     if(r5900 IN_LIST models OR vr4300 IN_LIST models OR allegrex IN_LIST models)
