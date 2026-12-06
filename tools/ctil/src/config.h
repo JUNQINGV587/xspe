@@ -15,6 +15,13 @@
 #define CTIL_IMM_MIN 0LL
 #define CTIL_IMM_MAX 0x7FFFFFFFLL   /* 2^31 - 1; a negative integer and one from 2^31 are bignums */
 
+/* ---- a collection runs only where a call returns (apply_lisp), once this many objects were made since the
+ * last one (Liz, 2026-12-04, option (a)), or once a container used half the room the last one left it:
+ * a container is full only if one call, between two returns, takes the other half ---- */
+#ifndef CTIL_PHASE_OBJECTS
+#define CTIL_PHASE_OBJECTS (1u << 24)
+#endif
+
 /* ---- the containers' bounds: the objects of each kind alive at once (between two collections, what
  * was alive at the last one and what was made since); the evaluator's stack is CTIL_MAX_FRAME_SLOTS of
  * the conses ---- */

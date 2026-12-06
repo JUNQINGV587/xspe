@@ -811,7 +811,7 @@ L apply_lisp(L fn, L args)
 		if (n < PRIM_MIN(fn) || (PRIM_MAX(fn) >= 0 && n > PRIM_MAX(fn)))
 			ctil_error(cur_call_form, "%s: wrong number of arguments (%d)", PRIM_NAME(fn), n);
 		mv_set = 0;
-		return PRIM_FN(fn)(args, cur_call_form);
+		return phase_end(PRIM_FN(fn)(args, cur_call_form));
 	}
 	if (KIND(fn) == K_FN) {
 		size_t save_sp = sp;
@@ -830,7 +830,7 @@ L apply_lisp(L fn, L args)
 		code_pkg = save_pkg;
 		mv_set = ms;
 		mv_list = ml;
-		return r;
+		return phase_end(r);
 	}
 	ctil_error(fn, "not a function");
 }

@@ -311,6 +311,11 @@ void gc_root_fn(void (*fn)(void)); /* called at mark time; uses gc_mark */
 void gc_pre_fn(void (*fn)(void));  /* called before each collection (caches) */
 void gc_mark(L o);
 void gc_collect(void);
+extern size_t ctil_made;  /* objects made since the last collection */
+extern int ctil_cut_due;  /* CTIL_PHASE_OBJECTS were made, or a container used half the room it had left */
+L gc_cut(L keep);         /* a collection, KEEP kept: what a call returns */
+/* the end of a call: where a collection runs, once one is due */
+static inline L phase_end(L r) { return ctil_cut_due ? gc_cut(r) : r; }
 extern int gc_enabled;
 
 void *ctil_alloc(size_t n);

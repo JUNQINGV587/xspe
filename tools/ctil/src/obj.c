@@ -52,14 +52,21 @@ struct ctil_objs g_objs;
 
 typedef struct {
 	const char *what, *macro; /* for the bound's error */
-	uint32_t max, top, nfree, first;
-	uint32_t *free;  /* the indices given back, a stack */
-	uint64_t *res;   /* a slot in use */
-	uint64_t *mark;  /* reached at the last mark */
+	uint32_t max;             /* the bound */
+	uint32_t first;           /* the first index made (the conses below it are the evaluator's stack) */
+	uint32_t top;             /* past the highest index made */
+	uint32_t used;            /* the slots in use */
+	uint32_t due;             /* used this far brings the next collection forward: half the room left */
+	uint32_t nfree;
+	uint32_t *free; /* the indices given back, a stack */
+	uint64_t *res;  /* a slot in use */
+	uint64_t *mark; /* reached at the last mark */
 } box;
 
 static box g_box[K_NKINDS];
-static size_t alloc_since_gc, live_after_gc;
+static size_t live_after_gc;
+size_t ctil_made;
+int ctil_cut_due;
 static char *stack_bottom;
 int gc_enabled;
 static L **roots;
@@ -146,6 +153,7 @@ static void box_init(int k, const char *what, const char *macro, uint32_t max)
 	b->what = what;
 	b->macro = macro;
 	b->max = max;
+	b->due = max / 2;
 	RESERVE(b->free, max);
 	RESERVE(b->res, (max + 63) / 64);
 	RESERVE(b->mark, (max + 63) / 64);
@@ -458,7 +466,7 @@ static size_t live_count(void)
 	size_t n = 0;
 	int k;
 	for (k = 0; k < K_NKINDS; k++)
-		n += g_box[k].top - g_box[k].first - g_box[k].nfree;
+		n += g_box[k].used;
 	return n;
 }
 
@@ -466,6 +474,7 @@ static void gc_collect_inner(void)
 {
 	size_t i;
 	int k;
+	uint32_t used[K_NKINDS];
 	char here;
 	for (i = 0; i < npre_fns; i++)
 		pre_fns[i]();
@@ -482,6 +491,8 @@ static void gc_collect_inner(void)
 	}
 	while (mark_sp)
 		trace(mark_stack[--mark_sp]);
+	for (k = 0; k < K_NKINDS; k++)
+		used[k] = g_box[k].used;
 	/* sweep: a resident slot left unmarked goes back */
 	for (k = 0; k < K_NKINDS; k++) {
 		box *b = &g_box[k];
@@ -498,17 +509,26 @@ static void gc_collect_inner(void)
 				finalize(H_MAKE(k, i2));
 				BIT_CLR(b->res, i2);
 				b->free[b->nfree++] = i2;
+				b->used--;
 			}
 			b->mark[w] = 0;
 		}
+		b->due = b->used + (b->max - b->used) / 2;
 	}
 	live_after_gc = live_count();
-	alloc_since_gc = 0;
 	gc_count++;
 	if (gc_stats < 0)
 		gc_stats = getenv("CTIL_GC_STATS") != NULL;
-	if (gc_stats)
-		fprintf(stderr, "ctil: gc %lu: %zu live objects\n", gc_count, live_after_gc);
+	if (gc_stats) {
+		fprintf(stderr, "ctil: gc %lu: %zu made since the last, %zu live; in use at the collection:", gc_count,
+			ctil_made, live_after_gc);
+		for (k = 0; k < K_NKINDS; k++)
+			if (used[k])
+				fprintf(stderr, " %s %u of %u,", g_box[k].what, used[k], (unsigned)g_box[k].max);
+		fputc('\n', stderr);
+	}
+	ctil_made = 0;
+	ctil_cut_due = 0;
 }
 
 void gc_collect(void)
@@ -517,6 +537,15 @@ void gc_collect(void)
 	 * and a handle may live in one */
 	__builtin_unwind_init();
 	gc_collect_inner();
+}
+
+L gc_cut(L keep)
+{
+	L stk = estk_top;
+	estk_cons(keep, NIL); /* KEEP may be in no callee-saved register, nor on the stack */
+	gc_collect();
+	estk_release(stk);
+	return keep;
 }
 
 static long gc_stress = -1; /* CTIL_GC_STRESS=N: collect every N allocations */
@@ -532,15 +561,14 @@ static uint32_t slot_new(int k)
 		if (k == K_SYM && b->top == 1)
 			b->top = 2; /* ABSENT's */
 		i = b->top++;
-	} else {
-		if (gc_enabled)
-			gc_collect();
-		if (b->nfree)
-			i = b->free[--b->nfree];
-		else
-			ctil_error(ABSENT, "the %s container is full: %s is %u, and all %u are in use after a collection",
-				   b->what, b->macro, (unsigned)b->max, (unsigned)(b->top - b->first));
-	}
+	} else
+		ctil_error(ABSENT,
+			   "the %s container is full: %s is %u, all in use; %zu objects were made since the last "
+			   "collection (one runs where a call returns, once CTIL_PHASE_OBJECTS = %u were made or a "
+			   "container used half the room it had left)",
+			   b->what, b->macro, (unsigned)b->max, ctil_made, (unsigned)CTIL_PHASE_OBJECTS);
+	if (++b->used >= b->due)
+		ctil_cut_due = 1;
 	BIT_SET(b->res, i);
 	g_objs.file[k][i] = 0;
 	g_objs.line[k][i] = 0;
@@ -555,14 +583,12 @@ L obj_new(int kind)
 		const char *e = getenv("CTIL_GC_STRESS");
 		gc_stress = e ? atol(e) : 0;
 	}
-	if (gc_stress > 0 && gc_enabled && alloc_since_gc >= (size_t)gc_stress)
-		gc_collect();
-	/* collect once twice the live data (and at least 2M objects) has been made since the last
-	 * collection: its cost is spread over that many allocations */
-	if (gc_enabled && alloc_since_gc >= (2 * live_after_gc > 2000000 ? 2 * live_after_gc : 2000000))
+	/* the stress test collects at the allocation itself, a stricter place than a call's return */
+	if (gc_stress > 0 && gc_enabled && ctil_made >= (size_t)gc_stress)
 		gc_collect();
 	i = slot_new(kind);
-	alloc_since_gc++;
+	if (++ctil_made >= CTIL_PHASE_OBJECTS)
+		ctil_cut_due = 1;
 	o = H_MAKE(kind, i);
 	switch (kind) {
 	case K_SYM:
