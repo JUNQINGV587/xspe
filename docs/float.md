@@ -30,8 +30,8 @@ prover) compares their rules, and the primitive means the same everywhere.
   must fit its format's width (wrap a wider register first: `(wrap 32 x)`).
 * `fmt` is a constant keyword: `:f16` (binary16), `:bf16` (bfloat16), `:f32`
   (binary32), `:f64` (binary64), and the 680x0's extended format
-  `:ext68k` with `:ext68k/24` and `:ext68k/53` (below). x87's extended
-  format can come later, as one more rule set.
+  `:ext68k` with `:ext68k/24` and `:ext68k/53`, and the x87's double
+  extended format `:ext80` with `:ext80/p24` and `:ext80/p53` (below).
 * A format is an encoding and a rounding (`*float-formats*`,
   `*float-format-rules*`). The encoding: the exponent and fraction widths,
   and whether the integer bit is stored. The rounding: the precision and
@@ -51,6 +51,13 @@ prover) compares their rules, and the primitive means the same everywhere.
   computes in `:ext68k/p53`, and its F arithmetic in `:ext68k/sgl`
   (`src/isa/alpha/vax.lisp`). `ffma` has no extended form: its exact product needs 2p
   bits.
+  `:ext80` (the x87's, [SDM]) has the same 80 bits, but IEEE's exponents:
+  exponent 0 is 2^-16382, as exponent 1, and holds the denormals (integer
+  bit 0); a pseudo-denormal (exponent 0, integer bit 1) reads as its value;
+  an infinity's integer bit is 1. `:ext80/p24` and `:ext80/p53` round to 24
+  and 53 bits in the extended exponent range, as the x87's precision
+  control does. The unnormals and pseudo-NaNs, which the x87 refuses as
+  operands, are the ISA's rule (`src/isa/x86/x87.lisp`).
 * `rm`, the rounding mode, is a keyword or an expression of the state giving
   its code:
 
@@ -330,6 +337,14 @@ half a unit under a 30-bit value.
   a single's value, a tie between two singles and the doubles next to it,
   around the smallest and the largest singles), every mode as a constant and
   as a value, results and flags with both tininess rules.
+
+* `core_x80diff` and `lower_x80diff`: `tests/core/x80diff.c` (an x86
+  host) runs random `:ext80` cases through the host's own x87 FPU, every
+  exception masked, in four modes and three precisions (FCW.PC): add, sub,
+  mul, div, sqrt (rounded to the precision), round to integer, the
+  conversions to and from f64 and f32, and from a 64-bit integer. Results
+  and flags (tininess after rounding) must be equal; a NaN result is
+  checked to be a NaN.
 
 * `core_extdiff` and `lower_extdiff`: `tests/core/extdiff.c`, built with
   GNU MPFR [MPFR] where it is installed, writes random `:ext68k` cases

@@ -102,6 +102,19 @@
 ;;; G and D arithmetic computes in :ext68k/p53, and its F arithmetic in :ext68k/sgl
 ;;; (src/isa/alpha/vax.lisp); the VAX exponent range is a rule of each ISA.
 ;;;
+;;; The x87's double extended format ([SDM] Vol. 2A, FLD and FXAM's
+;;; classes; the 80-bit register layout of Vol. 1, 4.2.2 *(unverified)*)
+;;; also stores the integer bit, but its exponents are IEEE's: biased
+;;; exponent 0 is 2^(1-bias), as exponent 1, and holds the denormals
+;;; (integer bit 0) and the pseudo-denormals (integer bit 1, read as the
+;;; normal value of exponent 1); an infinity's integer bit is 1. Its
+;;; least normal value is 2^-16382 and its least denormal 2^-16445. A
+;;; result is canonical: a denormal has exponent 0. :ext80 rounds to its 64
+;;; bits; :ext80/p24 and :ext80/p53 to 24 and 53 bits in the extended
+;;; exponent range, as the x87's precision control does (FCW.PC). The
+;;; unnormals and pseudo-NaNs, which the x87 refuses as operands, are the
+;;; ISA's rule (src/isa/x86/x87.lisp).
+;;;
 ;;; The reference functions take the format as one integer (FLOAT-DESC), a
 ;;; constant wherever a primitive is written, so ctil specialises each
 ;;; function per format and folds the fields. A rounding mode is 0..4.
@@ -110,7 +123,7 @@
   (defparameter *float-formats*
     '((:f16 5 10) (:bf16 8 7) (:f32 8 23) (:f64 11 52)
       (:ext68k 15 63) (:ext68k/24 15 63) (:ext68k/53 15 63) (:ext68k/sgl 15 63)
-      (:ext68k/p53 15 63) (:f11 5 6) (:f10 5 5))
+      (:ext68k/p53 15 63) (:ext80 15 63) (:ext80/p24 15 63) (:ext80/p53 15 63) (:f11 5 6) (:f10 5 5))
     "each format keyword with its exponent and fraction widths (the fraction
      without a stored integer bit). :f11 and :f10 are the magnitudes of the
      unsigned small floats of the texel formats (B10G11R11_UFLOAT's fields,
@@ -118,9 +131,12 @@
      bits of fraction, the sign bit above them always 0 there")
   (defparameter *float-format-rules*
     '((:ext68k :explicit t) (:ext68k/24 :explicit t :round :f32) (:ext68k/53 :explicit t :round :f64)
-      (:ext68k/sgl :explicit t :precision 24) (:ext68k/p53 :explicit t :precision 53))
+      (:ext68k/sgl :explicit t :precision 24) (:ext68k/p53 :explicit t :precision 53)
+      (:ext80 :explicit :ieee) (:ext80/p24 :explicit :ieee :precision 24)
+      (:ext80/p53 :explicit :ieee :precision 53))
     "the rules of the formats that are not interchange formats: :explicit,
-     the integer bit is stored, with the 680x0's rules; :round, the
+     the integer bit is stored, with the 680x0's rules (t) or with IEEE's
+     exponents, the x87's (:ieee); :round, the
      interchange format whose precision and exponent range a result is
      rounded to; :precision, a precision less than the encoding's, with the
      encoding's own exponent range")
@@ -141,12 +157,14 @@
   (defun float-desc (fmt)
     "FMT as the integer the reference functions take: WE in bits 0-4, WM in
      5-11, 1 in bit 12 for a stored integer bit, the rounding precision in
-     13-19, the exponent width of the rounding range in 20-24"
+     13-19, the exponent width of the rounding range in 20-24, 1 in bit 25
+     for IEEE's exponents with a stored integer bit (:explicit :ieee)"
     (destructuring-bind (we wm) (float-format fmt)
       (destructuring-bind (rwe rwm)
           (let ((r (float-rule fmt :round)) (p (float-rule fmt :precision)))
             (cond (r (float-format r)) (p (list we (1- p))) (t (list we wm))))
-        (logior we (ash wm 5) (ash (if (float-rule fmt :explicit) 1 0) 12) (ash (1+ rwm) 13) (ash rwe 20)))))
+        (logior we (ash wm 5) (ash (if (float-rule fmt :explicit) 1 0) 12) (ash (1+ rwm) 13) (ash rwe 20)
+                (ash (if (eq (float-rule fmt :explicit) :ieee) 1 0) 25)))))
   (defun rounding-form (rm)
     "the code of the rounding mode keyword RM, or RM itself: an expression giving 0..4"
     (if (keywordp rm)
@@ -160,6 +178,9 @@
 (defmacro ieee-fx (f) "1 if the integer bit is stored" `(ldb (byte 1 12) ,f))
 (defmacro ieee-p (f) "the rounding precision" `(ldb (byte 7 13) ,f))
 (defmacro ieee-rwe (f) "the exponent width of the rounding range" `(ldb (byte 5 20) ,f))
+(defmacro ieee-xi (f) "1 if the integer bit is stored with IEEE's exponents (the x87's)" `(ldb (byte 1 25) ,f))
+(defmacro ieee-fx68 (f) "1 if exponent 0 is 2^-bias (the 680x0's stored integer bit)"
+  `(logand (ieee-fx ,f) (- 1 (ieee-xi ,f))))
 (defmacro ieee-signpos (f) `(+ (ieee-we ,f) (ieee-wm ,f) (ieee-fx ,f)))
 (defmacro ieee-sign (f x) `(bit-at ,x (ieee-signpos ,f)))
 (defmacro ieee-biased (f x) `(bit-field ,x (+ (ieee-wm ,f) (ieee-fx ,f)) (ieee-we ,f)))
@@ -189,7 +210,9 @@
 (defun ieee-dnan (f)
   (logior (ash (ieee-maxb f) (+ (ieee-wm f) (ieee-fx f))) (ash (ieee-fx f) (ieee-wm f))
           (ash 1 (- (ieee-wm f) 1))))
-(defun ieee-inf (f sign) (logior (ash sign (ieee-signpos f)) (ash (ieee-maxb f) (+ (ieee-wm f) (ieee-fx f)))))
+;; an infinity's integer bit is 0 in the 680x0's format, 1 in the x87's
+(defun ieee-inf (f sign) (logior (ash sign (ieee-signpos f)) (ash (ieee-maxb f) (+ (ieee-wm f) (ieee-fx f)))
+                                 (ash (ieee-xi f) (ieee-wm f))))
 (defun ieee-zero (f sign) (ash sign (ieee-signpos f)))
 
 ;; a finite value is (-1)^sign * sig * 2^exp
@@ -198,7 +221,7 @@
         ((= (ieee-biased f x) 0) (ieee-frac f x))
         (t (logior (ieee-frac f x) (ash 1 (ieee-wm f))))))
 (defun ieee-exp (f x)
-  (- (if (= (ieee-fx f) 1) (ieee-biased f x) (max (ieee-biased f x) 1)) (ieee-bias f) (ieee-wm f)))
+  (- (if (= (ieee-fx68 f) 1) (ieee-biased f x) (max (ieee-biased f x) 1)) (ieee-bias f) (ieee-wm f)))
 
 ;; the exception flags, as a mask
 (defconstant +fflag-invalid+ 1)
@@ -224,10 +247,16 @@
   (if (or (= (ieee-fx f) 0) (ieee-nan-p f x) (ieee-inf-p f x))
       x
       (let* ((wm (ieee-wm f)) (b (ieee-biased f x)) (m (bit-field x 0 (+ wm 1))))
-        (if (= m 0)
-            (ieee-zero f (ieee-sign f x))
-            (let ((n (min b (- (+ wm 1) (integer-length m)))))
-              (logior (ash (ieee-sign f x) (ieee-signpos f)) (ash (- b n) (+ wm 1)) (ash m n)))))))
+        (cond ((= m 0) (ieee-zero f (ieee-sign f x)))
+              ((= (ieee-xi f) 1)
+               ;; IEEE's exponents: exponent 0 is exponent 1; a value that stays below 2^63 units
+               ;; of the least exponent is a denormal (exponent 0)
+               (let* ((b1 (max b 1)) (n (min (- b1 1) (- (+ wm 1) (integer-length m)))) (m2 (ash m n)))
+                 (logior (ash (ieee-sign f x) (ieee-signpos f))
+                         (ash (if (logbitp wm m2) (- b1 n) 0) (+ wm 1)) m2)))
+              (t
+               (let ((n (min b (- (+ wm 1) (integer-length m)))))
+                 (logior (ash (ieee-sign f x) (ieee-signpos f)) (ash (- b n) (+ wm 1)) (ash m n))))))))
 
 ;;; ---- rounding ---------------------------------------------------------------------------
 
@@ -261,11 +290,12 @@
    holds exactly"
   (let* ((wm (ieee-wm f)) (fx (ieee-fx f)) (bias (ieee-bias f))
          ;; the exponent of the leading bit, or the least normal one (a subnormal)
-         (ee (max (+ u (integer-length q) -1) (- 1 fx bias)))
+         (ee (max (+ u (integer-length q) -1) (- 1 (ieee-fx68 f) bias)))
          (m (ash q (- u (- ee wm)))))
     (logior (ash sign (ieee-signpos f))
             (if (= fx 1)
-                (logior (ash (+ ee bias) (+ wm 1)) m)
+                ;; IEEE's exponents: a denormal (integer bit 0) has exponent 0
+                (logior (ash (if (and (= (ieee-xi f) 1) (not (logbitp wm m))) 0 (+ ee bias)) (+ wm 1)) m)
                 ;; a normal m carries its leading bit into the exponent field
                 (+ (ash (+ ee bias -1) wm) m)))))
 
@@ -277,7 +307,7 @@
   (let* ((p (ieee-p f))
          (rbias (- (ash 1 (- (ieee-rwe f) 1)) 1))
          (own (= (ieee-rwe f) (ieee-we f)))
-         (emin (if own (- 1 (ieee-fx f) (ieee-bias f)) (- 1 rbias)))   ; the least normal exponent
+         (emin (if own (- 1 (ieee-fx68 f) (ieee-bias f)) (- 1 rbias)))   ; the least normal exponent
          (emax (if own (ieee-bias f) rbias))
          (len (integer-length sig))
          (e (+ exp len -1))                             ; the exponent of the leading bit
