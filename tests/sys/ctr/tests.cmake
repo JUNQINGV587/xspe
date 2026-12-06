@@ -45,7 +45,7 @@ endif()
 set(ctr_out ${CMAKE_CURRENT_BINARY_DIR}/ctr)
 add_test(NAME ctr_programs
     COMMAND ${CMAKE_COMMAND} -DMC=${XSPE_LLVM_MC} -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DSRC=${ctr_t} -DOUT=${ctr_out}
-        "-DPROGS=svcinfo;socket;timeref;amtest;frdtest;unknown;mictest;irtest;camtest;applets;crotest" -P ${ctr_t}/mk3dsx.cmake)
+        "-DPROGS=svcinfo;socket;timeref;amtest;frdtest;unknown;mictest;irtest;camtest;applets;crotest;udstest" -P ${ctr_t}/mk3dsx.cmake)
 set_tests_properties(ctr_programs PROPERTIES FIXTURES_SETUP ctr_prog)
 add_test(NAME ctr_svc_info COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 30
     ${ctr_out}/svcinfo.3dsx)
@@ -300,3 +300,63 @@ set(ctr_cro
 string(JOIN "[^\n]*\n(ctr: [^d][^\n]*\n)*ctr: debug: cro: " ctr_cro_re ${ctr_cro})
 set_tests_properties(ctr_cro PROPERTIES FIXTURES_REQUIRED ctr_prog
     PASS_REGULAR_EXPRESSION "ctr: debug: cro: ${ctr_cro_re}[^\n]*\nctr: the program exited")
+# nwm::UDS with no other console near (src/sys/ctr/service/uds.lisp): udstest.s scans (300 ms, no network), hosts a
+# network of its own alone, binds, pulls nothing, sends to everyone and to a node that is not there, keeps the
+# application data, connects to a host that never answers (Timeout after 5 s), and every refusal on the way; the
+# run's lines whole, one after another (40 groups would pass the CMake regex's limit).
+add_test(NAME ctr_uds COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 900
+    ${ctr_out}/udstest.3dsx)
+set(ctr_uds
+    "ctr: debug: uds: nwm::UDS from srv:, a session 00000001 00000000 00000000"
+    "ctr: nwm::UDS: command 000B before Initialize: refused \\(C94113F8\\) \\(once\\)"
+    "ctr: debug: uds: GetConnectionStatus before Initialize C94113F8 00000000 00000000"
+    "ctr: nwm::UDS: Initialize's block \\(handle 00000203\\) is no block of 00002000 bytes: refused \\(D9001830\\)"
+    "ctr: debug: uds: Initialize, a block of 1000h said to be 2000h D9001830 00000000 00000000"
+    "ctr: debug: uds: Initialize: the result, the copy descriptor, an event 00000000 00000000 00000001"
+    "ctr: debug: uds: GetConnectionStatus: the status, word 13 00000000 00000003 00000000"
+    "ctr: nwm::UDS: no other console is near: a scan finds no network \\(once\\)"
+    "ctr: debug: uds: RecvBeaconBroadcastData: the result, the total size, the entries 00000000 0000000C 00000000"
+    "ctr: debug: uds: the scan took 300 ms or more 00000001 00000000 00000000"
+    "ctr: nwm::UDS: BeginHostingNetwork: max nodes 1 \\(2 to 16\\), application data 0 bytes \\(200 at most\\): refused \\(E10113EA\\)"
+    "ctr: debug: uds: BeginHostingNetwork of one node E10113EA 00000000 00000000"
+    "ctr: nwm::UDS: hosting a network: no other console is near, so nobody joins \\(once\\)"
+    "ctr: debug: uds: BeginHostingNetwork of four 00000000 00000000 00000000"
+    "ctr: debug: uds: the connection status event, a wait of 0 00000000 00000000 00000000"
+    "ctr: debug: uds: GetConnectionStatus: the status, the node and the nodes changed 00000000 00000006 00010001"
+    "ctr: debug: uds: GetConnectionStatus again: the node and the nodes changed, word 13 00000000 00000001 00010401"
+    "ctr: debug: uds: GetNodeInformation 1: the seed 00000000 55667788 11223344"
+    "ctr: debug: uds: GetNodeInformation 2 C90113FA 00000000 00000000"
+    "ctr: debug: uds: GetChannel 00000000 0000000B 00000000"
+    "ctr: debug: uds: Bind 1 on channel 1: the result, the copy descriptor, an event 00000000 00000000 00000001"
+    "ctr: nwm::UDS: Bind of id 00000002 on the data channel 1: an id or channel 0, or a channel already bound: refused \\(E10113EA\\)"
+    "ctr: debug: uds: Bind 2 on channel 1 too E10113EA 00000000 00000000"
+    "ctr: nwm::UDS: Bind's receive size 00000100 is under 5F4h: refused \\(E10113E9\\)"
+    "ctr: debug: uds: Bind 3 with 100h bytes E10113E9 00000000 00000000"
+    "ctr: debug: uds: PullPacket: the result, the size, the buffer's descriptor 00000000 00000000 00100002"
+    "ctr: debug: uds: PullPacket of a bind not made C8A113EA 00000000 00000000"
+    "ctr: debug: uds: SendTo everyone 00000000 00000000 00000000"
+    "ctr: debug: uds: SendTo node 2 C90113FA 00000000 00000000"
+    "ctr: debug: uds: SendTo of 5C7h bytes E10113E9 00000000 00000000"
+    "ctr: debug: uds: SetApplicationData 00000000 00000000 00000000"
+    "ctr: debug: uds: GetApplicationData: the result, the size, the data 00000000 00000004 44434241"
+    "ctr: debug: uds: GetApplicationData with room for 2 00000000 00000000 00000000"
+    "ctr: debug: uds: DisconnectNetwork of the host C8A111EA 00000000 00000000"
+    "ctr: debug: uds: Unbind 1: the result, the id 00000000 00000001 00000000"
+    "ctr: debug: uds: the bind's event, a wait of 0 00000000 00000000 00000000"
+    "ctr: debug: uds: Unbind 0 E10113EA 00000000 00000000"
+    "ctr: debug: uds: DestroyNetwork 00000000 00000000 00000000"
+    "ctr: debug: uds: DestroyNetwork again C8A111EA 00000000 00000000"
+    "ctr: debug: uds: GetConnectionStatus: the status, word 13 00000000 00000003 00000000"
+    "ctr: nwm::UDS: ConnectToNetwork: no host is near to answer: it times out after 5 s \\(C92113FE\\) \\(once\\)"
+    "ctr: debug: uds: ConnectToNetwork: the result, 5 s or more C92113FE 00000001 00000000"
+    "ctr: debug: uds: GetConnectionStatus: the status 00000000 00000003 00000000"
+    "ctr: debug: uds: EjectClient 2, not hosting E0A113EA 00000000 00000000"
+    "ctr: debug: uds: EjectClient 1 E10113EA 00000000 00000000"
+    "ctr: debug: uds: DecryptBeaconData C8A113FA 00000000 00000000"
+    "ctr: debug: uds: command 23h, the scan channels 00000000 00000421 00000000"
+    "ctr: debug: uds: Shutdown 00000000 00000000 00000000"
+    "ctr: nwm::UDS: command 001A before Initialize: refused \\(C94113F8\\) \\(once\\)"
+    "ctr: debug: uds: GetChannel after Shutdown C94113F8 00000000 00000000")
+string(JOIN "\n" ctr_uds_re ${ctr_uds})
+set_tests_properties(ctr_uds PROPERTIES FIXTURES_REQUIRED ctr_prog
+    PASS_REGULAR_EXPRESSION "${ctr_uds_re}\nctr: the program exited")

@@ -694,7 +694,9 @@ they belong to.
   behaviour, which follows Azahar's kernel); `src/3ds/ipc/ipc.c` and
   `src/3ds/services/*.c` (srv, apt, fs, file, hid, gsp, cfg, system, ac,
   irrst, dsp, csnd, font, soc, am, frd, mic, ir, cam, swkbd, mii_selector,
-  ldr and cro (the CRO format's work, ported line for line):
+  ldr and cro (the CRO format's work, ported line for line), uds (the host's
+  address 02:53 and the console's IPv4 address, the refusals before Initialize and
+  of a bad block, command 23h's scan channels, DecryptBeaconData's NotFound)):
   what each command answers, the applets' answers and the Mii's fields; ported from
   Azahar's services, GPL-2.0-or-later); `src/3ds/audio/dsp.c`, `source.c`,
   `mixers.c`, `mix.c`, `csnd.c` and `internal.h` (the DSP's firmware
@@ -2151,7 +2153,17 @@ code is never translated or copied. Cite the file and the commit.
   src/core/hle/service/cam/cam.cpp and cam.h (the commands, the presets,
   the frame rates' latencies, the transfer arithmetic, the blank camera's
   frame, the stereo calibration's values; GPL-2.0-or-later), for
-  src/sys/ctr/service/cam.lisp and tests/sys/ctr/camtest.s.
+  src/sys/ctr/service/cam.lisp and tests/sys/ctr/camtest.s; ldr:ro,
+  src/core/hle/service/ldr_ro/ldr_ro.cpp (each command's words: LoadCRO's
+  eleven, the CRR's address last; GPL-2.0-or-later), for
+  src/sys/ctr/service/ldr.lisp and tests/sys/ctr/crotest.s; nwm::UDS,
+  src/core/hle/service/nwm/nwm_uds.cpp (each command's words and checks,
+  the scan's 300 ms, the connection's 5 s and its Timeout, the binds' limits;
+  GPL-3.0-or-later), nwm_uds.h and uds_beacon.h (NodeInfo, NetworkInfo,
+  ConnectionStatus, the beacon reply's header; GPL-2.0-or-later) and
+  src/core/hle/result.h (the descriptions, summaries, levels and module 68
+  that make its results; GPL-2.0-or-later), for src/sys/ctr/service/uds.lisp
+  and tests/sys/ctr/udstest.s.
 - **[NIHSTRO]** nihstro, Tony Wasserka, https://github.com/neobrain/nihstro,
   BSD-3-Clause: include/nihstro/shader_bytecode.h, the PICA200 shader's
   opcodes, instruction formats and operand descriptors, as [SCARLETNX]'s

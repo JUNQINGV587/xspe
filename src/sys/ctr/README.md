@@ -84,7 +84,9 @@ in the player's place (`service/applets.lisp`): the software keyboard (the game'
 user name, with OK, or Cancel when it breaks the game's rule) and the Mii selector (the kit's own Mii).
 `ldr:ro` loads a game's CRO modules against its static module (`service/ldr.lisp`, `cro.lisp`): checked,
 shown at their address, rebased, linked by name, by index and anonymously, fixed, unloaded; a step that
-fails puts back every word it changed. The DSP is a named gap: its firmware is not loaded and nothing plays. A service name that the kit does not have gets a
+fails puts back every word it changed. `nwm::UDS` is the local wireless of a console with no other console
+near (`service/uds.lisp`): a scan finds no network, a network hosted has its host alone, a connection
+times out after 5 s. The DSP is a named gap: its firmware is not loaded and nothing plays. A service name that the kit does not have gets a
 stand-in session. That session answers each command with success and zeros in every other word of
 the reply, never the request's own, and says so once per name; a command a service's file does not
 describe is answered so too.
