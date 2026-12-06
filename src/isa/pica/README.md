@@ -190,5 +190,12 @@ in `XSPE_MACHINE_GPUS`). The NDS, the N64 and the PS2 are not.
 What the presenter does not yet plan goes to the CPU side, counted by
 reason: textures, the blend equations that no PICA blend equals (the
 PS1's B/2+F/2 and B+F/4, and every blend on a Gouraud source: the
-source's low 3 bits carry), dithering, lines and the mask bit. The open
+source's low 3 bits carry), dithering and lines. Two differences
+are accepted and counted, each said in the presenter's summary as an
+"approx" reason: an edge pixel (the PICA's edge rule at pixel centres
+against the PS1's spans), and a Gouraud colour one 5-bit step from the
+PS1's (the PICA interpolates in floats, the PS1 in fixed point; the
+maintainer chose (a): accepted, named and counted).
+`present_pcraster` counts the pixels one step apart in each group
+(155 of the 164 of its Gouraud triangles). The open
 gaps are in `src/present/pcraster.lisp`'s header.
