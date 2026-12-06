@@ -112,13 +112,15 @@
     nil))
 
 ;; a new thread's context: everything zero but its pc, sp, gp, ra (its return stub), a0 and a1; the
-;; VFPU's prefixes none and its generator's registers as at a reset [PPSSPP]
+;; VFPU's prefixes none [PPSSPP], its CC 3Fh and its registers a NaN ([PSPAUTOTESTS] cpu/vfpu/vector:
+;; a VCMP.T leaves CC bit 3 set, no instruction having written it; cpu/vfpu/vavg: the lanes no
+;; instruction wrote print as NaN; *unverified*: the NaN's bits, 7F800001h, the VFPU's own)
 (defun ctx-new (i pc sp gp ra a0 a1)
   (declare (type u32 i pc sp gp ra a0 a1))
   (dotimes (k 32) (setf (aref *ctx-gpr* (+ (* i 32) k)) 0 (aref *ctx-fpr* (+ (* i 32) k)) 0))
-  (dotimes (k 128) (setf (aref *ctx-vfr* (+ (* i 128) k)) 0))
+  (dotimes (k 128) (setf (aref *ctx-vfr* (+ (* i 128) k)) #x7F800001))
   (dotimes (k 16) (setf (aref *ctx-vfc* (+ (* i 16) k)) 0))
-  (setf (aref *ctx-vfc* (* i 16)) #xE4 (aref *ctx-vfc* (+ (* i 16) 1)) #xE4)
+  (setf (aref *ctx-vfc* (* i 16)) #xE4 (aref *ctx-vfc* (+ (* i 16) 1)) #xE4 (aref *ctx-vfc* (+ (* i 16) 3)) #x3F)
   (dotimes (k 8) (setf (aref *ctx-misc* (+ (* i 8) k)) 0))
   ;; the kernel starts a thread with FCR31 = 00000E00h: invalid, divide by zero and overflow enabled
   ;; [PSPAUTOTESTS] cpu/fpu/fcr

@@ -32,9 +32,7 @@ set(psp_auto_xfail
     vfpu/prefix_unpack              # an unpack's S swizzle past its lanes replays an earlier prefixed
                                     # value on the console, a rule the suite records but has not found
     vfpu/undefined                  # VMMUL.S and further forms binutils' table leaves out
-    vfpu/vavg                       # VAVG of negative zeros
     vfpu/vbranch_hazard             # BVT sees MTVC's CC at once, the console's 3 to 6 steps later
-    vfpu/vector                     # VCRSP.T of infinities
 )
 if(TARGET ${XSPE_PREFIX} AND XSPE_MACHINE STREQUAL "psp" AND XSPE_TEST_PSPAUTOTESTS_GIVEN)
     foreach(t ${psp_auto_cpu})
