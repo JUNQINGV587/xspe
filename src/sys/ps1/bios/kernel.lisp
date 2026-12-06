@@ -114,7 +114,8 @@
 ;;; ---- the kernel's state ---------------------------------------------------------------------
 
 (declaim (type u32 *custom-exit* *clear-pad* *pad-started*
-               *pad-buf1* *pad-buf2* *pad-buf-old* *heap-start* *heap-end* *kheap-ptr* *kheap-end* *exec-hdr*
+               *pad-buf1* *pad-buf2* *pad-buf-old* *heap-start* *heap-end* *heap-fresh* *kheap-ptr* *kheap-end*
+               *exec-hdr*
                *rand-seed* *async-n* *strtok-save*)
          (type (simple-array (unsigned-byte 32) (4)) *autoack*)
          (type (simple-array (unsigned-byte 32) (32)) *async*)
@@ -129,6 +130,7 @@
 (defparameter *pad-buf-old* 0)
 (defparameter *heap-start* 0)
 (defparameter *heap-end* 0)
+(defparameter *heap-fresh* 0)          ; 1: InitHeap's block not written yet (the first malloc writes it)
 ;; kernel memory, B(00h) alloc_kernel_memory's: from 7000h to 7F00h at boot, the region C(08h) SysInitMemory gives
 (defparameter *kheap-ptr* (logior k-kheap #x80000000))
 (defparameter *kheap-end* (logior k-kheap-end #x80000000))

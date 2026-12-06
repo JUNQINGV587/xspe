@@ -168,5 +168,8 @@ RAM at 100h, the table of tables' first entry, as it was     80006000
 A(1Bh) strlen of 1F800080h, 8 bytes and a 00h                00000008
 bios: 16 events already wait for the next interrupt: F4000001/2000 is dropped
 events waiting after 17 posted                               00000010
+after InitHeap: the words at its address as they were        00000000
+malloc(10h): the block past its header                       80060008
+its header: 14h, in use                                      00000015
 0 wrong
 [exit 0]

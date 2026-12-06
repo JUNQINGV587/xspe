@@ -365,6 +365,13 @@
   (dotimes (i 17) (post-event #xF4000001 (if (= i 16) #x2000 4)))
   (want "events waiting after 17 posted" *async-n* 16)
   (setq *async-n* 0)
+  ;; ---- InitHeap writes nothing at the heap's start; the first malloc makes its block there
+  (kernel-setup 4 16)
+  (wr32 #x60000 #x8001260C) (wr32 #x60004 0)
+  (bios-call #xA #x39 #x80060004 #x1000 0)                            ; InitHeap
+  (want "after InitHeap: the words at its address as they were" (rd32 #x60004) 0)
+  (want "malloc(10h): the block past its header" (bios-call #xA #x33 #x10 0 0) #x80060008)
+  (want "its header: 14h, in use" (rd32 #x60004) #x15)
   (format t "~D wrong~%" *fails*)
   nil)
 

@@ -91,10 +91,12 @@
 ;;; ---- the heap ----------------------------------------------------------------------------------
 
 (defun heap-init (addr size)
+  "A(39h) InitHeap: the heap's address and size, nothing written there yet: a program may still use what lies
+   at its start (a racing-city game's constructors' table, which it calls after InitHeap); the first malloc
+   makes the free block"
   (declare (type u32 addr size))
   (setq addr (logand (+ addr 3) #xFFFFFFFC) size (logand size #xFFFFFFFC))
-  (setq *heap-start* addr *heap-end* (wrap 32 (+ addr size)))
-  (when (>= size 8) (wr32 addr size))
+  (setq *heap-start* addr *heap-end* (wrap 32 (+ addr size)) *heap-fresh* (if (>= size 8) 1 0))
   nil)
 
 (defun heap-malloc (n)
@@ -102,6 +104,9 @@
   (let ((p *heap-start*))
     (declare (type u32 p))
     (when (= p 0) (return-from heap-malloc 0))
+    (when (= *heap-fresh* 1)
+      (wr32 p (- *heap-end* p))
+      (setq *heap-fresh* 0))
     (setq n (max 8 (+ (logand (+ n 3) #xFFFFFFFC) 4)))
     (loop while (< p *heap-end*) do
       (let* ((h (rd32 p)) (s (logand h #xFFFFFFFC)))
