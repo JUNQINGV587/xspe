@@ -98,6 +98,29 @@ static size_t mark_sp, mark_cap;
 static int gc_stats = -1;
 static unsigned long gc_count;
 
+/* the lowest set bit's index and the set bits of a word: the compiler's instruction where it has one */
+#if defined(__GNUC__)
+#define CTZ64(x) ((uint32_t)__builtin_ctzll(x))
+#define POPCOUNT64(x) ((uint32_t)__builtin_popcountll(x))
+#else
+static uint32_t CTZ64(uint64_t x)
+{
+	uint32_t n = 0;
+	while (!(x & 1)) {
+		x >>= 1;
+		n++;
+	}
+	return n;
+}
+static uint32_t POPCOUNT64(uint64_t x)
+{
+	uint32_t n = 0;
+	for (; x; x &= x - 1)
+		n++;
+	return n;
+}
+#endif
+
 #define BIT_GET(a, i) (((a)[(i) >> 6] >> ((i) & 63)) & 1u)
 #define BIT_SET(a, i) ((a)[(i) >> 6] |= (uint64_t)1 << ((i) & 63))
 #define BIT_CLR(a, i) ((a)[(i) >> 6] &= ~((uint64_t)1 << ((i) & 63)))
@@ -517,10 +540,10 @@ static void gc_collect_inner(void)
 			if (!dead)
 				continue;
 			b->res[w] &= ~dead;
-			b->used -= (uint32_t)__builtin_popcountll(dead);
+			b->used -= POPCOUNT64(dead);
 			if (owns_memory(k))
 				for (; dead; dead &= dead - 1)
-					finalize(H_MAKE(k, w * 64 + (uint32_t)__builtin_ctzll(dead)));
+					finalize(H_MAKE(k, w * 64 + CTZ64(dead)));
 		}
 		b->cur = b->first;
 		b->due = b->used + (b->max - b->used) / 2;
@@ -543,9 +566,14 @@ static void gc_collect_inner(void)
 
 void gc_collect(void)
 {
-	/* every callee-saved register onto this frame, as it is: setjmp's copy mangles some (rbp on x86-64),
+#if defined(__GNUC__)
+	/* every callee-saved register onto this frame, as it is: glibc's setjmp mangles some (rbp on x86-64),
 	 * and a handle may live in one */
 	__builtin_unwind_init();
+#else
+	jmp_buf regs; /* the callee-saved registers, onto the stack the scan reads */
+	(void)setjmp(regs);
+#endif
 	gc_collect_inner();
 }
 
@@ -586,7 +614,7 @@ static uint32_t slot_new(int k)
 			box_full(b);
 		avail = ~b->res[w];
 	}
-	i = w * 64 + (uint32_t)__builtin_ctzll(avail);
+	i = w * 64 + CTZ64(avail);
 	if (i >= b->max)
 		box_full(b);
 	b->cur = i + 1;
