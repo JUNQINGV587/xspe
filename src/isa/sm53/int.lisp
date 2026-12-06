@@ -151,30 +151,20 @@
     (when (= cc 1) (cc-logic v x))))
 
 ;;; ---- LOP3 ([sm53_int.sail] execute_LOP3; lut3.sail) --------------------------
-;; bit i of the result is bit (4 a_i + 2 b_i + c_i) of lut: the truth table of
-;; a, b and c. cc with x as LOP's; the register form's predicate as LOP's
-(defmacro lut3 (a-form b-form c-form)
-  `(let ((a ,a-form) (b ,b-form) (c ,c-form))
-     (logior (if (= (bit-at lut 0) 1) (logand (not32 a) (not32 b) (not32 c)) 0)
-             (if (= (bit-at lut 1) 1) (logand (not32 a) (not32 b) c) 0)
-             (if (= (bit-at lut 2) 1) (logand (not32 a) b (not32 c)) 0)
-             (if (= (bit-at lut 3) 1) (logand (not32 a) b c) 0)
-             (if (= (bit-at lut 4) 1) (logand a (not32 b) (not32 c)) 0)
-             (if (= (bit-at lut 5) 1) (logand a (not32 b) c) 0)
-             (if (= (bit-at lut 6) 1) (logand a b (not32 c)) 0)
-             (if (= (bit-at lut 7) 1) (logand a b c) 0))))
-
+;; core's lut3: bit i of the result is bit (4 a_i + 2 b_i + c_i) of lut, the
+;; truth table of a, b and c. cc with x as LOP's; the register form's predicate
+;; as LOP's
 (defsm53 lop3-r (:doc "LOP3_R")
-  (let ((v (lut3 (reg gpr ra) (b-reg) (reg gpr rc))))
+  (let ((v (lut3 32 lut (reg gpr ra) (b-reg) (reg gpr rc))))
     (set-reg gpr rd v)
     (when (= cc 1) (cc-logic v x))
     (lop-predicate v)))
 (defsm53 lop3-c (:doc "LOP3_C")
-  (let ((v (lut3 (reg gpr ra) (b-cbuf) (reg gpr rc))))
+  (let ((v (lut3 32 lut (reg gpr ra) (b-cbuf) (reg gpr rc))))
     (set-reg gpr rd v)
     (when (= cc 1) (cc-logic v x))))
 (defsm53 lop3-i (:doc "LOP3_I")
-  (let ((v (lut3 (reg gpr ra) (b-imm) (reg gpr rc))))
+  (let ((v (lut3 32 lut (reg gpr ra) (b-imm) (reg gpr rc))))
     (set-reg gpr rd v)
     (when (= cc 1) (cc-logic v x))))
 

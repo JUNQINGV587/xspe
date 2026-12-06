@@ -80,4 +80,11 @@ verify pc read: (WRAP 16 (+ PC (FUNCALL %STATE 'CORE::GPR CORE::RA)))
 split wide: (IF (= K 1) (:REG CORE::RA) (IF (= K 2) (:REG CORE::RB) (+ K (:REG CORE::RD))))
 split bit: (IF (= B 1) (:REG CORE::RA) (:REG CORE::RD))
 split bit-at: (IF (= (BIT-AT K 1) 1) (:REG CORE::RA) (:REG CORE::RD))
+lut3 table C0: (LOGAND A B)
+lut3 table FC: (LOGIOR A B)
+lut3 table 96: (LOGXOR A (LOGXOR B C))
+lut3 table F0: A
+lut3 table 0F: (WRAP 32 (LOGNOT A))
+lut3 table E8: (LOGIOR (LOGAND A (LOGIOR B C)) (LOGAND (WRAP 32 (LOGNOT A)) (LOGAND B C)))
+lut3 table not known: (LOGIOR (IF (= (BIT-AT LUT 0) 1) (LOGAND (WRAP 32 (LOGNOT A)) (WRAP 32 (LOGNOT B)) (WRAP 32 (LOGNOT C))) 0) (IF (= (BIT-AT LUT 1) 1) (LOGAND (WRAP 32 (LOGNOT A)) (WRAP 32 (LOGNOT B)) C) 0) (IF (= (BIT-AT LUT 2) 1) (LOGAND (WRAP 32 (LOGNOT A)) B (WRAP 32 (LOGNOT C))) 0) (IF (= (BIT-AT LUT 3) 1) (LOGAND (WRAP 32 (LOGNOT A)) B C) 0) (IF (= (BIT-AT LUT 4) 1) (LOGAND A (WRAP 32 (LOGNOT B)) (WRAP 32 (LOGNOT C))) 0) (IF (= (BIT-AT LUT 5) 1) (LOGAND A (WRAP 32 (LOGNOT B)) C) 0) (IF (= (BIT-AT LUT 6) 1) (LOGAND A B (WRAP 32 (LOGNOT C))) 0) (IF (= (BIT-AT LUT 7) 1) (LOGAND A B C) 0))
 [exit 0]

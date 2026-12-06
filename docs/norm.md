@@ -460,6 +460,8 @@ instead of its own (the old names stay as aliases until converted):
 | `(cls n x)` | count of the leading bits equal to the sign bit, the sign bit excluded | MMI plzcw, AArch64 CLS |
 | `(bitrev n x)` | the n-bit value with its bits reversed | `spv-bitrev`, RV64 Zbkb brev8's parts |
 | `(mulh n a b &optional (sign :unsigned))` | the high n bits of the 2n-bit product (an n-bit pattern); `:signed`, `:unsigned` or `:signed-unsigned` | PowerPC mulhw/mulhd, x86 MUL/IMUL's high half, MIPS mult's HI, RV64 mulh* |
+| `(lut3 n table a b c)` | the n-bit truth table TABLE (8 bits: bit `4a + 2b + c` the result) of a, b and c, bit by bit; a constant table folds at expansion to its smallest Shannon split (0xC0 `(logand a b)`, 0x96 the XOR of three, 0xF0 a), a run-time one is the minterm sum; a constant past 8 bits is an error | SM53's local `lut3` (LOP3), SM86's LOP3 and PLOP3 (the Switch 2 plan's H7) |
+| `(lut3-expression n table a b c)` | the folded form of a constant TABLE, for code that builds forms: symexec folds `(lut3 n table ...)` with it once the table is known | |
 
 Already in core and to be used everywhere: `carry-out`, `add-overflow`,
 `saturate`, `clz`, `ctz`, `popcnt`, `bswap`, `rotl`, `rotr`, `ones`.

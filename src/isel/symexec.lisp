@@ -226,6 +226,13 @@
       ((and (symbolp (car form)) (macro-function (car form))
             (eq (symbol-package (car form)) (find-package :cl)))
        (sx (macroexpand-1 form) env w))
+      ;; LUT3 with a table that no assumption fixes: its sum of minterms, each
+      ;; a guarded bit of the table, as the cover reads it (a known table is
+      ;; folded where the call is simplified, SX-SIMP-CALL)
+      ((and (eq (car form) 'lut3) (= (length form) 6)
+            (not (integerp (sublis *assume* (sublis (mapcar (lambda (b) (cons (car b) (cadr b))) env)
+                                                     (third form))))))
+       (sx (macroexpand-1 form) env w))
       ;; loops, non-local exits, local functions ...: not modelled; the
       ;; whole program has no symbolic result (a CL macro may expand to these
       ;; in one implementation and to something else in another, so refusing
@@ -302,6 +309,13 @@
             (consp (third (third call))) (eq (car (third (third call))) 'byte)
             (integerp (third (third (third call)))) (>= (third (third (third call))) (second call)))
        (sx-simp-call `(wrap ,(second call) ,(fourth (third call)))))
+      ;; (lut3 n table a b c) with a table that is a constant, or a field the
+      ;; variant assumes: the plain logic operation of that table
+      ;; (LUT3-EXPRESSION), so that the cover sees AND, OR, XOR and NOT and no
+      ;; table (the Switch 2 plan's H7)
+      ((and (eq (car call) 'lut3) (= (length call) 6) (integerp (second call))
+            (integerp (sublis *assume* (third call))) (<= 0 (sublis *assume* (third call)) 255))
+       (lut3-expression (second call) (sublis *assume* (third call)) (fourth call) (fifth call) (sixth call)))
       (t call)))
 
   (defun sx-choose (test a b)

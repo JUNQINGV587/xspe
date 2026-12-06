@@ -148,3 +148,72 @@
       (ecase sign (:unsigned (values :unsigned :unsigned)) (:signed (values :signed :signed))
                   (:signed-unsigned (values :signed :unsigned)))
     `(ldb (byte ,n ,n) (* (as-int ,n ,a ,sa) (as-int ,n ,b ,sb)))))
+
+;; the three-input logic function of the n-bit a, b and c whose truth table
+;; is TABLE: bit i of the result is bit (4 a_i + 2 b_i + c_i) of TABLE
+;; (NVIDIA's LOP3 and PLOP3, [SCARLETNX] lut3.sail; x86's VPTERNLOG reads its
+;; table the same way). A constant TABLE is folded when the form expands:
+;; the result is a plain expression of LOGAND, LOGIOR, LOGXOR and the n-bit
+;; complement (LUT3-EXPRESSION), so that a cover sees the logic operation
+;; and no table (step 9's H7, the Switch 2 plan). A run-time TABLE gives the
+;; sum of its minterms. A constant outside 0-255 is refused by name.
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun lut3-not (n x)
+    (cond ((eql x 0) (ones n))
+          ((eql x (ones n)) 0)
+          ((and (consp x) (eq (car x) 'wrap) (eql (second x) n) (consp (third x)) (eq (car (third x)) 'lognot))
+           (second (third x)))
+          (t `(wrap ,n (lognot ,x)))))
+
+  (defun lut3-size (x) (if (atom x) 0 (+ 1 (reduce #'+ (mapcar #'lut3-size (cdr x))))))
+
+  (defun lut3-two (n tt y z)
+    "the expression of the two-input function of Y and Z whose table TT has bit (2 y + z)"
+    (ecase tt
+      (0 0) (15 (ones n)) (12 y) (10 z) (3 (lut3-not n y)) (5 (lut3-not n z))
+      (8 `(logand ,y ,z)) (14 `(logior ,y ,z)) (6 `(logxor ,y ,z))
+      (7 (lut3-not n `(logand ,y ,z))) (1 (lut3-not n `(logior ,y ,z))) (9 (lut3-not n `(logxor ,y ,z)))
+      (2 `(logand ,(lut3-not n y) ,z)) (4 `(logand ,y ,(lut3-not n z)))
+      (11 `(logior ,(lut3-not n y) ,z)) (13 `(logior ,y ,(lut3-not n z)))))
+
+  (defun lut3-split (n table x y z place)
+    "TABLE split on X (the variable whose bit PLACE of the index is): the two halves over Y and Z joined"
+    (let ((t0 0) (t1 0))
+      (dotimes (k 4)
+        (let* ((hi (ash (logand k 2) -1)) (lo (logand k 1))
+               ;; the index of (x, y, z) in the order a, b, c: x's bit at PLACE, y and z in the others
+               (i0 (ecase place (2 (+ (* 2 hi) lo)) (1 (+ (* 4 hi) lo)) (0 (+ (* 4 hi) (* 2 lo))))))
+          (setf t0 (logior t0 (ash (ldb (byte 1 i0) table) k))
+                t1 (logior t1 (ash (ldb (byte 1 (+ i0 (ash 1 place))) table) k)))))
+      (let ((f0 (lut3-two n t0 y z)) (f1 (lut3-two n t1 y z)))
+        (cond ((= t0 t1) f0)
+              ((= t0 0) (if (= t1 15) x `(logand ,x ,f1)))
+              ((= t1 0) (if (= t0 15) (lut3-not n x) `(logand ,(lut3-not n x) ,f0)))
+              ((= t1 15) `(logior ,x ,f0))
+              ((= t0 15) `(logior ,(lut3-not n x) ,f1))
+              ((= t1 (logxor t0 15)) `(logxor ,x ,f0))
+              (t `(logior (logand ,x ,f1) (logand ,(lut3-not n x) ,f0)))))))
+
+  (defun lut3-expression (n table a b c)
+    "the plain logic expression of A, B and C (n bits) whose truth table is the constant TABLE: the smallest of
+     its splits on A, on B and on C"
+    (unless (and (integerp table) (<= 0 table 255))
+      (error "LUT3's table ~S is not an 8-bit constant" table))
+    (let ((best nil))
+      (dolist (e (list (lut3-split n table a b c 2) (lut3-split n table b a c 1) (lut3-split n table c a b 0)) best)
+        (when (or (null best) (< (lut3-size e) (lut3-size best))) (setq best e))))))
+
+(defmacro lut3 (n table a b c)
+  (let ((va (gensym "A")) (vb (gensym "B")) (vc (gensym "C")))
+    (if (integerp table)
+        `(let ((,va ,a) (,vb ,b) (,vc ,c))
+           (declare (ignorable ,va ,vb ,vc))
+           ,(lut3-expression n table va vb vc))
+        (let ((tb (gensym "T")))
+          `(let ((,tb ,table) (,va ,a) (,vb ,b) (,vc ,c))
+             (logior ,@(loop for i below 8
+                             collect `(if (= (bit-at ,tb ,i) 1)
+                                          (logand ,(if (logbitp 2 i) va (lut3-not n va))
+                                                  ,(if (logbitp 1 i) vb (lut3-not n vb))
+                                                  ,(if (logbitp 0 i) vc (lut3-not n vc)))
+                                          0))))))))

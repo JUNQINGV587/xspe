@@ -55,7 +55,7 @@ operations. One meaning gets one spelling.
 | File | Forms |
 |---|---|
 | `types.lisp` | `u1`..`u128`, `s8`..`s64`, `f32`, `f64` |
-| `bits.lisp` | `wrap`, `sext`, `bit-field`, `bit-at`, `b2i`, `rotl`, `rotr`, `bswap`, `clz`, `ctz`, `popcnt`, `ones`, `carry-out`, `add-overflow`, `saturate`; the helpers moved from the ISAs: `borrow-out`, `sub-overflow`, `even-parity`, `sats`, `satu`, `sats-p`, `satu-p`, `avgr`, `absdiff`, `cls`, `bitrev`, `mulh` ([norm.md](norm.md), topic 7) |
+| `bits.lisp` | `wrap`, `sext`, `bit-field`, `bit-at`, `b2i`, `rotl`, `rotr`, `bswap`, `clz`, `ctz`, `popcnt`, `ones`, `carry-out`, `add-overflow`, `saturate`; the helpers moved from the ISAs: `borrow-out`, `sub-overflow`, `even-parity`, `sats`, `satu`, `sats-p`, `satu-p`, `avgr`, `absdiff`, `cls`, `bitrev`, `mulh`, `lut3` ([norm.md](norm.md), topic 7) |
 | `undef.lisp` | `undefined`, `undefined-behavior`, `model-choice` (topic 6) |
 | `regs.lisp` | register files and flags: `defregs`, `reg`, `reg0`, `set-reg`, `set-reg-ext`, `reg-field`, `set-reg-field`, `set-reg-fields` (topics 1, 2) |
 | `exc.lisp` | `raise`, `defexceptions` (topic 3) |

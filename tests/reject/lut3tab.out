@@ -1,0 +1,2 @@
+ctil: <src>/src/core/bits.lisp:<line>: LUT3's table 448 is not an 8-bit constant: (ERROR "LUT3's table ~S is not an 8-bit constant" TABLE)
+[exit 1]

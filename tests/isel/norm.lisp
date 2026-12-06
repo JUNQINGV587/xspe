@@ -122,3 +122,12 @@
   ;; a BIT-AT is a bit too (CONST-RANGE 0 to 1), as bc's BO bits
   (format t "split bit-at: ~S~%"
           (static-split '(if (= (bit-at k 1) 1) (:reg core::ra) (+ (bit-at k 1) (:reg core::rd))))))
+
+;; A LOP3 table (core's lut3, the Switch 2 plan's H7): a table that a variant
+;; assumes, or a constant, gives the plain logic operation; a table that is
+;; not known stays a lut3
+(let ((*print-pretty* nil))
+  (dolist (k '(#xc0 #xfc #x96 #xf0 #x0f #xe8))
+    (let ((*assume* (list (cons 'lut k))))
+      (format t "lut3 table ~2,'0X: ~S~%" k (cdr (first (symexec '((setq v (lut3 32 lut a b c)))))))))
+  (format t "lut3 table not known: ~S~%" (cdr (first (symexec '((setq v (lut3 32 lut a b c))))))))

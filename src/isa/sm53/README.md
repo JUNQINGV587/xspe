@@ -76,7 +76,7 @@ marked in fpu.lisp: the canonical NaN #x7FFFFFFF, .SAT of -0, FMUL's scale
 as a second rounding, FCMP's FTZ, the doubles' rounding field.
 
 The ISA's own helpers (their meaning is Maxwell's): `int-add`,
-`int-compare`, `combine`, `cc-logic`, `lut3`, `half3`, `size-words`,
+`int-compare`, `combine`, `cc-logic`, `half3`, `size-words`,
 `pred` and `set-pred` (a bit of PR, folded where the index is known),
 `rm-of`, `daz32`, `ftz32`, `canon`, `fb-imm`, `fcompare`, `fcompare-f`, `negf`,
 `negd`, `dword-a`, `dword-rc`, `mufu-trig`, `mufu-lg2`, `mufu-64h`,
