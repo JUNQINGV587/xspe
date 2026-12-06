@@ -33,6 +33,10 @@
 ;;;; that register, in the state once the instruction's writes are, is not
 ;;;; 0; the aliases are stored on both paths, so the block goes on with the
 ;;;; same registers whichever was taken.
+;;;;
+;;;; On IA-32 only the loads are native: a store into the space runs in the
+;;;; interpreter (src/isel/spui386.lisp), so there is no IA-32 call
+;;;; sequence yet.
 
 (in-package :rec)
 
@@ -82,8 +86,7 @@
          (defun rec-x86-space (form reg addr vvvv imm)
            "form FORM with the memory operand [context + the space + ADDR]"
            (declare (type u32 form) (type u8 reg addr vvvv) (type u64 imm))
-           (setq *rec-pos* (x86-emit-mem *rec-code* *rec-pos* form reg (rec-reg :context) addr 1
-                                         (slot-offset ,state ,slot) vvvv imm))
+           (rec-emit-m form reg (rec-reg :context) addr 1 (slot-offset ,state ,slot) vvvv imm)
            nil)
          ;; the space's write hook, called from recompiled code: true when
          ;; the block must be left
@@ -94,7 +97,12 @@
            "the write hook's call for the instruction's store (the file's header)"
            (when (= *rec-store-pending* 1)
              (setq *rec-store-pending* 0)
-             (let ((skip 0) (saved-dirty *rec-dirty*) (saved-vdirty *rec-vdirty*))
+             (rec-host-case
+              ;; IA-32: no plan stores into a space yet (src/isel/spui386.lisp: a store runs in
+              ;; the interpreter), so no call sequence for the hook
+              :i386 ((error "rec-space-store-check: no native store into a declared space on IA-32 yet"))
+              :x86-64
+              ((let ((skip 0) (saved-dirty *rec-dirty*) (saved-vdirty *rec-vdirty*))
                ,@(when wanted
                    ;; the filter's register 0: no page the hook hears of was written
                    `((rec-x86-ctx-imm (x86-form-index 'cmp.r/m64.imm8) (slot-offset ,state ,wanted) 0)
@@ -124,5 +132,5 @@
              (unless (= skip 0)
                (setq *rec-dirty* saved-dirty *rec-vdirty* saved-vdirty)
                (let ((d (- *rec-pos* skip)))
-                 (dotimes (k 4) (setf (aref *rec-code* (+ (- skip 4) k)) (ldb (byte 8 (* 8 k)) d)))))))
+                 (dotimes (k 4) (setf (aref *rec-code* (+ (- skip 4) k)) (ldb (byte 8 (* 8 k)) d)))))))))
            nil)))))

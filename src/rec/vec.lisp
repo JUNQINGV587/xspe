@@ -30,6 +30,15 @@
 
 (define-vec-tables)
 
+(defmacro rec-vform (name)
+  "the index of the x86-64 vector form NAME; on IA-32 0: its map has no XMM
+   register, so no vector alias or temporary exists and no plan holds a
+   128-bit value (src/isel/spui386.lisp), and the code that would write the
+   form never runs"
+  (if (rec-i386-p)
+      (progn name 0)
+      `(x86-form-index ',name)))
+
 ;; an instruction's share of the pool: a block of +rec-max-insns+ never fills it
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defconstant +rec-pool-insn+ 32 "the static 128-bit values one guest instruction's plans may read (gen.lisp's variant-fits-p)")
@@ -118,7 +127,7 @@
 (defun rec-vload-hot ()
   "load active 128-bit vector aliases from the guest state"
   (dotimes (k *rec-valias-n*)
-    (rec-x86-ctx (x86-form-index 'movdqu.xmm.xmm/m128) (aref *rec-valias-xmm* k)
+    (rec-x86-ctx (rec-vform movdqu.xmm.xmm/m128) (aref *rec-valias-xmm* k)
                  (rec-gpr-off (aref *rec-valias-gpr* k))))
   (setq *rec-vdirty* 0)
   nil)
@@ -127,7 +136,7 @@
   "store dirty 128-bit vector aliases back to the guest state"
   (dotimes (k *rec-valias-n*)
     (when (logbitp k *rec-vdirty*)
-      (rec-x86-ctx (x86-form-index 'movdqu.xmm/m128.xmm) (aref *rec-valias-xmm* k)
+      (rec-x86-ctx (rec-vform movdqu.xmm/m128.xmm) (aref *rec-valias-xmm* k)
                    (rec-gpr-off (aref *rec-valias-gpr* k)))))
   (setq *rec-vdirty* 0)
   nil)
@@ -178,19 +187,19 @@
 (defun rec-vmov (dst src)
   (declare (type u8 dst src))
   (unless (= dst src)
-    (rec-x86 (x86-form-index 'movdqa.xmm.xmm/m128) dst src 0 0)))
+    (rec-x86 (rec-vform movdqa.xmm.xmm/m128) dst src 0 0)))
 
 (defun rec-vstate-in (off)
   "an XMM temporary loaded with the 128 bits of the state at OFF"
   (declare (type u32 off))
   (let ((r (rec-vtemp)))
-    (rec-x86-ctx (x86-form-index 'movdqu.xmm.xmm/m128) r off)
+    (rec-x86-ctx (rec-vform movdqu.xmm.xmm/m128) r off)
     r))
 
 (defun rec-vstate-out (off r)
   "the 128 bits of the state at OFF = XMM register R"
   (declare (type u32 off) (type u8 r))
-  (rec-x86-ctx (x86-form-index 'movdqu.xmm/m128.xmm) r off)
+  (rec-x86-ctx (rec-vform movdqu.xmm/m128.xmm) r off)
   nil)
 
 (defun rec-vec-in (g)
@@ -266,7 +275,9 @@
   "form FORM (no immediate) with the memory operand the 128-bit constant
    HI:LO in the block's pool, which lies 16-aligned: [rip + d]"
   (declare (type u32 form) (type u8 reg vvvv) (type u64 hi lo))
-  (setq *rec-pos* (x86-emit-mem *rec-code* *rec-pos* form reg 16 16 1 0 vvvv 0))
+  ;; IA-32 has no rip-relative operand, and no plan of its reads the pool (rec-vform)
+  (rec-host-case
+    :x86-64 ((setq *rec-pos* (x86-emit-mem *rec-code* *rec-pos* form reg 16 16 1 0 vvvv 0))))
   (rec-pool-read hi lo))
 
 (defun rec-vconst-in (hi lo)
@@ -274,7 +285,7 @@
    block's pool: MOVDQU xmm, [rip + d]"
   (declare (type u64 hi lo))
   (let ((r (rec-vtemp)))
-    (rec-x86-pool (x86-form-index 'movdqu.xmm.xmm/m128) r hi lo 0)
+    (rec-x86-pool (rec-vform movdqu.xmm.xmm/m128) r hi lo 0)
     r))
 
 (defun rec-pool-flush ()

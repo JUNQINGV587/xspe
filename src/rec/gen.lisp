@@ -198,6 +198,11 @@
                         (let ((v (new-var 'u8)))
                           (push `(setq ,v (rec-gpr-in ,(second x))) forms)
                           v))
+                       ;; a 32-bit word of a guest register wider than the host's (spui386.lisp)
+                       ((and (consp x) (eq (car x) :word))
+                        (let ((v (new-var 'u8)))
+                          (push `(setq ,v (rec-word-in ,(second x))) forms)
+                          v))
                        ((and (consp x) (eq (car x) :fpr))
                         (let ((v (new-var 'u8)))
                           (push `(setq ,v (rec-state-in (rec-fpr-off ,(second x)) 64)) forms)
@@ -625,7 +630,7 @@
                   (i (and dest (not (getf tile :mem)) (position (first dest) params))))
              (and i (eq (nth i (fourth plan)) :i64))))))
 
-  (defun then-write-p (w) (eq (caar w) :gpr-then))
+  (defun then-write-p (w) (member (caar w) '(:gpr-then :word-then)))
 
   (defun plan-kind (target plan)
     "the kind of the value PLAN computes for TARGET: :effect for a store,
@@ -633,7 +638,7 @@
      else by the target's width where a guest is known (GEN-EMITTER binds
      isel's *prove-isa*)"
     (cond ((eq (car target) :store) :effect)
-          ((eq (car target) :gpr-then) :i64)
+          ((member (car target) '(:gpr-then :word :word-then)) :i64)
           ((and plan (eq (car plan) :op)) (third plan))
           (isel::*prove-isa* (isel::write-kind target))
           (t :i64)))
@@ -641,7 +646,8 @@
   (defun writes-temps (writes &optional (class :i64))
     "the most scratch registers of CLASS a variant's WRITES hold at once:
      each plan's result is held until the commits; a (:gpr-then ...)
-     write's plan runs after them"
+     write's plan runs after them, and a (:word-then ...) write's result
+     is free again once it is committed"
     (let ((need 0) (held 0) (then (remove-if-not #'then-write-p writes)) (writes (remove-if #'then-write-p writes)))
       (dolist (w (append (remove :store writes :key #'caar)
                          (remove-if-not (lambda (w) (eq (caar w) :store)) writes)))
@@ -651,7 +657,8 @@
       ;; instruction's end only)
       (dolist (w then need)
         (multiple-value-bind (n h) (plan-temps (cdr w) :i64 class)
-          (setq need (max need (+ held n)) held (+ held h))))))
+          (setq need (max need (+ held n)))
+          (unless (eq (caar w) :word-then) (setq held (+ held h)))))))
 
   (defun plan-count (plan test)
     "how many nodes and leaves of PLAN satisfy TEST (a function of the node
@@ -672,6 +679,7 @@
     "the leaf that reads TARGET's own value"
     (case (car target)
       ((:gpr :gpr-then) (list :reg (second target)))
+      ((:word :word-then) (list :word (second target)))
       (:slot (list :slot (second target)))
       (:fpr (list :fpr (second target)))
       (:rf (list :rf (second target) (third target)))
@@ -984,6 +992,8 @@
                                (t (error "no emitter for the 128-bit target ~S" target)))
                              (case (car target)
                                ((:gpr :gpr-then) `((rec-gpr-out ,(second target) ,root)))
+                               ;; a 32-bit word of a guest register wider than the host's (spui386.lisp)
+                               ((:word :word-then) `((rec-word-out ,(second target) ,root)))
                                (:slot `((rec-state-out (rec-state-off ,(second target)) ,(third target) ,root)))
                                (:field `((rec-state-field-out (rec-state-off ,(second target)) ,(third target)
                                                               ,(fourth target) ,root ,(if (cc-root-p plan) 1 0))))
@@ -995,7 +1005,11 @@
                                (t (error "no emitter for the target ~S" target))))))
                 (if (then-write-p w)
                     ;; after every other commit: its plan reads them
-                    (progn (push (if same `(unless ,same ,@forms ,@out) `(progn ,@forms ,@out)) commit))
+                    (let ((out (if (eq (car target) :word-then)
+                                   ;; its result is dead once committed: the next word's plan may take it
+                                   (append out `((rec-temp-free ,root 255)))
+                                   out)))
+                      (push (if same `(unless ,same ,@forms ,@out) `(progn ,@forms ,@out)) commit))
                     (progn
                       (push (if same `(unless ,same ,@forms) `(progn ,@forms)) emit)
                       (when out (push (if same `(unless ,same ,@out) `(progn ,@out)) commit)))))))))

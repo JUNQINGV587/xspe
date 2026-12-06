@@ -251,6 +251,22 @@
   (rec-x86-ctx (if (= *rec-gpr-bytes* 8) (rec-form mov.r/m64.r64) (rec-form mov.r/m32.r32))
                r (rec-gpr-off g)))
 
+;; a guest register wider than the host's held as 32-bit words (the SPU on
+;; IA-32: src/isel/spui386.lisp): word W is at byte 4W of the GPR file, on
+;; a little-endian host. No alias holds one
+(defun rec-word-in (w)
+  "a temporary loaded with word W of the translated guest's GPR file"
+  (declare (type u32 w))
+  (let ((r (rec-temp)))
+    (rec-x86-ctx (rec-form mov.r32.r/m32) r (+ *rec-gpr-base* (* 4 w)))
+    r))
+
+(defun rec-word-out (w r)
+  "word W of the translated guest's GPR file = register R"
+  (declare (type u32 w) (type u8 r))
+  (rec-x86-ctx (rec-form mov.r/m32.r32) r (+ *rec-gpr-base* (* 4 w)))
+  nil)
+
 (defun rec-state-in (off width)
   "a temporary loaded with the WIDTH-bit (32 or 64) state slot at OFF"
   (declare (type u32 off) (type u8 width))
