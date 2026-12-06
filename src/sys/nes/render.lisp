@@ -11,9 +11,9 @@
 ;;;;   high one at 7), over dots 1-256 and 321-336, coarse X on at each 8th dot,
 ;;;;   fine Y and coarse Y on at dot 256, the horizontal bits from t at 257 and,
 ;;;;   on the pre-render line, the vertical ones at 280-304. The 16-bit shifters
-;;;;   shift at dots 2-257 and 322-337 (a 1 comes in at bit 0, the serial input
-;;;;   tied high) and take the next tile in their low byte at dots 9, 17, ...,
-;;;;   257, 329 and 337.
+;;;;   shift at dots 2-257 and 322-337 (bit 0 takes 0 in the low plane, 1 in the
+;;;;   high one, the attribute latch's bit in the attribute's) and take the next
+;;;;   tile in their low byte at dots 9, 17, ..., 257, 329 and 337.
 ;;;; - Sprites: secondary OAM filled with $FF over dots 1-64 (a write each even
 ;;;;   dot); evaluation over 65-256, a read on odd dots and a write on even
 ;;;;   ones, from OAMADDR on: a sprite in range is copied whole, the ninth sets
@@ -91,12 +91,16 @@
   (setq *bg-lo* (logior (logand *bg-lo* #xFF00) *pt-lo*)
         *bg-hi* (logior (logand *bg-hi* #xFF00) *pt-hi*)
         *at-lo* (logior (logand *at-lo* #xFF00) (if (logbitp 0 *at-byte*) #xFF 0))
-        *at-hi* (logior (logand *at-hi* #xFF00) (if (logbitp 1 *at-byte*) #xFF 0)))
+        *at-hi* (logior (logand *at-hi* #xFF00) (if (logbitp 1 *at-byte*) #xFF 0))
+        *at-latch* (logand *at-byte* 3))
   nil)
 
 (defun bg-shift ()
-  (setq *bg-lo* (logand (logior (ash *bg-lo* 1) 1) #xFFFF) *bg-hi* (logand (logior (ash *bg-hi* 1) 1) #xFFFF)
-        *at-lo* (logand (logior (ash *at-lo* 1) 1) #xFFFF) *at-hi* (logand (logior (ash *at-hi* 1) 1) #xFFFF))
+  "the shifters' serial inputs: 0 into the low plane, 1 into the high one, the attribute latch's bits into the
+   attribute's [ACCURACYCOIN \"BG Serial In\"]"
+  (setq *bg-lo* (logand (ash *bg-lo* 1) #xFFFF) *bg-hi* (logand (logior (ash *bg-hi* 1) 1) #xFFFF)
+        *at-lo* (logand (logior (ash *at-lo* 1) (logand *at-latch* 1)) #xFFFF)
+        *at-hi* (logand (logior (ash *at-hi* 1) (ash *at-latch* -1)) #xFFFF))
   nil)
 
 (defun bg-fetch (phase)

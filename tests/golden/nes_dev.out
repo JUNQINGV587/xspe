@@ -57,6 +57,7 @@ DMC: stopped at R: a DMA 1, cut 0: ok
 DMC: a 1-byte sample read at R-1: a DMA, cut: ok
 DMC: $4010 written in the reload's cycle: the timer at 213: ok
 DMC: $4010 written a cycle after the reload: the timer at 26: ok
+BG shifters: one shift brings in low 0, high 1, attribute 0 and 1 (the latch's %10): ok
 evaluation from OAMADDR 1: the first byte read is taken as Y, four bytes copied: ok
 ... and it is the line's sprite 0 [ACCURACYCOIN Misaligned OAM behavior, 1]: ok
 0 wrong

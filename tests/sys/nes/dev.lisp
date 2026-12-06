@@ -258,6 +258,14 @@
   (check (format nil "DMC: $4010 written ~A: the timer at ~D" (second c) (third c)) *dmc-timer* (third c)))
 (setq *dmc-dma* 0 *dmc-abort* 0 *dmc-left* 0)
 
+;; the background shifters' serial inputs: 0 into the low plane, 1 into the high one, the attribute latch into the
+;; attribute's [ACCURACYCOIN BG Serial In]
+(fresh)
+(setq *bg-lo* 0 *bg-hi* 0 *at-lo* 0 *at-hi* 0 *at-latch* 2)
+(bg-shift)
+(check "BG shifters: one shift brings in low 0, high 1, attribute 0 and 1 (the latch's %10)"
+       (logior (ash (logand *bg-lo* 1) 3) (ash (logand *bg-hi* 1) 2) (ash (logand *at-lo* 1) 1) (logand *at-hi* 1)) 5)
+
 ;;; ---- sprite evaluation from a misaligned OAMADDR ----------------------------------------------------------
 
 (fresh)
