@@ -6,6 +6,8 @@
 ;;;;
 ;;;;   - GUEST-SLOTS / GUEST-FLAG-SLOTS / GUEST-FILES / GUEST-READERS read the
 ;;;;     state layout directly from DEFREGS, DEFCONTROL and DEFEXCEPTIONS;
+;;;;     GUEST-UNIFORM-FILES names the files a group of states shares
+;;;;     (:uniform), and GUEST-UNIFORM-VALUE-P says a value reads only them;
 ;;;;   - GUEST-EFFECTS runs SYMEXEC with default NPC and MERGE-FIELD-WRITES,
 ;;;;     normalizes secondary memory spaces (DEFMEM :space) through
 ;;;;     HOST-MEMORY-MODEL, and maps writes to (:gpr f), (:rf F n),
@@ -23,7 +25,8 @@
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(guest-slots guest-flag-slots guest-files guest-readers guest-default-npc
+  (export '(guest-slots guest-flag-slots guest-files guest-uniform-files guest-uniform-value-p
+            guest-readers guest-default-npc
             guest-field-widths guest-uwidth-leaf-for guest-state-view static-unchanged
             guest-effects guest-front guest-search guest-flag-target-p
             guest-insn-flag-info block-live-flags variant-for-live-flags variant-dead-flags-cost
@@ -72,6 +75,32 @@
                     (or (null include) (member (core::rf-name f) include :test #'core::same-name-p))
                     (not (member (core::rf-name f) exclude :test #'core::same-name-p)))
             collect (guest-slot-sym (core::rf-name f))))
+
+  (defun guest-uniform-files (isa)
+    "names (in :isel) of ISA's :uniform files (DEFREGS): the files of a group
+     of states that run together (a warp's uniform registers), one register
+     or many"
+    (loop for f in (core::find-regs isa nil)
+          when (core::rf-uniform f) collect (guest-slot-sym (core::rf-name f))))
+
+  (defun guest-uniform-value-p (isa x)
+    "is X, a viewed expression (GUEST-STATE-VIEW) or a target, the same in each
+     state of a group that runs together: does it read, or name, only ISA's
+     :uniform files, fields and constants? No register of one state (:reg,
+     :gpr, a file or a slot that is not uniform) and no read of the state CPU
+     (the Switch 2 plan's H2: the cover may keep it once for the group)"
+    (let ((u (guest-uniform-files isa)))
+      (labels ((ok (y)
+                 (cond ((eq y 'cpu) nil)
+                       ((atom y) t)
+                       ((eq (car y) 'quote) t)
+                       ((member (car y) '(:reg :gpr :fpr)) nil)
+                       ((eq (car y) :rf)
+                        (and (member (guest-slot-sym (second y)) u) (every #'ok (cddr y))))
+                       ((eq (car y) :slot) (and (member (second y) u) t))
+                       ((eq (car y) :flag) nil)
+                       (t (every #'ok (if (consp (car y)) y (cdr y)))))))
+        (ok x))))
 
   (defun guest-readers (isa &key extra)
     "state struct accessor symbols of ISA (pure functions to SYMEXEC)"

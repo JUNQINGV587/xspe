@@ -39,6 +39,9 @@
     scratch        ; t: holds nothing between instructions (written and read
                    ; within one), so a write of it is no instruction's result
     fields         ; ((name lsb width count stride) ...), topic 2
+    uniform        ; t: one file for a group of states that run together (a
+                   ; warp's uniform registers): each state reads the same
+                   ; values, and a write is the group's
     doc)
 
   (defvar *regs* (make-hash-table :test 'eq) "state type -> its register files, in order")
@@ -66,10 +69,10 @@
       (list name lsb width count (or stride width))))
 
   (defun make-regs-file (state spec)
-    (destructuring-bind (name &key count width storage zero zero-reads slot role scratch fields doc) spec
+    (destructuring-bind (name &key count width storage zero zero-reads slot role scratch fields uniform doc) spec
       (unless width (error "register file ~S of ~S has no :width" name state))
       (make-regfile :name name :count count :width width :storage storage :zero zero
-                    :zero-reads zero-reads :role role :scratch scratch :doc doc
+                    :zero-reads zero-reads :role role :scratch scratch :uniform uniform :doc doc
                     :slot (or slot (intern (concatenate 'string (symbol-name state) "-" (symbol-name name))
                                            (symbol-package state)))
                     :fields (mapcar #'parse-reg-field fields))))
@@ -83,7 +86,7 @@
 
 (defmacro defregs (state &rest files)
   "declare the register files of the state type STATE (docs/norm.md, topic 1):
-   each (name &key count width storage zero zero-reads slot role scratch fields doc)"
+   each (name &key count width storage zero zero-reads slot role scratch fields uniform doc)"
   `(eval-when (:compile-toplevel :load-toplevel :execute)
      (setf (gethash ',state *regs*)
            (mapcar (lambda (spec) (make-regs-file ',state spec)) ',files))
