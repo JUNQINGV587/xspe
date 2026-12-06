@@ -243,6 +243,12 @@ i386_files(isel_vr_i386 i486 ${PROJECT_SOURCE_DIR}/tests/isa/i386/feat0.lisp)
 xspe_eval_test(isel_vr4300i386 ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/tests/isa/mips/vrhle.lisp ${isel_vr} ${isel_vr_i386}
     ${PROJECT_SOURCE_DIR}/src/isa/i386/cost/i486.lisp ${PROJECT_SOURCE_DIR}/src/isa/i386/cost.lisp
     ${XSPE_ISEL_CORE} ${XSPE_ISEL_I386} ${XSPE_ISEL_MIPSI386} ${CMAKE_CURRENT_LIST_DIR}/vr4300i386.lisp)
+# SPU -> IA-32 (i686), the PS3 on MS-DOS: a 128-bit register as four words of 32 bits (spui386.lisp);
+# every word's plan proved
+i386_files(isel_spu_i386 i686 ${PROJECT_SOURCE_DIR}/tests/isa/i386/feat0.lisp)
+xspe_eval_test(isel_spui386 ${XSPE_CORE} ${XSPE_SPU} ${isel_spu_i386} ${PROJECT_SOURCE_DIR}/src/isa/i386/cost/p6.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/i386/cost.lisp ${XSPE_ISEL_CORE} ${XSPE_ISEL_I386} ${XSPE_ISEL_SPUI386}
+    ${CMAKE_CURRENT_LIST_DIR}/spui386.lisp)
 # 680x0 -> 680x0: the 68020 as its own host and as the 68000's, the 68060 as its own
 # (src/isel/m68k.lisp, m68km68k.lisp), every covering against the guest instruction on random inputs
 xspe_eval_test(isel_m68k ${XSPE_CORE} ${XSPE_M68K} ${XSPE_ISEL_CORE} ${XSPE_ISEL_M68K} ${XSPE_ISEL_M68KM68K}
