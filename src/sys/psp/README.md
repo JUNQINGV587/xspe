@@ -32,6 +32,11 @@ Amberlith's `tools/autotests.py` runs pspautotests [PSPAUTOTESTS] this way (`--e
 --headless --deterministic {program}" --output-prefix "tty: "`), judging each program by what the
 console printed for it.
 
+The tests `psp_auto_cpu_*` (tests/sys/psp/tests.cmake) run the suite's 56 CPU programs the same way in a
+PSP build given the suite (`-DXSPE_PSPAUTOTESTS_SUITE=ON` fetches the pinned one), each against what a
+PSP printed; the ones this machine does not pass yet are listed there, each with where it parts from
+the console.
+
 ## The test suites' emulator device
 
 pspautotests' programs ask a device `emulator:` (or `kemulator:`) through `sceIoDevctl` whether they run
@@ -41,7 +46,7 @@ ask never meets it.
 
 ## Status
 
-pspautotests' `cpu/` programs (56) on this machine, counted at each step in the pull request. Not
+pspautotests' `cpu/` programs: the known failures of tests/sys/psp/tests.cmake. Not
 described yet: files (`sceIoOpen` and the rest refuse), the GE, the display's picture, audio, the Media
 Engine, most of the kernel's objects (event flags, message pipes, mutexes, callbacks' notifications),
 interrupts and exceptions to the program (coprocessor 0 is refused).

@@ -349,6 +349,11 @@ they belong to.
   `vrnd.expected` (the random generator from six seeds), the expected values of the tests `mips_vfpufn` and
   `mips_vfpurnd`. The two files stay outside the tree: pinned in `cpmfile.json` (`pspautotests-vfpu-exact`,
   `pspautotests-vfpu-vrnd`), fetched with `-DXSPE_PSPAUTOTESTS=ON` and read by `tests/isa/mips/pspauto.c`.
+  The PSP machine's tests `psp_auto_*` run the suite's programs (`tests/cpu/...`, built with pspsdk) in a
+  PSP build and compare what they print with the console's `.expected` files, as the suite's own runner
+  does; the whole suite at that commit is pinned as `pspautotests` and fetched with
+  `-DXSPE_PSPAUTOTESTS_SUITE=ON`, outside the tree. Its `common/common.c` is where the emulator device the
+  programs ask (`src/sys/psp/hle/kernel.lisp`) is read from.
 - **[MIPSIV]** C. Price. *MIPS IV Instruction Set*, revision 3.2, MIPS
   Technologies, September 1995. The instruction descriptions (operation
   pseudo-code) of MIPS I-IV for 32- and 64-bit processors: the semantics in
