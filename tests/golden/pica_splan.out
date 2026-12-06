@@ -11,3 +11,4 @@ TEV stage 0: modulate of primary and texture 0: #x0C0=#x30 #x0C2=#x1
 refused: the fog table:
   refused ((FOG-LUT 3 VALUE)); wrong after the writes: NIL
 pica_splan: 3 checks passed
+[exit 0]
