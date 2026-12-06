@@ -11,6 +11,9 @@
 # build's machine and mode; a run's first line says its mode, time and
 # scheduler, and --log 0 leaves it out.
 # cmake -DCTIL=... -DCC=... -DRT=<resolute dir> -DVKINC=... -DVKLIB=... -DINPUT="files" -DOUT=dir -P options.cmake
+# a list keeps its empty elements ("paced||time paced" below): a -P script
+# has no cmake_minimum_required, and without it CMP0007 drops them
+cmake_policy(SET CMP0007 NEW)
 include(${CMAKE_CURRENT_LIST_DIR}/../prefix.cmake)
 file(MAKE_DIRECTORY ${OUT})
 execute_process(COMMAND ${CTIL} --emit ${OUT}/options.c -R unix,vulkan ${ctil_prefix} ${INPUT}
