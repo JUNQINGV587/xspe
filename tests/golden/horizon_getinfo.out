@@ -1,0 +1,21 @@
+GetInfo  2: 0 0000000100000000
+GetInfo  3: 0 0000001000000000
+GetInfo  4: 0 0000001100000000
+GetInfo  5: 0 0000000200000000
+GetInfo  6: 0 00000000CD500000
+GetInfo 12: 0 0000000008000000
+GetInfo 13: 0 0000007FF8000000
+GetInfo 14: 0 0000001300000000
+GetInfo 15: 0 0000000080000000
+GetInfo 16: 0 0000000001000000
+GetInfo 18: 0 0100000000010000
+GetInfo 21: 0 00000000CC500000
+GetInfo 23: 0 0000000000000001
+GetInfo 28: 0 0000000000000000
+a subtype: F001
+a thread's pseudo-handle: E401
+a subtype and a handle: F001
+nx: GetInfo 7 (subtype 0000000000000000) has no answer here
+the used memory: F001, the run stops: 1
+0 wrong
+[exit 0]

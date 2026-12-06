@@ -90,7 +90,7 @@
          (type (simple-array (signed-byte 32) (64)) *k-ideal*)
          (type (simple-array (unsigned-byte 8) (64)) *k-closed* *k-main*)
          (type (simple-array (unsigned-byte 8) (64)) *k-late*)
-         (type (unsigned-byte 8) *k-exit* *k-turn* *k-parked*))
+         (type (unsigned-byte 8) *k-exit* *k-turn* *k-parked* *k-todo*))
 (defparameter *k-cpu* (let ((v (make-array 64))) (dotimes (i 64 v) (setf (aref v i) (make-a64)))))
 (defparameter *k-entry* (make-array 64 :element-type '(unsigned-byte 64) :initial-element 0))
 (defparameter *k-arg* (make-array 64 :element-type '(unsigned-byte 64) :initial-element 0))
@@ -104,6 +104,7 @@
 (defparameter *k-turn* 0)        ; the core the next pick looks at first
 (defparameter *k-late* (make-array 64 :element-type '(unsigned-byte 8) :initial-element 0)) ; 1: its parked request is late
 (defparameter *k-parked* 0)      ; 1: the SVC that runs now parked its request (request-park)
+(defparameter *k-todo* 0)        ; 1: the SVC that runs now has no answer for its arguments (info.lisp's GetInfo)
 
 ;;; ---- handles ---------------------------------------------------------------------------------
 
@@ -256,7 +257,7 @@
           (aref *k-handle* i) 0 (aref *k-ideal* i) 0 (aref *k-closed* i) 0 (aref *k-main* i) 0 (aref *k-late* i) 0))
   (event-reset)
   (shm-reset)
-  (setq *h-next* 1 *k-exit* 0 *k-turn* 0 *k-parked* 0))
+  (setq *h-next* 1 *k-exit* 0 *k-turn* 0 *k-parked* 0 *k-todo* 0))
 
 (defun kernel-boot (entry arg stack prio core)
   "the process's main thread, ready at ENTRY with ARG in X0, its handle in
@@ -318,12 +319,12 @@
   (declare (type (unsigned-byte 32) slot))
   (let* ((cpu (aref *k-cpu* slot)) (pc (a64-pc cpu)) (n (ldb (byte 16 5) (wr32 pc))))
     (setf (a64-exc cpu) 0 (a64-pc cpu) (wrap 64 (+ pc 4)))
-    (setq *k-parked* 0)
+    (setq *k-parked* 0 *k-todo* 0)
     (let ((r (if (>= n +hook-trap+) (hook-trap cpu n) (svc-dispatch cpu n))))
       ;; a parked request's mark ends with the SVC that answered it
       (when (= *k-parked* 0) (setf (aref *k-late* slot) 0))
       (cond ((= *k-exit* 1) sched-stop-exit)
-            ((= r 1) sched-stop-syscall-todo)
+            ((or (= r 1) (= *k-todo* 1)) sched-stop-syscall-todo)
             ((= r 2) sched-stop-syscall-unknown)
             (t 0)))))
 

@@ -18,6 +18,7 @@ on it (`boot.lisp`).
 | `sync.lisp` | mutexes and condition variables in guest memory, address arbitration, WaitSynchronization (on threads and events) |
 | `event.lisp` | events that the services keep and signal (kind `handle-event`), ClearEvent, ResetSignal. The machine's parameters fix the table (`+event-max+`, src/sys/horizon/params.lisp): each device's events at fixed slots from the boot on, then one slot for each handle and each service object, for the events a request makes |
 | `shmem.lisp` | shared memory that the services write and the program maps (kind `handle-shmem`), its bytes in a backing block (`+shm-base+`); MapSharedMemory, UnmapSharedMemory: mle copies the block to the mapping and back, hle makes the mapping a second view of the block (the `shm-alias` switch, core's `host-wmem-alias`, `src/core/mem.lisp`) |
+| `info.lisp` | GetInfo: the alias, heap, stack and ASLR regions, the total memory and the NPDM's system resource size and program id, from the machine's parameters (`params.lisp`: the Switch's or the Switch 2's); an id with no answer here stops the run as an SVC with no body does (`*k-todo*`) |
 | `dispatch.lisp` | the SVC dispatch, made from the `defsvc` forms |
 | `boot.lisp` | a binary's launch on the kernel (`horizon-boot`: the kernel, IPC and the services reset, the file system's launch, the nn hooks' install, the main thread) and its run (`horizon-run`; a stop is said, and a deadlock names each thread that waits, its wait kind and the word or address it waits on: `horizon-say-waits`), loaded after every area |
 
@@ -26,7 +27,8 @@ the three yields), GetThreadPriority, SetThreadPriority, GetThreadCoreMask,
 SetThreadCoreMask, CloseHandle (of a thread or a session), ExitProcess, ArbitrateLock,
 ArbitrateUnlock, WaitProcessWideKeyAtomic, SignalProcessWideKey,
 WaitForAddress, SignalToAddress, WaitSynchronization (on threads and
-events), ClearEvent, ResetSignal, MapSharedMemory, UnmapSharedMemory. Their
+events), ClearEvent, ResetSignal, MapSharedMemory, UnmapSharedMemory,
+GetInfo (the ids of the regions and the total memory). Their
 checks, results and their order are ScarletNX's (`svc.c`, `sync.c`, ported
 from Eden), with the process's defaults before an NPDM says: cores 0-3,
 priorities 4-63. IPC (src/sys/horizon/ipc, with the services of src/sys/horizon/service,

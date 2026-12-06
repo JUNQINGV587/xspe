@@ -13,12 +13,14 @@
 ;;;;   * the ACID's magic at 0x300, not 0x200 (a signature and a key of
 ;;;;     0x180 bytes each), and a Switch NPDM refused by name
 ;;;;   * an NRR's fields 0x180 bytes further on, for the same reason
+;;;;   * the 128 GiB alias region, the 12 GiB heap region and the 9152 MiB
+;;;;     application pool that GetInfo gives a Switch 2 program
 ;;;;
-;;;; The rest is the Switch's value until a later step gives the Switch 2's,
-;;;; with its source: the application pool, the heap and alias regions that
-;;;; GetInfo gives (ScarletNX's svc_mem.c), the 31.25 MHz counter, the GPU's
-;;;; syncpoints and events. A value kept from the Switch is not a fact of the
-;;;; Switch 2.
+;;;; The 31.25 MHz counter is not a constant of this area: the A64 ISA reads
+;;;; it, which loads first, so it is the build model's (XSPE_A64_CNTFRQ,
+;;;; machine.cmake). The rest is the Switch's value until a later step gives
+;;;; the Switch 2's, with its source: the GPU's syncpoints and events. A
+;;;; value kept from the Switch is not a fact of the Switch 2.
 
 (in-package :sys.horizon)
 
@@ -32,6 +34,34 @@
 (defconstant +hook-base+ #x7FE0000000)     ; the nn hooks' resume word and trampolines, 64 KiB
 (defconstant +alloc-lo+ #x7800000000)      ; the window of the nn hooks' allocator (malloc's blocks)
 (defconstant +alloc-hi+ #x7FE0000000)
+
+;;; The regions of a 64-bit program's 39-bit space and its memory, as
+;;; GetInfo gives them (src/sys/horizon/kernel/info.lisp). The Switch's
+;;; layout (src/sys/horizon/params.lisp) with two regions larger, as
+;;; [SCARLETNX] gives a Switch 2 program (docs/platforms/nx/ounce.md;
+;;; src/nx/memory/mem.c, mem_layout_large_heap and mem_layout_ounce_alias;
+;;; src/nx/runtime/main.c, npdm_layout), "the sizes GetInfo answers a native
+;;; program on the console":
+;;;
+;;;   * the alias region 128 GiB, not 64 (GetInfo 3; GetInfo 28, the alias
+;;;     region's extra size, is 0). The heap and stack regions move up past
+;;;     it
+;;;   * the heap region 12 GiB, not 8 (GetInfo 5). The stack region moves
+;;;     up past it
+;;;   * the application pool 9152 MiB (GetInfo 6; svc_mem.c, OUNCE_POOL)
+;;;
+;;; Every region ends below +alloc-lo+. A 32-bit host's {4:28} map
+;;; (docs/design.md) drops more of these regions than of the Switch's.
+
+(defconstant +aslr-region-base+ +code-base+)
+(defconstant +aslr-region-end+ (ash 1 +aspace-bits+))
+(defconstant +alias-region-base+ #x100000000)
+(defconstant +alias-region-size+ (ash 128 30))
+(defconstant +heap-region-base+ (+ +alias-region-base+ +alias-region-size+))   ; #x2100000000
+(defconstant +heap-region-size+ (ash 12 30))
+(defconstant +stack-region-base+ (+ +heap-region-base+ +heap-region-size+))    ; #x2400000000
+(defconstant +stack-region-size+ (ash 2 30))
+(defconstant +application-pool+ (* 9152 (ash 1 20)))
 
 ;;; The NPDM's ACID tells the Switch 2's programs from the Switch's. A
 ;;; Switch 2 ACID starts with a signature and a key of 0x180 bytes each, so

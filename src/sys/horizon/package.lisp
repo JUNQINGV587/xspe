@@ -12,6 +12,8 @@
   (:export
     ;; the machine's parameters (params.lisp)
     #:+aspace-bits+ #:+code-base+ #:+code-end+ #:+stack-size-default+ #:+max-modules+ #:+tls-base+ #:+shm-base+ #:+hook-base+ #:+alloc-lo+ #:+alloc-hi+
+    #:+aslr-region-base+ #:+aslr-region-end+ #:+alias-region-base+ #:+alias-region-size+ #:+heap-region-base+
+    #:+heap-region-size+ #:+stack-region-base+ #:+stack-region-size+ #:+application-pool+
     #:+acid-magic+ #:+acid-magic-other+ #:*acid-other* #:+nrr-header-size+ #:+nrr-size-at+
     #:+npad-max+ #:+npad-hotplug+ #:*hotplug* #:+am-events+ #:+npad-entries+ #:+nv-fds+ #:+nv-ctrl-slots+ #:+nv-fd-events+ #:+ev-requests+ #:+ev-am+
     #:+ev-hid+ #:+ev-nv-ctrl+ #:+ev-nv-fd+ #:+ev-devices+ #:+event-max+
@@ -25,7 +27,7 @@
     #:nso-load #:nro-load #:mod0-read
     ;; NPDM (loader/npdm.lisp)
     #:npdm-read #:npdm-default #:*npdm-is64* #:*npdm-aspace* #:*npdm-prio* #:*npdm-core* #:*npdm-stack*
-    #:*npdm-title* #:*npdm-name*
+    #:*npdm-title* #:*npdm-name* #:*npdm-sysres*
     ;; relocations (loader/relocate.lisp)
     #:relocate-all #:symbol-find #:*rel-relative* #:*rel-abs* #:*rel-glob* #:*rel-jump* #:*rel-relr*
     #:*rel-unresolved* #:*rel-unknown* #:+r-relative+ #:+r-abs64+ #:+r-glob-dat+ #:+r-jump-slot+

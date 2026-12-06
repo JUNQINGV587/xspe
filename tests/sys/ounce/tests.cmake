@@ -27,6 +27,19 @@ set(oz_counter ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/ouncebuild.lisp ${XSPE_A64
     ${CMAKE_CURRENT_LIST_DIR}/counter.lisp)
 xspe_eval_test(ounce_counter ${oz_counter} ${PROJECT_SOURCE_DIR}/tests/isa/a64/run.lisp)
 xspe_lower_run(lower_ounce_counter ounce_counter ${oz_counter})
+# ounce_getinfo, in every build: GetInfo with this machine's parameters (src/sys/ounce/params.lisp), each
+# answer against ScarletNX's (info.lisp), on the kernel files of tests/sys/horizon (hz_kernel_ipc) and its
+# driver (tests/sys/horizon/getinfo.lisp); horizon_getinfo has the Switch's
+set(XSPE_LISP_SAVED ${XSPE_LISP})
+set(oz_params_build ${XSPE_HORIZON_PARAMS})
+set(XSPE_LISP)
+set(XSPE_HORIZON_PARAMS ${PROJECT_SOURCE_DIR}/src/sys/ounce/params.lisp)
+include(${PROJECT_SOURCE_DIR}/src/sys/horizon/files.cmake)
+set(oz_area_svc ${XSPE_LISP})
+set(XSPE_LISP ${XSPE_LISP_SAVED})
+set(XSPE_HORIZON_PARAMS ${oz_params_build})
+xspe_eval_test(ounce_getinfo ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${oz_area_svc} ${hz_kernel_ipc}
+    ${CMAKE_CURRENT_LIST_DIR}/info.lisp ${PROJECT_SOURCE_DIR}/tests/sys/horizon/getinfo.lisp)
 # In a build of the Switch 2 (XSPE_MACHINE=ounce): the emulator binary loads
 # the NRO and the Switch 2 ExeFS, which run on the kernel to their
 # ExitProcess (without the kernel, the A64 interpreter runs them to that

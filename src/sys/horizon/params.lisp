@@ -32,6 +32,30 @@
 (defconstant +alloc-lo+ #x7800000000)      ; the window of the nn hooks' allocator (malloc's blocks)
 (defconstant +alloc-hi+ #x7FE0000000)
 
+;;; The regions of a 64-bit program's 39-bit space and its memory, as
+;;; GetInfo gives them (src/sys/horizon/kernel/info.lisp): the layout of a
+;;; program without ASLR, as Eden's KPageTableBase::InitializeForProcess
+;;; lays it out from the sizes of k_address_space_info.cpp, by [SCARLETNX]
+;;; src/nx/memory/mem.c (LAYOUT39, layout_for): from the code region's
+;;; start, the 64 GiB alias region at 4 GiB, the 8 GiB heap region after
+;;; it, then the 2 GiB stack region. The ASLR region, the space a program
+;;; may map in, runs from the code region's start to the end of the 39-bit
+;;; space, as ScarletNX's does on a host that gives it 512 GiB. The
+;;; application pool, what GetInfo 6 answers, is the 4 GiB console's: 3285
+;;; MiB ([SCARLETNX] src/nx/hle/svc/svc_mem.c, pool_of, and
+;;; docs/platforms/nx/memory-accounting.md: Mesosphère's KSystemControl
+;;; sizes, read there, not here). Every region ends below +alloc-lo+.
+
+(defconstant +aslr-region-base+ +code-base+)
+(defconstant +aslr-region-end+ (ash 1 +aspace-bits+))
+(defconstant +alias-region-base+ #x100000000)
+(defconstant +alias-region-size+ (ash 64 30))
+(defconstant +heap-region-base+ (+ +alias-region-base+ +alias-region-size+))   ; #x1100000000
+(defconstant +heap-region-size+ (ash 8 30))
+(defconstant +stack-region-base+ (+ +heap-region-base+ +heap-region-size+))    ; #x1300000000
+(defconstant +stack-region-size+ (ash 2 30))
+(defconstant +application-pool+ (* 3285 (ash 1 20)))
+
 ;;; The NPDM's ACID tells the Switch's programs from the Switch 2's. A
 ;;; Switch ACID starts with a signature and a key of 0x100 bytes each, so
 ;;; its magic "ACID" is at 0x200 of the ACID. A Switch 2 ACID has a

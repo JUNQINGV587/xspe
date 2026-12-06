@@ -620,7 +620,20 @@ they belong to.
   (an ACID's signature and key of 0x180 bytes each, its magic at 0x300),
   `src/nx/hle/services/ldr.c` and `src/nx/nn/ro.c` (an NRR's fields
   0x180 bytes further on), read for facts (src/sys/ounce/params.lisp,
-  src/sys/horizon/params.lisp).
+  src/sys/horizon/params.lisp). The system parameters of both machines,
+  read for facts at this commit: `src/nx/memory/mem.c` (LAYOUT39, the
+  39-bit layout of the Switch's regions after Eden's
+  `k_address_space_info.cpp`; mem_layout_large_heap and
+  mem_layout_ounce_alias, the Switch 2's 12 GiB heap region and 128 GiB
+  alias region), `src/nx/hle/svc/svc_mem.c` (svc_get_info and its order of
+  checks; pool_of and OUNCE_POOL, the 3285 MiB and 9152 MiB application
+  pools), `src/nx/runtime/main.c` (npdm_layout; the NPDM's system resource
+  size at 0x14), `src/nx/runtime/clock.c` (clock_rate: the Switch 2's
+  31.25 MHz system tick) and `docs/platforms/nx/ounce.md`,
+  `docs/platforms/nx/memory-accounting.md` (src/sys/horizon/params.lisp,
+  src/sys/ounce/params.lisp and machine.cmake,
+  src/sys/horizon/kernel/info.lisp, the tests horizon_getinfo,
+  ounce_getinfo and ounce_counter).
   src/isa/a64/gen/enc.lisp (412 encodings), src/isa/sm53/gen/enc.lisp (252
   forms) and src/isa/sm86/gen/enc.lisp (355 forms) as committed are what
   sailscaf writes from this commit, byte for byte. The input is not pinned

@@ -10,8 +10,9 @@
 ([SCARLETNX] `docs/platforms/nx/ounce.md`), the reference for each of its
 facts here (docs/refs.md).
 
-This is the first step of the Switch 2's plan: the machine, its build and
-its loader. A Switch 2 program loads, relocates and runs on Horizon's
+The first two steps of the Switch 2's plan are done: the machine, its
+build and its loader, then the system's parameters (the regions and the
+memory that GetInfo gives, the 31.25 MHz counter). A Switch 2 program loads, relocates and runs on Horizon's
 kernel as a Switch program does on `nx`, with the Switch's CPU and GPU
 descriptions.
 
@@ -23,7 +24,7 @@ build-ounce/kit --headless --no-gpu game/exefs
 | File | What |
 |---|---|
 | `machine.cmake`, `files.cmake` | the guests, the CPU model, the modes and the areas; Horizon's area first (`XSPE_MACHINE_BASE sys/horizon`) with this machine's `params.lisp` (`XSPE_HORIZON_PARAMS`) |
-| `params.lisp` | the Switch 2's constants of the shared area (in `SYS.HORIZON`): the ACID's magic at 0x300 and the Switch's at 0x200 refused, an NRR's fields 0x180 bytes further on; the other values are the Switch's for now |
+| `params.lisp` | the Switch 2's constants of the shared area (in `SYS.HORIZON`): the ACID's magic at 0x300 and the Switch's at 0x200 refused, an NRR's fields 0x180 bytes further on, the regions and the application pool that GetInfo gives; the other values are the Switch's for now |
 | `package.lisp` | `SYS.OUNCE` and its exports |
 | `main.lisp` | the binary's entry, from `src/sys/nx/main.lisp` with no lle mode: an NRO or an ExeFS loaded, then run on the kernel |
 
@@ -71,6 +72,27 @@ An NRR has its fields 0x180 bytes further on than a Switch NRR, for the
 same reason ([SCARLETNX] `src/nx/hle/services/ldr.c`): `+nrr-header-size+`
 and `+nrr-size-at+` in `params.lisp`. No area reads an NRR yet.
 
+## The system's parameters
+
+What GetInfo gives a Switch 2 program ([SCARLETNX]
+`docs/platforms/nx/ounce.md`, `src/nx/memory/mem.c`,
+`src/nx/hle/svc/svc_mem.c`), in `params.lisp`:
+
+| GetInfo | Switch | Switch 2 |
+|---|---|---|
+| 2, 3: the alias region | 64 GiB at 0x100000000 | 128 GiB at 0x100000000 |
+| 4, 5: the heap region | 8 GiB at 0x1100000000 | 12 GiB at 0x2100000000 |
+| 14, 15: the stack region | 2 GiB at 0x1300000000 | 2 GiB at 0x2400000000 |
+| 6: the total memory (the application pool) | 3285 MiB | 9152 MiB |
+| 12, 13: the ASLR region | 0x8000000 to 512 GiB | the same |
+
+The system counter counts at 31.25 MHz, and CNTFRQ_EL0 reads the same:
+the SDK's `nn::os::GetSystemTickFrequency` returns 31,250,000 as a
+constant ([SCARLETNX] `src/nx/runtime/clock.c`). The A64 ISA reads it,
+which loads before this area, so it is the build model's
+(`XSPE_A64_CNTFRQ` in `machine.cmake`), not a constant of `params.lisp`.
+What CNTFRQ_EL0 holds on the console is not known (GUESS).
+
 The shared kernel's messages start with `nx:` in this build too
 (src/sys/horizon/kernel/boot.lisp).
 
@@ -85,11 +107,15 @@ refused. In a build of this machine, `kit_ounce_nro` and `kit_ounce_exefs`
 run them in the binary to their exit, and `kit_ounce_nx_refused` checks
 the refusal of the Switch's ExeFS by name; a build of `nx` has
 `kit_nx_ounce_refused` for the other way (tests/sys/horizon).
+`ounce_getinfo` (in every build) checks GetInfo's answers with this
+machine's parameters against ScarletNX's values (`info.lisp`;
+`horizon_getinfo` has the Switch's), and `ounce_counter` and
+`lower_ounce_counter` read CNTFRQ_EL0 and the counter with the build model
+of this machine (`ouncebuild.lisp`), evaluated and lowered.
 
 ## Plan
 
-The Switch 2's plan, after this step: the system's parameters (the 31.25
-MHz counter, GetInfo's pool, heap and alias sizes), LSE, the A78C's EL0
+The Switch 2's plan, after this step: LSE, the A78C's EL0
 model and its features, FP16, nvdrv and the Ampere GPU model, the T239's
 GOB and GMMU, the Turing macros, the Switch 2's services (gsv), then SM86
 to SPIR-V and the NVN2 hooks.
