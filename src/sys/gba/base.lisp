@@ -21,3 +21,4 @@
 (defconstant +bios-idle-irq-cycles+ 0)   ; an IRQ with no handler set returns after these
 (defconstant +bios-flags-width+ 16)     ; the bits of IntrWait's flags word the game's handler sets
 (defconstant +bios-wait-regs+ 1)        ; the GBA's BIOS leaves R11, R0 and R2 at its waits (mGBA's tests)
+(defconstant +board-cpus+ 1)          ; the one CPU

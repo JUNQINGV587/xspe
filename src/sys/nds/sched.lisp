@@ -27,6 +27,7 @@
 (defconstant +ev-arm7-tick+ 5)           ; the HLE ARM7's sound driver's tick
 (defconstant +ev-arm7-alarm+ 6)          ; the first of its alarms due
 (defconstant +ev-ipc+ 7)                 ; the ARM7 takes the oldest word the ARM9 sent (io.lisp)
+                                         ; 8-11: the ARM7's timers (base.lisp's +EV-TIMER7+)
 
 ;;; ---- the ARM9's interrupts' bits ----------------------------------------------------------------------------
 

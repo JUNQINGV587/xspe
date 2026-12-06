@@ -24,6 +24,9 @@
 ;;;;   phase with the board's clock for its prescaler (the store at cycle t
 ;;;;   gives its first count at t + 2 at a prescaler of 1); one that held
 ;;;;   FFFFh on the prescaler's edge keeps counting from there.
+;;;; - Each CPU of the board has its four (the DS's ARM9 and ARM7): timer K is
+;;;;   the CPU K / 4's timer K mod 4; the registers reach the running CPU's
+;;;;   (board.lisp's *RUNNING-CPU*), an overflow's interrupt its own CPU's.
 ;;;; - At an overflow: the reload, timer 0's and 1's sample to the sound
 ;;;;   FIFOs that take them (TIMER-FIFO, the GBA's apu.lisp; none on the DS),
 ;;;;   the interrupt, a tick of the next timer where it counts this one's.
@@ -49,25 +52,37 @@
 
 (in-package :sys.gbads)
 
-(declaim (type (simple-array u16 (4)) *tm-reload* *tm-control* *tm-next-reload* *tm-next-control*)
-         (type (simple-array u32 (4)) *tm-counter*)
-         (type (simple-array u64 (4)) *tm-since* *tm-reload-at* *tm-control-at*))
-(defparameter *tm-reload* (make-array 4 :element-type 'u16 :initial-element 0))
-(defparameter *tm-control* (make-array 4 :element-type 'u16 :initial-element 0))
-(defparameter *tm-next-reload* (make-array 4 :element-type 'u16 :initial-element 0))
-(defparameter *tm-next-control* (make-array 4 :element-type 'u16 :initial-element 0))
-(defparameter *tm-counter* (make-array 4 :element-type 'u32 :initial-element 0))   ; its count at SINCE
-(defparameter *tm-since* (make-array 4 :element-type 'u64 :initial-element 0))
-(defparameter *tm-reload-at* (make-array 4 :element-type 'u64 :initial-element 0)) ; the cycle a write lands, 0 none
-(defparameter *tm-control-at* (make-array 4 :element-type 'u64 :initial-element 0))
+;; the timers of every CPU of the board: K = 4 x the CPU + its timer (0-3), the running CPU's at its registers
+(defmacro define-timer-arrays ()
+  (let ((n (* 4 +board-cpus+)))
+    `(progn
+       (declaim (type (simple-array u16 (,n)) *tm-reload* *tm-control* *tm-next-reload* *tm-next-control*)
+                (type (simple-array u32 (,n)) *tm-counter*)
+                (type (simple-array u64 (,n)) *tm-since* *tm-reload-at* *tm-control-at*))
+       (defparameter *tm-reload* (make-array ,n :element-type 'u16 :initial-element 0))
+       (defparameter *tm-control* (make-array ,n :element-type 'u16 :initial-element 0))
+       (defparameter *tm-next-reload* (make-array ,n :element-type 'u16 :initial-element 0))
+       (defparameter *tm-next-control* (make-array ,n :element-type 'u16 :initial-element 0))
+       (defparameter *tm-counter* (make-array ,n :element-type 'u32 :initial-element 0))   ; its count at SINCE
+       (defparameter *tm-since* (make-array ,n :element-type 'u64 :initial-element 0))
+       ;; the cycle a write lands, 0 none
+       (defparameter *tm-reload-at* (make-array ,n :element-type 'u64 :initial-element 0))
+       (defparameter *tm-control-at* (make-array ,n :element-type 'u64 :initial-element 0)))))
+(define-timer-arrays)
+
+;; timer K's event slot: the first CPU's from +EV-TIMER0+, a second's from +EV-TIMER7+ (base.lisp)
+(defmacro timer-slot (k)
+  (if (= +board-cpus+ 1) `(+ +ev-timer0+ ,k) `(if (< ,k 4) (+ +ev-timer0+ ,k) (+ +ev-timer7+ (- ,k 4)))))
+;; timer I (0-3) of the running CPU
+(defmacro timer-of (i) (if (= +board-cpus+ 1) i `(+ (* 4 *running-cpu*) ,i)))
 
 (defmacro tm-shift (c) `(case (logand ,c 3) (0 0) (1 6) (2 8) (t 10)))
 
 (defun tm-clocked-p (i)
-  "timer I counts the clock: on, and not counting the timer below it (timer 0 has none)"
+  "timer I counts the clock: on, and not counting the timer below it (a CPU's timer 0 has none)"
   (declare (type u8 i))
   (let ((c (aref *tm-control* i)))
-    (and (logbitp 7 c) (not (and (/= i 0) (logbitp 2 c))))))
+    (and (logbitp 7 c) (not (and (/= (logand i 3) 0) (logbitp 2 c))))))
 
 (defun tm-count-at (i at)
   "timer I's count at cycle AT (a clocked one's); a read the cycle before it starts gives one less"
@@ -90,7 +105,7 @@
     (when (tm-clocked-p i) (setq at (tm-overflow-at i)))
     (when (and (/= (aref *tm-reload-at* i) 0) (< (aref *tm-reload-at* i) at)) (setq at (aref *tm-reload-at* i)))
     (when (and (/= (aref *tm-control-at* i) 0) (< (aref *tm-control-at* i) at)) (setq at (aref *tm-control-at* i)))
-    (board-schedule (+ +ev-timer0+ i) at))
+    (board-schedule (timer-slot i) at))
   nil)
 
 (defun tm-overflow (i at)
@@ -102,9 +117,9 @@
     (loop while go-on
           do (setf (aref *tm-counter* k) (aref *tm-reload* k) (aref *tm-since* k) at)
              (when (< k 2) (timer-fifo k))
-             (when (logbitp 6 (aref *tm-control* k)) (board-irq-raise (+ +irq-timer0+ k)))
+             (when (logbitp 6 (aref *tm-control* k)) (board-irq-raise-cpu (ash k -2) (+ +irq-timer0+ (logand k 3))))
              (setq go-on nil)
-             (when (< k 3)
+             (when (< (logand k 3) 3)
                (let ((c (aref *tm-control* (+ k 1))))
                  (when (and (logbitp 7 c) (logbitp 2 c))
                    (setf (aref *tm-counter* (+ k 1)) (+ (aref *tm-counter* (+ k 1)) 1))
@@ -144,7 +159,7 @@
 (defun timer-write (byte v)
   "TMxCNT_L (the reload) or TMxCNT_H of the timer at BYTE (100h-10Eh) written: it lands a cycle later"
   (declare (type u32 byte) (type u16 v))
-  (let ((i (ash (- byte #x100) -2)))
+  (let ((i (timer-of (ash (- byte #x100) -2))))
     (declare (type u8 i))
     (if (= (logand byte 2) 0)
         (setf (aref *tm-next-reload* i) v (aref *tm-reload-at* i) (+ *cycles* 1))
@@ -155,7 +170,7 @@
 (defun timer-written (byte)
   "the register at BYTE as last written (a byte's write merges into it)"
   (declare (type u32 byte))
-  (let ((i (ash (- byte #x100) -2)))
+  (let ((i (timer-of (ash (- byte #x100) -2))))
     (declare (type u8 i))
     (if (= (logand byte 2) 0)
         (if (/= (aref *tm-reload-at* i) 0) (aref *tm-next-reload* i) (aref *tm-reload* i))
@@ -164,15 +179,15 @@
 (defun timer-read (byte)
   "the register at BYTE as a read gives it: the count now, or the control"
   (declare (type u32 byte))
-  (let ((i (ash (- byte #x100) -2)))
+  (let ((i (timer-of (ash (- byte #x100) -2))))
     (declare (type u8 i))
     (cond ((/= (logand byte 2) 0) (aref *tm-control* i))
           ((tm-clocked-p i) (logand (tm-count-at i *cycles*) #xFFFF))
           (t (logand (aref *tm-counter* i) #xFFFF)))))
 
 (defun timers-reset ()
-  (dotimes (i 4)
+  (dotimes (i (* 4 +board-cpus+))
     (setf (aref *tm-reload* i) 0 (aref *tm-control* i) 0 (aref *tm-next-reload* i) 0 (aref *tm-next-control* i) 0
           (aref *tm-counter* i) 0 (aref *tm-since* i) 0 (aref *tm-reload-at* i) 0 (aref *tm-control-at* i) 0)
-    (board-schedule (+ +ev-timer0+ i) +ev-never+))
+    (board-schedule (timer-slot i) +ev-never+))
   nil)

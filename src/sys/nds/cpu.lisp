@@ -47,7 +47,8 @@
     ((1 2 3 4) (timer-event (- slot 1) at))
     (5 (arm7-tick))
     (6 (arm7-alarm))
-    (t (ipc-event)))
+    (7 (ipc-event))
+    (t (timer-event (- slot 4) at)))         ; 8-11: the ARM7's timers, 4-7
   nil)
 
 (defun board-say-summary ()

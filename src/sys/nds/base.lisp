@@ -12,7 +12,7 @@
   (defparameter *board-name* "nds" "the machine's name, first in its messages")
   (defparameter *board-cpu* "the ARM9" "the CPU, as the messages name it"))
 
-(defconstant +ev-count+ 8)              ; the event slots (sched.lisp): the LCD, the four timers, the ARM7's three
+(defconstant +ev-count+ 12)             ; the event slots (sched.lisp): the LCD, the ARM9's timers, the ARM7's three, its timers
 (defconstant +irq-mask+ #xFFFFFFFF)     ; every bit of IE and IF
 (defconstant +bios-start+ #xFFFF0000)   ; the ARM9's BIOS's range, FFFF0000h on: a pc there is the HLE BIOS's
 (defconstant +bios-end+ #x100000000)
@@ -22,3 +22,5 @@
 (defconstant +bios-idle-irq-cycles+ 64)  ; an IRQ with no handler set returns after these
 (defconstant +bios-flags-width+ 32)     ; the bits of IntrWait's flags word the game's handler sets
 (defconstant +bios-wait-regs+ 0)        ; not observed on a DS
+(defconstant +board-cpus+ 2)          ; the ARM9 (0) and the ARM7 (1): each its timers and its IME, IE and IF
+(defconstant +ev-timer7+ 8)            ; the ARM7's four timers' event slots, 8-11 (sched.lisp)
