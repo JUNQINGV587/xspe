@@ -252,6 +252,10 @@ if(XSPE_REGEN)
     set(XSPE_PPSSPP_VFPU_UTILS "${xspe_vfu_file}" CACHE INTERNAL "PPSSPP's MIPSVFPUUtils.cpp")
     set(XSPE_PPSSPP_VFPU_VERSION "${xspe_vfu_version}" CACHE INTERNAL "its commit")
     message(STATUS "MIPS opcode table: ${XSPE_MIPS_OPC}")
+    # the PSP kernel's error codes (src/sys/psp/gen/sce.lisp, tools/pspgen): pspsdk's src/user/pspkerror.h
+    AddJsonPackage(NAME pspsdk DOWNLOAD_ONLY FORCE_BUNDLED_PACKAGE ON)
+    set(XSPE_PSPSDK_DIR "${pspsdk_SOURCE_DIR}" CACHE INTERNAL "pspsdk's sources")
+    string(JSON XSPE_PSPSDK_VERSION GET "${xspe_cpm_json}" pspsdk version)
     # the 680x0 encodings (src/isa/m68k/gen, tools/m68kgen): the same binutils
     set(XSPE_BINUTILS_DIR "${binutils_SOURCE_DIR}" CACHE INTERNAL "binutils' sources")
     set(XSPE_M68K_OPC "${binutils_SOURCE_DIR}/opcodes/m68k-opc.c" CACHE INTERNAL "binutils' 680x0 opcode table")

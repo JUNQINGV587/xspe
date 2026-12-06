@@ -149,3 +149,10 @@ if(TARGET ${XSPE_PREFIX} AND XSPE_MACHINE STREQUAL "psp" AND XSPE_TEST_PSPAUTOTE
         endforeach()
     endforeach()
 endif()
+# the committed gen/sce.lisp against a fresh run of pspgen (any build with XSPE_REGEN)
+if(XSPE_REGEN AND TARGET pspgen)
+    add_test(NAME psp_sce_regen
+        COMMAND ${CMAKE_COMMAND} -DPSPGEN=$<TARGET_FILE:pspgen> -DVERSION=${XSPE_PSPSDK_VERSION}
+            -DIN=${XSPE_PSPSDK_DIR}/src/user/pspkerror.h -DOUT=${CMAKE_CURRENT_BINARY_DIR}/pspgen
+            -DREF=${PROJECT_SOURCE_DIR}/src/sys/psp/gen/sce.lisp -P ${CMAKE_CURRENT_LIST_DIR}/regen.cmake)
+endif()

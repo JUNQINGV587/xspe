@@ -200,6 +200,12 @@
         "url": "https://raw.githubusercontent.com/hrydgard/ppsspp/cac5340fd5f1d83e157105653aeb2af7469fb6d6/Core/MIPS/MIPSVFPUUtils.cpp",
         "version": "cac5340fd5f1d83e157105653aeb2af7469fb6d6"
     },
+    "pspsdk": {
+        "hash": "d7879c9a5d0324a064c762b6eb2a93c8a3e7d9aa8cafa5ec515ab03071a1adc4d8901d8ea53ac11d9a37bf0267844e4fb0555f261bcddfe7c3c0179d6613b250",
+        "package": "pspsdk",
+        "repo": "pspdev/pspsdk",
+        "version": "2e06f7c156a23129ed5748d6c5f790c27370b6c5"
+    },
     "pspautotests": {
         "hash": "eea0afeae5691137d3dea4333fe86b38418646d3f6d4bc99d412e2b0357dd1093b19d4c65f768061a1b5876fc14bca665949b5ca33d391d0fefafbfc5e6e4eb1",
         "package": "pspautotests",

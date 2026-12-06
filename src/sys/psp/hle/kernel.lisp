@@ -37,12 +37,12 @@
       (let ((a (logand data #x1FFFFFFF)))
         (dotimes (i size) (tty-put (mem-read 8 (+ a i))))
         size)
-      (progn (say 0 "hle: sceIoWrite to file " (udec fd) ": files are not described yet") #x80020323)))
+      (progn (say 0 "hle: sceIoWrite to file " (udec fd) ": files are not described yet") +sce-error-badf+)))
 (defphle #x109F50BC "sceIoOpen" (path flags mode)
   (say 0 "hle: sceIoOpen " (text (logand path #x1FFFFFFF) (cstr-len (logand path #x1FFFFFFF) 256))
        ": files are not described yet")
   #x80010002)                         ; ENOENT
-(defphle #x810C4BC3 "sceIoClose" (fd) #x80020323)
+(defphle #x810C4BC3 "sceIoClose" (fd) +sce-error-badf+)
 
 ;;; ---- the program's end ------------------------------------------------------------------
 
@@ -131,6 +131,6 @@
           (2 (let ((p (logand in #x1FFFFFFF))) (dotimes (i inlen) (tty-put (mem-read 8 (+ p i))))) 0)
           (#x10 0)
           (#x20 0)
-          (t (say 0 "hle: emulator device command " (hex cmd 8) " is not described") #x80020323))
+          (t (say 0 "hle: emulator device command " (hex cmd 8) " is not described") +sce-error-badf+))
         (progn (say 0 "hle: sceIoDevctl " (text a n) " command " (hex cmd 8) ": devices are not described yet")
-               #x80020323))))
+               +sce-error-badf+))))

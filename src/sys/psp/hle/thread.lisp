@@ -48,7 +48,7 @@
         #x800201A4                    ; SCE_KERNEL_ERROR_NO_MEMORY
         (let* ((size (max stack-size #x200)) (base (user-alloc size 0)))
           (if (= base 0)
-              #x800200D9              ; SCE_KERNEL_ERROR_NO_MEMORY (the partition)
+              +sce-error-memblock-alloc-failed+
               (progn
                 (setf (aref *th-state* i) +th-dormant+ (aref *th-prio* i) prio (aref *th-entry* i) entry
                       (aref *th-stack* i) (+ base size) (aref *th-stack-size* i) size (aref *th-name* i) name
@@ -104,7 +104,7 @@
 (defphle #x446D8DE6 "sceKernelCreateThread" (name entry prio stack attr opt) (th-create name entry prio stack))
 (defphle #xF475845D "sceKernelStartThread" (uid len p)
   (let ((i (th-slot uid)))
-    (cond ((< i 0) #x80020198)                            ; SCE_KERNEL_ERROR_UNKNOWN_THID
+    (cond ((< i 0) +sce-error-unknown-thid+)
           ((/= (aref *th-state* i) +th-dormant+) #x800201A2) ; SCE_KERNEL_ERROR_NOT_DORMANT
           (t (th-start i len p +stub-base+)
              ;; a thread of a higher priority runs at once
@@ -119,12 +119,12 @@
   (let ((me *th-cur*)) (th-end status) (setf (aref *th-state* me) +th-free+)) 0)
 (defphle #x9FA03CD3 "sceKernelDeleteThread" (uid)
   (let ((i (th-slot uid)))
-    (cond ((< i 0) #x80020198)
+    (cond ((< i 0) +sce-error-unknown-thid+)
           ((/= (aref *th-state* i) +th-dormant+) #x800201A2)
           (t (setf (aref *th-state* i) +th-free+) 0))))
 (defphle #x616403BA "sceKernelTerminateThread" (uid)
   (let ((i (th-slot uid)))
-    (if (< i 0) #x80020198 (progn (setf (aref *th-state* i) +th-dormant+) 0))))
+    (if (< i 0) +sce-error-unknown-thid+ (progn (setf (aref *th-state* i) +th-dormant+) 0))))
 (defphle #x293B45B8 "sceKernelGetThreadId" () (+ +uid-base+ *th-cur*))
 (defphle #x94AA61EE "sceKernelGetThreadCurrentPriority" () (aref *th-prio* *th-cur*))
 (defphle #xCEADEB47 "sceKernelDelayThread" (usec) (hle-wait 2 0 (+ (now-usec) (max usec 1))))
@@ -134,7 +134,7 @@
 (defphle #x82826F70 "sceKernelSleepThreadCB" () (hle-wait 3 0 0))
 (defphle #x278C0DF5 "sceKernelWaitThreadEnd" (uid timeout)
   (let ((i (th-slot uid)))
-    (cond ((< i 0) #x80020198)
+    (cond ((< i 0) +sce-error-unknown-thid+)
           ((= (aref *th-state* i) +th-dormant+) (aref *th-exit* i))
           (t (hle-wait 1 uid 0)))))
 (defphle #xE81CAF8F "sceKernelCreateCallback" (name func arg) #x200)
@@ -158,7 +158,7 @@
 (defphle #xF919F628 "sceKernelTotalFreeMemSize" () (- *mem-high* *mem-low*))
 (defphle #x237DBD4F "sceKernelAllocPartitionMemory" (part name type size addr)
   (let ((a (user-alloc size (if (= type 1) 0 1))))
-    (if (= a 0) #x800200D9 a)))
+    (if (= a 0) +sce-error-memblock-alloc-failed+ a)))
 (defphle #xB6D61D02 "sceKernelFreePartitionMemory" (uid) 0)
 (defphle #x9D9A5BA1 "sceKernelGetBlockHeadAddr" (uid) uid)
 ;; the firmware version a 6.60 console answers [PPSSPP]
@@ -233,7 +233,7 @@
 (defphle #x17C1684E "sceKernelReferThreadStatus" (uid info)
   (let ((i (if (= uid 0) *th-cur* (th-slot uid))) (p (logand info #x1FFFFFFF)))
     (if (< i 0)
-        #x80020198
+        +sce-error-unknown-thid+
         (let ((st (case (aref *th-state* i) (1 16) (2 (if (= i *th-cur*) 1 2)) (t 4))))
           (guest-zero (+ p 4) 100)
           (mem-write 32 (+ p 40) st :le)
