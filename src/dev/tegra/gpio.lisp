@@ -2,8 +2,9 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The general-purpose pins of src/dev/gpio with Tegra's register layout,
-;;;; as [HEKATE] bdk/soc/gpio.c drives it (the T210 TRM "GPIO", not read here:
-;;;; *unverified* beyond that use). Port P (A = 0 ... EE = 29) is in bank
+;;;; as [HEKATE] bdk/soc/gpio.c drives it; the interrupt registers checked
+;;;; against [T210TRM] 9.13.5-9.13.8 (when INT_STA latches: src/dev/gpio),
+;;;; the rest *unverified* beyond that use. Port P (A = 0 ... EE = 29) is in bank
 ;;;; P/4 at 100h * bank + 4 * (P mod 4) from each register's base:
 ;;;;
 ;;;;   00h CNF (1: GPIO, 0: the pin's special function)   80h its masked form

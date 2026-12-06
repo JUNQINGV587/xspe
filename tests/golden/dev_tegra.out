@@ -20,6 +20,8 @@ ok gpio: PZ1 reads the board's pull-up
 ok gpio: a card in: PZ1 low, its edge latched, bank 6's line
 ok gpio: INT_CLR clears it, the line drops
 ok gpio: a rising edge does not latch a falling-edge interrupt
+ok gpio: a pin at its level, not enabled, latches nothing
+ok gpio: a level pin with DELTA, enabled at its level, latches
 ok gpio: masked CNF, OE, OUT
 ok gpio: a driven pin reads what it drives
 ok mc: EMEM_CFG, the DRAM's MiB

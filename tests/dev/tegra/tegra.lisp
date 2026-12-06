@@ -122,6 +122,18 @@
     (check "gpio: INT_CLR clears it, the line drops" (list (tgpio-read g (+ pz #x40)) (dev-irq g)) '(0 0))
     (tgpio-drive g 25 2 1)
     (check "gpio: a rising edge does not latch a falling-edge interrupt" (tgpio-read g (+ pz #x40)) 0)
+    ;; [T210TRM] 9.13.5: no status latched for a pin whose interrupt is not enabled
+    (tgpio-write g (+ pz #x50) 0 +all+)
+    (tgpio-write g (+ pz #x60) 0 +all+)        ; a low-level interrupt
+    (tgpio-drive g 25 2 0)
+    (check "gpio: a pin at its level, not enabled, latches nothing" (tgpio-read g (+ pz #x40)) 0)
+    ;; [T210TRM] 9.13.7: DELTA only with EDGE; enabled, a level pin at its level latches
+    (tgpio-write g (+ pz #x60) (ash 2 16) +all+)
+    (tgpio-write g (+ pz #x50) 2 +all+)
+    (check "gpio: a level pin with DELTA, enabled at its level, latches" (tgpio-read g (+ pz #x40)) 2)
+    (tgpio-write g (+ pz #x50) 0 +all+)
+    (tgpio-write g (+ pz #x70) 2 +all+)
+    (tgpio-drive g 25 2 1)
     ;; masked writes on port A: bits 15:8 select the pins
     (tgpio-write g #x80 #x0303 +all+)
     (tgpio-write g #x90 #x0101 +all+)

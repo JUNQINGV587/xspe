@@ -16,6 +16,20 @@
 ;;;; own since it holds every case. A port whose INT-STA AND INT-ENB is not
 ;;;; 0 raises the block's interrupt line of its group (GPIO-IRQ-PORTS: the
 ;;;; ports a line serves are the derived block's).
+;;;;
+;;;; A pin latches INT-STA only while it is the block's (CNF) and its
+;;;; interrupt is enabled (INT-ENB): a pin at its active level, or one that
+;;;; changes, while not enabled leaves no status behind ([T210TRM] 9.13.5
+;;;; GPIO_INT_STA: "GPIO mode (GPIO_CNF.x=1) and GPIO_INT.ENB.x=1 must be
+;;;; true for this condition to be valid"). DELTA applies only to an edge
+;;;; pin ([T210TRM] 9.13.7 GPIO_INT_LVL: "Trigger Interrupt on ANY change of
+;;;; input if EDGE is TRUE"); a level pin with DELTA set is a level pin. The
+;;;; pin's level is followed while it is not enabled, so enabling it does
+;;;; not see an old change as an edge. A clear (INT_CLR) of a pin not
+;;;; enabled still clears it: [T210TRM] 9.13.8 says the register is "valid
+;;;; only in GPIO mode when GPIO_INT.ENB is set", but Horizon's GPIO driver
+;;;; clears a pin with its interrupt disabled and enables it again *(the
+;;;; reading of "valid" as "has an effect" is not taken: unverified)*.
 
 (in-package :dev.gpio)
 
@@ -47,14 +61,15 @@
   (let* ((now (gpio-level g port)) (was (aref (gpio-last g) port)) (lvl (aref (gpio-int-lvl g) port))
          (high (logand lvl #xFF)) (edge (ldb (byte 8 8) lvl)) (delta (ldb (byte 8 16) lvl))
          (changed (logxor now was))
-         ;; a level pin: at its active level; an edge pin: changed to it; a delta pin: changed
+         ;; a level pin: at its active level; an edge pin: changed to it; an edge pin with delta: changed
          (at (logxor #xFF (logxor now high)))         ; the pins at their active level
-         (hit (logior (logand (logxor #xFF edge) (logxor #xFF delta) at)
+         (hit (logior (logand (logxor #xFF edge) at)
                       (logand edge (logxor #xFF delta) changed at)
-                      (logand delta changed))))
+                      (logand edge delta changed))))
     (setf (aref (gpio-last g) port) now)
     (setf (aref (gpio-int-sta g) port)
-          (logand #xFF (logior (aref (gpio-int-sta g) port) (logand hit (aref (gpio-cnf g) port)))))
+          (logand #xFF (logior (aref (gpio-int-sta g) port)
+                               (logand hit (aref (gpio-cnf g) port) (aref (gpio-int-enb g) port)))))
     nil))
 
 (defun gpio-drive (g port pins level)
