@@ -89,6 +89,25 @@ Named here so that a run says what it cannot do, and not silently:
 - The stack is the RIOT's RAM through the $0100 page's mirror, and a push
   below $0130 writes TIA registers [VCSFACTS bus.md].
 
+## Options
+
+The options of every machine are in
+[docs/run.md](../../../docs/run.md#options-of-every-machine). This page has
+the machine's own.
+
+<!-- modes -->
+Modes: `hle`, `mle`, `lle` (the first is the default; `-DXSPE_MODE`). They are the same machine: it has no firmware
+and no services.
+
+<!-- options -->
+| Option | Default | |
+|---|---|---|
+| `--tv N` | 1 | the TV standard: 1 NTSC, 2 PAL |
+| `--difficulty N` | 0 | the console's difficulty switches: bit 0 player 0, bit 1 player 1; a bit set is pro (A) |
+| `--bw` | off | the colour / black and white switch at black and white |
+| `--p0 N` | 0 | the left port's controller: 0 joystick, 1 paddles |
+| `--p1 N` | 0 | the right port's controller: 0 joystick, 1 paddles |
+
 ## Inputs
 
 - Cartridge images, 2 KiB or 4 KiB (local only). No game, ROM, BIOS, firmware

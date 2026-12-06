@@ -12,6 +12,7 @@
   * [AArch64 and the Switch's GPUs (src/isa/a64, src/isa/sm53, src/isa/sm86)](#aarch64-and-the-switchs-gpus-srcisaa64-srcisasm53-srcisasm86)
   * [PlayStation Vita (src/sys/vita)](#playstation-vita-srcsysvita)
   * [The PS Vita's GPU shaders (src/isa/usse, src/isel/ussespv*.lisp)](#the-ps-vitas-gpu-shaders-srcisausse-srciselussespvlisp)
+  * [Atari 2600 (src/sys/a2600)](#atari-2600-srcsysa2600)
   * [AArch32 (src/isa/a32: the Switch's Cortex-A57, the PS Vita's Cortex-A9, the DS's ARM7TDMI and ARM946E-S, the 3DS's ARM11 MPCore)](#aarch32-srcisaa32-the-switchs-cortex-a57-the-ps-vitas-cortex-a9-the-dss-arm7tdmi-and-arm946e-s-the-3dss-arm11-mpcore)
   * [Nintendo DS (src/sys/nds)](#nintendo-ds-srcsysnds)
   * [PlayStation 5 (src/sys/ps5, src/isa/rdna)](#playstation-5-srcsysps5-srcisardna)

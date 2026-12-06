@@ -8,6 +8,7 @@
 * [The remap and the texture state](#the-remap-and-the-texture-state)
 * [The texture cache (`src/isel/rsxvktx.lisp`)](#the-texture-cache-srciselrsxvktxlisp)
 * [Surfaces](#surfaces)
+* [Conversions between formats](#conversions-between-formats)
 * [Tests](#tests)
 * [Open](#open)
 
