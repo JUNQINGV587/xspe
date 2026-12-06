@@ -556,14 +556,14 @@
                   (pop forms)))))
           (values (nreverse forms) root (nreverse vars))))))
 
-  (defun plan-gprs (plan &optional (kind :i64))
-    "the register fields a plan (a value of KIND) reads into general registers"
+  (defun plan-gprs (plan &optional (kind :i64) (class :i64))
+    "the register fields a plan (a value of KIND) reads into CLASS (:i64 or :v128) registers"
     (cond ((null plan) nil)
           ((eq (car plan) :leaf)
-           (let ((x (second plan))) (and (eq kind :i64) (consp x) (eq (car x) :reg) (list (second x)))))
+           (let ((x (second plan))) (and (eq kind class) (consp x) (eq (car x) :reg) (list (second x)))))
           ((eq (car plan) :static)
-           (remove-duplicates (append (plan-gprs (third plan) kind) (plan-gprs (fourth plan) kind))))
-          (t (remove-duplicates (loop for c in (cddddr plan) for k in (fourth plan) append (plan-gprs c k))))))
+           (remove-duplicates (append (plan-gprs (third plan) kind class) (plan-gprs (fourth plan) kind class))))
+          (t (remove-duplicates (loop for c in (cddddr plan) for k in (fourth plan) append (plan-gprs c k class))))))
 
   (defun plan-temps (plan kind &optional (class :i64))
     "-> the most scratch registers of CLASS (:i64 the general ones, :v128
@@ -948,7 +948,7 @@
     (let* ((writes (writes-pool-operands writes))
            (main (remove-if #'then-write-p writes))
            (single (and (= (count :gpr main :key #'caar) 1) (null (remove :gpr main :key #'caar))
-                        (eq (plan-kind (car (first main)) (cdr (first main))) :i64)))
+                        (member (plan-kind (car (first main)) (cdr (first main))) '(:i64 :v128))))
            (order (append (remove :store main :key #'caar) (remove-if-not (lambda (w) (eq (caar w) :store)) main)
                           (remove-if-not #'then-write-p writes)))
            (stores (loop for w in writes sum (plan-count (cdr w) #'space-store-p)))
@@ -961,7 +961,10 @@
                (same (and (not effect) (plan-same plan target))))
           (unless (eq same t)
             (multiple-value-bind (forms root vs)
-                (gen-plan plan kind (if single `(rec-gpr-want ,(second target)) 255)
+                (gen-plan plan kind
+                          (if single
+                              (if (eq kind :v128) `(rec-vec-want ,(second target)) `(rec-gpr-want ,(second target)))
+                              255)
                           share
                           ;; a write left out under a static test: what it computes is not there for the others
                           (and same (list (list plan :same))))
@@ -1000,7 +1003,12 @@
                    (append (loop for w in writes
                                  when (and (member (caar w) '(:gpr :gpr-then)) (eq (plan-kind (car w) (cdr w)) :i64))
                                    collect (second (car w)))
-                           (mapcan (lambda (w) (plan-gprs (cdr w) (plan-kind (car w) (cdr w)))) writes)))))
+                           (mapcan (lambda (w) (plan-gprs (cdr w) (plan-kind (car w) (cdr w)) :i64)) writes))))
+            (vgprs (remove-duplicates
+                    (append (loop for w in writes
+                                  when (and (eq (caar w) :gpr) (eq (plan-kind (car w) (cdr w)) :v128))
+                                    collect (second (car w)))
+                            (mapcan (lambda (w) (plan-gprs (cdr w) (plan-kind (car w) (cdr w)) :v128)) writes)))))
         (values (append (nreverse emit) (nreverse commit)
                         ;; the space's write hook, once the instruction's writes are in the state
                         (and (> stores 0) '((rec-space-store-check))))
@@ -1013,7 +1021,9 @@
                   (rec-need-temps ,(+ (if share (getf (cdr share) :temps) (writes-temps writes))
                                       ;; a field's commit copies an alias to a temporary
                                       (if (find :field writes :key #'caar) 1 0)))
-                  ,@(mapcar (lambda (g) `(rec-count ,g)) gprs))
+                  (rec-need-vtemps ,(if share (getf (cdr share) :vtemps) (writes-temps writes :v128)))
+                  ,@(mapcar (lambda (g) `(rec-count ,g)) gprs)
+                  ,@(mapcar (lambda (g) `(rec-vcount ,g)) vgprs))
                 vars))))
 
   (defun cc-root-p (plan)

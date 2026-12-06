@@ -159,6 +159,7 @@
             ;; pass 1: the block's extent and its register uses
             (dotimes (g *rec-gprs*) (setf (aref *rec-uses* g) 0))
             (setq *rec-temps-max* 0)
+            (rec-vbegin-block)
             (loop
               (when (or end (>= n +rec-max-insns+)) (return))
               (let ((insn ,(funcall word (funcall at 'n))))

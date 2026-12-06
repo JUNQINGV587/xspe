@@ -554,12 +554,14 @@
           (setq best g most (aref *rec-uses* g))))
       (when (< best *rec-gprs*)
         (setf (aref *rec-alias* best) (aref *rec-alias-regs* k)))))
+  (rec-choose-vhot)
   nil)
 
 (defun rec-load-hot ()
   (dotimes (g *rec-gprs*)
     (when (/= (aref *rec-alias* g) +no-reg+)
       (rec-load-gpr (aref *rec-alias* g) g)))
+  (rec-vload-hot)
   nil)
 
 (defun rec-flush-dirty ()
@@ -568,6 +570,7 @@
     (when (logbitp g *rec-dirty*)
       (rec-store-gpr g (aref *rec-alias* g))))
   (setq *rec-dirty* 0)
+  (rec-vflush-dirty)
   nil)
 
 ;;; ---- trampolines ---------------------------------------------------------------------------------------

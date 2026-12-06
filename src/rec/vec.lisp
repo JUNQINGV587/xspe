@@ -37,10 +37,29 @@
   (defconstant +rec-pool-max+ 512 "the pool's values (it keeps a value once): a block ends before an instruction that might pass it")
   (defconstant +rec-pool-loads+ 6144 "the reads of them in a block: +rec-pool-insn-loads+ for each of its 64 instructions"))
 
-(declaim (type u32 *rec-vfree* *rec-npool* *rec-nfix* *rec-insn-index*)
+(declaim (type u32 *rec-vfree* *rec-npool* *rec-nfix* *rec-insn-index*
+               *rec-valias-slots* *rec-valias-mask* *rec-vdirty*)
+         (type u8 *rec-vtemps-max* *rec-valias-n*)
+         (type (simple-array u8 (128)) *rec-vuses* *rec-valias* *rec-valias-slot*)
+         (type (simple-array u8 (16)) *rec-valias-gpr* *rec-valias-xmm*)
          (type (simple-array u64 (1024)) *rec-pool*)
          (type (simple-array u32 (12288)) *rec-pool-fix*))
 (defparameter *rec-vfree* 0 "a bit per XMM temporary (by its index in *rec-vscratch*) that is free")
+(defparameter *rec-vtemps-max* 0 "the most XMM scratch registers an instruction of the block may take")
+(defparameter *rec-vuses* (make-array 128 :element-type '(unsigned-byte 8) :initial-element 0)
+  "guest 128-bit GPR -> uses by the block's native instructions")
+(defparameter *rec-valias* (make-array 128 :element-type '(unsigned-byte 8) :initial-element 255)
+  "guest 128-bit GPR -> its host XMM alias in this block, or 255")
+(defparameter *rec-valias-slot* (make-array 128 :element-type '(unsigned-byte 8) :initial-element 0)
+  "guest 128-bit GPR -> its slot index in *rec-valias-gpr* / *rec-vdirty*")
+(defparameter *rec-valias-gpr* (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0)
+  "active vector alias slot -> guest 128-bit GPR")
+(defparameter *rec-valias-xmm* (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0)
+  "active vector alias slot -> host XMM register")
+(defparameter *rec-valias-n* 0 "active vector aliases in this block")
+(defparameter *rec-valias-slots* 0 "bitmask of *rec-vscratch* indices reserved for vector aliases")
+(defparameter *rec-valias-mask* 0 "bitmask of host XMM register numbers reserved for vector aliases")
+(defparameter *rec-vdirty* 0 "bitmask of active vector alias slots written since last flush")
 (defparameter *rec-pool* (make-array 1024 :element-type '(unsigned-byte 64) :initial-element 0)
   "the block's 128-bit constants: low half, high half")
 (defparameter *rec-npool* 0)
@@ -48,6 +67,80 @@
   "each load of one: where its displacement is in the block, and which constant")
 (defparameter *rec-nfix* 0)
 (defparameter *rec-insn-index* 0 "which instruction of its block is being translated (the translator sets it)")
+
+(defun rec-vbegin-block ()
+  "reset per-block 128-bit register use counts and XMM scratch peak"
+  (setq *rec-vtemps-max* 0)
+  (when (= *rec-gpr-bytes* 16)
+    (dotimes (g (min *rec-gprs* 128)) (setf (aref *rec-vuses* g) 0)))
+  nil)
+
+(defun rec-vcount (g)
+  "record a use of 128-bit guest GPR G during pass 1"
+  (declare (type u8 g))
+  (when (and (< g 128) (< (aref *rec-vuses* g) 255))
+    (setf (aref *rec-vuses* g) (+ (aref *rec-vuses* g) 1)))
+  nil)
+
+(defun rec-need-vtemps (n)
+  "an instruction of the block may take N XMM scratch registers at once"
+  (declare (type u8 n))
+  (when (> n *rec-vtemps-max*) (setq *rec-vtemps-max* (min n +rec-nvscratch+)))
+  nil)
+
+(defun rec-choose-vhot ()
+  "assign XMM registers left free by this block's scratch peak to the hottest 128-bit guest GPRs"
+  (dotimes (k *rec-valias-n*)
+    (setf (aref *rec-valias* (aref *rec-valias-gpr* k)) +no-reg+))
+  (setq *rec-valias-n* 0 *rec-valias-slots* 0 *rec-valias-mask* 0 *rec-vdirty* 0)
+  (when (and (= *rec-gpr-bytes* 16) (< *rec-vtemps-max* +rec-nvscratch+))
+    (let ((avail (- +rec-nvscratch+ *rec-vtemps-max*))
+          (ng (min *rec-gprs* 128)))
+      (declare (type u8 avail ng))
+      (dotimes (k avail)
+        (let ((best ng) (most 1))
+          (dotimes (g ng)
+            (when (and (> (aref *rec-vuses* g) most) (= (aref *rec-valias* g) +no-reg+))
+              (setq best g most (aref *rec-vuses* g))))
+          (when (< best ng)
+            (let* ((idx (- (- +rec-nvscratch+ 1) k))
+                   (xmm (aref *rec-vscratch* idx)))
+              (declare (type u8 idx xmm))
+              (setf (aref *rec-valias* best) xmm
+                    (aref *rec-valias-slot* best) *rec-valias-n*
+                    (aref *rec-valias-gpr* *rec-valias-n*) best
+                    (aref *rec-valias-xmm* *rec-valias-n*) xmm)
+              (setq *rec-valias-slots* (logior *rec-valias-slots* (ash 1 idx))
+                    *rec-valias-mask* (logior *rec-valias-mask* (ash 1 xmm))
+                    *rec-valias-n* (+ *rec-valias-n* 1))))))))
+  nil)
+
+(defun rec-vload-hot ()
+  "load active 128-bit vector aliases from the guest state"
+  (dotimes (k *rec-valias-n*)
+    (rec-x86-ctx (x86-form-index 'movdqu.xmm.xmm/m128) (aref *rec-valias-xmm* k)
+                 (rec-gpr-off (aref *rec-valias-gpr* k))))
+  (setq *rec-vdirty* 0)
+  nil)
+
+(defun rec-vflush-dirty ()
+  "store dirty 128-bit vector aliases back to the guest state"
+  (dotimes (k *rec-valias-n*)
+    (when (logbitp k *rec-vdirty*)
+      (rec-x86-ctx (x86-form-index 'movdqu.xmm/m128.xmm) (aref *rec-valias-xmm* k)
+                   (rec-gpr-off (aref *rec-valias-gpr* k)))))
+  (setq *rec-vdirty* 0)
+  nil)
+
+(defun rec-vtemp-p (r)
+  "is XMM register R a temporary (not a vector alias of this block)?"
+  (declare (type u8 r))
+  (and (< r 32) (not (logbitp r *rec-valias-mask*))))
+
+(defun rec-vec-want (g)
+  "where a 128-bit result for guest GPR G is best computed: its XMM alias, or +no-reg+"
+  (declare (type u8 g))
+  (if (< g 128) (aref *rec-valias* g) +no-reg+))
 
 (defun rec-vtemp ()
   "an XMM temporary for the current guest instruction: the first free one
@@ -61,9 +154,9 @@
 (defun rec-vtemp-free (r keep)
   "XMM register R, read by a form whose result is KEEP, holds nothing now"
   (declare (type u8 r keep))
-  (when (and (/= r keep) (not (rec-vpinned-p r)))
+  (when (and (/= r keep) (not (rec-vpinned-p r)) (rec-vtemp-p r))
     (dotimes (i +rec-nvscratch+)
-      (when (= (aref *rec-vscratch* i) r)
+      (when (and (= (aref *rec-vscratch* i) r) (not (logbitp i *rec-valias-slots*)))
         (setq *rec-vfree* (logior *rec-vfree* (ash 1 i))))))
   nil)
 
@@ -101,22 +194,33 @@
   nil)
 
 (defun rec-vec-in (g)
-  "an XMM temporary holding the 128-bit guest register G"
+  "an XMM register holding the 128-bit guest register G: its alias, or a temporary loaded from state"
   (declare (type u8 g))
-  (rec-vstate-in (rec-gpr-off g)))
+  (let ((a (if (< g 128) (aref *rec-valias* g) +no-reg+)))
+    (declare (type u8 a))
+    (if (/= a +no-reg+) a (rec-vstate-in (rec-gpr-off g)))))
 
 (defun rec-vec-out (g r)
   "the 128-bit guest register G = XMM register R"
   (declare (type u8 g r))
-  (rec-vstate-out (rec-gpr-off g) r))
+  (let ((a (if (< g 128) (aref *rec-valias* g) +no-reg+)))
+    (declare (type u8 a))
+    (if (/= a +no-reg+)
+        (progn (rec-vmov a r)
+               (setq *rec-vdirty* (logior *rec-vdirty* (ash 1 (aref *rec-valias-slot* g)))))
+        (rec-vstate-out (rec-gpr-off g) r)))
+  nil)
 
 (defun rec-vdest (want rwin o1 o2)
-  "the XMM register a form writes its result to, as REC-DEST: RWIN, the
-   input the form reads as its destination, copied in first unless it is
-   the result itself (every XMM register here is a temporary, so it may
-   be, when no other input O1, O2 is in it)"
-  (declare (type u8 want rwin o1 o2) (ignore want))
-  (let ((r (if (and (/= rwin +no-reg+) (not (rec-vpinned-p rwin)) (/= rwin o1) (/= rwin o2)) rwin (rec-vtemp))))
+  "the XMM register a form writes its result to, as REC-DEST: WANT preferred
+   when it does not clobber another input, else RWIN when it is a free temporary,
+   else a fresh temporary"
+  (declare (type u8 want rwin o1 o2))
+  (let ((r (cond ((and (/= want +no-reg+)
+                       (or (= rwin +no-reg+) (= rwin want) (and (/= o1 want) (/= o2 want))))
+                  want)
+                 ((and (/= rwin +no-reg+) (rec-vtemp-p rwin) (not (rec-vpinned-p rwin)) (/= rwin o1) (/= rwin o2)) rwin)
+                 (t (rec-vtemp)))))
     (when (/= rwin +no-reg+) (rec-vmov r rwin))
     r))
 

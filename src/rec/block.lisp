@@ -325,6 +325,7 @@
     ;; pass 1: the block's extent and its register uses
     (dotimes (g (rec-ngprs)) (setf (aref *rec-uses* g) 0))
     (setq *rec-temps-max* 0)
+    (rec-vbegin-block)
     (rec-block-begin key)
     (loop
       (when (or end (>= n +rec-max-insns+)) (return))
