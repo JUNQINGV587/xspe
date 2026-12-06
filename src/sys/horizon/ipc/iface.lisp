@@ -35,7 +35,9 @@
 ;;;;   * bytes, a struct or an array in: the guest address of its bytes in
 ;;;;     the request (they are all there: the counts are checked before);
 ;;;;   * a buffer: NAME, its address (0 when the client sent none), and
-;;;;     NAME-SIZE, its size, a FixedSize one's at most the type's;
+;;;;     NAME-SIZE, its size, a FixedSize one's at most the type's
+;;;;     (NAME-BYTES when another argument has the name NAME-SIZE, as
+;;;;     OpenLayer's native_window_size);
 ;;;;   * an object in: its index + 1 (0: none), a handle in: its value;
 ;;;;   * a scalar output: a variable at 0 that the body sets; bytes out: the
 ;;;;     offset of their place in the reply's data (*RP-OUT*, OUT-PUT); a
@@ -80,7 +82,14 @@
   (defun arg-get (arg key) (getf (nthcdr 4 arg) key))
 
   (defun arg-var (arg pkg) (intern (symbol-name (arg-name arg)) pkg))
-  (defun arg-size-var (arg pkg) (intern (format nil "~A-SIZE" (symbol-name (arg-name arg))) pkg))
+  (defun arg-size-var (arg pkg args)
+    "the size of a buffer: NAME-SIZE, or NAME-BYTES when another argument has the name NAME-SIZE (OpenLayer's
+native_window and native_window_size)"
+    (let ((s (format nil "~A-SIZE" (symbol-name (arg-name arg)))))
+      (intern (if (find s args :key (lambda (a) (symbol-name (arg-name a))) :test #'string=)
+                  (format nil "~A-BYTES" (symbol-name (arg-name arg)))
+                  s)
+              pkg)))
 
   (defun raw-form (arg)
     "the read of a raw input from the request: its offset, TIPC's when that differs"
@@ -117,7 +126,7 @@
           `(signed-byte ,bits)
           `(unsigned-byte ,bits))))
 
-  (defun in-bindings (arg pkg)
+  (defun in-bindings (arg pkg args)
     "((var form type) ...) of an input"
     (let ((v (arg-var arg pkg)))
       (ecase (arg-kind arg)
@@ -132,7 +141,7 @@
         (:aruid (list (list v (raw-form arg) '(unsigned-byte 64))))
         (:bytes (list (list v (raw-address-form arg) '(unsigned-byte 64))))
         (:buffer (multiple-value-bind (a s) (buffer-forms arg)
-                   (list (list v a '(unsigned-byte 64)) (list (arg-size-var arg pkg) s '(unsigned-byte 64)))))
+                   (list (list v a '(unsigned-byte 64)) (list (arg-size-var arg pkg args) s '(unsigned-byte 64)))))
         (:object (list (list v `(ipc-in-obj ,(arg-get arg :index)) '(unsigned-byte 32))))
         (:handle (list (list v `(rq-copy-h ,(arg-get arg :index)) '(unsigned-byte 32)))))))
 
@@ -152,7 +161,7 @@
            (args (getf plist :args))
            (fn (intern (format nil "~A-~A" (symbol-name prefix) (symbol-name cmd)) pkg))
            (self (intern "SELF" pkg))
-           (ins (mapcan (lambda (a) (unless (arg-out-p a) (copy-list (in-bindings a pkg)))) args))
+           (ins (mapcan (lambda (a) (unless (arg-out-p a) (copy-list (in-bindings a pkg args)))) args))
            (outs (mapcar (lambda (a) (out-binding a pkg)) (remove-if-not #'arg-out-p args)))
            (vars (append ins outs))
            (r (gensym "R")))
