@@ -9,10 +9,16 @@ set(XSPE_AMBERLITH_PS1 "amberlith.cue=2addde44bee6857e768af3817500b27a5d247359c8
     "amberlith.bin=7b0a60d67a702d7f09588cbaa1c017add6007f9df85aa4c87f8e701734295f7b")
 set(XSPE_AMBERLITH_PS2 "amberlith-ps2-1.7.0.iso=16733d6a46f1d74751b5874ce7de2c85575b9c7a76f2e7670ab99dc159f51459")
 set(XSPE_AMBERLITH_PS3 "amberlith-ps3-1.7.0.iso=8c5ccdfe56b45a79aa81826c776db17ec65497e9c0b8fa9d5d47ab43e00240e4")
+set(XSPE_AMBERLITH_VPK "amberlith-1.7.0.vpk=68ff29241d2ea7a8918f3aa9c3234bebf8fef3cc818a0e1b9204188a28809b2a")
 # Where amberlith_ps3_disc cuts the PS3's run: its 720th case, "wimsy: level 2 as asked passes near and far,
 # ...", one of the judge's Wimsy references, ends after 40 and before 50 billion instructions, and the 721st
 # is still running at 100 billion: at 60 billion, about three minutes, the run has reported the first 720.
 set(XSPE_AMBERLITH_PS3_INSNS 60000000000)
+# Where amberlith_vita_vpk cuts the Vita's run: at 15 billion instructions it has reported its first 714
+# cases, the last "wimsy: sprites cover one another in order, ..."; the judge's Wimsy references after it take
+# longer: 717 cases are reported at 20 billion, 719 at 30, 720 at 60. 15 billion is about a minute of CPU
+# recompiled, two interpreted.
+set(XSPE_AMBERLITH_VITA_INSNS 15000000000)
 # The Switch's builds the amberlith_nx_nro and amberlith_ounce_exefs tests run: the release v1.7.0, which
 # carries each file with its .sha256. The Switch 2's release file is a zip of its ExeFS folder, exefs/main
 # and exefs/main.npdm, which the test takes unpacked.

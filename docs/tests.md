@@ -175,6 +175,15 @@ golden file, `<name>_<mode>.out`:
   release's `amberlith-ounce-1.7.0.zip`, unpacked). Since 1.7.0, Amberlith's Switch 2 build has
   the four families too (cpu, kernel, service and display), beside the judge's suites and nvn.
 
+On the Vita Amberlith is the release's VPK, its report a file on the memory card (`card.cmake`, at
+`ux0:data` under `--fs-root`), run on the device, headless (skipped with no Vulkan device), with no mode
+file: its default families, graphics and libc.
+
+* `amberlith_vita_vpk` (vita; `XSPE_TEST_AMBERLITH_VPK`, the release's `amberlith-1.7.0.vpk`): the
+  judge's Wimsy references take tens of billions of instructions each, so the run stops after a fixed
+  count (`XSPE_AMBERLITH_VITA_INSNS`) and the cases reported by then are compared. A build with
+  `-DXSPE_MACHINE_INTERP=OFF` runs it against the same golden file: the recompiler's check from end to end.
+
 `amberlith_disc_check` and `amberlith_card_check` check the pin itself, in every build.
 
 ## Game runs
