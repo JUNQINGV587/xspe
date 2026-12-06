@@ -37,7 +37,9 @@
 ;;;;     hard-wires it; a register an access's address reads holds an address
 ;;;;     in memory (*VERIFY-BASE* plus 8 k, misaligned one sample in four;
 ;;;;     any value two samples in eight), every other sample the two lowest
-;;;;     source registers one value (equal operands: compares, carries);
+;;;;     source registers one value (equal operands: compares, carries); a
+;;;;     GPR past them that a plan reads (a group, Rd + k) random when first
+;;;;     read, and set in the guest's CPU too;
 ;;;;   - the pair's other state (SLOTS, FILES) random; the bytes every access
 ;;;;     touches random, a load reading them.
 
@@ -303,8 +305,17 @@
                  (state (append (mapcar (lambda (r) (cons (cons (symbol-name gname) (car r)) (cdr r))) regs)
                                 (mapcar (lambda (x) (cons (cons (symbol-name (car x)) 0) (cdr x))) sl)
                                 (mapcar (lambda (x) (cons (cons (symbol-name (caar x)) (cdar x)) (cdr x))) fl)))
+                 ;; the guest's CPU once its registers are set: a register drawn after it is set in it too
+                 (cpu-cell (list nil))
                  (guest-view (lambda (name n)
                                (let ((hit (assoc (cons (symbol-name name) n) state :test #'equal)))
+                                 ;; a GPR past the sampled ones (a register of a group, Rd + k: SM53's LDG
+                                 ;; and ALD): random, drawn when first read, and the guest's CPU holds it
+                                 (when (and (not hit) (string= (symbol-name name) (symbol-name gname)))
+                                   (setq hit (cons (cons (symbol-name name) n) (rnd gw)))
+                                   (push hit state)
+                                   (when (car cpu-cell)
+                                     (funcall (nth-value 1 (state-access isa gname)) (car cpu-cell) n (cdr hit))))
                                  (unless hit (error "~A ~D is read but not sampled (VERIFY-PLANS's SLOTS, FILES)" name n))
                                  (cdr hit))))
                  (host-view (lambda (name n)
@@ -334,6 +345,11 @@
               (dolist (sp spans)
                 (dotimes (i (cdr sp)) (write-byte-at (+ (car sp) i) (rnd 8))))
               (dolist (r regs) (unless (eql (car r) zero) (funcall (nth-value 1 (state-access isa gname)) cpu (car r) (cdr r))))
+              ;; the registers drawn before (a span's address) and after (a plan's read) are the CPU's too
+              (dolist (x state)
+                (when (and (string= (caar x) (symbol-name gname)) (not (assoc (cdar x) regs)))
+                  (funcall (nth-value 1 (state-access isa gname)) cpu (cdar x) (cdr x))))
+              (setf (car cpu-cell) cpu)
               (dolist (x sl) (funcall (nth-value 1 (state-access isa (car x))) cpu 0 (cdr x)))
               (dolist (x fl) (funcall (nth-value 1 (state-access isa (caar x))) cpu (cdar x) (cdr x)))
               (funcall pc-set cpu 0 pc)

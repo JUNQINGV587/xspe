@@ -10,6 +10,15 @@
 ;;;; translator from all the instructions; these are smaller, so that a test
 ;;;; builds them in seconds.
 ;;;;
+;;;; SM53IO (step 9f) reads and writes a stage's interface: the attribute
+;;;; spaces AIN and AOUT as files (:io), each word mapped onto a slot of
+;;;; the stage's SHADE-IFACE by XL-IO-SETUP as the SPH would map it
+;;;; (src/isa/maxwell/sph.lisp MX-SPH-IFACE), the constant banks through the
+;;;; storage table of the draw (:storage 2). Its programs (XL-IO-PROGRAMS):
+;;;; a vertex stage, a fragment stage with perspective IPA and its colour
+;;;; from registers, a dual vertex program (VertexA, then VertexB, two
+;;;; parts), and a read of a word that the interface does not map.
+;;;;
 ;;;; Two translators, whatever the build's mode: SM53XL under mle's float
 ;;;; policy (:exact), which tries DenormFlushToZero first, then
 ;;;; DenormPreserve (step 9's G9); SM53XLA under hle's (:any-nan), for MUFU,
@@ -40,7 +49,82 @@
   :arrays ((isa.sm53::*sm53-cb* :bank-words 16384 :set 1))
   :names (isa.sm53::exit isa.sm53::mov32i isa.sm53::fadd-r isa.sm53::mufu))
 
+(define-spv-translator sm53io :isa isa.sm53::sm53 :hosts (:spv-float-flush :spv-float)
+  :decode isa.sm53::sm53-decode :guard isa.sm53::sm53-guard :skip isa.sm53::sm53-sched-p
+  :io (:in isa.sm53::ain :out isa.sm53::aout)
+  :arrays ((isa.sm53::*sm53-cb* :bank-words 16384 :set 1 :storage 2))
+  :names (isa.sm53::exit isa.sm53::mov32i isa.sm53::mov-c isa.sm53::fadd-r isa.sm53::fadd-c isa.sm53::fmul-r
+          isa.sm53::ald isa.sm53::ast isa.sm53::ipa))
+
+(defun xl-io-setup (x stage)
+  "SM53IO's interface for STAGE (0 vertex, 1 fragment), as an SPH that names these words maps it: the vertex
+   stage reads attribute 0 (words 0x80-0x8c) and writes the position (0x70-0x7c) and varying 0 (0x80-0x8c); the
+   fragment stage reads the fragment's coordinates (0x70-0x7c) and varying 0, perspective (times the word at
+   0x7c), and writes colour target 0 from R0-R3"
+  (declare (type sm53io-xl x) (type u32 stage))
+  (let ((f (sm53io-iface x)))
+    (shade-iface-reset f (if (= stage 0) (gfx-code shade-stage vertex) (gfx-code shade-stage fragment)))
+    (dotimes (i 256) (setf (aref (sm53io-in-map x) i) 0 (aref (sm53io-in-scale x) i) 0))
+    (dotimes (i 128) (setf (aref (sm53io-out-word x) i) 0 (aref (sm53io-out-reg x) i) 0))
+    (setf (sm53io-stage x) (sif-stage f) (sm53io-parts x) 1)
+    (if (= stage 0)
+        (progn
+          (shade-iface-input f 0 (gfx-code shade-slot attribute) 0 0)
+          (shade-iface-output f 0 (gfx-code shade-slot position) 0)
+          (shade-iface-output f 1 (gfx-code shade-slot varying) 0)
+          (dotimes (c 4)
+            (setf (aref (sm53io-in-map x) (+ 32 c)) (+ 1 c)
+                  (aref (sm53io-out-word x) c) (+ 1 28 c)
+                  (aref (sm53io-out-word x) (+ 4 c)) (+ 1 32 c))))
+        (progn
+          (shade-iface-input f 0 (gfx-code shade-slot frag-coord) 0 0)
+          (shade-iface-input f 1 (gfx-code shade-slot varying) 0 (gfx-code shade-interp smooth))
+          (shade-iface-output f 0 (gfx-code shade-slot color) 0)
+          (dotimes (c 4)
+            (setf (aref (sm53io-in-map x) (+ 28 c)) (+ 1 c)
+                  (aref (sm53io-in-map x) (+ 32 c)) (+ 1 4 c)
+                  (aref (sm53io-in-scale x) (+ 32 c)) (+ 1 31)
+                  (aref (sm53io-out-reg x) c) (+ 1 c))))))
+  nil)
+
 (eval-when (:compile-toplevel :load-toplevel :execute)
+  ;; SM53IO's programs: (name stage part-a-items part-b-items); part B nil for one part
+  (defun xl-io-programs ()
+    (list
+     ;; attribute 0 to the position; a constant bank's word plus its x, and its y, to varying 0
+     (list "io-vertex" 0
+           '((ald :rd 0 :ra 255 :offset #x80 :size 3 :rc 255)
+             (ast :rd 0 :ra 255 :offset #x70 :size 3 :rc 255)
+             (fadd-c :rd 4 :ra 0 :cbuf-bank 0 :cbuf-offset 8)
+             (mov-c :rd 5 :cbuf-bank 1 :cbuf-offset 0 :mask 15)
+             (ast :rd 4 :ra 255 :offset #x80 :size 1 :rc 255)
+             (exit))
+           nil)
+     ;; w (the word at 0x7c, 1/w), varying 0 times it (IPA's multiply: x, its perspective correction), y passed;
+     ;; R0-R3 the colour
+     (list "io-fragment" 1
+           '((ipa :rd 4 :ra 255 :attr #x7c :mode 0 :pred-d 7)
+             (ipa :rd 0 :ra 255 :attr #x80 :mode 1 :rb 4 :pred-d 7)
+             (ipa :rd 1 :ra 255 :attr #x84 :mode 0 :pred-d 7)
+             (mov32i :rd 2 :imm32 0)
+             (mov32i :rd 3 :imm32 #x3F800000)
+             (exit))
+           nil)
+     ;; VertexA writes the position, VertexB varying 0 (ScarletNX's lesson: A the position, B the varyings)
+     (list "io-dual" 0
+           '((ald :rd 0 :ra 255 :offset #x80 :size 3 :rc 255)
+             (ast :rd 0 :ra 255 :offset #x70 :size 3 :rc 255)
+             (exit))
+           '((mov32i :rd 8 :imm32 #x3F000000)
+             (ast :rd 8 :ra 255 :offset #x80 :size 0 :rc 255)
+             (exit)))
+     ;; the vertex's number (0x2fc): no slot of the interface
+     (list "io-unmapped" 0
+           '((ald :rd 0 :ra 255 :offset #x2FC :size 0 :rc 255)
+             (ast :rd 0 :ra 255 :offset #x70 :size 0 :rc 255)
+             (exit))
+           nil)))
+
   (defun xl-asm (name &rest fields)
     "the word of SM53 instruction NAME (a symbol of any package) with FIELDS (SM53-ASSEMBLE)"
     (apply #'isa.sm53::sm53-assemble (intern (symbol-name name) :isa.sm53) fields))

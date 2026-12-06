@@ -129,7 +129,11 @@
   ;; the translator's cc_z cc_s cc_c cc_o
   (cc :width 4 :role :flags :slot sm53-cc :fields ((zf 0) (sf 1) (cf 2) (of 3)))
   ;; 1 after EXIT or KIL: the lane runs no more (a translator stops there)
-  (done :width 1 :role :end :slot sm53-done))
+  (done :width 1 :role :end :slot sm53-done)
+  ;; the attribute spaces (io.lisp): word a/4 of each, so that a front reads ALD, AST and IPA as
+  ;; reads and writes of a file (a translator maps the words onto its stage's interface)
+  (ain :count 256 :width 32 :slot sm53-ain)
+  (aout :count 256 :width 32 :slot sm53-aout))
 
 (defexceptions sm53 :place (sm53-exc cpu)
   :kinds ((:illegal +exc-illegal+) (:crs +exc-crs+) (:not-described +exc-refused+) (:misaligned +exc-misaligned+)))

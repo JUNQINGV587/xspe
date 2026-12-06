@@ -15,7 +15,9 @@
 ;;;; directory variables is bound; for spirv-val also each program's module
 ;;;; with no harness. SM53XLA's programs (hle's float policy) run the same
 ;;;; way: MUFU at its special values, where the device's GLSL.std.450
-;;;; functions are exact [GLSL450R17] (LG2(0) = -inf).
+;;;; functions are exact [GLSL450R17] (LG2(0) = -inf). For spirv-val
+;;;; also SM53IO's stage programs (step 9f) with their interfaces, the ones
+;;;; it translates (io-unmapped is refused).
 
 (in-package :isel)
 
@@ -108,6 +110,19 @@
 
 (dolist (p (xl-programs)) (xg-case (car p) (cdr p)))
 (dolist (p (xla-programs)) (xg-case (car p) (cdr p) t))
+
+(defvar *xg-io* (make-sm53io-xl))
+(when (boundp '*usseval-dir*)
+  (dolist (p (xl-io-programs))
+    (let* ((a (xl-program (third p))) (b (and (fourth p) (xl-program (fourth p)))) (x *xg-io*))
+      (xl-io-setup x (second p))
+      (loop for word in (append a b) for i from 0 do (setf (aref (sm53io-code x) i) word))
+      (setf (sm53io-parts x) (if b 2 1)
+            (aref (sm53io-part-entry x) 0) 0 (aref (sm53io-part-end x) 0) (length a)
+            (aref (sm53io-part-entry x) 1) (length a) (aref (sm53io-part-end x) 1) (+ (length a) (length b)))
+      (let ((m (sm53io-translate-parts x 0)))
+        (unless (= m 0)
+          (xg-write (first p) "spv" (loop for i below m collect (aref (sm53io-words x) i))))))))
 
 (with-open-file (f (format nil "~A/cases" *xg-dir*) :direction :output :if-exists :supersede)
   (dolist (c (reverse *xg-cases*)) (format f "~A~%" c)))

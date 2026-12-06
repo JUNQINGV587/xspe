@@ -76,6 +76,13 @@
 (defmacro ain-word (a) `(aref (sm53-ain cpu) (ash ,a -2)))
 (defmacro aout-word (a) `(aref (sm53-aout cpu) (ash ,a -2)))
 
+;; the address register RA, RZ (255) read as 0 in the description: the GPR file's slot 255 is 0
+;; already (:zero), but the test on the field gives the variant with a constant address that a
+;; translator maps onto its stage's interface. Only the address of ALD, AST and IPA has it: as a
+;; :zero-reads of the file it gave every instruction a variant for each register field (the
+;; step 9f question on RZ)
+(defmacro attr-base (ra) `(if (= ,ra 255) 0 (reg gpr ,ra)))
+
 ;; BODY unless the words from byte address A to A + 4 N are past the space
 (defmacro with-attr ((a n) &body body)
   `(if (> (+ ,a (* 4 ,n)) (* 4 +attr-words+))
@@ -84,7 +91,7 @@
 
 ;;; ---- ALD, AST ([SCARLETNX] execute_ALD, execute_AST) ---------------------------
 (defsm53 ald (:doc "ALD: attribute words to registers")
-  (let ((a (logandc2 (wrap 32 (+ (reg gpr ra) offset)) 3)) (n (+ size 1)))
+  (let ((a (logandc2 (wrap 32 (+ (attr-base ra) offset)) 3)) (n (+ size 1)))
     (if (or (= patch 1) (/= rc 255))
         (raise :not-described)
         (with-attr (a n)
@@ -93,7 +100,7 @@
                      (if (= output 1) (aout-word (+ a (* 4 k))) (ain-word (+ a (* 4 k))))))))))
 
 (defsm53 ast (:doc "AST: registers to output attribute words")
-  (let ((a (logandc2 (wrap 32 (+ (reg gpr ra) offset)) 3)) (n (+ size 1)))
+  (let ((a (logandc2 (wrap 32 (+ (attr-base ra) offset)) 3)) (n (+ size 1)))
     (if (or (= patch 1) (/= rc 255))
         (raise :not-described)
         (with-attr (a n)
@@ -102,7 +109,7 @@
 
 ;;; ---- IPA ([SCARLETNX] execute_IPA) ---------------------------------------------
 (defsm53 ipa (:doc "IPA: an interpolated input attribute word")
-  (let ((a (logandc2 (if (= idx 1) (wrap 32 (+ (reg gpr ra) attr)) attr) 3)))
+  (let ((a (logandc2 (if (= idx 1) (wrap 32 (+ (attr-base ra) attr)) attr) 3)))
     (if (or (= mode 3) (>= sample 2) (/= pred-d 7))
         (raise :not-described)
         (with-attr (a 1)

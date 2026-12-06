@@ -17,3 +17,11 @@ mufu-exact words 0 why 9 at 1 env 1 floats 0 relaxed 0 hash CBF29CE484222325
 ffma-rz words 0 why 9 at 1 env 1 floats 0 relaxed 0 hash CBF29CE484222325
 mufu words 5349 why 0 at 0 env 0 floats 1 relaxed 8 hash EEA4D996DA9D296D
 encoding words 0 why 1 at 1 env 0 floats 0 relaxed 0 hash CBF29CE484222325
+io-vertex words 674 why 0 at 0 env 1 floats 1 relaxed 0 hash FFF2920C6D2BCE12
+  banks 0000000000000003
+io-fragment words 386 why 0 at 0 env 1 floats 1 relaxed 0 hash 1282FD06E786182E
+  banks 0000000000000000
+io-dual words 485 why 0 at 0 env 0 floats 1 relaxed 0 hash FE4904E2169EA866
+  banks 0000000000000000
+io-unmapped words 0 why 10 at 1 env 0 floats 0 relaxed 0 hash CBF29CE484222325
+  banks 0000000000000000

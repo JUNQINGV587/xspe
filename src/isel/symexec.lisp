@@ -23,6 +23,8 @@
 ;;;;  - calls to functions a front-end declares pure (*PURE-FNS*: its state
 ;;;;    struct's readers) are values, not effects;
 ;;;;  - CL macros (when, cond, case, and, or ...) are expanded as they come;
+;;;;  - a DOTIMES whose count names a field (not a constant) with a small
+;;;;    bound, is unrolled: the body for each pass k, under count > k;
 ;;;;  - a block is its body while no return-from in it is reached, (the
 ;;;;    type x) is x; any other special operator (loops, a return-from
 ;;;;    reached, flet ...) makes the whole program unsupported: every write
@@ -35,6 +37,8 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
 
   (defvar *assume* nil "alist: field -> value assumed when folding tests")
+
+  (defconstant +sx-unroll+ 16 "the most passes of a DOTIMES that SYMEXEC unrolls")
 
   (defun cell (env var) (cdr (assoc var env)))
 
@@ -197,6 +201,28 @@
                                                   x))
                               (cddr form)))
                w))
+      ;; a DOTIMES whose count is an expression of fields of at most
+      ;; +SX-UNROLL+ (SM53's ALD and AST: SIZE + 1 words): its body for each k, under the
+      ;; test count > k where the count is not a constant (a test on fields, which the
+      ;; variants decide). Any other loop is not modelled (below)
+      ((and (eq (car form) 'dotimes) (consp (second form)))
+       (destructuring-bind (var count &optional result) (second form)
+         (multiple-value-bind (n w1) (sx count env w)
+           (let ((hi (if (integerp n)
+                         n
+                         (multiple-value-bind (lo hi) (const-range n) (and lo hi (>= lo 0) hi))))
+                 (body (remove-if #'declare-form-p (cddr form))))
+             ;; a constant count in the source (the PPC's eight CR fields) is not unrolled: its
+             ;; loops stay as they were (not modelled), until their plans are proved with the
+             ;; values they leave undefined
+             (when (or (null hi) (> hi +sx-unroll+) (not (free-symbols-p (list nil count))))
+               (throw 'unsupported :unsupported))
+             (sx `(progn ,@(loop for k below hi
+                                 collect (if (integerp n)
+                                             `(let ((,var ,k)) ,@body)
+                                             `(if (> ,n ,k) (let ((,var ,k)) ,@body) nil)))
+                         ,result)
+                 env w1)))))
       ((and (symbolp (car form)) (macro-function (car form))
             (eq (symbol-package (car form)) (find-package :cl)))
        (sx (macroexpand-1 form) env w))

@@ -33,7 +33,8 @@
   (defun low-xl-words ()
     "each program's words, then a program whose second word no encoding matches, one list"
     (append (loop for p in (low-xl-programs) append (xl-program (cddr p)))
-            (list 0 #xFFFFFFFFFFFFFFFF (xl-asm 'exit)))))
+            (list 0 #xFFFFFFFFFFFFFFFF (xl-asm 'exit))
+            (loop for p in (xl-io-programs) append (xl-program (third p)) append (and (fourth p) (xl-program (fourth p)))))))
 
 (defparameter *low-xl-words* (xl-array (low-xl-words)))
 (defmacro low-xl-declaim ()
@@ -43,6 +44,8 @@
 (declaim (type sm53xl-xl *low-xl*))
 (defvar *low-xla* (make-sm53xla-xl))
 (declaim (type sm53xla-xl *low-xla*))
+(defvar *low-io* (make-sm53io-xl))
+(declaim (type sm53io-xl *low-io*))
 
 (defmacro def-low-xl-report ()
   "LOW-XL-REPORT: a translator's module words are an array of the builder's size"
@@ -86,6 +89,23 @@
           (low-xl-report name m (sm53xl-words x) (sm53xl-why x) (sm53xl-fail-pc x) (sm53xl-env x)
                          (sm53xl-floats x) (sm53xl-relaxed x))))))
 
+(defun low-io-run (name at na nb stage)
+  "SM53IO's program of NA words from word AT of *LOW-XL-WORDS* (and a second part of NB words after it, when NB is
+   not 0) as STAGE (0 vertex, 1 fragment), with XL-IO-SETUP's interface"
+  (declare (type u32 at na nb stage))
+  (let ((x *low-io*))
+    (xl-io-setup x stage)
+    (dotimes (i (+ na nb)) (setf (aref (sm53io-code x) i) (aref *low-xl-words* (+ at i))))
+    (setf (sm53io-parts x) (if (= nb 0) 1 2)
+          (aref (sm53io-part-entry x) 0) 0 (aref (sm53io-part-end x) 0) na
+          (aref (sm53io-part-entry x) 1) na (aref (sm53io-part-end x) 1) (+ na nb))
+    (let ((m (sm53io-translate-parts x 0)))
+      (low-xl-report name m (sm53io-words x) (sm53io-why x) (sm53io-fail-pc x) (sm53io-env x)
+                     (sm53io-floats x) (sm53io-relaxed x))
+      (host-write-string "  banks ")
+      (host-write-hex (sm53io-bank-mask x) 16)
+      (host-newline))))
+
 (defmacro low-xl-calls ()
   "a LOW-XL-RUN for each program, at its words"
   (let ((at 0) (calls nil))
@@ -94,6 +114,11 @@
         (push `(low-xl-run ,(car p) ,at ,n ,(cadr p)) calls)
         (incf at n)))
     (push `(low-xl-run "encoding" ,at 3 1) calls)
+    (incf at 3)
+    (dolist (p (xl-io-programs))
+      (let ((na (length (xl-program (third p)))) (nb (if (fourth p) (length (xl-program (fourth p))) 0)))
+        (push `(low-io-run ,(first p) ,at ,na ,nb ,(second p)) calls)
+        (incf at (+ na nb))))
     `(progn ,@(reverse calls))))
 
 (define-entry main "main" ()

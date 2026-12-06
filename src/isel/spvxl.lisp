@@ -123,6 +123,7 @@
 (defconstant +spvxl-why-open+ 7)
 (defconstant +spvxl-why-file+ 8)
 (defconstant +spvxl-why-float+ 9)
+(defconstant +spvxl-why-interface+ 10)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(define-spv-translator spvxl-guard-plan spvxl-dag))
@@ -208,6 +209,14 @@
           ((and (consp x) (eq (car x) :slot) (not (spvxl-slot-p (second x))))
            `(,(spvxl-sym name "FAIL") x ,(if (string= (symbol-name (second x)) "NPC") +spvxl-why-flow+ +spvxl-why-end+)))
           ((and (consp x) (eq (car x) :slot)) `(,(spvxl-sym name "SLOT-LOAD") x ,(spvxl-slot-index name (second x))))
+          ;; a word of the stage's input file (an Input variable's component) or of its output file
+          ;; (a Private uint, the Output variables' source at the end); an index read at run time is refused
+          ((and (consp x) (eq (car x) :rf) (cddr x) (spvxl-io-file-p (second x) :in)
+                (not (mentions-p (third x) '(:reg :rf :slot))))
+           `(,(spvxl-sym name "IN-LOAD") x (wrap 32 ,(third x))))
+          ((and (consp x) (eq (car x) :rf) (cddr x) (spvxl-io-file-p (second x) :out)
+                (not (mentions-p (third x) '(:reg :rf :slot))))
+           `(,(spvxl-sym name "OUT-LOAD") x (wrap 32 ,(third x))))
           ((and (consp x) (eq (car x) :rf)) `(,(spvxl-sym name "FAIL") x ,+spvxl-why-file+))
           ((spvxl-array-word-p x)
            (let ((k (position (second x) arrays :key #'car)))
@@ -218,6 +227,12 @@
 
   (defvar *spvxl-slots* nil "the slots of the translator being made: ((slot . width) ...)")
   (defvar *spvxl-arrays* nil "the arrays it declares (:ARRAYS)")
+  (defvar *spvxl-io* nil "its interface files (:IO): (:in FILE :out FILE)")
+
+  (defun spvxl-io-file-p (f dir)
+    "is F (a file's name, any package) the interface file of direction DIR (:in, :out)?"
+    (let ((io (getf *spvxl-io* dir)))
+      (and io (string= (symbol-name f) (symbol-name io)))))
 
   (defun spvxl-array-word-p (x)
     "is leaf X a word of a declared array? (The cover's SPV-SCALAR-ARRAY-WORD-P
@@ -358,6 +373,11 @@
                               (push `(when (= ,r 0) (,(spvxl-sym name "FAIL") x ,+spvxl-why-plan+)) checks)
                               (push `(,(spvxl-sym name "SLOT-STORE") x ,(spvxl-slot-index name (second target)) ,r)
                                     stores))
+                             ((and (eq (car target) :rf) (cddr target) (spvxl-io-file-p (second target) :out)
+                                   (not (mentions-p (third target) '(:reg :rf :slot))))
+                              (push r live)
+                              (push `(when (= ,r 0) (,(spvxl-sym name "FAIL") x ,+spvxl-why-plan+)) checks)
+                              (push `(,(spvxl-sym name "OUT-STORE") x (wrap 32 ,(third target)) ,r) stores))
                              (t (push `(,(spvxl-sym name "FAIL") x ,+spvxl-why-file+) checks)))))
             (let ((end-form (if ends
                                 `(let ((e ,(first ends)))
@@ -414,6 +434,15 @@
     (let ((f (find :end (core::find-regs isa nil) :key #'core::rf-role)))
       (and f (guest-slot-sym (core::rf-name f)))))
 
+  (defun spvxl-io-count (isa f)
+    "the registers of ISA's file F (an interface file), 1 without one"
+    (if f
+        (let ((rf (core::regs-file isa f nil)))
+          (unless (and rf (core::rf-count rf))
+            (error "define-spv-translator: ~S has no register file ~S of many registers" isa f))
+          (core::rf-count rf))
+        1))
+
   (defun spvxl-gpr-file (isa)
     (or (find :gpr (core::find-regs isa nil) :key #'core::rf-role)
         (error "define-spv-translator: ~S has no register file of :role :gpr" isa))))
@@ -422,7 +451,7 @@
 
 (defmacro define-spv-translator (name &key isa (host :spv-scalar) hosts
                                            (device-modes '(:nan-preserve :denorm-preserve :denorm-flush))
-                                           names decode guard skip arrays
+                                           names decode guard skip arrays io
                                            (code-words 4096) (uniform-range 16384))
   "the run-time translator NAME of ISA's programs onto SPIR-V (see the header)"
   (let* ((entries (spvxl-entries (or hosts (list host)) device-modes))
@@ -433,6 +462,9 @@
          (gzero (core::rf-zero gfile))
          (end (spvxl-end-slot isa))
          (*spvxl-arrays* arrays)
+         (*spvxl-io* io)
+         (in-count (spvxl-io-count isa (getf io :in)))
+         (out-count (spvxl-io-count isa (getf io :out)))
          (*spvxl-slots* (remove-if (lambda (s) (or (eq (car s) 'npc) (and end (eq (car s) end))))
                                    (guest-slots isa)))
          (nslots (length *spvxl-slots*))
@@ -520,6 +552,40 @@
             :type (simple-array (unsigned-byte 32) (,(max nslots 1))))
            (banks (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0)
             :type (simple-array (unsigned-byte 32) (64)))
+           (bank-mask 0 :type u64)      ; bit b: the module reads a word of bank b of a declared array
+           ;; a storage array's buffer variable, and its first entry of the table of banks (the caller's)
+           (sbuf 0 :type u32) (array-base 0 :type u32)
+           ;; the stage (a shade-stage code) and its interface (the caller's, SHADE-IFACE): the
+           ;; input file's word i is component c of input slot s where IN-MAP[i] = 1 + 4 s + c (0: none),
+           ;; times the input word IN-SCALE[i] - 1 when that is not 0; output slot s's component c is
+           ;; the output file's word OUT-WORD[4 s + c] - 1, or the register OUT-REG[4 s + c] - 1 at the
+           ;; end, or 0
+           (stage 0 :type u8)
+           (iface (make-shade-iface) :type shade-iface)
+           (in-map (make-array ,in-count :element-type '(unsigned-byte 16) :initial-element 0)
+            :type (simple-array (unsigned-byte 16) (,in-count)))
+           (in-scale (make-array ,in-count :element-type '(unsigned-byte 16) :initial-element 0)
+            :type (simple-array (unsigned-byte 16) (,in-count)))
+           (out-word (make-array 128 :element-type '(unsigned-byte 16) :initial-element 0)
+            :type (simple-array (unsigned-byte 16) (128)))
+           (out-reg (make-array 128 :element-type '(unsigned-byte 16) :initial-element 0)
+            :type (simple-array (unsigned-byte 16) (128)))
+           ;; the output file's words: their Private variables (0: not made yet)
+           (outs (make-array ,out-count :element-type '(unsigned-byte 32) :initial-element 0)
+            :type (simple-array (unsigned-byte 32) (,out-count)))
+           ;; the parts of a program that runs as one (a dual vertex program: VertexA, then VertexB):
+           ;; part k is the words PART-ENTRY[k] .. PART-END[k] - 1 of CODE; an end in part k goes on
+           ;; to part k + 1
+           (parts 1 :type u8)
+           (comps (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0)
+            :type (simple-array (unsigned-byte 32) (4)))
+           (part-entry (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0)
+            :type (simple-array (unsigned-byte 32) (4)))
+           (part-end (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0)
+            :type (simple-array (unsigned-byte 32) (4)))
+           ;; the last word that part k's walk read (its end, when the module was made)
+           (part-last (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0)
+            :type (simple-array (unsigned-byte 32) (4)))
            (p-priv 0 :type u32) (p-uni 0 :type u32) (bank-ptr 0 :type u32)
            (buf 0 :type u32) (gid 0 :type u32) (t-v3u32 0 :type u32)
            ;; a block's steps: each one's id, if it is live; its static tests' values
@@ -577,18 +643,93 @@
            (isa.spirv:spv-op (isa.spirv::sps-m (,(s "SH") x)) OpStore (aref (,(s "SLOTS") x) k) v)
            0)
 
+         (defun ,(s "IN-COMPONENT") (x e)
+           "component E mod 4 of input slot E / 4, a float"
+           (declare (type ,(s "XL") x) (type u32 e))
+           (let ((sh (,(s "SH") x)))
+             (isa.spirv:spv-op (isa.spirv::sps-m sh) OpCompositeExtract (isa.spirv::sps-t-f32 sh) :new
+                               (isa.spirv::sps-input sh (ash e -2)) (logand e 3))))
+
+         (defun ,(s "IN-LOAD") (x i)
+           "word I of the input file: component c of its input slot (IN-MAP), times its scale word's
+            (IN-SCALE), the bits as a uint; a word the interface does not name is refused"
+           (declare (type ,(s "XL") x) (type u32 i))
+           (let* ((sh (,(s "SH") x)) (m (isa.spirv::sps-m sh)))
+             (if (or (>= i ,in-count) (= (isa.spirv::sps-harness sh) 1) (= (aref (,(s "IN-MAP") x) i) 0))
+                 (,(s "FAIL") x ,+spvxl-why-interface+)
+                 (let ((f (,(s "IN-COMPONENT") x (- (aref (,(s "IN-MAP") x) i) 1))) (k (aref (,(s "IN-SCALE") x) i)))
+                   (declare (type u32 f k))
+                   (unless (= k 0)
+                     (if (or (> k ,in-count) (= (aref (,(s "IN-MAP") x) (- k 1)) 0))
+                         (,(s "FAIL") x ,+spvxl-why-interface+)
+                         (setq f (isa.spirv:spv-op m OpFMul (isa.spirv::sps-t-f32 sh) :new f
+                                                   (,(s "IN-COMPONENT") x (- (aref (,(s "IN-MAP") x) (- k 1)) 1))))))
+                   (setf (,(s "FLOATS") x) 1)
+                   (isa.spirv:spv-op m OpBitcast (isa.spirv::sps-t-u32 sh) :new f)))))
+
+         (defun ,(s "OUT-VAR") (x i)
+           "the Private variable of the output file's word I, made on first use (0 at the start)"
+           (declare (type ,(s "XL") x) (type u32 i))
+           (when (= (aref (,(s "OUTS") x) i) 0) (setf (aref (,(s "OUTS") x) i) (,(s "VAR") x)))
+           (aref (,(s "OUTS") x) i))
+
+         (defun ,(s "OUT-LOAD") (x i)
+           (declare (type ,(s "XL") x) (type u32 i))
+           (let ((sh (,(s "SH") x)))
+             (if (>= i ,out-count)
+                 (,(s "FAIL") x ,+spvxl-why-file+)
+                 (isa.spirv:spv-op (isa.spirv::sps-m sh) OpLoad (isa.spirv::sps-t-u32 sh) :new (,(s "OUT-VAR") x i)))))
+
+         (defun ,(s "OUT-STORE") (x i v)
+           (declare (type ,(s "XL") x) (type u32 i v))
+           (if (>= i ,out-count)
+               (,(s "FAIL") x ,+spvxl-why-file+)
+               (progn (isa.spirv:spv-op (isa.spirv::sps-m (,(s "SH") x)) OpStore (,(s "OUT-VAR") x i) v) 0)))
+
+         (defun ,(s "OUTPUTS") (x)
+           "at the end: each output slot of the interface from its words (OUT-WORD) or registers
+            (OUT-REG), a component with neither 0"
+           (declare (type ,(s "XL") x))
+           (let* ((sh (,(s "SH") x)) (m (isa.spirv::sps-m sh)) (f32 (isa.spirv::sps-t-f32 sh))
+                  (f (isa.spirv::sps-iface sh)) (c (,(s "COMPS") x)))
+             (dotimes (slot 32)
+               (unless (= (aref (sif-out-kind f) slot) (gfx-code shade-slot none))
+                 (dotimes (k 4)
+                   (let ((w (aref (,(s "OUT-WORD") x) (+ (* 4 slot) k))) (r (aref (,(s "OUT-REG") x) (+ (* 4 slot) k))))
+                     (declare (type u32 w r))
+                     (setf (aref c k)
+                           (cond ((and (/= w 0) (<= w ,out-count) (/= (aref (,(s "OUTS") x) (- w 1)) 0))
+                                  (isa.spirv:spv-op m OpBitcast f32 :new (,(s "OUT-LOAD") x (- w 1))))
+                                 ((/= r 0)
+                                  (isa.spirv:spv-op m OpBitcast f32 :new (,(s "GPR-LOAD") x (- r 1))))
+                                 (t (isa.spirv::sps-f32 sh 0.0))))))
+                 (isa.spirv::sps-output sh slot (isa.spirv:spv-op m OpCompositeConstruct (isa.spirv::sps-t-v4f32 sh) :new
+                                                                  (aref c 0) (aref c 1) (aref c 2) (aref c 3)))))
+             nil))
+
          (defun ,(s "ARRAY-LOAD") (x a i)
            "word I of declared array A: its bank's Uniform block, the word's component of a uvec4"
            (declare (type ,(s "XL") x) (type u32 a i))
            (let* ((sh (,(s "SH") x)) (m (isa.spirv::sps-m sh)) (u32 (isa.spirv::sps-t-u32 sh)))
              (case a
-               ,@(loop for (bank-words set) in (mapcar (lambda (a) (list (getf (cdr a) :bank-words) (getf (cdr a) :set 1))) arrays)
+               ,@(loop for (bank-words set storage) in (mapcar (lambda (a) (list (getf (cdr a) :bank-words) (getf (cdr a) :set 1)
+                                                                                   (getf (cdr a) :storage)))
+                                                               arrays)
                        for k from 0
                        collect
+                       (if storage
+                       `(,k (let ((bank (floor i ,bank-words)) (w (mod i ,bank-words)))
+                              (declare (type u32 bank w))
+                              (if (>= bank 64)
+                                  (,(s "FAIL") x ,+spvxl-why-range+)
+                                  (progn
+                                    (setf (,(s "BANK-MASK") x) (logior (,(s "BANK-MASK") x) (ash 1 bank)))
+                                    (,(s "STORAGE-WORD") x ,set ,storage (+ (,(s "ARRAY-BASE") x) bank) w)))))
                        `(,k (let ((bank (floor i ,bank-words)) (w (mod i ,bank-words)))
                               (declare (type u32 bank w))
                               (cond ((or (>= (* w 4) ,range) (>= bank 64)) (,(s "FAIL") x ,+spvxl-why-range+))
                                     (t
+                                     (setf (,(s "BANK-MASK") x) (logior (,(s "BANK-MASK") x) (ash 1 bank)))
                                      (when (= (,(s "P-UNI") x) 0)
                                        (setf (,(s "P-UNI") x) (isa.spirv:spv-op m OpTypePointer :new 'Uniform u32)))
                                      (when (= (aref (,(s "BANKS") x) bank) 0)
@@ -611,8 +752,42 @@
                                                                          (aref (,(s "BANKS") x) bank)
                                                                          (isa.spirv::sps-u32 sh 0)
                                                                          (isa.spirv::sps-u32 sh (floor w 4))
-                                                                         (isa.spirv::sps-u32 sh (mod w 4)))))))))
+                                                                         (isa.spirv::sps-u32 sh (mod w 4))))))))))
                (otherwise (,(s "FAIL") x ,+spvxl-why-range+)))))
+
+         (defun ,(s "STORAGE-WORD") (x set binding e w)
+           "word W of the bank whose entry in the storage table is E: the uints of set SET, binding
+            BINDING hold the table, entry e at 2 e (the bank's first uint) and 2 e + 1 (its uints);
+            a word past them reads 0"
+           (declare (type ,(s "XL") x) (type u32 set binding e w))
+           (let* ((sh (,(s "SH") x)) (m (isa.spirv::sps-m sh)) (u32 (isa.spirv::sps-t-u32 sh)))
+             (when (= (,(s "P-UNI") x) 0)
+               (setf (,(s "P-UNI") x) (isa.spirv:spv-op m OpTypePointer :new 'Uniform u32)))
+             (when (= (,(s "SBUF") x) 0)
+               (let* ((rt (isa.spirv:spv-op m OpTypeRuntimeArray :new u32))
+                      (st (isa.spirv:spv-op m OpTypeStruct :new rt))
+                      (ptr (isa.spirv:spv-op m OpTypePointer :new 'Uniform st))
+                      (var (isa.spirv:spv-op-in m :types OpVariable ptr :new 'Uniform)))
+                 (isa.spirv:spv-op m OpDecorate rt 'ArrayStride 4)
+                 (isa.spirv:spv-op m OpMemberDecorate st 0 'Offset 0)
+                 (isa.spirv:spv-op m OpMemberDecorate st 0 'NonWritable)
+                 (isa.spirv:spv-op m OpDecorate st 'BufferBlock)
+                 (isa.spirv:spv-op m OpDecorate var 'DescriptorSet set)
+                 (isa.spirv:spv-op m OpDecorate var 'Binding binding)
+                 (setf (,(s "SBUF") x) var)))
+             (let* ((first (,(s "STORAGE-AT") x (isa.spirv::sps-u32 sh (* 2 e))))
+                    (size (,(s "STORAGE-AT") x (isa.spirv::sps-u32 sh (+ (* 2 e) 1))))
+                    (in (isa.spirv:spv-op m OpULessThan (isa.spirv::sps-t-bool sh) :new (isa.spirv::sps-u32 sh w) size))
+                    (v (,(s "STORAGE-AT") x (isa.spirv:spv-op m OpIAdd u32 :new first (isa.spirv::sps-u32 sh w)))))
+               (isa.spirv:spv-op m OpSelect u32 :new in v (isa.spirv::sps-u32 sh 0)))))
+
+         (defun ,(s "STORAGE-AT") (x index)
+           "the uint at the id INDEX of the storage buffer"
+           (declare (type ,(s "XL") x) (type u32 index))
+           (let* ((sh (,(s "SH") x)) (m (isa.spirv::sps-m sh)))
+             (isa.spirv:spv-op m OpLoad (isa.spirv::sps-t-u32 sh) :new
+                               (isa.spirv:spv-op m OpAccessChain (,(s "P-UNI") x) :new (,(s "SBUF") x)
+                                                 (isa.spirv::sps-u32 sh 0) index))))
 
          (defun ,(s "STEP-OP") (x k a b c d)
            "operation K of the step table on the ids A B C D -> its id"
@@ -714,8 +889,8 @@
                                ;; an end under a guard read at run time is control flow
                                (if (= ended 1) (,(s "FAIL") x ,+spvxl-why-end+) 0))))))))
 
-         (defun ,(s "WALK") (x n entry)
-           "words ENTRY .. N - 1 into the block being written, to the program's end"
+         (defun ,(s "WALK-PART") (x n entry)
+           "words ENTRY .. N - 1 into the block being written, to the part's end"
            (declare (type ,(s "XL") x) (type u32 n entry))
            (let ((i entry) (done 0))
              (declare (type u32 i) (type u1 done))
@@ -734,6 +909,16 @@
                          (setq done (if (= (,(s "INSN") x index word pc) 1) 1 0))))))
                (setq i (+ i 1)))
              nil))
+
+         (defun ,(s "WALK") (x)
+           "the parts into the block being written, in order: the end of part k goes on to part k + 1
+            (the same registers and outputs: one lane's), the last one's ends the program"
+           (declare (type ,(s "XL") x))
+           (dotimes (k (min (,(s "PARTS") x) 4))
+             (when (= (,(s "WHY") x) 0)
+               (,(s "WALK-PART") x (aref (,(s "PART-END") x) k) (aref (,(s "PART-ENTRY") x) k))
+               (setf (aref (,(s "PART-LAST") x) k) (,(s "PC") x))))
+           nil)
 
          (defun ,(s "HARNESS-BASE") (x)
            "the id of 256 g, the first word of this invocation's (g's) uints in the harness's storage buffer"
@@ -791,13 +976,18 @@
                                               (isa.spirv:spv-op m OpLoad u32 :new var)))))))
              nil))
 
-         (defun ,(s "TRANSLATE-ENV") (x n entry harness)
-           "words ENTRY .. N - 1 of NAME-CODE under host NAME-ENV -> the module's word count in NAME-WORDS,
-            0 when it was refused"
-           (declare (type ,(s "XL") x) (type u32 n entry) (type u1 harness))
+         (defun ,(s "TRANSLATE-ENV") (x harness)
+           "the parts of NAME-CODE under host NAME-ENV -> the module's word count in NAME-WORDS, 0 when it
+            was refused; HARNESS 0: a module of NAME-STAGE with NAME-IFACE as its interface"
+           (declare (type ,(s "XL") x) (type u1 harness))
            (let* ((sh (,(s "SH") x)) (env (,(s "ENV") x)))
              (declare (type u8 env) (ignorable env))
-             (isa.spirv::sps-begin sh (gfx-code shade-stage vertex))
+             (isa.spirv::sps-begin sh (if (= harness 1) (gfx-code shade-stage vertex) (,(s "STAGE") x)))
+             (let ((f (isa.spirv::sps-iface sh)) (g (,(s "IFACE") x)))
+               (dotimes (i 32)
+                 (setf (aref (sif-in-kind f) i) (aref (sif-in-kind g) i) (aref (sif-in-index f) i) (aref (sif-in-index g) i)
+                       (aref (sif-in-interp f) i) (aref (sif-in-interp g) i)
+                       (aref (sif-out-kind f) i) (aref (sif-out-kind g) i) (aref (sif-out-index f) i) (aref (sif-out-index g) i))))
              (setf (,(s "FLOATS") x) 0)
              ;; the module's float modes: its host's environment, where it computes with a float
              (setf (isa.spirv::sps-nan-preserve sh)
@@ -813,7 +1003,9 @@
                    (,(s "RELAXED") x) 0)
              (setf (isa.spirv::sps-harness sh) harness
                    (,(s "WHY") x) 0 (,(s "FAIL-PC") x) 0 (,(s "FAIL-OP") x) -1 (,(s "COUNT") x) 0
-                   (,(s "P-UNI") x) 0 (,(s "BANK-PTR") x) 0 (,(s "BUF") x) 0 (,(s "GID") x) 0)
+                   (,(s "P-UNI") x) 0 (,(s "BANK-PTR") x) 0 (,(s "BUF") x) 0 (,(s "GID") x) 0
+                   (,(s "BANK-MASK") x) 0 (,(s "SBUF") x) 0)
+             (dotimes (i ,out-count) (setf (aref (,(s "OUTS") x) i) 0))
              (dotimes (i ,gcount) (setf (aref (,(s "GPR") x) i) 0))
              (dotimes (i ,(max nslots 1)) (setf (aref (,(s "SLOTS") x) i) 0))
              (dotimes (i 64) (setf (aref (,(s "BANKS") x) i) 0))
@@ -824,11 +1016,11 @@
                (isa.spirv::sps-call sh body)
                (isa.spirv::sps-call sh fini)
                (isa.spirv::sps-begin-function sh body)
-               (,(s "WALK") x n entry)
+               (,(s "WALK") x)
                (isa.spirv::sps-begin-function sh init)
                (when (= harness 1) (,(s "HARNESS-IO") x 0))
                (isa.spirv::sps-begin-function sh fini)
-               (when (= harness 1) (,(s "HARNESS-IO") x 1)))
+               (if (= harness 1) (,(s "HARNESS-IO") x 1) (,(s "OUTPUTS") x)))
              (when (= (,(s "FLOATS") x) 0)
                (setf (isa.spirv::sps-nan-preserve sh) 0 (isa.spirv::sps-denorm sh) 0 (,(s "MODES-MISSING") x) 0))
              (let ((k (isa.spirv::sps-finish sh (,(s "WORDS") x))))
@@ -836,16 +1028,23 @@
                (,(s "COUNT") x))))
 
          (defun ,(s "TRANSLATE") (x n entry harness)
-           "words ENTRY .. N - 1 of NAME-CODE -> the module's word count in NAME-WORDS, 0 when it was
-            refused: under each host in turn, the first that covers every instruction (step 9's G9: a
-            program whose float instructions all flush is written under DenormFlushToZero where that
-            host comes first, a program with one that does not under DenormPreserve)"
+           "words ENTRY .. N - 1 of NAME-CODE, one part -> NAME-TRANSLATE-PARTS's"
            (declare (type ,(s "XL") x) (type u32 n entry) (type u1 harness))
+           (setf (,(s "PARTS") x) 1 (aref (,(s "PART-ENTRY") x) 0) entry (aref (,(s "PART-END") x) 0) n)
+           (,(s "TRANSLATE-PARTS") x harness))
+
+         (defun ,(s "TRANSLATE-PARTS") (x harness)
+           "the parts of NAME-CODE (NAME-PARTS, -PART-ENTRY, -PART-END) -> the module's word count in
+            NAME-WORDS, 0 when it was refused: under each host in turn, the first that covers every
+            instruction (step 9's G9: a program whose float instructions all flush is written under
+            DenormFlushToZero where that host comes first, a program with one that does not under
+            DenormPreserve)"
+           (declare (type ,(s "XL") x) (type u1 harness))
            (let ((k 0) (count 0))
              (declare (type u8 k) (type u32 count))
              (loop
                (setf (,(s "ENV") x) k)
-               (setq count (,(s "TRANSLATE-ENV") x n entry harness))
+               (setq count (,(s "TRANSLATE-ENV") x harness))
                (when (or (/= count 0) (>= (+ k 1) ,(length entries))
                          (not (or (= (,(s "WHY") x) ,+spvxl-why-plan+) (= (,(s "WHY") x) ,+spvxl-why-float+))))
                  (return count))
