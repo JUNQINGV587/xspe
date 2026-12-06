@@ -6,6 +6,8 @@
 # copies, VRAM compared at checkpoints).
 set(psxgpu_t ${CMAKE_CURRENT_LIST_DIR})
 xspe_eval_test(psxgpu_cmd ${XSPE_CORE} ${XSPE_PSXGPU} ${psxgpu_t}/cmd.lisp)
+# the span rule as a function (GPU-COVERS) against the reference's triangles
+xspe_eval_test(psxgpu_spans ${XSPE_CORE} ${XSPE_PSXGPU} ${psxgpu_t}/spans.lisp)
 
 # rastdiff.c builds against xps1emu's gpu.c, gpu_raster.c and gpu_defer.c
 # (XSPE_XPS1EMU_DIR, tests/isa/mips/tests.cmake) and writes the cases

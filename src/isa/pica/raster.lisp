@@ -154,6 +154,19 @@
       (< vy ay)
       (< vx (+ ax (truncate (* (- bx ax) (- vy ay)) (- by ay))))))
 
+(defun pica-covers (x0 y0 x1 y1 x2 y2 px py)
+  "1 when the triangle of 12.4 vertices covers the pixel whose centre is (PX, PY) (12.4), as PR-PROCESS
+   tests it with no culling: the vertices in the order of a positive area, each edge's weight with a bias
+   of -1 when the third vertex is right of it or below it flat (PR-RIGHT-OR-FLAT-BOTTOM)"
+  (declare (type s32 x0 y0 x1 y1 x2 y2 px py))
+  (when (<= (pr-area x0 y0 x1 y1 x2 y2) 0)
+    (return-from pica-covers (if (> (pr-area x0 y0 x2 y2 x1 y1) 0) (pica-covers x0 y0 x2 y2 x1 y1 px py) 0)))
+  (let ((w0 (+ (if (pr-right-or-flat-bottom x0 y0 x1 y1 x2 y2) -1 0) (pr-area x1 y1 x2 y2 px py)))
+        (w1 (+ (if (pr-right-or-flat-bottom x1 y1 x2 y2 x0 y0) -1 0) (pr-area x2 y2 x0 y0 px py)))
+        (w2 (+ (if (pr-right-or-flat-bottom x2 y2 x0 y0 x1 y1) -1 0) (pr-area x0 y0 x1 y1 px py))))
+    (declare (type s32 w0 w1 w2))
+    (if (and (>= w0 0) (>= w1 0) (>= w2 0)) 1 0)))
+
 ;;; ---- memory ----------------------------------------------------------------------------------------
 
 (defun pr-write-bytes (pa n v)

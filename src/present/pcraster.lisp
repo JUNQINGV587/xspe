@@ -28,10 +28,13 @@
 ;;;; The mapping. The PS1 draws a pixel whose top-left corner a triangle covers, the top and
 ;;;; left edges in, the bottom and right ones out ([PSXSPX] *(unverified)*); the PICA draws a
 ;;;; pixel whose centre it covers, the edges of its "right or flat bottom" out in window
-;;;; coordinates whose y grows upward (raster.lisp: PR-PROCESS). So a PS1 point (X, Y) is placed
-;;;; at window (X + 0.5, 511.5 - Y): the corner at the centre, y flipped so the PS1's top is the
-;;;; PICA's top. Window row 511 - Y is buffer row Y (raster.lisp: PR-PIXEL-AT, the register's
-;;;; height - 1 minus y), so the copy of VRAM is the guest's rows in order.
+;;;; coordinates whose y grows upward (raster.lisp: PR-PROCESS). A PS1 point (X, Y) is placed at
+;;;; window (X + OX/16, Y + OY/16), or with y flipped at (X + OX/16, 511 + OY/16 - Y): the flip and the
+;;;; offset are searched and checked (PC-OFFSET, below). The search finds no flip, the corner at the
+;;;; centre (8, 8): the PICA's flat-bottom edge, in window coordinates whose y grows upward, is then the
+;;;; PS1's bottom edge, out in both (with the flip, the PS1's flat top edges were out: no offset gives
+;;;; them). The copy of VRAM holds the guest's row Y at window row Y (PC-ROW), buffer row 511 - Y
+;;;; (raster.lisp: PR-PIXEL-AT, the register's height - 1 minus y).
 ;;;;
 ;;;;   the blend       each combine equation the guest's description declares (gfx.lisp's
 ;;;;                    GFX-DECLARE-COMBINES: the PS1's four modes) matched onto the PICA's blend
@@ -57,9 +60,9 @@
 ;;;; equation that no PICA blend equals (searched and proved at build time: of the PS1's modes,
 ;;;; B+F and B-F with a flat source are found, B/2+F/2, B+F/4 and every smooth source are not),
 ;;;; dithering, another rule set, another target, too large a primitive, and a primitive the
-;;;; CPU side does cheaper. Approximate (counted, drawn by the PICA): a triangle's edge pixels, a line
-;;;; (two triangles: line.lisp; the maintainer chose (a) for G), and Gouraud colours one 5-bit step
-;;;; apart (the maintainer chose (a) for E: accepted, named, counted).
+;;;; CPU side does cheaper. Approximate (counted, drawn by the PICA): a triangle with an inexact edge
+;;;; (below, "the vertex offset"), a line (two triangles: line.lisp; the maintainer chose (a) for G),
+;;;; and Gouraud colours one 5-bit step apart (the maintainer chose (a) for E: accepted, named, counted).
 
 (in-package :present)
 
@@ -137,7 +140,7 @@
       (10 "the CPU side, cheaper by the cost models") (11 "empty in the scissor")
       (12 "refused: the command list did not fit")
       (13 "refused: blended, and no PICA blend equals the combine equation on this source (searched and proved when the presenter was built)")
-      (14 "approx: an edge pixel may differ (the PICA's edge rule at pixel centres against the guest's spans)")
+      (14 "approx: a triangle with an inexact edge: the PS1's 16.16 steps leave the exact line, and no vertex offset gives its pixels (searched when the presenter was built)")
       (15 "approx: Gouraud colours may differ by one 5-bit step (the PICA interpolates in floats, the guest in fixed point)")
       (t "?")))
   nil)
@@ -310,14 +313,101 @@
 
 ;;; ---- the program, covered when the presenter is built ---------------------------------------------
 
+;;; ---- the vertex offset, searched when the presenter is built ----------------------------------------
+;;; The PS1's span rule (gfx raster-rules psx-spans) is the PS1 reference's coverage as functions
+;;; (src/isa/psxgpu/raster.lisp: GPU-COVERS, checked against the reference's own triangles by the test
+;;; psxgpu_spans). The PICA's is PICA-COVERS (raster.lisp: PR-PROCESS's test). A PS1 vertex (X, Y) goes to
+;;; the PICA's window at (16 X + OX, 16 Y + OY) in 12.4, its pixel (x, y) the window's (x, y), or with
+;;; y flipped at (16 X + OX, 16 (511 - Y) + OY), its pixel the window's (x, 511 - y): the flip and the
+;;; offset (OX, OY) are searched (0-15 each) so that the two coverages are the same on
+;;; every pixel of a domain of triangles: every non-degenerate triangle of a 5 x 5 grid of vertices and
+;;; 120 pseudo-random ones up to 40 pixels, each with no inexact edge (GPU-EDGE-EXACT-P: the DDA's
+;;; truncated slope keeps every span's first pixel on the exact line's). The maintainer chose (b) for H.
+;;; The same search on triangles with an inexact edge finds no offset (the PICA's vertices are 12.4,
+;;; the DDA's error less than a sixteenth): such a triangle is drawn and counted as approximate
+;;; (+PC-A-EDGE+), the fall-back the maintainer asked for.
+
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  ;; position: p * k + b; colour: c * s; p (X, Y, 0, 1) and c (R, G, B, 0) the inputs v0 and v1
+  (defun pc-tri-exact-p (tri)
+    "1 when no edge of the PS1 triangle TRI (x0 y0 x1 y1 x2 y2) is inexact"
+    (destructuring-bind (x0 y0 x1 y1 x2 y2) tri
+      (if (every (lambda (e) (destructuring-bind (ax ay bx by) e
+                               (or (= ay by)
+                                   (= 1 (if (< ay by) (isa.psxgpu:gpu-edge-exact-p ax ay bx by)
+                                            (isa.psxgpu:gpu-edge-exact-p bx by ax ay))))))
+                 (list (list x0 y0 x1 y1) (list x1 y1 x2 y2) (list x2 y2 x0 y0)))
+          1 0)))
+
+  (defun pc-offset-domains ()
+    "-> (exact inexact): triangles with no inexact edge (a 5 x 5 grid's, then pseudo-random), and some with one"
+    (let ((exact nil) (inexact nil) (seed 20261207) (pts nil))
+      (flet ((rnd (n) (setq seed (mod (+ (* seed 1103515245) 12345) 2147483648)) (mod (ash seed -8) n))
+             (area (tri) (destructuring-bind (x0 y0 x1 y1 x2 y2) tri
+                           (- (* (- x1 x0) (- y2 y0)) (* (- x2 x0) (- y1 y0))))))
+        ;; pseudo-random first: the large ones end a wrong offset soonest
+        (loop while (< (length exact) 120)
+              do (let ((tri (loop repeat 6 collect (rnd 41))))
+                   (unless (= (area tri) 0)
+                     (if (= (pc-tri-exact-p tri) 1)
+                         (push tri exact)
+                         (when (< (length inexact) 60) (push tri inexact))))))
+        (setq exact (nreverse exact) inexact (nreverse inexact))
+        (dotimes (i 25) (push (list (mod i 5) (floor i 5)) pts))
+        (let ((grid nil))
+          (loop for (a . rest) on pts
+                do (loop for (b . rest2) on rest
+                         do (dolist (c rest2)
+                              (let ((tri (append a b c)))
+                                (when (and (/= (area tri) 0) (= (pc-tri-exact-p tri) 1))
+                                  (push tri grid))))))
+          (list (append exact grid) inexact)))))
+
+  (defun pc-offset-same-p (flip ox oy tris)
+    "is the PICA's coverage with FLIP (1: y flipped) at the offset (OX, OY) the PS1's on every pixel near
+     each of TRIS?"
+    (dolist (tri tris t)
+      (destructuring-bind (x0 y0 x1 y1 x2 y2) tri
+        (flet ((wx (x) (+ (* 16 x) ox)) (wy (y) (+ (* 16 (if (= flip 1) (- 511 y) y)) oy)))
+          (loop for y from (- (min y0 y1 y2) 1) to (+ (max y0 y1 y2) 1)
+                do (loop for x from (- (min x0 x1 x2) 1) to (+ (max x0 x1 x2) 1)
+                         do (unless (= (isa.psxgpu:gpu-covers x0 y0 x1 y1 x2 y2 x y)
+                                       (isa.pica::pica-covers (wx x0) (wy y0) (wx x1) (wy y1) (wx x2) (wy y2)
+                                                              (+ (* 16 x) 8)
+                                                              (+ (* 16 (if (= flip 1) (- 511 y) y)) 8)))
+                              (return-from pc-offset-same-p nil))))))))
+
+  (defvar *pc-offset* nil)
+  (defun pc-offset ()
+    "(flip ox oy found inexact-found): the flip and offset taken (no flip first, then the offset nearest the
+     pixel's centre), every (flip ox oy) the same on the exact domain, every one the same on the inexact one
+     (none expected)"
+    (or *pc-offset*
+        (setq *pc-offset*
+              (destructuring-bind (exact inexact) (pc-offset-domains)
+                (let ((found nil) (found-inexact nil))
+                  (dotimes (flip 2)
+                    (dotimes (oy 16)
+                      (dotimes (ox 16)
+                        (when (pc-offset-same-p flip ox oy exact) (push (list flip ox oy) found))
+                        (when (pc-offset-same-p flip ox oy inexact) (push (list flip ox oy) found-inexact)))))
+                  (unless found
+                    (error "present (PICA200): no flip and vertex offset give the PS1's spans on its exact triangles"))
+                  (let ((best (first (sort (copy-list found) #'<
+                                           :key (lambda (o) (+ (* 100 (first o)) (abs (- (second o) 8)) (abs (- (third o) 8))))))))
+                    (append best (list (nreverse found) (nreverse found-inexact)))))))))
+
+  (defun pc-flip () (first (pc-offset)))
+
+  ;; position: p * k + b; colour: c * s; p (X, Y, 0, 1) and c (R, G, B, A) the inputs v0 and v1
   (defun pc-uniforms ()
-    ;; c0 k, c1 b, c2 s: window (X + 0.5, 511.5 - Y) as clip coordinates of the 1024 x 512 viewport,
-    ;; z -0.5 (inside 0 >= z >= -w: raster.lisp PR-EDGE-DISTANCE), w 1; a colour byte to 0..1
-    (list (list 0 (/ 1.0 512.0) (/ -1.0 256.0) 0.0 0.0)
-          (list 1 (- (/ 1.0 1024.0) 1.0) (- 1.0 (/ 1.0 512.0)) -0.5 1.0)
-          (list 2 (/ 1.0 255.0) (/ 1.0 255.0) (/ 1.0 255.0) (/ 1.0 255.0))))
+    ;; c0 k, c1 b, c2 s: window (X + OX / 16, Y + OY / 16), flipped (X + OX / 16, 511 + OY / 16 - Y)
+    ;; (PC-OFFSET), as clip coordinates of the 1024 x 512 viewport, z -0.5 (inside 0 >= z >= -w:
+    ;; raster.lisp PR-EDGE-DISTANCE), w 1; a colour byte to 0..1
+    (let ((ox (/ (float (second (pc-offset)) 1.0) 16.0)) (oy (/ (float (third (pc-offset)) 1.0) 16.0)))
+      (list (list 0 (/ 1.0 512.0) (if (= (pc-flip) 1) (/ -1.0 256.0) (/ 1.0 256.0)) 0.0 0.0)
+            (list 1 (- (/ ox 512.0) 1.0) (if (= (pc-flip) 1) (- (/ (+ 511.0 oy) 256.0) 1.0) (- (/ oy 256.0) 1.0))
+                  -0.5 1.0)
+            (list 2 (/ 1.0 255.0) (/ 1.0 255.0) (/ 1.0 255.0) (/ 1.0 255.0)))))
 
   (defun pc-program ()
     "the program's words: the position to o0, the colour to o1, then END"
@@ -337,6 +427,20 @@
         (list (ldb (byte 32 0) (logior (ash fw 8) (ash fz -16)))
               (ldb (byte 32 0) (logior (ash fz 16) (ash fy -8)))
               (ldb (byte 32 0) (logior (ash fy 24) fx)))))))
+
+(defmacro pc-offset-said ()
+  "the search's result, as text"
+  (destructuring-bind (flip ox oy found inexact) (pc-offset)
+    `(host-write-string ,(format nil "present: PICA200: y ~:[not flipped~;flipped~], the vertex offset (~D, ~D)/16, of ~D exact on the PS1's exact-edged triangles; ~D on those with an inexact edge"
+                                 (= flip 1) ox oy (length found) (length inexact)))))
+
+(defmacro pc-scissor-y (sy sh)
+  "the window's bottom row of the guest's scissor rows SY to SY + SH - 1"
+  (if (= (pc-flip) 1) `(- 512 (+ ,sy ,sh)) sy))
+
+(defmacro pc-row (y)
+  "the PICA's window row of the guest's row Y (PC-FLIP)"
+  (if (= (pc-flip) 1) `(- 511 ,y) y))
 
 (defmacro define-pc-program (name)
   "(NAME): the program, its operand descriptor, its uniforms and the shader unit's setup into the list"
@@ -424,6 +528,8 @@
         ((or (> width 1024) (> height 512)) -2)
         (t
          (pica-gpu-init *pc-g*)
+         (pc-offset-said)
+         (host-newline)
          (setq *pc-raster* 1 *pc-force* 1)
          (pica-list-begin)
          (pc-state-open)
@@ -454,19 +560,19 @@
 
 (defun present-raster-upload (x y w h at)
   "the pixels put at AT into the copy's rectangle (X, Y, W, H): the reference's own pixel writes
-   (raster.lisp PR-PUT-COLOR), row Y at window row 511 - Y"
+   (raster.lisp PR-PUT-COLOR), row Y at window row PC-ROW"
   (declare (type u32 x y w h at))
   (when (= *pc-raster* 1)
     (let ((base (ash at -1)))
       (declare (type u32 base))
       (dotimes (j h)
         (dotimes (i w)
-          (isa.pica::pr-put-color *pc-g* (logand (+ x i) 1023) (- 511 (logand (+ y j) 511))
+          (isa.pica::pr-put-color *pc-g* (logand (+ x i) 1023) (pc-row (logand (+ y j) 511))
                                   (pc-ps1-rgba (aref *pc-stage* (logand (+ base (* j w) i) 524287))))))))
   nil)
 
 (defmacro pc-get (x y)
-  `(pc-rgba-ps1 (isa.pica::pr-get-color *pc-g* (logand ,x 1023) (- 511 (logand ,y 511)))))
+  `(pc-rgba-ps1 (isa.pica::pr-get-color *pc-g* (logand ,x 1023) (pc-row (logand ,y 511)))))
 
 (defun present-raster-read (x y w h)
   "the copy's rectangle read back -> 0, or -1; then (present-raster-get (* 2 i) 2) is pixel i, rows packed"
@@ -495,7 +601,7 @@
            (declare (type u32 sw sh))
            (dotimes (j sh)
              (dotimes (i sw)
-               (let ((c (isa.pica::pr-get-color *pc-g* (logand (+ x i) 1023) (- 511 (logand (+ y j) 511)))))
+               (let ((c (isa.pica::pr-get-color *pc-g* (logand (+ x i) 1023) (pc-row (logand (+ y j) 511)))))
                  (declare (type u32 c))
                  (host-scr-put (+ (* j sw) i) (logior (logand c #xFFFFFF) #xFF000000)))))
            (pc-screen-out sw sh)
@@ -561,6 +667,22 @@
        (declare (type s32 x0 y0 x1 y1) (type u32 c))
        (pc-vertex x0 y0 c) (pc-vertex x1 y0 c) (pc-vertex x0 y1 c)
        (pc-vertex x1 y0 c) (pc-vertex x1 y1 c) (pc-vertex x0 y1 c))))
+  nil)
+
+(defun pc-tri-approx (g a b c)
+  "count triangle A B C of G's immediate vertices as approximate when an edge of it is inexact
+   (GPU-EDGE-EXACT-P: no vertex offset gives its pixels)"
+  (declare (type gfx g) (type u8 a b c))
+  (let ((ok 1))
+    (declare (type u8 ok))
+    (dotimes (e 3)
+      (let* ((i (case e (0 a) (1 b) (t c))) (j (case e (0 b) (1 c) (t a)))
+             (ax (px g i x)) (ay (px g i y)) (bx (px g j x)) (by (px g j y)))
+        (declare (type u8 i j) (type s32 ax ay bx by))
+        (cond ((< ay by) (when (= (isa.psxgpu:gpu-edge-exact-p ax ay bx by) 0) (setq ok 0)))
+              ((> ay by) (when (= (isa.psxgpu:gpu-edge-exact-p bx by ax ay) 0) (setq ok 0)))
+              (t nil))))
+    (when (= ok 0) (pc-count +pc-a-edge+)))
   nil)
 
 (defun pc-refuse (why)
@@ -629,18 +751,22 @@
       (declare (type u64 tris pixels pica cpu))
       (when (< cpu pica)
         (return-from present-raster-draw (pc-refuse +pc-cheaper+))))
-    ;; the PICA: the scissor in window coordinates (rows 511 - y), the vertices, run
+    ;; the PICA: the scissor in window coordinates (PC-ROW), the vertices, run
     (let ((sx (gfx-ref g scissor 0 x)) (sy (gfx-ref g scissor 0 y))
           (sw (gfx-ref g scissor 0 width)) (sh (gfx-ref g scissor 0 height)))
       (declare (type s32 sx sy sw sh))
       (setq sx (max 0 (min sx 1023)) sy (max 0 (min sy 511)))
       (setq sw (max 1 (min sw (- 1024 sx))) sh (max 1 (min sh (- 512 sy))))
-      (pc-state-scissor sx (- 512 (+ sy sh)) sw sh))
+      (pc-state-scissor sx (pc-scissor-y sy sh) sw sh))
     (pc-state-blend *pc-slot*)
     (setq *pc-force* 0)
     (pc-geometry g kind)
     (pc-run)
     (pc-count +pc-pica+)
-    (case kind (3 (pc-count +pc-a-line+)) (4 nil) (t (pc-count +pc-a-edge+)))
+    (case kind
+      (1 (pc-tri-approx g 0 1 2))
+      (2 (pc-tri-approx g 0 1 2) (pc-tri-approx g 1 2 3))
+      (3 (pc-count +pc-a-line+))
+      (t nil))
     (when (= (gfx-ref g raster shade-model) (gfx-code shade-model smooth)) (pc-count +pc-a-shade+))
     1))

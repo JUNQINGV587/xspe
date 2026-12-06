@@ -1,4 +1,5 @@
 present: no PICA200: the reference PICA200 draws in memory
+present: PICA200: y not flipped, the vertex offset (8, 8)/16, of 1 exact on the PS1's exact-edged triangles; 0 on those with an inexact edge
 fill: equal
 12 flat triangles: 5 pixels differ (0 one step), the first at 57,73: pica 3F25 ref 2E4C
 12 Gouraud triangles: 164 pixels differ (155 one step), the first at 278,31: pica 39E9 ref 39E8
@@ -22,6 +23,6 @@ pcraster: 19 groups compared, 16 differ
 present: raster drawn by the PICA: 56
 present: raster the CPU side, cheaper by the cost models: 18
 present: raster refused: blended, and no PICA blend equals the combine equation on this source (searched and proved when the presenter was built): 24
-present: raster approx: an edge pixel may differ (the PICA's edge rule at pixel centres against the guest's spans): 56
+present: raster approx: a triangle with an inexact edge: the PS1's 16.16 steps leave the exact line, and no vertex offset gives its pixels (searched when the presenter was built): 18
 present: raster approx: Gouraud colours may differ by one 5-bit step (the PICA interpolates in floats, the guest in fixed point): 16
 [exit 0]
