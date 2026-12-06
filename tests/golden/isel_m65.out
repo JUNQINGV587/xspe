@@ -1,4 +1,4 @@
-mos6502 tiles: 78 (the cost of a tile: its cycles)
+mos6502 tiles: 74 (the cost of a tile: its cycles)
 lda-imm [2] (%1 lda-imm imm) verified 50/50
 lda-zp [3] (%1 lda-zp zp) verified 50/50
 lda-zpx [4] (%1 lda-zpx (reg +rx+) zp) verified 50/50
@@ -73,10 +73,6 @@ anc-imm-2b [2] (%1 and-imm (reg +ra+) imm) verified 50/50
 alr-imm [2] (%1 alr-imm (reg +ra+) imm) verified 50/50
 sbx-imm [2] (%1 sbx-imm (reg +ra+) (reg +rx+) imm) verified 50/50
 ane-imm [2] (%1 ane-imm (reg +ra+) (reg +rx+) imm) verified 50/50
-sha-absy [5] (%1 sha-absy (reg +ra+) (reg +rx+) (reg +ry+) addr) verified 50/50
-sha-indy [6] (%1 sha-indy (reg +ra+) (reg +rx+) (reg +ry+) zp) verified 50/50
-shx-absy [5] (%1 shx-absy (reg +rx+) (reg +ry+) addr) verified 50/50
-shy-absx [5] (%1 shy-absx (reg +rx+) (reg +ry+) addr) verified 50/50
-78 instructions with one result, 78 covered
+74 instructions with one result, 74 covered
 not covered:
 [exit 0]
