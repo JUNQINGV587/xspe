@@ -62,9 +62,11 @@
     (some (lambda (m) (model-has-all m features)) (a32-models)))
 
   (defun a32-env-model (env)
-    "the model of the AArch32 ISA in scope in the macro environment ENV (a body's), else the build's first"
-    (let ((x (macroexpand-1 '(core::%isa) env)))
-      (if (and (consp x) (eq (car x) 'quote)) (isa-model (second x)) (isa-model 'a32))))
+    "the model of the AArch32 ISA in scope in the macro environment ENV (a body's), else the build's first (code
+     outside an instruction, where %ISA gives NIL: the recompiler's fetch)"
+    (let* ((x (macroexpand-1 '(core::%isa) env))
+           (isa (and (consp x) (eq (car x) 'quote) (second x))))
+      (isa-model (or isa 'a32))))
 
   (defun a32-has-in (env &rest features)
     "does the model of the ISA in scope in ENV have FEATURES? (a constant at transpile time)"

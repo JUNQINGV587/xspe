@@ -9,5 +9,6 @@ arm7tdmi ldr pc, [r1] (0x3001): pc           0000000000003000
   still A32                                  0000000000000000
 arm7tdmi mrc p15 (control): undefined        0000000000000001
 arm946e mrc p15 (control): no exception      0000000000000000
+thumb32-first-p of F000h outside an instruction: 0 0000000000000000
 0 wrong
 [exit 0]

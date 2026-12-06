@@ -56,4 +56,9 @@
 (run-on *nine* nil #xEE110F10)
 (want "arm946e mrc p15 (control): no exception" (arm-exc *nine*) 0)
 
+;; a macro that reads the model outside an instruction (the recompiler's fetch: no ISA in scope) reads the build's
+;; first model, the arm946e, which has no Thumb-2: no halfword starts a 32-bit instruction
+(defun first-model-thumb32 (hw) (declare (type (unsigned-byte 16) hw)) (if (thumb32-first-p hw) 1 0))
+(want "thumb32-first-p of F000h outside an instruction: 0" (first-model-thumb32 #xF000) 0)
+
 (format t "~A wrong~%" *fails*)
