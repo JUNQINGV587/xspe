@@ -220,7 +220,8 @@
 
 ;; --cd-read-speed (main.lisp), not the console's: 0 its pace, 1 to 3 a double-speed data read's sectors and seeks
 ;; 2, 4 or 8 times as fast, 4 (max) as fast as 8 and each next sector CD-MAX-GAP cycles after the program read the
-;; last one's data. A program that times its reads by the drive's fixed rate breaks above 0 (docs/run.md).
+;; last one's data; a sector due while a command of the program waits to execute comes after it (CDROM-EVENT). A
+;; program that times its reads by the drive's fixed rate breaks above 0 (docs/run.md).
 (declaim (type u8 *cd-read-speed* *cd-last-rt*))
 (defparameter *cd-read-speed* 0)
 (defparameter *cd-last-rt* 0)           ; 1: the last sector read was a real-time one (its subheader's submode bit 6)
@@ -437,7 +438,11 @@
     (cd-command *cd-cmd*)
     (setq *cd-exec* 0))
   (when (<= *cd-next-sector* *now*)
-    (cd-sector-event))
+    ;; above the console's speed a sector waits for a command the program has sent: on the console a command (a
+    ;; Pause after the last sector it wants) executes well before the next sector, so none comes in between
+    (if (and (= *cd-busy* 1) (cd-fast-p *cd-state*))
+        (setq *cd-next-sector* *cd-ack-at*)
+        (cd-sector-event)))
   (cd-deliver)
   (cd-schedule))
 

@@ -719,20 +719,21 @@ at double speed delivers its sectors that many times as fast and seeks
 as 8, and each next sector comes 2000 cycles after the program read the last
 one's data. Reads at single speed, with XA-ADPCM or CD-DA on in Setmode,
 plays, and the sectors after a real-time one (its subheader's submode bit 6)
-keep the console's pace, as streamed sound and video need it.
+keep the console's pace, as streamed sound and video need it. A sector due
+while a command the program sent waits to execute comes after it: on the
+console a Pause sent after the last sector a program wants executes long
+before the next one, so that sector never arrives.
 
 The console's drive never waits for the program: it reads at 75 or 150
 sectors a second, the program only chooses the speed and pauses it, and
 programs build their own flow control on that fixed rate. A faster drive
-breaks the ones that rely on it, in at least three ways: a ring of sector
+breaks the ones that rely on it, in at least two ways: a ring of sector
 buffers the main loop empties once a frame, which the interrupt's handler
-refills before the next frame and restarts in a loop when it overflows; a
+refills before the next frame and restarts in a loop when it overflows; and a
 stream parsed while the interrupt's handler fills it, overwritten before it
-is read; and a Pause sent right after the last sector wanted, which on the
-console executes long before the next sector, so an extra sector arrives and
-the program, which asked for no more, waits forever. Whoever raises the
-speed takes that risk; nothing here knows which programs do it. The ps1cd
-cases of Amberlith (the read's rate) fail above 1, by design.
+is read. Whoever raises the speed takes that risk; nothing here knows which
+programs do it. The ps1cd cases of Amberlith (the read's rate) fail above 1,
+by design.
 
 Its tests (in a ps1 build): `ps1_dev` and `ps1_mdecdiff`. With the disc
 (`XSPE_TEST_PS1_CUE`) the game runs `gamerun_ps1_disc` (1000 frames of boot) and

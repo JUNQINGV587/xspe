@@ -298,7 +298,17 @@
     (let ((before (- *cd-next-sector* *now*)))
       (dotimes (i #x800) (mips-bus-read8 #x1F801802))
       (say-hex "max: the next sector more than 2000 cycles on before the data is read (1), and after it"
-               (list (if (> before 2000) 1 0) (- *cd-next-sector* *now*)))))
+               (list (if (> before 2000) 1 0) (- *cd-next-sector* *now*))))
+    ;; at 8, a Pause sent right after a sector, its next one due 28224 cycles on and the Pause executing 50401 on:
+    ;; that sector waits for the command, which stops the read, so none comes
+    (setq *cd-read-speed* 3)
+    (loop repeat 2000 until (= (logand *cd-if* 7) 1) do (advance 1000))
+    (bus-store8 #x1F801800 1) (bus-store8 #x1F801803 #x1F) (bus-store8 #x1F801800 0)
+    (let ((n *cd-ready-n*))
+      (bus-store8 #x1F801801 #x09)                ; Pause
+      (loop repeat 60 do (advance 1000))          ; by steps, so a sector due first runs first
+      (say-hex "at 8, a Pause sent after a sector: sectors that came before it executed, the drive's state then (0 0)"
+               (list (- *cd-ready-n* n) *cd-state*))))
   (setq *cd-read-speed* 0)
   (bus-store8 #x1F801800 1) (bus-store8 #x1F801803 #x1F) (bus-store8 #x1F801800 0)
   (setq *disc-open* 0 *cd-state* 0 *cd-mode* 0 *cd-motor* 1 *cd-next-sector* ev-never *cd-npend* 0 *cd-if* 0)
