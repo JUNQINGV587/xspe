@@ -107,6 +107,9 @@
   (gpr :count 128 :width 128 :role :gpr)
   (fpscr :width 128)
   (srr0 :width 32)
+  ;; what a stop and a halt write (ctl.lisp), which a recompiled block writes as the interpreter does
+  (status :width 32)
+  (stop-code :width 32)
   (code-pages :width 64)
   (written-pages :width 64)
   (wanted-pages :width 64))

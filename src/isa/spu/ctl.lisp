@@ -36,16 +36,14 @@
   `(progn (when (/= (logand rb #x30) 0) (spu-branch-ie cpu rb))
           (branch-to ,target)))
 
-(defun spu-stop (cpu code)
-  (declare (type spu cpu))
-  (setf (spu-stop-code cpu) code
-        (spu-status cpu) (logior (logandc2 (spu-status cpu) +spu-running+) +spu-stopped+))
-  nil)
+;; what a stop and a halt write, on the state itself (a body's writes, which isel covers: its slots), the flags'
+;; values in place
+(defmacro spu-stop (cpu code)
+  `(setf (spu-stop-code ,cpu) ,code
+         (spu-status ,cpu) (logior (logandc2 (spu-status ,cpu) ,+spu-running+) ,+spu-stopped+)))
 
-(defun spu-halt (cpu)
-  (declare (type spu cpu))
-  (setf (spu-status cpu) (logior (logandc2 (spu-status cpu) +spu-running+) +spu-halted+))
-  nil)
+(defmacro spu-halt (cpu)
+  `(setf (spu-status ,cpu) (logior (logandc2 (spu-status ,cpu) ,+spu-running+) ,+spu-halted+)))
 
 ;;; ---- relative and absolute branches --------------------------------------------
 

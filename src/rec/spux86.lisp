@@ -69,12 +69,14 @@
             (isel::guest-writes insn (isel::guest-assumptions insn)))))
 
   (defun spu-ends-block-p (insn)
-    "does INSN end a block: it writes npc (DEFCONTROL), or calls into the
-     machine (spu-machine-call-p)?"
+    "does INSN end a block: it writes npc (DEFCONTROL) or the status
+     (DEFEXCEPTIONS' place: a stop, a halt, which the run loop reads), or it
+     calls into the machine (spu-machine-call-p)?"
     (or (spu-machine-call-p insn)
-        (let ((npc (getf (find-control 'isa.spu::spu) :npc))
+        (let ((ends (list (getf (find-control 'isa.spu::spu) :npc)
+                          (core::exct-place (find-exceptions 'isa.spu::spu))))
               (isel::*pure-fns* (isel::guest-readers 'isa.spu::spu)))
-          (some (lambda (p) (and (consp (car p)) (eq (caar p) :place) (equal (second (car p)) npc)))
+          (some (lambda (p) (and (consp (car p)) (eq (caar p) :place) (member (second (car p)) ends :test #'equal)))
                 (isel::guest-writes insn (isel::guest-assumptions insn))))))
 
   (defun spu-hook-p (insn)
