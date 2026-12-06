@@ -96,73 +96,105 @@ typedef struct pkg pkg;
 #define SF_EXTERNAL 128u  /* external in its home package */
 #define SF_NATIVE 256u    /* the evaluator calls a C version of the Lisp function it names (%NATIVE-EVAL) */
 
-/* the objects' fields, by kind: index H_IDX(x) of each array of x's kind */
+/* the objects' fields, by kind: index H_IDX(x) of each array of x's kind. Every array is static, sized at
+ * its kind's bound (config.h): its address is fixed when ctil is linked, so an access loads no base, and the
+ * pages a container never reaches are never touched. file and line: the source position of what the reader
+ * made (and what took one from it) */
 struct ctil_objs {
 	struct {
-		L *car, *cdr;
+		L car[CTIL_MAX_CONS], cdr[CTIL_MAX_CONS];
+		unsigned short file[CTIL_MAX_CONS];
+		unsigned line[CTIL_MAX_CONS];
 	} cons;
 	struct {
-		const char **name;
-		L *value, *fn, *plist;
-		unsigned *flags;
-		unsigned *id; /* stable order for emission */
-		pkg **home;   /* NULL: uninterned */
+		const char *name[CTIL_MAX_SYMBOLS];
+		L value[CTIL_MAX_SYMBOLS], fn[CTIL_MAX_SYMBOLS], plist[CTIL_MAX_SYMBOLS];
+		unsigned flags[CTIL_MAX_SYMBOLS];
+		unsigned id[CTIL_MAX_SYMBOLS]; /* stable order for emission */
+		pkg *home[CTIL_MAX_SYMBOLS];   /* NULL: uninterned */
+		unsigned short file[CTIL_MAX_SYMBOLS];
+		unsigned line[CTIL_MAX_SYMBOLS];
 	} sym;
 	struct {
-		iv *v; /* the integers no immediate holds */
+		iv v[CTIL_MAX_BIGNUMS]; /* the integers no immediate holds */
+		unsigned short file[CTIL_MAX_BIGNUMS];
+		unsigned line[CTIL_MAX_BIGNUMS];
 	} i;
 	struct {
-		double *v;
-		int *dbl;
+		double v[CTIL_MAX_FLOATS];
+		int dbl[CTIL_MAX_FLOATS];
+		unsigned short file[CTIL_MAX_FLOATS];
+		unsigned line[CTIL_MAX_FLOATS];
 	} f;
 	struct {
-		char **p;
-		size_t *n;
+		char *p[CTIL_MAX_STRINGS];
+		size_t n[CTIL_MAX_STRINGS];
+		unsigned short file[CTIL_MAX_STRINGS];
+		unsigned line[CTIL_MAX_STRINGS];
 	} str;
 	struct {
-		int *code;
+		int code[CTIL_MAX_CHARS];
+		unsigned short file[CTIL_MAX_CHARS];
+		unsigned line[CTIL_MAX_CHARS];
 	} ch;
 	struct {
-		const char **name;
-		prim_fn *fn;
-		int *min, *max; /* max < 0: &rest */
+		const char *name[CTIL_MAX_PRIMS];
+		prim_fn fn[CTIL_MAX_PRIMS];
+		int min[CTIL_MAX_PRIMS], max[CTIL_MAX_PRIMS]; /* max < 0: &rest */
+		unsigned short file[CTIL_MAX_PRIMS];
+		unsigned line[CTIL_MAX_PRIMS];
 	} prim;
 	struct {
-		L *name;
-		L *params; /* lambda list */
-		L *body;
-		L *env;  /* lexical environment, see eval.c */
-		L *fenv; /* lexical function environment */
-		L *pkg;  /* *PACKAGE* where it was defined: macros in the body expand there, as if compiled with
-			  * its file */
+		L name[CTIL_MAX_CLOSURES];
+		L params[CTIL_MAX_CLOSURES]; /* lambda list */
+		L body[CTIL_MAX_CLOSURES];
+		L env[CTIL_MAX_CLOSURES];  /* lexical environment, see eval.c */
+		L fenv[CTIL_MAX_CLOSURES]; /* lexical function environment */
+		L pkg[CTIL_MAX_CLOSURES];  /* *PACKAGE* where it was defined: macros in the body expand there, as
+					    * if compiled with its file */
+		unsigned short file[CTIL_MAX_CLOSURES];
+		unsigned line[CTIL_MAX_CLOSURES];
 	} fn;
 	struct {
-		L **p;
-		size_t *n;
+		L *p[CTIL_MAX_VECTORS];
+		size_t n[CTIL_MAX_VECTORS];
+		unsigned short file[CTIL_MAX_VECTORS];
+		unsigned line[CTIL_MAX_VECTORS];
 	} vec;
 	struct {
-		L *type; /* symbol naming the defstruct */
-		L **slots;
-		size_t *n;
+		L type[CTIL_MAX_STRUCTS]; /* symbol naming the defstruct */
+		L *slots[CTIL_MAX_STRUCTS];
+		size_t n[CTIL_MAX_STRUCTS];
+		unsigned short file[CTIL_MAX_STRUCTS];
+		unsigned line[CTIL_MAX_STRUCTS];
 	} st;
 	struct {
-		L **keys, **vals;
-		size_t *cap, *count, *tombs; /* tombs: removed slots, still probed */
-		int *test;                   /* 0 eq, 1 eql, 2 equal, 3 equalp */
+		L *keys[CTIL_MAX_HASHES], *vals[CTIL_MAX_HASHES];
+		size_t cap[CTIL_MAX_HASHES], count[CTIL_MAX_HASHES], tombs[CTIL_MAX_HASHES]; /* tombs: removed
+											   * slots, still
+											   * probed */
+		int test[CTIL_MAX_HASHES]; /* 0 eq, 1 eql, 2 equal, 3 equalp */
+		unsigned short file[CTIL_MAX_HASHES];
+		unsigned line[CTIL_MAX_HASHES];
 	} h;
 	struct {
-		pkg **p;
+		pkg *p[CTIL_MAX_PACKAGES];
+		unsigned short file[CTIL_MAX_PACKAGES];
+		unsigned line[CTIL_MAX_PACKAGES];
 	} pk;
 	struct {
-		FILE **f;  /* NULL: string stream */
-		char **buf; /* string stream contents */
-		size_t *n, *cap, *pos;
-		int *input;
+		FILE *f[CTIL_MAX_STREAMS];   /* NULL: string stream */
+		char *buf[CTIL_MAX_STREAMS]; /* string stream contents */
+		size_t n[CTIL_MAX_STREAMS], cap[CTIL_MAX_STREAMS], pos[CTIL_MAX_STREAMS];
+		int input[CTIL_MAX_STREAMS];
+		unsigned short file[CTIL_MAX_STREAMS];
+		unsigned line[CTIL_MAX_STREAMS];
 	} sm;
-	unsigned short *file[K_NKINDS]; /* source position of what the reader made */
-	unsigned *line[K_NKINDS];
 };
 extern struct ctil_objs g_objs;
+/* each kind's file and line arrays, by kind */
+extern unsigned short *const g_obj_file[K_NKINDS];
+extern unsigned *const g_obj_line[K_NKINDS];
 
 /* No object: what a lookup that found nothing returns, a slot never set. Not NIL, which is an object (the
  * empty list, false, the word 0): symbol 1, which is never made. */
@@ -178,7 +210,7 @@ static inline unsigned short *obj_file_p(L o)
 		none = 0;
 		return &none;
 	}
-	return &g_objs.file[H_KIND(o)][H_IDX(o)];
+	return &g_obj_file[H_KIND(o)][H_IDX(o)];
 }
 static inline unsigned *obj_line_p(L o)
 {
@@ -187,7 +219,7 @@ static inline unsigned *obj_line_p(L o)
 		none = 0;
 		return &none;
 	}
-	return &g_objs.line[H_KIND(o)][H_IDX(o)];
+	return &g_obj_line[H_KIND(o)][H_IDX(o)];
 }
 #define OBJ_FILE(o) (*obj_file_p(o))
 #define OBJ_LINE(o) (*obj_line_p(o))
@@ -298,8 +330,8 @@ static inline L estk_cons(L a, L d)
 	ASAN_UNPOISON_MEMORY_REGION(&CAR(c), sizeof(L));
 	ASAN_UNPOISON_MEMORY_REGION(&CDR(c), sizeof(L));
 #endif
-	g_objs.file[K_CONS][H_IDX(c)] = 0;
-	g_objs.line[K_CONS][H_IDX(c)] = 0;
+	g_objs.cons.file[H_IDX(c)] = 0;
+	g_objs.cons.line[H_IDX(c)] = 0;
 	CAR(c) = a;
 	CDR(c) = d;
 	return c;

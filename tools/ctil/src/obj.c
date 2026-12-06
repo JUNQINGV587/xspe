@@ -49,6 +49,16 @@ char *ctil_strdup(const char *s, size_t n)
  * resident slot left unmarked. */
 
 struct ctil_objs g_objs;
+unsigned short *const g_obj_file[K_NKINDS] = {
+    [K_SYM] = g_objs.sym.file,	 [K_CONS] = g_objs.cons.file, [K_INT] = g_objs.i.file,	  [K_FLT] = g_objs.f.file,
+    [K_STR] = g_objs.str.file,	 [K_CHR] = g_objs.ch.file,    [K_PRIM] = g_objs.prim.file, [K_FN] = g_objs.fn.file,
+    [K_VEC] = g_objs.vec.file,	 [K_STRUCT] = g_objs.st.file, [K_HASH] = g_objs.h.file,	  [K_STREAM] = g_objs.sm.file,
+    [K_PKG] = g_objs.pk.file};
+unsigned *const g_obj_line[K_NKINDS] = {
+    [K_SYM] = g_objs.sym.line,	 [K_CONS] = g_objs.cons.line, [K_INT] = g_objs.i.line,	  [K_FLT] = g_objs.f.line,
+    [K_STR] = g_objs.str.line,	 [K_CHR] = g_objs.ch.line,    [K_PRIM] = g_objs.prim.line, [K_FN] = g_objs.fn.line,
+    [K_VEC] = g_objs.vec.line,	 [K_STRUCT] = g_objs.st.line, [K_HASH] = g_objs.h.line,	  [K_STREAM] = g_objs.sm.line,
+    [K_PKG] = g_objs.pk.line};
 
 typedef struct {
 	const char *what, *macro; /* for the bound's error */
@@ -118,9 +128,8 @@ static field_span g_spans[128];
 static int g_nspans;
 static uintptr_t g_spans_lo = UINTPTR_MAX, g_spans_hi;
 
-static void *field_reserve(int k, size_t n, size_t size)
+static void field_span_add(int k, void *p, size_t bytes, size_t size)
 {
-	void *p = reserve(n, size);
 	field_span *f;
 	if (g_nspans == (int)(sizeof g_spans / sizeof g_spans[0])) {
 		fprintf(stderr, "ctil: internal error: more than %d arrays of object fields\n", g_nspans);
@@ -128,17 +137,16 @@ static void *field_reserve(int k, size_t n, size_t size)
 	}
 	f = &g_spans[g_nspans++];
 	f->lo = (uintptr_t)p;
-	f->hi = f->lo + n * size;
+	f->hi = f->lo + bytes;
 	f->size = size;
 	f->k = k;
 	if (f->lo < g_spans_lo)
 		g_spans_lo = f->lo;
 	if (f->hi > g_spans_hi)
 		g_spans_hi = f->hi;
-	return p;
 }
 
-#define FIELDS(k, field, n) ((field) = field_reserve((k), (n), sizeof *(field)))
+#define FIELDS(k, field) field_span_add((k), (field), sizeof(field), sizeof (field)[0])
 
 static int span_cmp(const void *a, const void *b)
 {
@@ -155,69 +163,68 @@ static void box_init(int k, const char *what, const char *macro, uint32_t max)
 	b->due = max / 2;
 	RESERVE(b->res, (max + 63) / 64);
 	RESERVE(b->mark, (max + 63) / 64);
-	FIELDS(k, g_objs.file[k], max);
-	FIELDS(k, g_objs.line[k], max);
+	field_span_add(k, g_obj_file[k], max * sizeof g_obj_file[k][0], sizeof g_obj_file[k][0]);
+	field_span_add(k, g_obj_line[k], max * sizeof g_obj_line[k][0], sizeof g_obj_line[k][0]);
 }
 
 static void objs_init(void)
 {
-	uint32_t n;
-	box_init(K_SYM, "symbol", "CTIL_MAX_SYMBOLS", n = CTIL_MAX_SYMBOLS);
-	FIELDS(K_SYM, g_objs.sym.name, n);
-	FIELDS(K_SYM, g_objs.sym.value, n);
-	FIELDS(K_SYM, g_objs.sym.fn, n);
-	FIELDS(K_SYM, g_objs.sym.plist, n);
-	FIELDS(K_SYM, g_objs.sym.flags, n);
-	FIELDS(K_SYM, g_objs.sym.id, n);
-	FIELDS(K_SYM, g_objs.sym.home, n);
-	box_init(K_CONS, "cons", "CTIL_MAX_CONS", n = CTIL_MAX_CONS);
-	FIELDS(K_CONS, g_objs.cons.car, n);
-	FIELDS(K_CONS, g_objs.cons.cdr, n);
-	box_init(K_INT, "integer", "CTIL_MAX_BIGNUMS", n = CTIL_MAX_BIGNUMS);
-	FIELDS(K_INT, g_objs.i.v, n);
-	box_init(K_FLT, "float", "CTIL_MAX_FLOATS", n = CTIL_MAX_FLOATS);
-	FIELDS(K_FLT, g_objs.f.v, n);
-	FIELDS(K_FLT, g_objs.f.dbl, n);
-	box_init(K_STR, "string", "CTIL_MAX_STRINGS", n = CTIL_MAX_STRINGS);
-	FIELDS(K_STR, g_objs.str.p, n);
-	FIELDS(K_STR, g_objs.str.n, n);
-	box_init(K_CHR, "character", "CTIL_MAX_CHARS", n = CTIL_MAX_CHARS);
-	FIELDS(K_CHR, g_objs.ch.code, n);
-	box_init(K_PRIM, "primitive", "CTIL_MAX_PRIMS", n = CTIL_MAX_PRIMS);
-	FIELDS(K_PRIM, g_objs.prim.name, n);
-	FIELDS(K_PRIM, g_objs.prim.fn, n);
-	FIELDS(K_PRIM, g_objs.prim.min, n);
-	FIELDS(K_PRIM, g_objs.prim.max, n);
-	box_init(K_FN, "closure", "CTIL_MAX_CLOSURES", n = CTIL_MAX_CLOSURES);
-	FIELDS(K_FN, g_objs.fn.name, n);
-	FIELDS(K_FN, g_objs.fn.params, n);
-	FIELDS(K_FN, g_objs.fn.body, n);
-	FIELDS(K_FN, g_objs.fn.env, n);
-	FIELDS(K_FN, g_objs.fn.fenv, n);
-	FIELDS(K_FN, g_objs.fn.pkg, n);
-	box_init(K_VEC, "vector", "CTIL_MAX_VECTORS", n = CTIL_MAX_VECTORS);
-	FIELDS(K_VEC, g_objs.vec.p, n);
-	FIELDS(K_VEC, g_objs.vec.n, n);
-	box_init(K_STRUCT, "structure", "CTIL_MAX_STRUCTS", n = CTIL_MAX_STRUCTS);
-	FIELDS(K_STRUCT, g_objs.st.type, n);
-	FIELDS(K_STRUCT, g_objs.st.slots, n);
-	FIELDS(K_STRUCT, g_objs.st.n, n);
-	box_init(K_HASH, "hash table", "CTIL_MAX_HASHES", n = CTIL_MAX_HASHES);
-	FIELDS(K_HASH, g_objs.h.keys, n);
-	FIELDS(K_HASH, g_objs.h.vals, n);
-	FIELDS(K_HASH, g_objs.h.cap, n);
-	FIELDS(K_HASH, g_objs.h.count, n);
-	FIELDS(K_HASH, g_objs.h.tombs, n);
-	FIELDS(K_HASH, g_objs.h.test, n);
-	box_init(K_STREAM, "stream", "CTIL_MAX_STREAMS", n = CTIL_MAX_STREAMS);
-	FIELDS(K_STREAM, g_objs.sm.f, n);
-	FIELDS(K_STREAM, g_objs.sm.buf, n);
-	FIELDS(K_STREAM, g_objs.sm.n, n);
-	FIELDS(K_STREAM, g_objs.sm.cap, n);
-	FIELDS(K_STREAM, g_objs.sm.pos, n);
-	FIELDS(K_STREAM, g_objs.sm.input, n);
-	box_init(K_PKG, "package", "CTIL_MAX_PACKAGES", n = CTIL_MAX_PACKAGES);
-	FIELDS(K_PKG, g_objs.pk.p, n);
+	box_init(K_SYM, "symbol", "CTIL_MAX_SYMBOLS", CTIL_MAX_SYMBOLS);
+	FIELDS(K_SYM, g_objs.sym.name);
+	FIELDS(K_SYM, g_objs.sym.value);
+	FIELDS(K_SYM, g_objs.sym.fn);
+	FIELDS(K_SYM, g_objs.sym.plist);
+	FIELDS(K_SYM, g_objs.sym.flags);
+	FIELDS(K_SYM, g_objs.sym.id);
+	FIELDS(K_SYM, g_objs.sym.home);
+	box_init(K_CONS, "cons", "CTIL_MAX_CONS", CTIL_MAX_CONS);
+	FIELDS(K_CONS, g_objs.cons.car);
+	FIELDS(K_CONS, g_objs.cons.cdr);
+	box_init(K_INT, "integer", "CTIL_MAX_BIGNUMS", CTIL_MAX_BIGNUMS);
+	FIELDS(K_INT, g_objs.i.v);
+	box_init(K_FLT, "float", "CTIL_MAX_FLOATS", CTIL_MAX_FLOATS);
+	FIELDS(K_FLT, g_objs.f.v);
+	FIELDS(K_FLT, g_objs.f.dbl);
+	box_init(K_STR, "string", "CTIL_MAX_STRINGS", CTIL_MAX_STRINGS);
+	FIELDS(K_STR, g_objs.str.p);
+	FIELDS(K_STR, g_objs.str.n);
+	box_init(K_CHR, "character", "CTIL_MAX_CHARS", CTIL_MAX_CHARS);
+	FIELDS(K_CHR, g_objs.ch.code);
+	box_init(K_PRIM, "primitive", "CTIL_MAX_PRIMS", CTIL_MAX_PRIMS);
+	FIELDS(K_PRIM, g_objs.prim.name);
+	FIELDS(K_PRIM, g_objs.prim.fn);
+	FIELDS(K_PRIM, g_objs.prim.min);
+	FIELDS(K_PRIM, g_objs.prim.max);
+	box_init(K_FN, "closure", "CTIL_MAX_CLOSURES", CTIL_MAX_CLOSURES);
+	FIELDS(K_FN, g_objs.fn.name);
+	FIELDS(K_FN, g_objs.fn.params);
+	FIELDS(K_FN, g_objs.fn.body);
+	FIELDS(K_FN, g_objs.fn.env);
+	FIELDS(K_FN, g_objs.fn.fenv);
+	FIELDS(K_FN, g_objs.fn.pkg);
+	box_init(K_VEC, "vector", "CTIL_MAX_VECTORS", CTIL_MAX_VECTORS);
+	FIELDS(K_VEC, g_objs.vec.p);
+	FIELDS(K_VEC, g_objs.vec.n);
+	box_init(K_STRUCT, "structure", "CTIL_MAX_STRUCTS", CTIL_MAX_STRUCTS);
+	FIELDS(K_STRUCT, g_objs.st.type);
+	FIELDS(K_STRUCT, g_objs.st.slots);
+	FIELDS(K_STRUCT, g_objs.st.n);
+	box_init(K_HASH, "hash table", "CTIL_MAX_HASHES", CTIL_MAX_HASHES);
+	FIELDS(K_HASH, g_objs.h.keys);
+	FIELDS(K_HASH, g_objs.h.vals);
+	FIELDS(K_HASH, g_objs.h.cap);
+	FIELDS(K_HASH, g_objs.h.count);
+	FIELDS(K_HASH, g_objs.h.tombs);
+	FIELDS(K_HASH, g_objs.h.test);
+	box_init(K_STREAM, "stream", "CTIL_MAX_STREAMS", CTIL_MAX_STREAMS);
+	FIELDS(K_STREAM, g_objs.sm.f);
+	FIELDS(K_STREAM, g_objs.sm.buf);
+	FIELDS(K_STREAM, g_objs.sm.n);
+	FIELDS(K_STREAM, g_objs.sm.cap);
+	FIELDS(K_STREAM, g_objs.sm.pos);
+	FIELDS(K_STREAM, g_objs.sm.input);
+	box_init(K_PKG, "package", "CTIL_MAX_PACKAGES", CTIL_MAX_PACKAGES);
+	FIELDS(K_PKG, g_objs.pk.p);
 	qsort(g_spans, (size_t)g_nspans, sizeof g_spans[0], span_cmp);
 	/* symbol 0 is NIL, the first symbol made; symbol 1 is ABSENT, never made, never given back */
 	BIT_SET(g_box[K_SYM].res, 1);
@@ -588,8 +595,8 @@ static uint32_t slot_new(int k)
 	if (++b->used >= b->due)
 		ctil_cut_due = 1;
 	BIT_SET(b->res, i);
-	g_objs.file[k][i] = 0;
-	g_objs.line[k][i] = 0;
+	g_obj_file[k][i] = 0;
+	g_obj_line[k][i] = 0;
 	return i;
 }
 
@@ -721,8 +728,8 @@ L cons(L a, L d)
 	CAR(o) = a;
 	CDR(o) = d;
 	if (ctil_cur_form != ABSENT) {
-		g_objs.file[K_CONS][H_IDX(o)] = OBJ_FILE(ctil_cur_form);
-		g_objs.line[K_CONS][H_IDX(o)] = OBJ_LINE(ctil_cur_form);
+		g_objs.cons.file[H_IDX(o)] = OBJ_FILE(ctil_cur_form);
+		g_objs.cons.line[H_IDX(o)] = OBJ_LINE(ctil_cur_form);
 	}
 	return o;
 }
