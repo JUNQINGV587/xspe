@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Run one pspautotests program [PSPAUTOTESTS] in the PSP's emulator binary and compare what it printed (its
-# "tty: " lines) with the console's output, <name>.expected beside it, as the suite's runner does: text, CRLF
-# read as LF. The log is OUT/log.txt, a mismatch's output OUT/got.txt.
+# "tty: " lines) with the console's output, <name>.expected beside it, as the suite's runner compares them
+# ([PPSSPP] headless/Compare.cpp): line by line, CRLF read as LF, the blank lines at the end not counted,
+# so a last line is the same with or without its newline (31 of the suite's files end without one). The
+# log is OUT/log.txt, a mismatch's output OUT/got.txt.
 # cmake -DKIT=<binary> -DPROGRAM=<dir>/<name>.prx -DOUT=<dir> -P auto.cmake
 get_filename_component(dir ${PROGRAM} DIRECTORY)
 get_filename_component(name ${PROGRAM} NAME_WE)
@@ -42,7 +44,9 @@ if(NOT rc EQUAL 0)
 endif()
 file(READ ${dir}/${name}.expected want)
 string(REPLACE "\r\n" "\n" want "${want}")
-if(NOT got STREQUAL want)
+string(REGEX REPLACE "\n+$" "" want_lines "${want}")
+string(REGEX REPLACE "\n+$" "" got_lines "${got}")
+if(NOT got_lines STREQUAL want_lines)
     file(WRITE ${OUT}/got.txt "${got}")
     execute_process(COMMAND diff -u ${dir}/${name}.expected ${OUT}/got.txt OUTPUT_VARIABLE d)
     string(LENGTH "${d}" len)

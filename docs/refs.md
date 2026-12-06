@@ -338,7 +338,9 @@ they belong to.
   FCR0, CTC1's bits, the FPE's trap), `Core/MIPS/MIPS.h` (FCR31, the thread's 00000E00h), and
   `Common/Math/math_util.h` (the saturated conversion), `Core/MIPS/InterpreterVFPU.cpp` and
   `Core/MIPS/MIPSVFPUUtils.cpp` (the VFPU: its prefixes and each instruction's quirks, the measured
-  arithmetic, VDOT's sum, the random generator, the functions' interpolator). Nothing translated. The
+  arithmetic, VDOT's sum, the random generator, the functions' interpolator), `headless/Compare.cpp` (how
+  pspautotests' output is compared with its `.expected`: line by line, the blank lines at the end not
+  counted; tests/sys/psp/auto.cmake). Nothing translated. The
   functions' coefficients (`src/isa/mips/gen/vfputab.lisp`, tools/vfpugen) are MIPSVFPUUtils.cpp's arrays
   at that commit, pinned in `cpmfile.json` as `ppsspp-vfpu-utils`: PPSSPP fitted them to fp64's
   hardware-derived tables (https://github.com/hrydgard/ppsspp/issues/16946), and they reproduce them bit

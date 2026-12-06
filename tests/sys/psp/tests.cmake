@@ -25,9 +25,7 @@ set(psp_auto_cpu
 # where it parts from the console's output, or stops:
 set(psp_auto_xfail
     cop0/eret                       # coprocessor 0 (EXL, EPC, ERET) is refused
-    icache/icache                   # lines past the console's output
     lsu/cacheop                     # the cache operations
-    lsu/lsu                         # lines past the console's output
     vfpu/prefix_consume             # VUC2I.S with S's swizzle past its lane, as prefix_unpack
     vfpu/prefix_unpack              # an unpack's S swizzle past its lanes replays an earlier prefixed
                                     # value on the console, a rule the suite records but has not found
