@@ -23,13 +23,15 @@
 
 ;; 2. The plans: loads and stores through the space, register 31 as its own
 ;;    variants (the zero register: no write, or a zero operand), branches as
-;;    writes of npc; 8 samples each, then every write proved.
+;;    writes of npc; 8 samples each, then every write proved. The search is kept
+;;    in the build's search cache (PAIR-SEARCH).
 (defparameter *names*
   '(isa.a64::ldr-64-uimm isa.a64::ldrb-uimm isa.a64::ldrsw-uimm isa.a64::ldr-64-post
     isa.a64::str-64-uimm isa.a64::str-32-uimm isa.a64::strb-uimm
     isa.a64::add-addsub-imm-64 isa.a64::orr-log-shift-64 isa.a64::movz-64 isa.a64::movk-64
     isa.a64::ands-log-shift-64 isa.a64::cbz-64 isa.a64::tbz isa.a64::b-uncond isa.a64::b-cond isa.a64::csel-64))
-(setq *a64-x86-tilings* (a64-x86-search *names*))
+(setq *a64-x86-tilings*
+      (pair-search "A64 -> x86-64, isel_a64x86's instructions" (lambda () (a64-x86-search *names*))))
 (print-a64-x86 8)
 (print-a64-x86-proofs)
 

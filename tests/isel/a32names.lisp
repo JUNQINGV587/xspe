@@ -1,6 +1,7 @@
 ;; the AArch32 instructions the isel tests cover (tests/isel/a32.lisp,
 ;; provea32.lisp): the data processing, loads and stores, branches and IT of
-;; the three sets that compiled Vita code uses most, flags set and not
+;; the three sets that compiled Vita code uses most, flags set and not; their
+;; plans searched once for both tests
 (in-package :isel)
 (defparameter *a32-test-names*
   '(isa.a32::mov-i-t1 isa.a32::mov-r-t1 isa.a32::mov-r-t2 isa.a32::add-i-t1 isa.a32::add-i-t2
@@ -14,4 +15,7 @@
     isa.a32::bl-i-t1 isa.a32::ldr-i-t3 isa.a32::ldr-i-t4 isa.a32::str-i-t3 isa.a32::mov-i-t2
     isa.a32::add-i-t3 isa.a32::cmp-i-t2 isa.a32::b-t3 isa.a32::b-t4 isa.a32::add-i-a1
     isa.a32::ldr-i-a1 isa.a32::mov-r-a1 isa.a32::b-a1 isa.a32::bl-i-a1 isa.a32::bx-a1 isa.a32::cmp-i-a1))
-(setq *a32-x86-tilings* (a32-x86-search *a32-test-names*))
+;; searched once for both tests: kept in the build's search cache (PAIR-SEARCH), where the fixture
+;; isel_a32_search puts it
+(setq *a32-x86-tilings* (pair-search "AArch32 -> x86-64, the isel tests' instructions"
+                                     (lambda () (a32-x86-search *a32-test-names*))))

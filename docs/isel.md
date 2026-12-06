@@ -379,7 +379,9 @@ the fixture `rec_search` searches in `XSPE_CTIL_WORKERS` workers first, and
 their own searches read it (`isel_searchcache` tests the cache). `rec_spuvecf`
 searches the single-precision instructions alone, through PAIR-SEARCH too:
 its fixture `rec_spuvecf_search` does that search first, in the same workers.
-A test that reads an entry checks the same
+`isel_a32` and `isel_prove_a32` share the search of the instructions
+`tests/isel/a32names.lisp` lists the same way (the fixture `isel_a32_search`),
+and `isel_a64x86` keeps its own. A test that reads an entry checks the same
 plans a fresh search gives: a change to the search or to anything it reads
 misses, and the search runs.
 
