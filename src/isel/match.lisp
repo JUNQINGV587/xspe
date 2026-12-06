@@ -575,11 +575,6 @@
                      ((and (eq (car x) '+) (member 0 (cdr x)))
                       (let ((terms (remove 0 (cdr x))))
                         (cond ((null terms) 0) ((null (cdr terms)) (car terms)) (t (cons '+ terms)))))
-                     ;; the low N bits of X with the bits of C cleared: a mask of them
-                     ((and (eq (car x) 'wrap) (integerp (second x)) (consp (third x))
-                           (eq (car (third x)) 'logandc2) (= (length (third x)) 3) (integerp (third (third x))))
-                      (simp (list 'logand (second (third x))
-                                  (logand (lognot (third (third x))) (1- (ash 1 (second x)))))))
                      ((and (eq (car x) 'wrap) (integerp (second x)))
                       (let ((y (strip-mod (third x) (second x))))
                         (cond ((and (uwidth y) (<= (uwidth y) (second x))) y) ; cannot change y
@@ -595,6 +590,21 @@
                            (>= (second (third x)) (second x)))
                       (simp (list 'sext (second x) (third (third x)))))
                      (t x))))))
+
+  (defun mask-and-not (x &optional w)
+    "X with each (logandc2 Y C), C a constant, inside a (wrap W ...) as the mask (logand Y M), M the bits below
+     W that C leaves: the form a cover may find tiles for where the and-not has none. The low W bits pass
+     through the bitwise operations and an IF's arms"
+    (cond ((atom x) x)
+          ((and (eq (car x) 'wrap) (integerp (second x)) (= (length x) 3))
+           (list 'wrap (second x) (mask-and-not (third x) (second x))))
+          ((and w (eq (car x) 'logandc2) (= (length x) 3) (integerp (third x)))
+           (list 'logand (mask-and-not (second x) w) (logand (lognot (third x)) (1- (ash 1 w)))))
+          ((and w (member (car x) '(logior logand logxor)))
+           (cons (car x) (mapcar (lambda (y) (mask-and-not y w)) (cdr x))))
+          ((and w (eq (car x) 'if) (= (length x) 4))
+           (list 'if (mask-and-not (second x)) (mask-and-not (third x) w) (mask-and-not (fourth x) w)))
+          (t (mapcar #'mask-and-not x))))
 
   (defun mentions-p (form syms)
     (cond ((symbolp form) (member form syms))

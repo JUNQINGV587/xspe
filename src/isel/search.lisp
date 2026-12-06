@@ -193,7 +193,11 @@
             (let* ((store (eq kind :effect))
                    (w (if (eq (car target) :slot) (third target) 64))
                    (expr (static-split (simp (if store e `(wrap ,(if (eq kind :v128) 128 64) ,e))))))
-              (multiple-value-bind (best-c best-p) (cover expr kind nil memo)
+              (multiple-value-bind (best-c best-p)
+                  (multiple-value-bind (c p) (cover expr kind nil memo)
+                    ;; no cover: the same value with its and-nots as masks (MASK-AND-NOT), the SPU's branch targets
+                    (let ((alt (and (null c) (static-split (simp (mask-and-not expr))))))
+                      (if (and alt (not (equal alt expr))) (cover alt kind nil memo) (values c p))))
                 ;; the engines' pieces model integers of 64 bits or less and main memory's stores
                 (if (and *p2-egraph-fuse-enabled* (isel-superopt-enabled-p)
                          (or (eq kind :i64) (eq (car target) :store))
