@@ -202,6 +202,9 @@
         (when (/= (mips-exc c) 0)
           (if (= (mips-exc c) +exc-syscall+)
               (let* ((w (mips-bus-read32 (mips-pc c))) (code (ldb (byte 20 6) w)))
+                ;; an exception clears LL's link: an SC after a system call stores nothing
+                ;; [PSPAUTOTESTS] cpu/lsu/llsc
+                (setf (mips-llbit c) 0)
                 (cpu-skip-syscall)
                 (hle-call code))
               (progn

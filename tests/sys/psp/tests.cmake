@@ -33,7 +33,7 @@ set(psp_auto_xfail
     icache/icache                   # lines past the console's output
     jump/unaligned                  # a jump to an address that is not a word's
     lsu/cacheop                     # the cache operations
-    lsu/llsc                        # a SYSCALL between LL and SC
+    lsu/llsc                        # an interrupt between LL and SC
     lsu/lsu                         # lines past the console's output
     vfpu/convert                    # a VFPU word refused as reserved
     vfpu/fcr31                      # VMUL of denormals
