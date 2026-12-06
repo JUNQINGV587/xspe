@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# The hold of SCRIPT (tests/amberlith/disc.cmake or horizon.cmake) on the image, before any run: a file
+# The hold of SCRIPT (tests/amberlith/disc.cmake or card.cmake) on the image, before any run: a file
 # whose sha256 is not the one pinned, and one that is not there, each stop it with an error naming the
-# sha256 found and the one pinned, or the file and the one pinned. Then, for disc.cmake alone (horizon.cmake
-# reads its report from the SD card and has no PIECES or CARDS), its reading of a run that gives its lines
+# sha256 found and the one pinned, or the file and the one pinned. Then, for disc.cmake alone (card.cmake
+# reads its report from the machine's card and has no PIECES or CARDS), its reading of a run that gives its lines
 # in pieces of 254 bytes (PIECES=1, the PS1's): a line of over 254 bytes in two pieces, and one of exactly
 # 254 in its piece and an empty one, read back as the two cases they are, by a stand-in binary that prints
 # them; and with CARDS=1, a run whose binary made no memory card under OUT/fs refused.
-# cmake -DSCRIPT=<disc.cmake or horizon.cmake> -DOUT=<dir> -P check.cmake
+# cmake -DSCRIPT=<disc.cmake or card.cmake> -DOUT=<dir> -P check.cmake
 get_filename_component(script_name "${SCRIPT}" NAME)
-if(NOT script_name MATCHES "^(disc|horizon)\\.cmake$")
-    message(FATAL_ERROR "SCRIPT=${SCRIPT}: check.cmake knows tests/amberlith/disc.cmake and horizon.cmake")
+if(NOT script_name MATCHES "^(disc|card)\\.cmake$")
+    message(FATAL_ERROR "SCRIPT=${SCRIPT}: check.cmake knows tests/amberlith/disc.cmake and card.cmake")
 endif()
 file(REMOVE_RECURSE ${OUT})
 file(MAKE_DIRECTORY ${OUT})
@@ -32,7 +32,7 @@ run("disc.bin=${pinned}")
 if(rc EQUAL 0 OR NOT text MATCHES "no ${OUT}/disc.bin: tests/amberlith/release.cmake pins it at sha256 ${pinned}")
     message(FATAL_ERROR "a missing file: rc ${rc}, no error naming it:\n${text}")
 endif()
-if(script_name STREQUAL "horizon.cmake")
+if(script_name STREQUAL "card.cmake")
     message("${script_name}: another image: refused naming both sha256; a missing file: refused naming it")
     return()
 endif()

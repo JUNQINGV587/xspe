@@ -163,7 +163,7 @@ boots it headless and deterministic, and compares Amberlith's report with its fi
   the mode file `quick` under `--fs-root` (`dev_hdd0/game/AMBR00001/USRDIR/mode`).
 
 On the Switch's machines Amberlith is a Switch program, pinned by the release v1.7.0 in the same
-file, and its report is a file on the SD card (`tests/amberlith/horizon.cmake`). The test writes the
+file, and its report is a file on the SD card (`tests/amberlith/card.cmake`). The test writes the
 mode file `quick cpu kernel service display` (`sdmc:/amberlith/mode`, under `--fs-root` at
 `nx/sdmc`): the families with neither NVN nor Amberlith's `hooks` mode. Its golden file has the line
 that says why the run stopped (an SVC or a service with no body, an exception, a deadlock), then the
@@ -175,7 +175,7 @@ golden file, `<name>_<mode>.out`:
   release's `amberlith-ounce-1.7.0.zip`, unpacked). Since 1.7.0, Amberlith's Switch 2 build has
   the four families too (cpu, kernel, service and display), beside the judge's suites and nvn.
 
-`amberlith_disc_check` and `amberlith_horizon_check` check the pin itself, in every build.
+`amberlith_disc_check` and `amberlith_card_check` check the pin itself, in every build.
 
 ## Game runs
 

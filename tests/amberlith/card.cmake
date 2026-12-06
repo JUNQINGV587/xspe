@@ -1,20 +1,25 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Amberlith (scarletnx/amberlith) as a Switch program in the nx or the ounce binary: an NRO, or the
-# Switch 2's ExeFS folder. First each file is held to the sha256 tests/amberlith/release.cmake pins
-# (FILES: name=sha256, the names in IMAGE's folder, as disc.cmake holds them): a file that differs, or
-# is not there, is an error naming the sha256 found and the one pinned. Then the mode file
-# (sdmc:/amberlith/mode, MODE's words) is written on the SD card under the binary's --fs-root
-# (OUT/fs/nx/sdmc, src/sys/horizon/fs/files.lisp), and IMAGE runs headless, deterministic and without a
-# presenter, for at most FRAMES frames. What is compared with EXPECTED (tests/goldcmp.cmake; -DACCEPT=ON
-# writes it):
-#  - the line of the binary that says why the run stopped, when it did not end on its own (status 3:
-#    an SVC or a service the kernel has no body for, an exception, a deadlock with its waits);
-#  - the report Amberlith leaves on the card (sdmc:/amberlith/last-run names its run's folder, which
+# Amberlith (scarletnx/amberlith) as a program whose report is a file on the machine's card: a Switch
+# program in the nx or the ounce binary (an NRO, or the Switch 2's ExeFS folder; the SD card, CARD
+# nx/sdmc, the default), or the Vita's VPK in the vita binary (the memory card's ux0:data, CARD
+# vita/ux0/data). First each file is held to the sha256 tests/amberlith/release.cmake pins (FILES:
+# name=sha256, the names in IMAGE's folder, as disc.cmake holds them): a file that differs, or is not
+# there, is an error naming the sha256 found and the one pinned. Then the mode file (<card>/amberlith/
+# mode, MODE's words) is written on the card under the binary's --fs-root (OUT/fs/CARD:
+# src/sys/horizon/fs/files.lisp, src/sys/vita/hle/io.lisp), and IMAGE runs headless and deterministic
+# for at most FRAMES frames (and INSNS instructions when given), without a presenter, or with GPU=1 on
+# the device, headless (the Vita's graphics cases draw): a run that says "run: no presenter" (no
+# Vulkan device) says that line and stops, which the test takes as skipped. What is compared with
+# EXPECTED (tests/goldcmp.cmake; -DACCEPT=ON writes it):
+#  - the line of the binary that says why the run stopped, when it did not end on its own: on the
+#    Switch (status 3) an SVC or a service the kernel has no body for, an exception, a deadlock with
+#    its waits; on the Vita an exception or a deadlock (STOP, a regular expression, names them);
+#  - the report Amberlith leaves on the card (<card>/amberlith/last-run names its run's folder, which
 #    holds report.jsonl): its summary and every case that did not pass; a report with no summary, every
 #    case that did not pass and the count of the cases it has; no report, "no report".
 # The binary's own output is left in OUT/log.txt; TIMEOUT (seconds) bounds the run.
 # cmake -DKIT=... -DIMAGE=... "-DFILES=name=sha256;..." -DEXPECTED=... -DOUT=... -DFRAMES=N
-#       -DTIMEOUT=S [-DMODE=words] -P horizon.cmake
+#       -DTIMEOUT=S [-DMODE=words] [-DCARD=dir] [-DGPU=1] [-DINSNS=N] [-DSTOP=regex] -P card.cmake
 include(${CMAKE_CURRENT_LIST_DIR}/../goldcmp.cmake)
 string(REGEX REPLACE "/+$" "" IMAGE "${IMAGE}") # an ExeFS folder given with its slash: its parent holds the names
 get_filename_component(dir "${IMAGE}" DIRECTORY)
@@ -33,15 +38,34 @@ foreach(pair IN LISTS FILES)
         message(FATAL_ERROR "${file} has sha256 ${found}; tests/amberlith/release.cmake pins ${pinned}")
     endif()
 endforeach()
+if(NOT CARD)
+    set(CARD nx/sdmc)
+endif()
+if(NOT STOP)
+    set(STOP "^nx: (svc #|exception |deadlock|  thread |the run stopped)")
+endif()
 file(REMOVE_RECURSE ${OUT})
-set(card ${OUT}/fs/nx/sdmc/amberlith)
+set(card ${OUT}/fs/${CARD}/amberlith)
 file(MAKE_DIRECTORY ${card})
 if(MODE)
     file(WRITE ${card}/mode "${MODE}\n")
 endif()
-execute_process(COMMAND ${KIT} --no-gpu --deterministic --frames ${FRAMES} --fs-root ${OUT}/fs "${IMAGE}"
+set(bound --frames ${FRAMES})
+if(INSNS)
+    list(APPEND bound --insns ${INSNS})
+endif()
+if(GPU)
+    set(present --headless)
+else()
+    set(present --no-gpu)
+endif()
+execute_process(COMMAND ${KIT} ${present} --deterministic ${bound} --fs-root ${OUT}/fs "${IMAGE}"
     OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT ${TIMEOUT})
 file(WRITE ${OUT}/log.txt "${out}${err}")
+if(GPU AND "${out}${err}" MATCHES "run: no presenter[^\n]*")
+    message(STATUS "${CMAKE_MATCH_0}")
+    return()
+endif()
 # 0: the process exited or the frames ran out; 3: a stop the binary says (src/sys/horizon/kernel/boot.lisp)
 if(NOT rc EQUAL 0 AND NOT rc EQUAL 3)
     message(FATAL_ERROR "the binary failed (${rc}); see ${OUT}/log.txt\n${err}")
@@ -50,7 +74,7 @@ set(got "mode: ${MODE}\n")
 string(REPLACE ";" "<semicolon>" text "${out}")
 string(REGEX MATCHALL "[^\n]+" said "${text}")
 foreach(line IN LISTS said)
-    if(line MATCHES "^nx: (svc #|exception |deadlock|  thread |the run stopped)")
+    if(line MATCHES "${STOP}")
         string(REPLACE "<semicolon>" ";" line "${line}")
         string(APPEND got "stop: ${line}\n")
     endif()
