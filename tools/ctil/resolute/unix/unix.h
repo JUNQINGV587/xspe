@@ -47,7 +47,7 @@ int32_t CTIL_N(host_npdrm_license)(uint32_t cid, uint32_t ea);
  * audio.lisp), the PS3's HLE firmware: the log, the console, clocks, pads,
  * the guest file system below a sandbox root ($KIT_FS_ROOT, default
  * ./kit-fs; /dev_bdvd from $KIT_BDVD and /app_home from $KIT_APP_HOME when
- * set) and the audio sink ($KIT_AUDIO_OUT: raw 48 kHz stereo s16le, else the
+ * set, /dev_flash from $KIT_FLASH, else FS-ROOT/dev_flash) and the audio sink ($KIT_AUDIO_OUT: raw 48 kHz stereo s16le, else the
  * samples are dropped). KIT_ is CTIL_ENV_PREFIX. */
 void CTIL_N(host_hle_log)(uint32_t what, const char *module, const char *name, uint32_t id);
 uint32_t CTIL_N(host_tty_write)(uint32_t ch, uint32_t ea, uint32_t len);

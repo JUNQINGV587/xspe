@@ -789,8 +789,31 @@ static const char *fs_root(void)
 	return root;
 }
 
-/* the host path of guest path G in BUF: under the disc's, app_home's or
- * the fs root, as they are now; NULL when it does not fit */
+/* /dev_flash's host directory DIR, from FLASH (KIT_FLASH, --flash) or by default FS-ROOT/dev_flash: said
+ * once, the first time the guest looks at the flash, with the setting in effect and whether DIR is a
+ * firmware dump (a directory) */
+static void fs_flash_said(const char *flash, const char *dir)
+{
+	static int said;
+	struct stat st;
+	int dump;
+	if (said)
+		return;
+	said = 1;
+	dump = !stat(dir, &st) && S_ISDIR(st.st_mode);
+	if (flash && *flash)
+		fprintf(stderr, CTIL_NAME ": " CTIL_ENV("FLASH") "=%s (--flash): %s\n", flash,
+			dump ? "/dev_flash is this firmware dump, read-only"
+			     : "not a directory, so /dev_flash has no firmware dump: only the HLE's own files of it open");
+	else
+		fprintf(stderr, CTIL_NAME ": /dev_flash: " CTIL_ENV("FLASH") " (--flash) is not set, so its default "
+			"FS-ROOT/dev_flash, %s, is in effect: %s\n", dir,
+			dump ? "a firmware dump, read-only"
+			     : "not a directory, so no firmware dump: only the HLE's own files of it open");
+}
+
+/* the host path of guest path G in BUF: under the disc's, app_home's, the
+ * flash's or the fs root, as they are now; NULL when it does not fit */
 static char *fs_host_path(const char *g, char *buf, size_t size)
 {
 	const char *bdvd = getenv(CTIL_ENV("BDVD")), *home = getenv(CTIL_ENV("APP_HOME"));
@@ -799,7 +822,16 @@ static char *fs_host_path(const char *g, char *buf, size_t size)
 		n = snprintf(buf, size, "%s%s", bdvd, g + 9);
 	else if (home && *home && !strncmp(g, "/app_home", 9) && (g[9] == 0 || g[9] == '/'))
 		n = snprintf(buf, size, "%s%s", home, g + 9);
-	else
+	else if (!strncmp(g, "/dev_flash", 10) && (g[10] == 0 || g[10] == '/')) {
+		const char *flash = getenv(CTIL_ENV("FLASH"));
+		char dir[4096];
+		int d = flash && *flash ? snprintf(dir, sizeof dir, "%s", flash)
+		                        : snprintf(dir, sizeof dir, "%s/dev_flash", fs_root());
+		if (d < 0 || (size_t)d >= sizeof dir)
+			return NULL;
+		fs_flash_said(flash, dir);
+		n = snprintf(buf, size, "%s%s", dir, g + 10);
+	} else
 		n = snprintf(buf, size, "%s%s", fs_root(), g);
 	return n < 0 || (size_t)n >= size ? NULL : buf;
 }
@@ -1272,7 +1304,7 @@ void CTIL_N(host_audio_period)(uint64_t counter)
  * on another boot too.
  *
  * A file's path is the guest's (kind 1), which loading maps again as an open
- * does, under the fs, disc and app_home roots it runs with; kind 0, a host
+ * does, under the fs, disc, app_home and flash roots it runs with; kind 0, a host
  * path, is reopened as it is.
  *
  * A state of an earlier version is refused, naming both: before KITSTAT4 the

@@ -61,6 +61,7 @@
   (:setting "--dkey" "DISC_KEY" "KEY" "the disc key: 32 hex digits, or a .dkey file (default: looked for, --keys)")
   (:setting "--keys" "KEYS_DIR" "DIR" "where <image name>.dkey is looked for (default: keys/ beside the image)")
   (:setting "--app-home" "APP_HOME" "DIR" "the guest's /app_home (default FS-ROOT/app_home)")
+  (:setting "--flash" "FLASH" "DIR" "the guest's /dev_flash, read-only: a firmware dump's (default FS-ROOT/dev_flash, when there is one)")
   (:setting "--tty" "TTY_OUT" "FILE" "append the guest's TTY to FILE (default: to stdout)")
   (:flag "--profile" *opt-profile* "at the end: HLE calls and where threads spend their slices")
   (:flag "--flip-log" *opt-flip-log* "a line per flip: wall and virtual time, the RSX's counts, PPU, SPU and platform time")

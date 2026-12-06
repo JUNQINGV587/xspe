@@ -158,6 +158,7 @@
   (when (= path 0) (return-from hle cell_efault))
   (fs-with-path (path len err) path 0
     (when (/= err cell_ok) (return-from hle (fs-refusal err path len)))
+    (when (fs-on-flash path len) (return-from hle cell_erofs))
     (let ((r (host-fs-unlink path len)))
       (if (< r 0) (fs-host-error r) cell_ok))))
 
@@ -165,6 +166,7 @@
   (when (= path 0) (return-from hle cell_efault))
   (fs-with-path (path len err) path 0
     (when (/= err cell_ok) (return-from hle (fs-refusal err path len)))
+    (when (fs-on-flash path len) (return-from hle cell_erofs))
     (let ((r (host-fs-rmdir path len)))
       (cond ((= r host-fs-enotempty) cell_enotempty)
             ((< r 0) (fs-host-error r))
@@ -176,6 +178,7 @@
     (fs-with-path (to tlen e2) to 1
       (cond ((/= e1 cell_ok) (fs-refusal e1 from flen))
             ((/= e2 cell_ok) (fs-refusal e2 to tlen))
+            ((or (fs-on-flash from flen) (fs-on-flash to tlen)) cell_erofs)
             (t (let ((r (host-fs-rename from flen to tlen)))
                  (cond ((= r host-fs-enotempty) cell_enotempty)
                        ((< r 0) (fs-host-error r))
@@ -183,15 +186,16 @@
 
 (deflv2 832 "sys_fs_ftruncate" ((fd u32) (size u64))
   (let ((h (fs-host fd)))
-    (if (< h 0)
-        cell_ebadf
-        (let ((r (host-fs-ftruncate h size)))
-          (if (< r 0) (fs-host-error r) cell_ok)))))
+    (cond ((< h 0) cell_ebadf)
+          ((fs-read-only-fd-p fd) cell_ebadf)
+          (t (let ((r (host-fs-ftruncate h size)))
+               (if (< r 0) (fs-host-error r) cell_ok))))))
 
 (deflv2 831 "sys_fs_truncate" ((path u32) (size u64))
   (when (= path 0) (return-from hle cell_efault))
   (fs-with-path (path len err) path 0
     (when (/= err cell_ok) (return-from hle (fs-refusal err path len)))
+    (when (fs-on-flash path len) (return-from hle cell_erofs))
     (let ((h (host-fs-open path len cell_fs_o_wronly)))
       (if (< h 0)
           (fs-host-error h)

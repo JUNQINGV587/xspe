@@ -9,7 +9,7 @@
 * [What the command line refuses](#what-the-command-line-refuses)
 * [Time](#time)
 * [Settings: options and environment variables](#settings-options-and-environment-variables)
-* [The firmware's fonts](#the-firmwares-fonts)
+* [The firmware's flash](#the-firmwares-flash)
 * [Keys](#keys)
 * [Window, pad and audio](#window-pad-and-audio)
 * [Video out](#video-out)
@@ -325,7 +325,7 @@ A setting is declared where its option would be: `(:setting "--option"
 `src/run/machine.lisp` or the machine's `main.lisp`. One the resolutes read
 (`CTIL_ENV("NAME")`) and no declaration names fails the test `docs_check`.
 
-## The firmware's fonts
+## The firmware's flash
 
 No firmware is needed. A program that reads the firmware's fonts as files
 (`/dev_flash/data/font/SCE-PS3-*.TTF`) gets open fonts in their place, one
@@ -334,6 +334,18 @@ Sans KR (docs/refs.md [NOTOFONTS]; src/sys/ps3/lv2/README.md, `flash.lisp`).
 The build fetches the four files into the package cache (cmake/ps3.cmake,
 `CPM_SOURCE_CACHE`), which is where the kit reads them; one that could not be
 fetched is refused by the name of the font asked for.
+
+With a firmware dump, `/dev_flash` is the dump's directory, read-only:
+`--flash DIR` (`KIT_FLASH`) names it, and without it `FS-ROOT/dev_flash` is
+used when that is a directory. Its files open through cellFs as the disc's do,
+and every change is refused with `CELL_EROFS`; a font file the dump has is the
+console's own and opens in place of its stand-in, while the codecs' images
+stay the HLE's (the firmware's are SPU programs the HLE stands in for). The kit
+says, the first time the guest looks at the flash, which setting is in effect
+and whether its directory is there: `kit: KIT_FLASH=DIR (--flash): /dev_flash
+is this firmware dump, read-only`, or `kit: /dev_flash: KIT_FLASH (--flash) is
+not set, so its default FS-ROOT/dev_flash, PATH, is in effect: not a directory,
+so no firmware dump: only the HLE's own files of it open`.
 
 ## Keys
 
@@ -501,7 +513,7 @@ A state is for the build that wrote it and the ones whose machine is the
 same: loading checks each global by name and size, refuses a state whose
 globals changed size, and reports (keeping the booted value) a global that
 is only on one side. Its open files are reopened under the roots the load
-runs with (`--fs-root`, the disc, `--app-home`), so a state saved from one
+runs with (`--fs-root`, the disc, `--app-home`, `--flash`), so a state saved from one
 copy of the guest's files goes on in another; a file that cannot be reopened
 is said with the path tried and the guest's. A state of an earlier version (its
 magic `KITSTAT1` to `KITSTAT3`) is refused, naming both: before `KITSTAT4`

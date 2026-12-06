@@ -1,0 +1,24 @@
+stat, no dump fs: /dev_flash is on no mount (the mounts: /dev_hdd0, /dev_hdd1, /dev_bdvd, /app_home, /dev_usb000, and /dev_flash with a firmware dump): CELL_ENOTMOUNTED
+8001003A
+stat, a dump 00000000
+mode 0000416D
+stat a file 00000000
+size 0000000C
+mode 00008124
+open 00000000
+read 00000000
+got 0000000C
+a flash file
+write 8001002A
+close 00000000
+open for writing 80010026
+create 80010026
+unlink 80010026
+a file it lacks 80010006
+the dump's file 00000000
+size 0000000C
+nothing made 80010006
+stat, the dump gone fs: /dev_flash is on no mount (the mounts: /dev_hdd0, /dev_hdd1, /dev_bdvd, /app_home, /dev_usb000, and /dev_flash with a firmware dump): CELL_ENOTMOUNTED
+8001003A
+process exit 0
+kit: KIT_FLASH=<bin>/tests/lower/flashfs/dev_hdd0/lf (--flash): not a directory, so /dev_flash has no firmware dump: only the HLE's own files of it open

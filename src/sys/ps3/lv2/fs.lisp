@@ -6,6 +6,8 @@
 ;;;; refused), into a scratch copy that the checks and the host then see. It
 ;;;; is accepted only when it is absolute, at most 1023 bytes and under one
 ;;;; of the mounts below; one on no mount is refused and said (FS-REFUSAL).
+;;;; /dev_flash is a mount, read-only, while the host has a directory for it
+;;;; (a firmware dump's: flash.lisp).
 ;;;; The host (hosts.lisp host-fs-*) maps it below its sandbox root.
 ;;;; Descriptors are 3.. (as LV2 numbers them), each standing for a host
 ;;;; handle.
@@ -78,6 +80,10 @@
 (defmacro fs-under-a-mount (ea len)
   `(or ,@(mapcar (lambda (m) `(fs-under-mount ,ea ,len ,m)) *fs-mounts*)))
 
+;; T when the LEN-byte path at EA is the firmware's flash or lies below it: a mount only with a
+;; dump (FLASH-MOUNTED, flash.lisp), and then read-only
+(defmacro fs-on-flash (ea len) `(fs-under-mount ,ea ,len "/dev_flash"))
+
 ;; two scratch paths in the HLE's memory, for a call's one or two paths (rename)
 (declaim (type (unsigned-byte 32) *fs-path-norm*))
 (defparameter *fs-path-norm* 0)
@@ -140,7 +146,7 @@
   (cond ((= len 0) cell_enoent)
         ((>= len cell_fs_max_fs_path_length) cell_enametoolong)
         ((/= (mem-read 8 ea) ascii-slash) cell_enoent)
-        ((not (fs-under-a-mount ea len)) cell_enotmounted)
+        ((not (or (fs-under-a-mount ea len) (and (fs-on-flash ea len) (flash-mounted ea)))) cell_enotmounted)
         (t
          ;; no ".." component: the sandbox must not be left
          (let ((bad 0))
@@ -154,12 +160,13 @@
                (setq bad 1)))
            (if (= bad 1) cell_enoent cell_ok)))))
 
-;; "fs: PATH is on no mount (the mounts: /dev_hdd0, ...): CELL_ENOTMOUNTED"
+;; "fs: PATH is on no mount (the mounts: /dev_hdd0, ..., and /dev_flash with a firmware dump): CELL_ENOTMOUNTED"
 (defmacro fs-say-not-mounted (ea len)
   (let ((mounts (first *fs-mounts*)))
     (dolist (m (rest *fs-mounts*)) (setq mounts (concatenate 'string mounts ", " m)))
     `(lib:say 0 "fs: " (text ,ea ,len)
-              ,(concatenate 'string " is on no mount (the mounts: " mounts "): CELL_ENOTMOUNTED"))))
+              ,(concatenate 'string " is on no mount (the mounts: " mounts
+                            ", and /dev_flash with a firmware dump): CELL_ENOTMOUNTED"))))
 
 (defun fs-refusal (err ea len)
   "ERR, what FS-WITH-PATH said of the LEN-byte path at EA, for the call to answer. A path on
@@ -215,9 +222,11 @@
 
 ;; the descriptors of the HLE's own files: the disc's (1), the flash codecs of codec.lisp, whose
 ;; *FS-FD-LBA* is the codec, and the font stand-ins of flash.lisp, whose *FS-FD-LBA* is the stand-in
-;; (an NPDRM data file is kind 3, FS-FD-EDATA below)
+;; (an NPDRM data file is kind 3, FS-FD-EDATA below); a host file of the flash's dump is kind 5:
+;; its host handle and position are the host's, as kind 0's, but nothing writes through it
 (defconstant fs-fd-flash 2)
 (defconstant fs-fd-font 4)
+(defconstant fs-fd-host-ro 5)
 
 ;;; ---- NPDRM data files ---------------------------------------------------------------
 ;;; An open whose ARG points at the u64 2 (EDATA) or #x18000000010 (SDATA), SIZE 8 (RPCS3's
@@ -262,10 +271,17 @@
   nil)
 
 (defun fs-disc-fd-p (fd)
-  "T for a descriptor of the disc, of a flash codec or of a font stand-in: read-only, its
-   position and size kept here"
+  "T for a descriptor of the disc, of a flash codec, of a font stand-in or of an NPDRM data
+   file: read-only, its position and size kept here"
   (declare (type (unsigned-byte 32) fd))
-  (and (>= (fs-host fd) 0) (/= (aref *fs-fd-disc* (- fd fs-fd-base)) 0)))
+  (and (>= (fs-host fd) 0) (/= (aref *fs-fd-disc* (- fd fs-fd-base)) 0)
+       (/= (aref *fs-fd-disc* (- fd fs-fd-base)) fs-fd-host-ro)))
+
+(defun fs-read-only-fd-p (fd)
+  "T for a descriptor nothing writes through: FS-DISC-FD-P's, or a file of the flash's dump"
+  (declare (type (unsigned-byte 32) fd))
+  (or (fs-disc-fd-p fd)
+      (and (>= (fs-host fd) 0) (= (aref *fs-fd-disc* (- fd fs-fd-base)) fs-fd-host-ro))))
 
 (defun fs-host (fd)
   "the host handle of descriptor FD, or -1"
@@ -310,12 +326,13 @@
   ;; TODO: MODE (permissions of a new file), ARG/SIZE's MSELF option (EDATA and SDATA: edat-open)
   (when (or (= fd 0) (= path 0)) (return-from hle cell_efault))
   (fs-with-path (path len err) path 0
-    ;; a file of the firmware's flash that is ours, read-only: a codec's image (codec.lisp), a
-    ;; font's open stand-in (flash.lisp)
+    ;; a file of the firmware's flash that is ours, read-only: a codec's image (codec.lisp: the
+    ;; firmware's own is an SPU program the HLE stands in for, so a dump's is not opened), a
+    ;; font's open stand-in (flash.lisp), unless a firmware dump has the console's own font
     (let ((codec (codec-flash-path path len)) (font (flash-font path len)))
       (cond ((/= codec 0)
              (return-from hle (fs-open-own fs-fd-flash codec codec-image-size (wrap 32 flags) fd)))
-            ((/= font 0)
+            ((and (/= font 0) (not (flash-dump-has path len)))
              (let ((size (flash-font-size (- font 1))))
                (return-from hle (if (< size 0)
                                     (flash-font-missing path len)
@@ -336,12 +353,18 @@
                      (aref *fs-fd-pos* slot) 0)
                (mem-write 32 fd (+ fs-fd-base slot))
                (return-from hle cell_ok))))
+      ;; the flash's dump is read-only: nothing is opened there for writing, made or emptied
+      (when (and (fs-on-flash path len)
+                 (or (/= (logand flags cell_fs_o_accmode) cell_fs_o_rdonly)
+                     (logtest flags (logior cell_fs_o_creat cell_fs_o_trunc))))
+        (return-from hle cell_erofs))
       (let ((h (host-fs-open path len (wrap 32 flags)))
             (kind (if (and (= size 8) (/= arg 0))
                       (case (mem-read 64 arg) (2 1) (#x18000000010 2) (otherwise 0))
                       0)))
         (when (< h 0) (return-from hle (fs-host-error h)))
-        (setf (aref *fs-fd-host* slot) h (aref *fs-fd-flags* slot) (wrap 32 flags) (aref *fs-fd-disc* slot) 0)
+        (setf (aref *fs-fd-host* slot) h (aref *fs-fd-flags* slot) (wrap 32 flags)
+              (aref *fs-fd-disc* slot) (if (fs-on-flash path len) fs-fd-host-ro 0))
         (unless (= kind 0)
           (let ((plain (edat-open slot h (if (= kind 2) 1 0))))
             (cond ((= plain edat-not-npd) nil)
@@ -388,7 +411,7 @@
 (deflv2 803 "sys_fs_write" ((fd u32) (buf u32) (nbytes u64) (nwrite u32))
   (let ((h (fs-host fd)))
     (cond ((< h 0) cell_ebadf)
-          ((fs-disc-fd-p fd) cell_ebadf)              ; opened read-only
+          ((fs-read-only-fd-p fd) cell_ebadf)         ; opened read-only
           ((and (= buf 0) (/= nbytes 0)) cell_efault)
           (t (let ((n (host-fs-write h buf (min nbytes #xFFFFFFFF))))
                (cond ((< n 0) (fs-host-error n))
@@ -426,7 +449,7 @@
       (fs-write-stat sb (logior cell_fs_s_ifreg #o444) codec-image-size)
       (return-from hle cell_ok))
     (let ((font (flash-font path len)))
-      (unless (= font 0)
+      (unless (or (= font 0) (flash-dump-has path len))
         (let ((size (flash-font-size (- font 1))))
           (when (< size 0) (return-from hle (flash-font-missing path len)))
           (fs-write-stat sb (logior cell_fs_s_ifreg #o444) size)
@@ -439,10 +462,10 @@
                  (fs-write-stat sb (logior cell_fs_s_ifdir #o555) 0)
                  (fs-write-stat sb (logior cell_fs_s_ifreg #o444) *disc-size*))
              (return-from hle cell_ok))))
-    (let ((r (host-fs-stat path len)))
-      (cond ((= r host-fs-eisdir) (fs-write-stat sb (logior cell_fs_s_ifdir #o777) 0) cell_ok)
+    (let ((r (host-fs-stat path len)) (ro (fs-on-flash path len)))
+      (cond ((= r host-fs-eisdir) (fs-write-stat sb (logior cell_fs_s_ifdir (if ro #o555 #o777)) 0) cell_ok)
             ((< r 0) (fs-host-error r))
-            (t (fs-write-stat sb (logior cell_fs_s_ifreg #o666) r) cell_ok)))))
+            (t (fs-write-stat sb (logior cell_fs_s_ifreg (if ro #o444 #o666)) r) cell_ok)))))
 
 (deflv2 809 "sys_fs_fstat" ((fd u32) (sb u32))
   (let ((h (fs-host fd)))
@@ -453,12 +476,14 @@
            cell_ok)
           (t (let ((r (host-fs-size h)))
                (cond ((< r 0) (fs-host-error r))
-                     (t (fs-write-stat sb (logior cell_fs_s_ifreg #o666) r) cell_ok)))))))
+                     (t (fs-write-stat sb (logior cell_fs_s_ifreg (if (fs-read-only-fd-p fd) #o444 #o666)) r)
+                        cell_ok)))))))
 
 (deflv2 811 "sys_fs_mkdir" ((path u32) (mode s32))
   (when (= path 0) (return-from hle cell_efault))
   (fs-with-path (path len err) path 0
     (when (/= err cell_ok) (return-from hle (fs-refusal err path len)))
+    (when (fs-on-flash path len) (return-from hle cell_erofs))
     (let ((r (host-fs-mkdir path len)))
       (if (< r 0) (fs-host-error r) cell_ok))))
 

@@ -1,5 +1,12 @@
-;;;; flash.lisp - the firmware's fonts (/dev_flash/data/font): open stand-ins, read as files.
+;;;; flash.lisp - the firmware's flash (/dev_flash): a dump's files, and open stand-ins for its fonts.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; No firmware is needed. With a firmware dump (a directory the host has for
+;;;; /dev_flash: the unix resolute's --flash DIR, by default FS-ROOT/dev_flash
+;;;; when there is one), /dev_flash is a mount as the others, read-only: cellFs
+;;;; opens its files through the host and refuses every change with CELL_EROFS
+;;;; (fs.lisp, fsdir.lisp). Without one it is no mount, and only the HLE's own
+;;;; files of it open: the codecs' images (codec.lisp) and the fonts below.
 ;;;;
 ;;;; A program may read the firmware's fonts itself, as files, with a font
 ;;;; library of its own. No firmware is used: each font file the firmware has
@@ -8,7 +15,8 @@
 ;;;; Noto Sans JP, SC and KR). The build fetches the four files
 ;;;; (cmake/ps3.cmake) and FLASH-FONT-PATH, which it writes, says where each
 ;;;; is; a stand-in the build could not fetch is not there, and its fonts are
-;;;; refused by name.
+;;;; refused by name. A font file a dump has is the console's own, and opens
+;;;; in place of its stand-in.
 ;;;;
 ;;;; cellFs serves them (fs.lisp): a descriptor of kind FS-FD-FONT holds the
 ;;;; stand-in's number, its size and the position, and each read opens the
@@ -49,6 +57,17 @@
   (if (flash-font-dir-p ea len)
       (flash-font-named (+ ea (flash-font-dir-len)) (- len (flash-font-dir-len)))
       0))
+
+(defun flash-mounted (ea)
+  "T when the host has a directory for /dev_flash, a firmware dump: EA is a guest path that
+   FS-ON-FLASH holds, whose first 10 bytes are \"/dev_flash\""
+  (declare (type (unsigned-byte 32) ea))
+  (= (host-fs-stat ea 10) host-fs-eisdir))
+
+(defun flash-dump-has (ea len)
+  "T when a firmware dump has the file the LEN-byte guest path at EA (on the flash) names"
+  (declare (type (unsigned-byte 32) ea len))
+  (and (flash-mounted ea) (>= (host-fs-stat ea len) 0)))
 
 (defun flash-font-size (which)
   "the size of font stand-in WHICH in bytes, negative when it is not there"

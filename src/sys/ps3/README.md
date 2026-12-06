@@ -35,6 +35,7 @@ Modes: `hle` (the first is the default; `-DXSPE_MODE`).
 | `--dkey KEY` | looked for ("Keys") | the disc key of an encrypted image: 32 hex digits, or a `.dkey` file |
 | `--keys DIR` | `keys/` beside the image | where `<image name>.dkey` is looked for |
 | `--app-home DIR` | `FS-ROOT/app_home` | the guest's `/app_home` |
+| `--flash DIR` | `FS-ROOT/dev_flash`, when it is a directory | the guest's `/dev_flash`, read-only: a firmware dump's (docs/run.md, "The firmware's flash") |
 | `--tty FILE` | stdout | append the guest's TTY to FILE |
 | `--profile` | off | at the end: HLE function and syscall call counts, and where threads spend their slices |
 | `--flip-log` | off | a line per flip: `flip N wall_us W virtual_us V draws D clears C transfers T blits B ppu_us P spu_us S plat_us R`, the host's and the virtual microseconds, the RSX's counts since the previous flip, and the host's microseconds since then in PPU slices, SPU runs and the platform's turns (the RSX and the presenter) |
@@ -53,6 +54,7 @@ Its own settings (environment variables; the Option cell has the option that set
 | `KIT_DISC_KEY` | `--dkey` | the disc key (hex, or a `.dkey` file; "Keys") |
 | `KIT_KEYS_DIR` | `--keys` | where `<image name>.dkey` is looked for ("Keys") |
 | `KIT_APP_HOME` | `--app-home` | `/app_home` (default `FS-ROOT/app_home`) |
+| `KIT_FLASH` | `--flash` | `/dev_flash`, read-only (default `FS-ROOT/dev_flash`, when it is a directory) |
 | `KIT_TTY_OUT` | `--tty` | a file the TTY is appended to (default: stdout) |
 | `KIT_BDVD` |  | `/dev_bdvd` as a host directory, when booting an executable rather than an image |
 | `KIT_RAP_DIR` |  | where an NPDRM content's `<content id>.rap` is looked for (`src/sys/ps3/loader/README.md`) |
