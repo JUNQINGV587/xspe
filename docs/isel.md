@@ -88,9 +88,9 @@ one front-end per pair:
   tile set, the costs, what counts as a
   leaf come from the host's table (`define-isel-host`, bound by
   `with-isel-host`: tiles, search tiles, leaf kinds, cost, leaf cost, unify
-  hook, bind target, operand view, memory map, emitter; `:x86` in
-  x86.lisp, `insn-host` for a DEFINSN host, `:spv-int` and
-  `spv-float-host` in spv.lisp), and a guest's accesses to memory are the
+  hook, bind target, operand view, memory map, write kind, emitter;
+  `:x86` in x86.lisp, `insn-host` for a DEFINSN host, `:spv-int`,
+  `spv-float-host` and `:spv-scalar` in spv.lisp), and a guest's accesses to memory are the
   host's by its map (`host-memory-model`);
 * `symexec.lisp`: what an instruction writes, by symbolic execution;
 * `guest.lisp`: the guest side every pair shares, from the instruction and
@@ -107,7 +107,14 @@ one front-end per pair:
   the operation's semantics (`spv-tile`); the integer set
   (`spv-int-tiles`) and the float set under a module's float environment
   (`spv-float-tiles`), the GPU cost model's price (`spv-tile-cost`) and
-  how a tile sees an operand (`spv-operand-value`), for every guest;
+  how a tile sees an operand (`spv-operand-value`), for every guest; the
+  same operations on one lane (`spv-scalar-int-tiles`,
+  `spv-scalar-float-tiles`), the storage-buffer window's word load and
+  store from the memory semantics (`spv-window-tiles`, the guest's flat
+  memory as one uint run-time array), and the SPIR-V view of a DEFINSN
+  guest for the generic front (`:spv-scalar`: a register or a state slot
+  a uint, a store an effect; SM53 is its first guest, test
+  `isel_sm53spv`);
 * `spuspv.lisp` (SPU -> SPIR-V): `spu-matches` finds a single SPIR-V
   operation with the same meaning as an SPU instruction; `spu-tilings`
   covers an SPU lane map with several of the integer tiles, cheapest
