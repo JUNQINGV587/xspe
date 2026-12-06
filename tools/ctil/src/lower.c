@@ -505,6 +505,59 @@ typedef struct sdef {
 } sdef;
 
 static spec *specs;
+
+/* each function's specs, beside the list above: GET-SPEC's lookup and LW-CALL's count of a function's
+ * constant specialisations read that function's specs alone, not the whole list at every call site
+ * (which made lowering O(call sites x specs): two thirds of the time on 15 680x0 models) */
+typedef struct {
+	L sym;
+	spec **v; /* its specs, in the order they were made */
+	int n, cap;
+	int nconst; /* those with a constant integer parameter (lw_call's limit of 8) */
+} sym_specs;
+static sym_specs *sym_spec_tab;
+static size_t sym_spec_cap, sym_spec_used;
+
+static size_t sym_spec_slot(sym_specs *tab, size_t cap, L sym)
+{
+	size_t i = (size_t)(((uintptr_t)sym >> 4) * 2654435761u) & (cap - 1);
+	while (tab[i].sym && tab[i].sym != sym)
+		i = (i + 1) & (cap - 1);
+	return i;
+}
+
+/* SYM's specs; NULL when it has none and MAKE is 0 */
+static sym_specs *specs_of(L sym, int make)
+{
+	size_t i;
+	if (!sym_spec_cap) {
+		if (!make)
+			return NULL;
+		sym_spec_cap = 1024;
+		sym_spec_tab = calloc(sym_spec_cap, sizeof *sym_spec_tab);
+		if (!sym_spec_tab)
+			ctil_error(ABSENT, "lowering: no memory for the table of %zu functions' specs", sym_spec_cap);
+	}
+	i = sym_spec_slot(sym_spec_tab, sym_spec_cap, sym);
+	if (sym_spec_tab[i].sym || !make)
+		return sym_spec_tab[i].sym ? &sym_spec_tab[i] : NULL;
+	if (2 * (sym_spec_used + 1) > sym_spec_cap) {
+		size_t cap = 2 * sym_spec_cap, k;
+		sym_specs *tab = calloc(cap, sizeof *tab);
+		if (!tab)
+			ctil_error(ABSENT, "lowering: no memory for the table of %zu functions' specs", cap);
+		for (k = 0; k < sym_spec_cap; k++)
+			if (sym_spec_tab[k].sym)
+				tab[sym_spec_slot(tab, cap, sym_spec_tab[k].sym)] = sym_spec_tab[k];
+		free(sym_spec_tab);
+		sym_spec_tab = tab;
+		sym_spec_cap = cap;
+		i = sym_spec_slot(sym_spec_tab, sym_spec_cap, sym);
+	}
+	sym_spec_tab[i].sym = sym;
+	sym_spec_used++;
+	return &sym_spec_tab[i];
+}
 static gvar *gvars;
 static sdef *sdefs;
 static sbuf structs_out;
@@ -2919,16 +2972,9 @@ static cv lw_call(fctx *c, L fsym, L argforms, L form)
 		/* constant arguments specialise the callee (partial evaluation),
 		 * up to CONST_SPECS specialisations per function; a parameter the
 		 * callee assigns is not: the constant holds only until the assignment */
-		int nconst = 0;
-		spec *q;
+		sym_specs *mine = specs_of(fsym, 0);
+		int nconst = mine ? mine->nconst : 0;
 		L a2 = argforms;
-		for (q = specs; q; q = q->next)
-			if (q->sym == fsym)
-				for (i = 0; i < q->nargs; i++)
-					if (q->plt[i]->k == LT_INT && q->plt[i]->isconst) {
-						nconst++;
-						break;
-					}
 		for (i = 0, p = params; i < n; i++, p = CDR(p), a2 = CDR(a2)) {
 			L dt = decl_type_of(types, CAR(p));
 			iv k;
@@ -4700,10 +4746,12 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 static spec *get_spec(L sym, L fn, lt **plt, int n, L form)
 {
 	spec *s;
-	int i;
+	sym_specs *mine = specs_of(sym, 0);
+	int i, k;
 	(void)form;
-	for (s = specs; s; s = s->next) {
-		if (s->sym != sym || s->nargs != n)
+	for (k = 0; mine && k < mine->n; k++) {
+		s = mine->v[k];
+		if (s->nargs != n)
 			continue;
 		for (i = 0; i < n; i++)
 			if (!lt_same(s->plt[i], plt[i]))
@@ -4711,6 +4759,20 @@ static spec *get_spec(L sym, L fn, lt **plt, int n, L form)
 		if (i == n)
 			return s;
 	}
+	mine = specs_of(sym, 1);
+	if (mine->n == mine->cap) {
+		int cap = mine->cap ? 2 * mine->cap : 4;
+		spec **v = realloc(mine->v, sizeof *v * (size_t)cap);
+		if (!v)
+			ctil_error(form, "lowering: no memory for %d specs of %s", cap, SYM_NAME(sym));
+		mine->v = v;
+		mine->cap = cap;
+	}
+	for (i = 0; i < n; i++)
+		if (plt[i]->k == LT_INT && plt[i]->isconst) {
+			mine->nconst++;
+			break;
+		}
 	s = ctil_alloc(sizeof *s);
 	memset(s, 0, sizeof *s);
 	s->sym = sym;
@@ -4721,6 +4783,7 @@ static spec *get_spec(L sym, L fn, lt **plt, int n, L form)
 	s->cname = fmt("%s_%d", mangle("f_", sym), ++spec_counter);
 	s->next = specs;
 	specs = s;
+	mine->v[mine->n++] = s;
 	return s;
 }
 
