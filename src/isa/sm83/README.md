@@ -42,11 +42,17 @@ functions are declared `notinline`; a machine defines them again:
 
 `sm83-step` runs one instruction, or serves one request, or spends one M-cycle halted or locked:
 
-* **Requests.** With IME set and a request pending, the step serves the lowest: two internal M-cycles, PC
-  pushed, one more, PC at `#x40 + 8n`, `sm83-irq-ack n`, IME cleared; 20 cycles.
+* **Requests.** With IME set and a request pending, the step serves one: IME cleared, two internal M-cycles,
+  PC's high byte pushed, then the lowest request of IE and IF chosen (PC at `#x40 + 8n`, `sm83-irq-ack n`),
+  PC's low byte pushed, one more internal M-cycle; 20 cycles. The choice comes between the pushes
+  [MOONEYE] (`acceptance/interrupts/ie_push`): a high byte pushed to IE (`#xFFFF`) that leaves no request
+  cancels the dispatch (PC `#x0000`, IF as it was), one that clears the lowest lets the next be served, and
+  a low byte pushed to IE is too late to change it.
 * **HALT** halts (`sm83-halt` 1) until a request is pending, served or not by IME. With IME clear and a
   request already pending it does not halt, and the next byte is read twice (the HALT bug).
-* **EI** sets IME after the instruction that follows it; **DI** clears it at once; **RETI** sets it at once.
+* **EI** sets IME after the instruction that follows it, and an EI while that countdown runs does not
+  restart it (a run of EIs sets IME after the second [MOONEYE] `acceptance/ei_sequence`); **DI** clears it
+  at once; **RETI** sets it at once.
 * **STOP** reads its second byte and calls `sm83-stop`. The Game Boy Color's double speed is the
   machine's alone: its devices take 2 of their T-cycles in an M-cycle instead of 4, and its `sm83-stop`
   makes the switch when KEY1 asks for it.

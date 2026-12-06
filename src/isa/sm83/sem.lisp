@@ -141,7 +141,9 @@
         (:push `(progn (sm83-bus-idle) (push16 (pair ,(reg-sym (opn o1))))))
         (:pop `(set-pair ,(reg-sym (opn o1)) (pop16)))
         (:di '(setf (sm83-ime cpu) 0 (sm83-eidelay cpu) 0))
-        (:ei '(setf (sm83-eidelay cpu) 1))
+        ;; EI starts IME's countdown only when none runs: an EI right after an EI does not put it back,
+        ;; so IME is set after the second (mooneye-test-suite acceptance/ei_sequence)
+        (:ei '(when (= (sm83-eidelay cpu) 0) (setf (sm83-eidelay cpu) 1)))
         ;; [PANDOCS] "halt": with IME clear and a request pending (SM83-IRQ-PENDING) the CPU does not
         ;; halt, and the byte after HALT is read twice
         (:halt '(if (and (= (sm83-ime cpu) 0) (/= (sm83-irq-pending) 0))

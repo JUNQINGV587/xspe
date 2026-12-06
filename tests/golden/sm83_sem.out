@@ -5,6 +5,20 @@ its IF bit cleared, the joypad's kept          0010
 IME cleared                                    0000
 20 cycles                                      0014
 pc pushed (#xC002)                             C002
+EI EI: served after the second, at #x58        0058
+EI EI: the third EI's address pushed           01A2
+high byte to IE, no request left: pc #x0000    0000
+cancelled: IF as it was                        0004
+cancelled: IME cleared                         0000
+cancelled: IE the high byte                    0002
+cancelled: the low byte pushed below           0000
+cancelled: sp two bytes down                   FFFE
+cancelled: 20 cycles all the same              0014
+low byte to IE: served all the same, #x58      0058
+low byte to IE: the serial IF bit cleared      0000
+low byte to IE: IE the low byte                0035
+high byte to IE clears VBlank: STAT's #x48     0048
+VBlank still requested                         0001
 HALT: halted, pc past it                       C001
 halted                                         0001
 a request wakes it, IME clear: INC A runs      0001
