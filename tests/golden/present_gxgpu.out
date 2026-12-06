@@ -1,0 +1,15 @@
+gxvk: the EFB's depth is not read back yet: a depth copy or read sees the reference's
+raster check copy 1: EFB equal
+rectangle inside (100,40) (FF3CB478) FF3CB478
+raster check copy 2: EFB equal
+TEV C0 + C1 (FF517293) FF517293
+raster check copy 3: EFB equal
+TEV lerp by one half (FF3296E1) FF3296E1
+raster check copy 4: EFB equal
+sixteen stages of K0-K3 (FF586878) FF586878
+raster check copy 5: EFB equal
+I8 texel (3,5) (FF535353) FF535353
+raster check copy 6: EFB equal
+CMPR texel (2,0) (FF9F0000) FF9F0000
+gxvk: draws 6, skipped 0 (modules 0, data 0, vertices 0, pass 0, pipeline 0, EFB images 0, descriptors 0), fragment modules 6, textures decoded 2, EFB read back 6, loaded 6
+raster check: 6 compares, 0 pixels differed

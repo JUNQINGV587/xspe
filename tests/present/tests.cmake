@@ -151,6 +151,17 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
             -DEXPECTED=${present_t}/gsraster.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/gsraster -DVALIDATE=ON
             -P ${present_t}/gpu.cmake)
     set_tests_properties(present_gsraster PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
+    # GX's draws through the pair GX -> Vulkan, each compared with the reference rasterizer's (--raster-check 1:
+    # "raster check copy C: EFB equal") and the pixel the CPU then reads (gxgpu.lisp); in a build with GX
+    if(XSPE_ISEL_GXVK)
+        add_test(NAME present_gxgpu
+            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_VK_PINNED_CC_ARG}
+                -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
+                "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_GX};${XSPE_SPIRV};${XSPE_VK_PINNED};${XSPE_PRESENT};${XSPE_ISEL_CORE};${XSPE_ISEL_GXVK};${present_t}/gxgpu.lisp"
+                -DEXPECTED=${PROJECT_SOURCE_DIR}/tests/golden/present_gxgpu.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/gxgpu
+                -DVALIDATE=ON -P ${present_t}/gpu.cmake)
+        set_tests_properties(present_gxgpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
+    endif()
     # a PICA200 triangle through the pair PICA -> Vulkan, written back to guest memory in 8x8 tiles
     # (picagpu.lisp); in a build with the PICA (src/isel/picavk.lisp)
     if(XSPE_ISEL_PICAVK)

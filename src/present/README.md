@@ -164,6 +164,15 @@ buffer's first colour, the fog colour and table, the alpha reference) is
 read from the draw's data block (set 1, binding 2). The file's header has
 the binding contract. The pair `src/isel/picavk.lisp` uses it.
 
+GX's stages (the GameCube's TEV: `tev-stage`, `tev-swap`, `tev-alpha`) have
+a mode of their own, in integers (`envgx.lisp`): `present-gx-fragment-shader`
+writes each stage as `src/isa/gx/raster.lisp` computes it, bit for bit (8-bit
+operands, 11-bit registers, the scale's shifts and rounding, the compares,
+the swap tables, the constants, the two-compare alpha test), so a draw on the
+GPU gives the reference's pixels; `present-gx-key` hashes the mode with the
+fields; `present-gx-vertex-shader` passes the CPU's clip position, two
+colours and eight texture coordinates. The pair `src/isel/gxvk.lisp` uses it.
+
 ### Skipped
 
 Counted in `pr-skipped`: a draw without a fragment program or whose
@@ -276,6 +285,7 @@ just built; `present-raster-dispatch` runs it.
 | `present_gpu` | the same lowered with the unix and vulkan resolutes, run offscreen on the real device: the counts and six pixels of the shown frame against `gpu.out`; the frame is left in `build/tests/present/present.ppm`. Skipped without a device |
 | `present_cleartrace` | `clearmask.lisp` (a clear, then a clear of green and alpha on the left half) against the reference device and model: the first clear is `vkCmdClearAttachments`, the second a draw of 6 vertices whose attachment 0 writes only green and alpha |
 | `present_cleargpu` | the same on the real device: the left half keeps the first clear's red and blue (`20338011` against `204080FF`). Skipped without a device |
+| `present_gxgpu` | `gxgpu.lisp`: GX's draws through the pair (src/isel/gxvk.lisp) with `--raster-check 1`: a rectangle, the TEV's add, lerp and sixteen stages, an I8 and a CMPR texture, each compared with the reference rasterizer's EFB (`raster check copy C: EFB equal`) and read by the CPU, against `present_gxgpu.out`. In a build with GX and Vulkan; skipped without a device |
 | `present_picagpu` | `picagpu.lisp`: a PICA200 triangle (src/isel/picavk.lisp) over a grey RGBA8 colour buffer in guest memory, written back in 8x8 tiles; five pixels read from memory against `present_picagpu.out`. In a build with the PICA and Vulkan; skipped without a device |
 | `present_sdl3` | the device layer with the window and the sdl3 resolute compile |
 | `present_raster` | 3000 random PS1 GP0 commands (every polygon, line and rectangle flag, the drawing environment, fills, copies, transfers) through the PS1 GPU, each primitive also drawn by `raster.lisp` on the real device; at 7 checkpoints all of VRAM read back and compared with the reference rasterizer's, then a quarter of it read right after (`raster.out`). Skipped without a device |
