@@ -266,6 +266,14 @@ A `dotimes` that stores nothing then computes FN once for each page:
   result, its page's bits and the argument's offset. Out of a scope, FN is
   called each time.
 
+The table's size is fixed at 1024 entries until a case needs another size
+(the maintainer chose this). Measured on the Switch's lle boot to frame
+1900 (fbsd-srv, two runs each, the same picture): 132.8 and 133.1 s of user
+time with the scope, 130.3 and 132.1 s without; no gain is measured on this
+run, where the translation is a small part. The mechanism stays: the
+description says what the hardware does (a translation for each fetch),
+and ctil derives the cheap form.
+
 ECL calls FN each time: the values are the same (`tests/lower/paged.lisp`;
 `lower_paged_c` checks the C). The scope and the tables are each thread's
 own (`__thread`): another thread, which may store, is not in the scope.

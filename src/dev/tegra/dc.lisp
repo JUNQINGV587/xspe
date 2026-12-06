@@ -36,7 +36,7 @@
 ;;;; to program: here at once, because an activation completes at once
 ;;;; and no HSPI transfer is described; 5 FRAME_DONE at the next frame's
 ;;;; end; 7 FRAME_START at the next frame's start, which is the same time
-;;;; here (the machine's frame has no blanking: a model's choice,
+;;;; here (the machine's frame has no blanking; the maintainer chose this,
 ;;;; *(unverified)*); both wait while the display is stopped. 6 VPULSE3
 ;;;; (the next V pulse 3 edge: the frame's line timing is not described)
 ;;;; and 8-31 (COND_8 ... COND_31, no meaning given) are refused. The

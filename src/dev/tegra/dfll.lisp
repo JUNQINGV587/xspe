@@ -28,7 +28,7 @@
 ;;;; ([T210TRM] 6.1.12). The maintainer chose (B): the TRM decides these.
 ;;;; The lock time is in no source: the TRM gives the registers only (its
 ;;;; chapter 6 says that it is not a programming guide) and not the
-;;;; integrator's time. The model's choice, *(unverified)*: the loop locks
+;;;; integrator's time. The maintainer chose, *(unverified)*: the loop locks
 ;;;; in one sample: the first sample that starts after the loop is closed
 ;;;; or FREQ_REQ changes gives the new rate, an earlier one the rate
 ;;;; before. The rate before the closed loop, in the open loop or with

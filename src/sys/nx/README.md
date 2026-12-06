@@ -113,7 +113,9 @@ so a loop of fetches that stores nothing translates each page once
 (fbsd-srv, two runs each, the same picture hash E2E2D1F2): 132.8 and
 133.1 s of user time with it, 130.3 and 132.1 s without; the wall
 times (137.0, 158.8 s with; 160.4, 139.9 s without) vary more than
-that. The translation is a small part of this run. Boot's splash shows at frame 1900. Boot then waits for
+that. No gain is measured on this run: the translation is a small
+part of it, and the earlier 136.9 s against 128.7 s (one run each) were
+noise. Boot's splash shows at frame 1900. Boot then waits for
 5 frames on host1x's sync point 9, which the DC increments at each
 frame (src/dev/tegra/host1x.lisp: only the sync points of host1x), and
 tells pm that boot is done. pm launches boot2's system modules. pcv
