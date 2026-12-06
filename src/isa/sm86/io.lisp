@@ -1,0 +1,150 @@
+;;;; io.lisp - SM86 attributes, system values and constants into uniform registers, for one lane.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The spaces are the lane's (state.lisp), as SM53's (src/isa/sm53/io.lisp):
+;;;; AIN and AOUT, the input and output attributes, a word for each 4-byte
+;;;; attribute address 0x000-0x3FC; SV, the system registers by S2R's
+;;;; number. Which words a program reads and writes is its header's (SPH v4,
+;;;; src/isa/maxwell/sph.lisp). A pixel program's AIN word is what the
+;;;; interpolator gives at the lane's sample for the mode the SPH sets: on
+;;;; SM70 and later IPA has no multiply mode ([NAK] sm70_encode.rs OpIpa:
+;;;; PassMulW "is invalid on SM70+"), so IPA is a read of the space.
+;;;;
+;;;; Fields ([NAK] sm70_encode.rs OpALd, OpASt, OpIpa, OpS2R, OpCS2R, OpLdc;
+;;;; tools/sailscaf/sm86.names; sm86_enc_nak checks them):
+;;;;
+;;;;   ALD  SIZE+1 words from Ra + ADDR (a byte address) to Rd..; OUTPUT
+;;;;        reads AOUT; VTX the vertex (RZ: none); PATCH-PHYS a patch word
+;;;;        (76) or a physical address (77)
+;;;;   AST  SIZE+1 words of R(DATA).. to AOUT at Ra + ADDR; VTX, PATCH-PHYS
+;;;;        as ALD
+;;;;   IPA  the word at ATTR * 4; LOC 0 default, 1 centroid, 2 at the offset
+;;;;        ROFF; FREQ 0 pass, 1 constant, 2 state
+;;;;   IPA.U (IPA-U) the word at UR(UA) + ATTR * 4, UIDX (bit 91) set
+;;;;   S2R, S2UR  the system register SR, into R or UR
+;;;;   ULDC  the constant c[BANK][OFFSET] of TYPE (0 u8, 1 s8, 2 u16, 3 s16,
+;;;;        4 a word, 5 a pair) into UR(URD); ULDC.IDX at UR(UA) + OFFSET,
+;;;;        the offset signed
+;;;;
+;;;; The system registers are SM53's numbers ([SCARLETNX] sm86_translate.c
+;;;; program_sr reads them through the system_value of the Maxwell
+;;;; translation): the lane (0x00) and its masks (0x38-0x3c) from the lane,
+;;;; the others from SV.
+;;;;
+;;;; Not described (refused, :not-described): a vertex or patch word (VTX
+;;;; other than RZ, PATCH-PHYS; the stages between are later), an address
+;;;; past 0x3FC, IPA at an offset or of the state frequency, IPA with a
+;;;; predicate written (PRED-D other than PT: [NAK] writes PT, "TODO: What
+;;;; is this for?"), IPA's Ra other
+;;;; than 0 (the Sail's refusal: [NAK] writes no field there), IPA.U
+;;;; without bit 91, ULDC bindless (bit 91) and of a type past 5, OUT
+;;;; (geometry is later), ISBERD and ISBEWR (the stage buffers of the mesh
+;;;; stages, the Switch 2 plan's H6). The low two bits of an address are
+;;;; dropped.
+;;;;
+;;;; HYPOTHESIS: ALD and AST read Ra + ADDR, as Maxwell's ALD reads Ra +
+;;;; its offset ([MESAGM107] emitALD): [NAK] writes Ra as the "offset"
+;;;; register, and the Sail refuses an Ra other than RZ. The two agree where
+;;;; Ra is RZ.
+
+(in-package :isa.sm86)
+
+;;; the words of the spaces, by a byte address (its low two bits dropped)
+(defmacro ain-word (a) `(aref (sm86-ain cpu) (ash ,a -2)))
+(defmacro aout-word (a) `(aref (sm86-aout cpu) (ash ,a -2)))
+
+;; BODY unless the words from byte address A to A + 4 N are past the space
+(defmacro with-attr ((a n) &body body)
+  `(if (> (+ ,a (* 4 ,n)) (* 4 +attr-words+))
+       (raise :not-described)
+       (progn ,@body)))
+
+;;; ---- ALD, AST ---------------------------------------------------------------------
+(defsm86 ald (:doc "ALD: attribute words to registers")
+  (let ((a (logandc2 (wrap 32 (+ (reg gpr ra) addr)) 3)) (n (+ size 1)))
+    (if (or (/= patch-phys 0) (/= vtx 255))
+        (raise :not-described)
+        (with-attr (a n)
+          (dotimes (k n)
+            (set-reg gpr (wrap 8 (+ rd k))
+                     (if (= output 1) (aout-word (+ a (* 4 k))) (ain-word (+ a (* 4 k))))))))))
+
+(defsm86 ast (:doc "AST: registers to output attribute words")
+  (let ((a (logandc2 (wrap 32 (+ (reg gpr ra) addr)) 3)) (n (+ size 1)))
+    (if (or (/= patch-phys 0) (/= vtx 255))
+        (raise :not-described)
+        (with-attr (a n)
+          (dotimes (k n)
+            (setf (aout-word (+ a (* 4 k))) (reg gpr (if (= data 255) 255 (wrap 8 (+ data k))))))))))
+
+;;; ---- IPA, IPA.U -------------------------------------------------------------------
+(defsm86 ipa (:doc "IPA: an interpolated input attribute word")
+  (if (or (/= roff 255) (/= ra 0) (> freq 1) (> loc 1) (/= pred-d 7))
+      (raise :not-described)
+      (set-reg gpr rd (ain-word (* 4 attr)))))
+
+(defsm86 ipa-u (:doc "IPA.U: an input attribute word at a uniform register's address")
+  (let ((a (logandc2 (wrap 32 (+ (reg ugpr ua) (* 4 attr))) 3)))
+    (if (or (/= uidx 1) (/= roff 255) (> freq 1) (> loc 1) (/= pred-d 7))
+        (raise :not-described)
+        (with-attr (a 1)
+          (set-reg gpr rd (ain-word a))))))
+
+;;; ---- OUT, ISBERD, ISBEWR: refused ---------------------------------------------------
+(defsm86 out-rr (:doc "OUT: a geometry program's emit or cut") (raise :not-described))
+(defsm86 out-ir (:doc "OUT: a geometry program's emit or cut") (raise :not-described))
+(defsm86 out-cr (:doc "OUT: a geometry program's emit or cut") (raise :not-described))
+(defsm86 out-ur (:doc "OUT: a geometry program's emit or cut") (raise :not-described))
+(defsm86 isberd (:doc "ISBERD: a stage buffer's word (the mesh stages)") (raise :not-described))
+(defsm86 isbewr (:doc "ISBEWR: a word to a stage buffer (the mesh stages)") (raise :not-described))
+
+;;; ---- S2R, S2UR --------------------------------------------------------------------
+;; system register n of the lane: the lane's number and its masks from the
+;; lane, the others from SV
+(defmacro sysreg (n)
+  `(let ((lane (sm86-lane cpu)) (n ,n))
+     (case n
+       (#x00 lane)
+       (#x38 (ash 1 lane))
+       (#x39 (- (ash 1 lane) 1))
+       (#x3a (wrap 32 (- (ash 2 lane) 1)))
+       (#x3b (wrap 32 (lognot (- (ash 2 lane) 1))))
+       (#x3c (wrap 32 (lognot (- (ash 1 lane) 1))))
+       (t (aref (sm86-sv cpu) n)))))
+
+(defsm86 s2r (:doc "S2R: a system register") (set-reg gpr rd (sysreg sr)))
+(defsm86 s2ur (:doc "S2UR: a system register into a uniform register") (set-reg ugpr urd (sysreg sr)))
+
+;;; ---- ULDC, ULDC.IDX ---------------------------------------------------------------
+;; the constant of type KIND at byte address A of bank B: a byte or a
+;; halfword of its word, zero (0, 2) or sign (1, 3) extended, or the word
+(defmacro cbuf-typed (b a kind)
+  `(let* ((w (cbuf ,b ,a)) (k ,kind))
+     (case k
+       (0 (bit-field w (* 8 (logand ,a 3)) 8))
+       (1 (wrap 32 (sext 8 (bit-field w (* 8 (logand ,a 3)) 8))))
+       (2 (bit-field w (* 8 (logand ,a 2)) 16))
+       (3 (wrap 32 (sext 16 (bit-field w (* 8 (logand ,a 2)) 16))))
+       (t w))))
+
+;; the constant at A into UR(URD), and for a pair (type 5) the next word
+;; into the next register (none past URZ)
+(defmacro uldc-body (a)
+  `(let ((a ,a))
+     (if (> type 5)
+         (raise :not-described)
+         (progn
+           (set-reg ugpr urd (cbuf-typed bank a type))
+           (when (and (= type 5) (/= urd 63))
+             (set-reg ugpr (wrap 6 (+ urd 1)) (cbuf bank (+ a 4))))))))
+
+(defsm86 uldc (:doc "ULDC: a constant into a uniform register")
+  (if (= bindless 1) (raise :not-described) (uldc-body offset)))
+
+(defsm86 uldc-idx (:doc "ULDC.IDX: a constant at a uniform register's offset into a uniform register")
+  (uldc-body (wrap 32 (+ (reg ugpr ua) (sext 16 offset)))))
+
+;;; the instructions whose guard is a uniform predicate: the uniform
+;;; datapath's ALU forms (DEFSM86-ALU) and ULDC ([SCARLETNX] sm86.h
+;;; sm86_uniform_guard)
+(sm86-uniform-guard uldc uldc-idx)

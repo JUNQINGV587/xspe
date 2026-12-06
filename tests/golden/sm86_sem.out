@@ -1,0 +1,144 @@
+iadd3 -1 + 5                         00000004
+iadd3 p: carry                       00000001
+iadd3 q: none                        00000000
+iadd3 3 * 0xFFFFFFFF                 FFFFFFFD
+iadd3 q: >= 2^33                     00000001
+iadd3 5 + 5 - 5                      00000005
+iadd3 p of a - c: ~c + 1 carries     00000001
+iadd3.x 5 + P0                       00000006
+iadd3.x 5 + ~5                       FFFFFFFF
+iadd3 -ri: c the immediate           00000015
+iadd3 -ur: b UR1                     0000000F
+uiadd3 UR1 + UR2                     0000001E
+uiadd3 carry into UP1                00000001
+uiadd3: P1 is not written            00000001
+imad 5 * 5 + 5                       0000001E
+imad -5 * 5 + 5                      FFFFFFEC
+imad.x RZ, RZ, ~5, PT                FFFFFFFB
+imad -ri: c the immediate            00000020
+imad.wide.u32 lo                     00000001
+imad.wide.u32 hi                     FFFFFFFE
+imad.wide -1 * -1 lo                 00000001
+imad.wide -1 * -1 hi                 00000000
+imad.wide + 0x1FFFFFFFF lo           00000000
+imad.wide hi                         00000000
+imad.wide p                          00000001
+imad.wide c immediate: refused       00000002
+imad.hi.u32 -1 * -1                  FFFFFFFE
+imad.hi.u32 + 0xFFFFFFFF             FFFFFFFF
+imad.hi.s32 1 + -1: 2^64             00000000
+imad.hi p: the carry                 00000001
+imnmx min.s32 -1 5                   FFFFFFFF
+imnmx min.u32 -1 5                   00000005
+imnmx max.s32 -1 5                   00000005
+sel PT: a                            FFFFFFFF
+sel !PT: b                           00000005
+flo 5                                00000002
+flo.sh 5                             0000001D
+flo 0                                FFFFFFFF
+flo.sh 0                             FFFFFFFF
+flo.s32 -1                           FFFFFFFF
+flo.s32 0xFFFFFFF0                   00000003
+flo ~0                               0000001F
+popc 5                               00000002
+popc ~5                              0000001E
+brev 5                               A0000000
+iabs -1                              00000001
+iabs -2^31                           80000000
+sgxt.s32 8 bits of 0xF0              FFFFFFF0
+sgxt.u32 8 bits of 0xF0              000000F0
+sgxt.s32 4 bits                      00000000
+sgxt 0 bits                          00000000
+sgxt 40 bits: 32                     000000F0
+mov imm                              DEADBEEF
+umov imm into UR5                    00001234
+mov UR5                              00001234
+umov into URZ: dropped               00000000
+lea (5 << 4) + 5                     00000055
+lea.hi (5:-1) << 4                   0000005F
+lea -(5 << 1) + 5                    FFFFFFFB
+lea -1 + 5                           00000004
+lea p                                00000001
+lop3 0x96 = a ^ b ^ c                96969696
+lop3 p: not zero                     00000001
+lop3 0xE8 = majority                 E8E8E8E8
+lop3 0                               00000000
+lop3 p: zero                         00000000
+lop3 pand: refused                   00000002
+ulop3 0xC0 = a & b                   C0C0C0C0
+shf.r.u32 (5:-1) >> 4                5FFFFFFF
+shf.r.u32.hi                         00000000
+shf.r.s32.hi (-1:5) >> 4             FFFFFFFF
+shf.l.u32.hi (5:-1) << 4             0000005F
+shf.l.u32.hi by 40: 32               FFFFFFFF
+shf.l.w.u32.hi by 40: 8              000005FF
+shf.r.s64 (-1:5) >> 40               FFFFFFFF
+shf.l.u64.hi by 64                   00000000
+shf.r.s64 by 64                      FFFFFFFF
+prmt 0x3210: a                       44332211
+prmt 0x7654: c                       88776655
+prmt 0x321F: sign of 0x88            443322FF
+prmt mode 1: refused                 00000002
+p2r PR                               000000A5
+p2r.b1 under 0x0F into -1            FFFFF5FF
+p2r with a register mask: refused    00000002
+r2p.b1 0x5A                          000000DA
+isetp.lt.s32 -1 < 5                  00000001
+isetp: the negation                  00000000
+isetp.lt.u32 0xFFFFFFFF < 5          00000000
+isetp.lt.ex equal: the predicate at 68 00000001
+isetp.xor PT: !(-1 < 5)              00000000
+isetp.xor PT: the negation's         00000001
+uisetp -ri: refused                  00000002
+flo -ir: refused                     00000002
+plop3 0x80: P0 & P1 & P2             00000000
+plop3 0xFE: P0 | P1 | P2             00000001
+uplop3 0xC0: UP0 & UP1               00000001
+uplop3 0x01: none of them            00000000
+psetp: refused                       00000002
+cs2r.64 SRZ lo                       00000000
+cs2r.64 SRZ hi                       00000000
+cs2r of a clock: refused             00000002
+r2ur R2 into UR7                     00000005
+s2r laneid (lane 3)                  00000003
+s2r eqmask                           00000008
+s2r ltmask                           00000007
+s2r lemask                           0000000F
+s2r gtmask                           FFFFFFF0
+s2r gemask                           FFFFFFF8
+s2r tid.x from SV                    00000011
+s2ur ctaid.x into UR8                00000003
+uldc c[2][4]                         8899AABB
+uldc.u8 c[2][5]                      000000AA
+uldc.s8 c[2][5]                      FFFFFFAA
+uldc.u16 c[2][6]                     00008899
+uldc.s16 c[2][6]                     FFFF8899
+uldc.64 lo                           8899AABB
+uldc.64 hi                           11223344
+uldc type 6: refused                 00000002
+uldc bindless: refused               00000002
+uldc c[2][UR11 - 4]                  8899AABB
+ald a[0x80] x4: R12                  00000001
+ald a[0x80] x4: R15                  00000004
+ald.o a[0x84]                        0000000C
+ald of a vertex: refused             00000002
+ald past 0x3FC: refused              00000002
+ast a[0x90]                          00000111
+ast a[0x94]                          00000222
+ipa a[0x80]                          00000001
+ipa of the state: refused            00000002
+ipa at an offset: refused            00000002
+ipa a[UR12]                          00000002
+out: refused                         00000002
+imad with p P0: refused              00000002
+imnmx with q P0: refused             00000002
+mov with lanes 3: refused            00000002
+ipa with a predicate: refused        00000002
+iadd3 c[ur][4], bindless: refused    00000002
+iadd3 c[2][8]                        11223344
+@P0 mov: runs                        00000001
+@UP0 umov: does not run              00000000
+@UP0 umov: runs                      00000002
+@!UP0 uldc: does not run             00000002
+0 wrong
+[exit 0]

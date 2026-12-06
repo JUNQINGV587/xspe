@@ -4,8 +4,10 @@
 ;;;; A warp step fetches the 128-bit little-endian word at the warp's pc and
 ;;;; runs it for each active lane in which its guard holds: the predicate at
 ;;;; 12-14, negated by bit 15 (ScarletNX sm86_decode.c). This loop is where
-;;;; the warp width (+WARP+, state.lisp) enters. A uniform instruction's
-;;;; guard is a uniform predicate (not written yet).
+;;;; the warp width (+WARP+, state.lisp) enters. The guard of the uniform
+;;;; datapath's ALU instructions and of ULDC is a uniform predicate
+;;;; ([SCARLETNX] sm86.h sm86_uniform_guard; *SM86-UNIFORM-GUARDED*,
+;;;; defsm.lisp): SM86-GUARD picks the file by the decoder's index.
 
 (in-package :isa.sm86)
 
@@ -16,12 +18,22 @@
 (define-executor sm86-execute sm86 :illegal sm86-illegal)
 (define-decoder sm86-decode sm86)
 
+(defmacro sm86-guard (insn)
+  "1 where the guard of INSN holds: its predicate, of UP for the uniform-guarded encodings"
+  (let ((uniform (loop for i in (isa-insn-list 'sm86) for k from 0
+                       when (member (insn-name i) *sm86-uniform-guarded*) collect k)))
+    `(let ((n (bit-field ,insn 12 3)))
+       (logxor (bit-at ,insn 15)
+               ,(if uniform
+                    `(case (sm86-decode ,insn) (,uniform (upred n)) (t (pred n)))
+                    '(pred n))))))
+
 (defun sm86-lane-step (cpu insn pc)
   (declare (type sm86 cpu) (type (unsigned-byte 128) insn) (type (unsigned-byte 64) pc))
   (with-isa (sm86)
     (setf (sm86-pc cpu) pc (sm86-exc cpu) 0)
     (step-begin)
-    (when (= (logxor (pred (bit-field insn 12 3)) (bit-at insn 15)) 1)
+    (when (= (sm86-guard insn) 1)
       (sm86-execute cpu insn))
     (when (= (sm86-exc cpu) 0) (step-end))))
 

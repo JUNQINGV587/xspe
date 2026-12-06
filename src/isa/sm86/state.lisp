@@ -17,12 +17,22 @@
 ;;;; lane and give the warp's array: a candidate, README.md), the constant
 ;;;; buffers and the block's shared memory.
 ;;;;
+;;;; The uniform files are :UNIFORM in DEFREGS (docs/norm.md, topic 1): one
+;;;; file for the warp, which isel's front names (the Switch 2 plan's Q8,
+;;;; the maintainer chose (a), and H2). A uniform instruction (UIADD3 ...)
+;;;; reads and writes only them, so its result is the same in each lane.
+;;;;
+;;;; The attribute and system value spaces are the lane's, as SM53's: AIN
+;;;; and AOUT, a word for each 4-byte attribute address 0x000-0x3FC, and SV,
+;;;; the system registers by S2R's number (io.lisp).
+;;;;
 ;;;; Where the warp width is used (for the transpiler): +WARP+ sizes the
 ;;;; warp's lane array; SM86-WARP-STEP (exec.lisp) runs a body once for each
 ;;;; active lane, so a body is one lane's semantics. The warp instructions
 ;;;; (SHFL, VOTE, MATCH, REDUX, BAR) are the only ones that read other lanes.
 ;;;;
-;;;; No body is written yet: gen/stubs.lisp has each form's Sail.
+;;;; The integer, predicate, uniform and I/O bodies are written (int.lisp,
+;;;; pred.lisp, io.lisp); gen/stubs.lisp has the Sail of the others.
 
 (in-package :isa.sm86)
 
@@ -33,6 +43,7 @@
 (defconstant +cb-words+ 16384)          ; 64 KiB a bank, 32 banks (the bank field is 5 bits)
 (defconstant +shared-words+ 25600)      ; 100 KiB
 (defconstant +local-words+ 4096)        ; 16 KiB a lane
+(defconstant +attr-words+ 256)          ; an attribute space: addresses 0x000-0x3FC
 
 ;;; one lane
 (defstruct (sm86 (:conc-name sm86-))
@@ -44,7 +55,14 @@
   (lane 0 :type (unsigned-byte 5))
   (pc 0 :type (unsigned-byte 64))
   (npc 0 :type (unsigned-byte 64))
-  (exc 0 :type (unsigned-byte 8)))
+  (exc 0 :type (unsigned-byte 8))
+  ;; the attribute and system value spaces (io.lisp)
+  (ain (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (256)))
+  (aout (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (256)))
+  (sv (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (256))))
 
 ;;; the warp
 (defstruct (sm86-warp (:conc-name sm86-warp-))
@@ -70,17 +88,20 @@
 
 (defconstant +exc-none+ 0)
 (defconstant +exc-illegal+ 1)
+(defconstant +exc-refused+ 2)         ; a form the description does not give yet (its body says which)
 
 ;;; the register files (docs/norm.md, topic 1): RZ and URZ are zero
 ;;; registers; the predicates and the uniform predicates are one register
-;;; each, as SM53's: bits 0-6, and bit 7 (PT, UPT) always 1
+;;; each, as SM53's: bits 0-6, and bit 7 (PT, UPT) always 1. The uniform
+;;; files are the warp's (:uniform)
 (defregs sm86
   (gpr :count 256 :width 32 :zero 255 :role :gpr :slot sm86-r)
   (pr :width 8 :slot sm86-pr :fields ((p 0 1 :count 8)))
-  (ugpr :count 64 :width 32 :zero 63 :slot sm86-ur)
-  (upr :width 8 :slot sm86-up :fields ((p 0 1 :count 8))))
+  (ugpr :count 64 :width 32 :zero 63 :slot sm86-ur :uniform t)
+  (upr :width 8 :slot sm86-up :fields ((p 0 1 :count 8)) :uniform t))
 
-(defexceptions sm86 :place (sm86-exc cpu) :kinds ((:illegal +exc-illegal+)))
+(defexceptions sm86 :place (sm86-exc cpu)
+  :kinds ((:illegal +exc-illegal+) (:not-described +exc-refused+)))
 
 ;; a branch's target counts from the next instruction (sm86_decode.c
 ;; sm86_branch_target: the offset in units of 4 bytes from it)

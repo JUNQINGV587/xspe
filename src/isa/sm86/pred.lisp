@@ -1,0 +1,56 @@
+;;;; pred.lisp - SM86 predicate instructions: ISETP, PLOP3 and their uniform forms, PSETP.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; From the Sail ([SCARLETNX] sm86.sail: IntCompare, Combine,
+;;;; execute_ISETP, Plop3), with the field places of [NAK] sm70_encode.rs
+;;;; (tools/sailscaf/sm86.names). A predicate written to PT (or UPT) is
+;;;; dropped (set-pred, state.lisp). A uniform form reads and writes UP0-UP6.
+;;;;
+;;;;   ISETP  a and b compared by CMP (NAK's IntCmpOp: 0 false, 1 <, 2 ==,
+;;;;          3 <=, 4 >, 5 !=, 6 >=, 7 true), signed with SIGNED; with .EX
+;;;;          (EX) equal words take the predicate at 68 (the low words'
+;;;;          result). The result and its negation, each combined by BOP
+;;;;          (0 and, 1 or, 2 xor; the Sail reads 3 as xor too) with the
+;;;;          predicate at 87, go to PRED-D and PRED-DN
+;;;;   PLOP3  two truth tables (core's lut3) of the predicates at 87, 77 and
+;;;;          68 (the last a uniform one with C-UNIFORM): the table at
+;;;;          64-66 and 72-76 into PRED-D, the one at 16-23 into PRED-DN
+;;;;
+;;;; Refused: PSETP (the Sail's note: how it combines its predicates is not
+;;;; known; it writes false, a translator's choice) and UISETP's -ri form
+;;;; (no immediate field: defsm.lisp's header).
+
+(in-package :isa.sm86)
+
+;;; the comparison CMP of a and b, 0 or 1, signed with SIGNED
+(defmacro int-cmp (cmp signed a b)
+  `(let ((x (if (= ,signed 1) (sext 32 ,a) ,a)) (y (if (= ,signed 1) (sext 32 ,b) ,b)))
+     (case ,cmp
+       (0 0) (1 (b2i (< x y))) (2 (b2i (= x y))) (3 (b2i (<= x y)))
+       (4 (b2i (> x y))) (5 (b2i (/= x y))) (6 (b2i (>= x y))) (t 1))))
+
+;;; x combined with acc by BOP: and, or, xor (2 and 3)
+(defmacro pred-combine (bop x acc)
+  `(case ,bop (0 (logand ,x ,acc)) (1 (logior ,x ,acc)) (t (logxor ,x ,acc))))
+
+(defsm86-alu isetp (:doc "ISETP: a compared with b, combined with the predicate at 87")
+  (let* ((a op-a) (b op-b)
+         (c (if (and (= ex 1) (= a b) (/= cmp 0) (/= cmp 7))
+                (pred-at uni pred-lo pred-lo-not)
+                (int-cmp cmp signed a b)))
+         (acc (pred-at uni pred-s pred-s-not)))
+    (set-pred-at uni pred-d (pred-combine bop c acc))
+    (set-pred-at uni pred-dn (pred-combine bop (- 1 c) acc))))
+
+;;; PLOP3 and UPLOP3 (U 1: each predicate a uniform one)
+(defmacro plop3-body (u)
+  `(let ((x (pred-at ,u pred-a pred-a-not))
+         (y (pred-at ,u pred-b pred-b-not))
+         (z (if (= ,(if (eql u 1) 1 'c-uniform) 1) (pred-at 1 pred-c pred-c-not) (pred-at 0 pred-c pred-c-not))))
+     (set-pred-at ,u pred-d (lut3 1 (logior (ash lut0-hi 3) lut0-lo) x y z))
+     (set-pred-at ,u pred-dn (lut3 1 lut1 x y z))))
+
+(defsm86 plop3 (:doc "PLOP3: two truth tables of three predicates") (plop3-body 0))
+(defsm86 uplop3 (:doc "UPLOP3: PLOP3 of the uniform predicates") (plop3-body 1))
+
+(defsm86 psetp (:doc "PSETP: refused, how it combines its predicates is in no source") (raise :not-described))
