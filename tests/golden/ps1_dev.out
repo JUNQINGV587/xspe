@@ -53,5 +53,13 @@ SPU RAM at 1000h: 0 3 87
 voice 0's ENVX after 40 samples, ENDX: 7FFF 1
 decoded samples 0 1 (7 << 12, -8 << 12): 7000 8000
 reverb: work area bytes written (non-zero), output non-zero: 1 1
+GPUSTAT.26 before drawing: 1
+a 640x480 fill: GPUSTAT.26, cycles to its end: 0 5387
+1 cycle before the end: 0
+at the end: 1
+a 16x16 rectangle: cycles: 88
+a flat quad above the area: cycles: 40
+a Gouraud textured quad above the area: cycles: 202
+GP1(01h): GPUSTAT.26 at once: 1
 10 frames polled: vblanks, rises the loop saw, interrupts the handler took: A 9 9
 [exit 0]

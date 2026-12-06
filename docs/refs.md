@@ -2240,6 +2240,19 @@ code is never translated or copied. Cite the file and the commit.
   HLE BIOS (src/sys/ps1/bios): `openbios/handlers/irq.c` (initTimer, which
   reads the flags' bit 0 the other way from [PSXSPX] "B(02h) init_timer";
   the description follows [PSXSPX]).
+- **[BEETLEPSX]** Mednafen's PlayStation core as libretro carries it,
+  *beetle-psx-libretro*, https://github.com/libretro/beetle-psx-libretro,
+  commit `03f47c07e409c0c3ab4b8127fc0f26ba4ac74df6` (2026-12-05),
+  GPL-2.0-or-later. Read for behaviour only: the GPU's drawing time,
+  `DrawTimeAvail` (`mednafen/psx/gpu.c`: two units a CPU cycle, GPUSTAT.26
+  low while it is spent, GP0(02h) 46 + (width / 8 + 9) a row, GP0(80h)
+  2 a pixel, GP1(00h) and GP1(01h) ending it; `gpu_polygon.c`: a
+  triangle's setup 64 + 18, 28 + 18 for a quad's second, 150 * 3 Gouraud
+  and textured, 96 * 3 Gouraud, 60 * 3 textured, a row 2 a pixel shaded or
+  textured, 1.5 blended or mask-tested, else 1; `gpu_sprite.c`: 16, a row
+  its width and half again blended; `gpu_line.c`: 16, 2 a step). Its texture
+  and CLUT cache charges are not modelled. src/isa/psxgpu (GPU-WORK) and
+  src/sys/ps1/dma.lisp take these numbers, which [PSXSPX] does not give.
 - **[OPTN64]** optn64, the author's N64 emulator (an i386 core in AT&T
   assembly with a DOS port), commit `75bdb30` (2026-11-29). Its 3dfx
   driver, `core/dos/voodoo.s`, `core/dos/voodoo.inc`, `core/dos/vd_kernel.s`

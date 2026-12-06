@@ -59,8 +59,9 @@
   0)
 
 (defun gpu-stat-read ()
-  "GPUSTAT with the beam's bits: 31 the odd line, 13 the interlace field"
-  (logior (logand (gpu-status *gpu*) #x7FFFDFFF) (ash *odd-line* 31) (ash *field* 13)))
+  "GPUSTAT with the beam's bits: 31 the odd line, 13 the interlace field; 26 low while the GPU draws (dma.lisp)"
+  (logior (logand (gpu-status *gpu*) (if (< *now* *gpu-busy-until*) #x7BFFDFFF #x7FFFDFFF))
+          (ash *odd-line* 31) (ash *field* 13)))
 
 (defun io-read32 (p)
   "the 32-bit port at physical P (1F801000h-1F802FFFh, aligned)"
@@ -99,9 +100,10 @@
           ((and (>= o #x80) (< o #x100)) (dma-write o v))
           ((and (>= o #x100) (< o #x130)) (rcnt-write o v))
           ((= o #x800) (cdrom-write8 p (logand v #xFF)))
-          ((= o #x810) (host-ps1-gpu-record 0 v) (gp0-write *gpu* v))
+          ((= o #x810) (host-ps1-gpu-record 0 v) (gp0-write *gpu* v) (gpu-drawing-time))
           ((= o #x814)
            (host-ps1-gpu-record 1 v)
+           (when (< (logand (ash v -24) #x3F) 2) (setq *gpu-busy-until* (min *gpu-busy-until* *now*)))
            (when (= (logand (ash v -24) #x3F) 8) (video-rebase))
            (gp1-write *gpu* v)
            (when (= (logand (ash v -24) #x3F) 8) (video-schedule)))
@@ -312,6 +314,7 @@
   "power on: the CPU at the reset vector, the devices in their reset state"
   (r3000a-reset *cpu*)
   (gpu-reset *gpu*)
+  (setq *gpu-busy-until* 0 *gpu-work-seen* (gpu-work *gpu*))
   (setq *now* 0 *insns* 0 *vblanks* 0 *frames* 0 *ps1-stop* 0
         *i-stat* 0 *i-mask* 0 *irq-due* 0 *line* 0 *in-hblank* 0 *video-gclk* 2560 *video-base-gclk* 0
         *video-base-cycle* 0 *dpcr* #x07654321 *dicr* 0)

@@ -66,7 +66,14 @@
   (dmode 0 :type u32)
   (y2-allow 0 :type u8)
   (irq 0 :type u8)
-  (draws 0 :type u64) (pixels 0 :type u64) (flips 0 :type u64))
+  (draws 0 :type u64) (pixels 0 :type u64) (flips 0 :type u64)
+  ;; the drawing time the commands took, in [BEETLEPSX]'s units (two a CPU cycle): the machine keeps GPUSTAT.26
+  ;; low until it has passed
+  (work 0 :type u64))
+
+(defmacro gpu-charge (gpu n)
+  "N units of drawing time ([BEETLEPSX] DrawTimeAvail's, two a CPU cycle)"
+  `(setf (gpu-work ,gpu) (wrap 64 (+ (gpu-work ,gpu) ,n))))
 
 (defmacro vram-ref (gpu x y)
   "the halfword at (X, Y), both wrapped to VRAM ([PSXSPX] \"Wrapping\")"
@@ -78,7 +85,8 @@
 (defun gpu-status (gpu)
   "GPUSTAT ([PSXSPX] \"1F801814h - GPUSTAT - GPU Status Register (R)\"): the
    stored bits; 26 ready for a command word and 28 for a DMA block (the
-   commands complete at once here), 27 VRAM-to-CPU data ready, 25 the DMA
+   commands complete at once here; the machine clears 26 while their drawing
+   time, GPU-WORK, runs), 27 VRAM-to-CPU data ready, 25 the DMA
    request of the direction in bits 29-30 (0 off, 1 FIFO, 2 = bit 28, 3 =
    bit 27); bit 24 IRQ1"
   (declare (type gpu gpu))

@@ -203,9 +203,13 @@
     ;; a quad is the triangles 1 2 3 and 2 3 4: a strip
     (gpu-primitive cpu (if (= n 4) (gfx-code topology triangle-strip) (gfx-code topology triangle-list)) n
                    tme tge iip abe (if (or (= iip 1) (and (= tme 1) (= tge 0))) 1 0))
-    (raster-triangle cpu 0 1 2)
-    (when (= n 4)
-      (raster-triangle cpu 1 2 3))))
+    ;; a triangle's setup: 82 units, 46 for a quad's second, and more for its shading and texture
+    (let ((extra (cond ((and (= iip 1) (= tme 1)) 450) ((= iip 1) 288) ((= tme 1) 180) (t 0))))
+      (gpu-charge cpu (+ 82 extra))
+      (raster-triangle cpu 0 1 2)
+      (when (= n 4)
+        (gpu-charge cpu (+ 46 extra))
+        (raster-triangle cpu 1 2 3)))))
 
 ;;; ---- lines ------------------------------------------------------------------------------
 
@@ -222,6 +226,7 @@
         (vertex-xy 0 (word 1))
         (vertex-xy 1 (word (+ 2 iip)))
         (gpu-primitive cpu (gfx-code topology line-list) 2 0 0 iip abe iip)
+        (gpu-charge cpu 16)
         (raster-line cpu))))
 
 (defun gpu-polyline-word (cpu w)
@@ -242,6 +247,7 @@
            (vertex-xy 1 w)
            ;; each segment its own line: a strip's shared vertex is drawn by both
            (gpu-primitive cpu (gfx-code topology line-list) 2 0 0 iip (bit-at cmd 25) iip)
+           (gpu-charge cpu 16)
            (raster-line cpu)
            (setf (gpu-line-xy cpu) w (gpu-line-have-color cpu) 0)
            (when (= iip 1)
@@ -269,6 +275,7 @@
       (gpu-set-clut cpu (ldb (byte 16 16) uvc)))
     ;; through GPUSTAT's page (texture 0 already); never dithered
     (gpu-primitive cpu (gfx-code topology rectangle-list) 2 tme tge 0 abe 0)
+    (gpu-charge cpu 16)
     (raster-rect cpu)))
 
 ;;; ---- VRAM transfers ---------------------------------------------------------------------

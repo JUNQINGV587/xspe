@@ -110,12 +110,32 @@
 
 (defmacro ram-word (a) `(ram-read32 (logand ,a #x1FFFFC)))
 
+;;; ---- the GPU's drawing time ------------------------------------------------------------------
+;;;
+;;; The GPU draws in the time [BEETLEPSX] charges (psxgpu GPU-WORK, two units a CPU cycle) while its commands complete
+;;; at once here: GPUSTAT.26 stays low from a command until that time has passed after the drawing before it, as a
+;;; console's goes low while it draws ([PSXSPX] "GPU Status Register", "Ready Bits": bit 26 "is busy with command
+;;; execution"). GP1(00h) and GP1(01h) end it, as [BEETLEPSX] does.
+
+(declaim (type u64 *gpu-busy-until* *gpu-work-seen*))
+(defparameter *gpu-busy-until* 0)       ; the cycle the drawing ends
+(defparameter *gpu-work-seen* 0)        ; GPU-WORK when it was last added
+
+(defun gpu-drawing-time ()
+  "the drawing time the GPU's last words took, added to its busy time"
+  (let ((w (gpu-work *gpu*)))
+    (declare (type u64 w))
+    (unless (= w *gpu-work-seen*)
+      (setq *gpu-busy-until* (+ (max *now* *gpu-busy-until*) (ash (+ (- w *gpu-work-seen*) 1) -1))
+            *gpu-work-seen* w)))
+  nil)
+
 (defun dma-device-write (ch w)
   "word W from RAM to channel CH's device"
   (declare (type u8 ch) (type u32 w))
   (case ch
     (0 (mdec-dma-write w))
-    (2 (host-ps1-gpu-record 0 w) (gp0-write *gpu* w))
+    (2 (host-ps1-gpu-record 0 w) (gp0-write *gpu* w) (gpu-drawing-time))
     (4 (spu-dma-write w))
     (t nil))
   nil)

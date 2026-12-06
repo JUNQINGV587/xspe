@@ -308,6 +308,35 @@
     (loop for a from #x40000 below #x80000 do (unless (= (aref *spu-ram* a) 0) (setq n (+ n 1))))
     (say-hex "reverb: work area bytes written (non-zero), output non-zero" (list (if (> n 100) 1 0)
                                                                                  (if (/= *rv-outl* 0) 1 0))))
+  ;; ---- the GPU's drawing time ([BEETLEPSX] DrawTimeAvail, two units a CPU cycle) holds GPUSTAT.26 low: a 640x480
+  ;; GP0(02h) fill 46 + 480 * (640/8 + 9) = 42766 units, 21383 cycles; a 16x16 rectangle 16 + 16 * 16 = 272, 136
+  ;; cycles; a quad outside the drawing area only its setup, 82 + 46 flat, 82 + 450 + 46 + 450 Gouraud and textured;
+  ;; GP1(01h) ends the time
+  (let ((gs (lambda () (bit-at (mips-bus-read32 #x1F801814) 26)))
+        (gp0 (lambda (&rest ws) (dolist (w ws) (mips-bus-write32 #x1F801810 w)))))
+    (funcall gp0 #xE3000000 #xE407FFFF)           ; the drawing area: all of VRAM
+    (say-hex "GPUSTAT.26 before drawing" (funcall gs))
+    (let ((t0 *now*))
+      (funcall gp0 #x02000000 0 #x01E00280)
+      (say-hex "a 640x480 fill: GPUSTAT.26, cycles to its end" (list (funcall gs) (- *gpu-busy-until* t0))))
+    (advance 21382)
+    (say-hex "1 cycle before the end" (funcall gs))
+    (advance 1)
+    (say-hex "at the end" (funcall gs))
+    (let ((t0 *now*))
+      (funcall gp0 #x78FFFFFF #x00100010)
+      (say-hex "a 16x16 rectangle: cycles" (- *gpu-busy-until* t0)))
+    (advance 200)
+    (let ((t0 *now*))
+      (funcall gp0 #x28FFFFFF #xFF9C0000 #xFF9C0010 #xFFA00000 #xFFA00010)    ; y -100 and -96: no row drawn
+      (say-hex "a flat quad above the area: cycles" (- *gpu-busy-until* t0)))
+    (advance 100)
+    (let ((t0 *now*))
+      (funcall gp0 #x3CFFFFFF #xFF9C0000 0 #x00FF0000 #xFF9C0010 #x00000000 #x00FFFFFF #xFFA00000 0
+               #x00FFFFFF #xFFA00010 0)
+      (say-hex "a Gouraud textured quad above the area: cycles" (- *gpu-busy-until* t0))
+      (mips-bus-write32 #x1F801814 #x01000000)
+      (say-hex "GP1(01h): GPUSTAT.26 at once" (funcall gs))))
   ;; ---- a loop polling I_STAT for the vblank with its interrupt enabled, the handler acknowledging it: with a
   ;; rise's latency (IRQ-RAISE) the read sees the bit and the interrupt follows it, so the loop sees every rise
   (ps1-reset)

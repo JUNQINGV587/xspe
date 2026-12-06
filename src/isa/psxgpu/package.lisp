@@ -6,7 +6,7 @@
   (:export
     ;; the machine (state.lisp)
     #:gpu #:make-gpu #:gpu-p #:gpu-vram #:gpu-gfx #:gpu-stat #:gpu-fifo #:gpu-count #:gpu-need
-    #:gpu-mode #:gpu-irq #:gpu-draws #:gpu-pixels #:gpu-flips
+    #:gpu-mode #:gpu-irq #:gpu-draws #:gpu-pixels #:gpu-flips #:gpu-work
     #:gpu-disp-x #:gpu-disp-y #:gpu-hr1 #:gpu-hr2 #:gpu-vr1 #:gpu-vr2 #:gpu-dmode
     #:gpu-drawn #:gpu-written #:gpu-reset #:gpu-status #:gpu-display-width #:gpu-display-height #:gpu-pal-p #:gpu-24bit-p
     #:gpu-display-enabled-p #:gpu-vram-hash
