@@ -425,6 +425,29 @@
     (buffer-color u1) (buffer-alpha u1))
   (env-buffer (:part :fragment-shader)
     (color u32))
+  ;; GX's texture environment (the GameCube's TEV, src/isa/gx/raster.lisp has the arithmetic), in
+  ;; integers: COUNT stages, each D + ((1 - C) A + C B) + BIAS times SCALE (BIAS 3: a compare, its kind
+  ;; (SCALE << 1) | SUB) on colour and on alpha, into register DEST (0 PREV, 1-3 C0-C2). A B C D are
+  ;; GX's operand codes (colour 0-15: CPREV APREV C0 A0 C1 A1 C2 A2 TEXC TEXA RASC RASA ONE HALF
+  ;; KONST ZERO; alpha 0-7: APREV A0 A1 A2 TEXA RASA KONST ZERO); KONST-COLOR and KONST-ALPHA select
+  ;; the constant; RAS the rasterized channel (0 colour 0, 1 colour 1, 7 zero) read through swap
+  ;; table RAS-SWAP; TEXTURE and COORDINATE the texel read through TEX-SWAP, white when
+  ;; TEXTURE-ENABLE is 0. The registers' first values, the constants and the alpha test's references
+  ;; are per draw: the draw's data block (src/present/envshade.lisp)
+  (tev-stage (:index 16 :count t :part :fragment-shader)
+    (color-a u8) (color-b u8) (color-c u8) (color-d u8) (color-bias u8) (color-sub u1) (color-scale u8)
+    (color-clamp u1) (color-dest u8)
+    (alpha-a u8) (alpha-b u8) (alpha-c u8) (alpha-d u8) (alpha-bias u8) (alpha-sub u1) (alpha-scale u8)
+    (alpha-clamp u1) (alpha-dest u8)
+    (konst-color u8) (konst-alpha u8) (ras u8) (ras-swap u8) (tex-swap u8) (texture u8) (coordinate u8)
+    (texture-enable u1))
+  ;; GX's swap tables: the channel (0 r, 1 g, 2 b, 3 a) each output channel takes
+  (tev-swap (:index 4 :part :fragment-shader)
+    (r u8) (g u8 1) (b u8 2) (a u8 3))
+  ;; GX's alpha test: two compares (0 never, 1 <, 2 =, 3 <=, 4 >, 5 /=, 6 >=, 7 always) of the alpha
+  ;; against the draw's references, joined by LOGIC (0 and, 1 or, 2 xor, 3 xnor); ENABLE 0: none
+  (tev-alpha (:part :fragment-shader)
+    (enable u1) (compare0 u8 7) (compare1 u8 7) (logic u8))
   ;; fog of source DEPTH-LUT: for the depth d (1 - d with FOG-DEPTH FLIP) times 128, entry i = its whole
   ;; part, k = VALUE (0..2047 as 0..1) plus DELTA (signed, the same scale) times its fraction, clamped to
   ;; [0, 1]: the factor of the incoming colour, Cout = k * Cin + (1 - k) * Cfog (FOG's f is 1 - k). The

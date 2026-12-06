@@ -176,8 +176,9 @@
          (dest (ash (bpf g #x4B 0 24) 5)) (stride (bpf g #x4D 0 10)))
     (declare (type u32 ctl x0 y0 w h dest stride))
     (setf (fl-copies g) (wrap 64 (+ (fl-copies g) 1)))
+    (gx-host-sync g)
     (if (logbitp 14 ctl) (copy-xfb g x0 y0 w h dest stride) (copy-texture g x0 y0 w h dest stride))
-    (when (logbitp 11 ctl) (efb-clear g x0 y0 w h)))
+    (when (logbitp 11 ctl) (efb-clear g x0 y0 w h) (gx-host-clear g x0 y0 w h)))
   nil)
 
 ;;; ---- the CPU's reads and writes ([LIBOGC] GX_PeekARGB, GX_PokeARGB, GX_PeekZ, GX_PokeZ) --------
@@ -186,6 +187,7 @@
   "pixel (X, Y) as the CPU reads it, #xAARRGGBB; ALPHA-READ the pixel engine's mode (0 reads 00,
    1 reads FF, 2 the pixel's)"
   (declare (type flipper g) (type u32 x y) (type (unsigned-byte 2) alpha-read))
+  (gx-host-sync g)
   (if (or (>= x +efb-width+) (>= y +efb-height+))
       0
       (let ((c (efb-rgba g x y)))

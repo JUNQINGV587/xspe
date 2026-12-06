@@ -77,6 +77,7 @@
 (defconstant +gap-count+ 12)
 
 (defstruct (flipper (:conc-name fl-))
+  (gfx (make-gfx) :type gfx)             ; the abstract state a GPU host draws from (derive.lisp)
   (cp (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (256)))
   (xf (make-array #x800 :element-type '(unsigned-byte 32) :initial-element 0)
@@ -133,6 +134,7 @@
   ;; counts
   (commands 0 :type u64) (draws 0 :type u64) (triangles 0 :type u64) (pixels 0 :type u64)
   (copies 0 :type u64)
+  (vertices 0 :type u64) (xform-usec 0 :type u64)  ; vertices transformed, and the host's time it took
   (gaps (make-array 16 :element-type '(unsigned-byte 64) :initial-element 0)
    :type (simple-array (unsigned-byte 64) (16)))
   (said 0 :type u32))
@@ -182,7 +184,8 @@
   (setf (fl-bp-mask g) #xFFFFFF (fl-state g) 0 (fl-op g) 0 (fl-need g) 0 (fl-have g) 0
         (fl-xf-addr g) 0 (fl-xf-left g) 0 (fl-vtx-left g) 0 (fl-vtx-size g) 0 (fl-vtx-n g) 0
         (fl-in-call g) 0 (fl-finish g) 0 (fl-token g) 0 (fl-token-int g) 0 (fl-commands g) 0
-        (fl-draws g) 0 (fl-triangles g) 0 (fl-pixels g) 0 (fl-copies g) 0 (fl-said g) 0)
+        (fl-draws g) 0 (fl-triangles g) 0 (fl-pixels g) 0 (fl-copies g) 0 (fl-said g) 0
+        (fl-vertices g) 0 (fl-xform-usec g) 0)
   nil)
 
 ;;; ---- memory ------------------------------------------------------------------------------------
@@ -226,3 +229,12 @@
 (defun xr-float (g addr)
   (declare (type flipper g) (type u32 addr))
   (bits-f32 (aref (fl-xr g) (- addr #x1000))))
+
+;;; ---- the EFB as a GPU host's targets ---------------------------------------------------------------
+;;; Its colour as RGBA8 (the pixel format applies when it is read back or copied) and its depth's
+;;; 24 bits, as formats a host plans targets for (src/core/texfmt.lisp)
+
+(deftexfmt gx-efb-rgba8 (:code #x18100 :usage (:color) :props (:endian :little))
+  (32 (r 8 unorm) (g 8 unorm) (b 8 unorm) (a 8 unorm)))
+(deftexfmt gx-efb-z24 (:code #x18200 :usage (:depth) :channels (d 0 0 1) :props (:endian :little))
+  (24 (d 24 unorm)))

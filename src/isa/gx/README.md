@@ -24,7 +24,8 @@ names what it takes and what it leaves out.
 | `package.lisp` | the package and its exports |
 | `state.lisp` | the machine (`flipper`): the CP, XF and BP registers, the stream's parse, four vertex slots, the EFB (colour and depth, 640 x 528), texture memory's TLUT half; the gaps; memory reads and writes |
 | `tex.lisp` | the eleven texture formats' tiles and texels, the TLUTs, sampling (nearest, linear), the wrap modes |
-| `raster.lisp` | the reference rasterizer: coverage in 12.4, the scissor, culling, the attributes, the TEV's stages, the alpha and depth tests, blending and logic operations, the EFB's formats |
+| `raster.lisp` | the reference rasterizer: coverage in 12.4, the scissor, culling, the attributes, the TEV's stages, the alpha and depth tests, blending and logic operations, the EFB's formats; the GPU host's hooks (`gx-host-triangle`, `-sync`, `-clear`, `-flush`, `-clock`) |
+| `derive.lisp` | the registers said in the abstract graphics state (`tev-stage`, `tev-swap`, `tev-alpha`, depth, blend, logic op, culling, the scissor) and a draw's data words (the TEV registers' first values, the constants, the alpha references), for a GPU host |
 | `vtx.lisp` | a vertex's size from the descriptor and format, its attributes (direct or indexed), the transform to the screen, the colour channels, the texture coordinate generators |
 | `copy.lisp` | the EFB's copies (the vertical filter, the box filter, the XFB's Y'CbCr, the texture copy formats), its clear, the CPU's reads and writes of it |
 | `cmd.lisp` | the opcodes, the CP, XF and BP writes, display lists, draws and their primitives (quads, triangles, strips, fans) |
@@ -61,14 +62,16 @@ coverage rule (a pixel's centre inside, top and left edges taken) and the
 colour interpolation's precision are the usual ones: no document gives GX's,
 so a game's exact edges may differ by a pixel.
 
-## Next
+## On a GPU host
 
-The presenter's Vulkan path, as Fuddles and Phee chose it: GX's TEV states
-through `src/present/envshade.lisp` extended to GX's combiner (a shader per
-state, its cache key small, compiled ahead from the states a run records),
-the EFB in Vulkan images with this rasterizer as the oracle (the pixels that
-differ counted per Amberlith case), the XFB from memory now and straight from
-the GPU once the EFB is there.
+The gc binary draws GX through the presenter (`src/isel/gxvk.lisp`, bound by
+`src/sys/gc/gpuvk.lisp`): the vertices transformed here, on the CPU, the
+triangles batched to Vulkan, the TEV in integers (`src/present/envgx.lisp`),
+the EFB a Vulkan image read back when a copy or the CPU reads it. This
+rasterizer is its oracle: `--raster-check N` runs it beside the GPU and
+compares the EFBs. Without a presenter (`--no-gpu`) this rasterizer draws.
+Next: the copies kept on the GPU (no read-back), the XFB shown from it, the
+depth read back, the TEV states compiled ahead from a run's record.
 
 ## Tests
 

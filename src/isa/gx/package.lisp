@@ -5,9 +5,11 @@
   (:use :cl :core)
   (:export
     ;; the machine (state.lisp)
-    #:flipper #:make-flipper #:flipper-p #:gx-reset
+    #:flipper #:make-flipper #:flipper-p #:gx-reset #:fl-gfx #:gx-derive #:gx-draw-word
     #:fl-cp #:fl-xf #:fl-xr #:fl-bp #:fl-color #:fl-depth
     #:fl-finish #:fl-token #:fl-token-int #:fl-commands #:fl-draws #:fl-triangles #:fl-pixels #:fl-copies
+    #:fl-vx #:fl-vy #:fl-vz #:fl-vw #:fl-vc0 #:fl-vc1 #:fl-vt #:fl-tmem #:gx-read8 #:tex-texel #:gx-triangle
+    #:gx-host-triangle #:gx-host-sync #:gx-host-clear #:gx-host-flush #:gx-host-clock #:fl-vertices #:fl-xform-usec
     #:+efb-width+ #:+efb-height+
     #:gx-gap-count #:+gap-opcode+ #:+gap-lighting+ #:+gap-primitive+ #:+gap-clip+ #:+gap-indirect+
     #:+gap-fog+ #:+gap-format+ #:+gap-copy+ #:+gap-memory+ #:+gap-call+
