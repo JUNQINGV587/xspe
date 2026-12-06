@@ -5,12 +5,14 @@
 ;;;; 228 lines, 160 of them shown (params.lisp). As [NBA] Sources/HW/PPU/
 ;;;; PPU.cc has it: at a line's horizontal blank DISPSTAT's bit 1 is set and
 ;;;; its interrupt raised (DISPSTAT bit 4), on every line; a shown line is
-;;;; made then (GPU-LINE). At the next line's start VCOUNT counts on and
+;;;; made then (GPU-LINE) and the DMA channels that wait for the horizontal
+;;;; blank run (on a shown line). At the next line's start VCOUNT counts on and
 ;;;; DISPSTAT's bit 2 says whether it matches DISPSTAT's bits 8-15, its
 ;;;; interrupt (bit 5) raised when the match begins, as it is again at each
 ;;;; write of DISPSTAT ([NBA] Registers.cc). At line 160 the vertical blank
-;;;; begins: DISPSTAT's bit 0, its interrupt (bit 3), the frame whole
-;;;; (GPU-VBLANK); bit 0 goes at line 227. Not described: the cycle each
+;;;; begins: its DMA, DISPSTAT's bit 0, its interrupt (bit 3), the frame whole
+;;;; (GPU-VBLANK); bit 0 goes at line 227. DMA3's video capture runs at the
+;;;; start of lines 2-161 and stops at 162. Not described: the cycle each
 ;;;; interrupt takes to follow its flag ([NBA]), the frame's lines made in
 ;;;; step with the dots.
 
@@ -55,9 +57,12 @@
   nil)
 
 (defun line-begins ()
-  "a line begins: VCOUNT's match, the vertical blank's start or end"
+  "a line begins: VCOUNT's match, the video capture's DMA, the vertical blank's start (its DMA) or end"
   (vcount-match)
+  (cond ((and (>= *vcount* 2) (< *vcount* (+ +screen-lines+ 2))) (dma-trigger +dma-special+))
+        ((= *vcount* (+ +screen-lines+ 2)) (dma-video-stop)))
   (cond ((= *vcount* +screen-lines+)
+         (dma-trigger +dma-vblank+)
          (setq *dispstat* (logior *dispstat* 1))
          (when (= (bit-at *dispstat* 3) 1) (gba-irq-raise +irq-vblank+))
          (gpu-vblank)
@@ -71,7 +76,9 @@
   (if (= *in-hblank* 0)
       (progn
         (setq *in-hblank* 1 *dispstat* (logior *dispstat* 2))
-        (when (< *vcount* +screen-lines+) (gpu-line *vcount*))
+        (when (< *vcount* +screen-lines+)
+          (gpu-line *vcount*)
+          (dma-trigger +dma-hblank+))
         (when (= (bit-at *dispstat* 4) 1) (gba-irq-raise +irq-hblank+))
         (gba-schedule +ev-lcd+ (+ *line-start* +line-cycles+)))
       (progn

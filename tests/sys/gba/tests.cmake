@@ -6,6 +6,12 @@
 #   (E3A02004h); the open bus of a read of 01000000h, the word at pc + 8 (DEADBEEFh); three vertical blanks taken
 #   by the HLE BIOS's interrupt entry and waited for by VBlankIntrWait from Thumb; a sum in Thumb (13BAh); a byte
 #   to the palette in both halves (7F7Fh), one to the OAM lost (1234h); the end (600D600Dh).
+# - gba_devices: devices.s, 10 frames: a timer read at once after its start (its reload, at a prescaler of 1024);
+#   DMA3 at once, words from the cartridge with its interrupt (DMA3CNT_H 4400h after it: bit 15 clear), halfwords
+#   from one in IWRAM (its source held), and from the cartridge with its source held (it counts up there:
+#   1234BEEFh); timer 0's interrupt waking the CPU from HALTCNT's halt, once (its handler stops it); the VCount
+#   interrupt at line 100 (VCOUNT 64h in the handler), waited for by IntrWait; a DMA1 at each horizontal blank
+#   between two vertical blanks: 160 units.
 # Without llvm-mc or llvm-objcopy they are not added.
 if(NOT XSPE_MACHINE STREQUAL "gba" OR NOT TARGET ${XSPE_PREFIX})
     return()
@@ -14,15 +20,19 @@ set(gba_t ${CMAKE_CURRENT_LIST_DIR})
 find_program(XSPE_LLVM_MC llvm-mc)
 find_program(XSPE_LLVM_OBJCOPY llvm-objcopy)
 if(NOT XSPE_LLVM_MC OR NOT XSPE_LLVM_OBJCOPY)
-    message(STATUS "gba_boot: not registered, it needs llvm-mc and llvm-objcopy")
+    message(STATUS "gba_boot, gba_devices: not registered, they need llvm-mc and llvm-objcopy")
     return()
 endif()
 set(gba_out ${CMAKE_CURRENT_BINARY_DIR}/gba)
 add_test(NAME gba_roms
     COMMAND ${CMAKE_COMMAND} -DMC=${XSPE_LLVM_MC} -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DSRC=${gba_t} -DOUT=${gba_out}
-        "-DROMS=boot" -P ${gba_t}/mkrom.cmake)
+        "-DROMS=boot;devices" -P ${gba_t}/mkrom.cmake)
 set_tests_properties(gba_roms PROPERTIES FIXTURES_SETUP gba_rom)
 add_test(NAME gba_boot COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 10
     --peek 0x03000000 ${gba_out}/boot.gba)
 set_tests_properties(gba_boot PROPERTIES FIXTURES_REQUIRED gba_rom
     PASS_REGULAR_EXPRESSION "cart: \"XSPEBOOTTEST\" code XSPE maker 01 version 0, 460 bytes.*SWIs 3, IRQs 3.*peek 03000000 E129F000\npeek 03000004 DEADBEEF\npeek 03000008 E25EF004\npeek 0300000C E3A02004\npeek 03000010 00000003\npeek 03000014 000013BA\npeek 03000018 00007F7F\npeek 0300001C 00001234\npeek 03000020 600D600D")
+add_test(NAME gba_devices COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 10
+    --peek 0x03000000 ${gba_out}/devices.gba)
+set_tests_properties(gba_devices PROPERTIES FIXTURES_REQUIRED gba_rom
+    PASS_REGULAR_EXPRESSION "peek 03000000 00001234\npeek 03000004 00004400\n.*peek 03000010 00000064\npeek 03000014 000000A0\npeek 03000018 00000001\npeek 0300001C 00000001\npeek 03000020 600D600D\n.*peek 03000040 11111111\npeek 03000044 22222222\npeek 03000048 33333333\npeek 0300004C 44444444\n.*peek 03000060 BEEFBEEF\npeek 03000064 BEEFBEEF\npeek 03000068 BEEFBEEF\npeek 0300006C BEEFBEEF\n.*peek 03000080 1234BEEF\n")

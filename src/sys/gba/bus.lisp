@@ -73,19 +73,29 @@
         (aref *ws-first* 3) (ws-first (bit-field v 0 2)) (aref *ws-second* 3) (ws-first (bit-field v 0 2)))
   nil)
 
-(defun bus-cycles (page width a)
-  "the cycles of an access of WIDTH bits at A, in the region PAGE (A's bits 27-24, 16 above them)"
-  (declare (type u32 page width a))
+(defun access-cycles (page width a seq)
+  "the cycles of an access of WIDTH bits at A, in the region PAGE (A's bits 27-24, 16 above them), sequential
+   when SEQ is 1 (the cartridge's: not at a 128 KiB boundary)"
+  (declare (type u32 page width a) (type u8 seq))
   (case page
     (2 (if (= width 32) 6 3))
     ((5 6) (if (= width 32) 2 1))
     ((8 9 10 11 12 13)
      (let* ((ws (ash (- page 8) -1))
-            (first (+ 1 (if (and (= a *bus-next*) (/= (logand a #x1FFFF) 0)) (aref *ws-second* ws) (aref *ws-first* ws)))))
+            (first (+ 1 (if (and (= seq 1) (/= (logand a #x1FFFF) 0)) (aref *ws-second* ws) (aref *ws-first* ws)))))
        (declare (type u32 ws first))
        (if (= width 32) (+ first 1 (aref *ws-second* ws)) first)))
     ((14 15) (+ 1 (aref *ws-first* 3)))
     (t 1)))
+
+(defmacro page-of (a) `(if (>= ,a #x10000000) 16 (ash ,a -24)))
+
+(defun charge (width al)
+  "the CPU's access of WIDTH bits at AL (aligned) counted: its cycles, sequential after the access before it"
+  (declare (type u8 width) (type u32 al))
+  (setq *cycles* (+ *cycles* (access-cycles (page-of al) width al (if (= al *bus-next*) 1 0)))
+        *bus-next* (wrap 32 (+ al (ash width -3))))
+  nil)
 
 ;;; ---- the memories --------------------------------------------------------------------------------
 
@@ -167,18 +177,17 @@
   (declare (type u8 width) (type u32 a))
   (bit-field (open-bus-word) (* 8 (logand a (if (= width 8) 3 2))) width))
 
-;;; ---- the CPU's accesses --------------------------------------------------------------------------
+;;; ---- the accesses ----------------------------------------------------------------------------------
 
 (defmacro aligned (width a) `(logand ,a (case ,width (8 #xFFFFFFFF) (16 #xFFFFFFFE) (t #xFFFFFFFC))))
 
-(defun bus-read (width a)
-  "WIDTH (8, 16, 32) bits at A as the CPU reads them, their cycles counted: A's low bits dropped for the
-   width, but on the save memory's 8-bit bus, which reads the byte A names"
+(defun bus-load (width a)
+  "WIDTH (8, 16, 32) bits at A, no cycles counted: A's low bits dropped for the width, but on the save memory's
+   8-bit bus, which reads the byte A names"
   (declare (type u8 width) (type u32 a))
-  (let ((page (if (>= a #x10000000) 16 (ash a -24))) (al (aligned width a)))
-    (declare (type u32 page al))
-    (setq *cycles* (+ *cycles* (bus-cycles page width al)) *bus-next* (wrap 32 (+ al (ash width -3))))
-    (case page
+  (let ((al (aligned width a)))
+    (declare (type u32 al))
+    (case (page-of a)
       (0 (if (< al +bios-size+) (bit-field *bios-op* (* 8 (logand a (if (= width 8) 3 2))) width) (open-bus width a)))
       (2 (mem-rd width (+ +ewram-base+ (logand al #x3FFFF))))
       (3 (mem-rd width (+ +iwram-base+ (logand al #x7FFF))))
@@ -191,13 +200,12 @@
       ((14 15) (let ((b (save-read a))) (case width (8 b) (16 (* b #x0101)) (t (* b #x01010101)))))
       (t (open-bus width a)))))
 
-(defun bus-write (width a v)
-  "WIDTH bits of V at A as the CPU writes them, their cycles counted; A as BUS-READ takes it"
+(defun bus-store (width a v)
+  "WIDTH bits of V at A, no cycles counted; A as BUS-LOAD takes it"
   (declare (type u8 width) (type u32 a v))
-  (let ((page (if (>= a #x10000000) 16 (ash a -24))) (al (aligned width a)))
-    (declare (type u32 page al))
-    (setq *cycles* (+ *cycles* (bus-cycles page width al)) *bus-next* (wrap 32 (+ al (ash width -3))))
-    (case page
+  (let ((al (aligned width a)))
+    (declare (type u32 al))
+    (case (page-of a)
       (2 (mem-wr width (+ +ewram-base+ (logand al #x3FFFF)) v))
       (3 (mem-wr width (+ +iwram-base+ (logand al #x7FFF)) v))
       (4 (io-write width al v))
@@ -215,6 +223,19 @@
       ;; a wider store to the save memory puts down the byte of the lane A names
       ((14 15) (save-write a (bit-field v (* 8 (logand a (case width (8 0) (16 1) (t 3)))) 8)))
       (t nil)))
+  nil)
+
+(defun bus-read (width a)
+  "WIDTH bits at A as the CPU reads them, their cycles counted"
+  (declare (type u8 width) (type u32 a))
+  (charge width (aligned width a))
+  (bus-load width a))
+
+(defun bus-write (width a v)
+  "WIDTH bits of V at A as the CPU writes them, their cycles counted"
+  (declare (type u8 width) (type u32 a v))
+  (charge width (aligned width a))
+  (bus-store width a v)
   nil)
 
 (defun arm-bus-read8 (a) (declare (type u32 a)) (bus-read 8 a))

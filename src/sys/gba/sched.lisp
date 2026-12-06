@@ -95,9 +95,10 @@
       (progn (setf (aref *told* key) 1) t)
       nil))
 
-;;; ---- forward: the registers at 04000000h (io.lisp defines them again) -----------------------------
+;;; ---- forward: the registers at 04000000h (io.lisp defines them again), the events (cpu.lisp) -------
 
-(declaim (notinline io-read io-write))
+(declaim (notinline io-read io-write run-events))
+(defun run-events () "every event due by *CYCLES*" nil)
 (defun io-read (width a) (declare (type u8 width) (type u32 a) (ignore width a)) 0)
 (defun io-write (width a v) (declare (type u8 width) (type u32 a v) (ignore width a v)) nil)
 

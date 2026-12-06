@@ -26,7 +26,9 @@ behaviour written from those facts and [NBA]. Build with `-DXSPE_MACHINE=gba`; r
 | `sys/gba` (the machine) | `params.lisp`, `sched.lisp` | the board's constants, its clock (the CPU's cycles), its events, IE/IF/IME, the BIOS's last fetched opcode, the hooks of the HLE |
 | | `bus.lisp` | the memory map (`src/isa/a32/bus.lisp`, the a32-bus switch) with each access's cycles: WAITCNT's wait states, sequential accesses, the open bus, the BIOS read from outside it, VRAM's mirror and the bitmap modes' hole, byte writes to the palette, VRAM and the OAM |
 | | `cart.lisp` | the cartridge: the ROM image, its header's checks (the entry branch, the fixed byte, the complement check), a 1 MiB image's mirror |
-| | `lcd.lisp` | the display's timing: lines, the blanks, DISPSTAT, VCOUNT and their interrupts |
+| | `timers.lisp` | the four timers: their prescalers, count-up, interrupts, a write landing a cycle after the store, a started timer's first count ([SCARLETNX-AGB] and [NBA]'s timing) |
+| | `dma.lisp` | the four DMA channels: their starts (at once, the blanks, the sound FIFOs, the video capture), steps, repeat, interrupts, the bus time the CPU waits out, the latch of a read of nothing |
+| | `lcd.lisp` | the display's timing: lines, the blanks, DISPSTAT, VCOUNT and their interrupts, the DMA starts |
 | | `io.lisp` | the registers: what each read gives (the registers that read back, those that read 0 or the open bus), the keypad and its interrupt, WAITCNT, POSTFLG, HALTCNT, the internal memory control; the devices' registers kept as written |
 | | `cpu.lisp`, `boot.lisp`, `main.lisp` | the run loop (a frame until line 160), the boot's state (the stacks, the registers, the display at line 126), the program (options, the state hash) |
 | `sys/gba/bios` (HLE) | `bios.lisp` | the BIOS: the IRQ vector's entry and return (the handler at 03007FFCh), the SWI vector, Halt, Stop, IntrWait and VBlankIntrWait as the BIOS waits |
@@ -36,8 +38,9 @@ without the hle mode they say what is missing, once.
 
 ## Not described yet
 
-- The display (the PPU), the sound, the DMA channels, the timers, the serial port: their
-  registers are kept as written.
+- The display (the PPU), the sound, the serial port: their registers are kept as written.
+- A DMA channel of higher priority taking the bus from one that runs, the two cycles before a
+  channel starts, the cartridge's DMA request.
 - The BIOS's other calls (each said once, returning with the registers as they were), and the
   BIOS's own time for a call.
 - The save memory (SRAM, flash, EEPROM), the cartridge's clock, MultiBoot images.

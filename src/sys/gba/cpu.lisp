@@ -73,10 +73,6 @@
 (declaim (type u64 *insn-limit*))
 (defparameter *insn-limit* 0)            ; 0: none
 
-;; the board's events (timers, the DMA, the sound define theirs again when they are described)
-(declaim (notinline timer-event))
-(defun timer-event (i at) (declare (type u8 i) (type u64 at) (ignore at)) (gba-schedule (+ +ev-timer0+ i) +ev-never+) nil)
-
 (defun run-events ()
   "every event due by *CYCLES*, in time's order"
   (loop while (<= *next-event* *cycles*)
@@ -128,6 +124,7 @@
 
 (defun gba-say-summary ()
   (bios-say-summary)
+  (say 1 "run: DMA units " (udec *dma-units*))
   (say 0 "run: instructions " (udec *insns*) ", frames " (udec *frames*) ", cycles " (udec *cycles*)
        ", SWIs " (udec *swi-count*) ", IRQs " (udec *irq-count*) ", pc " (hex (arm-pc *cpu*) 8))
   (say 1 "run: IME " (hex *ime* 1) ", IE " (hex *ie* 4) ", IF " (hex *if* 4) ", halted " (udec *halted*)

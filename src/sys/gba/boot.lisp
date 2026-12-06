@@ -36,6 +36,8 @@
         *next-event* +ev-never+ *bus-next* 0 *bios-op* +bios-op-boot+)
   (dotimes (i +ev-count+) (setf (aref *ev-at* i) +ev-never+))
   (io-reset)
+  (timers-reset)
+  (dma-reset)
   (lcd-reset +boot-line+ +boot-dot+)
   (let ((c *cpu*))
     (arm-reset c)

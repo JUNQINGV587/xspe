@@ -15,9 +15,12 @@
 ;;;; affine parameters, the windows' edges, MOSAIC, BLDY, the FIFOs, the DMA
 ;;;; addresses) and the unused ones.
 ;;;;
-;;;; The devices' registers are kept here as written until their device is
-;;;; described: the display's (but DISPSTAT and VCOUNT, lcd.lisp), the
-;;;; sound's, the DMA channels', the timers' and the serial port's.
+;;;; The DMA channels' registers are dma.lisp's, the timers' timers.lisp's,
+;;;; DISPSTAT and VCOUNT lcd.lisp's. The other devices' registers are kept
+;;;; here as written until their device is described: the display's, the
+;;;; sound's and the serial port's. Each access first runs the board's
+;;;; events due by now (RUN-EVENTS), so a timer's count, a DMA's end or an
+;;;; interrupt lands within the instruction where the console has it.
 ;;;;
 ;;;; KEYINPUT (130h): 0 A, 1 B, 2 Select, 3 Start, 4 Right, 5 Left, 6 Up, 7
 ;;;; Down, 8 R, 9 L, a bit 0 while its key is held. KEYCNT (132h): the keys of
@@ -78,20 +81,30 @@
 (defun io-value (byte)
   "the register at BYTE as the board holds it"
   (declare (type u32 byte))
-  (case byte
-    (#x004 *dispstat*)
-    (#x006 *vcount*)
-    (#x130 *keyinput*)
-    (#x200 *ie*)
-    (#x202 *if*)
-    (#x204 (logand (io-reg #x204) #x7FFF))
-    (#x208 *ime*)
-    (#x300 (logand (io-reg #x300) 1))
-    (t (io-reg byte))))
+  (cond ((= byte #x004) *dispstat*)
+        ((= byte #x006) *vcount*)
+        ((and (>= byte #x0B0) (< byte #x0E0)) (dma-read byte))
+        ((and (>= byte #x100) (< byte #x110)) (timer-read byte))
+        ((= byte #x130) *keyinput*)
+        ((= byte #x200) *ie*)
+        ((= byte #x202) *if*)
+        ((= byte #x204) (logand (io-reg #x204) #x7FFF))
+        ((= byte #x208) *ime*)
+        ((= byte #x300) (logand (io-reg #x300) 1))
+        (t (io-reg byte))))
+
+(defun io-written (byte)
+  "the register at BYTE as last written, which a byte's write merges into: a device's own copy where a read
+   gives another value"
+  (declare (type u32 byte))
+  (cond ((and (>= byte #x0B0) (< byte #x0E0)) (dma-written byte))
+        ((and (>= byte #x100) (< byte #x110)) (timer-written byte))
+        (t (io-value byte))))
 
 (defun io-read16 (a)
-  "the halfword register at A (even)"
+  "the halfword register at A (even), the board brought to now first"
   (declare (type u32 a))
+  (run-events)
   (let ((byte (logand a #xFFFFFF)))
     (declare (type u32 byte))
     (cond ((= (logand a #xFFFC) #x800) (if (= (bit-at a 1) 0) *memcnt-lo* *memcnt-hi*))
@@ -122,8 +135,9 @@
   nil)
 
 (defun io-write16 (a v mask)
-  "the halfword register at A (even) written: the bits MASK selects of V"
+  "the halfword register at A (even) written: the bits MASK selects of V; the board brought to now first"
   (declare (type u32 a) (type u16 v mask))
+  (run-events)
   (let ((byte (logand a #xFFFFFF)))
     (declare (type u32 byte))
     (cond ((= (logand a #xFFFC) #x800)
@@ -131,7 +145,11 @@
                (setq *memcnt-lo* (logior (logand v mask) (logand *memcnt-lo* (lognot mask))))
                (setq *memcnt-hi* (logior (logand v mask) (logand *memcnt-hi* (lognot mask))))))
           ((>= byte #x400) nil)
-          (t (let ((merged (logior (logand v mask) (logand (io-value byte) (lognot mask)))))
+          ((and (>= byte #x0B0) (< byte #x0E0))
+           (dma-write byte (logior (logand v mask) (logand (io-written byte) (lognot mask)))))
+          ((and (>= byte #x100) (< byte #x110))
+           (timer-write byte (logior (logand v mask) (logand (io-written byte) (lognot mask)))))
+          (t (let ((merged (logior (logand v mask) (logand (io-written byte) (lognot mask)))))
                (declare (type u16 merged))
                (case byte
                  (#x004 (dispstat-write v mask))
