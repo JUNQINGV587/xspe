@@ -64,9 +64,8 @@
       (progn (setq *present-input-cut* (+ *present-input-cut* 1)) +present-input-most+)
       size))
 
-(defun present-stage-inputs (p gfx)
-  "the vertex buffers of the bindings in use and the constant buffers of GFX staged: their BUFFER and OFFSET set ->
-   the number staged"
+(defun present-stage-vertices (p gfx)
+  "the vertex buffers of the bindings in use of GFX staged: their BUFFER and OFFSET set -> the number staged"
   (declare (type present p) (type gfx gfx))
   (let ((n 0))
     (declare (type u32 n))
@@ -81,6 +80,15 @@
               (setf (gfx-ref gfx vertex-buffer b buffer) (present-upload-buffer-of p at)
                     (gfx-ref gfx vertex-buffer b offset) (present-upload-local p at))
               (setq n (+ n 1)))))))
+    n))
+
+(defun present-stage-inputs (p gfx)
+  "the vertex buffers of the bindings in use and the constant buffers of GFX staged: their BUFFER and OFFSET set ->
+   the number staged"
+  (declare (type present p) (type gfx gfx))
+  (let ((n 0))
+    (declare (type u32 n))
+    (setq n (present-stage-vertices p gfx))
     (dotimes (i 90)
       (let ((size (gfx-ref gfx constant-buffer i size)) (address (gfx-ref gfx constant-buffer i address)))
         (declare (type u32 size) (type u64 address))

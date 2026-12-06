@@ -35,6 +35,10 @@
 ;;;;   (texcache-image i)       the host's handle of entry I (the caller's,
 ;;;;                            SETF it after the upload)
 ;;;;   (texcache-wrote address bytes)
+;;;;   (texcache-range-valid address bytes serial)   1 when no write over
+;;;;                            the bytes came after SERIAL (TEXCACHE-NOW
+;;;;                            when their copy was made): the buckets, for
+;;;;                            another cache of guest bytes (progs.lisp)
 ;;;;   (texcache-reset)         every entry gone (the caller freed the images)
 ;;;;   (texcache-say)           the counts, said once at the end
 
@@ -96,15 +100,26 @@
     (dotimes (k n) (setf (aref (tcx-bucket c) (logand (+ page k) (- (+texcache-buckets+) 1))) now)))
   nil)
 
-(defun texcache-valid (i)
-  "1 when no bucket of entry I's bytes was written after its upload"
-  (declare (type (unsigned-byte 32) i))
-  (let* ((c *texcache*) (address (aref (tcx-address c) i)) (serial (aref (tcx-serial c) i))
-         (page (ash address -12)) (n (texcache-pages address (aref (tcx-bytes c) i))) (ok 1))
-    (declare (type (unsigned-byte 64) address serial page n) (type (unsigned-byte 32) ok))
+(defun texcache-range-valid (address bytes serial)
+  "1 when no bucket of the BYTES bytes from ADDRESS was written after the write serial SERIAL (TEXCACHE-NOW
+   when a copy of them was made): the page buckets of any cache of guest bytes (the program cache's too,
+   progs.lisp)"
+  (declare (type (unsigned-byte 64) address bytes serial))
+  (let* ((c *texcache*) (page (ash address -12)) (n (texcache-pages address bytes)) (ok 1))
+    (declare (type (unsigned-byte 64) page n) (type (unsigned-byte 32) ok))
     (dotimes (k n)
       (when (> (aref (tcx-bucket c) (logand (+ page k) (- (+texcache-buckets+) 1))) serial) (setq ok 0)))
     ok))
+
+(defun texcache-now ()
+  "the write serial now: a copy made now is good while no write over its bytes has a later one"
+  (tcx-now *texcache*))
+
+(defun texcache-valid (i)
+  "1 when no bucket of entry I's bytes was written after its upload"
+  (declare (type (unsigned-byte 32) i))
+  (let ((c *texcache*))
+    (texcache-range-valid (aref (tcx-address c) i) (aref (tcx-bytes c) i) (aref (tcx-serial c) i))))
 
 (defun texcache-find (address format width height depth levels layout tile pitch bytes)
   "the entry of the texture of this key (made when there is none) -> its index; *TEXCACHE-FRESH* 1 when it must be

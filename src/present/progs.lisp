@@ -1,0 +1,119 @@
+;;;; progs.lisp - the program cache: translated modules by their guest program, made invalid by the writes over it.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; One cache for every GPU whose programs are translated at run time (the
+;;;; Switch's SM53 code, src/sys/nx/gpuvk.lisp): it names no GPU and no
+;;;; ISA; the machine translates and gives the host's module handle.
+;;;;
+;;;;   key       the program's guest address (the abstract state's PROGRAM
+;;;;             IDENTITY), its prefix's (PROGRAM PREFIX, 0 for none), the
+;;;;             shade-stage, and the hash of what else the translation
+;;;;             reads (the machine's key: the vertex formats, the targets'
+;;;;             formats)
+;;;;   content   the hash of the guest bytes the translation read (the
+;;;;             header and the code to its end), and their range
+;;;;   valid     an entry is good while no write over its range came after
+;;;;             it (the texture cache's page buckets, TEXCACHE-RANGE-VALID:
+;;;;             the step 9 answer Q7 (a)) AND its bytes hash as they did.
+;;;;             The hash is checked at each use because a CPU store is not
+;;;;             sent to the buckets yet (as for textures): with it the cache
+;;;;             would keep a program the CPU wrote over
+;;;;   bound     +PROGS-ENTRIES+ entries; when all are used the next in turn
+;;;;             is taken (round robin), its handle given back to free
+;;;;             (*PROGS-EVICTED*)
+;;;;
+;;;;   (progs-find address prefix stage key) -> the entry's index, or
+;;;;             +PROGS-ENTRIES+ for none
+;;;;   (progs-check i hash) -> 1 when entry I is good for bytes of HASH now
+;;;;   (progs-store address prefix stage key hash start bytes handle mask extra)
+;;;;             -> its index (a failed translation is stored too, handle
+;;;;             0: its draws are skipped with no new translation)
+;;;;   (progs-handle i), (progs-mask i), (progs-extra i), (progs-bytes i),
+;;;;   (progs-start i)
+;;;;   (progs-reset), (progs-say)
+
+(in-package :present)
+
+(defmacro +progs-entries+ () 512)
+
+(defstruct (progs (:conc-name pgc-))
+  (address (make-array 512 :element-type 'u64 :initial-element 0) :type (simple-array u64 (512)))
+  (prefix (make-array 512 :element-type 'u64 :initial-element 0) :type (simple-array u64 (512)))
+  (key (make-array 512 :element-type 'u64 :initial-element 0) :type (simple-array u64 (512)))   ; key | stage
+  (hash (make-array 512 :element-type 'u64 :initial-element 0) :type (simple-array u64 (512)))
+  (start (make-array 512 :element-type 'u64 :initial-element 0) :type (simple-array u64 (512)))
+  (bytes (make-array 512 :element-type 'u64 :initial-element 0) :type (simple-array u64 (512)))
+  (serial (make-array 512 :element-type 'u64 :initial-element 0) :type (simple-array u64 (512)))
+  (handle (make-array 512 :element-type 'u64 :initial-element 0) :type (simple-array u64 (512)))
+  (mask (make-array 512 :element-type 'u64 :initial-element 0) :type (simple-array u64 (512)))
+  (extra (make-array 512 :element-type 'u64 :initial-element 0) :type (simple-array u64 (512)))  ; the machine's
+  (count 0 :type u32) (next 0 :type u32)
+  (hits 0 :type u32) (made 0 :type u32) (failed 0 :type u32) (written 0 :type u32) (evicted 0 :type u32))
+
+(declaim (type progs *progs*) (type u64 *progs-evicted*))
+(defparameter *progs* (make-progs))
+(defparameter *progs-evicted* 0)        ; the handle of the entry PROGS-STORE took over, 0 for none
+
+(defun progs-reset ()
+  (let ((c *progs*))
+    (dotimes (i (+progs-entries+)) (setf (aref (pgc-handle c) i) 0))
+    (setf (pgc-count c) 0 (pgc-next c) 0 (pgc-hits c) 0 (pgc-made c) 0 (pgc-failed c) 0 (pgc-written c) 0
+          (pgc-evicted c) 0))
+  nil)
+
+(defun progs-find (address prefix stage key)
+  "the entry of this key -> its index, or +PROGS-ENTRIES+ when there is none"
+  (declare (type u64 address prefix key) (type u8 stage))
+  (let ((c *progs*) (k (logxor key stage)))
+    (declare (type u64 k))
+    (dotimes (i (pgc-count c) (+progs-entries+))
+      (when (and (= (aref (pgc-address c) i) address) (= (aref (pgc-prefix c) i) prefix) (= (aref (pgc-key c) i) k))
+        (return-from progs-find i)))))
+
+(defun progs-check (i hash)
+  "1 when entry I is good now: no write over its range since it was made, and its bytes' hash is HASH"
+  (declare (type u32 i) (type u64 hash))
+  (let ((c *progs*))
+    (if (and (= (texcache-range-valid (aref (pgc-start c) i) (aref (pgc-bytes c) i) (aref (pgc-serial c) i)) 1)
+             (= (aref (pgc-hash c) i) hash))
+        (progn (setf (pgc-hits c) (+ (pgc-hits c) 1)) 1)
+        (progn (setf (pgc-written c) (+ (pgc-written c) 1)) 0))))
+
+(defun progs-store (address prefix stage key hash start bytes handle mask extra)
+  "a translation of this key: its bytes' HASH over BYTES from START, its module HANDLE (0: it failed), the banks it
+   reads (MASK), a word of the machine's (EXTRA: what it hashed) -> its index; *PROGS-EVICTED* the handle of the
+   entry it took over"
+  (declare (type u64 address prefix key hash start bytes handle mask extra) (type u8 stage))
+  (let* ((c *progs*) (found (progs-find address prefix stage key))
+         (i (cond ((< found (+progs-entries+)) found)
+                  ((< (pgc-count c) (+progs-entries+)) (prog1 (pgc-count c) (setf (pgc-count c) (+ (pgc-count c) 1))))
+                  (t (prog1 (pgc-next c)
+                       (setf (pgc-next c) (mod (+ (pgc-next c) 1) (+progs-entries+)) (pgc-evicted c) (+ (pgc-evicted c) 1)))))))
+    (declare (type u32 found i))
+    (setf *progs-evicted* (aref (pgc-handle c) i)
+          (aref (pgc-address c) i) address (aref (pgc-prefix c) i) prefix (aref (pgc-key c) i) (logxor key stage)
+          (aref (pgc-hash c) i) hash (aref (pgc-start c) i) start (aref (pgc-bytes c) i) bytes
+          (aref (pgc-serial c) i) (texcache-now) (aref (pgc-handle c) i) handle (aref (pgc-mask c) i) mask
+          (aref (pgc-extra c) i) extra)
+    (if (= handle 0)
+        (setf (pgc-failed c) (+ (pgc-failed c) 1))
+        (setf (pgc-made c) (+ (pgc-made c) 1)))
+    i))
+
+(defun progs-handle (i) (declare (type u32 i)) (aref (pgc-handle *progs*) i))
+(defun progs-mask (i) (declare (type u32 i)) (aref (pgc-mask *progs*) i))
+(defun progs-extra (i) (declare (type u32 i)) (aref (pgc-extra *progs*) i))
+(defun progs-start (i) (declare (type u32 i)) (aref (pgc-start *progs*) i))
+(defun progs-bytes (i) (declare (type u32 i)) (aref (pgc-bytes *progs*) i))
+
+(defun progs-say ()
+  (let ((c *progs*))
+    (host-write-string "present: programs ") (host-write-udec (pgc-count c))
+    (host-write-string " of ") (host-write-udec (+progs-entries+))
+    (host-write-string ", made ") (host-write-udec (pgc-made c))
+    (host-write-string ", failed ") (host-write-udec (pgc-failed c))
+    (host-write-string ", hits ") (host-write-udec (pgc-hits c))
+    (host-write-string ", written over ") (host-write-udec (pgc-written c))
+    (host-write-string ", taken over ") (host-write-udec (pgc-evicted c))
+    (host-newline))
+  nil)
