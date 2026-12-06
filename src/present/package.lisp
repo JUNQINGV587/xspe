@@ -11,7 +11,7 @@
     #:present-image-attach #:present-max-images #:present-gpu-open #:present-gpu-close
     #:present-video-mode #:present-fit-rect #:pr-aspect-w #:pr-aspect-h
     ;; the texture-environment stages as shaders (envshade.lisp)
-    #:present-env-key #:present-env-module #:present-target
+    #:present-env-key #:present-env-module #:present-gx-key #:present-gx-module #:present-target
     #:pr-open #:pr-quit #:pr-device #:pr-layout #:pr-cb #:pr-upload #:pr-upload-buffer #:pr-upload-size
     #:present-upload-buffer-of #:present-upload-local #:present-upload-room
     #:pr-pass-color #:pr-pass-read #:pr-want-read #:pr-pass-depth #:pr-pass-width #:pr-pass-height #:pr-pipeline #:pr-sampled
