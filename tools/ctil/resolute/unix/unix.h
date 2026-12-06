@@ -144,13 +144,20 @@ static inline void CTIL_N(host_rec_tag_set)(uint64_t *tags, uint32_t i, uint64_t
 static inline uint64_t CTIL_N(host_rec_tag)(const uint64_t *tags, uint32_t i) { return tags[i]; }
 static inline void CTIL_N(host_rec_tag_set)(uint64_t *tags, uint32_t i, uint64_t v) { tags[i] = v; }
 #endif
+/* a host thread's own: none to tell apart in a build of one thread (CTIL_ONE_THREAD, the dos resolute, whose
+ * loader sets up no thread-local storage) */
+#ifdef CTIL_ONE_THREAD
+#define CTIL_THREAD_OWN
+#else
+#define CTIL_THREAD_OWN __thread
+#endif
 #define REC_COUNTS 16 /* +rec-counts+ */
 struct CTIL_N(rec_counts) {
 	uint64_t n[REC_COUNTS];
 	struct CTIL_N(rec_counts) *next; /* the next thread's, in rec_counts_all */
 	int joined;                      /* in rec_counts_all */
 };
-extern __thread struct CTIL_N(rec_counts) CTIL_N(rec_counts_mine);
+extern CTIL_THREAD_OWN struct CTIL_N(rec_counts) CTIL_N(rec_counts_mine);
 void CTIL_N(rec_counts_join)(void);
 uint64_t CTIL_N(host_rec_count)(uint32_t k);
 /* a local code table (src/rec/lcode.lisp): its tags as the block table's, and
@@ -168,7 +175,7 @@ struct CTIL_N(lcode_thread) {
 	uint32_t unit_1; /* the armed instance + 1, 0: none */
 	uint8_t leave;
 };
-extern __thread struct CTIL_N(lcode_thread) CTIL_N(lcode_mine);
+extern CTIL_THREAD_OWN struct CTIL_N(lcode_thread) CTIL_N(lcode_mine);
 static inline uint32_t CTIL_N(host_lcode_unit)(void) { return CTIL_N(lcode_mine).unit_1 - 1u; }
 static inline void CTIL_N(host_lcode_arm)(uint32_t inst)
 {

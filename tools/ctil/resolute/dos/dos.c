@@ -848,6 +848,28 @@ uint32_t CTIL_N(host_code_run)(uint32_t entry, void *cpu)
 	return fn(cpu, CTIL_N(mem));
 }
 
+/* the SPU's blocks (src/rec/spui386.lisp): a block as host_code_run's */
+uint32_t CTIL_N(host_code_run_spu)(uint32_t entry, void *cpu) { return CTIL_N(host_code_run)(entry, cpu); }
+
+uint32_t CTIL_N(host_code_used)(void) { return code_used; }
+
+/* ---- the recompiler's lock and counters (src/rec/hosts.lisp, lcode.lisp): one thread, so the lock
+ * is never held by another and the counters are the thread's own ---- */
+
+uint8_t CTIL_N(host_rec_lock)(void) { return 0; }
+void CTIL_N(host_rec_unlock)(void) {}
+
+struct CTIL_N(rec_counts) CTIL_N(rec_counts_mine);
+struct CTIL_N(lcode_thread) CTIL_N(lcode_mine);
+
+void CTIL_N(rec_counts_join)(void) { CTIL_N(rec_counts_mine).joined = 1; }
+
+uint64_t CTIL_N(host_rec_count)(uint32_t k)
+{
+	CTIL_CHECK(k < REC_COUNTS, "rec counter out of range", "CTIL_N(host_rec_count)");
+	return CTIL_N(rec_counts_mine).n[k];
+}
+
 /* ---- dumps and records: none ---- */
 
 int32_t CTIL_N(host_rsx_dump_open)(uint32_t kind, uint64_t id)
