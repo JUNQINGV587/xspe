@@ -32,6 +32,21 @@
              (setq a (+ a 8)))
     h))
 
+;; the recompiler's counts, in a build that has it (src/rec, docs/rec.md), as the Vita's main.lisp says them:
+;; a block's run is counted in the host thread's counters, which REC-RAN and REC-RAN-NATIVE read
+(defmacro rec-say-summary ()
+  (let ((p (find-package :rec)))
+    (when (and p (find-symbol "REC-RAN" p))
+      (flet ((s (n) (find-symbol n p)))
+        `(progn
+           (say 1 "run: blocks " (udec ,(s "*REC-BLOCKS*")) ", entered " (udec ,(s "*REC-ENTERED*"))
+                ", native " (udec ,(s "*REC-NATIVE*")) ", interpreted " (udec ,(s "*REC-FALLBACK*")))
+           (say 1 "run: instructions in blocks " (udec (,(s "REC-RAN"))) ", native " (udec (,(s "REC-RAN-NATIVE")))))))))
+
+(defmacro rec-reset-if-any ()
+  (let ((p (find-package :rec)))
+    (when (and p (find-symbol "REC-RESET" p)) `(,(find-symbol "REC-RESET" p)))))
+
 (define-state :packages (:sys.ctr))
 
 (defun apply-options () (setq *fmt-verbose* (min *opt-log* 3)))
@@ -43,6 +58,8 @@
 (defun machine-insns () *cpu-insns*)
 (defun machine-clock () (floor (* *ticks* 1000000) +cpu-hz+))
 (defun machine-peek (address) (declare (type u32 address)) (mem-read 32 address :le))
+;; a block translated from a CRO's pages must not run once ldr:ro takes them away or shows others there
+(defun sys.ctr::cpu-code-changed () (rec-reset-if-any) nil)
 
 (defun machine-boot ()
   (apply-options)

@@ -279,7 +279,9 @@ set_tests_properties(ctr_applets PROPERTIES FIXTURES_REQUIRED ctr_prog
 # ldr:ro and the CRO format (src/sys/ctr/service/ldr.lisp, cro.lisp): crotest.s lays out a static module exporting
 # "entry" (00100044h) and a CRO importing it into .data, with an internal relocation to its own code plus 8
 # (00900140h); a load before Initialize refused (D9612FF8), the load and its chain, the unload back to file offsets,
-# a load fixed at level 3 (FIXD, its imports dropped), a broken CRO refused (D8601803 InvalidImage), Shutdown.
+# a load fixed at level 3 (FIXD, its imports dropped), a broken CRO refused (D8601803 InvalidImage), Shutdown. The
+# CRO's code is called after each load, the second with other code at the same address: a recompiled build must
+# not run a block of the first (ldr.lisp's CPU-CODE-CHANGED).
 add_test(NAME ctr_cro COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 60
     ${ctr_out}/crotest.3dsx)
 set(ctr_cro
@@ -290,10 +292,12 @@ set(ctr_cro
     "LoadCRO_New: the result, the size kept 00000000 00000000 00001000"
     "the CRO's .data: the import, the internal word, its magic 00100044 00900140 304F5243"
     "the CRS's next, the CRO's previous 00900000 00900000 "
+    "the CRO's code, called 00000001 "
     "UnloadCRO 00000000 00000000 "
     "the CRO's segment table and code offset fields after the unload 0000014C 00000138 "
     "LoadCRO_New at fix level 3: the result, the size kept 00000000 00000000 00001000"
     "its magic, its named exports' and named imports' counts 44584946 00000000 00000000"
+    "the code of the CRO loaded again at its address, called 00000002 "
     "UnloadCRO of the fixed one 00000000 00000000 "
     "LoadCRO_New of a broken CRO 00000000 D8601803 "
     "Shutdown 00000000 00000000 ")

@@ -34,7 +34,7 @@
     #:*title-len* #:*kernel-version* #:*system-mode* #:shared-time
     ;; the CPU (cpu.lisp)
     #:*cpu* #:*cpu-insns* #:*ticks* #:*cpu-stopped* #:*cpu-faulted* #:*cpu-idle* #:*exit-code* #:*vblanks*
-    #:*next-vblank* #:*svc-count* #:+cpu-go+ #:+cpu-stop+ #:+cpu-idle+ #:cpu-run #:ctr-start #:cpu-stop
+    #:*next-vblank* #:*svc-count* #:+cpu-go+ #:+cpu-stop+ #:+cpu-idle+ #:cpu-run #:ctr-start #:cpu-stop #:cpu-code-changed
     #:say-trail #:say-regs #:ctr-svc #:hle-tick #:*event-at* #:gr #:hle-boot #:hle-vblank #:hle-say-summary
     #:cpu-set-tpidruro
     ;; the PICA200's functions (gpu.lisp, gpulcd.lisp)

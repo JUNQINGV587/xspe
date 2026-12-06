@@ -102,6 +102,12 @@ code:   mrc     p15, 0, r10, c13, c0, 3
         ldr     r1, [r1, #0x0C]
         mov     r2, #0
         report  "the CRS's next, the CRO's previous"
+        ldr     r3, =CRO_AT+(cro_code-cro)   @ its code, called: 1
+        mov     lr, pc
+        bx      r3
+        mov     r1, #0
+        mov     r2, #0
+        report  "the CRO's code, called"
 
         word    0, 0x000500C2           @ UnloadCRO(CRO_AT, 0, its buffer; this process)
         word    1, CRO_AT
@@ -116,6 +122,9 @@ code:   mrc     p15, 0, r10, c13, c0, 3
         ldr     r1, [r3, #(4*12)]
         mov     r2, #0
         report  "the CRO's segment table and code offset fields after the unload"
+        ldr     r0, =HEAP+0x1000+(cro_code-cro)   @ the next load's code returns 2: a block of the first must not run
+        ldr     r1, =0xE3A00002
+        str     r1, [r0]
         loadcro 3                       @ again, fixed at level 3: its tables from the named exports on dropped
         report  "LoadCRO_New at fix level 3: the result, the size kept"
         ldr     r3, =CRO_AT+0x80
@@ -123,6 +132,12 @@ code:   mrc     p15, 0, r10, c13, c0, 3
         ldr     r1, [r3, #(4*21)]
         ldr     r2, [r3, #(4*33)]
         report  "its magic, its named exports' and named imports' counts"
+        ldr     r3, =CRO_AT+(cro_code-cro)
+        mov     lr, pc
+        bx      r3
+        mov     r1, #0
+        mov     r2, #0
+        report  "the code of the CRO loaded again at its address, called"
         word    0, 0x000500C2
         word    1, CRO_AT
         word    2, 0
@@ -215,7 +230,7 @@ cro:    .fill   0x80, 1, 0
         .long   cro_static_anon-cro, 0  @ static anonymous
         .long   cro_internal-cro, 1     @ internal relocations
         .long   cro_static-cro, 0       @ static relocations
-cro_code: .long 0xE12FFF1E, 0, 0, 0     @ bx lr, and room
+cro_code: .long 0xE3A00001, 0xE12FFF1E, 0, 0   @ mov r0, #1; bx lr, and room
 cro_name: .asciz "mod"
 cro_segs: .long cro_code-cro, 0x10, 0   @ code
         .long   cro_data-cro, 8, 2      @ .data

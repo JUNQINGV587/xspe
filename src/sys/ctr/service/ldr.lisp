@@ -84,9 +84,15 @@
   (and (> size 0) (= (logand (logior target source size) #xFFF) 0) (>= target #x00100000)
        (<= (+ target size) #x04000000) (ctr-range-free-p target size) (ldr-private-p source size)
        (= (ctr-mirror target source size) 1)
-       (progn (ctr-map target size +ms-code+ (logior +perm-r+ +perm-w+)) t)))
+       (progn (ctr-map target size +ms-code+ (logior +perm-r+ +perm-w+)) (cpu-code-changed) t)))
 
-(defun ldr-unmap (target size) (declare (type u32 target size)) (ctr-unmirror target size) (ctr-unmap target size) nil)
+(defun ldr-unmap (target size)
+  "TARGET's pages (SIZE bytes) shown no more; code translated from them is dropped"
+  (declare (type u32 target size))
+  (ctr-unmirror target size)
+  (ctr-unmap target size)
+  (cpu-code-changed)
+  nil)
 
 (defun ldr-initialize ()
   (let ((buffer (in 1)) (size (in 2)) (address (in 3)))

@@ -45,7 +45,11 @@
 
 ;;; ---- the HLE's hooks (sys/ctr/kernel defines them again in hle mode) ------------------------------
 
-(declaim (notinline ctr-svc hle-tick hle-boot hle-vblank hle-say-summary))
+(declaim (notinline ctr-svc hle-tick hle-boot hle-vblank hle-say-summary cpu-code-changed))
+(defun cpu-code-changed ()
+  "the kernel changed which code is at an address between the CPU's runs (a CRO shown or taken away): a build
+   that keeps translated code drops it (main.lisp defines this again in a build with the recompiler)"
+  nil)
 (defun ctr-svc (cpu n)
   "the thread on CPU ran SVC N (its pc past it): the kernel's; without it the run stops"
   (declare (type arm cpu) (type u32 n) (ignorable cpu))
