@@ -113,3 +113,69 @@
   (let ((v (find-if #'third (cdr (assoc (car m) *tilings*)))))
     (format t "~(~A~)'s plan as ~(~A~): ~(~A~)~%" (car m) (cdr m)
             (if v (car (prove-guest-variant *isa* *host* (cdr m) v)) :no-plan))))
+
+;; 5. The float instructions (step 9e) on the scalar float tiles, under each
+;;    float host: mle's policy (:exact) with denormals preserved and flushed,
+;;    hle's (:any-nan). Each plan checked on samples and each write proved;
+;;    a directed sum of singles is spelled as Fast2Sum's step (*PROVE-FDIR32*,
+;;    src/isel/fexact.lisp's argument), as the plan gives it. Then the
+;;    encodings with no plan, by host. MUFU has no plan under :exact (no
+;;    SPIR-V bound is as tight as its own), FFMA none in a directed rounding
+;;    (step 9's Q3), the doubles none (the scalar host has no f64).
+(defparameter *float-names*
+  '(isa.sm53::fadd-r isa.sm53::fadd-c isa.sm53::fadd-i isa.sm53::fadd32i
+    isa.sm53::fmul-r isa.sm53::fmul32i isa.sm53::ffma-r isa.sm53::fmnmx-r
+    isa.sm53::fsetp-r isa.sm53::fset-r isa.sm53::fcmp-r isa.sm53::rro-r isa.sm53::fchk-r
+    isa.sm53::mufu isa.sm53::dadd-r))
+
+(dolist (h '(:spv-float :spv-float-flush :spv-float-any))
+  (let* ((host (isel-host h))
+         (tilings (guest-search *isa* host :names *float-names*))
+         (*prove-fdir32* t))
+    (format t "== ~(~S~)~%" h)
+    (with-isel-host (host)
+      (let ((*print-pretty* nil) (*prove-isa* *isa*))
+        (dolist (x tilings)
+          (let ((ok 0) (n 0))
+            (dolist (v (cdr x))
+              (multiple-value-bind (o m) (verify-guest-variant *isa* host (first x) v 8)
+                (incf ok o) (incf n m)))
+            (format t "~(~A~): ~D plans, verified ~D/~D~%" (first x) (length (cdr x)) ok n)))))
+    ;; the plans proved, those the prover cannot read, and the others (unknown, or refuted:
+    ;; under :any-nan by the relaxation, a NaN's payload or MUFU's approximation; an hle build's
+    ;; sampled inputs refute some an lle build leaves unknown, so the two are one count)
+    (let ((proved 0) (unsupported 0) (other 0))
+      (dolist (row (prove-guest-tilings *isa* host tilings))
+        (case (car (second row))
+          (:proved (incf proved))
+          (:unsupported (incf unsupported))
+          (t (incf other))))
+      (format t "~(~S~) proofs: proved ~D, unsupported ~D, not proved ~D~%" h proved unsupported other))
+    (format t "~(~S~) no plan:~{ ~(~A~)~}~%" h
+            (sort (mapcar #'car (remove-if (lambda (x) (some #'third (cdr x))) tilings)) #'string<))))
+
+;; 6. Mutants. RRO's plan with no modifier (the identity) taken for |b|
+;;    must be refuted. FADD's plan with its RM branch taken for RP must not
+;;    be proved: the prover's floats are free values, so only an hle build's
+;;    sampled inputs refute it, and an lle build's proof is unknown.
+(let* ((host (isel-host :spv-float))
+       (tilings (guest-search *isa* host :names '(isa.sm53::fadd-r isa.sm53::rro-r)))
+       (*prove-fdir32* t))
+  (with-isel-host (host)
+    (let* ((*prove-isa* *isa*)
+           ;; each the first plan that writes: no modifier set
+           (add (find-if #'third (cdr (assoc 'isa.sm53::fadd-r tilings))))
+           (swapped (list* (first add) (second add)
+                           (subst '(eql isa.sm53::rnd '2) '(eql isa.sm53::rnd '1) (third add) :test #'equal)
+                           (cdddr add)))
+           (rro (find-if #'third (cdr (assoc 'isa.sm53::rro-r tilings))))
+           ;; its field tests and its seed (the fields' values a sample starts from)
+           (rro-abs (list (first rro)
+                          (subst '(= isa.sm53::abs-b 1) '(= isa.sm53::abs-b 0) (second rro) :test #'equal)
+                          (third rro)
+                          (subst '(isa.sm53::abs-b . 1) '(isa.sm53::abs-b . 0) (fourth rro) :test #'equal))))
+      (format t "fadd-r's plan: ~(~A~)~%" (car (prove-guest-variant *isa* host 'isa.sm53::fadd-r add)))
+      (format t "fadd-r's plan with rm for rp: ~A~%"
+              (if (eq (car (prove-guest-variant *isa* host 'isa.sm53::fadd-r swapped)) :proved) "proved" "not proved"))
+      (format t "rro-r's plan: ~(~A~)~%" (car (prove-guest-variant *isa* host 'isa.sm53::rro-r rro)))
+      (format t "rro-r's plan for |b|: ~(~A~)~%" (car (prove-guest-variant *isa* host 'isa.sm53::rro-r rro-abs))))))

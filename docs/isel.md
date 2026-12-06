@@ -114,7 +114,16 @@ one front-end per pair:
   memory as one uint run-time array), and the SPIR-V view of a DEFINSN
   guest for the generic front (`:spv-scalar`: a register or a state slot
   a uint, a store an effect; SM53 is its first guest, test
-  `isel_sm53spv`);
+  `isel_sm53spv`). Its float hosts (step 9e) add the float tiles on one
+  lane, a float leaf (a register read as a float) and a float
+  environment and policy: `:spv-float` (denormals preserved) and
+  `:spv-float-flush` (flushed) under mle's policy (`:exact`: the
+  guest's bits, its canonical NaN), `:spv-float-any` and
+  `:spv-float-flush-any` under hle's (`:any-nan`: a NaN of any payload,
+  core's `fapprox` as its value; step 9's Q4). A sum of singles in a
+  directed rounding is Fast2Sum's step from the nearest-even sum
+  (`fdir-sum32`, docs/float.md); FFMA in a directed rounding and MUFU
+  under `:exact` have no plan;
 * `spvxl.lisp`: `define-spv-translator`, the run-time translator of a
   guest's programs onto SPIR-V that the build makes from the guest's
   description and a SPIR-V host table, with no pair code (step 9's G3):
@@ -123,8 +132,18 @@ one front-end per pair:
   field tests hold, its writes' plans as one graph of steps of which only
   the live ones on the fields' path are written, the registers and slots
   as Private variables, a global word array as Uniform blocks, and a
-  named reason for each program it refuses (`+spvxl-why-...+`). Straight
-  code only: a write of the next pc is refused until step 9d. SM53's in
+  named reason for each program it refuses (`+spvxl-why-...+`; a float
+  instruction with no plan in any float environment, `+spvxl-why-float+`).
+  Straight code only: a write of the next pc is refused until step 9d.
+  Its `:hosts` are the float environments to try, in order (step 9's G9:
+  DenormFlushToZero, then DenormPreserve); a program takes the first in
+  which each instruction has a plan, and the module declares that
+  environment's execution modes (SPV_KHR_float_controls, [FLOATCTL]).
+  `:device-modes` are the modes the device has: an `:exact` host that
+  needs a missing mode is dropped, an `:any-nan` one kept and counted
+  (`modes-missing`). The translator counts the instructions it gave a
+  relaxed plan (`relaxed`), and says if a program has float
+  instructions (`floats`). SM53's in
   the tests (`tests/isel/sm53xl.lisp`: `lower_sm53spv`,
   `isel_sm53spv_val`, `isel_sm53spv_gpu`, bit for bit against the
   interpreter);

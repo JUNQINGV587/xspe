@@ -342,13 +342,15 @@
           ;; a bit field is as wide as it says; a float's sign and a float comparison are one bit
           ((and (eq (car x) 'bit-field) (integerp (fourth x))) (fourth x))
           ((and (member (car x) '(fsign flt fle feq funord)) (keywordp (second x))) 1)
+          ((and (eq (car x) 'fsat) (= (length x) 2)) 32)
           ((and (member (car x) *sized-forms*) (integerp (second x))) (second x))
           ((and (member (car x) '(rotl rotr)) (integerp (second x))) (second x))
           ((and (eq (car x) 'clz) (integerp (second x))) (integer-length (second x)))
           ((and (eq (car x) 'popcnt) (integerp (second x))) (integer-length (second x)))
           ((member (car x) '(vmap vsplat)) 128)
           ;; a float primitive's result is a pattern of its format
-          ((and (member (car x) '(fadd fsub fmul fdiv ffma fsqrt fround-int int-to-f fcvt fquiet))
+          ((and (member (car x) '(fadd fsub fmul fdiv ffma fsqrt fround-int int-to-f fcvt fquiet
+                                  fneg fabs fdefault-nan fapprox fmin fmax fexp2 flog2 fsin fcos))
                 (member (second x) '(:f32 :f64)))
            (if (eq (second x) :f64) 64 32))
           ((eq (car x) 'logand)

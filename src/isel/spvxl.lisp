@@ -5,7 +5,8 @@
 ;;;; translated at run time by code that this file generates from the ISA's
 ;;;; description and a host table, with no pair code:
 ;;;;
-;;;;   (define-spv-translator sm53xl :isa isa.sm53::sm53 :host :spv-scalar
+;;;;   (define-spv-translator sm53xl :isa isa.sm53::sm53
+;;;;     :hosts (:spv-float-flush :spv-float)
 ;;;;     :decode isa.sm53::sm53-decode :guard isa.sm53::sm53-guard
 ;;;;     :skip isa.sm53::sm53-sched-p
 ;;;;     :arrays ((isa.sm53:*sm53-cb* :bank-words 16384 :set 1))
@@ -90,7 +91,26 @@
 ;;;; +SPVXL-WHY-END+ an end decided at run time; +SPVXL-WHY-MEMORY+ a store
 ;;;; or a window access; +SPVXL-WHY-RANGE+ an array word past the uniform
 ;;;; range; +SPVXL-WHY-OPEN+ no end before word N; +SPVXL-WHY-FILE+ a
-;;;; register file other than the GPRs.
+;;;; register file other than the GPRs; +SPVXL-WHY-FLOAT+ a float
+;;;; instruction with no plan for its fields in any float environment
+;;;; (MUFU under mle's policy, FFMA in a directed rounding).
+;;;;
+;;;; Floats (step 9e). HOSTS are float hosts of spv.lisp, each a float
+;;;; environment (denormals preserved or flushed) and a policy (:exact,
+;;;; mle's; :any-nan, hle's: step 9's Q4); with none, :spv-scalar. Each
+;;;; host is searched apart, and an instruction has one emitter for each
+;;;; distinct set of variants. A program takes the first host in which
+;;;; each of its instructions has a plan (step 9's G9: DenormFlushToZero
+;;;; first, then DenormPreserve), and its module declares that host's
+;;;; execution modes (SPV_KHR_float_controls, [FLOATCTL]) when it has a
+;;;; float instruction (NAME-FLOATS). DEVICE-MODES (default all three:
+;;;; :nan-preserve :denorm-preserve :denorm-flush) are the modes the device
+;;;; has: an :exact host that needs a missing one is dropped at build time;
+;;;; an :any-nan host is kept and NAME-MODES-MISSING set. NAME-ENV is the
+;;;; host the program took (its place in HOSTS); NAME-RELAXED counts the
+;;;; instructions it wrote under :any-nan whose meaning the policy relaxed
+;;;; (a NaN's payload, FAPPROX; an instruction counts once for each time it
+;;;; is written).
 
 (in-package :isel)
 
@@ -102,6 +122,7 @@
 (defconstant +spvxl-why-range+ 6)
 (defconstant +spvxl-why-open+ 7)
 (defconstant +spvxl-why-file+ 8)
+(defconstant +spvxl-why-float+ 9)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(define-spv-translator spvxl-guard-plan spvxl-dag))
@@ -167,11 +188,19 @@
               (t -1))))))
 
   (defun spvxl-type (kind)
-    (ecase kind (:u32 '(isa.spirv::sps-t-u32 sh)) (:bool '(isa.spirv::sps-t-bool sh))))
+    (ecase kind
+      (:u32 '(isa.spirv::sps-t-u32 sh)) (:bool '(isa.spirv::sps-t-bool sh)) (:f32 '(isa.spirv::sps-t-f32 sh))))
 
   (defun spvxl-leaf-form (name x kind arrays)
-    "the form writing leaf X (of KIND) -> its id"
-    (cond ((integerp x) (if (eq kind :bool)
+    "the form writing leaf X (of KIND) -> its id. A float leaf is a uint
+     leaf's bits: a constant a float constant, else OpBitcast of the uint"
+    (cond ((and (eq kind :f32) (integerp x))
+           `(progn (setf (,(spvxl-sym name "FLOATS") x) 1) (isa.spirv::sps-const sh 0 ,(ldb (byte 32 0) x))))
+          ((eq kind :f32)
+           `(progn (setf (,(spvxl-sym name "FLOATS") x) 1)
+                   (isa.spirv:spv-op (isa.spirv::sps-m sh) OpBitcast (isa.spirv::sps-t-f32 sh) :new
+                                     ,(spvxl-leaf-form name x :u32 arrays))))
+          ((integerp x) (if (eq kind :bool)
                             `(isa.spirv::sps-const sh 4 ,(if (= x 0) 0 1))
                             `(isa.spirv::sps-u32 sh ,(ldb (byte 32 0) x))))
           ((and (consp x) (eq (car x) :reg)) `(,(spvxl-sym name "GPR-LOAD") x (wrap 32 ,(second x))))
@@ -232,6 +261,16 @@
                           (first rest) (length args)))
                  (cons (+ 2 (* 256 (spvxl-op-index (first rest) kind (length args))))
                        (loop for k below 4 collect (if (< k (length args)) (arg (nth k args)) +spvxl-none+)))))))))
+
+  (defun spvxl-float-op-p (key)
+    "does operation KEY (op kind nargs) compute with or on a float (so the
+     module declares its float modes)?"
+    (destructuring-bind (op kind nargs) key
+      (declare (ignore nargs))
+      (or (eq kind :f32)
+          (consp op)                    ; a GLSL.std.450 function: the scalar host's are all on floats
+          (and (stringp op) (or (and (> (length op) 3) (string= (subseq op 0 3) "OpF"))
+                                (member op '("OpIsNan" "OpIsInf" "OpBitcast") :test #'string=))))))
 
   (defun spvxl-op-form (name key)
     "the form writing operation KEY (op kind nargs) on the ids A B C D"
@@ -333,9 +372,10 @@
                                ,@(reverse stores))
                              ,end-form))))))))
 
-  (defun spvxl-insn-emitter (name fn insn variants end npc arrays)
+  (defun spvxl-insn-emitter (name fn insn variants end npc arrays why)
     "(FN x word pc) for INSN's VARIANTS: the first whose field tests hold
-     writes its plans -> 1 when it ends the program; none -> refused"
+     writes its plans -> 1 when it ends the program; none -> refused, WHY
+     the reason"
     (let ((fields (insn-fields insn)))
       `(defun ,fn (x word pc)
          (declare (type ,(spvxl-sym name "XL") x) (type (unsigned-byte 64) word) (type u64 pc)
@@ -348,7 +388,26 @@
                      unless (some #'seed-guard-p (second v))
                        collect `((and ,@(spvxl-unquote (second v)))
                                  ,(spvxl-variant-body name v end npc arrays)))
-             (t (,(spvxl-sym name "FAIL") x ,+spvxl-why-plan+) 0))))))
+             (t (,(spvxl-sym name "FAIL") x ,why) 0))))))
+
+  (defun spvxl-modes (fenv)
+    "the float modes of the device a module under FENV declares"
+    (append (and (eq (getf fenv :nan) :preserve) '(:nan-preserve))
+            (case (getf fenv :denorm) (:preserve '(:denorm-preserve)) (:flush '(:denorm-flush)))))
+
+  (defun spvxl-entries (hosts device-modes)
+    "the hosts the translator tries, in order: (name table fenv policy
+     missing) each. A host whose modules declare a mode DEVICE-MODES lacks
+     is dropped under :exact (mle), kept with MISSING 1 under :any-nan
+     (hle); with none left, :spv-scalar (no float)"
+    (or (loop for h in hosts
+              for table = (isel-host h)
+              for fenv = (getf table :fenv)
+              for policy = (getf table :policy :exact)
+              for missing = (set-difference (spvxl-modes fenv) device-modes)
+              unless (and missing (eq policy :exact))
+                collect (list h table fenv policy (if missing 1 0)))
+        (list (list :spv-scalar (isel-host :spv-scalar) nil :exact 0))))
 
   (defun spvxl-end-slot (isa)
     "the name of ISA's register of :role :end, or nil"
@@ -361,11 +420,14 @@
 
 ;;; ---- the macro ---------------------------------------------------------------------------------------
 
-(defmacro define-spv-translator (name &key isa (host :spv-scalar) names decode guard skip arrays
+(defmacro define-spv-translator (name &key isa (host :spv-scalar) hosts
+                                           (device-modes '(:nan-preserve :denorm-preserve :denorm-flush))
+                                           names decode guard skip arrays
                                            (code-words 4096) (uniform-range 16384))
   "the run-time translator NAME of ISA's programs onto SPIR-V (see the header)"
-  (let* ((host-table (isel-host host))
-         (tilings (guest-search isa host-table :names names))
+  (let* ((entries (spvxl-entries (or hosts (list host)) device-modes))
+         (host-table (second (first entries)))
+         (all-tilings (mapcar (lambda (e) (guest-search isa (second e) :names names)) entries))
          (gfile (spvxl-gpr-file isa))
          (gcount (core::rf-count gfile))
          (gzero (core::rf-zero gfile))
@@ -381,12 +443,33 @@
          (guard-plan (and guard (spvxl-guard-plan isa host-table guard)))
          (*spvxl-rows* nil) (*spvxl-ops* nil) (*spvxl-max-steps* 1) (*spvxl-max-tests* 1)
          (fns nil) (cases nil))
-    (dolist (x tilings)
+    ;; each instruction's emitter under each host (one for the hosts whose
+    ;; plans are equal), chosen by the host being tried (NAME-ENV)
+    (dolist (x (first all-tilings))
       (let* ((insn (find-insn isa (car x)))
-             (fn (spvxl-sym name (format nil "I~D" (insn-index insn)))))
-        (when (cdr x)
-          (push (spvxl-insn-emitter name fn insn (cdr x) end 'npc arrays) fns)
-          (push `(,(insn-index insn) (,fn x word pc)) cases))))
+             (pkg (symbol-package (insn-name insn)))
+             (why (if (spv-float-insn-p (insn-body insn) pkg) +spvxl-why-float+ +spvxl-why-plan+))
+             (made nil) (arms nil))
+        (loop for e in entries for tl in all-tilings for k from 0
+              do (let* ((variants (cdr (assoc (car x) tl)))
+                        (relaxed (and (eq (fourth e) :any-nan) (spv-relaxed-p (insn-body insn) pkg)))
+                        (old (assoc variants made :test #'equal))
+                        (fn (cond ((null variants) nil)
+                                  (old (cdr old))
+                                  (t (let ((f (spvxl-sym name (format nil "I~D-~D" (insn-index insn) k))))
+                                       (push (spvxl-insn-emitter name f insn variants end 'npc arrays why) fns)
+                                       (push (cons variants f) made)
+                                       f)))))
+                   (push `(,k ,(cond ((null fn) `(,(spvxl-sym name "FAIL") x ,why))
+                                     (relaxed `(progn (setf (,(spvxl-sym name "RELAXED") x)
+                                                            (+ (,(spvxl-sym name "RELAXED") x) 1))
+                                                      (,fn x word pc)))
+                                     (t `(,fn x word pc))))
+                         arms)))
+        (push `(,(insn-index insn) (case (,(spvxl-sym name "ENV") x)
+                                     ,@(reverse arms)
+                                     (otherwise (,(spvxl-sym name "FAIL") x ,why))))
+              cases)))
     (flet ((s (suffix) (spvxl-sym name suffix)))
      (let* ((guard-fns
               ;; the guard: its value when the fields decide it (-1: at run time, -2: no plan), and its id
@@ -422,6 +505,12 @@
            (code (make-array ,code-words :element-type '(unsigned-byte 64) :initial-element 0)
             :type (simple-array (unsigned-byte 64) (,code-words)))
            (why 0 :type u8) (fail-pc 0 :type u32) (fail-op -1 :type s32)
+           ;; the host being tried (an index of the translator's hosts); the
+           ;; instructions written under the :any-nan policy's identities; 1
+           ;; when the module declares a float mode the device lacks (hle)
+           (env 0 :type u8) (relaxed 0 :type u32) (modes-missing 0 :type u1)
+           ;; 1 when the module computes with a float: only then it declares the float modes
+           (floats 0 :type u1)
            ;; the word and the instruction being translated
            (pc 0 :type u32) (op -1 :type s32)
            ;; Private variables: a register's, a slot's (0: not made yet); a declared array's banks
@@ -531,7 +620,10 @@
            (let ((sh (,(s "SH") x)))
              (declare (type isa.spirv::spv-shader sh) (ignorable sh))
              (case k
-               ,@(loop for key in ops for k from 0 collect `(,k ,(spvxl-op-form name key)))
+               ,@(loop for key in ops for k from 0
+                       collect `(,k ,(if (spvxl-float-op-p key)
+                                         `(progn (setf (,(s "FLOATS") x) 1) ,(spvxl-op-form name key))
+                                         (spvxl-op-form name key))))
                (otherwise 0))))
 
          (defun ,(s "BEGIN") (x n)
@@ -699,11 +791,26 @@
                                               (isa.spirv:spv-op m OpLoad u32 :new var)))))))
              nil))
 
-         (defun ,(s "TRANSLATE") (x n entry harness)
-           "words ENTRY .. N - 1 of NAME-CODE -> the module's word count in NAME-WORDS, 0 when it was refused"
+         (defun ,(s "TRANSLATE-ENV") (x n entry harness)
+           "words ENTRY .. N - 1 of NAME-CODE under host NAME-ENV -> the module's word count in NAME-WORDS,
+            0 when it was refused"
            (declare (type ,(s "XL") x) (type u32 n entry) (type u1 harness))
-           (let* ((sh (,(s "SH") x)))
+           (let* ((sh (,(s "SH") x)) (env (,(s "ENV") x)))
+             (declare (type u8 env) (ignorable env))
              (isa.spirv::sps-begin sh (gfx-code shade-stage vertex))
+             (setf (,(s "FLOATS") x) 0)
+             ;; the module's float modes: its host's environment, where it computes with a float
+             (setf (isa.spirv::sps-nan-preserve sh)
+                   (case env ,@(loop for e in entries for k from 0
+                                     collect `(,k ,(if (member :nan-preserve (spvxl-modes (third e))) 1 0)))
+                     (otherwise 0))
+                   (isa.spirv::sps-denorm sh)
+                   (case env ,@(loop for e in entries for k from 0
+                                     collect `(,k ,(case (getf (third e) :denorm) (:preserve 1) (:flush 2) (t 0))))
+                     (otherwise 0))
+                   (,(s "MODES-MISSING") x)
+                   (case env ,@(loop for e in entries for k from 0 collect `(,k ,(fifth e))) (otherwise 0))
+                   (,(s "RELAXED") x) 0)
              (setf (isa.spirv::sps-harness sh) harness
                    (,(s "WHY") x) 0 (,(s "FAIL-PC") x) 0 (,(s "FAIL-OP") x) -1 (,(s "COUNT") x) 0
                    (,(s "P-UNI") x) 0 (,(s "BANK-PTR") x) 0 (,(s "BUF") x) 0 (,(s "GID") x) 0)
@@ -722,6 +829,24 @@
                (when (= harness 1) (,(s "HARNESS-IO") x 0))
                (isa.spirv::sps-begin-function sh fini)
                (when (= harness 1) (,(s "HARNESS-IO") x 1)))
+             (when (= (,(s "FLOATS") x) 0)
+               (setf (isa.spirv::sps-nan-preserve sh) 0 (isa.spirv::sps-denorm sh) 0 (,(s "MODES-MISSING") x) 0))
              (let ((k (isa.spirv::sps-finish sh (,(s "WORDS") x))))
                (setf (,(s "COUNT") x) (if (= (,(s "WHY") x) 0) k 0))
-               (,(s "COUNT") x)))))))))
+               (,(s "COUNT") x))))
+
+         (defun ,(s "TRANSLATE") (x n entry harness)
+           "words ENTRY .. N - 1 of NAME-CODE -> the module's word count in NAME-WORDS, 0 when it was
+            refused: under each host in turn, the first that covers every instruction (step 9's G9: a
+            program whose float instructions all flush is written under DenormFlushToZero where that
+            host comes first, a program with one that does not under DenormPreserve)"
+           (declare (type ,(s "XL") x) (type u32 n entry) (type u1 harness))
+           (let ((k 0) (count 0))
+             (declare (type u8 k) (type u32 count))
+             (loop
+               (setf (,(s "ENV") x) k)
+               (setq count (,(s "TRANSLATE-ENV") x n entry harness))
+               (when (or (/= count 0) (>= (+ k 1) ,(length entries))
+                         (not (or (= (,(s "WHY") x) ,+spvxl-why-plan+) (= (,(s "WHY") x) ,+spvxl-why-float+))))
+                 (return count))
+               (setq k (+ k 1))))))))))

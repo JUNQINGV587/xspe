@@ -47,7 +47,8 @@
   (export '(spv-lane-type spv-tile spirv-int-ops spv-int-tiles spv-float-tiles spv-tile-cost
             spv-operand-value *spv-float-rules* spv-float-body spv-float-leaf-p spv-emit-step spv-float-host
             spv-scalar-int-tiles spv-scalar-float-tiles spv-scalar-tile-cost spv-scalar-leaf-p
-            spv-scalar-write-kind spv-scalar-alternatives spv-scalar-array-word-p spv-scalar-host spv-window-tiles spv-scalar-mem-tiles))
+            spv-scalar-write-kind spv-scalar-alternatives spv-scalar-array-word-p spv-scalar-host spv-window-tiles spv-scalar-mem-tiles
+            float-relax float-relaxations spv-relaxed-p spv-float-insn-p))
 
   ;; SPIR-V's SPV-VMAP, a vmap of any lane count and widths, counts as
   ;; vocabulary: it is a core candidate
@@ -74,7 +75,13 @@
       ;; a guard whose result is the operation's own (x / 0, 1 / sqrt(0))
       (same-result (c x) (if c x x) x)
       (square-root (x) (if (and (= (fsign :f32 x) 1) (not (fzero-p :f32 x))) (fdefault-nan :f32) (fsqrt :f32 :rne x))
-       (fsqrt :f32 :rne x)))
+       (fsqrt :f32 :rne x))
+      ;; the class of a flushed operand (the :flush environment's FDAZ) is the operand's: a
+      ;; subnormal flushes to a zero, and neither is a NaN or an infinity
+      (nan-flushed (f x) (fnan-p f (fdaz f x)) (fnan-p f x))
+      (inf-flushed (f x) (finf-p f (fdaz f x)) (finf-p f x))
+      ;; Log2's log(1.0) = +0 [GLSL450R17]: core's FLOG2 of 1.0 is +0
+      (log2-one (x) (if (= (feq :f32 x (fconst :f32 1.0)) 1) 0 (flog2 :f32 x)) (flog2 :f32 x)))
     "(name vars pattern replacement): the SPIR-V float semantics under a
      module's float environment (denormals and NaNs preserved) in the
      spelling of the plain primitive; each is an IEEE identity (checked by
@@ -94,7 +101,9 @@
      environment FENV, as the matcher sees it: *SPV-FLOAT-RULES* applied,
      float constants as their bits; LANES 1 for a scalar RTYPE"
     (let* ((l (isa.spirv:spv-sem-lambda op rtype :ops ops :fenv fenv))
-           (l (canon (apply-float-rules l))))
+           ;; a scalar body's LETs (the :flush environment's operands given FDAZ) written in, as a
+           ;; guest's are, before the rules read it
+           (l (canon (apply-float-rules (if (= lanes 1) (let-inline l) l)))))
       (multiple-value-bind (params body) (spv-lambda-body l lanes)
         (and params (values params (float-literals body))))))
 
@@ -267,9 +276,24 @@
                               (mapcar (lambda (op) (spv-tile op :bool '(:f32 :f32) :fenv fenv :lanes 1))
                                       '("OpFOrdEqual" "OpFOrdNotEqual" "OpFUnordNotEqual" "OpFOrdLessThan"
                                         "OpFOrdGreaterThan" "OpFOrdLessThanEqual" "OpFOrdGreaterThanEqual"))
-                              (list (spv-tile "OpSelect" :f32 '(:bool :f32 :f32) :fenv fenv :lanes 1))))))
+                              (mapcar (lambda (op) (spv-tile op :bool '(:f32) :fenv fenv :lanes 1))
+                                      '("OpIsNan" "OpIsInf"))
+                              (list (spv-tile "OpSelect" :f32 '(:bool :f32 :f32) :fenv fenv :lanes 1)
+                                    (spv-scalar-bitcast-tile))))))
           (push (cons fenv tiles) *spv-scalar-float-tiles*)
           tiles)))
+
+  (defun spv-scalar-bitcast-tile ()
+    "OpBitcast of a float to a uint, from its DEFSPV: the same bits. A
+     register of the SPIR-V view is a uint, so a float result is written
+     through it; a float operand reads a register as a float leaf
+     (SPV-SCALAR-LEAF-P). There is no tile back from a uint to a float:
+     the two would make a cycle the cover pays for at each node (a test
+     of a float computed as a uint is written on its bits instead,
+     FLOAT-ALTERNATIVES)"
+    (multiple-value-bind (params body)
+        (spv-lambda-body (canon (isa.spirv:spv-sem-lambda "OpBitcast" 'isa.spirv::i32 :ops '(isa.spirv::f32))) 1)
+      (list :op "OpBitcast" :rkind :u32 :params params :okinds '(:f32) :body body :lanes 1)))
 
   (defun spv-scalar-tile-cost (op kind)
     "SPV-TILE-COST of OP on the scalar type of KIND; a window tile's
@@ -344,7 +368,7 @@
      ((:reg f), (:rf F n)), a state slot ((:slot s)), an integer of 32 bits
      or what the instruction knows when it is translated (*STATIC-P*, a
      constant); for a bool, the constants 0 and 1"
-    (declare (ignore leaves))
+    (declare (ignorable leaves))
     (case kind
       (:u32 (or (and (integerp expr) (<= 0 expr #xFFFFFFFF))
                 (and (consp expr) (member (car expr) '(:reg :rf :slot)))
@@ -353,6 +377,9 @@
                 (and (or (symbolp expr) (consp expr)) *static-p* (funcall *static-p* expr)
                      (not (mentions-p expr '(if))))))
       (:bool (and (integerp expr) (<= 0 expr 1)))
+      ;; a float: what a uint leaf is, read as a float (OpBitcast of the
+      ;; register's uint; a constant's bits as a float constant)
+      (:f32 (spv-scalar-leaf-p expr :u32 leaves))
       (t nil)))
 
   (defun spv-scalar-array-word-p (expr)
@@ -365,6 +392,15 @@
          (typep (symbol-value (second expr)) '(simple-array (unsigned-byte 32) (*)))
          *static-p* (funcall *static-p* (third expr))))
 
+  (defun spv-float-form-p (x)
+    "does X read a float: its class, a comparison, or a float operation's value?"
+    (cond ((atom x) nil)
+          ((eq (car x) 'quote) nil)
+          ((member (car x) '(fnan-p finf-p fzero-p fsign flt fle feq funord fadd fsub fmul fdiv ffma fsqrt
+                             fneg fabs fdaz fftz fsat fmin fmax fexp2 flog2 fsin fcos fapprox fconst))
+           t)
+          (t (some #'spv-float-form-p (cdr x)))))
+
   (defun spv-scalar-alternatives (expr kind)
     "the forms the SPIR-V view also covers EXPR as (the host's
      :alternatives): the vocabulary's, and a bit of a value, (bit-at x k), as
@@ -373,16 +409,30 @@
      (SPV-SCALAR-ARRAY-WORD-P) wrapped to 32 bits or more, the word; a
      value of one bit where a bool is read (OpSelect's condition), its test
      against 0, (b2i (/= x 0)), which OpINotEqual makes (a predicate of PR
-     read by SEL). Each an identity"
-    (let ((out (vocabulary-alternatives expr kind)))
+     read by SEL); a choice that reads a float, (if test a b), as (if (= (b2i
+     test) 1) a b), OpSelect on the test as a bool; a float comparison (0 or 1) read
+     as a word, (if (= cmp 1) 1 0), OpSelect on the comparison as a bool. Each an identity"
+    (let ((out (append (float-alternatives expr) (vocabulary-alternatives expr kind))))
       (cond ((and (eq kind :bool) (not (integerp expr)) (not (and (consp expr) (eq (car expr) 'b2i)))
                   (eql (uwidth expr) 1))
              (cons `(b2i (/= ,expr 0)) out))
+            ;; a float comparison read as a word (FSETP's predicate): OpSelect of 1 or 0 on it as a bool
+            ((and (eq kind :u32) (consp expr) (member (car expr) '(feq flt fle funord)))
+             (cons `(if (= ,expr 1) 1 0) out))
             ((and (consp expr) (eq (car expr) 'bit-at) (= (length expr) 3))
              (cons `(bit-field ,(second expr) ,(third expr) 1) out))
             ((and (consp expr) (eq (car expr) 'wrap) (integerp (second expr)) (>= (second expr) 32)
                   (spv-scalar-array-word-p (third expr)))
              (cons (third expr) out))
+            ;; a choice on a test (a float's class, a comparison): OpSelect's condition is the test as a bool
+            ((and (consp expr) (eq (car expr) 'if) (= (length expr) 4)
+                  (not (and (consp (second expr)) (eq (car (second expr)) '=) (eql (third (second expr)) 1)))
+                  (not (and *static-p* (funcall *static-p* (second expr))))
+                  ;; only a choice that reads a float (its test or a branch): an integer one
+                  ;; has its own plans (I2I's clamp, by OpUMin), which this spelling's cycles
+                  ;; would hide from the cover
+                  (some #'spv-float-form-p (cdr expr)))
+             (cons `(if (= (b2i ,(second expr)) 1) ,(third expr) ,(fourth expr)) out))
             (t out))))
 
   (defun spv-scalar-write-kind (target)
@@ -390,15 +440,85 @@
      store an effect, every register and slot a uint"
     (if (member (car target) '(:store :sstore)) :effect :u32))
 
-  (defun spv-scalar-host (&optional fenv)
+  ;; ---- the float policy of a pair (step 9's Q4) -------------------------------------
+  ;; :exact (mle): a plan gives the guest's value bit for bit: its canonical
+  ;; NaN, and no function a declared bound (core's FAPPROX) does not cover.
+  ;; No SPIR-V function has a bound as tight as SM53's MUFU's ([VKSPEC]'s
+  ;; table against [PTXISA]'s), so MUFU has no plan. :any-nan (hle): a NaN
+  ;; result may be any NaN, and an approximate function of the guest is its
+  ;; exact value, which the host's function approximates: the run-time
+  ;; translator counts the instructions it writes so (spvxl.lisp). Each is
+  ;; one more alternative of the cover, not a change of the guest's meaning.
+
+  (defun float-relax (expr)
+    "EXPR with the :any-nan policy's identities, inner forms first: (fapprox
+     fmt unit bound x) as X; (if (fnan-p fmt x) nan x), a NaN result made
+     canonical, as X when NAN is a NaN; (if c x x) as X"
+    (if (or (atom expr) (eq (car expr) 'quote))
+        expr
+        (let ((e (mapcar #'float-relax expr)))
+          (cond ((and (eq (car e) 'fapprox) (= (length e) 5)) (fifth e))
+                ((and (eq (car e) 'if) (= (length e) 4) (equal (third e) (fourth e))) (third e))
+                ((and (eq (car e) 'if) (= (length e) 4)
+                      (consp (second e)) (eq (car (second e)) 'fnan-p)
+                      (integerp (third e))
+                      (member (second (second e)) '(:f32 :f64))
+                      (equal (third (second e)) (fourth e))
+                      (fnan-bits-p (second (second e)) (third e)))
+                 (fourth e))
+                (t e)))))
+
+  (defun float-relaxations (expr)
+    "the forms the :any-nan policy also takes for EXPR: FLOAT-RELAX's, where it changes EXPR"
+    (let ((r (float-relax expr)))
+      (if (equal r expr) nil (list r))))
+
+  (defun fnan-bits-p (fmt bits)
+    "is BITS a NaN of FMT?"
+    (multiple-value-bind (e m) (ecase fmt (:f32 (values 8 23)) (:f64 (values 11 52)))
+      (and (= (ldb (byte e m) bits) (1- (ash 1 e))) (/= (ldb (byte m 0) bits) 0))))
+
+  (defun spv-scalar-any-nan-alternatives (expr kind)
+    "SPV-SCALAR-ALTERNATIVES and the :any-nan policy's FLOAT-RELAXATIONS"
+    (append (float-relaxations expr) (spv-scalar-alternatives expr kind)))
+
+  (defun spv-body-mentions-p (form package names)
+    "does FORM, an instruction's body as written (INSN-BODY), name an
+     operation of NAMES (symbol names)? The macros of PACKAGE, the ISA's,
+     are expanded to see"
+    (cond ((atom form) nil)
+          ((eq (car form) 'quote) nil)
+          ((and (symbolp (car form)) (member (symbol-name (car form)) names :test #'string=)) t)
+          ((and (symbolp (car form)) (eq (symbol-package (car form)) package) (macro-function (car form)))
+           (spv-body-mentions-p (macroexpand-1 form) package names))
+          (t (loop for f on form thereis (spv-body-mentions-p (car f) package names)))))
+
+  (defun spv-relaxed-p (form package)
+    "does FORM, an instruction's body (SPV-BODY-MENTIONS-P), have what the
+     :any-nan policy relaxes: a FAPPROX, or a NaN made canonical (a macro
+     named CANON)?"
+    (spv-body-mentions-p form package '("FAPPROX" "CANON")))
+
+  (defun spv-float-insn-p (form package)
+    "does FORM, an instruction's body (SPV-BODY-MENTIONS-P), compute with a
+     float primitive?"
+    (spv-body-mentions-p form package '("FADD" "FSUB" "FMUL" "FFMA" "FDIV" "FSQRT" "FAPPROX" "FCVT" "INT-TO-F"
+                                        "FCVT-TO-INT" "FROUND-INT" "FLT" "FLE" "FEQ" "FUNORD" "FMIN" "FMAX")))
+
+  (defun spv-scalar-host (&optional fenv (policy :exact))
     "the host table of the SPIR-V view (header): the scalar integer tiles,
-     and with the float environment FENV the scalar float tiles"
+     and with the float environment FENV the scalar float tiles, under the
+     float POLICY (:exact or :any-nan, above)"
+    (check-type policy (member :exact :any-nan))
     (list :tiles (if fenv
                      (lambda () (append (spv-scalar-int-tiles) (spv-window-tiles) (spv-scalar-float-tiles fenv)))
                      #'spv-scalar-mem-tiles)
           :leaf-p #'spv-scalar-leaf-p :cost #'spv-scalar-tile-cost :operand #'spv-operand-value
-          :write-kind #'spv-scalar-write-kind :alternatives #'spv-scalar-alternatives :emitter #'spv-emit-step
-          :memory '(:order :le :read le-mem :write le-store :address-width 32)))
+          :write-kind #'spv-scalar-write-kind
+          :alternatives (if (eq policy :any-nan) #'spv-scalar-any-nan-alternatives #'spv-scalar-alternatives)
+          :emitter #'spv-emit-step
+          :memory '(:order :le :read le-mem :write le-store :address-width 32)
+          :fenv fenv :policy policy))
 
   (defvar *spv-scalar-mem-tiles* nil)
 
@@ -411,4 +531,16 @@
     :tiles spv-scalar-mem-tiles :leaf-p spv-scalar-leaf-p :cost spv-scalar-tile-cost
     :operand spv-operand-value :write-kind spv-scalar-write-kind :alternatives spv-scalar-alternatives
     :emitter spv-emit-step
-    :memory (:order :le :read le-mem :write le-store :address-width 32)))
+    :memory (:order :le :read le-mem :write le-store :address-width 32))
+
+  ;; the float hosts of the run-time translator (spvxl.lisp): each module
+  ;; declares SignedZeroInfNanPreserve and its denormal mode (step 9's G9),
+  ;; :preserve (DenormPreserve) or :flush (DenormFlushToZero); mle's
+  ;; policy, or hle's
+  (defvar *spv-float-hosts*
+    (loop for (name denorm policy) in '((:spv-float :preserve :exact) (:spv-float-flush :flush :exact)
+                                        (:spv-float-any :preserve :any-nan) (:spv-float-flush-any :flush :any-nan))
+          collect (cons name (spv-scalar-host (list :denorm denorm :nan :preserve) policy))))
+
+  (dolist (h *spv-float-hosts*)
+    (setq *isel-hosts* (cons h (remove (car h) *isel-hosts* :key #'car)))))

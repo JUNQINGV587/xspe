@@ -6,22 +6,30 @@
 ;;;; each reason it can give here: a branch (flow, step 9d), an EXIT under a
 ;;;; predicate (an end decided at run time), no EXIT before the last word, a
 ;;;; word that no encoding matches, a constant word past the uniform range,
-;;;; an instruction with no plan for its fields. Prints each module's word
-;;;; count, why it failed (0: it did not) and at which word, and an FNV-1a
-;;;; hash of its words; evaluated, (MAIN) prints the same.
+;;;; an instruction with no plan for its fields, a float instruction with no
+;;;; plan under mle's policy (MUFU, an approximation; FFMA in a directed
+;;;; rounding, step 9's Q3). Then SM53XLA's programs (hle's policy). Prints
+;;;; each module's word count, why it failed (0: it did not) and at which
+;;;; word, the float environment it took (ENV, its place in the host list),
+;;;; if it has float instructions (FLOATS), how many instructions it relaxed
+;;;; (RELAXED) and an FNV-1a hash of its words; evaluated, (MAIN) prints the
+;;;; same.
 
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun low-xl-programs ()
-    "(name harness . items): the tests' programs, then the refused ones"
+    "(name harness . items): the tests' programs, then the refused ones, then SM53XLA's (harness 2)"
     (append (mapcar (lambda (p) (list* (car p) 1 (cdr p))) (xl-programs))
             (mapcar (lambda (p) (list* (concatenate 'string (car p) "-stage") 0 (cdr p))) (xl-programs))
             (list (list* "flow" 1 '((mov32i :rd 1 :imm32 1) (bra :target 8) (exit)))
                   (list* "end" 1 '((mov32i :rd 1 :imm32 1) (exit :pred 0)))
                   (list* "open" 1 '((mov32i :rd 1 :imm32 1) (iadd-r :rd 2 :ra 1 :rb 1)))
                   (list* "range" 1 '((mov-c :rd 1 :cbuf-bank 0 :cbuf-offset 5000 :mask 15) (exit)))
-                  (list* "plan" 1 '((iadd-r :rd 1 :ra 2 :rb 3 :x 1) (exit))))))
+                  (list* "plan" 1 '((iadd-r :rd 1 :ra 2 :rb 3 :x 1) (exit)))
+                  (list* "mufu-exact" 1 '((mufu :rd 1 :ra 2 :fn 3) (exit)))
+                  (list* "ffma-rz" 1 '((ffma-r :rd 1 :ra 2 :rb 3 :rc 4 :rnd 3) (exit))))
+            (mapcar (lambda (p) (list* (car p) 2 (cdr p))) (xla-programs))))
   (defun low-xl-words ()
     "each program's words, then a program whose second word no encoding matches, one list"
     (append (loop for p in (low-xl-programs) append (xl-program (cddr p)))
@@ -33,28 +41,50 @@
 (low-xl-declaim)
 (defvar *low-xl* (make-sm53xl-xl))
 (declaim (type sm53xl-xl *low-xl*))
+(defvar *low-xla* (make-sm53xla-xl))
+(declaim (type sm53xla-xl *low-xla*))
 
-(defun low-xl-report (name n)
-  (declare (type u32 n))
-  (let ((h #xCBF29CE484222325) (x *low-xl*))
-    (declare (type (unsigned-byte 64) h))
-    (dotimes (i n) (setq h (wrap 64 (* (logxor h (aref (sm53xl-words x) i)) #x100000001B3))))
-    (host-write-string name)
-    (host-write-string " words ")
-    (host-write-dec n)
-    (host-write-string " why ")
-    (host-write-dec (sm53xl-why x))
-    (host-write-string " at ")
-    (host-write-dec (sm53xl-fail-pc x))
-    (host-write-string " hash ")
-    (host-write-hex h 16)
-    (host-newline)))
+(defmacro def-low-xl-report ()
+  "LOW-XL-REPORT: a translator's module words are an array of the builder's size"
+  `(defun low-xl-report (name n words why pc env floats relaxed)
+    (declare (type u32 n why pc env floats relaxed)
+             (type (simple-array (unsigned-byte 32) (,(isa.spirv::spv-total-words))) words))
+    (let ((h #xCBF29CE484222325))
+      (declare (type (unsigned-byte 64) h))
+      (dotimes (i n) (setq h (wrap 64 (* (logxor h (aref words i)) #x100000001B3))))
+      (host-write-string name)
+      (host-write-string " words ")
+      (host-write-dec n)
+      (host-write-string " why ")
+      (host-write-dec why)
+      (host-write-string " at ")
+      (host-write-dec pc)
+      (host-write-string " env ")
+      (host-write-dec env)
+      (host-write-string " floats ")
+      (host-write-dec floats)
+      (host-write-string " relaxed ")
+      (host-write-dec relaxed)
+      (host-write-string " hash ")
+      (host-write-hex h 16)
+      (host-newline))))
+(def-low-xl-report)
 
 (defun low-xl-run (name at n harness)
-  "the program of N words from word AT of *LOW-XL-WORDS*, translated"
-  (declare (type u32 at n) (type u1 harness))
-  (dotimes (i n) (setf (aref (sm53xl-code *low-xl*) i) (aref *low-xl-words* (+ at i))))
-  (low-xl-report name (sm53xl-translate *low-xl* n 0 harness)))
+  "the program of N words from word AT of *LOW-XL-WORDS*, translated: by SM53XL in the harness
+   (HARNESS 1) or as a stage (0), by SM53XLA in the harness (2)"
+  (declare (type u32 at n harness))
+  (if (= harness 2)
+      (let ((x *low-xla*))
+        (dotimes (i n) (setf (aref (sm53xla-code x) i) (aref *low-xl-words* (+ at i))))
+        (let ((m (sm53xla-translate x n 0 1)))
+          (low-xl-report name m (sm53xla-words x) (sm53xla-why x) (sm53xla-fail-pc x) (sm53xla-env x)
+                         (sm53xla-floats x) (sm53xla-relaxed x))))
+      (let ((x *low-xl*))
+        (dotimes (i n) (setf (aref (sm53xl-code x) i) (aref *low-xl-words* (+ at i))))
+        (let ((m (sm53xl-translate x n 0 harness)))
+          (low-xl-report name m (sm53xl-words x) (sm53xl-why x) (sm53xl-fail-pc x) (sm53xl-env x)
+                         (sm53xl-floats x) (sm53xl-relaxed x))))))
 
 (defmacro low-xl-calls ()
   "a LOW-XL-RUN for each program, at its words"

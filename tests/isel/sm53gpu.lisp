@@ -13,7 +13,9 @@
 ;;;; bindings 0 and 1). The same file writes the modules for spirv-val
 ;;;; (isel_sm53spv_val, usseval.cmake with Vulkan 1.2), whichever of the two
 ;;;; directory variables is bound; for spirv-val also each program's module
-;;;; with no harness.
+;;;; with no harness. SM53XLA's programs (hle's float policy) run the same
+;;;; way: MUFU at its special values, where the device's GLSL.std.450
+;;;; functions are exact [GLSL450R17] (LG2(0) = -inf).
 
 (in-package :isel)
 
@@ -29,6 +31,7 @@
 (defconstant +xg-n+ 64)
 (defconstant +xg-bank-words+ 4096)
 (defvar *xg-x* (make-sm53xl-xl))
+(defvar *xg-xa* (make-sm53xla-xl))
 (defvar *xg-warp* (isa.sm53::make-sm53-warp))
 (defvar *xg-cases* nil)
 
@@ -65,21 +68,34 @@
                        out))))
     (reverse out)))
 
-(defun xg-case (name items)
-  "translate ITEMS' program from word 0 in the harness, run it on the interpreter, write the case"
+(defun xg-translate (any n harness)
+  "the program in the code of *XG-X* (ANY nil) or *XG-XA* (ANY t), N words, translated -> its words, or
+   (values nil why pc op)"
+  (if any
+      (let ((m (sm53xla-translate *xg-xa* n 0 harness)))
+        (if (= m 0)
+            (values nil (sm53xla-why *xg-xa*) (sm53xla-fail-pc *xg-xa*) (sm53xla-fail-op *xg-xa*))
+            (loop for i below m collect (aref (sm53xla-words *xg-xa*) i))))
+      (let ((m (sm53xl-translate *xg-x* n 0 harness)))
+        (if (= m 0)
+            (values nil (sm53xl-why *xg-x*) (sm53xl-fail-pc *xg-x*) (sm53xl-fail-op *xg-x*))
+            (loop for i below m collect (aref (sm53xl-words *xg-x*) i))))))
+
+(defun xg-case (name items &optional any)
+  "translate ITEMS' program from word 0 in the harness (by SM53XLA when ANY), run it on the interpreter,
+   write the case"
   (let ((words (xl-program items)))
-    (loop for word in words for i from 0 do (setf (aref (sm53xl-code *xg-x*) i) word))
-    (let ((n (sm53xl-translate *xg-x* (length words) 0 1)))
-      (when (= n 0)
-        (error "~A: not translated: why ~D at word ~D (op ~D)" name (sm53xl-why *xg-x*) (sm53xl-fail-pc *xg-x*)
-               (sm53xl-fail-op *xg-x*)))
-      (xg-write name "spv" (loop for i below n collect (aref (sm53xl-words *xg-x*) i)))
-      (format t "~A: ~D words~%" name n))
+    (loop for word in words for i from 0
+          do (setf (aref (if any (sm53xla-code *xg-xa*) (sm53xl-code *xg-x*)) i) word))
+    (multiple-value-bind (out why pc op) (xg-translate any (length words) 1)
+      (unless out (error "~A: not translated: why ~D at word ~D (op ~D)" name why pc op))
+      (xg-write name "spv" out)
+      (format t "~A: ~D words~%" name (length out)))
     ;; for spirv-val, the module of the stage with no harness too
     (when (boundp '*usseval-dir*)
-      (let ((n (sm53xl-translate *xg-x* (length words) 0 0)))
-        (when (= n 0) (error "~A: not translated as a stage: why ~D" name (sm53xl-why *xg-x*)))
-        (xg-write (concatenate 'string name "-stage") "spv" (loop for i below n collect (aref (sm53xl-words *xg-x*) i)))))
+      (multiple-value-bind (out why) (xg-translate any (length words) 0)
+        (unless out (error "~A: not translated as a stage: why ~D" name why))
+        (xg-write (concatenate 'string name "-stage") "spv" out)))
     ;; banks 0 and 1: random words, the same in the interpreter's banks and the uniform buffers
     (dotimes (bank 2)
       (dotimes (i +xg-bank-words+) (setf (aref isa.sm53:*sm53-cb* (+ (* bank 16384) i)) (xg-rnd 32)))
@@ -91,6 +107,7 @@
     (push (format nil "~A ~D ~8,'0X -1 0" name +xg-n+ #xFFFFFFFF) *xg-cases*)))
 
 (dolist (p (xl-programs)) (xg-case (car p) (cdr p)))
+(dolist (p (xla-programs)) (xg-case (car p) (cdr p) t))
 
 (with-open-file (f (format nil "~A/cases" *xg-dir*) :direction :output :if-exists :supersede)
   (dolist (c (reverse *xg-cases*)) (format f "~A~%" c)))

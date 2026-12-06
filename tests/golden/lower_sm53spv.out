@@ -1,12 +1,19 @@
-alu words 5714 why 0 at 0 hash 1ED42B78D4AF5314
-pred words 5520 why 0 at 0 hash 10CB652252DD506F
-cbuf words 5344 why 0 at 0 hash 6DB23C6EA58136AD
-alu-stage words 748 why 0 at 0 hash 441E71F8348183FF
-pred-stage words 659 why 0 at 0 hash 066C3A551EE0CFC6
-cbuf-stage words 491 why 0 at 0 hash 1CE4266475CDDB81
-flow words 0 why 3 at 2 hash CBF29CE484222325
-end words 0 why 4 at 2 hash CBF29CE484222325
-open words 0 why 7 at 2 hash CBF29CE484222325
-range words 0 why 6 at 1 hash CBF29CE484222325
-plan words 0 why 2 at 1 hash CBF29CE484222325
-encoding words 0 why 1 at 1 hash CBF29CE484222325
+alu words 5714 why 0 at 0 env 0 floats 0 relaxed 0 hash 1ED42B78D4AF5314
+pred words 5520 why 0 at 0 env 0 floats 0 relaxed 0 hash 10CB652252DD506F
+cbuf words 5344 why 0 at 0 env 0 floats 0 relaxed 0 hash 6DB23C6EA58136AD
+float words 6527 why 0 at 0 env 1 floats 1 relaxed 0 hash C5A44420F848DD39
+ftz words 5185 why 0 at 0 env 0 floats 1 relaxed 0 hash DA91C6ACDA86CC86
+alu-stage words 748 why 0 at 0 env 0 floats 0 relaxed 0 hash 441E71F8348183FF
+pred-stage words 659 why 0 at 0 env 0 floats 0 relaxed 0 hash 066C3A551EE0CFC6
+cbuf-stage words 491 why 0 at 0 env 0 floats 0 relaxed 0 hash 1CE4266475CDDB81
+float-stage words 1599 why 0 at 0 env 1 floats 1 relaxed 0 hash E49A7A122660F39E
+ftz-stage words 325 why 0 at 0 env 0 floats 1 relaxed 0 hash BAE65CB483E2260C
+flow words 0 why 3 at 2 env 0 floats 0 relaxed 0 hash CBF29CE484222325
+end words 0 why 4 at 2 env 0 floats 0 relaxed 0 hash CBF29CE484222325
+open words 0 why 7 at 2 env 0 floats 0 relaxed 0 hash CBF29CE484222325
+range words 0 why 6 at 1 env 0 floats 0 relaxed 0 hash CBF29CE484222325
+plan words 0 why 2 at 1 env 1 floats 0 relaxed 0 hash CBF29CE484222325
+mufu-exact words 0 why 9 at 1 env 1 floats 0 relaxed 0 hash CBF29CE484222325
+ffma-rz words 0 why 9 at 1 env 1 floats 0 relaxed 0 hash CBF29CE484222325
+mufu words 5349 why 0 at 0 env 0 floats 1 relaxed 8 hash EEA4D996DA9D296D
+encoding words 0 why 1 at 1 env 0 floats 0 relaxed 0 hash CBF29CE484222325

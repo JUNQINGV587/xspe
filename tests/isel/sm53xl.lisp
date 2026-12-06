@@ -3,16 +3,21 @@
 ;;;;
 ;;;; DEFINE-SPV-TRANSLATOR (src/isel/spvxl.lisp) on SM53 and the scalar
 ;;;; SPIR-V tiles, with the integer instructions that step 9c's programs
-;;;; use and EXIT. The ISA gives the rest: its decoder (DEFINE-DECODER),
-;;;; its guard (SM53-GUARD: PT, or a predicate of PR), its scheduling words
-;;;; (SM53-SCHED-P), its constant buffers (*SM53-CB*, 32 banks of 16384
-;;;; words). Step 9f makes the build's own translator from all the
-;;;; instructions; this one is smaller, so that a test builds it in
-;;;; seconds.
+;;;; use, the float ones of step 9e's and EXIT. The ISA gives the rest: its
+;;;; decoder (DEFINE-DECODER), its guard (SM53-GUARD: PT, or a predicate of
+;;;; PR), its scheduling words (SM53-SCHED-P), its constant buffers
+;;;; (*SM53-CB*, 32 banks of 16384 words). Step 9f makes the build's own
+;;;; translator from all the instructions; these are smaller, so that a test
+;;;; builds them in seconds.
+;;;;
+;;;; Two translators, whatever the build's mode: SM53XL under mle's float
+;;;; policy (:exact), which tries DenormFlushToZero first, then
+;;;; DenormPreserve (step 9's G9); SM53XLA under hle's (:any-nan), for MUFU,
+;;;; which :exact refuses.
 
 (in-package :isel)
 
-(define-spv-translator sm53xl :isa isa.sm53::sm53 :host :spv-scalar
+(define-spv-translator sm53xl :isa isa.sm53::sm53 :hosts (:spv-float-flush :spv-float)
   :decode isa.sm53::sm53-decode :guard isa.sm53::sm53-guard :skip isa.sm53::sm53-sched-p
   :arrays ((isa.sm53::*sm53-cb* :bank-words 16384 :set 1))
   :names (isa.sm53::exit
@@ -26,7 +31,14 @@
           isa.sm53::imul-r isa.sm53::imad-r isa.sm53::xmad-r isa.sm53::lea-lr isa.sm53::shf-lr
           isa.sm53::icmp-r isa.sm53::i2i-r
           isa.sm53::pset isa.sm53::psetp
-          isa.sm53::bra))
+          isa.sm53::bra
+          isa.sm53::fadd-r isa.sm53::fadd-c isa.sm53::fmul-r isa.sm53::ffma-r isa.sm53::fmnmx-r
+          isa.sm53::fsetp-r isa.sm53::fset-r isa.sm53::fcmp-r isa.sm53::rro-r isa.sm53::fchk-r isa.sm53::mufu))
+
+(define-spv-translator sm53xla :isa isa.sm53::sm53 :hosts (:spv-float-any)
+  :decode isa.sm53::sm53-decode :guard isa.sm53::sm53-guard :skip isa.sm53::sm53-sched-p
+  :arrays ((isa.sm53::*sm53-cb* :bank-words 16384 :set 1))
+  :names (isa.sm53::exit isa.sm53::mov32i isa.sm53::fadd-r isa.sm53::mufu))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun xl-asm (name &rest fields)
@@ -88,6 +100,52 @@
              (lop-c :rd 6 :ra 2 :cbuf-bank 1 :cbuf-offset 4000 :op 2 :pred-d 7)
              (isetp-c :pred-d 0 :pred-dn 7 :ra 1 :cbuf-bank 0 :cbuf-offset 12 :cmp 1 :pred-s 7)
              (sel-c :rd 7 :ra 2 :cbuf-bank 1 :cbuf-offset 16 :pred-s 0)
+             (exit)))
+     ;; floats (step 9e) under DenormPreserve: FADD in the four roundings (the
+     ;; directed ones as TwoSum's step), FTZ, .SAT and a modifier; FMUL;
+     ;; FMNMX; FSETP, FSET, FCMP; RRO; FCHK; a constant buffer's word
+     (cons "float"
+           '((fadd-r :rd 4 :ra 1 :rb 2)
+             (fadd-r :rd 5 :ra 1 :rb 2 :rnd 3)
+             (fadd-r :rd 6 :ra 1 :rb 2 :rnd 1)
+             (fadd-r :rd 7 :ra 1 :rb 2 :rnd 2)
+             (fadd-r :rd 8 :ra 1 :rb 2 :ftz 1)
+             (fadd-r :rd 9 :ra 1 :rb 3 :sat 1)
+             (fadd-r :rd 10 :ra 1 :rb 2 :neg-b 1)
+             (fadd-c :rd 11 :ra 1 :cbuf-bank 0 :cbuf-offset 4)
+             (fmul-r :rd 12 :ra 1 :rb 2)
+             (fmnmx-r :rd 13 :ra 1 :rb 2 :pred-s 7)
+             (fsetp-r :pred-d 0 :pred-dn 7 :ra 1 :rb 2 :cmp 1 :pred-s 7)
+             (fset-r :rd 14 :ra 1 :rb 2 :cmp 2 :bf 1 :pred-s 7)
+             (fcmp-r :rd 15 :ra 1 :rb 2 :rc 3 :cmp 1)
+             (rro-r :rd 16 :rb 1)
+             (fchk-r :pred-d 1 :rb 2)
+             (exit)))
+     ;; every float instruction with FTZ: the module flushes (DenormFlushToZero)
+     (cons "ftz"
+           '((fadd-r :rd 4 :ra 1 :rb 2 :ftz 1)
+             (fmul-r :rd 5 :ra 1 :rb 2 :fmz 1)
+             (fadd-r :rd 6 :ra 4 :rb 5 :ftz 1)
+             (exit)))))
+
+  ;; SM53XLA's program: MUFU at its special values (on the device: exact,
+  ;; the GLSL.std.450 functions' special values [GLSL450R17] under
+  ;; SignedZeroInfNanPreserve), LG2(0) among them
+  (defun xla-programs ()
+    (list
+     (cons "mufu"
+           '((mov32i :rd 1 :imm32 0)
+             (mov32i :rd 2 :imm32 #x80000000)
+             (mov32i :rd 3 :imm32 #x7F800000)
+             (mov32i :rd 4 :imm32 #xFF800000)
+             (mufu :rd 10 :ra 1 :fn 3)
+             (mufu :rd 11 :ra 2 :fn 3)
+             (mufu :rd 12 :ra 3 :fn 3)
+             (mufu :rd 13 :ra 1 :fn 4)
+             (mufu :rd 14 :ra 2 :fn 4)
+             (mufu :rd 15 :ra 4 :fn 2)
+             (mufu :rd 16 :ra 1 :fn 5)
+             (mufu :rd 17 :ra 3 :fn 4)
              (exit))))))
 
 (defmacro xl-array (form)

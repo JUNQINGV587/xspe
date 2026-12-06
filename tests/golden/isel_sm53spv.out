@@ -572,4 +572,62 @@ front-fails: 2 ldg stg
 no-cover: 2 r2p-c r2p-r
 shf-li's plan as shf-ri: refuted
 popc-r's plan as flo-r: refuted
+== :spv-float
+fadd-r: 8 plans, verified 64/64
+fadd-c: 8 plans, verified 64/64
+fadd-i: 8 plans, verified 64/64
+fadd32i: 7 plans, verified 56/56
+fmul-r: 4 plans, verified 8/8
+fmul32i: 3 plans, verified 24/24
+ffma-r: 1 plans, verified 8/8
+fmnmx-r: 7 plans, verified 56/56
+fsetp-r: 6 plans, verified 48/48
+fset-r: 9 plans, verified 72/72
+mufu: 1 plans, verified 8/8
+rro-r: 4 plans, verified 32/32
+fcmp-r: 3 plans, verified 24/24
+fchk-r: 1 plans, verified 8/8
+dadd-r: 0 plans, verified 0/0
+:spv-float proofs: proved 44, unsupported 6, not proved 20
+:spv-float no plan: dadd-r ffma-r mufu
+== :spv-float-flush
+fadd-r: 2 plans, verified 8/8
+fadd-c: 2 plans, verified 8/8
+fadd-i: 2 plans, verified 16/16
+fadd32i: 2 plans, verified 16/16
+fmul-r: 3 plans, verified 8/8
+fmul32i: 3 plans, verified 24/24
+ffma-r: 1 plans, verified 8/8
+fmnmx-r: 1 plans, verified 8/8
+fsetp-r: 6 plans, verified 48/48
+fset-r: 9 plans, verified 44/44
+mufu: 1 plans, verified 8/8
+rro-r: 3 plans, verified 24/24
+fcmp-r: 3 plans, verified 24/24
+fchk-r: 1 plans, verified 8/8
+dadd-r: 0 plans, verified 0/0
+:spv-float-flush proofs: proved 29, unsupported 6, not proved 4
+:spv-float-flush no plan: dadd-r ffma-r fmnmx-r mufu
+== :spv-float-any
+fadd-r: 8 plans, verified 64/64
+fadd-c: 8 plans, verified 63/64
+fadd-i: 8 plans, verified 64/64
+fadd32i: 7 plans, verified 56/56
+fmul-r: 4 plans, verified 8/8
+fmul32i: 3 plans, verified 24/24
+ffma-r: 1 plans, verified 8/8
+fmnmx-r: 7 plans, verified 56/56
+fsetp-r: 6 plans, verified 48/48
+fset-r: 9 plans, verified 72/72
+mufu: 5 plans, verified 32/40
+rro-r: 4 plans, verified 32/32
+fcmp-r: 3 plans, verified 24/24
+fchk-r: 1 plans, verified 8/8
+dadd-r: 0 plans, verified 0/0
+:spv-float-any proofs: proved 29, unsupported 10, not proved 35
+:spv-float-any no plan: dadd-r ffma-r
+fadd-r's plan: proved
+fadd-r's plan with rm for rp: not proved
+rro-r's plan: proved
+rro-r's plan for |b|: refuted
 [exit 0]
