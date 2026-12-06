@@ -157,6 +157,12 @@
     (vf-run cpu 'vcrsp.t :vd 11 :vs 3 :vt 7)                    ; C230
     (vf-want "vcrsp.t x cross y = z: lane 2" (s 75) #x3F800000)
     (vf-want "vcrsp.t x cross y = z: lane 0" (s 11) 0)
+    (sets 28 #x3F800000) (sets 60 #x40000000) (sets 92 #x40400000) ; C700 = (1, 2, 3)
+    (sets 29 #x40800000) (sets 61 #x40A00000) (sets 93 #x40C00000) ; C710 = (4, 5, 6)
+    (vf-run cpu 'vcrsp.t :vd 28 :vs 28 :vt 29)                  ; vd = vs: z, then y and x from it
+    (vf-want "vcrsp.t vd = vs: z = 1*5 - 2*4" (s 92) #xC0400000)
+    (vf-want "vcrsp.t vd = vs: y = -3*4 - 1*6, the new z" (s 60) #xC1900000)
+    (vf-want "vcrsp.t vd = vs: x = -18*6 - -3*5, the new y z" (s 28) #xC2BA0000)
     (sets 3 0) (sets 35 0) (sets 67 0) (sets 99 #x3F800000)     ; C030 = the identity quaternion
     (vf-run cpu 'vqmul.q :vd 7 :vs 3 :vt 0)
     (vf-want "vqmul.q identity * (1 2 3 4): lane 0" (s 7) #x3F800000)

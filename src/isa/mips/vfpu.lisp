@@ -881,13 +881,13 @@
   `(let ((sp (vfc 0)) (tp (vfpu-rw (vfc 1) #xF00FF ,tadd)))
      (vfpu-dot (vfpu-src cpu sp vs ,n 0) (vfpu-src cpu sp vs ,n 1) (vfpu-src cpu sp vs ,n 2) (vfpu-src cpu sp vs ,n 3)
                (vfpu-src cpu tp vt ,n 0) (vfpu-src cpu tp vt ,n 1) (vfpu-src cpu tp vt ,n 2) (vfpu-src cpu tp vt ,n 3))))
+;; VCRSP.T computes z, y, then x, each written before the next reads the registers: a destination
+;; that overlaps a source feeds the later lanes ([PSPAUTOTESTS] cpu/vfpu/overlap_vcrsp)
 (defvfpu vcrsp (:t) (vd vs vt) "Vector Cross Product"
-  (let ((d0 (vfpu-sdot 3 0 (vfpu-raw vt 3 2) (vfpu-rneg (vfpu-raw vt 3 1)) 0))
-        (d1 (vfpu-sdot 3 (vfpu-rneg (vfpu-raw vt 3 2)) 0 (vfpu-raw vt 3 0) 0))
-        (d2 (vfpu-plast 3 #x200B1)))
-    (setf (vfr (vfpu-lane vd 3 0)) d0 (vfr (vfpu-lane vd 3 1)) d1)
-    (vfpu-dst-last cpu vd 3 d2)
-    (vfpu-eat cpu)))
+  (vfpu-dst-last cpu vd 3 (vfpu-plast 3 #x200B1))
+  (setf (vfr (vfpu-lane vd 3 1)) (vfpu-sdot 3 (vfpu-rneg (vfpu-raw vt 3 2)) 0 (vfpu-raw vt 3 0) 0))
+  (setf (vfr (vfpu-lane vd 3 0)) (vfpu-sdot 3 0 (vfpu-raw vt 3 2) (vfpu-rneg (vfpu-raw vt 3 1)) 0))
+  (vfpu-eat cpu))
 (defvfpu vqmul (:q) (vd vs vt) "Vector Quaternion Multiply"
   (let ((d0 (vfpu-sdot 4 (vfpu-raw vt 4 3) (vfpu-raw vt 4 2) (vfpu-rneg (vfpu-raw vt 4 1)) (vfpu-raw vt 4 0)))
         (d1 (vfpu-sdot 4 (vfpu-rneg (vfpu-raw vt 4 2)) (vfpu-raw vt 4 3) (vfpu-raw vt 4 0) (vfpu-raw vt 4 1)))
