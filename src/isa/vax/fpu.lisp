@@ -136,17 +136,17 @@
 ;;; ---- conversions ---------------------------------------------------------------------
 
 ;; FROM to TO, rounded (exact when TO is the wider)
-(defmacro def-cvt (name from to)
+(defmacro def-cvt-float (name from to)
   `(defvax ,name (src dst)
      (:doc ,(format nil "~A" name))
      (dec-check (,from src)
        (with-dec-convert ((r st) ,to ,from src)
          (put-float ,to dst r st)))))
 
-(def-cvt cvtfd :dec-f :dec-d) (def-cvt cvtfg :dec-f :dec-g) (def-cvt cvtfh :dec-f :dec-h)
-(def-cvt cvtdh :dec-d :dec-h) (def-cvt cvtgh :dec-g :dec-h)
-(def-cvt cvtdf :dec-d :dec-f) (def-cvt cvtgf :dec-g :dec-f)
-(def-cvt cvthf :dec-h :dec-f) (def-cvt cvthd :dec-h :dec-d) (def-cvt cvthg :dec-h :dec-g)
+(def-cvt-float cvtfd :dec-f :dec-d) (def-cvt-float cvtfg :dec-f :dec-g) (def-cvt-float cvtfh :dec-f :dec-h)
+(def-cvt-float cvtdh :dec-d :dec-h) (def-cvt-float cvtgh :dec-g :dec-h)
+(def-cvt-float cvtdf :dec-d :dec-f) (def-cvt-float cvtgf :dec-g :dec-f)
+(def-cvt-float cvthf :dec-h :dec-f) (def-cvt-float cvthd :dec-h :dec-d) (def-cvt-float cvthg :dec-h :dec-g)
 
 ;; an integer of N bits to FMT, rounded (exact but for a longword to F)
 (defmacro def-cvt-from-int (name n fmt)
