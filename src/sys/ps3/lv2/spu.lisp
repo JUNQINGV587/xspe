@@ -34,7 +34,7 @@
 
 (in-package :sys.ps3.lv2)
 
-(defconstant spu-max 8)
+(defconstant spu-max 16)
 (defconstant spu-quantum 10000)          ; instructions an SPU runs alone per scheduler turn
 
 (defconstant spu-free 0)
@@ -48,15 +48,15 @@
 (defconstant spu-owner-thread 3)         ; a thread of an SPU thread group (sputhr.lisp)
 (defconstant spu-owner-wkl 4)            ; a SPURS instance's SPU, in a game's policy module (spurswkl.lisp)
 
-(declaim (type (simple-array isa.spu:spu (8)) *spu*)
-         (type (simple-array (unsigned-byte 8) (8)) *spu-state* *spu-owner*)
-         (type (simple-array (unsigned-byte 32) (8)) *spu-tag*)
+(declaim (type (simple-array isa.spu:spu (16)) *spu*)
+         (type (simple-array (unsigned-byte 8) (16)) *spu-state* *spu-owner*)
+         (type (simple-array (unsigned-byte 32) (16)) *spu-tag*)
          (type (unsigned-byte 64) *spu-ran*))
-(defparameter *spu* (let ((v (make-array 8))) (dotimes (i 8 v) (setf (aref v i) (isa.spu:make-spu)))))
-(defparameter *spu-state* (make-array 8 :element-type '(unsigned-byte 8) :initial-element 0))
-(defparameter *spu-owner* (make-array 8 :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *spu* (let ((v (make-array 16))) (dotimes (i 16 v) (setf (aref v i) (isa.spu:make-spu)))))
+(defparameter *spu-state* (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *spu-owner* (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0))
 ;; the owner's name for the slot's work (a SPURS task's index in spurs.lisp, a job chain's in spursjob.lisp)
-(defparameter *spu-tag* (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *spu-tag* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *spu-ran* 0)                ; SPU instructions run since the reset
 
 (defmacro spu-cpu (slot) `(aref *spu* ,slot))
@@ -98,10 +98,10 @@
 
 ;; the wait for a lost reservation on host threads (below, "the wait for a lost reservation")
 (defconstant spu-no-line #xFFFFFFFFFFFFFFFF)
-(declaim (type (simple-array (unsigned-byte 64) (8)) *spu-line-watch*)
+(declaim (type (simple-array (unsigned-byte 64) (16)) *spu-line-watch*)
          (type (unsigned-byte 32) *spu-line-watching*)
          (type (unsigned-byte 64) *spu-line-wakes*))
-(defparameter *spu-line-watch* (make-array 8 :element-type '(unsigned-byte 64) :initial-element spu-no-line)
+(defparameter *spu-line-watch* (make-array 16 :element-type '(unsigned-byte 64) :initial-element spu-no-line)
   "by SPU slot: the line it sleeps on until a store changes it, or SPU-NO-LINE")
 (defparameter *spu-line-watching* 0 "how many slots watch a line")
 (defparameter *spu-line-wakes* 0 "the sleeps for a lost reservation that a store ended")
@@ -335,8 +335,8 @@
       (spu-run-watched slot budget)))
 
 ;; the host mode: the time of each slot's last run, written by its own thread
-(declaim (type (simple-array (unsigned-byte 64) (8)) *spu-run-us*))
-(defparameter *spu-run-us* (make-array 8 :element-type '(unsigned-byte 64) :initial-element 0))
+(declaim (type (simple-array (unsigned-byte 64) (16)) *spu-run-us*))
+(defparameter *spu-run-us* (make-array 16 :element-type '(unsigned-byte 64) :initial-element 0))
 
 (defun spu-slot-timed-run (slot budget)
   "spu-slot-run, its time kept in *spu-run-us* for spu-slot-after's thread"

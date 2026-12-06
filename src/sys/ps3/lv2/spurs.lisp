@@ -147,6 +147,7 @@
 (defconstant tk-pending 1)         ; created, waits for an SPU of the pool
 (defconstant tk-running 2)
 (defconstant tk-waiting 3)         ; parked in WAIT_SIGNAL
+(defconstant tk-exited 4)          ; Taskset2 task exited, waiting to be joined
 
 (declaim (type (simple-array (unsigned-byte 32) (4)) *sp-ea* *sp-flags*)
          (type (simple-array (unsigned-byte 8) (4)) *sp-nspu*)
@@ -154,6 +155,7 @@
          (type (simple-array (unsigned-byte 32) (16)) *ts-ea*)
          (type (simple-array (unsigned-byte 8) (16)) *ts-sp*)
          (type (simple-array (unsigned-byte 8) (32)) *tk-ts* *tk-id* *tk-state* *tk-spu* *tk-signal*)
+         (type (simple-array (unsigned-byte 32) (32)) *tk-exit-code*)
          (type (unsigned-byte 32) *spurs-scratch*))
 (defparameter *sp-ea* (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *sp-flags* (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0))
@@ -167,6 +169,7 @@
 (defparameter *tk-state* (make-array 32 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *tk-spu* (make-array 32 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *tk-signal* (make-array 32 :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *tk-exit-code* (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *spurs-scratch* 0)        ; 64 bytes of HLE memory for syscall arguments
 
 (defun spurs-reset ()
@@ -177,7 +180,7 @@
   (dotimes (i spurs-ts-max) (setf (aref *ts-ea* i) 0 (aref *ts-sp* i) 0))
   (dotimes (i spurs-tk-max)
     (setf (aref *tk-ts* i) 0 (aref *tk-id* i) 0 (aref *tk-state* i) tk-free (aref *tk-spu* i) 0
-          (aref *tk-signal* i) 0)))
+          (aref *tk-signal* i) 0 (aref *tk-exit-code* i) 0)))
 
 (defun spurs-scratch ()
   (when (= *spurs-scratch* 0) (setq *spurs-scratch* (hle-alloc 64 16)))
@@ -548,11 +551,42 @@
       (spurs-task-create taskset task-id elf 0 0 0 argument)
       (if (/= (logand attr 15) 0)
           cell_spurs_task_error_align
-          (spurs-task-create taskset task-id elf
-                             (wrap 32 (mem-read 64 (+ attr 8)))
-                             (mem-read 32 (+ attr 4))
-                             (+ attr 16)
-                             argument))))
+          (let* ((sz (mem-read 32 (+ attr 4)))
+                 (ctx (wrap 32 (mem-read 64 (+ attr 8))))
+                 (eff-sz (if (and (/= ctx 0) (= sz 0)) #x400 sz)))
+            (spurs-task-create taskset task-id elf ctx eff-sz (+ attr 16) argument)))))
+
+(defhle "cellSpurs" "cellSpursJoinTask2" ((taskset u32) (id u32) (exit-code u32))
+  (let ((ts (spurs-ts-find taskset)))
+    (cond ((= taskset 0) cell_spurs_task_error_null_pointer)
+          ((or (/= (logand taskset 127) 0) (and (/= exit-code 0) (/= (logand exit-code 3) 0)))
+           cell_spurs_task_error_align)
+          ((>= id spurs-max-task) cell_spurs_task_error_inval)
+          ((= ts spurs-ts-max) cell_spurs_task_error_srch)
+          (t (let ((tk (spurs-tk-find ts id)))
+               (cond ((= tk spurs-tk-max) cell_spurs_task_error_srch)
+                     ((= (aref *tk-state* tk) tk-exited)
+                      (unless (= exit-code 0) (mem-write 32 exit-code (aref *tk-exit-code* tk)))
+                      (setf (aref *tk-state* tk) tk-free)
+                      (ts-set-bit taskset ts-enabled id 0)
+                      cell_ok)
+                     (t (hle-retry cpu taskset))))))))
+
+(defhle "cellSpurs" "cellSpursTryJoinTask2" ((taskset u32) (id u32) (exit-code u32))
+  (let ((ts (spurs-ts-find taskset)))
+    (cond ((= taskset 0) cell_spurs_task_error_null_pointer)
+          ((or (/= (logand taskset 127) 0) (and (/= exit-code 0) (/= (logand exit-code 3) 0)))
+           cell_spurs_task_error_align)
+          ((>= id spurs-max-task) cell_spurs_task_error_inval)
+          ((= ts spurs-ts-max) cell_spurs_task_error_srch)
+          (t (let ((tk (spurs-tk-find ts id)))
+               (cond ((= tk spurs-tk-max) cell_spurs_task_error_srch)
+                     ((= (aref *tk-state* tk) tk-exited)
+                      (unless (= exit-code 0) (mem-write 32 exit-code (aref *tk-exit-code* tk)))
+                      (setf (aref *tk-state* tk) tk-free)
+                      (ts-set-bit taskset ts-enabled id 0)
+                      cell_ok)
+                     (t cell_spurs_task_error_busy)))))))
 
 (declaim (type (unsigned-byte 32) *spurs-elf-low*))
 (defparameter *spurs-elf-low* 0)
@@ -626,10 +660,16 @@
         (spu-go slot entry)))))
 
 (defun spurs-dispatch ()
-  "start the tasks that wait for an SPU, the job chains' next jobs (spursjob.lisp)
-   and the workloads of a game that are ready (spurswkl.lisp)"
+  "start the tasks that wait for an SPU, wake tasks signalled in memory by a
+   guest SPU, the job chains' next jobs (spursjob.lisp) and the workloads of
+   a game that are ready (spurswkl.lisp)"
   (dotimes (i spurs-tk-max)
-    (when (= (aref *tk-state* i) tk-pending) (spurs-task-launch i)))
+    (let ((st (aref *tk-state* i)))
+      (cond ((= st tk-pending) (spurs-task-launch i))
+            ((= st tk-waiting)
+             (let ((ea (aref *ts-ea* (aref *tk-ts* i))) (id (aref *tk-id* i)))
+               (when (or (ts-bit ea ts-signalled id) (ts-bit ea ts-ready id) (ts-bit ea ts-pending-ready id))
+                 (spurs-signal i)))))))
   (jc-dispatch)
   (wkl-dispatch))
 
@@ -639,11 +679,13 @@
   (let* ((ts (aref *tk-ts* tk)) (taskset (aref *ts-ea* ts)) (id (aref *tk-id* tk)))
     (when (or (= (aref *tk-state* tk) tk-running) (= (aref *tk-state* tk) tk-waiting))
       (spu-release (aref *tk-spu* tk)))
-    (setf (aref *tk-state* tk) tk-free)       ; its id and its slot can be taken again
     (ts-set-bit taskset ts-running id 0)
     (ts-set-bit taskset ts-waiting id 0)
     (ts-set-bit taskset ts-ready id 0)
-    (ts-set-bit taskset ts-enabled id 0)
+    (if (= (mem-read 32 (+ taskset ts-size-field)) cell-spurs-taskset2-size)
+        (setf (aref *tk-state* tk) tk-exited (aref *tk-exit-code* tk) code)
+        (progn (setf (aref *tk-state* tk) tk-free)
+               (ts-set-bit taskset ts-enabled id 0)))
     (spurs-log "spurs: task " (udec id) " of taskset " (hex taskset 8) " exits with " (hex code 8))
     (hle-retry-wake taskset)))
 
@@ -659,13 +701,15 @@
     (case num
       (0 (spurs-task-exit tk (spu-ls-u32 slot #x2FD0)))                          ; EXIT
       ((1 3) (spurs-return slot 0))                                              ; YIELD, POLL: nothing else
-      (2 (if (= (aref *tk-signal* tk) 1)                                         ; WAIT_SIGNAL
-             (progn (setf (aref *tk-signal* tk) 0)
-                    (ts-set-bit (aref *ts-ea* (aref *tk-ts* tk)) ts-signalled (aref *tk-id* tk) 0)
-                    (spurs-return slot 0))
-             (progn (spurs-log "spurs: task " (udec (aref *tk-id* tk)) " waits for a signal")
-                    (setf (aref *tk-state* tk) tk-waiting)
-                    (ts-set-bit (aref *ts-ea* (aref *tk-ts* tk)) ts-waiting (aref *tk-id* tk) 1))))
+      (2 (let ((ea (aref *ts-ea* (aref *tk-ts* tk))) (id (aref *tk-id* tk)))    ; WAIT_SIGNAL
+           (if (or (= (aref *tk-signal* tk) 1) (ts-bit ea ts-signalled id))
+               (progn (setf (aref *tk-signal* tk) 0)
+                      (ts-set-bit ea ts-signalled id 0)
+                      (spurs-return slot 0))
+               (progn (spurs-log "spurs: task " (udec id) " waits for a signal")
+                      (setf (aref *tk-state* tk) tk-waiting)
+                      (ts-set-bit ea ts-running id 0)
+                      (ts-set-bit ea ts-waiting id 1)))))
       (t (lib:say 1 "spurs: task " (udec (aref *tk-id* tk)) " made syscall " (udec num)
                   ", which the HLE has not: CELL_SPURS_TASK_ERROR_NOSYS")
          (spurs-return slot cell_spurs_task_error_nosys)))))
@@ -694,12 +738,17 @@
 (defun spurs-signal (tk)
   "signal task TK: a task parked in WAIT_SIGNAL goes on, another keeps the signal"
   (declare (type (unsigned-byte 32) tk))
-  (cond ((= (aref *tk-state* tk) tk-waiting)
-         (setf (aref *tk-state* tk) tk-running)
-         (ts-set-bit (aref *ts-ea* (aref *tk-ts* tk)) ts-waiting (aref *tk-id* tk) 0)
-         (spurs-return (aref *tk-spu* tk) 0))
-        (t (setf (aref *tk-signal* tk) 1)
-           (ts-set-bit (aref *ts-ea* (aref *tk-ts* tk)) ts-signalled (aref *tk-id* tk) 1))))
+  (let ((ea (aref *ts-ea* (aref *tk-ts* tk))) (id (aref *tk-id* tk)))
+    (cond ((= (aref *tk-state* tk) tk-waiting)
+           (setf (aref *tk-state* tk) tk-running)
+           (ts-set-bit ea ts-waiting id 0)
+           (ts-set-bit ea ts-signalled id 0)
+           (ts-set-bit ea ts-ready id 0)
+           (ts-set-bit ea ts-pending-ready id 0)
+           (ts-set-bit ea ts-running id 1)
+           (spurs-return (aref *tk-spu* tk) 0))
+          (t (setf (aref *tk-signal* tk) 1)
+             (ts-set-bit ea ts-signalled id 1)))))
 
 (defhle "cellSpurs" "_cellSpursSendSignal" ((taskset u32) (task-id u32))
   (let ((ts (spurs-ts-find taskset)))
@@ -707,7 +756,8 @@
           ((/= (logand taskset 127) 0) cell_spurs_task_error_align)
           ((or (>= task-id spurs-max-task) (= ts spurs-ts-max)) cell_spurs_task_error_inval)
           (t (let ((tk (spurs-tk-find ts task-id)))
-               (cond ((= tk spurs-tk-max) cell_spurs_task_error_srch)
+               (cond ((or (= tk spurs-tk-max) (= (aref *tk-state* tk) tk-exited))
+                      cell_spurs_task_error_srch)
                      (t (spurs-signal tk) cell_ok)))))))
 
 ;;; ---- SPU events -------------------------------------------------------------------------------

@@ -29,7 +29,7 @@
 ;; deterministic mode runs them between slices (os-slice-done, os-idle-run);
 ;; the host mode gives each a host thread (host.lisp). A unit's waits and
 ;; wakes go to UNIT-WHO, after the threads' slots and the run loop's.
-(defconstant unit-max 8)
+(defconstant unit-max 16)
 (defmacro unit-who (u) `(+ thread-max 1 ,u))
 
 (defconstant thread-free 0)
@@ -61,12 +61,12 @@
          (type (unsigned-byte 64) *sched-seq*)
          (type (unsigned-byte 8) *sched-switch*))
 
-(declaim (type (simple-array (unsigned-byte 8) (8)) *unit-host* *unit-running* *unit-parked*))
-(defparameter *unit-host* (make-array 8 :element-type '(unsigned-byte 8) :initial-element 0)
+(declaim (type (simple-array (unsigned-byte 8) (16)) *unit-host* *unit-running* *unit-parked*))
+(defparameter *unit-host* (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0)
   "1: the unit's host thread was started (the host mode)")
-(defparameter *unit-running* (make-array 8 :element-type '(unsigned-byte 8) :initial-element 0)
+(defparameter *unit-running* (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0)
   "1: the unit's host thread runs its code now, the machine lock let go")
-(defparameter *unit-parked* (make-array 8 :element-type '(unsigned-byte 8) :initial-element 0)
+(defparameter *unit-parked* (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0)
   "1: the unit's host thread waits for a stopped run to go on")
 
 ;; one host thread alone (sched-stop-world, the host mode)
