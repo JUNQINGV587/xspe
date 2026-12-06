@@ -24,12 +24,14 @@ set(psp_auto_cpu
 # Known failures: registered WILL_FAIL, so a fix shows as a failure to take off this list. Each with
 # where it parts from the console's output, or stops:
 set(psp_auto_xfail
-    cop0/eret                       # coprocessor 0 (EXL, EPC, ERET) is refused
-    lsu/cacheop                     # the cache operations
+    cop0/eret                       # a kernel-mode program: coprocessor 0 (EXL, EPC, ERET) is refused
+    lsu/cacheop                     # no data cache: an uncached read sees a cached store at once
     vfpu/prefix_consume             # VUC2I.S with S's swizzle past its lane, as prefix_unpack
-    vfpu/prefix_unpack              # an unpack's S swizzle past its lanes replays an earlier prefixed
-                                    # value on the console, a rule the suite records but has not found
-    vfpu/vbranch_hazard             # BVT sees MTVC's CC at once, the console's 3 to 6 steps later
+    vfpu/prefix_unpack              # an unpack's S swizzle past its lanes reads a zero here; the console
+                                    # replays an earlier prefixed value, a rule the suite's own note says
+                                    # "is recorded rather than understood"
+    vfpu/vbranch_hazard             # BVT sees MTVC's CC at once here; the suite's note on the console:
+                                    # "more than two; three is on the edge and varies, six is enough"
 )
 if(TARGET ${XSPE_PREFIX} AND XSPE_MACHINE STREQUAL "psp" AND XSPE_TEST_PSPAUTOTESTS_GIVEN)
     foreach(t ${psp_auto_cpu})

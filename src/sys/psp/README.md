@@ -37,6 +37,18 @@ PSP build given the suite (`-DXSPE_PSPAUTOTESTS_SUITE=ON` fetches the pinned one
 PSP printed; the ones this machine does not pass yet are listed there, each with where it parts from
 the console.
 
+Known failures of the CPU programs, each to stay until its cause is described:
+
+- `cop0/eret`: a kernel-mode program; coprocessor 0 (Status, EPC, ERET) is refused.
+- `lsu/cacheop`: the machine has no data cache, so an uncached read sees a cached store at once; on
+  the console it sees memory as it was until the line is written back.
+- `vfpu/prefix_unpack`, `vfpu/prefix_consume`: an unpack (VUC2I and its kin) whose S prefix swizzles a
+  lane past its vector reads a zero here; the console replays a value the prefix unit made earlier, a
+  rule the suite records without having found it ("recorded rather than understood").
+- `vfpu/vbranch_hazard`: a BVT after MTVC to the CC sees the new value at once here; on the console it
+  sees the old one for "more than two" instructions, "three is on the edge and varies, six is
+  enough", the suite's own words for the console's variance.
+
 ## The test suites' emulator device
 
 pspautotests' programs ask a device `emulator:` (or `kemulator:`) through `sceIoDevctl` whether they run
@@ -46,7 +58,7 @@ ask never meets it.
 
 ## Status
 
-pspautotests' `cpu/` programs: the known failures of tests/sys/psp/tests.cmake. Not
+pspautotests' `cpu/` programs: 51 of 56 pass, the known failures above. Not
 described yet: files (`sceIoOpen` and the rest refuse), the GE, the display's picture, audio, the Media
 Engine, most of the kernel's objects (event flags, message pipes, mutexes, callbacks' notifications),
 interrupts and exceptions to the program (coprocessor 0 is refused).
