@@ -1,0 +1,34 @@
+modulate t0 * v0 (3E800000 3F000000 3E800000 3F000000)
+  r: 3E800000
+  g: 3F000000
+  b: 3E800000
+  a: 3F000000
+final mix(v1, v0, t0.a) (3E800000 3EC00000 3F400000 3F800000)
+  r: 3E800000
+  g: 3EC00000
+  b: 3F400000
+  a: 3F800000
+dot3 in every RGB component, alpha t0.a kept (3F000000 3F000000 3F000000 3F000000)
+  r: 3F000000
+  g: 3F000000
+  b: 3F000000
+  a: 3F000000
+(t0 + v0) * 2 clamped to 1 (3F800000 3F800000 3F800000 3F000000)
+  r: 3F800000
+  g: 3F800000
+  b: 3F800000
+  a: 3F000000
+mux on the LSB of r0.a: CD = v1 (0 3E800000 3F000000 3F000000)
+  r: 00000000
+  g: 3E800000
+  b: 3F000000
+  a: 3F000000
+c0 * 1, blue to alpha (3F800000 3E808081 0 0)
+  r: 3F800000
+  g: 3E808081
+  b: 00000000
+  a: 00000000
+nv2a: a pixel without a final combiner (its colour) is not described: counted
+no final combiner: 0 (0): 00000000
+refused (1): 00000001
+[exit 0]
