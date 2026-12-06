@@ -1,0 +1,7 @@
+ok the program exits
+ok the sender sent 5
+ok the recv waited for them and got probe
+ok it waited the sender's 1 ms at least
+ok a recv with SO_RCVTIMEO of 2 ms on nothing: -1, EWOULDBLOCK (35)
+ok after the 2 ms at least
+[exit 0]

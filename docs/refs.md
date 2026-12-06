@@ -2458,7 +2458,13 @@ code is never translated or copied. Cite the file and the commit.
     (the tick and its Unix epoch, `CellRtcDateTime`, the checks);
   * libnet and cellNetCtl with no network (src/sys/ps3/lv2/net.lisp):
     `Modules/sys_net_.cpp`, `sys_net_.h`, `Modules/cellNetCtl.cpp`,
-    `cellNetCtl.h`;
+    `cellNetCtl.h`; libnet's BSD calls on the loopback: `Modules/sys_net_.cpp`
+    (each call's name), `lv2/sys_net.h` (the errno numbers, the families,
+    kinds, options, flags and poll bits, `sys_net_sockaddr_in`, `pollfd`,
+    `fd_set`, `timeval`), `lv2/sys_net.cpp` (the checks of socket, bind,
+    listen and connect, and that lv2's calls give the error negated),
+    `lv2/sys_net/lv2_socket.h` (descriptors from 24), at RPCS3's master of
+    2026-12-06;
   * sceNp and sceNpCommerce2 offline (src/sys/ps3/lv2/np.lisp):
     `Modules/sceNp.cpp`, `sceNp.h`, `Modules/sceNpCommerce2.cpp`,
     `sceNpCommerce2.h`;

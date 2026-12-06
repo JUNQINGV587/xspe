@@ -30,5 +30,8 @@ xspe_eval_test(hle_cas ${XSPE_CORE} ${XSPE_LIB} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_R
     ${hle_tests}/sputhrprg.lisp ${hle_tests}/cas.lisp)
 
 # The scheduler: multi-thread programs and every LV2 synchronization object.
+# Two PPU threads over libnet's loopback: a recv that waits for the other thread's send, one SO_RCVTIMEO ends.
+xspe_eval_test(hle_netwait ${XSPE_CORE} ${XSPE_LIB} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_RSX} ${XSPE_LV2} ${hle_tests}/check.lisp
+    ${hle_tests}/schedprg.lisp ${hle_tests}/netprg.lisp)
 xspe_eval_test(hle_sched ${XSPE_CORE} ${XSPE_LIB} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_RSX} ${XSPE_LV2} ${hle_tests}/check.lisp
     ${hle_tests}/schedprg.lisp ${hle_tests}/sched.lisp)

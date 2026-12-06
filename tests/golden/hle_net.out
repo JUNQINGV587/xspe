@@ -13,4 +13,32 @@ ok a fifth handler
 ok handler, no id address
 ok netctl term
 ok netctl term twice
+ok a stream socket, the first descriptor 24
+ok bind 127.0.0.1:0
+ok getsockname: its length, family, port and address
+ok listen with a backlog of 0
+ok listen
+ok the client
+ok connect
+ok accept: the server's end, the client's port
+ok send 5
+ok recv 5: probe
+ok recv with nothing, MSG_DONTWAIT
+ok SO_NBIO
+ok recv with nothing, non-blocking
+ok SO_TYPE
+ok socketpoll: the client has bytes, the server none
+ok socketselect: 25 alone is ready
+ok socketclose
+ok socketclose again
+ok a datagram socket
+ok sendto 5
+ok recvfrom 5, from the sender's port
+ok connect to a closed port: ECONNREFUSED (61)
+ok an AF_INET6 socket
+ps3: sys_net: socket of the kind 6 (protocol 0): the kit's loopback has streams (1) and datagrams (2) alone, refused (EPROTONOSUPPORT)
+ok a P2P socket
+ok a descriptor that is none
+ok connect to an address of family 24
+ok connect with an address of 8 bytes
 [exit 0]
