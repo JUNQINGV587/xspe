@@ -21,6 +21,7 @@
 * [The PS3](#the-ps3)
 * [The PS2](#the-ps2)
 * [The PS1](#the-ps1)
+  * [The PS1's CD drive speed](#the-ps1s-cd-drive-speed)
 * [The N64](#the-n64)
 * [The GameCube](#the-gamecube)
 * [The Atari 2600](#the-atari-2600)
@@ -708,6 +709,30 @@ build-ps1/kit --headless --deterministic --frames 3000 --present-every 100 \
 KIT_AUDIO_OUT=/tmp/vib.raw build-ps1/kit --no-gpu --deterministic --frames 3000 \
     --pad-script tests/sys/ps1/game.pad "/tank/ps1/Vib Ribbon (Europe) (En,Fr,De,Es,It)/Vib-Ribbon (Europe) (En,Fr,De,Es,It).cue"
 ```
+
+### The PS1's CD drive speed
+
+`--cd-read-speed SPEED` (setting `KIT_CD_READ_SPEED`) takes `1`, the
+console's drive (the default), `2`, `4`, `8` or `max`. Above 1, a data read
+at double speed delivers its sectors that many times as fast and seeks
+(SeekL, a read's own seek) take that fraction of their time; `max` is as fast
+as 8, and each next sector comes 2000 cycles after the program read the last
+one's data. Reads at single speed, with XA-ADPCM or CD-DA on in Setmode,
+plays, and the sectors after a real-time one (its subheader's submode bit 6)
+keep the console's pace, as streamed sound and video need it.
+
+The console's drive never waits for the program: it reads at 75 or 150
+sectors a second, the program only chooses the speed and pauses it, and
+programs build their own flow control on that fixed rate. A faster drive
+breaks the ones that rely on it, in at least three ways: a ring of sector
+buffers the main loop empties once a frame, which the interrupt's handler
+refills before the next frame and restarts in a loop when it overflows; a
+stream parsed while the interrupt's handler fills it, overwritten before it
+is read; and a Pause sent right after the last sector wanted, which on the
+console executes long before the next sector, so an extra sector arrives and
+the program, which asked for no more, waits forever. Whoever raises the
+speed takes that risk; nothing here knows which programs do it. The ps1cd
+cases of Amberlith (the read's rate) fail above 1, by design.
 
 Its tests (in a ps1 build): `ps1_dev` and `ps1_mdecdiff`. With the disc
 (`XSPE_TEST_PS1_CUE`) the game runs `gamerun_ps1_disc` (1000 frames of boot) and

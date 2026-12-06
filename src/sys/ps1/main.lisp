@@ -34,6 +34,8 @@
 ;; on the Voodoo (XSPE_GPU=voodoo) the primitives go to the presenter's planner by default
 (defparameter *opt-raster* (build-case (:gpu-voodoo 1) (:gpu-sgx 1) (:gpu-pica 1) (t 0)))
 (defparameter *opt-raster-check* 0)
+(declaim (type u64 *opt-cd-read-speed*))
+(defparameter *opt-cd-read-speed* 0)    ; the index of --cd-read-speed's word: 0 the console's
 
 (define-machine-options "IMAGE: a disc image (.cue with its .bin tracks, .bin, .iso), or a PS-X EXE with --exe"
   (:flag "--exe" *opt-exe* "IMAGE is a PS-X EXE, side-loaded")
@@ -45,6 +47,7 @@
   (:number "--raster" *opt-raster* "N" "1: the GPU's primitives drawn on the GPU host too (Vulkan: exactly; the Voodoo: planned with the CPU), VRAM shown from there (default 0 on Vulkan, 1 on the Voodoo; 0: in software only)" :range (0 1))
   (:number "--raster-check" *opt-raster-check* "N" "with --raster 1: every N frames, Vulkan's VRAM against the reference's (default 0: never)")
   (:number "--cpi" *opt-cpi* "N" "CPU cycles every instruction takes, 1 to 64, instead of the R3000A's costs (default: those, 1 from the instruction cache, a fetch from RAM or the BIOS ROM at its access time)" :range (1 64))
+  (:word "--cd-read-speed" *opt-cd-read-speed* "SPEED" "a double-speed data read's sectors and seeks: 1 the console's pace, 2, 4 or 8 times as fast, or max (each next sector 2000 cycles after the program read the last one's data); single speed, XA-ADPCM, CD-DA and real-time sectors keep the console's pace, and above 1 a program that relies on the drive's fixed rate breaks (docs/run.md, \"The PS1's CD drive speed\"; default 1)" ("1" "2" "4" "8" "max") :setting "CD_READ_SPEED")
   (:video-aspect ("4:3" "16:9" "stretch") "the window's shape for the picture: 4:3, 16:9, or stretch (fills the window); the console tells the game nothing (default 4:3)")
   (:env "PS1_GPU_RECORD" "FILE" "write every GPU port word to FILE as a Lisp form (w PORT WORD), for a replay"))
 
@@ -58,7 +61,7 @@
         *hash-every* *opt-hash* *cpi* *opt-cpi* *present-every* *opt-every*)
   (setq sys.ps1::*io-trace* (if (>= *opt-log* 4) 1 0) sys.ps1::*show-vram* (if (= *opt-vram* 1) 1 0)
         *gp0-trace* (if (>= *opt-log* 5) 1 0) sys.ps1::*raster-check* *opt-raster-check*
-        sys.ps1::*video-aspect* (wrap 8 *opt-video-aspect*)))
+        sys.ps1::*video-aspect* (wrap 8 *opt-video-aspect*) sys.ps1::*cd-read-speed* (wrap 8 *opt-cd-read-speed*)))
 
 (defun virtual-usec ()
   "the machine's time in microseconds"

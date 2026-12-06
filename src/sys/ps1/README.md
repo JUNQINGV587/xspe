@@ -190,6 +190,7 @@ Modes: `hle` (the first is the default; `-DXSPE_MODE`).
 | `--raster N` | 0 | 1: the GPU's primitives also drawn on Vulkan, exactly (src/present/raster.lisp), and VRAM shown from there; the machine's VRAM stays the reference's; 0 or 1, and 1 is refused with `--no-gpu` |
 | `--raster-check N` | 0: never | every N frames shown, the Vulkan VRAM read back and compared with the reference's (`raster check frame F: VRAM equal`); refused without `--raster 1` |
 | `--cpi N` | the R3000A's costs | every instruction N cycles, 1 to 64, instead of the R3000A's costs: 1 from the instruction cache, a miss's words refilled on top, an uncached fetch at its region's access time (RAM 7, the BIOS ROM from its Delay/Size) |
+| `--cd-read-speed SPEED` | 1 | a double-speed data read's sectors and seeks: `1` the console's pace, `2`, `4` or `8` times as fast, or `max` (each next sector 2000 cycles after the program read the last one's data); single speed, XA-ADPCM, CD-DA and real-time sectors keep the console's pace, and above 1 a program that relies on the drive's fixed rate breaks (docs/run.md, "The PS1's CD drive speed") |
 | `--video-aspect ASPECT` | 4:3 | the window's shape for the picture: `4:3`, `16:9`, or `stretch` (it fills the window); the PS1 tells the game nothing, so `--video-out auto` changes nothing in the machine (docs/run.md, "Video out") |
 
 Its own settings (environment variables; the Option cell has the option that sets one):
@@ -198,4 +199,5 @@ Its own settings (environment variables; the Option cell has the option that set
 | Variable | Option | |
 |---|---|---|
 | `KIT_PS1_GPU_RECORD` |  | a file every GPU port word is written to, as a Lisp form `(w PORT WORD)`, for a replay |
+| `KIT_CD_READ_SPEED` | `--cd-read-speed` | a double-speed data read's speed: 1, 2, 4, 8 or max (default 1, the console's) |
 | `KIT_VIDEO_ASPECT` | `--video-aspect` | the window's shape for the picture (default 4:3) |

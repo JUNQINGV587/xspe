@@ -272,6 +272,34 @@
       (let* ((cold (pass code)) (warm (pass code)) (uncached (pass (+ code #x20000000))))
         (say-hex "63 instructions from an empty cache, from the cache, through KSEG1 (7F 3F 1B9)"
                  (list cold warm uncached)))))
+  ;; ---- --cd-read-speed: a double-speed data read's sector period over 2, 4 or 8 (its index 1 to 3); the console's
+  ;; with XA-ADPCM (Setmode bit 6), CD-DA (bit 0), at single speed, after a real-time sector and in a play; at max (4)
+  ;; the next sector 2000 cycles after the program read the last one's 800h bytes
+  (say-hex "--cd-read-speed 1, 2, 4, 8: a double-speed data read's sector period"
+           (loop for s from 0 to 3 collect (progn (setq *cd-read-speed* s *cd-mode* #x80 *cd-last-rt* 0) (cd-read-period 2))))
+  (say-hex "at 8: XA-ADPCM, CD-DA, single speed, after a real-time sector, a play: the console's period"
+           (list (progn (setq *cd-read-speed* 3 *cd-mode* #xC0) (cd-read-period 2))
+                 (progn (setq *cd-mode* #x81) (cd-read-period 2))
+                 (progn (setq *cd-mode* 0) (cd-read-period 2))
+                 (progn (setq *cd-mode* #x80 *cd-last-rt* 1) (cd-read-period 2))
+                 (progn (setq *cd-last-rt* 0) (cd-read-period 3))))
+  (setq *cd-read-speed* 4 *cd-mode* #x80 *cd-last-rt* 0 *cd-state* 0 *cd-npend* 0 *cd-if* 0 *cd-int-free-at* 0)
+  (flet ((command (c &rest params)
+           (bus-store8 #x1F801800 1) (bus-store8 #x1F801803 #x1F) (bus-store8 #x1F801800 0)
+           (dolist (p params) (bus-store8 #x1F801802 p))
+           (bus-store8 #x1F801801 c)
+           (advance 60000)))
+    (command 2 #x00 #x20 #x00)                    ; Setloc 00:20:00
+    (command 6)                                   ; ReadN
+    (bus-store8 #x1F801800 1) (bus-store8 #x1F801803 #x1F) (bus-store8 #x1F801800 0)   ; its INT3
+    (loop repeat 2000 until (= (logand *cd-if* 7) 1) do (advance 1000))
+    (bus-store8 #x1F801800 1) (bus-store8 #x1F801803 #x1F) (bus-store8 #x1F801800 0)
+    (bus-store8 #x1F801803 #x80)                  ; BFRD
+    (let ((before (- *cd-next-sector* *now*)))
+      (dotimes (i #x800) (mips-bus-read8 #x1F801802))
+      (say-hex "max: the next sector more than 2000 cycles on before the data is read (1), and after it"
+               (list (if (> before 2000) 1 0) (- *cd-next-sector* *now*)))))
+  (setq *cd-read-speed* 0)
   (bus-store8 #x1F801800 1) (bus-store8 #x1F801803 #x1F) (bus-store8 #x1F801800 0)
   (setq *disc-open* 0 *cd-state* 0 *cd-mode* 0 *cd-motor* 1 *cd-next-sector* ev-never *cd-npend* 0 *cd-if* 0)
   (sched-at ev-cdrom ev-never)

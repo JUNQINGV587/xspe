@@ -113,7 +113,7 @@
 (defun cdrom-init ()
   (setq *cd-sector* (stage-alloc 2352) *cd-data* (stage-alloc 2352) *cd-ready* (stage-alloc 2352)
         *cd-lba* 150 *cd-setloc* 150 *cd-setloc-new* 0 *cd-state* 0 *cd-npend* 0 *cd-if* 0 *cd-ie* 0
-        *cd-int-free-at* 0 *cd-exec* 0 *cd-ready-n* 0 *cd-data-n* 0 *cd-motor* (if (= *disc-open* 1) 1 0))
+        *cd-int-free-at* 0 *cd-exec* 0 *cd-last-rt* 0 *cd-ready-n* 0 *cd-data-n* 0 *cd-motor* (if (= *disc-open* 1) 1 0))
   nil)
 
 ;;; ---- status and interrupts ------------------------------------------------------------------
@@ -218,6 +218,27 @@
 (defun cd-period ()
   (if (logbitp 7 *cd-mode*) (floor cd-period-1x 2) cd-period-1x))
 
+;; --cd-read-speed (main.lisp), not the console's: 0 its pace, 1 to 3 a double-speed data read's sectors and seeks
+;; 2, 4 or 8 times as fast, 4 (max) as fast as 8 and each next sector CD-MAX-GAP cycles after the program read the
+;; last one's data. A program that times its reads by the drive's fixed rate breaks above 0 (docs/run.md).
+(declaim (type u8 *cd-read-speed* *cd-last-rt*))
+(defparameter *cd-read-speed* 0)
+(defparameter *cd-last-rt* 0)           ; 1: the last sector read was a real-time one (its subheader's submode bit 6)
+(defconstant cd-max-gap 2000)
+
+(defun cd-fast-p (state)
+  "a read (STATE 1 or 2) the drive may run ahead of the console in: double speed, no XA-ADPCM nor CD-DA mode, the
+   last sector not a real-time one, a speed above the console's"
+  (declare (type u8 state))
+  (and (> *cd-read-speed* 0) (or (= state 1) (= state 2)) (logbitp 7 *cd-mode*) (not (logbitp 6 *cd-mode*))
+       (not (logbitp 0 *cd-mode*)) (= *cd-last-rt* 0)))
+
+(defun cd-read-period (state)
+  "the cycles a sector, or a seek's step, takes in STATE: the console's period, divided by the speed's factor when
+   the drive may run ahead"
+  (declare (type u8 state))
+  (if (cd-fast-p state) (floor (cd-period) (ash 1 (min *cd-read-speed* 3))) (cd-period)))
+
 (defun cd-track-at (lba)
   "the track of LBA (1 when before the first)"
   (declare (type u32 lba))
@@ -244,7 +265,7 @@
   (setq *cd-setloc-new* 0)
   (let ((far (> (if (> *cd-setloc* *cd-lba*) (- *cd-setloc* *cd-lba*) (- *cd-lba* *cd-setloc*)) 16)))
     (setq *cd-lba* *cd-setloc* *cd-state* state *cd-report-n* 0
-          *cd-next-sector* (+ *now* cd-ack-delay (cd-period) (if far (cd-period) 0)))))
+          *cd-next-sector* (+ *now* cd-ack-delay (cd-read-period state) (if far (cd-read-period state) 0)))))
 
 (defun cd-command (c)
   "command C's first response (its acknowledgement time has come)"
@@ -318,7 +339,7 @@
       ;; the sector before it as after a paused read
       ((#x15 #x16) (cd-int-stat 3 0)                                      ; SeekL, SeekP
        (setq *cd-lba* *cd-setloc* *cd-state* 0 *cd-next-sector* ev-never)
-       (cd-int-stat 2 (cd-period)))
+       (cd-int-stat 2 (if (= c #x15) (cd-read-period 1) (cd-period))))
       (#x19 (let ((s (cd-queue 3 0)))                                     ; Test
               (case (aref *cd-param* 0)
                 (#x20 (cd-push s #x94) (cd-push s #x09) (cd-push s #x19) (cd-push s #xC0))
@@ -399,14 +420,15 @@
             (cd-int-stat 4 0)
             (return-from cd-sector-event nil)))
         (let ((tr (disc-read-sector lba buf)))
-          (setq *cd-lba* (+ lba 1))
+          (setq *cd-lba* (+ lba 1)
+                *cd-last-rt* (if (and (> tr 0) (= (mem-read 8 (+ buf 15)) 2) (logbitp 6 (mem-read 8 (+ buf 18)))) 1 0))
           (case (cd-route (if (and (> tr 0) (= (mem-read 8 (+ buf 15)) 2)) 1 0)
                           (mem-read 8 (+ buf 18)) (mem-read 8 (+ buf 16)) (mem-read 8 (+ buf 17)))
             (2 (xa-sector buf))
             (1 (cd-take-sector buf)
                (cd-drop 1 0)
                (cd-int-stat 1 0))))))
-  (setq *cd-next-sector* (if (= *cd-state* 0) ev-never (+ *now* (cd-period))))
+  (setq *cd-next-sector* (if (= *cd-state* 0) ev-never (+ *now* (cd-read-period *cd-state*))))
   nil)
 
 (defun cdrom-event ()
@@ -421,13 +443,23 @@
 
 ;;; ---- the registers -------------------------------------------------------------------------
 
+(defun cd-data-taken ()
+  "max: the program has read the sector's data (800h bytes, or the header and them with Setmode bit 5), so the next
+   sector comes CD-MAX-GAP cycles on when that is sooner"
+  (when (and (= *cd-read-speed* 4) (= *cd-state* 2) (cd-fast-p 2) (< (+ *now* cd-max-gap) *cd-next-sector*))
+    (setq *cd-next-sector* (+ *now* cd-max-gap))
+    (cd-schedule))
+  nil)
+
 (defun cd-data-byte ()
   "the next byte of the sector buffer (past its end: the byte at 800h-8 or 924h-4)"
   (if (= *cd-data-size* 0)
       0
       (let ((p *cd-data-pos*))
         (if (< p *cd-data-size*)
-            (progn (setq *cd-data-pos* (+ p 1)) (mem-read 8 (+ *cd-data* p)))
+            (progn (setq *cd-data-pos* (+ p 1))
+                   (when (= (+ p 1) (if (= *cd-data-size* #x924) #x80C #x800)) (cd-data-taken))
+                   (mem-read 8 (+ *cd-data* p)))
             (mem-read 8 (+ *cd-data* (- *cd-data-size* (if (= *cd-data-size* #x800) 8 4))))))))
 
 (defun cdrom-dma-read ()

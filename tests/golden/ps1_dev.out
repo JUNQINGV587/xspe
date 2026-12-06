@@ -39,6 +39,9 @@ Pause, mode 00, reading: INT3, nothing 1 cycle before 21181C, then INT2: 3 0 2
 Pause, mode 00, paused: INT3, nothing 1 cycle before 1DF2, then INT2: 3 0 2
 Pause, then a 71778h-byte BSS clear and the I_MASK write on the CPU: there, and before Pause's INT2 (1 1): 1 1
 63 instructions from an empty cache, from the cache, through KSEG1 (7F 3F 1B9): 7F 3F 1B9
+--cd-read-speed 1, 2, 4, 8: a double-speed data read's sector period: 37200 1B900 DC80 6E40
+at 8: XA-ADPCM, CD-DA, single speed, after a real-time sector, a play: the console's period: 37200 37200 6E400 37200 37200
+max: the next sector more than 2000 cycles on before the data is read (1), and after it: 1 7D0
 DMA4 into the SPU, 100h words, Delay/Size 200931E1: busy 1 cycle before F00, then done: 1 0
 DMA4 into the SPU, 100h words, Delay/Size 00000003: busy 1 cycle before 1900, then done: 1 0
 both tables taken: the MDEC waits for no word, a quant entry, a scale entry: 0 2 5A82
