@@ -40,6 +40,8 @@
 (defconstant +alx-why-ic+ 103)           ; an interrupt controller register other than 0
 (defconstant +alx-why-reserved+ 104)     ; JALX, a coprocessor 1 or 3 operation the Allegrex has none of
 (defconstant +alx-why-vfpu+ 105)         ; a coprocessor 2 encoding that is no VFPU instruction
+(defconstant +alx-why-vfpu-pfx+ 106)     ; a VFPU matrix instruction under a prefix (vfpu.lisp: not described yet)
+(defconstant +alx-why-vfpu-todo+ 107)    ; a VFPU instruction not described yet (vfpu.lisp)
 
 (defmacro alx-refuse (why) `(progn (setf (mips-why cpu) ,why) (raise :unsupported)))
 
@@ -238,14 +240,11 @@
 (defmips ctc1 (:only :allegrex) (:asm "ctc1" rt rd) (:doc "Move Control Word to Floating Point")
   (if (/= rd 31) (alx-refuse +alx-why-fcr+) (set-reg fcr31 (logand (reg gpr rt) #x0181FFFF))))
 
-;;; ---- coprocessor 2: binutils' generic encodings, which the VFPU's replace ---------------
+;;; ---- coprocessor 2: binutils' generic encodings the VFPU's (vfpu.lisp) leave ---------------
 
 (defmacro define-alx-cop2 ()
   `(progn
-     ,@(loop for (name asm) in '((mfc2 (rt rd)) (mtc2 (rt rd)) (cfc2 (rt rd)) (ctc2 (rt rd)) (c2 (cofun))
-                                 (lwc2 (rt (simm imm) rs)) (swc2 (rt (simm imm) rs))
-                                 (bc2f ((b-rel offset))) (bc2t ((b-rel offset)))
-                                 (bc2fl ((b-rel offset))) (bc2tl ((b-rel offset))))
+     ,@(loop for (name asm) in '((mfc2 (rt rd)) (mtc2 (rt rd)) (cfc2 (rt rd)) (ctc2 (rt rd)) (c2 (cofun)))
              collect `(defmips ,name (:only :allegrex) (:asm ,(string-downcase (symbol-name name)) ,@asm)
                         (:doc "Coprocessor 2 (the VFPU)")
                         (alx-refuse +alx-why-vfpu+)))))

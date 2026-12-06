@@ -181,5 +181,17 @@
         "package": "OpenBIOSFont",
         "url": "https://raw.githubusercontent.com/pcsx-redux/nugget/525db01ba673c1e5825b433dfee4933c1923ab7e/openbios/charset/font2.raw",
         "version": "525db01ba673c1e5825b433dfee4933c1923ab7e"
+    },
+    "binutils-allegrex-opc": {
+        "hash": "b0056e67300df74ab18b1a5ff9470165a4a0c449ec5f6083c2f479e603e309f1954e4555e9ef72fd4a6eb8e9a0f3e435728d2112de01201258a800b17526e6af",
+        "package": "BinutilsAllegrexOpc",
+        "url": "https://raw.githubusercontent.com/pspdev/binutils-gdb/a8b53fe2b5825fa86337623c743d21a19aeb0daf/opcodes/mips-opc.c",
+        "version": "a8b53fe2b5825fa86337623c743d21a19aeb0daf"
+    },
+    "binutils-allegrex-vfpu": {
+        "hash": "419343c72b7f04efcb42ea2874538736035f2ce81666315b5c5ecab070437c6472079e8ae6f4204520749f5e15de59be466bdfceb966caf533a2f4193acb5715",
+        "package": "BinutilsAllegrexVfpu",
+        "url": "https://raw.githubusercontent.com/pspdev/binutils-gdb/a8b53fe2b5825fa86337623c743d21a19aeb0daf/include/opcode/vfpu.h",
+        "version": "a8b53fe2b5825fa86337623c743d21a19aeb0daf"
     }
 }

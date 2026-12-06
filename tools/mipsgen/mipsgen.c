@@ -1,10 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* mipsgen: the MIPS opcode table of GNU binutils (opcodes/mips-opc.c) as Lisp for src/isa/mips/gen.
 
-   mipsgen -v VERSION -o FILE -t NAME:LEVEL[:CPUFLAG] [-t ...] MIPS-OPC.C
+   mipsgen -v VERSION -o FILE -t NAME:LEVEL[:CPUFLAG] [-t ...] [-d HEADER] MIPS-OPC.C
 
    reads MIPS-OPC.C, the opcode table of the GNU assembler and disassembler
-   (binutils, GPL-3.0-or-later), and writes FILE: one
+   (binutils, GPL-3.0-or-later), with the numbers its operands name from
+   each HEADER (the VFPU's field widths and positions, include/opcode/vfpu.h
+   of pspdev's binutils), and writes FILE: one
 
      (defmipsenc add "000000 rs:5 rt:5 rd:5 00000 100000" :in (:r3000a :r5900)
                  :args "d,v,t" :pinfo (:wr-1 :rd-2 :rd-3))
@@ -18,7 +20,10 @@
      significant bit of each operand letter (REG (5, 21, GP) ...); a field
      is named by its position and its kind (rs rt rd sa for registers, ft fs
      fd fr for floating-point and VU0 float registers, it is id for VU0
-     integer registers, imm, offset, target, code ...);
+     integer registers, imm, offset, target, code ...); the VFPU's ('?'
+     operands, pspdev's table) by the name of their width's #define
+     (VF_BITCNT_VS -> vs, VF_BITCNT_OFFSET -> voffset), a register split in
+     two fields (lv.s's: VML and VMH) named for each part;
    - membership from the table's membership and exclusion columns, the
      shorthand #defines (G1, MMI, EE ...) resolved to binutils' flags. A
      target is an ISA level (1 = MIPS I ... 5) and optionally a CPU flag
@@ -158,10 +163,12 @@ static int has_tok(const struct toks *t, const char *name)
 
 #define MAX_OPS 256
 static struct {
-	char letter[3];   /* "s", "+K", "-a" */
+	char letter[3];   /* "s", "+K", "-a", "?s" */
 	char macro[16];   /* REG, UINT, SINT, HINT, BRANCH ... */
 	char type[16];    /* the register type of REG, OPTIONAL_REG, MAPPED_REG */
 	int size, lsb;
+	char name[2][16]; /* a VFPU operand's field names (its two parts') */
+	int size2, lsb2;  /* a VFPU register's second part (VFPU_FULL), else 0 */
 } ops[MAX_OPS];
 static int nops;
 
@@ -194,6 +201,102 @@ static int char_lit(const char *p, const char **end)
 	return c;
 }
 
+/* a number, or a #define whose value is one (VF_SH_VS) */
+static int number(const char *s, size_t n)
+{
+	char name[64], *end;
+	const char *v;
+	long x;
+	while (n && isspace((unsigned char)*s))
+		s++, n--;
+	while (n && isspace((unsigned char)s[n - 1]))
+		n--;
+	if (n == 0 || n >= sizeof name)
+		die("no number in '%.*s'", (int)n, s);
+	memcpy(name, s, n);
+	name[n] = 0;
+	x = strtol(name, &end, 0);
+	if (*end == 0)
+		return (int)x;
+	v = def_of(name);
+	if (!v)
+		die("%s: no #define (give its header with -d)", name);
+	return number(v, strlen(v));
+}
+
+/* the field name of a VFPU width #define: VF_BITCNT_VS -> vs, VF_BITCNT_CC -> vcc */
+static void vfpu_name(const char *s, size_t n, char *out)
+{
+	int k = 0;
+	while (n && isspace((unsigned char)*s))
+		s++, n--;
+	if (n < 11 || strncmp(s, "VF_BITCNT_", 10))
+		die("a VFPU operand's width is not a VF_BITCNT_ name: %.*s", (int)n, s);
+	s += 10, n -= 10;
+	if (tolower((unsigned char)*s) != 'v')
+		out[k++] = 'v';
+	while (n && (isalnum((unsigned char)*s) || *s == '_') && k < 15)
+		out[k++] = (char)tolower((unsigned char)*s++), n--;
+	out[k] = 0;
+}
+
+/* the VFPU's operands, the block "case '?':" of pspdev's decode_mips_operand(): each
+   "case 'x': MACRO (WIDTH, SHIFT, ...)" of it, VFPU_FULL's second part its 6th and 7th
+   arguments; a case with no field ('[', ']', 'y') is left out */
+static void read_vfpu_operands(const char *p, const char *stop)
+{
+	while (p < stop) {
+		const char *c = strstr(p, "case '");
+		const char *open, *close, *a[8];
+		char macro[16];
+		int m = 0, na = 0, letter;
+		if (!c || c >= stop)
+			break;
+		letter = c[6];
+		p = c + 8;
+		if (c[7] != '\'' || c[8] != ':')
+			continue;
+		p = c + 9;
+		while (*p == ' ' || *p == '\t')
+			p++;
+		while ((isalnum((unsigned char)*p) || *p == '_') && m < 15)
+			macro[m++] = *p++;
+		macro[m] = 0;
+		while (*p == ' ')
+			p++;
+		if (!m || *p != '(' || !strcmp(macro, "break"))
+			continue;
+		open = p + 1;
+		close = strstr(open, ");");
+		if (!close || close > stop)
+			die("VFPU operand '%c': no end", letter);
+		a[na++] = open;
+		for (p = open; p < close; p++)
+			if (*p == ',' && na < 8)
+				a[na++] = p + 1;
+		if (na < 2)
+			die("VFPU operand '%c': %s with %d arguments", letter, macro, na);
+		if (nops == MAX_OPS)
+			die("too many operands");
+		memset(&ops[nops], 0, sizeof ops[nops]);
+		ops[nops].letter[0] = '?';
+		ops[nops].letter[1] = (char)letter;
+		strcpy(ops[nops].macro, macro);
+		ops[nops].size = number(a[0], (size_t)(a[1] - 1 - a[0]));
+		ops[nops].lsb = number(a[1], (size_t)((na > 2 ? a[2] - 1 : close) - a[1]));
+		vfpu_name(a[0], (size_t)(a[1] - 1 - a[0]), ops[nops].name[0]);
+		if (!strcmp(macro, "VFPU_FULL")) {
+			if (na < 7)
+				die("VFPU operand '%c': VFPU_FULL with %d arguments", letter, na);
+			ops[nops].size2 = number(a[5], (size_t)(a[6] - 1 - a[5]));
+			ops[nops].lsb2 = number(a[6], (size_t)(close - a[6]));
+			vfpu_name(a[5], (size_t)(a[6] - 1 - a[5]), ops[nops].name[1]);
+		}
+		nops++;
+		p = close + 2;
+	}
+}
+
 static void read_operands(const char *src)
 {
 	const char *p = strstr(src, "decode_mips_operand (const char *p)");
@@ -220,6 +323,18 @@ static void read_operands(const char *src)
 				after++;
 			while (after < eol && isspace((unsigned char)*after))
 				after++;
+			if (c == '?' && !prefix && after == eol) {
+				/* pspdev's VFPU operands: their own block, up to its default */
+				const char *end = strstr(eol, "Bad operand type");
+				if (!end || end > stop)
+					die("the VFPU operands' block has no end");
+				read_vfpu_operands(eol, end);
+				p = strstr(end, "\n    break;\n");
+				if (!p || p > stop)
+					die("the VFPU operands' block has no break");
+				p += 1;
+				continue;
+			}
 			if (after == eol) {
 				/* case '+': followed by switch (p[1]) */
 				prefix = c;
@@ -276,9 +391,11 @@ static void read_operands(const char *src)
 }
 
 /* a field's name, from the operand's position, size and kind */
-static const char *field_name(int op)
+static const char *field_name(int op, int part)
 {
 	static char buf[32];
+	if (ops[op].letter[0] == '?')
+		return ops[op].name[part];
 	const char *t = ops[op].type, *m = ops[op].macro;
 	int lsb = ops[op].lsb, size = ops[op].size;
 	int fp = !strcmp(t, "FP") || !strcmp(t, "VF") || !strcmp(t, "VEC") || !strcmp(t, "MSA");
@@ -598,7 +715,7 @@ static void lisp_flag(FILE *f, const char *t)
 /* the encoding string of E */
 static void encoding(const struct entry *e, char *out)
 {
-	int owner[32];   /* -2 fixed, -1 free, else an operand index */
+	int owner[32];   /* -2 fixed, -1 free, else 2 * an operand index + its part (0, or 1: VFPU_FULL's second) */
 	const char *a = e->args;
 	char names[32][32];
 	int nnames = 0, bit;
@@ -617,8 +734,11 @@ static void encoding(const struct entry *e, char *out)
 			continue;
 		}
 		letter[0] = *a++;
-		if ((letter[0] == '+' || letter[0] == '-') && *a)
+		if ((letter[0] == '+' || letter[0] == '-' || letter[0] == '?') && *a)
 			letter[1] = *a++;
+		if (letter[0] == '?')
+			while (*a && *a != ',' && *a != '(' && *a != ')')
+				a++;   /* "?s3a": the element count and the prefixes allowed */
 		op = find_op(letter);
 		if (op < 0)
 			die("%s: no operand '%s' (line %d)", e->name, letter, e->line);
@@ -627,10 +747,15 @@ static void encoding(const struct entry *e, char *out)
 		for (b = ops[op].lsb; b < ops[op].lsb + ops[op].size; b++)
 			if (owner[b] != -1)
 				clash = 1;
+		for (b = ops[op].lsb2; b < ops[op].lsb2 + ops[op].size2; b++)
+			if (owner[b] != -1)
+				clash = 1;
 		if (clash)
 			continue;  /* fixed by the mask, or a second name for bits already named */
 		for (b = ops[op].lsb; b < ops[op].lsb + ops[op].size; b++)
-			owner[b] = op;
+			owner[b] = 2 * op;
+		for (b = ops[op].lsb2; b < ops[op].lsb2 + ops[op].size2; b++)
+			owner[b] = 2 * op + 1;
 	}
 	bit = 31;
 	while (bit >= 0) {
@@ -653,7 +778,7 @@ static void encoding(const struct entry *e, char *out)
 				w++;
 				bit--;
 			}
-			strcpy(nm, field_name(op));
+			strcpy(nm, field_name(op / 2, op % 2));
 			do {
 				dup = 0;
 				for (k = 0; k < nnames; k++)
@@ -671,7 +796,7 @@ static void encoding(const struct entry *e, char *out)
 
 static void usage(void)
 {
-	die("usage: mipsgen -v VERSION -o FILE -t NAME:LEVEL[:CPUFLAG] ... MIPS-OPC.C");
+	die("usage: mipsgen -v VERSION -o FILE -t NAME:LEVEL[:CPUFLAG] ... [-d HEADER] MIPS-OPC.C");
 }
 
 int main(int argc, char **argv)
@@ -687,6 +812,10 @@ int main(int argc, char **argv)
 			verbose = 1;
 		else if (!strcmp(argv[i], "-o") && i + 1 < argc)
 			outpath = argv[++i];
+		else if (!strcmp(argv[i], "-d") && i + 1 < argc) {
+			char *h = read_file(argv[++i]);
+			read_defines(h);
+		}
 		else if (!strcmp(argv[i], "-t") && i + 1 < argc) {
 			char *spec = argv[++i], *c1 = strchr(spec, ':'), *c2;
 			if (!c1 || ntargets == MAX_TARGETS)

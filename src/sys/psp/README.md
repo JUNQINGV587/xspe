@@ -9,7 +9,8 @@ The facts below are from general knowledge and are not checked against a source 
 becomes a cited entry in `docs/refs.md` when the area that uses it is written (`CLAUDE.md`).
 "To check" marks the ones most in doubt.
 
-CPU status: the Allegrex is a model of `src/isa/mips` (`allegrex`); its VFPU is not described yet.
+CPU status: the Allegrex is a model of `src/isa/mips` (`allegrex`); its VFPU is in part (its functions,
+random generator, colour conversions and matrix prefixes are refused by name).
 
 ## The hardware
 
@@ -25,7 +26,7 @@ CPU status: the Allegrex is a model of `src/isa/mips` (`allegrex`); its VFPU is 
 
 ## What is missing, in order
 
-1. The VFPU (a large ISA of its own: matrices, prefixes, its own encodings)
+1. The rest of the VFPU (a large ISA of its own: matrices, prefixes, its own encodings)
 2. The kernel as HLE by NID (as the Vita's, `src/sys/vita/hle`): the PRX/ELF loader, threads, IO, the display, the GE's lists
 3. The GE as a guest GPU
 

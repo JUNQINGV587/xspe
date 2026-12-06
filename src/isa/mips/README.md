@@ -8,12 +8,13 @@ decoder, step, run loop, encoders and isel tiles, all made from the same
 both can be hosts: the PS2 can run the PS1's code, as its IOP does.
 See [docs/isa.md](../../../docs/isa.md) for the general recipe.
 
-* **Encodings:** generated from GNU binutils' opcode table [BINUTILS] by
-  `tools/mipsgen` into `gen/opcodes.lisp` (committed): 526 encodings,
-  152 of them the R3000A's (MIPS I), 439 the R5900's (MIPS III and the EE's
-  MMI, VU0 macro mode, its FPU), 233 the VR4300's (MIPS III, target
-  `vr4300:3`), 164 the Allegrex's (MIPS II and `INSN_ALLEGREX`), each tagged
-  with its models (`:in`). The
+* **Encodings:** generated from GNU binutils' opcode table [BINUTILS], as
+  pspdev's binutils carries it with the Allegrex's VFPU [PSPBINUTILS] (with
+  `vfpu.h`, its fields), by `tools/mipsgen` into `gen/opcodes.lisp`
+  (committed): 816 encodings, 152 of them the R3000A's (MIPS I), 439 the
+  R5900's (MIPS III and the EE's MMI, VU0 macro mode, its FPU), 233 the
+  VR4300's (MIPS III, target `vr4300:3`), 425 the Allegrex's (MIPS II,
+  `INSN_ALLEGREX` and the VFPU), each tagged with its models (`:in`). The
   same name can have different encodings in different models (`mult`, the
   `c.cond.s` compares). The PS1 GTE's 22 command encodings, which binutils
   lacks, are written by hand in `gte.lisp` from [PSXSPX].
@@ -44,6 +45,7 @@ See [docs/isa.md](../../../docs/isa.md) for the general recipe.
 | `cop1.lisp` | coprocessor 1's moves, loads, stores and branches on 32 single registers, the R5900's and the Allegrex's |
 | `fcsr.lisp` | FCR31's conditions, Cause, Enables and Flags (`mips-fp-raise`, `mips-fp-flags`, `fp-rm`, `fp-clear-cause`), the VR4300's and the Allegrex's |
 | `allegrex.lisp` | the Allegrex's own instructions, its IEEE single-precision FPU, its refusals [MIPS32R2] [PPSSPP] |
+| `vfpu.lisp` | the Allegrex's VFPU (coprocessor 2): lanes of vectors and matrices, the prefixes, moves, loads and stores, the measured arithmetic and dot product, compares, conversions, matrices; the rest refused by name [PPSSPP] |
 | `model/vr4300.lisp` | the N64's CPU: MIPS III, 64-bit, big-endian, `:translate`, `:fpu64`, `:caches` (not a default model: its own tests) |
 | `vrdefs.lisp` | the VR4300's Status/Cause bits, `vr4300-mode`, `with-cop`, the physical accesses (loaded before `mips1.lisp` when `vr4300` is a model) |
 | `cache4k.lisp` | the VR4300's caches (LLE only): lines, fills, write-backs, `vr4300-cache-op`, CACHE [AETHER64] |
@@ -356,7 +358,8 @@ Model `allegrex` (`model/allegrex.lisp`: MIPS II, `:xlen 32`, little-endian, no 
 CPU and its Media Engine's. Not a default model: its own tests (`mips_alx*`), over the flat memory.
 
 * **Encodings:** binutils' `allegrex` target (`INSN_ALLEGREX`, `tools/mipsgen` `-t allegrex:2:INSN_ALLEGREX`):
-  164 encodings. mipsgen takes an entry whose ASE column is set when the target's own flag names it
+  425 encodings, 267 of them the VFPU's (pspdev's entries, `?` operands named for their `VF_BITCNT_`
+  widths: `vd`, `vs`, `vt`, `vml`/`vmh` ...; one instruction per vector size). mipsgen takes an entry whose ASE column is set when the target's own flag names it
   (`ror`/`rorv`, SmartMIPS' and the Allegrex's), which changes no other model's table.
 * **Shared, not copied:** MIPS I from `mips1.lisp` (with the R3000A's `mult`, `multu`, `div` and `lwr`,
   the 32-bit ones), MIPS II's branch-likely, `movz`, `movn` and `sync` from `mips3.lisp`, coprocessor 1's
@@ -371,13 +374,33 @@ CPU and its Media Engine's. Not a default model: its own tests (`mips_alx*`), ov
   with its destination unwritten.
 * **Refused** (`mips-why`, `+exc-unsupported+`): coprocessor 0 (`mfc0` ... `eret`, the TLB
   instructions: the kernel's, which the PSP machine describes), the debug unit (`dbreak`, `dret`,
-  `mfdr`, `mtdr`), `jalx`, `c1`/`c3`, and binutils' generic coprocessor 2 encodings until the VFPU's
-  replace them.
+  `mfdr`, `mtdr`), `jalx`, `c1`/`c3`, binutils' generic coprocessor 2 encodings the VFPU's leave
+  (`mfc2` `mtc2` `cfc2` `ctc2` `c2`), and the VFPU instructions below not described yet.
+* **The VFPU** (`vfpu.lisp`): 128 singles (`mips-vfr`, numbered as an encoding numbers a single) seen
+  as vectors and matrices, 16 control registers (`mips-vfc`: the prefixes, CC ...); the S, T and D
+  prefixes (swizzle, constants, abs, negation; saturation, mask), the "last lane" rule of VDIV; the
+  moves (`mfvc`/`mtvc`, binutils' `mfv`/`mtv` among them), the loads and stores (`lv.s` `lv.q`
+  `lvl.q` `lvr.q` and the stores); VADD VSUB VMUL VDIV with denormals as zeros and the NaN 7F800001h,
+  VDOT's bit-exact sum (VHDP, VMMUL and VTFM on it), VSCL, VMOV VABS VNEG VSAT0 VSAT1 VZERO VONE VIDT,
+  VCST's twenty constants, VCMP and BVF/BVT, VMIN VMAX (their order), VSGE VSLT VSCMP VSGN, VCMOVT
+  VCMOVF, VF2IN/IZ/IU/ID, VI2F, VIIM, VFIM, VSYNC; the matrices (VMMUL VMSCL VMMOV VMIDT VMZERO VMONE
+  VTFM VHTFM) without a prefix. Refused by name (`+alx-why-vfpu-todo+`): the functions (VRCP VRSQ VSIN
+  VCOS VEXP2 VLOG2 VSQRT VASIN VNRCP VNSIN VREXP2) and their measured tables, the random generator, the
+  colour and half-float conversions, the sorts and butterflies, VCRS VCRSP VQMUL VDET VROT, VLGB VWBN
+  VSBN VSBZ; a matrix instruction under a prefix (`+alx-why-vfpu-pfx+`), and VSGN under a T prefix.
 * **Sources:** [MIPS32R2] for what MIPS32 Release 2 has under the same name, [PPSSPP] (read for facts)
   for the Allegrex's own and the results a manual leaves undefined.
 
-Not described yet: the VFPU (coprocessor 2), the Media Engine's own instructions, cycles, the NaN an FPU
-operation on NaN operands gives, tininess before or after rounding under FS.
+Tests: `mips_alxsem` and `mips_vfpusem` (sample values, each with its source), `mips_alxenc` (the
+encodings against LLVM's MIPS I words, the decoder's round trips, every encoding with semantics or a
+refusal), `mips_alxprog` and `lower_mips_alx` (a program of the Allegrex's own, FPU and VFPU
+instructions, evaluated and lowered to C).
+
+Not described yet: the VFPU instructions refused above, the Media Engine's own instructions, cycles, the
+NaN an FPU operation on NaN operands gives, tininess before or after rounding under FS. Approximate: a
+VFPU product or quotient whose exact value lies just under the smallest normal (in [FLT_MIN -
+FLT_TRUE_MIN/2, FLT_MIN - FLT_TRUE_MIN/4)) is FLT_MIN here, a zero on the console; VADD and VSUB take
+VMUL's measured rules *(unverified)*.
 
 ## What a PS2 machine needs from here
 

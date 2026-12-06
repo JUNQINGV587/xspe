@@ -215,9 +215,27 @@ if(XSPE_REGEN)
     set(XSPE_NVGPU_DIR "${nvgpu_SOURCE_DIR}" CACHE INTERNAL "nvgpu")
     message(STATUS "nvgpu: ${XSPE_NVGPU_DIR}")
 
-    # the MIPS encodings (src/isa/mips/gen, tools/mipsgen): GNU binutils' opcode table
+    # the MIPS encodings (src/isa/mips/gen, tools/mipsgen): pspdev's binutils (GPL-3.0-or-later), whose
+    # opcodes/mips-opc.c is binutils 2.44's with the Allegrex's VFPU, and its include/opcode/vfpu.h, the VFPU
+    # fields' widths and positions
     AddJsonPackage(NAME binutils DOWNLOAD_ONLY FORCE_BUNDLED_PACKAGE ON)
-    set(XSPE_MIPS_OPC "${binutils_SOURCE_DIR}/opcodes/mips-opc.c" CACHE INTERNAL "binutils' MIPS opcode table")
+    foreach(f opc vfpu)
+        string(JSON xspe_alx_url GET "${xspe_cpm_json}" binutils-allegrex-${f} url)
+        string(JSON xspe_alx_version GET "${xspe_cpm_json}" binutils-allegrex-${f} version)
+        string(JSON xspe_alx_hash GET "${xspe_cpm_json}" binutils-allegrex-${f} hash)
+        get_filename_component(xspe_alx_name "${xspe_alx_url}" NAME)
+        set(xspe_alx_file "${xspe_sdm_cache}/pspbinutils/${xspe_alx_version}/${xspe_alx_name}")
+        if(NOT EXISTS "${xspe_alx_file}")
+            cpm_download("${xspe_alx_url}" "${xspe_alx_file}" "${xspe_alx_hash}")
+        endif()
+        file(SHA512 "${xspe_alx_file}" xspe_alx_got)
+        if(NOT xspe_alx_got STREQUAL xspe_alx_hash)
+            message(FATAL_ERROR "${xspe_alx_file} is not the ${xspe_alx_name} cpmfile.json pins (SHA-512 ${xspe_alx_got})")
+        endif()
+        set(xspe_alx_${f} "${xspe_alx_file}")
+    endforeach()
+    set(XSPE_MIPS_OPC "${xspe_alx_opc}" CACHE INTERNAL "pspdev's binutils' MIPS opcode table")
+    set(XSPE_MIPS_VFPU_H "${xspe_alx_vfpu}" CACHE INTERNAL "pspdev's binutils' VFPU fields")
     message(STATUS "MIPS opcode table: ${XSPE_MIPS_OPC}")
     # the 680x0 encodings (src/isa/m68k/gen, tools/m68kgen): the same binutils
     set(XSPE_BINUTILS_DIR "${binutils_SOURCE_DIR}" CACHE INTERNAL "binutils' sources")

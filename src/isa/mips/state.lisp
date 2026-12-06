@@ -183,8 +183,13 @@
   (pcx 0 :type (unsigned-byte 32))
   (npcx 0 :type (unsigned-byte 32))
   (nnpcx 0 :type (unsigned-byte 32))
-  ;; the Allegrex's (allegrex.lisp): its interrupt controller's enable (MFIC, MTIC)
-  (ic 0 :type (unsigned-byte 32)))
+  ;; the Allegrex's (allegrex.lisp): its interrupt controller's enable (MFIC, MTIC); its VFPU's 128
+  ;; singles and 16 control registers (vfpu.lisp)
+  (ic 0 :type (unsigned-byte 32))
+  (vfr (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (128)))
+  (vfc (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (16))))
 
 ;;; pending exceptions (mips-exc): the ExcCode of Cause [MIPSIV] 5.2, plus 1
 ;;; for "illegal" (reserved instruction: no instruction of the model has

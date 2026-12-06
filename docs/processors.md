@@ -32,6 +32,7 @@ one the file or its repository states. A source marked *(unverified)* was found 
 | **device** | not an instruction set: registers a program writes (a sound chip, a DMA engine, a decoder), described with the machine in `src/sys/<machine>` |
 | **gen** | a machine-readable source exists: a generator can read it (an opcode table, an XML or JSON file, a PDF's tables through `pdftotext`) |
 | **hand** | only prose or scans: the description is written by hand, citing them |
+| **in part** | described, but some of its instructions are refused by name until they are |
 
 Projects read as facts references (the emulators) follow [refs.md](refs.md)'s rule: their facts are
 used, their code is never translated or copied. A generator reads a specification, a manual, or a table
@@ -91,7 +92,7 @@ whose licence allows it (binutils, open-gpu-doc, a CC0 or MIT file).
 | `wiiu` | Latte (GPU7): R7xx (TeraScale) shaders | shaders | **no** | AMD's *R700-Family Instruction Set Architecture*, Revision 1.0a (392 pages): CF, ALU (VLIW5), vertex and texture fetch, memory and data-share formats (chapter 10) and every instruction (chapter 9), gen through `pdftotext`; Mesa's `r600_isa.h`/`r700_sq.h` (MIT) to check it |
 | `wiiu` | Latte's command processor | PM4 (R6xx/R7xx packets and registers) | model: `pm4` is gfx7's | Mesa's `r600d.h` (MIT), AMD's R6xx/R7xx 3D register guide; gen or hand |
 | `psp` | Allegrex (two: the CPU and the Media Engine) | CPU | **yes**: the model `allegrex` of `mips` (its FPU too; the Media Engine's own instructions not yet) | |
-| `psp` | the VFPU | vector unit (COP2) | **no**: a part of `mips` and its Allegrex model, as the GTE and the RSP's vector unit are | pspdev's binutils, branch `allegrex-v2.44` (commit `a8b53fe2`, GPL-3.0): `mips-opc.c` with 289 VFPU entries in the table format `tools/mipsgen` reads, gen |
+| `psp` | the VFPU | vector unit (COP2) | **in part**: `src/isa/mips/vfpu.lisp`; the functions (vrcp, vsin ...), the random generator, the colour conversions and the matrix prefixes not yet | encodings: pspdev's binutils, branch `allegrex-v2.44` (commit `a8b53fe2`, GPL-3.0), pinned, gen (`tools/mipsgen -d vfpu.h`) |
 | `psp` | the GE | GPU commands | no | pspsdk's `pspge.h`/`pspgu.h` (BSD); hand |
 
 ### Microsoft

@@ -1,4 +1,4 @@
-;; The Allegrex as a guest: a program of its own instructions and its FPU, assembled at compile time
+;; The Allegrex as a guest: a program of its own instructions, its FPU and its VFPU, assembled at compile time
 ;; from the DEFMIPS encodings and run by ALLEGREX-RUN. The same file is evaluated (mips_alxprog:
 ;; ctil --eval, with run.lisp calling main) and lowered to C (lower_mips_alx): both must print the
 ;; same. The values are alxsem.lisp's, where each has its source.
@@ -23,7 +23,11 @@
       (add.s 3 1 2) (mul.s 4 1 2) (round.w.s 5 1) (sqrt.s 7 2)
       (c.lt.s 1 2) (bc1t skip) (sll 0 0 0) (addiu 23 0 1)       ; taken: r23 stays 0
       skip (mfc1 24 3) (mfc1 25 4) (mfc1 26 5) (cvt.s.w 6 5) (mfc1 27 6) (mfc1 28 7)
-      (cfc1 29 31))))
+      (cfc1 29 31)
+      (lui 30 #x3F80) (mtvc 30 0) (mtvc 30 32)                  ; the VFPU: C000 = 1, 1, 2, 2
+      (lui 30 #x4000) (mtvc 30 64) (mtvc 30 96)
+      (vadd.q 8 0 0) (vdot.q 12 0 8) (mfvc 30 12)               ; C200 = 2C000; r30 = C000.C200 = 20
+      (vcst.s 13 9) (mfvc 31 13))))                             ; r31 = pi
 
 (defmacro define-alx-prog ()
   (let ((words (mips-assemble :allegrex *alx-src* +alx-org+)))
@@ -47,7 +51,7 @@
       (host-write-string " exc ")
       (host-write-dec (mips-exc cpu))
       (host-newline))
-    (dotimes (r 30)
+    (dotimes (r 32)
       (host-write-string " r")
       (host-write-dec r)
       (host-write-string "=")

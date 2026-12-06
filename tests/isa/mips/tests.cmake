@@ -137,10 +137,11 @@ xspe_eval_test(mips_vrgap ${mips_vrlle} ${mips_t}/vrgap.lisp)
 xspe_eval_test(mips_vrgaph ${mips_vrhle} ${mips_t}/vrgaph.lisp)
 
 # The Allegrex (the PSP's CPU), a description of its own (allegrex alone, the flat memory): its own
-# instructions, the R3000A's it shares and its FPU on sample values (alxsem), the encodings against
+# instructions, the R3000A's it shares and its FPU on sample values (alxsem), its VFPU (vfpusem), the encodings against
 # LLVM's and the decoder's round trips (enc.lisp over this model), and a program evaluated and lowered.
 xspe_mips_files(mips_alx allegrex OFF)
 xspe_eval_test(mips_alxsem ${XSPE_CORE} ${mips_alx} ${mips_t}/alxsem.lisp)
+xspe_eval_test(mips_vfpusem ${XSPE_CORE} ${mips_alx} ${mips_t}/vfpusem.lisp)
 xspe_eval_test(mips_alxenc ${XSPE_CORE} ${mips_alx} ${mips_t}/enc.lisp)
 xspe_eval_test(mips_alxprog ${XSPE_CORE} ${mips_alx} ${mips_t}/alxprog.lisp ${mips_t}/run.lisp)
 xspe_lower_test(mips_alx ${XSPE_CORE} ${mips_alx} ${mips_t}/alxprog.lisp)

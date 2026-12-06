@@ -1,4 +1,4 @@
-allegrex: encodings 164, with semantics 164
+allegrex: encodings 425, with semantics 425
   add      000000 rs:5 rt:5 rd:5 00000100000 add rd rs rt
   addi     001000 rs:5 rt:5 imm:16 addi rt rs (simm imm)
   addu     000000 rs:5 rt:5 rd:5 00000100001 addu rd rs rt
@@ -157,14 +157,275 @@ allegrex: encodings 164, with semantics 164
   cfc2     01001000010 rt:5 rd:5 00000000000 cfc2 rt rd
   ctc2     01001000110 rt:5 rd:5 00000000000 ctc2 rt rd
   c2       0100101 cofun:25 c2 cofun
-  lwc2     110010 rs:5 rt:5 imm:16 lwc2 rt (simm imm) rs
-  swc2     111010 rs:5 rt:5 imm:16 swc2 rt (simm imm) rs
-  bc2f     0100100100000000 offset:16 bc2f (b-rel offset)
-  bc2t     0100100100000001 offset:16 bc2t (b-rel offset)
-  bc2fl    0100100100000010 offset:16 bc2fl (b-rel offset)
-  bc2tl    0100100100000011 offset:16 bc2tl (b-rel offset)
+  vpfxs    11011100 vpfx:24 vpfxs vpfx
+  vpfxt    11011101 vpfx:24 vpfxt vpfx
+  vpfxd    11011110 vpfx:24 vpfxd vpfx
+  mfvc     01001000011 rt:5 00000000 vcd:8 mfvc rt vcd
+  mtvc     01001000111 rt:5 00000000 vcd:8 mtvc rt vcd
+  vmfvc    1101000001010000 vcs:8 0 vd:7 vmfvc vd vcs
+  vmtvc    11010000010100010 vs:7 vcd:8 vmtvc vcd vs
+  vsync    1111111111111111 imm:16 vsync imm
+  lv.s     110010 rs:5 vml:5 voffset:14 vmh:2 lv.s vml (simm voffset) rs vmh
+  sv.s     111010 rs:5 vml:5 voffset:14 vmh:2 sv.s vml (simm voffset) rs vmh
+  lv.q     110110 rs:5 vnl:5 voffset:14 0 vnh:1 lv.q vnl (simm voffset) rs vnh
+  sv.q     111110 rs:5 vnl:5 voffset:14 vrwb:1 vnh:1 sv.q vnl (simm voffset) rs vnh vrwb
+  lvl.q    110101 rs:5 vnl:5 voffset:14 0 vnh:1 lvl.q vnl (simm voffset) rs vnh
+  lvr.q    110101 rs:5 vnl:5 voffset:14 1 vnh:1 lvr.q vnl (simm voffset) rs vnh
+  svl.q    111101 rs:5 vnl:5 voffset:14 0 vnh:1 svl.q vnl (simm voffset) rs vnh
+  svr.q    111101 rs:5 vnl:5 voffset:14 1 vnh:1 svr.q vnl (simm voffset) rs vnh
+  vadd.s   011000000 vt:7 0 vs:7 0 vd:7 vadd.s vd vs vt
+  vadd.p   011000000 vt:7 0 vs:7 1 vd:7 vadd.p vd vs vt
+  vadd.t   011000000 vt:7 1 vs:7 0 vd:7 vadd.t vd vs vt
+  vadd.q   011000000 vt:7 1 vs:7 1 vd:7 vadd.q vd vs vt
+  vsub.s   011000001 vt:7 0 vs:7 0 vd:7 vsub.s vd vs vt
+  vsub.p   011000001 vt:7 0 vs:7 1 vd:7 vsub.p vd vs vt
+  vsub.t   011000001 vt:7 1 vs:7 0 vd:7 vsub.t vd vs vt
+  vsub.q   011000001 vt:7 1 vs:7 1 vd:7 vsub.q vd vs vt
+  vmul.s   011001000 vt:7 0 vs:7 0 vd:7 vmul.s vd vs vt
+  vmul.p   011001000 vt:7 0 vs:7 1 vd:7 vmul.p vd vs vt
+  vmul.t   011001000 vt:7 1 vs:7 0 vd:7 vmul.t vd vs vt
+  vmul.q   011001000 vt:7 1 vs:7 1 vd:7 vmul.q vd vs vt
+  vmov.s   11010000000000000 vs:7 0 vd:7 vmov.s vd vs
+  vmov.p   11010000000000000 vs:7 1 vd:7 vmov.p vd vs
+  vmov.t   11010000000000001 vs:7 0 vd:7 vmov.t vd vs
+  vmov.q   11010000000000001 vs:7 1 vd:7 vmov.q vd vs
+  vabs.s   11010000000000010 vs:7 0 vd:7 vabs.s vd vs
+  vabs.p   11010000000000010 vs:7 1 vd:7 vabs.p vd vs
+  vabs.t   11010000000000011 vs:7 0 vd:7 vabs.t vd vs
+  vabs.q   11010000000000011 vs:7 1 vd:7 vabs.q vd vs
+  vneg.s   11010000000000100 vs:7 0 vd:7 vneg.s vd vs
+  vneg.p   11010000000000100 vs:7 1 vd:7 vneg.p vd vs
+  vneg.t   11010000000000101 vs:7 0 vd:7 vneg.t vd vs
+  vneg.q   11010000000000101 vs:7 1 vd:7 vneg.q vd vs
+  vsat0.s  11010000000001000 vs:7 0 vd:7 vsat0.s vd vs
+  vsat0.p  11010000000001000 vs:7 1 vd:7 vsat0.p vd vs
+  vsat0.t  11010000000001001 vs:7 0 vd:7 vsat0.t vd vs
+  vsat0.q  11010000000001001 vs:7 1 vd:7 vsat0.q vd vs
+  vsat1.s  11010000000001010 vs:7 0 vd:7 vsat1.s vd vs
+  vsat1.p  11010000000001010 vs:7 1 vd:7 vsat1.p vd vs
+  vsat1.t  11010000000001011 vs:7 0 vd:7 vsat1.t vd vs
+  vsat1.q  11010000000001011 vs:7 1 vd:7 vsat1.q vd vs
+  vzero.s  1101000000000110000000000 vd:7 vzero.s vd
+  vzero.p  1101000000000110000000001 vd:7 vzero.p vd
+  vzero.t  1101000000000110100000000 vd:7 vzero.t vd
+  vzero.q  1101000000000110100000001 vd:7 vzero.q vd
+  vone.s   1101000000000111000000000 vd:7 vone.s vd
+  vone.p   1101000000000111000000001 vd:7 vone.p vd
+  vone.t   1101000000000111100000000 vd:7 vone.t vd
+  vone.q   1101000000000111100000001 vd:7 vone.q vd
+  vidt.p   1101000000000011000000001 vd:7 vidt.p vd
+  vidt.q   1101000000000011100000001 vd:7 vidt.q vd
+  vdiv.s   011000111 vt:7 0 vs:7 0 vd:7 vdiv.s vd vs vt
+  vdiv.p   011000111 vt:7 0 vs:7 1 vd:7 vdiv.p vd vs vt
+  vdiv.t   011000111 vt:7 1 vs:7 0 vd:7 vdiv.t vd vs vt
+  vdiv.q   011000111 vt:7 1 vs:7 1 vd:7 vdiv.q vd vs vt
+  vdot.p   011001001 vt:7 0 vs:7 1 vd:7 vdot.p vd vs vt
+  vdot.t   011001001 vt:7 1 vs:7 0 vd:7 vdot.t vd vs vt
+  vdot.q   011001001 vt:7 1 vs:7 1 vd:7 vdot.q vd vs vt
+  vhdp.p   011001100 vt:7 0 vs:7 1 vd:7 vhdp.p vd vs vt
+  vhdp.t   011001100 vt:7 1 vs:7 0 vd:7 vhdp.t vd vs vt
+  vhdp.q   011001100 vt:7 1 vs:7 1 vd:7 vhdp.q vd vs vt
+  vscl.p   011001010 vt:7 0 vs:7 1 vd:7 vscl.p vd vs vt
+  vscl.t   011001010 vt:7 1 vs:7 0 vd:7 vscl.t vd vs vt
+  vscl.q   011001010 vt:7 1 vs:7 1 vd:7 vscl.q vd vs vt
+  vcmp.s   011011000 vt:7 0 vs:7 0000 vcc:4 vcmp.s vcc vs vt
+  vcmp.p   011011000 vt:7 0 vs:7 1000 vcc:4 vcmp.p vcc vs vt
+  vcmp.t   011011000 vt:7 1 vs:7 0000 vcc:4 vcmp.t vcc vs vt
+  vcmp.q   011011000 vt:7 1 vs:7 1000 vcc:4 vcmp.q vcc vs vt
+  bvf      01001001000 vbcond:3 00 offset:16 bvf vbcond (b-rel offset)
+  bvt      01001001000 vbcond:3 01 offset:16 bvt vbcond (b-rel offset)
+  bvfl     01001001000 vbcond:3 10 offset:16 bvfl vbcond (b-rel offset)
+  bvtl     01001001000 vbcond:3 11 offset:16 bvtl vbcond (b-rel offset)
+  vmin.s   011011010 vt:7 0 vs:7 0 vd:7 vmin.s vd vs vt
+  vmin.p   011011010 vt:7 0 vs:7 1 vd:7 vmin.p vd vs vt
+  vmin.t   011011010 vt:7 1 vs:7 0 vd:7 vmin.t vd vs vt
+  vmin.q   011011010 vt:7 1 vs:7 1 vd:7 vmin.q vd vs vt
+  vmax.s   011011011 vt:7 0 vs:7 0 vd:7 vmax.s vd vs vt
+  vmax.p   011011011 vt:7 0 vs:7 1 vd:7 vmax.p vd vs vt
+  vmax.t   011011011 vt:7 1 vs:7 0 vd:7 vmax.t vd vs vt
+  vmax.q   011011011 vt:7 1 vs:7 1 vd:7 vmax.q vd vs vt
+  vsge.s   011011110 vt:7 0 vs:7 0 vd:7 vsge.s vd vs vt
+  vsge.p   011011110 vt:7 0 vs:7 1 vd:7 vsge.p vd vs vt
+  vsge.t   011011110 vt:7 1 vs:7 0 vd:7 vsge.t vd vs vt
+  vsge.q   011011110 vt:7 1 vs:7 1 vd:7 vsge.q vd vs vt
+  vslt.s   011011111 vt:7 0 vs:7 0 vd:7 vslt.s vd vs vt
+  vslt.p   011011111 vt:7 0 vs:7 1 vd:7 vslt.p vd vs vt
+  vslt.t   011011111 vt:7 1 vs:7 0 vd:7 vslt.t vd vs vt
+  vslt.q   011011111 vt:7 1 vs:7 1 vd:7 vslt.q vd vs vt
+  vscmp.s  011011101 vt:7 0 vs:7 0 vd:7 vscmp.s vd vs vt
+  vscmp.p  011011101 vt:7 0 vs:7 1 vd:7 vscmp.p vd vs vt
+  vscmp.t  011011101 vt:7 1 vs:7 0 vd:7 vscmp.t vd vs vt
+  vscmp.q  011011101 vt:7 1 vs:7 1 vd:7 vscmp.q vd vs vt
+  vsgn.s   11010000010010100 vs:7 0 vd:7 vsgn.s vd vs
+  vsgn.p   11010000010010100 vs:7 1 vd:7 vsgn.p vd vs
+  vsgn.t   11010000010010101 vs:7 0 vd:7 vsgn.t vd vs
+  vsgn.q   11010000010010101 vs:7 1 vd:7 vsgn.q vd vs
+  vcmovt.s 1101001010100 vmcond:3 0 vs:7 0 vd:7 vcmovt.s vd vs vmcond
+  vcmovt.p 1101001010100 vmcond:3 0 vs:7 1 vd:7 vcmovt.p vd vs vmcond
+  vcmovt.t 1101001010100 vmcond:3 1 vs:7 0 vd:7 vcmovt.t vd vs vmcond
+  vcmovt.q 1101001010100 vmcond:3 1 vs:7 1 vd:7 vcmovt.q vd vs vmcond
+  vcmovf.s 1101001010101 vmcond:3 0 vs:7 0 vd:7 vcmovf.s vd vs vmcond
+  vcmovf.p 1101001010101 vmcond:3 0 vs:7 1 vd:7 vcmovf.p vd vs vmcond
+  vcmovf.t 1101001010101 vmcond:3 1 vs:7 0 vd:7 vcmovf.t vd vs vmcond
+  vcmovf.q 1101001010101 vmcond:3 1 vs:7 1 vd:7 vcmovf.q vd vs vmcond
+  vcst.s   11010000011 vconst:5 000000000 vd:7 vcst.s vd vconst
+  vcst.p   11010000011 vconst:5 000000001 vd:7 vcst.p vd vconst
+  vcst.t   11010000011 vconst:5 100000000 vd:7 vcst.t vd vconst
+  vcst.q   11010000011 vconst:5 100000001 vd:7 vcst.q vd vconst
+  vf2in.s  11010010000 vscale:5 0 vs:7 0 vd:7 vf2in.s vd vs vscale
+  vf2in.p  11010010000 vscale:5 0 vs:7 1 vd:7 vf2in.p vd vs vscale
+  vf2in.t  11010010000 vscale:5 1 vs:7 0 vd:7 vf2in.t vd vs vscale
+  vf2in.q  11010010000 vscale:5 1 vs:7 1 vd:7 vf2in.q vd vs vscale
+  vf2iz.s  11010010001 vscale:5 0 vs:7 0 vd:7 vf2iz.s vd vs vscale
+  vf2iz.p  11010010001 vscale:5 0 vs:7 1 vd:7 vf2iz.p vd vs vscale
+  vf2iz.t  11010010001 vscale:5 1 vs:7 0 vd:7 vf2iz.t vd vs vscale
+  vf2iz.q  11010010001 vscale:5 1 vs:7 1 vd:7 vf2iz.q vd vs vscale
+  vf2iu.s  11010010010 vscale:5 0 vs:7 0 vd:7 vf2iu.s vd vs vscale
+  vf2iu.p  11010010010 vscale:5 0 vs:7 1 vd:7 vf2iu.p vd vs vscale
+  vf2iu.t  11010010010 vscale:5 1 vs:7 0 vd:7 vf2iu.t vd vs vscale
+  vf2iu.q  11010010010 vscale:5 1 vs:7 1 vd:7 vf2iu.q vd vs vscale
+  vf2id.s  11010010011 vscale:5 0 vs:7 0 vd:7 vf2id.s vd vs vscale
+  vf2id.p  11010010011 vscale:5 0 vs:7 1 vd:7 vf2id.p vd vs vscale
+  vf2id.t  11010010011 vscale:5 1 vs:7 0 vd:7 vf2id.t vd vs vscale
+  vf2id.q  11010010011 vscale:5 1 vs:7 1 vd:7 vf2id.q vd vs vscale
+  vi2f.s   11010010100 vscale:5 0 vs:7 0 vd:7 vi2f.s vd vs vscale
+  vi2f.p   11010010100 vscale:5 0 vs:7 1 vd:7 vi2f.p vd vs vscale
+  vi2f.t   11010010100 vscale:5 1 vs:7 0 vd:7 vi2f.t vd vs vscale
+  vi2f.q   11010010100 vscale:5 1 vs:7 1 vd:7 vi2f.q vd vs vscale
+  viim.s   110111110 vt:7 imm:16 viim.s vt imm
+  vfim.s   110111111 vt:7 vhfloat:16 vfim.s vt vhfloat
+  vmmul.p  111100000 vt:7 0 vs:7 1 vd:7 vmmul.p vd vs vt
+  vmmul.t  111100000 vt:7 1 vs:7 0 vd:7 vmmul.t vd vs vt
+  vmmul.q  111100000 vt:7 1 vs:7 1 vd:7 vmmul.q vd vs vt
+  vmscl.p  111100100 vt:7 0 vs:7 1 vd:7 vmscl.p vd vs vt
+  vmscl.t  111100100 vt:7 1 vs:7 0 vd:7 vmscl.t vd vs vt
+  vmscl.q  111100100 vt:7 1 vs:7 1 vd:7 vmscl.q vd vs vt
+  vmmov.p  11110011100000000 vs:7 1 vd:7 vmmov.p vd vs
+  vmmov.t  11110011100000001 vs:7 0 vd:7 vmmov.t vd vs
+  vmmov.q  11110011100000001 vs:7 1 vd:7 vmmov.q vd vs
+  vmidt.p  1111001110000011000000001 vd:7 vmidt.p vd
+  vmidt.t  1111001110000011100000000 vd:7 vmidt.t vd
+  vmidt.q  1111001110000011100000001 vd:7 vmidt.q vd
+  vmzero.p 1111001110000110000000001 vd:7 vmzero.p vd
+  vmzero.t 1111001110000110100000000 vd:7 vmzero.t vd
+  vmzero.q 1111001110000110100000001 vd:7 vmzero.q vd
+  vmone.p  1111001110000111000000001 vd:7 vmone.p vd
+  vmone.t  1111001110000111100000000 vd:7 vmone.t vd
+  vmone.q  1111001110000111100000001 vd:7 vmone.q vd
+  vtfm2.p  111100001 vt:7 0 vs:7 1 vd:7 vtfm2.p vd vs vt
+  vtfm3.t  111100010 vt:7 1 vs:7 0 vd:7 vtfm3.t vd vs vt
+  vtfm4.q  111100011 vt:7 1 vs:7 1 vd:7 vtfm4.q vd vs vt
+  vhtfm2.p 111100001 vt:7 0 vs:7 0 vd:7 vhtfm2.p vd vs vt
+  vhtfm3.t 111100010 vt:7 0 vs:7 1 vd:7 vhtfm3.t vd vs vt
+  vhtfm4.q 111100011 vt:7 1 vs:7 0 vd:7 vhtfm4.q vd vs vt
+  vi2uc.q  11010000001111001 vs:7 1 vd:7 
+  vi2c.q   11010000001111011 vs:7 1 vd:7 
+  vi2us.q  11010000001111101 vs:7 1 vd:7 
+  vi2s.q   11010000001111111 vs:7 1 vd:7 
+  vrcp.q   11010000000100001 vs:7 1 vd:7 
+  vrsq.q   11010000000100011 vs:7 1 vd:7 
+  vsin.q   11010000000100101 vs:7 1 vd:7 
+  vcos.q   11010000000100111 vs:7 1 vd:7 
+  vexp2.q  11010000000101001 vs:7 1 vd:7 
+  vlog2.q  11010000000101011 vs:7 1 vd:7 
+  vsqrt.q  11010000000101101 vs:7 1 vd:7 
+  vasin.q  11010000000101111 vs:7 1 vd:7 
+  vnrcp.q  11010000000110001 vs:7 1 vd:7 
+  vnsin.q  11010000000110101 vs:7 1 vd:7 
+  vrexp2.q 11010000000111001 vs:7 1 vd:7 
+  vrndi.q  1101000000100001100000001 vd:7 
+  vrndf1.q 1101000000100010100000001 vd:7 
+  vrndf2.q 1101000000100011100000001 vd:7 
+  vf2h.q   11010000001100101 vs:7 1 vd:7 
+  vsrt1.q  11010000010000001 vs:7 1 vd:7 
+  vsrt2.q  11010000010000011 vs:7 1 vd:7 
+  vsrt3.q  11010000010010001 vs:7 1 vd:7 
+  vsrt4.q  11010000010010011 vs:7 1 vd:7 
+  vbfy1.q  11010000010000101 vs:7 1 vd:7 
+  vbfy2.q  11010000010000111 vs:7 1 vd:7 
+  vocp.q   11010000010001001 vs:7 1 vd:7 
+  vfad.q   11010000010001101 vs:7 1 vd:7 
+  vavg.q   11010000010001111 vs:7 1 vd:7 
+  vqmul.q  111100101 vt:7 1 vs:7 1 vd:7 
+  vrot.q   11110011101 vrot:5 1 vs:7 1 vd:7 
+  vt4444.q 11010000010110011 vs:7 1 vd:7 
+  vt5551.q 11010000010110101 vs:7 1 vd:7 
+  vt5650.q 11010000010110111 vs:7 1 vd:7 
+  vcrs.t   011001101 vt:7 1 vs:7 0 vd:7 
+  vrcp.t   11010000000100001 vs:7 0 vd:7 
+  vrsq.t   11010000000100011 vs:7 0 vd:7 
+  vsin.t   11010000000100101 vs:7 0 vd:7 
+  vcos.t   11010000000100111 vs:7 0 vd:7 
+  vexp2.t  11010000000101001 vs:7 0 vd:7 
+  vlog2.t  11010000000101011 vs:7 0 vd:7 
+  vsqrt.t  11010000000101101 vs:7 0 vd:7 
+  vasin.t  11010000000101111 vs:7 0 vd:7 
+  vnrcp.t  11010000000110001 vs:7 0 vd:7 
+  vnsin.t  11010000000110101 vs:7 0 vd:7 
+  vrexp2.t 11010000000111001 vs:7 0 vd:7 
+  vrndi.t  1101000000100001100000000 vd:7 
+  vrndf1.t 1101000000100010100000000 vd:7 
+  vrndf2.t 1101000000100011100000000 vd:7 
+  vocp.t   11010000010001001 vs:7 0 vd:7 
+  vfad.t   11010000010001101 vs:7 0 vd:7 
+  vavg.t   11010000010001111 vs:7 0 vd:7 
+  vrot.t   11110011101 vrot:5 1 vs:7 0 vd:7 
+  vcrsp.t  111100101 vt:7 1 vs:7 0 vd:7 
+  vdet.p   011001110 vt:7 0 vs:7 1 vd:7 
+  vus2i.p  11010000001110100 vs:7 1 vd:7 
+  vs2i.p   11010000001110110 vs:7 1 vd:7 
+  vi2us.p  11010000001111100 vs:7 1 vd:7 
+  vi2s.p   11010000001111110 vs:7 1 vd:7 
+  vc2i.s   11010000001110010 vs:7 0 vd:7 
+  vrcp.p   11010000000100000 vs:7 1 vd:7 
+  vrsq.p   11010000000100010 vs:7 1 vd:7 
+  vsin.p   11010000000100100 vs:7 1 vd:7 
+  vcos.p   11010000000100110 vs:7 1 vd:7 
+  vexp2.p  11010000000101000 vs:7 1 vd:7 
+  vlog2.p  11010000000101010 vs:7 1 vd:7 
+  vsqrt.p  11010000000101100 vs:7 1 vd:7 
+  vasin.p  11010000000101110 vs:7 1 vd:7 
+  vnrcp.p  11010000000110000 vs:7 1 vd:7 
+  vnsin.p  11010000000110100 vs:7 1 vd:7 
+  vrexp2.p 11010000000111000 vs:7 1 vd:7 
+  vrndi.p  1101000000100001000000001 vd:7 
+  vrndf1.p 1101000000100010000000001 vd:7 
+  vrndf2.p 1101000000100011000000001 vd:7 
+  vf2h.p   11010000001100100 vs:7 1 vd:7 
+  vh2f.p   11010000001100110 vs:7 1 vd:7 
+  vbfy1.p  11010000010000100 vs:7 1 vd:7 
+  vocp.p   11010000010001000 vs:7 1 vd:7 
+  vsocp.p  11010000010001010 vs:7 1 vd:7 
+  vfad.p   11010000010001100 vs:7 1 vd:7 
+  vavg.p   11010000010001110 vs:7 1 vd:7 
+  vrot.p   11110011101 vrot:5 0 vs:7 1 vd:7 
+  vus2i.s  11010000001110100 vs:7 0 vd:7 
+  vuc2ifs.s 11010000001110000 vs:7 0 vd:7 
+  vs2i.s   11010000001110110 vs:7 0 vd:7 
+  vrcp.s   11010000000100000 vs:7 0 vd:7 
+  vrsq.s   11010000000100010 vs:7 0 vd:7 
+  vsin.s   11010000000100100 vs:7 0 vd:7 
+  vcos.s   11010000000100110 vs:7 0 vd:7 
+  vexp2.s  11010000000101000 vs:7 0 vd:7 
+  vlog2.s  11010000000101010 vs:7 0 vd:7 
+  vsqrt.s  11010000000101100 vs:7 0 vd:7 
+  vasin.s  11010000000101110 vs:7 0 vd:7 
+  vnrcp.s  11010000000110000 vs:7 0 vd:7 
+  vnsin.s  11010000000110100 vs:7 0 vd:7 
+  vrexp2.s 11010000000111000 vs:7 0 vd:7 
+  vrnds.s  11010000001000000 vs:7 00000000 
+  vrndi.s  1101000000100001000000000 vd:7 
+  vrndf1.s 1101000000100010000000000 vd:7 
+  vrndf2.s 1101000000100011000000000 vd:7 
+  vh2f.s   11010000001100110 vs:7 0 vd:7 
+  vsbz.s   11010000001101100 vs:7 0 vd:7 
+  vsbn.s   011000010 vt:7 0 vs:7 0 vd:7 
+  vlgb.s   11010000001101110 vs:7 0 vd:7 
+  vocp.s   11010000010001000 vs:7 0 vd:7 
+  vsocp.s  11010000010001010 vs:7 0 vd:7 
+  vwbn.s   11010011 vwrap:8 0 vs:7 0 vd:7 
 allegrex assembler: 00851820 00E83021 2549FFF9 018D5823 01F07024 02538825 02B6A026 0319B827 3062FF00 34A41234 3C068001 00083940 014B482A 01AE602B 8FAFFFF0 AFB00028 1420FFFE 10430004 08100004 0C100008 03E00008
 allegrex encoders: 00E83021 2549FFF9 8FAFFFF0 08100004
-allegrex round trips: 3280, decoded as another instruction with the word: 0
+allegrex round trips: 8500, decoded as another instruction with the word: 0
 mult: r3000a 000000 rs:5 rt:5 0000000000011000, r5900 000000 rs:5 rt:5 rd:5 00000011000
 [exit 0]

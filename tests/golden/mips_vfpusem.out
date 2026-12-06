@@ -1,0 +1,39 @@
+reset: the S prefix none                             000000E4
+lv.q C000: S002 (single 64) the third word           40400000
+lv.q R100: lane 2 is S120 (single 6)                 40400000
+lv.q not 16-byte aligned: address error              00000005
+vadd.q prefixed lane 0: -4 + 1 = -3                  C0400000
+vadd.q prefixed lane 1: 3 + 1/2                      40600000
+vadd.q prefixed lane 3: 1 + 4                        40A00000
+the prefixes gone after it                           000000E4
+vpfxd: lane 0 saturated to 1                         3F800000
+vpfxd: lane 1 masked, kept                           12345678
+vpfxd: lane 2 written                                40C00000
+vmul.s denormal * 1024: zero (DAZ)                   00000000
+vmul.s -inf * 0: FF800001h                           FF800001
+vdot.p (1, 1.5*2^-24).(1, 1): 1.0 (truncation)       3F800000
+vdot.q (1,2,3,4).(1,2,3,4) = 30                      41F00000
+vdiv.p lane 0: no prefix, 1                          3F800000
+vdiv.p lane 1: the prefix's lane 0, -1               BF800000
+vcst.s 9: pi                                         40490FDB
+vf2in.s 1.25 * 2: 2 (ties even)                      00000002
+vf2iu.s 1.25 * 2: 3                                  00000003
+vf2iz.s NaN: 7FFFFFFFh                               7FFFFFFF
+vi2f.s 3 / 2                                         3FC00000
+viim.s -3                                            C0400000
+vfim.s half 1.0                                      3F800000
+vfim.s half NaN: significand unshifted               7F800001
+vcmp.q LT: lanes 1 2 3, any, not all                 0000001E
+bvt on CC bit 1: taken                               08800014
+vmin.s +0, -0: vt's                                  80000000
+vmax.s -0, +0: vt's                                  00000000
+mtvc to single 28                                    40490FDB
+mtvc to CC: its 6 bits                               0000001B
+mfvc the S prefix                                    000000E4
+vmmul.q I*I: diagonal one                            3F800000
+vmmul.q I*I: off-diagonal zero                       00000000
+vmmul.q under a prefix: refused                      0000006A
+vsin.s: refused, not described yet                   0000006B
+mfc2 (no VFPU instruction): refused                  00000069
+PASS (0 wrong)
+[exit 0]

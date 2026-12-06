@@ -311,6 +311,11 @@ they belong to.
   cpmfile.json (`binutils`). Every encoding in src/isa/mips/gen/opcodes.lisp
   (tools/mipsgen), with each instruction's membership of MIPS I, MIPS III,
   the R5900 (`INSN_5900`) and the Allegrex (`INSN_ALLEGREX`).
+- **[PSPBINUTILS]** pspdev. *binutils-gdb*, branch `allegrex-v2.44`, https://github.com/pspdev/binutils-gdb
+  at commit `a8b53fe2b5825fa86337623c743d21a19aeb0daf`, GPL-3.0-or-later: `opcodes/mips-opc.c`, binutils
+  2.44's table with the Allegrex's VFPU entries, and `include/opcode/vfpu.h`, the VFPU fields' widths and
+  positions, pinned in `cpmfile.json` as `binutils-allegrex-opc` and `binutils-allegrex-vfpu`. The input of
+  tools/mipsgen (the other models' encodings are byte for byte [BINUTILS]'s).
 - **[MIPS32R2]** MIPS Technologies. *MIPS32 Architecture For Programmers, Volume II: The MIPS32
   Instruction Set*, document MD00086, revision 2.50, July 2005 (a copy at
   https://faculty.kfupm.edu.sa/coe/mudawar/coe233/tools/MIPS32Vol2.InstructionSet.pdf). The operations of
