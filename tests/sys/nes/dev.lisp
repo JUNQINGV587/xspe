@@ -197,10 +197,27 @@
 (to-dot 0 20)
 (check "a tile: pixel (0,0) is background colour 3, $30" (logand (mem-read 16 +screen+ :le) #x3F) #x30)
 (check "pixel (8,0) is the backdrop, $0F" (logand (mem-read 16 (+ +screen+ 16) :le) #x3F) #x0F)
+;; the flags a dot makes show from the next dot [ACCURACYCOIN $2002 flag timing, 2]
+(to-dot 1 240)
+(loop until (= *ppu-dot* 256) do (ppu-dot))
+(check "pixel (254,1) made at dot 255: its sprite 0 hit not in PPUSTATUS yet" *s0hit* 0)
+(ppu-dot)
+(check "sprite 0 hit from dot 256 on, the dot after its pixel's" *s0hit* 1)
 (to-dot 1 260)
 (check "sprite 0 at X 254 on line 1: pixel (254,1) is the sprite's, $16"
        (logand (mem-read 16 (+ +screen+ (* 2 (+ 254 256))) :le) #x3F) #x16)
 (check "sprite 0 hit at X 254 [ACCURACYCOIN Sprite 0 Hit behavior, 6]" *s0hit* 1)
+
+;; nine sprites on line 0: the ninth's range check is dot 130's (each copied sprite takes 8 dots from 65), and the
+;; overflow shows from dot 131 on [ACCURACYCOIN $2002 flag timing, 2]
+(fresh)
+(to-dot 261 2)
+(wr #x2003 0)
+(dotimes (k 9) (wr #x2004 0) (wr #x2004 1) (wr #x2004 0) (wr #x2004 (* 8 k)))
+(wr #x2001 #x18)
+(to-dot 0 60)
+(loop until (= *ovf* 1) do (ppu-dot))
+(check "nine sprites in range: the overflow from line 0's dot 131" (if (= *ppu-line* 0) (- *ppu-dot* 1) 999) 131)
 
 ;;; ---- the APU's length counters and the DMC ------------------------------------------------------------
 

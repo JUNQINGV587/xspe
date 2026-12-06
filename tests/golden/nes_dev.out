@@ -38,8 +38,11 @@ palette: $3F10 is $3F00: ok
 palette: read in greyscale, its low 4 bits 0 [ACCURACYCOIN Palette RAM Quirks, 6]: ok
 a tile: pixel (0,0) is background colour 3, $30: ok
 pixel (8,0) is the backdrop, $0F: ok
+pixel (254,1) made at dot 255: its sprite 0 hit not in PPUSTATUS yet: ok
+sprite 0 hit from dot 256 on, the dot after its pixel's: ok
 sprite 0 at X 254 on line 1: pixel (254,1) is the sprite's, $16: ok
 sprite 0 hit at X 254 [ACCURACYCOIN Sprite 0 Hit behavior, 6]: ok
+nine sprites in range: the overflow from line 0's dot 131: ok
 length: pulse 1 off before its $4003 write [ACCURACYCOIN APU Length Counter, 1]: ok
 length: on after $4003 [2]: ok
 length: the table's 254 for index 1 [APU Length Table, 3]: ok

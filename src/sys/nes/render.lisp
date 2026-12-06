@@ -180,7 +180,7 @@
              (when (and (< *eval-state* 3) (>= *eval-found* 8)) (setq *eval-state* 2))
              (when (= *eval-state* 1) (setq *eval-state* 0))))
         (2 (if (in-range-p *oam-buf* line)
-               (setq *ovf* 1 *eval-state* 3)
+               (setq *flags-next* (logior *flags-next* #x20) *eval-state* 3)
                ;; the bug: the byte index moves with the sprite index, its carry lost
                (eval-on (+ 4 (- (logand (+ *oam-addr* 1) 3) (logand *oam-addr* 3)))))
            (eval-read-oam2))
@@ -267,7 +267,7 @@
             (when (/= p 0)
               (setq sp p sppal (logand (aref *unit-attr* i) 3) front (if (logbitp 5 (aref *unit-attr* i)) 0 1))
               (when (and (= i 0) (= *line-sprite0* 1)) (setq s0 1)))))))
-    (when (and (= s0 1) (/= bg 0) (/= x 255)) (setq *s0hit* 1))
+    (when (and (= s0 1) (/= bg 0) (/= x 255)) (setq *flags-next* (logior *flags-next* #x40)))
     (let* ((entry (cond ((and (/= sp 0) (or (= bg 0) (= front 1))) (+ #x10 (* sppal 4) sp))
                         ((/= bg 0) (+ (* bgpal 4) bg))
                         (t 0)))

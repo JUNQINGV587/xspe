@@ -54,6 +54,10 @@
 (defparameter *vbl* 0)                  ; PPUSTATUS bit 7
 (defparameter *s0hit* 0)                ; bit 6
 (defparameter *ovf* 0)                  ; bit 5
+;; sprite 0 hit (bit 6) and the overflow (bit 5) a dot raised: PPUSTATUS shows them from the dot after
+;; [ACCURACYCOIN "$2002 flag timing" 2: both a read later than the dot that makes them]
+(declaim (type u8 *flags-next*))
+(defparameter *flags-next* 0)
 (defparameter *oam-addr* 0)
 (defparameter *v* 0)                    ; the current VRAM address (15 bits)
 (defparameter *t* 0)                    ; the temporary one
@@ -220,6 +224,10 @@
   (let ((line *ppu-line*) (dot *ppu-dot*))
     (declare (type u16 line dot))
     (when (and (> *mask-in* 0) (= (setq *mask-in* (- *mask-in* 1)) 0)) (setq *ppu-mask* *mask-next*))
+    (when (/= *flags-next* 0)
+      (when (logbitp 6 *flags-next*) (setq *s0hit* 1))
+      (when (logbitp 5 *flags-next*) (setq *ovf* 1))
+      (setq *flags-next* 0))
     (when (= dot 1)
       (cond ((= line 241)
              (if (= *vbl-suppress* 1)
@@ -244,7 +252,7 @@
   "the PPU at power on (RESET 0) or reset (1): PPUCTRL, PPUMASK, the toggle and the buffer cleared, the writes
    held until the first pre-render line; at power on also the flags, the addresses and the dot"
   (declare (type u8 reset))
-  (setq *ppu-ctrl* 0 *ppu-mask* 0 *mask-in* 0 *w* 0 *rbuf* 0 *ppu-ready* 0 *nmi-line* 0 *vbl-suppress* 0)
+  (setq *ppu-ctrl* 0 *ppu-mask* 0 *mask-in* 0 *flags-next* 0 *w* 0 *rbuf* 0 *ppu-ready* 0 *nmi-line* 0 *vbl-suppress* 0)
   (when (= reset 0)
     (setq *vbl* 0 *s0hit* 0 *ovf* 0 *oam-addr* 0 *oam2-addr* 0 *oam2-full* 0 *v* 0 *t* 0 *fine-x* 0 *latch* 0
           *ppu-line* 0 *ppu-dot* 0 *ppu-odd* 0)
