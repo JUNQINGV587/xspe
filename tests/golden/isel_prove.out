@@ -29,6 +29,7 @@ addx: proved
 sfx: proved
 mpyu: proved
 mpyui: proved
+mpyhhu: proved
 and: proved
 or: proved
 xor: proved
@@ -47,7 +48,7 @@ cgt: proved
 cgti: proved
 clgt: proved
 clgti: proved
-spu -> spir-v: 28 coverings, 28 proved, 0 refuted, 0 unknown, 0 unsupported
+spu -> spir-v: 29 coverings, 29 proved, 0 refuted, 0 unknown, 0 unsupported
 addi: proved
 addi/2: proved
 addis: proved
