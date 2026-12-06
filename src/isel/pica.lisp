@@ -248,3 +248,56 @@
                            :proved))
               (return-from pica-blend-alpha-match (list :exact (list :eq e :sf sf :df df)))))))
       (list :none))))
+
+;;; ---- the texture combiner: a guest's texel and colour matched onto a TEV stage --------------------
+;;;
+;;; A guest that combines a texel's channel with the primitive's colour (the PS1's texel * colour / 128 on
+;;; a 5-bit texel channel T5 and an 8-bit colour channel C8, saturated) states one channel's stored result
+;;; as an integer expression of T5 and C8. The PICA's is one TEV stage (src/isa/pica/frag.lisp:
+;;; *PICA-TEV-OP-EXPR*, *PICA-TEV-SCALE-EXPR*) on its operands A (the texture's channel) and B, C (the
+;;; primary colour's channel P), written back as 5 bits (format.lisp: *PICA-C8TO5-EXPR*). The texel's 8-bit
+;;; value is the presenter's texture conversion's: one of ENCODINGS (expressions of T5: the texture
+;;; formats' expansions of a 5-bit channel). The primary colour P is the presenter's choice per draw: for
+;;; each C8 a P that gives the guest's result on every T5 (a table), as the guest's colour is constant
+;;; over a flat primitive. PICA-TEV-MATCH searches the operation (the channel-wise ones), the scale and the
+;;; encoding; each configuration's table is checked on its whole domain (32 x 256 points: the check is
+;;; exhaustive, so it is the proof):
+;;;
+;;;   -> (:op op :scale s :enc k :table (p0 ... p255)), an entry nil where no P gives the guest's channel
+;;;      for that C8; the configuration with the most entries, the first such (nil: none at all)
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (export '(pica-tev-match))
+
+  (defun pica-tev-match (guest &key (encodings (list (isa.pica::pica-c5to8-form 't5))))
+    "the TEV stage and the primary colour table whose stored channel equals GUEST (an expression of T5 and
+     C8) -> (:op :scale :enc :table) or nil"
+    (let* ((gfn (eval `(function (lambda (t5 c8) (declare (ignorable t5 c8)) ,guest))))
+           (want (make-array (* 32 256)))
+           ;; the texel values tried first: the ends, then the middle (a wrong P fails soonest)
+           (order (append '(31 1 16 8 24 4 12 20 28) (loop for t5 below 32 unless (member t5 '(31 1 16 8 24 4 12 20 28)) collect t5)))
+           (best nil) (best-n -1))
+      (dotimes (c8 256) (dotimes (t5 32) (setf (aref want (+ (* 256 t5) c8)) (funcall gfn t5 c8))))
+      (loop for enc in encodings for k from 0
+            do (let ((efn (eval `(function (lambda (t5) ,enc)))))
+                 (let ((a8 (make-array 32)))
+                   (dotimes (t5 32) (setf (aref a8 t5) (funcall efn t5)))
+                   (dolist (op '(1 0 8 9 2 3 4 5))
+                     (dolist (scale '(1 2 4))
+                       (flet ((host (t5 p) (isa.pica:pica-c8to5
+                                            (isa.pica::pica-tev-scale (isa.pica::pica-tev-op op (aref a8 t5) p p) scale))))
+                         ;; a configuration that can no longer beat the best one is left
+                         (let* ((misses 0)
+                                (table (loop for c8 below 256
+                                             while (< misses (- 256 best-n))
+                                             collect (let ((p (loop for p below 256
+                                                                    when (every (lambda (t5) (= (host t5 p) (aref want (+ (* 256 t5) c8))))
+                                                                                order)
+                                                                      return p)))
+                                                       (unless p (incf misses))
+                                                       p))))
+                           (let ((n (if (= (length table) 256) (count-if-not #'null table) -1)))
+                             (when (> n best-n)
+                               (setq best-n n best (list :op op :scale scale :enc k :table table)))
+                             (when (= n 256) (return-from pica-tev-match best))))))))))
+      (and (> best-n 0) best))))
