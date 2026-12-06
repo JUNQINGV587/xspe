@@ -102,9 +102,10 @@
          (declare (type u64 h))
          (vka-reset *present-arena*)
          (when (= h 0)
-           (if (= kind 0)
-               (lib:say 0 ,(concatenate 'string pair ": the vertex shader could not be made"))
-               (lib:say 0 ,(concatenate 'string pair ": a fragment shader could not be made")))
+           (host-write-string (if (= kind 0)
+                                  ,(concatenate 'string pair ": the vertex shader could not be made")
+                                  ,(concatenate 'string pair ": a fragment shader could not be made")))
+           (host-newline)
            (return-from ,name 0))
          (pair-module-store ,cache p key h)))))
 
