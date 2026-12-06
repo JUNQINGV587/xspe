@@ -159,12 +159,12 @@
 (defconstant +tmid-mutex+ 12)
 (defconstant +tmid-lwmutex+ 13)
 (defconstant +tmid-tlspl+ 14)
-(defconstant +ko-max+ 256)
-(def-th-array *ko-type* (unsigned-byte 8) 256)
-(def-th-array *ko-uid* (unsigned-byte 32) 256)
-(def-th-array *ko-attr* (unsigned-byte 32) 256)
-(def-th-array *ko-name* (unsigned-byte 8) 8192)       ; 32 bytes an object
-(def-th-array *ko-v* (signed-byte 64) 1024)           ; 4 values an object
+(defconstant +ko-max+ 2048)
+(def-th-array *ko-type* (unsigned-byte 8) 2048)
+(def-th-array *ko-uid* (unsigned-byte 32) 2048)
+(def-th-array *ko-attr* (unsigned-byte 32) 2048)
+(def-th-array *ko-name* (unsigned-byte 8) 65536)      ; 32 bytes an object
+(def-th-array *ko-v* (signed-byte 64) 8192)           ; 4 values an object
 
 (defmacro ko-v (k n) `(aref *ko-v* (+ (* ,k 4) ,n)))
 

@@ -8,5 +8,6 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/sysmem.lisp
     ${CMAKE_CURRENT_LIST_DIR}/thread.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sema.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/eventflag.lisp
     ${CMAKE_CURRENT_LIST_DIR}/kernel.lisp
     ${CMAKE_CURRENT_LIST_DIR}/last.lisp)

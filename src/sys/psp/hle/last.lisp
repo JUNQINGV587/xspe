@@ -54,6 +54,7 @@
         (progn
           (when (/= tptr 0) (mem-write 32 (logand tptr #x1FFFFFFF) 0 :le))
           (setf (aref *th-wake* i) 0 (aref *th-wait-tptr* i) 0)
+          (when (= wt +wt-eventflag+) (evf-put-pattern i id))
           (kcore-resume i +sce-error-wait-timeout+)
           (when (= wt +wt-sema+) (sema-serve id 1))))
     nil))

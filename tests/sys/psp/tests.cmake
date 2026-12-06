@@ -74,10 +74,6 @@ list(APPEND psp_auto_xfail
     threads/callbacks/delete threads/callbacks/delivery threads/callbacks/exit threads/callbacks/intrnotify
     threads/callbacks/nested threads/callbacks/notify threads/callbacks/otherthread threads/callbacks/recursion
     threads/callbacks/refer threads/callbacks/releasewait threads/callbacks/waittypes
-    # event flags not described yet
-    threads/events/cancel/cancel threads/events/clear/clear threads/events/create/create
-    threads/events/delete/delete threads/events/events threads/events/poll/poll threads/events/refer/refer
-    threads/events/set/set threads/events/wait/wait
     # fixed pools not described yet
     threads/fpl/allocate threads/fpl/cancel threads/fpl/create threads/fpl/delete threads/fpl/fpl
     threads/fpl/free threads/fpl/priority threads/fpl/refer threads/fpl/tryallocate
@@ -100,11 +96,8 @@ list(APPEND psp_auto_xfail
     threads/scheduling/alarmcosts threads/scheduling/callcosts threads/scheduling/costs
     threads/scheduling/delaylen threads/scheduling/delayzero threads/scheduling/dispatch
     threads/scheduling/dispatchwake threads/scheduling/handoff threads/scheduling/mutexhandoff
-    threads/scheduling/preemptsyscall threads/scheduling/preemptuser threads/scheduling/readyqueue
-    threads/scheduling/scheduling threads/scheduling/syscallkinds threads/scheduling/vblankwake
-    threads/scheduling/waittimeouts
-    # semaphores: a creation the scheduler runs in another order, more than 256 objects
-    threads/semaphores/create
+    threads/scheduling/preemptsyscall threads/scheduling/preemptuser threads/scheduling/scheduling
+    threads/scheduling/syscallkinds threads/scheduling/vblankwake threads/scheduling/waittimeouts
     # the thread functions in part
     threads/threads/change threads/threads/create threads/threads/extend threads/threads/kernel/priority
     threads/threads/profiler threads/threads/refer threads/threads/stackfree threads/threads/start

@@ -62,6 +62,7 @@
 (def-th-array *th-attr* (unsigned-byte 32) 64)
 (def-th-array *th-wait-val* (signed-byte 64) 64)      ; what its wait asks for (hle/)
 (def-th-array *th-wait-tptr* (unsigned-byte 32) 64)   ; its wait's timeout, in guest memory: 0 none
+(def-th-array *th-wait-out* (unsigned-byte 32) 64)    ; where its wait's result goes, in guest memory: 0 none
 (def-th-array *th-wait-seq* (unsigned-byte 64) 64)    ; when it began its wait: a FIFO queue's order
 (def-th-array *th-wakeups* (unsigned-byte 32) 64)     ; wakeups sent while it was not sleeping
 (def-th-array *th-namebuf* (unsigned-byte 8) 2048)    ; its name, 32 bytes a thread
