@@ -304,6 +304,14 @@ set(isel_a32x86_lisp ${XSPE_CORE} ${isel_a32_a9} ${XSPE_X86} ${XSPE_ISEL_CORE} $
     ${CMAKE_CURRENT_LIST_DIR}/a32names.lisp)
 xspe_eval_test(isel_a32 ${isel_a32x86_lisp} ${CMAKE_CURRENT_LIST_DIR}/a32.lisp)
 xspe_eval_test(isel_prove_a32 ${isel_a32x86_lisp} ${CMAKE_CURRENT_LIST_DIR}/provea32.lisp)
+# ... and over the whole table, as a kit build searches it: every plan checked on samples, the ones no sample
+# reaches proved (a32all.lisp); minutes in XSPE_CTIL_WORKERS workers: labelled slow
+set(isel_a32x86_all_lisp ${isel_a32x86_lisp})
+list(REMOVE_ITEM isel_a32x86_all_lisp ${CMAKE_CURRENT_LIST_DIR}/a32names.lisp)
+xspe_eval_test(isel_a32_all ${isel_a32x86_all_lisp} ${CMAKE_CURRENT_LIST_DIR}/a32all.lisp)
+set_tests_properties(isel_a32_all PROPERTIES TIMEOUT 3600 ENVIRONMENT CTIL_WORKERS=${XSPE_CTIL_WORKERS}
+    PROCESSORS ${XSPE_CTIL_WORKERS})
+set_property(TEST isel_a32_all APPEND PROPERTY LABELS slow)
 # the generic front's (src/isel/front.lisp) other clients on the x86-64 table: the SPU (128-bit
 # registers, the local store as a declared space) and A64 (the wide space, register 31, NZCV),
 # every covering checked on samples and proved

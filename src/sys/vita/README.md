@@ -118,13 +118,19 @@ not known yet.
 
 - The recompiler (`-DXSPE_MACHINE_INTERP=OFF`, the pair `a32x86`) is not
   complete, so the default build interprets. What is known:
-  - The plans of the 56 instructions of `tests/isel/a32names.lisp` agree
-    with the guest on all samples (`isel_a32`), and the prover proves
-    their 82 coverings (`isel_prove_a32`). The plans of the other
-    instructions are not checked yet. Three variants have guards that no
-    sample satisfies (0/0): blx-r-t1 in an IT block but not its last
-    instruction, and it-t1 in an IT block, where the Arm ARM makes them
-    UNPREDICTABLE.
+  - Every plan of the whole table, as a kit build searches it, is checked by
+    `isel_a32_all` (slow, minutes in the build's workers): each variant run
+    against the guest on 16 samples, and each that no sample reaches proved
+    by SAT. On 2026-12-06 (the a9 model, znver4 costs) that was 707 variants
+    of every A32, T32 and T16 instruction with native code: none differs on
+    a sample, and a SAT run of all of them proved 683; the other 24 (22 past
+    the solver's budget: ADC, RSC, SUB and SUB SP with a shifted register, SMLALD,
+    SMLSLD; STR and STRB with a register offset, which the prover does not
+    take) all agree on samples. `isel_a32` and `isel_prove_a32` keep the 56
+    instructions of `tests/isel/a32names.lisp` printed and proved in the
+    quick run. Three variants have guards that no sample satisfies (0/0):
+    blx-r-t1 in an IT block but not its last instruction, and it-t1 in an IT
+    block, where the Arm ARM makes them UNPREDICTABLE.
   - A recompiled run of a game (`gamerun_vita_game_gxm`, a build with
     `-DXSPE_MACHINE_INTERP=OFF`) now passes: 634 draws, 6 modules, 139
     frames shown in 9054 M instructions (LittleBigPlanet, PCSA00017 1.22,
