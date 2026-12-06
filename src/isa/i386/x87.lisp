@@ -84,14 +84,25 @@
 (defun x87-blocks-p (cpu f)
   "does an unmasked IE, DE or ZE among the flags F keep the result from being written?"
   (declare (type i386 cpu) (type u16 f))
-  (with-isa (i386) (/= (logand f 7 (lognot (reg fcw))) 0)))
+  ;; an invalid operation is reported alone (X87-STATUS)
+  (with-isa (i386) (/= (logand (if (/= (logand f +x87-ie+) 0) +x87-ie+ f) 7 (lognot (reg fcw))) 0)))
 
 (defun x87-status (cpu f c1)
-  "the flags F into the FSW: the exception bits (sticky), SF, C1 from F when C1 is 1, ES and B"
+  "the flags F into the FSW: the exception bits (sticky), SF, C1 from F when C1 is 1, ES and B. An
+   invalid operation is the only exception reported, and an unmasked DE stops the operation before
+   the others are found (Vol. 1, 8.7, the exceptions' priority)"
   (declare (type i386 cpu) (type u16 f) (type u1 c1))
   (with-isa (i386)
-    (let ((s (logior (reg fsw) (logand f #x7F))))
-      (when (= c1 1) (setq s (dpb (bit-at f 9) (byte 1 9) s)))
+    (let ((s (logior (reg fsw)
+                     (logand f (cond ((/= (logand f +x87-ie+) 0) (logior +x87-ie+ +x87-sf+))
+                                     ((/= (logand f +x87-de+ (lognot (reg fcw))) 0) +x87-de+)
+                                     (t #x7F)))))
+          ;; C1 0 when the operation stopped there, but for a stack fault's C1
+          (c1v (if (or (and (/= (logand f +x87-ie+) 0) (= (logand f +x87-sf+) 0))
+                       (/= (logand f +x87-de+ (lognot (reg fcw))) 0))
+                   0
+                   (bit-at f 9))))
+      (when (= c1 1) (setq s (dpb c1v (byte 1 9) s)))
       (set-reg fsw (if (/= (logand s #x3F (lognot (reg fcw))) 0)
                        (logior s +x87-es+ +x87-b+)
                        (logand s (lognot (logior +x87-es+ +x87-b+)))))))
@@ -129,9 +140,11 @@
              (when masked
                (x87-set-top cpu (x87-phys cpu 7))
                (x87-put cpu 0 +x87-indefinite+))))
-          ((x87-blocks-p cpu f) (x87-status cpu f 1))
+          ;; an unmasked DE (a denormal m32fp or m64fp) does not keep FLD from loading (the host's x87)
+          ((x87-blocks-p cpu (logand f (lognot +x87-de+))) (x87-status cpu f 1))
           (t (x87-set-top cpu (x87-phys cpu 7))
-             (x87-put cpu 0 (x87-val r))
+             ;; FLD m32fp and m64fp quiet a signaling NaN (with IE); FLD ST(i) copies it
+             (x87-put cpu 0 (if (/= (logand f +x87-ie+) 0) (x87-quiet (x87-val r)) (x87-val r)))
              (x87-status cpu (logand f (lognot +x87-c1+)) 1))))
   nil)
 
@@ -161,7 +174,14 @@
       (x87-underflow cpu 0 0)
       (let* ((a (x87-get cpu 0)) (b (x87-val v))
              (r (if (= rev 1) (x87-arith op (i386-fcw cpu) b a) (x87-arith op (i386-fcw cpu) a b))))
-        (x87-result cpu 0 (x87-pack (x87-val r) (logior (x87-flags r) (logand (x87-flags v) #x3F))) 0))))
+        ;; V's DE too, but for a division by zero (as X87-ARITH) or a NaN ST(0) (the host's x87)
+        (x87-result cpu 0 (x87-pack (x87-val r)
+                                    (logior (x87-flags r)
+                                            (logand (x87-flags v)
+                                                    (if (or (/= (logand (x87-flags r) +x87-ze+) 0)
+                                                            (x87-nan-p a))
+                                                        #x3D #x3F))))
+                    0))))
 
 (defun x87-unary (cpu r)
   "ST(0) := the result R of an operation on ST(0) (already checked not empty)"
@@ -198,13 +218,21 @@
                                 (64 (x87-to-f64 (i386-fcw cpu) x))
                                 (t x)))
                   (t (x87-to-int w (- kind 1) (i386-fcw cpu) x))))
-         (f (if empty +x87-underflow+ (x87-flags r)))
+         (f0 (if empty +x87-underflow+ (x87-flags r)))
+         ;; FST m32fp or m64fp of a value that overflows, or is tiny, with OE or UE unmasked stores
+         ;; nothing and reports that exception alone ([SDM] Vol. 1, 8.5.4, 8.5.5; the host's x87)
+         (f (cond ((or (/= kind 0) (= w 80) empty (/= (logand f0 +x87-ie+) 0)) f0)
+                  ((and (/= (logand f0 +x87-oe+) 0) (= (bit-at (i386-fcw cpu) 3) 0)) +x87-oe+)
+                  ((and (= (bit-at (i386-fcw cpu) 4) 0) (not (fzero-p :ext80 x))
+                        (< (x87-lead-exp x) (if (= w 32) -126 -1022)))
+                   +x87-ue+)
+                  (t f0)))
          ;; the masked response to an empty ST(0): the indefinite of the format
          (v (if empty
                 (if (= kind 0) (case w (32 +x87-indefinite32+) (64 +x87-indefinite64+) (t +x87-indefinite+))
                     (ash 1 (- w 1)))
                 (x87-val r))))
-    (unless (x87-blocks-p cpu f)
+    (unless (or (x87-blocks-p cpu f) (and (= kind 0) (/= f f0)))
       (case w
         (16 (mem-write 16 ea (wrap 16 v) :le))
         (32 (mem-write 32 ea (wrap 32 v) :le))
@@ -248,13 +276,14 @@
 (defun x87-compare-cc (cpu quiet b pops)
   "FCOM, FUCOM, FTST, FICOM: ST(0) compared with the result B into C3, C2, C0 (C1 0), then POPS pops"
   (declare (type i386 cpu) (type u1 quiet) (type u8 pops) (type (unsigned-byte 96) b))
-  (let* ((empty (x87-empty-p cpu 0))
+  (let* ((empty (or (x87-empty-p cpu 0) (/= (logand (x87-flags b) +x87-sf+) 0)))
          (r (if empty (x87-pack 3 +x87-underflow+) (x87-compare quiet (x87-get cpu 0) (x87-val b))))
          (f (logior (x87-flags r) (logand (x87-flags b) #x3F)))
          (c (x87-val r)))
+    ;; > 000, < 001, = 100, unordered 111; written when an unmasked exception keeps the pops (the
+    ;; host's x87, i386_x87diff)
+    (x87-cc cpu (if (>= c 2) 1 0) (if (= c 3) 1 0) 0 (if (or (= c 1) (= c 3)) 1 0))
     (unless (x87-blocks-p cpu f)
-      ;; > 000, < 001, = 100, unordered 111
-      (x87-cc cpu (if (>= c 2) 1 0) (if (= c 3) 1 0) 0 (if (or (= c 1) (= c 3)) 1 0))
       (dotimes (k pops) (x87-pop cpu)))
     (x87-status cpu (logand f (lognot +x87-c1+)) 1))
   nil)
@@ -267,14 +296,14 @@
       (x87-compare-cc cpu quiet (x87-get cpu i) pops)))
 
 (defun x87-comi (cpu quiet i pop)
-  "FCOMI, FUCOMI and their P forms: ZF, PF, CF in bits 2-0 (> 000, < 001, = 100, unordered 111), or 8
-   when an unmasked exception leaves EFLAGS as they are"
+  "FCOMI, FUCOMI and their P forms: ZF, PF, CF in bits 2-0 (> 000, < 001, = 100, unordered 111), also
+   when an unmasked exception keeps the pop (the host's x87, i386_x87diff)"
   (declare (type i386 cpu) (type u1 quiet) (type u8 i pop))
   (let* ((empty (or (x87-empty-p cpu 0) (x87-empty-p cpu i)))
          (r (if empty (x87-pack 3 +x87-underflow+) (x87-compare quiet (x87-get cpu 0) (x87-get cpu i))))
-         (f (x87-flags r)) (c (x87-val r)) (out 8))
+         (f (x87-flags r)) (c (x87-val r)) (out (case (x87-val r) (0 0) (1 1) (2 4) (t 7))))
+    (declare (ignorable c))
     (unless (x87-blocks-p cpu f)
-      (setq out (case c (0 0) (1 1) (2 4) (t 7)))
       (when (= pop 1) (x87-pop cpu)))
     (x87-status cpu (logand f (lognot +x87-c1+)) 1)
     out))
@@ -390,6 +419,12 @@
                   (1 (x87-rem 0 a b))
                   (t (x87-rem 1 a b))))
              (f (x87-flags r)))
+        ;; a remainder (exact) under the normals with UE unmasked: the bias-adjusted one, UE (the host's
+        ;; x87, [SDM] Vol. 1, 8.5.5)
+        (when (and (/= op 0) (= (bit-at (i386-fcw cpu) 4) 0) (x87-denormal-p (x87-val r))
+                   (not (x87-blocks-p cpu f)))
+          (setq f (logior f +x87-ue+)
+                r (x87-pack (x87-scale-exact (x87-val r) +x87-bias-adjust+) f)))
         (if (= op 0)
             (x87-result cpu 0 r 0)
             (progn

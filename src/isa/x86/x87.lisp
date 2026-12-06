@@ -81,6 +81,11 @@
   (declare (type (unsigned-byte 80) x))
   (and (= (x87-exp x) 0) (/= (bit-field x 0 64) 0)))
 
+(defun x87-lead-exp (x)
+  "the exponent of the leading bit of the finite nonzero X"
+  (declare (type (unsigned-byte 80) x))
+  (+ (funit-exp :ext80 x) (integer-length (fsig :ext80 x)) -1))
+
 (defun x87-nan-p (x)
   (declare (type (unsigned-byte 80) x))
   (and (= (x87-exp x) #x7FFF) (= (x87-j x) 1) (/= (bit-field x 0 63) 0)))
@@ -155,26 +160,72 @@
          (x87-pack ,indefinite f)
          (x87-pack r (logior f (if (and (/= (logand f +x87-pe+) 0) (/= r ,rtz)) +x87-c1+ 0))))))
 
+(defun x87-arith-rounded (op fcw a b)
+  "A op B rounded as the FCW says, with its flags (no operand a NaN or unsupported)"
+  (declare (type u8 op) (type u16 fcw) (type (unsigned-byte 80) a b))
+  (let ((rm (x87-rm fcw)))
+    (x87-with-pc (fmt fcw)
+      (case op
+        (0 (x87-rounded (fadd fmt rm a b) (fadd fmt :rtz a b)))
+        (1 (x87-rounded (fsub fmt rm a b) (fsub fmt :rtz a b)))
+        (2 (x87-rounded (fmul fmt rm a b) (fmul fmt :rtz a b)))
+        (3 (x87-rounded (fdiv fmt rm a b) (fdiv fmt :rtz a b)))
+        (t (x87-rounded (fsqrt fmt rm a) (fsqrt fmt :rtz a)))))))
+
+;; the bias adjustment of an unmasked overflow or underflow ([SDM] Vol. 1, 8.5.4 and 8.5.5): the
+;; result's exponent less or more 24576
+(defconstant +x87-bias-adjust+ 24576)
+
+(defun x87-scale-exact (x k)
+  "the finite X times 2^K, X and the product in range (exact); a product under the denormals, which
+   only an overflowing sum can ask for, is the least denormal of X's sign (it is a sticky bit there)"
+  (declare (type (unsigned-byte 80) x) (type (signed-byte 32) k))
+  (cond ((fzero-p :ext80 x) x)
+        ((< (+ (x87-lead-exp x) k) -16445) (logior (ash (bit-at x 79) 79) 1))
+        (t (fround-parts :ext80 :rne (bit-at x 79) (+ (funit-exp :ext80 x) k) (fsig :ext80 x)))))
+
+(defun x87-adjusted (op fcw a b up)
+  "A op B with the bias adjustment, its exponent more (UP 1, an underflow) or less (UP 0, an overflow)
+   by 24576: the operands scaled so that the exact result is the adjusted one and in range (a sum's
+   two by 2^(+-24576), a product's by 2^(+-12288) each, a quotient's A by 2^(+-12288) and B by
+   2^(-+12288)), then rounded as the FCW says, with UE or OE"
+  (declare (type u8 op) (type u16 fcw) (type (unsigned-byte 80) a b) (type u1 up))
+  (let* ((k (if (= up 1) +x87-bias-adjust+ (- +x87-bias-adjust+))) (h (floor k 2))
+         (r (case op
+              ((0 1) (x87-arith-rounded op fcw (x87-scale-exact a k) (x87-scale-exact b k)))
+              (2 (x87-arith-rounded op fcw (x87-scale-exact a h) (x87-scale-exact b h)))
+              (t (x87-arith-rounded op fcw (x87-scale-exact a h) (x87-scale-exact b (- h)))))))
+    (x87-pack (x87-val r) (logior (logand (x87-flags r) (lognot (logior +x87-oe+ +x87-ue+)))
+                                  (if (= up 1) +x87-ue+ +x87-oe+)))))
+
 (defun x87-arith (op fcw a b)
   "A op B (OP 0 +, 1 -, 2 *, 3 /, 4 the square root of A) under the FCW's precision and rounding
    control: the result and its flags ([SDM] FADD, FSUB, FMUL, FDIV, FSQRT: their Operation, results
-   tables and exceptions)"
+   tables and exceptions); an unmasked overflow or underflow (a tiny result, exact or not) gives the
+   bias-adjusted result"
   (declare (type u8 op) (type u16 fcw) (type (unsigned-byte 80) a b))
-  (let ((two (/= op 4)) (rm (x87-rm fcw)))
+  (let ((two (/= op 4)))
     (cond ((or (x87-unsupported-p a) (and two (x87-unsupported-p b)))
            (x87-pack +x87-indefinite+ +x87-ie+))
           ((or (x87-nan-p a) (and two (x87-nan-p b)))
            (x87-nan2 a (if two b a)))
           (t
-           (let ((de (if (or (x87-denormal-p a) (and two (x87-denormal-p b))) +x87-de+ 0))
-                 (r (x87-with-pc (fmt fcw)
-                      (case op
-                        (0 (x87-rounded (fadd fmt rm a b) (fadd fmt :rtz a b)))
-                        (1 (x87-rounded (fsub fmt rm a b) (fsub fmt :rtz a b)))
-                        (2 (x87-rounded (fmul fmt rm a b) (fmul fmt :rtz a b)))
-                        (3 (x87-rounded (fdiv fmt rm a b) (fdiv fmt :rtz a b)))
-                        (t (x87-rounded (fsqrt fmt rm a) (fsqrt fmt :rtz a)))))))
-             (x87-pack (x87-val r) (logior (x87-flags r) de)))))))
+           (let* ((de (if (or (x87-denormal-p a) (and two (x87-denormal-p b))) +x87-de+ 0))
+                  (r (x87-arith-rounded op fcw a b))
+                  (f (x87-flags r)))
+             (cond
+               ((or (= op 4) (/= (logand f (logior +x87-ie+ +x87-ze+)) 0)
+                    (finf-p :ext80 a) (finf-p :ext80 b)))
+               ((and (/= (logand f +x87-oe+) 0) (= (bit-at fcw 3) 0))
+                (setq r (x87-adjusted op fcw a b 0)))
+               ((and (= (bit-at fcw 4) 0) (<= (x87-exp (x87-val r)) 1))
+                ;; tiny: the adjusted result under 2^(-16382 + 24576), not zero
+                (let ((u (x87-adjusted op fcw a b 1)))
+                  (when (and (not (fzero-p :ext80 (x87-val u)))
+                             (< (x87-exp (x87-val u)) (+ 1 +x87-bias-adjust+)))
+                    (setq r u)))))
+             ;; a division by zero does not report a denormal dividend (the host's x87)
+             (x87-pack (x87-val r) (logior (x87-flags r) (if (/= (logand f +x87-ze+) 0) 0 de))))))))
 
 (defun x87-round-int (fcw a)
   "A rounded to an integer in the FCW's rounding control, 64 bits (FRNDINT)"
@@ -188,11 +239,12 @@
 ;;; ---- conversions -------------------------------------------------------------------------
 
 (defun x87-from-f32 (s)
-  "the 32-bit float S as :ext80, exact (FLD m32fp, the arithmetic's m32fp source): a signaling NaN
-   sets IE and is quieted, a denormal sets DE"
+  "the 32-bit float S as :ext80, exact (FLD m32fp, the arithmetic's m32fp source): a NaN keeps its
+   kind (the operation takes a signaling one's QNaN or the other operand, Vol. 1 Table 4-7; FLD quiets
+   it, X87-PUSH) and a signaling one sets IE, a denormal sets DE"
   (declare (type u32 s))
   (cond ((fnan-p :f32 s)
-         (x87-pack (logior (ash (bit-at s 31) 79) (ash #x7FFF 64) (ash 3 62) (ash (bit-field s 0 22) 40))
+         (x87-pack (logior (ash (bit-at s 31) 79) (ash #x7FFF 64) (ash (logior 2 (bit-at s 22)) 62) (ash (bit-field s 0 22) 40))
                    (if (fsnan-p :f32 s) +x87-ie+ 0)))
         (t (x87-pack (fcvt :ext80 :f32 :rne s) (if (fsubnormal-p :f32 s) +x87-de+ 0)))))
 
@@ -200,7 +252,7 @@
   "the 64-bit float D as :ext80, exact (as X87-FROM-F32)"
   (declare (type u64 d))
   (cond ((fnan-p :f64 d)
-         (x87-pack (logior (ash (bit-at d 63) 79) (ash #x7FFF 64) (ash 3 62) (ash (bit-field d 0 51) 11))
+         (x87-pack (logior (ash (bit-at d 63) 79) (ash #x7FFF 64) (ash (logior 2 (bit-at d 51)) 62) (ash (bit-field d 0 51) 11))
                    (if (fsnan-p :f64 d) +x87-ie+ 0)))
         (t (x87-pack (fcvt :ext80 :f64 :rne d) (if (fsubnormal-p :f64 d) +x87-de+ 0)))))
 
@@ -281,16 +333,29 @@
                         (x87-pack (ash sa 79) (logand de +x87-de+))))))
           ((or (finf-p :ext80 a) (fzero-p :ext80 a)) (x87-pack a de))
           (t
-           ;; the scale truncated, bounded: past 2^20 every result overflows or underflows alike
+           ;; the scale truncated, bounded: past 2^20 every result overflows or underflows alike; an
+           ;; unmasked overflow or underflow gives the result with the bias adjustment (as X87-ARITH)
            (let* ((n (fcvt-to-int :ext80 :rtz b -1048576 1048576))
-                  (r (x87-rounded (fround-parts :ext80 rm sa (+ (funit-exp :ext80 a) n) (fsig :ext80 a))
-                                  (fround-parts :ext80 :rtz sa (+ (funit-exp :ext80 a) n) (fsig :ext80 a)))))
+                  (r (x87-scaled fcw a n))
+                  (f (x87-flags r)))
+             (cond ((and (/= (logand f +x87-oe+) 0) (= (bit-at fcw 3) 0))
+                    (setq r (x87-scaled-adjusted fcw a (- n +x87-bias-adjust+) +x87-oe+)))
+                   ((and (= (bit-at fcw 4) 0) (< (+ (x87-lead-exp a) n) -16382))
+                    (setq r (x87-scaled-adjusted fcw a (+ n +x87-bias-adjust+) +x87-ue+))))
              (x87-pack (x87-val r) (logior (x87-flags r) de)))))))
 
-(defun x87-lead-exp (x)
-  "the exponent of the leading bit of the finite nonzero X"
-  (declare (type (unsigned-byte 80) x))
-  (+ (funit-exp :ext80 x) (integer-length (fsig :ext80 x)) -1))
+(defun x87-scaled (fcw a n)
+  "the finite nonzero A times 2^N rounded to 64 bits in RC, its flags"
+  (declare (type u16 fcw) (type (unsigned-byte 80) a) (type (signed-byte 32) n))
+  (let ((rm (x87-rm fcw)) (sa (bit-at a 79)))
+    (x87-rounded (fround-parts :ext80 rm sa (+ (funit-exp :ext80 a) n) (fsig :ext80 a))
+                 (fround-parts :ext80 :rtz sa (+ (funit-exp :ext80 a) n) (fsig :ext80 a)))))
+
+(defun x87-scaled-adjusted (fcw a n e)
+  "X87-SCALED with the exception E (OE or UE) in place of the overflow and underflow it finds"
+  (declare (type u16 fcw) (type (unsigned-byte 80) a) (type (signed-byte 32) n) (type u16 e))
+  (let ((r (x87-scaled fcw a n)))
+    (x87-pack (x87-val r) (logior (logand (x87-flags r) (lognot (logior +x87-oe+ +x87-ue+))) e))))
 
 (defun x87-xtract (part a)
   "FXTRACT's significand (PART 0: the value with exponent 0, its sign) or exponent (PART 1: the
@@ -309,8 +374,7 @@
                  (x87-pack (int-to-f :ext80 :rne (x87-lead-exp a)) de))))))
 
 ;; N of FPREM's and FPREM1's partial remainder ([SDM] FPREM: "N := an implementation-dependent number
-;; between 32 and 63"): the host's x87 (i386_x87diff)
-(defconstant +x87-prem-n+ 63)
+;; between 32 and 63") is 32 + (D mod 32), D the exponents' difference: the host's x87 (i386_x87diff)
 
 (defun x87-rem (near a b)
   "FPREM (NEAR 0: the quotient truncated) or FPREM1 (NEAR 1: rounded to nearest even) of A by B, exact:
@@ -321,14 +385,19 @@
     (cond ((or (x87-unsupported-p a) (x87-unsupported-p b)) (x87-pack +x87-indefinite+ +x87-ie+))
           ((or (x87-nan-p a) (x87-nan-p b)) (x87-nan2 a b))
           ((or (finf-p :ext80 a) (fzero-p :ext80 b)) (x87-pack +x87-indefinite+ +x87-ie+))
-          ((or (finf-p :ext80 b) (fzero-p :ext80 a)) (x87-pack a de))
+          ((fzero-p :ext80 a) (x87-pack a de))
+          ;; a pseudo-denormal A comes back normalized (the host's x87)
+          ((finf-p :ext80 b) (x87-pack (fround-parts :ext80 :rne sa (funit-exp :ext80 a) (fsig :ext80 a)) de))
           (t
            ;; the significands normalized to 64 bits, their units' exponents
            (let* ((la (integer-length (fsig :ext80 a))) (lb (integer-length (fsig :ext80 b)))
                   (ma (the u64 (ash (fsig :ext80 a) (- 64 la)))) (mb (the u64 (ash (fsig :ext80 b) (- 64 lb))))
                   (ea (- (funit-exp :ext80 a) (- 64 la))) (eb (- (funit-exp :ext80 b) (- 64 lb)))
                   (d (- ea eb)))
-             (if (< d 64)
+             (cond
+               ;; |A| < |B| / 2: the quotient is 0 rounded either way, A the remainder
+               ((< d -1) (x87-pack (fround-parts :ext80 :rne sa (funit-exp :ext80 a) (fsig :ext80 a)) de))
+               ((< d 64)
                  ;; complete: A and B in units of the smaller unit (A at most 127 bits there)
                  (let* ((e0 (min ea eb))
                         (aa (the (unsigned-byte 128) (ash ma (- ea e0))))
@@ -343,13 +412,14 @@
                                  (ash sa 79)
                                  (fround-parts :ext80 :rne (logxor sa neg) e0 r))
                              (logior de (* (bit-at q 2) +x87-c0+) (* (bit-at q 1) +x87-c3+)
-                                     (* (bit-at q 0) +x87-c1+))))
+                                     (* (bit-at q 0) +x87-c1+)))))
+               (t
                  ;; partial: QQ := the quotient / 2^(D - N), chopped; A - B * QQ * 2^(D - N) is
                  ;; (MA * 2^N - QQ * MB) in units of 2^(EA - N)
-                 (let* ((n +x87-prem-n+)
+                 (let* ((n (+ 32 (mod d 32)))
                         (aa (the (unsigned-byte 128) (ash ma n)))
                         (qq (floor aa mb))
                         (r (- aa (* qq mb))))
                    (declare (type (unsigned-byte 128) qq r))
                    (x87-pack (if (= r 0) (ash sa 79) (fround-parts :ext80 :rne sa (- ea n) r))
-                             (logior de +x87-c2+)))))))))
+                             (logior de +x87-c2+))))))))))

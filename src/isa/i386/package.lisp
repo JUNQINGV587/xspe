@@ -23,7 +23,7 @@
     #:x87-val #:x87-flags #:x87-pack #:x87-rm #:x87-tag #:x87-class #:x87-unsupported-p #:x87-denormal-p
     #:x87-nan-p #:x87-snan-p #:x87-quiet #:x87-nan2 #:x87-arith #:x87-round-int #:x87-from-f32 #:x87-from-f64
     #:x87-from-int #:x87-to-f32 #:x87-to-f64 #:x87-to-int #:x87-compare #:x87-scale #:x87-xtract #:x87-rem
-    #:x87-lead-exp #:+x87-ie+ #:+x87-de+ #:+x87-ze+ #:+x87-oe+ #:+x87-ue+ #:+x87-pe+ #:+x87-sf+ #:+x87-es+
+    #:x87-lead-exp #:x87-scale-exact #:+x87-bias-adjust+ #:+x87-ie+ #:+x87-de+ #:+x87-ze+ #:+x87-oe+ #:+x87-ue+ #:+x87-pe+ #:+x87-sf+ #:+x87-es+
     #:+x87-c0+ #:+x87-c1+ #:+x87-c2+ #:+x87-c3+ #:+x87-b+ #:+x87-indefinite+ #:+x87-indefinite64+
     #:+x87-indefinite32+
     ;; the operand classes of a form (defx86.lisp)
