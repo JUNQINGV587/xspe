@@ -215,6 +215,47 @@ PS3's PPU) aliases all of its addresses under {4:28} (all are region 0) and
 needs its own map: the options are in `docs/handoffs/i386.md` (local) and
 the i386 round's report. Tests: `x86_hostmap_{flat,r4o28,xor,alias,hook}`.
 
+### The PS3 on a 32-bit host
+
+The PS3's PPU and SPUs (their DMA) address 32 bits, and the PS3 uses ten
+of the sixteen 256 MiB regions:
+
+| Region | What is there | Who chose the place |
+|---|---|---|
+| 0 | the program and its PRXs | the console (the ELF's segments) |
+| 1, 2 | the program's data; the HLE's thunks (`#x2DF00000`) and objects (`#x2E000000`) | the console; the HLE |
+| 3 | user memory (`#x30000000`, 213 MiB) | the HLE, as LV2 |
+| 4 | LV2's RSX context (driver info, reports) | as LV2 |
+| 5 | the first mmapper area (`#x50000000`) | as LV2 |
+| 6, 7 | the loader's staging area (`src/lib/util.lisp`) | the kit |
+| C | RSX local memory (`#xC0000000`) | the console |
+| D | the stacks (`#xD0000000`) | as LV2 |
+
+The regions do not fit a 1 or 2 GiB window, and no map that compresses
+them is cheaper than none. So the PS3 keeps the `flat` map (its
+addresses are its offsets: `XSPE_MACHINE_I386_MAP`), and its memory is
+the `regions` layout (`XSPE_HOST_MEM=regions`, mask `#x307F`: regions 0
+to 6, C and D), each region at its own place in the host's space. On DOS
+(`tools/ctil/resolute/dos/dos.h`) a region r is at `(r << 28) ^
+#x80000000`: the host address of an offset is the offset plus
+`#x80000000`, wrapping, which an access gets free as its displacement (as
+the VR4300's RDRAM loads take their base, `src/rec/mipsi386.lisp`). The
+loader's own places are where the PS3 has nothing: the program and the
+low 4 MiB are guest region 8, the log and the stack 9 and A, the code
+cache B, `X_MAPPHYS` and the page tables 7 (`tools/dosload/README.md`).
+So on DOS the staging area is region 6 only (256 MiB), and the mmapper
+gives no area in a region that is not memory in the build (the build
+model's `:mem-regions`, `src/sys/ps3/lv2/mmapper.lisp`): one area of
+256 MiB, region 5. The cost is that a stray guest access to regions 8 to
+B reaches the loader's memory rather than faulting; regions E and F are
+not mapped and fault.
+
+The DOS baseline is a Pentium II (86Box has no Pentium III), FreeDOS, and
+a 3dfx Voodoo2 (`docs/run.md`). On the Voodoo
+(`src/sys/ps3/presentvd.lisp`) a flip shows its display buffer as a
+picture: the frames the CPU writes show, the RSX's draws are counted and
+not yet drawn. Other DOS presets (an i486, SSE) build and are not tested.
+
 ## Layout
 
 ```

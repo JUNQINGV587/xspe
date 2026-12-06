@@ -5,7 +5,9 @@
 # calls, which nogpu.c answers), compiled freestanding for XSPE_I386_MARCH and linked by ld.lld to
 # a static i386 ELF at 0x400000: <build>/<prefix>.elf, which the loader XSPE.COM runs
 # (tools/dosload/README.md). Guest memory is one window (XSPE_HOST_MEM=window, at most 1 GiB, at
-# 0x40000000). No SDL 3, FFmpeg, Vulkan or host threads (cmake/switch.cmake turns them off).
+# 0x40000000), or the 256 MiB regions of XSPE_HOST_MEM_REGIONS at the offset plus 0x80000000
+# (XSPE_HOST_MEM=regions; not regions 7 to 11, the loader's and the resolute's: dos.h). No SDL 3,
+# FFmpeg, Vulkan or host threads (cmake/switch.cmake turns them off).
 # dos_kit_target(<kit.c>): the target ${XSPE_PREFIX}.
 if(NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
     message(FATAL_ERROR "XSPE_PLATFORM=dos needs clang (its -m32 freestanding output and ld.lld): ${CMAKE_C_COMPILER_ID}")
@@ -14,9 +16,18 @@ find_program(XSPE_LLD NAMES ld.lld ld.lld-19 ld.lld-18)
 if(NOT XSPE_LLD)
     message(FATAL_ERROR "XSPE_PLATFORM=dos needs ld.lld (XSPE_LLD)")
 endif()
-if(NOT XSPE_HOST_MEM STREQUAL "window" OR XSPE_HOST_MEM_WINDOW GREATER 1073741824)
-    message(FATAL_ERROR "XSPE_PLATFORM=dos: guest memory is one window of at most 1 GiB "
-        "(XSPE_HOST_MEM=window, XSPE_HOST_MEM_WINDOW <= 1073741824)")
+if(XSPE_HOST_MEM STREQUAL "window" AND XSPE_HOST_MEM_WINDOW GREATER 1073741824)
+    message(FATAL_ERROR "XSPE_PLATFORM=dos: guest memory's window is at most 1 GiB (XSPE_HOST_MEM_WINDOW <= 1073741824)")
+endif()
+if(XSPE_HOST_MEM STREQUAL "regions")
+    math(EXPR xspe_dos_regions_bad "${XSPE_HOST_MEM_REGIONS} & 0x0F80" OUTPUT_FORMAT HEXADECIMAL)
+    if(NOT xspe_dos_regions_bad STREQUAL "0x0")
+        message(FATAL_ERROR "XSPE_PLATFORM=dos: XSPE_HOST_MEM_REGIONS=${XSPE_HOST_MEM_REGIONS} holds regions of "
+            "${xspe_dos_regions_bad}, the loader's and the resolute's (7 to 11, tools/ctil/resolute/dos/dos.h)")
+    endif()
+    set(xspe_dos_mem CTIL_MEM_REGIONS=${XSPE_HOST_MEM_REGIONS})
+else()
+    set(xspe_dos_mem CTIL_MEM_WINDOW=${XSPE_HOST_MEM_WINDOW}u)
 endif()
 set(XSPE_DOS_LIBDIR /usr/lib32 CACHE PATH "the 32-bit libcompiler_rt.a a DOS binary links (its 64-bit integer division) (FreeBSD: /usr/lib32)")
 
@@ -30,7 +41,7 @@ function(dos_kit_target kit_c)
     target_compile_options(${XSPE_PREFIX} PRIVATE -m32 -march=${XSPE_I386_MARCH} -ffreestanding -fno-pic
         -fno-stack-protector -O2 -Wall -Wextra)
     target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_PREFIX=${XSPE_PREFIX}
-        "CTIL_ENV_PREFIX=\"${xspe_env_prefix}_\"" CTIL_MEM_WINDOW=${XSPE_HOST_MEM_WINDOW}u CTIL_ONE_THREAD)
+        "CTIL_ENV_PREFIX=\"${xspe_env_prefix}_\"" ${xspe_dos_mem} CTIL_ONE_THREAD)
     target_include_directories(${XSPE_PREFIX} PRIVATE ${rt}/dos ${rt}/unix ${rt}/common ${rt}/vulkan ${XSPE_GEN_DIR})
     target_link_options(${XSPE_PREFIX} PRIVATE -m32 -nostdlib -static -fuse-ld=lld --ld-path=${XSPE_LLD}
         -Wl,-e,_start -Wl,--image-base=0x400000 -Wl,-z,max-page-size=4096 -Wl,-z,norelro -Wl,--no-dynamic-linker)

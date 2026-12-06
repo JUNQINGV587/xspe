@@ -62,9 +62,9 @@
 	.set SEL_UD, 0x40 | 3		/* the program: flat data, ring 3 */
 	.set SEL_TSS, 0x48		/* ring 0 stack for every interrupt */
 
-	.set V_LOG, 0xD0000000		/* the console's text, up to LOG_MAX */
+	.set V_LOG, 0x10000000		/* the console's text, up to LOG_MAX */
 	.set LOG_MAX, 0x00100000
-	.set V_STK, 0xE0400000		/* the program's stack top (4 MiB below) */
+	.set V_STK, 0x20400000		/* the program's stack top (4 MiB below) */
 	.set V_MMIO, 0xF0000000		/* X_MAPPHYS windows (to 0xFF800000) */
 	.set V_SCR, 0xFFBFF000		/* scratch page (free-list links) */
 	.set V_PT, 0xFFC00000		/* page tables (PD[1023] = PD) */

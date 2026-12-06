@@ -9,7 +9,9 @@
  *     and the pad script, the PS3's disc key and licences, RSX dumps
  *   - the guest file system's unlink, rmdir, rename, directory entries, times, ftruncate
  * Memory: guest memory is a region of zeros at DOS_MEM_BASE (CTIL_MEM_WINDOW bytes, paged in
- * when touched); the wide space at DOS_WMEM_BASE; the code cache at DOS_CODE_BASE. A host
+ * when touched), or with CTIL_MEM_REGIONS one such region for each 256 MiB of offsets the mask
+ * holds, at DOS_REGIONS_BASE + the offset (dos.h); the wide space at DOS_WMEM_BASE (not beside
+ * the regions); the code cache at DOS_CODE_BASE. A host
  * file read into guest memory on whole pages is mapped (X_MAPFILE: its pages read from the
  * file when touched, dropped when clean and frames run out), not copied.
  */
@@ -418,7 +420,7 @@ int64_t CTIL_N(host_file_read)(uint32_t h, uint64_t off, uint32_t ea, uint32_t n
 {
 	int32_t fd = host_file_fd(h);
 	uint64_t room = CTIL_N(mem_room)(ea), done = 0;
-	uint32_t at = (uint32_t)(uintptr_t)(CTIL_N(mem) + ea);
+	uint32_t at = (uint32_t)(uintptr_t)(CTIL_MEM_PTR(ea));
 	int64_t size;
 	if (fd < 0)
 		return -4;
@@ -911,15 +913,15 @@ void CTIL_N(host_mem_zero)(uint32_t ea, uint32_t bytes)
 	}
 	head = (uint32_t)(-ea & 0xFFFu);
 	if (head >= bytes) {
-		memset(CTIL_N(mem) + ea, 0, bytes);
+		memset(CTIL_MEM_PTR(ea), 0, bytes);
 		return;
 	}
-	memset(CTIL_N(mem) + ea, 0, head);
+	memset(CTIL_MEM_PTR(ea), 0, head);
 	ea += head, bytes -= head;
 	tail = bytes & 0xFFFu;
 	if (bytes > tail)
 		dos_sys(DOS_X_DISCARD, DOS_MEM_BASE + ea, bytes - tail, 0, 0);
-	memset(CTIL_N(mem) + ea + (bytes - tail), 0, tail);
+	memset(CTIL_MEM_PTR(ea + (bytes - tail)), 0, tail);
 }
 
 void CTIL_N(host_wmem_reserve)(uint8_t bits)
@@ -928,6 +930,9 @@ void CTIL_N(host_wmem_reserve)(uint8_t bits)
 		return;
 	if (bits > 30)
 		dos_fatal("a wide guest space past 1 GiB", "CTIL_N(host_wmem_reserve)");
+#ifdef CTIL_MEM_REGIONS
+	dos_fatal("a wide guest space beside guest memory's regions (dos.h)", "CTIL_N(host_wmem_reserve)");
+#endif
 	dos_sys(DOS_X_REGION, DOS_WMEM_BASE, (1u << bits) + 4096u, 0, 0);
 	CTIL_N(wmem) = (uint8_t *)(uintptr_t)DOS_WMEM_BASE;
 }
@@ -1044,6 +1049,23 @@ void CTIL_N(main)(void);
 extern void (*__init_array_start[])(void);
 extern void (*__init_array_end[])(void);
 
+/* guest memory (dos.h): the window, or the mask's regions, zero pages when first touched */
+static void mem_reserve(void)
+{
+#ifdef CTIL_MEM_REGIONS
+	uint32_t r;
+	if ((CTIL_MEM_REGIONS) & ~DOS_REGIONS_ALLOWED)
+		dos_fatal("a region of guest memory where the loader or the resolute is (7 to 11)", "mem_reserve");
+	for (r = 0; r < 16; r++)
+		if ((CTIL_MEM_REGIONS) >> r & 1)
+			dos_sys(DOS_X_REGION, (r << 28) ^ DOS_REGIONS_BASE, 0x10000000u, 0, 0);
+	CTIL_N(mem) = (uint8_t *)(uintptr_t)DOS_REGIONS_BASE;
+#else
+	dos_sys(DOS_X_REGION, DOS_MEM_BASE, (uint32_t)CTIL_MEM_SIZE, 0, 0);
+	CTIL_N(mem) = (uint8_t *)(uintptr_t)DOS_MEM_BASE;
+#endif
+}
+
 void dos_start(void);
 void dos_start(void)
 {
@@ -1058,8 +1080,7 @@ void dos_start(void)
 		clock_hz = 1193182;
 	usec_start = usec_now();
 	args_split();
-	dos_sys(DOS_X_REGION, DOS_MEM_BASE, (uint32_t)CTIL_MEM_SIZE, 0, 0);
-	CTIL_N(mem) = (uint8_t *)(uintptr_t)DOS_MEM_BASE;
+	mem_reserve();
 	CTIL_N(main)();
 	dos_exit(exit_status);
 }

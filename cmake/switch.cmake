@@ -257,7 +257,11 @@ xspe_switch(stoke-gpu VAR XSPE_STOKE_GPU DEFAULT OFF
 # the host map: how a guest address becomes an offset in the flat 4 GiB (src/core/mem.lisp, HOST-EA):
 # flat (the low 32 bits), r4o28 (the {4:28} map of a 64-bit guest), or xor:<hex> (guest XOR k). A
 # 32-bit CPU host (XSPE_HOST=i386) defaults to r4o28, every other to flat.
-if(XSPE_HOST STREQUAL "i386")
+# A machine may give an i386 host's defaults in its machine.cmake: XSPE_MACHINE_I386_MAP, XSPE_MACHINE_I386_MEM and
+# XSPE_MACHINE_I386_REGIONS (the PS3: flat, regions, its regions' mask).
+if(XSPE_HOST STREQUAL "i386" AND XSPE_MACHINE_I386_MAP)
+    set(xspe_host_map_default ${XSPE_MACHINE_I386_MAP})
+elseif(XSPE_HOST STREQUAL "i386")
     set(xspe_host_map_default r4o28)
 else()
     set(xspe_host_map_default flat)
@@ -265,18 +269,33 @@ endif()
 set(XSPE_HOST_MAP ${xspe_host_map_default} CACHE STRING "the host map: flat, r4o28 or xor:<hex> (src/core/mem.lisp)")
 # a 32-bit host's guest memory (cmake/i386host.cmake): the build model's :mem-size is the bytes of
 # offsets there are, which the descriptions' own areas must fit in (src/lib/util.lisp's staging area)
-set(XSPE_HOST_MEM window CACHE STRING "an i386 host's guest memory: window or regions (cmake/i386host.cmake)")
+set(xspe_host_mem_default window)
+set(xspe_host_mem_regions_default 0x7FFE)
+if(XSPE_HOST STREQUAL "i386" AND XSPE_MACHINE_I386_MEM)
+    set(xspe_host_mem_default ${XSPE_MACHINE_I386_MEM})
+endif()
+if(XSPE_HOST STREQUAL "i386" AND XSPE_MACHINE_I386_REGIONS)
+    set(xspe_host_mem_regions_default ${XSPE_MACHINE_I386_REGIONS})
+endif()
+set(XSPE_HOST_MEM ${xspe_host_mem_default} CACHE STRING "an i386 host's guest memory: window or regions (cmake/i386host.cmake)")
 set_property(CACHE XSPE_HOST_MEM PROPERTY STRINGS window regions)
 set(XSPE_HOST_MEM_WINDOW 1073741824 CACHE STRING "XSPE_HOST_MEM=window: its bytes (a power of two)")
-set(XSPE_HOST_MEM_REGIONS 0x7FFE CACHE STRING "XSPE_HOST_MEM=regions: the mask of 256 MiB regions")
+set(XSPE_HOST_MEM_REGIONS ${xspe_host_mem_regions_default} CACHE STRING "XSPE_HOST_MEM=regions: the mask of 256 MiB regions")
 if(NOT XSPE_HOST_MEM MATCHES "^(window|regions)$")
     message(FATAL_ERROR "XSPE_HOST_MEM=${XSPE_HOST_MEM}: window or regions")
 endif()
+# :mem-regions, the mask of the 256 MiB regions of offsets that are memory (the window's, the regions', all 16)
 if(XSPE_HOST STREQUAL "i386" AND XSPE_HOST_MEM STREQUAL "window")
     set(xspe_mem_size ${XSPE_HOST_MEM_WINDOW})
+    math(EXPR xspe_mem_regions "(1 << ((${XSPE_HOST_MEM_WINDOW} + 268435455) / 268435456)) - 1" OUTPUT_FORMAT HEXADECIMAL)
+elseif(XSPE_HOST STREQUAL "i386")
+    set(xspe_mem_size 4294967296)
+    math(EXPR xspe_mem_regions "${XSPE_HOST_MEM_REGIONS} & 0xFFFF" OUTPUT_FORMAT HEXADECIMAL)
 else()
     set(xspe_mem_size 4294967296)
+    set(xspe_mem_regions 0xFFFF)
 endif()
+string(REPLACE "0x" "#x" xspe_mem_regions_lisp ${xspe_mem_regions})
 if(XSPE_HOST_MAP MATCHES "^(flat|r4o28)$")
     set(xspe_host_map_lisp ":${XSPE_HOST_MAP}")
 elseif(XSPE_HOST_MAP MATCHES "^xor:([0-9A-Fa-f]+)$")
@@ -364,7 +383,7 @@ string(CONCAT xspe_build_text
     "${xspe_doc}"
     "\n(in-package :core)\n\n"
     "(defmodel build :family build :role :build :machine :${XSPE_MACHINE}${xspe_cpu_lisp} :mode :${XSPE_MODE} :modes (${xspe_modes_lisp})\n"
-    "  :host \"${xspe_host_words}\" :host-map ${xspe_host_map_lisp} :mem-size ${xspe_mem_size}\n"
+    "  :host \"${xspe_host_words}\" :host-map ${xspe_host_map_lisp} :mem-size ${xspe_mem_size} :mem-regions ${xspe_mem_regions_lisp}\n"
     "  :pt-forms (${xspe_pt_forms_lisp})${xspe_cntfrq_lisp}\n"
     "  :features (${xspe_on}))\n")
 # rewritten only when it changes, so that a reconfigure does not retranspile

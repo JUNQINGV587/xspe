@@ -90,7 +90,16 @@ The dos resolute implements all of `unix.h`. These parts work:
 - The arguments, the settings and the DOS environment.
 - Guest memory: one window of `CTIL_MEM_WINDOW` bytes at 0x40000000,
   zero pages on the first touch. The wide space at 0x80000000 (at most
-  1 GiB).
+  1 GiB). Or, with `CTIL_MEM_REGIONS` (XSPE_HOST_MEM=regions, the PS3), a
+  zero region of 256 MiB for each region r of offsets in the mask, at
+  `(r << 28) ^ 0x80000000`: an offset's host address is the offset plus
+  0x80000000, wrapping (one displacement in an access). Regions 7 to 11
+  are refused (the loader's 0xF0000000 and up, the program, the log, the
+  stack, the code cache), and there is no wide space beside them.
+- The loader's own places: the low 4 MiB (identity) and the program from
+  0x400000; the log at 0x10000000; the stack 0x20000000 to 0x20400000;
+  the code cache at 0x30000000; X_MAPPHYS from 0xF0000000; the page
+  tables at 0xFFC00000.
 - Host files (`host-file-*`): open, size, read. A read of 64 KiB or more
   on page boundaries maps the file (X_MAPFILE) and does not copy it.
 - The guest file system below `KIT_FS_ROOT` (default `KITFS`): open,

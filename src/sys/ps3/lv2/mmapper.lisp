@@ -59,10 +59,24 @@
   (declare (type (unsigned-byte 64) a asize b bsize))
   (and (< a (+ b bsize)) (< b (+ a asize))))
 
-(defun mm-reserved-p (addr size)
-  "T when [ADDR, ADDR+SIZE) meets what the machine holds, or an area"
+(defconstant mm-regions (build-value :mem-regions #xFFFF))   ; the 256 MiB regions that are memory in this build
+
+(defun mm-not-memory-p (addr size)
+  "T when [ADDR, ADDR+SIZE) (areas are whole 256 MiB regions) holds a region that is not memory in this build
+   (:mem-regions: the PS3 on DOS has 0 to 6, C and D, docs/design.md)"
   (declare (type (unsigned-byte 64) addr size))
-  (or (mm-overlap-p addr size 0 #x50000000)               ; main, HLE, user memory, RSX context
+  (let ((hit 0))
+    (declare (type (unsigned-byte 1) hit))
+    (dotimes (r 16)
+      (when (and (not (logbitp r mm-regions)) (mm-overlap-p addr size (ash r 28) #x10000000))
+        (setq hit 1)))
+    (= hit 1)))
+
+(defun mm-reserved-p (addr size)
+  "T when [ADDR, ADDR+SIZE) meets what the machine holds, an area, or what is not memory in this build"
+  (declare (type (unsigned-byte 64) addr size))
+  (or (mm-not-memory-p addr size)
+      (mm-overlap-p addr size 0 #x50000000)               ; main, HLE, user memory, RSX context
       (mm-overlap-p addr size #x60000000 #x20000000)      ; the loader's staging area
       (mm-overlap-p addr size mm-search-end #x40000000)
       (let ((hit 0))

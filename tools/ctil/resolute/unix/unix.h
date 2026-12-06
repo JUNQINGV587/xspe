@@ -254,6 +254,10 @@ extern uint8_t **CTIL_N(fmem_soft);
 #define CTIL_MEM_CHECKED 1
 #endif
 #define CTIL_MEM_SIZE ((uint64_t)CTIL_MEM_TOP + 1)
+/* the host address of offset EA: an unsigned add, so that a base whose offsets wrap past the top of a 32-bit
+ * host's addresses (the dos resolute's regions, at 0x80000000: dos.h) wraps as the host's addressing does, not as
+ * C's pointer arithmetic, which may assume it does not */
+#define CTIL_MEM_PTR(ea) ((uint8_t *)((uintptr_t)CTIL_N(mem) + (uint32_t)(ea)))
 /* an access at offset EA past the window: reports it and stops */
 void CTIL_N(host_mem_outside)(uint32_t ea);
 /* the host address of offset EA (one byte) */
@@ -273,7 +277,7 @@ static inline uint8_t *CTIL_N(mem_at)(uint32_t ea)
 		}
 	}
 #endif
-	return CTIL_N(mem) + ea;
+	return CTIL_MEM_PTR(ea);
 }
 /* the host pointer for N contiguous bytes at EA when they sit in one backing block, else NULL */
 static inline uint8_t *CTIL_N(mem_span)(uint32_t ea, uint32_t n)
@@ -285,12 +289,12 @@ static inline uint8_t *CTIL_N(mem_span)(uint32_t ea, uint32_t n)
 		if (n > 4096u - (ea & 4095u))
 			return NULL;
 		pg = __atomic_load_n(&tab[ea >> 12], __ATOMIC_ACQUIRE);
-		return pg ? pg + (ea & 4095u) : CTIL_N(mem) + ea;
+		return pg ? pg + (ea & 4095u) : CTIL_MEM_PTR(ea);
 	}
 #else
 	(void)n;
 #endif
-	return CTIL_N(mem) + ea;
+	return CTIL_MEM_PTR(ea);
 }
 static inline void CTIL_N(mem_copy_from)(uint8_t *dst, uint32_t ea, uint32_t n)
 {
