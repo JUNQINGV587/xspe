@@ -276,7 +276,8 @@
 ;; the TYPE (4 u8, 5 u16, 6 s8, 7 s16) integer x times 2^-scale (the signed
 ;; 6-bit scale), a double: exact
 (defmacro dequantize (type x scale)
-  `(let ((v (cond ((= ,type 4) ,x) ((= ,type 5) ,x) ((= ,type 6) (sext 8 ,x)) (t (sext 16 ,x)))))
+  `(let ((v (cond ((= ,type 4) (wrap 8 ,x)) ((= ,type 5) (wrap 16 ,x)) ((= ,type 6) (sext 8 ,x)) (t (sext 16 ,x)))))
+     (declare (type (signed-byte 32) v))
      (fmul :f64 :rne (int-to-f :f64 :rne v) (pow2-double (- (sext 6 ,scale))))))
 
 ;; the double d times 2^scale in single precision, clamped to TYPE's range

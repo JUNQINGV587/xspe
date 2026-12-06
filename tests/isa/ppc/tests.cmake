@@ -40,9 +40,14 @@ xspe_eval_test(ppu_oea ${XSPE_CORE} ${PPU_G32} ${PPU_T}/harness.lisp ${PPU_T}/oe
 # its paired singles (src/isa/ppc/ps.lisp, gen/ps.lisp): the encodings against Dolphin's decode
 # tables, the operations, the quantized loads and stores, the single forms, the estimates
 xspe_eval_test(ppu_ps ${XSPE_CORE} ${PPU_G32} ${PPU_T}/harness.lisp ${PPU_T}/ps.lisp)
+# the quantized loads and stores evaluated and lowered to C: both must print the same
+xspe_eval_test(ppu_pslower ${XSPE_CORE} ${PPU_G32} ${PPU_T}/pslower.lisp ${PPU_T}/run.lisp)
+xspe_lower_test(ppu_pslower ${XSPE_CORE} ${PPU_G32} ${PPU_T}/pslower.lisp)
+# and under a machine's memory map whose reads give more bits than the access (widebus.lisp)
+xspe_ppc_files(PPU_G32_BUS gekko ON)
+xspe_lower_test(ppu_pslower_bus ${XSPE_CORE} ${PPU_G32_BUS} ${PPU_T}/widebus.lisp ${PPU_T}/pslower.lisp)
 # the same programs through a machine's memory map (the ppc-bus switch, src/isa/ppc/bus.lisp, whose
 # own definitions are the flat memory): the same output
-xspe_ppc_files(PPU_G32_BUS gekko ON)
 ctil_golden(ppu_g32_bus --eval ${XSPE_GOLDEN_DIR}/ppu_g32.out
     ${XSPE_CORE} ${PPU_G32_BUS} ${PPU_T}/harness.lisp ${PPU_T}/g32.lisp)
 ctil_golden(ppu_oea_bus --eval ${XSPE_GOLDEN_DIR}/ppu_oea.out
