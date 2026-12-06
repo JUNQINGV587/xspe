@@ -14,7 +14,15 @@
  *   8  NtCreateFile of \Device\Harddisk0\Partition1\out.txt
  *   9  NtWriteFile "ok", NtClose
  *  10  XeLoadSection of the section that is not preloaded; its first word
- *  11  DbgPrint, KeQuerySystemTime, then HalReturnToFirmware(2): the run ends
+ *  11  a critical section entered twice and left twice: its LockCount -1 again
+ *  12  NtOpenFile of D:\data as a directory, NtQueryDirectoryFile with the mask "*.txt": hello.txt,
+ *      then STATUS_NO_MORE_FILES
+ *  13  a timer due in 1 ms with a DPC: the wait on it ends, and the DPC has stored its context
+ *  14  KeDelayExecutionThread for 10 ms
+ *  15  ExAllocatePoolWithTag, ExQueryPoolBlockSize, ExFreePool
+ *  16  MmAllocateContiguousMemory: an address at 80000000h or above
+ *  17  NtQueryFullAttributesFile of D:\default.xbe: its size
+ *  18  DbgPrint, KeQuerySystemTime, then HalReturnToFirmware(2): the run ends
  *
  * A step that fails calls KeBugCheck with its number. Usage: mkxbe OUTDIR -> OUTDIR/test.iso.
  */
@@ -41,8 +49,12 @@ static uint8_t *at(uint32_t va) { return xbe + (va - BASE); }
 /* ---- the thunk table: the ordinals the program imports, in its slots ---- */
 enum { NtAllocateVirtualMemory, RtlInitAnsiString, NtOpenFile, NtReadFile, NtClose, PsCreateSystemThreadEx,
        KeWaitForSingleObject, KeSetEvent, NtWaitForSingleObject, NtCreateFile, NtWriteFile, XeLoadSection,
-       DbgPrint, KeQuerySystemTime, HalReturnToFirmware, KeBugCheck, IMPORTS };
-static const uint32_t ordinal[IMPORTS] = { 184, 289, 202, 219, 187, 255, 159, 145, 233, 190, 236, 327, 8, 128, 49, 95 };
+       DbgPrint, KeQuerySystemTime, HalReturnToFirmware, KeBugCheck, RtlInitializeCriticalSection,
+       RtlEnterCriticalSection, RtlLeaveCriticalSection, NtQueryDirectoryFile, KeInitializeTimerEx, KeInitializeDpc,
+       KeSetTimer, KeDelayExecutionThread, ExAllocatePoolWithTag, ExQueryPoolBlockSize, ExFreePool,
+       MmAllocateContiguousMemory, NtQueryFullAttributesFile, IMPORTS };
+static const uint32_t ordinal[IMPORTS] = { 184, 289, 202, 219, 187, 255, 159, 145, 233, 190, 236, 327, 8, 128, 49, 95,
+                                           291, 277, 294, 207, 113, 107, 149, 99, 15, 23, 17, 165, 210 };
 #define THUNK(i) (DATA + 4u * (i))
 
 /* the data: variables and strings */
@@ -60,6 +72,17 @@ static const uint32_t ordinal[IMPORTS] = { 184, 289, 202, 219, 187, 255, 159, 14
 #define S_OUT (DATA + 0x220)
 #define S_OK (DATA + 0x260)
 #define S_DBG (DATA + 0x270)
+#define S_DATA (DATA + 0x500)
+#define S_MASK (DATA + 0x510)
+#define S_XBE (DATA + 0x520)
+#define V_MASK (DATA + 0x2C0)
+#define V_TMP (DATA + 0x2C8)
+#define V_FLAG2 (DATA + 0x2CC)
+#define V_CS (DATA + 0x2E0)
+#define V_TIMER (DATA + 0x300)
+#define V_DPC (DATA + 0x340)
+#define V_DELAY (DATA + 0x360)
+#define V_INFO (DATA + 0x380)
 #define SEC_HEADERS (BASE + 0x300)
 
 /* ---- a few IA-32 forms ---- */
@@ -75,7 +98,8 @@ static void mov_mem_eax(uint32_t a) { b(0x89); b(0x05); d(a); }
 static void cmp_eax(uint32_t v) { b(0x3D); d(v); }
 static void add_esp(uint32_t v) { b(0x83); b(0xC4); b(v); }
 
-static uint32_t fail_at[16];
+#define STEPS 18
+static uint32_t fail_at[STEPS + 1];
 static uint32_t fixup[64], fixup_step[64];
 static int fixups;
 static void jcc_fail(uint32_t cc, int step)                                 /* Jcc rel32 to step's failure */
@@ -85,12 +109,13 @@ static void jcc_fail(uint32_t cc, int step)                                 /* J
 	d(0);
 }
 static void jne_fail(int step) { jcc_fail(0x85, step); }
+static void jb_fail(int step) { jcc_fail(0x82, step); }
 static void je_fail(int step) { jcc_fail(0x84, step); }
 static void check_eax(uint32_t v, int step) { cmp_eax(v); jne_fail(step); }
 
 static void program(void)
 {
-	uint32_t thread_fn;
+	uint32_t thread_fn, dpc_fn;
 	int s;
 	/* 1: 64 KiB of virtual memory, then a word in it */
 	push_imm(4); push_imm(0x1000); push_imm(V_SIZE); push_imm(0); push_imm(V_BASE);
@@ -135,13 +160,61 @@ static void program(void)
 	/* 10: the third section */
 	push_imm(SEC_HEADERS + 2 * 56); call_thunk(XeLoadSection); check_eax(0, 10);
 	mov_eax_mem(EXTRA); check_eax(0xC0DEF00Du, 10);
-	/* 11 */
+	/* 11: a critical section */
+	push_imm(V_CS); call_thunk(RtlInitializeCriticalSection);
+	push_imm(V_CS); call_thunk(RtlEnterCriticalSection);
+	push_imm(V_CS); call_thunk(RtlEnterCriticalSection);
+	mov_eax_mem(V_CS + 20); check_eax(2, 11);                                /* RecursionCount */
+	push_imm(V_CS); call_thunk(RtlLeaveCriticalSection);
+	push_imm(V_CS); call_thunk(RtlLeaveCriticalSection);
+	mov_eax_mem(V_CS + 16); check_eax(0xFFFFFFFFu, 11);                      /* LockCount */
+	/* 12: a directory */
+	push_imm(S_DATA); push_imm(V_STR); call_thunk(RtlInitAnsiString);
+	push_imm(0x21); push_imm(1); push_imm(V_IOSB); push_imm(V_OA); push_imm(0x80100001u); push_imm(V_HANDLE);
+	call_thunk(NtOpenFile); check_eax(0, 12);
+	push_imm(S_MASK); push_imm(V_MASK); call_thunk(RtlInitAnsiString);
+	push_imm(0); push_imm(V_MASK); push_imm(1); push_imm(0x100); push_imm(V_INFO); push_imm(V_IOSB);
+	push_imm(0); push_imm(0); push_imm(0); push_mem(V_HANDLE);
+	call_thunk(NtQueryDirectoryFile); check_eax(0, 12);
+	mov_eax_mem(V_INFO + 0x3C); check_eax(9, 12);
+	mov_eax_mem(V_INFO + 0x40); check_eax(0x6C6C6568, 12);                   /* "hell" */
+	push_imm(0); push_imm(0); push_imm(1); push_imm(0x100); push_imm(V_INFO); push_imm(V_IOSB);
+	push_imm(0); push_imm(0); push_imm(0); push_mem(V_HANDLE);
+	call_thunk(NtQueryDirectoryFile); check_eax(0x80000006u, 12);
+	push_mem(V_HANDLE); call_thunk(NtClose); check_eax(0, 12);
+	/* 13: a timer and its DPC (its routine below) */
+	push_imm(0); push_imm(V_TIMER); call_thunk(KeInitializeTimerEx);
+	push_imm(0x99);
+	fixup[fixups] = pc + 1; fixup_step[fixups++] = 101;
+	push_imm(0);
+	push_imm(V_DPC); call_thunk(KeInitializeDpc);
+	push_imm(V_DPC); push_imm(0xFFFFFFFFu); push_imm(0xFFFFD8F0u); push_imm(V_TIMER);     /* -10000: 1 ms */
+	call_thunk(KeSetTimer); check_eax(0, 13);
+	push_imm(0); push_imm(0); push_imm(0); push_imm(0); push_imm(V_TIMER);
+	call_thunk(KeWaitForSingleObject); check_eax(0, 13);
+	mov_eax_mem(V_FLAG2); check_eax(0x99, 13);
+	/* 14: 10 ms */
+	push_imm(V_DELAY); push_imm(0); push_imm(0); call_thunk(KeDelayExecutionThread); check_eax(0, 14);
+	/* 15: the pool */
+	push_imm(0x74736574); push_imm(100); call_thunk(ExAllocatePoolWithTag);
+	cmp_eax(0); je_fail(15);
+	mov_mem_eax(V_TMP);
+	push_mem(V_TMP); call_thunk(ExQueryPoolBlockSize); check_eax(100, 15);
+	push_mem(V_TMP); call_thunk(ExFreePool);
+	/* 16 */
+	push_imm(0x2000); call_thunk(MmAllocateContiguousMemory);
+	cmp_eax(0x80000000u); jb_fail(16);
+	/* 17 */
+	push_imm(S_XBE); push_imm(V_STR); call_thunk(RtlInitAnsiString);
+	push_imm(V_INFO); push_imm(V_OA); call_thunk(NtQueryFullAttributesFile); check_eax(0, 17);
+	mov_eax_mem(V_INFO + 40); check_eax(XBE_SIZE, 17);
+	/* 18 */
 	push_imm(S_DBG); call_thunk(DbgPrint); add_esp(4);
 	push_imm(V_BUF); call_thunk(KeQuerySystemTime);
 	push_imm(2); call_thunk(HalReturnToFirmware);
 	b(0xEB); b(0xFE);                                                        /* JMP $: not reached */
 	/* the failures */
-	for (s = 1; s <= 11; s++) {
+	for (s = 1; s <= STEPS; s++) {
 		fail_at[s] = pc;
 		push_imm((uint32_t)s); call_thunk(KeBugCheck);
 		b(0xEB); b(0xFE);
@@ -152,9 +225,16 @@ static void program(void)
 	mov_mem_eax(V_FLAG);
 	push_imm(0); push_imm(1); push_imm(V_EVENT); call_thunk(KeSetEvent);
 	b(0xC2); b(0x04); b(0x00);                                               /* RET 4 */
+	/* the DPC's routine (stdcall: the DPC, its context, two arguments): the context stored */
+	dpc_fn = pc;
+	b(0x8B); b(0x44); b(0x24); b(0x08);                                      /* MOV EAX, [ESP+8] */
+	b(0x89); b(0x05); d(V_FLAG2);
+	b(0xC2); b(0x10); b(0x00);                                               /* RET 16 */
 	for (s = 0; s < fixups; s++) {
 		if (fixup_step[s] == 100)
 			put32(at(fixup[s]), thread_fn);
+		else if (fixup_step[s] == 101)
+			put32(at(fixup[s]), dpc_fn);
 		else
 			put32(at(fixup[s]), fail_at[fixup_step[s]] - (fixup[s] + 4));
 	}
@@ -203,6 +283,10 @@ static void xbe_make(void)
 	strcpy((char *)at(S_OUT), "\\Device\\Harddisk0\\Partition1\\out.txt");
 	strcpy((char *)at(S_OK), "ok");
 	strcpy((char *)at(S_DBG), "mkxbe: the program ran its steps\n");
+	strcpy((char *)at(S_DATA), "D:\\data");
+	strcpy((char *)at(S_MASK), "*.txt");
+	strcpy((char *)at(S_XBE), "D:\\default.xbe");
+	put32(at(V_DELAY), 0xFFFE7960u); put32(at(V_DELAY + 4), 0xFFFFFFFFu);    /* -100000: 10 ms */
 	put32(at(EXTRA), 0xC0DEF00Du);
 	program();
 }
