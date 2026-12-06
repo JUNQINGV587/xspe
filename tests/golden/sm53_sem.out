@@ -80,11 +80,74 @@ s2r tid.x                        00000007
 pixld.covmask                    0000000F
 pixld.my_index                   00000002
 pixld 6: illegal                 00000001
+imul lo                          242D2080
+imul.hi.u32                      0B00EA4E
+imul.hi.u32 0xFFFFFFFE * 3       00000002
+imul.hi.s32 -2 * 3               FFFFFFFF
+imul.hi.s32.u32                  FFFFFFFE
+imul32i * 7                      7F6E5D48
+imad a * b + c                   242D2468
+imad a * b - c                   242D1C98
+imad a * -b + c                  DBD2E368
+imad a * b + c + 1               242D2469
+imad.x a * b + c + C             242D2469
+xmad a.lo * b.lo                 4B4D2080
+xmad.mrg a.lo * b.hi, b.lo above DEF0B020
+xmad.psl.cbcc: the 32-bit product 242D2080
+xmad.s16 -2 * 3                  FFFFFFFA
+xmad + c.hi                      4B4DBB3C
+xmad imm16                       00056B68
+xmad.csfu: refused               00000003
+lea (5 << 4) + 1000              00000438
+lea -1 + 5                       00000004
+lea: the carry to P3             00000001
+lea.hi (1:0x80000000) << 1       00000003
+lea.hi of -((1:0x80000000) << 1) FFFFFFFD
+shf.l (c:a) << 8                 3456789A
+shf.r (c:a) >> 8                 F0123456
+shf.r.s64 by 40                  FF9ABCDE
+shf.r.u64 by 40                  009ABCDE
+shf.r.u32 by 40 clamps to 32     9ABCDEF0
+shf.r.w by 40 is by 8            F0123456
+shf.l imm 4                      23456789
+shf max-shift 1: refused         00000003
+prmt 0x5140                      55114480
+prmt 0x8: the sign of byte 0     808080FF
+prmt.f4e 1                       44332211
+prmt.b4e 1                       66778011
+prmt.rc8 2                       22222222
+prmt.ecl 1                       33221111
+prmt.ecr 2                       22221180
+prmt.rc16 1                      33223322
+icmp.lt -1: a                    12345678
+icmp.lt 5: b                     9ABCDEF0
+icmp.lt.u32 0xFFFFFFFF: b        9ABCDEF0
+i2i.s32.s8 byte 1                FFFFFFF0
+i2i.u8.s32.sat -5                00000000
+i2i.s16.s32.sat 70000            00007FFF
+i2i.s8.s32.sat -200: -128        00000080
+i2i.abs -5                       00000005
+i2i.neg -5                       00000005
+i2i.s32.u32.sat                  7FFFFFFF
+i2i half at sel 1: refused       00000003
+pset P0 & P1                     00000000
+pset P0 | P1                     FFFFFFFF
+pset.bf P0 | P1                  3F800000
+psetp P0 & P1 to P2              00000000
+psetp !P0 & P1 to P3             00000001
+cset.eq with Z                   FFFFFFFF
+csetp.ne with Z                  00000000
+csetp: the negated test          00000001
+cset test 24: refused            00000003
+p2r P0-P6                        00000005
+p2r byte 1, mask 3               FFFFFDFF
+r2p byte 1 to P0-P6              000000AA
+r2p byte 1 to CC                 0000000A
 @P0 lane 0 (P0 true) runs        00000001
 @P0 lane 1 (P0 false) does not   00000000
 step moves pc                    00003010
 mask: lane 0 inactive            00000001
 mask: lane 1 runs                00000002
-252 encodings, 117 with semantics
+252 encodings, 160 with semantics
 PASS
 [exit 0]

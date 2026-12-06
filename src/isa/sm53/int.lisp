@@ -10,8 +10,14 @@
 ;;;; The forms are docs/norm.md's: REG and SET-REG, CC's fields, BITREV.
 ;;;; The field names are gen/enc.lisp's (tools/sailscaf/sm53.names).
 ;;;;
-;;;; Not written yet: IMUL and IMAD, XMAD, the video group, PRMT, PSET,
-;;;; PSETP, CSETP, P2R, R2P, VSETP, VMAD, VMNMX, ICMP, I2I, LEA, SHF.
+;;;; Where the Sail and Eden's translator ([EDEN], the same reading of the
+;;;; fields) differ, or where a form is in neither, a body says which it
+;;;; follows; a form that no source describes is refused (:not-described).
+;;;; The predicate and condition code moves (PSET, PSETP, CSET, CSETP, P2R,
+;;;; R2P) are in pred.lisp, after the condition code's test (flow.lisp).
+;;;;
+;;;; Not written yet: the video group (VADD, VABSDIFF, VSET, VSETP, VSHL,
+;;;; VSHR, VMAD, VMNMX) and IDE.
 
 (in-package :isa.sm53)
 
@@ -312,3 +318,239 @@
 (defsm53 flo-r (:doc "FLO_R") (flo-body (b-reg)))
 (defsm53 flo-c (:doc "FLO_C") (flo-body (b-cbuf)))
 (defsm53 flo-i (:doc "FLO_I") (flo-body (b-imm)))
+
+;;; ---- IMUL, IMUL32I, IMAD, IMAD32I ([sm53_int.sail] execute_IMUL) ------------
+;; the low word of a * b, or with hi the high word of the product of a and b,
+;; each signed with a-signed and b-signed (emit_int.c shader_integer_mul_high)
+(defmacro mul-word (a-form b-form)
+  `(let ((a ,a-form) (b ,b-form))
+     (cond ((= hi 0) (wrap 32 (* a b)))
+           ((and (= a-signed 1) (= b-signed 1)) (bit-field (* (sext 32 a) (sext 32 b)) 32 32))
+           ((= a-signed 1) (bit-field (* (sext 32 a) b) 32 32))
+           ((= b-signed 1) (bit-field (* a (sext 32 b)) 32 32))
+           (t (bit-field (* a b) 32 32)))))
+
+(defsm53 imul-r (:doc "IMUL_R") (set-reg gpr rd (mul-word (reg gpr ra) (b-reg))))
+(defsm53 imul-c (:doc "IMUL_C") (set-reg gpr rd (mul-word (reg gpr ra) (b-cbuf))))
+(defsm53 imul-i (:doc "IMUL_I") (set-reg gpr rd (mul-word (reg gpr ra) (b-imm))))
+(defsm53 imul32i (:doc "IMUL32I") (set-reg gpr rd (mul-word (reg gpr ra) imm32)))
+
+;; IMAD: a * b + c, the product as IMUL's; mode 2 negates b, 1 c, 3 adds one
+;; to c; x (.X) adds CC.C to c. No form writes CC. IMAD32I's c is Rd and it
+;; has no .X.
+;; HYPOTHESIS: the mode and .X as the Sail gives them; Eden does not
+;; translate IMAD, and no other source here describes the mode.
+(defmacro imad-body (b-form c-form x-form)
+  `(let* ((b0 ,b-form)
+          (c0 ,c-form)
+          (b (if (= mode 2) (wrap 32 (- b0)) b0))
+          (c1 (case mode (1 (wrap 32 (- c0))) (3 (wrap 32 (+ c0 1))) (t c0)))
+          (c (if (= ,x-form 1) (wrap 32 (+ c1 (reg-field cc cf))) c1)))
+     (set-reg gpr rd (wrap 32 (+ (mul-word (reg gpr ra) b) c)))))
+
+(defsm53 imad-r (:doc "IMAD_R") (imad-body (b-reg) (reg gpr rc) x))
+(defsm53 imad-rc (:doc "IMAD_RC") (imad-body (reg gpr rc) (b-cbuf) x))
+(defsm53 imad-cr (:doc "IMAD_CR") (imad-body (b-cbuf) (reg gpr rc) x))
+(defsm53 imad-i (:doc "IMAD_I") (imad-body (b-imm) (reg gpr rc) x))
+(defsm53 imad32i (:doc "IMAD32I") (imad-body imm32 (reg gpr rd) 0))
+
+;;; ---- XMAD ([sm53_int.sail] execute_XMAD; [EDEN] integer_short_multiply_add.cpp) --
+;; the product of a half of A (half-a: 1 the high one; signed with a-signed)
+;; and a half of B (half-b, b-signed), shifted up 16 with psl; plus C, or by
+;; sel: 1 C's low half, 2 C's high half, 4 (CBCC) C + (B << 16); with mrg
+;; B's low half is the result's high half. x adds CC.C and cc writes CC, as
+;; IADD's do (int-add).
+;; HYPOTHESIS: x and cc as the Sail gives them; Eden refuses both. sel 3
+;; (CSFU) and 5-7 are in no source: refused.
+(defmacro xmad-half (v high signed)
+  (let ((h (gensym "H")))
+    `(let ((,h (bit-field ,v (* 16 ,high) 16)))
+       (if (= ,signed 1) (wrap 32 (sext 16 ,h)) ,h))))
+
+(defmacro xmad-body (b-form c-form half-b-form psl-form mrg-form)
+  `(if (or (= sel 3) (> sel 4))
+       (raise :not-described)
+       (let* ((b ,b-form)
+              (c ,c-form)
+              (p0 (wrap 32 (* (xmad-half (reg gpr ra) half-a a-signed) (xmad-half b ,half-b-form b-signed))))
+              (p (if (= ,psl-form 1) (wrap 32 (ash p0 16)) p0))
+              (addend (case sel
+                        (1 (bit-field c 0 16))
+                        (2 (bit-field c 16 16))
+                        (4 (wrap 32 (+ (ash b 16) c)))
+                        (t c)))
+              (s (int-add p addend 0 x cc)))
+         (set-reg gpr rd (if (= ,mrg-form 1)
+                             (logior (logand s #xFFFF) (wrap 32 (ash (logand b #xFFFF) 16)))
+                             s)))))
+
+;; the forms: R B Rb, C Rc; RC B Rc, C the constant (no PSL, no MRG); CR B
+;; the constant, C Rc; I B the 16-bit immediate (its low half), C Rc
+(defsm53 xmad-r (:doc "XMAD_R") (xmad-body (b-reg) (reg gpr rc) half-b psl mrg))
+(defsm53 xmad-rc (:doc "XMAD_RC") (xmad-body (reg gpr rc) (b-cbuf) half-b 0 0))
+(defsm53 xmad-cr (:doc "XMAD_CR") (xmad-body (b-cbuf) (reg gpr rc) half-b psl mrg))
+(defsm53 xmad-i (:doc "XMAD_I") (xmad-body imm16 (reg gpr rc) 0 psl mrg))
+
+;;; ---- LEA ([sm53_int.sail] execute_LEA; [EDEN] load_effective_address.cpp) ---
+;; the low forms: (a << shift) + b, a negated first with neg; the high forms:
+;; the high word of the 64-bit (c:a) << shift, negated as a 64-bit value
+;; with neg, + b. x adds CC.C and cc writes CC (int-add); pred-d is the
+;; carry out of the add (LEA.LO ... P0 then LEA.HI.X forms a 64-bit
+;; address).
+;; HYPOTHESIS: x, cc and pred-d as the Sail gives them; Eden refuses them.
+(defmacro lea-body (v-form b-form)
+  `(let* ((v ,v-form)
+          (b ,b-form)
+          (cin (if (= x 1) (reg-field cc cf) 0))
+          (s (int-add v b 0 x cc)))
+     (set-reg gpr rd s)
+     (set-pred pred-d (logior (b2i (< s v)) (logand cin (b2i (= s v)))))))
+
+(defmacro lea-lo () `(wrap 32 (ash (if (= neg 1) (wrap 32 (- (reg gpr ra))) (reg gpr ra)) shift)))
+
+;; the high word of (c:a) << shift; its 64-bit negation is the high word's
+;; complement plus the carry of the low word's (1 when the low word is 0)
+(defmacro lea-hi ()
+  `(let* ((lo (reg gpr ra))
+          (hi (reg gpr rc))
+          (v (if (= shift 0) hi (wrap 32 (logior (ash hi shift) (ash lo (- shift 32)))))))
+     (if (= neg 1) (wrap 32 (+ (not32 v) (b2i (= (wrap 32 (ash lo shift)) 0)))) v)))
+
+(defsm53 lea-lr (:doc "LEA_LR") (lea-body (lea-lo) (b-reg)))
+(defsm53 lea-lc (:doc "LEA_LC") (lea-body (lea-lo) (b-cbuf)))
+(defsm53 lea-li (:doc "LEA_LI") (lea-body (lea-lo) (b-imm)))
+(defsm53 lea-hr (:doc "LEA_HR") (lea-body (lea-hi) (b-reg)))
+(defsm53 lea-hc (:doc "LEA_HC") (lea-body (lea-hi) (b-cbuf)))
+
+;;; ---- SHF ([sm53_int.sail] execute_SHF; [EDEN] integer_funnel_shift.cpp) -----
+;; the funnel shift of the 64-bit (c:a), left (its high word) or right (its
+;; low word), by the count: wrapped with w to 5 bits (6 for a 64-bit
+;; max-shift), else clamped to 32 (63 for a 64-bit one); max-shift 0 is 32
+;; bits, 2 and 3 64 bits, 3 signed (a right shift past 32 fills with c's
+;; sign). The immediate forms' count is the 19-bit immediate, and its bits
+;; 17-18 (the word's 37-38) are max-shift, as the Sail and Eden read it.
+;; Refused: max-shift 1 (Eden: undefined), .CC and the X mode (bits 47-49:
+;; the Sail ignores them, Eden refuses them).
+(defmacro shf-body (count-form max-form left)
+  `(let ((ms ,max-form))
+     (if (or (= ms 1) (/= xmode 0) (= cc 1))
+         (raise :not-described)
+         (let* ((n ,count-form)
+                (long (>= ms 2))
+                (safe (if (= w 1) (logand n (if long 63 31)) (umin n (if long 63 32))))
+                (lo (reg gpr ra))
+                (hi (reg gpr rc)))
+           (set-reg gpr rd
+                    (cond ((= safe 0) ,(if left 'hi 'lo))
+                          ((< safe 32)
+                           ,(if left
+                                '(wrap 32 (logior (ash hi safe) (ash lo (- safe 32))))
+                                '(wrap 32 (logior (ash lo (- safe)) (ash hi (- 32 safe))))))
+                          (t ,(if left
+                                  '(wrap 32 (ash lo (- safe 32)))
+                                  '(if (= ms 3) (wrap 32 (ash (sext 32 hi) (- 32 safe))) (ash hi (- 32 safe)))))))))))
+
+(defsm53 shf-lr (:doc "SHF_LR") (shf-body (b-reg) max-shift t))
+(defsm53 shf-li (:doc "SHF_LI") (shf-body imm (bit-field imm 17 2) t))
+(defsm53 shf-rr (:doc "SHF_RR") (shf-body (b-reg) max-shift nil))
+(defsm53 shf-ri (:doc "SHF_RI") (shf-body imm (bit-field imm 17 2) nil))
+
+;;; ---- PRMT ([sm53_int.sail] execute_PRMT, shader_prmt_byte) -----------------
+;; each byte k of the result is one of the eight bytes of Ra (0-3) and the
+;; high operand (4-7), picked by the selector: in mode 0 by its nibble k,
+;; whose bit 3 replicates the byte's sign; in the others by s, the
+;; selector's low two bits, as PTX's prmt modes: 1 F4E (s + k), 2 B4E (s - k,
+;; mod 8), 3 RC8 (s), 4 ECL (the larger of s and k), 5 ECR (the smaller), 6
+;; RC16 (2 s[0] + k mod 2). Mode 7 is in no source: refused.
+(defmacro prmt-byte (lo hi idx)
+  `(bit-field (if (= (bit-at ,idx 2) 1) ,hi ,lo) (* 8 (bit-field ,idx 0 2)) 8))
+
+(defmacro prmt-k (k)
+  `(let* ((nib (bit-field selector ,(* 4 k) 4))
+          (idx (case mode
+                 (0 nib)
+                 (1 (+ s ,k))
+                 (2 (wrap 3 (- s ,k)))
+                 (3 s)
+                 (4 (if (< s ,k) ,k s))
+                 (5 (if (< s ,k) s ,k))
+                 (t (+ (* 2 (bit-at s 0)) ,(mod k 2)))))
+          (b0 (prmt-byte lo hi idx)))
+     (if (and (= mode 0) (= (bit-at nib 3) 1)) (if (= (bit-at b0 7) 1) #xFF 0) b0)))
+
+;; the four bytes written out (no loop, so that the front reads one expression)
+(defmacro prmt-body (selector-form hi-form)
+  `(if (= mode 7)
+       (raise :not-described)
+       (let* ((lo (reg gpr ra))
+              (selector ,selector-form)
+              (hi ,hi-form)
+              (s (bit-field selector 0 2)))
+         (set-reg gpr rd (logior (prmt-k 0) (ash (prmt-k 1) 8) (ash (prmt-k 2) 16) (ash (prmt-k 3) 24))))))
+
+;; the forms: R selector Rb, high Rc; RC selector Rc, high the constant; CR
+;; selector the constant, high Rc; I selector the immediate, high Rc
+(defsm53 prmt-r (:doc "PRMT_R") (prmt-body (b-reg) (reg gpr rc)))
+(defsm53 prmt-rc (:doc "PRMT_RC") (prmt-body (reg gpr rc) (b-cbuf)))
+(defsm53 prmt-cr (:doc "PRMT_CR") (prmt-body (b-cbuf) (reg gpr rc)))
+(defsm53 prmt-i (:doc "PRMT_I") (prmt-body (b-imm) (reg gpr rc)))
+
+;;; ---- ICMP ([sm53_int.sail] execute_ICMP) ------------------------------------
+;; Ra where c compares with 0 by cmp (int-compare, signed with signed; ICMP
+;; has no .X), else b. The forms: R b Rb, c Rc; RC b Rc, c the constant; CR b
+;; the constant, c Rc; I b the immediate, c Rc
+(defmacro icmp-body (b-form c-form)
+  `(set-reg gpr rd (if (= (let ((x 0)) (int-compare ,c-form 0)) 1) (reg gpr ra) ,b-form)))
+
+(defsm53 icmp-r (:doc "ICMP_R") (icmp-body (b-reg) (reg gpr rc)))
+(defsm53 icmp-rc (:doc "ICMP_RC") (icmp-body (reg gpr rc) (b-cbuf)))
+(defsm53 icmp-cr (:doc "ICMP_CR") (icmp-body (b-cbuf) (reg gpr rc)))
+(defsm53 icmp-i (:doc "ICMP_I") (icmp-body (b-imm) (reg gpr rc)))
+
+;;; ---- I2I ([sm53_int.sail] execute_I2I; [EDEN] integer_to_integer_conversion.cpp) --
+;; the source's byte (src-size 0) or halfword (1) that sel picks, sign
+;; extended with src-signed, or its word (2); its absolute value with abs-b,
+;; then negated with neg-b; with sat clamped to the destination's range
+;; (dst-size, dst-signed), a 32-bit one only across a change of
+;; signedness; then cut to the destination's size; cc the logic flags.
+;; Refused, as Eden refuses them: size 3, a halfword at an odd sel, a word
+;; at a sel other than 0, a byte past the word.
+;; HYPOTHESIS: a narrow result is zero extended, also a signed one (the
+;; Sail; Eden keeps the sign after .SAT and cuts it without); cc writes Z
+;; and S and keeps C and O (the Sail; Eden clears C and O).
+(defmacro i2i-sat (v-form)
+  (let ((v (gensym "V")))
+    `(let ((,v ,v-form))
+       (cond ((= sat 0) ,v)
+             ((< dst-size 2)
+              (let* ((top (ash (if (= dst-signed 1) #x7FFFFFFF #xFFFFFFFF) (- (if (= dst-size 0) 24 16))))
+                     (v1 (cond ((= src-signed 0) ,v)
+                               ((= dst-signed 1) (if (< (sext 32 ,v) (sext 32 (not32 top))) (not32 top) ,v))
+                               ((= (bit-at ,v 31) 1) 0)
+                               (t ,v))))
+                (if (if (and (= src-signed 1) (= dst-signed 1)) (> (sext 32 v1) (sext 32 top)) (> v1 top)) top v1)))
+             ((= src-signed dst-signed) ,v)
+             ((= src-signed 1) (if (= (bit-at ,v 31) 1) 0 ,v))
+             (t (if (> ,v #x7FFFFFFF) #x7FFFFFFF ,v))))))
+
+(defmacro i2i-body (b-form)
+  `(if (or (= src-size 3) (= dst-size 3) (> sel 3)
+           (and (= src-size 1) (= (bit-at sel 0) 1))
+           (and (= src-size 2) (/= sel 0)))
+       (raise :not-described)
+       (let* ((b ,b-form)
+              (width (case src-size (0 8) (1 16) (t 32)))
+              (v0 (if (= src-size 2)
+                      b
+                      (let ((f (bit-field b (* 8 sel) width)))
+                        (if (= src-signed 1) (wrap 32 (sext width f)) f))))
+              (v1 (if (and (= abs-b 1) (= (bit-at v0 31) 1)) (wrap 32 (- v0)) v0))
+              (v2 (if (= neg-b 1) (wrap 32 (- v1)) v1))
+              (v3 (i2i-sat v2))
+              (v (case dst-size (0 (bit-field v3 0 8)) (1 (bit-field v3 0 16)) (t v3))))
+         (when (= cc 1) (cc-logic v 0))
+         (set-reg gpr rd v))))
+
+(defsm53 i2i-r (:doc "I2I_R") (i2i-body (b-reg)))
+(defsm53 i2i-c (:doc "I2I_C") (i2i-body (b-cbuf)))
+(defsm53 i2i-i (:doc "I2I_I") (i2i-body (b-imm)))
