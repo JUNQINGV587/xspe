@@ -43,70 +43,100 @@
 (defsm86 iadd3-rr (:doc "IADD3")
   ;; the translator's primitives it calls: UInt not_bool IsZero SrcInt D_write SrcBits SrcNeg ZeroExtend not_vec Uniform PredRead PredWrite
   ;;   UInt: the field's value
+  ;;   IsZero: (= x 0)
   ;;   D_write: (set-reg gpr rd v)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   not_vec: (wrap n (lognot x))
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
   (todo))
 (defsm86 iadd3-ri (:doc "IADD3")
   ;; the translator's primitives it calls: UInt not_bool IsZero SrcInt D_write SrcBits SrcNeg ZeroExtend not_vec Uniform PredRead PredWrite
   ;;   UInt: the field's value
+  ;;   IsZero: (= x 0)
   ;;   D_write: (set-reg gpr rd v)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   not_vec: (wrap n (lognot x))
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
   (todo))
 (defsm86 iadd3-rc (:doc "IADD3")
   ;; the translator's primitives it calls: UInt not_bool IsZero SrcInt D_write SrcBits SrcNeg ZeroExtend not_vec Uniform PredRead PredWrite
   ;;   UInt: the field's value
+  ;;   IsZero: (= x 0)
   ;;   D_write: (set-reg gpr rd v)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   not_vec: (wrap n (lognot x))
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
   (todo))
 (defsm86 iadd3-ir (:doc "IADD3")
   ;; the translator's primitives it calls: UInt not_bool IsZero SrcInt D_write SrcBits SrcNeg ZeroExtend not_vec Uniform PredRead PredWrite
   ;;   UInt: the field's value
+  ;;   IsZero: (= x 0)
   ;;   D_write: (set-reg gpr rd v)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   not_vec: (wrap n (lognot x))
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
   (todo))
 (defsm86 iadd3-cr (:doc "IADD3")
   ;; the translator's primitives it calls: UInt not_bool IsZero SrcInt D_write SrcBits SrcNeg ZeroExtend not_vec Uniform PredRead PredWrite
   ;;   UInt: the field's value
+  ;;   IsZero: (= x 0)
   ;;   D_write: (set-reg gpr rd v)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   not_vec: (wrap n (lognot x))
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
   (todo))
 (defsm86 iadd3-ur (:doc "IADD3")
   ;; the translator's primitives it calls: UInt not_bool IsZero SrcInt D_write SrcBits SrcNeg ZeroExtend not_vec Uniform PredRead PredWrite
   ;;   UInt: the field's value
+  ;;   IsZero: (= x 0)
   ;;   D_write: (set-reg gpr rd v)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   not_vec: (wrap n (lognot x))
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
   (todo))
 (defsm86 iadd3-ru (:doc "IADD3")
   ;; the translator's primitives it calls: UInt not_bool IsZero SrcInt D_write SrcBits SrcNeg ZeroExtend not_vec Uniform PredRead PredWrite
   ;;   UInt: the field's value
+  ;;   IsZero: (= x 0)
   ;;   D_write: (set-reg gpr rd v)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   not_vec: (wrap n (lognot x))
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
   (todo))
 (defsm86 uiadd3-rr (:doc "UIADD3")
   ;; the translator's primitives it calls: UInt not_bool IsZero SrcInt D_write SrcBits SrcNeg ZeroExtend not_vec Uniform PredRead PredWrite
   ;;   UInt: the field's value
+  ;;   IsZero: (= x 0)
   ;;   D_write: (set-reg gpr rd v)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   not_vec: (wrap n (lognot x))
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
   (todo))
 (defsm86 uiadd3-ri (:doc "UIADD3")
   ;; the translator's primitives it calls: UInt not_bool IsZero SrcInt D_write SrcBits SrcNeg ZeroExtend not_vec Uniform PredRead PredWrite
   ;;   UInt: the field's value
+  ;;   IsZero: (= x 0)
   ;;   D_write: (set-reg gpr rd v)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   not_vec: (wrap n (lognot x))
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
   (todo))
 (defsm86 uiadd3-ir (:doc "UIADD3")
   ;; the translator's primitives it calls: UInt not_bool IsZero SrcInt D_write SrcBits SrcNeg ZeroExtend not_vec Uniform PredRead PredWrite
   ;;   UInt: the field's value
+  ;;   IsZero: (= x 0)
   ;;   D_write: (set-reg gpr rd v)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   not_vec: (wrap n (lognot x))
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
   (todo))
@@ -127,60 +157,80 @@
 ;; }
 (defsm86 imad-rr (:doc "IMAD")
   ;; the translator's primitives it calls: IsZero SrcInt not_bool SrcNeg SrcBits not_vec UInt Uniform PredRead D_write
+  ;;   IsZero: (= x 0)
+  ;;   not_vec: (wrap n (lognot x))
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 (defsm86 imad-ri (:doc "IMAD")
   ;; the translator's primitives it calls: IsZero SrcInt not_bool SrcNeg SrcBits not_vec UInt Uniform PredRead D_write
+  ;;   IsZero: (= x 0)
+  ;;   not_vec: (wrap n (lognot x))
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 (defsm86 imad-rc (:doc "IMAD")
   ;; the translator's primitives it calls: IsZero SrcInt not_bool SrcNeg SrcBits not_vec UInt Uniform PredRead D_write
+  ;;   IsZero: (= x 0)
+  ;;   not_vec: (wrap n (lognot x))
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 (defsm86 imad-ir (:doc "IMAD")
   ;; the translator's primitives it calls: IsZero SrcInt not_bool SrcNeg SrcBits not_vec UInt Uniform PredRead D_write
+  ;;   IsZero: (= x 0)
+  ;;   not_vec: (wrap n (lognot x))
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 (defsm86 imad-cr (:doc "IMAD")
   ;; the translator's primitives it calls: IsZero SrcInt not_bool SrcNeg SrcBits not_vec UInt Uniform PredRead D_write
+  ;;   IsZero: (= x 0)
+  ;;   not_vec: (wrap n (lognot x))
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 (defsm86 imad-ur (:doc "IMAD")
   ;; the translator's primitives it calls: IsZero SrcInt not_bool SrcNeg SrcBits not_vec UInt Uniform PredRead D_write
+  ;;   IsZero: (= x 0)
+  ;;   not_vec: (wrap n (lognot x))
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 (defsm86 imad-ru (:doc "IMAD")
   ;; the translator's primitives it calls: IsZero SrcInt not_bool SrcNeg SrcBits not_vec UInt Uniform PredRead D_write
+  ;;   IsZero: (= x 0)
+  ;;   not_vec: (wrap n (lognot x))
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 (defsm86 uimad-rr (:doc "UIMAD")
   ;; the translator's primitives it calls: IsZero SrcInt not_bool SrcNeg SrcBits not_vec UInt Uniform PredRead D_write
+  ;;   IsZero: (= x 0)
+  ;;   not_vec: (wrap n (lognot x))
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 (defsm86 uimad-ri (:doc "UIMAD")
   ;; the translator's primitives it calls: IsZero SrcInt not_bool SrcNeg SrcBits not_vec UInt Uniform PredRead D_write
+  ;;   IsZero: (= x 0)
+  ;;   not_vec: (wrap n (lognot x))
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 (defsm86 uimad-ir (:doc "UIMAD")
   ;; the translator's primitives it calls: IsZero SrcInt not_bool SrcNeg SrcBits not_vec UInt Uniform PredRead D_write
+  ;;   IsZero: (= x 0)
+  ;;   not_vec: (wrap n (lognot x))
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   D_write: (set-reg gpr rd v)
@@ -200,42 +250,49 @@
   ;; the translator's primitives it calls: UInt Uniform PredRead SrcBits SInt Min Max to_bits D_write
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
+  ;;   SInt: (sext n x)
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 (defsm86 imnmx-ir (:doc "IMNMX")
   ;; the translator's primitives it calls: UInt Uniform PredRead SrcBits SInt Min Max to_bits D_write
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
+  ;;   SInt: (sext n x)
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 (defsm86 imnmx-cr (:doc "IMNMX")
   ;; the translator's primitives it calls: UInt Uniform PredRead SrcBits SInt Min Max to_bits D_write
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
+  ;;   SInt: (sext n x)
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 (defsm86 imnmx-ur (:doc "IMNMX")
   ;; the translator's primitives it calls: UInt Uniform PredRead SrcBits SInt Min Max to_bits D_write
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
+  ;;   SInt: (sext n x)
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 (defsm86 uimnmx-rr (:doc "UIMNMX")
   ;; the translator's primitives it calls: UInt Uniform PredRead SrcBits SInt Min Max to_bits D_write
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
+  ;;   SInt: (sext n x)
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 (defsm86 uimnmx-ri (:doc "UIMNMX")
   ;; the translator's primitives it calls: UInt Uniform PredRead SrcBits SInt Min Max to_bits D_write
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
+  ;;   SInt: (sext n x)
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 (defsm86 uimnmx-ir (:doc "UIMNMX")
   ;; the translator's primitives it calls: UInt Uniform PredRead SrcBits SInt Min Max to_bits D_write
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
+  ;;   SInt: (sext n x)
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 
@@ -248,38 +305,45 @@
 ;; }
 (defsm86 flo-rr (:doc "FLO")
   ;; the translator's primitives it calls: SrcBits not_vec HighestSignBit32 HighestSetBit32 D_write
+  ;;   not_vec: (wrap n (lognot x))
   ;;   HighestSetBit32: (- 31 (clz 32 x))
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 (defsm86 flo-ir (:doc "FLO")
   ;; unnamed: (bit-field insn 32 32), the Sail's imm
   ;; the translator's primitives it calls: SrcBits not_vec HighestSignBit32 HighestSetBit32 D_write
+  ;;   not_vec: (wrap n (lognot x))
   ;;   HighestSetBit32: (- 31 (clz 32 x))
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 (defsm86 flo-cr (:doc "FLO")
   ;; the translator's primitives it calls: SrcBits not_vec HighestSignBit32 HighestSetBit32 D_write
+  ;;   not_vec: (wrap n (lognot x))
   ;;   HighestSetBit32: (- 31 (clz 32 x))
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 (defsm86 flo-ur (:doc "FLO")
   ;; the translator's primitives it calls: SrcBits not_vec HighestSignBit32 HighestSetBit32 D_write
+  ;;   not_vec: (wrap n (lognot x))
   ;;   HighestSetBit32: (- 31 (clz 32 x))
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 (defsm86 uflo-rr (:doc "UFLO")
   ;; the translator's primitives it calls: SrcBits not_vec HighestSignBit32 HighestSetBit32 D_write
+  ;;   not_vec: (wrap n (lognot x))
   ;;   HighestSetBit32: (- 31 (clz 32 x))
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 (defsm86 uflo-ri (:doc "UFLO")
   ;; the translator's primitives it calls: SrcBits not_vec HighestSignBit32 HighestSetBit32 D_write
+  ;;   not_vec: (wrap n (lognot x))
   ;;   HighestSetBit32: (- 31 (clz 32 x))
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 (defsm86 uflo-ir (:doc "UFLO")
   ;; unnamed: (bit-field insn 32 32), the Sail's imm
   ;; the translator's primitives it calls: SrcBits not_vec HighestSignBit32 HighestSetBit32 D_write
+  ;;   not_vec: (wrap n (lognot x))
   ;;   HighestSetBit32: (- 31 (clz 32 x))
   ;;   D_write: (set-reg gpr rd v)
   (todo))
@@ -292,38 +356,45 @@
 ;; }
 (defsm86 popc-rr (:doc "POPC")
   ;; the translator's primitives it calls: SrcBits not_vec PopCount D_write
+  ;;   not_vec: (wrap n (lognot x))
   ;;   PopCount: (popcnt 32 x)
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 (defsm86 popc-ir (:doc "POPC")
   ;; unnamed: (bit-field insn 32 32), the Sail's imm
   ;; the translator's primitives it calls: SrcBits not_vec PopCount D_write
+  ;;   not_vec: (wrap n (lognot x))
   ;;   PopCount: (popcnt 32 x)
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 (defsm86 popc-cr (:doc "POPC")
   ;; the translator's primitives it calls: SrcBits not_vec PopCount D_write
+  ;;   not_vec: (wrap n (lognot x))
   ;;   PopCount: (popcnt 32 x)
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 (defsm86 popc-ur (:doc "POPC")
   ;; the translator's primitives it calls: SrcBits not_vec PopCount D_write
+  ;;   not_vec: (wrap n (lognot x))
   ;;   PopCount: (popcnt 32 x)
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 (defsm86 upopc-rr (:doc "UPOPC")
   ;; the translator's primitives it calls: SrcBits not_vec PopCount D_write
+  ;;   not_vec: (wrap n (lognot x))
   ;;   PopCount: (popcnt 32 x)
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 (defsm86 upopc-ri (:doc "UPOPC")
   ;; the translator's primitives it calls: SrcBits not_vec PopCount D_write
+  ;;   not_vec: (wrap n (lognot x))
   ;;   PopCount: (popcnt 32 x)
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 (defsm86 upopc-ir (:doc "UPOPC")
   ;; unnamed: (bit-field insn 32 32), the Sail's imm
   ;; the translator's primitives it calls: SrcBits not_vec PopCount D_write
+  ;;   not_vec: (wrap n (lognot x))
   ;;   PopCount: (popcnt 32 x)
   ;;   D_write: (set-reg gpr rd v)
   (todo))
@@ -370,18 +441,22 @@
 ;; function execute_IABS() -> unit = D_write(to_bits(32, Abs(SInt(SrcBits(B)))))
 (defsm86 iabs-rr (:doc "IABS")
   ;; the translator's primitives it calls: SrcBits SInt Abs to_bits D_write
+  ;;   SInt: (sext n x)
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 (defsm86 iabs-ir (:doc "IABS")
   ;; the translator's primitives it calls: SrcBits SInt Abs to_bits D_write
+  ;;   SInt: (sext n x)
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 (defsm86 iabs-cr (:doc "IABS")
   ;; the translator's primitives it calls: SrcBits SInt Abs to_bits D_write
+  ;;   SInt: (sext n x)
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 (defsm86 iabs-ur (:doc "IABS")
   ;; the translator's primitives it calls: SrcBits SInt Abs to_bits D_write
+  ;;   SInt: (sext n x)
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 
@@ -475,20 +550,25 @@
   ;; the translator's primitives it calls: UInt SrcBits not_bool SrcInt D_write ZeroExtend Uniform PredRead PredWrite
   ;;   UInt: the field's value
   ;;   D_write: (set-reg gpr rd v)
+  ;;   ZeroExtend: the value (bits are unsigned)
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
   (todo))
 (defsm86 lea-ri (:doc "LEA")
+  ;; unnamed: (bit-field insn 75 1), the Sail's b-neg
   ;; the translator's primitives it calls: UInt SrcBits not_bool SrcInt D_write ZeroExtend Uniform PredRead PredWrite
   ;;   UInt: the field's value
   ;;   D_write: (set-reg gpr rd v)
+  ;;   ZeroExtend: the value (bits are unsigned)
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
   (todo))
 (defsm86 lea-rc (:doc "LEA")
+  ;; unnamed: (bit-field insn 75 1), the Sail's b-neg
   ;; the translator's primitives it calls: UInt SrcBits not_bool SrcInt D_write ZeroExtend Uniform PredRead PredWrite
   ;;   UInt: the field's value
   ;;   D_write: (set-reg gpr rd v)
+  ;;   ZeroExtend: the value (bits are unsigned)
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
   (todo))
@@ -496,6 +576,7 @@
   ;; the translator's primitives it calls: UInt SrcBits not_bool SrcInt D_write ZeroExtend Uniform PredRead PredWrite
   ;;   UInt: the field's value
   ;;   D_write: (set-reg gpr rd v)
+  ;;   ZeroExtend: the value (bits are unsigned)
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
   (todo))
@@ -503,6 +584,7 @@
   ;; the translator's primitives it calls: UInt SrcBits not_bool SrcInt D_write ZeroExtend Uniform PredRead PredWrite
   ;;   UInt: the field's value
   ;;   D_write: (set-reg gpr rd v)
+  ;;   ZeroExtend: the value (bits are unsigned)
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
   (todo))
@@ -510,13 +592,16 @@
   ;; the translator's primitives it calls: UInt SrcBits not_bool SrcInt D_write ZeroExtend Uniform PredRead PredWrite
   ;;   UInt: the field's value
   ;;   D_write: (set-reg gpr rd v)
+  ;;   ZeroExtend: the value (bits are unsigned)
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
   (todo))
 (defsm86 lea-ru (:doc "LEA")
+  ;; unnamed: (bit-field insn 75 1), the Sail's b-neg
   ;; the translator's primitives it calls: UInt SrcBits not_bool SrcInt D_write ZeroExtend Uniform PredRead PredWrite
   ;;   UInt: the field's value
   ;;   D_write: (set-reg gpr rd v)
+  ;;   ZeroExtend: the value (bits are unsigned)
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
   (todo))
@@ -524,13 +609,16 @@
   ;; the translator's primitives it calls: UInt SrcBits not_bool SrcInt D_write ZeroExtend Uniform PredRead PredWrite
   ;;   UInt: the field's value
   ;;   D_write: (set-reg gpr rd v)
+  ;;   ZeroExtend: the value (bits are unsigned)
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
   (todo))
 (defsm86 ulea-ri (:doc "ULEA")
+  ;; unnamed: (bit-field insn 75 1), the Sail's b-neg
   ;; the translator's primitives it calls: UInt SrcBits not_bool SrcInt D_write ZeroExtend Uniform PredRead PredWrite
   ;;   UInt: the field's value
   ;;   D_write: (set-reg gpr rd v)
+  ;;   ZeroExtend: the value (bits are unsigned)
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
   (todo))
@@ -538,6 +626,7 @@
   ;; the translator's primitives it calls: UInt SrcBits not_bool SrcInt D_write ZeroExtend Uniform PredRead PredWrite
   ;;   UInt: the field's value
   ;;   D_write: (set-reg gpr rd v)
+  ;;   ZeroExtend: the value (bits are unsigned)
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
   (todo))
@@ -552,6 +641,7 @@
 (defsm86 lop3-rr (:doc "LOP3")
   ;; the translator's primitives it calls: Unsupported SrcBits not_vec EOR D_write UInt Uniform PredWrite
   ;;   Unsupported: (raise :illegal)
+  ;;   not_vec: (wrap n (lognot x))
   ;;   D_write: (set-reg gpr rd v)
   ;;   UInt: the field's value
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
@@ -559,6 +649,7 @@
 (defsm86 lop3-ri (:doc "LOP3")
   ;; the translator's primitives it calls: Unsupported SrcBits not_vec EOR D_write UInt Uniform PredWrite
   ;;   Unsupported: (raise :illegal)
+  ;;   not_vec: (wrap n (lognot x))
   ;;   D_write: (set-reg gpr rd v)
   ;;   UInt: the field's value
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
@@ -566,6 +657,7 @@
 (defsm86 lop3-rc (:doc "LOP3")
   ;; the translator's primitives it calls: Unsupported SrcBits not_vec EOR D_write UInt Uniform PredWrite
   ;;   Unsupported: (raise :illegal)
+  ;;   not_vec: (wrap n (lognot x))
   ;;   D_write: (set-reg gpr rd v)
   ;;   UInt: the field's value
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
@@ -573,6 +665,7 @@
 (defsm86 lop3-ir (:doc "LOP3")
   ;; the translator's primitives it calls: Unsupported SrcBits not_vec EOR D_write UInt Uniform PredWrite
   ;;   Unsupported: (raise :illegal)
+  ;;   not_vec: (wrap n (lognot x))
   ;;   D_write: (set-reg gpr rd v)
   ;;   UInt: the field's value
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
@@ -580,6 +673,7 @@
 (defsm86 lop3-cr (:doc "LOP3")
   ;; the translator's primitives it calls: Unsupported SrcBits not_vec EOR D_write UInt Uniform PredWrite
   ;;   Unsupported: (raise :illegal)
+  ;;   not_vec: (wrap n (lognot x))
   ;;   D_write: (set-reg gpr rd v)
   ;;   UInt: the field's value
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
@@ -587,6 +681,7 @@
 (defsm86 lop3-ur (:doc "LOP3")
   ;; the translator's primitives it calls: Unsupported SrcBits not_vec EOR D_write UInt Uniform PredWrite
   ;;   Unsupported: (raise :illegal)
+  ;;   not_vec: (wrap n (lognot x))
   ;;   D_write: (set-reg gpr rd v)
   ;;   UInt: the field's value
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
@@ -594,6 +689,7 @@
 (defsm86 lop3-ru (:doc "LOP3")
   ;; the translator's primitives it calls: Unsupported SrcBits not_vec EOR D_write UInt Uniform PredWrite
   ;;   Unsupported: (raise :illegal)
+  ;;   not_vec: (wrap n (lognot x))
   ;;   D_write: (set-reg gpr rd v)
   ;;   UInt: the field's value
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
@@ -601,6 +697,7 @@
 (defsm86 ulop3-rr (:doc "ULOP3")
   ;; the translator's primitives it calls: Unsupported SrcBits not_vec EOR D_write UInt Uniform PredWrite
   ;;   Unsupported: (raise :illegal)
+  ;;   not_vec: (wrap n (lognot x))
   ;;   D_write: (set-reg gpr rd v)
   ;;   UInt: the field's value
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
@@ -608,6 +705,7 @@
 (defsm86 ulop3-ri (:doc "ULOP3")
   ;; the translator's primitives it calls: Unsupported SrcBits not_vec EOR D_write UInt Uniform PredWrite
   ;;   Unsupported: (raise :illegal)
+  ;;   not_vec: (wrap n (lognot x))
   ;;   D_write: (set-reg gpr rd v)
   ;;   UInt: the field's value
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
@@ -615,6 +713,7 @@
 (defsm86 ulop3-ir (:doc "ULOP3")
   ;; the translator's primitives it calls: Unsupported SrcBits not_vec EOR D_write UInt Uniform PredWrite
   ;;   Unsupported: (raise :illegal)
+  ;;   not_vec: (wrap n (lognot x))
   ;;   D_write: (set-reg gpr rd v)
   ;;   UInt: the field's value
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
@@ -632,51 +731,101 @@
   ;; the translator's primitives it calls: UInt SrcIsImm SrcImm MOD Min SrcBits D_write ASR not_bool IsZero to_bits ZeroExtend LSL LSR
   ;;   UInt: the field's value
   ;;   D_write: (set-reg gpr rd v)
+  ;;   ASR: (wrap n (ash (sext n x) (- k)))
+  ;;   IsZero: (= x 0)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   LSL: (wrap n (ash x k))
+  ;;   LSR: (ash x (- k))
   (todo))
 (defsm86 shf-ri (:doc "SHF")
   ;; the translator's primitives it calls: UInt SrcIsImm SrcImm MOD Min SrcBits D_write ASR not_bool IsZero to_bits ZeroExtend LSL LSR
   ;;   UInt: the field's value
   ;;   D_write: (set-reg gpr rd v)
+  ;;   ASR: (wrap n (ash (sext n x) (- k)))
+  ;;   IsZero: (= x 0)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   LSL: (wrap n (ash x k))
+  ;;   LSR: (ash x (- k))
   (todo))
 (defsm86 shf-rc (:doc "SHF")
   ;; the translator's primitives it calls: UInt SrcIsImm SrcImm MOD Min SrcBits D_write ASR not_bool IsZero to_bits ZeroExtend LSL LSR
   ;;   UInt: the field's value
   ;;   D_write: (set-reg gpr rd v)
+  ;;   ASR: (wrap n (ash (sext n x) (- k)))
+  ;;   IsZero: (= x 0)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   LSL: (wrap n (ash x k))
+  ;;   LSR: (ash x (- k))
   (todo))
 (defsm86 shf-ir (:doc "SHF")
   ;; the translator's primitives it calls: UInt SrcIsImm SrcImm MOD Min SrcBits D_write ASR not_bool IsZero to_bits ZeroExtend LSL LSR
   ;;   UInt: the field's value
   ;;   D_write: (set-reg gpr rd v)
+  ;;   ASR: (wrap n (ash (sext n x) (- k)))
+  ;;   IsZero: (= x 0)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   LSL: (wrap n (ash x k))
+  ;;   LSR: (ash x (- k))
   (todo))
 (defsm86 shf-cr (:doc "SHF")
   ;; the translator's primitives it calls: UInt SrcIsImm SrcImm MOD Min SrcBits D_write ASR not_bool IsZero to_bits ZeroExtend LSL LSR
   ;;   UInt: the field's value
   ;;   D_write: (set-reg gpr rd v)
+  ;;   ASR: (wrap n (ash (sext n x) (- k)))
+  ;;   IsZero: (= x 0)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   LSL: (wrap n (ash x k))
+  ;;   LSR: (ash x (- k))
   (todo))
 (defsm86 shf-ur (:doc "SHF")
   ;; the translator's primitives it calls: UInt SrcIsImm SrcImm MOD Min SrcBits D_write ASR not_bool IsZero to_bits ZeroExtend LSL LSR
   ;;   UInt: the field's value
   ;;   D_write: (set-reg gpr rd v)
+  ;;   ASR: (wrap n (ash (sext n x) (- k)))
+  ;;   IsZero: (= x 0)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   LSL: (wrap n (ash x k))
+  ;;   LSR: (ash x (- k))
   (todo))
 (defsm86 shf-ru (:doc "SHF")
   ;; the translator's primitives it calls: UInt SrcIsImm SrcImm MOD Min SrcBits D_write ASR not_bool IsZero to_bits ZeroExtend LSL LSR
   ;;   UInt: the field's value
   ;;   D_write: (set-reg gpr rd v)
+  ;;   ASR: (wrap n (ash (sext n x) (- k)))
+  ;;   IsZero: (= x 0)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   LSL: (wrap n (ash x k))
+  ;;   LSR: (ash x (- k))
   (todo))
 (defsm86 ushf-rr (:doc "USHF")
   ;; the translator's primitives it calls: UInt SrcIsImm SrcImm MOD Min SrcBits D_write ASR not_bool IsZero to_bits ZeroExtend LSL LSR
   ;;   UInt: the field's value
   ;;   D_write: (set-reg gpr rd v)
+  ;;   ASR: (wrap n (ash (sext n x) (- k)))
+  ;;   IsZero: (= x 0)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   LSL: (wrap n (ash x k))
+  ;;   LSR: (ash x (- k))
   (todo))
 (defsm86 ushf-ri (:doc "USHF")
   ;; the translator's primitives it calls: UInt SrcIsImm SrcImm MOD Min SrcBits D_write ASR not_bool IsZero to_bits ZeroExtend LSL LSR
   ;;   UInt: the field's value
   ;;   D_write: (set-reg gpr rd v)
+  ;;   ASR: (wrap n (ash (sext n x) (- k)))
+  ;;   IsZero: (= x 0)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   LSL: (wrap n (ash x k))
+  ;;   LSR: (ash x (- k))
   (todo))
 (defsm86 ushf-ir (:doc "USHF")
   ;; the translator's primitives it calls: UInt SrcIsImm SrcImm MOD Min SrcBits D_write ASR not_bool IsZero to_bits ZeroExtend LSL LSR
   ;;   UInt: the field's value
   ;;   D_write: (set-reg gpr rd v)
+  ;;   ASR: (wrap n (ash (sext n x) (- k)))
+  ;;   IsZero: (= x 0)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   LSL: (wrap n (ash x k))
+  ;;   LSR: (ash x (- k))
   (todo))
 
 ;;; ---- execute_ISETP (sm86.sail:274) ----
@@ -695,30 +844,35 @@
 ;; }
 (defsm86 isetp-rr (:doc "ISETP")
   ;; the translator's primitives it calls: SrcBits SInt UInt Uniform PredRead PredWrite not_bool
+  ;;   SInt: (sext n x)
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
   (todo))
 (defsm86 isetp-ir (:doc "ISETP")
   ;; the translator's primitives it calls: SrcBits SInt UInt Uniform PredRead PredWrite not_bool
+  ;;   SInt: (sext n x)
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
   (todo))
 (defsm86 isetp-cr (:doc "ISETP")
   ;; the translator's primitives it calls: SrcBits SInt UInt Uniform PredRead PredWrite not_bool
+  ;;   SInt: (sext n x)
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
   (todo))
 (defsm86 isetp-ur (:doc "ISETP")
   ;; the translator's primitives it calls: SrcBits SInt UInt Uniform PredRead PredWrite not_bool
+  ;;   SInt: (sext n x)
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
   (todo))
 (defsm86 uisetp-rr (:doc "UISETP")
   ;; the translator's primitives it calls: SrcBits SInt UInt Uniform PredRead PredWrite not_bool
+  ;;   SInt: (sext n x)
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
@@ -726,12 +880,14 @@
 (defsm86 uisetp-ri (:doc "UISETP")
   ;; unnamed: (bit-field insn 64 8), the Sail's rb
   ;; the translator's primitives it calls: SrcBits SInt UInt Uniform PredRead PredWrite not_bool
+  ;;   SInt: (sext n x)
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
   (todo))
 (defsm86 uisetp-ir (:doc "UISETP")
   ;; the translator's primitives it calls: SrcBits SInt UInt Uniform PredRead PredWrite not_bool
+  ;;   SInt: (sext n x)
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
@@ -962,10 +1118,12 @@
 ;; }
 (defsm86 fswzadd (:doc "FSWZADD")
   ;; the translator's primitives it calls: not_vec Unsupported UInt R_read Float32 Capability NativeLane ZeroExtend FNeg FAdd NoContract Bits32 D_write
+  ;;   not_vec: (wrap n (lognot x))
   ;;   Unsupported: (raise :illegal)
   ;;   UInt: the field's value
   ;;   R_read: (reg gpr n)
   ;;   Float32: docs/float.md
+  ;;   ZeroExtend: the value (bits are unsigned)
   ;;   FAdd: docs/float.md
   ;;   Bits32: the value
   ;;   D_write: (set-reg gpr rd v)
@@ -1577,6 +1735,7 @@
 ;; }
 (defsm86 f2ip (:doc "F2IP")
   ;; the translator's primitives it calls: not_vec Unsupported not_bool UInt R_read Float32 FIsNaN FRound FConst FMaxN FMinN FToS32 Bits32 FToU32 Dst R_write
+  ;;   not_vec: (wrap n (lognot x))
   ;;   Unsupported: (raise :illegal)
   ;;   UInt: the field's value
   ;;   R_read: (reg gpr n)
@@ -1773,6 +1932,8 @@
 ;; }
 (defsm86 imad-wide-rr (:doc "IMAD_WIDE")
   ;; the translator's primitives it calls: Int64 SrcInt SignExtend ZeroExtend SrcIsImm OpName Unsupported SrcNext SrcBits UInt Uniform PredRead PredWrite D_write DstHasNext D_writeNext
+  ;;   SignExtend: (wrap n (sext m x))
+  ;;   ZeroExtend: the value (bits are unsigned)
   ;;   Unsupported: (raise :illegal)
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
@@ -1781,6 +1942,8 @@
   (todo))
 (defsm86 imad-wide-ri (:doc "IMAD_WIDE")
   ;; the translator's primitives it calls: Int64 SrcInt SignExtend ZeroExtend SrcIsImm OpName Unsupported SrcNext SrcBits UInt Uniform PredRead PredWrite D_write DstHasNext D_writeNext
+  ;;   SignExtend: (wrap n (sext m x))
+  ;;   ZeroExtend: the value (bits are unsigned)
   ;;   Unsupported: (raise :illegal)
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
@@ -1789,6 +1952,8 @@
   (todo))
 (defsm86 imad-wide-rc (:doc "IMAD_WIDE")
   ;; the translator's primitives it calls: Int64 SrcInt SignExtend ZeroExtend SrcIsImm OpName Unsupported SrcNext SrcBits UInt Uniform PredRead PredWrite D_write DstHasNext D_writeNext
+  ;;   SignExtend: (wrap n (sext m x))
+  ;;   ZeroExtend: the value (bits are unsigned)
   ;;   Unsupported: (raise :illegal)
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
@@ -1797,6 +1962,8 @@
   (todo))
 (defsm86 imad-wide-ir (:doc "IMAD_WIDE")
   ;; the translator's primitives it calls: Int64 SrcInt SignExtend ZeroExtend SrcIsImm OpName Unsupported SrcNext SrcBits UInt Uniform PredRead PredWrite D_write DstHasNext D_writeNext
+  ;;   SignExtend: (wrap n (sext m x))
+  ;;   ZeroExtend: the value (bits are unsigned)
   ;;   Unsupported: (raise :illegal)
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
@@ -1805,6 +1972,8 @@
   (todo))
 (defsm86 imad-wide-cr (:doc "IMAD_WIDE")
   ;; the translator's primitives it calls: Int64 SrcInt SignExtend ZeroExtend SrcIsImm OpName Unsupported SrcNext SrcBits UInt Uniform PredRead PredWrite D_write DstHasNext D_writeNext
+  ;;   SignExtend: (wrap n (sext m x))
+  ;;   ZeroExtend: the value (bits are unsigned)
   ;;   Unsupported: (raise :illegal)
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
@@ -1813,6 +1982,8 @@
   (todo))
 (defsm86 imad-wide-ur (:doc "IMAD_WIDE")
   ;; the translator's primitives it calls: Int64 SrcInt SignExtend ZeroExtend SrcIsImm OpName Unsupported SrcNext SrcBits UInt Uniform PredRead PredWrite D_write DstHasNext D_writeNext
+  ;;   SignExtend: (wrap n (sext m x))
+  ;;   ZeroExtend: the value (bits are unsigned)
   ;;   Unsupported: (raise :illegal)
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
@@ -1821,6 +1992,8 @@
   (todo))
 (defsm86 imad-wide-ru (:doc "IMAD_WIDE")
   ;; the translator's primitives it calls: Int64 SrcInt SignExtend ZeroExtend SrcIsImm OpName Unsupported SrcNext SrcBits UInt Uniform PredRead PredWrite D_write DstHasNext D_writeNext
+  ;;   SignExtend: (wrap n (sext m x))
+  ;;   ZeroExtend: the value (bits are unsigned)
   ;;   Unsupported: (raise :illegal)
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
@@ -1829,6 +2002,8 @@
   (todo))
 (defsm86 uimad-wide-rr (:doc "UIMAD_WIDE")
   ;; the translator's primitives it calls: Int64 SrcInt SignExtend ZeroExtend SrcIsImm OpName Unsupported SrcNext SrcBits UInt Uniform PredRead PredWrite D_write DstHasNext D_writeNext
+  ;;   SignExtend: (wrap n (sext m x))
+  ;;   ZeroExtend: the value (bits are unsigned)
   ;;   Unsupported: (raise :illegal)
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
@@ -1837,6 +2012,8 @@
   (todo))
 (defsm86 uimad-wide-ri (:doc "UIMAD_WIDE")
   ;; the translator's primitives it calls: Int64 SrcInt SignExtend ZeroExtend SrcIsImm OpName Unsupported SrcNext SrcBits UInt Uniform PredRead PredWrite D_write DstHasNext D_writeNext
+  ;;   SignExtend: (wrap n (sext m x))
+  ;;   ZeroExtend: the value (bits are unsigned)
   ;;   Unsupported: (raise :illegal)
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
@@ -1845,6 +2022,8 @@
   (todo))
 (defsm86 uimad-wide-ir (:doc "UIMAD_WIDE")
   ;; the translator's primitives it calls: Int64 SrcInt SignExtend ZeroExtend SrcIsImm OpName Unsupported SrcNext SrcBits UInt Uniform PredRead PredWrite D_write DstHasNext D_writeNext
+  ;;   SignExtend: (wrap n (sext m x))
+  ;;   ZeroExtend: the value (bits are unsigned)
   ;;   Unsupported: (raise :illegal)
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
@@ -1873,6 +2052,8 @@
 ;; }
 (defsm86 imad-hi-rr (:doc "IMAD_HI")
   ;; the translator's primitives it calls: Int64 SrcInt SignExtend ZeroExtend UInt Uniform PredRead PredWrite D_write
+  ;;   SignExtend: (wrap n (sext m x))
+  ;;   ZeroExtend: the value (bits are unsigned)
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
@@ -1880,6 +2061,8 @@
   (todo))
 (defsm86 imad-hi-ri (:doc "IMAD_HI")
   ;; the translator's primitives it calls: Int64 SrcInt SignExtend ZeroExtend UInt Uniform PredRead PredWrite D_write
+  ;;   SignExtend: (wrap n (sext m x))
+  ;;   ZeroExtend: the value (bits are unsigned)
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
@@ -1887,6 +2070,8 @@
   (todo))
 (defsm86 imad-hi-rc (:doc "IMAD_HI")
   ;; the translator's primitives it calls: Int64 SrcInt SignExtend ZeroExtend UInt Uniform PredRead PredWrite D_write
+  ;;   SignExtend: (wrap n (sext m x))
+  ;;   ZeroExtend: the value (bits are unsigned)
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
@@ -1894,6 +2079,8 @@
   (todo))
 (defsm86 imad-hi-ir (:doc "IMAD_HI")
   ;; the translator's primitives it calls: Int64 SrcInt SignExtend ZeroExtend UInt Uniform PredRead PredWrite D_write
+  ;;   SignExtend: (wrap n (sext m x))
+  ;;   ZeroExtend: the value (bits are unsigned)
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
@@ -1901,6 +2088,8 @@
   (todo))
 (defsm86 imad-hi-cr (:doc "IMAD_HI")
   ;; the translator's primitives it calls: Int64 SrcInt SignExtend ZeroExtend UInt Uniform PredRead PredWrite D_write
+  ;;   SignExtend: (wrap n (sext m x))
+  ;;   ZeroExtend: the value (bits are unsigned)
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
@@ -1908,6 +2097,8 @@
   (todo))
 (defsm86 imad-hi-ur (:doc "IMAD_HI")
   ;; the translator's primitives it calls: Int64 SrcInt SignExtend ZeroExtend UInt Uniform PredRead PredWrite D_write
+  ;;   SignExtend: (wrap n (sext m x))
+  ;;   ZeroExtend: the value (bits are unsigned)
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
@@ -1915,6 +2106,8 @@
   (todo))
 (defsm86 imad-hi-ru (:doc "IMAD_HI")
   ;; the translator's primitives it calls: Int64 SrcInt SignExtend ZeroExtend UInt Uniform PredRead PredWrite D_write
+  ;;   SignExtend: (wrap n (sext m x))
+  ;;   ZeroExtend: the value (bits are unsigned)
   ;;   UInt: the field's value
   ;;   PredRead: (pred n), (reg pr n) but PT
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
@@ -2079,6 +2272,7 @@
   ;;   UInt: the field's value
   ;;   Unsupported: (raise :illegal)
   ;;   PredRead: (pred n), (reg pr n) but PT
+  ;;   not_vec: (wrap n (lognot x))
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 (defsm86 p2r-ir (:doc "P2R")
@@ -2086,6 +2280,7 @@
   ;;   UInt: the field's value
   ;;   Unsupported: (raise :illegal)
   ;;   PredRead: (pred n), (reg pr n) but PT
+  ;;   not_vec: (wrap n (lognot x))
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 (defsm86 p2r-cr (:doc "P2R")
@@ -2093,6 +2288,7 @@
   ;;   UInt: the field's value
   ;;   Unsupported: (raise :illegal)
   ;;   PredRead: (pred n), (reg pr n) but PT
+  ;;   not_vec: (wrap n (lognot x))
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 (defsm86 p2r-ur (:doc "P2R")
@@ -2100,6 +2296,7 @@
   ;;   UInt: the field's value
   ;;   Unsupported: (raise :illegal)
   ;;   PredRead: (pred n), (reg pr n) but PT
+  ;;   not_vec: (wrap n (lognot x))
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 (defsm86 up2ur-rr (:doc "UP2UR")
@@ -2107,6 +2304,7 @@
   ;;   UInt: the field's value
   ;;   Unsupported: (raise :illegal)
   ;;   PredRead: (pred n), (reg pr n) but PT
+  ;;   not_vec: (wrap n (lognot x))
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 (defsm86 up2ur-ri (:doc "UP2UR")
@@ -2114,6 +2312,7 @@
   ;;   UInt: the field's value
   ;;   Unsupported: (raise :illegal)
   ;;   PredRead: (pred n), (reg pr n) but PT
+  ;;   not_vec: (wrap n (lognot x))
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 (defsm86 up2ur-ir (:doc "UP2UR")
@@ -2121,6 +2320,7 @@
   ;;   UInt: the field's value
   ;;   Unsupported: (raise :illegal)
   ;;   PredRead: (pred n), (reg pr n) but PT
+  ;;   not_vec: (wrap n (lognot x))
   ;;   D_write: (set-reg gpr rd v)
   (todo))
 
@@ -2225,6 +2425,8 @@
 (defsm86 shfl-ii (:doc "SHFL_II")
   ;; the translator's primitives it calls: UInt to_bits ShflNative NativeLane DIV MOD not_vec EOR SInt Capability R_read Shuffle Dst R_write PredWrite
   ;;   UInt: the field's value
+  ;;   not_vec: (wrap n (lognot x))
+  ;;   SInt: (sext n x)
   ;;   R_read: (reg gpr n)
   ;;   R_write: (set-reg gpr n v)
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
@@ -2236,6 +2438,8 @@
   ;; the translator's primitives it calls: UInt R_read ShflNative NativeLane DIV MOD to_bits not_vec EOR SInt Capability Shuffle Dst R_write PredWrite
   ;;   UInt: the field's value
   ;;   R_read: (reg gpr n)
+  ;;   not_vec: (wrap n (lognot x))
+  ;;   SInt: (sext n x)
   ;;   R_write: (set-reg gpr n v)
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
   (todo))
@@ -2246,6 +2450,8 @@
   ;; the translator's primitives it calls: UInt R_read to_bits ShflNative NativeLane not_vec EOR SInt Capability Shuffle Dst R_write PredWrite
   ;;   UInt: the field's value
   ;;   R_read: (reg gpr n)
+  ;;   not_vec: (wrap n (lognot x))
+  ;;   SInt: (sext n x)
   ;;   R_write: (set-reg gpr n v)
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
   (todo))
@@ -2256,6 +2462,8 @@
   ;; the translator's primitives it calls: UInt R_read ShflNative NativeLane not_vec EOR SInt Capability Shuffle Dst R_write PredWrite
   ;;   UInt: the field's value
   ;;   R_read: (reg gpr n)
+  ;;   not_vec: (wrap n (lognot x))
+  ;;   SInt: (sext n x)
   ;;   R_write: (set-reg gpr n v)
   ;;   PredWrite: (set-pred n v), (set-reg pr n v) but PT
   (todo))
@@ -2535,6 +2743,7 @@
   ;; unnamed: (bit-field insn 75 1), the Sail's c-neg
   ;; unnamed: (bit-field insn 74 1), the Sail's c-abs
   ;; the translator's primitives it calls: IsRegZero not_bool not_vec Unsupported SrcNegRaw Float32 Half2 SrcBits UnpackHalf2 SrcIsReg SrcAbsRaw Half2Abs Half2Neg Half2Add NoContract2 PackHalf D_write
+  ;;   not_vec: (wrap n (lognot x))
   ;;   Unsupported: (raise :illegal)
   ;;   Float32: docs/float.md
   ;;   D_write: (set-reg gpr rd v)
@@ -2542,6 +2751,7 @@
 (defsm86 hfma2-mma-ri (:doc "HFMA2_MMA")
   ;; unnamed: (bit-field insn 75 1), the Sail's b-neg
   ;; the translator's primitives it calls: IsRegZero not_bool not_vec Unsupported SrcNegRaw Float32 Half2 SrcBits UnpackHalf2 SrcIsReg SrcAbsRaw Half2Abs Half2Neg Half2Add NoContract2 PackHalf D_write
+  ;;   not_vec: (wrap n (lognot x))
   ;;   Unsupported: (raise :illegal)
   ;;   Float32: docs/float.md
   ;;   D_write: (set-reg gpr rd v)

@@ -17,6 +17,18 @@ IADD3 80:1 carry-0-not
 IMAD 74:1 x
 IMAD 87:3 carry-1
 IMAD 90:1 carry-1-not
+# fields the Sail does not read, which NAK writes (sm70_encode.rs): IMAD's predicate at 81 (PT), IMNMX's 74 (0),
+# 77-80 (!PT) and 81 and 84 (PT), MOV's lane mask (0xF), IPA's predicate at 81 (PT). The semantics refuse a word
+# with another value
++IMAD 81:3 p
++IMNMX 74:1 x
++IMNMX 77:3 pred-x
++IMNMX 80:1 pred-x-not
++IMNMX 81:3 p
++IMNMX 84:3 q
++MOV 72:4 lanes
++IPA 81:3 pred-d
++IPA_U 81:3 pred-d
 # FADD, FMUL and FFMA (FArith): saturate, the rounding mode, FTZ, FMUL's scale
 FADD 77:1 sat
 FADD 78:2 rnd
@@ -52,3 +64,120 @@ FSETP 84:3 pred-dn
 # SEL and USEL: the predicate at 87
 SEL 87:3 pred-s
 SEL 90:1 pred-s-not
+# IMAD.WIDE and IMAD.HI: signed (73), .X (74) with the carry predicate at 87-90, the carry out at 81
+IMAD_WIDE 73:1 signed
+IMAD_WIDE 74:1 x
+IMAD_WIDE 81:3 p
+IMAD_WIDE 87:3 carry-1
+IMAD_WIDE 90:1 carry-1-not
+IMAD_HI 73:1 signed
+IMAD_HI 74:1 x
+IMAD_HI 81:3 p
+IMAD_HI 87:3 carry-1
+IMAD_HI 90:1 carry-1-not
+# IMNMX and UIMNMX: the minimum where the predicate at 87 holds, signed with 73
+IMNMX 73:1 signed
+IMNMX 87:3 pred-s
+IMNMX 90:1 pred-s-not
+# FLO and POPC: the source inverted (63), FLO signed (73) and the shift amount (74)
+FLO 63:1 inv
+FLO 73:1 signed
+FLO 74:1 sh
+POPC 63:1 inv
+# LEA and ULEA: the shifted value negated (72), .X (74) with the carry at 87, the shift (75), .HI (80), the carry
+# out (81)
+LEA 72:1 neg
+LEA 74:1 x
+LEA 75:5 shift
+LEA 80:1 hi
+LEA 81:3 p
+LEA 87:3 carry-1
+LEA 90:1 carry-1-not
+# LOP3: .PAND (80) and its predicate operand at 87-90 (refused unless !PT, sm86.sail)
+LOP3 80:1 pand
+LOP3 87:4 pred-s-all
+# SHF and USHF: the type (73-74: I64, U64, I32, U32), the amount wrapped (75), right (76), .HI (80)
+SHF 73:2 dtype
+SHF 75:1 w
+SHF 76:1 right
+SHF 80:1 hi
+# ISETP: .EX's low comparison, the predicate at 68
+ISETP 68:3 pred-lo
+ISETP 71:1 pred-lo-not
+# PLOP3 and UPLOP3: the predicates at 87, 77 and 68 (68 a uniform one with 67), the tables at 64-66 and 72-76 (into
+# 81) and at 16-23 (into 84)
+PLOP3 87:3 pred-a
+PLOP3 90:1 pred-a-not
+PLOP3 77:3 pred-b
+PLOP3 80:1 pred-b-not
+PLOP3 68:3 pred-c
+PLOP3 71:1 pred-c-not
+PLOP3 67:1 c-uniform
+PLOP3 64:3 lut0-lo
+PLOP3 72:5 lut0-hi
+PLOP3 16:8 lut1
+PLOP3 81:3 pred-d
+PLOP3 84:3 pred-dn
+UPLOP3 87:3 pred-a
+UPLOP3 90:1 pred-a-not
+UPLOP3 77:3 pred-b
+UPLOP3 80:1 pred-b-not
+UPLOP3 68:3 pred-c
+UPLOP3 71:1 pred-c-not
+UPLOP3 67:1 c-uniform
+UPLOP3 64:3 lut0-lo
+UPLOP3 72:5 lut0-hi
+UPLOP3 16:8 lut1
+UPLOP3 81:3 pred-d
+UPLOP3 84:3 pred-dn
+# SGXT: signed (73); PRMT: the mode (72-74); P2R and R2P: the byte (76-77); PSETP: the predicates it writes
+SGXT 73:1 signed
+PRMT 72:3 mode
+P2R 76:2 byte-sel
+R2P 76:2 byte-sel
+PSETP 81:3 pred-d
+PSETP 84:3 pred-dn
+# the system values: S2R's and CS2R's register (72), CS2R's pair (80); R2UR's and S2UR's uniform destination
+S2R 72:8 sr
+CS2R 72:8 sr
+CS2R 80:1 wide
+R2UR 16:6 urd
+S2UR 16:6 urd
+S2UR 72:8 sr
+# ULDC and ULDC.IDX: the uniform destination, the bank, the offset, the type (NAK's MemType), the uniform index
+ULDC 16:6 urd
+ULDC 38:16 offset
+ULDC 54:5 bank
+ULDC 73:3 type
+ULDC 91:1 bindless
+ULDC_IDX 16:6 urd
+ULDC_IDX 24:6 ua
+ULDC_IDX 38:16 offset
+ULDC_IDX 54:5 bank
+ULDC_IDX 73:3 type
+# ALD and AST: the attribute address (40), the words less one (74), the patch and physical bits (76-77), ALD's
+# output bit (79), the vertex (ALD 32, AST 64) and AST's data register (32)
+ALD 32:8 vtx
+ALD 40:10 addr
+ALD 74:2 size
+ALD 76:2 patch-phys
+ALD 79:1 output
+AST 32:8 data
+AST 64:8 vtx
+AST 40:10 addr
+AST 74:2 size
+AST 76:2 patch-phys
+# IPA: the attribute's word (64), the location (76: default, centroid, offset), the frequency (78), the offset's
+# register (32); IPA with a uniform index (24, bit 91)
+IPA 64:8 attr
+IPA 76:2 loc
+IPA 78:2 freq
+IPA 32:8 roff
+IPA_U 64:8 attr
+IPA_U 76:2 loc
+IPA_U 78:2 freq
+IPA_U 32:8 roff
+IPA_U 24:6 ua
+IPA_U 91:1 uidx
+# OUT: emit (1), cut (2) or both
+OUT 78:2 kind

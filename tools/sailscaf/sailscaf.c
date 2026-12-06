@@ -195,7 +195,8 @@ static void walk_call(unsigned n, int depth) {
                 g_walk.operands |= 1 << k;
                 /* SrcF and SrcF64 apply both (sm86.sail: "with its absolute value and negation") */
                 int f = !strcmp(name, "SrcF") || !strcmp(name, "SrcF64");
-                if (f || strstr(name, "Neg")) g_walk.modifiers |= 1 << k;
+                /* SrcInt applies the negation too (sm86.sail: "an integer operand with its negation") */
+                if (f || strstr(name, "Neg") || !strcmp(name, "SrcInt")) g_walk.modifiers |= 1 << k;
                 if (f || strstr(name, "Abs")) g_walk.modifiers |= 16 << k;
             }
         }
@@ -357,7 +358,9 @@ static void sm86_operand(int which, int kind, int neg, int abs) {
     case 0: add_field(32, 8, reg[which]); break;
     case 1: add_field(64, 8, reg[which]); break;
     case 2: add_field(32, 32, "imm"); return;
-    case 3: add_field(38, 16, "cbuf-offset"), add_field(54, 5, "cbuf-bank"); break;
+    /* a constant buffer: bit 91 makes it bindless, its uniform register at 32 ([NAK] set_src_cb's cx_bit), which the
+       semantics refuse by name */
+    case 3: add_field(38, 16, "cbuf-offset"), add_field(54, 5, "cbuf-bank"), add_field(91, 1, "cbuf-cx"); break;
     default: add_field(32, 6, which == 1 ? "ub" : "uc"); break;
     }
     int at64 = kind == 1;
