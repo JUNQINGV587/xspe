@@ -57,7 +57,7 @@
      (3 (fsub :f32 :rne ,x (fround-int :f32 :rdn ,y))) (4 (fdiv :f32 :rne (one) ,x))
      (5 (fdiv :f32 :rne (one) (fsqrt :f32 :rne ,x))) (6 (flog2 :f32 ,x)) (7 (fexp2 :f32 ,x))
      (14 (wrap 32 (+ ,x ,y))) (16 (wrap 32 (* ,x ,y))) (17 (logand ,x ,y)) (18 (logior ,x ,y)) (19 (logxor ,x ,y))
-     (20 (wrap 32 (ash ,x (logand ,y 31)))) (21 (ash ,x (- (logand ,y 31)))) (22 (usse-rotl ,x ,y 32))
+     (20 (wrap 32 (ash ,x (logand ,y 31)))) (21 (ash ,x (- (logand ,y 31)))) (22 (logior (wrap 32 (ash ,x (logand ,y 31))) (ash ,x (- (logand (wrap 32 (- 32 ,y)) 31)))))
      (23 (wrap 32 (ash (sext 32 ,x) (- (logand ,y 31)))))
      (otherwise ,x)))
 

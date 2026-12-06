@@ -28,8 +28,8 @@ i16mad u32 [16020] (%1 :STATIC (NOT (OR (> ISA.USSE::SRC1-FORMAT 1) (> ISA.USSE:
 i32mad u32 [16020] (%1 "OpIMul" (:|usse-srcn| 1) (:|usse-srcn| 2)) (%2 "OpIAdd" %1 (:|usse-srcn| 3))
 i32mad2 u32 [16020] (%1 "OpIMul" (:|usse-src| 1) (:|usse-src| 2)) (%2 "OpIAdd" %1 (:|usse-src| 3))
 i32mad2-sn u32 [0] (:LEAF (:|usse-src| 3))
-vtst pred [32015] 322 static choices, 226 with a plan
-vtstmsk any [32015] 322 static choices, 226 with a plan
+vtst pred [48018] 322 static choices, 242 with a plan
+vtstmsk any [48018] 322 static choices, 242 with a plan
 usse: 57 operations, 32 covered by SPIR-V operations; by hand or refused: v32nmad-dsx v16nmad-dsx v32nmad-dsy v16nmad-dsy v32nmad-dot v16nmad-dot vdp vdual vpck limm smlsi smbo phas nop spec sop2 sop2m sop3 i8mad i8mad2 vldst smp kill depthf br
 coverings: 32, 2767 samples, each against the USSE semantics (1313 outside a plan)
 [exit 0]

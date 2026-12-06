@@ -113,7 +113,6 @@ The others are written in `src/isel/ussespvt.lisp`, each for a reason:
 | NMAD's DSX and DSY | the SPIR-V side has no semantics of derivatives |
 | SMP | the SPIR-V side has no semantics of images |
 | VTST's and VTSTMSK's dot product and derivatives | refused: a lane reads the other lanes (see NMAD's) |
-| VTST and VTSTMSK with ROL | refused: no plan (USSE-ROTL is a function; SPIR-V has no rotate) |
 | VPCK, SOP2 | conversions between integer and float lanes: spv.lisp has no conversion tiles yet |
 | VDUAL | two results from one word; each of its ALU operations is one that NMAD or VCOMP has |
 | LIMM | an immediate written, no operation |
