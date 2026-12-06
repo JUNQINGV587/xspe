@@ -376,7 +376,12 @@ Nothing is removed from the folder: delete it to empty it. The build's
 `XSPE_SEARCH_CACHE` when it is `OFF`), never from the environment they run
 in. The rec tests that load the same descriptions share one search a run:
 the fixture `rec_search` searches in `XSPE_CTIL_WORKERS` workers first, and
-their own searches read it (`isel_searchcache` tests the cache).
+their own searches read it (`isel_searchcache` tests the cache). `rec_spuvecf`
+searches the single-precision instructions alone, through PAIR-SEARCH too:
+its fixture `rec_spuvecf_search` does that search first, in the same workers.
+A test that reads an entry checks the same
+plans a fresh search gives: a change to the search or to anything it reads
+misses, and the search runs.
 
 The plans become run-time emitters in the PPU recompiler, `src/rec`
 ([rec.md](rec.md)).

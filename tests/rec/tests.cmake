@@ -63,11 +63,24 @@ xspe_lower_run(rec_spuvec rec_spuvec ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86_BUILD} 
 # the same emitters' bytes decoded and compared with their plans' forms
 # the same on the single-precision instructions alone, in an hle build (no FPSCR flags): fm, fa and fs
 # and fma on random states and on every pair of edge lanes, with squares and a result over an operand
-xspe_lower_run(rec_spuvecf rec_spuvecf ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/../isa/spu/hlebuild.lisp ${XSPE_SPU}
-    ${XSPE_X86_BUILD} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_SPUX86} ${rec_t}/spufloat.lisp
+set(rec_spuf_search ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/../isa/spu/hlebuild.lisp ${XSPE_SPU} ${XSPE_X86_BUILD}
+    ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_SPUX86} ${rec_t}/spufloat.lisp)
+xspe_lower_run(rec_spuvecf rec_spuvecf ${rec_spuf_search}
     ${rec_core}/package.lisp ${rec_core}/regmap.lisp ${rec_t}/spuvecm.lisp ${rec_core}/hosts.lisp
     ${rec_core}/emit.lisp ${rec_core}/vec.lisp ${rec_core}/space.lisp ${rec_core}/gen.lisp ${rec_core}/guest.lisp
     ${rec_t}/spuglue.lisp ${rec_t}/spuvec.lisp)
+# its search (spufloat.lisp, PAIR-SEARCH) in XSPE_CTIL_WORKERS workers: the fixture rec_spuvecf_search reads the
+# same files up to it and keeps the plans in the build's search cache, where the test reads them; with no cache
+# the test searches in the workers itself
+if(xspe_search_cache)
+    add_test(NAME rec_spuvecf_search COMMAND $<TARGET_FILE:ctil> --eval ${rec_spuf_search})
+    set_tests_properties(rec_spuvecf_search PROPERTIES FIXTURES_SETUP rec_spuvecf_search
+        PROCESSORS ${XSPE_CTIL_WORKERS} ENVIRONMENT CTIL_WORKERS=${XSPE_CTIL_WORKERS})
+    set_tests_properties(rec_spuvecf PROPERTIES FIXTURES_REQUIRED rec_spuvecf_search)
+else()
+    set_tests_properties(rec_spuvecf PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS}
+        ENVIRONMENT CTIL_WORKERS=${XSPE_CTIL_WORKERS})
+endif()
 xspe_eval_test(rec_spuenc ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${rec_spu} ${rec_t}/spuenc.lisp)
 # a full constant pool stops the run with its counts
 xspe_eval_test(rec_poolfull ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${XSPE_ISEL_CORE} ${rec_core}/package.lisp
