@@ -693,10 +693,35 @@
                     ;; that is no NaN never has its bits
                     (list (simp `(if (= ,x ,ind) (if (= ,a ,ind) ,x (if (= ,b ,ind) ,x ,q)) ,x))))))))))))
 
+  (defun x86-funnel-alternatives (expr kind)
+    "a 128-bit value X rotated or shifted by N bits, N known below 64, as one map of 64-bit lanes: each lane
+     is X's lane and the 64 bits below it shifted together, those bits a lane of X rotated by 64 (a rotate),
+     moved up a lane (a left shift) or down one (a right shift). An identity of the vocabulary on any host,
+     which the tiling may take or leave; every plan that takes it is proved"
+    (when (and (eq kind :v128) (consp expr))
+      (flet ((small (n) (multiple-value-bind (lo hi) (const-range n) (and lo (>= lo 0) (<= hi 63))))
+             (wide (x) (let ((u (uwidth x))) (and u (<= u 128)))))
+        (cond ((and (eq (car expr) 'rotl) (eql (second expr) 128) (small (fourth expr)))
+               (let ((x (third expr)) (n (fourth expr)))
+                 (list `(vmap 64 (lambda (a b) (logior (wrap 64 (ash a ,n)) (ash b (- (- 64 ,n)))))
+                              ,x (rotl 128 ,x 64)))))
+              ((and (eq (car expr) 'wrap) (eql (second expr) 128) (consp (third expr))
+                    (eq (car (third expr)) 'ash) (wide (second (third expr))) (small (third (third expr))))
+               (let ((x (second (third expr))) (n (third (third expr))))
+                 (list `(vmap 64 (lambda (a b) (logior (wrap 64 (ash a ,n)) (ash b (- (- 64 ,n)))))
+                              ,x (wrap 128 (ash ,x 64))))))
+              ((and (eq (car expr) 'ash) (wide (second expr)) (consp (third expr)) (eq (car (third expr)) '-)
+                    (= (length (third expr)) 2) (small (second (third expr))))
+               (let ((x (second expr)) (k (second (third expr))))
+                 (list `(vmap 64 (lambda (a b) (logior (ash a (- ,k)) (wrap 64 (ash b (- 64 ,k)))))
+                              ,x (ash ,x -64)))))))))
+
   (defun x86-scalar-alternatives (expr kind)
-    "the x86 host's alternatives for the scalar cover: the core's (VOCABULARY-ALTERNATIVES) and a guest
-     NaN rule as x86's (X86-NAN-RULE-ALTERNATIVES)"
-    (append (vocabulary-alternatives expr kind) (x86-nan-rule-alternatives expr kind)))
+    "the x86 host's alternatives for the scalar cover: the core's (VOCABULARY-ALTERNATIVES), a guest
+     NaN rule as x86's (X86-NAN-RULE-ALTERNATIVES) and a 128-bit shift by under 64 bits in 64-bit lanes
+     (X86-FUNNEL-ALTERNATIVES)"
+    (append (vocabulary-alternatives expr kind) (x86-nan-rule-alternatives expr kind)
+            (x86-funnel-alternatives expr kind)))
 
   (defun x86-finite-p (x)
     "is X, a binary64 lane, known finite (DOUBLE-FACTS: its exponent never 2047)?"
@@ -1106,6 +1131,30 @@
                                (member (fourth expr) (list 0 (1- (ash 1 w)))))))
             (let ((m `(if ,(second expr) ,(1- (ash 1 w)) 0)))
               (push `(logior (logand ,m ,(third expr)) (logand (wrap ,w (lognot ,m)) ,(fourth expr))) out)))
+          ;; two lanes A and B shifted together by N below w, A the high half (left) or the low one (right): the
+          ;; pair as one 2w-bit value shifted and cut to a lane, as VPSHLD and VPSHRD spell it
+          (when (and (eq (car expr) 'logior) (= (length expr) 3))
+            (destructuring-bind (p q) (cdr expr)
+              (flet ((shl-of (e) (and (consp e) (eq (car e) 'wrap) (eql (second e) w) (consp (third e))
+                                      (eq (car (third e)) 'ash) (fits (second (third e)))
+                                      (list (second (third e)) (third (third e)))))
+                     (shr-of (e) (and (consp e) (eq (car e) 'ash) (fits (second e)) (neg-count (third e))
+                                      (list (second e) (neg-count (third e))))))
+                (dolist (pair (list (list p q) (list q p)))
+                  (let ((l (shl-of (first pair))) (r (shr-of (second pair))))
+                    (when (and l r)
+                      (destructuring-bind (a n) l
+                        (destructuring-bind (b m) r
+                          (multiple-value-bind (lo hi) (const-range n)
+                            (when (and lo (>= lo 0) (< hi w))
+                              ;; left: N and M = w - N
+                              (when (equal (simp m) (simp `(- ,w ,n)))
+                                (push `(bit-field (ash (logior (ash ,a ,w) ,b) (logand ,n ,(1- w))) ,w ,w) out))))
+                          (multiple-value-bind (lo hi) (const-range m)
+                            (when (and lo (>= lo 0) (< hi w))
+                              ;; right: B shifted down by M, A's low bits above it, N = w - M
+                              (when (equal (simp n) (simp `(- ,w ,m)))
+                                (push `(wrap ,w (ash (logior (ash ,a ,w) ,b) (- (logand ,m ,(1- w))))) out))))))))))))
           ;; a rotate
           (when (and (eq (car expr) 'rotl) (eql (second expr) w))
             (let ((x (third expr)) (n (fourth expr)))
@@ -1548,14 +1597,20 @@
       ;; its LETs put in first: a LET's variable is no scalar, its value may read the lane (vperm's control)
       (walk (x86-lane-normal body))))
 
-  (defun x86-lift-scalars (parts)
+  (defun x86-lift-scalars (parts &optional (share t))
     "PARTS, (w params body args), with each value of the body that reads no
      lane and is not known at translation (a scalar of the registers, at
      most w bits) a lane variable of its own, its operand that value
-     splatted: what every lane reads alike"
+     splatted: what every lane reads alike -> those parts, ((variable . its
+     value's width) ...), and whether SHARE wrote a lifted value over another's
+     variable (the lane cover tries both: one splat serves a shift of a pair,
+     two serve two shifts by counts a lane cannot work out)"
     (destructuring-bind (w params body args) parts
       (let ((lifted nil) (body (x86-narrow-bit-tests w params body args)))
-        (labels ((walk (x)
+        (labels ((holds-p (x y)
+                   ;; is Y a subform of X?
+                   (or (equal x y) (and (consp x) (not (eq (car x) 'quote)) (some (lambda (e) (holds-p e y)) (cdr x)))))
+                 (walk (x)
                    (cond ((or (atom x) (eq (car x) 'quote)) x)
                          ((and (not (mentions-p x params)) (not (static-p x))
                                (not (mentions-p x *x86-whole-leaves*))
@@ -1565,10 +1620,27 @@
                                 (push (cons x v) lifted)
                                 v)))
                          (t (cons (car x) (mapcar #'walk (cdr x)))))))
-          (let ((b (walk body)))
+          (let ((b (walk body)) (shared nil))
             (setq lifted (reverse lifted))
-            (list w (append params (mapcar #'cdr lifted)) b
-                  (append args (mapcar (lambda (l) `(vsplat ,w ,(car l))) lifted))))))))
+            ;; a value that holds another lifted one (64 - n beside n) is written over that one's variable,
+            ;; one splat for both, so the lane body keeps how they relate
+            (loop
+              (unless share (return))
+              (let ((pair (loop for outer in lifted
+                                thereis (loop for inner in lifted
+                                              when (and (not (eq inner outer)) (not (equal (car inner) (car outer)))
+                                                        (holds-p (car outer) (car inner)))
+                                                return (cons outer inner)))))
+                (unless pair (return))
+                (destructuring-bind ((x . v) . (y . u)) pair
+                  (setq b (subst (subst u y x :test #'equal) v b)
+                        lifted (remove v lifted :key #'cdr)
+                        shared t))))
+            ;; and each lane variable's width, its value's: a splat's lane is the value itself
+            (values (list w (append params (mapcar #'cdr lifted)) b
+                          (append args (mapcar (lambda (l) `(vsplat ,w ,(car l))) lifted)))
+                    (mapcar (lambda (l) (cons (cdr l) (uwidth (car l)))) lifted)
+                    shared))))))
 
   ;; ---- a splat of a value the registers give (the :lane-cover too) ------------------
   ;; (vsplat w X), X not known at translation, is X in a register's low lane
@@ -1690,12 +1762,15 @@
           (multiple-value-bind (c plan) (cover (cdr wv) :v128 leaves memo)
             (unless c (return-from x86-vec-lane-cover (values nil nil)))
             (push (list (car wv) c plan) whole-plans)))
-        (destructuring-bind (w params body args) (x86-lift-scalars parts)
+        (flet ((try (share)
+        (block try
+        (multiple-value-bind (lifted-parts lifted-widths) (x86-lift-scalars parts share)
+        (destructuring-bind (w params body args) lifted-parts
           (let ((total (reduce #'+ (mapcar #'second whole-plans)))
                 (arg-plans (mapcar (lambda (wp) (cons (first wp) (third wp))) whole-plans)))
             (loop for p in params for a in args
                   do (multiple-value-bind (c plan) (cover a :v128 leaves memo)
-                       (unless c (return-from x86-vec-lane-cover (values nil nil)))
+                       (unless c (return-from try (values nil nil)))
                        (incf total c)
                        (push (cons p plan) arg-plans)))
             (let* ((tiles (x86-vec-width-tiles w))
@@ -1715,7 +1790,8 @@
                            (*x86-constant-lanes* (loop for p in params for a in args
                                                        when (integerp a) collect (cons p a)))
                            (*bind-target* (x86-finite-bind *bind-target*))
-                           (*uwidth-leaf* (lambda (x) (cond ((member x params) w)
+                           (*uwidth-leaf* (lambda (x) (cond ((cdr (assoc x lifted-widths)))
+                                                            ((member x params) w)
                                                             ((member x *x86-whole-leaves*) 128)
                                                             (t (and outer-uwidth (funcall outer-uwidth x)))))))
                        ;; a memo of its own: the lane variables are leaves here only
@@ -1729,4 +1805,12 @@
                     ((and (= w 32) (notany #'integerp args) (null whole-plans))
                      (multiple-value-bind (c plan) (x86-vec-widened-cover params body arg-plans)
                        (if c (values (+ total c) plan) (values nil nil))))
+                    (t (values nil nil))))))))))
+          ;; with one splat for values that share one, and without: the cheaper cover
+          (multiple-value-bind (c1 p1) (try t)
+            (multiple-value-bind (c2 p2) (if (third (multiple-value-list (x86-lift-scalars parts t)))
+                                             (try nil)
+                                             (values nil nil))
+              (cond ((and c1 (or (null c2) (<= c1 c2))) (values c1 p1))
+                    (c2 (values c2 p2))
                     (t (values nil nil))))))))))))

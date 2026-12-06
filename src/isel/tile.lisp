@@ -683,7 +683,9 @@
              (cond (w (values 0 (1- (ash 1 w))))
                    ((and (not (keywordp x)) (constantp x) (integerp (symbol-value x)))
                     (values (symbol-value x) (symbol-value x)))
-                   (t nil))))
+                   ;; a leaf of a known unsigned width (a lane cover's lane variable): within it
+                   (t (let ((u (and *uwidth-leaf* (funcall *uwidth-leaf* x))))
+                        (and u (values 0 (1- (ash 1 u)))))))))
           ((not (consp x)) nil)
           ((and (eq (car x) 'sext) (integerp (second x)))
            (values (- (ash 1 (1- (second x)))) (1- (ash 1 (1- (second x))))))
