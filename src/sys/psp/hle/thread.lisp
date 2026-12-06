@@ -100,7 +100,7 @@
 (defun hle-start (path len)
   (declare (type u32 path len))
   (setq *mem-low* (logand (+ *mod-end* 255) #xFFFFFF00) *mem-high* +ram-end+)
-  (let ((uid (th-create (stage-string "user_main") *mod-entry* 32 #x40000 (logior +th-attr-user+ #x4000))))
+  (let ((uid (th-create (stage-string "user_main") *mod-entry* 32 #x40000 (logior +th-attr-user+ #x40FF))))
     (if (>= uid #x80000000)
         (progn (say 0 "psp: no memory for the first thread") (setq *cpu-stopped* 1))
         (let ((i (th-slot uid)))
@@ -146,9 +146,11 @@
         ((< stack #x200) +sce-error-illegal-stack-size+)
         ((not (th-prio-ok prio)) +sce-error-illegal-priority+)
         ((/= (logand attr (wrap 32 (lognot +th-attr-user-mask+))) 0) +sce-error-illegal-attr+)
+        ;; a user thread's attributes carry FFh, the UID's user permissions ([PSPAUTOTESTS]
+        ;; threads/threads/create: attribute 0 reads back 800000FFh)
         (t (let ((a (logand attr (wrap 32 (lognot +th-attr-user-erase+)))))
              (th-create name entry prio stack
-                        (if (= (logand a +th-attr-kernel+) 0) (logior a +th-attr-user+) a))))))
+                        (if (= (logand a +th-attr-kernel+) 0) (logior a +th-attr-user+ #xFF) a))))))
 (defphle #xF475845D "sceKernelStartThread" (uid len p)
   (let ((i (th-slot uid)))
     (cond ((= uid 0) +sce-error-illegal-thid+)
@@ -327,3 +329,50 @@
 (defphle #x60107536 "sceKernelDeleteLwMutex" (work) 0)
 (defphle #xBEA46419 "sceKernelLockLwMutex" (work count timeout) 0)
 (defphle #x15B6446B "sceKernelUnlockLwMutex" (work count) 0)
+
+;;; ---- the kernel's UIDs and a thread's stack ---------------------------------------------------
+
+;; a UID's type (SceKernelIdListType: a thread 1, the objects' kcore.lisp's), else ILLEGAL_ARGUMENT
+(defphle #x57CF62DD "sceKernelGetThreadmanIdType" (uid)
+  (if (>= (th-slot uid) 0)
+      1
+      (let ((n -1))
+        (declare (type (signed-byte 32) n))
+        (dotimes (k +ko-max+) (when (and (/= (aref *ko-type* k) 0) (= (aref *ko-uid* k) uid)) (setq n k)))
+        (if (< n 0) +sce-error-illegal-argument+ (aref *ko-type* n)))))
+;; the UIDs of TYPE (1 to 14: an object type, 1 the threads; 40h sleeping, 41h delayed, 42h suspended,
+;; 43h dormant threads), SIZE at most at BUF, how many there are at COUNTP -> how many written
+;; [PPSSPP] sceKernelGetThreadmanIdList
+(defun th-listed (i type)
+  (declare (type u32 i type))
+  (case type
+    (1 1)
+    (#x40 (if (kcore-waits-for i +wt-sleep+ 0) 1 0))
+    (#x41 (if (kcore-waits-for i +wt-delay+ (aref *th-uid* i)) 1 0))
+    (#x42 (aref *th-susp* i))
+    (t (if (= (aref *th-state* i) +th-dormant+) 1 0))))
+(defphle #x94416130 "sceKernelGetThreadmanIdList" (type buf size countp)
+  (cond ((>= size #x8000000) +sce-error-illegal-addr+)
+        ((not (or (and (>= type 1) (<= type 14)) (and (>= type #x40) (<= type #x43)))) +sce-error-illegal-type+)
+        (t (let ((total 0) (b (logand buf #x1FFFFFFF)))
+             (if (or (= type 1) (>= type #x40))
+                 (dotimes (i +max-threads+)
+                   (when (and (/= (aref *th-state* i) +th-free+) (= (th-listed i type) 1))
+                     (when (< total size) (put32 (+ b (* 4 total)) (aref *th-uid* i)))
+                     (setq total (+ total 1))))
+                 (dotimes (k +ko-max+)
+                   (when (= (aref *ko-type* k) type)
+                     (when (< total size) (put32 (+ b (* 4 total)) (aref *ko-uid* k)))
+                     (setq total (+ total 1)))))
+             (when (/= countp 0) (put32 (logand countp #x1FFFFFFF) total))
+             (min total size)))))
+;; the bytes of FFh after the stack's first 16 (its UID there), a multiple of 4 [PPSSPP]
+(defphle #xD13BDE95 "sceKernelGetThreadStackFreeSize" (uid)
+  (let ((i (if (= uid 0) *th-cur* (th-slot uid))))
+    (if (< i 0)
+        +sce-error-unknown-thid+
+        (let ((bottom (- (aref *th-stack* i) (aref *th-stack-size* i))) (n 0) (go 1))
+          (loop for off from 16 below (aref *th-stack-size* i)
+                while (= go 1)
+                do (if (= (mem-read 8 (+ bottom off)) #xFF) (setq n (+ n 1)) (setq go 0)))
+          (logand n #xFFFFFFFC)))))
