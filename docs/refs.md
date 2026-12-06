@@ -737,6 +737,13 @@ they belong to.
   bis_key_source_02), ECB, BIS key 3 the same as 2) as tools/emummc derives
   them; the chain was checked instead against a console's keys file
   (its device_key, keyblob_key_00 and bis_key_00/02 follow from it).
+- **[T210TRM]** NVIDIA. *Tegra X1 Mobile Processor Technical Reference
+  Manual*, DP-07225-001_v1.3p (version 1.3p), PDF, SHA-256
+  d92d9f41be6318234be21d2abc02e0539abc0224dbb7eabd4f8e3d74667aac78.
+  Not in the tree and never committed (its licence); a copy given by the
+  maintainer. Cited by section. The Switch's T210 as src/sys/nx/soc and
+  src/dev/tegra model it: CAR (chapter 5), the DFLL (CL-DVFS), the display
+  controller and host1x.
 
 ### PlayStation Vita (src/sys/vita)
 
