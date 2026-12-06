@@ -89,6 +89,11 @@
                              (ash (logand ,(second x) (- (ash 1 ,n) 1)) ,p))))
                  ((and (eq (car x) '+) (> (length x) 3))
                   (ppu-i386-bits `(+ (+ ,(second x) ,(third x)) ,@(cdddr x))))
+                 ;; a halfword's bytes swapped, of a 32-bit half: the word's, shifted down (BSWAP, SHR
+                 ;; 16): its high halfword is the low one's bytes swapped
+                 ((and (eq (car x) 'bswap) (eql (second x) 16)
+                       (not (let ((w (uwidth (third x)))) (and w (<= w 16)))))
+                  `(ash (bswap 32 (wrap 32 ,(third x))) -16))
                  (t x))))))
 
   (defun ppu-i386-normal (x insn)
@@ -97,7 +102,8 @@
     (let ((*uwidth-leaf* (ppu-i386-uwidth insn)))
       (let ((y (simp (width-tidy (simp (ppu-i386-bits x))))))
         (loop for z = (simp (width-tidy y)) until (equal z y) do (setq y z))
-        (ppu-i386-wraps y))))
+        ;; and once more after SIMP, which spells some of them back (a halfword's swap)
+        (ppu-i386-wraps (ppu-i386-bits y)))))
 
   (defun ppu-i386-wraps (x &optional outer)
     "X with the low 32 bits a logical operation keeps (OUTER, or an explicit (wrap 32 ...)) taken into
@@ -114,6 +120,12 @@
                                    (let ((y (ppu-i386-wraps a t)))
                                      (if (or (static-p y) (let ((w (uwidth y))) (and w (<= w 32)))) y `(wrap 32 ,y))))
                                  (cdr x))))
+          ;; a shift left of a value that stays below 2^32 (a CR field's bit into its place): SHL's
+          ;; (wrap 32 ...), which does not change it
+          ((and (eq (car x) 'ash) (static-p (third x)) (not (static-p (second x)))
+                (multiple-value-bind (lo) (const-range (third x)) (and lo (>= lo 0)))
+                (let ((w (uwidth x))) (and w (<= w 32))))
+           `(wrap 32 (ash ,(ppu-i386-wraps (second x)) ,(third x))))
           (t (cons (car x) (mapcar #'ppu-i386-wraps (cdr x))))))
 
   (defun ppu-i386-none-p (x)
@@ -178,6 +190,15 @@
                                (cond ((or (eq q t) (equal q p)) `(logior ,a ,d))
                                      ((null r) `(logand ,a ,b))
                                      (t `(logior (logand ,a ,b) (logand (logxor ,a 1) ,d)))))))))
+                 ;; a comparison of a static choice of values (CMP's L: 64 or 32 bits): the choice of
+                 ;; comparisons, each of values of one width
+                 ((and (member (car c) '(< > <= >= = /=)) (= (length c) 3)
+                       (some (lambda (a) (and (consp a) (eq (car a) 'if) (= (length a) 4) (static-p (second a))))
+                             (cdr c)))
+                  (let* ((k (if (and (consp (second c)) (eq (car (second c)) 'if) (static-p (second (second c)))) 1 2))
+                         (a (nth k c)))
+                    (flet ((with (v) (let ((d (copy-list c))) (setf (nth k d) v) d)))
+                      (bool `(if ,(second a) ,(with (third a)) ,(with (fourth a)))))))
                  ((eq (car c) 'and) (let ((xs (mapcar #'bool (cdr c)))) (and (every #'identity xs) `(logand ,@xs))))
                  ((eq (car c) 'or) (let ((xs (mapcar #'bool (cdr c)))) (and (every #'identity xs) `(logior ,@xs))))
                  ((and (member (car c) '(= /=)) (= (length c) 3))
@@ -389,9 +410,44 @@
     (let ((front (guest-front 'isa.ppc::ppu (isel-host :i386) :slots *ppu-i386-slots* :files nil
                               :extra-readers *ppu-extra-readers* :fpr-compat t)))
       (lambda (insn)
-        (loop for (assume effects guards) in (funcall front insn)
+        (loop for (assume effects guards) in (ppu-i386-choices insn (funcall front insn))
               for writes = (ppu-i386-writes insn effects)
               when writes collect (list assume writes guards)))))
+
+  (defun ppu-i386-fold (x)
+    "X with its tests of constants decided and the choices they make taken"
+    (cond ((atom x) x)
+          ((eq (car x) 'quote) x)
+          (t (let ((x (cons (car x) (mapcar #'ppu-i386-fold (cdr x)))))
+               (cond ((and (eq (car x) '=) (= (length x) 3) (integerp (second x)) (integerp (third x)))
+                      (= (second x) (third x)))
+                     ((and (eq (car x) 'if) (= (length x) 4) (member (second x) '(t nil)))
+                      (if (second x) (third x) (fourth x)))
+                     (t x))))))
+
+  (defun ppu-i386-choices (insn items)
+    "ITEMS (the front's: (assume effects guards) ...) with each one-bit field that a write tests and
+     the assumption does not give (CMP's L: a 64-bit or a 32-bit compare) given, 0 and 1: an item each,
+     its writes of one width (the pair's tiles have no choice of a field's value inside a write)"
+    (let ((widths (guest-field-widths 'isa.ppc::ppu insn)))
+      (labels ((tested (x acc)
+                 (cond ((atom x) acc)
+                       ((and (eq (car x) '=) (= (length x) 3) (symbolp (second x))
+                             (eql (cdr (assoc (second x) widths)) 1) (integerp (third x)))
+                        (adjoin (second x) acc))
+                       (t (tested (cdr x) (tested (car x) acc))))))
+        (loop for item in items
+              append (destructuring-bind (assume effects &rest more) item
+                       (let ((f (find-if-not (lambda (f) (assoc f assume)) (tested effects nil))))
+                         (if (null f)
+                             (list item)
+                             (ppu-i386-choices
+                              insn
+                              (loop for v in '(0 1)
+                                    collect (list* (cons (cons f v) assume)
+                                                  (mapcar (lambda (e) (cons (car e) (ppu-i386-fold (subst v f (cdr e)))))
+                                                          effects)
+                                                  more))))))))))
 
   (defun ppu-i386-search (&optional names)
     "(name variant ...) of each PPU instruction (of NAMES, or all) with a variant the build model's
