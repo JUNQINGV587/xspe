@@ -224,4 +224,77 @@
 (want "  lr_svc" (rr 14) #x1002)
 (want "  A32" (tbit) 0)
 (want "  SPSR_svc's T" (ldb (byte 1 5) (arm-spsr-of *cpu*)) 1)
+
+;;; ---- the pc in a register-shifted register form: the ARM7TDMI's address + 12 (:pc-shift-offset)
+;; (llvm-mc 22.1.8, --triple=armv4t)
+(arm-write-cpsr *cpu* #x1F)
+;; lsl r0, pc, r1 (mov r0, pc, lsl r1), r1 0: Rm 15 reads 0x1000 + 12
+(setr 1 0)
+(run #xE1A0011F 'mov-rr-a1)
+(want "mov r0, pc, lsl r1: 0x1000 + 12" (rr 0) #x100C)
+;; add r0, pc, r2, lsl r1, r2 4: Rn 15 reads 0x1000 + 12
+(setr 2 4)
+(run #xE08F0112 'add-rr-a1)
+(want "add r0, pc, r2, lsl r1: 0x100C + 4" (rr 0) #x1010)
+;; lsl r0, r2, pc (mov r0, r2, lsl pc): Rs 15 stays UNPREDICTABLE
+(run #xE1A00F12 'mov-rr-a1)
+(want "mov r0, r2, lsl pc: unpredictable" (exc) +exc-unpredictable+)
+
+;;; ---- TST, TEQ, CMP, CMN with Rd 15: the CPSR from the SPSR, the pc not written (:psr-tests)
+;; (the words by hand: llvm-mc makes no Rd field for them) cmp pc, r0 with Rd 1111 in FIQ mode, its SPSR
+;; System mode with Z clear
+(arm-write-cpsr *cpu* #x11)
+(arm-set-spsr-of *cpu* #x1F)
+(run #xE15FF000 'testp-r-a1)
+(want "cmp(p) pc, r0 in FIQ: System mode" (mode) #x1F)
+(want "  Z clear, from the SPSR" (ldb (byte 1 30) (arm-cpsr *cpu*)) 0)
+(want "  the next instruction" (arm-pc *cpu*) #x1004)
+;; teq(p) r1, #1 in System mode, which has no SPSR: the flags set (r1 1: Z), the mode kept, the next instruction
+(setr 1 1)
+(run #xE331F001 'testp-i-a1)
+(want "teq(p) r1, #1 in System: Z" (ldb (byte 1 30) (arm-cpsr *cpu*)) 1)
+(want "  System mode kept" (mode) #x1F)
+(want "  the next instruction" (arm-pc *cpu*) #x1004)
+
+;;; ---- a write-back to the register transferred: the ARM7TDMI's order (:wback-rt)
+;; str r0, [r0, #4]!: r0 as it was stored, then written back
+(setr 0 #x2040)
+(run #xE5A00004 'str-i-a1)
+(want "str r0, [r0, #4]!: [0x2044] the old r0" (rmem #x2044) #x2040)
+(want "  r0 written back" (rr 0) #x2044)
+;; ldr r0, [r0], #4: the data wins over the write-back
+(wmem #x2044 #x12345678)
+(run #xE4900004 'ldr-i-a1)
+(want "ldr r0, [r0], #4: r0 the data" (rr 0) #x12345678)
+
+;;; ---- LDRH and LDRSH from an odd address (:half-rotate)
+;; ldrh r0, [r1] at 0x2061 (the halfword 0x8020 at 0x2060): rotated right by 8 in 32 bits
+(wmem #x2060 #x00008020) (setr 1 #x2061)
+(run #xE1D100B0 'ldrh-i-a1)
+(want "ldrh r0, [r1] (0x2061): rotated" (rr 0) #x20000080)
+;; ldrsh r0, [r1] at 0x2061: the byte 0x80 sign-extended
+(run #xE1D100F0 'ldrsh-i-a1)
+(want "ldrsh r0, [r1] (0x2061): the byte, signed" (rr 0) #xFFFFFF80)
+
+;;; ---- an empty register list: the pc alone, Rn moved by 40h (:empty-list); the words by hand
+;; ldmia r0!, {}: the pc from [r0]
+(wmem #x2100 #x3000) (setr 0 #x2100)
+(run #xE8B00000 'ldm-a1)
+(want "ldmia r0!, {}: the pc" (arm-pc *cpu*) #x3000)
+(want "  r0 + 40h" (rr 0) #x2140)
+;; stmia r0!, {}: the instruction's address + 12 at [r0]
+(setr 0 #x2200)
+(run #xE8A00000 'stm-a1)
+(want "stmia r0!, {}: [0x2200]" (rmem #x2200) #x100C)
+(want "  r0 + 40h" (rr 0) #x2240)
+;; Thumb stmia r0!, {}: the instruction's address + 6
+(setr 0 #x2300)
+(run-h '(#xC000) 1)
+(want "stmia r0!, {} (Thumb): [0x2300]" (rmem #x2300) #x1006)
+(want "  r0 + 40h" (rr 0) #x2340)
+;; Thumb push {}: sp - 40h, the address + 6 there
+(setr 13 #x2400)
+(run-h '(#xB400) 1)
+(want "push {} (Thumb): sp - 40h" (rr 13) #x23C0)
+(want "  [sp]" (rmem #x23C0) #x1006)
 (finish)

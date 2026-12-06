@@ -154,6 +154,11 @@ the body expands ([ARMARM5]):
 | LDM and STM ^ (User registers) with write-back | `:privileged` without `:armv6` | the User bank transferred, the new base written to the current mode's Rn after it ([ARMARM5]: UNPREDICTABLE; the ARM7TDMI's and ARM946E-S's behaviour as [SCARLETNX] and melonDS have it *(unverified)*); the arm11 raises `:unpredictable` |
 | STM of the base, not the lowest, with write-back | without `:armv7` | the written-back value *(unverified)*; ARMv7 UNKNOWN |
 | a store of R15 (STR, STM) | `:pc-store-offset 12` (arm7tdmi) | the instruction's address + 12; else + 8 *(unverified for the ARM7TDMI)* |
+| TST, TEQ, CMP, CMN with Rd 1111 (ARMv2's and ARMv3's P forms) | `:psr-tests` (arm7tdmi) | the flags set, then CPSR := SPSR (User and System: the flags kept, the mode stays), no result, the pc not written (priv.lisp); else the words are undefined *(unverified: [GBATESTS] checks it)* |
+| a write-back to the register a single load or store transfers | `:wback-rt` (arm7tdmi) | the write-back, then a load's data (the data wins); a store stores the register as it was; else `:unpredictable` *(unverified: [GBATESTS] checks it)* |
+| LDRH and LDRSH from an odd address | `:half-rotate` (arm7tdmi) | LDRH the aligned halfword rotated right by 8 in 32 bits, LDRSH the byte sign-extended; else bit 0 ignored (above) *(unverified: [GBATESTS] checks it)* |
+| an empty register list (LDM, STM, Thumb's PUSH and POP) | `:empty-list` (arm7tdmi) | the pc alone transferred at the list's start, the addresses and write-back of sixteen registers (Rn moves by 40h); a store gives the instruction's address + 12 (A32) or + 6 (Thumb); else `:unpredictable` *(unverified: [GBATESTS] checks it)* |
+| R15 as Rn or Rm of a register-shifted register form | `:pc-shift-offset 12` (arm7tdmi) | the instruction's address + 12 (its shift by a register takes a cycle in which the pc moves on); Rd 15 writes the pc; Rs 15 raises `:unpredictable`; else every register 15 raises `:unpredictable` ([ARMARM5]) *(unverified for the ARM7TDMI: [GBATESTS] checks Rm and Rn)* |
 | MRC, MCR to p14 and p15 | `:privileged` without `:cp15` | UNDEFINED (the ARM7TDMI has no CP15) |
 | MRC, MCR to p15 | `:cp15` (arm946e, arm11) | the model's CP15 registers (src/isa/a32/cp15.lisp); User mode UNDEFINED; the machine's hook `arm-cp15-written` after a write |
 

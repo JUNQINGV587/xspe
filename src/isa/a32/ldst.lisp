@@ -28,14 +28,22 @@
 ;; here, the ARMv6 legacy behaviour's *(unverified for the ARM7TDMI, which
 ;; rotates)*). The a9 and a57 read any alignment (SCTLR.A 0)
 ;; ARMv6 with CP15 (the arm11) reads SCTLR.U: 1, any alignment (cp15.lisp)
+;; The ARM7TDMI (:half-rotate) rotates a halfword too: LDRH from an odd address gives the aligned halfword
+;; rotated right by 8 in 32 bits, and LDRSH from one the byte there sign-extended, as LDRSB ([SCARLETNX-AGB],
+;; as mGBA has it, *(unverified)*; [GBATESTS] arm/halfword_transfer.asm tests 408 and 409 check it on the
+;; console)
 (defmacro load-value (size addr signed)
-  (let* ((legacy (cond ((= size 4) `(rotr 32 (mem 32 (logand ,addr #xFFFFFFFC)) (* 8 (logand ,addr 3))))
-                       ((= size 2) `(mem 16 (logand ,addr #xFFFFFFFE)))
-                       (t `(mem 8 ,addr))))
-         (v (cond ((a32-has :armv7) `(mem ,(* 8 size) ,addr))
-                  ((and (v6-align-p) (> size 1)) `(if (= (sctlr-u) 1) (mem ,(* 8 size) ,addr) ,legacy))
-                  (t legacy))))
-    (if (and signed (< size 4)) `(wrap 32 (sext ,(* 8 size) ,v)) v)))
+  (if (and (= size 2) (a32-has :half-rotate))
+      (if signed
+          `(if (= (logand ,addr 1) 1) (wrap 32 (sext 8 (mem 8 ,addr))) (wrap 32 (sext 16 (mem 16 ,addr))))
+          `(rotr 32 (mem 16 (logand ,addr #xFFFFFFFE)) (* 8 (logand ,addr 1))))
+      (let* ((legacy (cond ((= size 4) `(rotr 32 (mem 32 (logand ,addr #xFFFFFFFC)) (* 8 (logand ,addr 3))))
+                           ((= size 2) `(mem 16 (logand ,addr #xFFFFFFFE)))
+                           (t `(mem 8 ,addr))))
+             (v (cond ((a32-has :armv7) `(mem ,(* 8 size) ,addr))
+                      ((and (v6-align-p) (> size 1)) `(if (= (sctlr-u) 1) (mem ,(* 8 size) ,addr) ,legacy))
+                      (t legacy))))
+        (if (and signed (< size 4)) `(wrap 32 (sext ,(* 8 size) ,v)) v))))
 
 ;; the address a store of SIZE bytes uses: before ARMv7 the bits below the
 ;; size are ignored ([ARMARM5] A2.8)
@@ -160,49 +168,55 @@
 
 (defmacro unpredictable-if (test &body body) `(if ,test (raise :unpredictable) (progn ,@body)))
 
+;; a write-back to the register a single load or store transfers: UNPREDICTABLE ([ARMARM5] A5.2, [ARMARM7]),
+;; but on the ARM7TDMI (:wback-rt) its order: the write-back, then a load's data into Rt (the data wins); a
+;; store stores Rt as it was before the write-back (LOAD-OP, STORE-OP; [SCARLETNX-AGB] cpu.c's transfer
+;; quirk, *(unverified)*; [GBATESTS] arm/single_transfer.asm checks it on the console)
+(defmacro wback-rt (n tt) (if (a32-has :wback-rt) nil `(= ,n ,tt)))
+
 ;;; ---- A32: LDR, LDRB, STR, STRB (immediate, literal, register) --------------------------
 ;; P 0 with W 1 is the unprivileged form's (LDRT ...), taken first; Rn 1111
 ;; is the literal form's, taken first, where P 0 W 1 would be LDRT with Rn
 ;; 15: UNPREDICTABLE, as any write-back of a literal form
-(defa32 ldr-i-a1 (unpredictable-if (and (pw-wback) (= rn rt))
+(defa32 ldr-i-a1 (unpredictable-if (and (pw-wback) (wback-rt rn rt))
                    (load-op 4 nil rt rn imm12 (u-add) (p-index) (pw-wback))))
 (defa32 ldr-l-a1 (unpredictable-if (pw-wback) (load-literal-op 4 nil rt (u-add) imm12)))
-(defa32 ldr-r-a1 (unpredictable-if (or (= rm 15) (and (pw-wback) (or (= rn 15) (= rn rt))))
+(defa32 ldr-r-a1 (unpredictable-if (or (= rm 15) (and (pw-wback) (or (= rn 15) (wback-rt rn rt))))
                    (load-op 4 nil rt rn (offset-shifted) (u-add) (p-index) (pw-wback))))
-(defa32 ldrb-i-a1 (unpredictable-if (or (= rt 15) (and (pw-wback) (= rn rt)))
+(defa32 ldrb-i-a1 (unpredictable-if (or (= rt 15) (and (pw-wback) (wback-rt rn rt)))
                     (load-op 1 nil rt rn imm12 (u-add) (p-index) (pw-wback))))
 (defa32 ldrb-l-a1 (unpredictable-if (or (= rt 15) (pw-wback)) (load-literal-op 1 nil rt (u-add) imm12)))
-(defa32 ldrb-r-a1 (unpredictable-if (or (= rt 15) (= rm 15) (and (pw-wback) (or (= rn 15) (= rn rt))))
+(defa32 ldrb-r-a1 (unpredictable-if (or (= rt 15) (= rm 15) (and (pw-wback) (or (= rn 15) (wback-rt rn rt))))
                     (load-op 1 nil rt rn (offset-shifted) (u-add) (p-index) (pw-wback))))
-(defa32 str-i-a1 (unpredictable-if (and (pw-wback) (or (= rn 15) (= rn rt)))
+(defa32 str-i-a1 (unpredictable-if (and (pw-wback) (or (= rn 15) (wback-rt rn rt)))
                    (store-op 4 rt rn imm12 (u-add) (p-index) (pw-wback))))
-(defa32 str-r-a1 (unpredictable-if (or (= rm 15) (and (pw-wback) (or (= rn 15) (= rn rt))))
+(defa32 str-r-a1 (unpredictable-if (or (= rm 15) (and (pw-wback) (or (= rn 15) (wback-rt rn rt))))
                    (store-op 4 rt rn (offset-shifted) (u-add) (p-index) (pw-wback))))
-(defa32 strb-i-a1 (unpredictable-if (or (= rt 15) (and (pw-wback) (or (= rn 15) (= rn rt))))
+(defa32 strb-i-a1 (unpredictable-if (or (= rt 15) (and (pw-wback) (or (= rn 15) (wback-rt rn rt))))
                     (store-op 1 rt rn imm12 (u-add) (p-index) (pw-wback))))
-(defa32 strb-r-a1 (unpredictable-if (or (= rt 15) (= rm 15) (and (pw-wback) (or (= rn 15) (= rn rt))))
+(defa32 strb-r-a1 (unpredictable-if (or (= rt 15) (= rm 15) (and (pw-wback) (or (= rn 15) (wback-rt rn rt))))
                     (store-op 1 rt rn (offset-shifted) (u-add) (p-index) (pw-wback))))
 
 ;;; ---- A32: LDRH, LDRSB, LDRSH, STRH (immediate, literal, register) -----------------------
 ;; the register forms' offset is Rm, unshifted
-(defa32 ldrh-i-a1 (unpredictable-if (or (= rt 15) (and (pw-wback) (= rn rt)))
+(defa32 ldrh-i-a1 (unpredictable-if (or (= rt 15) (and (pw-wback) (wback-rt rn rt)))
                     (load-op 2 nil rt rn (imm8hl) (u-add) (p-index) (pw-wback))))
 (defa32 ldrh-l-a1 (unpredictable-if (or (= rt 15) (pw-wback)) (load-literal-op 2 nil rt (u-add) (imm8hl))))
-(defa32 ldrh-r-a1 (unpredictable-if (or (= rt 15) (= rm 15) (and (pw-wback) (or (= rn 15) (= rn rt))))
+(defa32 ldrh-r-a1 (unpredictable-if (or (= rt 15) (= rm 15) (and (pw-wback) (or (= rn 15) (wback-rt rn rt))))
                     (load-op 2 nil rt rn (r rm) (u-add) (p-index) (pw-wback))))
-(defa32 ldrsb-i-a1 (unpredictable-if (or (= rt 15) (and (pw-wback) (= rn rt)))
+(defa32 ldrsb-i-a1 (unpredictable-if (or (= rt 15) (and (pw-wback) (wback-rt rn rt)))
                      (load-op 1 t rt rn (imm8hl) (u-add) (p-index) (pw-wback))))
 (defa32 ldrsb-l-a1 (unpredictable-if (or (= rt 15) (pw-wback)) (load-literal-op 1 t rt (u-add) (imm8hl))))
-(defa32 ldrsb-r-a1 (unpredictable-if (or (= rt 15) (= rm 15) (and (pw-wback) (or (= rn 15) (= rn rt))))
+(defa32 ldrsb-r-a1 (unpredictable-if (or (= rt 15) (= rm 15) (and (pw-wback) (or (= rn 15) (wback-rt rn rt))))
                      (load-op 1 t rt rn (r rm) (u-add) (p-index) (pw-wback))))
-(defa32 ldrsh-i-a1 (unpredictable-if (or (= rt 15) (and (pw-wback) (= rn rt)))
+(defa32 ldrsh-i-a1 (unpredictable-if (or (= rt 15) (and (pw-wback) (wback-rt rn rt)))
                      (load-op 2 t rt rn (imm8hl) (u-add) (p-index) (pw-wback))))
 (defa32 ldrsh-l-a1 (unpredictable-if (or (= rt 15) (pw-wback)) (load-literal-op 2 t rt (u-add) (imm8hl))))
-(defa32 ldrsh-r-a1 (unpredictable-if (or (= rt 15) (= rm 15) (and (pw-wback) (or (= rn 15) (= rn rt))))
+(defa32 ldrsh-r-a1 (unpredictable-if (or (= rt 15) (= rm 15) (and (pw-wback) (or (= rn 15) (wback-rt rn rt))))
                      (load-op 2 t rt rn (r rm) (u-add) (p-index) (pw-wback))))
-(defa32 strh-i-a1 (unpredictable-if (or (= rt 15) (and (pw-wback) (or (= rn 15) (= rn rt))))
+(defa32 strh-i-a1 (unpredictable-if (or (= rt 15) (and (pw-wback) (or (= rn 15) (wback-rt rn rt))))
                     (store-op 2 rt rn (imm8hl) (u-add) (p-index) (pw-wback))))
-(defa32 strh-r-a1 (unpredictable-if (or (= rt 15) (= rm 15) (and (pw-wback) (or (= rn 15) (= rn rt))))
+(defa32 strh-r-a1 (unpredictable-if (or (= rt 15) (= rm 15) (and (pw-wback) (or (= rn 15) (wback-rt rn rt))))
                     (store-op 2 rt rn (r rm) (u-add) (p-index) (pw-wback))))
 
 ;;; ---- A32: LDRD, STRD (immediate, literal, register) -------------------------------------

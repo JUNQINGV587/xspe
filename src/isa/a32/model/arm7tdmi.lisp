@@ -16,17 +16,28 @@
 ;;;;   :swp         SWP, SWPB
 ;;;;   :bl-halves   Thumb's BL as two 16-bit instructions (thumb-branch.lisp);
 ;;;;                no Thumb instruction is 32 bits long
+;;;;   :psr-tests   TST, TEQ, CMP and CMN with Rd 15 restore the CPSR from the
+;;;;                SPSR (priv.lisp), the ARMv2 and ARMv3 P forms
+;;;;   :wback-rt    a single load or store whose write-back is to the register
+;;;;                it transfers runs in its order (ldst.lisp)
+;;;;   :half-rotate LDRH from an odd address rotates the aligned halfword,
+;;;;                LDRSH from one loads the byte (ldst.lisp)
+;;;;   :empty-list  an empty register list transfers the pc, Rn moving by 40h
+;;;;                (ldm.lisp)
 ;;;;
 ;;;; and ARMv4's behaviours (the models without :armv5t, :armv7): an
 ;;;; unaligned LDR rotates the aligned word, a load of the pc does not
 ;;;; interwork, LDM's write-back of a base it loads keeps the loaded value,
-;;;; and a store of R15 gives the instruction's address + 12
-;;;; (:pc-store-offset). The differences are tabled in
+;;;; a store of R15 gives the instruction's address + 12
+;;;; (:pc-store-offset), and a register-shifted register form reads R15 as
+;;;; Rn or Rm as that address + 12 (:pc-shift-offset, int.lisp), where later
+;;;; models are UNPREDICTABLE. The differences are tabled in
 ;;;; docs/a32-from-sail.md ("The models").
 
 (in-package :isa.a32)
 
 (defmodel arm7tdmi :family a32 :isa (a32 t32 t16)
   :doc "ARM7TDMI: ARMv4T, ARM and Thumb-1, every mode, no coprocessor"
-  :features (:privileged :swp :bl-halves)
-  :pc-store-offset 12)
+  :features (:privileged :swp :bl-halves :psr-tests :wback-rt :half-rotate :empty-list)
+  :pc-store-offset 12
+  :pc-shift-offset 12)

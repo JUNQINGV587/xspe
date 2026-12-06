@@ -40,17 +40,23 @@
 (deft16 strb-r-t1 (store-op 1 rt rn (r rm) t t nil))
 (deft16 strh-i-t1 (store-op 2 rt rn (ash imm5 1) t t nil))
 (deft16 strh-r-t1 (store-op 2 rt rn (r rm) t t nil))
-;; LDM writes back where Rn is not in the list; STM always; an empty list is UNPREDICTABLE
-(deft16 ldm-t1 (if (= register-list 0) (raise :unpredictable)
-                   (ldm-op rn register-list (= (bit-at register-list rn) 0) :ia)))
-(deft16 stm-t1 (if (= register-list 0) (raise :unpredictable) (stm-op rn register-list t :ia)))
-;; POP's P is the pc (bit 15), PUSH's M the LR (bit 14)
+;; LDM writes back where Rn is not in the list; STM always; an empty list is UNPREDICTABLE, but the
+;; ARM7TDMI's (ldm.lisp, IF-EMPTY-LIST), which stores the instruction's address + 6
+(deft16 ldm-t1 (if-empty-list ((empty-list-op rn t t :ia nil))
+                 (ldm-op rn register-list (= (bit-at register-list rn) 0) :ia)))
+(deft16 stm-t1 (if-empty-list ((empty-list-op rn nil t :ia (wrap 32 (+ (insn-pc) 6))))
+                 (stm-op rn register-list t :ia)))
+;; POP's P is the pc (bit 15), PUSH's M the LR (bit 14); P and M 0 with an empty list are the empty list's
 (deft16 pop-t1
   (let ((list (logior (ash p 15) register-list)))
-    (if (or (= list 0) (and (= p 1) (it-not-last))) (raise :unpredictable) (ldm-op 13 list t :ia))))
+    (cond ((and (= p 1) (it-not-last)) (raise :unpredictable))
+          ((= list 0) (on-empty-list (empty-list-op 13 t t :ia nil)))
+          (t (ldm-op 13 list t :ia)))))
 (deft16 push-t1
   (let ((list (logior (ash m 14) register-list)))
-    (if (= list 0) (raise :unpredictable) (stm-op 13 list t :db))))
+    (if (= list 0)
+        (on-empty-list (empty-list-op 13 nil t :db (wrap 32 (+ (insn-pc) 6))))
+        (stm-op 13 list t :db))))
 
 ;;; ---- T32: words ---------------------------------------------------------------------------
 (deft32 ldr-i-t3 (unpredictable-if (and (= rt 15) (it-not-last)) (load-op 4 nil rt rn imm12 t t nil)))

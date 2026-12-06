@@ -91,18 +91,39 @@
          (when (= (bit-at ,list 15) 1) (set-mem 32 ,addr (pc-store-value)))
          (when ,wback (set-r ,n (list-wback ,base ,count ,mode)))))))
 
+;; An empty list is UNPREDICTABLE ([ARMARM5] A4.1.20, A4.1.97), but the ARM7TDMI (:empty-list) runs it as a
+;; list of the pc alone whose addresses and write-back are sixteen registers': LDM loads the pc from the
+;; list's start, STM stores the pc there (A32 the instruction's address + 12, Thumb + 6), Rn moves by 40h
+;; ([SCARLETNX-AGB] cpu.c, as mGBA has it, *(unverified)*; [GBATESTS] arm/block_transfer.asm tests 513-515
+;; and thumb's check it on the console)
+(defmacro empty-list-op (n load wback mode store-value)
+  (let ((base (gensym "BASE")) (addr (gensym "ADDR")) (data (gensym "DATA")))
+    `(let* ((,base (r ,n)) (,addr (list-address (list-start ,base 16 ,mode))))
+       ,(if load
+            `(let ((,data (mem 32 ,addr)))
+               (when ,wback (set-r ,n (list-wback ,base 16 ,mode)))
+               (load-write-pc ,data))
+            `(progn (set-mem 32 ,addr ,store-value)
+                    (when ,wback (set-r ,n (list-wback ,base 16 ,mode))))))))
+;; (on-empty-list form): FORM on a model with :empty-list, else UNPREDICTABLE; (if-empty-list (form)
+;; body...): that for an empty list, BODY for a list of registers
+(defmacro on-empty-list (form) (if (a32-has :empty-list) form '(raise :unpredictable)))
+(defmacro if-empty-list ((form) &body body)
+  `(if (= register-list 0) (on-empty-list ,form) (progn ,@body)))
+
 ;;; ---- A32 ------------------------------------------------------------------------------
-;; Rn 15 and an empty list are UNPREDICTABLE, and so is a load with
-;; write-back to a register of the list (before ARMv7, LEGACY-LDM-WBACK-P)
+;; Rn 15 is UNPREDICTABLE, and so is a load with write-back to a register of the list (before ARMv7,
+;; LEGACY-LDM-WBACK-P); an empty list above
 (defmacro ldm-a32 (mode)
-  `(if (or (= rn 15) (= register-list 0)
-           ,@(when (a32-has :armv7) '((and (= w 1) (= (bit-at register-list rn) 1)))))
+  `(if (or (= rn 15) ,@(when (a32-has :armv7) '((and (= w 1) (= (bit-at register-list rn) 1)))))
        (raise :unpredictable)
-       (ldm-op rn register-list (= w 1) ,mode)))
+       (if-empty-list ((empty-list-op rn t (= w 1) ,mode nil))
+         (ldm-op rn register-list (= w 1) ,mode))))
 (defmacro stm-a32 (mode)
-  `(if (or (= rn 15) (= register-list 0))
+  `(if (= rn 15)
        (raise :unpredictable)
-       (stm-op rn register-list (= w 1) ,mode)))
+       (if-empty-list ((empty-list-op rn nil (= w 1) ,mode (pc-store-value)))
+         (stm-op rn register-list (= w 1) ,mode))))
 (defa32 ldm-a1 (ldm-a32 :ia))
 (defa32 ldmib-a1 (ldm-a32 :ib))
 (defa32 ldmda-a1 (ldm-a32 :da))

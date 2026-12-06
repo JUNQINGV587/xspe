@@ -87,7 +87,29 @@ svc #1 (Thumb): raised                       0000000000000003
   lr_svc                                     0000000000001002
   A32                                        0000000000000000
   SPSR_svc's T                               0000000000000001
-477 A32 encodings, 112 with semantics
+mov r0, pc, lsl r1: 0x1000 + 12              000000000000100C
+add r0, pc, r2, lsl r1: 0x100C + 4           0000000000001010
+mov r0, r2, lsl pc: unpredictable            0000000000000002
+cmp(p) pc, r0 in FIQ: System mode            000000000000001F
+  Z clear, from the SPSR                     0000000000000000
+  the next instruction                       0000000000001004
+teq(p) r1, #1 in System: Z                   0000000000000001
+  System mode kept                           000000000000001F
+  the next instruction                       0000000000001004
+str r0, [r0, #4]!: [0x2044] the old r0       0000000000002040
+  r0 written back                            0000000000002044
+ldr r0, [r0], #4: r0 the data                0000000012345678
+ldrh r0, [r1] (0x2061): rotated              0000000020000080
+ldrsh r0, [r1] (0x2061): the byte, signed    00000000FFFFFF80
+ldmia r0!, {}: the pc                        0000000000003000
+  r0 + 40h                                   0000000000002140
+stmia r0!, {}: [0x2200]                      000000000000100C
+  r0 + 40h                                   0000000000002240
+stmia r0!, {} (Thumb): [0x2300]              0000000000001006
+  r0 + 40h                                   0000000000002340
+push {} (Thumb): sp - 40h                    00000000000023C0
+  [sp]                                       0000000000001006
+477 A32 encodings, 115 with semantics
 462 T32 encodings, 0 with semantics
 81 T16 encodings, 66 with semantics
 PASS

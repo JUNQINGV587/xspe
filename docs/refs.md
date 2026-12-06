@@ -15,6 +15,7 @@
   * [Atari 2600 (src/sys/a2600)](#atari-2600-srcsysa2600)
   * [AArch32 (src/isa/a32: the Switch's Cortex-A57, the PS Vita's Cortex-A9, the DS's ARM7TDMI and ARM946E-S, the 3DS's ARM11 MPCore)](#aarch32-srcisaa32-the-switchs-cortex-a57-the-ps-vitas-cortex-a9-the-dss-arm7tdmi-and-arm946e-s-the-3dss-arm11-mpcore)
   * [Nintendo DS (src/sys/nds)](#nintendo-ds-srcsysnds)
+  * [Nintendo Game Boy Advance (src/sys/gba)](#nintendo-game-boy-advance-srcsysgba)
   * [PlayStation 5 (src/sys/ps5, src/isa/rdna)](#playstation-5-srcsysps5-srcisardna)
   * [GPU: the 3dfx Voodoo (src/isa/voodoo)](#gpu-the-3dfx-voodoo-srcisavoodoo)
   * [Nintendo 64 (src/sys/n64, src/isa/mips models vr4300 and rsp, src/isa/rdp)](#nintendo-64-srcsysn64-srcisamips-models-vr4300-and-rsp-srcisardp)
@@ -1057,6 +1058,38 @@ they belong to.
   register layouts, the timing, the BIOS calls) follow GBATEK
   (https://problemkaputt.de/gbatek.htm), which xspe has not read: each is
   marked *(unverified)* where it is used.
+
+### Nintendo Game Boy Advance (src/sys/gba)
+
+- **[SCARLETNX-AGB]** ScarletNX, https://github.com/scarletnx/ScarletNX, commit
+  `705f4ace1fa0397e080775b8e66c6284a1ef38ed` (2026-12-01): its GBA machine,
+  `src/agb`, and `docs/platforms/agb/README.md`. Its GPL-3.0-or-later files
+  (Copyright 2026 the ScarletNX contributors) are ported: the CPU's run loop
+  with the BIOS's interrupt entry and its waiting calls, the frames they keep
+  on the stacks and the BIOS's addresses (`cpu/cpu.c`). Its files that carry
+  the mGBA contributors' copyright are MPL-2.0 (`board/board.c`, `memory.c`,
+  `cartridge/cartridge.c`, `bios/bios.c`, `bios_time.c`, `ppu/ppu.c`,
+  `apu/apu.c`, `runtime/main.c`), a licence the kit does not take code
+  under: they are read for facts only (the boot's state and its place in the
+  frame, the cartridge's header checks and its mirror of a 1 MiB image, the
+  open bus, the registers that read back and those that read 0 or the open
+  bus, the BIOS's last fetched opcode), which come from mGBA's test suite run
+  on the console, as the files say.
+- **[NBA]** NanoBoyAdvance, https://codeberg.org/nba-emu/NanoBoyAdvance,
+  commit `2da64afb5863be0c4a6eabb170d0ffeb45792308` (2026-10-30),
+  BSD-2-Clause, Copyright 2026 Mireille Meyer, Gloria Goertz: a GBA emulator
+  whose bus, timing and PPU are measured against the console. Read for the
+  line's timing (`Sources/HW/PPU/PPU.cc`: a line of 1232 cycles, the
+  horizontal blank from cycle 1007, the vertical blank lines 160-226,
+  DISPSTAT's VCOUNT match at each write, `Registers.cc`) and the bus's wait
+  states (`Sources/Bus/Bus.cc`: each region's cycles, the cartridge's first
+  and sequential accesses, a sequence broken at a 128 KiB boundary).
+- **[GBATESTS]** J. Smolka, gba-tests, https://github.com/jsmolka/gba-tests,
+  commit `a7113b67e63f83a9b321696ddd7042ccfad6c881`, MIT: test programs of
+  the ARM and Thumb instruction sets, the memory map, the BIOS and the save
+  memory, which tests/sys/gba runs from a local checkout
+  (`XSPE_GBA_TESTS_DIR`); each keeps the number of its first failed test in
+  a register (R12, R7 for the Thumb one), 0 when every test passed.
 
 ### PlayStation 5 (src/sys/ps5, src/isa/rdna)
 

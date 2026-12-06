@@ -27,6 +27,10 @@
 (defa32enc setend-a1 "1111000100000001000000 e:1 000000000" :set a32 :sail nil)
 (defa32enc cps-t1 "10110110011 im:1 0 a:1 i:1 f:1" :set t16 :sail nil)
 (defa32enc setend-t1 "101101100101 e:1 000" :set t16 :sail nil)
+;; TST, TEQ, CMP, CMN with Rd 1111, their ARMv2 and ARMv3 P forms (op: 00 TST, 01 TEQ, 10 CMP, 11 CMN)
+(defa32enc testp-i-a1 "cond:4 00110 op:2 1 rn:4 1111 imm12:12" :set a32 :sail nil)
+(defa32enc testp-r-a1 "cond:4 00010 op:2 1 rn:4 1111 imm5:5 stype:2 0 rm:4" :set a32 :sail nil)
+(defa32enc testp-rr-a1 "cond:4 00010 op:2 1 rn:4 1111 rs:4 0 stype:2 1 rm:4" :set a32 :sail nil)
 
 ;; P:U, the addressing mode of a list: 00 DA, 01 IA, 10 DB, 11 IB
 (defmacro pu-mode-case (p u count base &rest forms)
@@ -149,3 +153,24 @@
 ;; SETEND: LE does nothing; BE refused (the header)
 (defa32 setend-a1 (:feature :privileged :armv6) (when (= e 1) (raise :unpredictable)))
 (deft16 setend-t1 (:feature :privileged :armv6) (when (= e 1) (raise :unpredictable)))
+
+;;; ---- TST, TEQ, CMP, CMN with Rd 15 (the ARM7TDMI, :psr-tests) --------------------------------
+;; The encodings whose Rd field the Arm ARM wants 0000 ([ARMARM5] A4.1.15, A4.1.16, A4.1.116, A4.1.117:
+;; SBZ) were the P forms of ARMv2 and ARMv3, which wrote the PSR. With Rd 1111 the ARM7TDMI sets the flags
+;; as the instruction does, then restores the CPSR from the mode's SPSR, as an exception return does; it
+;; writes neither a result nor the pc: the next instruction runs. In User and System modes, which have no
+;; SPSR, the flags stay set and the mode stays ([SCARLETNX-AGB] cpu.c, as mGBA has it; *(unverified)*
+;; from GBATEK's "ARM Opcodes: Data Processing"; [GBATESTS] arm/data_processing.asm tests 234 and 235
+;; check it on the console). The other models leave these words undefined.
+(defmacro testp-op (a b c)
+  `(progn
+     (case op
+       (0 (logic-op :tst 0 ,a ,b ,c nil))
+       (1 (logic-op :teq 0 ,a ,b ,c nil))
+       (2 (arith-op :cmp 0 ,a ,b nil))
+       (t (arith-op :cmn 0 ,a ,b nil)))
+     (unless (in-user-or-system) (arm-exception-return cpu))))
+(defa32 testp-i-a1 (:feature :privileged :psr-tests) (testp-op (r rn) (imm-a32) (imm-a32-c)))
+(defa32 testp-r-a1 (:feature :privileged :psr-tests) (testp-op (r rn) (shifted-imm rm) (shifted-imm-c rm)))
+(defa32 testp-rr-a1 (:feature :privileged :psr-tests)
+  (unless-pc (rs) (testp-op (r-rsr rn) (shifted-reg rm rs) (shifted-reg-c rm rs))))
