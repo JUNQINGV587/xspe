@@ -23,7 +23,7 @@
 (defpackage :rsxvk
   (:use :cl :core :isa.rsx :isa.vk :present)
   (:export
-    #:present-draw #:present-flip
+    #:present-draw #:present-flip #:present-sync
     ;; textures (rsxvktx.lisp): the shader translation's interface
     #:present-texture-kind #:present-texture-control #:present-prepare-textures #:present-bind-textures
     #:present-texture-view #:present-texture-sampler #:*texcache* #:tc-uploads #:tc-hits #:tc-rtt #:tc-full #:tc-no-format #:tc-decoded
@@ -118,11 +118,16 @@
     (unless (or (= topology #xFF) (= count 0))
       (when (= (present-programs p rsx) 0)
         (return-from present-draw (present-skip p 0)))
+      (setf (pr-want-read p) 0)
       (present-prepare-textures p rsx (present-program-texture-mask p)))
-    (when (or (= topology #xFF) (= count 0) (= (present-pass p g) 0)
-              (<= (gfx-ref g viewport 0 width) 0.0) (= (gfx-ref g viewport 0 height) 0.0)
-              (= (gfx-ref g scissor 0 width) 0) (= (gfx-ref g scissor 0 height) 0))
-      (return-from present-draw (present-skip p 1)))
+    (let ((pass-ok (if (or (= topology #xFF) (= count 0)
+                           (<= (gfx-ref g viewport 0 width) 0.0) (= (gfx-ref g viewport 0 height) 0.0)
+                           (= (gfx-ref g scissor 0 width) 0) (= (gfx-ref g scissor 0 height) 0))
+                       0
+                       (present-pass p g))))
+      (setf (pr-want-read p) 0)
+      (when (= pass-ok 0)
+        (return-from present-draw (present-skip p 1))))
     ;; indices: the guest's, converted, or the list a rewritten topology is drawn over
     (if (or indexed (= listed 1))
         (progn

@@ -26,7 +26,7 @@
     #:rsx-format-bytes #:rsx-derive-texture #:rsx-derive-vertex-texture #:rsx-format-block-side
     #:rsx-level-extent #:rsx-level-blocks #:rsx-texture-row-bytes #:rsx-texture-level-bytes
     #:rsx-texture-face-bytes #:rsx-texture-level-offset #:rsx-texel-offset
-    #:rsx-event #:+rsx-event-clear+ #:+rsx-event-draw+ #:+rsx-event-flip+
+    #:rsx-event #:+rsx-event-clear+ #:+rsx-event-draw+ #:+rsx-event-flip+ #:+rsx-event-sync+ #:rsx-sync-addr
     #:+rsx-running+ #:+rsx-idle+ #:+rsx-spin+ #:+rsx-blocked+ #:+rsx-limit+ #:+rsx-error+
     ;; the vertex program (vp.lisp): two ISAs over one word, the interpreter
     #:rsx-vpv #:rsx-vps #:vp-decode-vec #:vp-decode-sca #:vp-execute-vec #:vp-execute-sca #:vp-word

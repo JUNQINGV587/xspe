@@ -875,6 +875,8 @@
 
 (defmethod-rsx NV4097_BACK_END_WRITE_SEMAPHORE_RELEASE #x1D70 (value)
   "once everything before is written: the value, bytes 0 and 2 swapped, at the semaphore"
+  (setf (rsx-sync-addr rsx) 0)
+  (rsx-event rsx +rsx-event-sync+)
   (mem-write 32 (rsx-semaphore-4097 rsx)
              (logior (logand value #xFF00FF00) (ash (ldb (byte 8 0) value) 16) (ldb (byte 8 16) value))))
 

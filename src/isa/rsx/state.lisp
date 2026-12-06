@@ -127,7 +127,8 @@
    :type (simple-array (unsigned-byte 64) (8)))
   (display-written (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (8)))  ; RSX writes into buffer i since its last flip
-  (display-shown 0 :type u8))           ; bit i: buffer i was flipped, DISPLAY-HASH holds its bytes
+  (display-shown 0 :type u8)            ; bit i: buffer i was flipped, DISPLAY-HASH holds its bytes
+  (sync-addr 0 :type u32))              ; guest address +rsx-event-sync+ needs in memory (0 = active colour target 0)
 
 ;; a machine as MAKE-RSX makes it, in place (the HLE's RSX is a global)
 (defmacro rsx-fill (array n value)
@@ -176,6 +177,7 @@
 (defconstant +rsx-event-clear+ 1)    ; (gs clear ...) holds the clear
 (defconstant +rsx-event-draw+ 2)     ; (gs draw ...) holds the draw, the state is the draw's
 (defconstant +rsx-event-flip+ 3)     ; RSX-FLIP-BUFFER is shown
+(defconstant +rsx-event-sync+ 4)     ; BACK_END_WRITE_SEMAPHORE_RELEASE: active colour target visible to CPU/SPU
 
 ;; a machine defines it again (src/sys/ps3/present.lisp): no direct calls
 (declaim (notinline rsx-event))
