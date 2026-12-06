@@ -1,7 +1,8 @@
 /* unix.c - the unix resolute's out-of-line host functions and start-up.
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-#define _DEFAULT_SOURCE /* glibc: mmap flags and clock_gettime under -std=c99 */
+#define _XOPEN_SOURCE 700 /* glibc: nftw / FTW_DEPTH / FTW_PHYS under -std=c99 */
+#define _DEFAULT_SOURCE   /* glibc: mmap flags and clock_gettime under -std=c99 */
 #define _FILE_OFFSET_BITS 64
 #include <dirent.h>
 #include <errno.h>
