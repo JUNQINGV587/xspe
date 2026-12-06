@@ -26,6 +26,7 @@
   * [DEC Alpha AXP (src/isa/alpha: the 21064 to the 21264)](#dec-alpha-axp-srcisaalpha-the-21064-to-the-21264)
   * [DEC VAX (src/isa/vax: the VAX-11/780, MicroVAX II, VAX 8600, NVAX)](#dec-vax-srcisavax-the-vax-11780-microvax-ii-vax-8600-nvax)
   * [The Java Virtual Machine (src/isa/jvm, src/lib/jclass.lisp)](#the-java-virtual-machine-srcisajvm-srclibjclasslisp)
+  * [The R700 family's shader ISA (src/isa/r700)](#the-r700-familys-shader-isa-srcisar700)
   * [The GameCube DSP (src/isa/gcdsp)](#the-gamecube-dsp-srcisagcdsp)
   * [File formats and algorithms](#file-formats-and-algorithms)
 * [Papers (methods)](#papers-methods)
@@ -1597,6 +1598,19 @@ effects, rules) and short quotes, never their text as a whole.
   The numeric rules the instructions refer to: integer division and
   remainder (15.17.2, 15.17.3: % of floats is not IEEE's remainder), the
   shifts (15.19), the narrowing conversions (5.1.3).
+
+### The R700 family's shader ISA (src/isa/r700)
+
+- **[R700ISA]** AMD. *R700-Family Instruction Set Architecture*, Reference Guide, Revision 1.0a
+  (the PDF's dates: February 2011), 392 pages: `R700-Family_Instruction_Set_Architecture.pdf` (PDF
+  SHA-256 `692d505d01a833fc418139b434766d28e3bfc0b84f9b038337402b8c13922c8e`), as X.Org keeps it at
+  https://xorg.freedesktop.org/docs/AMD/old/ (AMD's own TechDocs link answers with no file), pinned in
+  `cpmfile.json` as `amd-r700-isa`. Chapter 10 ("Microcode Formats") is what `tools/r7gen` reads into
+  `src/isa/r700/gen/enc.lisp`; chapter 4's table of instructions (4.4) settles the erratum R-1.
+- **[MESAR600]** Mesa 26.3.1, `src/gallium/drivers/r600/r600_isa.c` (MIT; Vadim Girlin), pinned in
+  `cpmfile.json` as `mesa-r600-isa` (the file at the tag `mesa-26.3.1` on gitlab.freedesktop.org): the
+  r600 driver's ALU, CF and fetch opcode tables by GPU generation, which `tests/isa/r700/mesa.cmake`
+  compares with [R700ISA]'s values (src/isa/r700/README.md, "Checked against Mesa").
 
 ### The GameCube DSP (src/isa/gcdsp)
 

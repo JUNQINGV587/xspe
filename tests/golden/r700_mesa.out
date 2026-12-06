@@ -1,0 +1,16 @@
+Mesa operations with an R700 opcode: 222
+alu ALU_NOP (26): the guide's op2_inst_nop
+fetch VFETCH (0): the guide's vtx_inst_fetch
+fetch SEMFETCH (1): the guide's vtx_inst_semantic
+fetch READ_SCRATCH (0): the guide's mem_op_rd_scratch
+fetch READ_REDUCT (1): the guide's mem_op_rd_reduc
+fetch READ_MEM (2): the guide's mem_op_rd_scatter
+fetch DS_LOCAL_WRITE (4): the guide's mem_op_local_ds_write
+fetch DS_LOCAL_READ (5): the guide's mem_op_local_ds_read
+cf RET (20): the guide's cf_inst_return
+cf END_PROGRAM (25): not in the guide's cf_word1 cf_inst
+cf TEX_ACK (27): not in the guide's cf_word1 cf_inst
+cf VTX_ACK (28): not in the guide's cf_word1 cf_inst
+cf VTX_TC_ACK (29): not in the guide's cf_word1 cf_inst
+cf MEM_REDUCT (37): the guide's cf_inst_mem_reduction
+cf CF_NATIVE (0): the guide's cf_inst_nop

@@ -1,0 +1,11 @@
+cf_inst_tex
+cf_inst_alu
+cf_inst_alu_continue
+cf_inst_export_done
+cf_inst_return
+op2_inst_add
+op3_inst_muladd
+op2_inst_pred_setge_64
+tex_inst_sample
+mem_op_local_ds_read
+[exit 0]

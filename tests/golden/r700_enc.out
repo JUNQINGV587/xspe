@@ -1,0 +1,19 @@
+28 formats                                           ok
+no field past bit 31, none overlapping               ok
+cf_word1 cf_inst: 26 opcodes                         ok
+cf_alu_word1 cf_inst: 7 opcodes                      ok
+cf_alloc_export_word1 cf_inst: 10 opcodes            ok
+alu_word1_op2_v2 alu_inst: 115 opcodes               ok
+alu_word1_op3 alu_inst: 22 opcodes                   ok
+vtx_word0 vtx_inst: 3 opcodes                        ok
+tex_word0 tex_inst: 29 opcodes                       ok
+each CF opcode decodes to itself                     ok
+each OP2 opcode decodes to itself, not OP3           ok
+each OP3 opcode decodes to itself, as OP3            ok
+each TEX opcode decodes to itself in a texture clause ok
+VTX_INST_FETCH and _SEMANTIC in a vertex clause      ok
+VTX_INST_MEM: MEM_OP 0 a scratch read, 4 a data share write, 5 its read ok
+CF_INST 25 (reserved in CF_WORD1): -1                ok
+opcodes: 227; ALU OP2 0-4: op2_inst_add op2_inst_mul op2_inst_mul_ieee op2_inst_max op2_inst_min
+0 wrong
+[exit 0]

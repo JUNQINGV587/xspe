@@ -89,6 +89,12 @@
         "url": "https://xorg.freedesktop.org/docs/AMD/old/R700-Family_Instruction_Set_Architecture.pdf",
         "version": "1.0a"
     },
+    "mesa-r600-isa": {
+        "hash": "b714ac4c063e76b711ac9f9e7af98d83106a6006b31a96336b2c06ba0c9b84d543b053d58028fd081d1654bc47cd33a3b51443c5ebcf16ba89155310beed5b43",
+        "package": "MesaR600ISA",
+        "url": "https://gitlab.freedesktop.org/mesa/mesa/-/raw/mesa-26.3.1/src/gallium/drivers/r600/r600_isa.c",
+        "version": "26.3.1"
+    },
     "spirv-headers": {
         "hash": "97271ca47dd397af9a87ee050d88ab81566214e36a4c4f42f95aa61969bf6393dc9a94e5143a07b0b4c1414ccf61ec03884b5ce27ee80e216371733d70dc52bd",
         "package": "SPIRV-Headers",

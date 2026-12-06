@@ -108,6 +108,20 @@ if(XSPE_REGEN)
     set(XSPE_R700_SHA256 "${xspe_r700_sha256}" CACHE INTERNAL "its SHA-256")
     message(STATUS "AMD R700 ISA: ${XSPE_R700_PDF}")
 
+    # Mesa's r600 driver's opcode tables (r600_isa.c, MIT): the R700 table's independent check (r700_mesa)
+    string(JSON xspe_mesa_isa_url GET "${xspe_cpm_json}" mesa-r600-isa url)
+    string(JSON xspe_mesa_isa_version GET "${xspe_cpm_json}" mesa-r600-isa version)
+    string(JSON xspe_mesa_isa_hash GET "${xspe_cpm_json}" mesa-r600-isa hash)
+    set(xspe_mesa_isa "${xspe_sdm_cache}/mesar600isa/${xspe_mesa_isa_version}/r600_isa.c")
+    if(NOT EXISTS "${xspe_mesa_isa}")
+        cpm_download("${xspe_mesa_isa_url}" "${xspe_mesa_isa}" "${xspe_mesa_isa_hash}")
+    endif()
+    file(SHA512 "${xspe_mesa_isa}" xspe_mesa_isa_got)
+    if(NOT xspe_mesa_isa_got STREQUAL xspe_mesa_isa_hash)
+        message(FATAL_ERROR "${xspe_mesa_isa} is not Mesa ${xspe_mesa_isa_version}'s r600_isa.c cpmfile.json pins (SHA-512 ${xspe_mesa_isa_got})")
+    endif()
+    set(XSPE_MESA_R600_ISA "${xspe_mesa_isa}" CACHE INTERNAL "Mesa's r600_isa.c")
+
     # 3dfx's specifications of the Voodoo Graphics (SST-1) and the Voodoo2: PDFs, kept as the SDM is
     # (src/isa/voodoo/gen, tools/vdgen). XSPE_VD_<KEY>_PDF and _SHA256 for keys SST1 and V2.
     foreach(pair "sst1;3dfx-sst1-spec" "v2;3dfx-voodoo2-spec")
