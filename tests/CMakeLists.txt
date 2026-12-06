@@ -283,11 +283,16 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/sys/skeleton.cmake)
 add_test(NAME cmake_test_input
     COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_CURRENT_SOURCE_DIR}/input -DOUT=${CMAKE_CURRENT_BINARY_DIR}/input
         -P ${CMAKE_CURRENT_SOURCE_DIR}/input/check.cmake)
-# a file cpmfile.json pins for a build that can go without it (cmake/cpmfile.cmake, the PS1's font): fetched and
-# checked, or a warning naming why, and the configure goes on (file:// entries, no network)
+# a file cpmfile.json pins for a build that can go without it (cmake/cpmfile.cmake, the PS1's and the PS3's fonts):
+# fetched and checked, or a warning naming why, and the configure goes on (file:// entries, no network)
 add_test(NAME cmake_cpm_file
     COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR} -DBIN=${CMAKE_CURRENT_BINARY_DIR}/cpmfile
         -P ${CMAKE_CURRENT_SOURCE_DIR}/cpmfile.cmake)
+# the PS3's font stand-ins (cmake/ps3.cmake) with one of the four to be had: the configure goes on, a warning for
+# each other, and the kit's paths the one file and empty ones (file:// entries, no network)
+add_test(NAME cmake_ps3_font
+    COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR} -DBIN=${CMAKE_CURRENT_BINARY_DIR}/ps3font
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/ps3font.cmake)
 
 xspe_lower_test(basic ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/basic.lisp)
 # a large global that is mostly zeros: its values (lower_gzero), and in the C no initialiser for it,
