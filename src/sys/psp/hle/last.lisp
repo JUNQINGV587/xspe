@@ -39,8 +39,24 @@
                                                               collect `(wrap 32 (aref (mips-gpr c) ,(nth k regs)))))))
                         (t (hle-unknown index)))))
               (when (= *hle-switched* 0)
-                (setf (aref (mips-gpr *cpu*) 2) (wrap 32 r) (aref (mips-gpr *cpu*) 3) (wrap 32 *hle-hi*))))))
+                (setf (aref (mips-gpr *cpu*) 2) (wrap 32 r) (aref (mips-gpr *cpu*) 3) (wrap 32 *hle-hi*)))
+              (when (= *hle-resched* 1) (kcore-resched)))))
          nil))))
+
+;; a timed wait's end (cpu.lisp's hook): a delay or a vblank wait returns 0; an object's wait writes 0 to
+;; its timeout and returns SCE_KERNEL_ERROR_WAIT_TIMEOUT, and its object lets the waiters after it go
+;; when they may now (a FIFO semaphore's)
+(defun th-timeout (i)
+  (declare (type u32 i))
+  (let ((wt (aref *th-wait* i)) (id (aref *th-wait-id* i)) (tptr (aref *th-wait-tptr* i)))
+    (if (or (= wt +wt-delay+) (= wt +wt-vblank+))
+        (progn (setf (aref *th-wake* i) 0) (kcore-resume i 0))
+        (progn
+          (when (/= tptr 0) (mem-write 32 (logand tptr #x1FFFFFFF) 0 :le))
+          (setf (aref *th-wake* i) 0 (aref *th-wait-tptr* i) 0)
+          (kcore-resume i +sce-error-wait-timeout+)
+          (when (= wt +wt-sema+) (sema-serve id 1))))
+    nil))
 (define-psp-dispatch)
 
 (defun hle-tick () nil)

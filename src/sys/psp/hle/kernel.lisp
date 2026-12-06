@@ -97,9 +97,9 @@
 (defphle #x9C6EAAD7 "sceDisplayGetVcount" () (wrap 32 (floor (now-usec) +vblank-usec+)))
 ;; the wait ends at the next vblank
 (defphle #x984C27E7 "sceDisplayWaitVblankStart" ()
-  (hle-wait 2 0 (* (+ (floor (now-usec) +vblank-usec+) 1) +vblank-usec+)))
+  (progn (kcore-wait-until +wt-vblank+ 0 (* (+ (floor (now-usec) +vblank-usec+) 1) +vblank-usec+)) 0))
 (defphle #x46F186C3 "sceDisplayWaitVblankStartCB" ()
-  (hle-wait 2 0 (* (+ (floor (now-usec) +vblank-usec+) 1) +vblank-usec+)))
+  (progn (kcore-wait-until +wt-vblank+ 0 (* (+ (floor (now-usec) +vblank-usec+) 1) +vblank-usec+)) 0))
 (defphle #xE47E40E4 "sceGeEdramGetAddr" () +vram-base+)
 (defphle #x1F6752AD "sceGeEdramGetSize" () (- +vram-end+ +vram-base+))
 

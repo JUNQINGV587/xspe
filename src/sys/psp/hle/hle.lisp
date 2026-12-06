@@ -30,15 +30,3 @@
 
 ;; a 64-bit result: its high word to v1
 (defmacro phle-result64 (v) `(let ((x ,v)) (setq *hle-hi* (ash x -32)) (wrap 32 x)))
-
-;; the current thread waits: v0 (its result when it wakes) written now, its context kept, another
-;; scheduled (cpu.lisp)
-(defun hle-wait (kind id wake)
-  (declare (type u8 kind) (type u32 id) (type u64 wake))
-  (setf (aref (mips-gpr *cpu*) 2) 0)
-  (th-save-current)
-  (setf (aref *th-state* *th-cur*) +th-waiting+ (aref *th-wait* *th-cur*) kind (aref *th-wait-id* *th-cur*) id
-        (aref *th-wake* *th-cur*) wake)
-  (setq *hle-switched* 1)
-  (th-schedule)
-  0)

@@ -12,11 +12,14 @@ imports by NID) is high-level emulated in `hle/`. Work in progress: see "Status"
 | `machine.cmake`, `files.cmake`, `package.lisp` | the machine: its guest, its mode (hle), its areas |
 | `params.lisp` | the memory map (scratchpad, VRAM, RAM, the user partition, where a PRX is placed) and the clock |
 | `bus.lisp` | the Allegrex's bus: the kernel and uncached address bits dropped, VRAM's mirrors, anything else a bus error |
-| `cpu.lisp` | the run loop: the CPU until an exception, a SYSCALL of an import to the HLE, a fault said; the vblank interrupt; the threads' contexts and their deterministic scheduler, time from the instructions run |
+| `cpu.lisp` | the run loop: the CPU until an exception, a SYSCALL of an import to the HLE, a fault said; the vblank interrupt; the threads' contexts and the kernel's scheduler (each priority's ready queue), time from the instructions run |
 | `loader.lisp` | an EBOOT.PBP's DATA.PSP, an ELF or a PRX placed and relocated, its module info, its imports bound to "jr ra; syscall N" stubs; an encrypted program (~PSP) refused |
 | `main.lisp` | the binary: IMAGE a program, the run interface's hooks |
 | `hle/hle.lisp` | `defphle`: a function by NID, its arguments in a0-a3 and t0-t3, its result in v0 (v1); `hle-wait` |
-| `hle/thread.lisp` | the threads (create, start, exit, delay, sleep, wait for one's end, status), semaphores, the lightweight mutexes, the user partition's memory |
+| `hle/kcore.lisp` | the kernel's waits (an object's FIFO or priority queue, timeouts and the time they leave, let go, rescheduled) and its objects' table (UIDs never taken twice, names, attributes) |
+| `hle/sysmem.lisp` | the user partition's memory |
+| `hle/thread.lisp` | the threads: create, start, exit, terminate, delete, delay, sleep and wakeups, waiting for one's end, suspend and resume, priorities and the ready queue, status |
+| `hle/sema.lisp` | semaphores |
 | `hle/kernel.lisp` | the standard streams (stdout and stderr as the run's `tty:` lines), the exit, the caches, the interrupt enable, libc's time, the display's mode and frame buffer, the GE's eDRAM, system parameters, the test suites' emulator device |
 | `hle/last.lisp` | the dispatch by NID; an import with no HLE said at its first call and counted |
 

@@ -69,12 +69,11 @@ list(APPEND psp_auto_xfail
     threads/alarm/alarm threads/alarm/cancel/cancel threads/alarm/pending/pending threads/alarm/refer/refer
     threads/alarm/set/set
     # callbacks not described yet
-    threads/callbacks/afterwait threads/callbacks/callbacks threads/callbacks/cancel
-    threads/callbacks/cbtimeout threads/callbacks/check threads/callbacks/combos threads/callbacks/count
-    threads/callbacks/create threads/callbacks/delete threads/callbacks/delivery threads/callbacks/exit
-    threads/callbacks/intrnotify threads/callbacks/nested threads/callbacks/notify
-    threads/callbacks/otherthread threads/callbacks/recursion threads/callbacks/refer
-    threads/callbacks/releasewait threads/callbacks/waittypes
+    threads/callbacks/afterwait threads/callbacks/callbacks threads/callbacks/cancel threads/callbacks/cbtimeout
+    threads/callbacks/check threads/callbacks/combos threads/callbacks/count threads/callbacks/create
+    threads/callbacks/delete threads/callbacks/delivery threads/callbacks/exit threads/callbacks/intrnotify
+    threads/callbacks/nested threads/callbacks/notify threads/callbacks/otherthread threads/callbacks/recursion
+    threads/callbacks/refer threads/callbacks/releasewait threads/callbacks/waittypes
     # event flags not described yet
     threads/events/cancel/cancel threads/events/clear/clear threads/events/create/create
     threads/events/delete/delete threads/events/events threads/events/poll/poll threads/events/refer/refer
@@ -82,8 +81,6 @@ list(APPEND psp_auto_xfail
     # fixed pools not described yet
     threads/fpl/allocate threads/fpl/cancel threads/fpl/create threads/fpl/delete threads/fpl/fpl
     threads/fpl/free threads/fpl/priority threads/fpl/refer threads/fpl/tryallocate
-    # the kernel thread's state not described yet
-    threads/k0/k0
     # lightweight mutexes not described yet
     threads/lwmutex/callbacks threads/lwmutex/create threads/lwmutex/delete threads/lwmutex/lock
     threads/lwmutex/priority threads/lwmutex/refer threads/lwmutex/try threads/lwmutex/try600
@@ -99,8 +96,6 @@ list(APPEND psp_auto_xfail
     # mutexes not described yet
     threads/mutex/cancel threads/mutex/create threads/mutex/delete threads/mutex/lock threads/mutex/mutex
     threads/mutex/priority threads/mutex/refer threads/mutex/try threads/mutex/unlock threads/mutex/unlock2
-    # a thread's return status
-    threads/returnstatus/returnstatus
     # the scheduler's costs and orders not described yet
     threads/scheduling/alarmcosts threads/scheduling/callcosts threads/scheduling/costs
     threads/scheduling/delaylen threads/scheduling/delayzero threads/scheduling/dispatch
@@ -108,31 +103,26 @@ list(APPEND psp_auto_xfail
     threads/scheduling/preemptsyscall threads/scheduling/preemptuser threads/scheduling/readyqueue
     threads/scheduling/scheduling threads/scheduling/syscallkinds threads/scheduling/vblankwake
     threads/scheduling/waittimeouts
-    # semaphores in part
-    threads/semaphores/cancel threads/semaphores/create threads/semaphores/delete threads/semaphores/fifo
-    threads/semaphores/poll threads/semaphores/priority threads/semaphores/refer threads/semaphores/semaphores
-    threads/semaphores/signal threads/semaphores/wait
+    # semaphores: a creation the scheduler runs in another order, more than 256 objects
+    threads/semaphores/create
     # the thread functions in part
-    threads/threads/change threads/threads/create threads/threads/exitstatus threads/threads/extend
-    threads/threads/kernel/priority threads/threads/profiler threads/threads/refer threads/threads/release
-    threads/threads/rotate threads/threads/stackfree threads/threads/start threads/threads/suspend
+    threads/threads/change threads/threads/create threads/threads/extend threads/threads/kernel/priority
+    threads/threads/profiler threads/threads/refer threads/threads/stackfree threads/threads/start
     threads/threads/terminate threads/threads/termsuspended threads/threads/threadend
     threads/threads/threadmanidlist threads/threads/threadmanidtype
     # thread-local storage not described yet
     threads/tls/allocate threads/tls/create threads/tls/delete threads/tls/free threads/tls/get
-    threads/tls/kernel/partition threads/tls/memory threads/tls/partition threads/tls/priority
-    threads/tls/refer threads/tls/timeout
+    threads/tls/kernel/partition threads/tls/memory threads/tls/partition threads/tls/priority threads/tls/refer
+    threads/tls/timeout
     # variable pools not described yet
     threads/vpl/allocate threads/vpl/cancel threads/vpl/create threads/vpl/delete threads/vpl/fifo
-    threads/vpl/free threads/vpl/memory threads/vpl/order threads/vpl/priority threads/vpl/refer
-    threads/vpl/try threads/vpl/vpl
+    threads/vpl/free threads/vpl/memory threads/vpl/order threads/vpl/priority threads/vpl/refer threads/vpl/try
+    threads/vpl/vpl
     # virtual timers not described yet
     threads/vtimers/cancelhandler threads/vtimers/create threads/vtimers/delete threads/vtimers/getbase
     threads/vtimers/gettime threads/vtimers/interrupt threads/vtimers/pending/cancelpending
     threads/vtimers/pending/pending threads/vtimers/refer threads/vtimers/sethandler threads/vtimers/settime
     threads/vtimers/start threads/vtimers/stop threads/vtimers/vtimer
-    # wakeup counts not described yet
-    threads/wakeup/wakeup
 )
 if(TARGET ${XSPE_PREFIX} AND XSPE_MACHINE STREQUAL "psp" AND XSPE_TEST_PSPAUTOTESTS_GIVEN)
     foreach(family cpu threads)

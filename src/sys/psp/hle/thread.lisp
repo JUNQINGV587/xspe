@@ -1,69 +1,98 @@
-;;;; thread.lisp - the kernel's threads and the user memory partition, high-level.
+;;;; thread.lisp - the kernel's threads, high-level: ThreadManForUser's thread functions.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; ThreadManForUser's threads on cpu.lisp's scheduler: a thread is created
-;;;; dormant with its stack (taken from the top of the user partition), started
-;;;; with its argument block copied to its stack's top (a0 its size, a1 its
-;;;; address, as the console does [PPSSPP] __KernelStartThread), and ends when
-;;;; it returns (ra the thread-return stub, v0 its exit status) or exits. A
-;;;; thread's UID is #x100 plus its slot. SysMemUserForUser's blocks come from
-;;;; the same partition, the low ones upward from the program's end, the high
-;;;; ones (and stacks) downward from its top. The program's first thread runs
-;;;; its entry (module_start of a PRX, _start of an ELF) at priority 32 with a
-;;;; 256 KiB stack.
+;;;; ThreadManForUser's threads on cpu.lisp's scheduler and kcore.lisp's
+;;;; waits, with the console's checks and errors ([PPSSPP] sceKernelThread.cpp,
+;;;; read for facts; [PSPAUTOTESTS] threads/threads): a thread is created
+;;;; dormant with its stack (from the top of the user partition, filled with
+;;;; FFh unless its attributes say not to), its name kept (31 bytes), and
+;;;; started with its argument block copied to its stack's top (a0 its size, a1
+;;;; its address) and 64 bytes below it; it ends when it returns (ra the
+;;;; thread-return stub, v0 its exit status), exits or is terminated, dormant
+;;;; again, its exit status what waits for its end returns (DORMANT's until it
+;;;; first starts, NOT_DORMANT's while it runs). The top 256 bytes of its stack
+;;;; are the kernel's (k0 points there: its UID at C0h, the stack's bottom at
+;;;; C8h, FFFFFFFFh at F8h and FCh), its argument block below them; its UID is
+;;;; also at its stack's bottom [PPSSPP] PSPThread::FillStack. UIDs are never
+;;;; taken twice (cpu.lisp UID-NEW). The program's first thread runs its entry
+;;;; (module_start of a PRX, _start of an ELF) at priority 32 with a 256 KiB
+;;;; stack.
 
 (in-package :sys.psp)
 
-(defconstant +uid-base+ #x100)
-(declaim (type u32 *mem-low* *mem-high*))
-(defparameter *mem-low* 0)
-(defparameter *mem-high* 0)
-
-;; SIZE bytes of the user partition, from below (LOW 1) or from the top -> the address, 0 when none is left
-(defun user-alloc (size low)
-  (declare (type u32 size low))
-  (let ((n (logand (+ size 255) #xFFFFFF00)))
-    (if (> (+ *mem-low* n) *mem-high*)
-        0
-        (if (= low 1)
-            (let ((a *mem-low*)) (setq *mem-low* (+ *mem-low* n)) a)
-            (progn (setq *mem-high* (- *mem-high* n)) *mem-high*)))))
+;; SceKernelThreadInfo's size [PSPSDK] pspthreadman.h, and from SDK 2.60 on [PPSSPP]
+(defconstant +thread-info-size+ 104)
+(defconstant +thread-info-size-260+ 108)
+;; the attributes a user thread may give, those removed, the user one [PPSSPP] sceKernelThread.h
+(defconstant +th-attr-user-mask+ #xF8F060FF)
+(defconstant +th-attr-user-erase+ #x78800000)
+(defconstant +th-attr-kernel+ #x1000)
+(defconstant +th-attr-user+ #x80000000)
+(defconstant +th-attr-no-fillstack+ #x100000)
 
 (defun th-slot (uid)
   "the slot of thread UID, or -1"
   (declare (type u32 uid))
-  (let ((i (- uid +uid-base+)))
-    (if (and (>= i 0) (< i +max-threads+) (/= (aref *th-state* i) +th-free+)) i -1)))
+  (let ((n -1))
+    (declare (type (signed-byte 32) n))
+    (dotimes (i +max-threads+)
+      (when (and (/= (aref *th-state* i) +th-free+) (= (aref *th-uid* i) uid)) (setq n i)))
+    n))
 
 (defun th-free-slot ()
   (let ((n -1))
     (dotimes (i +max-threads+) (when (and (< n 0) (= (aref *th-state* i) +th-free+)) (setq n i)))
     n))
 
-;; a new dormant thread: its name, entry, priority and stack -> its UID, or an error
-(defun th-create (name entry prio stack-size)
-  (declare (type u32 name entry prio stack-size))
-  (let ((i (th-free-slot)))
-    (if (< i 0)
-        #x800201A4                    ; SCE_KERNEL_ERROR_NO_MEMORY
-        (let* ((size (max stack-size #x200)) (base (user-alloc size 0)))
-          (if (= base 0)
-              +sce-error-memblock-alloc-failed+
-              (progn
-                (setf (aref *th-state* i) +th-dormant+ (aref *th-prio* i) prio (aref *th-entry* i) entry
-                      (aref *th-stack* i) (+ base size) (aref *th-stack-size* i) size (aref *th-name* i) name
-                      (aref *th-gp* i) *mod-gp* (aref *th-wake* i) 0 (aref *th-wait* i) 0 (aref *th-exit* i) 0)
-                ;; the console fills a new stack with FFh [PPSSPP]
-                (dotimes (k (floor size 4)) (mem-write 32 (+ base (* 4 k)) #xFFFFFFFF :le))
-                (+ +uid-base+ i)))))))
+;; the status SceKernelThreadInfo gives thread I: running 1, ready 2, waiting 4, suspended 8 (12 with a
+;; wait), dormant 16
+(defun th-status (i)
+  (declare (type u32 i))
+  (let ((st (aref *th-state* i)) (susp (aref *th-susp* i)))
+    (cond ((= st +th-dormant+) 16)
+          ((= susp 1) (if (= st +th-waiting+) 12 8))
+          ((= st +th-waiting+) 4)
+          ((= i *th-cur*) 1)
+          (t 2))))
 
-;; start slot I: its argument block (LEN bytes at P) on its stack, ready; RA its return
+;; a new dormant thread: NAME (a guest string, 31 bytes kept), entry, priority, stack size and
+;; attributes -> its UID, or an error
+(defun th-create (name entry prio stack-size attr)
+  (declare (type u32 name entry prio stack-size attr))
+  (let ((i (th-free-slot)) (a (logand name #x1FFFFFFF)))
+    (if (< i 0)
+        +sce-error-no-memory+
+        (let* ((size (logand (+ stack-size 255) #xFFFFFF00)) (base (user-alloc size 0)))
+          (if (= base 0)
+              +sce-error-no-memory+
+              (let ((n (cstr-len a 31)))
+                (dotimes (k 32) (setf (aref *th-namebuf* (+ (* i 32) k)) (if (< k n) (mem-read 8 (+ a k)) 0)))
+                (setf (aref *th-state* i) +th-dormant+ (aref *th-prio* i) prio (aref *th-iprio* i) prio
+                      (aref *th-entry* i) entry (aref *th-attr* i) attr (aref *th-susp* i) 0
+                      (aref *th-stack* i) (+ base size) (aref *th-stack-size* i) size (aref *th-name* i) name
+                      (aref *th-gp* i) *mod-gp* (aref *th-wake* i) 0 (aref *th-wait* i) +wt-none+
+                      (aref *th-wait-id* i) 0 (aref *th-wakeups* i) 0 (aref *th-uid* i) (uid-new)
+                      (aref *th-exit* i) +sce-error-dormant+)
+                (when (= (logand attr +th-attr-no-fillstack+) 0)
+                  (dotimes (k (floor size 4)) (mem-write 32 (+ base (* 4 k)) #xFFFFFFFF :le)))
+                (aref *th-uid* i)))))))
+
+;; start slot I: the kernel's 256 bytes at its stack's top, its argument block (LEN bytes at P) below
+;; them, ready; RA its return. A priority better than the starting thread's goes back to its first
+;; [PPSSPP] __KernelResetThread.
 (defun th-start (i len p ra)
   (declare (type u32 i len p ra))
-  (let* ((top (aref *th-stack* i)) (n (logand (+ len 15) #xFFFFFFF0)) (args (- top n)))
-    (when (and (> len 0) (/= p 0)) (guest-move args (logand p #x1FFFFFFF) len))
-    (ctx-new i (aref *th-entry* i) (- args 64) (aref *th-gp* i) ra len (if (> len 0) args 0))
-    (setf (aref *th-state* i) +th-ready+)
+  (let* ((k0 (- (aref *th-stack* i) 256)) (bottom (- (aref *th-stack* i) (aref *th-stack-size* i)))
+         (n (if (and (> len 0) (/= p 0)) (logand (+ len 15) #xFFFFFFF0) 0)) (args (- k0 n)))
+    (guest-zero k0 256)
+    (put32 (+ k0 #xC0) (aref *th-uid* i)) (put32 (+ k0 #xC8) bottom)
+    (put32 (+ k0 #xF8) #xFFFFFFFF) (put32 (+ k0 #xFC) #xFFFFFFFF) (put32 bottom (aref *th-uid* i))
+    (when (> n 0) (guest-move args (logand p #x1FFFFFFF) len))
+    (ctx-new i (aref *th-entry* i) (- args 64) (aref *th-gp* i) ra (if (> n 0) len 0) (if (> n 0) args 0))
+    (setf (aref *ctx-gpr* (+ (* i 32) 26)) k0)
+    (when (< (aref *th-prio* i) (aref *th-prio* *th-cur*)) (setf (aref *th-prio* i) (aref *th-iprio* i)))
+    (setf (aref *th-wakeups* i) 0 (aref *th-susp* i) 0 (aref *th-exit* i) +sce-error-not-dormant+)
+    (th-ready i 0)
     nil))
 
 ;; the program's first thread: its entry with ARGV (the program's path, LEN bytes at PATH) as its
@@ -71,10 +100,10 @@
 (defun hle-start (path len)
   (declare (type u32 path len))
   (setq *mem-low* (logand (+ *mod-end* 255) #xFFFFFF00) *mem-high* +ram-end+)
-  (let ((uid (th-create 0 *mod-entry* 32 #x40000)))
+  (let ((uid (th-create (stage-string "user_main") *mod-entry* 32 #x40000 (logior +th-attr-user+ #x4000))))
     (if (>= uid #x80000000)
         (progn (say 0 "psp: no memory for the first thread") (setq *cpu-stopped* 1))
-        (let ((i (- uid +uid-base+)))
+        (let ((i (th-slot uid)))
           (th-start i (+ len 1) path (+ +stub-base+ 8))
           (setq *th-cur* i)
           (ctx-load i)
@@ -82,67 +111,215 @@
           (setf (mips-ic *cpu*) 1))))
   nil)
 
-;; the current thread ends with STATUS: dormant, its waiters woken, another scheduled
-(defun th-end (status)
-  (declare (type u32 status))
+;; slot I stops with STATUS: dormant, its waiters let go with STATUS, its priority its first
+(defun th-stop (i status)
+  (declare (type u32 i status))
+  (setf (aref *th-state* i) +th-dormant+ (aref *th-exit* i) status (aref *th-wait* i) +wt-none+
+        (aref *th-wake* i) 0 (aref *th-susp* i) 0 (aref *th-prio* i) (aref *th-iprio* i))
+  (kcore-release-all +wt-threadend+ (aref *th-uid* i) status)
+  nil)
+
+;; the current thread ends with STATUS (FREE 1: deleted too), another scheduled
+(defun th-end (status free)
+  (declare (type u32 status free))
   (let ((me *th-cur*))
-    (setf (aref *th-state* me) +th-dormant+ (aref *th-exit* me) status)
-    (dotimes (i +max-threads+)
-      (when (and (= (aref *th-state* i) +th-waiting+) (= (aref *th-wait* i) 1) (= (aref *th-wait-id* i) (+ +uid-base+ me)))
-        (setf (aref *th-state* i) +th-ready+ (aref *th-wait* i) 0 (aref *th-wake* i) 0
-              (aref *ctx-gpr* (+ (* i 32) 2)) status)))
-    (setq *hle-switched* 1)
+    (th-stop me status)
+    (when (= free 1) (setf (aref *th-state* me) +th-free+))
+    (setq *hle-switched* 1 *hle-resched* 0)
     (th-schedule)
     nil))
 
+;; a negative exit status is kept as SCE_KERNEL_ERROR_ILLEGAL_ARGUMENT [PPSSPP] ([PSPAUTOTESTS]
+;; threads/returnstatus)
+(defun th-exit-status (s) (declare (type u32 s)) (if (>= s #x80000000) +sce-error-illegal-argument+ s))
 ;; the special stubs (cpu.lisp): a thread returned (v0 its status); module_start returned
-(defun thread-return () (th-end (wrap 32 (aref (mips-gpr *cpu*) 2))))
-(defun start-return () (th-end (wrap 32 (aref (mips-gpr *cpu*) 2))))
+(defun thread-return () (th-end (th-exit-status (wrap 32 (aref (mips-gpr *cpu*) 2))) 0))
+(defun start-return () (th-end (th-exit-status (wrap 32 (aref (mips-gpr *cpu*) 2))) 0))
 
-;;; ---- ThreadManForUser ------------------------------------------------------------------
+;; a user thread's priority: 8 to 119
+(defmacro th-prio-ok (p) `(and (>= ,p 8) (<= ,p #x77)))
 
-(defphle #x446D8DE6 "sceKernelCreateThread" (name entry prio stack attr opt) (th-create name entry prio stack))
+;;; ---- ThreadManForUser: creating, starting, ending ---------------------------------------
+
+(defphle #x446D8DE6 "sceKernelCreateThread" (name entry prio stack attr opt)
+  (cond ((= name 0) +sce-error-error+)
+        ((< stack #x200) +sce-error-illegal-stack-size+)
+        ((not (th-prio-ok prio)) +sce-error-illegal-priority+)
+        ((/= (logand attr (wrap 32 (lognot +th-attr-user-mask+))) 0) +sce-error-illegal-attr+)
+        (t (let ((a (logand attr (wrap 32 (lognot +th-attr-user-erase+)))))
+             (th-create name entry prio stack
+                        (if (= (logand a +th-attr-kernel+) 0) (logior a +th-attr-user+) a))))))
 (defphle #xF475845D "sceKernelStartThread" (uid len p)
   (let ((i (th-slot uid)))
-    (cond ((< i 0) +sce-error-unknown-thid+)
-          ((/= (aref *th-state* i) +th-dormant+) #x800201A2) ; SCE_KERNEL_ERROR_NOT_DORMANT
-          (t (th-start i len p +stub-base+)
-             ;; a thread of a higher priority runs at once
-             (when (< (aref *th-prio* i) (aref *th-prio* *th-cur*))
-               (setf (aref (mips-gpr *cpu*) 2) 0)
-               (th-save-current)
-               (setq *hle-switched* 1)
-               (th-schedule))
-             0))))
-(defphle #xAA73C935 "sceKernelExitThread" (status) (th-end status) 0)
-(defphle #x809CE29B "sceKernelExitDeleteThread" (status)
-  (let ((me *th-cur*)) (th-end status) (setf (aref *th-state* me) +th-free+)) 0)
+    (cond ((= uid 0) +sce-error-illegal-thid+)
+          ((or (>= len #x80000000) (/= (logand p #x80000000) 0)) +sce-error-illegal-addr+)
+          ((< i 0) +sce-error-unknown-thid+)
+          ((/= (aref *th-state* i) +th-dormant+) +sce-error-not-dormant+)
+          (t (th-start i len p +stub-base+) (setq *hle-resched* 1) 0))))
+(defphle #xAA73C935 "sceKernelExitThread" (status) (th-end (th-exit-status status) 0) 0)
+(defphle #x809CE29B "sceKernelExitDeleteThread" (status) (th-end status 1) 0)
 (defphle #x9FA03CD3 "sceKernelDeleteThread" (uid)
   (let ((i (th-slot uid)))
-    (cond ((< i 0) +sce-error-unknown-thid+)
-          ((/= (aref *th-state* i) +th-dormant+) #x800201A2)
+    (cond ((or (= uid 0) (= i *th-cur*)) +sce-error-not-dormant+)
+          ((< i 0) +sce-error-unknown-thid+)
+          ((/= (aref *th-state* i) +th-dormant+) +sce-error-not-dormant+)
           (t (setf (aref *th-state* i) +th-free+) 0))))
 (defphle #x616403BA "sceKernelTerminateThread" (uid)
   (let ((i (th-slot uid)))
-    (if (< i 0) +sce-error-unknown-thid+ (progn (setf (aref *th-state* i) +th-dormant+) 0))))
-(defphle #x293B45B8 "sceKernelGetThreadId" () (+ +uid-base+ *th-cur*))
-(defphle #x94AA61EE "sceKernelGetThreadCurrentPriority" () (aref *th-prio* *th-cur*))
-(defphle #xCEADEB47 "sceKernelDelayThread" (usec) (hle-wait 2 0 (+ (now-usec) (max usec 1))))
-(defphle #x68DA9E36 "sceKernelDelayThreadCB" (usec) (hle-wait 2 0 (+ (now-usec) (max usec 1))))
-;; sleeping waits for a wakeup no thread of these programs sends: for ever
-(defphle #x9ACE131E "sceKernelSleepThread" () (hle-wait 3 0 0))
-(defphle #x82826F70 "sceKernelSleepThreadCB" () (hle-wait 3 0 0))
-(defphle #x278C0DF5 "sceKernelWaitThreadEnd" (uid timeout)
+    (cond ((or (= uid 0) (= i *th-cur*)) +sce-error-illegal-thid+)
+          ((< i 0) +sce-error-unknown-thid+)
+          ((= (aref *th-state* i) +th-dormant+) +sce-error-dormant+)
+          (t (th-stop i +sce-error-thread-terminated+) 0))))
+(defphle #x383F7BCC "sceKernelTerminateDeleteThread" (uid)
+  (let ((i (th-slot uid)))
+    (cond ((or (= uid 0) (= i *th-cur*)) +sce-error-illegal-thid+)
+          ((< i 0) +sce-error-unknown-thid+)
+          (t (unless (= (aref *th-state* i) +th-dormant+) (th-stop i +sce-error-thread-terminated+))
+             (setf (aref *th-state* i) +th-free+)
+             0))))
+
+;;; ---- waiting: delays, sleep and wakeups, a thread's end ------------------------------------
+
+;; a delay of USEC: 210 us below 200, else USEC plus 10 [PPSSPP] __KernelDelayThreadUs
+(defun th-delay (usec)
+  (declare (type u32 usec))
+  (kcore-wait-until +wt-delay+ (aref *th-uid* *th-cur*) (+ (now-usec) (if (< usec 200) 210 (+ usec 10))))
+  0)
+(defphle #xCEADEB47 "sceKernelDelayThread" (usec) (th-delay usec))
+(defphle #x68DA9E36 "sceKernelDelayThreadCB" (usec) (th-delay usec))
+;; a sleep takes a wakeup sent before it, else waits for one
+(defun th-sleep ()
+  (if (> (aref *th-wakeups* *th-cur*) 0)
+      (progn (setf (aref *th-wakeups* *th-cur*) (- (aref *th-wakeups* *th-cur*) 1)) 0)
+      (progn (kcore-wait-until +wt-sleep+ 0 0) 0)))
+(defphle #x9ACE131E "sceKernelSleepThread" () (th-sleep))
+(defphle #x82826F70 "sceKernelSleepThreadCB" () (th-sleep))
+(defphle #xD59EAD2F "sceKernelWakeupThread" (uid)
+  (let ((i (th-slot uid)))
+    (cond ((= i *th-cur*) +sce-error-illegal-thid+)
+          ((< i 0) (if (= uid 0) +sce-error-illegal-thid+ +sce-error-unknown-thid+))
+          ((kcore-waits-for i +wt-sleep+ 0) (kcore-resume i 0) 0)
+          (t (setf (aref *th-wakeups* i) (+ (aref *th-wakeups* i) 1)) 0))))
+(defphle #xFCCFAD26 "sceKernelCancelWakeupThread" (uid)
+  (let ((i (if (= uid 0) *th-cur* (th-slot uid))))
+    (if (< i 0)
+        +sce-error-unknown-thid+
+        (let ((n (aref *th-wakeups* i))) (setf (aref *th-wakeups* i) 0) n))))
+(defun th-wait-end (uid timeout)
+  (declare (type u32 uid timeout))
+  (let ((i (th-slot uid)))
+    (cond ((or (= uid 0) (= i *th-cur*)) +sce-error-illegal-thid+)
+          ((< i 0) +sce-error-unknown-thid+)
+          ((= (aref *th-state* i) +th-dormant+) (aref *th-exit* i))
+          (t (kcore-wait +wt-threadend+ uid 0 timeout)))))
+(defphle #x278C0DF5 "sceKernelWaitThreadEnd" (uid timeout) (th-wait-end uid timeout))
+(defphle #x840E8133 "sceKernelWaitThreadEndCB" (uid timeout) (th-wait-end uid timeout))
+(defphle #x3B183E26 "sceKernelGetThreadExitStatus" (uid)
   (let ((i (th-slot uid)))
     (cond ((< i 0) +sce-error-unknown-thid+)
           ((= (aref *th-state* i) +th-dormant+) (aref *th-exit* i))
-          (t (hle-wait 1 uid 0)))))
-(defphle #xE81CAF8F "sceKernelCreateCallback" (name func arg) #x200)
+          (t +sce-error-not-dormant+))))
+(defphle #x2C34E053 "sceKernelReleaseWaitThread" (uid)
+  (let ((i (th-slot uid)))
+    (cond ((or (= uid 0) (= i *th-cur*)) +sce-error-illegal-thid+)
+          ((< i 0) +sce-error-unknown-thid+)
+          ((/= (aref *th-state* i) +th-waiting+) +sce-error-not-wait+)
+          (t (kcore-resume i +sce-error-release-wait+) 0))))
+
+;;; ---- suspending, priorities, the ready queue ------------------------------------------------
+
+(defphle #x9944F31F "sceKernelSuspendThread" (uid)
+  (let ((i (th-slot uid)))
+    (cond ((or (= uid 0) (= i *th-cur*)) +sce-error-illegal-thid+)
+          ((< i 0) +sce-error-unknown-thid+)
+          ((= (aref *th-state* i) +th-dormant+) +sce-error-dormant+)
+          ((= (aref *th-susp* i) 1) +sce-error-suspend+)
+          (t (setf (aref *th-susp* i) 1) 0))))
+(defphle #x75156E8F "sceKernelResumeThread" (uid)
+  (let ((i (th-slot uid)))
+    (cond ((or (= uid 0) (= i *th-cur*)) +sce-error-illegal-thid+)
+          ((< i 0) +sce-error-unknown-thid+)
+          ((= (aref *th-susp* i) 0) +sce-error-not-suspend+)
+          (t (setf (aref *th-susp* i) 0)
+             (when (= (aref *th-state* i) +th-ready+) (th-ready i 0))
+             (setq *hle-resched* 1)
+             0))))
+(defphle #x293B45B8 "sceKernelGetThreadId" () (aref *th-uid* *th-cur*))
+(defphle #x94AA61EE "sceKernelGetThreadCurrentPriority" () (aref *th-prio* *th-cur*))
+(defphle #x71BC9871 "sceKernelChangeThreadPriority" (uid prio)
+  (let ((i (if (= uid 0) *th-cur* (th-slot uid))) (p (if (= prio 0) (aref *th-prio* *th-cur*) prio)))
+    (cond ((< i 0) +sce-error-unknown-thid+)
+          ((= (aref *th-state* i) +th-dormant+) +sce-error-dormant+)
+          ((not (th-prio-ok p)) +sce-error-illegal-priority+)
+          (t (setf (aref *th-prio* i) p)
+             ;; a ready thread, the running one too, goes to the back of its new priority's queue
+             ;; [PPSSPP] KernelChangeThreadPriority
+             (when (= (aref *th-state* i) +th-ready+)
+               (if (= i *th-cur*) (kcore-yield) (progn (th-ready i 0) (setq *hle-resched* 1))))
+             0))))
+;; the running thread yields to the others of its priority (0: its own); for another priority, the
+;; first of its queue goes to its back [PPSSPP] KernelRotateThreadReadyQueue
+(defphle #x912354A7 "sceKernelRotateThreadReadyQueue" (prio)
+  (let ((p (if (= prio 0) (aref *th-prio* *th-cur*) prio)))
+    (if (not (th-prio-ok p))
+        +sce-error-illegal-priority+
+        (progn
+          (if (= p (aref *th-prio* *th-cur*))
+              (let ((other 0))
+                (dotimes (i +max-threads+)
+                  (when (and (/= i *th-cur*) (= (aref *th-state* i) +th-ready+) (= (aref *th-susp* i) 0)
+                             (= (aref *th-prio* i) p))
+                    (setq other 1)))
+                (when (= other 1)
+                  (setf (aref (mips-gpr *cpu*) 2) 0)
+                  (th-save-current)
+                  (th-ready *th-cur* 0)
+                  (setq *hle-switched* 1)
+                  (th-schedule)))
+              (let ((n -1))
+                (declare (type (signed-byte 32) n))
+                (dotimes (i +max-threads+)
+                  (when (and (= (aref *th-state* i) +th-ready+) (= (aref *th-prio* i) p)
+                             (or (< n 0) (< (aref *th-rq* i) (aref *th-rq* n))))
+                    (setq n i)))
+                (when (>= n 0) (th-ready n 0))))
+          0))))
+
+;;; ---- a thread's status ([PSPSDK] SceKernelThreadInfo) -----------------------------------------
+
+;; SceKernelThreadInfo of slot I at P, SIZE bytes of it at most (its size field the struct's)
+(defun th-info (i p size)
+  (declare (type u32 i p size))
+  (let ((q (stage-alloc +thread-info-size-260+)))
+    (guest-zero q +thread-info-size-260+)
+    (put32 q +thread-info-size+)
+    (dotimes (k 32) (mem-write 8 (+ q 4 k) (aref *th-namebuf* (+ (* i 32) k))))
+    (put32 (+ q 36) (aref *th-attr* i)) (put32 (+ q 40) (th-status i)) (put32 (+ q 44) (aref *th-entry* i))
+    (put32 (+ q 48) (- (aref *th-stack* i) (aref *th-stack-size* i))) (put32 (+ q 52) (aref *th-stack-size* i))
+    (put32 (+ q 56) (aref *th-gp* i)) (put32 (+ q 60) (aref *th-iprio* i)) (put32 (+ q 64) (aref *th-prio* i))
+    (when (= (aref *th-state* i) +th-waiting+)
+      (put32 (+ q 68) (aref *th-wait* i)) (put32 (+ q 72) (aref *th-wait-id* i)))
+    (put32 (+ q 76) (aref *th-wakeups* i)) (put32 (+ q 80) (aref *th-exit* i))
+    (guest-move p q (min size +thread-info-size+))
+    nil))
+(defphle #x17C1684E "sceKernelReferThreadStatus" (uid info)
+  (let ((i (if (= uid 0) *th-cur* (th-slot uid))) (p (logand info #x1FFFFFFF)))
+    (if (< i 0)
+        +sce-error-unknown-thid+
+;; SDK versions to 2.60 (sceKernelGetCompiledSdkVersion's 0 here) take 104 bytes at most [PPSSPP]
+        (let ((size (mem-read 32 p :le)))
+          (when (> size 0) (th-info i p size))
+          0))))
+
+;;; ---- the system's time -----------------------------------------------------------------------
+
 (defphle #x369ED59D "sceKernelGetSystemTimeLow" () (wrap 32 (now-usec)))
 (defphle #x82BC5777 "sceKernelGetSystemTimeWide" () (phle-result64 (now-usec)))
 (defphle #xDB738F35 "sceKernelGetSystemTime" (p)
   (let ((t0 (now-usec)) (a (logand p #x1FFFFFFF)))
-    (mem-write 32 a (wrap 32 t0) :le) (mem-write 32 (+ a 4) (wrap 32 (ash t0 -32)) :le) 0))
+    (put32 a (wrap 32 t0)) (put32 (+ a 4) (wrap 32 (ash t0 -32))) 0))
+;; callbacks are not described yet: a UID no thread is notified on
+(defphle #xE81CAF8F "sceKernelCreateCallback" (name func arg) #x200)
 
 ;;; ---- the lightweight mutexes newlib's locks use: one thread at a time takes them here --------
 
@@ -150,98 +327,3 @@
 (defphle #x60107536 "sceKernelDeleteLwMutex" (work) 0)
 (defphle #xBEA46419 "sceKernelLockLwMutex" (work count timeout) 0)
 (defphle #x15B6446B "sceKernelUnlockLwMutex" (work count) 0)
-
-;;; ---- SysMemUserForUser ------------------------------------------------------------------
-;;; blocks of the user partition: a block's UID is its address
-
-(defphle #xA291F107 "sceKernelMaxFreeMemSize" () (- *mem-high* *mem-low*))
-(defphle #xF919F628 "sceKernelTotalFreeMemSize" () (- *mem-high* *mem-low*))
-(defphle #x237DBD4F "sceKernelAllocPartitionMemory" (part name type size addr)
-  (let ((a (user-alloc size (if (= type 1) 0 1))))
-    (if (= a 0) +sce-error-memblock-alloc-failed+ a)))
-(defphle #xB6D61D02 "sceKernelFreePartitionMemory" (uid) 0)
-(defphle #x9D9A5BA1 "sceKernelGetBlockHeadAddr" (uid) uid)
-;; the firmware version a 6.60 console answers [PPSSPP]
-(defphle #x3FC9AE6A "sceKernelDevkitVersion" () #x06060010)
-(defphle #xFC114573 "sceKernelGetCompiledSdkVersion" () 0)
-
-;;; ---- semaphores ---------------------------------------------------------------------------
-;;; a semaphore's UID is #x400 plus its slot; a wait takes SIGNAL from the count, or waits (wait kind 4)
-;;; until a signal leaves enough, the waiters served by priority; the timeout's pointer (0: none) holds
-;;; microseconds
-
-(defconstant +sema-base+ #x400)
-(def-th-array *sema-used* (unsigned-byte 8) 64)
-(def-th-array *sema-count* (signed-byte 32) 64)
-(def-th-array *sema-max* (signed-byte 32) 64)
-(def-th-array *th-need* (signed-byte 32) 64)          ; what a thread waiting on a semaphore takes
-
-(defun sema-slot (uid)
-  (declare (type u32 uid))
-  (let ((i (- uid +sema-base+)))
-    (if (and (>= i 0) (< i 64) (= (aref *sema-used* i) 1)) i -1)))
-
-;; the waiters of semaphore UID that its count now lets go, by priority
-(defun sema-wake (s)
-  (declare (type u32 s))
-  (loop
-    (let ((best -1))
-      (dotimes (i +max-threads+)
-        (when (and (= (aref *th-state* i) +th-waiting+) (= (aref *th-wait* i) 4)
-                   (= (aref *th-wait-id* i) (+ +sema-base+ s)) (<= (aref *th-need* i) (aref *sema-count* s))
-                   (or (< best 0) (< (aref *th-prio* i) (aref *th-prio* best))))
-          (setq best i)))
-      (when (< best 0) (return))
-      (setf (aref *sema-count* s) (- (aref *sema-count* s) (aref *th-need* best))
-            (aref *th-state* best) +th-ready+ (aref *th-wait* best) 0 (aref *th-wake* best) 0
-            (aref *ctx-gpr* (+ (* best 32) 2)) 0)))
-  nil)
-
-(defphle #xD6DA4BA1 "sceKernelCreateSema" (name attr init max opt)
-  (let ((n -1))
-    (dotimes (i 64) (when (and (< n 0) (= (aref *sema-used* i) 0)) (setq n i)))
-    (if (< n 0)
-        #x800201A4
-        (progn (setf (aref *sema-used* n) 1 (aref *sema-count* n) (sext 32 init) (aref *sema-max* n) (sext 32 max))
-               (+ +sema-base+ n)))))
-(defphle #x28B6489C "sceKernelDeleteSema" (uid)
-  (let ((s (sema-slot uid))) (if (< s 0) #x800201A3 (progn (setf (aref *sema-used* s) 0) 0))))
-(defphle #x3F53E640 "sceKernelSignalSema" (uid signal)
-  (let ((s (sema-slot uid)))
-    (cond ((< s 0) #x800201A3)                             ; SCE_KERNEL_ERROR_UNKNOWN_SEMID
-          ((> (+ (aref *sema-count* s) (sext 32 signal)) (aref *sema-max* s)) #x800201AD) ; SEMA_OVF
-          (t (setf (aref *sema-count* s) (+ (aref *sema-count* s) (sext 32 signal)))
-             (sema-wake s)
-             0))))
-(defphle #x4E3A1105 "sceKernelWaitSema" (uid signal timeout)
-  (let ((s (sema-slot uid)))
-    (cond ((< s 0) #x800201A3)
-          ((<= (sext 32 signal) (aref *sema-count* s))
-           (setf (aref *sema-count* s) (- (aref *sema-count* s) (sext 32 signal))) 0)
-          (t (setf (aref *th-need* *th-cur*) (sext 32 signal))
-             (hle-wait 4 uid (if (= timeout 0) 0
-                                 (+ (now-usec) (max 1 (mem-read 32 (logand timeout #x1FFFFFFF) :le)))))))))
-(defphle #x58B1F937 "sceKernelPollSema" (uid signal)
-  (let ((s (sema-slot uid)))
-    (cond ((< s 0) #x800201A3)
-          ((<= (sext 32 signal) (aref *sema-count* s))
-           (setf (aref *sema-count* s) (- (aref *sema-count* s) (sext 32 signal))) 0)
-          (t #x800201AC))))                                 ; SEMA_ZERO
-
-;;; ---- a thread's status ([PSPSDK] SceKernelThreadInfo) -----------------------------------------
-
-(defphle #x17C1684E "sceKernelReferThreadStatus" (uid info)
-  (let ((i (if (= uid 0) *th-cur* (th-slot uid))) (p (logand info #x1FFFFFFF)))
-    (if (< i 0)
-        +sce-error-unknown-thid+
-        (let ((st (case (aref *th-state* i) (1 16) (2 (if (= i *th-cur*) 1 2)) (t 4))))
-          (guest-zero (+ p 4) 100)
-          (mem-write 32 (+ p 40) st :le)
-          (mem-write 32 (+ p 44) (aref *th-entry* i) :le)
-          (mem-write 32 (+ p 48) (- (aref *th-stack* i) (aref *th-stack-size* i)) :le)
-          (mem-write 32 (+ p 52) (aref *th-stack-size* i) :le)
-          (mem-write 32 (+ p 56) (aref *th-gp* i) :le)
-          (mem-write 32 (+ p 60) (aref *th-prio* i) :le)
-          (mem-write 32 (+ p 64) (aref *th-prio* i) :le)
-          (mem-write 32 (+ p 80) (aref *th-exit* i) :le)
-          0))))

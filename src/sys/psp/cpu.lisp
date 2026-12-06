@@ -12,10 +12,14 @@
 ;;;; keeps (its GPRs, HI and LO, pc and npc, the FPU's and the VFPU's
 ;;;; registers, the link of LL), saved and restored whole when the HLE
 ;;;; switches from one to another. Switches happen only in an HLE call (a
-;;;; thread that waits, ends or starts one of higher priority), on a
-;;;; deterministic scheduler: the ready thread of the highest priority (the
-;;;; lowest number), the first created among equals. Time is the instructions
-;;;; run at +cpu-hz+; when every thread waits, it jumps to the first wake.
+;;;; thread that waits or ends, or one of higher priority made ready), on the
+;;;; kernel's scheduler: the ready thread of the highest priority (the lowest
+;;;; number) runs; among equals each priority keeps a queue, a thread made
+;;;; ready at its back, the running one put back at its front when a higher
+;;;; one takes the CPU ([PPSSPP] sceKernelThread.cpp __KernelChangeReadyState;
+;;;; the queue's order is th-rq's). A suspended thread does not run. Time is
+;;;; the instructions run at +cpu-hz+; when every thread waits, it jumps to the
+;;;; first wake.
 
 (in-package :sys.psp)
 
@@ -52,6 +56,24 @@
 (def-th-array *th-wait* (unsigned-byte 8) 64)         ; what it waits for (hle/): 0 none
 (def-th-array *th-wait-id* (unsigned-byte 32) 64)
 (def-th-array *th-exit* (unsigned-byte 32) 64)        ; its exit status
+(def-th-array *th-rq* (signed-byte 64) 64)            ; its place in its priority's ready queue
+(def-th-array *th-susp* (unsigned-byte 8) 64)         ; 1: suspended
+(def-th-array *th-iprio* (unsigned-byte 32) 64)       ; its initial priority
+(def-th-array *th-attr* (unsigned-byte 32) 64)
+(def-th-array *th-wait-val* (signed-byte 64) 64)      ; what its wait asks for (hle/)
+(def-th-array *th-wait-tptr* (unsigned-byte 32) 64)   ; its wait's timeout, in guest memory: 0 none
+(def-th-array *th-wait-seq* (unsigned-byte 64) 64)    ; when it began its wait: a FIFO queue's order
+(def-th-array *th-wakeups* (unsigned-byte 32) 64)     ; wakeups sent while it was not sleeping
+(def-th-array *th-namebuf* (unsigned-byte 8) 2048)    ; its name, 32 bytes a thread
+(def-th-array *th-uid* (unsigned-byte 32) 64)
+;; the kernel's UIDs: every thread and object takes the next, none taken twice
+(declaim (type u32 *uid-next*))
+(defparameter *uid-next* #x100001)
+(defun uid-new () (setq *uid-next* (+ *uid-next* 2)) *uid-next*)
+(declaim (type (signed-byte 64) *rq-back* *rq-front*) (type u64 *wait-seq*))
+(defparameter *rq-back* 0)
+(defparameter *rq-front* 0)
+(defparameter *wait-seq* 0)
 ;; the saved contexts
 (def-th-array *ctx-gpr* (unsigned-byte 64) 2048)      ; 32 a thread
 (def-th-array *ctx-fpr* (unsigned-byte 32) 2048)
@@ -132,26 +154,48 @@
         (aref *ctx-misc* (+ (* i 8) 2)) pc (aref *ctx-misc* (+ (* i 8) 3)) (wrap 32 (+ pc 4)))
   nil)
 
-;; the ready thread to run: the highest priority (lowest number), the current one first among equals,
-;; then the lowest index; -1 when none is ready
+;; the ready thread to run: the highest priority (lowest number), the first of its priority's queue;
+;; -1 when none is ready
 (defun th-pick ()
   (let ((best -1))
     (declare (type (signed-byte 32) best))
-    (when (= (aref *th-state* *th-cur*) +th-ready+) (setq best *th-cur*))
     (dotimes (i +max-threads+)
-      (when (and (= (aref *th-state* i) +th-ready+)
-                 (or (< best 0) (< (aref *th-prio* i) (aref *th-prio* best))))
+      (when (and (= (aref *th-state* i) +th-ready+) (= (aref *th-susp* i) 0)
+                 (or (< best 0) (< (aref *th-prio* i) (aref *th-prio* best))
+                     (and (= (aref *th-prio* i) (aref *th-prio* best)) (< (aref *th-rq* i) (aref *th-rq* best)))))
         (setq best i)))
     best))
 
-;; wake the threads whose timed wait has ended (their wait's own result is the HLE's: 0)
+;; thread I ready, at the back of its priority's queue (FRONT 1: at its front)
+(defun th-ready (i front)
+  (declare (type u32 i front))
+  (if (= front 1)
+      (setq *rq-front* (- *rq-front* 1))
+      (setq *rq-back* (+ *rq-back* 1)))
+  (setf (aref *th-state* i) +th-ready+ (aref *th-rq* i) (if (= front 1) *rq-front* *rq-back*))
+  nil)
+
+;; a timed wait's end (hle/ defines it again: its result by what the thread waits for)
+(declaim (notinline th-timeout))
+(defun th-timeout (i)
+  (declare (type u32 i))
+  (setf (aref *th-wake* i) 0 (aref *th-wait* i) 0 (aref *ctx-gpr* (+ (* i 32) 2)) 0)
+  (th-ready i 0)
+  nil)
+
+;; end the timed waits that are due, the earliest first
 (defun th-wake-due ()
   (let ((t0 (now-usec)))
-    (dotimes (i +max-threads+)
-      (when (and (= (aref *th-state* i) +th-waiting+) (/= (aref *th-wake* i) 0) (<= (aref *th-wake* i) t0))
-        (setf (aref *th-state* i) +th-ready+ (aref *th-wake* i) 0 (aref *th-wait* i) 0)
-        (setf (aref *ctx-gpr* (+ (* i 32) 2)) 0)))
-    nil))
+    (loop
+      (let ((n -1))
+        (declare (type (signed-byte 32) n))
+        (dotimes (i +max-threads+)
+          (when (and (= (aref *th-state* i) +th-waiting+) (/= (aref *th-wake* i) 0) (<= (aref *th-wake* i) t0)
+                     (or (< n 0) (< (aref *th-wake* i) (aref *th-wake* n))))
+            (setq n i)))
+        (when (< n 0) (return))
+        (th-timeout n))))
+  nil)
 
 ;; switch to the thread the scheduler picks (the current one's context saved first by the caller's
 ;; TH-SAVE-CURRENT); when none is ready, skip the time to the first timed wake; when there is none,
@@ -173,10 +217,10 @@
             (progn (setq *time-skipped* (+ *time-skipped* (- first (now-usec))))
                    (th-wake-due)
                    (setq n (th-pick))))))
+    ;; the caller saved the running thread's context: the one picked is loaded, itself too
     (when (>= n 0)
-      (unless (= n *th-cur*)
-        (setq *th-cur* n)
-        (ctx-load n))))
+      (setq *th-cur* n)
+      (ctx-load n)))
   nil)
 
 ;; the current thread's context kept, its pc past the syscall it is in

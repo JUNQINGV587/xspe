@@ -1,0 +1,196 @@
+;;;; kcore.lisp - the kernel's waits: a thread waits for an object, a time or a wakeup, and is let go.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; A waiting thread keeps what it waits for in its slot (cpu.lisp): the wait's
+;;;; type (+wt-...+, the console's numbers as SceKernelThreadInfo.waitType
+;;;; gives them [PPSSPP] sceKernelThread.h WaitType), the object's UID, the
+;;;; value it asks for, its timeout's guest address and when it began (an
+;;;; object's FIFO queue is its waiters by that order). An object keeps no list:
+;;;; its waiters are the threads waiting on its UID.
+;;;;
+;;;; A timeout (the u32 at its address, in microseconds) ends the wait no sooner
+;;;; than 205 us plus the kernel's 30 us after it began ([PPSSPP] __KernelWaitTimeoutUs,
+;;;; measured by threads/semaphores/wait and threads/fpl/cancel); a timeout of 0
+;;;; ends it at once (*unverified*: PPSSPP draws that by chance for timeouts
+;;;; below 3 us; the console's outputs show 0 ending it). When the wait ends by
+;;;; its object, the time left is written back; at its timeout, 0, and the
+;;;; result is SCE_KERNEL_ERROR_WAIT_TIMEOUT.
+;;;;
+;;;; A thread let go is ready at the back of its priority's queue; when it
+;;;; outranks the running thread, the running one is put back at its queue's
+;;;; front and the other runs when the call returns (KCORE-RESCHED, last.lisp).
+
+(in-package :sys.psp)
+
+(defun put32 (p v) (declare (type u32 p v)) (mem-write 32 p v :le))
+
+;;; wait types
+(defconstant +wt-none+ 0)
+(defconstant +wt-sleep+ 1)
+(defconstant +wt-delay+ 2)
+(defconstant +wt-sema+ 3)
+(defconstant +wt-eventflag+ 4)
+(defconstant +wt-mbx+ 5)
+(defconstant +wt-vpl+ 6)
+(defconstant +wt-fpl+ 7)
+(defconstant +wt-msgpipe+ 8)
+(defconstant +wt-threadend+ 9)
+(defconstant +wt-vblank+ 12)
+(defconstant +wt-mutex+ 13)
+(defconstant +wt-lwmutex+ 14)
+
+;; a thread made ready by another's call: the call reschedules before it returns
+(declaim (type u8 *hle-resched*))
+(defparameter *hle-resched* 0)
+
+;; the microseconds a wait of timeout address TPTR lasts: 0 none, 1 at once
+(defun kcore-timeout-us (tptr)
+  (declare (type u32 tptr))
+  (if (= tptr 0)
+      0
+      (let ((us (mem-read 32 (logand tptr #x1FFFFFFF) :le)))
+        (if (= us 0) 1 (+ (max us 205) 30)))))
+
+;; the current thread waits (type WT, object ID, value VAL, timeout address TPTR, or WAKE an absolute
+;; time for the waits that are times): its v0 0 until it is let go, another scheduled. A timeout of 0
+;; gives SCE_KERNEL_ERROR_WAIT_TIMEOUT at once, no wait.
+(defun kcore-wait (wt id val tptr)
+  (declare (type u8 wt) (type u32 id tptr) (type (signed-byte 64) val))
+  (let ((us (kcore-timeout-us tptr)))
+    (if (= us 1)
+        (progn (mem-write 32 (logand tptr #x1FFFFFFF) 0 :le) +sce-error-wait-timeout+)
+        (progn
+          (setq *wait-seq* (+ *wait-seq* 1))
+          (setf (aref *th-wait-val* *th-cur*) val (aref *th-wait-tptr* *th-cur*) tptr
+                (aref *th-wait-seq* *th-cur*) *wait-seq*)
+          (kcore-wait-until wt id (if (= us 0) 0 (+ (now-usec) us)))
+          0))))
+
+;; the current thread waits for WT and ID until the absolute time WAKE (0 none)
+(defun kcore-wait-until (wt id wake)
+  (declare (type u8 wt) (type u32 id) (type u64 wake))
+  (setf (aref (mips-gpr *cpu*) 2) 0)
+  (th-save-current)
+  (setf (aref *th-state* *th-cur*) +th-waiting+ (aref *th-wait* *th-cur*) wt (aref *th-wait-id* *th-cur*) id
+        (aref *th-wake* *th-cur*) wake)
+  (setq *hle-switched* 1)
+  (th-schedule)
+  nil)
+
+;; let thread I go with RESULT (its v0): the time its wait had left written back, ready, the call
+;; rescheduling
+(defun kcore-resume (i result)
+  (declare (type u32 i result))
+  (let ((tptr (aref *th-wait-tptr* i)) (wake (aref *th-wake* i)))
+    (when (and (/= tptr 0) (/= wake 0))
+      (mem-write 32 (logand tptr #x1FFFFFFF) (wrap 32 (max 0 (- wake (now-usec)))) :le)))
+  (setf (aref *th-wait* i) +wt-none+ (aref *th-wait-id* i) 0 (aref *th-wake* i) 0 (aref *th-wait-tptr* i) 0
+        (aref *ctx-gpr* (+ (* i 32) 2)) result)
+  (th-ready i 0)
+  (setq *hle-resched* 1)
+  nil)
+
+;; is thread I waiting for WT and ID
+(defun kcore-waits-for (i wt id)
+  (declare (type u32 i id) (type u8 wt))
+  (and (= (aref *th-state* i) +th-waiting+) (= (aref *th-wait* i) wt) (= (aref *th-wait-id* i) id)))
+
+;; the number of threads waiting for WT and ID
+(defun kcore-waiters (wt id)
+  (declare (type u8 wt) (type u32 id))
+  (let ((n 0))
+    (dotimes (i +max-threads+) (when (kcore-waits-for i wt id) (setq n (+ n 1))))
+    n))
+
+;; does waiter I come before waiter N in a queue of order PRIO (0 FIFO, 1 by priority, the earliest
+;; among equals)
+(defun kcore-before (i n prio)
+  (declare (type u32 i n) (type u8 prio))
+  (if (and (= prio 1) (/= (aref *th-prio* i) (aref *th-prio* n)))
+      (< (aref *th-prio* i) (aref *th-prio* n))
+      (< (aref *th-wait-seq* i) (aref *th-wait-seq* n))))
+
+;; let every waiter of WT and ID go with RESULT (a deletion's, a cancel's) -> how many
+(defun kcore-release-all (wt id result)
+  (declare (type u8 wt) (type u32 id result))
+  (let ((n 0))
+    (dotimes (i +max-threads+)
+      (when (kcore-waits-for i wt id) (kcore-resume i result) (setq n (+ n 1))))
+    n))
+
+;; the running thread to the back of its priority's queue, the scheduler's pick running (itself
+;; when no other of its priority or better is ready)
+(defun kcore-yield ()
+  (setf (aref (mips-gpr *cpu*) 2) 0)
+  (th-save-current)
+  (th-ready *th-cur* 0)
+  (setq *hle-switched* 1)
+  (th-schedule)
+  nil)
+
+;; after a call that made threads ready: the best ready thread runs, when it outranks the running one
+;; (put back at the front of its queue)
+(defun kcore-resched ()
+  (setq *hle-resched* 0)
+  (when (and (= *hle-switched* 0) (= (aref *th-state* *th-cur*) +th-ready+))
+    (let ((n (th-pick)))
+      (declare (type (signed-byte 32) n))
+      (when (and (>= n 0) (/= n *th-cur*) (< (aref *th-prio* n) (aref *th-prio* *th-cur*)))
+        (th-save-current)
+        (th-ready *th-cur* 1)
+        (setq *hle-switched* 1)
+        (th-schedule))))
+  nil)
+
+;;; ---- the kernel's objects --------------------------------------------------------------------
+;;; Every object but a thread: its type (SceKernelIdListType's numbers [PSPSDK] pspthreadman.h, as
+;;; sceKernelGetThreadmanIdType gives them), its name (31 bytes kept), its attributes and four values
+;;; its family uses. Its UID is the next the kernel gives (UID-NEW).
+
+(defconstant +tmid-sema+ 2)
+(defconstant +tmid-eventflag+ 3)
+(defconstant +tmid-mbox+ 4)
+(defconstant +tmid-vpl+ 5)
+(defconstant +tmid-fpl+ 6)
+(defconstant +tmid-mpipe+ 7)
+(defconstant +tmid-callback+ 8)
+(defconstant +tmid-alarm+ 10)
+(defconstant +tmid-vtimer+ 11)
+(defconstant +tmid-mutex+ 12)
+(defconstant +tmid-lwmutex+ 13)
+(defconstant +tmid-tlspl+ 14)
+(defconstant +ko-max+ 256)
+(def-th-array *ko-type* (unsigned-byte 8) 256)
+(def-th-array *ko-uid* (unsigned-byte 32) 256)
+(def-th-array *ko-attr* (unsigned-byte 32) 256)
+(def-th-array *ko-name* (unsigned-byte 8) 8192)       ; 32 bytes an object
+(def-th-array *ko-v* (signed-byte 64) 1024)           ; 4 values an object
+
+(defmacro ko-v (k n) `(aref *ko-v* (+ (* ,k 4) ,n)))
+
+;; the slot of an object of TYPE with UID, or -1
+(defun ko-slot (uid type)
+  (declare (type u32 uid) (type u8 type))
+  (let ((n -1))
+    (declare (type (signed-byte 32) n))
+    (dotimes (k +ko-max+) (when (and (/= (aref *ko-type* k) 0) (= (aref *ko-uid* k) uid)) (setq n k)))
+    (if (and (>= n 0) (= (aref *ko-type* n) type)) n -1)))
+
+;; a new object of TYPE, its name the guest string at NAME and ATTR -> its slot, or -1 when none is free
+(defun ko-new (type name attr)
+  (declare (type u8 type) (type u32 name attr))
+  (let ((k -1) (a (logand name #x1FFFFFFF)))
+    (declare (type (signed-byte 32) k))
+    (dotimes (i +ko-max+) (when (and (< k 0) (= (aref *ko-type* i) 0)) (setq k i)))
+    (when (>= k 0)
+      (let ((n (if (= name 0) 0 (cstr-len a 31))))
+        (dotimes (j 32) (setf (aref *ko-name* (+ (* k 32) j)) (if (< j n) (mem-read 8 (+ a j)) 0))))
+      (setf (aref *ko-type* k) type (aref *ko-attr* k) attr (aref *ko-uid* k) (uid-new))
+      (dotimes (j 4) (setf (ko-v k j) 0)))
+    k))
+
+;; the object's name, 32 bytes at P
+(defun ko-put-name (k p)
+  (declare (type u32 k p))
+  (dotimes (j 32) (mem-write 8 (+ p j) (aref *ko-name* (+ (* k 32) j))))
+  nil)
