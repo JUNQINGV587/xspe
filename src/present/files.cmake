@@ -23,6 +23,7 @@ set(XSPE_PRESENT_VD
     ${CMAKE_CURRENT_LIST_DIR}/vdpkg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vdhosts.lisp
     ${CMAKE_CURRENT_LIST_DIR}/bake.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/line.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vdframe.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vdraster.lisp
     ${CMAKE_CURRENT_LIST_DIR}/texcache.lisp)
@@ -39,6 +40,7 @@ set(XSPE_PRESENT_PC
     ${CMAKE_CURRENT_LIST_DIR}/pcpkg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vdhosts.lisp
     ${CMAKE_CURRENT_LIST_DIR}/bake.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/line.lisp
     ${CMAKE_CURRENT_LIST_DIR}/pcframe.lisp
     ${CMAKE_CURRENT_LIST_DIR}/pcraster.lisp
     ${CMAKE_CURRENT_LIST_DIR}/texcache.lisp)

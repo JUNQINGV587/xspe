@@ -249,6 +249,7 @@ endif()
 # planner, the bake, the vertex program's cover) runs in the evaluator first: about 15 minutes
 xspe_eval_test(present_pcraster ${XSPE_CORE} ${XSPE_PSXGPU} ${XSPE_PICA} ${XSPE_PICA_GPU_HOST} ${XSPE_ISEL_CORE}
     ${XSPE_ISEL_PICA} ${PROJECT_SOURCE_DIR}/src/present/pcpkg.lisp ${PROJECT_SOURCE_DIR}/src/present/vdhosts.lisp
-    ${PROJECT_SOURCE_DIR}/src/present/bake.lisp ${PROJECT_SOURCE_DIR}/src/present/pcframe.lisp
+    ${PROJECT_SOURCE_DIR}/src/present/bake.lisp ${PROJECT_SOURCE_DIR}/src/present/line.lisp
+    ${PROJECT_SOURCE_DIR}/src/present/pcframe.lisp
     ${PROJECT_SOURCE_DIR}/src/present/pcraster.lisp ${present_t}/pcraster.lisp)
 set_tests_properties(present_pcraster PROPERTIES TIMEOUT 2400)

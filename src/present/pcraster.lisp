@@ -56,9 +56,10 @@
 ;;;; Refused (counted, drawn by the CPU side): textured, a blend
 ;;;; equation that no PICA blend equals (searched and proved at build time: of the PS1's modes,
 ;;;; B+F and B-F with a flat source are found, B/2+F/2, B+F/4 and every smooth source are not),
-;;;; dithering, lines, another rule set, another target, too large a primitive, and a primitive the
-;;;; CPU side does cheaper. Approximate (counted, drawn by the PICA): a triangle's edge pixels, and
-;;;; Gouraud colours one 5-bit step apart (the maintainer chose (a) for E: accepted, named, counted).
+;;;; dithering, another rule set, another target, too large a primitive, and a primitive the
+;;;; CPU side does cheaper. Approximate (counted, drawn by the PICA): a triangle's edge pixels, a line
+;;;; (two triangles: line.lisp; the maintainer chose (a) for G), and Gouraud colours one 5-bit step
+;;;; apart (the maintainer chose (a) for E: accepted, named, counted).
 
 (in-package :present)
 
@@ -113,13 +114,13 @@
 (defconstant +pc-textured+ 5)
 (defconstant +pc-blend+ 7)
 (defconstant +pc-dither+ 8)
-(defconstant +pc-line+ 9)
 (defconstant +pc-cheaper+ 10)
 (defconstant +pc-empty+ 11)
 (defconstant +pc-list+ 12)
 (defconstant +pc-blend-none+ 13)
 (defconstant +pc-a-edge+ 14)
 (defconstant +pc-a-shade+ 15)
+(defconstant +pc-a-line+ 9)
 (declaim (type (simple-array u64 (16)) *pc-count*))
 (defvar *pc-count* (make-array 16 :element-type 'u64 :initial-element 0))
 (defmacro pc-count (why) `(setf (aref *pc-count* ,why) (+ (aref *pc-count* ,why) 1)))
@@ -132,7 +133,7 @@
       (3 "refused: another rule set") (4 "refused: another target") (5 "refused: textured (no texture upload yet)")
       (6 "(not used: the mask bit is the buffer's alpha)")
       (7 "refused: a combine equation the description did not declare, or whose factor is no constant")
-      (8 "refused: dithered (the PICA has no dither)") (9 "refused: a line (no plan yet)")
+      (8 "refused: dithered (the PICA has no dither)") (9 "approx: a line drawn as two triangles (line.lisp), not the guest's line steps")
       (10 "the CPU side, cheaper by the cost models") (11 "empty in the scissor")
       (12 "refused: the command list did not fit")
       (13 "refused: blended, and no PICA blend equals the combine equation on this source (searched and proved when the presenter was built)")
@@ -533,13 +534,20 @@
                (logand (px ,g ,i color) #xFFFFFF))))
 
 (defun pc-geometry (g kind)
-  "the primitive's triangles as immediate vertices: KIND 1 a triangle, 2 two (a quad's strip), 4 a
-   rectangle"
+  "the primitive's triangles as immediate vertices: KIND 1 a triangle, 2 two (a quad's strip), 3 a line
+   (two: line.lisp), 4 a rectangle"
   (declare (type gfx g) (type u8 kind))
   ;; a triangle list; immediate mode (default attribute index 15)
   (pica-list-put isa.pica::+r-topology+ 0)
   (pica-list-put isa.pica::+r-default-attr-index+ 15)
   (case kind
+    (3
+     ;; two triangles (line.lisp)
+     (let ((c0 (pc-colour g 0)) (c1 (pc-colour g 1)))
+       (declare (type u32 c0 c1))
+       (present-line-triangles (px g 0 x) (px g 0 y) (px g 1 x) (px g 1 y))
+       (dotimes (i 6)
+         (pc-vertex (aref *line-x* i) (aref *line-y* i) (if (= (aref *line-end* i) 0) c0 c1)))))
     ((1 2)
      (pc-vertex (px g 0 x) (px g 0 y) (pc-colour g 0))
      (pc-vertex (px g 1 x) (px g 1 y) (pc-colour g 1))
@@ -595,8 +603,7 @@
         (pc-count +pc-empty+)
         (return-from present-raster-draw 1))
       (setq *pc-want-x* x0 *pc-want-y* y0 *pc-want-w* (+ (- x1 x0) 1) *pc-want-h* (+ (- y1 y0) 1)))
-    (cond ((= kind 3) (return-from present-raster-draw (pc-refuse +pc-line+)))
-          ((/= (gfx-ref g raster rules) (gfx-code raster-rules psx-spans))
+    (cond ((/= (gfx-ref g raster rules) (gfx-code raster-rules psx-spans))
            (return-from present-raster-draw (pc-refuse +pc-rules+)))
           ((or (/= (gfx-ref g color-target 0 format) (texfmt-code a1b5g5r5))
                (/= (gfx-ref g attachment 0 address) 0) (/= (gfx-ref g attachment 0 pitch) 2048))
@@ -613,7 +620,10 @@
       (setq *pc-slot* slot))
     ;; the PICA's price against the CPU side's (its upload), both in thousandths of a GPU clock
     (let* ((tris (if (= kind 1) 1 2))
-           (pixels (ash (* (+ 1 (- xmax xmin)) (+ 1 (- ymax ymin)) (if (= kind 1) 1 2)) -1))
+           ;; a line's length; a triangle's half its rectangle; a quad's or rectangle's all of it
+           (pixels (if (= kind 3)
+                       (+ 1 (max (- xmax xmin) (- ymax ymin)))
+                       (ash (* (+ 1 (- xmax xmin)) (+ 1 (- ymax ymin)) (if (= kind 1) 1 2)) -1)))
            (pica (+ (* tris (+ +pc-setup+ (* +pc-tri-words+ +pc-state+))) (* pixels +pc-pixel+)))
            (cpu (* *pc-want-w* *pc-want-h* +pc-texel+)))
       (declare (type u64 tris pixels pica cpu))
@@ -631,6 +641,6 @@
     (pc-geometry g kind)
     (pc-run)
     (pc-count +pc-pica+)
-    (unless (= kind 4) (pc-count +pc-a-edge+))
+    (case kind (3 (pc-count +pc-a-line+)) (4 nil) (t (pc-count +pc-a-edge+)))
     (when (= (gfx-ref g raster shade-model) (gfx-code shade-model smooth)) (pc-count +pc-a-shade+))
     1))
