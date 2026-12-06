@@ -32,6 +32,15 @@
       (walk e))
     (reverse out)))
 
+;; the host forms a variant's plans name (the op of each node), in order
+(defun ppuf-plan-ops (writes)
+  (let ((out nil))
+    (labels ((walk (p) (when (and (consp p) (eq (car p) :op))
+                         (push (let ((op (second p))) (if (and (consp op) (eq (car op) :cc)) (second op) op)) out)
+                         (mapc #'walk (cddddr p)))))
+      (dolist (w writes) (walk (cdr w))))
+    (mapcar (lambda (op) (if (consp op) (format nil "(~A ~A)" (first op) (second op)) (format nil "~A" op))) (nreverse out))))
+
 ;; RN's read, FPSCR[RN] (bits 0-1 of the slot), as the value the seed folds it to
 (defun ppuf-fold-rn (x rn)
   (cond ((atom x) x)
@@ -72,6 +81,15 @@
           (when fpr
             (let ((e (static-split (simp `(wrap 64 ,(ppuf-fold-rn (cdr fpr) 0))))))
               (format t "  with FPSCR[RN] = 0: ~A~%" (if (cover e :i64 nil memo) "covered" "these parts have no cover"))
+              ;; the pair's variant under the seed, and its proof against the PPU's semantics
+              (when (and (listp seeded) (cover e :i64 nil memo))
+                (let ((v (first (rest (first (ppu-x86-search (list (insn-name insn))))))))
+                  (format t "  its variant: ~A~%"
+                          (if v
+                              (format nil "~(~:[the operand itself~;~:*~{~A~^ ~}~]~), ~(~A~)"
+                                      (remove-duplicates (ppuf-plan-ops (third v)) :test #'equal :from-end t)
+                                      (first (prove-ppu-variant (insn-name insn) v)))
+                              "none"))))
               (unless (cover e :i64 nil memo)
                 (dolist (x (ppuf-frontier e memo))
                   (let ((text (format nil "~(~S~)" x)))

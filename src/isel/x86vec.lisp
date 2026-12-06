@@ -520,12 +520,77 @@
                     (loop for tl in (x86-scalar-float-tiles)
                           for params = (getf tl :params)
                           for widths = (mapcar (lambda (k) (case k (:f64 64) (:f32 32) (t nil))) (getf tl :okinds))
-                          collect (list :op (list :xmm (getf tl :op)) :rkind :i64 :params params
-                                        :okinds (mapcar (constantly :i64) params)
-                                        :body (x86-gpr-float-body (getf tl :body) params widths)
-                                        :widths widths :rwidth (if (eq (getf tl :rkind) :f64) 64 32)
-                                        :finite (getf tl :finite))))))
+                          for body = (x86-gpr-float-body (getf tl :body) params widths)
+                          ;; a double sum, difference, product or quotient: its exact body, NaNs included (below)
+                          for exact = (and (consp body) (member (car body) '(fadd fsub fmul fdiv)) (= (length body) 5)
+                                           (eq (second body) :f64) (keywordp (third body))
+                                           (equal (cdddr body) params) (equal widths '(64 64))
+                                           (x86-exact-fp-body (first body) (third body) (fourth body) (fifth body)))
+                          collect (list* :op (list :xmm (getf tl :op)) :rkind :i64 :params params
+                                         :okinds (mapcar (constantly :i64) params)
+                                         :body (or exact body)
+                                         :widths widths :rwidth (if (eq (getf tl :rkind) :f64) 64 32)
+                                         (if exact '(:exact t) (list :finite (getf tl :finite))))))))
       (cdr *x86-scalar-gpr-tiles*)))
+
+  ;; ---- x86's NaN rule, exact -------------------------------------------------------------
+  ;; A :finite tile's body is its form's value only where no NaN goes in or comes out. An SSE/AVX
+  ;; double sum, difference, product or quotient (fp.lisp, X86-NAN-FIRST) is exact everywhere as: the
+  ;; first NaN operand quieted, else the indefinite NaN #xFFF8000000000000 where the operation is
+  ;; invalid, else the IEEE primitive. X86-EXACT-FP-BODY writes it with the invalid cases as tests of
+  ;; the operands' bits, so the prover never reads a host result where it is a NaN (prove.lisp,
+  ;; BV-FNAN-RESULT). Those forms' tiles on general registers (above) have it as their body: :exact, no :finite.
+
+  (defconstant +x86-indefinite-f64+ #xFFF8000000000000 "x86's default NaN of a binary64 result: the QNaN indefinite")
+
+  (defun x86-fp-invalid (op a b)
+    "the test that OP (fadd fsub fmul fdiv) of binary64 A and B, neither a NaN, is invalid"
+    (ecase op
+      (fadd `(and (finf-p :f64 ,a) (finf-p :f64 ,b) (/= (fsign :f64 ,a) (fsign :f64 ,b))))
+      (fsub `(and (finf-p :f64 ,a) (finf-p :f64 ,b) (= (fsign :f64 ,a) (fsign :f64 ,b))))
+      (fmul `(or (and (finf-p :f64 ,a) (fzero-p :f64 ,b)) (and (fzero-p :f64 ,a) (finf-p :f64 ,b))))
+      (fdiv `(or (and (finf-p :f64 ,a) (finf-p :f64 ,b)) (and (fzero-p :f64 ,a) (fzero-p :f64 ,b))))))
+
+  (defun x86-exact-fp-body (op mode a b)
+    "the value of x86's OP (fadd fsub fmul fdiv) in MODE of binary64 A (SRC1) and B, NaNs included (above)"
+    (simp `(if (fnan-p :f64 ,a) (fquiet :f64 ,a)
+               (if (fnan-p :f64 ,b) (fquiet :f64 ,b)
+                   (if ,(x86-fp-invalid op a b) ,+x86-indefinite-f64+ (,op :f64 ,mode ,a ,b))))))
+
+  (defun x86-exact-gpr-tiles ()
+    "the scalar float tiles on general registers whose body is exact (X86-SCALAR-GPR-TILES)"
+    (remove-if-not (lambda (tl) (getf tl :exact)) (x86-scalar-gpr-tiles)))
+
+  (defun x86-nan-rule-alternatives (expr kind)
+    "a guest's binary64 OP of A and B with a NaN rule of its own (the PowerPC's: the first NaN quieted,
+     invalid giving the default NaN Q, else the primitive) as x86's exact value X (X86-EXACT-FP-BODY)
+     and Q where X is the indefinite NaN and neither operand is: the only place they differ"
+    (when (and (eq kind :i64) (consp expr) (eq (car expr) 'if) (= (length expr) 4))
+      (destructuring-bind (test nan rest) (cdr expr)
+        (let ((q nil) (tail rest))
+          ;; REST: invalid cases giving one constant Q, then the primitive
+          (loop while (and (consp tail) (eq (car tail) 'if) (= (length tail) 4) (static-p (third tail))
+                           (or (null q) (equal q (third tail))))
+                do (setq q (third tail) tail (fourth tail)))
+          (when (and q (consp tail) (member (car tail) '(fadd fsub fmul fdiv)) (= (length tail) 5)
+                     (eq (second tail) :f64) (keywordp (third tail)))
+            (destructuring-bind (op fmt mode a b) tail
+              (declare (ignore fmt))
+              (let ((nan-any (simp `(if (fnan-p :f64 ,a) (fnan-p :f64 ,a) (fnan-p :f64 ,b))))
+                    (first-nan (simp `(fquiet :f64 (if (fnan-p :f64 ,a) ,a ,b)))))
+                (when (and (equal (simp test) nan-any)
+                           (member (simp nan) (list first-nan (simp `(wrap 64 ,first-nan))) :test #'equal))
+                  ;; each test an equality of 64-bit values, which a compare and a CMOV cover
+                  (let ((x (x86-exact-fp-body op mode a b)) (ind +x86-indefinite-f64+))
+                    ;; X is the indefinite NaN where the operation is invalid (neither operand a NaN) or the
+                    ;; first NaN operand is that NaN itself (the only NaN its quieting makes it); an operand
+                    ;; that is no NaN never has its bits
+                    (list (simp `(if (= ,x ,ind) (if (= ,a ,ind) ,x (if (= ,b ,ind) ,x ,q)) ,x))))))))))))
+
+  (defun x86-scalar-alternatives (expr kind)
+    "the x86 host's alternatives for the scalar cover: the core's (VOCABULARY-ALTERNATIVES) and a guest
+     NaN rule as x86's (X86-NAN-RULE-ALTERNATIVES)"
+    (append (vocabulary-alternatives expr kind) (x86-nan-rule-alternatives expr kind)))
 
   (defun x86-finite-p (x)
     "is X, a binary64 lane, known finite (DOUBLE-FACTS: its exponent never 2047)?"

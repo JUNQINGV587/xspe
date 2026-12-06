@@ -1008,6 +1008,10 @@
                  ((and (= rw 64) (fnonnan-p x))
                   (pushnew "results no NaN by the operands' facts" *prove-exact* :test #'string=)
                   (push (logxor 1 (bv-fnan result 64)) *prove-float-facts*)))
+           ;; IEEE 754 (7.2): an operation gives a NaN only from a NaN operand or an invalid one
+           ;; (BV-FNAN-RESULT), so a value no NaN goes into and no invalid case makes is no NaN
+           (when (= rw w)
+             (push (aig-or other (logxor 1 (bv-fnan result w))) *prove-float-facts*))
            ;; a host form whose result is a NaN: any value
            (let ((out (if *prove-host* (bv-mux other (bv-input rw) result nil) result)))
              (push (list key operands result *prove-host* out other) *prove-floats*)

@@ -735,10 +735,12 @@
                                    :extra-readers extra-readers :fpr-compat fpr-compat)
             (if (or (eq effects :fail) (not (equal (mapcar #'car effects) (mapcar #'car writes))))
                 (values (list :unsupported "symexec gives other writes") nil)
+                ;; a seed is in the effects already (GUEST-PROOF-EFFECTS folds it): no test of the plans
                 (values (prove-writes effects writes :host host
                                                      :fields (guest-field-widths isa insn)
                                                      :slots sl
-                                                     :assume `(and ,@guards ,@(and pin (list pin)))
+                                                     :assume `(and ,@(remove-if #'seed-guard-p guards)
+                                                                   ,@(and pin (list pin)))
                                                      :isa isa)
                         pin)))))))
 

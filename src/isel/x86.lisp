@@ -1253,6 +1253,7 @@
   ;; the host table (tile.lisp): what a pair onto x86-64 binds and emits with
   (define-isel-host :x86
     :tiles x86-tiles :narrow-tiles x86-scalar-tiles :search-tiles x86-all-tiles :leaf-p x86-leaf-p :cost x86-cost
+    :alternatives x86-scalar-alternatives
     :plan-cost x86-plan-cost :share-saving x86-share-saving :leaf-cost x86-leaf-cost :unify-hook x86-unify-hook :bind-target x86-bind-target
     :operand x86-operand-value :lane-cover x86-vec-lane-cover
     :memory (:order :le :read x86-mem :write x86-store :address-width 32 :space-read x86-smem :space-write x86-sstore)

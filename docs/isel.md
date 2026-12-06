@@ -564,13 +564,11 @@ Its forms need AVX-512F, so they are tiles only where the build CPU has it
 (`x86-form-host-p`; `cmake/hostcpu.c` reads it with the OS's AVX-512
 state): `isel_x86scalar` lists the tiles under every feature, then under
 a CPU without AVX-512F, which has none of an EVEX form and the rest the
-same. No pair covers with them yet: the PPU's FPRs and FPSCR are the next
-user (an FPR held in an xmm register). `isel_ppu_floats` is that work's
-yardstick: for each PPU float instruction of an hle build (the kit's), whether
-the pair takes it (today it does not take one that reads FPSCR, which it leaves
-out of its slots) and, with FPSCR[RN] folded to 0 as a seed would, the parts of
-the FPR's value the cover has nothing for (the primitives at `:i64`, the NaN
-paths' `fquiet`, a single's round to odd).
+same. `isel_ppu_floats` is the PPU floats' yardstick: for each PPU float
+instruction of an hle build (the kit's), whether the pair takes it (under its
+seed, "Seeds" above) and, with FPSCR[RN] folded to 0, either its variant (its
+forms and its proof) or the parts of the FPR's value the cover has nothing for
+(a single's round to odd, a fused multiply-add's NaN order).
 
 A guest float register that is a 64-bit leaf (a PPU FPR, which the state
 holds between instructions) reaches those tiles through general registers:
@@ -579,6 +577,20 @@ body over its operands' bits, priced with a VMOVQ (VMOVD for a single) of each
 float operand into an XMM register and one of the result back, which the
 emitter writes (src/rec/gen.lisp, `xmm-node`). A value's tests and choices
 stay integer ones on its bits.
+
+**x86's NaN rule, exact.** Such a tile of a double sum, difference, product or
+quotient has its form's whole value as its body (`x86-exact-fp-body`): the
+first NaN operand quieted, the indefinite NaN #xFFF8000000000000 where the
+operation is invalid (the invalid cases written as tests of the operands'
+bits), else the primitive; it is `:exact`, not `:finite`. A guest whose NaN
+rule differs only in its default NaN (the PowerPC's #x7FF8000000000000) is
+covered through the x86 host's alternatives (`:alternatives`,
+`x86-nan-rule-alternatives`): its value is x86's X, and its own NaN where X is
+the indefinite NaN and neither operand is, which is the one case the two
+differ. Under the PPU's seed (FPSCR[RN] = 0) fadd, fsub, fmul and fdiv are so
+native and proved; the prover reads that a float result is a NaN only from a
+NaN operand or an invalid case (IEEE 754, 7.2), without which the proof had
+no way to know a sum of finite values is no NaN.
 
 A 32-bit lane map computed through binary64 (the SPU's singles: `spu-wide`,
 the operation, `spu-narrow`) is covered in 64-bit lanes

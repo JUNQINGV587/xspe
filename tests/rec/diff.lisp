@@ -4,9 +4,10 @@
 ;; (rec-reference-run, the interpreter), so both print "same" only when the
 ;; machine code computes what the PPU semantics say.
 ;;
-;; The programs: three written out (a loop over the covered instructions,
-;; one with memory, calls, floats, vectors and a system call, and fcfid with
-;; FPSCR[RN] switched around it), and random
+;; The programs: four written out (a loop over the covered instructions,
+;; one with memory, calls, floats, vectors and a system call, fcfid with
+;; FPSCR[RN] switched around it, and the double sum, difference, product and
+;; quotient on NaNs, infinities and their invalid cases), and random
 ;; ones made at build time: covered instructions with random register
 ;; fields (r0, equal fields), rc and oe set at times (no plan then), other
 ;; integer instructions, forward conditional branches and sc. Memory
@@ -84,6 +85,14 @@
                       (loop for (f pos w) in (insn-fields insn)
                             append (list (intern (symbol-name f) :keyword) (random-field f w mem update)))))))))
 
+  (defun fp-constants (values)
+    "FPRs 1, 2... set to VALUES, each (hi << 48) | lo of 16-bit hi and lo, through r3 and the data area"
+    (loop for v in values for f from 1
+          append (let ((hi (ldb (byte 16 48) v)) (lo (ldb (byte 16 0) v)))
+                   (unless (= v (logior (ash hi 48) lo)) (error "fp-constants: ~X is no (hi << 48) | lo" v))
+                   `((lis 3 ,(if (>= hi #x8000) (- hi #x10000) hi)) (sldi 3 3 32) (ori 3 3 ,lo)
+                     (std 3 ,(+ 64 (* 8 f)) 6) (lfd ,f ,(+ 64 (* 8 f)) 6)))))
+
   (defparameter *fixed*
     (list
      ;; the covered instructions in a loop; bdnz ends each block
@@ -110,7 +119,17 @@
      ;; 2^53 + 4 to nearest (the native code) and 2^53 + 2 toward zero (mtfsfi 7 1: the interpreter)
      '((lis 6 4) (li 3 1) (sldi 3 3 53) (addi 3 3 3) (std 3 32 6) (lfd 1 32 6)
        (fcfid 2 1) (mtfsfi 7 1) (fcfid 3 1) (mtfsfi 7 0) (fcfid 4 1)
-       (stfd 2 40 6) (stfd 3 48 6) (stfd 4 56 6))))
+       (stfd 2 40 6) (stfd 3 48 6) (stfd 4 56 6))
+     ;; the double operations natively (FPSCR[RN] = 0) where the PowerPC's NaN rule and x86's differ or
+     ;; may: an invalid case (x86's NaN is #xFFF8000000000000, the PowerPC's #x7FF8000000000000), that
+     ;; NaN as an operand, a signaling one quieted, the first of two NaNs
+     (append '((lis 6 4) (mtfsfi 7 0))
+             (fp-constants '(#xFFF0000000000000 #x7FF0000000000000 #xFFF8000000000000 #x3FF0000000000000
+                             #x7FF0000000000001 #xFFF8000000000123 #x7FF8000000000042 0
+                             #x4002000000000000 #x3FF8000000000000))
+             '((fadd 11 1 2) (fadd 12 3 4) (fadd 13 4 3) (fadd 14 5 4) (fadd 15 4 6) (fadd 16 7 6)
+               (fsub 17 1 1) (fmul 18 8 2) (fdiv 19 8 8) (fdiv 20 2 2)
+               (fadd 21 9 10) (fsub 22 9 10) (fmul 23 9 10) (fdiv 24 9 10)))))
 
   (defconstant +nrandom+ 48)
   (defconstant +rlen+ 40)
@@ -353,6 +372,29 @@
     (host-write-string (if (and (= n1 n2) (same-p *a* *b*)) " same" " DIFFER"))
     (host-newline)))
 
+;; The NaN program (the fourth written out): its block's last float operations natively (n) and their
+;; results, the interpreter's too when "same"
+(defun run-nans (k &optional (first-fpr 11) (nops 14) (nfprs 14))
+  (declare (type u32 k first-fpr nops nfprs))
+  (let ((end (load-program k)) (n1 0) (n2 0) (mask 0) (len 0) (first-op 0))
+    (declare (type u32 n1 n2 len first-op) (type u64 mask))
+    (init *a* k)
+    (setq n1 (ppu-run *a* end 100000))
+    (init *b* k)
+    (rec-reset)
+    (setq n2 (rec-run *b* end 100000))
+    (setq len (aref *rec-len* (rec-slot +org+)) mask (aref *rec-mask* (rec-slot +org+))
+          first-op (- (aref *lens* k) nops))
+    (host-write-string "prog ") (host-write-dec k) (host-write-string ", floats on NaNs: the last ")
+    (host-write-dec nops) (host-write-string " instructions ")
+    (dotimes (i nops) (when (< (+ first-op i) len) (host-write-string (if (logbitp (+ first-op i) mask) "n" "i"))))
+    (host-newline)
+    (dotimes (f nfprs)
+      (host-write-string "  f") (host-write-dec (+ f first-fpr)) (host-write-string " ")
+      (host-write-hex (aref (ppu-fpr *b*) (+ f first-fpr)) 16) (host-newline))
+    (host-write-string (if (and (= n1 n2) (same-p *a* *b*)) "  same" "  DIFFER"))
+    (host-newline)))
+
 ;; Linked blocks (block.lisp, hosts.lisp). With no stop (all ones) a run goes on from a block's
 ;; normal end through its cell to the next block while the budget covers it. Each program is run
 ;; twice from the same state, the second time with the cells the first filled, against the
@@ -503,6 +545,7 @@
   (host-write-string ", interpreted ") (host-write-udec *rec-fallback*)
   (host-newline)
   (run-seeded 2)
+  (run-nans 3)
   ;; linked blocks: no stop, so a run follows its exits' cells
   (dotimes (k +nprogs+) (run-linked k))
   (run-linked-budgets 80)

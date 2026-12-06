@@ -76,18 +76,18 @@ this build answers as lle
 as an hle build:
   an order of two doubles against their keys' order: unknown "the counterexample is the model's: both sides"
   the keys' order against 1, the order assumed: unknown "the counterexample is the model's: its inputs do not hold the question's assumption"
-  a difference against the sum (wrong): refuted, values differ T, the guest's is the primitive's T, by a sampled input
+  a difference against the sum (wrong): refuted, values differ T, the guest's is the primitive's T
   a product toward zero against to nearest even, plain doubles (wrong): refuted, values differ T, the guest's is the primitive's T, by a sampled input
-  a product against the sum (wrong): refuted, values differ T, the guest's is the primitive's T, by a sampled input
+  a product against the sum (wrong): refuted, values differ T, the guest's is the primitive's T
   an unsigned word converted against the signed one (wrong): refuted, values differ T, the guest's is the primitive's T, by a sampled input
   a product against itself with a bit flipped (wrong): refuted, values differ T, the guest's is the primitive's T
   one product against itself, any operands (a NaN, zero times an infinity): refuted, values differ T, 1 host form fed operands whose result is a NaN (the sides agree with the primitive's value there)
 as an lle build:
   an order of two doubles against their keys' order: unknown "the counterexample is the model's: both sides"
   the keys' order against 1, the order assumed: unknown "the counterexample is the model's: its inputs do not hold the question's assumption"
-  a difference against the sum (wrong): unknown "the counterexample is the model's: both sides"
+  a difference against the sum (wrong): refuted, values differ T, the guest's is the primitive's T
   a product toward zero against to nearest even, plain doubles (wrong): unknown "the counterexample is the model's: both sides"
-  a product against the sum (wrong): unknown "the counterexample is the model's: both sides"
+  a product against the sum (wrong): refuted, values differ T, the guest's is the primitive's T
   an unsigned word converted against the signed one (wrong): unknown "the counterexample is the model's: both sides"
   a product against itself with a bit flipped (wrong): refuted, values differ T, the guest's is the primitive's T
   one product against itself, any operands (a NaN, zero times an infinity): refuted, values differ T, 1 host form fed operands whose result is a NaN (the sides agree with the primitive's value there)

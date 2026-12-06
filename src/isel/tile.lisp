@@ -210,7 +210,8 @@
               (*leaf-cost* (host-entry ,h :leaf-cost nil))
               (*unify-hook* (host-entry ,h :unify-hook nil))
               (*bind-target* (host-entry ,h :bind-target nil))
-              (*lane-cover* (host-entry ,h :lane-cover nil)))
+              (*lane-cover* (host-entry ,h :lane-cover nil))
+              (*alternatives* (host-entry ,h :alternatives *alternatives*)))
          ,@body)))
 
   (defun host-memory-model (x host &optional guest)
