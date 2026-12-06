@@ -247,6 +247,21 @@
   (put-str #x80040000 "bu10:BASCUS-00000TEST")
   (want "slot 2 without a card: open" (b-call #x32 #x80040000 1 0) #xFFFFFFFF)
   (want "_get_errno: 10h" (b-call #x54 0 0 0) #x10)
+  ;; a name of 20 characters, the most a directory frame holds, made on a fresh card and found again: the
+  ;; direntry's name ends with its 00h at 14h, so a program's strcmp of it with the name it made matches
+  (sys.ps1::card-format 0)
+  (put-str #x80040000 "bu00:BASCUS-00000TWENTYCH")
+  (let ((fd (b-call #x32 #x80040000 (logior #x202 (ash 1 16)) 0)))
+    (want "fresh card: open(\"bu00:BASCUS-00000TWENTYCH\", 10202h): made" fd 2)
+    (want "close(fd)" (b-call #x36 fd 0 0) fd))
+  (dotimes (i #x28) (wr8 (+ #x80041000 i) #xEE))
+  (want "firstfile2(\"bu00:BASCUS-00000TWENTYCH\")" (b-call #x42 #x80040000 #x80041000 0) #x80041000)
+  (want-events "firstfile2 reads the card" '((#xF4000001 4) (#xF0000011 4)))
+  (want "the direntry's name bytes 10h-13h (\"TYCH\")" (rd32 #x80041010) #x48435954)
+  (want "its byte 14h, the name's end" (rd8 #x80041014) 0)
+  (want "its size" (rd32 #x80041018) #x2000)
+  (want "its first sector" (rd32 #x80041020) #x40)
+  (want "nextfile: no other" (b-call #x43 #x80041000 0 0) 0)
   ;; ---- a program run into data: an exception with no handler at every instruction, 16 said, then counted
   (kernel-setup 4 16)
   (dotimes (i 1000)

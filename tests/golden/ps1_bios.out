@@ -112,6 +112,19 @@ block 2: deleted last                                        000000A3
 then firstfile2("bu00:*")                                    00000000
 slot 2 without a card: open                                  FFFFFFFF
 _get_errno: 10h                                              00000010
+fresh card: open("bu00:BASCUS-00000TWENTYCH", 10202h): made  00000002
+close(fd)                                                    00000002
+firstfile2("bu00:BASCUS-00000TWENTYCH")                      80041000
+firstfile2 reads the card: events raised                     00000002
+firstfile2 reads the card: event 0 class                     F4000001
+firstfile2 reads the card: event 0 spec                      00000004
+firstfile2 reads the card: event 1 class                     F0000011
+firstfile2 reads the card: event 1 spec                      00000004
+the direntry's name bytes 10h-13h ("TYCH")                   48435954
+its byte 14h, the name's end                                 00000000
+its size                                                     00002000
+its first sector                                             00000040
+nextfile: no other                                           00000000
 bios: exception 10 at 80100000 badvaddr 00000000 ra 80001234 sp 801F0000 tcb 0000E000
 bios: exception 10 at 80100004 badvaddr 00000004 ra 80001234 sp 801F0000 tcb 0000E000
 bios: exception 10 at 80100008 badvaddr 00000008 ra 80001234 sp 801F0000 tcb 0000E000
