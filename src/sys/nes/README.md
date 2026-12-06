@@ -20,7 +20,7 @@ firmware the games call: hle, mle and lle are the same machine.
 | `present.lisp` | the 512 colours from the 2C02's signal, the screen's hash (`--frame-hash`), a frame's end |
 | `ppu.lisp` | the PPU's registers, its I/O latch and its decay, its memory, VBlank and the NMI, dot by dot |
 | `render.lisp` | the picture dot by dot: the background's fetches and shifters, sprite evaluation, the sprite units, the pixel, sprite 0 hit |
-| `apu.lisp` | the frame counter and its IRQ, the channels' length counters, envelopes, sweeps and linear counter, the DMC (timer, output unit, reader, IRQ), `$4015` |
+| `apu.lisp` | the frame counter and its IRQ, the channels' length counters, envelopes, sweeps and linear counter, the DMC (timer, output unit, reader, IRQ), `$4015`, the channels' sound and the mixer at 48 kHz |
 | `pad.lisp` | the two controllers' shift registers and their strobe |
 | `mem.lisp` | the memory map, the data bus, a CPU cycle's clocks and the NMI's sampling, the sprite DMA and the DMC's |
 | `boot.lisp` | power on and reset |
@@ -50,7 +50,7 @@ page they used. AccuracyCoin's tests ([ACCURACYCOIN]), each checked on an NTSC c
   $2007's read buffer two dots after the read and its conflicts with the fetches,
   the stale units after rendering is turned off at dot 339 (AccuracyCoin's "OAM
   Corruption", "$2007 Stress Test", "Stale BG Shift Registers").
-- The channels' sound to the host (their sequencers and the mixer); the DMC DMA's
+- The console's other audio filters (a 667 Hz high-pass, a 14 kHz low-pass); the DMC DMA's
   overlap with the sprite DMA and its aborts to the cycle; the APU registers' bus
   conflicts (AccuracyCoin's "DMC DMA + OAM DMA", "Explicit/Implicit DMA Abort",
   "DMC DMA Bus Conflicts", "APU Register Activation").

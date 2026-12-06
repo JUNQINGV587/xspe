@@ -32,8 +32,15 @@
 ;;;; write enables the channels, starts or stops the DMC (its first DMA after
 ;;;; the write's delay of 3 or 4 cycles) and clears the DMC's IRQ flag.
 ;;;;
-;;;; Not described yet: the channels' sound out to the host (their timers and
-;;;; sequencers' outputs, the mixer).
+;;;; The sound ([NESDEV] "APU Pulse", "APU Triangle", "APU Noise", "APU
+;;;; Mixer"): the pulses' timers count APU cycles over their 8-step duty
+;;;; sequences (12.5%, 25%, 50%, 75% negated), silent with the length at 0, a
+;;;; period below 8 or a sweep target past $7FF; the triangle's counts CPU
+;;;; cycles over its 32 steps while its length and linear counter are not 0;
+;;;; the noise's 15-bit LFSR shifts at its period (bit 0 XOR bit 1, or bit 6 in
+;;;; mode 1), sounding while bit 0 is 0. The mixer's two nonlinear sums, then a
+;;;; 37 Hz high-pass filter (the console's first; the others are not
+;;;; described), at 48 kHz through lib's AUDIO-PUT, both sides the same.
 
 (in-package :sys.nes)
 
@@ -78,6 +85,9 @@
 (defparameter *lin-counter* 0)
 (defparameter *lin-reload* 0)
 (defparameter *lin-flag* 0)
+(declaim (type (simple-array u8 (2)) *pulse-duty*) (type u16 *tri-period*))
+(defparameter *pulse-duty* (make-array 2 :element-type 'u8 :initial-element 0))
+(defparameter *tri-period* 0)
 
 ;; the DMC
 (declaim (type u16 *dmc-timer* *dmc-addr* *dmc-left* *dmc-cur*) (type u8 *dmc-ctrl* *dmc-load* *dmc-len* *dmc-irq*
@@ -129,6 +139,73 @@
     (if (or (= (aref *sweep-div* i) 0) (= (aref *sweep-reload* i) 1))
         (setf (aref *sweep-div* i) (logand (ash r -4) 7) (aref *sweep-reload* i) 0)
         (setf (aref *sweep-div* i) (- (aref *sweep-div* i) 1))))
+  nil)
+
+;; the sound's timers and sequencers
+(declaim (type (simple-array u16 (4)) *ch-timer*) (type (simple-array u8 (4)) *ch-step*)
+         (type u16 *nz-lfsr*) (type u8 *nz-ctrl* *audio-on*) (type u64 *snd-acc*)
+         (type single-float *hp-x* *hp-y*) (type (simple-array u16 (16)) *nz-periods*))
+(defparameter *ch-timer* (make-array 4 :element-type 'u16 :initial-element 0))
+(defparameter *ch-step* (make-array 4 :element-type 'u8 :initial-element 0))
+(defparameter *nz-lfsr* 1)
+(defparameter *nz-ctrl* 0)              ; $400E
+(defparameter *nz-periods* (make-array 16 :element-type 'u16 :initial-contents
+                                       '(4 8 16 32 64 96 128 160 202 254 380 508 762 1016 2034 4068)))
+(defparameter *audio-on* 1)             ; 0: no samples made (the tests')
+(defparameter *snd-acc* 0)              ; 48000 x CPU cycles, against 1789773 a sample
+(defparameter *hp-x* 0.0)
+(defparameter *hp-y* 0.0)
+
+(defun pulse-out (i)
+  "pulse I's output, 0-15"
+  (declare (type u8 i))
+  (if (or (= (aref *len* i) 0) (< (aref *sweep-period* i) 8) (> (sweep-target i) #x7FF)
+          (not (logbitp (- 7 (aref *ch-step* i)) (case (aref *pulse-duty* i) (0 #x40) (1 #x60) (2 #x78) (t #x9F)))))
+      0
+      (if (= (aref *env-const* i) 1) (aref *env-param* i) (aref *env-decay* i))))
+
+(defun noise-out ()
+  (if (or (= (aref *len* 3) 0) (logbitp 0 *nz-lfsr*))
+      0
+      (if (= (aref *env-const* 3) 1) (aref *env-param* 3) (aref *env-decay* 3))))
+
+(defun triangle-out ()
+  (let ((s (aref *ch-step* 2)))
+    (declare (type u8 s))
+    (if (< s 16) (- 15 s) (- s 16))))
+
+(defun sound-cycle ()
+  "one CPU cycle of the channels' timers, and a sample when one is due"
+  (when (not (get-cycle-p))
+    (dotimes (i 2)
+      (if (= (aref *ch-timer* i) 0)
+          (setf (aref *ch-timer* i) (aref *sweep-period* i) (aref *ch-step* i) (logand (+ (aref *ch-step* i) 1) 7))
+          (setf (aref *ch-timer* i) (- (aref *ch-timer* i) 1)))))
+  (if (= (aref *ch-timer* 2) 0)
+      (progn (setf (aref *ch-timer* 2) *tri-period*)
+             (when (and (> (aref *len* 2) 0) (> *lin-counter* 0))
+               (setf (aref *ch-step* 2) (logand (+ (aref *ch-step* 2) 1) 31))))
+      (setf (aref *ch-timer* 2) (- (aref *ch-timer* 2) 1)))
+  (if (= (aref *ch-timer* 3) 0)
+      (let ((fb (logxor (logand *nz-lfsr* 1) (logand (ash *nz-lfsr* (if (logbitp 7 *nz-ctrl*) -6 -1)) 1))))
+        (declare (type u16 fb))
+        (setf (aref *ch-timer* 3) (- (aref *nz-periods* (logand *nz-ctrl* 15)) 1))
+        (setq *nz-lfsr* (logior (ash *nz-lfsr* -1) (ash fb 14))))
+      (setf (aref *ch-timer* 3) (- (aref *ch-timer* 3) 1)))
+  (when (= *audio-on* 1)
+    (setq *snd-acc* (+ *snd-acc* 48000))
+    (when (>= *snd-acc* 1789773)
+      (setq *snd-acc* (- *snd-acc* 1789773))
+      (let* ((p (+ (pulse-out 0) (pulse-out 1)))
+             (pa (if (= p 0) 0.0 (/ 95.88 (+ (/ 8128.0 (float p 1.0)) 100.0))))
+             (tt (+ (/ (float (triangle-out) 1.0) 8227.0) (/ (float (noise-out) 1.0) 12241.0)
+                    (/ (float *dmc-out* 1.0) 22638.0)))
+             (tn (if (= tt 0.0) 0.0 (/ 159.79 (+ (/ 1.0 tt) 100.0))))
+             (x (+ pa tn))
+             (y (+ (- x *hp-x*) (* 0.99517 *hp-y*))))
+        (declare (type u8 p) (type single-float pa tt tn x y))
+        (setq *hp-x* x *hp-y* y)
+        (audio-put y y))))
   nil)
 
 (defun quarter-frame ()
@@ -215,6 +292,7 @@
     (setq *fc-clear* 0)
     (fc-flag-set 0))
   (dmc-cycle)
+  (sound-cycle)
   (let ((c *fc-cycle*))
     (declare (type u32 c))
     (if (= *fc-mode* 0)
@@ -254,16 +332,19 @@
   (case a
     ((#x4000 #x4004 #x400C)
      (let ((i (if (= a #x4000) 0 (if (= a #x4004) 1 3))))
-       (setf (aref *len-halt* i) (bit-at v 5) (aref *env-const* i) (bit-at v 4) (aref *env-param* i) (logand v 15))))
+       (setf (aref *len-halt* i) (bit-at v 5) (aref *env-const* i) (bit-at v 4) (aref *env-param* i) (logand v 15))
+       (when (< i 2) (setf (aref *pulse-duty* i) (ash v -6)))))
     ((#x4001 #x4005) (let ((i (if (= a #x4001) 0 1))) (setf (aref *sweep-reg* i) v (aref *sweep-reload* i) 1)))
     ((#x4002 #x4006) (let ((i (if (= a #x4002) 0 1)))
                        (setf (aref *sweep-period* i) (logior (logand (aref *sweep-period* i) #x700) v))))
     ((#x4003 #x4007) (let ((i (if (= a #x4003) 0 1)))
                        (setf (aref *sweep-period* i) (logior (logand (aref *sweep-period* i) #xFF) (ash (logand v 7) 8))
-                             (aref *env-start* i) 1)
+                             (aref *env-start* i) 1 (aref *ch-step* i) 0)
                        (len-load i v)))
+    (#x400A (setq *tri-period* (logior (logand *tri-period* #x700) v)))
     (#x4008 (setf (aref *len-halt* 2) (bit-at v 7)) (setq *lin-reload* (logand v #x7F)))
-    (#x400B (len-load 2 v) (setq *lin-flag* 1))
+    (#x400B (len-load 2 v) (setq *lin-flag* 1 *tri-period* (logior (logand *tri-period* #xFF) (ash (logand v 7) 8))))
+    (#x400E (setq *nz-ctrl* v))
     (#x400F (len-load 3 v) (setf (aref *env-start* 3) 1))
     (#x4010 (setq *dmc-ctrl* v)
             (when (= (bit-at v 7) 0) (dmc-irq-set 0)))
@@ -294,5 +375,6 @@
   (setq *dmc-ctrl* 0 *dmc-left* 0 *dmc-irq* 0 *dmc-buf-full* 0 *dmc-dma* 0 *dmc-start-in* 0 *dmc-bits* 8 *dmc-silent* 1
         *dmc-timer* (- (aref *dmc-rates* 0) 1))
   (irq-set +irq-dmc+ 0)
+  (setq *nz-lfsr* 1 *snd-acc* 0 *hp-x* 0.0 *hp-y* 0.0)
   (apu-write #x4017 *fc-written*)
   nil)

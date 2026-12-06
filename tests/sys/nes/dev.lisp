@@ -23,7 +23,7 @@
 
 (defun fresh ()
   "power on with an NROM board of 32 KiB of PRG ROM (zeros) and 8 KiB of CHR RAM"
-  (setq *prg-size* 32768 *chr-size* 8192 *chr-ram* 1 *prg-ram-size* 0 *mapper* 0 *mirror* 1 *battery* 0)
+  (setq *prg-size* 32768 *chr-size* 8192 *chr-ram* 1 *prg-ram-size* 0 *mapper* 0 *mirror* 1 *battery* 0 *audio-on* 0)
   (dotimes (k 32768) (mem-write 8 (+ +prg-rom+ k) 0))
   (dotimes (k 8192) (mem-write 8 (+ +chr+ k) 0))
   (nes-power-on))
