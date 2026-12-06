@@ -19,5 +19,12 @@ a thread's pseudo-handle: E401
 a subtype and a handle: F001
 nx: GetInfo 0 (subtype 0000000000000000) has no answer here
 the core mask: F001, the run stops: 1
+nx: GetInfo 11 answers a SplitMix64 sequence seeded with the virtual clock, 0 us (no console's generator to read)
+GetInfo 11, subtype 0: 0 E220A8397B1DCDAF
+GetInfo 11, subtype 1: 0 6E789E6AA1B965F5
+GetInfo 11, subtype 2: 0 06C45D188009454F
+GetInfo 11, subtype 3: 0 F88BB8A8724C81ED
+GetInfo 11, subtype 4: E801
+GetInfo 11, the process's handle: E401
 0 wrong
 [exit 0]

@@ -258,6 +258,7 @@
   (event-reset)
   (vm-reset)
   (shm-reset)
+  (info-reset)
   (setq *h-next* 1 *k-exit* 0 *k-turn* 0 *k-parked* 0 *k-todo* 0))
 
 (defun kernel-boot (entry arg stack prio core)

@@ -25,6 +25,9 @@
 ;;;;   23      IsApplication: 1
 ;;;;   28      the alias region's extra size: 0
 ;;;;
+;;;; And one id that asks of the system, not of the process: 11, the
+;;;; random entropy (below).
+;;;;
 ;;;; The kernel does not keep the core and priority masks of the NPDM's
 ;;;; capabilities: any other id (0 and 1, the masks, among them) stops the
 ;;;; run as an SVC with no body does, with the id said (*K-TODO*), so that
@@ -62,9 +65,47 @@
       (23 1)
       (t 0))))
 
+;;; RandomEntropy (11): four words of the system's entropy, the subtype
+;;; their index (0 to 3, else InvalidCombination), for no handle (0, else
+;;; InvalidHandle), as [SCARLETNX] svc_mem.c (svc_get_info, entropy) answers
+;;; it. There is no console's generator here: the words are a SplitMix64
+;;; sequence [SPLITMIX], each with its low bit set as ScarletNX's, its seed
+;;; the virtual clock at the first call, so that a run on the deterministic
+;;; scheduler gets the same words each time. Said once.
+
+(defconstant +info-entropy+ 11)
+(declaim (type (simple-array (unsigned-byte 64) (4)) *info-entropy*)
+         (type (unsigned-byte 8) *info-entropy-made*))
+(defparameter *info-entropy* (make-array 4 :element-type '(unsigned-byte 64) :initial-element 0))
+(defparameter *info-entropy-made* 0)
+
+(defun info-reset () (setq *info-entropy-made* 0) nil)
+
+(defun info-entropy (i)
+  "the entropy's word I, 0 to 3"
+  (declare (type (unsigned-byte 64) i))
+  (when (= *info-entropy-made* 0)
+    (let ((s (clock-now)))
+      (declare (type (unsigned-byte 64) s))
+      (say 0 "nx: GetInfo 11 answers a SplitMix64 sequence seeded with the virtual clock, " (udec s)
+           " us (no console's generator to read)")
+      (dotimes (k 4)
+        (setq s (wrap 64 (+ s #x9E3779B97F4A7C15)))
+        (let* ((z s)
+               (z (wrap 64 (* (logxor z (ash z -30)) #xBF58476D1CE4E5B9)))
+               (z (wrap 64 (* (logxor z (ash z -27)) #x94D049BB133111EB))))
+          (declare (type (unsigned-byte 64) z))
+          (setf (aref *info-entropy* k) (logior (logxor z (ash z -31)) 1)))))
+    (setq *info-entropy-made* 1))
+  (aref *info-entropy* i))
+
 ;; svcGetInfo
 (defsvc get-info
-  (cond ((= (info-known-p info-type) 0)
+  (cond ((= info-type +info-entropy+)
+         (cond ((/= handle 0) rc-invalid-handle)
+               ((>= info-subtype 4) rc-invalid-combination)
+               (t (setq out (info-entropy info-subtype)) rc-ok)))
+        ((= (info-known-p info-type) 0)
          (say 0 "nx: GetInfo " (udec info-type) " (subtype " (hex info-subtype 16) ") has no answer here")
          (setq *k-todo* 1)
          rc-invalid-enum-value)
