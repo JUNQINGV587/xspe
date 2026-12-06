@@ -24,4 +24,4 @@
     ;; host1x (host1x.lisp)
     #:tegra-host1x #:make-tegra-host1x #:th1x-reset #:th1x-incr #:th1x-read #:th1x-write
     ;; DFLL (dfll.lisp)
-    #:tegra-dfll #:make-tegra-dfll #:tdfll-read #:tdfll-write))
+    #:tegra-dfll #:make-tegra-dfll #:tdfll-reset #:tdfll-read #:tdfll-write))

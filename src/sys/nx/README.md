@@ -119,8 +119,10 @@ frame (src/dev/tegra/host1x.lisp: only the sync points of host1x), and
 tells pm that boot is done. pm launches boot2's system modules. pcv
 (the module that registers pcv, clkrst, rgltr, rtc and bpc) sets its
 clocks through CAR's CLK_ENB_x_SET registers and reads them back, then
-moves the CPU's clock to the DFLL (src/dev/tegra/dfll.lisp: the closed
-loop locked at once, its monitor and its I2C status; no voltage sent).
+moves the CPU's clock to the DFLL (src/dev/tegra/dfll.lisp: the
+loop's samples, 32 x DIV cycles of the 51 MHz reference, 80 us for
+pcv's DIV; the closed loop locked in one sample; the monitor's NEW
+flag, which pcv polls; the I2C status; no voltage sent).
 Boot stops where pcv then puts PLLX in IDDQ and reads
 PLLX_HW_CTRL_CFG (CAR 548h) as 0: pcv asks for fatal:u at once (fatal
 is not up yet, so pcv waits for ever). What pcv expects in 548h is not

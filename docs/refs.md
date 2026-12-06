@@ -2010,8 +2010,11 @@ code is never translated or copied. Cite the file and the commit.
   28h with the source FREQ 6, DFLL_MONITOR_DATA 2Ch with VAL 15:0 and
   NEW 16), the DVCO's rate as MULT x (the reference / 2)
   (DVCO_RATE_TO_MULT) and the monitor's unit, 4 cycles of the reference
-  (REF_CLK_CYC_PER_DVCO_SAMPLE, dfll_calc_monitored_rate). Used by
-  src/dev/tegra (dfll.lisp).
+  (REF_CLK_CYC_PER_DVCO_SAMPLE, dfll_calc_monitored_rate), the
+  reference's 51 MHz (REF_CLOCK_RATE) and the sample period, DFLL_CONFIG
+  04h's DIV = reference / (sample rate x 32) (dfll_set_default_params).
+  It does not say how MONITOR_DATA's NEW clears, nor how long the
+  closed loop takes to lock. Used by src/dev/tegra (dfll.lisp).
 
 - **[GCCINT11]** Free Software Foundation. *GNU Compiler Collection (GCC)
   Internals*, for GCC 11.1.0, section 18.15 "Condition Code Status" with
