@@ -79,10 +79,6 @@ list(APPEND psp_auto_xfail
     threads/fpl/free threads/fpl/priority threads/fpl/refer threads/fpl/tryallocate
     # the kernel's callbacks not described yet
     threads/lwmutex/callbacks
-    # message pipes not described yet
-    threads/msgpipe/cancel threads/msgpipe/create threads/msgpipe/data threads/msgpipe/delete
-    threads/msgpipe/msgpipe threads/msgpipe/receive threads/msgpipe/refer threads/msgpipe/send
-    threads/msgpipe/tryreceive threads/msgpipe/trysend
     # the scheduler's costs and orders not described yet
     threads/scheduling/alarmcosts threads/scheduling/callcosts threads/scheduling/costs
     threads/scheduling/delaylen threads/scheduling/delayzero threads/scheduling/dispatch
