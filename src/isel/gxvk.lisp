@@ -22,7 +22,10 @@
 ;;;;   textures   texture maps 0-7 decoded on the CPU (ISA.GX:TEX-TEXEL, every
 ;;;;              format, TLUTs) into RGBA8 images, image row r = texture row
 ;;;;              r; cached by address, format, size and TLUT, checked by a
-;;;;              hash of their bytes once a frame; the base level only
+;;;;              hash of their bytes once a frame; the base level only. The
+;;;;              modules, samplers, views and textures are kept in the
+;;;;              presenter's PAIR-CACHE (src/present/paircache.lisp), as the
+;;;;              PICA's pair keeps its own
 ;;;;   coherence  the EFB's colour is the GPU's: before a copy or the CPU
 ;;;;              reads it (GX-HOST-SYNC) it is read back into the reference's
 ;;;;              (FL-COLOR), and what the CPU's side changes there (a copy's
@@ -41,10 +44,6 @@
 
 (in-package :gxvk)
 
-(defmacro gv-modules () 64)
-(defmacro gv-textures () 32)
-(defmacro gv-samplers () 32)
-(defmacro gv-views () 64)
 (defconstant +gv-floats+ 44)              ; a vertex
 (defconstant +gv-batch+ 12288)            ; vertices a batch holds
 (defconstant +gv-efb+ #xF0000000)         ; the EFB's colour image's key: no guest address
@@ -54,17 +53,11 @@
 (defconstant +gv-rgba8+ 37)               ; VK_FORMAT_R8G8B8A8_UNORM
 
 (declaim (type u32 *gv-draws* *gv-skips* *gv-why* *gv-syncs* *gv-loads* *gv-pending* *gv-dirty* *gv-cpu-newer*
-               *gv-count* *gv-vs* *gv-mod-count* *gv-mod-next* *gv-tex-count* *gv-tex-next* *gv-tex-decoded*
-               *gv-smp-count* *gv-smp-next* *gv-view-count* *gv-view-next* *gv-dummy* *gv-check-every*
-               *gv-sync-number* *gv-checks* *gv-depth-said*)
+               *gv-count* *gv-vs* *gv-tex-decoded* *gv-check-every* *gv-sync-number* *gv-checks* *gv-depth-said*)
          (type u64 *gv-differ*)
          (type (simple-array u32 (9)) *gv-why-count*)
          (type (simple-array single-float (540672)) *gv-batch*)
-         (type (simple-array u64 (64)) *gv-mod-key* *gv-mod-handle*)
-         (type (simple-array u64 (32)) *gv-tex-key* *gv-tex-hash* *gv-smp-key* *gv-smp-handle*)
-         (type (simple-array u32 (32)) *gv-tex-address* *gv-tex-image* *gv-tex-checked*)
-         (type (simple-array u32 (64)) *gv-view-image*) (type (simple-array u64 (64)) *gv-view-handle*)
-         (type (simple-array u64 (20)) *gv-views* *gv-samplers*) (type (simple-array u32 (20)) *gv-layouts*))
+         (type pair-cache *gv-cache*))
 
 (defparameter *gv-draws* 0)
 (defparameter *gv-skips* 0)
@@ -78,31 +71,10 @@
 (defparameter *gv-cpu-newer* 1)           ; 1: the CPU's side is newer (load it before the next draw)
 (defparameter *gv-count* 0)               ; vertices in the batch
 (defparameter *gv-batch* (make-array 540672 :element-type 'single-float :initial-element 0.0))
-(defparameter *gv-vs* 0)
-(defparameter *gv-mod-key* (make-array 64 :element-type 'u64 :initial-element 0))
-(defparameter *gv-mod-handle* (make-array 64 :element-type 'u64 :initial-element 0))
-(defparameter *gv-mod-count* 0)
-(defparameter *gv-mod-next* 0)
-(defparameter *gv-tex-key* (make-array 32 :element-type 'u64 :initial-element 0))
-(defparameter *gv-tex-hash* (make-array 32 :element-type 'u64 :initial-element 0))
-(defparameter *gv-tex-address* (make-array 32 :element-type 'u32 :initial-element 0))
-(defparameter *gv-tex-image* (make-array 32 :element-type 'u32 :initial-element 0))
-(defparameter *gv-tex-checked* (make-array 32 :element-type 'u32 :initial-element 0))
-(defparameter *gv-tex-count* 0)
-(defparameter *gv-tex-next* 0)
+(defparameter *gv-vs* 0)                  ; the vertex shader's module: its slot + 1
+;; the modules (by PRESENT-GX-KEY), samplers, views and decoded textures (src/present/paircache.lisp)
+(defparameter *gv-cache* (make-pair-cache))
 (defparameter *gv-tex-decoded* 0)
-(defparameter *gv-smp-key* (make-array 32 :element-type 'u64 :initial-element 0))
-(defparameter *gv-smp-handle* (make-array 32 :element-type 'u64 :initial-element 0))
-(defparameter *gv-smp-count* 0)
-(defparameter *gv-smp-next* 0)
-(defparameter *gv-view-image* (make-array 64 :element-type 'u32 :initial-element 0))
-(defparameter *gv-view-handle* (make-array 64 :element-type 'u64 :initial-element 0))
-(defparameter *gv-view-count* 0)
-(defparameter *gv-view-next* 0)
-(defparameter *gv-dummy* 0)
-(defparameter *gv-views* (make-array 20 :element-type 'u64 :initial-element 0))
-(defparameter *gv-samplers* (make-array 20 :element-type 'u64 :initial-element 0))
-(defparameter *gv-layouts* (make-array 20 :element-type 'u32 :initial-element 0))
 ;; --raster-check: every N-th sync compared (0 never); the syncs so far; the compares and the pixels that differed
 (defparameter *gv-check-every* 0)
 (defparameter *gv-sync-number* 0)
@@ -119,26 +91,14 @@
 
 (defun present-gpu-open (p)
   (declare (type present p) (ignorable p))
-  (setq *gv-mod-count* 0 *gv-mod-next* 0 *gv-vs* 0 *gv-tex-count* 0 *gv-tex-next* 0 *gv-smp-count* 0
-        *gv-smp-next* 0 *gv-view-count* 0 *gv-view-next* 0 *gv-dummy* 0 *gv-pending* 0 *gv-dirty* 0
-        *gv-cpu-newer* 1 *gv-count* 0)
+  (pair-cache-open *gv-cache*)
+  (setq *gv-vs* 0 *gv-pending* 0 *gv-dirty* 0 *gv-cpu-newer* 1 *gv-count* 0)
   nil)
 
 (defun present-gpu-close (p)
   (declare (type present p))
-  (dotimes (i *gv-mod-count*)
-    (unless (= (aref *gv-mod-handle* i) 0) (host-vk-destroy-shader-module (pr-device p) (aref *gv-mod-handle* i) 0))
-    (setf (aref *gv-mod-handle* i) 0 (aref *gv-mod-key* i) 0))
-  (dotimes (i *gv-view-count*)
-    (unless (= (aref *gv-view-handle* i) 0) (vk-destroy-image-view (pr-device p) (aref *gv-view-handle* i)))
-    (setf (aref *gv-view-handle* i) 0 (aref *gv-view-image* i) 0))
-  (dotimes (i *gv-smp-count*)
-    (unless (= (aref *gv-smp-handle* i) 0) (vk-destroy-sampler (pr-device p) (aref *gv-smp-handle* i)))
-    (setf (aref *gv-smp-handle* i) 0 (aref *gv-smp-key* i) 0))
-  (dotimes (i *gv-tex-count*)
-    (unless (= (aref *gv-tex-image* i) 0) (host-vkp-image-free (aref *gv-tex-image* i)))
-    (setf (aref *gv-tex-image* i) 0 (aref *gv-tex-address* i) 0 (aref *gv-tex-key* i) 0))
-  (setq *gv-mod-count* 0 *gv-view-count* 0 *gv-tex-count* 0 *gv-vs* 0 *gv-smp-count* 0 *gv-dummy* 0)
+  (pair-cache-close *gv-cache* p)
+  (setq *gv-vs* 0)
   nil)
 
 ;;; ---- the batch ----------------------------------------------------------------------------------
@@ -167,24 +127,7 @@
 
 ;;; ---- modules, textures, samplers ------------------------------------------------------------------
 
-(defun gv-module (p g kind)
-  "the vertex shader (KIND 0) or the fragment shader of state G -> its slot + 1, 0 on failure"
-  (declare (type present p) (type gfx g) (type u8 kind))
-  (let ((key (if (= kind 0) 1 (present-gx-key g))))
-    (declare (type u64 key))
-    (dotimes (i *gv-mod-count*)
-      (when (= (aref *gv-mod-key* i) key) (return-from gv-module (+ i 1))))
-    (let ((h (present-gx-module *present-arena* (pr-device p) g kind)))
-      (declare (type u64 h))
-      (vka-reset *present-arena*)
-      (when (= h 0) (return-from gv-module 0))
-      (let ((slot (if (< *gv-mod-count* (gv-modules))
-                      (prog1 *gv-mod-count* (setq *gv-mod-count* (+ *gv-mod-count* 1)))
-                      (prog1 *gv-mod-next* (setq *gv-mod-next* (mod (+ *gv-mod-next* 1) (gv-modules)))))))
-        (unless (= (aref *gv-mod-handle* slot) 0)
-          (host-vk-destroy-shader-module (pr-device p) (aref *gv-mod-handle* slot) 0))
-        (setf (aref *gv-mod-key* slot) key (aref *gv-mod-handle* slot) h)
-        (+ slot 1)))))
+(define-pair-module gv-module *gv-cache* present-gx-module g (present-gx-key g) "gxvk")
 
 (defun gv-texture-bytes (fmt w h)
   "the bytes of a texture of GX format FMT, W x H, in whole tiles"
@@ -239,84 +182,37 @@
 (defun gv-texture-image (p g map)
   "texture map MAP's image, decoded when new or changed -> the image, 0 when it cannot be made"
   (declare (type present p) (type isa.gx:flipper g) (type (unsigned-byte 3) map))
-  (let* ((hi (if (>= map 4) #x20 0)) (m (logand map 3)) (bp (isa.gx:fl-bp g))
+  (let* ((c *gv-cache*) (hi (if (>= map 4) #x20 0)) (m (logand map 3)) (bp (isa.gx:fl-bp g))
          (img0 (aref bp (+ #x88 hi m))) (address (ash (ldb (byte 24 0) (aref bp (+ #x94 hi m))) 5))
          (tlut (aref bp (+ #x98 hi m)))
          (w (+ (ldb (byte 10 0) img0) 1)) (h (+ (ldb (byte 10 10) img0) 1)) (fmt (ldb (byte 4 20) img0))
          (key (logior fmt (ash w 4) (ash h 14) (ash (ldb (byte 12 0) tlut) 24)))
-         (bytes (gv-texture-bytes fmt w h)) (frame (+ (pr-frames p) 1)) (slot #xFFFFFFFF))
+         (bytes (gv-texture-bytes fmt w h)) (frame (+ (pr-frames p) 1)) (slot (pair-texture-find c address key)))
     (declare (type u32 img0 address tlut w h bytes slot) (type (unsigned-byte 4) fmt) (type u64 key))
-    (dotimes (i *gv-tex-count*)
-      (when (and (= slot #xFFFFFFFF) (= (aref *gv-tex-address* i) address) (= (aref *gv-tex-key* i) key))
-        (setq slot i)))
     (if (/= slot #xFFFFFFFF)
         (progn
-          (unless (= (aref *gv-tex-checked* slot) frame)
-            (setf (aref *gv-tex-checked* slot) frame)
+          (when (= (pair-texture-check c slot frame) 1)
             (let ((hash (gv-hash g address bytes tlut fmt)))
-              (unless (= hash (aref *gv-tex-hash* slot))
-                (setf (aref *gv-tex-hash* slot) hash)
-                (when (= (gv-decode p g (aref *gv-tex-image* slot) map) 0)
-                  (setf (aref *gv-tex-hash* slot) 0)))))
-          (aref *gv-tex-image* slot))
+              (unless (= hash (aref (pc-tex-hash c) slot))
+                (setf (aref (pc-tex-hash c) slot) hash)
+                (when (= (gv-decode p g (aref (pc-tex-image c) slot) map) 0)
+                  (setf (aref (pc-tex-hash c) slot) 0)))))
+          (aref (pc-tex-image c) slot))
         (progn
-          (if (< *gv-tex-count* (gv-textures))
-              (setq slot *gv-tex-count* *gv-tex-count* (+ *gv-tex-count* 1))
-              (dotimes (k (gv-textures))
-                (let ((i (mod (+ *gv-tex-next* k) (gv-textures))))
-                  (when (and (= slot #xFFFFFFFF) (/= (aref *gv-tex-checked* i) frame)) (setq slot i)))))
+          (setq slot (pair-texture-new c p frame))
           (when (= slot #xFFFFFFFF) (return-from gv-texture-image 0))
-          (setq *gv-tex-next* (mod (+ slot 1) (gv-textures)))
-          (unless (= (aref *gv-tex-image* slot) 0)
-            (gv-forget-views p (aref *gv-tex-image* slot))
-            (host-vkp-image-free (aref *gv-tex-image* slot)))
           (let ((image (host-vkp-texture w h 1 1 1 +gv-rgba8+ 0)))
-            (setf (aref *gv-tex-address* slot) address (aref *gv-tex-key* slot) key (aref *gv-tex-image* slot) image
-                  (aref *gv-tex-checked* slot) frame (aref *gv-tex-hash* slot) (gv-hash g address bytes tlut fmt))
+            (setf (aref (pc-tex-address c) slot) address (aref (pc-tex-key c) slot) key (aref (pc-tex-image c) slot) image
+                  (aref (pc-tex-checked c) slot) frame (aref (pc-tex-hash c) slot) (gv-hash g address bytes tlut fmt))
             (when (or (= image 0) (= (gv-decode p g image map) 0))
-              (setf (aref *gv-tex-address* slot) 0 (aref *gv-tex-key* slot) 0)
+              (setf (aref (pc-tex-address c) slot) 0 (aref (pc-tex-key c) slot) 0)
               (return-from gv-texture-image 0))
             image)))))
-
-(defun gv-forget-views (p image)
-  (declare (type present p) (type u32 image))
-  (dotimes (i *gv-view-count*)
-    (when (= (aref *gv-view-image* i) image)
-      (vk-destroy-image-view (pr-device p) (aref *gv-view-handle* i))
-      (setf (aref *gv-view-image* i) 0 (aref *gv-view-handle* i) 0)))
-  nil)
-
-(defun gv-view (p image)
-  "an RGBA view of IMAGE's base level, from the cache or made -> its handle, 0 on failure"
-  (declare (type present p) (type u32 image))
-  (dotimes (i *gv-view-count*)
-    (when (= (aref *gv-view-image* i) image) (return-from gv-view (aref *gv-view-handle* i))))
-  (let ((v (vk-emit-image-view *present-arena* (pr-device p) (host-vkp-image-handle image) +gv-rgba8+
-                               (vk-value VK_IMAGE_VIEW_TYPE_2D) #x06050403 (vk-value VK_IMAGE_ASPECT_COLOR_BIT) 1 1)))
-    (vka-reset *present-arena*)
-    (unless (= v 0)
-      (let ((slot (if (< *gv-view-count* (gv-views))
-                      (prog1 *gv-view-count* (setq *gv-view-count* (+ *gv-view-count* 1)))
-                      (prog1 *gv-view-next* (setq *gv-view-next* (mod (+ *gv-view-next* 1) (gv-views)))))))
-        (unless (= (aref *gv-view-handle* slot) 0)
-          (vk-destroy-image-view (pr-device p) (aref *gv-view-handle* slot)))
-        (setf (aref *gv-view-image* slot) image (aref *gv-view-handle* slot) v)))
-    v))
 
 (defun gv-dummy (p)
   "a 1 x 1 white image for a map no stage reads -> its view"
   (declare (type present p))
-  (when (= *gv-dummy* 0)
-    (let ((image (host-vkp-texture 1 1 1 1 1 +gv-rgba8+ 0)))
-      (when (= image 0) (return-from gv-dummy 0))
-      (present-end-pass p)
-      (let ((at (present-align p)))
-        (host-vkp-put32 at #xFFFFFFFF)
-        (setf (pr-upload p) (+ at 4))
-        (host-vkp-texture-copy image 0 0 1 1 1 at))
-      (host-vkp-image-use image 1)
-      (setq *gv-dummy* image)))
-  (gv-view p *gv-dummy*))
+  (pair-dummy *gv-cache* p #xFFFFFFFF))
 
 (defun gv-wrap-mode (w)
   "GX's wrap (0 clamp, 1 repeat, 2 mirror) as the abstract state's address mode"
@@ -325,13 +221,10 @@
     (t (gfx-code address-mode clamp-to-edge))))
 
 (defun gv-sampler (p g map)
-  "texture map MAP's VkSampler (wraps and filters from SETMODE0), from the cache or made"
+  "texture map MAP's VkSampler (wraps and filters from SETMODE0, the base level), from the cache or made"
   (declare (type present p) (type isa.gx:flipper g) (type (unsigned-byte 3) map))
-  (let* ((mode0 (aref (isa.gx:fl-bp g) (+ #x80 (if (>= map 4) #x20 0) (logand map 3))))
-         (key (logand mode0 #xFF)) (gfx (isa.gx:fl-gfx g)))
-    (declare (type u32 mode0) (type u64 key))
-    (dotimes (i *gv-smp-count*)
-      (when (= (aref *gv-smp-key* i) key) (return-from gv-sampler (aref *gv-smp-handle* i))))
+  (let ((mode0 (aref (isa.gx:fl-bp g) (+ #x80 (if (>= map 4) #x20 0) (logand map 3)))) (gfx (isa.gx:fl-gfx g)))
+    (declare (type u32 mode0))
     (setf (gfx-ref gfx sampler 0 address-u) (gv-wrap-mode (ldb (byte 2 0) mode0))
           (gfx-ref gfx sampler 0 address-v) (gv-wrap-mode (ldb (byte 2 2) mode0))
           (gfx-ref gfx sampler 0 address-w) (gfx-code address-mode clamp-to-edge)
@@ -339,15 +232,7 @@
           (gfx-ref gfx sampler 0 min-filter) (if (logbitp 4 mode0) (gfx-code filter linear) (gfx-code filter nearest))
           (gfx-ref gfx sampler 0 mipmap-mode) (gfx-code mipmap-mode none)
           (gfx-ref gfx sampler 0 max-lod) 0.0)
-    (let ((s (vk-emit-sampler *present-arena* (pr-device p) gfx 0)))
-      (vka-reset *present-arena*)
-      (unless (= s 0)
-        (let ((slot (if (< *gv-smp-count* (gv-samplers))
-                        (prog1 *gv-smp-count* (setq *gv-smp-count* (+ *gv-smp-count* 1)))
-                        (prog1 *gv-smp-next* (setq *gv-smp-next* (mod (+ *gv-smp-next* 1) (gv-samplers)))))))
-          (unless (= (aref *gv-smp-handle* slot) 0) (vk-destroy-sampler (pr-device p) (aref *gv-smp-handle* slot)))
-          (setf (aref *gv-smp-key* slot) key (aref *gv-smp-handle* slot) s)))
-      s)))
+    (pair-sampler *gv-cache* p gfx 0)))
 
 (defun gv-prepare-textures (p g)
   "the eight maps' views and samplers (before the rendering: decoding ends it) -> the mask of bindings"
@@ -358,32 +243,18 @@
       (when (= (gfx-ref gfx tev-stage s texture-enable) 1)
         (setq used (logior used (ash 1 (logand (gfx-ref gfx tev-stage s texture) 7))))))
     (dotimes (u 8)
-      (setf (aref *gv-layouts* u) (vk-value VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL))
+      (setf (aref (pc-layouts *gv-cache*) u) (vk-value VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL))
       (if (logbitp u used)
           (let ((image (gv-texture-image p g u)))
             (declare (type u32 image))
-            (setf (aref *gv-views* u) (if (= image 0) (gv-dummy p) (gv-view p image))
-                  (aref *gv-samplers* u) (gv-sampler p g u)))
-          (setf (aref *gv-views* u) (gv-dummy p) (aref *gv-samplers* u) (gv-sampler p g u))))
+            (setf (aref (pc-views *gv-cache*) u) (if (= image 0) (gv-dummy p) (pair-view *gv-cache* p image 1 0))
+                  (aref (pc-samplers *gv-cache*) u) (gv-sampler p g u)))
+          (setf (aref (pc-views *gv-cache*) u) (gv-dummy p) (aref (pc-samplers *gv-cache*) u) (gv-sampler p g u))))
     (let ((mask 0))
       (declare (type u32 mask))
       (dotimes (u 8)
-        (unless (or (= (aref *gv-views* u) 0) (= (aref *gv-samplers* u) 0)) (setq mask (logior mask (ash 1 u)))))
+        (unless (or (= (aref (pc-views *gv-cache*) u) 0) (= (aref (pc-samplers *gv-cache*) u) 0)) (setq mask (logior mask (ash 1 u)))))
       mask)))
-
-(defun gv-bind-textures (p mask)
-  (declare (type present p) (type u32 mask))
-  (let ((ok 1))
-    (declare (type u32 ok))
-    (unless (= mask 0)
-      (let ((writes (vk-texture-writes *present-arena* mask *gv-views* *gv-samplers* *gv-layouts* 0)))
-        (declare (type u64 writes))
-        (setq ok (if (= writes 0)
-                     0
-                     (vk-emit-descriptors *present-arena* (pr-cb p) (pr-layout p) (pr-device p) (host-vkp-texture-pool)
-                                          (host-vkp-texture-set-layout) (logcount mask) writes))))
-      (vka-reset *present-arena*))
-    ok))
 
 ;;; ---- the draw's data and vertices -----------------------------------------------------------------
 
@@ -505,8 +376,8 @@
         (present-copy-gfx pg gfx)
         (gv-vertex-input pg)
         (setf (gfx-ref pg color-target 0 format) (present-surface-vk-format +gv-color-code+)
-              (gfx-ref pg program vertex) (aref *gv-mod-handle* (- *gv-vs* 1))
-              (gfx-ref pg program fragment) (aref *gv-mod-handle* (- fs 1))
+              (gfx-ref pg program vertex) (pair-module-at *gv-cache* (- *gv-vs* 1))
+              (gfx-ref pg program fragment) (pair-module-at *gv-cache* (- fs 1))
               (gfx-ref pg viewport count) 1 (gfx-ref pg scissor count) 1 (gfx-ref pg multisample samples) 1
               (gfx-ref pg primitive restart) 0 (gfx-ref pg primitive topology) (gfx-code topology triangle-list)
               (gfx-ref pg depth-target format) (present-surface-vk-format +gv-depth-code+)
@@ -521,7 +392,7 @@
           (unless (= pipeline (pr-pipeline p))
             (vk-emit-bind-pipeline a (pr-cb p) pipeline)
             (setf (pr-pipeline p) pipeline)))
-        (when (= (gv-bind-textures p textures) 0) (setq *gv-count* 0) (return-from gv-draw (gv-skip p 8)))
+        (when (= (pair-bind-textures *gv-cache* p textures) 0) (setq *gv-count* 0) (return-from gv-draw (gv-skip p 8)))
         (let ((cb (pr-cb p)))
           (vk-emit-viewport a cb 0 0.0 0.0 (float isa.gx:+efb-width+ 1.0) (float isa.gx:+efb-height+ 1.0) 0.0 1.0)
           (vk-emit-scissor a cb 0 (gfx-ref gfx scissor 0 x) (gfx-ref gfx scissor 0 y)
@@ -642,7 +513,7 @@
            (udec (aref *gv-why-count* 1)) ", data " (udec (aref *gv-why-count* 2)) ", vertices "
            (udec (aref *gv-why-count* 3)) ", pass " (udec (aref *gv-why-count* 4)) ", pipeline "
            (udec (aref *gv-why-count* 5)) ", EFB images " (udec (aref *gv-why-count* 6)) ", descriptors "
-           (udec (aref *gv-why-count* 8)) "), fragment modules " (udec *gv-mod-count*) ", textures decoded "
+           (udec (aref *gv-why-count* 8)) "), fragment modules " (udec (pc-mod-count *gv-cache*)) ", textures decoded "
            (udec *gv-tex-decoded*) ", EFB read back " (udec *gv-syncs*) ", loaded " (udec *gv-loads*))
   (unless (= *gv-check-every* 0)
     (lib:say 0 "raster check: " (udec *gv-checks*) " compares, " (udec *gv-differ*) " pixels differed"))
