@@ -1,6 +1,7 @@
 ;; Two views of the same pages of the wide space (src/core/mem.lisp, HOST-WMEM-ALIAS), the hle mode's map of a shared
 ;; memory: evaluated (horizon_alias, the reference) and lowered to C on the unix resolute (lower_horizon_alias,
-;; a memory with no file behind it mapped at both places). Both print the same.
+;; a memory with no file behind it mapped at both places). Both print the same. Then HOST-WMEM-ZERO of a range
+;; that is no alias's.
 (in-package :sys.horizon)
 
 (defun show (what v)
@@ -36,6 +37,21 @@
   (show "a second alias of more pages" (wr32 #x20000010))
   (ww32 #x20002004 #x77777777)
   (show "its third page" (wr32 #x7FF0002004))
-  (host-wmem-unalias #x20000000 #x3000))
+  (host-wmem-unalias #x20000000 #x3000)
+  ;; HOST-WMEM-ZERO of a range with a part of a page at each end and two whole pages between them: the range
+  ;; reads zero, the words just before and after it keep their bytes
+  (ww32 #x30000FF8 #x11111111)
+  (ww32 #x30000FFC #x22222222)
+  (ww32 #x30001800 #x33333333)
+  (ww32 #x30002FFC #x44444444)
+  (ww32 #x30003004 #x55555555)
+  (ww32 #x30003008 #x66666666)
+  (host-wmem-zero #x30000FFC (- #x30003008 #x30000FFC))
+  (show "zeroed: the word before the range" (wr32 #x30000FF8))
+  (show "zeroed: its first word, in a part of a page" (wr32 #x30000FFC))
+  (show "zeroed: a word of a whole page" (wr32 #x30001800))
+  (show "zeroed: the last word of the second whole page" (wr32 #x30002FFC))
+  (show "zeroed: its last word, in a part of a page" (wr32 #x30003004))
+  (show "zeroed: the word after the range" (wr32 #x30003008)))
 
 #-ctil (main)

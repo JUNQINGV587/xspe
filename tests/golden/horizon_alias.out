@@ -7,4 +7,10 @@ from after the unalias 12345678
 from after a write at the old to ABCD1234
 a second alias of more pages CAFEF00D
 its third page 77777777
+zeroed: the word before the range 11111111
+zeroed: its first word, in a part of a page 00000000
+zeroed: a word of a whole page 00000000
+zeroed: the last word of the second whole page 00000000
+zeroed: its last word, in a part of a page 00000000
+zeroed: the word after the range 66666666
 [exit 0]

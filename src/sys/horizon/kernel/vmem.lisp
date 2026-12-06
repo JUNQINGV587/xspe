@@ -45,7 +45,7 @@
 ;;;;     leaves of the total memory, LimitReached. A heap that grows needs
 ;;;;     its new pages free, and maps them Normal RW. A heap that shrinks
 ;;;;     needs each page that goes Normal RW with no attribute, and frees
-;;;;     it; the pages read as zero after it (HOST-WMEM-UNALIAS). Then the
+;;;;     it; the pages read as zero after it (HOST-WMEM-ZERO). Then the
 ;;;;     heap region's base.
 ;;;;   * SetMemoryPermission (0x02): the range's checks (check_range), a
 ;;;;     permission other than none, R or RW, InvalidNewMemoryPermission;
@@ -286,7 +286,7 @@
              (declare (type (unsigned-byte 64) a n))
              (cond ((not (vm-range-ok a n ms-normal 0 perm-rw ma-all 0)) rc-invalid-current-memory)
                    ((= (vm-change a n 7 ms-free perm-none ma-all 0) 0) rc-out-of-resource)
-                   (t (host-wmem-unalias a n) (setq *vm-heap* size) rc-ok)))))))
+                   (t (host-wmem-zero a n) (setq *vm-heap* size) rc-ok)))))))
 
 ;; svcSetHeapSize
 (defsvc set-heap-size

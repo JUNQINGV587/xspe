@@ -515,6 +515,10 @@ void CTIL_N(host_wmem_reserve)(uint8_t bits);
 #define CTIL_WMEM_ALIASES 16
 void CTIL_N(host_wmem_alias)(uint64_t to, uint64_t from, uint64_t size);
 void CTIL_N(host_wmem_unalias)(uint64_t to, uint64_t size);
+/* the size bytes at to become zero (src/core/mem.lisp, HOST-WMEM-ZERO): the whole host pages are pages of their
+ * own again, which the system gives memory when they are next touched, and the parts at the ends get zeros
+ * written. No page of the range is the to of an alias */
+void CTIL_N(host_wmem_zero)(uint64_t to, uint64_t size);
 
 static inline uint8_t *CTIL_N(wmem_at)(uint64_t ea)
 {

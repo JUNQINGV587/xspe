@@ -932,6 +932,26 @@ void CTIL_N(host_wmem_unalias)(uint64_t to, uint64_t size)
 	dos_fatal("a second view of the wide space's pages", "CTIL_N(host_wmem_unalias)");
 }
 
+/* as host_mem_zero: the whole pages go back to the loader (X_DISCARD) and come again as zero pages when touched;
+ * the parts of pages at the ends get zeros written. The wide space is at most 1 GiB, so each offset fits 32 bits */
+void CTIL_N(host_wmem_zero)(uint64_t to, uint64_t size)
+{
+	uint32_t at = (uint32_t)to, bytes = (uint32_t)size, head, tail;
+	if (bytes == 0)
+		return;
+	head = (uint32_t)(-at & 0xFFFu);
+	if (head >= bytes) {
+		memset(CTIL_N(wmem) + at, 0, bytes);
+		return;
+	}
+	memset(CTIL_N(wmem) + at, 0, head);
+	at += head, bytes -= head;
+	tail = bytes & 0xFFFu;
+	if (bytes > tail)
+		dos_sys(DOS_X_DISCARD, DOS_WMEM_BASE + at, bytes - tail, 0, 0);
+	memset(CTIL_N(wmem) + at + (bytes - tail), 0, tail);
+}
+
 /* nor of the flat memory's (src/core/mem.lisp, HOST-FMEM-ALIAS): a machine that needs one stops, with a message */
 void CTIL_N(host_fmem_share)(uint32_t from, uint32_t size)
 {

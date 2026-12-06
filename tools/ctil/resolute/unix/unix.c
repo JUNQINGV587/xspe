@@ -2793,6 +2793,24 @@ void CTIL_N(host_wmem_unalias)(uint64_t to, uint64_t size)
 		CTIL_N(trap)("mmap of an unalias failed", "CTIL_N(host_wmem_unalias)");
 }
 
+void CTIL_N(host_wmem_zero)(uint64_t to, uint64_t size)
+{
+	uint64_t host_page = (uint64_t)sysconf(_SC_PAGESIZE), first, end;
+	if (size == 0)
+		return;
+	first = (to + host_page - 1) & ~(host_page - 1);
+	end = (to + size) & ~(host_page - 1);
+	if (first >= end) {
+		memset(CTIL_N(wmem) + to, 0, size);
+		return;
+	}
+	memset(CTIL_N(wmem) + to, 0, first - to);
+	if (mmap(CTIL_N(wmem) + first, end - first, PROT_READ | PROT_WRITE,
+		 MAP_PRIVATE | MAP_ANON | MAP_FIXED | MAP_NORESERVE, -1, 0) == MAP_FAILED)
+		CTIL_N(trap)("mmap of zero pages failed", "CTIL_N(host_wmem_zero)");
+	memset(CTIL_N(wmem) + end, 0, to + size - end);
+}
+
 /* the flat memory's: the window or the regions bound each range (unix.h), and so does the host's page */
 static struct alias_range fmem_shared[CTIL_FMEM_ALIASES];
 static unsigned fmem_nshared;

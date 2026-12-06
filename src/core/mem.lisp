@@ -119,6 +119,12 @@
 ;;;     (src/sys/horizon/kernel/shmem.lisp, the shm-alias switch).
 ;;;   * (host-wmem-unalias to size): the SIZE bytes at TO are pages of their
 ;;;     own again, zeroed. FROM keeps its bytes.
+;;;   * (host-wmem-zero to size): the SIZE bytes at TO become zero, as a
+;;;     program's freed memory does (the Switch's heap that SetHeapSize
+;;;     shrinks, src/sys/horizon/kernel/vmem.lisp). The host gives the
+;;;     whole pages back, and they come again as zeros when they are next
+;;;     touched; it writes zeros in the parts of pages at the ends. No page
+;;;     of the range is an alias's TO (HOST-WMEM-UNALIAS ends one first).
 ;;;
 ;;; The flat memory (the names say FMEM, flat: HOST-MEM-ALIAS is the {4:28}
 ;;; host map's report, below):
@@ -154,6 +160,15 @@
   (dotimes (i (ash size -12))
     (remhash (+ (ash to -12) i) *guest-wide-memory*))
   nil)
+
+(defhost host-wmem-zero ((to (unsigned-byte 64)) (size (unsigned-byte 64))) nil
+  (let ((i 0))
+    (loop while (< i size)
+          do (let ((a (+ to i)))
+               (if (and (= (logand a 4095) 0) (<= (+ i 4096) size))
+                   (progn (remhash (ash a -12) *guest-wide-memory*) (setq i (+ i 4096)))
+                   (progn (host-wmem-write8 a 0) (setq i (+ i 1))))))
+    nil))
 
 (defhost host-fmem-share ((from (unsigned-byte 32)) (size (unsigned-byte 32))) nil nil)
 
