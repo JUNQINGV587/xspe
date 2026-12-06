@@ -30,6 +30,12 @@
 #    XSPE_AMBERLITH_VITA_INSNS and every case reported by then is checked. A build with
 #    -DXSPE_MACHINE_INTERP=OFF (the recompiler, a32x86) runs the same test against the same golden file:
 #    the recompiler's check from end to end.
+# On the 3DS the program is the release's 3DSX, its report a file on the SD card (card.cmake, at 3ds/sdmc), run
+# with every family of the 3DS frontend in the mode file (XSPE_AMBERLITH_CTR_MODE):
+#  - amberlith_ctr_3dsx (ctr; XSPE_TEST_AMBERLITH_3DSX, the release's amberlith-1.11.0.3dsx): the judge's Wimsy
+#    references come before the 3DS's families and take tens of billions of instructions, so the run stops
+#    after XSPE_AMBERLITH_CTR_INSNS and every case reported by then is checked. A build with
+#    -DXSPE_MACHINE_INTERP=OFF (a32x86) runs the same test against the same golden file.
 add_test(NAME amberlith_disc_check
     COMMAND ${CMAKE_COMMAND} -DSCRIPT=${CMAKE_CURRENT_LIST_DIR}/disc.cmake
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/amberlith_disc_check -P ${CMAKE_CURRENT_LIST_DIR}/check.cmake)
@@ -109,5 +115,13 @@ elseif(XSPE_MACHINE STREQUAL "vita")
             -DGPU=1 -DFRAMES=1000000 -DINSNS=${XSPE_AMBERLITH_VITA_INSNS} -DTIMEOUT=600
             "-DSTOP=^(cpu: exception |kernel: every thread waits)")
         set_tests_properties(amberlith_vita_vpk PROPERTIES RUN_SERIAL TRUE SKIP_REGULAR_EXPRESSION "run: no presenter")
+    endif()
+elseif(XSPE_MACHINE STREQUAL "ctr")
+    xspe_test_input(XSPE_TEST_AMBERLITH_3DSX FILEPATH
+        "Amberlith's 3DSX, amberlith-1.11.0.3dsx from ${XSPE_AMBERLITH_CTR_RELEASE}" amberlith_ctr_3dsx)
+    if(TARGET ${XSPE_PREFIX} AND XSPE_TEST_AMBERLITH_3DSX_GIVEN)
+        amberlith_card_test(amberlith_ctr_3dsx ${XSPE_TEST_AMBERLITH_3DSX} "${XSPE_AMBERLITH_3DSX}" -DCARD=3ds/sdmc
+            "-DMODE=${XSPE_AMBERLITH_CTR_MODE}" -DFRAMES=100000000 -DINSNS=${XSPE_AMBERLITH_CTR_INSNS} -DTIMEOUT=600
+            "-DSTOP=^(cpu: exception |ctr: SVC )")
     endif()
 endif()

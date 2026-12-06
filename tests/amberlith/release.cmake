@@ -19,6 +19,16 @@ set(XSPE_AMBERLITH_PS3_INSNS 60000000000)
 # longer: 717 cases are reported at 20 billion, 719 at 30, 720 at 60. 15 billion is about a minute of CPU
 # recompiled, two interpreted.
 set(XSPE_AMBERLITH_VITA_INSNS 15000000000)
+# The 3DS's build amberlith_ctr_3dsx runs: the release v1.11.0, the first with the 3DS's kernel suite (ctr-svc,
+# 1.8.0) in a release, which carries the 3DSX with its .sha256.
+set(XSPE_AMBERLITH_CTR_RELEASE "https://github.com/scarletnx/amberlith/releases/tag/v1.11.0")
+set(XSPE_AMBERLITH_3DSX "amberlith-1.11.0.3dsx=23bba77362aeedb80dabb34139bfceaacc316809e2854fff1f992bba1684c0ca")
+# Where amberlith_ctr_3dsx cuts the 3DS's run: at 20 billion instructions it has reported its first 713 cases,
+# the last "wimsy: level 2's world, view and textures are where and what worked out by hand", every 3DS family
+# still after the judge's Wimsy references; about 75 s of CPU recompiled, 230 interpreted.
+set(XSPE_AMBERLITH_CTR_INSNS 20000000000)
+# The families the 3DS's test names in the mode file: all the 3DS frontend has
+set(XSPE_AMBERLITH_CTR_MODE "quick libc clocks kernel")
 # The Switch's builds the amberlith_nx_nro and amberlith_ounce_exefs tests run: the release v1.7.0, which
 # carries each file with its .sha256. The Switch 2's release file is a zip of its ExeFS folder, exefs/main
 # and exefs/main.npdm, which the test takes unpacked.

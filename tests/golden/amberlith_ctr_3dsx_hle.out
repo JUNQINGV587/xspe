@@ -1,0 +1,4 @@
+mode: quick libc clocks kernel
+no summary: 713 cases reported
+skip support: the screens' loops have a display to draw into (unavailable)
+skip support: the browser the word opens counts a minute down on its foot, and the start screen's never leaves (unavailable)
