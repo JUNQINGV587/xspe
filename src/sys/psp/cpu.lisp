@@ -170,7 +170,8 @@
 (defun say-fault (e pc a)
   (declare (type u8 e) (type u32 pc a))
   (case e
-    (1 (say 0 "psp: a reserved instruction at pc " (hex pc 8) " (thread " (udec *th-cur*) ")"))
+    (1 (say 0 "psp: a reserved instruction " (hex (mips-bus-read32 pc) 8) " at pc " (hex pc 8)
+            " (thread " (udec *th-cur*) ")"))
     (3 (say 0 "psp: a breakpoint at pc " (hex pc 8) " (thread " (udec *th-cur*) ")"))
     (4 (say 0 "psp: an overflow at pc " (hex pc 8) " (thread " (udec *th-cur*) ")"))
     (5 (say 0 "psp: an address error (a load or fetch) at pc " (hex pc 8) " (thread " (udec *th-cur*) ")"))
@@ -178,8 +179,8 @@
     (10 (say 0 "psp: a bus error fetching " (hex a 8) " (thread " (udec *th-cur*) ")"))
     (11 (say 0 "psp: a bus error at address " (hex a 8) ", pc " (hex pc 8) " (thread " (udec *th-cur*) ")"))
     (17 (say 0 "psp: a floating-point exception at pc " (hex pc 8) " (thread " (udec *th-cur*) ")"))
-    (18 (say 0 "psp: an instruction xspe refuses (why " (udec (mips-why *cpu*)) ") at pc " (hex pc 8)
-             " (thread " (udec *th-cur*) ")"))
+    (18 (say 0 "psp: an instruction xspe refuses (why " (udec (mips-why *cpu*)) "), " (hex (mips-bus-read32 pc) 8)
+             " at pc " (hex pc 8) " (thread " (udec *th-cur*) ")"))
     (t (say 0 "psp: exception " (udec e) " at pc " (hex pc 8) " (thread " (udec *th-cur*) ")")))
   nil)
 
