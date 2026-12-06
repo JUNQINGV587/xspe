@@ -366,6 +366,27 @@
   (setf (aref (arm-r *cpu*) lo-reg) (wrap 32 value) (aref (arm-r *cpu*) (+ lo-reg 1)) (ash value -32))
   nil)
 
+(defun svc-get-handle-info ()
+  "GetHandleInfo(R1 handle, R2 type) -> R1:R2: 0 the tick a process was created at, 0 here since the
+   process starts the clock (cpu.lisp's *ticks*), and 0 for another object; 1 the object's references
+   but the one asked through; 2 and #x32107 0 (Azahar's svc.cpp); another type is refused. 0 with a
+   refusal"
+  (let ((o (handle-obj (r 1))) (type (r 2)))
+    (put-u64 1 0)
+    (cond ((= o 0) +r-invalid-handle+)
+          ((= type 1) (put-u64 1 (- (max 1 (aref *obj-refs* o)) 1)) +ok+)
+          ((or (= type 0) (= type 2) (= type #x32107)) +ok+)
+          (t +r-invalid-enum+))))
+
+(defun svc-get-thread-info ()
+  "GetThreadInfo(R1 thread, R2 type) -> R1:R2: #x10000 the thread's TLS address (its TPIDRURO); another
+   type is refused (ScarletNX's kernel.c, Azahar's svc.cpp). 0 with a refusal"
+  (let ((i (thread-of-handle (r 1))) (type (r 2)))
+    (put-u64 1 0)
+    (cond ((= i 32) +r-invalid-handle+)
+          ((/= type #x10000) +r-invalid-enum+)
+          (t (put-u64 1 (tls-of i)) +ok+))))
+
 (defun svc-get-system-info ()
   "GetSystemInfo(R1 type, R2 parameter) -> R1:R2: 0 the memory a region uses (1 the application's), 26 the
    processes the system started (5)"
@@ -457,7 +478,13 @@
     (#x2B (svc-get-process-info))
     (#x2D (svc-connect-to-port))                ; ipc.lisp
     (#x32 (ipc-request (r 0)))                  ; ipc.lisp
-    ((#x35 #x36) (setf (r 1) #x10) +ok+)        ; GetProcessId, GetProcessIdOfThread: the application's
+    (#x29 (svc-get-handle-info))
+    (#x2C (svc-get-thread-info))
+    ;; GetProcessId of a process, GetProcessIdOfThread of a thread: the application's id, 0 with a refusal
+    (#x35 (let ((ok (/= (handle-of-kind (r 1) +o-process+) 0)))
+            (setf (r 1) (if ok #x10 0)) (if ok +ok+ +r-invalid-handle+)))
+    (#x36 (let ((ok (/= (thread-of-handle (r 1)) 32)))
+            (setf (r 1) (if ok #x10 0)) (if ok +ok+ +r-invalid-handle+)))
     (#x37 (let ((i (thread-of-handle (r 1))))
             (if (= i 32) +r-invalid-handle+ (progn (setf (r 1) (aref *t-id* i)) +ok+))))
     (#x38 (let ((h (handle-new *limit-obj*))) (setf (r 1) h) (if (= h 0) +r-out-of-handles+ +ok+)))
@@ -465,9 +492,12 @@
     (#x3A (svc-limit-values 1))
     (#x3C (svc-break))
     (#x3D (svc-output-debug-string))
-    ;; the caches (StoreProcessDataCache, FlushProcessDataCache, InvalidateProcessDataCache) and the
-    ;; entire cache's: the host's memory is coherent
-    ((#x52 #x53 #x54 #x93 #x94) +ok+)
+    ;; a process's data caches (InvalidateProcessDataCache, StoreProcessDataCache, FlushProcessDataCache:
+    ;; process R0, address R1, size R2): the host's memory is coherent, the process is checked
+    ((#x52 #x53 #x54) (if (= (handle-of-kind (r 0) +o-process+) 0) +r-invalid-handle+ +ok+))
+    ;; Luma3DS's InvalidateInstructionCacheRange and InvalidateEntireInstructionCache: the interpreter reads
+    ;; the code from memory at every instruction
+    ((#x93 #x94) +ok+)
     (t (svc-unknown n))))
 
 (defun ctr-svc (cpu n)

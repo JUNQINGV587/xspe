@@ -48,6 +48,7 @@
 (defconstant +r-out-of-memory+ #xC8601BF3)
 (defconstant +r-not-found+ #xD88007FA)
 (defconstant +r-not-implemented+ #xF8C007F4)
+(defconstant +r-invalid-enum+ #xD8E007ED)
 (defconstant +r-too-many+ #xD8600413)
 
 ;;; ---- objects -------------------------------------------------------------------------------------

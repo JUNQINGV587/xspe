@@ -29,3 +29,53 @@ set(ctr_alias ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A32} ${ctr_src}/package.lisp ${ctr
     ${ctr_t}/ctralias.lisp)
 xspe_eval_test(ctr_alias ${ctr_alias} ${ctr_t}/aliasr.lisp)
 xspe_lower_run(lower_ctr_alias ctr_alias ${ctr_alias})
+# The kernel's SVCs from A32 code (src/sys/ctr/kernel/svc.lisp), in a build of the machine: ctr_svc_info runs
+# svcinfo.s, a 3DSX made with no linker (mk3dsx.cmake), which calls GetProcessId, GetProcessIdOfThread,
+# GetThreadInfo, GetHandleInfo and the process's cache calls, each with a handle of the kind it takes and one of
+# another kind, and says what each left in R0 to R2; the lines are Azahar's kernel's answers (svc.cpp).
+if(NOT XSPE_MACHINE STREQUAL "ctr" OR NOT TARGET ${XSPE_PREFIX})
+    return()
+endif()
+find_program(XSPE_LLVM_MC llvm-mc)
+find_program(XSPE_LLVM_OBJCOPY llvm-objcopy)
+if(NOT XSPE_LLVM_MC OR NOT XSPE_LLVM_OBJCOPY)
+    message(STATUS "ctr_svc_info: not registered, it needs llvm-mc and llvm-objcopy")
+    return()
+endif()
+set(ctr_out ${CMAKE_CURRENT_BINARY_DIR}/ctr)
+add_test(NAME ctr_programs
+    COMMAND ${CMAKE_COMMAND} -DMC=${XSPE_LLVM_MC} -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DSRC=${ctr_t} -DOUT=${ctr_out}
+        "-DPROGS=svcinfo" -P ${ctr_t}/mk3dsx.cmake)
+set_tests_properties(ctr_programs PROPERTIES FIXTURES_SETUP ctr_prog)
+add_test(NAME ctr_svc_info COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 30
+    ${ctr_out}/svcinfo.3dsx)
+# Each line: what was asked, then R0 (the result), R1 and R2 as the call left them, or their start where nothing
+# after it is the answer. 00000010 is the application's process id; D8E007F7 a handle of another kind (or none),
+# D8E007ED a type the call has not. The TLS line is the TLS register (TPIDRURO) less what GetThreadInfo 10000 gave.
+set(ctr_svcinfo
+    "GetProcessId process 00000000 00000010 "
+    "GetProcessId thread D8E007F7 00000000 "
+    "GetProcessIdOfThread thread 00000000 00000010 "
+    "CreateEvent 00000000 "
+    "GetProcessIdOfThread event D8E007F7 00000000 "
+    "GetThreadInfo thread 0 D8E007ED 00000000 00000000"
+    "GetThreadInfo thread 10000 00000000 [0-9A-F]+ 00000000"
+    "TLS register less the TLS given 00000000 "
+    "GetThreadInfo event 10000 D8E007F7 00000000 00000000"
+    "GetHandleInfo process 0 00000000 00000000 00000000"
+    "GetHandleInfo process 3 D8E007ED 00000000 00000000"
+    "GetHandleInfo process 32107 00000000 00000000 00000000"
+    "GetHandleInfo event 1 00000000 00000000 00000000"
+    "GetHandleInfo event 0 00000000 00000000 00000000"
+    "GetHandleInfo 0 0 D8E007F7 00000000 00000000"
+    "FlushProcessDataCache process 00000000 "
+    "StoreProcessDataCache process 00000000 "
+    "InvalidateProcessDataCache process 00000000 "
+    "FlushProcessDataCache thread D8E007F7 "
+    "StoreProcessDataCache event D8E007F7 "
+    "InvalidateInstructionCacheRange 00000000 "
+    "InvalidateEntireInstructionCache 00000000 "
+    "CloseHandle event 00000000 ")
+string(JOIN "[^\n]*\nctr: debug: svcinfo: " ctr_svcinfo_re ${ctr_svcinfo})
+set_tests_properties(ctr_svc_info PROPERTIES FIXTURES_REQUIRED ctr_prog
+    PASS_REGULAR_EXPRESSION "ctr: debug: svcinfo: ${ctr_svcinfo_re}[^\n]*\nctr: the program exited\n.*unknown SVCs 0\n")
