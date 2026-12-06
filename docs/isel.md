@@ -497,11 +497,8 @@ rule the three share). The cover still chooses tile by tile on tree costs:
 it does not look for the tiling that shares most.
 
 `isel_spux86` and `isel_a64x86` print the plans, check each on samples,
-prove each write and refute mutants. Today 47 of the SPU's 199 instructions
-are covered (the lane arithmetic and logic, the immediates, the branches on
-a register's word); its loads and stores wait for the byte swap of 128 bits
-as one form (PSHUFB with a constant control), its compares and shifts for
-their spellings.
+prove each write and refute mutants. `isel_spux86`'s last lines count the
+SPU's instructions covered and name the ones that are not (`not native:`).
 
 ### Lane maps on x86-64 (`x86vec.lisp`)
 
@@ -567,7 +564,8 @@ control's low bits) covers; a scalar every lane reads alike is splatted by a
 broadcast form found by its bytes (VPBROADCASTB ...); a choice between two
 lanes is each masked by the test's lane; a bit field compared with a
 constant is the masked lane compared. The insertion controls (cbd ... cdx)
-and shufb are covered and proved this way. The tree cover repeats a value a
+and shufb are covered and proved this way. gb, gbh and gbb gather each
+lane's low bit as orx gathers its words, a term per lane. The tree cover repeats a value a
 plan uses twice (the splat, a mask): sharing them is open.
 
 **The domain crossing.** A float-domain form (ANDPS, XORPS, EXTRACTPS: the SSE

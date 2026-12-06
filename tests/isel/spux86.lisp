@@ -52,7 +52,7 @@
 (dolist (m '((isa.spu::a . isa.spu::sf) (isa.spu::ah . isa.spu::a) (isa.spu::and . isa.spu::or)
              (isa.spu::xor . isa.spu::andc) (isa.spu::ai . isa.spu::sfi) (isa.spu::andi . isa.spu::andhi)
              (isa.spu::brz . isa.spu::brnz) (isa.spu::il . isa.spu::ilh) (isa.spu::rotqmbyi . isa.spu::rotqbyi)
-             (isa.spu::fsmbi . isa.spu::ilh)))
+             (isa.spu::fsmbi . isa.spu::ilh) (isa.spu::gbh . isa.spu::gbb)))
   (let ((v (second (assoc (car m) *spu-x86-tilings*))))
     (format t "~(~A~)'s plan as ~(~A~): ~(~A~)~%" (car m) (cdr m) (car (prove-spu-variant (cdr m) v)))))
 ;; 4. A plan that depends on a field, run by the x86 model (x86model.lisp) at values of that
