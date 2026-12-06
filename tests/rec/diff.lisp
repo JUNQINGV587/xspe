@@ -149,8 +149,8 @@
              (vr-words 2 16 '(#x00000002 #x7F800000 #xFFC00002 #x40000000))
              (vr-words 3 32 '(#x3F800000 #x00000000 #x7F800003 #x3F000000))
              (vr-words 4 48 '(0 0 0 #x00010000))
-             '((mtvscr 4) (vaddfp 10 1 2) (vsubfp 11 1 2) (vmaddfp 12 1 3 2)
-               (vxor 5 5 5) (mtvscr 5) (vaddfp 13 1 2) (vsubfp 14 1 2) (vmaddfp 15 1 3 2)))))
+             '((mtvscr 4) (vaddfp 10 1 2) (vsubfp 11 1 2) (vmaddfp 12 1 3 2) (vcmpgtfp 16 2 1)
+               (vxor 5 5 5) (mtvscr 5) (vaddfp 13 1 2) (vsubfp 14 1 2) (vmaddfp 15 1 3 2) (vcmpgtfp 17 2 1)))))
 
   (defconstant +nrandom+ 48)
   (defconstant +rlen+ 40)
@@ -416,8 +416,9 @@
     (host-write-string (if (and (= n1 n2) (same-p *a* *b*)) "  same" "  DIFFER"))
     (host-newline)))
 
-;; The VMX program (the fifth written out): its float operations' results, VRs 10-12 natively under
-;; VSCR[NJ] = 1 and 13-15 through the interpreter under NJ = 0, the interpreter's too when "same"
+;; The VMX program (the fifth written out): its float operations' results, VRs 10-12 and 16 natively
+;; under VSCR[NJ] = 1, 13-15 and 17 through the interpreter under NJ = 0 (vcmpgtfp of a denormal over
+;; another: 0 when both read as zeros), the interpreter's too when "same"
 (defun run-vmx (k)
   (declare (type u32 k))
   (let ((end (load-program k)) (n1 0) (n2 0))
@@ -429,7 +430,7 @@
     (setq n2 (rec-run *b* end 100000))
     (host-write-string "prog ") (host-write-dec k) (host-write-string ", VMX floats under NJ = 1, then 0:")
     (host-newline)
-    (dotimes (v 6)
+    (dotimes (v 8)
       (host-write-string "  v") (host-write-dec (+ v 10)) (host-write-string " ")
       (host-write-hex (ldb (byte 64 64) (aref (ppu-vr *b*) (+ v 10))) 16)
       (host-write-hex (ldb (byte 64 0) (aref (ppu-vr *b*) (+ v 10))) 16) (host-newline))

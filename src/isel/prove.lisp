@@ -1019,6 +1019,11 @@
            ;; IEEE 754 (7.2): an operation gives a NaN only from a NaN operand or an invalid one
            ;; (BV-FNAN-RESULT), so a value no NaN goes into and no invalid case makes is no NaN; and an
            ;; invalid one of no NaN operand gives the primitive's default NaN (the core's quiet positive one)
+           ;; an ordered comparison (flt, fle, feq) of a NaN is false (IEEE 754, 5.11)
+           (when (and (member op '(flt fle feq)) (= rw 1))
+             (let ((nan-in 0))
+               (dolist (v operands) (setq nan-in (aig-or nan-in (bv-fnan v w))))
+               (push (aig-or (logxor 1 nan-in) (logxor 1 (bv-bit result 0))) *prove-float-facts*)))
            (when (= rw w)
              (push (aig-or other (logxor 1 (bv-fnan result w))) *prove-float-facts*)
              (when (member op '(fadd fsub fmul fdiv fsqrt ffma))

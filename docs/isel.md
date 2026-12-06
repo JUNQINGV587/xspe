@@ -601,6 +601,11 @@ hold NaNs is covered through the exact ones. VMX's floats under VSCR[NJ] = 1
 (a seed, "Seeds" above) are so native: the lane alternatives write the
 flushes (`fdaz`, `fftz`) as tests of the exponent's bits and VMX's NaN rule,
 its multiply-add's included, as x86's value fixed where the two differ.
+CMPPS and VCMPPS, whose predicate is their immediate, have tiles written from
+fp.lisp's predicate table (`x86-cmp-float-tiles`); a guest's mask of `flt`
+is that table's body with the predicate whose truth is `flt`'s, which the
+tile's unify binds (vcmpgtfp). `fle` and `feq` wait for the prover to relate
+the comparisons.
 
 A 32-bit lane map computed through binary64 (the SPU's singles: `spu-wide`,
 the operation, `spu-narrow`) is covered in 64-bit lanes

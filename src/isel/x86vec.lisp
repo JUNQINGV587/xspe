@@ -388,6 +388,67 @@
                           (and e `(vmap ,w (lambda ,params ,e) ,@params)))))))
       (or exact body)))
 
+  ;; A packed single comparison (CMPPS, VCMPPS) chooses its predicate by its immediate, which no lane body
+  ;; the SDM's text gives a cover can bind (fp.lisp, X86-FP-CMP). Its tile is written from the same table:
+  ;; each lane the mask of (bit-at TRUTH (+ (* PREDICATE 4) ORDER)), ORDER 0 unordered, 1 less, 2 equal, 3
+  ;; greater (X86-FP-ORDER), exact (a NaN makes the order, no value); a guest's comparison mask is that body
+  ;; with the predicate whose truth is its own (X86-LANE-CMP-ALTERNATIVES).
+
+  (defun x86-cmp-truth-table ()
+    "fp.lisp's X86-FP-CMP table: predicate k's four truth bits (unordered, less, equal, greater) at 4k"
+    (loop for p in isa.x86::*x86-cmp-predicates* for k from 0
+          sum (ash (logand (isa.x86::x86-cmp-truth p) 15) (* 4 k))))
+
+  (defun x86-cmp-lane-body (a b imm mask)
+    "a binary32 lane's mask of the comparison of A and B by the predicate IMM (its low bits, MASK)"
+    `(if (= (bit-at ,(x86-cmp-truth-table)
+                    (+ (* (logand ,imm ,mask) 4)
+                       (if (= (funord :f32 ,a ,b) 1) 0 (if (= (flt :f32 ,a ,b) 1) 1 (if (= (feq :f32 ,a ,b) 1) 2 3)))))
+            1)
+         #xFFFFFFFF 0))
+
+  (defvar *x86-cmp-float-tiles* nil)
+
+  (defun x86-cmp-float-tiles ()
+    "the :v128 tiles of CMPPS and VCMPPS (above), with their lane body: the forms the build CPU runs and
+     the cost model prices"
+    (or *x86-cmp-float-tiles*
+        (setq *x86-cmp-float-tiles*
+              (loop for (name a b imm mask params) in '((isa.x86::cmpps.xmm.xmm/m128.imm8 isa.x86::dest isa.x86::src1 isa.x86::src2 7
+                                                          (isa.x86::dest isa.x86::src1 isa.x86::src2))
+                                                         (isa.x86::vcmpps.xmm.xmm.xmm/m128.imm8 isa.x86::src1 isa.x86::src2 isa.x86::src3 31
+                                                          (isa.x86::src1 isa.x86::src2 isa.x86::src3)))
+                    for f = (isa.x86::find-x86-form name)
+                    when (and f (isa.x86:x86-form-host-p f) (isa.x86::x86-form-cost-units name))
+                      collect (let ((lane (x86-cmp-lane-body a b imm mask))
+                                    (okinds '(:v128 :v128 (:imm 8 :zext))))
+                                (list :op name :rkind :v128 :params params :okinds okinds
+                                      :body `(vmap 32 (lambda (,a ,b) ,lane) ,a ,b)
+                                      :lanes (list (list 32 params lane '(:lane32 :lane32 (:imm 8 :zext))))
+                                      :exact t))))))
+
+  (defun x86-lane-cmp-alternatives (expr w)
+    "a guest's binary32 lane mask of (flt X Y) as each comparison tile's lane body (X86-CMP-FLOAT-TILES) of
+     X, Y and the predicate whose truth is the guest's, written as that body is so the tile's unify binds its
+     immediate. Only flt: the prover takes flt, fle and feq for unrelated functions, so a plan of fle or feq
+     through the table, which reads flt and feq both, is no proof yet"
+    (when (and (= w 32) (eq (car expr) 'if) (= (length expr) 4) (eql (fourth expr) 0)
+               (member (third expr) (list #xFFFFFFFF '(wrap 32 (ones 32))) :test #'equal)
+               (consp (second expr)) (eq (car (second expr)) '=) (eql (third (second expr)) 1)
+               (consp (second (second expr))) (eq (car (second (second expr))) 'flt)
+               (eq (second (second (second expr))) :f32))
+      (destructuring-bind (op fmt x y) (second (second expr))
+        (declare (ignore fmt))
+        (let* ((nibble (ecase op (flt #b0010) (fle #b0110) (feq #b0100)))
+               (p (loop for k from 0 below 8
+                        when (= (ldb (byte 4 (* 4 k)) (x86-cmp-truth-table)) nibble) return k)))
+          (when p
+            (loop for tl in (x86-cmp-float-tiles)
+                  collect (destructuring-bind (w params lane okinds) (first (getf tl :lanes))
+                            (declare (ignore w okinds))
+                            (sublis (list (cons (first params) x) (cons (second params) y) (cons (third params) p))
+                                    lane))))))))
+
   (defvar *x86-float-tiles* nil)
 
   (defun x86-float-tiles ()
@@ -396,7 +457,7 @@
     (or *x86-float-tiles*
         (setq *x86-float-tiles*
               (let ((out nil))
-                (dolist (f (isa.x86:x86-form-list) (nreverse out))
+                (dolist (f (isa.x86:x86-form-list) (append (nreverse out) (x86-cmp-float-tiles)))
                   (let ((ops (isa.x86:x86f-operands f)))
                     (when (and (isa.x86:x86f-float f) (null (isa.x86:x86f-unread f)) (isa.x86:x86f-body f)
                                (eql (isa.x86:x86f-vlen f) 128)
@@ -813,7 +874,8 @@
              (out (append (and (= w 64) (reverse (fexact-alternatives expr)))
                           (x86-lane-flush-alternatives expr w)
                           (x86-lane-nan-rule-alternatives expr w)
-                          (x86-lane-fma-rule-alternatives expr w))))
+                          (x86-lane-fma-rule-alternatives expr w)
+                          (x86-lane-cmp-alternatives expr w))))
         ;; a reader of single precision off the quotient to nearest even
         ;; (fexact.lisp): its value is no binary64, so a lane of any width,
         ;; and in a choice's test as well

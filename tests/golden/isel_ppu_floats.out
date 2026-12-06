@@ -80,5 +80,5 @@ vmaddfp: the pair takes it under its seed: (:rf isel::vr vd); a plan, proved
 vnmsubfp: the pair takes it under its seed: (:rf isel::vr vd); no plan
 vmaxfp: the pair takes it under its seed: (:rf isel::vr vd); no plan
 vminfp: the pair takes it under its seed: (:rf isel::vr vd); no plan
-vcmpgtfp: the pair takes it under its seed: (:rf isel::vr vd); no plan
+vcmpgtfp: the pair takes it under its seed: (:rf isel::vr vd); a plan, proved
 [exit 0]

@@ -324,11 +324,12 @@ vaddfp: proved, a host float result may be a NaN
 vsubfp: proved, a host float result may be a NaN
 vmaddfp: proved, a host float result may be a NaN
 vrefp: proved, a host float result may be a NaN
+vcmpgtfp: proved, a host float result may be a NaN
 lvsl: proved
 lvsl/2: proved
 lvsr: proved
 lvsr/2: proved
-ppu -> x86-64: 280 coverings, 280 proved, 0 refuted, 0 unknown, 0 unsupported
+ppu -> x86-64: 281 coverings, 281 proved, 0 refuted, 0 unknown, 0 unsupported
 ppu -> x86-64: 0 proved only under the variant's register numbers
 add's plan for subf (false): refuted
 rlwinm's plan for rlwimi (false): refuted
