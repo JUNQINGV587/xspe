@@ -74,12 +74,5 @@
         (values words (reverse labels)))))
 
   (defun sm53-disassemble (word)
-    "WORD as text: its instruction's name and its nonzero fields"
-    (let ((i (find-if (lambda (i) (= (logand word (insn-mask i)) (insn-match i)))
-                      (sort (copy-list (isa-insn-list 'sm53)) #'> :key (lambda (i) (logcount (insn-mask i)))))))
-      (if (null i)
-          (format nil "~16,'0X ?" word)
-          (format nil "~16,'0X ~(~A~)~{ ~(~A~)=~D~}" word (insn-name i)
-                  (loop for (f pos w) in (insn-fields i)
-                        for v = (ldb (byte w pos) word)
-                        unless (= v 0) append (list f v)))))))
+    "WORD as text: its instruction's name and its nonzero fields (core's ISA-LISTING)"
+    (isa-listing 'sm53 word)))

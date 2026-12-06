@@ -246,7 +246,21 @@
     (let ((i (find-insn isa name)))
       (loop for (fname pos width) in (insn-fields i)
             append (list (intern (symbol-name fname) :keyword)
-                         (ldb (byte width pos) word))))))
+                         (ldb (byte width pos) word)))))
+
+  (defun isa-listing (isa word)
+    "WORD as text, for people and not for another tool: in hex, the name of
+     the instruction of ISA that matches it (of those that do, the one with
+     the most fixed bits) and its nonzero fields; ? where none matches"
+    (let ((i (find-if (lambda (i) (= (logand word (insn-mask i)) (insn-match i)))
+                      (sort (copy-list (isa-insn-list isa)) #'> :key (lambda (i) (logcount (insn-mask i))))))
+          (digits (ceiling (isa-width (find-isa isa)) 4)))
+      (if (null i)
+          (format nil "~v,'0X ?" digits word)
+          (format nil "~v,'0X ~(~A~)~{ ~(~A~)=~D~}" digits word (insn-name i)
+                  (loop for (f pos w) in (insn-fields i)
+                        for v = (ldb (byte w pos) word)
+                        unless (= v 0) append (list f v)))))))
 
 (defmacro %isa ()
   "the ISA in scope (a quoted symbol): WITH-ISA binds it locally"

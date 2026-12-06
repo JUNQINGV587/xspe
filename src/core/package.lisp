@@ -44,7 +44,7 @@
     #:host-write-dec #:host-write-hex #:host-write-string #:host-write-udec #:insn #:insn-asm #:insn-body
     #:insn-doc #:insn-encoding #:insn-fields #:insn-fn #:insn-fn-name #:insn-index #:insn-info
     #:insn-info-p #:insn-isa #:insn-mask #:insn-match #:insn-name #:isa-doc #:isa-encode
-    #:isa-endian #:isa-fields-of #:isa-info #:isa-info-p #:isa-insn-list #:isa-insns #:isa-name
+    #:isa-endian #:isa-fields-of #:isa-listing #:isa-info #:isa-info-p #:isa-insn-list #:isa-insns #:isa-name
     #:isa-state #:isa-width #:lane #:lowest-run #:make-insn-info #:make-isa-info #:mem-read
     #:mem-write #:ones #:parse-encoding #:popcnt #:register-insn #:rotl
     #:rotr #:saturate #:set-lane #:sext #:vlanes #:vmap #:vsplat #:wrap
