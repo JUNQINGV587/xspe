@@ -18,7 +18,10 @@
 ;;;; Double precision is IEEE 754 (9.2, p. 197-199) with the rounding mode
 ;;;; of each slice from the FPSCR; the Cell's SPU reads a denormal operand
 ;;;; as a zero of its sign (fdaz) and gives the default NaN for any NaN
-;;;; result, as the primitives do. Results may be denormal.
+;;;; result, as the primitives do. Results may be denormal. An hle build
+;;;; leaves the double-precision flags out, as it does the single-precision
+;;;; ones (docs/design.md, the HLE row); the rounding modes are state in
+;;;; every build.
 ;;;;
 ;;;; The FPSCR (9.3, p. 200-201) records, per slice, the single-precision
 ;;;; OVF UNF DIFF and DBZ, and the double-precision OVF UNF INX INV NAN
@@ -51,6 +54,10 @@
 ;; and a load with no build model keep them
 (defmacro fpscr-or (bits)
   (if (build-has :hle) nil `(set-reg fpscr (logior (reg fpscr) ,bits))))
+;; or double-precision flags into FPSCR word w (slice w - 1's); an hle build leaves them out as it does
+;; the single-precision ones (FPSCR-OR), and the rounding modes stay state in every build
+(defmacro fpscr-dflags (w bits)
+  (if (build-has :hle) nil `(fpscr-set ,w ,bits)))
 ;; double-precision flags of slice i: word 1 + i, bits 50:55 (MSB-0) of slice 0
 (defconstant +d-ovf+ #x2000) (defconstant +d-unf+ #x1000) (defconstant +d-inx+ #x800)
 (defconstant +d-inv+ #x400) (defconstant +d-nan+ #x200) (defconstant +d-denorm+ #x100)
@@ -221,17 +228,18 @@
 ;; negated unless a NaN
 (defmacro spu-dp (op ras &key neg negr)
   (let ((vs (loop for r in ras collect (gensym "V")))
-        (xs (loop for r in ras collect (gensym "X"))))
+        (xs (loop for r in ras collect (gensym "X")))
+        (ys (loop for r in ras collect (gensym "Y"))))
     `(let (,@(mapcar (lambda (v r) `(,v (reg gpr ,r))) vs ras))
        (vlanes-be 64 (i)
          (let* ((rm (dp-rm i))
                 ,@(mapcar (lambda (x v) `(,x (lane-be 64 ,v i))) xs vs)
-                (fl (logior (if (or ,@(mapcar (lambda (x) `(fsubnormal-p :f64 ,x)) xs)) +d-denorm+ 0)
-                            (if (or ,@(mapcar (lambda (x) `(fnan-p :f64 ,x)) xs)) +d-nan+ 0)))
-                ,@(loop for x in xs for k from 0
-                        collect `(,x ,(if (member k neg) `(fneg :f64 (fdaz :f64 ,x)) `(fdaz :f64 ,x))))
-                (r (,op :f64 rm ,@xs)))
-           (fpscr-set (+ 1 i) (logior fl (d-flags (fflags ,op :f64 rm ,@xs :tiny :before))))
+                ,@(loop for y in ys for x in xs for k from 0
+                        collect `(,y ,(if (member k neg) `(fneg :f64 (fdaz :f64 ,x)) `(fdaz :f64 ,x))))
+                (r (,op :f64 rm ,@ys)))
+           (fpscr-dflags (+ 1 i) (logior (if (or ,@(mapcar (lambda (x) `(fsubnormal-p :f64 ,x)) xs)) +d-denorm+ 0)
+                                         (if (or ,@(mapcar (lambda (x) `(fnan-p :f64 ,x)) xs)) +d-nan+ 0)
+                                         (d-flags (fflags ,op :f64 rm ,@ys :tiny :before))))
            ,(if negr '(if (fnan-p :f64 r) r (fneg :f64 r)) 'r))))))
 
 (defspu dfa :rr #x2cc (rt ra rb) (set-reg gpr rt (spu-dp fadd (ra rb))))
@@ -280,9 +288,9 @@
   (let ((v (reg gpr ra)))
     (set-reg gpr rt (vlanes-be 64 (i)
                       (let ((x (lane-be 32 v (* 2 i))))
-                        (cond ((fsubnormal-p :f32 x) (fpscr-set (+ 1 i) +d-denorm+) 0)
-                              (t (when (fnan-p :f32 x) (fpscr-set (+ 1 i) +d-nan+))
-                                 (fpscr-set (+ 1 i) (d-flags (fflags fcvt :f64 :f32 :rne x)))
+                        (cond ((fsubnormal-p :f32 x) (fpscr-dflags (+ 1 i) +d-denorm+) 0)
+                              (t (when (fnan-p :f32 x) (fpscr-dflags (+ 1 i) +d-nan+))
+                                 (fpscr-dflags (+ 1 i) (d-flags (fflags fcvt :f64 :f32 :rne x)))
                                  (fcvt :f64 :f32 :rne x))))))))
 
 ;; round double to IEEE single by the lane's mode; words 1 and 3 become 0. A
@@ -292,7 +300,7 @@
   (let ((v (reg gpr ra)))
     (set-reg gpr rt (vlanes-be 64 (i)
                       (let* ((rm (dp-rm i)) (y (lane-be 64 v i)) (x (fdaz :f64 y)))
-                        (fpscr-set (+ 1 i) (logior (if (fsubnormal-p :f64 y) +d-denorm+ 0)
+                        (fpscr-dflags (+ 1 i) (logior (if (fsubnormal-p :f64 y) +d-denorm+ 0)
                                                    (if (fnan-p :f64 y) +d-nan+ 0)
                                                    (d-flags (fflags fcvt :f32 :f64 rm x :tiny :before))))
                         (ash (fcvt :f32 :f64 rm x) 32))))))
