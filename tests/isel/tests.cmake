@@ -293,6 +293,8 @@ endif()
 # the PICA200 as a host (src/isel/pica.lisp): its tiles from its lane semantics, lane expressions covered,
 # assembled and run in its interpreter against the expression
 xspe_eval_test(isel_pica ${XSPE_CORE} ${XSPE_PICA} ${XSPE_ISEL_CORE} ${XSPE_ISEL_PICA} ${CMAKE_CURRENT_LIST_DIR}/pica.lisp)
+# the PS1's blend modes matched onto the PICA's blend unit (PICA-BLEND-MATCH): searched, proved by SAT
+xspe_eval_test(isel_picabl ${XSPE_CORE} ${XSPE_PICA} ${XSPE_ISEL_CORE} ${XSPE_ISEL_PICA} ${CMAKE_CURRENT_LIST_DIR}/picabl.lisp)
 # AArch32 -> x86-64 (src/isel/a32x86.lisp): the plans of the instructions
 # a32names.lisp lists, checked on samples, the conditions' plans, and each
 # covering proved by SAT (a32x86p.lisp); on the Vita's model, a9, whatever the

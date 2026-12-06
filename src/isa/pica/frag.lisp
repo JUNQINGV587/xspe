@@ -19,6 +19,7 @@
 ;;;;                          subtract, reverse subtract, min, max) on the
 ;;;;                          source S and destination D times their factors
 ;;;;                          SF and DF, divided by 255, clamped
+;;;;   *PICA-BLEND-FACTOR-EXPR* a factor's value from its 4-bit code
 ;;;;
 ;;;; The operand modifiers, the sources (gfx.lisp's ENV-SOURCE numbering is
 ;;;; the register's), the buffer, the comparisons, the stencil actions and the
@@ -51,7 +52,38 @@
           255)
     "one channel of the blend: equation EQ (0 add, 1 subtract, 2 reverse subtract, 3 min, 4 max, others 0) of
      the source S times its factor SF and the destination D times DF, all 0-255, divided by 255 toward zero,
-     clamped [SCARLETNX] (raster.c blend_equation, pixel_color)"))
+     clamped [SCARLETNX] (raster.c blend_equation, pixel_color)")
+  (defparameter *pica-blend-factor-expr*
+    '(if (= f 0) 0
+         (if (= f 1) 255
+             (if (= f 2) s
+                 (if (= f 3) (- 255 s)
+                     (if (= f 4) d
+                         (if (= f 5) (- 255 d)
+                             (if (= f 6) sa
+                                 (if (= f 7) (- 255 sa)
+                                     (if (= f 8) da
+                                         (if (= f 9) (- 255 da)
+                                             (if (= f 10) kc
+                                                 (if (= f 11) (- 255 kc)
+                                                     (if (= f 12) ka
+                                                         (if (= f 13) (- 255 ka)
+                                                             (if (= f 14) (if (= alpha 1) 255 (min sa (- 255 da)))
+                                                                 s)))))))))))))))
+    "a blend factor F (4 bits) of one channel: S and D the channel's source and destination, SA and DA their
+     alphas, KC the constant's channel, KA its alpha, ALPHA 1 on the alpha channel; 14 source alpha
+     saturate; an unknown code the source [SCARLETNX] (raster.c blend_factor)"))
+
+(defun pica-blend-form (eq sf df s d sa da kc ka alpha)
+  "the blend of one channel as an expression of the forms S D SA DA KC KA (the channel's source and
+   destination, their alphas, the constant's channel and alpha), the equation EQ and factors SF DF (integers),
+   ALPHA 1 on the alpha channel: *PICA-BLEND-EXPR* with *PICA-BLEND-FACTOR-EXPR*'s factors; the matcher
+   (src/isel/pica.lisp, PICA-BLEND-MATCH) proves a guest's blend equal to it"
+  `(let* ((s ,s) (d ,d) (sa ,sa) (da ,da) (kc ,kc) (ka ,ka) (alpha ,alpha)
+          (sf (let ((f ,sf)) ,*pica-blend-factor-expr*))
+          (df (let ((f ,df)) ,*pica-blend-factor-expr*))
+          (eq ,eq))
+     ,*pica-blend-expr*))
 
 (defmacro define-pica-frag-fns ()
   `(progn
@@ -66,7 +98,11 @@
      (defun pica-blend-channel (eq s d sf df)
        "*PICA-BLEND-EXPR*"
        (declare (type u32 eq s d sf df))
-       (let ((v ,*pica-blend-expr*)) (declare (type s32 v)) v))))
+       (let ((v ,*pica-blend-expr*)) (declare (type s32 v)) v))
+     (defun pica-blend-factor-channel (f s d sa da kc ka alpha)
+       "*PICA-BLEND-FACTOR-EXPR*"
+       (declare (type u32 f s d sa da kc ka alpha))
+       (let ((v ,*pica-blend-factor-expr*)) (declare (type s32 v)) v))))
 (define-pica-frag-fns)
 
 (defun pica-tev-scale-of (field)
@@ -192,19 +228,11 @@
          (12 (lognot (logxor s d))) (13 (logand (lognot s) d)) (14 (logior s (lognot d))) (otherwise (logior (lognot s) d)))))
 
 (defun pica-blend-factor-value (k f src dst constant)
-  "channel K's blend factor F (4 bits) for the colours SRC, DST and CONSTANT (#xAABBGGRR); 14 source alpha
-   saturate; an unknown one the source [SCARLETNX] (raster.c blend_factor)"
+  "channel K's blend factor F (4 bits) for the colours SRC, DST and CONSTANT (#xAABBGGRR):
+   *PICA-BLEND-FACTOR-EXPR* on the channel's values"
   (declare (type u32 k f src dst constant))
-  (case f
-    (0 0) (1 255)
-    (2 (pica-chan src k)) (3 (- 255 (pica-chan src k)))
-    (4 (pica-chan dst k)) (5 (- 255 (pica-chan dst k)))
-    (6 (pica-chan src 3)) (7 (- 255 (pica-chan src 3)))
-    (8 (pica-chan dst 3)) (9 (- 255 (pica-chan dst 3)))
-    (10 (pica-chan constant k)) (11 (- 255 (pica-chan constant k)))
-    (12 (pica-chan constant 3)) (13 (- 255 (pica-chan constant 3)))
-    (14 (if (= k 3) 255 (min (pica-chan src 3) (- 255 (pica-chan dst 3)))))
-    (otherwise (pica-chan src k))))
+  (pica-blend-factor-channel f (pica-chan src k) (pica-chan dst k) (pica-chan src 3) (pica-chan dst 3)
+                             (pica-chan constant k) (pica-chan constant 3) (if (= k 3) 1 0)))
 
 (defun pica-blend (g src dst)
   "OM_BLEND's blend of SRC over DST (#xAABBGGRR) [SCARLETNX] (raster.c pixel_color)"

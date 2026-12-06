@@ -33,10 +33,25 @@
 ;;;; PICA's top. Window row 511 - Y is buffer row Y (raster.lisp: PR-PIXEL-AT, the register's
 ;;;; height - 1 minus y), so the copy of VRAM is the guest's rows in order.
 ;;;;
-;;;; Refused (counted, drawn by the CPU side): textured, the mask bit tested or forced, blending
-;;;; (the PS1's four modes have no proved PICA blend yet: a search over the declared blend
-;;;; expression, frag.lisp's *PICA-BLEND-EXPR*, is the next step), dithering, lines, another
-;;;; rule set, another target, too large a primitive, and a primitive the CPU side does cheaper.
+;;;;   the blend       each combine equation the guest's description declares (gfx.lisp's
+;;;;                    GFX-DECLARE-COMBINES: the PS1's four modes) matched onto the PICA's blend
+;;;;                    when the presenter is built: PICA-BLEND-MATCH (src/isel/pica.lisp) searches
+;;;;                    the equations, factors and constant and proves its find by SAT, once with
+;;;;                    a flat source and once with a smooth one; each found configuration's
+;;;;                    registers planned and baked as an :enum of the blend's places (the
+;;;;                    maintainer chose (b) for D: a build-time search and proof, the constant
+;;;;                    alpha searched, not 128/255 taken as 1/2)
+;;;;
+;;;; A flat colour is given with its low 3 bits 0: the guest keeps the top 5 bits of the colour of
+;;;; each pixel ([PSXSPX] *(unverified)*, psxgpu raster.lisp SAT5), and a flat colour is the same at
+;;;; each pixel, so the guest's pixels are the same; the blend's search takes that domain (FLAT).
+;;;;
+;;;; Refused (counted, drawn by the CPU side): textured, the mask bit tested or forced, a blend
+;;;; equation that no PICA blend equals (searched and proved at build time: of the PS1's modes,
+;;;; B+F and B-F with a flat source are found, B/2+F/2, B+F/4 and every smooth source are not),
+;;;; dithering, lines, another rule set, another target, too large a primitive, and a primitive the
+;;;; CPU side does cheaper. Approximate (counted, drawn by the PICA): a triangle's edge pixels, and
+;;;; Gouraud colours one 5-bit step apart (the maintainer chose (a) for E: accepted, named, counted).
 
 (in-package :present)
 
@@ -96,6 +111,9 @@
 (defconstant +pc-cheaper+ 10)
 (defconstant +pc-empty+ 11)
 (defconstant +pc-list+ 12)
+(defconstant +pc-blend-none+ 13)
+(defconstant +pc-a-edge+ 14)
+(defconstant +pc-a-shade+ 15)
 (declaim (type (simple-array u64 (16)) *pc-count*))
 (defvar *pc-count* (make-array 16 :element-type 'u64 :initial-element 0))
 (defmacro pc-count (why) `(setf (aref *pc-count* ,why) (+ (aref *pc-count* ,why) 1)))
@@ -106,10 +124,15 @@
     (case i
       (0 "drawn by the PICA") (1 "refused: a topology with no plan") (2 "refused: larger than the buffer")
       (3 "refused: another rule set") (4 "refused: another target") (5 "refused: textured (no texture upload yet)")
-      (6 "refused: the mask bit (tested or forced)") (7 "refused: blended (no proved PICA blend for the mode yet)")
+      (6 "refused: the mask bit (tested or forced)")
+      (7 "refused: a combine equation the description did not declare, or whose factor is no constant")
       (8 "refused: dithered (the PICA has no dither)") (9 "refused: a line (no plan yet)")
       (10 "the CPU side, cheaper by the cost models") (11 "empty in the scissor")
-      (12 "refused: the command list did not fit") (t "?")))
+      (12 "refused: the command list did not fit")
+      (13 "refused: blended, and no PICA blend equals the combine equation on this source (searched and proved when the presenter was built)")
+      (14 "approx: an edge pixel may differ (the PICA's edge rule at pixel centres against the guest's spans)")
+      (15 "approx: Gouraud colours may differ by one 5-bit step (the PICA interpolates in floats, the guest in fixed point)")
+      (t "?")))
   nil)
 
 (defun pc-raster-summary ()
@@ -155,7 +178,8 @@
 
 (define-pc-open-state pc-state-open)
 
-(declaim (type (simple-array u32 (768)) *pc-shadow*) (type u8 *pc-force*))
+(declaim (type (simple-array u32 (768)) *pc-shadow*) (type u8 *pc-force* *pc-slot*))
+(defparameter *pc-slot* 0)
 (defvar *pc-shadow* (make-array 768 :element-type 'u32 :initial-element 0))
 (defparameter *pc-force* 1)
 
@@ -169,7 +193,10 @@
 
 (defmacro define-pc-state (name fixed vars)
   "(NAME var ...): the registers giving FIXED and VARS ((var place :linear (p0 ... pn)) or :enum), baked
-   (bake.lisp) from the planner now"
+   (bake.lisp) from the planner now; a value or a domain (:eval form) is FORM's value now"
+  (flet ((now (x) (if (and (consp x) (eq (first x) :eval)) (eval (second x)) x)))
+    (setq fixed (mapcar (lambda (w) (list (first w) (now (second w)))) fixed)
+          vars (mapcar (lambda (v) (list (first v) (second v) (third v) (now (fourth v)))) vars)))
   (destructuring-bind (regs base deltas) (present-bake #'pc-plan fixed vars)
     `(defun ,name ,(mapcar #'first vars)
        (declare (type s32 ,@(mapcar #'first vars)))
@@ -187,6 +214,72 @@
    (sy (scissor 0 y) :linear (2 3 400))
    (sw (scissor 0 width) :linear (5 6 100))
    (sh (scissor 0 height) :linear (5 6 100))))
+
+;;; ---- the blend, searched and proved when the presenter is built -----------------------------------
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun pc-blend-guest (a b d fixed)
+    "the guest's stored channel under the combine equation ((A - B) * FIXED >> 7) + D, clamped to the
+     target's 5 bits (docs/gfx.md, 'Combining'): an expression of the source's 8-bit channel S8 (the guest
+     keeps its top 5 bits) and the stored channel D5"
+    (flet ((term (x) (cond ((= x (gfx-code combine-color source)) '(ash isel::s8 -3))
+                           ((= x (gfx-code combine-color destination)) 'isel::d5)
+                           (t 0))))
+      `(min (max (+ (ash (* (- ,(term a) ,(term b)) ,fixed) -7) ,(term d)) 0) 31)))
+
+  (defvar *pc-blend-plans* nil)
+  (defun pc-blend-plans ()
+    "((a b c d fixed flat config) ...): each declared combine equation with a fixed factor, with a flat and
+     a smooth source, and the PICA configuration that equals it (nil: none)"
+    (or *pc-blend-plans*
+        (setq *pc-blend-plans*
+              (loop for (a b c d fixed) in *gfx-combines*
+                    when (= c (gfx-code combine-alpha fixed))
+                      append (loop for flat in '(1 0)
+                                   collect (let ((m (isel:pica-blend-match (pc-blend-guest a b d fixed) :flat (= flat 1))))
+                                             (list a b c d fixed flat (and (eq (first m) :exact) (second m)))))))))
+
+  (defun pc-blend-configs ()
+    "the distinct configurations found, in order: slot 1 up (slot 0 the blend off)"
+    (remove-duplicates (remove nil (mapcar #'seventh (pc-blend-plans))) :test #'equal :from-end t))
+
+  (defun pc-blend-tuples ()
+    "each slot's values of the blend's places (PC-BLEND-PLACES): the blend off, then each configuration"
+    (cons (list 0 (gfx-code blend-op add) 1 0 0.0 0.0 0.0 0.0)
+          (mapcar (lambda (c)
+                    (list 1 (getf c :eq) (getf c :sf) (getf c :df)
+                          (/ (float (getf c :kc) 1.0) 255.0) (/ (float (getf c :kc) 1.0) 255.0)
+                          (/ (float (getf c :kc) 1.0) 255.0) (/ (float (getf c :ka) 1.0) 255.0)))
+                  (pc-blend-configs)))))
+
+;; the blend's places: on, the colour equation, its factors, the constant (its colour channels one value);
+;; the alpha written as the source's (the logic op copy when the blend is off)
+(define-pc-state pc-state-blend
+    (((pass width) 1024) ((pass height) 512) ((logic-op op) (:eval (gfx-code logic-op copy)))
+     ((blend 0 alpha-op) (:eval (gfx-code blend-op add))) ((blend 0 src-alpha) 1) ((blend 0 dst-alpha) 0)
+     ((blend 0 write-mask) 15))
+  ((slot (:each (blend 0 enable) (blend 0 color-op) (blend 0 src-color) (blend 0 dst-color)
+                (blend-constant r) (blend-constant g) (blend-constant b) (blend-constant a))
+         :enum (:eval (pc-blend-tuples)))))
+
+(defmacro define-pc-blend-slot (name)
+  "(NAME g flat) -> the slot of G's combine equation on a FLAT (1) or smooth source: 0 the blend off, 1 up a
+   found configuration, 254 no PICA blend equals it, 255 an equation not declared"
+  (let ((configs (pc-blend-configs)))
+    `(defun ,name (g flat)
+       (declare (type gfx g) (type u8 flat))
+       (if (= (gfx-ref g combine enable) 0)
+           0
+           (let ((a (gfx-ref g combine a)) (b (gfx-ref g combine b)) (c (gfx-ref g combine c))
+                 (d (gfx-ref g combine d)) (fixed (gfx-ref g combine fixed)))
+             (declare (type u32 a b c d fixed))
+             (cond
+               ,@(loop for (pa pb pc pd pfixed pflat config) in (pc-blend-plans)
+                       collect `((and (= a ,pa) (= b ,pb) (= c ,pc) (= d ,pd) (= fixed ,pfixed) (= flat ,pflat))
+                                 ,(if config (+ 1 (position config configs :test #'equal)) 254)))
+               (t 255)))))))
+
+(define-pc-blend-slot pc-blend-slot)
 
 ;;; ---- the program, covered when the presenter is built ---------------------------------------------
 
@@ -405,8 +498,9 @@
   nil)
 
 (defmacro pc-colour (g i)
-  "vertex I's colour: vertex 0's when flat"
-  `(if (= (gfx-ref ,g raster shade-model) (gfx-code shade-model flat)) (px ,g 0 color) (px ,g ,i color)))
+  "vertex I's colour: vertex 0's when flat, its low 3 bits 0 (the guest keeps the top 5 bits of a pixel's
+   colour; the blend's search took that domain)"
+  `(if (= (gfx-ref ,g raster shade-model) (gfx-code shade-model flat)) (logand (px ,g 0 color) #xF8F8F8) (px ,g ,i color)))
 
 (defun pc-geometry (g kind)
   "the primitive's triangles as immediate vertices: KIND 1 a triangle, 2 two (a quad's strip), 4 a
@@ -481,10 +575,14 @@
            (return-from present-raster-draw (pc-refuse +pc-textured+)))
           ((or (= (gfx-ref g mask-bit test) 1) (= (gfx-ref g mask-bit force) 1))
            (return-from present-raster-draw (pc-refuse +pc-mask+)))
-          ((= (gfx-ref g combine enable) 1)
-           (return-from present-raster-draw (pc-refuse +pc-blend+)))
           ((and (= (gfx-ref g raster dither) 1) (= (gfx-ref g raster shade-model) (gfx-code shade-model smooth)))
            (return-from present-raster-draw (pc-refuse +pc-dither+))))
+    ;; the blend: the slot of its configuration, found when the presenter was built
+    (let ((slot (pc-blend-slot g (if (= (gfx-ref g raster shade-model) (gfx-code shade-model flat)) 1 0))))
+      (declare (type u8 slot))
+      (cond ((= slot 255) (return-from present-raster-draw (pc-refuse +pc-blend+)))
+            ((= slot 254) (return-from present-raster-draw (pc-refuse +pc-blend-none+))))
+      (setq *pc-slot* slot))
     ;; the PICA's price against the CPU side's (its upload), both in thousandths of a GPU clock
     (let* ((tris (if (= kind 1) 1 2))
            (pixels (ash (* (+ 1 (- xmax xmin)) (+ 1 (- ymax ymin)) (if (= kind 1) 1 2)) -1))
@@ -500,8 +598,11 @@
       (setq sx (max 0 (min sx 1023)) sy (max 0 (min sy 511)))
       (setq sw (max 1 (min sw (- 1024 sx))) sh (max 1 (min sh (- 512 sy))))
       (pc-state-scissor sx (- 512 (+ sy sh)) sw sh))
+    (pc-state-blend *pc-slot*)
     (setq *pc-force* 0)
     (pc-geometry g kind)
     (pc-run)
     (pc-count +pc-pica+)
+    (unless (= kind 4) (pc-count +pc-a-edge+))
+    (when (= (gfx-ref g raster shade-model) (gfx-code shade-model smooth)) (pc-count +pc-a-shade+))
     1))

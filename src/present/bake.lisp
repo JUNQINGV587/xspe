@@ -15,7 +15,9 @@
 ;;;; PLAN is a function: wants ((place value) ...) -> ((register . value) ...),
 ;;;; the build stopping on a refusal. A VAR is (name place kind domain):
 ;;;; :enum (value ...) whose index is the run-time value, or :linear (p0 p1 ...)
-;;;; whose run-time value is the place's value. One mechanism for every
+;;;; whose run-time value is the place's value. PLACE (:each place ...) with
+;;;; :enum values that are lists sets several places together (a blend's
+;;;; equation, factors and constant: one value of the tuple per place). One mechanism for every
 ;;;; described GPU host: the Voodoo's DEFINE-VP-STATE (vdraster.lisp) and the
 ;;;; PICA's DEFINE-PC-STATE (pcraster.lisp) both bake through it.
 
@@ -29,7 +31,14 @@
     (ecase (third var) (:enum 0) (:linear (first (fourth var)))))
 
   (defun bake-wants (fixed vars ks)
-    (append fixed (mapcar (lambda (v k) (list (second v) (bake-var-at v k))) vars ks)))
+    "FIXED and each var's wants at its run-time value; a var whose place is (:each place ...) wants a tuple:
+     its :enum values are lists, one value for each place"
+    (append fixed
+            (loop for v in vars for k in ks
+                  append (let ((place (second v)) (value (bake-var-at v k)))
+                           (if (and (consp place) (eq (first place) :each))
+                               (mapcar #'list (rest place) value)
+                               (list (list place value)))))))
 
   (defun bake-reg-of (writes reg) (or (cdr (assoc reg writes :test #'equal)) 0))
 

@@ -1,0 +1,9 @@
+B/2+F/2 flat: (:none)
+B/2+F/2 smooth: (:none)
+B+F flat: (:exact (:eq 0 :sf 1 :df 1 :kc 0 :ka 0))
+B+F smooth: (:none)
+B-F flat: (:exact (:eq 2 :sf 1 :df 1 :kc 0 :ka 0))
+B-F smooth: (:none)
+B+F/4 flat: (:none)
+B+F/4 smooth: (:none)
+[exit 0]

@@ -1,11 +1,23 @@
 present: no PICA200: the reference PICA200 draws in memory
 fill: equal
-12 flat triangles: 5 pixels differ, the first at 57,73: pica 3F25 ref 2E4C
-12 Gouraud triangles: 164 pixels differ, the first at 278,31: pica 39E9 ref 39E8
-6 flat quads: 4 pixels differ, the first at 278,31: pica 39E9 ref 39E8
-6 Gouraud quads: 3 pixels differ, the first at 278,31: pica 39E9 ref 39E8
-6 rectangles: 2 pixels differ, the first at 278,31: pica 39E9 ref 39E8
-8 clipped triangles: 3 pixels differ, the first at 278,31: pica 39E9 ref 39E8
-pcraster: 7 groups compared, 6 differ
-present: raster drawn by the PICA: 32
+12 flat triangles: 5 pixels differ (0 one step), the first at 57,73: pica 3F25 ref 2E4C
+12 Gouraud triangles: 164 pixels differ (155 one step), the first at 278,31: pica 39E9 ref 39E8
+6 flat quads: 4 pixels differ (4 one step), the first at 278,31: pica 39E9 ref 39E8
+6 Gouraud quads: 3 pixels differ (3 one step), the first at 278,31: pica 39E9 ref 39E8
+6 rectangles: 2 pixels differ (2 one step), the first at 278,31: pica 39E9 ref 39E8
+8 clipped triangles: 3 pixels differ (2 one step), the first at 278,31: pica 39E9 ref 39E8
+4 flat triangles, blend mode 0: equal
+4 Gouraud triangles, blend mode 0: equal
+4 flat triangles, blend mode 1: 61 pixels differ (2 one step), the first at 61,19: pica 77F4 ref 2108
+4 Gouraud triangles, blend mode 1: 19 pixels differ (0 one step), the first at 31,147: pica 7FF4 ref 2E4C
+4 flat triangles, blend mode 2: 29 pixels differ (0 one step), the first at 38,144: pica 35C0 ref 7FF4
+4 Gouraud triangles, blend mode 2: 29 pixels differ (0 one step), the first at 38,144: pica 35C0 ref 7FF4
+4 flat triangles, blend mode 3: 28 pixels differ (0 one step), the first at 31,147: pica 7FF4 ref 2E4C
+4 Gouraud triangles, blend mode 3: 9 pixels differ (0 one step), the first at 17,179: pica 0020 ref 2E4C
+pcraster: 15 groups compared, 12 differ
+present: raster drawn by the PICA: 40
 present: raster the CPU side, cheaper by the cost models: 18
+present: raster refused: blended, and no PICA blend equals the combine equation on this source (searched and proved when the presenter was built): 24
+present: raster approx: an edge pixel may differ (the PICA's edge rule at pixel centres against the guest's spans): 40
+present: raster approx: Gouraud colours may differ by one 5-bit step (the PICA interpolates in floats, the guest in fixed point): 12
+[exit 0]

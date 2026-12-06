@@ -121,3 +121,107 @@
             (node plan t))
         (push (isa.pica:pica-assemble 'isa.pica::end) words)
         (values (nreverse words) (isa.pica:pica-opdesc-word))))))
+
+;;; ---- the blend unit: a guest's write of a pixel matched onto the PICA's blend, by proof ----------------
+;;;
+;;; A guest GPU that blends on its target's stored channels (docs/gfx.md, "Combining": the PS1's
+;;; ((A - B) * C >> 7) + D on 5-bit channels) states one channel's stored result as an integer
+;;; expression of
+;;;
+;;;   S8   the primitive's colour channel, 8 bits (the PICA's fragment colour: the TEV's output)
+;;;   D5   the target's stored channel, 5 bits (RGB5A1)
+;;;   DM   the target's stored 1-bit alpha (RGB5A1's A)
+;;;
+;;; The PICA's blend of a channel is one declared expression (src/isa/pica/frag.lisp: *PICA-BLEND-EXPR*
+;;; and *PICA-BLEND-FACTOR-EXPR*, PICA-BLEND-FORM) between the colour buffer's read and write of the
+;;; format (format.lisp: *PICA-C5TO8-EXPR*, *PICA-C8TO5-EXPR*). PICA-BLEND-MATCH searches its
+;;; configurations: the equation (5), the source and destination factors (15 each) and, where a factor
+;;; reads it, the constant colour's channel KC or alpha KA (0-255 each; one constant register, so KC is
+;;; the same in the three colour channels):
+;;;
+;;;   1. samples: the configuration and the guest's expression on 16 inputs, then on every input of the
+;;;      domain (2^14, or 2^11 with the source FLAT: its low 3 bits 0); a constant read by the source
+;;;      factor is first tried where D5 is 0 and one read by the destination factor where S8 is 0 (there
+;;;      the other factor's product is 0, so the other constant does not count)
+;;;   2. proof: PROVE-SAME (prove.lisp, by SAT) of the guest's expression and the blend's, over the
+;;;      fields S8 D5 DM (FLAT: S8's low 3 bits 0 assumed)
+;;;
+;;; -> (:exact (:eq e :sf f :df g :kc k :ka a)) or (:none): no configuration is equal on the domain.
+;;; Nothing here is a table from a guest's modes to configurations: the presenter gives the guest's
+;;; expression (src/present/pcraster.lisp) and refuses, by name, what has no configuration.
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (export '(pica-blend-match))
+
+  (defparameter *pica-blend-fields* '((s8 . 8) (d5 . 5) (dm . 1)))
+
+  (defun pica-blend-host (eq sf df kc ka sa)
+    "a colour channel's stored result under the configuration: the blend of S8 over D5 as the buffer reads
+     it, the destination alpha DM's, the source alpha SA; written back as 5 bits"
+    (isa.pica::pica-c8to5-form
+     (isa.pica::pica-blend-form eq sf df 's8 (isa.pica::pica-c5to8-form 'd5) sa '(* 255 dm) kc ka 0)))
+
+  (defun pica-blend-domain (flat)
+    (let ((out nil))
+      (dotimes (dm 2)
+        (dotimes (d5 32)
+          (dotimes (s8 256)
+            (when (or (not flat) (= (logand s8 7) 0))
+              (push (list s8 d5 dm) out)))))
+      (nreverse out)))
+
+  (defun pica-blend-samples (domain)
+    "16 points of DOMAIN: its corners, then a 32-bit LCG's picks"
+    (let ((n (length domain)) (x 12345) (out nil))
+      (push (first domain) out)
+      (push (car (last domain)) out)
+      (dotimes (i 14 (nreverse out))
+        (setq x (logand (+ (* x 1103515245) 12345) #xFFFFFFFF))
+        (push (nth (mod (ash x -8) n) domain) out))))
+
+  (defun pica-blend-reads (code) (cond ((member code '(10 11)) :kc) ((member code '(12 13)) :ka)))
+
+  (defun pica-blend-match (guest &key flat (sa 0))
+    "the PICA blend configuration whose stored channel equals GUEST (an expression of S8 D5 DM) on the
+     domain (FLAT: S8's low 3 bits 0), the source alpha SA -> (:exact config :tried n) or (:none :tried n)"
+    (let* ((domain (pica-blend-domain flat))
+           (samples (pica-blend-samples domain))
+           (gfn (eval `(function (lambda (s8 d5 dm) (declare (ignorable s8 d5 dm)) ,guest))))
+           (hfn (eval `(function (lambda (s8 d5 dm eq sf df kc ka)
+                                   (declare (ignorable s8 d5 dm eq sf df kc ka))
+                                   ,(pica-blend-host 'eq 'sf 'df 'kc 'ka sa)))))
+           (want (make-hash-table :test #'equal))
+           (tried 0))
+      (dolist (p domain) (setf (gethash p want) (apply gfn p)))
+      (flet ((ok (points e sf df kc ka)
+               (dolist (p points t)
+                 (unless (= (funcall hfn (first p) (second p) (third p) e sf df kc ka) (gethash p want))
+                   (return nil))))
+             (values-of (r) (if r (loop for k below 256 collect k) (list 0))))
+        (let ((src-pts (pica-blend-samples (remove-if-not (lambda (p) (= (second p) 0)) domain)))
+              (dst-pts (pica-blend-samples (remove-if-not (lambda (p) (= (first p) 0)) domain))))
+          (dotimes (e 5)
+            (dotimes (sf 15)
+              (dotimes (df 15)
+                (let* ((rs (pica-blend-reads sf)) (rd (pica-blend-reads df))
+                       (kcs (values-of (or (eq rs :kc) (eq rd :kc))))
+                       (kas (values-of (or (eq rs :ka) (eq rd :ka)))))
+                  ;; two constants: each first where the other factor's product is 0
+                  (when (and rs rd (not (eq rs rd)))
+                    (progn
+                      (if (eq rs :kc)
+                          (setq kcs (remove-if-not (lambda (k) (ok src-pts e sf df k 0)) kcs)
+                                kas (remove-if-not (lambda (k) (ok dst-pts e sf df 0 k)) kas))
+                          (setq kas (remove-if-not (lambda (k) (ok src-pts e sf df 0 k)) kas)
+                                kcs (remove-if-not (lambda (k) (ok dst-pts e sf df k 0)) kcs)))))
+                  (dolist (kc kcs)
+                    (dolist (ka kas)
+                      (when (and (ok samples e sf df kc ka) (ok domain e sf df kc ka))
+                        (incf tried)
+                        (let ((r (prove-same guest (pica-blend-host e sf df kc ka sa)
+                                             :fields *pica-blend-fields*
+                                             :assume (and flat '(= (logand s8 7) 0)))))
+                          (when (eq (car r) :proved)
+                            (return-from pica-blend-match
+                              (list :exact (list :eq e :sf sf :df df :kc kc :ka ka) :tried tried))))))))))))
+        (list :none :tried tried)))))

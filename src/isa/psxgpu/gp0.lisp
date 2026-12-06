@@ -15,21 +15,33 @@
 ;;; (src/core/gfx.lisp, docs/gfx.md); the drawing commands then say the
 ;;; primitive there (GPU-PRIMITIVE) and the reference rasterizer reads it.
 
-(defun gpu-set-semi (gpu mode)
-  "semi-transparency MODE (GP0(E1h) bits 5-6) as the combine equation ((A - B) * C >> 7) + D
-   on 5-bit channels: 0 B/2+F/2, 1 B+F, 2 B-F, 3 B+F/4 (B the destination, F the source)"
-  (declare (type gpu gpu) (type u8 mode))
-  (let ((gfx (gpu-gfx gpu)))
-    (setf (gs combine a) (if (= mode 2) (gfx-code combine-color zero) (gfx-code combine-color source))
-          (gs combine b) (case mode
-                           (0 (gfx-code combine-color destination))
-                           (2 (gfx-code combine-color source))
-                           (t (gfx-code combine-color zero)))
-          (gs combine c) (gfx-code combine-alpha fixed)
-          (gs combine d) (gfx-code combine-color destination)
-          (gs combine fixed) (case mode (0 64) (3 32) (t 128))
-          (gs combine clamp) 1)
-    nil))
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *psx-semi-modes*
+    '((source destination fixed destination 64)   ; 0 B/2 + F/2
+      (source zero fixed destination 128)          ; 1 B + F
+      (zero source fixed destination 128)          ; 2 B - F
+      (source zero fixed destination 32))          ; 3 B + F/4
+    "the semi-transparency modes as the combine equation ((A - B) * C >> 7) + D on 5-bit channels: (A B C D
+     FIXED), B the destination, F the source (docs/gfx.md, \"Combining\")"))
+
+(defmacro define-psx-semi ()
+  `(progn
+     (gfx-declare-combines ,@*psx-semi-modes*)
+     (defun gpu-set-semi (gpu mode)
+       "semi-transparency MODE (GP0(E1h) bits 5-6) as the combine equation of *PSX-SEMI-MODES*"
+       (declare (type gpu gpu) (type u8 mode))
+       (let ((gfx (gpu-gfx gpu)))
+         (case mode
+           ,@(loop for (a b c d fixed) in *psx-semi-modes* for m from 0
+                   collect `(,(if (= m 3) 't m)
+                             (setf (gs combine a) (gfx-code combine-color ,a)
+                                   (gs combine b) (gfx-code combine-color ,b)
+                                   (gs combine c) (gfx-code combine-alpha ,c)
+                                   (gs combine d) (gfx-code combine-color ,d)
+                                   (gs combine fixed) ,fixed))))
+         (setf (gs combine clamp) 1))
+       nil)))
+(define-psx-semi)
 
 (defun gpu-set-texpage (gpu v)
   "GP0(E1h) bits 0-8 and 11 (and a textured polygon's page): GPUSTAT 0-8, texture 0 (the page:

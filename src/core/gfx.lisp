@@ -274,6 +274,24 @@
 ;; which pixels the combine applies to: all, or those whose source alpha's top bit is set (the
 ;; GS's PABE; the PS1's textured pixels, whose texel's bit 15 is that bit)
 (defgfxenum combine-select all source-alpha-msb)
+;; the combine equations a guest GPU can state, declared by its description (the PS1's four
+;; semi-transparency modes: src/isa/psxgpu/gp0.lisp): ((a b c d fixed) ...) as codes. A GPU host
+;; that plans each equation when the presenter is built (the PICA's blend: src/present/pcraster.lisp)
+;; reads them; one that plans at run time (the Voodoo's) does not need them
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defvar *gfx-combines* nil)
+  (defun gfx-declare-combine (a b c d fixed)
+    (unless (member (list a b c d fixed) *gfx-combines* :test #'equal)
+      (setq *gfx-combines* (append *gfx-combines* (list (list a b c d fixed)))))))
+(defmacro gfx-declare-combines (&rest equations)
+  "EQUATIONS ((a b c d fixed) ...), A B D combine-color names, C a combine-alpha name, FIXED 0-255:
+   the combine equations the description can state, for the GPU hosts that plan them at build time"
+  `(eval-when (:compile-toplevel :load-toplevel :execute)
+     ,@(mapcar (lambda (e)
+                 `(gfx-declare-combine (gfx-code combine-color ,(first e)) (gfx-code combine-color ,(second e))
+                                       (gfx-code combine-alpha ,(third e)) (gfx-code combine-color ,(fourth e))
+                                       ,(fifth e)))
+               equations)))
 ;; what a pixel that fails the alpha test still writes (the GS's AFAIL): nothing, the colour
 ;; only, the depth only, the colour but not its alpha
 (defgfxenum alpha-fail keep color-only depth-only rgb-only)

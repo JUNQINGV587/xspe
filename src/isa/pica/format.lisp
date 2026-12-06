@@ -122,7 +122,18 @@
 ;;; ---- pixels as #xAABBGGRR -----------------------------------------------------------------------
 
 (defun pica-c4to8 (v) (declare (type u32 v)) (logior (ash (ldb (byte 4 0) v) 4) (ldb (byte 4 0) v)))
-(defun pica-c5to8 (v) (declare (type u32 v)) (logior (ash (ldb (byte 5 0) v) 3) (ldb (byte 3 2) v)))
+;; a 5-bit channel widened to 8 bits as the colour buffer reads it, and an 8-bit one narrowed to 5 as it is
+;; written: declared once (common/color.h) [SCARLETNX]; the blend matcher (src/isel/pica.lisp) reads them
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *pica-c5to8-expr* '(logior (ash v 3) (ash v -2)) "a 5-bit V to 8 bits")
+  (defparameter *pica-c8to5-expr* '(ash v -3) "an 8-bit V to 5 bits")
+  (defun pica-c5to8-form (v) `(let ((v ,v)) ,*pica-c5to8-expr*))
+  (defun pica-c8to5-form (v) `(let ((v ,v)) ,*pica-c8to5-expr*)))
+(defmacro define-pica-c5 ()
+  `(progn
+     (defun pica-c5to8 (v) (declare (type u32 v)) (let ((v (ldb (byte 5 0) v))) (declare (type u32 v)) ,*pica-c5to8-expr*))
+     (defun pica-c8to5 (v) (declare (type u32 v)) (let ((v (ldb (byte 8 0) v))) (declare (type u32 v)) ,*pica-c8to5-expr*))))
+(define-pica-c5)
 (defun pica-c6to8 (v) (declare (type u32 v)) (logior (ash (ldb (byte 6 0) v) 2) (ldb (byte 2 4) v)))
 
 (defun pica-rgba (r g b a)
@@ -151,7 +162,7 @@
       (0 (logior (ash r 24) (ash g 16) (ash b 8) a))
       (1 (logior (ash r 16) (ash g 8) b))
       (2 (logior (ash (ash r -3) 11) (ash (ash g -2) 5) (ash b -3)))
-      (3 (logior (ash (ash r -3) 11) (ash (ash g -3) 6) (ash (ash b -3) 1) (ash a -7)))
+      (3 (logior (ash (pica-c8to5 r) 11) (ash (pica-c8to5 g) 6) (ash (pica-c8to5 b) 1) (ash a -7)))
       (4 (logior (ash (ash r -4) 12) (ash (ash g -4) 8) (ash (ash b -4) 4) (ash a -4)))
       (otherwise 0))))
 

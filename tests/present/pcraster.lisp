@@ -12,7 +12,11 @@
 ;;;; The golden output holds the differences that remain, named gaps: a few
 ;;;; edge pixels (the PICA's edge rule, "right or flat bottom" at pixel
 ;;;; centres, against the PS1's spans) and Gouraud colours one step apart (the
-;;;; PICA interpolates in floats, the PS1 in fixed point).
+;;;; PICA interpolates in floats, the PS1 in fixed point: counted as "one
+;;;; step", each channel at most 1 apart). Then flat and Gouraud triangles in
+;;;; the four blend modes: B+F and B-F on a flat source by the PICA's blend
+;;;; (searched and proved when the presenter is built), the others refused
+;;;; and uploaded from the reference.
 
 (in-package :present)
 
@@ -42,17 +46,21 @@
 (defvar *bad* 0)
 (defun compare (what)
   (present-raster-read 0 0 400 300)
-  (let ((n 0) (first nil))
+  (let ((n 0) (step 0) (first nil))
     (dotimes (y 300)
       (dotimes (x 400)
-        (unless (= (present-raster-get (* 2 (+ x (* 400 y))) 2) (isa.psxgpu:vram-ref *gpu* x y))
-          (unless first (setq first (cons x y)))
-          (incf n))))
+        (let ((p (present-raster-get (* 2 (+ x (* 400 y))) 2)) (r (isa.psxgpu:vram-ref *gpu* x y)))
+          (unless (= p r)
+            (unless first (setq first (cons x y)))
+            (when (and (= (ldb (byte 1 15) p) (ldb (byte 1 15) r))
+                       (loop for k below 3 always (<= (abs (- (ldb (byte 5 (* 5 k)) p) (ldb (byte 5 (* 5 k)) r))) 1)))
+              (incf step))
+            (incf n)))))
     (if (= n 0)
         (format t "~A: equal~%" what)
         (progn
           (incf *bad*)
-          (format t "~A: ~D pixels differ, the first at ~D,~D: pica ~4,'0X ref ~4,'0X~%" what n
+          (format t "~A: ~D pixels differ (~D one step), the first at ~D,~D: pica ~4,'0X ref ~4,'0X~%" what n step
                   (car first) (cdr first) (present-raster-get (* 2 (+ (car first) (* 400 (cdr first)))) 2)
                   (isa.psxgpu:vram-ref *gpu* (car first) (cdr first)))))))
 
@@ -83,5 +91,13 @@
 (gp0 (logior #xE3000000 40 (ash 30 10)) (logior #xE4000000 250 (ash 180 10)))
 (dotimes (k 8) (gp0 (logior #x20000000 (colour)) (vx) (vx) (vx)))
 (compare "8 clipped triangles")
-(format t "pcraster: 7 groups compared, ~D differ~%" *bad*)
+(gp0 (logior #xE3000000 0 (ash 0 10)) (logior #xE4000000 1023 (ash 511 10)))
+;; the blend modes (E1h bits 5-6), flat (GP0 22h) and Gouraud (32h) semi-transparent triangles
+(dotimes (mode 4)
+  (gp0 (logior #xE1000000 (ash mode 5)))
+  (dotimes (k 4) (gp0 (logior #x22000000 (colour)) (vx) (vx) (vx)))
+  (compare (format nil "4 flat triangles, blend mode ~D" mode))
+  (dotimes (k 4) (gp0 (logior #x32000000 (colour)) (vx) (colour) (vx) (colour) (vx)))
+  (compare (format nil "4 Gouraud triangles, blend mode ~D" mode)))
+(format t "pcraster: 15 groups compared, ~D differ~%" *bad*)
 (pc-raster-summary)
