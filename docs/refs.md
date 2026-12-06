@@ -2122,7 +2122,14 @@ code is never translated or copied. Cite the file and the commit.
   (src/3ds/gpu: pica.c, pica.h, shader.c, draw.c, raster.c, texture.c,
   lighting.c, transfer.c), which names that commit (*unverified* here:
   Azahar itself was not read). src/isa/pica and src/sys/ctr/gpu*.lisp take
-  their facts from it and write them again in Lisp.
+  their facts from it and write them again in Lisp. Its kernel read
+  directly, at commit `104e0d17c225ae13f24b0362ec8b7b0b22f1250b`
+  (2026-12-05): src/core/hle/kernel/svc.cpp (GetHandleInfo, GetThreadInfo,
+  GetProcessId, GetProcessIdOfThread, Invalidate, Store and
+  FlushProcessDataCache: what each answers and the handle kind each takes;
+  GPL-3.0-or-later) and errors.h (ResultInvalidHandle 0xD8E007F7,
+  ResultInvalidEnumValue 0xD8E007ED; GPL-2.0-or-later), for
+  src/sys/ctr/kernel/svc.lisp and tests/sys/ctr/svcinfo.s.
 - **[NIHSTRO]** nihstro, Tony Wasserka, https://github.com/neobrain/nihstro,
   BSD-3-Clause: include/nihstro/shader_bytecode.h, the PICA200 shader's
   opcodes, instruction formats and operand descriptors, as [SCARLETNX]'s

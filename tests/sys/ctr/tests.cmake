@@ -32,7 +32,7 @@ xspe_lower_run(lower_ctr_alias ctr_alias ${ctr_alias})
 # The kernel's SVCs from A32 code (src/sys/ctr/kernel/svc.lisp), in a build of the machine: ctr_svc_info runs
 # svcinfo.s, a 3DSX made with no linker (mk3dsx.cmake), which calls GetProcessId, GetProcessIdOfThread,
 # GetThreadInfo, GetHandleInfo and the process's cache calls, each with a handle of the kind it takes and one of
-# another kind, and says what each left in R0 to R2; the lines are Azahar's kernel's answers (svc.cpp).
+# another kind, and says what each left in R0 to R2; the lines are Azahar's kernel's answers ([AZAHAR], svc.cpp).
 if(NOT XSPE_MACHINE STREQUAL "ctr" OR NOT TARGET ${XSPE_PREFIX})
     return()
 endif()

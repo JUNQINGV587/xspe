@@ -369,8 +369,7 @@
 (defun svc-get-handle-info ()
   "GetHandleInfo(R1 handle, R2 type) -> R1:R2: 0 the tick a process was created at, 0 here since the
    process starts the clock (cpu.lisp's *ticks*), and 0 for another object; 1 the object's references
-   but the one asked through; 2 and #x32107 0 (Azahar's svc.cpp); another type is refused. 0 with a
-   refusal"
+   but the one asked through; 2 and #x32107 0; another type is refused [AZAHAR]. 0 with a refusal"
   (let ((o (handle-obj (r 1))) (type (r 2)))
     (put-u64 1 0)
     (cond ((= o 0) +r-invalid-handle+)
@@ -380,7 +379,7 @@
 
 (defun svc-get-thread-info ()
   "GetThreadInfo(R1 thread, R2 type) -> R1:R2: #x10000 the thread's TLS address (its TPIDRURO); another
-   type is refused (ScarletNX's kernel.c, Azahar's svc.cpp). 0 with a refusal"
+   type is refused [AZAHAR] [SCARLETNX]. 0 with a refusal"
   (let ((i (thread-of-handle (r 1))) (type (r 2)))
     (put-u64 1 0)
     (cond ((= i 32) +r-invalid-handle+)
@@ -481,6 +480,7 @@
     (#x29 (svc-get-handle-info))
     (#x2C (svc-get-thread-info))
     ;; GetProcessId of a process, GetProcessIdOfThread of a thread: the application's id, 0 with a refusal
+    ;; [AZAHAR]
     (#x35 (let ((ok (/= (handle-of-kind (r 1) +o-process+) 0)))
             (setf (r 1) (if ok #x10 0)) (if ok +ok+ +r-invalid-handle+)))
     (#x36 (let ((ok (/= (thread-of-handle (r 1)) 32)))
@@ -493,7 +493,7 @@
     (#x3C (svc-break))
     (#x3D (svc-output-debug-string))
     ;; a process's data caches (InvalidateProcessDataCache, StoreProcessDataCache, FlushProcessDataCache:
-    ;; process R0, address R1, size R2): the host's memory is coherent, the process is checked
+    ;; process R0, address R1, size R2): the host's memory is coherent, the process is checked [AZAHAR]
     ((#x52 #x53 #x54) (if (= (handle-of-kind (r 0) +o-process+) 0) +r-invalid-handle+ +ok+))
     ;; Luma3DS's InvalidateInstructionCacheRange and InvalidateEntireInstructionCache: the interpreter reads
     ;; the code from memory at every instruction

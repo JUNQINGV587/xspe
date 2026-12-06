@@ -6,7 +6,7 @@
 @ headers are this file's first bytes, the code follows from 00100000h and reaches its strings pc-relative,
 @ and calls with MOV LR, PC and B. After each call, REPORT says "svcinfo: <what> R0 R1 R2" through
 @ OutputDebugString, the registers in hex as the call left them; tests.cmake holds the lines to what the
-@ kernel answers (src/sys/ctr/kernel/svc.lisp, after Azahar's svc.cpp).
+@ kernel answers (src/sys/ctr/kernel/svc.lisp, after Azahar's svc.cpp: [AZAHAR], docs/refs.md).
         .syntax unified
         .arm
         .text
