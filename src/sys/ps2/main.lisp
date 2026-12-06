@@ -49,9 +49,7 @@
 ;;; ---- the run interface's hooks (src/run/machine.lisp) ----------------------------------------
 
 (defun machine-size () (+ 640 (* 65536 448)))
-(defun machine-frames () sys.ps2::*vblanks*)
-(defun machine-clock () (clock-usec))
-(defun machine-insns () sys.ps2::*ee-insns*)
+(define-machine-counters :frames sys.ps2::*vblanks* :insns sys.ps2::*ee-insns* :clock (clock-usec))
 (defun machine-peek (address) (declare (type u32 address)) (sys.ps2::mips-bus-read32-peek address))
 (defun machine-loaded ()
   "a state was loaded: the options again, the video mode told again; the GS's memory on the device goes back to the

@@ -60,10 +60,8 @@
   nil)
 
 (defun machine-size () (+ 1280 (* 65536 720)))
-(defun machine-frames () *ounce-frames*)
-(defun machine-insns () *ounce-insns*)
-(defun machine-clock () (build-case (:services (horizon-clock)) (t 0)))
-(defun machine-loaded () (apply-options) nil)
+(define-machine-counters :frames *ounce-frames* :insns *ounce-insns*
+                         :clock (build-case (:services (horizon-clock)) (t 0)) :loaded ((apply-options)))
 
 (defun nro-name-p (p n)
   (declare (type u32 p n))

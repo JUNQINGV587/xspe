@@ -201,9 +201,7 @@
 ;;; ---- the run interface's hooks (src/run/machine.lisp) ----------------------------------------
 
 (defun machine-size () (+ 1280 (* 65536 720)))
-(defun machine-frames () (flips))
-(defun machine-clock () (clock-now))
-(defun machine-insns () *run-total*)
+(define-machine-counters :frames (flips) :insns *run-total* :clock (clock-now))
 (defun machine-peek (address) (declare (type u32 address)) (mem-read 32 address))
 
 (defun watch-begin ()

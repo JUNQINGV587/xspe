@@ -71,9 +71,7 @@
 (defun machine-size ()
   (+ +win-w+ (* 65536 (win-height))))
 
-(defun machine-frames () *frames*)
-(defun machine-clock () (virtual-usec))
-(defun machine-insns () *insns*)
+(define-machine-counters :frames *frames* :insns *insns* :clock (virtual-usec) :loaded ((apply-options)))
 (defun machine-peek (address) (declare (type u32 address)) (m6502-bus-peek8 (wrap 13 address)))
 
 (defun machine-boot ()
@@ -85,7 +83,6 @@
       (a2600-reset))
     r))
 
-(defun machine-open () 0)
 
 (defun machine-run (until)
   "a frame (the program's VSYNC, or 400 lines), or to the instruction limit"
@@ -94,9 +91,6 @@
   (a2600-run)
   +run-go+)
 
-(defun machine-loaded ()
-  (apply-options)
-  nil)
 
 (defun machine-status ()
   (say 0 "ok frame " (udec *frames*) " insns " (udec *insns*) " line " (udec *frame-lines*)

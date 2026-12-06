@@ -346,6 +346,17 @@
 (defun machine-size () "the presenter's default width + 65536 * height" (+ 640 (* 65536 480)))
 (defun machine-title-id () "the game's ID to the window's title being written -> T, or NIL when it has none" nil)
 
+;; (define-machine-counters :frames F :insns I :clock C :loaded (FORM...)): the hooks most machines
+;; define as one form each, in one place: (machine-frames) F, (machine-insns) I, (machine-clock) C,
+;; and (machine-loaded) FORM... then nil; a key not given keeps the default above
+(defmacro define-machine-counters (&key (frames nil frames-p) (insns nil insns-p) (clock nil clock-p)
+                                        (loaded nil loaded-p))
+  `(progn
+     ,@(when frames-p `((defun machine-frames () ,frames)))
+     ,@(when insns-p `((defun machine-insns () ,insns)))
+     ,@(when clock-p `((defun machine-clock () ,clock)))
+     ,@(when loaded-p `((defun machine-loaded () ,@loaded nil)))))
+
 ;;; ---- the run --------------------------------------------------------------------------------
 
 (defun window-closed-p ()

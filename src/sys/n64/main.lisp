@@ -82,9 +82,7 @@
 ;;; ---- the run interface's hooks (src/run/machine.lisp) ----------------------------------------
 
 (defun machine-size () (+ 640 (* 65536 480)))
-(defun machine-frames () *frames*)
-(defun machine-clock () (virtual-usec))
-(defun machine-insns () *insns*)
+(define-machine-counters :frames *frames* :insns *insns* :clock (virtual-usec) :loaded ((apply-options)))
 (defun machine-peek (address) (declare (type u32 address)) (bus-read32 (logand address #x1FFFFFFC)))
 
 ;; the Voodoo2 pair (the voodoo switch, src/isel/rdpvd.lisp): its package is in the build only
@@ -135,7 +133,6 @@
       (when (= *opt-saves* 1) (n64-saves-open)))
     r))
 
-(defun machine-open () 0)
 
 (defun machine-run (until)
   "a field (a vertical blank), or to the instruction limit"
@@ -152,9 +149,6 @@
              +run-fault+)
       +run-go+))
 
-(defun machine-loaded ()
-  (apply-options)
-  nil)
 
 (defun machine-status ()
   (say 0 "ok frame " (udec *frames*) " insns " (udec *insns*) " pc " (hex (mips-pc *cpu*) 8)

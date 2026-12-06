@@ -68,10 +68,8 @@
 (defun machine-size ()
   ;; boot-direct: the panel as the console shows it, 1280 x 720, at half its size
   (build-case (:boot-direct (+ 640 (* 65536 360))) (t (+ 1280 (* 65536 720)))))
-(defun machine-frames () *nx-frames*)
-(defun machine-insns () *nx-insns*)
-(defun machine-clock () (build-case (:services (horizon-clock)) (t 0)))
-(defun machine-loaded () (apply-options) nil)
+(define-machine-counters :frames *nx-frames* :insns *nx-insns* :clock (build-case (:services (horizon-clock)) (t 0))
+                         :loaded ((apply-options)))
 
 (defun nro-name-p (p n)
   (declare (type u32 p n))

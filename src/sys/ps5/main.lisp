@@ -26,9 +26,7 @@
 ;;; ---- the run interface's hooks (src/run/machine.lisp) ----------------------------------------
 
 (defun machine-size () (+ 1920 (* 65536 1080)))
-(defun machine-frames () *ps5-frames*)
-(defun machine-insns () *ps5-insns*)
-(defun machine-loaded () (apply-options) nil)
+(define-machine-counters :frames *ps5-frames* :insns *ps5-insns* :loaded ((apply-options)))
 
 (defun machine-boot ()
   (apply-options)

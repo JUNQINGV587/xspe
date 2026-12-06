@@ -75,9 +75,7 @@
 ;;; ---- the run interface's hooks (src/run/machine.lisp) ----------------------------------------
 
 (defun machine-size () (+ 640 (* 65536 480)))
-(defun machine-frames () *frames*)
-(defun machine-clock () (virtual-usec))
-(defun machine-insns () *insns*)
+(define-machine-counters :frames *frames* :insns *insns* :clock (virtual-usec))
 (defun machine-peek (address) (declare (type u32 address)) (ram-read32 (logand address #x1FFFFC)))
 (defun machine-title-id () (and (/= *boot-path* 0) (title-boot-serial *boot-path* *boot-path-len*)))
 

@@ -36,12 +36,10 @@
 (defun apply-options ()
   (setq *fmt-verbose* (min *opt-log* 3) *opt-no-gpu* 1))
 
-(defun machine-loaded () (apply-options) nil)
-(defun machine-frames () *jvm-slices*)
-(defun machine-insns () *jvm-insns*)
 ;; the virtual clock: 1000 instructions a microsecond (a nominal rate, no
 ;; machine's: the JVM specifies no timing)
-(defun machine-clock () (floor *jvm-insns* 1000))
+(define-machine-counters :frames *jvm-slices* :insns *jvm-insns* :clock (floor *jvm-insns* 1000)
+                         :loaded ((apply-options)))
 (defun machine-peek (address) (declare (type u32 address)) (mem-read 32 address))
 
 (defun machine-boot ()

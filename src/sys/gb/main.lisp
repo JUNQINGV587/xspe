@@ -57,9 +57,7 @@
 (defun virtual-usec () (gb-clock-usec))
 
 (defun machine-size () +screen-size+)
-(defun machine-frames () *frames*)
-(defun machine-clock () (virtual-usec))
-(defun machine-insns () *insns*)
+(define-machine-counters :frames *frames* :insns *insns* :clock (virtual-usec) :loaded ((apply-options)))
 (defun machine-peek (address) (declare (type u32 address)) (gb-peek8 (logand address #xFFFF)))
 
 (defun machine-boot ()
@@ -88,9 +86,6 @@
   (gb-run)
   (if (= *gb-stop* 2) +run-fault+ +run-go+))
 
-(defun machine-loaded ()
-  (apply-options)
-  nil)
 
 (defun machine-status ()
   (say 0 "ok frame " (udec *frames*) " insns " (udec *insns*) " ly " (udec sys.gb::*ly*) " pc "

@@ -53,10 +53,8 @@
 
 ;; the top screen above the bottom one, as the console's two LCDs: 400x240 and 320x240
 (defun machine-size () (+ 400 (* 65536 480)))
-(defun machine-loaded () (apply-options) (mem-realias) (rec-reset-if-any) nil)
-(defun machine-frames () *vblanks*)
-(defun machine-insns () *cpu-insns*)
-(defun machine-clock () (floor (* *ticks* 1000000) +cpu-hz+))
+(define-machine-counters :frames *vblanks* :insns *cpu-insns* :clock (floor (* *ticks* 1000000) +cpu-hz+)
+                         :loaded ((apply-options) (mem-realias) (rec-reset-if-any)))
 (defun machine-peek (address) (declare (type u32 address)) (mem-read 32 address :le))
 ;; a block translated from a CRO's pages must not run once ldr:ro takes them away or shows others there
 (defun sys.ctr::cpu-code-changed () (rec-reset-if-any) nil)

@@ -21,7 +21,7 @@
 ;;; ---- the run interface's hooks (src/run/machine.lisp) ----------------------------------------
 
 (defun machine-size () (+ 1280 (* 65536 720)))
-(defun machine-loaded () (apply-options) nil)
+(define-machine-counters :frames *dsp-flips* :insns *cpu-insns* :loaded ((apply-options)))
 
 (defun machine-boot ()
   (apply-options)
@@ -34,8 +34,6 @@
           r))))
 
 (defun machine-peek (address) (declare (type u32 address)) (mem-read 32 address :le))
-(defun machine-insns () *cpu-insns*)
-(defun machine-frames () *dsp-flips*)
 
 ;; the scheduler's timer (src/sys/orbis/cpu.lisp's hooks): the display's next vblank
 (defun sched-timer-next () *dsp-next-vblank*)

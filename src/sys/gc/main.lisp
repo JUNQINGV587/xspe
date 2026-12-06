@@ -42,9 +42,7 @@
 ;;; ---- the run interface's hooks (src/run/machine.lisp) ----------------------------------------
 
 (defun machine-size () (+ 640 (* 65536 480)))
-(defun machine-frames () *frames*)
-(defun machine-clock () (virtual-usec))
-(defun machine-insns () *insns*)
+(define-machine-counters :frames *frames* :insns *insns* :clock (virtual-usec) :loaded ((apply-options)))
 (defun machine-peek (address) (declare (type u32 address)) (gc-read32 (logand address #x01FFFFFC)))
 
 (defun machine-boot ()
@@ -54,7 +52,6 @@
     (when (= r 0) (dol-boot))
     r))
 
-(defun machine-open () 0)
 
 (defun machine-run (until)
   "a field, or to the instruction limit"
@@ -64,9 +61,6 @@
   (gc-run)
   (if (= *gc-stop* 3) +run-fault+ +run-go+))
 
-(defun machine-loaded ()
-  (apply-options)
-  nil)
 
 (defun machine-status ()
   (say 0 "ok frame " (udec *frames*) " insns " (udec *insns*) " pc " (hex (wrap 32 (ppu-pc *cpu*)) 8)
