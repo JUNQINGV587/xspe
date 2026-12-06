@@ -523,7 +523,8 @@
       (#x4E (ret (card-sector a0 a1 a2 1)))                    ; write_card_sector(port, sector, src)
       (#x4F (ret (card-sector a0 a1 a2 0)))                    ; read_card_sector(port, sector, dst)
       (#x50 (ret-void))                                        ; allow_new_card
-      ((#x51 #x53) (ret #xFFFFFFFF))                           ; Krom2RawAdd, Krom2Offset
+      (#x51 (ret (krom2-raw-add a0)))                          ; Krom2RawAdd
+      (#x53 (ret (krom2-offset a0)))                           ; Krom2Offset
       (#x54 (ret *file-errno*))                                ; _get_errno
       (#x55 (ret (if (or (>= a0 max-fds) (= (aref *fd-used* a0) 0)) #xFFFFFFFF (aref *fd-err* a0))))   ; _get_error(fd)
       (#x56 (ret k-table-c0))                                  ; GetC0Table

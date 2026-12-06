@@ -2480,6 +2480,20 @@ code is never translated or copied. Cite the file and the commit.
   HLE BIOS (src/sys/ps1/bios): `openbios/handlers/irq.c` (initTimer, which
   reads the flags' bit 0 the other way from [PSXSPX] "B(02h) init_timer";
   the description follows [PSXSPX]).
+- **[OPENBIOSFONT]** [OPENBIOS]'s Kanji font, at the same commit:
+  `openbios/charset/font1.raw` and `font2.raw`, the BIOS ROM's charsets 2
+  and 3 (16x15 pixels, 1Eh bytes a glyph, [PSXSPX] "BIOS Character Sets"):
+  the Shinonome 14-dot font for JIS X 0208 (k14goth by Yasuyuki Furukawa,
+  public domain, maintained by /efont/, the Electronic Font Open
+  Laboratory, whose shinonome 0.9.11 LICENSE gives every font in it as
+  public domain, free to modify, convert, embed and redistribute) in that
+  format, converted by Wei Mingzhi (`openbios/charset/README.md`). Pinned
+  in cpmfile.json (`openbios-font1`, `openbios-font2`, SHA-512) and fetched
+  by cmake/ps1.cmake into the package cache, never into git. The HLE BIOS
+  puts them in the ROM at BFC66000h and BFC69D68h, where OpenBIOS links
+  them (`psx-bios.ld`), and its B(51h) Krom2RawAdd and B(53h) Krom2Offset
+  take OpenBIOS's layout for this font (`charset/sjis.c`, newBiosTable)
+  (src/sys/ps1/bios/kanji.lisp).
 - **[BEETLEPSX]** Mednafen's PlayStation core as libretro carries it,
   *beetle-psx-libretro*, https://github.com/libretro/beetle-psx-libretro,
   commit `03f47c07e409c0c3ab4b8127fc0f26ba4ac74df6` (2026-12-05),

@@ -81,6 +81,8 @@ include(cmake/ctr.cmake)
 include(cmake/vita.cmake)
 # the PS3's firmware fonts' open stand-ins, fetched: <build>/gen/ps3font.lisp
 include(cmake/ps3.cmake)
+# the PS1 BIOS's Kanji font, fetched as the 3DS's shared font is
+include(cmake/ps1.cmake)
 include(cmake/kit.cmake)
 # the MS-DOS loader XSPE.COM (XSPE_PLATFORM=dos programs run under it)
 add_subdirectory(tools/dosload)

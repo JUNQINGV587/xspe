@@ -362,6 +362,7 @@
   ;; the CD-ROM's interrupts enabled and acknowledged, as CdInit leaves them
   (io-write8 #x1F801800 1) (io-write8 #x1F801802 #x1F) (io-write8 #x1F801803 #x1F) (io-write8 #x1F801800 0)
   (setq *path-buf* (stage-alloc 512) *file-buf* (stage-alloc 4096))
+  (kanji-font-load)
   nil)
 
 ;; the boot file's path as SYSTEM.CNF's BOOT names it (staging), for the window's title; 0 when none (an EXE side-loaded)
