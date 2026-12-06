@@ -1,0 +1,5 @@
+ok stopped at the exit
+ok TPC after VCALLMS 0, E in pair 29: the pair after its slot, #x1F
+ok TPC after VCALLMS 16: the same pair
+ok TPC after VCALLMSR, CMSAR0 0: the same pair
+ok nothing todo or unknown

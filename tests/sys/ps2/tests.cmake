@@ -14,6 +14,8 @@ xspe_lower_test(ps2_kern ${ps2_files} ${ps2_t}/kern.lisp)
 # the EE's clocks in the middle of a run: a timer and Count read twice move as the instructions between take, the
 # performance counters count the cycles of the modes they are set for, and a timer's MODE written again drops no tick
 xspe_lower_test(ps2_clocks ${ps2_files} ${ps2_t}/clocks.lisp)
+# VU0's micro program started by VCALLMS and VCALLMSR: TPC read after it ends counts pairs
+xspe_lower_test(ps2_vu0 ${ps2_files} ${ps2_t}/vu0.lisp)
 # SetGsCrt's mode: PAL's vertical blank at 50 Hz, its line of 64 us; NTSC's 59.94 Hz
 xspe_lower_test(ps2_video ${ps2_files} ${ps2_t}/video.lisp)
 # FILEIO's writes: the TTY's descriptors print, a disc file takes none (#121); rom0:ROMVER's bytes

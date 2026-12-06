@@ -20,6 +20,10 @@
 ;;;; taken from the EE's registers before and given back after. The EE's
 ;;;; VCALLMS is seen at the next instruction fetch (MIPS-BUS-READ32 checks
 ;;;; VPU-STAT), so the program has run before the EE's next instruction.
+;;;; TPC as the EE reads it (COP2 register 26) counts pairs of 8 bytes, as
+;;;; VCALLMS's imm15 does; the micro interpreter's TPC is a byte address:
+;;;; after a program that ends with E on pair 29 a console reads #x1F
+;;;; [PS2AUTOTESTS] (cpu/vu0_macro/transfer).
 
 (in-package :sys.ps2)
 
@@ -117,7 +121,7 @@
     (dotimes (i 16) (setf (aref c i) (aref (isa.vu:vu-vi u) i)))
     (setf (aref c 16) (isa.vu:vu-status u) (aref c 17) (isa.vu:vu-mac u) (aref c 18) (isa.vu:vu-clip u)
           (aref c 20) (isa.vu:vu-r u) (aref c 21) (isa.vu:vu-i u) (aref c 22) (isa.vu:vu-q u)
-          (aref c 26) (isa.vu:vu-tpc u)))
+          (aref c 26) (ash (isa.vu:vu-tpc u) -3)))
   nil)
 
 (defun vu0-run (pc)
