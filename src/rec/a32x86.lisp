@@ -19,11 +19,12 @@
 ;;;; code. An instruction without a plan calls the interpreter's step entry
 ;;;; for it (rec_step_<set>_<index>), which tests its condition itself.
 ;;;;
-;;;; The machine's run loop (src/sys/vita/cpu.lisp) steps through
-;;;; CPU-STEPS, which this file redefines to run a block (CPU-STEPS below):
-;;;; the HLE's thunks are addresses the loop dispatches before it runs
-;;;; anything, so its calls and its thread switches see the state exact
-;;;; between blocks.
+;;;; The machine's run loop (src/sys/vita/cpu.lisp, src/sys/ctr/cpu.lisp)
+;;;; steps through CPU-STEPS, which this file redefines to run a block
+;;;; (CPU-STEPS below): the HLE's thunks (the Vita's) are addresses the loop
+;;;; dispatches before it runs anything, and an SVC (the 3DS's) ends the
+;;;; block that runs it, so the calls and the thread switches see the state
+;;;; exact between blocks.
 
 (in-package :rec)
 
@@ -392,10 +393,10 @@
 (declaim (type u8 *rec-enabled*))
 (defparameter *rec-enabled* 1 "0: the machine interprets, as without src/rec")
 
-;; the machine's step (src/sys/vita/cpu.lisp's CPU-STEPS: the ordinary
+;; the machine's step (the CPU-STEPS of src/sys/vita/cpu.lisp or src/sys/ctr/cpu.lisp: the ordinary
 ;; instructions at the pc) runs a block
 (defmacro define-cpu-steps ()
-  (let ((name (and (find-package :sys.vita) (find-symbol "CPU-STEPS" :sys.vita))))
+  (let ((name (some (lambda (p) (and (find-package p) (find-symbol "CPU-STEPS" p))) '(:sys.vita :sys.ctr))))
     (when name
       `(defun ,name (cpu max)
          (declare (type arm cpu) (type u64 max))
