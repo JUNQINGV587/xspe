@@ -1,0 +1,63 @@
+ok 2.2 CAPLENGTH 20h, HCIVERSION 0100h; HCSPARAMS 2 ports, PPC 0, no companion; HCCPARAMS programmable list, IST 8; PORTROUTE 0
+ok 2.3 reset: USBCMD ITC 8, USBSTS HCHalted, USBINTR, FRINDEX, CTRLDSSEGMENT, the list bases, CONFIGFLAG 0
+ok 2.3.9 reset: the ports powered (PPC 0) and the companion's
+ok reset: the line down, no microframe due
+ok the capability registers and CTRLDSSEGMENT (2.3.5, no 64-bit addressing) are not written
+ok 2.3.1 USBCMD keeps FLS, PSE, ASE, IAAD, ITC; LHCR and the park bits read 0
+ok 2.3.3 USBINTR: the six enables
+ok 2.3.4 FRINDEX written while halted: 14 bits
+ok 2.3.6, 2.3.7 PERIODICLISTBASE's 12 low bits and ASYNCLISTADDR's 5 read 0
+ok 2.3.2 USBSTS written all ones: nothing to clear, HCHalted the controller's
+ok a byte written to PERIODICLISTBASE's lane 2: that byte
+ok a byte written to USBCMD's lane 2: ITC
+ok 2.3.9 Port Owner written 0 with CONFIGFLAG 0: still the companion's
+ok 2.3.8, 4.2 CONFIGFLAG going to 1 (bit 0 only): every port this controller's
+ok 2.3.9 all ones to a port with no device: PR, PTC, the wake enables, Port Owner; not PE, Suspend, FPR, PP's 1 kept
+ok a byte of 0s to a port's lane 0: nothing there that 0 changes
+ok 2.3.9 0s written: PR, PTC and the wake enables clear, the port this controller's again
+ok 4.2 CONFIGFLAG going to 0: every port the companion's
+ok 2.3.1 HCRESET: done in the write, every register at its reset value, the ports the companion's
+ok 2.3.1 RS set: HCHalted clear, no schedule enabled, a microframe of 500 ticks due
+ok 499 ticks: FRINDEX still 0, 1 tick left
+ok 4.5 the microframe boundary: FRINDEX 1
+ok 2000 ticks: four microframes
+ok 2.3.4 FRINDEX is not written while running
+ok 2.3.1 RS clear: HCHalted at once, no microframe due
+ok halted: FRINDEX holds
+ok 2.3.2 1024 entries: FRINDEX[13] toggles, Frame List Rollover and the line
+ok 2.3.2 a 1 written clears it, the line down
+ok 2.3.2 the 14 bits wrap: FRINDEX[13] toggles again
+ok 2.3.2 256 entries (FLS 10b): FRINDEX[11] toggles
+ok 2.3.2 1024 entries: FRINDEX[11] toggling is no rollover
+ok 2.3.1 IAAD written: kept until the controller answers
+ok 4.8.2 the next microframe: IAAD clear, Interrupt on Async Advance
+ok 2.3.2 PSE and ASE while running: PSS and ASS
+ok an empty periodic list and a halted QH: no transaction, Reclamation clear after the walk
+ok halted: PSS and ASS read 0
+ok 4.15.1.1 three transactions in one walk: CERR 0, XactErr, Halted, Active clear; written back with the toggle DTC 0 kept
+ok 4.10.2 the overlay: Current qTD 3100h, Next qTD the qTD's, NakCnt from RL
+ok 4.15.1.2 ITC 1: USBINT and USBERRINT (IOC and the halt), the line; the walk ends at the H QH
+ok the QH halted: no transaction, no event
+ok 4.10.2 DTC set: the qTD's toggle; CERR 2: two transactions, no IOC: USBERRINT only
+ok 2.3.1 ITC 8: the halt held 7 microframes
+ok and given at the 8th
+ok 4.8.3 two QHs: the head's Reclamation clear ends the walk once the second's qTD is halted, at the head
+ok 4.10.2 the next qTD not Active: the overlay stays idle, no transaction
+ehci: a qTD with the reserved PID (11b) is refused: left Active, its QH as one with nothing to do
+ok a qTD with the reserved PID 11b: refused, left Active, loaded in the overlay
+ehci: a microframe's schedules still ask for service after 16384 descriptors were visited: the microframe's service stops there (the time of a transaction on the bus, which ends a microframe's service, is not described)
+ok 4.15.1.1 CERR 0 and nothing answers: the microframe's service is refused after 16384 visits, the qTD still Active, Reclamation set
+ehci: a QH of the asynchronous schedule links to no QH (T set, or another type): the schedule's service stops there
+ok a QH whose link has T set in the asynchronous schedule: refused, the walk stops there
+ok 4.7 an iTD IN in microframe 1: Active clear, XactErr, length 0, IOC: USBINT and USBERRINT
+ok 4.7 microframe 2's not Active: nothing; microframe 3's, no IOC: USBERRINT only
+ok 4.7.3 an iTD OUT in microframe 0 (frame 1): Active clear, the length kept, no error; IOC: USBINT
+ok 4.12.1 an interrupt QH, S-mask 01h: not served in microframes 1-7
+ok 4.12.1 served in microframe 0: CERR 2, XactErr, still Active
+ok 4.15.1.1 two frames more: halted
+ehci: an siTD or FSTN in the periodic schedule is refused: its next link is followed (split transactions need a hub's transaction translator, which is not described)
+ok an siTD: refused, its next link followed to the QH
+ok 2.3.2 the asynchronous schedule outside the memory: Host System Error, RS clear, halted, the line
+ok no microframe until a reset
+ok a reset: the registers at their reset values, the line down
+[exit 0]

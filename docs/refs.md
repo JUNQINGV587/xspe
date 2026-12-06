@@ -32,6 +32,7 @@
   * [The R700 family's shader ISA (src/isa/r700)](#the-r700-familys-shader-isa-srcisar700)
   * [The GameCube DSP (src/isa/gcdsp)](#the-gamecube-dsp-srcisagcdsp)
   * [The SM83 (src/isa/sm83: the Game Boy's CPU)](#the-sm83-srcisasm83-the-game-boys-cpu)
+  * [USB host controllers (src/dev/ehci)](#usb-host-controllers-srcdevehci)
   * [File formats and algorithms](#file-formats-and-algorithms)
 * [Papers (methods)](#papers-methods)
 * [Projects read as facts references](#projects-read-as-facts-references)
@@ -2127,6 +2128,35 @@ effects, rules) and short quotes, never their text as a whole.
   `f9c30210245dd691661db39f5ace022c465ecc2f` (2024-05-10), MIT, pinned in `cpmfile.json` as `sst-sm83` (fetched
   with `XSPE_SM83_SST=ON`): 1000 cases of each of the SM83's 500 instructions, the state before and after
   and each M-cycle's bus access, which `tests/isa/sm83/sstdiff.lisp` compares with the description.
+
+### USB host controllers (src/dev/ehci)
+
+The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
+
+- **[EHCI]** Intel Corporation. *Enhanced Host Controller Interface
+  Specification for Universal Serial Bus*, Revision 1.0, March 12, 2002.
+  The USB 2.0 host controller of src/dev/ehci: the capability and
+  operational registers and the ports (chapter 2), the iTD, qTD and QH
+  (chapter 3), the frame index, the periodic and asynchronous schedules,
+  the queue heads' overlay and the interrupts (chapter 4); the sections
+  are cited in the file and in its tests (tests/dev/ehci). *Version not
+  pinned (not on the server: Intel's site refuses an automated
+  download); every register and descriptor bit taken from it was checked
+  against [FBSDUSB], and the values the specification leaves to the
+  implementation are [QEMU]'s.*
+- **[FBSDUSB]** FreeBSD 15.1-RELEASE-p6, `/usr/src/sys/dev/usb/controller`,
+  BSD-2-Clause: `ehcireg.h` (SHA-256
+  `b5e0ee3cdde82b0357f0a58169ac295ac1b95ac4aa38f3ceead54df625c3a6ac`) and
+  `ehci.h` (`20ac0547847878ad0c2819ec8d575b737fd2ee7bc6cdd2a00478272a3996d417`):
+  the EHCI registers' offsets and bits, the link pointers' types, the
+  iTD's, qTD's and QH's fields. Read for facts, nothing copied.
+- **[QEMU]** QEMU, https://gitlab.com/qemu-project/qemu, commit
+  `75cad51ead69055b4b192587856afffb5df63f9b` (2026-11-16),
+  GPL-2.0-or-later, read for facts: `hw/usb/hcd-ehci.c` (the capability
+  registers' values: CAPLENGTH 20h, no companion, IST 8; a port's reset
+  value; an iTD's XactErr on an IN only; NakCnt reloaded from RL; a
+  qTD halted at the first error of a port with no device, which
+  src/dev/ehci reads [EHCI] another way and says so).
 
 ### File formats and algorithms
 
