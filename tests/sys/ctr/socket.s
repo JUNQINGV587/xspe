@@ -1,7 +1,7 @@
 @ socket.s - ctr_socket's program: soc:U on the loopback of a console that is offline, from its IPC.
 @ SPDX-License-Identifier: GPL-3.0-or-later
 @
-@ srv: gives soc:U; then a datagram each way on 127.0.0.1, a stream's connect, accept and bytes, a receive
+@ soc:U from srv:; then a datagram each way on 127.0.0.1, a stream's connect, accept and bytes, a receive
 @ that waits until a second thread sends, a poll that waits to its timeout, a connect refused, and the
 @ calls before InitializeSockets and on a descriptor not held. Each request is written as libctru writes
 @ it (its static receive buffers too: RecvFrom's second one carries index 0). After each, REPORT says
@@ -16,8 +16,7 @@
         .include "ctrtest.inc"
         ctr_3dsx_header
 
-        .equ    SRV, 0x00               @ the handles and descriptors kept at r9
-        .equ    SOC, 0x04
+        .equ    SOC, 0x04               @ the handles and descriptors kept at r9
         .equ    UDP_A, 0x08
         .equ    UDP_B, 0x0C
         .equ    TCP_S, 0x14
@@ -57,28 +56,18 @@ code:   sub     sp, sp, #STACK_TOP
         mov     r9, sp
         mrc     p15, 0, r10, c13, c0, 3
 
-        @ srv:, then soc:U from it
-        addr    r1, srvname
-        svc     0x2D
-        str     r1, [r9, #SRV]
-        report  "ConnectToPort srv:"
-        word    0, 0x00010002           @ RegisterClient
-        word    1, 0x20
-        word    2, 0
-        request SRV
-        report  "RegisterClient"
-        word    0, 0x00050100           @ GetServiceHandle("soc:U", 5, 0)
-        ldr     r0, socname
-        wordr   1, r0
-        ldr     r0, socname+4
-        wordr   2, r0
-        word    3, 5
-        word    4, 0
-        request SRV
-        ldr     r0, [r10, #0x8C]
+        @ soc:U from srv: (ctrtest.inc's SERVICE)
+        ldr     r1, socname
+        ldr     r2, socname+4
+        mov     r3, #5
+        mov     lr, pc
+        b       service
         str     r0, [r9, #SOC]
+        cmp     r0, #0
+        movne   r0, #1
+        mov     r1, #0
         mov     r2, #0
-        report  "GetServiceHandle soc:U"
+        report  "soc:U from srv:, a session"
 
         @ a call before InitializeSockets
         word    0, 0x000200C2
@@ -394,13 +383,12 @@ sender: mov     r9, r0
         svc     0x09
 
         .balign 4
-srvname: .asciz "srv:"
-        .balign 4
 socname: .ascii "soc:U\0\0\0"
 loopback: .byte 8, 2, 0, 0, 127, 0, 0, 1
 probe:  .ascii  "probe\0\0\0"
 late:   .ascii  "late"
 
+        ctr_service_routines
         ctr_report_routines socket
         .ltorg
 code_end:

@@ -45,7 +45,7 @@ endif()
 set(ctr_out ${CMAKE_CURRENT_BINARY_DIR}/ctr)
 add_test(NAME ctr_programs
     COMMAND ${CMAKE_COMMAND} -DMC=${XSPE_LLVM_MC} -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DSRC=${ctr_t} -DOUT=${ctr_out}
-        "-DPROGS=svcinfo;socket;timeref" -P ${ctr_t}/mk3dsx.cmake)
+        "-DPROGS=svcinfo;socket;timeref;amtest" -P ${ctr_t}/mk3dsx.cmake)
 set_tests_properties(ctr_programs PROPERTIES FIXTURES_SETUP ctr_prog)
 add_test(NAME ctr_svc_info COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 30
     ${ctr_out}/svcinfo.3dsx)
@@ -87,8 +87,7 @@ set_tests_properties(ctr_svc_info PROPERTIES FIXTURES_REQUIRED ctr_prog
 add_test(NAME ctr_socket COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 60
     ${ctr_out}/socket.3dsx)
 set(ctr_socket
-    "ConnectToPort srv: 00000000 "
-    "RegisterClient 00000000 00000000 [0-9A-F]+\nctr: srv: soc:U\nctr: debug: socket: GetServiceHandle soc:U [0-9A-F]+ 00000000 "
+    "soc:U from srv:, a session 00000001 "
     "Socket before InitializeSockets 00000000 D8E07006 "
     "InitializeSockets 00000000 00000000 "
     "Socket datagrams A 00000000 00000000 00000001"
@@ -121,7 +120,7 @@ set(ctr_socket
     "ShutdownSockets 00000000 00000000 ")
 string(JOIN "[^\n]*\nctr: debug: socket: " ctr_socket_re ${ctr_socket})
 set_tests_properties(ctr_socket PROPERTIES FIXTURES_REQUIRED ctr_prog
-    PASS_REGULAR_EXPRESSION "ctr: debug: socket: ${ctr_socket_re}[^\n]*\nctr: the program exited\n.*soc calls 29, waits 2,")
+    PASS_REGULAR_EXPRESSION "ctr: srv: soc:U\nctr: debug: socket: ${ctr_socket_re}[^\n]*\nctr: the program exited\n.*soc calls 29, waits 2,")
 # The shared page's time reference (src/sys/ctr/loader/boot.lisp, kernel/last.lisp): timeref.s reads the entry the
 # counter selects, as libctru's osGetTimeRef does: its tick rate 268111856 Hz as an integer (0FFB0FF0h), which
 # osGetTime divides by, no drift, and after a sleep of 20 ms the counter moved on to a later entry.
@@ -129,3 +128,22 @@ add_test(NAME ctr_timeref COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-
     ${ctr_out}/timeref.3dsx)
 set_tests_properties(ctr_timeref PROPERTIES FIXTURES_REQUIRED ctr_prog
     PASS_REGULAR_EXPRESSION "timeref: the tick rate, low and high 0FFB0FF0 00000000 [^\n]*\nctr: debug: timeref: the drift, low and high 00000000 00000000 [^\n]*\nctr: debug: timeref: after 20 ms: the counter moved, the tick later, 16 ms or more 00000001 00000001 00000001\nctr: the program exited")
+# am:app on a console with no add-on content (src/sys/ctr/service/am.lisp): amtest.s asks each of its commands about
+# an add-on content's title and an application's. A line's words: the SVC's result, the reply's result (E0E0801F
+# InvalidTID, E0E0803C InvalidTIDInList, D8A083FA NotFound) and word 2, or the words its name says.
+add_test(NAME ctr_am COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 60
+    ${ctr_out}/amtest.3dsx)
+set(ctr_am
+    "am:app from srv:, a session 00000001 "
+    "GetDLCContentInfoCount DLC 00000000 00000000 00000001"
+    "GetDLCContentInfoCount application 00000000 E0E0801F 00000000"
+    "ListDLCContentInfos DLC 00000000 00000000 00000000"
+    "ListDLCContentInfos application 00000000 E0E0803C 00000000"
+    "GetDLCTitleInfos a DLC title, the titles' buffer given back 00000000 D8A083FA 0000008A"
+    "GetDLCTitleInfos an application 00000000 E0E0803C "
+    "GetDLCTitleInfos no title 00000000 00000000 "
+    "ListDataTitleTicketInfos data 00000000 00000000 00000000"
+    "ListDataTitleTicketInfos application, the header 00000000 E0E0803C 10070040")
+string(JOIN "[^\n]*\nctr: debug: am: " ctr_am_re ${ctr_am})
+set_tests_properties(ctr_am PROPERTIES FIXTURES_REQUIRED ctr_prog
+    PASS_REGULAR_EXPRESSION "ctr: srv: am:app\nctr: debug: am: ${ctr_am_re}[^\n]*\nctr: the program exited")

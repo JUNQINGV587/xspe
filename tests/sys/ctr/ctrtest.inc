@@ -5,7 +5,7 @@
 @ CODE to CODE_END from 00100000h, then a rodata word to RO_END, and a data segment of one page of BSS.
 @ ADDR reg, label: the label's address. REPORT "text": "NAME: text R0 R1 R2" through OutputDebugString, the
 @ registers in hex (r0 to r3 are lost, r4 to r11 kept). CTR_REPORT_ROUTINES name: SHOW and HEX, which
-@ REPORT calls, and the line's NAME.
+@ REPORT calls, and the line's NAME. CTR_SERVICE_ROUTINES: SERVICE, a session of a service from srv:.
 
         .macro  ctr_3dsx_header
         .ascii  "3DSX"
@@ -30,6 +30,47 @@
 8:      .asciz  "\text"
         .balign 4
 7:
+        .endm
+
+        @ SERVICE: r1 and r2 the service's name (8 bytes, NUL-padded), r3 its length -> r0 a session of it from
+        @ srv: (ConnectToPort, RegisterClient, GetServiceHandle), 0 when one failed; r10 the thread's TLS; r1 to
+        @ r3 are lost
+        .macro  ctr_service_routines
+service:
+        push    {r4-r6, lr}
+        mov     r4, r1
+        mov     r5, r2
+        mov     r6, r3
+        addr    r1, srvport
+        svc     0x2D
+        cmp     r0, #0
+        movne   r0, #0
+        popne   {r4-r6, pc}
+        mov     r3, r1                  @ srv:'s session
+        ldr     r0, =0x00010002         @ RegisterClient
+        str     r0, [r10, #0x80]
+        mov     r0, #0x20
+        str     r0, [r10, #0x84]
+        mov     r0, #0
+        str     r0, [r10, #0x88]
+        mov     r0, r3
+        svc     0x32
+        ldr     r0, =0x00050100         @ GetServiceHandle(name, length, 0)
+        str     r0, [r10, #0x80]
+        str     r4, [r10, #0x84]
+        str     r5, [r10, #0x88]
+        str     r6, [r10, #0x8C]
+        mov     r0, #0
+        str     r0, [r10, #0x90]
+        mov     r0, r3
+        svc     0x32
+        ldr     r1, [r10, #0x84]
+        orrs    r1, r1, r0
+        ldreq   r0, [r10, #0x8C]
+        movne   r0, #0
+        pop     {r4-r6, pc}
+srvport: .asciz "srv:"
+        .balign 4
         .endm
 
         .macro  ctr_report_routines name
