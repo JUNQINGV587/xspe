@@ -1837,26 +1837,25 @@ static char *cmp2(cv a, cv b, const char *op, L form)
 	}
 }
 
-/* a comparison OP between A and B whose answer their own types already settle: 1 or 0,
-   or -1 when the comparison stands. The constant is the right operand, so the relation
-   reads as it is written; with it on the left the relation answers the other way, which
-   is cmp2's to handle, and a pair of constants is the compiler's to fold. The folded
-   answer replaces the pair, so an operand with a side effect must run first, which is
-   lw_compare's to arrange. Keeping the generated C free of the comparisons a compiler
-   sees as always true or false is the point: -Werror makes them an error. */
-static int cmp_folds(fctx *c, cv a, cv b, const char *op, L fa, L fb)
+/* Compare a constant with the other operand's range in source order. At a range
+   boundary an ordered comparison may reduce to equality even if neither answer
+   is certain. lw_compare materialises the operands before folding their values. */
+static int cmp_folds(fctx *c, cv a, cv b, const char **pair_op, L fa, L fb)
 {
+	const char *op = *pair_op;
 	iv ka, kb;
 	int ha = const_int(c, fa, &ka), hb = const_int(c, fb, &kb);
 	if (a.t->k != LT_INT || b.t->k != LT_INT || is_wide(a) || is_wide(b))
 		return -1;
-	if (ha || !hb)
+	if (!ha && !hb)
 		return -1;
-	lt *t = a.t; /* the value's own type: the constant's type says nothing of its range */
-	if (t->k != LT_INT || t->bits < 1 || t->bits > 64)
+	lt *t = ha ? b.t : a.t;
+	if (t->bits < 1 || t->bits > 64)
 		return -1;
-	iv k = kb, lo, hi;
-	if (t->sgn) {
+	iv k = ha ? ka : kb, lo, hi;
+	if (ha && hb) {
+		lo = hi = kb;
+	} else if (t->sgn) {
 		if (t->bits >= 64) {
 			lo = iv_from_i64(INT64_MIN);
 			hi = iv_from_i64(INT64_MAX);
@@ -1870,8 +1869,12 @@ static int cmp_folds(fctx *c, cv a, cv b, const char *op, L fa, L fb)
 		hi = t->bits >= 64 ? iv_from_u64(UINT64_MAX)
 					 : iv_from_u64((UINT64_C(1) << t->bits) - 1);
 	}
-	/* x OP k, with x in [lo, hi] */
-	int xlo = iv_cmp(lo, k), xhi = iv_cmp(hi, k);
+	int xlo = ha ? iv_cmp(k, hi) : iv_cmp(lo, k);
+	int xhi = ha ? iv_cmp(k, lo) : iv_cmp(hi, k);
+	if ((xlo == 0 && !strcmp(op, "<=")) || (xhi == 0 && !strcmp(op, ">=")))
+		*pair_op = "==";
+	else if ((xlo == 0 && !strcmp(op, ">")) || (xhi == 0 && !strcmp(op, "<")))
+		*pair_op = "!=";
 	if (!strcmp(op, "<"))
 		return xlo >= 0 ? 0 : xhi < 0 ? 1 : -1;
 	if (!strcmp(op, "<="))
@@ -1881,9 +1884,9 @@ static int cmp_folds(fctx *c, cv a, cv b, const char *op, L fa, L fb)
 	if (!strcmp(op, ">="))
 		return xhi < 0 ? 0 : xlo >= 0 ? 1 : -1;
 	if (!strcmp(op, "=="))
-		return xlo > 0 || xhi < 0 ? 0 : -1;
-	if (!strcmp(op, "/="))
-		return xlo > 0 || xhi < 0 ? 1 : -1;
+		return xlo > 0 || xhi < 0 ? 0 : xlo == 0 && xhi == 0 ? 1 : -1;
+	if (!strcmp(op, "!="))
+		return xlo > 0 || xhi < 0 ? 1 : xlo == 0 && xhi == 0 ? 0 : -1;
 	return -1;
 }
 
@@ -1913,7 +1916,8 @@ static cv lw_compare(fctx *c, L form, const char *op)
 			v[i] = materialise(c, v[i]);
 		if (fold_pending(v[i + 1].e))
 			v[i + 1] = materialise(c, v[i + 1]);
-		int f = cmp_folds(c, v[i], v[i + 1], op, CAR(fa), CAR(CDR(fa)));
+		const char *pair_op = op;
+		int f = cmp_folds(c, v[i], v[i + 1], &pair_op, CAR(fa), CAR(CDR(fa)));
 		if (f == 0) {
 			for (int j = i + 2; j < n; j++)
 				if (fold_pending(v[j].e))
@@ -1925,7 +1929,7 @@ static cv lw_compare(fctx *c, L form, const char *op)
 			continue; /* settled true: it adds nothing to the conjunction */
 		if (!first)
 			sb_add(&b, " && ");
-		sb_add(&b, cmp2(v[i], v[i + 1], op, form));
+		sb_add(&b, cmp2(v[i], v[i + 1], pair_op, form));
 		first = 0;
 	}
 	return CV(first ? "(1)" : fmt("(%s)", sb_take(&b)), lt_k(LT_BOOL));
@@ -4608,20 +4612,22 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 				xv = need_int(lw(c, car(CDR(a)), 1), form);
 				sv.e = cnt64(sv, form);
 				pv.e = cnt64(pv, form);
-				if (is_wide(xv) && !xv.t->sgn) {
+				if (!xv.t->sgn) {
 					int w = wcls(xv);
-					return CV(fmt("%s(%s(%s, (uint64_t)(%s)), (unsigned)((uint64_t)(%s) > %d ? %d : (uint64_t)(%s)))",
-						      WN(w, PFX "low128"), WN(w, PFX "shr128"), xv.e, pv.e, sv.e, w, w, sv.e),
-						  lt_int(0, xv.t->bits));
+					char *size = sv.e;
+					if (sv.t->sgn || sv.t->bits >= iv_length(iv_from_i64(w)))
+						size = fmt("((uint64_t)(%s) > %d ? %d : (uint64_t)(%s))", sv.e, w, w, sv.e);
+					if (is_wide(xv))
+						return CV(fmt("%s(%s(%s, (uint64_t)(%s)), (unsigned)(%s))",
+							      WN(w, PFX "low128"), WN(w, PFX "shr128"), xv.e, pv.e, size),
+							  lt_int(0, xv.t->bits));
+					return CV(fmt("(" PFX "shr((uint64_t)(%s), (uint64_t)(%s)) & " PFX "mask((unsigned)(%s)))",
+						      xv.e, pv.e, size), lt_int(0, xv.t->bits));
 				}
 				if (is_wide(xv))
 					return CV(fmt("%s(%s, (uint64_t)(%s), (uint64_t)(%s), %s)", WN(wcls(xv), PFX "ldb_s128"), xv.e, sv.e,
 						      pv.e, where(form)),
 						  lt_int(0, wcls(xv)));
-				if (!xv.t->sgn)
-					return CV(fmt("(" PFX "shr((uint64_t)(%s), (uint64_t)(%s)) & " PFX "mask((uint64_t)(%s) > 64 ? 64 : (unsigned)(%s)))",
-						      xv.e, pv.e, sv.e, sv.e),
-						  lt_int(0, xv.t->bits));
 				return CV(fmt(PFX "ldb_s((int64_t)(%s), (uint64_t)(%s), (uint64_t)(%s), %s)", xv.e, sv.e, pv.e, where(form)),
 					  lt_int(0, 64));
 			}

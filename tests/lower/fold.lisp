@@ -2,8 +2,8 @@
 ;; A comparison between a value and a constant whose answer the value's type's own range
 ;; decides (for example an unsigned value against 0) folds to a constant, which keeps the
 ;; generated C free of the comparisons that a compiler sees as always true or false and
-;; -Werror makes an error. The same relation with the constant on the left answers the
-;; other way, so that one is not folded. The values here are read from a global, so only a
+;; -Werror makes an error. The constant can be on either side of the relation.
+;; The values here are read from a global, so only a
 ;; type settles a comparison and no literal can. tests/CMakeLists.txt: lower_fold (the
 ;; values) and lower_fold_c (the C it emits).
 
