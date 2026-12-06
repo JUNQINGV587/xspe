@@ -7,8 +7,9 @@
     ;; the host interface (host.lisp)
     #:gpfifo-addr #:gpfifo-size #:gpfifo-sync #:pb-header #:pb-header-method #:pb-header-subchannel
     #:pb-header-count #:pb-header-mode #:+pb-increasing+ #:+pb-non-increasing+ #:+pb-inline+ #:+pb-increase-once+
-    #:+subchannels+ #:+class-fermi-twod-a+ #:+class-maxwell-b+ #:+class-kepler-compute-b+
-    #:+class-kepler-inline-to-memory-b+ #:+class-maxwell-dma-copy-a+ #:+puller-methods+
+    #:+subchannels+ #:+class-3d+ #:+class-compute+ #:+class-i2m+ #:+class-2d+ #:+class-dma+ #:+puller-methods+
+    ;; the GPU model (model/<name>.lisp, defmx.lisp)
+    #:mx-model-case #:mx-model-has #:mx-model-value
     ;; the GPU's address space (mmu.lisp)
     #:+gmmu-va-bits+ #:+gmmu-page+ #:+gmmu-kind-pitch+ #:+gmmu-pool+ #:+gmmu-views+ #:+gmmu-cover+ #:gmmu-reset
     #:gmmu-map #:gmmu-unmap #:gmmu-set-kind #:gmmu-translate #:gmmu-kind #:gmmu-set-big-page #:gmmu

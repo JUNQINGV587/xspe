@@ -96,6 +96,22 @@ What CNTFRQ_EL0 holds on the console is not known (GUESS).
 The shared kernel's messages start with `nx:` in this build too
 (src/sys/horizon/kernel/boot.lisp).
 
+## The GPU model and nvdrv
+
+`machine.cmake` sets the GPU model `ga10f` (`XSPE_MAXWELL_MODEL`,
+src/isa/maxwell/model/ga10f.lisp; question 5 of the plan, answer a): the
+`maxwell` guest of this build has the Ampere's class tables (AMPERE_B,
+AMPERE_COMPUTE_B, AMPERE_DMA_COPY_B, the GPFIFO class 0xC76F) and the
+launch descriptor QMD 3.0, from NVIDIA's headers ([OPENGPUDOC]). The
+shaders are still read as SM53 and the macros run on the Switch's macro
+unit until their own steps. With the model, nvdrv answers as ScarletNX's
+does for the Switch 2 ([SCARLETNX] `src/nx/hle/services/nvdrv.c`): the
+characteristics of 0xD0 bytes (the request 0xC0E04705), six TPCs, twelve
+SMs, the engine info, `/dev/nvhost-tsg-gpu` and its binds, and the GPU
+addresses below the end of the guest's space free for a map at a fixed
+offset (the allocator's own start past it). The test is
+`horizon_nvdrv_ounce` (tests/sys/horizon), in every build.
+
 ## Tests
 
 `tests/sys/ounce`: `ounce_load` (in every build) loads the NRO and the

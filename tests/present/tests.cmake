@@ -211,7 +211,7 @@ endif()
 # the Switch's 3D engine through the presenter (src/sys/nx/gpuvk.lisp): two clears, one of some channels, and a
 # draw that is refused (mxgpu.lisp); in ctil --eval against the reference device and model (mxtrace.lisp), and on the
 # real device
-set(present_mx_lisp ${XSPE_CORE} ${XSPE_LIB} ${XSPE_MME} ${XSPE_MAXWELL} ${XSPE_SPIRV} ${XSPE_VK_PINNED} ${XSPE_PRESENT}
+set(present_mx_lisp ${XSPE_CORE} ${XSPE_LIB} ${XSPE_MME} ${XSPE_MAXWELL_GM20B} ${XSPE_SPIRV} ${XSPE_VK_PINNED} ${XSPE_PRESENT}
     ${PROJECT_SOURCE_DIR}/src/sys/nx/gpuvk.lisp)
 xspe_eval_test(present_mxtrace ${present_mx_lisp} ${present_t}/mxgpu.lisp ${present_t}/mxtrace.lisp)
 # the generic texture cache: keys, hits, the GPU engines' writes over an entry, the bound (texcache.lisp)

@@ -1,4 +1,4 @@
-;;;; compute.lisp - compute (KEPLER_COMPUTE_B), the inline-to-memory class and the 2D engine: what they act on so far.
+;;;; compute.lisp - compute (MAXWELL_COMPUTE_B, AMPERE_COMPUTE_B), the inline-to-memory class and the 2D engine: what they act on so far.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;; Copyright 2026 the ScarletNX contributors
 ;;;; Ported from ScarletNX's src/nx/gpu/maxwell/compute.c (compute_method,
@@ -32,6 +32,21 @@
 ;;;;   ScarletNX reads CTA_RASTER_WIDTH as 31 bits and the pools' address
 ;;;;   and limit words whole; here each is the header's field. Not done yet:
 ;;;;   the report semaphore (0x6C3).
+;;;; * The GA10F's compute (0xC7C0, AMPERE_COMPUTE_B, model/ga10f.lisp): its
+;;;;   QMD is version 3.0 ([OPENGPUDOC] clc7c0qmd.h, gen/qmd3.lisp), with the
+;;;;   program at its own address (PROGRAM_ADDRESS_LOWER/UPPER: the class has
+;;;;   no program region) and each constant buffer's size in units of 16
+;;;;   bytes (CONSTANT_BUFFER_SIZE_SHIFTED4). SEND_SIGNALING_PCAS2_B (0xB0)
+;;;;   takes an action on the QMD at SEND_PCAS_A ([SCARLETNX]
+;;;;   docs/platforms/nx/ounce.md, "Compute QMDs"): SCHEDULE (2) launches it
+;;;;   as above; DECREMENT_DEPENDENCE (7) and INCREMENT_DEPENDENCE (0xC) take
+;;;;   one from or add one to its DEPENDENCE_COUNTER (word 4, bits 14 to 29)
+;;;;   in memory. A decrement of 0 and an increment of the largest value are
+;;;;   refused (counted, said once) and the counter stays: what the hardware
+;;;;   does there is not known (HYPOTHESIS). A QMD's counter does not hold
+;;;;   its launch back, and no QMD acts on its dependents (DEPENDENT_QMD0 and
+;;;;   1) when it ends: the launch runs nothing yet. The other actions are
+;;;;   counted and named once (*MX-PCAS-UNRUN*).
 ;;;; * The inline-to-memory class (0xA140): its 0x80 registers and the
 ;;;;   upload block.
 ;;;; * The 2D engine (0x902D): its 0x400 registers. The blit that
@@ -56,7 +71,7 @@
                *mx-launch-unscheduled*)
          (type (unsigned-byte 32) *mx-launch-shared* *mx-launch-cb-on* *mx-launch-tex-max* *mx-launch-smp-max*
                *mx-launch-smp-mode* *mx-launch-tex-bank*))
-(defparameter *mx-qmd* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0)) ; QMD 1.7: 256 bytes
+(defparameter *mx-qmd* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0)) ; QMD 1.7, 3.0: 256 bytes
 (defparameter *mx-launch-code* 0)       ; the program's GPU address
 (defparameter *mx-launch-grid* (make-array 3 :element-type '(unsigned-byte 32) :initial-element 0))  ; blocks
 (defparameter *mx-launch-block* (make-array 3 :element-type '(unsigned-byte 32) :initial-element 0)) ; threads
@@ -79,8 +94,11 @@
   (let ((at (ash (mxf :compute send-pcas-a qmd-address-shifted8 (reg-comp ch send-pcas-a)) 8)) (q *mx-qmd*))
     (declare (type (unsigned-byte 64) at))
     (dotimes (k 64) (setf (aref q k) (mx-read32 (+ at (* 4 k)))))
-    (setq *mx-launch-code* (wrap 64 (+ (mx-addr (reg-comp ch set-program-region-a) (reg-comp ch set-program-region-b))
-                                       (mxq q program-offset)))
+    (setq *mx-launch-code* (mx-model-case
+                            (:ga10f (mx-addr (mxq q program-address-upper) (mxq q program-address-lower)))
+                            (t (wrap 64 (+ (mx-addr (reg-comp ch set-program-region-a)
+                                                    (reg-comp ch set-program-region-b))
+                                           (mxq q program-offset)))))
           *mx-launch-shared* (mxq q shared-memory-size)
           *mx-launch-cb-on* 0
           *mx-launch-tex-pool* (mx-addr (reg-comp ch set-tex-header-pool-a) (reg-comp ch set-tex-header-pool-b))
@@ -102,7 +120,10 @@
         (setf (aref *mx-launch-cb-addr* i) (if (= on 1) (mx-addr (mxq q constant-buffer-addr-upper i)
                                                                  (mxq q constant-buffer-addr-lower i))
                                                0)
-              (aref *mx-launch-cb-size* i) (if (= on 1) (mxq q constant-buffer-size i) 0))))
+              (aref *mx-launch-cb-size* i) (if (= on 1)
+                                                   (mx-model-case (:ga10f (ash (mxq q constant-buffer-size-shifted4 i) 4))
+                                                                  (t (mxq q constant-buffer-size i)))
+                                                   0))))
     (setq *mx-launches* (+ *mx-launches* 1))
     (mx-event ch +mx-event-launch+))
   nil)
@@ -114,9 +135,43 @@
              (when (mx-say-once 45)
                (say 0 "maxwell: a SEND_SIGNALING_PCAS_B without SCHEDULE only invalidates: no launch")))))
 
+;;; SEND_SIGNALING_PCAS2_B (the GA10F's): an action on the QMD at SEND_PCAS_A
+
+(declaim (type (unsigned-byte 64) *mx-pcas-unrun* *mx-dep-refused*))
+(defparameter *mx-pcas-unrun* 0)        ; PCAS2 actions not described (each named once)
+(defparameter *mx-dep-refused* 0)       ; dependence counter changes refused: a decrement of 0, an increment past it
+
+(mx-model-case
+ (:ga10f
+  (defun mx-qmd-dependence (ch up)
+    "the dependence counter of the QMD at channel CH's SEND_PCAS_A, one up (UP 1) or down (UP 0), in memory"
+    (declare (type (unsigned-byte 32) ch) (type (unsigned-byte 8) up))
+    (let* ((at (+ (ash (mxf :compute send-pcas-a qmd-address-shifted8 (reg-comp ch send-pcas-a)) 8)
+                  (* 4 (mxq-word dependence-counter))))
+           (word (mx-read32 at))
+           (n (mxq-in dependence-counter word)))
+      (declare (type (unsigned-byte 64) at) (type (unsigned-byte 32) word n))
+      (if (if (= up 1) (= n (mxq-max dependence-counter)) (= n 0))
+          (progn (setq *mx-dep-refused* (+ *mx-dep-refused* 1))
+                 (when (mx-say-once 18)
+                   (say 0 "maxwell: a QMD's dependence counter would go past its field: it stays")))
+          (mx-write32 at (mxq-with dependence-counter (if (= up 1) (+ n 1) (- n 1)) word))))
+    nil)
+
+  (defmethod-mx :compute send-signaling-pcas2-b (ch v i last)
+    (mx-value-case :compute send-signaling-pcas2-b pcas-action (mxf :compute send-signaling-pcas2-b pcas-action v)
+      ((schedule) (mx-launch ch))
+      ((decrement-dependence) (mx-qmd-dependence ch 0))
+      ((increment-dependence) (mx-qmd-dependence ch 1))
+      (otherwise
+       (setq *mx-pcas-unrun* (+ *mx-pcas-unrun* 1))
+       (when (mx-say-once 19)
+         (say 0 "maxwell: SEND_SIGNALING_PCAS2_B's action " (udec (logand v 15))
+              " is not described yet: it and the other such actions are counted")))))))
+
 (defun mx-launch-reset ()
   "the launches' counts as at power on (maxwell-reset)"
-  (setq *mx-launches* 0 *mx-launch-unscheduled* 0)
+  (setq *mx-launches* 0 *mx-launch-unscheduled* 0 *mx-pcas-unrun* 0 *mx-dep-refused* 0)
   nil)
 
 (defmethod-mx :i2m launch-dma (ch v i last)

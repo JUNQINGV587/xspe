@@ -10,32 +10,63 @@
 # gen/formats.lisp (the formats and their blocks) and gen/gmmu.lisp (the
 # GMMU's entries, from nvgpu) are made by tools/mxgen and committed
 # (tools/mxgen/CMakeLists.txt). params.lisp has the bounds the build fixes.
-list(APPEND XSPE_LISP
-    ${CMAKE_CURRENT_LIST_DIR}/package.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/host.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/params.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/gen/gmmu.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/mmu.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/syncpt.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/gob.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/fmtdef.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/gen/formats.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/format.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/puller.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/regs.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/defmx.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/gen/methods.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/gen/qmd.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/gen/tex.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/gen/sph.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/fmtgfx.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/upload.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/m3d.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/cbuf.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/draw.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/tex.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/sph.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/blit.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/compute.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/dma.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/dispatch.lisp)
+#
+# XSPE_MAXWELL_MODEL: the GPU model the build loads (model/<name>.lisp, a core
+# defmodel): gm20b (the Switch's, the default) or ga10f (the Switch 2's
+# Ampere; src/sys/ounce/machine.cmake sets it). The model names its class
+# tables (:methods, gen/<name>.lisp) and its compute launch descriptor (:qmd,
+# gen/<name>.lisp); the other files are every model's. XSPE_MAXWELL_GM20B
+# and XSPE_MAXWELL_GA10F are each model's files, whatever the build loads: a
+# test names the model it is written for.
+file(GLOB xspe_maxwell_models RELATIVE ${CMAKE_CURRENT_LIST_DIR}/model ${CMAKE_CURRENT_LIST_DIR}/model/*.lisp)
+list(TRANSFORM xspe_maxwell_models REPLACE "\\.lisp$" "")
+set(XSPE_MAXWELL_MODEL gm20b CACHE STRING "Maxwell GPU model: src/isa/maxwell/model/<model>.lisp (gm20b, ga10f)")
+set_property(CACHE XSPE_MAXWELL_MODEL PROPERTY STRINGS ${xspe_maxwell_models})
+if(NOT XSPE_MAXWELL_MODEL IN_LIST xspe_maxwell_models)
+    message(FATAL_ERROR "XSPE_MAXWELL_MODEL=${XSPE_MAXWELL_MODEL}: no such model (${xspe_maxwell_models})")
+endif()
+foreach(m ${xspe_maxwell_models})
+    # the model's tables: its :methods and :qmd (gen/<name>.lisp)
+    foreach(p methods qmd)
+        file(STRINGS ${CMAKE_CURRENT_LIST_DIR}/model/${m}.lisp xspe_mx_${p} REGEX ":${p} :[a-z0-9]+")
+        # the first match (a table can have the key's name, :methods :methods)
+        string(REGEX MATCH ":${p} :[a-z0-9]+" xspe_mx_${p} "${xspe_mx_${p}}")
+        string(REPLACE ":${p} :" "" xspe_mx_${p} "${xspe_mx_${p}}")
+        if(NOT EXISTS ${CMAKE_CURRENT_LIST_DIR}/gen/${xspe_mx_${p}}.lisp)
+            message(FATAL_ERROR "the Maxwell model ${m} names :${p} gen/${xspe_mx_${p}}.lisp, which is not there")
+        endif()
+    endforeach()
+    string(TOUPPER ${m} M)
+    set(XSPE_MAXWELL_${M}
+        ${CMAKE_CURRENT_LIST_DIR}/package.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/model/${m}.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/host.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/params.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/gen/gmmu.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/mmu.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/syncpt.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/gob.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/fmtdef.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/gen/formats.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/format.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/puller.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/regs.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/defmx.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/gen/${xspe_mx_methods}.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/gen/${xspe_mx_qmd}.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/gen/tex.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/gen/sph.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/fmtgfx.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/upload.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/m3d.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/cbuf.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/draw.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/tex.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/sph.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/blit.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/compute.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/dma.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/dispatch.lisp)
+endforeach()
+string(TOUPPER ${XSPE_MAXWELL_MODEL} M)
+list(APPEND XSPE_LISP ${XSPE_MAXWELL_${M}})

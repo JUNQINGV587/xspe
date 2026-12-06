@@ -109,7 +109,7 @@
 ;; the modes of a command header (pushbuffer.h): BIND_OBJECT on subchannel 3, increasing (3 words), non-increasing
 ;; (2), increase once (3), inline; a count that runs past its entry into the next; a header of mode 0 is skipped
 (setq *calls* nil)
-(submit (list (pbuf (pb-header 1 3 0 1) +class-maxwell-b+
+(submit (list (pbuf (pb-header 1 3 0 1) +class-3d+
                     (pb-header 1 3 #x100 3) 10 11 12
                     (pb-header 3 3 #x200 2) 20 21
                     (pb-header 5 3 #x300 3) 30 31 32

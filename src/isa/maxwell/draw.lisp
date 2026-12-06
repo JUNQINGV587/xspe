@@ -637,20 +637,53 @@
                (= (mx-value-of :3d 'set-logic-op-func 'v 'set) #x150F))
     (error "the logic operations are not #x1500 to #x150F")))
 
+;;; The program, a vertex stream's and the index buffer's sizes: what the GPU models set with methods of their own
+;;; (model/<name>.lisp). The GM20B's MAXWELL_B: a program at its offset (SET_PIPELINE_PROGRAM) from the program
+;;; region (SET_PROGRAM_REGION_A/B); a buffer's last byte (SET_VERTEX_STREAM_LIMIT_A_A/B, SET_INDEX_BUFFER_C/D), no
+;;; bytes when it is below the start. The GA10F's AMPERE_B has neither: a program's own address
+;;; (SET_PIPELINE_PROGRAM_ADDRESS_A/B) and a buffer's size in bytes (SET_VERTEX_STREAM_SIZE_A/B,
+;;; SET_INDEX_BUFFER_SIZE_A/B) ([OPENGPUDOC] clc797.h).
+
+(defun mx-program-address (ch i)
+  "the address of the program of pipeline slot I of channel CH"
+  (declare (type (unsigned-byte 32) ch i))
+  (mx-model-case
+   (:ga10f (mx-addr (reg-3d ch set-pipeline-program-address-a i) (reg-3d ch set-pipeline-program-address-b i)))
+   (t (wrap 64 (+ (mx-addr (reg-3d ch set-program-region-a) (reg-3d ch set-program-region-b))
+                  (reg-3d ch set-pipeline-program i))))))
+
+(defun mx-vertex-stream-size (ch s start)
+  "the bytes of vertex stream S of channel CH, which starts at START"
+  (declare (type (unsigned-byte 32) ch s) (type (unsigned-byte 64) start) (ignorable start))
+  (mx-model-case
+   (:ga10f (mx-addr (reg-3d ch set-vertex-stream-size-a s) (reg-3d ch set-vertex-stream-size-b s)))
+   (t (let ((end (mx-addr (reg-3d ch set-vertex-stream-limit-a-a s) (reg-3d ch set-vertex-stream-limit-a-b s))))
+        (declare (type (unsigned-byte 64) end))
+        (if (>= end start) (+ (- end start) 1) 0)))))
+
+(defun mx-index-buffer-size (ch start)
+  "the bytes of channel CH's index buffer, which starts at START"
+  (declare (type (unsigned-byte 32) ch) (type (unsigned-byte 64) start) (ignorable start))
+  (mx-model-case
+   (:ga10f (mx-addr (reg-3d ch set-index-buffer-size-a) (reg-3d ch set-index-buffer-size-b)))
+   (t (let ((end (mx-addr (reg-3d ch set-index-buffer-c) (reg-3d ch set-index-buffer-d))))
+        (declare (type (unsigned-byte 64) end))
+        (if (>= end start) (+ (- end start) 1) 0)))))
+
 (defun mx-derive-input (ch gfx topology)
   "the primitive, the programs, the vertex input and the index buffer"
   (declare (type (unsigned-byte 32) ch topology) (type gfx gfx))
-  (let ((code (mx-addr (reg-3d ch set-program-region-a) (reg-3d ch set-program-region-b))) (top 0) (other 0))
-    (declare (type (unsigned-byte 64) code) (type (unsigned-byte 32) top other))
+  (let ((top 0) (other 0))
+    (declare (type (unsigned-byte 32) top other))
     (setf (gs primitive topology) topology
           (gs primitive restart) (mxf :3d set-da-primitive-restart enable (reg-3d ch set-da-primitive-restart))
           (gs primitive restart-index) (reg-3d ch set-da-primitive-restart-index)
           (gs primitive patch-points) (mxf :3d set-patch size (reg-3d ch set-patch))
           (gs program vertex) (if (= (mxf :3d set-pipeline-shader enable (reg-3d ch set-pipeline-shader 1)) 1)
-                                  (wrap 64 (+ code (reg-3d ch set-pipeline-program 1)))
+                                  (mx-program-address ch 1)
                                   0)
           (gs program fragment) (if (= (mxf :3d set-pipeline-shader enable (reg-3d ch set-pipeline-shader 5)) 1)
-                                    (wrap 64 (+ code (reg-3d ch set-pipeline-program 5)))
+                                    (mx-program-address ch 5)
                                     0))
     (setq other (logior (mxf :3d set-pipeline-shader enable (reg-3d ch set-pipeline-shader 0))
                         (mxf :3d set-pipeline-shader enable (reg-3d ch set-pipeline-shader 2))
@@ -662,8 +695,8 @@
       (let* ((f (reg-3d ch set-vertex-stream-a-format s))
              (on (mxf :3d set-vertex-stream-a-format enable f))
              (start (mx-addr (reg-3d ch set-vertex-stream-a-location-a s) (reg-3d ch set-vertex-stream-a-location-b s)))
-             (end (mx-addr (reg-3d ch set-vertex-stream-limit-a-a s) (reg-3d ch set-vertex-stream-limit-a-b s))))
-        (declare (type (unsigned-byte 32) f on) (type (unsigned-byte 64) start end))
+             (size (mx-vertex-stream-size ch s start)))
+        (declare (type (unsigned-byte 32) f on) (type (unsigned-byte 64) start size))
         (when (= on 1) (setq top (+ s 1)))
         (setf (gs vertex-binding s stride) (if (= on 1) (mxf :3d set-vertex-stream-a-format stride f) 0)
               (gs vertex-binding s input-rate) (if (= (mxf :3d set-vertex-stream-instance-a is-instanced
@@ -672,7 +705,7 @@
                                                    (gfx-code input-rate instance) (gfx-code input-rate vertex))
               (gs vertex-binding s divisor) (reg-3d ch set-vertex-stream-a-frequency s)
               (gs vertex-buffer s address) (if (= on 1) start 0)
-              (gs vertex-buffer s size) (if (and (= on 1) (>= end start)) (+ (- end start) 1) 0))))
+              (gs vertex-buffer s size) (if (= on 1) size 0))))
     (setf (gs vertex-binding count) top)
     ;; the attributes
     (dotimes (i 32)
@@ -690,11 +723,10 @@
                     (gs vertex-attribute i offset) (mxf :3d set-vertex-attribute-a offset a)
                     (gs vertex-attribute i format) code))
             (when active (mx-undrawn 1)))))
-    ;; the index buffer: its last byte at SET_INDEX_BUFFER_C/D
-    (let ((start (mx-addr (reg-3d ch set-index-buffer-a) (reg-3d ch set-index-buffer-b)))
-          (end (mx-addr (reg-3d ch set-index-buffer-c) (reg-3d ch set-index-buffer-d))))
-      (declare (type (unsigned-byte 64) start end))
-      (setf (gs index address) start (gs index size) (if (>= end start) (+ (- end start) 1) 0)
+    ;; the index buffer
+    (let ((start (mx-addr (reg-3d ch set-index-buffer-a) (reg-3d ch set-index-buffer-b))))
+      (declare (type (unsigned-byte 64) start))
+      (setf (gs index address) start (gs index size) (mx-index-buffer-size ch start)
             (gs index type) (mx-value-case :3d set-index-buffer-e index-size
                                 (mxf :3d set-index-buffer-e index-size (reg-3d ch set-index-buffer-e))
                               ((one-byte) (gfx-code index-type uint8))

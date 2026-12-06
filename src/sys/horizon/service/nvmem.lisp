@@ -38,10 +38,19 @@
 ;;;;     layout. Each piece of a mapping pins its handle: FREE of a mapped
 ;;;;     handle answers no memory, and the handle ends with its last piece.
 ;;;;
+;;;; The GA10F's (the Switch 2's GPU model, src/isa/maxwell/model/ga10f.lisp:
+;;;; its feature :guest-va): a memory pool with storage has its storage's
+;;;; CPU address as its GPU address ([SCARLETNX] docs/platforms/nx/ounce.md),
+;;;; so the GPU addresses below the end of the guest's address space are
+;;;; kept for the maps at such a fixed offset. The free ranges start at the
+;;;; allocator's first unit, not at the split, and the allocator's own
+;;;; addresses start past the end of the guest's space (ScarletNX's va_lo
+;;;; and va_alloc_lo): a fixed ALLOC_SPACE or MAP_BUFFER_EX below it takes
+;;;; its range, and FREE_SPACE gives it back.
+;;;;
 ;;;; Not done: ScarletNX's FREE answers no memory either when the guest has
 ;;;; locked the range (svcSetMemoryAttribute); the kit has no memory
-;;;; attributes yet. The Ounce's layouts (its own GPU addresses below the
-;;;; end of its guest's space) are not here.
+;;;; attributes yet.
 
 (in-package :sys.horizon.service)
 
@@ -234,6 +243,12 @@
 (defconstant va-end (ash 1 40))
 (defconstant va-unit #x10000)           ; the allocator's unit and least alignment, the 64 KiB big page
 (defconstant va-ranges 4096)
+;; where the free ranges start, and where the allocator's own addresses do: Eden's split, or with the GPU model's
+;; :guest-va the first unit and the first unit past the guest's address space (ScarletNX's va_lo, va_alloc_lo)
+(defconstant va-lo (if (mx-model-has :guest-va) va-unit va-base))
+(defconstant va-alloc-lo
+  (let ((past (logand (+ nv-as-size (- va-unit 1)) (lognot (- va-unit 1)))))
+    (if (and (mx-model-has :guest-va) (> past va-base) (< past va-end)) past va-base)))
 
 (declaim (type (simple-array u64 (4096)) *va-a* *va-e*) (type u32 *va-n*))
 (defparameter *va-a* (make-array 4096 :element-type 'u64 :initial-element 0))
@@ -288,7 +303,7 @@
 (defun va-give (a e)
   "[A, E) back, merged with its neighbours; only the part inside the region counts"
   (declare (type u64 a e))
-  (let ((a (max a va-base)) (e (min e va-end)))
+  (let ((a (max a va-lo)) (e (min e va-end)))
     (declare (type u64 a e))
     (when (< a e)
       (va-take a e)
@@ -313,7 +328,7 @@
     (declare (type u64 align found))
     (dotimes (k *va-n*)
       (when (= found 0)
-        (let* ((from (max (aref *va-a* k) va-base))
+        (let* ((from (max (aref *va-a* k) va-alloc-lo))
                (a (logand (+ from (- align 1)) (lognot (- align 1)))))
           (declare (type u64 from a))
           (when (and (>= a from) (< a (aref *va-e* k)) (<= (va-round size) (- (aref *va-e* k) a)))
@@ -532,6 +547,6 @@
   (setq *nvh-next* 1 *nvh-nfree* 0 *va-n* 0 *gm-n* 0 *as-big-bits* 16 *as-start* (ash 1 26) *as-end* (ash 1 37)
         *as-split* va-base)
   (dotimes (h nvmap-handles) (setf (aref *nvh-alive* h) 0))
-  (va-insert 0 va-base va-end)
+  (va-insert 0 va-lo va-end)
   (gmmu-reset)
   nil)

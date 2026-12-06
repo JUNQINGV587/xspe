@@ -114,10 +114,40 @@
         (if (consp address) (first address) address))))
 
 (defmacro define-mx-class (engine class name header &rest methods)
-  "a class's methods, as tools/mxgen writes them from NVIDIA's header (gen/methods.lisp)"
-  (declare (ignore class name header))
-  `(eval-when (:compile-toplevel :load-toplevel :execute)
-     (mx-class-register ,engine ',methods)))
+  "a class's methods, as tools/mxgen writes them from NVIDIA's header (the model's :methods, gen/methods.lisp or
+   gen/ga10f.lisp); the class's number is the constant +CLASS-<ENGINE>+ (+class-3d+, +class-compute+, +class-i2m+,
+   +class-2d+, +class-dma+)"
+  (declare (ignore name header))
+  `(progn
+     (eval-when (:compile-toplevel :load-toplevel :execute)
+       (mx-class-register ,engine ',methods))
+     (defconstant ,(intern (format nil "+CLASS-~A+" (symbol-name engine)) :isa.maxwell) ,class)))
+
+;;; ---- the GPU model (model/<name>.lisp, XSPE_MAXWELL_MODEL) ----------------------------------------------------------
+;;;
+;;; What differs between the GPUs of this ISA is a model (core's DEFMODEL, :isa maxwell), resolved when these
+;;; expand, as MODEL-CASE, FEATURE-CASE and MODEL-VALUE are for an ISA in scope (src/core/model.lisp); they need no
+;;; ISA in scope, so another area uses them too (nvdrv):
+;;;
+;;;   (mx-model-case (:ga10f form...) (t form...))   the clause of the build's model
+;;;   (mx-model-has :tsg)                             t or nil, a constant
+;;;   (mx-model-value :gpfifo-class)                  a property of the model, a constant
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun mx-model () (isa-model 'maxwell))
+  (defun mx-key-is-model (k m)
+    (or (eq k t) (and (keywordp k) (string= (symbol-name k) (symbol-name m)))
+        (and (consp k) (some (lambda (x) (string= (symbol-name x) (symbol-name m))) k)))))
+
+(defmacro mx-model-case (&rest clauses)
+  (let* ((m (mx-model)) (c (find-if (lambda (c) (mx-key-is-model (car c) m)) clauses)))
+    (and c `(progn ,@(cdr c)))))
+
+(defmacro mx-model-has (feature)
+  (and (model-has-all (mx-model) (list feature)) t))
+
+(defmacro mx-model-value (key)
+  (model-prop (mx-model) key))
 
 (defmacro define-mx-extra (engine &rest methods)
   "methods a program sends that the class's header does not name: (name index (strides) fields), as in
@@ -193,6 +223,27 @@
             `(let ((b (+ ,lo (* ,(first idx) ,(first strides)))))
                (declare (type (unsigned-byte 32) b))
                (logand (ash (aref ,words (ash b -5)) (- (logand b 31))) ,(- (ash 1 w) 1))))))))
+
+;; a field with no elements in the QMD's word that holds it, as the QMD is in memory: (mxq-word name) the word's
+;; number, (mxq-in name word) the field of the word, (mxq-with name value word) the word with the field set to VALUE,
+;; (mxq-max name) the field's largest value
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun mx-qmd-scalar (name)
+    "(word width lo) of field NAME, which has no elements"
+    (destructuring-bind (hi lo strides &rest values) (mx-qmd-find name)
+      (declare (ignore values))
+      (when strides (error "the QMD field ~A has elements" name))
+      (list (floor lo 32) (+ 1 (- hi lo)) (mod lo 32)))))
+(defmacro mxq-word (name) (first (mx-qmd-scalar name)))
+(defmacro mxq-max (name) (- (ash 1 (second (mx-qmd-scalar name))) 1))
+(defmacro mxq-in (name word)
+  (destructuring-bind (w width lo) (mx-qmd-scalar name)
+    (declare (ignore w))
+    `(ldb (byte ,width ,lo) ,word)))
+(defmacro mxq-with (name value word)
+  (destructuring-bind (w width lo) (mx-qmd-scalar name)
+    (declare (ignore w))
+    `(dpb ,value (byte ,width ,lo) ,word)))
 
 (defmacro mxqv (name value)
   "the value VALUE of the QMD's field NAME"
@@ -317,8 +368,7 @@
 
 (defun mx-class-of-engine (e)
   (declare (type (unsigned-byte 8) e))
-  (case e (0 +class-maxwell-b+) (1 +class-kepler-compute-b+) (2 +class-kepler-inline-to-memory-b+)
-    (3 +class-fermi-twod-a+) (otherwise +class-maxwell-dma-copy-a+)))
+  (case e (0 +class-3d+) (1 +class-compute+) (2 +class-i2m+) (3 +class-2d+) (otherwise +class-dma+)))
 
 (defun mx-unrun (e m what)
   "method M of engine E acts, but the kit does not describe WHAT it does yet: counted, named once (WHAT: 0 the

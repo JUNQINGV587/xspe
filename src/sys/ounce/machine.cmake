@@ -12,6 +12,13 @@
 # the Turing macros) come in later steps of the plan, each one replacing the
 # Switch's here.
 set(XSPE_GUESTS a64 sm53 mme maxwell)
+# the GPU's model (src/isa/maxwell/model/ga10f.lisp): the Switch 2's Ampere
+# (GA10F) on the Switch's host unit and engines, its classes, its QMD 3.0
+# and nvdrv's answers for it (Maty's answer to Q5 of the plan: a model of
+# src/isa/maxwell), unless the user's -DXSPE_MAXWELL_MODEL says otherwise
+if(NOT DEFINED CACHE{XSPE_MAXWELL_MODEL})
+    set(XSPE_MAXWELL_MODEL ga10f CACHE STRING "Maxwell GPU model: src/isa/maxwell/model/<model>.lisp (gm20b, ga10f)")
+endif()
 set(XSPE_MACHINE_INTERP ON)
 set(XSPE_MACHINE_BASE sys/horizon)
 set(XSPE_HORIZON_PARAMS ${CMAKE_CURRENT_LIST_DIR}/params.lisp)

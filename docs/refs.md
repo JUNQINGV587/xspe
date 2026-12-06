@@ -174,6 +174,16 @@ they belong to.
   `Shader-Program-Header/Shader-Program-Header.html`, the header's
   structure (Tables 8 on: the IMAP and OMAP parts in order) and its
   fields' meaning, for src/isa/maxwell/sph.lisp.
+  The class headers of the Switch 2's GPU (the GA10F, an Ampere; the
+  model ga10f, src/isa/maxwell/model/ga10f.lisp): `classes/3d/clc797.h`
+  (AMPERE_B), `classes/compute/clc7c0.h` (AMPERE_COMPUTE_B),
+  `classes/inline-to-memory/cla140.h`, `classes/twod/cl902d.h` and
+  `classes/dma-copy/clc7b5.h` (AMPERE_DMA_COPY_B), in
+  src/isa/maxwell/gen/ga10f.lisp (tools/mxgen `--model ga10f`);
+  `classes/compute/clc7c0qmd.h`: the launch descriptor version 3.0
+  (NVC7C0_QMDV03_00_), in src/isa/maxwell/gen/qmd3.lisp (tools/mxgen
+  `--qmd --model ga10f`); `classes/host/clc76f.h` (AMPERE_CHANNEL_GPFIFO_B):
+  the GPFIFO class number 0xC76F that the model names.
 - **[NVGPU]** NVIDIA. *nvgpu*, the Tegra GPU driver of Linux for Tegra, as
   OE4T keeps it, https://github.com/OE4T/linux-nvgpu, commit
   `7fbefcbf4b39643ab414454e6e4154865b333757` (tag `l4t/l4t-r32.7.6`,
@@ -615,7 +625,17 @@ they belong to.
   Project, 2021 and 2022 Skyline Team and Contributors,
   GPL-2.0-or-later) and `tests/nvdrv_service.c`, whose cases and values the
   test horizon_nvdrv repeats (src/sys/horizon/service/nvmem.lisp,
-  nvdrv.lisp). The Switch 2 ("Ounce" in ScarletNX, src/sys/ounce), at
+  nvdrv.lisp). Its nvdrv for the Switch 2, at this commit
+  (src/sys/horizon/service/nvdrv.lisp and nvmem.lisp with the GPU model
+  ga10f, src/isa/maxwell/model/ga10f.lisp): `src/nx/hle/services/nvdrv.c`
+  (`gpu_characteristics_s2`, the answer of 0xD0 bytes to the request
+  0xC0E04705 in the second output only, its classes, versions and limits;
+  the TPC mask 0x3F; the twelve SMs of NUM_VSMS; GET_ENGINE_INFO;
+  NVHOST_GPU_OPEN and GET_USER_SYNCPOINT; `ioctl_tsg`, the TSG device and
+  its binds; `va_lo` and the allocator's own addresses past `AS_SIZE`) and
+  `tests/nvdrv_service.c` (`test_ioctl3`, the TSG cases,
+  `test_gmmu_own_addresses`), whose cases and values the test
+  horizon_nvdrv_ounce repeats. The Switch 2 ("Ounce" in ScarletNX, src/sys/ounce), at
   this commit: `docs/platforms/nx/ounce.md` and `src/nx/loader/ounce.h`
   (an ACID's signature and key of 0x180 bytes each, its magic at 0x300),
   `src/nx/hle/services/ldr.c` and `src/nx/nn/ro.c` (an NRR's fields

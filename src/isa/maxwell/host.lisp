@@ -50,11 +50,8 @@
 ;;; ---- subchannels and the classes they bind (Eden's EngineID) ----------------------------------------------------
 
 (defconstant +subchannels+ 8)
-(defconstant +class-fermi-twod-a+ #x902D)               ; the 2D engine
-(defconstant +class-maxwell-b+ #xB197)                  ; the 3D engine
-(defconstant +class-kepler-compute-b+ #xB1C0)           ; compute
-(defconstant +class-kepler-inline-to-memory-b+ #xA140)  ; inline to memory
-(defconstant +class-maxwell-dma-copy-a+ #xB0B5)         ; the copy engine
+;; each engine's class, the model's (gen/methods.lisp or gen/ga10f.lisp, DEFINE-MX-CLASS in defmx.lisp):
+;; +class-3d+, +class-compute+, +class-i2m+ (inline to memory), +class-2d+, +class-dma+ (the copy engine)
 
 ;;; ---- the puller's methods (Eden's BufferMethods, cla16f.h), on every subchannel below +PULLER-METHODS+ -------------
 

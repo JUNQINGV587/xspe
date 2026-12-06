@@ -1,0 +1,41 @@
+ConnectToNamedPort "sm:": 0, handle 8000
+sm GetServiceHandle nvdrv: 0
+
+---- the TSG (main: the channel fds that a TSG groups)
+ok: fds 1 to 4: nvhost-gpu, nvhost-ctrl-gpu, nvhost-ctrl, nvhost-tsg-gpu
+ok: BIND_CHANNEL_EX of the GPU fd, subcontext 7
+ok: a second bind: InvalidState
+ok: subcontext 64: BadParameter
+ok: UNBIND_CHANNEL
+ok: bound again
+ok: the TSG's close ends the binding
+ok: BIND_CHANNEL of an fd that is no channel, and of one past the table: BadParameter
+ok: BIND_CHANNEL, then UNBIND_CHANNEL from another TSG: BadParameter
+ok: BIND_CHANNEL_EX with a reserved byte set: BadParameter
+ok: command 8: a word that is not 0
+ok: another command: NotImplemented
+ok: the channel's close ends its binding
+
+---- nvhost-ctrl-gpu (test_ioctl3)
+ok: the 0xE0 request: the Ampere's characteristics in the second output only
+ok: its classes (2D, 3D, compute, GPFIFO, I2M, copy), SM versions, GPU VA bits (gpu_characteristics_s2)
+ok: its ioctl limits (eight u16 at 0x70), the chip's counts and masks
+ok: NUM_VSMS in its read and write form: {gpc, tpc} of twelve SMs in 24 bytes
+ok: GET_ENGINE_INFO: graphics, copy, async copy (16 bytes each)
+ok: GET_TPC_MASKS: six TPCs
+ok: the 0xB0 request: the GM20B's characteristics, as ScarletNX answers it
+
+---- nvhost-gpu: OPEN, GET_USER_SYNCPOINT
+ok: OPEN
+ok: GET_USER_SYNCPOINT: no GPU address, the channel's syncpoint
+ok: its 8-byte form: BadParameter
+
+---- nvhost-as-gpu: the GPU addresses below the guest's end (test_gmmu_own_addresses)
+ok: the free ranges start at the first unit, not at the split
+ok: the allocator's own addresses start past the guest's space (AS_SIZE)
+ok: a fixed ALLOC_SPACE at a guest address below it
+ok: MAP_BUFFER_EX at that fixed offset: the GPU address is the guest's
+ok: FREE_SPACE gives the range back to the free ranges
+ok: four more of the allocator's: each past the guest's space
+ok: GET_VA_REGIONS after ALLOC_AS_EX with a zero split: the whole range as 4 KiB pages
+[exit 0]

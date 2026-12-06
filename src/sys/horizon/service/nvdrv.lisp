@@ -76,9 +76,31 @@
 ;;;;   * hle (the switch on): Timeout at once (counted, *NV-SHORT-WAITS*,
 ;;;;     said once).
 ;;;;
-;;;; The Ounce's devices (nvhost-tsg-gpu, the GPU channel's open and user
-;;;; syncpoint) and the host1x channels (nvhost-nvdec, nvhost-vic) are
-;;;; not here: they open as other paths.
+;;;; The GA10F's (the Switch 2's GPU model, src/isa/maxwell/model/ga10f.lisp),
+;;;; as [SCARLETNX] answers a Switch 2 program (nvdrv.c; the cases of
+;;;; tests/nvdrv_service.c):
+;;;;
+;;;;   * nvhost-ctrl-gpu: GET_CHARACTERISTICS of 0xE0 bytes (0xC0E04705)
+;;;;     gives the Ampere's 0xD0 bytes in Ioctl3's second output only
+;;;;     (gpu_characteristics_s2), the classes the model's tables'; the
+;;;;     request of 0xB0 bytes gives the GM20B's still, as ScarletNX's does.
+;;;;     GET_TPC_MASKS gives six TPCs (0x3F); NUM_VSMS in its read and
+;;;;     write form the {gpc, tpc} of twelve SMs, two in each TPC (24 bytes);
+;;;;     GET_ENGINE_INFO (0x1F) the graphics, the graphics copy and the
+;;;;     asynchronous copy engines.
+;;;;   * nvhost-gpu: OPEN (0x20) succeeds; GET_USER_SYNCPOINT (0x1E) gives
+;;;;     the channel's syncpoint at 8 and a GPU address of 0.
+;;;;   * /dev/nvhost-tsg-gpu: a TSG groups channel fds. BIND_CHANNEL (1) and
+;;;;     BIND_CHANNEL_EX (0xB, a subcontext below 64 and 16 bytes of 0) bind
+;;;;     a GPU fd that no TSG has, UNBIND_CHANNEL (2) frees one this TSG has;
+;;;;     another fd, a bound one or a bad subcontext is refused. Command 8
+;;;;     takes a word that is not 0. The binding changes nothing here: the
+;;;;     channels run in order already. Closing either fd ends it.
+;;;;   * the GPU's address space: its GPU addresses below the end of the
+;;;;     guest's space kept for fixed maps (nvmem.lisp).
+;;;;
+;;;; The host1x channels (nvhost-nvdec, nvhost-vic) are not here: they open
+;;;; as other paths.
 
 (in-package :sys.horizon.service)
 
@@ -90,10 +112,12 @@
 (defconstant dev-ctrlgpu 4)
 (defconstant dev-gpu 5)
 (defconstant dev-other 6)
+(defconstant dev-tsg 7)                 ; the GA10F's /dev/nvhost-tsg-gpu
 (defconstant nv-slots +nv-ctrl-slots+)  ; a ctrl fd's event slots
 (defconstant nv-chev +nv-fd-events+)    ; another fd's events, ids 1 to 3
 
-(declaim (type (simple-array u8 (256)) *nvf-dev*)
+(declaim (type (simple-array u8 (256)) *nvf-dev* *nvf-subctx*)
+         (type (simple-array u32 (256)) *nvf-tsg*)
          (type (simple-array u32 (256)) *nvf-chan*)
          (type (simple-array u64 (256)) *nvf-user* *nvev-reg* *nvev-armed*)
          (type (simple-array u32 (16384)) *nvev-id* *nvev-thresh*)
@@ -101,6 +125,8 @@
 (defparameter *nvf-dev* (make-array 256 :element-type 'u8 :initial-element 0))
 (defparameter *nvf-chan* (make-array 256 :element-type 'u32 :initial-element 0))     ; a GPU fd's channel
 (defparameter *nvf-user* (make-array 256 :element-type 'u64 :initial-element 0))
+(defparameter *nvf-tsg* (make-array 256 :element-type 'u32 :initial-element 0))      ; a GPU fd's TSG fd, 0: none
+(defparameter *nvf-subctx* (make-array 256 :element-type 'u8 :initial-element 0))    ; and its subcontext
 (defparameter *nvev-id* (make-array 16384 :element-type 'u32 :initial-element 0))
 (defparameter *nvev-thresh* (make-array 16384 :element-type 'u32 :initial-element 0))
 (defparameter *nvev-reg* (make-array 256 :element-type 'u64 :initial-element 0))     ; a ctrl fd's slots registered
@@ -283,6 +309,7 @@
           (otherwise (nv-unknown-ioctl cmd))))))
 
 ;;; ---- /dev/nvhost-ctrl-gpu: the GM20B (Eden's nvhost_ctrl_gpu.h, the NVGPU_GPU_* constants of Linux nvgpu) -------
+;;; and the GA10F's (ScarletNX's gpu_characteristics_s2)
 
 (defun ctrlgpu-characteristics (at)
   "IoctlGpuCharacteristics, 0xA0 bytes at AT"
@@ -294,14 +321,68 @@
   (sd32 (+ at 48) #x1B) (sd32 (+ at 52) #x30000) (sd32 (+ at 56) 1)                 ; PDE coverage, 64K|128K, GPCs
   (sd32 (+ at 60) #x503) (sd32 (+ at 64) #x503) (sd32 (+ at 68) #x80) (sd32 (+ at 72) +gmmu-va-bits+)
   (sd64 (+ at 80) #x55)
-  (sd32 (+ at 88) +class-fermi-twod-a+) (sd32 (+ at 92) +class-maxwell-b+) (sd32 (+ at 96) +class-kepler-compute-b+)
-  (sd32 (+ at 100) #xB06F) (sd32 (+ at 104) +class-kepler-inline-to-memory-b+)
-  (sd32 (+ at 108) +class-maxwell-dma-copy-a+)
+  ;; FERMI_TWOD_A, MAXWELL_B, MAXWELL_COMPUTE_B, MAXWELL_CHANNEL_GPFIFO_A, KEPLER_INLINE_TO_MEMORY_B,
+  ;; MAXWELL_DMA_COPY_A: the GM20B's, also in a build of another GPU model, as ScarletNX answers this request
+  (sd32 (+ at 88) #x902D) (sd32 (+ at 92) #xB197) (sd32 (+ at 96) #xB1C0)
+  (sd32 (+ at 100) #xB06F) (sd32 (+ at 104) #xA140) (sd32 (+ at 108) #xB0B5)
   (sd32 (+ at 112) 1) (sd32 (+ at 120) 2) (sd32 (+ at 124) 1) (sd32 (+ at 132) 1) (sd32 (+ at 136) #x21D70)
   (sd64 (+ at 144) #x6230326D67)                                                    ; "gm20b"
   nil)
 
-(defun ioctl-ctrlgpu (cmd)
+(defconstant +ga10f-chars+ #x100)      ; where the GA10F's answers wait for the second output, past the request
+
+(mx-model-case
+ (:ga10f
+  (defun ctrlgpu-characteristics-ga10f (at)
+    "the GA10F's IoctlGpuCharacteristics, 0xD0 bytes at AT: the first 0x70 bytes in the GM20B's layout"
+    (declare (type u32 at))
+    (dotimes (i #xD0) (sd8 (+ at i) 0))
+    (sd32 at #x170) (sd32 (+ at 4) #xE) (sd32 (+ at 8) #xA1) (sd32 (+ at 12) 1)    ; arch, impl, rev, one GPC
+    (sd64 (+ at 16) #x100000)
+    (sd32 (+ at #x20) 6) (sd32 (+ at #x24) #x20) (sd32 (+ at #x2C) #x10000)          ; TPCs a GPC, AXI, compression page
+    (sd32 (+ at #x30) #x15) (sd32 (+ at #x38) 1)                                     ; PDE coverage bits, GPC mask
+    (sd32 (+ at #x3C) #x808) (sd32 (+ at #x40) #x806) (sd32 (+ at #x44) #x60)       ; SM and SPA versions, warps
+    (sd32 (+ at #x48) +gmmu-va-bits+)
+    (sd64 (+ at #x50) #x935FAF1EDC0155)
+    (sd32 (+ at #x58) +class-2d+) (sd32 (+ at #x5C) +class-3d+) (sd32 (+ at #x60) +class-compute+)
+    (sd32 (+ at #x64) (mx-model-value :gpfifo-class)) (sd32 (+ at #x68) +class-i2m+) (sd32 (+ at #x6C) +class-dma+)
+    ;; eight 16-bit ioctl limits
+    (sd32 (+ at #x70) #x000F001F) (sd32 (+ at #x74) #x0021002B) (sd32 (+ at #x78) #xFFFF000D)
+    (sd32 (+ at #x7C) #xFFFFFFFF)
+    (sd32 (+ at #x84) 1) (sd32 (+ at #x88) 1) (sd32 (+ at #x8C) 1) (sd32 (+ at #x90) 4) (sd32 (+ at #x98) 1)
+    (sd64 (+ at #xA8) #x6761313066)                                                  ; "ga10f"
+    (sd32 (+ at #xB4) 2) (sd32 (+ at #xB8) #x40) (sd32 (+ at #xBC) 3) (sd32 (+ at #xC0) 7) (sd32 (+ at #xC4) 1)
+    (sd32 (+ at #xC8) 1)
+    nil)
+
+  (defun ioctl-ctrlgpu-ga10f (cmd n)
+    "the GA10F's answers that the GM20B's have no place for -> the NvResult, or #xFFFFFFFF for the GM20B's"
+    (declare (type u32 cmd n))
+    (case (nv-ioctl-cmd cmd)
+      (5 (if (= (nv-ioctl-length cmd) #xE0)                         ; GET_CHARACTERISTICS: the second output only
+             (progn (ctrlgpu-characteristics-ga10f +ga10f-chars+) (sd64 0 #xD0)
+                    (setq *nv-x-off* +ga10f-chars+ *nv-x-len* #xD0) nv-ok)
+             #xFFFFFFFF))
+      (6 (sd32 16 #x3F) (setq *nv-x-off* 16 *nv-x-len* 4) nv-ok)   ; GET_TPC_MASKS: six TPCs
+      (#x13 (if (= (nv-ioctl-dir cmd) 3)                            ; NUM_VSMS: {gpc, tpc} of the twelve SMs
+                (progn (dotimes (k 12)
+                         (sd8 (+ +ga10f-chars+ (* 2 k)) 0) (sd8 (+ +ga10f-chars+ (* 2 k) 1) (floor k 2)))
+                       (dotimes (i (min n 24)) (sd8 i (d8 (+ +ga10f-chars+ i))))
+                       (setq *nv-x-off* +ga10f-chars+ *nv-x-len* 24) nv-ok)
+                #xFFFFFFFF))
+      (#x1F (dotimes (e 3)                                          ; GET_ENGINE_INFO: graphics, copy, async copy
+              (sd32 (+ +ga10f-chars+ (* 16 e)) e) (sd32 (+ +ga10f-chars+ (* 16 e) 4) 0)
+              (sd32 (+ +ga10f-chars+ (* 16 e) 8) e) (sd32 (+ +ga10f-chars+ (* 16 e) 12) 0))
+            (sd32 0 48) (setq *nv-x-off* +ga10f-chars+ *nv-x-len* 48) nv-ok)
+      (otherwise #xFFFFFFFF)))))
+
+(defun ioctl-ctrlgpu (cmd n)
+  (declare (type u32 cmd n) (ignorable n))
+  (let ((r (mx-model-case (:ga10f (ioctl-ctrlgpu-ga10f cmd n)) (t #xFFFFFFFF))))
+    (declare (type u32 r))
+    (if (/= r #xFFFFFFFF) r (ioctl-ctrlgpu-gm20b cmd))))
+
+(defun ioctl-ctrlgpu-gm20b (cmd)
   (declare (type u32 cmd))
   (case (nv-ioctl-cmd cmd)
     (1 (sd32 0 1) nv-ok)                                                    ; ZCULL_GET_CTX_SIZE
@@ -366,7 +447,40 @@
             (declare (type u32 sp))
             (sd32 12 sp) (sd32 16 (maxwell-syncpt-read sp)))
           nv-ok)
-    (otherwise (nv-unknown-ioctl cmd))))
+    (otherwise
+     (mx-model-case
+      (:ga10f (case (nv-ioctl-cmd cmd)
+                (#x20 nv-ok)                                                ; OPEN
+                (#x1E (if (< n 16)                                          ; GET_USER_SYNCPOINT: no address, the id
+                          nv-bad-parameter
+                          (progn (sd64 0 0) (sd64 8 (gpu-channel fd)) nv-ok)))
+                (otherwise (nv-unknown-ioctl cmd))))
+      (t (nv-unknown-ioctl cmd))))))
+
+;;; ---- /dev/nvhost-tsg-gpu: the GA10F's TSG, which groups channel fds -----------------------------------------------
+
+(mx-model-case
+ (:ga10f
+  (defun ioctl-tsg (fd cmd)
+    (declare (type u32 fd cmd))
+    (let ((ch (d32 0)) (sub 0) (r nv-ok))
+      (declare (type u32 ch sub r))
+      (cond
+        ((= cmd #xC0045408) (if (/= ch 0) nv-ok nv-bad-parameter))
+        ((not (or (= cmd #xC0045401) (= cmd #xC0045402) (= cmd #xC018540B))) nv-not-implemented)
+        (t
+         (when (= cmd #xC018540B)                                   ; BIND_CHANNEL_EX: the subcontext, 16 bytes of 0
+           (setq sub (d32 4))
+           (when (>= sub 64) (setq r nv-bad-parameter))
+           (dotimes (i 16) (when (/= (d8 (+ 8 i)) 0) (setq r nv-bad-parameter))))
+         (cond ((/= r nv-ok) r)
+               ((or (>= ch nv-fds) (/= (aref *nvf-dev* ch) dev-gpu)) nv-bad-parameter)
+               ((= cmd #xC0045402)                                  ; UNBIND_CHANNEL: one this TSG has
+                (if (/= (aref *nvf-tsg* ch) fd)
+                    nv-bad-parameter
+                    (progn (setf (aref *nvf-tsg* ch) 0 (aref *nvf-subctx* ch) 0) nv-ok)))
+               ((/= (aref *nvf-tsg* ch) 0) nv-invalid-state)        ; bound already
+               (t (setf (aref *nvf-tsg* ch) fd (aref *nvf-subctx* ch) sub) nv-ok))))))))
 
 ;;; ---- the fds and the commands ----------------------------------------------------------------------------------
 
@@ -388,6 +502,7 @@
         ((nv-path-is path size "/dev/nvhost-ctrl") dev-ctrl)
         ((nv-path-is path size "/dev/nvhost-ctrl-gpu") dev-ctrlgpu)
         ((nv-path-is path size "/dev/nvhost-gpu") dev-gpu)
+        ((and (mx-model-has :tsg) (nv-path-is path size "/dev/nvhost-tsg-gpu")) dev-tsg)
         (t dev-other)))
 
 (defun nv-close (fd)
@@ -396,9 +511,12 @@
   (when (and (= (aref *nvf-dev* fd) dev-gpu) (/= (aref *nvf-chan* fd) 0))
     (nv-gpu-run)
     (maxwell-channel-close (aref *nvf-chan* fd)))
+  (when (= (aref *nvf-dev* fd) dev-tsg)                ; its channels leave it
+    (dotimes (c nv-fds) (when (= (aref *nvf-tsg* c) fd) (setf (aref *nvf-tsg* c) 0 (aref *nvf-subctx* c) 0))))
   (dotimes (k nv-chev) (event-clear (nvfd-event fd k)))
   (dotimes (s nv-slots) (event-clear (nvev-event fd s)))
-  (setf (aref *nvev-reg* fd) 0 (aref *nvev-armed* fd) 0 (aref *nvf-dev* fd) dev-none (aref *nvf-chan* fd) 0 (aref *nvf-user* fd) 0)
+  (setf (aref *nvev-reg* fd) 0 (aref *nvev-armed* fd) 0 (aref *nvf-dev* fd) dev-none (aref *nvf-chan* fd) 0 (aref *nvf-user* fd) 0
+        (aref *nvf-tsg* fd) 0 (aref *nvf-subctx* fd) 0)
   nil)
 
 (defun nv-ioctl (fd cmd in in-size out out-size extra extra-size extra-out)
@@ -419,9 +537,10 @@
         (setq r (cond ((= dev dev-nvmap) (ioctl-nvmap cmd))
                       ((= dev dev-as) (ioctl-as cmd n))
                       ((= dev dev-ctrl) (ioctl-ctrl fd cmd n))
-                      ((= dev dev-ctrlgpu) (ioctl-ctrlgpu cmd))
+                      ((= dev dev-ctrlgpu) (ioctl-ctrlgpu cmd n))
                       ((= dev dev-gpu)
                        (ioctl-gpu fd cmd n (if (= extra-out 0) extra 0) (if (= extra-out 0) extra-size 0)))
+                      ((= dev dev-tsg) (mx-model-case (:ga10f (ioctl-tsg fd cmd)) (t nv-ok)))
                       (t (nv-unknown-ioctl cmd))))
         ;; a parked request writes nothing: it comes again
         (when (and (/= out 0) (= *k-parked* 0)) (dotimes (i nout) (ww8 (+ out i) (aref *nv-d* i))))
@@ -465,7 +584,8 @@
 
 (defun nvdrv-reset ()
   (dotimes (fd nv-fds)
-    (setf (aref *nvf-dev* fd) dev-none (aref *nvf-chan* fd) 0 (aref *nvev-reg* fd) 0 (aref *nvev-armed* fd) 0))
+    (setf (aref *nvf-dev* fd) dev-none (aref *nvf-chan* fd) 0 (aref *nvev-reg* fd) 0 (aref *nvev-armed* fd) 0
+          (aref *nvf-tsg* fd) 0 (aref *nvf-subctx* fd) 0))
   (setq *nv-said* 0 *nv-short-waits* 0 *nv-parked-waits* 0 *nv-late-waits* 0
         *nv-gpu-kick* 0 *nv-gpu-look* 0 *nv-gpu-turns* 0)
   (maxwell-reset)

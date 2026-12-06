@@ -81,7 +81,7 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD)
     set(XSPE_LISP_SAVED ${XSPE_LISP})
     set(XSPE_LISP)
     include(${PROJECT_SOURCE_DIR}/src/sys/horizon/kernel/files.cmake)
-    set(hz_kernel ${XSPE_MME} ${XSPE_MAXWELL} ${XSPE_LISP})
+    set(hz_kernel ${XSPE_MME} ${XSPE_MAXWELL_GM20B} ${XSPE_LISP})
     # the nn hooks (src/sys/horizon/nn, the hle area) after the kernel, for the tests of the hooks
     set(XSPE_LISP)
     include(${PROJECT_SOURCE_DIR}/src/sys/horizon/nn/files.cmake)
@@ -149,7 +149,7 @@ endif()
 set(XSPE_LISP_SAVED ${XSPE_LISP})
 set(XSPE_LISP)
 include(${PROJECT_SOURCE_DIR}/src/sys/horizon/kernel/files.cmake)
-set(hz_kernel_ipc ${XSPE_MME} ${XSPE_MAXWELL} ${XSPE_LISP})
+set(hz_kernel_ipc ${XSPE_MME} ${XSPE_MAXWELL_GM20B} ${XSPE_LISP})
 set(XSPE_LISP ${XSPE_LISP_SAVED})
 xspe_eval_test(horizon_ipc ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}
     ${hz_t}/ipcmsg.lisp ${hz_t}/ipc.lisp)
@@ -186,6 +186,21 @@ xspe_eval_test(horizon_nvdrv ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_
 # the same in an hle build (hlebuild.lisp, right after core): the choices of nvdrv that differ by mode
 xspe_eval_test(horizon_nvdrv_hle ${XSPE_CORE} ${hz_t}/hlebuild.lisp ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc}
     ${hz_kernel_ipc} ${hz_t}/ipcmsg.lisp ${hz_t}/svcmsg.lisp ${hz_t}/nvdrvsvc.lisp)
+# nvdrv of the Switch 2 (the GPU model ga10f, src/isa/maxwell/model/ga10f.lisp, and the Switch 2's parameters,
+# src/sys/ounce/params.lisp) in every build: the TSG, the Ampere's characteristics and the GPU addresses below the
+# end of the guest's space, with the cases and values of ScarletNX's nvdrv_service.c
+set(XSPE_LISP_SAVED ${XSPE_LISP})
+set(XSPE_LISP)
+set(XSPE_HORIZON_PARAMS ${PROJECT_SOURCE_DIR}/src/sys/ounce/params.lisp)
+include(${PROJECT_SOURCE_DIR}/src/sys/horizon/files.cmake)
+set(hz_area_ounce ${XSPE_LISP})
+set(XSPE_HORIZON_PARAMS ${PROJECT_SOURCE_DIR}/src/sys/horizon/params.lisp)
+set(XSPE_LISP)
+include(${PROJECT_SOURCE_DIR}/src/sys/horizon/kernel/files.cmake)
+set(hz_kernel_ounce ${XSPE_MME} ${XSPE_MAXWELL_GA10F} ${XSPE_LISP})
+set(XSPE_LISP ${XSPE_LISP_SAVED})
+xspe_eval_test(horizon_nvdrv_ounce ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_ounce} ${hz_kernel_ounce}
+    ${hz_t}/ipcmsg.lisp ${hz_t}/svcmsg.lisp ${hz_t}/nvounce.lisp)
 # HID's shared memory layout (src/sys/horizon/service/hidlay.lisp), and its golden file against
 # ScarletNX's hid_layout.h (hidlay.cmake)
 xspe_eval_test(horizon_hid_layout ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}
