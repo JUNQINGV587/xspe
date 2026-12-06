@@ -18,4 +18,4 @@
     #:gba-irq-raise #:*ime* #:*ie* #:*if* #:*cpu*
     ;; the cartridge (cart.lisp), the boot (boot.lisp), the run (cpu.lisp)
     #:gba-load-cart #:gba-cart-say #:gba-boot #:gba-power-on #:gba-run-frame #:gba-say-summary #:gba-keys-update
-    #:say-trail #:+ewram-base+ #:+ewram-size+ #:+iwram-base+ #:+iwram-size+))
+    #:say-trail #:+ewram-base+ #:+ewram-size+ #:+iwram-base+ #:+iwram-size+ #:*opt-saves*))

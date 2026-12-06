@@ -48,5 +48,7 @@
     (setf (arm-exc c) 0 (arm-irq-line c) 0 (arm-fiq-line c) 0 (arm-halted c) 0)
     (setf (gr 13) #x03007F00)
     (cpu-jump +rom-base+))
+  (save-reset)
+  (when (= *opt-saves* 1) (saves-open))
   (bios-reset)
   nil)

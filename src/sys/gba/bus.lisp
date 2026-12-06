@@ -21,7 +21,8 @@
 ;;;;   07000000h  the OAM, 1 KiB, mirrored
 ;;;;   08000000h  the cartridge's ROM (wait states 0), again at 0A000000h (1) and
 ;;;;              0C000000h (2) (cart.lisp)
-;;;;   0E000000h  the cartridge's save memory, 8 bits wide (cart.lisp)
+;;;;   0E000000h  the cartridge's save memory, 8 bits wide; its EEPROM at
+;;;;              0D000000h (save.lisp)
 ;;;;
 ;;;; and nothing else: 00004000h-01FFFFFFh and from 10000000h a read gives the
 ;;;; open bus, the opcode the CPU fetched last (OPEN-BUS), a write is lost. The
@@ -110,11 +111,6 @@
           ((>= o #x18000) (- o #x8000))
           (t o))))
 
-;; the cartridge's image (cart.lisp): its size, and the extent the ROM's window holds it over
-(declaim (type u32 *rom-size* *rom-extent*))
-(defparameter *rom-size* 0)
-(defparameter *rom-extent* 0)
-
 (defun rom-half (o)
   "the ROM's halfword at offset O (even): the image's over its extent, past it the address the cartridge latched"
   (declare (type u32 o))
@@ -130,17 +126,6 @@
       (8 (bit-field (rom-half (logand o (lognot 1))) (* 8 (logand o 1)) 8))
       (16 (rom-half o))
       (t (logior (rom-half o) (ash (rom-half (+ o 2)) 16))))))
-
-;; the save memory (cart.lisp keeps its kind; until a chip is described it is SRAM's 32 KiB, mirrored)
-(defun save-read (a)
-  "the save memory's byte at A"
-  (declare (type u32 a))
-  (mem-read 8 (+ +save-base+ (logand a #x7FFF)) :le))
-
-(defun save-write (a v)
-  (declare (type u32 a) (type u8 v))
-  (mem-write 8 (+ +save-base+ (logand a #x7FFF)) v :le)
-  nil)
 
 ;;; ---- the open bus --------------------------------------------------------------------------------
 
@@ -195,7 +180,8 @@
       (5 (mem-rd width (+ +pal-base+ (logand al #x3FF))))
       (6 (let ((o (vram-offset al))) (if (= o +no-vram+) 0 (mem-rd width (+ +vram-base+ o)))))
       (7 (mem-rd width (+ +oam-base+ (logand al #x3FF))))
-      ((8 9 10 11 12 13) (rom-read width al))
+      ((8 9 10 11 12) (rom-read width al))
+      (13 (if (eeprom-at-p al) (eeprom-read) (rom-read width al)))
       ;; a wider read of the save memory gives the byte A names in every lane
       ((14 15) (let ((b (save-read a))) (case width (8 b) (16 (* b #x0101)) (t (* b #x01010101)))))
       (t (open-bus width a)))))
@@ -220,6 +206,8 @@
                     (mem-write 16 (+ +vram-base+ (logand o (lognot 1))) (* (logand v #xFF) #x0101) :le)))
                  (t (mem-wr width (+ +vram-base+ o) v)))))
       (7 (unless (= width 8) (mem-wr width (+ +oam-base+ (logand al #x3FF)) v)))
+      ;; the CPU's store to the EEPROM is a transfer of one halfword
+      (13 (when (eeprom-at-p al) (eeprom-write v 1)))
       ;; a wider store to the save memory puts down the byte of the lane A names
       ((14 15) (save-write a (bit-field v (* 8 (logand a (case width (8 0) (16 1) (t 3)))) 8)))
       (t nil)))

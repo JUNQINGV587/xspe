@@ -16,6 +16,7 @@
 (defparameter *opt-state-hash* 0)
 
 (define-machine-options "IMAGE: a GBA ROM image (.gba)"
+  (:flag "--saves" *opt-saves* "the cartridge's save memory in a file: FS-ROOT/gba/<game code>.sav")
   (:flag "--state-hash" *opt-state-hash* "at the end: a hash of the CPU's registers and of the work RAMs"))
 
 (defmacro hash-mix (h w) `(setq ,h (wrap 64 (* (logxor ,h ,w) #x100000001B3))))

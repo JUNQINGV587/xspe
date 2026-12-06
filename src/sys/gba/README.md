@@ -25,6 +25,7 @@ behaviour written from those facts and [NBA]. Build with `-DXSPE_MACHINE=gba`; r
 |---|---|---|
 | `sys/gba` (the machine) | `params.lisp`, `sched.lisp` | the board's constants, its clock (the CPU's cycles), its events, IE/IF/IME, the BIOS's last fetched opcode, the hooks of the HLE |
 | | `bus.lisp` | the memory map (`src/isa/a32/bus.lisp`, the a32-bus switch) with each access's cycles: WAITCNT's wait states, sequential accesses, the open bus, the BIOS read from outside it, VRAM's mirror and the bitmap modes' hole, byte writes to the palette, VRAM and the OAM |
+| | `save.lisp` | the save memory: its kind from the ROM's tag (SRAM, flash of 64 or 128 KiB, EEPROM of 512 bytes or 8 KiB), SRAM's mirror, flash's commands, banks and ID, the EEPROM's requests a bit a halfword and its busy time; its file with `--saves` |
 | | `cart.lisp` | the cartridge: the ROM image, its header's checks (the entry branch, the fixed byte, the complement check), a 1 MiB image's mirror |
 | | `timers.lisp` | the four timers: their prescalers, count-up, interrupts, a write landing a cycle after the store, a started timer's first count ([SCARLETNX-AGB] and [NBA]'s timing) |
 | | `dma.lisp` | the four DMA channels: their starts (at once, the blanks, the sound FIFOs, the video capture), steps, repeat, interrupts, the bus time the CPU waits out, the latch of a read of nothing |
@@ -43,7 +44,7 @@ without the hle mode they say what is missing, once.
   channel starts, the cartridge's DMA request.
 - The BIOS's other calls (each said once, returning with the registers as they were), and the
   BIOS's own time for a call.
-- The save memory (SRAM, flash, EEPROM), the cartridge's clock, MultiBoot images.
+- The cartridge's clock (its GPIO port), MultiBoot images.
 - The cartridge's prefetch unit, the CPU's internal cycles, the PPU's hold on VRAM; the three
   cycles an interrupt's line takes to rise.
 - An LLE mode (the BIOS image run).
@@ -66,4 +67,5 @@ Modes: `hle` (the first is the default; `-DXSPE_MODE`).
 <!-- options -->
 | Option | Default | |
 |---|---|---|
+| `--saves` | off: kept in memory for the run | the cartridge's save memory in a file: `FS-ROOT/gba/<game code>.sav` |
 | `--state-hash` | off | at the end: a hash of the CPU's registers and of the work RAMs |

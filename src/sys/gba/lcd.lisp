@@ -11,7 +11,7 @@
 ;;;; interrupt (bit 5) raised when the match begins, as it is again at each
 ;;;; write of DISPSTAT ([NBA] Registers.cc). At line 160 the vertical blank
 ;;;; begins: its DMA, DISPSTAT's bit 0, its interrupt (bit 3), the frame whole
-;;;; (GPU-VBLANK); bit 0 goes at line 227. DMA3's video capture runs at the
+;;;; (GPU-VBLANK), the save memory to its file when it changed (save.lisp); bit 0 goes at line 227. DMA3's video capture runs at the
 ;;;; start of lines 2-161 and stops at 162. Not described: the cycle each
 ;;;; interrupt takes to follow its flag ([NBA]), the frame's lines made in
 ;;;; step with the dots.
@@ -66,6 +66,7 @@
          (setq *dispstat* (logior *dispstat* 1))
          (when (= (bit-at *dispstat* 3) 1) (gba-irq-raise +irq-vblank+))
          (gpu-vblank)
+         (saves-flush)
          (setq *frames* (+ *frames* 1) *frame-done* 1))
         ((= *vcount* (- +frame-lines+ 1))
          (setq *dispstat* (logand *dispstat* (lognot 1)))))

@@ -82,7 +82,10 @@
             (progn (when (>= from #x02000000) (setf (aref *dma-latch* ch) (bus-load 32 from)))
                    (bus-store 32 to (aref *dma-latch* ch)))
             (progn (when (>= from #x02000000) (setf (aref *dma-latch* ch) (* (bus-load 16 from) #x00010001)))
-                   (bus-store 16 to (bit-field (aref *dma-latch* ch) (* 8 (logand to 2)) 16))))
+                   ;; to the EEPROM: the halfwords left say where its block's number ends
+                   (if (and (= (page-of to) 13) (eeprom-at-p to))
+                       (eeprom-write (logand (aref *dma-latch* ch) #xFFFF) (- count i))
+                       (bus-store 16 to (bit-field (aref *dma-latch* ch) (* 8 (logand to 2)) 16)))))
         (setq s (wrap 32 (if (< (wrap 32 (- s #x08000000)) #x06000000)
                              (+ s step)
                              (case smode (1 (- s step)) (2 s) (t (+ s step)))))

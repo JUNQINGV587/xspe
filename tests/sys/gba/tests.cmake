@@ -12,6 +12,9 @@
 #   1234BEEFh); timer 0's interrupt waking the CPU from HALTCNT's halt, once (its handler stops it); the VCount
 #   interrupt at line 100 (VCOUNT 64h in the handler), waited for by IntrWait; a DMA1 at each horizontal blank
 #   between two vertical blanks: 160 units.
+# - gba_eeprom: eeprom.s, the EEPROM save (its tag in the ROM) through DMA3 a bit a halfword: block 1 written,
+#   reads of 0 while the write is busy, then 1 (D87h of them: 115000 cycles at its loop's pace), the block asked for
+#   and read back (its four first bits 0); gba_eeprom_file: the same with --saves, its file (savefile.cmake).
 # Without llvm-mc or llvm-objcopy they are not added.
 if(NOT XSPE_MACHINE STREQUAL "gba" OR NOT TARGET ${XSPE_PREFIX})
     return()
@@ -20,13 +23,13 @@ set(gba_t ${CMAKE_CURRENT_LIST_DIR})
 find_program(XSPE_LLVM_MC llvm-mc)
 find_program(XSPE_LLVM_OBJCOPY llvm-objcopy)
 if(NOT XSPE_LLVM_MC OR NOT XSPE_LLVM_OBJCOPY)
-    message(STATUS "gba_boot, gba_devices: not registered, they need llvm-mc and llvm-objcopy")
+    message(STATUS "gba_boot, gba_devices, gba_eeprom, gba_eeprom_file: not registered, they need llvm-mc and llvm-objcopy")
     return()
 endif()
 set(gba_out ${CMAKE_CURRENT_BINARY_DIR}/gba)
 add_test(NAME gba_roms
     COMMAND ${CMAKE_COMMAND} -DMC=${XSPE_LLVM_MC} -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DSRC=${gba_t} -DOUT=${gba_out}
-        "-DROMS=boot;devices" -P ${gba_t}/mkrom.cmake)
+        "-DROMS=boot;devices;eeprom" -P ${gba_t}/mkrom.cmake)
 set_tests_properties(gba_roms PROPERTIES FIXTURES_SETUP gba_rom)
 add_test(NAME gba_boot COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 10
     --peek 0x03000000 ${gba_out}/boot.gba)
@@ -36,3 +39,10 @@ add_test(NAME gba_devices COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-
     --peek 0x03000000 ${gba_out}/devices.gba)
 set_tests_properties(gba_devices PROPERTIES FIXTURES_REQUIRED gba_rom
     PASS_REGULAR_EXPRESSION "peek 03000000 00001234\npeek 03000004 00004400\n.*peek 03000010 00000064\npeek 03000014 000000A0\npeek 03000018 00000001\npeek 0300001C 00000001\npeek 03000020 600D600D\n.*peek 03000040 11111111\npeek 03000044 22222222\npeek 03000048 33333333\npeek 0300004C 44444444\n.*peek 03000060 BEEFBEEF\npeek 03000064 BEEFBEEF\npeek 03000068 BEEFBEEF\npeek 0300006C BEEFBEEF\n.*peek 03000080 1234BEEF\n")
+add_test(NAME gba_eeprom COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 10
+    --peek 0x03000000 ${gba_out}/eeprom.gba)
+set_tests_properties(gba_eeprom PROPERTIES FIXTURES_REQUIRED gba_rom
+    PASS_REGULAR_EXPRESSION "peek 03000000 01234567\npeek 03000004 89ABCDEF\npeek 03000008 00000D87\npeek 0300000C 00000000\n.*peek 03000020 600D600D")
+add_test(NAME gba_eeprom_file COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> -DROM=${gba_out}/eeprom.gba
+    -DFS=${gba_out}/eeprom-fs -P ${gba_t}/savefile.cmake)
+set_tests_properties(gba_eeprom_file PROPERTIES FIXTURES_REQUIRED gba_rom)

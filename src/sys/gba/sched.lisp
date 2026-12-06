@@ -83,6 +83,12 @@
   "an interrupt the CPU takes when its CPSR's I bit is clear: IME on and IE AND IF not zero"
   (and (= (logand *ime* 1) 1) (/= (logand *ie* *if* #x3FFF) 0)))
 
+;;; ---- the cartridge's image (cart.lisp loads it): its size, the extent the ROM's window holds it over ----
+
+(declaim (type u32 *rom-size* *rom-extent*))
+(defparameter *rom-size* 0)
+(defparameter *rom-extent* 0)
+
 ;;; ---- what the board says one time ----------------------------------------------------------------
 
 (declaim (type (simple-array u8 (64)) *told*))
