@@ -29,7 +29,8 @@ needed or read.
 | `usb.lisp` | the USB host controller (src/dev/ohci: an OpenHCI one, its registers, root hub with two ports, frames, lists and done queue; no device on a port yet) on the IOP: its registers at `#x1F801600`, line 22, its DMA channel's enable in DPCR2's bit 27 (clear: its clock held), its clock of 125 bit times in 384 IOP cycles |
 | `sio2.lisp` | the IOP's SIO2, the pads' and memory cards' serial port: its registers, the queue of transfers run on its start, bytes by PIO or by the DMA channels 11 and 12 (a block a transfer), the end's interrupt; the ports' devices |
 | `ds2.lisp` | the DualShock 2 on the SIO2's pad ports: its modes (digital, analog, with pressures), config mode and its commands, the host's buttons and sticks |
-| `mcard.lisp` | the 8 MB memory cards on the SIO2's card ports: sectors of 512 + 16 bytes, flash writes and block erases, the terminator, the card's size, SECRMAN's xor step; with --cards, one image file a slot under the fs root |
+| `mcard.lisp` | the 8 MB memory cards on the SIO2's card ports: sectors of 512 + 16 bytes, flash writes and block erases, the terminator, the card's size, SECRMAN's xor step; with --cards, one image file a slot under the fs root, made blank when absent |
+| `mcfs.lisp` | the cards' file system as MCMAN keeps it (HLE, on mcard.lisp's bytes): the superblock, the indirect FAT and FAT, directories of 512-byte entries, each page's ECC; MCMAN's calls with its results and three handles, and its format for a blank card; FILEIO's `mc0:` and `mc1:` paths |
 | `iopk2.lisp` | the IOP kernel's other libraries the games' modules import, as HLE: dmacman (over the DMA registers), vblank, thfpool, modload, secrman, timrman (over the counters), cdvdman (its callback in the CDVD line's interrupt), ioman |
 | `iopthr.lisp` | the IOP kernel's threads (thbase: priorities, ready queues, preemption, sleep/wakeup, delays and alarms on the IOP's clock), semaphores (thsemap), event flags (thevent) and message boxes (thmsgbx), as ps2sdk's threadman describes them and a console's ps2autotests outputs show them |
 | `present.lisp` | the picture at each vertical blank: read, hashed, shown through the presenter's device layer; the control mode's trace of the GS's primitives |
@@ -102,7 +103,7 @@ LOADFILE's versions become those their modules carry in the image
 
 | Server | What |
 |---|---|
-| `#x80000001` FILEIO | its init answers the module's version (`1000....`, which the EE's library compares with its own); open/close/read/lseek/getstat of `cdrom0:` files in the version's protocol: before 2200 the old one (Play!'s FileIoHandler1000, 2100's open), from 2200 the newer one, each answer written to the buffer the init gave and told with a SIF command `#x80000011` (FileIoHandler2200; its other commands answer -1, said once) |
+| `#x80000001` FILEIO | its init answers the module's version (`1000....`, which the EE's library compares with its own); open/close/read/lseek/getstat of `cdrom0:` files in the version's protocol, and in the old one the memory cards' `mc0:` and `mc1:` paths (`mcfs.lisp`: open/close/read/write/lseek/getstat, remove, mkdir, rmdir, dopen/dclose/dread; with no card, -6 ENXIO, said once): before 2200 the old one (Play!'s FileIoHandler1000, 2100's open), from 2200 the newer one, each answer written to the buffer the init gave and told with a SIF command `#x80000011` (FileIoHandler2200; its other commands answer -1, said once) |
 | `#x80000003` | the IOP heap: alloc, free, AllocSysMemory (function 4, the size first) and the three sizes, on sysmem's blocks |
 | `#x80000006` LOADFILE | modules "load" (logged; their servers are HLE or answer 0); its init answers the version: the reset image's, before a reset `2710` |
 | `#x80000592`-`#x8000059C` CDVDFSV | init, disk type (CD or DVD from the image), status, reads to EE memory, SearchFile, disk ready |
@@ -131,7 +132,7 @@ the picture is uploaded), bilinear filtering and mipmaps, the EE's read of
 the IPU's output FIFO (10007000h) and the time the IPU's commands take, the
 SPU2's effects (reverb) and its capture areas (its voices
 and dry mix are there, `spu2io.lisp`), the CDVD's
-timing, memory card files on the host, event flags, VU pipelines and
+timing, the memory cards' paths through FILEIO from 2200, event flags, VU pipelines and
 VIF stalls, DMAC stall control and MFIFO, bus timing, the IOP in LLE,
 USB devices (the host controller is there with nothing on its ports,
 `usb.lisp`).
@@ -151,7 +152,7 @@ Modes: `hle` (the first is the default; `-DXSPE_MODE`).
 |---|---|---|
 | `--frame-hashes` | off | say each new picture's size and 64-bit hash (what the game run `gamerun_ps2_disc` checks) |
 | `--interp` | off | interpret every instruction; the EE has no recompiler yet, so a run is the same with and without it |
-| `--cards` | off: no cards | memory cards in both slots: `FS-ROOT/ps2/mcard0.bin` and `mcard1.bin` |
+| `--cards` | off: no cards | memory cards in both slots: `FS-ROOT/ps2/mcard0.bin` and `mcard1.bin`, made blank (MCMAN's format of an empty card) when absent, as the PS1's |
 | `--video-aspect ASPECT` | 4:3 | the TV's shape the OSD configuration tells the game (its screen type: `4:3`, `full` or `16:9`) and the window's (16:9 for `full` and `16:9`) |
 | `--osd-video OUT` | component | the video output the OSD configuration tells the game: `component` (Y Cb/Cr, a console with an HDTV's cable: `--video-out auto`) or `rgb` (SCART) |
 | `--console-region REGION` | disc | the console's region in `rom0:ROMVER`: `disc` (the boot file's name: SLUS A, SLES E, SLPS J, SCAJ H), `japan`, `usa`, `europe`, `asia` or `china` |

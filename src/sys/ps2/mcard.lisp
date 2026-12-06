@@ -26,7 +26,9 @@
 ;;;;       0Bh, and the others, 2Bh and the terminator at the transfer's end
 ;;;; With --cards, the cards are the files ps2/mcard0.bin and mcard1.bin of the
 ;;;; platform's file system root (KIT_FS_ROOT), each 16384 sectors of 528
-;;;; bytes, made erased when absent and written back a sector at a time;
+;;;; bytes, made blank when absent (MCMAN's format of an empty card,
+;;;; mcfs.lisp, as the PS1's --cards makes its cards blank) and written back a
+;;;; sector at a time;
 ;;;; without, no card answers (a run then never depends on files), and the
 ;;;; port's bytes come back FFh.
 
@@ -68,7 +70,7 @@
   nil)
 
 (defun mc-open (slot)
-  "the card in SLOT from its file, made erased when there is none"
+  "the card in SLOT from its file, made blank when there is none (erased, then formatted: MCFS-FORMAT)"
   (declare (type (unsigned-byte 32) slot))
   (when (= *mc-buf* 0) (setq *mc-buf* (stage-alloc 1024)))
   (put-literal *mc-buf* "/ps2")
@@ -92,13 +94,15 @@
           (when (>= w 0)
             (dotimes (i +mc-sector+) (mem-write 8 (+ s i) #xFF))
             (dotimes (k 16384) (host-fs-write w s +mc-sector+))
-            (host-fs-close w)))))
+            (host-fs-close w))
+          (mcfs-format slot))))
   (setf (aref *mc-on* slot) 1 (aref *mc-term* slot) #x55)
   nil)
 
 (defun mc-save (slot first count)
-  "COUNT sectors of the card in SLOT from FIRST back to its file"
+  "COUNT sectors of the card in SLOT from FIRST back to its file (none for a card MC-OPEN did not open)"
   (declare (type (unsigned-byte 32) slot first count))
+  (when (= *mc-buf* 0) (return-from mc-save nil))
   (let* ((len (mc-path slot)) (h (host-fs-open *mc-buf* len 1)) (s (+ *mc-buf* 64)))
     (declare (type (signed-byte 32) h))
     (when (>= h 0)

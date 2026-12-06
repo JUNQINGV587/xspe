@@ -373,7 +373,7 @@
 (defmacro r32 (i v) `(unless (or (= ret 0) (< ret-size (* 4 (+ ,i 1)))) (ram-write32 (+ ret (* 4 ,i)) (wrap 32 ,v))))
 
 ;; open files of fileio: their disc sector, size and position; *FD-USED* 1 a disc file, 2 the TTY (tty:), 3
-;; rom0:ROMVER (ROMVER-BYTE)
+;; rom0:ROMVER (ROMVER-BYTE), 4 a memory card's file and 5 its directory (mcfs.lisp; *FD-LBA* MCMAN's handle)
 (declaim (type (simple-array (unsigned-byte 32) (32)) *fd-lba* *fd-size* *fd-pos*)
          (type (simple-array (unsigned-byte 8) (32)) *fd-used*))
 (defparameter *fd-lba* (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0))
@@ -471,6 +471,8 @@
   (case (aref *fd-used* fd)
     (0 -9)
     (2 0)
+    (4 (mcfs-ioerr (mcfs-read (aref *fd-lba* fd) buf size)))
+    (5 -9)
     (3 (let ((n (min size (- 16 (min (aref *fd-pos* fd) 16)))))
          (dotimes (i n) (ram-write8 (+ buf i) (romver-byte (+ (aref *fd-pos* fd) i))))
          (setf (aref *fd-pos* fd) (+ (aref *fd-pos* fd) n))
@@ -490,11 +492,13 @@
          (unless (or (= buf 0) (= size 0)) (host-write-bytes buf size))
          size)
         ((= (aref *fd-used* fd) 0) -9)
+        ((= (aref *fd-used* fd) 4) (mcfs-ioerr (mcfs-write (aref *fd-lba* fd) buf size)))
         (t -5)))
 
 (defun fio-seek (fd off whence)
   "the position of open file FD set from OFF and WHENCE (0 the start, 1 here, 2 the end) -> the new position"
   (declare (type (unsigned-byte 32) fd whence) (type (signed-byte 64) off))
+  (when (= (aref *fd-used* fd) 4) (return-from fio-seek (mcfs-ioerr (mcfs-seek (aref *fd-lba* fd) off whence))))
   (let ((base (case whence (0 0) (1 (aref *fd-pos* fd)) (t (aref *fd-size* fd)))))
     (setf (aref *fd-pos* fd) (wrap 32 (max 0 (+ base off))))
     (aref *fd-pos* fd)))
@@ -516,7 +520,9 @@
    2200 the newer one (IOP-FILEIO-2200), whose initialisation gives the buffer its answers go to; before, the old
    one (Play!'s FileIoHandler1000; 2100's open has a second word before the name, FileIoHandler2100): 0
    open(flags, name), 1 close(fd), 2 read(fd, ee buffer, size), 3 write(fd, ee buffer, size, FIO-WRITE), 4
-   lseek(fd, offset, whence), 12 getstat(stat, name) -> 1 (answered)"
+   lseek(fd, offset, whence), 12 getstat(stat, name); and for a memory card's paths (mc0:, mc1:: mcfs.lisp, as
+   [PS2SDK] ee/kernel/src/fileio.c's arguments lay them out) 6 remove(name), 7 mkdir(name), 8 rmdir(name), 9
+   dopen(name), 10 dclose(fd), 11 dread(fd, ee io_dirent) -> 1 (answered)"
   (declare (type (unsigned-byte 32) fn args ret ret-size))
   (cond
     ((= fn #xFF)
@@ -525,12 +531,25 @@
     ((>= *iop-fileio-version* 2200) (iop-fileio-2200 fn args ret ret-size))
     (t
      (case fn
-       (0 (r32 0 (fio-open (+ args (if (>= *iop-fileio-version* 2100) 8 4)))))
-       (1 (let ((fd (logand (a32 0) 31))) (setf (aref *fd-used* fd) 0) (r32 0 0)))
+       (0 (let ((name (+ args (if (>= *iop-fileio-version* 2100) 8 4))))
+            (r32 0 (if (< (fio-mc-slot name) 2) (fio-mc-open (a32 0) name 0) (fio-open name)))))
+       (1 (let ((fd (logand (a32 0) 31)))
+            (if (>= (aref *fd-used* fd) 4)
+                (r32 0 (fio-mc-close fd))
+                (progn (setf (aref *fd-used* fd) 0) (r32 0 0)))))
        (2 (r32 0 (fio-read (logand (a32 0) 31) (ee-addr (a32 1)) (a32 2))))
        (3 (r32 0 (fio-write (logand (a32 0) 31) (ee-addr (a32 1)) (a32 2))))
        (4 (r32 0 (fio-seek (logand (a32 0) 31) (sext 32 (a32 1)) (a32 2))))
-       (12 (r32 0 (fio-getstat (ee-addr (a32 0)) 64 (+ args 4))))
+       (12 (r32 0 (if (< (fio-mc-slot (+ args 4)) 2)
+                      (if (fio-mc-card (fio-mc-slot (+ args 4)) (+ args 4))
+                          (mcfs-ioerr (mcfs-getstat (fio-mc-slot (+ args 4)) (+ args 8) (ee-addr (a32 0))))
+                          -6)
+                      (fio-getstat (ee-addr (a32 0)) 64 (+ args 4)))))
+       ((6 7 8) (r32 0 (if (< (fio-mc-slot args) 2) (fio-mc-path args (- fn 6)) 0)))
+       (9 (r32 0 (if (< (fio-mc-slot args) 2) (fio-mc-open 0 args 1) -2)))
+       (10 (let ((fd (logand (a32 0) 31)))
+             (r32 0 (if (= (aref *fd-used* fd) 5) (fio-mc-close fd) -9))))
+       (11 (r32 0 (fio-mc-dread (logand (a32 0) 31) (ee-addr (a32 1)))))
        (t (r32 0 0)))))
   1)
 

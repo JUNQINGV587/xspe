@@ -1,0 +1,62 @@
+ok formatted: the superblock's magic
+ok the first allocatable cluster
+ok the indirect FAT cluster
+ok the FAT's first cluster, in the indirect FAT
+ok the allocatable clusters
+ok type 2, flags #x52
+ok the root's ".": mode #x8427
+ok the root's ".": length 2
+ok the root's "..": mode #xA426, hidden
+ok the root's cluster is in use, the last of its chain
+ok the next is free
+ok free clusters: all but the root's
+ok a page not written is erased
+ok the xor entry of 01h (mcman_xortable[1])
+ok the xor entry of 10h
+ok the xor entry of 80h
+ok the xor entry of 0Fh
+ok ECC, part 0
+ok ECC, part 1
+ok ECC, part 2 of zeros
+ok the spare's last four bytes
+ok mkdir /SAVE
+ok mkdir /SAVE again: no entry (MCMAN's answer to a name taken)
+ok   through FILEIO: ENOENT
+ok mkdir /NONE/X: no entry
+ok the root's length now 3
+ok free: the root's second cluster (its third entry) and the directory's
+ok open /SAVE/data.bin to create, write: handle 0
+ok write 1500 bytes
+ok close
+ok free: /SAVE's second cluster (its third entry) and two for 1500 bytes
+ok getstat /SAVE/data.bin
+ok   mode: rwx and a file (#x17)
+ok   size 1500
+ok   the entry's closed bit, set at the close of a file written
+ok open to read
+ok read 2000: the 1500 there
+ok   the bytes written
+ok write on a handle open to read: denied
+ok close
+ok open /SAVE/none: no entry
+ok a fourth handle: none left
+ok   through FILEIO: EMFILE
+ok remove a file open: denied
+ok create over the old file
+ok   its two clusters free again
+ok   write 10
+ok   size 10
+ok /SAVE's length still 3 (., .., data.bin)
+ok /SAVE's length 7
+ok /SAVE/f3, in its fourth cluster, found
+ok dopen /SAVE: a directory's handle
+ok   its entries, . and .. among them
+ok rmdir /SAVE with files: not empty
+ok   through FILEIO: EEXIST
+ok remove /SAVE/data.bin
+ok remove it again: no entry
+ok rmdir /SAVE, empty
+ok getstat /SAVE: no entry
+ok free: every cluster but the root's two (a removed entry's place stays)
+ok an unformatted card: not formatted
+ok   through FILEIO: EFORMAT
