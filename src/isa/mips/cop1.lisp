@@ -4,7 +4,8 @@
 ;;;; The two single-precision FPUs (the R5900's, fpu.lisp; the Allegrex's,
 ;;;; allegrex.lisp) move words between their 32 registers (mips-fpr), the GPRs
 ;;;; and memory the same way, and branch on FCR31's condition C (bit 23) the
-;;;; same way [EECORE] "COP1 instructions" [MIPSIV]: one description for both.
+;;;; same way [EECORE] "COP1 instructions" [MIPSIV]: one description for both,
+;;;; but for the R5900's BC1F and BC1T in a delay slot (below).
 
 (in-package :isa.mips)
 
@@ -25,10 +26,24 @@
 
 (defmacro fcc () `(reg-field fcr31 c))
 
-(defmips bc1f (:only :r5900 :allegrex) (:asm "bc1f" (b-rel offset)) (:doc "Branch on FP False")
+(defmips bc1f (:only :allegrex) (:asm "bc1f" (b-rel offset)) (:doc "Branch on FP False")
   (when (= (fcc) 0) (branch-to (branch-target offset))))
-(defmips bc1t (:only :r5900 :allegrex) (:asm "bc1t" (b-rel offset)) (:doc "Branch on FP True")
+(defmips bc1t (:only :allegrex) (:asm "bc1t" (b-rel offset)) (:doc "Branch on FP True")
   (when (= (fcc) 1) (branch-to (branch-target offset))))
+
+;; The R5900's BC1F and BC1T taken in the delay slot of a taken branch replace it: the instruction after them
+;; runs next, then their own target. A console ends ps2autotests' ee_fpu/branchdelay, bc1t in the slot of a
+;; bc1t three times over, at the fourth target, where the same chain of bc1tl, and of beq (ee/branchdelay),
+;; ends at the second: the first target's instruction as the second branch's slot [PS2AUTOTESTS]. The suite
+;; has them only in the slot of a bc1t; in the slot of any taken branch is an inference *(unverified)*.
+(defmacro r5900-bc1 (taken offset)
+  `(when ,taken
+     (when (= (mips-bd cpu) 1) (setf (mips-npc cpu) (wrap 32 (pc-rel 0))))
+     (branch-to (branch-target ,offset))))
+(defmips bc1f (:only :r5900) (:asm "bc1f" (b-rel offset)) (:doc "Branch on FP False")
+  (r5900-bc1 (= (fcc) 0) offset))
+(defmips bc1t (:only :r5900) (:asm "bc1t" (b-rel offset)) (:doc "Branch on FP True")
+  (r5900-bc1 (= (fcc) 1) offset))
 (defmips bc1fl (:only :r5900 :allegrex) (:asm "bc1fl" (b-rel offset)) (:doc "Branch on FP False Likely")
   (if (= (fcc) 0) (branch-to (branch-target offset)) (nullify)))
 (defmips bc1tl (:only :r5900 :allegrex) (:asm "bc1tl" (b-rel offset)) (:doc "Branch on FP True Likely")

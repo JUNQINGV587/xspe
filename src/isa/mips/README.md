@@ -42,7 +42,7 @@ See [docs/isa.md](../../../docs/isa.md) for the general recipe.
 | `model/r5900.lisp` | the PS2's EE core: MIPS III, 64-bit, `:mmi`, `:pipe1`, `:fpu-single`, `:vu0` |
 | `model/allegrex.lisp` | the PSP's CPU: MIPS II, 32-bit, little-endian, no load delay (not a default model: its own tests) |
 | `alxenc.lisp` | the Allegrex's MADD and MADDU marked its own (`:own t`): HI:LO alone, where the R5900's write a register too |
-| `cop1.lisp` | coprocessor 1's moves, loads, stores and branches on 32 single registers, the R5900's and the Allegrex's |
+| `cop1.lisp` | coprocessor 1's moves, loads, stores and branches on 32 single registers, the R5900's and the Allegrex's (the R5900's BC1F and BC1T in a taken branch's delay slot replace it) |
 | `fcsr.lisp` | FCR31's conditions, Cause, Enables and Flags (`mips-fp-raise`, `mips-fp-flags`, `fp-rm`, `fp-clear-cause`), the VR4300's and the Allegrex's |
 | `allegrex.lisp` | the Allegrex's own instructions, its IEEE single-precision FPU, its refusals [MIPS32R2] [PPSSPP] |
 | `vfpu.lisp` | the Allegrex's VFPU (coprocessor 2): lanes of vectors and matrices, the prefixes, moves, loads and stores, the measured arithmetic and dot product, compares, conversions, matrices; the rest refused by name [PPSSPP] |

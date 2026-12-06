@@ -28,6 +28,19 @@
        (mfc1 19 6) (mfc1 20 7) (cfc1 21 31)
        (c.lt.s 1 2) (bc1tl l1) (addiu 22 0 1) (addiu 22 0 99)
        l1
+       ;; C still 1: bc1t in the slots of bc1t, each replacing the branch before it, r28 = 4; bc1tl there as beq,
+       ;; the first target's instruction as the second's slot, r29 = 2 ([PS2AUTOTESTS] ee_fpu/branchdelay)
+       (bc1t c1) (bc1t c2) (bc1t c3) (bc1t c4) (sll 0 0 0)
+       c1 (addiu 28 0 1) (beq 0 0 c5) (sll 0 0 0)
+       c2 (addiu 28 0 2) (beq 0 0 c5) (sll 0 0 0)
+       c3 (addiu 28 0 3) (beq 0 0 c5) (sll 0 0 0)
+       c4 (addiu 28 0 4) (beq 0 0 c5) (sll 0 0 0)
+       c5 (bc1tl d1) (bc1tl d2) (bc1tl d3) (bc1tl d4) (sll 0 0 0)
+       d1 (addiu 29 0 1) (beq 0 0 d5) (sll 0 0 0)
+       d2 (addiu 29 0 2) (beq 0 0 d5) (sll 0 0 0)
+       d3 (addiu 29 0 3) (beq 0 0 d5) (sll 0 0 0)
+       d4 (addiu 29 0 4) (beq 0 0 d5) (sll 0 0 0)
+       d5
        ;; VU0: (1 2 3 4) and (0.5 0.25 -1 2) from #x20040
        (lqc2 1 #x40 10) (lqc2 2 #x50 10)
        (vmul 15 3 1 2)                                       ; (0.5 0.5 -3 8)
@@ -77,7 +90,7 @@
       (host-write-string " exc ")
       (host-write-dec (mips-exc cpu))
       (host-newline))
-    (loop for r from 8 to 27 do (ee-show cpu r))
+    (loop for r from 8 to 29 do (ee-show cpu r))
     (host-write-string "fpr 1-7")
     (dotimes (i 7)
       (host-write-string " ")
