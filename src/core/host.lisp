@@ -40,6 +40,29 @@
   `(setq *ctil-state* (append ',(mapcar #'string packages) ',variables)
          *ctil-state-except* ',except))
 
+;; Calls once for each page (docs/ctil.md): (define-paged fn arg bits)
+;; declares that FN keeps the low BITS bits of its argument number ARG (0 is
+;; the first) in its result, that the other bits of its result depend only on
+;; the other bits of that argument (its page), on its other arguments and on
+;; memory, and that a call may be skipped when the same call of the page was
+;; made and no memory changed since (its own effects, such as a refusal said
+;; once, come again the same). In a DOTIMES that stores nothing, ctil then
+;; computes FN once for each page. ECL calls FN each time: the result is the
+;; same.
+(defmacro define-paged (fn arg bits)
+  `(eval-when (:compile-toplevel :load-toplevel :execute)
+     (setf (get ',fn :ctil-paged) (list ,arg ,bits))
+     ',fn))
+
+(defvar *ctil-storeless-hosts* nil
+  "Host functions that store nothing that the description reads (they read, or change the host's own state
+   only): a DOTIMES that calls them can still store nothing (DEFINE-PAGED).")
+
+(defmacro storeless-hosts (&rest names)
+  `(eval-when (:compile-toplevel :load-toplevel :execute)
+     (dolist (n ',names) (pushnew n *ctil-storeless-hosts*))
+     nil))
+
 ;; (defhost name ((param type) ...) result-type body...)
 ;; result-type NIL: the host function returns nothing.
 (defmacro defhost (name params result &body reference)

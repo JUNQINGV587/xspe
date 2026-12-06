@@ -13,6 +13,7 @@
   * [Data and control](#data-and-control)
   * [Weak sections](#weak-sections)
   * [Weak waits](#weak-waits)
+  * [Calls once for each page](#calls-once-for-each-page)
   * [The C prefix](#the-c-prefix)
   * [Resolutes](#resolutes)
 
@@ -239,6 +240,35 @@ lowers as written (`tests/lower/wait.lisp`). How a wait spends its time
 (the OS's sleep, a spin on the time-stamp counter with PAUSE or MWAITX, or a
 sleep then a spin) is `wait-plan`'s choice, priced from the host's cost
 model.
+
+### Calls once for each page
+
+`(define-paged fn arg bits)` (`src/core/host.lisp`) declares that FN keeps
+the low BITS bits of its argument ARG (from 0) in its result, that the other
+bits depend only on the other bits of that argument (its page), on FN's
+other arguments and on memory, and that a call may be skipped when the same
+call of the page was made and no memory changed since. An SMMU's
+translation is such a function (`tmc-translate`, `src/dev/tegra/mc.lisp`).
+A `dotimes` that stores nothing then computes FN once for each page:
+
+- the loop stores nothing when it, and each function it calls, makes no
+  `setq` of a global, no store into a slot or an element, no byte copy, and
+  calls no host function but those `storeless-hosts` lists (the reads of
+  memory, the presenter's upload buffer); the paged functions' own effects
+  do not count (the declaration says that they may be skipped). The loop
+  must also leave only by its end (no `return-from` or `go` out of it), and
+  have no result form;
+- such a loop opens FN's scope for its time (`%paged-scope`; a loop in a
+  loop keeps the outer one's). A new scope starts a new generation;
+- each call of FN (in the loop or in a function it calls) looks in a table
+  of 1024 entries of its specialisation, by the page's low bits: an entry of
+  this generation with the same page and the same other arguments gives the
+  result, its page's bits and the argument's offset. Out of a scope, FN is
+  called each time.
+
+ECL calls FN each time: the values are the same (`tests/lower/paged.lisp`;
+`lower_paged_c` checks the C). The scope and the tables are each thread's
+own (`__thread`): another thread, which may store, is not in the scope.
 
 ### The C prefix
 

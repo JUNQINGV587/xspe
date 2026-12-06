@@ -593,3 +593,7 @@
                      (setq i (+ i 4096)))
                    (progn (host-mem-write8 a 0) (setq i (+ i 1))))))
     nil))
+
+;; the reads of memory store nothing (a loop that only reads can have a paged function's scope, DEFINE-PAGED)
+(storeless-hosts host-mem-read8 host-mem-read16 host-mem-read32 host-mem-read64 host-mem-read128
+                 host-wmem-read8 host-wmem-read16 host-wmem-read32 host-wmem-read64 host-wmem-read128)

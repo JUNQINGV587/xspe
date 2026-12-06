@@ -94,6 +94,8 @@
     #:build-case #:build-has #:build-value
     ;; the host locks and the sections that run without one (lock.lisp)
     #:deflock #:weak-section #:strongly #:weak-globals #:lock-free-hosts
+    ;; calls once for each page (host.lisp, docs/ctil.md)
+    #:define-paged #:storeless-hosts
     ;; the waits (wait.lisp)
     #:defwait #:wait-until #:wait-for #:wait-plan #:wait-price #:host-wait-late #:host-wait-run
     #:wait-way-sleep #:wait-way-spin-pause #:wait-way-spin-mwaitx #:wait-way-sleep-pause #:wait-way-sleep-mwaitx

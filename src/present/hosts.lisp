@@ -100,6 +100,8 @@
 (defhost host-vkp-put8 ((offset u32) (value u32)) nil nil)
 (defhost host-vkp-put16 ((offset u32) (value u32)) nil nil)
 (defhost host-vkp-put32 ((offset u32) (value u32)) nil nil)
+;; the upload buffer is the host's: nothing of the description reads it back
+(storeless-hosts host-vkp-put8 host-vkp-put16 host-vkp-put32)
 
 ;; the frame's command buffer, recording (waits for the last frame first)
 (defhost host-vkp-frame-begin () u64
