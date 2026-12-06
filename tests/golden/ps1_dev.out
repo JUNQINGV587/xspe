@@ -32,6 +32,7 @@ reading, ReadN again: it goes on (the head moved on, not back): 1
 both tables taken: the MDEC waits for no word, a quant entry, a scale entry: 0 2 5A82
 MDEC: output words (10 macroblocks); DMA0 still busy, its MADR (2 blocks on): 780 1 20100
 the next command: output words, MADR (2 more blocks): 780 20200
+MDEC busy (status bit 29): output all there, half read, all read: 1 1 0
 read out, then DPCR written: MADR, words waiting, output words, DREQ0 (status bit 28): 20200 0 0 0
 mdec: the out FIFO is full (131072 words): decode 30000006 made 192 words, 72 taken, 120 dropped
 a full out FIFO: its words: 20000

@@ -221,8 +221,11 @@
   (declare (type u32 o))
   (if (= o #x820)
       (mdec-dma-read)
-      (let ((cmd *mdec-cmd*) (empty (= *mdec-out-n* 0)) (busy (< *mdec-have* *mdec-need*)))
-        (logior (if empty #x80000000 0) (if busy #x20000000 0)
+      ;; bit 29, "Busy receiving or processing parameters" ([PSXSPX] "MDEC Status Register"): the console's
+      ;; MDEC processes a decode until its last macroblock leaves the small out FIFO, so it stays busy while
+      ;; the output decoded here at once is not read out (a movie player ends its frame when it drops)
+      (let* ((cmd *mdec-cmd*) (empty (= *mdec-out-n* 0)) (busy (< *mdec-have* *mdec-need*)))
+        (logior (if empty #x80000000 0) (if (or busy (not empty)) #x20000000 0)
                 (if (mdec-dreq0) #x10000000 0)
                 (if (and (not empty) (logbitp 29 *mdec-ctrl*)) #x08000000 0)
                 (ash (bit-field cmd 25 4) 23)

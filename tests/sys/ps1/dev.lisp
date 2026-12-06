@@ -182,6 +182,13 @@
   (mips-bus-write32 #x1F801820 #x3000003C)      ; the next command: the transfer goes on
   (advance 100)
   (say-hex "the next command: output words, MADR (2 more blocks)" (list *mdec-out-n* (mips-bus-read32 #x1F801080)))
+  ;; status bit 29 stays set while the decode's output is not read out ([PSXSPX] "Command Busy ... processing")
+  (let ((busy-full (bit-at (mips-bus-read32 #x1F801824) 29)))
+    (dotimes (i #x3C0) (mips-bus-read32 #x1F801820))
+    (let ((busy-half (bit-at (mips-bus-read32 #x1F801824) 29)))
+      (loop while (/= *mdec-out-n* 0) do (mips-bus-read32 #x1F801820))
+      (say-hex "MDEC busy (status bit 29): output all there, half read, all read"
+               (list busy-full busy-half (bit-at (mips-bus-read32 #x1F801824) 29)))))
   ;; with the output read out and no command, nothing moves: a DPCR write (it tries every channel, as each
   ;; DecDCTout of libpress does) leaves the word after the parameters, here a decode of FFFFh words, in RAM
   (loop while (/= *mdec-out-n* 0) do (mips-bus-read32 #x1F801820))
