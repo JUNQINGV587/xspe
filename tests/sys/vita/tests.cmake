@@ -6,6 +6,8 @@
 #   (ABS32 in both segments, a Thumb MOVW/MOVT pair, read back with --peek); both module_starts run, the program
 #   prints a line it formatted with sceClibSnprintf (variadic arguments in registers and on the stack) and exits
 #   with the sum it computed through the imports (0x11240). Without llvm-mc or ld.lld it is not added.
+# - vita_rec_counts, in a build with the recompiler: vita_load's game, its summary's counts of the instructions
+#   blocks ran and of those run natively, neither 0.
 # - vita_gxm: gxm.s (our own Thumb code and GXP programs) draws four scenes through SceGxm and its display queue
 #   (a flat triangle; then a quad sampling an 8 x 8 swizzled texture over it; then a quad over the triangle whose
 #   program reads its pixel's colour and swaps red and blue; then a triangle and a quad that cross in depth, with
@@ -55,6 +57,14 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD)
     add_test(NAME vita_load COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --insns 1M
         --peek 0x71001000 ${vt_out}/app/TEST00001)
     set_tests_properties(vita_load PROPERTIES FIXTURES_REQUIRED vita_fix PASS_REGULAR_EXPRESSION "${vt_load_pass}")
+    # vita_rec_counts, in a build with the recompiler (-DXSPE_MACHINE_INTERP=OFF): vita_load's run says how many
+    # guest instructions its blocks ran, and how many of them natively, neither 0
+    if(NOT XSPE_MACHINE_INTERP)
+        add_test(NAME vita_rec_counts COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic
+            --insns 1M ${vt_out}/app/TEST00001)
+        set_tests_properties(vita_rec_counts PROPERTIES FIXTURES_REQUIRED vita_fix
+            PASS_REGULAR_EXPRESSION "run: instructions in blocks [1-9][0-9]*, native [1-9]")
+    endif()
     # vita_vpk: vita_load's game as a VPK (mkfix.cmake: stored members, a folder, a deflated param.sfo), installed
     # into its memory card's ux0:app/TEST00004 (emptied by vita_fixtures), then run as vita_load is; vita_vpk_again:
     # run again, nothing written (each file there has its member's size and CRC-32)

@@ -23,15 +23,16 @@
   (:flag "--frame-hashes" *opt-hashes* "say each shown frame's hash (headless: its pixels read back)")
   (:flag "--state-hash" *opt-state-hash* "at the end: a hash of the CPU's registers and of guest memory"))
 
-;; the recompiler's counts, in a build that has it (src/rec, docs/rec.md)
+;; the recompiler's counts, in a build that has it (src/rec, docs/rec.md); a block's run is counted in the host
+;; thread's counters (REC-COUNT-RUN), which REC-RAN and REC-RAN-NATIVE read
 (defmacro rec-say-summary ()
   (let ((p (find-package :rec)))
-    (when (and p (find-symbol "*REC-RAN*" p))
+    (when (and p (find-symbol "REC-RAN" p))
       (flet ((s (n) (find-symbol n p)))
         `(progn
            (say 1 "run: blocks " (udec ,(s "*REC-BLOCKS*")) ", entered " (udec ,(s "*REC-ENTERED*"))
                 ", native " (udec ,(s "*REC-NATIVE*")) ", interpreted " (udec ,(s "*REC-FALLBACK*")))
-           (say 1 "run: instructions in blocks " (udec ,(s "*REC-RAN*")) ", native " (udec ,(s "*REC-RAN-NATIVE*"))))))))
+           (say 1 "run: instructions in blocks " (udec (,(s "REC-RAN"))) ", native " (udec (,(s "REC-RAN-NATIVE")))))))))
 
 (defmacro rec-reset-if-any ()
   (let ((p (find-package :rec)))
