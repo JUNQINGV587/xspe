@@ -130,7 +130,7 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR NOT XSPE_WITH_VULKAN OR (XSPE_VULKAN_INCLUD
         set(xspe_resolutes ${xspe_resolutes},voodoo)
     endif()
     add_custom_command(OUTPUT ${kit_c}
-        COMMAND ${CMAKE_COMMAND} -E env CTIL_WORKERS=${XSPE_CTIL_WORKERS}
+        COMMAND ${CMAKE_COMMAND} -E env CTIL_WORKERS=${XSPE_CTIL_WORKERS} XSPE_SEARCH_CACHE=${xspe_search_cache}
             $<TARGET_FILE:ctil> --emit ${kit_c} -R ${xspe_resolutes} --prefix ${XSPE_PREFIX} ${kit_lisp} ${XSPE_MAIN}
         DEPENDS ctil vk_limits ${kit_lisp} ${XSPE_MAIN} ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
         COMMENT "ctil: the ${XSPE_MACHINE} machine to C"

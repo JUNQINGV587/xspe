@@ -2096,6 +2096,8 @@ DEF(p_open)
 	const char *path = str_arg(A0, form);
 	FILE *f = fopen(path, A1 != NIL ? "wb" : "rb");
 	L o;
+	if (A1 == NIL)
+		ctil_note_file(path); /* an input of %INPUT-DIGEST (digest.c) */
 	if (!f && A1 == NIL && car(cdr(cdr(cdr(args)))) != NIL)
 		return NIL;
 	if (!f)
@@ -2109,6 +2111,7 @@ DEF(p_probe_file)
 {
 	const char *path = str_arg(A0, form);
 	FILE *f = fopen(path, "rb");
+	ctil_note_input(f ? "probe there" : "probe missing", path, strlen(path), "", 0);
 	if (!f)
 		return NIL;
 	fclose(f);
@@ -2611,7 +2614,8 @@ DEF(p_type_of_kind)
 
 DEF(p_getenv)
 {
-	const char *v = getenv(str_arg(A0, form));
+	const char *name = str_arg(A0, form), *v = getenv(name);
+	ctil_note_input(v ? "env" : "no env", name, strlen(name), v ? v : "", v ? strlen(v) : 0);
 	return v ? mk_str(v, strlen(v)) : NIL;
 }
 

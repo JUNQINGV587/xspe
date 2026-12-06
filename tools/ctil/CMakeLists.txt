@@ -51,6 +51,7 @@ add_executable(ctil
     src/egraph.c
     src/synth.c src/blast.c
     src/worker.c
+    src/digest.c
     ${ctil_stoke_spv_deps})
 target_compile_options(ctil PRIVATE -Wall -Wextra -Wno-unused-parameter)
 target_link_libraries(ctil PRIVATE m)

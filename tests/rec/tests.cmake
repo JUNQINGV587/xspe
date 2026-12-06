@@ -122,3 +122,14 @@ xspe_eval_test(rec_place ${rec_lisp} ${rec_t}/place.lisp)
 xspe_lower_run(rec_spudiff rec_spudiff ${rec_lisp} ${rec_t}/spudiff.lisp)
 # four SPUs' blocks run, translated and found by content on four host threads at once
 xspe_lower_run(rec_sputhreads rec_sputhreads ${rec_lisp} ${rec_t}/sputhreads.lisp ${rec_t}/threads.h ${rec_t}/threads.c)
+
+# the SPU plan search these tests share (src/rec/spux86.lisp's define-rec-guest), once a run: searched in
+# XSPE_CTIL_WORKERS workers and kept in the build's search cache (docs/isel.md, "The search cache"), where
+# each test's own search reads it. With no cache each test searches by itself
+if(xspe_search_cache)
+    add_test(NAME rec_search COMMAND $<TARGET_FILE:ctil> --eval ${rec_lisp})
+    set_tests_properties(rec_search PROPERTIES FIXTURES_SETUP rec_search PROCESSORS ${XSPE_CTIL_WORKERS}
+        ENVIRONMENT CTIL_WORKERS=${XSPE_CTIL_WORKERS})
+    set_tests_properties(rec_diff rec_threads rec_regmapmix rec_regmapvec rec_bench rec_lcode rec_lcode_threads
+        rec_lcodemach rec_place rec_spudiff rec_sputhreads PROPERTIES FIXTURES_REQUIRED rec_search)
+endif()

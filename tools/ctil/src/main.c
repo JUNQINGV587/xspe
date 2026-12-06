@@ -37,6 +37,7 @@ int main(int argc, char **argv)
 	jmp_buf top;
 	if (argc < 2)
 		usage();
+	ctil_argv0 = argv[0];
 	gc_init(&top);
 	lisp_init_symbols();
 	add_feature(":CTIL");
@@ -66,6 +67,7 @@ int main(int argc, char **argv)
 		}
 		eval_init();
 		builtins_init();
+		digest_init();
 		sat_init();
 		mca_init();
 		feg_init();
@@ -110,6 +112,7 @@ int main(int argc, char **argv)
 		}
 		eval_init();
 		builtins_init();
+		digest_init();
 		sat_init();
 		mca_init();
 		feg_init();

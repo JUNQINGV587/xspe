@@ -6,6 +6,7 @@
 * [Prior work](#prior-work)
 * [Status](#status)
   * [PowerPC → x86-64 (`ppcx86.lisp`)](#powerpc--x86-64-ppcx86lisp)
+  * [The search cache](#the-search-cache)
   * [The generic front (`front.lisp`)](#the-generic-front-frontlisp)
   * [Lane maps on x86-64 (`x86vec.lisp`)](#lane-maps-on-x86-64-x86veclisp)
   * [MIPS → MIPS (`mips.lisp`, `mipsmips.lisp`)](#mips--mips-mipslisp-mipsmipslisp)
@@ -337,6 +338,33 @@ workers (by default one for each physical core, at most one for each 2 GiB
 of memory). With 1 worker the search
 runs in ctil alone, as before; the plans are the same byte for byte with
 any count (isel_workers).
+
+### The search cache
+
+PAIR-SEARCH, the door of the SPU's and the PPU's whole searches, keeps the
+plans it found in the build's search cache, under the digest of ctil and of
+everything ctil read before the search ([ctil.md](ctil.md#the-input-digest)):
+an evaluation that read the same takes them from there, and a change to any
+input is another digest, searched whole. An entry is the plans printed with
+every symbol's package and `*print-circle*` labels; plans that do not read
+back the same are refused, the pair named. `XSPE_SEARCH_CACHE` says where,
+as `CPM_SOURCE_CACHE` does for CPM's sources:
+
+* empty (the default): the environment variable `XSPE_SEARCH_CACHE` at
+  configure time when it is set, else `<build>/search-cache`, so each tree
+  keeps its own;
+* an absolute path: a folder that trees share (an entry serves the trees
+  whose ctil binary is the same file, a worktree's build trees and a branch
+  switched back);
+* `OFF`: nothing kept, every search runs. Any other value stops the
+  configure, named.
+
+Nothing is removed from the folder: delete it to empty it. The build's
+`kit.c` and the tests take the folder from the configure (an empty
+`XSPE_SEARCH_CACHE` when it is `OFF`), never from the environment they run
+in. The rec tests that load the same descriptions share one search a run:
+the fixture `rec_search` searches in `XSPE_CTIL_WORKERS` workers first, and
+their own searches read it (`isel_searchcache` tests the cache).
 
 The plans become run-time emitters in the PPU recompiler, `src/rec`
 ([rec.md](rec.md)).

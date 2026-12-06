@@ -187,6 +187,12 @@ xspe_eval_test(isel_x86tiles ${isel_x86_tiles_in} ${CMAKE_CURRENT_LIST_DIR}/x86t
 xspe_eval_test(isel_x86alltiles ${isel_ppcx86_lisp} ${CMAKE_CURRENT_LIST_DIR}/x86alltiles.lisp)
 # X86-COST's kept answers against those computed now, the tables, the model, the forms and the tiles changed
 xspe_eval_test(isel_x86costanswers ${isel_ppcx86_lisp} ${CMAKE_CURRENT_LIST_DIR}/x86costanswers.lisp)
+# PAIR-SEARCH through a search cache of its own: searched once, read back, nothing kept when OFF, plans that
+# do not read back refused
+add_test(NAME isel_searchcache
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DINPUT=${XSPE_CORE};${XSPE_ISEL_CORE};${CMAKE_CURRENT_LIST_DIR}/searchcache.lisp"
+        -DTEST=${CMAKE_CURRENT_LIST_DIR} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/searchcache
+        -P ${CMAKE_CURRENT_LIST_DIR}/searchcache.cmake)
 # X86-TILE-OF by a table per tile list against the search of the lists, a list made again
 xspe_eval_test(isel_x86tileof ${isel_ppcx86_lisp} ${CMAKE_CURRENT_LIST_DIR}/x86tileof.lisp)
 # MIPS -> MIPS: the R5900 as its own host and as the R3000A's (src/isel/mips.lisp,

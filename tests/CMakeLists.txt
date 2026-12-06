@@ -70,6 +70,9 @@ foreach(t basic native coerce)
     ctil_golden(eval_${t}_gc --eval ${xspe_tests}/eval/${t}.out ${xspe_tests}/eval/${t}.lisp)
     set_tests_properties(eval_${t}_gc PROPERTIES ENVIRONMENT CTIL_GC_STRESS=300 TIMEOUT 300)
 endforeach()
+# %INPUT-DIGEST over what an evaluation read, and the cache's file reads and writes (tools/ctil/src/digest.c)
+add_test(NAME eval_digest COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DOUT=${CMAKE_CURRENT_BINARY_DIR}/digest
+    -P ${xspe_tests}/eval/digest.cmake)
 file(GLOB eval_rejects RELATIVE ${xspe_tests}/eval ${xspe_tests}/eval/err_*.lisp)
 foreach(f ${eval_rejects})
     get_filename_component(t ${f} NAME_WE)
@@ -601,6 +604,11 @@ if(TARGET FFmpeg::avcodec)
     set_tests_properties(lower_jpgdec PROPERTIES LABELS golden)
 endif()
 endif()
+
+# the plan searches' cache (cmake/searchcache.cmake) to every test, empty when it is OFF: no test takes
+# a folder from the environment ctest runs in
+get_property(xspe_all_tests DIRECTORY PROPERTY TESTS)
+set_property(TEST ${xspe_all_tests} APPEND PROPERTY ENVIRONMENT "XSPE_SEARCH_CACHE=${xspe_search_cache}")
 
 # CLAUDE.md and .claude/ in ASD-STE100 (.claude/skills/ste100), the checker's own
 # test, and the command guard's cases (.claude/hooks/guard.py)

@@ -480,6 +480,11 @@ void poly_init(void); /* poly.c: exact modular polynomial identity prover mod 2^
 void holes_init(void); /* holes.c: constant-hole templates, GF(2) affine, snippet DB */
 void stoke_init(void); /* stoke.c: STOKE MCMC superoptimizer (CPU + Vulkan GPU) */
 void worker_init(void); /* worker.c: worker processes for a search on all cores */
+void digest_init(void); /* digest.c: the digest of what an evaluation read, for a search's cache */
+/* digest.c: an input of %INPUT-DIGEST (its kind, then two parts), a file read whole as one */
+void ctil_note_input(const char *kind, const void *a, size_t na, const void *b, size_t nb);
+void ctil_note_file(const char *path);
+extern const char *ctil_argv0; /* the path ctil was started by (main.c) */
 void worker_fail(const char *msg); /* in a worker: send MSG to ctil and end; else nothing */
 L std_output(void);
 

@@ -4,6 +4,7 @@
 
 * [Memory](#memory)
 * [Workers](#workers)
+* [The input digest](#the-input-digest)
 * [Usage](#usage)
 * [Lowering](#lowering)
   * [Integers: exact, or trap](#integers-exact-or-trap)
@@ -26,6 +27,7 @@ into C99. It is C99 itself (`tools/ctil/src`).
 | `reader.c` | The standard CL reader: `#+`/`#-` (feature `:ctil`), radix integers, backquote, `#n=` and `#n#` (no circular object) |
 | `print.c` | `prin1` / `princ`, with `*print-circle*` labels and `*print-readably*` (an error for an object that does not read back) |
 | `worker.c` | Worker processes for a long search (below) |
+| `digest.c` | The digest of what an evaluation read, for the search cache (below) |
 | `eval.c` | The evaluator: special operators, non-local exits, lambda lists, multiple values |
 | `builtin.c` | Built-in functions: numbers, lists, strings, hash tables, structs, `format`, streams |
 | `lower.c` | Lowering of the static subset to C99 |
@@ -83,6 +85,29 @@ item under way and says so on stderr.
   fall as 1/N.
 * A worker is a copy of ctil, and the memory that it fills is its own: about
   0.3 GiB for an SPU or PPU worker, 1.2 GiB for an AArch32 worker.
+
+## The input digest
+
+A search's result follows from what ctil read before it, and from ctil
+itself. `digest.c` notes each input in order: the bytes of each file loaded
+or opened for reading, whether a probed file is there, each environment
+value the Lisp reads. Not the paths: the same bytes from another file are
+the same input.
+
+* `(%input-digest NAME)` is SHA-256 of ctil's own binary (`/proc/self/exe`,
+  else the path it was started by: an error when it can read neither), the
+  notes so far and NAME, as 64 hex digits. Two evaluations that read the
+  same things before they ask give the same digest.
+* `(%cache-read PATH)` gives the file PATH as a string, NIL when there is
+  none, and `(%cache-write PATH STRING)` writes it through a temporary file
+  renamed over PATH, so that a reader gets the whole file or none. Neither
+  is an input: a search that ran and one that a cache gave back leave the
+  same notes for what comes after.
+* `CTIL_WORKERS` is not an input: the plans are the same with any count
+  (`isel_workers`).
+
+PAIR-SEARCH keeps a pair's plans under that digest in the build's search
+cache ([isel.md](isel.md#the-search-cache)); `eval_digest` tests the notes.
 
 ## Usage
 

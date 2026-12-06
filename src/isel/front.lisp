@@ -451,10 +451,50 @@
 
   (defvar *pair-search* nil "the pair whose search runs and when it began: (what microseconds), or nil")
 
+  ;; A pair's plans follow from what ctil read before the search (the descriptions, the cost model,
+  ;; the build's switches) and from ctil itself. The build's search cache (XSPE_SEARCH_CACHE,
+  ;; cmake/searchcache.cmake) keeps them under the digest of all of that (%INPUT-DIGEST, ctil's
+  ;; digest.c): a test or a build that read the same takes them from there; a change to any input is
+  ;; another digest, and the search runs whole.
+
+  (defun search-cache-file (what)
+    "the file of WHAT's search in the build's search cache, after what ctil read so far; nil when the
+     build keeps none (XSPE_SEARCH_CACHE=OFF)"
+    (let ((dir (%getenv "XSPE_SEARCH_CACHE")))
+      (and dir (string/= dir "") (format nil "~A/~A.lisp" dir (%input-digest what)))))
+
+  (defun search-cache-text (plans)
+    "PLANS as the search cache keeps them: every symbol with its package, a list held twice labelled"
+    (let ((*package* (find-package :keyword)) (*print-pretty* nil) (*print-circle* t) (*print-readably* t))
+      (prin1-to-string plans)))
+
+  (defun search-cache-plans (text)
+    (let ((*package* (find-package :keyword))) (read-from-string text)))
+
+  (defun same-plans-p (a b)
+    "A and B the same tree: conses and vectors element by element, strings by their characters, the
+     rest EQL (a symbol read back as another is not the same)"
+    (cond ((consp a) (and (consp b) (same-plans-p (car a) (car b)) (same-plans-p (cdr a) (cdr b))))
+          ((stringp a) (and (stringp b) (string= a b)))
+          ((vectorp a) (and (vectorp b) (= (length a) (length b)) (every #'same-plans-p a b)))
+          (t (eql a b))))
+
   (defun pair-search (what search)
-    "SEARCH called for WHAT's plans, stopped past *PAIR-SEARCH-LIMIT* seconds (GUEST-SEARCH checks it)"
-    (let ((*pair-search* (list what (get-internal-real-time))))
-      (funcall search)))
+    "SEARCH called for WHAT's plans, stopped past *PAIR-SEARCH-LIMIT* seconds (GUEST-SEARCH checks it);
+     the plans the build's search cache holds for this search when it has them (SEARCH-CACHE-FILE), and
+     kept there when not: refused when their printed form does not read back the same"
+    (let* ((file (search-cache-file what))
+           (kept (and file (%cache-read file))))
+      (if kept
+          (search-cache-plans kept)
+          (let ((plans (let ((*pair-search* (list what (get-internal-real-time)))) (funcall search))))
+            (when file
+              (let ((text (search-cache-text plans)))
+                (unless (same-plans-p (search-cache-plans text) plans)
+                  (error "isel: the ~A plans do not read back as they print: the search cache cannot keep them"
+                         what))
+                (%cache-write file text)))
+            plans))))
 
   (defun pair-search-check (done total)
     "before the next instruction's search: an error when the pair's search ran
