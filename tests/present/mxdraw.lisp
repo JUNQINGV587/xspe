@@ -10,7 +10,7 @@
 ;;   draw 2  the same draw again: the program cache's hit, no new module
 ;;   draw 3  a dual vertex program: VertexA (slot 0, #x300800) writes the position, VertexB (#x300C00) varying 0 =
 ;;           (0.5 0 0 0); a triangle over the left corner (-1 -1) (0 -1) (-1 3)
-;;   draw 4  a vertex program with a branch: refused (control flow is step 9d), counted
+;;   draw 4  a vertex program whose branch goes to a word that no encoding matches: refused, counted
 ;;   draw 5  (step 9g) VertexB of draw 1, a triangle over the right part (0.5 -1) (3 -1) (0.5 3); the pixel program
 ;;           (#x1400) samples (TEXS 2D.LZ) at (0.75, 0.5) by handle word 1 of the bank SET_BINDLESS_TEXTURE selects
 ;;           (2, of the pixel group: bound at #x383000, word 0 #xFFFFFFFF and word 1 TIC 0 | TSC 1 << 20). Header 0:

@@ -342,9 +342,17 @@
           (t `(if ,test ,a ,b))))
 
   (defparameter *effectful-vocabulary*
-    '("MEM-WRITE" "WMEM-WRITE" "SMEM-WRITE" "SET-MEM" "RAISE" "BRANCH-TO" "NULLIFY" "SET-REG-LOAD" "END-BLOCK")
+    '("MEM-WRITE" "WMEM-WRITE" "SMEM-WRITE" "SET-MEM" "RAISE" "BRANCH-TO" "NULLIFY" "SET-REG-LOAD" "END-BLOCK"
+      "PUSH-TOKEN" "POP-TOKEN")
     "core vocabulary forms that have an effect (guest memory writes, an
-     exception, a write of the next pc, the end of a block: docs/norm.md)")
+     exception, a write of the next pc, the end of a block, a control
+     stack's push and pop: docs/norm.md)")
+
+  (defparameter *guarded-effects* '("PUSH-TOKEN" "POP-TOKEN")
+    "effects that a test may guard: where one branch of a test does such an
+     effect and the other does not, the effect is (if test call :none), not
+     :unknown (a translator follows a control stack's push and pop under
+     their conditions: spvxl.lisp)")
 
   (defun effectful-p (f)
     (and (symbolp f) (not (keywordp f)) (not (member f *pure-fns*))
@@ -369,6 +377,9 @@
           (let ((a (assoc (car p) wa :test #'equal)) (b (assoc (car p) wb :test #'equal)))
             (push (cons (car p)
                         (cond ((and a b (equal (cdr a) (cdr b))) (cdr a))
+                              ((and (consp (car p)) (eq (caar p) :effect)
+                                    (member (symbol-name (second (car p))) *guarded-effects* :test #'string=))
+                               (sx-choose test (if a (cdr a) :none) (if b (cdr b) :none)))
                               ((and (consp (car p)) (eq (caar p) :effect)) :unknown)
                               ((and a b) (sx-choose test (cdr a) (cdr b)))
                               ;; written by one branch only: the other keeps the old value

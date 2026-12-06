@@ -349,11 +349,18 @@ xspe_eval_test(isel_spux86_avx2 ${XSPE_CORE} ${XSPE_SPU} ${xspe_x86_zen3} ${XSPE
     ${XSPE_ISEL_SPUX86} ${CMAKE_CURRENT_LIST_DIR}/spux86q.lisp)
 xspe_eval_test(isel_a64x86 ${XSPE_CORE} ${XSPE_A64_EL0} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_A64X86}
     ${CMAKE_CURRENT_LIST_DIR}/a64x86.lisp)
+# the structurizer (src/isel/struct.lisp, Ramsey's placement, for any guest): named graphs, lowered to C
+# (structc.lisp, lower_struct) and evaluated, then random graphs walked through the graph and through
+# the tokens, and structured exactly when they are reducible (struct.lisp, isel_struct)
+set(struct_lisp ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${PROJECT_SOURCE_DIR}/src/isel/struct.lisp)
+xspe_eval_test(isel_struct ${struct_lisp} ${CMAKE_CURRENT_LIST_DIR}/structc.lisp ${CMAKE_CURRENT_LIST_DIR}/struct.lisp)
+xspe_lower_test(struct ${struct_lisp} ${CMAKE_CURRENT_LIST_DIR}/structc.lisp)
 # SM53's integer instructions on SPIR-V's scalar tiles (src/isel/spv.lisp, :spv-scalar) through the generic
 # front: no pair code (step 9); each plan checked on samples and proved, the others counted by reason
 set(sm53spv_lisp ${XSPE_CORE} ${XSPE_SM53} ${XSPE_SPIRV} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV})
 xspe_eval_test(isel_sm53spv ${sm53spv_lisp} ${CMAKE_CURRENT_LIST_DIR}/sm53spv.lisp)
-# the generated run-time translator (src/isel/spvxl.lisp) on SM53 (sm53xl.lisp): lowered to C, its modules'
+# the generated run-time translator (src/isel/spvxl.lisp, its control flow spvxlf.lisp) on SM53 (sm53xl.lisp):
+# straight code, branches that diverge, loops, BRX, calls and the fallback; lowered to C, its modules'
 # hashes and each reason it refuses (sm53low.lisp); its modules valid for Vulkan 1.2 (spirv-val); and on the
 # device against the interpreter, bit for bit (sm53gpu.lisp, the RSX's runner)
 xspe_lower_test(sm53spv ${sm53spv_lisp} ${CMAKE_CURRENT_LIST_DIR}/sm53xl.lisp ${CMAKE_CURRENT_LIST_DIR}/sm53low.lisp)

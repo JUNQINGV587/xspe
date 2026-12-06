@@ -2,17 +2,22 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The programs of sm53xl.lisp translated in the test harness and as a
-;;;; stage with no harness, then programs the translator refuses, one for
-;;;; each reason it can give here: a branch (flow, step 9d), an EXIT under a
-;;;; predicate (an end decided at run time), no EXIT before the last word, a
-;;;; word that no encoding matches, a constant word past the uniform range,
-;;;; an instruction with no plan for its fields, a float instruction with no
-;;;; plan under mle's policy (MUFU, an approximation; FFMA in a directed
-;;;; rounding, step 9's Q3). Then SM53XLA's programs (hle's policy). Prints
-;;;; each module's word count, why it failed (0: it did not) and at which
-;;;; word, the float environment it took (ENV, its place in the host list),
-;;;; if it has float instructions (FLOATS), how many instructions it relaxed
-;;;; (RELAXED) and an FNV-1a hash of its words; evaluated, (MAIN) prints the
+;;;; stage with no harness, one of them with MaximallyReconvergesKHR, then
+;;;; programs the translator refuses, one for each reason it can give here:
+;;;; a branch out of the program (flow), an EXIT under a predicate that
+;;;; runs on past the last word and no EXIT before the last word (open), a
+;;;; constant word past the uniform range, an instruction with no plan for
+;;;; its fields, a float instruction with no plan under mle's policy (MUFU,
+;;;; an approximation; FFMA in a directed rounding, step 9's Q3), KIL and
+;;;; JMP (flow: not described), a BRX whose register comes from the inputs
+;;;; (brx), a SYNC with no token and a push past the stack's size (crs), a
+;;;; target from a constant buffer (trap), and a word that no encoding
+;;;; matches. Then SM53XLA's programs (hle's policy). Prints each module's
+;;;; word count, why it failed (0: it did not) and at which word, the float
+;;;; environment it took (ENV, its place in the host list), if it has float
+;;;; instructions (FLOATS), how many instructions it relaxed (RELAXED),
+;;;; which fallback it took (0: none, 2: an irreducible graph, 5: a dynamic
+;;;; stack), and an FNV-1a hash of its words; evaluated, (MAIN) prints the
 ;;;; same.
 
 (in-package :isel)
@@ -28,7 +33,13 @@
                   (list* "range" 1 '((mov-c :rd 1 :cbuf-bank 0 :cbuf-offset 5000 :mask 15) (exit)))
                   (list* "plan" 1 '((iadd-r :rd 1 :ra 2 :rb 3 :x 1) (exit)))
                   (list* "mufu-exact" 1 '((mufu :rd 1 :ra 2 :fn 3) (exit)))
-                  (list* "ffma-rz" 1 '((ffma-r :rd 1 :ra 2 :rb 3 :rc 4 :rnd 3) (exit))))
+                  (list* "ffma-rz" 1 '((ffma-r :rd 1 :ra 2 :rb 3 :rc 4 :rnd 3) (exit)))
+                  (list* "kil" 1 '((kil) (exit)))
+                  (list* "jmp" 1 '((jmp :addr 0) (exit)))
+                  (list* "brx-unknown" 1 '(:s (brx :ra 9 :target (:to :s)) (exit)))
+                  (list* "crs" 1 '((sync) (exit)))
+                  (list* "crs-deep" 1 (append (loop repeat 17 collect '(ssy :target (:to :e))) '(:e (exit))))
+                  (list* "trap" 1 '((bra :target 0 :cbuf-form 1) (exit))))
             (mapcar (lambda (p) (list* (car p) 2 (cdr p))) (xla-programs))))
   (defun low-xl-words ()
     "each program's words, then a program whose second word no encoding matches, one list"
@@ -49,8 +60,8 @@
 
 (defmacro def-low-xl-report ()
   "LOW-XL-REPORT: a translator's module words are an array of the builder's size"
-  `(defun low-xl-report (name n words why pc env floats relaxed)
-    (declare (type u32 n why pc env floats relaxed)
+  `(defun low-xl-report (name n words why pc env floats relaxed fallback)
+    (declare (type u32 n why pc env floats relaxed fallback)
              (type (simple-array (unsigned-byte 32) (,(isa.spirv::spv-total-words))) words))
     (let ((h #xCBF29CE484222325))
       (declare (type (unsigned-byte 64) h))
@@ -68,6 +79,8 @@
       (host-write-dec floats)
       (host-write-string " relaxed ")
       (host-write-dec relaxed)
+      (host-write-string " fallback ")
+      (host-write-dec fallback)
       (host-write-string " hash ")
       (host-write-hex h 16)
       (host-newline))))
@@ -82,12 +95,20 @@
         (dotimes (i n) (setf (aref (sm53xla-code x) i) (aref *low-xl-words* (+ at i))))
         (let ((m (sm53xla-translate x n 0 1)))
           (low-xl-report name m (sm53xla-words x) (sm53xla-why x) (sm53xla-fail-pc x) (sm53xla-env x)
-                         (sm53xla-floats x) (sm53xla-relaxed x))))
+                         (sm53xla-floats x) (sm53xla-relaxed x) (sm53xla-fallback x))))
       (let ((x *low-xl*))
         (dotimes (i n) (setf (aref (sm53xl-code x) i) (aref *low-xl-words* (+ at i))))
         (let ((m (sm53xl-translate x n 0 harness)))
           (low-xl-report name m (sm53xl-words x) (sm53xl-why x) (sm53xl-fail-pc x) (sm53xl-env x)
-                         (sm53xl-floats x) (sm53xl-relaxed x))))))
+                         (sm53xl-floats x) (sm53xl-relaxed x) (sm53xl-fallback x))))))
+
+(defun low-xl-reconverge (name at n)
+  "the program of N words from word AT, a stage that declares MaximallyReconvergesKHR"
+  (declare (type u32 at n))
+  (setf (sm53xl-reconverge *low-xl*) 1)
+  (low-xl-run name at n 0)
+  (setf (sm53xl-reconverge *low-xl*) 0)
+  nil)
 
 (defun low-io-run (name at na nb stage)
   "SM53IO's program of NA words from word AT of *LOW-XL-WORDS* (and a second part of NB words after it, when NB is
@@ -101,7 +122,7 @@
           (aref (sm53io-part-entry x) 1) na (aref (sm53io-part-end x) 1) (+ na nb))
     (let ((m (sm53io-translate-parts x 0)))
       (low-xl-report name m (sm53io-words x) (sm53io-why x) (sm53io-fail-pc x) (sm53io-env x)
-                     (sm53io-floats x) (sm53io-relaxed x))
+                     (sm53io-floats x) (sm53io-relaxed x) (sm53io-fallback x))
       (host-write-string "  banks ")
       (host-write-hex (sm53io-bank-mask x) 16)
       (host-write-string " units ")
@@ -117,6 +138,8 @@
     (dolist (p (low-xl-programs))
       (let ((n (length (xl-program (cddr p)))))
         (push `(low-xl-run ,(car p) ,at ,n ,(cadr p)) calls)
+        (when (string= (car p) "ifelse-stage")
+          (push `(low-xl-reconverge "ifelse-reconverge" ,at ,n) calls))
         (incf at n)))
     (push `(low-xl-run "encoding" ,at 3 1) calls)
     (incf at 3)

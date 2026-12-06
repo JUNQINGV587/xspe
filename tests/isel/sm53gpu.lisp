@@ -1,4 +1,4 @@
-;;;; sm53gpu.lisp - differential GPU tests: SM53 straight-line programs through the interpreter and through SPIR-V (isel_sm53spv_gpu).
+;;;; sm53gpu.lisp - differential GPU tests: SM53 programs through the interpreter and through SPIR-V (isel_sm53spv_gpu).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The programs of sm53xl.lisp, each translated by the generated
@@ -13,11 +13,13 @@
 ;;;; bindings 0 and 1). The same file writes the modules for spirv-val
 ;;;; (isel_sm53spv_val, usseval.cmake with Vulkan 1.2), whichever of the two
 ;;;; directory variables is bound; for spirv-val also each program's module
-;;;; with no harness. SM53XLA's programs (hle's float policy) run the same
-;;;; way: MUFU at its special values, where the device's GLSL.std.450
-;;;; functions are exact [GLSL450R17] (LG2(0) = -inf). For spirv-val
-;;;; also SM53IO's stage programs (step 9f) with their interfaces, the ones
-;;;; it translates (io-unmapped is refused).
+;;;; with no harness, and with MaximallyReconvergesKHR. SM53XLA's programs
+;;;; (hle's float policy) run the same way: MUFU at its special values, where
+;;;; the device's GLSL.std.450 functions are exact [GLSL450R17] (LG2(0) =
+;;;; -inf). The control flow programs diverge: each lane takes its branches
+;;;; from its own random inputs, as the lanes of a warp do in the interpreter.
+;;;; For spirv-val also SM53IO's stage programs (step 9f) with their
+;;;; interfaces, the ones it translates (io-unmapped is refused).
 
 (in-package :isel)
 
@@ -97,7 +99,12 @@
     (when (boundp '*usseval-dir*)
       (multiple-value-bind (out why) (xg-translate any (length words) 0)
         (unless out (error "~A: not translated as a stage: why ~D" name why))
-        (xg-write (concatenate 'string name "-stage") "spv" out)))
+        (xg-write (concatenate 'string name "-stage") "spv" out))
+      (if any (setf (sm53xla-reconverge *xg-xa*) 1) (setf (sm53xl-reconverge *xg-x*) 1))
+      (multiple-value-bind (out why) (xg-translate any (length words) 0)
+        (if any (setf (sm53xla-reconverge *xg-xa*) 0) (setf (sm53xl-reconverge *xg-x*) 0))
+        (unless out (error "~A: not translated with reconvergence: why ~D" name why))
+        (xg-write (concatenate 'string name "-reconverge") "spv" out)))
     ;; banks 0 and 1: random words, the same in the interpreter's banks and the uniform buffers
     (dotimes (bank 2)
       (dotimes (i +xg-bank-words+) (setf (aref isa.sm53:*sm53-cb* (+ (* bank 16384) i)) (xg-rnd 32)))

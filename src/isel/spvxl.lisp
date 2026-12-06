@@ -67,11 +67,11 @@
 ;;;;                               src/isa/vk/gen/limits.lisp)
 ;;;;
 ;;;; The targets: (:gpr f) and (:slot s w) are stores of their variables. A
-;;;; write of the next pc (DEFCONTROL :npc) is control flow, refused here
-;;;; (step 9d). A store to memory is refused (step 9h). A write of the
-;;;; register of :role :end (SM53's DONE, at EXIT) ends the walk when its
-;;;; plan is the constant 1 under these fields and the guard is PT; an end
-;;;; that is decided at run time is refused (step 9d).
+;;;; store to memory is refused (step 9h). An instruction that branches,
+;;;; pushes or pops the control stack, or writes the register of :role :end
+;;;; (SM53's DONE, at EXIT) is control flow: spvxlf.lisp makes its
+;;;; functions from its summary, and the walk there writes the program as
+;;;; blocks in structured constructs (step 9d).
 ;;;;
 ;;;; The module (the state of each invocation): the registers and slots are
 ;;;; Private uint variables. main calls the program's function between an
@@ -87,17 +87,25 @@
 ;;;;
 ;;;; The reasons a translation is refused (NAME-WHY): +SPVXL-WHY-ENCODING+
 ;;;; a word no encoding matches; +SPVXL-WHY-PLAN+ no plan for the
-;;;; instruction or for its fields; +SPVXL-WHY-FLOW+ a write of the next pc;
-;;;; +SPVXL-WHY-END+ an end decided at run time; +SPVXL-WHY-MEMORY+ a store
+;;;; instruction or for its fields; +SPVXL-WHY-FLOW+ control flow that is
+;;;; not described (no summary: KIL, JMP) or a target outside the program;
+;;;; +SPVXL-WHY-END+ a read of the end register; +SPVXL-WHY-MEMORY+ a store
 ;;;; or a window access; +SPVXL-WHY-RANGE+ an array word past the uniform
-;;;; range; +SPVXL-WHY-OPEN+ no end before word N; +SPVXL-WHY-FILE+ a
-;;;; register file other than the GPRs; +SPVXL-WHY-FLOAT+ a float
-;;;; instruction with no plan for its fields in any float environment
-;;;; (MUFU under mle's policy, FFMA in a directed rounding);
+;;;; range; +SPVXL-WHY-OPEN+ control that runs on past word N - 1;
+;;;; +SPVXL-WHY-FILE+ a register file other than the GPRs; +SPVXL-WHY-FLOAT+
+;;;; a float instruction with no plan for its fields in any float
+;;;; environment (MUFU under mle's policy, FFMA in a directed rounding);
 ;;;; +SPVXL-WHY-INTERFACE+ an attribute word with no slot of the stage's
 ;;;; interface (:io); +SPVXL-WHY-TEXTURE+ a texture operation the module
 ;;;; cannot take: no unit left, a unit sampled with two dimensions, depths
-;;;; or layerings, or a form the stage has no operation for.
+;;;; or layerings, or a form the stage has no operation for;
+;;;; +SPVXL-WHY-TRAP+ an exception that the fields raise (a target from a
+;;;; constant buffer, a test of state outside the lane); +SPVXL-WHY-CRS+ a
+;;;; push past the control stack's size or a pop with no token, at
+;;;; translation; +SPVXL-WHY-BRX+ a BRX whose register values are not all
+;;;; known; +SPVXL-WHY-ROOM+ the blocks, stack nodes or BRX targets past
+;;;; the build's bounds. A program that the structurizer refuses is not
+;;;; refused: it takes the fallback (spvxlf.lisp, NAME-FALLBACK).
 ;;;;
 ;;;; Textures (step 9g). `:io (:handles FILE)' names the register file of
 ;;;; the bound handles (SM53's TH). A texture tile of spv.lisp (an
@@ -141,6 +149,10 @@
 (defconstant +spvxl-why-float+ 9)
 (defconstant +spvxl-why-interface+ 10)
 (defconstant +spvxl-why-texture+ 11)
+(defconstant +spvxl-why-trap+ 12)
+(defconstant +spvxl-why-crs+ 13)
+(defconstant +spvxl-why-brx+ 14)
+(defconstant +spvxl-why-room+ 15)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(define-spv-translator spvxl-guard-plan spvxl-dag))
@@ -375,13 +387,13 @@
   ;; ---- one instruction's emitter -------------------------------------------------
 
   (defun spvxl-variant-body (name variant end npc arrays)
-    "the forms writing VARIANT's plans and stores -> 1 when it ends the program"
+    "the forms writing VARIANT's plans and stores -> 0"
     (destructuring-bind (cost guards writes assume) variant
       (declare (ignore cost guards assume))
       ;; every write is a uint (SPV-SCALAR-WRITE-KIND)
       (progn
         (multiple-value-bind (steps roots) (spvxl-dag (mapcar (lambda (w) (cons (cdr w) :u32)) writes))
-          (let ((stores nil) (checks nil) (live nil) (ends nil))
+          (let ((stores nil) (checks nil) (live nil))
             (loop for w in writes for r in roots
                   do (let ((target (car w)))
                        (cond ((eq r :none)
@@ -392,7 +404,7 @@
                               (push `(,(spvxl-sym name "FAIL") x ,+spvxl-why-flow+) checks))
                              ((and (eq (car target) :slot) end
                                    (string= (symbol-name (second target)) (symbol-name end)))
-                              (push (spvxl-static-value steps r) ends))
+                              (push `(,(spvxl-sym name "FAIL") x ,+spvxl-why-flow+) checks))
                              ((eq (car target) :gpr)
                               (push r live)
                               (push `(when (= ,r 0) (,(spvxl-sym name "FAIL") x ,+spvxl-why-plan+)) checks)
@@ -408,23 +420,15 @@
                               (push `(when (= ,r 0) (,(spvxl-sym name "FAIL") x ,+spvxl-why-plan+)) checks)
                               (push `(,(spvxl-sym name "OUT-STORE") x (wrap 32 ,(third target)) ,r) stores))
                              (t (push `(,(spvxl-sym name "FAIL") x ,+spvxl-why-file+) checks)))))
-            (let ((end-form (if ends
-                                `(let ((e ,(first ends)))
-                                   (declare (type s64 e))
-                                   (cond ((= e 1) 1)
-                                         ((= e 0) 0)
-                                         (t (,(spvxl-sym name "FAIL") x ,+spvxl-why-end+) 0)))
-                                0)))
-              (spvxl-block name steps (remove :none live) arrays
-                           `(,@(reverse checks)
-                             (when (= (,(spvxl-sym name "WHY") x) 0)
-                               ,@(reverse stores))
-                             ,end-form))))))))
+            (spvxl-block name steps (remove :none live) arrays
+                         `(,@(reverse checks)
+                           (when (= (,(spvxl-sym name "WHY") x) 0)
+                             ,@(reverse stores))
+                           0)))))))
 
   (defun spvxl-insn-emitter (name fn insn variants end npc arrays why)
     "(FN x word pc) for INSN's VARIANTS: the first whose field tests hold
-     writes its plans -> 1 when it ends the program; none -> refused, WHY
-     the reason"
+     writes its plans; none -> refused, WHY the reason"
     (let ((fields (insn-fields insn)))
       `(defun ,fn (x word pc)
          (declare (type ,(spvxl-sym name "XL") x) (type (unsigned-byte 64) word) (type u64 pc)
@@ -504,9 +508,12 @@
          (guard-plan (and guard (spvxl-guard-plan isa host-table guard)))
          (*spvxl-rows* nil) (*spvxl-ops* nil) (*spvxl-max-steps* 1) (*spvxl-max-tests* 1)
          (fns nil) (cases nil))
+    (multiple-value-bind (flow-forms flow)
+        (spvxl-flow-forms name isa host-table (first all-tilings) arrays skip decode bytes gzero)
     ;; each instruction's emitter under each host (one for the hosts whose
-    ;; plans are equal), chosen by the host being tried (NAME-ENV)
-    (dolist (x (first all-tilings))
+    ;; plans are equal), chosen by the host being tried (NAME-ENV); a flow
+    ;; instruction is written by the flow (spvxlf.lisp), not by its variants
+    (dolist (x (remove-if (lambda (x) (member (insn-index (find-insn isa (car x))) flow)) (first all-tilings)))
       (let* ((insn (find-insn isa (car x)))
              (pkg (symbol-package (insn-name insn)))
              (why (if (spv-float-insn-p (insn-body insn) pkg) +spvxl-why-float+ +spvxl-why-plan+))
@@ -634,7 +641,9 @@
            (live (make-array ,nmax :element-type '(unsigned-byte 8) :initial-element 0)
             :type (simple-array (unsigned-byte 8) (,nmax)))
            (tv (make-array ,tmax :element-type '(unsigned-byte 8) :initial-element 0)
-            :type (simple-array (unsigned-byte 8) (,tmax))))
+            :type (simple-array (unsigned-byte 8) (,tmax)))
+           ;; the flow's (spvxlf.lisp)
+           ,@(spvxl-flow-slots code-words (core::find-stack isa nil)))
 
          ;; the step table: seven words a row (SPVXL-ROW)
          (declaim (type (simple-array (unsigned-byte 32) (,(length table))) ,tab))
@@ -950,7 +959,7 @@
              (otherwise (,(s "FAIL") x ,+spvxl-why-plan+) 0)))
 
          (defun ,(s "INSN") (x index word pc)
-           "instruction INDEX (WORD at byte address PC) under its guard -> 1 when it ends the program"
+           "data instruction INDEX (WORD at byte address PC) under its guard"
            (declare (type ,(s "XL") x) (type s32 index) (type (unsigned-byte 64) word) (type u64 pc))
            (let ((g (,(s "GUARD-STATIC") word)) (sh (,(s "SH") x)) (merge 0))
              (declare (type s64 g) (type u32 merge))
@@ -967,42 +976,46 @@
                         (isa.spirv::sps-if sh c then merge merge)
                         (isa.spirv::sps-label sh then)))
                     ;; one call of the dispatch: each call is a copy in the lowered C
-                    (let ((ended (,(s "DISPATCH") x index word pc)))
-                      (cond ((= merge 0) ended)
-                            (t (isa.spirv::sps-branch sh merge)
-                               (isa.spirv::sps-label sh merge)
-                               ;; an end under a guard read at run time is control flow
-                               (if (= ended 1) (,(s "FAIL") x ,+spvxl-why-end+) 0))))))))
+                    (,(s "DISPATCH") x index word pc)
+                    (unless (= merge 0)
+                      (isa.spirv::sps-branch sh merge)
+                      (isa.spirv::sps-label sh merge))
+                    0))))
 
-         (defun ,(s "WALK-PART") (x n entry)
-           "words ENTRY .. N - 1 into the block being written, to the part's end"
-           (declare (type ,(s "XL") x) (type u32 n entry))
-           (let ((i entry) (done 0))
-             (declare (type u32 i) (type u1 done))
-             (loop
-               (when (or (= done 1) (/= (,(s "WHY") x) 0)) (return))
-               (when (>= i n) (,(s "FAIL") x ,+spvxl-why-open+) (return))
-               (let ((pc (* i ,bytes)))
-                 (declare (type u64 pc))
-                 (setf (,(s "PC") x) i (,(s "OP") x) -1)
-                 (unless (= (,skip pc 0) 1)
-                   (let* ((word (aref (,(s "CODE") x) i)) (index (,decode word)))
-                     (declare (type (unsigned-byte 64) word) (type s32 index))
-                     (setf (,(s "OP") x) index)
-                     (if (< index 0)
-                         (,(s "FAIL") x ,+spvxl-why-encoding+)
-                         (setq done (if (= (,(s "INSN") x index word pc) 1) 1 0))))))
-               (setq i (+ i 1)))
-             nil))
+         ,@flow-forms
+
+         (defun ,(s "PART-FLOW") (x k)
+           "part K's flow (NAME-FLOW) into the function being written -> the last word of its blocks
+            in PART-LAST[K]"
+           (declare (type ,(s "XL") x) (type u32 k))
+           (,(s "FLOW") x (aref (,(s "PART-END") x) k) (aref (,(s "PART-ENTRY") x) k))
+           (let ((last 0))
+             (declare (type u32 last))
+             (dotimes (b (,(s "NBLOCKS") x))
+               (unless (= b (,(s "EXITB") x))
+                 (setq last (max last (aref (,(s "B-END") x) b)))))
+             (setf (aref (,(s "PART-LAST") x) k) last))
+           nil)
 
          (defun ,(s "WALK") (x)
-           "the parts into the block being written, in order: the end of part k goes on to part k + 1
-            (the same registers and outputs: one lane's), the last one's ends the program"
+           "the parts into the body function, in order: one part is the body itself; with more, each
+            part is a function that the body calls, so the end of part k (its return) goes on to part
+            k + 1 (the same registers and outputs: one lane's), and the last one's ends the program"
            (declare (type ,(s "XL") x))
-           (dotimes (k (min (,(s "PARTS") x) 4))
-             (when (= (,(s "WHY") x) 0)
-               (,(s "WALK-PART") x (aref (,(s "PART-END") x) k) (aref (,(s "PART-ENTRY") x) k))
-               (setf (aref (,(s "PART-LAST") x) k) (,(s "PC") x))))
+           (let* ((sh (,(s "SH") x)) (m (isa.spirv::sps-m sh)) (np (min (,(s "PARTS") x) 4)) (fallback 0))
+             (declare (type u32 np) (type u8 fallback))
+             (if (<= np 1)
+                 (,(s "PART-FLOW") x 0)
+                 (progn
+                   (dotimes (k np)
+                     (setf (aref (,(s "PART-FN") x) k) (isa.spirv::spv-id m))
+                     (isa.spirv::sps-call sh (aref (,(s "PART-FN") x) k)))
+                   (dotimes (k np)
+                     (when (= (,(s "WHY") x) 0)
+                       (isa.spirv::sps-begin-function sh (aref (,(s "PART-FN") x) k))
+                       (,(s "PART-FLOW") x k)
+                       (setq fallback (max fallback (,(s "FALLBACK") x)))))
+                   (setf (,(s "FALLBACK") x) fallback))))
            nil)
 
          (defun ,(s "HARNESS-BASE") (x)
@@ -1104,6 +1117,9 @@
                (isa.spirv::sps-call sh fini)
                (isa.spirv::sps-begin-function sh body)
                (,(s "WALK") x)
+               (when (= (,(s "RECONVERGE") x) 1)
+                 (isa.spirv:spv-op m OpExtension "SPV_KHR_maximal_reconvergence")
+                 (isa.spirv:spv-op m OpExecutionMode (isa.spirv::sps-main sh) 'MaximallyReconvergesKHR))
                (isa.spirv::sps-begin-function sh init)
                (when (= harness 1) (,(s "HARNESS-IO") x 0))
                (isa.spirv::sps-begin-function sh fini)
@@ -1135,4 +1151,4 @@
                (when (or (/= count 0) (>= (+ k 1) ,(length entries))
                          (not (or (= (,(s "WHY") x) ,+spvxl-why-plan+) (= (,(s "WHY") x) ,+spvxl-why-float+))))
                  (return count))
-               (setq k (+ k 1))))))))))
+               (setq k (+ k 1)))))))))))

@@ -134,7 +134,6 @@ one front-end per pair:
   as Private variables, a global word array as Uniform blocks, and a
   named reason for each program it refuses (`+spvxl-why-...+`; a float
   instruction with no plan in any float environment, `+spvxl-why-float+`).
-  Straight code only: a write of the next pc is refused until step 9d.
   Its `:hosts` are the float environments to try, in order (step 9's G9:
   DenormFlushToZero, then DenormPreserve); a program takes the first in
   which each instruction has a plan, and the module declares that
@@ -146,7 +145,26 @@ one front-end per pair:
   instructions (`floats`). SM53's in
   the tests (`tests/isel/sm53xl.lisp`: `lower_sm53spv`,
   `isel_sm53spv_val`, `isel_sm53spv_gpu`, bit for bit against the
-  interpreter);
+  interpreter, with lanes that diverge);
+* `spvxlf.lisp`: the translator's control flow (step 9's G5 and G6). Each
+  instruction's control summary (`guest-flow` in `front.lisp`: its branch,
+  its push and pop of the control stack that `defstack` declares, its end,
+  each under a condition) becomes generated functions; at translation the
+  walk follows them with the stack as a value, so that a pop is a plain
+  edge; a BRX's register is followed back to the values that the fields
+  write, and the branch is a switch on them; the blocks go to the
+  structurizer, and its tokens become SPIR-V loop and selection
+  constructs. An irreducible graph, or a stack that two paths reach
+  differently, takes the fallback: a loop around a switch on a block
+  number, with the stack in Private variables. With
+  `VK_KHR_shader_maximal_reconvergence` the module declares
+  MaximallyReconvergesKHR;
+* `struct.lisp`: a control flow graph's structured form, for any guest and
+  host: Ramsey's placement [RAMSEY22] of block and loop scopes on the
+  dominator tree, with ScarletNX's change for the code that leaves a loop,
+  as tokens that an emitter writes in order (`isel_struct`: named graphs,
+  and random graphs walked through the graph and through the tokens;
+  `lower_struct`);
 * `spuspv.lisp` (SPU -> SPIR-V): `spu-matches` finds a single SPIR-V
   operation with the same meaning as an SPU instruction; `spu-tilings`
   covers an SPU lane map with several of the integer tiles, cheapest

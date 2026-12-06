@@ -240,7 +240,7 @@ set(present_mx_lisp ${XSPE_CORE} ${XSPE_LIB} ${XSPE_MME} ${XSPE_MAXWELL_GM20B} $
     ${PROJECT_SOURCE_DIR}/src/sys/nx/gpuvk.lisp)
 xspe_eval_test(present_mxtrace ${present_mx_lisp} ${present_t}/mxgpu.lisp ${present_t}/mxtrace.lisp)
 # the first draws (step 9f): SM53 programs translated at run time, cached, drawn; a dual vertex program; a program
-# with a branch refused (mxdraw.lisp); in ctil --eval against the reference device and model (mxdrawt.lisp), and
+# with a bad branch refused (mxdraw.lisp); in ctil --eval against the reference device and model (mxdrawt.lisp), and
 # on the real device
 xspe_eval_test(present_mxdrawt ${present_mx_lisp} ${present_t}/mxdraw.lisp ${present_t}/mxdrawt.lisp)
 # local only: the build's SM53 translator on a folder of ScarletNX corpus files, counts only (sm53corp.lisp); the

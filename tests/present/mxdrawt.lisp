@@ -1,5 +1,5 @@
 ;; mxdraw.lisp against the reference device and Vulkan (the DEFVK model): the first draws of the 3D engine reach the
-;; model as Vulkan draws with their pipeline's modules (step 9f), the draw with a branch reaches none
+;; model as Vulkan draws with their pipeline's modules (step 9f), the draw with a bad branch reaches none
 
 (in-package :isa.maxwell)
 

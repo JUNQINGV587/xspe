@@ -42,7 +42,8 @@
           isa.sm53::imul-r isa.sm53::imad-r isa.sm53::xmad-r isa.sm53::lea-lr isa.sm53::shf-lr
           isa.sm53::icmp-r isa.sm53::i2i-r
           isa.sm53::pset isa.sm53::psetp
-          isa.sm53::bra
+          isa.sm53::bra isa.sm53::brx isa.sm53::jmp isa.sm53::ssy isa.sm53::sync isa.sm53::pbk isa.sm53::brk
+          isa.sm53::pcnt isa.sm53::cont isa.sm53::cal isa.sm53::ret isa.sm53::pret isa.sm53::pexit isa.sm53::kil
           isa.sm53::fadd-r isa.sm53::fadd-c isa.sm53::fmul-r isa.sm53::ffma-r isa.sm53::fmnmx-r
           isa.sm53::fsetp-r isa.sm53::fset-r isa.sm53::fcmp-r isa.sm53::rro-r isa.sm53::fchk-r isa.sm53::mufu))
 
@@ -163,9 +164,10 @@
     (apply #'isa.sm53::sm53-assemble (intern (symbol-name name) :isa.sm53) fields))
 
   (defun xl-program (items)
-    "ITEMS ((name field value ...) ...) laid out from word 0, a scheduling word before each three
-     (SM53-PROGRAM) -> the words"
-    (coerce (isa.sm53::sm53-program (mapcar (lambda (it) (cons (intern (symbol-name (car it)) :isa.sm53) (cdr it)))
+    "ITEMS ((name field value ...) or a label ...) laid out from word 0, a scheduling word before
+     each three (SM53-PROGRAM; a field (:to label) is the label's target) -> the words"
+    (coerce (isa.sm53::sm53-program (mapcar (lambda (it)
+                                              (if (symbolp it) it (cons (intern (symbol-name (car it)) :isa.sm53) (cdr it))))
                                             items))
             'list))
 
@@ -243,7 +245,100 @@
            '((fadd-r :rd 4 :ra 1 :rb 2 :ftz 1)
              (fmul-r :rd 5 :ra 1 :rb 2 :fmz 1)
              (fadd-r :rd 6 :ra 4 :rb 5 :ftz 1)
-             (exit)))))
+             (exit)))
+     ;; the control flow (step 9d), each lane on its own path from its inputs. An if and an else that
+     ;; join at an SSY's SYNC, under a predicate that each lane computes
+     (cons "ifelse"
+           '((isetp-r :pred-d 0 :pred-dn 7 :ra 1 :rb 2 :cmp 1 :signed 1 :pred-s 7)
+             (ssy :target (:to :join))
+             (bra :target (:to :else) :pred 0)
+             (iadd32i :rd 3 :ra 1 :imm32 5)
+             (sync)
+             :else
+             (iadd32i :rd 3 :ra 2 :imm32 7)
+             (sync)
+             :join
+             (iadd-r :rd 4 :ra 3 :rb 1)
+             (exit)))
+     ;; a loop of 0 to 7 rounds (R1's low bits) that a BRK under a predicate leaves (PBK)
+     (cons "loopbrk"
+           '((lop32i :rd 5 :ra 1 :imm32 7 :op 0)
+             (mov32i :rd 6 :imm32 0)
+             (pbk :target (:to :out))
+             :head
+             (isetp-r :pred-d 0 :pred-dn 7 :ra 6 :rb 5 :cmp 6 :pred-s 7)
+             (brk :pred 0)
+             (iadd32i :rd 6 :ra 6 :imm32 1)
+             (iadd-r :rd 7 :ra 7 :rb 6)
+             (bra :target (:to :head))
+             :out
+             (exit)))
+     ;; a loop whose odd rounds CONT to its latch (PCNT in the loop, as compilers write it), left by BRK
+     (cons "loopcont"
+           '((lop32i :rd 5 :ra 1 :imm32 7 :op 0)
+             (mov32i :rd 6 :imm32 0)
+             (pbk :target (:to :out))
+             :head
+             (pcnt :target (:to :next))
+             (iadd32i :rd 6 :ra 6 :imm32 1)
+             (lop32i :rd 8 :ra 6 :imm32 1 :op 0)
+             (isetp-i :pred-d 1 :pred-dn 7 :ra 8 :imm 1 :cmp 2 :pred-s 7)
+             (cont :pred 1)
+             (iadd-r :rd 7 :ra 7 :rb 6)
+             (cont)
+             :next
+             (isetp-r :pred-d 0 :pred-dn 7 :ra 6 :rb 5 :cmp 6 :pred-s 7)
+             (brk :pred 0)
+             (bra :target (:to :head))
+             :out
+             (exit)))
+     ;; an EXIT under a predicate: the lanes where it holds end there with their registers
+     (cons "exitcond"
+           '((isetp-r :pred-d 0 :pred-dn 7 :ra 1 :rb 2 :cmp 1 :pred-s 7)
+             (iadd32i :rd 3 :ra 1 :imm32 1)
+             (exit :pred 0)
+             (iadd32i :rd 4 :ra 2 :imm32 2)
+             (exit)))
+     ;; BRX on a register that MOV32I writes, the second under a predicate: a switch over both targets
+     (cons "brx"
+           '(:start
+             (isetp-r :pred-d 0 :pred-dn 7 :ra 1 :rb 2 :cmp 1 :pred-s 7)
+             (mov32i :rd 9 :imm32 (:to :c0))
+             (mov32i :rd 9 :imm32 (:to :c1) :pred 0)
+             (brx :ra 9 :target (:to :start))
+             :c0
+             (iadd32i :rd 3 :ra 1 :imm32 11)
+             (bra :target (:to :end))
+             :c1
+             (iadd32i :rd 3 :ra 2 :imm32 13)
+             :end
+             (exit)))
+     ;; a loop with two entries (irreducible): the fallback, a switch on the block in a loop
+     (cons "irred"
+           '((isetp-r :pred-d 0 :pred-dn 7 :ra 1 :rb 2 :cmp 1 :pred-s 7)
+             (lop32i :rd 5 :ra 1 :imm32 3 :op 0)
+             (iadd32i :rd 5 :ra 5 :imm32 1)
+             (bra :target (:to :b) :pred 0)
+             :a
+             (iadd32i :rd 6 :ra 6 :imm32 1)
+             :b
+             (iadd32i :rd 5 :ra 5 :imm32 #xFFFFFFFF)
+             (isetp-i :pred-d 1 :pred-dn 7 :ra 5 :imm 1 :cmp 6 :pred-s 7)
+             (bra :target (:to :a) :pred 1)
+             (exit)))
+     ;; one function that CAL calls from two places, with a RET under a predicate: the stack differs
+     ;; between the calls, so it is the stack of each invocation at run time (the fallback)
+     (cons "call"
+           '((isetp-r :pred-d 0 :pred-dn 7 :ra 1 :rb 2 :cmp 1 :pred-s 7)
+             (mov32i :rd 7 :imm32 0)
+             (cal :target (:to :fn))
+             (cal :target (:to :fn))
+             (exit)
+             :fn
+             (iadd-r :rd 7 :ra 7 :rb 1)
+             (ret :pred 0)
+             (iadd32i :rd 7 :ra 7 :imm32 100)
+             (ret)))))
 
   ;; SM53XLA's program: MUFU at its special values (on the device: exact,
   ;; the GLSL.std.450 functions' special values [GLSL450R17] under

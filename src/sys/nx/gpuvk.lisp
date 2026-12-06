@@ -23,8 +23,8 @@
 ;;;;            (src/present/pdraw.lisp). A draw whose program is not
 ;;;;            translated is refused: counted in *MX-VK-UNSHADED* by reason
 ;;;;            (*MX-VK-WHY*) and in the presenter's skipped draws (reason
-;;;;            0), said once. A program with a branch is refused (control
-;;;;            flow is step 9d); so is an integer vertex attribute or
+;;;;            0), said once. A program whose control flow the translator
+;;;;            refuses is refused (spvxlf.lisp); so is an integer vertex attribute or
 ;;;;            colour target (the modules read and write floats), and a
 ;;;;            draw with no pixel program
 ;;;;   launch   a compute launch is not run (counted by compute.lisp)

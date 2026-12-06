@@ -28,7 +28,7 @@
   (export '(guest-slots guest-flag-slots guest-files guest-uniform-files guest-uniform-value-p
             guest-readers guest-default-npc
             guest-field-widths guest-uwidth-leaf-for guest-state-view static-unchanged
-            guest-effects guest-front guest-search guest-flag-target-p
+            guest-effects guest-flow guest-front guest-search guest-flag-target-p
             guest-insn-flag-info block-live-flags variant-for-live-flags variant-dead-flags-cost
             verify-guest-variant prove-guest-variant prove-guest-tilings
             print-guest-tilings print-guest-proofs dump-guest-tilings)))
@@ -333,6 +333,102 @@
                        ;; out of its slots): not native
                        (when (guest-unnamed-state-p view sl fl) (return (values :fail nil)))
                        (push (cons target (funcall mmodel view)) out))))))))))
+
+  ;; ---- control summaries (step 9's gap G5) ----------------------------------------
+  ;; What an instruction does to the control, read from its body as its writes
+  ;; are, so that a translator can build the program's graph before it writes
+  ;; any code (spvxl.lisp). SYMEXEC runs the body with the default next pc and
+  ;; the traps split out (SYMEXEC-TRAPS); the next pc's value, the end
+  ;; register's (:role :end) and the control stack's pushes and pops
+  ;; (PUSH-TOKEN, POP-TOKEN: effects a test may guard, symexec.lisp) are each
+  ;; a tree of tests over the case where the effect is done. The body reads
+  ;; its exception place and its end register as 0: a step starts with no
+  ;; exception, and a lane that ended runs no more.
+
+  (defun flow-done-value (e done-p)
+    "E, a tree of (if c a b) whose leaves DONE-P tells (t where the effect
+     is done), as a value: 1 where it is done, else 0"
+    (cond ((and (consp e) (eq (car e) 'if) (= (length e) 4))
+           (let ((a (flow-done-value (third e) done-p)) (b (flow-done-value (fourth e) done-p)))
+             (if (equal a b) a `(if ,(second e) ,a ,b))))
+          ((funcall done-p e) 1)
+          (t 0)))
+
+  (defun flow-leaves (e)
+    "the leaves of E, a tree of (if c a b)"
+    (if (and (consp e) (eq (car e) 'if) (= (length e) 4))
+        (union (flow-leaves (third e)) (flow-leaves (fourth e)) :test #'equal)
+        (list e)))
+
+  (defun guest-flow (isa insn)
+    "-> INSN's control summary, a plist: :flow nil for an instruction that
+     only falls through; else :branch (cond target) the next pc where COND
+     (a value, 1 or 0) is 1, :push (cond kind target), :pop (cond kind), :end
+     cond, :traps the static tests under which the body raises, or :fail
+     why (a string) for a control effect that is not one of these. Each
+     expression is over INSN's fields, PC and the state's leaves
+     (GUEST-STATE-VIEW)"
+    (let* ((ctrl (find-control isa nil))
+           (npc-place (and ctrl (getf ctrl :npc)))
+           (def-npc (guest-default-npc isa))
+           (exc (find-exceptions isa nil))
+           (exc-place (and exc (core::exct-place exc)))
+           (end-file (find :end (core::find-regs isa nil) :key #'core::rf-role))
+           (end-place (and end-file `(,(core::rf-slot end-file) cpu)))
+           (zeros (remove nil (list (and exc-place (cons exc-place 0)) (and end-place (cons end-place 0))
+                                    (and end-file (cons `(:rf ,(core::rf-name end-file)) 0)))))
+           (*assume* nil)
+           (*pure-fns* (guest-readers isa))
+           (*static-test-p* nil)
+           (*static-guards* nil)
+           (*field-widths* (guest-field-widths isa insn))
+           (slots (guest-slots isa))
+           (view (lambda (e) (simp (guest-state-view isa (sublis zeros e :test #'equal) :slots slots))))
+           (npc nil) (end nil) (push nil) (pop nil) (data nil))
+      (unless (and npc-place def-npc) (return-from guest-flow '(:fail "no next pc (DEFCONTROL)")))
+      (multiple-value-bind (w traps) (symexec-traps (cons `(setf ,npc-place ,def-npc) (insn-canon insn)))
+        (let ((seen nil))
+          (dolist (p w)
+            (unless (member (car p) seen :test #'equal)
+              (push (car p) seen)
+              (let ((place (car p)) (v (cdr p)))
+                (cond ((eq place :unsupported) (return-from guest-flow '(:fail "unsupported")))
+                      ((or (eq v :unknown) (mentions-p v '(:unknown)))
+                       (return-from guest-flow '(:fail "unknown")))
+                      ((equal place `(:place ,npc-place)) (setq npc v))
+                      ((and end-file (or (equal place `(:place ,end-place))
+                                         (equal place `(:place (:rf ,(core::rf-name end-file))))))
+                       (setq end v))
+                      ((and (consp place) (eq (car place) :effect) (string= (symbol-name (second place)) "PUSH-TOKEN"))
+                       (setq push v))
+                      ((and (consp place) (eq (car place) :effect) (string= (symbol-name (second place)) "POP-TOKEN"))
+                       (setq pop v))
+                      ((and (consp place) (eq (car place) :effect)) (return-from guest-flow '(:fail "effect")))
+                      (t (push place data)))))))
+        (let* ((npc (and npc (funcall view npc)))
+               (def (funcall view def-npc))
+               (targets (and npc (remove def (flow-leaves npc) :test #'equal)))
+               (calls (lambda (e) (remove :none (flow-leaves e))))
+               (static-traps (mapcar view traps)))
+          (when (or (member :unknown traps) (notevery #'static-p static-traps))
+            (return-from guest-flow '(:fail "a trap read at run time")))
+          (when (> (length targets) 1) (return-from guest-flow '(:fail "two targets")))
+          (when (and push (> (length (funcall calls push)) 1)) (return-from guest-flow '(:fail "two pushes")))
+          (when (and pop (> (length (funcall calls pop)) 1)) (return-from guest-flow '(:fail "two pops")))
+          (cond ((not (or targets end push pop)) '(:flow nil))
+                (data '(:fail "a control effect with other writes"))
+                (t
+                 (let ((pc (and push (first (funcall calls push)))) (oc (and pop (first (funcall calls pop)))))
+                   (list :flow t
+                         :traps static-traps
+                         :branch (and targets
+                                      (list (flow-done-value npc (lambda (e) (equal e (first targets))))
+                                            (first targets)))
+                         :push (and pc (list (funcall view (flow-done-value push (lambda (e) (equal e pc))))
+                                             (eval (second pc)) (funcall view (third pc))))
+                         :pop (and oc (list (funcall view (flow-done-value pop (lambda (e) (equal e oc))))
+                                            (eval (second oc))))
+                         :end (and end (funcall view end))))))))))
 
   ;; ---- lazy :role :flags liveness & dead-flag elision ----------------------------
 
