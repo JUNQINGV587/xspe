@@ -4,14 +4,8 @@
 # (model/<name>.lisp), each its own ISA on one state. A machine narrows the
 # list (the C64: mos6510) and sets XSPE_M6502_BUS for its memory map
 # (bus.lisp). The guest role (exec, asm) and the host role (enc, cost).
-file(GLOB xspe_m6502_models RELATIVE ${CMAKE_CURRENT_LIST_DIR}/model ${CMAKE_CURRENT_LIST_DIR}/model/*.lisp)
-list(TRANSFORM xspe_m6502_models REPLACE "\\.lisp$" "")
-set(XSPE_M6502_MODELS mos6502 CACHE STRING "6502 family CPU models: src/isa/m6502/model/<model>.lisp, a list")
-foreach(m ${XSPE_M6502_MODELS})
-    if(NOT m IN_LIST xspe_m6502_models)
-        message(FATAL_ERROR "XSPE_M6502_MODELS: no model ${m} (${xspe_m6502_models})")
-    endif()
-endforeach()
+# the build's models of the family (cmake/models.cmake)
+xspe_isa_models(m6502 ${CMAKE_CURRENT_LIST_DIR} mos6502)
 # its isel files are src/isel/m65.lisp (the host layer) and m65<host>.lisp,
 # <guest>m65.lisp (pairs): the name "m6502" would be cut by the 8-char rule
 set(XSPE_PAIR_NAME_m6502 m65)
@@ -20,10 +14,8 @@ set(XSPE_PAIR_NAME_m6502 m65)
 # (bus.lisp) when BUS is true. A test of some models calls it for them.
 function(xspe_m6502_files var models bus)
     set(d ${CMAKE_CURRENT_FUNCTION_LIST_DIR})
-    set(l ${d}/package.lisp ${d}/model.lisp)
-    foreach(m ${models})
-        list(APPEND l ${d}/model/${m}.lisp)
-    endforeach()
+    xspe_isa_model_files(model_files m6502 ${d} "${models}")
+    set(l ${d}/package.lisp ${d}/model.lisp ${model_files})
     list(APPEND l ${d}/state.lisp)
     if(bus)
         list(APPEND l ${d}/bus.lisp)
