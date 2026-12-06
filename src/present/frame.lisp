@@ -23,9 +23,9 @@
 
 (in-package :present)
 
-(defmacro present-targets () 32)
+(defmacro present-targets () 128)
 (defmacro present-pipelines () 1024)
-(defmacro present-max-images () 2048)
+(defmacro present-max-images () 2049)
 
 (defstruct (present (:conc-name pr-))
   (open 0 :type u1)
@@ -63,16 +63,16 @@
   (want-color (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (4)))
   ;; render targets: guest surface -> image
-  (target-address (make-array 32 :element-type '(unsigned-byte 64) :initial-element 0)
-   :type (simple-array (unsigned-byte 64) (32)))
-  (target-width (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0)
-   :type (simple-array (unsigned-byte 32) (32)))
-  (target-height (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0)
-   :type (simple-array (unsigned-byte 32) (32)))
-  (target-format (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0)
-   :type (simple-array (unsigned-byte 32) (32)))
-  (target-image (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0)
-   :type (simple-array (unsigned-byte 32) (32)))
+  (target-address (make-array 128 :element-type '(unsigned-byte 64) :initial-element 0)
+   :type (simple-array (unsigned-byte 64) (128)))
+  (target-width (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (128)))
+  (target-height (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (128)))
+  (target-format (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (128)))
+  (target-image (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (128)))
   (target-count 0 :type u32)
   (target-next 0 :type u32)             ; the slot to replace when the cache is full
   ;; pipelines: key -> handle
@@ -93,9 +93,9 @@
   (pipeline 0 :type u64)                ; bound in this frame
   ;; the picture a machine made itself (picture.lisp)
   (pic-image 0 :type u32) (pic-width 0 :type u32) (pic-height 0 :type u32)
-  ;; images used as attachments that were since sampled (render to texture), by image number
-  (sampled (make-array 2048 :element-type '(unsigned-byte 8) :initial-element 0)
-   :type (simple-array (unsigned-byte 8) (2048)))
+  ;; images used as attachments that were since sampled (render to texture), by 1-based image number
+  (sampled (make-array 2049 :element-type '(unsigned-byte 8) :initial-element 0)
+   :type (simple-array (unsigned-byte 8) (2049)))
   ;; counters
   (frames 0 :type u32)
   (uploads 0 :type u32)                 ; the upload space begun again (each frame, after a flush): older offsets are gone
@@ -524,6 +524,8 @@
                       (prog1 (pr-target-count p) (setf (pr-target-count p) (+ (pr-target-count p) 1)))
                       (prog1 (pr-target-next p)
                         (setf (pr-target-next p) (mod (+ (pr-target-next p) 1) (present-targets)))))))
+        (unless (= (aref (pr-target-image p) slot) 0)
+          (host-vkp-image-free (aref (pr-target-image p) slot)))
         (setf (aref (pr-target-address p) slot) address (aref (pr-target-format p) slot) format
               (aref (pr-target-width p) slot) width (aref (pr-target-height p) slot) height
               (aref (pr-target-image p) slot) image)))
