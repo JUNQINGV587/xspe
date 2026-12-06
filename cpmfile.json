@@ -128,6 +128,12 @@
         "repo": "SingleStepTests/65816",
         "version": "307c63f5673c8c6b861c52f71ddb89212a227480"
     },
+    "sst-sm83": {
+        "hash": "3468ee9e04234222feea6b6703a2ccdb76a257fa6e6da3956160b01a523f0f7e137dff4fe7db15979b0ba737c040df9c052defbf733b12b02ec2b0f86ad1c2a0",
+        "package": "sstsm83",
+        "repo": "SingleStepTests/sm83",
+        "version": "f9c30210245dd691661db39f5ace022c465ecc2f"
+    },
     "riscv-opcodes": {
         "hash": "1db6a76198fc26d8192afaaa8998c74dfb9179d7dea41372d2f51d537fd4212f2f49debe557221ba4cab044f7ff3303c7788cd9f5ee4a054ebc341986e7041dc",
         "package": "riscv-opcodes",

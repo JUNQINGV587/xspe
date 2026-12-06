@@ -247,6 +247,13 @@ if(XSPE_M6502_SST)
     set(XSPE_SST65816_DIR "${sst65816_SOURCE_DIR}" CACHE PATH "a SingleStepTests/65816 checkout" FORCE)
     message(STATUS "SingleStepTests: ${XSPE_SST65X02_DIR} ${XSPE_SST65816_DIR}")
 endif()
+# ... and for the SM83 (the Game Boy's CPU; 31 MB): every instruction's states and M-cycles, which sm83_sst
+# compares with the description (tests/isa/sm83/tests.cmake), sampled; XSPE_SST_SM83_DIR may name a checkout.
+option(XSPE_SM83_SST "Fetch SingleStepTests/sm83 for the sm83_sst tests" OFF)
+if(XSPE_SM83_SST)
+    if(NOT DEFINED CPM_SOURCE_CACHE AND DEFINED ENV{CPM_SOURCE_CACHE})
+        set(CPM_SOURCE_CACHE "$ENV{CPM_SOURCE_CACHE}" CACHE PATH "Directory to download CPM dependencies")
+    endif()
     list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake/cpmutil")
     include(CPMUtil)
     AddJsonPackage(NAME sst-sm83 DOWNLOAD_ONLY FORCE_BUNDLED_PACKAGE ON)

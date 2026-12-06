@@ -1,0 +1,25 @@
+EI: IME not yet                                0000
+after the next instruction: IME                0001
+served: the timer's vector #x50                0050
+its IF bit cleared, the joypad's kept          0010
+IME cleared                                    0000
+20 cycles                                      0014
+pc pushed (#xC002)                             C002
+HALT: halted, pc past it                       C001
+halted                                         0001
+a request wakes it, IME clear: INC A runs      0001
+HALT bug: not halted                           0000
+INC A ran twice                                0002
+then pc past it                                C002
+illegal #xD3: locked                           0001
+pc stays on it                                 C000
+nothing after it ran                           0000
+STOP: two bytes                                C002
+STOP: halted by SM83-STOP                      0001
+POP AF: A                                      0012
+POP AF: F #xF0                                 00F0
+DAA: 45 + 38                                   0083
+DAA: 99 + 01                                   0000
+DAA: 20 - 01                                   0019
+0 wrong
+[exit 0]

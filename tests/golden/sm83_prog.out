@@ -1,0 +1,10 @@
+steps 100
+a 83
+f 00
+hl C001
+mem c000 83
+sp DFF0
+pc 0114
+halt 1
+cycles 022C
+[exit 0]

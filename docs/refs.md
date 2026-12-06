@@ -29,6 +29,7 @@
   * [The Java Virtual Machine (src/isa/jvm, src/lib/jclass.lisp)](#the-java-virtual-machine-srcisajvm-srclibjclasslisp)
   * [The R700 family's shader ISA (src/isa/r700)](#the-r700-familys-shader-isa-srcisar700)
   * [The GameCube DSP (src/isa/gcdsp)](#the-gamecube-dsp-srcisagcdsp)
+  * [The SM83 (src/isa/sm83: the Game Boy's CPU)](#the-sm83-srcisasm83-the-game-boys-cpu)
   * [File formats and algorithms](#file-formats-and-algorithms)
 * [Papers (methods)](#papers-methods)
 * [Projects read as facts references](#projects-read-as-facts-references)
@@ -1669,6 +1670,22 @@ effects, rules) and short quotes, never their text as a whole.
   semantics of src/isa/gcdsp are written from its chapters 1 (the memory map), 2 (the registers, the
   accumulators' 16- and 40-bit modes, the stacks, sr, the product), 3 (exceptions) and 4 (the opcodes,
   the conditions, the flags, the extended opcodes), cited by section.
+
+### The SM83 (src/isa/sm83: the Game Boy's CPU)
+
+- **[GBOPCODES]** gbdev. *gb-opcodes*, `Opcodes.json`, https://github.com/gbdev/gb-opcodes at commit
+  `376f61c86fdac2048f7ce5fe838ae756b306017e` (2024-12-13), pinned in `cpmfile.json` as `gb-opcodes`.
+  CC0-1.0, not a licence xspe's code may take: `tools/sm83gen` reads only its facts (each opcode's mnemonic,
+  operands, bytes, cycles and flags) into `src/isa/sm83/gen/opcodes.lisp`.
+- **[PANDOCS]** gbdev. *Pan Docs*, https://github.com/gbdev/pandocs at commit
+  `190746a8e7cf1aeb0cb5c341d07f8feaec07e09c` (2026-12-03), CC0-1.0, read for facts: "CPU Registers and
+  Flags", "CPU Instruction Set" (each instruction's operation; DAA; the illegal opcodes lock the CPU),
+  "Interrupts" (IME, EI's delay, the service's five M-cycles, the order of the requests), "halt" (the
+  HALT bug), "Using the STOP instruction". Written again in src/isa/sm83.
+- **[SSTSM83]** SingleStepTests. *sm83*, https://github.com/SingleStepTests/sm83 at commit
+  `f9c30210245dd691661db39f5ace022c465ecc2f` (2024-05-10), MIT, pinned in `cpmfile.json` as `sst-sm83` (fetched
+  with `XSPE_SM83_SST=ON`): 1000 cases of each of the SM83's 500 instructions, the state before and after
+  and each M-cycle's bus access, which `tests/isa/sm83/sstdiff.lisp` compares with the description.
 
 ### File formats and algorithms
 
