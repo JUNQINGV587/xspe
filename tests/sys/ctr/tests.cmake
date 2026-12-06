@@ -302,9 +302,10 @@ set_tests_properties(ctr_cro PROPERTIES FIXTURES_REQUIRED ctr_prog
     PASS_REGULAR_EXPRESSION "ctr: debug: cro: ${ctr_cro_re}[^\n]*\nctr: the program exited")
 # nwm::UDS with no other console near (src/sys/ctr/service/uds.lisp): udstest.s scans (300 ms, no network), hosts a
 # network of its own alone, binds, pulls nothing, sends to everyone and to a node that is not there, keeps the
-# application data, connects to a host that never answers (Timeout after 5 s), and every refusal on the way; the
+# application data, connects to a host that never answers (Timeout after 5 s), and every refusal on the way; then a
+# second thread's connection that a Shutdown cuts is refused when it comes again, and its next one waits 5 s; the
 # run's lines whole, one after another (40 groups would pass the CMake regex's limit).
-add_test(NAME ctr_uds COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 900
+add_test(NAME ctr_uds COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 1500
     ${ctr_out}/udstest.3dsx)
 set(ctr_uds
     "ctr: debug: uds: nwm::UDS from srv:, a session 00000001 00000000 00000000"
@@ -356,7 +357,13 @@ set(ctr_uds
     "ctr: debug: uds: command 23h, the scan channels 00000000 00000421 00000000"
     "ctr: debug: uds: Shutdown 00000000 00000000 00000000"
     "ctr: nwm::UDS: command 001A before Initialize: refused \\(C94113F8\\) \\(once\\)"
-    "ctr: debug: uds: GetChannel after Shutdown C94113F8 00000000 00000000")
+    "ctr: debug: uds: GetChannel after Shutdown C94113F8 00000000 00000000"
+    "ctr: debug: uds: Initialize again 00000000 00000000 00000000"
+    "ctr: debug: uds: Shutdown during the second thread's connection 00000000 00000000 00000000"
+    "ctr: nwm::UDS: command 001E before Initialize: refused \\(C94113F8\\) \\(once\\)"
+    "ctr: debug: uds: Initialize after its connection came again 00000000 00000000 00000000"
+    "ctr: debug: uds: the second thread: its connection cut, its next one, 5 s or more C94113F8 C92113FE 00000001"
+    "ctr: debug: uds: Shutdown 00000000 00000000 00000000")
 string(JOIN "\n" ctr_uds_re ${ctr_uds})
 set_tests_properties(ctr_uds PROPERTIES FIXTURES_REQUIRED ctr_prog
     PASS_REGULAR_EXPRESSION "${ctr_uds_re}\nctr: the program exited")

@@ -309,6 +309,9 @@
 (defun uds-run ()
   (cond ((or (= *ipc-cmd* 1) (= *ipc-cmd* #x1B)) (uds-initialize))
         ((= *uds-init* 0)
+         ;; a wait Shutdown cut ends here: the thread's next request of that command waits its own time
+         (setf (aref *uds-until* *cur*) 0)
+         (ipc-timed-out-p)
          (when (first-time-p (logior #x5F000100 (logand *ipc-cmd* #xFF)))
            (say 0 "ctr: nwm::UDS: command " (hex *ipc-cmd* 4) " before Initialize: refused (C94113F8) (once)"))
          (ipc-error +uds-not-initialized+))

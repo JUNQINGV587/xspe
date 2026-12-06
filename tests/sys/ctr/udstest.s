@@ -5,8 +5,9 @@
 @ 300 ms and finds nothing, hosting refused and done, the connection status and the event it signals, node 1,
 @ the channel, binds, an empty PullPacket, SendTo, the application data, the refusals of a host that
 @ disconnects, Unbind, DestroyNetwork, a connection that times out after 5 s, EjectClient, DecryptBeaconData,
-@ the scan channels and Shutdown (src/sys/ctr/service/uds.lisp, after Azahar's nwm_uds.cpp). REPORT says
-@ "uds: <what> R0 R1 R2".
+@ the scan channels and Shutdown (src/sys/ctr/service/uds.lisp, after Azahar's nwm_uds.cpp). Then a second
+@ thread's connection whose wait a Shutdown cuts: refused when it comes again, and its next connection waits its
+@ own 5 s. REPORT says "uds: <what> R0 R1 R2".
         .syntax unified
         .arm
         .text
@@ -90,6 +91,20 @@
         add     r0, r9, #0x1300
         wordr   8, r0
         request
+        .endm
+        @ ConnectToNetwork(1, 8; the NetworkInfo at r9 + 1000h, the passphrase at r9 + 1200h)
+        .macro  connect
+        word    0, 0x001E0084
+        word    1, 1
+        word    2, 8
+        word    3, (0x108<<14)|(1<<10)|2
+        add     r0, r9, #0x1000
+        wordr   4, r0
+        word    5, (8<<14)|2
+        add     r0, r9, #0x1200
+        wordr   6, r0
+        mov     r0, r11
+        svc     0x32
         .endm
         @ REG the tick now (its low word)
         .macro  tick reg
@@ -338,18 +353,8 @@ code:   sub     sp, sp, #0x4000
         .ltorg
 4:
 
-        tick    r5                      @ ConnectToNetwork(1, 8; the NetworkInfo, the passphrase)
-        word    0, 0x001E0084
-        word    1, 1
-        word    2, 8
-        word    3, (0x108<<14)|(1<<10)|2
-        add     r0, r9, #0x1000
-        wordr   4, r0
-        word    5, (8<<14)|2
-        add     r0, r9, #0x1200
-        wordr   6, r0
-        mov     r0, r11
-        svc     0x32
+        tick    r5
+        connect
         tick    r6
         ldr     r0, [r10, #0x84]
         sub     r1, r6, r5
@@ -383,7 +388,71 @@ code:   sub     sp, sp, #0x4000
         report  "Shutdown"
         only    0x001A0000
         report  "GetChannel after Shutdown"
+
+        @ a second thread connects; this one shuts the service down 100 ms into its wait and initializes it again
+        @ 5.5 s in; the second thread's connection comes again at 5 s, refused, and its next one, 1 s later, waits
+        @ its own 5 s
+        initialize 0x1000
+        mov     r1, #0
+        mov     r2, #0
+        report  "Initialize again"
+        add     r6, r9, #0x1600         @ the second thread's words: its results, the session
+        str     r11, [r6, #12]
+        ldr     r0, =0x31               @ CreateThread(priority 31h, below this thread's 30h)
+        addr    r1, second
+        mov     r2, r9
+        add     r3, r9, #0x3000
+        ldr     r4, =0xFFFFFFFE
+        svc     0x08
+        mov     r7, r1
+        ldr     r0, =100000000          @ 100 ms
+        mov     r1, #0
+        svc     0x0A
+        only    0x00030000
+        report  "Shutdown during the second thread's connection"
+        ldr     r0, =1205032704         @ 5.5 s
+        mov     r1, #1
+        svc     0x0A
+        initialize 0x1000
+        mov     r1, #0
+        mov     r2, #0
+        report  "Initialize after its connection came again"
+        mov     r0, r7                  @ the second thread's end
+        mvn     r2, #0
+        mvn     r3, #0
+        svc     0x24
+        add     r3, r9, #0x1600
+        ldr     r0, [r3]
+        ldr     r1, [r3, #4]
+        ldr     r2, [r3, #8]
+        report  "the second thread: its connection cut, its next one, 5 s or more"
+        only    0x00030000
+        report  "Shutdown"
         svc     0x03
+
+@ the second thread: r0 the 3000h bytes
+second: mrc     p15, 0, r10, c13, c0, 3
+        mov     r9, r0
+        add     r7, r9, #0x1600
+        ldr     r11, [r7, #12]
+        connect
+        ldr     r0, [r10, #0x84]
+        str     r0, [r7]
+        ldr     r0, =1000000000         @ 1 s
+        mov     r1, #0
+        svc     0x0A
+        tick    r5
+        connect
+        tick    r6
+        ldr     r0, [r10, #0x84]
+        str     r0, [r7, #4]
+        sub     r1, r6, r5
+        ldr     r2, =1340559280         @ 5 s of ticks
+        cmp     r1, r2
+        movhs   r1, #1
+        movlo   r1, #0
+        str     r1, [r7, #8]
+        svc     0x09
 
         .balign 4
 udsname: .ascii "nwm::UDS"
