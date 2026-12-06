@@ -38,7 +38,7 @@
 
 (in-package :sys.nes)
 
-(declaim (type u8 *nt-byte* *at-byte* *pt-lo* *pt-hi* *at-latch* *oam-buf* *oam2-addr* *eval-n* *eval-m*
+(declaim (type u8 *nt-byte* *at-byte* *pt-lo* *pt-hi* *at-latch* *oam-buf* *oam2-addr* *eval-m*
               *eval-found* *eval-state* *eval-sprite0* *line-sprite0* *nunits*)
          (type u16 *bg-lo* *bg-hi* *at-lo* *at-hi*)
          (type (simple-array u8 (8)) *unit-lo* *unit-hi* *unit-attr* *unit-x*))
@@ -53,8 +53,7 @@
 (defparameter *at-hi* 0)
 (defparameter *oam-buf* #xFF)           ; the value the evaluation moves; $2004 reads it during rendering
 (defparameter *oam2-addr* 0)
-(defparameter *eval-n* 0)               ; the sprite the evaluation reads
-(defparameter *eval-m* 0)               ; its byte
+(defparameter *eval-m* 0)               ; the byte of the sprite being copied
 (defparameter *eval-found* 0)           ; sprites copied this line
 (defparameter *eval-state* 0)           ; 0 Y, 1 copying the rest, 2 overflow search, 3 done (reads, no writes)
 (defparameter *eval-sprite0* 0)         ; 1: sprite 0 went into slot 0 this line
@@ -126,40 +125,42 @@
   (and (>= line y) (< (- line y) (sprite-height))))
 
 (defun eval-dot (line dot)
-  "a dot of 65-256: an odd dot reads OAM into the buffer, an even one acts on it"
+  "a dot of 65-256 on OAMADDR itself: an odd dot reads OAM there into the buffer, an even one acts on it"
   (declare (type u16 line dot))
   (when (= dot 65)
-    (setq *eval-n* (ash *oam-addr* -2) *eval-m* (logand *oam-addr* 3) *eval-found* 0 *eval-state* 0
-          *oam2-addr* 0 *eval-sprite0* 0))
+    (setq *eval-found* 0 *eval-state* 0 *oam2-addr* 0 *eval-sprite0* 0 *eval-m* 0))
   (if (= (logand dot 1) 1)
-      (setq *oam-buf* (mem-read 8 (+ +oam+ (logand (+ (* *eval-n* 4) *eval-m*) #xFF))))
+      (setq *oam-buf* (mem-read 8 (+ +oam+ *oam-addr*)))
       (case *eval-state*
-        (0 (when (< *eval-found* 8) (oam2-write *oam2-addr* *oam-buf*))
+        (0 (oam2-write *oam2-addr* *oam-buf*)
            (if (in-range-p *oam-buf* line)
                (progn
-                 ;; the first sprite evaluated is the line's sprite 0, whatever OAMADDR started at
+                 ;; the first sprite evaluated is the line's sprite 0, wherever OAMADDR started
                  (when (= dot 66) (setq *eval-sprite0* 1))
-                 (setq *oam2-addr* (+ *oam2-addr* 1) *eval-m* (logand (+ *eval-m* 1) 3) *eval-state* 1))
-               (eval-next-sprite)))
+                 (setq *oam2-addr* (+ *oam2-addr* 1) *eval-m* 1 *eval-state* 1)
+                 (eval-on 1))
+               (eval-on 4)))
         (1 (oam2-write *oam2-addr* *oam-buf*)
-           (setq *oam2-addr* (+ *oam2-addr* 1) *eval-m* (logand (+ *eval-m* 1) 3))
-           (when (= *eval-m* 0)
-             (setq *eval-found* (+ *eval-found* 1))
-             (eval-next-sprite)))
+           (setq *oam2-addr* (+ *oam2-addr* 1) *eval-m* (+ *eval-m* 1))
+           (eval-on 1)
+           (when (= *eval-m* 4)
+             (setq *eval-found* (+ *eval-found* 1) *eval-m* 0)
+             (when (and (< *eval-state* 3) (>= *eval-found* 8)) (setq *eval-state* 2))
+             (when (= *eval-state* 1) (setq *eval-state* 0))))
         (2 (if (in-range-p *oam-buf* line)
                (setq *ovf* 1 *eval-state* 3)
-               ;; the bug: the byte index moves with the sprite index
-               (progn (setq *eval-m* (logand (+ *eval-m* 1) 3))
-                      (eval-next-sprite))))
-        (t (setq *eval-n* (logand (+ *eval-n* 1) 63)))))
+               ;; the bug: the byte index moves with the sprite index, its carry lost
+               (eval-on (+ 4 (- (logand (+ *oam-addr* 1) 3) (logand *oam-addr* 3))))))
+        (t (eval-on 4))))
   nil)
 
-(defun eval-next-sprite ()
-  "the next sprite: all 64 seen, the end; eight found, the overflow search"
-  (setq *eval-n* (logand (+ *eval-n* 1) 63))
-  (cond ((= *eval-n* 0) (setq *eval-state* 3))
-        ((>= *eval-found* 8) (setq *eval-state* 2))
-        (t (setq *eval-state* 0 *eval-m* 0)))
+(defun eval-on (n)
+  "OAMADDR on by N; past the 64th sprite the evaluation only reads (its state 3)"
+  (declare (type s32 n))
+  (let ((a (+ *oam-addr* n)))
+    (declare (type s32 a))
+    (when (>= a 256) (setq *eval-state* 3))
+    (setq *oam-addr* (logand a #xFF)))
   nil)
 
 ;;; ---- the sprites' fetches and units ------------------------------------------------------------------
@@ -263,7 +264,8 @@
                 ((and (>= dot 257) (<= dot 320))
                  (setq *oam-addr* 0)
                  ;; the pre-render line fetches what secondary OAM still holds from line 239
-                 (when (= dot 257) (setq *nunits* *eval-found* *line-sprite0* *eval-sprite0*))
+                 ;; (line 0 has no sprite 0 hit: no evaluation made its sprite 0 [ACCURACYCOIN Sprite 0 Hit behavior, C])
+                 (when (= dot 257) (setq *nunits* *eval-found* *line-sprite0* (if visible *eval-sprite0* 0)))
                  (setq *oam-buf* (oam2 (+ (* (ash (- dot 257) -3) 4) (min 3 (logand (- dot 257) 7)))))
                  (when (= (logand (- dot 257) 7) 7) (sprite-fetch (ash (- dot 257) -3) line)))
                 (t nil)))))

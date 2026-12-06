@@ -29,5 +29,16 @@ a tile: pixel (0,0) is background colour 3, $30: ok
 pixel (8,0) is the backdrop, $0F: ok
 sprite 0 at X 254 on line 1: pixel (254,1) is the sprite's, $16: ok
 sprite 0 hit at X 254 [ACCURACYCOIN Sprite 0 Hit behavior, 6]: ok
+length: pulse 1 off before its $4003 write [ACCURACYCOIN APU Length Counter, 1]: ok
+length: on after $4003 [2]: ok
+length: the table's 254 for index 1 [APU Length Table, 3]: ok
+length: cleared when the channel is disabled [6]: ok
+length: not loaded while the channel is disabled [7]: ok
+DMC: playing, $4015 bit 4 [Delta Modulation Channel, 1]: ok
+DMC: the one byte read, the sample's end: ok
+DMC: its IRQ flag at the end, IRQ on [8]: ok
+DMC: a $4015 write clears its IRQ flag [A]: ok
+evaluation from OAMADDR 1: the first byte read is taken as Y, four bytes copied: ok
+... and it is the line's sprite 0 [ACCURACYCOIN Misaligned OAM behavior, 1]: ok
 0 wrong
 [exit 0]

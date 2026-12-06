@@ -61,8 +61,9 @@
   (/= (logand *ppu-mask* #x18) 0))
 
 (defun nmi-update ()
-  "the NMI output again (the CPU samples it at its cycle's end: mem.lisp)"
+  "the NMI output again (the CPU samples it over its cycle's second half: mem.lisp)"
   (setq *nmi-line* (if (and (= *vbl* 1) (logbitp 7 *ppu-ctrl*)) 1 0))
+  (when (= *nmi-line* 1) (setq *nmi-high2* 1))
   nil)
 
 ;;; ---- the I/O latch ------------------------------------------------------------------------------------
@@ -109,8 +110,11 @@
   nil)
 
 (defun v-step ()
-  "PPUDATA's access done: V on by 1 or 32 (PPUCTRL bit 2)"
-  (setq *v* (logand (+ *v* (if (logbitp 2 *ppu-ctrl*) 32 1)) #x7FFF))
+  "PPUDATA's access done: V on by 1 or 32 (PPUCTRL bit 2); during rendering, coarse X and Y on at once
+   (\"PPU scrolling\", \"$2007 reads and writes\")"
+  (if (and (rendering-p) (or (< *ppu-line* 240) (= *ppu-line* 261)))
+      (progn (inc-coarse-x) (inc-y))
+      (setq *v* (logand (+ *v* (if (logbitp 2 *ppu-ctrl*) 32 1)) #x7FFF)))
   nil)
 
 ;;; ---- the registers ------------------------------------------------------------------------------------

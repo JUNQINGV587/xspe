@@ -30,18 +30,22 @@
 
 (in-package :sys.nes)
 
-(declaim (type u8 *bus* *dma-pending* *dma-page* *nmi-seen*))
+(declaim (type u8 *bus* *dma-pending* *dma-page* *nmi-seen* *nmi-high2*))
 (defparameter *bus* 0)                  ; the data bus
 (defparameter *dma-pending* 0)          ; 1: a sprite DMA written, waiting for a read cycle
 (defparameter *dma-page* 0)
-(defparameter *nmi-seen* 0)             ; the PPU's NMI output at the last cycle's end
+(defparameter *nmi-seen* 0)             ; the PPU's NMI output as the last cycle's second half saw it
+(defparameter *nmi-high2* 0)            ; 1: the output was high at some point of this cycle's second half
 
 (defun cycle-end (after)
-  "a CPU cycle's end: AFTER master clocks, then the NMI output sampled, its rising edge the CPU's NMI"
+  "a CPU cycle's second half, AFTER master clocks: the NMI output high at any point of it is the edge
+   detector's sample, its rise from the last cycle's the CPU's NMI"
   (declare (type u8 after))
+  (setq *nmi-high2* *nmi-line*)
   (master-step after)
-  (when (and (= *nmi-line* 1) (= *nmi-seen* 0)) (setf (m6502-nmi *cpu*) 1))
-  (setq *nmi-seen* *nmi-line*)
+  (when (= *nmi-line* 1) (setq *nmi-high2* 1))
+  (when (and (= *nmi-high2* 1) (= *nmi-seen* 0)) (setf (m6502-nmi *cpu*) 1))
+  (setq *nmi-seen* *nmi-high2* *nmi-high2* 0)
   nil)
 
 (defun master-step (n)
@@ -58,6 +62,7 @@
   (declare (type u8 before))
   (setq *cycles* (wrap 64 (+ *cycles* 1)))
   (master-step before)
+  (setq *nmi-high2* 0)
   (apu-cycle)
   (pad-cycle (if (get-cycle-p) 0 1))
   nil)

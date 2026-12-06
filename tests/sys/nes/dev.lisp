@@ -155,4 +155,43 @@
        (logand (mem-read 16 (+ +screen+ (* 2 (+ 254 256))) :le) #x3F) #x16)
 (check "sprite 0 hit at X 254 [ACCURACYCOIN Sprite 0 Hit behavior, 6]" *s0hit* 1)
 
+;;; ---- the APU's length counters and the DMC ------------------------------------------------------------
+
+(fresh)
+(check "length: pulse 1 off before its $4003 write [ACCURACYCOIN APU Length Counter, 1]" (logand (rd #x4015) 1) 0)
+(wr #x4015 #x01)
+(wr #x4003 #x08)                        ; index 1: 254
+(check "length: on after $4003 [2]" (logand (rd #x4015) 1) 1)
+(check "length: the table's 254 for index 1 [APU Length Table, 3]" (aref *len* 0) 254)
+(wr #x4015 #x00)
+(check "length: cleared when the channel is disabled [6]" (aref *len* 0) 0)
+(wr #x4003 #x08)
+(check "length: not loaded while the channel is disabled [7]" (aref *len* 0) 0)
+(wr #x4010 #x8F) (wr #x4012 #x00) (wr #x4013 #x00)          ; IRQ on, the fastest rate, one byte at $C000
+(wr #x4015 #x10)
+(idle 6)
+(check "DMC: playing, $4015 bit 4 [Delta Modulation Channel, 1]" (logand (rd #x4015) #x10) #x10)
+(rd #x8000)                             ; a read cycle for the DMA to halt
+(m6502-bus-read8 #x8000)
+(check "DMC: the one byte read, the sample's end" *dmc-left* 0)
+(check "DMC: its IRQ flag at the end, IRQ on [8]" (logand (rd #x4015) #x80) #x80)
+(wr #x4015 #x00)
+(check "DMC: a $4015 write clears its IRQ flag [A]" *dmc-irq* 0)
+
+;;; ---- sprite evaluation from a misaligned OAMADDR ----------------------------------------------------------
+
+(fresh)
+(to-dot 261 2)
+(wr #x2003 0)
+(dotimes (k 256) (wr #x2004 #xF0))      ; every sprite off the screen
+(wr #x2003 1)                           ; byte 1 (sprite 0's tile) read as the first Y
+(wr #x2004 #x00)                        ; ... in range of line 0
+(wr #x2001 #x18)
+(to-dot 0 10)                           ; after the pre-render line's fetches set OAMADDR to 0
+(wr #x2003 1)
+(to-dot 0 300)
+(check "evaluation from OAMADDR 1: the first byte read is taken as Y, four bytes copied"
+       (+ (* 256 (mem-read 8 +oam2+)) (mem-read 8 (+ +oam2+ 3))) #x00F0)
+(check "... and it is the line's sprite 0 [ACCURACYCOIN Misaligned OAM behavior, 1]" *eval-sprite0* 1)
+
 (format t "~D wrong~%" *fails*)
