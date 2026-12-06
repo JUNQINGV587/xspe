@@ -2,10 +2,10 @@
 # Dependencies, pinned in cpmfile.json and fetched through cmake/cpmutil.
 # A normal build needs none of them: what is derived from them (the Lisp of
 # src/isa/spirv/gen, src/isa/x86/gen, src/isa/vk/gen, src/isa/rv64/gen, src/isa/mips/gen, src/isa/m68k/gen,
-# src/isa/maxwell/gen, src/isa/gcdsp/gen) is in the tree. XSPE_REGEN fetches the inputs so
+# src/isa/maxwell/gen, src/isa/gcdsp/gen, src/isa/r700/gen) is in the tree. XSPE_REGEN fetches the inputs so
 # the generators and their regeneration tests can run.
 include_guard(GLOBAL)
-option(XSPE_REGEN "Fetch generator inputs (SPIR-V grammar, Intel SDM, Vulkan registry and profiles, riscv-opcodes, open-gpu-doc, nvgpu, binutils, the GameCube DSP manual) and test the generated Lisp" OFF)
+option(XSPE_REGEN "Fetch generator inputs (SPIR-V grammar, Intel SDM, Vulkan registry and profiles, riscv-opcodes, open-gpu-doc, nvgpu, binutils, the GameCube DSP manual, AMD's R700 guide) and test the generated Lisp" OFF)
 if(XSPE_REGEN)
     if(NOT DEFINED CPM_SOURCE_CACHE AND DEFINED ENV{CPM_SOURCE_CACHE})
         set(CPM_SOURCE_CACHE "$ENV{CPM_SOURCE_CACHE}" CACHE PATH "Directory to download CPM dependencies")
@@ -87,6 +87,26 @@ if(XSPE_REGEN)
         set(XSPE_RDNA${n}_SHA256 "${xspe_rdna_sha256}" CACHE INTERNAL "its SHA-256")
         message(STATUS "AMD RDNA ${n} ISA: ${XSPE_RDNA${n}_PDF}")
     endforeach()
+
+    # AMD's R700-Family ISA guide (the Wii U's GPU's shader ISA): a PDF, kept as the SDM is (src/isa/r700/gen,
+    # tools/r7gen); AMD's own TechDocs link answers with no file, X.Org keeps the guide
+    string(JSON xspe_r700_url GET "${xspe_cpm_json}" amd-r700-isa url)
+    string(JSON xspe_r700_version GET "${xspe_cpm_json}" amd-r700-isa version)
+    string(JSON xspe_r700_package GET "${xspe_cpm_json}" amd-r700-isa package)
+    string(JSON xspe_r700_hash GET "${xspe_cpm_json}" amd-r700-isa hash)
+    string(TOLOWER "${xspe_r700_package}" xspe_r700_package)
+    set(xspe_r700_pdf "${xspe_sdm_cache}/${xspe_r700_package}/${xspe_r700_version}/isa.pdf")
+    if(NOT EXISTS "${xspe_r700_pdf}")
+        cpm_download("${xspe_r700_url}" "${xspe_r700_pdf}" "${xspe_r700_hash}")
+    endif()
+    file(SHA512 "${xspe_r700_pdf}" xspe_r700_got)
+    if(NOT xspe_r700_got STREQUAL xspe_r700_hash)
+        message(FATAL_ERROR "${xspe_r700_pdf} is not AMD's R700 guide ${xspe_r700_version} cpmfile.json pins (SHA-512 ${xspe_r700_got})")
+    endif()
+    file(SHA256 "${xspe_r700_pdf}" xspe_r700_sha256)
+    set(XSPE_R700_PDF "${xspe_r700_pdf}" CACHE INTERNAL "AMD R700-Family ISA PDF")
+    set(XSPE_R700_SHA256 "${xspe_r700_sha256}" CACHE INTERNAL "its SHA-256")
+    message(STATUS "AMD R700 ISA: ${XSPE_R700_PDF}")
 
     # 3dfx's specifications of the Voodoo Graphics (SST-1) and the Voodoo2: PDFs, kept as the SDM is
     # (src/isa/voodoo/gen, tools/vdgen). XSPE_VD_<KEY>_PDF and _SHA256 for keys SST1 and V2.
