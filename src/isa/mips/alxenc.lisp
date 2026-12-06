@@ -33,3 +33,19 @@
 (defmipsenc seh "011111 ..... rt:5 rd:5 110.. 100000" :in (:allegrex) :args "d,w" :pinfo (:wr-1 :rd-2))
 (defmipsenc bitrev "011111 ..... rt:5 rd:5 1.1.. 100000" :in (:allegrex) :args "d,w" :pinfo (:wr-1 :rd-2))
 (defmipsenc sp3nop "011111 .................... 011000" :in (:allegrex) :args "" :own t)
+
+;; VFPU forms binutils' table leaves out, which the console runs ([PSPAUTOTESTS] cpu/vfpu/undefined,
+;; convert, vrnd): VDOT VHDP VSCL VDET of one lane, VDET of three and four, VCRSP's encoding at the
+;; sizes .s and .p (it writes zeros), VC2I and VUC2I with the size bits of .q (the same operation),
+;; VRNDS with its vd field set (ignored)
+(defmipsenc vdot.s "011001001 vt:7 0 vs:7 0 vd:7" :in (:allegrex) :args "?d0a,?s0a,?t0a" :pinfo (:rd-c2))
+(defmipsenc vhdp.s "011001100 vt:7 0 vs:7 0 vd:7" :in (:allegrex) :args "?d0a,?s0f,?t0a" :pinfo (:rd-c2))
+(defmipsenc vscl.s "011001010 vt:7 0 vs:7 0 vd:7" :in (:allegrex) :args "?d0a,?s0a,?t0f" :pinfo (:rd-c2))
+(defmipsenc vdet.s "011001110 vt:7 0 vs:7 0 vd:7" :in (:allegrex) :args "?d0a,?s0a,?t0f" :pinfo (:rd-c2))
+(defmipsenc vdet.t "011001110 vt:7 1 vs:7 0 vd:7" :in (:allegrex) :args "?d0a,?s2a,?t2f" :pinfo (:rd-c2))
+(defmipsenc vdet.q "011001110 vt:7 1 vs:7 1 vd:7" :in (:allegrex) :args "?d0a,?s3a,?t3f" :pinfo (:rd-c2))
+(defmipsenc vcrsp.s "111100101 vt:7 0 vs:7 0 vd:7" :in (:allegrex) :args "?v0f,?s0f,?t0f" :pinfo (:rd-c2))
+(defmipsenc vcrsp.p "111100101 vt:7 0 vs:7 1 vd:7" :in (:allegrex) :args "?v1f,?s1f,?t1f" :pinfo (:rd-c2))
+(defmipsenc vc2i.q "11010000001110011 vs:7 1 vd:7" :in (:allegrex) :args "?d3m,?s0f" :pinfo (:rd-c2))
+(defmipsenc vuc2ifs.q "11010000001110001 vs:7 1 vd:7" :in (:allegrex) :args "?d3m,?s0f" :pinfo (:rd-c2))
+(defmipsenc vrnds.s "11010000001000000 vs:7 0 ......." :in (:allegrex) :args "?s0f" :pinfo (:rd-c2))

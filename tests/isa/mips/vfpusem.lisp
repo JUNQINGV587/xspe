@@ -163,6 +163,12 @@
     (vf-want "vcrsp.t vd = vs: z = 1*5 - 2*4" (s 92) #xC0400000)
     (vf-want "vcrsp.t vd = vs: y = -3*4 - 1*6, the new z" (s 60) #xC1900000)
     (vf-want "vcrsp.t vd = vs: x = -18*6 - -3*5, the new y z" (s 28) #xC2BA0000)
+    ;; the sizes binutils' table leaves out
+    (sets 28 #x3F800000) (sets 60 #x40000000) (sets 92 #x40400000) ; C700 = (1, 2, 3)
+    (vf-run cpu 'vdot.s :vd 30 :vs 28 :vt 29) (vf-want "vdot.s 1 * 4" (s 30) #x40800000)
+    (vf-run cpu 'vdet.t :vd 30 :vs 28 :vt 29) (vf-want "vdet.t 1*5 - 2*4 + 3*6" (s 30) #x41700000)
+    (vf-run cpu 'vdet.s :vd 30 :vs 28 :vt 29) (vf-want "vdet.s: 0" (s 30) 0)
+    (vf-run cpu 'vcrsp.p :vd 30 :vs 28 :vt 29) (vf-want "vcrsp.p: zeros" (logior (s 30) (s 62)) 0)
     (sets 3 0) (sets 35 0) (sets 67 0) (sets 99 #x3F800000)     ; C030 = the identity quaternion
     (vf-run cpu 'vqmul.q :vd 7 :vs 3 :vt 0)
     (vf-want "vqmul.q identity * (1 2 3 4): lane 0" (s 7) #x3F800000)

@@ -59,6 +59,10 @@ vcrsp.t x cross y = z: lane 0                        00000000
 vcrsp.t vd = vs: z = 1*5 - 2*4                       C0400000
 vcrsp.t vd = vs: y = -3*4 - 1*6, the new z           C1900000
 vcrsp.t vd = vs: x = -18*6 - -3*5, the new y z       C2BA0000
+vdot.s 1 * 4                                         40800000
+vdet.t 1*5 - 2*4 + 3*6                               41700000
+vdet.s: 0                                            00000000
+vcrsp.p: zeros                                       00000000
 vqmul.q identity * (1 2 3 4): lane 0                 3F800000
 vqmul.q identity * (1 2 3 4): lane 3                 40800000
 vrcp.s 2: 0.5                                        3F000000

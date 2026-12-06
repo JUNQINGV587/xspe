@@ -31,19 +31,14 @@ set(psp_auto_xfail
     jump/unaligned                  # a jump to an address that is not a word's
     lsu/cacheop                     # the cache operations
     lsu/lsu                         # lines past the console's output
-    vfpu/convert                    # a VFPU word refused as reserved
     vfpu/fcr31                      # VMUL of denormals
-    vfpu/overlap_vcrsp              # a VFPU word refused as reserved
     vfpu/prefix_consume             # VUC2I.S with S's swizzle past its lane, as prefix_unpack
-    vfpu/prefix_lanes               # a VFPU word refused as reserved
     vfpu/prefix_unpack              # an unpack's S swizzle past its lanes replays an earlier prefixed
                                     # value on the console, a rule the suite records but has not found
-    vfpu/undefined                  # a VFPU word refused as reserved
+    vfpu/undefined                  # VMMUL.S and further forms binutils' table leaves out
     vfpu/vavg                       # VAVG of negative zeros
     vfpu/vbranch_hazard             # BVT sees MTVC's CC at once, the console's 3 to 6 steps later
     vfpu/vector                     # VCRSP.T of infinities
-    vfpu/vregs                      # a VFPU word refused as reserved
-    vfpu/vrnd                       # a VFPU word refused as reserved
 )
 if(TARGET ${XSPE_PREFIX} AND XSPE_MACHINE STREQUAL "psp" AND XSPE_TEST_PSPAUTOTESTS_GIVEN)
     foreach(t ${psp_auto_cpu})
