@@ -17,11 +17,11 @@ fmem zero unaliased p1 00000000
 fmem zero from p1 intact 44444444
 fmem zero cleared p2 00000000
 fmem zero kept after EEEEEEEE
-fmem chain mid gone 00000000
-fmem chain tail alive 55667788
-fmem chain root sees tail 99AABBCC
+fmem twin1 gone 00000000
+fmem twin2 alive 55667788
+fmem root sees twin2 99AABBCC
 fmem root gone 00000000
-fmem tail survives root unalias 99AABBCC
+fmem twin2 survives root unalias 99AABBCC
 fmem realias to shows new 12131415
 fmem realias new sees write 22232425
 fmem cas32 ok 00000001
@@ -32,6 +32,15 @@ fmem cas64 at from 1122334455667788
 fmem cas32 cross ok 00000001
 fmem cas32 cross from tail 0000DEAD
 fmem cas32 cross unalias head BEAF0000
+fmem put from tail C7CED5DC
+fmem put unalias head E3EAF1F8
+fmem put second alias head 737A8188
+fmem get cross sum 9BBF6570
+fmem slab2 page0 13572468
+fmem slab2 page69 ABCDEF01
+fmem slab2 page69 from 0BADF00D
+fmem reused zero 00000000
+wmem unalias before alias 00000000
 wmem 4th page untouched at from 0000000000000000
 wmem cross32 aliased->aliased 6978FEDC
 wmem cross64 aliased->unaliased DDEEFF0011223344
@@ -46,6 +55,9 @@ wmem cas8 ok 00000001
 wmem rmw32 add 00000025
 wmem rmw32 xor 00000125
 wmem rmw32 at from 000001DA
+wmem cas32 unaligned ok 00000001
+wmem rmw32 unaligned add 55667788
+wmem unaligned at from 0000556777890000
 wmem cas32 cross ok 00000001
 wmem rmw32 cross add AABBCCDD
 wmem cross rmw from tail 0000CDDE
@@ -55,3 +67,7 @@ wmem cas128 at from 1111000022223333AAAABBBBCCCCDDDD
 wmem cmpxchg128 1111000022223333AAAABBBBCCCCDDDD
 wmem cmpxchg128 at from 00001111222233334444555566667777
 wmem from p2 after unalias 4444555566667777
+wmem l1 low CAFE1111
+wmem l1 high BABE2222
+wmem l1 high at from DEAD3333
+wmem l1 high after unalias 00000000

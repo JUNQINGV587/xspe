@@ -389,7 +389,7 @@ xspe_lower_test(aliasedge ${XSPE_CORE} ${xspe_tests}/core/aliasedge.lisp)
 add_test(NAME lower_softalias
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} "${XSPE_CC_ARG}"
         -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
-        -DLOWCMP=${xspe_tests}/lowcmp.cmake -DGOLDEN=${XSPE_GOLDEN_DIR}
+        -DTESTS=${xspe_tests} -DLOWCMP=${xspe_tests}/lowcmp.cmake -DGOLDEN=${XSPE_GOLDEN_DIR}
         "-DINPUT_FMALIAS=${XSPE_CORE};${xspe_tests}/core/fmalias.lisp"
         "-DINPUT_ALIASEDGE=${XSPE_CORE};${xspe_tests}/core/aliasedge.lisp"
         -P ${xspe_tests}/core/softalias.cmake)

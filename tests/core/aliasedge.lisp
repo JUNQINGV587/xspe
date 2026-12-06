@@ -1,11 +1,15 @@
 ;;;; aliasedge.lisp - 4 KiB guest memory alias edge cases in both spaces, evaluated and lowered.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; Cross-4-KiB-page reads/writes, partial unalias inside a 16 KiB host page,
-;;;; unaliasing FROM while TO stays alive, chained aliases, direct re-alias of
-;;;; TO, multi-page zero/hash, and atomics across aliases in both the flat and
-;;;; wide spaces (core_aliasedge, lower_aliasedge, lower_softalias).
+;;;; Cross-4-KiB-page reads/writes/copies, partial unalias inside a 16 KiB
+;;;; host page, multi-slab (>64 page) promotion and dirty reuse, unaliasing
+;;;; FROM while TO stays alive, direct re-alias of TO, multi-page zero/hash,
+;;;; L1 wide-directory boundary crossing, and atomics across aliases in both
+;;;; the flat and wide spaces (core_aliasedge, lower_aliasedge, lower_softalias).
 (in-package :core)
+
+(defvar *ae-buf* (make-array 256 :element-type '(unsigned-byte 8) :initial-element 0))
+(declaim (type (simple-array (unsigned-byte 8) (256)) *ae-buf*))
 
 (defun show32 (what v)
   (declare (type (unsigned-byte 32) v))
@@ -28,6 +32,23 @@
   (host-write-hex (ldb (byte 64 64) v) 16)
   (host-write-hex (ldb (byte 64 0) v) 16)
   (host-newline))
+
+(defun ae-put (ea n)
+  (declare (type (unsigned-byte 32) ea n))
+  (dotimes (i n) (mem-write 8 (+ ea i) (aref *ae-buf* i)))
+  nil)
+
+(defun ae-get (ea n)
+  (declare (type (unsigned-byte 32) ea n))
+  (dotimes (i n) (setf (aref *ae-buf* i) (mem-read 8 (+ ea i))))
+  nil)
+
+(defun ae-buf-sum (n)
+  (declare (type (unsigned-byte 32) n))
+  (let ((s 0))
+    (declare (type (unsigned-byte 32) s))
+    (dotimes (i n) (setq s (wrap 32 (+ (* s 31) (aref *ae-buf* i)))))
+    s))
 
 (define-entry main "main" ()
   ;; 1. fmem cross-4 KiB-page reads and writes (aliased -> unaliased within one 16 KiB host page, and -> another alias)
@@ -72,18 +93,18 @@
   (show32 "fmem zero kept after" (mem-read 32 #x23002800 :be))
   (host-fmem-unalias #x02000000 #x4000)
 
-  ;; 3. unaliasing FROM while TO stays alive, chained aliases, and direct re-alias of TO
+  ;; 3. two aliases of one shared FROM, unaliasing first TO and FROM while second TO stays alive, and direct re-alias
   (mem-write 32 #x24000000 #x55667788 :be)
   (host-fmem-alias #x03000000 #x24000000 #x1000)
-  (host-fmem-alias #x03004000 #x03000000 #x1000)
+  (host-fmem-alias #x03004000 #x24000000 #x1000)
   (host-fmem-unalias #x03000000 #x1000)
-  (show32 "fmem chain mid gone" (mem-read 32 #x03000000 :be))
-  (show32 "fmem chain tail alive" (mem-read 32 #x03004000 :be))
+  (show32 "fmem twin1 gone" (mem-read 32 #x03000000 :be))
+  (show32 "fmem twin2 alive" (mem-read 32 #x03004000 :be))
   (mem-write 32 #x03004000 #x99AABBCC :be)
-  (show32 "fmem chain root sees tail" (mem-read 32 #x24000000 :be))
+  (show32 "fmem root sees twin2" (mem-read 32 #x24000000 :be))
   (host-fmem-unalias #x24000000 #x1000)
   (show32 "fmem root gone" (mem-read 32 #x24000000 :be))
-  (show32 "fmem tail survives root unalias" (mem-read 32 #x03004000 :be))
+  (show32 "fmem twin2 survives root unalias" (mem-read 32 #x03004000 :be))
   (mem-write 32 #x25000000 #x12131415 :be)
   (host-fmem-alias #x03004000 #x25000000 #x1000)
   (show32 "fmem realias to shows new" (mem-read 32 #x03004000 :be))
@@ -107,8 +128,42 @@
   (show32 "fmem cas32 cross unalias head" (mem-read 32 #x04001000 :be))
   (host-fmem-unalias #x04000000 #x1000)
 
-  ;; 5. wide space (wmem): 3-page alias, 4th page in same 16 KiB host page, partial unalias, cross-page, atomics
+  ;; 5. host_mem_get / host_mem_put (byte-copy loops) across aliased -> unaliased -> aliased boundaries
+  (dotimes (i 256) (setf (aref *ae-buf* i) (wrap 8 (+ (* i 7) 3))))
+  (host-fmem-alias #x05000000 #x27000000 #x1000)
+  (host-fmem-alias #x05002000 #x28000000 #x1000)
+  (ae-put #x05000FE0 64)
+  (show32 "fmem put from tail" (mem-read 32 #x27000FFC :be))
+  (show32 "fmem put unalias head" (mem-read 32 #x05001000 :be))
+  (ae-put #x05001FF0 32)
+  (show32 "fmem put second alias head" (mem-read 32 #x28000000 :be))
+  (ae-get #x05000FF0 32)
+  (show32 "fmem get cross sum" (ae-buf-sum 32))
+  (host-fmem-unalias #x05000000 #x1000)
+  (host-fmem-unalias #x05002000 #x1000)
+
+  ;; 6. multi-slab (>64 pages) allocation, dirty free-list reuse, and zero-page promotion
+  (mem-write 32 #x29000004 #x13572468 :be)
+  (mem-write 32 #x29045008 #xABCDEF01 :be)
+  (host-fmem-alias #x06000000 #x29000000 #x46000)
+  (show32 "fmem slab2 page0" (mem-read 32 #x06000004 :be))
+  (show32 "fmem slab2 page69" (mem-read 32 #x06045008 :be))
+  (mem-write 32 #x06045008 #x0BADF00D :be)
+  (show32 "fmem slab2 page69 from" (mem-read 32 #x29045008 :be))
+  (host-fmem-unalias #x06000000 #x46000)
+  (host-fmem-unalias #x29000000 #x46000)
+  ;; reuse a freed dirty slot over an untouched all-zero FROM page: must read zero
+  (host-fmem-alias #x06100000 #x2A000000 #x1000)
+  (show32 "fmem reused zero" (mem-read 32 #x06100008 :be))
+  (host-fmem-unalias #x06100000 #x1000)
+
+  ;; 7. wide space (wmem): untouched unalias, 0-size no-ops, L1 boundary, 3-page alias, partial unalias, atomics
   (host-wmem-reserve 39)
+  (wmem-write 32 #x18000000 #x55667788 :le)
+  (host-wmem-unalias #x18000000 #x1000)
+  (show32 "wmem unalias before alias" (wmem-read 32 #x18000000 :le))
+  (host-wmem-alias #x18000000 #x7FF0000000 0)
+  (host-wmem-unalias #x18000000 0)
   (wmem-write 64 #x7FF0000FF8 #xFEDCBA9876543210 :le)
   (wmem-write 64 #x7FF0001000 #x0F1E2D3C4B5A6978 :le)
   (wmem-write 64 #x7FF0002FF8 #x1122334455667788 :le)
@@ -130,7 +185,7 @@
   (host-wmem-unalias #x7FF0000000 #x1000)
   (show32 "wmem root gone" (wmem-read 32 #x7FF0000010 :le))
   (show32 "wmem to survives root unalias" (wmem-read 32 #x10000010 :le))
-  ;; wmem atomics and RMW across alias (aligned and cross-page)
+  ;; wmem atomics and RMW across alias (aligned, in-page unaligned, and cross-page)
   (wmem-write 32 #x7FF0002020 #x00000010 :le)
   (wmem-write 64 #x7FF0002040 #x1111222233334444 :le)
   (wmem-write 64 #x7FF0002048 #x5555666677778888 :le)
@@ -138,6 +193,12 @@
   (show32 "wmem rmw32 add" (host-wmem-rmw32 #x10002020 0 #x100 0))
   (show32 "wmem rmw32 xor" (host-wmem-rmw32 #x10002020 3 #x0FF 0))
   (show32 "wmem rmw32 at from" (wmem-read 32 #x7FF0002020 :le))
+  ;; in-page unaligned CAS/RMW at +2
+  (wmem-write 64 #x7FF0002100 #x0000112233440000 :le)
+  (show32 "wmem cas32 unaligned ok" (wmem-cas 32 #x10002102 #x11223344 #x55667788 :le))
+  (show32 "wmem rmw32 unaligned add" (host-wmem-rmw32 #x10002102 0 #x00010001 0))
+  (show64 "wmem unaligned at from" (wmem-read 64 #x7FF0002100 :le))
+  ;; cross-page CAS/RMW
   (show32 "wmem cas32 cross ok" (wmem-cas 32 #x10002FFE #x03040506 #xAABBCCDD :le))
   (show32 "wmem rmw32 cross add" (host-wmem-rmw32 #x10002FFE 0 #x01010101 0))
   (show32 "wmem cross rmw from tail" (wmem-read 16 #x7FF0002FFE :le))
@@ -150,6 +211,16 @@
                                                    #x1111000022223333AAAABBBBCCCCDDDD))
   (show128 "wmem cmpxchg128 at from" (wmem-read 128 #x7FF0002040 :le))
   (host-wmem-unalias #x10000000 #x3000)
-  (show64 "wmem from p2 after unalias" (wmem-read 64 #x7FF0002040 :le)))
+  (show64 "wmem from p2 after unalias" (wmem-read 64 #x7FF0002040 :le))
+  ;; wmem crossing L1 16 MiB directory boundary (#x11000000)
+  (wmem-write 32 #x7FF0FFF004 #xCAFE1111 :le)
+  (wmem-write 32 #x7FF1000008 #xBABE2222 :le)
+  (host-wmem-alias #x10FFF000 #x7FF0FFF000 #x2000)
+  (show32 "wmem l1 low" (wmem-read 32 #x10FFF004 :le))
+  (show32 "wmem l1 high" (wmem-read 32 #x11000008 :le))
+  (wmem-write 32 #x11000008 #xDEAD3333 :le)
+  (show32 "wmem l1 high at from" (wmem-read 32 #x7FF1000008 :le))
+  (host-wmem-unalias #x10FFF000 #x2000)
+  (show32 "wmem l1 high after unalias" (wmem-read 32 #x11000008 :le)))
 
 #-ctil (main)
