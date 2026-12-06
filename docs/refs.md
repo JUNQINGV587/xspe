@@ -693,7 +693,8 @@ they belong to.
   `thread.c` (the SVCs, the objects, the scheduler and waits, read for
   behaviour, which follows Azahar's kernel); `src/3ds/ipc/ipc.c` and
   `src/3ds/services/*.c` (srv, apt, fs, file, hid, gsp, cfg, system, ac,
-  irrst, dsp, csnd, font, soc, am, frd, mic, ir, cam: what each command answers; ported from
+  irrst, dsp, csnd, font, soc, am, frd, mic, ir, cam, swkbd, mii_selector:
+  what each command answers, the applets' answers and the Mii's fields; ported from
   Azahar's services, GPL-2.0-or-later); `src/3ds/audio/dsp.c`, `source.c`,
   `mixers.c`, `mix.c`, `csnd.c` and `internal.h` (the DSP's firmware
   pipeline in high level, its shared memory and the CSND hardware, which

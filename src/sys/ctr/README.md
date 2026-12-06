@@ -79,7 +79,9 @@ address written as numbers; `am:app` as a console with no add-on content answers
 module of a console that is offline (a login's event signalled at once, logged out); and `mic:u`,
 which samples silence into the block a game lends, at the rate it asks; and `ir:USER` with no infrared
 accessory in range (the connection status event never comes); and `cam:u`, its cameras pointed at
-nothing: black frames at each camera's frame rate. The DSP is a named gap: its firmware is not loaded and nothing plays. A service name that the kit does not have gets a
+nothing: black frames at each camera's frame rate. APT plays two library applets, which answer at once
+in the player's place (`service/applets.lisp`): the software keyboard (the game's own text, else the
+user name, with OK, or Cancel when it breaks the game's rule) and the Mii selector (the kit's own Mii). The DSP is a named gap: its firmware is not loaded and nothing plays. A service name that the kit does not have gets a
 stand-in session. That session answers each command with success and zeros in every other word of
 the reply, never the request's own, and says so once per name; a command a service's file does not
 describe is answered so too.
@@ -87,8 +89,9 @@ describe is answered so too.
 ## Gaps
 
 - The PICA200 (the `pica` branch): until it lands, nothing is drawn.
-- The DSP's audio, NFC and the applets; a network beyond the console's own loopback; a host microphone
-  (mic:u samples silence) and cameras (cam:u's frames are black).
+- The DSP's audio, NFC and the library applets but the keyboard and the Mii selector; a network beyond
+  the console's own loopback; a host microphone (mic:u samples silence) and cameras (cam:u's frames are
+  black).
 - Encrypted content: its keys and their derivation.
 - Page aliasing (see Memory).
 - A second core: application threads asking for core 1 run on core 0.

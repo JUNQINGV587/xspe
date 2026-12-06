@@ -45,7 +45,7 @@ endif()
 set(ctr_out ${CMAKE_CURRENT_BINARY_DIR}/ctr)
 add_test(NAME ctr_programs
     COMMAND ${CMAKE_COMMAND} -DMC=${XSPE_LLVM_MC} -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DSRC=${ctr_t} -DOUT=${ctr_out}
-        "-DPROGS=svcinfo;socket;timeref;amtest;frdtest;unknown;mictest;irtest;camtest" -P ${ctr_t}/mk3dsx.cmake)
+        "-DPROGS=svcinfo;socket;timeref;amtest;frdtest;unknown;mictest;irtest;camtest;applets" -P ${ctr_t}/mk3dsx.cmake)
 set_tests_properties(ctr_programs PROPERTIES FIXTURES_SETUP ctr_prog)
 add_test(NAME ctr_svc_info COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 30
     ${ctr_out}/svcinfo.3dsx)
@@ -251,3 +251,28 @@ set(ctr_cam
 string(JOIN "[^\n]*\nctr: debug: cam: " ctr_cam_re ${ctr_cam})
 set_tests_properties(ctr_cam PROPERTIES FIXTURES_REQUIRED ctr_prog
     PASS_REGULAR_EXPRESSION "ctr: srv: cam:u\nctr: debug: cam: ${ctr_cam_re}[^\n]*\nctr: the program exited")
+# the library applets the kit plays, through APT (src/sys/ctr/service/apt.lisp, applets.lisp): applets.s starts the
+# software keyboard three times (the user name "xspe" with OK, button 2; the game's own "ab"; a fixed length of 8 the
+# name breaks: Cancel, button 1) and the Mii selector (the kit's Mii, its CRC-16 B9C6, which a Python reading of
+# ScarletNX's Mii gives too), each answer the exit parameter (signal 10); an applet the kit does not play refused.
+add_test(NAME ctr_applets COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 120
+    ${ctr_out}/applets.3dsx)
+set(ctr_applets
+    "Initialize 00000204 00000000 04000000"
+    "ReceiveParameter, the startup: sender, signal, size 00000000 00000001 00000000"
+    "keyboard: StartLibraryApplet 00000000 00000000 "
+    "keyboard: the exit parameter: sender, signal, size 00000401 0000000A 00000400"
+    "keyboard: the button, the length, the text's first word 00000002 00000004 00730078"
+    "keyboard, the game's text: the button, the length, the text's first word 00000002 00000002 00620061"
+    "keyboard, a rule broken: the button, the length 00000001 00000000 "
+    "Mii selector: PrepareToStartLibraryApplet 00000000 00000000 "
+    "Mii selector: StartLibraryApplet 00000000 00000000 "
+    "Mii selector: the exit parameter: sender, signal, size 00000402 0000000A 00000084"
+    "Mii selector: cancelled, the Guest index, the Mii's first word 00000000 FFFFFFFF 30000003"
+    "Mii selector: the CRC, the nickname's and the author's first words 0000B9C6 00610042 00730078"
+    "GetAppletInfo of the closed keyboard 00000000 C880CFFA "
+    "PrepareToStartLibraryApplet 408 00000000 C880CFFA "
+    "ReceiveParameter, nothing waiting 00000000 C8A0CFEF ")
+string(JOIN "[^\n]*\n(ctr: [^d][^\n]*\n)*ctr: debug: applets: " ctr_applets_re ${ctr_applets})
+set_tests_properties(ctr_applets PROPERTIES FIXTURES_REQUIRED ctr_prog
+    PASS_REGULAR_EXPRESSION "ctr: debug: applets: ${ctr_applets_re}[^\n]*\nctr: the program exited")

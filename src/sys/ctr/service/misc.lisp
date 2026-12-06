@@ -52,10 +52,10 @@
   nil)
 
 (defun put-literal-16 (ea)
-  "the user's name, xspe, in UTF-16"
+  "the user's name, xspe, in UTF-16 -> its length, 4 units"
   (declare (type u32 ea))
   (wr16 ea 120) (wr16 (+ ea 2) 115) (wr16 (+ ea 4) 112) (wr16 (+ ea 6) 101)
-  nil)
+  4)
 
 ;; GetConfigInfoBlk2 (#x1) and GetConfigInfoBlk8 (#x401): (size, block ID, the buffer mapped for
 ;; writing) -> the buffer's descriptor
