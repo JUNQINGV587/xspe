@@ -471,6 +471,21 @@
 (isa.m6502::rp2a03-step *cpu*)
 (check "... then the NMI" (m6502-pc *cpu*) #x0300)
 
+;; SHY $0500,X with Y $A5: the value is Y AND the address's high byte + 1 ($06), $04; a DMC DMA whose halt is the
+;; address's fix read, the cycle before the write, leaves the high byte out: $A5 [ACCURACYCOIN SH*, error 7]
+(defun shy-with-dma (dma)
+  "SHY $0500,X at $0200, X 0, Y $A5; with DMA 1 a DMC DMA due at the instruction's fourth cycle -> the byte at $0500"
+  (fresh)
+  (wr #x0200 #x9C) (wr #x0201 #x00) (wr #x0202 #x05) (wr #x0500 #xFF)
+  (cpu-at #x0200 #xFD)
+  (setf (aref (m6502-r *cpu*) +rx+) 0 (aref (m6502-r *cpu*) +ry+) #xA5)
+  (when (= dma 1)
+    (setq *dmc-left* 5 *dmc-buf-full* 0 *dmc-dma* 1 *dmc-abort* 0 *dmc-dma-at* (+ *cycles* 4)))
+  (isa.m6502::rp2a03-step *cpu*)
+  (rd #x0500))
+(check "SHY: Y AND the high byte + 1" (shy-with-dma 0) #x04)
+(check "SHY: a DMA halting on its fix read leaves the high byte out" (shy-with-dma 1) #xA5)
+
 ;;; ---- PAL: the 2A07 and the 2C07 [NESDEV "Clock rate", "PPU frame timing", "APU"] ----------------------------
 
 (tv-set 2)

@@ -125,10 +125,14 @@
 ;; the value VALUE ANDed with the base address's high byte plus 1, stored at
 ;; BASE + INDEX; on a page crossing that value is the address's high byte
 (defmacro sh-store (base index value last)
-  `(let* ((base ,base) (ea (wrap 16 (+ base ,index)))
-          (val (logand ,value (wrap 8 (+ (ash base -8) 1)))))
+  "a DMA's halt on the address's fix read, the cycle before the write (RDY low two cycles before the write, in
+   AccuracyCoin's words: the halt is the read after RDY falls) takes the high byte out: a plain store of VALUE at
+   BASE + INDEX [ACCURACYCOIN \"SHA, SHX, SHY, SHS\", error 7]"
+  `(let* ((base ,base) (ea (wrap 16 (+ base ,index))))
      (index-fix base ea ,last)
-     (bus-wr (if (crossed base ea) (logior (ash val 8) (logand ea #xFF)) ea) val)))
+     (let* ((held (m6502-held cpu))
+            (val (if (= held 1) ,value (logand ,value (wrap 8 (+ (ash base -8) 1))))))
+       (bus-wr (if (and (= held 0) (crossed base ea)) (logior (ash val 8) (logand ea #xFF)) ea) val))))
 
 (defop (sha :undoc) "Store A AND X AND (H + 1) (AHX): unstable" :none ((:absy #x9F))
   (fetch 1) (fetch 2)

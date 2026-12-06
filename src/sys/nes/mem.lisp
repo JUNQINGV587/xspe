@@ -170,6 +170,7 @@
    would be a put cycle, then the byte read on a get cycle, each no-op cycle the CPU's read repeated; a halt
    delayed past its cycle by a write takes no cycle when the sample was stopped [NESDEV \"DMA\"]"
   (declare (type u16 a))
+  (setf (m6502-held *cpu*) 1)
   (if (and (= *dmc-abort* 1) (> (+ *cycles* 1) *dmc-dma-at*))
       (setq *dmc-dma* 0 *dmc-abort* 0)
       (let ((from (+ *cycles* 1)))
@@ -182,6 +183,7 @@
   "the sprite DMA, the CPU halted at its read of A"
   (declare (type u16 a))
   (setq *dma-pending* 0)
+  (setf (m6502-held *cpu*) 1)
   (let ((due 0) (i 0))
     (declare (type u64 due) (type u16 i))
     ;; a DMC DMA due at the halt or the alignment counts its own halt from there

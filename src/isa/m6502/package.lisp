@@ -8,7 +8,7 @@
     #:m6502 #:make-m6502 #:m6502-state-p #:copy-m6502
     #:m6502-r #:m6502-s #:m6502-p #:m6502-pc #:m6502-npc #:m6502-pbr #:m6502-dbr #:m6502-d
     #:m6502-e #:m6502-b #:m6502-mpr #:m6502-spd #:m6502-ddr #:m6502-por #:m6502-pin
-    #:m6502-cyc #:m6502-irq #:m6502-nmi #:m6502-rst #:m6502-ipoll #:m6502-halt #:m6502-exc
+    #:m6502-cyc #:m6502-irq #:m6502-nmi #:m6502-rst #:m6502-rdy #:m6502-held #:m6502-ipoll #:m6502-halt #:m6502-exc
     #:+ra+ #:+rx+ #:+ry+ #:+rz+
     #:+halt-run+ #:+halt-wai+ #:+halt-stp+ #:+halt-jam+
     ;; the models (model.lisp)

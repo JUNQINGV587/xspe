@@ -86,15 +86,28 @@
                   ((= ,a 1) (setf (m6502-por cpu) ,v))))
      (t nil)))
 
+;; on a machine's bus, a read cycle held while RDY is low: the machine's read of address G again each cycle, the
+;; address held [MCS6500] "Ready"; HELD says whether it was (state.lisp). No bus, no RDY: nothing
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun rdy-hold-forms (g)
+    (when *m6502-bus*
+      `((setf (m6502-held cpu) 0)
+        (loop while (= (m6502-rdy cpu) 0) do
+          (setf (m6502-held cpu) 1)
+          (set-reg cyc (wrap 64 (+ (reg cyc) 1)))
+          (mem 8 (bus-address ,g)))))))
+
 (defmacro bus-rd (a)
   (let ((g (gensym "A")))
     `(let ((,g (wrap 16 ,a)))
+       ,@(rdy-hold-forms g)
        (tick)
        (port-read ,g (mem 8 (bus-address ,g))))))
 
 (defmacro bus-rd-late (a)
   (let ((g (gensym "A")))
     `(let ((,g (wrap 16 ,a)))
+       ,@(rdy-hold-forms g)
        (tick-late)
        (port-read ,g (mem 8 (bus-address ,g))))))
 

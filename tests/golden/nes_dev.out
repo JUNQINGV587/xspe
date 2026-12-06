@@ -93,6 +93,8 @@ BRK, the NMI seen in its 4th cycle: the NMI's vector ($0300): ok
 BRK, the NMI seen in its 5th cycle: the IRQ's vector ($0400): ok
 ... the handler's first instruction runs before the NMI: ok
 ... then the NMI: ok
+SHY: Y AND the high byte + 1: ok
+SHY: a DMA halting on its fix read leaves the high byte out: ok
 PAL: 16 master clocks a CPU cycle, 5 a dot, the pre-render line 311: ok
 PAL: the noise's longest period 3778: ok
 PAL: the DMC's slowest period 398: ok

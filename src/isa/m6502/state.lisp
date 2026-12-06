@@ -23,6 +23,12 @@
 ;;;;              asserted), an NMI edge seen (the machine sets it on the
 ;;;;              falling edge, the CPU clears it when it takes the NMI),
 ;;;;              RESET (nonzero: asserted; the step runs the reset sequence)
+;;;;   rdy held   RDY, the line a machine drives low to hold the CPU (nonzero:
+;;;;              ready): on a machine's bus a read cycle is repeated, the
+;;;;              address held, while it is low; a write is never held
+;;;;              [MCS6500] "Ready". HELD is 1 when the last read cycle was
+;;;;              held, by RDY or by a machine that holds the CPU in its own
+;;;;              read function (the NES's DMAs set it there)
 ;;;;   ipoll      the interrupt poll: what the lines and I said at the start
 ;;;;              of the last cycle (cycle.lisp TICK); the step takes an
 ;;;;              interrupt after an instruction when it is set
@@ -65,6 +71,8 @@
   (irq 0 :type (unsigned-byte 8))
   (nmi 0 :type (unsigned-byte 8))
   (rst 0 :type (unsigned-byte 8))
+  (rdy 1 :type (unsigned-byte 8))
+  (held 0 :type (unsigned-byte 8))
   (ipoll 0 :type (unsigned-byte 8))
   (halt 0 :type (unsigned-byte 8))
   (exc 0 :type (unsigned-byte 8)))
