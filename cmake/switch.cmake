@@ -207,6 +207,16 @@ else()
 endif()
 xspe_switch(gpu-voodoo VAR XSPE_GPU_VOODOO
     DOC "the GPU host is a 3dfx Voodoo (XSPE_GPU=voodoo): the presenter on it (src/present/vd*.lisp)")
+if(DEFINED CACHE{XSPE_GPU_SGX})
+    message(FATAL_ERROR "XSPE_GPU_SGX follows XSPE_GPU: give -DXSPE_GPU=sgx, not -DXSPE_GPU_SGX")
+endif()
+if(XSPE_GPU STREQUAL "sgx")
+    set(XSPE_GPU_SGX ON)
+else()
+    set(XSPE_GPU_SGX OFF)
+endif()
+xspe_switch(gpu-sgx VAR XSPE_GPU_SGX
+    DOC "the GPU host is the Vita's SGX (XSPE_GPU=sgx): SceGxm calls planned, USSE programs covered, the presenter on it (src/present/sg*.lisp); the USSE's memory the SGX's device memory")
 xspe_switch(vd-hybrid VAR XSPE_VOODOO_HYBRID DEFAULT ON
     DOC "on the Voodoo: what the card cannot do, or does at a higher cost, goes to the CPU host (HYBRID, docs/gfx.md); off: FULL, only the card draws, the rest refused by name and counted")
 xspe_switch(ps4-write-back VAR XSPE_PS4_WRITE_BACK

@@ -19,6 +19,8 @@ list(APPEND XSPE_LISP
 # the SGX543MP4+'s cost model (role :gpu) only where the SGX is the build's GPU host (XSPE_GPU=sgx): a
 # build of the Vita on Vulkan keeps its Vulkan GPU's model; XSPE_USSE_COST for the tests
 set(XSPE_USSE_COST ${CMAKE_CURRENT_LIST_DIR}/cost.lisp)
+# the device memory (dev.lisp, the USSE's bus there) likewise; XSPE_USSE_DEV for the tests
+set(XSPE_USSE_DEV ${CMAKE_CURRENT_LIST_DIR}/dev.lisp)
 if("usse" IN_LIST XSPE_GPU_ISAS)
-    list(APPEND XSPE_LISP ${XSPE_USSE_COST})
+    list(APPEND XSPE_LISP ${XSPE_USSE_COST} ${XSPE_USSE_DEV})
 endif()

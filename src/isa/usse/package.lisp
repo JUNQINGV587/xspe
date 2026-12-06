@@ -24,7 +24,7 @@
     ;; assembling (asm.lisp)
     #:usse-assemble #:usse-disassemble
     ;; GXP programs (gxp.lisp)
-    #:gxp #:make-gxp #:gxp-parse #:gxp-run #:gxp-setup #:gxp-hash #:*gxp* #:gxp-at
+    #:gxp #:make-gxp #:gxp-image #:gxp-parse #:gxp-run #:gxp-setup #:gxp-hash #:*gxp* #:gxp-at
     #:gxp-addr #:gxp-valid #:gxp-fragment #:gxp-flags #:gxp-param-count #:gxp-params #:gxp-varyings
     #:gxp-primary-regs #:gxp-secondary-regs #:gxp-temp-regs #:gxp-primary-count #:gxp-primary
     #:gxp-secondary-count #:gxp-secondary #:gxp-default-uniforms #:gxp-literal-data #:gxp-literal-bytes
@@ -34,4 +34,6 @@
     #:gxp-param-components #:gxp-param-container #:gxp-param-semantic #:gxp-param-semantic-index
     #:gxp-param-array-size #:gxp-param-resource #:gxp-container #:gxp-param-store-type #:gxp-sampler-cube
     #:usse-tex-component-type #:usse-tex-components #:usse-gather #:usse-tex-format #:usse-query
+    #:sgx-dev-read8 #:sgx-dev-read16 #:sgx-dev-read32 #:sgx-dev-read64 #:sgx-dev-write8 #:sgx-dev-write16
+    #:sgx-dev-write32 #:sgx-dev-write64 #:+sgx-dev-bytes+ #:usse-mem #:usse-set-mem
     #:usse-load #:usse-store #:usse-ops-begin #:usse-convert #:usse-to-float1 #:usse-to-int1 #:usse-write-mask))

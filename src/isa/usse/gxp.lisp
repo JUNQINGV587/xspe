@@ -68,9 +68,9 @@
 (defconstant +gxp-default-container+ 14)
 (defconstant +gxp-base-container+ 19)
 
-(defmacro gxp-u32 (a) `(mem-read 32 (wrap 32 ,a) :le))
-(defmacro gxp-u16 (a) `(mem-read 16 (wrap 32 ,a) :le))
-(defmacro gxp-u8 (a) `(mem-read 8 (wrap 32 ,a) :le))
+(defmacro gxp-u32 (a) `(usse-mem 32 (wrap 32 ,a)))
+(defmacro gxp-u16 (a) `(usse-mem 16 (wrap 32 ,a)))
+(defmacro gxp-u8 (a) `(usse-mem 8 (wrap 32 ,a)))
 (defun gxp-at (a)
   "the address the offset field at A points to"
   (declare (type u32 a))
@@ -193,3 +193,40 @@
     (setf (usse-steps cpu) 0)
     (usse-run cpu (gxp-primary g) (gxp-primary-count g) limit))
   (usse-exc cpu))
+
+;;; ---- a GXP written (the host role, at build time) ------------------------------------------------
+;;;
+;;; Where the SGX is the GPU host, a presenter's programs are GXPs it writes when it is built: the
+;;; header above with only what a program without parameters needs, its primary program, no
+;;; secondary one, no literals, uniforms or containers. A vertex program says its varyings (vo1,
+;;; vo2); a fragment program its inputs (ScarletNX fragment_inputs: 16 bytes each, info, resource,
+;;; size, components), its colour's output register and type (0: F32, in PA from register 0).
+;;;
+;;;   (gxp-image words :fragment f :vo1 v :vo2 v :inputs ((info size) ...)) -> the GXP as u32 words
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun gxp-image (code &key (fragment 0) (vo1 0) (vo2 0) inputs (temps 16))
+    "the GXP of primary program CODE (64-bit words) -> its bytes as little-endian u32 words"
+    (let* ((code-at 256) (n (+ (/ code-at 4) (* 2 (length code))))
+           (w (make-array n :initial-element 0))
+           (empty 152) (vary 160) (ins 192))
+      (flet ((put (at v) (setf (aref w (/ at 4)) (ldb (byte 32 0) v)))
+             (off (at to) (setf (aref w (/ at 4)) (ldb (byte 32 0) (- to at)))))
+        (put 0 #x00505847)
+        (put 20 fragment)
+        (off 40 empty) (off 44 vary)
+        (put 52 temps)
+        (put 60 (length code)) (off 64 code-at)
+        (off 72 code-at) (off 76 code-at)
+        (off 104 empty) (off 116 empty) (off 124 empty) (off 132 empty) (off 148 empty)
+        (if (= fragment 1)
+            (progn (put (+ vary 8) 0)              ; the output register 0, type 0 (F32)
+                   (put (+ vary 12) (length inputs))
+                   (off (+ vary 16) ins)
+                   (loop for (info size) in inputs for i from 0
+                         do (put (+ ins (* 16 i)) info) (put (+ ins (* 16 i) 8) size)))
+            (progn (put (+ vary 16) vo1) (put (+ vary 20) vo2)))
+        (loop for c in code for i from 0
+              do (put (+ code-at (* 8 i)) (ldb (byte 32 0) c))
+                 (put (+ code-at (* 8 i) 4) (ldb (byte 32 32) c))))
+      (coerce w 'list))))

@@ -20,7 +20,7 @@ set(XSPE_MACHINE_BASE dev/rcnt dev/spu)
 set(XSPE_MACHINE_AREAS sys/ps1/bios)
 set(XSPE_MACHINE_HLE_AREAS sys/ps1/bios)
 # the binary only: the picture shown through the presenter, the entry
-# the GPU hosts it is described for: Vulkan, and the Voodoo (its pictures and draws through
-# the presenter's planner, src/present/vd*.lisp)
-set(XSPE_MACHINE_GPUS vk voodoo)
+# the GPU hosts it is described for: Vulkan, the Voodoo (its pictures and draws through
+# the presenter's planner, src/present/vd*.lisp), and the Vita's SGX (src/present/sg*.lisp)
+set(XSPE_MACHINE_GPUS vk voodoo sgx)
 set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/show.lisp ${CMAKE_CURRENT_LIST_DIR}/main.lisp)

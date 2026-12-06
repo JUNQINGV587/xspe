@@ -1,0 +1,14 @@
+surface format 15410; setup calls: begin-scene set-viewport-enable set-vertex-program set-fragment-program set-vertex-attribute set-vertex-attribute set-vertex-stream
+rectangle pixels: 50 (want 50)
+rectangle pixels outside: 0 (want 0)
+colour: 39321 (want 39321)
+triangle pixels: 136 (want 136)
+triangle pixels outside: 0 (want 0)
+scissored pixels: 64 (want 64)
+scissored pixels outside: 0 (want 0)
+sgx reference: refused, not drawn: a vertex attribute of a format other than F32 or UNTYPED (counted; said once)
+refused draw's pixels: 0 (want 0)
+sgx reference: 4 draws, 250 pixels
+sgx reference: refused a vertex attribute of a format other than F32 or UNTYPED: 1
+gxm ref: 0 checks differ
+[exit 0]

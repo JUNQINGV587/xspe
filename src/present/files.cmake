@@ -24,8 +24,17 @@ set(XSPE_PRESENT_VD
     ${CMAKE_CURRENT_LIST_DIR}/vdframe.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vdraster.lisp
     ${CMAKE_CURRENT_LIST_DIR}/texcache.lisp)
+# On the SGX (XSPE_GPU=sgx): the same interface, its draws SceGxm calls planned and USSE programs
+# covered (sg*.lisp), loaded after src/isel; pictures to the platform's screen (vdhosts.lisp's)
+set(XSPE_PRESENT_SG
+    ${CMAKE_CURRENT_LIST_DIR}/sgpkg.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/vdhosts.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/sgframe.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/sgraster.lisp)
 if(XSPE_GPU STREQUAL "voodoo")
     list(APPEND XSPE_LISP ${XSPE_PRESENT_VD})
+elseif(XSPE_GPU STREQUAL "sgx")
+    list(APPEND XSPE_LISP ${XSPE_PRESENT_SG})
 else()
     list(APPEND XSPE_LISP ${XSPE_PRESENT_VK})
 endif()

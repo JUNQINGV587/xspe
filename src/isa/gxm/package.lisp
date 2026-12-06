@@ -41,4 +41,6 @@
     #:gxm-set-front-point-line-width #:gxm-set-viewport-enable #:gxm-set-viewport #:gxm-set-region-clip
     #:gxm-begin-scene #:gxm-end-scene #:gxm-set-vertex-attribute #:gxm-set-vertex-program
     #:gxm-set-fragment-program #:gxm-set-vertex-stream #:gxm-set-fragment-uniform-buffer #:gxm-draw
-    #:gxm-state-plan #:gxm-op-plan #:gxm-gfx-get))
+    #:gxm-state-plan #:gxm-op-plan #:gxm-gfx-get #:define-gxm-calls
+    ;; where the SGX is the GPU host (host.lisp, ref.lisp)
+    #:*sgx-ref* #:gxm-finish #:host-gxm-finish #:gxm-host-call #:gxm-ref-draw #:ref-summary))

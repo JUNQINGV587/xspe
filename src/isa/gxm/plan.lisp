@@ -222,3 +222,91 @@
              (push w done)))
          (apply (gxc-fn cmd) g args)
          (values (gxc-name cmd) args (nreverse refused)))))))
+
+;;; ---- calls planned when a presenter is built ------------------------------------------------------
+;;;
+;;;   (define-gxm-calls name (earlier ...) prep fixed vars [op op-fixed])
+;;;
+;;; defines (NAME var ...), the host calls (host.lisp) that give FIXED ((place value) ...) and VARS
+;;; ((var place base second end [:op]) ...: a number at run time) on the state the EARLIER definitions'
+;;; calls leave, then OP's command (a draw) with OP-FIXED and the vars marked :op, its own arguments. They are planned
+;;; now: at the bases, at each var's second value (the others at their bases), and checked at the
+;;; ends. An argument is the base's plus each var's change times its distance from its base; a call
+;;; whose arguments are not affine in the vars, or whose command changes with them, stops the build,
+;;; with the call named. PREP (a function of the planning state, or nil) sets what is a program's fact
+;;; and no gfx place gives: an attribute's PA register, which the shader patcher reads from the GXP.
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defvar *gxm-planned* nil "((name prep calls) ...): the calls DEFINE-GXM-CALLS planned, at the bases")
+
+  (defun gxm-plan-state (earlier prep)
+    "a fresh state, PREP run on it and the EARLIER definitions' calls made"
+    (let ((g (make-sgx)))
+      (when prep (funcall prep g))
+      (dolist (name earlier g)
+        (let ((e (assoc name *gxm-planned*)))
+          (unless e (error "DEFINE-GXM-CALLS: no earlier definition ~S" name))
+          (dolist (c (third e)) (apply (gxc-fn (find-gxm-cmd (car c))) g (cdr c)))))))
+
+  (defun gxm-plan-at (earlier prep fixed vars ks op op-fixed)
+    "the calls for FIXED, VARS at the values KS, then OP's (with OP-FIXED and the vars marked :op)
+     -> ((command arg...) ...)"
+    (let* ((g (gxm-plan-state earlier prep))
+           (state (append fixed (loop for v in vars for k in ks unless (eq (sixth v) :op) collect (list (second v) k))))
+           (own (append op-fixed (loop for v in vars for k in ks when (eq (sixth v) :op) collect (list (second v) k)))))
+      (multiple-value-bind (calls refused) (gxm-state-plan g state)
+        (when refused (error "DEFINE-GXM-CALLS: the planner refuses ~S" refused))
+        (if op
+            (multiple-value-bind (cmd args refused) (gxm-op-plan op g own)
+              (when (or refused (null cmd)) (error "DEFINE-GXM-CALLS: the planner refuses ~S for ~S" refused op))
+              (append calls (list (cons cmd args))))
+            calls))))
+
+  (defun gxm-plan-bake (earlier prep fixed vars op op-fixed)
+    "-> ((command (base-arg (delta ...)) ...) ...): each call's arguments, affine in VARS"
+    (let* ((ks0 (mapcar #'third vars))
+           (base (gxm-plan-at earlier prep fixed vars ks0 op op-fixed))
+           (moved (loop for v in vars for i from 0
+                        collect (let ((ks (copy-list ks0)))
+                                  (setf (nth i ks) (fourth v))
+                                  (gxm-plan-at earlier prep fixed vars ks op op-fixed)))))
+      (dolist (m moved)
+        (unless (equal (mapcar #'car m) (mapcar #'car base))
+          (error "DEFINE-GXM-CALLS: the calls change with a var: ~S and ~S" (mapcar #'car base) (mapcar #'car m))))
+      (let ((baked (loop for c in base for j from 0
+                         collect (cons (car c)
+                                       (loop for a in (cdr c) for k from 0
+                                             collect (list a (loop for v in vars for m in moved
+                                                                   collect (/ (- (nth k (cdr (nth j m))) a)
+                                                                              (- (fourth v) (third v)))))))))
+            (ends (gxm-plan-at earlier prep fixed vars (mapcar #'fifth vars) op op-fixed)))
+        ;; checked at the ends
+        (loop for c in baked for e in ends
+              do (loop for (a ds) in (cdr c) for got in (cdr e)
+                       do (let ((want (+ a (loop for v in vars for d in ds sum (* d (- (fifth v) (third v)))))))
+                            (unless (and (car c) (= want got)
+                                         (or (integerp a) (every #'zerop ds) (floatp got)))
+                              (error "DEFINE-GXM-CALLS: ~(~A~) is not affine in ~S (~S planned, ~S baked)"
+                                     (car c) (mapcar #'first vars) got want)))))
+        (values baked base))))
+
+  (defun gxm-baked-arg (a ds vars)
+    "the run-time form of an argument: its base A and its changes DS by VARS"
+    (let ((terms (loop for v in vars for d in ds
+                       unless (zerop d)
+                         collect (if (integerp d) `(* ,d (- ,(first v) ,(third v))) (error "a float change ~S" d)))))
+      (cond ((null terms) a)
+            ((floatp a) (error "DEFINE-GXM-CALLS: a float argument that changes"))
+            (t `(wrap 32 (+ ,a ,@terms)))))))
+
+(defmacro define-gxm-calls (name earlier prep fixed vars &optional op op-fixed)
+  (let ((prep-fn (and prep (eval prep))))
+    (multiple-value-bind (baked base) (gxm-plan-bake earlier prep-fn fixed vars op op-fixed)
+      (setq *gxm-planned* (cons (list name prep-fn base) (remove name *gxm-planned* :key #'first)))
+      `(progn
+         (defun ,name ,(mapcar #'first vars)
+           (declare (type s64 ,@(mapcar #'first vars)) (ignorable ,@(mapcar #'first vars)))
+           ,@(mapcar (lambda (c) `(gxm-host-call (,(car c) ,@(mapcar (lambda (ad) (gxm-baked-arg (first ad) (second ad) vars))
+                                                                       (cdr c)))))
+                     baked)
+           nil)))))

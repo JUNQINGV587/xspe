@@ -786,9 +786,18 @@ A Metal or D3D12-like target follows the same plan:
 `src/isa/<il>` for its shading IL (MSL/AIR or DXIL) with semantics in the
 same lane vocabulary, a cost model with `:role :gpu`, its pairs
 (`rsx<il>.lisp`), and a resolute for the platform calls
-(`tools/ctil/resolute/<api>`). `XSPE_GPU` accepts only `vk` today
-(`src/files.cmake`), so widening that check, with the GPU ISAs listed per
-`XSPE_GPU` value, is the first change such a target makes.
+(`tools/ctil/resolute/<api>`). `XSPE_GPU` accepts `vk`, `voodoo` and
+`sgx` (`src/files.cmake`, the GPU ISAs listed per value); a new target adds
+its value there first.
+
+The Vita's SGX (`sgx`) is the second GPU host whose API and shader ISA are
+both described: SceGxm's calls as instructions (`src/isa/gxm/cmd.lisp`,
+DEFGXM) that a planner inverts (`plan.lisp`, DEFINE-GXM-CALLS bakes the calls
+a presenter wants), and the USSE as a host (`src/isel/usse.lisp`: tiles from
+its semantics, words from its decode inverted). Each command is a host
+function (`src/isa/gxm/host.lisp`); without a Vita the reference SGX answers
+it (`ref.lisp`: the USSE interpreter and a rasterizer on a device memory of
+its own, `src/isa/usse/dev.lisp`).
 
 ## Model variants
 

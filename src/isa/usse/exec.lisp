@@ -11,7 +11,8 @@
 ;;;; [VITA3K]: 0 none, 1-4 P0-P3, 5 !P0, 6 !P1, 7 PN, 8 !P2. PN and !P2 are
 ;;;; refused (:unsupported): no source says what PN is.
 ;;;;
-;;;; A program is a run of 64-bit little-endian words in guest memory; it
+;;;; A program is a run of 64-bit little-endian words in the USSE's memory (USSE-MEM: the guest's, or
+;;;; the device memory where the SGX is the GPU host); it
 ;;;; runs from its first word until the pc passes its last (USSE-RUN). A
 ;;;; branch's target counts from the branch (BR, semm.lisp).
 
@@ -69,6 +70,6 @@
   (loop
     (when (or (>= (usse-pc cpu) count) (/= (usse-exc cpu) 0) (= (usse-killed cpu) 1) (>= (usse-steps cpu) limit))
       (return))
-    (usse-step cpu (mem-read 64 (wrap 32 (+ address (* 8 (usse-pc cpu)))) :le))
+    (usse-step cpu (usse-mem 64 (wrap 32 (+ address (* 8 (usse-pc cpu))))))
     (setf (usse-steps cpu) (+ (usse-steps cpu) 1)))
   (usse-steps cpu))

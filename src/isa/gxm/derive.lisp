@@ -190,6 +190,17 @@
           (gs raster front-face) (if (= (sgx-cull g) 2) (gfx-code front-face clockwise)
                                      (gfx-code front-face counter-clockwise))
           (gs raster depth-clamp) 1)
+    ;; the vertex input: attribute i (location i) from its stream, its SceGxmAttributeFormat and component
+    ;; count as a core format (format.lisp); a stream's stride and address
+    (setf (gs vertex-binding count) (sgx-stream-count g))
+    (dotimes (i 16)
+      (setf (gs vertex-attribute i enable) (if (< i (sgx-attr-count g)) 1 0)
+            (gs vertex-attribute i binding) (aref (sgx-attr-stream g) i)
+            (gs vertex-attribute i format) (gxm-attribute-format (aref (sgx-attr-format g) i)
+                                                                 (aref (sgx-attr-components g) i))
+            (gs vertex-attribute i offset) (aref (sgx-attr-offset g) i)
+            (gs vertex-binding i stride) (aref (sgx-stream-stride g) i)
+            (gs vertex-buffer i address) (aref (sgx-stream-address g) i)))
     ;; viewport and scissor
     (let ((v (sgx-viewport g)))
       (setf (gs viewport count) 1)

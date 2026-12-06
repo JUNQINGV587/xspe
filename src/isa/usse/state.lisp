@@ -120,7 +120,16 @@
 ;; a branch's offset counts from the branch itself (ScarletNX usse.c: target = pc + offset), in instructions
 (defcontrol usse :pc (usse-pc cpu) :npc (usse-npc cpu) :addr-width 32 :insn-bytes 1 :rel-base :pc)
 
-(defmem usse :order :le :addr-width 32)
+;; the memory the programs, their GXP headers and VLDST read: the guest's (a Vita's programs in its own
+;; memory) unless the SGX is the build's GPU host (the gpu-sgx switch): then the SGX's device memory, the
+;; reference's own array (dev.lisp, the maintainer's answer B), through the bus SGX-DEV-READ8 ...
+(defmacro usse-mem-bus () (if (macroexpand '(build-has :gpu-sgx)) ''sgx-dev nil))
+
+(defmem usse :order :le :addr-width 32 :bus (usse-mem-bus))
+
+;; an access of N bits at A in the USSE's memory, outside a semantics body (the GXP reader, the run)
+(defmacro usse-mem (n a) `(with-isa (usse) (mem ,n ,a)))
+(defmacro usse-set-mem (n a v) `(with-isa (usse) (set-mem ,n ,a ,v)))
 
 (defun usse-reset (cpu fragment)
   "a fresh invocation: every register 0, no predicate set, the repeat increments reset"

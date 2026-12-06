@@ -19,7 +19,34 @@ presenter (`src/isel/gxmvk*.lisp`). Nothing here depends on the HLE.
 | `state.lisp` | the machine `sgx` (`*sgx*`): the scene's surfaces, the programs, vertex streams, textures, uniform buffers, the fixed-function state, the draw; `gxm-event`, the hook a consumer defines again |
 | `cmd.lisp` | SceGxm's calls as instructions (DEFGXM): each call's parameters, their domains from gxm.h, its body on the state; the HLE's setters run these bodies |
 | `plan.lisp` | the planner, loaded where the SGX is the GPU host: the calls that give wanted gfx places, found by running each command and deriving (probes, enumeration, affine solve); refused places named |
+| `host.lisp` | where the SGX is the GPU host: a host function for each command (`host-gxm-<name>`, made from DEFGXM's table), `host-gxm-finish`; the reference bodies run the command on `*sgx-ref*` |
+| `ref.lisp` | the reference SGX: a draw's vertices through the vertex GXP on the USSE interpreter, triangles at pixel centres, the fragment GXP per pixel, the colour in the surface's format; on the device memory (src/isa/usse/dev.lisp) |
 | `derive.lisp` | a draw's abstract graphics state (docs/gfx.md): targets, programs, topology, viewport, region clip, depth, stencil faces, cull, polygon modes, blend, samples; a texture unit and its sampler |
+
+## The GPU host (`-DXSPE_GPU=sgx`)
+
+`XSPE_GPU_ISAS` is `usse gxm`; the presenter is src/present/sg*.lisp (the
+same interface as the Vulkan one); the machines described for it say so in
+`XSPE_MACHINE_GPUS` (the PS1 now). The parts:
+
+* `plan.lisp`, `define-gxm-calls`: the calls that give a presenter's wanted
+  gfx places, planned when the presenter is built; each argument affine in
+  the run-time values (checked at the domains' ends), else the build stops.
+* `host.lisp`: each command a host function. A Vita's resolute would call
+  sceGxm (not written: no Vita toolchain here; its mapping from these
+  arguments to sceGxm's objects is the gap). Without it, the reference.
+* `ref.lisp`: the reference SGX on the device memory, a block of its own
+  (the maintainer's answer B; src/isa/usse/dev.lisp, the USSE's bus in this
+  build). Refused by name, counted, said once: other topologies than a
+  triangle list, attributes and fragment inputs other than F32, texture
+  reads, blending, depth and stencil, surfaces not linear or not of unorm
+  fields.
+* src/present/sgraster.lisp: the PS1's primitives. The surface format is
+  found by TEXFMT-SELECT, the programs are covered by the USSE's tiles, the
+  state by the planner. Textures, the mask test and semi-transparency are
+  the CPU side (the caller uploads the reference's pixels), named.
+  *(unverified)*: the SGX's sub-pixel precision (1/16), its fill rule
+  (top-left), which winding SceGxm's clockwise is.
 
 ## Sources
 

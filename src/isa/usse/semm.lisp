@@ -106,13 +106,13 @@
                     (bank (usse-ld-bank o primattr)))
                 (dotimes (i (floor (* size (+ mask-count 1)) 4))
                   (when (= (usse-exc cpu) 0)
-                    (usse-set-word cpu bank (+ dest-n i) (mem-read 32 (wrap 32 (+ addr (* 4 i))) :le)))))
+                    (usse-set-word cpu bank (+ dest-n i) (mem 32 (wrap 32 (+ addr (* 4 i))))))))
               ;; a store: src2's words, a word a repeat
               (let ((addr (wrap 32 (+ a b (if (= moe-expand 0) 4 0)))))
                 (setf (aref (uo-type o) 3) +t-u32+)
                 (dotimes (i (+ mask-count 1))
                   (when (= (usse-exc cpu) 0)
-                    (mem-write 32 (wrap 32 (+ addr (* 4 i))) (lane 32 (usse-load cpu 3 1 i) 0) :le)))))))))
+                    (set-mem 32 (wrap 32 (+ addr (* 4 i))) (lane 32 (usse-load cpu 3 1 i) 0))))))))))
 
 ;;; ---- SMP --------------------------------------------------------------------------------------------
 
