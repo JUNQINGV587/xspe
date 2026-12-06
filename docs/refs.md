@@ -1688,7 +1688,24 @@ effects, rules) and short quotes, never their text as a whole.
   `190746a8e7cf1aeb0cb5c341d07f8feaec07e09c` (2026-12-03), CC0-1.0, read for facts: "CPU Registers and
   Flags", "CPU Instruction Set" (each instruction's operation; DAA; the illegal opcodes lock the CPU),
   "Interrupts" (IME, EI's delay, the service's five M-cycles, the order of the requests), "halt" (the
-  HALT bug), "Using the STOP instruction". Written again in src/isa/sm83.
+  HALT bug), "Using the STOP instruction". Written again in src/isa/sm83. The machine (src/sys/gb) reads
+  "Rendering overview", "LCD Control", "LCD Status Registers", "Viewport position (Scrolling)", "VRAM Tile
+  Data", "VRAM Tile Maps", "Object Attribute Memory (OAM)", "Palettes", "OAM DMA Transfer", "Timer and
+  Divider Registers", "Timer obscure behaviour", "Joypad Input", "Serial Data Transfer (Link Cable)", "Audio
+  Overview", "Audio Registers", "Audio Details", "The Cartridge Header", "MBC1", "MBC2", "MBC3", "MBC5",
+  "Memory Map", "Reducing Power Consumption" (STOP) and "Power-Up Sequence" (the registers at $0100 without a
+  boot ROM); each file names the sections it used.
+- **[MOONEYE]** J. Javanainen. *Mooneye Test Suite*, https://github.com/Gekkio/mooneye-test-suite at commit
+  `31510e12eea6286d36eea060a6adde755e1067aa` (2026-07-14), MIT: test programs that report through the serial
+  port, each with the consoles it was checked on. Read for timings Pan Docs does not give: the OAM DMA's
+  start, length and restart (`acceptance/oam_dma_start.s`, `oam_dma_timing.s`, `oam_dma_restart.s`), and that
+  a monochrome console reads the bus the transfer does not use (`acceptance/call_timing.s`). Its programs are
+  run from [GBTESTROMS], never committed.
+- **[GBTESTROMS]** c-sp. *game-boy-test-roms* v7.0, https://github.com/c-sp/game-boy-test-roms/releases
+  (`game-boy-test-roms-v7.0.zip`, SHA-256 `b9a9d7a1075aa35a3d07c07c34974048672d8520dca9e07a50178f5860c3832c`):
+  compiled test programs, each under its author's licence; the Game Boy machine was run on Mooneye's
+  acceptance tests, Blargg's `cpu_instrs`, `instr_timing` and `mem_timing`, and Matt Currie's `dmg-acid2`
+  (MIT; its reference picture compared pixel by pixel). Not committed: a local input (docs/tests.md).
 - **[SSTSM83]** SingleStepTests. *sm83*, https://github.com/SingleStepTests/sm83 at commit
   `f9c30210245dd691661db39f5ace022c465ecc2f` (2024-05-10), MIT, pinned in `cpmfile.json` as `sst-sm83` (fetched
   with `XSPE_SM83_SST=ON`): 1000 cases of each of the SM83's 500 instructions, the state before and after

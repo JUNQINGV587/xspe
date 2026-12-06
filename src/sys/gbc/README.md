@@ -23,7 +23,7 @@ CPU status: the CPU's ISA is not in xspe.
 
 ## What is missing, in order
 
-1. The Game Boy first (`src/sys/gb`, a skeleton); the Color as a machine on it (`XSPE_MACHINE_BASE sys/gb`, as the PS5 on `sys/orbis`)
+1. The Color as a machine on the Game Boy (`src/sys/gb`) (`XSPE_MACHINE_BASE sys/gb`, as the PS5 on `sys/orbis`)
 2. The double-speed switch (STOP with KEY1), the banked memories, the palettes, HDMA
 
 ## Quirks to keep in mind

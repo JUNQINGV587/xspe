@@ -22,6 +22,7 @@ checks that it does). Replace both when the machine's first area is written.
 | Nintendo GameCube (a DOL as the IPL leaves one; GX not described yet) | `gc` | `src/sys/gc` |
 | Nintendo DS | `nds` | `src/sys/nds` |
 | Nintendo Game Boy Advance | `gba` | `src/sys/gba` |
+| Nintendo Game Boy | `gb` | `src/sys/gb` |
 | Nintendo 3DS | `ctr` | `src/sys/ctr` |
 | Atari 2600 | `a2600` | `src/sys/a2600` |
 | Java (JVM) | `jvm` | `src/sys/jvm` |
@@ -53,8 +54,7 @@ checks that it does). Replace both when the machine's first area is written.
 | Sony PlayStation Portable | `psp` | MIPS | the ISA is in xspe, this CPU's model is not |
 | Commodore 64 | `c64` | 8-bit | the CPU is in xspe |
 | NEC TurboGrafx-16 / PC Engine | `pce` | 8-bit | the ISA is in xspe, this CPU's model is not |
-| Nintendo Game Boy | `gb` | 8-bit | the CPU's ISA is not in xspe |
-| Nintendo Game Boy Color | `gbc` | 8-bit | the CPU's ISA is not in xspe |
+| Nintendo Game Boy Color | `gbc` | 8-bit | the CPU is in xspe |
 | NEC PC-FX | `pcfx` | V810 | the CPU's ISA is not in xspe |
 
 ## Shared work across the skeletons
@@ -69,7 +69,7 @@ Work that more than one skeleton waits on, so it is worth doing once:
   come, and `src/sys/gc`'s devices the Wii's base.
 - **The x86's system level** (real mode, segments, paging, interrupts): FM Towns Marty, Q35, the Xbox's LLE.
 - **New ISAs** ([processors.md](processors.md) lists every processor and its public source): Z80 (Neo Geo)
-  and SM83 (Game Boy, Color) are cousins; V810 (PC-FX); the Jaguar's RISC;
+  is a cousin of the SM83 (`src/isa/sm83`); V810 (PC-FX); the Jaguar's RISC;
   HuC6280 is a model of `src/isa/m6502`, not a new ISA; Allegrex and its VFPU a model of `src/isa/mips`.
 - **OS HLE:** BREW (Zeebo), Symbian (N-Gage), bionic (Android), the 3DS's Horizon, IOS and Cafe OS,
   the Xbox kernels; the Vita's NID machinery (`src/sys/vita/hle`) is the pattern for the PSP.

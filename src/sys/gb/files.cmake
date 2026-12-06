@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The Game Boy's hardware around its SM83 (src/sys/gb/README.md): the clock, the memory's places and the
+# interrupts (sched.lisp), the cartridge and its controllers (cart.lisp), the timer, the buttons, the serial port,
+# the OAM DMA, the PPU, the APU, the memory map, the picture, the start (boot.lisp), the SM83's bus (bus.lisp) and
+# the run loop. Each file's globals are defined before a later file reads them.
+list(APPEND XSPE_LISP
+    ${CMAKE_CURRENT_LIST_DIR}/package.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/sched.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/cart.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/timer.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/joypad.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/serial.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/dma.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/ppu.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/apu.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/mem.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/present.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/boot.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/bus.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/loop.lisp)

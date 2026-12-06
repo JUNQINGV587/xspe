@@ -82,8 +82,7 @@ by what things are, not by the PS3:
   may use (ELF, ISO 9660, AES, inflate, SHA-1); `src/dev` the devices
   machines share, each described once and instantiated by each machine
   (`src/dev/rcnt`, the root counters of the PS1 and of the PS2's IOP; `src/dev/ohci`, a USB host
-  controller, the PS2's IOP's; `src/dev/psg`, the sound channels of the Game Boy and the
-  GBA). The PS3 is the first; the
+  controller, the PS2's IOP's; `src/dev/psg`, the sound channels of the Game Boy and the GBA). The PS3 is the first; the
   PS1 (`-DXSPE_MACHINE=ps1`, src/sys/ps1/README.md) the second: its
   `machine.cmake` routes the R3000A's memory accesses through its memory
   map (the `mips-bus` switch) and runs its guests interpreted (`interp`),
@@ -280,7 +279,9 @@ src/sys/jvm       the Java Virtual Machine as a machine: one class file loaded a
 src/sys/jvm/hle   its HLE: the few classes and natives of the Java SE library (System.out.println)
 src/sys/gc        the Nintendo GameCube: the Gekko's memory map behind its BATs, PI, VI, EXI, SI, the DSP's
                   interface and ARAM, AI, DI, the DOL boot, the XFB's picture; main.lisp
-src/sys/<other>   26 skeletons (3DO to Q35): a README each, future planning work, and a
+src/sys/gb        the Nintendo Game Boy: the SM83's bus, an M-cycle of every device per access (timer, serial,
+                  OAM DMA, PPU, APU over src/dev/psg, the cartridge's MBC and clock); main.lisp
+src/sys/<other>   25 skeletons (3DO to Q35): a README each, future planning work, and a
                   machine.cmake that stops a build; docs/machines.md lists them
 src/dev/rcnt      root counters described once, a bank the PS1 and the PS2's IOP each make (their
                   XSPE_MACHINE_BASE); the clocks, events and lines stay the machine's

@@ -1,0 +1,142 @@
+boot state: $FF00: ok
+boot state: $FF01: ok
+boot state: $FF02: ok
+boot state: $FF04: ok
+boot state: $FF05: ok
+boot state: $FF06: ok
+boot state: $FF07: ok
+boot state: $FF0F: ok
+boot state: $FF10: ok
+boot state: $FF11: ok
+boot state: $FF12: ok
+boot state: $FF13: ok
+boot state: $FF14: ok
+boot state: $FF16: ok
+boot state: $FF17: ok
+boot state: $FF18: ok
+boot state: $FF19: ok
+boot state: $FF1A: ok
+boot state: $FF1B: ok
+boot state: $FF1C: ok
+boot state: $FF1D: ok
+boot state: $FF1E: ok
+boot state: $FF20: ok
+boot state: $FF21: ok
+boot state: $FF22: ok
+boot state: $FF23: ok
+boot state: $FF24: ok
+boot state: $FF25: ok
+boot state: $FF26: ok
+boot state: $FF40: ok
+boot state: $FF41: ok
+boot state: $FF42: ok
+boot state: $FF43: ok
+boot state: $FF44: ok
+boot state: $FF45: ok
+boot state: $FF46: ok
+boot state: $FF47: ok
+boot state: $FF4A: ok
+boot state: $FF4B: ok
+boot state: $FFFF: ok
+boot state: an I/O address with no register, $FF03: ok
+timer example: SYS $2C TIMA: ok
+timer example: SYS $2C IF: ok
+timer example: SYS $2D TIMA: ok
+timer example: SYS $2D IF: ok
+timer example: SYS $2E TIMA: ok
+timer example: SYS $2E IF: ok
+timer example: SYS $2F TIMA: ok
+timer example: SYS $2F IF: ok
+timer example: SYS $30 TIMA: ok
+timer example: SYS $30 IF: ok
+timer example: SYS $31 TIMA: ok
+timer example: SYS $31 IF: ok
+timer example: SYS $32 TIMA: ok
+timer example: SYS $32 IF: ok
+TIMA written in cycle A: it overflowed to 0: ok
+TIMA written in cycle A: the value written stays: ok
+TIMA written in cycle A: no timer interrupt: ok
+TIMA written in cycle B: TMA's copy wins: ok
+TMA written in cycle B: TIMA takes it too: ok
+a DIV write with the selected bit at 1: TIMA ticks: ok
+a DIV write: DIV reads 0: ok
+DIV after 64 M-cycles (16384 Hz): ok
+TAC off with the selected bit at 1: TIMA ticks: ok
+TAC 00: 255 M-cycles, no count yet: ok
+TAC 00: 256 M-cycles, one count: ok
+MBC1 at power on: $4000 shows bank 1: ok
+MBC1 bank 0 written: bank 1: ok
+MBC1 $E5 written: its low 5 bits, bank 5: ok
+MBC1 the 2-bit register 2: bank $45: ok
+MBC1 mode 0: $0000 shows bank 0: ok
+MBC1 mode 1: $0000 shows bank $40: ok
+MBC1 $20 written (low 5 bits 0, read as 1): bank $41: ok
+MBC1 256 KiB, $13 written: masked to bank 3: ok
+MBC1 256 KiB, $10 written (not 0, so not 1): masked to bank 0: ok
+MBC5 bank 0 written: bank 0: ok
+MBC5 the 9th bit: bank $100: ok
+MBC5 $12A: ok
+MBC2 address bit 8 set: the ROM bank, 7: ok
+MBC2 RAM: the low nibble kept, the high one 1: ok
+MBC2 RAM: repeated every 512 bytes: ok
+MBC2 RAM disabled reads $FF: ok
+MBC3 clock: a second after 59:59, the seconds 0: ok
+MBC3 clock: and the minutes 0: ok
+MBC3 clock: the hours 1: ok
+MBC3 RAM bank 1 written, bank 0 reads its own: ok
+MBC3 RAM bank 1 again: ok
+PPU: the LCD turned on, line 0 at dot 0, mode 0 until its first dot: ok
+PPU: line 0's first M-cycle, mode 2: ok
+PPU: dots 0-79, still mode 2: ok
+PPU: dot 80, mode 3: ok
+PPU: dot 251, still mode 3: ok
+PPU: dot 252 (172 dots of mode 3: SCX 0, no object), mode 0: ok
+PPU: 456 dots, line 1: ok
+PPU: line 144: ok
+PPU: VBlank, mode 1: ok
+PPU: the VBlank interrupt requested: ok
+PPU: line 153 at its dot 0, LY 153: ok
+PPU: line 153 four dots in, LY reads 0: ok
+PPU: the next frame's line 0, mode 2: ok
+PPU: line 144 with STAT's mode 2 select: VBlank and STAT requested: ok
+PPU: the next frame's line 0: STAT again (mode 2), no VBlank: ok
+PPU: the line 144 request ends: LYC = 145 rises again: ok
+mode 3 with SCX 3: 175 dots: ok
+mode 3 with an object at X 0: 172 + 11: ok
+mode 3 with an object at X 8: 172 + (7 - 2) + 6: ok
+OAM in mode 2: reads $FF: ok
+VRAM in mode 2: readable: ok
+VRAM in mode 3: reads $FF: ok
+STAT mode 0 selected: none before mode 0: ok
+STAT mode 0 selected: the interrupt at mode 0: ok
+STAT LYC = 3: the flag: ok
+STAT LYC = 3: the interrupt: ok
+pixel (0,0): the background's colour 3, shade 3: ok
+pixel (5,0): the object's colour 1, shade 1: ok
+pixel (9,0): still the object, over the next tile's colour 0: ok
+pixel (12,0): past the object, tile 0's colour 0: ok
+DMA M = 1: OAM still reads: ok
+DMA M = 2: OAM reads $FF: ok
+DMA M = 2: the source's bus reads the transfer's byte: ok
+DMA M = 2: the other bus (VRAM) reads: ok
+DMA M = 2: HRAM reads: ok
+DMA M = 161: OAM still $FF [MOONEYE oam_dma_timing]: ok
+DMA: a write to the source's bus was lost: ok
+DMA M = 162: OAM's first byte: ok
+DMA done: OAM's last byte: ok
+DMA restarted, M = 1: the old one still holds OAM: ok
+DMA restarted, M = 161: OAM $FF: ok
+DMA restarted, M = 162: the new one's first byte (VRAM's): ok
+JOYP with A pressed: bit 0 low: ok
+a press requests the joypad interrupt: ok
+JOYP with nothing selected: $F: ok
+serial: 8 bits shifted, no partner: SB $FF: ok
+serial: SC's bit 7 cleared: ok
+serial: the interrupt: ok
+NR11 reads its duty, the length bits 1: ok
+NR52 off: NR12 cleared: ok
+NR52 off: NR12 takes no write: ok
+CH2 triggered: NR52 bit 1: ok
+CH2 length 63 after one length clock: off: ok
+0 wrong
+[exit 0]

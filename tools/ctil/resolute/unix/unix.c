@@ -2018,6 +2018,22 @@ void CTIL_N(host_ps1_gpu_record)(uint32_t port, uint32_t w)
 	}
 }
 
+/* KIT_GB_SERIAL_OUT=FILE (the Game Boy's --serial): each byte its link port sends */
+void CTIL_N(host_gb_serial_out)(uint32_t b)
+{
+	static FILE *out;
+	static int state;               /* 0 not yet opened, 1 open, 2 off */
+	if (state == 0) {
+		const char *path = getenv(CTIL_ENV("GB_SERIAL_OUT"));
+		out = path && *path ? setting_file("GB_SERIAL_OUT", path, "wb", "the link port's bytes are not written") : NULL;
+		state = out ? 1 : 2;
+	}
+	if (state == 1) {
+		putc((int)(b & 0xFF), out);
+		fflush(out);
+	}
+}
+
 static FILE *rdp_record;
 static int rdp_record_state;            /* 0 not yet opened, 1 open, 2 off */
 static uint32_t rdp_record_from, rdp_record_to;
