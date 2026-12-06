@@ -20,6 +20,15 @@
 ;;;;       its memory (MC-DRAM-MIB)
 ;;;;   65Ch IRAM_BOM, 660h IRAM_TOM: the window of IRAM the AHB clients
 ;;;;       reach (kept; every client of this model reaches all memory)
+;;;;   200h CLIENT_HOTRESET_CTRL, 970h _CTRL_1: a client's FLUSH_ENABLE (kept);
+;;;;   204h CLIENT_HOTRESET_STATUS, 974h _STATUS_1, read only: each
+;;;;       client's bit is FLUSH_DONE (1) when its flush is done, and when
+;;;;       no flush was requested ([T210TRM] 18.11.1.56, 18.11.1.57,
+;;;;       18.11.1.115; the power-gating procedure, 12.2.7: software sets
+;;;;       FLUSH_ENABLE and polls STATUS for 1). This MC has no pipe (each
+;;;;       access is done at once), so a flush is done at once: the status
+;;;;       reads FLUSH_DONE in every client's bit (the bits that the TRM
+;;;;       names; the others 0)
 ;;;;
 ;;;; EMC: the DRAM's controller, [HEKATE] bdk/mem/sdram.c and emc_t210.h:
 ;;;; the timing and pad registers a DRAM bring-up writes are kept; these do
@@ -44,9 +53,12 @@
 
 (defun tmc-read (m off)
   (declare (type tegra-mc m) (type u32 off))
-  (if (= off #x20)
-      (aref (tmc-ptb m) (ldb (byte 7 0) (dev-reg m #x1C)))
-      (dev-read m off)))
+  (cond ((= off #x20) (aref (tmc-ptb m) (ldb (byte 7 0) (dev-reg m #x1C))))
+        ;; CLIENT_HOTRESET_STATUS: bits 31-29, 22, 20-17, 15, 14, 11, 9-6, 3-0 ([T210TRM] 18.11.1.57)
+        ((= off #x204) #xE05ECBCF)
+        ;; CLIENT_HOTRESET_STATUS_1: bits 13-11, 8-5, 2-0 ([T210TRM] 18.11.1.115)
+        ((= off #x974) #x39E7)
+        (t (dev-read m off))))
 
 (defun tmc-write (m off v mask)
   (declare (type tegra-mc m) (type u32 off v mask))

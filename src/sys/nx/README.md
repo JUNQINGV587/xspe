@@ -123,15 +123,19 @@ moves the CPU's clock to the DFLL (src/dev/tegra/dfll.lisp: the
 loop's samples, 32 x DIV cycles of the 51 MHz reference, 80 us for
 pcv's DIV; the closed loop locked in one sample; the monitor's NEW
 flag, which pcv polls; the I2C status; no voltage sent).
-Boot stops where pcv then puts PLLX in IDDQ and reads
-PLLX_HW_CTRL_CFG (CAR 548h) as 0: pcv asks for fatal:u at once (fatal
-is not up yet, so pcv waits for ever). What pcv expects in 548h is
-refused for now; the reason: no public source gives the register's
-bits. Linux v6.12 clk-tegra210.c names only SWCTRL (bit 0) and does not
-use it; [COREBOOT210] and FreeBSD name only
-the register; the T210 TRM is behind NVIDIA's developer login; pcv is
-not disassembled (the maintainer does not allow it). No value is
-guessed. With
+pcv then puts PLLX in IDDQ and reads PLLX_HW_CTRL_CFG (CAR 548h): its
+reset value, SWCTL set ([T210TRM] 5.2.207; the CPU clock's registers in
+CAR start at their reset values, src/sys/nx/soc). pcv goes on: it sets
+EMC's clock and polls the MC's CLIENT_HOTRESET_STATUS registers (204h,
+974h), which read FLUSH_DONE (src/dev/tegra/mc.lisp, [T210TRM]
+18.11.1.57). Boot stops later: FS sets the SD card up again through
+pcv (clkrst 25 MHz; rgltr 3.3 V, then 1.8 V for the card's signals) and
+the pad calibration of SDMMC1; then the process that serves gpio and
+pinmux gets 0x000FA602 from FS (FS 2003, in SdCardAccessFailed,
+2000-2499 [AMS]) and aborts. Atmosphère copies its report to IRAM (spl)
+and asks Exosphère for a reboot to its fatal payload; the reboot is not
+described, and the BPMP stops on an undefined instruction. The cause of
+2003 is not found yet. With
 `--log 2` each I2C transfer is said (`i2c:` lines), with `--log 3` each
 device access of a core at EL0. The end of a
 run says each core's pc, EL,
