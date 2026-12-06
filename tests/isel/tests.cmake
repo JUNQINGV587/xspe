@@ -369,9 +369,10 @@ xspe_eval_test(isel_fexact ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${XSPE_ISEL_CORE
 # what the cover knows of an exact expression's width, and the widths a choice's test gives to what
 # its branches read (match.lisp's UWIDTH, tile.lisp's CONST-RANGE, TEST-RANGES, RANGE-ASSUME)
 xspe_eval_test(isel_ranges ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/ranges.lisp)
-# SPU single precision on x86-64 in an hle build: the float coverings proved, each plan run by the
-# x86 model on edge operands against the interpreter
-xspe_eval_test(isel_spux86f ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/../isa/spu/hlebuild.lisp ${XSPE_SPU}
+# SPU single precision on x86-64 in a PS3 build (hle, its default isel switches): the count of every
+# instruction covered there, the float coverings proved, each plan run by the x86 model on edge operands
+# against the interpreter
+xspe_eval_test(isel_spux86f ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/../isa/spu/ps3build.lisp ${XSPE_SPU}
     ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_SPUX86} ${CMAKE_CURRENT_LIST_DIR}/x86model.lisp
     ${CMAKE_CURRENT_LIST_DIR}/spux86f.lisp)
 # the SPU's searches over the whole table run up to 1793 s on the slowest host measured: an hour

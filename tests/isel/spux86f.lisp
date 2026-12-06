@@ -1,5 +1,8 @@
 ;; SPU single precision on x86-64 (src/isel/x86vec.lisp's float lanes, docs/isel.md), in an hle
-;; build (no FPSCR flags): the float instructions isel covers, each covering proved (the proof
+;; build (no FPSCR flags) with a PS3 build's default isel switches (tests/isa/spu/ps3build.lisp): how
+;; many of all the instructions isel covers there
+;; (the float instructions that only differ from isel_spux86's no-model build by the flags they
+;; write); the float instructions isel covers, each covering proved (the proof
 ;; row cites the exact cases it used and whether every host float form's operands are finite
 ;; for every input), then each plan run on edge operands (exponent 255, past the single range,
 ;; under the smallest normal, exponent-0 operands, truncation) by the x86 model of each form (its
@@ -10,7 +13,10 @@
 (defparameter *float-names* (list 'isa.spu::fm 'isa.spu::fa 'isa.spu::fs 'isa.spu::fma 'isa.spu::fms 'isa.spu::fnms
                                    'isa.spu::fceq 'isa.spu::fcgt 'isa.spu::fcmeq 'isa.spu::fcmgt
                                    'isa.spu::csflt 'isa.spu::cuflt 'isa.spu::cflts 'isa.spu::cfltu 'isa.spu::frest 'isa.spu::frsqest))
-(defparameter *float-tilings* (spu-x86-search *float-names*))
+(defparameter *all-tilings* (spu-x86-search))
+(defparameter *float-tilings* (remove-if-not (lambda (x) (member (car x) *float-names*)) *all-tilings*))
+(format t "spu -> x86-64 in a PS3 build (hle: the FPSCR's flags left out): ~D of ~D instructions covered~%"
+        (count-if (lambda (x) (first (cdr x))) *all-tilings*) (length (isa-insn-list 'isa.spu::spu)))
 
 (defun plan-size (plan)
   "-> the tiles of PLAN, each node once (a node it uses twice is the same

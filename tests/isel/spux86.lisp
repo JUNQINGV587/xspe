@@ -43,6 +43,10 @@
 (setq *spu-x86-tilings* (spu-x86-search))
 (print-spu-x86 8)
 (print-spu-x86-proofs)
+;; the count in this build, which has no build model: its float instructions also write the FPSCR's
+;; flags, as an lle build's do (src/isa/spu/float.lisp, FPSCR-OR); isel_spux86f counts an hle build's
+(format t "spu -> x86-64 with no build model (the FPSCR's flags kept, as in an lle build): ~D of ~D instructions covered~%"
+        (count-if (lambda (x) (first (cdr x))) *spu-x86-tilings*) (length (isa-insn-list 'isa.spu::spu)))
 
 ;; 3. Mutants: one instruction's plan against another's meaning must be refuted.
 (dolist (m '((isa.spu::a . isa.spu::sf) (isa.spu::ah . isa.spu::a) (isa.spu::and . isa.spu::or)
