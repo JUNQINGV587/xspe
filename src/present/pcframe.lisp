@@ -27,18 +27,8 @@
 (defparameter *pc-shown-h* 0)
 (defparameter *pc-frames* 0)
 
-;; what the run layer reads (src/run/machine.lisp: the title's frames a second), as package.lisp's
-;; presenter has it
-(defstruct (pc-presenter (:conc-name pr-))
-  (open 0 :type u8)
-  (frames 0 :type u32))
-(declaim (type pc-presenter *present*))
-(defvar *present* (make-pc-presenter))
-
-;; the window's title: the screen resolute has no title of its own yet (a gap: vdhosts.lisp's defhosts
-;; would need one), so the run layer's title is not shown
-(defun host-vkp-title (c) (declare (type u32 c) (ignore c)) nil)
-(defun host-vkp-title-fact (which) (declare (type u32 which) (ignore which)) nil)
+;; what the run layer reads (*PRESENT*'s open and frames) and the title's functions: vdhosts.lisp's,
+;; shared with the Voodoo's and the SGX's presenters
 
 (defconstant +pc-screen-w+ 1024)
 (defconstant +pc-screen-h+ 512)
