@@ -122,22 +122,34 @@
     (irq-raise +irq-cdrom+))
   nil)
 
+(defun cd-pend-move (from to)
+  "pending interrupt FROM's slot copied to slot TO"
+  (declare (type u8 from to))
+  (setf (aref *cd-pend-type* to) (aref *cd-pend-type* from)
+        (aref *cd-pend-len* to) (aref *cd-pend-len* from)
+        (aref *cd-pend-at* to) (aref *cd-pend-at* from))
+  (dotimes (k 16) (setf (aref *cd-pend-bytes* (+ (* 16 to) k)) (aref *cd-pend-bytes* (+ (* 16 from) k))))
+  nil)
+
 (defun cd-queue (type delay)
-  "queue interrupt TYPE DELAY cycles from now; its response bytes follow
-   with CD-PUSH -> its slot"
+  "queue interrupt TYPE DELAY cycles from now, among the pending ones in the order they fall due (a command's INT3
+   comes before a second response an older command still has to give, as Init's or Pause's INT2); its response
+   bytes follow with CD-PUSH -> its slot"
   (declare (type u8 type) (type u64 delay))
-  (let ((n *cd-npend*))
+  (let ((n *cd-npend*) (at (+ *now* delay)))
+    (declare (type u64 at))
     (when (>= n 4)
       ;; full: the oldest pending goes
-      (dotimes (i 3)
-        (setf (aref *cd-pend-type* i) (aref *cd-pend-type* (+ i 1))
-              (aref *cd-pend-len* i) (aref *cd-pend-len* (+ i 1))
-              (aref *cd-pend-at* i) (aref *cd-pend-at* (+ i 1)))
-        (dotimes (k 16) (setf (aref *cd-pend-bytes* (+ (* 16 i) k)) (aref *cd-pend-bytes* (+ (* 16 i) 16 k)))))
+      (dotimes (i 3) (cd-pend-move (+ i 1) i))
       (setq n 3))
-    (setf (aref *cd-pend-type* n) type (aref *cd-pend-len* n) 0 (aref *cd-pend-at* n) (+ *now* delay))
-    (setq *cd-npend* (+ n 1))
-    n))
+    (let ((slot n))
+      (declare (type u8 slot))
+      (loop while (and (> slot 0) (> (aref *cd-pend-at* (- slot 1)) at)) do
+        (cd-pend-move (- slot 1) slot)
+        (setq slot (- slot 1)))
+      (setf (aref *cd-pend-type* slot) type (aref *cd-pend-len* slot) 0 (aref *cd-pend-at* slot) at)
+      (setq *cd-npend* (+ n 1))
+      slot)))
 
 (defun cd-push (slot b)
   (declare (type u8 slot) (type u32 b))

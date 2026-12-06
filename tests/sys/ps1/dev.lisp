@@ -161,6 +161,24 @@
     (say-hex "SeekL to 00:20:00, then ReadS: the sector it reads first, Setloc's" *cd-lba*))
   (setq *disc-open* 0 *cd-state* 0 *cd-next-sector* ev-never *cd-npend* 0 *cd-if* 0)
   (sched-at ev-cdrom ev-never)
+  ;; ---- interrupts in the order they fall due: GetStat sent while Init's second response (INT2, 81102 cycles after
+  ;; its INT3) is still to come gets its INT3 at its own time, before that INT2 (a program that reads GetTN and
+  ;; GetTD right after Init took Init's INT2 for GetTN's answer, and each answer after for the command before it)
+  (flet ((ack () (bus-store8 #x1F801800 1) (bus-store8 #x1F801803 #x1F) (bus-store8 #x1F801800 0))
+         (int-type () (bus-store8 #x1F801800 1) (prog1 (logand (mips-bus-read8 #x1F801803) 7) (bus-store8 #x1F801800 0))))
+    (ack)
+    (bus-store8 #x1F801801 #x0A)                  ; Init
+    (advance 81200)
+    (let ((init3 (int-type)))
+      (ack)
+      (bus-store8 #x1F801801 #x01)                ; GetStat
+      (advance 53000)
+      (let ((stat3 (int-type)))
+        (ack)
+        (advance 40000)
+        (say-hex "Init, then GetStat before Init's INT2: the interrupts in turn (3 3 2)" (list init3 stat3 (int-type))))))
+  (setq *cd-state* 0 *cd-next-sector* ev-never *cd-npend* 0 *cd-if* 0)
+  (sched-at ev-cdrom ev-never)
   ;; ---- DMA0 into the MDEC follows its data-in request ([PSXSPX] "MDEC Status Register", DREQ0): a count of 0
   ;; blocks (10000h) moves the command's parameters and stops there, busy, until the next command
   (mips-bus-write32 #x1F801824 #x80000000)
