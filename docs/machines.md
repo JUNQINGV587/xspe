@@ -23,6 +23,7 @@ checks that it does). Replace both when the machine's first area is written.
 | Nintendo DS | `nds` | `src/sys/nds` |
 | Nintendo Game Boy Advance | `gba` | `src/sys/gba` |
 | Nintendo Game Boy | `gb` | `src/sys/gb` |
+| Nintendo Game Boy Color (on the Game Boy's machine) | `gbc` | `src/sys/gbc` |
 | Nintendo Entertainment System (NTSC) | `nes` | `src/sys/nes` |
 | Nintendo 3DS | `ctr` | `src/sys/ctr` |
 | Atari 2600 | `a2600` | `src/sys/a2600` |
@@ -55,7 +56,6 @@ checks that it does). Replace both when the machine's first area is written.
 | Sony PlayStation Portable | `psp` | MIPS | in progress: programs load and run their threads; no GE, display or files yet |
 | Commodore 64 | `c64` | 8-bit | the CPU is in xspe |
 | NEC TurboGrafx-16 / PC Engine | `pce` | 8-bit | the ISA is in xspe, this CPU's model is not |
-| Nintendo Game Boy Color | `gbc` | 8-bit | the CPU is in xspe |
 | NEC PC-FX | `pcfx` | V810 | the CPU's ISA is not in xspe |
 
 ## Shared work across the skeletons

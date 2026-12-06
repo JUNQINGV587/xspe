@@ -1,0 +1,20 @@
+VBK: bank 1's byte at $8000 is not bank 0's: ok
+VBK: reads $FE with the bank: ok
+SVBK: 0 picks bank 1, read with $F8: ok
+SVBK: bank 4's $D000 is not bank 3's: ok
+BCPS: index 2 + 2 after two writes, read with $40: ok
+BG palette 0 colour 1 is $001F (red): ok
+KEY1: asked, normal speed: ok
+KEY1: STOP switched to double speed, the request cleared: ok
+... and the CPU runs on: ok
+HDMA: 32 bytes copied, the last one $20: ok
+HDMA: done, HDMA5 reads $FF: ok
+HDMA: an HBlank copy of 3 blocks waiting, HDMA5 reads 2: ok
+HDMA: one block at an HBlank, 1 left less 1: ok
+a line: pixel 7 is palette 2's colour 1, the tile flipped: ok
+a line: pixel 0 is palette 2's colour 0: ok
+the Game Boy's mode: background palette 0 white, $7FFF: ok
+... and black, $0000: ok
+... OPRI by X: ok
+0 wrong
+[exit 0]
