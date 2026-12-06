@@ -13,6 +13,7 @@
 
 (defun services-reset ()
   (srv-reset) (apt-reset) (font-reset) (fs-reset) (hid-reset) (gsp-reset) (misc-reset) (y2r-reset) (audio-reset) (dsp-service-reset) (csnd-reset)
+  (soc-reset)
   (setq *ipc-count* 0 *ipc-unknown-count* 0 *ipc-todo-count* 0 *said-count* 0 *svc-unknown* 0)
   nil)
 
@@ -55,4 +56,6 @@
        "; gsp GX commands " (udec *gsp-gx*) " (DMA " (udec *gsp-dma*) "), other registers "
        (udec *gsp-other-regs*))
   (say 0 "run: dsp frames " (udec *dsp-frames*) ", audio frames out " (udec *out-frames*) ", host periods "
-       (udec *out-periods*)))
+       (udec *out-periods*))
+  (say 0 "run: soc calls " (udec *soc-calls*) ", waits " (udec *soc-parks*) ", loopback changes "
+       (udec *loopnet-changes*)))

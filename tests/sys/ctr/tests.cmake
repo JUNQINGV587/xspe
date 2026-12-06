@@ -45,7 +45,7 @@ endif()
 set(ctr_out ${CMAKE_CURRENT_BINARY_DIR}/ctr)
 add_test(NAME ctr_programs
     COMMAND ${CMAKE_COMMAND} -DMC=${XSPE_LLVM_MC} -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DSRC=${ctr_t} -DOUT=${ctr_out}
-        "-DPROGS=svcinfo" -P ${ctr_t}/mk3dsx.cmake)
+        "-DPROGS=svcinfo;socket" -P ${ctr_t}/mk3dsx.cmake)
 set_tests_properties(ctr_programs PROPERTIES FIXTURES_SETUP ctr_prog)
 add_test(NAME ctr_svc_info COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 30
     ${ctr_out}/svcinfo.3dsx)
@@ -79,3 +79,46 @@ set(ctr_svcinfo
 string(JOIN "[^\n]*\nctr: debug: svcinfo: " ctr_svcinfo_re ${ctr_svcinfo})
 set_tests_properties(ctr_svc_info PROPERTIES FIXTURES_REQUIRED ctr_prog
     PASS_REGULAR_EXPRESSION "ctr: debug: svcinfo: ${ctr_svcinfo_re}[^\n]*\nctr: the program exited\n.*unknown SVCs 0\n")
+# soc:U from its IPC (src/sys/ctr/service/soc.lisp, on src/lib/loopnet.lisp): socket.s gets it from srv:, sends a
+# datagram each way and a stream's bytes on 127.0.0.1, waits in a receive until a second thread sends and in a poll
+# to its timeout, and is refused a connect and a descriptor it does not hold. A line's words are the SVC's result,
+# the reply's result and the call's answer (a descriptor, a count, or the console's negative error), or the words
+# its name says: a sockaddr is its length 8, the family 2, the port and the address as the network orders them.
+add_test(NAME ctr_socket COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 60
+    ${ctr_out}/socket.3dsx)
+set(ctr_socket
+    "ConnectToPort srv: 00000000 "
+    "RegisterClient 00000000 00000000 [0-9A-F]+\nctr: srv: soc:U\nctr: debug: socket: GetServiceHandle soc:U [0-9A-F]+ 00000000 "
+    "Socket before InitializeSockets 00000000 D8E07006 "
+    "InitializeSockets 00000000 00000000 "
+    "Socket datagrams A 00000000 00000000 00000001"
+    "Socket datagrams B 00000000 00000000 00000002"
+    "Bind A to 127.0.0.1:0 00000000 00000000 00000000"
+    "GetSockName A, its sockaddr 00C00208 0100007F "
+    "SendTo from B to A, 5 bytes 00000000 00000000 00000005"
+    "RecvFrom on A 00000000 00000000 00000005"
+    "the bytes, the sender's sockaddr 626F7270 01C00208 0100007F"
+    "SendTo from A back to B 00000000 00000000 00000005"
+    "RecvFrom on B 00000000 00000000 00000005"
+    "the bytes back 626F7270 "
+    "Socket stream S 00000000 00000000 00000003"
+    "Socket stream C 00000000 00000000 00000004"
+    "Bind S 00000000 00000000 00000000"
+    "Listen S 00000000 00000000 00000000"
+    "Connect C to S 00000000 00000000 00000000"
+    "Accept on S 00000000 00000000 00000005"
+    "Send from C, 5 bytes 00000000 00000000 00000005"
+    "Recv on E 00000000 00000000 00000005"
+    "CreateThread 00000000 "
+    "Recv on E, waiting for the second thread 00000000 00000000 00000004"
+    "the bytes it sent 6574616C "
+    "Poll E for 5 ms 00000000 00000000 00000000"
+    "5 ms passed, the revents 00000001 00000000 "
+    "Close S 00000000 00000000 00000000"
+    "Socket stream D 00000000 00000000 00000003"
+    "Connect D to S, closed 00000000 00000000 FFFFFFF2"
+    "Close 30, not held 00000000 D8E07007 "
+    "ShutdownSockets 00000000 00000000 ")
+string(JOIN "[^\n]*\nctr: debug: socket: " ctr_socket_re ${ctr_socket})
+set_tests_properties(ctr_socket PROPERTIES FIXTURES_REQUIRED ctr_prog
+    PASS_REGULAR_EXPRESSION "ctr: debug: socket: ${ctr_socket_re}[^\n]*\nctr: the program exited\n.*soc calls 29, waits 2,")

@@ -72,14 +72,16 @@ service's file, as ScarletNX writes them in C.
 Services: `srv:`, `APT:U`/`APT:A`/`APT:S`, `fs:USER` (with the RomFS, SDMC and save data on the
 host below `KIT_FS_ROOT`), `hid:USER`/`hid:SPVR`, `ir:rst`, `gsp::Gpu`, `cfg:u`/`cfg:s`/`cfg:i`,
 `ptm:u`/`ptm:sysm`, `ndm:u`, `ac:u`, `csnd:SND`, `y2r:u` (the Y2R engine, `y2r.lisp`, converts
-on the CPU), and `dsp::DSP`. The DSP is a named gap: its
-firmware is not loaded and nothing plays. A service name that the kit does not have gets a
+on the CPU), `dsp::DSP`, and `soc:U`/`soc:P`: the sockets of a console that is offline, which
+reach the console itself alone over 127.0.0.0/8 (`service/soc.lisp` on `src/lib/loopnet.lisp`); a
+call that would block parks its thread until a socket changes (`ipc-park`), and a name is an
+address written as numbers. The DSP is a named gap: its firmware is not loaded and nothing plays. A service name that the kit does not have gets a
 stand-in session. That session answers each command with success, and says so once per name.
 
 ## Gaps
 
 - The PICA200 (the `pica` branch): until it lands, nothing is drawn.
-- The DSP's audio, cameras, networking, NFC and the applets.
+- The DSP's audio, cameras, NFC and the applets; a network beyond the console's own loopback.
 - Encrypted content: its keys and their derivation.
 - Page aliasing (see Memory).
 - A second core: application threads asking for core 1 run on core 0.

@@ -693,8 +693,8 @@ they belong to.
   `thread.c` (the SVCs, the objects, the scheduler and waits, read for
   behaviour, which follows Azahar's kernel); `src/3ds/ipc/ipc.c` and
   `src/3ds/services/*.c` (srv, apt, fs, file, hid, gsp, cfg, system, ac,
-  irrst, dsp, csnd, font: what each command answers; ported from Azahar's
-  services, GPL-2.0-or-later); `src/3ds/audio/dsp.c`, `source.c`,
+  irrst, dsp, csnd, font, soc: what each command answers; ported from
+  Azahar's services, GPL-2.0-or-later); `src/3ds/audio/dsp.c`, `source.c`,
   `mixers.c`, `mix.c`, `csnd.c` and `internal.h` (the DSP's firmware
   pipeline in high level, its shared memory and the CSND hardware, which
   src/sys/ctr/audio ports; ported from Azahar's audio_core,
@@ -2129,7 +2129,11 @@ code is never translated or copied. Cite the file and the commit.
   FlushProcessDataCache: what each answers and the handle kind each takes;
   GPL-3.0-or-later) and errors.h (ResultInvalidHandle 0xD8E007F7,
   ResultInvalidEnumValue 0xD8E007ED; GPL-2.0-or-later), for
-  src/sys/ctr/kernel/svc.lisp and tests/sys/ctr/svcinfo.s.
+  src/sys/ctr/kernel/svc.lisp and tests/sys/ctr/svcinfo.s; and soc:U,
+  src/core/hle/service/soc/soc_u.cpp and soc_u.h (each command's words,
+  the error_map of the console's errno numbers, its results, flags, options,
+  sockaddr, pollfd, hostent and addrinfo; GPL-3.0-or-later), for
+  src/sys/ctr/service/soc.lisp and tests/sys/ctr/socket.s.
 - **[NIHSTRO]** nihstro, Tony Wasserka, https://github.com/neobrain/nihstro,
   BSD-3-Clause: include/nihstro/shader_bytecode.h, the PICA200 shader's
   opcodes, instruction formats and operand descriptors, as [SCARLETNX]'s

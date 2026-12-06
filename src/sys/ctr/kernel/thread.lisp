@@ -15,7 +15,9 @@
 ;;;; the thread inside its SVC: the pc is past it, and the waker writes the
 ;;;; SVC's results into the thread's saved R0 and R1 (0 and the index of the
 ;;;; object that woke it; a timeout gives +R-TIMED-OUT+ and -1). Waiters are
-;;;; woken by priority, then in the order they began to wait.
+;;;; woken by priority, then in the order they began to wait. A service's
+;;;; request that waits (ipc.lisp, IPC-PARK) blocks with the pc at its SVC,
+;;;; which runs again when it wakes, its registers untouched.
 ;;;;
 ;;;; When no thread is ready the CPU idles (*CPU-IDLE*) and the time goes to
 ;;;; the next event (*EVENT-AT*: a timeout, a timer) or the next vblank,
@@ -33,6 +35,7 @@
 (defconstant +w-sync+ 0)
 (defconstant +w-sleep+ 1)
 (defconstant +w-arbiter+ 2)
+(defconstant +w-ipc+ 3)                   ; a service's request parked (ipc.lisp, IPC-PARK)
 
 (defconstant +max-wait+ 64)               ; the handles a WaitSynchronizationN takes here
 
@@ -318,9 +321,10 @@
         (wake-waiters o)))
     (dotimes (i 32)
       (when (and (= (aref *t-state* i) +t-waiting+) (/= (aref *t-wake-at* i) 0) (<= (aref *t-wake-at* i) now))
-        (if (= (aref *t-wait-kind* i) +w-sleep+)
-            (wake i +ok+ 0)
-            (wake i +r-timed-out+ #xFFFFFFFF))))
+        (case (aref *t-wait-kind* i)
+          (1 (wake i +ok+ 0))                     ; +w-sleep+
+          (3 (ipc-timed-out i))                   ; +w-ipc+: asked again, its registers as they were
+          (t (wake i +r-timed-out+ #xFFFFFFFF)))))
     (svc-tick now))
   (schedule)
   (next-event)
