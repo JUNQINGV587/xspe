@@ -1,0 +1,99 @@
+add 1.0 + 2.0                                000000030000
+add: TB only                                 000000000020
+add wraps to -2^39                           008000000000
+add: O S AS TB OS                            0000000000BA
+sub 5.0 - 3.0                                000000020000
+sub: carry, not borrow; TB                   000000000021
+neg 0: C Z TB                                000000000025
+clr                                          000000000000
+clr: Z TB, OS and LZ kept                    0000000000E4
+abs -5                                       000000000005
+decm 0                                       00FFFFFF0000
+decm: S TB                                   000000000028
+addi #x8000: -1.0 in the middle word         00FF80000000
+addi: S                                      000000000008
+addis -1: 1.0 - 1.0                          000000000000
+addaxl: the low half unsigned                00FFFFFF8000
+lsl 16                                       000012340000
+lsr 4 (64 - 60)                              000000000001
+asr 4 of -#x100                              00FFFFFFFFF0
+lsrn by $ac1.m = 4: logical                  000800000000
+asrn by 4: arithmetic                        00F800000000
+lsrnrx: a positive count shifts left         000000000010
+asrnrx: count -4 (#x7C) shifts right         000000000010
+andi on $ac0.m                               00000F0F1234
+andi: TB of the word                         000000000020
+andcf: all bits set, LZ                      000000000040
+andf: a bit set, LZ clear                    000000000000
+not $ac0.m                                   0000EDCB0000
+mul 3 x 2, times 2 (AM 0)                    0000000C0000
+mul 3 x 2 after M0                           000000060000
+mulx low x low, SU: unsigned                 FFFE00010000
+mulx low x high, SU: unsigned x signed       FFFFFF00010000
+mulx low x low, SU clear: signed             000000010000
+mulac: $ac0 + the old product                000000000107
+mulac: the new product 4 x 5                 000000140000
+movp: m1 + m2 added                          000000020002
+movpz #x18000: ties to even, up              000000020000
+movpz #x8000: ties to even, down             000000000000
+clrp: the parts add up to 0                  000000000000
+clrp's parts: h ff m1 fff0 l 0 m2 10         FFFFF000000010
+lri $ac0.m in 40-bit mode: the whole $ac0    00FF80000000
+lri $ac0.m in 16-bit mode: the word alone    001280005678
+sr $ac0.m, 40-bit mode: saturated            000000007FFF
+lrri $ax0.l, @$ar0                           00000000BEEF
+lrri: $ar0 + 1                               000000000011
+srrn @$ar1, $ac1.m                           000000000042
+srrn: $ar1 + $ix1                            000000000023
+si @5                                        000000001111
+lrs $ax0.h, @config:40                       0000CAFE0000
+mrr $ix0, $ar1                               000000000077
+ilrri $ac1.m, @$ar2 (IRAM)                   000043210000
+ilrri: $ar2 + 1                              000000000301
+iar #x1F, wr #xF: back to #x10               000000000010
+dar #x10, wr #xF: round to #x1F              00000000001F
+dar #x15, wr #xF: #x14                       000000000014
+iar #xFFFF, no wrapping: 0                   000000000000
+addarn #x12 + -3, wr #xF: #x1F               00000000001F
+call then ret: back after the call           000000000102
+call/ret: the call stack empty again         000000000000
+jz with Z clear: not taken                   000000000102
+jz with Z set: taken                         000000000103
+ifz false skips a two-word opcode            000000000103
+bloopi 3: the block 3 times                  000000000003
+bloopi: then past the block                  000000000104
+bloopi: the loop stacks empty                000000000000
+loopi 4 over the next opcode                 000000000004
+loopi 0 skips it                             000000000000
+bloopi 0 skips the block                     000000000001
+bloopi 0: nothing of the block               000000000000
+movr'mv: $ac1 from $ax0.l                    000012340000
+movr'mv: $ax0.l from $ac1.m before           000000005678
+inc'l: (#xE + 1) or #xF0                     0000000000FF
+inc'l: $ar0 + 1                              000000000001
+'ld: $ax0.l <- MEM[$ar0]                     00000000AAAA
+'ld: $ax1.l <- MEM[$ar0], one area           00000000AAAA
+'ld: $ar3 + 1                                000000000021
+'ld: $ax1.l <- MEM[$ar3], two areas          00000000BBBB
+'sl: MEM[$ar0] <- $ac0.m                     000000007777
+'sl: $ax1.l <- MEM[$ar3]                     000000005555
+level 5 with IE: its vector #xA run          00000000000B
+level 5: IE cleared                          000000000000
+level 5: pc pushed                           000000000101
+level 7 without EIE: not recorded            000000000000
+level 7 with EIE, IE clear: its vector run   00000000000F
+halt: stopped                                000000000001
+halt: pc at itself                           000000000100
+word 1, no opcode: refused                   000000000001
+its word named                               000000000001
+a fetch at #x4000: refused                   000000000002
+a write to the coefficients: refused         000000000004
+its address named                            000000001000
+a hardware register, no machine: refused     000000000006
+its address named                            00000000FFFE
+a ninth call stack push: refused             000000000005
+the call stack named ($st0, 12)              00000000000C
+the eight pushed kept                        000000000008
+a pop of the empty data stack: refused       000000000005
+0 wrong
+[exit 0]

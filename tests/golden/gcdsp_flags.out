@@ -1,0 +1,12 @@
+opcodes that write sr themselves, not compared: rti rticc sbset sbclr
+opcodes never run without a refusal: 
+8 cells where the semantics and the manual's table differ:
+  mov s32: table 0, seen varies
+  orc tb: table -, seen varies
+  orc s32: table -, seen varies
+  orc s: table -, seen varies
+  orc az: table -, seen zero
+  orc o: table -, seen zero
+  orc c: table -, seen zero
+  tstprod s32: table 0, seen varies
+[exit 0]

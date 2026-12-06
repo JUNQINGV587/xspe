@@ -26,6 +26,7 @@
   * [DEC Alpha AXP (src/isa/alpha: the 21064 to the 21264)](#dec-alpha-axp-srcisaalpha-the-21064-to-the-21264)
   * [DEC VAX (src/isa/vax: the VAX-11/780, MicroVAX II, VAX 8600, NVAX)](#dec-vax-srcisavax-the-vax-11780-microvax-ii-vax-8600-nvax)
   * [The Java Virtual Machine (src/isa/jvm, src/lib/jclass.lisp)](#the-java-virtual-machine-srcisajvm-srclibjclasslisp)
+  * [The GameCube DSP (src/isa/gcdsp)](#the-gamecube-dsp-srcisagcdsp)
   * [File formats and algorithms](#file-formats-and-algorithms)
 * [Papers (methods)](#papers-methods)
 * [Projects read as facts references](#projects-read-as-facts-references)
@@ -1583,6 +1584,19 @@ effects, rules) and short quotes, never their text as a whole.
   remainder (15.17.2, 15.17.3: % of floats is not IEEE's remainder), the
   shifts (15.19), the narrowing conversions (5.1.3).
 
+### The GameCube DSP (src/isa/gcdsp)
+
+- **[GCDSPUM]** Duddie (and the Dolphin contributors its version history names). *GameCube DSP User's
+  Manual*, version 0.1.8, 2025-07-27: its LaTeX source,
+  `docs/DSP/GameCube_DSP_Users_Manual/GameCube_DSP_Users_Manual.tex` in Dolphin's repository at commit
+  `288da38dc33fb977279289926d20177292f35b1c` (SHA-256
+  `151fdd42fb5f824fb2704cfd18f8de56079e49521546ed669ad4e0ef2a9d33e7`), pinned in `cpmfile.json` as
+  `gcdsp-manual`. GFDL-1.2-or-later, not a licence xspe's code may take: `tools/gcdspgen` reads only its
+  facts (each opcode's bit pattern, syntax and flags table) into `src/isa/gcdsp/gen/opcodes.lisp`; the
+  semantics of src/isa/gcdsp are written from its chapters 1 (the memory map), 2 (the registers, the
+  accumulators' 16- and 40-bit modes, the stacks, sr, the product), 3 (exceptions) and 4 (the opcodes,
+  the conditions, the flags, the extended opcodes), cited by section.
+
 ### File formats and algorithms
 
 - **[ECMA119]** Ecma International. *ECMA-119, Volume and File Structure of
@@ -1838,6 +1852,16 @@ effects, rules) and short quotes, never their text as a whole.
 These are read for facts only (encodings, numbers, observed behaviour); their
 code is never translated or copied. Cite the file and the commit.
 
+- **[DOLPHINDSP]** Dolphin, https://github.com/dolphin-emu/dolphin, GPL-2.0-or-later, commit
+  `ab643b93f698f8d5b26b491db6e408d83edf33b1` (2026-12-05): `Source/Core/Core/DSP/Interpreter/`
+  (DSPInterpreter.cpp, DSPIntArithmetic.cpp, DSPIntMultiplier.cpp, DSPIntLoadStore.cpp,
+  DSPIntBranch.cpp, DSPIntMisc.cpp, DSPIntExtOps.cpp, DSPIntCCUtil.h, DSPIntUtil.h), DSPCore.h,
+  DSPCore.cpp, DSPMemoryMap.cpp, DSPStacks.cpp. The facts the DSP manual [GCDSPUM] does not give,
+  written again in src/isa/gcdsp: an address register's wrapping by its wrapping register, the flags
+  of a 40-bit and of a 16-bit result and of each opcode, the product's write and rounding, which
+  multiplies read SU, the order of an extended opcode's writes and the second load of 'LD and 'LDAX
+  in one 1024-word area, the loop hardware's counter test, the memory map's mirrors, which requests
+  IE masks and what taking one clears, the reset.
 - **[VITA3K]** Vita3K, https://github.com/Vita3K/Vita3K, GPL-2.0-or-later,
   commit `f68b6ee` for the shader facts (src/isa/usse, above):
   read for facts only, through [SCARLETNX], whose image.c follows its

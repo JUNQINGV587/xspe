@@ -1,0 +1,15 @@
+131 opcodes in the table                         ok
+25 extended opcodes in the table                 ok
+each opcode has semantics                        ok
+each opcode decodes to itself or a narrower one  ok
+each extended opcode decodes to itself or a narrower one ok
+every low byte is an extended opcode             ok
+the extendable opcodes: 59 with 8 bits, 11 with 7 ok
+an extendable opcode's first nybble is 3 or more ok
+two-word opcodes: addi andcf andf andi bloop bloopi call callcc cmpi jmp jcc lr lri ori si sr xori
+GCDSP-LENGTH is 2 for each, 1 for the others     ok
+words no opcode has: 1715 of 65536
+assembled: 009E 1234 7660 029F 0010
+the assembler's words                            ok
+0 wrong
+[exit 0]

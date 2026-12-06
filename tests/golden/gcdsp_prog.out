@@ -1,0 +1,9 @@
+ran 26 halt 1 refused 0
+ac0 0000000078
+ac1 0000020000
+mem100 0000
+mem101 0078
+ar0 0009
+ar3 0409
+pc 0015
+[exit 0]
