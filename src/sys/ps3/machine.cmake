@@ -16,4 +16,9 @@ set(XSPE_MACHINE_HLE_AREAS sys/ps3/lv2)
 # the PPU and the SPUs on host threads, unless a run is --deterministic (src/sched)
 set(XSPE_THREADS_HOST ON)
 # the entry of the emulator binary (main.lisp: boot, the run loop, the summary)
+# (after its uses of the recompiler, recglue.lisp, or norec.lisp in their place in a build whose guests run
+# in their interpreters only: src/sys/ps3/files.cmake puts it in front)
 set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/main.lisp)
+# the GPU hosts: Vulkan (the RSX's pairs, src/isel/rsxvk*.lisp), and the 3dfx Voodoo, the baseline of a DOS build
+# (presentvd.lisp: a flip's display buffer shown; the RSX's draws not drawn yet)
+set(XSPE_MACHINE_GPUS vk voodoo)

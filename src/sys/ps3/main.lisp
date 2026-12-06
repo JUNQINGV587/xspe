@@ -27,7 +27,7 @@
 ;;;; are what the tests check.
 
 (defpackage :sys.ps3.main
-  (:use :cl :core :lib :isa.ppc :sys.ps3.lv2 :sys.ps3.loader :run))
+  (:use :cl :core :lib :isa.ppc :sys.ps3.lv2 :sys.ps3.loader :sys.ps3.rec :sys.ps3.present :run))
 
 (in-package :sys.ps3.main)
 
@@ -169,12 +169,12 @@
   (setq *fmt-verbose* (min *opt-log* 2)
         *sched-log* (if (>= *opt-log* 3) 1 0)
         *sched-profile* (if (= *opt-profile* 1) 1 0)
-        ;; a watch sees the PPU's stores only interpreted: recompiled blocks store straight to memory
-        rec:*rec-enabled* (if (or (= *opt-interp* 1) (/= *watch-arg-len* 0)) 0 1)
         ;; the guest threads on host threads, unless the run is to be the same every time
-        sched:*sched-host* (if (= *opt-deterministic* 1) 0 1)
-        rec::*spu-rec-enabled* (if (or (= *opt-interp* 1) (= *opt-spu-interp* 1)) 0 1))
-  (rec::spu-rec-set-lockstep (if (= *opt-spu-lockstep* 1) 1 0))
+        sched:*sched-host* (if (= *opt-deterministic* 1) 0 1))
+  ;; a watch sees the PPU's stores only interpreted: recompiled blocks store straight to memory
+  (ps3-rec-options (if (or (= *opt-interp* 1) (/= *watch-arg-len* 0)) 0 1)
+                   (if (or (= *opt-interp* 1) (= *opt-spu-interp* 1)) 0 1)
+                   (if (= *opt-spu-lockstep* 1) 1 0))
   (unless (= *opt-quantum* 0)                    ; 0: not given
     (setq *sched-quantum* *opt-quantum*)))
 
@@ -242,9 +242,9 @@
 
 (defun machine-boot ()
   (apply-options)
-  (when (and (= rec::*spu-rec-enabled* 0) (= *opt-interp* 0))
+  (when (and (= (ps3-rec-built) 1) (= (ps3-spu-rec-on) 0) (= *opt-interp* 0))
     (say 1 "run: the SPUs interpreted, the PPU recompiled (--spu-interp)"))
-  (unless (= rec::*spu-rec-lockstep* 0)
+  (unless (= (ps3-spu-lockstep-on) 0)
     (say 1 "run: every recompiled SPU block checked against the interpreter (--spu-lockstep)"))
   ;; the system's video setting, the output's mode until the game configures one
   (let ((id (case *opt-video-resolution* (0 1) (1 2) (2 5) (t 4))))
@@ -304,8 +304,8 @@
   "a state was loaded: the recompiler starts empty, the options again, the output's mode told again; the arrays
    the presenter keeps in the upload space for a draw to take again are forgotten, the memory they came from being
    the state's now"
-  (rec:rec-reset)
-  (setf (present:pr-uploads present:*present*) (wrap 32 (+ (present:pr-uploads present:*present*) 1)))
+  (ps3-rec-reset)
+  (ps3-present-forget-uploads)
   (setq *video-told* 0)
   (apply-options)
   (watch-begin)
@@ -333,40 +333,22 @@
 (defun machine-trace (frames)
   "the control mode's trace N: a line per draw up to frame FRAMES (src/sys/ps3/present.lisp)"
   (declare (type u64 frames))
-  (setq rsxvk::*trace-until* (wrap 32 frames))
+  (ps3-trace-until frames)
   0)
 
 (defun machine-status ()
   "the control mode's status line: the frame, instructions, threads, the current thread's pc"
   (let ((c (sched-current-cpu)))
-    (say 0 "ok frame " (udec (flips)) " insns " (udec *run-total*) " threads " (udec *thr-created*)
-         " pc " (hex (ppu-pc c) 8) " draws " (udec (present:pr-draws present:*present*))
-         " skipped " (udec (present:pr-skipped present:*present*))
-         " (programs " (udec (aref (present:pr-skip-why present:*present*) 0))
-         " target " (udec (aref (present:pr-skip-why present:*present*) 1))
-         " indices " (udec (aref (present:pr-skip-why present:*present*) 2))
-         " vertices " (udec (aref (present:pr-skip-why present:*present*) 3))
-         " pipeline " (udec (aref (present:pr-skip-why present:*present*) 4)) ")"
-         " modules " (udec (rsxvk:psh-made rsxvk:*present-shaders*))
-         " failed " (udec (rsxvk:psh-failed rsxvk:*present-shaders*))
-         " untranslated " (udec (rsxvk:psh-untranslated rsxvk:*present-shaders*))
-         " textures " (udec (rsxvk:tc-uploads rsxvk:*texcache*))
-         " without a format " (udec (rsxvk:tc-no-format rsxvk:*texcache*))
-         " decoded " (udec (rsxvk:tc-decoded rsxvk:*texcache*))
-         " full " (udec (rsxvk:tc-full rsxvk:*texcache*))
+    (say-on 0 "ok frame " (udec (flips)) " insns " (udec *run-total*) " threads " (udec *thr-created*)
+         " pc " (hex (ppu-pc c) 8))
+    (ps3-present-status)
+    (say-on 0
          ;; the RSX's own counts, which --no-gpu keeps too (the presenter's above stay 0)
          " rsx draws " (udec (isa.rsx:rsx-draws *gcm-rsx*)) " clears " (udec (isa.rsx:rsx-clears *gcm-rsx*))
          " transfers " (udec (isa.rsx:rsx-transfers *gcm-rsx*)) " blits " (udec (isa.rsx:rsx-blits *gcm-rsx*))
-         " cpu frames " (udec (isa.rsx:rsx-cpu-frames *gcm-rsx*))
-         ;; the code cache: KiB in use (the PPU's blocks are found by address, the SPUs' by content), KiB
-         ;; made since the boot, blocks in the PPU's table, the SPUs' translations, resets, the SPUs' epochs
-         " code KiB " (udec (floor (rec::host-code-used) 1024))
-         " ppu " (udec (floor (aref rec::*rec-used-by* rec::+rec-by-address+) 1024))
-         " spu " (udec (floor (aref rec::*rec-used-by* rec::+rec-by-content+) 1024))
-         " made ppu " (udec (floor (aref rec::*rec-made-by* rec::+rec-by-address+) 1024))
-         " spu " (udec (floor (aref rec::*rec-made-by* rec::+rec-by-content+) 1024))
-         " ppu blocks " (udec rec::*rec-held*) " spu blocks " (udec rec::*lcode-blocks*)
-         " resets " (udec rec:*rec-resets*) " spu epochs " (udec (rec::lcode-bumps)))))
+         " cpu frames " (udec (isa.rsx:rsx-cpu-frames *gcm-rsx*)))
+    (ps3-rec-status)
+    (host-newline)))
 
 (defun machine-summary (real-us)
   "the run's summary lines"
@@ -389,24 +371,10 @@
         (say 1 "run: the guest's date and the PPU's time base (mftb) are the virtual clock's, from "
              "2026-01-01 00:00:00 UTC (the deterministic scheduler)"))
     (say-run-times virtual real-us n *run-total*)
-    (say 1 "run: blocks " (udec rec:*rec-blocks*) ", entered " (udec (rec:rec-entered))
-         ", went on through links " (udec (rec:rec-linked))
-         ", native " (udec rec:*rec-native*) ", interpreted " (udec rec:*rec-fallback*)
-         ", code cache full " (udec rec:*rec-resets*))
-    (say 1 "run: instructions in blocks " (udec (rec:rec-ran)) ", native " (udec (rec:rec-ran-native)))
-    (when (>= *fmt-verbose* 1) (rec::rec-say-cache))
-    (unless (= rec:*rec-lock-waits* 0)
-      (say 1 "run: translations that waited for another thread's " (udec rec:*rec-lock-waits*)))
-    (unless (= (rec::lcode-entered) 0)
-      (say 1 "run: spu blocks " (udec rec::*lcode-blocks*) ", found by content " (udec (rec::lcode-found))
-           ", new epochs " (udec (rec::lcode-bumps)) ", entered " (udec (rec::lcode-entered))
-           ", instructions in them " (udec (rec::lcode-ran)) ", natively " (udec (rec::lcode-ran-native))))
+    (ps3-rec-summary)
     (unless (= sys.ps3.lv2::*spu-line-wakes* 0)
       (say 1 "run: spu sleeps for a lost reservation that a store ended " (udec sys.ps3.lv2::*spu-line-wakes*)))
-    (unless (= rec::*spu-rec-lockstep* 0)
-      (say 0 "run: spu lockstep: blocks checked " (udec rec::*spu-rec-checked*)
-           " (" (udec rec::*spu-rec-calls*) " up to a call into the machine)"
-           ", mismatches " (udec rec::*spu-rec-mismatches*) ", stale " (udec (rec::lcode-stale-count))))
+    (ps3-rec-lockstep-summary)
     (when (= *opt-profile* 1)
       (hle-write-calls (max 1 (floor *run-total* 1000000)))
       (sched-profile-report 50))))

@@ -502,13 +502,15 @@ if(XSPE_HAVE_M32)
 endif()
 
 # Everything at once (the packages keep the areas apart).
-if(XSPE_MACHINE STREQUAL "ps3")       # all.lisp names the PS3's packages
+# all.lisp names the PS3's packages, the recompiler's too: not in a build without it (XSPE_MACHINE_INTERP, or a
+# CPU host with no PS3 pairs yet)
+set(at -1)
+if(XSPE_MACHINE STREQUAL "ps3")
+    list(FIND XSPE_LISP ${PROJECT_SOURCE_DIR}/src/rec/package.lisp at)
+endif()
+if(at GREATER_EQUAL 0)
     # the plans before the recompiler, which makes its emitters from them as it loads (cmake/kit.cmake)
     set(all_lisp ${XSPE_LISP})
-    list(FIND all_lisp ${PROJECT_SOURCE_DIR}/src/rec/package.lisp at)
-    if(at LESS 0)
-        message(FATAL_ERROR "tests/CMakeLists.txt: no src/rec/package.lisp in XSPE_LISP")
-    endif()
     list(INSERT all_lisp ${at} ${isel_ppu_plans})
     xspe_eval_test(all_areas ${all_lisp} ${CMAKE_CURRENT_SOURCE_DIR}/all.lisp)
 endif()

@@ -260,3 +260,40 @@
     (dump-vertex-program rsx (gs program (gfx-code shade-stage vertex) identity))
     (dump-fragment-program (gs program (gfx-code shade-stage fragment) identity))
     (dump-textures rsx))))
+
+;;; ---- the entry's view of the presenter (main.lisp), presentvd.lisp's on the Voodoo -----------------
+
+(defpackage :sys.ps3.present
+  (:use :cl :core :lib)
+  (:export #:ps3-present-status #:ps3-present-forget-uploads #:ps3-trace-until))
+
+(in-package :sys.ps3.present)
+
+(defun ps3-present-status ()
+  "the presenter's part of the control mode's status line: draws, those skipped and why, the shaders, the textures"
+  (let ((p present:*present*))
+    (say-on 0 " draws " (udec (present:pr-draws p))
+            " skipped " (udec (present:pr-skipped p))
+            " (programs " (udec (aref (present:pr-skip-why p) 0))
+            " target " (udec (aref (present:pr-skip-why p) 1))
+            " indices " (udec (aref (present:pr-skip-why p) 2))
+            " vertices " (udec (aref (present:pr-skip-why p) 3))
+            " pipeline " (udec (aref (present:pr-skip-why p) 4)) ")"
+            " modules " (udec (rsxvk:psh-made rsxvk:*present-shaders*))
+            " failed " (udec (rsxvk:psh-failed rsxvk:*present-shaders*))
+            " untranslated " (udec (rsxvk:psh-untranslated rsxvk:*present-shaders*))
+            " textures " (udec (rsxvk:tc-uploads rsxvk:*texcache*))
+            " without a format " (udec (rsxvk:tc-no-format rsxvk:*texcache*))
+            " decoded " (udec (rsxvk:tc-decoded rsxvk:*texcache*))
+            " full " (udec (rsxvk:tc-full rsxvk:*texcache*)))))
+
+(defun ps3-present-forget-uploads ()
+  "a state was loaded: the arrays the presenter keeps in the upload space for a draw to take again are forgotten"
+  (setf (present:pr-uploads present:*present*) (wrap 32 (+ (present:pr-uploads present:*present*) 1)))
+  nil)
+
+(defun ps3-trace-until (frames)
+  "trace the draws of the frames before FRAMES (the control mode's trace N)"
+  (declare (type u64 frames))
+  (setq rsxvk::*trace-until* (wrap 32 frames))
+  nil)
