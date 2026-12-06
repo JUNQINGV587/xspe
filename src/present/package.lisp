@@ -17,6 +17,7 @@
     #:pair-module-at #:define-pair-module #:pair-sampler #:pair-view #:pair-forget-views #:pair-dummy #:pair-texture-find
     #:pair-texture-check #:pair-texture-new #:pair-bind-textures #:pc-mod-count #:pc-tex-hash #:pc-tex-image
     #:pc-tex-address #:pc-tex-key #:pc-tex-checked #:pc-views #:pc-samplers #:pc-layouts #:present-target
+    #:pair-depth-texel #:pair-depth-to-bits #:pair-depth-from-bits
     #:pr-open #:pr-quit #:pr-device #:pr-layout #:pr-cb #:pr-upload #:pr-upload-buffer #:pr-upload-size
     #:present-upload-buffer-of #:present-upload-local #:present-upload-room
     #:pr-pass-color #:pr-pass-read #:pr-want-read #:pr-pass-depth #:pr-pass-width #:pr-pass-height #:pr-pipeline #:pr-sampled

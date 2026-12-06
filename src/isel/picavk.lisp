@@ -150,42 +150,10 @@
     (declare (type u32 image f bpp))
     (* (aref (pr-target-width p) i) (aref (pr-target-height p) i) (max bpp 1))))
 
-(defun pv-depth-texel (vkf)
-  "the bytes of a texel of the depth aspect of Vulkan format VKF in a copy to or from a buffer"
-  (declare (type u32 vkf))
-  (if (or (= vkf (vk-value VK_FORMAT_D16_UNORM)) (= vkf (vk-value VK_FORMAT_D16_UNORM_S8_UINT))) 2 4))
-
-(defun pv-depth-float-p (vkf)
-  (declare (type u32 vkf))
-  (or (= vkf (vk-value VK_FORMAT_D32_SFLOAT)) (= vkf (vk-value VK_FORMAT_D32_SFLOAT_S8_UINT))))
-
 (defun pv-depth-bits (n)
   "the depth bits of PICA depth format N"
   (declare (type u32 n))
   (if (= n 0) 16 24))
-
-(defun pv-depth-to-pica (vkf texel n)
-  "a depth TEXEL of Vulkan format VKF (as a buffer copy holds it) as PICA depth format N's value"
-  (declare (type u32 vkf texel n))
-  (let* ((bits (pv-depth-bits n)) (top (- (ash 1 bits) 1)))
-    (declare (type u32 bits top))
-    (cond ((pv-depth-float-p vkf)
-           (let ((d (min 1.0 (max 0.0 (bits-f32 texel)))))
-             (declare (type single-float d))
-             (min top (truncate (+ (* d (float top 1.0)) 0.5)))))
-          ((= (pv-depth-texel vkf) 2)
-           (if (= bits 16) (ldb (byte 16 0) texel) (logior (ash (ldb (byte 16 0) texel) 8) (ldb (byte 8 8) texel))))
-          (t (let ((v (ldb (byte 24 0) texel)))
-               (if (= bits 24) v (ash v -8)))))))
-
-(defun pv-depth-from-pica (vkf v n)
-  "PICA depth format N's value V as a texel of Vulkan format VKF's depth aspect"
-  (declare (type u32 vkf v n))
-  (let* ((bits (pv-depth-bits n)) (top (- (ash 1 bits) 1)) (v (min v top)))
-    (declare (type u32 bits top v))
-    (cond ((pv-depth-float-p vkf) (f32-bits (/ (float v 1.0) (float top 1.0))))
-          ((= (pv-depth-texel vkf) 2) (if (= bits 16) v (ash v -8)))
-          (t (if (= bits 24) v (logior (ash v 8) (ash v -8)))))))
 
 (defun pv-write-back-depth (p i)
   "depth target slot I into memory, in its format and 8x8 tiles: the depth bytes (a D24S8 pixel's stencil
@@ -193,7 +161,7 @@
   (declare (type present p) (type u32 i))
   (let* ((image (aref (pr-target-image p) i)) (w (aref (pr-target-width p) i)) (h (aref (pr-target-height p) i))
          (address (wrap 32 (aref (pr-target-address p) i))) (n (- (aref *pv-format* image) #x100))
-         (vkf (present-surface-vk-format (+ #x17200 n))) (tb (pv-depth-texel vkf))
+         (vkf (present-surface-vk-format (+ #x17200 n))) (tb (pair-depth-texel vkf))
          (bpp (isa.pica:pica-depth-bytes n)))
     (declare (type u32 image w h address n vkf tb bpp))
     (when (or (= bpp 0) (> (* tb w h) (* 16 1024 1024))) (return-from pv-write-back-depth nil))
@@ -206,14 +174,14 @@
     (dotimes (y h)
       (dotimes (x w)
         (pv-write-bytes (wrap 32 (+ address (isa.pica:pica-tile8-offset x y w bpp))) (min bpp 3)
-                        (pv-depth-to-pica vkf (host-vkp-get (* tb (+ x (* y w))) tb) n)))))
+                        (pair-depth-to-bits vkf (host-vkp-get (* tb (+ x (* y w))) tb) (pv-depth-bits n))))))
   nil)
 
 (defun pv-load-depth (p image address w h n)
   "a stale depth target IMAGE's depth loaded from memory at ADDRESS (PICA depth format N, W x H) -> 1, 0 when
    there is no room"
   (declare (type present p) (type u32 image address w h n))
-  (let* ((vkf (present-surface-vk-format (+ #x17200 n))) (tb (pv-depth-texel vkf))
+  (let* ((vkf (present-surface-vk-format (+ #x17200 n))) (tb (pair-depth-texel vkf))
          (bpp (isa.pica:pica-depth-bytes n)) (bytes (* tb w h)))
     (declare (type u32 vkf tb bpp bytes))
     (when (= bpp 0) (return-from pv-load-depth 0))
@@ -224,10 +192,10 @@
       (when (> (+ at bytes) (pr-upload-size p)) (return-from pv-load-depth 0))
       (dotimes (y h)
         (dotimes (x w)
-          (let ((v (pv-depth-from-pica
+          (let ((v (pair-depth-from-bits
                     vkf (ldb (byte (pv-depth-bits n) 0)
                              (pv-read-bytes (wrap 32 (+ address (isa.pica:pica-tile8-offset x y w bpp))) bpp))
-                    n))
+                    (pv-depth-bits n)))
                 (o (+ at (* tb (+ x (* y w))))))
             (declare (type u32 v o))
             (if (= tb 2) (host-vkp-put16 o v) (host-vkp-put32 o v)))))

@@ -9,7 +9,8 @@
 ;;;; address and key (32, each checked against a hash of its bytes once a
 ;;;; frame by the pair: a full cache replaces one not used this frame), the
 ;;;; descriptor writes of a draw's textures, and a 1 x 1 image for a unit
-;;;; nothing samples. What a pair hashes and decodes is its own.
+;;;; nothing samples. What a pair hashes and decodes is its own; what each reads
+;;;; back or loads of a depth image, its texels as integers, is shared.
 
 (in-package :present)
 
@@ -217,6 +218,42 @@
         (host-vkp-image-free (aref (pc-tex-image c) slot))
         (setf (aref (pc-tex-image c) slot) 0)))
     slot))
+
+;;; ---- depth texels ---------------------------------------------------------------------------------
+;;; A depth image's texel as a copy to or from a buffer holds it: 2 bytes for D16, 4 for the
+;;; 24-bit formats (the depth in the low 24 bits) and D32_SFLOAT (its float's bits)
+
+(defun pair-depth-texel (vkf)
+  "the bytes of a texel of the depth aspect of Vulkan format VKF in a copy to or from a buffer"
+  (declare (type u32 vkf))
+  (if (or (= vkf (vk-value VK_FORMAT_D16_UNORM)) (= vkf (vk-value VK_FORMAT_D16_UNORM_S8_UINT))) 2 4))
+
+(defun pair-depth-float-p (vkf)
+  (declare (type u32 vkf))
+  (or (= vkf (vk-value VK_FORMAT_D32_SFLOAT)) (= vkf (vk-value VK_FORMAT_D32_SFLOAT_S8_UINT))))
+
+(defun pair-depth-to-bits (vkf texel bits)
+  "a depth TEXEL of Vulkan format VKF as an integer depth of BITS (16 or 24) bits"
+  (declare (type u32 vkf texel) (type u8 bits))
+  (let ((top (- (ash 1 bits) 1)))
+    (declare (type u32 top))
+    (cond ((pair-depth-float-p vkf)
+           (let ((d (min 1.0 (max 0.0 (bits-f32 texel)))))
+             (declare (type single-float d))
+             (min top (truncate (+ (* d (float top 1.0)) 0.5)))))
+          ((= (pair-depth-texel vkf) 2)
+           (if (= bits 16) (ldb (byte 16 0) texel) (logior (ash (ldb (byte 16 0) texel) 8) (ldb (byte 8 8) texel))))
+          (t (let ((v (ldb (byte 24 0) texel)))
+               (if (= bits 24) v (ash v -8)))))))
+
+(defun pair-depth-from-bits (vkf v bits)
+  "an integer depth V of BITS (16 or 24) bits as a texel of Vulkan format VKF's depth aspect"
+  (declare (type u32 vkf v) (type u8 bits))
+  (let* ((top (- (ash 1 bits) 1)) (v (min v top)))
+    (declare (type u32 top v))
+    (cond ((pair-depth-float-p vkf) (f32-bits (/ (float v 1.0) (float top 1.0))))
+          ((= (pair-depth-texel vkf) 2) (if (= bits 16) v (ash v -8)))
+          (t (if (= bits 24) v (logior (ash v 8) (ash v -8)))))))
 
 ;;; ---- a draw's textures ----------------------------------------------------------------------------
 
