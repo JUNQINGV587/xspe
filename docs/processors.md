@@ -10,6 +10,7 @@
   * [Microsoft](#microsoft)
   * [Sega, SNK, NEC, Atari, Commodore and others](#sega-snk-nec-atari-commodore-and-others)
   * [Phones](#phones)
+* [What Amberlith already runs on](#what-amberlith-already-runs-on)
 * [Sources](#sources)
 * [NPUs and the other engines](#npus-and-the-other-engines)
 
@@ -82,7 +83,7 @@ whose licence allows it (binutils, open-gpu-doc, a CC0 or MIT file).
 | `gba` | ARM7TDMI | CPU | yes: `a32`, model `arm7tdmi` (the DS's) | |
 | `gc`, `wii`, `wiiu` | Gekko, Broadway, Espresso (PowerPC 750) | CPU | model: `ppc` has no 32-bit 750 model nor paired singles | binutils' `ppc-opc.c` (pinned `binutils`): 65 `PPCPS` entries, gen |
 | `gc`, `wii` | Flipper, Hollywood: the GX (CP, XF, BP, TEV) | GPU commands | no | libogc's `gx.h`, YAGCD (no licence, read); hand |
-| `gc`, `wii`, `wiiu` | the audio DSP | DSP | **no** | Duddie's *GameCube DSP User's Manual* (GFDL-1.2-or-later), whose LaTeX source is in Dolphin's repository (`docs/DSP/GameCube_DSP_Users_Manual/`): 156 opcodes and extended opcodes, each with its bit pattern, syntax, operation and flags, gen |
+| `gc`, `wii`, `wiiu` | the audio DSP | DSP | **no** (in progress: `src/isa/gcdsp`, #350) | Duddie's *GameCube DSP User's Manual* (GFDL-1.2-or-later), whose LaTeX source is in Dolphin's repository (`docs/DSP/GameCube_DSP_Users_Manual/`): 156 opcodes and extended opcodes, each with its bit pattern, syntax, operation and flags, gen |
 | `wii`, `wiiu` | Starlet, Starbuck (ARM926EJ-S) | security and I/O CPU | model: `a32` has no ARMv5TEJ model | ARM's ARM926EJ-S TRM; hand (a model) |
 | `wiiu` | Latte (GPU7): R7xx (TeraScale) shaders | shaders | **no** | AMD's *R700-Family Instruction Set Architecture*, Revision 1.0a (392 pages): CF, ALU (VLIW5), vertex and texture fetch, memory and data-share formats (chapter 10) and every instruction (chapter 9), gen through `pdftotext`; Mesa's `r600_isa.h`/`r700_sq.h` (MIT) to check it |
 | `wiiu` | Latte's command processor | PM4 (R6xx/R7xx packets and registers) | model: `pm4` is gfx7's | Mesa's `r600d.h` (MIT), AMD's R6xx/R7xx 3D register guide; gen or hand |
@@ -145,6 +146,17 @@ whose licence allows it (binutils, open-gpu-doc, a CC0 or MIT file).
 | `s20p` | Adreno 650 | shaders (ir3) | no | Mesa's freedreno isaspec, `src/freedreno/isa/ir3-cat*.xml` (MIT): gen |
 | `s20p` | Hexagon 698 with HVX | DSP | no | QEMU's `target/hexagon/imported/*.def` and `*.idef` (GPL-2.0-or-later): every encoding and its semantics in a C-like notation, gen; LLVM's `HexagonDepInstrInfo.td` (Apache-2.0 with LLVM exception) |
 | `s20p` | Hexagon Tensor Accelerator | NPU | no | no public ISA |
+
+## What Amberlith already runs on
+
+Amberlith (scarletnx/amberlith), the test program xspe's machines are checked with, is built for the
+Switch (`nx`: its `cpu` suite, 38 A64 cases), the Switch 2, the PS1 (the R3000A), the PS2 (the EE and the
+IOP: `ps2autotests`, 31 cases, and `ps2autotests-kernel`), the PS3 (the PPU), the Vita (the Cortex-A9,
+SceGxm), the 3DS (the ARM11 and its VFP), the DS (the ARM9 and the ARM7), the GBA (the ARM7TDMI) and
+Android. Where it runs, its cases are the check of a processor's description, beside per-instruction
+data such as SingleStepTests; a new description starts from them. No processor this census lists as
+missing has Amberlith cases yet: the GameCube, Wii, Wii U, Xbox, Xbox 360, Saturn and Dreamcast have no
+Amberlith build, and on the 3DS it runs on the ARM11, not the DSP.
 
 ## Sources
 
