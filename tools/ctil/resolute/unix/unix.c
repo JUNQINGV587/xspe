@@ -1,6 +1,9 @@
 /* unix.c - the unix resolute's out-of-line host functions and start-up.
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+#if defined(__APPLE__)
+#define _DARWIN_C_SOURCE  /* Darwin: mincore, MAP_ANON, mkdtemp, pthread_cond_timedwait_relative_np under -std=c99 */
+#endif
 #define _XOPEN_SOURCE 700 /* glibc: nftw / FTW_DEPTH / FTW_PHYS under -std=c99 */
 #define _DEFAULT_SOURCE   /* glibc: mmap flags and clock_gettime under -std=c99 */
 #define _FILE_OFFSET_BITS 64
@@ -1712,16 +1715,34 @@ void CTIL_N(host_code_reset)(void)
 
 uint32_t CTIL_N(host_code_used)(void) { return (uint32_t)code_used; }
 
+static int anon_fd(const char *tag)
+{
+#if defined(__linux__)
+	return (int)syscall(SYS_memfd_create, tag, 1u /* MFD_CLOEXEC */);
+#elif defined(__APPLE__)
+	const char *tmp = getenv("TMPDIR");
+	char path[512];
+	int fd;
+	if (!tmp || !tmp[0])
+		tmp = "/tmp";
+	snprintf(path, sizeof path, "%s/%s-XXXXXX", tmp, tag);
+	fd = mkstemp(path);
+	if (fd >= 0) {
+		unlink(path);
+		fcntl(fd, F_SETFD, FD_CLOEXEC);
+	}
+	return fd;
+#else
+	return memfd_create(tag, MFD_CLOEXEC);
+#endif
+}
+
 /* one memory with no file behind it, mapped twice: a page of code is never
  * writable where it runs, and writing a block never takes the execute right
  * from a page another thread runs (as an mprotect of it would) */
 static void code_map(void)
 {
-#if defined(__linux__)
-	int fd = (int)syscall(SYS_memfd_create, "xspe-code", 1u /* MFD_CLOEXEC */);
-#else
-	int fd = memfd_create("xspe-code", MFD_CLOEXEC);
-#endif
+	int fd = anon_fd("xspe-code");
 	void *rw, *rx;
 	if (fd < 0)
 		CTIL_N(trap)("memfd_create of the code cache failed", "code_map");
@@ -2343,11 +2364,7 @@ static int alias_share(struct alias_range *table, unsigned *n, unsigned max, uin
 			break;
 	if (i == max)
 		CTIL_N(trap)("more ranges are from of an alias than the resolute's table holds (unix.h)", who);
-#if defined(__linux__)
-	fd = (int)syscall(SYS_memfd_create, "xspe-alias", 1u /* MFD_CLOEXEC */);
-#else
-	fd = memfd_create("xspe-alias", MFD_CLOEXEC);
-#endif
+	fd = anon_fd("xspe-alias");
 	if (fd < 0 || ftruncate(fd, (off_t)size) != 0)
 		CTIL_N(trap)("memfd_create of an alias failed", who);
 	/* the bytes at from now, then the memory in their place. A page of zeros is not copied: the memory has
@@ -2727,8 +2744,6 @@ uint64_t CTIL_N(host_sched_usec)(void)
 enum { WAY_SLEEP = 1, WAY_SPIN_PAUSE, WAY_SPIN_MWAITX, WAY_SLEEP_PAUSE, WAY_SLEEP_MWAITX };
 
 static uint64_t wait_late_ns;     /* how late a sleep of 100 us ends here: the middle of 15 */
-static uint32_t wait_tsc_mhz;     /* the counter's ticks a microsecond the spins count */
-static int wait_mwaitx;           /* the core has MONITORX */
 
 static uint64_t mono_ns(void)
 {
@@ -2774,6 +2789,8 @@ uint64_t CTIL_N(host_wait_late)(void)
 
 #if defined(__x86_64__) || defined(__i386__)
 static uint32_t wait_declared;
+static uint32_t wait_tsc_mhz;     /* the counter's ticks a microsecond the spins count */
+static int wait_mwaitx;           /* the core has MONITORX */
 
 /* the counter's rate against the monotonic clock over 2 ms, and whether the
    core has MONITORX; a rate that differs from the build's by more than 2% is
@@ -2848,6 +2865,7 @@ void CTIL_N(host_wait_run)(uint64_t ns, uint8_t way, uint32_t mhz)
 		spin_until(end, mwaitx);
 	}
 #else
+	(void)end;
 	(void)late;
 	sleep_ns(ns);
 #endif
