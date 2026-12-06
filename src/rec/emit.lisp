@@ -214,7 +214,8 @@
   (rec-host-case
     :x86-64 ((rec-emit-m form reg (rec-reg :membase) addr 1 0 vvvv imm))
     ;; IA-32: no membase (regmap.lisp): [ADDR + the host address of guest address 0], one
-    ;; displacement (hosts.lisp, host-mem-base: DOS's 80000000h), as the signed value the encoder takes
+    ;; displacement (hosts.lisp, host-mem-base: a DOS window's 40000000h, 0 for DOS's regions), as the
+    ;; signed value the encoder takes
     :i386 ((rec-emit-m form reg addr (rec-no-index) 1 (sext 32 (host-mem-base)) vvvv imm)))
   nil)
 

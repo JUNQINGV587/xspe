@@ -63,7 +63,7 @@
 
 (defun mm-not-memory-p (addr size)
   "T when [ADDR, ADDR+SIZE) (areas are whole 256 MiB regions) holds a region that is not memory in this build
-   (:mem-regions: the PS3 on DOS has 0 to 6, C and D, docs/design.md)"
+   (:mem-regions: the PS3 on DOS has 0 to 7, C and D, docs/design.md)"
   (declare (type (unsigned-byte 64) addr size))
   (let ((hit 0))
     (declare (type (unsigned-byte 1) hit))

@@ -5,8 +5,8 @@
 # calls, which nogpu.c answers), compiled freestanding for XSPE_I386_MARCH and linked by ld.lld to
 # a static i386 ELF at 0x80400000: <build>/<prefix>.elf, which the loader XSPE.COM runs
 # (tools/dosload/README.md). Guest memory is one window (XSPE_HOST_MEM=window, at most 1 GiB, at
-# 0x40000000), or the 256 MiB regions of XSPE_HOST_MEM_REGIONS at the offset plus 0x80000000
-# (XSPE_HOST_MEM=regions; not regions 7 to 11, the loader's and the resolute's: dos.h). No SDL 3,
+# 0x40000000), or the 256 MiB regions of XSPE_HOST_MEM_REGIONS each at its own address, guest = host
+# (XSPE_HOST_MEM=regions; not regions 8 to 11 and 15, the loader's and the resolute's: dos.h). No SDL 3,
 # FFmpeg, Vulkan or host threads (cmake/switch.cmake turns them off).
 # dos_kit_target(<kit.c>): the target ${XSPE_PREFIX}.
 if(NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
@@ -20,10 +20,10 @@ if(XSPE_HOST_MEM STREQUAL "window" AND XSPE_HOST_MEM_WINDOW GREATER 1073741824)
     message(FATAL_ERROR "XSPE_PLATFORM=dos: guest memory's window is at most 1 GiB (XSPE_HOST_MEM_WINDOW <= 1073741824)")
 endif()
 if(XSPE_HOST_MEM STREQUAL "regions")
-    math(EXPR xspe_dos_regions_bad "${XSPE_HOST_MEM_REGIONS} & 0x0F80" OUTPUT_FORMAT HEXADECIMAL)
+    math(EXPR xspe_dos_regions_bad "${XSPE_HOST_MEM_REGIONS} & 0x8F00" OUTPUT_FORMAT HEXADECIMAL)
     if(NOT xspe_dos_regions_bad STREQUAL "0x0")
         message(FATAL_ERROR "XSPE_PLATFORM=dos: XSPE_HOST_MEM_REGIONS=${XSPE_HOST_MEM_REGIONS} holds regions of "
-            "${xspe_dos_regions_bad}, the loader's and the resolute's (7 to 11, tools/ctil/resolute/dos/dos.h)")
+            "${xspe_dos_regions_bad}, the loader's and the resolute's (8 to 11 and 15, tools/ctil/resolute/dos/dos.h)")
     endif()
     set(xspe_dos_mem CTIL_MEM_REGIONS=${XSPE_HOST_MEM_REGIONS})
 else()

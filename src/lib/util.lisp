@@ -57,7 +57,7 @@
                             #x20000000 #x10000000))
 ;; 512 MiB at #x60000000; in a build whose guest memory is smaller than 4 GiB (the build model's :mem-size: an
 ;; i386 host's window, cmake/switch.cmake) its top 512 MiB; in one whose memory's regions leave out #x70000000
-;; (:mem-regions, the PS3 on DOS: tools/ctil/resolute/dos/dos.h) the 256 MiB at #x60000000 only
+;; (:mem-regions; the PS3 on DOS has it: tools/ctil/resolute/dos/dos.h) the 256 MiB at #x60000000 only
 (defconstant stage-base (let ((size (build-value :mem-size #x100000000)))
                           (if (< size #x100000000) (- size #x20000000) #x60000000)))
 

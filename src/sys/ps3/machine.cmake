@@ -20,12 +20,12 @@ set(XSPE_THREADS_HOST ON)
 # in their interpreters only: src/sys/ps3/files.cmake puts it in front)
 set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/main.lisp)
 # on a 32-bit CPU host (XSPE_HOST=i386; docs/design.md, "The PS3 on a 32-bit host"): its effective addresses are
-# 32 bits, so the map is flat, and its memory is the 256 MiB regions it uses, each at its own place: 0 to 6
+# 32 bits, so the map is flat, and its memory is the 256 MiB regions it uses, each at its own place: 0 to 7
 # (the program and PRXs, the HLE, user memory, the RSX's context, the first mmapper area, the staging area) and
-# C, D (RSX local memory, the stacks): mask 0x307F
+# C, D (RSX local memory, the stacks): mask 0x30FF
 set(XSPE_MACHINE_I386_MAP flat)
 set(XSPE_MACHINE_I386_MEM regions)
-set(XSPE_MACHINE_I386_REGIONS 0x307F)
+set(XSPE_MACHINE_I386_REGIONS 0x30FF)
 # the GPU hosts: Vulkan (the RSX's pairs, src/isel/rsxvk*.lisp), and the 3dfx Voodoo, the baseline of a DOS build
 # (presentvd.lisp: a flip's display buffer shown; the RSX's draws not drawn yet)
 set(XSPE_MACHINE_GPUS vk voodoo)

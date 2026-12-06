@@ -8,9 +8,9 @@
 ;;;; halves), EAX ECX EDX EBX the plans' temporaries (the four with an 8-bit
 ;;;; low part, which SETcc writes; EAX ECX EDX are what a cdecl call may
 ;;;; clobber). There is no membase: guest memory is one displacement, the
-;;;; host address of guest address 0 (DOS: 80000000h, the regions of
-;;;; tools/ctil/resolute/dos), added to the address register (emit.lisp,
-;;;; rec-x86-mem).
+;;;; host address of guest address 0 (DOS: 0, the regions of
+;;;; tools/ctil/resolute/dos at guest = host), added to the address register
+;;;; (emit.lisp, rec-x86-mem).
 ;;;;
 ;;;; A PPU GPR is 64 bits; the plans hold it as two halves of 32 bits
 ;;;; (src/isel/ppci386.lisp): numbers 0-31 the low halves, 32-63 the high

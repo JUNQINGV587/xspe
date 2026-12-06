@@ -261,9 +261,9 @@ extern uint8_t **CTIL_N(fmem_soft);
 #define CTIL_MEM_CHECKED 1
 #endif
 #define CTIL_MEM_SIZE ((uint64_t)CTIL_MEM_TOP + 1)
-/* the host address of offset EA: an unsigned add, so that a base whose offsets wrap past the top of a 32-bit
- * host's addresses (the dos resolute's regions, at 0x80000000: dos.h) wraps as the host's addressing does, not as
- * C's pointer arithmetic, which may assume it does not */
+/* the host address of offset EA: an unsigned add, so that a base whose offsets would wrap past the top of a
+ * 32-bit host's addresses wraps as the host's addressing does, not as C's pointer arithmetic, which may assume it
+ * does not; and a base of 0 (the regions) is not a null pointer's arithmetic */
 #define CTIL_MEM_PTR(ea) ((uint8_t *)((uintptr_t)CTIL_N(mem) + (uint32_t)(ea)))
 /* an access at offset EA past the window: reports it and stops */
 void CTIL_N(host_mem_outside)(uint32_t ea);

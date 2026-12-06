@@ -10,7 +10,7 @@
  *   - the guest file system's unlink, rmdir, rename, directory entries, times, ftruncate
  * Memory: guest memory is a region of zeros at DOS_MEM_BASE (CTIL_MEM_WINDOW bytes, paged in
  * when touched), or with CTIL_MEM_REGIONS one such region for each 256 MiB of offsets the mask
- * holds, at DOS_REGIONS_BASE + the offset (dos.h); the wide space at DOS_WMEM_BASE (not beside
+ * holds, at the offset itself (dos.h); the wide space at DOS_WMEM_BASE (not beside
  * the regions); the code cache at DOS_CODE_BASE. A host
  * file read into guest memory on whole pages is mapped (X_MAPFILE: its pages read from the
  * file when touched, dropped when clean and frames run out), not copied.
@@ -939,7 +939,7 @@ void CTIL_N(host_mem_zero)(uint32_t ea, uint32_t bytes)
 	ea += head, bytes -= head;
 	tail = bytes & 0xFFFu;
 	if (bytes > tail)
-		dos_sys(DOS_X_DISCARD, DOS_MEM_BASE + ea, bytes - tail, 0, 0);
+		dos_sys(DOS_X_DISCARD, (uint32_t)(uintptr_t)CTIL_MEM_PTR(ea), bytes - tail, 0, 0);
 	memset(CTIL_MEM_PTR(ea + (bytes - tail)), 0, tail);
 }
 
@@ -1074,11 +1074,11 @@ static void mem_reserve(void)
 #ifdef CTIL_MEM_REGIONS
 	uint32_t r;
 	if ((CTIL_MEM_REGIONS) & ~DOS_REGIONS_ALLOWED)
-		dos_fatal("a region of guest memory where the loader or the resolute is (7 to 11)", "mem_reserve");
+		dos_fatal("a region of guest memory where the loader or the resolute is (8 to 11, 15)", "mem_reserve");
 	for (r = 0; r < 16; r++)
 		if ((CTIL_MEM_REGIONS) >> r & 1)
-			dos_sys(DOS_X_REGION, (r << 28) ^ DOS_REGIONS_BASE, 0x10000000u, 0, 0);
-	CTIL_N(mem) = (uint8_t *)(uintptr_t)DOS_REGIONS_BASE;
+			dos_sys(DOS_X_REGION, r << 28, 0x10000000u, 0, 0);
+	CTIL_N(mem) = NULL; /* guest address = host address */
 #else
 	dos_sys(DOS_X_REGION, DOS_MEM_BASE, (uint32_t)CTIL_MEM_SIZE, 0, 0);
 	CTIL_N(mem) = (uint8_t *)(uintptr_t)DOS_MEM_BASE;

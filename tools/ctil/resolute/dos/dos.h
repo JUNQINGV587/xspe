@@ -63,12 +63,12 @@ void CTIL_N(host_scr_close)(void);
 
 /* where the loader's regions put what the resolute owns (dos.c) */
 #define DOS_MEM_BASE 0x40000000u  /* guest memory: CTIL_MEM_WINDOW bytes */
-/* or (CTIL_MEM_REGIONS, a mask of 256 MiB regions of offsets) the offsets at DOS_REGIONS_BASE + offset, wrapping
- * past 4 GiB: region r at (r << 28) ^ 0x80000000. A region whose place is the loader's or the resolute's is
- * refused: 7 (0xF0000000, X_MAPPHYS and the page tables), 8 (the low 4 MiB and the program), 9 and 10 (the
- * console's log, the stack), 11 (the code cache). The wide space has no place beside them */
-#define DOS_REGIONS_BASE 0x80000000u
-#define DOS_REGIONS_ALLOWED 0xF07Fu
+/* or (CTIL_MEM_REGIONS, a mask of 256 MiB regions of offsets) each region at its own address, as the unix
+ * resolute's: CTIL_N(mem) is 0, an offset is its host address, region r at r << 28. A region whose place is
+ * the loader's or the resolute's is refused: 8 (the alias of the low 4 MiB and the program), 9 and 10 (the
+ * console's log, the stack), 11 (the code cache), 15 (X_MAPPHYS and the page tables). The wide space has no
+ * place beside them. A guest access where no region is faults (the loader's report gives its address) */
+#define DOS_REGIONS_ALLOWED 0x70FFu
 #define DOS_WMEM_BASE 0xC0000000u /* the wide space, at most 768 MiB (to the loader's 0xF0000000) */
 #define DOS_WMEM_MAX 0x30000000u
 #define DOS_CODE_BASE 0xB0000000u /* the recompiler's code cache */
