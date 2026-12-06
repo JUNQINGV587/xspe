@@ -140,12 +140,15 @@
     "an ISA -> the names of its instructions' register fields, sorted")
 
   (defun register-field-names (isa)
-    (or (gethash isa *register-field-names*)
-        (setf (gethash isa *register-field-names*)
-              (sort (remove-duplicates (loop for i in (isa-insn-list isa)
-                                             append (mapcar #'symbol-name (guest-register-fields i)))
-                                       :test #'string=)
-                    #'string<))))
+    "the names of ISA's register fields, made once per ISA: an empty list (the 6502's) is kept too"
+    (multiple-value-bind (names made) (gethash isa *register-field-names*)
+      (if made
+          names
+          (setf (gethash isa *register-field-names*)
+                (sort (remove-duplicates (loop for i in (isa-insn-list isa)
+                                               append (mapcar #'symbol-name (guest-register-fields i)))
+                                         :test #'string=)
+                      #'string<)))))
 
   (defun guest-assumptions (insn)
     "the base assumptions ((field . value) ...), in INSN's field order: a
