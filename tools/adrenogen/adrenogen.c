@@ -814,7 +814,7 @@ static uint64_t ones(int low, int high)
 	return (w == 64 ? ~(uint64_t)0 : (((uint64_t)1 << w) - 1)) << low;
 }
 
-/* a <pattern> or <assert>: its bits; X bits go to *DC (an assert may have none) */
+/* a <pattern> or <assert>: its bits; x bits go to *DC (the caller refuses them in an assert) */
 static void pattern_bits(const X *p, int *low, int *high, uint64_t *match, uint64_t *dc)
 {
 	char *t = squeeze(own_text(p));
@@ -829,7 +829,7 @@ static void pattern_bits(const X *p, int *low, int *high, uint64_t *match, uint6
 		uint64_t bit = (uint64_t)1 << (*high - i);
 		if (t[i] == '1')
 			*match |= bit;
-		else if (t[i] == 'x' && dc)
+		else if (t[i] == 'x')
 			*dc |= bit;
 		else if (t[i] != '0')
 			die("%s line %d: <%s> \"%s\" has the character '%c'", cur_file, p->line, p->tag, t, t[i]);
