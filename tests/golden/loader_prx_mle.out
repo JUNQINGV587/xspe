@@ -85,7 +85,7 @@ prx: /dev_hdd0/test.sprx is module 23000002 at 00050000
 prx: module 23000002 starts, 1 import slots linked to it
 prx: module 23000002's module_start returned 00000001: it does not stay resident, unloaded, 1 import slots given back
 hle: unknown NID ? 0x1234ABCD
-run: 108 instructions, stop 3 at pc 00010248 insn 04000286 lr 00010248
+run: 108 instructions, stop 3 at pc 00010248 insn 0400028D lr 00010248
 ok not resident: the export's call is the unknown NID's, its slot as at boot
 ok not resident: sys_prx_start_module's result word is module_start's 1
 ok not resident: the module is unloaded
@@ -103,7 +103,7 @@ boot: main thread 01000000 stack D0000000+010000 r13 00000000 pc 00030000
 ok missing: boot
 prx: /dev_hdd0/test.sprx is not loaded: 80010006
 hle: unknown NID ? 0x1234ABCD
-run: 84 instructions, stop 3 at pc 00010248 insn 04000286 lr 00010248
+run: 84 instructions, stop 3 at pc 00010248 insn 0400028D lr 00010248
 ok missing: sys_prx_load_module answers ENOENT
 ok missing: no PRX object
 [exit 0]

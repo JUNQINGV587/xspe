@@ -1,0 +1,9 @@
+ok no parameters: 9 MiB
+ok MPEG4, qualities 0 to 4: the video's 6, 7, 8, 6, 9 MiB and 1 for the sound
+ok AVC main and base profiles: 8 or 9, and 1
+ok MPEG4 HD: 6, 7 or 16, and 1
+ok MJPEG: 3, 4, 7 or 13, no sound of its own
+ok the host's audio input mixed in: 1 more for MJPEG and MPEG4 HD below HD720
+ok the memory reduced: 2 for MPEG4 HD middle and large, else 3; 0 when it is all of it
+ok a negative count of options: none read
+[exit 0]
