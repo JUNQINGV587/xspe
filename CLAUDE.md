@@ -114,7 +114,7 @@ the tests that skip with no message.
 
 | Area | Files |
 | --- | --- |
-| The core vocabulary | `src/core/`: `types`, `bits`, `float`, `vec`, `mem`, `regs`, `exc`, `flow`, `model`, `isa`, `host`, `native`, `gfx`, `texfmt`, `shade`, `cost` (`docs/lisp.md`, `docs/norm.md`) |
+| The core vocabulary | `src/core/`: `types`, `bits`, `float`, `vec`, `mem`, `regs`, `exc`, `flow`, `model`, `isa`, `host`, `native`, `gfx`, `texfmt`, `shade`, `cost`, `kmd` (`docs/lisp.md`, `docs/norm.md`) |
 | ISAs | `src/isa/<isa>/`, one package each, a `README.md` each. Guests and hosts are roles of a build. Generated encodings are in `gen/`, with their generator in `tools/<x>gen/` or `tools/sailscaf/` (`docs/isa.md`) |
 | Instruction selection | `src/isel/`: `symexec`, `tile`, `match`, `search`, `egraph`, `synth` (CEGIS), `prove` (SAT), `verify`, and one front end for each pair (`ppcx86*.lisp`, `spuspv*.lisp`, `rsxspv*.lisp`, `rv64rv64*.lisp`, `m65m65.lisp`) (`docs/isel.md`, `docs/meta.md`) |
 | The recompiler | `src/rec/`: `block`, `emit`, `gen`, `regmap`, and the pair glue `ppcx86*.lisp` (`docs/rec.md`) |

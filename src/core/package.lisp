@@ -123,6 +123,9 @@
     #:wide #:wadd #:wsub #:wmul #:wdiv #:wsqrt #:wide-odd #:wide-const #:wide-ratio #:+wide-pi+ #:+wide-ln2+
     #:+wide-one+ #:wide-tail #:wide-lead-exp #:wide-scale #:wide-sin #:wide-cos #:wide-tan #:wide-cot
     #:wide-atan2 #:wide-exp2m1 #:wide-log2 #:wide-log2p1
+    ;; a kernel driver's ioctl argument structs and request numbers (kmd.lisp)
+    #:defkmd-struct #:*kmd-structs* #:kmd-struct #:kmd-field #:kmd-layout #:kmd-type-size #:kmd-type-align #:kmd-ioc
+    #:kmd-sizeof #:kmd-off
     ;; host facts for code that writes machine code (native.lisp)
     #:slot-offset #:entry-address
     ;; declared call effects and side-effect metadata (call.lisp)

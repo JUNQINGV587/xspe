@@ -30,57 +30,7 @@
 
 (in-package :isa.adreno)
 
-;;; ---- argument structs -----------------------------------------------------------------------------
-
-(eval-when (:compile-toplevel :load-toplevel :execute)
-  (defvar *kmd-structs* nil "((name size align ((field offset bytes) ...)) ...), the last defined first")
-
-  (defun kmd-type-size (type)
-    "a C type of the interfaces, LP64 Linux: its size (= its alignment), or a struct's (size align)"
-    (case type
-      ((:u32 :s32 :uint :int) 4)
-      ((:u64 :s64 :ulong :size :ptr) 8)
-      (t (let ((s (find type *kmd-structs* :key #'first :test #'string-equal)))
-           (if s
-               (second s)
-               (error "no C type ~S among the interfaces' (u32 s32 uint int u64 s64 ulong size ptr, a struct)" type))))))
-
-  (defun kmd-type-align (type)
-    (let ((s (find type *kmd-structs* :key #'first :test #'string-equal)))
-      (if s (third s) (kmd-type-size type))))
-
-  (defun kmd-layout (fields)
-    "(size align ((field offset bytes) ...)): C's layout, each field at its alignment, the size a multiple of
-     the largest; a field (name type) or (name type count)"
-    (let ((at 0) (align 1) (out nil))
-      (dolist (f fields)
-        (destructuring-bind (name type &optional (count 1)) f
-          (let ((a (kmd-type-align type)) (b (* count (kmd-type-size type))))
-            (setq at (* a (ceiling at a)) align (max align a))
-            (push (list (string-downcase (symbol-name name)) at b) out)
-            (incf at b))))
-      (list (* align (ceiling at align)) align (nreverse out))))
-
-  (defun kmd-struct (name)
-    (or (find name *kmd-structs* :key #'first :test #'string-equal)
-        (error "no argument struct ~A (kmd.lisp)" name)))
-
-  (defun kmd-field (struct field)
-    "(offset bytes) of FIELD of STRUCT"
-    (let ((f (find field (fourth (kmd-struct struct)) :key #'first :test #'string-equal)))
-      (unless f
-        (error "the struct ~A has no field ~A (its fields: ~{~A~^ ~})" struct field
-               (mapcar #'first (fourth (kmd-struct struct)))))
-      (rest f))))
-
-(defmacro defkmd-struct (name &rest fields)
-  "an ioctl's argument struct, its fields in the header's order: (field type [count])"
-  (let ((l (kmd-layout fields)))
-    `(eval-when (:compile-toplevel :load-toplevel :execute)
-       (setq *kmd-structs* (cons '(,(string-downcase (symbol-name name)) ,@l)
-                                 (remove ,(string-downcase (symbol-name name)) *kmd-structs* :key #'first
-                                         :test #'string=)))
-       ',name)))
+;;; ---- argument structs (core's DEFKMD-STRUCT, src/core/kmd.lisp) ------------------------------------
 
 ;; msm DRM (include/drm-uapi/msm_drm.h, drm.h)
 (defkmd-struct drm_version (version_major :int) (version_minor :int) (version_patchlevel :int) (name_len :size)
@@ -117,11 +67,6 @@
 ;;; ---- ioctl numbers ----------------------------------------------------------------------------------
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun kmd-ioc (dir type nr struct)
-    "Linux's _IOC (asm-generic/ioctl.h, as arm64 and x86 take it): DIR (:w 1, :r 2, :rw 3) << 30 | the
-     struct's size << 16 | TYPE << 8 | NR"
-    (logior (ash (ecase dir (:w 1) (:r 2) (:rw 3)) 30) (ash (second (kmd-struct struct)) 16) (ash type 8) nr))
-
   (defparameter *kmd-ioctls*
     ;; (name dir type nr struct): drm.h's DRM_IOCTL_BASE 'd' (64h) and DRM_COMMAND_BASE 40h; msm_kgsl.h's
     ;; KGSL_IOC_TYPE 09h
@@ -162,8 +107,6 @@
 
 (defmacro kmd-ioctl (name) (kmd-ioctl-number name))
 (defmacro kmd-const (name) (kmd-constant name))
-(defmacro kmd-sizeof (struct) (second (kmd-struct struct)))
-(defmacro kmd-off (struct field) (first (kmd-field struct field)))
 
 ;; the argument block: a struct at BASE (its byte offset in the block)
 (defmacro kmd-put (base struct field value)
