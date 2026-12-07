@@ -1,0 +1,502 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+   mach.c: the machines of a source tree and their components, read at run time: src/sys/<machine>/machine.cmake
+   runs in the GUI's reader of CMake (cmk.c) with cmake/models.cmake before it and cmake/switch.cmake after it,
+   as src/files.cmake runs them, and the README.md files of the machine, its guest ISAs and its areas give the
+   words. Nothing about a machine is written here. */
+#include "port.h"
+#include "mach.h"
+#include "cmk.h"
+
+#include <dirent.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/utsname.h>
+#include <unistd.h>
+
+typedef struct {
+	char *p;
+	size_t n, cap;
+} Text;
+
+static void put(Text *t, const char *s)
+{
+	size_t n = strlen(s);
+	if (t->n + n + 1 > t->cap) {
+		while (t->n + n + 1 > t->cap)
+			t->cap = t->cap ? 2 * t->cap : 1024;
+		t->p = xrealloc(t->p, t->cap);
+	}
+	memcpy(t->p + t->n, s, n + 1);
+	t->n += n;
+}
+
+static void putf(Text *t, const char *fmt, const char *a, const char *b)
+{
+	char line[2048];
+	snprintf(line, sizeof line, fmt, a ? a : "", b ? b : "");
+	put(t, line);
+}
+
+/* the first FATAL_ERROR's words, kept */
+static void capture(void *user, const char *kind, const char *text)
+{
+	(void)user, (void)kind, (void)text;
+}
+
+static char *readfile(const char *path)
+{
+	FILE *f = fopen(path, "rb");
+	if (!f)
+		return NULL;
+	Text t = {0};
+	char buf[4096];
+	size_t n;
+	while ((n = fread(buf, 1, sizeof buf - 1, f)) > 0) {
+		buf[n] = 0;
+		put(&t, buf);
+	}
+	fclose(f);
+	if (!t.p)
+		put(&t, "");
+	return t.p;
+}
+
+/* Markdown to plain words: `code` and [text](link) as their text, ** and _ dropped */
+static void plain(const char *s, Text *out)
+{
+	while (*s) {
+		if (*s == '`' || (*s == '*' && s[1] == '*')) {
+			s += *s == '*' ? 2 : 1;
+			continue;
+		}
+		if (*s == '[') {
+			const char *e = strstr(s, "](");
+			const char *close = e ? strchr(e, ')') : NULL;
+			if (e && close && !memchr(s, '\n', (size_t)(e - s))) {
+				char tmp[512];
+				size_t n = (size_t)(e - s - 1) < sizeof tmp - 1 ? (size_t)(e - s - 1) : sizeof tmp - 1;
+				memcpy(tmp, s + 1, n);
+				tmp[n] = 0;
+				put(out, tmp);
+				s = close + 1;
+				continue;
+			}
+		}
+		char c[2] = {*s == '\n' ? ' ' : *s, 0};
+		put(out, c);
+		s++;
+	}
+}
+
+/* README.md's first heading, and its first paragraph after it */
+static void readme(const char *path, char *title, size_t tsize, Text *para)
+{
+	char *t = readfile(path);
+	if (title)
+		title[0] = 0;
+	if (!t)
+		return;
+	char *s = t;
+	while (*s) {
+		char *e = strchr(s, '\n');
+		size_t n = e ? (size_t)(e - s) : strlen(s);
+		if (n > 2 && s[0] == '#' && s[1] == ' ') {
+			if (title) {
+				Text p = {0};
+				char *h = strndup(s + 2, n - 2);
+				plain(h, &p);
+				snprintf(title, tsize, "%s", p.p ? p.p : "");
+				free(h);
+				free(p.p);
+			}
+			s = e ? e + 1 : s + n;
+			break;
+		}
+		s = e ? e + 1 : s + n;
+	}
+	if (para) {
+		/* the first paragraph of words: not a heading, a table, a picture or HTML */
+		while (*s) {
+			while (*s == '\n')
+				s++;
+			char *end = strstr(s, "\n\n");
+			size_t n = end ? (size_t)(end - s) : strlen(s);
+			if (n && s[0] != '#' && s[0] != '|' && s[0] != '<' && s[0] != '!' && s[0] != '*' && s[0] != '-') {
+				char *p = strndup(s, n);
+				plain(p, para);
+				free(p);
+				break;
+			}
+			s += n;
+		}
+	}
+	free(t);
+}
+
+static Cmk *eval(const char *src, const char *machine, const char *mode, const char *gen, int switches)
+{
+	struct utsname u;
+	uname(&u);
+	Cmk *m = cmk_new(capture, NULL);
+	cmk_set(m, "PROJECT_SOURCE_DIR", src);
+	cmk_set(m, "CMAKE_SOURCE_DIR", src);
+	cmk_set(m, "CMAKE_CURRENT_SOURCE_DIR", src);
+	cmk_set(m, "CMAKE_BINARY_DIR", gen);
+	cmk_set(m, "CMAKE_CURRENT_BINARY_DIR", gen);
+	cmk_set(m, "XSPE_GEN_DIR", gen);
+	cmk_set(m, "CMAKE_SYSTEM_NAME", u.sysname);
+	cmk_set(m, "CMAKE_SYSTEM_VERSION", u.release);
+	cmk_set(m, "CMAKE_C_COMPILER_ID", "Clang");
+	cmk_set(m, "CMAKE_C_COMPILER_VERSION", "0");
+	cmk_set(m, "CMAKE_HOST_UNIX", "1");
+	cmk_set(m, "UNIX", "1");
+	cmk_set(m, "CMAKE_BUILD_TYPE", "RelWithDebInfo");
+	cmk_cache(m, "XSPE_MACHINE", machine);
+	cmk_cache(m, "XSPE_HOST", "x86");
+	cmk_cache(m, "XSPE_GPU", "vk");
+	if (mode && *mode)
+		cmk_cache(m, "XSPE_MODE", mode);
+	char path[4096];
+	snprintf(path, sizeof path, "%s/cmake/models.cmake", src);
+	if (cmk_include(m, path))
+		return m;
+	snprintf(path, sizeof path, "%s/src/sys/%s/machine.cmake", src, machine);
+	if (cmk_include(m, path) || !switches)
+		return m;
+	snprintf(path, sizeof path, "%s/cmake/switch.cmake", src);
+	cmk_include(m, path);
+	return m;
+}
+
+static int cmp(const void *a, const void *b)
+{
+	return strcmp(((const MachInfo *)a)->name, ((const MachInfo *)b)->name);
+}
+
+static char *tmpgen(void)
+{
+	char t[] = "/tmp/xspe-gui.XXXXXX";
+	char *d = mkdtemp(t);
+	return d ? xstrdup(d) : xstrdup("/tmp");
+}
+
+static void rmgen(char *d)
+{
+	if (strcmp(d, "/tmp")) {
+		DIR *dir = opendir(d);
+		struct dirent *e;
+		while (dir && (e = readdir(dir)) != NULL) {
+			if (e->d_name[0] == '.')
+				continue;
+			char p[4096];
+			snprintf(p, sizeof p, "%s/%s", d, e->d_name);
+			unlink(p);
+		}
+		if (dir)
+			closedir(dir);
+		rmdir(d);
+	}
+	free(d);
+}
+
+/* a README's heading without the folder it starts with: "src/sys/nx: the Nintendo Switch", "src/sys/ps3 - the
+   PlayStation 3" and "src/isa/spu" and an em dash to the words after the path */
+static void untitle(char *t)
+{
+	if (strncmp(t, "src/", 4))
+		return;
+	const char *s = t + strcspn(t, " :");
+	static const char *const seps[] = {": ", " - ", " \xe2\x80\x94 "};
+	for (int i = 0; i < 3; i++)
+		if (!strncmp(s, seps[i], strlen(seps[i]))) {
+			s += strlen(seps[i]);
+			memmove(t, s, strlen(s) + 1);
+			return;
+		}
+}
+
+int mach_list(const char *src, MachInfo **out)
+{
+	char dir[4096];
+	snprintf(dir, sizeof dir, "%s/src/sys", src);
+	DIR *d = opendir(dir);
+	*out = NULL;
+	if (!d)
+		return 0;
+	int n = 0, cap = 0;
+	MachInfo *v = NULL;
+	char *gen = tmpgen();
+	struct dirent *e;
+	while ((e = readdir(d)) != NULL) {
+		if (e->d_name[0] == '.' || strlen(e->d_name) >= sizeof v->name)
+			continue;
+		char p[4096];
+		snprintf(p, sizeof p, "%s/%s/machine.cmake", dir, e->d_name);
+		if (access(p, R_OK))
+			continue;
+		if (n == cap) {
+			cap = cap ? 2 * cap : 64;
+			v = xrealloc(v, (size_t)cap * sizeof *v);
+		}
+		MachInfo *mi = &v[n++];
+		memset(mi, 0, sizeof *mi);
+		snprintf(mi->name, sizeof mi->name, "%s", e->d_name);
+		snprintf(p, sizeof p, "%s/%s/README.md", dir, e->d_name);
+		readme(p, mi->title, sizeof mi->title, NULL);
+		untitle(mi->title);
+		Cmk *m = eval(src, mi->name, NULL, gen, 0);
+		if (*cmk_error(m)) {
+			const char *err = cmk_error(m);
+			const char *colon = strstr(err, "): ");
+			snprintf(mi->refused, sizeof mi->refused, "%s", colon ? colon + 3 : err);
+		}
+		Strs modes = {0};
+		list_split(cmk_get(m, "XSPE_MACHINE_MODES"), &modes);
+		if (!modes.n)
+			strs_push(&modes, "hle");
+		for (size_t k = 0; k < modes.n && mi->nmodes < 3; k++)
+			snprintf(mi->modes[mi->nmodes++], sizeof mi->modes[0], "%s", modes.v[k]);
+		strs_free(&modes);
+		cmk_free(m);
+	}
+	closedir(d);
+	rmgen(gen);
+	qsort(v, (size_t)n, sizeof *v, cmp);
+	*out = v;
+	return n;
+}
+
+/* the model of the kit's name, as cmake/kit.cmake names the binary: XSPE_MACHINE_CPU, else the first model of
+   the first guest's XSPE_<ISA>_MODELS, else that guest's name */
+static void kit_model(Cmk *m, char *model, size_t size)
+{
+	const char *cpu = cmk_get(m, "XSPE_MACHINE_CPU");
+	model[0] = 0;
+	if (cpu && *cpu) {
+		snprintf(model, size, "%s", cpu);
+		return;
+	}
+	Strs g = {0};
+	list_split(cmk_get(m, "XSPE_GUESTS"), &g);
+	if (g.n) {
+		char var[160];
+		snprintf(var, sizeof var, "XSPE_%s_MODELS", g.v[0]);
+		for (char *p = var; *p; p++)
+			*p = (char)(*p >= 'a' && *p <= 'z' ? *p - 32 : *p);
+		Strs ms = {0};
+		list_split(cmk_get(m, var), &ms);
+		snprintf(model, size, "%s", ms.n ? ms.v[0] : g.v[0]);
+		strs_free(&ms);
+	}
+	strs_free(&g);
+}
+
+void mach_kit_name(Cmk *m, const char *machine, char *out, size_t size)
+{
+	const char *pre = cmk_get(m, "XSPE_PREFIX"), *mode = cmk_get(m, "XSPE_MODE");
+	char model[128];
+	kit_model(m, model, sizeof model);
+	snprintf(out, size, "%s.%s.%s.%s", pre && *pre ? pre : "kit", machine, model, mode ? mode : "hle");
+	for (char *p = out; *p; p++)
+		*p = (char)(*p >= 'A' && *p <= 'Z' ? *p + 32 : *p);
+}
+
+static void area_line(Text *t, const char *src, const char *area, const char *what)
+{
+	char p[4096], title[256];
+	snprintf(p, sizeof p, "%s/src/%s/README.md", src, area);
+	readme(p, title, sizeof title, NULL);
+	untitle(title);
+	put(t, "    ");
+	put(t, area);
+	if (what && *what) {
+		put(t, " (");
+		put(t, what);
+		put(t, ")");
+	}
+	if (title[0]) {
+		put(t, ": ");
+		put(t, title);
+	}
+	put(t, "\n");
+}
+
+static int in_list(const Strs *l, const char *s)
+{
+	for (size_t i = 0; i < l->n; i++)
+		if (!strcmp(l->v[i], s))
+			return 1;
+	return 0;
+}
+
+char *mach_describe(const char *src, const char *machine, const char *mode, char *kit, unsigned long kitsize)
+{
+	Text t = {0};
+	char path[4096], title[256];
+	char *gen = tmpgen();
+	Cmk *m = eval(src, machine, mode, gen, 1);
+	const char *err = cmk_error(m);
+	Text para = {0};
+	snprintf(path, sizeof path, "%s/src/sys/%s/README.md", src, machine);
+	readme(path, title, sizeof title, &para);
+	untitle(title);
+	putf(&t, "%s (src/sys/%s)\n", title[0] ? title : machine, machine);
+	if (para.p) {
+		put(&t, para.p);
+		put(&t, "\n");
+	}
+	put(&t, "\n");
+	if (*err) {
+		const char *colon = strstr(err, "): ");
+		putf(&t, "Refused: %s\n", colon ? colon + 3 : err, NULL);
+		if (kit && kitsize)
+			kit[0] = 0;
+		goto done;
+	}
+	const char *md = cmk_get(m, "XSPE_MODE");
+	char model[128];
+	kit_model(m, model, sizeof model);
+	if (kit && kitsize) {
+		mach_kit_name(m, machine, kit, kitsize);
+		putf(&t, "The kit: %s\n", kit, NULL);
+	}
+	const char *modes = cmk_get(m, "XSPE_MACHINE_MODES");
+	Strs ml = {0};
+	list_split(modes, &ml);
+	char *mj = list_join(&ml, ", ");
+	putf(&t, "Modes: %s; this build: %s\n", mj, md);
+	free(mj);
+	strs_free(&ml);
+	if (model[0])
+		putf(&t, "Main CPU: %s\n", model, NULL);
+
+	put(&t, "\nGuest ISAs (src/isa):\n");
+	Strs guests = {0}, rec = {0};
+	list_split(cmk_get(m, "XSPE_GUESTS"), &guests);
+	list_split(cmk_get(m, "XSPE_MACHINE_REC_PAIRS"), &rec);
+	for (size_t i = 0; i < guests.n; i++) {
+		char isa[64], ititle[256];
+		snprintf(isa, sizeof isa, "isa/%s", guests.v[i]);
+		snprintf(path, sizeof path, "%s/src/isa/%s/README.md", src, guests.v[i]);
+		readme(path, ititle, sizeof ititle, NULL);
+		untitle(ititle);
+		char var[96], *p;
+		snprintf(var, sizeof var, "XSPE_%s_MODELS", guests.v[i]);
+		for (p = var; *p; p++)
+			*p = (char)(*p >= 'a' && *p <= 'z' ? *p - 32 : *p);
+		const char *models = cmk_get(m, var);
+		char how[256] = "";
+		int recd = 0;
+		for (size_t k = 0; k < rec.n; k++)
+			recd |= !strncmp(rec.v[k], guests.v[i], strlen(guests.v[i]));
+		snprintf(how, sizeof how, "%s%s%s%s", models ? "models " : "", models ? models : "",
+			 models && recd ? ", " : "", recd ? "recompiled onto the CPU host" : "");
+		for (p = how; *p; p++)
+			if (*p == ';')
+				*p = ' ';
+		put(&t, "    ");
+		put(&t, guests.v[i]);
+		if (how[0]) {
+			put(&t, " (");
+			put(&t, how);
+			put(&t, ")");
+		}
+		if (ititle[0]) {
+			put(&t, ": ");
+			put(&t, ititle);
+		}
+		put(&t, "\n");
+	}
+	if (!rec.n)
+		put(&t, "    (no recompiler onto the CPU host: the guests run in their interpreters)\n");
+	strs_free(&guests);
+	strs_free(&rec);
+
+	Strs gpus = {0};
+	list_split(cmk_get(m, "XSPE_MACHINE_GPUS"), &gpus);
+	if (!gpus.n)
+		strs_push(&gpus, "vk");
+	char *gj = list_join(&gpus, ", ");
+	putf(&t, "\nGPU hosts: %s\n", gj, NULL);
+	free(gj);
+	strs_free(&gpus);
+
+	/* the areas, with the ones this mode leaves out marked (src/files.cmake's rule: hle areas with the hle
+	   switch, service areas with services, device areas with devices) */
+	Strs areas = {0}, hle = {0}, svc = {0}, dev = {0}, base = {0};
+	list_split(cmk_get(m, "XSPE_MACHINE_AREAS"), &areas);
+	list_split(cmk_get(m, "XSPE_MACHINE_HLE_AREAS"), &hle);
+	list_split(cmk_get(m, "XSPE_MACHINE_SERVICE_AREAS"), &svc);
+	list_split(cmk_get(m, "XSPE_MACHINE_DEVICE_AREAS"), &dev);
+	list_split(cmk_get(m, "XSPE_MACHINE_BASE"), &base);
+	const char *on_h = cmk_get(m, "XSPE_HLE"), *on_s = cmk_get(m, "XSPE_SERVICES"), *on_d = cmk_get(m, "XSPE_DEVICES");
+	int H = on_h && !strcmp(on_h, "ON"), S = on_s && !strcmp(on_s, "ON"), D = on_d && !strcmp(on_d, "ON");
+	put(&t, "\nSystem areas (src/sys):\n");
+	for (size_t i = 0; i < base.n; i++)
+		area_line(&t, src, base.v[i], "shared with its family");
+	snprintf(path, sizeof path, "sys/%s", machine);
+	area_line(&t, src, path, "the machine's glue");
+	for (size_t i = 0; i < areas.n; i++) {
+		const char *w = in_list(&hle, areas.v[i]) ? (H ? "hooks of a game's SDK" : "hooks: not in this mode")
+			      : in_list(&svc, areas.v[i]) ? (S ? "kernel and services" : "services: not in this mode")
+							   : "";
+		area_line(&t, src, areas.v[i], w);
+	}
+	if (dev.n) {
+		put(&t, D ? "\nDevices (the hardware modelled, in this mode):\n"
+			  : "\nDevices (the hardware modelled; lle only, not in this mode):\n");
+		for (size_t i = 0; i < dev.n; i++)
+			area_line(&t, src, dev.v[i], NULL);
+	}
+	strs_free(&areas), strs_free(&hle), strs_free(&svc), strs_free(&dev), strs_free(&base);
+
+	Strs sw = {0};
+	list_split(cmk_get(m, "XSPE_SWITCHES"), &sw);
+	Text on = {0};
+	for (size_t i = 0; i < sw.n; i++) {
+		char var[160];
+		snprintf(var, sizeof var, "XSPE_SWITCH_VAR_%s", sw.v[i]);
+		const char *vn = cmk_get(m, var);
+		const char *v = vn ? cmk_get(m, vn) : NULL;
+		if (v && !strcmp(v, "ON")) {
+			put(&on, on.p ? " " : "");
+			put(&on, sw.v[i]);
+		}
+	}
+	if (on.p)
+		putf(&t, "\nBuild switches on (cmake/switch.cmake): %s\n", on.p, NULL);
+	free(on.p);
+	strs_free(&sw);
+
+	/* machine.cmake's own words: its first comment */
+	snprintf(path, sizeof path, "%s/src/sys/%s/machine.cmake", src, machine);
+	char *mc = readfile(path);
+	if (mc) {
+		Text c = {0};
+		for (char *s = mc; *s;) {
+			char *e = strchr(s, '\n');
+			if (e)
+				*e = 0;
+			if (s[0] != '#')
+				break;
+			if (!strstr(s, "SPDX-License-Identifier")) {
+				put(&c, c.p ? " " : "");
+				put(&c, s[1] == ' ' ? s + 2 : s + 1);
+			}
+			if (!e)
+				break;
+			s = e + 1;
+		}
+		if (c.p)
+			putf(&t, "\nmachine.cmake: %s\n", c.p, NULL);
+		free(c.p);
+		free(mc);
+	}
+done:
+	free(para.p);
+	cmk_free(m);
+	rmgen(gen);
+	return t.p;
+}

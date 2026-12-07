@@ -1,0 +1,1052 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+   build.c: a kit built without the cmake binary (README.md, "How a kit is built without CMake").
+
+   1. The build's own CMakeLists.txt runs in cmk.c, the GUI's reader of the CMake language, with the cache that a
+      first `cmake -S SRC -B OUT -DXSPE_MACHINE=... -DXSPE_MODE=...` has. It decides what CMake decides: the
+      switches and the areas of the machine (src/files.cmake, cmake/switch.cmake), the generated files of
+      <build>/gen (cmake/vklimits.cmake, hostcpu.cmake, hostgpu.cmake, ps3.cmake...), the targets ctil and kit
+      and their custom commands (tools/ctil/CMakeLists.txt, cmake/kit.cmake).
+   2. The target kit is built here, as a generator such as Ninja would: its dependencies first, each custom
+      command when an input is newer than its output, each C source compiled to an object when it or a header
+      changed (the compiler's -MD list), the objects linked with the system's cc. The jobs run at once up to
+      --jobs. Each command goes to stdout before it runs, and its output follows.
+
+   What CMake would do and the GUI does not: FFmpeg (XSPE_WITH_FFMPEG, built from cpmfile.json's pins by
+   cmake/ffmpeg.cmake through CPM) is off, so the kit has no media decoders; the tests are not configured. */
+#include "port.h"
+#include "build.h"
+#include "cmk.h"
+#include "mach.h"
+
+#include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <sys/utsname.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+
+#ifndef GUI_SRC
+#define GUI_SRC ""
+#endif
+
+/* ---- the log ---- */
+
+static void say(void *user, const char *kind, const char *text)
+{
+	(void)user;
+	if (!strcmp(kind, "STATUS"))
+		printf("-- %s\n", text);
+	else if (!strcmp(kind, "COMMAND"))
+		printf("$ %s\n", text);
+	else if (!strcmp(kind, "WARNING") || !strcmp(kind, "AUTHOR_WARNING") || !strcmp(kind, "DEPRECATION"))
+		printf("warning: %s\n", text);
+	else
+		printf("%s\n", text);
+	fflush(stdout);
+}
+
+static void print_argv(char *const *argv, const char *dir)
+{
+	(void)dir;
+	fputs("$", stdout);
+	for (; *argv; argv++) {
+		const char *a = *argv;
+		int plain = *a != 0;
+		for (const char *p = a; *p && plain; p++)
+			plain = !strchr(" \t\n'\"\\$`;&|<>()*?[]{}#~", *p);
+		if (plain)
+			printf(" %s", a);
+		else {
+			fputs(" '", stdout);
+			for (const char *p = a; *p; p++)
+				if (*p == '\'')
+					fputs("'\\''", stdout);
+				else
+					putchar(*p);
+			putchar('\'');
+		}
+	}
+	putchar('\n');
+	fflush(stdout);
+}
+
+/* ---- files ---- */
+
+static int mtime(const char *path, struct timespec *t)
+{
+	struct stat st;
+	if (stat(path, &st))
+		return -1;
+	*t = st.st_mtim;
+	return 0;
+}
+
+static int newer(struct timespec a, struct timespec b)
+{
+	return a.tv_sec > b.tv_sec || (a.tv_sec == b.tv_sec && a.tv_nsec > b.tv_nsec);
+}
+
+static char *readall(const char *path)
+{
+	FILE *f = fopen(path, "rb");
+	if (!f)
+		return NULL;
+	size_t cap = 4096, n = 0;
+	char *s = xmalloc(cap);
+	size_t r;
+	while ((r = fread(s + n, 1, cap - n - 1, f)) > 0) {
+		n += r;
+		if (cap - n < 2)
+			s = xrealloc(s, cap *= 2);
+	}
+	s[n] = 0;
+	fclose(f);
+	return s;
+}
+
+static void mkdirs(const char *path)
+{
+	char *p = xstrdup(path);
+	for (char *s = p + 1; *s; s++)
+		if (*s == '/') {
+			*s = 0;
+			mkdir(p, 0777);
+			*s = '/';
+		}
+	mkdir(p, 0777);
+	free(p);
+}
+
+static void parent_dir(const char *path)
+{
+	char *d = xstrdup(path);
+	char *s = strrchr(d, '/');
+	if (s && s != d) {
+		*s = 0;
+		mkdirs(d);
+	}
+	free(d);
+}
+
+static char *cat(const char *a, const char *b, const char *c)
+{
+	size_t n = strlen(a) + strlen(b) + (c ? strlen(c) : 0) + 1;
+	char *s = xmalloc(n);
+	snprintf(s, n, "%s%s%s", a, b, c ? c : "");
+	return s;
+}
+
+static char *argv_text(const Strs *a)
+{
+	return list_join(a, "\n");
+}
+
+/* ---- the graph ---- */
+
+enum { N_RULE, N_COMPILE, N_LINK, N_CUSTOM, N_GROUP };
+enum { S_WAIT, S_RUN, S_DONE, S_FAILED };
+
+typedef struct Node {
+	int kind, state;
+	Rule *rule;
+	Target *tg;
+	char *src, *out, *stamp, *depfile;
+	struct Node **deps;
+	size_t ndeps;
+	struct Node **after; /* order only: built first, their files' times not compared */
+	size_t nafter;
+	Strs *cmds;
+	size_t ncmds, next;
+	char **dirs;
+	Strs objs; /* N_LINK, N_GROUP: the objects */
+	pid_t pid;
+	int ran;
+} Node;
+
+typedef struct {
+	Cmk *m;
+	const BuildOpts *o;
+	Node **nodes;
+	size_t nnodes;
+	Strs launcher;
+	char *cc;
+	char *cflags_type;
+	char *std;
+} Graph;
+
+static Node *node_new(Graph *g, int kind)
+{
+	Node *n = xmalloc(sizeof *n);
+	memset(n, 0, sizeof *n);
+	n->kind = kind;
+	g->nodes = xrealloc(g->nodes, (g->nnodes + 1) * sizeof *g->nodes);
+	g->nodes[g->nnodes++] = n;
+	return n;
+}
+
+static void dep_add(Node *n, Node *d, int order_only)
+{
+	if (!d || d == n)
+		return;
+	Node ***l = order_only ? &n->after : &n->deps;
+	size_t *k = order_only ? &n->nafter : &n->ndeps;
+	for (size_t i = 0; i < *k; i++)
+		if ((*l)[i] == d)
+			return;
+	*l = xrealloc(*l, (*k + 1) * sizeof **l);
+	(*l)[(*k)++] = d;
+}
+
+static void cmd_add(Node *n, Strs *argv, const char *dir)
+{
+	n->cmds = xrealloc(n->cmds, (n->ncmds + 1) * sizeof *n->cmds);
+	n->dirs = xrealloc(n->dirs, (n->ncmds + 1) * sizeof *n->dirs);
+	n->cmds[n->ncmds] = *argv;
+	n->dirs[n->ncmds] = dir ? xstrdup(dir) : NULL;
+	n->ncmds++;
+	memset(argv, 0, sizeof *argv);
+}
+
+static Node *target_node(Graph *g, Target *t);
+
+static char *target_file(Graph *g, Target *t)
+{
+	(void)g;
+	return cat(t->bindir, "/", t->output_name ? t->output_name : t->name);
+}
+
+/* the generator expressions the build uses: $<TARGET_FILE:t>, $<TARGET_OBJECTS:t> (as a list), $<CONFIG> */
+static int genex(Graph *g, Node *n, const char *s, Strs *out)
+{
+	if (!strstr(s, "$<")) {
+		strs_push(out, s);
+		return 0;
+	}
+	if (!strncmp(s, "$<TARGET_OBJECTS:", 17)) {
+		char *name = xstrdup(s + 17);
+		char *e = strchr(name, '>');
+		if (e)
+			*e = 0;
+		Target *t = cmk_target(g->m, name);
+		if (!t) {
+			printf("error: $<TARGET_OBJECTS:%s>: no such target\n", name);
+			free(name);
+			return -1;
+		}
+		Node *tn = target_node(g, t);
+		dep_add(n, tn, 0);
+		for (size_t i = 0; i < tn->objs.n; i++)
+			strs_push(out, tn->objs.v[i]);
+		free(name);
+		return 0;
+	}
+	char buf[PATH_MAX * 2];
+	size_t k = 0;
+	for (const char *p = s; *p;) {
+		if (!strncmp(p, "$<TARGET_FILE:", 14)) {
+			const char *b = p + 14, *e = strchr(b, '>');
+			if (!e)
+				break;
+			char *name = strndup(b, (size_t)(e - b));
+			Target *t = cmk_target(g->m, name);
+			if (!t) {
+				printf("error: $<TARGET_FILE:%s>: no such target\n", name);
+				free(name);
+				return -1;
+			}
+			dep_add(n, target_node(g, t), 0);
+			char *f = target_file(g, t);
+			k += (size_t)snprintf(buf + k, sizeof buf - k, "%s", f);
+			free(f);
+			free(name);
+			p = e + 1;
+		} else if (!strncmp(p, "$<CONFIG>", 9)) {
+			k += (size_t)snprintf(buf + k, sizeof buf - k, "RelWithDebInfo");
+			p += 9;
+		} else if (!strncmp(p, "$<", 2)) {
+			printf("error: the generator expression in \"%s\" is not read here\n", s);
+			return -1;
+		} else if (k + 1 < sizeof buf)
+			buf[k++] = *p++, buf[k] = 0;
+		else
+			break;
+	}
+	buf[k < sizeof buf ? k : sizeof buf - 1] = 0;
+	strs_push(out, buf);
+	return 0;
+}
+
+static Node *rule_node(Graph *g, Rule *r);
+
+/* a custom command's argument list: a target's name as the program is its file */
+static int custom_argv(Graph *g, Node *n, const Strs *in, Strs *out)
+{
+	for (size_t i = 0; i < in->n; i++) {
+		if (i == 0) {
+			Target *t = cmk_target(g->m, in->v[0]);
+			if (t && t->kind == TGT_EXE) {
+				dep_add(n, target_node(g, t), 0);
+				char *f = target_file(g, t);
+				strs_push(out, f);
+				free(f);
+				continue;
+			}
+		}
+		if (genex(g, n, in->v[i], out))
+			return -1;
+	}
+	return 0;
+}
+
+/* DEPENDS: a file of another rule, a target (an executable's file; a custom target only orders), a file */
+static void depends_add(Graph *g, Node *n, const Strs *deps)
+{
+	for (size_t i = 0; i < deps->n; i++) {
+		const char *d = deps->v[i];
+		Target *t = strchr(d, '/') ? NULL : cmk_target(g->m, d);
+		if (t) {
+			dep_add(n, target_node(g, t), t->kind == TGT_CUSTOM);
+			continue;
+		}
+		Rule *r = cmk_rule_for(g->m, d);
+		if (r)
+			dep_add(n, rule_node(g, r), 0);
+	}
+}
+
+static unsigned long hash_str(const char *s)
+{
+	unsigned long h = 5381;
+	while (*s)
+		h = h * 33 ^ (unsigned char)*s++;
+	return h;
+}
+
+static Node *rule_node(Graph *g, Rule *r)
+{
+	for (size_t i = 0; i < g->nnodes; i++)
+		if (g->nodes[i]->rule == r)
+			return g->nodes[i];
+	Node *n = node_new(g, N_RULE);
+	n->rule = r;
+	char name[64];
+	snprintf(name, sizeof name, "/gui/stamps/%lx", hash_str(r->outputs.n ? r->outputs.v[0] : "?"));
+	n->stamp = cat(g->o->out, name, NULL);
+	for (size_t k = 0; k < r->ncmds; k++) {
+		Strs a = {0};
+		if (custom_argv(g, n, &r->cmds[k], &a)) {
+			n->state = S_FAILED;
+			strs_free(&a);
+			continue;
+		}
+		cmd_add(n, &a, r->workdir);
+	}
+	depends_add(g, n, &r->depends);
+	return n;
+}
+
+static int is_c(const char *s)
+{
+	size_t n = strlen(s);
+	return n > 2 && !strcmp(s + n - 2, ".c");
+}
+
+static char *obj_path(Graph *g, Target *t, const char *src)
+{
+	char *rel = xstrdup(src[0] == '/' ? src + 1 : src);
+	for (char *p = rel; *p; p++)
+		if (*p == '/')
+			*p = '_';
+	char *dir = cat(g->o->out, "/gui/obj/", t->name);
+	char *o = cat(dir, "/", rel);
+	char *r = cat(o, ".o", NULL);
+	free(rel), free(dir), free(o);
+	return r;
+}
+
+static Node *target_node(Graph *g, Target *t)
+{
+	for (size_t i = 0; i < g->nnodes; i++)
+		if (g->nodes[i]->tg == t && (g->nodes[i]->kind == N_LINK || g->nodes[i]->kind == N_CUSTOM ||
+					     g->nodes[i]->kind == N_GROUP))
+			return g->nodes[i];
+	if (t->kind == TGT_CUSTOM) {
+		Node *n = node_new(g, N_CUSTOM);
+		n->tg = t;
+		if (!strcmp(t->name, "Threads::Threads"))
+			return n;
+		for (size_t k = 0; k < t->ncmds; k++) {
+			Strs a = {0};
+			if (custom_argv(g, n, &t->cmds[k], &a)) {
+				n->state = S_FAILED;
+				strs_free(&a);
+				continue;
+			}
+			if (a.n)
+				cmd_add(n, &a, t->workdir);
+			else
+				strs_free(&a);
+		}
+		depends_add(g, n, &t->cdepends);
+		for (size_t i = 0; i < t->deps.n; i++) {
+			Target *d = cmk_target(g->m, t->deps.v[i]);
+			if (d)
+				dep_add(n, target_node(g, d), 1);
+		}
+		return n;
+	}
+	Node *n = node_new(g, t->kind == TGT_EXE ? N_LINK : N_GROUP);
+	n->tg = t;
+	/* what the target waits for: its add_dependencies, and the rules that make its generated sources */
+	Node *pre = node_new(g, N_GROUP);
+	for (size_t i = 0; i < t->deps.n; i++) {
+		Target *d = cmk_target(g->m, t->deps.v[i]);
+		if (d)
+			dep_add(pre, target_node(g, d), 1);
+	}
+	Strs srcs = {0};
+	for (size_t i = 0; i < t->srcs.n; i++)
+		if (genex(g, n, t->srcs.v[i], &srcs)) {
+			n->state = S_FAILED;
+			break;
+		}
+	for (size_t i = 0; i < srcs.n; i++) {
+		Rule *r = cmk_rule_for(g->m, srcs.v[i]);
+		if (r)
+			dep_add(pre, rule_node(g, r), 0);
+	}
+	/* the libraries' objects and options */
+	Strs libs = {0};
+	for (size_t i = 0; i < t->libs.n; i++) {
+		const char *l = t->libs.v[i];
+		Target *lt = cmk_target(g->m, l);
+		if (lt && lt->kind == TGT_OBJLIB) {
+			Node *ln = target_node(g, lt);
+			dep_add(n, ln, 0);
+			for (size_t k = 0; k < ln->objs.n; k++)
+				strs_push(&n->objs, ln->objs.v[k]);
+			for (size_t k = 0; k < lt->libs.n; k++)
+				strs_push(&libs, lt->libs.v[k]);
+		} else if (!strcmp(l, "Threads::Threads"))
+			strs_push(&libs, "-pthread");
+		else if (l[0] == '/' || l[0] == '-')
+			strs_push(&libs, l);
+		else if (strstr(l, "::")) {
+			printf("error: the target %s links %s, an imported target the GUI does not make\n", t->name, l);
+			n->state = S_FAILED;
+		} else {
+			char *x = cat("-l", l, NULL);
+			strs_push(&libs, x);
+			free(x);
+		}
+	}
+	const char *dirc = cmk_get(g->m, "CMAKE_C_COMPILER_LAUNCHER");
+	(void)dirc;
+	for (size_t i = 0; i < srcs.n; i++) {
+		const char *s = srcs.v[i];
+		size_t sl = strlen(s);
+		if (sl > 2 && !strcmp(s + sl - 2, ".o")) {
+			strs_push(&n->objs, s);
+			continue;
+		}
+		if (!is_c(s))
+			continue;
+		Node *c = node_new(g, N_COMPILE);
+		c->tg = t;
+		c->src = xstrdup(s);
+		c->out = obj_path(g, t, s);
+		c->depfile = cat(c->out, ".d", NULL);
+		c->stamp = cat(c->out, ".cmd", NULL);
+		dep_add(c, pre, 1);
+		Strs a = {0};
+		for (size_t k = 0; k < g->launcher.n; k++)
+			strs_push(&a, g->launcher.v[k]);
+		strs_push(&a, g->cc);
+		for (size_t k = 0; k < t->defs.n; k++) {
+			char *d = cat("-D", t->defs.v[k], NULL);
+			strs_push(&a, d);
+			free(d);
+		}
+		for (size_t k = 0; k < t->incs.n; k++) {
+			Strs inc = {0};
+			genex(g, c, t->incs.v[k], &inc);
+			for (size_t j = 0; j < inc.n; j++) {
+				char *d = cat("-I", inc.v[j], NULL);
+				strs_push(&a, d);
+				free(d);
+			}
+			strs_free(&inc);
+		}
+		list_split(g->cflags_type, &a);
+		if (g->std)
+			strs_push(&a, g->std);
+		for (size_t k = 0; k < t->copts.n; k++)
+			strs_push(&a, t->copts.v[k]);
+		list_split(cmk_source_opts(g->m, s), &a);
+		strs_push(&a, "-MD");
+		strs_push(&a, "-MF");
+		strs_push(&a, c->depfile);
+		strs_push(&a, "-o");
+		strs_push(&a, c->out);
+		strs_push(&a, "-c");
+		strs_push(&a, s);
+		cmd_add(c, &a, t->bindir);
+		dep_add(n, c, 0);
+		strs_push(&n->objs, c->out);
+	}
+	strs_free(&srcs);
+	if (t->kind == TGT_EXE) {
+		n->out = target_file(g, t);
+		n->stamp = cat(g->o->out, "/gui/obj/", t->name);
+		char *s2 = cat(n->stamp, ".link", NULL);
+		free(n->stamp);
+		n->stamp = s2;
+		Strs a = {0};
+		strs_push(&a, g->cc);
+		list_split(g->cflags_type, &a);
+		for (size_t k = 0; k < t->lopts.n; k++)
+			strs_push(&a, t->lopts.v[k]);
+		for (size_t k = 0; k < n->objs.n; k++)
+			strs_push(&a, n->objs.v[k]);
+		strs_push(&a, "-o");
+		strs_push(&a, n->out);
+		for (size_t k = 0; k < libs.n; k++)
+			strs_push(&a, libs.v[k]);
+		cmd_add(n, &a, t->bindir);
+	} else
+		dep_add(n, pre, 1);
+	strs_free(&libs);
+	return n;
+}
+
+/* ---- up to date ---- */
+
+/* the newest of a compiler's -MD list; -1 when it cannot be read */
+static int depfile_newest(const char *path, struct timespec *newest, struct timespec than, int *missing)
+{
+	char *t = readall(path);
+	if (!t)
+		return -1;
+	char *p = strchr(t, ':');
+	if (!p) {
+		free(t);
+		return -1;
+	}
+	p++;
+	char tok[PATH_MAX];
+	for (;;) {
+		while (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r' || (*p == '\\' && (p[1] == '\n' || p[1] == '\r')))
+			p++;
+		if (!*p)
+			break;
+		size_t k = 0;
+		while (*p && !(*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r')) {
+			if (*p == '\\' && p[1] == ' ')
+				p++;
+			else if (*p == '\\' && (p[1] == '\n' || p[1] == '\r'))
+				break;
+			if (k + 1 < sizeof tok)
+				tok[k++] = *p;
+			p++;
+		}
+		tok[k] = 0;
+		if (!k)
+			continue;
+		struct timespec m;
+		if (mtime(tok, &m))
+			*missing = 1;
+		else if (newer(m, *newest))
+			*newest = m;
+	}
+	(void)than;
+	free(t);
+	return 0;
+}
+
+static char *cmds_text(Node *n)
+{
+	Strs all = {0};
+	for (size_t i = 0; i < n->ncmds; i++) {
+		char *t = argv_text(&n->cmds[i]);
+		strs_push(&all, t);
+		free(t);
+	}
+	char *s = list_join(&all, "\n--\n");
+	strs_free(&all);
+	return s;
+}
+
+static int stamp_same(Node *n)
+{
+	char *want = cmds_text(n), *have = readall(n->stamp);
+	int same = have && !strcmp(want, have);
+	free(want);
+	free(have);
+	return same;
+}
+
+static void stamp_write(Node *n)
+{
+	char *t = cmds_text(n);
+	parent_dir(n->stamp);
+	FILE *f = fopen(n->stamp, "wb");
+	if (f) {
+		fputs(t, f);
+		fclose(f);
+	}
+	free(t);
+}
+
+static Target *find_dep_target(Graph *g, const char *d)
+{
+	return strchr(d, '/') ? NULL : cmk_target(g->m, d);
+}
+
+/* 1 when the node has nothing to do */
+static int up_to_date(Graph *g, Node *n)
+{
+	struct timespec made, m, newest = {0, 0};
+	int missing = 0;
+	if (n->kind == N_CUSTOM)
+		return n->ncmds == 0;
+	if (n->kind == N_GROUP)
+		return 1;
+	if (!stamp_same(n))
+		return 0;
+	if (mtime(n->stamp, &made))
+		return 0;
+	for (size_t i = 0; i < n->ndeps; i++)
+		if (n->deps[i]->ran)
+			return 0;
+	if (n->kind == N_RULE) {
+		Rule *r = n->rule;
+		for (size_t i = 0; i < r->outputs.n; i++)
+			if (mtime(r->outputs.v[i], &m))
+				return 0;
+		for (size_t i = 0; i < r->depends.n; i++) {
+			const char *d = r->depends.v[i];
+			Target *t = find_dep_target(g, d);
+			if (t) {
+				if (t->kind != TGT_EXE)
+					continue;
+				char *f = target_file(g, t);
+				int bad = mtime(f, &m);
+				free(f);
+				if (bad)
+					return 0;
+			} else if (mtime(d, &m))
+				return 0;
+			if (newer(m, newest))
+				newest = m;
+		}
+		return !newer(newest, made);
+	}
+	if (n->kind == N_COMPILE) {
+		if (mtime(n->out, &m) || mtime(n->src, &newest))
+			return 0;
+		if (depfile_newest(n->depfile, &newest, made, &missing) || missing)
+			return 0;
+		return !newer(newest, made) && !newer(newest, m);
+	}
+	/* N_LINK */
+	if (mtime(n->out, &m))
+		return 0;
+	for (size_t i = 0; i < n->objs.n; i++) {
+		struct timespec o;
+		if (mtime(n->objs.v[i], &o) || newer(o, m))
+			return 0;
+	}
+	return 1;
+}
+
+/* ---- running ---- */
+
+static pid_t spawn(Strs *argv, const char *dir)
+{
+	strs_push(argv, "");
+	free(argv->v[argv->n - 1]);
+	argv->v[argv->n - 1] = NULL;
+	print_argv(argv->v, dir);
+	fflush(stdout);
+	fflush(stderr);
+	pid_t pid = fork();
+	if (pid == 0) {
+		int nul = open("/dev/null", O_RDONLY);
+		if (nul >= 0)
+			dup2(nul, 0);
+		if (dir && *dir && chdir(dir)) {
+			fprintf(stderr, "%s: %s\n", dir, strerror(errno));
+			_exit(127);
+		}
+		execvp(argv->v[0], argv->v);
+		fprintf(stderr, "%s: %s\n", argv->v[0], strerror(errno));
+		_exit(127);
+	}
+	argv->n--;
+	return pid;
+}
+
+static int deps_done(Node *n, int *failed)
+{
+	for (size_t i = 0; i < n->ndeps; i++) {
+		if (n->deps[i]->state == S_FAILED)
+			*failed = 1;
+		if (n->deps[i]->state != S_DONE)
+			return 0;
+	}
+	for (size_t i = 0; i < n->nafter; i++) {
+		if (n->after[i]->state == S_FAILED)
+			*failed = 1;
+		if (n->after[i]->state != S_DONE)
+			return 0;
+	}
+	return 1;
+}
+
+static void node_start_next(Node *n)
+{
+	if (n->kind == N_COMPILE || n->kind == N_LINK || n->kind == N_RULE)
+		parent_dir(n->out ? n->out : n->stamp);
+	if (n->kind == N_RULE)
+		for (size_t i = 0; i < n->rule->outputs.n; i++)
+			parent_dir(n->rule->outputs.v[i]);
+	if (n->kind == N_RULE && n->next == 0 && n->rule->comment)
+		printf("[%s]\n", n->rule->comment);
+	if (n->kind == N_CUSTOM && n->next == 0 && n->tg->comment)
+		printf("[%s]\n", n->tg->comment);
+	if (n->dirs[n->next])
+		mkdirs(n->dirs[n->next]);
+	n->pid = spawn(&n->cmds[n->next], n->dirs[n->next]);
+}
+
+static int run_graph(Graph *g, Node *root, int jobs)
+{
+	(void)root;
+	int running = 0, failed = 0;
+	size_t total = 0, finished = 0;
+	for (size_t i = 0; i < g->nnodes; i++)
+		total += g->nodes[i]->kind != N_GROUP;
+	for (;;) {
+		int progress = 1;
+		while (progress && !failed) {
+			progress = 0;
+			for (size_t i = 0; i < g->nnodes && running < jobs; i++) {
+				Node *n = g->nodes[i];
+				int dep_failed = 0;
+				if (n->state != S_WAIT || !deps_done(n, &dep_failed)) {
+					if (dep_failed && n->state == S_WAIT) {
+						n->state = S_FAILED;
+						progress = 1;
+					}
+					continue;
+				}
+				progress = 1;
+				if (up_to_date(g, n) || n->ncmds == 0) {
+					n->state = S_DONE;
+					finished += n->kind != N_GROUP;
+					continue;
+				}
+				n->state = S_RUN;
+				n->next = 0;
+				n->ran = 1;
+				printf("[%zu/%zu] ", finished + 1, total);
+				node_start_next(n);
+				if (n->pid < 0) {
+					n->state = S_FAILED;
+					failed = 1;
+				} else
+					running++;
+			}
+		}
+		if (!running)
+			break;
+		int st;
+		pid_t pid = waitpid(-1, &st, 0);
+		if (pid < 0) {
+			if (errno == EINTR)
+				continue;
+			break;
+		}
+		for (size_t i = 0; i < g->nnodes; i++) {
+			Node *n = g->nodes[i];
+			if (n->state != S_RUN || n->pid != pid)
+				continue;
+			running--;
+			int ok = WIFEXITED(st) && WEXITSTATUS(st) == 0;
+			if (!ok) {
+				if (WIFEXITED(st))
+					printf("error: the command above failed (exit %d)\n", WEXITSTATUS(st));
+				else
+					printf("error: the command above ended by signal %d\n", WTERMSIG(st));
+				n->state = S_FAILED;
+				failed = 1;
+				break;
+			}
+			if (++n->next < n->ncmds && !failed) {
+				node_start_next(n);
+				running++;
+				break;
+			}
+			if (n->stamp && n->kind != N_CUSTOM)
+				stamp_write(n);
+			n->state = S_DONE;
+			finished++;
+			break;
+		}
+		fflush(stdout);
+	}
+	return failed || root->state != S_DONE ? -1 : 0;
+}
+
+/* ---- the compiler ---- */
+
+static char *which(const char *name)
+{
+	if (strchr(name, '/'))
+		return access(name, X_OK) == 0 ? xstrdup(name) : NULL;
+	const char *path = getenv("PATH");
+	if (!path)
+		return NULL;
+	char *pp = xstrdup(path);
+	char *found = NULL;
+	for (char *s = strtok(pp, ":"); s && !found; s = strtok(NULL, ":")) {
+		char *f = cat(s, "/", name);
+		if (access(f, X_OK) == 0)
+			found = f;
+		else
+			free(f);
+	}
+	free(pp);
+	return found;
+}
+
+/* CMAKE_C_COMPILER_ID and CMAKE_C_COMPILER_VERSION from the compiler's own words */
+static void compiler_id(const char *cc, char *id, size_t idn, char *ver, size_t vern)
+{
+	char *argv[] = {(char *)cc, "--version", NULL};
+	char *out = NULL;
+	snprintf(id, idn, "Unknown");
+	snprintf(ver, vern, "0");
+	if (run_capture(argv, NULL, &out, NULL, 1) != 0 || !out) {
+		free(out);
+		return;
+	}
+	if (strstr(out, "clang"))
+		snprintf(id, idn, strstr(out, "Apple") ? "AppleClang" : "Clang");
+	else if (strstr(out, "gcc") || strstr(out, "GCC") || strstr(out, "Free Software Foundation"))
+		snprintf(id, idn, "GNU");
+	/* the first word of digits and dots with a dot: "version 19.1.7", "(GCC) 14.2.0" */
+	for (char *p = out; *p; p++) {
+		if ((p == out || p[-1] == ' ') && p[0] >= '0' && p[0] <= '9') {
+			size_t k = 0;
+			while ((p[k] >= '0' && p[k] <= '9') || p[k] == '.')
+				k++;
+			if (k && memchr(p, '.', k) && k < vern) {
+				memcpy(ver, p, k);
+				ver[k] = 0;
+				break;
+			}
+		}
+	}
+	free(out);
+}
+
+static const char *modules_dir(const char *src, char *buf, size_t n)
+{
+	snprintf(buf, n, "%s/tools/gui/modules", src);
+	if (access(buf, R_OK) == 0)
+		return buf;
+	snprintf(buf, n, "%s/tools/gui/modules", GUI_SRC);
+	return buf;
+}
+
+/* ---- the kit ---- */
+
+static Cmk *configure(const BuildOpts *o, char **ccp)
+{
+	char tmp[PATH_MAX];
+	Cmk *m = cmk_new(say, NULL);
+	struct utsname u;
+	uname(&u);
+	const char *ccenv = getenv("CC");
+	char *cc = which(ccenv && *ccenv ? ccenv : "cc");
+	if (!cc) {
+		printf("error: no C compiler: cc is not on the PATH (or set CC)\n");
+		cmk_free(m);
+		return NULL;
+	}
+	char id[64], ver[64];
+	compiler_id(cc, id, sizeof id, ver, sizeof ver);
+	printf("-- the C compiler: %s (%s %s)\n", cc, id, ver);
+	static const char *dirs[] = {"CMAKE_SOURCE_DIR", "PROJECT_SOURCE_DIR", "CMAKE_CURRENT_SOURCE_DIR",
+				     "xspe_SOURCE_DIR", NULL};
+	static const char *bdirs[] = {"CMAKE_BINARY_DIR", "PROJECT_BINARY_DIR", "CMAKE_CURRENT_BINARY_DIR",
+				      "xspe_BINARY_DIR", NULL};
+	for (int i = 0; dirs[i]; i++)
+		cmk_set(m, dirs[i], o->src);
+	for (int i = 0; bdirs[i]; i++)
+		cmk_set(m, bdirs[i], o->out);
+	cmk_set(m, "PROJECT_NAME", "xspe");
+	cmk_set(m, "CMAKE_COMMAND", o->self);
+	cmk_set(m, "CMAKE_C_COMPILER", cc);
+	cmk_set(m, "CMAKE_C_COMPILER_ID", id);
+	cmk_set(m, "CMAKE_C_COMPILER_VERSION", ver);
+	cmk_set(m, "CMAKE_SYSTEM_NAME", u.sysname);
+	cmk_set(m, "CMAKE_HOST_SYSTEM_NAME", u.sysname);
+	cmk_set(m, "CMAKE_SYSTEM_VERSION", u.release);
+	cmk_set(m, "CMAKE_SYSTEM_PROCESSOR", u.machine);
+	cmk_set(m, "CMAKE_HOST_UNIX", "1");
+	cmk_set(m, "UNIX", "1");
+	cmk_set(m, "CMAKE_VERSION", "3.28.0");
+	cmk_set(m, "CMAKE_C_FLAGS", "");
+	cmk_set(m, "CMAKE_C_FLAGS_RELWITHDEBINFO", "-O2 -g -DNDEBUG");
+	cmk_set(m, "CMAKE_C_FLAGS_RELEASE", "-O3 -DNDEBUG");
+	cmk_set(m, "CMAKE_C_FLAGS_DEBUG", "-g");
+	cmk_set(m, "CMAKE_C_FLAGS_MINSIZEREL", "-Os -DNDEBUG");
+	cmk_set(m, "CMAKE_MODULE_PATH", modules_dir(o->src, tmp, sizeof tmp));
+	cmk_cache(m, "XSPE_MACHINE", o->machine);
+	if (o->mode && *o->mode)
+		cmk_cache(m, "XSPE_MODE", o->mode);
+	cmk_cache(m, "XSPE_VK_LIMITS", o->vk_limits && *o->vk_limits ? o->vk_limits : "spec");
+	cmk_cache(m, "XSPE_WITH_FFMPEG", "OFF");
+	cmk_cache(m, "XSPE_ENABLE_TESTING", "OFF");
+	for (const char **d = o->defs; d && *d; d++) {
+		char *k = xstrdup(*d), *eq = strchr(k, '=');
+		if (eq) {
+			*eq = 0;
+			char *colon = strchr(k, ':'); /* NAME:TYPE=VALUE */
+			if (colon)
+				*colon = 0;
+			cmk_cache(m, k, eq + 1);
+		}
+		free(k);
+	}
+	printf("-- %s/CMakeLists.txt, read by the GUI (no cmake binary): XSPE_MACHINE=%s XSPE_MODE=%s XSPE_VK_LIMITS=%s "
+	       "XSPE_WITH_FFMPEG=OFF\n",
+	       o->src, o->machine, o->mode && *o->mode ? o->mode : "(the machine's first)",
+	       o->vk_limits && *o->vk_limits ? o->vk_limits : "spec");
+	fflush(stdout);
+	if (cmk_project(m, o->src, o->out)) {
+		printf("error: %s\n", cmk_error(m));
+		cmk_free(m);
+		free(cc);
+		return NULL;
+	}
+	*ccp = cc;
+	return m;
+}
+
+int kit_build(const BuildOpts *o)
+{
+	mkdirs(o->out);
+	char gdir[PATH_MAX];
+	snprintf(gdir, sizeof gdir, "%s/gui", o->out);
+	mkdirs(gdir);
+	/* CMake's own folder, where cmake/hostcpu.cmake builds its probe */
+	snprintf(gdir, sizeof gdir, "%s/CMakeFiles", o->out);
+	mkdirs(gdir);
+	char *cc = NULL;
+	Cmk *m = configure(o, &cc);
+	if (!m)
+		return 1;
+	const char *pre = cmk_get(m, "XSPE_PREFIX");
+	if (!pre)
+		pre = "kit";
+	if (o->configure_only) {
+		Strs l = {0};
+		list_split(cmk_get(m, "XSPE_LISP"), &l);
+		for (size_t i = 0; i < l.n; i++)
+			printf("lisp %s\n", l.v[i]);
+		list_split(cmk_get(m, "XSPE_MAIN"), &l);
+		strs_free(&l);
+		const char *mainf = cmk_get(m, "XSPE_MAIN");
+		printf("main %s\n", mainf ? mainf : "");
+		Target *t = cmk_target(m, pre);
+		if (t)
+			for (size_t i = 0; i < t->srcs.n; i++)
+				printf("source %s\n", t->srcs.v[i]);
+		Rule *r = cmk_rule_for(m, cmk_get(m, "kit_c") ? cmk_get(m, "kit_c") : "");
+		if (r)
+			for (size_t k = 0; k < r->ncmds; k++) {
+				char *c = list_join(&r->cmds[k], " ");
+				printf("ctil %s\n", c);
+				free(c);
+			}
+		cmk_free(m);
+		free(cc);
+		return 0;
+	}
+	Target *kit = cmk_target(m, pre);
+	if (!kit || kit->kind != TGT_EXE) {
+		printf("error: the CMake files made no target %s: the messages above say why (a machine that refuses "
+		       "the mode, a CPU host that is not complete, no Vulkan headers or loader)\n",
+		       pre);
+		cmk_free(m);
+		free(cc);
+		return 1;
+	}
+	char name[256];
+	mach_kit_name(m, o->machine, name, sizeof name);
+	if (!kit->output_name)
+		kit->output_name = xstrdup(name);
+	Graph g = {0};
+	g.m = m;
+	g.o = o;
+	g.cc = cc;
+	list_split(cmk_get(m, "CMAKE_C_COMPILER_LAUNCHER"), &g.launcher);
+	const char *bt = cmk_get(m, "CMAKE_BUILD_TYPE");
+	char key[64];
+	snprintf(key, sizeof key, "CMAKE_C_FLAGS_%s", bt && *bt ? bt : "RELWITHDEBINFO");
+	for (char *p = key; *p; p++)
+		*p = (char)(*p >= 'a' && *p <= 'z' ? *p - 32 : *p);
+	const char *tf = cmk_get(m, key);
+	Strs fl = {0};
+	if (tf) {
+		char *t = xstrdup(tf);
+		for (char *s = strtok(t, " "); s; s = strtok(NULL, " "))
+			strs_push(&fl, s);
+		free(t);
+	}
+	g.cflags_type = list_join(&fl, ";");
+	strs_free(&fl);
+	const char *std = cmk_get(m, "CMAKE_C_STANDARD"), *ext = cmk_get(m, "CMAKE_C_EXTENSIONS");
+	if (std && *std) {
+		char s[32];
+		snprintf(s, sizeof s, "-std=%s%s", ext && (!strcmp(ext, "OFF") || !strcmp(ext, "0")) ? "c" : "gnu", std);
+		g.std = xstrdup(s);
+	}
+	printf("-- the build: the target %s, %s/%s\n", pre, kit->bindir, kit->output_name);
+	fflush(stdout);
+	Node *root = target_node(&g, kit);
+	int rc = run_graph(&g, root, o->jobs > 0 ? o->jobs : 1);
+	if (rc == 0)
+		printf("== made %s/%s\n", kit->bindir, kit->output_name);
+	else
+		printf("== the build failed\n");
+	fflush(stdout);
+	for (size_t i = 0; i < g.nnodes; i++) {
+		Node *n = g.nodes[i];
+		for (size_t k = 0; k < n->ncmds; k++) {
+			strs_free(&n->cmds[k]);
+			free(n->dirs[k]);
+		}
+		free(n->cmds), free(n->dirs), free(n->deps), free(n->after);
+		free(n->src), free(n->out), free(n->stamp), free(n->depfile);
+		strs_free(&n->objs);
+		free(n);
+	}
+	free(g.nodes);
+	strs_free(&g.launcher);
+	free(g.cflags_type);
+	free(g.std);
+	free(cc);
+	cmk_free(m);
+	return rc ? 1 : 0;
+}
