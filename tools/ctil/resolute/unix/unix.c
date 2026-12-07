@@ -3243,7 +3243,15 @@ uint64_t CTIL_N(host_wait_late)(void)
 	return wait_late_ns;
 }
 
-#if defined(__x86_64__) || defined(__i386__)
+/* the spins read the time-stamp counter in order, RDTSC after LFENCE: x86-64, and IA-32 with SSE2. An older
+   IA-32 target (the -march=i486 tests) has no LFENCE: its waits sleep */
+#if defined(__x86_64__) || (defined(__i386__) && defined(__SSE2__))
+#define WAIT_SPIN 1
+#else
+#define WAIT_SPIN 0
+#endif
+
+#if WAIT_SPIN
 static uint32_t wait_declared;
 static uint32_t wait_tsc_mhz;     /* the counter's ticks a microsecond the spins count */
 static int wait_mwaitx;           /* the core has MONITORX */
@@ -3300,7 +3308,7 @@ void CTIL_N(host_wait_run)(uint64_t ns, uint8_t way, uint32_t mhz)
 		sleep_ns(ns);
 		return;
 	}
-#if defined(__x86_64__) || defined(__i386__)
+#if WAIT_SPIN
 	{
 		static pthread_once_t once = PTHREAD_ONCE_INIT;
 		static uint8_t said_mwaitx;
@@ -3321,6 +3329,14 @@ void CTIL_N(host_wait_run)(uint64_t ns, uint8_t way, uint32_t mhz)
 		spin_until(end, mwaitx);
 	}
 #else
+	{
+		static uint8_t said_spin;
+		if (!said_spin) {
+			said_spin = 1;
+			fprintf(stderr, CTIL_NAME ": a wait priced a spin (way %u), which this build's target cannot do (no "
+			        "LFENCE to order RDTSC): it sleeps\n", (unsigned)way);
+		}
+	}
 	(void)end;
 	(void)late;
 	sleep_ns(ns);
