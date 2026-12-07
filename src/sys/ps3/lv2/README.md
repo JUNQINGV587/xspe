@@ -33,7 +33,7 @@ is `src/sys/ps3/present.lisp` (the RSX's events to the presenter).
 | `vidout.lisp`, `pad.lisp`, `gcmsys.lisp`, `fs.lisp` | cellVideoOut, cellPad (sys_io), cellGcmSys, cellFs (sys_fs) |
 | `kbmouse.lisp` | cellKb and cellMouse (sys_io): no keyboard or mouse connected |
 | `rtc.lisp` | cellRtc: the current clock, ticks and dates, time_t, weekdays |
-| `net.lisp` | sys_net (libnet) and cellNetCtl: no network, the state Disconnected; libnet's BSD calls on the loopback (src/lib/loopnet.lisp) |
+| `net.lisp` | sys_net (libnet) and cellNetCtl: no network, the state Disconnected; libnet's BSD calls on the network state (src/lib/net.lisp, loop by default) |
 | `np.lisp` | sceNp and sceNpCommerce2: signed out of PSN (SCE_NP_MANAGER_STATUS_OFFLINE) |
 | `spu.lisp` | the SPU pool: SPU contexts (src/isa/spu, interpreted) the libraries and the SPU thread groups start, run by the scheduler beside the PPU threads |
 | `flash.lisp` | the firmware's flash: with a firmware dump (`--flash`, by default `FS-ROOT/dev_flash`), `/dev_flash` is a read-only mount whose fonts win over the stand-ins; and the firmware's fonts, `/dev_flash/data/font/SCE-PS3-*.TTF`, for a program that reads them as files: each of the 17 font files opens read-only as the open font of its script ([NOTOFONTS]: Noto Sans for `-LATIN` and `-LATIN2`, Noto Sans JP for `-JPN`, Noto Sans SC for `-CGB`, Noto Sans KR for `-KOR`), one regular face for every family and weight; the build fetches the four files (cmake/ps3.cmake), and one it could not fetch has its fonts refused by name. A descriptor holds no host file (each read opens and closes it), so a save state keeps it |

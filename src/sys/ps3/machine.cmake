@@ -17,6 +17,8 @@ set(XSPE_MACHINE_AREAS sys/ps3/lv2 sys/ps3/loader)
 set(XSPE_MACHINE_MODES hle mle)
 # the main CPU's model, which a window's title names after the machine (cmake/switch.cmake): the PPU's model
 set(XSPE_MACHINE_CPU ${XSPE_PPC_MODEL})
+# the network state's sockets (src/lib/net.lisp): sys_net's sockets, 64
+set(XSPE_MACHINE_NET_SOCKETS 64)
 # LV2's kernel and the libraries are one area in both modes: the mode decides which libraries xspe
 # answers (build-has :hle, src/sys/ps3/lv2/prx.lisp)
 set(XSPE_MACHINE_SERVICE_AREAS sys/ps3/lv2)

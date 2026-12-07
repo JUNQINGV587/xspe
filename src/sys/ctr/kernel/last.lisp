@@ -65,5 +65,5 @@
        (udec *gsp-other-regs*))
   (say 0 "run: dsp frames " (udec *dsp-frames*) ", audio frames out " (udec *out-frames*) ", host periods "
        (udec *out-periods*))
-  (say 0 "run: soc calls " (udec *soc-calls*) ", waits " (udec *soc-parks*) ", loopback changes "
-       (udec *loopnet-changes*)))
+  (say 0 "run: soc calls " (udec *soc-calls*) ", waits " (udec *soc-parks*) ", network changes "
+       (udec *net-changes*)))

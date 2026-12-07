@@ -10,17 +10,18 @@
 ;;;; initialisation, nor does this.
 ;;;;
 ;;;; A console with its cable out still has its loopback, and libnet's BSD
-;;;; calls reach it: the stack every machine shares (src/lib/loopnet.lisp)
-;;;; under libnet's calls, numbers and structures as RPCS3's sys_net.h and
-;;;; sys_net.cpp give lv2's (facts only) [RPCS3]:
+;;;; calls reach it: the network state every machine shares (src/lib/net.lisp,
+;;;; on the run's backend: --net, loop by default) under libnet's calls,
+;;;; numbers and structures as RPCS3's sys_net.h and sys_net.cpp give lv2's
+;;;; (facts only) [RPCS3]:
 ;;;;
 ;;;;   * A call answers its count or descriptor, or -1 with the error in
 ;;;;     libnet's errno, numbered as BSD numbers it (EWOULDBLOCK 35,
 ;;;;     EADDRINUSE 48, ECONNREFUSED 61...), as libnet answers what lv2's
 ;;;;     sys_net_bnet_* calls give back negated. Descriptors start at 24,
-;;;;     lv2_socket's first id; 32 sockets at once (EMFILE past them).
+;;;;     lv2_socket's first id; 64 sockets at once (EMFILE past them).
 ;;;;   * AF_INET (2) alone (EAFNOSUPPORT); a stream (1) or datagrams (2):
-;;;;     raw and the P2P kinds need the network the kit has not
+;;;;     raw and the P2P kinds need a network the kit does not give
 ;;;;     (EPROTONOSUPPORT, said), as does any other kind.
 ;;;;   * The sockaddr_in is 16 bytes: its length, the family, the port and
 ;;;;     the address as the network orders them (the machine's own order).
@@ -31,7 +32,7 @@
 ;;;;     and socketselect wait for a socket ready or their timeout.
 ;;;;   * Options: SO_NBIO, SO_RCVTIMEO and SO_SNDTIMEO act; SO_TYPE and
 ;;;;     SO_ERROR are answered; the others are kept and given back, with no
-;;;;     effect on the loopback, said once each.
+;;;;     effect on the socket, said once each.
 
 (in-package :sys.ps3.lv2)
 
@@ -57,9 +58,10 @@
   (:returns u32)
   (wrap 32 (+ (- (hle-gpr cpu 13) tls-system-area tls-r13-bias) #x28)))
 
-;;; ---- sys_net's sockets: the loopback ------------------------------------------------------
+;;; ---- sys_net's sockets: the network state ----------------------------------------------------
 
 (defconstant net-fd-base 24)           ; the first descriptor: lv2_socket's id_base [RPCS3]
+(defconstant net-none 64)              ; no socket: the state has 64 (machine.cmake, XSPE_MACHINE_NET_SOCKETS)
 (defconstant net-retry-key #x4E455400) ; what a waiting call waits on (HLE-RETRY): any socket's change
 (defconstant net-fail #xFFFFFFFF)      ; a call's -1
 (defconstant net-ewouldblock 35)
@@ -77,14 +79,15 @@
 (defconstant net-so-error #x1007)
 (defconstant net-so-type #x1008)
 
-(declaim (type (simple-array (unsigned-byte 32) (32)) *net-nbio* *net-opt-level* *net-opt-name* *net-opt-value*)
-         (type (simple-array (unsigned-byte 64) (32)) *net-rcvtimeo* *net-sndtimeo*)
+(declaim (type (simple-array (unsigned-byte 32) (64)) *net-nbio*)
+         (type (simple-array (unsigned-byte 32) (32)) *net-opt-level* *net-opt-name* *net-opt-value*)
+         (type (simple-array (unsigned-byte 64) (64)) *net-rcvtimeo* *net-sndtimeo*)
          (type (simple-array (unsigned-byte 32) (64)) *net-wait-pc*)
          (type (simple-array (unsigned-byte 64) (64)) *net-until*)
          (type (unsigned-byte 32) *net-changes*))
-(defparameter *net-nbio* (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *net-rcvtimeo* (make-array 32 :element-type '(unsigned-byte 64) :initial-element 0))   ; us, 0 none
-(defparameter *net-sndtimeo* (make-array 32 :element-type '(unsigned-byte 64) :initial-element 0))
+(defparameter *net-nbio* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *net-rcvtimeo* (make-array 64 :element-type '(unsigned-byte 64) :initial-element 0))   ; us, 0 none
+(defparameter *net-sndtimeo* (make-array 64 :element-type '(unsigned-byte 64) :initial-element 0))
 ;; the other options kept: a level and a name (socket << 16 | name) and the word given; a level of 0 is free
 (defparameter *net-opt-level* (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *net-opt-name* (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0))
@@ -92,7 +95,7 @@
 ;; each thread's waiting call: its address, and the clock its wait ends at
 (defparameter *net-wait-pc* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *net-until* (make-array 64 :element-type '(unsigned-byte 64) :initial-element 0))
-(defparameter *net-changes* 0)         ; loopnet's change count the waiting calls were last woken at
+(defparameter *net-changes* 0)         ; the state's change count the waiting calls were last woken at
 ;; the options said already (level << 16 | name), 0 for a free entry
 (declaim (type (simple-array (unsigned-byte 32) (16)) *net-said*))
 (defparameter *net-said* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
@@ -109,21 +112,22 @@
     (not seen)))
 
 (defun net-sockets-reset ()
+  (lib:net-reset)
   (lib:loopnet-reset)
-  (dotimes (i 32)
-    (setf (aref *net-nbio* i) 0 (aref *net-rcvtimeo* i) 0 (aref *net-sndtimeo* i) 0 (aref *net-opt-level* i) 0))
+  (dotimes (i 64) (setf (aref *net-nbio* i) 0 (aref *net-rcvtimeo* i) 0 (aref *net-sndtimeo* i) 0))
+  (dotimes (i 32) (setf (aref *net-opt-level* i) 0))
   (dotimes (i 64) (setf (aref *net-wait-pc* i) 0))
   (dotimes (k 16) (setf (aref *net-said* k) 0))
   (setq *net-changes* 0)
   nil)
 
 (defun net-errno (e)
-  "loopnet's error E (Linux's number) as sys_net's (BSD's)"
+  "the state's error E (Linux's number) as sys_net's (BSD's)"
   (declare (type (unsigned-byte 32) e))
   (case e
     (9 9) (11 net-ewouldblock) (22 22) (24 24) (32 32) (89 39) (90 40) (95 45) (98 48) (99 49) (101 51) (104 54)
     (105 55) (106 56) (107 57) (111 61)
-    (t (lib:say 0 "ps3: sys_net: the loopback's error " (udec e) " has no number of sys_net's: the game hears "
+    (t (lib:say 0 "ps3: sys_net: the network's error " (udec e) " has no number of sys_net's: the game hears "
                  "EINVAL (22)")
        net-einval)))
 
@@ -134,30 +138,30 @@
   net-fail)
 
 (defun net-woken ()
-  "the calls waiting on a socket ask again when the loopback changed"
-  (unless (= lib:*loopnet-changes* *net-changes*)
-    (setq *net-changes* lib:*loopnet-changes*)
+  "the calls waiting on a socket ask again when the state changed"
+  (unless (= lib:*net-changes* *net-changes*)
+    (setq *net-changes* lib:*net-changes*)
     (hle-retry-wake net-retry-key))
   nil)
 
 (defun net-answer (cpu v)
-  "a loopback call's answer V: itself, or -1 with its error in errno"
+  "a state call's answer V: itself, or -1 with its error in errno"
   (declare (type ppu cpu) (type (unsigned-byte 32) v))
   (net-woken)
-  (if (= v lib:+loopnet-fail+) (net-fail-with cpu (net-errno lib:*loopnet-error*)) v))
+  (if (= v lib:+net-fail+) (net-fail-with cpu (net-errno lib:*net-error*)) v))
 
 (defun net-sock (fd)
-  "descriptor FD's loopback socket, 32 for none"
+  "descriptor FD's socket of the state, NET-NONE for none"
   (declare (type (unsigned-byte 32) fd))
   (let ((s (wrap 32 (- fd net-fd-base))))
-    (if (and (< s 32) (lib:loopnet-socket-p s)) s 32)))
+    (if (and (< s net-none) (lib:net-socket-p s)) s net-none)))
 
 (defun net-addr-in (addr len)
-  "the sockaddr_in at ADDR (LEN bytes) in LIB:*LOOPNET-ADDR* and LIB:*LOOPNET-PORT* -> 0, or sys_net's error"
+  "the sockaddr_in at ADDR (LEN bytes) as the state's call's address -> 0, or sys_net's error"
   (declare (type (unsigned-byte 32) addr len))
   (cond ((or (= addr 0) (< len 16)) net-einval)
         ((and (/= (mem-read 8 (+ addr 1)) 2) (/= (mem-read 8 (+ addr 1)) 0)) net-eafnosupport)
-        (t (setq lib:*loopnet-port* (mem-read 16 (+ addr 2)) lib:*loopnet-addr* (mem-read 32 (+ addr 4)))
+        (t (lib:net-addr-v4 (mem-read 32 (+ addr 4)) (mem-read 16 (+ addr 2)))
            0)))
 
 (defun net-addr-out (addr plen a port)
@@ -176,7 +180,7 @@
 (defun net-blocks-p (s v flags)
   "T when the answer V of socket S's call is EAGAIN and the call waits: S blocking, no MSG_DONTWAIT"
   (declare (type (unsigned-byte 32) s v flags))
-  (and (= v lib:+loopnet-fail+) (= lib:*loopnet-error* 11) (= (aref *net-nbio* s) 0)
+  (and (= v lib:+net-fail+) (= lib:*net-error* 11) (= (aref *net-nbio* s) 0)
        (= (logand flags net-msg-dontwait) 0)))
 
 (defun net-waited-p (cpu usec)
@@ -198,7 +202,7 @@
   nil)
 
 (defmacro net-call (cpu s v flags timeo)
-  "the answer of socket S's call V (a loopback answer): a would-be block waits (asked again) until the
+  "the answer of socket S's call V (the state's answer): a would-be block waits (asked again) until the
    socket's TIMEO ends it with EWOULDBLOCK"
   `(if (net-blocks-p ,s ,v ,flags)
        (if (net-waited-p ,cpu (aref ,timeo ,s))
@@ -209,70 +213,69 @@
 (defhle "sys_net" "socket" ((family s32) (type s32) (protocol s32))
   (cond ((/= family 2) (net-fail-with cpu net-eafnosupport))
         ((or (= type 1) (= type 2))
-         (let ((v (lib:loopnet-open (if (= type 1) lib:+loopnet-stream+ lib:+loopnet-dgram+))))
+         (let ((v (lib:net-open lib:+net-inet+ (wrap 32 type) 0)))
            (declare (type (unsigned-byte 32) v))
-           (unless (= v lib:+loopnet-fail+)
+           (unless (= v lib:+net-fail+)
              (setf (aref *net-nbio* v) 0 (aref *net-rcvtimeo* v) 0 (aref *net-sndtimeo* v) 0)
              (dotimes (k 32)
                (when (= (ash (aref *net-opt-name* k) -16) v) (setf (aref *net-opt-level* k) 0)))
              (setq v (+ v net-fd-base)))
            (net-answer cpu v)))
         (t (lib:say 0 "ps3: sys_net: socket of the kind " (dec type) " (protocol " (dec protocol) "): the kit's "
-                     "loopback has streams (1) and datagrams (2) alone, refused (EPROTONOSUPPORT)")
+                     "sys_net has streams (1) and datagrams (2) alone, refused (EPROTONOSUPPORT)")
            (net-fail-with cpu net-eprotonosupport))))
 
 (defhle "sys_net" "bind" ((fd s32) (addr u32) (len u32))
   (let ((s (net-sock fd)) (e (net-addr-in addr len)))
     (declare (type (unsigned-byte 32) s e))
     (cond ((/= e 0) (net-fail-with cpu e))
-          ((= s 32) (net-fail-with cpu net-ebadf))
-          (t (net-answer cpu (lib:loopnet-bind s lib:*loopnet-addr* lib:*loopnet-port*))))))
+          ((= s net-none) (net-fail-with cpu net-ebadf))
+          (t (net-answer cpu (lib:net-bind s))))))
 
 (defhle "sys_net" "getsockname" ((fd s32) (addr u32) (plen u32))
   (let ((s (net-sock fd)))
     (declare (type (unsigned-byte 32) s))
-    (if (= s 32)
+    (if (= s net-none)
         (net-fail-with cpu net-ebadf)
-        (let ((v (lib:loopnet-name s)))
+        (let ((v (lib:net-name s)))
           (declare (type (unsigned-byte 32) v))
-          (unless (= v lib:+loopnet-fail+) (net-addr-out addr plen lib:*loopnet-addr* lib:*loopnet-port*))
+          (unless (= v lib:+net-fail+) (net-addr-out addr plen (lib:net-v4) lib:*net-port*))
           (net-answer cpu v)))))
 
 (defhle "sys_net" "getpeername" ((fd s32) (addr u32) (plen u32))
   (let ((s (net-sock fd)))
     (declare (type (unsigned-byte 32) s))
-    (if (= s 32)
+    (if (= s net-none)
         (net-fail-with cpu net-ebadf)
-        (let ((v (lib:loopnet-peer-name s)))
+        (let ((v (lib:net-peer-name s)))
           (declare (type (unsigned-byte 32) v))
-          (unless (= v lib:+loopnet-fail+) (net-addr-out addr plen lib:*loopnet-addr* lib:*loopnet-port*))
+          (unless (= v lib:+net-fail+) (net-addr-out addr plen (lib:net-v4) lib:*net-port*))
           (net-answer cpu v)))))
 
 (defhle "sys_net" "listen" ((fd s32) (backlog s32))
   (let ((s (net-sock fd)))
     (declare (type (unsigned-byte 32) s))
     (cond ((<= backlog 0) (net-fail-with cpu net-einval))
-          ((= s 32) (net-fail-with cpu net-ebadf))
-          (t (net-answer cpu (lib:loopnet-listen s (wrap 32 backlog)))))))
+          ((= s net-none) (net-fail-with cpu net-ebadf))
+          (t (net-answer cpu (lib:net-listen s (wrap 32 backlog)))))))
 
 (defhle "sys_net" "connect" ((fd s32) (addr u32) (len u32))
   (let ((s (net-sock fd)) (e (net-addr-in addr len)))
     (declare (type (unsigned-byte 32) s e))
     (cond ((/= e 0) (net-fail-with cpu e))
-          ((= s 32) (net-fail-with cpu net-ebadf))
-          (t (net-answer cpu (lib:loopnet-connect s lib:*loopnet-addr* lib:*loopnet-port*))))))
+          ((= s net-none) (net-fail-with cpu net-ebadf))
+          (t (net-answer cpu (lib:net-connect s))))))
 
 (defhle "sys_net" "accept" ((fd s32) (addr u32) (plen u32))
   (let ((s (net-sock fd)))
     (declare (type (unsigned-byte 32) s))
-    (if (= s 32)
+    (if (= s net-none)
         (net-fail-with cpu net-ebadf)
-        (let ((v (lib:loopnet-accept s)))
+        (let ((v (lib:net-accept s)))
           (declare (type (unsigned-byte 32) v))
-          (unless (= v lib:+loopnet-fail+)
+          (unless (= v lib:+net-fail+)
             (setf (aref *net-nbio* v) 0 (aref *net-rcvtimeo* v) 0 (aref *net-sndtimeo* v) 0)
-            (lib:loopnet-peer-name v)
-            (net-addr-out addr plen lib:*loopnet-addr* lib:*loopnet-port*)
+            (net-addr-out addr plen (lib:net-v4) lib:*net-port*)
             (setq v (+ v net-fd-base)))
           (net-call cpu s v 0 *net-rcvtimeo*)))))
 
@@ -281,8 +284,8 @@
   (let ((s (net-sock fd)) (e (if (= addr 0) 0 (net-addr-in addr alen))))
     (declare (type (unsigned-byte 32) s e))
     (cond ((/= e 0) (net-fail-with cpu e))
-          ((= s 32) (net-fail-with cpu net-ebadf))
-          (t (let ((v (lib:loopnet-send s buf len (if (= addr 0) 0 1) lib:*loopnet-addr* lib:*loopnet-port*)))
+          ((= s net-none) (net-fail-with cpu net-ebadf))
+          (t (let ((v (lib:net-send s buf len 0 (if (= addr 0) 0 1))))
                (declare (type (unsigned-byte 32) v))
                (net-call cpu s v flags *net-sndtimeo*))))))
 
@@ -290,11 +293,11 @@
   (declare (type ppu cpu) (type (unsigned-byte 32) fd buf len flags addr plen))
   (let ((s (net-sock fd)))
     (declare (type (unsigned-byte 32) s))
-    (if (= s 32)
+    (if (= s net-none)
         (net-fail-with cpu net-ebadf)
-        (let ((v (lib:loopnet-recv s buf len (if (= (logand flags net-msg-peek) 0) 0 1))))
+        (let ((v (lib:net-recv s buf len (if (= (logand flags net-msg-peek) 0) 0 lib:+net-msg-peek+))))
           (declare (type (unsigned-byte 32) v))
-          (unless (= v lib:+loopnet-fail+) (net-addr-out addr plen lib:*loopnet-addr* lib:*loopnet-port*))
+          (unless (= v lib:+net-fail+) (net-addr-out addr plen (lib:net-v4) lib:*net-port*))
           (net-call cpu s v flags *net-rcvtimeo*)))))
 
 (defhle "sys_net" "send" ((fd s32) (buf u32) (len u32) (flags s32))
@@ -309,12 +312,12 @@
 (defhle "sys_net" "shutdown" ((fd s32) (how s32))
   (let ((s (net-sock fd)))
     (declare (type (unsigned-byte 32) s))
-    (if (= s 32) (net-fail-with cpu net-ebadf) (net-answer cpu (lib:loopnet-shutdown s (wrap 32 how))))))
+    (if (= s net-none) (net-fail-with cpu net-ebadf) (net-answer cpu (lib:net-shutdown s (wrap 32 how))))))
 
 (defhle "sys_net" "socketclose" ((fd s32))
   (let ((s (net-sock fd)))
     (declare (type (unsigned-byte 32) s))
-    (if (= s 32) (net-fail-with cpu net-ebadf) (net-answer cpu (lib:loopnet-close s)))))
+    (if (= s net-none) (net-fail-with cpu net-ebadf) (net-answer cpu (lib:net-close s)))))
 
 (defun net-opt-slot (s level name)
   "the slot keeping socket S's option LEVEL NAME, or a free one, 32 when all are taken"
@@ -335,7 +338,7 @@
 (defhle "sys_net" "setsockopt" ((fd s32) (level s32) (name s32) (val u32) (len u32))
   (let ((s (net-sock fd)) (lv (wrap 32 level)) (nm (wrap 32 name)))
     (declare (type (unsigned-byte 32) s lv nm))
-    (cond ((= s 32) (net-fail-with cpu net-ebadf))
+    (cond ((= s net-none) (net-fail-with cpu net-ebadf))
           ((or (= val 0) (< len 4)) (net-fail-with cpu net-einval))
           ((and (= lv net-sol-socket) (= nm net-so-nbio))
            (setf (aref *net-nbio* s) (if (= (mem-read 32 val) 0) 0 1)) 0)
@@ -351,7 +354,7 @@
                (declare (type (unsigned-byte 32) k))
                (when (net-first-time-p (logior (ash (logand lv #xFFFF) 16) (logand nm #xFFFF)))
                  (lib:say 1 "ps3: sys_net: the option " (hex lv 4) "/" (hex nm 4) " is kept and given back, with "
-                           "no effect on the loopback (once)"))
+                           "no effect on the socket (once)"))
                (if (= k 32)
                    (net-fail-with cpu net-einval)
                    (progn (setf (aref *net-opt-level* k) lv (aref *net-opt-name* k) (logior (ash s 16) nm)
@@ -361,7 +364,7 @@
 (defhle "sys_net" "getsockopt" ((fd s32) (level s32) (name s32) (val u32) (plen u32))
   (let ((s (net-sock fd)) (lv (wrap 32 level)) (nm (wrap 32 name)))
     (declare (type (unsigned-byte 32) s lv nm))
-    (cond ((= s 32) (net-fail-with cpu net-ebadf))
+    (cond ((= s net-none) (net-fail-with cpu net-ebadf))
           ((or (= val 0) (= plen 0) (< (mem-read 32 plen) 4)) (net-fail-with cpu net-einval))
           ((and (= lv net-sol-socket) (or (= nm net-so-rcvtimeo) (= nm net-so-sndtimeo)))
            (if (< (mem-read 32 plen) 16)
@@ -373,7 +376,7 @@
                  0)))
           (t (let ((v (cond ((/= lv net-sol-socket) #xFFFFFFFF)
                             ((= nm net-so-nbio) (aref *net-nbio* s))
-                            ((= nm net-so-type) (lib:loopnet-type s))
+                            ((= nm net-so-type) (lib:net-type s))
                             ((= nm net-so-error) 0)
                             (t #xFFFFFFFF)))
                    (k (net-opt-slot s lv nm)))
@@ -385,18 +388,19 @@
                    (progn (mem-write 32 val v) (mem-write 32 plen 4) 0)))))))
 
 (defun net-ready (fd events)
-  "what descriptor FD could do of EVENTS (sys_net's POLLIN 1, POLLOUT 4), POLLHUP 10h when its other end
-   is gone, POLLNVAL 20h for no socket"
+  "what descriptor FD could do of EVENTS (sys_net's POLLIN 1, POLLOUT 4), and POLLERR 8 and POLLHUP 10h
+   as the state gives them (Linux's bits), POLLNVAL 20h for no socket"
   (declare (type (unsigned-byte 32) fd events))
   (let ((s (net-sock fd)))
     (declare (type (unsigned-byte 32) s))
-    (if (= s 32)
+    (if (= s net-none)
         #x20
-        (let ((p (lib:loopnet-poll s)))
+        (let ((p (lib:net-events s)))
           (declare (type (unsigned-byte 32) p))
-          (logior (if (and (logbitp 0 p) (/= (logand events #x41) 0)) (logand events #x41) 0)
-                  (if (and (logbitp 1 p) (logbitp 2 events)) 4 0)
-                  (if (logbitp 2 p) #x10 0))))))
+          (logior (if (and (/= (logand p lib:+net-pollin+) 0) (/= (logand events #x41) 0)) (logand events #x41) 0)
+                  (if (and (/= (logand p lib:+net-pollout+) 0) (logbitp 2 events)) 4 0)
+                  (if (/= (logand p lib:+net-pollerr+) 0) 8 0)
+                  (if (/= (logand p lib:+net-pollhup+) 0) #x10 0))))))
 
 ;; socketpoll(the pollfds, their count, the milliseconds: 0 at once, below 0 for ever) -> the count ready
 (defhle "sys_net" "socketpoll" ((fds u32) (n s32) (ms s32))
@@ -431,12 +435,15 @@
             (when (< fd top)
               (let ((want-r (net-fd-bit rd fd)) (want-w (net-fd-bit wr fd)))
                 (when (or want-r want-w (net-fd-bit ex fd))
-                  (if (= (net-sock fd) 32)
+                  (if (= (net-sock fd) net-none)
                       (setq bad t)
-                      (let ((p (lib:loopnet-poll (net-sock fd))))
+                      ;; Linux's sets: read on IN, HUP or ERR; write on OUT or ERR
+                      (let ((p (lib:net-events (net-sock fd))))
                         (declare (type (unsigned-byte 32) p))
-                        (when (and want-r (logbitp 0 p)) (setq r-out (logior r-out (ash 1 b)) count (+ count 1)))
-                        (when (and want-w (logbitp 1 p)) (setq w-out (logior w-out (ash 1 b)) count (+ count 1))))))))))
+                        (when (and want-r (/= (logand p (logior lib:+net-pollin+ lib:+net-pollhup+ lib:+net-pollerr+)) 0))
+                          (setq r-out (logior r-out (ash 1 b)) count (+ count 1)))
+                        (when (and want-w (/= (logand p (logior lib:+net-pollout+ lib:+net-pollerr+)) 0))
+                          (setq w-out (logior w-out (ash 1 b)) count (+ count 1))))))))))
         (when (= write 1)
           (unless (= rd 0) (mem-write 32 (+ rd (* 4 w)) r-out))
           (unless (= wr 0) (mem-write 32 (+ wr (* 4 w)) w-out))
@@ -444,7 +451,7 @@
     (if bad #xFFFFFFFF count)))
 
 ;; socketselect(the descriptors' bound, the read, write and except sets, the timeout or 0 for ever) -> the
-;; count ready, each set left holding its ready descriptors (none is ever exceptional on the loopback)
+;; count ready, each set left holding its ready descriptors (none is ever exceptional: no out-of-band data)
 (defhle "sys_net" "socketselect" ((nfds s32) (rd u32) (wr u32) (ex u32) (timeout u32))
   (let* ((top (if (< nfds 0) 0 (min 1024 nfds))) (ready (net-select-scan rd wr ex top 0))
          (us (if (= timeout 0) 0 (net-timeval-us timeout))))

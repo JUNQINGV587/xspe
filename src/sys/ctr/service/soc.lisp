@@ -1,11 +1,11 @@
-;;;; soc.lisp - soc:U, the console's BSD sockets, on the loopback network an offline console has.
+;;;; soc.lisp - soc:U, the console's BSD sockets, on the network state.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; After ScarletNX's src/3ds/services/soc.c [SCARLETNX] and Azahar's
 ;;;; src/core/hle/service/soc/soc_u.cpp [AZAHAR], whose wire they both follow
-;;;; (unverified on a console). The console is offline here: its sockets reach
-;;;; the console itself alone, over the loopback stack every machine shares
-;;;; (src/lib/loopnet.lisp), and a name is an address written as numbers.
+;;;; (unverified on a console). The sockets are the network state's
+;;;; (src/lib/net.lisp), on the run's backend (--net, loop by default: the
+;;;; console's loopback alone), and a name is an address written as numbers.
 ;;;;
 ;;;;   * A descriptor is 1 to 32; soc:U answers a bad one with 0xD8E07007 and
 ;;;;     any call before InitializeSockets with 0xD8E07006, as the result.
@@ -16,14 +16,14 @@
 ;;;;     port and the address as the network orders them. Its pollfd is 12:
 ;;;;     the descriptor, the events, what came (read 1, priority 4, write 8,
 ;;;;     libctru's POLLOUT 0x10, error 0x20, hang-up 0x40, a bad descriptor
-;;;;     0x80). MSG_PEEK is 2, MSG_DONTWAIT 4; fcntl's O_NONBLOCK is 4.
+;;;;     0x80), from the state's bits (Linux's). MSG_PEEK is 2, MSG_DONTWAIT 4; fcntl's O_NONBLOCK is 4.
 ;;;;   * A call that would block a socket the game left blocking parks its
 ;;;;     thread (ipc.lisp's IPC-PARK) until a socket changes, then asks again,
 ;;;;     as a console's thread waits in the socket module while the others run.
 ;;;;     A poll's timeout ends its wait, and its last asking answers with what
 ;;;;     is ready then.
 ;;;;   * Socket options: SO_TYPE and SO_ERROR are answered; the others the
-;;;;     console names are kept and given back, with no effect on the loopback,
+;;;;     console names are kept and given back, with no effect on the sockets,
 ;;;;     said once each.
 ;;;;
 ;;;; The reply goes over the request, so each body reads every word it needs
@@ -38,7 +38,7 @@
 (defconstant +soc-started+ #xC8A0700B)
 
 (declaim (type (simple-array u32 (32)) *soc-open* *soc-nbio* *soc-opt-level* *soc-opt-name* *soc-opt-value*)
-         (type u32 *soc-started* *soc-scratch* *soc-calls* *soc-parks*))
+         (type u32 *soc-started* *soc-scratch* *soc-calls* *soc-parks* *soc-addr*))
 (defparameter *soc-open* (make-array 32 :element-type 'u32 :initial-element 0))   ; the game holds the socket
 (defparameter *soc-nbio* (make-array 32 :element-type 'u32 :initial-element 0))   ; O_NONBLOCK
 ;; the options kept: 32 of them, a level, a name and a word each (a level of 0 and a name of 0 is free)
@@ -49,8 +49,10 @@
 (defparameter *soc-scratch* 0)                  ; 2 KiB of the staging area: addresses and pollfds on their way
 (defparameter *soc-calls* 0)
 (defparameter *soc-parks* 0)
+(defparameter *soc-addr* 0)                     ; the address a name written as numbers gives
 
 (defun soc-reset ()
+  (net-reset)
   (loopnet-reset)
   (when (= *soc-scratch* 0) (setq *soc-scratch* (stage-alloc #x800)))
   (dotimes (i 32) (setf (aref *soc-open* i) 0 (aref *soc-opt-level* i) 0 (aref *soc-opt-name* i) 0))
@@ -60,19 +62,19 @@
 ;;; ---- the wire ------------------------------------------------------------------------------------
 
 (defun soc-error (e)
-  "the loopback's error E (Linux's numbers) as the console's, negative [AZAHAR] (error_map)"
+  "the state's error E (Linux's numbers) as the console's, negative [AZAHAR] (error_map)"
   (declare (type u32 e))
   (wrap 32 (- 0 (case e
                   (9 8) (11 6) (22 28) (24 33) (32 66) (89 17) (90 35) (95 63) (98 3) (99 4) (101 40) (104 15)
                   (105 42) (106 30) (107 56) (111 14)
-                  (t (say 0 "ctr: soc:U: the loopback's error " (udec e) " has no number of the console's: the "
+                  (t (say 0 "ctr: soc:U: the network's error " (udec e) " has no number of the console's: the "
                           "game hears EINVAL (-28)")
                      28)))))
 
 (defun soc-value (v)
-  "a loopback call's answer V as word 2: V, or the console's error"
+  "a state call's answer V as word 2: V, or the console's error"
   (declare (type u32 v))
-  (if (= v +loopnet-fail+) (soc-error *loopnet-error*) v))
+  (if (= v +net-fail+) (soc-error *net-error*) v))
 
 (defun soc-reply (normal translate result)
   "the reply's header and RESULT"
@@ -107,9 +109,9 @@
     (declare (type u32 at size))
     (if (or (< size 8) (/= (rd8 (+ at 1)) 2))
         nil
-        (progn (setq *loopnet-port* (logior (ash (rd8 (+ at 2)) 8) (rd8 (+ at 3)))
-                     *loopnet-addr* (logior (ash (rd8 (+ at 4)) 24) (ash (rd8 (+ at 5)) 16) (ash (rd8 (+ at 6)) 8)
-                                            (rd8 (+ at 7))))
+        (progn (net-addr-v4 (logior (ash (rd8 (+ at 4)) 24) (ash (rd8 (+ at 5)) 16) (ash (rd8 (+ at 6)) 8)
+                                    (rd8 (+ at 7)))
+                            (logior (ash (rd8 (+ at 2)) 8) (rd8 (+ at 3))))
                t))))
 
 (defun soc-addr-put (ea addr port)
@@ -123,7 +125,7 @@
 ;;; ---- descriptors and waits -----------------------------------------------------------------------
 
 (defun soc-socket (fd)
-  "the loopback socket of descriptor FD -> its number; 32 with the reply written (a call before
+  "the state's socket of descriptor FD -> its number; 32 with the reply written (a call before
    InitializeSockets, a descriptor the game does not hold)"
   (declare (type u32 fd))
   (cond ((= *soc-started* 0) (soc-reply 1 0 +soc-not-started+) 32)
@@ -133,7 +135,7 @@
 (defun soc-blocks-p (s v flags)
   "T when the answer V of socket S's call is EAGAIN and the call waits: S blocking, no MSG_DONTWAIT"
   (declare (type u32 s v flags))
-  (and (= v +loopnet-fail+) (= *loopnet-error* 11) (= (aref *soc-nbio* s) 0) (not (logbitp 2 flags))))
+  (and (= v +net-fail+) (= *net-error* 11) (= (aref *soc-nbio* s) 0) (not (logbitp 2 flags))))
 
 (defun soc-held (s)
   "socket S the game's now: blocking, no option kept"
@@ -159,10 +161,10 @@
         ((/= (in 1) 2) (soc-answer (soc-error-of 5)))
         ((and (/= (in 2) 1) (/= (in 2) 2)) (soc-answer (soc-error-of 69)))
         ((/= (in 3) 0) (soc-answer (soc-error-of 68)))
-        (t (let ((s (loopnet-open (in 2))))
+        (t (let ((s (net-open +net-inet+ (in 2) 0)))
              (declare (type u32 s))
-             (unless (= s +loopnet-fail+) (soc-held s))
-             (soc-answer (if (= s +loopnet-fail+) (soc-value s) (+ s 1))))))
+             (unless (= s +net-fail+) (soc-held s))
+             (soc-answer (if (= s +net-fail+) (soc-value s) (+ s 1))))))
   nil)
 
 (defun soc-error-of (n)
@@ -175,17 +177,17 @@
   (let ((s (soc-socket (in 1))) (room (in 2)))
     (declare (type u32 s room))
     (unless (= s 32)
-      (let ((e (loopnet-accept s)))
+      (let ((e (net-accept s)))
         (declare (type u32 e))
         (if (soc-blocks-p s e 0)
             (soc-park 0)
             (progn
-              (unless (= e +loopnet-fail+)
+              (unless (= e +net-fail+)
                 (soc-held e)
-                (soc-addr-put *soc-scratch* *loopnet-addr* *loopnet-port*))
+                (soc-addr-put *soc-scratch* (net-v4) *net-port*))
               (soc-reply 2 2 0)
-              (out 2 (if (= e +loopnet-fail+) (soc-value e) (+ e 1)))
-              (soc-static-out 0 *soc-scratch* (if (= e +loopnet-fail+) 0 (min 8 room)) 3))))))
+              (out 2 (if (= e +net-fail+) (soc-value e) (+ e 1)))
+              (soc-static-out 0 *soc-scratch* (if (= e +net-fail+) 0 (min 8 room)) 3))))))
   nil)
 
 ;; Bind and Connect(fd, the address's length; the sockaddr in static buffer 0, words 5 and 6)
@@ -195,8 +197,8 @@
     (declare (type u32 s))
     (unless (= s 32)
       (soc-answer (cond ((not (soc-addr-in 5)) (soc-error-of 5))
-                        ((= connect 1) (soc-value (loopnet-connect s *loopnet-addr* *loopnet-port*)))
-                        (t (soc-value (loopnet-bind s *loopnet-addr* *loopnet-port*)))))))
+                        ((= connect 1) (soc-value (net-connect s)))
+                        (t (soc-value (net-bind s)))))))
   nil)
 
 ;; RecvFrom (8: the bytes into static buffer 0, the sender's sockaddr into 1) and RecvFromOther (7: the bytes
@@ -210,19 +212,19 @@
       (let* ((flags (in 3)) (room (in 4)) (mapped-desc (in 7))
              (to (if (= other 1) (in 8) (receive-buffer 0)))
              (size (min (in 2) (if (= other 1) (ash mapped-desc -4) (if (= to 0) 0 (receive-size 0)))))
-             (v (loopnet-recv s to size (if (logbitp 1 flags) 1 0)))
-             (from (if (and (/= v +loopnet-fail+) (> room 0)) (min 8 room) 0)))
+             (v (net-recv s to size (if (logbitp 1 flags) +net-msg-peek+ 0)))
+             (from (if (and (/= v +net-fail+) (> room 0)) (min 8 room) 0)))
         (declare (type u32 flags room mapped-desc to size v from))
         (if (soc-blocks-p s v flags)
             (soc-park 0)
             (progn
-              (unless (= from 0) (soc-addr-put *soc-scratch* *loopnet-addr* *loopnet-port*))
+              (unless (= from 0) (soc-addr-put *soc-scratch* (net-v4) *net-port*))
               (if (= other 1)
                   (progn (soc-reply 2 4 0)
                          (out 2 (soc-value v))
                          (soc-static-out 0 *soc-scratch* from 3)
                          (out 5 mapped-desc) (out 6 to))
-                  (let ((got (if (= v +loopnet-fail+) 0 v)))
+                  (let ((got (if (= v +net-fail+) 0 v)))
                     (declare (type u32 got))
                     (soc-reply 3 4 0)
                     (out 2 (soc-value v))
@@ -243,7 +245,7 @@
              (data (if (= other 1) (in 10) (in 8)))
              (size (min (in 2) (if (= other 1) (ash mapped-desc -4) (ash (in 7) -14))))
              (bad (and (= has-to 1) (not (soc-addr-in (if (= other 1) 7 9)))))
-             (v (if bad +loopnet-fail+ (loopnet-send s data size has-to *loopnet-addr* *loopnet-port*))))
+             (v (if bad +net-fail+ (net-send s data size 0 has-to))))
         (declare (type u32 flags has-to mapped-desc data size v))
         (cond ((and (not bad) (soc-blocks-p s v flags)) (soc-park 0))
               ((= other 1) (soc-reply 2 2 0)
@@ -257,11 +259,11 @@
     (declare (type u32 s))
     (unless (= s 32)
       (setf (aref *soc-open* s) 0)
-      (soc-answer (loopnet-close s))))
+      (soc-answer (soc-value (net-close s)))))
   nil)
 
 (defun soc-close-all ()
-  (dotimes (i 32) (when (= (aref *soc-open* i) 1) (setf (aref *soc-open* i) 0) (loopnet-close i)))
+  (dotimes (i 32) (when (= (aref *soc-open* i) 1) (setf (aref *soc-open* i) 0) (net-close i)))
   nil)
 
 ;; GetSockName and GetPeerName(fd, the address's room): the sockaddr into static buffer 0
@@ -270,12 +272,12 @@
   (let ((s (soc-socket (in 1))) (room (in 2)))
     (declare (type u32 s room))
     (unless (= s 32)
-      (let ((v (if (= peer 1) (loopnet-peer-name s) (loopnet-name s))))
+      (let ((v (if (= peer 1) (net-peer-name s) (net-name s))))
         (declare (type u32 v))
-        (unless (= v +loopnet-fail+) (soc-addr-put *soc-scratch* *loopnet-addr* *loopnet-port*))
+        (unless (= v +net-fail+) (soc-addr-put *soc-scratch* (net-v4) *net-port*))
         (soc-reply 2 2 0)
         (out 2 (soc-value v))
-        (soc-static-out 0 *soc-scratch* (if (= v +loopnet-fail+) 0 (min 8 room)) 3))))
+        (soc-static-out 0 *soc-scratch* (if (= v +net-fail+) 0 (min 8 room)) 3))))
   nil)
 
 (defun soc-option-slot (s level name)
@@ -303,7 +305,7 @@
     (unless (= s 32)
       (let* ((level (in 2)) (name (in 3)) (k (soc-option-slot s level name))
              (v (cond ((not (soc-option-known-p level name)) (soc-error-of 51))
-                      ((and (= level #xFFFF) (= name #x1008)) (wr32 *soc-scratch* (loopnet-type s)) 0)
+                      ((and (= level #xFFFF) (= name #x1008)) (wr32 *soc-scratch* (net-type s)) 0)
                       ((and (= level #xFFFF) (= name #x1009)) (wr32 *soc-scratch* 0) 0)
                       (t (wr32 *soc-scratch* (if (= k 32) 0 (aref *soc-opt-value* k))) 0)))
              (n (if (= v 0) (min 4 (in 4)) 0)))
@@ -335,7 +337,7 @@
                              (aref *soc-opt-value* k) value)
                        (when (first-time-p (logior #x5C000000 (ash (logand level #xFF) 16) name))
                          (say 1 "ctr: soc:U: option " (hex level 4) "/" (hex name 4) " set to " (hex value 8)
-                              ": kept for GetSockOpt, the loopback behaves as before (once)"))
+                              ": kept for GetSockOpt, the socket behaves as before (once)"))
                        (soc-answer 0))))))))
   nil)
 
@@ -353,7 +355,7 @@
 (defun soc-shutdown ()
   (let ((s (soc-socket (in 1))))
     (declare (type u32 s))
-    (unless (= s 32) (soc-answer (soc-value (loopnet-shutdown s (in 2))))))
+    (unless (= s 32) (soc-answer (soc-value (net-shutdown s (in 2))))))
   nil)
 
 ;; Poll(the count, the timeout in ms (negative: none), the pollfds in a static buffer at words 5 and 6): the
@@ -370,13 +372,14 @@
             (declare (type u32 e fd want got))
             (cond ((= fd #xFFFFFFFF) nil)
                   ((or (= fd 0) (> fd 32) (= (aref *soc-open* (- fd 1)) 0)) (setq got #x80))
-                  (t (let ((p (loopnet-poll (- fd 1))))
+                  (t (let ((p (net-events (- fd 1))))
                        (declare (type u32 p))
-                       (when (and (logbitp 0 p) (logbitp 0 want)) (setq got 1))
+                       (when (and (/= (logand p +net-pollin+) 0) (logbitp 0 want)) (setq got 1))
                        ;; libctru's POLLOUT is 0x10 alone; the console's own 8
-                       (when (and (logbitp 1 p) (logtest want #x18))
+                       (when (and (/= (logand p +net-pollout+) 0) (logtest want #x18))
                          (setq got (logior got (if (and (logbitp 4 want) (not (logbitp 3 want))) #x10 8))))
-                       (when (logbitp 2 p) (setq got (logior got #x40))))))
+                       (when (/= (logand p +net-pollerr+) 0) (setq got (logior got #x20)))
+                       (when (/= (logand p +net-pollhup+) 0) (setq got (logior got #x40))))))
             (wr32 (+ e 8) got)
             (unless (= got 0) (setq ready (+ ready 1)))))
         (if (and (= ready 0) (/= timeout 0) (not final))
@@ -390,7 +393,7 @@
 ;; GetAddrInfo(the node's, the service's and the hints' lengths, the answers' room; each in a static buffer
 ;; from word 5) [AZAHAR]: offline, a node written as numbers alone
 (defun soc-dotted (at n)
-  "the IPv4 address written as numbers in the N bytes at AT (a NUL ends it) -> T with *LOOPNET-ADDR* set"
+  "the IPv4 address written as numbers in the N bytes at AT (a NUL ends it) -> T with *SOC-ADDR* set"
   (declare (type u32 at n))
   (let ((v 0) (part 0) (parts 0) (digits 0) (ok t) (done nil))
     (declare (type u32 v part parts digits))
@@ -403,7 +406,7 @@
                  (setq v (logior (ash v 8) part) parts (+ parts 1) part 0 digits 0)
                  (when (= c 0) (setq done t)))
                 (t (setq ok nil done t))))))
-    (when (and ok (= parts 4)) (setq *loopnet-addr* v))
+    (when (and ok (= parts 4)) (setq *soc-addr* v))
     (and ok (= parts 4))))
 
 (defun soc-host-by-name ()
@@ -419,7 +422,7 @@
           (guest-zero h #x1A88)
           (wr16 h 2) (wr16 (+ h 2) 4) (wr16 (+ h 4) 1)
           (guest-move (+ h 8) name (min len 255))
-          (dotimes (k 4) (wr8 (+ h #x1908 k) (ldb (byte 8 (- 24 (* 8 k))) *loopnet-addr*)))
+          (dotimes (k 4) (wr8 (+ h #x1908 k) (ldb (byte 8 (- 24 (* 8 k))) *soc-addr*)))
           (soc-static-out 0 h #x1A88 3)
           (setq *stage-top* h))
         (soc-static-out 0 e 0 3)))
@@ -429,7 +432,7 @@
   (let* ((node-len (in 1)) (hints (in 3)) (passive (and (> hints 0) (logbitp 0 (rd32 (in 10)))))
          ;; no node: the address to bind with AI_PASSIVE (0.0.0.0), else the loopback's
          (ok (if (= node-len 0)
-                 (progn (setq *loopnet-addr* (if passive 0 +loopnet-loopback+)) t)
+                 (progn (setq *soc-addr* (if passive 0 +loopnet-loopback+)) t)
                  (soc-dotted (in 6) (min node-len 255))))
          (port 0) (room (floor (in 4) #x130)) (type 0))
     (declare (type u32 node-len hints port room type))
@@ -451,7 +454,7 @@
           (wr32 (+ a 8) (if (= type 0) 1 type))
           (wr32 (+ a 12) (if (= type 2) 17 6))
           (wr32 (+ a 16) 8)
-          (soc-addr-put (+ a #x114) *loopnet-addr* port)
+          (soc-addr-put (+ a #x114) *soc-addr* port)
           (soc-static-out 0 a #x130 4)
           (setq *stage-top* a))
         (soc-static-out 0 *soc-scratch* 0 4)))
@@ -461,14 +464,14 @@
 
 (defun soc-run ()
   "the request in *CB*: answered, or its thread parked; the threads a change could free ask again"
-  (let ((before *loopnet-changes*))
+  (let ((before *net-changes*))
     (declare (type u32 before))
     (setq *soc-calls* (+ *soc-calls* 1))
     (case *ipc-cmd*
       (#x01 (soc-reply 1 0 (if (= *soc-started* 1) +soc-started+ 0)) (setq *soc-started* 1))
       (#x02 (soc-open))
       (#x03 (let ((s (soc-socket (in 1)))) (declare (type u32 s))
-              (unless (= s 32) (soc-answer (soc-value (loopnet-listen s (in 2)))))))
+              (unless (= s 32) (soc-answer (soc-value (net-listen s (in 2)))))))
       (#x04 (soc-accept))
       (#x05 (soc-bind-or-connect 0))
       (#x06 (soc-bind-or-connect 1))
@@ -490,7 +493,7 @@
       (#x19 (soc-reply 1 0 (if (= *soc-started* 1) 0 +soc-not-started+)) (soc-close-all) (setq *soc-started* 0))
       (#x21 (soc-close-all) (soc-reply 1 0 0))   ; CloseSockets: the process's
       (t (ipc-unknown (iface-of "xspe::ctr::soc") *ipc-cmd*)))
-    (unless (= before *loopnet-changes*) (ipc-wake-parked)))
+    (unless (= before *net-changes*) (ipc-wake-parked)))
   nil)
 
 (defun ipc-soc () (soc-run))

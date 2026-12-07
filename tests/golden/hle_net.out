@@ -36,7 +36,7 @@ ok sendto 5
 ok recvfrom 5, from the sender's port
 ok connect to a closed port: ECONNREFUSED (61)
 ok an AF_INET6 socket
-ps3: sys_net: socket of the kind 6 (protocol 0): the kit's loopback has streams (1) and datagrams (2) alone, refused (EPROTONOSUPPORT)
+ps3: sys_net: socket of the kind 6 (protocol 0): the kit's sys_net has streams (1) and datagrams (2) alone, refused (EPROTONOSUPPORT)
 ok a P2P socket
 ok a descriptor that is none
 ok connect to an address of family 24

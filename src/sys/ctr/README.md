@@ -73,7 +73,7 @@ Services: `srv:`, `APT:U`/`APT:A`/`APT:S`, `fs:USER` (with the RomFS, SDMC and s
 host below `KIT_FS_ROOT`), `hid:USER`/`hid:SPVR`, `ir:rst`, `gsp::Gpu`, `cfg:u`/`cfg:s`/`cfg:i`,
 `ptm:u`/`ptm:sysm`, `ndm:u`, `ac:u`, `csnd:SND`, `y2r:u` (the Y2R engine, `y2r.lisp`, converts
 on the CPU), `dsp::DSP`, and `soc:U`/`soc:P`: the sockets of a console that is offline, which
-reach the console itself alone over 127.0.0.0/8 (`service/soc.lisp` on `src/lib/loopnet.lisp`); a
+reach the console itself alone over 127.0.0.0/8 (`service/soc.lisp` on the network state, `src/lib/net.lisp`, with `--net loop`); a
 call that would block parks its thread until a socket changes (`ipc-park`), and a name is an
 address written as numbers; `am:app` as a console with no add-on content answers it; and `frd:u`/`frd:a`, the friends
 module of a console that is offline (a login's event signalled at once, logged out); and `mic:u`,
