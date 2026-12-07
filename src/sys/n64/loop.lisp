@@ -26,6 +26,85 @@
 
 (in-package :sys.n64)
 
+;;; ---- the RSP on its own thread (rspthr.lisp): its unit's turns, and the CPU's side -------------------
+
+;; src/sched's hooks for the RSP's unit (src/sched/hooks.lisp): a window given is a turn
+(build-case
+ (:threads-host
+  (defun sched:os-unit-ready-p (u) (declare (type u32 u)) (and (= u +rsp-unit+) (= *rsp-due* 1)))
+  (defun sched:os-unit-run (u max)
+    (declare (type u32 u) (type u64 max) (ignore max))
+    (if (= u +rsp-unit+)
+        (let ((before *rsp-insns*))
+          (declare (type u64 before))
+          (rsp-run-cycles (wrap 32 *rsp-quota*))
+          (- *rsp-insns* before))
+        0))
+  (defun sched:os-unit-end (u n)
+    (declare (type u32 u) (type u64 n) (ignore n))
+    (when (= u +rsp-unit+)
+      (setq *rsp-due* 0 *rsp-windows* (+ *rsp-windows* 1))
+      (sched::host-sched-signal sched:thread-max))
+    nil))
+ (t nil))
+
+(defun rsp-take ()
+  "what the RSP's finished window left the CPU (header), on the CPU's thread"
+  (dotimes (l 6)
+    (let ((op (aref *rsp-mi* l)))
+      (unless (= op 0)
+        (setf (aref *rsp-mi* l) 0)
+        (if (= op 1) (mi-raise l) (mi-clear l)))))
+  (if (= *rsp-lines-full* 1)
+      (dotimes (k (ash *rdram-size* -8)) (code-write (ash k 8)))
+      (dotimes (k *rsp-nlines*) (code-write (aref *rsp-line* k))))
+  (setq *rsp-nlines* 0 *rsp-lines-full* 0)
+  (when (= *rsp-hle-take* 1)
+    (setq *rsp-hle-take* 0)
+    (sched-in ev-sp-task 1))
+  nil)
+
+(defun rsp-wait ()
+  "the CPU's thread: the RSP's window ended, what it left taken"
+  (sched:host-sched-lock)
+  (loop while (= *rsp-due* 1) do (sched::host-sched-wait sched:thread-max 0))
+  (sched:host-sched-unlock)
+  (rsp-take))
+
+(defun rsp-edge ()
+  "the CPU's time reached an edge: the RSP's window ended, and it gets the PClocks since the last edge
+   unless it is halted (or waits for the HLE), which runs none"
+  (rsp-wait)
+  (let ((from *rsp-given*))
+    (declare (type u64 from))
+    (setq *rsp-given* *now* *rsp-edge* (+ *now* +rsp-window+))
+    (unless (or (= *now* from) (/= (logand *sp-status* sp-halt) 0) (build-case (:n64-gfx (= *rsp-hle* 1)) (t nil)))
+      (sched:host-sched-lock)
+      (setq *rsp-from* from *rsp-quota* (- *now* from) *rsp-due* 1)
+      (sched:sched-unit-wake +rsp-unit+)
+      (sched:host-sched-unlock)))
+  nil)
+
+(defun rsp-thread-start ()
+  "at the boot: in a run on host threads, the RSP's host thread (started once, parked until its first
+   window); a host that starts none keeps the RSP in step on the CPU's thread, said"
+  (setq *rsp-thread* 0)
+  (build-case
+   (:threads-host
+    (when (sched:sched-host-mode-p)
+      (setq sched:*sched-stop* sched:sched-stop-running *rsp-given* *now* *rsp-edge* (+ *now* +rsp-window+))
+      (sched:host-sched-lock)
+      (setq *rsp-thread* (cond ((= (aref sched:*unit-host* +rsp-unit+) 1) 1)
+                               ((>= (sched::host-sched-start (sched::unit-who +rsp-unit+)) 0)
+                                (setf (aref sched:*unit-host* +rsp-unit+) 1)
+                                1)
+                               (t 2)))
+      (sched:host-sched-unlock)
+      (when (= *rsp-thread* 2)
+        (say 0 "n64: the host started no thread for the RSP: it runs in step on the CPU's thread"))))
+   (t nil))
+  nil)
+
 (defun run-event (slot)
   (declare (type u8 slot))
   (case slot
@@ -34,7 +113,8 @@
     (2 (pi-io-event))
     (3 (si-dma-event))
     (4 (ai-buffer-event))
-    (t (rsp-hle-finish)))
+    ;; the HLE's task changes the SP's and MI's registers: the RSP's window first ends (rspthr.lisp)
+    (t (rsp-sync) (rsp-hle-finish)))
   nil)
 
 (defun n64-limits ()
@@ -93,6 +173,11 @@
     (when (/= *insn-limit* 0)
       (setq n (min n (if (> *insn-limit* *insns*) (- *insn-limit* *insns*) 1))))
     (when (/= *trace-left* 0) (setq n 1))
+    ;; the RSP on its own thread: the next edge (rspthr.lisp)
+    (when (rsp-threaded-p)
+      (let ((c (if (> *rsp-edge* *now*) (- *rsp-edge* *now*) 1)))
+        (declare (type u64 c))
+        (setq n (min n (if (= cpi 1) c (ceiling c cpi))))))
     (max 1 (min n #xFFFF))))
 
 (defun n64-run ()
@@ -107,12 +192,18 @@
         (if (vr4300-interrupt-p cpu)
             (vr4300-take-interrupt cpu)
             (setq n (cpu-steps cpu cpi)))
-        ;; the time the N instructions took: Count, the RSP in step, the events
+        ;; the time the N instructions took: Count, the RSP in step (or at the edges, on its own thread),
+        ;; the events
         (vr4300-count cpu (* n cpi))
-        (rsp-advance (* n cpi))
+        (unless (rsp-threaded-p) (rsp-advance (* n cpi)))
         (setq *now* (+ *now* (* n cpi)) *insns* (+ *insns* n)))
+      (when (and (rsp-threaded-p) (>= *now* *rsp-edge*)) (rsp-edge))
       (when (>= *now* *next-event*)
         (run-events)
         (n64-limits))
       (when (and (/= *insn-limit* 0) (>= *insns* *insn-limit*)) (n64-limits))))
+  ;; the RSP caught up with the CPU, what it left taken: the run's caller sees the machine at one time
+  (when (rsp-threaded-p)
+    (rsp-edge)
+    (rsp-wait))
   nil)

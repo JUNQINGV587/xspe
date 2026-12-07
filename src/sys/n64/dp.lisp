@@ -129,7 +129,8 @@
           (when (= rec 1) (dp-record-changes 0)))))
   nil)
 
-(defun rcp-cycles () (floor (* *now* 2) 3))
+;; on the RSP's thread (rspthr.lisp) the time is its window's start, not the CPU's
+(defun rcp-cycles () (floor (* (if (rsp-side-p) *rsp-from* *now*) 2) 3))
 
 (defun dp-reg-read (p)
   (declare (type u32 p))

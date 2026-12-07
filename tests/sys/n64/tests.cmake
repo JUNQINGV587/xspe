@@ -5,7 +5,8 @@
 # LLE-only cases differ), and the machine as a program, evaluated and
 # lowered (n64_low, lower_n64_low); the run's stop at a refusal of the
 # CPU's description (n64_refuse); in an hle build, the graphics microcode
-# in HLE on hand-made display lists (n64_gfx).
+# in HLE on hand-made display lists (n64_gfx); with host threads, the RSP
+# on its own thread against the RSP in step (n64_rspthr, lower_n64_rspthr).
 if(XSPE_MACHINE STREQUAL "n64")
     set(n64_t ${CMAKE_CURRENT_LIST_DIR})
     set(n64_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_MIPS} ${XSPE_RDP} ${XSPE_N64})
@@ -23,6 +24,12 @@ if(XSPE_MACHINE STREQUAL "n64")
     if(XSPE_HLE AND XSPE_N64_GFX_HLE)
         # the graphics microcode in HLE (src/sys/n64/gfx) on hand-made display lists
         xspe_eval_test(n64_gfx ${n64_lisp} ${XSPE_GFX} ${n64_t}/gfx.lisp)
+    endif()
+    if(XSPE_THREADS_HOST)
+        # the RSP on its own thread ends where the RSP in step ends (src/sys/n64/rspthr.lisp): evaluated, the
+        # reference has no thread and says so; lowered, the RSP's thread runs
+        xspe_eval_test(n64_rspthr ${n64_lisp} ${n64_t}/rspthr.lisp ${n64_t}/run.lisp)
+        xspe_lower_test(n64_rspthr ${n64_lisp} ${n64_t}/rspthr.lisp)
     endif()
 endif()
 
