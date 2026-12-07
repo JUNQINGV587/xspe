@@ -128,6 +128,21 @@ void ctil_fg_block_contracts(struct ctil_fgraph *g, const int *width,
  * (matches ucas/src/fuse.c:fg_cover). Returns total cover cost. */
 float ctil_fg_cover(struct ctil_fgraph *g, const struct ctil_fusion *fl, int nfl);
 
+/* The registers of each class (live[1] general, live[2] float; live[0] is
+ * 0) that a covered DAG needs at once, in the best order of each root's
+ * operands (Sethi-Ullman, as mca.c's ctil_mca_live). A value is a node no
+ * fusion absorbed (by < 0) that is no constant: an input, a fusion's root
+ * or an uncovered operation. Its operands are the values that the nodes it
+ * covers read. A value read before is in its register. */
+void ctil_fg_cover_live(const struct ctil_fgraph *g, int live[3]);
+
+/* ctil_fg_cover, then the price of register pressure: SPILL for each value
+ * of a class past NREG[class] (0: no limit) added to the total. *SPILLS and
+ * LIVE (may be NULL) get the counts. With no class past its registers the
+ * total is ctil_fg_cover's. */
+float ctil_fg_cover_regs(struct ctil_fgraph *g, const struct ctil_fusion *fl, int nfl,
+                         const int nreg[3], float spill, int live[3], int *spills);
+
 /* Critical-path latency of a covered DAG (matches ucas/src/fuse.c:fuse_cover_path). */
 float ctil_fg_cover_path(const struct ctil_fgraph *g, const struct ctil_fusion *fl,
                          const float *node_lat);

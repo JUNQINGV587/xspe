@@ -1079,9 +1079,9 @@
                                 (let ((idx (lower-1 p k)))
                                   (push key added)
                                   (setf (gethash key seen) idx))))))))
-             (emit-entry (e dep-list)
+             (emit-entry (e dep-list &optional (cls 0))
                (multiple-value-bind (d0 d1 d2) (x86-pack-deps dep-list)
-                 (push (list (first e) (second e) (third e) (fourth e) d0 d1 d2) insns)
+                 (push (list (first e) (second e) (third e) (fourth e) d0 d1 d2 0 0 0 nil cls) insns)
                  (prog1 n (incf n))))
              (emit-form (form-name dep-list)
                (let ((e (multiple-value-bind (hit found) (gethash form-name forms)
@@ -1089,7 +1089,7 @@
                               hit
                               (setf (gethash form-name forms) (x86-mca-form-entry form-name model))))))
                  (if e
-                     (emit-entry e dep-list)
+                     (emit-entry e dep-list (x86-mca-result-class form-name))
                      (progn
                        (x86-mca-note-fallback form-name)
                        (incf extra (x86-cost-1 form-name))
@@ -1097,7 +1097,7 @@
              (emit-class (class width dep-list fallback-form)
                (let ((e (x86-mca-class-entry class width model)))
                  (if e
-                     (emit-entry e dep-list)
+                     (emit-entry e dep-list (if (eq class :load) 1 0))
                      (progn
                        (x86-mca-note-fallback fallback-form)
                        (incf extra (x86-cost-1 fallback-form))
@@ -1218,6 +1218,32 @@
           (dolist (pk pairs) (lower (car pk) (cdr pk)))
           (values (nreverse insns) extra)))))
 
+  (defvar *x86-plan-registers* '(1.0 8 16 7)
+    "(spill gpr xmm k): the registers a plan's values get in the MCA price, and
+     the cycles of a spill past them (MCA-DAG-COST's REGS). The counts are
+     the scratch registers of the x86-64 maps (src/rec/*x86m.lisp: 8 general,
+     16 XMM) and the opmask registers k1 to k7. Nil: no register price.")
+
+  (defvar *x86-mca-result-classes* (make-hash-table :test 'eq)
+    "X86-MCA-RESULT-CLASS's answers by form name")
+
+  (defun x86-mca-result-class (form-name)
+    "the register class of what FORM-NAME writes, for the MCA price of
+     register pressure: 1 a general register, 2 an XMM register, 3 an opmask
+     register, 0 none (a store, flags only, or an unknown form). The first
+     explicit operand that the form writes decides."
+    (multiple-value-bind (hit found) (gethash form-name *x86-mca-result-classes*)
+      (if found
+          hit
+          (setf (gethash form-name *x86-mca-result-classes*)
+                (let* ((f (isa.x86:find-x86-form form-name))
+                       (o (and f (find-if (lambda (o) (member (fifth o) '(:w :rw))) (isa.x86:x86f-operands f)))))
+                  (case (and o (third o))
+                    (isa.x86::gpr 1)
+                    (isa.x86::vec 2)
+                    (isa.x86::kreg 3)
+                    (t 0)))))))
+
   (defun x86-writes-block-cost (writes kind-of share &optional (model *cost-cpu*))
     "the simulated block of WRITES' plans ((target . plan) ...) one after
      another, in matcher units (KIND-OF gives a target's kind); SHARE: a
@@ -1226,7 +1252,7 @@
         (x86-lower-mca (loop for w in writes collect (cons (cdr w) (funcall kind-of (car w)))) model share)
       (if insns
           (let* ((um (x86-model-mca model))
-                 (r (mca-dag-cost (first um) (second um) (third um) (fourth um) insns)))
+                 (r (mca-dag-cost (first um) (second um) (third um) (fourth um) insns *x86-plan-registers*)))
             (+ (mca-cost-units (first r) (second r) (fifth r)) extra))
           extra)))
 
@@ -1252,7 +1278,7 @@
       (unless (and memo (eq (first memo) isa.x86::*x86-form-list*) (eq (second memo) cm))
         (setq memo (setq *x86-plan-costs* (list isa.x86::*x86-form-list* cm (make-hash-table :test 'equal)))))
       (let ((tab (third memo))
-            (key (list plan kind (find-cost-model model) *x86-domain-bypass-cycles*)))
+            (key (list plan kind (find-cost-model model) *x86-domain-bypass-cycles* *x86-plan-registers*)))
         (multiple-value-bind (hit found) (gethash key tab)
           (if found
               (progn (dolist (note (cdr hit))
@@ -1286,7 +1312,7 @@
         (if (null insns)
             extra
             (let* ((um (x86-model-mca model))
-                   (r (mca-dag-cost (first um) (second um) (third um) (fourth um) insns)))
+                   (r (mca-dag-cost (first um) (second um) (third um) (fourth um) insns *x86-plan-registers*)))
               (+ (mca-cost-units (first r) (second r) (fifth r)) extra (x86-plan-bypass plan)
                  (x86-plan-evex-penalty plan)))))))
 

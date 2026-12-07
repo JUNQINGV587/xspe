@@ -155,6 +155,17 @@ target_include_directories(ctil_fuse_known_test PRIVATE ${PROJECT_SOURCE_DIR}/to
 target_compile_options(ctil_fuse_known_test PRIVATE -Wall -Wextra -Wno-unused-parameter)
 target_link_libraries(ctil_fuse_known_test PRIVATE m)
 add_test(NAME ctil_fuse_known_test COMMAND $<TARGET_FILE:ctil_fuse_known_test>)
+# register pressure in the DAG prices (mca.c, fuse.c, mca.lisp, x86.lisp), #329's step 1
+xspe_eval_test(isel_mcaregs ${isel_ppcx86_lisp} ${CMAKE_CURRENT_LIST_DIR}/mcaregs.lisp)
+add_executable(ctil_mcaregs_test
+    ${PROJECT_SOURCE_DIR}/tests/ctil/mcaregs_test.c
+    ${PROJECT_SOURCE_DIR}/tools/ctil/src/mca.c
+    ${PROJECT_SOURCE_DIR}/tools/ctil/src/fuse.c)
+target_compile_definitions(ctil_mcaregs_test PRIVATE CTIL_MCA_STANDALONE CTIL_FUSE_STANDALONE)
+target_include_directories(ctil_mcaregs_test PRIVATE ${PROJECT_SOURCE_DIR}/tools/ctil/src)
+target_compile_options(ctil_mcaregs_test PRIVATE -Wall -Wextra -Wno-unused-parameter)
+target_link_libraries(ctil_mcaregs_test PRIVATE m)
+add_test(NAME ctil_mcaregs_test COMMAND $<TARGET_FILE:ctil_mcaregs_test>)
 add_executable(ctil_stoke_test
     ${PROJECT_SOURCE_DIR}/tests/ctil/stoke_test.c
     ${PROJECT_SOURCE_DIR}/tools/ctil/src/stoke.c

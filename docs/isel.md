@@ -227,6 +227,19 @@ one front-end per pair:
   (`x86-search-tiles`: a form reading CF after a flags producer, its carry
   or overflow, a result in an implicit register); the plans the recompiler
   emits (`ppu-x86-search`'s tree cover) never use them;
+* `mca.lisp` and `fuse.lisp`: a block's price as a DAG (`mca-dag-cost`:
+  the ports, the front end and the latency) and the fusion cover
+  (`fuse-cover`). Both can also price register pressure: given
+  `(spill n1 n2 ...)`, the registers of each class that the block needs at
+  once (a Sethi-Ullman count over the DAG, a lower bound for every order of
+  the block: `mca-live`, `ctil_mca_live`, `ctil_fg_cover_live`), and for
+  each value past N registers a spill: two more uops and SPILL cycles. The
+  price is never below the price with no registers, and one more register
+  never makes it higher (`ctil_mcaregs_test`). An x86 form's class is
+  what its first written operand is (`x86-mca-result-class`: a general,
+  an XMM or an opmask register); the x86-64 plans are priced with
+  `*x86-plan-registers*`, the rec's scratch registers (8 general, 16 XMM,
+  7 opmask);
 * `search.lisp`: one search driver for every pair (`search-variants`): a
   pair's front gives an instruction's cases (the field values, the writes
   in the host's terms, the guards), and a strategy plans each write: the
