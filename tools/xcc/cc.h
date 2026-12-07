@@ -232,8 +232,12 @@ uint64_t cf_num_value(const char *buf, char **end);
 /* added: C text preprocessed after the main file as the file
  * "<contract>" (the macro rewrite's models); NULL: none */
 extern const char *cf_pp_tail;
-/* added: extra search directory for quoted #include "..." */
-extern const char *cf_pp_incdir;
+/* the directories a quoted #include "..." searches after the including
+ * file's own (-I), NULL-terminated; NULL: none */
+extern const char *const *cf_pp_incdirs;
+/* #define lines read after the target's macros and before the main file
+ * (-D), as the file "<command line>"; NULL: none */
+extern const char *cf_pp_defines;
 
 /* cf_parse.c: the parser and the type checker */
 int cf_parse(struct cf_unit *u);
@@ -264,7 +268,12 @@ struct cc_image {
 	} *sym;				/* what is not static */
 	uint32_t nsym;
 };
-int cc_lower(struct cf_unit *u, const struct cc_target *tg, uint64_t base,
-    struct cc_image *img, struct sbuf *listing, int objects_in_registers);
+/* flags: CC_LOWER_REGS, objects in registers; CC_LOWER_KEEP_GOING (-k),
+ * every refusal said and no image */
+#define CC_LOWER_REGS 1
+#define CC_LOWER_KEEP_GOING 2
+int cc_lower(struct cf_unit **units, uint32_t nunit, const struct cc_target *tg,
+    uint64_t base, struct cc_image *img, struct sbuf *listing, struct sbuf *err,
+    int flags);
 
 #endif

@@ -3,14 +3,21 @@
  * cc: the command line.
  *
  *   xcc [-t TARGET] --tree FILE.c    the tree, a node a line, no handles
- *   xcc [-t TARGET] [--base ADDRESS] --bitcode FILE.c
+ *   xcc [-t TARGET] [--base ADDRESS] --bitcode FILE.c...
  *                                   the bitcode, a word a line, then the data
- *   xcc [-t TARGET] [--base ADDRESS] --lisp [-o OUT] FILE.c
+ *   xcc [-t TARGET] [--base ADDRESS] --lisp [-o OUT] FILE.c...
  *                                   the same words as a Lisp file for the
  *                                   tests of src/isa/cbc
  *                                   --frame with either: each object in the
  *                                   frame, none in a register
+ *                                   -k with either: every function and object
+ *                                   it refuses, and the names no file defines;
+ *                                   no words
  *   xcc --targets                    the targets it knows
+ *
+ * Several files are one program: a name with external linkage in one stands
+ * for its definition in another. -D NAME[=VALUE] and -I DIR as a C compiler
+ * takes them.
  */
 #include <stdlib.h>
 #include <string.h>
@@ -148,18 +155,24 @@ lisp_name(struct sbuf *b, const char *s)
 /* --frame: each object in the frame, none in a register */
 static int frame_only;
 
+/* -k: every refusal, no words */
+static int keep_going;
+
 static int
-code(struct cf_unit *u, const struct cc_target *tg, uint64_t base, int lisp,
-    const char *to)
+code(struct cf_unit **u, uint32_t nu, const struct cc_target *tg, uint64_t base,
+    int lisp, const char *to)
 {
-	const char *file = strrchr(u->path, '/') ? strrchr(u->path, '/') + 1 : u->path;
+	const char *file = strrchr(u[0]->path, '/') ? strrchr(u[0]->path, '/') + 1 :
+	    u[0]->path;
 	struct cc_image img;
-	struct sbuf out = {0};
+	struct sbuf out = {0}, err = {0};
 	uint32_t i;
 
-	if (!cc_lower(u, tg, base, &img, lisp ? NULL : &out, !frame_only)) {
-		fprintf(stderr, "%s\n", sb_str(&u->err));
-		return 1;
+	i = (uint32_t)cc_lower(u, nu, tg, base, &img, lisp ? NULL : &out, &err,
+	    (frame_only ? 0 : CC_LOWER_REGS) | (keep_going ? CC_LOWER_KEEP_GOING : 0));
+	if (keep_going || !i) {
+		fprintf(stderr, "%s\n", sb_str(&err));
+		return !i;
 	}
 	if (lisp) {
 		sb_printf(&out, ";;;; made by xcc --lisp from %s: do not edit\n"
@@ -202,24 +215,38 @@ code(struct cf_unit *u, const struct cc_target *tg, uint64_t base, int lisp,
 static int
 usage(void)
 {
-	fprintf(stderr, "usage: xcc [-t TARGET] --tree FILE.c\n"
-	    "       xcc [-t TARGET] [--base ADDRESS] [--frame] --bitcode|--lisp [-o OUT] FILE.c\n"
+	fprintf(stderr, "usage: xcc [-t TARGET] [-D NAME[=VALUE]] [-I DIR] --tree FILE.c\n"
+	    "       xcc [-t TARGET] [-D NAME[=VALUE]] [-I DIR] [--base ADDRESS] [--frame] [-k]\n"
+	    "           --bitcode|--lisp [-o OUT] FILE.c...\n"
 	    "       xcc --targets\n");
 	return 2;
+}
+
+/* -D NAME[=VALUE] as a #define line, VALUE 1 where it is not given */
+static void
+define(struct sbuf *b, const char *arg)
+{
+	const char *eq = strchr(arg, '=');
+
+	if (eq)
+		sb_printf(b, "#define %.*s %s\n", (int)(eq - arg), arg, eq + 1);
+	else
+		sb_printf(b, "#define %s 1\n", arg);
 }
 
 int
 main(int argc, char **argv)
 {
 	const struct cc_target *tg = cc_target_nth(0);
-	const char *path = NULL, *to = NULL;
-	struct cf_unit u;
-	struct sbuf out = {0};
-	char *text;
-	uint32_t i;
+	const char *to = NULL, **path, **incdir;
+	struct cf_unit **u;
+	struct sbuf out = {0}, defs = {0};
+	uint32_t i, npath = 0, nincdir = 0;
 	int a, want_tree = 0, want_code = 0;
 	uint64_t base = 0x10000;
 
+	path = xcalloc((size_t)argc, sizeof *path);
+	incdir = xcalloc((size_t)argc + 1, sizeof *incdir);
 	for (a = 1; a < argc; a++) {
 		if (strcmp(argv[a], "--targets") == 0) {
 			for (i = 0; cc_target_nth((int)i); i++)
@@ -237,38 +264,55 @@ main(int argc, char **argv)
 			want_code = 1;
 		} else if (strcmp(argv[a], "--frame") == 0) {
 			frame_only = 1;
+		} else if (strcmp(argv[a], "-k") == 0) {
+			keep_going = 1;
 		} else if (strcmp(argv[a], "--lisp") == 0) {
 			want_code = 2;
 		} else if (strcmp(argv[a], "-o") == 0 && a + 1 < argc) {
 			to = argv[++a];
 		} else if (strcmp(argv[a], "--base") == 0 && a + 1 < argc) {
 			base = strtoull(argv[++a], NULL, 0);
-		} else if (argv[a][0] != '-' && path == NULL) {
-			path = argv[a];
+		} else if (strcmp(argv[a], "-D") == 0 && a + 1 < argc) {
+			define(&defs, argv[++a]);
+		} else if (strncmp(argv[a], "-D", 2) == 0 && argv[a][2]) {
+			define(&defs, argv[a] + 2);
+		} else if (strcmp(argv[a], "-I") == 0 && a + 1 < argc) {
+			incdir[nincdir++] = argv[++a];
+		} else if (strncmp(argv[a], "-I", 2) == 0 && argv[a][2]) {
+			incdir[nincdir++] = argv[a] + 2;
+		} else if (argv[a][0] != '-') {
+			path[npath++] = argv[a];
 		} else {
+			fprintf(stderr, "xcc: no option %s\n", argv[a]);
 			return usage();
 		}
 	}
-	if (path == NULL || (!want_tree && !want_code))
+	if (npath == 0 || (!want_tree && !want_code) || (want_tree && npath > 1))
 		return usage();
-	text = slurp(path);
-	if (text == NULL) {
-		fprintf(stderr, "xcc: cannot read %s\n", path);
-		return 1;
-	}
-	memset(&u, 0, sizeof u);
-	if (!cf_preprocess(&u, path, text, tg) || !cf_parse(&u)) {
-		fprintf(stderr, "%s\n", sb_str(&u.err));
-		return 1;
+	cf_pp_incdirs = incdir;
+	cf_pp_defines = defs.n ? sb_str(&defs) : NULL;
+	u = xcalloc(npath, sizeof *u);
+	for (i = 0; i < npath; i++) {
+		char *text = slurp(path[i]);
+
+		if (text == NULL) {
+			fprintf(stderr, "xcc: cannot read %s\n", path[i]);
+			return 1;
+		}
+		u[i] = xcalloc(1, sizeof *u[i]);
+		if (!cf_preprocess(u[i], path[i], text, tg) || !cf_parse(u[i])) {
+			fprintf(stderr, "%s\n", sb_str(&u[i]->err));
+			return 1;
+		}
 	}
 	if (want_code)
-		return code(&u, tg, base, want_code == 2, to);
+		return code(u, npath, tg, base, want_code == 2, to);
 	/* not what the built-in headers declare */
-	for (i = 0; i < u.A.d[0]; i++) {
-		uint32_t n = u.A.lst[u.top + i];
+	for (i = 0; i < u[0]->A.d[0]; i++) {
+		uint32_t n = u[0]->A.lst[u[0]->top + i];
 
-		if (!(u.tk.fl[u.A.t0[n]] & CTF_BUILTIN))
-			tree(&u, &out, n, 0);
+		if (!(u[0]->tk.fl[u[0]->A.t0[n]] & CTF_BUILTIN))
+			tree(u[0], &out, n, 0);
 	}
 	fputs(sb_str(&out), stdout);
 	return 0;

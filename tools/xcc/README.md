@@ -6,8 +6,17 @@ with no toolchain for the guest. It is not in a default build: configure with
 
 ```
 xcc [-t TARGET] --tree FILE.c    the tree, a node a line, no handles
+xcc [-t TARGET] --bitcode FILE.c...   the bitcode, a word a line (below)
+xcc [-t TARGET] --lisp -o OUT FILE.c...   the same as a Lisp file for tests
 xcc --targets                    the targets it knows
 ```
+
+`-D NAME[=VALUE]` and `-I DIR` are a C compiler's. Several files are one
+program, one image: a name with external linkage in one file stands for its
+one definition in another (two definitions are refused, with both files),
+and a `static` name is each file's own. `-k` lowers every function and
+object it can, says each one it refuses and every name that no file
+defines, and writes no words: what a program still needs of xcc.
 
 ## What is here
 
@@ -99,7 +108,7 @@ floating types, a struct or union as a value (assigned, passed or returned),
 bit-fields, a string literal with a prefix (`L""`), `goto` and labels, variable arguments, more than
 8 arguments, braces left out of a nested
 initialiser, an initialiser of a static object that is not an integer constant
-(so no address), a function or object that another unit defines, a frame
+(so no address), a function or object that no file defines, a frame
 above 32752 bytes, and a big-endian target.
 
 ## Not done

@@ -66,10 +66,36 @@ static const struct {
 #define MAXARG 8
 #define NOOFF 0xffffffffu
 
+/* a unit's own tables, indexed by its symbols and nodes */
+struct lunit {
+	struct cf_unit *u;
+	uint32_t *symoff, *fnlab, *caselab, *stroff;
+	uint8_t *symreg;
+	uint32_t *sdecl, *shi, *npos;
+	uint64_t *sweight;
+	uint32_t *def;			/* the definition a name with linkage
+					 * stands for: an entry of L.defs */
+};
+
+/* a function or object with external linkage that a unit defines */
+struct ldef {
+	uint32_t name;			/* interned */
+	uint32_t unit, sym;
+};
+
 static struct {
 	struct cf_unit *u;
 	const struct cc_target *tg;
 	int pass;
+	struct lunit *units;
+	uint32_t nunit, cur;
+	struct ldef *defs;
+	uint32_t ndef;
+	/* -k: a refused function or object is reported, left out, and the
+	 * next one lowered; the names no unit defines are listed */
+	int keep_going;
+	uint32_t nrefused, nrefused_fn;
+	uint32_t *undef, nundef, cundef;
 	uint64_t base;
 	uint64_t *w;
 	uint32_t nw, cw;
@@ -114,9 +140,46 @@ refuse(const char *fmt, ...)
 	va_start(ap, fmt);
 	vsnprintf(buf, sizeof buf, fmt, ap);
 	va_end(ap);
-	sb_printf(L.err, "%s: not lowered%s%s: %s", L.u->path,
-	    L.fname ? ", in " : "", L.fname ? L.fname : "", buf);
+	/* with -k both passes refuse the same; the second one says it */
+	if (!L.keep_going || L.pass == 2)
+		sb_printf(L.err, "%s%s: not lowered%s%s: %s", L.err->n ? "\n" : "",
+		    L.u->path, L.fname ? ", in " : "", L.fname ? L.fname : "", buf);
 	longjmp(L.jb, 1);
+}
+
+/* -k: a name that no unit defines, listed once at the end */
+static void
+undefined(uint32_t name)
+{
+	uint32_t i;
+
+	for (i = 0; i < L.nundef; i++)
+		if (L.undef[i] == name)
+			return;
+	if (L.nundef == L.cundef) {
+		L.cundef = newcap(L.cundef, L.nundef + 1);
+		L.undef = xrealloc(L.undef, L.cundef * sizeof *L.undef);
+	}
+	L.undef[L.nundef++] = name;
+}
+
+/* the unit k's tables as the current ones */
+static void
+enter(uint32_t k)
+{
+	struct lunit *lu = &L.units[k];
+
+	L.cur = k;
+	L.u = lu->u;
+	L.symoff = lu->symoff;
+	L.fnlab = lu->fnlab;
+	L.caselab = lu->caselab;
+	L.stroff = lu->stroff;
+	L.symreg = lu->symreg;
+	L.sdecl = lu->sdecl;
+	L.shi = lu->shi;
+	L.sweight = lu->sweight;
+	L.npos = lu->npos;
 }
 
 /* ---- words ---- */
@@ -454,13 +517,42 @@ string_init(uint32_t t, uint32_t n, uint32_t *len)
 static uint64_t
 data_addr(uint32_t s)
 {
-	if (S_.stclass[s] == 'e' && S_.decl[s] && A_.a[S_.decl[s]] == 0 &&
-	    L.symoff[s] == NOOFF)
-		refuse("the object %s, which another unit defines", sym_str(S_.name[s]));
+	uint32_t dk = L.units[L.cur].def[s];
+
+	if (dk && (L.defs[dk].unit != L.cur || L.defs[dk].sym != s)) {
+		/* another unit's object, or this unit's under another symbol */
+		uint32_t cur = L.cur;
+		uint64_t a;
+
+		enter(L.defs[dk].unit);
+		a = data_addr(L.defs[dk].sym);
+		enter(cur);
+		return a;
+	}
+	if (dk == 0 && S_.stclass[s] != 's') {
+		if (!L.keep_going)
+			refuse("the object %s, which no file defines", sym_str(S_.name[s]));
+		undefined(S_.name[s]);
+		return L.base;
+	}
 	if (L.symoff[s] == NOOFF)
 		L.symoff[s] = data_alloc(s);
 	return L.base + 8ull * L.codewords + L.symoff[s];
 }
+
+/* the label of the function s, its unit's or the one of the unit that
+ * defines it; 0 for a name no unit defines, with -k */
+static uint32_t
+fnlabel(uint32_t s)
+{
+	if (L.fnlab[s] == 0) {
+		if (!L.keep_going)
+			refuse("the function %s, which no file defines", sym_str(S_.name[s]));
+		undefined(S_.name[s]);
+	}
+	return L.fnlab[s];
+}
+
 
 /* the subobject that the element e of a braced list for an object of type t
  * initialises ([C23] 6.7.11): its type, and its offset in *off. *pos is
@@ -802,10 +894,7 @@ addr(uint32_t n, int d)
 			address(R(d), data_addr(s));
 			return;
 		case CS_FUNC:
-			if (L.fnlab[s] == 0)
-				refuse("the function %s, which another unit defines",
-				    sym_str(S_.name[s]));
-			address(R(d), L.base + 8ull * L.lab[L.fnlab[s]]);
+			address(R(d), L.base + 8ull * L.lab[fnlabel(s)]);
 			return;
 		}
 		break;
@@ -1035,14 +1124,10 @@ call(uint32_t n, int d)
 		gen(a, d + (int)i);
 		conv(R(d + (int)i), A_.ty[a], pt, R(d + (int)i + 1));
 	}
-	if (A_.kind[callee] == CA_ID && S_.kind[A_.iv[callee]] == CS_FUNC) {
-		direct = L.fnlab[A_.iv[callee]];
-		if (direct == 0)
-			refuse("the function %s, which another unit defines",
-			    sym_str(S_.name[A_.iv[callee]]));
-	} else {
+	if (A_.kind[callee] == CA_ID && S_.kind[A_.iv[callee]] == CS_FUNC)
+		direct = fnlabel((uint32_t)A_.iv[callee]);
+	else
 		gen(callee, d + (int)na);
-	}
 	/* the values below d are in use: the callee has the same registers */
 	for (j = 0; j < d; j++)
 		mem(O_ST, 3, R(j), R_SP, 8 + 8 * j);
@@ -1051,7 +1136,7 @@ call(uint32_t n, int d)
 	keep(n, O_ST);
 	for (i = 0; i < na; i++)
 		move(i, R(d + (int)i));
-	if (direct)
+	if (A_.kind[callee] == CA_ID && S_.kind[A_.iv[callee]] == CS_FUNC)
 		branch(O_CALL, 0, direct);
 	else
 		word(O_CALLR, 0, 0, R(d + (int)na), 0);
@@ -1550,6 +1635,50 @@ function(uint32_t fn)
 	L.fname = NULL;
 }
 
+/* an object with static storage at the top level: its place and its
+ * initialiser */
+static void
+global(uint32_t n)
+{
+	uint32_t s = (uint32_t)A_.iv[n];
+
+	if (S_.kind[s] != CS_GLOBAL || (S_.stclass[s] == 'e' && A_.a[n] == 0))
+		return;
+	(void)data_addr(s);
+	if (A_.a[n])
+		init_data(S_.ty[s], A_.a[n], L.symoff[s]);
+}
+
+/* fn(n) with -k: a refusal is said, the words of n go, the next item is
+ * lowered */
+static void
+guarded(void (*fn)(uint32_t), uint32_t n)
+{
+	jmp_buf outer;
+	uint32_t nw = L.nw, fi = L.fi, cur = L.cur;
+	int isfn = A_.kind[n] == CA_FUNC;
+
+	if (!L.keep_going) {
+		fn(n);
+		return;
+	}
+	memcpy(outer, L.jb, sizeof outer);
+	if (setjmp(L.jb) == 0) {
+		fn(n);
+	} else {
+		enter(cur);
+		L.nw = nw;
+		if (isfn)
+			L.fi = fi + 1;
+		L.fname = NULL;
+		if (L.pass == 2) {
+			L.nrefused++;
+			L.nrefused_fn += isfn;
+		}
+	}
+	memcpy(L.jb, outer, sizeof outer);
+}
+
 static void
 top(uint32_t n, int what)
 {
@@ -1564,95 +1693,208 @@ top(uint32_t n, int what)
 		if (what == 0)
 			L.fnlab[A_.iv[n]] = newlab();
 		else if (what == 1)
-			function(n);
+			guarded(function, n);
 		else if (what == 3)
 			analyse(n);
 		return;
 	case CA_DECL: case CA_GDECL:
-		if (what == 2 && S_.kind[A_.iv[n]] == CS_GLOBAL &&
-		    !(S_.stclass[A_.iv[n]] == 'e' && A_.a[n] == 0)) {
-			(void)data_addr((uint32_t)A_.iv[n]);
-			if (A_.a[n])
-				init_data(S_.ty[A_.iv[n]], A_.a[n], L.symoff[A_.iv[n]]);
-		}
+		if (what == 2)
+			guarded(global, n);
 		return;
 	}
 }
 
-/* the unit as words at base: 1, or 0 with the reason in u->err. The words
- * are the code, then the data as little-endian 64-bit words. */
-int
-cc_lower(struct cf_unit *u, const struct cc_target *tg, uint64_t base,
-    struct cc_image *img, struct sbuf *listing, int objects_in_registers)
+/* every top-level item of every unit, for what (top()) */
+static void
+each_top(int what)
 {
-	uint32_t i, k, nfn = 0;
+	uint32_t k, i;
+
+	for (k = 0; k < L.nunit; k++) {
+		enter(k);
+		for (i = 0; i < A_.d[0]; i++) {
+			uint32_t n = A_.lst[L.u->top + i];
+
+			if (!(L.u->tk.fl[A_.t0[n]] & CTF_BUILTIN))
+				top(n, what);
+		}
+	}
+}
+
+/* the definitions with external linkage of unit k's top-level item n */
+static void
+find_defs(uint32_t n, struct sbuf *err)
+{
+	uint32_t i, s, j;
+	int is_def;
+
+	switch (A_.kind[n]) {
+	case CA_BLOCK:
+		for (i = 0; i < A_.b[n]; i++)
+			find_defs(A_.lst[A_.a[n] + i], err);
+		return;
+	case CA_FUNC:
+		is_def = 1;
+		break;
+	case CA_DECL: case CA_GDECL:
+		is_def = S_.kind[A_.iv[n]] == CS_GLOBAL &&
+		    (S_.stclass[A_.iv[n]] != 'e' || A_.a[n] != 0);
+		break;
+	default:
+		return;
+	}
+	s = (uint32_t)A_.iv[n];
+	if (!is_def || S_.stclass[s] == 's')
+		return;
+	for (j = 1; j < L.ndef; j++)
+		if (L.defs[j].name == S_.name[s]) {
+			if (L.defs[j].unit == L.cur && L.defs[j].sym == s)
+				return;		/* int x; ... int x = 1; */
+			sb_printf(err, "%s%s: %s is defined here and in %s", err->n ? "\n" : "",
+			    L.u->path, sym_str(S_.name[s]), L.units[L.defs[j].unit].u->path);
+			return;
+		}
+	L.defs = xrealloc(L.defs, (L.ndef + 1) * sizeof *L.defs);
+	L.defs[L.ndef].name = S_.name[s];
+	L.defs[L.ndef].unit = L.cur;
+	L.defs[L.ndef++].sym = s;
+}
+
+static void *
+table(uint32_t n, size_t size, int fill)
+{
+	void *p = xmalloc((n + 1) * size);
+
+	memset(p, fill, (n + 1) * size);
+	return p;
+}
+
+/* the units as one image at base: 1, or 0 with the reasons in err. The
+ * words are the code, then the data as little-endian 64-bit words. A name
+ * with external linkage stands for the one definition of it in the units. */
+int
+cc_lower(struct cf_unit **units, uint32_t nunit, const struct cc_target *tg,
+    uint64_t base, struct cc_image *img, struct sbuf *listing, struct sbuf *err,
+    int flags)
+{
+	uint32_t i, k, j, nfn = 0;
 
 	memset(&L, 0, sizeof L);
-	L.u = u;
 	L.tg = tg;
 	L.base = base;
 	L.lst = listing;
-	L.err = &u->err;
+	L.err = err;
+	L.keep_going = (flags & CC_LOWER_KEEP_GOING) != 0;
 	if (tg->big_endian) {
-		sb_printf(L.err, "%s: not lowered: a big-endian target", u->path);
+		sb_printf(L.err, "%s: not lowered: a big-endian target", units[0]->path);
 		return 0;
 	}
-	L.symoff = xmalloc((S_.n + 1) * sizeof *L.symoff);
-	for (i = 0; i <= S_.n; i++)
-		L.symoff[i] = NOOFF;
-	L.fnlab = xcalloc(S_.n + 1, sizeof *L.fnlab);
-	L.caselab = xcalloc(A_.n + 1, sizeof *L.caselab);
-	L.stroff = xmalloc((A_.n + 1) * sizeof *L.stroff);
-	for (i = 0; i <= A_.n; i++)
-		L.stroff[i] = NOOFF;
-	for (k = 0; k < A_.d[0]; k++)
-		if (A_.kind[A_.lst[u->top + k]] == CA_FUNC)
-			nfn++;
+	L.nunit = nunit;
+	L.units = xcalloc(nunit, sizeof *L.units);
+	L.ndef = 1;				/* entry 0: no definition */
+	L.defs = xcalloc(1, sizeof *L.defs);
+	for (k = 0; k < nunit; k++) {
+		struct cf_unit *u = units[k];
+		struct lunit *lu = &L.units[k];
+
+		lu->u = u;
+		lu->symoff = table(u->S.n, sizeof *lu->symoff, 0xff);
+		lu->fnlab = table(u->S.n, sizeof *lu->fnlab, 0);
+		lu->caselab = table(u->A.n, sizeof *lu->caselab, 0);
+		lu->stroff = table(u->A.n, sizeof *lu->stroff, 0xff);
+		lu->symreg = table(u->S.n, sizeof *lu->symreg, 0);
+		lu->sdecl = table(u->S.n, sizeof *lu->sdecl, 0);
+		lu->shi = table(u->S.n, sizeof *lu->shi, 0);
+		lu->sweight = table(u->S.n, sizeof *lu->sweight, 0);
+		lu->npos = table(u->A.n, sizeof *lu->npos, 0);
+		lu->def = table(u->S.n, sizeof *lu->def, 0);
+		for (j = 0; j < u->A.d[0]; j++)
+			if (u->A.kind[u->A.lst[u->top + j]] == CA_FUNC)
+				nfn++;
+		enter(k);
+		for (j = 0; j < u->A.d[0]; j++) {
+			uint32_t n = u->A.lst[u->top + j];
+
+			if (!(u->tk.fl[u->A.t0[n]] & CTF_BUILTIN))
+				find_defs(n, L.err);
+		}
+	}
+	if (L.err->n)
+		return 0;
+	/* each name with external linkage to its definition */
+	for (k = 0; k < nunit; k++) {
+		struct cf_syms *S = &units[k]->S;
+
+		for (i = 1; i < S->n; i++)
+			if ((S->kind[i] == CS_FUNC || S->kind[i] == CS_GLOBAL) &&
+			    S->stclass[i] != 's')
+				for (j = 1; j < L.ndef; j++)
+					if (L.defs[j].name == S->name[i]) {
+						L.units[k].def[i] = j;
+						break;
+					}
+	}
 	L.locs = xcalloc(nfn + 1, sizeof *L.locs);
 	L.saves = xcalloc(nfn + 1, sizeof *L.saves);
-	L.symreg = xcalloc(S_.n + 1, sizeof *L.symreg);
-	L.sdecl = xcalloc(S_.n + 1, sizeof *L.sdecl);
-	L.shi = xcalloc(S_.n + 1, sizeof *L.shi);
-	L.sweight = xcalloc(S_.n + 1, sizeof *L.sweight);
-	L.npos = xcalloc(A_.n + 1, sizeof *L.npos);
 	L.fregs = xcalloc(nfn + 2, sizeof *L.fregs);
 	if (setjmp(L.jb))
 		return 0;
-	if (objects_in_registers)
-		for (k = 0; k < A_.d[0]; k++) {
-			uint32_t n = A_.lst[u->top + k];
-
-			if (!(u->tk.fl[A_.t0[n]] & CTF_BUILTIN))
-				top(n, 3);
-		}
+	if (flags & CC_LOWER_REGS)
+		each_top(3);
 	for (L.pass = 1; L.pass <= 2; L.pass++) {
 		L.nw = 0;
 		L.nlab = 0;
 		L.fi = 0;
-		for (i = 0; i < 3; i++)
-			for (k = 0; k < A_.d[0]; k++) {
-				uint32_t n = A_.lst[u->top + k];
+		each_top(0);
+		/* a function another unit defines: that unit's label */
+		for (k = 0; k < nunit; k++) {
+			struct cf_syms *S = &units[k]->S;
 
-				if (!(u->tk.fl[A_.t0[n]] & CTF_BUILTIN))
-					top(n, (int)i);
+			for (i = 1; i < S->n; i++) {
+				uint32_t dk = L.units[k].def[i];
+
+				if (S->kind[i] == CS_FUNC && dk && L.units[k].fnlab[i] == 0)
+					L.units[k].fnlab[i] =
+					    L.units[L.defs[dk].unit].fnlab[L.defs[dk].sym];
 			}
+		}
+		each_top(1);
+		each_top(2);
 		if (L.pass == 1)
 			L.codewords = L.nw;
 	}
+	if (L.keep_going) {
+		for (i = 0; i < L.nundef; i++)
+			sb_printf(L.err, "%sundefined: %s", L.err->n ? "\n" : "",
+			    sym_str(L.undef[i]));
+		sb_printf(L.err, "%s%u of %u functions lowered, %u names undefined",
+		    L.err->n ? "\n" : "", nfn - L.nrefused_fn, nfn, L.nundef);
+		return L.nrefused == 0 && L.nundef == 0;
+	}
 	/* the public functions and objects, then the data after the code */
 	img->nsym = 0;
-	img->sym = xcalloc(S_.n + 1, sizeof *img->sym);
-	for (i = 1; i < S_.n; i++) {
-		if (S_.stclass[i] == 's')
-			continue;
-		if (S_.kind[i] == CS_FUNC && L.fnlab[i]) {
-			img->sym[img->nsym].name = sym_str(S_.name[i]);
-			img->sym[img->nsym].addr = base + 8ull * L.lab[L.fnlab[i]];
-			img->sym[img->nsym++].func = 1;
-		} else if (S_.kind[i] == CS_GLOBAL && L.symoff[i] != NOOFF) {
-			img->sym[img->nsym].name = sym_str(S_.name[i]);
-			img->sym[img->nsym].addr = base + 8ull * L.codewords + L.symoff[i];
-			img->sym[img->nsym++].func = 0;
+	for (k = 0; k < nunit; k++)
+		img->nsym += units[k]->S.n;
+	img->sym = xcalloc(img->nsym + 1, sizeof *img->sym);
+	img->nsym = 0;
+	for (k = 0; k < nunit; k++) {
+		struct cf_syms *S = &units[k]->S;
+
+		for (i = 1; i < S->n; i++) {
+			if (S->stclass[i] == 's' || L.units[k].def[i] == 0 ||
+			    L.defs[L.units[k].def[i]].unit != k ||
+			    L.defs[L.units[k].def[i]].sym != i)
+				continue;
+			img->sym[img->nsym].name = sym_str(S->name[i]);
+			if (S->kind[i] == CS_FUNC) {
+				img->sym[img->nsym].addr = base + 8ull *
+				    L.lab[L.units[k].fnlab[i]];
+				img->sym[img->nsym++].func = 1;
+			} else if (L.units[k].symoff[i] != NOOFF) {
+				img->sym[img->nsym].addr = base + 8ull * L.codewords +
+				    L.units[k].symoff[i];
+				img->sym[img->nsym++].func = 0;
+			}
 		}
 	}
 	img->ncode = L.nw;

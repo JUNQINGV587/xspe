@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # tools/xcc (-DXSPE_BUILD_XCC=ON), against golden files: the tree of a program of
 # ours, a node a line with each expression's C type; a program it refuses;
-# and what each target decides (sizes, alignment, char, the types of the
-# built-in headers), one file a target.
+# what each target decides (sizes, alignment, char, the types of the
+# built-in headers), one file a target; and programs lowered to the C
+# bitcode and run, each also built by the C compiler of the build.
 if(XSPE_BUILD_XCC AND TARGET xcc)
     set(cc_t ${CMAKE_CURRENT_LIST_DIR})
     function(xspe_cc_test name mode input)
@@ -15,6 +16,7 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
     endfunction()
     xspe_cc_test(xcc_tree --tree tree.c)
     xspe_cc_test(xcc_refuse --tree refuse.c)
+    xspe_cc_test(xcc_options "-D WIDTH=3 -DFLAG -I ${cc_t}/inc --tree" options.c)
     foreach(target x86_64-sysv aarch64-aapcs mipsel-o32 arm-aapcs)
         string(REPLACE "-" "_" cc_target_id ${target})
         xspe_cc_test(xcc_layout_${cc_target_id} "-t ${target} --tree" layout.c)
@@ -25,6 +27,11 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
     # compiler gives for the same file)
     xspe_cc_test(xcc_bitcode --bitcode small.c)
     xspe_cc_test(xcc_lower_refuse --bitcode nolower.c)
+    # -k: every refusal and every name no file defines, then the count;
+    # one file given twice is two that define the same names
+    xspe_cc_test(xcc_keep_going "-k --bitcode" nolower.c)
+    xspe_cc_test(xcc_undefined "-k --bitcode" undef.c)
+    xspe_cc_test(xcc_defined_twice "--bitcode ${cc_t}/undef.c" undef.c)
     set(cc_images)
     foreach(target x86_64-sysv aarch64-aapcs mipsel-o32 arm-aapcs)
         string(REPLACE "-" "_" cc_target_id ${target})
@@ -47,5 +54,32 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
         VERBATIM)
     list(APPEND cc_images ${cc_image})
     xspe_eval_test(xcc_run_frame ${XSPE_CORE} ${XSPE_CBC} ${cc_image} ${cc_t}/lower.lisp)
+    # a program of one or more files, x86_64-sysv, run two ways against one
+    # golden file: check(k) in the C bitcode's interpreter (run.lisp), and
+    # the same files built by the C compiler of the build with driver.c, on
+    # an x86-64 build machine (whose ABI is the target's)
+    macro(xcc_program name)
+        set(cc_srcs)
+        foreach(f ${ARGN})
+            list(APPEND cc_srcs ${cc_t}/${f})
+        endforeach()
+        set(cc_image ${CMAKE_CURRENT_BINARY_DIR}/xcc_${name}.lisp)
+        add_custom_command(OUTPUT ${cc_image}
+            COMMAND xcc --lisp -o ${cc_image} ${cc_srcs}
+            DEPENDS xcc ${cc_srcs}
+            COMMENT "xcc: tests/xcc ${ARGN} as bitcode"
+            VERBATIM)
+        list(APPEND cc_images ${cc_image})
+        xspe_eval_test(xcc_${name} ${XSPE_CORE} ${XSPE_CBC} ${cc_image} ${cc_t}/run.lisp)
+        if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
+            add_executable(xcc_${name}_cc ${cc_t}/driver.c ${cc_srcs})
+            target_compile_options(xcc_${name}_cc PRIVATE -w)
+            add_test(NAME xcc_${name}_cc
+                COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:xcc_${name}_cc> -DMODE= -DINPUT=
+                    -DEXPECTED=${XSPE_GOLDEN_DIR}/xcc_${name}.out -P ${PROJECT_SOURCE_DIR}/tests/golden.cmake)
+            set_tests_properties(xcc_${name}_cc PROPERTIES LABELS golden)
+        endif()
+    endmacro()
+    xcc_program(link link_a.c link_b.c)
     add_custom_target(xcc_run_images ALL DEPENDS ${cc_images})
 endif()

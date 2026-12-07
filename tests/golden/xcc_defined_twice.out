@@ -1,0 +1,3 @@
+<src>/tests/xcc/undef.c: shared is defined here and in <src>/tests/xcc/undef.c
+<src>/tests/xcc/undef.c: use is defined here and in <src>/tests/xcc/undef.c
+[exit 1]

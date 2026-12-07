@@ -2486,6 +2486,7 @@ initializer(uint32_t ty)
 }
 
 static uint32_t stmt(void);
+static uint8_t linkage(int again, uint8_t was, int now);
 
 static uint32_t
 block_items(uint32_t t0)
@@ -2546,7 +2547,7 @@ declaration(int top)
 				s = sym_new(name, ty, CS_FUNC);
 				sc_bind(name, s, 0);
 			}
-			U->S.stclass[s] = (uint8_t)d.stc;
+			U->S.stclass[s] = linkage(s == prev, U->S.stclass[s], d.stc);
 			if (top && is("{")) {
 				/* a function definition */
 				uint32_t fn = node(CA_FUNC, t0), body, k, sc = PS.nsc,
@@ -2593,7 +2594,7 @@ declaration(int top)
 				U->S.kind[s] = CS_GLOBAL;	/* static storage */
 			sc_bind(name, s, 0);
 		}
-		U->S.stclass[s] = (uint8_t)d.stc;
+		U->S.stclass[s] = linkage(s == prev, U->S.stclass[s], d.stc);
 		dn = node(CA_DECL, dt0);
 		A_.iv[dn] = s;
 		U->S.decl[s] = dn;
@@ -2635,6 +2636,17 @@ declaration(int top)
 	A_.b[n] = cnt;
 	A_.iv[n] = 1;	/* transparent: no scope */
 	return n;
+}
+
+/* the storage class a name keeps when it is declared again ([C23] 6.2.2):
+ * a static one keeps its internal linkage, and one declared without extern
+ * stays defined here when an extern declaration follows */
+static uint8_t
+linkage(int again, uint8_t was, int now)
+{
+	if (again && (was == 's' || (was == 0 && now == 'e')))
+		return was;
+	return (uint8_t)now;
 }
 
 static uint32_t

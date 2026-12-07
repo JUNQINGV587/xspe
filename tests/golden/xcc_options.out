@@ -1,0 +1,13 @@
+func width : int (void)
+  block
+    return
+      bin + : int
+        bin + : int
+          bin * : int
+            num 3 : int
+            num 10 : int
+          num 1 : int
+        bin * : int
+          num 7 : int
+          num 100 : int
+[exit 0]

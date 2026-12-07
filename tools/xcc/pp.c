@@ -1612,7 +1612,8 @@ static const char builtins_text[] =
 static void process(struct reader *r, struct ptbuf *out);
 
 const char *cf_pp_tail;
-const char *cf_pp_incdir;
+const char *const *cf_pp_incdirs;
+const char *cf_pp_defines;
 
 static void
 include_text(struct reader *r, const char *name, const char *text,
@@ -1712,8 +1713,9 @@ do_include(struct reader *r, struct ptok *t, uint32_t n, struct ptok *at,
 			snprintf(path, sizeof path, "%.*s/%s", (int)(sl - cur), cur,
 			    name);
 		text = read_file(path);
-		if (text == NULL && cf_pp_incdir && name[0] != '/') {
-			snprintf(path, sizeof path, "%s/%s", cf_pp_incdir, name);
+		for (k = 0; text == NULL && cf_pp_incdirs && cf_pp_incdirs[k] &&
+		    name[0] != '/'; k++) {
+			snprintf(path, sizeof path, "%s/%s", cf_pp_incdirs[k], name);
 			text = read_file(path);
 		}
 		if (text == NULL) {
@@ -2219,6 +2221,8 @@ cf_preprocess(struct cf_unit *u, const char *path, const char *text,
 	 * kept in */
 	if (target_text.n)
 		include_text(&r, "<target>", xstrdup(target_text.p), 1, &out);
+	if (cf_pp_defines && cf_pp_defines[0])
+		include_text(&r, "<command line>", xstrdup(cf_pp_defines), 1, &out);
 	lex_file(0, &raw);
 	rd_push(&r, raw.t, raw.n, NULL, 1, 1);
 	process(&r, &out);
