@@ -62,6 +62,9 @@
  *   X_ALIAS(to, from, len) -> 0: the pages at to show the frames of the pages at from (whole
  *     pages, the ranges apart; from paged in, the program's); -1: refused
  *   X_UNALIAS(to, len) -> 0: the pages at to their own again (what to's region gives)
+ *   X_DOS(ax | cx << 16, bx, buf, len) -> int 21h with those registers, DS:DX and DS:SI the
+ *     first 128 bytes of buf, ES:DI the next 128, the DTA the bytes from 256 (len at most 512 bytes, copied
+ *     in before and out after): ax (zero-extended), or -ax (the DOS error) when carry is set
  * X_MAPFILE, X_REGION, X_TRAP, X_DISCARD, X_ALIAS and X_UNALIAS refuse (-1) a range that meets
  * the loader's places (the alias of the low 4 MiB, the log, 0xF0000000 and up).
  * Back in real mode: LOG.TXT (the console), the report (reason, code, the exception, the
@@ -114,6 +117,7 @@
 	.set X_CLOCKHZ, 0x6F360014
 	.set X_ALIAS, 0x6F360015
 	.set X_UNALIAS, 0x6F360016
+	.set X_DOS, 0x6F360017
 
 	/* PTE bits the CPU leaves to software (AVL, bits 9 to 11) */
 	.set PTE_ALIAS, 0x200		/* the frame is another page's (X_ALIAS): never freed here */
@@ -1505,6 +1509,26 @@ rm_mkdir:
 	movl $0, rmc_ret
 	ret
 
+/* rm_dos: the DTA at iobuf + 256, then int 21h with ax the low half of rmc_off, cx its high
+ * half, bx rmc_fh, DS:DX and DS:SI iobuf, ES:DI iobuf + 128 (X_DOS) */
+rm_dos:
+	movb $0x1A, %ah
+	movw $iobuf + 256, %dx
+	int $0x21
+	movw rmc_fh, %bx
+	movl rmc_off, %eax
+	movl %eax, %ecx
+	shrl $16, %ecx
+	movw $iobuf, %dx
+	movw %dx, %si
+	movw $iobuf + 128, %di
+	int $0x21
+	movzwl %ax, %eax
+	jnc 4f
+	negl %eax
+4:	movl %eax, rmc_ret
+	ret
+
 /* rm_dup: rmc_fh duplicated */
 rm_dup:
 	movw rmc_fh, %bx
@@ -1582,6 +1606,8 @@ sys80:
 	je sys_alias
 	cmpl $X_UNALIAS, %eax
 	je sys_unalias
+	cmpl $X_DOS, %eax
+	je sys_dos
 	movl %eax, r_sys
 	movl $R_SYS, r_reason
 	jmp finish
@@ -1912,6 +1938,35 @@ sys_exit:
 	movl %eax, r_code
 	movl $R_EXIT, r_reason
 	jmp finish
+
+/* sys_dos(ax | cx << 16, bx, buf, len): len bytes of buf to iobuf, rm_dos, iobuf back */
+sys_dos:
+	movl sc_a3, %ecx
+	cmpl $512, %ecx
+	ja sys_fail
+	movl sc_a2, %esi
+	movl $iobuf, %edi
+	pushl %ds
+	pushl %es
+	popl %ds			/* ds flat, es loader */
+	movw $SEL_D32, %ax
+	movw %ax, %es
+	rep movsb
+	movw $SEL_FD, %ax
+	movw %ax, %es
+	popl %ds
+	movl sc_a0, %eax
+	movl %eax, rmc_off
+	movl sc_a1, %eax
+	movw %ax, rmc_fh
+	movl $rm_dos, %eax
+	call rm_call
+	movl sc_a2, %edi
+	movl $iobuf, %esi
+	movl sc_a3, %ecx
+	rep movsb			/* (may page the program's buffer in) */
+	movl rmc_ret, %eax
+	jmp sys_ret
 
 /* sys_mkdir(path) */
 sys_mkdir:

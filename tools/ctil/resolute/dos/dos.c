@@ -486,58 +486,508 @@ int32_t CTIL_N(host_npdrm_license)(uint32_t cid, uint32_t ea)
 	return -1;
 }
 
-/* ---- the guest file system below FS_ROOT (default KITFS) ---- */
+/* ---- the guest file system below FS_ROOT (default KITFS) ----
+ *
+ * Names. FreeDOS without a long-name driver takes 8.3 names in one case; the guest's file systems
+ * take long names and tell cases apart. Each component of a guest path has a DOS name in its DOS
+ * directory:
+ *   - a valid 8.3 name with no lower-case letter: itself;
+ *   - a valid 8.3 name with lower-case letters: its upper-case form, recorded;
+ *   - any other name, or one whose upper-case form is another recorded name's (case told apart),
+ *     or XSPENAME.LST: an alias, recorded: up to 3 of its letters (upper case, '_' for a byte that
+ *     8.3 does not take), '~', 4 base-32 digits of a hash of its exact bytes and a salt, and its
+ *     extension when that is 1 to 3 letters 8.3 takes. The salt counts up while the alias is
+ *     another's.
+ * Recorded: the DOS directory's file XSPENAME.LST holds a line "ALIAS real-name" for it, so the
+ * directory's entries give the real names (the file itself is hidden) and the names stay from run
+ * to run. A name that is not recorded but whose upper-case form is an entry that no line names is
+ * that entry (marked choice: a file that DOS tools put there has no case; such a name and its other
+ * cases are one file). tools/dosload/dos86.py --fs makes and reads the same lists.
+ */
 
 enum { FS_ENOENT = -1, FS_EEXIST = -2, FS_EISDIR = -3, FS_EBADF = -4, FS_EIO = -5, FS_EMFILE = -6,
        FS_EINVAL = -7, FS_ENOTDIR = -8, FS_ENOTEMPTY = -9 };
 
-/* the DOS path of the LEN-byte guest path at EA: the root, then the path with '/' as '\' */
-static char *fs_path(uint32_t ea, uint32_t len, char *buf, size_t size)
+#define FS_LST "XSPENAME.LST"
+#define FS_PATH 128 /* the loader's paths: at most 127 bytes */
+
+static const char *fs_root(void)
 {
 	const char *root = dos_getenv(CTIL_ENV("FS_ROOT"));
-	size_t r, i;
-	if (!root || !*root)
-		root = "KITFS";
-	r = strlen(root);
-	if (r + len + 1 > size)
-		return NULL;
-	memcpy(buf, root, r);
-	for (i = 0; i < len; i++) {
-		char c = (char)*CTIL_N(mem_at)((uint32_t)(ea + i));
-		buf[r + i] = c == '/' ? '\\' : c;
-	}
-	buf[r + len] = 0;
-	return buf;
+	return root && *root ? root : "KITFS";
 }
+
+/* X_DOS's buffer: DS:DX and DS:SI at 0, ES:DI at 128, the DTA at 256 (find first and next) */
+static char dos_io[512];
+
+/* int 21h AX with BX, CX, DS:DX = DS:SI = P1, ES:DI = P2 (NULL: as they are) -> AX, or -(the DOS error) */
+static int32_t dos_call(uint32_t ax, uint32_t bx, uint32_t cx, const char *p1, const char *p2)
+{
+	if (p1)
+		strcpy(dos_io, p1);
+	if (p2)
+		strcpy(dos_io + 128, p2);
+	return dos_sys(DOS_X_DOS, ax | cx << 16, bx, (uint32_t)(uintptr_t)dos_io, sizeof dos_io);
+}
+
+/* a find's entry (the DTA of int 21h 4Eh and 4Fh: the attribute at 21, the time at 22, the date
+ * at 24, the size at 26, the name at 30) *(unverified: the layout from memory of Ralf Brown's
+ * Interrupt List; FreeDOS keeps the search's state in the DTA's first 21 bytes, so a copy of
+ * the DTA goes on with it)* */
+struct fs_find {
+	uint8_t attr;
+	uint16_t time, date;
+	uint32_t size;
+	char name[13];
+};
+
+static int fs_found(int32_t r, struct fs_find *f)
+{
+	const uint8_t *d = (const uint8_t *)dos_io + 256;
+	if (r < 0)
+		return 0;
+	f->attr = d[21];
+	f->time = (uint16_t)(d[22] | d[23] << 8);
+	f->date = (uint16_t)(d[24] | d[25] << 8);
+	f->size = (uint32_t)d[26] | (uint32_t)d[27] << 8 | (uint32_t)d[28] << 16 | (uint32_t)d[29] << 24;
+	memcpy(f->name, d + 30, 13);
+	f->name[12] = 0;
+	return 1;
+}
+
+/* the first entry PATTERN names, directories, hidden and system files too -> 1, or 0 for none */
+static int fs_first(const char *pattern, struct fs_find *f) { return fs_found(dos_call(0x4E00, 0, 0x16, pattern, NULL), f); }
+
+static int fs_isdir(const struct fs_find *f) { return (f->attr & 0x10) != 0; }
+
+/* DIR '\' NAME in BUF -> 0, -1 when it does not fit */
+static int fs_join(char *buf, const char *dir, const char *name)
+{
+	size_t d = strlen(dir), n = strlen(name);
+	if (d + 1 + n >= FS_PATH)
+		return -1;
+	memcpy(buf, dir, d);
+	buf[d] = '\\';
+	memcpy(buf + d + 1, name, n + 1);
+	return 0;
+}
+
+static int fs_exists(const char *dir, const char *name)
+{
+	char p[FS_PATH];
+	struct fs_find f;
+	return fs_join(p, dir, name) == 0 && fs_first(p, &f);
+}
+
+/* ---- the lists (XSPENAME.LST): the last LST_SLOTS directories' kept ---- */
+
+#define LST_SLOTS 4
+#define LST_SIZE 8192
+static struct {
+	char dir[FS_PATH]; /* the DOS directory ("": a free slot) */
+	uint32_t n, age;
+	char text[LST_SIZE];
+} lst[LST_SLOTS];
+static uint32_t lst_clock;
+
+static unsigned lst_load(const char *dir)
+{
+	char p[FS_PATH];
+	unsigned s, old = 0;
+	int32_t fd, k;
+	for (s = 0; s < LST_SLOTS; s++) {
+		if (lst[s].dir[0] && !strcmp(lst[s].dir, dir)) {
+			lst[s].age = ++lst_clock;
+			return s;
+		}
+		if (lst[old].dir[0] && (!lst[s].dir[0] || lst[s].age < lst[old].age))
+			old = s;
+	}
+	s = old;
+	strcpy(lst[s].dir, dir);
+	lst[s].age = ++lst_clock;
+	lst[s].n = 0;
+	if (fs_join(p, dir, FS_LST) == 0 && (fd = dos_sys(DOS_SYS_OPEN, (uint32_t)(uintptr_t)p, 0, 0, 0)) >= 0) {
+		k = dos_sys(DOS_SYS_READ, (uint32_t)fd, (uint32_t)(uintptr_t)lst[s].text, LST_SIZE, 0);
+		dos_sys(DOS_SYS_CLOSE, (uint32_t)fd, 0, 0, 0);
+		if (k == LST_SIZE)
+			REFUSE("a list of names (XSPENAME.LST) past 8 KiB: the rest is not read");
+		lst[s].n = k > 0 ? (uint32_t)k : 0;
+	}
+	return s;
+}
+
+/* the line of slot S whose alias (REAL 0) or real name (REAL 1) is NAME: its alias copied to ALIAS
+ * (NULL: not) -> its offset, or -1 */
+static int32_t lst_find(unsigned s, int real, const char *name, char *alias)
+{
+	const char *t = lst[s].text, *end = t + lst[s].n, *p = t;
+	size_t k = strlen(name);
+	while (p < end) {
+		const char *e = memchr(p, '\n', (size_t)(end - p)), *sp, *le;
+		if (!e)
+			e = end;
+		le = e > p && e[-1] == '\r' ? e - 1 : e;
+		sp = memchr(p, ' ', (size_t)(le - p));
+		if (sp && sp - p <= 12) {
+			const char *w = real ? sp + 1 : p;
+			size_t wn = real ? (size_t)(le - sp - 1) : (size_t)(sp - p);
+			if (wn == k && !memcmp(w, name, k)) {
+				if (alias) {
+					memcpy(alias, p, (size_t)(sp - p));
+					alias[sp - p] = 0;
+				}
+				return (int32_t)(p - t);
+			}
+		}
+		p = e + (e < end);
+	}
+	return -1;
+}
+
+/* slot S back to its file: removed when the list is empty */
+static int lst_save(unsigned s)
+{
+	char p[FS_PATH];
+	int32_t fd, k;
+	if (fs_join(p, lst[s].dir, FS_LST) < 0)
+		return -1;
+	if (lst[s].n == 0) {
+		dos_call(0x4100, 0, 0, p, NULL);
+		return 0;
+	}
+	fd = dos_sys(DOS_SYS_OPEN, (uint32_t)(uintptr_t)p, 1, 0, 0);
+	if (fd < 0)
+		return -1;
+	k = dos_sys(DOS_SYS_WRITE, (uint32_t)fd, (uint32_t)(uintptr_t)lst[s].text, lst[s].n, 0);
+	dos_sys(DOS_SYS_CLOSE, (uint32_t)fd, 0, 0, 0);
+	return k == (int32_t)lst[s].n ? 0 : -1;
+}
+
+/* ---- guest names to DOS names ---- */
+
+/* a byte an 8.3 name takes ('~' is the aliases') */
+static int fs_char83(unsigned c)
+{
+	return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+	       (c && c < 0x80 && strchr("_-!#$%&'(){}@^`", (int)c));
+}
+
+static char fs_upper(char c) { return c >= 'a' && c <= 'z' ? (char)(c - 32) : c; }
+
+/* NAME a valid 8.3 name and not a device's */
+static int fs_valid83(const char *name)
+{
+	static const char *const dev[] = {"CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4",
+					   "LPT1", "LPT2", "LPT3", "CLOCK$"};
+	char base[9];
+	size_t i = 0, b, e = 0;
+	unsigned d;
+	while (name[i] && name[i] != '.') {
+		if (i == 8 || !fs_char83((unsigned char)name[i]))
+			return 0;
+		base[i] = fs_upper(name[i]);
+		i++;
+	}
+	b = i;
+	if (b == 0)
+		return 0;
+	base[b] = 0;
+	if (name[i] == '.') {
+		for (i++; name[i]; i++, e++)
+			if (e == 3 || !fs_char83((unsigned char)name[i]))
+				return 0;
+		if (e == 0)
+			return 0;
+	}
+	for (d = 0; d < sizeof dev / sizeof dev[0]; d++)
+		if (!strcmp(base, dev[d]))
+			return 0;
+	return 1;
+}
+
+/* the alias of NAME for SALT in ALIAS (13 bytes): FNV-1a of the salt's byte and the name's */
+static void fs_alias(const char *name, unsigned salt, char *alias)
+{
+	static const char digit[] = "0123456789ABCDEFGHIJKLMNOPQRSTUV";
+	const char *dot = strrchr(name, '.');
+	uint32_t h = (2166136261u ^ (salt & 0xFFu)) * 16777619u;
+	size_t i, k = 0, e;
+	for (i = 0; name[i]; i++)
+		h = (h ^ (unsigned char)name[i]) * 16777619u;
+	for (i = 0; name[i] && &name[i] != dot && k < 3; i++)
+		if (name[i] != '.')
+			alias[k++] = fs_char83((unsigned char)name[i]) ? fs_upper(name[i]) : '_';
+	alias[k++] = '~';
+	for (i = 0; i < 4; i++)
+		alias[k++] = digit[h >> (5 * i) & 31];
+	if (dot && dot != name && (e = strlen(dot + 1)) >= 1 && e <= 3) {
+		for (i = 1; i <= e && fs_char83((unsigned char)dot[i]); i++)
+			;
+		if (i > e) {
+			alias[k++] = '.';
+			for (i = 1; i <= e; i++)
+				alias[k++] = fs_upper(dot[i]);
+		}
+	}
+	alias[k] = 0;
+}
+
+/* Far directories. DOS takes a path of at most DOS_PATH_MAX bytes with its drive *(measured in
+ * FreeDOS 1.4: a mkdir of 67 failed, of 59 worked; MS-DOS's current directory is 67 bytes with
+ * its NUL (unverified))*, and a PS3 path is deep: a directory whose entries could pass that is
+ * made far, ROOT\~FAR\<8 base-32 digits of a hash of its parent's DOS path and its name>, its
+ * parent's list naming it by the line "*DIGITS real-name". A far directory is moved by its lines
+ * alone (to any directory) */
+#define DOS_PATH_MAX 66
+static size_t fs_root_abs; /* the length of the root's whole DOS path (int 21h 60h) */
+
+/* the whole DOS path's length of P, a path below the root */
+static size_t fs_abs(const char *p) { return fs_root_abs + strlen(p) - strlen(fs_root()); }
+
+/* the far directory ID's DOS path in P (ID "": the folder of them, with its '\\') */
+static void fs_far_path(const char *id, char *p)
+{
+	const char *root = fs_root();
+	size_t r = strlen(root);
+	memcpy(p, root, r);
+	memcpy(p + r, "\\~FAR\\", 6);
+	strcpy(p + r + 6, id);
+}
+
+/* a far name for NAME in the DOS directory DIR and SALT in ID (9 bytes) */
+static void fs_far_name(const char *dir, const char *name, uint32_t salt, char *id)
+{
+	static const char digit[] = "0123456789ABCDEFGHIJKLMNOPQRSTUV";
+	uint32_t h = (2166136261u ^ (salt & 0xFFu)) * 16777619u, g;
+	const char *p;
+	unsigned i;
+	for (p = dir; *p; p++)
+		h = (h ^ (unsigned char)*p) * 16777619u;
+	h = (h ^ '\\') * 16777619u;
+	for (p = name; *p; p++)
+		h = (h ^ (unsigned char)*p) * 16777619u;
+	g = (h ^ 0x5Au) * 16777619u;
+	for (i = 0; i < 4; i++) {
+		id[i] = digit[h >> (5 * i) & 31];
+		id[4 + i] = digit[g >> (5 * i + 7) & 31];
+	}
+	id[8] = 0;
+}
+
+/* a guest path resolved: its DOS path, and its last component */
+struct fs_name {
+	char path[FS_PATH];
+	char dir[FS_PATH]; /* the DOS directory whose list names it */
+	char real[256];    /* the last component as the guest gave it */
+	char alias[13];    /* its DOS name, or '*' and a far directory's (fs_far) */
+	uint8_t recorded;  /* the directory's list has its line */
+	uint8_t record;    /* a new entry of that name needs a line */
+};
+
+/* the DOS name of the component NAME in the DOS directory DIR -> 0, or -1 when none is free */
+static int fs_lookup(const char *dir, const char *name, struct fs_name *n)
+{
+	unsigned s = lst_load(dir), salt;
+	size_t i;
+	n->recorded = n->record = 0;
+	if (!strcmp(name, ".") || !strcmp(name, "..")) {
+		strcpy(n->alias, name);
+		return 0;
+	}
+	if (lst_find(s, 1, name, n->alias) >= 0) {
+		n->recorded = 1;
+		return 0;
+	}
+	if (fs_valid83(name)) {
+		for (i = 0; name[i]; i++)
+			n->alias[i] = fs_upper(name[i]);
+		n->alias[i] = 0;
+		if (strcmp(n->alias, FS_LST) && lst_find(s, 0, n->alias, NULL) < 0) {
+			n->record = strcmp(name, n->alias) && !fs_exists(dir, n->alias);
+			return 0;
+		}
+	}
+	for (salt = 0; salt < 256; salt++) {
+		fs_alias(name, salt, n->alias);
+		if (lst_find(s, 0, n->alias, NULL) < 0 && !fs_exists(dir, n->alias)) {
+			n->record = 1;
+			return 0;
+		}
+	}
+	return -1;
+}
+
+static int fs_record(const struct fs_name *n);
+
+/* the LEN-byte guest path G in N -> 0, or -1 (too long, a byte below 0x20, no alias free) */
+static int fs_resolve_name(const char *g, size_t len, struct fs_name *n)
+{
+	const char *root = fs_root();
+	size_t at = strlen(root), i = 0, k, a;
+	if (at >= FS_PATH)
+		return -1;
+	memcpy(n->path, root, at + 1);
+	memcpy(n->dir, root, at + 1);
+	n->real[0] = n->alias[0] = 0;
+	n->recorded = n->record = 0;
+	while (i < len) {
+		while (i < len && g[i] == '/')
+			i++;
+		if (i == len)
+			break;
+		for (k = 0; i < len && g[i] != '/'; i++, k++) {
+			if (k + 1 >= sizeof n->real || (unsigned char)g[i] < 0x20)
+				return -1;
+			n->real[k] = g[i];
+		}
+		n->real[k] = 0;
+		memcpy(n->dir, n->path, at + 1);
+		if (fs_lookup(n->path, n->real, n) < 0)
+			return -1;
+		if (n->alias[0] == '*') {
+			fs_far_path(n->alias + 1, n->path);
+			at = strlen(n->path);
+			continue;
+		}
+		a = strlen(n->alias);
+		if (at + 1 + a >= FS_PATH)
+			return -1;
+		n->path[at] = '\\';
+		memcpy(n->path + at + 1, n->alias, a + 1);
+		at += 1 + a;
+	}
+	return 0;
+}
+
+/* a new directory N where it is: when its entries' DOS paths could pass DOS_PATH_MAX, far (its
+ * alias '*' and a far name) -> 0, or -1 */
+static int fs_mkdir_name(struct fs_name *n)
+{
+	char p[FS_PATH];
+	struct fs_find f;
+	uint32_t salt;
+	if (fs_abs(n->path) + 13 > DOS_PATH_MAX) {
+		for (salt = 0;; salt++) {
+			if (salt == 256)
+				return -1;
+			n->alias[0] = '*';
+			fs_far_name(n->dir, n->real, salt, n->alias + 1);
+			fs_far_path(n->alias + 1, p);
+			if (!fs_first(p, &f))
+				break;
+		}
+		fs_far_path("", p);
+		p[strlen(p) - 1] = 0;
+		dos_sys(DOS_SYS_MKDIR, (uint32_t)(uintptr_t)p, 0, 0, 0);
+		fs_far_path(n->alias + 1, n->path);
+		n->record = 1;
+	}
+	if (dos_sys(DOS_SYS_MKDIR, (uint32_t)(uintptr_t)n->path, 0, 0, 0) < 0)
+		return -1;
+	if (fs_record(n) < 0) {
+		dos_call(0x3A00, 0, 0, n->path, NULL);
+		return -2;
+	}
+	return 0;
+}
+
+/* the LEN-byte guest path at EA in N, as fs_resolve_name; the first time, the root and the
+ * mounts' folders are made (as unix.c's fs_root) */
+static int fs_resolve(uint32_t ea, uint32_t len, struct fs_name *n)
+{
+	static const char *const mounts[] = {"/dev_hdd0", "/dev_hdd1", "/dev_usb000", "/dev_bdvd", "/app_home"};
+	static int made;
+	char g[1024];
+	uint32_t i;
+	if (!made) {
+		struct fs_find f;
+		made = 1;
+		dos_sys(DOS_SYS_MKDIR, (uint32_t)(uintptr_t)fs_root(), 0, 0, 0);
+		/* the root's whole DOS path (int 21h 60h, truename), for DOS_PATH_MAX */
+		fs_root_abs = dos_call(0x6000, 0, 0, fs_root(), NULL) >= 0 ? strlen(dos_io + 128) : strlen(fs_root()) + 3;
+		for (i = 0; i < sizeof mounts / sizeof mounts[0]; i++)
+			if (fs_resolve_name(mounts[i], strlen(mounts[i]), n) == 0 && !fs_first(n->path, &f))
+				fs_mkdir_name(n);
+	}
+	if (len >= sizeof g)
+		return -1;
+	for (i = 0; i < len; i++)
+		g[i] = (char)*CTIL_N(mem_at)((uint32_t)(ea + i));
+	return fs_resolve_name(g, len, n);
+}
+
+
+/* N's line added to its directory's list (when it needs one) -> 0, or -1 */
+static int fs_record(const struct fs_name *n)
+{
+	size_t a = strlen(n->alias), r = strlen(n->real);
+	unsigned s;
+	if (!n->record)
+		return 0;
+	s = lst_load(n->dir);
+	if (lst[s].n + a + r + 3 > LST_SIZE) {
+		REFUSE("a list of names (XSPENAME.LST) past 8 KiB: a new long name");
+		return -1;
+	}
+	memcpy(lst[s].text + lst[s].n, n->alias, a);
+	lst[s].text[lst[s].n + a] = ' ';
+	memcpy(lst[s].text + lst[s].n + a + 1, n->real, r);
+	memcpy(lst[s].text + lst[s].n + a + 1 + r, "\r\n", 2);
+	lst[s].n += (uint32_t)(a + r + 3);
+	return lst_save(s);
+}
+
+/* ---- the calls ---- */
 
 #define FS_MAX 16
 static int32_t fs_fd[FS_MAX];
+static uint32_t fs_flags[FS_MAX];
 static uint8_t fs_used[FS_MAX];
+static char fs_hpath[FS_MAX][FS_PATH]; /* the DOS path each was opened by */
+static struct fs_name fs_a;
 
 static int32_t fs_handle(uint32_t h) { return h < FS_MAX && fs_used[h] ? fs_fd[h] : -1; }
 
 int32_t CTIL_N(host_fs_open)(uint32_t path, uint32_t len, uint32_t flags)
 {
-	char p[128];
-	int h;
+	struct fs_name *n = &fs_a;
+	struct fs_find f;
+	int h, had;
 	int32_t fd;
-	if (!fs_path(path, len, p, sizeof p))
+	if (fs_resolve(path, len, n) < 0)
 		return FS_EINVAL;
 	for (h = 0; h < FS_MAX && fs_used[h]; h++)
 		;
 	if (h == FS_MAX)
 		return FS_EMFILE;
-	/* O_TRUNC or O_CREAT on a write: a new file; else open as it is */
-	if ((flags & 3) != 0 && (flags & 01100))
-		fd = dos_sys(DOS_SYS_OPEN, (uint32_t)(uintptr_t)p, 1, 0, 0);
+	had = fs_first(n->path, &f);
+	if (had && fs_isdir(&f))
+		return FS_EISDIR;
+	if (had && (flags & 0100) && (flags & 0200))
+		return FS_EEXIST;
+	if (!had && !(flags & 0100))
+		return FS_ENOENT;
+	/* a new file, or O_TRUNC on a write: made (empty); else opened as it is */
+	if (!had || ((flags & 3) != 0 && (flags & 01000)))
+		fd = dos_sys(DOS_SYS_OPEN, (uint32_t)(uintptr_t)n->path, 1, 0, 0);
 	else
-		fd = dos_sys(DOS_SYS_OPEN, (uint32_t)(uintptr_t)p, (flags & 3) ? 2 : 0, 0, 0);
+		fd = dos_sys(DOS_SYS_OPEN, (uint32_t)(uintptr_t)n->path, (flags & 3) ? 2 : 0, 0, 0);
 	if (fd < 0)
 		return FS_ENOENT;
+	if (!had) {
+			if (fs_record(n) < 0) {
+			dos_sys(DOS_SYS_CLOSE, (uint32_t)fd, 0, 0, 0);
+			dos_call(0x4100, 0, 0, n->path, NULL);
+			return FS_EIO;
+		}
+	}
 	if (flags & 02000)
 		dos_sys(DOS_SYS_LSEEK, (uint32_t)fd, 0, 2, 0);
 	fs_fd[h] = fd;
+	fs_flags[h] = flags;
 	fs_used[h] = 1;
+	strcpy(fs_hpath[h], n->path);
 	return h;
 }
 
@@ -572,6 +1022,9 @@ int64_t CTIL_N(host_fs_write)(uint32_t h, uint32_t ea, uint64_t n)
 	if (n > room)
 		n = room;
 	k = dos_sys(DOS_SYS_WRITE, (uint32_t)fd, (uint32_t)(uintptr_t)CTIL_N(mem_at)(ea), (uint32_t)n, 0);
+	/* committed (int 21h 68h *(unverified)*: the buffers written and the directory entry's size set),
+	 * so that what was written is there when the machine stops with the file open, as on unix */
+	dos_call(0x6800, (uint32_t)fd, 0, NULL, NULL);
 	return k < 0 || (uint64_t)k != n ? FS_EIO : (int64_t)k;
 }
 
@@ -597,26 +1050,34 @@ int64_t CTIL_N(host_fs_size)(uint32_t h)
 
 int64_t CTIL_N(host_fs_stat)(uint32_t path, uint32_t len)
 {
-	char p[128];
-	int32_t fd, end;
-	if (!fs_path(path, len, p, sizeof p))
+	struct fs_find f;
+	uint32_t h;
+	if (fs_resolve(path, len, &fs_a) < 0)
 		return FS_EINVAL;
-	fd = dos_sys(DOS_SYS_OPEN, (uint32_t)(uintptr_t)p, 0, 0, 0);
-	if (fd < 0)
+	if (!fs_first(fs_a.path, &f))
 		return FS_ENOENT;
-	end = dos_sys(DOS_SYS_LSEEK, (uint32_t)fd, 0, 2, 0);
-	dos_sys(DOS_SYS_CLOSE, (uint32_t)fd, 0, 0, 0);
-	return end < 0 ? FS_EIO : (int64_t)(uint32_t)end;
+	if (fs_isdir(&f))
+		return FS_EISDIR;
+	/* DOS writes a file's size to its directory entry at the close: an open file's is its handle's */
+	for (h = 0; h < FS_MAX; h++)
+		if (fs_used[h] && !strcmp(fs_hpath[h], fs_a.path))
+			return CTIL_N(host_fs_size)(h);
+	return (int64_t)f.size;
 }
 
 int32_t CTIL_N(host_fs_mkdir)(uint32_t path, uint32_t len)
 {
-	char p[128];
-	const char *root = dos_getenv(CTIL_ENV("FS_ROOT"));
-	if (!fs_path(path, len, p, sizeof p))
+	struct fs_name *n = &fs_a;
+	struct fs_find f;
+	if (fs_resolve(path, len, n) < 0)
 		return FS_EINVAL;
-	dos_sys(DOS_SYS_MKDIR, (uint32_t)(uintptr_t)(root && *root ? root : "KITFS"), 0, 0, 0);
-	return dos_sys(DOS_SYS_MKDIR, (uint32_t)(uintptr_t)p, 0, 0, 0) < 0 ? FS_EEXIST : 0;
+	if (fs_first(n->path, &f))
+		return FS_EEXIST;
+	switch (fs_mkdir_name(n)) {
+	case 0: return 0;
+	case -1: return FS_ENOENT;
+	default: return FS_EIO;
+	}
 }
 
 int32_t CTIL_N(host_fs_unlink)(uint32_t path, uint32_t len)

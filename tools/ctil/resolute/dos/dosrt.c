@@ -86,6 +86,44 @@ int strncmp(const char *a, const char *b, size_t n)
 	return 0;
 }
 
+char *strcpy(char *restrict d, const char *restrict s)
+{
+	char *r = d;
+	while ((*d++ = *s++) != 0)
+		;
+	return r;
+}
+
+char *strchr(const char *s, int c)
+{
+	for (;; s++) {
+		if (*s == (char)c)
+			return (char *)s;
+		if (!*s)
+			return NULL;
+	}
+}
+
+char *strrchr(const char *s, int c)
+{
+	const char *r = NULL;
+	for (;; s++) {
+		if (*s == (char)c)
+			r = s;
+		if (!*s)
+			return (char *)r;
+	}
+}
+
+void *memchr(const void *s, int c, size_t n)
+{
+	const unsigned char *p = s;
+	for (; n; n--, p++)
+		if (*p == (unsigned char)c)
+			return (void *)p;
+	return NULL;
+}
+
 void abort(void) { dos_fatal("abort", "a resolute"); }
 
 /* libm's error reporting (FreeBSD's msun sets errno on a domain error) */
