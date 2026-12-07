@@ -48,6 +48,8 @@
 (defhook nvn-texture-pool-set-debug-label (o label) 0)
 (defhook nvn-sampler-pool-set-debug-label (o label) 0)
 (defhook nvn-program-set-debug-label (o label) 0)
+(defhook nvn-sync-set-debug-label (o label) 0)
+(defhook nvn-window-set-debug-label (o label) 0)
 (defhook nvn-buffer-get-debug-id (buf) 0)
 (defhook nvn-texture-get-debug-id (tex) 0)
 (defhook nvn-sampler-get-debug-id (s) 0)
