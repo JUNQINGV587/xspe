@@ -3202,6 +3202,8 @@ int main(int argc, char **argv)
 	int vga = 0, popup = 0, sub = -1, tipx = -1, tipy = -1;
 	const char *openp = NULL, *formp = NULL, *isalist = NULL, *isap = NULL, *insnp = NULL;
 	int imode = -1;
+	const char *optfmt = NULL;
+	int vkset = 0; /* 1: --vk-limits given */
 	int graph = 0, nclick = 0, clicks[16];
 	const char *kitarg = NULL;
 	const char **defs = calloc((size_t)argc + 1, sizeof *defs);
@@ -3219,6 +3221,7 @@ int main(int argc, char **argv)
 			jobs = atoi(argv[++i]);
 		} else if (!strcmp(s, "--vk-limits") && more) {
 			vk = argv[++i];
+			vkset = 1;
 		} else if (!strncmp(s, "-D", 2) && (s[2] || more)) {
 			const char *d = s[2] ? s + 2 : argv[++i];
 			if (!strchr(d, '=')) {
@@ -3265,6 +3268,16 @@ int main(int argc, char **argv)
 			sub = !strcmp(t, "config") ? SUB_CONF : !strcmp(t, "log") ? SUB_LOG : SUB_DESC;
 		} else if (!strcmp(s, "--open") && more) {
 			openp = argv[++i];
+		} else if (!strcmp(s, "--options") && more) {
+			/* --options MACHINE [MODE] [--format lh|gui] */
+			build = 1;
+			machine = argv[++i];
+			if (i + 1 < argc && argv[i + 1][0] != '-')
+				mode = argv[++i];
+			optfmt = optfmt ? optfmt : "lh";
+			vkset = vkset ? vkset : 2;
+		} else if (!strcmp(s, "--format") && more) {
+			optfmt = argv[++i];
 		} else if (!strcmp(s, "--isa") && more) {
 			isap = argv[++i];
 		} else if (!strcmp(s, "--insn") && more) {
@@ -3380,8 +3393,9 @@ int main(int argc, char **argv)
 			out = outbuf;
 		}
 		setvbuf(stdout, NULL, _IOLBF, 0);
-		BuildOpts o = {srcbuf, out, machine, mode, vk, self, jobs > 0 ? jobs : ncpu(), cfg, defs};
-		return kit_build(&o);
+		BuildOpts o = {srcbuf, out, machine, mode, optfmt && vkset != 1 ? NULL : vk, self, jobs > 0 ? jobs : ncpu(),
+			       cfg, defs};
+		return optfmt ? kit_options(&o, optfmt) : kit_build(&o);
 	}
 	App *a = calloc(1, sizeof *a);
 	app_init(a, self, srcbuf, machine, mode);

@@ -941,7 +941,8 @@ static Cmk *configure(const BuildOpts *o, char **ccp)
 	cmk_cache(m, "XSPE_MACHINE", o->machine);
 	if (o->mode && *o->mode)
 		cmk_cache(m, "XSPE_MODE", o->mode);
-	cmk_cache(m, "XSPE_VK_LIMITS", o->vk_limits && *o->vk_limits ? o->vk_limits : "spec");
+	if (o->vk_limits && *o->vk_limits) /* NULL (gui --options): cmake/vklimits.cmake's own default, as cmake's */
+		cmk_cache(m, "XSPE_VK_LIMITS", o->vk_limits);
 	cmk_cache(m, "XSPE_WITH_FFMPEG", "OFF");
 	cmk_cache(m, "XSPE_ENABLE_TESTING", "OFF");
 	for (const char **d = o->defs; d && *d; d++) {
@@ -958,7 +959,7 @@ static Cmk *configure(const BuildOpts *o, char **ccp)
 	printf("-- %s/CMakeLists.txt, read by the GUI (no cmake binary): XSPE_MACHINE=%s XSPE_MODE=%s XSPE_VK_LIMITS=%s "
 	       "XSPE_WITH_FFMPEG=OFF\n",
 	       o->src, o->machine, o->mode && *o->mode ? o->mode : "(the machine's first)",
-	       o->vk_limits && *o->vk_limits ? o->vk_limits : "spec");
+	       o->vk_limits && *o->vk_limits ? o->vk_limits : "(its default)");
 	fflush(stdout);
 	if (cmk_project(m, o->src, o->out)) {
 		printf("error: %s\n", cmk_error(m));
@@ -968,6 +969,62 @@ static Cmk *configure(const BuildOpts *o, char **ccp)
 	}
 	*ccp = cc;
 	return m;
+}
+
+static int cmp_opt(const void *x, const void *y)
+{
+	return strcmp((*(const CmkOpt *const *)x)->name, (*(const CmkOpt *const *)y)->name);
+}
+
+int kit_options(const BuildOpts *o, const char *format)
+{
+	mkdirs(o->out);
+	char gdir[PATH_MAX];
+	snprintf(gdir, sizeof gdir, "%s/CMakeFiles", o->out);
+	mkdirs(gdir);
+	fflush(stdout);
+	int keep = dup(1);
+	dup2(2, 1);
+	char *cc = NULL;
+	Cmk *m = configure(o, &cc);
+	fflush(stdout);
+	dup2(keep, 1);
+	close(keep);
+	if (!m)
+		return 1;
+	size_t n = cmk_nopts(m);
+	const CmkOpt **v = xmalloc((n ? n : 1) * sizeof *v);
+	for (size_t i = 0; i < n; i++)
+		v[i] = cmk_opt(m, i);
+	qsort(v, n, sizeof *v, cmp_opt);
+	int lh = !strcmp(format, "lh");
+	if (lh)
+		printf("-- Cache values\n");
+	size_t sl = strlen(o->src);
+	for (size_t i = 0; i < n; i++) {
+		const CmkOpt *q = v[i];
+		const char *val = cmk_cache_get(m, q->name);
+		if (!val)
+			val = "";
+		if (lh) {
+			if (q->advanced || !strcmp(q->type, "INTERNAL") || !strcmp(q->type, "STATIC"))
+				continue;
+			printf("// %s\n%s:%s=%s\n\n", q->doc, q->name, q->type, val);
+			continue;
+		}
+		const char *f = !strncmp(q->file, o->src, sl) && q->file[sl] == '/' ? q->file + sl + 1 : q->file;
+		printf("%s\t%s\t%s\t%s\t%d\t%s\t%d\t", q->name, q->type, val, q->def, q->advanced, f, q->line);
+		for (size_t k = 0; k < q->strings.n; k++)
+			printf("%s%s", k ? "|" : "", q->strings.v[k]);
+		printf("\t");
+		for (const char *d = q->doc; *d; d++)
+			putchar(*d == '\t' || *d == '\n' ? ' ' : *d);
+		printf("\n");
+	}
+	free(v);
+	cmk_free(m);
+	free(cc);
+	return 0;
 }
 
 int kit_build(const BuildOpts *o)

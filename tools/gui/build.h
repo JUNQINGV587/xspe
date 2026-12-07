@@ -18,4 +18,10 @@ typedef struct {
 /* configure and build the kit; the commands and their output go to stdout and stderr. 0 when the kit is made */
 int kit_build(const BuildOpts *o);
 
+/* configure as kit_build does (its messages to stderr), then print the cache entries the CMake files defined
+   (cmk.h's CmkOpt) on stdout: FORMAT "lh" as `cmake -LH` prints them (sorted, neither advanced nor INTERNAL nor
+   STATIC, "// doc" over "NAME:TYPE=VALUE"), "gui" all of them, a line each, tab-separated: name, type, value,
+   default, advanced, file (under the source tree), line, the STRINGS joined by "|", doc */
+int kit_options(const BuildOpts *o, const char *format);
+
 #endif

@@ -587,6 +587,7 @@ static void setvar_parent(Cmk *m, const char *name, const char *v)
 }
 
 const char *cmk_get(Cmk *m, const char *name) { return lookup(m, name); }
+const char *cmk_cache_get(Cmk *m, const char *name) { return lookup_cache(m, name); }
 void cmk_set(Cmk *m, const char *name, const char *value) { map_put(&m->top->vars, name, value); }
 void cmk_cache(Cmk *m, const char *name, const char *value) { map_put(&m->cache, name, value); }
 const char *cmk_error(Cmk *m) { return m->err ? m->err : ""; }

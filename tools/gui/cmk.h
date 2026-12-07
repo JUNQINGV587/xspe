@@ -86,6 +86,8 @@ typedef struct {
 } CmkOpt;
 
 size_t cmk_nopts(Cmk *m);
+/* a cache entry's value (NULL: none) */
+const char *cmk_cache_get(Cmk *m, const char *name);
 const CmkOpt *cmk_opt(Cmk *m, size_t i);
 
 /* the list helpers the build shares */

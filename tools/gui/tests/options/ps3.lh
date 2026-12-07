@@ -1,0 +1,164 @@
+// Build type
+CMAKE_BUILD_TYPE:STRING
+// Path to a program.
+CTIL_GLSLANG:FILEPATH
+// Path to a program.
+CTIL_GLSLC:FILEPATH
+// Path to a file.
+CTIL_VULKAN_INCLUDE:PATH
+// Path to a library.
+CTIL_VULKAN_LIB:FILEPATH
+// a32 CPU models: src/isa/a32/model/<model>.lisp, a list, in load order (the first keeps the names)
+XSPE_A32_MODELS:STRING
+// AArch64 CPU model: src/isa/a64/model/<model>.lisp (el0, a78c, a57)
+XSPE_A64_MODEL:STRING
+// Adreno model: src/isa/adreno/model/<model>.lisp
+XSPE_ADRENO_MODEL:STRING
+// Build with Clang 22 despite its AVX-512 vector shift miscompile (cmake/compilercheck.cmake)
+XSPE_ALLOW_LLVM22:BOOL
+// alpha CPU models: src/isa/alpha/model/<model>.lisp, a list, in load order (the first keeps the names)
+XSPE_ALPHA_MODELS:STRING
+// build tools/vkcost, the Vulkan command cost harness
+XSPE_BUILD_VKCOST:BOOL
+// build tools/xcc, the C compiler to the C bitcode of src/isa/cbc
+XSPE_BUILD_XCC:BOOL
+// compile through ccache (empty: when it is installed and no CMAKE_C_COMPILER_LAUNCHER is set; ON; OFF)
+XSPE_CCACHE:STRING
+// ccache's folder for this build (empty: the environment's CCACHE_DIR at the first configure, else ccache's own)
+XSPE_CCACHE_DIR:STRING
+// Path to a program.
+XSPE_CCACHE_PROGRAM:FILEPATH
+// AIR GPU cost model: generic or apple-m5
+XSPE_COST_AIR:STRING
+// x86-64 cost model: src/isa/x86/cost/<model>.lisp, generic, or auto
+XSPE_COST_CPU:STRING
+// SPIR-V cost model: a chip's (src/isa/spirv/cost/<vendor>/<family>/<chip>.lisp), generic, or auto
+XSPE_COST_GPU:STRING
+// the folder of ctil's run cache (empty: the environment's XSPE_CTIL_CACHE, else <build>/ctil-cache; OFF: none)
+XSPE_CTIL_CACHE:STRING
+// the most ctil's run cache may take, in MiB (0: no limit)
+XSPE_CTIL_CACHE_MAX:STRING
+// the workers of ctil's plan searches in the build (CTIL_WORKERS)
+XSPE_CTIL_WORKERS:STRING
+// Direct3D 12 feature level model: src/isa/dx12/model/<model>.lisp
+XSPE_DX12_MODEL:STRING
+// Fetch SingleStepTests/sm83 for the gbsm83_sst tests
+XSPE_GBSM83_SST:BOOL
+// the GPU host: vk (Vulkan + SPIR-V), vk-cuda (Vulkan + SPIR-V + CUDA), cuda (CUDA standalone, emulated ROPs), vk-cuda-rop (Vulkan + CUDA only, emulated ROPs), vk-rocm (Vulkan + SPIR-V + ROCm: RDNA code objects for compute, Vulkan's ROPs), rocm (ROCm standalone, emulated ROPs), voodoo (a 3dfx Voodoo), sgx (the Vita's SGX: SceGxm and USSE), pica (the 3DS's PICA200), dx12 (Direct3D 12 + DXIL) or i915 (an Intel GPU through the freebsd-drm host: src/isa/i915/drm.lisp)
+XSPE_GPU:STRING
+// the CPU host ISA: src/isa/<host>
+XSPE_HOST:STRING
+// the host map: flat, r4o28 or xor:<hex> (src/core/mem.lisp)
+XSPE_HOST_MAP:STRING
+// an i386 host's guest memory: window or regions (cmake/i386host.cmake)
+XSPE_HOST_MEM:STRING
+// XSPE_HOST_MEM=regions: the mask of 256 MiB regions
+XSPE_HOST_MEM_REGIONS:STRING
+// XSPE_HOST_MEM=window: its bytes (a power of two)
+XSPE_HOST_MEM_WINDOW:STRING
+// IA-32 optional features of the model (a list: mmx, sep, fxsr, sse)
+XSPE_I386_FEATURES:STRING
+// i386 CPU models: src/isa/i386/model/<model>.lisp, a list, in load order (the first keeps the names)
+XSPE_I386_MODELS:STRING
+// Intel GPU model: src/isa/i915/model/<model>.lisp
+XSPE_I915_MODEL:STRING
+// jvm CPU models: src/isa/jvm/model/<model>.lisp, a list, in load order (the first keeps the names)
+XSPE_JVM_MODELS:STRING
+// Path to a library.
+XSPE_LIBM:FILEPATH
+// Path to a program.
+XSPE_LLD:FILEPATH
+// m6502 CPU models: src/isa/m6502/model/<model>.lisp, a list, in load order (the first keeps the names)
+XSPE_M6502_MODELS:STRING
+// Fetch the SingleStepTests of the 6502 family (65x02, 65816) for the m6502_sst tests
+XSPE_M6502_SST:BOOL
+// m68k CPU models: src/isa/m68k/model/<model>.lisp, a list, in load order (the first keeps the names)
+XSPE_M68K_MODELS:STRING
+// the machine: src/sys/<machine>
+XSPE_MACHINE:STRING
+// mips CPU models: src/isa/mips/model/<model>.lisp, a list, in load order (the first keeps the names)
+XSPE_MIPS_MODELS:STRING
+// hle (hooks of a game's functions, commercial games only), mle (a traditional emulator: the system's services answered; homebrew supported) or lle (full system emulation: the hardware running the system's own firmware)
+XSPE_MODE:STRING
+// the Metal Apple GPU family baseline (apple7..apple11)
+XSPE_MTL_FAMILY:STRING
+// the Metal GPU index a device build probes
+XSPE_MTL_GPU:STRING
+// where Metal limits come from: device (mtldevice probe of XSPE_MTL_GPU) or spec ([MTLFST] tables)
+XSPE_MTL_LIMITS:STRING
+// Metal Apple GPU family model: src/isa/mtl/model/<model>.lisp
+XSPE_MTL_MODEL:STRING
+// C flags for the building system's CPU
+XSPE_NATIVE_CFLAGS:STRING
+// an nxdk checkout: with XSPE_REGEN, the input of src/sys/xbox/kernel/gen/exports.lisp
+XSPE_NXDK_DIR:PATH
+// fetch RFC 6716 and the Opus test vectors of RFC 8251, and add the Opus decoder's conformance tests (tests/lib/opus)
+XSPE_OPUS_VECTORS:BOOL
+// pdp11 CPU models: src/isa/pdp11/model/<model>.lisp, a list, in load order (the first keeps the names)
+XSPE_PDP11_MODELS:STRING
+// the platform: unix, or dos (MS-DOS, XSPE_HOST=i386; cmake/dosplat.cmake)
+XSPE_PLATFORM:STRING
+// the folder of Horizon's shared font stand-ins (NotoSans{JP,SC,TC,KR}-Subset.ttf, font_nintendo_extended.cpp); empty: <XSPE_SCARLETNX_DIR>/.cache/cpm
+XSPE_PL_FONT_DIR:PATH
+// PowerPC CPU model: src/isa/ppc/model/<model>.lisp
+XSPE_PPC_MODEL:STRING
+// the C prefix of the generated code and the resolutes
+XSPE_PREFIX:STRING
+// Fetch pspautotests' VFPU outputs (exact, vrnd) for mips_vfpufn and mips_vfpurnd
+XSPE_PSPAUTOTESTS:BOOL
+// Fetch pspautotests (83 MB) for a PSP build's psp_auto_* tests
+XSPE_PSPAUTOTESTS_SUITE:BOOL
+// the page tables whose form is not pt-sparse's: name=fine|sparse;... (src/core/pt.lisp)
+XSPE_PT_FORMS:STRING
+// the RDNA cost model: src/isa/rdna/cost/<vendor>/<family>/<chip>.lisp
+XSPE_RDNA_COST:STRING
+// RDNA model: src/isa/rdna/model/<model>.lisp
+XSPE_RDNA_MODEL:STRING
+// Fetch generator inputs (SPIR-V grammar, Intel SDM, Vulkan registry and profiles, DirectX-Headers, riscv-opcodes, open-gpu-doc, nvgpu, binutils, the GameCube DSP manual, AMD's R700 guide, gb-opcodes, Mesa) and test the generated Lisp
+XSPE_REGEN:BOOL
+// a ROCm prefix with lib/libhsa-runtime64.so.1 and include/hsa/hsa.h (the ROCm host's kit and GPU tests)
+XSPE_ROCM_DIR:PATH
+// Path to a program.
+XSPE_RSVG_CONVERT:FILEPATH
+// RISC-V model: src/isa/rv64/model/<model>.lisp
+XSPE_RV64_MODEL:STRING
+// a ScarletNX checkout: with XSPE_REGEN, the input of the tables made from it
+XSPE_SCARLETNX_DIR:PATH
+// Path to a file.
+XSPE_SDL3_INCLUDE:PATH
+// Path to a library.
+XSPE_SDL3_LIBRARY:FILEPATH
+// the folder of the plan searches' cache (empty: the environment's XSPE_SEARCH_CACHE, else <build>/search-cache; OFF: none)
+XSPE_SEARCH_CACHE:STRING
+// sh CPU models: src/isa/sh/model/<model>.lisp, a list, in load order (the first keeps the names)
+XSPE_SH_MODELS:STRING
+// SM53/Maxwell GPU model: src/isa/sm53/model/<model>.lisp (gm20b, ga10f)
+XSPE_SM53_MODEL:STRING
+// spu CPU models: src/isa/spu/model/<model>.lisp, a list, in load order (the first keeps the names)
+XSPE_SPU_MODELS:STRING
+// a ucas checkout, for tools/costgen and ucas differential tests
+XSPE_UCAS_DIR:PATH
+// VAX CPU models: src/isa/vax/model/<model>.lisp, a list
+XSPE_VAX_MODELS:STRING
+// the Vulkan core version the build targets (its spec requirements apply)
+XSPE_VK_API:STRING
+// the GPU (vulkaninfo's index) a device build takes its limits from
+XSPE_VK_GPU:STRING
+// where the Vulkan limits come from: device (vulkaninfo of XSPE_VK_GPU) or spec (the spec's minimums)
+XSPE_VK_LIMITS:STRING
+// 3dfx Voodoo model: src/isa/voodoo/model/<model>.lisp
+XSPE_VOODOO_MODEL:STRING
+// Path to a program.
+XSPE_VULKANINFO:FILEPATH
+// Path to a file.
+XSPE_VULKAN_INCLUDE:PATH
+// Path to a library.
+XSPE_VULKAN_LIB:FILEPATH
+// the media layer decodes the consoles' audio and pictures with FFmpeg, built from the source cpmfile.json pins (cmake/ffmpeg.cmake)
+XSPE_WITH_FFMPEG:BOOL
+// the binary opens a window, reads input and plays audio with SDL 3
+XSPE_WITH_SDL3:BOOL
+// the binary has the Vulkan presenter (OFF: tools/ctil/resolute/nogpu, runs with --no-gpu only)
+XSPE_WITH_VULKAN:BOOL
+// x86-64 features instruction selection may use: native (CPUID of the building CPU), all, or a list
+XSPE_X86_FEATURES:STRING

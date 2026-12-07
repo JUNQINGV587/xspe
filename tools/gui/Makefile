@@ -63,6 +63,10 @@ fonts: fontgen
 
 check: gui
 	./gui -P tests/regex.cmake 2>&1 | diff - tests/regex.txt && echo 'regex: the same as cmake'
+	@for m in nx ps3 n64; do \
+		./gui --options $$m --out $${TMPDIR:-/tmp}/gui-check-$$m 2>/dev/null | sh tests/options/strip.sh | \
+			diff tests/options/$$m.lh - || exit 1; \
+	done; echo 'options: the same as cmake -LH for nx, ps3 and n64'
 
 clean:
 	rm -f gui gui.exe fontgen $(OBJS)
