@@ -65,3 +65,7 @@
              (isa.a64::cbz-64 . isa.a64::cbnz-64) (isa.a64::movz-64 . isa.a64::movk-64)))
   (let ((v (second (assoc (car m) *a64-x86-tilings*))))
     (format t "~(~A~)'s plan as ~(~A~): ~(~A~)~%" (car m) (cdr m) (car (prove-a64-variant (cdr m) v)))))
+
+;; 5. Two stores (STP): one store's place hid the other's, so a plan of the second store alone was proved;
+;;    the front refuses such an instruction, and it runs in the interpreter
+(format t "stp-64-off: ~D variants~%" (length (cdr (first (a64-x86-search '(isa.a64::stp-64-off))))))

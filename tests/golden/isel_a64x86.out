@@ -92,4 +92,5 @@ ldr-64-uimm's plan as ldrsw-uimm: refuted
 str-64-uimm's plan as str-32-uimm: refuted
 cbz-64's plan as cbnz-64: refuted
 movz-64's plan as movk-64: refuted
+stp-64-off: 0 variants
 [exit 0]
