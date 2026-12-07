@@ -22,4 +22,5 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/cmdwork.lisp
     ${CMAKE_CURRENT_LIST_DIR}/devext.lisp
     ${CMAKE_CURRENT_LIST_DIR}/stateext.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/dlss.lisp
     ${CMAKE_CURRENT_LIST_DIR}/hooks.lisp)

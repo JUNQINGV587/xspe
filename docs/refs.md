@@ -856,8 +856,10 @@ they belong to.
   semantics), and `src/nx/gpu/draw_state.h` (the sizes of the driver's
   constant banks 0 and 2, src/sys/nx/nvn/bank.lisp),
   `src/nx/runtime/clock.h` (the GPU's ticks in ns, src/sys/nx/nvn/devext.lisp),
-  and `src/nx/gpu/maxwell/draw_state.c` (the registers of the multisample
-  extras that `mx_draw_multisample` reads, src/sys/nx/nvn/state.lisp).
+  `src/nx/gpu/maxwell/draw_state.c` (the registers of the multisample
+  extras that `mx_draw_multisample` reads, src/sys/nx/nvn/state.lisp),
+  and `src/nx/gpu/nvn/nvn_dlss.c` and `nvn_dlss_sizes.h` (the DLSS objects'
+  fields and render sizes, src/sys/nx/nvn/dlss.lisp).
   Horizon's
   file system service (src/sys/horizon/fs, src/sys/horizon/service/fsp.lisp):
   at commit `3e55ae453d8ce31449e508785bdd5f0dd98e35e5`, the last before its
