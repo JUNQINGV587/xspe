@@ -928,7 +928,7 @@
 (defx86 paddsb.xmm.xmm/m128 "66 0F EC /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
   (:asm "PADDSB xmm1, xmm2/m128") (:page "PADDSB/PADDSW") (:vlen 128) (:cpuid :sse2)
-  (:unread "an elided repetition of lanes that differ"))
+  (setq dest (vmap 8 (lambda (a b) (wrap 8 (saturate -128 127 (+ (sext 8 a) (sext 8 b))))) dest src)))
 
 (defx86 paddsw.xmm.xmm/m128 "66 0F ED /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
@@ -2672,4 +2672,4 @@
   (:asm "XORPS xmm1, xmm2/m128") (:page "XORPS") (:vlen 128) (:cpuid :sse)
   (setq dest (vmap 32 (lambda (a b) (logxor a b)) dest src)))
 
-;;; 281 forms: 248 with semantics, 33 unread
+;;; 281 forms: 249 with semantics, 32 unread

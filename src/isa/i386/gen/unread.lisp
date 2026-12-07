@@ -127,7 +127,6 @@
     (outsb "a condition in words: Any I / O Permission Bit for I / O port being accessed = 1")
     (outsw "a condition in words: Any I / O Permission Bit for I / O port being accessed = 1")
     (outsd "a condition in words: Any I / O Permission Bit for I / O port being accessed = 1")
-    (paddsb.xmm.xmm/m128 "an elided repetition of lanes that differ")
     (pclmulqdq.xmm.xmm/m128.imm8 "the function PCLMUL128")
     (pconfig "a condition in words: CPUID . 07H . 00H : EDX . PCONFIG [ 18 ] = 0")
     (phaddsw.xmm.xmm/m128 "a statement '=' (an assignment?)")
