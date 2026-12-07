@@ -7,10 +7,11 @@
 ;;;; dead and eight are in flight), BENCH-CHAIN one (each instruction waits
 ;;;; for the one before), BENCH-CBUF eight chains whose operands come from
 ;;;; the constant banks too, all straight-line; BENCH-LOOP a loop of 64 such
-;;;; instructions run *ROCMBENCH-ITERS* times (a counter in R10 whose
-;;;; predicate ISET and R2P make, a BRA under it back: the ROCm host's sweep
-;;;; against SPIR-V's structured loop). Each is translated by the
-;;;; SPIR-V path (SM53XL) into NAME.spv and by the ROCm host's (SM53RX)
+;;;; instructions run *ROCMBENCH-ITERS* times (a counter in R10 against its
+;;;; last value in R12, whose predicate ISET and R2P make, a BRA under it
+;;;; back: the ROCm host's sweep against SPIR-V's structured loop). Each is
+;;;; translated by the SPIR-V path (SM53XL) into NAME.spv and by the ROCm
+;;;; host's (SM53RX)
 ;;;; into NAME.co, and run on the interpreter for 64 invocations (R0-R125,
 ;;;; PR with PT and CC random; the banks 0 and 1 random): NAME.in, NAME.want,
 ;;;; NAME.u0, NAME.u1, as tests/isel/sm53rdnagpu.lisp writes them. The runners'
@@ -64,19 +65,21 @@
                          (4 `(lop32i :rd ,acc :ra ,acc :imm32 ,(rb-rnd 32) :op ,(rb-pick 3)))
                          (5 `(shl-i :rd ,acc :ra ,acc :imm ,(+ 1 (rb-pick 31)) :w 1))
                          (6 `(shr-i :rd ,acc :ra ,acc :imm ,(+ 1 (rb-pick 31)) :w 1))
-                         (7 `(shr-i :rd ,acc :ra ,acc :imm ,(+ 1 (rb-pick 31)) :w 0 :signed 1))
+                         ;; to 30: neither GPU host has a plan for an arithmetic SHR whose count clamps (31 up)
+                         (7 `(shr-i :rd ,acc :ra ,acc :imm ,(+ 1 (rb-pick 30)) :w 0 :signed 1))
                          (8 `(imnmx-r :rd ,acc :ra ,acc :rb ,(in) :signed ,(rb-pick 2) :pred-s 7))
                          (9 `(sel-r :rd ,acc :ra ,acc :rb ,(in) :pred-s ,(rb-pick 8)))
                          (t `(iadd32i :rd ,acc :ra ,acc :imm32 ,(rb-rnd 32))))))
      (list '(exit)))))
 
 (defun rb-loop (iters body chains)
-  "ITERS rounds of a body of BODY instructions over CHAINS chains (RB-PROGRAM's): R10 counts the rounds down,
-   ISET and R2P make P0 of it, and a BRA under P0 goes back -> the items"
-  (append `((mov32i :rd 10 :imm32 ,iters) :head)
+  "ITERS rounds of a body of BODY instructions over CHAINS chains (RB-PROGRAM's): R10 counts the rounds done,
+   ISET (R10 at or below R12, which holds ITERS - 1; neither GPU host has a plan for ISET's not-equal, so no
+   count down to RZ) and R2P make P0 of it, and a BRA under P0 goes back -> the items"
+  (append `((mov32i :rd 10 :imm32 0) (mov32i :rd 12 :imm32 ,(- iters 1)) :head)
           (butlast (rb-program body chains nil))
-          '((iadd32i :rd 10 :ra 10 :imm32 #xFFFFFFFF)
-            (iset-r :rd 11 :ra 10 :rb 255 :cmp 5 :pred-s 7)
+          '((iadd32i :rd 10 :ra 10 :imm32 1)
+            (iset-r :rd 11 :ra 10 :rb 12 :cmp 3 :pred-s 7)
             (r2p-i :ra 11 :imm 1)
             (bra :target (:to :head) :pred 0)
             (exit))))
