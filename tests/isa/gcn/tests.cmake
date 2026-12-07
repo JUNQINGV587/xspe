@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# GCN: the committed gen/ against a fresh gcngen run (REGEN mode only).
+# GCN: the committed gen/ against a fresh gcngen run (REGEN mode only); the generated multiply-highs against
+# exact arithmetic (gcn_sem).
 set(gcn_t ${CMAKE_CURRENT_LIST_DIR})
+xspe_eval_test(gcn_sem ${XSPE_CORE} ${XSPE_GCN} ${gcn_t}/sem.lisp)
 if(XSPE_REGEN AND TARGET gcngen)
     add_test(NAME gcn_regen
         COMMAND ${CMAKE_COMMAND} -DGCNGEN=$<TARGET_FILE:gcngen> -DPDFTOTEXT=${XSPE_PDFTOTEXT} -DPDF=${XSPE_GCN_PDF}

@@ -1,0 +1,7 @@
+FFFFFFFF FFFFFFFF: v_mul_hi_u32 FFFFFFFE (exact FFFFFFFE), v_mul_hi_i32 00000000 (exact 00000000), v_mul_hi_u32_u24 0000FFFF (exact 0000FFFF), v_mul_hi_i32_i24 00000000 (exact 00000000)
+80000000 80000000: v_mul_hi_u32 40000000 (exact 40000000), v_mul_hi_i32 40000000 (exact 40000000), v_mul_hi_u32_u24 00000000 (exact 00000000), v_mul_hi_i32_i24 00000000 (exact 00000000)
+7FFFFFFF 00000002: v_mul_hi_u32 00000000 (exact 00000000), v_mul_hi_i32 00000000 (exact 00000000), v_mul_hi_u32_u24 00000000 (exact 00000000), v_mul_hi_i32_i24 FFFFFFFF (exact FFFFFFFF)
+12345678 9ABCDEF0: v_mul_hi_u32 0B00EA4E (exact 0B00EA4E), v_mul_hi_i32 F8CC93D6 (exact F8CC93D6), v_mul_hi_u32_u24 0000269D (exact 0000269D), v_mul_hi_i32_i24 FFFFF246 (exact FFFFF246)
+00FFFFFF 00FFFFFF: v_mul_hi_u32 0000FFFF (exact 0000FFFF), v_mul_hi_i32 0000FFFF (exact 0000FFFF), v_mul_hi_u32_u24 0000FFFF (exact 0000FFFF), v_mul_hi_i32_i24 00000000 (exact 00000000)
+00800000 00FFFFFF: v_mul_hi_u32 00007FFF (exact 00007FFF), v_mul_hi_i32 00007FFF (exact 00007FFF), v_mul_hi_u32_u24 00007FFF (exact 00007FFF), v_mul_hi_i32_i24 00000000 (exact 00000000)
+[exit 0]

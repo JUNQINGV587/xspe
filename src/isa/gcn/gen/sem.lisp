@@ -193,11 +193,11 @@
 (defgcnsem v_mul_i32_i24 32
   (gcn-d (wrap 32 (* (sext 32 (sext 24 (ldb (byte 24 0) (gcn-s 0)))) (sext 32 (sext 24 (ldb (byte 24 0) (gcn-s 1))))))))
 (defgcnsem v_mul_hi_i32_i24 32
-  (gcn-d (wrap 32 (ash (sext 32 (wrap 32 (* (sext 32 (sext 24 (ldb (byte 24 0) (gcn-s 0)))) (sext 32 (sext 24 (ldb (byte 24 0) (gcn-s 1))))))) (- 32)))))
+  (gcn-d (wrap 32 (ash (* (sext 32 (sext 24 (ldb (byte 24 0) (gcn-s 0)))) (sext 32 (sext 24 (ldb (byte 24 0) (gcn-s 1))))) (- 32)))))
 (defgcnsem v_mul_u32_u24 32
   (gcn-d (wrap 32 (* (ldb (byte 24 0) (gcn-s 0)) (ldb (byte 24 0) (gcn-s 1))))))
 (defgcnsem v_mul_hi_u32_u24 32
-  (gcn-d (ash (wrap 32 (* (ldb (byte 24 0) (gcn-s 0)) (ldb (byte 24 0) (gcn-s 1)))) (- 32))))
+  (gcn-d (ash (* (ldb (byte 24 0) (gcn-s 0)) (ldb (byte 24 0) (gcn-s 1))) (- 32))))
 (defgcnsem v_min_legacy_f32 32
   (gcn-d (fminnum :f32 (gcn-s 0) (gcn-s 1))))
 (defgcnsem v_max_legacy_f32 32
@@ -561,10 +561,10 @@
 (defgcnsem v_mul_lo_u32 32
   (gcn-d (wrap 32 (* (gcn-s 0) (gcn-s 1)))))
 (defgcnsem v_mul_hi_u32 32
-  (gcn-d (ash (wrap 32 (* (gcn-s 0) (gcn-s 1))) (- 32))))
+  (gcn-d (ash (* (gcn-s 0) (gcn-s 1)) (- 32))))
 (defgcnsem v_mul_lo_i32 32
   (gcn-d (wrap 32 (* (sext 32 (gcn-s 0)) (sext 32 (gcn-s 1))))))
 (defgcnsem v_mul_hi_i32 32
-  (gcn-d (wrap 32 (ash (sext 32 (wrap 32 (* (sext 32 (gcn-s 0)) (sext 32 (gcn-s 1))))) (- 32)))))
+  (gcn-d (wrap 32 (ash (* (sext 32 (gcn-s 0)) (sext 32 (gcn-s 1))) (- 32)))))
 
 ;;; 279 opcodes' semantics read, 600 not (unread.lisp)

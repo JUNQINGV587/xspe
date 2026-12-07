@@ -476,7 +476,14 @@ static void lisp(Node* n, int want) {
         else if (!strcmp(op, "|")) lisp_int2("(logior %s %s)", n->a, n->b, 0);
         else if (!strcmp(op, "^")) lisp_int2("(logxor %s %s)", n->a, n->b, 0);
         else if (!strcmp(op, "<<")) lisp_int2("(wrap 32 (ash %s %s))", n->a, n->b, 0);
-        else if (!strcmp(op, ">>")) {
+        else if (!strcmp(op, ">>") && n->a->kind == 'b' && !strcmp(n->a->op, "*") && n->b->kind == 'n' &&
+                 n->b->num == 32) {
+            /* (S0 * S1) >> 32: the high word of the 64-bit product, not of the product wrapped to 32 bits */
+            if (n->a->type == T_I)
+                put("(wrap 32 (ash (* "), lisp_signed(n->a->a), put(" "), lisp_signed(n->a->b), put(") (- 32)))");
+            else
+                put("(ash (* "), lisp(n->a->a, T_U), put(" "), lisp(n->a->b, T_U), put(") (- 32))");
+        } else if (!strcmp(op, ">>")) {
             if (n->a->type == T_I) put("(wrap 32 (ash "), lisp_signed(n->a), put(" (- "), lisp(n->b, T_U), put(")))");
             else lisp_int2("(ash %s (- %s))", n->a, n->b, 0);
         } else if (t == T_F) {
