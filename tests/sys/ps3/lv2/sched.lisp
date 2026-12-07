@@ -114,7 +114,7 @@
       (sc (as 2) 104 m)
       (check "cond timeout result" (list (waiting 1) (r3of 1)) (list nil cell_etimedout)))))
 
-;;; the raw lwcond wait (113) as the firmware's liblv2 makes it: its user code keeps
+;;; the raw lwcond calls (113, 115) as the firmware's liblv2 makes them: its user code keeps
 ;;; the lwmutex's owner and waiter words, the kernel only queues and wakes (sync.lisp, "lwcond").
 ;;; Threads by priority: 1 (500), 0 (1000), 2 (2000).
 (three-threads)
@@ -143,7 +143,48 @@
       (sched-expire (clock-now))
       (check "113 timed out: CELL_ETIMEDOUT, the waiter locks the lwmutex itself"
              (list (waiting 0) (r3of 0) (lwm-signaled ms)) (list nil cell_etimedout 1))
-      (sc (as 0) 97 m 0))))
+      (sc (as 0) 97 m 0)
+      ;; 115: 1 and 2 waiting on the lwcond, 0 holds the lwmutex
+      (sc (as 0) 115 c m #xFFFFFFFF 0)
+      (sc (as 0) 115 c m #xFFFFFFFF 4)
+      (check "115, modes 0 and 4: CELL_EINVAL, said" (r3 (as 0)) cell_einval)
+      (sc (as 0) 115 m m #xFFFFFFFF 1)
+      (check "115, no such lwcond: CELL_ESRCH" (r3 (as 0)) cell_esrch)
+      (sc (as 0) 115 c c #xFFFFFFFF 1)
+      (check "115 of mode 1, no such lwmutex: CELL_ESRCH" (r3 (as 0)) cell_esrch)
+      (sc (as 0) 115 c 0 (ppu-thread-id 9) 2)
+      (check "115 to no such thread: CELL_ESRCH" (r3 (as 0)) cell_esrch)
+      (sc (as 0) 115 c m (ppu-thread-id 0) 1)
+      (check "115 to a thread not waiting on it: CELL_EPERM" (list (r3 (as 0)) (waiting 1) (waiting 2))
+             (list cell_eperm t t))
+      (sc (as 0) 115 c m #xFFFFFFFF 1)
+      (check "115 of mode 1: the first waiter waits for the lwmutex"
+             (list (r3 (as 0)) (aref *thr-wait* 1) (aref *thr-wait* 2)) (list cell_ok wait-lwmutex wait-lwcond))
+      (sc (as 0) 98 m)
+      (check "the holder's unlock hands it over" (list (waiting 1) (r3of 1)) (list nil cell_ok))
+      (sc (as 0) 115 c 0 #xFFFFFFFF 2)
+      (check "115 of mode 2: CELL_EBUSY, the waiter locks it itself" (list (r3 (as 0)) (waiting 2) (r3of 2))
+             (list cell_ok nil cell_ebusy))
+      (sc (as 0) 115 c m #xFFFFFFFF 1)
+      (check "115 of mode 1, no waiter: CELL_EPERM" (r3 (as 0)) cell_eperm)
+      (sc (as 0) 115 c 0 #xFFFFFFFF 2)
+      (check "115 of mode 2, no waiter: CELL_OK" (r3 (as 0)) cell_ok)
+      (sc (as 0) 115 c m #xFFFFFFFF 3)
+      (check "115 of mode 3, no waiter: CELL_ENOENT" (r3 (as 0)) cell_enoent)
+      ;; mode 3 with the lwmutex's own waiter first: 2 on the lwcond, 1 on the lwmutex, 0 took it to signal
+      (sc (as 2) 113 c m 0)
+      (sc (as 0) 97 m 0)
+      (sc (as 1) 97 m 0)
+      (sc (as 0) 115 c m #xFFFFFFFF 3)
+      (check "115 of mode 3: the lwmutex goes to its first waiter, the signalled one waits for it"
+             (list (r3 (as 0)) (waiting 1) (r3of 1) (aref *thr-wait* 2)) (list cell_ok nil cell_ok wait-lwmutex))
+      (sc (as 1) 98 m)
+      (check "then to the signalled one" (list (waiting 2) (r3of 2)) (list nil cell_ok))
+      (sc (as 1) 113 c m 0)
+      (sc (as 0) 113 c m 0)
+      (sc (as 2) 115 c 0 (ppu-thread-id 0) 2)
+      (check "115 to one thread: that one, not the first" (list (r3 (as 2)) (waiting 0) (r3of 0) (waiting 1))
+             (list cell_ok nil cell_ebusy t)))))
 
 ;;; semaphore
 (three-threads)

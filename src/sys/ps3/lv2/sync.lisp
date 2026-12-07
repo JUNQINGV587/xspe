@@ -305,8 +305,15 @@
 ;;;; words ([RPCS3] lv2/sys_lwcond.cpp and Modules/sys_lwcond_.cpp, facts
 ;;;; only). A waiter sets the owner to lwmutex-reserved, then
 ;;;; _sys_lwcond_queue_wait lets the kernel lwmutex go and sleeps. A
-;;;; waiter whose deadline passes on the lwcond wakes with CELL_ETIMEDOUT and
-;;;; locks it itself. One lwmutex and its lwconds are driven by one of
+;;;; signaller tells how it stands with the lwmutex by a mode: 1, it holds it
+;;;; and counted the waiter in, so the waiter goes on to wait for the lwmutex
+;;;; and its unlock hands it over (CELL_OK); 2, it does not hold it, so the
+;;;; waiter wakes with CELL_EBUSY and locks it again itself; 3, it took the
+;;;; lwmutex only to signal, so the waiter joins the lwmutex's waiters and the
+;;;; first of them gets it at once. A waiter whose deadline passes on the
+;;;; lwcond wakes with CELL_ETIMEDOUT and locks it itself; one already handed
+;;;; to the lwmutex waits for it with no deadline, as a sysPrxForUser waiter
+;;;; does (SCHED-REQUEUE). One lwmutex and its lwconds are driven by one of
 ;;;; the two sides, sysPrxForUser's or liblv2's, never both.
 
 (define-guest-struct sys-lwcond (lwmutex u32) (lwcond-queue u32))
@@ -338,9 +345,46 @@
           (lwmutex-unlock-kernel m)
           cell_ok))))
 
-(deflv2-todo
-  (115 "_sys_lwcond_signal")
-  (116 "_sys_lwcond_signal_all"))
+(defun lwcond-signal-raw (w m mode)
+  "the lwcond waiter W is signalled in MODE (_sys_lwcond_signal's) with the
+   kernel lwmutex M"
+  (declare (type (unsigned-byte 32) w m mode))
+  (if (= mode 2)
+      (sched-wake w cell_ebusy)
+      (progn
+        (sched-requeue w wait-lwmutex m)
+        (when (= mode 3) (lwmutex-unlock-kernel m)))))
+
+(defun lwcond-waiter-p (w s)
+  "thread slot W waits on the lwcond S"
+  (declare (type (unsigned-byte 32) w s))
+  (and (< w ppu-thread-max) (= (aref *thr-state* w) thread-waiting)
+       (= (aref *thr-wait* w) wait-lwcond) (= (aref *thr-wobj* w) s)))
+
+;; THREAD-ID's low word all ones: the first waiter in the lwcond's order
+(deflv2 115 "_sys_lwcond_signal" ((lwcond-id u32) (lwmutex-id u32) (thread-id u64) (mode u32))
+  (let* ((s (obj-find lwcond-id obj-lwcond))
+         (any (= (ldb (byte 32 0) thread-id) #xFFFFFFFF))
+         (target (if any ppu-thread-max (ppu-thread-slot (ldb (byte 32 0) thread-id))))
+         (m (if (= mode 2) obj-max (obj-find lwmutex-id obj-lwmutex))))
+    (declare (type (unsigned-byte 32) s target m))
+    (cond ((not (<= 1 mode 3))
+           ;; the console's answer is not known (RPCS3 stops there)
+           (lib:say 0 "lv2: _sys_lwcond_signal of mode " (udec mode) ", none of 1, 2 and 3: CELL_EINVAL")
+           cell_einval)
+          ((or (= s obj-max) (and (not any) (= target ppu-thread-max)) (and (/= mode 2) (= m obj-max)))
+           cell_esrch)
+          (t (let ((w (cond (any (sched-waiter wait-lwcond s (aref *obj-proto* s)))
+                            ((lwcond-waiter-p target s) target)
+                            (t ppu-thread-max))))
+               (declare (type (unsigned-byte 32) w))
+               (cond ((< w ppu-thread-max) (lwcond-signal-raw w m mode) cell_ok)
+                     ((not any) cell_eperm)
+                     ((= mode 3) cell_enoent)
+                     ((= mode 2) cell_ok)
+                     (t cell_eperm)))))))
+
+(deflv2-todo (116 "_sys_lwcond_signal_all"))
 
 (defun lwcond-requeue (w)
   "the lwcond waiter W was signalled (or timed out): it takes its lwmutex

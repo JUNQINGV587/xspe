@@ -50,6 +50,22 @@ ok the lock after it
 ok 113 hands the lwmutex to its first waiter
 ok an lwcond with raw waiters: CELL_EBUSY
 ok 113 timed out: CELL_ETIMEDOUT, the waiter locks the lwmutex itself
+lv2: _sys_lwcond_signal of mode 0, none of 1, 2 and 3: CELL_EINVAL
+lv2: _sys_lwcond_signal of mode 4, none of 1, 2 and 3: CELL_EINVAL
+ok 115, modes 0 and 4: CELL_EINVAL, said
+ok 115, no such lwcond: CELL_ESRCH
+ok 115 of mode 1, no such lwmutex: CELL_ESRCH
+ok 115 to no such thread: CELL_ESRCH
+ok 115 to a thread not waiting on it: CELL_EPERM
+ok 115 of mode 1: the first waiter waits for the lwmutex
+ok the holder's unlock hands it over
+ok 115 of mode 2: CELL_EBUSY, the waiter locks it itself
+ok 115 of mode 1, no waiter: CELL_EPERM
+ok 115 of mode 2, no waiter: CELL_OK
+ok 115 of mode 3, no waiter: CELL_ENOENT
+ok 115 of mode 3: the lwmutex goes to its first waiter, the signalled one waits for it
+ok then to the signalled one
+ok 115 to one thread: that one, not the first
 ok sema bad initial
 ok sema trywait empty
 ok sema post 0
