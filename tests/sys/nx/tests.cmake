@@ -58,3 +58,8 @@ xspe_eval_test(nx_nvn_bind ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${XSPE_MME} 
 xspe_eval_test(nx_nvn_work ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${XSPE_MME} ${XSPE_SM53_GM20B}
     ${nx_nvn_hz} ${nx_nvn_kern} ${nx_nvn_nn} ${CMAKE_CURRENT_LIST_DIR}/nvnhelp.lisp
     ${CMAKE_CURRENT_LIST_DIR}/nvnwork.lisp)
+# the device's handles, timestamps and hints, its command and message buffers, and the events' getters
+# (src/sys/nx/nvn/devext.lisp), each through its hook's trap
+xspe_eval_test(nx_nvn_devx ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${XSPE_MME} ${XSPE_SM53_GM20B}
+    ${nx_nvn_hz} ${nx_nvn_kern} ${nx_nvn_nn} ${CMAKE_CURRENT_LIST_DIR}/nvnhelp.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/nvndevx.lisp)

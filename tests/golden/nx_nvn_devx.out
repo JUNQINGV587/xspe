@@ -1,0 +1,14 @@
+ok texel fetch handles: (4294967301 18446744073709551615)
+ok uniform buffer handles: (562949953425972 598134325514804)
+ok timestamp in ns: 625312
+ok fast clears taken: (1 1 1 1 1)
+nvn: an acceleration structure's sizes asked for, and made up: no ray tracing
+ok acceleration structure sizes: (65536 65536 65536)
+ok device command buffer defaults: (68719542336 0 0 0 0 0)
+ok device command buffer fields: (68719542336 68719542528 18446744073709551600 32768 16384 8192)
+ok device message buffer defaults: (68719542336 0 0 0 0)
+ok device message buffer fields: (68719542528 4294967292 256 7)
+ok device message buffer ended: (0 0)
+ok event builder: pool, offset, storage: (T 12288 T 12288)
+ok event: pool, offset: (T 12288)
+[exit 0]
