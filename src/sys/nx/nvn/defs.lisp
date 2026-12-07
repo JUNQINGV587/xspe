@@ -238,6 +238,9 @@
 (defconstant +qb-flush-thresh+ 24)
 (defconstant +qb-memory+ 32)
 (defconstant +qb-memory-size+ 40)
+(defconstant +qb-priority+ 44)     ; u16: SetQueuePriority's (progqueue.lisp)
+(defconstant +qb-set+ 46)          ; u8: the sizes the game set: command 1, compute 2, control 4, flush threshold 8
+(defconstant +qb-primary+ 48)      ; u64: SetPrimaryQueue's
 
 ;; NVNqueue (fits 0x1748)
 (defconstant +q-magic+ 0)
@@ -277,6 +280,7 @@
 (defconstant +prg-vertex-a+ 64)   ; u64 VertexA GPU address (0 = none)
 (defconstant +prg-block-xy+ 72)   ; u16 bx, u16 by
 (defconstant +prg-block-z+ 76)    ; u16 bz, u16 shared
+(defconstant +prg-sample-shading+ 80) ; u16: SetSampleShading's mode (progqueue.lisp)
 
 ;; NVNsync (fits 0x20, fenced from +8 as ScarletNX documents)
 (defconstant +snc-magic+ 0)

@@ -780,7 +780,8 @@ they belong to.
   `emit_flow.c` (`shader_structure_step`, the tokens written as SPIR-V
   constructs, and `shader_dynamic_pop`, the unrolled search of a stack of
   each invocation: ported to src/isel/spvxlf.lisp);
-  the NVN objects' calls of src/sys/nx/nvn (texture.lisp, sampler.lisp, pool.lisp): `src/nx/gpu/nvn/nvn_object.c`,
+  the NVN objects' calls of src/sys/nx/nvn (texture.lisp, sampler.lisp, pool.lisp,
+  progqueue.lisp): `src/nx/gpu/nvn/nvn_object.c`, `nvn_queue.c` (the queue builder and the queue),
   `nvn_tex.c` (the storage kinds, the ZCull and sparse tile answers), `nvn_tic.c` and
   `nvn_tic_format.inc` (the texture header and the sampler entry, ported from deko3d's `tic_generate.cpp`,
   `tsc_generate.cpp` and `format_traits.inc`, Copyright (C) 2018-2020 fincs, zlib);

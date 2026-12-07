@@ -24,8 +24,13 @@
 ;;; ---- NVNqueueBuilder ---------------------------------------------------------------------------------------
 
 (defun nvn-queue-builder-set-defaults (b)
+  "the device's defaults; the builder keeps its device, as the driver's does"
   (declare (type (unsigned-byte 64) b))
-  (nvn-zero b #x38)
+  (let ((dev (nr64 (+ b +qb-device+))))
+    (declare (type (unsigned-byte 64) dev))
+    (nvn-zero b #x38)
+    (nw64 (+ b +qb-device+) dev))
+  (nw16 (+ b +qb-priority+) 100)                ; NORMAL
   (nw32 (+ b +qb-cmd-size+) #x10000)
   (nw32 (+ b +qb-compute-size+) #x40000)
   (nw32 (+ b +qb-ctl-size+) #x4000)
@@ -45,21 +50,25 @@
 (defun nvn-queue-builder-set-command-memory-size (b sz)
   (declare (type (unsigned-byte 64) b) (type (unsigned-byte 32) sz))
   (nw32 (+ b +qb-cmd-size+) sz)
+  (nw8 (+ b +qb-set+) (logior (nr8 (+ b +qb-set+)) 1))
   nil)
 
 (defun nvn-queue-builder-set-compute-memory-size (b sz)
   (declare (type (unsigned-byte 64) b) (type (unsigned-byte 32) sz))
   (nw32 (+ b +qb-compute-size+) sz)
+  (nw8 (+ b +qb-set+) (logior (nr8 (+ b +qb-set+)) 2))
   nil)
 
 (defun nvn-queue-builder-set-control-memory-size (b sz)
   (declare (type (unsigned-byte 64) b) (type (unsigned-byte 32) sz))
   (nw32 (+ b +qb-ctl-size+) sz)
+  (nw8 (+ b +qb-set+) (logior (nr8 (+ b +qb-set+)) 4))
   nil)
 
 (defun nvn-queue-builder-set-command-flush-threshold (b sz)
   (declare (type (unsigned-byte 64) b) (type (unsigned-byte 32) sz))
   (nw32 (+ b +qb-flush-thresh+) sz)
+  (nw8 (+ b +qb-set+) (logior (nr8 (+ b +qb-set+)) 8))
   nil)
 
 (defun nvn-queue-builder-get-queue-memory-size (b)

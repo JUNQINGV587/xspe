@@ -1,0 +1,16 @@
+builder defaults: device, sample shading, count, shaders, callable, trace, flags: 0 0 0 0 2 2 0
+builder set: device, sample shading, count, shaders is +sd+, 5, 6, 3; hashes, linkage, linkage count: D0 1 0 1 5 6 3 0 0 0
+InitializeFromBuilder: ok, magic is the program's, device, sample shading: 1 1 D0 1
+nvn: ProgramSetShaders refused control header magic 0x00000BAD ver 0 fmt 0 (expected magic 0x98761234, ver 1, fmt 5..16)
+SetShadersExt over 2 entries (bad control at #x18), SetShaders over the same: 0 1
+sample shading 2: 2
+nvn: a program's subroutine linkage, which xspe keeps no record of yet (the first; the others are not said)
+subroutine linkage of 1, 0 and 7 maps: 1 0 0
+nvn: a program's scratch bytes asked for, and made up: no ray tracing yet
+scratch bytes, subtile size: 1000 0
+nvn: a program's shader group handles asked for: no ray tracing yet
+queue builder defaults: device, priority, command size set and size, flags: D0 64 0 AAAAAAAA00000000 0
+queue builder set: priority, then each size (set, size), flags, memory, memory size, primary, ray tracing: 7 1 20000 1 30000 1 5000 1 2000 3 5550000 60000 777 0
+queue: error, memory used (command, control, compute, ray tracing): 0 0 0 0 0
+lookups: 46 names, 0 give 0
+[exit 0]

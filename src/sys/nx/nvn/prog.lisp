@@ -80,10 +80,16 @@
 (defun nvn-program-set-shaders (prog count stage-data)
   "register COUNT NVNshaderData entries {u64 data, u64 control} on NVNprogram PROG -> 1, or 0 if refused"
   (declare (type (unsigned-byte 64) prog stage-data) (type (unsigned-byte 32) count))
+  (nvn-program-set-shaders-at prog count stage-data 16))
+
+(defun nvn-program-set-shaders-at (prog count stage-data stride)
+  "nvn-program-set-shaders with the entries STRIDE bytes apart (NVN 55's SetShadersExt: #x18, an NVNshaderData and
+   an 8-byte extension that is not read)"
+  (declare (type (unsigned-byte 64) prog stage-data) (type (unsigned-byte 32) count stride))
   (let ((ok 1))
     (declare (type (unsigned-byte 32) ok))
     (dotimes (i count)
-      (let* ((entry (+ stage-data (* 16 i)))
+      (let* ((entry (+ stage-data (* stride i)))
              (data (nr64 entry))
              (ctrl (nr64 (+ entry 8))))
         (declare (type (unsigned-byte 64) entry data ctrl))
