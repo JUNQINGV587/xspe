@@ -124,4 +124,4 @@ prog 38 budget 4: 42 steps to word 48 exception 3, state 64A899A54D742EFA same
 prog 39 budget 10000: 40 steps to word 48 exception 3, state 0A424A67FECFFA06 same
 prog 39 budget 10000: 40 steps to word 48 exception 3, state 0A424A67FECFFA06 same
 prog 39 budget 5: 40 steps to word 48 exception 3, state 0A424A67FECFFA06 same
-blocks 816, run 665, went on through a link 66; translated native 2944, interpreted 950; run in blocks 3766, native 2916
+blocks 816, run 665, went on through a link 66; translated native 2987, interpreted 907; run in blocks 3766, native 2967
