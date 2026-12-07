@@ -46,11 +46,12 @@
   `(progn (host-write-string ,(format nil "~46A" label))
           (fx-run ,word ,in ,fpcr ,(if gpr 1 0))))
 
-;; FPCR: RMode at bits 23-22 (01 RP, 10 RM, 11 RZ), FZ bit 24
+;; FPCR: RMode at bits 23-22 (01 RP, 10 RM, 11 RZ), FZ bit 24, DN bit 25
 (defconstant +rp+ #x400000)
 (defconstant +rm+ #x800000)
 (defconstant +rz+ #xC00000)
 (defconstant +fz+ #x1000000)
+(defconstant +dn+ #x2000000)
 
 (define-entry main "main" ()
   ;; ---- FRINTX: FPRoundInt with exact, in FPCR's mode
@@ -69,14 +70,20 @@
   ;; a quiet NaN as it is, a signalling one made quiet with Invalid Operation: no Inexact
   (fx "frintx d0, d1: a quiet NaN" #x1E674020 #x7FF8000000000123)
   (fx "frintx d0, d1: a signalling NaN" #x1E674020 #x7FF0000000000001)
+  ;; under DN either gives the default NaN, the signalling one still with Invalid Operation
+  (fx "frintx d0, d1: a quiet NaN under DN" #x1E674020 #x7FF8000000000123 :fpcr +dn+)
+  (fx "frintx d0, d1: a signalling NaN under DN" #x1E674020 #x7FF0000000000001 :fpcr +dn+)
   ;; under FZ a subnormal is read as a zero (Input Denormal, bit 7), which is integral
   (fx "frintx d0, d1: a subnormal under FZ" #x1E674020 #x0000000000000001 :fpcr +fz+)
   (fx "frintx d0, d1: a subnormal" #x1E674020 #x0000000000000001)
   (fx "frintx s0, s1: 0.5" #x1E274020 #x3F000000)
   (fx "frintx s0, s1: 1.5" #x1E274020 #x3FC00000)
   (fx "frintx s0, s1: 3.0, exact" #x1E274020 #x40400000)
+  (fx "frintx s0, s1: a signalling NaN" #x1E274020 #x7F800001)
   (fx "frintx v0.2d, v1.2d: 4.0 and 1.5" #x6E619820 #x40100000000000003FF8000000000000)
   (fx "frintx v0.2d, v1.2d: 4.0 and 2.0, exact" #x6E619820 #x40100000000000004000000000000000)
+  ;; a NaN lane raises no Inexact, and the lane beside it that rounds does
+  (fx "frintx v0.2d, v1.2d: a signalling NaN and 1.5" #x6E619820 #x7FF00000000000013FF8000000000000)
   (fx "frintx v0.4s, v1.4s: 1.0, 2.0, 2.5, 4.0" #x6E219820 #x4080000040200000400000003F800000)
   ;; FRINTI: the same values, never Inexact
   (fx "frinti d0, d1: 0.3" #x1E67C020 #x3FD3333333333333)

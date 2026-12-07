@@ -12,13 +12,17 @@ frintx d0, d1: -0.7 toward zero                00000000000000008000000000000000 
 frintx d0, d1: 3.0 toward zero, exact          00000000000000004008000000000000 fpsr 00 exc 0
 frintx d0, d1: a quiet NaN                     00000000000000007FF8000000000123 fpsr 00 exc 0
 frintx d0, d1: a signalling NaN                00000000000000007FF8000000000001 fpsr 01 exc 0
+frintx d0, d1: a quiet NaN under DN            00000000000000007FF8000000000000 fpsr 00 exc 0
+frintx d0, d1: a signalling NaN under DN       00000000000000007FF8000000000000 fpsr 01 exc 0
 frintx d0, d1: a subnormal under FZ            00000000000000000000000000000000 fpsr 80 exc 0
 frintx d0, d1: a subnormal                     00000000000000000000000000000000 fpsr 10 exc 0
 frintx s0, s1: 0.5                             00000000000000000000000000000000 fpsr 10 exc 0
 frintx s0, s1: 1.5                             00000000000000000000000040000000 fpsr 10 exc 0
 frintx s0, s1: 3.0, exact                      00000000000000000000000040400000 fpsr 00 exc 0
+frintx s0, s1: a signalling NaN                0000000000000000000000007FC00001 fpsr 01 exc 0
 frintx v0.2d, v1.2d: 4.0 and 1.5               40100000000000004000000000000000 fpsr 10 exc 0
 frintx v0.2d, v1.2d: 4.0 and 2.0, exact        40100000000000004000000000000000 fpsr 00 exc 0
+frintx v0.2d, v1.2d: a signalling NaN and 1.5  7FF80000000000014000000000000000 fpsr 11 exc 0
 frintx v0.4s, v1.4s: 1.0, 2.0, 2.5, 4.0        4080000040000000400000003F800000 fpsr 10 exc 0
 frinti d0, d1: 0.3                             00000000000000000000000000000000 fpsr 00 exc 0
 frinti d0, d1: 2.5                             00000000000000004000000000000000 fpsr 00 exc 0
