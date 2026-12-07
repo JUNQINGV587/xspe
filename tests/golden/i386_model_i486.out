@@ -12,7 +12,7 @@ model i486: (:fpu :i486), -march=i486
   cmov: 0 present, 72 absent
   cpuid: 0 present, 1 absent
   cx8: 0 present, 1 absent
-  fpu: 126 present, 15 absent
+  fpu: 128 present, 15 absent
   fred: 0 present, 1 absent
   fxsr: 0 present, 2 absent
   gfni: 0 present, 2 absent
@@ -57,5 +57,5 @@ model i486: (:fpu :i486), -march=i486
   xsavec: 0 present, 1 absent
   xsaveopt: 0 present, 1 absent
   xss: 0 present, 2 absent
-665 forms present, 505 absent, 0 failures
+667 forms present, 505 absent, 0 failures
 [exit 0]

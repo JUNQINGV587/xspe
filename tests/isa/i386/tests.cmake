@@ -53,7 +53,7 @@ xspe_eval_test(i386_cost ${XSPE_CORE} ${files_i686} ${i386_src}/cost/i486.lisp $
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(amd64|AMD64|x86_64)$")
     set(x87_cases ${CMAKE_CURRENT_BINARY_DIR}/isa/i386/x87cases.lisp)
     add_test(NAME i386_x87diff_cases
-        COMMAND ${CMAKE_COMMAND} -DCC=${CMAKE_C_COMPILER} -DSRC=${i386_t}/x87diff.c "-DARGS=12;6"
+        COMMAND ${CMAKE_COMMAND} -DCC=${CMAKE_C_COMPILER} -DSRC=${i386_t}/x87diff.c "-DARGS=12;7"
             -DOUT=${x87_cases} -P ${PROJECT_SOURCE_DIR}/tests/core/fltcases.cmake)
     set_tests_properties(i386_x87diff_cases PROPERTIES FIXTURES_SETUP x87_cases)
     xspe_eval_test(i386_x87diff ${XSPE_CORE} ${files_p3} ${i386_src}/guest.lisp ${x87_cases} ${i386_t}/x87diff.lisp)

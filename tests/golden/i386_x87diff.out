@@ -121,6 +121,8 @@ fnstenv 12
 fldenv 12
 fnsave 12
 frstor 12
+fbld 12
+fbstp 12
 paddb mm1, mm2 12
 paddb mm3, m64 12
 paddw mm1, mm2 12
@@ -266,5 +268,5 @@ movq mm7, m64 12
 movq mm2, mm1 (7F) 12
 movq m64, mm5 12
 emms 12
-3216 cases, 0 differ
+3240 cases, 0 differ
 [exit 0]

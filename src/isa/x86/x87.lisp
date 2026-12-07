@@ -304,6 +304,41 @@
                (32 (x87-to-int-of 32 rm x))
                (t (x87-to-int-of 64 rm x)))))))
 
+;;; ---- packed BCD (FBLD, FBSTP) --------------------------------------------------------------
+
+;; the packed BCD integer indefinite: FFFFH, C000000000000000H ([SDM] FBSTP, Table 3-21)
+(defconstant +x87-bcd-indefinite+ #xFFFFC000000000000000)
+
+(defun x87-from-bcd (v)
+  "the packed BCD V (18 digits in bits 71-0, the low digit first; the sign bit 79) as :ext80, exact
+   ([SDM] FBLD: a digit outside 0-9 gives an undefined result; here its value)"
+  (declare (type (unsigned-byte 80) v))
+  (let ((n 0))
+    (declare (type u64 n))
+    (dotimes (k 18) (setq n (+ (* n 10) (bit-field v (* 4 (- 17 k)) 4))))
+    (logior (ash (bit-at v 79) 79) (int-to-f :ext80 :rne n))))
+
+(defun x87-to-bcd (fcw x)
+  "X rounded to an integer in the FCW's rounding control as packed BCD (FBSTP): its bits and flags; a
+   NaN, an infinity, an unsupported value or a result of more than 18 digits is IE and the BCD
+   indefinite; the sign is X's ([SDM] FBSTP, Table 3-21)"
+  (declare (type u16 fcw) (type (unsigned-byte 80) x))
+  (let ((rm (x87-rm fcw)))
+    (if (or (x87-unsupported-p x) (= (x87-exp x) #x7FFF))
+        (x87-pack +x87-bcd-indefinite+ +x87-ie+)
+        (let ((r (fcvt-to-int :ext80 rm x -999999999999999999 999999999999999999))
+              (f (x87-core-flags (fflags fcvt-to-int :ext80 rm x -999999999999999999 999999999999999999))))
+          (declare (type (signed-byte 64) r))
+          (if (/= (logand f +x87-ie+) 0)
+              (x87-pack +x87-bcd-indefinite+ +x87-ie+)
+              (let ((a (abs r)) (out 0))
+                (declare (type u64 a) (type (unsigned-byte 80) out))
+                (dotimes (k 18)
+                  (setq out (logior out (ash (mod a 10) (* 4 k))) a (floor a 10)))
+                (x87-pack (logior out (ash (bit-at x 79) 79))
+                          (logior f (if (/= r (fcvt-to-int :ext80 :rtz x -999999999999999999 999999999999999999))
+                                        +x87-c1+ 0)))))))))
+
 ;;; ---- comparisons -------------------------------------------------------------------------
 
 (defun x87-compare (quiet a b)

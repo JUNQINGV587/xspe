@@ -44,7 +44,7 @@ static uint64_t rnd(void)
 }
 
 /* memory operand kinds: what random value the operand gets */
-enum { NONE, F32, F64, F80, I16, I32, I64, CW, ENV, SAVE, OUT };
+enum { NONE, F32, F64, F80, I16, I32, I64, CW, ENV, SAVE, OUT, BCD };
 
 struct insn {
 	const char *name;
@@ -111,6 +111,7 @@ static const struct insn table[] = {
 	{"fninit", {0xDB, 0xE3}, 2, NONE, ALL_CC},
 	{"fnstenv", {0xD9, 0x30}, 2, OUT, ALL_CC}, {"fldenv", {0xD9, 0x20}, 2, ENV, ALL_CC},
 	{"fnsave", {0xDD, 0x30}, 2, OUT, ALL_CC}, {"frstor", {0xDD, 0x20}, 2, SAVE, ALL_CC},
+	{"fbld", {0xDF, 0x20}, 2, BCD, UNDEF_CC}, {"fbstp", {0xDF, 0x30}, 2, OUT, UNDEF_CC},
 	/* MMX, and SSE's forms on MMX registers (src/isa/i386/mmx.lisp; tables from its generator): MMn the
 	   physical registers, ECX the general register, [EAX] the memory, EDI = EAX (MASKMOVQ) */
 	{"paddb mm1, mm2", {0x0F, 0xFC, 0xCA}, 3, NONE, UNDEF_CC},
@@ -353,6 +354,13 @@ int main(int argc, char **argv)
 			case F80: x = gen80(); memcpy(b.mem, &x.lo, 8); memcpy(b.mem + 8, &x.hi, 2); break;
 			case I16: case I32: case I64: w = rnd() >> (rnd() % 64); if (rnd() & 1) w = -w;
 				memcpy(b.mem, &w, 8); break;
+			case BCD: /* 18 random digits (fewer, at times), a random sign; bytes 9 bits 0-6 zero */
+				w = 0;
+				for (int d = 0, nd = (int)(rnd() % 19); d < 16 && d < nd; d++) w |= (rnd() % 10) << (4 * d);
+				memcpy(b.mem, &w, 8);
+				b.mem[8] = (uint8_t)((rnd() % 10) | (rnd() % 10) << 4);
+				b.mem[9] = (uint8_t)(rnd() & 0x80);
+				break;
 			case CW: w = (rnd() & 0xF3F) | 0x40; if (rnd() % 2) w |= 0x3F; memcpy(b.mem, &w, 2); break;
 			case ENV: case SAVE:
 				w = (rnd() & 0xF3F) | 0x3F | 0x40; memcpy(b.mem, &w, 2);           /* FCW */

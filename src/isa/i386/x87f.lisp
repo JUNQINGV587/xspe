@@ -812,3 +812,36 @@
   (:asm "FWAIT") (:page "WAIT/FWAIT") (:opsize 32)
   (x87-wait)
   nil)
+
+(defx86 fbld.m80bcd "DF /4"
+  ((src :rm mem 80 :r))
+  (:asm "FBLD m80bcd") (:page "FBLD") (:opsize 32)
+  (x87-wait)
+  (x87-push cpu (x87-pack (x87-from-bcd (x87-load80 src-ea)) 0)))
+
+(defx86 fbstp.m80bcd "DF /6"
+  ((dest :rm mem 80 :w))
+  (:asm "FBSTP m80bcd") (:page "FBSTP") (:opsize 32)
+  (x87-wait)
+  (x87-store cpu 3 80 dest-ea 1))
+
+;; The transcendentals are refused by name: their results are the SDM's 'within 1 ulp' of the true
+;; functions (Vol. 1, 8.3.10; FSIN, FCOS, FSINCOS and FPTAN reduce their operand with a 66-bit pi,
+;; 8.3.8), which needs a float of about 128 bits of significand with its operations, and pi to more
+;; bits than that, none of which core has yet; checked against the host's x87 within 1 ulp then
+(defx86 fsin "D9 FE" () (:asm "FSIN") (:page "FSIN") (:opsize 32)
+  (:unread "a transcendental: needs a 128-bit float core has not (x87f.lisp)"))
+(defx86 fcos "D9 FF" () (:asm "FCOS") (:page "FCOS") (:opsize 32)
+  (:unread "a transcendental: needs a 128-bit float core has not (x87f.lisp)"))
+(defx86 fsincos "D9 FB" () (:asm "FSINCOS") (:page "FSINCOS") (:opsize 32)
+  (:unread "a transcendental: needs a 128-bit float core has not (x87f.lisp)"))
+(defx86 fptan "D9 F2" () (:asm "FPTAN") (:page "FPTAN") (:opsize 32)
+  (:unread "a transcendental: needs a 128-bit float core has not (x87f.lisp)"))
+(defx86 fpatan "D9 F3" () (:asm "FPATAN") (:page "FPATAN") (:opsize 32)
+  (:unread "a transcendental: needs a 128-bit float core has not (x87f.lisp)"))
+(defx86 f2xm1 "D9 F0" () (:asm "F2XM1") (:page "F2XM1") (:opsize 32)
+  (:unread "a transcendental: needs a 128-bit float core has not (x87f.lisp)"))
+(defx86 fyl2x "D9 F1" () (:asm "FYL2X") (:page "FYL2X") (:opsize 32)
+  (:unread "a transcendental: needs a 128-bit float core has not (x87f.lisp)"))
+(defx86 fyl2xp1 "D9 F9" () (:asm "FYL2XP1") (:page "FYL2XP1") (:opsize 32)
+  (:unread "a transcendental: needs a 128-bit float core has not (x87f.lisp)"))

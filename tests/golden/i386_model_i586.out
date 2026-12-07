@@ -12,7 +12,7 @@ model i586: (:fpu :i486 :cpuid :cx8 :tsc :msr), -march=pentium
   cmov: 0 present, 72 absent
   cpuid: 1 present, 0 absent
   cx8: 1 present, 0 absent
-  fpu: 126 present, 15 absent
+  fpu: 128 present, 15 absent
   fred: 0 present, 1 absent
   fxsr: 0 present, 2 absent
   gfni: 0 present, 2 absent
@@ -57,5 +57,5 @@ model i586: (:fpu :i486 :cpuid :cx8 :tsc :msr), -march=pentium
   xsavec: 0 present, 1 absent
   xsaveopt: 0 present, 1 absent
   xss: 0 present, 2 absent
-669 forms present, 501 absent, 0 failures
+671 forms present, 501 absent, 0 failures
 [exit 0]

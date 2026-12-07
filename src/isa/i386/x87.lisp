@@ -213,12 +213,13 @@
       (x87-push cpu (x87-get cpu i))))
 
 (defun x87-store (cpu kind w ea pop)
-  "FST, FSTP, FIST, FISTP, FISTTP to memory at EA: KIND 0 a float of W bits (32, 64, 80), 1 an integer
-   of W bits rounded in RC, 2 an integer truncated"
+  "FST, FSTP, FIST, FISTP, FISTTP, FBSTP to memory at EA: KIND 0 a float of W bits (32, 64, 80), 1 an
+   integer of W bits rounded in RC, 2 an integer truncated, 3 packed BCD (W 80)"
   (declare (type i386 cpu) (type u8 kind w pop) (type u32 ea))
   (let* ((empty (x87-empty-p cpu 0))
          (x (if empty +x87-indefinite+ (x87-get cpu 0)))
-         (r (cond ((= kind 0) (case w
+         (r (cond ((= kind 3) (x87-to-bcd (i386-fcw cpu) x))
+                  ((= kind 0) (case w
                                 (32 (x87-to-f32 (i386-fcw cpu) x))
                                 (64 (x87-to-f64 (i386-fcw cpu) x))
                                 (t x)))
@@ -234,8 +235,10 @@
                   (t f0)))
          ;; the masked response to an empty ST(0): the indefinite of the format
          (v (if empty
-                (if (= kind 0) (case w (32 +x87-indefinite32+) (64 +x87-indefinite64+) (t +x87-indefinite+))
-                    (ash 1 (- w 1)))
+                (case kind
+                  (0 (case w (32 +x87-indefinite32+) (64 +x87-indefinite64+) (t +x87-indefinite+)))
+                  (3 +x87-bcd-indefinite+)
+                  (t (ash 1 (- w 1))))
                 (x87-val r))))
     (unless (or (x87-blocks-p cpu f) (and (= kind 0) (/= f f0)))
       (case w

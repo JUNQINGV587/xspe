@@ -12,7 +12,7 @@ model i686: (:fpu :i486 :cpuid :cx8 :tsc :msr :cmov :pmc :i686), -march=pentiump
   cmov: 72 present, 0 absent
   cpuid: 1 present, 0 absent
   cx8: 1 present, 0 absent
-  fpu: 138 present, 3 absent
+  fpu: 140 present, 3 absent
   fred: 0 present, 1 absent
   fxsr: 0 present, 2 absent
   gfni: 0 present, 2 absent
@@ -57,5 +57,5 @@ model i686: (:fpu :i486 :cpuid :cx8 :tsc :msr :cmov :pmc :i686), -march=pentiump
   xsavec: 0 present, 1 absent
   xsaveopt: 0 present, 1 absent
   xss: 0 present, 2 absent
-745 forms present, 425 absent, 0 failures
+747 forms present, 425 absent, 0 failures
 [exit 0]
