@@ -320,6 +320,7 @@
 
 (defun line-event ()
   "a line begins: the V counter, its picture, the V interrupt at the active display's end"
+  (z80-catch-up)
   (setq *line-start* *now* *vline* (if (>= (+ *vline* 1) *lines*) 0 (+ *vline* 1)))
   (let ((active (active-lines)))
     (declare (type u16 active))
@@ -327,8 +328,11 @@
       (render-line *vline*))
     (when (= *vline* active)
       (setq *vint-pending* 1)
+      (setf (z80-irq *z80*) 1)
       (update-irq)
-      (frame-end)))
+      (frame-end))
+    (when (= *vline* (+ active 1))
+      (setf (z80-irq *z80*) 0)))
   (sched-at ev-hblank (+ *now* (hblank-at)))
   (sched-at ev-line (+ *now* +line-clocks+))
   nil)

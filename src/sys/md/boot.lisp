@@ -22,6 +22,7 @@
   (vdp-power-on)
   (io-power-on)
   (ym-power-on)
+  (z80-power-on)
   (setf (m68k-irq *cpu*) 0 (m68k-ivec *cpu*) +ivec-autovector+)
   (isa.m68k::m68000-reset *cpu*)
   nil)

@@ -82,8 +82,8 @@
 (defun machine-summary (real-us)
   (declare (type u64 real-us))
   (let ((virtual (virtual-usec)))
-    (say 0 "run: instructions " (udec *insns*) ", frames " (udec *frames*) ", pc " (hex (m68k-pc *cpu*) 6)
-         ", unmapped accesses " (udec *unmapped*) ", PSG writes " (udec *psg-writes*))
+    (say 0 "run: instructions " (udec *insns*) ", Z80 instructions " (udec *z80-insns*) ", frames " (udec *frames*)
+         ", pc " (hex (m68k-pc *cpu*) 6) ", unmapped accesses " (udec *unmapped*) ", PSG writes " (udec *psg-writes*))
     (say-run-times virtual real-us *frames* *insns*))
   nil)
 

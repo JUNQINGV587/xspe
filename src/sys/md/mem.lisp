@@ -70,10 +70,10 @@
 (defun z80-granted-p () (= *z80-busreq* 1))
 
 (defun z80-check ()
-  "the Z80 let out of reset with its bus free would run: said once that it does not"
-  (when (and (= *z80-reset* 0) (= *z80-busreq* 0) (= *said-z80* 0))
-    (setq *said-z80* 1)
-    (say 1 "md: the Z80 is let run and does not: the Z80 is not described (docs/processors.md); its RAM keeps what the 68000 wrote"))
+  "reset the Z80 when reset is asserted; catch up before state transitions"
+  (when (= *z80-reset* 1)
+    (z80-reset *z80*)
+    (setq *z80-bank* 0))
   nil)
 
 ;;; ---- the cartridge's battery RAM --------------------------------------------------------------------
@@ -110,6 +110,7 @@
 
 (defun zspace-read8 (a)
   (declare (type u32 a))
+  (z80-catch-up)
   (let ((z (logand a #x7FFF)))
     (declare (type u32 z))
     (cond ((< z #x4000) (mem-read 8 (+ +zram+ (logand z #x1FFF))))
@@ -118,11 +119,12 @@
 
 (defun zspace-write8 (a v)
   (declare (type u32 a) (type u8 v))
+  (z80-catch-up)
   (let ((z (logand a #x7FFF)))
     (declare (type u32 z))
     (cond ((< z #x4000) (mem-write 8 (+ +zram+ (logand z #x1FFF)) v))
           ((< z #x6000) (ym-write z v))
-          ((< z #x6100) nil)                              ; the bank register: no Z80 to use it
+          ((< z #x6100) (z80-bank-write v))
           ((= (logand z #x7FF9) #x7F11) (psg-write v))
           (t (unmapped a))))
   nil)
@@ -130,11 +132,13 @@
 (defun ctrl-read8 (a)
   "the control area A11000h-A11FFFh: the bus request's state at A11100h's even byte"
   (declare (type u32 a))
+  (z80-catch-up)
   (if (= (logand a #x0F01) #x100) (if (z80-granted-p) 0 1) 0))
 
 (defun ctrl-write8 (a v)
   "a byte of the control area: A11100h's and A11200h's bit 0 (the word's bit 8)"
   (declare (type u32 a) (type u8 v))
+  (z80-catch-up)
   (case (logand a #x0F01)
     (#x100 (setq *z80-busreq* (logand v 1)) (z80-check))
     (#x200 (setq *z80-reset* (logxor (logand v 1) 1)) (z80-check))

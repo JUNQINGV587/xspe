@@ -10,11 +10,11 @@
 ;;;; m68k-bus switch).
 
 (defpackage :sys.md
-  (:use :cl :core :lib :isa.m68k)
+  (:use :cl :core :lib :isa.m68k :isa.z80)
   (:export
-    ;; the machine and its clocks (sched.lisp, loop.lisp, boot.lisp)
-    #:*cpu* #:*insns* #:*frames* #:*frame-done* #:*md-stop* #:*frame-limit* #:*insn-limit* #:*pal* #:*overseas*
-    #:md-power-on #:md-run #:md-clock-usec #:md-cycles
+    ;; the machine and its clocks (sched.lisp, loop.lisp, boot.lisp, z80bus.lisp)
+    #:*cpu* #:*z80* #:*insns* #:*z80-insns* #:*frames* #:*frame-done* #:*md-stop* #:*frame-limit* #:*insn-limit*
+    #:*pal* #:*overseas* #:md-power-on #:md-run #:md-clock-usec #:md-cycles #:z80-catch-up
     ;; the cartridge (cart.lisp)
     #:cart-load #:cart-say #:header-regions #:*rom-size*
     ;; the VDP (vdp.lisp, render.lisp)

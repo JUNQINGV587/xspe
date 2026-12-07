@@ -57,5 +57,6 @@ V-int pending at line 224: ok
 frame counted at VBlank: ok
 68000 V-int handler ran on bus: ok
 68000 did not fault or refuse: ok
+Z80 read 68k ROM via bank window and wrote Z80 RAM: ok
 md_dev: 0 failures
 [exit 0]

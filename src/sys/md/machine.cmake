@@ -6,7 +6,7 @@
 #
 # The console has no firmware the games call (a TMSS console's boot ROM only shows a licence screen): the machine
 # starts the cartridge as the 68000's reset does. Its one mode is hle.
-set(XSPE_GUESTS m68k)
+set(XSPE_GUESTS m68k z80)
 set(XSPE_M68K_MODELS m68000)
 set(XSPE_M68K_BUS ON)
 set(XSPE_MACHINE_MODES hle)

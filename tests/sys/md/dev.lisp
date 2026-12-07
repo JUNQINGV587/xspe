@@ -309,5 +309,24 @@
 (check "68000 V-int handler ran on bus" (md-read16 #xFF0000) #x1234)
 (check "68000 did not fault or refuse" (m68k-stop *cpu*) 0)
 
+;;; ---- Z80 sound CPU running on the Mega Drive bus --------------------------------------------------
+
+(fresh)
+;; Put magic byte #x5C at 68000 ROM address #x000123 (bank 0, Z80 addr #x8123)
+(mem-write 8 (+ +rom+ #x123) #x5C)
+;; Request bus, upload Z80 program to Z80 RAM (A00000h):
+;;   3A 23 81   LD A, (8123h)   ; read from 68000 bank 0 window
+;;   32 00 10   LD (1000h), A   ; store in Z80 RAM 1000h
+;;   76         HALT
+(md-write16 #xA11100 #x0100)            ; BUSREQ = 1
+(md-write16 #xA11200 #x0100)            ; RESET = 0 (released)
+(let ((prog '(#x3A #x23 #x81 #x32 #x00 #x10 #x76)) (a #xA00000))
+  (dolist (b prog) (md-write8 a b) (setq a (+ a 1))))
+;; Release bus -> Z80 runs!
+(md-write16 #xA11100 #x0000)
+(md-cycles 2000)
+(md-write16 #xA11100 #x0100)            ; request bus to read Z80 RAM
+(check "Z80 read 68k ROM via bank window and wrote Z80 RAM" (md-read8 #xA01000) #x5C)
+
 (format t "md_dev: ~D failures~%" *fails*)
 (when (/= *fails* 0) (error "md_dev: ~D failures" *fails*))
