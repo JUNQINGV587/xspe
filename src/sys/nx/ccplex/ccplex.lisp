@@ -199,6 +199,17 @@
   (setq *ccplex-stopped* (logior *ccplex-stopped* (ash 1 n)))
   nil)
 
+(defun ccplex-say-around (c r)
+  "--log 3: the 16 words from 10h below where register xR of core C points (an abort's objects)"
+  (declare (type a64 c) (type u32 r))
+  (let ((p (logand (- (logand (aref (a64-x c) r) #xFFFFFFFFFFFFFFFC) #x10) #xFFFFFFFFFFFFFFFF)))
+    (dotimes (k 4)
+      (let ((q (+ p (* 16 k))))
+        (say 3 "nx ccplex:   [x" (udec r) "] " (hex q 10) ": " (hex (ccplex-user-word c q) 8) " "
+             (hex (ccplex-user-word c (+ q 4)) 8) " " (hex (ccplex-user-word c (+ q 8)) 8) " "
+             (hex (ccplex-user-word c (+ q 12)) 8)))))
+  nil)
+
 (defun ccplex-user-word (c va)
   "the word at user VA of core C, read as its EL0 would (its fault state kept as it was)"
   (declare (type a64 c) (type u64 va))
@@ -317,7 +328,10 @@
            (when (>= *fmt-verbose* 3)
              (dotimes (i 31)
                (say 3 "nx ccplex:   x" (udec i) " " (hex (aref (a64-x c) i) 16)))
-             (say 3 "nx ccplex:   tpidrro " (hex (a64-tpidrro c) 16))))
+             (say 3 "nx ccplex:   tpidrro " (hex (a64-tpidrro c) 16))
+             ;; the data around the objects x0, x20 and x21 point at (16 words from 10h below each)
+             (when (and (= (ash (aref (a64-sr c) +sr-esr-el1+) -26) #x24) (>= (aref (a64-x c) 0) #x10))
+               (ccplex-say-around c 0) (ccplex-say-around c 20) (ccplex-say-around c 21))))
           ((and (= now 3) (= (ash (aref (a64-sr c) +sr-esr-el3+) -26) #x17))
            (say 2 "nx ccplex: core " (udec n) " smc from EL" (udec el) " x0 " (hex (aref (a64-x c) 0) 8)
                 " x1 " (hex (aref (a64-x c) 1) 16) " x2 " (hex (aref (a64-x c) 2) 16)))))
