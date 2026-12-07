@@ -28,7 +28,7 @@ front-end, named `<guest><host>`. The pairs (the PS3's, and RV64's identity pair
 | MIPS: the R5900 (`src/isa/mips`, the PS2's EE) and the R3000A (the PS1's CPU) | the R5900 | the same description, another model: R5900 -> R5900 (identity) and R3000A -> R5900 (the PS1's code on the PS2's EE) | `src/isel/mips.lisp` (the host layer, any model), `src/isel/mipsmips.lisp` |
 | RSX vertex and fragment programs (`src/isa/rsx/vp.lisp`, `fp.lisp`) | SPIR-V (graphics) | `src/isa/spirv`, the pipeline in `shade.lisp` | `src/isel/rsxspv.lisp`, `rsxspvt.lisp` ([shade.md](shade.md)) |
 | PS Vita USSE programs (`src/isa/usse`) | SPIR-V (graphics) | `src/isa/spirv`, the pipeline in `shade.lisp` | `src/isel/ussespv.lisp`, `ussespvt.lisp`, `ussespvx.lisp` ([shade.md](shade.md), "The PS Vita's programs") |
-| SM53 shaders (`src/isa/sm53`, the Switch's Maxwell) | RDNA through ROCm (compute) | `src/isa/rdna`: the opcode tables from AMD's RDNA 2 guide, the ALU semantics read from its chapter 12 (checked on the device, `rdna_sem_gpu`), the encoder (checked against llvm-mc, `rdna_encode_llvm`) | no pair code: `src/isel/rdna.lisp` (the host table `:rdna-scalar`), `src/isel/rdnaxl.lisp` (the translator, evaluated; `isel_sm53rdna`, `isel_sm53rdna_gpu`) |
+| SM53 shaders (`src/isa/sm53`, the Switch's Maxwell) | RDNA through ROCm (compute) | `src/isa/rdna`: the opcode tables from AMD's RDNA 2 guide, the ALU semantics read from its chapter 12 (checked on the device, `rdna_sem_gpu`), the encoder (checked against llvm-mc, `rdna_encode_llvm`) | no pair code: `src/isel/rdna.lisp` (the host table `:rdna-scalar`), `src/isel/rdnaxl.lisp` (`define-rdna-translator`: the translator, generated on the core it shares with SPIR-V's and lowered; `isel_sm53rdna`, `lower_sm53rdna`, `isel_sm53rdna_gpu`) |
 
 The two CPU pairs are symmetrical. In both, the host ISA is modelled in full:
 every host instruction has its encoding and its semantics as a `definsn` body
@@ -125,6 +125,28 @@ one front-end per pair:
   directed rounding is Fast2Sum's step from the nearest-even sum
   (`fdir-sum32`, docs/float.md); FFMA in a directed rounding and MUFU
   under `:exact` have no plan;
+* `gpuxl.lisp`: what the GPU hosts' generated translators share, once: a
+  variant's plans as one graph of steps and the rows of a step table, the
+  static tests and the values the fields decide, the guard's plan and its
+  two functions, each instruction's emitter (the first variant whose field
+  tests hold; every write's value before any is stored), the functions
+  that walk a block's rows (liveness from the roots, then the live
+  operations), and the reasons a translation is refused
+  (`+gpuxl-why-...+`). A host's macro gives it a leaf's form, what each
+  emitter binds, and the functions that store a write and write an
+  operation (`*gpuxl-emitter*`; the header). SPIR-V's and RDNA's
+  translators are made on it;
+* `rdnaxl.lisp`: `define-rdna-translator`, the run-time translator of a
+  guest's programs onto RDNA dwords for ROCm, from the guest's description
+  and `:rdna-scalar`: an id is an operand's source code (an SGPR, an
+  inline constant, a VGPR), an operation its tile's VOP3 form, whose
+  dwords the build computes with ISA.RDNA's encoder and the generated
+  code fills, the guest's registers VGPRs of the harness kernel. Straight
+  -line code under guards the fields decide; a guard read at run time,
+  control flow and memory are refused with their reasons. SM53's in the
+  tests (`tests/isel/sm53rx.lisp`: `lower_sm53rdna`, and
+  `isel_sm53rdna_gpu`, bit for bit against the interpreter and the
+  SPIR-V path's result buffers);
 * `spvxl.lisp`: `define-spv-translator`, the run-time translator of a
   guest's programs onto SPIR-V that the build makes from the guest's
   description and a SPIR-V host table, with no pair code (step 9's G3):
@@ -133,7 +155,7 @@ one front-end per pair:
   field tests hold, its writes' plans as one graph of steps of which only
   the live ones on the fields' path are written, the registers and slots
   as Private variables, a global word array as Uniform blocks, and a
-  named reason for each program it refuses (`+spvxl-why-...+`; a float
+  named reason for each program it refuses (`+spvxl-why-...+`, gpuxl.lisp's numbers; a float
   instruction with no plan in any float environment, `+spvxl-why-float+`).
   Its `:hosts` are the float environments to try, in order (step 9's G9:
   DenormFlushToZero, then DenormPreserve); a program takes the first in

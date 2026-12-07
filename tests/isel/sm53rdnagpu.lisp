@@ -2,9 +2,10 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Straight-line SM53 programs of the integer instructions both hosts
-;;;; cover, translated by the SPIR-V path (SM53XL, tests/isel/sm53xl.lisp,
-;;;; src/isel/spvxl.lisp) into NAME.spv and by the ROCm host's translator
-;;;; (src/isel/rdnaxl.lisp, the plans of :rdna-scalar written by ISA.RDNA's
+;;;; cover (RX-PROGRAMS, tests/isel/sm53rx.lisp), translated by the SPIR-V
+;;;; path (SM53XL, tests/isel/sm53xl.lisp, src/isel/spvxl.lisp) into
+;;;; NAME.spv and by the ROCm host's generated translator (SM53RX,
+;;;; src/isel/rdnaxl.lisp: the plans of :rdna-scalar as dwords of ISA.RDNA's
 ;;;; encoder) into NAME.co, and run on the interpreter (src/isa/sm53) for 64
 ;;;; invocations, as tests/isel/sm53gpu.lisp does: R0-R125, PR and CC in
 ;;;; words 0-127 (random; PR with PT set), what the interpreter leaves in them
@@ -16,10 +17,7 @@
 ;;;; the agent names): no assembler or linker is in the path.
 ;;;;
 ;;;; A program the RDNA translator refuses is printed with its reason and
-;;;; not run; the test requires the ones listed in *RG-MUST*. SHL and SHR by
-;;;; an immediate below 32 are in them: the RDNA shifts read S0[4:0], and the
-;;;; cover of the branch where the variant's static test holds knows the
-;;;; immediate is its own five low bits there (tile.lisp's COVER-BRANCH).
+;;;; not run; the test requires the ones of RX-MUST.
 
 (in-package :isel)
 
@@ -36,69 +34,17 @@
 (defconstant +rg-n+ 64)
 (defconstant +rg-bank-words+ 4096)
 
-(defparameter *rg-programs*
-  '(("rdna-alu"
-     (mov32i :rd 3 :imm32 #x12345678)
-     (iadd-r :rd 4 :ra 1 :rb 2)
-     (iadd32i :rd 5 :ra 4 :imm32 #xFFFFFF00)
-     (iadd-r :rd 6 :ra 1 :rb 2 :avg 1)
-     (iadd3-r :rd 7 :ra 1 :rb 2 :rc 3)
-     (lop32i :rd 9 :ra 2 :imm32 #x00FF00FF :op 0)
-     (mov-r :rd 11 :rb 10 :mask 15)
-     (shl-i :rd 12 :ra 1 :imm 40 :w 0)
-     (shl-i :rd 13 :ra 1 :imm 7 :w 1)
-     (shr-i :rd 14 :ra 2 :imm 9 :w 1)
-     (shr-i :rd 15 :ra 2 :imm 9 :w 0 :signed 1)
-     (shr-i :rd 16 :ra 2 :imm 29 :w 0)
-     (imul-r :rd 22 :ra 1 :rb 2)
-     (imad-r :rd 23 :ra 1 :rb 2 :rc 3)
-     (icmp-r :rd 27 :ra 1 :rb 2 :rc 3 :cmp 2)
-     (imnmx-r :rd 28 :ra 1 :rb 2 :signed 1 :pred-s 7)
-     (imnmx-r :rd 29 :ra 1 :rb 2 :signed 0 :pred-s 7)
-     (iadd32i :rd 255 :ra 1 :imm32 5)
-     (exit))
-    ("rdna-chain"
-     (iadd-r :rd 1 :ra 1 :rb 2)
-     (imul-r :rd 2 :ra 1 :rb 1)
-     (iadd3-r :rd 3 :ra 1 :rb 2 :rc 3)
-     (imad-r :rd 1 :ra 2 :rb 3 :rc 1)
-     (mov-r :rd 4 :rb 1 :mask 15)
-     (exit))
-    ("rdna-cbuf"
-     (mov-c :rd 3 :cbuf-bank 0 :cbuf-offset 0 :mask 15)
-     (mov-c :rd 4 :cbuf-bank 0 :cbuf-offset 100 :mask 15)
-     (iadd-c :rd 5 :ra 1 :cbuf-bank 1 :cbuf-offset 8)
-     (sel-c :rd 7 :ra 2 :cbuf-bank 1 :cbuf-offset 16 :pred-s 7)
-     (exit))
-    ("rdna-sel"
-     (sel-r :rd 6 :ra 1 :rb 2 :pred-s 7)
-     (sel-r :rd 7 :ra 1 :rb 2 :pred-s 7 :pred-s-not 1)
-     (pset :rd 11 :pred-a 0 :pred-b 1 :bop-ab 0 :pred-c 7 :bop 0 :bf 0)
-     (exit))))
-
-(defparameter *rg-must* '("rdna-alu" "rdna-chain" "rdna-cbuf")
-  "the programs the RDNA translator must take")
-
-(defparameter *rg-names*
-  '(isa.sm53::exit isa.sm53::mov-r isa.sm53::mov-c isa.sm53::mov32i isa.sm53::iadd-r isa.sm53::iadd-c
-    isa.sm53::iadd32i isa.sm53::iadd3-r isa.sm53::lop32i isa.sm53::sel-r isa.sm53::sel-c isa.sm53::imnmx-r
-    isa.sm53::shl-i isa.sm53::shr-i isa.sm53::imul-r isa.sm53::imad-r isa.sm53::icmp-r isa.sm53::pset))
-
-(defvar *rg-rdna*
-  (make-rdnaxl-for 'isa.sm53::sm53 *rg-names* :decode #'isa.sm53::sm53-decode
-                   ;; the guard PT, which holds whatever the state: predicate 7, not negated
-                   :guard-true (lambda (w) (and (= (ldb (byte 3 16) w) 7) (= (ldb (byte 1 19) w) 0)))
-                   :skip (lambda (pc) (= (mod pc 4) 0))
-                   :gprs 126 :zero 255 :slots '(("PR" . 126) ("CC" . 127)) :ends '(isa.sm53::exit)))
+(defvar *rg-rdna* (make-sm53rx-xl))
 ;; the constant bus (two scalar values): a v_cndmask_b32 of two 32-bit SGPRs and a mask keeps the mask in
 ;; its SGPR (src2) and moves one of the others to a VGPR
 (let ((x *rg-rdna*))
-  (setf (rdnaxl-out x) nil (rdnaxl-vnext x) +rdnaxl-vtemp0+ (rdnaxl-snext x) +rdnaxl-stemp0+)
-  (rdnaxl-step x "v_cndmask_b32" '((:s 30) (:s 31) (:s 32)) '(:u32 :u32 :bool) :u32)
-  (let* ((out (reverse (rdnaxl-out x))) (hi (car (last out)))
+  (setf (sm53rx-count x) 0 (sm53rx-why x) 0 (sm53rx-vnext x) +rdnaxl-vtemp0+ (sm53rx-snext x) +rdnaxl-stemp0+)
+  (destructuring-bind (lo hi) (rdnaxl-vop3-base "v_cndmask_b32" 3)
+    (sm53rx-valu x lo hi 0 3 4 31 32 33))
+  (let* ((n (sm53rx-count x)) (hi (aref (sm53rx-out x) (max 0 (- n 1))))
          (srcs (list (ldb (byte 9 0) hi) (ldb (byte 9 9) hi) (ldb (byte 9 18) hi))))
-    (unless (and (= (length out) 3) (= (third srcs) 32) (= (count-if (lambda (c) (>= c 256)) srcs) 1))
-      (error "the constant bus: v_cndmask_b32's sources are ~S in ~D dwords" srcs (length out)))
+    (unless (and (= n 3) (= (third srcs) 32) (= (count-if (lambda (c) (>= c 256)) srcs) 1))
+      (error "the constant bus: v_cndmask_b32's sources are ~S in ~D dwords" srcs n))
     (format t "constant bus: v_cndmask_b32 of s30, s31 and the mask s32 reads ~{~D~^, ~} after a v_mov_b32~%" srcs)))
 
 (defvar *rg-spv* (make-sm53xl-xl))
@@ -140,15 +86,20 @@
 
 (defun rg-case (name items)
   "translate ITEMS' program both ways, run it on the interpreter, write the case; nil when RDNA refuses it"
-  (let* ((words (xl-program items)) (dwords (rdnaxl-translate *rg-rdna* words)))
-    (unless dwords
-      (format t "~A: the RDNA translator refuses it: why ~D at word ~D (~(~A~))~%" name (rdnaxl-why *rg-rdna*)
-              (rdnaxl-fail-pc *rg-rdna*) (rdnaxl-fail-op *rg-rdna*))
+  (let* ((words (rx-program items)) (x *rg-rdna*)
+         (n (progn (loop for word in words for i from 0 do (setf (aref (sm53rx-code x) i) word))
+                   (sm53rx-translate x (length words))))
+         (dwords (loop for i below n collect (aref (sm53rx-out x) i))))
+    (when (= n 0)
+      (format t "~A: the RDNA translator refuses it: why ~D at word ~D (~(~A~))~%" name (sm53rx-why x)
+              (sm53rx-fail-pc x)
+              (if (< (sm53rx-fail-op x) 0) "no instruction"
+                  (insn-name (nth (sm53rx-fail-op x) (isa-insn-list 'isa.sm53::sm53)))))
       (return-from rg-case nil))
     (with-open-file (f (format nil "~A/~A.co" *rg-dir* name) :direction :output :element-type '(unsigned-byte 8)
                                                            :if-exists :supersede)
       (dolist (b (isa.rdna::rdna-code-object dwords :processor (symbol-value (find-symbol "*ROCMGPU-ISA*" :cl-user))
-                                             :vgprs (rdnaxl-vgprs *rg-rdna*) :sgprs (rdnaxl-sgprs *rg-rdna*)))
+                                             :vgprs (sm53rx-vgprs x) :sgprs (sm53rx-sgprs x)))
         (write-byte b f)))
     (loop for word in words for i from 0 do (setf (aref (sm53xl-code *rg-spv*) i) word))
     (let ((m (sm53xl-translate *rg-spv* (length words) 0 1)))
@@ -163,14 +114,14 @@
       (rg-write name "want" (loop for in in inputs for o in outputs append in append o)))
     (push (format nil "~A ~D ~8,'0X -1 0" name +rg-n+ #xFFFFFFFF) *rg-cases*)
     (format t "~A: ~D SM53 words, ~D RDNA dwords (~D VGPRs, ~D SGPRs)~%" name (length words) (length dwords)
-            (rdnaxl-vgprs *rg-rdna*) (rdnaxl-sgprs *rg-rdna*))
+            (sm53rx-vgprs x) (sm53rx-sgprs x))
     t))
 
-(let ((taken nil))
-  (dolist (p *rg-programs*)
+(let ((taken nil) (programs (subseq (rx-programs) 0 4)))
+  (dolist (p programs)
     (when (rg-case (car p) (cdr p)) (push (car p) taken)))
-  (dolist (m *rg-must*)
+  (dolist (m (rx-must))
     (unless (member m taken :test #'string=) (error "the RDNA translator refused ~A, which it must take" m)))
   (with-open-file (f (format nil "~A/cases" *rg-dir*) :direction :output :if-exists :supersede)
     (dolist (c (reverse *rg-cases*)) (format f "~A~%" c)))
-  (format t "~D of ~D programs both ways~%" (length taken) (length *rg-programs*)))
+  (format t "~D of ~D programs both ways~%" (length taken) (length programs)))

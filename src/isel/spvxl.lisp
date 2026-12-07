@@ -3,7 +3,11 @@
 ;;;;
 ;;;; Step 9's gap G3. A guest whose invocation is one lane (SM53) is
 ;;;; translated at run time by code that this file generates from the ISA's
-;;;; description and a host table, with no pair code:
+;;;; description and a host table, with no pair code. What does not depend
+;;;; on SPIR-V (the plans as a graph of steps and a step table, the guard's
+;;;; plan, an instruction's emitter, the walk of a block's rows, the reasons)
+;;;; is gpuxl.lisp's, shared with the ROCm host's translator (rdnaxl.lisp);
+;;;; this file gives it the leaves, the operations and the module:
 ;;;;
 ;;;;   (define-spv-translator sm53xl :isa isa.sm53::sm53
 ;;;;     :hosts (:spv-float-flush :spv-float)
@@ -138,84 +142,25 @@
 
 (in-package :isel)
 
-(defconstant +spvxl-why-encoding+ 1)
-(defconstant +spvxl-why-plan+ 2)
-(defconstant +spvxl-why-flow+ 3)
-(defconstant +spvxl-why-end+ 4)
-(defconstant +spvxl-why-memory+ 5)
-(defconstant +spvxl-why-range+ 6)
-(defconstant +spvxl-why-open+ 7)
-(defconstant +spvxl-why-file+ 8)
-(defconstant +spvxl-why-float+ 9)
-(defconstant +spvxl-why-interface+ 10)
-(defconstant +spvxl-why-texture+ 11)
-(defconstant +spvxl-why-trap+ 12)
-(defconstant +spvxl-why-crs+ 13)
-(defconstant +spvxl-why-brx+ 14)
-(defconstant +spvxl-why-room+ 15)
+;; the reasons are the GPU translators' (gpuxl.lisp), under the names the SPIR-V side has always had
+(defconstant +spvxl-why-encoding+ +gpuxl-why-encoding+)
+(defconstant +spvxl-why-plan+ +gpuxl-why-plan+)
+(defconstant +spvxl-why-flow+ +gpuxl-why-flow+)
+(defconstant +spvxl-why-end+ +gpuxl-why-end+)
+(defconstant +spvxl-why-memory+ +gpuxl-why-memory+)
+(defconstant +spvxl-why-range+ +gpuxl-why-range+)
+(defconstant +spvxl-why-open+ +gpuxl-why-open+)
+(defconstant +spvxl-why-file+ +gpuxl-why-file+)
+(defconstant +spvxl-why-float+ +gpuxl-why-float+)
+(defconstant +spvxl-why-interface+ +gpuxl-why-interface+)
+(defconstant +spvxl-why-texture+ +gpuxl-why-texture+)
+(defconstant +spvxl-why-trap+ +gpuxl-why-trap+)
+(defconstant +spvxl-why-crs+ +gpuxl-why-crs+)
+(defconstant +spvxl-why-brx+ +gpuxl-why-brx+)
+(defconstant +spvxl-why-room+ +gpuxl-why-room+)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(define-spv-translator spvxl-guard-plan spvxl-dag))
-
-  (defun spvxl-sym (name suffix)
-    (intern (format nil "~A-~A" (symbol-name name) suffix) :isel))
-
-  (defun spvxl-unquote (form)
-    "FORM with each quoted integer as the integer (the front's (eql f '3))"
-    (cond ((atom form) form)
-          ((and (eq (car form) 'quote) (integerp (second form))) (second form))
-          (t (mapcar #'spvxl-unquote form))))
-
-  ;; ---- a variant's plans as one graph of steps -----------------------------------
-
-  (defun spvxl-dag (roots)
-    "ROOTS ((plan . kind) ...) as one graph: -> the steps in the order they
-     are computed, each (var kind :leaf x), (var kind :static test a b) or
-     (var kind :op name arg...), A and B a var or :none, and the root vars
-     (:none for no plan). An equal subplan of an equal kind is one step"
-    (let ((table (make-hash-table :test 'equal)) (steps nil) (n 0))
-      (labels ((node (p kind)
-                 (if (null p)
-                     :none
-                     (let ((key (cons kind p)))
-                       (or (gethash key table)
-                           (let ((step (ecase (car p)
-                                         (:leaf (list :leaf (second p)))
-                                         (:static (list :static (spvxl-unquote (second p))
-                                                        (node (third p) kind) (node (fourth p) kind)))
-                                         (:op (list* :op (second p)
-                                                     (mapcar #'node (cddddr p) (fourth p))))))
-                                 (v (intern (format nil "%~D" (incf n)) :isel)))
-                             ;; an operation's result has its own kind
-                             (push (list* v (if (eq (car p) :op) (third p) kind) step) steps)
-                             (setf (gethash key table) v)))))))
-        (let ((rs (mapcar (lambda (r) (node (car r) (cdr r))) roots)))
-          (values (reverse steps) rs)))))
-
-  (defun spvxl-static-tests (steps)
-    "the distinct tests of STEPS' static choices"
-    (let ((out nil))
-      (dolist (s steps (reverse out))
-        (when (eq (third s) :static) (pushnew (fourth s) out :test #'equal)))))
-
-  (defun spvxl-static-value (steps v)
-    "a form: the value of step V when the fields decide it (a constant on
-     the chosen path), -1 when it is read at run time, -2 when the path has
-     no plan"
-    (if (eq v :none)
-        -2
-        (let ((s (assoc v steps)))
-          (destructuring-bind (kind what &rest rest) (cdr s)
-            (declare (ignore kind))
-            (case what
-              ;; a constant or a field's form is known; a register, a slot or an array word is read at run time
-              (:leaf (let ((x (spvxl-unquote (first rest))))
-                       (cond ((integerp x) (ldb (byte 32 0) x))
-                             ((or (and (consp x) (keywordp (car x))) (spvxl-array-word-p x)) -1)
-                             (t `(ldb (byte 32 0) ,x)))))
-              (:static `(if ,(first rest) ,(spvxl-static-value steps (second rest))
-                            ,(spvxl-static-value steps (third rest))))
-              (t -1))))))
+  (export '(define-spv-translator))
 
   (defun spvxl-type (kind)
     (ecase kind
@@ -226,90 +171,38 @@
      leaf's bits: a constant a float constant, else OpBitcast of the uint. A
      handle (:handle) is no id: its texture unit + 1 (NAME-HANDLE-UNIT)"
     (cond ((eq kind :handle)
-           (if (and (consp x) (eq (car x) :rf) (spvxl-io-file-p (second x) :handles))
-               `(,(spvxl-sym name "HANDLE-UNIT") x (wrap 32 ,(third x)))
-               `(,(spvxl-sym name "FAIL") x ,+spvxl-why-texture+)))
+           (if (and (consp x) (eq (car x) :rf) (gpuxl-io-file-p (second x) :handles))
+               `(,(gpuxl-sym name "HANDLE-UNIT") x (wrap 32 ,(third x)))
+               `(,(gpuxl-sym name "FAIL") x ,+spvxl-why-texture+)))
           ((and (eq kind :f32) (integerp x))
-           `(progn (setf (,(spvxl-sym name "FLOATS") x) 1) (isa.spirv::sps-const sh 0 ,(ldb (byte 32 0) x))))
+           `(progn (setf (,(gpuxl-sym name "FLOATS") x) 1) (isa.spirv::sps-const sh 0 ,(ldb (byte 32 0) x))))
           ((eq kind :f32)
-           `(progn (setf (,(spvxl-sym name "FLOATS") x) 1)
+           `(progn (setf (,(gpuxl-sym name "FLOATS") x) 1)
                    (isa.spirv:spv-op (isa.spirv::sps-m sh) OpBitcast (isa.spirv::sps-t-f32 sh) :new
                                      ,(spvxl-leaf-form name x :u32 arrays))))
           ((integerp x) (if (eq kind :bool)
                             `(isa.spirv::sps-const sh 4 ,(if (= x 0) 0 1))
                             `(isa.spirv::sps-u32 sh ,(ldb (byte 32 0) x))))
-          ((and (consp x) (eq (car x) :reg)) `(,(spvxl-sym name "GPR-LOAD") x (wrap 32 ,(second x))))
+          ((and (consp x) (eq (car x) :reg)) `(,(gpuxl-sym name "GPR-LOAD") x (wrap 32 ,(second x))))
           ;; the end's register and the next pc are no variables: a value read from them is control flow
-          ((and (consp x) (eq (car x) :slot) (not (spvxl-slot-p (second x))))
-           `(,(spvxl-sym name "FAIL") x ,(if (string= (symbol-name (second x)) "NPC") +spvxl-why-flow+ +spvxl-why-end+)))
-          ((and (consp x) (eq (car x) :slot)) `(,(spvxl-sym name "SLOT-LOAD") x ,(spvxl-slot-index name (second x))))
+          ((and (consp x) (eq (car x) :slot) (not (gpuxl-slot-p (second x))))
+           `(,(gpuxl-sym name "FAIL") x ,(if (string= (symbol-name (second x)) "NPC") +spvxl-why-flow+ +spvxl-why-end+)))
+          ((and (consp x) (eq (car x) :slot)) `(,(gpuxl-sym name "SLOT-LOAD") x ,(gpuxl-slot-index name (second x))))
           ;; a word of the stage's input file (an Input variable's component) or of its output file
           ;; (a Private uint, the Output variables' source at the end); an index read at run time is refused
-          ((and (consp x) (eq (car x) :rf) (cddr x) (spvxl-io-file-p (second x) :in)
+          ((and (consp x) (eq (car x) :rf) (cddr x) (gpuxl-io-file-p (second x) :in)
                 (not (mentions-p (third x) '(:reg :rf :slot))))
-           `(,(spvxl-sym name "IN-LOAD") x (wrap 32 ,(third x))))
-          ((and (consp x) (eq (car x) :rf) (cddr x) (spvxl-io-file-p (second x) :out)
+           `(,(gpuxl-sym name "IN-LOAD") x (wrap 32 ,(third x))))
+          ((and (consp x) (eq (car x) :rf) (cddr x) (gpuxl-io-file-p (second x) :out)
                 (not (mentions-p (third x) '(:reg :rf :slot))))
-           `(,(spvxl-sym name "OUT-LOAD") x (wrap 32 ,(third x))))
-          ((and (consp x) (eq (car x) :rf)) `(,(spvxl-sym name "FAIL") x ,+spvxl-why-file+))
-          ((spvxl-array-word-p x)
+           `(,(gpuxl-sym name "OUT-LOAD") x (wrap 32 ,(third x))))
+          ((and (consp x) (eq (car x) :rf)) `(,(gpuxl-sym name "FAIL") x ,+spvxl-why-file+))
+          ((gpuxl-array-word-p x)
            (let ((k (position (second x) arrays :key #'car)))
              (unless k (error "define-spv-translator ~S: the array ~S is not declared (:arrays)" name (second x)))
-             `(,(spvxl-sym name "ARRAY-LOAD") x ,k (wrap 32 ,(third x)))))
+             `(,(gpuxl-sym name "ARRAY-LOAD") x ,k (wrap 32 ,(third x)))))
           ((eq kind :bool) `(isa.spirv::sps-const sh 4 (if (= ,x 0) 0 1)))
           (t `(isa.spirv::sps-u32 sh (wrap 32 ,x)))))
-
-  (defvar *spvxl-slots* nil "the slots of the translator being made: ((slot . width) ...)")
-  (defvar *spvxl-arrays* nil "the arrays it declares (:ARRAYS)")
-  (defvar *spvxl-io* nil "its interface files (:IO): (:in FILE :out FILE)")
-
-  (defun spvxl-io-file-p (f dir)
-    "is F (a file's name, any package) the interface file of direction DIR (:in, :out)?"
-    (let ((io (getf *spvxl-io* dir)))
-      (and io (string= (symbol-name f) (symbol-name io)))))
-
-  (defun spvxl-array-word-p (x)
-    "is leaf X a word of a declared array? (The cover's GPU-SCALAR-ARRAY-WORD-P
-     also asks that its index is static, which the plan already says)"
-    (and (consp x) (eq (car x) 'aref) (= (length x) 3) (member (second x) *spvxl-arrays* :key #'car) t))
-
-  (defun spvxl-slot-p (s)
-    (find (symbol-name s) *spvxl-slots* :key (lambda (x) (symbol-name (car x))) :test #'string=))
-
-  (defun spvxl-slot-index (name s)
-    (or (position (symbol-name s) *spvxl-slots* :key (lambda (x) (symbol-name (car x))) :test #'string=)
-        (error "define-spv-translator ~S: no slot ~S" name s)))
-
-  (defvar *spvxl-rows* nil "the step table's rows so far, last first: (what a b c d) each")
-  (defvar *spvxl-ops* nil "the distinct operations of the steps, last first: (op kind nargs) each")
-  (defvar *spvxl-max-steps* 1 "the most steps of one block")
-  (defvar *spvxl-max-tests* 1 "the most static tests of one block")
-
-  (defconstant +spvxl-none+ #xFFFFFFFF "a row's absent argument")
-
-  (defun spvxl-op-index (op kind nargs)
-    "the number of operation OP (of KIND, NARGS arguments) in NAME-STEP-OP"
-    (let ((key (list op kind nargs)))
-      (or (position key (reverse *spvxl-ops*) :test #'equal)
-          (progn (push key *spvxl-ops*) (1- (length *spvxl-ops*))))))
-
-  (defun spvxl-row (step tests index)
-    "STEP's row of the step table: (what a b c d e f), WHAT 0 a leaf, 1 + 256 t
-     a static choice on test T (A when it holds, else B), 2 + 256 k
-     operation K on A .. F; an argument is a step's index in its block"
-    (destructuring-bind (v kind what &rest rest) step
-      (declare (ignore v))
-      (flet ((arg (a) (if (eq a :none) +spvxl-none+ (funcall index a))))
-        (ecase what
-          (:leaf (list* 0 (make-list 6 :initial-element +spvxl-none+)))
-          (:static (list* (+ 1 (* 256 (position (first rest) tests :test #'equal)))
-                          (arg (second rest)) (arg (third rest)) (make-list 4 :initial-element +spvxl-none+)))
-          (:op (let ((args (cdr rest)))
-                 (when (> (length args) 6)
-                   (error "define-spv-translator: the operation ~S has ~D arguments, the table holds 6"
-                          (first rest) (length args)))
-                 (cons (+ 2 (* 256 (spvxl-op-index (first rest) kind (length args))))
-                       (loop for k below 6 collect (if (< k (length args)) (arg (nth k args)) +spvxl-none+)))))))))
 
   (defun spvxl-float-op-p (key)
     "does operation KEY (op kind nargs) compute with or on a float (so the
@@ -326,122 +219,25 @@
     (destructuring-bind (op kind nargs) key
       (cond
         ((and (consp op) (eq (car op) :window))
-         `(,(spvxl-sym name "FAIL") x ,+spvxl-why-memory+))
+         `(,(gpuxl-sym name "FAIL") x ,+spvxl-why-memory+))
         ;; a texture tile (spv.lisp): its unit and operands to NAME-TEX, which writes the operation once
         ((and (consp op) (eq (car op) :tex))
          (destructuring-bind (what dim mode flags k) (cdr op)
-           `(,(spvxl-sym name "TEX") x ,(ecase what (:sample 0) (:fetch 1) (:gather 2)) ,dim ,mode ,flags ,k
+           `(,(gpuxl-sym name "TEX") x ,(ecase what (:sample 0) (:fetch 1) (:gather 2)) ,dim ,mode ,flags ,k
              ,@(subseq '(a b c d e f) 0 nargs) ,@(make-list (- 6 nargs) :initial-element 0))))
         (t
           (spv-emit-step (list* nil op (subseq '(a b c d e f) 0 nargs))
                          (lambda (o) (declare (ignore o)) (spvxl-type kind)))))))
 
-  (defun spvxl-block (name steps live-roots arrays body)
-    "the forms that write STEPS' live steps (LIVE-ROOTS the vars the writes
-     read), then BODY, with each root's var bound to its id (0 when it is not
-     live). The steps are rows of NAME's step table, which NAME-LIVENESS and
-     NAME-RUN walk; only the leaves and the static tests are code here"
-    (let* ((tests (spvxl-static-tests steps))
-           (n (length steps))
-           (base (length *spvxl-rows*))
-           (index (lambda (v) (position v steps :key #'first)))
-           (roots (remove-duplicates live-roots))
-           (ids (spvxl-sym name "IDS")) (live (spvxl-sym name "LIVE")))
-      (dolist (s steps) (push (spvxl-row s tests index) *spvxl-rows*))
-      (setq *spvxl-max-steps* (max *spvxl-max-steps* n)
-            *spvxl-max-tests* (max *spvxl-max-tests* (length tests)))
-      `(progn
-         (,(spvxl-sym name "BEGIN") x ,n)
-         ,@(loop for test in tests for k from 0
-                 collect `(setf (aref (,(spvxl-sym name "TV") x) ,k) (if ,test 1 0)))
-         ,@(mapcar (lambda (r) `(setf (aref (,live x) ,(funcall index r)) 1)) roots)
-         (,(spvxl-sym name "LIVENESS") x ,base ,n)
-         ,@(loop for s in steps for i from 0
-                 when (eq (third s) :leaf)
-                   collect `(when (= (aref (,live x) ,i) 1)
-                              (setf (aref (,ids x) ,i)
-                                    ,(spvxl-leaf-form name (spvxl-unquote (fourth s)) (second s) arrays))))
-         (,(spvxl-sym name "RUN") x ,base ,n)
-         (let (,@(mapcar (lambda (r) `(,r (aref (,ids x) ,(funcall index r)))) roots))
-           (declare (type u32 ,@roots) (ignorable ,@roots))
-           ,@body))))
-
-  ;; ---- the guard -----------------------------------------------------------------
-
-  (defun spvxl-guard-plan (isa host guard)
-    "-> the plan (kind :u32) of (GUARD word), WORD the instruction word,
-     known when it is translated: symexec, the state's view, the cover"
-    (let* ((width (core::isa-width (core::find-isa isa)))
-           (*field-widths* `((word . ,width) (pc . 64)))
-           (*pure-fns* (guest-readers isa))
-           (form (let ((core::*isa-context* isa)) (canon `(,guard word))))
-           (v (cdr (assoc 'result (symexec (list `(setq result ,form))))))
-           (e (simp (guest-state-view isa v))))
-      (with-isel-host (host)
-        (let ((*static-p* #'static-p) (*uwidth-leaf* (guest-uwidth-leaf-for isa)))
-          (multiple-value-bind (cost plan) (cover (static-split (simp `(wrap 32 ,e))) :u32 nil
-                                                  (make-hash-table :test 'equal))
-            (unless cost (error "define-spv-translator: no plan for the guard ~S of ~S" guard isa))
-            plan)))))
-
-  ;; ---- one instruction's emitter -------------------------------------------------
-
-  (defun spvxl-variant-body (name variant end npc arrays)
-    "the forms writing VARIANT's plans and stores -> 0"
-    (destructuring-bind (cost guards writes assume) variant
-      (declare (ignore cost guards assume))
-      ;; every write is a uint (GPU-SCALAR-WRITE-KIND)
-      (progn
-        (multiple-value-bind (steps roots) (spvxl-dag (mapcar (lambda (w) (cons (cdr w) :u32)) writes))
-          (let ((stores nil) (checks nil) (live nil))
-            (loop for w in writes for r in roots
-                  do (let ((target (car w)))
-                       (cond ((eq r :none)
-                              (push `(,(spvxl-sym name "FAIL") x ,+spvxl-why-plan+) checks))
-                             ((eq (car target) :store)
-                              (push `(,(spvxl-sym name "FAIL") x ,+spvxl-why-memory+) checks))
-                             ((and (eq (car target) :slot) (string= (symbol-name (second target)) (symbol-name npc)))
-                              (push `(,(spvxl-sym name "FAIL") x ,+spvxl-why-flow+) checks))
-                             ((and (eq (car target) :slot) end
-                                   (string= (symbol-name (second target)) (symbol-name end)))
-                              (push `(,(spvxl-sym name "FAIL") x ,+spvxl-why-flow+) checks))
-                             ((eq (car target) :gpr)
-                              (push r live)
-                              (push `(when (= ,r 0) (,(spvxl-sym name "FAIL") x ,+spvxl-why-plan+)) checks)
-                              (push `(,(spvxl-sym name "GPR-STORE") x (wrap 32 ,(second target)) ,r) stores))
-                             ((eq (car target) :slot)
-                              (push r live)
-                              (push `(when (= ,r 0) (,(spvxl-sym name "FAIL") x ,+spvxl-why-plan+)) checks)
-                              (push `(,(spvxl-sym name "SLOT-STORE") x ,(spvxl-slot-index name (second target)) ,r)
-                                    stores))
-                             ((and (eq (car target) :rf) (cddr target) (spvxl-io-file-p (second target) :out)
-                                   (not (mentions-p (third target) '(:reg :rf :slot))))
-                              (push r live)
-                              (push `(when (= ,r 0) (,(spvxl-sym name "FAIL") x ,+spvxl-why-plan+)) checks)
-                              (push `(,(spvxl-sym name "OUT-STORE") x (wrap 32 ,(third target)) ,r) stores))
-                             (t (push `(,(spvxl-sym name "FAIL") x ,+spvxl-why-file+) checks)))))
-            (spvxl-block name steps (remove :none live) arrays
-                         `(,@(reverse checks)
-                           (when (= (,(spvxl-sym name "WHY") x) 0)
-                             ,@(reverse stores))
-                           0)))))))
-
-  (defun spvxl-insn-emitter (name fn insn variants end npc arrays why)
-    "(FN x word pc) for INSN's VARIANTS: the first whose field tests hold
-     writes its plans; none -> refused, WHY the reason"
-    (let ((fields (insn-fields insn)))
-      `(defun ,fn (x word pc)
-         (declare (type ,(spvxl-sym name "XL") x) (type (unsigned-byte 64) word) (type u64 pc)
-                  (ignorable word pc))
-         (let ((sh (,(spvxl-sym name "SH") x))
-               ,@(mapcar (lambda (f) `(,(first f) (ldb (byte ,(third f) ,(second f)) word))) fields))
-           (declare (type isa.spirv::spv-shader sh) (ignorable sh ,@(mapcar #'first fields)))
-           (cond
-             ,@(loop for v in variants
-                     unless (some #'seed-guard-p (second v))
-                       collect `((and ,@(spvxl-unquote (second v)))
-                                 ,(spvxl-variant-body name v end npc arrays)))
-             (t (,(spvxl-sym name "FAIL") x ,why) 0))))))
+  (defun spvxl-emitter ()
+    "what the generated core (gpuxl.lisp) takes from this host: a leaf's form, and the shade builder SH that
+     its forms and the operations' write into, bound in each emitter"
+    (list :leaf-form #'spvxl-leaf-form
+          :bind (lambda (name) `((sh (,(gpuxl-sym name "SH") x))))
+          :declare '((type isa.spirv::spv-shader sh))
+          :bound '(sh)
+          ;; a block starts with no texture operation
+          :begin (lambda (name) `((setf (,(gpuxl-sym name "TEX-ID") x) 0)))))
 
   (defun spvxl-modes (fenv)
     "the float modes of the device a module under FENV declares"
@@ -460,25 +256,7 @@
               for missing = (set-difference (spvxl-modes fenv) device-modes)
               unless (and missing (eq policy :exact))
                 collect (list h table fenv policy (if missing 1 0)))
-        (list (list :spv-scalar (isel-host :spv-scalar) nil :exact 0))))
-
-  (defun spvxl-end-slot (isa)
-    "the name of ISA's register of :role :end, or nil"
-    (let ((f (find :end (core::find-regs isa nil) :key #'core::rf-role)))
-      (and f (guest-slot-sym (core::rf-name f)))))
-
-  (defun spvxl-io-count (isa f)
-    "the registers of ISA's file F (an interface file), 1 without one"
-    (if f
-        (let ((rf (core::regs-file isa f nil)))
-          (unless (and rf (core::rf-count rf))
-            (error "define-spv-translator: ~S has no register file ~S of many registers" isa f))
-          (core::rf-count rf))
-        1))
-
-  (defun spvxl-gpr-file (isa)
-    (or (find :gpr (core::find-regs isa nil) :key #'core::rf-role)
-        (error "define-spv-translator: ~S has no register file of :role :gpr" isa))))
+        (list (list :spv-scalar (isel-host :spv-scalar) nil :exact 0)))))
 
 ;;; ---- the macro ---------------------------------------------------------------------------------------
 
@@ -490,23 +268,24 @@
   (let* ((entries (spvxl-entries (or hosts (list host)) device-modes))
          (host-table (second (first entries)))
          (all-tilings (mapcar (lambda (e) (guest-search isa (second e) :names names)) entries))
-         (gfile (spvxl-gpr-file isa))
+         (gfile (gpuxl-gpr-file isa))
          (gcount (core::rf-count gfile))
          (gzero (core::rf-zero gfile))
-         (end (spvxl-end-slot isa))
-         (*spvxl-arrays* arrays)
-         (*spvxl-io* io)
-         (in-count (spvxl-io-count isa (getf io :in)))
-         (out-count (spvxl-io-count isa (getf io :out)))
-         (*spvxl-slots* (remove-if (lambda (s) (or (eq (car s) 'npc) (and end (eq (car s) end))))
+         (end (gpuxl-end-slot isa))
+         (*gpuxl-arrays* arrays)
+         (*gpuxl-emitter* (spvxl-emitter))
+         (*gpuxl-io* io)
+         (in-count (gpuxl-io-count isa (getf io :in)))
+         (out-count (gpuxl-io-count isa (getf io :out)))
+         (*gpuxl-slots* (remove-if (lambda (s) (or (eq (car s) 'npc) (and end (eq (car s) end))))
                                    (guest-slots isa)))
-         (nslots (length *spvxl-slots*))
+         (nslots (length *gpuxl-slots*))
          (hregs (- 128 nslots))
          (ctrl (find-control isa nil))
          (bytes (getf ctrl :insn-bytes))
          (range uniform-range)
-         (guard-plan (and guard (spvxl-guard-plan isa host-table guard)))
-         (*spvxl-rows* nil) (*spvxl-ops* nil) (*spvxl-max-steps* 1) (*spvxl-max-tests* 1)
+         (guard-plan (and guard (gpuxl-guard-plan isa host-table guard)))
+         (*gpuxl-rows* nil) (*gpuxl-ops* nil) (*gpuxl-max-steps* 1) (*gpuxl-max-tests* 1)
          (fns nil) (cases nil))
     (multiple-value-bind (flow-forms flow)
         (spvxl-flow-forms name isa host-table (first all-tilings) arrays skip decode bytes gzero)
@@ -524,46 +303,26 @@
                         (old (assoc variants made :test #'equal))
                         (fn (cond ((null variants) nil)
                                   (old (cdr old))
-                                  (t (let ((f (spvxl-sym name (format nil "I~D-~D" (insn-index insn) k))))
-                                       (push (spvxl-insn-emitter name f insn variants end 'npc arrays why) fns)
+                                  (t (let ((f (gpuxl-sym name (format nil "I~D-~D" (insn-index insn) k))))
+                                       (push (gpuxl-insn-emitter name f insn variants end 'npc arrays why) fns)
                                        (push (cons variants f) made)
                                        f)))))
-                   (push `(,k ,(cond ((null fn) `(,(spvxl-sym name "FAIL") x ,why))
-                                     (relaxed `(progn (setf (,(spvxl-sym name "RELAXED") x)
-                                                            (+ (,(spvxl-sym name "RELAXED") x) 1))
+                   (push `(,k ,(cond ((null fn) `(,(gpuxl-sym name "FAIL") x ,why))
+                                     (relaxed `(progn (setf (,(gpuxl-sym name "RELAXED") x)
+                                                            (+ (,(gpuxl-sym name "RELAXED") x) 1))
                                                       (,fn x word pc)))
                                      (t `(,fn x word pc))))
                          arms)))
-        (push `(,(insn-index insn) (case (,(spvxl-sym name "ENV") x)
+        (push `(,(insn-index insn) (case (,(gpuxl-sym name "ENV") x)
                                      ,@(reverse arms)
-                                     (otherwise (,(spvxl-sym name "FAIL") x ,why))))
+                                     (otherwise (,(gpuxl-sym name "FAIL") x ,why))))
               cases)))
-    (flet ((s (suffix) (spvxl-sym name suffix)))
-     (let* ((guard-fns
-              ;; the guard: its value when the fields decide it (-1: at run time, -2: no plan), and its id
-              (if guard-plan
-                  (multiple-value-bind (steps roots) (spvxl-dag (list (cons guard-plan :u32)))
-                    (let ((tests (spvxl-static-tests steps)))
-                      `((defun ,(s "GUARD-STATIC") (word)
-                          (declare (type (unsigned-byte 64) word) (ignorable word))
-                          (let* (,@(loop for test in tests for k from 0
-                                         collect `(,(intern (format nil "T~D" k) :isel) (if ,test 1 0))))
-                            (declare (ignorable ,@(loop for k below (length tests)
-                                                        collect (intern (format nil "T~D" k) :isel))))
-                            ,(sublis (loop for test in tests for k from 0
-                                           collect (cons test `(= ,(intern (format nil "T~D" k) :isel) 1)))
-                                     (spvxl-static-value steps (first roots)) :test #'equal)))
-                        (defun ,(s "GUARD-EMIT") (x word)
-                          (declare (type ,(s "XL") x) (type (unsigned-byte 64) word) (ignorable word))
-                          (let ((sh (,(s "SH") x)))
-                            (declare (type isa.spirv::spv-shader sh) (ignorable sh))
-                            ,(spvxl-block name steps (remove :none roots) arrays (list (first roots))))))))
-                  `((defun ,(s "GUARD-STATIC") (word) (declare (type (unsigned-byte 64) word) (ignore word)) 1)
-                    (defun ,(s "GUARD-EMIT") (x word) (declare (ignore x word)) 0))))
-            (rows (reverse *spvxl-rows*))
+    (flet ((s (suffix) (gpuxl-sym name suffix)))
+     (let* ((guard-fns (gpuxl-guard-forms name guard-plan arrays))
+            (rows (reverse *gpuxl-rows*))
             (table (or (loop for r in rows append r) (list 0 0 0 0 0 0 0)))
-            (ops (reverse *spvxl-ops*))
-            (nmax *spvxl-max-steps*) (tmax *spvxl-max-tests*)
+            (ops (reverse *gpuxl-ops*))
+            (nmax *gpuxl-max-steps*) (tmax *gpuxl-max-tests*)
             (tab (s "*STEPS*")))
       `(progn
          (defstruct (,(s "XL") (:conc-name ,(s "")))
@@ -645,17 +404,12 @@
            ;; the flow's (spvxlf.lisp)
            ,@(spvxl-flow-slots code-words (core::find-stack isa nil)))
 
-         ;; the step table: seven words a row (SPVXL-ROW)
+         ;; the step table: seven words a row (GPUXL-ROW)
          (declaim (type (simple-array (unsigned-byte 32) (,(length table))) ,tab))
          (defparameter ,tab
            (make-array ,(length table) :element-type '(unsigned-byte 32) :initial-contents ',table))
 
-         (defun ,(s "FAIL") (x why)
-           "the translation is refused, WHY the first reason kept -> 0"
-           (declare (type ,(s "XL") x) (type u8 why))
-           (when (= (,(s "WHY") x) 0)
-             (setf (,(s "WHY") x) why (,(s "FAIL-PC") x) (,(s "PC") x) (,(s "FAIL-OP") x) (,(s "OP") x)))
-           0)
+         ,(gpuxl-fail-form name)
 
          (defun ,(s "VAR") (x)
            "a new Private uint variable, 0 at the start"
@@ -891,62 +645,7 @@
                                          (spvxl-op-form name key))))
                (otherwise 0))))
 
-         (defun ,(s "BEGIN") (x n)
-           "a block of N steps: none live, no ids, no texture operation"
-           (declare (type ,(s "XL") x) (type u32 n))
-           (dotimes (i n) (setf (aref (,(s "LIVE") x) i) 0 (aref (,(s "IDS") x) i) 0))
-           (setf (,(s "TEX-ID") x) 0)
-           nil)
-
-         (defun ,(s "LIVENESS") (x base n)
-           "from the live roots, last step first: a live step's arguments are
-            live (a static choice's on the path its test chooses)"
-           (declare (type ,(s "XL") x) (type u32 base n))
-           (dotimes (j n)
-             (let ((i (- n 1 j)))
-               (declare (type u32 i))
-               (when (= (aref (,(s "LIVE") x) i) 1)
-                 (let* ((w (* 7 (+ base i))) (head (aref ,tab w)) (what (ldb (byte 8 0) head))
-                        (k (ldb (byte 24 8) head))
-                        (a (aref ,tab (+ w 1))) (b (aref ,tab (+ w 2))) (c (aref ,tab (+ w 3)))
-                        (d (aref ,tab (+ w 4))) (e (aref ,tab (+ w 5))) (f (aref ,tab (+ w 6))))
-                   (declare (type u32 w head what k a b c d e f))
-                   (cond ((= what 1)
-                          (let ((pick (if (= (aref (,(s "TV") x) k) 1) a b)))
-                            (declare (type u32 pick))
-                            (unless (= pick ,+spvxl-none+) (setf (aref (,(s "LIVE") x) pick) 1))))
-                         ((= what 2)
-                          (unless (= a ,+spvxl-none+) (setf (aref (,(s "LIVE") x) a) 1))
-                          (unless (= b ,+spvxl-none+) (setf (aref (,(s "LIVE") x) b) 1))
-                          (unless (= c ,+spvxl-none+) (setf (aref (,(s "LIVE") x) c) 1))
-                          (unless (= d ,+spvxl-none+) (setf (aref (,(s "LIVE") x) d) 1))
-                          (unless (= e ,+spvxl-none+) (setf (aref (,(s "LIVE") x) e) 1))
-                          (unless (= f ,+spvxl-none+) (setf (aref (,(s "LIVE") x) f) 1))))))))
-           nil)
-
-         (defun ,(s "ARG") (x a)
-           (declare (type ,(s "XL") x) (type u32 a))
-           (if (= a ,+spvxl-none+) 0 (aref (,(s "IDS") x) a)))
-
-         (defun ,(s "RUN") (x base n)
-           "the live steps that are no leaves, in order: a static choice takes
-            its path's id, an operation is written"
-           (declare (type ,(s "XL") x) (type u32 base n))
-           (dotimes (i n)
-             (when (= (aref (,(s "LIVE") x) i) 1)
-               (let* ((w (* 7 (+ base i))) (head (aref ,tab w)) (what (ldb (byte 8 0) head))
-                      (k (ldb (byte 24 8) head))
-                      (a (aref ,tab (+ w 1))) (b (aref ,tab (+ w 2))) (c (aref ,tab (+ w 3)))
-                      (d (aref ,tab (+ w 4))) (e (aref ,tab (+ w 5))) (f (aref ,tab (+ w 6))))
-                 (declare (type u32 w head what k a b c d e f))
-                 (cond ((= what 1)
-                        (setf (aref (,(s "IDS") x) i)
-                              (if (= (aref (,(s "TV") x) k) 1) (,(s "ARG") x a) (,(s "ARG") x b))))
-                       ((= what 2)
-                        (setf (aref (,(s "IDS") x) i)
-                              (,(s "STEP-OP") x k (,(s "ARG") x a) (,(s "ARG") x b) (,(s "ARG") x c) (,(s "ARG") x d)
-                               (,(s "ARG") x e) (,(s "ARG") x f))))))))
-           nil)
+         ,@(gpuxl-run-forms name tab)
 
          ,@guard-fns
 

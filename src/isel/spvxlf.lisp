@@ -96,7 +96,7 @@
     "FORM with each symbol XL-FOO of this package as NAME-FOO"
     (cond ((and (symbolp form) (eq (symbol-package form) (find-package :isel))
                 (> (length (symbol-name form)) 3) (string= "XL-" (symbol-name form) :end2 3))
-           (spvxl-sym name (subseq (symbol-name form) 3)))
+           (gpuxl-sym name (subseq (symbol-name form) 3)))
           ((consp form) (cons (xlf-rename name (car form)) (xlf-rename name (cdr form))))
           (t form)))
 
@@ -113,7 +113,7 @@
     (cond ((atom e) nil)
           ((eq (car e) 'quote) nil)
           ((keywordp (car e)) (list e))
-          ((spvxl-array-word-p e) (list e))
+          ((gpuxl-array-word-p e) (list e))
           (t (loop for a in (cdr e) append (xlf-leaves a)))))
 
   (defun xlf-plan (isa host insn e)
@@ -131,12 +131,12 @@
      the value, -1 at run time, -2 no plan), and the forms writing it -> its id"
     (let ((plan (xlf-plan isa host insn e)))
       (if (null plan)
-          (values -2 `(,(spvxl-sym name "FAIL") x ,+spvxl-why-plan+))
-          (multiple-value-bind (steps roots) (spvxl-dag (list (cons plan :u32)))
+          (values -2 `(,(gpuxl-sym name "FAIL") x ,+spvxl-why-plan+))
+          (multiple-value-bind (steps roots) (gpuxl-dag (list (cons plan :u32)))
             (if (eq (first roots) :none)
-                (values -2 `(,(spvxl-sym name "FAIL") x ,+spvxl-why-plan+))
-                (values (spvxl-static-value steps (first roots))
-                        (spvxl-block name steps (list (first roots)) arrays (list (first roots)))))))))
+                (values -2 `(,(gpuxl-sym name "FAIL") x ,+spvxl-why-plan+))
+                (values (gpuxl-static-value steps (first roots))
+                        (gpuxl-block name steps (list (first roots)) arrays (list (first roots)))))))))
 
   (defun xlf-fields (insn)
     (mapcar (lambda (f) `(,(first f) (ldb (byte ,(third f) ,(second f)) word))) (insn-fields insn)))
@@ -163,7 +163,7 @@
     (let* ((k (insn-index insn))
            (fields (xlf-fields insn))
            (vars (mapcar #'first fields))
-           (s (lambda (suffix) (spvxl-sym name suffix)))
+           (s (lambda (suffix) (gpuxl-sym name suffix)))
            (bind (lambda (body) `(let (,@fields) (declare (ignorable ,@vars)) ,@body))))
       (destructuring-bind (&key traps branch push pop end &allow-other-keys) summary
         (let ((emits nil) (info nil) (target nil))
@@ -177,17 +177,17 @@
                      (leaves (xlf-leaves tg))
                      (regs (remove-if-not (lambda (l) (eq (car l) :reg)) leaves))
                      (treg (cond ((null leaves) -1)
-                                 ((and (= (length leaves) 1) regs) `(ldb (byte 31 0) ,(spvxl-unquote (second (first regs)))))
+                                 ((and (= (length leaves) 1) regs) `(ldb (byte 31 0) ,(gpuxl-unquote (second (first regs)))))
                                  (t -2))))
                 (push `(,(funcall s "FL-BC") x) info) (push (cond-of (first branch) +xle-branch+) info)
                 (push `(,(funcall s "FL-TREG") x) info) (push treg info)
-                (setq target `(ldb (byte 32 0) ,(spvxl-unquote (if regs (subst 'regval (first regs) tg :test #'equal) tg))))))
+                (setq target `(ldb (byte 32 0) ,(gpuxl-unquote (if regs (subst 'regval (first regs) tg :test #'equal) tg))))))
             (when push
               (destructuring-bind (c kind tg) push
                 (push `(,(funcall s "FL-PC") x) info) (push (cond-of c +xle-push+) info)
                 (push `(,(funcall s "FL-PK") x) info) (push kind info)
                 (push `(,(funcall s "FL-PT") x) info)
-                (push (if (xlf-leaves tg) +xlf-none+ `(ldb (byte 32 0) ,(spvxl-unquote tg))) info)))
+                (push (if (xlf-leaves tg) +xlf-none+ `(ldb (byte 32 0) ,(gpuxl-unquote tg))) info)))
             (when pop
               (push `(,(funcall s "FL-OC") x) info) (push (cond-of (first pop) +xle-pop+) info)
               (push `(,(funcall s "FL-OK") x) info) (push (second pop) info))
@@ -196,7 +196,7 @@
           (list `(,k ,(funcall bind
                                `((setf (,(funcall s "FL-KIND") x) 1
                                        (,(funcall s "FL-TRAP") x)
-                                       ,(if traps `(if (or ,@(mapcar (lambda (e) (xlf-bool (spvxl-unquote e))) traps)) 1 0) 0)
+                                       ,(if traps `(if (or ,@(mapcar (lambda (e) (xlf-bool (gpuxl-unquote e))) traps)) 1 0) 0)
                                        ,@(reverse info)))))
                 `(,k ,(funcall bind `((case eff ,@(reverse emits) (otherwise 0)))))
                 (and target `(,k ,(funcall bind (list target)))))))))
@@ -215,14 +215,14 @@
                       collect (destructuring-bind (cost guards writes assume) v
                                 (declare (ignore cost assume))
                                 (multiple-value-bind (steps roots)
-                                    (spvxl-dag (mapcar (lambda (w) (cons (cdr w) :u32)) writes))
+                                    (gpuxl-dag (mapcar (lambda (w) (cons (cdr w) :u32)) writes))
                                   (let ((value -2))
                                     (loop for w in (reverse writes) for root in (reverse roots)
                                           do (when (eq (car (car w)) :gpr)
-                                               (setq value `(if (= (wrap 32 ,(spvxl-unquote (second (car w)))) r)
-                                                                ,(if (eq root :none) -1 (spvxl-static-value steps root))
+                                               (setq value `(if (= (wrap 32 ,(gpuxl-unquote (second (car w)))) r)
+                                                                ,(if (eq root :none) -1 (gpuxl-static-value steps root))
                                                                 ,value))))
-                                    `((and ,@(spvxl-unquote guards)) ,value)))))
+                                    `((and ,@(gpuxl-unquote guards)) ,value)))))
             (t -1))))))
 
   (defun spvxl-flow-slots (code-words stack)
@@ -271,7 +271,7 @@
      the indexes of its flow instructions (see the header)"
     (let* ((ctrl (find-control isa nil))
            (npc (and ctrl 'npc))
-           (end (spvxl-end-slot isa))
+           (end (gpuxl-end-slot isa))
            (stack (core::find-stack isa nil))
            (size (if stack (eval (getf stack :size)) 0))
            (info nil) (conds nil) (targets nil) (gprs nil) (flow nil) (refused nil))

@@ -75,11 +75,16 @@ foreach(host ${XSPE_ISAS})
             list(APPEND XSPE_ISEL_${name} ${CMAKE_CURRENT_LIST_DIR}/${h}vec.lisp)
         endif()
         # the run-time translator that it makes for a guest from the guest's description and its
-        # table, when it has one (spvxl.lisp: DEFINE-SPV-TRANSLATOR), after the structurizer that
-        # its control flow uses (struct.lisp, for any guest and host) and with that flow
-        # (spvxlf.lisp)
+        # table, when it has one (spvxl.lisp: DEFINE-SPV-TRANSLATOR; rdnaxl.lisp:
+        # DEFINE-RDNA-TRANSLATOR), after the structurizer that its control flow uses (struct.lisp,
+        # for any guest and host) and with that flow (spvxlf.lisp)
         if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/${h}xl.lisp)
-            list(APPEND XSPE_ISEL_${name} ${CMAKE_CURRENT_LIST_DIR}/struct.lisp ${CMAKE_CURRENT_LIST_DIR}/${h}xl.lisp)
+            list(APPEND XSPE_ISEL_${name} ${CMAKE_CURRENT_LIST_DIR}/struct.lisp)
+            # what the translators of its family's hosts share (<family>xl.lisp: gpuxl.lisp), before its own
+            if(NOT family STREQUAL h AND EXISTS ${CMAKE_CURRENT_LIST_DIR}/${family}xl.lisp)
+                list(APPEND XSPE_ISEL_${name} ${CMAKE_CURRENT_LIST_DIR}/${family}xl.lisp)
+            endif()
+            list(APPEND XSPE_ISEL_${name} ${CMAKE_CURRENT_LIST_DIR}/${h}xl.lisp)
             if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/${h}xlf.lisp)
                 list(APPEND XSPE_ISEL_${name} ${CMAKE_CURRENT_LIST_DIR}/${h}xlf.lisp)
             endif()
