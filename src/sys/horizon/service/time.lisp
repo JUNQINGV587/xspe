@@ -95,6 +95,19 @@
       (floor (host-time-usec 1) 1000000)
       (+ +time-deterministic-epoch+ (time-steady))))
 
+(defun time-guest-date (host-date)
+  "HOST-DATE (a file's, seconds since 1970 on the host's clock) on the guest's clock: the guest's now less
+   the date's age on the host, never before 0. A file keeps its order, and it is never in the guest's future.
+   On host threads the two clocks are the same, and the date stays"
+  (declare (type (unsigned-byte 64) host-date))
+  (if (sched-host-mode-p)
+      host-date
+      (let* ((host (floor (host-time-usec 1) 1000000))
+             (age (if (> host host-date) (- host host-date) 0))
+             (now (time-wall-seconds)))
+        (declare (type (unsigned-byte 64) host age now))
+        (if (> now age) (- now age) 0))))
+
 ;;; ---- the calendar --------------------------------------------------------------------------------
 
 (defun days-from-civil (y m d)

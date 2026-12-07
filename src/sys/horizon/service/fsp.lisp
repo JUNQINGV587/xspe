@@ -184,10 +184,12 @@
   (get-total-space-size (with-fs-path (0 path) (setq size fs-total-space) rc-ok))
   (get-file-time-stamp-raw
    ;; nn::fs::FileTimeStampRaw: created, accessed, modified (the host's one
-   ;; time each), then whether they are local times
+   ;; time each, on the guest's clock: time.lisp's time-guest-date), then
+   ;; whether they are local times
    (with-fs-path (0 path)
      (let ((r (fs-time-stamp (aref *obj-data* self))))
        (when (= r rc-ok)
+         (setq *fs-out* (time-guest-date *fs-out*))
          (out-put timestamp 8 *fs-out*)
          (out-put (+ timestamp 8) 8 *fs-out*)
          (out-put (+ timestamp 16) 8 *fs-out*)
