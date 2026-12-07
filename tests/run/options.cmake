@@ -10,7 +10,9 @@
 # exit status is 2. --help lists the options in their groups with the
 # build's machine and mode; a run's first line says its mode, CPU (no
 # recompiler in a binary with no build model, --interp or not), time and
-# scheduler, and --log 0 leaves it out.
+# scheduler, and --log 0 leaves it out; its second line says the network
+# (--net, KIT_NET: loop by default), and --net lan and host are refused in a
+# build without the host's network.
 # cmake -DCTIL=... -DCC=... -DRT=<resolute dir> -DVKINC=... -DVKLIB=... -DINPUT="files" -DOUT=dir -P options.cmake
 # a list keeps its empty elements ("paced||time paced" below): a -P script
 # has no cmake_minimum_required, and without it CMP0007 drops them
@@ -78,6 +80,14 @@ refuse("full screen headless" "--fullscreen fills the screen with the presenter'
     --fullscreen --headless image)
 refuse("full screen and no presenter" "--fullscreen fills the screen with the presenter's window, and --no-gpu opens none"
     --fullscreen --no-gpu image)
+refuse("--net, a word not among its words" "--net takes loop, off, lan or host (default loop), and was given 'wifi'"
+    --net wifi image)
+refuse("--net host in a build without the host's network"
+    "--net host is the host's network, and this build has none (-DXSPE_NET_HOST=ON puts it in a build): loop or off"
+    --no-gpu --net host image)
+refuse("--net lan in a build without the host's network"
+    "--net lan is the host's network, and this build has none (-DXSPE_NET_HOST=ON puts it in a build): loop or off"
+    --no-gpu --net lan image)
 refuse("a control log and no control mode"
     "--control-log (KIT_CONTROL_LOG) logs the control mode's pad commands, and --control is not given: nothing would be logged"
     --no-gpu --control-log ${OUT}/control.log image)
@@ -161,6 +171,34 @@ foreach(case "paced||time paced" "deterministic|--deterministic|time determinist
     endif()
     message("${name}: ${out}")
 endforeach()
+# a run's second line: the network the console has, loop by default, off by --net or KIT_NET, the option over
+# the setting; KIT_NET=host refused as --net host is
+foreach(case "loop||" "off|--net,off|" "off by its setting||KIT_NET=off" "loop over its setting|--net,loop|KIT_NET=off")
+    string(REPLACE "|" ";" parts "${case}")
+    list(GET parts 0 name)
+    list(GET parts 1 arg)
+    list(GET parts 2 env)
+    string(REPLACE "," ";" arg "${arg}")
+    if(name MATCHES "^off")
+        set(line "\nrun: network off, no socket opens (--net: loop, off)\n")
+    else()
+        set(line "\nrun: network loop, the console's loopback alone (--net: loop, off)\n")
+    endif()
+    execute_process(COMMAND ${CMAKE_COMMAND} -E env --unset=KIT_NET ${env} ${OUT}/options --no-gpu --frames 2 ${arg} image
+        OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 60)
+    string(FIND "${out}" "${line}" at)
+    string(FIND "${out}" "\n" first)
+    if(NOT rc EQUAL 0 OR NOT at EQUAL first)
+        string(APPEND failed "\n  the network, ${name}: exit ${rc}; the second line is not [${line}]:\n${out}${err}")
+    endif()
+    message("the network, ${name}: ${line}")
+endforeach()
+execute_process(COMMAND ${CMAKE_COMMAND} -E env KIT_NET=host ${OUT}/options --no-gpu --frames 1 image
+    OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 60)
+set(want "kit: --net host is the host's network, and this build has none (-DXSPE_NET_HOST=ON puts it in a build): loop or off${tail}")
+if(NOT rc EQUAL 2 OR NOT out STREQUAL "" OR NOT err STREQUAL "${want}")
+    string(APPEND failed "\n  KIT_NET=host: exit ${rc} (wanted 2), stdout [${out}], stderr [${err}], wanted [${want}]")
+endif()
 execute_process(COMMAND ${OUT}/options --no-gpu --frames 2 --log 0 image
     OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 60)
 if(NOT rc EQUAL 0 OR out MATCHES "run: machine")
@@ -169,4 +207,4 @@ endif()
 if(failed)
     message(FATAL_ERROR "the command line:${failed}")
 endif()
-message("the command line: 27 refusals, the words and their settings, --help and the mode line as wanted")
+message("the command line: 30 refusals, the words and their settings, --help and the mode line as wanted")

@@ -41,6 +41,8 @@
 ;; the run's mode (`--net', src/run): which backend a new socket is on
 (defconstant +net-mode-off+ 0)
 (defconstant +net-mode-loop+ 1)
+(defconstant +net-mode-lan+ 2)    ; the host's network, to its loopback and its LAN alone (a build with net-host)
+(defconstant +net-mode-host+ 3)   ; the host's network (a build with net-host)
 ;; a socket's backend
 (defconstant +net-off+ 0)
 (defconstant +net-loop+ 1)

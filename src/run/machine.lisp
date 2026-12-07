@@ -63,7 +63,7 @@
 (declaim (type u32 *opt-image*)
          (type u64 *opt-headless* *opt-no-gpu* *opt-frames* *opt-insns* *opt-deterministic* *opt-log*
                *opt-control* *opt-peek* *opt-width* *opt-height* *opt-help* *opt-shot* *opt-watchdog*
-               *opt-video-out* *opt-fullscreen* *opt-video-aspect*))
+               *opt-video-out* *opt-fullscreen* *opt-video-aspect* *opt-net*))
 (defparameter *opt-image* arg-none)
 (defparameter *opt-headless* 0)
 (defparameter *opt-no-gpu* 0)
@@ -79,6 +79,7 @@
 (defparameter *opt-watchdog* 60)       ; seconds of running with no new frame; 0: no watchdog
 (defparameter *opt-shot* 0)
 (defparameter *opt-video-out* 0)       ; the index of --video-out's word: 0 auto
+(defparameter *opt-net* 0)             ; the index of --net's word: 0 loop, 1 off, 2 lan, 3 host
 (defparameter *opt-fullscreen* 0)
 (defparameter *opt-video-aspect* 0)    ; the index of --video-aspect's word, in the machine's words (its first: the default)
 (declaim (type u64 *opt-interp*))
@@ -106,6 +107,7 @@
       (:number "--watchdog" *opt-watchdog* "S" "after S seconds of running with no new frame, every guest thread's state, once (default 60; 0: never)")
       (:flag "--shot" *opt-shot* "headless: at the end, the shown frame to kit-shot.ppm")
       (:word "--video-out" *opt-video-out* "MODE" "the video modes the console offers the game: auto, the best it has (docs/run.md, \"Video out\"; default auto)" ("auto") :setting "VIDEO_OUT")
+      (:word "--net" *opt-net* "MODE" "the network the console has (docs/run.md, \"Network\"): loop, its loopback alone; off, none; lan and host, the host's network, in a build with it (default loop)" ("loop" "off" "lan" "host") :setting "NET")
       (:flag "--fullscreen" *opt-fullscreen* "the window full screen, at the screen's resolution, the picture in its aspect (default: a window the size of the console's mode)")
       (:flag "--help" *opt-help* "this text"))
     "the options every machine's binary takes")
@@ -242,6 +244,22 @@
                          "  guest threads: on the deterministic scheduler (this build carries no host threads)"))
   (host-newline)
   (say-gpu-model)
+  nil)
+
+(defun net-mode-of-word (w)
+  "--net's word W as the network state's mode (src/lib/net.lisp)"
+  (declare (type u64 w))
+  (case w (1 +net-mode-off+) (2 +net-mode-lan+) (3 +net-mode-host+) (t +net-mode-loop+)))
+
+(defun say-net-mode ()
+  "a run's second line: the network the console has"
+  (host-write-string (case *net-mode*
+                       (0 "run: network off, no socket opens")
+                       (2 "run: network lan, the host's, to its loopback and its LAN alone")
+                       (3 "run: network host, the host's")
+                       (t "run: network loop, the console's loopback alone")))
+  (host-write-string (if (build-has :net-host) " (--net: loop, off, lan, host)" " (--net: loop, off)"))
+  (host-newline)
   nil)
 
 (defun say-run-mode ()
@@ -542,6 +560,11 @@
          (option-error
            (host-write-string "--fullscreen is the Vulkan presenter's, and this build shows its pictures on the platform's screen (XSPE_GPU=voodoo or pica)"))
          -1)
+        ((and (>= *opt-net* 2) (not (build-has :net-host)))
+         (option-error
+           (host-write-string (if (= *opt-net* 2) "--net lan" "--net host"))
+           (host-write-string " is the host's network, and this build has none (-DXSPE_NET_HOST=ON puts it in a build): loop or off"))
+         -1)
         ((and (= *opt-control* 0) (= (host-setting-given "CONTROL_LOG") 1))
          (option-error
            (host-write-string "--control-log (KIT_CONTROL_LOG) logs the control mode's pad commands, and --control is not given: nothing would be logged"))
@@ -578,8 +601,10 @@
       (option-error (host-write-string "--deterministic: no fresh file system root could be made: give one with --fs-root"))
       (return-from run-main 2)))
   (rec-set-enabled)
+  (setq *net-mode* (net-mode-of-word *opt-net*))
   (when (>= *opt-log* 1)
-    (say-run-mode))
+    (say-run-mode)
+    (say-net-mode))
   (let ((r (machine-boot)))
     (unless (= r 0)
       (say 0 "run: the image did not boot (" (dec r) ")")

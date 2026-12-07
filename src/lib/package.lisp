@@ -55,7 +55,7 @@
     #:jclass-m-hascode #:jclass-m-maxstack #:jclass-m-maxlocals #:jclass-m-codelen #:jclass-m-code #:jclass-m-nxtab
     #:jclass-m-xtab #:jclass-m-smt #:jclass-m-smtlen
     ;; the network state (net.lisp)
-    #:+net-sockets+ #:+net-fail+ #:+net-mode-off+ #:+net-mode-loop+ #:+net-off+ #:+net-loop+ #:+net-inet+
+    #:+net-sockets+ #:+net-fail+ #:+net-mode-off+ #:+net-mode-loop+ #:+net-mode-lan+ #:+net-mode-host+ #:+net-off+ #:+net-loop+ #:+net-inet+
     #:+net-inet6+ #:+net-stream+ #:+net-dgram+ #:+net-raw+ #:+net-sol-socket+ #:+net-sol-ip+ #:+net-sol-tcp+
     #:+net-sol-ipv6+ #:+net-msg-peek+ #:+net-pollin+ #:+net-pollpri+ #:+net-pollout+ #:+net-pollerr+
     #:+net-pollhup+ #:+net-pollnval+ #:+net-opt-unknown+ #:+net-opt-int+ #:+net-opt-linger+ #:+net-opt-addr4+

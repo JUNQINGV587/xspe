@@ -13,6 +13,7 @@
 * [Keys](#keys)
 * [Window, pad and audio](#window-pad-and-audio)
 * [Video out](#video-out)
+* [Network](#network)
 * [Scripted input](#scripted-input)
 * [Save states](#save-states)
 * [Dumps for debugging](#dumps-for-debugging)
@@ -186,6 +187,7 @@ machine's own are in its page ("Each machine's page").
 | `--watchdog S` | 60 | after S seconds of running with no new frame, every guest thread's state, once; 0: never |
 | `--shot` | off | headless: at the end, the shown frame to `kit-shot.ppm` in the working directory |
 | `--video-out MODE` | auto | the video modes the console offers the game: `auto`, the best it has ("Video out"); the only value so far |
+| `--net MODE` | loop | the network the console has ("Network"): `loop`, its loopback alone; `off`, none; `lan` and `host`, the host's, in a build with it |
 | `--fullscreen` | off: a window the size of the console's mode | the window full screen, at the screen's resolution, the picture in its aspect; refused with `--headless` and `--no-gpu` |
 | `--help` | off | print the build's machine and mode, the options and the settings, and exit |
 
@@ -331,6 +333,7 @@ page ("Each machine's page").
 | `KIT_CONTROL_LOG` | `--control-log` | a file the control mode's pad commands are logged to (default: none) |
 | `KIT_LOAD_STATE` | `--load-state` | a save state to start from (default: none) |
 | `KIT_VIDEO_OUT` | `--video-out` | the video modes the console offers the game (default auto) |
+| `KIT_NET` | `--net` | the network the console has (default loop) |
 | `KIT_FS_ROOT` | `--fs-root` | the guest file systems' root (default `./kit-fs`; with `--deterministic`, a fresh, empty one) |
 | `KIT_VK_DEVICE` |  | the Vulkan physical device by index (default: the build's `XSPE_VK_GPU` in a device build, else the first discrete GPU) |
 | `KIT_VK_OFF` |  | keys turned off as the driver table (`tools/ctil/resolute/vulkan/bans.h`) turns them off, a comma list: an extension (`VK_KHR_push_descriptor`, `VK_KHR_dynamic_rendering_local_read`, `VK_EXT_depth_clip_control`, ...) or a command (`vkCmdPushDescriptorSet`); the planner takes another plan (a test of it; default: none) |
@@ -440,6 +443,21 @@ the largest of that shape the display's usable area takes, unless `--width`
 or `--height` gave one; `--fullscreen` fills the screen. Each frame is shown
 in the mode's aspect, centred, black around it (`present-video-mode`,
 `src/present/frame.lisp`); a resized window gets a swapchain of its size.
+
+## Network
+
+The console's sockets are on the network state (`src/lib/net.lisp`), the same for each machine. `--net MODE`
+(`KIT_NET`) selects its backend for the whole run, and a run's second line says it:
+
+| Mode | The console has |
+| --- | --- |
+| `loop` (the default) | its loopback alone (127.0.0.0/8 and `::1`), in Lisp, as a console with no network: deterministic, and no host socket opens |
+| `off` | no network: each socket's open is refused (ENETDOWN), as with no network service |
+| `lan` | the host's network, to its loopback, the private ranges, link-local and the LAN's multicast and broadcast alone |
+| `host` | the host's network, to each address |
+
+`lan` and `host` need a build with the host's network (`-DXSPE_NET_HOST=ON`). A build without it refuses them,
+and says why. With no `--net` and no `KIT_NET`, no host socket opens.
 
 ## Scripted input
 
