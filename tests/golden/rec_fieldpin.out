@@ -1,0 +1,4 @@
+a pinned temporary, the first commit, bit 31: mov.r/m64.r64->rcx and.r/m32.imm32->rcx sal.r/m32.imm8->rcx and.r/m32.imm32->[state] or.r/m32.r32->[state]; writes rax: no
+the same temporary, the second commit, bit 29: mov.r/m64.r64->rcx and.r/m32.imm32->rcx sal.r/m32.imm8->rcx and.r/m32.imm32->[state] or.r/m32.r32->[state]; writes rax: no
+a temporary no other commit reads, bit 28: and.r/m32.imm32->rax sal.r/m32.imm8->rax and.r/m32.imm32->[state] or.r/m32.r32->[state]; writes rax: yes
+[exit 0]

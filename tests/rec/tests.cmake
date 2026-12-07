@@ -79,6 +79,16 @@ if(XSPE_MACHINE STREQUAL "psp" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD6
     set_tests_properties(rec_allegrex_psp PROPERTIES LABELS golden)
 endif()
 
+# a field of a state register committed from a temporary another commit reads again works on a copy of it (the
+# emitter alone, on AArch32's map: MOVS's N and C with a rotated immediate are one value)
+if("a32" IN_LIST XSPE_GUESTS AND XSPE_HOST STREQUAL "x86")
+    set(rec_fieldpin_lisp ${XSPE_CORE} ${XSPE_A32} ${XSPE_X86} ${XSPE_ISEL_CORE})
+    foreach(f package regmap a32x86m hosts emit vec space)
+        list(APPEND rec_fieldpin_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
+    endforeach()
+    xspe_eval_test(rec_fieldpin ${rec_fieldpin_lisp} ${CMAKE_CURRENT_LIST_DIR}/fieldpin.lisp)
+endif()
+
 if(NOT XSPE_REC OR NOT "ppc" IN_LIST XSPE_GUESTS)
     return()
 endif()

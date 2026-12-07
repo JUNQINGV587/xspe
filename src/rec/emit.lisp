@@ -357,18 +357,22 @@
 (defun rec-state-field-out (off pos width r bit)
   "the WIDTH-bit field at POS of the 32-bit state slot at OFF = register R
    (BIT 1: R holds 0 or 1 already, a SETcc's); the other bits kept. R is a
-   plan's result: a temporary is shifted in place, an alias copied first"
+   plan's result: a temporary is shifted in place; an alias, or a pinned
+   temporary (a repeated subplan another commit reads again: MOVS's N and C
+   with a rotated immediate are both its bit 31), is copied first, into the
+   one temporary a field's commit is counted (gen.lisp), freed after"
   (declare (type u32 off) (type u8 pos width r bit))
-  (let ((v r) (mask (wrap 32 (ash (- (ash 1 width) 1) pos))))
-    (declare (type u8 v) (type u64 mask))
-    (unless (rec-temp-p r)
-      (setq v (rec-temp))
+  (let ((v r) (copy 0) (mask (wrap 32 (ash (- (ash 1 width) 1) pos))))
+    (declare (type u8 v copy) (type u64 mask))
+    (unless (and (rec-temp-p r) (not (rec-pinned-p r)))
+      (setq v (rec-temp) copy 1)
       (rec-mov v r))
     (when (and (= bit 0) (< width 32))
       (rec-x86 (rec-form and.r/m32.imm32) 0 v 0 (- (ash 1 width) 1)))
     (when (> pos 0) (rec-x86 (rec-form shl.r/m32.imm8) 0 v 0 pos))
     (rec-x86-ctx-imm (rec-form and.r/m32.imm32) off (wrap 32 (lognot mask)))
     (rec-x86-ctx (rec-form or.r/m32.r32) v off)
+    (when (= copy 1) (rec-temp-free v 255))
     nil))
 
 ;;; ---- guest registers in host registers ----------------------------------------------------------
