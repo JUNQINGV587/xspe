@@ -19,6 +19,8 @@
 ;;;;   GPUXL-INSN-EMITTER   plans, every write's value before any is stored
 ;;;;   GPUXL-FAIL-FORM,     the functions that refuse a translation with its first reason and walk a
 ;;;;   GPUXL-RUN-FORMS      block's rows (liveness from the roots, then the live operations in order)
+;;;;   GPUXL-ARRAY-TILES,   a tile for each declared array, (:array A): a word of A at an index read at
+;;;;   GPUXL-ARRAY-HOST     run time, and a host table with them and the index's identities
 ;;;;
 ;;;; and the reasons a translation is refused (+GPUXL-WHY-...+: one numbering
 ;;;; for every host; a host gives the ones it can).
@@ -60,7 +62,7 @@
 (defconstant +gpuxl-why-dynamic+ 17)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(gpuxl-guard-plan gpuxl-dag))
+  (export '(gpuxl-guard-plan gpuxl-dag gpuxl-array-tiles gpuxl-array-host))
 
   (defvar *gpuxl-emitter* nil "the host's part of the translator being made (header)")
   (defun gpuxl-hook (key)
@@ -142,6 +144,40 @@
     "is leaf X a word of a declared array? (The cover's GPU-SCALAR-ARRAY-WORD-P
      also asks that its index is static, which the plan already says)"
     (and (consp x) (eq (car x) 'aref) (= (length x) 3) (member (second x) *gpuxl-arrays* :key #'car) t))
+
+  ;; ---- a word of a declared array at an index read at run time --------------------
+  ;; A guest's array of words (SM53's constant banks) is a leaf where its index
+  ;; is static (GPU-SCALAR-ARRAY-WORD-P). Where the index is read at run time
+  ;; (LDC from a register), each declared array has one tile, (:array A): its
+  ;; operand is the index, its body the guest's own form (aref A i), so a plan
+  ;; that takes it is proved as any other (prove.lisp reads (aref A i) at an
+  ;; unknown i as a word of A's space). The cover writes the index with the
+  ;; integer tiles (SM53's 14-bit wrap of the word stays in the plan); where
+  ;; the word lives is the host's translator's (spvxl.lisp, NAME-ARRAY-AT).
+
+  (defun gpuxl-array-tiles (arrays)
+    "one tile for each declared array of ARRAYS ((A key value ...) ...): (:array A), word I of A"
+    (mapcar (lambda (a)
+              (list :op (list :array (car a)) :rkind :u32 :params '(i) :okinds '(:u32) :lanes 1
+                    :body `(aref ,(car a) i)))
+            arrays))
+
+  (defun gpuxl-array-host (host arrays cost)
+    "HOST (a table) with the tiles of ARRAYS (GPUXL-ARRAY-TILES); COST (a function of an array's
+     declaration -> the host's cost of a read) is the cost of each, the host's own cost the others'.
+     The index's forms the integer tiles cover (GPU-SCALAR-INDEX-ALTERNATIVES: a wrap as a mask, a
+     shift down by a constant, a sum or a product of at most 32 bits) are added to HOST's alternatives"
+    (let* ((tiles (append (funcall (host-entry host :tiles)) (gpuxl-array-tiles arrays)))
+           (old (host-entry host :cost nil))
+           (alts (host-entry host :alternatives 'vocabulary-alternatives)))
+      (list* :tiles (lambda () tiles)
+             :cost (lambda (op kind)
+                     (if (and (consp op) (eq (car op) :array))
+                         (funcall cost (assoc (second op) arrays))
+                         (if old (funcall old op kind) 1)))
+             :alternatives (lambda (expr kind)
+                             (append (funcall alts expr kind) (gpu-scalar-index-alternatives expr kind)))
+             host)))
 
   (defun gpuxl-slot-p (s)
     (find (symbol-name s) *gpuxl-slots* :key (lambda (x) (symbol-name (car x))) :test #'string=))

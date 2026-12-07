@@ -27,7 +27,7 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(gpu-operand-value gpu-scalar-leaf-p gpu-scalar-array-word-p gpu-float-form-p gpu-scalar-alternatives
-            gpu-scalar-write-kind))
+            gpu-scalar-write-kind gpu-scalar-index-alternatives gpu-scalar-width))
 
   (defun gpu-operand-value (kind x)
     "operand X as a tile sees it, for an operand of lane KIND (PLAN-EXPR's
@@ -109,6 +109,36 @@
                   (some #'gpu-float-form-p (cdr expr)))
              (cons `(if (= (b2i ,(second expr)) 1) ,(third expr) ,(fourth expr)) out))
             (t out))))
+
+  (defun gpu-scalar-index-alternatives (expr kind)
+    "the forms a uint index read at run time (SM53's LDC: a bank's first word plus a word, wrapped to 14
+     bits) is also covered as, each an identity of integers: the low W bits of a value, (wrap w x), as
+     the value masked (OpBitwiseAnd); a shift down by a constant, (ash x -k), as the shift by the count
+     (OpShiftRightLogical's form); a sum or a product of at most 32 bits (GPU-SCALAR-WIDTH) as itself
+     modulo 2^32 (OpIAdd, OpIMul). A translator's host takes them with its arrays' tiles (gpuxl.lisp,
+     GPUXL-ARRAY-HOST)"
+    (cond ((not (and (eq kind :u32) (consp expr) (= (length expr) 3))) nil)
+          ((and *static-p* (funcall *static-p* expr)) nil)
+          ((and (eq (car expr) 'wrap) (integerp (second expr)) (< 0 (second expr) 32)
+                (not (and *static-p* (funcall *static-p* (third expr))))
+                (not (and (consp (third expr)) (eq (car (third expr)) 'logand))))
+           (list `(logand ,(third expr) ,(1- (ash 1 (second expr))))))
+          ((and (eq (car expr) 'ash) (integerp (third expr)) (< -32 (third expr) 0)
+                (let ((w (gpu-scalar-width (second expr)))) (and w (<= w 32))))
+           (list `(ash ,(second expr) (- ,(- (third expr))))))
+          ((and (member (car expr) '(+ *)) (let ((w (gpu-scalar-width expr))) (and w (<= w 32))))
+           (list `(wrap 32 ,expr)))
+          (t nil)))
+
+  (defun gpu-scalar-width (x)
+    "n when X, an integer form, is provably in [0, 2^n) (UWIDTH, or CONST-RANGE's bound), a sum or a
+     product of two such forms by their operands' widths; else nil"
+    (or (uwidth x)
+        (and (consp x) (member (car x) '(+ *)) (= (length x) 3)
+             (let ((a (gpu-scalar-width (second x))) (b (gpu-scalar-width (third x))))
+               (and a b (if (eq (car x) '+) (+ 1 (max a b)) (+ a b)))))
+        (multiple-value-bind (lo hi) (const-range x)
+          (and lo (>= lo 0) (integer-length hi)))))
 
   (defun gpu-scalar-write-kind (target)
     "the cover's kind of a write to TARGET in the scalar view (header): a
