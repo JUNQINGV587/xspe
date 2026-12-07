@@ -22,4 +22,4 @@
 (defconstant +bios-flags-width+ 16)     ; the bits of IntrWait's flags word the game's handler sets
 (defconstant +bios-wait-regs+ 1)        ; the GBA's BIOS leaves R11, R0 and R2 at its waits (mGBA's tests)
 (defconstant +board-cpus+ 1)          ; the one CPU
-(defconstant +code-lines+ 1152)         ; the recompiler's lines of code: EWRAM's, IWRAM's 256-byte lines (bus.lisp)
+(defconstant +code-lines+ 73728)        ; the recompiler's lines of code: EWRAM's, IWRAM's 4-byte lines (bus.lisp)

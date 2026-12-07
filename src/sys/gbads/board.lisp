@@ -209,7 +209,8 @@
   0)
 
 ;;; ---- the recompiler's lines of code ---------------------------------------------------------------------
-;;; The recompiler marks the 256-byte lines of the machine's writable memories it read a block's code from
+;;; The recompiler marks the 4-byte lines (+CODE-LINE-SHIFT+) of the machine's writable memories it read a block's
+;;; code from
 ;;; (*CODE-LINES*, +CODE-LINES+ of them: base.lisp; the machine's CODE-LINE). A store to a marked line, by the CPU, a
 ;;; DMA or the HLE (the machine's bus calls CODE-STORE with the line), unmarks it and queues it (*CODE-DIRTY*), and
 ;;; the recompiler drops the blocks that may hold its code before it runs another (CODE-DIRTY-NEXT, the line's
@@ -218,6 +219,9 @@
 ;;; outlives its blocks when the recompiler drops every block (its code region full, a state loaded): a store there
 ;;; then drops nothing. A build whose CPU runs in its interpreter only (the interp switch) stores to none.
 
+;; a line is a word, an A32 instruction's: data beside code (a sound driver's work area that follows its routine in
+;; IWRAM, written each frame) shares no line with it, so a store to the data drops no block
+(defconstant +code-line-shift+ 2)
 (defconstant +code-queue+ 64)
 (defmacro define-code-lines ()
   `(progn

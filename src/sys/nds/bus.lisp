@@ -73,22 +73,22 @@
 ;;; A block holds the ARM9's code from main memory's first mirror (02000000h-023FFFFFh) and the ITCM's first one
 ;;; (0-7FFFh, CP15 turning it on), but where the DTCM lies over it; code anywhere else (a mirror, the shared work
 ;;; RAM WRAMCNT moves, VRAM, the DTCM) is interpreted. The lines of code (src/sys/gbads/board.lisp) are main
-;;; memory's 256-byte lines, then the ITCM's, by the store's address (CODE-STORE-LINE): a store to one, by either
+;;; memory's 4-byte lines, then the ITCM's, by the store's address (CODE-STORE-LINE): a store to one, by either
 ;;; CPU, a DMA or the HLE ARM7, drops the blocks that hold its code; a change of CP15's TCMs (cpu.lisp) drops
 ;;; every block. The ARM9's clock of a block's instructions is two a cycle (src/sys/gbads/cpu.lisp's INSN-CLOCK).
 
-(defconstant +code-main-lines+ (ash +main-size+ -8))
+(defconstant +code-main-lines+ (ash +main-size+ (- +code-line-shift+)))
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (unless (= +code-lines+ (+ +code-main-lines+ (ash +itcm-size+ -8)))
-    (error "+CODE-LINES+ (base.lisp) is ~D: main memory's and the ITCM's 256-byte lines are ~D" +code-lines+
-           (+ +code-main-lines+ (ash +itcm-size+ -8)))))
+  (unless (= +code-lines+ (+ +code-main-lines+ (ash +itcm-size+ (- +code-line-shift+))))
+    (error "+CODE-LINES+ (base.lisp) is ~D: main memory's and the ITCM's ~D-byte lines are ~D" +code-lines+
+           (ash 1 +code-line-shift+) (+ +code-main-lines+ (ash +itcm-size+ (- +code-line-shift+))))))
 
 (defun code-store-line (g)
   "the line of code of the memory's address G (a store's: MEM-ADDR's, TCM-ADDR's), +CODE-LINES+ for none"
   (declare (type u32 g))
-  (cond ((and (>= g +main-base+) (< g (+ +main-base+ +main-size+))) (ash (- g +main-base+) -8))
+  (cond ((and (>= g +main-base+) (< g (+ +main-base+ +main-size+))) (ash (- g +main-base+) (- +code-line-shift+)))
         ((and (>= g +itcm-store+) (< g (+ +itcm-store+ +itcm-size+)))
-         (+ +code-main-lines+ (ash (- g +itcm-store+) -8)))
+         (+ +code-main-lines+ (ash (- g +itcm-store+) (- +code-line-shift+))))
         (t +code-lines+)))
 
 (defmacro plain-write (width g v)
@@ -127,7 +127,9 @@
 (defun code-line-address (ln)
   "line LN's first byte where a block reads it: main memory's first mirror, the ITCM's"
   (declare (type u32 ln))
-  (if (< ln +code-main-lines+) (+ +main-base+ (ash ln 8)) (ash (- ln +code-main-lines+) 8)))
+  (if (< ln +code-main-lines+)
+      (+ +main-base+ (ash ln +code-line-shift+))
+      (ash (- ln +code-main-lines+) +code-line-shift+)))
 
 (defun fetch-cycles (pc n bytes)
   "the cycles N instructions of the ARM9 take, two a cycle from *HALF* (INSN-CLOCK)"

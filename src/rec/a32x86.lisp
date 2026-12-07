@@ -587,7 +587,8 @@
                        ((or (= a ,(g "+CODE-ALL+")) (= *rec-it-keys* 1)) (setq all 1))
                        ((= all 0)
                         (setq *rec-lines-dropped* (+ *rec-lines-dropped* 1))
-                        (loop for k of-type u32 from (- a (* 4 +rec-max-insns+)) below (+ a 256) by 2
+                        (loop for k of-type u32 from (- a (* 4 +rec-max-insns+))
+                                below (+ a (ash 1 ,(g "+CODE-LINE-SHIFT+"))) by 2
                               do (rec-drop (logior k #x100000000))
                                  (when (= (logand k 3) 0) (rec-drop k)))))))
              (when (= all 1)

@@ -52,9 +52,9 @@
 ;;;; C4h-C9h of each window) and from the first mirror of EWRAM and IWRAM;
 ;;;; code anywhere else is interpreted (CODE-BLOCK-P). A block's fetches are
 ;;;; counted as CHARGE counts them (FETCH-CYCLES, FETCH-TAKE). The lines of
-;;;; code (src/sys/gbads/board.lisp) are the work RAMs' 256-byte lines,
-;;;; EWRAM's 1024 then IWRAM's 128 (CODE-LINE): a store to one, by the CPU, a
-;;;; DMA or the BIOS, at any mirror, drops the blocks that hold its code.
+;;;; code (src/sys/gbads/board.lisp) are the work RAMs' 4-byte lines,
+;;;; EWRAM's 65536 then IWRAM's 8192 (CODE-LINE): a store to one, by the CPU,
+;;;; a DMA or the BIOS, at any mirror, drops the blocks that hold its code.
 
 (in-package :sys.gba)
 
@@ -137,11 +137,11 @@
 
 ;;; ---- code for the recompiler's blocks (above) ------------------------------------------------------
 
-(defconstant +code-ewram-lines+ (ash +ewram-size+ -8))
+(defconstant +code-ewram-lines+ (ash +ewram-size+ (- +code-line-shift+)))
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (unless (= +code-lines+ (+ +code-ewram-lines+ (ash +iwram-size+ -8)))
-    (error "+CODE-LINES+ (base.lisp) is ~D: EWRAM's and IWRAM's 256-byte lines are ~D" +code-lines+
-           (+ +code-ewram-lines+ (ash +iwram-size+ -8)))))
+  (unless (= +code-lines+ (+ +code-ewram-lines+ (ash +iwram-size+ (- +code-line-shift+))))
+    (error "+CODE-LINES+ (base.lisp) is ~D: EWRAM's and IWRAM's ~D-byte lines are ~D" +code-lines+
+           (ash 1 +code-line-shift+) (+ +code-ewram-lines+ (ash +iwram-size+ (- +code-line-shift+))))))
 
 (defun code-block-p (a)
   "may a block hold the instruction at A? The ROM's windows but the GPIO port's registers, and the first mirror
@@ -159,16 +159,16 @@
   "the line of *CODE-LINES* of A in EWRAM (the first ones) or IWRAM, at any mirror; +CODE-LINES+ elsewhere"
   (declare (type u32 a))
   (case (page-of a)
-    (2 (ash (logand a (- +ewram-size+ 1)) -8))
-    (3 (+ +code-ewram-lines+ (ash (logand a (- +iwram-size+ 1)) -8)))
+    (2 (ash (logand a (- +ewram-size+ 1)) (- +code-line-shift+)))
+    (3 (+ +code-ewram-lines+ (ash (logand a (- +iwram-size+ 1)) (- +code-line-shift+))))
     (t +code-lines+)))
 
 (defun code-line-address (ln)
   "line LN's first byte in the first mirror of EWRAM or IWRAM"
   (declare (type u32 ln))
   (if (< ln +code-ewram-lines+)
-      (+ +ewram-base+ (ash ln 8))
-      (+ +iwram-base+ (ash (- ln +code-ewram-lines+) 8))))
+      (+ +ewram-base+ (ash ln +code-line-shift+))
+      (+ +iwram-base+ (ash (- ln +code-ewram-lines+) +code-line-shift+))))
 
 ;;; ---- the memories --------------------------------------------------------------------------------
 

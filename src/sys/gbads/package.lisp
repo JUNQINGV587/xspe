@@ -29,7 +29,7 @@
     ;; the recompiler's hooks (board.lisp): CPU-BLOCK its own, the others the machine's bus's
     #:cpu-block #:cpu-block-say #:fetch-cycles #:fetch-take #:code-block-p #:code-line #:code-line-address
     ;; the recompiler's lines of code (board.lisp)
-    #:+code-lines+ #:code-mark #:code-store #:code-all-changed #:code-dirty-next #:+code-none+ #:+code-all+
+    #:+code-lines+ #:+code-line-shift+ #:code-mark #:code-store #:code-all-changed #:code-dirty-next #:+code-none+ #:+code-all+
     #:*code-stored*
     ;; the timers (timers.lisp)
     #:timer-read #:timer-write #:timer-written #:timer-event #:timers-reset

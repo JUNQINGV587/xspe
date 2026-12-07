@@ -29,6 +29,8 @@
 #   runs, loads in the middle of blocks (VCOUNT polled, words summed).
 # - gba_rec_same (a build whose CPU is recompiled): every cartridge here run interpreted and recompiled, 10 frames
 #   each (same.cmake): the same lines, frame hashes and state hash.
+# - gba_rec_lines (the same builds): recdata.s, stores to the word after a function in IWRAM between its calls: one
+#   line of code stored to (the function's own), none for the 60 stores beside it.
 # Without llvm-mc or llvm-objcopy they are not added.
 include(${PROJECT_SOURCE_DIR}/tests/input.cmake)
 if(XSPE_MACHINE STREQUAL "gba")
@@ -62,7 +64,7 @@ endif()
 set(gba_out ${CMAKE_CURRENT_BINARY_DIR}/gba)
 add_test(NAME gba_roms
     COMMAND ${CMAKE_COMMAND} -DMC=${XSPE_LLVM_MC} -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DSRC=${gba_t} -DOUT=${gba_out}
-        "-DROMS=boot;devices;eeprom;bioscalls;sound;rtc;rec" -P ${gba_t}/mkrom.cmake)
+        "-DROMS=boot;devices;eeprom;bioscalls;sound;rtc;rec;recdata" -P ${gba_t}/mkrom.cmake)
 set_tests_properties(gba_roms PROPERTIES FIXTURES_SETUP gba_rom)
 add_test(NAME gba_boot COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 10
     --peek 0x03000000 ${gba_out}/boot.gba)
@@ -97,10 +99,14 @@ set_tests_properties(gba_rec PROPERTIES FIXTURES_REQUIRED gba_rom
     PASS_REGULAR_EXPRESSION "peek 03000000 A000001F\npeek 03000004 0000001F\npeek 03000008 00000000\npeek 0300000C 00000001\npeek 03000010 00000002\npeek 03000014 00000003\npeek 03000018 00000064\npeek 0300001C 00001356\npeek 03000020 600D600D")
 if(XSPE_MACHINE_REC_PAIRS AND NOT XSPE_MACHINE_INTERP)
     set(gba_same_roms)
-    foreach(rom boot devices eeprom bioscalls sound rtc rec)
+    foreach(rom boot devices eeprom bioscalls sound rtc rec recdata)
         list(APPEND gba_same_roms ${gba_out}/${rom}.gba)
     endforeach()
     add_test(NAME gba_rec_same COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> "-DROMS=${gba_same_roms}"
         -DFRAMES=10 -P ${gba_t}/same.cmake)
     set_tests_properties(gba_rec_same PROPERTIES FIXTURES_REQUIRED gba_rom)
+    add_test(NAME gba_rec_lines COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 5
+        --log 1 --peek 0x03000000 ${gba_out}/recdata.gba)
+    set_tests_properties(gba_rec_lines PROPERTIES FIXTURES_REQUIRED gba_rom
+        PASS_REGULAR_EXPRESSION "code lines stored to with blocks 1,.*peek 03000000 0000003C\npeek 03000004 00000002\npeek 03000008 0000003C\npeek 0300000C 600D600D")
 endif()
