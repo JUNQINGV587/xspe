@@ -6,7 +6,7 @@ vdhosts.lisp, vdframe.lisp and vdraster.lisp: src/isa/voodoo/README.md,
 vdhosts.lisp, sgframe.lisp and sgraster.lisp: src/isa/gxm/README.md, "The
 GPU host". On Direct3D 12, `-DXSPE_GPU=dx12`, it is dx12pkg.lisp,
 dx12hosts.lisp, dx12shader.lisp and dx12frame.lisp. On Metal 4,
-`-DXSPE_GPU=mtl`, the default on Apple Silicon macOS and iOS with Metal 4, it is
+`-DXSPE_GPU=mtl`, it is
 mtlpkg.lisp, mtlhosts.lisp, mtlshade.lisp, mtlstate.lisp, common.lisp
 and mtlframe.lisp.)
 

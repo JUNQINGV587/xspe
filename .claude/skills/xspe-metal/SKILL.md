@@ -5,7 +5,7 @@ description: "Native Metal 4 GPU host skill for xspe on macOS and iOS (`XSPE_GPU
 
 # Native Metal 4 host for xspe
 
-xspe treats the Metal 4 API and binary Metal IR (AIR 2.9) as host ISAs, just like Vulkan and SPIR-V (`docs/isa.md`). On Apple Silicon macOS and iOS, `XSPE_GPU` defaults to `mtl`.
+xspe treats the Metal 4 API and binary Metal IR (AIR 2.9) as host ISAs, just like Vulkan and SPIR-V (`docs/isa.md`). Select it with `-DXSPE_GPU=mtl`.
 
 ## Architecture in xspe
 

@@ -35,7 +35,7 @@ cmake -S . -B build-nx -G Ninja -DXSPE_MACHINE=nx
 | --- | --- | --- |
 | `XSPE_MACHINE` | `ps3` | `src/sys/<machine>/machine.cmake`: `ps1`, `ps2`, `ps3`, `ps4`, `ps5`, `nx` |
 | `XSPE_HOST` | `x86` | the CPU host ISA, `src/isa/<host>` |
-| `XSPE_GPU` | `mtl` on Apple Silicon macOS and iOS with Metal 4, else `vk` | the GPU host: `vk` (Vulkan, SPIR-V), `mtl` (Metal 4, AIR), `dx12` (Direct3D 12, DXIL) or `voodoo` |
+| `XSPE_GPU` | `vk` | the GPU host: `vk` (Vulkan, SPIR-V), `mtl` (Metal 4, AIR), `dx12` (Direct3D 12, DXIL) or `voodoo` |
 | `XSPE_WITH_METAL` | `ON` | enable `Metal.framework` and `QuartzCore.framework` on macOS and iOS (`OFF`: `nogpu_mtl.c`, runs with `--no-gpu`) |
 | `XSPE_MTL_LIMITS` | `device` on Metal 4 Apple GPUs, else `spec` | where the Metal limits come from (`cmake/mtllimits.cmake`) |
 | `XSPE_MTL_FAMILY` | `apple7` | minimum Apple GPU family (`apple7` through `apple11`) |
@@ -105,7 +105,7 @@ areas.
 
 ## Metal builds on macOS and iOS
 
-On Apple Silicon macOS and iOS with Metal 4, `XSPE_GPU` defaults to `mtl`. Configure a Metal build with spec limits when you want device-independent golden output:
+Select the Metal 4 host with `-DXSPE_GPU=mtl`. Configure with spec limits when you want device-independent golden output:
 
 ```sh
 cmake -S . -B build-mtl -G Ninja -DXSPE_GPU=mtl -DXSPE_MTL_LIMITS=spec
