@@ -2621,6 +2621,9 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   (src/lib/sha256.lisp), for Tegra's SE (src/dev/tegra/se.lisp); the
   examples "abc" and the two-block message are tests/dev/tegra's expected
   digests (also what OpenSSL 3 and FreeBSD's sha256(1) give).
+  SHA-512 (section 6.4, the constants of 4.2.3 and 5.3.5) for the kit
+  builder's `file(SHA512)` (tools/gui/cmk.c), which checks the stand-in fonts
+  `cmake/cpmfile.cmake` fetches against cpmfile.json's hashes.
 - **[SIMG]** The Android Open Source Project. libsparse's
   `sparse_format.h` (Apache-2.0), the Android sparse image format,
   https://raw.githubusercontent.com/aosp-mirror/platform_system_core/main/libsparse/sparse_format.h
@@ -2749,6 +2752,30 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   "Memory layout", "Configuration Memory", "SVC", "IPC", "HID Shared
   Memory", "Filesystem services". The layouts of src/sys/ctr's loader and
   of its kernel's pages and IPC words *(unverified against the console)*.
+- **[CMAKE]** Kitware. *CMake 3.31 Documentation*, as installed with
+  CMake 3.31.12 (FreeBSD packages cmake-core-3.31.12 and cmake-doc-3.31.12,
+  /usr/local/share/doc/cmake/html): cmake-language(7) (the arguments,
+  variable references, lists, the scopes of functions, macros and
+  directories), cmake-commands(7) (`if`'s operators and their order,
+  `foreach`, `list`, `string`, `file`, `math`, `execute_process`,
+  `cmake_parse_arguments`, `configure_file`,
+  `cmake_host_system_information`), cmake-policies(7) (CMP0054 quoted
+  arguments in `if`, CMP0126 the cache beside the normal variables) and
+  cmake(1)'s `-E` commands, and string()'s "Regex Specification". This is
+  the source of the kit builder's reader of the CMake language
+  (tools/gui/cmk.c) and of its regular expressions (tools/gui/rx.c).
+  cmake 3.31.12 itself was the check:
+  - For ps3 hle and nx lle, the reader and cmake give the same Lisp files in
+    the same order, and the same `<build>/gen` files.
+  - Of the alternatives in a regular expression, CMake takes the first that
+    matches, not the longest, as cmake/mtldevice.cmake's
+    `(\([^)]*\)|[^ ]+)` shows.
+  - In MATCHALL and REPLACE, `^` matches again at the start of each search.
+  - tools/gui/tests/regex.txt is cmake's output for 965 such cases.
+
+  One difference comes from cmake. On FreeBSD it gives 0 for
+  `TOTAL_PHYSICAL_MEMORY`, so CMakeLists.txt sets the ctil workers to 1
+  there. The reader gives hw.physmem.
 
 ### Microsoft Xbox (src/sys/xbox, src/lib/xdvdfs.lisp)
 
