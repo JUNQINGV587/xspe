@@ -4,6 +4,7 @@
 # says; each pair found has its isel side (src/isel/<pair>.lisp). A machine that names XSPE_MACHINE_REC and is not in
 # the table is refused, named: its pairs go in the table with it. A pair lost (a file the finding leans on moved
 # away, as when the VR4300's glue left src/rec/mips<host>.lisp) fails here instead of turning the recompiler off.
+# The machine's CPU (XSPE_MACHINE_CPU in its machine.cmake) is the model a pair's map must hold.
 include(${ROOT}/cmake/recpairs.cmake)
 set(want_n64_x86 mipsx86)
 set(want_n64_i386 mipsi386)
@@ -23,15 +24,17 @@ foreach(m ${machines})
     endif()
     string(REGEX REPLACE "^set\\(XSPE_MACHINE_REC ([^)]*)\\).*" "\\1" guests "${line}")
     separate_arguments(guests)
+    file(STRINGS ${ROOT}/src/sys/${m} cpuline REGEX "^set\\(XSPE_MACHINE_CPU ")
+    string(REGEX REPLACE "^set\\(XSPE_MACHINE_CPU ([^)]*)\\).*" "\\1" cpu "${cpuline}")
     foreach(host x86 i386)
         if(NOT DEFINED want_${machine}_${host})
             message(SEND_ERROR "${machine} names XSPE_MACHINE_REC ${guests}: give its pairs onto ${host} in this table")
             math(EXPR fails "${fails} + 1")
             continue()
         endif()
-        xspe_rec_pairs(got ${ROOT}/src/rec ${host} ${guests})
+        xspe_rec_pairs(got ${ROOT}/src/rec ${host} "${cpu}" ${guests})
         if(NOT "${got}" STREQUAL "${want_${machine}_${host}}")
-            message(SEND_ERROR "${machine} on ${host} (XSPE_MACHINE_REC ${guests}): pairs '${got}', want '${want_${machine}_${host}}'")
+            message(SEND_ERROR "${machine} on ${host} (XSPE_MACHINE_REC ${guests}, CPU ${cpu}): pairs '${got}', want '${want_${machine}_${host}}'")
             math(EXPR fails "${fails} + 1")
         else()
             message("ok ${machine} on ${host}: '${got}'")

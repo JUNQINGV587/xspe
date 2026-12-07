@@ -1,18 +1,19 @@
-;;;; mipsx86.lisp - the VR4300 on x86-64: its coverings, proved.
+;;;; mipsx86.lisp - the VR4300 and the R3000A on x86-64: their coverings, proved.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; The pair of the VR4300 (an N64 build's model of src/isa/mips) with the
-;;;; x86-64 host (x86.lisp): for each instruction with one GPR result, each
-;;;; conditional branch a block holds and each load it runs from RDRAM
-;;;; (guest-mips.lisp), the guest side gives the value it writes, the generic
-;;;; matcher covers it with the build's x86-64 tiles, priced by its cost
-;;;; model, and PRINT-VR4300 (and -BRANCHES, -LOADS) of :x86 proves each plan
-;;;; equal to what the instruction writes as symexec finds it (prove.lisp:
-;;;; SAT), for every value of its registers and fields. The searches, proofs
-;;;; and listings are the ones the IA-32 pair shares (guest-mips.lisp); this
-;;;; file gives the host's terms.
+;;;; The pairs of two models of src/isa/mips with the x86-64 host (x86.lisp):
+;;;; the VR4300 (an N64 build's) and the R3000A (a PS1 build's). For each
+;;;; instruction with one GPR result, each conditional branch a block holds
+;;;; and each load it runs from the machine's memory (guest-mips.lisp), the
+;;;; guest side gives the value it writes, the generic matcher covers it
+;;;; with the build's x86-64 tiles, priced by its cost model, and
+;;;; PRINT-MIPS-REC (and -BRANCHES, -LOADS) of :x86 proves each plan equal
+;;;; to what the instruction writes as symexec finds it (prove.lisp: SAT),
+;;;; for every value of its registers and fields. The searches, proofs and
+;;;; listings are the ones the IA-32 pair shares (guest-mips.lisp); this file
+;;;; gives each model's terms on the host.
 ;;;;
-;;;; The host's terms. A guest GPR is 64 bits, as a host register is: (:reg
+;;;; The VR4300's terms. A guest GPR is 64 bits, as a host register is: (:reg
 ;;;; f) is a 64-bit leaf and a result is written whole, (wrap 64 v). A 32-bit
 ;;;; operation's (wrap 64 (sext 32 x)) is the cover's to find (a 32-bit form
 ;;;; and a sign extension), as every other form: this file states only the
@@ -25,6 +26,24 @@
 ;;;;    itself (a sign-extended 32-bit KSEG0 or KSEG1 address, aligned, in
 ;;;;    RDRAM), and the value V, the loaded bits as the register (:reg 64).
 ;;;;
+;;;; The R3000A's terms. A guest GPR is 32 bits [R3000]; a host register of
+;;;; 64 holds it in its low half, and its high half is not the guest's: the
+;;;; state's slot keeps the value zero-extended, and the recompiler loads and
+;;;; stores the low word only (src/rec/mipsx86m.lisp's :gpr-bits 32), so an
+;;;; alias may hold anything above. So the guest's read of register f is, in
+;;;; the host's terms, (wrap 32 (:reg f)) of a 64-bit leaf (R3000A-X86-VIEW,
+;;;; the proofs' view too), and a plan reads its operands as 32-bit values:
+;;;; an unsigned compare of 64 bits over them is refuted, a CMP r32 proved. A
+;;;; result is the guest's 32-bit value, (wrap 64 (wrap 32 v)), as every
+;;;; 32-bit form writes it.
+;;;;
+;;;;  - a conditional branch: (b2i C) into nnpc, as the VR4300's;
+;;;;  - a load: the address VA, 32 bits (the block tests it: RAM, aligned),
+;;;;    and the value V in flight, into the slot mips-ldv as the R3000A's load
+;;;;    writes it (its load delay: the block lands it after the next
+;;;;    instruction, src/rec/mips.lisp), all 64 bits of the slot: V
+;;;;    zero-extended.
+;;;;
 ;;;; A trap condition (ADD's overflow) is part of a plan, tested before it;
 ;;;; the recompiler leaves such an instruction to the interpreter (no plan
 ;;;; tests one yet), as on IA-32.
@@ -32,11 +51,34 @@
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (define-vr4300-host :x86
+  (define-mips-rec-host :x86 :vr4300
     :title (lambda () "x86-64")
     :bits 64
     :value (lambda (insn dest e) (list (cons (list :gpr dest) (mips-normal `(wrap 64 ,e) insn 64))))
     :cond (lambda (insn c) (mips-normal `(b2i ,c) insn 64))
     :address (lambda (insn va base)
                (declare (ignore base))
-               (list (cons '(:keep 0) (mips-normal `(wrap 64 ,va) insn 64))))))
+               (list (cons '(:keep 0) (mips-normal `(wrap 64 ,va) insn 64)))))
+
+  (defun r3000a-x86-view (insn)
+    "((guest (:reg f)) . (wrap 32 (:reg f))) for each register field of
+     INSN: an R3000A register in a host register's low half (header)"
+    (loop for f in (insn-fields insn)
+          collect (cons (list :reg (first f)) `(wrap 32 (:reg ,(first f))))))
+
+  (defun r3000a-x86-value (insn e)
+    "E, a 32-bit value of R3000A instruction INSN, as the 64 bits a host
+     register gets: its registers through the view, the value zero-extended"
+    (mips-normal `(wrap 64 (wrap 32 ,(sublis (r3000a-x86-view insn) e :test #'equal))) insn 64))
+
+  (define-mips-rec-host :x86 :r3000a
+    :title (lambda () "x86-64")
+    :note "a register in a host register's low half"
+    :bits 64
+    :value (lambda (insn dest e) (list (cons (list :gpr dest) (r3000a-x86-value insn e))))
+    :inflight (lambda (insn e) (list (cons (list :slot 'ldv 64) (r3000a-x86-value insn e))))
+    :cond (lambda (insn c) (mips-normal `(b2i ,(sublis (r3000a-x86-view insn) c :test #'equal)) insn 64))
+    :address (lambda (insn va base)
+               (declare (ignore base))
+               (list (cons '(:keep 0) (r3000a-x86-value insn va))))
+    :view (lambda (insn loaded) (declare (ignore loaded)) (r3000a-x86-view insn))))

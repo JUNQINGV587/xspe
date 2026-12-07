@@ -655,11 +655,11 @@ imm32), cdecl calls and 7 registers.
 | the fact "high = sign of low", proved per plan; then the high half is `SAR 31` of the new low half, a `(:gpr-then n)` write after the other commits | `vr4300-sext-p`, `gen.lisp` |
 | EBP the state; ESI EDI two hot registers; EAX ECX EDX EBX four temporaries (a 64-bit compare holds four values; SETcc writes only these four); no membase | `src/rec/mipsi386m.lisp` |
 | the block table: 2^16 slots (1.3 MiB) on IA-32, for a 16 MiB i486; 2^20 on x86-64 | the register map's `:slot-bits`, `src/rec/block.lisp` |
-| blocks at aligned KSEG0/KSEG1 RDRAM addresses; COP0 moves, TLB, CACHE and register jumps are outside a block; an instruction that leaves the straight path (an exception, a jump, an interrupt, code written) leaves the block | `src/rec/mips.lisp`, `vr4300-outside-p`, `rec-step` |
-| branches and their delay slots in a block: the condition from the branch's symexec (16 of 16 proved), the next pc selected without a jump (NEG, AND, ADD); a likely branch not taken leaves before its slot | `vr4300-branch-info` (isel), `rec-emit-branch` |
-| loads from RDRAM in a block: the address and a guard (the base sign-extended) as plans; then the test that the address is KSEG0/KSEG1 RDRAM and aligned, a load from guest memory and BSWAP; any other access through the interpreter (7 of 7 loads proved) | `vr4300-load-info` (isel), `rec-emit-load`, `host-mem-base` |
+| blocks at aligned KSEG0/KSEG1 RDRAM addresses; COP0 moves, TLB, CACHE and register jumps are outside a block; an instruction that leaves the straight path (an exception, a jump, an interrupt, code written) leaves the block | `src/rec/mips.lisp` (`mips-outside-p`), `src/rec/n64.lisp` (`rec-step`) |
+| branches and their delay slots in a block: the condition from the branch's symexec (16 of 16 proved), the next pc selected without a jump (NEG, AND, ADD); a likely branch not taken leaves before its slot | `mips-branch-info` (isel), `rec-emit-branch` |
+| loads from RDRAM in a block: the address and a guard (the base sign-extended) as plans; then the test that the address is KSEG0/KSEG1 RDRAM and aligned, a load from guest memory and BSWAP; any other access through the interpreter (7 of 7 loads proved) | `mips-load-info` (isel), `rec-emit-load`, n64.lisp's `rec-mem-read`, `host-mem-base` |
 | a device access (not RDRAM) leaves the block before the instruction; the loop steps it | `rec-io-p`, `*rec-unrun*` |
-| the run loop: blocks one after another while they fit in the budget (next event, Count = Compare, the limits), else one step | `cpu-steps`, `rec-run-blocks`, `src/sys/n64/loop.lisp` |
+| the run loop: blocks one after another while they fit in the budget (next event, Count = Compare, the limits), else one step | n64.lisp's `cpu-steps`, `rec-run-blocks`; `src/sys/n64/loop.lisp` |
 | code written in RDRAM (CPU, PI, SP DMA) drops the blocks that can hold it, per 256-byte line | `src/sys/n64/rdram.lisp`, `rec-code-check` |
 
 **The self-loop.** `J .` or `B .` with a NOP in its delay slot does
@@ -747,15 +747,17 @@ Status: not complete. The N64's build for x86-64 has this recompiler by
 default (`XSPE_MACHINE_REC mips`); `--interp`, or a build with
 `-DXSPE_MACHINE_INTERP=ON`, interprets.
 
-Both hosts share the glue, `src/rec/mips.lisp`: the emitters made from
-the host's plans, blocks with a branch and its delay slot, the step entry,
-the N64's run loop, the code lines and the self-loop (the section above).
-A host's own part is its register map and three `rec-host-case`s there: a
-register's offset, a branch's link (one register or two halves) and a
-load's address test and doubleword read. The two isel pairs share their
-searches, proofs and listings (`src/isel/guest-mips.lisp`,
-`define-vr4300-host`); each pair gives only how its host holds a guest
-register: whole (`mipsx86.lisp`) or as halves (`mipsi386.lisp`).
+Both hosts share the glue: `src/rec/mips.lisp`, every MIPS model's (the
+emitters made from the host's plans for the build's CPU model, blocks with
+a branch and its delay slot, loads), and `src/rec/n64.lisp`, the N64's
+(where code and RDRAM are, the step entry, the run loop, the code lines and
+the self-loop: the section above). A host's own part is its register map
+and the `rec-host-case`s there: a register's offset, a branch's link (one
+register or two halves), and n64.lisp's load from RDRAM (its address test
+and doubleword read). The two isel pairs share their searches, proofs and
+listings (`src/isel/guest-mips.lisp`, `define-mips-rec-host`, by host and
+model); each pair gives only how its host holds a guest register: whole
+(`mipsx86.lisp`) or as halves (`mipsi386.lisp`).
 
 | Part | Where |
 |---|---|
@@ -774,7 +776,7 @@ Stores, COP0, COP1 and the multiplier call the interpreter. On both hosts an
 instruction whose one result goes to r0 and that cannot trap takes no code
 when symexec with that field 0 finds it writes nothing (the description's r0
 keeps 0): NOP (SLL r0, r0, 0) is native, as are the covered instructions'
-forms to r0 (isel's `vr4300-r0-noop`); in the 3D platform game's 1800
+forms to r0 (isel's `mips-r0-noop`); in the 3D platform game's 1800
 frames 73% of the delay slots are native, 20% before.
 
 **Tests.** `rec_vr4300_x86`: the programs of `rec_vr4300_i486`, drawn from

@@ -249,6 +249,13 @@ xspe_eval_test(isel_vr4300i386 ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/tests/isa/mips
 # (mipsx86.lisp); the branches' conditions and the loads from RDRAM a block holds; every plan proved
 xspe_eval_test(isel_vr4300x86 ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/tests/isa/mips/vrhle.lisp ${isel_vr} ${XSPE_X86}
     ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_MIPSX86} ${CMAKE_CURRENT_LIST_DIR}/vr4300x86.lisp)
+# R3000A -> x86-64 (the tests' znver4 and every feature), a PS1 build's: its loads through a machine's bus
+# (src/isa/mips/bus.lisp's flat one), a guest register a host register's low half (mipsx86.lisp); the branches'
+# conditions and the loads a block holds, their values in flight; every plan proved, each load's address error
+# against the block's alignment test
+xspe_mips_files(isel_r3k r3000a ON)
+xspe_eval_test(isel_r3000ax86 ${XSPE_CORE} ${isel_r3k} ${XSPE_X86}
+    ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_MIPSX86} ${CMAKE_CURRENT_LIST_DIR}/r3000ax86.lisp)
 # The Allegrex (the PSP's CPU, a 32-bit MIPS with no load delay) -> IA-32 (i686), the R3000A's pair on its
 # description alone (allegrex, the flat memory): every covering sampled and proved, then the count of the
 # instructions the pair covers, per instruction set (mipssets.lisp)

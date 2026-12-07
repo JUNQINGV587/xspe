@@ -278,7 +278,7 @@
                  (t nil))))
       (let ((h (split x))) (and h (mapcar #'z h)))))
 
-  ;; The VR4300's terms on IA-32 (DEFINE-VR4300-HOST, guest-mips.lisp): a
+  ;; The VR4300's terms on IA-32 (DEFINE-MIPS-REC-HOST, guest-mips.lisp): a
   ;; value written as its halves (VR4300-SPLIT), the high one from the new
   ;; low one where the prover shows it is its sign; a branch's condition and
   ;; a trap's, 0 or 1, as the low half's; a load's address as its low half
@@ -303,7 +303,7 @@
      below proves it); 0 sends the access the interpreter's way"
     `(b2i (= (wrap 32 (logand (:reg (+ 32 ,f)) (wrap 32 (ash (sext 32 (wrap 32 (:reg ,f))) -31)))) #xFFFFFFFF)))
 
-  (define-vr4300-host :i386
+  (define-mips-rec-host :i386 :vr4300
     :title (lambda () (format nil "i386 (~(~A~))" (isa.i386::i386-model)))
     :note "registers as 32-bit halves"
     :bits 32

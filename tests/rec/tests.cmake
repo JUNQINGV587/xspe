@@ -5,7 +5,7 @@
 # Only for a build whose CPU host has a recompiler (XSPE_REC, docs/isa.md)
 # and whose guest is the PPU (the Vita's recompiler build has the AArch32
 # guest's glue in XSPE_REC, which these tests do not load).
-# The VR4300 recompiled onto IA-32 (src/rec/mips.lisp, mipsi386m.lisp) against its interpreter, in any build: lowered
+# The VR4300 recompiled onto IA-32 (src/rec/mips.lisp, n64.lisp, mipsi386m.lisp) against its interpreter, in any build: lowered
 # to C with -m32 -march=i486 where the compiler can (XSPE_HAVE_I486, tests/CMakeLists.txt), so the blocks
 # are i486 code; the machine's part is tests/rec/vrn64.lisp's, the build it stands in tests/rec/vrbuild.lisp's (first,
 # as a build's gen/build.lisp: the MIPS description reads the build as its macros expand)
@@ -18,7 +18,7 @@ if(XSPE_HAVE_I486)
     set(rec_vr_lisp ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/vrbuild.lisp ${rec_vr} ${CMAKE_CURRENT_LIST_DIR}/vrn64.lisp ${rec_vr_i386}
         ${PROJECT_SOURCE_DIR}/src/isa/i386/cost/i486.lisp ${PROJECT_SOURCE_DIR}/src/isa/i386/cost.lisp
         ${XSPE_ISEL_CORE} ${XSPE_ISEL_I386} ${XSPE_ISEL_MIPSI386})
-    foreach(f package regmap mipsi386m hosts emit vec space gen block mips)
+    foreach(f package regmap mipsi386m hosts emit vec space gen block mips n64)
         list(APPEND rec_vr_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
     endforeach()
     string(REPLACE ";" "\\;" rec_vr_cc "-DCC=${CMAKE_C_COMPILER};-m32;-march=i486")
@@ -29,13 +29,13 @@ if(XSPE_HAVE_I486)
             -DEXPECTED=${XSPE_GOLDEN_DIR}/rec_vr4300_i486.out -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
     set_tests_properties(rec_vr4300_i486 PROPERTIES LABELS golden)
 endif()
-# The VR4300 recompiled onto x86-64 (src/rec/mips.lisp, mipsx86m.lisp) against its interpreter, the same
+# The VR4300 recompiled onto x86-64 (src/rec/mips.lisp, n64.lisp, mipsx86m.lisp) against its interpreter, the same
 # programs (vrdiff.lisp), in any build on an x86-64 machine: the blocks are x86-64 code
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
     xspe_mips_files(rec_vr vr4300 ON)
     set(rec_vr_x86_lisp ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/vrbuild.lisp ${rec_vr} ${CMAKE_CURRENT_LIST_DIR}/vrn64.lisp ${XSPE_X86}
         ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_MIPSX86})
-    foreach(f package regmap mipsx86m hosts emit vec space gen block mips)
+    foreach(f package regmap mipsx86m hosts emit vec space gen block mips n64)
         list(APPEND rec_vr_x86_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
     endforeach()
     add_test(NAME rec_vr4300_x86

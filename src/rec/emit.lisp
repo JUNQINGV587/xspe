@@ -338,12 +338,14 @@
 
 (defmacro rec-npc-sync (pc)
   "for a guest with delay slots (the register map's :npc-step, the bytes
-   of an instruction): npc and nnpc follow PC, as the guest's step expects
-   them between two instructions that do not branch; nothing for another"
+   of an instruction): npc and nnpc follow PC as the guest's step leaves
+   them after an instruction that does not branch, both PC + the step (its
+   end moves nnpc to npc and leaves nnpc: core's STEP-END; the next step's
+   begin sets nnpc again); nothing for another"
   (let ((k (regmap-value :npc-step 0)))
     (unless (= k 0)
       `(progn (rec-store-pc (rec-npc-off) (+ ,pc ,k))
-              (rec-store-pc (rec-nnpc-off) (+ ,pc ,(* 2 k)))))))
+              (rec-store-pc (rec-nnpc-off) (+ ,pc ,k))))))
 
 (defun rec-store-pc (off v)
   "the guest's pc or npc at [context + OFF] = V, at its width"
