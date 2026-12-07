@@ -56,5 +56,35 @@ nx: [program] tail
 OutputDebugString of 16 bytes at 4 before the BSS ends: "tail": 0
 nx: [program] 
 OutputDebugString of free memory: an empty line: 0
+a heap of 2 MiB: 0 1100000000
+MapMemory to an address off a page: CC01
+MapMemory of size 0: CA01
+MapMemory into the heap region: DC01
+MapMemory of free memory: D401
+MapMemory of 2 heap pages into the stack region: 0
+  the view: Stack RW: 0 1300000000 2000 B 0 3
+  the source: Normal, Locked, no permission: 0 1100000000 2000 5 1 0
+  the view's first word: 12345678
+MapMemory of the source again: D401
+UnmapMemory with another source: D401
+UnmapMemory: 0
+  the source's first word, written through the view: ABCD1234
+  the view's first word: 0
+  the view's type and permission: 0 0 0
+  the heap one block again: 0 1100000000 200000 5 0 3
+MapMemory into the alias region: 0
+  the view: Normal RW: 0 100000000 1000 5 0 3
+UnmapMemory from the alias region: 0
+CreateTransferMemory with permission W: D801
+CreateTransferMemory at an address off a page: CC01
+CreateTransferMemory of free memory: D401
+CreateTransferMemory of a heap page, no permission: 0
+  the page: Normal, Locked, no permission: 0 1100000000 1000 5 1 0
+  another of the same page: D401
+  its handle closed: 0
+  the heap one block again: 0 1100000000 200000 5 0 3
+CreateTransferMemory, permission R: 0
+  the pages: R, Locked: 0 1100000000 2000 5 1 1
+the heap freed: 0 1100000000
 0 wrong
 [exit 0]

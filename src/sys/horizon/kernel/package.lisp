@@ -26,6 +26,7 @@
     #:handle-event #:handle-wevent #:event-max #:event-new #:event-new-handle #:event-new-writable #:event-give #:event-signal #:event-clear
     #:event-signaled-p #:event-unref
     #:handle-shmem #:shm-max #:shm-new #:shm-new-handle #:shm-at #:shm-unref
+    #:handle-tmem #:tmem-max #:tmem-unref
     ;; the SVCs (svc.lisp, dispatch.lisp)
     #:defsvc #:svc-dispatch
     ;; what the nn hooks (src/sys/horizon/nn) describe their functions with: the trap, the threads' handles,

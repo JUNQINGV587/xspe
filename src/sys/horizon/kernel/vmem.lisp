@@ -66,11 +66,33 @@
 ;;;;     OUT-MEMORY-INFO, which must be mapped and writable
 ;;;;     (InvalidPointer). The page info is 0.
 ;;;;
+;;;;   * MapMemory (0x04): a view of SRC at DST. Addresses off a page,
+;;;;     InvalidAddress; a size of 0 or not of whole pages, InvalidSize; a
+;;;;     range that wraps or SRC out of the space, InvalidCurrentMemory; DST
+;;;;     in neither the stack region (the view is Stack) nor the alias region
+;;;;     (the view is Normal), InvalidMemoryRegion; DST not free, or SRC
+;;;;     not of a state that can alias, RW, with no attribute,
+;;;;     InvalidCurrentMemory. Then SRC has no permission and is Locked.
+;;;;     The view is a copy of SRC's bytes, in hle and in mle, as ScarletNX
+;;;;     makes it without its alias pool: the program cannot touch SRC
+;;;;     meanwhile.
+;;;;   * UnmapMemory (0x05): the same checks; SRC not Locked with no
+;;;;     permission, or DST not a view of that state, InvalidCurrentMemory.
+;;;;     The view's bytes go back to SRC, DST is free and reads as zero, and
+;;;;     SRC is RW with no attribute again.
+;;;;   * CreateTransferMemory (0x15): the range's checks; a permission other
+;;;;     than none, R or RW, InvalidNewMemoryPermission; a range out of the
+;;;;     space, or a block in it not of a state that can transfer, RW, with
+;;;;     no attribute, InvalidCurrentMemory; no free slot (TMEM-MAX),
+;;;;     OutOfResource; no free handle, OutOfHandles. The range takes the
+;;;;     permission and is Locked while the object lives, and its last
+;;;;     handle's close makes it RW with no attribute again (tmem_destroy).
+;;;;
 ;;;; A shared memory that the program maps is Shared memory with its
 ;;;; permission until the unmap (shmem.lisp).
 ;;;;
-;;;; Not done yet: MapMemory and UnmapMemory, the physical memory SVCs,
-;;;; transfer and code memory, the IPC and device references, the region
+;;;; Not done yet: the physical memory SVCs, MapTransferMemory, code
+;;;; memory, the IPC and device references, the region
 ;;;; checks of shared memory, and xspe's own blocks in the space (the nn
 ;;;; hooks', the shared memories' backing), which the map says are free.
 
@@ -87,6 +109,8 @@
 (defconstant ms-tls #x0400000C)
 (defconstant ms-inaccessible #x10)
 (defconstant msf-can-reprotect #x100)          ; the state's flags (k_memory_block.h)
+(defconstant msf-can-alias #x8000)
+(defconstant msf-can-transfer #x20000)
 (defconstant msf-can-change-attr #x1000000)
 (defconstant perm-none 0)
 (defconstant perm-r 1)
@@ -371,6 +395,110 @@
         (ww32 (+ p 28) 0) (ww32 (+ p 32) 0) (ww32 (+ p 36) 0)   ; the IPC and device references, padding
         (setq out-page-info 0)
         rc-ok)))
+
+;;; ---- MapMemory and UnmapMemory --------------------------------------------------------------
+
+(defun vm-in-region (a size base rsize)
+  (declare (type (unsigned-byte 64) a size base rsize))
+  (and (>= a base) (<= size rsize) (<= (- a base) (- rsize size))))
+
+(defun vm-map-state (dst size)
+  "the state of a view at [DST, DST + SIZE): Stack in the stack region, Normal in the alias region, else Free"
+  (declare (type (unsigned-byte 64) dst size))
+  (cond ((vm-in-region dst size +stack-region-base+ +stack-region-size+) ms-stack)
+        ((vm-in-region dst size +alias-region-base+ +alias-region-size+) ms-normal)
+        (t ms-free)))
+
+(defun vm-map-check (dst src size)
+  "MapMemory's and UnmapMemory's checks of the ranges (check_map_memory) -> the result"
+  (declare (type (unsigned-byte 64) dst src size))
+  (cond ((/= (logand (logior dst src) +page-mask+) 0) rc-invalid-address)
+        ((or (= size 0) (/= (logand size +page-mask+) 0)) rc-invalid-size)
+        ((or (<= (wrap 64 (+ dst size)) dst) (<= (wrap 64 (+ src size)) src) (not (vm-in-space src size)))
+         rc-invalid-current-memory)
+        ((= (vm-map-state dst size) ms-free) rc-invalid-memory-region)
+        (t rc-ok)))
+
+(defun vm-copy (from to n)
+  "N bytes, whole pages, from FROM to TO in the wide space"
+  (declare (type (unsigned-byte 64) from to n))
+  (dotimes (i (ash n -3)) (ww64 (+ to (* 8 i)) (wr64 (+ from (* 8 i)))))
+  nil)
+
+;; svcMapMemory
+(defsvc map-memory
+  (let ((r (vm-map-check dst-address src-address size)) (state (vm-map-state dst-address size)))
+    (declare (type (unsigned-byte 32) r state))
+    (cond ((/= r rc-ok) r)
+          ((or (not (vm-range-ok dst-address size ms-free 0 perm-any 0 0))
+               (not (vm-range-ok src-address size 0 msf-can-alias perm-rw ma-all 0)))
+           rc-invalid-current-memory)
+          ((= (vm-change dst-address size 7 state perm-rw ma-all 0) 0) rc-out-of-resource)
+          ((= (vm-change src-address size 6 0 perm-none ma-locked ma-locked) 0)
+           (vm-change dst-address size 7 ms-free perm-none ma-all 0)
+           rc-out-of-resource)
+          (t (vm-copy src-address dst-address size) rc-ok))))
+
+;; svcUnmapMemory
+(defsvc unmap-memory
+  (let ((r (vm-map-check dst-address src-address size)) (state (vm-map-state dst-address size)))
+    (declare (type (unsigned-byte 32) r state))
+    (cond ((/= r rc-ok) r)
+          ((or (not (vm-range-ok src-address size 0 msf-can-alias perm-none ma-all ma-locked))
+               (not (vm-range-ok dst-address size state 0 perm-any ma-locked 0)))
+           rc-invalid-current-memory)
+          ((= (vm-change src-address size 6 0 perm-rw ma-locked 0) 0) rc-out-of-resource)
+          ((= (vm-change dst-address size 7 ms-free perm-none ma-all 0) 0)
+           (vm-change src-address size 6 0 perm-none ma-locked ma-locked)
+           rc-out-of-resource)
+          (t (vm-copy dst-address src-address size) (host-wmem-zero dst-address size) rc-ok))))
+
+;;; ---- transfer memory ---------------------------------------------------------------------------
+
+(defconstant tmem-max 16)
+(defconstant handle-tmem 5)      ; the handle kind: transfer memory INDEX
+(declaim (type (simple-array (unsigned-byte 64) (16)) *tmem-addr* *tmem-size*)
+         (type (simple-array (unsigned-byte 32) (16)) *tmem-refs*))
+(defparameter *tmem-addr* (make-array 16 :element-type '(unsigned-byte 64) :initial-element 0))
+(defparameter *tmem-size* (make-array 16 :element-type '(unsigned-byte 64) :initial-element 0))
+(defparameter *tmem-refs* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
+
+(defun tmem-reset ()
+  (dotimes (i tmem-max) (setf (aref *tmem-addr* i) 0 (aref *tmem-size* i) 0 (aref *tmem-refs* i) 0))
+  nil)
+
+(defun tmem-unref (m)
+  "one reference to transfer memory M goes: with the last, its range is RW with no attribute again"
+  (declare (type (unsigned-byte 32) m))
+  (when (and (< m tmem-max) (> (aref *tmem-refs* m) 0))
+    (setf (aref *tmem-refs* m) (- (aref *tmem-refs* m) 1))
+    (when (= (aref *tmem-refs* m) 0)
+      (vm-change (aref *tmem-addr* m) (aref *tmem-size* m) 6 0 perm-rw ma-locked 0)))
+  nil)
+
+;; svcCreateTransferMemory
+(defsvc create-transfer-memory
+  (let ((r (shm-check-range address size)))
+    (declare (type (unsigned-byte 32) r))
+    (cond ((/= r rc-ok) r)
+          ((and (/= map-perm perm-none) (/= map-perm perm-r) (/= map-perm perm-rw)) rc-invalid-new-memory-permission)
+          ((or (not (vm-in-space address size))
+               (not (vm-range-ok address size 0 msf-can-transfer perm-rw ma-all 0)))
+           rc-invalid-current-memory)
+          (t
+           (let ((m (dotimes (i tmem-max tmem-max) (when (= (aref *tmem-refs* i) 0) (return i)))))
+             (declare (type (unsigned-byte 32) m))
+             (if (= m tmem-max)
+                 rc-out-of-resource
+                 (let ((h (handle-new-kind handle-tmem m)))
+                   (declare (type (unsigned-byte 32) h))
+                   (cond ((= h 0) rc-out-of-handles)
+                         ((= (vm-change address size 6 0 map-perm ma-locked ma-locked) 0)
+                          (handle-close h)
+                          rc-out-of-resource)
+                         (t (setf (aref *tmem-addr* m) address (aref *tmem-size* m) size (aref *tmem-refs* m) 1)
+                            (setq out-handle h)
+                            rc-ok)))))))))
 
 ;; svcOutputDebugString: the program's text, to the log. The console gives it to a debugger, and with none it
 ;; returns. As [SCARLETNX] src/nx/hle/svc/svc.c (output_debug_string): 4096 bytes at most, those the program can

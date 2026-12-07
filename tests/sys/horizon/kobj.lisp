@@ -73,6 +73,22 @@
   (format t "the handles then: ~D used of ~D~%" (count 1 *h-used*) handle-max)
   (mapc #'handle-close (cdr hs)))
 (format t "GetCurrentProcessorNumber on thread 0 of core ~D: ~D~%" (aref *thr-core* 0) (call #'svc-get-current-processor-number))
+;; CancelSynchronization ([SCARLETNX] svc.c, cancel_sync; sync.c, svc_wait_sync): a thread that does not wait keeps it,
+;; and its next wait that would block answers Cancelled (EC01), index -1; a signaled object or a timeout of 0 comes first
+(let ((e (event-new 0)))
+  (let ((h (event-new-handle e)))
+    (format t "CancelSynchronization on no handle: ~X~%" (call #'svc-cancel-synchronization #x1234))
+    (format t "CancelSynchronization of the caller, which does not wait: ~X~%" (call #'svc-cancel-synchronization #xFFFF8000))
+    (format t "  a wait with a timeout of 0: ~A~%" (wait-on (list h) 0))
+    (format t "  a wait that would block: ~A~%" (wait-on (list h) 1000000))
+    (format t "  the next wait, a timeout of 0: ~A~%" (wait-on (list h) 0))
+    (call #'svc-cancel-synchronization #xFFFF8000)
+    (event-signal e)
+    (format t "  through the pseudo-handle, then a signaled event: ~A~%" (wait-on (list h) 1000000))
+    (format t "  the cancel kept after it: ~D~%" (aref *k-cancel* 0))
+    (setf (aref *k-cancel* 0) 0)
+    (handle-close h))
+  (event-unref e))
 ;; the table that the build computes (params.lisp): a device's events at fixed slots from the boot on, which an
 ;; unref does not free, and a request's events after them, at most one for each handle
 (format t "the table: ~D slots, the devices' ~D first; hid's first event ~D kept by hid: references ~D~%"

@@ -49,6 +49,7 @@
 (defconstant rc-invalid-pointer #xE601)        ; 115
 (defconstant rc-invalid-combination #xE801)    ; 116
 (defconstant rc-timed-out #xEA01)              ; 117
+(defconstant rc-cancelled #xEC01)              ; 118
 (defconstant rc-out-of-range #xEE01)           ; 119
 (defconstant rc-invalid-enum-value #xF001)     ; 120
 (defconstant rc-not-found #xF201)              ; 121
@@ -88,7 +89,7 @@
          (type (simple-array (unsigned-byte 64) (64)) *k-entry* *k-arg* *k-stack* *k-tls*)
          (type (simple-array (unsigned-byte 32) (64)) *k-handle*)
          (type (simple-array (signed-byte 32) (64)) *k-ideal*)
-         (type (simple-array (unsigned-byte 8) (64)) *k-closed* *k-main*)
+         (type (simple-array (unsigned-byte 8) (64)) *k-closed* *k-main* *k-cancel*)
          (type (simple-array (unsigned-byte 8) (64)) *k-late*)
          (type (unsigned-byte 8) *k-exit* *k-turn* *k-parked* *k-todo*))
 (defparameter *k-cpu* (let ((v (make-array 64))) (dotimes (i 64 v) (setf (aref v i) (make-a64)))))
@@ -100,6 +101,7 @@
 (defparameter *k-ideal* (make-array 64 :element-type '(signed-byte 32) :initial-element 0))
 (defparameter *k-closed* (make-array 64 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *k-main* (make-array 64 :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *k-cancel* (make-array 64 :element-type '(unsigned-byte 8) :initial-element 0)) ; 1: a CancelSynchronization waits for the next wait
 (defparameter *k-exit* 0)        ; 1: the process asked to end (ExitProcess)
 (defparameter *k-turn* 0)        ; the core the next pick looks at first
 (defparameter *k-late* (make-array 64 :element-type '(unsigned-byte 8) :initial-element 0)) ; 1: its parked request is late
@@ -188,7 +190,7 @@
                       (aref *k-entry* slot) entry (aref *k-arg* slot) arg (aref *k-stack* slot) stack
                       (aref *k-tls* slot) (+ +tls-base+ (* slot +tls-size+))
                       (aref *k-handle* slot) h (aref *k-ideal* slot) core
-                      (aref *k-closed* slot) 0 (aref *k-main* slot) 0)
+                      (aref *k-closed* slot) 0 (aref *k-main* slot) 0 (aref *k-cancel* slot) 0)
                 slot))))))
 
 (defun thread-start (slot)
@@ -254,10 +256,12 @@
     (setf (aref *h-used* i) 0 (aref *h-slot* i) 0 (aref *h-kind* i) 0 (aref *h-serial* i) 0))
   (dotimes (i thread-max)
     (setf (aref *k-entry* i) 0 (aref *k-arg* i) 0 (aref *k-stack* i) 0 (aref *k-tls* i) 0
-          (aref *k-handle* i) 0 (aref *k-ideal* i) 0 (aref *k-closed* i) 0 (aref *k-main* i) 0 (aref *k-late* i) 0))
+          (aref *k-handle* i) 0 (aref *k-ideal* i) 0 (aref *k-closed* i) 0 (aref *k-main* i) 0 (aref *k-late* i) 0
+          (aref *k-cancel* i) 0))
   (event-reset)
   (vm-reset)
   (shm-reset)
+  (tmem-reset)
   (info-reset)
   (setq *h-next* 1 *k-exit* 0 *k-turn* 0 *k-parked* 0 *k-todo* 0))
 
@@ -475,6 +479,7 @@
         (let ((slot (aref *h-slot* i)) (kind (aref *h-kind* i)))
           (setf (aref *h-used* i) 0)
           (cond ((or (= kind handle-event) (= kind handle-wevent)) (event-unref slot))
+                ((= kind handle-tmem) (tmem-unref slot))
                 ((= kind handle-shmem) (shm-unref slot))
                 ((/= kind handle-thread) (handle-closed kind slot))
                 ((= (aref *thr-state* slot) thread-zombie) (setf (aref *thr-state* slot) thread-free))

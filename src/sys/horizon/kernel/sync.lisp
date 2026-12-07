@@ -243,6 +243,7 @@
            (cond ((= bad 1) rc-invalid-handle)
                  ((>= hit0 0) (setq out-index hit0) rc-ok)
                  ((= timeout-ns 0) rc-timed-out)
+                 ((= (aref *k-cancel* *thr-current*) 1) (setf (aref *k-cancel* *thr-current*) 0) rc-cancelled)
                  (t (let ((me *thr-current*))
                       (sched-block me wait-sync 0 (ns-usec timeout-ns))
                       (setf (aref *thr-warg0* me) handles (aref *thr-warg1* me) num-handles)
@@ -262,6 +263,17 @@
         (when (>= hit 0)
           (setf (aref (a64-x (aref *k-cpu* w)) 1) hit)
           (sched-wake w rc-ok))))))
+
+;; svcCancelSynchronization (ScarletNX's cancel_sync): the thread's WaitSynchronization ends with Cancelled, its index
+;; -1; a thread that does not wait keeps it for its next wait, which a signaled object or a timeout of 0 still ends first
+(defsvc cancel-synchronization
+  (let ((slot (thread-handle handle)))
+    (cond ((= slot thread-max) rc-invalid-handle)
+          ((and (= (aref *thr-state* slot) thread-waiting) (= (aref *thr-wait* slot) wait-sync))
+           (setf (aref (a64-x (aref *k-cpu* slot)) 1) #xFFFFFFFF)
+           (sched-wake slot rc-cancelled)
+           rc-ok)
+          (t (setf (aref *k-cancel* slot) 1) rc-ok))))
 
 (defun sync-thread-exited (slot)
   "thread SLOT exited: each wait on it ends"
