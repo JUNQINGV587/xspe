@@ -153,6 +153,9 @@ enum {
 	CA_DEFAULT, CA_DECL, CA_EMPTY,
 	/* top level */
 	CA_FUNC, CA_GDECL, CA_TYPEDEF,
+	/* an initialiser's designator, in the element's d: c '[' (iv the
+	 * index) or '.' (iv the member's place in its struct), a the next */
+	CA_DESIG,
 	CA_NKIND
 };
 /* CA_BIN, CA_ASSIGN: op in iv (C op: '+', '-', ... or CO_*) */

@@ -24,7 +24,7 @@ static const char *const kind_name[CA_NKIND] = {
 	"land", "lor", "cond", "assign", "comma", "compound", "init",
 	"block", "expr", "if", "while", "do", "for", "return", "break",
 	"continue", "goto", "label", "switch", "case", "default", "decl",
-	"empty", "func", "gdecl", "typedef"
+	"empty", "func", "gdecl", "typedef", "desig"
 };
 
 /* which of a, b, c, d are nodes: one bit each; lists apart */

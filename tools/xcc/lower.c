@@ -462,6 +462,53 @@ data_addr(uint32_t s)
 	return L.base + 8ull * L.codewords + L.symoff[s];
 }
 
+/* the subobject that the element e of a braced list for an object of type t
+ * initialises ([C23] 6.7.11): its type, and its offset in *off. *pos is
+ * the place of the next element in t, which a designator moves. */
+static uint32_t
+element(uint32_t t, uint32_t e, uint32_t *pos, uint32_t *off)
+{
+	uint32_t dn = A_.d[e], i, f;
+
+	t = ct_unqual(t);
+	*off = 0;
+	if (dn) {
+		*pos = (uint32_t)A_.iv[dn] + 1;
+		for (; dn; dn = A_.a[dn]) {
+			if (A_.c[dn] == '[') {
+				*off += (uint32_t)A_.iv[dn] * objsize(CT.base[t], "an element");
+				t = ct_unqual(CT.base[t]);
+			} else {
+				f = CT.fst[t] + (uint32_t)A_.iv[dn];
+				if (CT.fbits[f])
+					refuse("a bit-field");
+				*off += CT.foff[f];
+				t = ct_unqual(CT.fty[f]);
+			}
+		}
+		return t;
+	}
+	i = (*pos)++;
+	if (CT.kind[t] == CT_ARRAY) {
+		if (CT.count[t] >= 0 && (int64_t)i >= CT.count[t])
+			refuse("more initialisers than elements");
+		*off = i * objsize(CT.base[t], "an element");
+		return CT.base[t];
+	}
+	if (CT.kind[t] == CT_STRUCT || CT.kind[t] == CT_UNION) {
+		if (i >= CT.nf[t] || (CT.kind[t] == CT_UNION && i > 0))
+			refuse("more initialisers than members");
+		f = CT.fst[t] + i;
+		if (CT.fbits[f])
+			refuse("a bit-field");
+		*off = CT.foff[f];
+		return CT.fty[f];
+	}
+	if (i > 0)
+		refuse("more than one initialiser of a scalar");
+	return t;
+}
+
 /* an initialiser of an object with static storage: constants, by position */
 static void
 init_data(uint32_t t, uint32_t n, uint32_t off)
@@ -471,28 +518,13 @@ init_data(uint32_t t, uint32_t n, uint32_t off)
 
 	t = ct_unqual(t);
 	if (A_.kind[n] == CA_INIT) {
+		uint32_t pos = 0, eo, et;
+
 		for (i = 0; i < A_.b[n]; i++) {
 			uint32_t e = A_.lst[A_.a[n] + i];
 
-			if (A_.d[e] && A_.kind[e] != CA_COND && A_.kind[e] != CA_FOR)
-				refuse("an initialiser with a designator");
-			if (CT.kind[t] == CT_ARRAY) {
-				if (CT.count[t] >= 0 && (int64_t)i >= CT.count[t])
-					refuse("more initialisers than elements");
-				init_data(CT.base[t], e, off + i * objsize(CT.base[t], "an element"));
-			} else if (CT.kind[t] == CT_STRUCT || CT.kind[t] == CT_UNION) {
-				uint32_t f = CT.fst[t] + i;
-
-				if (i >= CT.nf[t] || (CT.kind[t] == CT_UNION && i > 0))
-					refuse("more initialisers than members");
-				if (CT.fbits[f])
-					refuse("a bit-field");
-				init_data(CT.fty[f], e, off + CT.foff[f]);
-			} else if (i == 0) {
-				init_data(t, e, off);
-			} else {
-				refuse("more than one initialiser of a scalar");
-			}
+			et = element(t, e, &pos, &eo);
+			init_data(et, e, off + eo);
 		}
 		return;
 	}
@@ -1229,28 +1261,13 @@ init_local(uint32_t t, uint32_t n, int64_t off)
 
 	t = ct_unqual(t);
 	if (A_.kind[n] == CA_INIT) {
+		uint32_t pos = 0, eo, et;
+
 		for (i = 0; i < A_.b[n]; i++) {
 			uint32_t e = A_.lst[A_.a[n] + i];
 
-			if (A_.d[e] && A_.kind[e] != CA_COND && A_.kind[e] != CA_FOR)
-				refuse("an initialiser with a designator");
-			if (CT.kind[t] == CT_ARRAY) {
-				if (CT.count[t] >= 0 && (int64_t)i >= CT.count[t])
-					refuse("more initialisers than elements");
-				init_local(CT.base[t], e, off + i * objsize(CT.base[t], "an element"));
-			} else if (CT.kind[t] == CT_STRUCT || CT.kind[t] == CT_UNION) {
-				uint32_t f = CT.fst[t] + i;
-
-				if (i >= CT.nf[t] || (CT.kind[t] == CT_UNION && i > 0))
-					refuse("more initialisers than members");
-				if (CT.fbits[f])
-					refuse("a bit-field");
-				init_local(CT.fty[f], e, off + CT.foff[f]);
-			} else if (i == 0) {
-				init_local(t, e, off);
-			} else {
-				refuse("more than one initialiser of a scalar");
-			}
+			et = element(t, e, &pos, &eo);
+			init_local(et, e, off + eo);
 		}
 		return;
 	}

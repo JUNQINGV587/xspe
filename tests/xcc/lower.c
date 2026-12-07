@@ -18,6 +18,14 @@ static struct point origin = {100, -100, 5};
 static uint64_t big = 0x123456789ABCDEF0;
 static int32_t counter;
 
+/* each member is initialised with its own type, not the first member's */
+struct widths {
+	uint8_t tag;
+	int32_t x;
+	uint16_t h;
+};
+static struct widths widths = {7, 300, 600};
+
 static uint32_t
 sum(const uint8_t *p, unsigned long n)
 {
@@ -163,6 +171,7 @@ check(uint32_t k)
 	case 33: i = 3; n = 4; return (uint64_t)(fact(i) + i * 100 + fact(n + i) % 1000 * 1000 + twice(fact, i) + n);
 	case 34: n = 0; for (i = 0; i < 4; i++) { int32_t sq = i * i; n += fact(sq % 5) + sq; } return (uint64_t)(n + i);
 	case 35: { uint64_t acc = 1; uint8_t j; for (j = 250; j != 4; j++) acc = acc * 31 + j; return acc + length(msg) + j; }
+	case 36: { struct widths w = {9, 70000, 1000}; return (uint64_t)(widths.x + widths.h + widths.tag) * 1000000 + (uint64_t)(w.x + w.h + w.tag); }
 	}
 	return 0xDEAD;
 }

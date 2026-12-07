@@ -2400,7 +2400,7 @@ type_name(void)
 static uint32_t
 initializer(uint32_t ty)
 {
-	uint32_t t0 = PS.i, n, mk, cnt;
+	uint32_t t0 = PS.i, n, mk, cnt, pos = 0, end = 0, at = ct_unqual(ty);
 
 	if (!accept("{")) {
 		uint32_t e = assign_expr();
@@ -2420,31 +2420,58 @@ initializer(uint32_t ty)
 	if (is("}"))
 		U->c23 = 1;	/* C23's empty initialiser of an aggregate */
 	mk = lmark();
+	/* pos: the place of the next element in the array or the struct
+	 * ([C23] 6.7.11): after the last one, or after what a designator
+	 * named; end: one past the last place given */
 	while (!accept("}")) {
-		uint32_t et = ty;
-		int desig = 0;
+		uint32_t et = ty, desig = 0, last = 0, cur = at, e;
+
 		while (is("[") || is(".")) {
-			desig = 1;
+			uint32_t dn = node(CA_DESIG, PS.i), f, ft;
+			int64_t ix;
+
 			if (accept("[")) {
-				(void)cond_expr();
+				if (CT.kind[cur] != CT_ARRAY)
+					perr("a [designator] in the initialiser of what is not an array");
+				ix = need_const("an array designator");
 				expect("]");
+				if (ix < 0 || (CT.count[cur] >= 0 && ix >= CT.count[cur]))
+					perr("the designator [%lld] is outside the array", (long long)ix);
+				A_.c[dn] = '[';
+				A_.iv[dn] = ix;
+				cur = ct_unqual(CT.base[cur]);
 			} else {
 				PS.i++;
+				if (TK.kind[PS.i] != CK_ID)
+					perr("a member's name after '.'");
+				f = find_field(cur, TK.sym[PS.i], &ft);
 				PS.i++;
+				A_.c[dn] = '.';
+				A_.iv[dn] = f - CT.fst[cur];
+				cur = ct_unqual(ft);
 			}
+			if (last)
+				A_.a[last] = dn;
+			else
+				desig = dn;
+			last = dn;
 		}
-		if (desig)
+		if (desig) {
 			expect("=");
-		if (CT.kind[ty] == CT_ARRAY)
-			et = CT.base[ty];
-		else if ((CT.kind[ty] == CT_STRUCT || CT.kind[ty] == CT_UNION) &&
-		    CT.nf[ct_unqual(ty)] > 0)
-			et = CT.fty[CT.fst[ct_unqual(ty)]];
-		lpush(initializer(desig ? ct_basic(CT_VOID) : et));
-		if (desig)
-			A_.iv[PS.nlbuf ? PS.lbuf[PS.nlbuf - 1] : 0] |= 0;
-		if (desig)
-			U->A.d[PS.lbuf[PS.nlbuf - 1]] = 1;
+			pos = (uint32_t)A_.iv[desig];
+			et = cur;
+		} else if (CT.kind[at] == CT_ARRAY) {
+			et = CT.base[at];
+		} else if ((CT.kind[at] == CT_STRUCT || CT.kind[at] == CT_UNION) &&
+		    CT.nf[at] > 0) {
+			et = CT.fty[CT.fst[at] + (pos < CT.nf[at] ? pos : 0)];
+		}
+		e = initializer(et);
+		A_.d[e] = desig;
+		lpush(e);
+		pos++;
+		if (pos > end)
+			end = pos;
 		if (!accept(",")) {
 			expect("}");
 			break;
@@ -2453,6 +2480,7 @@ initializer(uint32_t ty)
 	n = node(CA_INIT, t0);
 	A_.a[n] = lfinish(mk, &cnt);
 	A_.b[n] = cnt;
+	A_.c[n] = end;
 	A_.ty[n] = ty;
 	return n;
 }
@@ -2582,7 +2610,7 @@ declaration(int top)
 			}
 			if (CT.kind[ty] == CT_ARRAY && CT.count[ty] < 0 &&
 			    A_.kind[A_.a[dn]] == CA_INIT) {
-				ty = ct_array(CT.base[ty], A_.b[A_.a[dn]]);
+				ty = ct_array(CT.base[ty], A_.c[A_.a[dn]]);
 				U->S.ty[s] = ty;
 			} else if (CT.kind[ty] == CT_ARRAY && CT.count[ty] < 0 &&
 			    A_.kind[A_.a[dn]] == CA_STR) {
