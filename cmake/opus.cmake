@@ -41,6 +41,7 @@ if(XSPE_OPUS_VECTORS)
         add_subdirectory(${PROJECT_SOURCE_DIR}/tools/opusgen)
         add_custom_target(opus_gen
             COMMAND opusgen --out ${PROJECT_SOURCE_DIR}/src/lib/opus/gen/silktab.lisp ${XSPE_OPUS_REF_DIR}
-            COMMENT "opusgen: src/lib/opus/gen/silktab.lisp from RFC 6716's Appendix A")
+            COMMAND opusgen --celt --out ${PROJECT_SOURCE_DIR}/src/lib/opus/gen/celttab.lisp ${XSPE_OPUS_REF_DIR}
+            COMMENT "opusgen: src/lib/opus/gen/silktab.lisp and celttab.lisp from RFC 6716's Appendix A")
     endif()
 endif()

@@ -9,9 +9,20 @@
 ;;;; to the decoder's rate. The SILK state starts again after a CELT-only
 ;;;; frame (4.5.2).
 ;;;;
-;;;; This step decodes SILK-only frames. A hybrid or CELT-only frame, and a
-;;;; SILK-only frame with a redundant CELT frame (4.5.1), are refused with
-;;;; OPUS-E-UNIMPLEMENTED until the CELT layer is here.
+;;;; A hybrid frame (4.5) is SILK at 16 kHz for the band below 8 kHz and
+;;;; CELT from band 17 up, from the same range coder. A SILK-only or hybrid
+;;;; frame can carry a redundant CELT frame of 5 ms at its end (4.5.1), with
+;;;; its own range coder: the final range is that of the frame XOR that of
+;;;; the redundant frame.
+;;;;
+;;;; This step decodes SILK-only frames to samples. Of the other frames it
+;;;; reads every symbol (SILK, the redundancy, CELT and the redundant CELT
+;;;; frame), so that the final range is exact, and keeps the state that
+;;;; the symbols change; then it refuses the frame with
+;;;; OPUS-E-UNIMPLEMENTED. Their samples, and the transitions between the
+;;;; modes (4.5.2: the concealment of the frame before for a change to or
+;;;; from CELT-only, the fade-out of CELT after a hybrid frame), come with
+;;;; the CELT synthesis.
 ;;;;
 ;;;; A frame of 0 or 1 byte (DTX, 4.5.1 of the reference's opus_decode_frame:
 ;;;; the PLC of the frame before) gives silence for the frame's length here,
@@ -35,8 +46,10 @@
   (prev-redundancy 0 :type (unsigned-byte 1))
   (range-final 0 :type (unsigned-byte 32))
   (silk (make-silk) :type silk)
+  (celt (make-celt) :type celt)
   (pk (make-opkt) :type opkt)
   (ec (make-ec) :type ec)
+  (ec-red (make-ec) :type ec)                  ; the range coder of a redundant CELT frame
   ;; a frame's SILK output, at FS, interleaved: 60 ms of stereo at 48 kHz
   (pcm-silk (make-array 5760 :element-type '(signed-byte 16) :initial-element 0)
    :type (simple-array (signed-byte 16) (5760))))
@@ -45,6 +58,7 @@
   "OPUS_RESET_STATE: the state at the start of a stream (4.5.2); the rate and the channels stay"
   (declare (type opus-dec st))
   (silk-init (od-silk st))
+  (celt-reset (od-celt st))
   (setf (od-stream-channels st) (od-channels st) (od-mode st) 0 (od-bandwidth st) 0
         (od-frame-size st) (truncate (od-fs st) 400) (od-prev-mode st) -1 (od-prev-redundancy st) 0
         (od-range-final st) 0)
@@ -60,6 +74,7 @@
         (setf (od-fs st) rate (od-channels st) channels)
         ;; a new SILK decoder: no channels before it
         (setf (silk-channels-api (od-silk st)) 0 (silk-channels-internal (od-silk st)) 0)
+        (celt-init (od-celt st) rate channels)
         (opus-reset st))))
 
 (defun opus-final-range (st)
@@ -72,13 +87,26 @@
   (declare (type (unsigned-byte 64) out) (type (unsigned-byte 32) at) (type (signed-byte 16) v))
   (wmem-write 16 (+ out (* 2 at)) (wrap 16 v)))
 
+(defun opus-decode-redundant (st ea len f5)
+  "a redundant CELT frame of LEN bytes at EA, of F5 samples, all bands (4.5.1) -> its final range"
+  (declare (type opus-dec st) (type (unsigned-byte 64) ea) (type (unsigned-byte 32) len f5))
+  (let ((cl (od-celt st)) (ec (od-ec-red st)))
+    (setf (cl-start cl) 0)
+    (ec-init ec ea len)
+    (celt-decode-frame cl ec len f5)
+    (cl-rng cl)))
+
 (defun opus-decode-frame (st ea len out at frame-size)
   "opus_decode_frame: the frame of LEN bytes at EA into the output at OUT from sample AT, room for FRAME-SIZE
    samples a channel -> its samples a channel, or an error"
-  (declare (type opus-dec st) (type (unsigned-byte 64) ea out) (type (unsigned-byte 16) len)
+  (declare (type opus-dec st) (type (unsigned-byte 64) ea out) (type (signed-byte 32) len)
            (type (unsigned-byte 32) at frame-size))
-  (let* ((fs (od-fs st)) (ch (od-channels st)) (f2-5 (truncate fs 400))
-         (audiosize (od-frame-size st)) (mode (od-mode st)) (ec (od-ec st)) (pcm (od-pcm-silk st)))
+  (let* ((fs (od-fs st)) (ch (od-channels st)) (f20 (truncate fs 50)) (f5 (truncate fs 200)) (f2-5 (truncate fs 400))
+         (audiosize (od-frame-size st)) (mode (od-mode st)) (ec (od-ec st)) (pcm (od-pcm-silk st))
+         (cl (od-celt st)) (prev-mode (od-prev-mode st))
+         (redundancy 0) (celt-to-silk 0) (red-bytes 0) (red-rng 0) (celt-ret 0))
+    (declare (type (unsigned-byte 32) red-bytes red-rng) (type bit redundancy celt-to-silk)
+             (type (signed-byte 32) celt-ret))
     (when (< frame-size f2-5) (return-from opus-decode-frame opus-e-buffer-too-small))
     ;; DTX: silence for the frame's length (README.md)
     (when (<= len 1)
@@ -86,24 +114,54 @@
         (dotimes (i (* n ch)) (opus-put-pcm out (+ (* at ch) i) 0))
         (setf (od-range-final st) 0)
         (return-from opus-decode-frame n)))
-    (when (/= mode mode-silk) (return-from opus-decode-frame opus-e-unimplemented))
     (when (> audiosize frame-size) (return-from opus-decode-frame opus-e-bad-arg))
     (ec-init ec ea len)
-    ;; 4.2: the SILK layer, again from a cleared state after a CELT-only frame
-    (let ((silk (od-silk st))
-          (payload-ms (max 10 (truncate (* 1000 audiosize) fs)))
-          (fs-khz (case (od-bandwidth st) (0 8) (1 12) (t 16)))
-          (decoded 0))
-      (declare (type (unsigned-byte 32) decoded))
-      (when (= (od-prev-mode st) mode-celt) (silk-init silk))
-      (loop
-        (setq decoded (+ decoded (silk-decode silk ec (if (= decoded 0) 1 0) ch (od-stream-channels st)
-                                              payload-ms fs-khz fs pcm (* decoded ch))))
-        (unless (< decoded audiosize) (return))))
-    ;; 4.5.1: a SILK-only frame with 17 bits left has a redundant CELT frame
-    (when (<= (+ (ec-tell ec) 17) (* 8 len)) (return-from opus-decode-frame opus-e-unimplemented))
+    ;; 4.2: the SILK layer, again from a cleared state after a CELT-only frame; 16 kHz in a hybrid frame
+    (when (/= mode mode-celt)
+      (let ((silk (od-silk st))
+            (payload-ms (max 10 (truncate (* 1000 audiosize) fs)))
+            (fs-khz (if (= mode mode-silk) (case (od-bandwidth st) (0 8) (1 12) (t 16)) 16))
+            (decoded 0))
+        (declare (type (unsigned-byte 32) decoded))
+        (when (= prev-mode mode-celt) (silk-init silk))
+        (loop
+          (setq decoded (+ decoded (silk-decode silk ec (if (= decoded 0) 1 0) ch (od-stream-channels st)
+                                                payload-ms fs-khz fs pcm (* decoded ch))))
+          (unless (< decoded audiosize) (return)))))
+    ;; 4.5.1: the redundancy flag, its position and its size; a SILK-only frame with 17 bits left has one
+    (when (and (/= mode mode-celt) (<= (+ (ec-tell ec) 17 (if (= mode mode-hybrid) 20 0)) (* 8 len)))
+      (setq redundancy (if (= mode mode-hybrid) (ec-dec-bit-logp ec 12) 1))
+      (when (= redundancy 1)
+        (setq celt-to-silk (ec-dec-bit-logp ec 1)
+              red-bytes (if (= mode mode-hybrid)
+                            (+ (ec-dec-uint ec 256) 2)
+                            (- len (ash (+ (ec-tell ec) 7) -3))))
+        (setq len (- len red-bytes))
+        ;; not in a valid packet; not normative
+        (when (< (* 8 len) (ec-tell ec))
+          (setq len 0 red-bytes 0 redundancy 0))
+        (setf (ec-storage ec) (- (ec-storage ec) red-bytes))))
+    ;; the bands of CELT from the bandwidth, and its channels
+    (setf (cl-end cl) (case (od-bandwidth st) (0 13) ((1 2) 17) (3 19) (t 21))
+          (cl-stream-channels cl) (od-stream-channels st))
+    (when (and (= redundancy 1) (= celt-to-silk 1))
+      (setq red-rng (opus-decode-redundant st (+ ea len) red-bytes f5)))
+    ;; 4.3: CELT from band 17 in a hybrid frame, from band 0 in a CELT-only frame
+    (when (/= mode mode-silk)
+      (when (and (/= mode prev-mode) (>= prev-mode 0) (= (od-prev-redundancy st) 0))
+        (celt-reset cl))
+      (setf (cl-start cl) (if (= mode mode-hybrid) 17 0))
+      (when (> len 1)
+        (setq celt-ret (celt-decode-frame cl ec len (min f20 audiosize)))))
+    (when (and (= redundancy 1) (= celt-to-silk 0))
+      (celt-reset cl)
+      (setq red-rng (opus-decode-redundant st (+ ea len) red-bytes f5)))
+    (setf (od-range-final st) (if (<= len 1) 0 (logxor (ec-rng ec) red-rng))
+          (od-prev-mode st) mode
+          (od-prev-redundancy st) (if (and (= redundancy 1) (= celt-to-silk 0)) 1 0))
+    (when (< celt-ret 0) (return-from opus-decode-frame celt-ret))
+    (when (or (/= mode mode-silk) (= redundancy 1)) (return-from opus-decode-frame opus-e-unimplemented))
     (dotimes (i (* audiosize ch)) (opus-put-pcm out (+ (* at ch) i) (aref pcm i)))
-    (setf (od-range-final st) (ec-rng ec) (od-prev-mode st) mode (od-prev-redundancy st) 0)
     audiosize))
 
 (defun opus-decode (st ea len out max)
@@ -119,8 +177,14 @@
     (declare (type (unsigned-byte 32) n))
     (when (< count 0) (return-from opus-decode count))
     (when (> (* count (od-frame-size st)) max) (return-from opus-decode opus-e-buffer-too-small))
-    (dotimes (i count)
-      (let ((ret (opus-decode-frame st (+ ea (aref (opkt-off pk) i)) (aref (opkt-size pk) i) out n (- max n))))
-        (when (< ret 0) (return-from opus-decode ret))
-        (setq n (+ n ret))))
-    n))
+    ;; a frame not decoded yet still reads its symbols, and the next frames are read too: the final range is
+    ;; that of the last frame
+    (let ((unimplemented 0))
+      (declare (type bit unimplemented))
+      (dotimes (i count)
+        (let ((ret (opus-decode-frame st (+ ea (aref (opkt-off pk) i)) (aref (opkt-size pk) i) out n (- max n))))
+          (cond ((= ret opus-e-unimplemented)
+                 (setq unimplemented 1 n (+ n (od-frame-size st))))
+                ((< ret 0) (return-from opus-decode ret))
+                (t (setq n (+ n ret))))))
+      (if (= unimplemented 1) opus-e-unimplemented n))))

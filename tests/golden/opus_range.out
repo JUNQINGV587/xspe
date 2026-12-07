@@ -1,0 +1,12 @@
+vector 1: 2147 packets (0 SILK-only, 0 hybrid, 2147 CELT-only), 2147 with the encoder's final range, 0 refused
+vector 2: 1185 packets (1185 SILK-only, 0 hybrid, 0 CELT-only), 1185 with the encoder's final range, 0 refused
+vector 3: 998 packets (998 SILK-only, 0 hybrid, 0 CELT-only), 998 with the encoder's final range, 0 refused
+vector 4: 1265 packets (1265 SILK-only, 0 hybrid, 0 CELT-only), 1265 with the encoder's final range, 0 refused
+vector 5: 2037 packets (0 SILK-only, 2037 hybrid, 0 CELT-only), 2037 with the encoder's final range, 0 refused
+vector 6: 1876 packets (0 SILK-only, 1876 hybrid, 0 CELT-only), 1876 with the encoder's final range, 0 refused
+vector 7: 4186 packets (0 SILK-only, 0 hybrid, 4186 CELT-only), 4186 with the encoder's final range, 0 refused
+vector 8: 1247 packets (5 SILK-only, 0 hybrid, 1242 CELT-only), 1247 with the encoder's final range, 0 refused
+vector 9: 1337 packets (5 SILK-only, 0 hybrid, 1332 CELT-only), 1337 with the encoder's final range, 0 refused
+vector 10: 1912 packets (0 SILK-only, 314 hybrid, 1598 CELT-only), 1912 with the encoder's final range, 0 refused
+vector 11: 553 packets (0 SILK-only, 0 hybrid, 553 CELT-only), 553 with the encoder's final range, 0 refused
+vector 12: 1332 packets (1068 SILK-only, 264 hybrid, 0 CELT-only), 1332 with the encoder's final range, 0 refused

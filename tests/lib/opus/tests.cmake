@@ -10,8 +10,8 @@ xspe_lower_run(opus_ecround opus_ecround ${opus_lisp} ${CMAKE_CURRENT_LIST_DIR}/
     ${CMAKE_CURRENT_LIST_DIR}/ecround.lisp)
 # With XSPE_OPUS_VECTORS (cmake/opus.cmake): the vectors against the SHA-1s of RFC 8251 section 11, opus_compare.c
 # of RFC 6716 (the judge of section 6) built from the extracted source and checked on a vector against itself, and
-# the vectors' packets as the .bit reader of the decoder's tests reads them, and as OPUS-PARSE frames them, the
-# SILK symbols against the encoder's final range, the vectors decoded and judged, and the generated tables against
+# the vectors' packets as the .bit reader of the decoder's tests reads them, and as OPUS-PARSE frames them, every
+# packet's symbols against the encoder's final range, the vectors decoded and judged, and the generated tables against
 # their generator.
 if(XSPE_OPUS_VECTOR_DIR)
     set(opus_vec ${XSPE_OPUS_VECTOR_DIR}/testvector)
@@ -38,12 +38,13 @@ if(XSPE_OPUS_VECTOR_DIR)
         COMMAND ${CMAKE_COMMAND} ${args} "-DINPUT=${opus_vecmodes}" "-DARGS=${opus_bits}" -DNAME=opus_vecmodes
             -DEXPECTED=${XSPE_GOLDEN_DIR}/opus_vecmodes.out ${xspe_golden_args} -P ${xspe_tests}/lowcmp.cmake)
     set_tests_properties(opus_vecmodes PROPERTIES LABELS "golden;opus")
-    # the SILK symbols of every SILK-only packet without a redundant CELT frame, against the encoder's final range
-    set(opus_range_silk ${opus_lisp} ${CMAKE_CURRENT_LIST_DIR}/bitfile.lisp ${CMAKE_CURRENT_LIST_DIR}/rangesilk.lisp)
-    add_test(NAME opus_range_silk
-        COMMAND ${CMAKE_COMMAND} ${args} "-DINPUT=${opus_range_silk}" "-DARGS=${opus_bits}" -DNAME=opus_range_silk
-            -DEXPECTED=${XSPE_GOLDEN_DIR}/opus_range_silk.out ${xspe_golden_args} -P ${xspe_tests}/lowcmp.cmake)
-    set_tests_properties(opus_range_silk PROPERTIES LABELS "golden;opus")
+    # every packet through OPUS-DECODE, against the encoder's final range: each symbol of SILK, the redundancy and
+    # CELT read
+    set(opus_range ${opus_lisp} ${CMAKE_CURRENT_LIST_DIR}/bitfile.lisp ${CMAKE_CURRENT_LIST_DIR}/range.lisp)
+    add_test(NAME opus_range
+        COMMAND ${CMAKE_COMMAND} ${args} "-DINPUT=${opus_range}" "-DARGS=${opus_bits}" -DNAME=opus_range
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/opus_range.out ${xspe_golden_args} -P ${xspe_tests}/lowcmp.cmake)
+    set_tests_properties(opus_range PROPERTIES LABELS "golden;opus")
     # the vectors decoded by OPUS-DECODE at each rate and channel count: the final ranges, the SHA-1 of the PCM
     # (that of the fixed-point reference) and opus_compare's quality against the .dec files. The SILK-only vectors
     # for now; the others wait for CELT
@@ -59,5 +60,10 @@ if(XSPE_OPUS_VECTOR_DIR)
         COMMAND ${CMAKE_COMMAND} "-DCMD=$<TARGET_FILE:opusgen>;--out;@OUT@;${XSPE_OPUS_REF_DIR}"
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/opusgen/silktab.lisp
             -DREF=${PROJECT_SOURCE_DIR}/src/lib/opus/gen/silktab.lisp
+            -P ${PROJECT_SOURCE_DIR}/tests/regenfile.cmake)
+    add_test(NAME opus_gen_regen_celt
+        COMMAND ${CMAKE_COMMAND} "-DCMD=$<TARGET_FILE:opusgen>;--celt;--out;@OUT@;${XSPE_OPUS_REF_DIR}"
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/opusgen/celttab.lisp
+            -DREF=${PROJECT_SOURCE_DIR}/src/lib/opus/gen/celttab.lisp
             -P ${PROJECT_SOURCE_DIR}/tests/regenfile.cmake)
 endif()

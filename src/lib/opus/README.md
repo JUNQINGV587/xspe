@@ -38,8 +38,9 @@ Limits, said here once:
 - A frame of 0 or 1 byte inside a packet (DTX) gives silence for the frame's length. The reference conceals it
   (its PLC), which this decoder does not have. A refusal can stop a game, and silence keeps the stream in step.
   Its final range is 0, as the reference's.
-- Until the CELT layer is here, `opus-decode` refuses a hybrid or CELT-only frame, and a SILK-only frame with a
-  redundant CELT frame ([RFC6716] 4.5.1), with `opus-e-unimplemented` (-5, libopus's `OPUS_UNIMPLEMENTED`).
+- Until the CELT synthesis is here, `opus-decode` refuses a hybrid or CELT-only frame, and a SILK-only frame with
+  a redundant CELT frame ([RFC6716] 4.5.1), with `opus-e-unimplemented` (-5, libopus's `OPUS_UNIMPLEMENTED`). It
+  reads each symbol of such a frame first, so `opus-final-range` is right after the refusal too.
 - The LBRR frames of SILK (forward error correction, 4.2.5) are parsed, so that the bits after them are read
   correctly, and are not decoded.
 
@@ -52,12 +53,17 @@ Limits, said here once:
 | `ecdec.lisp` | the range decoder: `ec-init`, `ec-decode`, `ec-decode-bin`, `ec-dec-update`, `ec-dec-bit-logp`, `ec-dec-icdf` (a table is an offset into an array of `u8`), `ec-dec-uint`, `ec-dec-bits`, `ec-tell`, `ec-tell-frac`. It reads the frame from the wide space. | 4.1 | `celt/entdec.c`, `celt/entcode.c`, `celt/entcode.h`, `celt/mfrngcod.h` |
 | `packet.lisp` | the TOC byte (`toc-mode`, `toc-bandwidth`, `toc-frame-samples`, `toc-stereo`), the frames of a packet (`opus-parse`, with the self-delimited framing of Appendix B for multistream), `opus-samples`, and the result codes | 3.1, 3.2, 3.4, B | `opus_packet_parse_impl`, `parse_size`, `opus_packet_get_samples_per_frame`, `opus_packet_get_bandwidth`, `opus_decoder_get_nb_samples` in `src/opus_decoder.c` |
 | `gen/silktab.lisp` | SILK's tables (Tables 4 to 53 that the decoder reads, the cosine table of the LSF conversion and the resampler's coefficients), made by `tools/opusgen` from the Appendix A source: one array for each element type (`*silk-u8*`, `*silk-s8*`, `*silk-s16*`) and the offset of each table | 4.2.7, 4.2.9 | `silk/tables_*.c`, `silk/pitch_est_tables.c`, `silk/table_LSF_cos.c`, `silk/resampler_rom.c` |
+| `gen/celttab.lisp` | CELT's tables, made by `tools/opusgen --celt` in the same form (`*celt-u8*`, `*celt-s8*`, `*celt-s16*`): the band edges, Table 57, `LOG2_FRAC_TABLE`, the pulse cache and its caps, `e_prob_model`, `eMeans`, the prediction coefficients, the ICDFs of the trim, spread and tapset, the TF select table, the window, and the twiddles and bit-reverse tables of the FFT and the MDCT | 4.3 | `celt/static_modes_fixed.h`, `celt/modes.c`, `celt/quant_bands.c`, `celt/rate.c`, `celt/celt.c` |
 | `silkres.lisp` | the resampling of the SILK output to the output rate (copy, 2x all-pass, 2x then FIR, AR2 then FIR), with the delays of Table 54, and the regions of the SILK layer's 16-bit work array | 4.2.9 | `silk_resampler_init`, `silk_resampler`, `silk/resampler_private_*.c`, with [RFC8251] section 5 |
 | `silkdec.lisp` | the SILK layer of an Opus frame: the state of each channel and its rate, the VAD and LBRR flags, the LBRR frames parsed and dropped, the stereo prediction weights and the mid-only flag, the side information of each SILK frame (frame type, gains, NLSF indices, interpolation, pitch lag and contour, LTP filters and scaling, seed), and `silk-decode`: a frame of each channel decoded, unmixed and resampled | 4.2.1 to 4.2.7.7 | `silk_Decode`, `silk_InitDecoder`, `silk_decode_frame`, `silk_decoder_set_fs`, `silk_init_decoder`, `silk_decode_indices`, `silk_NLSF_unpack`, `silk_stereo_decode_pred`, with [RFC8251] section 3 |
 | `silkexc.lisp` | the pulses of the excitation: rate level, pulse counts, shell coding, LSBs and signs | 4.2.7.8.1 to 4.2.7.8.5 | `silk_decode_pulses`, `silk_shell_decoder`, `silk_decode_signs` |
 | `silkpar.lisp` | the parameters of a SILK frame: the subframe gains, the NLSF vector (residuals, weights, stabilization, interpolation), the LPC coefficients (conversion, range limit, prediction gain limit), the pitch lags, the LTP filters and the LTP scaling | 4.2.7.4 to 4.2.7.6.3 | `silk_decode_parameters`, `silk_gains_dequant`, `silk_NLSF_decode`, `silk_NLSF_VQ_weights_laroia`, `silk_NLSF_stabilize`, `silk_NLSF2A`, `silk_bwexpander_32`, `silk_LPC_inverse_pred_gain`, `silk_decode_pitch`, with [RFC8251] sections 6 and 7 |
 | `silksyn.lisp` | the excitation from the pulses, the LTP and LPC synthesis, and the stereo unmixing | 4.2.7.8.6, 4.2.7.9, 4.2.8 | `silk_decode_core`, `silk_LPC_analysis_filter`, `silk_stereo_MS_to_LR` |
-| `opusdec.lisp` | the decoder: its state, `opus-init`, `opus-reset`, `opus-decode` (the frames of a packet; SILK-only frames for now), `opus-final-range` | 4, 4.5 | `opus_decoder_init`, `opus_decode_native`, `opus_decode_frame` in `src/opus_decoder.c` |
+| `celtdec.lisp` | the CELT decoder's state (the energies of the frame before and their history, the post-filter), its init and reset, and a CELT frame's symbols in the order of Table 56: silence, the post-filter, the transient and intra flags, the TF changes, the spreading, the boosts and the trim | 4.3, 4.3.1, 4.3.4.5, 4.3.7.1 | `celt_decode_with_ec`, `tf_decode`, `init_caps`, `opus_custom_decoder_init`, `OPUS_RESET_STATE` in `celt/celt.c` |
+| `celtnrg.lisp` | the energy envelope: the Laplace decoder, the coarse energy with its prediction in time and frequency, the fine energy and the last fine bits | 4.3.2 | `ec_laplace_decode` in `celt/laplace.c`, `unquant_coarse_energy`, `unquant_fine_energy`, `unquant_energy_finalise` in `celt/quant_bands.c`, with [RFC8251] section 8 |
+| `celtalo.lisp` | the bit allocation: the rows of Table 57 with the boosts, the trim and the caps, the interpolation, the skips, the intensity band and the dual stereo flag, and the split into fine energy and shape; the pulses of a band from its bits and back | 4.3.3 | `compute_allocation`, `interp_bits2pulses` in `celt/rate.c`, `get_pulses`, `bits2pulses`, `pulses2bits` in `celt/rate.h` |
+| `celtpvq.lisp` | the symbols of the shapes: the bands and their splits (the angle and the division of the bits), the TF change of the blocks, mid and side, intensity and dual stereo, the sign of a band of one bin, and the PVQ codewords decoded to pulses | 4.3.4 | `quant_all_bands`, `quant_band`, `compute_qn`, `bitexact_cos`, `bitexact_log2tan` in `celt/bands.c`, `alg_unquant` in `celt/vq.c`, `decode_pulses` in `celt/cwrs.c` |
+| `opusdec.lisp` | the decoder: its state, `opus-init`, `opus-reset`, `opus-decode` (the frames of a packet: SILK-only frames to samples; the symbols of the redundancy, of hybrid and CELT-only frames and of the redundant CELT frames), `opus-final-range` | 4, 4.5, 4.5.1 | `opus_decoder_init`, `opus_decode_native`, `opus_decode_frame` in `src/opus_decoder.c` |
 
 ## Tests
 
@@ -82,9 +88,9 @@ Limits, said here once:
   - `opus_bitread`: the `.bit` reader of the tests (`bitfile.lisp`) on the twelve vectors.
   - `opus_vecmodes`: each packet of the twelve vectors through `opus-parse`: the counts of modes, frame sizes,
     codes and frames, and none refused. The samples at 48 kHz of each vector are the samples of its `.dec` file.
-  - `opus_range_silk`: the SILK symbols of each packet, read as `opus_decode_frame` calls the SILK layer. Each
-    SILK-only packet without a redundant CELT frame ends with the encoder's final range from the `.bit` file: all
-    4512 of them. The 14 with a redundant CELT frame wait for CELT.
+  - `opus_range` (`range.lisp`): each packet of the twelve vectors through `opus-decode` at 48 kHz in stereo.
+    Each of the 20075 packets (SILK-only, hybrid and CELT-only, with and without a redundant CELT frame) ends
+    with the encoder's final range from the `.bit` file.
   - `opus_vectors` (`vectors.cmake`, `decode.lisp`): the SILK-only vectors (2, 3 and 4) through `opus-decode` at
     8, 12, 16, 24 and 48 kHz, mono and stereo, as `run_vectors.sh` of Appendix A runs `opus_demo`. Each case
     gives the encoder's final range on every packet, and its PCM goes to `opus_compare` against the vector's
@@ -92,4 +98,5 @@ Limits, said here once:
     of the fixed-point build of Appendix A with the [RFC8251] changes, on the same vectors (all 30 cases are
     bit-identical). The `.dec` files come from the float build, so the qualities are below 100 except for
     stereo at 48 kHz.
-  - `opus_gen_regen`: `gen/silktab.lisp` against a fresh run of `tools/opusgen` on the extracted source.
+  - `opus_gen_regen` and `opus_gen_regen_celt`: `gen/silktab.lisp` and `gen/celttab.lisp` against a fresh run of
+    `tools/opusgen` on the extracted source.

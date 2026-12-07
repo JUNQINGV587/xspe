@@ -1,17 +1,18 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
    Copyright 2026 the ScarletNX contributors */
-/* opusgen: the tables of the Opus decoder for xspe, src/lib/opus/gen/silktab.lisp, read from the source of
-   Appendix A of RFC 6716 ([RFC6716] in docs/refs.md) and committed. A build reads the committed file. With
-   -DXSPE_OPUS_VECTORS=ON, cmake/opus.cmake extracts the source as A.1 says, the target opus_gen writes the file
-   again, and the test opus_gen_regen requires it to be identical.
+/* opusgen: the tables of the Opus decoder for xspe, src/lib/opus/gen/silktab.lisp and celttab.lisp, read from
+   the source of Appendix A of RFC 6716 ([RFC6716] in docs/refs.md) and committed. A build reads the committed
+   files. With -DXSPE_OPUS_VECTORS=ON, cmake/opus.cmake extracts the source as A.1 says, the target opus_gen writes
+   the files again, and the tests opus_gen_regen and opus_gen_regen_celt require them to be identical.
 
    Each table of the list below is a C array of numbers in a file of the source: its initializer, with the
    comments taken away, is the values in order (nested braces flatten, row by row). The file puts the tables of
    one element type in one array (*SILK-U8*, *SILK-S8*, *SILK-S16*), with a constant for the offset of each
    table, so that a function that takes a table has one form for each element type. It copies the copyright
    notice of the first source file (the Simplified BSD License of the RFC's code components) into its header.
+   Without --celt it writes SILK's tables (from SRCDIR/silk), with --celt CELT's (from SRCDIR/celt).
 
-   Usage: opusgen --out OUT.lisp SRCDIR
+   Usage: opusgen [--celt] --out OUT.lisp SRCDIR
    The output is only rewritten when it changes. */
 #include <ctype.h>
 #include <stdarg.h>
@@ -22,7 +23,7 @@
 enum { U8, S8, S16, NTYPES };
 
 struct table {
-	const char *file; /* in SRCDIR/silk */
+	const char *file; /* in SRCDIR/silk or SRCDIR/celt */
 	const char *name; /* the C name */
 	int type;
 };
@@ -30,7 +31,7 @@ struct table {
 /* the tables of the SILK decoder (decode_indices.c, decode_pulses.c, shell_coder.c, code_signs.c, dec_API.c,
    decode_pitch.c, NLSF_decode.c, NLSF_unpack.c, decode_parameters.c, stereo_decode_pred.c, decoder_set_fs.c),
    in the order of RFC 6716's Tables 4 to 53 where it has them */
-static const struct table tables[] = {
+static const struct table silk_tables[] = {
 	{"tables_other.c", "silk_LBRR_flags_2_iCDF", U8},
 	{"tables_other.c", "silk_LBRR_flags_3_iCDF", U8},
 	{"tables_other.c", "silk_stereo_pred_joint_iCDF", U8},
@@ -96,10 +97,39 @@ static const struct table tables[] = {
 	{"resampler_rom.c", "silk_Resampler_1_2_COEFS", S16},
 	{"resampler_rom.c", "silk_resampler_frac_FIR_12", S16},
 };
-#define NTABLES (sizeof tables / sizeof tables[0])
+
+/* the tables of the CELT decoder: the mode of 48 kHz with 960-sample frames (static_modes_fixed.h, modes.c), the
+   energy (quant_bands.c), the allocation (rate.c), the symbols of a frame (celt.c), and the synthesis (the window,
+   the FFT and the MDCT). Where a file has a fixed-point and a floating-point form of a table, the fixed-point form
+   comes first */
+static const struct table celt_tables[] = {
+	{"rate.c", "LOG2_FRAC_TABLE", U8},
+	{"quant_bands.c", "e_prob_model", U8},
+	{"quant_bands.c", "small_energy_icdf", U8},
+	{"modes.c", "band_allocation", U8},
+	{"static_modes_fixed.h", "cache_bits50", U8},
+	{"static_modes_fixed.h", "cache_caps50", U8},
+	{"celt.c", "trim_icdf", U8},
+	{"celt.c", "spread_icdf", U8},
+	{"celt.c", "tapset_icdf", U8},
+	{"quant_bands.c", "eMeans", S8},
+	{"celt.c", "tf_select_table", S8},
+	{"modes.c", "eband5ms", S16},
+	{"quant_bands.c", "pred_coef", S16},
+	{"quant_bands.c", "beta_coef", S16},
+	{"static_modes_fixed.h", "logN400", S16},
+	{"static_modes_fixed.h", "cache_index50", S16},
+	{"static_modes_fixed.h", "window120", S16},
+	{"static_modes_fixed.h", "fft_twiddles48000_960", S16},
+	{"static_modes_fixed.h", "fft_bitrev480", S16},
+	{"static_modes_fixed.h", "fft_bitrev240", S16},
+	{"static_modes_fixed.h", "fft_bitrev120", S16},
+	{"static_modes_fixed.h", "fft_bitrev60", S16},
+	{"static_modes_fixed.h", "mdct_twiddles960", S16},
+};
 
 static const char *const type_lisp[NTYPES] = {"(unsigned-byte 8)", "(signed-byte 8)", "(signed-byte 16)"};
-static const char *const type_var[NTYPES] = {"*silk-u8*", "*silk-s8*", "*silk-s16*"};
+static const char *const type_suffix[NTYPES] = {"u8", "s8", "s16"};
 static const long type_lo[NTYPES] = {0, -128, -32768}, type_hi[NTYPES] = {255, 127, 32767};
 
 static void die(const char *fmt, ...)
@@ -244,7 +274,7 @@ static size_t table_values(const char *s, const char *name, const char *file, in
 	return 0;
 }
 
-/* silk_NLSF_CB1_iCDF_NB_MB -> silk-nlsf-cb1-icdf-nb-mb */
+/* silk_NLSF_CB1_iCDF_NB_MB -> silk-nlsf-cb1-icdf-nb-mb, eMeans -> emeans */
 static void lisp_name(char *out, size_t size, const char *c)
 {
 	size_t i = 0;
@@ -256,44 +286,71 @@ static void lisp_name(char *out, size_t size, const char *c)
 int main(int argc, char **argv)
 {
 	const char *out = NULL, *src = NULL;
+	int celt = 0;
 	for (int i = 1; i < argc; i++) {
-		if (!strcmp(argv[i], "--out") && i + 1 < argc)
+		if (!strcmp(argv[i], "--celt"))
+			celt = 1;
+		else if (!strcmp(argv[i], "--out") && i + 1 < argc)
 			out = argv[++i];
 		else if (argv[i][0] != '-' && !src)
 			src = argv[i];
 		else
-			die("usage: opusgen --out OUT.lisp SRCDIR");
+			die("usage: opusgen [--celt] --out OUT.lisp SRCDIR");
 	}
 	if (!out || !src)
-		die("usage: opusgen --out OUT.lisp SRCDIR");
+		die("usage: opusgen [--celt] --out OUT.lisp SRCDIR");
 
+	const struct table *tables = celt ? celt_tables : silk_tables;
+	size_t ntables = celt ? sizeof celt_tables / sizeof celt_tables[0] : sizeof silk_tables / sizeof silk_tables[0];
+	const char *dir = celt ? "celt" : "silk";
 	struct buf o = {0};
-	putf(&o, ";;;; silktab.lisp - SILK's tables, generated by tools/opusgen from RFC 6716's Appendix A.\n");
+	if (celt)
+		putf(&o, ";;;; celttab.lisp - CELT's tables, generated by tools/opusgen from RFC 6716's Appendix A.\n");
+	else
+		putf(&o, ";;;; silktab.lisp - SILK's tables, generated by tools/opusgen from RFC 6716's Appendix A.\n");
 	putf(&o, ";;;; SPDX-License-Identifier: GPL-3.0-or-later\n;;;;\n");
-	putf(&o, ";;;; Do not edit: tools/opusgen writes this file from the files of silk/ in the source of\n");
+	putf(&o, ";;;; Do not edit: tools/opusgen writes this file from the files of %s/ in the source of\n", dir);
 	putf(&o, ";;;; [RFC6716] Appendix A (the target opus_gen, cmake/opus.cmake). Each table's values are\n");
 	putf(&o, ";;;; those of its initializer, row by row. The tables of one element type are one array, and\n");
 	putf(&o, ";;;; each table is a constant: its offset in that array.\n;;;;\n");
 	putf(&o, ";;;; The tables come from a code component of RFC 6716, with this notice:\n;;;;\n");
 	{
 		char path[4096];
-		snprintf(path, sizeof path, "%s/silk/%s", src, tables[0].file);
-		char *s = read_file(path), *a = strstr(s, "/*"), *e = a ? strstr(a, "*/") : NULL;
+		snprintf(path, sizeof path, "%s/%s/%s", src, dir, tables[0].file);
+		/* the notice: from the first comment to the end of the one with the license (SILK has one comment, CELT
+		   a comment with the copyright and one with the license), without the comment marks and the lines of
+		   stars */
+		char *s = read_file(path), *a = strstr(s, "/*"), *lic = a ? strstr(a, "Redistribution") : NULL,
+		     *e = lic ? strstr(lic, "*/") : NULL;
 		if (!a || !e)
 			die("%s: no notice", path);
-		char *l = strchr(a, '\n');
-		while (l && l < e) {
-			char *n = strchr(l + 1, '\n');
-			if (!n || n > e)
+		for (char *p = a; p <= e;) {
+			char *n = strchr(p, '\n');
+			if (!n)
 				break;
-			if (strncmp(l + 1, "****", 4)) {
+			char *t = p, *end = n;
+			int mark = 0;
+			if (!strncmp(t, "/*", 2)) {
+				t += 2;
+				mark = 1;
+				if (*t == ' ')
+					t++;
+			}
+			char *close = strstr(t, "*/");
+			if (close && close < end) {
+				end = close;
+				mark = 1;
+				while (end > t && end[-1] == ' ')
+					end--;
+			}
+			if (strncmp(t, "****", 4) && !(mark && end == t)) {
 				put(&o, ";;;;", 4);
-				if (n > l + 1)
+				if (end > t)
 					put(&o, " ", 1);
-				put(&o, l + 1, (size_t)(n - l - 1));
+				put(&o, t, (size_t)(end - t));
 				put(&o, "\n", 1);
 			}
-			l = n;
+			p = n + 1;
 		}
 		free(s);
 	}
@@ -304,24 +361,27 @@ int main(int argc, char **argv)
 		put(&v, "", 0);
 		size_t at = 0;
 		putf(&o, "\n");
-		for (size_t i = 0; i < NTABLES; i++) {
+		for (size_t i = 0; i < ntables; i++) {
 			if (tables[i].type != t)
 				continue;
 			char path[4096], name[128];
-			snprintf(path, sizeof path, "%s/silk/%s", src, tables[i].file);
+			snprintf(path, sizeof path, "%s/%s/%s", src, dir, tables[i].file);
 			char *s = read_code(path);
 			if (v.n)
 				put(&v, "\n", 1);
 			size_t n = table_values(s, tables[i].name, tables[i].file, t, &v);
 			free(s);
 			lisp_name(name, sizeof name, tables[i].name);
-			putf(&o, "(defconstant %s %zu) ; %s, %zu values (%s)\n", name, at, tables[i].name, n,
-			     tables[i].file);
+			/* CELT's C names have no prefix of their own: celt-NAME */
+			putf(&o, "(defconstant %s%s %zu) ; %s, %zu values (%s)\n", celt ? "celt-" : "", name, at,
+			     tables[i].name, n, tables[i].file);
 			at += n;
 		}
-		putf(&o, "(declaim (type (simple-array %s (%zu)) %s))\n", type_lisp[t], at, type_var[t]);
-		putf(&o, "(defparameter %s\n  (make-array %zu :element-type '%s :initial-contents\n   '(\n",
-		     type_var[t], at, type_lisp[t]);
+		if (!at)
+			continue;
+		putf(&o, "(declaim (type (simple-array %s (%zu)) *%s-%s*))\n", type_lisp[t], at, dir, type_suffix[t]);
+		putf(&o, "(defparameter *%s-%s*\n  (make-array %zu :element-type '%s :initial-contents\n   '(\n",
+		     dir, type_suffix[t], at, type_lisp[t]);
 		put(&o, v.p, v.n);
 		putf(&o, ")))\n");
 		free(v.p);
