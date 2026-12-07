@@ -18,6 +18,7 @@
 #include "cmk.h"
 #include "mach.h"
 
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -896,6 +897,26 @@ static const char *modules_dir(const char *src, char *buf, size_t n)
 
 /* ---- the kit ---- */
 
+/* the cache entries the GUI's build sets itself whatever is asked: what it cannot do as CMake would */
+static const struct {
+	const char *name, *value, *why;
+} fixed[] = {
+	{"XSPE_WITH_FFMPEG", "OFF",
+	 "the GUI's build does not build FFmpeg (cmake/ffmpeg.cmake builds it from cpmfile.json's pins through CPM): "
+	 "the kit has no media decoders"},
+	{"XSPE_ENABLE_TESTING", "OFF", "the GUI's build makes the kit, not the tests (tests/*.cmake are not configured)"},
+};
+
+const char *kit_unhonoured(const char *name)
+{
+	for (size_t i = 0; i < sizeof fixed / sizeof *fixed; i++)
+		if (!strcmp(fixed[i].name, name))
+			return fixed[i].why;
+	return NULL;
+}
+
+static char conf_err[1024]; /* configure's last error */
+
 static Cmk *configure(const BuildOpts *o, char **ccp)
 {
 	char tmp[PATH_MAX];
@@ -943,8 +964,8 @@ static Cmk *configure(const BuildOpts *o, char **ccp)
 		cmk_cache(m, "XSPE_MODE", o->mode);
 	if (o->vk_limits && *o->vk_limits) /* NULL (gui --options): cmake/vklimits.cmake's own default, as cmake's */
 		cmk_cache(m, "XSPE_VK_LIMITS", o->vk_limits);
-	cmk_cache(m, "XSPE_WITH_FFMPEG", "OFF");
-	cmk_cache(m, "XSPE_ENABLE_TESTING", "OFF");
+	for (size_t i = 0; i < sizeof fixed / sizeof *fixed; i++)
+		cmk_cache(m, fixed[i].name, fixed[i].value);
 	for (const char **d = o->defs; d && *d; d++) {
 		char *k = xstrdup(*d), *eq = strchr(k, '=');
 		if (eq) {
@@ -952,7 +973,11 @@ static Cmk *configure(const BuildOpts *o, char **ccp)
 			char *colon = strchr(k, ':'); /* NAME:TYPE=VALUE */
 			if (colon)
 				*colon = 0;
-			cmk_cache(m, k, eq + 1);
+			const char *why = kit_unhonoured(k);
+			if (why && strcmp(eq + 1, cmk_cache_get(m, k)))
+				printf("-- -D %s=%s not honoured: %s\n", k, eq + 1, why);
+			else
+				cmk_cache(m, k, eq + 1);
 		}
 		free(k);
 	}
@@ -963,6 +988,7 @@ static Cmk *configure(const BuildOpts *o, char **ccp)
 	fflush(stdout);
 	if (cmk_project(m, o->src, o->out)) {
 		printf("error: %s\n", cmk_error(m));
+		snprintf(conf_err, sizeof conf_err, "%s", cmk_error(m));
 		cmk_free(m);
 		free(cc);
 		return NULL;
@@ -974,6 +1000,73 @@ static Cmk *configure(const BuildOpts *o, char **ccp)
 static int cmp_opt(const void *x, const void *y)
 {
 	return strcmp((*(const CmkOpt *const *)x)->name, (*(const CmkOpt *const *)y)->name);
+}
+
+/* the options M defines, sorted (V: n of them, to free) */
+static const CmkOpt **sorted_opts(Cmk *m, size_t *np)
+{
+	size_t n = cmk_nopts(m);
+	const CmkOpt **v = xmalloc((n ? n : 1) * sizeof *v);
+	for (size_t i = 0; i < n; i++)
+		v[i] = cmk_opt(m, i);
+	qsort(v, n, sizeof *v, cmp_opt);
+	*np = n;
+	return v;
+}
+
+/* the values of XSPE_GPU the CMake files test beside its STRINGS (cmake/kit.cmake's mtl): `XSPE_GPU STREQUAL "x"` */
+static void gpu_tested(const char *src, Strs *vals)
+{
+	char dir[PATH_MAX];
+	snprintf(dir, sizeof dir, "%s/cmake", src);
+	Strs files = {0};
+	DIR *d = opendir(dir);
+	struct dirent *e;
+	while (d && (e = readdir(d))) {
+		size_t l = strlen(e->d_name);
+		if (l > 6 && !strcmp(e->d_name + l - 6, ".cmake")) {
+			char p[PATH_MAX + 256];
+			snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
+			strs_push(&files, p);
+		}
+	}
+	if (d)
+		closedir(d);
+	snprintf(dir, sizeof dir, "%s/src/files.cmake", src);
+	strs_push(&files, dir);
+	for (size_t i = 0; i < files.n; i++) {
+		char *t = NULL;
+		FILE *fp = fopen(files.v[i], "r");
+		if (fp) {
+			size_t cap = 0, len = 0, k;
+			char chunk[8192];
+			while ((k = fread(chunk, 1, sizeof chunk, fp)) > 0) {
+				if (len + k + 1 > cap)
+					cap = (len + k + 1) * 2, t = xrealloc(t, cap);
+				memcpy(t + len, chunk, k);
+				len += k;
+			}
+			if (t)
+				t[len] = 0;
+			fclose(fp);
+		}
+		for (char *q = t; q && (q = strstr(q, "XSPE_GPU STREQUAL \"")); ) {
+			q += 19;
+			char *end = strchr(q, '"');
+			if (!end)
+				break;
+			char v[64];
+			snprintf(v, sizeof v, "%.*s", (int)(end - q) < 63 ? (int)(end - q) : 63, q);
+			int have = 0;
+			for (size_t k = 0; k < vals->n; k++)
+				have |= !strcmp(vals->v[k], v);
+			if (!have)
+				strs_push(vals, v);
+			q = end;
+		}
+		free(t);
+	}
+	strs_free(&files);
 }
 
 int kit_options(const BuildOpts *o, const char *format)
@@ -989,18 +1082,19 @@ int kit_options(const BuildOpts *o, const char *format)
 	Cmk *m = configure(o, &cc);
 	fflush(stdout);
 	dup2(keep, 1);
-	close(keep);
-	if (!m)
+	if (!m) {
+		if (!strcmp(format, "panel"))
+			printf("@error\t%s\n", conf_err);
+		close(keep);
 		return 1;
-	size_t n = cmk_nopts(m);
-	const CmkOpt **v = xmalloc((n ? n : 1) * sizeof *v);
-	for (size_t i = 0; i < n; i++)
-		v[i] = cmk_opt(m, i);
-	qsort(v, n, sizeof *v, cmp_opt);
-	int lh = !strcmp(format, "lh");
+	}
+	size_t n;
+	const CmkOpt **v = sorted_opts(m, &n);
+	int lh = !strcmp(format, "lh"), panel = !strcmp(format, "panel");
 	if (lh)
 		printf("-- Cache values\n");
 	size_t sl = strlen(o->src);
+	Strs gpus = {0};
 	for (size_t i = 0; i < n; i++) {
 		const CmkOpt *q = v[i];
 		const char *val = cmk_cache_get(m, q->name);
@@ -1012,8 +1106,12 @@ int kit_options(const BuildOpts *o, const char *format)
 			printf("// %s\n%s:%s=%s\n\n", q->doc, q->name, q->type, val);
 			continue;
 		}
+		if (!strcmp(q->name, "XSPE_GPU"))
+			for (size_t k = 0; k < q->strings.n; k++)
+				strs_push(&gpus, q->strings.v[k]);
 		const char *f = !strncmp(q->file, o->src, sl) && q->file[sl] == '/' ? q->file + sl + 1 : q->file;
-		printf("%s\t%s\t%s\t%s\t%d\t%s\t%d\t", q->name, q->type, val, q->def, q->advanced, f, q->line);
+		printf("%s%s\t%s\t%s\t%s\t%d\t%s\t%d\t", panel ? "@opt\t" : "", q->name, q->type, val, q->def,
+		       q->advanced, f, q->line);
 		for (size_t k = 0; k < q->strings.n; k++)
 			printf("%s%s", k ? "|" : "", q->strings.v[k]);
 		printf("\t");
@@ -1024,6 +1122,43 @@ int kit_options(const BuildOpts *o, const char *format)
 	free(v);
 	cmk_free(m);
 	free(cc);
+	if (panel) {
+		/* each GPU back end configured in turn: the ones the CMake files refuse for this machine and host, with
+		   their words */
+		printf("@opts-end\n");
+		fflush(stdout);
+		gpu_tested(o->src, &gpus);
+		int nul = open("/dev/null", O_WRONLY), keep2 = dup(2);
+		for (size_t g = 0; g < gpus.n; g++) {
+			size_t nd = 0;
+			while (o->defs && o->defs[nd])
+				nd++;
+			const char **defs = xmalloc((nd + 2) * sizeof *defs);
+			for (size_t k = 0; k < nd; k++)
+				defs[k] = o->defs[k];
+			char def[96];
+			snprintf(def, sizeof def, "XSPE_GPU=%s", gpus.v[g]);
+			defs[nd] = def, defs[nd + 1] = NULL;
+			BuildOpts o2 = *o;
+			o2.defs = defs;
+			dup2(nul, 1), dup2(nul, 2);
+			conf_err[0] = 0;
+			char *cc2 = NULL;
+			Cmk *m2 = configure(&o2, &cc2);
+			fflush(stdout);
+			dup2(keep, 1), dup2(keep2, 2);
+			printf("@gpu\t%s\t%s\n", gpus.v[g], m2 ? "" : conf_err[0] ? conf_err : "the CMake files fail");
+			fflush(stdout);
+			if (m2)
+				cmk_free(m2);
+			free(cc2);
+			free(defs);
+		}
+		close(nul), close(keep2);
+		printf("@end\n");
+	}
+	close(keep);
+	strs_free(&gpus);
 	return 0;
 }
 
@@ -1040,6 +1175,36 @@ int kit_build(const BuildOpts *o)
 	Cmk *m = configure(o, &cc);
 	if (!m)
 		return 1;
+	{
+		/* the effective options: the CMake files' documented entries that are not advanced, as cmake -LH lists
+		   them; * marks one given with -D */
+		size_t n;
+		const CmkOpt **v = sorted_opts(m, &n);
+		printf("-- options (* given with -D):\n");
+		for (size_t i = 0; i < n; i++) {
+			const CmkOpt *q = v[i];
+			if (q->advanced || !strcmp(q->type, "INTERNAL") || !strcmp(q->type, "STATIC"))
+				continue;
+			int given = 0;
+			size_t l = strlen(q->name);
+			for (const char **d = o->defs; d && *d; d++)
+				given |= !strncmp(*d, q->name, l) && ((*d)[l] == '=' || (*d)[l] == ':');
+			const char *val = cmk_cache_get(m, q->name);
+			printf("--  %s%s=%s%s%s\n", given ? "*" : " ", q->name, val ? val : "",
+			       kit_unhonoured(q->name) ? "  (fixed: " : "", kit_unhonoured(q->name) ? "not honoured)" : "");
+		}
+		for (const char **d = o->defs; d && *d; d++) {
+			int known = 0;
+			for (size_t i = 0; i < n; i++) {
+				size_t l = strlen(v[i]->name);
+				known |= !strncmp(*d, v[i]->name, l) && ((*d)[l] == '=' || (*d)[l] == ':');
+			}
+			if (!known)
+				printf("-- -D %s: no CMake file of the tree defines it as a cache entry\n", *d);
+		}
+		free(v);
+		fflush(stdout);
+	}
 	const char *pre = cmk_get(m, "XSPE_PREFIX");
 	if (!pre)
 		pre = "kit";

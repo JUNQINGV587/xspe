@@ -627,6 +627,13 @@ static const char *const mode_tip[3] = {"HLE: the game's SDK hooked", "MLE: the 
 static const char *const vk_tip[2] = {"spec: the Vulkan specification's minimums",
 				      "device: this machine's limits, from vulkaninfo"};
 
+/* an option of the tree's CMake files, as gui --options gives it (build.h's kit_options) */
+typedef struct {
+	char *name, *type, *val, *def, *file, *doc; /* val: what the CMake files give this console and mode */
+	char **str;                                 /* its STRINGS */
+	int nstr, line, adv, isint, group;
+} Opt;
+
 typedef struct {
 	Canvas cv;
 	char self[PATH_MAX];
@@ -712,6 +719,28 @@ typedef struct {
 	char console_label[96], kit_label[96];
 	Pane *popup;
 	Rect f_popup;
+	/* Kits > Config's options */
+	Opt *opts;
+	int nopts;
+	char optkey[96], oerr[512];
+	pid_t opid;
+	int ofd;
+	char *obuf;
+	size_t olen, ocap;
+	char (*uname)[64]; /* the values the user gave, kept from console to console */
+	char **uval;
+	int nu;
+	char gpuv[32][32];
+	char *gpuwhy[32];
+	int ngpu, gpudone;
+	char ogroup[64][128];
+	int oclosed[64], ogcount[64], ngroups;
+	int *orow, nrow, otop, osel, oadv, oedit, obrowse, ochoice, okeep;
+	Field ofilter, ofield;
+	Pane ochoices;
+	Button b_gpu;
+	char gpu_label[64], obrowsedir[PATH_MAX];
+	Rect f_opts, olist, oadvr, oedr, gpur;
 	int view;
 	const unsigned char *font8; /* the screen's own 8x8 font (DOS), or NULL */
 	/* every tab */
@@ -781,6 +810,27 @@ static void layout_kits(App *a, Rect P, int bh, int g)
 	for (int i = 0; i < 2; i++) {
 		a->vkradio[i] = (Rect){S.x + (small ? 4 : 12), ry, 16 + 14 + text_width(vk_text(i), -1, FONT_R), rh};
 		ry += rh;
+	}
+	/* the GPU back end under them, the CMake options on the right; on the small screen one list of them all, the
+	   chosen row's control under it */
+	int cw = S.w * 9 / 20 < 500 ? S.w * 9 / 20 : 500;
+	ry += fb + 12;
+	a->gpur = a->b_gpu.r = (Rect){S.x + 12, ry, cw - 24 < 320 ? cw - 24 : 320, bh};
+	a->f_opts = (Rect){S.x + cw, S.y - 2, S.w - cw, S.h + 2};
+	Rect fi = frame_inside(a->f_opts);
+	int flw = text_width("Filter:", -1, FONT_B) + 6;
+	a->ofilter.r = (Rect){fi.x + 6 + flw, fi.y + 4, fi.w / 2 - flw - 6, bh};
+	a->oadvr = (Rect){a->ofilter.r.x + a->ofilter.r.w + 14, fi.y + 4 + (bh - 13) / 2, 13, 13};
+	a->olist = (Rect){fi.x + 6, fi.y + bh + 10, fi.w - 12, fi.y + fi.h - (fi.y + bh + 10) - 6};
+	if (small) {
+		for (int i = 0; i < 3; i++)
+			a->radio[i] = (Rect){0, 0, 0, 0};
+		for (int i = 0; i < 2; i++)
+			a->vkradio[i] = (Rect){0, 0, 0, 0};
+		a->gpur = a->b_gpu.r = a->f_opts = a->oadvr = (Rect){0, 0, 0, 0};
+		Rect T = {a->subpage.x + 2, a->subpage.y + 2, a->subpage.w - 4, a->subpage.h - 4};
+		a->oedr = (Rect){T.x, T.y + T.h - bh, T.w, bh};
+		a->olist = (Rect){T.x, T.y, T.w, T.h - bh - 2};
 	}
 	/* Info: the quick facts, then the description */
 	a->facts = (Rect){S.x, S.y, S.w, 4 * (fh + 2) + 6};
@@ -1040,6 +1090,8 @@ static void draw_strip(Canvas *c, const Rect *tabs, const char *const *names, in
 	}
 }
 
+static void draw_opts(App *a);
+
 static void draw_kits(App *a)
 {
 	Canvas *c = &a->cv;
@@ -1054,7 +1106,11 @@ static void draw_kits(App *a)
 	draw_option(c, &a->b_console);
 	draw_strip(c, a->subtabs, sub_name, NSUB, a->view, a->subpage);
 	Rect S = a->log.r;
-	if (a->view == SUB_CONF) {
+	if (a->view == SUB_CONF && small) {
+		draw_opts(a);
+	} else if (a->view == SUB_CONF) {
+		draw_opts(a);
+		cv_clip(c, (Rect){S.x, S.y, a->f_opts.x - 8 - S.x, S.h});
 		cv_text(c, S.x, S.y, "Mode", -1, FONT_B, C_TEXT);
 		for (int i = 0; i < 3; i++) {
 			draw_radio(c, a->radio[i], mode_text(i), a->mode == i, a->modes_ok[i] && a->pid == 0);
@@ -1070,6 +1126,7 @@ static void draw_kits(App *a)
 					a->vkradio[i].y + (a->vkradio[i].h - fh) / 2, strchr(vk_tip[i], ':') + 2, -1, FONT_R,
 					C_GREY);
 		}
+		cv_noclip(c);
 	} else if (a->view == SUB_DESC) {
 		/* the quick facts: the kit, the main CPU, the processors, the devices */
 		Rect f = a->facts;
@@ -1204,8 +1261,15 @@ static const char *node_tip(App *a, const Graph *g, Rect view, int panx, int pan
 }
 
 /* the tooltip for the point (X, Y): a tab's, a button's, a radio button's, a part's; NULL where there is none */
+static const char *opts_tip(App *a, int x, int y);
+
 static const char *hit_tip(App *a, int x, int y)
 {
+	if (a->tab == TAB_KITS && a->view == SUB_CONF) {
+		const char *t = opts_tip(a, x, y);
+		if (t || a->popup)
+			return t;
+	}
 	if (a->popup)
 		return NULL;
 	for (int i = 0; i < NTABS; i++)
@@ -1545,6 +1609,8 @@ static void viewer_files(App *a)
 	snprintf(a->file_label, sizeof a->file_label, "(%d files)", a->nvpaths);
 }
 
+static void opts_request(App *a);
+
 static void describe(App *a)
 {
 	if (a->cur < 0) {
@@ -1576,6 +1642,856 @@ static void describe(App *a)
 		snprintf(a->status, sizeof a->status, "%s is a skeleton: it has no kit yet", mi->name);
 	else
 		snprintf(a->status, sizeof a->status, "Ready to build %s", a->kit);
+	if (!mi->refused[0])
+		opts_request(a);
+}
+
+static void child_wait(pid_t pid, int *st);
+static void child_kill(pid_t pid);
+static int spawn_piped(char *const argv[], pid_t *pidp, char *err, size_t errsize);
+static void field_click(Field *f, int x);
+
+/* ---- Kits > Config: the options of the tree's CMake files, read by gui --options M MODE --format panel ---- */
+
+enum { ROW_MODE = -100000, ROW_VK, ROW_GPU, ROW_FILTER, ROW_ADV };
+
+static int opt_row_h(void) { return draw_is_small() ? font_h(FONT_R) + 3 : font_h(FONT_R) + 12; }
+
+/* CMake's false constants (if()): 0, OFF, NO, FALSE, N, IGNORE, NOTFOUND, empty, *-NOTFOUND */
+static int false_value(const char *v)
+{
+	static const char *f[] = {"", "0", "OFF", "NO", "FALSE", "N", "IGNORE", "NOTFOUND"};
+	for (size_t i = 0; i < sizeof f / sizeof *f; i++)
+		if (!strcasecmp(v, f[i]))
+			return 1;
+	size_t l = strlen(v);
+	return l >= 9 && !strcmp(v + l - 9, "-NOTFOUND");
+}
+
+static int has_words(const char *s, const char *w)
+{
+	size_t n = strlen(w);
+	for (; *s; s++)
+		if (!strncasecmp(s, w, n))
+			return 1;
+	return !n;
+}
+
+static int cmp_str(const void *x, const void *y);
+
+static void opts_free(App *a)
+{
+	for (int i = 0; i < a->nopts; i++) {
+		Opt *o = &a->opts[i];
+		free(o->name), free(o->type), free(o->val), free(o->def), free(o->file), free(o->doc);
+		for (int k = 0; k < o->nstr; k++)
+			free(o->str[k]);
+		free(o->str);
+	}
+	free(a->opts);
+	a->opts = NULL;
+	a->nopts = 0;
+	for (int i = 0; i < a->ngpu; i++)
+		free(a->gpuwhy[i]);
+	a->ngpu = 0;
+	a->gpudone = 0;
+	a->ngroups = 0;
+	a->oedit = -1;
+	if (a->focus == &a->ofield)
+		a->focus = NULL;
+}
+
+static int opt_find(const App *a, const char *name)
+{
+	for (int i = 0; i < a->nopts; i++)
+		if (!strcmp(a->opts[i].name, name))
+			return i;
+	return -1;
+}
+
+/* the value the user gave NAME, or NULL */
+static const char *uget(const App *a, const char *name)
+{
+	for (int i = 0; i < a->nu; i++)
+		if (!strcmp(a->uname[i], name))
+			return a->uval[i];
+	return NULL;
+}
+
+static const char *opt_value(const App *a, int i)
+{
+	const char *u = uget(a, a->opts[i].name);
+	return u ? u : a->opts[i].val;
+}
+
+static int opt_changed(const App *a, int i) { return uget(a, a->opts[i].name) != NULL; }
+
+/* option I given VALUE: kept while it differs from what the CMake files give */
+static void opt_set(App *a, int i, const char *v)
+{
+	const char *name = a->opts[i].name;
+	int k = 0;
+	while (k < a->nu && strcmp(a->uname[k], name))
+		k++;
+	if (!strcmp(v, a->opts[i].val)) {
+		if (k < a->nu) {
+			free(a->uval[k]);
+			a->nu--;
+			memmove(&a->uname[k], &a->uname[k + 1], (size_t)(a->nu - k) * sizeof *a->uname);
+			memmove(&a->uval[k], &a->uval[k + 1], (size_t)(a->nu - k) * sizeof *a->uval);
+		}
+		return;
+	}
+	if (k == a->nu) {
+		a->uname = xrealloc(a->uname, (size_t)(a->nu + 1) * sizeof *a->uname);
+		a->uval = xrealloc(a->uval, (size_t)(a->nu + 1) * sizeof *a->uval);
+		snprintf(a->uname[k], sizeof a->uname[k], "%s", name);
+		a->uval[k] = NULL;
+		a->nu++;
+	}
+	free(a->uval[k]);
+	a->uval[k] = xstrdup(v);
+}
+
+/* why the list does not set option I: a control of its own sets it, or the GUI's build does not honour it */
+static const char *opt_pin(const App *a, int i)
+{
+	const char *n = a->opts[i].name;
+	if (!strcmp(n, "XSPE_MACHINE"))
+		return "set by Console above";
+	if (!strcmp(n, "XSPE_MODE"))
+		return "set by Mode";
+	if (!strcmp(n, "XSPE_VK_LIMITS"))
+		return "set by Vulkan limits";
+	return kit_unhonoured(n);
+}
+
+/* why the GPU back end V is refused for this machine and host (CMake's words), "" when taken, NULL unknown yet */
+static const char *gpu_why(const App *a, const char *v)
+{
+	for (int i = 0; i < a->ngpu; i++)
+		if (!strcmp(a->gpuv[i], v))
+			return a->gpuwhy[i];
+	return NULL;
+}
+
+static int opt_bool(const Opt *o) { return !strcmp(o->type, "BOOL"); }
+static int opt_path(const Opt *o) { return !strcmp(o->type, "PATH") || !strcmp(o->type, "FILEPATH"); }
+
+/* one line of the child's: an option, a GPU back end's verdict, or the end */
+static void opts_line(App *a, char *l)
+{
+	char *f[10];
+	int n = 0;
+	for (char *p = l; n < 10;) {
+		f[n++] = p;
+		p = strchr(p, '\t');
+		if (!p)
+			break;
+		*p++ = 0;
+	}
+	if (!strcmp(f[0], "@opt") && n == 10) {
+		a->opts = xrealloc(a->opts, (size_t)(a->nopts + 1) * sizeof *a->opts);
+		Opt *o = &a->opts[a->nopts++];
+		memset(o, 0, sizeof *o);
+		o->name = xstrdup(f[1]), o->type = xstrdup(f[2]), o->val = xstrdup(f[3]), o->def = xstrdup(f[4]);
+		o->adv = atoi(f[5]), o->file = xstrdup(f[6]), o->line = atoi(f[7]), o->doc = xstrdup(f[9]);
+		for (char *s = f[8]; *s;) {
+			char *e = strchr(s, '|');
+			size_t k = e ? (size_t)(e - s) : strlen(s);
+			o->str = xrealloc(o->str, (size_t)(o->nstr + 1) * sizeof *o->str);
+			o->str[o->nstr] = xmalloc(k + 1);
+			memcpy(o->str[o->nstr], s, k);
+			o->str[o->nstr++][k] = 0;
+			s += k + (e != NULL);
+		}
+		/* a whole number by its default, and by its doc (an index, a count, a size) */
+		int num = !strcmp(o->type, "STRING") && o->val[0] && !o->nstr;
+		for (const char *s = o->val; *s && num; s++)
+			num = *s >= '0' && *s <= '9';
+		static const char *words[] = {"index", "number", "workers", "MiB", "bytes", "count"};
+		int said = 0;
+		for (size_t k = 0; k < sizeof words / sizeof *words; k++)
+			said |= strstr(o->doc, words[k]) != NULL;
+		o->isint = num && said;
+		/* its group: its file, the first time seen */
+		int g = 0;
+		while (g < a->ngroups && strcmp(a->ogroup[g], o->file))
+			g++;
+		if (g == a->ngroups && g < 64) {
+			snprintf(a->ogroup[g], sizeof a->ogroup[g], "%s", o->file);
+			a->oclosed[g] = 0;
+			a->ngroups++;
+		}
+		o->group = g < 64 ? g : 63;
+	} else if (!strcmp(f[0], "@gpu") && n >= 2 && a->ngpu < 32) {
+		snprintf(a->gpuv[a->ngpu], sizeof a->gpuv[a->ngpu], "%s", f[1]);
+		const char *why = n > 2 ? f[2] : "";
+		/* the error without the source tree's folder in front */
+		size_t sl = strlen(a->src.buf);
+		if (!strncmp(why, a->src.buf, sl) && why[sl] == '/')
+			why += sl + 1;
+		a->gpuwhy[a->ngpu++] = xstrdup(why);
+	} else if (!strcmp(f[0], "@opts-end")) {
+		snprintf(a->status, sizeof a->status, "Read %d options of the CMake files; checking the GPU back ends", a->nopts);
+	} else if (!strcmp(f[0], "@end")) {
+		a->gpudone = 1;
+		int ok = 0;
+		for (int i = 0; i < a->ngpu; i++)
+			ok += !a->gpuwhy[i][0];
+		snprintf(a->status, sizeof a->status, "Read %d options of the CMake files; %d of %d GPU back ends taken for %s",
+			 a->nopts, ok, a->ngpu, a->optkey);
+	} else if (!strcmp(f[0], "@error") && n > 1) {
+		snprintf(a->oerr, sizeof a->oerr, "%s", f[1]);
+	}
+}
+
+static void opts_read(App *a)
+{
+	char buf[8192];
+	ssize_t n = read(a->ofd, buf, sizeof buf);
+	if (n > 0) {
+		if (a->olen + (size_t)n + 1 > a->ocap) {
+			a->ocap = (a->olen + (size_t)n + 1) * 2;
+			a->obuf = xrealloc(a->obuf, a->ocap);
+		}
+		memcpy(a->obuf + a->olen, buf, (size_t)n);
+		a->olen += (size_t)n;
+		char *s = a->obuf, *e;
+		while ((e = memchr(s, '\n', a->olen - (size_t)(s - a->obuf)))) {
+			*e = 0;
+			if (s[0] == '@')
+				opts_line(a, s);
+			s = e + 1;
+		}
+		a->olen -= (size_t)(s - a->obuf);
+		memmove(a->obuf, s, a->olen);
+		return;
+	}
+	if (n < 0 && errno == EINTR)
+		return;
+	close(a->ofd);
+	a->ofd = -1;
+	int st = 0;
+	child_wait(a->opid, &st);
+	a->opid = 0;
+	a->olen = 0;
+	a->gpudone = 1;
+	if (!a->nopts && !a->oerr[0])
+		snprintf(a->oerr, sizeof a->oerr, "gui --options gave no options (exit %d)", WIFEXITED(st) ? WEXITSTATUS(st) : -1);
+}
+
+static void opts_stop(App *a)
+{
+	if (a->opid) {
+		child_kill(a->opid);
+		int st;
+		child_wait(a->opid, &st);
+		a->opid = 0;
+	}
+	if (a->ofd >= 0)
+		close(a->ofd);
+	a->ofd = -1;
+	a->olen = 0;
+}
+
+/* the options of the console and mode chosen, read again when they changed: the GUI itself configures the tree
+   in a folder of its own, without the user's values, so that what it gives is CMake's default */
+static void opts_request(App *a)
+{
+	if (a->cur < 0)
+		return;
+	char key[96];
+	snprintf(key, sizeof key, "%s %s", a->machs[a->cur].name, mode_name[a->mode]);
+	if (!strcmp(key, a->optkey))
+		return;
+	snprintf(a->optkey, sizeof a->optkey, "%s", key);
+	opts_stop(a);
+	opts_free(a);
+	a->oerr[0] = 0;
+	a->otop = 0;
+	char out[PATH_MAX];
+	snprintf(out, sizeof out, "%s/xspe-gui-%ld-options", getenv("TMPDIR") ? getenv("TMPDIR") : "/tmp", (long)getpid());
+	char *argv[] = {a->self, "--options", a->machs[a->cur].name, (char *)mode_name[a->mode], "--format", "panel",
+			"--src", a->src.buf, "--out", out, NULL};
+	char err[256];
+	a->ofd = spawn_piped(argv, &a->opid, err, sizeof err);
+	if (a->ofd < 0) {
+		a->opid = 0;
+		snprintf(a->oerr, sizeof a->oerr, "%s", err);
+	}
+}
+
+/* the rows the list shows: on the small screen the kit's own settings first; the groups, each closed or open */
+static void opts_rows(App *a)
+{
+	int small = draw_is_small(), n = 0, cap = a->nopts + a->ngroups + 8;
+	a->orow = xrealloc(a->orow, (size_t)cap * sizeof *a->orow);
+	if (small) {
+		a->orow[n++] = ROW_MODE, a->orow[n++] = ROW_VK;
+		if (opt_find(a, "XSPE_GPU") >= 0)
+			a->orow[n++] = ROW_GPU;
+		a->orow[n++] = ROW_FILTER, a->orow[n++] = ROW_ADV;
+	}
+	for (int g = 0; g < a->ngroups; g++) {
+		int head = n, count = 0;
+		a->orow[n++] = -1 - g;
+		for (int i = 0; i < a->nopts; i++) {
+			const Opt *o = &a->opts[i];
+			if (o->group != g)
+				continue;
+			if (!a->oadv && (o->adv || !strcmp(o->type, "INTERNAL") || !strcmp(o->type, "STATIC")))
+				continue;
+			if (a->ofilter.len && !has_words(o->name, a->ofilter.buf) && !has_words(o->doc, a->ofilter.buf))
+				continue;
+			count++;
+			if (!a->oclosed[g])
+				a->orow[n++] = i;
+		}
+		a->ogcount[g] = count;
+		if (!count)
+			n = head; /* a group with nothing to show is left out */
+	}
+	a->nrow = n;
+	int vis = a->olist.h / opt_row_h();
+	if (a->otop > a->nrow - vis)
+		a->otop = a->nrow - vis;
+	if (a->otop < 0)
+		a->otop = 0;
+}
+
+/* the places of row R's control: its main box W, and the - and + of a number or a path's browse button in
+   AUX1 and AUX2 */
+static void opt_parts(const Opt *o, Rect r, Rect *w, Rect *aux1, Rect *aux2)
+{
+	int small = draw_is_small();
+	*aux1 = *aux2 = (Rect){0, 0, 0, 0};
+	*w = r;
+	if (opt_bool(o)) {
+		int s = small ? 8 : 13;
+		*w = (Rect){r.x, r.y + (r.h - s) / 2, s, s};
+	} else if (o->isint) {
+		int b = r.h;
+		*aux1 = (Rect){r.x, r.y, b, r.h};
+		*w = (Rect){r.x + b + 1, r.y, (r.w < 8 * b ? r.w : 8 * b) - 2 * b - 2, r.h};
+		*aux2 = (Rect){w->x + w->w + 1, r.y, b, r.h};
+	} else if (opt_path(o)) {
+		int b = small ? 3 * font_w(FONT_B) + 4 : 3 * font_w(FONT_B) + 10;
+		*w = (Rect){r.x, r.y, r.w - b - 2, r.h};
+		*aux1 = (Rect){r.x + r.w - b, r.y, b, r.h};
+	}
+}
+
+static void draw_check(Canvas *c, Rect r, int on, int enabled)
+{
+	cv_fill(c, r.x, r.y, r.w, r.h, enabled ? C_FIELD : C_BG);
+	cv_shadow(c, r, draw_is_small() ? 1 : BV, 0);
+	if (on) {
+		uint32_t col = enabled ? C_TEXT : C_GREY;
+		int x0 = r.x + 3, y0 = r.y + r.h / 2, x1 = r.x + r.w / 2 - 1, y1 = r.y + r.h - 4, x2 = r.x + r.w - 3,
+		    y2 = r.y + 3;
+		for (int d = 0; d < (draw_is_small() ? 1 : 2); d++) {
+			cv_line(c, x0, y0 + d, x1, y1 + d, col);
+			cv_line(c, x1, y1 + d, x2, y2 + d, col);
+		}
+	}
+}
+
+/* option I's control in R, as the large screen shows each and the small one its editor */
+static void draw_opt_control(App *a, int i, Rect r)
+{
+	Canvas *c = &a->cv;
+	const Opt *o = &a->opts[i];
+	int en = !opt_pin(a, i) && a->pid == 0, fh = font_h(FONT_R);
+	const char *v = opt_value(a, i);
+	Rect w, x1, x2;
+	opt_parts(o, r, &w, &x1, &x2);
+	if (opt_bool(o)) {
+		draw_check(c, w, !false_value(v), en);
+	} else if (o->nstr) {
+		Button b = {w, v, NULL, en, 0};
+		draw_option(c, &b);
+	} else if (a->oedit == i && a->focus == &a->ofield) {
+		a->ofield.r = w;
+		draw_field(c, &a->ofield, 1);
+	} else {
+		cv_shadow(c, w, BV, 0);
+		cv_fill(c, w.x + BV, w.y + BV, w.w - 2 * BV, w.h - 2 * BV, en ? C_FIELD : C_BG);
+		cv_clip(c, (Rect){w.x + BV, w.y, w.w - 2 * BV - 2, w.h});
+		cv_text(c, w.x + 4, w.y + (w.h - fh) / 2, v, -1, FONT_R, en ? C_TEXT : C_GREY);
+		cv_noclip(c);
+	}
+	if (x1.w) {
+		Button b = {x1, o->isint ? "-" : "...", NULL, en, 0};
+		draw_button(c, &b, 0);
+	}
+	if (x2.w) {
+		Button b = {x2, "+", NULL, en, 0};
+		draw_button(c, &b, 0);
+	}
+}
+
+/* the GPU back end's menu item: its value, greyed with CMake's reason when refused */
+static void gpu_label(App *a)
+{
+	int g = opt_find(a, "XSPE_GPU");
+	if (g < 0) {
+		snprintf(a->gpu_label, sizeof a->gpu_label, a->opid ? "(reading the CMake files)" : "(none)");
+		return;
+	}
+	snprintf(a->gpu_label, sizeof a->gpu_label, "%s", opt_value(a, g));
+}
+
+static void draw_opts_list(App *a)
+{
+	Canvas *c = &a->cv;
+	int small = draw_is_small(), rh = opt_row_h(), fh = font_h(FONT_R), fb = font_h(FONT_B);
+	opts_rows(a);
+	Rect L = a->olist;
+	cv_fill(c, L.x, L.y, L.w, L.h, C_FIELD);
+	cv_shadow(c, L, BV, 0);
+	if (!a->nopts) {
+		cv_clip(c, L);
+		cv_text(c, L.x + 4, L.y + 4, a->oerr[0] ? a->oerr : a->opid ? "Reading the CMake files..." : "No options",
+			-1, FONT_R, a->oerr[0] ? C_ERROR : C_GREY);
+		cv_noclip(c);
+	}
+	int vis = (L.h - 2 * BV) / rh, nw = small ? L.w - 2 * BV : (L.w - 2 * BV) * 9 / 20;
+	cv_clip(c, (Rect){L.x + BV, L.y + BV, L.w - 2 * BV, L.h - 2 * BV});
+	for (int k = 0; k < vis && a->otop + k < a->nrow; k++) {
+		int row = a->orow[a->otop + k], y = L.y + BV + k * rh;
+		Rect r = {L.x + BV, y, L.w - 2 * BV, rh};
+		int sel = small && a->osel == a->otop + k;
+		if (sel)
+			cv_fill(c, r.x, r.y, r.w, r.h, C_SELECT);
+		uint32_t tc = sel ? C_SELTEXT : C_TEXT;
+		char t[400];
+		if (row <= ROW_ADV) {
+			const char *what = row == ROW_MODE ? "Mode" : row == ROW_VK ? "Vulkan limits" : row == ROW_GPU ? "GPU"
+					 : row == ROW_FILTER ? "Filter" : "Advanced";
+			const char *val = row == ROW_MODE ? mode_name[a->mode] : row == ROW_VK ? (a->vkdev ? "device" : "spec")
+					: row == ROW_GPU ? a->gpu_label : row == ROW_FILTER ? a->ofilter.buf : a->oadv ? "on" : "off";
+			snprintf(t, sizeof t, "%s: %s", what, val);
+			cv_text(c, r.x + 2, y + (rh - fb) / 2, t, -1, FONT_B, tc);
+			continue;
+		}
+		if (row < 0) {
+			int g = -1 - row;
+			snprintf(t, sizeof t, "%s %s (%d)", a->oclosed[g] ? "+" : "-", a->ogroup[g][0] ? a->ogroup[g] : "(CMake)",
+				 a->ogcount[g]);
+			if (!sel)
+				cv_fill(c, r.x, r.y, r.w, r.h, 0xe0e0e0);
+			cv_text(c, r.x + 2, y + (rh - fb) / 2, t, -1, FONT_B, tc);
+			continue;
+		}
+		const Opt *o = &a->opts[row];
+		int ch = opt_changed(a, row), pin = opt_pin(a, row) != NULL;
+		int mx = r.x + (small ? 2 : 4), mw = font_w(FONT_B) + (small ? 1 : 4);
+		if (ch)
+			cv_text(c, mx, y + (rh - fb) / 2, "*", 1, FONT_B, sel ? C_SELTEXT : C_ERROR);
+		if (small) {
+			snprintf(t, sizeof t, "%s=%s", o->name + (strncmp(o->name, "XSPE_", 5) ? 0 : 5), opt_value(a, row));
+			cv_text(c, mx + mw, y + (rh - fh) / 2, t, -1, ch ? FONT_B : FONT_R, pin && !sel ? C_GREY : tc);
+			continue;
+		}
+		cv_clip(c, (Rect){mx + mw, y, nw - mw - 8, rh});
+		cv_text(c, mx + mw, y + (rh - fh) / 2, o->name, -1, ch ? FONT_B : FONT_R, pin ? C_GREY : C_TEXT);
+		cv_clip(c, (Rect){L.x + BV, L.y + BV, L.w - 2 * BV, L.h - 2 * BV});
+		Rect cr = {r.x + nw, y + 2, r.w - nw - 4, rh - 4};
+		draw_opt_control(a, row, cr);
+	}
+	cv_noclip(c);
+	/* a scroll position: the rows above and below */
+	if (a->nrow > vis) {
+		int th = L.h - 2 * BV, sh = th * vis / a->nrow, sy = L.y + BV + (th - sh) * a->otop / (a->nrow - vis);
+		cv_fill(c, L.x + L.w - BV - 4, sy, 3, sh < 6 ? 6 : sh, C_GREY);
+	}
+}
+
+/* the small screen's editor: the chosen row's control, one at a time */
+static void draw_opts_editor(App *a)
+{
+	Canvas *c = &a->cv;
+	Rect r = a->oedr;
+	int row = a->osel >= 0 && a->osel < a->nrow ? a->orow[a->osel] : -200000;
+	if (row == ROW_MODE || row == ROW_VK || row == ROW_GPU) {
+		Button b = {r, row == ROW_MODE ? mode_text(a->mode) : row == ROW_VK ? vk_text(a->vkdev) : a->gpu_label, NULL,
+			    a->pid == 0, 0};
+		draw_option(c, &b);
+	} else if (row == ROW_FILTER) {
+		a->ofilter.r = r;
+		draw_field(c, &a->ofilter, a->focus == &a->ofilter);
+	} else if (row == ROW_ADV) {
+		Rect b = {r.x, r.y + 2, 8, 8};
+		draw_check(c, b, a->oadv, 1);
+		cv_text(c, r.x + 12, r.y + 2, "advanced and internal", -1, FONT_R, C_TEXT);
+	} else if (row >= 0) {
+		/* its name (less XSPE_) beside the control, a third of the width at most */
+		const char *n = a->opts[row].name;
+		n += strncmp(n, "XSPE_", 5) ? 0 : 5;
+		int lw = text_width(n, -1, FONT_B) + 6, fh = font_h(FONT_R);
+		if (lw > r.w / 3)
+			lw = r.w / 3;
+		cv_clip(c, (Rect){r.x, r.y, lw - 4, r.h});
+		cv_text(c, r.x, r.y + (r.h - fh) / 2, n, -1, FONT_B, opt_pin(a, row) ? C_GREY : C_TEXT);
+		cv_noclip(c);
+		Rect cr = {r.x + lw, r.y, r.w - lw, r.h};
+		draw_opt_control(a, row, cr);
+		if (opt_bool(&a->opts[row]))
+			cv_text(c, cr.x + 12, r.y + (r.h - fh) / 2, false_value(opt_value(a, row)) ? "OFF" : "ON", -1, FONT_R,
+				C_TEXT);
+	} else {
+		cv_text(c, r.x, r.y + 2, row < 0 && row > ROW_ADV ? "a group: choose it to open or close it"
+								   : "choose a row to change it",
+			-1, FONT_R, C_GREY);
+	}
+}
+
+static void draw_opts(App *a)
+{
+	Canvas *c = &a->cv;
+	gpu_label(a);
+	if (draw_is_small()) {
+		draw_opts_list(a);
+		draw_opts_editor(a);
+		return;
+	}
+	int fb = font_h(FONT_B), fh = font_h(FONT_R);
+	/* the GPU back end, under the Vulkan limits */
+	cv_text(c, a->gpur.x - 12, a->gpur.y - fb - 6, "GPU back end", -1, FONT_B, C_TEXT);
+	a->b_gpu.enabled = a->pid == 0 && opt_find(a, "XSPE_GPU") >= 0;
+	draw_option(c, &a->b_gpu);
+	int g = opt_find(a, "XSPE_GPU");
+	const char *why = g >= 0 ? gpu_why(a, opt_value(a, g)) : NULL;
+	const char *note = g < 0 ? "" : !a->gpudone ? "checking which back ends CMake takes for this console..."
+				      : why && why[0] ? why : "taken by the CMake files for this console and host";
+	cv_clip(c, (Rect){a->gpur.x, a->gpur.y + a->gpur.h + 4, a->b_gpu.r.w + 200, 3 * (fh + 2)});
+	cv_text(c, a->gpur.x, a->gpur.y + a->gpur.h + 4, note, -1, FONT_R, why && why[0] ? C_ERROR : C_GREY);
+	cv_noclip(c);
+	cv_frame(c, a->f_opts, "CMake options");
+	draw_label(c, a->ofilter.r, "Filter:");
+	draw_field(c, &a->ofilter, a->focus == &a->ofilter);
+	draw_check(c, a->oadvr, a->oadv, 1);
+	cv_text(c, a->oadvr.x + a->oadvr.w + 6, a->oadvr.y + (a->oadvr.h - fh) / 2, "Advanced", -1, FONT_R, C_TEXT);
+	int nch = 0;
+	for (int i = 0; i < a->nopts; i++)
+		nch += opt_changed(a, i);
+	char t[64];
+	snprintf(t, sizeof t, "%d options, %d changed", a->nopts, nch);
+	cv_text(c, a->oadvr.x + a->oadvr.w + 6 + text_width("Advanced", -1, FONT_R) + 16,
+		a->oadvr.y + (a->oadvr.h - fh) / 2, t, -1, FONT_R, C_GREY);
+	draw_opts_list(a);
+}
+
+static void opt_menu_place(App *a, Rect r);
+
+/* the menu of option I (or the Mode, Vulkan limits rows: -2, -3) under R */
+static void opt_menu(App *a, int i, Rect r)
+{
+	pane_clear(&a->ochoices);
+	a->ochoices.sel = -1;
+	a->ochoice = i;
+	a->obrowse = 0;
+	if (i == -2) {
+		for (int k = 0; k < 3; k++) {
+			if (a->mode == k)
+				a->ochoices.sel = a->ochoices.n;
+			pane_add(&a->ochoices, mode_text(k), a->modes_ok[k] ? C_TEXT : C_GREY, FONT_R);
+		}
+	} else if (i == -3) {
+		for (int k = 0; k < 2; k++)
+			pane_add(&a->ochoices, vk_text(k), C_TEXT, FONT_R);
+		a->ochoices.sel = a->vkdev;
+	} else {
+		const Opt *o = &a->opts[i];
+		int gpu = !strcmp(o->name, "XSPE_GPU");
+		/* the GPU's menu also has the values the CMake files test (mtl), refused or not */
+		int n = o->nstr;
+		for (int k = 0; k < n + (gpu ? a->ngpu : 0); k++) {
+			const char *v = k < n ? o->str[k] : a->gpuv[k - n];
+			int dup = 0;
+			for (int j = 0; k >= n && j < n; j++)
+				dup |= !strcmp(o->str[j], v);
+			if (dup)
+				continue;
+			const char *why = gpu ? gpu_why(a, v) : "";
+			if (!strcmp(v, opt_value(a, i)))
+				a->ochoices.sel = a->ochoices.n;
+			pane_add(&a->ochoices, v, why && why[0] ? C_GREY : C_TEXT, FONT_R);
+		}
+	}
+	opt_menu_place(a, r);
+}
+
+/* the menu, as long as its rows (at most 12) and at least 120 wide, under R or over it when there is no room */
+static void opt_menu_place(App *a, Rect r)
+{
+	int lh = line_h(&a->ochoices), rows = a->ochoices.n < 12 ? a->ochoices.n : 12;
+	int h = rows * lh + 2 * BV + 6, y = r.y + r.h;
+	if (y + h > a->cv.h - 4)
+		y = r.y - h;
+	int w = r.w < 120 ? 120 : r.w;
+	if (r.x + w > a->cv.w - 4)
+		w = a->cv.w - 4 - r.x;
+	a->ochoices.r = (Rect){r.x, y < 2 ? 2 : y, w, h};
+	pane_rewrap(&a->ochoices);
+	a->popup = &a->ochoices;
+	a->ochoices.top = a->ochoices.sel - visible(&a->ochoices) / 2;
+	pane_clamp(&a->ochoices);
+}
+
+/* the browse menu of path option I: the folder of its value (or the source tree), its folders and its files */
+static void opt_browse(App *a, int i, const char *dir, Rect r)
+{
+	pane_clear(&a->ochoices);
+	a->ochoices.sel = -1;
+	a->ochoice = i;
+	a->obrowse = 1;
+	char d[PATH_MAX];
+	snprintf(d, sizeof d, "%s", dir && dir[0] ? dir : a->src.buf);
+	struct stat sb;
+	while (stat(d, &sb) || !S_ISDIR(sb.st_mode)) {
+		char *s = strrchr(d, '/');
+		if (!s || s == d) {
+			snprintf(d, sizeof d, "/");
+			break;
+		}
+		*s = 0;
+	}
+	snprintf(a->obrowsedir, sizeof a->obrowsedir, "%s", d);
+	if (!strcmp(a->opts[i].type, "PATH"))
+		pane_add(&a->ochoices, "[this folder]", C_STATUS, FONT_B);
+	pane_add(&a->ochoices, "../", C_TEXT, FONT_R);
+	char **names = NULL;
+	int n = 0;
+	DIR *dp = opendir(d);
+	struct dirent *e;
+	while (dp && (e = readdir(dp))) {
+		if (e->d_name[0] == '.')
+			continue;
+		char p[PATH_MAX + 260];
+		snprintf(p, sizeof p, "%s/%s", d, e->d_name);
+		int isdir = !stat(p, &sb) && S_ISDIR(sb.st_mode);
+		if (!isdir && !strcmp(a->opts[i].type, "PATH"))
+			continue;
+		names = xrealloc(names, (size_t)(n + 1) * sizeof *names);
+		size_t l = strlen(e->d_name);
+		names[n] = xmalloc(l + 2);
+		snprintf(names[n++], l + 2, "%s%s", e->d_name, isdir ? "/" : "");
+	}
+	if (dp)
+		closedir(dp);
+	qsort(names, (size_t)n, sizeof *names, cmp_str);
+	for (int k = 0; k < n; k++)
+		pane_add(&a->ochoices, names[k], C_TEXT, FONT_R), free(names[k]);
+	free(names);
+	opt_menu_place(a, r);
+}
+
+/* row K of the menu chosen */
+static void opt_pick(App *a, int k)
+{
+	const char *v = a->ochoices.lines[k];
+	int i = a->ochoice;
+	if (i == -2) {
+		if (a->modes_ok[k] && a->mode != k) {
+			a->mode = k;
+			describe(a);
+		}
+		return;
+	}
+	if (i == -3) {
+		a->vkdev = k;
+		return;
+	}
+	if (i < 0 || i >= a->nopts)
+		return;
+	if (a->obrowse) {
+		char p[PATH_MAX];
+		if (!strcmp(v, "[this folder]")) {
+			opt_set(a, i, a->obrowsedir);
+			return;
+		}
+		if (!strcmp(v, "../")) {
+			snprintf(p, sizeof p, "%s", a->obrowsedir);
+			char *s = strrchr(p, '/');
+			if (s && s != p)
+				*s = 0;
+			else
+				snprintf(p, sizeof p, "/");
+		} else {
+			snprintf(p, sizeof p, "%s%s%s", a->obrowsedir, strcmp(a->obrowsedir, "/") ? "/" : "", v);
+			size_t l = strlen(p);
+			if (p[l - 1] != '/') {
+				opt_set(a, i, p);
+				return;
+			}
+			p[l - 1] = 0;
+		}
+		/* a folder: its contents, the menu kept open */
+		Rect r = a->ochoices.r;
+		opt_browse(a, i, p, (Rect){r.x, r.y, r.w, 0});
+		a->okeep = 1;
+		return;
+	}
+	const char *why = !strcmp(a->opts[i].name, "XSPE_GPU") ? gpu_why(a, v) : "";
+	if (why && why[0]) {
+		snprintf(a->status, sizeof a->status, "%s: %s", v, why);
+		return;
+	}
+	opt_set(a, i, v);
+}
+
+static void opt_commit(App *a)
+{
+	if (a->oedit >= 0 && a->oedit < a->nopts)
+		opt_set(a, a->oedit, a->ofield.buf);
+	a->oedit = -1;
+	if (a->focus == &a->ofield)
+		a->focus = NULL;
+}
+
+/* a press on option I's control in R */
+static void opt_press(App *a, int i, Rect r, int x, int y)
+{
+	if (opt_pin(a, i) || a->pid)
+		return;
+	const Opt *o = &a->opts[i];
+	Rect w, x1, x2;
+	opt_parts(o, r, &w, &x1, &x2);
+	if (opt_bool(o)) {
+		if (inside((Rect){r.x, r.y, r.w, r.h}, x, y))
+			opt_set(a, i, false_value(opt_value(a, i)) ? "ON" : "OFF");
+	} else if (o->nstr) {
+		if (inside(w, x, y))
+			opt_menu(a, i, w);
+	} else if (o->isint && (inside(x1, x, y) || inside(x2, x, y))) {
+		long v = atol(opt_value(a, i)) + (inside(x2, x, y) ? 1 : -1);
+		char t[32];
+		snprintf(t, sizeof t, "%ld", v < 0 ? 0 : v);
+		opt_set(a, i, t);
+	} else if (opt_path(o) && inside(x1, x, y)) {
+		opt_browse(a, i, opt_value(a, i), x1);
+	} else if (inside(w, x, y)) {
+		a->oedit = i;
+		a->ofield.r = w;
+		field_set(&a->ofield, opt_value(a, i));
+		field_click(&a->ofield, x);
+		a->focus = &a->ofield;
+	}
+}
+
+/* a press in the Config sub-tab's options: 1 when taken */
+static int opts_press(App *a, int x, int y)
+{
+	int small = draw_is_small(), rh = opt_row_h();
+	opts_rows(a);
+	if (!small) {
+		if (inside(a->b_gpu.r, x, y) && a->b_gpu.enabled) {
+			opt_menu(a, opt_find(a, "XSPE_GPU"), a->b_gpu.r);
+			return 1;
+		}
+		if (inside(a->ofilter.r, x, y)) {
+			field_click(&a->ofilter, x);
+			a->focus = &a->ofilter;
+			return 1;
+		}
+		if (inside((Rect){a->oadvr.x, a->oadvr.y, a->oadvr.w + 90, a->oadvr.h}, x, y)) {
+			a->oadv = !a->oadv;
+			return 1;
+		}
+	} else if (inside(a->oedr, x, y) && a->osel >= 0 && a->osel < a->nrow) {
+		int row = a->orow[a->osel];
+		if (row == ROW_MODE)
+			opt_menu(a, -2, a->oedr);
+		else if (row == ROW_VK)
+			opt_menu(a, -3, a->oedr);
+		else if (row == ROW_GPU && a->pid == 0)
+			opt_menu(a, opt_find(a, "XSPE_GPU"), a->oedr);
+		else if (row == ROW_FILTER) {
+			field_click(&a->ofilter, x);
+			a->focus = &a->ofilter;
+		} else if (row == ROW_ADV)
+			a->oadv = !a->oadv;
+		else if (row >= 0) {
+			const char *n = a->opts[row].name;
+			n += strncmp(n, "XSPE_", 5) ? 0 : 5;
+			int lw = text_width(n, -1, FONT_B) + 6;
+			if (lw > a->oedr.w / 3)
+				lw = a->oedr.w / 3;
+			opt_press(a, row, (Rect){a->oedr.x + lw, a->oedr.y, a->oedr.w - lw, a->oedr.h}, x, y);
+		}
+		return 1;
+	}
+	Rect L = a->olist;
+	if (!inside(L, x, y))
+		return 0;
+	int k = (y - L.y - BV) / rh;
+	if (k < 0 || a->otop + k >= a->nrow)
+		return 1;
+	int row = a->orow[a->otop + k];
+	if (row < 0 && row > ROW_ADV) {
+		a->oclosed[-1 - row] = !a->oclosed[-1 - row];
+		a->osel = a->otop + k;
+		return 1;
+	}
+	if (small) {
+		a->osel = a->otop + k;
+		if (a->focus == &a->ofilter && row != ROW_FILTER)
+			a->focus = NULL;
+		return 1;
+	}
+	int nw = (L.w - 2 * BV) * 9 / 20;
+	Rect cr = {L.x + BV + nw, L.y + BV + k * rh + 2, L.w - 2 * BV - nw - 4, rh - 4};
+	if (row >= 0 && x >= cr.x)
+		opt_press(a, row, cr, x, y);
+	return 1;
+}
+
+/* the tooltip of an option row: its doc, type, default, file, and why it is not set here */
+static const char *opts_tip(App *a, int x, int y)
+{
+	if (a->popup == &a->ochoices && inside(inner(&a->ochoices), x, y)) {
+		int row = a->ochoices.top + (y - inner(&a->ochoices).y - 2) / line_h(&a->ochoices);
+		if (row >= 0 && row < a->ochoices.nrows && a->ochoice >= 0 && !a->obrowse &&
+		    !strcmp(a->opts[a->ochoice].name, "XSPE_GPU")) {
+			const char *why = gpu_why(a, a->ochoices.lines[a->ochoices.rows[row].line]);
+			return why && why[0] ? why : why ? "taken by the CMake files for this console and host"
+							: "not checked yet";
+		}
+		return NULL;
+	}
+	if (a->popup)
+		return NULL;
+	if (!draw_is_small() && inside(a->b_gpu.r, x, y)) {
+		int g = opt_find(a, "XSPE_GPU");
+		return g >= 0 ? a->opts[g].doc : NULL;
+	}
+	if (!draw_is_small() && inside((Rect){a->oadvr.x, a->oadvr.y, a->oadvr.w + 90, a->oadvr.h}, x, y))
+		return "Show the advanced entries (mark_as_advanced) and the INTERNAL ones too";
+	if (!draw_is_small() && inside(a->ofilter.r, x, y))
+		return "Show the options whose name or doc has these words";
+	int i = -1;
+	if (draw_is_small() && inside(a->oedr, x, y) && a->osel >= 0 && a->osel < a->nrow)
+		i = a->orow[a->osel];
+	else if (inside(a->olist, x, y)) {
+		int k = (y - a->olist.y - BV) / opt_row_h();
+		if (k >= 0 && a->otop + k < a->nrow)
+			i = a->orow[a->otop + k];
+	}
+	if (i == ROW_MODE || i == ROW_VK)
+		return i == ROW_MODE ? mode_tip[a->mode] : vk_tip[a->vkdev];
+	if (i == ROW_GPU)
+		i = opt_find(a, "XSPE_GPU");
+	if (i < 0)
+		return NULL;
+	const Opt *o = &a->opts[i];
+	const char *pin = opt_pin(a, i);
+	snprintf(a->tipbuf, sizeof a->tipbuf, "%s (%s%s%s): %s. Default %s%s%s; %s:%d%s%s", o->name, o->type,
+		 o->isint ? ", a number" : "", o->adv ? ", advanced" : "", o->doc[0] ? o->doc : "no doc",
+		 o->val[0] ? o->val : "(empty)", opt_changed(a, i) ? ", now " : "", opt_changed(a, i) ? opt_value(a, i) : "",
+		 o->file[0] ? o->file : "CMake", o->line, pin ? ". Not set here: " : "", pin ? pin : "");
+	return a->tipbuf;
 }
 
 /* ---- the ISA tab: src/isa/<isa> as isa.c reads it ---- */
@@ -2276,9 +3192,26 @@ static void build_start(App *a)
 	mkdir(gdir, 0777);
 	snprintf(logp, sizeof logp, "%s/gui/log.txt", a->out.buf);
 	a->logf = fopen(logp, "w");
-	char *argv[] = {a->self,	  "--build",	 mi->name, (char *)mode_name[a->mode],
-			"--src",	  a->src.buf,	 "--out",  a->out.buf,
-			"--jobs",	  jobs,		 "--vk-limits", a->vkdev ? "device" : "spec", NULL};
+	/* the options changed in Config, as -D NAME=VALUE: the build's configure takes them as cmake -D would */
+	int na = 0;
+	char **argv = xmalloc((size_t)(14 + 2 * a->nu) * sizeof *argv);
+	const char *fixedv[] = {a->self, "--build", mi->name, mode_name[a->mode], "--src", a->src.buf, "--out",
+				a->out.buf, "--jobs", jobs, "--vk-limits", a->vkdev ? "device" : "spec"};
+	for (size_t i = 0; i < sizeof fixedv / sizeof *fixedv; i++)
+		argv[na++] = (char *)fixedv[i];
+	char **defs = xmalloc((size_t)(a->nu + 1) * sizeof *defs);
+	int nd = 0;
+	for (int i = 0; i < a->nu; i++) {
+		int k = opt_find(a, a->uname[i]);
+		if (k >= 0 && opt_pin(a, k))
+			continue;
+		size_t l = strlen(a->uname[i]) + strlen(a->uval[i]) + 2;
+		defs[nd] = xmalloc(l);
+		snprintf(defs[nd], l, "%s=%s", a->uname[i], a->uval[i]);
+		argv[na++] = "-D";
+		argv[na++] = defs[nd++];
+	}
+	argv[na] = NULL;
 	char cmd[PATH_MAX * 3];
 	size_t k = 0;
 	for (int i = 0; argv[i]; i++)
@@ -2287,7 +3220,20 @@ static void build_start(App *a)
 	char head[PATH_MAX * 3 + 8];
 	snprintf(head, sizeof head, "$ %s", cmd);
 	log_line(a, head);
+	/* what the GUI's build does not do as CMake would */
+	for (int i = 0; i < a->nopts; i++) {
+		const char *why = kit_unhonoured(a->opts[i].name);
+		if (why) {
+			char l[640];
+			snprintf(l, sizeof l, "-- %s is not honoured: %s", a->opts[i].name, why);
+			log_line(a, l);
+		}
+	}
 	a->fd = spawn_piped(argv, &a->pid, a->status, sizeof a->status);
+	for (int i = 0; i < nd; i++)
+		free(defs[i]);
+	free(defs);
+	free(argv);
 	if (a->fd < 0) {
 		a->pid = 0;
 		return;
@@ -2452,7 +3398,10 @@ static void app_init(App *a, const char *self, const char *src, const char *mach
 	a->list.list = a->kits.list = 1;
 	a->xout.hl = 1;
 	a->list.sel = a->comp.sel = a->log.sel = a->wel.sel = a->kits.sel = a->xout.sel = -1;
-	a->fd = a->xfd = -1;
+	a->fd = a->xfd = a->ofd = -1;
+	a->oedit = a->osel = -1;
+	a->ochoices.list = 1;
+	a->b_gpu.label = a->gpu_label;
 	a->cur = a->kitsel = -1;
 	a->jobs = ncpu();
 	a->b_rescan.label = "Scan";
@@ -2577,6 +3526,8 @@ static int pane_press(App *a, Pane *p, int x, int y)
 				viewer_form(a, p->rows[row].line);
 			else if (p == &a->isalist)
 				isa_choose(a, p->rows[row].line);
+			else if (p == &a->ochoices)
+				opt_pick(a, p->rows[row].line);
 			else if (p == &a->toc) {
 				if (a->tocmap[p->rows[row].line] >= 0)
 					isa_entry(a, a->tocmap[p->rows[row].line]);
@@ -2609,7 +3560,7 @@ static int shown(const App *a, const Pane *p)
 {
 	if (a->popup)
 		return p == a->popup;
-	if (p == &a->list || p == &a->vfiles || p == &a->vforms || p == &a->isalist ||
+	if (p == &a->list || p == &a->vfiles || p == &a->vforms || p == &a->isalist || p == &a->ochoices ||
 	    ((p == &a->kits || p == &a->toc) && draw_is_small()))
 		return 0;
 	return p == &a->comp ? a->view == SUB_DESC : p == &a->log ? a->view == SUB_LOG : 1;
@@ -2625,6 +3576,11 @@ static void wheel(App *a, int x, int y, int d)
 			pp[i]->follow = pp[i] == &a->log && pp[i]->top >= pp[i]->nrows - visible(pp[i]);
 			pane_clamp(pp[i]);
 		}
+	if (a->popup == &a->ochoices && inside(a->ochoices.r, x, y)) {
+		a->ochoices.top += d * 3;
+		pane_clamp(&a->ochoices);
+	} else if (a->tab == TAB_KITS && a->view == SUB_CONF && !a->popup && inside(a->olist, x, y))
+		a->otop += d * 3; /* opts_rows keeps it in range */
 	if (a->tab == TAB_ISA && !a->popup) {
 		int small = draw_is_small(), graph = small ? a->imode == 1 : a->imode == 0;
 		if (!small && inside(a->toc.r, x, y)) {
@@ -2725,14 +3681,17 @@ static void text_press(App *a, int x, int y)
 static void press(App *a, int x, int y)
 {
 	a->tipon = 0;
+	if (a->focus == &a->ofield && !inside(a->ofield.r, x, y))
+		opt_commit(a);
 	if (a->popup) {
 		/* a row chosen closes the list, as does a press anywhere else; its scroll bar keeps it open */
 		Pane *p = a->popup;
 		Rect in = inner(p);
 		int row = inside(in, x, y);
+		a->okeep = 0;
 		if (inside(p->r, x, y))
 			pane_press(a, p, x, y);
-		if (row || !inside(p->r, x, y))
+		if ((row || !inside(p->r, x, y)) && !a->okeep)
 			a->popup = NULL;
 		return;
 	}
@@ -2770,6 +3729,10 @@ static void press(App *a, int x, int y)
 		for (int i = 0; i < 4; i++)
 			if (button_press(a, bs[i], x, y))
 				return;
+		if (a->view == SUB_CONF && opts_press(a, x, y))
+			return;
+		if (a->focus == &a->ofilter)
+			a->focus = NULL;
 		if (a->view == SUB_CONF && a->pid == 0) {
 			for (int i = 0; i < 3; i++)
 				if (inside(a->radio[i], x, y) && a->modes_ok[i] && a->mode != i) {
@@ -2950,6 +3913,10 @@ static void key(App *a, int ks, const char *text, int n)
 		break;
 	case K_RETURN:
 	case K_TAB:
+		if (f == &a->ofield) {
+			opt_commit(a);
+			return;
+		}
 		a->focus = NULL;
 		if (f == &a->src && a->pid == 0) {
 			a->out_edited = 0;
@@ -3067,7 +4034,7 @@ static int run_window(App *a)
 		}
 		/* the Welcome tab turns the spacecraft: a picture every 40 ms while it shows */
 		int anim = a->tab == TAB_WELCOME && plat_visible(p);
-		int fds[2] = {a->fd, a->xfd}, ready[2] = {0, 0};
+		int fds[3] = {a->fd, a->xfd, a->ofd}, ready[3] = {0, 0, 0};
 		/* a tooltip waits for the pointer to rest 0.7 s */
 		int wait = anim ? 40 : -1;
 		if (!a->tipon && hit_tip(a, a->mx, a->my)) {
@@ -3077,7 +4044,7 @@ static int run_window(App *a)
 			if (wait < 0 || left < wait)
 				wait = left;
 		}
-		int r = plat_wait(p, fds, 2, wait, &ev, ready);
+		int r = plat_wait(p, fds, 3, wait, &ev, ready);
 		if (r < 0)
 			break;
 		if (r > 0)
@@ -3110,7 +4077,14 @@ static int run_window(App *a)
 			while (a->xfd >= 0 && readable(a->xfd));
 			dirty = 1;
 		}
+		if (ready[2] && a->ofd >= 0) {
+			do
+				opts_read(a);
+			while (a->ofd >= 0 && readable(a->ofd));
+			dirty = 1;
+		}
 	}
+	opts_stop(a);
 	int st;
 	if (a->pid) {
 		child_kill(a->pid);
@@ -3132,6 +4106,8 @@ static int shot(App *a, const char *path, const char *logfile, int w, int h, int
 	a->tab = tab;
 	a->angle = angle;
 	canvas_size(a, w, h);
+	while (a->ofd >= 0 && tab == TAB_KITS && a->view == SUB_CONF) /* the Config's options, read to the end */
+		opts_read(a);
 	if (translate) {
 		/* the Translate button pressed, and its run waited for */
 		explore_start(a);
@@ -3152,7 +4128,21 @@ static int shot(App *a, const char *path, const char *logfile, int w, int h, int
 		a->log.follow = 1;
 		pane_clamp(&a->log);
 	}
-	if (popup && tab != TAB_WELCOME && tab != TAB_BOARD) {
+	if (popup && tab == TAB_KITS && a->view == SUB_CONF) {
+		/* the GPU back end's menu */
+		int g = opt_find(a, "XSPE_GPU");
+		if (draw_is_small()) {
+			opts_rows(a);
+			for (int k = 0; k < a->nrow; k++)
+				if (a->orow[k] == ROW_GPU)
+					a->osel = k;
+			draw(a);
+			opt_menu(a, g, a->oedr);
+		} else if (g >= 0) {
+			draw(a);
+			opt_menu(a, g, a->b_gpu.r);
+		}
+	} else if (popup && tab != TAB_WELCOME && tab != TAB_BOARD) {
 		/* the option menu pressed: the list it pops up */
 		Button *b = tab == TAB_KITS ? &a->b_console : tab == TAB_VIEW ? &a->b_file : tab == TAB_ISA ? &a->b_isa : &a->b_kit;
 		a->pressed = b;
@@ -3427,6 +4417,22 @@ int main(int argc, char **argv)
 	}
 	if (graph)
 		a->vgraph = a->vform >= 0;
+	if (shotp && tab == TAB_KITS && a->view == SUB_CONF) {
+		/* the Config's options read, then the -D values given as the user's */
+		canvas_size(a, w, h);
+		while (a->ofd >= 0)
+			opts_read(a);
+		for (int i = 0; i < ndefs; i++) {
+			char n[128];
+			const char *eq = strchr(defs[i], '=');
+			snprintf(n, sizeof n, "%.*s", (int)(eq - defs[i]), defs[i]);
+			if (strchr(n, ':'))
+				*strchr(n, ':') = 0;
+			int k = opt_find(a, n);
+			if (k >= 0)
+				opt_set(a, k, eq + 1);
+		}
+	}
 	if (nclick) {
 		a->tab = tab;
 		for (int i = 0; i < nclick; i++) {
