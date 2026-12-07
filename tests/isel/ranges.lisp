@@ -59,3 +59,20 @@
   (let ((*range-leaf* six))
     (format t "v under *range-leaf*: ~S~%" (multiple-value-list (const-range 'v)))
     (format t "(ash 1 v) under *range-leaf*: ~S~%" (multiple-value-list (const-range '(ash 1 v))))))
+
+;; UNIFY's identity of a value read to its low bits: (ldb (byte w 0) v) against a value whose range is
+;; within w bits is v itself: a constant, and an expression that the test of the static choice around it
+;; bounds (*RANGE-FACTS*, as tile.lisp's COVER-BRANCH binds them: a host's shift reads its count to five
+;; bits, the guest's count is below 32 in that branch). Out of range, in the other branch or with no
+;; fact: no match
+(let ((*print-pretty* nil) (k '(bit-field word 20 6)))
+  (format t "unify (ldb (byte 5 0) c) 31: ~S~%" (unify '(ldb (byte 5 0) c) 31 '(c) nil))
+  (format t "unify (ldb (byte 5 0) c) 32: ~S~%" (unify '(ldb (byte 5 0) c) 32 '(c) nil))
+  (format t "unify (ldb (byte 5 0) c) ~(~S~), no fact: ~S~%" k (unify '(ldb (byte 5 0) c) k '(c) nil))
+  (let ((*range-facts* (test-ranges `(< ,k 32) t)))
+    (format t "the same where (< k 32) holds: ~S~%" (unify '(ldb (byte 5 0) c) k '(c) nil))
+    (format t "(ldb (byte 4 0) c) there: ~S~%" (unify '(ldb (byte 4 0) c) k '(c) nil)))
+  (let ((*range-facts* (test-ranges `(< ,k 32) nil)))
+    (format t "the same where it does not: ~S~%" (unify '(ldb (byte 5 0) c) k '(c) nil)))
+  (format t "an (ldb (byte 5 0) x) is matched as written: ~S~%"
+          (unify '(ldb (byte 5 0) c) '(ldb (byte 5 0) x) '(c) nil)))

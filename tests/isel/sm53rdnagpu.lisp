@@ -17,9 +17,9 @@
 ;;;;
 ;;;; A program the RDNA translator refuses is printed with its reason and
 ;;;; not run; the test requires the ones listed in *RG-MUST*. SHL and SHR by
-;;;; an immediate below 32 are not in them: the RDNA shifts read S0[4:0] and
-;;;; the cover does not see that the immediate is below 32, so only SHL by 32
-;;;; or more (which gives 0) has a plan (isel_sm53rdna).
+;;;; an immediate below 32 are in them: the RDNA shifts read S0[4:0], and the
+;;;; cover of the branch where the variant's static test holds knows the
+;;;; immediate is its own five low bits there (tile.lisp's COVER-BRANCH).
 
 (in-package :isel)
 
@@ -46,6 +46,10 @@
      (lop32i :rd 9 :ra 2 :imm32 #x00FF00FF :op 0)
      (mov-r :rd 11 :rb 10 :mask 15)
      (shl-i :rd 12 :ra 1 :imm 40 :w 0)
+     (shl-i :rd 13 :ra 1 :imm 7 :w 1)
+     (shr-i :rd 14 :ra 2 :imm 9 :w 1)
+     (shr-i :rd 15 :ra 2 :imm 9 :w 0 :signed 1)
+     (shr-i :rd 16 :ra 2 :imm 29 :w 0)
      (imul-r :rd 22 :ra 1 :rb 2)
      (imad-r :rd 23 :ra 1 :rb 2 :rc 3)
      (icmp-r :rd 27 :ra 1 :rb 2 :rc 3 :cmp 2)

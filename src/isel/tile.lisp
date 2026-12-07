@@ -325,6 +325,17 @@
         (let ((*cover-scratch* (cons (cons memo nil) *cover-scratch*)))
           (cover-1 expr kind leaves memo))))
 
+  (defun cover-branch (x test truth kind leaves memo)
+    "COVER of X, a branch of a choice on the static TEST taken when TEST is TRUTH: under what the test
+     says of the ranges of what it compares (TEST-RANGES, *RANGE-FACTS*: a shift count below 32 there is
+     its five low bits, UNIFY), in a memo of its own when it says something, as a cover made under it is
+     true only in that branch"
+    (let ((facts (test-ranges test truth)))
+      (if facts
+          (let ((*range-facts* (append facts *range-facts*)))
+            (cover x kind leaves (make-hash-table :test 'equal)))
+          (cover x kind leaves memo))))
+
   (defun cover-1 (expr kind leaves memo)
     (let ((key (list expr kind)))
       (multiple-value-bind (hit found) (gethash key memo)
@@ -359,8 +370,8 @@
         ;; a choice made when the instruction is translated
         (when (and (null best) *static-p* (consp expr) (eq (car expr) 'if) (= (length expr) 4)
                    (funcall *static-p* (second expr)))
-          (multiple-value-bind (ca pa) (cover (third expr) kind leaves memo)
-            (multiple-value-bind (cb pb) (cover (fourth expr) kind leaves memo)
+          (multiple-value-bind (ca pa) (cover-branch (third expr) (second expr) t kind leaves memo)
+            (multiple-value-bind (cb pb) (cover-branch (fourth expr) (second expr) nil kind leaves memo)
               (let ((c (and (or ca cb) (max (or ca 0) (or cb 0)))))
                 (cover-keep memo key c (and c (list :static (second expr) pa pb)))
                 (setq *cover-cycle* (or outer *cover-cycle*))

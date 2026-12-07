@@ -29,4 +29,11 @@ unify (sext 32 a) (sext 32 x): ((A . X))
 v under *uwidth-leaf* alone: (NIL)
 v under *range-leaf*: (0 63)
 (ash 1 v) under *range-leaf*: (1 9223372036854775808)
+unify (ldb (byte 5 0) c) 31: ((C . 31))
+unify (ldb (byte 5 0) c) 32: :FAIL
+unify (ldb (byte 5 0) c) (bit-field word 20 6), no fact: :FAIL
+the same where (< k 32) holds: ((C BIT-FIELD WORD 20 6))
+(ldb (byte 4 0) c) there: :FAIL
+the same where it does not: :FAIL
+an (ldb (byte 5 0) x) is matched as written: ((C . X))
 [exit 0]

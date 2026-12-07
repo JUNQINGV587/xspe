@@ -702,6 +702,17 @@
                         (= (length pattern) 3) (integerp (second pattern)) (member (third pattern) vars)
                         (<= 0 subject) (< subject (ash 1 (if (eq (car pattern) 'sext) (1- (second pattern)) (second pattern)))))
                (setq r (unify (third pattern) subject vars bindings)))
+             ;; (ldb (byte w 0) v) is the value itself where its range is within w bits: a tile's shift count
+             ;; read to five bits, the guest's a count the choice around it bounds below 32 (CONST-RANGE under
+             ;; *RANGE-FACTS*, tile.lisp's COVER-BRANCH)
+             (when (and (eq r :fail) (consp pattern) (eq (car pattern) 'ldb) (= (length pattern) 3)
+                        (member (third pattern) vars)
+                        (consp (second pattern)) (eq (car (second pattern)) 'byte) (integerp (second (second pattern)))
+                        (eql (third (second pattern)) 0)
+                        (not (and (consp subject) (eq (car subject) 'ldb))))
+               (multiple-value-bind (lo hi) (const-range subject)
+                 (when (and lo (>= lo 0) (< hi (ash 1 (second (second pattern)))))
+                   (setq r (unify (third pattern) subject vars bindings)))))
              ;; as written failed: the pair's own reading of an operand's view
              (if (and (eq r :fail) *unify-hook* (consp pattern))
                  (let ((h (funcall *unify-hook* pattern subject vars bindings)))

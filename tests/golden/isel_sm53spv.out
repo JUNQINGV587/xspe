@@ -116,20 +116,21 @@ imnmx-i [55036] (:SLOT CC 4): 41 steps (:GPR ISA.SM53::RD): 14 steps when 3 guar
 imnmx-i [0] when 2 guards verified 8/8
 shl-r [0] when 1 guards verified 8/8
 shl-c [0] when 1 guards verified 8/8
-shl-i [0] (:GPR ISA.SM53::RD): 1 steps when 3 guards verified 8/8
+shl-i [2006] (:GPR ISA.SM53::RD): 2 steps when 2 guards verified 8/8
 shl-i [2006] (:GPR ISA.SM53::RD): 1 steps when 2 guards verified 8/8
 shl-i [0] when 1 guards verified 8/8
 shr-r [0] when 1 guards verified 8/8
 shr-c [0] when 1 guards verified 8/8
 shr-i [2006] (:GPR ISA.SM53::RD): 2 steps when 4 guards verified 8/8
+shr-i [2006] (:GPR ISA.SM53::RD): 2 steps when 5 guards verified 0/0
 shr-i [0] (:GPR ISA.SM53::RD): 1 steps when 5 guards verified 8/8
 shr-i [2006] (:GPR ISA.SM53::RD): 1 steps when 4 guards verified 8/8
 shr-i [0] when 1 guards verified 8/8
 bfe-r [0] when 2 guards verified 8/8
 bfe-c [0] when 2 guards verified 8/8
 bfe-i [2006] (:GPR ISA.SM53::RD): 4 steps when 6 guards verified 8/8
-bfe-i [0] (:GPR ISA.SM53::RD): 1 steps when 5 guards verified 5/5
-bfe-i [16036] (:SLOT CC 4): 12 steps (:GPR ISA.SM53::RD): 4 steps when 8 guards verified 8/8
+bfe-i [0] (:GPR ISA.SM53::RD): 1 steps when 5 guards verified 6/6
+bfe-i [18036] (:SLOT CC 4): 38 steps (:GPR ISA.SM53::RD): 4 steps when 6 guards verified 8/8
 bfe-i [5006] (:GPR ISA.SM53::RD): 5 steps when 6 guards verified 8/8
 bfe-i [0] when 2 guards verified 8/8
 bfi-r [0] when 2 guards verified 8/8
@@ -260,12 +261,12 @@ i2i-r [2006] (:GPR ISA.SM53::RD): 7 steps when 10 guards verified 0/0
 i2i-r [2006] (:GPR ISA.SM53::RD): 10 steps when 14 guards verified 0/0
 i2i-r [16036] (:SLOT CC 4): 24 steps (:GPR ISA.SM53::RD): 7 steps when 13 guards verified 0/0
 i2i-r [2006] (:GPR ISA.SM53::RD): 7 steps when 10 guards verified 0/0
-i2i-r [0] when 3 guards verified 0/0
+i2i-r [0] when 3 guards verified 8/8
 i2i-c [2006] (:GPR ISA.SM53::RD): 7 steps when 10 guards verified 0/0
 i2i-c [2006] (:GPR ISA.SM53::RD): 10 steps when 14 guards verified 0/0
 i2i-c [16036] (:SLOT CC 4): 24 steps (:GPR ISA.SM53::RD): 7 steps when 13 guards verified 0/0
 i2i-c [2006] (:GPR ISA.SM53::RD): 7 steps when 10 guards verified 0/0
-i2i-c [0] when 3 guards verified 0/0
+i2i-c [0] when 3 guards verified 8/8
 i2i-i [0] (:GPR ISA.SM53::RD): 11 steps when 7 guards verified 8/8
 i2i-i [0] (:GPR ISA.SM53::RD): 29 steps when 8 guards verified 8/8
 i2i-i [0] (:GPR ISA.SM53::RD): 23 steps when 7 guards verified 8/8
@@ -406,18 +407,19 @@ shr-i: proved
 shr-i/2: proved
 shr-i/3: proved
 shr-i/4: proved
+shr-i/5: proved
 bfe-r: proved
 bfe-c: proved
-bfe-i: unsupported (a variable field size)
-bfe-i/2: unsupported (a variable field size)
-bfe-i/3: unsupported (a variable field size)
-bfe-i/4: unsupported (a variable field size)
+bfe-i: proved
+bfe-i/2: proved
+bfe-i/3: proved
+bfe-i/4: proved
 bfe-i/5: proved
 bfi-r: proved
 bfi-rc: proved
 bfi-cr: proved
-bfi-i: unsupported (a variable field size)
-bfi-i/2: unsupported (a variable field size)
+bfi-i: proved
+bfi-i/2: proved
 bfi-i/3: proved
 iscadd-r: proved
 iscadd-r/2: proved
@@ -537,22 +539,22 @@ icmp-cr/3: proved
 icmp-i: proved
 icmp-i/2: proved
 icmp-i/3: proved
-i2i-r: unsupported (a variable field size)
-i2i-r/2: unsupported (a variable field size)
-i2i-r/3: unsupported (a variable field size)
-i2i-r/4: unsupported (a variable field size)
+i2i-r: proved
+i2i-r/2: proved
+i2i-r/3: proved
+i2i-r/4: proved
 i2i-r/5: proved
-i2i-c: unsupported (a variable field size)
-i2i-c/2: unsupported (a variable field size)
-i2i-c/3: unsupported (a variable field size)
-i2i-c/4: unsupported (a variable field size)
+i2i-c: proved
+i2i-c/2: proved
+i2i-c/3: proved
+i2i-c/4: proved
 i2i-c/5: proved
-i2i-i: unsupported (a variable field size)
-i2i-i/2: unsupported (a variable field size)
-i2i-i/3: unsupported (a variable field size)
-i2i-i/4: unsupported (a variable field size)
-i2i-i/5: unsupported (a variable field size)
-i2i-i/6: unsupported (a variable field size)
+i2i-i: proved
+i2i-i/2: proved
+i2i-i/3: proved
+i2i-i/4: proved
+i2i-i/5: proved
+i2i-i/6: proved
 i2i-i/7: proved
 ldg: proved
 ldg/2: proved
@@ -573,7 +575,7 @@ p2r-c: proved
 p2r-i: proved
 r2p-i: proved
 r2p-i/2: proved
-sm53 on spv: 281 coverings, unknown 9, unsupported 22, proved 250
+sm53 on spv: 282 coverings, unsupported 2, unknown 9, proved 271
 covered: 76 bfe-i bfi-i cset csetp flo-i i2i-c i2i-i i2i-r iadd-c iadd-i iadd-r iadd3-c iadd3-i iadd3-r iadd32i icmp-cr icmp-i icmp-r icmp-rc imad-cr imad-i imad-r imad-rc imad32i imnmx-c imnmx-i imnmx-r imul-c imul-i imul-r imul32i iscadd-c iscadd-i iscadd-r iscadd32i iset-c iset-i iset-r isetp-c isetp-i isetp-r ldg lea-hc lea-hr lea-lc lea-li lea-lr lop-c lop-i lop-r lop3-c lop3-i lop3-r lop32i mov-c mov-i mov-r mov32i popc-c popc-i popc-r pset psetp r2p-i sel-c sel-i sel-r shf-li shf-ri shf-rr shl-i shr-i xmad-cr xmad-i xmad-r xmad-rc
 no-write: 20 bfe-c bfe-r bfi-cr bfi-r bfi-rc flo-c flo-r p2r-c p2r-i p2r-r prmt-cr prmt-i prmt-r prmt-rc shf-lr shl-c shl-r shr-c shr-r stg
 front-fails: 0
@@ -618,9 +620,9 @@ dadd-r: 0 plans, verified 0/0
 :spv-float-flush no plan: dadd-r ffma-r fmnmx-r mufu
 == :spv-float-any
 fadd-r: 8 plans, verified 64/64
-fadd-c: 8 plans, verified 64/64
-fadd-i: 8 plans, verified 63/64
-fadd32i: 7 plans, verified 54/56
+fadd-c: 8 plans, verified 63/64
+fadd-i: 8 plans, verified 64/64
+fadd32i: 7 plans, verified 56/56
 fmul-r: 4 plans, verified 8/8
 fmul32i: 3 plans, verified 24/24
 ffma-r: 1 plans, verified 8/8
