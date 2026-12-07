@@ -549,7 +549,13 @@
   (tgm20b-write #x13701C (ash 1 31) +all+)
   (check "gm20b: NDIV_SLOWDOWN EN_DYNRAMP: the ramp done (DYNRAMP_DONE_SYNCED)" (tgm20b-read #x1328A0) (ash 1 24))
   (tgm20b-write #x13701C 0 +all+)
-  (check "gm20b: no ramp: not done" (tgm20b-read #x1328A0) 0))
+  (check "gm20b: no ramp: not done" (tgm20b-read #x1328A0) 0)
+  ;; the flushes (nvgpu's hw_flush_gm20b.h): asked, done at once
+  (check "gm20b: FB_FLUSH, L2 invalidate, clean, flush: neither pending nor outstanding"
+         (loop for r in '(#x70000 #x70004 #x7000C #x70010) collect (progn (tgm20b-write r 1 +all+) (tgm20b-read r)))
+         '(0 0 0 0))
+  (tgm20b-write #x100CD0 5 +all+)
+  (check "gm20b: MMU_VPR_INFO: the fetch done, the index kept" (tgm20b-read #x100CD0) 1))
 
 (defun test-dfll ()
   ;; DIV 128: a sample each 32 x 128 / 51 = 80.3 us

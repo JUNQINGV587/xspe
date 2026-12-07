@@ -125,6 +125,8 @@ ok gm20b: GPCPLL_DVFS1: no calibration asked, not done
 ok gm20b: GPCPLL_DVFS1: EN_DFS_CAL, DFS_CAL_DONE
 ok gm20b: NDIV_SLOWDOWN EN_DYNRAMP: the ramp done (DYNRAMP_DONE_SYNCED)
 ok gm20b: no ramp: not done
+ok gm20b: FB_FLUSH, L2 invalidate, clean, flush: neither pending nor outstanding
+ok gm20b: MMU_VPR_INFO: the fetch done, the index kept
 ok dfll: disabled: the monitor says no rate, no sample ended
 ok dfll: disabled: no output sent
 ok dfll: closed in sample 1: sample 1 ended, the old rate

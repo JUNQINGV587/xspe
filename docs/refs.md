@@ -228,6 +228,14 @@ they belong to.
   vol, aperture, kind, comptagline, read_disable, write_disable) fields
   and their values, in src/isa/sm53/gen/gmmu.lisp (tools/mxgen
   `--gmmu`; cpmfile `nvgpu`, fetched only with XSPE_REGEN).
+  `hw/gm20b/hw_flush_gm20b.h` (SHA-256
+  24981ce8478339ba180da7367bf31288fbe1934af281b6e66958f76b784bfdca,
+  "Copyright (c) 2014-2017") and `hw/gm20b/hw_fb_gm20b.h`
+  (c5cb880de6a9a8edf57d60dca53bc5ed3aff7761cbf535ad5094f27bb13c8a28,
+  "Copyright (c) 2014-2018"): the flush registers (7_0000h FB_FLUSH, 7_0004h,
+  7_000Ch, 7_0010h; PENDING bit 0, OUTSTANDING bit 1) and MMU_VPR_INFO
+  (10_0CD0h, FETCH bit 2), MMU_WPR_INFO (10_0CD4h) and MMU_CTRL (10_0C80h),
+  read as facts for src/dev/tegra/gm20b.lisp.
 - **[GLSL450]** The Khronos Group. *GLSL.std.450*, the extended instruction
   set specification, version 1.00, revision 2 (its grammar is [SPIRV]'s
   `extinst.glsl.std.450.grammar.json`). The semantics of the GLSL.std.450

@@ -18,6 +18,15 @@
 ;;;;   13_7014h GPCPLL_DVFS1: DFS_CAL_DONE (31) reads as EN_DFS_CAL (30)
 ;;;;   13_28A0h GPC_BCAST_NDIV_SLOWDOWN_DEBUG: PLL_DYNRAMP_DONE_SYNCED (24)
 ;;;;            reads as GPCPLL_NDIV_SLOWDOWN's (13_701Ch) EN_DYNRAMP (31)
+;;;;   7_0000h  FB_FLUSH, 7_0004h L2_SYSTEM_INVALIDATE, 7_000Ch
+;;;;            L2_CLEAN_COMPTAGS, 7_0010h L2_FLUSH_DIRTY: PENDING (0) and
+;;;;            OUTSTANDING (1) read 0, the flush done at once (no cache
+;;;;            or memory interface is modelled to flush)
+;;;;   10_0CD0h MMU_VPR_INFO: FETCH (2) reads 0, the fetch done at once
+;;;;            (the fields it fetches read as written)
+;;;;
+;;;; The flush and VPR registers and fields are [NVGPU]'s
+;;;; hw/gm20b/hw_flush_gm20b.h and hw_fb_gm20b.h.
 ;;;;
 ;;;; The GPC PLL's registers and bits are as [NOUVEAU] drives them
 ;;;; (nvkm/subdev/clk/gk20a.h, gk20a.c gk20a_pllg_enable, gm20b.c
@@ -50,6 +59,8 @@
            (logior (logand v #x7FFFFFFF) (ash (ldb (byte 1 30) v) 31)))
           ((= off #x1328A0)
            (logior (logand v (lognot (ash 1 24))) (ash (ldb (byte 1 31) (tgm20b-word #x13701C)) 24)))
+          ((or (= off #x70000) (= off #x70004) (= off #x7000C) (= off #x70010)) (logand v (lognot 3)))
+          ((= off #x100CD0) (logand v (lognot 4)))
           (t v))))
 
 (defun tgm20b-write (off v mask)
