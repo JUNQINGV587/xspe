@@ -2,7 +2,7 @@
 # src/sys/gbc: Nintendo Game Boy Color
 
 The Game Boy's machine (src/sys/gb, `XSPE_MACHINE_BASE`) with the Color's model and its own hardware. A build
-with `-DXSPE_MACHINE=gbc` runs it (`build-gbc/kit.gbc.sm83.hle`, docs/run.md); its options and its entry are the Game Boy's
+with `-DXSPE_MACHINE=gbc` runs it (`build-gbc/kit.gbc.gbsm83.hle`, docs/run.md); its options and its entry are the Game Boy's
 (src/sys/gb/README.md), and `--boot-rom` takes the Color's 2304-byte image. A cartridge whose header sets bit 7 at
 `$0143` runs in the Color's mode; any other in the Game Boy's mode on the Color's hardware.
 

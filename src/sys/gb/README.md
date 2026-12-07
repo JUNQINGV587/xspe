@@ -3,7 +3,7 @@
 
 The machine: the GBSM83 (`src/isa/gbsm83`) at 4.19 MHz, its PPU, its APU, the timer
 and the divider, the buttons, the serial port and the cartridge's memory bank
-controller. A build with `-DXSPE_MACHINE=gb` runs it (`build-gb/kit.gb.sm83.hle`, docs/run.md).
+controller. A build with `-DXSPE_MACHINE=gb` runs it (`build-gb/kit.gb.gbsm83.hle`, docs/run.md).
 
 The GBSM83 runs in its interpreter (the interp switch: no GBSM83 -> x86-64
 recompiler yet). Every access it makes to its bus is one M-cycle, and the
