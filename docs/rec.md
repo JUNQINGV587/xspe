@@ -663,7 +663,9 @@ there. A store to a 4-byte line of the work RAMs a block was read from,
 by the CPU, a DMA or the BIOS, drops the blocks that may hold it before the
 next one runs (`code-dirty-next`), as the N64's 256-byte lines do; a line
 is a word, so data beside code (a sound driver's work area after its
-routine, written each frame) drops no block. A run's frames,
+routine, written each frame) drops no block; a store reads the word's map
+only where its 256-byte area holds code, so a store far from code reads a
+map small enough to stay in the cache. A run's frames,
 instructions, cycles and state are the same recompiled and interpreted
 (`gba_rec_same`). With the bus, a load's or a store's plan needs a call of
 the bus whose effects are declared; until then its block is as long as the

@@ -220,15 +220,24 @@
 ;;; then drops nothing. A build whose CPU runs in its interpreter only (the interp switch) stores to none.
 
 ;; a line is a word, an A32 instruction's: data beside code (a sound driver's work area that follows its routine in
-;; IWRAM, written each frame) shares no line with it, so a store to the data drops no block
+;; IWRAM, written each frame) shares no line with it, so a store to the data drops no block. A store looks first at
+;; the line's 256 bytes (*CODE-AREAS*, a map small enough to stay in the cache, as the lines were before they were
+;; words), and at its word only where those hold code: a store far from code costs what it did with 256-byte lines
 (defconstant +code-line-shift+ 2)
+(defconstant +code-area-shift+ 6)        ; the lines of a 256-byte area
 (defconstant +code-queue+ 64)
 (defmacro define-code-lines ()
+  (unless (= (logand +code-lines+ (- (ash 1 +code-area-shift+) 1)) 0)
+    (error "+CODE-LINES+ is ~D, not a whole number of ~D-line areas" +code-lines+ (ash 1 +code-area-shift+)))
   `(progn
      (declaim (type (simple-array u8 (,+code-lines+)) *code-lines*)
+              (type (simple-array u8 (,(ash +code-lines+ (- +code-area-shift+)))) *code-areas*)
               (type (simple-array u32 (,+code-queue+)) *code-dirty*))
      (defparameter *code-lines* (make-array ,+code-lines+ :element-type 'u8 :initial-element 0)
        "1 for each line a block holds code of")
+     (defparameter *code-areas* (make-array ,(ash +code-lines+ (- +code-area-shift+)) :element-type 'u8
+                                                                                        :initial-element 0)
+       "1 for each 256-byte area a line of code was marked in since the run began (CODE-MARK)")
      (defparameter *code-dirty* (make-array ,+code-queue+ :element-type 'u32 :initial-element 0)
        "the marked lines stored to since the recompiler last looked")))
 (define-code-lines)
@@ -244,13 +253,15 @@
   "the recompiler read code at A for a block: a store to its line drops the block (CODE-DIRTY-NEXT)"
   (declare (type u32 a))
   (let ((ln (code-line a)))
-    (when (< ln +code-lines+) (setf (aref *code-lines* ln) 1)))
+    (when (< ln +code-lines+)
+      (setf (aref *code-lines* ln) 1 (aref *code-areas* (ash ln (- +code-area-shift+))) 1)))
   nil)
 
 (defun code-stored-line (ln)
   "a store to line LN (+CODE-LINES+: no line of code): a line a block holds code of unmarked and queued"
   (declare (type u32 ln))
-  (when (and (< ln +code-lines+) (/= (aref *code-lines* ln) 0))
+  (when (and (< ln +code-lines+) (/= (aref *code-areas* (ash ln (- +code-area-shift+))) 0)
+             (/= (aref *code-lines* ln) 0))
     (setf (aref *code-lines* ln) 0)
     (if (< *code-ndirty* +code-queue+)
         (setf (aref *code-dirty* *code-ndirty*) ln *code-ndirty* (+ *code-ndirty* 1))
