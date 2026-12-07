@@ -143,5 +143,10 @@
   (if (member :sse (i386-model-features))
       (check "sfence runs" st +i386-ok+)
       (check "sfence before SSE: #UD" (list st (i386-fault *cpu*)) (list +i386-fault+ 7))))
+;; FNSTSW AX (DF E0, no operand-size prefix): mov eax, 0xffffffff (B8 FF FF FF FF); fnstsw ax (DF E0): AX is
+;;   the status word, the high half stays
+(fresh)
+(check "fnstsw ax runs" (run-to #x4A00 #x4A07 '(#xB8 #xFF #xFF #xFF #xFF #xDF #xE0)) +i386-ok+)
+(check "fnstsw ax" (gpr 0) (logior #xFFFF0000 (i386-fsw *cpu*)))
 (format t "model ~(~A~): ~D checks, ~D failed~%" (i386-model) *checks* *failed*)
 (unless (= *failed* 0) (error "~D i386 step checks failed" *failed*))

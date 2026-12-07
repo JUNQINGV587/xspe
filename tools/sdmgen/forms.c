@@ -651,6 +651,10 @@ static void forms_of(const Page* p, Forms* out) {
         for (k = 0; k < n; ++k)
             if (f.op[k].cls == CL_IMM && f.vlen == 0 && f.opsize > f.op[k].width && f.op[k].role == R_IMM)
                 f.op[k].sext = f.opsize;
+        /* the x87's escape opcodes (D8-DF) fix their operands' sizes in the opcode: FNSTSW AX (DF E0) has no
+           operand-size prefix (its row has none, as the x87's memory forms have none); its operand size is the
+           mode's default */
+        if (!f.vex && f.map == 0 && f.opc >= 0xD8 && f.opc <= 0xDF && f.opsize == 16) f.opsize = 32;
         /* a 16-bit operand size is the operand-size prefix's, which the opcode column leaves out (Vol. 2A, 2.1.1) */
         if (f.opsize == 16 && !f.vex && !f.vlen) f.p66 = 1;
         if (strstr(p->name, "cc") || (f.mnem[0] == 'J' && strcmp(f.mnem, "JMP") && strstr(p->name, "Jcc"))) {

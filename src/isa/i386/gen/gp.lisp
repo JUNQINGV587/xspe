@@ -1785,7 +1785,7 @@
 
 (defx86 fnstsw.ax "DF E0"
   ((dest :fixed gpr 16 :rw :fixed 0))
-  (:asm "FNSTSW AX") (:page "FSTSW/FNSTSW") (:opsize 16)
+  (:asm "FNSTSW AX") (:page "FSTSW/FNSTSW") (:opsize 32)
   (setq dest fsw))
 
 (defx86 fsubp "DE E9"
