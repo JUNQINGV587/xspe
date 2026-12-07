@@ -1447,7 +1447,8 @@ static const struct {
 	    "#define XCC_SYS_EXIT 0\n#define XCC_SYS_READ 1\n#define XCC_SYS_WRITE 2\n"
 	    "#define XCC_SYS_OPEN 3\n#define XCC_SYS_CLOSE 4\n#define XCC_SYS_SEEK 5\n"
 	    "#define XCC_SYS_UNLINK 6\n#define XCC_SYS_RENAME 7\n#define XCC_SYS_CLOCK 8\n"
-	    "#define XCC_SYS_GETPID 9\n#define XCC_SYS_MAP 10\n#define XCC_SYS_UNMAP 11\n"},
+	    "#define XCC_SYS_GETPID 9\n#define XCC_SYS_MAP 10\n#define XCC_SYS_UNMAP 11\n"
+	    "#define XCC_SYS_ARG 12\n#define XCC_SYS_ENV 13\n"},
 	{"stdarg.h",
 	    /* xcc's convention (lower.c): the variable arguments are in an
 	     * area of the caller's frame, each in a multiple of 8 bytes */

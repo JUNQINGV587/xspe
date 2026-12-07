@@ -24,6 +24,12 @@
 ;;;;   9 getpid ()                  -> the process's id
 ;;;;  10 map (n)                    -> n bytes of zeros aligned to 64 KiB, or -ENOMEM
 ;;;;  11 unmap (addr n)             -> 0; map never gives those pages again
+;;;;  12 arg (i buf max)            -> the length of the program's argument I
+;;;;                                   (0 its name), its bytes and a zero at buf
+;;;;                                   when they fit max; -ENOENT past the last
+;;;;  13 env (name buf max)         -> the length of the environment's NAME, its
+;;;;                                   bytes and a zero at buf when they fit max;
+;;;;                                   -ENOENT where it has none
 ;;;;
 ;;;; A path is a string ending in a zero byte.
 
@@ -41,11 +47,14 @@
 (defconstant +sys-getpid+ 9)
 (defconstant +sys-map+ 10)
 (defconstant +sys-unmap+ 11)
+(defconstant +sys-arg+ 12)
+(defconstant +sys-env+ 13)
+(defconstant +sys-enoent+ 2)
 (defconstant +sys-ebadf+ 9)
 (defconstant +sys-enosys+ 38)
 
-;; the reference (what the evaluator and ECL run): write to fds 1 and 2, getpid, and map from a bump
-;; pointer at 1 GiB; every other call -ENOSYS, said once each time it is made
+;; the reference (what the evaluator and ECL run): write to fds 1 and 2, getpid, map from a bump
+;; pointer at 1 GiB, and no argument and no environment; every other call -ENOSYS, said each time
 (defvar *cbc-map-next* #x40000000)
 
 (defhost host-cbc-sys ((k (unsigned-byte 32)) (a0 (unsigned-byte 64)) (a1 (unsigned-byte 64))
@@ -65,8 +74,9 @@
            (setq *cbc-map-next* (+ at (* (ceiling a0 65536) 65536)))
            at))
         ((= k +sys-unmap+) 0)
+        ((or (= k +sys-arg+) (= k +sys-env+)) (- +sys-enoent+))
         (t
-         (host-write-string (format nil "cbc sys ~D: the reference answers only write, getpid, map and unmap: -ENOSYS~%" k))
+         (host-write-string (format nil "cbc sys ~D: the reference answers only write, getpid, map, unmap, arg and env: -ENOSYS~%" k))
          (- +sys-enosys+))))
 
 ;; every effect of a call, declared: the call may read and write any of the bitcode's memory and reads its

@@ -18,7 +18,8 @@ standard and IEEE 754 allow, not bit for bit another library's.
 | `ctype.c` | `<ctype.h>` in the "C" locale, the only one: ASCII |
 | `stdlib.c` | `strtol` and its family (C23's `0b` too), `atoi`, `abs`, `qsort`, `bsearch`, `errno` |
 | `malloc.c` | `malloc`, `free`, `calloc`, `realloc`: size classes in slabs of 64 KiB, no header on a small block |
-| `sys.c` | the page source of `malloc` (the sys call map), `exit`, `_Exit`, `atexit`, `getpid` |
+| `sys.c` | the page source of `malloc` (the sys call map), `exit`, `_Exit`, `atexit`, `abort`, `getpid`, `getenv`, `clock_gettime` |
+| `start.c` | a program's start: its arguments, `main`, `exit` (only a program with a `main` takes it) |
 | `stdio.c` | `<stdio.h>`: streams over the sys call's files, and the printf family, its floating conversions exact |
 | `strtod.c` | `strtod`, `strtof`, `atof`, correctly rounded ([CLINGER90]) |
 
@@ -63,5 +64,4 @@ resolute.
 
 ## Not done
 
-* `scanf`, `<math.h>`, `setjmp` and `longjmp`, `getenv` and the program's
-  start (its arguments and environment), the clock.
+* `scanf`, `<math.h>`.

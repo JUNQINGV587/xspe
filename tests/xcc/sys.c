@@ -6,10 +6,11 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 #include <xcc/sys.h>
 
-const int ncheck = 7;
+const int ncheck = 9;
 
 uint64_t
 check(int k)
@@ -49,6 +50,18 @@ check(int k)
 		return s;
 	}
 	case 6: return (uint64_t)__xcc_sys(42, 0, 0, 0, 0, 0, 0);
+	case 7: {
+		/* getenv: none for a name nobody sets, PATH for a program run from a shell or ctest */
+		char *path = getenv("PATH");
+
+		return (uint64_t)(getenv("XCC_NO_SUCH_VARIABLE_SET") == NULL) + (uint64_t)(path != NULL && path[0] != 0) * 10;
+	}
+	case 8: {
+		struct timespec t;
+
+		return (uint64_t)(clock_gettime(CLOCK_REALTIME, &t) == 0) + (uint64_t)(t.tv_sec > 1700000000) * 10 +
+		    (uint64_t)(t.tv_nsec >= 0 && t.tv_nsec < 1000000000) * 100;
+	}
 	}
 	return 0;
 }

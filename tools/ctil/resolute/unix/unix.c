@@ -292,8 +292,28 @@ int64_t CTIL_N(host_cbc_sys)(uint32_t k, uint64_t a0, uint64_t a1, uint64_t a2, 
 	}
 	case 11: /* unmap: map never gives the pages again, so they stay as they are */
 		return 0;
+	case 12: /* arg: the program's argument a0 (0 its name) */
+	case 13: { /* env: the environment's a0 */
+		const char *v;
+		size_t len;
+
+		if (k == 12) {
+			v = a0 < (uint64_t)CTIL_N(argc) ? CTIL_N(argv)[a0] : NULL;
+		} else {
+			if (!cbc_path(a0, p0, sizeof p0))
+				return cbc_err(ENAMETOOLONG);
+			v = getenv(p0);
+		}
+		if (v == NULL)
+			return cbc_err(ENOENT);
+		len = strlen(v);
+		if (len + 1 <= a2) {
+			memcpy(CTIL_N(mem_at)((uint32_t)a1), v, len + 1);
+		}
+		return (int64_t)len;
 	}
-	fprintf(stderr, "cbc sys %" PRIu32 ": no such call (src/isa/cbc/sys.lisp: 1 to 11 reach the host, 0 ends "
+	}
+	fprintf(stderr, "cbc sys %" PRIu32 ": no such call (src/isa/cbc/sys.lisp: 1 to 13 reach the host, 0 ends "
 	    "the program in the bitcode): -ENOSYS\n", k);
 	return -38;
 }

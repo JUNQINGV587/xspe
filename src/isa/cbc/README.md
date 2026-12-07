@@ -83,7 +83,7 @@ rounding mode (C's default, with no `FENV_ACCESS`).
 `sys K` is the one instruction that leaves the machine (the maintainer's
 choice on #214): system call K, in the bitcode's own numbering, the same on
 every host (`sys.lisp` lists them: exit, read, write, open, close, seek,
-unlink, rename, clock, getpid, map, unmap). Its arguments are in `r0` to
+unlink, rename, clock, getpid, map, unmap, arg, env). Its arguments are in `r0` to
 `r5`, its result in `r0`: a value, or minus an error number of `tools/xcc`'s
 `<errno.h>`. It is a call effect (core's `defcall`) with every effect
 declared: it may read and write any of the bitcode's memory and its
@@ -92,8 +92,8 @@ registers, and it ends a block. Each host's resolute answers it
 into its own; what a host needs beyond that is its resolute's, never the
 bitcode's or a pair's. Call 0, exit, ends the program in the bitcode: `r0`
 keeps the status and the instruction raises `:breakpoint`, as `halt`. The
-evaluator answers write to fds 1 and 2, getpid, map and unmap, and says
-`-ENOSYS` for the others.
+evaluator answers write to fds 1 and 2, getpid, map, unmap, and no
+argument and no environment, and says `-ENOSYS` for the others.
 
 ## Where C has no meaning
 
