@@ -181,7 +181,7 @@
                  (cons (+ 2 (* 256 (gpuxl-op-index (first rest) kind (length args))))
                        (loop for k below 6 collect (if (< k (length args)) (arg (nth k args)) +gpuxl-none+)))))))))
 
-  (defun gpuxl-block (name steps live-roots arrays body)
+  (defun gpuxl-block (name steps live-roots arrays body &optional hints)
     "the forms that write STEPS' live steps (LIVE-ROOTS the vars the writes
      read), then BODY, with each root's var bound to its id (0 when it is not
      live). The steps are rows of NAME's step table, which NAME-LIVENESS and
@@ -191,6 +191,7 @@
            (base (length *gpuxl-rows*))
            (index (lambda (v) (position v steps :key #'first)))
            (roots (remove-duplicates live-roots))
+           (pre-run (second (member :pre-run *gpuxl-emitter*)))
            (ids (gpuxl-sym name "IDS")) (live (gpuxl-sym name "LIVE")))
       (dolist (s steps) (push (gpuxl-row s tests index) *gpuxl-rows*))
       (setq *gpuxl-max-steps* (max *gpuxl-max-steps* n)
@@ -206,6 +207,7 @@
                    collect `(when (= (aref (,live x) ,i) 1)
                               (setf (aref (,ids x) ,i)
                                     ,(funcall (gpuxl-hook :leaf-form) name (gpuxl-unquote (fourth s)) (second s) arrays))))
+         ,@(and hints pre-run (funcall pre-run name hints base n index))
          (,(gpuxl-sym name "RUN") x ,base ,n)
          (let (,@(mapcar (lambda (r) `(,r (aref (,ids x) ,(funcall index r)))) roots))
            (declare (type u32 ,@roots) (ignorable ,@roots))
@@ -238,7 +240,7 @@
       ;; every write is a uint (GPU-SCALAR-WRITE-KIND)
       (progn
         (multiple-value-bind (steps roots) (gpuxl-dag (mapcar (lambda (w) (cons (cdr w) :u32)) writes))
-          (let ((stores nil) (checks nil) (live nil))
+          (let ((stores nil) (checks nil) (live nil) (hints nil))
             (loop for w in writes for r in roots
                   do (let ((target (car w)))
                        (cond ((eq r :none)
@@ -252,10 +254,12 @@
                               (push `(,(gpuxl-sym name "FAIL") x ,+gpuxl-why-flow+) checks))
                              ((eq (car target) :gpr)
                               (push r live)
+                              (push (list :gpr (second target) r) hints)
                               (push `(when (= ,r 0) (,(gpuxl-sym name "FAIL") x ,+gpuxl-why-plan+)) checks)
                               (push `(,(gpuxl-sym name "GPR-STORE") x (wrap 32 ,(second target)) ,r) stores))
                              ((eq (car target) :slot)
                               (push r live)
+                              (push (list :slot (gpuxl-slot-index name (second target)) r) hints)
                               (push `(when (= ,r 0) (,(gpuxl-sym name "FAIL") x ,+gpuxl-why-plan+)) checks)
                               (push `(,(gpuxl-sym name "SLOT-STORE") x ,(gpuxl-slot-index name (second target)) ,r)
                                     stores))
@@ -269,7 +273,8 @@
                          `(,@(reverse checks)
                            (when (= (,(gpuxl-sym name "WHY") x) 0)
                              ,@(reverse stores))
-                           0)))))))
+                           0)
+                         (reverse hints)))))))
 
   (defun gpuxl-insn-emitter (name fn insn variants end npc arrays why)
     "(FN x word pc) for INSN's VARIANTS: the first whose field tests hold
@@ -377,6 +382,8 @@
                        (setf (aref (,(s "IDS") x) i)
                              (if (= (aref (,(s "TV") x) k) 1) (,(s "ARG") x a) (,(s "ARG") x b))))
                       ((= what 2)
+                       ,@(let ((pre (second (member :pre-step *gpuxl-emitter*))))
+                           (and pre (funcall pre name)))
                        (setf (aref (,(s "IDS") x) i)
                              (,(s "STEP-OP") x k (,(s "ARG") x a) (,(s "ARG") x b) (,(s "ARG") x c) (,(s "ARG") x d)
                               (,(s "ARG") x e) (,(s "ARG") x f))))))))

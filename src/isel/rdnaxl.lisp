@@ -115,14 +115,28 @@
                `(,(s "ARRAY-LOAD") x ,k (wrap 32 ,(third x)))))
             (t `(,(s "CONST") x (wrap 32 ,x) ,(if (eq kind :bool) 1 0))))))
 
+  (defun rdnaxl-pre-run (name hints base n index)
+    "forms right before NAME-RUN: record each write's desired destination VGPR and resolve safe direct writes"
+    (let ((s (lambda (suffix) (gpuxl-sym name suffix))))
+      (append
+       (loop for h in hints
+             collect (ecase (first h)
+                       (:gpr `(,(funcall s "HINT-GPR") x (wrap 32 ,(second h)) ,(funcall index (third h))))
+                       (:slot `(,(funcall s "HINT-SLOT") x ,(second h) ,(funcall index (third h))))))
+       (list `(,(funcall s "PREPARE-HINTS") x ,base ,n)))))
+
   (defun rdnaxl-emitter ()
     "what the generated core (gpuxl.lisp) takes from this host: a leaf's form; each emitter starts with the
-     kernel's dwords bound"
+     kernel's dwords bound; destination hints for direct VALU writes"
     (list :leaf-form #'rdnaxl-leaf-form
           :bind (lambda (name) `((out (,(gpuxl-sym name "OUT") x))))
           :declare nil
           :bound '(out)
-          :begin (lambda (name) (declare (ignore name)) nil)))
+          :begin (lambda (name)
+                   `((setf (,(gpuxl-sym name "NHINTS") x) 0 (,(gpuxl-sym name "CUR-DST") x) 0)
+                     (dotimes (i n) (setf (aref (,(gpuxl-sym name "DST-HINT") x) i) 0))))
+          :pre-run #'rdnaxl-pre-run
+          :pre-step (lambda (name) `((setf (,(gpuxl-sym name "CUR-DST") x) (aref (,(gpuxl-sym name "DST-HINT") x) i))))))
 
   (defun rdnaxl-word (name &rest fields)
     "instruction NAME's dwords with FIELDS, by the encoder -> (lo hi) or (lo)"
@@ -274,6 +288,17 @@
               :type (simple-array (unsigned-byte 8) (,nmax)))
              (tv (make-array ,tmax :element-type '(unsigned-byte 8) :initial-element 0)
               :type (simple-array (unsigned-byte 8) (,tmax)))
+             ;; direct destination hints for a block's steps (0: allocate a temporary VGPR)
+             (dst-hint (make-array ,nmax :element-type '(unsigned-byte 32) :initial-element 0)
+              :type (simple-array (unsigned-byte 32) (,nmax)))
+             (step-res (make-array ,nmax :element-type '(unsigned-byte 32) :initial-element 0)
+              :type (simple-array (unsigned-byte 32) (,nmax)))
+             (nhints 0 :type u32)
+             (hint-step (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0)
+              :type (simple-array (unsigned-byte 32) (16)))
+             (hint-vgpr (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0)
+              :type (simple-array (unsigned-byte 32) (16)))
+             (cur-dst 0 :type u32)
              ;; the flow's walk and blocks (gpuxlf.lisp)
              ,@(gpuxlf-slots code-words))
 
@@ -392,16 +417,97 @@
                                 (,(s "NPEND") x) (+ n 1))
                           0))))
 
+           (defun ,(s "HINT-ADD") (x vdst step)
+             (declare (type ,(s "XL") x) (type u32 vdst step))
+             (let ((h (,(s "NHINTS") x)))
+               (declare (type u32 h))
+               (when (< h 16)
+                 (setf (aref (,(s "HINT-STEP") x) h) step
+                       (aref (,(s "HINT-VGPR") x) h) vdst
+                       (,(s "NHINTS") x) (+ h 1))))
+             nil)
+
+           (defun ,(s "HINT-GPR") (x r step)
+             (declare (type ,(s "XL") x) (type u32 r step))
+             (unless (or ,@(and gzero `((= r ,gzero))) (>= r ,(min gcount hregs)))
+               (,(s "HINT-ADD") x (+ r 1) step))
+             nil)
+
+           (defun ,(s "HINT-SLOT") (x k step)
+             (declare (type ,(s "XL") x) (type u32 k step))
+             (,(s "HINT-ADD") x (+ ,hregs k 1) step)
+             nil)
+
+           (defun ,(s "PREPARE-HINTS") (x base n)
+             "for each write hint whose resolved root is an op step, allow writing straight into its
+              destination VGPR when no other write targets the same step or VGPR and no later step or
+              other write reads that VGPR's old value"
+             (declare (type ,(s "XL") x) (type u32 base n))
+             (let ((nh (,(s "NHINTS") x)))
+               (declare (type u32 nh))
+               (when (> nh 0)
+                 (dotimes (i n)
+                   (setf (aref (,(s "STEP-RES") x) i) i)
+                   (when (= (aref (,(s "LIVE") x) i) 1)
+                     (let* ((w (* 7 (+ base i))) (head (aref ,tab w)) (what (ldb (byte 8 0) head))
+                            (k (ldb (byte 24 8) head)))
+                       (declare (type u32 w head what k))
+                       (when (= what 1)
+                         (let ((pick (if (= (aref (,(s "TV") x) k) 1) (aref ,tab (+ w 1)) (aref ,tab (+ w 2)))))
+                           (declare (type u32 pick))
+                           (unless (= pick ,+gpuxl-none+)
+                             (setf (aref (,(s "STEP-RES") x) i) (aref (,(s "STEP-RES") x) pick))))))))
+                 (dotimes (h nh)
+                   (let* ((st (aref (,(s "STEP-RES") x) (aref (,(s "HINT-STEP") x) h)))
+                          (vdst (aref (,(s "HINT-VGPR") x) h))
+                          (vid (+ ,isa.rdna:+src-vgpr0+ vdst 1))
+                          (w (* 7 (+ base st)))
+                          (what (ldb (byte 8 0) (aref ,tab w)))
+                          (ok 1))
+                     (declare (type u32 st vdst vid w what) (type u1 ok))
+                     (when (/= what 2) (setq ok 0))
+                     (when (= ok 1)
+                       (dotimes (h2 nh)
+                         (when (/= h2 h)
+                           (let ((st2 (aref (,(s "STEP-RES") x) (aref (,(s "HINT-STEP") x) h2)))
+                                 (v2 (aref (,(s "HINT-VGPR") x) h2)))
+                             (declare (type u32 st2 v2))
+                             (when (or (= v2 vdst) (= st2 st)
+                                       (and (= (ldb (byte 8 0) (aref ,tab (* 7 (+ base st2)))) 0)
+                                            (= (aref (,(s "IDS") x) st2) vid)))
+                               (setq ok 0))))))
+                     (when (= ok 1)
+                       (loop for j from (+ st 1) below n
+                             do (when (and (= ok 1) (= (aref (,(s "LIVE") x) j) 1))
+                                  (let* ((wj (* 7 (+ base j))) (whatj (ldb (byte 8 0) (aref ,tab wj))))
+                                    (declare (type u32 wj whatj))
+                                    (when (= whatj 2)
+                                      (dotimes (a 6)
+                                        (let ((arg (aref ,tab (+ wj 1 a))))
+                                          (declare (type u32 arg))
+                                          (unless (= arg ,+gpuxl-none+)
+                                            (let ((ra (aref (,(s "STEP-RES") x) arg)))
+                                              (declare (type u32 ra))
+                                              (when (and (= (ldb (byte 8 0) (aref ,tab (* 7 (+ base ra)))) 0)
+                                                         (= (aref (,(s "IDS") x) ra) vid))
+                                                (setq ok 0)))))))))))
+                     (when (= ok 1) (setf (aref (,(s "DST-HINT") x) st) vdst))))))
+             nil)
+
            (defun ,(s "GPR-STORE") (x r v)
-             "register R takes the value of id V, after the instruction's values (NAME-COMMIT)"
+             "register R takes the value of id V, after the instruction's values (NAME-COMMIT); skipped when V
+              is already register R's VGPR (direct write or self move)"
              (declare (type ,(s "XL") x) (type u32 r v))
              (cond ,@(and gzero `(((= r ,gzero) 0)))
                    ((>= r ,(min gcount hregs)) (,(s "FAIL") x ,+gpuxl-why-file+))
+                   ((= v (+ ,isa.rdna:+src-vgpr0+ r 2)) 0)
                    (t (,(s "PEND") x (+ r 1) v))))
 
            (defun ,(s "SLOT-STORE") (x k v)
              (declare (type ,(s "XL") x) (type u32 k v))
-             (,(s "PEND") x (+ ,hregs k 1) v))
+             (if (= v (+ ,isa.rdna:+src-vgpr0+ ,hregs k 2))
+                 0
+                 (,(s "PEND") x (+ ,hregs k 1) v)))
 
            (defun ,(s "OUT-STORE") (x i v)
              (declare (type ,(s "XL") x) (type u32 i v) (ignorable i v))
@@ -431,10 +537,11 @@
 
            (defun ,(s "VALU") (x lo hi bool nargs masks a b c)
              "the VOP3 form LO HI on the ids A B C (NARGS of them; bit k of MASKS: source k is a lane mask)
-              -> the id of its result, a temporary VGPR, or SGPR when BOOL is 1 (a compare's mask)"
+              -> the id of its result, CUR-DST when hinted (BOOL 0), else a temporary VGPR or SGPR (BOOL 1)"
              (declare (type ,(s "XL") x) (type u32 lo hi nargs masks a b c) (type u1 bool))
-             (let ((scalars (logcount masks)) (s0 a) (s1 b) (s2 c))
-               (declare (type u32 scalars s0 s1 s2))
+             (let ((scalars (logcount masks)) (s0 a) (s1 b) (s2 c) (hd (,(s "CUR-DST") x)))
+               (declare (type u32 scalars s0 s1 s2 hd))
+               (setf (,(s "CUR-DST") x) 0)
                (if (or (and (>= nargs 1) (= a 0)) (and (>= nargs 2) (= b 0)) (and (>= nargs 3) (= c 0)))
                    (,(s "FAIL") x ,+gpuxl-why-plan+)
                    (progn
@@ -449,7 +556,9 @@
                                               (setq ,var (+ ,isa.rdna:+src-vgpr0+ v 1))))))
                      (if (> scalars 2)
                          (,(s "FAIL") x ,+gpuxl-why-room+)
-                         (let ((d (if (= bool 1) (,(s "STEMP") x) (,(s "VTEMP") x))))
+                         (let ((d (cond ((= bool 1) (,(s "STEMP") x))
+                                        ((/= hd 0) hd)
+                                        (t (,(s "VTEMP") x)))))
                            (declare (type u32 d))
                            (,(s "PUT") x (logior lo (ash (ldb (byte ,(third (first v3)) 0) d) ,(second (first v3)))))
                            (,(s "PUT") x (logior hi
@@ -625,6 +734,7 @@
                                                           (aref (,(s "I-BLOCK") x) (aref (,(s "I-A") x) e)))))
                               (fall (,(s "BLK-ID") x next)))
                           (declare (type u32 m taken fall))
+                          (setf (,(s "CUR-DST") x) ,+rdnaxl-blk+)
                           (setq to (,(s "VALU") x ,(first cnd) ,(second cnd) 0 3 4 fall taken m))))
                        ((= tm ,+xlt-switch+)
                         ;; the register that the target reads: each of its values the block of its target
@@ -646,7 +756,7 @@
                                 (declare (type u32 m))
                                 (setq to (,(s "VALU") x ,(first cnd) ,(second cnd) 0 3 4 (,(s "BLK-ID") x next) acc m))))))
                        (t (,(s "FAIL") x ,+gpuxl-why-flow+))))
-               (when (and (= (,(s "WHY") x) 0) (/= to 0))
+               (when (and (= (,(s "WHY") x) 0) (/= to 0) (/= to ,(+ isa.rdna:+src-vgpr0+ +rdnaxl-blk+ 1)))
                  (,(s "MOV") x ,+rdnaxl-blk+ (- to 1)))
                nil))
 
