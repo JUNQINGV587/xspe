@@ -112,7 +112,7 @@
                     (declare (type u32 e nl at))
                     (guest-move (+ *chk-path* at) (+ e 32) nl)
                     (chk-compare 1 (+ *chk-data* (at64 e 8)) (+ at nl) (at64 e 16))
-                    (setq f (+ f #x20 (logand (+ nl 3) (lognot 3)))))))))))))
+                    (setq f (+ f #x20 (logand (+ nl 3) (lognot 3))))))))))))
 
 (define-entry main "main" ()
   (stage-reset)
