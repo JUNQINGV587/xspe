@@ -31,6 +31,8 @@ runs, so a new machine is held from the commit that adds it.
   sections has an ## Index of them, and any such document's ## Index lists its sections as they are. --index
   writes them
 - the front page: README.md links every document of docs/ (docs/handoffs aside)
+- tools: each folder of tools/ has a row in docs/tools.md, whose first cell is the code span `tools/<name>`, and
+  each such row names a folder that is there
 
 With --kit, a built binary's --help is held to the two pages too (test kit_help_docs): each option and
 setting it lists has its row in docs/run.md's tables or the machine's page's, and each shared row is in it.
@@ -54,6 +56,8 @@ SHARED = 'src/run/machine.lisp'
 LINKED = ('README.md', 'docs', 'src', 'tools', 'tests')  # the documents whose links are held
 MENTIONS = ('README.md', 'docs/run.md', 'docs/tests.md', 'src/sys')  # the documents whose option mentions are held
 RESOLUTES = 'tools/ctil/resolute'
+TOOLS_DOC = 'docs/tools.md'
+TOOL_ROW = re.compile(r'^\|\s*`tools/([^`/\s]+)`\s*\|')
 INDEX_LINES = 100  # a document longer than this carries an ## Index
 INDEX_SECTIONS = 3  # of at least this many sections
 # what a run's first line is made of (src/run/machine.lisp's say-run-mode), said the same way in docs/run.md
@@ -348,6 +352,24 @@ def check_front_page(root, failures):
     for doc in in_order((root / 'docs').glob('*.md')):
         if doc.resolve() not in linked:
             failures.add('README.md', 0, f'does not link {doc.relative_to(root).as_posix()}')
+
+
+def check_tools(root, failures):
+    folders = {d.name for d in (root / 'tools').iterdir() if d.is_dir()} if (root / 'tools').is_dir() else set()
+    page = root / TOOLS_DOC
+    if not page.is_file():
+        if folders:
+            failures.add(TOOLS_DOC, 0, f'is missing: each folder of tools/ has its row there ({", ".join(sorted(folders))})')
+        return
+    rows = {}
+    for k, line in enumerate(page.read_text(encoding='utf-8').split('\n'), 1):
+        m = TOOL_ROW.match(line)
+        if m:
+            rows.setdefault(m.group(1), k)
+    for name in sorted(folders - set(rows)):
+        failures.add(TOOLS_DOC, 0, f'has no row for tools/{name} (a table row whose first cell is `tools/{name}`)')
+    for name in sorted(set(rows) - folders):
+        failures.add(TOOLS_DOC, rows[name], f'has a row for tools/{name}, and there is no folder tools/{name}')
 
 
 # ---- the declarations ----
@@ -720,6 +742,7 @@ def main():
         check_links(root, documents(root, LINKED), failures)
         check_indexes(root, in_order((root / 'docs').glob('*.md')), failures, args.index)
         check_front_page(root, failures)
+        check_tools(root, failures)
     for f in failures:
         print(f)
     if failures:

@@ -290,8 +290,8 @@ that names its file and line:
 
 | Test | |
 |---|---|
-| `docs_check` | the checkout: each option and setting a declaration file has (`define-machine-options`) is in its page's tables and back (docs/run.md for `src/run/machine.lisp`, `src/sys/<machine>/README.md` for a machine's `main.lisp`), each setting the resolutes read is declared, a machine's page says the modes of its `XSPE_MACHINE_MODES`, an option a document names is one a machine declares, links resolve, a long document of docs/ has its `## Index`, README.md links every document of docs/ |
-| `ci_check_docs` | the check itself (`tools/ci/test-check-docs.py`): a small tree in order passes, a new machine with its page passes, and 23 changes that let a tree drift (a new machine with no page among them) each give the one failure that names the change |
+| `docs_check` | the checkout: each option and setting a declaration file has (`define-machine-options`) is in its page's tables and back (docs/run.md for `src/run/machine.lisp`, `src/sys/<machine>/README.md` for a machine's `main.lisp`), each setting the resolutes read is declared, a machine's page says the modes of its `XSPE_MACHINE_MODES`, an option a document names is one a machine declares, links resolve, a long document of docs/ has its `## Index`, README.md links every document of docs/, each folder of `tools/` has its row in docs/tools.md |
+| `ci_check_docs` | the check itself (`tools/ci/test-check-docs.py`): a small tree in order passes, a new machine with its page passes, and 26 changes that let a tree drift (a new machine with no page and a new tool with no row among them) each give the one failure that names the change |
 | `kit_help_docs` | the build's own binary: each option and setting its `--help` lists has its row in docs/run.md or in its machine's page |
 
 A new shared option needs its row in docs/run.md's table under

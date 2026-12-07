@@ -117,7 +117,8 @@ FILES = {
     'tools/ctil/resolute/unix/unix.c': RESOLUTE,
     'docs/run.md': RUN,
     'docs/other.md': '# Other\n\n## A section\n\ntext\n',
-    'README.md': '# x\n\n[run](docs/run.md) [other](docs/other.md)\n',
+    'docs/tools.md': '# Tools\n\n| Tool | What it does |\n|---|---|\n| `tools/ctil` | the transpiler |\n',
+    'README.md': '# x\n\n[run](docs/run.md) [other](docs/other.md) [tools](docs/tools.md)\n',
 }
 LONG = '# Long\n\n## One\n\n## Two\n\n### Two a\n\n' + 'line\n\n' * 60
 
@@ -232,7 +233,7 @@ CASES = [
     ),
     (
         'a link to a file that is gone',
-        {'docs/other.md': None, 'README.md': '# x\n\n[run](docs/run.md)\n'},
+        {'docs/other.md': None, 'README.md': '# x\n\n[run](docs/run.md) [tools](docs/tools.md)\n'},
         'docs/run.md:30: other.md#a-section: other.md is not there',
     ),
     (
@@ -249,6 +250,21 @@ CASES = [
         'a document the front page does not link',
         {'docs/new.md': '# New\n'},
         'README.md: does not link docs/new.md',
+    ),
+    (
+        'a new tool with no row',
+        {'tools/newgen/newgen.c': '/* newgen */\n'},
+        'docs/tools.md: has no row for tools/newgen (a table row whose first cell is `tools/newgen`)',
+    ),
+    (
+        'a row for a tool that is gone',
+        {'docs/tools.md': ('| `tools/ctil` | the transpiler |', '| `tools/ctil` | the transpiler |\n| `tools/oldgen` | gone |')},
+        'docs/tools.md:6: has a row for tools/oldgen, and there is no folder tools/oldgen',
+    ),
+    (
+        'the tools page gone',
+        {'docs/tools.md': None, 'README.md': ('[tools](docs/tools.md)', 'tools')},
+        'docs/tools.md: is missing: each folder of tools/ has its row there (ctil)',
     ),
 ]
 

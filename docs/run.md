@@ -1376,7 +1376,8 @@ its page:
 * an option named in this document, in README.md, in docs/tests.md or in a
   machine's README is one a machine declares;
 * links resolve, and a long document of docs/ has its `## Index`
-  (`tools/ci/check-docs.py --index` writes it).
+  (`tools/ci/check-docs.py --index` writes it);
+* each folder of `tools/` has its row in [tools.md](tools.md).
 
 The test `kit_help_docs` runs the build's own binary: each option and
 setting its `--help` lists has its row here or in its machine's page. The

@@ -405,3 +405,22 @@ start-up), the trap handler and `main`, which calls the entry `kit_main`,
 plus, in their own sections, the host interfaces of the machines'
 firmware and loaders (`src/sys/ps3/lv2`, `src/sys/ps3/loader`). Nothing
 else in ctil or its resolutes knows a machine.
+
+The resolutes, each described in the comment at the top of its header:
+
+| Resolute | What it implements |
+|---|---|
+| `common` | `ctilrt.h`, the support code of every C file ctil generates; not selected by name |
+| `unix` | the host interfaces on POSIX (FreeBSD, Linux): the console, guest memory, the trap handler, `main`, the media decoders and the host network |
+| `win32` | the same interfaces on Windows |
+| `dos` | the same interfaces on MS-DOS, under the loader `XSPE.COM` (`tools/dosload`), with guest memory as one window |
+| `vulkan` | Vulkan commands as host interfaces, the presenter's device layer and the driver table |
+| `nogpu` | the vulkan resolute's interfaces with no GPU: a binary that runs only with `--no-gpu` (`XSPE_WITH_VULKAN=OFF`) |
+| `metal` | Metal 4 commands and the presenter's device layer |
+| `dx12` | Direct3D 12 commands and the presenter's device layer |
+| `sdl3` | the window the presenter shows frames in, and audio out |
+| `screen` | a picture in memory shown on the platform: the output of a build whose GPU host has no window of its own |
+| `voodoo` | a 3dfx Voodoo's functions (`src/isa/voodoo/host.lisp`) on a unix build; the dos resolute has its own |
+| `adreno` | the system calls an Adreno's kernel driver takes (`src/isa/adreno/kmd.lisp`) |
+| `hsa` | an AMD GPU through ROCm's HSA runtime (`src/isa/rdna/host.lisp`) |
+| `pica` | a PICA200 through the 3DS's GSP (`src/isa/pica/host.lisp`); on unix every call answers that there is none |

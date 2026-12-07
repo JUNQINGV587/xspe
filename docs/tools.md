@@ -1,0 +1,120 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+# Tools
+
+## Index
+
+* [The transpilers](#the-transpilers)
+* [Generators: an ISA from its specification](#generators-an-isa-from-its-specification)
+* [Generators: a system's tables from another project](#generators-a-systems-tables-from-another-project)
+* [Costs and measurements](#costs-and-measurements)
+* [Fonts and codec tables](#fonts-and-codec-tables)
+* [Around a run](#around-a-run)
+* [The checks of the tree](#the-checks-of-the-tree)
+* [The projects beside xspe](#the-projects-beside-xspe)
+
+Every folder of `tools/`, what it makes, what it reads and where its
+document is. A tool with no page of its own is described in the comment
+at the top of its main source file, which gives its command line. A
+generator's output is committed under its area's `gen/`; a build reads the
+committed file, and only `-DXSPE_REGEN=ON` fetches the pinned source
+(`cpmfile.json`) and runs the generator again, with a `_regen` test that
+holds the committed file to it ([tests.md](tests.md)). The check of the
+documentation holds this page to the folders of `tools/`
+([tests.md](tests.md), "The documentation's check").
+
+## The transpilers
+
+| Tool | What it does | Document |
+|---|---|---|
+| `tools/ctil` | The Clisp TranspILer, C99: the reader, the evaluator that runs the build-time Lisp (macros, `src/isel`'s searches and proofs, its SAT solver), the lowering of the static subset to C99, and the resolutes (`resolute/`), the C that implements the host interfaces of a platform | [ctil.md](ctil.md), [lisp.md](lisp.md) |
+| `tools/xcc` | C source to the C bitcode of `src/isa/cbc`, so that a test builds its program with no toolchain for the guest; built with `-DXSPE_BUILD_XCC=ON` | [tools/xcc/README.md](../tools/xcc/README.md), [src/isa/cbc/README.md](../src/isa/cbc/README.md) |
+
+## Generators: an ISA from its specification
+
+Each reads a specification, a manual or a machine-readable table whose
+licence allows it, and writes Lisp forms the ISA's own macros read
+([isa.md](isa.md), "Generating from a specification";
+[processors.md](processors.md) lists the sources not read yet).
+
+| Tool | Reads | Writes | Document |
+|---|---|---|---|
+| `tools/sdmgen` | the Intel SDM, Volume 2, as `pdftotext -layout` gives it, with the overrides of `sdm/` and `sdm32/` | `src/isa/x86/gen` (64-bit mode), `src/isa/i386/gen` (`--mode 32`); each row it does not read goes to `unread.lisp` with why | [src/isa/x86/README.md](../src/isa/x86/README.md), [src/isa/i386/README.md](../src/isa/i386/README.md), [norm.md](norm.md) |
+| `tools/sailscaf` | the Sail of an ISA (ScarletNX's for A64 and the Switch's GPUs, sail-arm's for AArch32) and a decode file | the encodings (`gen/enc.lisp`) and the stubs a person writes the semantics from (`gen/stubs.lisp`, not loaded) of `src/isa/a64`, `a32`, `sm53` and `sm86` | [a64-from-sail.md](a64-from-sail.md), [a32-from-sail.md](a32-from-sail.md) |
+| `tools/rvgen` | riscv-opcodes | `src/isa/rv64/gen` | [isa.md](isa.md), [src/isa/rv64/README.md](../src/isa/rv64/README.md) |
+| `tools/mipsgen` | GNU binutils' `opcodes/mips-opc.c` | `src/isa/mips/gen/opcodes.lisp` | [src/isa/mips/README.md](../src/isa/mips/README.md) |
+| `tools/vfpugen` | PPSSPP's fitted tables of the VFPU's functions | `src/isa/mips/gen/vfputab.lisp` | [src/isa/mips/README.md](../src/isa/mips/README.md) |
+| `tools/ppcgen` | GNU binutils' `opcodes/ppc-opc.c`: the Gekko's paired singles | `src/isa/ppc/gen/ps.lisp` | [src/isa/ppc/README.md](../src/isa/ppc/README.md) |
+| `tools/m68kgen` | GNU binutils' `opcodes/m68k-opc.c` | `src/isa/m68k/gen` | [src/isa/m68k/README.md](../src/isa/m68k/README.md) |
+| `tools/shgen` | GNU binutils' `opcodes/sh-opc.h` | `src/isa/sh/gen` | [src/isa/sh/README.md](../src/isa/sh/README.md) |
+| `tools/pdp11gen` | GNU binutils' `opcodes/pdp11-opc.c` | `src/isa/pdp11/gen` | [src/isa/pdp11/README.md](../src/isa/pdp11/README.md) |
+| `tools/vaxgen` | GNU binutils' `include/opcode/vax.h` | `src/isa/vax/gen` | [src/isa/vax/README.md](../src/isa/vax/README.md) |
+| `tools/alphagen` | GNU binutils' `opcodes/alpha-opc.c` | `src/isa/alpha/gen` | [src/isa/alpha/README.md](../src/isa/alpha/README.md) |
+| `tools/sm83gen` | gbdev's gb-opcodes (`Opcodes.json`) | `src/isa/sm83/gen` | [src/isa/sm83/README.md](../src/isa/sm83/README.md) |
+| `tools/gcdspgen` | the LaTeX source of the GameCube DSP's user's manual, for its facts | `src/isa/gcdsp/gen` | [src/isa/gcdsp/README.md](../src/isa/gcdsp/README.md) |
+| `tools/spvgen` | SPIRV-Headers' JSON grammar | `src/isa/spirv/gen` | [src/isa/spirv/README.md](../src/isa/spirv/README.md) |
+| `tools/vkgen` | the Vulkan registry, `vk.xml` | `src/isa/vk/gen` | [src/isa/vk/README.md](../src/isa/vk/README.md), [texfmt.md](texfmt.md) |
+| `tools/dx12gen` | Microsoft's DirectX-Headers IDLs | `src/isa/dx12/gen` | [src/isa/dx12/README.md](../src/isa/dx12/README.md) |
+| `tools/mtlgen` | Apple's Metal framework headers | `src/isa/mtl/gen` | [src/isa/mtl/README.md](../src/isa/mtl/README.md) |
+| `tools/gcngen` | AMD's ISA reference guides, as `pdftotext -layout` gives them, and the machine-readable RDNA specification | `src/isa/gcn/gen`, `src/isa/rdna/gen` | [src/isa/gcn/README.md](../src/isa/gcn/README.md), [src/isa/rdna/README.md](../src/isa/rdna/README.md) |
+| `tools/r7gen` | AMD's R700-family ISA guide | `src/isa/r700/gen` | [src/isa/r700/README.md](../src/isa/r700/README.md) |
+| `tools/adrenogen` | Mesa's freedreno XML: the register database and the shader ISA ir3 | `src/isa/adreno/gen` | [src/isa/adreno/README.md](../src/isa/adreno/README.md) |
+| `tools/mxgen` | NVIDIA's open-gpu-doc class headers | `src/isa/sm53/gen` (the class methods, the formats, the GMMU, the compute launch descriptor) | [src/isa/sm53/README.md](../src/isa/sm53/README.md) |
+| `tools/mme2gen` | Mesa's description of the Turing macro unit | `src/isa/mme2/gen` | [src/isa/mme2/README.md](../src/isa/mme2/README.md) |
+| `tools/vdgen` | 3dfx's specifications of the Voodoo Graphics and the Voodoo2 | `src/isa/voodoo/gen` | [src/isa/voodoo/README.md](../src/isa/voodoo/README.md) |
+| `tools/xmlr` | | the small XML reader the generators share; not a program | |
+
+## Generators: a system's tables from another project
+
+A table made from another project's sources is committed as the ISAs'
+generated files are ([design.md](design.md), "Tables of another
+project").
+
+| Tool | Reads | Writes | Document |
+|---|---|---|---|
+| `tools/svcgen` | ScarletNX's `hos.svc` | the Switch's SVCs, `src/sys/horizon/gen/svc.lisp` | [src/sys/horizon/kernel/README.md](../src/sys/horizon/kernel/README.md) |
+| `tools/swipcgen` | ScarletNX's `.swipc` files and the copies xspe keeps | the IPC interfaces of the Switch (`src/sys/horizon/ipc/gen`) and of the 3DS (`src/sys/ctr/ipc/gen`, `--ctr`) | [src/sys/horizon/ipc/README.md](../src/sys/horizon/ipc/README.md), [src/sys/ctr/README.md](../src/sys/ctr/README.md) |
+| `tools/hookgen` | ScarletNX's `hooks.hook` | the nn hooks' declarations, `src/sys/horizon/nn/gen/hooks.lisp` | [src/sys/horizon/nn/README.md](../src/sys/horizon/nn/README.md) |
+| `tools/vnidgen` | the `.hook` specifications of ScarletNX's Vita driver | the Vita's functions by NID, `src/sys/vita/gen/nid.lisp` | [src/sys/vita/README.md](../src/sys/vita/README.md) |
+| `tools/pspgen` | pspsdk's `pspkerror.h`, for its facts | the PSP's kernel error codes, `src/sys/psp/gen/sce.lisp` | [refs.md](refs.md) |
+| `tools/xkgen` | nxdk's `xboxkrnl.exe.def` | the Xbox kernel's exports by ordinal, `src/sys/xbox/kernel/gen/exports.lisp` | [src/sys/xbox/README.md](../src/sys/xbox/README.md) |
+
+## Costs and measurements
+
+| Tool | What it does | Document |
+|---|---|---|
+| `tools/costgen` | ucas's cost models as xspe's Lisp cost tables: the x86-64 microarchitectures (compiled together with ucas's `src/x86data.c`) into `src/isa/x86/cost`, the GPU models into `src/isa/spirv/cost`, the generic models into `src/core/cost` | [cost.md](cost.md) |
+| `tools/vkcost` | the GPU and CPU price of Vulkan commands on one machine, measured on the card, for the Vulkan rows of a GPU cost model; a standalone program, nothing of xspe linked in; the runs kept are under `tools/vkcost/results` | [tools/vkcost/README.md](../tools/vkcost/README.md), [tools/vkcost/results/README.md](../tools/vkcost/results/README.md), [cost.md](cost.md) |
+| `tools/placecal` | measures, on the machine it runs on, the constants by which `src/rec/place.lisp` chooses the CPU or the GPU for an SPU program: the CPU's units for a GPU unit, a dispatch's fixed cost, a local store window's round trip | [rec.md](rec.md), "Where a program runs" |
+
+## Fonts and codec tables
+
+| Tool | What it does | Document |
+|---|---|---|
+| `tools/plfont` | the stand-ins of Horizon's shared fonts as a C file of byte arrays, made at build time from the font files the configure step finds, which never go into git (`cmake/plfont.cmake`) | [run.md](run.md), "The Switch's shared fonts" |
+| `tools/ctrfont` | the 3DS's shared font stand-in as a file, from the pinned package the configure step fetches (`cmake/ctr.cmake`) | [design.md](design.md), "Dependencies"; [refs.md](refs.md) |
+| `tools/opusgen` | the Opus decoder's tables, `src/lib/opus/gen`, read from the source of RFC 6716's Appendix A | [src/lib/opus/README.md](../src/lib/opus/README.md) |
+
+## Around a run
+
+| Tool | What it does | Document |
+|---|---|---|
+| `tools/dosload` | `XSPE.COM`, the loader that runs a 32-bit xspe program on MS-DOS (a build with `XSPE_PLATFORM=dos`), and the scripts that run and time one on an emulated PC | [tools/dosload/README.md](../tools/dosload/README.md), [run.md](run.md), "MS-DOS" |
+| `tools/emummc` | a synthetic emuMMC for the Switch's `lle` mode, from a folder of a firmware's files and a keys file | [run.md](run.md), "A synthetic emuMMC" |
+
+## The checks of the tree
+
+| Tool | What it does | Document |
+|---|---|---|
+| `tools/ci` | `check-docs.py` holds the documentation to the checkout; `suite-set.py` chooses the tests a change needs in continuous integration; each has its own test beside it | [tests.md](tests.md), "The documentation's check" and "Continuous integration" |
+
+## The projects beside xspe
+
+xspe uses three projects of the same organisation. Each has its own
+repository and its own documents; this is what xspe takes from each and
+where xspe's side of it is written.
+
+| Project | What it is | What xspe takes from it | xspe's side |
+|---|---|---|---|
+| ucas (`scarletnx/ucas`) | a computer algebra system for programmers, with cost models of CPUs and GPUs that it measures | the cost models of the host ISAs, through `tools/costgen`; the preprocessor and the parser of `tools/xcc` | [cost.md](cost.md), [tools/xcc/README.md](../tools/xcc/README.md), [refs.md](refs.md) |
+| Amberlith (`scarletnx/amberlith`) | a test suite for consoles and their emulators, one engine built for each machine, whose every case works out the answer it expects | one pinned release, run on each machine that has a build of it, its report compared with a golden file | [tests.md](tests.md), "Discs: Amberlith"; [processors.md](processors.md), "What Amberlith already runs on" |
+| ScarletNX (`scarletnx/ScarletNX`) | a static recompiler for the Switch with a translation layer of its system | its Sail of A64 and of the Switch's GPUs (`tools/sailscaf`), and its tables of the Switch's SVCs, IPC interfaces and hooks, and of the Vita's functions | [a64-from-sail.md](a64-from-sail.md), [a32-from-sail.md](a32-from-sail.md), [design.md](design.md), "Tables of another project" |
