@@ -39,7 +39,8 @@
  *      reads it back
  *  23  AvSendTVEncoderOption VIDEO_ENC_GET_SETTINGS: a PAL console's settings, 50 Hz, the standard cable
  *      (00800301h)
- *  24  DbgPrint, KeQuerySystemTime, then HalReturnToFirmware(2): the run ends
+ *  24  the APU's voice processor: PIO_FREE (FE820010h) reads 80h, its method queue empty
+ *  25  DbgPrint, KeQuerySystemTime, then HalReturnToFirmware(2): the run ends
  *
  * A step that fails calls KeBugCheck with its number. Usage: mkxbe OUTDIR -> OUTDIR/test.iso.
  */
@@ -131,7 +132,7 @@ static void cmp_eax(uint32_t v) { b(0x3D); d(v); }
 static void add_esp(uint32_t v) { b(0x83); b(0xC4); b(v); }
 static void mov_mem_imm(uint32_t a, uint32_t v) { b(0xC7); b(0x05); d(a); d(v); }   /* MOV r/m32, imm32 */
 
-#define STEPS 24
+#define STEPS 25
 static uint32_t fail_at[STEPS + 1];
 static uint32_t fixup[128], fixup_step[128];
 static int fixups;
@@ -319,7 +320,9 @@ static void program(void)
 	/* 23: the video encoder's settings */
 	push_imm(V_TMP); push_imm(0); push_imm(6); push_imm(0); call_thunk(AvSendTVEncoderOption);
 	mov_eax_mem(V_TMP); check_eax(0x00800301u, 23);
-	/* 24 */
+	/* 24: the APU */
+	mov_eax_mem(0xFE820010u); check_eax(0x80, 24);
+	/* 25 */
 	push_imm(S_DBG); call_thunk(DbgPrint); add_esp(4);
 	push_imm(V_BUF); call_thunk(KeQuerySystemTime);
 	push_imm(2); call_thunk(HalReturnToFirmware);

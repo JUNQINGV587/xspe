@@ -19,8 +19,12 @@
 ;;;; PCRTC's VBLANK). After each, when the GPU's line is up (NV2A-IRQ), the
 ;;;; machine raises its interrupt level, 3 ([NXDK] lib/pbkit/pbkit.c
 ;;;; GPU_IRQ), through HLE-INTERRUPT: the kernel runs the routine connected
-;;;; there (sys/xbox/kernel, obj.lisp). The APU's accesses are counted and
-;;;; read 0: no APU is described yet.
+;;;; there (sys/xbox/kernel, obj.lisp). The APU is not described yet: its
+;;;; accesses are counted, the first read and the first write said; reads
+;;;; give 0 but the voice processor's PIO_FREE (20010h), the free entries of
+;;;; its method queue: 80h, the queue empty, as [XEMU] hw/xbox/mcpx/apu/vp/vp.c
+;;;; gives it (DirectSound waits for 20h free before it writes methods,
+;;;; which are counted, not run).
 ;;;;
 ;;;; The IA-32 guest reaches the bus through src/isa/i386/bus.lisp (the
 ;;;; i386-bus switch, which machine.cmake sets): the CPU's fetches, loads
@@ -35,6 +39,8 @@
 (defparameter *gpu* (isa.nv2a:make-nv2a))
 (defparameter *apu-reads* 0)
 (defparameter *apu-writes* 0)
+(declaim (type u32 *apu-said*))
+(defparameter *apu-said* 0)        ; bit 0: a read said, bit 1: a write
 (defparameter *bus-none* 0)
 (defparameter *gpu-runs-cut* 0)     ; pusher runs cut at +GPU-RUN-WORDS+ (the rest at the next one)
 
@@ -115,7 +121,27 @@
 
 (defun gpu-reset ()
   (isa.nv2a:nv2a-reset *gpu*)
-  (setq *gpu-runs-cut* 0)
+  (setq *gpu-runs-cut* 0 *apu-reads* 0 *apu-writes* 0 *apu-said* 0)
+  nil)
+
+(defconstant +apu-vp-pio-free+ #x20010)   ; [XEMU] apu_regs.h NV1BA0_PIO_FREE, in the VP at 20000h
+
+(defun apu-read (off)
+  (declare (type u32 off))
+  (setq *apu-reads* (+ *apu-reads* 1))
+  (if (= off +apu-vp-pio-free+)
+      #x80
+      (progn (when (= (logand *apu-said* 1) 0)
+               (setq *apu-said* (logior *apu-said* 1))
+               (say 1 "apu: a read at " (hex off 5) " of the APU, which is not described: reads give 0 (counted)"))
+             0)))
+
+(defun apu-write (off v)
+  (declare (type u32 off v) (ignorable v))
+  (setq *apu-writes* (+ *apu-writes* 1))
+  (when (= (logand *apu-said* 2) 0)
+    (setq *apu-said* (logior *apu-said* 2))
+    (say 1 "apu: a write at " (hex off 5) " of the APU, which is not described: writes are dropped (counted)"))
   nil)
 
 (defun bus-read (a size)
@@ -124,7 +150,7 @@
   (cond ((or (< a +ram-size+) (and (>= a +ram-mirror+) (< a (+ +ram-mirror+ +ram-size+))))
          (case size (1 (rd8 a)) (2 (rd16 a)) (otherwise (rd32 a))))
         ((and (>= a +nv2a-base+) (< a (+ +nv2a-base+ +nv2a-size+))) (gpu-mmio-read (- a +nv2a-base+) size))
-        ((and (>= a +apu-base+) (< a (+ +apu-base+ +apu-size+))) (setq *apu-reads* (+ *apu-reads* 1)) 0)
+        ((and (>= a +apu-base+) (< a (+ +apu-base+ +apu-size+))) (apu-read (- a +apu-base+)))
         (t (bus-none a 0) 0)))
 
 (defun bus-write (a size v)
@@ -132,7 +158,7 @@
   (cond ((or (< a +ram-size+) (and (>= a +ram-mirror+) (< a (+ +ram-mirror+ +ram-size+))))
          (case size (1 (wr8 a v)) (2 (wr16 a v)) (otherwise (wr32 a v))))
         ((and (>= a +nv2a-base+) (< a (+ +nv2a-base+ +nv2a-size+))) (gpu-mmio-write (- a +nv2a-base+) size v))
-        ((and (>= a +apu-base+) (< a (+ +apu-base+ +apu-size+))) (setq *apu-writes* (+ *apu-writes* 1)))
+        ((and (>= a +apu-base+) (< a (+ +apu-base+ +apu-size+))) (apu-write (- a +apu-base+) v))
         (t (bus-none a 1)))
   nil)
 
