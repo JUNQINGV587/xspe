@@ -289,14 +289,14 @@
                         (reg gpr ra))))
 
 ;; extend single (word lanes 0 and 2, IEEE) to double (9.2.1, p. 198): a
-;; denormal becomes +0 (DENORM), a NaN the default NaN (NAN; INV when
-;; signalling)
+;; denormal becomes a zero of its sign (DENORM; a console keeps the sign), a
+;; NaN the default NaN (NAN; INV when signalling)
 (defspu fesd :rr #x3b8 (rt ra)
   (let ((v (reg gpr ra)))
     (set-reg gpr rt (vlanes-be 64 (i)
                       (let ((x (lane-be 32 v (* 2 i))))
                         (if (fsubnormal-p :f32 x)
-                            (with-dflags (+ 1 i) +d-denorm+ 0)
+                            (with-dflags (+ 1 i) +d-denorm+ (ash (fsign :f32 x) 63))
                             (with-dflags (+ 1 i) (logior (if (fnan-p :f32 x) +d-nan+ 0)
                                                          (d-flags (fflags fcvt :f64 :f32 :rne x)))
                               (fcvt :f64 :f32 :rne x))))))))

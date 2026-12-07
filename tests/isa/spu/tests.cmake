@@ -14,6 +14,8 @@ foreach(m cbe pxc8i)
     xspe_isa_with_models(spu_model_files spu ${spu_lisp} ${m} ${XSPE_SPU})
     xspe_eval_test(spu_model_${m} ${XSPE_CORE} ${spu_model_files} ${spu_t}/util.lisp ${spu_t}/model.lisp)
 endforeach()
+# the double-precision instructions, fesd and frds against a console's answers (console.lisp's head)
+xspe_eval_test(spu_console ${XSPE_CORE} ${XSPE_SPU} ${spu_t}/util.lisp ${spu_t}/console.lisp)
 # the float instructions on the IEEE primitives and the FPSCR flags
 xspe_eval_test(spu_fpscr ${XSPE_CORE} ${XSPE_SPU} ${spu_t}/util.lisp ${spu_t}/fpscr.lisp)
 # an hle build: the single-precision FPSCR flags left out (src/isa/spu/float.lisp, fpscr-or)
