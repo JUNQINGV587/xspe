@@ -64,8 +64,11 @@ tools/dosload/dos86.py --out work/run --loader <build>/tools/dosload/XSPE.COM \
 `@1` is the first `--data` file as the guest sees it (`D:\F<hash>.<ext>`).
 `--fs DIR` copies the folder DIR to `C:\RUN\FS` before the run and the
 folder back to `<out>/fs` after it: a guest file system the program reads
-and writes (the PS3's `--fs-root FS`; its names in 8.3, as FreeDOS has no
-long names, so `app_home/output.txt` comes back as `app_home/OUTPUT.TXT`).
+and writes (the PS3's `--fs-root FS`). FreeDOS has no long names: a name
+that is not an upper-case 8.3 name goes in as its DOS alias, with the
+folder's `XSPENAME.LST` (below, "The guest's names"), and comes back
+under its real name (`app_home/output.txt` as itself). The copy back
+says, and does not stop at, an empty folder or a file mcopy refuses.
 dos86.py needs: the 86Box binary with [OPTN64]'s `dos/86box.patch`
 (`XSPE_86BOX`, default `~/86Box/build/src/86Box`), its ROM folder
 (`XSPE_86BOX_ROMS`, default `~/86Box-roms`), the FreeDOS 1.4 Lite USB zip
@@ -132,8 +135,38 @@ The dos resolute implements all of `unix.h`. These parts work:
 - Host files (`host-file-*`): open, size, read. A read of 64 KiB or more
   on page boundaries maps the file (X_MAPFILE) and does not copy it.
 - The guest file system below `KIT_FS_ROOT` (default `KITFS`): open,
-  read, write, seek, size, stat, mkdir. `/` becomes `\`. Names must be
-  8.3 names.
+  read, write, seek, size, stat, mkdir, unlink (int 21h 41h), rmdir
+  (3Ah), rename (56h; the target removed first), directory entries
+  (4Eh, 4Fh), times (the find's date and time), ftruncate (40h with
+  CX 0 at the size; longer: zeros written). These go through X_DOS (int
+  21h with the given registers and a buffer: dosload.S's header). `/`
+  becomes `\`.
+- The guest's names: each component of a guest path has a DOS name in its
+  folder. An 8.3 name in upper case is itself. An 8.3 name with lower-case
+  letters is its upper-case form. Any other name (long, a byte 8.3 does
+  not take, a device's name, `XSPENAME.LST`), or one whose upper-case
+  form is another name's already, is an alias: up to 3 of its letters in
+  upper case (`_` for a byte 8.3 does not take), `~`, 4 base-32 digits of
+  an FNV-1a hash of its exact bytes and a salt (the next salt while the
+  alias is taken), its extension when that is 1 to 3 letters 8.3 takes.
+  The folder's `XSPENAME.LST` holds a line `ALIAS real-name` (CR LF) for
+  each name that is not itself: the directory entries give the real
+  names and hide the list; the names stay from run to run; names that
+  differ in case only are two files. A name that has no line, whose
+  upper-case form is an entry no line names (put there by DOS tools), is
+  that entry. A list is at most 8 KiB, a listed directory 256 entries.
+- Far folders: DOS takes a path of at most 66 bytes with its drive
+  (FreeDOS 1.4: a mkdir of 67 failed, of 59 worked), and a PS3 path is
+  deep. A new folder whose entries' whole DOS paths could pass 66 bytes
+  (int 21h 60h gives the root's) is made at `ROOT\~FAR\<8 base-32 digits
+  of a hash of its parent's DOS path and its name>`, and its parent's list
+  names it by the line `*DIGITS real-name`: the folder's entries list it,
+  rmdir removes it, a rename moves its line (to any folder). The root's
+  `~FAR` is not listed.
+- A write is committed (int 21h 68h): DOS sets a file's size in its
+  directory entry at the close, and a run that stops with a file open (a
+  timeout, a crash) keeps what was written, as on unix. A stat of an open
+  file gives its handle's size.
 - The clock: the TSC (a Pentium) or the PIT (an i486: 1193182 Hz).
 - The exit status, the fatal-error path (exit 70), a trap.
 - The code cache of the recompiler: `host-code-commit` and `host-code-run`
@@ -148,8 +181,10 @@ The gaps (each is refused, and said once on the console when used):
 
 - Host threads: none. A DOS build has the deterministic scheduler only
   (`XSPE_THREADS_HOST` off).
-- The guest file system: no unlink, rmdir, rename, directory entries,
-  ftruncate, times. Host directory entries: none.
+- The guest file system: a directory moved to another directory (MS-DOS
+  renames a directory in its own folder only); a file's time set to the
+  guest's date (the times are the DOS clock's). Host directory entries
+  (`host-file-dirent`): none.
 - Save states, audio output, the media layer (no FFmpeg), pads and the pad
   script: none.
 - The PS3's disc key and licences, RSX dumps: none.

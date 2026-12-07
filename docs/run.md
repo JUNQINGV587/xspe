@@ -960,14 +960,36 @@ XSPE KIT.ELF --deterministic --fs-root FS D:\BASIC.ELF
 
 DOS has no host threads, so the guest threads are always on the
 deterministic scheduler; `--fs-root` names the folder that holds the
-console's file system (8.3 names). On the Voodoo a flip shows its display
+console's file system. On the Voodoo a flip shows its display
 buffer, shrunk by a whole step to 640 x 480 (`src/sys/ps3/presentvd.lisp`).
 In 86Box on the Intel SE440BX-2 with a Pentium II 400 and 512 MiB
 (`dos86.py --machine p2`), the ps3autotests' `cpu/basic` prints its
 `Hello World!` and exits 0, 31 s from power on. A test that writes
 `/app_home/output.txt` runs with `dos86.py --fs DIR` (DIR holding an empty
 `app_home/`) and the kit's `--fs-root FS`; the file comes back as
-`<out>/fs/app_home/OUTPUT.TXT`, with DOS's line ends.
+`<out>/fs/app_home/output.txt`.
+
+The names on DOS. FreeDOS (no long-name driver) takes 8.3 names in one
+case; the PS3's file systems take long names and tell cases apart. The dos
+resolute (`tools/ctil/resolute/dos/dos.c`, "Names") gives each guest name
+a DOS name in its folder: an upper-case 8.3 name is itself; a lower-case
+8.3 name is its upper-case form (`dev_hdd0` is `DEV_HDD0`); any other
+name, or one whose other case is there already, is an alias: up to 3 of
+its letters, `~`, 4 digits of a hash, its extension when that is 3 letters
+or fewer (`AMBR00001` is `AMB~C0LN`, `report.jsonl` `REP~51QL`). The
+folder's `XSPENAME.LST` holds a line `ALIAS real-name` for each name that
+is not itself, so a listing gives the real names (the list is hidden) and
+the names stay from run to run. A name whose upper-case form is a file
+that no line names (put there by DOS tools) is that file. `dos86.py --fs`
+makes the aliases and lists for the folder it copies in, and gives the
+real names back to what it copies out. DOS takes paths of at most 66
+bytes: a folder whose entries could pass that is made far, below
+`FS\~FAR` (tools/dosload/README.md); `dos86.py --fs` makes and reads
+those too, so `<out>/fs` holds each folder in its place, under its real
+name. Unlink, rmdir, rename, directory
+entries, ftruncate and times work; a directory moved to another directory
+is refused (MS-DOS renames a directory in its own folder only), and a
+file's time is the DOS clock's, not the guest's date.
 
 ## The Vita
 

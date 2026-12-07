@@ -3310,7 +3310,10 @@ code is never translated or copied. Cite the file and the commit.
   (`FD14LITE.img`: kernel 2043, FreeCOM 0.86, HimemX 3.38), the DOS of the
   DOS tests; tools/dosload/dos86.py makes its boot disk from the zip,
   outside the tree. The loader's INT 21h and XMS calls are [OPTN64]'s,
-  plus INT 21h 39h (mkdir) for the guest file system.
+  plus INT 21h 39h (mkdir) for the guest file system and X_DOS's (3Ah,
+  40h with CX 0, 41h, 4Eh, 4Fh, 56h, 60h, 68h: their registers and the
+  DTA's layout from memory *(unverified)*, checked by tests/dos/hello.lisp
+  in 86Box).
 - **[LLVMMC-A64]** LLVM 19.1.7, `llvm-mc --triple=aarch64
   -mattr=+neon,+crypto,+crc -show-encoding` (the FreeBSD package
   `llvm19-19.1.7_4`, `/usr/local/bin/llvm-mc`): the words of
