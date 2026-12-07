@@ -9,11 +9,20 @@
 # the table has them: rdna2's).
 # XSPE_RDNA_MODEL: the RDNA model the build loads (model/<name>.lisp, a core
 # defmodel: what differs between gfx10 GPUs; the families are shared).
-# gfx1013 (the PS5's, after AnyPS5) by default, gfx1030 (the RDNA 2 guide),
+# gfx1013 (the PS5's, after AnyPS5) by default where RDNA is a guest, gfx1030 (the RDNA 2 guide; the default
+# where RDNA is the ROCm host's ISA alone),
 # xbsx (the Xbox Series X and S).
 file(GLOB xspe_rdna_models RELATIVE ${CMAKE_CURRENT_LIST_DIR}/model ${CMAKE_CURRENT_LIST_DIR}/model/*.lisp)
 list(TRANSFORM xspe_rdna_models REPLACE "\\.lisp$" "")
-set(XSPE_RDNA_MODEL gfx1013 CACHE STRING "RDNA model: src/isa/rdna/model/<model>.lisp")
+# As the ROCm host's ISA (XSPE_GPU=vk-rocm, rocm) of a machine that has no RDNA guest, the model is the host
+# GPU's: gfx1030 (RDNA 2). One model a build: a machine whose guest is RDNA (the PS5) cannot take the ROCm
+# host yet (src/files.cmake refuses it, naming both).
+if("rdna" IN_LIST XSPE_GPU_ISAS AND NOT "rdna" IN_LIST XSPE_GUESTS)
+    set(xspe_rdna_default gfx1030)
+else()
+    set(xspe_rdna_default gfx1013)
+endif()
+set(XSPE_RDNA_MODEL ${xspe_rdna_default} CACHE STRING "RDNA model: src/isa/rdna/model/<model>.lisp")
 set_property(CACHE XSPE_RDNA_MODEL PROPERTY STRINGS ${xspe_rdna_models})
 if(NOT XSPE_RDNA_MODEL IN_LIST xspe_rdna_models)
     message(FATAL_ERROR "XSPE_RDNA_MODEL=${XSPE_RDNA_MODEL}: no such model (${xspe_rdna_models})")
@@ -58,3 +67,5 @@ if(NOT EXISTS ${CMAKE_CURRENT_LIST_DIR}/cost/${XSPE_RDNA_COST}.lisp)
     message(FATAL_ERROR "XSPE_RDNA_COST=${XSPE_RDNA_COST}: no src/isa/rdna/cost/${XSPE_RDNA_COST}.lisp")
 endif()
 list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/cost.lisp ${CMAKE_CURRENT_LIST_DIR}/cost/${XSPE_RDNA_COST}.lisp)
+# the ROCm host's combinations (rop.lisp: XSPE_GPU=vk-rocm, rocm)
+list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/rop.lisp)

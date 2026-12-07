@@ -27,6 +27,7 @@ its VALU opcodes are the tiles a guest's shader is covered with).
 | `decode.lisp` | `rdna-decode`, `rdna-insn-dwords`, `rdna-say-op`, made from the tables above |
 | `encode.lisp` | `rdna-encode`, `rdna-encode-vop3`: an instruction of the opcode table and its fields -> its dwords, from the same tables read the other way; `rdna-vgpr-operand`, `rdna-inline-operand` |
 | `cost.lisp`, `cost/amd/rdna2/navi22.lisp` | `defrdnacost`, `*rdna-cost*`, `rdna-op-cost-units`: a chip's prices by opcode, for the ROCm host's tiles; the RX 6700 XT's model `navi22-rdna` (generated: `tools/costgen --rdna`, each opcode at the price of its ucas class, the class read off its semantics; docs/cost.md) |
+| `rop.lisp` | the ROCm host's two combinations (`*rocm-combinations*`: Vulkan + SPIR-V + RDNA, RDNA alone) and `rocm-rop-plan`: who runs the pixel output in each, and why |
 | `elf.lisp` | `rdna-code-object`: a kernel's dwords as the shared object ROCm's HSA runtime loads (the ELF header for the agent's processor, the kernel descriptor, the metadata note, both symbol tables), with no assembler or linker |
 | `sem.lisp` | `defrdnasem` (one lane's semantics in the core vocabulary), the lane forms (`rdna-s`, `rdna-d`, `rdna-vcc` ...), the hand-written remainder, `rdna-int-valu` (the integer VALU view the ROCm host's tiles take) |
 | `gen/sem-rdna2.lisp`, `gen/unread-rdna2.lisp` | RDNA 2's ALU opcodes' semantics read from chapter 12's pseudo-code (152), and the ones not read with why (441) (generated: `tools/gcngen --family gfx10 --sem`) |
@@ -157,6 +158,35 @@ integer VALU opcode the semantics hold (58) on the device through ROCm
 with the body, bit for bit, on 1024 invocations of edge, small and random
 operands. It found R-4 and the end of G-14 below.
 
+## The ROCm host's modes
+
+ROCm runs compute; a GPU's ROP hardware (blend, depth and stencil, the
+render target's writes) is not reachable through it, as it is not through
+CUDA. The ROCm host therefore comes in the two combinations CUDA's does
+(the maintainer's choice, #569):
+
+| `XSPE_GPU` | `XSPE_GPU_ISAS` | Shaders | ROPs | Present |
+|---|---|---|---|---|
+| `vk-rocm` | `spirv vk rdna` | SPIR-V + RDNA | hardware (Vulkan) | Vulkan |
+| `rocm` | `rdna` | RDNA | emulated, in compute | ROCm |
+
+Configure prints which one the build is and why (`XSPE_GPU=vk-rocm: the
+pixel output on Vulkan's hardware ROPs, as the build has Vulkan; ...`),
+the same sentence `rocm-rop-plan` gives for the build's GPU ISAs; the
+switches `gpu-rocm` and `gpu-rocm-rop` say it to the Lisp. As the ROCm
+host's ISA the model is `gfx1030` by default (the host GPU's, not the
+PS5's), and the kit loads the host layer and the generated translator
+(`src/isel/rdna.lisp`, `gpuxl.lisp`, `rdnaxl.lisp`). A machine whose guest
+is RDNA (the PS5) is refused with either mode: a build holds one RDNA
+model.
+
+What the modes do not do yet: no machine instantiates the translator or
+dispatches through the HSA runtime (the tests' harness does), and the
+emulated ROPs have no kernels. Their semantics exist once, in
+`src/isa/cuda/rop.lisp` (`cuda-rop-depth-test` ...: core's canonical
+enumerants, nothing of CUDA's); where both hosts take them from is open
+(core, which every build loads; or a file the two ISAs share).
+
 ## The code object
 
 `(rdna-code-object dwords :processor "gfx1031" :vgprs 6 :sgprs 13)`
@@ -191,6 +221,7 @@ a device loads one (LLVM sets the XNACK flag with their machine).
 | `lower_rdna` | the decoder lowered to C (ctil `--emit`): a stream of llvm-mc's instructions walked by `rdna-insn-dwords` |
 | `rdna_regen` | REGEN mode: the six generated files of `gen/` against a fresh gcngen run (the families and opcodes of both tables from the XML, RDNA 2's semantics from the guide) |
 | `rdna_llvm_gfx1030`, `rdna_llvm_gfx1013` | REGEN mode and an `llvm-mc`: every instruction of the model, as words, through `llvm-mc --disassemble -mcpu=<gfx>`, which must give its name: 1137 of 1155 and 1133 of 1151 do with LLVM 23.1.6, the other 18 are the packed and subsampled image forms (`image_load_pck2`, `image_store_by4` ...), which the specification lists and LLVM has no instruction for (the test names them and fails on any other). It checks OP and the families' fixed bits, not their other fields |
+| `rdna_rop` | the two combinations' roles and plan, in any order and case of the ISAs; a set that is neither refused with its ISAs and the ones there are |
 | `rdna_cost` | the cost model: it is `*rdna-cost*` and leaves `*cost-gpu*` alone; each of the 58 integer VALU opcodes with its class and units, a float opcode with none |
 | `rdna_encode`, `rdna_encode_refuse` | the encoder's instructions (every integer VALU opcode's VOP3 form, one-dword forms, constants, a literal, the kernels' loads, stores and waits), and a value its field cannot hold refused with both named |
 | `rdna_encode_llvm` | the encoder's bytes through llvm-mc's disassembler for gfx1030: each must read back as its text (all 75 do, with LLVM 22 and 23; a field the instruction does not read is not compared, the two versions fill it differently) |
@@ -204,7 +235,8 @@ The tests load the `gfx1030` and `gfx1013` models whatever `XSPE_RDNA_MODEL` is.
 ## Models
 
 `-DXSPE_RDNA_MODEL=<model>` (a cache string, as `XSPE_PPC_MODEL`; docs/isa.md,
-"Model variants") picks `model/<model>.lisp`. The encoding families are
+"Model variants") picks `model/<model>.lisp`: `gfx1013` by default where
+RDNA is a guest, `gfx1030` where it is the ROCm host's ISA alone. The encoding families are
 shared; a model holds what differs: its `:features` (for `feature-case`
 and an instruction's `(:feature ...)`) and `:opcodes`, the opcode table
 it loads.

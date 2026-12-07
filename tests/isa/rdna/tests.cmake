@@ -10,7 +10,7 @@ set(XSPE_RDNA_GFX1030 ${rdna_src}/package.lisp ${rdna_src}/model/gfx1030.lisp ${
     ${rdna_src}/defrdna.lisp ${rdna_src}/gen/fmt-rdna2.lisp ${rdna_src}/formats.lisp ${rdna_src}/gen/rdna2.lisp
     ${rdna_src}/add/atc.lisp ${rdna_src}/decode.lisp
     ${rdna_src}/encode.lisp ${rdna_src}/elf.lisp ${rdna_src}/sem.lisp ${rdna_src}/gen/sem-rdna2.lisp ${rdna_src}/gen/unread-rdna2.lisp
-    ${rdna_src}/cost.lisp ${rdna_src}/cost/amd/rdna2/navi22.lisp)
+    ${rdna_src}/cost.lisp ${rdna_src}/cost/amd/rdna2/navi22.lisp ${rdna_src}/rop.lisp)
 set(XSPE_RDNA_GFX1013 ${rdna_src}/package.lisp ${rdna_src}/model/gfx1013.lisp ${rdna_src}/state.lisp
     ${rdna_src}/defrdna.lisp ${rdna_src}/gen/fmt-rdna1.lisp ${rdna_src}/formats.lisp ${rdna_src}/gen/rdna1.lisp
     ${rdna_src}/add/bvh.lisp
@@ -26,6 +26,8 @@ if(XSPE_REGEN AND TARGET gcngen AND XSPE_RDNA2_TEXT AND XSPE_MRISA_RDNA1_XML AND
             -DTEXT2=${XSPE_RDNA2_TEXT} -DSHA2=${XSPE_RDNA2_SHA256}
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/rdna_regen -DREF=${rdna_src}/gen -P ${rdna_t}/regen.cmake)
 endif()
+# the ROCm host's combinations (rop.lisp): both modes' roles and who runs the pixel output, a set that is none refused
+xspe_eval_test(rdna_rop ${XSPE_CORE} ${XSPE_RDNA_GFX1030} ${rdna_t}/rop.lisp)
 # the cost model (cost.lisp, cost/amd/rdna2/navi22.lisp): each tile opcode's class and units
 xspe_eval_test(rdna_cost ${XSPE_CORE} ${XSPE_RDNA_GFX1030} ${rdna_t}/cost.lisp)
 # the encoder (encode.lisp): the instructions it writes, and a value its field cannot hold refused with both named

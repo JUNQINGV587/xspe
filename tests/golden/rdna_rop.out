@@ -1,0 +1,13 @@
+(vk spirv rdna): :vk-spirv-rocm, :hardware-vk
+  XSPE_GPU=vk-rocm: the pixel output on Vulkan's hardware ROPs, as the build has Vulkan; ROCm for the shaders' arithmetic and the compute dispatches
+(rdna spirv vk): :vk-spirv-rocm, :hardware-vk
+  XSPE_GPU=vk-rocm: the pixel output on Vulkan's hardware ROPs, as the build has Vulkan; ROCm for the shaders' arithmetic and the compute dispatches
+("rdna"): :rocm, :emulated-rocm
+  XSPE_GPU=rocm: the pixel output in compute with emulated ROPs, as the build has no Vulkan; ROCm for everything
+(rdna): :rocm, :emulated-rocm
+  XSPE_GPU=rocm: the pixel output in compute with emulated ROPs, as the build has no Vulkan; ROCm for everything
+(vk rdna): nil
+(spirv vk): nil
+nil: nil
+ctil: <src>/src/isa/rdna/rop.lisp:<line>: the GPU ISAs (vk rdna) are no combination of the ROCm host: (vk spirv rdna) or (rdna): (ERROR "the GPU ISAs ~(~S~) are no combination of the ROCm host: ~{~(~S~)~^ or ~}" ISAS (MAPCAR (LAMBDA (E) (GETF (CDR E) :ISAS)) *ROCM-COMBINATIONS*))
+[exit 1]

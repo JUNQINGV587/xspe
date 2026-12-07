@@ -281,6 +281,20 @@ else()
 endif()
 xspe_switch(gpu-cuda-rop VAR XSPE_GPU_CUDA_ROP
     DOC "ROPs are emulated in CUDA (XSPE_GPU=cuda or vk-cuda-rop, without SPIR-V graphics pipelines)")
+if(XSPE_GPU STREQUAL "rocm" OR XSPE_GPU STREQUAL "vk-rocm")
+    set(XSPE_GPU_ROCM ON)
+else()
+    set(XSPE_GPU_ROCM OFF)
+endif()
+xspe_switch(gpu-rocm VAR XSPE_GPU_ROCM
+    DOC "the ROCm host is in the GPU host: RDNA code objects through the HSA runtime (XSPE_GPU=rocm or vk-rocm)")
+if(XSPE_GPU STREQUAL "rocm")
+    set(XSPE_GPU_ROCM_ROP ON)
+else()
+    set(XSPE_GPU_ROCM_ROP OFF)
+endif()
+xspe_switch(gpu-rocm-rop VAR XSPE_GPU_ROCM_ROP
+    DOC "ROPs are emulated in compute on ROCm (XSPE_GPU=rocm, no Vulkan in the build)")
 xspe_switch(vd-hybrid VAR XSPE_VOODOO_HYBRID DEFAULT ON
     DOC "on the Voodoo: what the card cannot do, or does at a higher cost, goes to the CPU host (HYBRID, docs/gfx.md); off: FULL, only the card draws, the rest refused by name and counted")
 xspe_switch(ps4-write-back VAR XSPE_PS4_WRITE_BACK

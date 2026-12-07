@@ -18,6 +18,8 @@
     #:defrdnavop3 #:defrdnatail #:rdna-vop3-forms #:rdna-tail
     ;; the run-time classifier (formats.lisp) and the decoder (decode.lisp)
     #:rdna-format-of #:rdna-format-dwords #:rdna-decode #:rdna-insn-dwords #:rdna-say-op
+    ;; the ROCm host's combinations (rop.lisp)
+    #:*rocm-combinations* #:rocm-combination-roles #:rocm-rop-plan
     ;; the cost models (cost.lisp, cost/<vendor>/<family>/<chip>.lisp)
     #:defrdnacost #:*rdna-cost* #:rdna-op-cost-units
     ;; the code object ROCm loads (elf.lisp)
