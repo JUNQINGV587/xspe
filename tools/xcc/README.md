@@ -122,7 +122,7 @@ alignment allows.
 
 A call of `__xcc_sys(K, ...)` (`<xcc/sys.h>`, for xcc's C library) is the
 bitcode's `sys K`: K a constant, the other arguments in `r0` to `r5`, the
-values below the call kept as across a call.
+values below the call kept as across a call. `__xcc_sqrt(x)` is `fsqrt64`.
 `setjmp(b)`, which no file defines, keeps in `b` the stack pointer and the
 address of the code after it, the values a call keeps kept in the frame;
 `longjmp(b, v)` puts the stack pointer back and goes there with `v` (1 for

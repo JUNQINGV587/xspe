@@ -1656,6 +1656,26 @@ jmp_call(uint32_t n, int d)
 	return 0;
 }
 
+/* a call of __xcc_sqrt(x), which no file defines (tools/xcc/libc/math.c's
+ * sqrt): the bitcode's fsqrt64 */
+static int
+sqrt_call(uint32_t n, int d)
+{
+	uint32_t callee = A_.a[n], a;
+
+	if (A_.kind[callee] != CA_ID || S_.kind[A_.iv[callee]] != CS_FUNC ||
+	    L.units[L.cur].def[A_.iv[callee]] != 0 ||
+	    strcmp(sym_str(S_.name[A_.iv[callee]]), "__xcc_sqrt") != 0)
+		return 0;
+	if (A_.c[n] != 1)
+		refuse("__xcc_sqrt with %u arguments: it takes one", A_.c[n]);
+	a = A_.lst[A_.b[n]];
+	gen(a, d);
+	conv(R(d), A_.ty[a], ct_basic(CT_DOUBLE), R(d + 1));
+	word(O_FSQRT, 3, R(d), R(d), 0);
+	return 1;
+}
+
 static void
 call(uint32_t n, int d)
 {
@@ -1663,7 +1683,7 @@ call(uint32_t n, int d)
 	uint32_t direct = 0, named, nreg, area = 0, at, rt, res = 0;
 	int j, direct_call;
 
-	if (va_area(n, d) || sys_call(n, d) || jmp_call(n, d))
+	if (va_area(n, d) || sys_call(n, d) || jmp_call(n, d) || sqrt_call(n, d))
 		return;
 	if (CT.kind[ft] == CT_PTR)
 		ft = ct_unqual(CT.base[ft]);
