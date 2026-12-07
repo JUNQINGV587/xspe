@@ -3,7 +3,7 @@
 
 The machine: the 2A03 (src/isa/m6502's `rp2a03` model: the NMOS 6502 core without
 decimal mode), its APU, the 2C02 PPU, the controllers and the cartridge. A build with
-`-DXSPE_MACHINE=nes` runs it (`build-nes/kit`, docs/run.md). The bar it is built to is
+`-DXSPE_MACHINE=nes` runs it (`build-nes/kit.nes.rp2a03.hle`, docs/run.md). The bar it is built to is
 AccuracyCoin's 147 tests, which Amberlith runs (`tools/autotests.py accuracycoin`).
 
 The 2A03 runs in its interpreter, on the machine's bus as the Atari 2600's 6507 does

@@ -9,7 +9,7 @@ is `arm946e arm7tdmi`) runs the card's own program when the card has no SDK's mo
 (homebrew: calico's or libnds' ARM7 program, beside the ARM9 as the PS2's IOP beside its EE);
 an SDK's card has its ARM7 side answered by an HLE. A port of [SCARLETNX-NDS]'s
 `src/nds` (`docs/refs.md`). Build with `-DXSPE_MACHINE=nds`; run
-`build-nds/kit [--bios7 FILE] [--saves] IMAGE.nds`.
+`build-nds/kit.nds.arm946e.hle [--bios7 FILE] [--saves] IMAGE.nds`.
 
 ## Areas
 

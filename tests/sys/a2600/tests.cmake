@@ -4,8 +4,8 @@
 # hand-made programs this area assembles itself, evaluated (a2600_dev; the ECL oracle
 # loads the same file, <name>_ecl). The cases print with FORMAT, as the N64's do
 # (tests/sys/n64): they are a load-time check of the machine's globals, not a lowered
-# program -- the machine's lowered code is the binary this build makes (build/kit), which
-# docs/run.md runs.
+# program -- the machine's lowered code is the binary this build makes
+# (build/kit.a2600.mos6507.hle), which docs/run.md runs.
 if(XSPE_MACHINE STREQUAL "a2600")
     set(a2600_t ${CMAKE_CURRENT_LIST_DIR})
     set(a2600_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_M6502}

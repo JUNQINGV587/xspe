@@ -7,7 +7,7 @@ default, the pair a32x86, a block at a time with the interpreter's clock: `src/s
 are answered by an HLE. A port of [SCARLETNX-AGB]'s `src/agb` (`docs/refs.md`): its own
 files' behaviour; the files it took from mGBA (MPL-2.0) are read for facts only, the
 behaviour written from those facts and [NBA]. Build with `-DXSPE_MACHINE=gba`; run
-`build-gba/kit IMAGE.gba`.
+`build-gba/kit.gba.arm7tdmi.hle IMAGE.gba`.
 
 ## The hardware
 

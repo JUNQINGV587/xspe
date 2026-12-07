@@ -215,7 +215,7 @@ ctest --test-dir build -R 'hle_|loader_|lower_loader|lower_hle|lower_sched|lower
   - The frames go to `build/tests/kit_disc/frames`, and the log goes to `build/tests/kit_disc/log.txt`.
 - **`rec_disc`** (`tests/rec/tests.cmake`, only when the build has a recompiler) runs the same disc with the
   interpreter and with the recompiler. The two runs must end the same.
-- The output of the emulator binary (`build/kit`) is the best signal for "what does the game need next".
+- The output of the emulator binary (`build/kit.ps3.cell.hle`) is the best signal for "what does the game need next".
   - The binary logs each call of a TODO or unknown function, and goes on with the default result of the HLE.
   - Its summary line is `run: todo calls N, unknown calls M`.
   - `--insns N` limits the run, `--log 2` logs each import, and `--profile` gives the call counts.

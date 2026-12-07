@@ -12,7 +12,7 @@ own tooling.
 
 ```sh
 cmake -S . -B build-ps5 -DXSPE_MACHINE=ps5 && cmake --build build-ps5 --target kit
-build-ps5/kit --no-gpu eboot.bin          # or a game's directory
+build-ps5/kit.ps5.x86.hle --no-gpu eboot.bin          # or a game's directory
 ```
 
 ```

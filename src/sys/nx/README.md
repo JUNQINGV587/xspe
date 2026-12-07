@@ -37,8 +37,8 @@ said. An update's NSP or XCI (`--update`, or one in the dump itself) is
 laid over the game: its ExeFS is the program's, its RomFS reads the game's
 through its tables.
 
-    build-nx/kit --headless game.nsp
-    build-nx/kit --headless --keys prod.keys --update update.nsp game.xci
+    build-nx/kit.nx.a57.hle --headless game.nsp
+    build-nx/kit.nx.a57.hle --headless --keys prod.keys --update update.nsp game.xci
 
 With `-DXSPE_SERVICES=OFF`
 (no kernel, no hardware) the main thread runs in the A64 interpreter until
@@ -164,11 +164,11 @@ run says each core's pc, EL,
 wait, instructions and ELR/ESR at EL3 and EL1. The fuses read as
 an Icosa in production (RESERVED_ODM4 204h).
 
-    build-nxlle/kit --headless --shot --deterministic --frames 600 hekate.bin --sd ams.img --keys prod.keys
+    build-nxlle/kit.nx.a57.lle --headless --shot --deterministic --frames 600 hekate.bin --sd ams.img --keys prod.keys
     build-nxlle/tools/emummc/emummc --fw FIRMWARE --keys prod.keys --sd ams.img -o sd.simg
-    build-nxlle/kit --headless --shot --deterministic --frames 1500 hekate.bin --sd sd.simg --emmc @0x200000 --keys prod.keys
+    build-nxlle/kit.nx.a57.lle --headless --shot --deterministic --frames 1500 hekate.bin --sd sd.simg --emmc @0x200000 --keys prod.keys
 
-    build-nxlle/kit --headless --shot --deterministic --frames 180 hekate.bin --sd sd.img
+    build-nxlle/kit.nx.a57.lle --headless --shot --deterministic --frames 180 hekate.bin --sd sd.img
 
 The TSEC's Falcon is not described (its ISA, and the
 signed firmware it runs): STARTCPU halts it at once. **Open issue: the

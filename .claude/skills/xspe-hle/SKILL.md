@@ -26,8 +26,8 @@ Read the README of the area first. Its coverage list tells what works and what i
 1. Find the call. Run the game with the log of each call. Read the count of TODO and unknown calls in the summary:
 
    ```sh
-   build/kit --headless --deterministic --log 2 --frames 300 IMAGE 2>&1 | grep -n 'hle: \(TODO\|unknown\)' | head
-   build/kit --no-gpu --deterministic --profile --frames 300 IMAGE 2>&1 | tail -40
+   build/kit.ps3.cell.hle --headless --deterministic --log 2 --frames 300 IMAGE 2>&1 | grep -n 'hle: \(TODO\|unknown\)' | head
+   build/kit.ps3.cell.hle --no-gpu --deterministic --profile --frames 300 IMAGE 2>&1 | tail -40
    ```
 
    Do not print the whole log. `--profile` gives the calls of each HLE function and the guest addresses where the

@@ -9,7 +9,7 @@ services as HLE. Its references are ScarletNX's `src/3ds` and its `docs/platform
 ```
 cmake -S . -B build-ctr -G Ninja -DXSPE_MACHINE=ctr
 cmake --build build-ctr
-build-ctr/kit --headless --deterministic --frames 300 Game.cia
+build-ctr/kit.ctr.arm11.hle --headless --deterministic --frames 300 Game.cia
 ```
 
 `IMAGE` is a CIA (`.cia`), an NCSD (`.3ds`, `.cci`), an NCCH (`.cxi`) or a 3DSX (`.3dsx`).

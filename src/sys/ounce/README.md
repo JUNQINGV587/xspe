@@ -18,8 +18,8 @@ model (below) and the Switch's GPU descriptions.
 
 ```sh
 cmake -S . -B build-ounce -G Ninja -DXSPE_MACHINE=ounce && cmake --build build-ounce
-build-ounce/kit --headless --no-gpu game/exefs
-build-ounce/kit --headless --no-gpu game.nsp
+build-ounce/kit.ounce.a78c.hle --headless --no-gpu game/exefs
+build-ounce/kit.ounce.a78c.hle --headless --no-gpu game.nsp
 ```
 
 A game's NSP or XCI is read in place, with the user's keys, as on `nx`

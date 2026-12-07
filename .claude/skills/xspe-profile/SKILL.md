@@ -22,8 +22,8 @@ input, with the same build options. Give both numbers in the PR body.
 ## The summary of a run
 
 ```sh
-build/kit --headless --deterministic --frames 300 IMAGE 2>&1 | tail -4
-build/kit --headless --deterministic --load-state st/scene.st --frames 60 IMAGE 2>&1 | tail -4
+build/kit.ps3.cell.hle --headless --deterministic --frames 300 IMAGE 2>&1 | tail -4
+build/kit.ps3.cell.hle --headless --deterministic --load-state st/scene.st --frames 60 IMAGE 2>&1 | tail -4
 ```
 
 The last lines give these numbers:
@@ -47,7 +47,7 @@ The share of native instructions tells how much of the guest code the pairs cove
 ### `--profile`
 
 ```sh
-build/kit --no-gpu --deterministic --profile --frames 300 IMAGE 2>&1 | grep -n '^\(calls\|slices\)' | head -40
+build/kit.ps3.cell.hle --no-gpu --deterministic --profile --frames 300 IMAGE 2>&1 | grep -n '^\(calls\|slices\)' | head -40
 ```
 
 `calls N module::function` lists each HLE function with one call or more for each million instructions.
@@ -57,14 +57,14 @@ polls a label or tries a lock again shows at the top. That is a wait, not a cost
 ### perf (Linux)
 
 ```sh
-perf record -g -o $SCRATCH/kit.perf build/kit --no-gpu --deterministic --frames 60 IMAGE
+perf record -g -o $SCRATCH/kit.perf build/kit.ps3.cell.hle --no-gpu --deterministic --frames 60 IMAGE
 perf report -i $SCRATCH/kit.perf --no-children --sort symbol | head -40
 ```
 
 ### pmcstat (FreeBSD)
 
 ```sh
-pmcstat -n 50000 -P CPU_CLK_UNHALTED.THREAD_P -O $SCRATCH/kit.pmc build/kit --no-gpu --deterministic --frames 60 IMAGE
+pmcstat -n 50000 -P CPU_CLK_UNHALTED.THREAD_P -O $SCRATCH/kit.pmc build/kit.ps3.cell.hle --no-gpu --deterministic --frames 60 IMAGE
 pmcstat -R $SCRATCH/kit.pmc -G $SCRATCH/kit.txt
 ```
 

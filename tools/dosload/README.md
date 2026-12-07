@@ -48,6 +48,12 @@ On DOS: put XSPE.COM and PROG.ELF in one folder, then
 XSPE PROG.ELF ARG1 ARG2
 ```
 
+The loader does not look at the name. The emulator binary of an
+`XSPE_PLATFORM=dos` build is `<build>/kit.<console>.<model>.<mode>`, with no
+`.elf`. On DOS it has the name's first 8.3 part, `KIT.N64` for
+`kit.n64.vr4300.hle` (docs/run.md, "MS-DOS"). dos86.py copies `--prog` to
+`PROG.ELF`, whatever its name.
+
 The command line is at most 126 bytes. `SET XSPECON=1` copies the console
 to port 0xE9. `SET XSPEEXIT=1` writes the exit code to port 0xEA. Settings
 are `KIT_<NAME>` variables (`SET KIT_FS_ROOT=C:\SAVE`): DOS keeps the

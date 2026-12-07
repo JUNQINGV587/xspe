@@ -6,8 +6,9 @@ description: "Configure and build xspe: the machines, the build switches and mod
 # Build xspe
 
 A build has two steps. ctil (`tools/ctil/`, C99) lowers the Lisp description to C at build time. The C compiler
-then compiles that C with the resolutes into the binary `build/kit`. The binary has the name of the C prefix
-(`XSPE_PREFIX`, default `kit`).
+then compiles that C with the resolutes into the binary `build/kit.ps3.cell.hle`. The name of the binary is
+`<prefix>.<console>.<model>.<mode>`: the C prefix (`XSPE_PREFIX`, default `kit`), `XSPE_MACHINE`, the main CPU model
+(`XSPE_MACHINE_CPU`) and `XSPE_MODE` (`docs/run.md`, "The binary's name"). The CMake target is always `kit`.
 
 ## Commands
 

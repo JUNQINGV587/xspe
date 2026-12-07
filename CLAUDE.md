@@ -2,8 +2,8 @@
 
 xspe is a meta-recompiler. Each ISA and each machine has one description in Common Lisp (`src/`), from its
 specification. At build time, ctil (`tools/ctil/`, C99) lowers the description to C99. From the guest and host
-descriptions, ctil and `src/isel` also make a recompiler for each guest and host pair. The binary (`build/kit`)
-holds no Lisp runtime.
+descriptions, ctil and `src/isel` also make a recompiler for each guest and host pair. The binary
+(`build/kit.ps3.cell.hle`, `<prefix>.<console>.<model>.<mode>`) holds no Lisp runtime.
 
 The default machine is the PS3. The other machines are the PS1, PS2, PS4, PS5 (a stub), N64 and Vita. The Switch
 (`nx`) and the Switch 2 (`ounce`) are on Horizon (`src/sys/horizon`).
@@ -97,7 +97,7 @@ rules that sessions get wrong, and it points to the skills that hold the procedu
 
 | Task | Command |
 | --- | --- |
-| Configure and build (ctil, the tools, the binary `build/kit`) | `cmake -S . -B build -G Ninja && cmake --build build` |
+| Configure and build (ctil, the tools, the binary `build/kit.ps3.cell.hle`) | `cmake -S . -B build -G Ninja && cmake --build build` |
 | Another machine, in its own build folder | `cmake -S . -B build-ps1 -G Ninja -DXSPE_MACHINE=ps1` |
 | The Switch | `cmake -S . -B build-nx -G Ninja -DXSPE_MACHINE=nx` |
 | All tests | `ctest --test-dir build -j3` |
@@ -105,7 +105,7 @@ rules that sessions get wrong, and it points to the skills that hold the procedu
 | Accept new golden output | `cmake -B build -DXSPE_ACCEPT=ON && ctest --test-dir build -L golden -R NAME`, then `cmake -B build -DXSPE_ACCEPT=OFF` |
 | The ECL oracle | `cmake -B build -DXSPE_ECL_ORACLE=ON && ctest --test-dir build -L oracle -j3` |
 | Check the generated Lisp against its generator | `cmake -B build -DXSPE_REGEN=ON && ctest --test-dir build -R _regen` |
-| Run a game | `build/kit --headless --deterministic --frames 300 IMAGE` (`docs/run.md`) |
+| Run a game | `build/kit.ps3.cell.hle --headless --deterministic --frames 300 IMAGE` (`docs/run.md`, "The binary's name") |
 
 The `xspe-build` and `xspe-test` skills give the details: the switches, the labels, what each slow test checks, and
 the tests that skip with no message.

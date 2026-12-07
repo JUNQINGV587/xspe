@@ -3,6 +3,7 @@
 ## Index
 
 * [Building](#building)
+  * [The binary's name](#the-binarys-name)
 * [Usage](#usage)
 * [Mode, time and guest threads](#mode-time-and-guest-threads)
 * [Options of every machine](#options-of-every-machine)
@@ -35,8 +36,9 @@
 * [Tests that run the binary](#tests-that-run-the-binary)
 * [Keeping this document current](#keeping-this-document-current)
 
-The build makes one emulator binary, named after the C prefix (`build/kit`
-with the default `XSPE_PREFIX`). It holds the machine the build selected
+The build makes one emulator binary, named after the C prefix, the console,
+the CPU model and the mode (`build/kit.ps3.cell.hle` with the defaults, see
+[The binary's name](#the-binarys-name)). It holds the machine the build selected
 (`XSPE_MACHINE=ps3`), the recompiler for the CPU host (`XSPE_HOST=x86`) and
 the presenter for the GPU host (`XSPE_GPU=vk`). All of it is lowered from the
 description by ctil at build time.
@@ -73,6 +75,43 @@ The configure refuses Clang 22: LLVM 22's x86 code generator miscompiles
 vector shifts on AVX-512 targets at -O2 and above, which a build for an
 AVX-512 CPU is (`cmake/compilercheck.cmake` says how). Use Clang 23 or
 later; `-DXSPE_ALLOW_LLVM22=ON` builds with 22 anyway, with a warning.
+
+### The binary's name
+
+The binary is `<prefix>.<console>.<model>.<mode>`, in lower case
+(`cmake/kit.cmake`). The prefix is `XSPE_PREFIX` (`kit`), the console
+`XSPE_MACHINE` and the mode `XSPE_MODE`. The model is the machine's main CPU:
+`XSPE_MACHINE_CPU` in its `src/sys/<machine>/machine.cmake`, the model that
+the window's title also gives. A machine that sets no `XSPE_MACHINE_CPU`
+takes the first model of its first guest (`XSPE_<ISA>_MODELS`). A guest
+without models gives the name of its ISA. Thus the builds of two machines or
+two modes can be in one folder. The CMake target is always `kit`
+(`--target kit`, `$<TARGET_FILE:kit>` in the tests).
+
+| Machine | Name with the default mode |
+|---|---|
+| PS3 | `kit.ps3.cell.hle` |
+| PS2 | `kit.ps2.r5900.hle` |
+| PS1 | `kit.ps1.r3000a.hle` |
+| PS4, PS5 | `kit.ps4.x86.hle`, `kit.ps5.x86.hle` |
+| PSP | `kit.psp.allegrex.hle` |
+| Vita | `kit.vita.a9.hle` |
+| Switch | `kit.nx.a57.hle` (`kit.nx.a57.mle`, `kit.nx.a57.lle`) |
+| Switch 2 | `kit.ounce.a78c.hle` |
+| N64 | `kit.n64.vr4300.hle` |
+| GameCube | `kit.gc.gekko.hle` |
+| 3DS | `kit.ctr.arm11.hle` |
+| DS | `kit.nds.arm946e.hle` |
+| GBA | `kit.gba.arm7tdmi.hle` |
+| Game Boy, Color | `kit.gb.sm83.hle`, `kit.gbc.sm83.hle` |
+| NES | `kit.nes.rp2a03.hle` |
+| Atari 2600 | `kit.a2600.mos6507.hle` |
+| Xbox | `kit.xbox.p3.mle` |
+| JVM | `kit.jvm.se21.hle` |
+
+An option that changes the model (`-DXSPE_PPC_MODEL`, `-DXSPE_A32_MODELS`)
+changes the name too. On MS-DOS the binary has the same name and no `.elf`
+([MS-DOS](#ms-dos)).
 
 A build is specific to the system that makes it (README, "Builds are
 specific to the building system"): the C is compiled with
@@ -196,11 +235,11 @@ Examples:
 
 ```sh
 # a game in a window (a gamepad or the keyboard is pad 0)
-build/kit game.iso
+build/kit.ps3.cell.hle game.iso
 # 300 frames offscreen, each written as a PPM
-build/kit --headless --deterministic --frames 300 --dump-frames frames game.iso
+build/kit.ps3.cell.hle --headless --deterministic --frames 300 --dump-frames frames game.iso
 # a test program, its TTY in a file
-build/kit --no-gpu --deterministic --tty tty.log test.ppu.self
+build/kit.ps3.cell.hle --no-gpu --deterministic --tty tty.log test.ppu.self
 ```
 
 ## What the command line refuses
@@ -211,9 +250,9 @@ The line names the value given, and for an option the binary does not have,
 the one it is near:
 
 ```
-$ build-ps1/kit --bioses scph1001.bin game.cue
+$ build-ps1/kit.ps1.r3000a.hle --bioses scph1001.bin game.cue
 kit: unknown option --bioses (did you mean --bios?); kit --help lists the options
-$ build-ps1/kit --cpi 0 game.cue
+$ build-ps1/kit.ps1.r3000a.hle --cpi 0 game.cue
 kit: --cpi takes 1 to 64, and was given 0; kit --help lists the options
 ```
 
@@ -559,7 +598,7 @@ the frame it applied at, as a pad script: a session replays with
 options): its commands apply as the frames come.
 
 ```sh
-build/kit --headless --deterministic --control --control-log play.pad game.iso
+build/kit.ps3.cell.hle --headless --deterministic --control --control-log play.pad game.iso
 run 900
 press cross
 run 5
@@ -577,9 +616,9 @@ image's), then the state replaces the machine's:
 ```sh
 # once: boot to the bike ride without the GPU (about 5 minutes), keeping states
 printf 'run 2850\nsave st/f2850.st\nrun 550\nsave st/f3400.st\nquit\n' |
-  build/kit --no-gpu --deterministic --control --pad-script bike.pad game.iso
+  build/kit.ps3.cell.hle --no-gpu --deterministic --control --pad-script bike.pad game.iso
 # then, as often as needed: 60 frames from the ride in 25 s
-build/kit --headless --deterministic --control --pad-script bike.pad --load-state st/f3400.st game.iso
+build/kit.ps3.cell.hle --headless --deterministic --control --pad-script bike.pad --load-state st/f3400.st game.iso
 ```
 
 What a state holds is declared by the machine (`define-lv2-state` in
@@ -802,7 +841,7 @@ summary, 2 every syscall and RPC call. Its own options are in its page,
 
 ```sh
 cmake -S . -B build-ps2 -G Ninja -DXSPE_MACHINE=ps2 && ninja -C build-ps2 kit
-build-ps2/kit --headless --deterministic --frames 1800 --dump-frames /tmp/frames "Vib-Ripple (Japan).bin"
+build-ps2/kit.ps2.r5900.hle --headless --deterministic --frames 1800 --dump-frames /tmp/frames "Vib-Ripple (Japan).bin"
 ```
 
 The summary: instructions, vertical blanks, pictures, threads, syscalls;
@@ -826,7 +865,7 @@ picture through Vulkan.
 
 ```sh
 cmake -S . -B build-ps1 -DXSPE_MACHINE=ps1 && cmake --build build-ps1 --target kit
-build-ps1/kit [options] IMAGE
+build-ps1/kit.ps1.r3000a.hle [options] IMAGE
 ```
 
 `IMAGE` is a CUE sheet with its BIN tracks (`.cue`), a raw single-track
@@ -864,11 +903,11 @@ the image did not boot, 2 for a refused command line.
 
 ```sh
 # Vib-Ribbon headless, every 100th frame as an exact 512 x 240 PPM
-build-ps1/kit --headless --deterministic --frames 3000 --present-every 100 \
+build-ps1/kit.ps1.r3000a.hle --headless --deterministic --frames 3000 --present-every 100 \
     --width 512 --height 240 --dump-frames /tmp/vib \
     "/tank/ps1/Vib Ribbon (Europe) (En,Fr,De,Es,It)/Vib-Ribbon (Europe) (En,Fr,De,Es,It).cue"
 # into its first stage with a pad script (tests/sys/ps1/game.pad), sound to a file
-KIT_AUDIO_OUT=/tmp/vib.raw build-ps1/kit --no-gpu --deterministic --frames 3000 \
+KIT_AUDIO_OUT=/tmp/vib.raw build-ps1/kit.ps1.r3000a.hle --no-gpu --deterministic --frames 3000 \
     --pad-script tests/sys/ps1/game.pad "/tank/ps1/Vib Ribbon (Europe) (En,Fr,De,Es,It)/Vib-Ribbon (Europe) (En,Fr,De,Es,It).cue"
 ```
 
@@ -918,7 +957,7 @@ Vulkan. The modes are `hle` (the default) and `lle`
 
 ```sh
 cmake -S . -B build-n64 -G Ninja -DXSPE_MACHINE=n64 && cmake --build build-n64 --target kit
-build-n64/kit [options] IMAGE
+build-n64/kit.n64.vr4300.hle [options] IMAGE
 ```
 
 `IMAGE` is a cartridge's ROM image: `.z64` (big-endian), `.v64`
@@ -968,7 +1007,7 @@ mode is `hle`: the IPL is not run.
 
 ```sh
 cmake -S . -B build-gc -G Ninja -DXSPE_MACHINE=gc && cmake --build build-gc --target kit
-build-gc/kit [options] IMAGE
+build-gc/kit.gc.gekko.hle [options] IMAGE
 ```
 
 `IMAGE` is a DOL (a program built with devkitPPC and libogc). It starts as
@@ -1003,7 +1042,7 @@ machine: the console has no firmware.
 
 ```sh
 cmake -S . -B build-a2600 -G Ninja -DXSPE_MACHINE=a2600 && cmake --build build-a2600 --target kit
-build-a2600/kit [options] IMAGE
+build-a2600/kit.a2600.mos6507.hle [options] IMAGE
 ```
 
 `IMAGE` is a cartridge image of 2 KiB or 4 KiB, told apart by its size: a 2 KiB
@@ -1047,8 +1086,17 @@ has no other state).
 ## MS-DOS
 
 A build with `-DXSPE_PLATFORM=dos -DXSPE_HOST=i386 -DXSPE_I386_MODELS=i486`
-makes the binary for MS-DOS: `<build>/kit.elf`, a static 32-bit ELF. The
-loader `XSPE.COM` runs it (tools/dosload/README.md). clang and ld.lld are
+makes the binary for MS-DOS: `<build>/kit.n64.vr4300.hle`, a static 32-bit
+ELF, with the same name as on unix ([The binary's name](#the-binarys-name))
+and no `.elf`. The loader `XSPE.COM` runs it (tools/dosload/README.md).
+DOS uses names of 8.3 characters, and xspe does not make a short name: it
+uses the name's first 8.3 part, `KIT.N64` (`kit` and the first three
+characters of the console). Copy the binary to the DOS disk under that name
+(`mcopy -i disk.img build-dos/kit.n64.vr4300.hle ::/KIT.N64`; a copy that
+keeps long names gives a short name of its own, `KITN64~1.HLE`). This
+assumes that a DOS build is HLE, as most are, and that no two builds on one
+disk have the same short name: `kit.ps3.cell.hle` and `kit.ps3.cell.mle`
+are both `KIT.PS3`. clang and ld.lld are
 necessary. The build has no Vulkan, SDL 3, FFmpeg or host threads. Guest
 memory is one window of at most 1 GiB. Measure the speed with an
 `XSPE_MODE=hle` build.
@@ -1062,7 +1110,7 @@ cmake --build build-dos --target kit dosload
 On DOS (FreeDOS or MS-DOS with HimemX, no EMM386, an i486 with an FPU):
 
 ```
-XSPE KIT.ELF --no-gpu D:\240P.Z64
+XSPE KIT.N64 --no-gpu D:\240P.Z64
 ```
 
 The N64 shows its pictures on a 3dfx Voodoo2 when there is one
@@ -1120,7 +1168,7 @@ on IA-32"); `--spu-lockstep` checks each SPU block against the
 interpreter. On DOS:
 
 ```
-XSPE KIT.ELF --deterministic --fs-root FS D:\BASIC.ELF
+XSPE KIT.PS3 --deterministic --fs-root FS D:\BASIC.ELF
 ```
 
 DOS has no host threads, so the guest threads are always on the
@@ -1169,7 +1217,7 @@ unknown).
 ```sh
 cmake -S . -B build-vita -DXSPE_MACHINE=vita
 cmake --build build-vita --target kit -j3
-build-vita/kit [options] GAME
+build-vita/kit.vita.a9.hle [options] GAME
 ```
 
 `GAME` is a game's folder as the console keeps it, `ux0:app/<title ID>`
@@ -1211,7 +1259,7 @@ taken as clip coordinates, a sampled texture when the program has a sampler).
 
 ```sh
 # LittleBigPlanet with its update, 5 million instructions
-build-vita/kit --no-gpu --deterministic --insns 5M /tank/vita/LittleBigPlanet/app/PCSA00017
+build-vita/kit.vita.a9.hle --no-gpu --deterministic --insns 5M /tank/vita/LittleBigPlanet/app/PCSA00017
 ```
 
 The summary: instructions, vblanks, frame buffers set and shown, HLE
@@ -1236,7 +1284,7 @@ system update, not an image of a console's eMMC) and a keys file:
 
 ```sh
 build/tools/emummc/emummc --fw FIRMWARE --keys prod.keys --sd sd.img -o sd.simg
-build/kit --headless --frames 1500 hekate.bin --sd sd.simg --keys prod.keys
+build-nxlle/kit.nx.a57.lle --headless --frames 1500 hekate.bin --sd sd.simg --keys prod.keys
 ```
 
 `sd.simg` is the SD card image `sd.img` (an MBR, a FAT32 first partition:
@@ -1273,7 +1321,7 @@ it runs as with `--no-gpu`, so it needs neither Vulkan nor SDL3.
 ```sh
 cmake -S . -B build-jvm -DXSPE_MACHINE=jvm -DXSPE_WITH_FFMPEG=OFF -DXSPE_WITH_VULKAN=OFF -DXSPE_WITH_SDL3=OFF
 cmake --build build-jvm --target kit -j2
-build-jvm/kit [options] Hello.class
+build-jvm/kit.jvm.se21.hle [options] Hello.class
 ```
 
 The class file is read through the platform's host files. A "frame" is a
@@ -1288,7 +1336,7 @@ On FreeBSD, use `pmcstat` with `--no-gpu`. It stops sampling once the NVIDIA
 driver is loaded.
 
 ```sh
-pmcstat -n 50000 -P CPU_CLK_UNHALTED.THREAD_P -O /tmp/kit.pmc build/kit --no-gpu --deterministic --frames 60 game.iso
+pmcstat -n 50000 -P CPU_CLK_UNHALTED.THREAD_P -O /tmp/kit.pmc build/kit.ps3.cell.hle --no-gpu --deterministic --frames 60 game.iso
 pmcstat -R /tmp/kit.pmc -G /tmp/kit.txt     # call graph, hottest functions first
 ```
 

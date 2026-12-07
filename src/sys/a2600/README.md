@@ -4,7 +4,7 @@
 The machine: the MOS 6507 (a 6502 with 13 address lines and no interrupt pins,
 `src/isa/m6502`, model `mos6507`) at 1.19 MHz, the TIA (the picture and the
 sound) and the 6532 RIOT (128 bytes of RAM, two I/O ports, an interval timer).
-A build with `-DXSPE_MACHINE=a2600` runs it (`build-a2600/kit`, docs/run.md).
+A build with `-DXSPE_MACHINE=a2600` runs it (`build-a2600/kit.a2600.mos6507.hle`, docs/run.md).
 
 The 6507 runs in its interpreter (the interp switch: no 6502 -> x86-64
 recompiler yet) and every bus cycle goes through the machine's memory map

@@ -9,7 +9,7 @@ compared with [XPS1EMU] (xps1emu, built on the host).
 
 ```sh
 cmake -S . -B build-ps1 -DXSPE_MACHINE=ps1 && cmake --build build-ps1 --target kit
-build-ps1/kit "/tank/ps1/Vib Ribbon (Europe) (En,Fr,De,Es,It)/Vib-Ribbon (Europe) (En,Fr,De,Es,It).cue"
+build-ps1/kit.ps1.r3000a.hle "/tank/ps1/Vib Ribbon (Europe) (En,Fr,De,Es,It)/Vib-Ribbon (Europe) (En,Fr,De,Es,It).cue"
 ```
 
 ([docs/run.md](../../../docs/run.md), "The PS1", has the options.)
