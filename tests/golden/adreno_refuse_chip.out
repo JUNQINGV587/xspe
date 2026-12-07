@@ -1,0 +1,3 @@
+GRAS_SU_STEREO_CNTL on A6XX:
+ctil: <src>/src/isa/adreno/defregs.lisp:<line>: the register GRAS_SU_STEREO_CNTL does not exist on A6XX (it exists on A8XX and later): (ERROR "the ~A ~A does not exist on A~DXX (it exists on ~{~A~^; ~})" WHAT NAME CHIP (MAPCAR (LAMBDA (F) (ADRENO-CHIPS-TEXT (NTHCDR 4 F))) ALL))
+[exit 1]

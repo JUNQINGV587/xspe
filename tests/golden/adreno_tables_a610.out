@@ -1,0 +1,40 @@
+model a610: chip A6XX, ir3 generation 600
+183 enums, 101 bitsets, 78 domains, 2147 registers, 184 arrays
+on this chip: 920 registers of domain A6XX, 66 arrays
+CP_RB_BASE: 0800h, 64 bits, fields 
+CP_RB_CNTL: 0802h, 32 bits, fields 
+RBBM_STATUS: 0210h, 32 bits, fields GPU_BUSY_IGN_AHB GPU_BUSY_IGN_AHB_CP HLSQ_BUSY VSC_BUSY TPL1_BUSY SP_BUSY UCHE_BUSY VPC_BUSY VFD_BUSY TESS_BUSY PC_VSD_BUSY PC_DCALL_BUSY COM_DCOM_BUSY LRZ_BUSY A2D_BUSY CCU_BUSY RB_BUSY RAS_BUSY TSE_BUSY VBIF_BUSY GFX_DBGC_BUSY CP_BUSY CP_AHB_BUSY_CP_MASTER CP_AHB_BUSY_CX_MASTER
+GRAS_SU_CNTL: 8090h, 32 bits, fields RENDERTARGETINDEXINCR VIEWPORTINDEXINCR UNK20 CULL_FRONT CULL_BACK FRONT_CW LINEHALFWIDTH POLY_OFFSET UNK12 LINE_MODE UNK15 MULTIVIEW_ENABLE
+RB_DEPTH_CNTL: 8871h, 32 bits, fields Z_TEST_ENABLE Z_WRITE_ENABLE ZFUNC Z_CLAMP_ENABLE Z_READ_ENABLE Z_BOUNDS_ENABLE
+SP_VS_CONFIG: A823h, 32 bits, fields BINDLESS_TEX BINDLESS_SAMP BINDLESS_UAV BINDLESS_UBO ENABLED NTEX NSAMP NUAV
+RB_MRT[i].BUF_INFO: 8820h + 8 i + 2, 8 elements
+GRAS_CL_VIEWPORT[i].XOFFSET: 8010h + 6 i + 0, 16 elements
+GRAS_SC_SCREEN_SCISSOR[i].TL: 80B0h + 2 i + 0, 16 elements
+the name at 8090h: GRAS_SU_CNTL
+the name at 8822h: RB_MRT[0].BUF_INFO
+the name at 882Ah: RB_MRT[0x1].BUF_INFO
+the name at 8010h: GRAS_CL_VIEWPORT[0].XOFFSET
+the name at 80B0h: GRAS_SC_SCREEN_SCISSOR[0].TL
+the name at 0800h: CP_RB_BASE
+the name at 8209h: none on this chip
+GRAS_SU_CNTL.CULL_BACK: bits 1..1, boolean
+DI_PT_TRILIST 4, CP_DRAW_INDX_OFFSET 38h, CP_LOAD_STATE6_FRAG 34h, the opcode 46h is CP_EVENT_WRITE
+GRAS_SU_CNTL with CULL_BACK and FRONT_CW: 00000006
+ir3 on generation 600: 218 instructions, 264 leaves of every root
+9 pairs of leaves one word matches both (refused by the decoder, as isaspec does):
+  ldl and ldib.b: C060000000E18001
+  ldp and ldib.b: C0A0000000E18001
+  ldlw and ldib.b: C2A0000000E18001
+  stl and stib.b: C120010000E74000
+  stl and ldib.b: C120010000E18000
+  stp and stib.b: C160010000E74000
+  stp and ldib.b: C160010000E18000
+  stlw and stib.b: C2E0010000E74000
+  stlw and ldib.b: C2E0010000E18000
+nop: 00000000_00000000, fields 
+add.f: 40000104_00000000, fields REPEAT=1 DST=4
+mov-gpr: 20000001_00000000, fields DST=1
+end: 03000000_00000000, fields 
+bary.f: 47200002_00000000, fields DST=2
+alias: not on this generation
+[exit 0]

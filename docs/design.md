@@ -310,6 +310,7 @@ src/isa/nv2a      the Xbox's GPU (the NVIDIA NV2A): MMIO, the PFIFO pusher, the 
                   graphics state, the vertex program (MAC and ILU slots), the register combiners
 src/isa/vu        the PS2's vector units in micro mode (upper and lower ISAs) and the VIF
 src/isa/rdna      AMD RDNA (gfx10), the PS5 GPU's shaders: a wave's state and the encoding families (a stub)
+src/isa/adreno    Qualcomm Adreno (a6xx-a8xx): the register database, PM4 packets and ir3, from Mesa's XML
 src/isa/sm89      NVIDIA Ada Lovelace (SM89) shaders: 128-bit host<->guest ISA, scheduling control-code bits,
                   and DocumentSASS scheduling cost models (src/isa/sm89/cost, src/isa/sm86/cost, src/isa/cuda/cost)
 src/isa/vk        Vulkan as an ISA: commands, structs, the abstract graphics

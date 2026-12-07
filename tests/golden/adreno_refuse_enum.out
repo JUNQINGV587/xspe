@@ -1,0 +1,3 @@
+pc_di_index_size's INDEX_SIZE_INVALID:
+ctil: <src>/src/isa/adreno/defregs.lisp:<line>: the enum pc_di_index_size's value INDEX_SIZE_INVALID has no number in the database (rnn.c gives it none, gen_header.py 0): (ERROR "the enum ~A's value ~A has no number in the database (rnn.c gives it none, gen_header.py 0)" ENUM VALUE)
+[exit 1]

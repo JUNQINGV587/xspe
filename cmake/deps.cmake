@@ -5,7 +5,7 @@
 # src/isa/sm53/gen, src/isa/gcdsp/gen, src/isa/r700/gen, src/isa/sm83/gen) is in the tree. XSPE_REGEN fetches the inputs so
 # the generators and their regeneration tests can run.
 include_guard(GLOBAL)
-option(XSPE_REGEN "Fetch generator inputs (SPIR-V grammar, Intel SDM, Vulkan registry and profiles, DirectX-Headers, riscv-opcodes, open-gpu-doc, nvgpu, binutils, the GameCube DSP manual, AMD's R700 guide, gb-opcodes) and test the generated Lisp" OFF)
+option(XSPE_REGEN "Fetch generator inputs (SPIR-V grammar, Intel SDM, Vulkan registry and profiles, DirectX-Headers, riscv-opcodes, open-gpu-doc, nvgpu, binutils, the GameCube DSP manual, AMD's R700 guide, gb-opcodes, Mesa) and test the generated Lisp" OFF)
 if(XSPE_REGEN)
     if(NOT DEFINED CPM_SOURCE_CACHE AND DEFINED ENV{CPM_SOURCE_CACHE})
         set(CPM_SOURCE_CACHE "$ENV{CPM_SOURCE_CACHE}" CACHE PATH "Directory to download CPM dependencies")
@@ -301,6 +301,13 @@ if(XSPE_REGEN)
     set(XSPE_PDP11_OPC "${binutils_SOURCE_DIR}/opcodes/pdp11-opc.c" CACHE INTERNAL "binutils' PDP-11 opcode table")
     # the Alpha encodings (src/isa/alpha/gen, tools/alphagen): the same binutils
     set(XSPE_ALPHA_OPC "${binutils_SOURCE_DIR}/opcodes/alpha-opc.c" CACHE INTERNAL "binutils' Alpha opcode table")
+    # the Adreno GPUs' register database and ir3 (src/isa/adreno/gen, tools/adrenogen): Mesa's release
+    # tarball, MIT for src/freedreno; its reference decodes (src/freedreno/tests/reference) judge the tables
+    AddJsonPackage(NAME mesa DOWNLOAD_ONLY FORCE_BUNDLED_PACKAGE ON)
+    set(XSPE_MESA_DIR "${mesa_SOURCE_DIR}" CACHE INTERNAL "Mesa's sources")
+    string(JSON XSPE_MESA_VERSION GET "${xspe_cpm_json}" mesa version)
+    string(JSON XSPE_MESA_SHA512 GET "${xspe_cpm_json}" mesa hash)
+    message(STATUS "Mesa: ${XSPE_MESA_DIR}")
 endif()
 
 # Test data (not generator inputs): Tom Harte's SingleStepTests for the 6502

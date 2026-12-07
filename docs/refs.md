@@ -10,6 +10,7 @@
   * [Host: Direct3D 12 (src/isa/dx12)](#host-direct3d-12-srcisadx12)
   * [Host: DirectX Bytecode (src/isa/dxbc)](#host-directx-bytecode-srcisadxbc)
   * [GPU: AMD GCN (src/isa/gcn)](#gpu-amd-gcn-srcisagcn)
+  * [GPU: Qualcomm Adreno (src/isa/adreno)](#gpu-qualcomm-adreno-srcisaadreno)
   * [RISC-V (src/isa/rv64, the skeleton of docs/isa.md)](#risc-v-srcisarv64-the-skeleton-of-docsisamd)
   * [MIPS (src/isa/mips: the PS1's R3000A, the PS2's R5900, the N64's VR4300 and RSP, the PSP's Allegrex)](#mips-srcisamips-the-ps1s-r3000a-the-ps2s-r5900-the-n64s-vr4300-and-rsp-the-psps-allegrex)
   * [AArch64 and the Switch's GPUs (src/isa/a64, src/isa/sm53, src/isa/sm86)](#aarch64-and-the-switchs-gpus-srcisaa64-srcisasm53-srcisasm86)
@@ -464,6 +465,44 @@ they belong to.
   `eh_frame_ptr_enc`, the encoded `eh_frame_ptr`; the DWARF pointer
   encodings, 10.5.1): the unwind information libkernel reports
   (src/sys/orbis/hle/posix.lisp). *Version as named.*
+
+### GPU: Qualcomm Adreno (src/isa/adreno)
+
+- **[MESAFD]** The Mesa project. *Mesa 26.3.1*, the release tarball
+  https://archive.mesa3d.org/mesa-26.3.1.tar.xz, SHA-512
+  `9d56fe98a0b3199f671363c1e3c195eaf5a7465cff6b4fddf6663ca2272537f950b666c466468f5e94318d660f6ef503c4e523feda42c0d1ef89b31392a26272`
+  (pinned in cpmfile.json as `mesa`, fetched only with XSPE_REGEN). Its
+  freedreno driver's descriptions, MIT ("Copyright 2013" with Rob Clark and
+  Ilia Mirkin as authors, `src/freedreno/registers/freedreno_copyright.xml`;
+  "Copyright (C) 2020 Google, Inc." on each `src/freedreno/isa/*.xml`):
+  `src/freedreno/registers/adreno/a6xx.xml` and what it imports (the
+  register database: the A6XX domain with the a7xx and a8xx registers, the
+  PM4 packets' opcodes and payloads in `adreno_pm4.xml`, the enums), read by
+  tools/adrenogen into src/isa/adreno/gen/regs.lisp; `src/freedreno/isa/ir3.xml`
+  and what it imports (isaspec's description of ir3), into
+  src/isa/adreno/gen/ir3.lisp. Read for facts, MIT: `registers/gen_header.py`
+  (its builtin field types, which adrenogen accepts), `common/freedreno_pm4.h`
+  (the PKT4 and PKT7 headers, src/isa/adreno/pm4.lisp),
+  `common/freedreno_devices.py` (the a610's and the a830's properties,
+  src/isa/adreno/model/), `compiler/isaspec/isa.py` and
+  `isaspec_decode_impl.c` (the checks adrenogen repeats; a word two leaves
+  match is refused), `ir3/ir3_shader.c` (isaspec's gpu id is the generation
+  times 100).
+- **[QCKGSL]** Qualcomm. *KGSL*, the Adreno kernel driver of Android, as
+  CodeLinaro publishes it, https://git.codelinaro.org/clo/la/platform/vendor/qcom/opensource/graphics-kernel,
+  branch `gfx-kernel.lnx.16.0.r15-rel`, commit
+  `7f4e7b2763c099d927ae41f8209fa054a7f6891c` (2026-08-09), GPL-2.0-only:
+  read for facts only, nothing taken, to check what [MESAFD] gives.
+  `adreno_pm4types.h`: the PKT4 and PKT7 header layouts and parity
+  (`cp_type4_packet`, `cp_type7_packet`, `pkt_is_type4`, `pkt_is_type7`,
+  checked against src/isa/adreno/pm4.lisp); `a6xx_reg.h`, `gen8_reg.h`:
+  register offsets (A6XX_CP_RB_BASE 0x800, A6XX_CP_RB_CNTL 0x802,
+  A6XX_RBBM_STATUS 0x210, checked in tests/isa/adreno/tables.lisp);
+  `adreno-gpulist.h`: the a610's GMEM (SZ_128K + SZ_4K) and its highest bank
+  bit (14, where [MESAFD]'s table says 13). Its uapi header
+  `include/uapi/linux/msm_kgsl.h` (GPL-2.0 WITH Linux-syscall-note), the
+  ioctl interface, is what the KGSL resolute will call
+  (src/isa/adreno/README.md, "Next: the resolute").
 
 ### RISC-V (src/isa/rv64, the skeleton of docs/isa.md)
 

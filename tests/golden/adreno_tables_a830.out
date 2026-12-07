@@ -1,0 +1,47 @@
+model a830: chip A8XX, ir3 generation 800
+183 enums, 101 bitsets, 78 domains, 2147 registers, 184 arrays
+on this chip: 1066 registers of domain A6XX, 100 arrays
+CP_RB_BASE: 0800h, 64 bits, fields 
+CP_RB_CNTL: 0802h, 32 bits, fields 
+RBBM_STATUS: 0012h, 32 bits, fields GPU_BUSY_IGN_AHB GPU_BUSY_IGN_AHB_CP SLICE_BUSY_IGN_CP CP_SLICE_BUSY UNSLICE_BUSY_IGN_AHB UNSLICE_BUSY_IGN_AHB_CP CP_SLICE_RL_BUSY UNSLICE_TOP_BUSY UFC_BUSY HLSQ_BUSY VSC_BUSY UCHE_BUSY VPC_BUSY PC_BUSY CMP_BUSY DCMP_BUSY VBIF_GX_BUSY DBGC_PERF_BUSY GFX_DBGC_BUSY CP_BUSY CP_AHB_BUSY_CP_MASTER CP_AHB_BUSY_CX_MASTER
+GRAS_SU_CNTL: 8209h, 32 bits, fields CULL_FRONT CULL_BACK FRONT_CW LINEHALFWIDTH POLY_OFFSET UNK12 LINE_MODE UNK15 MULTIVIEW_ENABLE
+RB_DEPTH_CNTL: 8871h, 32 bits, fields Z_TEST_ENABLE Z_WRITE_ENABLE ZFUNC Z_CLAMP_ENABLE Z_READ_ENABLE Z_BOUNDS_ENABLE O_DEPTH_01_CLAMP_EN
+SP_VS_CONFIG: A823h, 32 bits, fields BINDLESS_TEX BINDLESS_SAMP BINDLESS_UAV BINDLESS_UBO ENABLED NTEX NSAMP NUAV
+RB_MRT[i].BUF_INFO: 8820h + 8 i + 2, 8 elements
+GRAS_CL_VIEWPORT[i].XOFFSET: 82D0h + 6 i + 0, 16 elements
+GRAS_SC_SCREEN_SCISSOR[i].TL: 8240h + 2 i + 0, 16 elements
+the name at 8090h: GRAS_QUALITY_BUFFER_BASE
+the name at 8822h: RB_MRT[0].BUF_INFO
+the name at 882Ah: RB_MRT[0x1].BUF_INFO
+the name at 8010h: none on this chip
+the name at 80B0h: none on this chip
+the name at 0800h: CP_RB_BASE
+the name at 8209h: GRAS_SU_CNTL
+GRAS_SU_CNTL.CULL_BACK: bits 1..1, boolean
+DI_PT_TRILIST 4, CP_DRAW_INDX_OFFSET 38h, CP_LOAD_STATE6_FRAG 34h, the opcode 46h is CP_EVENT_WRITE7
+GRAS_SU_CNTL with CULL_BACK and FRONT_CW: 00000006
+ir3 on generation 800: 233 instructions, 281 leaves of every root
+16 pairs of leaves one word matches both (refused by the decoder, as isaspec does):
+  mova-r-immed and mov-immed: 204200F400000000
+  mova-r-gpr and mov-gpr: 200200F400000000
+  mova-r-gpr and movs-immed: 200200F480000000
+  mova-r-gpr and movs-a0: 200200F4C0000000
+  mova-r-gpr and mov-relgpr: 200200F400000800
+  mova-r-gpr and mov-relconst: 200200F400000C00
+  ldl and ldib.b: C060000000E18001
+  ldp and ldib.b: C0A0000000E18001
+  ldlw and ldib.b: C2A0000000E18001
+  stl and stib.b: C120010000E74000
+  stl and ldib.b: C120010000E18000
+  stp and stib.b: C160010000E74000
+  stp and ldib.b: C160010000E18000
+  stlw and stib.b: C2E0010000E74000
+  stlw and ldib.b: C2E0010000E18000
+  ray_intersection and ldib.b: C3A0000000618001
+nop: 00000000_00000000, fields 
+add.f: 40000104_00000000, fields REPEAT=1 DST=4
+mov-gpr: 20000001_00000000, fields DST=1
+end: 03000000_00000000, fields 
+bary.f: 47200002_00000000, fields DST=2
+alias: E4000000_00000000, fields 
+[exit 0]

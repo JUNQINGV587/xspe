@@ -1,0 +1,18 @@
+;;;; a610.lisp - the Adreno model a610: an a6xx (gen 1, low tier), the Snapdragon 662's GPU (the Poco M3's).
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; :chip is the register database's variant (A6XX, 6: gen/regs.lisp's :chip), :isa-gen ir3's
+;;;; generation as isaspec counts it (100 times the chip, ir3_shader.c's compiler->gen * 100:
+;;;; gen/ir3.lisp's :gen). The rest are Mesa's freedreno_devices.py for GPUId(610) ([MESAFD]):
+;;;; a6xx_base and a6xx_gen1_low, num_ccu 1, tiles aligned to 32 x 16 and at most 1024 x 1024, 16 VSC
+;;;; pipes, 16 KiB of compute shared memory, wave granularity 1, 2048 fibers per SP. Qualcomm's KGSL
+;;;; ([QCKGSL], adreno-gpulist.h, adreno_gpu_core_a610) gives the same GPU 132 KiB of GMEM (SZ_128K +
+;;;; SZ_4K) and a highest bank bit of 14, where Mesa's table says 13 (not used here yet).
+
+(in-package :isa.adreno)
+
+(defmodel a610 :family adreno :isa adreno :role :gpu
+  :doc "Adreno 610 (a6xx gen 1, low tier): the Snapdragon 662's GPU"
+  :chip 6 :isa-gen 600 :gpu-id 610
+  :num-ccu 1 :tile-align-w 32 :tile-align-h 16 :tile-max-w 1024 :tile-max-h 1024 :num-vsc-pipes 16
+  :cs-shared-mem-size 16384 :wave-granularity 1 :fibers-per-sp 2048 :gmem-size 135168)
