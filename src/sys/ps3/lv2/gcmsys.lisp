@@ -56,6 +56,12 @@
 (defconstant cell_gcm_display_hsync 1)
 (defconstant cell_gcm_display_vsync 2)
 (defconstant cell_gcm_display_hsync_with_noise 3)
+;; what drives the vblank interrupt, and so the vblank and second-V handlers'
+;; calls (cellGcmSetVBlankFrequency, cellGcmSetSecondVFrequency): the
+;; values of rpcs3/Emu/RSX/gcm_enums.h [RPCS3] (facts only)
+(defconstant cell_gcm_display_frequency_59_94hz 1)
+(defconstant cell_gcm_display_frequency_scanout 2)
+(defconstant cell_gcm_display_frequency_disable 3)
 
 (defconstant rsx-local-base #xC0000000)
 (defconstant rsx-local-size #x0F900000)
@@ -93,9 +99,10 @@
 (declaim (type rsx *gcm-rsx*)
          (type (unsigned-byte 32) *gcm-io-address* *gcm-io-size* *gcm-context* *gcm-control*
                *gcm-context-pointer* *gcm-segments* *gcm-labels* *gcm-offset-table* *gcm-display-info*
-               *gcm-tile-info* *gcm-zcull-info* *gcm-flip-handler* *gcm-vblank-handler* *gcm-user-handler*
+               *gcm-tile-info* *gcm-zcull-info* *gcm-flip-handler* *gcm-vblank-handler* *gcm-second-v-handler* *gcm-user-handler*
                *gcm-queue-handler* *gcm-graphics-handler* *gcm-flip-mode* *gcm-vblank-count*
-               *gcm-vblank-handlers* *gcm-reserved* *gcm-command-size* *gcm-segment-size* *gcm-handler-arg*)
+               *gcm-vblank-handlers* *gcm-second-v-handlers* *gcm-vblank-frequency*
+               *gcm-second-v-frequency* *gcm-reserved* *gcm-command-size* *gcm-segment-size* *gcm-handler-arg*)
          (type (unsigned-byte 64) *gcm-last-flip-time* *gcm-last-vblank-time*)
          (type (unsigned-byte 8) *gcm-trace* *gcm-imm-flip-pending* *gcm-imm-flip-id*)
          (type (simple-array (unsigned-byte 16) (4096)) *gcm-ea-io*))
@@ -114,12 +121,16 @@
 (defparameter *gcm-ea-io* (make-array 4096 :element-type '(unsigned-byte 16) :initial-element #xFFFF))
 (defparameter *gcm-flip-handler* 0)     ; OPDs of the handlers, 0 for none
 (defparameter *gcm-vblank-handler* 0)
+(defparameter *gcm-second-v-handler* 0)
 (defparameter *gcm-user-handler* 0)
 (defparameter *gcm-queue-handler* 0)
 (defparameter *gcm-graphics-handler* 0)
 (defparameter *gcm-flip-mode* cell_gcm_display_vsync)
 (defparameter *gcm-vblank-count* 0)
 (defparameter *gcm-vblank-handlers* 0)  ; vblank handler calls owed
+(defparameter *gcm-second-v-handlers* 0)  ; second-V handler calls owed
+(defparameter *gcm-vblank-frequency* cell_gcm_display_frequency_59_94hz)
+(defparameter *gcm-second-v-frequency* cell_gcm_display_frequency_59_94hz)
 (defparameter *gcm-handler-arg* 0)      ; the argument of the handler GCM-NEXT-HANDLER returned
 (defparameter *gcm-reserved* 0)         ; IO space reserved by cellGcmReserveIoMapSize
 (defparameter *gcm-command-size* #x400)
@@ -146,9 +157,12 @@
   (rsx-reset *gcm-rsx*)
   (setq *gcm-io-address* 0 *gcm-io-size* 0 *gcm-context* 0 *gcm-context-pointer* 0 *gcm-control* 0
         *gcm-segments* 0 *gcm-labels* 0 *gcm-offset-table* 0 *gcm-display-info* 0 *gcm-tile-info* 0
-        *gcm-zcull-info* 0 *gcm-flip-handler* 0 *gcm-vblank-handler* 0 *gcm-user-handler* 0
+        *gcm-zcull-info* 0 *gcm-flip-handler* 0 *gcm-vblank-handler* 0 *gcm-second-v-handler* 0
+        *gcm-user-handler* 0
         *gcm-queue-handler* 0 *gcm-graphics-handler* 0 *gcm-flip-mode* cell_gcm_display_vsync
-        *gcm-vblank-count* 0 *gcm-vblank-handlers* 0 *gcm-handler-arg* 0 *gcm-reserved* 0
+        *gcm-vblank-count* 0 *gcm-vblank-handlers* 0 *gcm-second-v-handlers* 0
+        *gcm-vblank-frequency* cell_gcm_display_frequency_59_94hz
+        *gcm-second-v-frequency* cell_gcm_display_frequency_59_94hz *gcm-handler-arg* 0 *gcm-reserved* 0
         *gcm-command-size* #x400 *gcm-segment-size* #x100 *gcm-last-flip-time* 0
         *gcm-last-vblank-time* 0 *gcm-imm-flip-pending* 0 *gcm-imm-flip-id* 0)
   (setf (rsx-flip-sync *gcm-rsx*) 1)    ; the VSYNC mode's
@@ -234,8 +248,11 @@
   (declare (type (unsigned-byte 64) at))
   (setq *gcm-vblank-count* (wrap 32 (+ *gcm-vblank-count* 1))
         *gcm-last-vblank-time* at)
-  (unless (= *gcm-vblank-handler* 0)
+  (unless (or (= *gcm-vblank-handler* 0) (= *gcm-vblank-frequency* cell_gcm_display_frequency_disable))
     (setq *gcm-vblank-handlers* (wrap 32 (+ *gcm-vblank-handlers* 1))))
+  ;; a progressive output has one field: its second V is this vblank
+  (unless (or (= *gcm-second-v-handler* 0) (= *gcm-second-v-frequency* cell_gcm_display_frequency_disable))
+    (setq *gcm-second-v-handlers* (wrap 32 (+ *gcm-second-v-handlers* 1))))
   (when (= *gcm-imm-flip-pending* 1)
     (setq *gcm-imm-flip-pending* 0)
     (rsx-flip *gcm-rsx* *gcm-imm-flip-id*)
@@ -271,6 +288,9 @@
           ((> *gcm-vblank-handlers* 0)
            (setq *gcm-vblank-handlers* (- *gcm-vblank-handlers* 1) *gcm-handler-arg* 1)
            *gcm-vblank-handler*)
+          ((> *gcm-second-v-handlers* 0)
+           (setq *gcm-second-v-handlers* (- *gcm-second-v-handlers* 1) *gcm-handler-arg* 1)
+           *gcm-second-v-handler*)
           (t
            (setf (rsx-flip-handlers r) 0)        ; nobody to tell
            0))))
@@ -644,6 +664,11 @@
   (gcm-trace "cellGcmSetVBlankHandler" handler)
   (setq *gcm-vblank-handler* handler))
 
+(defhle "cellGcmSys" "cellGcmSetSecondVHandler" ((handler u32))
+  (:returns void)
+  (gcm-trace "cellGcmSetSecondVHandler" handler)
+  (setq *gcm-second-v-handler* handler))
+
 (defhle "cellGcmSys" "cellGcmSetUserHandler" ((handler u32))
   (:returns void)
   (gcm-trace "cellGcmSetUserHandler" handler)
@@ -732,8 +757,41 @@
   (:returns u32)
   0)
 
-(defhle "cellGcmSys" "cellGcmSetSecondVFrequency" ((frequency u32)) (:returns void) nil)
-(defhle "cellGcmSys" "cellGcmSetVBlankFrequency" ((frequency u32)) (:returns void) nil)
+(defun gcm-frequency-name (second)
+  "say which call: cellGcmSetSecondVFrequency when SECOND is 1, else cellGcmSetVBlankFrequency"
+  (declare (type (unsigned-byte 8) second))
+  (if (= second 1)
+      (lib:say-on 0 "gcm: cellGcmSetSecondVFrequency")
+      (lib:say-on 0 "gcm: cellGcmSetVBlankFrequency")))
+
+(defun gcm-frequency (second frequency current)
+  "FREQUENCY when it is one of the three CELL_GCM_DISPLAY_FREQUENCY_ values,
+   else CURRENT, after saying both; at 59.94 Hz with a 50 Hz output, the
+   handler follows the output's vblank, which is said (SECOND: 1 for the
+   second-V call, 0 for the vblank one)"
+  (declare (type (unsigned-byte 8) second) (type (unsigned-byte 32) frequency current))
+  (cond ((not (<= cell_gcm_display_frequency_59_94hz frequency cell_gcm_display_frequency_disable))
+         (gcm-frequency-name second)
+         (lib:say 0 ": frequency " (udec frequency) " is none of 1 (59.94 Hz), 2 (the scanout's) and 3"
+                  " (disabled): it keeps " (udec current))
+         current)
+        (t
+         (when (and (= frequency cell_gcm_display_frequency_59_94hz)
+                    (= (video-refresh-rate) cell_video_out_refresh_rate_50hz))
+           (gcm-frequency-name second)
+           (lib:say 0 ": frequency 1 (59.94 Hz) with a 50 Hz output: its handler is called at the output's"
+                    " 50 Hz vblank"))
+         frequency)))
+
+(defhle "cellGcmSys" "cellGcmSetVBlankFrequency" ((frequency u32))
+  (:returns void)
+  (gcm-trace "cellGcmSetVBlankFrequency" frequency)
+  (setq *gcm-vblank-frequency* (gcm-frequency 0 frequency *gcm-vblank-frequency*)))
+
+(defhle "cellGcmSys" "cellGcmSetSecondVFrequency" ((frequency u32))
+  (:returns void)
+  (gcm-trace "cellGcmSetSecondVFrequency" frequency)
+  (setq *gcm-second-v-frequency* (gcm-frequency 1 frequency *gcm-second-v-frequency*)))
 (defhle "cellGcmSys" "cellGcmSetDebugOutputLevel" ((level s32)) (:returns void) nil)
 
 ;;; ---- tiles and z-cull ----------------------------------------------------------------------------

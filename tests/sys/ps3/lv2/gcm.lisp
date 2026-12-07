@@ -102,6 +102,28 @@
 (check "flip handler" (list (gcm-next-handler) *gcm-handler-arg*) (list #x12340 1))
 (check "vblank handler" (list (gcm-next-handler) (gcm "cellGcmGetVBlankCount")) (list #x56780 2))
 (check "nothing more" (gcm-next-handler) 0)
+;;; the vblank and second-V frequencies (xspe #566): DISABLE stops a handler's calls while the vblanks go on
+;;; counting, SCANOUT brings them back, a value outside 1-3 is said and keeps the one in effect
+(gcm "cellGcmSetSecondVHandler" #x9A000)
+(gcm-vblank 50049)
+(check "vblank, then second-V handler" (list (gcm-next-handler) (gcm-next-handler) (gcm-next-handler))
+       (list #x56780 #x9A000 0))
+(gcm "cellGcmSetVBlankFrequency" 3)
+(gcm-vblank 66732)
+(check "vblank handler disabled, the count goes on"
+       (list (gcm-next-handler) (gcm-next-handler) (gcm "cellGcmGetVBlankCount")) (list #x9A000 0 4))
+(gcm "cellGcmSetVBlankFrequency" 7)
+(check "frequency 7 said, 3 kept" *gcm-vblank-frequency* 3)
+(gcm "cellGcmSetVBlankFrequency" 2)
+(gcm "cellGcmSetSecondVFrequency" 3)
+(gcm-vblank 83415)
+(check "scanout: the vblank handler again, the second-V one disabled" (list (gcm-next-handler) (gcm-next-handler))
+       (list #x56780 0))
+(gcm "cellGcmSetSecondVFrequency" 0)
+(check "second-V frequency 0 said, 3 kept" *gcm-second-v-frequency* 3)
+(gcm "cellGcmSetSecondVHandler" 0)
+(gcm "cellGcmSetVBlankFrequency" 1)
+(gcm "cellGcmSetSecondVFrequency" 1)
 
 ;;; the flip modes: VSYNC waits for the vblank, HSYNC and HSYNC_WITH_NOISE show at once; another value is
 ;;; said, and shows at once
