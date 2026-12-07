@@ -114,7 +114,7 @@
       (sc (as 2) 104 m)
       (check "cond timeout result" (list (waiting 1) (r3of 1)) (list nil cell_etimedout)))))
 
-;;; the raw lwcond calls (113, 115) as the firmware's liblv2 makes them: its user code keeps
+;;; the raw lwcond calls (113, 115, 116) as the firmware's liblv2 makes them: its user code keeps
 ;;; the lwmutex's owner and waiter words, the kernel only queues and wakes (sync.lisp, "lwcond").
 ;;; Threads by priority: 1 (500), 0 (1000), 2 (2000).
 (three-threads)
@@ -185,6 +185,39 @@
       (sc (as 2) 115 c 0 (ppu-thread-id 0) 2)
       (check "115 to one thread: that one, not the first" (list (r3 (as 2)) (waiting 0) (r3of 0) (waiting 1))
              (list cell_ok nil cell_ebusy t)))))
+
+;;; 116, on an lwmutex in FIFO order: its lwcond's waiters in the order they came
+(three-threads)
+(let ((mid (data #x140)) (cid (data #x144)))
+  (sc (as 0) 95 mid sys_sync_fifo (data #x200) #x80000001 0)
+  (let ((m (mem-read 32 mid)))
+    (sc (as 0) 111 cid m (data #x220) 0)
+    (let ((c (mem-read 32 cid)))
+      (sc (as 0) 116 c m 3)
+      (check "116, mode 3: CELL_EINVAL, said" (r3 (as 0)) cell_einval)
+      (sc (as 0) 116 m m 1)
+      (check "116, no such lwcond: CELL_ESRCH" (r3 (as 0)) cell_esrch)
+      (sc (as 0) 116 c c 1)
+      (check "116 of mode 1, no such lwmutex: CELL_ESRCH" (r3 (as 0)) cell_esrch)
+      (sc (as 0) 116 c m 1)
+      (check "116 of mode 1, no waiter: 0" (r3 (as 0)) 0)
+      (sc (as 2) 113 c m 0)
+      (sc (as 1) 113 c m 0)
+      (sc (as 0) 97 m 0)
+      (sc (as 0) 116 c m 1)
+      (check "116 of mode 1: how many now wait for the lwmutex"
+             (list (r3 (as 0)) (aref *thr-wait* 1) (aref *thr-wait* 2)) (list 2 wait-lwmutex wait-lwmutex))
+      (sc (as 0) 98 m)
+      (check "the first to come gets it first" (list (waiting 2) (r3of 2) (waiting 1)) (list nil cell_ok t))
+      (sc (as 2) 98 m)
+      (check "then the next" (list (waiting 1) (r3of 1)) (list nil cell_ok))
+      (sc (as 2) 113 c m 0)
+      (sc (as 0) 113 c m 0)
+      (sc (as 1) 116 c 0 2)
+      (check "116 of mode 2: every waiter, CELL_EBUSY"
+             (list (r3 (as 1)) (waiting 2) (r3of 2) (waiting 0) (r3of 0)) (list cell_ok nil cell_ebusy nil cell_ebusy))
+      (sc (as 1) 116 c 0 2)
+      (check "116 of mode 2, no waiter: CELL_OK" (r3 (as 1)) cell_ok))))
 
 ;;; semaphore
 (three-threads)

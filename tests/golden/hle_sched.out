@@ -66,6 +66,16 @@ ok 115 of mode 3, no waiter: CELL_ENOENT
 ok 115 of mode 3: the lwmutex goes to its first waiter, the signalled one waits for it
 ok then to the signalled one
 ok 115 to one thread: that one, not the first
+lv2: _sys_lwcond_signal_all of mode 3, none of 1 and 2: CELL_EINVAL
+ok 116, mode 3: CELL_EINVAL, said
+ok 116, no such lwcond: CELL_ESRCH
+ok 116 of mode 1, no such lwmutex: CELL_ESRCH
+ok 116 of mode 1, no waiter: 0
+ok 116 of mode 1: how many now wait for the lwmutex
+ok the first to come gets it first
+ok then the next
+ok 116 of mode 2: every waiter, CELL_EBUSY
+ok 116 of mode 2, no waiter: CELL_OK
 ok sema bad initial
 ok sema trywait empty
 ok sema post 0

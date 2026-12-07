@@ -384,7 +384,24 @@
                      ((= mode 2) cell_ok)
                      (t cell_eperm)))))))
 
-(deflv2-todo (116 "_sys_lwcond_signal_all"))
+;; mode 1 answers how many waiters went on to wait for the lwmutex, which the
+;; caller counts in as its waiters
+(deflv2 116 "_sys_lwcond_signal_all" ((lwcond-id u32) (lwmutex-id u32) (mode u32))
+  (let ((s (obj-find lwcond-id obj-lwcond)) (m (if (= mode 2) obj-max (obj-find lwmutex-id obj-lwmutex))))
+    (declare (type (unsigned-byte 32) s m))
+    (cond ((not (<= 1 mode 2))
+           (lib:say 0 "lv2: _sys_lwcond_signal_all of mode " (udec mode) ", none of 1 and 2: CELL_EINVAL")
+           cell_einval)
+          ((or (= s obj-max) (and (= mode 1) (= m obj-max))) cell_esrch)
+          (t (let ((n 0))
+               (declare (type (unsigned-byte 32) n))
+               (loop
+                 (let ((w (sched-waiter wait-lwcond s (aref *obj-proto* s))))
+                   (declare (type (unsigned-byte 32) w))
+                   (when (= w ppu-thread-max) (return))
+                   (lwcond-signal-raw w m mode)
+                   (setq n (+ n 1))))
+               (if (= mode 1) n cell_ok))))))
 
 (defun lwcond-requeue (w)
   "the lwcond waiter W was signalled (or timed out): it takes its lwmutex
