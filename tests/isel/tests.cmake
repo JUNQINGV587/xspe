@@ -399,6 +399,13 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
             -P ${CMAKE_CURRENT_LIST_DIR}/rsxgpu.cmake)
     set_tests_properties(isel_sm53spv_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
 endif()
+# SM53's integer instructions on the ROCm host's RDNA tiles (src/isel/rdna.lisp, :rdna-scalar: the VALU opcodes of
+# src/isa/rdna's semantics) through the generic front, as isel_sm53spv onto SPIR-V: each plan checked on samples
+# and proved, the others counted by reason. Priced by the RX 6700 XT's model (navi22, RDNA 2), the host's own, the
+# same in every build
+set(sm53rdna_lisp ${sm53spv_lisp} ${XSPE_RDNA_GFX1030} ${PROJECT_SOURCE_DIR}/src/isel/rdna.lisp)
+list(TRANSFORM sm53rdna_lisp REPLACE "/cost/nvidia/pascal/gp108\\.lisp$" "/cost/amd/rdna2/navi22.lisp")
+xspe_eval_test(isel_sm53rdna ${sm53rdna_lisp} ${CMAKE_CURRENT_LIST_DIR}/sm53rdna.lisp)
 # SM86's writes that are the same in each lane of a warp (the Switch 2 plan's H2): the generic front's
 # guest-uniform-value-p on the effects of the uniform datapath's forms, from the description alone
 xspe_eval_test(isel_sm86uni ${XSPE_CORE} ${XSPE_SM86} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/sm86uni.lisp)
