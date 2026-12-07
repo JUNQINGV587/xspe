@@ -334,6 +334,9 @@
 (defparameter *nvn-debug-domain* 0)   ; the next ID of nvnDeviceGenerateDebugDomainId (debug.lisp)
 (declaim (type (unsigned-byte 32) *nvn-banks-started*))
 (defparameter *nvn-banks-started* 0)  ; 1: the driver's constant banks have their first contents (bank.lisp)
+(declaim (type (unsigned-byte 64) *nvn-device*))
+(defparameter *nvn-device* 0)         ; the device that nvnDeviceInitialize made last, which builders with no room
+                                      ; for one give (sampler.lisp)
 
 (defun nvn-say-once (bit)
   "t the first time for BIT (0 to 127), nil after it"
@@ -372,7 +375,7 @@
   "reset NVN HLE state (for tests and machine boot)"
   (setq *nvn-gva-next* +nvn-gva-base+ *nvn-scratch-next* 0 *nvn-scratch-mapped* 0
         *nvn-refused* 0 *nvn-words-written* 0 *nvn-submits* 0 *nvn-said* 0 *nvn-said-hi* 0 *nvn-now* 0
-        *nvn-debug-domain* 0 *nvn-banks-started* 0)
+        *nvn-device* 0 *nvn-debug-domain* 0 *nvn-banks-started* 0)
   nil)
 
 ;;; ---- NVN format -> Maxwell color/depth/vertex format codes (nvn_tic_format.inc, [SCARLETNX]) ---------------

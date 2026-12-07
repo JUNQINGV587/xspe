@@ -27,6 +27,7 @@
   (nw32 (+ dev +dev-flags+) (nr32 (+ builder +devb-flags+)))
   (nw32 (+ dev +dev-origin+) +nvn-origin-lower-left+)
   (nw32 (+ dev +dev-depth-mode+) +nvn-depth-minus-w+)
+  (setq *nvn-device* dev)
   1)
 
 (defun nvn-device-finalize (dev)

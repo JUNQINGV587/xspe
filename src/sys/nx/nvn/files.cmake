@@ -25,4 +25,5 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/dlss.lisp
     ${CMAKE_CURRENT_LIST_DIR}/window.lisp
     ${CMAKE_CURRENT_LIST_DIR}/texture.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/sampler.lisp
     ${CMAKE_CURRENT_LIST_DIR}/hooks.lisp)

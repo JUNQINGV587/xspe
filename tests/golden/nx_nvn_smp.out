@@ -1,0 +1,19 @@
+builder defaults: min mag, wraps, compare, LODs, bias, anisotropy, reduction, border: AAAAAAAA00000001 AAAAAAAA00000001 AAAAAAAA00000001 AAAAAAAA00000001 AAAAAAAA00000001 AAAAAAAA00000000 AAAAAAAA00000002 0 447A0000 0 3F800000 0 0 0 0 0
+builder: snap, device is the device (after SetDevice 5): 0 1
+builder set: 5 1, 6 0 5, 1 2, 1.0 4.5, -1.5, 8.0, 1, border 0.5 0 1 0.25: AAAAAAAA00000005 AAAAAAAA00000001 AAAAAAAA00000006 AAAAAAAA00000000 AAAAAAAA00000005 AAAAAAAA00000001 AAAAAAAA00000002 3F800000 40900000 BFC00000 41000000 1 3F000000 0 3F800000 3E800000
+builder: snap 0.25: 3E800000
+border i -1 2 3 4, read as ui: FFFFFFFF 2 3 4
+initialize: 1
+sampler: the builder's state: AAAAAAAA00000005 AAAAAAAA00000001 AAAAAAAA00000006 AAAAAAAA00000000 AAAAAAAA00000005 AAAAAAAA00000001 AAAAAAAA00000002 3F800000 40900000 BFC00000 41000000 1 3F000000 0 3F800000 3E800000
+compare: same, another bias: 1 0
+compare: bias -0.0 and 0.0: 1
+finalize: the magic 0: 0
+pool: memory pool is +mp+, offset, size: 1 2000 4
+the driver's sampler 0: 26492 362 F00000 0 0 0 0 0
+the driver's sampler 1: 126492 362 F00000 0 0 0 0 0
+sampler 2: the sampler: 4266E1 1E807E2 BC480100 FF00000 3F000000 0 3F800000 3E800000
+sampler 3 from the builder: the same words: 1
+nvn: a descriptor 4 registered outside its pool of 4 (the first; the others are not said)
+ID 4 of 4: nothing written: 55
+lookups: 43 names, 0 give 0
+[exit 0]

@@ -323,10 +323,12 @@
   nil)
 
 (defun nvn-sampler-pool-initialize (sp pool offset count)
+  "the pool, with the driver's samplers 0 and 1 written in it (sampler.lisp)"
   (declare (type (unsigned-byte 64) sp pool offset) (type (unsigned-byte 32) count))
   (nw64 (+ sp +dpool-pool+) pool)
   (nw32 (+ sp +dpool-offset+) (wrap 32 offset))
   (nw32 (+ sp +dpool-count+) count)
+  (nvn-sampler-pool-reserve sp)
   1)
 
 (defun nvn-sampler-pool-finalize (sp)
