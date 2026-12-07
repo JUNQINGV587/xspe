@@ -154,12 +154,13 @@ typedef struct {
 	int n, cap;
 	Row *rows;
 	int nrows, rcap;
-	int ncols, top, follow, sel, list, hl; /* hl: assembly, in the highlighter's colours */
+	int ncols, top, follow, sel, list, hl; /* hl: 1 assembly, 2 Lisp, in the highlighters' colours */
 } Pane;
 
 typedef struct {
 	Rect r;
 	const char *label;
+	const char *tip; /* the words a pointer that rests on it shows */
 	int enabled, armed;
 } Button;
 
@@ -293,7 +294,7 @@ static void sb_parts(const Pane *p, Rect *up, Rect *down, Rect *trough, Rect *sl
 	*slider = (Rect){x, trough->y + pos, SB, size};
 }
 
-static void hl_text(Canvas *c, int x, int y, const char *line, int off, int n);
+static void hl_text(Canvas *c, int x, int y, const char *line, int off, int n, int lisp);
 
 static void draw_pane(Canvas *c, Pane *p, int enabled)
 {
@@ -312,7 +313,7 @@ static void draw_pane(Canvas *c, Pane *p, int enabled)
 		}
 		int font = p->fonts[rw.line];
 		if (p->hl) {
-			hl_text(c, in.x + 4, y, p->lines[rw.line], rw.off, rw.len);
+			hl_text(c, in.x + 4, y, p->lines[rw.line], rw.off, rw.len, p->hl == 2);
 		} else if (rw.len < 0) {
 			char more[64];
 			int w = cv_text(c, in.x + 4, y + (p->list ? 2 : 0), p->lines[rw.line] + rw.off,
@@ -566,12 +567,12 @@ static void ed_click(Editor *e, int x, int y)
 }
 
 /* characters OFF to OFF+N of LINE at (x, y), in the highlighter's colours */
-static void hl_text(Canvas *c, int x, int y, const char *line, int off, int n)
+static void hl_text(Canvas *c, int x, int y, const char *line, int off, int n, int lisp)
 {
 	int len = (int)strlen(line);
 	uint32_t *col = xmalloc((size_t)(len + 1) * sizeof *col);
 	unsigned char *bold = xmalloc((size_t)len + 1);
-	asm_colour(line, len, col, bold);
+	(lisp ? lisp_colour : asm_colour)(line, len, col, bold);
 	int w = font_w(FONT_R);
 	for (int i = off; i < off + n && i < len; i++)
 		cv_text(c, x + (i - off) * w, y, line + i, 1, bold[i] ? FONT_B : FONT_R, col[i]);
@@ -590,7 +591,7 @@ static void draw_editor(Canvas *c, Editor *e, int focus)
 		const char *l = e->l[e->top + k];
 		int len = (int)strlen(l);
 		if (len > e->left)
-			hl_text(c, in.x + 4, in.y + 2 + k * ed_lh(), l, e->left, cols + 1);
+			hl_text(c, in.x + 4, in.y + 2 + k * ed_lh(), l, e->left, cols + 1, 0);
 	}
 	if (focus && e->cy >= e->top && e->cy < e->top + rows)
 		cv_fill(c, in.x + 4 + (e->cx - e->left) * w - 1, in.y + 2 + (e->cy - e->top) * ed_lh(), 2, font_h(FONT_R),
@@ -600,8 +601,24 @@ static void draw_editor(Canvas *c, Editor *e, int focus)
 
 /* ---- the application ---- */
 
-enum { TAB_WELCOME, TAB_KITS, TAB_EXPLORE, NTABS };
-static const char *const tab_name[NTABS] = {"Welcome", "Kit manager", "Compiler Explorer"};
+/* the notebook's tabs, and the Kit manager's own: short words, a tooltip saying more */
+enum { TAB_WELCOME, TAB_KITS, TAB_BOARD, TAB_EXPLORE, TAB_VIEW, NTABS };
+static const char *const tab_name[NTABS] = {"Home", "Kits", "Board", "Explore", "Viewer"};
+static const char *const tab_tip[NTABS] = {
+	"Welcome: the source tree and the build folder",
+	"Kit manager: choose a console, configure it, read about it, build its kit",
+	"Board: the console's parts; choose one to read its Lisp in the Viewer",
+	"Compiler Explorer: a built kit's host code for guest assembly",
+	"Viewer: the console's Lisp files, highlighted"};
+enum { SUB_CONF, SUB_DESC, SUB_LOG, NSUB };
+static const char *const sub_name[NSUB] = {"Config", "Info", "Log"};
+static const char *const sub_tip[NSUB] = {"Configuration: the mode and the Vulkan limits",
+					  "Description: the console's parts, areas and switches, read from the tree",
+					  "Log: the build's commands and their output"};
+static const char *const mode_tip[3] = {"HLE: the game's SDK hooked", "MLE: the kernel and its services",
+					"LLE: the hardware modelled, under the console's own firmware"};
+static const char *const vk_tip[2] = {"spec: the Vulkan specification's minimums",
+				      "device: this machine's limits, from vulkaninfo"};
 
 typedef struct {
 	Canvas cv;
@@ -621,7 +638,7 @@ typedef struct {
 	MachInfo *machs;
 	int nmach, cur, mode, vkdev, jobs;
 	int modes_ok[3];
-	Rect f_console, f_mode, f_comp, f_log, radio[3], vkradio[2];
+	Rect f_console, f_mode, f_comp, f_log, radio[3], vkradio[2], subtabs[NSUB], subpage, facts;
 	Pane list, comp, log;
 	Button b_build, b_stop, b_clear;
 	/* Compiler Explorer */
@@ -639,9 +656,19 @@ typedef struct {
 	char xfile[64];
 	/* the small screen's own parts: the option menus of the console and of the kit, the list each pops up
 	   (popup: a->list or a->kits, drawn over the page), and the switch between Components and Log (view) */
-	Button b_console, b_kit, b_vcomp, b_vlog, b_vboard;
+	Button b_console, b_kit;
 	MachParts parts; /* the chosen machine's board (board.c) */
-	Rect f_board;
+	Rect f_board, boardr, hits[256];
+	/* Viewer: the console's Lisp files (vfiles, its option menu b_file) and the one shown */
+	Pane vfiles, vtext;
+	Button b_file;
+	char file_label[192];
+	char (*vpaths)[160];
+	int nvpaths;
+	/* the tooltip: the pointer, when it last moved, and whether the tip shows */
+	int mx, my, tipon;
+	double moved;
+	char tipbuf[256];
 	char console_label[96], kit_label[96];
 	Pane *popup;
 	Rect f_popup;
@@ -681,8 +708,62 @@ static const char *mode_text(int i)
 	static const char *const short_name[3] = {"HLE", "MLE", "LLE"};
 	return draw_is_small() ? short_name[i] : mode_label[i];
 }
-static const char *vk_label(void) { return draw_is_small() ? "VK:" : "Vulkan limits:"; }
 static const char *vk_text(int i) { return i ? (draw_is_small() ? "dev" : "device") : "spec"; }
+
+static int bw(const Button *b, int def);
+
+/* the Kit manager, the same on both screens: the console's option menu, the sub-tabs (Config, Info, Log) and
+   their page, the buttons under it */
+static void layout_kits(App *a, Rect P, int bh, int g)
+{
+	int small = draw_is_small(), fb = font_h(FONT_B), fh = font_h(FONT_R);
+	int lw = text_width("Console:", -1, FONT_B) + 6;
+	a->b_console.r = (Rect){P.x + lw, P.y, P.w - lw, bh};
+	a->list.r = (Rect){P.x + lw + BV, P.y + bh, P.w - lw - 2 * BV, P.h - bh - BV};
+	int y = P.y + bh + g, tx = P.x + (small ? 2 : 6);
+	for (int i = 0; i < NSUB; i++) {
+		int w = text_width(sub_name[i], -1, FONT_B) + (small ? 10 : 24);
+		a->subtabs[i] = (Rect){tx, y, w, bh};
+		tx += w + 1;
+	}
+	y += bh;
+	int kby = P.y + P.h - bh - (small ? 0 : 6), x = P.x;
+	a->subpage = (Rect){P.x, y, P.w, kby - g - y};
+	int in = small ? 4 : 10;
+	Rect S = {a->subpage.x + in, a->subpage.y + in, a->subpage.w - 2 * in, a->subpage.h - 2 * in};
+	/* Config: the modes, then the Vulkan limits, each under its heading */
+	int ry = S.y + fb + (small ? 2 : 6), rh = small ? bh : bh + 2;
+	for (int i = 0; i < 3; i++) {
+		a->radio[i] = (Rect){S.x + (small ? 4 : 12), ry, 16 + 14 + text_width(mode_text(i), -1, FONT_R), rh};
+		ry += rh;
+	}
+	ry += fb + (small ? 4 : 12);
+	for (int i = 0; i < 2; i++) {
+		a->vkradio[i] = (Rect){S.x + (small ? 4 : 12), ry, 16 + 14 + text_width(vk_text(i), -1, FONT_R), rh};
+		ry += rh;
+	}
+	/* Info: the quick facts, then the description */
+	a->facts = (Rect){S.x, S.y, S.w, 4 * (fh + 2) + 6};
+	a->comp.r = (Rect){S.x, a->facts.y + a->facts.h + g, S.w, S.y + S.h - (a->facts.y + a->facts.h + g)};
+	a->log.r = S;
+	Button *row[3] = {&a->b_build, &a->b_stop, &a->b_clear};
+	for (int i = 0; i < 3; i++) {
+		int w = bw(row[i], i == 0) + (small ? 0 : 16);
+		row[i]->r = (Rect){x, kby, w, bh};
+		x += w + (small ? 2 : 8);
+	}
+}
+
+/* the Board tab: the drawing, a line over it; the Viewer: the file's option menu, the file */
+static void layout_board_view(App *a, Rect P, int bh, int g)
+{
+	int fh = font_h(FONT_R);
+	a->boardr = (Rect){P.x, P.y + fh + g, P.w, P.h - fh - g};
+	int lw = text_width("File:", -1, FONT_B) + 6;
+	a->b_file.r = (Rect){P.x + lw, P.y, P.w - lw, bh};
+	a->vfiles.r = (Rect){P.x + lw + BV, P.y + bh, P.w - lw - 2 * BV, P.h - bh - BV};
+	a->vtext.r = (Rect){P.x, P.y + bh + g, P.w, P.h - bh - g};
+}
 
 /* the small screen's own UI (DOS's 320x200, or an X11 window as small): 8x8 letters, margins of a few dots,
    shorter words, option menus in place of the lists, one pane at a time */
@@ -718,35 +799,9 @@ static void layout_small(App *a)
 	a->b_rescan.r = (Rect){fx + fw - rsw, fy + fb + 1, rsw, bh};
 	a->out.r = (Rect){fx, fy + 2 * fb + bh + 5, fw, bh};
 
-	/* Kit manager: no frames. The console is an option menu whose list pops up over the page; the modes in one
-	   row; Components and Log share one pane, the switch above it choosing; the buttons under it */
-	int y = P.y, lw = text_width("Console:", -1, FONT_B) + 4;
-	a->b_console.r = (Rect){P.x + lw, y, P.w - lw, bh};
-	a->list.r = (Rect){P.x + lw + BV, y + bh, P.w - lw - 2 * BV, P.y + P.h - y - bh - BV};
-	y += bh + g;
-	int rrx = P.x + text_width("Mode:", -1, FONT_B) + 4;
-	for (int i = 0; i < 3; i++) {
-		a->radio[i] = (Rect){rrx, y, 16 + text_width(mode_text(i), -1, FONT_R), bh};
-		rrx += a->radio[i].w + 2;
-	}
-	rrx += text_width(vk_label(), -1, FONT_B) + 8;
-	for (int i = 0; i < 2; i++) {
-		a->vkradio[i] = (Rect){rrx, y, 16 + text_width(vk_text(i), -1, FONT_R), bh};
-		rrx += a->vkradio[i].w + 2;
-	}
-	y += bh + g;
-	a->b_vcomp.r = (Rect){P.x, y, bw(&a->b_vcomp, 0), bh};
-	a->b_vboard.r = (Rect){P.x + a->b_vcomp.r.w + 2, y, bw(&a->b_vboard, 0), bh};
-	a->b_vlog.r = (Rect){a->b_vboard.r.x + a->b_vboard.r.w + 2, y, bw(&a->b_vlog, 0), bh};
-	y += bh + 1;
-	int kby = P.y + P.h - bh, x = P.x;
-	a->comp.r = a->log.r = (Rect){P.x, y, P.w, kby - g - y};
-	Button *row[3] = {&a->b_build, &a->b_stop, &a->b_clear};
-	for (int i = 0; i < 3; i++) {
-		int w = bw(row[i], i == 0);
-		row[i]->r = (Rect){x, kby, w, bh};
-		x += w + 2;
-	}
+	layout_kits(a, P, bh, g);
+	layout_board_view(a, P, bh, g);
+	int y, lw;
 
 	/* Compiler Explorer: the kit an option menu as the console is; the guest's assembly above, the host's under
 	   it, both the page's width; the buttons at the bottom */
@@ -773,7 +828,7 @@ static void layout(App *a)
 	/* the notebook: its tabs, its page, and the row under it */
 	int tx = m + 4;
 	for (int i = 0; i < NTABS; i++) {
-		int w = text_width(tab_name[i], -1, FONT_B) + 28;
+		int w = text_width(tab_name[i], -1, FONT_B) + 32;
 		a->tabs[i] = (Rect){tx, m, w, bh + 2};
 		tx += w + 2;
 	}
@@ -796,38 +851,8 @@ static void layout(App *a)
 	a->b_rescan.r = (Rect){fx + fw - 96, fy + fb + 2, 96, bh};
 	a->out.r = (Rect){fx, fy + 2 * fb + bh + 14, fw, bh};
 
-	/* Kit manager */
-	int ky = P.y;
-	int kby = P.y + P.h - bh - 6;
-	a->b_build.r = (Rect){P.x, kby, 96, bh + 6};
-	a->b_stop.r = (Rect){P.x + 104, kby + 3, 80, bh};
-	a->b_clear.r = (Rect){P.x + 192, kby + 3, 96, bh};
-	int logh = (kby - 8 - ky) * 2 / 5;
-	a->f_log = (Rect){P.x, kby - 8 - logh, P.w, logh};
-	int mainh = a->f_log.y - 6 - ky;
-	int cw = P.w / 3 < 330 ? P.w / 3 : 330;
-	a->f_console = (Rect){P.x, ky, cw, mainh};
-	int x0 = P.x + cw + m;
-	a->f_mode = (Rect){x0, ky, P.x + P.w - x0, fb + bh + 12};
-	int rrx = x0 + 14, ry = ky + fb + 4;
-	for (int i = 0; i < 3; i++) {
-		a->radio[i] = (Rect){rrx, ry, 30 + text_width(mode_text(i), -1, FONT_R), bh};
-		rrx += a->radio[i].w + 12;
-	}
-	rrx += text_width("Vulkan limits:", -1, FONT_B) + 24;
-	static const char *const vk[2] = {"spec", "device"};
-	for (int i = 0; i < 2; i++) {
-		a->vkradio[i] = (Rect){rrx, ry, 30 + text_width(vk[i], -1, FONT_R), bh};
-		rrx += a->vkradio[i].w + 8;
-	}
-	int cy = a->f_mode.y + a->f_mode.h + 6;
-	/* the components' words on the left, the board's picture on the right */
-	int cwid = (P.x + P.w - x0) * 3 / 5;
-	a->f_comp = (Rect){x0, cy, cwid, a->f_log.y - 6 - cy};
-	a->f_board = (Rect){x0 + cwid + m, cy, P.x + P.w - x0 - cwid - m, a->f_log.y - 6 - cy};
-	a->list.r = frame_inside(a->f_console);
-	a->comp.r = frame_inside(a->f_comp);
-	a->log.r = frame_inside(a->f_log);
+	layout_kits(a, P, bh, 8);
+	layout_board_view(a, P, bh, 8);
 
 	/* Compiler Explorer: the kits on the left; on the right the guest's assembly, the host's under it */
 	int ew = P.w / 4 < 300 ? P.w / 4 : 300;
@@ -843,7 +868,7 @@ static void layout(App *a)
 	a->xout.r = frame_inside(a->f_xout);
 
 panes:;
-	Pane *pp[] = {&a->wel, &a->list, &a->comp, &a->log, &a->kits, &a->xout};
+	Pane *pp[] = {&a->wel, &a->list, &a->comp, &a->log, &a->kits, &a->xout, &a->vfiles, &a->vtext};
 	for (size_t i = 0; i < sizeof pp / sizeof *pp; i++) {
 		pane_rewrap(pp[i]);
 		pane_clamp(pp[i]);
@@ -860,25 +885,9 @@ static void draw_radio(Canvas *c, Rect r, const char *label, int set, int enable
 }
 
 /* the notebook's tabs: the chosen one raised and joined to the page, the others lower behind it */
-static void draw_tabs(App *a)
-{
-	Canvas *c = &a->cv;
-	cv_fill(c, a->page.x, a->page.y, a->page.w, a->page.h, C_BG);
-	cv_shadow(c, a->page, BV, 1);
-	for (int i = 0; i < NTABS; i++) {
-		Rect t = a->tabs[i];
-		int on = i == a->tab;
-		if (!on)
-			t = (Rect){t.x, t.y + 3, t.w, t.h - 3};
-		cv_fill(c, t.x, t.y, t.w, t.h + (on ? 2 : 0), on ? C_BG : 0xb4b4b4);
-		cv_fill(c, t.x, t.y, t.w - 1, 2, C_TOP);
-		cv_fill(c, t.x, t.y, 2, t.h + (on ? 2 : 0), C_TOP);
-		cv_fill(c, t.x + t.w - 2, t.y + 1, 2, t.h - 1 + (on ? 2 : 0), C_BOTTOM);
-		int tw = text_width(tab_name[i], -1, FONT_B);
-		cv_text(c, t.x + (t.w - tw) / 2, t.y + (t.h - font_h(FONT_B)) / 2 + 1, tab_name[i], -1, FONT_B,
-			on ? C_TEXT : 0x303030);
-	}
-}
+static void draw_strip(Canvas *c, const Rect *tabs, const char *const *names, int n, int cur, Rect page);
+
+static void draw_tabs(App *a) { draw_strip(&a->cv, a->tabs, tab_name, NTABS, a->tab, a->page); }
 
 static void draw_welcome(App *a)
 {
@@ -913,58 +922,10 @@ static void draw_option(Canvas *c, Button *b)
 	cv_noclip(c);
 }
 
-/* a switch's button: pressed in while it is the one chosen */
-static void draw_toggle(Canvas *c, Button *b, int on)
-{
-	int armed = b->armed;
-	b->armed = armed || on;
-	draw_button(c, b, 0);
-	b->armed = armed;
-}
-
 /* a label beside the control at R, on its line */
 static void draw_label(Canvas *c, Rect r, const char *s)
 {
 	cv_text(c, r.x - text_width(s, -1, FONT_B) - 4, r.y + (r.h - font_h(FONT_B)) / 2, s, -1, FONT_B, C_TEXT);
-}
-
-static void draw_kits_small(App *a)
-{
-	Canvas *c = &a->cv;
-	if (a->cur >= 0)
-		snprintf(a->console_label, sizeof a->console_label, "%s - %s", a->machs[a->cur].name,
-			 a->machs[a->cur].title);
-	else
-		snprintf(a->console_label, sizeof a->console_label, "(no console)");
-	a->b_console.enabled = a->pid == 0;
-	draw_label(c, a->b_console.r, "Console:");
-	draw_option(c, &a->b_console);
-	draw_label(c, a->radio[0], "Mode:");
-	for (int i = 0; i < 3; i++)
-		draw_radio(c, a->radio[i], mode_text(i), a->mode == i, a->modes_ok[i] && a->pid == 0);
-	draw_label(c, a->vkradio[0], vk_label());
-	draw_radio(c, a->vkradio[0], vk_text(0), !a->vkdev, a->pid == 0);
-	draw_radio(c, a->vkradio[1], vk_text(1), a->vkdev, a->pid == 0);
-	draw_toggle(c, &a->b_vcomp, a->view == 0);
-	draw_toggle(c, &a->b_vboard, a->view == 2);
-	draw_toggle(c, &a->b_vlog, a->view == 1);
-	if (a->view == 2) {
-		Rect r = a->comp.r;
-		cv_shadow(c, r, BV, 0);
-		board_draw(c, (Rect){r.x + BV, r.y + BV, r.w - 2 * BV, r.h - 2 * BV}, &a->parts);
-	} else {
-		draw_pane(c, a->view ? &a->log : &a->comp, 1);
-	}
-	a->b_build.enabled = a->pid == 0 && a->cur >= 0 && !a->machs[a->cur].refused[0] && a->modes_ok[a->mode];
-	a->b_stop.enabled = a->pid != 0;
-	a->b_clear.enabled = 1;
-	draw_button(c, &a->b_build, 1);
-	draw_button(c, &a->b_stop, 0);
-	draw_button(c, &a->b_clear, 0);
-	int sx = a->b_clear.r.x + a->b_clear.r.w + 4;
-	cv_clip(c, (Rect){sx, a->b_clear.r.y, a->page.x + a->page.w - 4 - sx, a->b_clear.r.h});
-	cv_text(c, sx, a->b_clear.r.y + (a->b_clear.r.h - font_h(FONT_R)) / 2, a->kit, -1, FONT_R, C_TEXT);
-	cv_noclip(c);
 }
 
 static void draw_explore_small(App *a)
@@ -997,44 +958,126 @@ static void draw_popup(App *a)
 	draw_pane(&a->cv, p, 1);
 }
 
+/* a notebook's tab strip: tab CUR raised and joined to PAGE, the others lower behind it */
+static void draw_strip(Canvas *c, const Rect *tabs, const char *const *names, int n, int cur, Rect page)
+{
+	cv_fill(c, page.x, page.y, page.w, page.h, C_BG);
+	cv_shadow(c, page, BV, 1);
+	int t2 = BV, lift = draw_is_small() ? 2 : 3;
+	for (int i = 0; i < n; i++) {
+		Rect t = tabs[i];
+		int on = i == cur;
+		if (!on)
+			t = (Rect){t.x, t.y + lift, t.w, t.h - lift};
+		cv_fill(c, t.x, t.y, t.w, t.h + (on ? t2 : 0), on ? C_BG : 0xb4b4b4);
+		cv_fill(c, t.x, t.y, t.w - 1, t2, C_TOP);
+		cv_fill(c, t.x, t.y, t2, t.h + (on ? t2 : 0), C_TOP);
+		cv_fill(c, t.x + t.w - t2, t.y + 1, t2, t.h - 1 + (on ? t2 : 0), C_BOTTOM);
+		int tw = text_width(names[i], -1, FONT_B);
+		cv_text(c, t.x + (t.w - tw) / 2, t.y + (t.h - font_h(FONT_B)) / 2 + 1, names[i], -1, FONT_B,
+			on ? C_TEXT : 0x303030);
+	}
+}
+
 static void draw_kits(App *a)
 {
 	Canvas *c = &a->cv;
-	int fb = font_h(FONT_B);
-	if (draw_is_small()) {
-		draw_kits_small(a);
-		return;
+	int fb = font_h(FONT_B), fh = font_h(FONT_R), small = draw_is_small();
+	if (a->cur >= 0)
+		snprintf(a->console_label, sizeof a->console_label, "%s - %s", a->machs[a->cur].name,
+			 a->machs[a->cur].title);
+	else
+		snprintf(a->console_label, sizeof a->console_label, "(no console)");
+	a->b_console.enabled = a->pid == 0;
+	draw_label(c, a->b_console.r, "Console:");
+	draw_option(c, &a->b_console);
+	draw_strip(c, a->subtabs, sub_name, NSUB, a->view, a->subpage);
+	Rect S = a->log.r;
+	if (a->view == SUB_CONF) {
+		cv_text(c, S.x, S.y, "Mode", -1, FONT_B, C_TEXT);
+		for (int i = 0; i < 3; i++) {
+			draw_radio(c, a->radio[i], mode_text(i), a->mode == i, a->modes_ok[i] && a->pid == 0);
+			if (!small) /* the words a tooltip gives on the small screen */
+				cv_text(c, a->radio[i].x + a->radio[i].w + 12, a->radio[i].y + (a->radio[i].h - fh) / 2,
+					strchr(mode_tip[i], ':') + 2, -1, FONT_R, C_GREY);
+		}
+		cv_text(c, S.x, a->vkradio[0].y - fb - (small ? 2 : 6), "Vulkan limits", -1, FONT_B, C_TEXT);
+		for (int i = 0; i < 2; i++) {
+			draw_radio(c, a->vkradio[i], vk_text(i), a->vkdev == i, a->pid == 0);
+			if (!small)
+				cv_text(c, a->vkradio[i].x + a->vkradio[i].w + 12,
+					a->vkradio[i].y + (a->vkradio[i].h - fh) / 2, strchr(vk_tip[i], ':') + 2, -1, FONT_R,
+					C_GREY);
+		}
+	} else if (a->view == SUB_DESC) {
+		/* the quick facts: the kit, the main CPU, the processors, the devices */
+		Rect f = a->facts;
+		cv_fill(c, f.x, f.y, f.w, f.h, C_FIELD);
+		cv_shadow(c, f, BV, 0);
+		char procs[192] = "", devs[64], cpu[32] = "";
+		int nd = 0, non = 0;
+		for (int i = 0; i < a->parts.n; i++) {
+			const MachPart *q = &a->parts.v[i];
+			if (q->kind == PART_CPU)
+				snprintf(cpu, sizeof cpu, "%s", q->name);
+			if (q->kind == PART_CPU || q->kind == PART_COPRO) {
+				size_t l = strlen(procs);
+				snprintf(procs + l, sizeof procs - l, "%s%s", l ? " " : "", q->name);
+			} else {
+				nd++, non += q->on;
+			}
+		}
+		if (non == nd)
+			snprintf(devs, sizeof devs, "%d", nd);
+		else
+			snprintf(devs, sizeof devs, "%d, %d in this mode", nd, non);
+		const char *key[4] = {"Kit", "CPU", "Processors", "Parts"}, *val[4] = {a->kit, cpu, procs, devs};
+		int kw = text_width("Processors ", -1, FONT_B);
+		cv_clip(c, (Rect){f.x + BV, f.y + BV, f.w - 2 * BV, f.h - 2 * BV});
+		for (int i = 0; i < 4; i++) {
+			int ty = f.y + 3 + i * (fh + 2);
+			cv_text(c, f.x + 6, ty, key[i], -1, FONT_B, C_TEXT);
+			cv_text(c, f.x + 6 + kw, ty, val[i], -1, FONT_R, C_TEXT);
+		}
+		cv_noclip(c);
+		draw_pane(c, &a->comp, 1);
+	} else {
+		draw_pane(c, &a->log, 1);
 	}
-	char title[64];
-	snprintf(title, sizeof title, "Console (%d)", a->nmach);
-	cv_frame(c, a->f_console, title);
-	cv_frame(c, a->f_mode, "Mode");
-	cv_frame(c, a->f_comp, "Components");
-	cv_frame(c, a->f_board, "Board");
-	Rect bi = frame_inside(a->f_board);
-	cv_shadow(c, bi, BV, 0);
-	board_draw(c, (Rect){bi.x + BV, bi.y + BV, bi.w - 2 * BV, bi.h - 2 * BV}, &a->parts);
-	cv_frame(c, a->f_log, "Log");
-	draw_pane(c, &a->list, a->pid == 0);
-	draw_pane(c, &a->comp, 1);
-	draw_pane(c, &a->log, 1);
-	for (int i = 0; i < 3; i++)
-		draw_radio(c, a->radio[i], mode_text(i), a->mode == i, a->modes_ok[i] && a->pid == 0);
-	Rect v = a->vkradio[0];
-	cv_text(c, v.x - text_width(vk_label(), -1, FONT_B) - (draw_is_small() ? 6 : 10), v.y + (v.h - fb) / 2,
-		vk_label(), -1, FONT_B, C_TEXT);
-	draw_radio(c, a->vkradio[0], vk_text(0), !a->vkdev, a->pid == 0);
-	draw_radio(c, a->vkradio[1], vk_text(1), a->vkdev, a->pid == 0);
 	a->b_build.enabled = a->pid == 0 && a->cur >= 0 && !a->machs[a->cur].refused[0] && a->modes_ok[a->mode];
 	a->b_stop.enabled = a->pid != 0;
 	a->b_clear.enabled = 1;
 	draw_button(c, &a->b_build, 1);
 	draw_button(c, &a->b_stop, 0);
 	draw_button(c, &a->b_clear, 0);
-	int sx = a->b_clear.r.x + a->b_clear.r.w + (draw_is_small() ? 4 : 16);
+	int sx = a->b_clear.r.x + a->b_clear.r.w + (small ? 4 : 12);
 	cv_clip(c, (Rect){sx, a->b_clear.r.y, a->page.x + a->page.w - 4 - sx, a->b_clear.r.h});
-	cv_text(c, sx, a->b_clear.r.y + (a->b_clear.r.h - fb) / 2, a->kit[0] ? a->kit : "", -1, FONT_B, C_TEXT);
+	cv_text(c, sx, a->b_clear.r.y + (a->b_clear.r.h - fb) / 2, a->kit, -1, FONT_B, C_TEXT);
 	cv_noclip(c);
+}
+
+static void draw_board(App *a)
+{
+	Canvas *c = &a->cv;
+	char line[160];
+	snprintf(line, sizeof line, "%s%s", a->cur >= 0 ? a->machs[a->cur].title : "",
+		 draw_is_small() ? "" : ": choose a part to read its Lisp in the Viewer");
+	cv_clip(c, (Rect){a->boardr.x, a->page.y, a->boardr.w, a->boardr.y - a->page.y});
+	cv_text(c, a->boardr.x, a->boardr.y - font_h(FONT_R) - 3, line, -1, FONT_B, C_TEXT);
+	cv_noclip(c);
+	Rect r = a->boardr;
+	cv_shadow(c, r, BV, 0);
+	board_draw(c, (Rect){r.x + BV, r.y + BV, r.w - 2 * BV, r.h - 2 * BV}, &a->parts,
+		   a->parts.n <= 256 ? a->hits : NULL);
+}
+
+static void draw_view(App *a)
+{
+	Canvas *c = &a->cv;
+	a->b_file.enabled = a->vfiles.n > 0;
+	draw_label(c, a->b_file.r, "File:");
+	draw_option(c, &a->b_file);
+	draw_pane(c, &a->vtext, 1);
 }
 
 static void draw_explore(App *a)
@@ -1058,6 +1101,76 @@ static void draw_explore(App *a)
 	draw_button(c, &a->b_translate, 1);
 }
 
+/* the tooltip for the point (X, Y): a tab's, a button's, a radio button's, a part's; NULL where there is none */
+static const char *hit_tip(App *a, int x, int y)
+{
+	if (a->popup)
+		return NULL;
+	for (int i = 0; i < NTABS; i++)
+		if (inside(a->tabs[i], x, y))
+			return tab_tip[i];
+	Button *bs[12];
+	int n = 0;
+	bs[n++] = &a->b_quit;
+	if (a->tab == TAB_WELCOME)
+		bs[n++] = &a->b_rescan;
+	if (a->tab == TAB_KITS) {
+		for (int i = 0; i < NSUB; i++)
+			if (inside(a->subtabs[i], x, y))
+				return sub_tip[i];
+		bs[n++] = &a->b_console, bs[n++] = &a->b_build, bs[n++] = &a->b_stop, bs[n++] = &a->b_clear;
+		if (a->view == SUB_CONF) {
+			for (int i = 0; i < 3; i++)
+				if (inside(a->radio[i], x, y))
+					return mode_tip[i];
+			for (int i = 0; i < 2; i++)
+				if (inside(a->vkradio[i], x, y))
+					return vk_tip[i];
+		}
+	}
+	if (a->tab == TAB_BOARD)
+		for (int i = 0; i < a->parts.n && i < 256; i++)
+			if (a->hits[i].w && inside(a->hits[i], x, y)) {
+				const MachPart *q = &a->parts.v[i];
+				snprintf(a->tipbuf, sizeof a->tipbuf, "%s%s: %s", q->name, q->on ? "" : " (not in this mode)",
+					 q->file[0] ? q->file : "no Lisp file");
+				return a->tipbuf;
+			}
+	if (a->tab == TAB_EXPLORE) {
+		bs[n++] = &a->b_translate, bs[n++] = &a->b_refresh;
+		if (draw_is_small())
+			bs[n++] = &a->b_kit;
+	}
+	if (a->tab == TAB_VIEW)
+		bs[n++] = &a->b_file;
+	for (int i = 0; i < n; i++)
+		if (bs[i]->tip && inside(bs[i]->r, x, y))
+			return bs[i]->tip;
+	return NULL;
+}
+
+/* the tooltip: its words in a box under the pointer, kept on the screen */
+static void draw_tip(App *a)
+{
+	const char *t = hit_tip(a, a->mx, a->my);
+	if (!t)
+		return;
+	Canvas *c = &a->cv;
+	int fh = font_h(FONT_R), pad = draw_is_small() ? 2 : 4, w = text_width(t, -1, FONT_R) + 2 * pad;
+	int h = fh + 2 * pad, x = a->mx + 8, y = a->my + (draw_is_small() ? 10 : 18);
+	if (w > c->w - 2)
+		w = c->w - 2;
+	if (x + w > c->w - 1)
+		x = c->w - 1 - w;
+	if (y + h > c->h - 1)
+		y = a->my - h - 4;
+	cv_fill(c, x, y, w, h, C_FIELD);
+	cv_rect(c, (Rect){x, y, w - 1, h - 1}, C_TEXT);
+	cv_clip(c, (Rect){x + 1, y + 1, w - 2, h - 2});
+	cv_text(c, x + pad, y + pad, t, -1, FONT_R, C_TEXT);
+	cv_noclip(c);
+}
+
 static void draw(App *a)
 {
 	Canvas *c = &a->cv;
@@ -1068,6 +1181,10 @@ static void draw(App *a)
 		draw_welcome(a);
 	else if (a->tab == TAB_KITS)
 		draw_kits(a);
+	else if (a->tab == TAB_BOARD)
+		draw_board(a);
+	else if (a->tab == TAB_VIEW)
+		draw_view(a);
 	else
 		draw_explore(a);
 	if (a->popup)
@@ -1078,6 +1195,72 @@ static void draw(App *a)
 	cv_clip(c, (Rect){sx, a->b_quit.r.y, a->b_quit.r.x - 16 - sx, a->b_quit.r.h});
 	cv_text(c, sx, a->b_quit.r.y + (a->b_quit.r.h - font_h(FONT_R)) / 2, a->status, -1, FONT_R, C_TEXT);
 	cv_noclip(c);
+	if (a->tipon)
+		draw_tip(a);
+}
+
+/* the Viewer shows REL (a path under src/), highlighted as Lisp; it joins the File list when new */
+static void viewer_open(App *a, const char *rel)
+{
+	if (!rel || !*rel)
+		return;
+	int at = -1;
+	for (int i = 0; i < a->nvpaths; i++)
+		if (!strcmp(a->vpaths[i], rel))
+			at = i;
+	if (at < 0) {
+		a->vpaths = xrealloc(a->vpaths, (size_t)(a->nvpaths + 1) * sizeof *a->vpaths);
+		snprintf(a->vpaths[a->nvpaths], sizeof *a->vpaths, "%s", rel);
+		pane_add(&a->vfiles, rel, C_TEXT, FONT_R);
+		at = a->nvpaths++;
+	}
+	a->vfiles.sel = at;
+	char path[PATH_MAX];
+	snprintf(path, sizeof path, "%s/src/%s", a->src.buf, rel);
+	FILE *f = fopen(path, "r");
+	pane_clear(&a->vtext);
+	a->vtext.hl = 2;
+	if (!f) {
+		pane_add(&a->vtext, "; this file cannot be read", 0x8a1a1a, FONT_R);
+	} else {
+		char line[4096];
+		while (fgets(line, sizeof line, f)) {
+			size_t l = strlen(line);
+			while (l && (line[l - 1] == '\n' || line[l - 1] == '\r'))
+				line[--l] = 0;
+			for (char *q = line; *q; q++)
+				if (*q == '\t')
+					*q = ' ';
+			pane_add(&a->vtext, line, C_TEXT, FONT_R);
+		}
+		fclose(f);
+	}
+	a->vtext.top = 0, a->vtext.follow = 0;
+	pane_clamp(&a->vtext);
+	snprintf(a->file_label, sizeof a->file_label, "%s", rel);
+	a->tab = TAB_VIEW;
+}
+
+/* the File list: the parts' Lisp files of the chosen console */
+static void viewer_files(App *a)
+{
+	pane_clear(&a->vfiles);
+	a->nvpaths = 0;
+	a->vfiles.sel = -1;
+	for (int i = 0; i < a->parts.n; i++) {
+		const char *f = a->parts.v[i].file;
+		int dup = !*f;
+		for (int k = 0; k < a->nvpaths && !dup; k++)
+			dup = !strcmp(a->vpaths[k], f);
+		if (dup)
+			continue;
+		a->vpaths = xrealloc(a->vpaths, (size_t)(a->nvpaths + 1) * sizeof *a->vpaths);
+		snprintf(a->vpaths[a->nvpaths++], sizeof *a->vpaths, "%s", f);
+		pane_add(&a->vfiles, f, C_TEXT, FONT_R);
+	}
+	pane_clear(&a->vtext);
+	pane_add(&a->vtext, "; choose a file above, or a part on the Board", 0x5a7a5a, FONT_R);
+	snprintf(a->file_label, sizeof a->file_label, "(%d files)", a->nvpaths);
 }
 
 static void describe(App *a)
@@ -1101,6 +1284,7 @@ static void describe(App *a)
 	char *t = mach_describe(a->src.buf, mi->name, mode_name[a->mode], a->kit, sizeof a->kit, &a->parts);
 	pane_text(&a->comp, t);
 	free(t);
+	viewer_files(a);
 	if (!a->out_edited) {
 		char o[PATH_MAX];
 		default_out(a->src.buf, mi->name, mode_name[a->mode], o, sizeof o);
@@ -1449,7 +1633,7 @@ static void build_start(App *a)
 {
 	if (a->pid || a->cur < 0)
 		return;
-	a->view = 1; /* the small screen shows the log while it builds */
+	a->view = SUB_LOG; /* the log shows while it builds */
 	MachInfo *mi = &a->machs[a->cur];
 	char jobs[16], logp[PATH_MAX + 16];
 	snprintf(jobs, sizeof jobs, "%d", a->jobs);
@@ -1638,20 +1822,30 @@ static void app_init(App *a, const char *self, const char *src, const char *mach
 	a->fd = a->xfd = -1;
 	a->cur = a->kitsel = -1;
 	a->jobs = ncpu();
-	a->b_rescan.label = "Rescan";
+	a->b_rescan.label = "Scan";
+	a->b_rescan.tip = "Read the source tree again: its consoles and their parts";
+	a->b_file.label = a->file_label;
+	a->b_file.tip = "The file shown: choose another of the console's Lisp files";
+	a->b_file.enabled = 1;
+	a->vfiles.list = 1;
 	a->b_build.label = "Build";
+	a->b_build.tip = "Build the kit with cc, no CMake: the log shows each command";
 	a->b_stop.label = "Stop";
-	a->b_clear.label = "Clear log";
+	a->b_stop.tip = "Stop the build: its whole process group";
+	a->b_clear.label = "Clear";
+	a->b_clear.tip = "Clear the log (the file <build>/gui/log.txt keeps it)";
 	a->b_quit.label = "Quit";
+	a->b_quit.tip = "Leave the kit builder (a build running is stopped)";
+	a->view = SUB_DESC;
 	a->b_console.label = a->console_label;
+	a->b_console.tip = "The console: choose one from the tree's src/sys";
+	a->b_kit.tip = "The kit: choose one of the kits built";
 	a->b_kit.label = a->kit_label;
-	a->b_vcomp.label = "Components";
-	a->b_vlog.label = "Log";
-	a->b_vboard.label = "Board";
-	a->b_vboard.enabled = 1;
-	a->b_console.enabled = a->b_kit.enabled = a->b_vcomp.enabled = a->b_vlog.enabled = 1;
-	a->b_translate.label = "Translate";
-	a->b_refresh.label = "Refresh";
+	a->b_console.enabled = a->b_kit.enabled = 1;
+	a->b_translate.label = "Run";
+	a->b_translate.tip = "Translate: the kit turns the guest's assembly into host code";
+	a->b_refresh.label = "Reload";
+	a->b_refresh.tip = "Look again for the kits built";
 	a->angle = 0.6;
 	char d[PATH_MAX];
 	if (src)
@@ -1729,6 +1923,8 @@ static int pane_press(App *a, Pane *p, int x, int y)
 		if (row >= 0 && row < p->nrows) {
 			if (p == &a->list)
 				choose(a, p->rows[row].line);
+			else if (p == &a->vfiles)
+				viewer_open(a, a->vpaths[p->rows[row].line]);
 			else
 				explore_choose(a, p->rows[row].line);
 		}
@@ -1757,18 +1953,16 @@ static int shown(const App *a, const Pane *p)
 {
 	if (a->popup)
 		return p == a->popup;
-	if (!draw_is_small())
-		return 1;
-	if (p == &a->list || p == &a->kits)
+	if (p == &a->list || p == &a->vfiles || (p == &a->kits && draw_is_small()))
 		return 0;
-	return p == &a->comp ? a->view == 0 : p == &a->log ? a->view == 1 : 1;
+	return p == &a->comp ? a->view == SUB_DESC : p == &a->log ? a->view == SUB_LOG : 1;
 }
 
 static void wheel(App *a, int x, int y, int d)
 {
-	Pane *pp[6] = {&a->wel, &a->list, &a->comp, &a->log, &a->kits, &a->xout};
-	int tabs[6] = {TAB_WELCOME, TAB_KITS, TAB_KITS, TAB_KITS, TAB_EXPLORE, TAB_EXPLORE};
-	for (int i = 0; i < 6; i++)
+	Pane *pp[8] = {&a->wel, &a->list, &a->comp, &a->log, &a->kits, &a->xout, &a->vfiles, &a->vtext};
+	int tabs[8] = {TAB_WELCOME, TAB_KITS, TAB_KITS, TAB_KITS, TAB_EXPLORE, TAB_EXPLORE, TAB_VIEW, TAB_VIEW};
+	for (int i = 0; i < 8; i++)
 		if (tabs[i] == a->tab && shown(a, pp[i]) && inside(pp[i]->r, x, y)) {
 			pp[i]->top += d * 3;
 			pp[i]->follow = pp[i] == &a->log && pp[i]->top >= pp[i]->nrows - visible(pp[i]);
@@ -1794,6 +1988,7 @@ static int button_press(App *a, Button *b, int x, int y)
 
 static void press(App *a, int x, int y)
 {
+	a->tipon = 0;
 	if (a->popup) {
 		/* a row chosen closes the list, as does a press anywhere else; its scroll bar keeps it open */
 		Pane *p = a->popup;
@@ -1830,25 +2025,41 @@ static void press(App *a, int x, int y)
 			}
 		pane_press(a, &a->wel, x, y);
 	} else if (a->tab == TAB_KITS) {
-		Button *bs[7] = {&a->b_build, &a->b_stop, &a->b_clear, &a->b_console, &a->b_vcomp, &a->b_vlog, &a->b_vboard};
-		for (int i = 0; i < (draw_is_small() ? 7 : 3); i++)
+		for (int i = 0; i < NSUB; i++)
+			if (inside(a->subtabs[i], x, y)) {
+				a->view = i;
+				return;
+			}
+		Button *bs[4] = {&a->b_build, &a->b_stop, &a->b_clear, &a->b_console};
+		for (int i = 0; i < 4; i++)
 			if (button_press(a, bs[i], x, y))
 				return;
-		if (a->pid == 0)
+		if (a->view == SUB_CONF && a->pid == 0) {
 			for (int i = 0; i < 3; i++)
 				if (inside(a->radio[i], x, y) && a->modes_ok[i] && a->mode != i) {
 					a->mode = i;
 					describe(a);
 					return;
 				}
-		if (a->pid == 0)
 			for (int i = 0; i < 2; i++)
 				if (inside(a->vkradio[i], x, y))
 					a->vkdev = i;
-		Pane *ps[3] = {&a->list, &a->comp, &a->log};
-		for (int i = 0; i < 3; i++)
+		}
+		Pane *ps[2] = {&a->comp, &a->log};
+		for (int i = 0; i < 2; i++)
 			if (shown(a, ps[i]) && pane_press(a, ps[i], x, y))
 				break;
+	} else if (a->tab == TAB_BOARD) {
+		/* a part chosen: its Lisp in the Viewer */
+		for (int i = 0; i < a->parts.n && i < 256; i++)
+			if (a->hits[i].w && inside(a->hits[i], x, y)) {
+				viewer_open(a, a->parts.v[i].file);
+				return;
+			}
+	} else if (a->tab == TAB_VIEW) {
+		if (button_press(a, &a->b_file, x, y))
+			return;
+		pane_press(a, &a->vtext, x, y);
 	} else {
 		if (button_press(a, &a->b_translate, x, y) || button_press(a, &a->b_refresh, x, y) ||
 		    (draw_is_small() && button_press(a, &a->b_kit, x, y)))
@@ -1892,14 +2103,12 @@ static void release(App *a, int x, int y)
 		explore_choose(a, a->kitsel);
 	} else if (b == &a->b_quit) {
 		a->quit = 1;
-	} else if (b == &a->b_console || b == &a->b_kit) {
+	} else if (b == &a->b_console || b == &a->b_kit || b == &a->b_file) {
 		/* the list pops up with the choice in sight */
-		Pane *p = b == &a->b_console ? &a->list : &a->kits;
+		Pane *p = b == &a->b_console ? &a->list : b == &a->b_kit ? &a->kits : &a->vfiles;
 		a->popup = p;
 		p->top = p->sel - visible(p) / 2;
 		pane_clamp(p);
-	} else if (b == &a->b_vcomp || b == &a->b_vlog || b == &a->b_vboard) {
-		a->view = b == &a->b_vlog ? 1 : b == &a->b_vboard ? 2 : 0;
 	}
 }
 
@@ -2001,6 +2210,11 @@ static int on_event(App *a, const Ev *e)
 	case EV_RELEASE: release(a, e->x, e->y); return 1;
 	case EV_WHEEL: wheel(a, e->x, e->y, e->dir); return 1;
 	case EV_MOTION:
+		a->mx = e->x, a->my = e->y, a->moved = now();
+		if (a->tipon) {
+			a->tipon = 0;
+			return 1;
+		}
 		if (a->drag) {
 			pane_drag(a, e->y);
 			return 1;
@@ -2048,11 +2262,22 @@ static int run_window(App *a)
 		/* the Welcome tab turns the spacecraft: a picture every 40 ms while it shows */
 		int anim = a->tab == TAB_WELCOME && plat_visible(p);
 		int fds[2] = {a->fd, a->xfd}, ready[2] = {0, 0};
-		int r = plat_wait(p, fds, 2, anim ? 40 : -1, &ev, ready);
+		/* a tooltip waits for the pointer to rest 0.7 s */
+		int wait = anim ? 40 : -1;
+		if (!a->tipon && hit_tip(a, a->mx, a->my)) {
+			int left = (int)((a->moved + 0.7 - now()) * 1000) + 1;
+			if (left < 1)
+				left = 1;
+			if (wait < 0 || left < wait)
+				wait = left;
+		}
+		int r = plat_wait(p, fds, 2, wait, &ev, ready);
 		if (r < 0)
 			break;
 		if (r > 0)
 			dirty |= on_event(a, &ev);
+		if (!a->tipon && now() - a->moved >= 0.7 && hit_tip(a, a->mx, a->my))
+			a->tipon = 1, dirty = 1;
 		if (anim) {
 			double t = now();
 			if (t - last >= 0.035) {
@@ -2121,14 +2346,14 @@ static int shot(App *a, const char *path, const char *logfile, int w, int h, int
 		a->log.follow = 1;
 		pane_clamp(&a->log);
 	}
-	if (popup && draw_is_small() && tab != TAB_WELCOME) {
+	if (popup && tab != TAB_WELCOME && tab != TAB_BOARD) {
 		/* the option menu pressed: the list it pops up */
-		Button *b = tab == TAB_KITS ? &a->b_console : &a->b_kit;
+		Button *b = tab == TAB_KITS ? &a->b_console : tab == TAB_VIEW ? &a->b_file : &a->b_kit;
 		a->pressed = b;
 		release(a, b->r.x, b->r.y);
 	}
-	if (logfile && draw_is_small() && a->view != 2)
-		a->view = 1;
+	if (logfile)
+		a->view = SUB_LOG;
 	draw(a);
 	if (vga)
 		cv_quantize(&a->cv);
@@ -2149,9 +2374,10 @@ static void usage(FILE *f)
 		"       gui --describe MACHINE [MODE] [--src DIR]\n"
 		"       gui --shot FILE.ppm [--tab welcome|kits|explore] [--angle RAD] [--machine M] [--mode M]\n"
 		"           [--kit PATH] [--translate]          (the explorer's kit, and its Translate pressed)\n"
-		"           [--log FILE] [--size WxH] [--vga] [--popup] [--board] [--src DIR]  the window drawn into a\n"
-		"           PPM file, no display (--vga: as DOS's 320x200 screen shows it; --popup: its option menu's\n"
-		"           list open; --board: the small UI's Board view)\n"
+		"           [--log FILE] [--size WxH] [--vga] [--popup] [--sub config|info|log] [--open FILE]\n"
+		"           [--tip X,Y] [--src DIR]  the window drawn into a PPM file, no display (--vga: DOS's\n"
+		"           320x200 screen; --popup: the tab's option menu open; --sub: the Kit manager's sub-tab;\n"
+		"           --open: a file under src/ in the Viewer; --tip: the tooltip for the point X,Y)\n"
 		"       gui -P SCRIPT | -E COMMAND...          the build's own `cmake -P` and `cmake -E`\n"
 		"The source tree is --src, else the working folder or one above it that has src/sys, else the tree the\n"
 		"GUI was built in. The build folder is --out, else SRC/build-kit/MACHINE.MODE.\n");
@@ -2167,7 +2393,8 @@ int main(int argc, char **argv)
 		   *logp = NULL;
 	int jobs = 0, cfg = 0, list = 0, desc = 0, build = 0, w = 1100, h = 760, ndefs = 0, tab = 0, translate = 0;
 	double angle = 0.6;
-	int vga = 0, popup = 0, board = 0;
+	int vga = 0, popup = 0, sub = -1, tipx = -1, tipy = -1;
+	const char *openp = NULL;
 	const char *kitarg = NULL;
 	const char **defs = calloc((size_t)argc + 1, sizeof *defs);
 	for (int i = 1; i < argc; i++) {
@@ -2208,8 +2435,10 @@ int main(int argc, char **argv)
 			mode = argv[++i];
 		} else if (!strcmp(s, "--tab") && more) {
 			const char *t = argv[++i];
-			tab = !strcmp(t, "kits") || !strcmp(t, "1") ? TAB_KITS
-			    : !strcmp(t, "explore") || !strcmp(t, "2") ? TAB_EXPLORE : TAB_WELCOME;
+			tab = !strcmp(t, "kits") ? TAB_KITS
+			    : !strcmp(t, "board") ? TAB_BOARD
+			    : !strcmp(t, "explore") ? TAB_EXPLORE
+			    : !strcmp(t, "view") ? TAB_VIEW : TAB_WELCOME;
 		} else if (!strcmp(s, "--translate")) {
 			translate = 1;
 		} else if (!strcmp(s, "--kit") && more) {
@@ -2220,8 +2449,16 @@ int main(int argc, char **argv)
 			logp = argv[++i];
 		} else if (!strcmp(s, "--popup")) {
 			popup = 1;
-		} else if (!strcmp(s, "--board")) {
-			board = 1;
+		} else if (!strcmp(s, "--sub") && more) {
+			const char *t = argv[++i];
+			sub = !strcmp(t, "config") ? SUB_CONF : !strcmp(t, "log") ? SUB_LOG : SUB_DESC;
+		} else if (!strcmp(s, "--open") && more) {
+			openp = argv[++i];
+		} else if (!strcmp(s, "--tip") && more) {
+			if (sscanf(argv[++i], "%d,%d", &tipx, &tipy) != 2) {
+				fprintf(stderr, "gui: --tip wants X,Y\n");
+				return 2;
+			}
 		} else if (!strcmp(s, "--vga")) {
 			/* DOS's screen: 320x200, the 8x8 letters (font.h's stand-in), the 256 colours */
 			vga = 1, w = 320, h = 200;
@@ -2305,8 +2542,12 @@ int main(int argc, char **argv)
 	for (int i = 0; kitarg && i < a->nkits; i++)
 		if (strstr(a->kitpaths[i], kitarg))
 			explore_choose(a, i);
-	if (board)
-		a->view = 2;
+	if (sub >= 0)
+		a->view = sub;
+	if (openp)
+		viewer_open(a, openp);
+	if (tipx >= 0)
+		a->mx = tipx, a->my = tipy, a->tipon = 1;
 	if (shotp)
 		return shot(a, shotp, logp, w, h, tab, angle, translate, vga, popup);
 	signal(SIGPIPE, SIG_IGN);

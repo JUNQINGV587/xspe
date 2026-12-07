@@ -89,7 +89,7 @@ Plat *plat_open(int *w, int *h, const char *title)
 	p->wm_delete = XInternAtom(p->dpy, "WM_DELETE_WINDOW", False);
 	XSetWMProtocols(p->dpy, p->win, &p->wm_delete, 1);
 	XSelectInput(p->dpy, p->win,
-		     ExposureMask | ButtonPressMask | ButtonReleaseMask | Button1MotionMask | KeyPressMask |
+		     ExposureMask | ButtonPressMask | ButtonReleaseMask | PointerMotionMask | KeyPressMask |
 			     StructureNotifyMask);
 	p->gc = XCreateGC(p->dpy, p->win, 0, NULL);
 	if (image(p, *w, *h)) {

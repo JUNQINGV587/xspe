@@ -6,7 +6,8 @@
 #include "draw.h"
 #include "mach.h"
 
-/* the board of P's machine with its parts, into R (P NULL: the board alone) */
-void board_draw(Canvas *c, Rect r, const MachParts *p);
+/* the board of P's machine with its parts, into R (P NULL: the board alone); where part I went into HIT[I] when
+   HIT is not NULL (P->n of them; a part not drawn gets an empty Rect) */
+void board_draw(Canvas *c, Rect r, const MachParts *p, Rect *hit);
 
 #endif

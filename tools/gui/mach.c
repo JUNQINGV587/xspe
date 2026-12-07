@@ -339,11 +339,11 @@ void mach_parts_free(MachParts *p)
 	memset(p, 0, sizeof *p);
 }
 
-static void part_add(MachParts *p, const char *name, size_t n, int kind, int on)
+static MachPart *part_add(MachParts *p, const char *name, size_t n, int kind, int on)
 {
 	for (int i = 0; i < p->n; i++)
 		if (!strncasecmp(p->v[i].name, name, n) && !p->v[i].name[n < 23 ? n : 23])
-			return;
+			return &p->v[i];
 	if (p->n == p->cap) {
 		p->cap = p->cap ? 2 * p->cap : 16;
 		p->v = realloc(p->v, (size_t)p->cap * sizeof *p->v);
@@ -357,6 +357,29 @@ static void part_add(MachParts *p, const char *name, size_t n, int kind, int on)
 		q->name[i] = (char)(name[i] >= 'a' && name[i] <= 'z' ? name[i] - 32 : name[i]);
 	q->name[n] = 0;
 	q->kind = kind, q->on = on;
+	q->file[0] = 0;
+	return q;
+}
+
+/* the first Lisp file of the folder SRC/src/AREA, as AREA/NAME.lisp in OUT, the package's last */
+static void first_lisp(const char *src, const char *area, char *out, size_t size)
+{
+	char dir[4096], best[256] = "";
+	snprintf(dir, sizeof dir, "%s/src/%s", src, area);
+	DIR *d = opendir(dir);
+	struct dirent *e;
+	while (d && (e = readdir(d))) {
+		size_t l = strlen(e->d_name);
+		if (l < 6 || strcmp(e->d_name + l - 5, ".lisp") || l >= sizeof best)
+			continue;
+		int pk = !strcmp(e->d_name, "package.lisp");
+		if (!best[0] || (!strcmp(best, "package.lisp") && !pk) || (!pk && strcmp(e->d_name, best) < 0))
+			snprintf(best, sizeof best, "%s", e->d_name);
+	}
+	if (d)
+		closedir(d);
+	if (best[0])
+		snprintf(out, size, "%s/%s", area, best);
 }
 
 /* whether WORD is in TEXT as a word of its own, case ignored */
@@ -380,9 +403,11 @@ static int run_file(const char *stem)
 	return 0;
 }
 
-/* the hardware files of the folder DIR as parts of KIND (memories as PART_MEM) */
-static void parts_in(MachParts *p, const char *dir, int kind, int on, int all)
+/* the hardware files of the folder SRC/src/AREA as parts of KIND (memories as PART_MEM) */
+static void parts_in(MachParts *p, const char *src, const char *area, int kind, int on, int all)
 {
+	char dir[4096];
+	snprintf(dir, sizeof dir, "%s/src/%s", src, area);
 	DIR *d = opendir(dir);
 	if (!d)
 		return;
@@ -402,7 +427,9 @@ static void parts_in(MachParts *p, const char *dir, int kind, int on, int all)
 	for (size_t i = 0; i < n; i++) {
 		size_t l = strlen(v[i]) - 5;
 		int mem = (strstr(v[i], "ram") && strstr(v[i], "ram") < v[i] + l) || !strncmp(v[i], "mem", 3);
-		part_add(p, v[i], l, mem ? PART_MEM : kind, on);
+		MachPart *q = part_add(p, v[i], l, mem ? PART_MEM : kind, on);
+		if (!q->file[0])
+			snprintf(q->file, sizeof q->file, "%s/%s", area, v[i]);
 		free(v[i]);
 	}
 	free(v);
@@ -457,8 +484,19 @@ static void board_parts(Cmk *m, const char *src, const char *machine, MachParts 
 		list_split(cmk_get(m, var), &models);
 		if (!models.n)
 			strs_push(&models, guests.v[i]);
-		for (size_t k = 0; k < models.n; k++)
-			part_add(p, models.v[k], strlen(models.v[k]), PART_COPRO, 1);
+		for (size_t k = 0; k < models.n; k++) {
+			MachPart *q = part_add(p, models.v[k], strlen(models.v[k]), PART_COPRO, 1);
+			if (q->file[0])
+				continue;
+			struct stat st;
+			snprintf(path, sizeof path, "%s/src/isa/%s/model/%s.lisp", src, guests.v[i], models.v[k]);
+			if (!stat(path, &st))
+				snprintf(q->file, sizeof q->file, "isa/%s/model/%s.lisp", guests.v[i], models.v[k]);
+			else {
+				snprintf(var, sizeof var, "isa/%s", guests.v[i]);
+				first_lisp(src, var, q->file, sizeof q->file);
+			}
+		}
 		strs_free(&models);
 	}
 	strs_free(&guests);
@@ -477,15 +515,17 @@ static void board_parts(Cmk *m, const char *src, const char *machine, MachParts 
 		int chip = !strncmp(a, own, strlen(own)) || (!strncmp(a, "dev/", 4) && names(about, last));
 		if (chip && strncmp(a, own, strlen(own)) && !p->chip[0])
 			snprintf(p->chip, sizeof p->chip, "%s", last);
-		snprintf(path, sizeof path, "%s/src/%s", src, a);
-		if (chip)
-			parts_in(p, path, PART_CHIP, D, 1);
-		else
-			part_add(p, last, strlen(last), PART_CTRL, D);
+		if (chip) {
+			parts_in(p, src, a, PART_CHIP, D, 1);
+		} else {
+			MachPart *q = part_add(p, last, strlen(last), PART_CTRL, D);
+			if (!q->file[0])
+				first_lisp(src, a, q->file, sizeof q->file);
+		}
 	}
 	if (!dev.n) {
-		snprintf(path, sizeof path, "%s/src/sys/%s", src, machine);
-		parts_in(p, path, PART_CTRL, 1, 0);
+		snprintf(path, sizeof path, "sys/%s", machine);
+		parts_in(p, src, path, PART_CTRL, 1, 0);
 	}
 	strs_free(&dev);
 	free(heads.p);

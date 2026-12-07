@@ -117,8 +117,10 @@ static int count(const MachParts *p, int kind)
 	return n;
 }
 
-void board_draw(Canvas *c, Rect r, const MachParts *p)
+void board_draw(Canvas *c, Rect r, const MachParts *p, Rect *hit)
 {
+	if (hit && p)
+		memset(hit, 0, (size_t)p->n * sizeof *hit);
 	const Shape *s = &rect;
 	for (size_t i = 0; i < sizeof shapes / sizeof *shapes; i++)
 		if (p && !strcmp(p->machine, shapes[i].machine))
@@ -157,9 +159,15 @@ void board_draw(Canvas *c, Rect r, const MachParts *p)
 	for (int i = 0; i < p->n; i++) {
 		const MachPart *q = &p->v[i];
 		if (q->kind == PART_CPU || q->kind == PART_COPRO) {
-			chip(c, cell(procs, nproc, k++, small ? 1 : 3), q->name, q->kind == PART_CPU, 1);
+			Rect pr = cell(procs, nproc, k++, small ? 1 : 3);
+			chip(c, pr, q->name, q->kind == PART_CPU, 1);
+			if (hit)
+				hit[i] = pr;
 		} else if (q->kind == PART_CHIP) {
-			chip(c, cell(devs, ndev, d++, small ? 1 : 3), q->name, 0, q->on);
+			Rect dr = cell(devs, ndev, d++, small ? 1 : 3);
+			chip(c, dr, q->name, 0, q->on);
+			if (hit)
+				hit[i] = dr;
 		}
 	}
 
@@ -169,8 +177,12 @@ void board_draw(Canvas *c, Rect r, const MachParts *p)
 	if (!nmem)
 		chip(c, cell(m, 2, 0, gap * 2), "RAM", 0, 1);
 	for (int i = 0, j = 0; i < p->n; i++)
-		if (p->v[i].kind == PART_MEM)
-			chip(c, cell(m, nmem, j++, gap * 2), p->v[i].name, 0, p->v[i].on);
+		if (p->v[i].kind == PART_MEM) {
+			Rect mr = cell(m, nmem, j++, gap * 2);
+			chip(c, mr, p->v[i].name, 0, p->v[i].on);
+			if (hit)
+				hit[i] = mr;
+		}
 
 	/* the controllers in the board's other room, the zones filled in turn */
 	int nctl = count(p, PART_CTRL);
@@ -181,7 +193,10 @@ void board_draw(Canvas *c, Rect r, const MachParts *p)
 		if (p->v[i].kind != PART_CTRL)
 			continue;
 		int zi = j / per, in = j % per, here = zi == s->nctrl - 1 ? nctl - zi * per : per;
-		chip(c, cell(zone(b, s->ctrl[zi]), here, in, gap), p->v[i].name, 0, p->v[i].on);
+		Rect cr = cell(zone(b, s->ctrl[zi]), here, in, gap);
+		chip(c, cr, p->v[i].name, 0, p->v[i].on);
+		if (hit)
+			hit[i] = cr;
 		j++;
 	}
 }

@@ -28,6 +28,7 @@ typedef struct {
 	char name[24]; /* upper case: the model, the file's name, the area's last part */
 	int kind;
 	int on; /* 0: a device this mode does not model (device areas outside lle) */
+	char file[160]; /* its Lisp under src/ (dev/tegra/mc.lisp, isa/mips/model/vr4300.lisp), or "" */
 } MachPart;
 
 typedef struct {

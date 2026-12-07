@@ -29,7 +29,11 @@ the tree when it runs, and it builds from that tree.
 
 ## The window
 
-The window is a notebook with three tabs.
+The window is a notebook with five tabs: Home (Welcome), Kits (the Kit
+manager), Board, Explore (the Compiler Explorer) and Viewer. Tabs and
+buttons have short names, the same in the large UI and the small one.
+A pointer that rests on one for 0.7 s shows a tooltip that says more.
+Tooltips also name the radio buttons and the parts of the Board.
 
 ### Welcome
 
@@ -46,17 +50,25 @@ The window is a notebook with three tabs.
 
 ### Kit manager
 
-- **Console**. Each folder of `src/sys` that has a `machine.cmake`, with the
-  first heading of its `README.md`. A skeleton (a `machine.cmake` that stops
+- **Console** is a Motif option menu: pressing it pops up the list of
+  each folder of `src/sys` that has a `machine.cmake`, with the first
+  heading of its `README.md`. A skeleton (a `machine.cmake` that stops
   with `FATAL_ERROR`) is shown in grey, and Build stays off for it.
-- **Mode**. HLE (the game's SDK hooked), MLE (the kernel and services) or
-  LLE (the hardware modelled, under the console's own firmware). Only the
-  modes in the machine's `XSPE_MACHINE_MODES` can be chosen (docs/run.md).
-  **Vulkan limits** is `spec` (the specification's minimums) or `device`
-  (`vulkaninfo` on this machine, `cmake/vklimits.cmake`).
-- **Components**. These are read when the program runs, and computed again
-  for each mode, because a machine's areas can depend on the mode (nx in lle
-  adds the A32 guest and the devices). The pane shows:
+
+Under it are three sub-tabs:
+
+- **Config** (the configuration):
+  - The mode: HLE (the game's SDK hooked), MLE (the kernel and services)
+    or LLE (the hardware modelled, under the console's own firmware).
+    Only the modes in the machine's `XSPE_MACHINE_MODES` can be chosen
+    (docs/run.md).
+  - The Vulkan limits: `spec` (the specification's minimums) or `device`
+    (`vulkaninfo` on this machine, `cmake/vklimits.cmake`).
+- **Info** (the description). Quick facts come first: the kit, the main
+  CPU, the processors and the number of parts (how many of them this
+  mode models). The text under them is read when the program runs, and
+  computed again for each mode, because a machine's areas can depend on
+  the mode (nx in lle adds the A32 guest and the devices). It shows:
   - the kit's name and the main CPU;
   - the guest ISAs with their models and their README headings, and whether
     each is recompiled onto the CPU host;
@@ -69,30 +81,6 @@ The window is a notebook with three tabs.
   None of this is written in the GUI. It comes from `machine.cmake`,
   `cmake/models.cmake` and `cmake/switch.cmake`, run in the GUI's own CMake
   reader, and from the README files.
-- **Board**. A drawing of the machine's board, in black outlines on white
-  with no colour (`board.c`). It shows where the parts roughly sit, not
-  the whole machine. The parts come from the same reading as Components
-  (`mach.c`, `MachParts`):
-  - **The chip.** It holds the processors: the main CPU (`XSPE_MACHINE_CPU`,
-    its outline doubled) and the guests' other models (`XSPE_<ISA>_MODELS`,
-    or the guest's name).
-  - **The devices on the chip**, under the processors. They are the Lisp
-    files of the machine's own device areas (`sys/<machine>/...`) and of
-    the `dev/<x>` area that those files' first lines name. For the Switch
-    that is `dev/tegra`, because `soc.lisp` says "the Switch's Tegra X1",
-    so the chip is labelled TEGRA.
-  - **The memories** beside the chip: a file whose name has `ram` or
-    `mem`, such as the N64's `rdram.lisp`. A machine with none gets one
-    chip called RAM.
-  - **The controllers** in the board's other room: the other device areas.
-    A machine with no device areas gets its own folder's Lisp files
-    instead, without the run's files (main, loop, sched, show and the
-    like).
-
-  A device this mode does not model (a device area outside LLE) is drawn
-  dashed. Only the outline of the board belongs to a machine. The Switch's
-  is an L with a notch and screw holes ([BOARDS]); every other machine's is
-  a rectangle.
 - **Log**. The build's output as it comes in:
   - commands (`$ ...`) in blue, `-- ...` messages in green and errors in
     red;
@@ -100,9 +88,49 @@ The window is a notebook with three tabs.
   - at most 12 rows of a long line (the ctil command names about 300 files).
 
   The whole log is also written to `<build>/gui/log.txt`.
-- **Build**, **Stop** (stops the build's whole process group) and **Clear
-  log**. Up and Down choose a console, Return builds, and Page Up and Page
-  Down scroll the log.
+Under the sub-tabs' page are **Build**, **Stop** (it stops the build's
+whole process group) and **Clear** (the log). Build shows the Log. Up and
+Down choose a console, Return builds, and Page Up and Page Down scroll the
+log.
+
+### Board
+
+A drawing of the machine's board, in black outlines on white
+with no colour (`board.c`). It shows where the parts roughly sit, not
+the whole machine. The parts come from the same reading as Info
+(`mach.c`, `MachParts`):
+
+- **The chip.** It holds the processors: the main CPU (`XSPE_MACHINE_CPU`,
+  its outline doubled) and the guests' other models (`XSPE_<ISA>_MODELS`,
+  or the guest's name).
+- **The devices on the chip**, under the processors. They are the Lisp
+  files of the machine's own device areas (`sys/<machine>/...`) and of
+  the `dev/<x>` area that those files' first lines name. For the Switch
+  that is `dev/tegra`, because `soc.lisp` says "the Switch's Tegra X1",
+  so the chip is labelled TEGRA.
+- **The memories** beside the chip: a file whose name has `ram` or
+  `mem`, such as the N64's `rdram.lisp`. A machine with none gets one
+  chip called RAM.
+- **The controllers** in the board's other room: the other device areas.
+  A machine with no device areas gets its own folder's Lisp files
+  instead, without the run's files (main, loop, sched, show and the
+  like).
+
+A device this mode does not model (a device area outside LLE) is drawn
+dashed. Only the outline of the board belongs to a machine. The Switch's
+is an L with a notch and screw holes ([BOARDS]); every other machine's is
+a rectangle.
+
+Choosing a part opens its Lisp file in the Viewer: a device's own file,
+a model's `isa/<guest>/model/<model>.lisp`, or the first Lisp file of a
+controller's area. A part's tooltip names its file.
+
+### Viewer
+
+The Viewer shows a Lisp file of the console, highlighted: comments,
+strings, keywords, numbers, and each def-form's head and name. **File** is
+an option menu of the parts' files. A part chosen on the Board adds its
+file to the list.
 
 ### Compiler Explorer
 
@@ -168,8 +196,8 @@ gui --build MACHINE [MODE] [--src DIR] [--out DIR] [--jobs N] [--vk-limits spec|
     [--configure-only] [-D NAME=VALUE]...
 gui --list [--src DIR]                      the consoles and their modes
 gui --describe MACHINE [MODE] [--src DIR]   the Components pane as text
-gui --shot FILE.ppm [--tab welcome|kits|explore] [--angle RAD] [--machine M] [--mode M]
-    [--kit PATH] [--translate] [--log FILE] [--size WxH] [--vga] [--popup] [--board]
+gui --shot FILE.ppm [--tab welcome|kits|board|explore|view] [--angle RAD] [--machine M] [--mode M]
+    [--kit PATH] [--translate] [--log FILE] [--size WxH] [--vga] [--popup] [--sub config|info|log] [--open FILE] [--tip X,Y]
 gui -P SCRIPT | -E COMMAND...               the build's own `cmake -P` and `cmake -E`
 ```
 
@@ -186,8 +214,10 @@ drawing code as the window. It has these options:
 - `--translate` presses Translate (on the kit given with `--kit`) and waits
   for the kit's answer.
 - `--vga` draws the DOS screen instead: 320x200, 8x8 letters, and the 256
-  colours the VGA shows. `--popup` opens the tab's option menu, and
-  `--board` shows the Board view (both the small UI's). The letters are misc-fixed's 5x8 in 8x8 cells,
+  colours the VGA shows.
+- `--popup` opens the tab's option menu, `--sub` chooses the Kit
+  manager's sub-tab, `--open FILE` shows a file under `src/` in the
+  Viewer, and `--tip X,Y` shows the tooltip for that point. The letters are misc-fixed's 5x8 in 8x8 cells,
   as a stand-in for the BIOS font that DOS uses.
 
 Convert the result with `pnmtopng`. `--configure-only` runs the CMake files
@@ -216,22 +246,18 @@ reads the input.
 
 A screen smaller than 760x520 gets the small UI. That is DOS's 320x200,
 or an X11 window made that small: the choice follows the size, not the
-system. The small UI has the same three tabs, arranged in a different way:
+system. The small UI has the same tabs and the same layout as the large
+one, with smaller metrics:
 
-- Kit manager:
-  - The console is a Motif option menu. Pressing it pops its list up
-    over the page, and choosing a row (or pressing elsewhere, or Escape)
-    closes it.
-  - The modes and the Vulkan limits ("VK: spec / dev") share one row.
-  - Components, Board and Log share one pane, and a switch above it
-    chooses which shows. Build switches to Log.
-  - Build, Stop and Clear log sit under the pane.
-- Compiler Explorer: the kit is an option menu too. The guest's assembly
-  and the host's run the page's full width, one above the other.
-- Welcome: the spacecraft beside the words, and the two folders under
-  them.
 - There is one font, 8x8, with no bold: the BIOS font as it is.
 - Shadows are 1 dot wide and scroll bars 9 dots; margins are a few dots.
+- The words beside the mode and Vulkan radio buttons are left to their
+  tooltips.
+- The Compiler Explorer's kit is an option menu, as the console is. The
+  guest's assembly and the host's run the page's full width, one above
+  the other.
+- The Welcome tab puts the spacecraft beside the words, and the two
+  folders under them.
 
 The look is still Motif's. The palette holds these colours:
 
@@ -339,7 +365,7 @@ libraries, and custom commands and targets.
 | `spawn.c`, `spawn.h` | MS-DOS's way to run a command: `spawnvp` to its end, its output to a file |
 | `voyager.c`, `voyager.h` | Voyager 1 in 3D, drawn by the CPU |
 | `board.c`, `board.h` | The Kit manager's drawing of a machine's board |
-| `asmhl.c`, `asmhl.h` | The assembly highlighter |
+| `asmhl.c`, `asmhl.h` | The highlighters: assembly (the Compiler Explorer) and Lisp (the Viewer) |
 | `draw.c`, `draw.h`, `font.h` | Drawing into memory: Motif's shadows, frames, radio buttons and arrows, the letters, the small mode, the VGA palette, PPM |
 | `mach.c`, `mach.h` | The consoles and their components, read from the tree; the board's parts; the kit's name |
 | `cmk.c`, `cmk.h` | The CMake reader and `-P`/`-E` ([CMAKE]); SHA-512 for `file(SHA512)` ([FIPS180]) |

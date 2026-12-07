@@ -18,6 +18,7 @@
 
 #include <ctype.h>
 #include <string.h>
+#include <strings.h>
 
 enum {
 	HL_COMMENT = 0x5a7a5a,
@@ -174,5 +175,57 @@ void asm_colour(const char *line, int n, uint32_t *col, unsigned char *bold)
 			continue;
 		}
 		i++;
+	}
+}
+
+static int lisp_sym(char ch)
+{
+	return ch && !isspace((unsigned char)ch) && !strchr("()'`,\";", ch);
+}
+
+void lisp_colour(const char *line, int n, uint32_t *col, unsigned char *bold)
+{
+	int i = 0, def = 0; /* def: after a def-form's head, its name next */
+	for (int k = 0; k < n; k++)
+		col[k] = HL_PLAIN, bold[k] = 0;
+	while (i < n) {
+		char ch = line[i];
+		if (ch == ';') {
+			for (; i < n; i++)
+				col[i] = HL_COMMENT;
+			return;
+		}
+		if (ch == '"') {
+			int j = i + 1;
+			while (j < n && line[j] != '"')
+				j += line[j] == '\\' ? 2 : 1;
+			for (; i <= j && i < n; i++)
+				col[i] = HL_STR;
+			continue;
+		}
+		if (ch == '(' || ch == ')') {
+			col[i++] = HL_ADDR;
+			continue;
+		}
+		if (!lisp_sym(ch)) {
+			i++;
+			continue;
+		}
+		int j = i;
+		while (j < n && lisp_sym(line[j]))
+			j++;
+		uint32_t c = HL_PLAIN;
+		int b = 0;
+		if (ch == ':')
+			c = HL_REG;
+		else if (isdigit((unsigned char)ch) || (ch == '#' && j > i + 1 && strchr("xXbBoO", line[i + 1])) ||
+			 ((ch == '-' || ch == '+') && j > i + 1 && isdigit((unsigned char)line[i + 1])))
+			c = HL_NUM;
+		else if (def)
+			c = HL_LABEL, b = 1, def = 0;
+		else if (i > 0 && line[i - 1] == '(' && j - i > 3 && !strncasecmp(line + i, "def", 3))
+			c = HL_MNEM, b = 1, def = 1;
+		for (; i < j; i++)
+			col[i] = c, bold[i] = (unsigned char)b;
 	}
 }

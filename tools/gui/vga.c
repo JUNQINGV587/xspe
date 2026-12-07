@@ -161,7 +161,7 @@ static int mouse_event(Plat *p, Ev *ev)
 		ev->type = b ? EV_PRESS : EV_RELEASE;
 		return 1;
 	}
-	if (b && (x != p->mx || y != p->my)) {
+	if (x != p->mx || y != p->my) { /* a motion with or without the button: the tooltips want both */
 		p->mx = x, p->my = y;
 		ev->type = EV_MOTION;
 		return 1;
