@@ -12,6 +12,9 @@
 * [Continuous integration](#continuous-integration)
 * [The documentation's check](#the-documentations-check)
 
+The tests are configured only in a tree given `-DXSPE_ENABLE_TESTING=ON`: a new tree takes OFF, so a
+user's build makes no test target and registers no test (configure says so once). A tree configured before
+the option existed keeps its tests (ON), and says why. In a tree with the tests,
 `ctest --test-dir build` runs everything; nothing needs ECL. `tests/`
 mirrors `src/`: `tests/isa/<isa>`, `tests/sys/ps3/{lv2,loader,auto}`,
 `tests/isel`, `tests/rec`, `tests/present`, `tests/core`; `tests/lower`

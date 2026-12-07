@@ -84,16 +84,18 @@ configure_file(lisp/prelude.lisp moved/prelude.lisp COPYONLY)
 configure_file(lisp/clsyms.lisp moved/clsyms.lisp COPYONLY)
 ctil_program(ctil_moved ${CMAKE_CURRENT_BINARY_DIR}/moved)
 
-# the value word's encoding (src/value.h, src/config.h): each range's ends and a stride both ways
-add_executable(ctil_value_test tests/value_test.c)
-add_test(NAME ctil_value COMMAND ctil_value_test)
+if(XSPE_ENABLE_TESTING)
+    # the value word's encoding (src/value.h, src/config.h): each range's ends and a stride both ways
+    add_executable(ctil_value_test tests/value_test.c)
+    add_test(NAME ctil_value COMMAND ctil_value_test)
 
-# a frame's hand-over to the display's thread (resolute/vulkan/handover.h): a put never waits for the display,
-# and the frames put while one is shown are one show
-find_package(Threads)
-if(Threads_FOUND)
-    add_executable(present_handover_test ${PROJECT_SOURCE_DIR}/tests/present/handover_test.c)
-    target_include_directories(present_handover_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/resolute/vulkan)
-    target_link_libraries(present_handover_test PRIVATE Threads::Threads)
-    add_test(NAME present_handover COMMAND present_handover_test)
+    # a frame's hand-over to the display's thread (resolute/vulkan/handover.h): a put never waits for the display,
+    # and the frames put while one is shown are one show
+    find_package(Threads)
+    if(Threads_FOUND)
+        add_executable(present_handover_test ${PROJECT_SOURCE_DIR}/tests/present/handover_test.c)
+        target_include_directories(present_handover_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/resolute/vulkan)
+        target_link_libraries(present_handover_test PRIVATE Threads::Threads)
+        add_test(NAME present_handover COMMAND present_handover_test)
+    endif()
 endif()

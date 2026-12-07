@@ -28,7 +28,8 @@ endif()
 include(cmake/ccache.cmake)
 xspe_ccache_setup()
 
-enable_testing()
+include(cmake/testing.cmake)
+xspe_testing_setup()
 include(cmake/deps.cmake)
 
 # A build is made for the system that builds it (README, docs/design.md): every C target, and
@@ -138,4 +139,6 @@ option(XSPE_BUILD_VKCOST "build tools/vkcost, the Vulkan command cost harness" O
 if(XSPE_BUILD_VKCOST)
     add_subdirectory(tools/vkcost)
 endif()
-add_subdirectory(tests)
+if(XSPE_ENABLE_TESTING)
+    add_subdirectory(tests)
+endif()
