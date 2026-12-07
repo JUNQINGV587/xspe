@@ -24,6 +24,10 @@ elseif(xspe_cc_warning)
     message(WARNING "${xspe_cc_warning}")
 endif()
 
+# the compiler through ccache when it is installed (XSPE_CCACHE), before the first target
+include(cmake/ccache.cmake)
+xspe_ccache_setup()
+
 enable_testing()
 include(cmake/deps.cmake)
 

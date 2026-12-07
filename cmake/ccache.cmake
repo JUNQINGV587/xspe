@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# XSPE_CCACHE: the C compiler through ccache, which keeps each compilation by its inputs and gives the
+# object back to a build that compiles the same.
+#   (empty)  through ccache when it is installed and no CMAKE_C_COMPILER_LAUNCHER is set (one that is set
+#            stays as it is)
+#   ON       through ccache; an error when it is not installed, or when another launcher is set
+#   OFF      no launcher from here: the build as without ccache
+# The launcher gives ccache the build tree as its base directory, so that a compilation whose paths are
+# all in the tree reads the same in every tree: kit.c's, the costliest of a build, is one (cmake/kit.cmake
+# gives it the resolutes' headers by a link in the tree), and a new tree of sources another tree built takes
+# kit.c.o. A CCACHE_BASEDIR of the environment at configure time stays instead, and a CCACHE_DIR there is
+# kept for the builds (as XSPE_SEARCH_CACHE and XSPE_CTIL_CACHE take theirs): else ccache's own folder.
+# With debug information ccache keeps a tree's objects for that tree (its hash_dir): the objects name it.
+
+# xspe_ccache_launcher(<out> <ccache> <build tree>): the compiler launcher of a build in <build tree>
+function(xspe_ccache_launcher out ccache tree)
+    set(env)
+    if(DEFINED ENV{CCACHE_BASEDIR})
+        list(APPEND env "CCACHE_BASEDIR=$ENV{CCACHE_BASEDIR}")
+    else()
+        list(APPEND env "CCACHE_BASEDIR=${tree}")
+    endif()
+    if(DEFINED ENV{CCACHE_DIR})
+        list(APPEND env "CCACHE_DIR=$ENV{CCACHE_DIR}")
+    endif()
+    set(${out} ${CMAKE_COMMAND} -E env ${env} ${ccache} PARENT_SCOPE)
+endfunction()
+
+# xspe_ccache_setup(): XSPE_CCACHE, and the launcher when it is ours (xspe_ccache then holds ccache's path)
+macro(xspe_ccache_setup)
+    set(XSPE_CCACHE "" CACHE STRING
+        "compile through ccache (empty: when it is installed and no CMAKE_C_COMPILER_LAUNCHER is set; ON; OFF)")
+    set(xspe_ccache "")
+    if(NOT XSPE_CCACHE STREQUAL "" AND NOT XSPE_CCACHE STREQUAL "ON" AND NOT XSPE_CCACHE STREQUAL "OFF")
+        message(FATAL_ERROR "XSPE_CCACHE=${XSPE_CCACHE} is none of ON, OFF and empty (empty: through ccache when "
+            "it is installed and no CMAKE_C_COMPILER_LAUNCHER is set)")
+    endif()
+    if(XSPE_CCACHE STREQUAL "OFF")
+        message(STATUS "ccache: OFF (XSPE_CCACHE)")
+    elseif(CMAKE_C_COMPILER_LAUNCHER)
+        if(XSPE_CCACHE STREQUAL "ON")
+            message(FATAL_ERROR "XSPE_CCACHE=ON with CMAKE_C_COMPILER_LAUNCHER=${CMAKE_C_COMPILER_LAUNCHER}: "
+                "one launcher or the other")
+        endif()
+        message(STATUS "ccache: not set from here, CMAKE_C_COMPILER_LAUNCHER is ${CMAKE_C_COMPILER_LAUNCHER}")
+    else()
+        find_program(XSPE_CCACHE_PROGRAM ccache)
+        if(XSPE_CCACHE_PROGRAM)
+            set(xspe_ccache ${XSPE_CCACHE_PROGRAM})
+            # not in the cache: a later configure sets it again, and one given on the command line stays the user's
+            xspe_ccache_launcher(CMAKE_C_COMPILER_LAUNCHER ${xspe_ccache} ${CMAKE_BINARY_DIR})
+            list(JOIN CMAKE_C_COMPILER_LAUNCHER " " xspe_ccache_text)
+            message(STATUS "ccache: ${xspe_ccache_text}")
+        elseif(XSPE_CCACHE STREQUAL "ON")
+            message(FATAL_ERROR "XSPE_CCACHE=ON and no ccache on the PATH (XSPE_CCACHE_PROGRAM=${XSPE_CCACHE_PROGRAM})")
+        else()
+            message(STATUS "ccache: not installed, the build compiles without it")
+        endif()
+    endif()
+endmacro()

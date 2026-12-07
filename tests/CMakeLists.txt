@@ -714,6 +714,12 @@ if(TARGET FFmpeg::avcodec)
 endif()
 endif()
 
+# the compiler launcher of cmake/ccache.cmake: a second tree takes the object another tree compiled
+if(xspe_ccache AND CMAKE_HOST_UNIX)
+    add_test(NAME build_ccache
+        COMMAND ${CMAKE_COMMAND} -DCCACHE=${xspe_ccache} "${XSPE_CC_ARG}" -DMODULE=${PROJECT_SOURCE_DIR}/cmake/ccache.cmake
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/ccache -P ${xspe_tests}/ccache.cmake)
+endif()
 # the build's kit.c, made with ctil's run cache (cmake/ctilcache.cmake), against the one ctil gives without
 if(xspe_ctil_cache AND kit_c)
     add_test(NAME kit_runcache

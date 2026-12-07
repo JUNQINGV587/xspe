@@ -180,6 +180,16 @@ The build passes `XSPE_CTIL_CACHE` and `XSPE_CTIL_CACHE_MAX`
 tests the cache against runs without one, and `kit_runcache` emits the
 build's `kit.c` again without it and compares the bytes.
 
+The C that ctil emits is compiled through ccache when it is installed
+(`XSPE_CCACHE`, `cmake/ccache.cmake`: empty for that, `ON` to require it,
+`OFF` for none; a `CMAKE_C_COMPILER_LAUNCHER` that is set stays). ccache's
+base directory is the build tree, and `kit.c`'s compile names no path outside
+it (the resolutes' headers by the link `<build>/resolute`), so a tree whose
+`kit.c` and headers hold the bytes another tree compiled takes its
+`kit.c.o`. ccache's folder is its own (`CCACHE_DIR` of the environment at
+configure time, kept for the builds). `build_ccache` tests the launcher on
+two trees.
+
 ## Usage
 
 ```
