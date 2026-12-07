@@ -138,6 +138,12 @@
                                 (logand (sext 64 (:reg a)) (1- (ash 1 (bit-field (:reg b) 0 7)))))
                             0))
                   '(b2i (/= (logand (:reg a) (- (wrap 64 (ash 1 (bit-field (:reg b) 0 6))) 1)) 0))))
+(show "a word of a sum masked by -16 = the word of the sum, masked"
+      (prove-same '(wrap 32 (logand (+ (:reg a) (:reg b)) (lognot 15)))
+                  '(wrap 32 (logand (wrap 32 (+ (:reg a) (:reg b))) (lognot 15)))))
+(show "  the halfword of the sum (false)"
+      (prove-same '(wrap 32 (logand (+ (:reg a) (:reg b)) (lognot 15)))
+                  '(wrap 32 (logand (wrap 16 (+ (:reg a) (:reg b))) (lognot 15)))))
 (show "a word sign-extended, masked under 2^31 by a 5-bit field = the register masked"
       (prove-same '(logand (sext 32 (:reg a)) (1- (ash 1 k))) '(logand (:reg a) (1- (ash 1 k))) :fields '((k . 5))))
 (show "  masked by up to 2^63 (false: the mask reads the extension)"

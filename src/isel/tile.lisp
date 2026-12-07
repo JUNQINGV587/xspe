@@ -741,6 +741,9 @@
                  (incf lo l) (incf hi h)))))
           ((and (eq (car x) '-) (= (length x) 2))
            (multiple-value-bind (l h) (const-range (second x)) (and l (values (- h) (- l)))))
+          ;; a complement: -x - 1 (a mask of alignment, (lognot 15))
+          ((and (eq (car x) 'lognot) (= (length x) 2))
+           (multiple-value-bind (l h) (const-range (second x)) (and l (values (- -1 h) (- -1 l)))))
           ;; one less or one more: a mask of a field's width, (1- (ash 1 n))
           ((and (member (car x) '(1- 1+)) (= (length x) 2))
            (let ((d (if (eq (car x) '1-) -1 1)))
@@ -983,6 +986,15 @@
                     (open-p (x) (and (not (static-p x)) (not (uwidth x)))))
                (cond ((and (bounded b) (open-p a)) (push `(logand (wrap 64 ,a) ,b) out))
                      ((and (bounded a) (open-p b)) (push `(logand ,a (wrap 64 ,b)) out))))))
+         ;; the low w bits of a mask read the low w bits of each operand, so each as a w-bit value: a
+         ;; sum masked by a negative constant (a vector's aligned address, (wrap 32 (logand (+ ra rb)
+         ;; (lognot 15))), which the rule above leaves: -16 is no bounded value)
+         (when (and (eq (car expr) 'wrap) (integerp (second expr)) (<= (second expr) 64)
+                    (consp (third expr)) (eq (car (third expr)) 'logand) (= (length (third expr)) 3))
+           (let ((w (second expr)))
+             (flet ((narrow (x) (if (or (static-p x) (let ((u (uwidth x))) (and u (<= u w)))) x `(wrap ,w ,x))))
+               (let ((alt `(wrap ,w (logand ,(narrow (second (third expr))) ,(narrow (third (third expr)))))))
+                 (unless (equal alt expr) (push alt out))))))
          ;; a count of leading zeros reads its operand's low n bits: of a wider value (a 64-bit register
          ;; counted as a word), those bits
          (when (and (eq (car expr) 'clz) (= (length expr) 3) (integerp (second expr)) (not (static-p (third expr)))

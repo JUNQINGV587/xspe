@@ -79,3 +79,6 @@
 ;; one less than a power of two by a field (a mask of the field's width: the PowerPC's srawi carry): 0 to 2^31 - 1
 (let ((*print-pretty* nil) (*field-widths* '((sh . 5))))
   (format t "range of (1- (ash 1 sh)), sh a 5-bit field: ~S~%" (multiple-value-list (const-range '(1- (ash 1 sh))))))
+;; a complement of a constant (a vector's alignment mask, (lognot 15)): -16
+(let ((*print-pretty* nil))
+  (format t "range of (lognot 15): ~S~%" (multiple-value-list (const-range '(lognot 15)))))
