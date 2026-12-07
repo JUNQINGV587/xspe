@@ -1595,6 +1595,67 @@ sys_call(uint32_t n, int d)
 	return 1;
 }
 
+/* setjmp and longjmp ([C23] 7.13), which no file defines: lowered in place.
+ * setjmp(b) keeps in b the stack pointer and the address of the code after
+ * it, with the values a call keeps kept in the frame as across a call; it
+ * gives 0. longjmp(b, v) puts them back and goes there, giving v, or 1 for
+ * a v of 0. Objects in registers come back as they were at the setjmp:
+ * those changed since are indeterminate in C (7.13.2.1), the volatile ones
+ * live in the frame. */
+static int
+jmp_call(uint32_t n, int d)
+{
+	uint32_t callee = A_.a[n], na = A_.c[n], back;
+	const char *name;
+	int j, pw = wcode(L.tg->size_ptr);
+
+	if (A_.kind[callee] != CA_ID || S_.kind[A_.iv[callee]] != CS_FUNC ||
+	    L.units[L.cur].def[A_.iv[callee]] != 0)
+		return 0;
+	name = sym_str(S_.name[A_.iv[callee]]);
+	if (strcmp(name, "setjmp") == 0 || strcmp(name, "_setjmp") == 0) {
+		if (na != 1)
+			refuse("%s with %u arguments: it takes one", name, na);
+		deep(d + 3);
+		gen(A_.lst[A_.b[n]], d);
+		for (j = 0; j < d; j++)
+			mem(O_ST, 3, R(j), R_SP, 8 + 8 * j);
+		if ((uint32_t)d > L.fsave)
+			L.fsave = (uint32_t)d;
+		keep(n, O_ST);
+		back = newlab();
+		mem(O_ST, pw, R_SP, R(d), 0);
+		address(R(d + 1), L.base + 8ull * L.lab[back]);
+		mem(O_ST, pw, R(d + 1), R(d), L.tg->size_ptr);
+		imm32(O_LI, 0, 0);
+		setlab(back);
+		move(R(d), 0);
+		keep(n, O_LD);
+		for (j = 0; j < d; j++)
+			mem(O_LD, 3, R(j), R_SP, 8 + 8 * j);
+		return 1;
+	}
+	if (strcmp(name, "longjmp") == 0 || strcmp(name, "_longjmp") == 0) {
+		uint32_t one = newlab();
+
+		if (na != 2)
+			refuse("%s with %u arguments: it takes two", name, na);
+		deep(d + 4);
+		gen(A_.lst[A_.b[n]], d);
+		gen(A_.lst[A_.b[n] + 1], d + 1);
+		conv(R(d + 1), A_.ty[A_.lst[A_.b[n] + 1]], ct_basic(CT_INT), R(d + 2));
+		move(0, R(d + 1));
+		branch(O_BNZ, 0, one);
+		imm32(O_LI, 0, 1);
+		setlab(one);
+		mem(O_LD, pw, R(d + 2), R(d), L.tg->size_ptr);
+		mem(O_LD, pw, R_SP, R(d), 0);
+		word(O_JR, 0, 0, R(d + 2), 0);
+		return 1;
+	}
+	return 0;
+}
+
 static void
 call(uint32_t n, int d)
 {
@@ -1602,7 +1663,7 @@ call(uint32_t n, int d)
 	uint32_t direct = 0, named, nreg, area = 0, at, rt, res = 0;
 	int j, direct_call;
 
-	if (va_area(n, d) || sys_call(n, d))
+	if (va_area(n, d) || sys_call(n, d) || jmp_call(n, d))
 		return;
 	if (CT.kind[ft] == CT_PTR)
 		ft = ct_unqual(CT.base[ft]);
