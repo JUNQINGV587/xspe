@@ -93,13 +93,13 @@
 ;;;;   timer is not described (the device has no clock): IDLE and STANDBY
 ;;;;   take its value and it never expires, said once. Sleep drops every
 ;;;;   command until a reset, said once.
-;;;; - The medium: a host image, read on demand (zeros past its end, whole
-;;;;   512-byte sectors), under a write overlay in the wide space from the
-;;;;   base the machine gives (ATA-SET-OVERLAY), as src/dev/sdcard's: block
-;;;;   N at BASE + N x 512, a bit a block written from BASE + 128 GiB.
-;;;;   Nothing reaches the host's disk. Without an overlay a write command
-;;;;   is aborted before its data, said once; a disk over 128 GiB takes
-;;;;   none.
+;;;; - The medium: a block medium of src/dev/blk (a raw or an Android sparse
+;;;;   image under a write overlay in the wide space from the base the
+;;;;   machine gives, ATA-SET-OVERLAY), in blocks of 512 bytes for the disk
+;;;;   (its capacity whole sectors, zeros past a raw image's end) and of 2048
+;;;;   for the drive. Nothing reaches the host's disk. Without an overlay a
+;;;;   write command is aborted before its data, said once; a disk over 128
+;;;;   GiB takes none.
 
 (in-package :dev.ata)
 
@@ -134,8 +134,6 @@
 (defconstant +buf-size+ 2048)
 (defconstant +max-mult+ 16)               ; IDENTIFY DEVICE word 47
 (defconstant +lba28-max+ #x0FFFFFFF)       ; words 61:60 at most ([ATA6] 6.2.1)
-(defconstant +overlay-map+ #x2000000000)   ; the written bits, 128 GiB above the overlay's base
-(defconstant +overlay-max+ #x2000000000)   ; the largest disk an overlay takes
 
 ;; the reasons refused, a bit each of the channel's DEV-REFUSED
 (defconstant +rf-data8+ 0)
@@ -161,12 +159,9 @@
 (defstruct (atad (:conc-name ad-))
   (kind 0 :type u32)                       ; +ata-none+, +ata-disk+, +ata-drive+
   (unit 0 :type u32)                       ; 0 or 1
-  (file -1 :type (signed-byte 32))         ; the image's host handle, -1 none
-  (bytes 0 :type u64)                      ; the image's size
+  (med (make-blk) :type blk)               ; the medium (src/dev/blk)
   (blocks 0 :type u64)                     ; the medium's capacity in blocks of BS bytes
   (bs 512 :type u32)                       ; the block size: 512 for the disk, 2048 for the drive
-  (overlay 0 :type u64)                    ; the write overlay's base in the wide space, 0 none
-  (written 0 :type u64)                    ; blocks written to the overlay
   (buf 0 :type u32)                        ; the buffer: 2048 bytes in the flat space, 0 until attached
   ;; the task file: each register and its previous content ([ATA6] 6.20)
   (feat 0 :type u32) (featp 0 :type u32)
@@ -229,53 +224,19 @@
 (defun busy-p (d) (declare (type atad d)) (/= (logand (ad-status d) +st-bsy+) 0))
 (defun drq-p (d) (declare (type atad d)) (/= (logand (ad-status d) +st-drq+) 0))
 
-;;; ---- the medium: the image under the write overlay -------------------------------------------------
-
-(defun media-written-p (d blk)
-  (declare (type atad d) (type u64 blk))
-  (and (/= (ad-overlay d) 0)
-       (logbitp (logand blk 7) (wmem-read 8 (+ (ad-overlay d) +overlay-map+ (ash blk -3)) :le))))
-
-(defun media-read (d blk ea)
-  "block BLK of the medium (BS bytes) to the flat space at EA: the overlay's when written there, else the image's,
-   zeros past its end"
-  (declare (type atad d) (type u64 blk) (type u32 ea))
-  (let* ((bs (ad-bs d)) (off (* blk bs)))
-    (if (media-written-p d blk)
-        (dotimes (i bs) (mem-write 8 (+ ea i) (wmem-read 8 (+ (ad-overlay d) off i) :le)))
-        (progn (dotimes (i bs) (mem-write 8 (+ ea i) 0))
-               (when (< off (ad-bytes d))
-                 (host-file-read (ad-file d) off ea (min bs (- (ad-bytes d) off)))))))
-  nil)
-
-(defun media-write (d blk ea)
-  "BS bytes at flat EA to block BLK, in the overlay"
-  (declare (type atad d) (type u64 blk) (type u32 ea))
-  (let* ((bs (ad-bs d)) (base (ad-overlay d)) (off (* blk bs)))
-    (dotimes (i bs) (wmem-write 8 (+ base off i) (mem-read 8 (+ ea i)) :le))
-    (unless (media-written-p d blk)
-      (setf (ad-written d) (+ (ad-written d) 1))
-      (let ((m (+ base +overlay-map+ (ash blk -3))))
-        (wmem-write 8 m (logior (wmem-read 8 m :le) (ash 1 (logand blk 7))) :le))))
-  nil)
+;;; ---- the medium -------------------------------------------------------------------------------
 
 (defun media-open (d path len bs)
   "the host image named by the LEN bytes at flat PATH as the medium, in blocks of BS bytes -> 1, 0 when it cannot be
    opened or is empty (no medium then)"
   (declare (type atad d) (type u32 path len bs))
-  (when (>= (ad-file d) 0) (host-file-close (ad-file d)))
-  (setf (ad-file d) -1 (ad-bytes d) 0 (ad-blocks d) 0 (ad-bs d) bs)
+  (blk-close (ad-med d))
+  (setf (ad-blocks d) 0 (ad-bs d) bs)
   (when (= (ad-buf d) 0) (setf (ad-buf d) (stage-alloc +buf-size+)))
-  (if (= len 0)
+  (if (or (= len 0) (= (blk-open (ad-med d) path len bs) 0))
       0
-      (let ((h (host-file-open path len)))
-        (if (< h 0)
-            0
-            (let ((n (host-file-size h)))
-              (if (<= n 0)
-                  (progn (host-file-close h) 0)
-                  (progn (setf (ad-file d) h (ad-bytes d) n (ad-blocks d) (floor (+ n (- bs 1)) bs))
-                         1)))))))
+      (progn (setf (ad-blocks d) (floor (+ (blk-bytes (ad-med d)) (- bs 1)) bs))
+             1)))
 
 ;;; ---- the interrupt -----------------------------------------------------------------------------
 
@@ -384,7 +345,8 @@
    opened or is empty: no device at U then. Its writes are refused until ATA-SET-OVERLAY gives it an overlay"
   (declare (type ata c) (type u32 u path len))
   (let ((d (dv c u)))
-    (setf (ad-overlay d) 0 (ad-written d) 0)
+    (blk-set-overlay (ad-med d) 0)
+    (setf (blk-written (ad-med d)) 0)
     (if (= (media-open d path len 512) 1)
         (progn (power-on d u +ata-disk+) (irq-update c) 1)
         (progn (setf (ad-kind d) +ata-none+) (irq-update c) 0))))
@@ -407,10 +369,10 @@
    refused"
   (declare (type ata c) (type u32 u) (type u64 base))
   (let ((d (dv c u)))
-    (if (> (* (ad-blocks d) (ad-bs d)) +overlay-max+)
+    (if (> (* (ad-blocks d) (ad-bs d)) +blk-overlay-max+)
         (dev-refuse c +rf-big-overlay+ "ata: the disk at unit " (udec u) " is over 128 GiB and takes no write overlay:"
                     " its writes are aborted")
-        (setf (ad-overlay d) base)))
+        (blk-set-overlay (ad-med d) base)))
   nil)
 
 (defun ata-kind (c u)
@@ -421,7 +383,7 @@
 (defun ata-written (c u)
   "the blocks the device at unit U has written to its overlay"
   (declare (type ata c) (type u32 u))
-  (ad-written (dv c u)))
+  (blk-written (ad-med (dv c u))))
 
 ;;; ---- the data phases ---------------------------------------------------------------------------
 
@@ -429,7 +391,7 @@
   "the next byte of the data to the host; LEFT is above 0"
   (declare (type atad d))
   (when (and (>= (ad-pos d) (ad-fill d)) (= (ad-src d) 1))
-    (media-read d (ad-lba d) (ad-buf d))
+    (blk-read (ad-med d) (ad-lba d) (ad-buf d))
     (setf (ad-lba d) (+ (ad-lba d) 1) (ad-pos d) 0 (ad-fill d) (ad-bs d)))
   (let ((b (if (< (ad-pos d) (ad-fill d)) (mem-read 8 (+ (ad-buf d) (ad-pos d))) 0)))
     (declare (type u32 b))
@@ -442,7 +404,7 @@
   (mem-write 8 (+ (ad-buf d) (ad-pos d)) b)
   (setf (ad-pos d) (+ (ad-pos d) 1) (ad-left d) (- (ad-left d) 1))
   (when (= (ad-pos d) (ad-bs d))
-    (media-write d (ad-lba d) (ad-buf d))
+    (blk-write (ad-med d) (ad-lba d) (ad-buf d))
     (setf (ad-lba d) (+ (ad-lba d) 1) (ad-pos d) 0))
   nil)
 
@@ -698,7 +660,7 @@
     (cond ((not (lba-mode-p c d)) (fail c d +er-abrt+))
           ((and (= multiple 1) (= (ad-mult d) 0)) (fail c d +er-abrt+))   ; [ATA6] 8.30.8
           ((not (range-ok d lba n ext)) (fail c d +er-idnf+))
-          ((and (= out 1) (= (ad-overlay d) 0))
+          ((and (= out 1) (= (blk-overlay (ad-med d)) 0))
            (dev-refuse c +rf-no-overlay+ "ata: a write to the disk at unit " (udec (ad-unit d))
                        " with no write overlay (ATA-SET-OVERLAY) is aborted")
            (fail c d +er-abrt+))

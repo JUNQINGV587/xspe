@@ -2,7 +2,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (defpackage :dev.ata
-  (:use :cl :core :lib :dev)
+  (:use :cl :core :lib :dev :dev.blk)
   (:export
     #:ata #:make-ata #:ata-reset #:ata-set-disk #:ata-set-drive #:ata-set-overlay #:ata-set-memory
     #:ata-read #:ata-write #:ata-line #:ata-bm-read #:ata-bm-write

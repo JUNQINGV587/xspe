@@ -2669,8 +2669,8 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   (magic ED26FF3Ah, version 1.0, header and chunk header sizes, block size,
   blocks, chunks, checksum) and the 12-byte chunk header (RAW CAC1h, FILL
   CAC2h with 4 bytes of pattern, DONT_CARE CAC3h, CRC32 CAC4h; the chunk's
-  blocks and its bytes with the header). An SD card's backing image
-  (src/dev/sdcard); the images the tests and the runs read were made by
+  blocks and its bytes with the header). The images of src/dev/blk's
+  medium (an SD card's, an ATA disk's); the images the tests and the runs read were made by
   img2simg of FreeBSD's android-tools 37.0.0.
 - **[HACTOOL]** SciresM. hactool 1.4.0, https://github.com/SciresM/hactool,
   ISC, commit `1d64a83450e025622f3468c28fc4164dad2c5ef6`, as [SCARLETNX]

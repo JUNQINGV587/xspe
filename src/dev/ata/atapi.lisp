@@ -129,7 +129,7 @@
 (defun disc-p (d)
   "a disc is there to read: an image, the tray closed"
   (declare (type atad d))
-  (and (>= (ad-file d) 0) (= (ad-tray d) 0)))
+  (and (blk-present-p (ad-med d)) (= (ad-tray d) 0)))
 
 (defun not-ready (c d)
   "NOT READY, MEDIUM NOT PRESENT: tray closed (01h) or open (02h)"

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The ATA channel's description (src/dev/ata), in every build: no machine maps
-# one yet, so the tests take the baseline device's files and the channel's
+# one yet, so the tests take the baseline device's files, the medium's
+# (src/dev/blk) and the channel's
 # (channels of the test's own, its memory the test's). dev_ata evaluates
 # tests/dev/ata/ata.lisp with its images as reference host files;
 # lower_dev_ata lowers the same file to C and runs it on the images written
@@ -9,6 +10,7 @@
 set(xspe_ata_saved ${XSPE_LISP})
 set(XSPE_LISP)
 include(${PROJECT_SOURCE_DIR}/src/dev/dev/files.cmake)
+include(${PROJECT_SOURCE_DIR}/src/dev/blk/files.cmake)
 include(${PROJECT_SOURCE_DIR}/src/dev/ata/files.cmake)
 set(xspe_ata_files ${XSPE_LISP})
 set(XSPE_LISP ${xspe_ata_saved})

@@ -2,7 +2,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (defpackage :dev.sdcard
-  (:use :cl :core :lib :dev)
+  (:use :cl :core :lib :dev :dev.blk)
   (:export
     #:sdcard #:make-sdcard #:sd-insert #:sd-present-p #:sd-power-up #:sd-command #:sd-resp #:sd-state
     #:sd-rca #:sd-ocr #:sd-v18 #:sd-width #:sd-access #:sd-blocks #:sd-data-size #:sd-data-read #:sd-src
