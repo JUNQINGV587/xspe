@@ -1,4 +1,4 @@
-1121 instructions and 321 VOP3 forms decoded, 0 wrong
+1155 instructions and 321 VOP3 forms decoded, 0 wrong
 s_add_u32 s0, s1, 0x12345678: s_add_u32, 2 dwords (llvm-mc: 2)
 s_mov_b32 s0, 0x12345678: s_mov_b32, 2 dwords (llvm-mc: 2)
 s_cmp_eq_u32 s0, 0x12345678: s_cmp_eq_u32, 2 dwords (llvm-mc: 2)

@@ -2,7 +2,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The decoder's tables read the other way (defrdna.lisp): an instruction's
-;;;; family (formats.lisp, from the guide's chapter 13 field tables) with
+;;;; family (gen/fmt-<table>.lisp, by tools/gcngen --xml) with
 ;;;; its opcode (gen/<table>.lisp, by tools/gcngen) fixed is its encoding
 ;;;; string; the fields given fill the rest.
 ;;;;

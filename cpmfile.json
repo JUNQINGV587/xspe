@@ -83,6 +83,12 @@
         "url": "https://gpuopen.com/download/rdna2-shader-instruction-set-architecture.pdf",
         "version": "2020-11-30"
     },
+    "amd-mr-isa": {
+        "hash": "6d2265515ee7342c3c998d0a67fa4c30330d409a99f548ba833cf9a6ad269e9eb34da6fc007c307b2edda2260fcb6b5d4d214aab393caf42be66e4ab491db314",
+        "package": "AMD-MR-ISA",
+        "url": "https://gpuopen.com/download/AMD_GPU_MR_ISA_XML_2026_08_06.zip",
+        "version": "2026_08_06"
+    },
     "amd-r700-isa": {
         "hash": "3859da48eba4b7499f5dbf873226c6440f4b23eaff5be0081d9b72c1266d31dc5ff203a8ca784f798d74f9b3b9273e6353f76647450134aa00693a5084e31208",
         "package": "AMD-R700-ISA",

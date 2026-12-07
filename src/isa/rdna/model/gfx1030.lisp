@@ -9,8 +9,10 @@
 ;;;; (V_FMAC_LEGACY_F32, V_FMA_LEGACY_F32), VGPR and LDS allocation units
 ;;;; doubled; V_MAC_LEGACY_F32, V_MAD_LEGACY_F32, V_MAC_F32, V_MADMK_F32 and
 ;;;; V_MADAK_F32 removed. The encoding families are the same as every gfx10
-;;;; model's (formats.lisp); :opcodes names the opcode table the generator
-;;;; writes for the model (README.md, "Generating the opcode table").
+;;;; model's (gen/fmt-<table>.lisp); :opcodes names the opcode table the generator
+;;;; writes for the model (README.md, "Generating the families and the
+;;;; opcode table"), :opcodes-add the two ATC probes AMD's specification
+;;;; leaves out of RDNA 2 (add/atc.lisp).
 
 (in-package :isa.rdna)
 
@@ -18,4 +20,5 @@
   :doc "RDNA 2 (gfx10.3): AMD's RDNA 2 guide"
   :features (:bvh :dot :image-msaa-load :global-addtid :atomic-csub :fma-legacy)
   :opcodes :rdna2
+  :opcodes-add (:atc)
   :vgpr-granule-wave64 8)

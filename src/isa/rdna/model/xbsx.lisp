@@ -6,7 +6,7 @@
 ;;;; gfx number or opcode table. The maintainer chose (2026-12-05): the
 ;;;; consoles' ISA is gfx1030's, RDNA 2's table and features as AMD's guide
 ;;;; gives them [RDNA2ISA]. A difference found later becomes a feature of
-;;;; this model. The encoding families are every gfx10 model's (formats.lisp).
+;;;; this model. The encoding families are every gfx10 model's (gen/fmt-<table>.lisp).
 
 (in-package :isa.rdna)
 
@@ -14,4 +14,5 @@
   :doc "Xbox Series X|S: RDNA 2 (gfx10.3), taken as gfx1030 (the maintainer's choice)"
   :features (:bvh :dot :image-msaa-load :global-addtid :atomic-csub :fma-legacy)
   :opcodes :rdna2
+  :opcodes-add (:atc)
   :vgpr-granule-wave64 8)

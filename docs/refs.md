@@ -1549,12 +1549,14 @@ they belong to.
   (the wave's state: Table 2, the PC 3.2, EXEC 3.3, STATUS 3.4, SCC 3.8,
   VCC 3.9) for src/isa/rdna/state.lisp; chapter 13 (every microcode
   format's field table, 13.1-13.9, and the operand codes of Tables 63 and
-  75) for src/isa/rdna/formats.lisp; chapter 13's opcode tables (Tables
-  64-105) and chapter 12.11's VINTRP opcodes, read by tools/gcngen
-  `--family gfx10` (gfx10.c) into src/isa/rdna/gen/rdna2.lisp; chapters
-  6.2, 6.3, 8.2.2, 12.1-12.17 for the literal, DPP, SDWA and NSA dwords
-  and the VOP3 forms (formats.lisp, DEFRDNATAIL and DEFRDNAVOP3). Errata
-  R-1 to R-3 in src/isa/rdna/README.md. Its licence lets it be read, not
+  75) for the names and sections of the families (the fields and opcodes
+  themselves are [AMDMRISA]'s); chapter 12's ALU sections, read by
+  tools/gcngen `--family gfx10 --sem` (gfx10.c) into
+  src/isa/rdna/gen/sem-rdna2.lisp; Table 69's S_ATC_PROBE and
+  S_ATC_PROBE_BUFFER, which [AMDMRISA] leaves out of RDNA 2
+  (src/isa/rdna/add/atc.lisp); chapters 6.2, 6.3, 8.2.2, 12.1-12.17 for
+  the literal, DPP, SDWA and NSA dwords (formats.lisp, DEFRDNATAIL). Errata
+  R-1 to R-4 in src/isa/rdna/README.md. Its licence lets it be read, not
   copied: it is not in the tree.
 
 - **[RDNA1ISA]** Advanced Micro Devices. *"RDNA 1.0" Instruction Set
@@ -1563,11 +1565,27 @@ they belong to.
   portal: https://docs.amd.com/api/khub/documents/mU0vhV4IgdmIWSgRqlt70g/content;
   297 pages, PDF SHA-256
   `8a4ed11ece8e74cc01ad05457dc687dbbdff75a44cf27c80ca73c3f98808d4f5`;
-  cpmfile `amd-rdna1-isa`). Chapter 13's opcode tables (Tables 61-102) and
-  chapter 12.11's VINTRP opcodes, read by tools/gcngen `--family gfx10
-  --model rdna1` into src/isa/rdna/gen/rdna1.lisp (gfx1013's table). Its
+  cpmfile `amd-rdna1-isa`). RDNA 1's guide, no longer read by a generator
+  (gfx1013's table, src/isa/rdna/gen/rdna1.lisp, is [AMDMRISA]'s): what
+  src/isa/rdna/README.md compares the specification with. Its
   field tables and VOP3 offsets have RDNA 2's errata R-1 to R-3 too. Its
   licence lets it be read, not copied: it is not in the tree.
+
+- **[AMDMRISA]** Advanced Micro Devices. *Machine-Readable GPU ISA
+  Specification*, `AMD_GPU_MR_ISA_XML_2026_08_06.zip` from
+  https://gpuopen.com/download/AMD_GPU_MR_ISA_XML_2026_08_06.zip (cpmfile
+  `amd-mr-isa`; MIT licence, named in each file's `<License>`): one XML
+  for each architecture, of which `amdgpu_isa_rdna1.xml` (SHA-256
+  `f60248605e8c4cb9ae29130ce3114142467d953a3f1c57a1b0ca6d8de014e722`) and
+  `amdgpu_isa_rdna2.xml` (SHA-256
+  `d671ecbc36543674ab59e9b2feffd56718fd2137e7ad913c314f2e2508b9f4f7`),
+  both release 2026-02-20, schema 1.1.1, are read by tools/gcngen
+  `--family gfx10 --xml` (xml10.c): every encoding's field bitmap and
+  identifier bits into src/isa/rdna/gen/fmt-rdna1.lisp and fmt-rdna2.lisp
+  (with the VOP3 offsets, from each instruction's two opcodes), every
+  instruction's opcode into gen/rdna1.lisp and gen/rdna2.lisp. It carries
+  no pseudo-code. Where it and the guides differ is in
+  src/isa/rdna/README.md, "The specification against the guides".
 
 - **[LLVMMC-AMDGPU]** LLVM 19.1.7, `llvm-mc --triple=amdgcn -mcpu=gfx1030`
   with `-show-encoding` and `--disassemble` (the FreeBSD package

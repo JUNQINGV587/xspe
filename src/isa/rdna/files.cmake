@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # AMD RDNA (gfx10), the shader ISA of the PS5's and the Xbox Series' GPUs
-# (src/isa/rdna/README.md). The state of a wave, the encoding families of
-# RDNA 2's guide (formats.lisp), the model's opcode table (gen/<table>.lisp,
-# by tools/gcngen --family gfx10), the decoder (decode.lisp), the encoder
+# (src/isa/rdna/README.md). The state of a wave, the model's encoding
+# families and opcode table (gen/fmt-<table>.lisp, gen/<table>.lisp, by
+# tools/gcngen --family gfx10 --xml from AMD's machine-readable
+# specification), the tails and the classifier (formats.lisp), the decoder (decode.lisp), the encoder
 # (encode.lisp) and the semantics
 # (sem.lisp; gen/sem-<table>.lisp, by tools/gcngen --family gfx10 --sem, where
 # the table has them: rdna2's).
@@ -21,14 +22,18 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
     ${CMAKE_CURRENT_LIST_DIR}/model/${XSPE_RDNA_MODEL}.lisp
     ${CMAKE_CURRENT_LIST_DIR}/state.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/defrdna.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/formats.lisp)
-# the model's opcode table (its :opcodes, gen/<table>.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/defrdna.lisp)
+# the model's table (its :opcodes): the families (gen/fmt-<table>.lisp), what the hand adds to them (formats.lisp),
+# the opcodes (gen/<table>.lisp)
 file(STRINGS ${CMAKE_CURRENT_LIST_DIR}/model/${XSPE_RDNA_MODEL}.lisp xspe_rdna_opcodes REGEX ":opcodes :[a-z0-9]+")
 string(REGEX REPLACE ".*:opcodes :([a-z0-9]+).*" "\\1" xspe_rdna_opcodes "${xspe_rdna_opcodes}")
-if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/gen/${xspe_rdna_opcodes}.lisp)
-    list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/gen/${xspe_rdna_opcodes}.lisp)
-endif()
+foreach(f fmt-${xspe_rdna_opcodes} ${xspe_rdna_opcodes})
+    if(NOT EXISTS ${CMAKE_CURRENT_LIST_DIR}/gen/${f}.lisp)
+        message(FATAL_ERROR "XSPE_RDNA_MODEL=${XSPE_RDNA_MODEL}: its table :${xspe_rdna_opcodes} has no src/isa/rdna/gen/${f}.lisp")
+    endif()
+endforeach()
+list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/gen/fmt-${xspe_rdna_opcodes}.lisp ${CMAKE_CURRENT_LIST_DIR}/formats.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/gen/${xspe_rdna_opcodes}.lisp)
 # what the model adds to its table (:opcodes-add (name ...), add/<name>.lisp)
 file(STRINGS ${CMAKE_CURRENT_LIST_DIR}/model/${XSPE_RDNA_MODEL}.lisp xspe_rdna_add REGEX ":opcodes-add \\(")
 string(REGEX REPLACE ".*:opcodes-add \\(([^)]*)\\).*" "\\1" xspe_rdna_add "${xspe_rdna_add}")

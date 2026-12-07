@@ -11,9 +11,11 @@
 ;;;; (IMAGE_BVH_INTERSECT_RAY, IMAGE_BVH64_INTERSECT_RAY). Which of RDNA 2's
 ;;;; other additions (the dot products, MSAA loads, Add-TID, the clamped
 ;;;; subtract) it has is not established and left out until a source says
-;;;; so. The encoding families are every gfx10 model's (formats.lisp). The
-;;;; opcode table is RDNA 1's guide's [RDNA1ISA] (gen/rdna1.lisp), with the
-;;;; BVH instructions added (:opcodes-add, add/bvh.lisp).
+;;;; so. The encoding families are every gfx10 model's (gen/fmt-<table>.lisp). The
+;;;; opcode table is RDNA 1's from AMD's specification [AMDMRISA]
+;;;; (gen/rdna1.lisp; it lists IMAGE_MSAA_LOAD in RDNA 1 too, which the
+;;;; table then has, with no feature claimed for it), with the BVH
+;;;; instructions added (:opcodes-add, add/bvh.lisp).
 
 (in-package :isa.rdna)
 

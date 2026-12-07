@@ -2,6 +2,7 @@
 # Every instruction of a model's table (src/isa/rdna/gen, add) through llvm-mc's disassembler for that gfx (MCPU) (LLVM 19.1.7 or later,
 # [LLVMMC-AMDGPU]): llvm.lisp prints its tries, one line each ("name 0x.. 0x.."); the instruction passes when
 # llvm-mc disassembles one of its tries to its name (LLVM's _e32, _e64, _sdwa, _dpp suffixes are not the name).
+# The instructions of AMD's specification that LLVM has none for are listed below (spec_only).
 # cmake -DCTIL=... -DLLVM_MC=... -DMCPU=gfx1030 -DINPUT="a.lisp;b.lisp" -DOUT=<dir> -P llvm.cmake
 cmake_policy(SET CMP0057 NEW)
 file(MAKE_DIRECTORY ${OUT})
@@ -24,8 +25,9 @@ foreach(t ${tries})
     file(WRITE ${OUT}/try.txt "${bytes}\n")
     execute_process(COMMAND ${LLVM_MC} --disassemble --triple=amdgcn -mcpu=${MCPU} ${OUT}/try.txt
         OUTPUT_VARIABLE dis ERROR_VARIABLE err)
-    string(REGEX MATCH "\n[ \t]+([a-z0-9_]+)" m "${dis}")
-    set(got "${CMAKE_MATCH_1}")
+    # the first instruction line (LLVM 19 prints "\t.text" before it, LLVM 23 does not)
+    string(REGEX MATCH "(^|\n)[ \t]+([a-z0-9_]+)" m "${dis}")
+    set(got "${CMAKE_MATCH_2}")
     string(REGEX REPLACE "_(e32|e64|sdwa|dpp)$" "" got "${got}")
     if(got STREQUAL name)
         list(APPEND passed ${name})
@@ -38,9 +40,32 @@ foreach(n ${names})
         list(APPEND failed ${n})
     endif()
 endforeach()
+# what AMD's specification lists and LLVM (to 23.1.6) has no instruction for: the packed and subsampled image
+# forms. The test holds the two apart: one of these that LLVM learns, or another that it does not know, fails
+set(spec_only image_load_by2 image_load_by4 image_load_mip_by2 image_load_mip_by4 image_store_by2 image_store_by4
+    image_store_mip_by2 image_store_mip_by4 image_gather4h_pck image_gather8h_pck image_load_pck2 image_load_pck4
+    image_load_mip_pck2 image_load_mip_pck4 image_store_pck2 image_store_pck4 image_store_mip_pck2
+    image_store_mip_pck4)
+set(unknown)
+set(learned)
+foreach(n ${failed})
+    if(NOT n IN_LIST spec_only)
+        list(APPEND unknown ${n})
+    endif()
+endforeach()
+foreach(n ${spec_only})
+    if(n IN_LIST names AND NOT n IN_LIST failed)
+        list(APPEND learned ${n})
+    endif()
+endforeach()
 list(LENGTH names nn)
 list(LENGTH failed nf)
-if(nf GREATER 0)
-    message(FATAL_ERROR "${nf} of ${nn} RDNA instructions are not llvm-mc ${MCPU}'s: ${failed}")
+list(LENGTH unknown nu)
+if(nu GREATER 0)
+    message(FATAL_ERROR "${nu} of ${nn} RDNA instructions are not llvm-mc ${MCPU}'s: ${unknown}")
 endif()
-message(STATUS "PASS: ${nn} RDNA instructions are llvm-mc ${MCPU}'s")
+if(learned)
+    message(FATAL_ERROR "llvm-mc ${MCPU} disassembles ${learned}, which this test lists as the specification's alone: take them out of spec_only")
+endif()
+math(EXPR np "${nn} - ${nf}")
+message(STATUS "PASS: ${np} of ${nn} RDNA instructions are llvm-mc ${MCPU}'s; the other ${nf} are the specification's alone")

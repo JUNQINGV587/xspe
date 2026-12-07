@@ -66,7 +66,8 @@ if(XSPE_REGEN)
     set(XSPE_GCN_SHA256 "${xspe_gcn_sha256}" CACHE INTERNAL "its SHA-256")
     message(STATUS "AMD GCN ISA: ${XSPE_GCN_PDF}")
 
-    # AMD's RDNA 1 and RDNA 2 ISA guides: PDFs, kept as the SDM is (src/isa/rdna/gen, tools/gcngen --family gfx10).
+    # AMD's RDNA 1 and RDNA 2 ISA guides: PDFs, kept as the SDM is (RDNA 2's is read: src/isa/rdna/gen's semantics,
+    # tools/gcngen --family gfx10 --sem).
     # XSPE_RDNA<N>_PDF and _SHA256 for N 1 and 2.
     foreach(n 1 2)
         string(JSON xspe_rdna_url GET "${xspe_cpm_json}" amd-rdna${n}-isa url)
@@ -86,6 +87,37 @@ if(XSPE_REGEN)
         set(XSPE_RDNA${n}_PDF "${xspe_rdna_pdf}" CACHE INTERNAL "AMD RDNA ${n} ISA PDF")
         set(XSPE_RDNA${n}_SHA256 "${xspe_rdna_sha256}" CACHE INTERNAL "its SHA-256")
         message(STATUS "AMD RDNA ${n} ISA: ${XSPE_RDNA${n}_PDF}")
+    endforeach()
+
+    # AMD's Machine-Readable GPU ISA Specification (MIT): a zip of one XML for each architecture, kept as the SDM is.
+    # The RDNA 1 and RDNA 2 files are taken out beside it (src/isa/rdna/gen's families and opcodes, tools/gcngen
+    # --xml). XSPE_MRISA_RDNA<N>_XML and _SHA256 for N 1 and 2.
+    string(JSON xspe_mrisa_url GET "${xspe_cpm_json}" amd-mr-isa url)
+    string(JSON xspe_mrisa_version GET "${xspe_cpm_json}" amd-mr-isa version)
+    string(JSON xspe_mrisa_package GET "${xspe_cpm_json}" amd-mr-isa package)
+    string(JSON xspe_mrisa_hash GET "${xspe_cpm_json}" amd-mr-isa hash)
+    string(TOLOWER "${xspe_mrisa_package}" xspe_mrisa_package)
+    set(xspe_mrisa_dir "${xspe_sdm_cache}/${xspe_mrisa_package}/${xspe_mrisa_version}")
+    set(xspe_mrisa_zip "${xspe_mrisa_dir}/isa.zip")
+    if(NOT EXISTS "${xspe_mrisa_zip}")
+        cpm_download("${xspe_mrisa_url}" "${xspe_mrisa_zip}" "${xspe_mrisa_hash}")
+    endif()
+    file(SHA512 "${xspe_mrisa_zip}" xspe_mrisa_got)
+    if(NOT xspe_mrisa_got STREQUAL xspe_mrisa_hash)
+        message(FATAL_ERROR "${xspe_mrisa_zip} is not AMD's machine-readable ISA specification ${xspe_mrisa_version} cpmfile.json pins (SHA-512 ${xspe_mrisa_got})")
+    endif()
+    foreach(n 1 2)
+        set(xspe_mrisa_xml "${xspe_mrisa_dir}/amdgpu_isa_rdna${n}.xml")
+        if(NOT EXISTS "${xspe_mrisa_xml}" OR "${xspe_mrisa_zip}" IS_NEWER_THAN "${xspe_mrisa_xml}")
+            file(ARCHIVE_EXTRACT INPUT "${xspe_mrisa_zip}" DESTINATION "${xspe_mrisa_dir}" PATTERNS amdgpu_isa_rdna${n}.xml TOUCH)
+        endif()
+        if(NOT EXISTS "${xspe_mrisa_xml}")
+            message(FATAL_ERROR "${xspe_mrisa_zip} holds no amdgpu_isa_rdna${n}.xml")
+        endif()
+        file(SHA256 "${xspe_mrisa_xml}" xspe_mrisa_sha256)
+        set(XSPE_MRISA_RDNA${n}_XML "${xspe_mrisa_xml}" CACHE INTERNAL "AMD's machine-readable RDNA ${n} ISA")
+        set(XSPE_MRISA_RDNA${n}_SHA256 "${xspe_mrisa_sha256}" CACHE INTERNAL "its SHA-256")
+        message(STATUS "AMD RDNA ${n} ISA (XML): ${XSPE_MRISA_RDNA${n}_XML}")
     endforeach()
 
     # AMD's R700-Family ISA guide (the Wii U's GPU's shader ISA): a PDF, kept as the SDM is (src/isa/r700/gen,

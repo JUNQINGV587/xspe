@@ -7,7 +7,7 @@
 ;;;;   (rdna-say-op index)        prints its name
 ;;;;
 ;;;; All three are made from the descriptions: the families' fixed bits and
-;;;; fields (formats.lisp), the opcode table of the build's model (gen/), the
+;;;; fields (gen/fmt-<table>.lisp), the opcode table of the build's model (gen/), the
 ;;;; VOP3 forms (DEFRDNAVOP3) and what follows a family's dwords
 ;;;; (DEFRDNATAIL). VOP3A and VOP3B share one encoding and one opcode space,
 ;;;; with the VOP3 forms of VOPC, VOP2, VOP1 and VINTRP in it: such a form

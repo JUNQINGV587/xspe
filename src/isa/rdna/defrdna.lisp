@@ -15,7 +15,7 @@
 ;;;; the second dword first, as the guide numbers bits 63-0). Field names
 ;;;; are the guide's, lower case, with - for _. :ext t marks a dword that
 ;;;; follows another family's (DPP, SDWA) rather than starting an
-;;;; instruction. Hand-written from the guide's tables (formats.lisp).
+;;;; instruction. Generated from AMD's specification (gen/fmt-<table>.lisp).
 ;;;;
 ;;;;   (defrdnaenc s_add_u32 sop2 0)
 ;;;;
@@ -46,7 +46,7 @@
 
   (defun rdna-format (name)
     (or (assoc name *rdna-formats* :test #'string=)
-        (error "no RDNA format ~S (formats.lisp)" name)))
+        (error "no RDNA format ~S (gen/fmt-<table>.lisp)" name)))
 
   (defun rdna-format-index (name)
     "the family's number: its position in definition order (RDNA-FORMAT-OF's result)"

@@ -9,8 +9,9 @@
      (defgcnop s_add_u32 sop2 0 "D.u = S0.u + S1.u. SCC = carry out.")
    The field table's errors are mended by the errata below (src/isa/gcn/README.md, "Errata"), each found by a
    check the generator makes (fields that overlap or leave bits out); what it can't read is listed in
-   DIR/unread.lisp with why. --family names the generation: gfx7 here; gfx10 (RDNA, src/isa/rdna), whose guide
-   prints its opcode tables in another layout, is gfx10.c's reader (--model names the file it writes). */
+   DIR/unread.lisp with why. --family names the generation: gfx7 here; gfx10 (RDNA, src/isa/rdna) takes its
+   families and opcodes from AMD's machine-readable specification (--xml: xml10.c) and its semantics from its
+   guide's text (--text --sem: gfx10.c); --model names the table (the files it writes). */
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -119,7 +120,7 @@ static int is_noise(const char* l) {
 }
 
 int main(int argc, char** argv) {
-    const char *text = NULL, *sha = NULL, *dir = NULL, *family = "gfx7", *model = "rdna2";
+    const char *text = NULL, *xml = NULL, *sha = NULL, *dir = NULL, *family = "gfx7", *model = "rdna2";
     int sem = 0;
     FILE* in;
     static char line[4096];
@@ -134,6 +135,7 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "-o") && i + 1 < argc) dir = argv[++i];
         else if (!strcmp(argv[i], "--model") && i + 1 < argc) model = argv[++i];
         else if (!strcmp(argv[i], "--sem")) sem = 1;
+        else if (!strcmp(argv[i], "--xml") && i + 1 < argc) xml = argv[++i];
         else {
             fprintf(stderr, "gcngen: unknown option %s\n", argv[i]);
             return 2;
@@ -143,11 +145,21 @@ int main(int argc, char** argv) {
         fprintf(stderr, "gcngen: --sem is gfx10's (gfx7 reads its semantics always), not --family %s's\n", family);
         return 2;
     }
-    if (!strcmp(family, "gfx10") && text && sha && dir) return gfx10_main(text, sha, dir, model, sem);
+    if (xml && (strcmp(family, "gfx10") || text || sem)) {
+        fprintf(stderr, "gcngen: --xml %s is gfx10's families and opcodes alone (with --family gfx10, no --text or --sem)\n", xml);
+        return 2;
+    }
+    if (!strcmp(family, "gfx10") && text && !sem) {
+        fprintf(stderr, "gcngen: --family gfx10 --text %s reads the guide's semantics alone, with --sem; the families and "
+                        "opcodes are --xml's\n", text);
+        return 2;
+    }
+    if (!strcmp(family, "gfx10") && xml && sha && dir) return gfx10_xml(xml, sha, dir, model);
+    if (!strcmp(family, "gfx10") && text && sha && dir) return gfx10_main(text, sha, dir, model);
     for (i = 0; k_families[i].family; ++i)
         if (!strcmp(k_families[i].family, family)) fam = &k_families[i];
     if (!text || !sha || !dir || !fam) {
-        fprintf(stderr, "usage: gcngen --text ISA.TXT --sha256 HEX --family gfx7|gfx10 [--model M] [--sem] -o DIR\n");
+        fprintf(stderr, "usage: gcngen --text ISA.TXT | --xml ISA.XML --sha256 HEX --family gfx7|gfx10 [--model M] [--sem] -o DIR\n");
         return 2;
     }
     in = fopen(text, "r");
