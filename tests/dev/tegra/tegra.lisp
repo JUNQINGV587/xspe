@@ -575,7 +575,28 @@
           (push (list type eng rl intr reset) engines))))
     (check "gm20b: DEVICE_INFO: GR (type 0) and CE2 (type 3): engine, runlist, intr, reset"
            (reverse engines) '((0 0 0 12 12) (3 1 0 -1 21))))
-  (check "gm20b: PBDMA_MAP(0): runlist 0" (tgm20b-read #x2390) 1))
+  (check "gm20b: PBDMA_MAP(0): runlist 0" (tgm20b-read #x2390) 1)
+  ;; BAR1 through the GMMU (the SMMU off): an instance block at 8010_0000h, its directory at 8010_1000h with
+  ;; 128 KiB big pages; offset 1_0000h in a small page at 8020_0000h, 4_0004h in a big page at 8040_0000h
+  (let ((m (make-tegra-mc)))
+    (dev-dma-write32 (+ #x80100000 #x200) #x80101000)
+    (dev-dma-write32 (+ #x80100000 #x204) 0)
+    (dev-dma-write32 #x80101000 (logior 2 (ash (ash #x80103000 -12) 4)))      ; the big table
+    (dev-dma-write32 #x80101004 (logior 2 (ash (ash #x80102000 -12) 4)))      ; the small table
+    (dev-dma-write32 (+ #x80102000 (* 8 #x10)) (logior 1 (ash (ash #x80200000 -12) 4)))
+    (dev-dma-write32 (+ #x80103000 (* 8 2)) (logior 1 (ash (ash #x80400000 -12) 4)))
+    (dev-dma-write32 #x80200000 #xDEADBEEF)
+    (dev-dma-write32 #x80400004 #x12345678)
+    (tgm20b-write #x1704 (logior #x80000000 (ash #x80100000 -12)) +all+)
+    (check "gm20b: BAR1: a small page and a big page through the GMMU"
+           (list (tgm20b-bar1-read m #x10000) (tgm20b-bar1-read m #x40004)) '(#xDEADBEEF #x12345678))
+    (tgm20b-bar1-write m #x10000 #x55 #xFF)
+    (check "gm20b: BAR1: a write's lane reaches memory" (dev-dma-read32 #x80200000) #xDEADBE55)
+    (check "gm20b: BAR1: an unmapped page reads 0" (tgm20b-bar1-read m #x11000) 0)
+    (check "mc: GPUB_ASID's enable reads 1, GPU_ASID's 0, whatever is written"
+           (progn (tmc-write m #xAA8 #x80000001 +all+) (tmc-write m #xAAC 1 +all+)
+                  (list (tmc-read m #xAA8) (tmc-read m #xAAC)))
+           '(1 #x80000001))))
 
 (defun test-dfll ()
   ;; DIV 128: a sample each 32 x 128 / 51 = 80.3 us

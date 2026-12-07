@@ -69,8 +69,28 @@
 ;;;; DFS_TESTOUT) are not described: they read as written. Pcv (the
 ;;;; process that serves clkrst) drives this PLL to set the GPU's clock.
 ;;;;
+;;;; BAR1 (5800_0000h, 16 MiB): an access at offset O goes to the GPU's
+;;;; virtual address O of the address space that BUS_BAR1_BLOCK (1704h)
+;;;; names: MODE (31) virtual, TARGET (29:28), PTR (27:0) the instance
+;;;; block's address >> 12 ([NVGPU] hw_bus_gm20b.h). The instance block's
+;;;; word 128 holds the page directory's target (1:0), the big page size
+;;;; (11: 0 128 KiB, 1 64 KiB) and its address 31:12, word 129 its bits
+;;;; 39:32 ([NVGPU] hw_ram_gm20b.h). The walk is the GM20B GMMU's two
+;;;; levels (src/isa/sm53/mmu.lisp, gen/gmmu.lisp: an 8-byte dual PDE, its
+;;;; big table's aperture 1:0 and address 31:4, its small table's 33:32
+;;;; and 63:36; an 8-byte PTE, VALID 0, address 31:4, each address >> 12;
+;;;; the directory's index va 39:27 with 128 KiB big pages, 39:26 with 64
+;;;; KiB, the small table's down to 12, the big one's down to 17 or 16,
+;;;; [NOUVEAU-VMM]); the big page's entry is read first. Every address the
+;;;; GPU reads or makes is a device address of the SMMU's GPU client
+;;;; (GPUB, src/dev/tegra/mc.lisp). An access to an unmapped page reads 0
+;;;; and drops a write (said once). The apertures (video or system memory,
+;;;; coherent or not) are one memory here, as on the T210, which has no
+;;;; video memory. A BAR1 block not virtual (MODE 0) is refused (said
+;;;; once) and reads 0.
+;;;;
 ;;;; Not described: every engine, the Falcons (PMU, FECS, GPCCS), the
-;;;; memory interface and BAR1.
+;;;; memory interface.
 
 (in-package :dev.tegra)
 
@@ -114,6 +134,66 @@
           ((= off #x100CD0) (logand v (lognot 4)))
           ((= off #x100C80) (logior (logand v (lognot #xFF8000)) #x88000))
           (t v))))
+
+;;; ---- BAR1 ----------------------------------------------------------------------------------------
+
+(defconstant +gm20b-bar1-none+ #xFFFFFFFFFFFFFFFF)
+(declaim (type u32 *gm20b-bar1-said*))
+(defparameter *gm20b-bar1-said* 0)
+
+(defmacro tgm20b-dev-read32 (m iova) `(dev-dma-read32 (tmc-translate ,m #xAAC ,iova)))
+
+(defun tgm20b-bar1-pa (m off)
+  "the physical address of BAR1's byte offset OFF through the GMMU and the SMMU (MC M), or +GM20B-BAR1-NONE+"
+  (declare (type tegra-mc m) (type u64 off))
+  (let ((blk (tgm20b-word #x1704)))
+    (if (not (logbitp 31 blk))
+        (progn (when (= *gm20b-bar1-said* 0)
+                 (setq *gm20b-bar1-said* 1)
+                 (say 1 "tegra gm20b: BAR1 in physical mode is not described: reads 0"))
+               +gm20b-bar1-none+)
+        (let* ((inst (ash (ldb (byte 28 0) blk) 12))
+               (w128 (tgm20b-dev-read32 m (+ inst #x200)))
+               (w129 (tgm20b-dev-read32 m (+ inst #x204)))
+               (pdb (logior (ash (ldb (byte 8 0) w129) 32) (logand w128 #xFFFFF000)))
+               (big64 (logbitp 11 w128))
+               (pdshift (if big64 26 27))
+               (bigshift (if big64 16 17))
+               (pde (+ pdb (* 8 (logand (ash off (- pdshift)) (- (ash 1 (- 40 pdshift)) 1)))))
+               (pd0 (tgm20b-dev-read32 m pde))
+               (pd1 (tgm20b-dev-read32 m (+ pde 4)))
+               (pa +gm20b-bar1-none+))
+          ;; the big page's entry first
+          (when (/= (ldb (byte 2 0) pd0) 0)
+            (let* ((pte (+ (ash (ldb (byte 28 4) pd0) 12)
+                           (* 8 (logand (ash off (- bigshift)) (- (ash 1 (- pdshift bigshift)) 1)))))
+                   (e (tgm20b-dev-read32 m pte)))
+              (when (logbitp 0 e)
+                (setq pa (+ (ash (ldb (byte 28 4) e) 12) (logand off (- (ash 1 bigshift) 1)))))))
+          (when (and (= pa +gm20b-bar1-none+) (/= (ldb (byte 2 0) pd1) 0))
+            (let* ((pte (+ (ash (ldb (byte 28 4) pd1) 12)
+                           (* 8 (logand (ash off -12) (- (ash 1 (- pdshift 12)) 1)))))
+                   (e (tgm20b-dev-read32 m pte)))
+              (when (logbitp 0 e)
+                (setq pa (+ (ash (ldb (byte 28 4) e) 12) (ldb (byte 12 0) off))))))
+          (if (= pa +gm20b-bar1-none+)
+              (progn (when (= (logand *gm20b-bar1-said* 2) 0)
+                       (setq *gm20b-bar1-said* (logior *gm20b-bar1-said* 2))
+                       (say 1 "tegra gm20b: BAR1 offset " (hex off 6) " is not mapped: reads 0 (said once)"))
+                     pa)
+              (tmc-translate m #xAAC pa))))))
+
+(defun tgm20b-bar1-read (m off)
+  "the word at BAR1's byte offset OFF (aligned)"
+  (declare (type tegra-mc m) (type u64 off))
+  (let ((pa (tgm20b-bar1-pa m off)))
+    (if (= pa +gm20b-bar1-none+) 0 (dev-dma-read32 pa))))
+
+(defun tgm20b-bar1-write (m off v mask)
+  (declare (type tegra-mc m) (type u64 off) (type u32 v mask))
+  (let ((pa (tgm20b-bar1-pa m off)))
+    (unless (= pa +gm20b-bar1-none+) (dev-dma-write32 pa (dev-merge (dev-dma-read32 pa) v mask))))
+  nil)
 
 (defun tgm20b-write (off v mask)
   "the lanes MASK selects of V to byte offset OFF of BAR0 (NV_PMC_BOOT_0 read only)"

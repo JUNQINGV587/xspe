@@ -131,6 +131,11 @@ ok gm20b: MMU_CTRL: the PRI FIFO empty, space 8, the rest as written
 ok gm20b: PTOP: GPCs, TPCs per GPC, FBPs, LTCs, slices; read only
 ok gm20b: DEVICE_INFO: GR (type 0) and CE2 (type 3): engine, runlist, intr, reset
 ok gm20b: PBDMA_MAP(0): runlist 0
+ok gm20b: BAR1: a small page and a big page through the GMMU
+ok gm20b: BAR1: a write's lane reaches memory
+tegra gm20b: BAR1 offset 011000 is not mapped: reads 0 (said once)
+ok gm20b: BAR1: an unmapped page reads 0
+ok mc: GPUB_ASID's enable reads 1, GPU_ASID's 0, whatever is written
 ok dfll: disabled: the monitor says no rate, no sample ended
 ok dfll: disabled: no output sent
 ok dfll: closed in sample 1: sample 1 ended, the old rate

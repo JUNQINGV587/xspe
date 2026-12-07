@@ -15,7 +15,10 @@
 ;;;;   the clients' ASID registers (SDMMC1A at A94h, SDMMC2A A98h, SDMMC3A
 ;;;;       A9Ch, SDMMC4A AA0h, ...): bit 31 translates the client; byte T
 ;;;;       is the ASID of the device addresses T x 4 GiB on (only byte 0 for
-;;;;       a client with 32-bit addresses)
+;;;;       a client with 32-bit addresses). The GPU's two: GPU_ASID (AA8h),
+;;;;       whose enable is hard-wired off, and GPUB_ASID (AACh), hard-wired on
+;;;;       ([T210TRM] 18.11.1.135, 18.11.1.136): bit 31 reads so, whatever
+;;;;       is written; the GM20B's accesses are GPUB's (gm20b.lisp)
 ;;;;   50h EMEM_CFG: the DRAM's size in MiB, which the machine reads to place
 ;;;;       its memory (MC-DRAM-MIB)
 ;;;;   65Ch IRAM_BOM, 660h IRAM_TOM: the window of IRAM the AHB clients
@@ -58,6 +61,8 @@
         ((= off #x204) #xE05ECBCF)
         ;; CLIENT_HOTRESET_STATUS_1: bits 13-11, 8-5, 2-0 ([T210TRM] 18.11.1.115)
         ((= off #x974) #x39E7)
+        ((= off #xAA8) (logand (dev-read m off) #x7FFFFFFF))
+        ((= off #xAAC) (logior (dev-read m off) #x80000000))
         (t (dev-read m off))))
 
 (defun tmc-write (m off v mask)
@@ -86,7 +91,7 @@
    SMMU is off or does not translate the client; on a fault (said once) VA"
   (declare (type tegra-mc m) (type u32 client) (type u64 va))
   (let ((reg (dev-reg m client)))
-    (if (or (not (logbitp 0 (dev-reg m #x10))) (not (logbitp 31 reg)))
+    (if (or (not (logbitp 0 (dev-reg m #x10))) (= client #xAA8) (and (not (logbitp 31 reg)) (/= client #xAAC)))
         va
         (let* ((asid (ldb (byte 7 (* 8 (ldb (byte 2 32) va))) reg))
                (ptb (aref (tmc-ptb m) asid))

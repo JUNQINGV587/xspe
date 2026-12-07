@@ -546,6 +546,7 @@
           ((and (>= w #x70110000) (< w #x70110400)) (tdfll-read *dfll* (logand w #x3FF) *soc-us*))
           ;; the GM20B's BAR0 (dev/tegra/gm20b.lisp)
           ((and (>= w #x57000000) (< w #x58000000)) (tgm20b-read (logand w #xFFFFFF)))
+          ((and (>= w #x58000000) (< w #x59000000)) (tgm20b-bar1-read *mc* (logand w #xFFFFFF)))
           (t (soc-unmapped pa) (if (soc-mmio-plain-p w) (dev-dma-read32 w) 0)))))
 
 (defun soc-write32 (pa v mask)
@@ -596,6 +597,7 @@
           ((and (>= w #x700B0000) (< w #x700B0800)) (soc-sdmmc-write w v mask))
           ((and (>= w #x70110000) (< w #x70110400)) (tdfll-write *dfll* (logand w #x3FF) v mask *soc-us*))
           ((and (>= w #x57000000) (< w #x58000000)) (tgm20b-write (logand w #xFFFFFF) v mask))
+          ((and (>= w #x58000000) (< w #x59000000)) (tgm20b-bar1-write *mc* (logand w #xFFFFFF) v mask))
           (t (soc-unmapped pa)
              (when (soc-mmio-plain-p w) (dev-dma-write32 w (dev-merge (dev-dma-read32 w) v mask))))))
   nil)
