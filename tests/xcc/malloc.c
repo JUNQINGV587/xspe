@@ -159,9 +159,15 @@ check(int k)
 		p = malloc(0);
 		q = malloc(0);
 		return (uint64_t)(p != NULL && q != NULL && p != q);
-	case 7:
-		p = calloc(SIZE_MAX / 2 + 2, 2);
-		return (uint64_t)(p == NULL) + (uint64_t)(errno == ENOMEM) * 10;
+	case 7: {
+		/* the count and the block in volatile objects, or an optimiser
+		 * answers the call itself (clang -O2 does); errno is not read:
+		 * clang -O2 takes it as unchanged by calloc */
+		volatile size_t huge = SIZE_MAX / 2 + 2;
+		void *volatile big = calloc(huge, 2);
+
+		return (uint64_t)(big == NULL);
+	}
 	}
 	return 0;
 }
