@@ -26,7 +26,7 @@ vectors at 0 and 4.
 | `render.lisp` | the line-by-line reference renderer: planes A and B, scroll modes, window, sprites (H40/H32 limits, collision, overflow, X=0 masking), priority, shadow/highlight |
 | `io.lisp` | the I/O chip: version register, ports 1 and 2, 3-button and 6-button TH protocol |
 | `psg.lisp` | the SN76489 PSG: 3 tone channels and 1 LFSR noise channel |
-| `ym.lisp` | the YM2612: status register, timers A and B, 6-channel 4-op FM synthesis, DAC, and the 48 kHz stereo mixer |
+| `ym.lisp` | the YM2612: status register, timers A and B, 6-channel 4-op FM synthesis (with DT1, KSR, SSG-EG, Channel 3 special mode and LFO AM/PM), DAC, and the 48 kHz stereo mixer |
 | `mem.lisp` | the 68000's memory map, mirrors, Z80 window and control registers, TMSS, SRAM, the bus functions and interrupt acknowledge |
 | `z80bus.lisp` | the Z80's memory map, 9-bit serial bank register, VBlank IRQ, and catch-up loop |
 | `boot.lisp` | power on and 68000/Z80 reset |
@@ -38,8 +38,8 @@ vectors at 0 and 4.
 
 Each fact is cited in [docs/refs.md](../../../docs/refs.md#sega-mega-drive--genesis-srcsysmd):
 Sega's Genesis Software Manual (`[GENSOFT]`), Charles MacDonald's VDP documentation
-(`[MDVDP]`), Plutiedev (`[PLUTIEDEV]`), SpritesMind (`[SPRITESMIND]`), and Zilog's
-Z80 CPU User Manual (`[Z80UM]`). Genesis Plus GX (`[GPGX]`) and MAME (`[MAME]`) are
+(`[MDVDP]`), Plutiedev (`[PLUTIEDEV]`), SpritesMind (`[SPRITESMIND]`), Nemesis's
+YM2612 hardware notes (`[NEMESIS-YM2612]`), and Zilog's Z80 CPU User Manual (`[Z80UM]`). Genesis Plus GX (`[GPGX]`) and MAME (`[MAME]`) are
 read as facts references only, never translated.
 
 ## Choices this description makes
@@ -58,8 +58,8 @@ read as facts references only, never translated.
 
 ## What is not described yet
 
-- **YM2612 details:** LFO amplitude/frequency modulation, CSM/channel 3 special mode
-  per-operator frequencies, SSG-EG envelopes, busy flag timing, and ladder distortion.
+- **YM2612 details:** CSM auto-key-on on Timer A overflow, busy flag timing, and ladder
+  distortion.
 - **I/O details:** external TH interrupt (level 2) and serial port transfers.
 - **VDP features:** mode 4 (Master System), interlace mode 2 (double resolution), NTSC
   V30 rolling, HV counter latch (register 0 bit 1), mid-line register/CRAM changes, VDP

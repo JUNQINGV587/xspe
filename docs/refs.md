@@ -2933,6 +2933,13 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   https://gendev.spritesmind.net/. VDP timing, HV counter, sprite
   masking and shadow/highlight clarifications. *(Not pinned; read from
   memory.)*
+- **[NEMESIS-YM2612]** Nemesis. *YM2612 Hardware Notes* (SpritesMind
+  forums, "YM2612 Hardware Notes" thread). Phase generator (`>> 1`,
+  5-bit keycode, DT1 4x32 table, MUL, Channel 3 special mode), 12-bit
+  envelope generator counter, rate-shift divider, 64x8 attenuation
+  increment table, KSR, exponential attack curve, SSG-EG, LFO AM/PM,
+  operator register slot order and feedback/modulation scaling.
+  *(Not pinned; read from memory.)*
 - **[Z80UM]** Zilog. *Z80 CPU User Manual*, UM0080. Registers, flags,
   unprefixed, CB, DD/FD, DD CB/FD CB and ED instructions, T-state
   counts, NMI and interrupt modes 0, 1 and 2 (`src/isa/z80`).

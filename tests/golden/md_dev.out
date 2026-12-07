@@ -66,6 +66,25 @@ PSG square wave positive half: ok
 PSG square wave flips negative after period: ok
 YM2612 DAC left output: ok
 YM2612 DAC right output: ok
+YM2612 keycode (fnum=512, blk=4): ok
+YM2612 phase inc S1 ((512<<4)>>1 * 1): ok
+YM2612 phase inc S2 (reg 38h -> slot 1, MUL=3): ok
+YM2612 phase inc S3 (reg 34h -> slot 2, MUL=2): ok
+YM2612 phase inc S4 (reg 3Ch -> slot 3, MUL=0 -> 0.5x): ok
+YM2612 DT1 positive detune: ok
+YM2612 DT1 negative detune: ok
 YM2612 FM channel 0 produces nonzero signal: ok
+YM2612 Ch3 special S1 freq (A9/AD): ok
+YM2612 Ch3 special S2 freq (AA/AE): ok
+YM2612 Ch3 special S3 freq (A8/AC): ok
+YM2612 Ch3 special S4 freq (A2/A6): ok
+YM2612 EG starts in attack: ok
+YM2612 EG reaches sustain state: ok
+YM2612 EG holds at sustain level 128: ok
+YM2612 EG releases to silence 1023: ok
+YM2612 SSG-EG alternate toggled invert: ok
+YM2612 LFO counter advanced (40 / 5 = 8): ok
+YM2612 LFO AM nonzero: ok
+YM2612 LFO PM nonzero at FMS=7: ok
 md_dev: 0 failures
 [exit 0]

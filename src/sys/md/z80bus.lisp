@@ -40,14 +40,16 @@
   "run the Z80 up to *NOW* while it is out of reset and owns its bus"
   (if (not (z80-running-p))
       (setq *z80-master* *now*)
-      (let ((cpu *z80*))
-        (declare (type z80 cpu))
-        (loop while (< *z80-master* *now*) do
+      (let ((cpu *z80*) (target *now*))
+        (declare (type z80 cpu) (type u64 target))
+        (loop while (< *z80-master* target) do
+          (setq *now* *z80-master*)
           (let ((before (z80-cycles cpu)))
             (declare (type u64 before))
             (z80-step cpu)
             (setq *z80-insns* (wrap 64 (+ *z80-insns* 1))
-                  *z80-master* (+ *z80-master* (* (- (z80-cycles cpu) before) +z80-clocks+)))))))
+                  *z80-master* (+ *z80-master* (* (- (z80-cycles cpu) before) +z80-clocks+)))))
+        (setq *now* target)))
   nil)
 
 (defun z80-power-on ()

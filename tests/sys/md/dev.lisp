@@ -353,23 +353,86 @@
 ;; YM2612 DAC mode on channel 6
 (fresh)
 (md-write8 #xA04000 #x2B) (md-write8 #xA04001 #x80) ; DAC enable
-(md-write8 #xA04000 #x2A) (md-write8 #xA04001 #xC0) ; DAC = 192 -> (+64 << 5) = +2048
+(md-write8 #xA04000 #x2A) (md-write8 #xA04001 #xC0) ; DAC = 192 -> (+64 << 6) = +4096
 (ym-step-sample)
-(check "YM2612 DAC left output" *ym-out-l* 2048)
-(check "YM2612 DAC right output" *ym-out-r* 2048)
+(check "YM2612 DAC left output" *ym-out-l* 4096)
+(check "YM2612 DAC right output" *ym-out-r* 4096)
 
-;; YM2612 FM channel 0: alg 7 (all carriers), op 0 MUL=1 TL=0 AR=31, F-num=512 blk=4, key on
+;; YM2612 FM phase generator: >> 1 base increment, MUL=0 (0.5x), keycode, DT1 detune, operator slot order
 (fresh)
 (md-write8 #xA04000 #xB0) (md-write8 #xA04001 #x07) ; alg 7
 (md-write8 #xA04000 #xB4) (md-write8 #xA04001 #xC0) ; L+R
-(md-write8 #xA04000 #x30) (md-write8 #xA04001 #x01) ; op0 MUL=1
-(md-write8 #xA04000 #x40) (md-write8 #xA04001 #x00) ; op0 TL=0
-(md-write8 #xA04000 #x50) (md-write8 #xA04001 #x1F) ; op0 AR=31
+(md-write8 #xA04000 #x30) (md-write8 #xA04001 #x01) ; S1 (slot 0) MUL=1 DT=0
+(md-write8 #xA04000 #x34) (md-write8 #xA04001 #x02) ; S3 (slot 2) MUL=2 DT=0
+(md-write8 #xA04000 #x38) (md-write8 #xA04001 #x03) ; S2 (slot 1) MUL=3 DT=0
+(md-write8 #xA04000 #x3C) (md-write8 #xA04001 #x00) ; S4 (slot 3) MUL=0 (0.5x) DT=0
+(md-write8 #xA04000 #x40) (md-write8 #xA04001 #x00) ; S1 TL=0
+(md-write8 #xA04000 #x50) (md-write8 #xA04001 #x1F) ; S1 AR=31
 (md-write8 #xA04000 #xA4) (md-write8 #xA04001 #x22) ; blk=4, fnum hi=2
 (md-write8 #xA04000 #xA0) (md-write8 #xA04001 #x00) ; fnum lo=0 -> 512
-(md-write8 #xA04000 #x28) (md-write8 #xA04001 #x10) ; key on ch0 op0
+(check "YM2612 keycode (fnum=512, blk=4)" (ym-keycode 512 4) 16)
+(check "YM2612 phase inc S1 ((512<<4)>>1 * 1)" (ym-phase-inc 0 0) 4096)
+(check "YM2612 phase inc S2 (reg 38h -> slot 1, MUL=3)" (ym-phase-inc 0 1) 12288)
+(check "YM2612 phase inc S3 (reg 34h -> slot 2, MUL=2)" (ym-phase-inc 0 2) 8192)
+(check "YM2612 phase inc S4 (reg 3Ch -> slot 3, MUL=0 -> 0.5x)" (ym-phase-inc 0 3) 2048)
+;; DT1 detune: DT=3 (+delta) vs DT=7 (-delta) at kc=16 (dt-tab[3*32+16]=8)
+(md-write8 #xA04000 #x30) (md-write8 #xA04001 #x31) ; DT=3, MUL=1
+(check "YM2612 DT1 positive detune" (ym-phase-inc 0 0) (+ 4096 8))
+(md-write8 #xA04000 #x30) (md-write8 #xA04001 #x71) ; DT=7 (-3), MUL=1
+(check "YM2612 DT1 negative detune" (ym-phase-inc 0 0) (- 4096 8))
+(md-write8 #xA04000 #x30) (md-write8 #xA04001 #x01) ; restore DT=0
+(md-write8 #xA04000 #x28) (md-write8 #xA04001 #x10) ; key on ch0 S1
 (dotimes (k 8) (ym-step-sample))
 (check "YM2612 FM channel 0 produces nonzero signal" (if (/= *ym-out-l* 0) 1 0) 1)
+
+;; YM2612 Channel 3 special mode (reg 27h = #x40): per-operator frequencies A8h-AEh
+(fresh)
+(md-write8 #xA04000 #x27) (md-write8 #xA04001 #x40) ; Ch3 special mode on
+(md-write8 #xA04000 #x32) (md-write8 #xA04001 #x01) ; ch2 S1 MUL=1
+(md-write8 #xA04000 #x3A) (md-write8 #xA04001 #x01) ; ch2 S2 MUL=1
+(md-write8 #xA04000 #x36) (md-write8 #xA04001 #x01) ; ch2 S3 MUL=1
+(md-write8 #xA04000 #x3E) (md-write8 #xA04001 #x01) ; ch2 S4 MUL=1
+(md-write8 #xA04000 #xAD) (md-write8 #xA04001 #x08) (md-write8 #xA04000 #xA9) (md-write8 #xA04001 #x64) ; S1: blk=1 fnum=100
+(md-write8 #xA04000 #xAE) (md-write8 #xA04001 #x08) (md-write8 #xA04000 #xAA) (md-write8 #xA04001 #xC8) ; S2: blk=1 fnum=200
+(md-write8 #xA04000 #xAC) (md-write8 #xA04001 #x08) (md-write8 #xA04000 #xA8) (md-write8 #xA04001 #xFA) ; S3: blk=1 fnum=250
+(md-write8 #xA04000 #xA6) (md-write8 #xA04001 #x08) (md-write8 #xA04000 #xA2) (md-write8 #xA04001 #x32) ; S4: blk=1 fnum=50
+(check "YM2612 Ch3 special S1 freq (A9/AD)" (ym-phase-inc 2 0) 100)
+(check "YM2612 Ch3 special S2 freq (AA/AE)" (ym-phase-inc 2 1) 200)
+(check "YM2612 Ch3 special S3 freq (A8/AC)" (ym-phase-inc 2 2) 250)
+(check "YM2612 Ch3 special S4 freq (A2/A6)" (ym-phase-inc 2 3) 50)
+
+;; YM2612 EG 12-bit counter: finite Attack -> Decay -> Sustain -> Release
+(fresh)
+(md-write8 #xA04000 #x50) (md-write8 #xA04001 #x18) ; AR=24 (eff=48: rate 1 per EG tick)
+(md-write8 #xA04000 #x60) (md-write8 #xA04001 #x1C) ; D1R=28 (eff=56: rate 4 per EG tick)
+(md-write8 #xA04000 #x70) (md-write8 #xA04001 #x00) ; D2R=0 (hold sustain)
+(md-write8 #xA04000 #x80) (md-write8 #xA04001 #x4F) ; D1L=4 (sl=128), RR=15 (eff=62)
+(md-write8 #xA04000 #x28) (md-write8 #xA04001 #x10) ; key on ch0 S1
+(check "YM2612 EG starts in attack" (aref *ym-eg-state* 0) 0)
+(dotimes (k 400) (ym-step-sample))
+(check "YM2612 EG reaches sustain state" (aref *ym-eg-state* 0) 2)
+(check "YM2612 EG holds at sustain level 128" (aref *ym-eg* 0) 128)
+(md-write8 #xA04000 #x28) (md-write8 #xA04001 #x00) ; key off
+(dotimes (k 450) (ym-step-sample))
+(check "YM2612 EG releases to silence 1023" (aref *ym-eg* 0) 1023)
+
+;; YM2612 SSG-EG (alternate mode 90h = #x0A: enable + alternate)
+(fresh)
+(md-write8 #xA04000 #x50) (md-write8 #xA04001 #x1F) ; AR=31 (instant)
+(md-write8 #xA04000 #x60) (md-write8 #xA04001 #x1E) ; D1R=30 (fast decay, 4x in SSG-EG)
+(md-write8 #xA04000 #x80) (md-write8 #xA04001 #xFF) ; D1L=15 (sl=992)
+(md-write8 #xA04000 #x90) (md-write8 #xA04001 #x0A) ; SSG-EG enable + alternate
+(md-write8 #xA04000 #x28) (md-write8 #xA04001 #x10) ; key on
+(dotimes (k 80) (ym-step-sample))
+(check "YM2612 SSG-EG alternate toggled invert" (aref *ym-ssg-inv* 0) 1)
+
+;; YM2612 LFO (reg 22h = #x0F: enable, divider 5 FM samples)
+(fresh)
+(md-write8 #xA04000 #x22) (md-write8 #xA04001 #x0F)
+(dotimes (k 40) (ym-step-sample))
+(check "YM2612 LFO counter advanced (40 / 5 = 8)" *ym-lfo-cnt* 8)
+(check "YM2612 LFO AM nonzero" (if (> (ym-lfo-am) 0) 1 0) 1)
+(check "YM2612 LFO PM nonzero at FMS=7" (if (/= (ym-lfo-pm-delta 1024 7) 0) 1 0) 1)
 
 (format t "md_dev: ~D failures~%" *fails*)
 (when (/= *fails* 0) (error "md_dev: ~D failures" *fails*))
