@@ -95,6 +95,7 @@
 (defconstant +rdnaxl-stemp0+ 24 "the first temporary SGPR (s0 .. s23: the kernel's arguments and pointers, these two)")
 (defconstant +rdnaxl-block-save+ 20 "the SGPR that keeps EXEC while a sweep runs a block")
 (defconstant +rdnaxl-guard-save+ 22 "the SGPR that keeps EXEC while an instruction runs under its guard")
+(defconstant +rdnaxl-lit0+ 513 "first deferred 32-bit literal id (1..512 are 9-bit RDNA operand codes + 1)")
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(define-rdna-translator +rdnaxl-vtemp0+ +rdnaxl-stemp0+))
@@ -166,17 +167,95 @@
       (unless (= n 2) (error "define-rdna-translator: the VOP3 form of ~A is ~D dwords" op n))
       (list (ldb (byte 32 0) w) (ldb (byte 32 32) w))))
 
+  (defvar *rdnaxl-tile-info* nil "cached SAT-proved compact-encoding and algebraic-reduction info per RDNA tile")
+
+  (defun rdnaxl-tile-fmt (op)
+    (second (assoc op (isa.rdna:rdna-encodings) :test #'string-equal)))
+
+  (defun rdnaxl-equiv-p (a b vars)
+    "SAT-prove integer equivalence of RDNA tile expressions A and B over 32-bit VARS"
+    (eq (first (prove-same a b :fields (mapcar (lambda (v) (cons v 32)) vars))) :proved))
+
+  (defun rdnaxl-e32-base (op fmt)
+    "1-dword VOP1/VOP2/VOPC base word with register fields 0, or 0 for VOP3-only opcodes"
+    (let ((sym (intern (string-upcase op) :isa.rdna)))
+      (cond ((string-equal fmt 'vop1) (first (rdnaxl-word sym :vdst 0 :src0 0)))
+            ((string-equal fmt 'vop2) (first (rdnaxl-word sym :vdst 0 :src0 0 :vsrc1 0)))
+            ((string-equal fmt 'vopc) (first (rdnaxl-word sym :src0 0 :vsrc1 0)))
+            (t 0))))
+
+  (defun rdnaxl-tile-info-table ()
+    "derive from ISA.RDNA's encoding table and tile semantics (SAT-proved):
+     - native 1-dword VOP1/VOP2/VOPC encoding base
+     - swapped-operand VOP2/VOPC encoding base (commutativity and reverse-operand pairs)
+     - 2-operand zero-identity bits (bit 0: s0=0 -> s1, bit 1: s1=0 -> s0)
+     - 3-operand s2=0 reduction to a 2-operand VOP2 tile (e.g. v_add3_u32 -> v_add_nc_u32)"
+    (or *rdnaxl-tile-info*
+        (let ((tiles (rdna-tiles)) (ht (make-hash-table :test 'equal)))
+          (dolist (tl tiles)
+            (let* ((op (getf tl :op)) (body (getf tl :body)) (okinds (getf tl :okinds))
+                   (rk (getf tl :rkind)) (nargs (length okinds))
+                   (fmt (rdnaxl-tile-fmt op))
+                   (v3 (rdnaxl-vop3-base op nargs))
+                   (fmt-code (cond ((and (string-equal fmt 'vop1) (= nargs 1)) 1)
+                                   ((and (string-equal fmt 'vop2) (= nargs 2) (equal okinds '(:u32 :u32))) 2)
+                                   ((and (string-equal fmt 'vop2) (= nargs 3) (equal okinds '(:u32 :u32 :bool))) 4)
+                                   ((and (string-equal fmt 'vopc) (= nargs 2) (equal okinds '(:u32 :u32))) 3)
+                                   (t 0)))
+                   (e32 (if (/= fmt-code 0) (rdnaxl-e32-base op fmt) 0))
+                   (e32-rev 0)
+                   (id0 0)
+                   (z2 nil))
+              (when (or (= fmt-code 2) (= fmt-code 3))
+                (let* ((sw (sublis '((s0 . s1) (s1 . s0)) body))
+                       (rev (or (and (rdnaxl-equiv-p body sw '(s0 s1)) tl)
+                                (find-if (lambda (t2)
+                                           (and (eq (getf t2 :rkind) rk)
+                                                (eq (rdnaxl-tile-fmt (getf t2 :op)) fmt)
+                                                (equal (getf t2 :okinds) okinds)
+                                                (rdnaxl-equiv-p (getf t2 :body) sw '(s0 s1))))
+                                         tiles))))
+                  (when rev (setq e32-rev (rdnaxl-e32-base (getf rev :op) fmt)))))
+              (when (and (= nargs 2) (eq rk :u32) (equal okinds '(:u32 :u32)))
+                (when (rdnaxl-equiv-p (subst 0 's0 body) 's1 '(s1)) (setq id0 (logior id0 1)))
+                (when (rdnaxl-equiv-p (subst 0 's1 body) 's0 '(s0)) (setq id0 (logior id0 2))))
+              (when (and (= nargs 3) (eq rk :u32) (equal okinds '(:u32 :u32 :u32)))
+                (let* ((zb (subst 0 's2 body))
+                       (t2 (find-if (lambda (t2)
+                                      (and (eq (getf t2 :rkind) :u32)
+                                           (string-equal (rdnaxl-tile-fmt (getf t2 :op)) 'vop2)
+                                           (equal (getf t2 :okinds) '(:u32 :u32))
+                                           (rdnaxl-equiv-p (getf t2 :body) zb '(s0 s1))))
+                                    tiles)))
+                  (when t2 (setq z2 (getf t2 :op)))))
+              (setf (gethash op ht) (list :v3 v3 :fmt fmt-code :e32 e32 :e32-rev e32-rev :id0 id0 :z2 z2))))
+          (setq *rdnaxl-tile-info* ht))))
+
+  (defun rdnaxl-tile-info (op)
+    (gethash op (rdnaxl-tile-info-table)))
+
   (defun rdnaxl-op-form (name key)
     "the form writing operation KEY (op kind nargs), a tile of :rdna-scalar, on the ids A B C"
     (destructuring-bind (op kind nargs) key
       (let ((tile (find op (rdna-tiles) :key (lambda (tl) (getf tl :op)) :test #'equal)))
         (if (or (null tile) (> nargs 3) (/= nargs (length (getf tile :okinds))))
             `(,(gpuxl-sym name "FAIL") x ,+gpuxl-why-plan+)
-            (destructuring-bind (lo hi) (rdnaxl-vop3-base op nargs)
-              `(,(gpuxl-sym name "VALU") x ,lo ,hi ,(if (eq kind :bool) 1 0) ,nargs
-                ;; bit k: source k is a lane mask
-                ,(loop for k from 0 for ok in (getf tile :okinds) sum (if (eq ok :bool) (ash 1 k) 0))
-                ,@(subseq '(a b c) 0 nargs) ,@(make-list (- 3 nargs) :initial-element 0))))))))
+            (let* ((info (rdnaxl-tile-info op))
+                   (v3 (getf info :v3))
+                   (lo (first v3)) (hi (second v3))
+                   (bool (if (eq kind :bool) 1 0))
+                   (masks (loop for k from 0 for ok in (getf tile :okinds) sum (if (eq ok :bool) (ash 1 k) 0)))
+                   (call `(,(gpuxl-sym name "VALU-ENC") x ,lo ,hi ,bool ,nargs ,masks
+                           ,(getf info :fmt) ,(getf info :e32) ,(getf info :e32-rev) ,(getf info :id0)
+                           ,@(subseq '(a b c) 0 nargs) ,@(make-list (- 3 nargs) :initial-element 0)))
+                   (z2 (getf info :z2)))
+              (if z2
+                  (let* ((i2 (rdnaxl-tile-info z2)) (v2 (getf i2 :v3)))
+                    `(if (= c ,(+ isa.rdna:+src-zero+ 1))
+                         (,(gpuxl-sym name "VALU-ENC") x ,(first v2) ,(second v2) 0 2 0
+                          ,(getf i2 :fmt) ,(getf i2 :e32) ,(getf i2 :e32-rev) ,(getf i2 :id0) a b 0)
+                         ,call))
+                  call)))))))
 
 ;;; ---- the macro ---------------------------------------------------------------------------------------
 
@@ -221,6 +300,12 @@
              (tab (s "*STEPS*"))
              (v3 (mapcar (lambda (f) (rdnaxl-field 'isa.rdna::v_fma_f32 f))
                          '(isa.rdna::vdst isa.rdna::src0 isa.rdna::src1 isa.rdna::src2)))
+             (v1 (mapcar (lambda (f) (rdnaxl-field 'isa.rdna::v_not_b32 f))
+                         '(isa.rdna::vdst isa.rdna::src0)))
+             (v2 (mapcar (lambda (f) (rdnaxl-field 'isa.rdna::v_add_nc_u32 f))
+                         '(isa.rdna::vdst isa.rdna::src0 isa.rdna::vsrc1)))
+             (vc (mapcar (lambda (f) (rdnaxl-field 'isa.rdna::v_cmp_ne_u32 f))
+                         '(isa.rdna::src0 isa.rdna::vsrc1)))
              (mov (rdnaxl-word 'isa.rdna::v_mov_b32))
              (mov-vdst (rdnaxl-field 'isa.rdna::v_mov_b32 'isa.rdna::vdst))
              (mov-src (rdnaxl-field 'isa.rdna::v_mov_b32 'isa.rdna::src0))
@@ -246,9 +331,13 @@
                             (rdnaxl-word 'isa.rdna::v_lshlrev_b32 :vdst 0 :src0 (isa.rdna::rdna-inline-operand 10) :vsrc1 1)
                             waitcnt))
              (endpgm (rdnaxl-word 'isa.rdna::s_endpgm))
-             ;; the masks: a lane's compare into an SGPR (VOP3), EXEC saved and narrowed, set, two masks' AND
-             (cmp-ne (rdnaxl-vop3-base "v_cmp_ne_u32" 2)) (cmp-eq (rdnaxl-vop3-base "v_cmp_eq_u32" 2))
-             (cmp-gt (rdnaxl-vop3-base "v_cmp_gt_u32" 2)) (cnd (rdnaxl-vop3-base "v_cndmask_b32" 3))
+             ;; the masks: a lane's compare (VOPC / VOP3), v_cndmask_b32 (VOP2 / VOP3), EXEC saved and narrowed
+             (i-cmp-ne (rdnaxl-tile-info "v_cmp_ne_u32"))
+             (i-cmp-eq (rdnaxl-tile-info "v_cmp_eq_u32"))
+             (i-cmp-gt (rdnaxl-tile-info "v_cmp_gt_u32"))
+             (i-cnd (rdnaxl-tile-info "v_cndmask_b32"))
+             (cmp-ne (getf i-cmp-ne :v3)) (cmp-eq (getf i-cmp-eq :v3))
+             (cmp-gt (getf i-cmp-gt :v3)) (cnd (getf i-cnd :v3))
              (saveexec (rdnaxl-word 'isa.rdna::s_and_saveexec_b32))
              (saveexec-sdst (rdnaxl-field 'isa.rdna::s_and_saveexec_b32 'isa.rdna::sdst))
              (saveexec-src (rdnaxl-field 'isa.rdna::s_and_saveexec_b32 'isa.rdna::ssrc0))
@@ -299,6 +388,11 @@
              (hint-vgpr (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0)
               :type (simple-array (unsigned-byte 32) (16)))
              (cur-dst 0 :type u32)
+             ;; deferred 32-bit literals for the current instruction (folded into VOP1/VOP2/VOPC/VOP3 or MOV)
+             (lit-val (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0)
+              :type (simple-array (unsigned-byte 32) (16)))
+             (nlit 0 :type u32)
+             (vcc-busy 0 :type u1)
              ;; the flow's walk and blocks (gpuxlf.lisp)
              ,@(gpuxlf-slots code-words))
 
@@ -351,6 +445,13 @@
              (,(s "PUT") x value)
              0)
 
+           (defun ,(s "MOV-ID") (x vdst id)
+             "v_mov_b32 of operand id ID (including a deferred 32-bit literal) into the VGPR VDST"
+             (declare (type ,(s "XL") x) (type u32 vdst id))
+             (if (>= id ,+rdnaxl-lit0+)
+                 (,(s "MOV-LITERAL") x vdst (aref (,(s "LIT-VAL") x) (- id ,+rdnaxl-lit0+)))
+                 (,(s "MOV") x vdst (- id 1))))
+
            (defun ,(s "INLINE") (value)
              "the inline constant's source code of the 32-bit VALUE (0 .. 64; -1 .. -16), 0 when it has none"
              (declare (type u32 value))
@@ -360,7 +461,7 @@
 
            (defun ,(s "CONST") (x value bool)
              "the id of the constant VALUE: BOOL 1 a lane mask of 0 or -1 in a temporary SGPR; else its inline
-              code, or a temporary VGPR holding its literal"
+              code, or a deferred 32-bit literal id (folded inline into VALU or MOV-LITERAL)"
              (declare (type ,(s "XL") x) (type u32 value) (type u1 bool))
              (if (= bool 1)
                  (let ((r (,(s "STEMP") x)))
@@ -372,10 +473,19 @@
                    (declare (type u32 k))
                    (if (/= k 0)
                        (+ k 1)
-                       (let ((v (,(s "VTEMP") x)))
-                         (declare (type u32 v))
-                         (,(s "MOV-LITERAL") x v value)
-                         (+ ,isa.rdna:+src-vgpr0+ v 1))))))
+                       (let ((n (,(s "NLIT") x)) (found 0) (idx 0))
+                         (declare (type u32 n idx) (type u1 found))
+                         (dotimes (i n)
+                           (when (and (= found 0) (= (aref (,(s "LIT-VAL") x) i) value))
+                             (setq found 1 idx i)))
+                         (cond ((= found 1) (+ ,+rdnaxl-lit0+ idx))
+                               ((< n 16)
+                                (setf (aref (,(s "LIT-VAL") x) n) value (,(s "NLIT") x) (+ n 1))
+                                (+ ,+rdnaxl-lit0+ n))
+                               (t (let ((v (,(s "VTEMP") x)))
+                                    (declare (type u32 v))
+                                    (,(s "MOV-LITERAL") x v value)
+                                    (+ ,isa.rdna:+src-vgpr0+ v 1)))))))))
 
            (defun ,(s "GPR-LOAD") (x r)
              (declare (type ,(s "XL") x) (type u32 r))
@@ -531,41 +641,110 @@
                        (,(s "MOV") x v (- src 1))
                        (setf (aref (,(s "PEND-SRC") x) i) (+ ,isa.rdna:+src-vgpr0+ v 1))))))
                (dotimes (i n)
-                 (,(s "MOV") x (aref (,(s "PEND-DST") x) i) (- (aref (,(s "PEND-SRC") x) i) 1)))
+                 (,(s "MOV-ID") x (aref (,(s "PEND-DST") x) i) (aref (,(s "PEND-SRC") x) i)))
                (setf (,(s "NPEND") x) 0))
              nil)
 
-           (defun ,(s "VALU") (x lo hi bool nargs masks a b c)
-             "the VOP3 form LO HI on the ids A B C (NARGS of them; bit k of MASKS: source k is a lane mask)
-              -> the id of its result, CUR-DST when hinted (BOOL 0), else a temporary VGPR or SGPR (BOOL 1)"
-             (declare (type ,(s "XL") x) (type u32 lo hi nargs masks a b c) (type u1 bool))
-             (let ((scalars (logcount masks)) (s0 a) (s1 b) (s2 c) (hd (,(s "CUR-DST") x)))
-               (declare (type u32 scalars s0 s1 s2 hd))
+           (defun ,(s "VALU-ENC") (x lo hi bool nargs masks fmt e32 e32-rev id0 a b c)
+             "emit a VALU operation on ids A B C (NARGS of them; bit k of MASKS: source k is a lane mask),
+              folding deferred 32-bit literals inline where the constant bus allows and selecting 1-dword
+              VOP1/VOP2/VOPC forms (FMT 1/2/3/4) when the operands fit, else 2-dword VOP3 (LO HI)"
+             (declare (type ,(s "XL") x) (type u32 lo hi nargs masks fmt e32 e32-rev id0 a b c) (type u1 bool))
+             (let ((scalars (logcount masks)) (s0 a) (s1 b) (s2 c) (hd (,(s "CUR-DST") x))
+                   (has-lit 0) (lit-v 0))
+               (declare (type u32 scalars s0 s1 s2 hd lit-v) (type u1 has-lit))
                (setf (,(s "CUR-DST") x) 0)
-               (if (or (and (>= nargs 1) (= a 0)) (and (>= nargs 2) (= b 0)) (and (>= nargs 3) (= c 0)))
-                   (,(s "FAIL") x ,+gpuxl-why-plan+)
-                   (progn
-                     ;; the constant bus: a 32-bit value in an SGPR is the second scalar value at most, else a VGPR's
-                     ,@(loop for k from 0 for var in '(s0 s1 s2)
-                             collect `(when (and (> nargs ,k) (= (ldb (byte 1 ,k) masks) 0) (<= ,var ,isa.rdna:+src-zero+))
+               (cond
+                 ((or (and (>= nargs 1) (= a 0)) (and (>= nargs 2) (= b 0)) (and (>= nargs 3) (= c 0)))
+                  (,(s "FAIL") x ,+gpuxl-why-plan+))
+                 ((and (= nargs 2) (= bool 0) (/= (logand id0 1) 0) (= a ,(+ isa.rdna:+src-zero+ 1))) b)
+                 ((and (= nargs 2) (= bool 0) (/= (logand id0 2) 0) (= b ,(+ isa.rdna:+src-zero+ 1))) a)
+                 (t
+                  ;; the constant bus (GFX10, [RDNA2ISA] 13.3): at most 2 scalar values (SGPRs + 1 distinct literal)
+                  ,@(loop for k from 0 for var in '(s0 s1 s2)
+                          collect `(when (> nargs ,k)
+                                     (cond
+                                       ((>= ,var ,+rdnaxl-lit0+)
+                                        (let ((lv (aref (,(s "LIT-VAL") x) (- ,var ,+rdnaxl-lit0+))))
+                                          (declare (type u32 lv))
+                                          (cond ((and (= has-lit 1) (= lv lit-v))
+                                                 (setq ,var ,(+ isa.rdna:+src-literal+ 1)))
+                                                ((and (= has-lit 0) (< scalars 2))
+                                                 (setq has-lit 1 lit-v lv scalars (+ scalars 1)
+                                                       ,var ,(+ isa.rdna:+src-literal+ 1)))
+                                                (t (let ((v (,(s "VTEMP") x)))
+                                                     (declare (type u32 v))
+                                                     (,(s "MOV-LITERAL") x v lv)
+                                                     (setq ,var (+ ,isa.rdna:+src-vgpr0+ v 1)))))))
+                                       ((and (= (ldb (byte 1 ,k) masks) 0) (<= ,var ,isa.rdna:+src-zero+))
                                         (if (< scalars 2)
                                             (setq scalars (+ scalars 1))
                                             (let ((v (,(s "VTEMP") x)))
                                               (declare (type u32 v))
                                               (,(s "MOV") x v (- ,var 1))
-                                              (setq ,var (+ ,isa.rdna:+src-vgpr0+ v 1))))))
-                     (if (> scalars 2)
-                         (,(s "FAIL") x ,+gpuxl-why-room+)
-                         (let ((d (cond ((= bool 1) (,(s "STEMP") x))
-                                        ((/= hd 0) hd)
-                                        (t (,(s "VTEMP") x)))))
-                           (declare (type u32 d))
+                                              (setq ,var (+ ,isa.rdna:+src-vgpr0+ v 1))))))))
+                  (if (> scalars 2)
+                      (,(s "FAIL") x ,+gpuxl-why-room+)
+                      (let ((d (cond ((= bool 1)
+                                      (if (= (,(s "VCC-BUSY") x) 0)
+                                          (progn (setf (,(s "VCC-BUSY") x) 1) ,isa.rdna:+src-vcc-lo+)
+                                          (,(s "STEMP") x)))
+                                     ((/= hd 0) hd)
+                                     (t (,(s "VTEMP") x))))
+                            (v0p (if (and (>= s0 ,(+ isa.rdna:+src-vgpr0+ 1)) (< s0 ,+rdnaxl-lit0+)) 1 0))
+                            (v1p (if (and (>= s1 ,(+ isa.rdna:+src-vgpr0+ 1)) (< s1 ,+rdnaxl-lit0+)) 1 0)))
+                        (declare (type u32 d) (type u1 v0p v1p))
+                        (cond
+                          ;; VOP1 (1 dword)
+                          ((= fmt 1)
+                           (,(s "PUT") x (logior e32
+                                                 (ash (ldb (byte ,(third (first v1)) 0) d) ,(second (first v1)))
+                                                 (ash (- s0 1) ,(second (second v1))))))
+                          ;; VOP2 (1 dword): vsrc1 must be a VGPR; swap via e32-rev when s0 is a VGPR
+                          ((and (= fmt 2) (= v1p 1))
+                           (,(s "PUT") x (logior e32
+                                                 (ash (ldb (byte ,(third (first v2)) 0) d) ,(second (first v2)))
+                                                 (ash (- s0 1) ,(second (second v2)))
+                                                 (ash (ldb (byte ,(third (third v2)) 0) (- s1 ,(+ isa.rdna:+src-vgpr0+ 1)))
+                                                      ,(second (third v2))))))
+                          ((and (= fmt 2) (/= e32-rev 0) (= v0p 1))
+                           (,(s "PUT") x (logior e32-rev
+                                                 (ash (ldb (byte ,(third (first v2)) 0) d) ,(second (first v2)))
+                                                 (ash (- s1 1) ,(second (second v2)))
+                                                 (ash (ldb (byte ,(third (third v2)) 0) (- s0 ,(+ isa.rdna:+src-vgpr0+ 1)))
+                                                      ,(second (third v2))))))
+                          ;; VOP2 v_cndmask_b32 (1 dword): implicit mask vcc_lo and vsrc1 a VGPR
+                          ((and (= fmt 4) (= s2 ,(+ isa.rdna:+src-vcc-lo+ 1)) (= v1p 1))
+                           (,(s "PUT") x (logior e32
+                                                 (ash (ldb (byte ,(third (first v2)) 0) d) ,(second (first v2)))
+                                                 (ash (- s0 1) ,(second (second v2)))
+                                                 (ash (ldb (byte ,(third (third v2)) 0) (- s1 ,(+ isa.rdna:+src-vgpr0+ 1)))
+                                                      ,(second (third v2))))))
+                          ;; VOPC (1 dword): implicit dest vcc_lo and vsrc1 a VGPR
+                          ((and (= fmt 3) (= d ,isa.rdna:+src-vcc-lo+) (= v1p 1))
+                           (,(s "PUT") x (logior e32
+                                                 (ash (- s0 1) ,(second (first vc)))
+                                                 (ash (ldb (byte ,(third (second vc)) 0) (- s1 ,(+ isa.rdna:+src-vgpr0+ 1)))
+                                                      ,(second (second vc))))))
+                          ((and (= fmt 3) (= d ,isa.rdna:+src-vcc-lo+) (/= e32-rev 0) (= v0p 1))
+                           (,(s "PUT") x (logior e32-rev
+                                                 (ash (- s1 1) ,(second (first vc)))
+                                                 (ash (ldb (byte ,(third (second vc)) 0) (- s0 ,(+ isa.rdna:+src-vgpr0+ 1)))
+                                                      ,(second (second vc))))))
+                          ;; VOP3A (2 dwords)
+                          (t
                            (,(s "PUT") x (logior lo (ash (ldb (byte ,(third (first v3)) 0) d) ,(second (first v3)))))
                            (,(s "PUT") x (logior hi
                                                  (if (>= nargs 1) (ash (- s0 1) ,(second (second v3))) 0)
                                                  (if (>= nargs 2) (ash (- s1 1) ,(second (third v3))) 0)
-                                                 (if (>= nargs 3) (ash (- s2 1) ,(second (fourth v3))) 0)))
-                           (if (= bool 1) (+ d 1) (+ ,isa.rdna:+src-vgpr0+ d 1))))))))
+                                                 (if (>= nargs 3) (ash (- s2 1) ,(second (fourth v3))) 0)))))
+                        (when (= has-lit 1) (,(s "PUT") x lit-v))
+                        (if (= bool 1) (+ d 1) (+ ,isa.rdna:+src-vgpr0+ d 1))))))))
+
+           (defun ,(s "VALU") (x lo hi bool nargs masks a b c)
+             "the VOP3 form LO HI on the ids A B C (kept for direct callers such as sm53rdnagpu)"
+             (declare (type ,(s "XL") x) (type u32 lo hi nargs masks a b c) (type u1 bool))
+             (,(s "VALU-ENC") x lo hi bool nargs masks 0 0 0 0 a b c))
 
            (defun ,(s "STEP-OP") (x k a b c d e f)
              "operation K of the step table on the ids A .. F -> its id"
@@ -630,7 +809,9 @@
              (declare (type ,(s "XL") x) (type u32 id))
              (if (= id 0)
                  0
-                 (,(s "VALU") x ,(first cmp-ne) ,(second cmp-ne) 1 2 0 ,(+ isa.rdna:+src-zero+ 1) id 0)))
+                 (,(s "VALU-ENC") x ,(first cmp-ne) ,(second cmp-ne) 1 2 0
+                  ,(getf i-cmp-ne :fmt) ,(getf i-cmp-ne :e32) ,(getf i-cmp-ne :e32-rev) 0
+                  ,(+ isa.rdna:+src-zero+ 1) id 0)))
 
            (defun ,(s "INSN") (x index word pc)
              "data instruction INDEX (WORD at byte address PC) under its guard: one the fields decide is written
@@ -638,7 +819,8 @@
              (declare (type ,(s "XL") x) (type s32 index) (type (unsigned-byte 64) word) (type u64 pc))
              (let ((g (,(s "GUARD-STATIC") word)) (masked 0))
                (declare (type s64 g) (type u1 masked))
-               (setf (,(s "VNEXT") x) (,(s "VBASE") x) (,(s "SNEXT") x) ,+rdnaxl-stemp0+ (,(s "NPEND") x) 0)
+               (setf (,(s "VNEXT") x) (,(s "VBASE") x) (,(s "SNEXT") x) ,+rdnaxl-stemp0+ (,(s "NPEND") x) 0
+                     (,(s "NLIT") x) 0 (,(s "VCC-BUSY") x) 0)
                (cond ((= g 0) 0)
                      ((= g -2) (,(s "FAIL") x ,+gpuxl-why-guard+))
                      (t (when (= g -1)
@@ -646,6 +828,7 @@
                             (declare (type u32 m))
                             (when (and (/= m 0) (= (,(s "WHY") x) 0))
                               (,(s "SAVEEXEC") x ,+rdnaxl-guard-save+ (- m 1))
+                              (setf (,(s "VCC-BUSY") x) 0)
                               (setq masked 1))))
                         (when (= (,(s "WHY") x) 0)
                           (,(s "DISPATCH") x index word pc)
@@ -718,6 +901,7 @@
                     (to 0))
                (declare (type u32 e next to) (type u8 tm) (type u64 pc) (type (unsigned-byte 64) word) (type s32 index))
                (setf (,(s "VNEXT") x) (,(s "VBASE") x) (,(s "SNEXT") x) ,+rdnaxl-stemp0+
+                     (,(s "NLIT") x) 0 (,(s "VCC-BUSY") x) 0
                      (,(s "PC") x) e (,(s "OP") x) index)
                (unless (= tm ,+xlt-none+) (,(s "INFO") x index word pc))
                ;; a discard (the register of :role :discard, SM53's KIL): this host writes none yet
@@ -735,7 +919,8 @@
                               (fall (,(s "BLK-ID") x next)))
                           (declare (type u32 m taken fall))
                           (setf (,(s "CUR-DST") x) ,+rdnaxl-blk+)
-                          (setq to (,(s "VALU") x ,(first cnd) ,(second cnd) 0 3 4 fall taken m))))
+                          (setq to (,(s "VALU-ENC") x ,(first cnd) ,(second cnd) 0 3 4
+                                    ,(getf i-cnd :fmt) ,(getf i-cnd :e32) 0 0 fall taken m))))
                        ((= tm ,+xlt-switch+)
                         ;; the register that the target reads: each of its values the block of its target
                         (let ((sel (,(s "GPR-LOAD") x (wrap 32 (,(s "FL-TREG") x))))
@@ -743,21 +928,28 @@
                               (acc (,(s "BLK-ID") x next)))
                           (declare (type u32 sel first acc))
                           (dotimes (k (aref (,(s "I-NVALS") x) e))
-                            (let* ((m (,(s "VALU") x ,(first cmp-eq) ,(second cmp-eq) 1 2 0
+                            (setf (,(s "VCC-BUSY") x) 0)
+                            (let* ((m (,(s "VALU-ENC") x ,(first cmp-eq) ,(second cmp-eq) 1 2 0
+                                       ,(getf i-cmp-eq :fmt) ,(getf i-cmp-eq :e32) ,(getf i-cmp-eq :e32-rev) 0
                                        (,(s "CONST") x (aref (,(s "RVALS") x) (+ first k)) 0) sel 0))
                                    (blk (,(s "BLK-ID") x (aref (,(s "I-BLOCK") x)
                                                                (,(s "INDEX") (aref (,(s "VALS") x) (+ first k)) n)))))
                               (declare (type u32 m blk))
-                              (setq acc (,(s "VALU") x ,(first cnd) ,(second cnd) 0 3 4 acc blk m))))
+                              (setq acc (,(s "VALU-ENC") x ,(first cnd) ,(second cnd) 0 3 4
+                                         ,(getf i-cnd :fmt) ,(getf i-cnd :e32) 0 0 acc blk m))))
                           ;; a BRX under a condition: where it does not hold, the word after it
                           (if (= (aref (,(s "I-C") x) e) 1)
                               (setq to acc)
-                              (let ((m (,(s "COND-MASK") x index word pc ,+xle-branch+ raw)))
-                                (declare (type u32 m))
-                                (setq to (,(s "VALU") x ,(first cnd) ,(second cnd) 0 3 4 (,(s "BLK-ID") x next) acc m))))))
+                              (progn
+                                (setf (,(s "VCC-BUSY") x) 0)
+                                (let ((m (,(s "COND-MASK") x index word pc ,+xle-branch+ raw)))
+                                  (declare (type u32 m))
+                                  (setf (,(s "CUR-DST") x) ,+rdnaxl-blk+)
+                                  (setq to (,(s "VALU-ENC") x ,(first cnd) ,(second cnd) 0 3 4
+                                            ,(getf i-cnd :fmt) ,(getf i-cnd :e32) 0 0 (,(s "BLK-ID") x next) acc m)))))))
                        (t (,(s "FAIL") x ,+gpuxl-why-flow+))))
                (when (and (= (,(s "WHY") x) 0) (/= to 0) (/= to ,(+ isa.rdna:+src-vgpr0+ +rdnaxl-blk+ 1)))
-                 (,(s "MOV") x ,+rdnaxl-blk+ (- to 1)))
+                 (,(s "MOV-ID") x ,+rdnaxl-blk+ to))
                nil))
 
            (defun ,(s "SWEEP") (x n)
@@ -771,9 +963,11 @@
                (declare (type u32 top nb))
                (dotimes (b nb)
                  (when (= (,(s "WHY") x) 0)
-                   (setf (,(s "VNEXT") x) (,(s "VBASE") x) (,(s "SNEXT") x) ,+rdnaxl-stemp0+)
-                   (let ((m (,(s "VALU") x ,(first cmp-eq) ,(second cmp-eq) 1 2 0 (,(s "BLK-ID") x b)
-                             ,(+ isa.rdna:+src-vgpr0+ +rdnaxl-blk+ 1) 0)))
+                   (setf (,(s "VNEXT") x) (,(s "VBASE") x) (,(s "SNEXT") x) ,+rdnaxl-stemp0+
+                         (,(s "NLIT") x) 0 (,(s "VCC-BUSY") x) 0)
+                   (let ((m (,(s "VALU-ENC") x ,(first cmp-eq) ,(second cmp-eq) 1 2 0
+                             ,(getf i-cmp-eq :fmt) ,(getf i-cmp-eq :e32) ,(getf i-cmp-eq :e32-rev) 0
+                             (,(s "BLK-ID") x b) ,(+ isa.rdna:+src-vgpr0+ +rdnaxl-blk+ 1) 0)))
                      (declare (type u32 m))
                      (when (= (,(s "WHY") x) 0)
                        (,(s "SAVEEXEC") x ,+rdnaxl-block-save+ (- m 1))
@@ -785,12 +979,15 @@
                          (,(s "SMOV") x ,isa.rdna:+src-exec-lo+ ,+rdnaxl-block-save+))))))
                ;; another sweep while a lane's block is not the end's
                (when (= (,(s "WHY") x) 0)
-                 (setf (,(s "VNEXT") x) (,(s "VBASE") x) (,(s "SNEXT") x) ,+rdnaxl-stemp0+)
-                 (let ((m (,(s "VALU") x ,(first cmp-gt) ,(second cmp-gt) 1 2 0 (,(s "BLK-ID") x nb)
-                           ,(+ isa.rdna:+src-vgpr0+ +rdnaxl-blk+ 1) 0)))
+                 (setf (,(s "VNEXT") x) (,(s "VBASE") x) (,(s "SNEXT") x) ,+rdnaxl-stemp0+
+                       (,(s "NLIT") x) 0 (,(s "VCC-BUSY") x) 0)
+                 (let ((m (,(s "VALU-ENC") x ,(first cmp-gt) ,(second cmp-gt) 1 2 0
+                           ,(getf i-cmp-gt :fmt) ,(getf i-cmp-gt :e32) ,(getf i-cmp-gt :e32-rev) 0
+                           (,(s "BLK-ID") x nb) ,(+ isa.rdna:+src-vgpr0+ +rdnaxl-blk+ 1) 0)))
                    (declare (type u32 m))
                    (when (= (,(s "WHY") x) 0)
-                     (,(s "SMOV") x ,isa.rdna:+src-vcc-lo+ (- m 1))
+                     (unless (= m ,(+ isa.rdna:+src-vcc-lo+ 1))
+                       (,(s "SMOV") x ,isa.rdna:+src-vcc-lo+ (- m 1)))
                      (,(s "PATCH") x (,(s "BRANCH") x 1) top)))))
              nil)
 
