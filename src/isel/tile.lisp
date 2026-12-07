@@ -1075,6 +1075,12 @@
                     (open-p (x) (and (not (static-p x)) (not (uwidth x)))))
                (cond ((and (bounded b) (open-p a)) (push `(logand (wrap 64 ,a) ,b) out))
                      ((and (bounded a) (open-p b)) (push `(logand ,a (wrap 64 ,b)) out))))))
+         ;; a bit field within the low 64 bits of a wider value is that field of its low 64 bits (VMX's
+         ;; octet shifts count by bits of a vector register's last byte)
+         (when (and (eq (car expr) 'bit-field) (= (length expr) 4) (integerp (third expr)) (integerp (fourth expr))
+                    (<= (+ (third expr) (fourth expr)) 64)
+                    (let ((u (uwidth (second expr)))) (or (null u) (> u 64))))
+           (push `(bit-field (wrap 64 ,(second expr)) ,(third expr) ,(fourth expr)) out))
          ;; the low w bits of a mask read the low w bits of each operand, so each as a w-bit value: a
          ;; sum masked by a negative constant (a vector's aligned address, (wrap 32 (logand (+ ra rb)
          ;; (lognot 15))), which the rule above leaves: -16 is no bounded value)

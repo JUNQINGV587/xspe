@@ -174,6 +174,12 @@
 (show "  the halfword of the sum (false)"
       (prove-same '(wrap 32 (logand (+ (:reg a) (:reg b)) (lognot 15)))
                   '(wrap 32 (logand (wrap 16 (+ (:reg a) (:reg b))) (lognot 15)))))
+(let ((low (find-if (lambda (a) (and (consp a) (eq (car a) 'bit-field) (equal (second a) '(wrap 64 x))))
+                    (vocabulary-alternatives '(bit-field x 3 4) :i64))))
+  (show "a field of a vector's low quadword = that field of the quadword (VMX's octet shifts)"
+        (prove-same '(bit-field x 3 4) low :fields '((x . 128))))
+  (show "  a field across bit 64 (false)"
+        (prove-same '(bit-field x 62 4) '(bit-field (wrap 64 x) 62 4) :fields '((x . 128)))))
 (show "a word sign-extended, masked under 2^31 by a 5-bit field = the register masked"
       (prove-same '(logand (sext 32 (:reg a)) (1- (ash 1 k))) '(logand (:reg a) (1- (ash 1 k))) :fields '((k . 5))))
 (show "  masked by up to 2^63 (false: the mask reads the extension)"
