@@ -330,6 +330,12 @@ xspe_eval_test(isel_spui386 ${XSPE_CORE} ${XSPE_SPU} ${isel_spu_i386} ${PROJECT_
 xspe_m68k_files(isel_m68k_files "m68000;m68020;m68060")
 xspe_eval_test(isel_m68k ${XSPE_CORE} ${isel_m68k_files} ${XSPE_ISEL_CORE} ${XSPE_ISEL_M68K} ${XSPE_ISEL_M68KM68K}
     ${CMAKE_CURRENT_LIST_DIR}/m68k.lisp)
+# m68000 -> x86-64: the 68000 plans the Mega Drive recompiler takes (*m68k-x86-groups*), checked on 50 random
+# inputs and proved by SAT (exact register results and 16-bit SR/CCR updates)
+xspe_m68k_files(isel_m68kx86_files "m68000")
+xspe_eval_test(isel_m68kx86 ${XSPE_CORE} ${isel_m68kx86_files} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86}
+    ${XSPE_ISEL_M68KX86} ${CMAKE_CURRENT_LIST_DIR}/m68kx86.lisp)
+set_tests_properties(isel_m68kx86 PROPERTIES ENVIRONMENT CTIL_WORKERS=${XSPE_CTIL_WORKERS} PROCESSORS ${XSPE_CTIL_WORKERS})
 # SuperH -> SuperH: the SH-2 as its own host and as the SH-1's, the SH-4 as its own
 # (src/isel/sh.lisp, shsh.lisp), every covering against the guest instruction on random inputs
 xspe_eval_test(isel_sh ${XSPE_CORE} ${XSPE_SH} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SH} ${XSPE_ISEL_SHSH}

@@ -136,7 +136,7 @@
                  *rec-pc-at* (slot-offset ,state ,(getf c :pc-slot))
                  *rec-npc-at* (slot-offset ,state ,(getf c :npc-slot))
                  *rec-pc-bytes* ,(getf c :pc-bytes)
-                 *rec-insn-bytes* ,(getf c :insn-bytes)
+                 *rec-insn-bytes* ,(if (integerp (getf c :insn-bytes)) (getf c :insn-bytes) 0)
                  *rec-nalias* ,(length aliases)
                  *rec-call-hook* 0
                  *rec-call-hook-on* 0

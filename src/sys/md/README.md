@@ -7,10 +7,11 @@ CPU (`src/isa/z80`), the 315-5313 VDP, the I/O chip with 6-button controllers on
 A build with `-DXSPE_MACHINE=md` runs it (`build-md/kit`,
 [docs/run.md](../../../docs/run.md#the-mega-drive)).
 
-The 68000 runs in its interpreter, on the machine's bus (`XSPE_M68K_BUS`,
-`src/isa/m68k/bus.lisp`): each bus cycle moves the master clock by 28 clocks (4 68000
-clocks of 7) and runs the VDP's line and HBlank events (`mem.lisp`, `vdp.lisp`). The
-Z80 catches up at master clock / 15 on every scanline and on 68000 accesses to Z80
+The 68000 runs in recompiled x86-64 blocks by default (`src/isel/m68kx86.lisp`,
+`src/rec/m68kx86.lisp`, `src/rec/md.lisp`; `--interp` or `-DXSPE_MACHINE_INTERP=ON`
+interprets it), on the machine's bus (`XSPE_M68K_BUS`, `src/isa/m68k/bus.lisp`): each
+bus cycle moves the master clock by 28 clocks (4 68000 clocks of 7) and runs the VDP's
+line and HBlank events (`mem.lisp`, `vdp.lisp`). The Z80 catches up at master clock / 15 on every scanline and on 68000 accesses to Z80
 space (`z80bus.lisp`). The console has no firmware the games call (a TMSS boot ROM
 only shows a licence screen): the machine starts the cartridge from the 68000's reset
 vectors at 0 and 4.
@@ -66,8 +67,10 @@ read as facts references only, never translated.
   FIFO and DMA busy polling, and the SAT internal cache.
 - **Cartridge features:** interleaved `.smd` images and mappers larger than 4 MiB
   (SSF2 bankswitching).
-- **68000 cycle model and recompiler:** `src/isa/m68k` runs interpreted with bus-cycle
-  timing only.
+- **68000 cycle model and broader recompiler coverage:** `src/isa/m68k` uses bus-cycle
+  timing only; instructions with effective-address calls (`mcall ea`) or wide shift flag
+  trees run through the interpreter entry inside recompiled blocks until the matcher
+  covers them.
 
 ## Options
 

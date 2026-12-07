@@ -16,7 +16,8 @@
 (defun md-power-on ()
   "the console's power switch"
   (setq *now* 0 *insns* 0 *frames* 0 *md-stop* 0 *frame-done* 0
-        *z80-busreq* 0 *z80-reset* 1 *said-z80* 0 *said-unmapped* 0 *tmss* 0 *unmapped* 0)
+        *z80-busreq* 0 *z80-reset* 1 *said-z80* 0 *said-unmapped* 0 *tmss* 0 *unmapped* 0 *code-dirty* 0)
+  (dotimes (k 256) (setf (aref *code-lines* k) 0))
   (dotimes (k #x10000) (mem-write 8 (+ +ram+ k) 0))
   (dotimes (k #x2000) (mem-write 8 (+ +zram+ k) 0))
   (vdp-power-on)

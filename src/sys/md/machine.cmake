@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The Sega Mega Drive / Genesis (src/sys/md/README.md): its CPU is a 68000 (src/isa/m68k as a guest, the model
-# m68000), run by its interpreter (the interp switch: no 680x0 recompiler yet), every access of it through the
-# machine's memory map (the m68k-bus switch, src/isa/m68k/bus.lisp, src/sys/md/mem.lisp), which moves the clock and
-# the VDP's lines. The Z80 is not described (a new ISA, docs/processors.md): it never runs.
+# m68000), run in recompiled blocks on x86-64 (src/rec/m68kx86.lisp, md.lisp; --interp or -DXSPE_MACHINE_INTERP=ON
+# interprets it), every access of it through the machine's memory map (the m68k-bus switch, src/isa/m68k/bus.lisp,
+# src/sys/md/mem.lisp), which moves the clock and the VDP's lines. The Z80 (src/isa/z80) runs interpreted.
 #
 # The console has no firmware the games call (a TMSS console's boot ROM only shows a licence screen): the machine
 # starts the cartridge as the 68000's reset does. Its one mode is hle.
 set(XSPE_GUESTS m68k z80)
 set(XSPE_M68K_MODELS m68000)
+set(XSPE_MACHINE_REC m68k)
 set(XSPE_M68K_BUS ON)
 set(XSPE_MACHINE_MODES hle)
 # the main CPU's model, which a window's title names after the machine (cmake/switch.cmake)

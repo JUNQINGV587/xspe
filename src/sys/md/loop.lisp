@@ -20,13 +20,18 @@
     (md-cycles (max +bus-clocks+ (- *next-event* *now*))))
   nil)
 
+(defun md-step-block (cpu)
+  "one step (redefined by src/rec/md.lisp to run a recompiled block)"
+  (declare (type m68k cpu))
+  (md-step cpu))
+
 (defun md-run ()
   "run until a frame ends or a limit stops it"
   (let ((cpu *cpu*))
     (declare (type m68k cpu))
     (run-until-frame-end (*md-stop* *frame-done* *insns* *insn-limit* *frames* *frame-limit*)
         (progn
-          (md-step cpu)
+          (md-step-block cpu)
           (when (>= (m68k-stop cpu) 2)
             (if (= (m68k-stop cpu) 3)
                 (say 0 "run: the 68000 stopped at " (hex (m68k-pc cpu) 6) ": a step the description refuses (opcode "

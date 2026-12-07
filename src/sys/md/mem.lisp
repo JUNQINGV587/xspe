@@ -49,12 +49,16 @@
 
 (in-package :sys.md)
 
-(declaim (type u8 *z80-busreq* *z80-reset* *said-z80* *said-unmapped*) (type u32 *tmss*)
+(declaim (type u8 *z80-busreq* *z80-reset* *said-z80* *said-unmapped* *code-dirty*)
+         (type (simple-array (unsigned-byte 8) (256)) *code-lines*)
+         (type u32 *tmss*)
          (type u64 *unmapped*))
 (defparameter *z80-busreq* 0)           ; 1: the 68000 asked for the Z80's bus
 (defparameter *z80-reset* 1)            ; 1: the Z80 is held in reset
 (defparameter *said-z80* 0)
 (defparameter *said-unmapped* 0)
+(defparameter *code-dirty* 0)           ; 1: a Work RAM write touched a translated code line
+(defparameter *code-lines* (make-array 256 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *tmss* 0)                 ; A14000h's long
 (defparameter *unmapped* 0)             ; accesses where nothing answers
 
@@ -210,9 +214,12 @@
   (declare (type u32 a))
   (cond ((< a #x400000)
          (if (and (= *sram-on* 0) (< (+ a 1) *rom-size*))
-             (mem-read 16 (+ +rom+ a) :be)
+             (logior (ash (mem-read 8 (+ +rom+ a)) 8) (mem-read 8 (+ +rom+ (+ a 1))))
              (logior (ash (cart-read8 a) 8) (cart-read8 (+ a 1)))))
-        ((>= a #xE00000) (mem-read 16 (+ +ram+ (logand a #xFFFF)) :be))
+        ((>= a #xE00000)
+         (let ((off (logand a #xFFFF)))
+           (declare (type u32 off))
+           (logior (ash (mem-read 8 (+ +ram+ off)) 8) (mem-read 8 (+ +ram+ (logand (+ off 1) #xFFFF))))))
         ((< a #xA00000) (unmapped a))
         ((< a #xA10000) (let ((b (zspace-read8 a))) (declare (type u8 b)) (logior (ash b 8) b)))
         ((< a #xA10020) (let ((b (io-read8 a))) (declare (type u8 b)) (logior (ash b 8) b)))
@@ -223,7 +230,11 @@
 (defun md-write8 (a v)
   (declare (type u32 a) (type u8 v))
   (cond ((< a #x400000) (cart-write8 a v))
-        ((>= a #xE00000) (mem-write 8 (+ +ram+ (logand a #xFFFF)) v))
+        ((>= a #xE00000)
+         (let ((off (logand a #xFFFF)))
+           (declare (type u32 off))
+           (mem-write 8 (+ +ram+ off) v)
+           (when (= (aref *code-lines* (ash off -8)) 1) (setq *code-dirty* 1))))
         ((< a #xA00000) (unmapped a))
         ((< a #xA10000) (zspace-write8 a v))
         ((< a #xA10020) (io-write8 a v))
@@ -240,7 +251,11 @@
 
 (defun md-write16 (a v)
   (declare (type u32 a) (type u16 v))
-  (cond ((>= a #xE00000) (mem-write 16 (+ +ram+ (logand a #xFFFF)) v :be))
+  (cond ((>= a #xE00000)
+         (let ((off (logand a #xFFFF)))
+           (declare (type u32 off))
+           (mem-write 16 (+ +ram+ off) v :be)
+           (when (= (aref *code-lines* (ash off -8)) 1) (setq *code-dirty* 1))))
         ((and (>= a #xC00000) (< a #xE00000)) (vdp-write16 a v))
         ((and (>= a #xA00000) (< a #xA10000)) (zspace-write8 a (ash v -8)))
         ((and (>= a #xA10000) (< a #xA10020)) (io-write8 (logior a 1) (logand v #xFF)))
@@ -252,7 +267,10 @@
   "the word at A with no effect: the cartridge's and the RAM's, 0 elsewhere"
   (declare (type u32 a))
   (cond ((< a #x400000) (logior (ash (cart-read8 a) 8) (cart-read8 (+ a 1))))
-        ((>= a #xE00000) (mem-read 16 (+ +ram+ (logand a #xFFFF)) :be))
+        ((>= a #xE00000)
+         (let ((off (logand a #xFFFF)))
+           (declare (type u32 off))
+           (logior (ash (mem-read 8 (+ +ram+ off)) 8) (mem-read 8 (+ +ram+ (logand (+ off 1) #xFFFF))))))
         (t 0)))
 
 (defun md-dma-read16 (a)

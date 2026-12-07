@@ -1,0 +1,15 @@
+md: nothing answers at 5165E8 (pc 000212): reads 0 and writes nothing, counted
+md: nothing answers at 5165E8 (pc 000212): reads 0 and writes nothing, counted
+md: nothing answers at 8B8DB0 (pc 00021A): reads 0 and writes nothing, counted
+md: nothing answers at 8B8DB0 (pc 00021A): reads 0 and writes nothing, counted
+md: nothing answers at D42AB4 (pc 00022C): reads 0 and writes nothing, counted
+md: nothing answers at D42AB4 (pc 00022C): reads 0 and writes nothing, counted
+md: nothing answers at 42F03A (pc 000248): reads 0 and writes nothing, counted
+md: nothing answers at 42F03A (pc 000248): reads 0 and writes nothing, counted
+md: nothing answers at B26C5C (pc 00021E): reads 0 and writes nothing, counted
+md: nothing answers at B26C5C (pc 00021E): reads 0 and writes nothing, counted
+md: nothing answers at C057AA (pc 00025C): reads 0 and writes nothing, counted
+md: nothing answers at C057AA (pc 00025C): reads 0 and writes nothing, counted
+md: nothing answers at 4EF866 (pc 000204): reads 0 and writes nothing, counted
+md: nothing answers at 4EF866 (pc 000204): reads 0 and writes nothing, counted
+m68kdiff: 17 programs, 0 failures, wram resets 98
