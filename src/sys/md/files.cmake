@@ -12,6 +12,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/vdp.lisp
     ${CMAKE_CURRENT_LIST_DIR}/render.lisp
     ${CMAKE_CURRENT_LIST_DIR}/io.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/psg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/ym.lisp
     ${CMAKE_CURRENT_LIST_DIR}/mem.lisp
     ${CMAKE_CURRENT_LIST_DIR}/z80bus.lisp

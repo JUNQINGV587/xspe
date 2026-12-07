@@ -321,6 +321,7 @@
 (defun line-event ()
   "a line begins: the V counter, its picture, the V interrupt at the active display's end"
   (z80-catch-up)
+  (audio-catch-up)
   (setq *line-start* *now* *vline* (if (>= (+ *vline* 1) *lines*) 0 (+ *vline* 1)))
   (let ((active (active-lines)))
     (declare (type u16 active))

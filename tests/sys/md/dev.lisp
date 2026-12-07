@@ -14,7 +14,7 @@
              (format t "~A: BAD, got ~X expected ~X~%" what got expected))))
 
 (defun fresh ()
-  (setq *rom-size* #x1000 *sram-kind* 0 *sram-on* 0 *sram-wp* 0 *pal* 0 *overseas* 1 *fmt-verbose* 0)
+  (setq *rom-size* #x1000 *sram-kind* 0 *sram-on* 0 *sram-wp* 0 *pal* 0 *overseas* 1 *fmt-verbose* 0 *audio-on* 0)
   (dotimes (k #x1000) (mem-write 8 (+ +rom+ k) 0))
   ;; reset vectors: SSP FF1000h, PC 000200h
   (mem-write 32 (+ +rom+ 0) #x00FF1000 :be)
@@ -327,6 +327,38 @@
 (md-cycles 2000)
 (md-write16 #xA11100 #x0100)            ; request bus to read Z80 RAM
 (check "Z80 read 68k ROM via bank window and wrote Z80 RAM" (md-read8 #xA01000) #x5C)
+
+;;; ---- SN76489 PSG and YM2612 FM/DAC synthesis ------------------------------------------------------
+
+(fresh)
+(check "PSG silent at power on" (psg-sample) 0)
+;; Latch ch 0 tone = 4 (low 4 bits = 4, high 6 bits = 0), volume = 0 (loudest: 2048)
+(psg-write #x84) (psg-write #x00) (psg-write #x90)
+(let ((s0 (psg-sample)))
+  (dotimes (k 4) (psg-step-one))
+  (check "PSG square wave positive half" s0 2048)
+  (check "PSG square wave flips negative after period" (psg-sample) -2048))
+
+;; YM2612 DAC mode on channel 6
+(fresh)
+(md-write8 #xA04000 #x2B) (md-write8 #xA04001 #x80) ; DAC enable
+(md-write8 #xA04000 #x2A) (md-write8 #xA04001 #xC0) ; DAC = 192 -> (+64 << 5) = +2048
+(ym-step-sample)
+(check "YM2612 DAC left output" *ym-out-l* 2048)
+(check "YM2612 DAC right output" *ym-out-r* 2048)
+
+;; YM2612 FM channel 0: alg 7 (all carriers), op 0 MUL=1 TL=0 AR=31, F-num=512 blk=4, key on
+(fresh)
+(md-write8 #xA04000 #xB0) (md-write8 #xA04001 #x07) ; alg 7
+(md-write8 #xA04000 #xB4) (md-write8 #xA04001 #xC0) ; L+R
+(md-write8 #xA04000 #x30) (md-write8 #xA04001 #x01) ; op0 MUL=1
+(md-write8 #xA04000 #x40) (md-write8 #xA04001 #x00) ; op0 TL=0
+(md-write8 #xA04000 #x50) (md-write8 #xA04001 #x1F) ; op0 AR=31
+(md-write8 #xA04000 #xA4) (md-write8 #xA04001 #x22) ; blk=4, fnum hi=2
+(md-write8 #xA04000 #xA0) (md-write8 #xA04001 #x00) ; fnum lo=0 -> 512
+(md-write8 #xA04000 #x28) (md-write8 #xA04001 #x10) ; key on ch0 op0
+(dotimes (k 8) (ym-step-sample))
+(check "YM2612 FM channel 0 produces nonzero signal" (if (/= *ym-out-l* 0) 1 0) 1)
 
 (format t "md_dev: ~D failures~%" *fails*)
 (when (/= *fails* 0) (error "md_dev: ~D failures" *fails*))

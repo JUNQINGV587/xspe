@@ -19,8 +19,8 @@
     #:cart-load #:cart-say #:header-regions #:*rom-size*
     ;; the VDP (vdp.lisp, render.lisp)
     #:*vline* #:*vreg* #:vdp-ctrl-write #:vdp-data-write #:vdp-data-read #:vdp-status-read #:vdp-hv-read
-    ;; the I/O chip, the YM2612 (io.lisp, ym.lisp)
-    #:pad-set #:*pad* #:port-read #:ym-read #:ym-write #:*psg-writes*
+    ;; the I/O chip, the PSG and the YM2612 (io.lisp, psg.lisp, ym.lisp)
+    #:pad-set #:*pad* #:port-read #:psg-write #:psg-sample #:ym-read #:ym-write #:*psg-writes* #:*audio-on*
     ;; memory (mem.lisp)
     #:md-read8 #:md-read16 #:md-write8 #:md-write16 #:md-peek16 #:*unmapped*
     ;; the picture (present.lisp, show.lisp)

@@ -58,5 +58,11 @@ frame counted at VBlank: ok
 68000 V-int handler ran on bus: ok
 68000 did not fault or refuse: ok
 Z80 read 68k ROM via bank window and wrote Z80 RAM: ok
+PSG silent at power on: ok
+PSG square wave positive half: ok
+PSG square wave flips negative after period: ok
+YM2612 DAC left output: ok
+YM2612 DAC right output: ok
+YM2612 FM channel 0 produces nonzero signal: ok
 md_dev: 0 failures
 [exit 0]
