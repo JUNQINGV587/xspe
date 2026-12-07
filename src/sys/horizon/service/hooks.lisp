@@ -33,6 +33,7 @@
   (nvdrv-tick now)
   (vi-tick now)
   (bsd-tick)
+  (audren-tick now)
   nil)
 
 (defun obj-freed (o)

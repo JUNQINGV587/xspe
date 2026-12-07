@@ -866,8 +866,16 @@ they belong to.
   the audio device, hwopus's work buffer sizes; ported from Eden's
   `src/core/hle/service/audio/` and `src/audio_core/renderer/system.cpp`,
   copyright 2025-2026 Eden Emulator Project, 2018-2024 yuzu Emulator
-  Project, GPL-2.0-or-later, and Ryujinx's Opus sizes, MIT) and
-  `result_codes.inc`'s audio results (src/sys/horizon/service/audio.lisp).
+  Project, GPL-2.0-or-later, and Ryujinx's Opus sizes, MIT),
+  `result_codes.inc`'s audio results, and the renderer: `audio.c`'s
+  IAudioRenderer and open_renderer, `audren.c`'s audren_update and the
+  audio clock's frame of 5 ms, and `audren_dsp.c`'s audren_state_new
+  counts and audren_state_update (the sections' checks and the output's
+  layout; ported from Eden's `src/audio_core/renderer/system_manager.cpp`,
+  `renderer/system.cpp` and `renderer/behavior/info_updater.cpp`,
+  copyright 2025-2026 Eden Emulator Project, 2019-2022 yuzu Emulator
+  Project, GPL-2.0-or-later); the DSP itself is not ported
+  (src/sys/horizon/service/audio.lisp).
   The NVN HLE layer (src/sys/nx/nvn): at commit
   `c2057750a376efca3f983cdadb2c5ad6b060ab1f`, `docs/layers/gpu/nvn.md`,
   `docs/history/nvn-investigation.md`, `src/nx/gpu/nvn/nvn.h` (MIT,

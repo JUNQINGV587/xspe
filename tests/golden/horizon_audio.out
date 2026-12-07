@@ -43,6 +43,76 @@ ok: a bare revision number
 GetWorkBufferSize REVA: C0299
 ok: REVA (17): InvalidRevision
 
+---- the renderers
+audren: no DSP here, each renderer plays silence
+OpenAudioRenderer: 0 handles 38006
+ok: OpenAudioRenderer REV8: an IAudioRenderer
+GetSampleRate: 0 0000BB80
+ok: the rate
+GetSampleCount: 0 000000F0
+ok: the samples of a frame
+GetMixBufferCount: 0 00000018
+ok: the mix buffers
+GetState: 0 00000001
+ok: stopped at first
+GetRenderingTimeLimit: 0 00000064
+ok: 100 at first
+SetRenderingTimeLimit 50: 0
+GetRenderingTimeLimit: 0 00000032
+ok: 50 kept
+GetVoiceDropParameter: 0 3F800000
+ok: 1.0 at first
+SetVoiceDropParameter 0.5: 0
+GetVoiceDropParameter: 0 3F000000
+ok: 0.5 kept
+RequestUpdate REV8: 0
+ok: REV8: the header, the pools' and effects' states, no frame
+RequestUpdateAuto REV8: 0
+ok: the Auto form: the same
+RequestUpdate, 0x1BF bytes out: 899
+ok: an output one byte short: InsufficientBuffer
+RequestUpdate, 0x3F bytes in: 5299
+ok: no header: InvalidUpdateInfo
+RequestUpdate, a byte short: 5299
+ok: sections past the input: InvalidUpdateInfo
+RequestUpdate, no mix header: 5299
+ok: REV8's mixes with no header: InvalidUpdateInfo
+RequestUpdate, 3 voices: 5299
+ok: three voices, not the two opened: InvalidUpdateInfo
+QuerySystemEvent: 0 handles 40007
+   at first: WaitSynchronization EA01, index -1
+   after 5 ms: WaitSynchronization 0, index 0
+Start: 0
+GetState: 0 00000000
+ok: started
+RequestUpdate REV8 after 3 frames: 0
+ok: three frames while started: the rendering info counts them
+Stop: 0
+RequestUpdate REV8, stopped: 0
+ok: a frame while stopped: not counted
+OpenAudioRenderer: 0 handles 48008
+ok: OpenAudioRenderer REV@
+RequestUpdate REV@: 0
+ok: REV@: voices of 0x188 bytes, effects' outs of 0x90
+OpenAudioRenderer: 0 handles 50009
+ok: OpenAudioRenderer REV4
+RequestUpdate REV4: 0
+ok: REV4: no mix header, no rendering info
+audren: cannot open a renderer of 2 voices, 1 submixes, 2 effects, 1 sinks at 0 Hz
+OpenAudioRenderer: 499
+ok: a rate of 0: OperationFailed
+audren: cannot open a renderer of 2 voices, 1 submixes, 2 effects, 1 sinks at 48000 Hz
+OpenAudioRenderer: 499
+ok: a frame of 1025 samples: OperationFailed
+OpenAudioRenderer: C0299
+ok: REVA (17): InvalidRevision
+OpenAudioRenderer: C0099
+ok: no process handle: InvalidHandle
+OpenAudioRenderer: 0 handles 5800A
+ok: OpenAudioRendererForManualExecution
+QuerySystemEvent, manual: 40299
+ok: no system event: NotSupported
+
 ---- hwopus
 sm GetServiceHandle hwopus: 0
 GetWorkBufferSize 48 kHz stereo: 0 0000D474

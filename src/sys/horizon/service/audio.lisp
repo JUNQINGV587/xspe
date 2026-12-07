@@ -1,22 +1,50 @@
-;;;; audio.lisp - audren:u's work buffer size and audio device, and hwopus: the TV output, and the Opus decoders of src/lib/opus.
+;;;; audio.lisp - audren:u's work buffer, renderers (silent) and audio device; hwopus: the Opus decoders of src/lib/opus.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;; Copyright 2026 the ScarletNX contributors
-;;;; Ported from ScarletNX's src/nx/hle/services/audio.c ([SCARLETNX]; as
-;;;; commit 370c8620 has it, before ScarletNX answered the audio device and
-;;;; the hardware Opus decoder natively), which is ported from Eden
-;;;; (src/core/hle/service/audio/audio_device.cpp, hardware_opus_decoder_manager.cpp,
-;;;; audio_renderer_manager.cpp, errors.h; src/audio_core/renderer/system.cpp,
-;;;; common/feature_support.h) and Ryujinx (the Opus work buffer sizes, MIT):
+;;;; Ported from ScarletNX's src/nx/hle/services/audio.c, audren.c and
+;;;; audren_dsp.c ([SCARLETNX]; as commit 370c8620 has them, before ScarletNX
+;;;; answered the audio device, the renderer and the hardware Opus decoder
+;;;; natively), which are ported from Eden
+;;;; (src/core/hle/service/audio/audio_device.cpp, audio_renderer.cpp,
+;;;; hardware_opus_decoder_manager.cpp, audio_renderer_manager.cpp, errors.h;
+;;;; src/audio_core/renderer/system.cpp, system_manager.cpp,
+;;;; behavior/info_updater.cpp, common/feature_support.h) and Ryujinx (the
+;;;; Opus work buffer sizes, MIT):
 ;;;; SPDX-FileCopyrightText: Copyright 2025-2026 Eden Emulator Project
 ;;;; SPDX-FileCopyrightText: Copyright 2018-2024 yuzu Emulator Project (GPL-2.0-or-later)
+;;;; SPDX-FileCopyrightText: Copyright 2019-2022 yuzu Emulator Project (GPL-2.0-or-later)
 ;;;; SPDX-FileCopyrightText: Copyright Ryujinx Team and Contributors (MIT)
 ;;;;
 ;;;; The interfaces are audio.swipc's (a copy of ScarletNX's, here;
 ;;;; src/sys/horizon/ipc/gen/ifaces.lisp).
 ;;;;
 ;;;;   * audren:u's GetAudioDeviceService and
-;;;;     GetAudioDeviceServiceWithRevisionInfo give an IAudioDevice. Its
-;;;;     renderer commands have no body here (the renderer is not ported).
+;;;;     GetAudioDeviceServiceWithRevisionInfo give an IAudioDevice.
+;;;;   * audren:u's OpenAudioRenderer and OpenAudioRendererForManualExecution
+;;;;     give an IAudioRenderer, as ScarletNX's open_renderer does: a revision
+;;;;     past 16 is InvalidRevision, no process handle InvalidHandle, and
+;;;;     counts that ScarletNX's DSP refuses (audren_state_new: a rate or a
+;;;;     frame of 0, a frame past 1024 samples, more than 0x400 mix buffers,
+;;;;     0x100 submixes, 0x400 voices, 0x40 sinks or 0x100 effects)
+;;;;     OperationFailed. The renderer keeps its parameters, the work
+;;;;     buffer's handle and size, and its own system event. It is stopped
+;;;;     at first, its rendering time limit 100 and its voice drop parameter
+;;;;     1.0. A renderer for manual execution has no event (NotSupported).
+;;;;   * RequestUpdate (and its Auto form) is ScarletNX's audren_update and
+;;;;     audren_state_update, with no DSP: it checks the input's sections
+;;;;     against the opened counts as they do, and writes the output: the
+;;;;     header, each memory pool's state (RequestAttach is Attached,
+;;;;     RequestDetach Detached), each effect's (Used while enabled, else
+;;;;     Removed) and, from revision 5, the rendering info with the frames
+;;;;     rendered. The kit has no DSP of the renderer here, so each renderer
+;;;;     plays silence: no voice plays a sample or releases a wave buffer
+;;;;     (each voice's out is 0, as ScarletNX's before a voice's first
+;;;;     frame), and no circular buffer sink moves (its out is 0).
+;;;;   * The audio frame is 5 ms of the virtual clock (services-tick): each
+;;;;     frame counts one frame of each started renderer and signals each
+;;;;     renderer's event, as ScarletNX's audio clock does with its one
+;;;;     event. Behind by more than 10 frames, the clock starts again from
+;;;;     now.
 ;;;;   * audren:u's GetWorkBufferSize: the work buffer that the program
 ;;;;     gives OpenAudioRenderer, in the shape of the console's (Eden's
 ;;;;     System::GetWorkBufferSize), as ScarletNX sizes it. The sizes of
@@ -71,6 +99,11 @@
 (defconstant rc-codec-invalid-opus-sample-rate #x7D26F)   ; 111-1001 InvalidOpusSampleRate
 (defconstant rc-codec-invalid-opus-channel-count #x7D46F) ; 111-1002 InvalidOpusChannelCount
 (defconstant rc-audio-invalid-revision #xC0299)         ; 153-1537 InvalidRevision
+(defconstant rc-audio-operation-failed #x499)           ; 153-2 OperationFailed
+(defconstant rc-audio-insufficient-buffer #x899)        ; 153-4 InsufficientBuffer
+(defconstant rc-audio-invalid-update-info #x5299)       ; 153-41 InvalidUpdateInfo
+(defconstant rc-audio-not-supported #x40299)            ; 153-513 NotSupported
+(defconstant rc-audio-invalid-handle #xC0099)           ; 153-1536 InvalidHandle
 (defconstant audio-revision 16)                         ; the newest renderer revision understood
 (defconstant audio-name-size #x100)                       ; an AudioDeviceName
 (defconstant audio-volume-one #x3F800000)                 ; 1.0f
@@ -103,12 +136,45 @@
 (defparameter *hwopus-said* (make-array 24 :element-type '(unsigned-byte 8) :initial-element 0))
 (declaim (type (simple-array (unsigned-byte 8) (24)) *hwopus-multi*))
 (defparameter *hwopus-multi* (make-array 24 :element-type '(unsigned-byte 8) :initial-element 0))
+;; the renderers: each IAudioRenderer object's parameters and state, by its object index
+(defconstant audren-frame-us 5000)                      ; the DSP's frame, 5 ms
+(defconstant audren-behind-max 10)                      ; frames behind before the clock starts again from now
+(defconstant audren-started 0)                          ; GetState's values (ScarletNX's SNX_AUDREN_STARTED)
+(defconstant audren-stopped 1)
+(declaim (type (simple-array (unsigned-byte 8) (128)) *ar-open* *ar-state* *ar-manual*)
+         (type (simple-array (unsigned-byte 32) (128)) *ar-rate* *ar-samples* *ar-mix-buffers* *ar-voices*
+               *ar-effects* *ar-sinks* *ar-limit* *ar-drop* *ar-ev* *ar-work*)
+         (type (simple-array (unsigned-byte 64) (128)) *ar-work-size* *ar-frames*)
+         (type (unsigned-byte 64) *audren-next*))
+(defparameter *ar-open* (make-array 128 :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *ar-state* (make-array 128 :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *ar-manual* (make-array 128 :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *ar-rate* (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *ar-samples* (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *ar-mix-buffers* (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *ar-voices* (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *ar-effects* (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *ar-sinks* (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *ar-limit* (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *ar-drop* (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0))     ; a float's bits
+(defparameter *ar-ev* (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0))       ; its system event
+(defparameter *ar-work* (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0))     ; the work buffer's handle
+(defparameter *ar-work-size* (make-array 128 :element-type '(unsigned-byte 64) :initial-element 0))
+(defparameter *ar-frames* (make-array 128 :element-type '(unsigned-byte 64) :initial-element 0))   ; frames rendered
+(defparameter *audren-next* audren-frame-us)            ; the virtual time of the next audio frame, microseconds
+
+(defun audren-reset ()
+  "no renderer open, the audio clock from 0"
+  (dotimes (o 128) (setf (aref *ar-open* o) 0 (aref *ar-ev* o) event-max))
+  (setq *audren-next* audren-frame-us)
+  nil)
 
 ;; audio's part of SERVICES-RESET (hooks.lisp)
 (defun audio-reset ()
   (setq *audio-volume* audio-volume-one *audio-auto-tune* 0)
   (dotimes (i hwopus-max-decoders) (setf (aref *hwopus-used* i) 0))
   (dotimes (i hwopus-pool) (setf (aref *hwopus-dec-used* i) 0))
+  (audren-reset)
   nil)
 
 ;; audio's part of OBJ-FREED (hooks.lisp): a device's events go with it
@@ -119,6 +185,9 @@
   ;; a decoder's slot and its stream decoders go back to the pool
   (when (= (aref *obj-iface* o) (iface-of "nn::codec::detail::IHardwareOpusDecoder"))
     (hwopus-free (aref *obj-data* o)))
+  (when (= (aref *ar-open* o) 1)
+    (event-unref (aref *ar-ev* o))
+    (setf (aref *ar-open* o) 0 (aref *ar-ev* o) event-max))
   nil)
 
 ;;; ---- the device ---------------------------------------------------------------------------------
@@ -230,13 +299,158 @@
     (audren-add size (+ #x18000 (* (- #x40 1) 2)))          ; the command buffer
     (audren-align size #x1000)))
 
+;;; ---- the renderers (silent) --------------------------------------------------------------------------
+
+(declaim (type (unsigned-byte 32) *ar-made*))
+(defparameter *ar-made* 0)                              ; the renderer AUDREN-OPEN made: its object index + 1
+
+(defun audren-open (name params process work work-size manual)
+  "a renderer of the AudioRendererParameterInternal at PARAMS into *AR-MADE* -> the result (ScarletNX's
+   open_renderer, the counts audren_state_new takes)"
+  (declare (type (unsigned-byte 64) name params work-size) (type (unsigned-byte 32) process work manual))
+  (setq *ar-made* 0)
+  (let ((rate (wr32 params)) (frame (wr32 (+ params 4))) (buffers (wr32 (+ params 8)))
+        (submixes (wr32 (+ params 12))) (voices (wr32 (+ params 16))) (sinks (wr32 (+ params 20)))
+        (effects (wr32 (+ params 24))))
+    (declare (type (unsigned-byte 32) rate frame buffers submixes voices sinks effects))
+    (cond ((> (audren-revision (wr32 (+ params 48))) audio-revision) rc-audio-invalid-revision)
+          ((= process 0) rc-audio-invalid-handle)
+          ((or (= rate 0) (= frame 0) (> frame 1024) (> buffers #x400) (> submixes #x100) (> voices #x400)
+               (> sinks #x40) (> effects #x100))
+           (ipc-say 1 "audren: cannot open a renderer of " (udec voices) " voices, " (udec submixes) " submixes, "
+                    (udec effects) " effects, " (udec sinks) " sinks at " (udec rate) " Hz")
+           rc-audio-operation-failed)
+          (t
+           (let ((o (obj-new (iface-of "nn::audio::detail::IAudioRenderer") name)))
+             (declare (type (unsigned-byte 32) o))
+             (if (= o obj-max)
+                 rc-out-of-handles
+                 (let ((e (if (= manual 1) event-max (event-new 0))))
+                   (declare (type (unsigned-byte 32) e))
+                   (setf (aref *ar-open* o) 1 (aref *ar-ev* o) e (aref *ar-state* o) audren-stopped
+                         (aref *ar-manual* o) manual (aref *ar-rate* o) rate (aref *ar-samples* o) frame
+                         (aref *ar-mix-buffers* o) buffers (aref *ar-voices* o) voices (aref *ar-effects* o) effects
+                         (aref *ar-sinks* o) sinks (aref *ar-limit* o) 100 (aref *ar-drop* o) audio-volume-one
+                         (aref *ar-work* o) work (aref *ar-work-size* o) work-size (aref *ar-frames* o) 0)
+                   (if (and (= manual 0) (= e event-max))
+                       (progn (obj-unref o) rc-out-of-handles)
+                       (progn
+                         (when (ipc-say-once #x41520001)
+                           (ipc-say 1 "audren: no DSP here, each renderer plays silence"))
+                         (setq *ar-made* (+ o 1))
+                         rc-ok)))))))))
+
+(defun audren-rev-digit (rev)
+  "the number in a revision, 'REV' and '0' + n, 0 below '0' (ScarletNX's rev_number)"
+  (declare (type (unsigned-byte 32) rev))
+  (let ((c (ldb (byte 8 24) rev))) (declare (type (unsigned-byte 32) c)) (if (< c #x30) 0 (- c #x30))))
+
+(defun audren-update (o in in-size out out-size)
+  "RequestUpdate of renderer O: the input at IN checked, the output at OUT written -> the result (ScarletNX's
+   audren_update and audren_state_update, with no DSP)"
+  (declare (type (unsigned-byte 32) o) (type (unsigned-byte 64) in in-size out out-size))
+  (if (or (= in 0) (= out 0) (< in-size #x40))
+      rc-audio-invalid-update-info                      ; not even an update's header
+      (let* ((rev (wr32 in)) (revn (audren-rev-digit rev))
+             (h1 (wr32 (+ in 4))) (h2 (wr32 (+ in 8))) (h3 (wr32 (+ in 12))) (h4 (wr32 (+ in 16)))
+             (h5 (wr32 (+ in 20))) (h6 (wr32 (+ in 24))) (h7 (wr32 (+ in 28))) (h8 (wr32 (+ in 32)))
+             (h9 (wr32 (+ in 36)))
+             (need (+ #x40 h1 h2 h3 h4 h5 h6 h7 h8 h9))
+             (voices (aref *ar-voices* o)) (effects (aref *ar-effects* o)) (sinks (aref *ar-sinks* o))
+             (npools (+ effects (* voices 4)))
+             (voice-size (if (>= revn 15) #x188 #x170))
+             (eff-out (if (>= revn 9) #x90 #x10))
+             (o-mp (* npools #x10)) (o-vo (* voices #x10)) (o-ef (* effects eff-out)) (o-sk (* sinks #x20))
+             (o-ri (if (>= revn 5) #x10 0))
+             (total (+ #x40 o-mp o-vo o-ef o-sk #x10 #xB0 o-ri))
+             (pools (+ in #x40 h1)) (effs (+ pools h2 h4 h3)) (mixes (+ effs h5 h9)))
+        (declare (type (unsigned-byte 32) rev revn h1 h2 h3 h4 h5 h6 h7 h8 h9 voices effects sinks npools voice-size
+                       eff-out o-mp o-vo o-ef o-sk o-ri)
+                 (type (unsigned-byte 64) need total pools effs mixes))
+        (cond ((> need in-size) rc-audio-invalid-update-info)
+              ;; the opened renderer's counts fix the sections' sizes
+              ((or (/= h2 (* npools #x20)) (/= h3 (* voices voice-size)) (/= h4 (* voices #x70))
+                   (/= h5 (* effects #xC0)) (/= h7 (* sinks #x140)))
+               rc-audio-invalid-update-info)
+              ((> total out-size) rc-audio-insufficient-buffer)
+              ;; from revision 7 the mixes have a header of 32 bytes with their count
+              ((and (>= revn 7)
+                    (or (< h6 #x20) (/= h6 (+ #x20 (* (wr32 (+ mixes 4)) #x930)))))
+               rc-audio-invalid-update-info)
+              (t
+               (dotimes (i (ash total -2)) (ww32 (+ out (* 4 i)) 0))
+               (ww32 out rev)
+               (ww32 (+ out 4) #xB0)
+               (ww32 (+ out 8) o-mp)
+               (ww32 (+ out 12) o-vo)
+               (ww32 (+ out 20) o-ef)
+               (ww32 (+ out 28) o-sk)
+               (ww32 (+ out 32) #x10)
+               (ww32 (+ out 40) o-ri)
+               (ww32 (+ out 60) total)
+               ;; the pools: RequestAttach (4) is Attached (5), RequestDetach (2) Detached (3)
+               (dotimes (i npools)
+                 (let ((st (wr32 (+ pools (* i #x20) #x10))))
+                   (declare (type (unsigned-byte 32) st))
+                   (ww32 (+ out #x40 (* i #x10)) (cond ((= st 4) 5) ((= st 2) 3) (t st)))))
+               ;; the voices' outs stay 0: nothing plays. The effects: Used (3) while enabled, else Removed (4)
+               (dotimes (i effects)
+                 (ww8 (+ out #x40 o-mp o-vo (* i eff-out)) (if (/= (wr8 (+ effs (* i #xC0) 2)) 0) 3 4)))
+               ;; the sinks' outs stay 0: no circular buffer moves. The rendering info: the frames rendered
+               (when (/= o-ri 0) (ww64 (+ out (- total o-ri)) (aref *ar-frames* o)))
+               rc-ok)))))
+
+;; audio's part of SERVICES-TICK (hooks.lisp): each audio frame due at virtual time NOW counts a frame of each
+;; started renderer and signals each renderer's event (ScarletNX's audio_clock)
+(defun audren-tick (now)
+  (declare (type (unsigned-byte 64) now))
+  (dotimes (k (+ audren-behind-max 1))
+    (when (>= now *audren-next*)
+      (dotimes (o 128)
+        (when (= (aref *ar-open* o) 1)
+          (when (= (aref *ar-state* o) audren-started)
+            (setf (aref *ar-frames* o) (wrap 64 (+ (aref *ar-frames* o) 1))))
+          (event-signal (aref *ar-ev* o))))
+      (setq *audren-next* (+ *audren-next* audren-frame-us))
+      (when (> now (+ *audren-next* (* audren-behind-max audren-frame-us)))
+        (setq *audren-next* (+ now audren-frame-us)))))
+  nil)
+
 (defservice audren "nn::audio::detail::IAudioRendererManager"
+  (open-audio-renderer
+   (let ((r (audren-open (aref *obj-name* self) params process work-buffer work-buffer-size 0)))
+     (declare (type (unsigned-byte 32) r))
+     (setq renderer *ar-made*) r))
+  (open-audio-renderer-for-manual-execution
+   (let ((r (audren-open (aref *obj-name* self) params process 0 work-buffer-size 1)))
+     (declare (type (unsigned-byte 32) r))
+     (setq renderer *ar-made*) r))
   (get-work-buffer-size
    (if (> (audren-revision (wr32 (+ params 48))) audio-revision)
        rc-audio-invalid-revision
        (progn (setq size (audren-work-size params)) rc-ok)))
   (get-audio-device-service (audio-give-device device))
   (get-audio-device-service-with-revision-info (audio-give-device device)))
+
+(defservice audrend "nn::audio::detail::IAudioRenderer"
+  (get-sample-rate (setq sample-rate (aref *ar-rate* self)) rc-ok)
+  (get-sample-count (setq sample-count (aref *ar-samples* self)) rc-ok)
+  (get-mix-buffer-count (setq mix-buffer-count (aref *ar-mix-buffers* self)) rc-ok)
+  (get-state (setq state (aref *ar-state* self)) rc-ok)
+  ;; no performance metrics are kept
+  (request-update (audren-update self input input-size output output-size))
+  (request-update-auto (audren-update self input input-size output output-size))
+  (start (setf (aref *ar-state* self) audren-started) rc-ok)
+  (stop (setf (aref *ar-state* self) audren-stopped) rc-ok)
+  ;; the event each audio frame signals; a renderer for manual execution has none
+  (query-system-event
+   (if (= (aref *ar-manual* self) 1)
+       rc-audio-not-supported
+       (progn (setq event (event-new-handle (aref *ar-ev* self))) (if (= event 0) rc-out-of-handles rc-ok))))
+  (set-rendering-time-limit (setf (aref *ar-limit* self) percent) rc-ok)
+  (get-rendering-time-limit (setq percent (aref *ar-limit* self)) rc-ok)
+  (set-voice-drop-parameter (setf (aref *ar-drop* self) parameter) rc-ok)
+  (get-voice-drop-parameter (setq parameter (aref *ar-drop* self)) rc-ok))
 
 (defservice auddev "nn::audio::detail::IAudioDevice"
   (list-audio-device-name (setq count (audio-list-names names names-size)) rc-ok)

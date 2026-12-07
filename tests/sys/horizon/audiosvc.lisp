@@ -1,8 +1,8 @@
-;; audren:u's audio device and hwopus (src/sys/horizon/service/audio.lisp)
+;; audren:u's audio device, renderers and hwopus (src/sys/horizon/service/audio.lisp)
 ;; through sm, as Amberlith's auddev and hwopus cases ask them. Each "ok" line
-;; checks a value against ScarletNX's audio.c and tests/audio_out.c (at
-;; 370c8620, before it answered them natively), except the lines of the pool
-;; of stream decoders, which is the kit's own limit.
+;; checks a value against ScarletNX's audio.c, audren.c and audren_dsp.c and tests/audio_out.c (at
+;; 370c8620, before it answered them natively), except the lines of the pool of stream decoders,
+;; which is the kit's own limit; no DSP.
 (in-package :sys.horizon.ipc)
 
 (boot)
@@ -76,6 +76,146 @@
        '(0 #x26000))
 (request 4 1 '(48000 240 24 1 96 2 4 0 0 0 0 0 #x41564552))
 (check "REVA (17): InvalidRevision" (ask *audren* "GetWorkBufferSize REVA" 0) #xC0299)
+
+;; audren:u's renderers. Each update's output is what ScarletNX's audren_state_update (audren_dsp.c at 370c8620)
+;; writes for the same parameters and input, compiled and run: the words that are not 0, as (offset word)
+(format t "~%---- the renderers~%")
+(defparameter +ar-in+ (+ +buf+ #x1000))
+(defparameter +ar-out+ (+ +buf+ #x8000))
+(defun ar-params (rate frame buffers submixes voices sinks effects rev)
+  "the 13 words of an AudioRendererParameterInternal"
+  (list rate frame buffers submixes voices sinks effects 0 0 0 0 0 rev))
+(defun ar-open (params &key (process #xFFFF8001) (cmd 0))
+  "OpenAudioRenderer (CMD 0) or OpenAudioRendererForManualExecution (CMD 3) -> the result and the renderer's handle"
+  (if (= cmd 0)
+      (request 4 0 (append params '(0) (words64 #x56000) '(0 0)) :pid t :copy (list #x1234 process))
+      (request 4 3 (append params '(0) (words64 #x10000000) (words64 #x56000) '(0 0)) :pid t :copy (list process)))
+  (let ((rc (ask *audren* "OpenAudioRenderer" 0))) (list rc (if (= rc 0) (first *handles*) 0))))
+(defun ar-input (rev voices effects sinks submixes vsize mix-header nmixes)
+  "an update as ScarletNX's test harness writes it -> its size: no splitters, a behavior section of 16 bytes, pool 0
+   RequestAttach, pool 1 RequestDetach, pool 2 state 1, effect 0 enabled"
+  (declare (ignore submixes))
+  (dotimes (i #x2000) (ww8 (+ +ar-in+ i) 0))
+  (let* ((npools (+ effects (* voices 4)))
+         (h (list rev #x10 (* npools #x20) (* voices vsize) (* voices #x70) (* effects #xC0)
+                  (+ (if mix-header #x20 0) (* nmixes #x930)) (* sinks #x140) 0 0))
+         (pools (+ +ar-in+ #x40 #x10))
+         (effs (+ pools (nth 2 h) (nth 4 h) (nth 3 h)))
+         (mixes (+ effs (nth 5 h))))
+    (loop for w in h for i from 0 do (ww32 (+ +ar-in+ (* 4 i)) w))
+    (when mix-header (ww32 (+ mixes 4) nmixes))
+    (dotimes (i npools) (ww32 (+ pools (* i #x20) #x10) (case i (0 4) (1 2) (2 1) (t 0))))
+    (dotimes (i effects) (ww8 (+ effs (* i #xC0) 2) (if (= i 0) 1 0)))
+    (- (+ mixes (nth 6 h) (nth 7 h)) +ar-in+)))
+(defun ar-update (h what size &key (out-size #x400) (cmd 4))
+  "RequestUpdate of SIZE input bytes -> the result and the output's words that are not 0, up to its total"
+  (dotimes (i #x400) (ww8 (+ +ar-out+ i) #xEE))
+  (if (= cmd 4)
+      (request 4 4 '() :a (list (list +ar-in+ size)) :b (list (list +ar-out+ out-size) (list (+ +ar-out+ #x1000) 0)))
+      ;; the Auto form: its input in an A buffer, an empty X beside it, as the SDK sends them
+      (request 4 10 '() :a (list (list +ar-in+ size)) :x (list (list 0 0))
+               :b (list (list +ar-out+ out-size) (list (+ +ar-out+ #x1000) 0))))
+  (let ((rc (ask h what 0)))
+    (list rc (when (= rc 0)
+               (loop for i from 0 below (min (wr32 (+ +ar-out+ #x3C)) out-size) by 4
+                     for w = (wr32 (+ +ar-out+ i)) unless (= w 0) collect (list i w))))))
+(defun ar-frame () (clock-skip 5000) (services-tick (clock-now)))
+
+(defparameter *rev8* '((#x0 #x38564552) (#x4 #xB0) (#x8 #xA0) (#xC #x20) (#x14 #x20) (#x1C #x20) (#x20 #x10)
+                       (#x28 #x10) (#x3C #x210) (#x40 #x5) (#x50 #x3) (#x60 #x1) (#x100 #x3) (#x110 #x4)))
+(destructuring-bind (rc h) (ar-open (ar-params 48000 240 24 1 2 1 2 #x38564552))
+  (check "OpenAudioRenderer REV8: an IAudioRenderer" (list rc (/= h 0)) '(0 t))
+  (defparameter *ren* h))
+(request 4 0 '())
+(ask *ren* "GetSampleRate" 1)
+(check "the rate" (out32 0) 48000)
+(request 4 1 '())
+(ask *ren* "GetSampleCount" 1)
+(check "the samples of a frame" (out32 0) 240)
+(request 4 2 '())
+(ask *ren* "GetMixBufferCount" 1)
+(check "the mix buffers" (out32 0) 24)
+(request 4 3 '())
+(ask *ren* "GetState" 1)
+(check "stopped at first" (out32 0) 1)
+(request 4 9 '())
+(ask *ren* "GetRenderingTimeLimit" 1)
+(check "100 at first" (out32 0) 100)
+(request 4 8 '(50))
+(ask *ren* "SetRenderingTimeLimit 50" 0)
+(request 4 9 '())
+(ask *ren* "GetRenderingTimeLimit" 1)
+(check "50 kept" (out32 0) 50)
+(request 4 13 '())
+(ask *ren* "GetVoiceDropParameter" 1)
+(check "1.0 at first" (out32 0) #x3F800000)
+(request 4 12 '(#x3F000000))
+(ask *ren* "SetVoiceDropParameter 0.5" 0)
+(request 4 13 '())
+(ask *ren* "GetVoiceDropParameter" 1)
+(check "0.5 kept" (out32 0) #x3F000000)
+
+(defparameter *ar-size* (ar-input #x38564552 2 2 1 1 #x170 t 2))
+(check "REV8: the header, the pools' and effects' states, no frame"
+       (ar-update *ren* "RequestUpdate REV8" *ar-size*) (list 0 *rev8*))
+(check "the Auto form: the same"
+       (ar-update *ren* "RequestUpdateAuto REV8" *ar-size* :cmd 10) (list 0 *rev8*))
+(check "an output one byte short: InsufficientBuffer"
+       (ar-update *ren* "RequestUpdate, 0x1BF bytes out" *ar-size* :out-size #x1BF) '(#x899 nil))
+(check "no header: InvalidUpdateInfo" (ar-update *ren* "RequestUpdate, 0x3F bytes in" #x3F) '(#x5299 nil))
+(check "sections past the input: InvalidUpdateInfo"
+       (ar-update *ren* "RequestUpdate, a byte short" (- *ar-size* 1)) '(#x5299 nil))
+(check "REV8's mixes with no header: InvalidUpdateInfo"
+       (ar-update *ren* "RequestUpdate, no mix header" (ar-input #x38564552 2 2 1 1 #x170 nil 2)) '(#x5299 nil))
+(check "three voices, not the two opened: InvalidUpdateInfo"
+       (ar-update *ren* "RequestUpdate, 3 voices" (ar-input #x38564552 3 2 1 1 #x170 t 2)) '(#x5299 nil))
+
+(request 4 7 '())
+(ask *ren* "QuerySystemEvent" 0)
+(defparameter *ren-ev* (first *handles*))
+(services-tick (clock-now))
+(format t "   at first: WaitSynchronization ~A~%" (poll (list *ren-ev*)))
+(ar-frame)
+(format t "   after 5 ms: WaitSynchronization ~A~%" (poll (list *ren-ev*)))
+(request 4 5 '())
+(ask *ren* "Start" 0)
+(request 4 3 '())
+(ask *ren* "GetState" 1)
+(check "started" (out32 0) 0)
+(dotimes (i 3) (ar-frame))
+(setq *ar-size* (ar-input #x38564552 2 2 1 1 #x170 t 2))
+(check "three frames while started: the rendering info counts them"
+       (ar-update *ren* "RequestUpdate REV8 after 3 frames" *ar-size*) (list 0 (append *rev8* '((#x200 3)))))
+(request 4 6 '())
+(ask *ren* "Stop" 0)
+(ar-frame)
+(check "a frame while stopped: not counted"
+       (ar-update *ren* "RequestUpdate REV8, stopped" *ar-size*) (list 0 (append *rev8* '((#x200 3)))))
+
+(destructuring-bind (rc h) (ar-open (ar-params 32000 160 6 0 1 2 1 #x40564552))
+  (check "OpenAudioRenderer REV@" rc 0)
+  (check "REV@: voices of 0x188 bytes, effects' outs of 0x90"
+         (ar-update h "RequestUpdate REV@" (ar-input #x40564552 1 1 2 0 #x188 t 1))
+         '(0 ((#x0 #x40564552) (#x4 #xB0) (#x8 #x50) (#xC #x10) (#x14 #x90) (#x1C #x40) (#x20 #x10) (#x28 #x10)
+              (#x3C #x240) (#x40 #x5) (#x50 #x3) (#x60 #x1) (#xA0 #x3)))))
+(destructuring-bind (rc h) (ar-open (ar-params 48000 240 6 0 1 1 0 #x34564552))
+  (check "OpenAudioRenderer REV4" rc 0)
+  (check "REV4: no mix header, no rendering info"
+         (ar-update h "RequestUpdate REV4" (ar-input #x34564552 1 0 1 0 #x170 nil 1))
+         '(0 ((#x0 #x34564552) (#x4 #xB0) (#x8 #x40) (#xC #x10) (#x1C #x20) (#x20 #x10) (#x3C #x170) (#x40 #x5)
+              (#x50 #x3) (#x60 #x1)))))
+(check "a rate of 0: OperationFailed"
+       (first (ar-open (ar-params 0 240 24 1 2 1 2 #x38564552))) #x499)
+(check "a frame of 1025 samples: OperationFailed"
+       (first (ar-open (ar-params 48000 1025 24 1 2 1 2 #x38564552))) #x499)
+(check "REVA (17): InvalidRevision"
+       (first (ar-open (ar-params 48000 240 24 1 2 1 2 #x41564552))) #xC0299)
+(check "no process handle: InvalidHandle"
+       (first (ar-open (ar-params 48000 240 24 1 2 1 2 #x38564552) :process 0)) #xC0099)
+(destructuring-bind (rc h) (ar-open (ar-params 48000 240 24 1 2 1 2 #x38564552) :cmd 3)
+  (check "OpenAudioRendererForManualExecution" rc 0)
+  (request 4 7 '())
+  (check "no system event: NotSupported" (ask h "QuerySystemEvent, manual" 0) #x40299))
 
 (format t "~%---- hwopus~%")
 (defparameter *opus* (open-service "hwopus"))
