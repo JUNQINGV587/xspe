@@ -535,6 +535,11 @@ L apply_fn(L fn, L args);
 typedef L (*native_fn)(L fn, L args, L form);
 native_fn native_of(L fn, int *values);
 L hash_tomb(void);
+/* engine.c's: an engine's entry run as its C (%ENGINE), or NULL */
+native_fn engine_native(L fn);
+int engine_file(const char *name); /* the file that called (%engine 'NAME), 0: none did */
+void engine_init(void);
+
 /* egraph.c's */
 L eg_native_find(L fn, L args, L form);
 L eg_native_canon(L fn, L args, L form);

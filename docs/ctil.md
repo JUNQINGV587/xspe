@@ -6,6 +6,7 @@
 * [Workers](#workers)
 * [The input digest](#the-input-digest)
 * [The run cache](#the-run-cache)
+* [Engines](#engines)
 * [Usage](#usage)
 * [Lowering](#lowering)
   * [Integers: exact, or trap](#integers-exact-or-trap)
@@ -31,6 +32,7 @@ into C99. It is C99 itself (`tools/ctil/src`).
 | `worker.c` | Worker processes for a long search (below) |
 | `digest.c` | The digest of what an evaluation read, for the search cache (below) |
 | `runcache.c` | A whole run kept in a cache outside the tree, `--cache` (below) |
+| `engine.c`, `engine.h` | The engines: ctil's own parts written in the static subset, lowered into ctil and run as C (below) |
 | `paths.c` | Where the build's tree has the prelude and the symbols' file |
 | `eval.c` | The evaluator: special operators, non-local exits, lambda lists, multiple values |
 | `builtin.c` | Built-in functions: numbers, lists, strings, hash tables, structs, `format`, streams |
@@ -211,6 +213,48 @@ it (the resolutes' headers by the link `<build>/resolute`), so a tree whose
 `CCACHE_DIR` of the environment at the first configure, else ccache's own;
 or an absolute path. `build_ccache` tests the launcher on two trees.
 
+## Engines
+
+An engine is a part of ctil written in the description's static subset
+([lisp.md](lisp.md#the-static-subset)) instead of C: the Lisp is the one
+definition, ctil lowers it into itself, and the evaluator runs that C in
+place of the Lisp. The e-graph's store (`src/isel/egcore.lisp`, which
+`src/isel/egraph.lisp` uses) is the first.
+
+* An engine's entries are `(define-engine-entry engine name c-name
+  lambda-list body...)` (`src/core/host.lisp`): a `define-entry` of their
+  own list, `*ctil-engines*`, so a kit that loads the file lowers none of
+  it. Every argument has a declared integer type, of 64 bits at most, and so
+  has the result.
+* The file ends with `#+ctil (%engine 'name)`. That names the file as the
+  engine's, and from there on the evaluator runs the entries as the C this
+  ctil was built with, when the file is byte for byte the one the C was
+  lowered from (its SHA-256 is in the C). Another file of that name (an
+  experiment's copy) runs as Lisp, and ctil says so on stderr. A ctil built
+  without the engine runs the Lisp and says nothing: that is the first
+  stage, below. ECL runs the Lisp.
+* `ctil --emit OUT.c --engine NAME --prefix P FILES...` lowers the entries
+  of engine NAME instead of the kit's, with no resolute (`-R` adds some), and
+  writes after them `P_trap` and a table of the entries for the evaluator
+  (`engine.h`: each entry's symbol, its arguments' and result's types, and
+  a call through one signature).
+* A call whose argument is not an integer of the entry's type is an error
+  that names the value and the type. A trap of the lowered code (an index
+  out of its array, an integer that does not fit) is an error of the call
+  that ran it: the engine's state is then of no use until it starts again.
+* `(%natives nil)` turns the engines off with the other natives: the Lisp
+  runs, on the Lisp's own copy of the engine's globals. `isel_egnative` runs
+  the same random e-graphs both ways and compares every answer.
+
+ctil is built in three stages (`tools/ctil/CMakeLists.txt`), as a compiler
+that compiles itself: `ctil1` has no engine and lowers them into `ctil2`;
+`ctil2` lowers them again into `ctil`, the one every other step runs. Today
+the lowering itself uses no engine, so both stages give the same C
+(`ctil_stages_egcore` compares them); once it does, the third stage is the
+one built with the engines' own speed. The build lists each engine with its
+C prefix and the files it is lowered from (`ctil_engines`,
+`ctil_engine_prefix_<name>`, `ctil_engine_lisp_<name>`).
+
 ## Usage
 
 ```
@@ -218,9 +262,12 @@ ctil --read FILE...                print every form read
 ctil --eval [--cache DIR [--cache-max MIB]] [-P PRELUDE] FILE...
                                    evaluate files after the prelude
 ctil --emit OUT.c [--cache DIR [--cache-max MIB]] [-P PRELUDE] [-R unix,...]
-     [--prefix NAME] FILE...       evaluate, then lower every function
+     [--prefix NAME] [--engine ENGINE] FILE...
+                                   evaluate, then lower every function
                                    reachable from the entries to C99;
-                                   NAME (default kit) is the C prefix
+                                   NAME (default kit) is the C prefix;
+                                   ENGINE: the entries of that engine
+                                   instead, with its table (Engines)
 ```
 
 ## Lowering

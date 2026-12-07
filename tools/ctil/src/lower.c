@@ -17,6 +17,7 @@
  *    values; struct and array values are pointers to that storage.
  */
 #include "lower.h"
+#include "engine.h"
 
 #include <ctype.h>
 #include <math.h>
@@ -5692,19 +5693,118 @@ static void lower_roots(void)
 void lower_init(void) { gc_root_fn(lower_roots); }
 void lower_note_toplevel(L form) { (void)form; }
 
-void lower_program(FILE *out, const char *resolutes)
+/* the entries lower_program lowers: the kit's (CORE::*CTIL-ENTRIES*, define-entry), or engine ENGINE's
+ * (CORE::*CTIL-ENGINES*, define-engine-entry), its name in any case */
+static L program_entries(const char *engine)
 {
-	L entries = sym_in("CORE", "*CTIL-ENTRIES*"), e;
-	if (entries == ABSENT)
-		entries = sym_in("COMMON-LISP-USER", "*CTIL-ENTRIES*");
-	if (entries == ABSENT)
-		ctil_error(ABSENT, "no entry points (define-entry)");
+	L var, e;
+	sbuf known = {0, 0, 0};
+	if (!engine) {
+		var = sym_in("CORE", "*CTIL-ENTRIES*");
+		if (var == ABSENT)
+			var = sym_in("COMMON-LISP-USER", "*CTIL-ENTRIES*");
+		if (var == ABSENT || !(SYM_FLAGS(var) & SF_BOUND) || SYM_VALUE(var) == NIL)
+			ctil_error(ABSENT, "no entry points (define-entry)");
+		return SYM_VALUE(var);
+	}
+	var = sym_in("CORE", "*CTIL-ENGINES*");
+	if (var != ABSENT && (SYM_FLAGS(var) & SF_BOUND))
+		for (e = SYM_VALUE(var); CONSP(e); e = CDR(e)) {
+			const char *a, *b;
+			if (!CONSP(CAR(e)) || !SYMBOLP(CAR(CAR(e))))
+				continue;
+			for (a = SYM_NAME(CAR(CAR(e))), b = engine; *a && toupper((unsigned char)*a) == toupper((unsigned char)*b);
+			     a++, b++)
+				;
+			if (!*a && !*b && CDR(CAR(e)) != NIL)
+				return CDR(CAR(e));
+			sb_printf(&known, "%s%s", known.n ? ", " : "", SYM_NAME(CAR(CAR(e))));
+		}
+	ctil_error(ABSENT, "--engine %s: no engine of that name has entries (define-engine-entry); the files loaded have %s",
+		   engine, known.n ? known.p : "none");
+	return NIL;
+}
+
+/* after the entries of engine ENGINE (the N symbols SYMS, lowered as SPS, their arguments' types PLTS): the
+ * trap of its lowered code and the table of its entries for ctil's evaluator (engine.h, engine.c) */
+static void emit_engine(FILE *out, const char *engine, L *syms, L *cnames, spec **sps, lt ***plts, int n)
+{
+	char up[64], low[64], hex[65];
+	int i, k, file;
+	const char *path, *base;
+	unsigned char *bytes, d[32];
+	size_t nb;
+	ctil_sha256 sh;
+	for (i = 0; engine[i] && i < 63; i++) {
+		if (!isalnum((unsigned char)engine[i]) && engine[i] != '-')
+			ctil_error(ABSENT, "--engine %s: an engine's name is letters, digits and '-'", engine);
+		up[i] = (char)toupper((unsigned char)engine[i]);
+		low[i] = engine[i] == '-' ? '_' : (char)tolower((unsigned char)engine[i]);
+	}
+	if (engine[i])
+		ctil_error(ABSENT, "--engine %s: an engine's name is 63 characters at most", engine);
+	up[i] = low[i] = 0;
+	file = engine_file(up);
+	if (!file)
+		ctil_error(ABSENT, "engine %s: no file loaded calls (%%engine '%s), which says where its entries are", up,
+			   engine);
+	path = ctil_file_name(file);
+	base = strrchr(path, '/');
+	bytes = ctil_read_whole(path, &nb);
+	if (!bytes)
+		ctil_error(syms[0], "engine %s: cannot read %s, the file of its entries", up, path);
+	ctil_sha_init(&sh);
+	ctil_sha_add(&sh, bytes, nb);
+	ctil_sha_end(&sh, d);
+	ctil_sha_hex(d, hex);
+	free(bytes);
+	fprintf(out, "/* engine %s: its trap, and its entries as ctil's evaluator calls them (engine.h) */\n", up);
+	fprintf(out, "void " PFX "trap(const char *what, const char *where)\n{\n\tctil_engine_trap(\"%s\", what, where);\n}\n\n",
+		up);
+	for (k = 0; k < n; k++) {
+		const lt *r = sps[k]->ret;
+		if (r->k != LT_INT || r->bits > 64)
+			ctil_error(syms[k], "engine %s: entry %s returns %s; the evaluator takes an integer of 64 bits at most",
+				   up, SYM_NAME(syms[k]), lt_str(r));
+		if (list_length(FN_PARAMS(SYM_FN(syms[k]))) > CTIL_ENGINE_ARGS)
+			ctil_error(syms[k], "engine %s: entry %s takes %d arguments; an engine's entry takes %d at most", up,
+				   SYM_NAME(syms[k]), list_length(FN_PARAMS(SYM_FN(syms[k]))), CTIL_ENGINE_ARGS);
+		fprintf(out, "static uint64_t ctil_engine_call_%d(const uint64_t *a)\n{\n\t(void)a;\n\t", k);
+		fprintf(out, r->sgn ? "return (uint64_t)(int64_t)" PFX "%s(" : "return (uint64_t)" PFX "%s(", STR_P(cnames[k]));
+		for (i = 0; i < list_length(FN_PARAMS(SYM_FN(syms[k]))); i++) {
+			const lt *t = plts[k][i];
+			if (t->k != LT_INT || t->bits > 64)
+				ctil_error(syms[k], "engine %s: argument %d of entry %s is %s; the evaluator gives an integer of 64 "
+						    "bits at most",
+					   up, i + 1, SYM_NAME(syms[k]), lt_str(t));
+			fprintf(out, t->sgn ? "%s(%s)ctil_engine_signed(a[%d])" : "%s(%s)a[%d]", i ? ", " : "", lt_ctype(t), i);
+		}
+		fprintf(out, ");\n}\n\n");
+	}
+	fprintf(out, "static const struct ctil_engine_entry ctil_engine_entries[] = {\n");
+	for (k = 0; k < n; k++) {
+		int na = list_length(FN_PARAMS(SYM_FN(syms[k])));
+		fprintf(out, "\t{\"%s\", \"%s\", %d, {", SYM_HOME(syms[k]) ? SYM_HOME(syms[k])->name : "", SYM_NAME(syms[k]), na);
+		for (i = 0; i < na; i++)
+			fprintf(out, "%s%d", i ? ", " : "", plts[k][i]->sgn ? -plts[k][i]->bits : plts[k][i]->bits);
+		fprintf(out, "%s}, %d, ctil_engine_call_%d},\n", na ? "" : "0",
+			sps[k]->ret->sgn ? -sps[k]->ret->bits : sps[k]->ret->bits, k);
+	}
+	fprintf(out, "};\n\nconst struct ctil_engine ctil_engine_%s = {\"%s\", \"%s\", \"%s\", %d, ctil_engine_entries};\n", low,
+		up, base ? base + 1 : path, hex, n);
+}
+
+void lower_program(FILE *out, const char *resolutes, const char *engine)
+{
+	L entries = program_entries(engine), e;
 	sbuf wrappers = {0, 0, 0}, wprotos = {0, 0, 0}, ginit = {0, 0, 0};
 	spec *s;
 	gvar *g;
-	if (!(SYM_FLAGS(entries) & SF_BOUND) || SYM_VALUE(entries) == NIL)
-		ctil_error(ABSENT, "no entry points (define-entry)");
-	for (e = SYM_VALUE(entries); CONSP(e); e = CDR(e)) {
+	int nent = list_length(entries), k = 0;
+	L *esyms = ctil_alloc(sizeof(L) * (size_t)(nent ? nent : 1)), *ecnames = ctil_alloc(sizeof(L) * (size_t)(nent ? nent : 1));
+	spec **esps = ctil_alloc(sizeof(spec *) * (size_t)(nent ? nent : 1));
+	lt ***eplts = ctil_alloc(sizeof(lt **) * (size_t)(nent ? nent : 1));
+	for (e = entries; CONSP(e); e = CDR(e), k++) {
 		L sym = car(CAR(e)), cname = cdr(CAR(e)), p, decls = NIL, types = NIL;
 		L fn;
 		int n, i;
@@ -5740,6 +5840,7 @@ void lower_program(FILE *out, const char *resolutes)
 		for (i = 0; i < n; i++)
 			sb_printf(&wrappers, "%sa%d", i ? ", " : "", i);
 		sb_add(&wrappers, ");\n}\n\n");
+		esyms[k] = sym, ecnames[k] = cname, esps[k] = sp, eplts[k] = plt;
 	}
 	/* specs left provisional (state 0) are lowered again, now that what they call is known */
 	for (;;) {
@@ -5765,6 +5866,8 @@ void lower_program(FILE *out, const char *resolutes)
 	}
 	fprintf(out, "_\"\n");
 	fprintf(out, "#include <stddef.h>\n#include <stdint.h>\n#include <math.h>\n#include \"ctilrt.h\"\n");
+	if (engine)
+		fprintf(out, "#include \"engine.h\"\n");
 	{
 		char buf[256], *tok;
 		snprintf(buf, sizeof buf, "%s", resolutes);
@@ -5835,6 +5938,8 @@ void lower_program(FILE *out, const char *resolutes)
 		fprintf(out, "%s\n{\n%s}\n\n", s->proto, s->code);
 	fputs(wrappers.p ? wrappers.p : "", out);
 	free(wrappers.p);
+	if (engine)
+		emit_engine(out, engine, esyms, ecnames, esps, eplts, k);
 	/* PFX -> "<prefix>_" */
 	rewind(out);
 	{

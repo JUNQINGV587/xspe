@@ -63,8 +63,9 @@ char *lt_str(const lt *t);           /* for messages */
 
 /* ---- entry ----------------------------------------------------------------- */
 
-/* lower every function reachable from *CTIL-ENTRIES* into out */
-void lower_program(FILE *out, const char *resolutes);
+/* lower every function reachable from *CTIL-ENTRIES* into out; ENGINE not null: from engine ENGINE's
+ * entries instead (*CTIL-ENGINES*), with its table for the evaluator (engine.h) */
+void lower_program(FILE *out, const char *resolutes, const char *engine);
 
 /* eval.c: a function environment with macrolet's local macros added */
 L fenv_add_macrolet(L defs, L fenv);
