@@ -748,21 +748,28 @@ interpreter, called from the block.
 | the pair: a register as two 32-bit halves, as the VR4300's (`(:reg g)`, `(:reg (+ 32 g))`, `(:gpr-then n)`); CR, XER, LR, CTR as 32-bit words; each variant proved with the halves put back together | `src/isel/ppci386.lisp` (`ppu-i386-split`, `prove-ppu-i386`) |
 | a one-bit field a write tests (CMP's L) given 0 and 1, a variant each | `ppu-i386-choices` |
 | the plans, searched once per build | `cmake/kit.cmake`, `gen/ppci386pl.lisp` |
-| EBP the state, ESI EDI hot halves, EAX ECX EDX EBX temporaries (the SPU's map shares them); 2^16 table slots | `src/rec/ppci386m.lisp` |
+| npc, LR and CTR taken as 32-bit (the PS3's effective addresses are 32 bits): a plan writes their low word | `ppci386.lisp`, `*ppu-i386-addr-slots*` |
+| a static choice inside a write (BO's bits, MFSPR's SPR) split into guarded variants | `ppu-i386-choices` |
+| EBP the state; EAX ECX EDX EBX ESI EDI temporaries, ESI EDI also hot halves in a block whose instructions need four temporaries or fewer (the SPU's map shares them); 2^16 table slots | `src/rec/ppci386m.lisp`, `emit.lisp` (`rec-choose-hot`) |
+| SETcc into a register without a byte form (ESI, EDI) through EAX; a shift by CL (`:fixed`); MUL's and IMUL's EDX | `emit.lisp` (`rec-setcc`, `rec-fixed-form`, `rec-mul-high`) |
 | guest memory: `[address + host-mem-base]`, one displacement (DOS: the window's 40000000h; 0 for the regions, guest = host) | `emit.lisp`, `rec-x86-mem` |
 | blocks do not link (`:chain nil`): each returns to the run loop | `src/rec/ppci386.lisp` |
 
-Covered (73): add, addi, addis, subf, neg, the logical forms and their
-immediates, andi., andis., extsb, extsh, extsw, rlwinm, rlwnm, rlwimi,
-cmp, cmpi, cmpl, cmpli, crand, cror, crxor, mcrf, and the loads and
-stores of bytes, halfwords, words and doublewords (with update, indexed,
-byte-reversed). Not yet: branches (npc and LR, CTR are 64-bit slots whose
-high word a plan does not write yet), the record forms (Rc = 1) and XER's
-CA (carries, shifts right algebraic), multiplies and divides (a 64-bit
-product's high half), slw/srw (a shift count of 6 bits), mfspr/mtspr,
-mfcr/mtcrf, the FPU (the x87 tiles are not ones the isel matches yet) and
-VMX. In 86Box (`dos86.py --machine p2`), `cpu/basic` prints its
-`Hello World!` with 3422 of 6083 instructions in blocks native.
+Covered (96 instructions, 220 variants proved): add, addi, addis, subf,
+neg, the logical forms and their immediates, andi., andis., extsb,
+extsh, extsw, rlwinm, rlwnm, rlwimi, cmp, cmpi, cmpl, cmpli, crand, cror,
+crxor, mcrf, the loads and stores of bytes, halfwords, words and
+doublewords (with update, indexed, byte-reversed), b, bc (CTR's
+decrement), bclr, bcctr and their link forms, the record forms (Rc = 1),
+the carries of 32-bit sums (addc, adde, addic, subfc, subfe, subfic,
+addze, addme, subfze, subfme) and srawi, mullw, mulhw, mulhwu, slw, srw,
+mfspr and mtspr of LR and CTR. Not yet: addic. (7 temporaries), sraw,
+the 64-bit products, quotients and shifts (mulld, mulhd, divw, sld, srd,
+srad, sradi), mfspr and mtspr of XER (its high word), mfcr and mtcrf,
+the FPU and VMX. Blocks do not link: the DOS runtime has no
+`host_code_run_chain` yet. In 86Box (`dos86.py --machine p2`),
+`cpu/basic` prints its `Hello World!` with 4885 of 6083 instructions in
+blocks native.
 
 ## Next
 
