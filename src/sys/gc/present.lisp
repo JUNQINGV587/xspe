@@ -9,11 +9,10 @@
 ;;;; odd number of half-lines in the even field, NIN clear) shows both
 ;;;; fields woven, 2 * ACV lines, the top field's on the even ones; a
 ;;;; progressive one the top field's ACV lines. Each pixel becomes RGB by
-;;;; ITU-R BT.601's inverse ([DOLPHIN] TextureDecoder_Common.cpp, the XFB
-;;;; texel: R = 1.164 (Y - 16) + 1.596 (Cr - 128), G = 1.164 (Y - 16) -
-;;;; 0.392 (Cb - 128) - 0.813 (Cr - 128), B = 1.164 (Y - 16) + 2.017 (Cb -
-;;;; 128)), here in 8-bit fixed point (298, 409, 100, 208, 516 / 256,
-;;;; rounded), clamped. A pixel outside MEM1 is black. No picture: the VI
+;;;; ITU-R BT.601's inverse (ISA.GX:XFB-RGB, src/isa/gx/copy.lisp: a GPU host
+;;;; shows a display copy it kept in the same colours). A pixel outside MEM1
+;;;; is black; memory is read past GX's copies kept on the GPU, which are
+;;;; written back first (ISA.GX:GX-TOUCH). No picture: the VI
 ;;;; off (ENB clear), no XFB address, no width or no lines; a picture
 ;;;; larger than 720 x 576 is not shown (said once). Not described (a
 ;;;; gap): the VI's horizontal scaler and filter, XOFF, the 3D mode.
@@ -47,10 +46,6 @@
            0)
           (t (+ w (* 65536 h))))))
 
-(defun clamp8 (v)
-  (declare (type (signed-byte 32) v))
-  (cond ((< v 0) 0) ((> v 255) 255) (t v)))
-
 (defun xfb-pixel (x y)
   "the picture's pixel X, Y as #xRRGGBBAA"
   (declare (type u32 x y))
@@ -61,15 +56,10 @@
     (declare (type u32 field line) (type u64 a))
     (if (> (+ a 4) +mem1-size+)
         #xFF
-        (let* ((w (mem-read 32 a))
-               (yy (- (if (= (logand x 1) 0) (ldb (byte 8 24) w) (ldb (byte 8 8) w)) 16))
-               (cb (- (ldb (byte 8 16) w) 128)) (cr (- (ldb (byte 8 0) w) 128))
-               (c (* 298 yy)))
-          (declare (type u32 w) (type (signed-byte 32) yy cb cr c))
-          (logior (ash (clamp8 (ash (+ c (* 409 cr) 128) -8)) 24)
-                  (ash (clamp8 (ash (- c (* 100 cb) (* 208 cr) -128) -8)) 16)
-                  (ash (clamp8 (ash (+ c (* 516 cb) 128) -8)) 8)
-                  #xFF)))))
+        (let ((w (progn (isa.gx:gx-touch *gx* (wrap 32 a) 4) (mem-read 32 a))))
+          (declare (type u32 w))
+          (isa.gx:xfb-rgb (if (= (logand x 1) 0) (ldb (byte 8 24) w) (ldb (byte 8 8) w))
+                          (ldb (byte 8 16) w) (ldb (byte 8 0) w))))))
 
 ;; a 64-bit FNV-1a hash of the picture's pixels (src/lib/picture.lisp)
 (define-picture-hash gc-frame-hash (xfb-picture-size) (x y) (xfb-pixel x y))

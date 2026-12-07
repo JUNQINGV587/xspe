@@ -56,6 +56,9 @@
 (defun machine-size () (+ 640 (* 65536 480)))
 (define-machine-counters :frames *frames* :insns *insns* :clock (virtual-usec) :loaded ((apply-options)))
 (defun machine-peek (address) (declare (type u32 address)) (gc-read32 (logand address #x01FFFFFC)))
+;; GX's copies kept on the GPU: into memory before a state is saved, forgotten before one loads over it
+(defun machine-before-save () (gxvk:present-gx-write-back-all *gx*) nil)
+(defun machine-before-load () (gxvk:present-gx-forget-all *gx*) nil)
 
 (defun machine-boot ()
   (apply-options)

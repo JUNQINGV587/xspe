@@ -3,7 +3,8 @@
 ;;;;
 ;;;; Loaded by the binary only (XSPE_MACHINE_MAIN), after src/isel/gxvk.lisp.
 ;;;; With the presenter open, GX's triangles go to Vulkan and the EFB is the
-;;;; GPU's (src/isel/gxvk.lisp's header: what the CPU's side sees, and when);
+;;;; GPU's (src/isel/gxvk.lisp's header: what the CPU's side sees, and when), and
+;;;; its copies are drawn and kept there, written back where memory is touched;
 ;;;; with --raster-check N the reference rasterizer draws them too, and every
 ;;;; N-th sync compares. With no presenter (--no-gpu, no device) the
 ;;;; reference rasterizer draws alone, as it does without this file. The
@@ -33,6 +34,15 @@
 (defun isa.gx:gx-host-poked (g depth)
   (declare (type isa.gx:flipper g) (type (unsigned-byte 1) depth))
   (gxvk:present-gx-poked g depth)
+  nil)
+
+(defun isa.gx:gx-host-copy (g)
+  (declare (type isa.gx:flipper g))
+  (gxvk:present-gx-copy g))
+
+(defun isa.gx:gx-host-write-back (g pa bytes)
+  (declare (type isa.gx:flipper g) (type u32 pa bytes))
+  (gxvk:present-gx-write-back g pa bytes)
   nil)
 
 (defun isa.gx:gx-host-clear (g x0 y0 w h)

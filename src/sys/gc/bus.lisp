@@ -26,6 +26,12 @@
 ;;;; time (64 places at most), a read gives 0. The MI's registers
 ;;;; (0C004000h, the memory protection) are kept as written: no region is
 ;;;; protected (a gap).
+;;;;
+;;;; Every access to MEM1 here, the CPU's loads, stores and fetches and the
+;;;; DMAs', first checks the 4 KiB pages it lands on for copies GX keeps on
+;;;; the GPU (ISA.GX:GX-TOUCH, src/isa/gx/state.lisp): one there that the
+;;;; access overlaps is written back before it, as the console's copy would
+;;;; have been in memory all along.
 
 (in-package :sys.gc)
 
@@ -103,16 +109,19 @@
 (defmacro io16-p (pa)
   `(let ((b (logand ,pa #xFFFFF000)))
      (or (= b #x0C000000) (= b #x0C001000) (= b #x0C002000) (= b #x0C004000) (= b #x0C005000))))
-(defmacro ram-p (pa n)
-  `(or (<= (+ ,pa ,(floor n 8)) +mem1-size+)
-       (and (>= ,pa +lc-base+) (<= (+ ,pa ,(floor n 8)) (+ +lc-base+ +lc-size+)))))
+(defmacro mem1-p (pa n) `(<= (+ ,pa ,(floor n 8)) +mem1-size+))
+(defmacro lc-p (pa n) `(and (>= ,pa +lc-base+) (<= (+ ,pa ,(floor n 8)) (+ +lc-base+ +lc-size+))))
+;; an access of N bits to MEM1 at PA: GX's copies kept on the GPU there written back first, then the access
+(defmacro mem1-read (n pa) `(progn (isa.gx:gx-touch *gx* ,pa ,(floor n 8)) (mem-read ,n ,pa)))
+(defmacro mem1-write (n pa v) `(progn (isa.gx:gx-touch *gx* ,pa ,(floor n 8)) (mem-write ,n ,pa ,v)))
 (defmacro pipe-p (pa) `(= (logand ,pa #xFFFFF000) #x0C008000))
 
 ;;; physical accesses (the DMAs' too)
 
 (defun gc-read32 (pa)
   (declare (type u32 pa))
-  (cond ((ram-p pa 32) (mem-read 32 pa))
+  (cond ((mem1-p pa 32) (mem1-read 32 pa))
+        ((lc-p pa 32) (mem-read 32 pa))
         ((io32-p pa) (io32-read (logand pa #xFFFFFFFC)))
         ((io16-p pa) (logior (ash (io16-read pa) 16) (io16-read (+ pa 2))))
         ((efb-p pa) (efb-read32 pa))
@@ -120,27 +129,30 @@
 
 (defun gc-read16 (pa)
   (declare (type u32 pa))
-  (cond ((ram-p pa 16) (mem-read 16 pa))
+  (cond ((mem1-p pa 16) (mem1-read 16 pa))
+        ((lc-p pa 16) (mem-read 16 pa))
         ((io16-p pa) (io16-read pa))
         ((io32-p pa) (ldb (byte 16 (- 16 (* 8 (logand pa 2)))) (io32-read (logand pa #xFFFFFFFC))))
         (t (unmapped pa 16 0 0) 0)))
 
 (defun gc-read8 (pa)
   (declare (type u32 pa))
-  (cond ((ram-p pa 8) (mem-read 8 pa))
+  (cond ((mem1-p pa 8) (mem1-read 8 pa))
+        ((lc-p pa 8) (mem-read 8 pa))
         ((io16-p pa) (ldb (byte 8 (- 8 (* 8 (logand pa 1)))) (io16-read (logand pa #xFFFFFFFE))))
         ((io32-p pa) (ldb (byte 8 (- 24 (* 8 (logand pa 3)))) (io32-read (logand pa #xFFFFFFFC))))
         (t (unmapped pa 8 0 0) 0)))
 
 (defun gc-read64 (pa)
   (declare (type u32 pa))
-  (if (ram-p pa 64)
-      (mem-read 64 pa)
-      (logior (ash (gc-read32 pa) 32) (gc-read32 (+ pa 4)))))
+  (cond ((mem1-p pa 64) (mem1-read 64 pa))
+        ((lc-p pa 64) (mem-read 64 pa))
+        (t (logior (ash (gc-read32 pa) 32) (gc-read32 (+ pa 4))))))
 
 (defun gc-write32 (pa v)
   (declare (type u32 pa v))
-  (cond ((ram-p pa 32) (mem-write 32 pa v))
+  (cond ((mem1-p pa 32) (mem1-write 32 pa v))
+        ((lc-p pa 32) (mem-write 32 pa v))
         ((pipe-p pa) (gx-fifo-write 4 v))
         ((efb-p pa) (efb-write32 pa v))
         ((io32-p pa) (io32-write (logand pa #xFFFFFFFC) v))
@@ -150,7 +162,8 @@
 
 (defun gc-write16 (pa v)
   (declare (type u32 pa) (type u16 v))
-  (cond ((ram-p pa 16) (mem-write 16 pa v))
+  (cond ((mem1-p pa 16) (mem1-write 16 pa v))
+        ((lc-p pa 16) (mem-write 16 pa v))
         ((pipe-p pa) (gx-fifo-write 2 v))
         ((io16-p pa) (io16-write pa v))
         ;; the SI's communication buffer takes a halfword in its word
@@ -163,14 +176,16 @@
 
 (defun gc-write8 (pa v)
   (declare (type u32 pa) (type u8 v))
-  (cond ((ram-p pa 8) (mem-write 8 pa v))
+  (cond ((mem1-p pa 8) (mem1-write 8 pa v))
+        ((lc-p pa 8) (mem-write 8 pa v))
         ((pipe-p pa) (gx-fifo-write 1 v))
         (t (unmapped pa 8 1 v)))
   nil)
 
 (defun gc-write64 (pa v)
   (declare (type u32 pa) (type u64 v))
-  (cond ((ram-p pa 64) (mem-write 64 pa v))
+  (cond ((mem1-p pa 64) (mem1-write 64 pa v))
+        ((lc-p pa 64) (mem-write 64 pa v))
         ((pipe-p pa) (gx-fifo-write 8 v))
         (t (gc-write32 pa (ash v -32)) (gc-write32 (+ pa 4) (logand v #xFFFFFFFF))))
   nil)
@@ -221,7 +236,8 @@
   (let ((pa (ppc-translate *cpu* a 1)))
     (declare (type u64 pa))
     (cond ((= pa +ppc-no-bat+) (bat-miss a 1) 0)
-          ((ram-p pa 32) (mem-read 32 pa))
+          ((mem1-p pa 32) (mem1-read 32 (wrap 32 pa)))
+          ((lc-p pa 32) (mem-read 32 pa))
           (t (when (= (logand *bat-said* 2) 0)
                (setq *bat-said* (logior *bat-said* 2))
                (say 0 "gc: a fetch at " (hex a 8) " reads physical " (hex pa 8)
