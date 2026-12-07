@@ -8,7 +8,8 @@
 ;;;; the host's terms; the generic matcher covers it with the host model's
 ;;;; tiles; VERIFY-MIPS runs the guest instruction (its interpreter
 ;;;; function) and the plan (the tiles' bodies) on random registers, fields
-;;;; and memory, and compares.
+;;;; and memory, and compares; PROVE-MIPS-MIPS proves the plan equal to what
+;;;; the instruction writes (prove.lisp: SAT), for every value of them.
 ;;;;
 ;;;;  - R5900 -> R5900: the identity; host registers are the guest's.
 ;;;;  - R3000A -> R5900: a guest register (32 bits) lives in a host register
@@ -50,7 +51,7 @@
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(mips-mips-tilings verify-mips print-mips-mips))
+  (export '(mips-mips-tilings verify-mips prove-mips-mips print-mips-mips))
 
   ;; ---- the guest side (guest-mips.lisp: what an instruction writes) ----------------
 
@@ -148,8 +149,44 @@
                                  (lambda (v) (ldb (byte 64 0) (sext 32 v)))
                                  #'identity)))
 
+  ;; ---- proofs ----------------------------------------------------------------------
+
+  (defun prove-mips-mips (guest host tilings)
+    "((name status microseconds) ...) for every covering of TILINGS
+     (MIPS-MIPS-TILINGS of GUEST on HOST): the plan proved equal to what the
+     guest instruction writes as symexec finds it (a load's value in flight;
+     the trap conditions apart, which VERIFY-MIPS samples), for every value
+     of its registers, fields and memory. A 32-bit guest on a 64-bit host:
+     the plan reads each register as its image, (wrap 64 (sext 32 r)), and
+     what it writes to a register must be the image of the guest's value"
+    (let ((table (mips-host host))
+          (image (and (= (mips-xlen guest) 32) (= (mips-xlen host) 64))))
+      (loop for (name cost plan dest) in tilings
+            when plan
+              collect (multiple-value-bind (r us)
+                          (timed
+                            (let* ((insn (find-insn guest name))
+                                   (fields (mapcar (lambda (f) (cons (first f) (third f))) (insn-fields insn)))
+                                   (v (nth-value 1 (mips-guest-raw insn))))
+                              (if (not image)
+                                  (prove-write (if dest (list :gpr dest) '(:store)) v plan
+                                               :host table :fields fields :isa guest)
+                                  (let ((p (catch 'unprovable (host-plan-expr plan table))))
+                                    (if (and (consp p) (eq (car p) :unsupported))
+                                        p
+                                        (let ((p (sublis (loop for f in (insn-fields insn)
+                                                               collect (cons (list :reg (first f))
+                                                                             `(wrap 64 (sext 32 (:reg ,(first f))))))
+                                                         p :test #'equal)))
+                                          (if dest
+                                              (prove-same `(wrap 64 (sext 32 ,v)) `(wrap 64 ,p)
+                                                          :fields fields :isa guest :reg-width 64)
+                                              (prove-store-same v p :fields fields :isa guest :reg-width 64))))))))
+                        (list name r us)))))
+
   (defun print-mips-mips (guest host &optional (samples 0))
-    "every plan of GUEST on HOST (model ISAs), verified on SAMPLES random inputs"
+    "every plan of GUEST on HOST (model ISAs), verified on SAMPLES random
+     inputs, then proved"
     (let ((ts (mips-mips-tilings guest host)) (*print-pretty* nil))
       (format t "~(~A -> ~A~): ~D ~(~A~) tiles (no MIPS cost model: each costs 1, 2 if it can trap)~%"
               guest host (length (insn-tiles host)) host)
@@ -166,4 +203,5 @@
       (format t "not covered:~{ ~(~A~)~}~%" (mapcar #'first (remove-if #'second ts)))
       (format t "no result to cover (control flow, other state...):~{ ~(~A~)~}~%"
               (loop for i in (isa-insn-list guest)
-                    unless (find (insn-name i) ts :key #'first) collect (insn-name i))))))
+                    unless (find (insn-name i) ts :key #'first) collect (insn-name i)))
+      (prove-report (format nil "~(~A -> ~A~)" guest host) (prove-mips-mips guest host ts)))))

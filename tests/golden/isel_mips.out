@@ -63,6 +63,68 @@ plzcw [1] (%1 plzcw (reg rs)) when (/= rd 0) verified 50/50
 r5900: 61 instructions with one GPR result or a store, 61 covered
 not covered:
 no result to cover (control flow, other state...): mfhi mflo mthi mtlo beq bne blez bgtz bltz bgez bltzal bgezal j jal jr jalr syscall break beql bnel blezl bgtzl bltzl bgezl bltzall bgezall teq tne tge tgeu tlt tltu teqi tnei tgei tgeiu tlti tltiu sync sync.p pref cache mfc1 mtc1 lwc1 swc1 bc1f bc1t bc1fl bc1tl mult multu div divu madd maddu mult1 multu1 div1 divu1 madd1 maddu1 mfhi1 mflo1 mthi1 mtlo1 mfsa mtsa mtsab mtsah lq sq mfc0 mtc0 mfiab mfiabm mfdab mfdabm mfdvb mfdvbm mtiab mtiabm mtdab mtdabm mtdvb mtdvbm mfps mtps mfpc mtpc eret ei di bc0f bc0t bc0fl bc0tl tlbwi tlbwr tlbr tlbp paddw paddh paddb psubw psubh psubb paddsw paddsh paddsb psubsw psubsh psubsb padduw padduh paddub psubuw psubuh psubub padsbh pceqw pceqh pceqb pcgtw pcgth pcgtb pmaxw pmaxh pminw pminh pabsw pabsh pand por pxor pnor psllh psrlh psrah psllw psrlw psraw psllvw psrlvw psravw qfsrv pextlw pextuw pextlh pextuh pextlb pextub ppacw ppach ppacb pinth pinteh pcpyld pcpyud pcpyh pexch pexcw pexeh pexew prevh prot3w pext5 ppac5 pmfhi pmflo pmthi pmtlo pmfhl.lw pmfhl.uw pmfhl.slw pmfhl.lh pmfhl.sh pmthl.lw pmultw pmultuw pmaddw pmadduw pmsubw pdivw pdivuw pdivbw pmulth pmaddh pmsubh phmadh phmsbh cfc1 ctc1 mov.s add.s sub.s mul.s div.s sqrt.s rsqrt.s abs.s neg.s adda.s suba.s mula.s madd.s msub.s madda.s msuba.s max.s min.s cvt.s.w trunc.w.s c.f.s c.eq.s c.lt.s c.le.s vadd vaddi vaddq vaddx vaddy vaddz vaddw vadda vaddai vaddaq vaddax vadday vaddaz vaddaw vsub vsubi vsubq vsubx vsuby vsubz vsubw vsuba vsubai vsubaq vsubax vsubay vsubaz vsubaw vmul vmuli vmulq vmulx vmuly vmulz vmulw vmula vmulai vmulaq vmulax vmulay vmulaz vmulaw vmadd vmaddi vmaddq vmaddx vmaddy vmaddz vmaddw vmadda vmaddai vmaddaq vmaddax vmadday vmaddaz vmaddaw vmsub vmsubi vmsubq vmsubx vmsuby vmsubz vmsubw vmsuba vmsubai vmsubaq vmsubax vmsubay vmsubaz vmsubaw vopmula.xyz vopmsub.xyz vmax vmaxi vmaxx vmaxy vmaxz vmaxw vmini vminii vminix vminiy vminiz vminiw vabs vmove vmr32 vftoi0 vftoi4 vftoi12 vftoi15 vitof0 vitof4 vitof12 vitof15 vclipw.xyz vdiv vsqrt vrsqrt vwaitq vnop viadd visub viaddi viand vior vmfir vmtir vlqi vlqd vsqi vsqd vilwr.x vilwr.y vilwr.z vilwr.w viswr.x viswr.y viswr.z viswr.w vrinit vrxor vrget vrnext vcallms vcallmsr qmfc2 qmfc2.i qmtc2 qmtc2.i cfc2 cfc2.i ctc2 ctc2.i lqc2 sqc2 bc2f bc2t bc2fl bc2tl
+add: proved
+addi: proved
+addu: proved
+addiu: proved
+sub: proved
+subu: proved
+and: proved
+or: proved
+xor: proved
+nor: proved
+andi: proved
+ori: proved
+xori: proved
+lui: proved
+sll: proved
+srl: proved
+sra: proved
+sllv: proved
+srlv: proved
+srav: proved
+slt: proved
+sltu: proved
+slti: proved
+sltiu: proved
+lb: proved
+lbu: proved
+lh: proved
+lhu: proved
+lw: proved
+lwl: proved
+lwr: proved
+sb: proved
+sh: proved
+sw: proved
+swl: unsupported "a left shift by a count of more than 8 bits, in an exact context"
+swr: unsupported "a left shift by a count of more than 8 bits, in an exact context"
+dadd: proved
+daddu: proved
+daddi: proved
+daddiu: proved
+dsub: proved
+dsubu: proved
+dsll: proved
+dsrl: proved
+dsra: proved
+dsll32: proved
+dsrl32: proved
+dsra32: proved
+dsllv: proved
+dsrlv: proved
+dsrav: proved
+movn: proved
+movz: proved
+ld: proved
+sd: proved
+lwu: proved
+ldl: proved
+ldr: proved
+sdl: proved
+sdr: proved
+plzcw: proved
+r5900 -> r5900: 61 coverings, 59 proved, 0 refuted, 0 unknown, 2 unsupported
 r3000a -> r5900: 61 r5900 tiles (no MIPS cost model: each costs 1, 2 if it can trap)
 add [1] (%1 addu (reg rs) (reg rt)) when (/= rd 0) unless (= (add-overflow 32 (wrap 32 (reg rs)) (wrap 32 (reg rt))) 1) verified 50/50
 addi [1] (%1 addiu (reg rs) imm) when (/= rt 0) unless (= (add-overflow 32 (wrap 32 (reg rs)) (sext 16 imm)) 1) verified 50/50
@@ -101,6 +163,41 @@ swr [1] (%1 swr (reg rs) (reg rt) imm) verified 50/50
 r3000a: 34 instructions with one GPR result or a store, 34 covered
 not covered:
 no result to cover (control flow, other state...): mult multu div divu mfhi mflo mthi mtlo lwl lwr beq bne blez bgtz bltz bgez bltzal bgezal j jal jr jalr syscall break mfc0 mtc0 rfe c0 lwc0 swc0 bc0f bc0t mfc1 mtc1 cfc1 ctc1 bc1f bc1t lwc1 swc1 c1 mfc3 mtc3 cfc3 ctc3 bc3f bc3t lwc3 swc3 c3 mfc2 cfc2 mtc2 ctc2 lwc2 swc2 bc2f bc2t rtps rtpt nclip avsz3 avsz4 mvmva sqr op gpf gpl dpcs dpct intpl dcpl ncs nct nccs ncct ncds ncdt cc cdp c2
+add: proved
+addi: proved
+addu: proved
+addiu: proved
+sub: proved
+subu: proved
+and: proved
+or: proved
+xor: proved
+nor: proved
+andi: proved
+ori: proved
+xori: proved
+lui: proved
+sll: proved
+srl: proved
+sra: proved
+sllv: proved
+srlv: proved
+srav: proved
+slt: proved
+sltu: proved
+slti: proved
+sltiu: proved
+lb: proved
+lbu: proved
+lh: proved
+lhu: proved
+lw: proved
+sb: proved
+sh: proved
+sw: proved
+swl: unsupported "a left shift by a count of more than 8 bits, in an exact context"
+swr: unsupported "a left shift by a count of more than 8 bits, in an exact context"
+r3000a -> r5900: 34 coverings, 32 proved, 0 refuted, 0 unknown, 2 unsupported
 r5900 -> r5900, the CPU's own instructions: 61 of 125 instructions covered
 r5900 -> r5900, coprocessor 0 (system control): 0 of 29 instructions covered
 r5900 -> r5900, coprocessor 1 (the FPU): 0 of 34 instructions covered
