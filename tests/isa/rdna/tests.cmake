@@ -31,3 +31,15 @@ if(XSPE_REGEN AND XSPE_LLVM_MC)
         set_tests_properties(rdna_llvm_${m} PROPERTIES TIMEOUT 900)
     endforeach()
 endif()
+# The ROCm host's device (tests/isel/rocmgpu.cmake, hsarun.c): ROCm's HSA runtime from XSPE_ROCM_DIR (a prefix with
+# lib/libhsa-runtime64.so.1 and include/hsa/hsa.h), kernels assembled by the build's clang for the agent's own
+# processor and linked by XSPE_LLD. rdna_hsa: a kernel against its formula (tests/isa/rdna/hsasmoke.s). Without the
+# runtime, the linker, /dev/kfd or a GPU it prints SKIP and the option or the device that is missing.
+set(XSPE_ROCM_DIR "" CACHE PATH "a ROCm prefix with lib/libhsa-runtime64.so.1 and include/hsa/hsa.h (the ROCm host's GPU tests)")
+find_program(XSPE_LLD NAMES ld.lld)
+set(xspe_rocm_args -DCC=${CMAKE_C_COMPILER} -DLLD=${XSPE_LLD} -DROCM=${XSPE_ROCM_DIR}
+    -DRUNNER=${PROJECT_SOURCE_DIR}/tests/isel/hsarun.c)
+add_test(NAME rdna_hsa
+    COMMAND ${CMAKE_COMMAND} ${xspe_rocm_args} -DSMOKE=${rdna_t}/hsasmoke.s -DOUT=${CMAKE_CURRENT_BINARY_DIR}/rdna_hsa
+        -P ${PROJECT_SOURCE_DIR}/tests/isel/rocmgpu.cmake)
+set_tests_properties(rdna_hsa PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE TIMEOUT 600)

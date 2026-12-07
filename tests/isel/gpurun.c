@@ -16,7 +16,9 @@
  * lanes whose reference went through a NaN or an infinity in the
  * interpreter: a module that does not declare SignedZeroInfNanPreserve (the
  * spec's limits) promises nothing there, so they are counted, not compared.
- * Prints one line per case; exits 1 on a mismatch, 77 (SKIP) without a device. */
+ * Prints one line per case; exits 1 on a mismatch, 77 (SKIP) without a device. gpurun DIR EXT also writes
+ * each case's storage buffer, as the device left it, to DIR/NAME.EXT, to compare with another host's
+ * (tests/isel/rocmgpu.cmake: the SPIR-V path against the ROCm one). */
 #include <vulkan/vulkan.h>
 #include <math.h>
 #include <stdint.h>
@@ -29,6 +31,7 @@ static VkPhysicalDevice pd;
 static VkDevice dev;
 static VkQueue queue;
 static uint32_t family;
+static const char *dump_ext; /* gpurun DIR EXT: each case's result buffer to DIR/NAME.EXT */
 
 /* NAME.EXT when it exists (n bytes), else NULL and n = 0 */
 static void *slurp_optional(const char *dir, const char *name, const char *ext, size_t *n);
@@ -304,6 +307,16 @@ static int run_case(const char *dir, const char *name, uint32_t invocations, uin
 	vkQueueSubmit(queue, 1, &sub, VK_NULL_HANDLE);
 	vkQueueWaitIdle(queue);
 
+	if (dump_ext) {
+		char path[1024];
+		FILE *df;
+		snprintf(path, sizeof path, "%s/%s.%s", dir, name, dump_ext);
+		df = fopen(path, "wb");
+		if (!df || fwrite(bs.p, 1, nin, df) != nin || fclose(df) != 0) {
+			fprintf(stderr, "gpurun: cannot write %s\n", path);
+			exit(2);
+		}
+	}
 	got = (const float *)bs.p;
 	for (g = 0; g < invocations && bad < 4; g++)
 		for (k = 0; k < 32; k++) {
@@ -364,10 +377,11 @@ int main(int argc, char **argv)
 	unsigned inv, mask;
 	double a, r;
 	int fails = 0, cases = 0;
-	if (argc != 2) {
-		fprintf(stderr, "usage: gpurun DIR\n");
+	if (argc != 2 && argc != 3) {
+		fprintf(stderr, "usage: gpurun DIR [EXT]\n");
 		return 2;
 	}
+	dump_ext = argc == 3 ? argv[2] : NULL;
 	if (open_device()) {
 		printf("SKIP: no Vulkan device\n");
 		return 77;
