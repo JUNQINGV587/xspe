@@ -1,6 +1,6 @@
-;; an hle build (hlebuild.lisp, loaded after core) leaves out the single-precision FPSCR flags:
-;; the values of spu_fpscr's first program, the FPSCR 0 after them (spu_fpscr: OVF and DIFF set),
-;; and a double-precision operation's flags still set (INX of 1 + 2^-54)
+;; an hle build (hlebuild.lisp, loaded after core) leaves out the FPSCR's flags, single and double precision:
+;; the values of spu_fpscr's first program, the FPSCR 0 after them (spu_fpscr: OVF and DIFF set), and 0
+;; after a double-precision operation that sets INX elsewhere (1 + 2^-54)
 (in-package :isa.spu)
 
 (format t "build has hle: ~A~%" (build-has :hle))
