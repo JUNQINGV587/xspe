@@ -71,4 +71,10 @@ forms the model i686 has not:
 select (unsigned min): [1503] (%1 (cc cmp.r/m32.r32 cmovb.r32.r/m32) (reg a) (reg b) (reg a) (reg b))
 its forms: cmp.r/m32.r32 cmovb.r32.r/m32
 tiles: 387, CMOVcc pairs among them: 142
+r3000a -> i386 (i686), the CPU's own instructions: 32 of 58 instructions covered
+r3000a -> i386 (i686), coprocessor 0 (system control): 0 of 8 instructions covered
+r3000a -> i386 (i686), coprocessor 1 (the PS1 has none): 0 of 9 instructions covered
+r3000a -> i386 (i686), coprocessor 2 (the GTE): 0 of 31 instructions covered
+r3000a -> i386 (i686), coprocessor 3 (the PS1 has none): 0 of 9 instructions covered
+r3000a -> i386 (i686): 32 of 115 instructions covered
 [exit 0]

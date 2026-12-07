@@ -15,3 +15,7 @@
                                    (and (consp op) (eq (car op) :cc)
                                         (eq (isa.i386::i386-form-class (isa.i386::i386-form (third op))) :cmov))))
                     (i386-tiles))))
+;; how many of the R3000A's instructions the pair covers with this model's tiles, per instruction set
+;; (mipssets.lisp)
+(print-mips-coverage (format nil "r3000a -> i386 (~(~A~))" (isa.i386::i386-model)) 'isa.mips::r3000a
+                     (mapcar #'first (remove-if-not #'second (mips-i386-tilings 'isa.mips::r3000a))))

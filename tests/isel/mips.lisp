@@ -4,3 +4,7 @@
 (in-package :isel)
 (print-mips-mips 'isa.mips::r5900 'isa.mips::r5900 50)
 (print-mips-mips 'isa.mips::r3000a 'isa.mips::r5900 50)
+;; how many of each model's instructions the pair covers, per instruction set (mipssets.lisp)
+(dolist (guest '(isa.mips::r5900 isa.mips::r3000a))
+  (print-mips-coverage (format nil "~(~A~) -> r5900" guest) guest
+                       (mapcar #'first (remove-if-not #'second (mips-mips-tilings guest 'isa.mips::r5900)))))

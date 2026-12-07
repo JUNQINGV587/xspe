@@ -215,10 +215,11 @@ xspe_eval_test(isel_x86tileof ${isel_ppcx86_lisp} ${CMAKE_CURRENT_LIST_DIR}/x86t
 # MIPS -> MIPS: the R5900 as its own host and as the R3000A's (src/isel/mips.lisp,
 # mipsmips.lisp), every covering against the guest instruction on random inputs
 # (not in a build whose machine maps MIPS memory, XSPE_MIPS_BUS: the loads and
-# stores are then calls of its bus, src/isa/mips/bus.lisp, which no tile covers)
+# stores are then calls of its bus, src/isa/mips/bus.lisp, which no tile covers);
+# then each pair's count of the instructions it covers, per instruction set (mipssets.lisp)
 if(NOT XSPE_MIPS_BUS)
     xspe_eval_test(isel_mips ${XSPE_CORE} ${XSPE_MIPS} ${XSPE_ISEL_CORE} ${XSPE_ISEL_MIPS} ${XSPE_ISEL_MIPSMIPS}
-        ${CMAKE_CURRENT_LIST_DIR}/mips.lisp)
+        ${CMAKE_CURRENT_LIST_DIR}/mipssets.lisp ${CMAKE_CURRENT_LIST_DIR}/mips.lisp)
     # R3000A -> IA-32 (src/isel/i386.lisp, mipsi386.lisp): each model's tiles, priced by its cost model (i486:
     # intel486, i586: p5, i686: p6); every covering sampled and proved; the forms of the plans, each in the
     # model. Then the host map (:xor k) of the build model: the XOR in the access plans
@@ -229,7 +230,8 @@ if(NOT XSPE_MIPS_BUS)
         i386_files(f ${m} ${PROJECT_SOURCE_DIR}/tests/isa/i386/feat0.lisp)
         set(mipsi386_${m} ${XSPE_CORE} ${XSPE_MIPS} ${f} ${PROJECT_SOURCE_DIR}/src/isa/i386/cost/${xspe_i386_cost_${m}}.lisp
             ${PROJECT_SOURCE_DIR}/src/isa/i386/cost.lisp ${XSPE_ISEL_CORE} ${XSPE_ISEL_I386} ${XSPE_ISEL_MIPSI386})
-        xspe_eval_test(isel_mipsi386_${m} ${mipsi386_${m}} ${CMAKE_CURRENT_LIST_DIR}/mipsi386.lisp)
+        xspe_eval_test(isel_mipsi386_${m} ${mipsi386_${m}} ${CMAKE_CURRENT_LIST_DIR}/mipssets.lisp
+            ${CMAKE_CURRENT_LIST_DIR}/mipsi386.lisp)
     endforeach()
     list(REMOVE_ITEM mipsi386_i686 ${XSPE_CORE})
     xspe_eval_test(isel_mipsi386_xor ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/tests/isa/x86/map-xor.lisp ${mipsi386_i686}
@@ -243,6 +245,15 @@ i386_files(isel_vr_i386 i486 ${PROJECT_SOURCE_DIR}/tests/isa/i386/feat0.lisp)
 xspe_eval_test(isel_vr4300i386 ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/tests/isa/mips/vrhle.lisp ${isel_vr} ${isel_vr_i386}
     ${PROJECT_SOURCE_DIR}/src/isa/i386/cost/i486.lisp ${PROJECT_SOURCE_DIR}/src/isa/i386/cost.lisp
     ${XSPE_ISEL_CORE} ${XSPE_ISEL_I386} ${XSPE_ISEL_MIPSI386} ${CMAKE_CURRENT_LIST_DIR}/vr4300i386.lisp)
+# The Allegrex (the PSP's CPU, a 32-bit MIPS with no load delay) -> IA-32 (i686), the R3000A's pair on its
+# description alone (allegrex, the flat memory): every covering sampled and proved, then the count of the
+# instructions the pair covers, per instruction set (mipssets.lisp)
+xspe_mips_files(isel_alx allegrex OFF)
+i386_files(isel_alx_i386 i686 ${PROJECT_SOURCE_DIR}/tests/isa/i386/feat0.lisp)
+xspe_eval_test(isel_alxi386 ${XSPE_CORE} ${isel_alx} ${isel_alx_i386}
+    ${PROJECT_SOURCE_DIR}/src/isa/i386/cost/p6.lisp ${PROJECT_SOURCE_DIR}/src/isa/i386/cost.lisp
+    ${XSPE_ISEL_CORE} ${XSPE_ISEL_I386} ${XSPE_ISEL_MIPSI386} ${CMAKE_CURRENT_LIST_DIR}/mipssets.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/alxi386.lisp)
 # SPU -> IA-32 (i686), the PS3 on MS-DOS: a 128-bit register as four words of 32 bits (spui386.lisp);
 # every word's plan proved
 i386_files(isel_spu_i386 i686 ${PROJECT_SOURCE_DIR}/tests/isa/i386/feat0.lisp)

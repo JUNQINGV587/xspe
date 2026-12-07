@@ -71,4 +71,10 @@ forms the model i586 has not:
 select (unsigned min): [NIL]
 its forms:
 tiles: 245, CMOVcc pairs among them: 0
+r3000a -> i386 (i586), the CPU's own instructions: 32 of 58 instructions covered
+r3000a -> i386 (i586), coprocessor 0 (system control): 0 of 8 instructions covered
+r3000a -> i386 (i586), coprocessor 1 (the PS1 has none): 0 of 9 instructions covered
+r3000a -> i386 (i586), coprocessor 2 (the GTE): 0 of 31 instructions covered
+r3000a -> i386 (i586), coprocessor 3 (the PS1 has none): 0 of 9 instructions covered
+r3000a -> i386 (i586): 32 of 115 instructions covered
 [exit 0]
