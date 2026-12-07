@@ -104,6 +104,11 @@
                      (sm53io-floats x) (sm53io-relaxed x))
       (host-write-string "  banks ")
       (host-write-hex (sm53io-bank-mask x) 16)
+      (host-write-string " units ")
+      (host-write-hex (sm53io-tex-used x) 8)
+      (dotimes (u 4)
+        (host-write-string " ")
+        (host-write-hex (aref (sm53io-tex-word x) u) 8))
       (host-newline))))
 
 (defmacro low-xl-calls ()

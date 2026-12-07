@@ -270,7 +270,8 @@ The translator is generated from SM53's description (`define-spv-translator`,
 | fragment outputs | registers at the end: four for each enabled colour target, then the sample mask, then the depth |
 | dual vertex program | one module, two parts (`PARTS`): VertexA's end goes on to VertexB; the header is B's with the union of the maps (`MX-SPH-DUAL`, unverified) |
 | constant banks | a storage buffer, set 1 binding 2 (the draw's data block, `host-vkp-bind-gcn`): entry 18 g + b (bind group g, bank b) at words 2 e (the bank's first word) and 2 e + 1 (its words); a word past them reads 0 |
-| cache | `src/present/progs.lisp`: by address, prefix, stage and key; good while no write over its pages (the texture cache's buckets) and its bytes hash the same |
+| textures (step 9g) | TEXS, TLDS, TLD4S, TEX and TLD (`src/isa/sm53/tex.lisp`) read the handle word OFFSET of the file `TH` (`:io :handles`) and call the core's `SHADE-TEX-SAMPLE`, `-FETCH` and `-GATHER`, one component each; the tiles of `spv.lisp` write one image instruction for a block's four components. Each handle word the module reads is a unit of set 0: the fragment stage's units 0-15, the vertex stage's 16-19. At the draw, the handle is word OFFSET of the stage's constant bank that `SET_BINDLESS_TEXTURE` selects; its TIC and TSC entries give the texture and the sampler (`MX-DERIVE-TEXTURE`). A unit that is not made refuses the draw (reason 7), and an integer texture too (reason 8) |
+| cache | `src/present/progs.lisp`: by address, prefix, stage and key; good while no write over its pages (the texture cache's buckets) and its bytes hash the same. An entry keeps its module's units (`PROGS-UNIT`: the handle word, the sample's flags and dimension) |
 
 ## Tests
 
@@ -285,8 +286,8 @@ The translator is generated from SM53's description (`define-spv-translator`,
 | `isel_rsxspv_gpu` | 52 random and structured programs, the interpreters against the device (compute harness, `tests/isel/gpurun.c`) |
 | `present_gpu`, `present_texgpu` | frames drawn with translated programs on the device |
 | `lower_recurse`, `lower_condmod` | the ctil fixes the translator needed |
-| `lower_sm53spv`, `isel_sm53spv_val` | SM53's translator: stage programs with their interfaces (`SM53IO`: ALD, AST, IPA, the colour from registers, a dual vertex program, an unmapped word), through `spirv-val` |
-| `present_mxdrawt`, `present_mxdraw` | the Switch's first draws: translated, cached, a dual vertex program, a branch refused |
+| `lower_sm53spv`, `isel_sm53spv_val` | SM53's translator: stage programs with their interfaces (`SM53IO`: ALD, AST, IPA, the colour from registers, a dual vertex program, an unmapped word; TEXS, TEX with two units, TLDS and TLD4S), through `spirv-val` |
+| `present_mxdrawt`, `present_mxdraw` | the Switch's first draws: translated, cached, a dual vertex program, a branch refused, a textured draw (TEXS by a bound handle), a handle with no header refused |
 | `sm53spv_corpus` | local only: the build's translator on a ScarletNX shader corpus (`XSPE_TEST_SM53_CORPUS`), counts |
 
 ## Open

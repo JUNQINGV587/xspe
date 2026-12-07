@@ -73,13 +73,14 @@
 (in-package :isa.maxwell)
 
 (declaim (type (unsigned-byte 64) *mx-vk-unshaded* *mx-vk-drawn*)
-         (type (simple-array (unsigned-byte 64) (8)) *mx-vk-why*))
+         (type (simple-array (unsigned-byte 64) (10)) *mx-vk-why*))
 (defparameter *mx-vk-unshaded* 0)        ; draws not drawn: a program not translated (the reasons in *MX-VK-WHY*)
 (defparameter *mx-vk-drawn* 0)           ; draws drawn
 ;; the programs refused, by reason: 0 the slot off, 1 the header (MX-SPH-IFACE), 2 the translator (its reason
 ;; said: flow, a word with no place in the interface, ...), 3 the module, 4 a vertex attribute of an integer type,
-;; 5 the data block, 6 an integer colour target
-(defparameter *mx-vk-why* (make-array 8 :element-type '(unsigned-byte 64) :initial-element 0))
+;; 5 the data block, 6 an integer colour target, 7 a texture unit not made (MX-VK-UNITS: the handle, the header, the
+;; image, or a form the texture's kind or format cannot take), 8 an integer texture (the modules sample floats)
+(defparameter *mx-vk-why* (make-array 10 :element-type '(unsigned-byte 64) :initial-element 0))
 
 (defun mx-vk-unshaded (p why)
   "a draw whose programs are not translated, or whose data is not made: refused, counted, said once"
@@ -104,7 +105,7 @@
   `(isel:define-spv-translator mxspv :isa isa.sm53::sm53
      :hosts ,(if (eq (build-value :mode :hle) :mle) '(:spv-float-flush :spv-float) '(:spv-float-flush-any :spv-float-any))
      :decode isa.sm53::sm53-decode :guard isa.sm53::sm53-guard :skip isa.sm53::sm53-sched-p
-     :io (:in isa.sm53::ain :out isa.sm53::aout)
+     :io (:in isa.sm53::ain :out isa.sm53::aout :handles isa.sm53::th)
      :arrays ((isa.sm53::*sm53-cb* :bank-words 16384 :set 1 :storage 2))
      :names (isa.sm53::exit
              isa.sm53::mov-r isa.sm53::mov-c isa.sm53::mov-i isa.sm53::mov32i
@@ -120,7 +121,8 @@
              isa.sm53::bra
              isa.sm53::fadd-r isa.sm53::fadd-c isa.sm53::fmul-r isa.sm53::ffma-r isa.sm53::fmnmx-r
              isa.sm53::fsetp-r isa.sm53::fset-r isa.sm53::fcmp-r isa.sm53::rro-r isa.sm53::fchk-r isa.sm53::mufu
-             isa.sm53::ald isa.sm53::ast isa.sm53::ipa)))
+             isa.sm53::ald isa.sm53::ast isa.sm53::ipa
+             isa.sm53::texs isa.sm53::tlds isa.sm53::tld4s isa.sm53::tex isa.sm53::tld)))
 ;; in ISEL's package, as the translator's own functions are: DEFSTRUCT interns its constructor and accessors in
 ;; the package of its expansion
 (in-package :isel)
@@ -134,6 +136,8 @@
 (defvar *mx-sph-b* (make-array 20 :element-type '(unsigned-byte 32) :initial-element 0))
 (defvar *mx-sph* (make-array 20 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *mx-vk-mask* (make-array 2 :element-type '(unsigned-byte 64) :initial-element 0)) ; this draw's banks
+(declaim (type (simple-array (unsigned-byte 32) (2)) *mx-vk-entry*))
+(defparameter *mx-vk-entry* (make-array 2 :element-type '(unsigned-byte 32) :initial-element 0)) ; their cache entries
 
 (defun mx-gpu-read32 (gva)
   "the word at GPU address GVA, 0 where no page is"
@@ -176,19 +180,20 @@
                      (mx-is :3d set-vertex-attribute-a numerical-type num-uint a)))
         (return-from mx-vk-integer 1)))))
 
-(defmacro define-mx-color-integer ()
-  "MX-COLOR-INTEGER: 1 for the texel format of a colour format whose name says SINT or UINT (fmtgfx.lisp)"
-  `(defun mx-color-integer (c)
+(defmacro define-mx-integer (fn kind)
+  "FN: 1 for the texel format of a KIND format (fmtgfx.lisp: :color, :texture) whose name says SINT or UINT"
+  `(defun ,fn (c)
      (declare (type (unsigned-byte 32) c))
      (case c
        (,(or (loop for f in (mx-gfx-formats) for code from +mx-texfmt-first+
-                   when (and (eq (second f) :color)
+                   when (and (eq (second f) kind)
                              (or (search "SINT" (string-upcase (first f))) (search "UINT" (string-upcase (first f)))))
                      collect code)
              '(-1))
         1)
        (otherwise 0))))
-(define-mx-color-integer)
+(define-mx-integer mx-color-integer :color)
+(define-mx-integer mx-texture-integer :texture)
 
 (defun mx-vk-translate (p stage a b)
   "the module of STAGE's program at GPU address B (A its VertexA, 0 for none), translated -> its cache entry, its
@@ -200,7 +205,10 @@
     (if (= a 0)
         (dotimes (i 20) (setf (aref *mx-sph* i) (aref *mx-sph-b* i)))
         (mx-sph-dual (mx-sph-read a *mx-sph-a*) *mx-sph-b* *mx-sph*))
-    (setf (isel::mxspv-stage x) stage (isel::mxspv-array-base x) (if (= stage (gfx-code shade-stage vertex)) 0 72))
+    ;; set 0's units: the fragment stage's 0 .. 15, the vertex stage's 16 .. 19 (docs/shade.md)
+    (setf (isel::mxspv-stage x) stage (isel::mxspv-array-base x) (if (= stage (gfx-code shade-stage vertex)) 0 72)
+          (isel::mxspv-unit-base x) (if (= stage (gfx-code shade-stage vertex)) 16 0)
+          (isel::mxspv-unit-count x) (if (= stage (gfx-code shade-stage vertex)) 4 16))
     (if (= (mx-sph-iface *mx-sph* stage (isel::mxspv-iface x) (isel::mxspv-in-map x) (isel::mxspv-in-scale x) (isel::mxspv-out-word x)
                          (isel::mxspv-out-reg x))
            0)
@@ -241,6 +249,15 @@
         (declare (type (unsigned-byte 32) i))
         (unless (= present::*progs-evicted* 0)
           (isa.vk:host-vk-destroy-shader-module (present:pr-device p) present::*progs-evicted* 0))
+        ;; the units the module samples: the handle word, the sample's flags and dimension (MX-VK-UNITS)
+        (unless (= h 0)
+          (let ((f (isel::mxspv-iface x)))
+            (dotimes (k (isel::mxspv-unit-count x))
+              (let ((w (aref (isel::mxspv-tex-word x) k)) (u (+ (isel::mxspv-unit-base x) k)))
+                (declare (type (unsigned-byte 32) w u))
+                (unless (= w #xFFFFFFFF)
+                  (present::progs-set-unit i u (logior (logand w #xFFFF) (ash (aref (sif-sampler-flags f) u) 16)
+                                                       (ash (aref (sif-sampler-dim f) u) 24))))))))
         (when (and (= h 0) (>= lib:*fmt-verbose* 1))
           (say 0 "maxwell: the program at 0x" (hex b 10) " (stage " (udec stage) ") is not translated: reason "
                (udec (isel::mxspv-why x)) " at word " (udec (isel::mxspv-fail-pc x))))
@@ -259,12 +276,14 @@
                 (= (present::progs-check i (mx-vk-hash b (ldb (byte 32 0) (present::progs-extra i))
                                                        a (ldb (byte 32 32) (present::progs-extra i))))
                    0))
-      (setf (aref *mx-vk-mask* (if (= stage (gfx-code shade-stage vertex)) 0 1)) (present::progs-mask i))
+      (setf (aref *mx-vk-mask* (if (= stage (gfx-code shade-stage vertex)) 0 1)) (present::progs-mask i)
+            (aref *mx-vk-entry* (if (= stage (gfx-code shade-stage vertex)) 0 1)) i)
       (when (= (present::progs-handle i) 0) (mx-vk-unshaded p 2))
       (return-from mx-vk-program (present::progs-handle i)))
     (let ((j (mx-vk-translate p stage a b)))
       (declare (type (unsigned-byte 32) j))
-      (setf (aref *mx-vk-mask* (if (= stage (gfx-code shade-stage vertex)) 0 1)) (present::progs-mask j))
+      (setf (aref *mx-vk-mask* (if (= stage (gfx-code shade-stage vertex)) 0 1)) (present::progs-mask j)
+            (aref *mx-vk-entry* (if (= stage (gfx-code shade-stage vertex)) 0 1)) j)
       (when (= (present::progs-handle j) 0)
         (mx-vk-unshaded p (case (isel::mxspv-why *mx-xl*) (255 1) (254 3) (otherwise 2))))
       (present::progs-handle j))))
@@ -339,8 +358,12 @@
       (let ((i (present::texcache-find (gs texture u address) code w h d (gs texture u levels) (gs texture u layout)
                                       tile pitch size)))
         (declare (type (unsigned-byte 32) i))
-        (unless (= present::*texcache-evicted* 0) (present:host-vkp-image-free present::*texcache-evicted*))
+        (unless (= present::*texcache-evicted* 0)
+          (mx-vk-views-drop p present::*texcache-evicted*)
+          (present:host-vkp-image-free present::*texcache-evicted*))
         (when (= present::*texcache-fresh* 1)
+          ;; the uploads and the image's moves are outside a rendering
+          (present:present-end-pass p)
           (let ((at (if bl
                         (present::detile-reserve p size (* wb rows d))
                         (present::present-upload-block p (* wb rows d))))
@@ -365,9 +388,173 @@
             (when (= image 0) (return-from mx-vk-texture (mx-vk-tex-refuse gfx u 2)))
             (present:host-vkp-image-use image 3)
             (present:host-vkp-texture-copy image 0 0 w h d dst)
+            (present:host-vkp-image-use image 1)
             (present::texcache-uploaded i)
             (setq *mx-vk-tex-made* (+ *mx-vk-tex-made* 1))))
         (present::texcache-image i)))))
+
+;;; ---- the draw's texture units (step 9g) ----------------------------------------------------------------------
+;;; A module names its units by the handle words it reads (the translator's TEX-WORD, kept by the program cache:
+;;; PROGS-UNIT, the word | the sample's flags << 16 | its dimension << 24). At the draw a unit's handle is word W
+;;; of the stage's constant bank SET_BINDLESS_TEXTURE selects ([SCARLETNX] the handle at c[bank][4 offset];
+;;; the bank of the 3D engine's method 0x982), the texture and sampler derived from it (MX-DERIVE-TEXTURE through
+;;; the TIC and TSC pools), and the image made or found (MX-VK-TEXTURE). The views and samplers are kept here,
+;;; by image and by the sampler's eight TSC words. A unit that cannot be made refuses the draw (reason 7): the
+;;; module reads it. So does a texture of an integer format (reason 8: the modules sample floats), a depth
+;;; compare of a texture that is not a depth format, a 3D sample of a 2D texture (or the reverse), and an array
+;;; (the TIC's array types are not derived yet).
+
+(defmacro +mx-vk-views+ () 64)
+(defmacro +mx-vk-samplers+ () 64)
+(defstruct (mx-vk-units (:conc-name mvu-))
+  (view-image (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (64)))
+  (view-key (make-array 64 :element-type '(unsigned-byte 64) :initial-element 0) :type (simple-array (unsigned-byte 64) (64)))
+  (view-handle (make-array 64 :element-type '(unsigned-byte 64) :initial-element 0) :type (simple-array (unsigned-byte 64) (64)))
+  (view-next 0 :type (unsigned-byte 32))
+  (sampler-key (make-array 64 :element-type '(unsigned-byte 64) :initial-element 0) :type (simple-array (unsigned-byte 64) (64)))
+  (sampler-handle (make-array 64 :element-type '(unsigned-byte 64) :initial-element 0) :type (simple-array (unsigned-byte 64) (64)))
+  (sampler-next 0 :type (unsigned-byte 32))
+  ;; this draw's units: views, samplers, layouts (VK-TEXTURE-WRITES)
+  (views (make-array 20 :element-type '(unsigned-byte 64) :initial-element 0) :type (simple-array (unsigned-byte 64) (20)))
+  (samplers (make-array 20 :element-type '(unsigned-byte 64) :initial-element 0) :type (simple-array (unsigned-byte 64) (20)))
+  (layouts (make-array 20 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (20))))
+(declaim (type mx-vk-units *mx-vk-units*))
+(defparameter *mx-vk-units* (make-mx-vk-units))
+
+(defun mx-vk-views-drop (p image)
+  "the views of IMAGE destroyed (its image is given back)"
+  (declare (type present:present p) (type (unsigned-byte 32) image))
+  (let ((c *mx-vk-units*))
+    (dotimes (i (+mx-vk-views+))
+      (when (and (= (aref (mvu-view-image c) i) image) (/= (aref (mvu-view-handle c) i) 0))
+        (isa.vk:vk-destroy-image-view (present:pr-device p) (aref (mvu-view-handle c) i))
+        (setf (aref (mvu-view-image c) i) 0 (aref (mvu-view-handle c) i) 0))))
+  nil)
+
+(defun mx-vk-view (p image format view-type swizzle aspect)
+  "a view of IMAGE (level 0, layer 0), kept or made -> its handle, 0 on failure"
+  (declare (type present:present p) (type (unsigned-byte 32) image format view-type swizzle aspect))
+  (let ((c *mx-vk-units*) (key (present:present-mix (logior format (ash view-type 32) (ash aspect 40)) swizzle)))
+    (declare (type (unsigned-byte 64) key))
+    (dotimes (i (+mx-vk-views+))
+      (when (and (= (aref (mvu-view-image c) i) image) (/= (aref (mvu-view-handle c) i) 0)
+                 (= (aref (mvu-view-key c) i) key))
+        (return-from mx-vk-view (aref (mvu-view-handle c) i))))
+    (let ((v (isa.vk:vk-emit-image-view present::*present-arena* (present:pr-device p)
+                                        (present:host-vkp-image-handle image) format view-type swizzle aspect 1 1))
+          (slot (mvu-view-next c)))
+      (declare (type (unsigned-byte 64) v) (type (unsigned-byte 32) slot))
+      (isa.vk:vka-reset present::*present-arena*)
+      (unless (= v 0)
+        ;; TODO: a view taken over may still be read by the frame being recorded (as the PS4's)
+        (unless (= (aref (mvu-view-handle c) slot) 0)
+          (isa.vk:vk-destroy-image-view (present:pr-device p) (aref (mvu-view-handle c) slot)))
+        (setf (aref (mvu-view-image c) slot) image (aref (mvu-view-key c) slot) key (aref (mvu-view-handle c) slot) v
+              (mvu-view-next c) (mod (+ slot 1) (+mx-vk-views+))))
+      v)))
+
+(defun mx-vk-sampler (p u)
+  "the sampler of unit U of *MX-GFX* (derived from *MX-TSC*), kept by its TSC words or made -> its handle"
+  (declare (type present:present p) (type (unsigned-byte 32) u))
+  (let ((c *mx-vk-units*) (key #xCBF29CE484222325))
+    (declare (type (unsigned-byte 64) key))
+    (dotimes (i 8) (setq key (present:present-mix key (aref *mx-tsc* i))))
+    (dotimes (i (+mx-vk-samplers+))
+      (when (and (= (aref (mvu-sampler-key c) i) key) (/= (aref (mvu-sampler-handle c) i) 0))
+        (return-from mx-vk-sampler (aref (mvu-sampler-handle c) i))))
+    (let ((s (isa.vk:vk-emit-sampler present::*present-arena* (present:pr-device p) *mx-gfx* u))
+          (slot (mvu-sampler-next c)))
+      (declare (type (unsigned-byte 64) s) (type (unsigned-byte 32) slot))
+      (isa.vk:vka-reset present::*present-arena*)
+      (unless (= s 0)
+        ;; TODO: a sampler taken over may still be read by the frame being recorded (as the PS4's)
+        (unless (= (aref (mvu-sampler-handle c) slot) 0)
+          (isa.vk:vk-destroy-sampler (present:pr-device p) (aref (mvu-sampler-handle c) slot)))
+        (setf (aref (mvu-sampler-key c) slot) key (aref (mvu-sampler-handle c) slot) s
+              (mvu-sampler-next c) (mod (+ slot 1) (+mx-vk-samplers+))))
+      s)))
+
+(defun mx-vk-swizzle (code u)
+  "the view's component mapping of unit U of *MX-GFX*: the header's sources over format CODE's channels"
+  (declare (type (unsigned-byte 32) code u))
+  (let ((gfx *mx-gfx*) (w 0))
+    (declare (type (unsigned-byte 32) w))
+    (dotimes (o 4)
+      (let* ((s (case o (0 (gs texture u swizzle-r)) (1 (gs texture u swizzle-g)) (2 (gs texture u swizzle-b))
+                  (otherwise (gs texture u swizzle-a))))
+             (v (if (< s (gfx-code component-swizzle r))
+                    s
+                    (isa.vk:vk-texture-channel code (- s (gfx-code component-swizzle r))))))
+        (declare (type (unsigned-byte 32) s v))
+        (setq w (logior w (ash v (* 8 o))))))
+    w))
+
+(defun mx-vk-handle (ch stage w)
+  "handle word W of STAGE's bound handles: word W of its constant bank SET_BINDLESS_TEXTURE selects, 0 past the
+   bank's size (as the data block's reads, step 9f's Q6)"
+  (declare (type (unsigned-byte 32) ch w) (type (unsigned-byte 8) stage))
+  (let* ((gfx *mx-gfx*)
+         (bank (mxf :3d set-bindless-texture constant-buffer-slot-select (reg-3d ch set-bindless-texture)))
+         (e (+ (* 18 (if (= stage (gfx-code shade-stage vertex)) 0 4)) bank))
+         (size (gs constant-buffer e size)) (address (gs constant-buffer e address)))
+    (declare (type (unsigned-byte 32) bank e size) (type (unsigned-byte 64) address))
+    (if (or (= address 0) (>= (* 4 w) size)) 0 (mx-gpu-read32 (+ address (* 4 w))))))
+
+(defun mx-vk-unit (p ch stage u word)
+  "unit U for the module's WORD (PROGS-UNIT's) of STAGE: its view, sampler and layout in *MX-VK-UNITS* -> 0, or
+   the draw's reason (7, 8)"
+  (declare (type present:present p) (type (unsigned-byte 32) ch u word) (type (unsigned-byte 8) stage))
+  (let* ((c *mx-vk-units*) (gfx *mx-gfx*) (flags (ldb (byte 8 16) word)) (dim (ldb (byte 8 24) word))
+         (shadow (logtest flags +shade-sample-shadow+))
+         (image (if (logtest flags +shade-sample-array+) 0 (mx-vk-texture p ch u (mx-vk-handle ch stage (logand word #xFFFF))))))
+    (declare (type (unsigned-byte 32) flags dim image))
+    (when (= image 0) (return-from mx-vk-unit 7))
+    (let* ((code (gs texture u format)) (vkf (isa.vk:vk-format-of code :texture))
+           (depth (isa.vk:vk-depth-format-p vkf)) (d3 (= (gs texture u kind) (gfx-code texture-kind d3))))
+      (declare (type (unsigned-byte 32) code vkf))
+      (cond ((= (mx-texture-integer code) 1) 8)
+            ((or (and shadow (not depth)) (not (eq d3 (= dim (gfx-code shade-dim dim-3d))))) 7)
+            (t
+             (let ((view (mx-vk-view p image vkf
+                                     (if d3 (isa.vk:vk-value VK_IMAGE_VIEW_TYPE_3D) (isa.vk:vk-value VK_IMAGE_VIEW_TYPE_2D))
+                                     (mx-vk-swizzle code u)
+                                     (if depth (isa.vk:vk-value VK_IMAGE_ASPECT_DEPTH_BIT)
+                                         (isa.vk:vk-value VK_IMAGE_ASPECT_COLOR_BIT))))
+                   (sampler (mx-vk-sampler p u)))
+               (declare (type (unsigned-byte 64) view sampler))
+               (if (or (= view 0) (= sampler 0))
+                   7
+                   (progn
+                     (setf (aref (mvu-views c) u) view (aref (mvu-samplers c) u) sampler
+                           (aref (mvu-layouts c) u) (isa.vk:vk-value VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL))
+                     0))))))))
+
+(defun mx-vk-units (p ch)
+  "the units the draw's two modules sample (*MX-VK-ENTRY*'s), made and bound at set 0 -> 0, or the draw's reason"
+  (declare (type present:present p) (type (unsigned-byte 32) ch))
+  (let ((c *mx-vk-units*) (mask 0))
+    (declare (type (unsigned-byte 32) mask))
+    (dotimes (s 2)
+      (let ((e (aref *mx-vk-entry* s)) (stage (if (= s 0) (gfx-code shade-stage vertex) (gfx-code shade-stage fragment))))
+        (declare (type (unsigned-byte 32) e) (type (unsigned-byte 8) stage))
+        (dotimes (u 20)
+          (let ((word (present::progs-unit e u)))
+            (declare (type (unsigned-byte 32) word))
+            (unless (= word #xFFFFFFFF)
+              (let ((why (mx-vk-unit p ch stage u word)))
+                (declare (type (unsigned-byte 32) why))
+                (unless (= why 0) (return-from mx-vk-units why))
+                (setq mask (logior mask (ash 1 u)))))))))
+    (unless (= mask 0)
+      (let* ((a present::*present-arena*)
+             (writes (isa.vk:vk-texture-writes a mask (mvu-views c) (mvu-samplers c) (mvu-layouts c) 0)))
+        (declare (type (unsigned-byte 64) writes))
+        (unless (= writes 0)
+          (isa.vk:vk-emit-descriptors a (present:pr-cb p) (present:pr-layout p) (present:pr-device p)
+                                      (present:host-vkp-texture-pool) (present:host-vkp-texture-set-layout)
+                                      (logcount mask) writes))
+        (isa.vk:vka-reset a)))
+    0))
 
 (defun mx-vk-data (p)
   "the draw's data block: the table of the constant banks of *MX-GFX* (90 entries) and the banks the programs read
@@ -413,7 +600,11 @@
     (let ((fs (mx-vk-program p ch (gfx-code shade-stage fragment))))
       (declare (type (unsigned-byte 64) fs))
       (when (= fs 0) (return-from mx-vk-draw nil))
+      ;; the data block first: its window takes 16 MiB of a chunk, the textures' uploads less
       (when (= (mx-vk-data p) 0) (return-from mx-vk-draw (mx-vk-unshaded p 5)))
+      (let ((why (mx-vk-units p ch)))
+        (declare (type (unsigned-byte 32) why))
+        (unless (= why 0) (return-from mx-vk-draw (mx-vk-unshaded p why))))
       (when (= (present::present-draw p *mx-gfx* vs fs) 1) (setq *mx-vk-drawn* (+ *mx-vk-drawn* 1)))))
   nil)
 
@@ -423,9 +614,25 @@
   (present::progs-reset)
   nil)
 
-(defun present::present-gpu-close (p)
-  "the program cache's modules destroyed"
+(defun mx-vk-units-close (p)
+  "the kept views and samplers destroyed"
   (declare (type present:present p))
+  (let ((c *mx-vk-units*))
+    (dotimes (i (+mx-vk-views+))
+      (unless (= (aref (mvu-view-handle c) i) 0)
+        (isa.vk:vk-destroy-image-view (present:pr-device p) (aref (mvu-view-handle c) i)))
+      (setf (aref (mvu-view-handle c) i) 0 (aref (mvu-view-image c) i) 0))
+    (dotimes (i (+mx-vk-samplers+))
+      (unless (= (aref (mvu-sampler-handle c) i) 0)
+        (isa.vk:vk-destroy-sampler (present:pr-device p) (aref (mvu-sampler-handle c) i)))
+      (setf (aref (mvu-sampler-handle c) i) 0 (aref (mvu-sampler-key c) i) 0))
+    (setf (mvu-view-next c) 0 (mvu-sampler-next c) 0))
+  nil)
+
+(defun present::present-gpu-close (p)
+  "the program cache's modules destroyed, and the units' views and samplers"
+  (declare (type present:present p))
+  (mx-vk-units-close p)
   (dotimes (i (present::+progs-entries+))
     (unless (= (present::progs-handle i) 0)
       (isa.vk:host-vk-destroy-shader-module (present:pr-device p) (present::progs-handle i) 0)))

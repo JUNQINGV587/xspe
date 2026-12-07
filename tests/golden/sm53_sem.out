@@ -156,6 +156,6 @@ r2p byte 1 to CC                 0000000A
 step moves pc                    00003010
 mask: lane 0 inactive            00000001
 mask: lane 1 runs                00000002
-252 encodings, 190 with semantics
+252 encodings, 197 with semantics
 PASS
 [exit 0]

@@ -47,6 +47,8 @@
   (handle (make-array 512 :element-type 'u64 :initial-element 0) :type (simple-array u64 (512)))
   (mask (make-array 512 :element-type 'u64 :initial-element 0) :type (simple-array u64 (512)))
   (extra (make-array 512 :element-type 'u64 :initial-element 0) :type (simple-array u64 (512)))  ; the machine's
+  ;; 20 words an entry: its texture units (the machine's words)
+  (units (make-array 10240 :element-type 'u32 :initial-element #xFFFFFFFF) :type (simple-array u32 (10240)))
   (count 0 :type u32) (next 0 :type u32)
   (hits 0 :type u32) (made 0 :type u32) (failed 0 :type u32) (written 0 :type u32) (evicted 0 :type u32))
 
@@ -95,6 +97,7 @@
           (aref (pgc-hash c) i) hash (aref (pgc-start c) i) start (aref (pgc-bytes c) i) bytes
           (aref (pgc-serial c) i) (texcache-now) (aref (pgc-handle c) i) handle (aref (pgc-mask c) i) mask
           (aref (pgc-extra c) i) extra)
+    (dotimes (u 20) (setf (aref (pgc-units c) (+ (* 20 i) u)) #xFFFFFFFF))
     (if (= handle 0)
         (setf (pgc-failed c) (+ (pgc-failed c) 1))
         (setf (pgc-made c) (+ (pgc-made c) 1)))
@@ -105,6 +108,11 @@
 (defun progs-extra (i) (declare (type u32 i)) (aref (pgc-extra *progs*) i))
 (defun progs-start (i) (declare (type u32 i)) (aref (pgc-start *progs*) i))
 (defun progs-bytes (i) (declare (type u32 i)) (aref (pgc-bytes *progs*) i))
+(defun progs-unit (i u) (declare (type u32 i u)) (aref (pgc-units *progs*) (+ (* 20 i) u)))
+(defun progs-set-unit (i u word)
+  (declare (type u32 i u word))
+  (setf (aref (pgc-units *progs*) (+ (* 20 i) u)) word)
+  nil)
 
 (defun progs-say ()
   (let ((c *progs*))

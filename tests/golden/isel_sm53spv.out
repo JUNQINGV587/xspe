@@ -55,7 +55,7 @@ lop32i [13018] (:GPR ISA.SM53::RD): 6 steps (:SLOT CC 4): 26 steps when 5 guards
 lop32i [0] when 2 guards verified 8/8
 lop3-r [4012] (:GPR ISA.SM53::RD): 8 steps (:SLOT PR 8): 7 steps when 11 guards verified 0/0
 lop3-r [8024] (:GPR ISA.SM53::RD): 8 steps (:SLOT CC 4): 10 steps (:SLOT PR 8): 7 steps when 20 guards verified 0/0
-lop3-r [4012] (:SLOT PR 8): 7 steps when 3 guards verified 4/4
+lop3-r [4012] (:SLOT PR 8): 7 steps when 3 guards verified 8/8
 lop3-c [0] (:GPR ISA.SM53::RD): 8 steps when 10 guards verified 0/0
 lop3-c [4012] (:GPR ISA.SM53::RD): 8 steps (:SLOT CC 4): 10 steps when 19 guards verified 0/0
 lop3-c [0] when 2 guards verified 8/8
@@ -128,7 +128,7 @@ shr-i [0] when 1 guards verified 8/8
 bfe-r [0] when 2 guards verified 8/8
 bfe-c [0] when 2 guards verified 8/8
 bfe-i [2006] (:GPR ISA.SM53::RD): 4 steps when 6 guards verified 8/8
-bfe-i [0] (:GPR ISA.SM53::RD): 1 steps when 5 guards verified 7/7
+bfe-i [0] (:GPR ISA.SM53::RD): 1 steps when 5 guards verified 5/5
 bfe-i [16036] (:SLOT CC 4): 12 steps (:GPR ISA.SM53::RD): 4 steps when 8 guards verified 8/8
 bfe-i [5006] (:GPR ISA.SM53::RD): 5 steps when 6 guards verified 8/8
 bfe-i [0] when 2 guards verified 8/8
@@ -177,16 +177,16 @@ imul32i [0] when 1 guards verified 8/8
 imad-r [5026] (:GPR ISA.SM53::RD): 8 steps when 5 guards verified 8/8
 imad-r [8038] (:GPR ISA.SM53::RD): 12 steps when 5 guards verified 8/8
 imad-r [0] when 1 guards verified 8/8
-imad-rc [5026] (:GPR ISA.SM53::RD): 8 steps when 5 guards verified 4/4
-imad-rc [8038] (:GPR ISA.SM53::RD): 12 steps when 5 guards verified 4/4
+imad-rc [5026] (:GPR ISA.SM53::RD): 8 steps when 5 guards verified 0/0
+imad-rc [8038] (:GPR ISA.SM53::RD): 12 steps when 5 guards verified 0/0
 imad-rc [0] when 1 guards verified 8/8
-imad-cr [5026] (:GPR ISA.SM53::RD): 8 steps when 5 guards verified 4/4
-imad-cr [8038] (:GPR ISA.SM53::RD): 12 steps when 5 guards verified 4/4
+imad-cr [5026] (:GPR ISA.SM53::RD): 8 steps when 5 guards verified 0/0
+imad-cr [8038] (:GPR ISA.SM53::RD): 12 steps when 5 guards verified 0/0
 imad-cr [0] when 1 guards verified 8/8
 imad-i [5026] (:GPR ISA.SM53::RD): 15 steps when 5 guards verified 8/8
 imad-i [8038] (:GPR ISA.SM53::RD): 23 steps when 5 guards verified 8/8
 imad-i [0] when 1 guards verified 8/8
-imad32i [5026] (:GPR ISA.SM53::RD): 15 steps when 4 guards verified 4/4
+imad32i [5026] (:GPR ISA.SM53::RD): 15 steps when 4 guards verified 0/0
 imad32i [0] when 1 guards verified 8/8
 xmad-r [10032] (:GPR ISA.SM53::RD): 9 steps when 11 guards verified 0/0
 xmad-r [126344] (:SLOT CC 4): 71 steps (:GPR ISA.SM53::RD): 9 steps when 14 guards verified 0/0
@@ -196,12 +196,12 @@ xmad-r [0] when 3 guards verified 8/8
 xmad-rc [10032] (:GPR ISA.SM53::RD): 9 steps when 9 guards verified 0/0
 xmad-rc [13044] (:GPR ISA.SM53::RD): 11 steps when 9 guards verified 0/0
 xmad-rc [126344] (:SLOT CC 4): 71 steps (:GPR ISA.SM53::RD): 9 steps when 12 guards verified 0/0
-xmad-rc [0] when 3 guards verified 4/4
+xmad-rc [0] when 3 guards verified 0/0
 xmad-cr [9032] (:GPR ISA.SM53::RD): 8 steps when 11 guards verified 0/0
-xmad-cr [13044] (:GPR ISA.SM53::RD): 23 steps when 9 guards verified 4/4
+xmad-cr [13044] (:GPR ISA.SM53::RD): 23 steps when 9 guards verified 0/0
 xmad-cr [12044] (:GPR ISA.SM53::RD): 10 steps when 11 guards verified 0/0
 xmad-cr [116344] (:SLOT CC 4): 62 steps (:GPR ISA.SM53::RD): 8 steps when 14 guards verified 0/0
-xmad-cr [0] when 3 guards verified 4/4
+xmad-cr [0] when 3 guards verified 0/0
 xmad-i [8032] (:GPR ISA.SM53::RD): 12 steps when 10 guards verified 8/8
 xmad-i [9032] (:GPR ISA.SM53::RD): 22 steps when 8 guards verified 8/8
 xmad-i [105338] (:SLOT CC 4): 111 steps (:GPR ISA.SM53::RD): 12 steps when 12 guards verified 8/8
@@ -608,7 +608,7 @@ fmul32i: 3 plans, verified 24/24
 ffma-r: 1 plans, verified 8/8
 fmnmx-r: 1 plans, verified 8/8
 fsetp-r: 6 plans, verified 48/48
-fset-r: 9 plans, verified 44/44
+fset-r: 9 plans, verified 16/16
 mufu: 1 plans, verified 8/8
 rro-r: 3 plans, verified 24/24
 fcmp-r: 3 plans, verified 24/24
@@ -619,15 +619,15 @@ dadd-r: 0 plans, verified 0/0
 == :spv-float-any
 fadd-r: 8 plans, verified 64/64
 fadd-c: 8 plans, verified 64/64
-fadd-i: 8 plans, verified 64/64
-fadd32i: 7 plans, verified 56/56
+fadd-i: 8 plans, verified 63/64
+fadd32i: 7 plans, verified 54/56
 fmul-r: 4 plans, verified 8/8
 fmul32i: 3 plans, verified 24/24
 ffma-r: 1 plans, verified 8/8
 fmnmx-r: 7 plans, verified 56/56
 fsetp-r: 6 plans, verified 48/48
 fset-r: 9 plans, verified 72/72
-mufu: 5 plans, verified 32/40
+mufu: 5 plans, verified 35/40
 rro-r: 4 plans, verified 32/32
 fcmp-r: 3 plans, verified 24/24
 fchk-r: 1 plans, verified 8/8

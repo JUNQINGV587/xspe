@@ -18,10 +18,18 @@ ffma-rz words 0 why 9 at 1 env 1 floats 0 relaxed 0 hash CBF29CE484222325
 mufu words 5349 why 0 at 0 env 0 floats 1 relaxed 8 hash EEA4D996DA9D296D
 encoding words 0 why 1 at 1 env 0 floats 0 relaxed 0 hash CBF29CE484222325
 io-vertex words 674 why 0 at 0 env 1 floats 1 relaxed 0 hash FFF2920C6D2BCE12
-  banks 0000000000000003
+  banks 0000000000000003 units 00000000 FFFFFFFF FFFFFFFF FFFFFFFF FFFFFFFF
 io-fragment words 386 why 0 at 0 env 1 floats 1 relaxed 0 hash 1282FD06E786182E
-  banks 0000000000000000
+  banks 0000000000000000 units 00000000 FFFFFFFF FFFFFFFF FFFFFFFF FFFFFFFF
 io-dual words 485 why 0 at 0 env 0 floats 1 relaxed 0 hash FE4904E2169EA866
-  banks 0000000000000000
+  banks 0000000000000000 units 00000000 FFFFFFFF FFFFFFFF FFFFFFFF FFFFFFFF
+io-texs words 454 why 0 at 0 env 0 floats 1 relaxed 0 hash 17C9FB36ACFF90C4
+  banks 0000000000000000 units 00000001 00000002 FFFFFFFF FFFFFFFF FFFFFFFF
+io-tex words 610 why 0 at 0 env 1 floats 1 relaxed 0 hash FABB3B3CF44C3860
+  banks 0000000000000000 units 00000003 00000000 00000001 FFFFFFFF FFFFFFFF
+io-tlds words 384 why 0 at 0 env 0 floats 1 relaxed 0 hash E5C5EC9AAC818A92
+  banks 0000000000000000 units 00000001 00000000 FFFFFFFF FFFFFFFF FFFFFFFF
+io-tld4s words 459 why 0 at 0 env 0 floats 1 relaxed 0 hash 19B7B2412220EE43
+  banks 0000000000000000 units 00000001 00000000 FFFFFFFF FFFFFFFF FFFFFFFF
 io-unmapped words 0 why 10 at 1 env 0 floats 0 relaxed 0 hash CBF29CE484222325
-  banks 0000000000000000
+  banks 0000000000000000 units 00000000 FFFFFFFF FFFFFFFF FFFFFFFF FFFFFFFF

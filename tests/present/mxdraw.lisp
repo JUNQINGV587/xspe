@@ -11,6 +11,12 @@
 ;;   draw 3  a dual vertex program: VertexA (slot 0, #x300800) writes the position, VertexB (#x300C00) varying 0 =
 ;;           (0.5 0 0 0); a triangle over the left corner (-1 -1) (0 -1) (-1 3)
 ;;   draw 4  a vertex program with a branch: refused (control flow is step 9d), counted
+;;   draw 5  (step 9g) VertexB of draw 1, a triangle over the right part (0.5 -1) (3 -1) (0.5 3); the pixel program
+;;           (#x1400) samples (TEXS 2D.LZ) at (0.75, 0.5) by handle word 1 of the bank SET_BINDLESS_TEXTURE selects
+;;           (2, of the pixel group: bound at #x383000, word 0 #xFFFFFFFF and word 1 TIC 0 | TSC 1 << 20). Header 0:
+;;           pitch A8B8G8R8, 2 x 1, at #x382000: texel 0 (#x10 #x20 #x30 #xFF), texel 1 (#xC0 #x80 #x40 #xFF).
+;;           Sampler 1: clamp to edge, nearest. Its pixels are texel 1: C08040FF
+;;   draw 6  the same with handle word 0 (#xFFFFFFFF: header #xFFFFF, past the pool's last): refused, reason 7
 ;;
 ;; Lowered with the vulkan resolute (tests/present/gpu.cmake) it prints pixels of target 0; in ctil --eval
 ;; (mxdrawt.lisp) against the reference device and model.
@@ -87,6 +93,16 @@
                                (code-words '((ald :rd 0 :ra 255 :offset #x80 :size 3 :rc 255)
                                              (bra :target 32)
                                              (ast :rd 0 :ra 255 :offset #x70 :size 3 :rc 255)
+                                             (exit)))))
+          (cons #x1400 (append (ps-sph)
+                               (code-words '((mov32i :rd 4 :imm32 #x3F400000)
+                                             (mov32i :rd 5 :imm32 #x3F000000)
+                                             (texs :rd 0 :ra 4 :rb 5 :rd2 2 :offset 1 :swz 4 :ttype 2 :fp32 1)
+                                             (exit)))))
+          (cons #x1800 (append (ps-sph)
+                               (code-words '((mov32i :rd 4 :imm32 #x3F400000)
+                                             (mov32i :rd 5 :imm32 #x3F000000)
+                                             (texs :rd 0 :ra 4 :rb 5 :rd2 2 :offset 0 :swz 4 :ttype 2 :fp32 1)
                                              (exit))))))))
 
 (defmacro mxdraw-put-programs ()
@@ -109,15 +125,15 @@
     (put-f32 (+ b 32) x2) (put-f32 (+ b 36) y2) (put-f32 (+ b 40) 0.0) (put-f32 (+ b 44) 1.0))
   nil)
 
-(defun programs (vertex-a vertex-b)
-  "slot 0 (VertexA) at VERTEX-A, or off (#xFFFFFFFF); slot 1 at VERTEX-B; slot 5 the pixel program"
-  (declare (type (unsigned-byte 32) vertex-a vertex-b))
+(defun programs (vertex-a vertex-b &optional (pixel #x400))
+  "slot 0 (VertexA) at VERTEX-A, or off (#xFFFFFFFF); slot 1 at VERTEX-B; slot 5 the pixel program at PIXEL"
+  (declare (type (unsigned-byte 32) vertex-a vertex-b pixel))
   (mxm (mxi set-pipeline-shader 0) (if (= vertex-a #xFFFFFFFF) 0 1))
   (mxm (mxi set-pipeline-program 0) (if (= vertex-a #xFFFFFFFF) 0 vertex-a))
   (mxm (mxi set-pipeline-shader 1) (logior 1 (ash 1 4)))
   (mxm (mxi set-pipeline-program 1) vertex-b)
   (mxm (mxi set-pipeline-shader 5) (logior 1 (ash 5 4)))
-  (mxm (mxi set-pipeline-program 5) #x400)
+  (mxm (mxi set-pipeline-program 5) pixel)
   nil)
 
 (defun draw ()
@@ -159,6 +175,24 @@
   (mxm (mxi set-constant-buffer-selector-a) #x100) (mxm (mxi set-constant-buffer-selector-b) 0)
   (mxm (mxi set-constant-buffer-selector-c) #x350000)
   (mxm (mxi bind-group-constant-buffer 0) 1)
+  ;; step 9g: header 0 (pitch A8B8G8R8, 2 x 1, pitch 32: the words that are not 0, as tests/present/mxready.lisp's
+  ;; header 1 with the format of its header 0), samplers 0 and 1 (1: clamp to edge, nearest: MAG and MIN_FILTER
+  ;; 1, MIP_FILTER 1), the texels, the handles
+  (wmem-write 32 (+ #x2000000000 #x80000) #x58D24908) (wmem-write 32 (+ #x2000000000 #x80004) #x382000)
+  (wmem-write 32 (+ #x2000000000 #x80008) #x400000) (wmem-write 32 (+ #x2000000000 #x8000C) 1)
+  (wmem-write 32 (+ #x2000000000 #x80010) #x3800001) (wmem-write 32 (+ #x2000000000 #x80014) #x80000000)
+  (wmem-write 32 (+ #x2000000000 #x81000) #x92) (wmem-write 32 (+ #x2000000000 #x81004) #x62)
+  (wmem-write 32 (+ #x2000000000 #x81020) #x92) (wmem-write 32 (+ #x2000000000 #x81024) #x51)
+  (wmem-write 32 (+ #x2000000000 #x82000) #xFF302010) (wmem-write 32 (+ #x2000000000 #x82004) #xFF4080C0)
+  (wmem-write 32 (+ #x2000000000 #x83000) #xFFFFFFFF) (wmem-write 32 (+ #x2000000000 #x83004) #x00100000)
+  ;; SET_TEX_HEADER_POOL_A to _C (the last index 0), SET_TEX_SAMPLER_POOL_A to _C (1)
+  (mxm #x55D 0) (mxm #x55E #x380000) (mxm #x55F 0)
+  (mxm #x557 0) (mxm #x558 #x381000) (mxm #x559 1)
+  ;; the handles' bank: 256 bytes at #x383000, the pixel group's (4) slot 2; SET_BINDLESS_TEXTURE slot 2
+  (mxm (mxi set-constant-buffer-selector-a) #x100) (mxm (mxi set-constant-buffer-selector-b) 0)
+  (mxm (mxi set-constant-buffer-selector-c) #x383000)
+  (mxm (mxi bind-group-constant-buffer 4) (logior 1 (ash 2 4)))
+  (mxm (mxi set-bindless-texture) 2)
   nil)
 
 (define-entry main "main" ()
@@ -179,12 +213,19 @@
         (vertices -1.0 -1.0 0.0 -1.0 -1.0 3.0)
         (draw) (present:present-flush p)
         (programs #xFFFFFFFF #x1000)
+        (draw) (present:present-flush p)
+        ;; step 9g: a textured draw, then one whose handle names no header
+        (programs #xFFFFFFFF 0 #x1400)
+        (vertices 0.5 -1.0 3.0 -1.0 0.5 3.0)
+        (draw) (present:present-flush p)
+        (programs #xFFFFFFFF 0 #x1800)
         (draw)
         (count-line "maxwell draws" *mx-draws*)
         (count-line "drawn" *mx-vk-drawn*)
         (count-line "presenter draws" (present:pr-draws p))
         (count-line "unshaded" *mx-vk-unshaded*)
-        (dotimes (k 7)
+        (count-line "textures made" *mx-vk-tex-made*)
+        (dotimes (k 9)
           (host-write-string "refused, reason ") (host-write-udec k) (count-line ":" (aref *mx-vk-why* k)))
         (count-line "presenter's last skip" present::*present-draw-why*)
         (count-line "skipped" (present:pr-skipped p))
@@ -192,5 +233,5 @@
         (present:present-frame-end p (present:present-target p #x100000 64 32 (mx-color-texfmt #xD5)))
         (show "corner (1,1), draw 3" (present:host-vkp-pixel 1 1))
         (show "middle (32,16), draw 1" (present:host-vkp-pixel 32 16))
-        (show "far corner (62,30), draw 1" (present:host-vkp-pixel 62 30))
+        (show "far corner (62,30), draw 5" (present:host-vkp-pixel 62 30))
         (present:present-close))))

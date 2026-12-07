@@ -25,3 +25,5 @@ if(XSPE_REGEN AND XSPE_MESA_DIR AND XSPE_ENVYTOOLS_DIR)
             -DENVY=${XSPE_ENVYTOOLS_DIR} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/sm53-witness -P ${sm53_t}/witness.cmake)
     set_tests_properties(sm53_witness PROPERTIES PASS_REGULAR_EXPRESSION "PASS")
 endif()
+# the texture forms' registers (tex.lisp): the core's sample and fetch defined again to tag each component
+xspe_eval_test(sm53_tex ${XSPE_CORE} ${XSPE_SM53} ${sm53_t}/tex.lisp)

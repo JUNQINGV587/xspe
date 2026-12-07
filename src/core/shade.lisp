@@ -73,6 +73,7 @@
 
 (defconstant +shade-sample-project+ 1)  ; coordinates divided by w (or the last component) first
 (defconstant +shade-sample-shadow+ 2)   ; a depth compare against the reference in the coordinates
+(defconstant +shade-sample-array+ 4)    ; a layered texture: the coordinate after the last of DIM is the layer
 
 ;;; ---- float constants and transcendental functions: LOCAL HELPERS --------------------------
 ;;; Not (yet) in src/core/float.lisp, asked of its owner (docs/float.md):
@@ -483,6 +484,39 @@
    the gradients DX DY (vec4s), FLAGS +shade-sample-...+ -> a vec4. Here: (0 0 0 0)."
   (declare (type shade sh) (type u8 unit dim lod-kind flags) (type vec4 coords dx dy) (type u32 lod)
            (ignorable sh unit dim coords lod-kind lod dx dy flags))
+  0)
+
+;;; Textures by a machine's handle. A GPU whose programs name a texture
+;;; and its sampler by a number of its own (Maxwell's handle: a texture
+;;; header's index and a sampler's, src/isa/maxwell/tex.lisp) samples
+;;; through these, one component at a time: K (0 to 3, x y z w) of the
+;;; result, as its bits (a float's, or an integer's for an integer
+;;; texture). DIM is a shade-dim code, FLAGS +shade-sample-...+; X Y Z are
+;;; the coordinates (the layer of an array after the last of DIM), REF the
+;;; depth reference of a shadow compare, LOD the bias or the level that
+;;; LOD-KIND names (floats' bits). A FETCH takes integer coordinates and an
+;;; integer level (OpImageFetch, [SPIRV] 3.37.10); a GATHER the component
+;;; COMP of the four texels a bilinear sample reads (OpImageGather). They
+;;; are pure: the same arguments give the same bits, so a translator takes
+;;; the four components of one sample from one host sample. Here each is 0;
+;;; a harness with textures defines them again.
+(declaim (notinline shade-tex-sample shade-tex-fetch shade-tex-gather))
+
+(defun shade-tex-sample (k handle dim lod-kind flags x y z ref lod)
+  "component K of texture HANDLE sampled at X Y Z (REF, LOD: above) -> its bits. Here 0"
+  (declare (type u8 k dim lod-kind flags) (type u32 handle x y z ref lod)
+           (ignorable k handle dim lod-kind flags x y z ref lod))
+  0)
+
+(defun shade-tex-fetch (k handle dim flags x y z lod)
+  "component K of the texel of HANDLE at the integer X Y Z of level LOD (integers) -> its bits. Here 0"
+  (declare (type u8 k dim flags) (type u32 handle x y z lod) (ignorable k handle dim flags x y z lod))
+  0)
+
+(defun shade-tex-gather (k handle dim flags comp x y z ref)
+  "component COMP of texel K (of the four a bilinear sample at X Y Z reads, in OpImageGather's order) of HANDLE
+   -> its bits (a shadow compare's result with +shade-sample-shadow+). Here 0"
+  (declare (type u8 k dim flags comp) (type u32 handle x y z ref) (ignorable k handle dim flags comp x y z ref))
   0)
 
 (defun shade-derivative (sh v axis)

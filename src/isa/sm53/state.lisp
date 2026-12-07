@@ -105,6 +105,16 @@
 (defvar *sm53-cb* (make-array (* 32 16384) :element-type '(unsigned-byte 32) :initial-element 0))
 (defvar *sm53-shared* (make-array 12288 :element-type '(unsigned-byte 32) :initial-element 0))
 
+;;; the bound texture handles (tex.lisp): word i is c[tex-bank][4 i], the handle of a texture instruction's OFFSET i,
+;;; tex-bank the constant buffer that the draw names for them (the 3D engine's SET_BINDLESS_TEXTURE). The draw
+;;; fills it; the lanes share it, so the file's slot is this array for every lane (SM53-TH)
+(declaim (type (simple-array (unsigned-byte 32) (8192)) *sm53-th*))
+(defvar *sm53-th* (make-array 8192 :element-type '(unsigned-byte 32) :initial-element 0))
+(defun sm53-th (cpu)
+  "the bound texture handles, the same for every lane"
+  (declare (type sm53 cpu) (ignore cpu))
+  *sm53-th*)
+
 (defconstant +exc-none+ 0)
 (defconstant +exc-illegal+ 1)
 (defconstant +exc-crs+ 2)             ; a push past +crs-depth+, or a pop with no token of its kind
@@ -133,7 +143,9 @@
   ;; the attribute spaces (io.lisp): word a/4 of each, so that a front reads ALD, AST and IPA as
   ;; reads and writes of a file (a translator maps the words onto its stage's interface)
   (ain :count 256 :width 32 :slot sm53-ain)
-  (aout :count 256 :width 32 :slot sm53-aout))
+  (aout :count 256 :width 32 :slot sm53-aout)
+  ;; the bound texture handles (tex.lisp), read as a file: a translator binds a texture for each word it reads
+  (th :count 8192 :width 32 :slot sm53-th))
 
 (defexceptions sm53 :place (sm53-exc cpu)
   :kinds ((:illegal +exc-illegal+) (:crs +exc-crs+) (:not-described +exc-refused+) (:misaligned +exc-misaligned+)))

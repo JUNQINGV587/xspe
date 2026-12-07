@@ -614,3 +614,53 @@ PIXLD 31:3 mode
 +PIXLD 8:8 ra
 +PIXLD 20:8 offset
 S2R 20:8 sr
+# textures (sm53_texture.sail calls the translator, which reads every field): the fields as ScarletNX's forms.c and
+# emit_texture.c read them (shader_texs_outputs, shader_tex_texs, shader_tex_tlds, shader_tex_tld4, shader_tex_tex,
+# shader_tex_tld), which are Eden's TEXS, TLDS, TLD4S, TEX and TLD fields. OFFSET is the handle's word in the texture
+# constant buffer (a byte offset / 4); TEXS, TLDS and TLD4S write Rd, Rd + 1 and RD2, RD2 + 1 (SWZ the components),
+# TEX and TLD the components of MASK to Rd ... in order; TTYPE TEXS's and TLDS's form, TEX's and TLD's dimension
++TEXS 0:8 rd
++TEXS 8:8 ra
++TEXS 20:8 rb
++TEXS 28:8 rd2
++TEXS 36:13 offset
++TEXS 50:3 swz
++TEXS 53:4 ttype
++TEXS 59:1 fp32
++TLDS 0:8 rd
++TLDS 8:8 ra
++TLDS 20:8 rb
++TLDS 28:8 rd2
++TLDS 36:13 offset
++TLDS 50:3 swz
++TLDS 53:4 ttype
++TLDS 59:1 fp32
++TLD4S 0:8 rd
++TLD4S 8:8 ra
++TLD4S 20:8 rb
++TLD4S 28:8 rd2
++TLD4S 36:13 offset
++TLD4S 50:1 dc
++TLD4S 51:1 aoffi
++TLD4S 52:2 comp
++TLD4S 55:1 f16
++TEX 0:8 rd
++TEX 8:8 ra
++TEX 20:8 rb
++TEX 28:1 array
++TEX 29:2 ttype
++TEX 31:4 mask
++TEX 36:13 offset
++TEX 50:1 dc
++TEX 54:1 aoffi
++TEX 55:3 lod
++TLD 0:8 rd
++TLD 8:8 ra
++TLD 20:8 rb
++TLD 28:1 array
++TLD 29:2 ttype
++TLD 31:4 mask
++TLD 35:1 aoffi
++TLD 36:13 offset
++TLD 50:1 ms
++TLD 55:1 lod

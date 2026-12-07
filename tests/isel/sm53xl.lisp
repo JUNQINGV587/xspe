@@ -17,7 +17,9 @@
 ;;;; storage table of the draw (:storage 2). Its programs (XL-IO-PROGRAMS):
 ;;;; a vertex stage, a fragment stage with perspective IPA and its colour
 ;;;; from registers, a dual vertex program (VertexA, then VertexB, two
-;;;; parts), and a read of a word that the interface does not map.
+;;;; parts), and a read of a word that the interface does not map. Step
+;;;; 9g's texture programs sample, fetch and gather by the handle words
+;;;; TH (:io :handles): each handle word is a texture unit of the module.
 ;;;;
 ;;;; Two translators, whatever the build's mode: SM53XL under mle's float
 ;;;; policy (:exact), which tries DenormFlushToZero first, then
@@ -51,10 +53,11 @@
 
 (define-spv-translator sm53io :isa isa.sm53::sm53 :hosts (:spv-float-flush :spv-float)
   :decode isa.sm53::sm53-decode :guard isa.sm53::sm53-guard :skip isa.sm53::sm53-sched-p
-  :io (:in isa.sm53::ain :out isa.sm53::aout)
+  :io (:in isa.sm53::ain :out isa.sm53::aout :handles isa.sm53::th)
   :arrays ((isa.sm53::*sm53-cb* :bank-words 16384 :set 1 :storage 2))
   :names (isa.sm53::exit isa.sm53::mov32i isa.sm53::mov-c isa.sm53::fadd-r isa.sm53::fadd-c isa.sm53::fmul-r
-          isa.sm53::ald isa.sm53::ast isa.sm53::ipa))
+          isa.sm53::ald isa.sm53::ast isa.sm53::ipa
+          isa.sm53::texs isa.sm53::tlds isa.sm53::tld4s isa.sm53::tex isa.sm53::tld))
 
 (defun xl-io-setup (x stage)
   "SM53IO's interface for STAGE (0 vertex, 1 fragment), as an SPH that names these words maps it: the vertex
@@ -118,6 +121,36 @@
            '((mov32i :rd 8 :imm32 #x3F000000)
              (ast :rd 8 :ra 255 :offset #x80 :size 0 :rc 255)
              (exit)))
+     ;; varying 0's x and y (passed) as a 2D sample's coordinates (TEXS 2D, handle word 2), RGBA to R0-R3
+     (list "io-texs" 1
+           '((ipa :rd 4 :ra 255 :attr #x80 :mode 0 :pred-d 7)
+             (ipa :rd 5 :ra 255 :attr #x84 :mode 0 :pred-d 7)
+             (texs :rd 0 :ra 4 :rb 5 :rd2 2 :offset 2 :swz 4 :ttype 1 :fp32 1)
+             (exit))
+           nil)
+     ;; TEX 2D with its mask (all four), two units: handle words 0 and 1 (R0-R3 the second, its sum with the
+     ;; first's x in R0)
+     (list "io-tex" 1
+           '((ipa :rd 4 :ra 255 :attr #x80 :mode 0 :pred-d 7)
+             (ipa :rd 5 :ra 255 :attr #x84 :mode 0 :pred-d 7)
+             (tex :rd 8 :ra 4 :rb 255 :offset 0 :ttype 1 :mask 15)
+             (tex :rd 0 :ra 4 :rb 255 :offset 1 :ttype 1 :mask 15)
+             (fadd-r :rd 0 :ra 0 :rb 8)
+             (exit))
+           nil)
+     ;; a 2D fetch of texel (1, 2) at level 0 (TLDS 2D.LZ) and a gather of component 1 (TLD4S), as words
+     (list "io-tlds" 1
+           '((mov32i :rd 6 :imm32 1)
+             (mov32i :rd 7 :imm32 2)
+             (tlds :rd 0 :ra 6 :rb 7 :rd2 2 :offset 0 :swz 4 :ttype 2 :fp32 1)
+             (exit))
+           nil)
+     (list "io-tld4s" 1
+           '((ipa :rd 4 :ra 255 :attr #x80 :mode 0 :pred-d 7)
+             (ipa :rd 5 :ra 255 :attr #x84 :mode 0 :pred-d 7)
+             (tld4s :rd 0 :ra 4 :rb 5 :rd2 2 :offset 0 :comp 1)
+             (exit))
+           nil)
      ;; the vertex's number (0x2fc): no slot of the interface
      (list "io-unmapped" 0
            '((ald :rd 0 :ra 255 :offset #x2FC :size 0 :rc 255)

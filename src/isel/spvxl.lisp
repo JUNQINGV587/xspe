@@ -93,7 +93,23 @@
 ;;;; range; +SPVXL-WHY-OPEN+ no end before word N; +SPVXL-WHY-FILE+ a
 ;;;; register file other than the GPRs; +SPVXL-WHY-FLOAT+ a float
 ;;;; instruction with no plan for its fields in any float environment
-;;;; (MUFU under mle's policy, FFMA in a directed rounding).
+;;;; (MUFU under mle's policy, FFMA in a directed rounding);
+;;;; +SPVXL-WHY-INTERFACE+ an attribute word with no slot of the stage's
+;;;; interface (:io); +SPVXL-WHY-TEXTURE+ a texture operation the module
+;;;; cannot take: no unit left, a unit sampled with two dimensions, depths
+;;;; or layerings, or a form the stage has no operation for.
+;;;;
+;;;; Textures (step 9g). `:io (:handles FILE)' names the register file of
+;;;; the bound handles (SM53's TH). A texture tile of spv.lisp (an
+;;;; operation (:tex what dim mode flags k)) takes a handle leaf, a word of
+;;;; FILE at a static index, and the coordinates, the reference and the
+;;;; level as ids. Each word is a texture unit of the module: the first
+;;;; word read is unit UNIT-BASE, the next UNIT-BASE + 1, up to UNIT-COUNT
+;;;; (the caller's, its stage's bindings of set 0); TEX-WORD[k] is the word
+;;;; of unit UNIT-BASE + k, for the caller to bind. One operation gives the
+;;;; four components of a block's sample (TEX-KEY), so a tile for each
+;;;; component writes one image instruction. The rows of the step table
+;;;; hold six arguments for these tiles.
 ;;;;
 ;;;; Floats (step 9e). HOSTS are float hosts of spv.lisp, each a float
 ;;;; environment (denormals preserved or flushed) and a policy (:exact,
@@ -124,6 +140,7 @@
 (defconstant +spvxl-why-file+ 8)
 (defconstant +spvxl-why-float+ 9)
 (defconstant +spvxl-why-interface+ 10)
+(defconstant +spvxl-why-texture+ 11)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(define-spv-translator spvxl-guard-plan spvxl-dag))
@@ -194,8 +211,13 @@
 
   (defun spvxl-leaf-form (name x kind arrays)
     "the form writing leaf X (of KIND) -> its id. A float leaf is a uint
-     leaf's bits: a constant a float constant, else OpBitcast of the uint"
-    (cond ((and (eq kind :f32) (integerp x))
+     leaf's bits: a constant a float constant, else OpBitcast of the uint. A
+     handle (:handle) is no id: its texture unit + 1 (NAME-HANDLE-UNIT)"
+    (cond ((eq kind :handle)
+           (if (and (consp x) (eq (car x) :rf) (spvxl-io-file-p (second x) :handles))
+               `(,(spvxl-sym name "HANDLE-UNIT") x (wrap 32 ,(third x)))
+               `(,(spvxl-sym name "FAIL") x ,+spvxl-why-texture+)))
+          ((and (eq kind :f32) (integerp x))
            `(progn (setf (,(spvxl-sym name "FLOATS") x) 1) (isa.spirv::sps-const sh 0 ,(ldb (byte 32 0) x))))
           ((eq kind :f32)
            `(progn (setf (,(spvxl-sym name "FLOATS") x) 1)
@@ -260,22 +282,22 @@
           (progn (push key *spvxl-ops*) (1- (length *spvxl-ops*))))))
 
   (defun spvxl-row (step tests index)
-    "STEP's row of the step table: (what a b c d), WHAT 0 a leaf, 1 + 256 t
+    "STEP's row of the step table: (what a b c d e f), WHAT 0 a leaf, 1 + 256 t
      a static choice on test T (A when it holds, else B), 2 + 256 k
-     operation K on A B C D; an argument is a step's index in its block"
+     operation K on A .. F; an argument is a step's index in its block"
     (destructuring-bind (v kind what &rest rest) step
       (declare (ignore v))
       (flet ((arg (a) (if (eq a :none) +spvxl-none+ (funcall index a))))
         (ecase what
-          (:leaf (list 0 +spvxl-none+ +spvxl-none+ +spvxl-none+ +spvxl-none+))
-          (:static (list (+ 1 (* 256 (position (first rest) tests :test #'equal)))
-                         (arg (second rest)) (arg (third rest)) +spvxl-none+ +spvxl-none+))
+          (:leaf (list* 0 (make-list 6 :initial-element +spvxl-none+)))
+          (:static (list* (+ 1 (* 256 (position (first rest) tests :test #'equal)))
+                          (arg (second rest)) (arg (third rest)) (make-list 4 :initial-element +spvxl-none+)))
           (:op (let ((args (cdr rest)))
-                 (when (> (length args) 4)
-                   (error "define-spv-translator: the operation ~S has ~D arguments, the table holds 4"
+                 (when (> (length args) 6)
+                   (error "define-spv-translator: the operation ~S has ~D arguments, the table holds 6"
                           (first rest) (length args)))
                  (cons (+ 2 (* 256 (spvxl-op-index (first rest) kind (length args))))
-                       (loop for k below 4 collect (if (< k (length args)) (arg (nth k args)) +spvxl-none+)))))))))
+                       (loop for k below 6 collect (if (< k (length args)) (arg (nth k args)) +spvxl-none+)))))))))
 
   (defun spvxl-float-op-p (key)
     "does operation KEY (op kind nargs) compute with or on a float (so the
@@ -290,10 +312,17 @@
   (defun spvxl-op-form (name key)
     "the form writing operation KEY (op kind nargs) on the ids A B C D"
     (destructuring-bind (op kind nargs) key
-      (if (and (consp op) (eq (car op) :window))
-          `(,(spvxl-sym name "FAIL") x ,+spvxl-why-memory+)
-          (spv-emit-step (list* nil op (subseq '(a b c d) 0 nargs))
-                         (lambda (o) (declare (ignore o)) (spvxl-type kind))))))
+      (cond
+        ((and (consp op) (eq (car op) :window))
+         `(,(spvxl-sym name "FAIL") x ,+spvxl-why-memory+))
+        ;; a texture tile (spv.lisp): its unit and operands to NAME-TEX, which writes the operation once
+        ((and (consp op) (eq (car op) :tex))
+         (destructuring-bind (what dim mode flags k) (cdr op)
+           `(,(spvxl-sym name "TEX") x ,(ecase what (:sample 0) (:fetch 1) (:gather 2)) ,dim ,mode ,flags ,k
+             ,@(subseq '(a b c d e f) 0 nargs) ,@(make-list (- 6 nargs) :initial-element 0))))
+        (t
+          (spv-emit-step (list* nil op (subseq '(a b c d e f) 0 nargs))
+                         (lambda (o) (declare (ignore o)) (spvxl-type kind)))))))
 
   (defun spvxl-block (name steps live-roots arrays body)
     "the forms that write STEPS' live steps (LIVE-ROOTS the vars the writes
@@ -525,7 +554,7 @@
                   `((defun ,(s "GUARD-STATIC") (word) (declare (type (unsigned-byte 64) word) (ignore word)) 1)
                     (defun ,(s "GUARD-EMIT") (x word) (declare (ignore x word)) 0))))
             (rows (reverse *spvxl-rows*))
-            (table (or (loop for r in rows append r) (list 0 0 0 0 0)))
+            (table (or (loop for r in rows append r) (list 0 0 0 0 0 0 0)))
             (ops (reverse *spvxl-ops*))
             (nmax *spvxl-max-steps*) (tmax *spvxl-max-tests*)
             (tab (s "*STEPS*")))
@@ -586,6 +615,17 @@
            ;; the last word that part k's walk read (its end, when the module was made)
            (part-last (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0)
             :type (simple-array (unsigned-byte 32) (4)))
+           ;; the texture units (a handle file's words, :io :handles): unit u reads the word TEX-WORD[u - UNIT-BASE]
+           ;; of the file (#xFFFFFFFF: none), units UNIT-BASE .. UNIT-BASE + UNIT-COUNT - 1 (the caller's: its
+           ;; stage's bindings of set 0); TEX-USED bit u: the module samples unit u
+           (unit-base 0 :type u8) (unit-count 16 :type u8) (tex-used 0 :type u32)
+           (tex-word (make-array 20 :element-type '(unsigned-byte 32) :initial-element #xFFFFFFFF)
+            :type (simple-array (unsigned-byte 32) (20)))
+           ;; the last texture operation of the block being written: its key (what, dim, mode, flags, unit, the
+           ;; six operand ids) and its vec4's id, so that its four components are one operation
+           (tex-key (make-array 11 :element-type '(unsigned-byte 32) :initial-element 0)
+            :type (simple-array (unsigned-byte 32) (11)))
+           (tex-id 0 :type u32)
            (p-priv 0 :type u32) (p-uni 0 :type u32) (bank-ptr 0 :type u32)
            (buf 0 :type u32) (gid 0 :type u32) (t-v3u32 0 :type u32)
            ;; a block's steps: each one's id, if it is live; its static tests' values
@@ -596,7 +636,7 @@
            (tv (make-array ,tmax :element-type '(unsigned-byte 8) :initial-element 0)
             :type (simple-array (unsigned-byte 8) (,tmax))))
 
-         ;; the step table: five words a row (SPVXL-ROW)
+         ;; the step table: seven words a row (SPVXL-ROW)
          (declaim (type (simple-array (unsigned-byte 32) (,(length table))) ,tab))
          (defparameter ,tab
            (make-array ,(length table) :element-type '(unsigned-byte 32) :initial-contents ',table))
@@ -789,9 +829,50 @@
                                (isa.spirv:spv-op m OpAccessChain (,(s "P-UNI") x) :new (,(s "SBUF") x)
                                                  (isa.spirv::sps-u32 sh 0) index))))
 
-         (defun ,(s "STEP-OP") (x k a b c d)
-           "operation K of the step table on the ids A B C D -> its id"
-           (declare (type ,(s "XL") x) (type u32 k a b c d) (ignorable a b c d))
+         (defun ,(s "HANDLE-UNIT") (x i)
+           "the texture unit of word I of the handle file -> the unit + 1 (a new one at its first use), 0 when
+            the stage's units are all taken (refused)"
+           (declare (type ,(s "XL") x) (type u32 i))
+           (let ((n (min (,(s "UNIT-COUNT") x) 20)))
+             (dotimes (k n)
+               (when (= (aref (,(s "TEX-WORD") x) k) i) (return-from ,(s "HANDLE-UNIT") (+ (,(s "UNIT-BASE") x) k 1)))
+               (when (= (aref (,(s "TEX-WORD") x) k) #xFFFFFFFF)
+                 (setf (aref (,(s "TEX-WORD") x) k) i)
+                 (return-from ,(s "HANDLE-UNIT") (+ (,(s "UNIT-BASE") x) k 1))))
+             (,(s "FAIL") x ,+spvxl-why-texture+)))
+
+         (defun ,(s "TEX") (x what dim mode flags k u a b c d e)
+           "component K's bits of the texture operation WHAT (0 a sample: MODE the level's kind; 1 a fetch; 2 a
+            gather: MODE the component) of DIM and FLAGS on unit U - 1 (a handle leaf's), the operand ids A ..
+            E (the coordinates, then the reference or the level) -> its id; the block's one operation for its
+            four components (TEX-KEY); 0 when refused (the unit, the dimension, the stage)"
+           (declare (type ,(s "XL") x) (type u32 what dim mode flags k u a b c d e))
+           (let* ((sh (,(s "SH") x)) (m (isa.spirv::sps-m sh)) (key (,(s "TEX-KEY") x)) (same 1))
+             (declare (type u32 same))
+             (when (or (= u 0) (> u 20)) (return-from ,(s "TEX") (,(s "FAIL") x ,+spvxl-why-texture+)))
+             (unless (= (,(s "TEX-ID") x) 0)
+               (when (or (/= (aref key 0) what) (/= (aref key 1) dim) (/= (aref key 2) mode) (/= (aref key 3) flags)
+                         (/= (aref key 4) u) (/= (aref key 5) a) (/= (aref key 6) b) (/= (aref key 7) c)
+                         (/= (aref key 8) d) (/= (aref key 9) e))
+                 (setq same 0)))
+             (when (or (= (,(s "TEX-ID") x) 0) (= same 0))
+               (setf (aref key 0) what (aref key 1) dim (aref key 2) mode (aref key 3) flags (aref key 4) u
+                     (aref key 5) a (aref key 6) b (aref key 7) c (aref key 8) d (aref key 9) e
+                     (,(s "TEX-USED") x) (logior (,(s "TEX-USED") x) (ash 1 (- u 1)))
+                     (,(s "TEX-ID") x)
+                     (case what
+                       (0 (isa.spirv::sps-tex-sample sh (- u 1) dim mode flags a b c d e))
+                       (1 (isa.spirv::sps-tex-fetch sh (- u 1) dim flags a b c d))
+                       (otherwise (isa.spirv::sps-tex-gather sh (- u 1) dim flags mode a b c d)))))
+             (if (= (,(s "TEX-ID") x) 0)
+                 (,(s "FAIL") x ,+spvxl-why-texture+)
+                 (isa.spirv:spv-op m OpBitcast (isa.spirv::sps-t-u32 sh) :new
+                                   (isa.spirv:spv-op m OpCompositeExtract (isa.spirv::sps-t-f32 sh) :new
+                                                     (,(s "TEX-ID") x) k)))))
+
+         (defun ,(s "STEP-OP") (x k a b c d e f)
+           "operation K of the step table on the ids A .. F -> its id"
+           (declare (type ,(s "XL") x) (type u32 k a b c d e f) (ignorable a b c d e f))
            (let ((sh (,(s "SH") x)))
              (declare (type isa.spirv::spv-shader sh) (ignorable sh))
              (case k
@@ -802,9 +883,10 @@
                (otherwise 0))))
 
          (defun ,(s "BEGIN") (x n)
-           "a block of N steps: none live, no ids"
+           "a block of N steps: none live, no ids, no texture operation"
            (declare (type ,(s "XL") x) (type u32 n))
            (dotimes (i n) (setf (aref (,(s "LIVE") x) i) 0 (aref (,(s "IDS") x) i) 0))
+           (setf (,(s "TEX-ID") x) 0)
            nil)
 
          (defun ,(s "LIVENESS") (x base n)
@@ -815,11 +897,11 @@
              (let ((i (- n 1 j)))
                (declare (type u32 i))
                (when (= (aref (,(s "LIVE") x) i) 1)
-                 (let* ((w (* 5 (+ base i))) (head (aref ,tab w)) (what (ldb (byte 8 0) head))
+                 (let* ((w (* 7 (+ base i))) (head (aref ,tab w)) (what (ldb (byte 8 0) head))
                         (k (ldb (byte 24 8) head))
                         (a (aref ,tab (+ w 1))) (b (aref ,tab (+ w 2))) (c (aref ,tab (+ w 3)))
-                        (d (aref ,tab (+ w 4))))
-                   (declare (type u32 w head what k a b c d))
+                        (d (aref ,tab (+ w 4))) (e (aref ,tab (+ w 5))) (f (aref ,tab (+ w 6))))
+                   (declare (type u32 w head what k a b c d e f))
                    (cond ((= what 1)
                           (let ((pick (if (= (aref (,(s "TV") x) k) 1) a b)))
                             (declare (type u32 pick))
@@ -828,7 +910,9 @@
                           (unless (= a ,+spvxl-none+) (setf (aref (,(s "LIVE") x) a) 1))
                           (unless (= b ,+spvxl-none+) (setf (aref (,(s "LIVE") x) b) 1))
                           (unless (= c ,+spvxl-none+) (setf (aref (,(s "LIVE") x) c) 1))
-                          (unless (= d ,+spvxl-none+) (setf (aref (,(s "LIVE") x) d) 1))))))))
+                          (unless (= d ,+spvxl-none+) (setf (aref (,(s "LIVE") x) d) 1))
+                          (unless (= e ,+spvxl-none+) (setf (aref (,(s "LIVE") x) e) 1))
+                          (unless (= f ,+spvxl-none+) (setf (aref (,(s "LIVE") x) f) 1))))))))
            nil)
 
          (defun ,(s "ARG") (x a)
@@ -841,17 +925,18 @@
            (declare (type ,(s "XL") x) (type u32 base n))
            (dotimes (i n)
              (when (= (aref (,(s "LIVE") x) i) 1)
-               (let* ((w (* 5 (+ base i))) (head (aref ,tab w)) (what (ldb (byte 8 0) head))
+               (let* ((w (* 7 (+ base i))) (head (aref ,tab w)) (what (ldb (byte 8 0) head))
                       (k (ldb (byte 24 8) head))
                       (a (aref ,tab (+ w 1))) (b (aref ,tab (+ w 2))) (c (aref ,tab (+ w 3)))
-                      (d (aref ,tab (+ w 4))))
-                 (declare (type u32 w head what k a b c d))
+                      (d (aref ,tab (+ w 4))) (e (aref ,tab (+ w 5))) (f (aref ,tab (+ w 6))))
+                 (declare (type u32 w head what k a b c d e f))
                  (cond ((= what 1)
                         (setf (aref (,(s "IDS") x) i)
                               (if (= (aref (,(s "TV") x) k) 1) (,(s "ARG") x a) (,(s "ARG") x b))))
                        ((= what 2)
                         (setf (aref (,(s "IDS") x) i)
-                              (,(s "STEP-OP") x k (,(s "ARG") x a) (,(s "ARG") x b) (,(s "ARG") x c) (,(s "ARG") x d))))))))
+                              (,(s "STEP-OP") x k (,(s "ARG") x a) (,(s "ARG") x b) (,(s "ARG") x c) (,(s "ARG") x d)
+                               (,(s "ARG") x e) (,(s "ARG") x f))))))))
            nil)
 
          ,@guard-fns
@@ -928,7 +1013,7 @@
                (let* ((rt (isa.spirv:spv-op m OpTypeRuntimeArray :new u32))
                       (st (isa.spirv:spv-op m OpTypeStruct :new rt))
                       (ptr (isa.spirv:spv-op m OpTypePointer :new 'Uniform st))
-                      (v3 (isa.spirv:spv-op m OpTypeVector :new u32 3))
+                      (v3 (isa.spirv::sps-v3u32 sh))
                       (pg (isa.spirv:spv-op m OpTypePointer :new 'Input v3)))
                  (isa.spirv:spv-op m OpDecorate rt 'ArrayStride 4)
                  (isa.spirv:spv-op m OpMemberDecorate st 0 'Offset 0)
@@ -1006,6 +1091,8 @@
                    (,(s "P-UNI") x) 0 (,(s "BANK-PTR") x) 0 (,(s "BUF") x) 0 (,(s "GID") x) 0
                    (,(s "BANK-MASK") x) 0 (,(s "SBUF") x) 0)
              (dotimes (i ,out-count) (setf (aref (,(s "OUTS") x) i) 0))
+             (dotimes (i 20) (setf (aref (,(s "TEX-WORD") x) i) #xFFFFFFFF))
+             (setf (,(s "TEX-USED") x) 0 (,(s "TEX-ID") x) 0)
              (dotimes (i ,gcount) (setf (aref (,(s "GPR") x) i) 0))
              (dotimes (i ,(max nslots 1)) (setf (aref (,(s "SLOTS") x) i) 0))
              (dotimes (i 64) (setf (aref (,(s "BANKS") x) i) 0))

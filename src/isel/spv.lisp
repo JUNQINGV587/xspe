@@ -47,7 +47,7 @@
   (export '(spv-lane-type spv-tile spirv-int-ops spv-int-tiles spv-float-tiles spv-tile-cost
             spv-operand-value *spv-float-rules* spv-float-body spv-float-leaf-p spv-emit-step spv-float-host
             spv-scalar-int-tiles spv-scalar-float-tiles spv-scalar-tile-cost spv-scalar-leaf-p
-            spv-scalar-write-kind spv-scalar-alternatives spv-scalar-array-word-p spv-scalar-host spv-window-tiles spv-scalar-mem-tiles
+            spv-scalar-write-kind spv-scalar-alternatives spv-scalar-array-word-p spv-scalar-host spv-window-tiles spv-scalar-mem-tiles spv-image-tiles
             float-relax float-relaxations spv-relaxed-p spv-float-insn-p))
 
   ;; SPIR-V's SPV-VMAP, a vmap of any lane count and widths, counts as
@@ -217,8 +217,8 @@
      module of SH (a shade builder), its result type (TYPE-OF op)"
     (destructuring-bind (var op &rest args) step
       (declare (ignore var))
-      (when (and (consp op) (eq (car op) :window))
-        (error "the window's accesses are emitted by the translator of step 9c, not here"))
+      (when (and (consp op) (member (car op) '(:window :tex)))
+        (error "the window's accesses and the texture tiles are emitted by the run-time translator (spvxl.lisp)"))
       (let ((type (funcall type-of op)))
         (if (consp op)
             `(isa.spirv::sps-glsl sh ,(intern (string-upcase (second op)) :isel) ,type ,@args)
@@ -302,7 +302,56 @@
       (cond ((not (and f (fboundp f))) 1)
             ((and (consp op) (eq (car op) :window))
              (reduce #'+ (mapcar (lambda (o) (or (funcall f o 'isa.spirv::i32) 1000000)) (cdr op))))
+            ;; a texture tile: one component of its operation's vec4, which the translator writes once
+            ((and (consp op) (eq (car op) :tex))
+             (+ (or (funcall f (ecase (second op) (:sample "OpImageSampleImplicitLod") (:fetch "OpImageFetch")
+                                  (:gather "OpImageGather"))
+                             'isa.spirv::v4f32)
+                    16)
+                (or (funcall f "OpCompositeExtract" 'isa.spirv::f32) 1)))
             (t (or (funcall f op (spv-lane-type kind 1)) 1000000)))))
+
+  ;; ---- the texture tiles (step 9's G10) --------------------------------------------
+  ;; A guest's sample by a handle is the core's SHADE-TEX-SAMPLE, -FETCH or
+  ;; -GATHER (src/core/shade.lisp): one component's bits. The tile of each is
+  ;; that form with its static arguments (the component, the dimension, the
+  ;; level's kind, the flags, a gather's component) as constants, and its
+  ;; other arguments as operands: the handle (:handle, a leaf the translator
+  ;; makes a texture unit of), the coordinates, reference and level (floats;
+  ;; a fetch's integers). Its meaning is the image instructions' own: a
+  ;; sample of the unit's image and sampler ([SPIRV] OpImageSample*,
+  ;; OpImageFetch, OpImageGather, which a host's image tiles model as the
+  ;; same core form), then OpCompositeExtract of the component. Which image
+  ;; and sampler a unit holds is the draw's (src/sys/nx/gpuvk.lisp), so the
+  ;; tile is an identity of the core form, by construction.
+
+  (defvar *spv-image-tiles* nil)
+
+  (defun spv-image-tiles ()
+    "the texture tiles (above)"
+    (or *spv-image-tiles*
+        (setq *spv-image-tiles*
+              (let ((out nil))
+                (dotimes (dim 4)
+                  (dolist (flags '(0 2 4 6))
+                    (dotimes (k 4)
+                      (dolist (lod-kind '(0 1 2))
+                        (push (list :op (list :tex :sample dim lod-kind flags k) :rkind :u32 :lanes 1
+                                    :params '(h x y z ref lod) :okinds '(:handle :f32 :f32 :f32 :f32 :f32)
+                                    :body `(shade-tex-sample ,k h ,dim ,lod-kind ,flags x y z ref lod))
+                              out))
+                      (when (member flags '(0 4))
+                        (push (list :op (list :tex :fetch dim 0 flags k) :rkind :u32 :lanes 1
+                                    :params '(h x y z lod) :okinds '(:handle :u32 :u32 :u32 :u32)
+                                    :body `(shade-tex-fetch ,k h ,dim ,flags x y z lod))
+                              out))
+                      (when (member flags '(0 2))
+                        (dotimes (comp 4)
+                          (push (list :op (list :tex :gather dim comp flags k) :rkind :u32 :lanes 1
+                                      :params '(h x y z ref) :okinds '(:handle :f32 :f32 :f32 :f32)
+                                      :body `(shade-tex-gather ,k h ,dim ,flags ,comp x y z ref))
+                                out))))))
+                (nreverse out)))))
 
   ;; ---- the storage-buffer window (header, isa/spirv/mem.lisp) -------------------
   ;; The guest's flat memory is a storage buffer of one uint run-time array
@@ -380,6 +429,10 @@
       ;; a float: what a uint leaf is, read as a float (OpBitcast of the
       ;; register's uint; a constant's bits as a float constant)
       (:f32 (spv-scalar-leaf-p expr :u32 leaves))
+      ;; a texture's handle: a word of a register file at an index known when the instruction is
+      ;; translated (SM53's bound handles); which texture it is, is the translator's (spvxl.lisp)
+      (:handle (and (consp expr) (eq (car expr) :rf) (= (length expr) 3)
+                    (or (integerp (third expr)) (and *static-p* (funcall *static-p* (third expr))))))
       (t nil)))
 
   (defun spv-scalar-array-word-p (expr)
@@ -511,7 +564,8 @@
      float POLICY (:exact or :any-nan, above)"
     (check-type policy (member :exact :any-nan))
     (list :tiles (if fenv
-                     (lambda () (append (spv-scalar-int-tiles) (spv-window-tiles) (spv-scalar-float-tiles fenv)))
+                     (lambda () (append (spv-scalar-int-tiles) (spv-window-tiles) (spv-scalar-float-tiles fenv)
+                                        (spv-image-tiles)))
                      #'spv-scalar-mem-tiles)
           :leaf-p #'spv-scalar-leaf-p :cost #'spv-scalar-tile-cost :operand #'spv-operand-value
           :write-kind #'spv-scalar-write-kind
