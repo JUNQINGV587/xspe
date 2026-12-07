@@ -206,8 +206,9 @@ The HLE owns one machine, `*gcm-rsx*` (`SYS.PS3.LV2` uses `ISA.RSX`).
 * `_cellGcmInitBody(context, cmdSize, ioSize, ioAddress)` resets it, maps
   the IO region at IO offset 0, allocates the control registers
   (`cellGcmGetControlRegister`; PUT = GET = #x1000, REF = #xFFFFFFFF),
-  the label area (256 labels of 16 bytes; reports at +#x1400, 2048 of 16
-  bytes), the offset table, display/tile/z-cull info, and sets the
+  the label area (256 labels of 16 bytes, each holding LV2's four words
+  1337C0D3 1337BABE 1337BEEF 1337F001 until the program writes it, label 1,
+  the flip's, holding 0; reports at +#x1400, 2048 of 16 bytes), the offset table, display/tile/z-cull info, and sets the
   registers the real init leaves set (DMA objects of the semaphores,
   reports, surfaces; default surface format and pitches). The default
   context is the IO region in 32 KiB segments, the first 4 KiB reserved:

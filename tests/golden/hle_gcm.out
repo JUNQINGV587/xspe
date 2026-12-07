@@ -18,6 +18,10 @@ ok unmap
 ok unmapped
 ok unmap by ea
 ok max io
+ok labels as LV2 leaves them
+ok first and last label
+ok the flip's label
+ok reports start at 0
 ok label 3
 ok report local
 ok flip waiting
