@@ -414,6 +414,13 @@ add_test(NAME lower_paged_c
         "-DMATCH=pgo_core__pg_look = 1.$;->gen = pgg_core__pg_look. pe"
         "-DNOMATCH=pgo_core__pg_look_st = 1"
         -P ${xspe_tests}/cmatch.cmake)
+# a kit that loads an engine's file lowers none of the engine (src/core/host.lisp, DEFINE-ENGINE-ENTRY)
+add_test(NAME lower_engine_apart
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower -DNAME=engine_apart
+        "-DINPUT=${XSPE_CORE};${PROJECT_SOURCE_DIR}/src/isel/package.lisp;${PROJECT_SOURCE_DIR}/src/isel/egcore.lisp;${CMAKE_CURRENT_SOURCE_DIR}/lower/engineapart.lisp"
+        "-DMATCH=kit_main\\(void\\)"
+        "-DNOMATCH=egc_;ctil_engine;EGCORE"
+        -P ${xspe_tests}/cmatch.cmake)
 # a host call's value dropped in a LET's last form beside NIL: the call still made (lower_dropeff)
 xspe_lower_test(dropeff ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/dropeff.lisp)
 # a comparison whose answer its own types already settle is folded, which keeps the
