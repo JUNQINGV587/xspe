@@ -1685,6 +1685,21 @@ static const char builtins_text[] =
     "int __builtin_islessgreater(); int __builtin_isunordered(); "
     "typedef __int128 __int128_t; "
     "typedef unsigned __int128 __uint128_t;\n"
+    /* GCC's atomics, on the bitcode's (lower.c, atomic_call); the type
+     * of a value is the one the pointer points to (parse.c) */
+    "void __atomic_thread_fence(); void __atomic_signal_fence(); "
+    "_Bool __atomic_always_lock_free(); _Bool __atomic_is_lock_free(); "
+    "_Bool __atomic_test_and_set(); void __atomic_clear(); "
+    "int __atomic_load_n(); void __atomic_load(); "
+    "void __atomic_store_n(); void __atomic_store(); "
+    "int __atomic_exchange_n(); void __atomic_exchange(); "
+    "_Bool __atomic_compare_exchange_n(); _Bool __atomic_compare_exchange(); "
+    "int __atomic_fetch_add(); int __atomic_fetch_sub(); int __atomic_fetch_and(); "
+    "int __atomic_fetch_or(); int __atomic_fetch_xor(); int __atomic_fetch_nand(); "
+    "int __atomic_add_fetch(); int __atomic_sub_fetch(); int __atomic_and_fetch(); "
+    "int __atomic_or_fetch(); int __atomic_xor_fetch(); int __atomic_nand_fetch();\n"
+    "#define __ATOMIC_RELAXED 0\n#define __ATOMIC_CONSUME 1\n#define __ATOMIC_ACQUIRE 2\n"
+    "#define __ATOMIC_RELEASE 3\n#define __ATOMIC_ACQ_REL 4\n#define __ATOMIC_SEQ_CST 5\n"
     "#define __builtin_expect(e, c) (e)\n";
 
 static void process(struct reader *r, struct ptbuf *out);
