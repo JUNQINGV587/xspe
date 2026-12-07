@@ -129,3 +129,10 @@ set(xspe_isel_added ${XSPE_LISP})
 list(REMOVE_ITEM xspe_isel_added ${xspe_isel_before})
 list(REMOVE_DUPLICATES xspe_isel_added)
 set(XSPE_LISP ${xspe_isel_before} ${xspe_isel_added})
+# XSPE_ISEL_RECPLANS: the plans the recompiler takes from the pairs onto the CPU host, searched after
+# them and before the machine's own areas (recplans.lisp), in a build that has such pairs
+set(XSPE_ISEL_RECPLANS)
+if(xspe_isel_host_pairs)
+    set(XSPE_ISEL_RECPLANS ${CMAKE_CURRENT_LIST_DIR}/recplans.lisp)
+    list(APPEND XSPE_LISP ${XSPE_ISEL_RECPLANS})
+endif()

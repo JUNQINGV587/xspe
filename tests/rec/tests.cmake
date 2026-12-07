@@ -48,7 +48,14 @@ if(kit_plans)
     # out of the float instructions, which its plans then compute alone): the interpreter they run against reads it too
     set(rec_build ${XSPE_BUILD_LISP})
 endif()
-set(rec_lisp ${XSPE_CORE} ${rec_build} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_SPIRV} ${XSPE_X86_BUILD} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_SPUSPV} ${XSPE_ISEL_X86} ${XSPE_ISEL_PPCX86} ${XSPE_ISEL_SPUX86} ${rec_plans} ${XSPE_REC})
+# what the kit loads before the recompiler: the plans it makes ahead, then src/isel/recplans.lisp, which keeps
+# them and searches the SPU's
+set(rec_isel ${XSPE_CORE} ${rec_build} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_SPIRV} ${XSPE_X86_BUILD} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_SPUSPV} ${XSPE_ISEL_X86} ${XSPE_ISEL_PPCX86} ${XSPE_ISEL_SPUX86} ${rec_plans} ${XSPE_ISEL_RECPLANS})
+set(rec_lisp ${rec_isel} ${XSPE_REC})
+# the plans recplans.lisp keeps, which the recompiler's call takes as they are, with no second search
+if(XSPE_ISEL_RECPLANS)
+    xspe_eval_test(rec_recplans ${rec_isel} ${rec_t}/recplans.lisp)
+endif()
 xspe_lower_run(rec_diff rec_diff ${rec_lisp} ${rec_t}/diff.lisp)
 # four host threads run one program's blocks at once, translating them as they meet them
 xspe_lower_run(rec_threads rec_threads ${rec_lisp} ${rec_t}/threads.lisp ${rec_t}/threads.h ${rec_t}/threads.c)
@@ -154,11 +161,17 @@ xspe_lower_run(rec_spupagelinks rec_spupagelinks ${rec_lisp} ${rec_t}/spupagelin
 # four SPUs' blocks run, translated and found by content on four host threads at once
 xspe_lower_run(rec_sputhreads rec_sputhreads ${rec_lisp} ${rec_t}/sputhreads.lisp ${rec_t}/threads.h ${rec_t}/threads.c)
 
-# the SPU plan search these tests share (src/rec/spux86.lisp's define-rec-guest), once a run: searched in
-# XSPE_CTIL_WORKERS workers and kept in the build's search cache (docs/isel.md, "The search cache"), where
-# each test's own search reads it. With no cache each test searches by itself
+# the SPU plan search these tests share (src/isel/recplans.lisp's, or src/rec/spux86.lisp's define-rec-guest
+# in a build without it), once a run: searched in XSPE_CTIL_WORKERS workers and kept in the build's search
+# cache (docs/isel.md, "The search cache"), where each test's own search reads it. With no cache each test
+# searches by itself
 if(xspe_search_cache)
-    add_test(NAME rec_search COMMAND $<TARGET_FILE:ctil> --eval ${rec_lisp})
+    if(XSPE_ISEL_RECPLANS)
+        add_test(NAME rec_search COMMAND $<TARGET_FILE:ctil> --eval ${rec_isel})
+        set_tests_properties(rec_recplans PROPERTIES FIXTURES_REQUIRED rec_search)
+    else()
+        add_test(NAME rec_search COMMAND $<TARGET_FILE:ctil> --eval ${rec_lisp})
+    endif()
     set_tests_properties(rec_search PROPERTIES FIXTURES_SETUP rec_search PROCESSORS ${XSPE_CTIL_WORKERS}
         ENVIRONMENT CTIL_WORKERS=${XSPE_CTIL_WORKERS})
     set_tests_properties(rec_diff rec_threads rec_regmapmix rec_regmapvec rec_lcode rec_lcode_threads

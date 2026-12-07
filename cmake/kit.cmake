@@ -65,7 +65,8 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
     set(kit_c ${CMAKE_BINARY_DIR}/${XSPE_PREFIX}.c)
     set(kit_lisp ${XSPE_LISP})
     # the PPU -> x86-64 plans, searched once per change of what they depend on
-    # (cmake/isplans.cmake) and loaded before the recompiler makes its emitters
+    # (cmake/isplans.cmake) and loaded right before src/isel/recplans.lisp, which keeps the
+    # recompiler's plans before the machine's own areas
     if("ppcx86" IN_LIST xspe_isel_host_pairs)
         # the x86-64 tiles they are searched with, made once (cmake/x86tiles.lisp): making them
         # samples every flag pair
@@ -89,9 +90,9 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
                 ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
             COMMENT "isel: the PPU -> x86-64 plans"
             VERBATIM)
-        list(FIND kit_lisp ${PROJECT_SOURCE_DIR}/src/rec/package.lisp at)
+        list(FIND kit_lisp ${PROJECT_SOURCE_DIR}/src/isel/recplans.lisp at)
         if(at LESS 0)
-            message(FATAL_ERROR "kit.cmake: no src/rec/package.lisp in XSPE_LISP")
+            message(FATAL_ERROR "kit.cmake: no src/isel/recplans.lisp in XSPE_LISP")
         endif()
         list(INSERT kit_lisp ${at} ${kit_plans})
     endif()
@@ -115,9 +116,9 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
                 ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
             COMMENT "isel: the PPU -> IA-32 plans"
             VERBATIM)
-        list(FIND kit_lisp ${PROJECT_SOURCE_DIR}/src/rec/package.lisp at)
+        list(FIND kit_lisp ${PROJECT_SOURCE_DIR}/src/isel/recplans.lisp at)
         if(at LESS 0)
-            message(FATAL_ERROR "kit.cmake: no src/rec/package.lisp in XSPE_LISP")
+            message(FATAL_ERROR "kit.cmake: no src/isel/recplans.lisp in XSPE_LISP")
         endif()
         list(INSERT kit_lisp ${at} ${kit_plans})
     endif()

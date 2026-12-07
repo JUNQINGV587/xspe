@@ -217,9 +217,12 @@ one front-end per pair:
   and proved), and a lane guest on a SPIR-V table (`lane-tilings`). RV64's
   pair is that plus its report; MIPS's adds its front (a 32-bit guest's
   registers as images, the load in flight); the SPU's and the RSX's give
-  their lane maps.
+  their lane maps;
+* `recplans.lisp`: the plans the recompiler takes, got right after the
+  pairs and before the machine's own areas ("The search cache", below).
 
-`src/isel/files.cmake` loads the front-ends of the build's pairs.
+`src/isel/files.cmake` loads the front-ends of the build's pairs, then
+`recplans.lisp` in a build with pairs onto the CPU host.
 
 Neither contains hand-written translations. Immediates become splatted
 constant operands, but only where a lane value modulo 2^32 is exact (a
@@ -434,6 +437,18 @@ its fixture `rec_spuvecf_search` does that search first, in the same workers.
 and `isel_a64x86` keeps its own. A test that reads an entry checks the same
 plans a fresh search gives: a change to the search or to anything it reads
 misses, and the search runs.
+
+A kit gets the plans its recompiler takes right after isel:
+`recplans.lisp`, the last file of isel in a build with pairs onto the CPU
+host, calls the function of each pair of `*rec-plans*` the build loads
+(plans made ahead, as the PPU's in `gen/`, which `cmake/kit.cmake` loads just
+before it, or a PAIR-SEARCH) and keeps the plans in the pair's variable,
+where `define-rec-guest`'s `:plans` takes them. What ctil read before that
+search ends with isel, before the machine's own areas, so an edit to the
+machine's system (`src/sys`, `src/sched`: an HLE file) finds the plans in the
+cache. The rec tests load it before the recompiler too: `rec_search` stops
+there, and `rec_recplans` checks that each pair's variable holds its plans
+and that the recompiler's call gives that same list.
 
 The plans become run-time emitters in the PPU recompiler, `src/rec`
 ([rec.md](rec.md)).

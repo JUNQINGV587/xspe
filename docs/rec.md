@@ -52,7 +52,9 @@ A guest declares two things:
   guest of a build, and a map that differs there is refused with both; the
   aliases are each guest's own;
 * itself, `(define-rec-guest :ppu :isa ppu :prefix rec ...)` in its glue
-  (`guest.lisp`): its emitters from its plans, its block ends and hooks, an
+  (`guest.lisp`): its emitters from its plans (in a kit, those
+  `src/isel/recplans.lisp` kept before the machine's own areas:
+  [isel.md](isel.md#the-search-cache)), its block ends and hooks, an
   interpreter entry per instruction (C name `<prefix>_step_<index>`), its
   translator and lookup, all named from the prefix (the PPU's is `rec`:
   `rec-native`, `rec-translate`, `rec_step_<index>`). The state slots its
@@ -574,6 +576,7 @@ native whichever way its test takes.
 | `gamerun_rec_disc` (a game run, a build target) | GTA San Andreas booted in the compiled program and run with the scheduler, interpreted and recompiled: both stop at the first HLE function without a body after 1214665 instructions, and reach the same state after 200 M instructions past the stubs (11 threads) |
 | `rec_bench` | times the interpreter and the recompiler (prints) |
 | `rec_lcode` | the table of code in a guest's own memory on SPU local stores (golden output): jobs over each other, writes told and not told, `rec-reset` |
+| `rec_recplans` | the plans `src/isel/recplans.lisp` keeps before the recompiler: each pair's variable holds them, and the recompiler's call gives that same list, with no second search (golden output) |
 
 ## Speed
 
