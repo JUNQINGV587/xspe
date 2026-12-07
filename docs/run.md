@@ -932,7 +932,11 @@ frames on that machine.
 The PS3's DOS baseline is a Pentium II (MMX, SYSENTER, FXSAVE; 86Box has
 no Pentium III), FreeDOS, and a 3dfx Voodoo2 for its pictures. Its guest
 memory is the `regions` layout, not a window (docs/design.md, "The PS3 on
-a 32-bit host"): the machine sets it, nothing to give.
+a 32-bit host"): the machine sets it, nothing to give. On DOS a guest
+address is the host address: the loader keeps the low half of the linear
+space free for it (tools/dosload/README.md), and a guest access to a
+region that is not memory ends the run with the loader's reason 7 and
+the address as `cr2=`.
 
 ```sh
 cmake -S . -B build-dos-ps3 -G Ninja -DCMAKE_C_COMPILER=clang -DXSPE_PLATFORM=dos \

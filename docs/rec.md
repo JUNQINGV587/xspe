@@ -749,7 +749,7 @@ interpreter, called from the block.
 | a one-bit field a write tests (CMP's L) given 0 and 1, a variant each | `ppu-i386-choices` |
 | the plans, searched once per build | `cmake/kit.cmake`, `gen/ppci386pl.lisp` |
 | EBP the state, ESI EDI hot halves, EAX ECX EDX EBX temporaries (the SPU's map shares them); 2^16 table slots | `src/rec/ppci386m.lisp` |
-| guest memory: `[address + host-mem-base]`, one displacement (DOS: 80000000h) | `emit.lisp`, `rec-x86-mem` |
+| guest memory: `[address + host-mem-base]`, one displacement (DOS: the window's 40000000h; 0 for the regions, guest = host) | `emit.lisp`, `rec-x86-mem` |
 | blocks do not link (`:chain nil`): each returns to the run loop | `src/rec/ppci386.lisp` |
 
 Covered (73): add, addi, addis, subf, neg, the logical forms and their

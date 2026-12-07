@@ -37,7 +37,7 @@ Then compile and link it as `dos_program()` in dosprog.cmake does: clang
 -DCTIL_ENV_PREFIX="KIT_" -DCTIL_MEM_WINDOW=0x40000000u` and
 `-I tools/ctil/resolute/{dos,unix,common}`, the files `prog.c`, `dos/dos.c`,
 `dos/dosrt.c`, `dos/vdpci.c`. Link with `ld.lld -m elf_i386 -static -e
-_start --image-base=0x400000` and `/usr/lib32/libcompiler_rt.a` (FreeBSD's
+_start --image-base=0x80400000` and `/usr/lib32/libcompiler_rt.a` (FreeBSD's
 32-bit compiler runtime: 64-bit division). Do not link `/usr/lib32/libm.a`:
 it uses SSE, which an i486 does not have. dosrt.c has the math.h functions
 that the generated C uses.
@@ -76,7 +76,9 @@ The console is `<out>/con.txt`. The interpreted N64 runs in 16 MiB. A recompiled
 ## The tests
 
 `dos_hello` (tests/dos/hello.lisp), `lower_x87_dos` (tests/lower/x87.lisp),
-`lower_fltdiff_dos` (tests/core/fltdiff.lisp) and `dos_vdcard`
+`lower_fltdiff_dos` (tests/core/fltdiff.lisp), `lower_hostmem_dos`
+(tests/core/hostmem.lisp), `lower_fmalias_dos` (tests/core/fmalias.lisp:
+X_ALIAS) and `dos_vdcard`
 (tests/dos/vdcard.lisp, with the Voodoo2) run in 86Box. They compare the
 port 0xE9 output with golden files. Configure
 with `-DXSPE_86BOX=... -DXSPE_86BOX_ROMS=... -DXSPE_FREEDOS_ZIP=...` to
@@ -89,17 +91,40 @@ The dos resolute implements all of `unix.h`. These parts work:
 - The console (fd 1 and 2: the screen, LOG.TXT, port 0xE9).
 - The arguments, the settings and the DOS environment.
 - Guest memory: one window of `CTIL_MEM_WINDOW` bytes at 0x40000000,
-  zero pages on the first touch. The wide space at 0x80000000 (at most
-  1 GiB). Or, with `CTIL_MEM_REGIONS` (XSPE_HOST_MEM=regions, the PS3), a
-  zero region of 256 MiB for each region r of offsets in the mask, at
-  `(r << 28) ^ 0x80000000`: an offset's host address is the offset plus
-  0x80000000, wrapping (one displacement in an access). Regions 7 to 11
-  are refused (the loader's 0xF0000000 and up, the program, the log, the
-  stack, the code cache), and there is no wide space beside them.
-- The loader's own places: the low 4 MiB (identity) and the program from
-  0x400000; the log at 0x10000000; the stack 0x20000000 to 0x20400000;
-  the code cache at 0x30000000; X_MAPPHYS from 0xF0000000; the page
-  tables at 0xFFC00000.
+  zero pages on the first touch. The wide space at 0xC0000000 (at most
+  768 MiB). Or, with `CTIL_MEM_REGIONS` (XSPE_HOST_MEM=regions, the PS3), a
+  zero region of 256 MiB for each region r of offsets in the mask, at its
+  own address `r << 28`: guest address = host address, as the unix
+  resolute's regions (`CTIL_N(mem)` is 0; no displacement in an access).
+  Regions 0 to 7 and C to E can be memory; 8 to B and F are refused (the
+  loader's), and there is no wide space beside them. A guest access to a
+  region that is not memory faults: the run ends with reason 7 and
+  `cr2=` the guest address.
+- The loader's places (linear addresses; dosload.S's header has the map):
+
+  | Addresses | What | Pages |
+  |---|---|---|
+  | 0x00000000-0x7FFFFFFF | the program's regions (the window, the PS3's regions 0 to 7) | user |
+  | 0x80000000-0x803FFFFF | the physical low 4 MiB a second time (the loader, DOS, the BIOS data, the text screen, the DMA buffer) | supervisor, but the DOS environment (read-only) and the DMA buffer |
+  | 0x80400000-0x8FFFFFFF | the program's ELF | user |
+  | 0x90000000 | the console's log (1 MiB) | supervisor |
+  | 0xA0000000-0xA03FFFFF | the program's stack | user |
+  | 0xB0000000-0xEFFFFFFF | the program's regions (the code cache at 0xB0000000, the wide space at 0xC0000000, the PS3's regions C to E) | user |
+  | 0xF0000000-0xFF7FFFFF | X_MAPPHYS | user, uncached |
+  | 0xFFC00000 | the page tables (PD[1023] = PD) | supervisor |
+
+  The loader runs through the alias at 0x80000000 (its segments' bases).
+  Linear 0 to 4 MiB is the program's: only while the CPU switches between
+  real mode and paging (rm_call for DOS and the BIOS, the start, the end)
+  is PD[0] the identity again. A stray access of the program to a
+  supervisor page faults (reason 3, `err=` with bit 0 set); one to the
+  program's ELF, stack or code cache does not.
+- Two views of guest memory's pages (`host_fmem_share`, `_alias`,
+  `_unalias`): X_ALIAS(to, from, len) maps the pages at to onto the frames
+  of the pages at from (whole pages, the ranges apart; from's pages are
+  paged in and then never evicted or freed), X_UNALIAS(to, len) gives to
+  pages of its own again. A zeroed range (X_DISCARD) reads zeros at both
+  views. The wide space's aliases are refused (no DOS machine has one).
 - Host files (`host-file-*`): open, size, read. A read of 64 KiB or more
   on page boundaries maps the file (X_MAPFILE) and does not copy it.
 - The guest file system below `KIT_FS_ROOT` (default `KITFS`): open,
@@ -108,7 +133,7 @@ The dos resolute implements all of `unix.h`. These parts work:
 - The clock: the TSC (a Pentium) or the PIT (an i486: 1193182 Hz).
 - The exit status, the fatal-error path (exit 70), a trap.
 - The code cache of the recompiler: `host-code-commit` and `host-code-run`
-  at 0x30000000 (128 MiB, paged on use).
+  at 0xB0000000 (128 MiB, paged on use).
 - PCI configuration (mechanism #1 or #2, found at the first use) and
   uncached physical mappings (X_MAPPHYS): the voodoo primitives of
   src/isa/voodoo/host.lisp.
@@ -130,5 +155,5 @@ The gaps (each is refused, and said once on the console when used):
   the report's reason.
 - Pictures: only through a 3dfx Voodoo2 (the N64: src/sys/n64/showvd.lisp).
   The presenter (Vulkan) is not there: run with `--no-gpu`.
-- Only the N64 was run on DOS (interpreted, hle; docs/run.md, "MS-DOS").
+- Only the N64 and the PS3 were run on DOS (docs/run.md, "MS-DOS").
   Other machines build the same way, but nobody has run them.

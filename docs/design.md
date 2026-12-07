@@ -234,21 +234,30 @@ of the sixteen 256 MiB regions:
 The regions do not fit a 1 or 2 GiB window, and no map that compresses
 them is cheaper than none. So the PS3 keeps the `flat` map (its
 addresses are its offsets: `XSPE_MACHINE_I386_MAP`), and its memory is
-the `regions` layout (`XSPE_HOST_MEM=regions`, mask `#x307F`: regions 0
-to 6, C and D), each region at its own place in the host's space. On DOS
-(`tools/ctil/resolute/dos/dos.h`) a region r is at `(r << 28) ^
-#x80000000`: the host address of an offset is the offset plus
-`#x80000000`, wrapping, which an access gets free as its displacement (as
-the VR4300's RDRAM loads take their base, `src/rec/mipsi386.lisp`). The
-loader's own places are where the PS3 has nothing: the program and the
-low 4 MiB are guest region 8, the log and the stack 9 and A, the code
-cache B, `X_MAPPHYS` and the page tables 7 (`tools/dosload/README.md`).
-So on DOS the staging area is region 6 only (256 MiB), and the mmapper
-gives no area in a region that is not memory in the build (the build
-model's `:mem-regions`, `src/sys/ps3/lv2/mmapper.lisp`): one area of
-256 MiB, region 5. The cost is that a stray guest access to regions 8 to
-B reaches the loader's memory rather than faulting; regions E and F are
-not mapped and fault.
+the `regions` layout (`XSPE_HOST_MEM=regions`, mask `#x30FF`: regions 0
+to 7, C and D), each region at its own place in the host's space: guest
+address = host address, so an access has no displacement (the
+recompilers take the base at run time, `host-mem-base`: 0 here).
+
+On DOS the loader owns the MMU (`tools/dosload/README.md`), so it lays
+the linear space out for this. It keeps its own places in regions 8 to
+B and F: the physical low 4 MiB a second time at `#x80000000` (it runs
+there; linear 0 to 4 MiB is the program's, and is the identity again
+only while the CPU switches to and from real mode for DOS and the
+BIOS), the program's ELF from `#x80400000`, the console's log at
+`#x90000000`, the stack in A, the code cache at `#xB0000000`,
+`X_MAPPHYS` and the page tables from `#xF0000000`. Regions 0 to 7 and C
+to E can be guest memory (`tools/ctil/resolute/dos/dos.h`). So on DOS
+the staging area is 512 MiB as on unix, and the mmapper gives no area
+in a region that is not memory in the build (the build model's
+`:mem-regions`, `src/sys/ps3/lv2/mmapper.lisp`): one area of 256 MiB,
+region 5. A stray guest access where the loader has nothing (region E,
+most of 8 to B and F) faults, and the loader's report names the address
+(reason 7). One to the loader's log or its low 4 MiB faults too: those
+pages are supervisor-only. The cost that is left: a stray guest access
+to the program's own ELF (`#x80400000`), its stack (`#xA0000000`, 4 MiB)
+or its code cache (`#xB0000000`, 128 MiB) reaches them rather than
+faulting, as it would in a unix process.
 
 The DOS baseline is a Pentium II (86Box has no Pentium III), FreeDOS, and
 a 3dfx Voodoo2 (`docs/run.md`). On the Voodoo
