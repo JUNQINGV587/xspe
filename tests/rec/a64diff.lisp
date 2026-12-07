@@ -31,7 +31,7 @@
 
   ;; interpreted in the blocks (no plan yet): integers, loads and stores
   (defparameter *other-names*
-    '("CCMP-REG-64" "SUBS-ADDSUB-EXT-64" "MADD-64" "SMULH" "UBFM-64" "SBFM-32" "REV-32"
+    '("ADDS-ADDSUB-EXT-32" "SUBS-ADDSUB-EXT-64" "MADD-64" "SMULH" "UBFM-64" "SBFM-32" "REV-32"
       "LDR-32-UIMM" "LDRH-UIMM" "STRH-UIMM" "STR-64-UNSCALED"))
 
   (defun a64-names ()

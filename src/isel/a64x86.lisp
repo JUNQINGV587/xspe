@@ -26,9 +26,7 @@
       ;; UMULH: unknown at the budget; MADD-64's and SMULH's proofs at 20 times it run out of
       ;; memory), the logical immediates (DecodeBitMasks: unsupported by the prover), UBFM, SBFM and
       ;; BFM but BFM-32 (no covering, or a variant the prover does not support), REV-32 (no covering),
-      ;; SUBS and ADDS-32 of an extended register (their search fills ctil's cons container), CCMP and
-      ;; CCMN (the front's effect keeps NZCV where the condition holds, the comparison's flags lost:
-      ;; proved against that, their plans fail samples)
+      ;; SUBS and ADDS-32 of an extended register (their search fills ctil's cons container)
       (:integer isa.a64::add-addsub-imm-32 isa.a64::adds-addsub-imm-32 isa.a64::adds-addsub-imm-64
        isa.a64::sub-addsub-imm-32 isa.a64::sub-addsub-imm-64 isa.a64::subs-addsub-imm-32 isa.a64::subs-addsub-imm-64
        isa.a64::add-addsub-shift-32 isa.a64::adds-addsub-shift-32 isa.a64::sub-addsub-shift-32
@@ -49,7 +47,9 @@
        isa.a64::cls-int-32 isa.a64::cls-int-64 isa.a64::clz-int-32 isa.a64::clz-int-64 isa.a64::rbit-int-32
        isa.a64::rbit-int-64 isa.a64::rev-64 isa.a64::rev16-int-32 isa.a64::rev16-int-64 isa.a64::rev32-int
        isa.a64::csel-32 isa.a64::csinc-32 isa.a64::csinc-64 isa.a64::csinv-32 isa.a64::csinv-64 isa.a64::csneg-32
-       isa.a64::csneg-64 isa.a64::adr isa.a64::adrp))
+       isa.a64::csneg-64 isa.a64::ccmp-reg-32 isa.a64::ccmp-reg-64 isa.a64::ccmn-reg-32 isa.a64::ccmn-reg-64
+       isa.a64::ccmp-imm-32 isa.a64::ccmp-imm-64 isa.a64::ccmn-imm-32 isa.a64::ccmn-imm-64
+       isa.a64::adr isa.a64::adrp))
     "(group name ...) ...: the A64 instructions the recompiler takes plans for")
 
   (defun a64-x86-names ()
