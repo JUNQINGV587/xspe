@@ -30,6 +30,7 @@
     (show "PBUS PCI_NV_0 vendor 10DE device 02A0 (02A010DE)" (rd #x1800))
     (show "PBUS PCI_NV_2 class VGA revision A1 (030000A1)" (rd #x1808))
     (show "PFIFO RUNOUT_STATUS low mark (10)" (rd #x2400))
+    (show "PFIFO CACHE1_STATUS low mark: CACHE1 empty (10)" (rd #x3214))
     (show "PFIFO CACHE1_DMA_CTL reads VALID (80000000)" (rd #x3230))
     (show "PFB CSTATUS the RAM size (4000000)" (rd #x10020C))
     (show "PRAMDAC PLL_TEST_COUNTER locks (F8000000)" (rd #x680514))

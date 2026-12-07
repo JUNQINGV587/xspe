@@ -82,6 +82,9 @@
 (defun pfifo-read (nv2a a)
   (declare (type nv2a nv2a) (type u32 a))
   (cond ((= a (roff pfifo-runout-status)) #x10)                  ; LOW_MARK: empty
+        ;; CACHE1_STATUS: LOW_MARK, the cache empty: the pusher runs its methods through (pfifo.lisp), none
+        ;; stays in CACHE1 between runs ([XEMU] nv2a.c sets it at reset, pfifo.c after the puller's methods)
+        ((= a (roff pfifo-status)) (logior (reg-at pfifo a) #x10))
         ((= a (roff pfifo-dma-ctl)) (logior (reg-at pfifo a) #x80000000))   ; VALID
         (t (reg-at pfifo a))))
 
