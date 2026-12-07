@@ -2956,7 +2956,7 @@
 (defx86 lahf "9F"
   ()
   (:asm "LAHF") (:page "LAHF") (:opsize 32)
-  (:unread "a condition in words: EFLAGS ( SF : ZF : 0 : AF : 0 : PF : 1 : CF"))
+  (setq eax (dpb (logior (logand (reg eflags) 213) 2) (byte 8 8) eax)))
 
 (defx86 ldmxcsr.m32 "NP 0F AE /2"
   ((src :rm mem 32 :r :mem 32))
@@ -4393,7 +4393,8 @@
 (defx86 sahf "9E"
   ()
   (:asm "SAHF") (:page "SAHF") (:opsize 32)
-  (:unread "a condition in words: IA - 64 Mode"))
+  (:flags-unread cf pf af zf sf of)
+  (set-reg eflags (logior 2 (logand (logior (logand (reg eflags) 4294967082) (logand (bit-field eax 8 8) 213)) #xCD5))))
 
 (defx86 sal.r/m8.1 "D0 /4"
   ((dest :rm gpr 8 :rw :mem 8) (src :fixed one 8 :r))
@@ -6550,4 +6551,4 @@
   (:asm "PREFETCHWT1 m8") (:page "PREFETCHWT1") (:opsize 32) (:cpuid :prefetchwt1)
   (:unread "a statement: PREFETCH ( mem , Level , State ) Prefetches a byte memory location pointed by ' mem ' into the cache level specified by ' Level '"))
 
-;;; 738 forms: 577 with semantics, 161 unread
+;;; 738 forms: 579 with semantics, 159 unread

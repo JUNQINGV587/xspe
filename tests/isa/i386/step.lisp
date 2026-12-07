@@ -94,5 +94,11 @@
 (check "moffs: eax" (gpr 0) #x11223333)
 (check "moffs: [0x6000]" (mem-read 32 #x6000 :le) #x11223344)
 (check "moffs: [0x6010]" (mem-read 8 #x6010 :le) #x33)
+;; the flags through AH (LAHF, SAHF, every model): xor eax, eax (31 C0); stc (F9); lahf (9F); mov ebx, eax (89 C3);
+;;   mov ah, 0x80 (B4 80); sahf (9E); lahf (9F). XOR sets ZF and PF; LAHF gives SF:ZF:0:AF:0:PF:1:CF
+(fresh 0 0 0 0)
+(check "lahf runs" (run-to #x4500 #x450A '(#x31 #xC0 #xF9 #x9F #x89 #xC3 #xB4 #x80 #x9E #x9F)) +i386-ok+)
+(check "lahf: ZF PF 1 CF" (gpr 3) #x4700)
+(check "sahf then lahf: SF 1" (gpr 0) #x8200)
 (format t "model ~(~A~): ~D checks, ~D failed~%" (i386-model) *checks* *failed*)
 (unless (= *failed* 0) (error "~D i386 step checks failed" *failed*))

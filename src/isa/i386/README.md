@@ -49,7 +49,9 @@ EDI, `AddressSize` 32, and every "64-bit mode" condition false
 `tools/sdmgen/sdm32` replace those of `tools/sdmgen/sdm` for the pages
 whose override is the 64-bit part: CALL, RET, JMP, PUSHF, POPF, MOVS, STOS,
 LODS, SCAS, CMPS (the 32-bit near branches, the 32-bit pushes and pops, the
-string instructions at ESI and EDI). The 16-bit near branches and
+string instructions at ESI and EDI). Two pages have an override only here:
+LAHF and SAHF, whose 32-bit case names the flags in words
+(`EFLAGS(SF:ZF:0:AF:0:PF:1:CF)`), written as their bits. The 16-bit near branches and
 PUSHF/POPF (66H) stay unread. Regenerate with
 `cmake --build build --target i386-regen` (`-DXSPE_REGEN=ON`); the test
 `i386_regen` requires identical files.

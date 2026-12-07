@@ -1,0 +1,6 @@
+# SAHF—Store AH Into Flags -- override
+# 32-bit mode (sdmgen --mode 32): the page's ELSE case, 'EFLAGS(SF:ZF:0:AF:0:PF:1:CF) := AH;', the flags named in
+# words; as bits AH's bits 7, 6, 4, 2 and 0 (D5H) go to EFLAGS' same bits, and bits 1, 3 and 5 keep their values
+# (the page's Flags Affected).
+@operation
+EFLAGS := (EFLAGS AND FFFFFF2AH) OR (AH AND D5H);

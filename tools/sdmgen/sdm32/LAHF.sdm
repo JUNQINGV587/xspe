@@ -1,0 +1,5 @@
+# LAHF—Load Status Flags Into AH Register -- override
+# 32-bit mode (sdmgen --mode 32): the page's ELSE case, 'AH := EFLAGS(SF:ZF:0:AF:0:PF:1:CF);', the flags named in
+# words; as bits it is EFLAGS' bits 7, 6, 4, 2 and 0 (D5H) with bit 1 set (the '1').
+@operation
+AH := (EFLAGS AND D5H) OR 02H;
