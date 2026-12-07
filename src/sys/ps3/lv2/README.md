@@ -250,14 +250,14 @@ open/read/write/lseek/close/stat/fstat/mkdir with a sandboxed path check
 
 TODO: interrupt threads,
 `_sys_lwmutex_unlock2`, priority inheritance, printf family, heap, stopping and unloading PRX modules, the scheduler calling
-gcm-service / gcm-vblank / gcm-next-handler, SDATA, pad pressure/sensors from the
+gcm-service / gcm-vblank / gcm-next-handler, pad pressure/sensors from the
 host, everything registered with `-todo`.
 
 ## Libraries for GTA San Andreas (and host interfaces in the unix resolute)
 
 | File | Module(s) | Implemented | TODO (`defhle-todo`) |
 |---|---|---|---|
-| `fsdir.lisp`, `fs.lisp` | sys_fs | `cellFsOpendir/Readdir/Closedir` (`.`, `..`, then the host's entries by name), `Unlink`, `Rmdir`, `Rename`, `Truncate`, `Ftruncate`, `Fsync` (syscall 820), `GetFreeSize` (each device's free blocks as LV2 reports them); the HLE path scratch | AIO, `Utime`, `Chmod`, block sizes, SDATA |
+| `fsdir.lisp`, `fs.lisp` | sys_fs | `cellFsOpendir/Readdir/Closedir` (`.`, `..`, then the host's entries by name), `Unlink`, `Rmdir`, `Rename`, `Truncate`, `Ftruncate`, `Fsync` (syscall 820), `GetFreeSize` (each device's free blocks as LV2 reports them), `SdataOpen` (read decrypted, as `sys_fs_open`'s SDATA option reads it); the HLE path scratch | AIO, `Utime`, `Chmod`, block sizes, `SdataOpenByFd` |
 | `game.lisp` | cellGame, cellSysutil | `BootCheck` (a disc game, or a game installed on the HDD: type HDD, its directory, the paths below `/dev_hdd0/game/<dir>`), `PatchCheck` (never a patch), `DataCheck` (disc, `/dev_hdd0/game/<dir>`), `CreateGameData` (a temporary `_GDATA_<n>` directory), `ContentPermit` (which makes it the data's, with its PARAM.SFO), `GetParamInt/String` (PARAM.SFO), `GetSizeKB`, `GetDiscContentInfoUpdatePath`; `cellSysCacheMount/Clear`; a PARAM.SFO reader and writer (`sfo-find`, `sfo-build`) | `DeleteGameData`, `SetParamString`, `ContentErrorDialog`, themes, web paths |
 | `audio.lisp` | cellAudio | `Init/Quit`, `PortOpen/Start/Stop/Close`, `GetPortConfig`, `GetPortTimestamp`, `GetPortBlockTag`, `SetPortLevel`, `AddData`; the mixer period; notify event queues (`CreateNotifyEventQueue(Ex)`, `SetNotifyEventQueue(Ex)`, `RemoveNotifyEventQueue(Ex)`: an event at the end of each period, thinned out or stopped by the flags), `SendAck` | `Add2chData`, `Add6chData`, personal devices, the HEADPHONE event |
 | `avconf.lisp` | cellSysutil, cellSysutilAvconfExt | `cellAudioOutGetState/Configure/GetConfiguration/GetSoundAvailability(2)/GetNumberOfDevice/GetDeviceInfo`; `cellVideoOutSetGamma/GetGamma/GetScreenSize`, available audio in/out device lists (empty) | device registration, `Configure2`, XV colour, cursor colour, copy control |

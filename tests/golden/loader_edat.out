@@ -8,6 +8,9 @@ ok flags 0, hashes first: opened
 ok read whole: 48 plain bytes
 ok SDATA: opened
 ok read whole: 65 plain bytes
+ok cellFsSdataOpen: opened
+ok cellFsSdataOpen: read whole, 65 plain bytes
+ok cellFsSdataOpen for writing: CELL_EINVAL
 ok no NPD header: opened
 ok read as it is
 edat: block 0 of a data file has a hash that differs: the key does not fit

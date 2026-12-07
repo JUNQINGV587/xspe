@@ -1,6 +1,7 @@
 ;; NPDRM data files made here with the format's keys and opened as LV2 opens them (ARG the u64 2,
 ;; EDATA, or #x18000000010, SDATA): the plain bytes come back read whole, across a block's end and
-;; after a seek; a klicensee that does not fit, a file without the NPD header (read as it is)
+;; after a seek; a klicensee that does not fit, a file without the NPD header (read as it is); libfs's
+;; cellFsSdataOpen, which asks for SDATA itself
 (in-package :sys.ps3.loader)
 
 (defconstant w #x58000000)             ; work: the file is built here
@@ -76,6 +77,13 @@
   (mem-write 64 (+ g #x340) (if (eq kind :sdata) #x18000000010 2))
   (let ((r (lv2 cpu 801 (+ g #x300) 0 (+ g #x348) 0 (+ g #x340) 8)))
     (list r (mem-read 32 (+ g #x348)))))
+(defun sdata-open (cpu path flags)
+  "cellFsSdataOpen of PATH with FLAGS and no option of the caller's -> (result fd)"
+  (poke-cstring (+ g #x300) path)
+  (loop for a in (list (+ g #x300) flags (+ g #x348) 0 0) for r from 3
+        do (setf (aref (isa.ppc:ppu-gpr cpu) r) a))
+  (hle-call cpu (hle-module "sys_fs") (sys.ps3.lv2::compute-nid "cellFsSdataOpen"))
+  (list (ldb (byte 32 0) (aref (isa.ppc:ppu-gpr cpu) 3)) (mem-read 32 (+ g #x348))))
 (defun read-back (cpu fd n)
   "N bytes read at the position -> (result bytes-read mismatches-against-the-plain-pattern-from-pos)"
   (lv2 cpu 818 fd 0 1 (+ g #x350))
@@ -108,6 +116,11 @@
   (let* ((o (open-data cpu "/dev_hdd0/c.sdat" :sdata)) (fd (second o)))
     (check "SDATA: opened" (first o) 0)
     (check "read whole: 65 plain bytes" (read-back cpu fd 100) '(0 65 0)))
+  (let* ((o (sdata-open cpu "/dev_hdd0/c.sdat" 0)) (fd (second o)))
+    (check "cellFsSdataOpen: opened" (first o) 0)
+    (check "cellFsSdataOpen: read whole, 65 plain bytes" (read-back cpu fd 100) '(0 65 0)))
+  (check "cellFsSdataOpen for writing: CELL_EINVAL" (first (sdata-open cpu "/dev_hdd0/c.sdat" 1))
+         sys.ps3.lv2::cell_einval)
   ;; a file without the NPD header, opened as EDATA: read as it is
   (dotimes (i 32) (mem-write 8 (+ w i) (plain-byte i)))
   (put-file "/dev_hdd0/d.dat" w 32)

@@ -322,58 +322,68 @@
 ;;;; libfs's cellFs functions are thin wrappers around them (below), and the
 ;;;; SDK's libc (fopen, fwrite, ...) calls them directly.
 
-(deflv2 801 "sys_fs_open" ((path u32) (flags s32) (fd u32) (mode s32) (arg u32) (size u64))
-  ;; TODO: MODE (permissions of a new file), ARG/SIZE's MSELF option (EDATA and SDATA: edat-open)
-  (when (or (= fd 0) (= path 0)) (return-from hle cell_efault))
+(defun fs-npd-kind (arg size)
+  "what an open's ARG and SIZE ask: 1 an EDATA file, 2 an SDATA file, 0 neither"
+  (declare (type (unsigned-byte 32) arg) (type (unsigned-byte 64) size))
+  (if (and (= size 8) (/= arg 0))
+      (case (mem-read 64 arg) (2 1) (#x18000000010 2) (otherwise 0))
+      0))
+
+(defun fs-open (path flags fd kind)
+  "sys_fs_open of PATH with FLAGS, the descriptor stored at FD, read as an NPDRM data file of KIND
+   (FS-NPD-KIND's) -> the call's answer"
+  (declare (type (unsigned-byte 32) path fd kind) (type (signed-byte 32) flags))
+  (when (or (= fd 0) (= path 0)) (return-from fs-open cell_efault))
   (fs-with-path (path len err) path 0
     ;; a file of the firmware's flash that is ours, read-only: a codec's image (codec.lisp: the
     ;; firmware's own is an SPU program the HLE stands in for, so a dump's is not opened), a
     ;; font's open stand-in (flash.lisp), unless a firmware dump has the console's own font
     (let ((codec (codec-flash-path path len)) (font (flash-font path len)))
       (cond ((/= codec 0)
-             (return-from hle (fs-open-own fs-fd-flash codec codec-image-size (wrap 32 flags) fd)))
+             (return-from fs-open (fs-open-own fs-fd-flash codec codec-image-size (wrap 32 flags) fd)))
             ((and (/= font 0) (not (flash-dump-has path len)))
              (let ((size (flash-font-size (- font 1))))
-               (return-from hle (if (< size 0)
-                                    (flash-font-missing path len)
-                                    (fs-open-own fs-fd-font (- font 1) size (wrap 32 flags) fd)))))))
-    (when (/= err cell_ok) (return-from hle (fs-refusal err path len)))
+               (return-from fs-open (if (< size 0)
+                                        (flash-font-missing path len)
+                                        (fs-open-own fs-fd-font (- font 1) size (wrap 32 flags) fd)))))))
+    (when (/= err cell_ok) (return-from fs-open (fs-refusal err path len)))
     (let ((slot fs-fd-max))
       (dotimes (i fs-fd-max)
         (when (and (= slot fs-fd-max) (< (aref *fs-fd-host* i) 0)) (setq slot i)))
-      (when (= slot fs-fd-max) (return-from hle cell_emfile))
+      (when (= slot fs-fd-max) (return-from fs-open cell_emfile))
       (let ((d (fs-disc-path path len)))
-        (cond ((= d disc-not-found) (return-from hle cell_enoent))
+        (cond ((= d disc-not-found) (return-from fs-open cell_enoent))
               ((= d 0)
-               (cond ((/= (logand flags cell_fs_o_accmode) cell_fs_o_rdonly) (return-from hle cell_erofs))
-                     ((= *disc-dir* 1) (return-from hle cell_eisdir)))
+               (cond ((/= (logand flags cell_fs_o_accmode) cell_fs_o_rdonly) (return-from fs-open cell_erofs))
+                     ((= *disc-dir* 1) (return-from fs-open cell_eisdir)))
                (setf (aref *fs-fd-host* slot) fs-disc-handle (aref *fs-fd-disc* slot) 1
                      (aref *fs-fd-flags* slot) (wrap 32 flags)
                      (aref *fs-fd-lba* slot) *disc-lba* (aref *fs-fd-size* slot) *disc-size*
                      (aref *fs-fd-pos* slot) 0)
                (mem-write 32 fd (+ fs-fd-base slot))
-               (return-from hle cell_ok))))
+               (return-from fs-open cell_ok))))
       ;; the flash's dump is read-only: nothing is opened there for writing, made or emptied
       (when (and (fs-on-flash path len)
                  (or (/= (logand flags cell_fs_o_accmode) cell_fs_o_rdonly)
                      (logtest flags (logior cell_fs_o_creat cell_fs_o_trunc))))
-        (return-from hle cell_erofs))
-      (let ((h (host-fs-open path len (wrap 32 flags)))
-            (kind (if (and (= size 8) (/= arg 0))
-                      (case (mem-read 64 arg) (2 1) (#x18000000010 2) (otherwise 0))
-                      0)))
-        (when (< h 0) (return-from hle (fs-host-error h)))
+        (return-from fs-open cell_erofs))
+      (let ((h (host-fs-open path len (wrap 32 flags))))
+        (when (< h 0) (return-from fs-open (fs-host-error h)))
         (setf (aref *fs-fd-host* slot) h (aref *fs-fd-flags* slot) (wrap 32 flags)
               (aref *fs-fd-disc* slot) (if (fs-on-flash path len) fs-fd-host-ro 0))
         (unless (= kind 0)
           (let ((plain (edat-open slot h (if (= kind 2) 1 0))))
             (cond ((= plain edat-not-npd) nil)
                   ((< plain 0) (host-fs-close h) (setf (aref *fs-fd-host* slot) -1)
-                   (return-from hle cell_efsspecific))
+                   (return-from fs-open cell_efsspecific))
                   (t (setf (aref *fs-fd-disc* slot) fs-fd-edata (aref *fs-fd-size* slot) plain
                            (aref *fs-fd-pos* slot) 0)))))
         (mem-write 32 fd (+ fs-fd-base slot))
         cell_ok))))
+
+(deflv2 801 "sys_fs_open" ((path u32) (flags s32) (fd u32) (mode s32) (arg u32) (size u64))
+  ;; TODO: MODE (permissions of a new file), ARG/SIZE's MSELF option
+  (fs-open path flags fd (fs-npd-kind arg size)))
 
 (deflv2 804 "sys_fs_close" ((fd u32))
   (let ((h (fs-host fd)))
@@ -491,6 +501,11 @@
 
 (defhle "sys_fs" "cellFsOpen" ((path u32) (flags s32) (fd u32) (arg u32) (size u64))
   (call-lv2 "sys_fs_open" cpu path flags fd #o666 arg size))
+;; read-only only; libfs passes the SDATA option itself, whatever the caller's ARG ([RPCS3] Modules/cellFs.cpp)
+(defhle "sys_fs" "cellFsSdataOpen" ((path u32) (flags s32) (fd u32) (arg u32) (size u64))
+  (if (/= flags cell_fs_o_rdonly)
+      cell_einval
+      (fs-open path cell_fs_o_rdonly fd 2)))
 (defhle "sys_fs" "cellFsClose" ((fd u32)) (call-lv2 "sys_fs_close" cpu fd))
 (defhle "sys_fs" "cellFsRead" ((fd u32) (buf u32) (nbytes u64) (nread u32))
   (call-lv2 "sys_fs_read" cpu fd buf nbytes nread))
@@ -505,7 +520,7 @@
 (defhle-todo "sys_fs"
   "cellFsOpendir" "cellFsReaddir" "cellFsClosedir" "cellFsRename" "cellFsRmdir" "cellFsUnlink"
   "cellFsTruncate" "cellFsFtruncate" "cellFsUtime" "cellFsChmod"
-  "cellFsGetBlockSize" "cellFsFGetBlockSize" "cellFsSdataOpen"
+  "cellFsGetBlockSize" "cellFsFGetBlockSize"
   "cellFsReadWithOffset" "cellFsWriteWithOffset" "cellFsGetDirectoryEntries"
   "cellFsAioInit" "cellFsAioFinish" "cellFsAioRead" "cellFsAioWrite" "cellFsAioCancel")
 
