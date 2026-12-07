@@ -53,6 +53,10 @@ one product against itself, no NaN, no zero operand (an infinity times a value):
 a fused multiply-add of widened singles = the sum of the product: (:proved :exact ("exact product of a fused multiply-add" "twosum step" "finite results by the operands' facts" "sign-bit spelling") :lemma "host float results no nan")
 a difference = the sum of the negated subtrahend: (:proved :exact ("sign-bit spelling") :lemma "host float results no nan")
   of the subtrahend itself (wrong): :refuted
+a sum toward zero made odd where inexact is no NaN (no NaN operand, no invalid sum): (:proved :exact ("inexact as two directed results" "sign-bit spelling"))
+  the sum to nearest even made odd (wrong: an overflow is an infinity, inexact): (:unknown "the counterexample is the model's: both sides")
+a double as a single and back against itself, no NaN: (:proved :lemma "host float results no nan")
+  toward zero for to nearest even (wrong): :refuted
 unordered = either operand unequal to itself: (:proved :exact ("sign-bit spelling"))
   of singles: (:proved)
   with a zero = the other unequal to itself: (:proved)
@@ -60,6 +64,8 @@ unordered = either operand unequal to itself: (:proved :exact ("sign-bit spellin
 a value equal to itself = it is no NaN: (:proved :exact ("sign-bit spelling"))
   always (wrong): :refuted
   equal to another value of the same bits but one (wrong): :refuted
+an infinite result toward zero is every mode's: 108 of 324 infinite, 0 differ in another mode
+  an infinite result to nearest even (wrong: an overflow): 130 of 324 infinite, 22 differ in another mode
 a quotient no NaN: in place T, by its name T; its magnitude ordered by keys: in place 1 alternative, by its name 1
 a word's magic-number pattern: facts in place (0 1075 1075), by its name (0 1075 1075)
 a name bound to a form of the outer name: finite NIL (the outer one alone: T), no NaN T

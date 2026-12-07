@@ -217,6 +217,25 @@
           (prove-same '(fsub :f64 :rne d e) '(fadd :f64 :rne d (fneg :f64 e)) :fields doubles :assume finite))
     (show "  of the subtrahend itself (wrong)"
           (prove-same '(fsub :f64 :rne d e) '(fadd :f64 :rne d e) :fields doubles :assume finite))
+    ;; a result toward zero is an infinity only where the exact result is one, and then every
+    ;; mode's (FLOAT-DIRECTED-FACTS): a sum toward zero with its last bit set where it is inexact
+    ;; (a rounding to odd) is no NaN; the sum to nearest even overflows to an infinity, inexact
+    (let ((valid '(and (not (fnan-p :f64 d)) (not (fnan-p :f64 e))
+                       (not (and (finf-p :f64 d) (finf-p :f64 e) (/= (fsign :f64 d) (fsign :f64 e))))))
+          (inexact '(/= (logand (fflags fadd :f64 :rtz d e) 16) 0)))
+      (show "a sum toward zero made odd where inexact is no NaN (no NaN operand, no invalid sum)"
+            (prove-same `(b2i (fnan-p :f64 (if ,inexact (logior (fadd :f64 :rtz d e) 1) (fadd :f64 :rtz d e)))) 0
+                        :fields doubles :assume valid))
+      (show "  the sum to nearest even made odd (wrong: an overflow is an infinity, inexact)"
+            (prove-same `(b2i (fnan-p :f64 (if ,inexact (logior (fadd :f64 :rne d e) 1) (fadd :f64 :rne d e)))) 0
+                        :fields doubles :assume valid))
+      ;; a conversion between the formats is a function of its operand's bits in its mode
+      (show "a double as a single and back against itself, no NaN"
+            (prove-same '(fcvt :f64 :f32 :rne (fcvt :f32 :f64 :rne d)) '(fcvt :f64 :f32 :rne (fcvt :f32 :f64 :rne d))
+                        :fields doubles :assume '(not (fnan-p :f64 d))))
+      (show "  toward zero for to nearest even (wrong)"
+            (prove-same '(fcvt :f64 :f32 :rne (fcvt :f32 :f64 :rne d)) '(fcvt :f64 :f32 :rne (fcvt :f32 :f64 :rtz d))
+                        :fields doubles :assume '(not (fnan-p :f64 d)))))
     ;; a NaN in a comparison is a test of the operand's bits (IEEE 754-2019, 5.11), on both
     ;; sides and for any operand: two values are unordered when one is a NaN, and a value is
     ;; unequal to itself only when it is one (tile.lisp's rewrites of FUNORD, isel_egraph)
@@ -233,6 +252,29 @@
     (show "  always (wrong)" (prove-same '(feq :f64 d d) 1 :fields doubles))
     (show "  equal to another value of the same bits but one (wrong)"
           (prove-same '(feq :f64 d (logxor d 1)) '(b2i (not (fnan-p :f64 d))) :fields doubles))))
+
+;; the fact the prover takes of the directed roundings (prove.lisp, FLOAT-DIRECTED-FACTS), against the
+;; reference primitives on the edges (the infinities, the largest finite values, 1, the zeros, 2^1023, the
+;; smallest denormal, each with each): where an operation toward zero gives an infinity, every other mode
+;; gives it too; the same said of the result to nearest even is wrong at an overflow
+(let* ((edges '(#x7FF0000000000000 #xFFF0000000000000 #x7FEFFFFFFFFFFFFF #xFFEFFFFFFFFFFFFF #x3FF0000000000000
+                #x0000000000000000 #x8000000000000000 #x7FE0000000000000 #x0000000000000001))
+       (pairs (loop for a in edges append (loop for b in edges collect (cons a b)))))
+  (flet ((count-infinite (mode others)
+           (let ((infinite 0) (differ 0))
+             (dolist (op '(fadd fsub fmul fdiv))
+               (let ((fz (eval `(function (lambda (d e) (,op :f64 ,mode d e)))))
+                     (fo (mapcar (lambda (m) (eval `(function (lambda (d e) (,op :f64 ,m d e))))) others)))
+                 (dolist (p pairs)
+                   (let ((z (funcall fz (car p) (cdr p))))
+                     (when (= (logand z #x7FFFFFFFFFFFFFFF) #x7FF0000000000000)
+                       (incf infinite)
+                       (unless (every (lambda (f) (= (funcall f (car p) (cdr p)) z)) fo) (incf differ)))))))
+             (list infinite differ))))
+    (format t "an infinite result toward zero is every mode's: ~{~D of 324 infinite, ~D differ in another mode~}~%"
+            (count-infinite :rtz '(:rne :rup :rdn)))
+    (format t "  an infinite result to nearest even (wrong: an overflow): ~{~D of 324 infinite, ~D differ in another mode~}~%"
+            (count-infinite :rne '(:rtz :rup :rdn)))))
 
 ;; 5. a value a LET names is read as the value written in place. The cover reads a guest's
 ;; lane as one tree with no names; the prover meets the same lane with its LETs (a narrowing's

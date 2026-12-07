@@ -693,6 +693,8 @@
         ((and (member op '(fadd fsub fmul fdiv ffma fsqrt fneg fabs fsign flt fle feq funord int-to-f fcvt-to-int))
               (keywordp (first args)))
          (blast-float x env))
+        ((and (eq op 'fcvt) (keywordp (first args)) (keywordp (second args)) (keywordp (third args)))
+         (blast-fcvt x env))
         ;; FSAT, FMIN and FMAX of singles: the comparisons that define them (tile.lisp's FLOAT-BODY)
         ((and (member op '(fsat fmin fmax)) (float-body x))
          (blast (float-body x) env need))
@@ -1131,6 +1133,35 @@
              (push (list key operands result *prove-host* out other) *prove-floats*)
              out)))))))
 
+  (defun blast-fcvt (x env)
+    "(fcvt TO FROM MODE A), a conversion between formats, as a float operation (BLAST-FLOAT): a function
+     of A's FROM bits in MODE, one input per application (FLOAT-ACKERMANN), a host form's any value where
+     A is a NaN (x86 keeps the payload's high bits, which the primitive need not), and no NaN where A is
+     none (IEEE 754, 7.2)"
+    (destructuring-bind (to from rm a) (cdr x)
+      (let ((wt (float-width to)) (wf (float-width from)))
+        (unless (and wt wf) (unprovable "a float format the prover does not know" x))
+        (when *prove-run* (return-from blast-fcvt (run-fcvt x env)))
+        (let* ((operand (bv-low (blast a env wf) wf))
+               (other (bv-fnan operand wf))
+               (key (list 'fcvt to from rm))
+               (same (find-if (lambda (e) (and (equal (first e) key) (eq (fourth e) *prove-host*)
+                                               (lits-equal (first (second e)) operand)))
+                              *prove-floats*)))
+          (when same (return-from blast-fcvt (fifth same)))
+          (let* ((result (bv-input wt))
+                 (out (if *prove-host* (bv-mux other (bv-input wt) result nil) result)))
+            (push (aig-or other (logxor 1 (bv-fnan result wt))) *prove-float-facts*)
+            (push (list key (list operand) result *prove-host* out other) *prove-floats*)
+            out)))))
+
+  (defun run-fcvt (x env)
+    "(fcvt TO FROM MODE A) of a constant A (a counterexample run): the core's primitive"
+    (destructuring-bind (to from rm a) (cdr x)
+      (let ((k (bv-constant (blast a env nil))))
+        (unless k (throw 'prove-run "a float operand that is no constant"))
+        (bv-const (eval `(fcvt ,to ,from ,rm ,(ldb (byte (float-width from) 0) k)))))))
+
   ;; ---- a counterexample run ----------------------------------------------------------
   ;; A float operation is a free function in the question the solver gets, so
   ;; a model may give one a value IEEE 754 does not. RUN-COUNTEREXAMPLE blasts
@@ -1234,6 +1265,26 @@
   (defun float-operands-equal (xs ys)
     (let ((s 1)) (loop for u in xs for v in ys do (setq s (aig-and s (bv-eq u v)))) s))
 
+  (defun float-directed-facts ()
+    "the literal: an operation rounded toward zero gives an infinity only where its exact result is one (an
+     infinite operand, a quotient by zero: a finite result that overflows rounds toward zero to the largest
+     finite value, IEEE 754-2019 7.4), and an exact result is the same in every rounding mode (4.3); so
+     where an application toward zero is an infinity, the applications of the same operation in the other
+     modes on equal operands (swapped ones too, as FLOAT-ACKERMANN) are that infinity. Without it a model
+     gives a sum toward zero an infinity and its two directed sums other values, an inexact infinity"
+    (let ((r 1))
+      (dolist (a *prove-floats* r)
+        (let ((key (first a)))
+          (when (and (eq (car (last key)) :rtz) (member (car key) '(fadd fsub fmul fdiv fsqrt ffma fcvt)))
+            (let* ((w (float-width (second key))) (inf (bv-finf (third a) w)))
+              (dolist (b *prove-floats*)
+                (when (and (not (eq a b)) (equal (butlast key) (butlast (first b)))
+                           (keywordp (car (last (first b)))) (not (eq (car (last (first b))) :rtz)))
+                  (let* ((xs (second a)) (ys (second b)) (same (float-operands-equal xs ys)))
+                    (when (member (car key) '(fadd fmul ffma))
+                      (setq same (aig-or same (float-operands-equal (list* (second xs) (first xs) (cddr xs)) ys))))
+                    (setq r (aig-and r (aig-or (logxor 1 (aig-and same inf)) (bv-eq (third a) (third b))))))))))))))
+
   (defun float-ackermann ()
     "the literal: float applications of one operation on equal operands
      (swapped for a sum, a product, an equality or a fused multiply-add's
@@ -1326,7 +1377,8 @@
                                               (or (equal (third q) ops) (and swapped (equal (third q) swapped)))))
                              rows)
               (incf (nth at counts))
-              (unless (eql out (eval `(,(first key) ,(second key) ,@(and (third key) (list (third key))) ,@ops)))
+              ;; a key is (op format mode), a conversion's (fcvt to from mode): the call it names, then the operands
+              (unless (eql out (eval `(,@(remove nil key) ,@ops)))
                 (incf (nth (+ at 2) counts)))))))
       (and (> (+ (first counts) (fourth counts)) 0) counts)))
 
@@ -1375,7 +1427,7 @@
      with float forms says which exact cases it used (:exact) and whether
      every host float form's operands are finite (:lemma, HOST-FLOAT-LEMMA). A
      counterexample is REFUTE's to judge (SIDES and ASSUME-TEST: RUN-ONCE's)"
-    (let* ((context (aig-and assume (aig-and (ackermann) (aig-and (float-ackermann) (float-facts)))))
+    (let* ((context (aig-and assume (aig-and (ackermann) (aig-and (float-ackermann) (aig-and (float-directed-facts) (float-facts))))))
            (goal (aig-and differ context))
            (r (aig-sat goal *prove-budget*)))
       (case r
