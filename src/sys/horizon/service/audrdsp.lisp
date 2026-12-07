@@ -5,12 +5,15 @@
 ;;;; commit 370c8620 has it: update_voice, take_wave, voice_prepare,
 ;;;; voice_channel, end_wave, decode_pcm, decode_adpcm, make_lut, resample,
 ;;;; the voice biquads, play_voice, send_ramp, update_splitters, sort_mixes,
-;;;; mix_to_splitter, sink_frame and audren_frame), which is ported from Eden
+;;;; mix_to_splitter, sink_frame, audren_frame, update_stateful, mix_effects,
+;;;; aux_ring, effect_aux, capture_write and effect_capture), which is ported
+;;;; from Eden
 ;;;; (src/audio_core/renderer/voice/voice_info.cpp,
 ;;;; renderer/behavior/info_updater.cpp,
 ;;;; renderer/command/data_source/decode.cpp,
 ;;;; renderer/command/resample/resample.cpp,
-;;;; renderer/command/effect/biquad_filter.cpp, renderer/command/mix/,
+;;;; renderer/command/effect/biquad_filter.cpp, aux_.cpp, capture.cpp,
+;;;; renderer/effect/, renderer/command/mix/,
 ;;;; renderer/command/sink/, renderer/mix/mix_context.cpp,
 ;;;; renderer/splitter/, renderer/sink/):
 ;;;; SPDX-FileCopyrightText: Copyright 2025-2026 Eden Emulator Project
@@ -62,8 +65,15 @@
 ;;;;   * The formats decoded: PCM16, float and DSP-ADPCM. Another format
 ;;;;     reads nothing and consumes its buffers (said one time), as
 ;;;;     ScarletNX and Eden do: neither decodes PCM8.
-;;;;   * The effects are not rendered: the mix is dry (an enabled effect is
-;;;;     said one time).
+;;;;   * The effects: an update takes each effect's type, state, mix, process
+;;;;     order and parameters (a delay or a reverb as Eden's DelayInfo::Update
+;;;;     takes them; another type in a slot starts from nothing). In a frame,
+;;;;     each mix that is mixed runs its effects in their process order before
+;;;;     it goes to its destination. An aux effect writes its inputs to its
+;;;;     send ring and reads its outputs from its return ring, a capture writes
+;;;;     its inputs to its ring, each in guest memory with the DSP's offsets
+;;;;     beside it. The other effects are not rendered yet: their buffers stay
+;;;;     as they are (said one time for each type).
 ;;;;   * The first device sink of a renderer at 48 kHz goes to the host
 ;;;;     (lib's AUDIO-PUT), all such renderers summed. A renderer at another
 ;;;;     rate is not played (said one time).
@@ -91,6 +101,20 @@
 (defconstant ard-unused-mix #x7FFFFFFF)  ; a voice or mix that sends through a splitter
 (defconstant ard-sink-device 1)
 (defconstant ard-sink-circular 2)
+(defconstant ard-effects #x100)          ; effects a slot
+(defconstant ard-fx-p #xA0)              ; the bytes of an effect's own parameters
+(defconstant ard-fx-mix 1)               ; effect types (ScarletNX's SNX_AUDREN_EFFECT_*)
+(defconstant ard-fx-aux 2)
+(defconstant ard-fx-delay 3)
+(defconstant ard-fx-reverb 4)
+(defconstant ard-fx-i3dl2 5)
+(defconstant ard-fx-biquad 6)
+(defconstant ard-fx-limiter 7)
+(defconstant ard-fx-capture 8)
+(defconstant ard-fx-compressor 9)
+(defconstant ard-param-initialized 0)    ; an effect's parameter state: the program sets it, a frame makes it updated
+(defconstant ard-param-updating 1)
+(defconstant ard-param-updated 2)
 
 (defmacro ard-r16 (a) `(wmem-read 16 (ldb (byte +aspace-bits+ 0) ,a)))
 (defmacro ard-s32 (a) `(sext 32 (wr32 ,a)))
@@ -105,7 +129,7 @@
 ;; each slot: in use, and its renderer's rate, samples a frame, mix buffers, voices, mixes and sinks, the revision
 ;; of its last update, and its splitters and destinations in their pools
 (ard-table u8 8 *ard-on*)
-(ard-table u32 8 *ard-rate* *ard-frame* *ard-buffers* *ard-nvoices* *ard-nmix* *ard-nsinks* *ard-rev*
+(ard-table u32 8 *ard-rate* *ard-frame* *ard-buffers* *ard-nvoices* *ard-nmix* *ard-nsinks* *ard-neffects* *ard-rev*
   *ard-sbase* *ard-nsplit* *ard-dbase* *ard-ndest*)
 ;; each voice, by slot * 0x400 + its number
 (ard-table u8 8192 *av-in-use* *av-fresh* *av-format* *av-quality* *av-channels* *av-flags* *av-play*
@@ -150,6 +174,11 @@
 (ard-table u8 512 *ak-type* *ak-in-use*)
 (ard-table u8 147456 *ak-p*)
 (ard-table u32 512 *ak-pos* *ak-last* *ak-last2*)
+;; each effect, by slot * 0x100 + its number: type, enabled, new since its last frame (fresh), its mix and process
+;; order, and its own parameters as the program wrote them (0xA0 bytes an effect)
+(ard-table u8 2048 *ae-type* *ae-on* *ae-fresh*)
+(ard-table u32 2048 *ae-mix* *ae-order*)
+(ard-table u8 327680 *ae-p*)
 ;; the pools of splitters (their first destination, -1 for none, and their count) and of destinations (send
 ;; volumes and the last frame's, by destination * 24; the mix; the next of its splitter, -1 at the end; in use; a
 ;; voice sent through it this frame)
@@ -202,9 +231,9 @@
         (when (and free (< c at)) (setq at c))))
     at))
 
-(defun ard-open (rate frame buffers submixes voices sinks splitters dests)
+(defun ard-open (rate frame buffers submixes voices sinks effects splitters dests)
   "a slot for a renderer of these counts, its state zero -> the slot, or ARD-SLOTS when none is free"
-  (declare (type u32 rate frame buffers submixes voices sinks splitters dests))
+  (declare (type u32 rate frame buffers submixes voices sinks effects splitters dests))
   (let ((k ard-slots))
     (declare (type u32 k))
     (dotimes (i ard-slots)
@@ -212,6 +241,7 @@
     (when (< k ard-slots)
       (setf (aref *ard-rate* k) rate (aref *ard-frame* k) frame (aref *ard-buffers* k) buffers
             (aref *ard-nvoices* k) voices (aref *ard-nmix* k) (+ submixes 1) (aref *ard-nsinks* k) sinks
+            (aref *ard-neffects* k) (min effects ard-effects)
             (aref *ard-rev* k) 0 (aref *ard-device* k) 0 (aref *ard-nsplit* k) 0 (aref *ard-ndest* k) 0)
       ;; without both, no splitter is used
       (when (and (/= splitters 0) (/= dests 0))
@@ -232,6 +262,7 @@
           (setf (aref *am-in-use* m) 0 (aref *am-volume* m) 0.0 (aref *am-buffers* m) 0 (aref *am-dest* m) 0
                 (aref *am-dest-split* m) 0 (aref *am-offset* m) 0 (aref *am-distance* m) 0)
           (dotimes (j 576) (setf (aref *am-vol* (+ (* m 576) j)) 0.0))))
+      (dotimes (i ard-effects) (ard-effect-zero (+ (* k ard-effects) i)))
       (dotimes (i ard-sinks)
         (let ((x (+ (* k ard-sinks) i)))
           (declare (type u32 x))
@@ -247,6 +278,13 @@
           (dotimes (j ard-outs)
             (setf (aref *ad-vol* (+ (* d ard-outs) j)) 0.0 (aref *ad-prev* (+ (* d ard-outs) j)) 0.0)))))
     k))
+
+(defun ard-effect-zero (e)
+  "effect E (an index) as a new renderer has it: no type, its state zero"
+  (declare (type u32 e))
+  (setf (aref *ae-type* e) 0 (aref *ae-on* e) 0 (aref *ae-fresh* e) 0 (aref *ae-mix* e) 0 (aref *ae-order* e) 0)
+  (dotimes (j ard-fx-p) (setf (aref *ae-p* (+ (* e ard-fx-p) j)) 0))
+  nil)
 
 (defun ard-close (k)
   (declare (type u32 k))
@@ -504,11 +542,59 @@
     (ww32 so (aref *ak-last2* x)))
   nil)
 
-(defun ard-effect-said (type)
-  "an enabled effect of TYPE: said one time, the mix stays dry"
+(defmacro ard-fx (e o) `(aref *ae-p* (+ (* ,e ard-fx-p) ,o)))
+(defmacro ard-fx16 (e o) `(logior (ard-fx ,e ,o) (ash (ard-fx ,e (+ ,o 1)) 8)))
+(defmacro ard-fx32 (e o)
+  `(logior (ard-fx ,e ,o) (ash (ard-fx ,e (+ ,o 1)) 8) (ash (ard-fx ,e (+ ,o 2)) 16) (ash (ard-fx ,e (+ ,o 3)) 24)))
+(defmacro ard-fx64 (e o) `(logior (ard-fx32 ,e ,o) (ash (ard-fx32 ,e (+ ,o 4)) 32)))
+
+(defun ard-channels-ok (c)
+  "C is a channel count that a delay or a reverb takes"
+  (declare (type u32 c))
+  (or (= c 1) (= c 2) (= c 4) (= c 6)))
+
+(defun ard-stateful-at (type)
+  "where an effect of TYPE keeps its parameter state, for the types that take it as Eden's DelayInfo::Update does,
+   else 0"
   (declare (type u32 type))
-  (when (ipc-say-once #x41520005)
-    (ipc-say 1 "audren: effects are not rendered here (effect type " (udec type) "): the mix is dry"))
+  (cond ((= type ard-fx-delay) #x34) ((= type ard-fx-reverb) #x40) ((= type ard-fx-i3dl2) #x48) (t 0)))
+
+(defun ard-effect-stateful (e ei at)
+  "effect E (a delay or a reverb) from the EffectInParameter at EI, its parameter state at AT: an invalid input
+   channel count takes nothing, an invalid output count takes the input count and keeps the state, and a state
+   that is not updated is kept (Eden's DelayInfo::Update)"
+  (declare (type u32 e at) (type u64 ei))
+  (let ((in (+ ei #x20)))
+    (declare (type u64 in))
+    (when (ard-channels-ok (ard-r16 (+ in #xC)))
+      (let ((old (ard-fx e at)) (count-ok (ard-channels-ok (ard-r16 (+ in #xE)))))
+        (declare (type u32 old))
+        (setf (aref *ae-on* e) (wr8 (+ ei 2)) (aref *ae-mix* e) (wr32 (+ ei 4)) (aref *ae-order* e) (wr32 (+ ei #x18)))
+        (dotimes (j ard-fx-p) (setf (ard-fx e j) (wr8 (+ in j))))
+        (unless count-ok (setf (ard-fx e #xE) (wr8 (+ in #xC)) (ard-fx e #xF) (wr8 (+ in #xD))))
+        (when (or (not count-ok) (/= old ard-param-updated)) (setf (ard-fx e at) old))
+        (when (/= (wr8 (+ ei 1)) 0) (setf (ard-fx e at) ard-param-initialized)))))
+  nil)
+
+(defun ard-effect-update (k i ei revn)
+  "effect I of slot K from the EffectInParameter at EI: type 0, is_new 1, enabled 2, mix 4, process order 0x18, its
+   own parameters from 0x20. Another type in the slot starts from nothing (Eden's ResetEffect). A compressor before
+   revision 9 takes no update, as in Eden"
+  (declare (type u32 k i revn) (type u64 ei))
+  (when (< i (aref *ard-neffects* k))
+    (let* ((e (+ (* k ard-effects) i)) (type (wr8 ei)) (at (ard-stateful-at type)))
+      (declare (type u32 e type at))
+      (when (/= (aref *ae-type* e) type)
+        (dotimes (j ard-fx-p) (setf (ard-fx e j) 0))
+        (setf (aref *ae-on* e) 0 (aref *ae-mix* e) ard-unused-mix))
+      (when (or (/= (wr8 (+ ei 1)) 0) (/= (aref *ae-type* e) type)) (setf (aref *ae-fresh* e) 1))
+      (setf (aref *ae-type* e) type)
+      (cond ((/= at 0) (ard-effect-stateful e ei at))
+            ((and (= type ard-fx-compressor) (< revn 9)) nil)
+            (t
+             (setf (aref *ae-on* e) (wr8 (+ ei 2)) (aref *ae-mix* e) (wr32 (+ ei 4))
+                   (aref *ae-order* e) (wr32 (+ ei #x18)))
+             (dotimes (j ard-fx-p) (setf (ard-fx e j) (wr8 (+ ei #x20 j))))))))
   nil)
 
 ;;; ---- a frame (ScarletNX's voice_prepare, voice_channel and end_wave) --------------------------------
@@ -989,6 +1075,138 @@
     (setf (aref *av-prev-volume* v) (aref *av-volume* v)))
   nil)
 
+;;; ---- the effects in a frame (ScarletNX's effect_*, from Eden's renderer/command/effect) ---------------------
+
+(defun ard-effect-said (type)
+  "an effect of TYPE that is not rendered: said one time, its buffers stay as they are"
+  (declare (type u32 type))
+  (when (ipc-say-once (+ #x41520100 (min type #xFF)))
+    (ipc-say 1 "audren: effect type " (udec type) " is not rendered here: its buffers pass it unchanged"))
+  nil)
+
+(defun ard-aux-ring (info count-max buf n place advance write)
+  "N samples of the frame's buffers from BUF into (WRITE 1) or out of (0) the aux ring at INFO of COUNT-MAX samples.
+   Its DSP's offsets are at info + 0x40 (read 0, write 4, lost 8, total 0xC), its 32-bit samples from info + 0x80.
+   The samples go at the offset + PLACE, and ADVANCE moves the offset (Eden's WriteAuxBufferDsp and
+   ReadAuxBufferDsp) -> N, or 0 when the ring does not take them"
+  (declare (type u64 info) (type u32 count-max buf n place advance write))
+  (let ((r 0))
+    (declare (type u32 r))
+    (when (and (/= info 0) (/= count-max 0) (<= n count-max))
+      (let* ((off (+ info #x40 (if (= write 1) 4 0))) (ring (+ info #x80)) (at (wrap 32 (+ (wr32 off) place))))
+        (declare (type u64 off ring) (type u32 at))
+        (when (<= at count-max)
+          (let ((left n) (k 0))
+            (declare (type u32 left k))
+            (loop while (> left 0) do
+              (let ((run (min (- count-max at) left)))
+                (declare (type u32 run))
+                (dotimes (i run)
+                  (let ((a (+ ring (* (+ at i) 4))))
+                    (declare (type u64 a))
+                    (if (= write 1)
+                        (ww32 a (wrap 32 (ard-sat32 (aref *ard-buf* (+ buf k)))))
+                        (setf (aref *ard-buf* (+ buf k)) (float (sext 32 (wr32 a)) 1.0))))
+                  (setq k (+ k 1)))
+                (setq at (mod (+ at run) count-max) left (- left run))))
+          (when (/= advance 0) (ww32 off (mod (wrap 32 (+ (wr32 off) advance)) count-max)))
+          (setq r n)))))
+    r))
+
+(defun ard-aux (k m e)
+  "aux effect E on mix M of slot K: inputs 0, outputs 0x18, channels 0x30, ring samples 0x38, send info 0x40, return
+   info 0x50. Each input goes to the send ring and each output comes from the return ring, 0 when that ring has no
+   frame. Switched off, the DSP's offsets of both rings go to 0 and each input is copied to its output"
+  (declare (type u32 k m e))
+  (let ((count (min ard-outs (ard-fx32 e #x30))) (count-max (ard-fx32 e #x38)) (n (aref *ard-frame* k))
+        (send (ard-fx64 e #x40)) (ret (ard-fx64 e #x50)))
+    (declare (type u32 count count-max n) (type u64 send ret))
+    (when (and (/= send 0) (/= ret 0))
+      (if (= (aref *ae-on* e) 0)
+          (progn
+            (dotimes (j 4) (ww32 (+ send #x40 (* j 4)) 0))
+            (dotimes (j 4) (ww32 (+ ret #x40 (* j 4)) 0))
+            (dotimes (ch count)
+              (let ((in (ard-mixbuf m (ard-fx e ch))) (out (ard-mixbuf m (ard-fx e (+ #x18 ch)))))
+                (declare (type s32 in out))
+                (when (and (>= in 0) (>= out 0) (/= in out))
+                  (dotimes (i n) (setf (aref *ard-buf* (+ (* out n) i)) (aref *ard-buf* (+ (* in n) i))))))))
+          (dotimes (ch count)
+            (let ((in (ard-mixbuf m (ard-fx e ch))) (out (ard-mixbuf m (ard-fx e (+ #x18 ch))))
+                  (advance (if (= (+ ch 1) count) (* count n) 0)))
+              (declare (type s32 in out) (type u32 advance))
+              (when (>= in 0) (ard-aux-ring send count-max (* in n) n (* ch n) advance 1))
+              (when (and (>= out 0) (/= (ard-aux-ring ret count-max (* out n) n (* ch n) advance 0) n))
+                (dotimes (i n) (setf (aref *ard-buf* (+ (* out n) i)) 0.0))))))))
+  nil)
+
+(defun ard-capture-write (info count-max buf n place update)
+  "the frame's buffer BUF (-1: none) at PLACE past the write offset of the capture ring at INFO. With UPDATE, the
+   DSP's write offset moves by it, and its total and lost count grow, each held back so that it does not pass the
+   CPU's (at info) by a whole ring (Eden's CaptureCommand)"
+  (declare (type u64 info) (type u32 count-max n place update) (type s32 buf))
+  (when (and (/= count-max 0) (<= n count-max))
+    (let ((dsp (+ info #x40)))
+      (declare (type u64 dsp))
+      (when (<= (wrap 32 (+ (wr32 (+ dsp 4)) place)) count-max)
+        (when (>= buf 0) (ard-aux-ring info count-max (* buf n) n place 0 1))
+        (when (/= update 0)
+          (let ((diff (wrap 32 (- (wr32 (+ dsp #xC)) (wr32 (+ info #xC))))))
+            (declare (type u32 diff))
+            (when (>= diff count-max)
+              (let ((lost (wrap 32 (+ (wr32 (+ dsp 8)) update))))
+                (declare (type u32 lost))
+                (when (< (wrap 32 (- lost (wr32 (+ info 8)))) (wrap 32 (- (wr32 (+ dsp 8)) (wr32 (+ info 8)))))
+                  (setq lost (wrap 32 (- (wr32 (+ info 8)) 1))))
+                (ww32 (+ dsp 8) lost)))
+            (ww32 (+ dsp 4) (mod (wrap 32 (+ (wr32 (+ dsp 4)) update count-max)) count-max))
+            (let ((total (wrap 32 (+ (wr32 (+ dsp #xC)) update))))
+              (declare (type u32 total))
+              (when (< (wrap 32 (- total (wr32 (+ info #xC)))) diff) (setq total (wrap 32 (- (wr32 (+ info #xC)) 1))))
+              (ww32 (+ dsp #xC) total)))))))
+  nil)
+
+(defun ard-capture (k m e)
+  "capture effect E on mix M of slot K, an aux send with no return (Eden's CaptureInfo): inputs 0, channels 0x30,
+   ring samples 0x38, info 0x40. Switched off, the DSP's read and write offsets and its total go to 0"
+  (declare (type u32 k m e))
+  (let ((count (min ard-outs (ard-fx32 e #x30))) (count-max (ard-fx32 e #x38)) (n (aref *ard-frame* k))
+        (info (ard-fx64 e #x40)))
+    (declare (type u32 count count-max n) (type u64 info))
+    (when (/= info 0)
+      (if (= (aref *ae-on* e) 0)
+          (progn (ww32 (+ info #x40) 0) (ww32 (+ info #x44) 0) (ww32 (+ info #x4C) 0))
+          (dotimes (ch count)
+            (ard-capture-write info count-max (ard-mixbuf m (ard-fx e ch)) n (* ch n)
+                               (if (= (+ ch 1) count) (* count n) 0))))))
+  nil)
+
+(defun ard-mix-effects (k id)
+  "the effects of mix ID of slot K in their process order (ScarletNX's mix_effects)"
+  (declare (type u32 k id))
+  (let ((m (ard-mix k id)) (none (* ard-slots ard-effects)) (done 0) (more t))
+    (declare (type u32 m none done))
+    (loop while more do
+      (let ((next none))
+        (declare (type u32 next))
+        (dotimes (i (aref *ard-neffects* k))
+          (let ((e (+ (* k ard-effects) i)))
+            (declare (type u32 e))
+            (when (and (/= (aref *ae-type* e) 0) (= (aref *ae-mix* e) id) (>= (aref *ae-order* e) done)
+                       (or (= next none) (< (aref *ae-order* e) (aref *ae-order* next))))
+              (setq next e))))
+        (if (= next none)
+            (setq more nil)
+            (let ((type (aref *ae-type* next)))
+              (declare (type u32 type))
+              (cond ((= type ard-fx-aux) (ard-aux k m next))
+                    ((= type ard-fx-capture) (ard-capture k m next))
+                    (t (ard-effect-said type)))
+              ;; past the last order, the order wraps: no more
+              (setq done (wrap 32 (+ (aref *ae-order* next) 1)))
+              (when (= done 0) (setq more nil)))))))
+  nil)
+
 ;;; ---- the mixes and the sinks in a frame (ScarletNX's sort_mixes, mix_to_splitter, sink_frame) ------------
 
 (defun ard-tsort (k)
@@ -1208,6 +1426,7 @@
       (let* ((id (aref *ard-order* o)) (m (ard-mix k id)))
         (declare (type u32 id m))
         (when (>= (aref *am-distance* m) 0)
+          (ard-mix-effects k id)
           (cond ((= id 0)                             ; the final mix: its volume
                  (dotimes (b (aref *am-buffers* m))
                    (let ((x (* (+ (aref *am-offset* m) b) n)))

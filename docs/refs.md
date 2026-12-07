@@ -880,11 +880,14 @@ they belong to.
   bessel_i0 (the resampler's tables), resample, the voice biquads,
   play_voice and send_ramp, update_splitters, the mix and sink updates,
   sort_mixes and tsort, mix_to_splitter, sink_frame (the device sink's
-  downmix and the circular buffer sink) and audren_frame (ported from
+  downmix and the circular buffer sink), audren_frame, and of the
+  effects, the effect update (update_stateful), mix_effects, aux_ring,
+  effect_aux, capture_write and effect_capture (ported from
   Eden's `src/audio_core/renderer/voice/voice_info.cpp`,
   `renderer/command/data_source/decode.cpp`,
   `renderer/command/resample/resample.cpp`,
-  `renderer/command/effect/biquad_filter.cpp`,
+  `renderer/command/effect/biquad_filter.cpp`, `aux_.cpp`, `capture.cpp`,
+  `renderer/effect/`,
   `renderer/command/mix/`, `renderer/command/sink/`,
   `renderer/mix/mix_context.cpp`, `renderer/splitter/` and
   `renderer/sink/`, copyright 2025-2026 Eden Emulator Project, 2019-2022

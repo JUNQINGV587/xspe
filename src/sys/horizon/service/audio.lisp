@@ -41,7 +41,8 @@
 ;;;;     but one (audrdsp.lisp).
 ;;;;   * The audio frame is 5 ms of the virtual clock (services-tick): each
 ;;;;     frame renders one frame of each started renderer (audrdsp.lisp: its
-;;;;     voices decoded, resampled and mixed, then its sinks), gives the
+;;;;     voices decoded, resampled and mixed, its mixes' effects, then its
+;;;;     sinks), gives the
 ;;;;     device sinks' sum to the host at 48 kHz, and signals each event,
 ;;;;     as ScarletNX's audio clock does with its one event. Behind by more
 ;;;;     than 10 frames, the clock starts again from now. A renderer takes
@@ -330,7 +331,8 @@
              (if (= o obj-max)
                  rc-out-of-handles
                  (let ((e (if (= manual 1) event-max (event-new 0)))
-                       (k (ard-open rate frame buffers submixes voices sinks (wr32 (+ params 36)) (wr32 (+ params 40)))))
+                       (k (ard-open rate frame buffers submixes voices sinks effects (wr32 (+ params 36))
+                                    (wr32 (+ params 40)))))
                    (declare (type (unsigned-byte 32) e k))
                    (setf (aref *ar-slot* o) k)
                    (cond
@@ -415,12 +417,10 @@
                  (dotimes (i voices) (ard-res-update k i (+ pools h2 (* i #x70))))
                  (dotimes (i voices)
                    (ard-voice-update k i (+ vin (* i voice-size)) (+ out #x40 o-mp (* i #x10)) v2))
-                 ;; the effects: Used (3) while enabled, else Removed (4). None is rendered
+                 ;; the effects, each with its out: Used (3) while enabled, else Removed (4)
                  (dotimes (i effects)
-                   (let ((on (wr8 (+ effs (* i #xC0) 2))))
-                     (declare (type (unsigned-byte 32) on))
-                     (when (/= on 0) (ard-effect-said (wr8 (+ effs (* i #xC0)))))
-                     (ww8 (+ out #x40 o-mp o-vo (* i eff-out)) (if (/= on 0) 3 4))))
+                   (ard-effect-update k i (+ effs (* i #xC0)) revn)
+                   (ww8 (+ out #x40 o-mp o-vo (* i eff-out)) (if (/= (wr8 (+ effs (* i #xC0) 2)) 0) 3 4)))
                  (ard-mixes-update k mixes h6 revn)
                  ;; the sinks, each with its out: a circular buffer's write offset two frames before
                  (dotimes (i sinks)

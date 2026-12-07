@@ -414,18 +414,22 @@
 (defparameter *am-nmix* 0)
 (defparameter *am-sinks* 0)
 (defparameter *am-split* 0)
+(defparameter *am-nfx* 0)
 (defun fb (x) (core::f32-bits x))
 (defun am-rev7 () (>= (ash *av-rev* -24) (char-code #\7)))
-(defun am-res-at () (+ +av-in+ #x50 (* *av-n* 4 #x20)))
+(defun am-rev9 () (>= (ash *av-rev* -24) (char-code #\9)))
+(defun am-res-at () (+ +av-in+ #x50 (* (+ *am-nfx* (* *av-n* 4)) #x20)))
 (defun am-voice-at (i) (+ (am-res-at) (* *av-n* #x70) (* i *av-vsize*)))
-(defun am-split-at () (am-voice-at *av-n*))
+(defun am-fx-at (i) (+ (am-voice-at *av-n*) (* i #xC0)))
+(defun am-split-at () (am-fx-at *am-nfx*))
 (defun am-mixes-size () (+ (if (am-rev7) #x20 0) (* *am-nmix* #x930)))
 (defun am-mix-at (i) (+ (am-split-at) *am-split* (if (am-rev7) #x20 0) (* i #x930)))
 (defun am-sink-at (i) (+ (am-split-at) *am-split* (am-mixes-size) (* i #x140)))
 (defun am-input ()
-  "an update's header and its sections, zero: no effect"
+  "an update's header and its sections, zero"
   (dotimes (i #x4000) (ww8 (+ +av-in+ i) 0))
-  (loop for w in (list *av-rev* #x10 (* *av-n* 4 #x20) (* *av-n* *av-vsize*) (* *av-n* #x70) 0 (am-mixes-size)
+  (loop for w in (list *av-rev* #x10 (* (+ *am-nfx* (* *av-n* 4)) #x20) (* *av-n* *av-vsize*) (* *av-n* #x70)
+                       (* *am-nfx* #xC0) (am-mixes-size)
                        (* *am-sinks* #x140) 0 *am-split*)
         for i from 0 do (ww32 (+ +av-in+ (* 4 i)) w))
   (when (am-rev7) (ww32 (+ (am-split-at) *am-split* 4) *am-nmix*)))
@@ -452,14 +456,16 @@
 (defun am-mixvol (i a b v) (ww32 (+ (am-mix-at i) #x24 (* (+ (* a 24) b) 4)) (fb v)))
 (defun am-update (what)
   "RequestUpdate -> the result, each voice's out (the voice, its played samples, its consumed buffers), each
-   sink's out and the output's total"
+   effect's out when there are effects, each sink's out and the output's total"
   (dotimes (i #x400) (ww8 (+ +av-out+ i) #xEE))
   (request 4 4 '() :a (list (list +av-in+ (+ (- (am-sink-at *am-sinks*) +av-in+))))
                    :b (list (list +av-out+ #x400) (list (+ +av-out+ #x800) 0)))
-  (let* ((rc (ask *av-ren* what 0)) (vo (+ +av-out+ #x40 (* *av-n* 4 #x10))) (so (+ vo (* *av-n* #x10))))
-    (list rc (loop for i below *av-n* collect (list i (wr32 (+ vo (* i #x10))) (wr32 (+ vo (* i #x10) 8))))
-          (loop for i below *am-sinks* collect (wr32 (+ so (* i #x20))))
-          (wr32 (+ +av-out+ #x3C)))))
+  (let* ((rc (ask *av-ren* what 0)) (vo (+ +av-out+ #x40 (* (+ *am-nfx* (* *av-n* 4)) #x10)))
+         (eo (+ vo (* *av-n* #x10))) (esize (if (am-rev9) #x90 #x10)) (so (+ eo (* *am-nfx* esize))))
+    (append (list rc (loop for i below *av-n* collect (list i (wr32 (+ vo (* i #x10))) (wr32 (+ vo (* i #x10) 8)))))
+            (when (> *am-nfx* 0) (list (loop for i below *am-nfx* collect (wr8 (+ eo (* i esize))))))
+            (list (loop for i below *am-sinks* collect (wr32 (+ so (* i #x20))))
+                  (wr32 (+ +av-out+ #x3C))))))
 (defun am-hash (words)
   (let ((h 0)) (dolist (w words h) (setq h (ldb (byte 32 0) (+ (* h 31) (ldb (byte 16 0) w)))))))
 (defun am-frames (n)
@@ -471,7 +477,8 @@
                     (list (aref sys.horizon.service::*ard-device* *av-slot*) (am-hash st) (first st) (second st)
                           (nth (- len 2) st) (nth (- len 1) st))))))
 (defun am-sent ()
-  (dotimes (i *av-n*) (ww8 (amf i 8) 0) (dotimes (w 4) (ww8 (amf i (+ #x60 (* w #x38) #x1A)) 1))))
+  (dotimes (i *av-n*) (ww8 (amf i 8) 0) (dotimes (w 4) (ww8 (amf i (+ #x60 (* w #x38) #x1A)) 1)))
+  (dotimes (i *am-nfx*) (ww8 (+ (am-fx-at i) 1) 0)))
 (defun s16 (x) (if (>= x #x8000) (- x #x10000) x))
 
 ;; the samples: PCM16 and ADPCM bytes from a formula, floats from another
@@ -579,6 +586,89 @@
 (check "C2: frames 1 to 4" (am-frames 4)
        '((1 #xDCD262D2 0 0 3720 4795) (1 #xB0063A2F 4443 5727 390 502) (1 #xEEDB21EC -3263 -4206 -3475 -4479)
          (1 #xE20D8185 -2660 -3429 -1543 -1989)))
+
+;; ---- the effects. Each value comes from ScarletNX's audren_dsp.c (at 370c8620), compiled and run on the same input
+(format t "~%---- the effects~%")
+(defparameter +ae-fx+ (+ +av-in+ #x10000))
+(defun am-fx (i type new on mix order)
+  "effect I: its type, is_new, enabled, mix and process order, its parameters zero"
+  (let ((e (am-fx-at i)))
+    (dotimes (j #xC0) (ww8 (+ e j) 0))
+    (ww8 e type) (ww8 (+ e 1) new) (ww8 (+ e 2) on) (ww32 (+ e 4) mix) (ww32 (+ e #x18) order)))
+(defun afp (i off) (+ (am-fx-at i) #x20 off))
+(defun ae-ring (info count)
+  "an aux or capture info: the CPU's four words, the DSP's four, a hash of the first COUNT samples, the first and the
+   last of them"
+  (let ((ws (loop for j below count collect (wr32 (+ info #x80 (* j 4))))) (h 0))
+    (dolist (w ws) (setq h (ldb (byte 32 0) (+ (* h 31) w))))
+    (list (loop for j below 4 collect (wr32 (+ info (* j 4)))) (loop for j below 4 collect (wr32 (+ info #x40 (* j 4))))
+          h (s32 (first ws)) (s32 (car (last ws))))))
+(defun s32 (x) (if (>= x #x80000000) (- x #x100000000) x))
+
+;; renderer E1: REV9, 48 kHz, 240 samples, 4 buffers, 1 submix, 1 voice, 4 effects, a device sink. The voice sends
+;; to both buffers of mix 1, and mix 1 to the final mix
+(check "renderer C2 closed: its slot free" (handle-close *av-ren*) 0)
+(setq *av-rev* #x39564552 *av-vsize* #x170 *av-n* 1 *am-nfx* 4 *am-nmix* 2 *am-sinks* 1 *am-split* 0)
+(av-open (ar-params 48000 240 4 1 1 1 4 #x39564552))
+(request 4 5 '())
+(ask *av-ren* "Start" 0)
+(am-input)
+(am-mix 0 1.0 2 #x7FFFFFFF 0)
+(am-mix 1 0.5 2 0 0)
+(am-mixvol 1 0 0 1.0)
+(am-mixvol 1 1 1 1.0)
+(let ((s0 (am-sink-at 0))) (ww8 s0 1) (ww8 (+ s0 1) 1) (ww32 (+ s0 #x120) 2) (ww8 (+ s0 #x124) 0) (ww8 (+ s0 #x125) 1))
+(am-voice 0 0 2 48000 1 1.0 1.0 0 1 0 '(0))
+(am-wave 0 0 +av-data+ #x4000 0 #x2000 1 -1 0)
+(am-send 0 0 0.75)
+(am-send 0 1 0.5)
+;; effect 0: an aux on mix 1, its buffers 0 and 1 out and back through rings of 1200 samples. The return ring holds
+;; a ramp, read from 100
+(am-fx 0 2 1 1 1 0)
+(ww8 (afp 0 1) 1) (ww8 (afp 0 #x19) 1)
+(ww32 (afp 0 #x30) 2) (ww32 (afp 0 #x38) 1200) (ww64 (afp 0 #x40) +ae-fx+) (ww64 (afp 0 #x50) (+ +ae-fx+ #x2000))
+(dotimes (j #x8000) (ww8 (+ +ae-fx+ j) 0))
+(dotimes (j 1200) (ww32 (+ +ae-fx+ #x2080 (* j 4)) (ldb (byte 32 0) (- (mod (* j 97) 4000) 2000))))
+(ww32 (+ +ae-fx+ #x2040) 100)
+;; effect 1: a capture of the final mix's two buffers into a ring of 800 samples, the CPU's lost count and total set
+(am-fx 1 8 1 1 0 0)
+(ww8 (afp 1 1) 1)
+(ww32 (afp 1 #x30) 2) (ww32 (afp 1 #x38) 800) (ww64 (afp 1 #x40) (+ +ae-fx+ #x4000))
+(ww32 (+ +ae-fx+ #x4008) 5) (ww32 (+ +ae-fx+ #x400C) 300)
+;; effect 2: an aux on the final mix after the capture, switched off: buffer 0 copied to buffer 1
+(am-fx 2 2 1 0 0 1)
+(ww8 (afp 2 #x18) 1)
+(ww32 (afp 2 #x30) 1) (ww32 (afp 2 #x38) 512)
+(ww64 (afp 2 #x40) (+ +ae-fx+ #x6000)) (ww64 (afp 2 #x50) (+ +ae-fx+ #x7000))
+(ww32 (+ +ae-fx+ #x6040) 7) (ww32 (+ +ae-fx+ #x6044) 9) (ww32 (+ +ae-fx+ #x7040) 11)
+;; effect 3: a type that does not exist, not rendered
+(am-fx 3 10 1 1 0 2)
+(check "E1: the first update" (am-update "RequestUpdate, E1: the first update")
+       '(0 ((0 #x0 #x0)) (3 3 4 3) (#x0) #x400))
+(check "E1: frames 1 to 3" (am-frames 3)
+       '((1 #xE5491A80 -150 -150 -558 -558) (1 #xCB8ABC80 -870 -870 722 722) (1 #x762BDE80 410 410 -198 -198)))
+(check "E1: the aux send ring" (ae-ring +ae-fx+ 1200) '((0 0 0 0) (0 #xF0 0 0) #xA75E0F63 -1925 -185))
+(check "E1: the aux return ring" (ae-ring (+ +ae-fx+ #x2000) 1200) '((0 0 0 0) (#x424 0 0 0) #x2EDE7C98 -2000 -1697))
+(check "E1: the capture ring" (ae-ring (+ +ae-fx+ #x4000) 800) '((0 0 5 #x12C) (0 #x280 4 #x12B) #x1134DDC 650 602))
+(check "E1: the switched-off aux's DSP words"
+       (list (wr32 (+ +ae-fx+ #x6040)) (wr32 (+ +ae-fx+ #x6044)) (wr32 (+ +ae-fx+ #x7040))) '(0 0 0))
+(am-sent)
+(ww8 (+ (am-fx-at 1) 2) 0)              ; the capture switched off
+(ww32 (+ +ae-fx+ #x400C) 2000)          ; the CPU read far ahead
+(check "E1: the capture switched off" (am-update "RequestUpdate, E1: the capture switched off")
+       '(0 ((0 #x2D0 #x0)) (3 4 4 3) (#x0) #x400))
+(check "E1: frame 4" (am-frames 1) '((1 #x762BDE80 410 410 -198 -198)))
+(check "E1: the capture ring after" (ae-ring (+ +ae-fx+ #x4000) 800)
+       '((0 0 5 #x7D0) (0 0 4 0) #x1134DDC 650 602))
+(ww8 (+ (am-fx-at 1) 2) 1)              ; and on again
+(check "E1: the capture on again" (am-update "RequestUpdate, E1: the capture on again")
+       '(0 ((0 #x3C0 #x0)) (3 3 4 3) (#x0) #x400))
+(check "E1: frames 5 and 6" (am-frames 2)
+       '((1 #x762BDE80 410 410 -198 -198) (1 #x762BDE80 410 410 -198 -198)))
+(check "E1: the capture ring at the end" (ae-ring (+ +ae-fx+ #x4000) 800)
+       '((0 0 5 #x7D0) (0 #xA0 4 #x3C0) #x15AED310 0 0))
+(check "E1: the aux send ring at the end" (ae-ring +ae-fx+ 1200) '((0 0 0 0) (0 #x1E0 0 0) #xBF3AFA1C -7280 4558))
+(setq *am-nfx* 0)
 
 (format t "~%---- hwopus~%")
 (defparameter *opus* (open-service "hwopus"))

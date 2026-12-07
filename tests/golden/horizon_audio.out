@@ -64,7 +64,6 @@ ok: 1.0 at first
 SetVoiceDropParameter 0.5: 0
 GetVoiceDropParameter: 0 3F000000
 ok: 0.5 kept
-audren: effects are not rendered here (effect type 0): the mix is dry
 RequestUpdate REV8: 0
 ok: REV8: the header, the pools' and effects' states, no frame
 RequestUpdateAuto REV8: 0
@@ -168,6 +167,29 @@ Start: 0
 RequestUpdate, C2: the first update: 0
 ok: C2: the first update
 ok: C2: frames 1 to 4
+
+---- the effects
+ok: renderer C2 closed: its slot free
+OpenAudioRenderer: 0 handles 8000E
+ok: OpenAudioRenderer
+Start: 0
+RequestUpdate, E1: the first update: 0
+ok: E1: the first update
+audren: effect type 10 is not rendered here: its buffers pass it unchanged
+ok: E1: frames 1 to 3
+ok: E1: the aux send ring
+ok: E1: the aux return ring
+ok: E1: the capture ring
+ok: E1: the switched-off aux's DSP words
+RequestUpdate, E1: the capture switched off: 0
+ok: E1: the capture switched off
+ok: E1: frame 4
+ok: E1: the capture ring after
+RequestUpdate, E1: the capture on again: 0
+ok: E1: the capture on again
+ok: E1: frames 5 and 6
+ok: E1: the capture ring at the end
+ok: E1: the aux send ring at the end
 
 ---- hwopus
 sm GetServiceHandle hwopus: 0
