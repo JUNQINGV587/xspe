@@ -1,4 +1,4 @@
-;;;; kmd.lisp - the kernel's i915 driver as the description will reach it: its ioctls' argument structs, request numbers and constants.
+;;;; kmd.lisp - the kernel's Intel GPU drivers, i915 and xe, as the description reaches them: their ioctls' argument structs, request numbers and constants.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The goal is the GPU with no Mesa between: the kit writes the command buffer and the shader words
@@ -13,8 +13,10 @@
 ;;;;   (i915-ioctl "DRM_IOCTL_I915_GEM_CREATE" :freebsd)        the same, a constant
 ;;;;   (i915-kmd-const "I915_EXEC_RENDER")                      a constant of the header
 ;;;;
-;;;; Sources ([MESAINTEL], MIT): include/drm-uapi/i915_drm.h and drm.h, Mesa's copies of the kernel's
-;;;; uapi headers (Copyright 2003 Tungsten Graphics; MIT). tests/isa/i915/kmdlayout.lisp checks every
+;;;; Two drivers: i915 (gens 4 to 12.5 on Linux; FreeBSD's drm-kmod) and xe (Linux's driver for gen 12 on,
+;;;; the only one for Xe2 and later), each with ioctls of its own over drm.h's common ones (the syncobjs xe
+;;;; waits on). Sources ([MESAINTEL], MIT): include/drm-uapi/i915_drm.h, xe_drm.h and drm.h, Mesa's copies
+;;;; of the kernel's uapi headers (Copyright 2003 Tungsten Graphics; MIT). tests/isa/i915/kmdlayout.lisp checks every
 ;;;; layout, number and constant against them with the compiler's sizeof, offsetof and the macros'
 ;;;; values (REGEN mode), on the OS the test runs on.
 
@@ -51,6 +53,40 @@
 (defkmd-struct drm_i915_query_item (query_id :u64) (length :s32) (flags :u32) (data_ptr :u64))
 (defkmd-struct drm_i915_query (num_items :u32) (flags :u32) (items_ptr :u64))
 
+;; drm.h's syncobjs (xe signals one when a bind or a batch is done; SYNCOBJ_WAIT's timeout is absolute,
+;; CLOCK_MONOTONIC)
+(defkmd-struct drm_syncobj_create (handle :u32) (flags :u32))
+(defkmd-struct drm_syncobj_destroy (handle :u32) (pad :u32))
+(defkmd-struct drm_syncobj_wait (handles :u64) (timeout_nsec :s64) (count_handles :u32) (flags :u32)
+  (first_signaled :u32) (pad :u32) (deadline_nsec :u64))
+
+;; xe_drm.h. A union is its widest member, named by its first (drm_xe_vm_bind_op's obj_offset, also userptr and
+;; cpu_addr_mirror_offset; drm_xe_sync's handle and addr: addr; drm_xe_vm_bind's bind and vector_of_binds:
+;; bind). drm_xe_query_mem_regions and drm_xe_query_config end in a flexible array (mem_regions[], info[]).
+(defkmd-struct drm_xe_user_extension (next_extension :u64) (name :u32) (pad :u32))
+(defkmd-struct drm_xe_device_query (extensions :u64) (query :u32) (size :u32) (data :u64) (reserved :u64 2))
+(defkmd-struct drm_xe_mem_region (mem_class :u16) (instance :u16) (min_page_size :u32) (total_size :u64) (used :u64)
+  (cpu_visible_size :u64) (cpu_visible_used :u64) (reserved :u64 6))
+(defkmd-struct drm_xe_query_mem_regions (num_mem_regions :u32) (pad :u32))
+(defkmd-struct drm_xe_query_config (num_params :u32) (pad :u32))
+(defkmd-struct drm_xe_gem_create (extensions :u64) (size :u64) (placement :u32) (flags :u32) (vm_id :u32) (handle :u32)
+  (cpu_caching :u16) (pad :u16 3) (reserved :u64 2))
+(defkmd-struct drm_xe_gem_mmap_offset (extensions :u64) (handle :u32) (flags :u32) (offset :u64) (reserved :u64 2))
+(defkmd-struct drm_xe_vm_create (extensions :u64) (flags :u32) (vm_id :u32) (reserved :u64 2))
+(defkmd-struct drm_xe_vm_destroy (vm_id :u32) (pad :u32) (reserved :u64 2))
+(defkmd-struct drm_xe_vm_bind_op (extensions :u64) (obj :u32) (pat_index :u16) (pad :u16) (obj_offset :u64) (range :u64)
+  (addr :u64) (op :u32) (flags :u32) (prefetch_mem_region_instance :u32) (pad2 :u32) (reserved :u64 3))
+(defkmd-struct drm_xe_vm_bind (extensions :u64) (vm_id :u32) (exec_queue_id :u32) (pad :u32) (num_binds :u32)
+  (bind drm_xe_vm_bind_op) (pad2 :u32) (num_syncs :u32) (syncs :u64) (reserved :u64 2))
+(defkmd-struct drm_xe_engine_class_instance (engine_class :u16) (engine_instance :u16) (gt_id :u16) (pad :u16))
+(defkmd-struct drm_xe_exec_queue_create (extensions :u64) (width :u16) (num_placements :u16) (vm_id :u32) (flags :u32)
+  (exec_queue_id :u32) (instances :u64) (reserved :u64 2))
+(defkmd-struct drm_xe_exec_queue_destroy (exec_queue_id :u32) (pad :u32) (reserved :u64 2))
+(defkmd-struct drm_xe_sync (extensions :u64) (type :u32) (flags :u32) (addr :u64) (timeline_value :u64)
+  (reserved :u64 2))
+(defkmd-struct drm_xe_exec (extensions :u64) (exec_queue_id :u32) (num_syncs :u32) (syncs :u64) (address :u64)
+  (num_batch_buffer :u16) (pad :u16 3) (reserved :u64 2))
+
 ;;; ---- request numbers and constants ---------------------------------------------------------------------
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
@@ -77,8 +113,22 @@
       ("DRM_IOCTL_I915_QUERY" :rw #x64 #x79 "drm_i915_query")
       ("DRM_IOCTL_I915_GEM_VM_CREATE" :rw #x64 #x7A "drm_i915_gem_vm_control")
       ("DRM_IOCTL_I915_GEM_VM_DESTROY" :w #x64 #x7B "drm_i915_gem_vm_control")
-      ("DRM_IOCTL_I915_GEM_CREATE_EXT" :rw #x64 #x7C "drm_i915_gem_create_ext"))
-    "the ioctls a submission takes, as the headers define them")
+      ("DRM_IOCTL_I915_GEM_CREATE_EXT" :rw #x64 #x7C "drm_i915_gem_create_ext")
+      ;; drm.h's syncobjs: DRM_IOWR(0xBF ...), 0xC0, 0xC3
+      ("DRM_IOCTL_SYNCOBJ_CREATE" :rw #x64 #xBF "drm_syncobj_create")
+      ("DRM_IOCTL_SYNCOBJ_DESTROY" :rw #x64 #xC0 "drm_syncobj_destroy")
+      ("DRM_IOCTL_SYNCOBJ_WAIT" :rw #x64 #xC3 "drm_syncobj_wait")
+      ;; xe_drm.h's DRM_XE_* numbers above DRM_COMMAND_BASE
+      ("DRM_IOCTL_XE_DEVICE_QUERY" :rw #x64 #x40 "drm_xe_device_query")
+      ("DRM_IOCTL_XE_GEM_CREATE" :rw #x64 #x41 "drm_xe_gem_create")
+      ("DRM_IOCTL_XE_GEM_MMAP_OFFSET" :rw #x64 #x42 "drm_xe_gem_mmap_offset")
+      ("DRM_IOCTL_XE_VM_CREATE" :rw #x64 #x43 "drm_xe_vm_create")
+      ("DRM_IOCTL_XE_VM_DESTROY" :w #x64 #x44 "drm_xe_vm_destroy")
+      ("DRM_IOCTL_XE_VM_BIND" :w #x64 #x45 "drm_xe_vm_bind")
+      ("DRM_IOCTL_XE_EXEC_QUEUE_CREATE" :rw #x64 #x46 "drm_xe_exec_queue_create")
+      ("DRM_IOCTL_XE_EXEC_QUEUE_DESTROY" :w #x64 #x47 "drm_xe_exec_queue_destroy")
+      ("DRM_IOCTL_XE_EXEC" :w #x64 #x49 "drm_xe_exec"))
+    "the ioctls a submission takes on either driver, as the headers define them")
 
   (defun i915-ioctl-number (name &optional (os :linux))
     (let ((i (or (assoc name *i915-ioctls* :test #'string=) (error "no ioctl ~A (src/isa/i915/kmd.lisp)" name))))
@@ -108,7 +158,20 @@
       ;; QUERY's items
       ("DRM_I915_QUERY_TOPOLOGY_INFO" 1) ("DRM_I915_QUERY_ENGINE_INFO" 2) ("DRM_I915_QUERY_MEMORY_REGIONS" 4)
       ;; create_ext's extensions
-      ("I915_GEM_CREATE_EXT_MEMORY_REGIONS" 0) ("I915_GEM_CREATE_EXT_FLAG_NEEDS_CPU_ACCESS" 1))
+      ("I915_GEM_CREATE_EXT_MEMORY_REGIONS" 0) ("I915_GEM_CREATE_EXT_FLAG_NEEDS_CPU_ACCESS" 1)
+      ;; drm.h's syncobjs
+      ("DRM_SYNCOBJ_CREATE_SIGNALED" 1) ("DRM_SYNCOBJ_WAIT_FLAGS_WAIT_ALL" 1) ("DRM_SYNCOBJ_WAIT_FLAGS_WAIT_FOR_SUBMIT" 2)
+      ;; xe: DEVICE_QUERY's queries, CONFIG's items, the memory classes
+      ("DRM_XE_DEVICE_QUERY_ENGINES" 0) ("DRM_XE_DEVICE_QUERY_MEM_REGIONS" 1) ("DRM_XE_DEVICE_QUERY_CONFIG" 2)
+      ("DRM_XE_DEVICE_QUERY_GT_LIST" 3) ("DRM_XE_QUERY_CONFIG_REV_AND_DEVICE_ID" 0) ("DRM_XE_QUERY_CONFIG_FLAGS" 1)
+      ("DRM_XE_QUERY_CONFIG_MIN_ALIGNMENT" 2) ("DRM_XE_QUERY_CONFIG_VA_BITS" 3)
+      ("DRM_XE_MEM_REGION_CLASS_SYSMEM" 0) ("DRM_XE_MEM_REGION_CLASS_VRAM" 1)
+      ;; xe: buffers, binds, engines, syncs
+      ("DRM_XE_GEM_CPU_CACHING_WB" 1) ("DRM_XE_GEM_CPU_CACHING_WC" 2)
+      ("DRM_XE_VM_BIND_OP_MAP" 0) ("DRM_XE_VM_BIND_OP_UNMAP" 1) ("DRM_XE_VM_BIND_FLAG_IMMEDIATE" 2)
+      ("DRM_XE_ENGINE_CLASS_RENDER" 0) ("DRM_XE_ENGINE_CLASS_COPY" 1) ("DRM_XE_ENGINE_CLASS_VIDEO_DECODE" 2)
+      ("DRM_XE_ENGINE_CLASS_VIDEO_ENHANCE" 3) ("DRM_XE_ENGINE_CLASS_COMPUTE" 4)
+      ("DRM_XE_SYNC_TYPE_SYNCOBJ" 0) ("DRM_XE_SYNC_TYPE_USER_FENCE" 2) ("DRM_XE_SYNC_FLAG_SIGNAL" 1))
     "the constants of the headers a submission takes")
 
   (defun i915-kmd-constant (name)

@@ -18,6 +18,18 @@ DRM_IOCTL_I915_QUERY: Linux C0106479, FreeBSD C0106479
 DRM_IOCTL_I915_GEM_VM_CREATE: Linux C010647A, FreeBSD C010647A
 DRM_IOCTL_I915_GEM_VM_DESTROY: Linux 4010647B, FreeBSD 8010647B
 DRM_IOCTL_I915_GEM_CREATE_EXT: Linux C018647C, FreeBSD C018647C
+DRM_IOCTL_SYNCOBJ_CREATE: Linux C00864BF, FreeBSD C00864BF
+DRM_IOCTL_SYNCOBJ_DESTROY: Linux C00864C0, FreeBSD C00864C0
+DRM_IOCTL_SYNCOBJ_WAIT: Linux C02864C3, FreeBSD C02864C3
+DRM_IOCTL_XE_DEVICE_QUERY: Linux C0286440, FreeBSD C0286440
+DRM_IOCTL_XE_GEM_CREATE: Linux C0386441, FreeBSD C0386441
+DRM_IOCTL_XE_GEM_MMAP_OFFSET: Linux C0286442, FreeBSD C0286442
+DRM_IOCTL_XE_VM_CREATE: Linux C0206443, FreeBSD C0206443
+DRM_IOCTL_XE_VM_DESTROY: Linux 40186444, FreeBSD 80186444
+DRM_IOCTL_XE_VM_BIND: Linux 40886445, FreeBSD 80886445
+DRM_IOCTL_XE_EXEC_QUEUE_CREATE: Linux C0306446, FreeBSD C0306446
+DRM_IOCTL_XE_EXEC_QUEUE_DESTROY: Linux 40186447, FreeBSD 80186447
+DRM_IOCTL_XE_EXEC: Linux 40386449, FreeBSD 80386449
 drm_version: 64 bytes version_major@0 version_minor@4 version_patchlevel@8 name_len@16 name@24 date_len@32 date@40 desc_len@48 desc@56
 drm_gem_close: 8 bytes handle@0 pad@4
 drm_i915_getparam: 16 bytes param@0 value@8
@@ -41,5 +53,24 @@ drm_i915_gem_userptr: 24 bytes user_ptr@0 user_size@8 flags@16 handle@20
 drm_i915_reg_read: 16 bytes offset@0 val@8
 drm_i915_query_item: 24 bytes query_id@0 length@8 flags@12 data_ptr@16
 drm_i915_query: 16 bytes num_items@0 flags@4 items_ptr@8
-42 constants; I915_EXEC_RENDER 1, I915_EXEC_NO_RELOC 800, the macros: 40406469 80406469
+drm_syncobj_create: 8 bytes handle@0 flags@4
+drm_syncobj_destroy: 8 bytes handle@0 pad@4
+drm_syncobj_wait: 40 bytes handles@0 timeout_nsec@8 count_handles@16 flags@20 first_signaled@24 pad@28 deadline_nsec@32
+drm_xe_user_extension: 16 bytes next_extension@0 name@8 pad@12
+drm_xe_device_query: 40 bytes extensions@0 query@8 size@12 data@16 reserved@24
+drm_xe_mem_region: 88 bytes mem_class@0 instance@2 min_page_size@4 total_size@8 used@16 cpu_visible_size@24 cpu_visible_used@32 reserved@40
+drm_xe_query_mem_regions: 8 bytes num_mem_regions@0 pad@4
+drm_xe_query_config: 8 bytes num_params@0 pad@4
+drm_xe_gem_create: 56 bytes extensions@0 size@8 placement@16 flags@20 vm_id@24 handle@28 cpu_caching@32 pad@34 reserved@40
+drm_xe_gem_mmap_offset: 40 bytes extensions@0 handle@8 flags@12 offset@16 reserved@24
+drm_xe_vm_create: 32 bytes extensions@0 flags@8 vm_id@12 reserved@16
+drm_xe_vm_destroy: 24 bytes vm_id@0 pad@4 reserved@8
+drm_xe_vm_bind_op: 80 bytes extensions@0 obj@8 pat_index@12 pad@14 obj_offset@16 range@24 addr@32 op@40 flags@44 prefetch_mem_region_instance@48 pad2@52 reserved@56
+drm_xe_vm_bind: 136 bytes extensions@0 vm_id@8 exec_queue_id@12 pad@16 num_binds@20 bind@24 pad2@104 num_syncs@108 syncs@112 reserved@120
+drm_xe_engine_class_instance: 8 bytes engine_class@0 engine_instance@2 gt_id@4 pad@6
+drm_xe_exec_queue_create: 48 bytes extensions@0 width@8 num_placements@10 vm_id@12 flags@16 exec_queue_id@20 instances@24 reserved@32
+drm_xe_exec_queue_destroy: 24 bytes exec_queue_id@0 pad@4 reserved@8
+drm_xe_sync: 48 bytes extensions@0 type@8 flags@12 addr@16 timeline_value@24 reserved@32
+drm_xe_exec: 56 bytes extensions@0 exec_queue_id@8 num_syncs@12 syncs@16 address@24 num_batch_buffer@32 pad@34 reserved@40
+68 constants; I915_EXEC_RENDER 1, I915_EXEC_NO_RELOC 800, the macros: 40406469 80406469
 [exit 0]
