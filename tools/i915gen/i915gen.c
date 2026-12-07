@@ -6,13 +6,17 @@
    DIR is a Mesa source tree, the release tarball cpmfile.json pins (entry "mesa"; VERSION and its SHA-512 are
    named in the output's headers). Reads
 
-     src/intel/genxml/gen90.xml, gen110.xml, gen120.xml, gen125.xml and what each imports (gen80.xml down to
-       gen40.xml): the command streamer's commands (<instruction>), the structs they and the GPU's memory
-       hold (<struct>), the enumerations (<enum>) and the MMIO registers (<register>) of each generation
+     src/intel/genxml/gen40.xml to xe3p.xml, every generation meson.build lists, each with what it imports, and
+       from gen 12.5 on its ray-tracing file (gen125_rt.xml ...): the command streamer's commands
+       (<instruction>), the structs they and the GPU's memory hold (<struct>), the enumerations (<enum>) and
+       the MMIO registers (<register>) of each generation
      src/intel/compiler/gen/pre_xe.json, xe.json: the EU instruction encodings (Pre_Xe, Xe, Xe2, Xe3P,
        Xe3P_64bit): each field's bit ranges, the sub-fields relative to a field, the compact (64-bit) fields
      src/intel/compiler/gen/gen_opcodes.py: the EU opcodes, each with its format, its sources and its
        opcode number in each encoding
+     src/intel/compiler/elk/elk_inst.h, elk_eu.c, src/intel/compiler/intel_gfx_ver_enum.h: the EU of gens 4
+       to 8 (encodings Gen4, Gen45, Gen5, Gen6, Gen7, Gen75, Gen8): elk's field macros evaluated for each
+       generation, its opcode table
 
    and writes
 
@@ -21,7 +25,8 @@
      OUTDIR/mmio.lisp     every register (DEFI915-REG)
      OUTDIR/eu.lisp       the encodings and the opcodes (DEFI915-ENCODING, DEFI915-OP)
 
-   each form with the generations it is in (:gens, Mesa's verx10: 90 110 120 125). A generation's set is its
+   each form with the generations it is in (:gens, Mesa's verx10: 40 45 50 60 70 75 80 90 110 120 125 200 300
+   350). A generation's set is its
    file's own items and, by name, what it imports and does not exclude or redefine (intel_genxml.py's
    merge_imported); one form serves every generation where the item reads the same.
 
@@ -443,7 +448,7 @@ static void check_type(const X *f, const char *t)
 	if (fixed_type(t) || items_find(cur_items, "enum", t) || items_find(cur_items, "struct", t))
 		return;
 	die("%s line %d: the field %s has the type %s, no builtin, enum or struct of gen %d", cur_file, f->line,
-	    need(f, "name"), t, cur_gen);
+	    attr(f, "name") ? attr(f, "name") : "(no name)", t, cur_gen);
 }
 
 /* the fields and groups of X, each bit position relative to X's start; LIMIT bits (0: not checked) */
@@ -493,10 +498,15 @@ static void write_body(Buf *b, const X *x, long long limit, const char *owner, i
 			hi += 32 * dw;
 		}
 		if (lo < 0 || hi < lo)
-			die("%s line %d: the field %s of %s at bits %lld..%lld", cur_file, c->line, need(c, "name"), owner,
+			die("%s line %d: the field %s of %s at bits %lld..%lld", cur_file, c->line, attr(c, "name") ? attr(c, "name") : "(no name)", owner,
 			    lo, hi);
 		bput(b, "\n%*s(", indent, "");
-		bstr(b, need(c, "name"));
+		/* a field of no name is a must-be-one or must-be-zero bit (gen70.xml's BLEND_STATE_POINTERS ...):
+		   nil, packed by its type */
+		if (!attr(c, "name") && attr(c, "type") && (!strcmp(attr(c, "type"), "mbo") || !strcmp(attr(c, "type"), "mbz")))
+			bput(b, "nil");
+		else
+			bstr(b, need(c, "name"));
 		bput(b, " %lld %lld ", lo, hi);
 		check_type(c, need(c, "type"));
 		bstr(b, need(c, "type"));
@@ -594,10 +604,19 @@ static char *write_item(const Item *it)
 
 /* ---- genxml: the generations ------------------------------------------------------------------------------ */
 
+/* every generation the release's genxml describes (meson.build's gen_xml_files), with its ray-tracing file
+   (gen_xml_rt_files: structs only, their names apart from the generation's own) where it has one, and its
+   verx10 (intel_gfx_ver_enum.h's gfx_ver_from_devinfo; a file's gen attribute times ten) */
 static const struct {
-	const char *file;
+	const char *file, *rt;
 	int verx10;
-} gens[] = {{"gen90.xml", 90}, {"gen110.xml", 110}, {"gen120.xml", 120}, {"gen125.xml", 125}};
+} gens[] = {{"gen40.xml", NULL, 40},	{"gen45.xml", NULL, 45},
+	    {"gen50.xml", NULL, 50},	{"gen60.xml", NULL, 60},
+	    {"gen70.xml", NULL, 70},	{"gen75.xml", NULL, 75},
+	    {"gen80.xml", NULL, 80},	{"gen90.xml", NULL, 90},
+	    {"gen110.xml", NULL, 110},	{"gen120.xml", NULL, 120},
+	    {"gen125.xml", "gen125_rt.xml", 125}, {"xe2.xml", "xe2_rt.xml", 200},
+	    {"xe3.xml", "xe3_rt.xml", 300},	{"xe3p.xml", "xe3p_rt.xml", 350}};
 #define NGENS (sizeof gens / sizeof gens[0])
 
 static char *gen_names[NGENS];
@@ -620,12 +639,36 @@ static int form_cmp(const void *a, const void *b)
 	return c ? c : x->first - y->first;
 }
 
+/* a file's gen attribute ("4.5", "12.5", "20") is VERX10 / 10 */
+static void check_gen_attr(const char *file, int verx10)
+{
+	char *rel = cat3("src/intel/genxml/", file, "");
+	const X *doc = load_doc(rel);
+	const char *v = need(doc, "gen"), *dot = strchr(v, '.');
+	long x = strtol(v, NULL, 10) * 10 + (dot ? strtol(dot + 1, NULL, 10) : 0);
+	if (x != verx10)
+		die("%s: gen=\"%s\", not the verx10 %d i915gen gives it", rel, v, verx10);
+	free(rel);
+}
+
 static void read_genxml(void)
 {
 	size_t g, i, f;
 	for (g = 0; g < NGENS; g++) {
 		Items items = {0};
 		load_genxml(gens[g].file, &items, &gen_names[g]);
+		check_gen_attr(gens[g].file, gens[g].verx10);
+		if (gens[g].rt) {
+			Items rt = {0};
+			char *rt_name;
+			load_genxml(gens[g].rt, &rt, &rt_name);
+			check_gen_attr(gens[g].rt, gens[g].verx10);
+			for (i = 0; i < rt.n; i++) {
+				if (items_find(&items, rt.v[i].tag, rt.v[i].name))
+					die("%s: <%s> %s is in %s too", gens[g].rt, rt.v[i].tag, rt.v[i].name, gens[g].file);
+				items_add(&items, rt.v[i]);
+			}
+		}
 		cur_items = &items;
 		cur_gen = gens[g].verx10;
 		for (i = 0; i < items.n; i++) {
@@ -674,9 +717,10 @@ static void close_out(void)
 static void genxml_header(const char *what)
 {
 	size_t i, g;
-	fprintf(out, ";;;; From Mesa %s's genxml ([MESAINTEL], MIT): %s of\n;;;;", version, what);
+	fprintf(out, ";;;; From Mesa %s's genxml ([MESAINTEL], MIT): %s of", version, what);
 	for (g = 0; g < NGENS; g++)
-		fprintf(out, " %s (%s, gen %d)%s", gens[g].file, gen_names[g], gens[g].verx10, g + 1 < NGENS ? "," : "");
+		fprintf(out, "%s %s%s%s (%s, gen %d)%s", g % 3 ? "" : "\n;;;;", gens[g].file, gens[g].rt ? " + " : "",
+			gens[g].rt ? gens[g].rt : "", gen_names[g], gens[g].verx10, g + 1 < NGENS ? "," : "");
 	fprintf(out, ",\n;;;; each with what it imports. The files read, under src/intel/genxml/:\n");
 	for (i = 0; i < nread_files; i++)
 		if (!strncmp(read_files[i], "src/intel/genxml/", 17))
@@ -1298,19 +1342,588 @@ static void read_opcodes(const char *rel)
 		die("%s: no opcodes", rel);
 }
 
+/* ---- the EU before gen 9: Mesa's elk (src/intel/compiler/elk) -------------------------------------------------
+
+   elk_inst.h describes the 128-bit and the compact (64-bit) instruction of gens 4 to 8 as macro calls, each at
+   the start of a line: F(name, hi, lo), FC(name, hi, lo, condition), FJ (as FC), F8(name, hi, lo, hi8, lo8),
+   FF(name, a range for each of 4, 4.5, 5, 6, 7 and 8), ELK_IA1_ADDR_IMM and ELK_IA16_ADDR_IMM(reg, hi4, lo4,
+   nine8, hi8, lo8); -1 is a field the generation does not have, a false condition one it asserts against.
+   REG_TYPE calls convert types (no bits of their own) and are skipped. The compact ones are those after the
+   #define that writes elk_compact_inst. Gen 7.5 reads gen 7's ranges (BOUNDS: ver >= 7); it is an encoding
+   of its own because its opcodes are not gen 7's. elk_eu.c's opcode_descs give the opcodes, each with the
+   generations (intel_gfx_ver_enum.h's enum gfx_ver bits) where its number holds. */
+
+#define NELK 7
+static const struct {
+	const char *enc, *bit;
+	int verx10;
+} elk_gens[NELK] = {{"Gen4", "GFX4", 40},  {"Gen45", "GFX45", 45}, {"Gen5", "GFX5", 50}, {"Gen6", "GFX6", 60},
+		    {"Gen7", "GFX7", 70},  {"Gen75", "GFX75", 75}, {"Gen8", "GFX8", 80}};
+static int elk_enc[NELK]; /* each one's index in encs */
+static long long *elk_op_hw; /* nops x NELK, -1: none */
+
+static unsigned long long elk_bit(int g);
+
+static const char *ep, *efile;
+static int eline, ever10;
+
+static void edie(const char *why)
+{
+	die("%s near line %d: %s", efile, eline, why);
+}
+
+static void espace(void)
+{
+	while (*ep == ' ' || *ep == '\t' || *ep == '\n') {
+		if (*ep == '\n')
+			eline++;
+		ep++;
+	}
+}
+
+static int eword(const char *w)
+{
+	size_t n = strlen(w);
+	espace();
+	if (strncmp(ep, w, n) || isalnum((unsigned char)ep[n]) || ep[n] == '_')
+		return 0;
+	ep += n;
+	return 1;
+}
+
+static int esym(const char *s)
+{
+	size_t n = strlen(s);
+	espace();
+	if (strncmp(ep, s, n))
+		return 0;
+	ep += n;
+	return 1;
+}
+
+static long long eor(void);
+
+/* a number, -x, (x), MD(x) (x + 96: a message descriptor bit), devinfo->ver, devinfo->verx10, true, false */
+static long long eprim(void)
+{
+	long long v;
+	espace();
+	if (esym("-"))
+		return -eprim();
+	if (esym("(")) {
+		v = eor();
+		if (!esym(")"))
+			edie("no )");
+		return v;
+	}
+	if (eword("MD")) {
+		if (!esym("("))
+			edie("MD without (");
+		v = eor();
+		if (!esym(")"))
+			edie("no ) after MD");
+		return v + 96;
+	}
+	if (eword("true"))
+		return 1;
+	if (eword("false"))
+		return 0;
+	if (eword("devinfo")) {
+		if (!esym("->"))
+			edie("devinfo without ->");
+		if (eword("verx10"))
+			return ever10;
+		if (eword("ver"))
+			return ever10 / 10;
+		edie("a devinfo member other than ver and verx10");
+	}
+	if (isdigit((unsigned char)*ep)) {
+		char *end;
+		v = strtoll(ep, &end, 0);
+		ep = end;
+		return v;
+	}
+	edie("an expression i915gen does not read");
+	return 0;
+}
+
+static long long eadd(void)
+{
+	long long v = eprim();
+	for (;;) {
+		if (esym("+"))
+			v += eprim();
+		else if (*ep == '-' && ep[1] != '>' && esym("-"))
+			v -= eprim();
+		else
+			return v;
+	}
+}
+
+static long long ecmp(void)
+{
+	long long v = eadd();
+	espace();
+	if (esym(">="))
+		return v >= eadd();
+	if (esym("<="))
+		return v <= eadd();
+	if (esym("=="))
+		return v == eadd();
+	if (esym("!="))
+		return v != eadd();
+	if (esym(">"))
+		return v > eadd();
+	if (esym("<"))
+		return v < eadd();
+	return v;
+}
+
+static long long eand(void)
+{
+	long long v = ecmp();
+	while (esym("&&")) {
+		long long w = ecmp();
+		v = v && w;
+	}
+	return v;
+}
+
+static long long eor(void)
+{
+	long long v = eand();
+	while (esym("||")) {
+		long long w = eand();
+		v = v || w;
+	}
+	return v;
+}
+
+/* argument A (0-based) of the call whose arguments are ARGS (the text between its parentheses), evaluated for
+   generation VERX10 */
+static long long earg(char **args, size_t nargs, size_t a, int verx10, int line)
+{
+	const char *save = ep;
+	long long v;
+	if (a >= nargs)
+		die("%s line %d: a call with %zu arguments", efile, line, nargs);
+	ep = args[a];
+	eline = line;
+	ever10 = verx10;
+	v = eor();
+	espace();
+	if (*ep)
+		edie("text after an argument");
+	ep = save;
+	return v;
+}
+
+/* a field of encoding E, kind K: name NAME (upper-cased), NR ranges R (hi lo ...); none when a range is -1 */
+static void elk_add(Enc *e, int k, const char *name, const long long *r, size_t nr, int line)
+{
+	EField f;
+	size_t i, top = k == 2 ? 64 : 128;
+	char *up = xstrdup(name);
+	for (i = 0; up[i]; i++)
+		up[i] = (char)toupper((unsigned char)up[i]);
+	for (i = 0; i < nr; i++)
+		if (r[2 * i] == -1 || r[2 * i + 1] == -1) {
+			if (r[2 * i] != -1 || r[2 * i + 1] != -1)
+				die("%s line %d: %s has a range (%lld %lld) half -1", efile, line, up, r[2 * i], r[2 * i + 1]);
+			free(up);
+			return;
+		}
+	for (i = 0; i < nr; i++)
+		if (r[2 * i] < r[2 * i + 1] || r[2 * i + 1] < 0 || (size_t)r[2 * i] >= top ||
+		    r[2 * i] / 64 != r[2 * i + 1] / 64)
+			die("%s line %d: %s's range (%lld %lld) in %s", efile, line, up, r[2 * i], r[2 * i + 1], e->name);
+	for (i = 0; i < e->nf[k]; i++)
+		if (!strcmp(e->f[k][i].name, up))
+			die("%s line %d: a second %s in %s", efile, line, up, e->name);
+	f.name = up;
+	f.nr = nr;
+	f.null = 0;
+	f.r = xmalloc(2 * nr * sizeof *f.r);
+	memcpy(f.r, r, 2 * nr * sizeof *f.r);
+	e->f[k] = xrealloc(e->f[k], (e->nf[k] + 1) * sizeof *e->f[k]);
+	e->f[k][e->nf[k]++] = f;
+}
+
+/* the text of REL with comments removed and continued lines joined (line breaks kept, for the line numbers) */
+static char *elk_clean(const char *rel)
+{
+	size_t n, i, o = 0;
+	char *t = read_file(cat3(mesa_dir, "/", rel), &n), *c = xmalloc(n + 1);
+	read_files[nread_files++] = xstrdup(rel);
+	for (i = 0; i < n; i++) {
+		if (t[i] == '/' && t[i + 1] == '*') {
+			for (i += 2; i < n && !(t[i] == '*' && t[i + 1] == '/'); i++)
+				if (t[i] == '\n')
+					c[o++] = '\n';
+			i++;
+			c[o++] = ' ';
+		} else if (t[i] == '/' && t[i + 1] == '/') {
+			while (i < n && t[i] != '\n')
+				i++;
+			i--;
+		} else if (t[i] == '\\' && t[i + 1] == '\n') {
+			c[o++] = ' ';
+			c[o++] = '\001'; /* a joined line: counted, not a break */
+			i++;
+		} else {
+			c[o++] = t[i];
+		}
+	}
+	c[o] = 0;
+	free(t);
+	return c;
+}
+
+static void read_elk_inst(const char *rel)
+{
+	static const char *const macros[] = {"F", "FC", "FJ", "F8", "FF", "ELK_IA1_ADDR_IMM", "ELK_IA16_ADDR_IMM",
+					     "REG_TYPE", NULL};
+	char *text = elk_clean(rel), *line = text;
+	int lineno = 1, compact = 0, g, any[2] = {0, 0};
+	size_t m;
+	efile = rel;
+	for (g = 0; g < NELK; g++) {
+		Enc *e;
+		if (nencs == sizeof encs / sizeof encs[0])
+			die("too many encodings");
+		e = &encs[nencs];
+		memset(e, 0, sizeof *e);
+		e->name = (char *)elk_gens[g].enc;
+		e->file = (char *)rel;
+		e->done = 1;
+		elk_enc[g] = (int)nencs++;
+	}
+	while (*line) {
+		char *eol = strchr(line, '\n'), *p, *args[16];
+		size_t nargs = 0, len, joined = 0;
+		int depth = 0, at = lineno;
+		if (line[0] == '#') {
+			/* a directive (with its joined lines): the compact macros are defined to write elk_compact_inst */
+			char *end = eol ? eol : line + strlen(line);
+			char save = *end;
+			*end = 0;
+			if (!strncmp(line, "#define", 7) && strstr(line, "elk_compact_inst_set_bits"))
+				compact = 1;
+			*end = save;
+		} else {
+			for (m = 0; macros[m]; m++) {
+				len = strlen(macros[m]);
+				if (!strncmp(line, macros[m], len) && line[len] == '(')
+					break;
+			}
+			if (macros[m]) {
+				/* the arguments: split at the commas outside parentheses, up to the closing one */
+				p = line + strlen(macros[m]) + 1;
+				args[nargs++] = p;
+				for (; *p; p++) {
+					if (*p == '\n')
+						lineno++;
+					else if (*p == '\001')
+						*p = ' ';
+					if (*p == '(')
+						depth++;
+					else if (*p == ')' && depth-- == 0)
+						break;
+					else if (*p == ',' && depth == 0) {
+						*p = 0;
+						if (nargs == sizeof args / sizeof args[0])
+							die("%s line %d: too many arguments", rel, at);
+						args[nargs++] = p + 1;
+					}
+				}
+				if (!*p)
+					die("%s line %d: no closing parenthesis", rel, at);
+				*p = 0;
+				eol = strchr(p + 1, '\n');
+				if (!strcmp(macros[m], "REG_TYPE"))
+					goto next;
+				for (g = 0; g < NELK; g++) {
+					int v = elk_gens[g].verx10, k = compact ? 2 : 0;
+					long long r[4];
+					size_t nr = 1;
+					const char *name = NULL;
+					char nbuf[64];
+					Enc *e = &encs[elk_enc[g]];
+					/* every argument but the name read, so each holds an expression i915gen knows */
+					for (len = 1; len < nargs; len++)
+						earg(args, nargs, len, v, at);
+					{
+						const char *s = args[0];
+						while (*s == ' ' || *s == '\n')
+							s++;
+						snprintf(nbuf, sizeof nbuf, "%.*s", (int)strcspn(s, " \n"), s);
+						name = nbuf;
+					}
+					if (!strcmp(macros[m], "F")) {
+						if (nargs != 3)
+							die("%s line %d: F with %zu arguments", rel, at, nargs);
+						r[0] = earg(args, nargs, 1, v, at), r[1] = earg(args, nargs, 2, v, at);
+					} else if (!strcmp(macros[m], "FC") || !strcmp(macros[m], "FJ")) {
+						if (nargs != 4)
+							die("%s line %d: %s with %zu arguments", rel, at, macros[m], nargs);
+						if (!earg(args, nargs, 3, v, at))
+							continue;
+						r[0] = earg(args, nargs, 1, v, at), r[1] = earg(args, nargs, 2, v, at);
+					} else if (!strcmp(macros[m], "F8")) {
+						if (nargs != 5)
+							die("%s line %d: F8 with %zu arguments", rel, at, nargs);
+						r[0] = earg(args, nargs, v >= 80 ? 3 : 1, v, at);
+						r[1] = earg(args, nargs, v >= 80 ? 4 : 2, v, at);
+					} else if (!strcmp(macros[m], "FF")) {
+						/* BOUNDS: ver >= 8, >= 7, >= 6, >= 5, verx10 >= 45, else 4 */
+						int i = v >= 80 ? 5 : v >= 70 ? 4 : v >= 60 ? 3 : v >= 50 ? 2 : v >= 45 ? 1 : 0;
+						if (nargs != 13 || compact)
+							die("%s line %d: FF with %zu arguments", rel, at, nargs);
+						r[0] = earg(args, nargs, 1 + 2 * i, v, at), r[1] = earg(args, nargs, 2 + 2 * i, v, at);
+					} else {
+						/* ELK_IA1_ADDR_IMM, ELK_IA16_ADDR_IMM: on 8 bit 9 alone and the bits below it
+						   (IA16: AddrImm[8:4], the value shifted right by 4) */
+						if (nargs != 6 || compact)
+							die("%s line %d: %s with %zu arguments", rel, at, macros[m], nargs);
+						snprintf(nbuf, sizeof nbuf, "%.*s_%s_addr_imm", (int)strcspn(args[0], " \n"), args[0],
+							 strstr(macros[m], "IA16") ? "ia16" : "ia1");
+						if (v >= 80) {
+							r[0] = r[1] = earg(args, nargs, 3, v, at);
+							r[2] = earg(args, nargs, 4, v, at), r[3] = earg(args, nargs, 5, v, at);
+							nr = 2;
+						} else {
+							r[0] = earg(args, nargs, 1, v, at), r[1] = earg(args, nargs, 2, v, at);
+						}
+					}
+					elk_add(e, k, name, r, nr, at);
+				}
+				any[compact] = 1;
+			}
+		}
+	next:
+		if (!eol)
+			break;
+		/* the joined lines of a directive or a call */
+		for (p = line; p < eol; p++)
+			if (*p == '\001')
+				joined++;
+		lineno += (int)joined + 1;
+		line = eol + 1;
+	}
+	if (!any[0] || !any[1])
+		die("%s: no %s fields", rel, any[0] ? "compact" : "128-bit");
+}
+
+/* intel_gfx_ver_enum.h: each gfx_ver's bit, and the three macros that combine them, as i915gen reads them */
+static struct {
+	char *name;
+	unsigned long long bit;
+} gfxv[32];
+static size_t ngfxv;
+
+static void read_gfx_vers(const char *rel)
+{
+	static const char *const defs[] = {"#define GFX_LT(ver) ((ver) - 1)", "#define GFX_GE(ver) (~GFX_LT(ver))",
+					   "#define GFX_LE(ver) (GFX_LT(ver) | (ver))", NULL};
+	char *t = elk_clean(rel), *p = strstr(t, "enum gfx_ver {"), *end;
+	size_t i;
+	if (!p || !(end = strstr(p, "};")))
+		die("%s: no enum gfx_ver", rel);
+	for (i = 0; defs[i]; i++)
+		if (!strstr(t, defs[i]))
+			die("%s: no \"%s\": i915gen reads GFX_LT, GFX_GE and GFX_LE so", rel, defs[i]);
+	p += strlen("enum gfx_ver {");
+	while (p < end) {
+		char name[32];
+		int n, shift;
+		while (p < end && (isspace((unsigned char)*p) || *p == ','))
+			p++;
+		if (p >= end)
+			break;
+		if (sscanf(p, "%31[A-Z0-9_] = (1 << %d)%n", name, &shift, &n) == 2) {
+			gfxv[ngfxv].name = xstrdup(name);
+			gfxv[ngfxv++].bit = 1ull << shift;
+		} else if (sscanf(p, "%31[A-Z0-9_] = ~0%n", name, &n) == 1 && !strcmp(name, "GFX_ALL")) {
+			gfxv[ngfxv].name = xstrdup(name);
+			gfxv[ngfxv++].bit = ~0ull;
+		} else {
+			die("%s: an enum gfx_ver value i915gen does not read: %.40s", rel, p);
+		}
+		p += n;
+		if (ngfxv == sizeof gfxv / sizeof gfxv[0])
+			die("%s: too many gfx_ver values", rel);
+	}
+	free(t);
+}
+
+static unsigned long long gor(void);
+
+static unsigned long long gprim(void)
+{
+	size_t i;
+	unsigned long long v;
+	espace();
+	if (esym("~"))
+		return ~gprim();
+	if (esym("(")) {
+		v = gor();
+		if (!esym(")"))
+			edie("no )");
+		return v;
+	}
+	{
+		int kind = eword("GFX_LT") ? 1 : eword("GFX_GE") ? 2 : eword("GFX_LE") ? 3 : 0;
+		if (kind) {
+			if (!esym("("))
+				edie("no ( after GFX_*");
+			v = gor();
+			if (!esym(")"))
+				edie("no ) after GFX_*");
+			/* the #defines read_gfx_vers found: (ver) - 1, ~GFX_LT(ver), GFX_LT(ver) | (ver) */
+			return kind == 1 ? v - 1 : kind == 2 ? ~(v - 1) : (v - 1) | v;
+		}
+	}
+	for (i = 0; i < ngfxv; i++)
+		if (eword(gfxv[i].name))
+			return gfxv[i].bit;
+	edie("a generation i915gen does not know");
+	return 0;
+}
+
+static unsigned long long gand(void)
+{
+	unsigned long long v = gprim();
+	while ((espace(), *ep == '&')) {
+		ep++;
+		v &= gprim();
+	}
+	return v;
+}
+
+static unsigned long long gor(void)
+{
+	unsigned long long v = gand();
+	while ((espace(), *ep == '|')) {
+		ep++;
+		v |= gand();
+	}
+	return v;
+}
+
+/* elk_eu.c's opcode_descs: { ELK_OPCODE_<IR>, number, "name", sources, destinations, generations }. An opcode is
+   gen_opcodes.py's when its IR name is that one's enum name (the name upper-cased: CONTINUE is elk's "cont"),
+   else one of its own, of format "ELK" */
+static void read_elk_opcodes(const char *rel)
+{
+	char *t = elk_clean(rel), *p = strstr(t, "opcode_descs[] = {"), *end;
+	size_t o, nelk = 0;
+	int g;
+	if (!p || !(end = strstr(p, "};")))
+		die("%s: no opcode_descs", rel);
+	efile = rel;
+	elk_op_hw = xmalloc(nops * NELK * sizeof *elk_op_hw);
+	for (o = 0; o < nops * NELK; o++)
+		elk_op_hw[o] = -1;
+	p += strlen("opcode_descs[] = {");
+	for (;;) {
+		char ir[64], name[64];
+		int hw, nsrc, ndst, n;
+		unsigned long long gens;
+		char *close;
+		while (p < end && (isspace((unsigned char)*p) || *p == ','))
+			p++;
+		if (p >= end)
+			break;
+		if (sscanf(p, "{ ELK_OPCODE_%63[A-Z0-9_], %d, \"%63[^\"]\", %d, %d,%n", ir, &hw, name, &nsrc, &ndst, &n) != 5)
+			die("%s: an opcode_descs entry i915gen does not read: %.60s", rel, p);
+		close = strchr(p, '}');
+		if (!close || close > end)
+			die("%s: an opcode_descs entry with no }", rel);
+		*close = 0;
+		ep = p + n;
+		eline = 0;
+		gens = gor();
+		espace();
+		if (*ep)
+			edie("text after an opcode's generations");
+		p = close + 1;
+		nelk++;
+		for (o = 0; o < nops; o++) {
+			char up[64];
+			size_t k;
+			for (k = 0; ops[o].name[k] && k + 1 < sizeof up; k++)
+				up[k] = (char)toupper((unsigned char)ops[o].name[k]);
+			up[k] = 0;
+			if (!strcmp(up, ir))
+				break;
+		}
+		if (o == nops) {
+			/* an opcode gen_opcodes.py does not have: its IR name lower-cased */
+			Op x;
+			size_t k;
+			int on = 0;
+			for (g = 0; g < NELK; g++)
+				on |= (gens & elk_bit(g)) != 0;
+			if (!on)
+				continue;
+			memset(&x, 0, sizeof x);
+			x.name = xstrdup(ir);
+			for (k = 0; x.name[k]; k++)
+				x.name[k] = (char)tolower((unsigned char)x.name[k]);
+			if (strcmp(x.name, name))
+				die("%s: ELK_OPCODE_%s is printed \"%s\", and gen_opcodes.py has no %s", rel, ir, name, x.name);
+			x.format = "ELK";
+			x.srcs = nsrc;
+			x.props = ndst ? 0 : P_NO_DST;
+			for (k = 0; k < NHWKEYS; k++)
+				x.hw[k] = -1;
+			ops = xrealloc(ops, (nops + 1) * sizeof *ops);
+			ops[nops] = x;
+			elk_op_hw = xrealloc(elk_op_hw, (nops + 1) * NELK * sizeof *elk_op_hw);
+			for (g = 0; g < NELK; g++)
+				elk_op_hw[nops * NELK + g] = -1;
+			nops++;
+		}
+		for (g = 0; g < NELK; g++)
+			if (gens & elk_bit(g)) {
+				if (elk_op_hw[o * NELK + g] >= 0)
+					die("%s: two numbers for %s on %s", rel, ops[o].name, elk_gens[g].enc);
+				elk_op_hw[o * NELK + g] = hw;
+			}
+	}
+	if (!nelk)
+		die("%s: no opcodes", rel);
+	free(t);
+}
+
+static unsigned long long elk_bit(int g)
+{
+	size_t i;
+	for (i = 0; i < ngfxv; i++)
+		if (!strcmp(gfxv[i].name, elk_gens[g].bit))
+			return gfxv[i].bit;
+	die("intel_gfx_ver_enum.h has no %s", elk_gens[g].bit);
+	return 0;
+}
+
 static void write_eu(void)
 {
 	static const char *const encfiles[] = {"src/intel/compiler/gen/pre_xe.json", "src/intel/compiler/gen/xe.json",
 					       NULL};
 	const char *opfile = "src/intel/compiler/gen/gen_opcodes.py";
 	size_t i, k, f, p, o, first = nread_files;
+	int g;
+	read_elk_inst("src/intel/compiler/elk/elk_inst.h");
 	for (i = 0; encfiles[i]; i++)
 		read_encodings(encfiles[i]);
 	for (i = 0; i < nencs; i++)
 		enc_resolve(&encs[i]);
 	read_opcodes(opfile);
-	/* every encoding has its key in the opcodes' table (gen_inst_info.py: the encoding's name in lower case) */
-	for (i = 0; i < nencs; i++) {
+	read_gfx_vers("src/intel/compiler/intel_gfx_ver_enum.h");
+	read_elk_opcodes("src/intel/compiler/elk/elk_eu.c");
+	/* every encoding but elk's has its key in the opcodes' table (gen_inst_info.py: the encoding's name in lower
+	   case) */
+	for (i = NELK; i < nencs; i++) {
 		char low[64];
 		for (k = 0; encs[i].name[k] && k + 1 < sizeof low; k++)
 			low[k] = (char)tolower((unsigned char)encs[i].name[k]);
@@ -1322,15 +1935,20 @@ static void write_eu(void)
 			die("the encoding %s has no column in %s", encs[i].name, opfile);
 	}
 	open_out("eu.lisp", "the Intel GPUs' EU instruction encodings and opcodes, from Mesa's compiler");
-	fprintf(out, ";;;; From Mesa %s's EU instruction library ([MESAINTEL], MIT), src/intel/compiler/gen/:\n", version);
+	fprintf(out, ";;;; From Mesa %s's compilers ([MESAINTEL], MIT), src/intel/compiler/: elk's (gens 4 to 8) and the\n"
+		     ";;;; EU instruction library's (gen/: gen 9 on):\n", version);
 	for (i = first; i < nread_files; i++)
-		fprintf(out, ";;;;   %s\n", read_files[i] + strlen("src/intel/compiler/gen/"));
+		fprintf(out, ";;;;   %s\n", read_files[i] + strlen("src/intel/compiler/"));
 	fprintf(out, ";;;; The release tarball's SHA-512 is %s.\n", sha512);
 	fprintf(out, ";;;; An encoding's fields are flattened as gen_inst_info.py reads them (an import's fields that\n"
 		     ";;;; the encoding does not name, nulls dropped, adjacent ranges joined); a field's ranges are\n"
 		     ";;;; (high low) bit pairs, the first the value's most significant bits (gen_compact.cpp's\n"
 		     ";;;; uc_get). An opcode's :hw is its number in each encoding (normalize_hw_opcode: a missing\n"
-		     ";;;; key takes the one before it), none where the encoding has no such instruction.\n\n");
+		     ";;;; key takes the one before it), none where the encoding has no such instruction.\n"
+		     ";;;; Gen4 to Gen8 are elk_inst.h's fields, named as its accessors upper-cased, each range where\n"
+		     ";;;; the generation has one and the accessor does not assert against it (Gen75 reads Gen7's);\n"
+		     ";;;; *_IA16_ADDR_IMM holds AddrImm[9:4] on Gen8. Their opcode numbers are elk_eu.c's\n"
+		     ";;;; opcode_descs; an opcode gen_opcodes.py lacks has the format \"ELK\" and elk's sources.\n\n");
 	fprintf(out, "(in-package :isa.i915)\n");
 	for (i = 0; i < nencs; i++) {
 		fprintf(out, "\n(defi915-encoding \"%s\"", encs[i].name);
@@ -1347,7 +1965,27 @@ static void write_eu(void)
 		}
 		fprintf(out, ")\n");
 	}
-	fprintf(out, "\n;;; the opcodes, in gen_opcodes.py's order\n\n");
+	/* a field whose ranges share a bit: kept as Mesa writes it, listed (no value of it reads back whole) */
+	{
+		int any = 0;
+		for (i = 0; i < nencs; i++)
+			for (k = 0; k < NKINDS; k++)
+				for (f = 0; f < encs[i].nf[k]; f++) {
+					const EField *e = &encs[i].f[k][f];
+					size_t a, b;
+					for (a = 0; a < e->nr; a++)
+						for (b = a + 1; b < e->nr; b++)
+							if (e->r[2 * a + 1] <= e->r[2 * b] && e->r[2 * b + 1] <= e->r[2 * a]) {
+								fprintf(out, "%s%s %s %s: (%lld %lld) and (%lld %lld)\n",
+									any ? ";;;   " : "\n;;; fields whose ranges share bits, as Mesa writes them:\n;;;   ",
+									encs[i].name, kinds[k], e->name, e->r[2 * a], e->r[2 * a + 1],
+									e->r[2 * b], e->r[2 * b + 1]);
+								any = 1;
+								a = b = e->nr;
+							}
+				}
+	}
+	fprintf(out, "\n;;; the opcodes, in gen_opcodes.py's order, then elk's that it lacks, in opcode_descs' order\n\n");
 	for (o = 0; o < nops; o++) {
 		int any = 0;
 		fprintf(out, "(defi915-op \"%s\" :format \"%s\" :srcs %d :props (", ops[o].name, ops[o].format, ops[o].srcs);
@@ -1361,7 +1999,12 @@ static void write_eu(void)
 			}
 		fprintf(out, ") :hw (");
 		any = 0;
-		for (i = 0; i < nencs; i++) {
+		for (g = 0; g < NELK; g++)
+			if (elk_op_hw[o * NELK + g] >= 0) {
+				fprintf(out, "%s(\"%s\" %lld)", any ? " " : "", elk_gens[g].enc, elk_op_hw[o * NELK + g]);
+				any = 1;
+			}
+		for (i = NELK; i < nencs; i++) {
 			char low[64];
 			for (k = 0; encs[i].name[k] && k + 1 < sizeof low; k++)
 				low[k] = (char)tolower((unsigned char)encs[i].name[k]);

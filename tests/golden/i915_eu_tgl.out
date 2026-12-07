@@ -180,7 +180,7 @@ opcodes (64):
    42 halt, BRANCH_TWO_SRC, 2 sources (has-jip has-uip branch-ctrl no-dst)
    34 if, BRANCH_TWO_SRC, 2 sources (has-jip has-uip branch-ctrl no-dst)
    96 nop, NOP, 0 sources (no-dst)
-none in Xe: dp2 dp3 dp4 dph line macl mullh pln srnd lrp sendg sendgc sends sendsc
+none in Xe: dp2 dp3 dp4 dph line macl mullh pln srnd lrp sendg sendgc sends sendsc dim f32to16 f16to32 iff do case msave mrest push fork pop sad2 sada2 nenop
 
 327 fields written and read back, 0 wrong
 THREE_SRC0_VSTRIDE = 1: lo 0000000800000000 hi 0000000000000000 (bit 35, the last range's lowest)

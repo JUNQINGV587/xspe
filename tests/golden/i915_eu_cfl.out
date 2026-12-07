@@ -247,7 +247,7 @@ opcodes (68):
    42 halt, BRANCH_TWO_SRC, 2 sources (has-jip has-uip branch-ctrl no-dst)
    34 if, BRANCH_TWO_SRC, 2 sources (has-jip has-uip branch-ctrl no-dst)
   126 nop, NOP, 0 sources (no-dst)
-none in Pre_Xe: sync macl mullh srnd add3 bfn dp4a dpas sendg sendgc
+none in Pre_Xe: sync macl mullh srnd add3 bfn dp4a dpas sendg sendgc dim f32to16 f16to32 iff do case msave mrest push fork pop sad2 sada2 nenop
 
 516 fields written and read back, 0 wrong
 UNCOMP_CONTROL = 1: lo 0000000000000100 hi 0000000000000000 (bit 8, the last range's lowest)
