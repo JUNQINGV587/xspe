@@ -132,8 +132,8 @@
 
   (defun present-key-fields ()
     "the baked fields no dynamic state of the presenter's covers: what a pipeline is made of"
-    (remove-if (lambda (f) (/= 0 (logand (present-dynamic-mask) (isa.vk::vk-field-dynamic-mask f))))
-               (isa.vk::gfx-baked-fields))))
+    (let ((dynamic (present-dynamic-mask)))
+      (remove-if (lambda (f) (/= 0 (logand dynamic (isa.vk::vk-field-dynamic-mask f)))) (isa.vk::gfx-baked-fields)))))
 
 (defmacro present-dynamic () (present-dynamic-mask))
 
