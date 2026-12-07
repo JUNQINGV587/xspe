@@ -186,7 +186,8 @@
     (n64-gfx-summary)
     (n64-pair-summary)
     (when (rsp-threaded-p)
-      (say 1 "run: the RSP on its own thread, " (udec *rsp-windows*) " windows of " (udec +rsp-window+) " PClocks"))
+      (say 1 "run: the RSP on its own thread, " (udec *rsp-windows*) " windows of " (udec +rsp-window+) " PClocks; the RDP on"
+           " its own, " (udec *rdp-lists*) " lists from RDRAM"))
     (say 2 "run: mi " (hex *mi-intr* 2) "/" (hex *mi-mask* 2) " sr " (hex (aref (mips-cop0 *cpu*) 12) 8)
          " cause " (hex (aref (mips-cop0 *cpu*) 13) 8))))
 

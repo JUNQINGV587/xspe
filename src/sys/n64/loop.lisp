@@ -28,25 +28,86 @@
 
 ;;; ---- the RSP on its own thread (rspthr.lisp): its unit's turns, and the CPU's side -------------------
 
-;; src/sched's hooks for the RSP's unit (src/sched/hooks.lisp): a window given is a turn
+;; src/sched's hooks for the RSP's and the RDP's units (src/sched/hooks.lisp): a window given, a list given, is a
+;; turn
 (build-case
  (:threads-host
-  (defun sched:os-unit-ready-p (u) (declare (type u32 u)) (and (= u +rsp-unit+) (= *rsp-due* 1)))
+  (defun sched:os-unit-ready-p (u)
+    (declare (type u32 u))
+    (or (and (= u +rsp-unit+) (= *rsp-due* 1)) (and (= u +rdp-unit+) (= *rdp-due* 1))))
   (defun sched:os-unit-run (u max)
     (declare (type u32 u) (type u64 max) (ignore max))
-    (if (= u +rsp-unit+)
-        (let ((before *rsp-insns*))
-          (declare (type u64 before))
-          (rsp-run-cycles (wrap 32 *rsp-quota*))
-          (- *rsp-insns* before))
-        0))
+    (cond ((= u +rsp-unit+)
+           (let ((before *rsp-insns*))
+             (declare (type u64 before))
+             (rsp-run-cycles (wrap 32 *rsp-quota*))
+             (- *rsp-insns* before)))
+          ;; the list to its end, and on to where a writer took it meanwhile (RDP-APPEND); who reads the DP's
+          ;; state waits for it (RDP-WAIT)
+          ((= u +rdp-unit+)
+           (let ((at *rdp-from*) (to 0) (prev 0) (n 0))
+             (declare (type u32 at to prev) (type u64 n))
+             (loop
+               (sched:host-sched-lock)
+               (setq to *rdp-to*)
+               (sched:host-sched-unlock)
+               (when (>= at to) (return))
+               (setq *rdp-seen* to prev at)
+               (setq at (rdp-process *rdp* at to 0) n (+ n 1) *dpc-current* at)
+               ;; no command completed: the rest waits for its end to be written
+               (when (= at prev) (return)))
+             n))
+          (t 0)))
   (defun sched:os-unit-end (u n)
     (declare (type u32 u) (type u64 n) (ignore n))
-    (when (= u +rsp-unit+)
-      (setq *rsp-due* 0 *rsp-windows* (+ *rsp-windows* 1))
-      (sched::host-sched-signal sched:thread-max))
+    (cond ((= u +rsp-unit+)
+           (setq *rsp-due* 0 *rsp-windows* (+ *rsp-windows* 1))
+           (sched::host-sched-signal sched:thread-max))
+          ;; the CPU's thread and the RSP's may each wait for it
+          ;; a list a writer took further after the turn's last look: another turn (the lock is held)
+          ((= u +rdp-unit+)
+           (if (> *rdp-to* *rdp-seen*)
+               (setq *rdp-from* *dpc-current*)
+               (progn (setq *rdp-due* 0 *rdp-lists* (+ *rdp-lists* 1))
+                      (sched::host-sched-signal sched:thread-max)
+                      (sched::host-sched-signal (sched::unit-who +rsp-unit+))))))
     nil))
  (t nil))
+
+(defun rdp-submit (from to)
+  "a list from RDRAM, FROM to TO, to the RDP's thread (dp.lisp, DP-PROCESS): the writer goes on. The RDP is
+   at rest: its writer waited for it before touching the DP's registers"
+  (declare (type u32 from to))
+  (sched:host-sched-lock)
+  (setq *rdp-from* from *rdp-to* to *rdp-due* 1)
+  (sched:sched-unit-wake +rdp-unit+)
+  (sched:host-sched-unlock)
+  nil)
+
+(defun rdp-append (p v)
+  "a write of DPC_END that goes on with the list the RDP's own thread runs (no new start, not frozen, from
+   RDRAM, further than it was): taken under the machine lock, the list to V, and the writer does not wait ->
+   T; else NIL (the write waits for the RDP and is made as in step)"
+  (declare (type u32 p v))
+  (if (and (rsp-threaded-p) (= (ash (logand p #x1F) -2) 1))
+      (let ((done nil) (end (logand v #x00FFFFF8)))
+        (sched:host-sched-lock)
+        (when (and (= *rdp-due* 1) (= (logand *dpc-status* (logior dpc-start-valid dpc-freeze dpc-xbus)) 0)
+                   (> end *rdp-to*))
+          (setq *dpc-end* end *rdp-to* end done t
+                *dpc-status* (logior *dpc-status* dpc-pipe-busy dpc-start-gclk)))
+        (sched:host-sched-unlock)
+        done)
+      nil))
+
+(defun rdp-wait ()
+  "the calling thread (the CPU's or the RSP's): the RDP's list ended"
+  (sched:host-sched-lock)
+  (let ((me (sched:host-sched-self)))
+    (declare (type u32 me))
+    (loop while (= *rdp-due* 1) do (sched::host-sched-wait me 0)))
+  (sched:host-sched-unlock)
+  nil)
 
 (defun rsp-take ()
   "what the RSP's finished window left the CPU (header), on the CPU's thread"
@@ -62,12 +123,15 @@
   (when (= *rsp-hle-take* 1)
     (setq *rsp-hle-take* 0)
     (sched-in ev-sp-task 1))
+  (when (= *rdp-dp-line* 1)
+    (setq *rdp-dp-line* 0)
+    (mi-raise +mi-dp+))
   nil)
 
 (defun rsp-wait ()
-  "the CPU's thread: the RSP's window ended, what it left taken"
+  "the CPU's thread: the RSP's window and the RDP's list ended, what they left taken"
   (sched:host-sched-lock)
-  (loop while (= *rsp-due* 1) do (sched::host-sched-wait sched:thread-max 0))
+  (loop while (or (= *rsp-due* 1) (= *rdp-due* 1)) do (sched::host-sched-wait sched:thread-max 0))
   (sched:host-sched-unlock)
   (rsp-take))
 
@@ -94,14 +158,16 @@
     (when (sched:sched-host-mode-p)
       (setq sched:*sched-stop* sched:sched-stop-running *rsp-given* *now* *rsp-edge* (+ *now* +rsp-window+))
       (sched:host-sched-lock)
-      (setq *rsp-thread* (cond ((= (aref sched:*unit-host* +rsp-unit+) 1) 1)
-                               ((>= (sched::host-sched-start (sched::unit-who +rsp-unit+)) 0)
-                                (setf (aref sched:*unit-host* +rsp-unit+) 1)
-                                1)
-                               (t 2)))
+      ;; the RSP's thread and the RDP's, both or neither
+      (dotimes (u 2)
+        (when (and (= (aref sched:*unit-host* u) 0) (>= (sched::host-sched-start (sched::unit-who u)) 0))
+          (setf (aref sched:*unit-host* u) 1)))
+      (setq *rsp-thread* (if (and (= (aref sched:*unit-host* +rsp-unit+) 1) (= (aref sched:*unit-host* +rdp-unit+) 1))
+                             1
+                             2))
       (sched:host-sched-unlock)
       (when (= *rsp-thread* 2)
-        (say 0 "n64: the host started no thread for the RSP: it runs in step on the CPU's thread"))))
+        (say 0 "n64: the host started no threads for the RSP and the RDP: they run in step on the CPU's thread"))))
    (t nil))
   nil)
 

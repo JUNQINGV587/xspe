@@ -35,10 +35,24 @@
 ;;;; host that starts no thread for it, which the run says (RSP-THREAD-START).
 ;;;; Save states need the RSP in step (the run refuses them otherwise:
 ;;;; MACHINE-DETERMINISTIC-P).
+;;;;
+;;;; The RDP is a unit too (+RDP-UNIT+): a list from RDRAM, written by
+;;;; either thread (the RSP's microcode, or the graphics HLE on the CPU's),
+;;;; goes to its thread, and the writer goes on (DP-PROCESS, dp.lisp). A
+;;;; list from DMEM (XBUS) runs where it is written: the RSP may reuse DMEM
+;;;; at once. A DPC_END that only takes the running list further (the
+;;;; microcode's FIFO: no new start, not frozen) is taken under the machine
+;;;; lock and its writer goes on (RDP-APPEND); any other access to the DP's
+;;;; registers, the CPU before what the RSP shares and the CPU at each edge
+;;;; wait for the RDP's list to end (RDP-WAIT). So the RDP runs beside the
+;;;; RSP's window and the CPU's, and is done at the edge.
+;;;; Its SYNC_FULL's DP line waits for the CPU at the edge, as the RSP's lines
+;;;; do.
 
 (in-package :sys.n64)
 
 (defconstant +rsp-unit+ 0)                 ; src/sched's unit the RSP runs as
+(defconstant +rdp-unit+ 1)                 ; and the RDP
 (defconstant +rsp-window+ 16384)           ; PClocks from one edge to the next (175 us of the console's time)
 (defconstant +rsp-lines+ 512)              ; RDRAM lines a window's DMA writes that the CPU checks one by one
 
@@ -61,6 +75,14 @@
 (defparameter *rsp-nlines* 0)
 (defparameter *rsp-lines-full* 0 "1: more lines than *RSP-LINE* holds: the CPU checks every line")
 (defparameter *rsp-hle-take* 0 "1: the graphics HLE took a task in the RSP's window: its event at the edge")
+(declaim (type u8 *rdp-due* *rdp-dp-line*) (type u32 *rdp-from* *rdp-to*) (type u64 *rdp-lists*))
+(defparameter *rdp-due* 0 "1: a list given to the RDP's thread that it has not finished (the machine lock guards it)")
+(defparameter *rdp-from* 0 "that list's start in RDRAM")
+(defparameter *rdp-to* 0 "its end, which a writer may take further while it runs (RDP-APPEND)")
+(declaim (type u32 *rdp-seen*))
+(defparameter *rdp-seen* 0 "the end the RDP's thread last ran to")
+(defparameter *rdp-lists* 0 "lists the RDP's thread ran")
+(defparameter *rdp-dp-line* 0 "1: the RDP's thread raised the DP line, for the CPU at the edge")
 
 (defmacro rsp-threaded-p ()
   "T in a run whose RSP is on its own thread"
@@ -71,6 +93,16 @@
   (if (build-has :threads-host)
       '(and (= *rsp-thread* 1) (= (sched:host-sched-self) (sched::unit-who +rsp-unit+)))
       nil))
+
+(defmacro rdp-side-p ()
+  "T on the RDP's thread"
+  (if (build-has :threads-host)
+      '(and (= *rsp-thread* 1) (= (sched:host-sched-self) (sched::unit-who +rdp-unit+)))
+      nil))
+
+(defmacro rdp-sync ()
+  "before any thread touches the DP's registers (dp.lisp): the RDP's list ended (RDP-WAIT, loop.lisp)"
+  (if (build-has :threads-host) '(when (= *rsp-thread* 1) (rdp-wait)) nil))
 
 ;;; ---- the RSP's side ------------------------------------------------------------------------------
 

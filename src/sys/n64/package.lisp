@@ -27,4 +27,4 @@
     #:*dpc-start* #:*dpc-end* #:*dpc-current* #:*dpc-status* #:*dp-capture* #:dp-capture
     #:sched-in #:ev-sp-task #:mi-update #:sp-dma-written #:rsp-hle-event
     ;; the RSP on its own thread (rspthr.lisp)
-    #:*rsp-thread* #:*rsp-windows* #:+rsp-window+ #:rsp-thread-start #:rsp-threaded-p))
+    #:*rsp-thread* #:*rsp-windows* #:+rsp-window+ #:rsp-thread-start #:rsp-threaded-p #:*rdp-lists*))

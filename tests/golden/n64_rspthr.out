@@ -1,6 +1,6 @@
-in step: rsp 80019 dmem 0BEB9AF0 rdram 0BEB9AF0 sp 0043 mi 21 dpc 0081 pc BFC00640
-n64: the host started no thread for the RSP: it runs in step on the CPU's thread
-its thread: rsp 80019 dmem 0BEB9AF0 rdram 0BEB9AF0 sp 0043 mi 21 dpc 0081 pc BFC00640
-the RSP ran in step: no thread, no window
+in step: rsp 80038 dmem 0BEB9AF0 rdram 0BEB9AF0 sp 0043 mi 21 dpc 0080 pc BFC00640
+n64: the host started no threads for the RSP and the RDP: they run in step on the CPU's thread
+its thread: rsp 80038 dmem 0BEB9AF0 rdram 0BEB9AF0 sp 0043 mi 21 dpc 0080 pc BFC00640
+the RSP ran in step: no thread, no window, no RDP list on a thread of its own
 the same state
 [exit 0]

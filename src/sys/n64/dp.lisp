@@ -68,9 +68,16 @@
 
 ;; the RDP's SYNC_FULL (src/isa/rdp declares it notinline; this is the machine's)
 (defun rdp-sync-full ()
-  "everything drawn: the pipeline idle, the DP interrupt"
-  (setq *dpc-status* (logand *dpc-status* (lognot (logior dpc-pipe-busy dpc-start-gclk))))
-  (mi-raise +mi-dp+))
+  "everything drawn: the pipeline idle, the DP interrupt (from the RDP's own thread, for the CPU at the edge:
+   rspthr.lisp)"
+  (if (rdp-side-p)
+      ;; under the lock: a writer may be adding to the list (RDP-APPEND)
+      (progn (sched:host-sched-lock)
+             (setq *dpc-status* (logand *dpc-status* (lognot (logior dpc-pipe-busy dpc-start-gclk))) *rdp-dp-line* 1)
+             (sched:host-sched-unlock))
+      (progn (setq *dpc-status* (logand *dpc-status* (lognot (logior dpc-pipe-busy dpc-start-gclk))))
+             (mi-raise +mi-dp+)))
+  nil)
 
 ;; The lists recorded for a replay (KIT_N64_RDP_RECORD=FILE, KIT_N64_RDP_FRAMES=A-B, the unix
 ;; resolute; tests/sys/n64/rdpreplay.lisp): (host-n64-rdp-recorded FRAME) is 1 for a frame
@@ -124,7 +131,11 @@
               (loop for a of-type u32 from (logand *dpc-current* #xFF8) below #x1000 by 4 do
                 (host-n64-rdp-record 4 a (mem-read 32 (+ #x04000000 a)))))
             (host-n64-rdp-record 3 *dpc-current* (logior *dpc-end* (ash xbus 31))))
-          (setq *dpc-current* (rdp-process *rdp* *dpc-current* *dpc-end* xbus))
+          ;; a list from RDRAM goes to the RDP's own thread when it has one (rspthr.lisp); one from DMEM, or
+          ;; one recorded, runs here
+          (if (and (rsp-threaded-p) (= xbus 0) (= rec 0))
+              (rdp-submit *dpc-current* *dpc-end*)
+              (setq *dpc-current* (rdp-process *rdp* *dpc-current* *dpc-end* xbus)))
           ;; what the RDP wrote is the replay's own
           (when (= rec 1) (dp-record-changes 0)))))
   nil)
@@ -132,8 +143,11 @@
 ;; on the RSP's thread (rspthr.lisp) the time is its window's start, not the CPU's
 (defun rcp-cycles () (floor (* (if (rsp-side-p) *rsp-from* *now*) 2) 3))
 
+;; every access to the DP's registers, from the CPU, the RSP or the graphics HLE, first waits for a list on the
+;; RDP's own thread to end (rspthr.lisp)
 (defun dp-reg-read (p)
   (declare (type u32 p))
+  (rdp-sync)
   (case (ash (logand p #x1F) -2)
     (0 *dpc-start*)
     (1 *dpc-end*)
@@ -145,6 +159,14 @@
     (t *dpc-tmem*)))
 
 (defun dp-reg-write (p v)
+  (declare (type u32 p v))
+  ;; an END that goes on with the list the RDP's thread runs needs no wait (RDP-APPEND)
+  (unless (rdp-append p v)
+    (rdp-sync)
+    (dp-reg-write-1 p v))
+  nil)
+
+(defun dp-reg-write-1 (p v)
   (declare (type u32 p v))
   (case (ash (logand p #x1F) -2)
     (0 (when (= (logand *dpc-status* dpc-start-valid) 0)
@@ -172,9 +194,11 @@
 (defun dp-span-read (p)
   "a span register: the RDP's (refused there, a named gap)"
   (declare (type u32 p))
+  (rdp-sync)
   (rdp-span-read *rdp* (logand (ash p -2) 3)))
 
 (defun dp-span-write (p v)
   (declare (type u32 p v))
+  (rdp-sync)
   (rdp-span-write *rdp* (logand (ash p -2) 3) v)
   nil)

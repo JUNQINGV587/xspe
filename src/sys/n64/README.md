@@ -165,12 +165,17 @@ address; the registers are the machine's (Lisp variables).
   CPU runs the next window. The CPU waits for the RSP's window before it
   touches the SP, DP or MI registers or DMEM and IMEM, and takes at the
   edge what the RSP left it: MI lines, the RDRAM lines its DMA wrote, the
-  graphics HLE's take of a task. The RDP runs where DPC_END is written, on
-  the RSP's thread for an LLE microcode's lists. `--deterministic` keeps
-  the RSP in step on the CPU's thread (every test's way; save states need
-  it); a run on its own thread is the same each time unless the game has
-  the CPU and the RSP race on RDRAM inside a window. An RSP interrupt
-  reaches the CPU up to two windows after the RSP raised it.
+  graphics HLE's take of a task. The RDP is a unit too: a list from RDRAM
+  (the RSP's microcode's, or the graphics HLE's on the CPU's thread) goes
+  to its thread and the writer goes on; a list from DMEM (XBUS) runs where
+  it is written. A DPC_END that only takes the running list further (no
+  new start, not frozen) is taken under the lock without a wait; who
+  touches the DP's state otherwise, and the CPU at each edge, waits for the
+  RDP's list to end. `--deterministic` keeps the RSP and the
+  RDP in step on the CPU's thread (every test's way; save states need it);
+  a run on their threads is the same each time unless the game has the
+  CPU, the RSP and the RDP race on RDRAM inside a window. An RSP or RDP
+  interrupt reaches the CPU up to two windows after it was raised.
 
 ### `src/sys/n64/gfx` (the graphics microcode in HLE, an HLE area)
 
