@@ -234,13 +234,23 @@
                    (dotimes (i 4) (setf (aref (cdr o) (+ (- addr (car o)) i)) (ldb (byte 8 (* 8 i)) v))))))
         (loop
           (let* ((w (dw 0)) (names (i915-cmd-of w "render")))
-            (cond ((member "MI_BATCH_BUFFER_END" names :test #'string=) (format t "  MI_BATCH_BUFFER_END~%") (return))
+            (cond ((member "MI_BATCH_BUFFER_END" names :test #'string=)
+                   (when *drm-trace* (format t "  MI_BATCH_BUFFER_END~%"))
+                   (return))
                   ((member "MI_NOOP" names :test #'string=) (incf at 4))
                   ((member "MI_STORE_DATA_IMM" names :test #'string=)
-                   (let ((addr (logior (logand (dw 1) #xFFFFFFFC) (ash (logand (dw 2) #xFFFF) 32))))
-                     (format t "  MI_STORE_DATA_IMM ~X <- ~8,'0X~%" addr (dw 3))
+                   ;; "Store Qword" (bit 21): the "Immediate Data" whole, a qword at an 8-aligned address
+                   (let ((addr (logior (logand (dw 1) #xFFFFFFFC) (ash (logand (dw 2) #xFFFF) 32)))
+                         (qword (ldb (byte 1 21) w)) (len (+ 2 (ldb (byte 10 0) w))))
+                     (unless (= len (+ 4 qword))
+                       (error "MI_STORE_DATA_IMM of ~D dwords with Store Qword ~D" len qword))
+                     (when (and (= qword 1) (/= (logand addr 7) 0))
+                       (error "MI_STORE_DATA_IMM of a qword at ~X, not 8-aligned" addr))
+                     (when *drm-trace*
+                       (format t "  MI_STORE_DATA_IMM ~X <- ~8,'0X~:[~;~:* ~8,'0X~]~%" addr (dw 3) (and (= qword 1) (dw 4))))
                      (store addr (dw 3))
-                     (incf at (* 4 (+ 2 (ldb (byte 10 0) w))))))
+                     (when (= qword 1) (store (+ addr 4) (dw 4)))
+                     (incf at (* 4 len))))
                   (t (error "the reference runs no command ~8,'0X (~{~A~^ ~})" w names)))))))))
 
 (defun dev-ref-open (path n)
