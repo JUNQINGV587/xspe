@@ -187,8 +187,11 @@ struct cf_syms {
 	uint8_t *addr_taken, *assigned;
 	int64_t *val;			/* enum constants */
 	uint32_t *decl;			/* AST node */
+	uint32_t *ctor;			/* a constructor function: its priority
+					 * + 1, CS_CTOR_LAST without one; 0 not */
 	uint32_t n, cap;
 };
+#define CS_CTOR_LAST 65537u
 
 /* one translation unit */
 struct cf_unit {

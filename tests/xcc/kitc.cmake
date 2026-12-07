@@ -10,9 +10,13 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
         COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DOUT=${CMAKE_CURRENT_BINARY_DIR} -DN=200000
             -DLIMIT=30 -P ${cc_t}/lines.cmake)
     set_tests_properties(xcc_lines PROPERTIES TIMEOUT 60)
+    # attributes: kept, constructor, or refused with the name
+    xspe_cc_test(xcc_attr_bad --tree attr_bad.c)
     # programs as tests.cmake's xcc_program runs them, with images of their own
     set(cc_images)
     # the quiet comparisons and the byte swaps
     xcc_program(gnu gnu.c)
+    # the constructors' table, in the order a start calls them
+    xcc_program(ctor ctor.c XCC_ONLY)
     add_custom_target(xcc_kitc_images ALL DEPENDS ${cc_images})
 endif()
