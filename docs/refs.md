@@ -273,10 +273,11 @@ they belong to.
 - **[PCIIDS]** The PCI ID Repository. *pci.ids*, version 2025.11.04 (the
   hwdata file `/usr/share/hwdata/pci.ids`, SHA-256
   `1781542349b203fcfd86c0c148a14dd88394d7c058ef17619ef952ba20289915`).
-  NVIDIA's deviceIDs of the Pascal, Ampere and Ada chips in src/isa/vk/gpus.lisp
-  (a GPU's name there starts with its chip, GP108, GA104M, AD102GL...), the
-  RDNA2 APUs' (VanGogh, Sephiroth, Rembrandt, Raphael, Mendocino), and the name
-  each device row carries.
+  NVIDIA's deviceIDs of the Pascal, Turing, Ampere and Ada chips in
+  src/isa/vk/gpus.lisp (a GPU's name there starts with its chip, GP108, GA104M,
+  AD102GL...), the RDNA2 APUs' (VanGogh, Sephiroth, Rembrandt, Raphael,
+  Mendocino), the GCN5 chips' (Vega 10, 12 and 20, Raven Ridge, Picasso/Raven 2,
+  Renoir, Lucienne, Cezanne, Barcelo), and the name each device row carries.
 - **[LNXAMDGPU]** Linux v6.18, `drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c`
   (SHA-256 `7ee2fe3b3c08045ae0e0c2603fed1043adfd77a9ed4471b7287270edca9e5364`):
   the PCI table that gives each AMD deviceID its chip, CHIP_SIENNA_CICHLID
@@ -285,7 +286,8 @@ they belong to.
   RDNA2 rows. Where pci.ids names 0x73e2 otherwise, this table wins.
 - **[MESADEV]** Mesa 26.2.6 (tag `mesa-26.2.6`): `src/amd/common/amd_family.h`
   (SHA-256 `96a987f4c6f38e3c413070884b0ba0617233eaff7216e9ec8da51dac7bef287a`),
-  the AMD chips by graphics level, RDNA 1 to 4, and their former names;
+  the AMD chips by graphics level, GFX9 (VEGA10 to RENOIR) and RDNA 1 to 4,
+  and their former names;
   `src/amd/vulkan/radv_physical_device.c` (SHA-256
   `1488bd83891e16f987f4346f91d9b483cce73669e4c57c5b4a349210084f2ff9`), RADV's
   device name `"%s (RADV %s%s)"` with the chip's family name;

@@ -1,23 +1,37 @@
-2 drivers, 19 families, 62 chips, 364 devices, 11 names
+2 drivers, 21 families, 69 chips, 506 devices, 12 names
 model ad102: a committed SPIR-V model
+model g715: a committed SPIR-V model
 model ga104: a committed SPIR-V model
+model gp107: a committed SPIR-V model
 model gp108: a committed SPIR-V model
 model m5: a committed SPIR-V model
 model navi22: a committed SPIR-V model
+model raven: a committed SPIR-V model
+model renoir: a committed SPIR-V model
+model sm75: a committed SPIR-V model
 model vangogh: a committed SPIR-V model
 ok navi22: deviceID 1002:73df -> model navi22, measured on this device
 ok vangogh: deviceID 1002:1435 -> model vangogh, measured on this device
 ok gp108: deviceID 10de:1d01 -> model gp108, measured on this device
 ok ad102: deviceID 10de:2684 -> model ad102, measured on this device
+ok gp107: deviceID 10de:1c91 -> model gp107, measured on this device
+ok raven: deviceID 1002:15d8 -> model raven, measured on this device
+ok renoir: deviceID 1002:15e7 -> model renoir, measured on this device
 ok navi22: deviceID 1002:73c3 -> chip NAVI22 -> model navi22
 ok vangogh: deviceID 1002:163f -> chip VANGOGH -> model vangogh
 ok ga104: deviceID 10de:2486 -> chip GA104 -> model ga104
 ok ga104: deviceID 10de:2487 -> chip GA104 -> model ga104
 ok ad102: deviceID 10de:2685 -> chip AD102 -> model ad102
+ok gp107: deviceID 10de:1c82 -> chip GP107 -> model gp107
+ok raven: deviceID 1002:15dd -> chip RAVEN -> model raven
+ok renoir: deviceID 1002:1638 -> chip RENOIR -> model renoir
 ok navi22: deviceID 1002:73bf -> chip NAVI21 (no model) -> family RDNA2 -> model navi22
 ok navi22: deviceID 1002:73ff -> chip NAVI23 (no model) -> family RDNA2 -> model navi22
 ok navi22: deviceID 1002:1681 -> chip REMBRANDT (no model) -> family RDNA2 -> model navi22
-ok gp108: deviceID 10de:1c82 -> chip GP107 (no model) -> family Pascal -> model gp108
+ok gp108: deviceID 10de:1c03 -> chip GP106 (no model) -> family Pascal -> model gp108
+ok raven: deviceID 1002:687f -> chip VEGA10 (no model) -> family GCN5 -> model raven
+ok sm75: deviceID 10de:1e82 -> chip TU104 (no model) -> family Turing -> model sm75
+ok sm75: deviceID 10de:1f82 -> chip TU117 (no model) -> family Turing -> model sm75
 ok ga104: deviceID 10de:2503 -> chip GA106 (no model) -> family Ampere -> model ga104
 ok ad102: deviceID 10de:2757 -> chip AD103 (no model) -> family Ada -> model ad102
 ok navi22: deviceID 1002:7fff is not in src/isa/vk/gpus.lisp; name "AMD Radeon RX 6900 XTXH (RADV NAVI21)" -> chip NAVI21 (no model) -> family RDNA2 -> model navi22
@@ -25,8 +39,9 @@ ok navi22: deviceID 1002:7fff is not in src/isa/vk/gpus.lisp; name "AMD Radeon R
 ok generic: deviceID 1002:744c is not in src/isa/vk/gpus.lisp; name "AMD Radeon RX 7900 XTX (RADV NAVI31)" -> chip NAVI31 (no model) -> family RDNA3 (no model) -> generic
 ok generic: deviceID 10de:2c05 is not in src/isa/vk/gpus.lisp; name "NVIDIA GeForce RTX 5070 Ti (NVK GB203)" -> chip GB203 (no model) -> family Blackwell (no model) -> generic
 ok generic: deviceID 10de:2c05 is not in src/isa/vk/gpus.lisp; no chip of src/isa/vk/gpus.lisp in the name "NVIDIA GeForce RTX 5070 Ti (RADV NAVI21)" -> generic
-ok generic: deviceID 10de:1e82 is not in src/isa/vk/gpus.lisp; no chip of src/isa/vk/gpus.lisp in the name "NVIDIA GeForce RTX 2080" -> generic
-ok generic: deviceID 10de:1e82 is not in src/isa/vk/gpus.lisp; name "NVIDIA GeForce RTX 2080 (NVK TU104)" -> chip TU104 (no model) -> family Turing (no model) -> generic
+ok generic: deviceID 10de:1eff is not in src/isa/vk/gpus.lisp; no chip of src/isa/vk/gpus.lisp in the name "NVIDIA GeForce RTX 2080" -> generic
+ok sm75: deviceID 10de:1eff is not in src/isa/vk/gpus.lisp; name "NVIDIA GeForce RTX 2080 (NVK TU104)" -> chip TU104 (no model) -> family Turing -> model sm75
+ok raven: deviceID 1002:7fff is not in src/isa/vk/gpus.lisp; name "AMD Radeon Vega 3 Graphics (RADV RAVEN2)" -> chip RAVEN2 (no model) -> family GCN5 -> model raven
 ok generic: deviceID 8086:3e92 is not in src/isa/vk/gpus.lisp; no chip of src/isa/vk/gpus.lisp in the name "Intel(R) UHD Graphics 630 (CFL GT2)" -> generic
 ok generic: deviceID 10005:0000 is not in src/isa/vk/gpus.lisp; no chip of src/isa/vk/gpus.lisp in the name "llvmpipe (LLVM 22.1.8, 256 bits)" -> generic
 ok gp108: no deviceID; name "NVIDIA GeForce GT 1030" -> chip GP108 -> model gp108
@@ -39,6 +54,9 @@ ok vangogh: no deviceID; name "AMD Custom GPU 0405 (RADV VANGOGH)" -> chip VANGO
 ok vangogh: no deviceID; name "AMD Custom GPU 0932 (RADV VANGOGH)" -> chip VANGOGH -> model vangogh
 ok vangogh: no deviceID; name "AMD Custom GPU 0932" -> chip VANGOGH -> model vangogh
 ok navi22: no deviceID; name "AMD Radeon RX 6800 XT (RADV NAVI21)" -> chip NAVI21 (no model) -> family RDNA2 -> model navi22
+ok g715: no deviceID; name "Mali-G715" -> chip G715 -> model g715
+ok g715: deviceID 13b5:7fff is not in src/isa/vk/gpus.lisp; name "Mali-G715-Immortalis MC11" -> chip G715 -> model g715
+ok generic: no deviceID; no chip of src/isa/vk/gpus.lisp in the name "Mali-G78" -> generic
 ok m5: no deviceID; name "Apple M5" -> chip M5 -> model m5
 ok m5: no deviceID; name "Apple M5 Max" -> chip M5 -> model m5
 ok generic: no deviceID; name "Apple M1" -> chip M1 (no model) -> family Apple7 (no model) -> generic
