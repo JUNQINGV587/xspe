@@ -75,6 +75,8 @@ set_tests_properties(rdna_hsa rdna_sem_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "S
 # both symbol tables, the metadata note)
 xspe_eval_test(rdna_elf ${XSPE_CORE} ${XSPE_RDNA_GFX1030} ${rdna_t}/elf.lisp)
 xspe_eval_test(rdna_elf_refuse ${XSPE_CORE} ${XSPE_RDNA_GFX1030} ${rdna_t}/elferr.lisp)
+# the same writer lowered to C, as a kit runs it: each file's size and hash, and what it refuses (elflow.lisp)
+xspe_lower_test(rdna_elf ${XSPE_CORE} ${XSPE_RDNA_GFX1030} ${rdna_t}/elflow.lisp)
 find_program(XSPE_LLVM_READELF NAMES llvm-readelf HINTS ${xspe_cc_dir})
 add_test(NAME rdna_elf_llvm
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DREADELF=${XSPE_LLVM_READELF}

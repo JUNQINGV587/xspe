@@ -1,0 +1,12 @@
+gfx1030 name 9 dwords 2 args 3 vgprs 6 sgprs 13 workgroup 64: 2264 bytes why 0 hash 6DF6D79886819AC7
+gfx1031 name 9 dwords 583 args 3 vgprs 131 sgprs 25 workgroup 64: 4592 bytes why 0 hash 79DD305BB26A9A4B
+gfx1036 name 9 dwords 4000 args 15 vgprs 256 sgprs 106 workgroup 1024: 19024 bytes why 0 hash 8093C5993E6E19A3
+gfx1032 name 9 dwords 16384 args 1 vgprs 1 sgprs 1 workgroup 256: 67536 bytes why 0 hash FAFFD69DFD7505DE
+gfx1034 name 58 dwords 77 args 7 vgprs 9 sgprs 40 workgroup 128: 2920 bytes why 0 hash 6D8B095D8BC42061
+gfx1100 name 58 dwords 2 args 3 vgprs 6 sgprs 13 workgroup 64: 0 bytes why 2 hash CBF29CE484222325
+gfx1031 name 58 dwords 2 args 3 vgprs 0 sgprs 13 workgroup 64: 0 bytes why 2 hash CBF29CE484222325
+gfx1031 name 58 dwords 2 args 3 vgprs 6 sgprs 107 workgroup 64: 0 bytes why 2 hash CBF29CE484222325
+gfx1031 name 58 dwords 2 args 0 vgprs 6 sgprs 13 workgroup 64: 0 bytes why 2 hash CBF29CE484222325
+gfx1031 name 58 dwords 2 args 3 vgprs 6 sgprs 13 workgroup 1025: 0 bytes why 2 hash CBF29CE484222325
+gfx1031 name 58 dwords 0 args 3 vgprs 6 sgprs 13 workgroup 64: 0 bytes why 2 hash CBF29CE484222325
+gfx1031 name 58 dwords 16385 args 3 vgprs 6 sgprs 13 workgroup 64: 0 bytes why 1 hash CBF29CE484222325
