@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# cmake -DKIT=<kit> "-DROMS=<rom>;..." -DFRAMES=<n> -P same.cmake: each cartridge run headless and deterministic,
-# interpreted (--interp) and recompiled, with each frame's hash and the state's hash at the end: every line the two
-# runs say must be the same, but the first (which says what runs the CPU), the recompiler's counts and the real
-# time. A difference names the cartridge and the first lines that differ.
+# cmake -DKIT=<kit> "-DROMS=<rom>;..." -DFRAMES=<n> -P same.cmake: each cartridge (the GBA's, or the DS's cards
+# nds_rec_same gives) run headless and deterministic, interpreted (--interp) and recompiled, with each frame's hash
+# and the state's hash at the end: every line the two runs say must be the same, but the first (which says what
+# runs the CPU), the recompiler's counts and the real time. A difference names the cartridge and the first lines
+# that differ.
 foreach(v KIT ROMS FRAMES)
     if(NOT DEFINED ${v})
         message(FATAL_ERROR "same.cmake: -D${v}=... is required")

@@ -68,8 +68,31 @@
 
 (defmacro plain-read (width g)
   `(if (= ,g 0) 0 (mem-rd ,width ,g)))
+
+;;; ---- code for the recompiler's blocks (src/rec/a32x86.lisp, src/sys/gbads/cpu.lisp) ---------------------
+;;; A block holds the ARM9's code from main memory's first mirror (02000000h-023FFFFFh) and the ITCM's first one
+;;; (0-7FFFh, CP15 turning it on), but where the DTCM lies over it; code anywhere else (a mirror, the shared work
+;;; RAM WRAMCNT moves, VRAM, the DTCM) is interpreted. The lines of code (src/sys/gbads/board.lisp) are main
+;;; memory's 256-byte lines, then the ITCM's, by the store's address (CODE-STORE-LINE): a store to one, by either
+;;; CPU, a DMA or the HLE ARM7, drops the blocks that hold its code; a change of CP15's TCMs (cpu.lisp) drops
+;;; every block. The ARM9's clock of a block's instructions is two a cycle (src/sys/gbads/cpu.lisp's INSN-CLOCK).
+
+(defconstant +code-main-lines+ (ash +main-size+ -8))
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (unless (= +code-lines+ (+ +code-main-lines+ (ash +itcm-size+ -8)))
+    (error "+CODE-LINES+ (base.lisp) is ~D: main memory's and the ITCM's 256-byte lines are ~D" +code-lines+
+           (+ +code-main-lines+ (ash +itcm-size+ -8)))))
+
+(defun code-store-line (g)
+  "the line of code of the memory's address G (a store's: MEM-ADDR's, TCM-ADDR's), +CODE-LINES+ for none"
+  (declare (type u32 g))
+  (cond ((and (>= g +main-base+) (< g (+ +main-base+ +main-size+))) (ash (- g +main-base+) -8))
+        ((and (>= g +itcm-store+) (< g (+ +itcm-store+ +itcm-size+)))
+         (+ +code-main-lines+ (ash (- g +itcm-store+) -8)))
+        (t +code-lines+)))
+
 (defmacro plain-write (width g v)
-  `(unless (= ,g 0) (mem-wr ,width ,g ,v)))
+  `(unless (= ,g 0) (code-store (code-store-line ,g)) (mem-wr ,width ,g ,v)))
 
 ;;; ---- the ARM9's accesses -----------------------------------------------------------------------------
 
@@ -86,6 +109,39 @@
   (declare (type u8 width) (type u32 a))
   (bus-read width a))
 
+(defun code-block-p (a)
+  "may a block hold the ARM9's instruction at A? The ITCM's first mirror, main memory's first mirror where no
+   TCM lies (above)"
+  (declare (type u32 a))
+  (let ((t0 (tcm-addr a)))
+    (if (/= t0 0)
+        (and (< t0 +dtcm-store+) (< a +itcm-size+))
+        (and (>= a +main-base+) (< a (+ +main-base+ +main-size+))))))
+
+(defun code-line (a)
+  "the line of code the ARM9 fetches at A from (CODE-STORE-LINE)"
+  (declare (type u32 a))
+  (let ((t0 (tcm-addr a)))
+    (code-store-line (if (/= t0 0) t0 (mem-addr a)))))
+
+(defun code-line-address (ln)
+  "line LN's first byte where a block reads it: main memory's first mirror, the ITCM's"
+  (declare (type u32 ln))
+  (if (< ln +code-main-lines+) (+ +main-base+ (ash ln 8)) (ash (- ln +code-main-lines+) 8)))
+
+(defun fetch-cycles (pc n bytes)
+  "the cycles N instructions of the ARM9 take, two a cycle from *HALF* (INSN-CLOCK)"
+  (declare (type u32 pc n bytes) (ignore pc bytes))
+  (ash (+ *half* n) -1))
+
+(defun fetch-take (pc n bytes)
+  "the cycles of FETCH-CYCLES taken, as N steps' INSN-CLOCK would"
+  (declare (type u32 pc n bytes) (ignore pc bytes))
+  (let ((h (+ *half* n)))
+    (declare (type u32 h))
+    (setq *cycles* (+ *cycles* (ash h -1)) *half* (logand h 1)))
+  nil)
+
 ;; --watch: a write to the word watched (cpu.lisp says it, with the pc)
 (declaim (notinline watch-say))
 (defun watch-say (width a v) (declare (type u8 width) (type u32 a v) (ignore width a v)) nil)
@@ -96,7 +152,7 @@
   (when (and (/= *opt-watch* 0) (= (logand a #xFFFFFFFC) (logand *opt-watch* #xFFFFFFFC)))
     (watch-say width a v))
   (let ((t0 (tcm-addr a)))
-    (cond ((/= t0 0) (mem-wr width t0 v))
+    (cond ((/= t0 0) (code-store (code-store-line t0)) (mem-wr width t0 v))
           ((= (ash a -24) 4) (io-write width a v))
           ((and (= width 8) (>= (ash a -24) 5) (<= (ash a -24) 7)) nil)
           (t (let ((g (mem-addr a))) (plain-write width g v)))))

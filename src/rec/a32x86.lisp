@@ -26,8 +26,9 @@
 ;;;; block that runs it, so the calls and the thread switches see the state
 ;;;; exact between blocks.
 ;;;;
-;;;; The GBA's board (src/sys/gbads, the a32-bus switch: every access the
-;;;; machine's, which counts each fetch's cycles) runs its blocks through
+;;;; The board of the GBA and the DS (src/sys/gbads, the a32-bus switch:
+;;;; every access the machine's; the GBA's bus counts each fetch's cycles,
+;;;; the DS's ARM9 two instructions a cycle) runs its blocks through
 ;;;; CPU-BLOCK (below, "The GBA's and the DS's board"): a block holds only
 ;;;; code the machine's bus says may be held (CODE-BLOCK-P), its code read
 ;;;; through the bus's PEEK, and ends after an interpreted instruction that
@@ -176,8 +177,8 @@
   (defun rec-board (name) (and (find-package :sys.gbads) (find-symbol name :sys.gbads))))
 
 (defmacro rec-code-read (bits addr)
-  "BITS of code at ADDR: guest memory's, or on the GBA's board its bus's read of them with no cycles counted
-   and no device read (PEEK), its line marked (CODE-MARK)"
+  "BITS of code at ADDR: guest memory's, or on the board of the GBA and the DS its bus's read of them with no
+   cycles counted and no device read (PEEK), its line marked (CODE-MARK)"
   (if (rec-board "PEEK")
       `(progn (,(rec-board "CODE-MARK") (wrap 32 ,addr)) (,(rec-board "PEEK") ,bits (wrap 32 ,addr)))
       `(mem-read ,bits ,addr :le)))
@@ -267,9 +268,9 @@
 (define-pure-loads)
 
 (defmacro rec-board-ends-p (insn)
-  "on the GBA's board: does INSN (at *REC-INSN-PC*), counted, end its block? An interpreted instruction does,
-   but one that only loads (REC-PURE-LOAD-P), and so does one before code a block may not hold (CODE-BLOCK-P);
-   elsewhere nil"
+  "on the board of the GBA and the DS: does INSN (at *REC-INSN-PC*), counted, end its block? An interpreted
+   instruction does, but one that only loads (REC-PURE-LOAD-P), and so does one before code a block may not hold
+   (CODE-BLOCK-P); elsewhere nil"
   (if (rec-board "CODE-BLOCK-P")
       `(or (and (= *rec-last-native* 0)
                 (let ((set (rec-set-of ,insn))) (not (rec-pure-load-p set (wrap 32 (rec-decode set ,insn))))))
@@ -279,7 +280,7 @@
 (defun rec-ends-block-p (insn)
   "after the count pass of INSN: a native instruction ends its block when
    its variant writes the next pc; an interpreted one when it may (its step
-   leaves the block when it does); on the GBA's board, as REC-BOARD-ENDS-P
+   leaves the block when it does); on the GBA's and the DS's board, as REC-BOARD-ENDS-P
    says too"
   (declare (type u32 insn))
   (or (rec-board-ends-p insn)
@@ -288,7 +289,7 @@
           (let ((set (rec-set-of insn)))
             (rec-ends-set-p set (wrap 32 (rec-decode set insn)))))))
 
-;;; ---- the GBA's board in a block's interpreted instructions ---------------------------------------
+;;; ---- the board of the GBA and the DS in a block's interpreted instructions ----------------------
 ;;; Below, "The GBA's and the DS's board": the loop runs a block whose native instructions take no step of their
 ;;; own, so their fetches are counted by the next interpreted instruction's step, before its own, in their order
 ;;; (REC-BOARD-BEFORE), and the loop's checks between instructions come after it (REC-BOARD-AFTER). Elsewhere these
@@ -418,8 +419,8 @@
 (defun rec-block-end-pc (at) (declare (type u64 at) (ignore at)) nil)
 (defun rec-delay-branch-p (at insn) (declare (type u64 at) (type u32 insn) (ignore at insn)) nil)
 (defmacro rec-board-outside-p (insn)
-  "on the GBA's board: is INSN a word no instruction of the block's set decodes to? Its step would fetch it again
-   through the bus (REC-STEP), so the board's loop steps it; elsewhere nil"
+  "on the board of the GBA and the DS: is INSN a word no instruction of the block's set decodes to? Its step
+   would fetch it again through the bus (REC-STEP), so the board's loop steps it; elsewhere nil"
   (if (rec-board "CODE-BLOCK-P")
       `(let ((set (rec-set-of ,insn))) (= (wrap 32 (rec-decode set ,insn)) #xFFFFFFFF))
       nil))

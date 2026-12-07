@@ -174,43 +174,40 @@
 (defmacro next-due ()
   (if (= +board-cpus+ 1) '*next-event* '(min *next-event* *others-at*)))
 
-;; The recompiler's blocks (src/rec/a32x86.lisp) on a machine whose bus counts each fetch (+INSNS-PER-CYCLE+ 0):
-;; the board's side of running one. Its native instructions read no clock and take no step of their own, so their
-;; fetches are counted in order before the next interpreted instruction's (FETCH-TAKE), and the run of them
-;; that comes next is let start only where the loop would let each of its instructions start (CPU-BLOCK-FITS).
-(defmacro define-block-board ()
-  (when (= +insns-per-cycle+ 0)
-    '(progn
-      (defun cpu-due ()
-        "the cycle of the next thing the loop does between instructions (NEXT-DUE)"
-        (next-due))
+;; The recompiler's blocks (src/rec/a32x86.lisp): the board's side of running one. Its native instructions read
+;; no clock and take no step of their own, so their clock (the machine's FETCH-CYCLES and FETCH-TAKE: the GBA's
+;; bus counts each fetch, the DS's ARM9 runs two instructions a cycle) is taken in order before the next
+;; interpreted instruction's, and the run of them that comes next is let start only where the loop would let each
+;; of its instructions start (CPU-BLOCK-FITS).
+(defun cpu-due ()
+  "the cycle of the next thing the loop does between instructions (NEXT-DUE)"
+  (next-due))
 
-      (defun cpu-block-fits (pc m bytes n)
-        "may a block of the recompiler of N instructions of BYTES bytes at PC run, its first M fetched before
-         the last of its first run of native instructions starts (or its first interpreted one)? Before the
-         run's instruction limit, and that start before the next thing the loop does (CPU-DUE)"
-        (declare (type u32 pc m bytes n))
-        (and (or (= *insn-limit* 0) (<= (+ *insns* n) *insn-limit*))
-             (< (+ *cycles* (fetch-cycles pc m bytes)) (cpu-due))))
+(defun cpu-block-fits (pc m bytes n)
+  "may a block of the recompiler of N instructions of BYTES bytes at PC run, its first M fetched before the last of
+   its first run of native instructions starts (or its first interpreted one)? Before the run's instruction limit,
+   and that start before the next thing the loop does (CPU-DUE)"
+  (declare (type u32 pc m bytes n))
+  (and (or (= *insn-limit* 0) (<= (+ *insns* n) *insn-limit*))
+       (< (+ *cycles* (fetch-cycles pc m bytes)) (cpu-due))))
 
-      (defun cpu-block-ran (pc n bytes)
-        "a block's N instructions of BYTES bytes from PC ran: their count and trail, as their steps (CPU-STEP-ONE)
-         would have taken them"
-        (declare (type u32 pc n bytes))
-        (let ((from (if (> n 16) (- n 16) 0)))
-          (declare (type u32 from))
-          (loop for k of-type u32 from from below n
-                do (setf (aref *cpu-trail* (wrap 4 (+ *insns* k))) (wrap 32 (+ pc (* k bytes))))))
-        (setq *insns* (+ *insns* n))
-        nil)
+(defun cpu-block-ran (pc n bytes)
+  "a block's N instructions of BYTES bytes from PC ran: their count and trail, as their steps (CPU-STEP-ONE) would
+   have taken them"
+  (declare (type u32 pc n bytes))
+  (let ((from (if (> n 16) (- n 16) 0)))
+    (declare (type u32 from))
+    (loop for k of-type u32 from from below n
+          do (setf (aref *cpu-trail* (wrap 4 (+ *insns* k))) (wrap 32 (+ pc (* k bytes))))))
+  (setq *insns* (+ *insns* n))
+  nil)
 
-      (defun cpu-loop-acts-p ()
-        "would the loop do something before the next instruction, besides an event (CPU-DUE)? A frame whole, a
-         stop, a halt, an interrupt the CPU takes, or a store to code (a DMA's: *CODE-STORED*), whose blocks are
-         dropped first: what a load's read of a register (its events run) may bring"
-        (or (/= *frame-done* 0) (/= *board-stop* 0) (= *halted* 1) (/= *code-stored* 0)
-            (and (irq-pending-p) (= (bit-at (arm-cpsr *cpu*) 7) 0)))))))
-(define-block-board)
+(defun cpu-loop-acts-p ()
+  "would the loop do something before the next instruction, besides an event (CPU-DUE)? A frame whole, a stop, a
+   halt, an interrupt the CPU takes, or a store to code (a DMA's: *CODE-STORED*), whose blocks are dropped first:
+   what a load's read of a register (its events run) may bring"
+  (or (/= *frame-done* 0) (/= *board-stop* 0) (= *halted* 1) (/= *code-stored* 0)
+      (and (irq-pending-p) (= (bit-at (arm-cpsr *cpu*) 7) 0))))
 
 (defun board-run-frame ()
   "run the machine until its frame is whole (the vertical blank begins), a limit or a stop"

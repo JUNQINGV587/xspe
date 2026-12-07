@@ -595,8 +595,8 @@ cost model), the interpreter being the lowered `ppu-step`:
 
 ## AArch32 (the PS Vita)
 
-Status: not complete. The Vita's, the 3DS's and the GBA's default builds
-have this recompiler (`XSPE_MACHINE_REC` in their `machine.cmake`); `--interp`, or a
+Status: not complete. The Vita's, the 3DS's, the GBA's and the DS's default
+builds have this recompiler (`XSPE_MACHINE_REC` in their `machine.cmake`); `--interp`, or a
 build with `-DXSPE_MACHINE_INTERP=ON`, interprets. Its known gap (a
 recompiled game run whose state is not yet compared with the
 interpreter's) is in `src/sys/vita/README.md`, "Open items".
@@ -663,6 +663,14 @@ instructions, cycles and state are the same recompiled and interpreted
 (`gba_rec_same`). With the bus, a load's or a store's plan needs a call of
 the bus whose effects are declared; until then its block is as long as the
 code between stores and branches.
+
+The DS's board is the same loop with its own map and clock: its ARM9 runs
+two instructions a cycle (the board's `fetch-cycles` and `fetch-take` count
+instructions there, not fetches), a block holds code from the first mirror
+of main memory and of the ITCM where the DTCM does not lie, and a change of
+CP15's TCMs drops every block, as it changes what an address fetches. The
+plans are searched for the build's first AArch32 model, the ARM9's
+(arm946e); the ARM7's program, when the card runs one, stays interpreted.
 
 ## The VR4300 on IA-32 (the N64)
 

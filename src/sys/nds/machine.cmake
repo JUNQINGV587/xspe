@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The Nintendo DS (README.md): its ARM9 is an ARM946E-S running ARMv5TE's A32 and T16 (src/isa/a32 as a guest,
-# the model arm946e, interpreted: the interp switch), every access of it through the DS's memory map (the
+# the model arm946e, recompiled to x86-64 by default, the pair a32x86; -DXSPE_MACHINE_INTERP=ON or --interp
+# interprets), every access of it through the DS's memory map (the
 # a32-bus switch, src/isa/a32/bus.lisp, src/sys/nds/bus.lisp). The machine's own area (src/sys/nds: the card
 # image's loader, the board: memory, VRAM banks, I/O, DMA, timers, the divider and the square root, the IPC
 # FIFO, the card slot, the LCD's timing; the direct boot; the run loop) depends on no HLE. Its HLE is two areas
@@ -9,6 +10,9 @@
 # answers over the IPC FIFO (the firmware, the clock, the touch screen, the power chip, the microphone, the save
 # memory, the sound driver). As [SCARLETNX-NDS] has it, no ARM7 runs: its program is loaded and kept, not run.
 set(XSPE_GUESTS a32 ndsgx nds2d)
+# the guest whose recompiler runs the ARM9 (cmake/switch.cmake): A32's, src/rec/a32<host>.lisp, its plans the ARM9's
+# model's (the first of XSPE_A32_MODELS); the ARM7's program, when it runs, is interpreted
+set(XSPE_MACHINE_REC a32)
 set(XSPE_A32_BUS ON)
 # the DS's ARM9: ARMv5TE, the ARM946E-S with its CP15 (src/isa/a32/model/arm946e.lisp), unless the user's
 # -DXSPE_A32_MODELS says otherwise; then its ARM7: ARMv4T, the ARM7TDMI (model/arm7tdmi.lisp), which runs a card's

@@ -22,8 +22,13 @@
 ;;; from the copies here (bus.lisp), which its hook keeps, as each MCR writes them.
 
 (defun cp15-sync ()
-  "the bus's copies of CP15's control register and TCM regions, and the vector base, from the CPU's"
+  "the bus's copies of CP15's control register and TCM regions, and the vector base, from the CPU's; a change of
+   the TCMs (on or off, a region) changes what an address fetches: the recompiler's blocks dropped"
   (let ((r (arm-cp15 *cpu*)))
+    (build-case (:interp nil)
+                (t (unless (and (= (logand (logxor *cp15-control* (aref r +cp15-control+)) #x50000) 0)
+                                (= *cp15-dtcm* (aref r +cp15-dtcm+)) (= *cp15-itcm* (aref r +cp15-itcm+)))
+                     (code-all-changed))))
     (setq *cp15-control* (aref r +cp15-control+) *cp15-dtcm* (aref r +cp15-dtcm+) *cp15-itcm* (aref r +cp15-itcm+)))
   (setf (arm-vbase *cpu*) (if (logbitp 13 *cp15-control*) +bios-base+ 0))
   nil)

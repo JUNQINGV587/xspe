@@ -2,8 +2,9 @@
 # src/sys/nds: Nintendo DS
 
 The DS as xspe runs it: the ARM9 (an ARM946E-S, `src/isa/a32`'s model `arm946e`,
-interpreted) runs a game's card image from the state the firmware leaves it in (a direct
-boot). The ARM7 (an ARM7TDMI, the model `arm7tdmi`, the build's second: `XSPE_A32_MODELS`
+recompiled to x86-64 by default, the pair a32x86, a block at a time on the interpreter's clock:
+`src/sys/gbads/cpu.lisp`; `--interp` interprets) runs a game's card image from the state the
+firmware leaves it in (a direct boot). The ARM7 (an ARM7TDMI, the model `arm7tdmi`, the build's second: `XSPE_A32_MODELS`
 is `arm946e arm7tdmi`) runs the card's own program when the card has no SDK's module parameters
 (homebrew: calico's or libnds' ARM7 program, beside the ARM9 as the PS2's IOP beside its EE);
 an SDK's card has its ARM7 side answered by an HLE. A port of [SCARLETNX-NDS]'s
