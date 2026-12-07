@@ -82,11 +82,14 @@
 ;;; Switch 2 has its fields 0x180 bytes further on than the Switch's, past
 ;;; its longer keys and signatures: a header of 0x4D0 bytes, the size of
 ;;; the NRR at 0x4B8 and its kind at 0x4BC ([SCARLETNX]
-;;; src/nx/hle/services/ldr.c, ro_register_nrr, and src/nx/nn/ro.c). No area
-;;; reads an NRR yet: nn::ro and ldr:ro come later.
+;;; src/nx/hle/services/ldr.c, ro_register_nrr, and src/nx/nn/ro.c). ldr:ro
+;;; reads it (src/sys/horizon/service/ldr.lisp). No source gives the layout
+;;; of its certification, so ldr:ro does not check its program id mask and
+;;; pattern (+NRR-PATTERN-CHECK+ 0), as ScarletNX does not.
 
 (defconstant +nrr-header-size+ #x4D0)       ; 0x350 + 0x180
 (defconstant +nrr-size-at+ #x4B8)          ; 0x338 + 0x180: the NRR's size, then its kind at +4
+(defconstant +nrr-pattern-check+ 0)       ; the certification's layout not known: its mask and pattern not checked
 
 ;;; Hotplug. The build fixes the layout of the machine, and also the list of
 ;;; the devices that can attach and detach while a program runs, each with

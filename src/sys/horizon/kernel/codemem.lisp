@@ -316,58 +316,89 @@
           ((or (not (vm-in-space src size)) (not (cm-can-contain-code dst size))) rc-invalid-current-memory)
           (t rc-ok))))
 
+;; the map of MapProcessCodeMemory, after its first checks, and of ldr:ro's NRO, BSS and NRR
+;; (src/sys/horizon/service/ldr.lisp): DST becomes AliasCode with no permission, a copy of SRC, and SRC has no
+;; permission and is Locked -> the result
+(defun cm-map-code (dst src size)
+  (declare (type (unsigned-byte 64) dst src size))
+  (cond ((or (not (vm-range-ok src size ms-normal 0 perm-rw ma-all 0))
+             (not (vm-range-ok dst size ms-free 0 perm-any ma-all 0)))
+         rc-invalid-current-memory)
+        (t
+         (let ((k (cv-slot 0)))
+           (declare (type (unsigned-byte 32) k))
+           (if (= k cv-max)
+               (progn
+                 (when (= *cv-said* 0)
+                   (setq *cv-said* 1)
+                   (say 0 "nx: MapProcessCodeMemory: all " (udec cv-max)
+                        " code views are in use (a limit of xspe, not of the console): OutOfResource"))
+                 rc-out-of-resource)
+               (let ((v (vm-view dst src size ms-alias-code perm-none)))
+                 (declare (type (unsigned-byte 32) v))
+                 (cond ((/= v rc-ok) v)
+                       ((= (vm-change src size (logior vm-set-perm vm-set-attr) 0 perm-none ma-locked ma-locked) 0)
+                        (vm-unview dst size 0)
+                        rc-out-of-resource)
+                       (t (setf (aref *cv-dst* k) dst (aref *cv-src* k) src (aref *cv-size* k) size)
+                          rc-ok))))))))
+
 ;; svcMapProcessCodeMemory
 (defsvc map-process-code-memory
   (let ((r (cm-code-first-checks process-handle dst-address src-address size)))
     (declare (type (unsigned-byte 32) r))
-    (cond ((/= r rc-ok) r)
-          ((or (not (vm-range-ok src-address size ms-normal 0 perm-rw ma-all 0))
-               (not (vm-range-ok dst-address size ms-free 0 perm-any ma-all 0)))
-           rc-invalid-current-memory)
-          (t
-           (let ((k (cv-slot 0)))
-             (declare (type (unsigned-byte 32) k))
-             (if (= k cv-max)
-                 (progn
-                   (when (= *cv-said* 0)
-                     (setq *cv-said* 1)
-                     (say 0 "nx: MapProcessCodeMemory: all " (udec cv-max)
-                          " code views are in use (a limit of xspe, not of the console): OutOfResource"))
-                   rc-out-of-resource)
-                 (let ((v (vm-view dst-address src-address size ms-alias-code perm-none)))
-                   (declare (type (unsigned-byte 32) v))
-                   (cond ((/= v rc-ok) v)
-                         ((= (vm-change src-address size (logior vm-set-perm vm-set-attr) 0 perm-none ma-locked
-                                        ma-locked)
-                             0)
-                          (vm-unview dst-address size 0)
-                          rc-out-of-resource)
-                         (t (setf (aref *cv-dst* k) dst-address (aref *cv-src* k) src-address
-                                  (aref *cv-size* k) size)
-                            rc-ok)))))))))
+    (if (/= r rc-ok) r (cm-map-code dst-address src-address size))))
+
+;; the unmap of UnmapProcessCodeMemory, after its first checks, and of ldr:ro: DST's bytes go back to SRC, DST is
+;; free, SRC is RW with no attribute, and the table keeps what is left of each entry -> the result
+(defun cm-unmap-code (dst src size)
+  (declare (type (unsigned-byte 64) dst src size))
+  (cond ((or (not (vm-range-ok src size ms-normal 0 perm-none ma-all ma-locked))
+             (not (cv-view-ok dst size ma-permission-locked)))
+         rc-invalid-current-memory)
+        ((not (cv-owned dst src size)) rc-invalid-memory-region)
+        ((= (cv-cut-slots dst size) 0)
+         (when (= *cv-said* 0)
+           (setq *cv-said* 1)
+           (say 0 "nx: UnmapProcessCodeMemory: all " (udec cv-max)
+                " code views are in use (a limit of xspe, not of the console): OutOfResource"))
+         rc-out-of-resource)
+        (t
+         (let ((v (vm-unview dst size src)))
+           (declare (type (unsigned-byte 32) v))
+           (cond ((/= v rc-ok) v)
+                 ((= (vm-change src size (logior vm-set-perm vm-set-attr) 0 perm-rw ma-locked 0) 0)
+                  rc-out-of-resource)
+                 (t (cv-cut dst size) rc-ok))))))
 
 ;; svcUnmapProcessCodeMemory
 (defsvc unmap-process-code-memory
   (let ((r (cm-code-first-checks process-handle dst-address src-address size)))
     (declare (type (unsigned-byte 32) r))
-    (cond ((/= r rc-ok) r)
-          ((or (not (vm-range-ok src-address size ms-normal 0 perm-none ma-all ma-locked))
-               (not (cv-view-ok dst-address size ma-permission-locked)))
-           rc-invalid-current-memory)
-          ((not (cv-owned dst-address src-address size)) rc-invalid-memory-region)
-          ((= (cv-cut-slots dst-address size) 0)
-           (when (= *cv-said* 0)
-             (setq *cv-said* 1)
-             (say 0 "nx: UnmapProcessCodeMemory: all " (udec cv-max)
-                  " code views are in use (a limit of xspe, not of the console): OutOfResource"))
-           rc-out-of-resource)
-          (t
-           (let ((v (vm-unview dst-address size src-address)))
-             (declare (type (unsigned-byte 32) v))
-             (cond ((/= v rc-ok) v)
-                   ((= (vm-change src-address size (logior vm-set-perm vm-set-attr) 0 perm-rw ma-locked 0) 0)
-                    rc-out-of-resource)
-                   (t (cv-cut dst-address size) rc-ok)))))))
+    (if (/= r rc-ok) r (cm-unmap-code dst-address src-address size))))
+
+(defun cm-find-free (size)
+  "the lowest address from the code region's start where code views of SIZE bytes may go: free, with a free guard
+   page on either side, outside the heap and alias regions and the kernel's region (ScarletNX's mem.c,
+   code_find_nl) -> it, or 0 when there is none"
+  (declare (type (unsigned-byte 64) size))
+  (let ((c (+ +aslr-region-base+ #x1000)) (found 0))
+    (declare (type (unsigned-byte 64) c found))
+    (loop while (and (= found 0) (< c +as-end+) (<= (+ size #x1000) (- +as-end+ c))) do
+      (cond ((vm-overlaps c size +heap-region-base+ +heap-region-size+)
+             (setq c (+ +heap-region-base+ +heap-region-size+ #x1000)))
+            ((vm-overlaps c size +alias-region-base+ +alias-region-size+)
+             (setq c (+ +alias-region-base+ +alias-region-size+ #x1000)))
+            ((vm-overlaps c size +kern-region-base+ +kern-region-size+)
+             (setq c (+ +kern-region-base+ +kern-region-size+ #x1000)))
+            (t
+             (let* ((hi (+ c size #x1000)) (i (vm-index (- c #x1000))) (next 0))
+               (declare (type (unsigned-byte 64) hi next) (type (unsigned-byte 32) i))
+               (loop while (and (= next 0) (< i *vm-count*) (< (aref *vm-addr* i) hi)) do
+                 (when (/= (aref *vm-state* i) ms-free) (setq next (+ (vm-end i) #x1000)))
+                 (setq i (+ i 1)))
+               (if (= next 0) (setq found c) (setq c next))))))
+    found))
 
 ;;; ---- code memory -------------------------------------------------------------------------------
 

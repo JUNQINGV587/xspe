@@ -74,13 +74,17 @@
     "what the refusal of the other machine's NPDM says"))
 
 ;;; An NRR (the list of the hashes of the NROs that nn::ro may load) has a
-;;; header of 0x350 bytes, with the size of the NRR at 0x338 and its kind
-;;; at 0x33C ([SCARLETNX] src/nx/hle/services/ldr.c, ro_register_nrr, and
-;;; src/nx/nn/ro.c, RO_NRR_SIZE). No area reads an NRR yet: nn::ro and
-;;; ldr:ro come later.
+;;; header of 0x350 bytes, with the program id at 0x330, the size of the
+;;; NRR at 0x338, its kind at 0x33C, the offset and the count of its hashes
+;;; at 0x340 and 0x344 ([SCARLETNX] src/nx/hle/services/ldr.c,
+;;; ro_register_nrr, and src/nx/nn/ro.c, RO_NRR_SIZE; [SWITCHBREW] "NRR").
+;;; Its certification at 0x10 starts with the program id mask and pattern
+;;; that ldr:ro checks (src/sys/horizon/service/ldr.lisp): +NRR-PATTERN-CHECK+
+;;; is 1 where the layout of the certification is known.
 
 (defconstant +nrr-header-size+ #x350)
 (defconstant +nrr-size-at+ #x338)          ; the NRR's size, then its kind at +4
+(defconstant +nrr-pattern-check+ 1)       ; the certification's mask at 0x10 and pattern at 0x18 checked
 
 ;;; Hotplug. The build fixes the layout of the machine, and also the list of
 ;;; the devices that can attach and detach while a program runs, each with

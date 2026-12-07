@@ -1,0 +1,126 @@
+ConnectToNamedPort "sm:": 0, handle 8000
+
+---- RegisterProcessHandle (4)
+sm GetServiceHandle ldr:ro: 0
+sm GetServiceHandle ro:1: 0
+RegisterModuleInfo: 80E16
+ok: LoadNrr before Initialize: InvalidProcess
+RegisterProcessHandle: 80E16
+ok: a handle of no process: InvalidProcess
+ipc: [bad request] nn::ro::detail::IRoInterface cmd 4: pid 0, A 0, B 0, X 0, W 0, copy handles 1, raw 0x08
+RegisterProcessHandle: 3480B
+ok: no process id: sf refuses it, InvalidCmifRequest (11-420)
+RegisterProcessHandle: 0
+ok: the process's pseudo-handle
+RegisterProcessHandle: 80C16
+ok: again: InvalidSession
+RegisterProcessHandle: 80C16
+ok: ro:1, the process registered: InvalidSession
+ro:1 RegisterModuleInfo: 80E16
+ok: ro:1's LoadNrr: InvalidProcess
+
+---- RegisterModuleInfo (2)
+RegisterModuleInfo: 80216
+ok: an address off a page: InvalidAddress
+RegisterModuleInfo: 80416
+ok: a size of 0: InvalidSize
+RegisterModuleInfo: 80416
+ok: a size off a page: InvalidSize
+RegisterModuleInfo: C16
+ok: no NRR0: InvalidNrrImage
+ok: the refused NRR unmapped: the source Normal RW again
+RegisterModuleInfo: 80416
+ok: another size: InvalidSize
+RegisterModuleInfo: 1216
+ok: a program id the certification does not allow: NotAuthorized
+RegisterModuleInfo: C16
+ok: another program than the process's: InvalidNrrImage
+RegisterModuleInfo: 1416
+ok: a JitPlugin NRR: InvalidNrrKind
+RegisterModuleInfo: C16
+ok: a hash list past the NRR: InvalidNrrImage
+RegisterModuleInfo: 0
+ok: a good NRR
+ok: its view at the lowest free address, AliasCode; the source Locked with no permission
+
+---- MapManualLoadModuleMemory (0)
+LoadNro: 80216
+ok: an address off a page: InvalidAddress
+LoadNro: 80416
+ok: a size off a page: InvalidSize
+LoadNro: 80416
+ok: a size of 0: InvalidSize
+LoadNro: 80216
+ok: a BSS off a page: InvalidAddress
+LoadNro: 80416
+ok: a BSS size off a page: InvalidSize
+LoadNro: 816
+ok: a segment off a page: InvalidNroImage
+LoadNro: 816
+ok: a BSS size other than the image's: InvalidNroImage
+LoadNro: 1216
+ok: a byte changed, a hash no NRR holds: NotAuthorized
+ok: the refused NRO unmapped: the sources Normal RW again
+nx: ldr:ro: an NRO of 3000 bytes and a BSS of 1000 at 0008004000
+LoadNro: 0 08004000 00000000
+ok: a good NRO
+ok: at the lowest free address, past the NRR's view and a guard page
+ok: text AliasCode RX, read-only data AliasCode R, data and BSS AliasCodeData RW
+ok: its image and BSS copied
+ok: the sources Locked with no permission
+a trace names an address in it: (nro+0x10)
+LoadNro: 616
+ok: the same image again: NroAlreadyLoaded
+ok: the second source RW again
+nx: ldr:ro: an NRO of 3000 bytes and a BSS of 1000 at 0008009000
+LoadNro: 0 08009000 00000000
+ok: another NRO the NRR holds
+ok: after the first, past a guard page
+
+---- UnmapManualLoadModuleMemory (1)
+UnloadNro: 80216
+ok: an address off a page: InvalidAddress
+UnloadNro: 80816
+ok: no NRO there: NotLoaded
+UnloadNro: 0
+ok: the first NRO
+ok: its views free, its sources RW with what the views held
+UnloadNro: 80816
+ok: again: NotLoaded
+nx: ldr:ro: an NRO of 3000 bytes and a BSS of 1000 at 0008004000
+LoadNro: 0 08004000 00000000
+ok: loaded again, at the same address
+
+---- UnregisterModuleInfo (3)
+UnloadNrr: 80216
+ok: an address off a page: InvalidAddress
+UnloadNrr: 80A16
+ok: no NRR from there: NotRegistered
+UnloadNrr: 0
+ok: the NRR
+ok: its view free, its source RW
+UnloadNrr: 80A16
+ok: again: NotRegistered
+UnloadNro: 0
+ok: the NRO's unload, its NRR gone
+LoadNro: 1216
+ok: an NRO with no NRR: NotAuthorized
+
+---- RegisterProcessModuleInfo (10)
+RegisterProcessModuleInfo: 80E16
+ok: a handle of no process: InvalidProcess
+RegisterProcessModuleInfo: 1416
+ok: ldr:ro's kind is User: InvalidNrrKind
+RegisterProcessModuleInfo: 0
+ok: a User NRR
+
+---- the session's close
+nx: ldr:ro: an NRO of 3000 bytes and a BSS of 1000 at 0008004000
+LoadNro: 0 08004000 00000000
+ok: an NRO
+ok: its NROs and NRRs gone: every source RW, the views free
+sm GetServiceHandle ldr:ro: 0
+RegisterProcessHandle: 0
+ok: a new session registers the process
+requests with no body here: 0, to undeclared commands: 0
+[exit 0]

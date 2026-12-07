@@ -31,7 +31,7 @@ if(XSPE_REGEN AND XSPE_SCARLETNX_DIR)
     # nfp's, nfc's, aoc's, csrng's and the ec managers' bodies here, the others stubs), ldn.swipc, pctl.swipc,
     # audio.swipc and ngc.swipc (their last forms, before ScarletNX answered nn::pctl, the audio device, the
     # hardware Opus decoder and the profanity filter natively), last, so that the interfaces before them keep their
-    # numbers)
+    # numbers; then nifm.swipc, dns.swipc and ldr.swipc (ldr:ro and ro:1), each after the ones before it)
     if(NOT TARGET swipcgen)
         add_subdirectory(${PROJECT_SOURCE_DIR}/tools/swipcgen)
     endif()
@@ -43,7 +43,7 @@ if(XSPE_REGEN AND XSPE_SCARLETNX_DIR)
         sys/horizon/service/nvdrv.swipc sys/horizon/service/native_video.swipc sys/horizon/service/gsv.swipc
         sys/horizon/service/bsd.swipc sys/horizon/service/misc.swipc sys/horizon/service/ldn.swipc sys/horizon/service/pctl.swipc
         sys/horizon/service/audio.swipc sys/horizon/service/ngc.swipc
-        sys/horizon/service/nifm.swipc sys/horizon/service/dns.swipc
+        sys/horizon/service/nifm.swipc sys/horizon/service/dns.swipc sys/horizon/service/ldr.swipc
         CACHE INTERNAL "")
     # the nn hooks (tools/hookgen) from ScarletNX's hooks.hook, pl.hook (nn::pl) and audio.hook (nn::audio's outs,
     # ins and device)

@@ -1451,7 +1451,10 @@ they belong to.
   (5.7.12) src/sys/horizon/loader/relocate.lisp applies.
 - **[SWITCHBREW]** Switchbrew, https://switchbrew.org/wiki, the pages
   "NSO", "NRO", "NPDM" and "SVC" as of 2026-12-02, "IPC Marshalling"
-  and "Error codes" as of 2026-12-03, and "Rtld" as of 2026-12-06 (a wiki: no revision is pinned, the
+  and "Error codes" as of 2026-12-03, "Rtld" as of 2026-12-06, and "NRR"
+  (the header and the certification's layout) and "RO services" (the
+  commands of ldr:ro and ro:1, the NRR kind that each takes) as of
+  2026-12-07 (a wiki: no revision is pinned, the
   facts are checked against [SCARLETNX]'s loader.c, hos.svc, ipc.c and
   result_codes.inc). The executable formats of src/sys/horizon/loader, the
   SVC numbers, the message format and the results of src/sys/horizon/ipc.
@@ -3374,6 +3377,21 @@ code is never translated or copied. Cite the file and the commit.
   enabled); libmesosphere kern_k_device_page_table.cpp (DeviceName_Dc
   is the client MC_SMMU_DC_ASID) and libvapours tegra_mc.hpp
   (MC_SMMU_DC_ASID 240h).
+  For ldr:ro (src/sys/horizon/service/ldr.lisp), master at commit
+  `7945d7ab50311bb97c9d491bd83e429378d5f60b`, read 2026-12-07:
+  stratosphere/ro/source/impl/ro_service_impl.cpp (each command's checks
+  and results in their order: InvalidAddress, InvalidSize, TooManyNrr and
+  TooManyNro, InvalidProcess and InvalidSession, NotRegistered and
+  NotLoaded; 0x40 NRRs and 0x40 NROs a process; ValidateNro's header
+  checks, then the hash among the registered NRRs' (NotAuthorized), then
+  the module id (AlreadyLoaded); the BSS size's result InvalidNro before
+  23.0.0; the text, the read-only data, and the data with the BSS as the
+  three ranges of SetNroPerms) and ro_nrr_utils.cpp (ValidateNrr: the
+  magic (InvalidNrr), the size (InvalidSize), the key generation and the
+  signatures (NotAuthorized), the program id's pattern under the
+  certification's mask (NotAuthorized), the program id (InvalidNrr), the
+  kind from 7.0.0 (InvalidNrrKind); the NRR mapped into the process as
+  code memory, OutOfAddressSpace when no map is made).
 
 - **[HEKATE]** CTCaer and contributors. hekate, the Nintendo Switch
   bootloader, and its BDK, https://github.com/CTCaer/hekate, GPL-2.0-only,

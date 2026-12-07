@@ -64,6 +64,22 @@
           (setq *mod-count* (+ m 1) *mod-next* (+ *mod-next* size))
           m))))
 
+(defun module-place (kind name namelen base size)
+  "a row for a module that a service maps at BASE, SIZE bytes (ldr:ro's NRO): the first row that an unload
+   emptied (its size 0), else a new one; *MOD-NEXT* stays -> its index, or -1 when the table is full"
+  (declare (type u64 kind name namelen base size))
+  (let ((m *mod-count*))
+    (dotimes (i *mod-count*)
+      (when (and (= m *mod-count*) (= (aref *mod-size* i) 0)) (setq m i)))
+    (if (>= m +max-modules+)
+        -1
+        (progn
+          (module-clear m)
+          (setf (aref *mod-base* m) base (aref *mod-size* m) size (aref *mod-kind* m) kind
+                (aref *mod-name* m) name (aref *mod-namelen* m) namelen)
+          (when (= m *mod-count*) (setq *mod-count* (+ m 1)))
+          m))))
+
 ;; the little-endian u32 at offset OFF of the staged file F
 (defmacro f32 (f off) `(bswap 32 (mem-read 32 (+ ,f ,off))))
 
