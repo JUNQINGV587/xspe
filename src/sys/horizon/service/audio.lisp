@@ -1,4 +1,4 @@
-;;;; audio.lisp - audren:u's work buffer, renderers (silent) and audio device; hwopus: the Opus decoders of src/lib/opus.
+;;;; audio.lisp - audren:u's work buffer, renderers and audio device; hwopus: the Opus decoders of src/lib/opus.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;; Copyright 2026 the ScarletNX contributors
 ;;;; Ported from ScarletNX's src/nx/hle/services/audio.c, audren.c and
@@ -31,20 +31,20 @@
 ;;;;     at first, its rendering time limit 100 and its voice drop parameter
 ;;;;     1.0. A renderer for manual execution has no event (NotSupported).
 ;;;;   * RequestUpdate (and its Auto form) is ScarletNX's audren_update and
-;;;;     audren_state_update, with no DSP: it checks the input's sections
-;;;;     against the opened counts as they do, and writes the output: the
-;;;;     header, each memory pool's state (RequestAttach is Attached,
-;;;;     RequestDetach Detached), each effect's (Used while enabled, else
+;;;;     audren_state_update: it checks the input's sections against the
+;;;;     opened counts as they do, and writes the output: the header, each
+;;;;     memory pool's state (RequestAttach is Attached, RequestDetach
+;;;;     Detached), each voice's (audrdsp.lisp: the samples played and the
+;;;;     wave buffers consumed), each effect's (Used while enabled, else
 ;;;;     Removed) and, from revision 5, the rendering info with the frames
-;;;;     rendered. The kit has no DSP of the renderer here, so each renderer
-;;;;     plays silence: no voice plays a sample or releases a wave buffer
-;;;;     (each voice's out is 0, as ScarletNX's before a voice's first
-;;;;     frame), and no circular buffer sink moves (its out is 0).
+;;;;     rendered. The kit decodes no sample here, so each renderer plays
+;;;;     silence, and no circular buffer sink moves (its out is 0).
 ;;;;   * The audio frame is 5 ms of the virtual clock (services-tick): each
-;;;;     frame counts one frame of each started renderer and signals each
-;;;;     renderer's event, as ScarletNX's audio clock does with its one
-;;;;     event. Behind by more than 10 frames, the clock starts again from
-;;;;     now.
+;;;;     frame renders one frame of each started renderer (its voices use up
+;;;;     their wave buffers, audrdsp.lisp) and signals each renderer's event,
+;;;;     as ScarletNX's audio clock does with its one event. Behind by more
+;;;;     than 10 frames, the clock starts again from now. A renderer takes
+;;;;     one of 8 slots for its voices; a ninth open is OperationFailed.
 ;;;;   * audren:u's GetWorkBufferSize: the work buffer that the program
 ;;;;     gives OpenAudioRenderer, in the shape of the console's (Eden's
 ;;;;     System::GetWorkBufferSize), as ScarletNX sizes it. The sizes of
@@ -141,7 +141,7 @@
 (defconstant audren-behind-max 10)                      ; frames behind before the clock starts again from now
 (defconstant audren-started 0)                          ; GetState's values (ScarletNX's SNX_AUDREN_STARTED)
 (defconstant audren-stopped 1)
-(declaim (type (simple-array (unsigned-byte 8) (128)) *ar-open* *ar-state* *ar-manual*)
+(declaim (type (simple-array (unsigned-byte 8) (128)) *ar-open* *ar-state* *ar-manual* *ar-slot*)
          (type (simple-array (unsigned-byte 32) (128)) *ar-rate* *ar-samples* *ar-mix-buffers* *ar-voices*
                *ar-effects* *ar-sinks* *ar-limit* *ar-drop* *ar-ev* *ar-work*)
          (type (simple-array (unsigned-byte 64) (128)) *ar-work-size* *ar-frames*)
@@ -149,6 +149,7 @@
 (defparameter *ar-open* (make-array 128 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *ar-state* (make-array 128 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *ar-manual* (make-array 128 :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *ar-slot* (make-array 128 :element-type '(unsigned-byte 8) :initial-element 0))     ; audrdsp's slot
 (defparameter *ar-rate* (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *ar-samples* (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *ar-mix-buffers* (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0))
@@ -166,6 +167,7 @@
 (defun audren-reset ()
   "no renderer open, the audio clock from 0"
   (dotimes (o 128) (setf (aref *ar-open* o) 0 (aref *ar-ev* o) event-max))
+  (ard-reset)
   (setq *audren-next* audren-frame-us)
   nil)
 
@@ -187,6 +189,7 @@
     (hwopus-free (aref *obj-data* o)))
   (when (= (aref *ar-open* o) 1)
     (event-unref (aref *ar-ev* o))
+    (ard-close (aref *ar-slot* o))
     (setf (aref *ar-open* o) 0 (aref *ar-ev* o) event-max))
   nil)
 
@@ -299,7 +302,7 @@
     (audren-add size (+ #x18000 (* (- #x40 1) 2)))          ; the command buffer
     (audren-align size #x1000)))
 
-;;; ---- the renderers (silent) --------------------------------------------------------------------------
+;;; ---- the renderers -----------------------------------------------------------------------------------
 
 (declaim (type (unsigned-byte 32) *ar-made*))
 (defparameter *ar-made* 0)                              ; the renderer AUDREN-OPEN made: its object index + 1
@@ -325,20 +328,30 @@
              (declare (type (unsigned-byte 32) o))
              (if (= o obj-max)
                  rc-out-of-handles
-                 (let ((e (if (= manual 1) event-max (event-new 0))))
-                   (declare (type (unsigned-byte 32) e))
-                   (setf (aref *ar-open* o) 1 (aref *ar-ev* o) e (aref *ar-state* o) audren-stopped
-                         (aref *ar-manual* o) manual (aref *ar-rate* o) rate (aref *ar-samples* o) frame
-                         (aref *ar-mix-buffers* o) buffers (aref *ar-voices* o) voices (aref *ar-effects* o) effects
-                         (aref *ar-sinks* o) sinks (aref *ar-limit* o) 100 (aref *ar-drop* o) audio-volume-one
-                         (aref *ar-work* o) work (aref *ar-work-size* o) work-size (aref *ar-frames* o) 0)
-                   (if (and (= manual 0) (= e event-max))
-                       (progn (obj-unref o) rc-out-of-handles)
-                       (progn
-                         (when (ipc-say-once #x41520001)
-                           (ipc-say 1 "audren: no DSP here, each renderer plays silence"))
-                         (setq *ar-made* (+ o 1))
-                         rc-ok)))))))))
+                 (let ((e (if (= manual 1) event-max (event-new 0))) (k (ard-open rate frame voices)))
+                   (declare (type (unsigned-byte 32) e k))
+                   (setf (aref *ar-slot* o) k)
+                   (cond
+                     ((= k ard-slots)
+                      (ipc-say 1 "audren: cannot open a renderer: " (udec ard-slots) " are open")
+                      (when (/= e event-max) (event-unref e))
+                      (obj-unref o)
+                      rc-audio-operation-failed)
+                     ((and (= manual 0) (= e event-max))
+                      (ard-close k)
+                      (obj-unref o)
+                      rc-out-of-handles)
+                     (t
+                      (setf (aref *ar-open* o) 1 (aref *ar-ev* o) e (aref *ar-state* o) audren-stopped
+                            (aref *ar-manual* o) manual (aref *ar-rate* o) rate (aref *ar-samples* o) frame
+                            (aref *ar-mix-buffers* o) buffers (aref *ar-voices* o) voices
+                            (aref *ar-effects* o) effects (aref *ar-sinks* o) sinks (aref *ar-limit* o) 100
+                            (aref *ar-drop* o) audio-volume-one (aref *ar-work* o) work
+                            (aref *ar-work-size* o) work-size (aref *ar-frames* o) 0)
+                      (when (ipc-say-once #x41520001)
+                        (ipc-say 1 "audren: no sample is decoded here, each renderer plays silence"))
+                      (setq *ar-made* (+ o 1))
+                      rc-ok)))))))))
 
 (defun audren-rev-digit (rev)
   "the number in a revision, 'REV' and '0' + n, 0 below '0' (ScarletNX's rev_number)"
@@ -393,7 +406,12 @@
                  (let ((st (wr32 (+ pools (* i #x20) #x10))))
                    (declare (type (unsigned-byte 32) st))
                    (ww32 (+ out #x40 (* i #x10)) (cond ((= st 4) 5) ((= st 2) 3) (t st)))))
-               ;; the voices' outs stay 0: nothing plays. The effects: Used (3) while enabled, else Removed (4)
+               ;; the voices (audrdsp.lisp), each with its out: the samples played and the wave buffers consumed
+               (let ((k (aref *ar-slot* o)) (vin (+ pools h2 h4)) (v2 (if (>= revn 15) 1 0)))
+                 (declare (type (unsigned-byte 32) k v2) (type (unsigned-byte 64) vin))
+                 (dotimes (i voices)
+                   (ard-voice-update k i (+ vin (* i voice-size)) (+ out #x40 o-mp (* i #x10)) v2)))
+               ;; the effects: Used (3) while enabled, else Removed (4)
                (dotimes (i effects)
                  (ww8 (+ out #x40 o-mp o-vo (* i eff-out)) (if (/= (wr8 (+ effs (* i #xC0) 2)) 0) 3 4)))
                ;; the sinks' outs stay 0: no circular buffer moves. The rendering info: the frames rendered
@@ -409,6 +427,7 @@
       (dotimes (o 128)
         (when (= (aref *ar-open* o) 1)
           (when (= (aref *ar-state* o) audren-started)
+            (ard-frame (aref *ar-slot* o))
             (setf (aref *ar-frames* o) (wrap 64 (+ (aref *ar-frames* o) 1))))
           (event-signal (aref *ar-ev* o))))
       (setq *audren-next* (+ *audren-next* audren-frame-us))

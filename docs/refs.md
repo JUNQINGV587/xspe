@@ -874,8 +874,15 @@ they belong to.
   layout; ported from Eden's `src/audio_core/renderer/system_manager.cpp`,
   `renderer/system.cpp` and `renderer/behavior/info_updater.cpp`,
   copyright 2025-2026 Eden Emulator Project, 2019-2022 yuzu Emulator
-  Project, GPL-2.0-or-later); the DSP itself is not ported
-  (src/sys/horizon/service/audio.lisp).
+  Project, GPL-2.0-or-later) (src/sys/horizon/service/audio.lisp); and
+  of the DSP, `audren_dsp.c`'s update_voice, take_wave, voice_prepare,
+  voice_channel (its decode only counted), end_wave and audren_frame's
+  walk of the voices (ported from Eden's
+  `src/audio_core/renderer/voice/voice_info.cpp`,
+  `renderer/command/data_source/decode.cpp` and
+  `renderer/command/resample/resample.cpp`, copyright 2025-2026 Eden
+  Emulator Project, 2019-2022 yuzu Emulator Project, GPL-2.0-or-later)
+  (src/sys/horizon/service/audrdsp.lisp).
   The NVN HLE layer (src/sys/nx/nvn): at commit
   `c2057750a376efca3f983cdadb2c5ad6b060ab1f`, `docs/layers/gpu/nvn.md`,
   `docs/history/nvn-investigation.md`, `src/nx/gpu/nvn/nvn.h` (MIT,

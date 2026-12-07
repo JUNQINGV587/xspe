@@ -44,7 +44,7 @@ GetWorkBufferSize REVA: C0299
 ok: REVA (17): InvalidRevision
 
 ---- the renderers
-audren: no DSP here, each renderer plays silence
+audren: no sample is decoded here, each renderer plays silence
 OpenAudioRenderer: 0 handles 38006
 ok: OpenAudioRenderer REV8: an IAudioRenderer
 GetSampleRate: 0 0000BB80
@@ -112,6 +112,41 @@ OpenAudioRenderer: 0 handles 5800A
 ok: OpenAudioRendererForManualExecution
 QuerySystemEvent, manual: 40299
 ok: no system event: NotSupported
+
+---- the voices
+OpenAudioRenderer: 0 handles 6000B
+ok: OpenAudioRenderer
+Start: 0
+RequestUpdate, A: the first update, each voice new: 0
+ok: A: the first update, each voice new: the voices' outs
+ok: A: the first update, each voice new: the voice channels
+RequestUpdate, A: after 3 frames: 0
+ok: A: after 3 frames: the voices' outs
+ok: A: after 3 frames: the voice channels
+RequestUpdate, A: after 7 frames: 0
+ok: A: after 7 frames: the voices' outs
+ok: A: after 7 frames: the voice channels
+RequestUpdate, A: voice 1 paused, voice 0 a third buffer, voice 3 flushed: 0
+ok: A: voice 1 paused, voice 0 a third buffer, voice 3 flushed: the voices' outs
+ok: A: voice 1 paused, voice 0 a third buffer, voice 3 flushed: the voice channels
+RequestUpdate, A: voice 1 started again, voice 2 stopped: 0
+ok: A: voice 1 started again, voice 2 stopped: the voices' outs
+ok: A: voice 1 started again, voice 2 stopped: the voice channels
+RequestUpdate, A: after 12 frames: 0
+ok: A: after 12 frames: the voices' outs
+ok: A: after 12 frames: the voice channels
+RequestUpdate, A: after 32 frames: 0
+ok: A: after 32 frames: the voices' outs
+ok: A: after 32 frames: the voice channels
+OpenAudioRenderer: 0 handles 6800C
+ok: OpenAudioRenderer
+Start: 0
+RequestUpdate, B: the first update: 0
+ok: B: the first update: the voices' outs
+ok: B: the first update: the voice channels
+RequestUpdate, B: after 3 frames: 0
+ok: B: after 3 frames: the voices' outs
+ok: B: after 3 frames: the voice channels
 
 ---- hwopus
 sm GetServiceHandle hwopus: 0
