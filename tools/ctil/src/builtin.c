@@ -2241,6 +2241,7 @@ DEF(p_file_length)
 DEF(p_read_file_forms)
 {
 	/* (%read-file-forms path) */
+	ctil_note_file(str_arg(A0, form)); /* an input of %INPUT-DIGEST (digest.c) */
 	return read_file(str_arg(A0, form));
 }
 

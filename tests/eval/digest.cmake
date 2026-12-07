@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # eval_digest: ctil's %INPUT-DIGEST (tools/ctil/src/digest.c) over what an evaluation read. The same
 # inputs give the same digest, from a file of another name too; a changed byte, another environment
-# value, a file opened or probed, another name give another; CTIL_WORKERS and what %CACHE-READ reads
-# give none; %CACHE-WRITE's file reads back whole, and a missing one reads NIL.
+# value, a file opened, read by %READ-FILE-FORMS or probed, another name give another; CTIL_WORKERS and
+# what %CACHE-READ reads give none; %CACHE-WRITE's file reads back whole, and a missing one reads NIL.
 # cmake -DCTIL=<ctil> -DOUT=<dir> -P digest.cmake
 file(REMOVE_RECURSE ${OUT})
 file(MAKE_DIRECTORY ${OUT})
@@ -15,6 +15,7 @@ file(WRITE ${OUT}/other.lisp "(format t \"~A~%\" (%input-digest \"other\"))\n")
 file(WRITE ${OUT}/env.lisp "(%getenv \"XSPE_DIGEST_PROBE\")\n")
 file(WRITE ${OUT}/open.lisp "(close (%open \"${OUT}/data.txt\" nil nil))\n")
 file(WRITE ${OUT}/probe.lisp "(probe-file \"${OUT}/probed.txt\")\n")
+file(WRITE ${OUT}/forms.lisp "(%read-file-forms \"${OUT}/forms.txt\")\n")
 file(WRITE ${OUT}/workers.lisp "(%worker-count)\n")
 file(WRITE ${OUT}/cache.lisp "
 (let ((before (%input-digest \"test\")))
@@ -70,6 +71,11 @@ digest(d ${none} ${OUT}/a.lisp ${OUT}/open.lisp ${OUT}/digest.lisp)
 file(WRITE ${OUT}/data.txt "two")
 digest(e ${none} ${OUT}/a.lisp ${OUT}/open.lisp ${OUT}/digest.lisp)
 check("a file opened, its bytes changed" ${d} ${e} OTHER)
+file(WRITE ${OUT}/forms.txt "(1 2)")
+digest(d ${none} ${OUT}/a.lisp ${OUT}/forms.lisp ${OUT}/digest.lisp)
+file(WRITE ${OUT}/forms.txt "(1 3)")
+digest(e ${none} ${OUT}/a.lisp ${OUT}/forms.lisp ${OUT}/digest.lisp)
+check("a file read by %READ-FILE-FORMS, its bytes changed" ${d} ${e} OTHER)
 digest(d ${none} ${OUT}/a.lisp ${OUT}/probe.lisp ${OUT}/digest.lisp)
 file(WRITE ${OUT}/probed.txt "")
 digest(e ${none} ${OUT}/a.lisp ${OUT}/probe.lisp ${OUT}/digest.lisp)
