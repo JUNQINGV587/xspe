@@ -101,6 +101,8 @@ void CTIL_N(host_mtlp_put16)(uint32_t offset, uint32_t value);
 void CTIL_N(host_mtlp_put32)(uint32_t offset, uint32_t value);
 uint32_t CTIL_N(host_mtlp_get)(uint32_t offset, uint32_t bytes);
 void CTIL_N(host_mtlp_put_constants)(uint32_t offset, const uint32_t *words, uint32_t bytes);
+void CTIL_N(host_mtlp_put_guest)(uint32_t offset, uint32_t ea, uint32_t bytes, uint32_t swap);
+uint64_t CTIL_N(host_mtlp_library_function)(uint64_t lib, const char *name);
 uint64_t CTIL_N(host_mtlp_frame_begin)(void);
 void CTIL_N(host_mtlp_pass_barrier)(void);
 int32_t CTIL_N(host_mtlp_frame_end)(uint32_t image);

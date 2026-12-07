@@ -676,6 +676,18 @@ void CTIL_N(host_mtlp_put_constants)(uint32_t offset, const uint32_t *words, uin
 		memcpy(P.upload_ptr + offset, words, bytes);
 }
 
+uint64_t CTIL_N(host_mtlp_library_function)(uint64_t lib, const char *name)
+{
+	id<MTLLibrary> l = (id<MTLLibrary>)(uintptr_t)lib;
+	if (!l || !name)
+		return 0;
+	NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+	NSString *fn_name = [NSString stringWithUTF8String:name];
+	id<MTLFunction> fn = fn_name ? [l newFunctionWithName:fn_name] : nil;
+	[pool drain];
+	return (uint64_t)(uintptr_t)fn;
+}
+
 uint64_t CTIL_N(host_mtlp_frame_begin)(void)
 {
 	if (!P.open)
