@@ -1,4 +1,4 @@
-r3000a -> i386 (i586, cost model p5): 222 tiles
+r3000a -> i386 (i586, cost model p5): 245 tiles
 add [501] (%1 add.r/m32.r32 (reg rs) (reg rt)) unless (= (add-overflow 32 (reg rs) (reg rt)) 1) verified 50/50
 addi [501] (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm))) unless (= (add-overflow 32 (reg rs) (sext 16 imm)) 1) verified 50/50
 addu [501] (%1 add.r/m32.r32 (reg rs) (reg rt)) verified 50/50
@@ -70,5 +70,5 @@ forms of the plans: add.r/m32.imm32 add.r/m32.r32 and.r/m32.imm32 and.r/m32.r32 
 forms the model i586 has not:
 select (unsigned min): [NIL]
 its forms:
-tiles: 222, CMOVcc pairs among them: 0
+tiles: 245, CMOVcc pairs among them: 0
 [exit 0]

@@ -1,4 +1,4 @@
-r3000a -> i386 (i686, cost model p6): 364 tiles
+r3000a -> i386 (i686, cost model p6): 387 tiles
 add [501] (%1 add.r/m32.r32 (reg rs) (reg rt)) unless (= (add-overflow 32 (reg rs) (reg rt)) 1) verified 50/50
 addi [501] (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm))) unless (= (add-overflow 32 (reg rs) (sext 16 imm)) 1) verified 50/50
 addu [501] (%1 add.r/m32.r32 (reg rs) (reg rt)) verified 50/50
@@ -70,5 +70,5 @@ forms of the plans: add.r/m32.imm32 add.r/m32.r32 and.r/m32.imm32 and.r/m32.r32 
 forms the model i686 has not:
 select (unsigned min): [1503] (%1 (cc cmp.r/m32.r32 cmovb.r32.r/m32) (reg a) (reg b) (reg a) (reg b))
 its forms: cmp.r/m32.r32 cmovb.r32.r/m32
-tiles: 364, CMOVcc pairs among them: 142
+tiles: 387, CMOVcc pairs among them: 142
 [exit 0]
