@@ -199,6 +199,12 @@ they need not be trusted.
      emitter computes at translation time. GF(2) linear algebra solves
      affine holes (bit permutations, `pshufb`-like tables) when the
      catalogue has such forms;
+   * a host form whose immediate picks the function it computes
+     (VPTERNLOGD's truth table) is a hole too, where the cover cannot
+     reach it: for a vector write dearer than the threshold, each of its
+     bitwise subterms over up to three values is offered to the form, the
+     immediate solved by CEGIS and the whole plan proved, kept only when
+     cheaper (`src/isel/port.lisp`, `PORT-IMM-IMPROVE`; #485);
    * a candidate that matches the spec on every input in the set goes to
      the prover. A counterexample joins the set; a proof makes a rule.
 4. **Stochastic search** (MCMC) [STOKE13], for longer programs the

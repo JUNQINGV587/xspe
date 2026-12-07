@@ -1216,11 +1216,15 @@
             x86-mca-fallback-list x86-mca-fallback-summary x86-mca-report-fallback
             x86-plan-scalar-cost x86-plan-lower-mca x86-plan-cost x86-plan-mca x86-writes-mca))
 
+  ;; the forms whose immediate picks the function they compute, which the cover cannot reach and the
+  ;; superoptimizer solves as a hole (port.lisp, PORT-IMM-IMPROVE)
+  (defun x86-imm-forms () '(isa.x86::vpternlogd.xmm.xmm.xmm/m128.imm8))
+
   ;; the host table (tile.lisp): what a pair onto x86-64 binds and emits with
   (define-isel-host :x86
     :tiles x86-tiles :narrow-tiles x86-scalar-tiles :search-tiles x86-all-tiles :leaf-p x86-leaf-p :cost x86-cost
     :alternatives x86-scalar-alternatives
     :plan-cost x86-plan-cost :share-saving x86-share-saving :leaf-cost x86-leaf-cost :unify-hook x86-unify-hook :bind-target x86-bind-target
-    :operand x86-operand-value :lane-cover x86-vec-lane-cover
+    :operand x86-operand-value :lane-cover x86-vec-lane-cover :imm-forms x86-imm-forms
     :memory (:order :le :read le-mem :write le-store :address-width 32 :space-read x86-smem :space-write x86-sstore)
     :emitter (:rec "GEN-EMITTER")))

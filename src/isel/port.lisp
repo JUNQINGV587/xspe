@@ -498,3 +498,121 @@
       (progn
         (declare (ignore leaf-rows target bound))
         nil))))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (export '(port-imm-improve port-imm-node port-bitwise-subterms port-bitwise-inputs port-imm-forms))
+
+  ;; ---- host plans with a fixed immediate (Piece 4: holes) ----
+  ;; A host form whose immediate picks the function it computes (VPTERNLOGD's truth table; GF2P8AFFINEQB's
+  ;; matrix and VPERMI2B's control could follow) is a tile no cover reaches: the cover binds an immediate
+  ;; only to a constant the guest expression holds. For a subterm of a write that is bitwise operations over
+  ;; as many values as the form has vector operands (fewer: the last repeated), the form's body with its
+  ;; vector operands those values and its immediate a hole is a sketch SYNTH-SAT-HOLES solves (CEGIS on
+  ;; samples, then PROVE-SAME over every input). The solved form is a plan node with a fixed immediate,
+  ;; the subterm's values covered under it and the rest of the write covered around it as a leaf; the
+  ;; whole plan is proved again (PORT-PROVE-PLAN) and kept only when strictly cheaper.
+
+  (defun port-imm-forms ()
+    "the host forms whose immediate PORT-IMM-IMPROVE solves as a hole: the host table's :imm-forms (a function
+     -> names), none without one; a build CPU without a form's features has no tile of it"
+    (let ((f (and *isel-host* (host-entry *isel-host* :imm-forms nil))))
+      (and f (funcall f))))
+
+  (defparameter *port-bitwise-ops* '(logand logior logxor lognot logandc1 logandc2 lognand lognor logeqv
+                                     logorc1 logorc2)
+    "the operations a subterm PORT-IMM-IMPROVE offers a form for is made of, with WRAP")
+
+  (defun port-bitwise-node-p (x width)
+    (and (consp x)
+         (or (member (car x) *port-bitwise-ops*)
+             (and (eq (car x) 'wrap) (eql (second x) width)))))
+
+  (defun port-bitwise-inputs (x width)
+    "the values X, a bitwise node, combines: its maximal subterms that are no bitwise node, each once, in the
+     order they first appear (a constant stays part of the function)"
+    (let ((ins nil))
+      (labels ((walk (y)
+                 (cond ((integerp y) nil)
+                       ((port-bitwise-node-p y width)
+                        (dolist (z (if (eq (car y) 'wrap) (cddr y) (cdr y))) (walk z)))
+                       ((not (member y ins :test #'equal)) (push y ins)))))
+        (walk x))
+      (nreverse ins)))
+
+  (defun port-bitwise-subterms (x width)
+    "the bitwise nodes of X that are no operand of another bitwise node (the largest first); a lane map's
+     function is not looked into, its values being lanes, not the write's"
+    (let ((out nil))
+      (labels ((walk (y in-bitwise)
+                 (when (and (consp y) (not (member (car y) '(quote byte lambda function))))
+                   (let ((b (port-bitwise-node-p y width)))
+                     (when (and b (not in-bitwise)) (push y out))
+                     (dolist (z (cdr y)) (walk z b))))))
+        (walk x nil))
+      (nreverse out)))
+
+  (defun port-imm-tile (name)
+    "the host tile of form NAME whose result is a whole vector register, or nil"
+    (find-if (lambda (tl) (and (eq (getf tl :op) name) (eq (getf tl :rkind) :v128))) (funcall *tile-source*)))
+
+  (defun port-imm-node (tile sub width leaves memo)
+    "-> cost and plan of TILE computing SUB (a bitwise node), its immediate solved, or nil"
+    (let* ((params (getf tile :params)) (okinds (getf tile :okinds))
+           (vecs (loop for p in params for k in okinds when (eq k :v128) collect p))
+           (imm (loop for p in params for k in okinds when (and (consp k) (eq (car k) :imm)) collect (cons p (second k))))
+           (ins (port-bitwise-inputs sub width)))
+      (when (and ins (= (length imm) 1) (<= (length ins) (min 8 (length vecs))))
+        (let* ((syms (subseq '(in0 in1 in2 in3 in4 in5 in6 in7) 0 (length ins)))
+               (bound (loop for v in vecs for i from 0 collect (cons v (nth (min i (1- (length syms))) syms))))
+               (sketch (holes-subst-syms (getf tile :body)
+                                         (cons (cons (car (first imm)) (list :hole 'imm (cdr (first imm)))) bound)))
+               (spec (sublis (mapcar #'cons ins syms) sub :test #'equal)))
+          (multiple-value-bind (filled holes) (synth-sat-holes spec sketch (mapcar (lambda (s) (cons s width)) syms) width)
+            (when filled
+              (let ((total (funcall *tile-cost* (getf tile :op) :v128)) (plans nil) (ok t))
+                (loop for p in params for k in okinds while ok
+                      do (if (eq k :v128)
+                             (multiple-value-bind (c plan)
+                                 (cover (nth (position (cdr (assoc p bound)) syms) ins) :v128 leaves memo)
+                               (if c (progn (incf total c) (push plan plans)) (setq ok nil)))
+                             (push (list :leaf (cdr (assoc 'imm holes))) plans)))
+                (when ok
+                  (let ((node (list* :op (getf tile :op) :v128 okinds (nreverse plans))))
+                    (values (port-plan-cost node total :v128) node))))))))))
+
+  (defun port-imm-improve (orig-expr kind width best-c best-p &key memo leaves fields slots isa guards-fn)
+    "PORT-IMPROVE-COVER's step for a vector write: each form of PORT-IMM-FORMS the host's tiles have,
+     offered for each bitwise subterm of ORIG-EXPR with its immediate solved; a candidate is kept only when
+     PORT-PROVE-PLAN proves it and it is strictly cheaper -> (values cost plan)"
+    (let ((cur-c best-c) (cur-p best-p) (memo (or memo (make-hash-table :test 'equal))))
+      (dolist (name (port-imm-forms) (values cur-c cur-p))
+        (let ((tile (port-imm-tile name)))
+          (when tile
+            (dolist (sub (port-bitwise-subterms orig-expr width))
+              (multiple-value-bind (nc node) (port-imm-node tile sub width leaves memo)
+                (when nc
+                  (multiple-value-bind (c plan)
+                      (if (equal sub orig-expr)
+                          (values nc node)
+                          (port-imm-cover-around orig-expr sub kind nc node leaves memo))
+                    (cond ((null c))
+                          ((and cur-c (>= c cur-c)) (port-bump-stat :cost-rejected))
+                          ((port-prove-plan orig-expr kind width plan :fields fields :reg-width width
+                                            :slots slots :isa isa :guards-fn guards-fn)
+                           (setq cur-c c cur-p plan)
+                           (port-bump-stat :holes-wins))
+                          (t (port-bump-stat :proof-rejected))))))))))))
+
+  (defun port-imm-cover-around (expr sub kind cost node leaves memo)
+    "-> cost and plan of EXPR with SUB computed by NODE (of COST): SUB a leaf of the cover, (:imm-plan 0),
+     then NODE spliced in its place"
+    (let* ((mark (list :imm-plan 0))
+           (leaf-p *leaf-p*) (leaf-cost *leaf-cost*) (plan-cost *plan-cost*))
+      ;; a host with no leaf hook (the cover's own leaf rule) has no place for the mark: only whole writes
+      (unless leaf-p (return-from port-imm-cover-around nil))
+      (flet ((splice (plan) (subst node (list :leaf mark) plan :test #'equal)))
+        (let ((*leaf-p* (lambda (e k ls) (if (equal e mark) (eq k :v128) (funcall leaf-p e k ls))))
+              (*leaf-cost* (lambda (e k) (cond ((equal e mark) cost) (leaf-cost (funcall leaf-cost e k)) (t 0))))
+              (*plan-cost* (and plan-cost (lambda (plan &optional (k :i64)) (funcall plan-cost (splice plan) k)))))
+          (multiple-value-bind (c plan) (cover (subst mark sub expr :test #'equal) kind leaves (make-hash-table :test 'equal))
+            (and c (values c (splice plan)))))))))

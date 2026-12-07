@@ -198,18 +198,28 @@
                     ;; no cover: the same value with its and-nots as masks (MASK-AND-NOT), the SPU's branch targets
                     (let ((alt (and (null c) (static-split (simp (mask-and-not expr))))))
                       (if (and alt (not (equal alt expr))) (cover alt kind nil memo) (values c p))))
-                ;; the engines' pieces model integers of 64 bits or less and main memory's stores
-                (if (and *p2-egraph-fuse-enabled* (isel-superopt-enabled-p)
-                         (or (eq kind :i64) (eq (car target) :store))
-                         (engine-leaves-p expr))
-                    (multiple-value-bind (c p)
-                        (port-improve-cover expr kind w best-c best-p
-                                            :memo memo :fields *field-widths*
-                                            :reg-width 64 :slots (or slots (port-active-slots))
-                                            :isa *prove-isa* :guards-fn guards
-                                            :allow-stoke t)
-                      (values c p best-c best-p))
-                    (values best-c best-p))))))))
+                (cond
+                  ;; the engines' pieces model integers of 64 bits or less and main memory's stores
+                  ((and *p2-egraph-fuse-enabled* (isel-superopt-enabled-p)
+                        (or (eq kind :i64) (eq (car target) :store))
+                        (engine-leaves-p expr))
+                   (multiple-value-bind (c p)
+                       (port-improve-cover expr kind w best-c best-p
+                                           :memo memo :fields *field-widths*
+                                           :reg-width 64 :slots (or slots (port-active-slots))
+                                           :isa *prove-isa* :guards-fn guards
+                                           :allow-stoke t)
+                     (values c p best-c best-p)))
+                  ;; a vector write the cover found no plan for, or one dearer than the threshold: the forms
+                  ;; whose immediate the hole engine solves (PORT-IMM-IMPROVE)
+                  ((and *p2-egraph-fuse-enabled* (isel-superopt-enabled-p) (eq kind :v128)
+                        (or (null best-c) (> best-c (port-stoke-threshold kind))))
+                   (multiple-value-bind (c p)
+                       (port-imm-improve expr kind 128 best-c best-p
+                                         :memo memo :fields *field-widths* :slots (or slots (port-active-slots))
+                                         :isa *prove-isa* :guards-fn guards)
+                     (values c p best-c best-p)))
+                  (t (values best-c best-p)))))))))
 
   (defun normal-cover-strategy (leaves)
     "the tree cover as a strategy for a front whose expressions are already

@@ -467,6 +467,12 @@ set_tests_properties(isel_spux86 isel_spux86l isel_spux86f PROPERTIES TIMEOUT 36
 set_tests_properties(isel_spux86 isel_spux86l isel_spux86f PROPERTIES ENVIRONMENT CTIL_WORKERS=${XSPE_CTIL_WORKERS}
     PROCESSORS ${XSPE_CTIL_WORKERS})
 set_property(TEST isel_spux86f APPEND PROPERTY LABELS slow)
+# a host form whose immediate picks its function, the immediate solved as a hole (port.lisp, PORT-IMM-IMPROVE):
+# VPTERNLOGD on the SPU's bitwise instructions, each immediate against the SDM's table, and an offer not kept
+xspe_eval_test(isel_immholes ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_SPUX86}
+    ${CMAKE_CURRENT_LIST_DIR}/x86model.lisp ${CMAKE_CURRENT_LIST_DIR}/immholes.lisp)
+set_tests_properties(isel_immholes PROPERTIES TIMEOUT 3600 ENVIRONMENT CTIL_WORKERS=${XSPE_CTIL_WORKERS}
+    PROCESSORS ${XSPE_CTIL_WORKERS})
 # an SPU instruction's plan the same whatever the search did before it (tile.lisp, *cover-scratch*)
 xspe_eval_test(isel_coverord ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_SPUX86}
     ${CMAKE_CURRENT_LIST_DIR}/coverord.lisp)
