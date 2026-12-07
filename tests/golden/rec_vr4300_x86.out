@@ -80,3 +80,4 @@ prog 38 budget 6: state 3D6737281911CBA4 same
 prog 39 budget 1000: state 6355A00AD87CB967 same
 prog 39 budget 7: state 6355A00AD87CB967 same
 blocks 1125, run 571; instructions native 35077, interpreted 1026; branches 631 (native slots 511)
+native loads: lb lbu lh lhu lw ld lwu

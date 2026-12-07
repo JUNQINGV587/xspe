@@ -2,15 +2,10 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Loaded after the MIPS files and before src/rec, in place of src/sys/n64:
-;;;; the build's switches (an HLE build with the bus, not interpreted: the
-;;;; machine's are tests/isa/mips/vrhle.lisp's but the interp switch), the
-;;;; code lines (src/sys/n64/rdram.lisp), the run loop's budget and its
+;;;; the code lines (src/sys/n64/rdram.lisp), the run loop's budget and its
 ;;;; exception (loop.lisp), all as the machine has them but the budget,
-;;;; which the test sets (*BUDGET*).
-
-(in-package :core)
-
-(defmodel build :family build :role :build :machine :n64 :mode :hle :features (:hle :mips-bus))
+;;;; which the test sets (*BUDGET*). The build the test stands in is
+;;;; vrbuild.lisp's, loaded before the MIPS files.
 
 (defpackage :sys.n64
   (:use :cl :core :isa.mips))

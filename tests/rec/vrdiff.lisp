@@ -95,6 +95,22 @@
 
 (define-programs)
 
+;; one word of each VR4300 load a block may run natively
+(defmacro define-load-words ()
+  (let ((names '("lb" "lbu" "lh" "lhu" "lw" "ld" "lwu")))
+    `(progn
+       (declaim (type (simple-array u32 (,(length names))) *load-words*))
+       (defparameter *load-words*
+         (make-array ,(length names) :element-type '(unsigned-byte 32)
+                     :initial-contents ',(mapcar (lambda (n) (isa-encode 'isa.mips::vr4300 (intern (string-upcase n) :isa.mips)
+                                                                         :rs 29 :rt 1))
+                                                 names)))
+       (defun load-name (k)
+         (declare (type u32 k))
+         (case k ,@(loop for n in names for k from 0 collect `(,k ,n)) (t "?"))))))
+
+(define-load-words)
+
 (declaim (type isa.mips::mips *a* *b*))
 (defvar *a* (isa.mips::make-mips))
 (defvar *b* (isa.mips::make-mips))
@@ -230,6 +246,12 @@
   (host-write-string ", interpreted ") (host-write-udec *rec-fallback*)
   (host-write-string "; branches ") (host-write-udec *rec-branches*)
   (host-write-string " (native slots ") (host-write-udec *rec-slots-native*) (host-write-string ")")
+  (host-newline)
+  ;; the loads a block runs from RDRAM natively (REC-LOAD-BITS): one gone turns into the interpreter's
+  (host-write-string "native loads:")
+  (dotimes (k (length *load-words*))
+    (unless (= (rec-load-bits (aref *load-words* k)) 0)
+      (host-write-string " ") (host-write-string (load-name k))))
   (host-newline))
 
 #-ctil (main)
