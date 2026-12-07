@@ -2357,6 +2357,10 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
 - **[CAUSTIK-XBE]** Caustik, ".XBE File Format 1.1", http://www.caustik.com/cxbx/download/xbe.htm, read
   2026-12-06: the section header (flags, virtual address and size, raw address and size, name, the
   reference counts, the digest) and the library version's flags (src/sys/xbox/xbe.lisp).
+- **[XBOXDEVWIKI-HDD]** XboxDevWiki, "Hard Drive", https://xboxdevwiki.net/Hard_Drive, revision 7037
+  (2022-03-22), read 2026-12-07: the retail disk's fixed layout, the config area at byte 0, 80000h bytes,
+  the device object \Device\Harddisk0\Partition0, before the cache partitions 3, 4 and 5 and the
+  partitions 2 and 1 (src/sys/xbox/kernel/io.lisp: Partition0 as the config area).
 
 ## Papers (methods)
 

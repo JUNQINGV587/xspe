@@ -22,7 +22,9 @@
  *  15  ExAllocatePoolWithTag, ExQueryPoolBlockSize, ExFreePool
  *  16  MmAllocateContiguousMemory: an address at 80000000h or above
  *  17  NtQueryFullAttributesFile of D:\default.xbe: its size
- *  18  DbgPrint, KeQuerySystemTime, then HalReturnToFirmware(2): the run ends
+ *  18  NtOpenFile of \Device\Harddisk0\Partition0 (the disk, its config area), NtReadFile of its sector
+ *      4 (512 bytes at 800h, zeros on a new disk), NtWriteFile of a word there and NtReadFile of it again
+ *  19  DbgPrint, KeQuerySystemTime, then HalReturnToFirmware(2): the run ends
  *
  * A step that fails calls KeBugCheck with its number. Usage: mkxbe OUTDIR -> OUTDIR/test.iso.
  */
@@ -83,6 +85,9 @@ static const uint32_t ordinal[IMPORTS] = { 184, 289, 202, 219, 187, 255, 159, 14
 #define V_DPC (DATA + 0x340)
 #define V_DELAY (DATA + 0x360)
 #define V_INFO (DATA + 0x380)
+#define S_P0 (DATA + 0x540)
+#define V_OFF (DATA + 0x600)
+#define V_SECT (DATA + 0x800)
 #define SEC_HEADERS (BASE + 0x300)
 
 /* ---- a few IA-32 forms ---- */
@@ -98,7 +103,7 @@ static void mov_mem_eax(uint32_t a) { b(0x89); b(0x05); d(a); }
 static void cmp_eax(uint32_t v) { b(0x3D); d(v); }
 static void add_esp(uint32_t v) { b(0x83); b(0xC4); b(v); }
 
-#define STEPS 18
+#define STEPS 19
 static uint32_t fail_at[STEPS + 1];
 static uint32_t fixup[64], fixup_step[64];
 static int fixups;
@@ -208,7 +213,24 @@ static void program(void)
 	push_imm(S_XBE); push_imm(V_STR); call_thunk(RtlInitAnsiString);
 	push_imm(V_INFO); push_imm(V_OA); call_thunk(NtQueryFullAttributesFile); check_eax(0, 17);
 	mov_eax_mem(V_INFO + 40); check_eax(XBE_SIZE, 17);
-	/* 18 */
+	/* 18: the disk's config area, sector 4 */
+	push_imm(S_P0); push_imm(V_STR); call_thunk(RtlInitAnsiString);
+	push_imm(0x10); push_imm(3); push_imm(V_IOSB); push_imm(V_OA); push_imm(0xC0100000u); push_imm(V_HANDLE);
+	call_thunk(NtOpenFile); check_eax(0, 18);
+	push_imm(V_OFF); push_imm(512); push_imm(V_SECT); push_imm(V_IOSB); push_imm(0); push_imm(0); push_imm(0);
+	push_mem(V_HANDLE); call_thunk(NtReadFile); check_eax(0, 18);
+	mov_eax_mem(V_IOSB + 4); check_eax(512, 18);
+	mov_eax_mem(V_SECT); check_eax(0, 18);
+	mov_ebx_mem(V_SECT + 4);                                                 /* EBX: a word that is 0 */
+	b(0xC7); b(0x05); d(V_SECT); d(0x97315286u);                             /* MOV [V_SECT], imm32 */
+	push_imm(V_OFF); push_imm(512); push_imm(V_SECT); push_imm(V_IOSB); push_imm(0); push_imm(0); push_imm(0);
+	push_mem(V_HANDLE); call_thunk(NtWriteFile); check_eax(0, 18);
+	b(0x89); b(0x1D); d(V_SECT);                                             /* MOV [V_SECT], EBX */
+	push_imm(V_OFF); push_imm(512); push_imm(V_SECT); push_imm(V_IOSB); push_imm(0); push_imm(0); push_imm(0);
+	push_mem(V_HANDLE); call_thunk(NtReadFile); check_eax(0, 18);
+	mov_eax_mem(V_SECT); check_eax(0x97315286u, 18);
+	push_mem(V_HANDLE); call_thunk(NtClose); check_eax(0, 18);
+	/* 19 */
 	push_imm(S_DBG); call_thunk(DbgPrint); add_esp(4);
 	push_imm(V_BUF); call_thunk(KeQuerySystemTime);
 	push_imm(2); call_thunk(HalReturnToFirmware);
@@ -286,6 +308,8 @@ static void xbe_make(void)
 	strcpy((char *)at(S_DATA), "D:\\data");
 	strcpy((char *)at(S_MASK), "*.txt");
 	strcpy((char *)at(S_XBE), "D:\\default.xbe");
+	strcpy((char *)at(S_P0), "\\Device\\Harddisk0\\Partition0");
+	put32(at(V_OFF), 0x800);
 	put32(at(V_DELAY), 0xFFFE7960u); put32(at(V_DELAY + 4), 0xFFFFFFFFu);    /* -100000: 10 ms */
 	put32(at(EXTRA), 0xC0DEF00Du);
 	program();

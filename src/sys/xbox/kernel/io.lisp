@@ -7,7 +7,16 @@
 ;;;;   "\??\X:..." or "X:..."              the drive letter's target (IoCreateSymbolicLink), then the rest
 ;;;;   "\Device\CdRom0\..."                the disc image (lib XDVDFS), read only
 ;;;;   "\Device\Harddisk0\PartitionN\..."  the host directory "xbox/hdd/partitionN/..." below --fs-root,
-;;;;                                       the path in lower case
+;;;;                                       the path in lower case (N 1 to 5)
+;;;;   "\Device\Harddisk0\Partition0"     the disk itself from its first byte: its config area,
+;;;;                                       the host file "xbox/hdd/partition0" of +CONFIG-AREA+ bytes
+;;;;
+;;;; Partition0 is the disk with no file system: its first 0x80000 bytes are
+;;;; the config area, before the first partition (the cache partition 3)
+;;;; [XBOXDEVWIKI-HDD]. The XAPI keeps its cache partitions' table there and
+;;;; reads it before it gives the program its Z:. A read or write past the
+;;;; config area (the partitions' bytes, which are host directories here) is
+;;;; refused by name.
 ;;;;
 ;;;; A name relative to a RootDirectory handle is joined to that file's path.
 ;;;; At boot D: is "\Device\CdRom0", the directory of the running XBE
@@ -64,6 +73,8 @@
 (defconstant +file-overwrite-if+ 5)
 (defconstant +file-directory-file+ 1)
 (defconstant +file-non-directory-file+ #x40)
+;; the disk's config area: Partition0's bytes before the first partition [XBOXDEVWIKI-HDD]
+(defconstant +config-area+ #x80000)
 
 (declaim (type (simple-array u8 (256)) *f-used* *f-dev* *f-dir* *f-part* *f-delete* *f-mask-len*)
          (type (simple-array u32 (256)) *f-lba* *f-size* *f-enum* *f-path-len*)
@@ -91,7 +102,7 @@
 (defparameter *rest-len* 0)
 (defparameter *host-len* 0)       ; the host path in +HOST-BUF+
 (defparameter *io-info* 0)        ; the IO_STATUS_BLOCK's Information of an open
-(defparameter *io-said* 0)        ; bit 0: an APC routine; bit 1: a write to the disc
+(defparameter *io-said* 0)        ; bit 0: an APC routine; bit 1: a write to the disc; bit 2: past the config area
 
 (defmacro fpath (i) `(+ +fpath-base+ (* 256 ,i)))
 
@@ -110,9 +121,19 @@
   (host-fs-mkdir +host-buf+ (put-literal +host-buf+ "/xbox"))
   (host-fs-mkdir +host-buf+ (put-literal +host-buf+ "/xbox/hdd"))
   (let ((n (put-literal +host-buf+ "/xbox/hdd/partition0")))
-    (dotimes (p 6)
-      (wr8 (+ +host-buf+ n -1) (+ 48 p))
-      (host-fs-mkdir +host-buf+ n)))
+    (dotimes (p 5)
+      (wr8 (+ +host-buf+ n -1) (+ 49 p))
+      (host-fs-mkdir +host-buf+ n))
+    ;; partition 0: the config area, a file of zeros when it is missing (a disk the console never wrote);
+    ;; an empty directory of an older fs root is removed first
+    (wr8 (+ +host-buf+ n -1) 48)
+    (when (= (host-fs-stat +host-buf+ n) +fs-eisdir+) (host-fs-rmdir +host-buf+ n))
+    (when (< (host-fs-stat +host-buf+ n) +config-area+)
+      (let ((h (host-fs-open +host-buf+ n (logior 2 #o100))))
+        (declare (type (signed-byte 32) h))
+        (if (< h 0)
+            (say 0 "kernel: the config area xbox/hdd/partition0 cannot be made below --fs-root; Partition0 is not there")
+            (progn (host-fs-ftruncate h +config-area+) (host-fs-close h))))))
   (setq *io-said* 0)
   nil)
 
@@ -257,6 +278,8 @@
   "file record F on the hard disk -> the status; *IO-INFO* the IO_STATUS Information"
   (declare (type u32 f disp options))
   (host-path)
+  ;; Partition0 is the disk itself: no names below it *(unverified: the status)*
+  (when (and (= *path-part* 0) (> *rest-len* 0)) (return-from open-hdd +status-object-path-not-found+))
   (let* ((st (host-fs-stat +host-buf+ *host-len*)) (exists (/= st +fs-enoent+)) (dir (= st +fs-eisdir+)))
     (declare (type (signed-byte 64) st))
     (setf (aref *f-size* f) (if (>= st 0) st 0))
@@ -282,6 +305,7 @@
   "NtCreateFile's and NtOpenFile's work -> the status"
   (declare (type u32 out oa iosb-p disp options))
   (let ((str (rd32 (+ oa 4))))
+    (unless (= str 0) (say 3 "kernel:   the name " (text (rd32 (+ str 4)) (min 200 (rd16 str)))))
     (if (or (= str 0) (not (resolve-name (rd32 oa) (rd32 (+ str 4)) (rd16 str))))
         (iosb iosb-p +status-object-path-not-found+ 0)
         (let ((f (file-new)))
@@ -322,6 +346,17 @@
       (aref *f-pos* f)
       (rd64 offp)))
 
+(defun past-config-p (f off len)
+  "T when a read or write of LEN bytes at OFF on file record F goes past Partition0's config area: said
+   one time; the partitions' bytes are host directories here, not a disk image"
+  (declare (type u32 f len) (type u64 off))
+  (when (and (= (aref *f-dev* f) +dev-hdd+) (= (aref *f-part* f) 0) (> (+ off len) +config-area+))
+    (unless (logtest *io-said* 4)
+      (setq *io-said* (logior *io-said* 4))
+      (say 0 "kernel: refused: an access of Partition0 at " (hex (wrap 32 off) 8) " goes past the config area; "
+           "the partitions are host directories, their sectors are not described"))
+    t))
+
 ;; NtReadFile(FileHandle, Event, ApcRoutine, ApcContext, IoStatusBlock*, Buffer, Length, ByteOffset*)
 (defkernel "NtReadFile" (h event apc apc-ctx iosb-p buf len offp)
   (let ((f (file-of h)))
@@ -330,6 +365,7 @@
         +status-invalid-handle+
         (let* ((off (io-offset f offp))
                (n (cond ((= (aref *f-dir* f) 1) -1)
+                        ((past-config-p f off len) -1)
                         ((= (aref *f-dev* f) +dev-cdrom+)
                          (if (>= off (aref *f-size* f)) 0 (xdvd-read (aref *f-lba* f) (aref *f-size* f) off len buf)))
                         (t (if (< (host-fs-seek (aref *f-host* f) off 0) 0) -1 (host-fs-read (aref *f-host* f) buf len))))))
@@ -350,7 +386,7 @@
             (if (or (/= (aref *f-dev* f) +dev-hdd+) (< (aref *f-host* f) 0))
                 (iosb iosb-p +status-access-denied+ 0)
                 (let* ((off (io-offset f offp))
-                       (n (if (< (host-fs-seek (aref *f-host* f) off 0) 0) -1 (host-fs-write (aref *f-host* f) buf len))))
+                       (n (if (or (past-config-p f off len) (< (host-fs-seek (aref *f-host* f) off 0) 0)) -1 (host-fs-write (aref *f-host* f) buf len))))
                   (declare (type u64 off) (type (signed-byte 64) n))
                   (if (< n 0)
                       (iosb iosb-p +status-unsuccessful+ 0)

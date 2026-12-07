@@ -90,6 +90,16 @@
   (gpu-count off 1)
   nil)
 
+(declaim (notinline bus-none))
+(defun bus-none (a write)
+  "an access at A that no device has (WRITE 1: a store): counted; the first said at --log 1, each at
+   --log 2. cpu.lisp defines it again with the instruction's address"
+  (declare (type u32 a) (type u8 write) (ignorable write))
+  (setq *bus-none* (+ *bus-none* 1))
+  (when (or (= *bus-none* 1) (>= *fmt-verbose* 2))
+    (say 1 "bus: an access at " (hex a 8) " reaches no RAM and no device"))
+  nil)
+
 (defun bus-read (a size)
   "the SIZE bytes (1, 2 or 4) at guest address A, little-endian"
   (declare (type u32 a size))
@@ -97,7 +107,7 @@
          (case size (1 (rd8 a)) (2 (rd16 a)) (otherwise (rd32 a))))
         ((and (>= a +nv2a-base+) (< a (+ +nv2a-base+ +nv2a-size+))) (gpu-mmio-read (- a +nv2a-base+) size))
         ((and (>= a +apu-base+) (< a (+ +apu-base+ +apu-size+))) (setq *apu-reads* (+ *apu-reads* 1)) 0)
-        (t (setq *bus-none* (+ *bus-none* 1)) 0)))
+        (t (bus-none a 0) 0)))
 
 (defun bus-write (a size v)
   (declare (type u32 a size v))
@@ -105,7 +115,7 @@
          (case size (1 (wr8 a v)) (2 (wr16 a v)) (otherwise (wr32 a v))))
         ((and (>= a +nv2a-base+) (< a (+ +nv2a-base+ +nv2a-size+))) (gpu-mmio-write (- a +nv2a-base+) size v))
         ((and (>= a +apu-base+) (< a (+ +apu-base+ +apu-size+))) (setq *apu-writes* (+ *apu-writes* 1)))
-        (t (setq *bus-none* (+ *bus-none* 1))))
+        (t (bus-none a 1)))
   nil)
 
 (defun bus-say-summary ()

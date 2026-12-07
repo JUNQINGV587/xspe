@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The kernel on a program of our own: mkxbe.c (built with CC) writes OUT/test.iso; the emulator binary boots
 # it, headless and deterministic, with OUT/fs as its file system root. The program's steps (mkxbe.c) must all
-# pass: it ends with HalReturnToFirmware(2), never KeBugCheck, and its file on the hard disk holds "ok".
+# pass: it ends with HalReturnToFirmware(2), never KeBugCheck, its file on the hard disk holds "ok", and the
+# disk's config area (Partition0) holds the word it wrote.
 # cmake -DCC=... -DKIT=... -DSRC=<tests/sys/xbox> -DOUT=... -P kernel.cmake
 file(REMOVE_RECURSE ${OUT})
 file(MAKE_DIRECTORY ${OUT}/fs)
@@ -22,7 +23,7 @@ foreach(want "xbe: title 58540001, debug keys 0, base 00010000, image 00004000, 
              "DbgPrint: mkxbe: the program ran its steps"
              "kernel: HalReturnToFirmware(2): the program leaves; the run ends"
              "kernel: 2 threads made, 1 live"
-             "kernel calls 41")
+             "kernel calls 47")
     string(FIND "${log}" "${want}" at)
     if(at LESS 0)
         message(FATAL_ERROR "no \"${want}\" in ${OUT}/run.log (exit ${rc}):\n${log}")
@@ -34,6 +35,15 @@ foreach(bad "KeBugCheck" "refused")
         message(FATAL_ERROR "\"${bad}\" in ${OUT}/run.log:\n${log}")
     endif()
 endforeach()
+# the disk's config area (Partition0): a file of 512 KiB, the word step 18 wrote in its sector 4
+file(SIZE ${OUT}/fs/xbox/hdd/partition0 size)
+if(NOT size EQUAL 524288)
+    message(FATAL_ERROR "the config area xbox/hdd/partition0 is ${size} bytes, not 524288")
+endif()
+file(READ ${OUT}/fs/xbox/hdd/partition0 word OFFSET 2048 LIMIT 4 HEX)
+if(NOT word STREQUAL "86523197")
+    message(FATAL_ERROR "the config area's sector 4 begins with ${word}, not 86523197")
+endif()
 file(READ ${OUT}/fs/xbox/hdd/partition1/out.txt out)
 if(NOT out STREQUAL "ok")
     message(FATAL_ERROR "the hard disk's out.txt holds \"${out}\", not \"ok\"")

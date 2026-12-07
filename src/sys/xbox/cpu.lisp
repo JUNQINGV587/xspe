@@ -121,6 +121,16 @@
   (setq *cpu-stopped* 1 *exit-code* code)
   nil)
 
+;; an access that no device has (bus.lisp), said with the instruction's address
+(defun bus-none (a write)
+  (declare (type u32 a) (type u8 write))
+  (setq *bus-none* (+ *bus-none* 1))
+  (when (or (= *bus-none* 1) (>= *fmt-verbose* 2))
+    (if (= write 1) (say-on 1 "bus: a write") (say-on 1 "bus: a read"))
+    (say 1 " at " (hex a 8) " reaches no RAM and no device; the instruction at " (hex (i386-eip (cpu)) 8)
+         ", thread " (udec *cur*)))
+  nil)
+
 ;;; ---- running ---------------------------------------------------------------------------------------
 
 (defmacro trap-p (pc) `(and (>= ,pc +trap-base+) (< ,pc (+ +trap-base+ (* 4 +trap-count+)))))
