@@ -74,12 +74,17 @@
                  `(+ (slot-offset ,state ,(state-slot state (rf-slot f)))
                      (* ,(floor (rf-width f) 8) ,(rec-guest-slots (third form) state))))))
           (t
+           ;; the elements in turn; a tail that is itself a state reference (REC-STATE-OFF and its kin with a
+           ;; symbol) is translated as one form, and any other atom tail is kept
            (let ((head nil) (tail form))
-             (loop while (consp tail) do
-               (push (rec-guest-slots (car tail) state) head)
-               (setq tail (cdr tail)))
-             (let ((out (nreverse head)))
-               (if tail (nconc out tail) out))))))
+             (loop while (and (consp tail)
+                              (not (and (member (car tail) '(rec-state-off rec-state-width rec-file-off rec-file-width))
+                                        (symbolp (second tail)))))
+                   do (push (rec-guest-slots (car tail) state) head)
+                      (setq tail (cdr tail)))
+             (let ((out (nreverse head))
+                   (rest (if (consp tail) (rec-guest-slots tail state) tail)))
+               (if rest (nconc out rest) out))))))
 
   (defun rec-guest-emitters (guest isa prefix plans)
     "GUEST's emitters from PLANS ((name variant...) ...): (values the
