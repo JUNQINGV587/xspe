@@ -10,7 +10,7 @@
   "a socket command -> (ret errno), the ret signed"
   (apply #'request 4 cmd raw keys)
   (ask h what 3)
-  (list (sext 32 (out32 0)) (out32 1)))
+  (list (sext 32 (reply32 0)) (reply32 1)))
 ;; a buffer in (0x21, AutoSelect) comes as an A descriptor and an empty X one, as the SDK sends a large one
 (defun fill (a n b) (dotimes (i n) (ww8 (+ a i) b)))
 (defun sockaddr (a family port-be b0 b1 b2 b3)
@@ -28,10 +28,10 @@
 (format t "~%---- the registration~%")
 (request 4 0 '(0 0 0 0 0 0 0 0 0 0 #x10000 0) :pid t :copy (list #x77))
 (ask *bsd* "RegisterClient" 1)
-(check "errno 0" (out32 0) 0)
+(check "errno 0" (reply32 0) 0)
 (request 4 36 '(0 0 #x1000c 0) :pid t)
 (ask *bsd* "RegisterClientOunce" 1)
-(check "errno 0" (out32 0) 0)
+(check "errno 0" (reply32 0) 0)
 
 (format t "~%---- the sockets~%")
 (defparameter *l* (first (bsd *bsd* "Socket(AF_INET, SOCK_STREAM)" 2 '(2 1 0))))
@@ -57,13 +57,13 @@
 (check "a second Bind: EINVAL" (bsd *bsd* "Bind again" 13 (list *l*) :a (list (list +in+ 16)) :x (list (list 0 0 0))) '(-1 22))
 (fill +out+ 32 #xEE)
 (check "GetSockName: 16 bytes" (bsd *bsd* "GetSockName" 16 (list *l*) :b (list (list +out+ 16))) '(0 0))
-(check "the length 16" (out32 2) 16)
+(check "the length 16" (reply32 2) 16)
 (check "16, AF_INET, a port of the kit's (49152), 127.0.0.1"
        (loop for i below 8 collect (wr8 (+ +out+ i))) '(16 2 #xC0 0 127 0 0 1))
 (fill +out+ 32 #xEE)
 (check "GetSockName into 8 bytes" (bsd *bsd* "GetSockName, 8 bytes" 16 (list *l*) :b (list (list +out+ 8))) '(0 0))
 (check "the address cut, and the length cut: 8, the byte after it as it was"
-       (list (out32 2) (wr8 (+ +out+ 4)) (wr8 (+ +out+ 8))) '(8 127 #xEE))
+       (list (reply32 2) (wr8 (+ +out+ 4)) (wr8 (+ +out+ 8))) '(8 127 #xEE))
 (check "GetPeerName with no peer: ENOTCONN" (bsd *bsd* "GetPeerName" 15 (list *l*) :b (list (list +out+ 16))) '(-1 107))
 (sockaddr +in+ 2 0 8 8 8 8)
 (check "Bind to an address the console does not have: EADDRNOTAVAIL"
@@ -81,7 +81,7 @@
        '(0 0))
 (fill +out+ 32 #xEE)
 (bsd *bsd* "GetSockOpt SO_RCVTIMEO" 17 (list *u* #xFFFF #x1006) :b (list (list +out+ 16)))
-(check "read back, a timeval of 16 bytes" (list (out32 2) (wr64 +out+) (wr64 (+ +out+ 8))) '(16 0 250000))
+(check "read back, a timeval of 16 bytes" (list (reply32 2) (wr64 +out+) (wr64 (+ +out+ 8))) '(16 0 250000))
 (timeval +in+ 0 1000000)
 (check "a tv_usec of a second: EDOM, as a BSD stack answers"
        (bsd *bsd* "SetSockOpt SO_RCVTIMEO {0, 1000000}" 21 (list *u* #xFFFF #x1006) :a (list (list +in+ 16)) :x (list (list 0 0 0))) '(-1 33))

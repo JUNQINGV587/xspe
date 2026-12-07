@@ -37,11 +37,12 @@
     (setq *handles* (loop for i below n collect (wr32 (+ +msg+ 12 (* 4 i)))))
     (* 16 (ceiling off 16))))
 
-(defun out32 (i)
+;; REPLY32 and REPLY64, not OUT32: the kit's OUT32 (hipc.lisp) appends a word to a reply, in this package too
+(defun reply32 (i)
   "raw output word I of the last reply"
   (wr32 (+ +msg+ (reply-data) 16 (* 4 i))))
-(defun out64 (i)
-  (logior (out32 i) (ash (out32 (+ i 1)) 32)))
+(defun reply64 (i)
+  (logior (reply32 i) (ash (reply32 (+ i 1)) 32)))
 
 ;; send the request at +MSG+ on H: print WHAT, the result, N raw output words
 ;; (none when the result is not 0) and the handles -> the result

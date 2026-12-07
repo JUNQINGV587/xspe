@@ -113,7 +113,8 @@ ok: written
 
 ---- the storages of ILibraryAppletCreator and the user channel, in a domain
 OpenApplicationProxy for a domain: 0 handles 90011
-control ConvertCurrentObjectToDomain: 0
+control ConvertCurrentObjectToDomain: 0 00000001
+ok: the session's object is the domain's object 1
 GetLibraryAppletCreator: 0 object 2
 GetApplicationFunctions: 0 object 3
 CreateStorage(-1): 3EE80

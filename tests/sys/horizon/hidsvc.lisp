@@ -43,7 +43,7 @@
 (check "AcquireNpadStyleSetUpdateEventHandle of id 9: InvalidNpadId" (ask *hid* "Acquire... id 9" 0) #x1589CA)
 (request 4 108 '(2))
 (ask *hid* "GetPlayerLedPattern No3" 2)
-(check "three lights" (out64 0) 7)
+(check "three lights" (reply64 0) 7)
 (request 4 101 '(0 0) :pid t)
 (ask *hid* "GetSupportedNpadStyleSet" 1)
 (request 4 121 '(0 0) :pid t)
