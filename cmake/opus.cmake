@@ -5,6 +5,8 @@
 # from them goes into <build>/opus. Public test data, never in git. Off by default (the vectors are 75 MB):
 #   XSPE_OPUS_REF_DIR      the source of Appendix A (RFC 6716 A.1: the lines that start "   ###", base64, a gzip tar)
 #   XSPE_OPUS_VECTOR_DIR   the vectors: testvectorNN.bit, testvectorNN.dec and testvectorNNm.dec, NN 01 to 12
+# With the source, tools/opusgen makes the decoder's tables (src/lib/opus/gen/*.lisp, committed) from it again: the
+# target opus_gen writes them, and the test opus_gen_regen requires the committed files to be identical.
 include_guard(GLOBAL)
 option(XSPE_OPUS_VECTORS "fetch RFC 6716 and the Opus test vectors of RFC 8251, and add the Opus decoder's conformance tests (tests/lib/opus)" OFF)
 set(XSPE_OPUS_REF_DIR "")
@@ -36,5 +38,9 @@ if(XSPE_OPUS_VECTORS)
         set(XSPE_OPUS_REF_DIR ${xspe_opus_dir}/opus-rfc6716)
         set(XSPE_OPUS_VECTOR_DIR ${xspe_opus_dir}/opus_newvectors)
         message(STATUS "Opus: RFC 6716's source in ${XSPE_OPUS_REF_DIR}, the vectors in ${XSPE_OPUS_VECTOR_DIR}")
+        add_subdirectory(${PROJECT_SOURCE_DIR}/tools/opusgen)
+        add_custom_target(opus_gen
+            COMMAND opusgen --out ${PROJECT_SOURCE_DIR}/src/lib/opus/gen/silktab.lisp ${XSPE_OPUS_REF_DIR}
+            COMMENT "opusgen: src/lib/opus/gen/silktab.lisp from RFC 6716's Appendix A")
     endif()
 endif()

@@ -46,6 +46,9 @@ Limits, said here once:
 | `fixq.lisp` | the fixed-point primitives, named and composed as the reference has them: SILK's `SMULWB`, `SMLAWB`, `SMULWW`, `RSHIFT_ROUND`, `DIV32_varQ`, `INVERSE32_varQ`, `lin2log`, `log2lin`; CELT's `MULT16_32_Q15`, `MULT32_32_Q31`, `PSHR32`, `celt_rcp`, `celt_sqrt`, `celt_rsqrt_norm`, `celt_log2`, `celt_exp2`, `celt_cos_norm`, `frac_div32`, `isqrt32`. `DB_SHIFT` is 10 and `SIG_SHIFT` 12 (`celt/arch.h`). | 1.1 | `silk/SigProc_FIX.h`, `silk/macros.h`, `silk/Inlines.h`, `celt/fixed_generic.h`, `celt/mathops.c` |
 | `ecdec.lisp` | the range decoder: `ec-init`, `ec-decode`, `ec-decode-bin`, `ec-dec-update`, `ec-dec-bit-logp`, `ec-dec-icdf` (a table is an offset into an array of `u8`), `ec-dec-uint`, `ec-dec-bits`, `ec-tell`, `ec-tell-frac`. It reads the frame from the wide space. | 4.1 | `celt/entdec.c`, `celt/entcode.c`, `celt/entcode.h`, `celt/mfrngcod.h` |
 | `packet.lisp` | the TOC byte (`toc-mode`, `toc-bandwidth`, `toc-frame-samples`, `toc-stereo`), the frames of a packet (`opus-parse`, with the self-delimited framing of Appendix B for multistream), `opus-samples`, and the result codes | 3.1, 3.2, 3.4, B | `opus_packet_parse_impl`, `parse_size`, `opus_packet_get_samples_per_frame`, `opus_packet_get_bandwidth`, `opus_decoder_get_nb_samples` in `src/opus_decoder.c` |
+| `gen/silktab.lisp` | SILK's tables (Tables 4 to 53 that the decoder reads), made by `tools/opusgen` from the Appendix A source: one array for each element type (`*silk-u8*`, `*silk-s8*`, `*silk-s16*`) and the offset of each table | 4.2.7 | `silk/tables_*.c`, `silk/pitch_est_tables.c` |
+| `silkdec.lisp` | the SILK layer of an Opus frame: the state of each channel and its rate, the VAD and LBRR flags, the LBRR frames parsed and dropped, the stereo prediction weights and the mid-only flag, and the side information of each SILK frame (frame type, gains, NLSF indices, interpolation, pitch lag and contour, LTP filters and scaling, seed) | 4.2.1 to 4.2.7.7 | `silk_Decode`, `silk_decoder_set_fs`, `silk_init_decoder`, `silk_decode_indices`, `silk_NLSF_unpack`, `silk_stereo_decode_pred` |
+| `silkexc.lisp` | the pulses of the excitation: rate level, pulse counts, shell coding, LSBs and signs | 4.2.7.8.1 to 4.2.7.8.5 | `silk_decode_pulses`, `silk_shell_decoder`, `silk_decode_signs` |
 
 ## Tests
 
@@ -70,3 +73,7 @@ Limits, said here once:
   - `opus_bitread`: the `.bit` reader of the tests (`bitfile.lisp`) on the twelve vectors.
   - `opus_vecmodes`: each packet of the twelve vectors through `opus-parse`: the counts of modes, frame sizes,
     codes and frames, and none refused. The samples at 48 kHz of each vector are the samples of its `.dec` file.
+  - `opus_range_silk`: the SILK symbols of each packet, read as `opus_decode_frame` calls the SILK layer. Each
+    SILK-only packet without a redundant CELT frame ends with the encoder's final range from the `.bit` file: all
+    4512 of them. The 14 with a redundant CELT frame wait for CELT.
+  - `opus_gen_regen`: `gen/silktab.lisp` against a fresh run of `tools/opusgen` on the extracted source.

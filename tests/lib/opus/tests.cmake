@@ -10,7 +10,8 @@ xspe_lower_run(opus_ecround opus_ecround ${opus_lisp} ${CMAKE_CURRENT_LIST_DIR}/
     ${CMAKE_CURRENT_LIST_DIR}/ecround.lisp)
 # With XSPE_OPUS_VECTORS (cmake/opus.cmake): the vectors against the SHA-1s of RFC 8251 section 11, opus_compare.c
 # of RFC 6716 (the judge of section 6) built from the extracted source and checked on a vector against itself, and
-# the vectors' packets as the .bit reader of the decoder's tests reads them, and as OPUS-PARSE frames them.
+# the vectors' packets as the .bit reader of the decoder's tests reads them, and as OPUS-PARSE frames them, the
+# SILK symbols against the encoder's final range, and the generated tables against their generator.
 if(XSPE_OPUS_VECTOR_DIR)
     set(opus_vec ${XSPE_OPUS_VECTOR_DIR}/testvector)
     add_test(NAME opus_vectors_sha1 COMMAND ${CMAKE_COMMAND} -DDIR=${XSPE_OPUS_VECTOR_DIR}
@@ -36,4 +37,16 @@ if(XSPE_OPUS_VECTOR_DIR)
         COMMAND ${CMAKE_COMMAND} ${args} "-DINPUT=${opus_vecmodes}" "-DARGS=${opus_bits}" -DNAME=opus_vecmodes
             -DEXPECTED=${XSPE_GOLDEN_DIR}/opus_vecmodes.out ${xspe_golden_args} -P ${xspe_tests}/lowcmp.cmake)
     set_tests_properties(opus_vecmodes PROPERTIES LABELS "golden;opus")
+    # the SILK symbols of every SILK-only packet without a redundant CELT frame, against the encoder's final range
+    set(opus_range_silk ${opus_lisp} ${CMAKE_CURRENT_LIST_DIR}/bitfile.lisp ${CMAKE_CURRENT_LIST_DIR}/rangesilk.lisp)
+    add_test(NAME opus_range_silk
+        COMMAND ${CMAKE_COMMAND} ${args} "-DINPUT=${opus_range_silk}" "-DARGS=${opus_bits}" -DNAME=opus_range_silk
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/opus_range_silk.out ${xspe_golden_args} -P ${xspe_tests}/lowcmp.cmake)
+    set_tests_properties(opus_range_silk PROPERTIES LABELS "golden;opus")
+    # the committed tables against a fresh run of tools/opusgen on the extracted source
+    add_test(NAME opus_gen_regen
+        COMMAND ${CMAKE_COMMAND} "-DCMD=$<TARGET_FILE:opusgen>;--out;@OUT@;${XSPE_OPUS_REF_DIR}"
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/opusgen/silktab.lisp
+            -DREF=${PROJECT_SOURCE_DIR}/src/lib/opus/gen/silktab.lisp
+            -P ${PROJECT_SOURCE_DIR}/tests/regenfile.cmake)
 endif()

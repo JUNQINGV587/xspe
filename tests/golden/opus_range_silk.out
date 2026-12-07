@@ -1,0 +1,12 @@
+vector 1: 0 SILK-only packets, 0 with the encoder's final range, 0 with a redundant CELT frame, 0 wrong
+vector 2: 1185 SILK-only packets, 1185 with the encoder's final range, 0 with a redundant CELT frame, 0 wrong
+vector 3: 998 SILK-only packets, 998 with the encoder's final range, 0 with a redundant CELT frame, 0 wrong
+vector 4: 1265 SILK-only packets, 1265 with the encoder's final range, 0 with a redundant CELT frame, 0 wrong
+vector 5: 0 SILK-only packets, 0 with the encoder's final range, 0 with a redundant CELT frame, 0 wrong
+vector 6: 0 SILK-only packets, 0 with the encoder's final range, 0 with a redundant CELT frame, 0 wrong
+vector 7: 0 SILK-only packets, 0 with the encoder's final range, 0 with a redundant CELT frame, 0 wrong
+vector 8: 5 SILK-only packets, 4 with the encoder's final range, 1 with a redundant CELT frame, 0 wrong
+vector 9: 5 SILK-only packets, 4 with the encoder's final range, 1 with a redundant CELT frame, 0 wrong
+vector 10: 0 SILK-only packets, 0 with the encoder's final range, 0 with a redundant CELT frame, 0 wrong
+vector 11: 0 SILK-only packets, 0 with the encoder's final range, 0 with a redundant CELT frame, 0 wrong
+vector 12: 1068 SILK-only packets, 1056 with the encoder's final range, 12 with a redundant CELT frame, 0 wrong
