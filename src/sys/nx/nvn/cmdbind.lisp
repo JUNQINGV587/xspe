@@ -1,0 +1,197 @@
+;;;; cmdbind.lisp - the command buffer's binds of handles and buffers, written as Maxwell 3D methods.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;; Copyright 2026 the ScarletNX contributors
+;;;; After ScarletNX's src/nx/gpu/nvn/nvn_cmd.c and nvn_draw.c ([SCARLETNX]).
+;;;;
+;;;; A texture, image or sampler bind writes its handles (8 bytes each) into
+;;;; bank 2 of its stage (bank.lisp), at the slot's place: combined textures
+;;;; from 0x20, separate textures from 0x168, images from 0x120, separate
+;;;; samplers from 0x568. A storage buffer bind writes its descriptor
+;;;; {address, size} into bank 0. ScarletNX replays the same writes into its
+;;;; copies of the banks. A place past the bank's end is said once and not
+;;;; written, as ScarletNX does.
+;;;;
+;;;; A bind of more than 32 handles, or of a negative count, is said once and
+;;;; has no effect, as in ScarletNX. A deferred bind reads its handles or
+;;;; ranges as it is recorded: the GPU of the console reads them as it runs
+;;;; the command (ScarletNX reads them as it replays), which this layer does
+;;;; not describe yet (said once). A bind to the compute stage writes the
+;;;; compute stage's banks, which DispatchCompute does not bind in its QMD yet
+;;;; (said once).
+;;;;
+;;;; The uniform buffers' and vertex buffers' lists are the single binds of
+;;;; state.lisp in a row. A transform feedback buffer is the 3D engine's
+;;;; stream out buffer: its enable, address and size.
+
+(in-package :sys.nx.nvn)
+
+(defun nvn-bind-stage-ok (stage)
+  "1 when STAGE is an NVNshaderStage (0 to 5), else 0 (said once)"
+  (declare (type (signed-byte 32) stage))
+  (if (and (>= stage 0) (<= stage 5))
+      1
+      (progn
+        (when (nvn-refuse 40)
+          (say 0 "nvn: a bind to shader stage " (udec (wrap 32 stage)) ", which is not 0 to 5: not written"))
+        0)))
+
+(defun nvn-bind-said (stage deferred)
+  "say once that a deferred bind reads its handles as recorded, and that a compute bind is not in the QMD"
+  (declare (type (signed-byte 32) stage) (type (unsigned-byte 32) deferred))
+  (when (and (= deferred 1) (nvn-say-once 41))
+    (say 0 "nvn: a deferred bind reads its handles or buffer ranges as it is recorded, not as the GPU runs it"))
+  (when (and (= stage +nvn-stage-compute+) (nvn-say-once 42))
+    (say 0 "nvn: a bind to the compute stage is in the compute driver banks, which DispatchCompute does not bind "
+         "in its QMD yet"))
+  nil)
+
+(defun nvn-emit-bank-handles (cb stage base first n handles)
+  "write N handles (8 bytes each, from guest memory at HANDLES) to bank 2 of STAGE at BASE + 8 * FIRST"
+  (declare (type (unsigned-byte 64) cb handles) (type (unsigned-byte 32) stage base n) (type (signed-byte 32) first))
+  (let* ((at (+ base (* 8 first)))
+         (fit (if (or (< first 0) (> (+ at 8) +bank2-bytes+)) 0 (min n (floor (- +bank2-bytes+ at) 8)))))
+    (declare (type (signed-byte 64) at) (type (unsigned-byte 32) fit))
+    (when (and (< fit n) (nvn-refuse 43))
+      (say 0 "nvn: a handle bound past the driver bank's " (udec +bank2-bytes+) " bytes (slot "
+           (udec (wrap 32 (+ first fit))) "): not written"))
+    (when (> fit 0)
+      (nvn-emit-bank-select cb stage 2 (wrap 32 at))
+      (let ((done 0) (words (* 2 fit)))
+        (declare (type (unsigned-byte 32) done words))
+        (loop while (< done words)
+              do (let ((chunk (min 16 (- words done))))
+                   (declare (type (unsigned-byte 32) chunk))
+                   (nvn-emit-inc cb +nvn-sub-3d+ (mxr :3d load-constant-buffer 0) chunk)
+                   (dotimes (i chunk)
+                     (nvn-emit-word cb (nr32 (+ handles (* 4 (+ done i))))))
+                   (setq done (+ done chunk)))))))
+  nil)
+
+(defun nvn-cmd-bind-handles (cb stage base first n handles deferred)
+  "bind N handles from HANDLES to slots FIRST.. of the table at BASE in bank 2 of STAGE"
+  (declare (type (unsigned-byte 64) cb handles) (type (signed-byte 32) stage first n)
+           (type (unsigned-byte 32) base deferred))
+  (cond ((or (< n 0) (> n 32))
+         (when (nvn-refuse 44)
+           (say 0 "nvn: a bind of " (udec (wrap 32 n)) " handles, not 0 to 32: not written")))
+        ((and (> n 0) (= (nvn-bind-stage-ok stage) 1))
+         (nvn-bind-said stage deferred)
+         (nvn-emit-bank-handles cb (wrap 32 stage) base first (wrap 32 n) handles)))
+  nil)
+
+(defun nvn-cmd-bind-handle (cb stage base slot handle)
+  "bind one HANDLE to SLOT of the table at BASE in bank 2 of STAGE"
+  (declare (type (unsigned-byte 64) cb handle) (type (signed-byte 32) stage slot) (type (unsigned-byte 32) base))
+  (when (= (nvn-bind-stage-ok stage) 1)
+    (nvn-bind-said stage 0)
+    (let ((at (+ base (* 8 slot))))
+      (declare (type (signed-byte 64) at))
+      (if (or (< slot 0) (> (+ at 8) +bank2-bytes+))
+          (when (nvn-refuse 43)
+            (say 0 "nvn: a handle bound past the driver bank's " (udec +bank2-bytes+) " bytes (slot "
+                 (udec (wrap 32 slot)) "): not written"))
+          (progn
+            (nvn-emit-bank-select cb (wrap 32 stage) 2 (wrap 32 at))
+            (nvn-emit-2 cb +nvn-sub-3d+ (mxr :3d load-constant-buffer 0)
+                        (ldb (byte 32 0) handle) (ldb (byte 32 32) handle))))))
+  nil)
+
+(defun nvn-cmd-bind-storage-buffer (cb stage index address size)
+  "write storage buffer INDEX's descriptor {ADDRESS, SIZE} into bank 0 of STAGE"
+  (declare (type (unsigned-byte 64) cb address size) (type (signed-byte 32) stage index))
+  (when (and (= (nvn-bind-stage-ok stage) 1) (>= index 0) (< index 16))
+    (nvn-bind-said stage 0)
+    (nvn-emit-bank-select cb (wrap 32 stage) 0 (wrap 32 (+ (nvn-bank-ssbo (wrap 32 stage)) (* 16 index))))
+    (nvn-emit-inc cb +nvn-sub-3d+ (mxr :3d load-constant-buffer 0) 3)
+    (nvn-emit-word cb (ldb (byte 32 0) address))
+    (nvn-emit-word cb (ldb (byte 32 32) address))
+    (nvn-emit-word cb (ldb (byte 32 0) size)))
+  nil)
+
+(defun nvn-cmd-bind-storage-buffers (cb stage first n ranges deferred)
+  "bind N NVNbufferRanges {address, size} (16 bytes each) from RANGES as storage buffers FIRST.."
+  (declare (type (unsigned-byte 64) cb ranges) (type (signed-byte 32) stage first n) (type (unsigned-byte 32) deferred))
+  (when (and (> n 0) (= deferred 1)) (nvn-bind-said stage 1))
+  (dotimes (i (max 0 n))
+    (nvn-cmd-bind-storage-buffer cb stage (+ first i) (nr64 (+ ranges (* 16 i))) (nr64 (+ ranges (* 16 i) 8))))
+  nil)
+
+(defun nvn-cmd-bind-uniform-buffers (cb stage first n ranges deferred)
+  "bind N NVNbufferRanges from RANGES as uniform buffers FIRST.., each as state.lisp binds one"
+  (declare (type (unsigned-byte 64) cb ranges) (type (signed-byte 32) stage first n) (type (unsigned-byte 32) deferred))
+  (when (and (> n 0) (= deferred 1)) (nvn-bind-said stage 1))
+  (when (>= first 0)
+    (dotimes (i (max 0 n))
+      (nvn-cmd-bind-uniform-buffer cb (wrap 32 stage) (wrap 32 (+ first i))
+                                   (nr64 (+ ranges (* 16 i))) (nr64 (+ ranges (* 16 i) 8)))))
+  nil)
+
+(defun nvn-cmd-bind-vertex-buffers (cb first n ranges)
+  "bind N NVNbufferRanges from RANGES as vertex buffers FIRST..; a range outside 0 to 15 is said once, not bound"
+  (declare (type (unsigned-byte 64) cb ranges) (type (signed-byte 32) first n))
+  (if (or (< n 0) (< first 0) (> (+ first n) 16))
+      (when (nvn-refuse 45)
+        (say 0 "nvn: BindVertexBuffers of " (udec (wrap 32 n)) " from " (udec (wrap 32 first))
+             ", past the 16 streams: not bound"))
+      (dotimes (i n)
+        (nvn-cmd-bind-vertex-buffer cb (wrap 32 (+ first i)) (nr64 (+ ranges (* 16 i))) (nr64 (+ ranges (* 16 i) 8)))))
+  nil)
+
+(defun nvn-cmd-bind-transform-feedback-buffer (cb index address size)
+  "stream out buffer INDEX (0 to 3): on with a non-zero ADDRESS, its address and its SIZE in bytes"
+  (declare (type (unsigned-byte 64) cb address size) (type (signed-byte 32) index))
+  (if (or (< index 0) (> index 3))
+      (when (nvn-refuse 46)
+        (say 0 "nvn: transform feedback buffer " (udec (wrap 32 index)) ", not 0 to 3: not bound"))
+      (progn
+        (nvn-emit-inc cb +nvn-sub-3d+ (mxr :3d set-stream-out-buffer-enable index) 4)
+        (nvn-emit-word cb (if (= address 0) 0 1))
+        (nvn-emit-word cb (ldb (byte 8 32) address))
+        (nvn-emit-word cb (ldb (byte 32 0) address))
+        (nvn-emit-word cb (wrap 32 (min size #x7FFFFFFF)))))
+  nil)
+
+(defun nvn-cmd-bind-transform-feedback-buffers (cb first n ranges)
+  (declare (type (unsigned-byte 64) cb ranges) (type (signed-byte 32) first n))
+  (dotimes (i (max 0 n))
+    (nvn-cmd-bind-transform-feedback-buffer cb (+ first i) (nr64 (+ ranges (* 16 i))) (nr64 (+ ranges (* 16 i) 8))))
+  nil)
+
+;;; ---- the hooks ------------------------------------------------------------------------------------------------
+
+(defhook nvn-command-buffer-bind-texture (cb stage slot h) (nvn-cmd-bind-handle cb stage +bank2-tex+ slot h))
+(defhook nvn-command-buffer-bind-textures (cb stage first n hs)
+  (nvn-cmd-bind-handles cb stage +bank2-tex+ first n hs 0))
+(defhook nvn-command-buffer-bind-textures-deferred (cb stage first n hs)
+  (nvn-cmd-bind-handles cb stage +bank2-tex+ first n hs 1))
+(defhook nvn-command-buffer-bind-separate-texture (cb stage slot h)
+  (nvn-cmd-bind-handle cb stage +bank2-septex+ slot h))
+(defhook nvn-command-buffer-bind-separate-textures (cb stage first n hs)
+  (nvn-cmd-bind-handles cb stage +bank2-septex+ first n hs 0))
+(defhook nvn-command-buffer-bind-separate-textures-deferred (cb stage first n hs)
+  (nvn-cmd-bind-handles cb stage +bank2-septex+ first n hs 1))
+(defhook nvn-command-buffer-bind-separate-sampler (cb stage slot h)
+  (nvn-cmd-bind-handle cb stage +bank2-samp+ slot h))
+(defhook nvn-command-buffer-bind-separate-samplers (cb stage first n hs)
+  (nvn-cmd-bind-handles cb stage +bank2-samp+ first n hs 0))
+(defhook nvn-command-buffer-bind-separate-samplers-deferred (cb stage first n hs)
+  (nvn-cmd-bind-handles cb stage +bank2-samp+ first n hs 1))
+(defhook nvn-command-buffer-bind-image (cb stage slot h) (nvn-cmd-bind-handle cb stage +bank2-img+ slot h))
+(defhook nvn-command-buffer-bind-images (cb stage first n hs) (nvn-cmd-bind-handles cb stage +bank2-img+ first n hs 0))
+(defhook nvn-command-buffer-bind-images-deferred (cb stage first n hs)
+  (nvn-cmd-bind-handles cb stage +bank2-img+ first n hs 1))
+(defhook nvn-command-buffer-bind-storage-buffer (cb stage index addr sz)
+  (nvn-cmd-bind-storage-buffer cb stage index addr sz))
+(defhook nvn-command-buffer-bind-storage-buffers (cb stage first n ranges)
+  (nvn-cmd-bind-storage-buffers cb stage first n ranges 0))
+(defhook nvn-command-buffer-bind-storage-buffers-deferred (cb stage first n ranges)
+  (nvn-cmd-bind-storage-buffers cb stage first n ranges 1))
+(defhook nvn-command-buffer-bind-uniform-buffers (cb stage first n ranges)
+  (nvn-cmd-bind-uniform-buffers cb stage first n ranges 0))
+(defhook nvn-command-buffer-bind-uniform-buffers-deferred (cb stage first n ranges)
+  (nvn-cmd-bind-uniform-buffers cb stage first n ranges 1))
+(defhook nvn-command-buffer-bind-vertex-buffers (cb first n ranges) (nvn-cmd-bind-vertex-buffers cb first n ranges))
+(defhook nvn-command-buffer-bind-transform-feedback-buffer (cb index addr sz)
+  (nvn-cmd-bind-transform-feedback-buffer cb index addr sz))
+(defhook nvn-command-buffer-bind-transform-feedback-buffers (cb first n ranges)
+  (nvn-cmd-bind-transform-feedback-buffers cb first n ranges))

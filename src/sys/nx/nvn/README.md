@@ -16,6 +16,7 @@ and perform all draws, clears, copies, blits and sync.
 |---|---|
 | `package.lisp` | `SYS.NX.NVN` |
 | `defs.lisp` | NVN enums, guest object layouts (fitting ScarletNX's measured SDK footprints), NVN-to-Maxwell format tables, shared state and scratch allocator |
+| `bank.lisp` | The driver's constant banks 0 and 2 of each shader stage (storage buffer descriptors, the point size, the bound handles): their GPU addresses, their first contents, and the binds that a queue writes as it starts |
 | `emit.lisp` | Maxwell pushbuffer word emission into command memory and compact 16-byte control stream records (segment, call, end) |
 | `device.lisp` | `NVNdevice` and `NVNdeviceBuilder`: window origin, depth mode, `GetInteger`, texture/sampler/image handles, timestamps |
 | `mem.lisp` | `NVNmemoryPool` (mapped in Maxwell's GMMU), `NVNbuffer`, `NVNtexture`, `NVNtexturePool` and `NVNsamplerPool` |
@@ -28,4 +29,6 @@ and perform all draws, clears, copies, blits and sync.
 | `sync.lisp` | `NVNsync` (`QueueFenceSync`/`WaitSync`, `CommandBufferFenceSync`/`WaitSync`, `SyncWait` over puller syncpoints) and `NVNevent` (`SignalEvent`/`WaitEvent` over puller semaphores) |
 | `stateget.lisp` | The state objects' getters, which read back the fields that `state.lisp` packs |
 | `debug.lisp` | The calls for NVIDIA's debug tools (labels, markers, groups, checkpoints, the debugger): no effect, with ScarletNX's results |
+| `cmdbind.lisp` | The command buffer's binds of textures, images, samplers and storage buffers (`LOAD_CONSTANT_BUFFER` into the driver's banks), its lists of uniform and vertex buffers, and the transform feedback buffers |
+| `cmdstate.lisp` | The command buffer's lists of viewports, scissors, depth ranges and swizzles, its other dynamic state (depth bounds and clamp, sample mask, provoking vertex, patches, tessellation levels, render enable, conservative raster, subpixel precision), the hints with nothing to write, and its own fields (copy strides, memory callback) |
 | `hooks.lisp` | `nvnBootstrapLoader`, `nvnDeviceGetProcAddress` (FNV-1a 64 lookup at transpile time) and `nvn-trap` (A64 SVC stub dispatch) |

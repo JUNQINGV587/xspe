@@ -48,3 +48,8 @@ xspe_eval_test(nx_nvn_trace ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${XSPE_MME}
 # looked up
 xspe_eval_test(nx_nvn_get ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${XSPE_MME} ${XSPE_SM53_GM20B}
     ${nx_nvn_hz} ${nx_nvn_kern} ${nx_nvn_nn} ${CMAKE_CURRENT_LIST_DIR}/nvnget.lisp)
+# the command buffer's binds into the driver's constant banks (src/sys/nx/nvn/cmdbind.lisp, bank.lisp), its
+# dynamic state and its fields (cmdstate.lisp), run through the 3D engine
+xspe_eval_test(nx_nvn_bind ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${XSPE_MME} ${XSPE_SM53_GM20B}
+    ${nx_nvn_hz} ${nx_nvn_kern} ${nx_nvn_nn} ${CMAKE_CURRENT_LIST_DIR}/nvnhelp.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/nvnbind.lisp)

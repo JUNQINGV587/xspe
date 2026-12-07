@@ -1,0 +1,216 @@
+;; nvnbind.lisp - the command buffer's binds (src/sys/nx/nvn/cmdbind.lisp, bank.lisp) and its dynamic state and
+;; fields (cmdstate.lisp), run through the 3D engine of src/isa/sm53.
+;; SPDX-License-Identifier: GPL-3.0-or-later
+;; The values to check by hand:
+;;  - the queue binds bank 0 and bank 2 of each graphics stage to its constant buffers 0 and 2, and names constant
+;;    buffer 2 for the handles; bank 2 starts with the words 0 to 7, bank 0 with the point size 2047.9375 at 0x610;
+;;  - a handle lands in bank 2 at 0x20 + 8 slot (combined textures), 0x168 + 8 slot (separate textures), 0x120 + 8 slot
+;;    (images), 0x568 + 8 slot (separate samplers), low word first; a storage buffer's {address, size} in bank 0 at
+;;    0x110 (vertex), 0x510 (fragment), 0x410 (geometry), 0x310 (compute) + 16 index;
+;;  - a slot past bank 2's 0xA00 bytes and a bind of 33 handles write nothing;
+;;  - the lists of uniform buffers, vertex buffers and transform feedback buffers set what the single binds set;
+;;  - the viewports, scissors, depth ranges and swizzles from a first index, and the other dynamic state, in the 3D
+;;    engine's registers; a list past the 16 viewports sets nothing;
+;;  - the command buffer's fields come back through their getters, and each name resolves (no 0).
+(in-package :sys.nx.nvn)
+
+(t-reset)
+
+(defun bank32 (stage bank off) (mx-read32 (+ (nvn-bank-gpu stage bank) off)))
+(defun bank64 (stage bank off) (logior (bank32 stage bank off) (ash (bank32 stage bank (+ off 4)) 32)))
+(defun cbaddr (ch grp slot) (aref isa.sm53::*mx-cb-addr* (+ (* ch 90) (* grp 18) slot)))
+(defun put64s (at &rest vs) (loop for v in vs for i from 0 do (nw64 (+ at (* 8 i)) v)))
+(defun put32s (at &rest vs) (loop for v in vs for i from 0 do (nw32 (+ at (* 4 i)) v)))
+
+(let* ((objs (t-setup-basic))
+       (q (third objs))
+       (cb (fourth objs))
+       (ch (nvn-queue-channel q))
+       (arr (+ +t-obj-base+ #x800))
+       (handles (+ +t-obj-base+ #x900)))
+  ;; the queue's binds and the banks' first contents
+  (nvn-queue-finish q)
+  (t-check "banks bound: vertex 0 and 2, fragment 2, bindless slot"
+           (list (= (cbaddr ch 0 0) (nvn-bank-gpu 0 0)) (= (cbaddr ch 0 2) (nvn-bank-gpu 0 2))
+                 (= (cbaddr ch 4 2) (nvn-bank-gpu 1 2)) (mx-r3d ch (mxr :3d set-bindless-texture)))
+           '(t t t 2))
+  (t-check "bank 2 words 0..7, bank 0 point size" (list (bank32 1 2 0) (bank32 1 2 28) (bank32 0 0 #x610))
+           (list 0 7 #x44FFFE00))
+
+  ;; the binds of handles and storage buffers
+  (nvn-cmd-begin-recording cb)
+  (nvn-cmd-bind-handle cb +nvn-stage-vertex+ +bank2-tex+ 3 #x100000005)
+  (put64s handles #x11 #x22 #x33)
+  (nvn-cmd-bind-handles cb +nvn-stage-fragment+ +bank2-tex+ 1 2 handles 0)
+  (nvn-cmd-bind-handles cb +nvn-stage-fragment+ +bank2-septex+ 0 3 handles 1)
+  (nvn-cmd-bind-handles cb +nvn-stage-geometry+ +bank2-samp+ 4 1 handles 0)
+  (nvn-cmd-bind-handle cb +nvn-stage-tess-eval+ +bank2-img+ 2 #xABCD)
+  (nvn-cmd-bind-handle cb +nvn-stage-vertex+ +bank2-tex+ 400 #x77)
+  (nvn-cmd-bind-handles cb +nvn-stage-vertex+ +bank2-tex+ 0 33 handles 0)
+  (nvn-cmd-bind-storage-buffer cb +nvn-stage-geometry+ 2 #x123456789 #x400)
+  (put64s arr #x2000000 #x80 #x3000000 #x100)
+  (nvn-cmd-bind-storage-buffers cb +nvn-stage-compute+ 1 2 arr 0)
+  ;; the lists of uniform, vertex and transform feedback buffers
+  (nvn-cmd-bind-uniform-buffers cb +nvn-stage-fragment+ 1 2 arr 0)
+  (nvn-cmd-bind-vertex-buffers cb 2 2 arr)
+  (nvn-cmd-bind-vertex-buffers cb 15 2 arr)
+  (nvn-cmd-bind-transform-feedback-buffers cb 1 2 arr)
+  (nw64 handles (nvn-cmd-end-recording cb))
+  (nvn-queue-submit-commands q 1 handles)
+  (nvn-queue-finish q)
+  (t-check "combined texture: vertex slot 3" (bank64 0 2 (+ #x20 24)) #x100000005)
+  (t-check "combined textures: fragment slots 1 2" (list (bank64 1 2 #x28) (bank64 1 2 #x30)) '(#x11 #x22))
+  (t-check "separate textures (deferred): fragment 0 1 2"
+           (list (bank64 1 2 #x168) (bank64 1 2 #x170) (bank64 1 2 #x178)) '(#x11 #x22 #x33))
+  (t-check "separate sampler: geometry slot 4" (bank64 2 2 (+ #x568 32)) #x11)
+  (t-check "image: tess eval slot 2" (bank64 4 2 (+ #x120 16)) #xABCD)
+  (t-check "vertex slot 0 untouched by the 33-handle bind" (bank64 0 2 #x20) 0)
+  (t-check "storage buffer: geometry 2" (list (bank64 2 0 (+ #x410 32)) (bank32 2 0 (+ #x410 40)))
+           (list #x123456789 #x400))
+  (t-check "storage buffers: compute 1 2"
+           (list (bank64 5 0 (+ #x310 16)) (bank32 5 0 (+ #x310 24)) (bank64 5 0 (+ #x310 32))
+                 (bank32 5 0 (+ #x310 40)))
+           (list #x2000000 #x80 #x3000000 #x100))
+  (t-check "uniform buffers: fragment slots 4 5" (list (cbaddr ch 4 4) (cbaddr ch 4 5)) '(#x2000000 #x3000000))
+  (t-check "vertex buffers 2 3, not 15 16"
+           (list (mx-r3d ch (mxr :3d set-vertex-stream-a-location-b 2))
+                 (mx-r3d ch (mxr :3d set-vertex-stream-a-location-b 3))
+                 (mx-r3d ch (mxr :3d set-vertex-stream-a-location-b 15)))
+           '(#x2000000 #x3000000 0))
+  (t-check "stream out buffers 1 2: enable, address, size"
+           (list (mx-r3d ch (mxr :3d set-stream-out-buffer-enable 1))
+                 (mx-r3d ch (mxr :3d set-stream-out-buffer-address-b 1))
+                 (mx-r3d ch (mxr :3d set-stream-out-buffer-size 1))
+                 (mx-r3d ch (mxr :3d set-stream-out-buffer-address-b 2))
+                 (mx-r3d ch (mxr :3d set-stream-out-buffer-size 2)))
+           '(1 #x2000000 #x80 #x3000000 #x100))
+
+  ;; the dynamic state
+  (nvn-cmd-begin-recording cb)
+  (put32s arr (f32-bits 10.0) (f32-bits 20.0) (f32-bits 300.0) (f32-bits 200.0)
+          (f32-bits 0.0) (f32-bits 0.0) (f32-bits 64.0) (f32-bits 32.0))
+  (nvn-cmd-set-viewports cb 1 2 arr)
+  (nvn-cmd-set-viewports cb 15 2 arr)
+  (put32s (+ arr #x40) 5 6 100 80)
+  (nvn-cmd-set-scissors cb 2 1 (+ arr #x40))
+  (put32s (+ arr #x60) (f32-bits 0.25) (f32-bits 0.75))
+  (nvn-cmd-set-depth-ranges cb 3 1 (+ arr #x60))
+  (put32s (+ arr #x80) 1 3 4 6)
+  (nvn-cmd-set-viewport-swizzles cb 4 1 (+ arr #x80))
+  (nvn-cmd-set-depth-bounds cb 1 (f32-bits 0.125) (f32-bits 0.5))
+  (nvn-cmd-set-depth-clamp cb 1)
+  (nvn-cmd-set-sample-mask cb #x1234F)
+  (nvn-cmd-set-patch-size cb 3)
+  (nvn-cmd-set-patch-size cb 40)
+  (put32s (+ arr #xA0) (f32-bits 2.0) (f32-bits 3.0) (f32-bits 4.0) (f32-bits 5.0))
+  (nvn-cmd-set-tess-levels cb (+ arr #xA0) 1)
+  (nvn-cmd-set-tess-levels cb (+ arr #xA0) 0)
+  (nvn-cmd-set-render-enable-conditional cb 1 #x1200000040)
+  (nvn-cmd-set-subpixel-precision-bias cb 3 5)
+  (nw64 handles (nvn-cmd-end-recording cb))
+  (nvn-queue-submit-commands q 1 handles)
+  (nvn-queue-finish q)
+  (t-check "viewport 1: scale x y, offset x y, clip"
+           (list (mx-r3d ch (mxr :3d set-viewport-scale-x 1)) (mx-r3d ch (mxr :3d set-viewport-scale-y 1))
+                 (mx-r3d ch (mxr :3d set-viewport-offset-x 1)) (mx-r3d ch (mxr :3d set-viewport-offset-y 1))
+                 (mx-r3d ch (mxr :3d set-viewport-clip-horizontal 1)) (mx-r3d ch (mxr :3d set-viewport-clip-vertical 1)))
+           (list (f32-bits 150.0) (f32-bits 100.0) (f32-bits 160.0) (f32-bits 120.0)
+                 (logior 10 (ash 300 16)) (logior 20 (ash 200 16))))
+  (t-check "viewport 2: scale x, offset y; viewport 15 not set"
+           (list (mx-r3d ch (mxr :3d set-viewport-scale-x 2)) (mx-r3d ch (mxr :3d set-viewport-offset-y 2))
+                 (mx-r3d ch (mxr :3d set-viewport-scale-x 15)))
+           (list (f32-bits 32.0) (f32-bits 16.0) 0))
+  (t-check "scissor 2" (list (mx-r3d ch (mxr :3d set-scissor-enable 2)) (mx-r3d ch (mxr :3d set-scissor-horizontal 2))
+                             (mx-r3d ch (mxr :3d set-scissor-vertical 2)))
+           (list 1 (logior 5 (ash 105 16)) (logior 6 (ash 86 16))))
+  (t-check "depth range 3 (-1..1 mode): scale z, offset z"
+           (list (mx-r3d ch (mxr :3d set-viewport-scale-z 3)) (mx-r3d ch (mxr :3d set-viewport-offset-z 3)))
+           (list (f32-bits 0.25) (f32-bits 0.5)))
+  (t-check "swizzle 4: -x -y +z +w" (mx-r3d ch (mxr :3d set-viewport-coordinate-swizzle 4))
+           (mxw :3d set-viewport-coordinate-swizzle (x neg-x) (y neg-y) (z pos-z) (w pos-w)))
+  (t-check "depth bounds" (list (mx-r3d ch (mxr :3d set-depth-bounds-test)) (mx-r3d ch (mxr :3d set-depth-bounds-min))
+                                (mx-r3d ch (mxr :3d set-depth-bounds-max)))
+           (list 1 (f32-bits 0.125) (f32-bits 0.5)))
+  (t-check "depth clamp" (mx-r3d ch (mxr :3d set-viewport-clip-control))
+           (mxw :3d set-viewport-clip-control (pixel-min-z clamp) (pixel-max-z clamp) (geometry-clip frustum-xy-clip)))
+  (t-check "sample masks" (list (mx-r3d ch (mxr :3d set-sample-mask-x0-y0)) (mx-r3d ch (mxr :3d set-sample-mask-x1-y1)))
+           '(#x234F #x234F))
+  (t-check "patch size 3 (40 ignored)" (mx-r3d ch (mxr :3d set-patch)) 3)
+  (t-check "tessellation levels: outer 0 3, inner 0 1"
+           (list (mx-r3d ch (mxr :3d set-tessellation-lod-u0-or-density)) (mx-r3d ch (mxr :3d set-tessellation-lod-v1))
+                 (mx-r3d ch (mxr :3d set-tg-lod-interior-u)) (mx-r3d ch (mxr :3d set-tg-lod-interior-v)))
+           (list (f32-bits 2.0) (f32-bits 5.0) (f32-bits 2.0) (f32-bits 3.0)))
+  (t-check "render enable: if not equal at 0x1200000040"
+           (list (mx-r3d ch (mxr :3d set-render-enable-a)) (mx-r3d ch (mxr :3d set-render-enable-b))
+                 (mx-r3d ch (mxr :3d set-render-enable-c)))
+           (list #x12 #x40 (mxv :3d set-render-enable-c mode render-if-not-equal)))
+  (t-check "subpixel precision bias: viewports 0 and 15"
+           (list (mx-r3d ch (mxr :3d set-viewport-increase-snap-grid-precision 0))
+                 (mx-r3d ch (mxr :3d set-viewport-increase-snap-grid-precision 15)))
+           '(#x503 #x503))
+
+  (nvn-cmd-finalize cb)
+  (nvn-queue-finalize q))
+
+;; the names resolve, and a few run through the hook trap
+(defun put-name (at s)
+  (dotimes (i (length s)) (nw8 (+ at i) (char-code (char s i))))
+  (nw8 (+ at (length s)) 0)
+  at)
+(defparameter *names*
+  '("nvnCommandBufferBindImage" "nvnCommandBufferBindImages" "nvnCommandBufferBindImagesDeferred"
+    "nvnCommandBufferBindSeparateSampler" "nvnCommandBufferBindSeparateSamplers"
+    "nvnCommandBufferBindSeparateSamplersDeferred" "nvnCommandBufferBindSeparateTexture"
+    "nvnCommandBufferBindSeparateTextures" "nvnCommandBufferBindSeparateTexturesDeferred"
+    "nvnCommandBufferBindStorageBuffer" "nvnCommandBufferBindStorageBuffers"
+    "nvnCommandBufferBindStorageBuffersDeferred" "nvnCommandBufferBindTexture" "nvnCommandBufferBindTextures"
+    "nvnCommandBufferBindTexturesDeferred" "nvnCommandBufferBindTransformFeedbackBuffer"
+    "nvnCommandBufferBindTransformFeedbackBuffers" "nvnCommandBufferBindUniformBuffers"
+    "nvnCommandBufferBindUniformBuffersDeferred" "nvnCommandBufferBindVertexBuffers"
+    "nvnCommandBufferSetViewports" "nvnCommandBufferSetScissors" "nvnCommandBufferSetDepthRanges"
+    "nvnCommandBufferSetViewportSwizzles" "nvnCommandBufferSetDepthBounds" "nvnCommandBufferSetDepthClamp"
+    "nvnCommandBufferSetSampleMask" "nvnCommandBufferSetProvokingVertexMode" "nvnCommandBufferSetPatchSize"
+    "nvnCommandBufferSetInnerTessellationLevels" "nvnCommandBufferSetOuterTessellationLevels"
+    "nvnCommandBufferSetRenderEnable" "nvnCommandBufferSetRenderEnableConditional"
+    "nvnCommandBufferSetConservativeRasterEnable" "nvnCommandBufferSetConservativeRasterDilate"
+    "nvnCommandBufferSetSubpixelPrecisionBias" "nvnCommandBufferBindCoverageModulationTable"
+    "nvnCommandBufferBindShadingRateImage" "nvnCommandBufferShadingRateImagePalette"
+    "nvnCommandBufferSetShadingRatePaletteMode" "nvnCommandBufferSetProgramSubroutines"
+    "nvnCommandBufferSetGeometryProcessingMode" "nvnCommandBufferSetColorReductionEnable"
+    "nvnCommandBufferSetColorReductionThresholds" "nvnCommandBufferSetZCullZF32CompressionEnable"
+    "nvnCommandBufferOverrideSubtileSize" "nvnCommandBufferResolveDepthBuffer"
+    "nvnCommandBufferSetStencilCullCriteria" "nvnCommandBufferSaveZCullData" "nvnCommandBufferRestoreZCullData"
+    "nvnCommandBufferSetShaderScratchMemory" "nvnCommandBufferSetComputeWorkloadPriority"
+    "nvnCommandBufferSetTiledCacheAction" "nvnCommandBufferSetTiledCacheTileSize"
+    "nvnCommandBufferSetRecordingMode" "nvnCommandBufferSetComputeOverlapMode" "nvnCommandBufferDiscardColor"
+    "nvnCommandBufferDiscardDepthStencil" "nvnCommandBufferIsRecording" "nvnCommandBufferSetCopyRowStride"
+    "nvnCommandBufferSetCopyImageStride" "nvnCommandBufferGetCopyRowStride" "nvnCommandBufferGetCopyImageStride"
+    "nvnCommandBufferSetMemoryCallback" "nvnCommandBufferSetMemoryCallbackData"
+    "nvnCommandBufferGetMemoryCallback" "nvnCommandBufferGetMemoryCallbackData"
+    "nvnCommandBufferSetCommandMemoryCallbackEnabled" "nvnCommandBufferSetControlMemoryCallbackEnabled"))
+(defun lookup (name) (nvn-device-get-proc-address 0 (put-name (+ +t-obj-base+ #xF000) name)))
+(let ((zero (remove-if-not (lambda (n) (= (lookup n) 0)) *names*)))
+  (format t "lookups: ~D names, ~D give 0~{ ~A~}~%" (length *names*) (length zero) zero))
+
+(defun trap (name &rest args)
+  "call the stub that NAME's lookup gave, with ARGS in X0.., from 0x400000 -> X0"
+  (let ((cpu (make-a64)) (stub (lookup name)))
+    (loop for a in args for i from 0 do (setf (aref (a64-x cpu) i) a))
+    (setf (aref (a64-x cpu) 30) #x400000)
+    (hook-trap cpu (ldb (byte 16 5) (nr32 stub)))
+    (aref (a64-x cpu) 0)))
+
+(let ((cb (+ +t-obj-base+ #xA00)))
+  (nvn-cmd-initialize cb 0)
+  (trap "nvnCommandBufferSetCopyRowStride" cb 4096)
+  (trap "nvnCommandBufferSetCopyImageStride" cb #xFFFFFFFFFFFFFFF0)
+  (trap "nvnCommandBufferSetMemoryCallback" cb #x8000123)
+  (trap "nvnCommandBufferSetMemoryCallbackData" cb #x9000456)
+  (trap "nvnCommandBufferSetControlMemoryCallbackEnabled" cb 0)
+  (t-check "trap: row stride, image stride (-16), callback, data, switches, recording"
+           (list (trap "nvnCommandBufferGetCopyRowStride" cb) (trap "nvnCommandBufferGetCopyImageStride" cb)
+                 (trap "nvnCommandBufferGetMemoryCallback" cb) (trap "nvnCommandBufferGetMemoryCallbackData" cb)
+                 (nr32 (+ cb +cb-callback-on+)) (trap "nvnCommandBufferIsRecording" cb))
+           (list 4096 #xFFFFFFFFFFFFFFF0 #x8000123 #x9000456 1 0))
+  (nvn-cmd-begin-recording cb)
+  (t-check "trap: recording" (trap "nvnCommandBufferIsRecording" cb) 1))

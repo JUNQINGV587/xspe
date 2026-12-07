@@ -27,6 +27,14 @@
 
 ;;; ---- CopyBufferToTexture & CopyTextureToBuffer -> Maxwell DMA (subchannel 4) -------------------------------
 
+(defun nvn-copy-pitch (cb row-bytes)
+  "the buffer's bytes from a row to the next: CB's copy row stride (SetCopyRowStride, cmdstate.lisp) when it is
+   above 0, else the rows packed (ROW-BYTES)"
+  (declare (type (unsigned-byte 64) cb) (type (unsigned-byte 32) row-bytes))
+  (let ((s (nr32 (+ cb +cb-row-stride+))))
+    (declare (type (unsigned-byte 32) s))
+    (if (and (> s 0) (< s #x80000000)) s row-bytes)))
+
 (defun nvn-cmd-copy-buffer-to-texture (cb src dst-tex dst-view dst-region flags)
   (declare (type (unsigned-byte 64) cb src dst-tex dst-view dst-region)
            (type (unsigned-byte 32) flags) (ignore dst-view flags))
@@ -52,7 +60,7 @@
       (nvn-emit-word cb (ldb (byte 32 0) src))
       (nvn-emit-word cb (ldb (byte 8 32) dgva))
       (nvn-emit-word cb (ldb (byte 32 0) dgva))
-      (nvn-emit-word cb row-bytes)                                               ; PITCH_IN
+      (nvn-emit-word cb (nvn-copy-pitch cb row-bytes))                           ; PITCH_IN (the buffer's)
       (nvn-emit-word cb (if linear (if (> (nr32 (+ dst-tex +tex-stride+)) 0)     ; PITCH_OUT
                                        (nr32 (+ dst-tex +tex-stride+))
                                        (* w bpp))
@@ -111,7 +119,7 @@
                                        (nr32 (+ src-tex +tex-stride+))
                                        (* w bpp))
                             row-bytes))
-      (nvn-emit-word cb row-bytes)
+      (nvn-emit-word cb (nvn-copy-pitch cb row-bytes))                           ; PITCH_OUT (the buffer's)
       (nvn-emit-word cb row-bytes)
       (nvn-emit-word cb rh)
       (if linear

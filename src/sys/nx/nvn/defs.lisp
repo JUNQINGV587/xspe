@@ -248,6 +248,11 @@
 (defconstant +cb-comp-bx+ 96)     ; packed block x/y (u16 each)
 (defconstant +cb-comp-bz+ 100)    ; block z (u16) + shared (u16)
 (defconstant +cb-qmd-gpu+ 104)    ; GPU scratch address for compute QMD
+(defconstant +cb-row-stride+ 112)   ; i32 SetCopyRowStride (cmdstate.lisp), 0 = the copy's own row bytes
+(defconstant +cb-image-stride+ 116) ; i32 SetCopyImageStride
+(defconstant +cb-callback+ 120)     ; u64 SetMemoryCallback (kept, not called: cmdstate.lisp)
+(defconstant +cb-callback-data+ 128) ; u64 SetMemoryCallbackData
+(defconstant +cb-callback-on+ 136)  ; u32 bit 0 the command memory callback on, bit 1 the control memory one
 
 ;; NVNprogram (fits 0x78 for Switch)
 ;; 6 stages x 8 bytes (code GPU address) at +16..+63, plus off_a (VertexA) at +64, block/shared at +72
@@ -279,6 +284,7 @@
 (defconstant +nvn-scratch-cpu+ #x7FD0000000) ; 1 MiB internal scratch (init pushbuffers, syncs, QMDs)
 (defconstant +nvn-scratch-gpu+ #x01000000)   ; mapped at 16 MiB in GMMU
 (defconstant +nvn-scratch-size+ #x100000)
+(defconstant +nvn-scratch-ring+ #xF8000)     ; the ring's end: the driver's constant banks are past it (cmdbind.lisp)
 
 (declaim (type (unsigned-byte 64) *nvn-gva-next* *nvn-scratch-next* *nvn-refused* *nvn-words-written* *nvn-submits*
                *nvn-said* *nvn-now*)
@@ -293,6 +299,8 @@
 (defparameter *nvn-now* 0)
 (declaim (type (unsigned-byte 32) *nvn-debug-domain*))
 (defparameter *nvn-debug-domain* 0)   ; the next ID of nvnDeviceGenerateDebugDomainId (debug.lisp)
+(declaim (type (unsigned-byte 32) *nvn-banks-started*))
+(defparameter *nvn-banks-started* 0)  ; 1: the driver's constant banks have their first contents (bank.lisp)
 
 (defun nvn-say-once (bit)
   (declare (type (unsigned-byte 8) bit))
@@ -317,7 +325,7 @@
   (let ((aligned (logand (+ bytes 255) (lognot 255)))
         (off *nvn-scratch-next*))
     (declare (type (unsigned-byte 32) aligned) (type (unsigned-byte 64) off))
-    (when (> (+ off aligned) +nvn-scratch-size+)
+    (when (> (+ off aligned) +nvn-scratch-ring+)
       (setq off 0))
     (setq *nvn-scratch-next* (+ off aligned))
     (+ +nvn-scratch-gpu+ off)))
@@ -326,7 +334,7 @@
   "reset NVN HLE state (for tests and machine boot)"
   (setq *nvn-gva-next* +nvn-gva-base+ *nvn-scratch-next* 0 *nvn-scratch-mapped* 0
         *nvn-refused* 0 *nvn-words-written* 0 *nvn-submits* 0 *nvn-said* 0 *nvn-now* 0
-        *nvn-debug-domain* 0)
+        *nvn-debug-domain* 0 *nvn-banks-started* 0)
   nil)
 
 ;;; ---- NVN format -> Maxwell color/depth/vertex format codes (nvn_tic_format.inc, [SCARLETNX]) ---------------

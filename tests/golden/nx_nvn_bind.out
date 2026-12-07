@@ -1,0 +1,35 @@
+ok banks bound: vertex 0 and 2, fragment 2, bindless slot: (T T T 2)
+ok bank 2 words 0..7, bank 0 point size: (0 7 1157627392)
+nvn: a deferred bind reads its handles or buffer ranges as it is recorded, not as the GPU runs it
+nvn: a handle bound past the driver bank's 2560 bytes (slot 400): not written
+nvn: a bind of 33 handles, not 0 to 32: not written
+nvn: a bind to the compute stage is in the compute driver banks, which DispatchCompute does not bind in its QMD yet
+nvn: BindVertexBuffers of 2 from 15, past the 16 streams: not bound
+ok combined texture: vertex slot 3: 4294967301
+ok combined textures: fragment slots 1 2: (17 34)
+ok separate textures (deferred): fragment 0 1 2: (17 34 51)
+ok separate sampler: geometry slot 4: 17
+ok image: tess eval slot 2: 43981
+ok vertex slot 0 untouched by the 33-handle bind: 0
+ok storage buffer: geometry 2: (4886718345 1024)
+ok storage buffers: compute 1 2: (33554432 128 50331648 256)
+ok uniform buffers: fragment slots 4 5: (33554432 50331648)
+ok vertex buffers 2 3, not 15 16: (33554432 50331648 0)
+ok stream out buffers 1 2: enable, address, size: (1 33554432 128 50331648 256)
+nvn: a list of 2 from 15 viewports, outside the 16 viewports: not set
+ok viewport 1: scale x y, offset x y, clip: (1125515264 1120403456 1126170624 1123024896 19660810 13107220)
+ok viewport 2: scale x, offset y; viewport 15 not set: (1107296256 1098907648 0)
+ok scissor 2: (1 6881285 5636102)
+ok depth range 3 (-1..1 mode): scale z, offset z: (1048576000 1056964608)
+ok swizzle 4: -x -y +z +w: 25649
+ok depth bounds: (1 1040187392 1056964608)
+ok depth clamp: 4120
+ok sample masks: (9039 9039)
+ok patch size 3 (40 ignored): 3
+ok tessellation levels: outer 0 3, inner 0 1: (1073741824 1084227584 1073741824 1077936128)
+ok render enable: if not equal at 0x1200000040: (18 64 4)
+ok subpixel precision bias: viewports 0 and 15: (1283 1283)
+lookups: 69 names, 0 give 0
+ok trap: row stride, image stride (-16), callback, data, switches, recording: (4096 18446744073709551600 134218019 150996054 1 0)
+ok trap: recording: 1
+[exit 0]

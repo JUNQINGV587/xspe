@@ -5,6 +5,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
     ${CMAKE_CURRENT_LIST_DIR}/defs.lisp
     ${CMAKE_CURRENT_LIST_DIR}/emit.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/bank.lisp
     ${CMAKE_CURRENT_LIST_DIR}/device.lisp
     ${CMAKE_CURRENT_LIST_DIR}/mem.lisp
     ${CMAKE_CURRENT_LIST_DIR}/queue.lisp
@@ -16,4 +17,6 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/sync.lisp
     ${CMAKE_CURRENT_LIST_DIR}/stateget.lisp
     ${CMAKE_CURRENT_LIST_DIR}/debug.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/cmdbind.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/cmdstate.lisp
     ${CMAKE_CURRENT_LIST_DIR}/hooks.lisp)

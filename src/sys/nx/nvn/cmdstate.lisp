@@ -1,0 +1,290 @@
+;;;; cmdstate.lisp - the command buffer's lists of viewports and scissors, its other dynamic state and its own fields.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;; Copyright 2026 the ScarletNX contributors
+;;;; After ScarletNX's src/nx/gpu/nvn/nvn_cmd.c and nvn_draw.c ([SCARLETNX]).
+;;;;
+;;;; Each setter writes the 3D engine's methods for the state that
+;;;; ScarletNX records for it: the viewports, scissors, depth ranges and
+;;;; swizzles from a first index; the depth bounds (the switch, and the two
+;;;; bounds only when it is on); the depth clamp (the clip control's pixel
+;;;; clamps and its geometry clip: XY only when on, XYZ when off); the sample
+;;;; mask in the four masks of a pixel's quad; the provoking vertex, the patch
+;;;; size and the tessellation levels; the render enable and its condition;
+;;;; conservative raster; and the subpixel precision bias, the snap grid's
+;;;; precision of each of the 16 viewports.
+;;;;
+;;;; The hints of the hardware that ScarletNX records nothing for write
+;;;; nothing here too: color reduction, ZCull's criteria, data, compression
+;;;; and decompression, the tiled cache, the subtile size, the shader scratch
+;;;; memory, the compute workload priority, the recording and compute overlap
+;;;; modes, and the discards (a discarded target keeps its contents, which is
+;;;; one of the results that a discard allows). A geometry processing mode
+;;;; other than 0 is said once.
+;;;;
+;;;; GM20B's class has no method for the conservative raster dilation, the
+;;;; coverage modulation table, the shading rate image and its palette, or the
+;;;; program subroutines: each one is said once and has no effect.
+;;;;
+;;;; The copy strides, the memory callback and its data, and the switches of
+;;;; the two memory callbacks are fields of the command buffer (defs.lisp).
+;;;; The copies of copy.lisp read the row stride. The callback is kept for
+;;;; its getter: a command buffer that runs out of memory says so
+;;;; (emit.lisp), and does not call it.
+
+(in-package :sys.nx.nvn)
+
+(defun nvn-list-ok (first n what)
+  "1 when the list of N from FIRST is in the 16 viewports (N > 0), else 0 (said once)"
+  (declare (type (signed-byte 32) first n) (type (unsigned-byte 32) what))
+  (if (and (> n 0) (>= first 0) (< first 16) (<= n (- 16 first)))
+      1
+      (progn
+        (when (nvn-refuse 47)
+          (say-on 0 "nvn: a list of " (udec (wrap 32 n)) " from " (udec (wrap 32 first)))
+          (case what
+            (0 (say-on 0 " viewports"))
+            (1 (say-on 0 " scissors"))
+            (2 (say-on 0 " depth ranges"))
+            (otherwise (say-on 0 " viewport swizzles")))
+          (say 0 ", outside the 16 viewports: not set"))
+        0)))
+
+;;; ---- viewports, scissors, depth ranges, swizzles ---------------------------------------------------------------
+
+(defun nvn-cmd-set-viewport-index (cb i xb yb wb hb)
+  "viewport I from the IEEE single bit patterns XB YB WB HB (an NVNviewport)"
+  (declare (type (unsigned-byte 64) cb) (type (unsigned-byte 32) i xb yb wb hb))
+  (let* ((sx (* 0.5 (bits-f32 wb)))
+         (sy (* 0.5 (bits-f32 hb)))
+         (tx (+ (bits-f32 xb) sx))
+         (ty (+ (bits-f32 yb) sy))
+         (x (fcvt-to-int :f32 :rtz xb 0 #xFFFF))
+         (y (fcvt-to-int :f32 :rtz yb 0 #xFFFF))
+         (w (fcvt-to-int :f32 :rtz wb 0 #xFFFF))
+         (h (fcvt-to-int :f32 :rtz hb 0 #xFFFF)))
+    (declare (type single-float sx sy tx ty) (type (unsigned-byte 32) x y w h))
+    (nvn-emit-2 cb +nvn-sub-3d+ (mxr :3d set-viewport-scale-x i) (f32-bits sx) (f32-bits sy))
+    (nvn-emit-2 cb +nvn-sub-3d+ (mxr :3d set-viewport-offset-x i) (f32-bits tx) (f32-bits ty))
+    (nvn-emit-1 cb +nvn-sub-3d+ (mxr :3d set-viewport-clip-horizontal i) (logior x (ash w 16)))
+    (nvn-emit-1 cb +nvn-sub-3d+ (mxr :3d set-viewport-clip-vertical i) (logior y (ash h 16))))
+  nil)
+
+(defun nvn-cmd-set-viewports (cb first n v)
+  "viewports FIRST.. from N NVNviewports {x, y, w, h} (16 bytes each) at V"
+  (declare (type (unsigned-byte 64) cb v) (type (signed-byte 32) first n))
+  (when (= (nvn-list-ok first n 0) 1)
+    (nvn-emit-imm cb +nvn-sub-3d+ (mxr :3d set-viewport-scale-offset) 1)
+    (dotimes (k n)
+      (let ((at (+ v (* 16 k))))
+        (declare (type (unsigned-byte 64) at))
+        (nvn-cmd-set-viewport-index cb (wrap 32 (+ first k)) (nr32 at) (nr32 (+ at 4)) (nr32 (+ at 8))
+                                    (nr32 (+ at 12))))))
+  nil)
+
+(defun nvn-cmd-set-scissors (cb first n rects)
+  "scissors FIRST.. from N rectangles {x, y, w, h} (4 integers each) at RECTS"
+  (declare (type (unsigned-byte 64) cb rects) (type (signed-byte 32) first n))
+  (when (= (nvn-list-ok first n 1) 1)
+    (dotimes (k n)
+      (let* ((at (+ rects (* 16 k)))
+             (i (wrap 32 (+ first k)))
+             (x (sext 32 (nr32 at)))
+             (y (sext 32 (nr32 (+ at 4))))
+             (x0 (max 0 x))
+             (y0 (max 0 y))
+             (x1 (max 0 (+ x (sext 32 (nr32 (+ at 8))))))
+             (y1 (max 0 (+ y (sext 32 (nr32 (+ at 12)))))))
+        (declare (type (unsigned-byte 64) at) (type (unsigned-byte 32) i)
+                 (type (signed-byte 32) x y) (type (signed-byte 34) x0 y0 x1 y1))
+        (nvn-emit-imm cb +nvn-sub-3d+ (mxr :3d set-scissor-enable i) 1)
+        (nvn-emit-1 cb +nvn-sub-3d+ (mxr :3d set-scissor-horizontal i)
+                    (logior (logand x0 #xFFFF) (ash (logand x1 #xFFFF) 16)))
+        (nvn-emit-1 cb +nvn-sub-3d+ (mxr :3d set-scissor-vertical i)
+                    (logior (logand y0 #xFFFF) (ash (logand y1 #xFFFF) 16))))))
+  nil)
+
+(defun nvn-cmd-set-depth-ranges (cb first n ranges)
+  "the depth ranges of viewports FIRST.. from N NVNdepthRanges {near, far} (2 floats each) at RANGES, as
+   state.lisp's nvn-cmd-set-depth-range sets viewport 0's"
+  (declare (type (unsigned-byte 64) cb ranges) (type (signed-byte 32) first n))
+  (when (= (nvn-list-ok first n 2) 1)
+    (let* ((dev (nr64 (+ cb +cb-device+)))
+           (from0 (and (/= dev 0) (= (nr32 (+ dev +dev-depth-mode+)) +nvn-depth-zero+))))
+      (declare (type (unsigned-byte 64) dev))
+      (dotimes (k n)
+        (let* ((i (wrap 32 (+ first k)))
+               (nf (bits-f32 (nr32 (+ ranges (* 8 k)))))
+               (ff (bits-f32 (nr32 (+ ranges (* 8 k) 4))))
+               (sz (if from0 (- ff nf) (* 0.5 (- ff nf))))
+               (tz (if from0 nf (* 0.5 (+ ff nf)))))
+          (declare (type (unsigned-byte 32) i) (type single-float nf ff sz tz))
+          (nvn-emit-1 cb +nvn-sub-3d+ (mxr :3d set-viewport-scale-z i) (f32-bits sz))
+          (nvn-emit-1 cb +nvn-sub-3d+ (mxr :3d set-viewport-offset-z i) (f32-bits tz))))))
+  nil)
+
+(defun nvn-cmd-set-viewport-swizzles (cb first n swizzles)
+  "the swizzles of viewports FIRST.. from N groups of four NVNviewportSwizzles (4 bytes each) at SWIZZLES: their
+   values are the 3D engine's (+x 0, -x 1, +y 2 ... -w 7)"
+  (declare (type (unsigned-byte 64) cb swizzles) (type (signed-byte 32) first n))
+  (when (= (nvn-list-ok first n 3) 1)
+    (dotimes (k n)
+      (let ((w 0))
+        (declare (type (unsigned-byte 32) w))
+        (dotimes (c 4)
+          (setq w (logior w (ash (logand (nr32 (+ swizzles (* 16 k) (* 4 c))) 7) (* 4 c)))))
+        (nvn-emit-1 cb +nvn-sub-3d+ (mxr :3d set-viewport-coordinate-swizzle (wrap 32 (+ first k))) w))))
+  nil)
+
+;;; ---- the other dynamic state ----------------------------------------------------------------------------------
+
+(defun nvn-cmd-set-depth-bounds (cb on min-bits max-bits)
+  (declare (type (unsigned-byte 64) cb) (type (unsigned-byte 32) on min-bits max-bits))
+  (nvn-emit-imm cb +nvn-sub-3d+ (mxr :3d set-depth-bounds-test) on)
+  (when (= on 1)
+    (nvn-emit-2 cb +nvn-sub-3d+ (mxr :3d set-depth-bounds-min) min-bits max-bits))
+  nil)
+
+(defun nvn-cmd-set-depth-clamp (cb on)
+  (declare (type (unsigned-byte 64) cb) (type (unsigned-byte 32) on))
+  (nvn-emit-1 cb +nvn-sub-3d+ (mxr :3d set-viewport-clip-control)
+              (if (= on 1)
+                  (mxw :3d set-viewport-clip-control (pixel-min-z clamp) (pixel-max-z clamp)
+                       (geometry-clip frustum-xy-clip))
+                  (mxw :3d set-viewport-clip-control (pixel-min-z clip) (pixel-max-z clip)
+                       (geometry-clip frustum-xyz-clip))))
+  nil)
+
+(defun nvn-cmd-set-sample-mask (cb mask)
+  "MASK's 16 low bits in the sample masks of the four pixels of a quad"
+  (declare (type (unsigned-byte 64) cb) (type (unsigned-byte 32) mask))
+  (nvn-emit-inc cb +nvn-sub-3d+ (mxr :3d set-sample-mask-x0-y0) 4)
+  (dotimes (k 4) (nvn-emit-word cb (logand mask #xFFFF)))
+  nil)
+
+(defun nvn-cmd-set-patch-size (cb size)
+  "the vertices of a patch, 1 to 32: another size is ignored, as ScarletNX does"
+  (declare (type (unsigned-byte 64) cb) (type (signed-byte 32) size))
+  (when (and (> size 0) (<= size 32))
+    (nvn-emit-imm cb +nvn-sub-3d+ (mxr :3d set-patch) (wrap 32 size)))
+  nil)
+
+(defun nvn-cmd-set-tess-levels (cb levels outer)
+  "the 4 outer (OUTER 1) or 2 inner tessellation levels, floats at LEVELS"
+  (declare (type (unsigned-byte 64) cb levels) (type (unsigned-byte 32) outer))
+  (if (= outer 1)
+      (progn
+        (nvn-emit-inc cb +nvn-sub-3d+ (mxr :3d set-tessellation-lod-u0-or-density) 4)
+        (dotimes (k 4) (nvn-emit-word cb (nr32 (+ levels (* 4 k))))))
+      (nvn-emit-2 cb +nvn-sub-3d+ (mxr :3d set-tg-lod-interior-u) (nr32 levels) (nr32 (+ levels 4))))
+  nil)
+
+(defun nvn-cmd-set-render-enable-conditional (cb mode address)
+  "render only when the two values at ADDRESS are equal (MODE 0) or not equal (MODE 1)"
+  (declare (type (unsigned-byte 64) cb address) (type (unsigned-byte 32) mode))
+  (nvn-emit-inc cb +nvn-sub-3d+ (mxr :3d set-render-enable-a) 3)
+  (nvn-emit-word cb (ldb (byte 8 32) address))
+  (nvn-emit-word cb (ldb (byte 32 0) address))
+  (nvn-emit-word cb (if (= (logand mode 1) 0)
+                        (mxv :3d set-render-enable-c mode render-if-equal)
+                        (mxv :3d set-render-enable-c mode render-if-not-equal)))
+  nil)
+
+(defun nvn-cmd-set-subpixel-precision-bias (cb x y)
+  "the extra subpixel bits X and Y (0 to 8) of each viewport's snap grid; others are ignored, as ScarletNX does"
+  (declare (type (unsigned-byte 64) cb) (type (signed-byte 32) x y))
+  (when (and (>= x 0) (<= x 8) (>= y 0) (<= y 8))
+    (dotimes (i 16)
+      (nvn-emit-1 cb +nvn-sub-3d+ (mxr :3d set-viewport-increase-snap-grid-precision i)
+                  (logior (wrap 32 x) (ash (wrap 32 y) 8)))))
+  nil)
+
+(defun nvn-cmd-no-method (bit what)
+  "say once that GM20B's class has no method for WHAT"
+  (declare (type (unsigned-byte 8) bit) (type (unsigned-byte 32) what))
+  (when (nvn-refuse bit)
+    (say-on 0 "nvn: ")
+    (case what
+      (0 (say-on 0 "SetConservativeRasterDilate"))
+      (1 (say-on 0 "BindCoverageModulationTable"))
+      (2 (say-on 0 "BindShadingRateImage"))
+      (3 (say-on 0 "ShadingRateImagePalette"))
+      (4 (say-on 0 "SetShadingRatePaletteMode"))
+      (otherwise (say-on 0 "SetProgramSubroutines")))
+    (say 0 " has no method in GM20B's class: no effect"))
+  nil)
+
+(defun nvn-cmd-set-geometry-processing-mode (mode)
+  (declare (type (signed-byte 32) mode))
+  (when (and (/= mode 0) (nvn-say-once 54))
+    (say 0 "nvn: geometry processing mode " (udec (wrap 32 mode)) ": no effect"))
+  nil)
+
+;;; ---- the command buffer's own fields ---------------------------------------------------------------------------
+
+(defun nvn-cmd-set-callback-on (cb bit on)
+  (declare (type (unsigned-byte 64) cb) (type (unsigned-byte 32) bit on))
+  (let ((w (nr32 (+ cb +cb-callback-on+))))
+    (declare (type (unsigned-byte 32) w))
+    (nw32 (+ cb +cb-callback-on+) (if (= on 1) (logior w (ash 1 bit)) (logand w (lognot (ash 1 bit))))))
+  nil)
+
+;;; ---- the hooks ------------------------------------------------------------------------------------------------
+
+(defhook nvn-command-buffer-set-viewports (cb first n v) (nvn-cmd-set-viewports cb first n v))
+(defhook nvn-command-buffer-set-scissors (cb first n rects) (nvn-cmd-set-scissors cb first n rects))
+(defhook nvn-command-buffer-set-depth-ranges (cb first n ranges) (nvn-cmd-set-depth-ranges cb first n ranges))
+(defhook nvn-command-buffer-set-viewport-swizzles (cb first n sw) (nvn-cmd-set-viewport-swizzles cb first n sw))
+(defhook nvn-command-buffer-set-depth-bounds (cb on lo hi) (nvn-cmd-set-depth-bounds cb on lo hi))
+(defhook nvn-command-buffer-set-depth-clamp (cb on) (nvn-cmd-set-depth-clamp cb on))
+(defhook nvn-command-buffer-set-sample-mask (cb mask) (nvn-cmd-set-sample-mask cb (wrap 32 mask)))
+(defhook nvn-command-buffer-set-provoking-vertex-mode (cb mode)
+  (nvn-emit-imm cb +nvn-sub-3d+ (mxr :3d set-provoking-vertex) (logand (wrap 32 mode) 1)))
+(defhook nvn-command-buffer-set-patch-size (cb size) (nvn-cmd-set-patch-size cb size))
+(defhook nvn-command-buffer-set-inner-tessellation-levels (cb levels) (nvn-cmd-set-tess-levels cb levels 0))
+(defhook nvn-command-buffer-set-outer-tessellation-levels (cb levels) (nvn-cmd-set-tess-levels cb levels 1))
+(defhook nvn-command-buffer-set-render-enable (cb on)
+  (nvn-emit-imm cb +nvn-sub-3d+ (mxr :3d set-render-enable-c)
+                (if (= on 1) (mxv :3d set-render-enable-c mode true) (mxv :3d set-render-enable-c mode false))))
+(defhook nvn-command-buffer-set-render-enable-conditional (cb mode addr)
+  (nvn-cmd-set-render-enable-conditional cb (wrap 32 mode) addr))
+(defhook nvn-command-buffer-set-conservative-raster-enable (cb on)
+  (nvn-emit-imm cb +nvn-sub-3d+ (mxr :3d set-conservative-raster) on))
+(defhook nvn-command-buffer-set-conservative-raster-dilate (cb dilate) (nvn-cmd-no-method 48 0))
+(defhook nvn-command-buffer-set-subpixel-precision-bias (cb x y) (nvn-cmd-set-subpixel-precision-bias cb x y))
+(defhook nvn-command-buffer-bind-coverage-modulation-table (cb entries) (nvn-cmd-no-method 49 1))
+(defhook nvn-command-buffer-bind-shading-rate-image (cb tex view) (nvn-cmd-no-method 50 2))
+(defhook nvn-command-buffer-shading-rate-image-palette (cb vp n rates) (nvn-cmd-no-method 51 3))
+(defhook nvn-command-buffer-set-shading-rate-palette-mode (cb mode) (nvn-cmd-no-method 52 4))
+(defhook nvn-command-buffer-set-program-subroutines (cb prog stage first n values) (nvn-cmd-no-method 53 5))
+(defhook nvn-command-buffer-set-geometry-processing-mode (cb mode) (nvn-cmd-set-geometry-processing-mode mode))
+
+;; the hints with nothing to write, as ScarletNX records nothing for them
+(defhook nvn-command-buffer-set-color-reduction-enable (cb on) 0)
+(defhook nvn-command-buffer-set-color-reduction-thresholds (cb fc cons aggr) 0)
+(defhook nvn-command-buffer-set-zcull-zf32-compression-enable (cb on) 0)
+(defhook nvn-command-buffer-override-subtile-size (cb on size) 0)
+(defhook nvn-command-buffer-resolve-depth-buffer (cb) 0)
+(defhook nvn-command-buffer-set-stencil-cull-criteria (cb fn ref mask) 0)
+(defhook nvn-command-buffer-save-zcull-data (cb addr sz) 0)
+(defhook nvn-command-buffer-restore-zcull-data (cb addr sz) 0)
+(defhook nvn-command-buffer-set-shader-scratch-memory (cb pool off sz) 0)
+(defhook nvn-command-buffer-set-compute-workload-priority (cb priority) 0)
+(defhook nvn-command-buffer-set-tiled-cache-action (cb action) 0)
+(defhook nvn-command-buffer-set-tiled-cache-tile-size (cb w h) 0)
+(defhook nvn-command-buffer-set-recording-mode (cb mode) 0)
+(defhook nvn-command-buffer-set-compute-overlap-mode (cb mode) 0)
+(defhook nvn-command-buffer-discard-color (cb index) 0)
+(defhook nvn-command-buffer-discard-depth-stencil (cb) 0)
+
+;; the command buffer's own fields
+(defhook nvn-command-buffer-is-recording (cb) (if (= (nr32 (+ cb +cb-recording+)) 0) 0 1))
+(defhook nvn-command-buffer-set-copy-row-stride (cb stride) (nw32 (+ cb +cb-row-stride+) (wrap 32 stride)))
+(defhook nvn-command-buffer-set-copy-image-stride (cb stride) (nw32 (+ cb +cb-image-stride+) (wrap 32 stride)))
+(defhook nvn-command-buffer-get-copy-row-stride (cb) (sext 32 (nr32 (+ cb +cb-row-stride+))))
+(defhook nvn-command-buffer-get-copy-image-stride (cb) (sext 32 (nr32 (+ cb +cb-image-stride+))))
+(defhook nvn-command-buffer-set-memory-callback (cb fn) (nw64 (+ cb +cb-callback+) fn))
+(defhook nvn-command-buffer-set-memory-callback-data (cb data) (nw64 (+ cb +cb-callback-data+) data))
+(defhook nvn-command-buffer-get-memory-callback (cb) (nr64 (+ cb +cb-callback+)))
+(defhook nvn-command-buffer-get-memory-callback-data (cb) (nr64 (+ cb +cb-callback-data+)))
+(defhook nvn-command-buffer-set-command-memory-callback-enabled (cb on) (nvn-cmd-set-callback-on cb 0 on))
+(defhook nvn-command-buffer-set-control-memory-callback-enabled (cb on) (nvn-cmd-set-callback-on cb 1 on))
