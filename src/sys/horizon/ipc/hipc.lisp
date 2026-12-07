@@ -96,7 +96,7 @@
 
 ;; *RP-OBJ*: an object out, its index + 1 (0: none, a handle or id of 0)
 (declaim (type (unsigned-byte 32) *rp-rc* *rp-size*)
-         (type (unsigned-byte 8) *rp-ncopy* *rp-nmove* *rp-nobj*)
+         (type (unsigned-byte 8) *rp-ncopy* *rp-nmove* *rp-nobj* *rp-nmoves* *rp-nids*)
          (type (simple-array (unsigned-byte 8) (256)) *rp-out*)
          (type (simple-array (unsigned-byte 32) (8)) *rp-copy* *rp-move* *rp-obj* *rp-ids*)
          (type (simple-array (unsigned-byte 32) (24)) *rp-moves*))
@@ -111,6 +111,8 @@
 (defparameter *rp-obj* (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *rp-ids* (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *rp-moves* (make-array 24 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *rp-nmoves* 0)     ; the move handles RESPOND wrote (*RP-MOVES*), for the trace
+(defparameter *rp-nids* 0)       ; the object ids it wrote (*RP-IDS*)
 
 (defun rq-clear (msg size ses)
   "a new request at MSG, the client's SIZE bytes, on session SES"
@@ -119,7 +121,7 @@
         *rq-raw-size* 0 *rq-has-pid* 0 *rq-pid* 0 *rq-ncopy* 0 *rq-kernel-rc* 0 *rq-header-rc* 0
         *rq-domain-rc* 0 *rq-domain* 0 *rq-dom-obj* 0 *rq-nin-obj* 0 *rq-tipc* 0 *rq-close* 0
         *rq-data* 0 *rq-raw-end* 0 *rq-ndata* 0
-        *rp-rc* 0 *rp-size* 0 *rp-ncopy* 0 *rp-nmove* 0 *rp-nobj* 0)
+        *rp-rc* 0 *rp-size* 0 *rp-ncopy* 0 *rp-nmove* 0 *rp-nobj* 0 *rp-nmoves* 0 *rp-nids* 0)
   (dotimes (k 5) (setf (aref *rq-nbuf* k) 0))
   (dotimes (i 256) (setf (aref *rp-out* i) 0))
   nil)
@@ -294,6 +296,7 @@
     (when (> size limit)
       (ipc-say 1 "ipc: a reply of 0x" (hex size 3) " bytes is more than its message holds: cut to 0x" (hex limit 3))
       (setq size limit))
+    (setq *rp-nmoves* nmove *rp-nids* nids)
     (setq words (if (= *rq-tipc* 1) (ash (+ 4 size) -2) (ash (+ 16 hdrs size (* 4 nids)) -2)))
     (ww32 m (if (= *rq-tipc* 1) *rq-type* 0))
     (ww32 (+ m 4) (logior words (if (> off 8) #x80000000 0)))

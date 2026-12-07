@@ -670,10 +670,33 @@
 (defsvc get-system-tick
   (a64-counter cpu))
 
+;; the trace of an svcBreak (*HORIZON-TRACE*, --log 4), notices too, before the process ends: the thread, the
+;; SVC's address and the return address (x30), the reason, the info's address and size, then the 64 bytes at
+;; the info's address, as far as they are mapped, read at the call (the info may be a stack frame's), 16 to a
+;; line, in the guest's order
+(defun break-trace (cpu reason info size)
+  (declare (type a64 cpu) (type (unsigned-byte 64) reason info size))
+  (when (= *horizon-trace* 1)
+    (let ((n (vm-readable-len info 64)))
+      (declare (type (unsigned-byte 64) n))
+      (say 0 "nx: [trace] thread " (udec (aref *k-id* *thr-current*)) ", svcBreak at " (hex (wrap 64 (- (a64-pc cpu) 4)) 10)
+           ", lr " (hex (aref (a64-x cpu) 30) 10) ", reason " (hex reason 8) ", info " (hex info 10)
+           ", size " (hex size 8) ", 0x" (hex n 2) " bytes readable")
+      (dotimes (row (ash (+ n 15) -4))
+        (host-write-string "nx: [trace]   +")
+        (host-write-hex (* row 16) 2)
+        (host-write-string ":")
+        (dotimes (i (min 16 (- n (* row 16))))
+          (when (= (logand i 3) 0) (host-write-string " "))
+          (host-write-hex (wr8 (+ info (* row 16) i)) 2))
+        (host-newline))))
+  nil)
+
 ;; svcBreak (ScarletNX's svc_break): a reason with bit 31 set is a notice, and the call returns. Any other ends the
 ;; process, as the console does with no debugger: the log names the reason, the info and its size, and the info's
 ;; text when it is ASCII (4 bytes or more, 0x400 at most, as far as it is mapped)
 (defsvc break
+  (break-trace cpu break-reason arg size)
   (when (= (logand break-reason #x80000000) 0)
     (let* ((n (if (and (> size 0) (<= size #x400)) (vm-readable-len arg size) 0)) (len 0))
       (declare (type (unsigned-byte 64) n len))

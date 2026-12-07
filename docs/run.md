@@ -580,6 +580,35 @@ pad already), the rest as usual.
   On host threads, `run: spu sleeps for a lost reservation that a store
   ended N` counts the SPUs woken at the store that took their reservation.
 * `--peek ADDR`: guest words, for `llvm-mc --disassemble -triple=powerpc64`.
+* `--log 4` on Horizon (the Switch and the Switch 2, a build with the
+  kernel: the `hle` and `mle` modes): the IPC trace. One line for each
+  request when its reply is written, after the handler ran:
+
+  ```
+  ipc: [trace] thread 0, handle 0x00008000, nn::sm::detail::IUserInterface cmd 1, in 0x08: 7365743A 73797300 -> 0x00000, out 0x00, move 0x00018002 (nn::settings::ISystemSettingsServer)
+  ipc: [trace] thread 0, handle 0x00010001, nn::settings::ISettingsServer cmd 0, in 0x00 -> 0x00000, out 0x08: 656E2D55 53000000
+  nx: [trace] thread 0, svcBreak at 0008000100, lr 0008000204, reason 00000000, info 0006100FE0, size 00000100, 0x20 bytes readable
+  nx: [trace]   +00: 20212223 24252627 28292A2B 2C2D2E2F
+  ```
+
+  The thread's id, the session's handle, the interface of the object
+  (`domain object N` in a domain message, `control` for a control
+  request, `tipc` for TIPC), the command, the size of the raw data in, the
+  result, the size of the raw data out, then the reply's copy handles,
+  move handles (with the interface of each one that is a session) and,
+  in a domain, the ids of the objects out (with their interfaces). A raw
+  data of 64 bytes or less is written in full, in the guest's byte order,
+  a space after each 4 bytes; the data in is copied before the handler
+  runs, so a stub that zeroes the message does not change it. A request
+  with no reply (a handle that is no session, a closed session, a
+  message that the kernel refuses) has a line with `no reply` and the
+  SVC's result. Each svcBreak, a notice too, has `nx: [trace]` lines: the
+  thread, the address of the SVC, x30, the reason, the info's address and
+  size, then the 64 bytes at the info's address, 16 to a line, as far as
+  they are mapped, read at the call. The test `horizon_ipc_trace` holds
+  the lines. The trace only reads: the run, its
+  instruction count and its other output are the same at `--log 3`. The
+  last lines before an abort name the answer that the program got last.
 
 ## Each machine's page
 

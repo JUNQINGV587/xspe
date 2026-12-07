@@ -87,6 +87,101 @@
       (iface-say-name (aref *obj-iface* o)))
   nil)
 
+;;; ---- the trace (*HORIZON-TRACE*, --log 4) ------------------------------------------------------
+
+;; A line for each request that gets a reply, when the reply is written:
+;;
+;;   ipc: [trace] thread T, handle 0xH, IFACE [domain object N] [control|tipc] cmd C, in 0xN[: BYTES]
+;;     -> 0xRC, out 0xN[: BYTES][, copy 0xH...][, move 0xH (IFACE)...][, objects N (IFACE)...]
+;;
+;; (on one line). BYTES are the raw data in the guest's order, a space after each 4, when there are 64 or
+;; fewer. The raw data in is copied when the request is served, before the handler can write over the
+;; message (a stub zeroes it). The trace only reads guest memory and the IPC state.
+
+(defconstant tr-max 64)          ; the raw data written out in full up to this size
+(declaim (type (simple-array (unsigned-byte 8) (64)) *tr-in*)
+         (type (unsigned-byte 32) *tr-in-size* *tr-obj* *tr-h*))
+(defparameter *tr-in* (make-array 64 :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *tr-in-size* 0)
+(defparameter *tr-obj* 0)        ; the object the request went to
+(defparameter *tr-h* 0)          ; the handle it came on
+
+(defun tr-bytes (n in)
+  "the N bytes of the request's raw data (IN 1) or the reply's (IN 0), when N is TR-MAX or less"
+  (declare (type (unsigned-byte 32) n in))
+  (when (and (> n 0) (<= n tr-max))
+    (host-write-string ":")
+    (dotimes (i n)
+      (when (= (logand i 3) 0) (host-write-string " "))
+      (host-write-hex (if (= in 1) (aref *tr-in* i) (aref *rp-out* i)) 2)))
+  nil)
+
+(defun tr-session-iface (h)
+  "( IFACE) when handle H is a session"
+  (declare (type (unsigned-byte 32) h))
+  (let ((s (handle-object h handle-session)))
+    (declare (type (unsigned-byte 32) s))
+    (when (/= s handle-none)
+      (host-write-string " (") (say-object (aref *ses-obj* s)) (host-write-string ")")))
+  nil)
+
+(defun trace-in (o)
+  "the request to object O: its raw data kept for the line TRACE-OUT writes"
+  (declare (type (unsigned-byte 32) o))
+  (when (= *horizon-trace* 1)
+    (setq *tr-obj* o *tr-in-size* *rq-raw-size*)
+    (dotimes (i (min *rq-raw-size* tr-max))
+      (setf (aref *tr-in* i) (wr8 (+ *rq-raw* i)))))
+  nil)
+
+(defun trace-out ()
+  "the line of the request and the reply RESPOND wrote"
+  (when (= *horizon-trace* 1)
+    (host-write-string "ipc: [trace] thread ")
+    (host-write-udec (aref *k-id* *thr-current*))
+    (host-write-string ", handle 0x") (host-write-hex *tr-h* 8)
+    (host-write-string ", ")
+    (say-object *tr-obj*)
+    (when (= *rq-domain* rq-domain-message)
+      (host-write-string " domain object ") (host-write-udec *rq-dom-obj*))
+    (cond ((or (= *rq-type* 5) (= *rq-type* 7)) (host-write-string " control"))
+          ((= *rq-tipc* 1) (host-write-string " tipc")))
+    (host-write-string " cmd ") (host-write-udec *rq-cmd*)
+    (host-write-string ", in 0x") (host-write-hex *tr-in-size* 2)
+    (tr-bytes *tr-in-size* 1)
+    (host-write-string " -> 0x") (host-write-hex *rp-rc* 5)
+    (host-write-string ", out 0x") (host-write-hex *rp-size* 2)
+    (tr-bytes *rp-size* 0)
+    (when (> *rp-ncopy* 0)
+      (host-write-string ", copy")
+      (dotimes (k *rp-ncopy*) (host-write-string " 0x") (host-write-hex (aref *rp-copy* k) 8)))
+    (when (> *rp-nmoves* 0)
+      (host-write-string ", move")
+      (dotimes (k *rp-nmoves*)
+        (host-write-string " 0x") (host-write-hex (aref *rp-moves* k) 8)
+        (tr-session-iface (aref *rp-moves* k))))
+    (when (> *rp-nids* 0)
+      (host-write-string ", objects")
+      (dotimes (k *rp-nids*)
+        (let ((x (dom-get (- (aref *ses-dom* *rq-ses*) 1) (aref *rp-ids* k))))
+          (declare (type (unsigned-byte 32) x))
+          (host-write-string " ") (host-write-udec (aref *rp-ids* k))
+          (when (/= x obj-max) (host-write-string " (") (say-object x) (host-write-string ")")))))
+    (host-newline))
+  nil)
+
+(defun trace-refused (h r parsed)
+  "a request on handle H that gets no reply: the SVC's result R; PARSED 1: its type is known"
+  (declare (type (unsigned-byte 32) h r parsed))
+  (when (= *horizon-trace* 1)
+    (host-write-string "ipc: [trace] thread ")
+    (host-write-udec (aref *k-id* *thr-current*))
+    (host-write-string ", handle 0x") (host-write-hex h 8)
+    (when (= parsed 1) (host-write-string ", type ") (host-write-udec *rq-type*))
+    (host-write-string ": no reply -> 0x") (host-write-hex r 5)
+    (host-newline))
+  nil)
+
 ;;; ---- the raw data ----------------------------------------------------------------------------
 
 (defun raw-read (off n)
@@ -213,7 +308,9 @@
   "a request sf answers without the service: a refusal, or a control request"
   (declare (type (unsigned-byte 32) rc))
   (setq *rp-rc* rc)
-  (respond))
+  (trace-in (aref *ses-obj* *rq-ses*))
+  (respond)
+  (trace-out))
 
 (defun control ()
   "a control request on the session -> its result"
@@ -251,8 +348,9 @@
   "the request goes to object O's interface, and its result into the reply; a request the service parked
    (request-park) has no reply now: it comes again"
   (declare (type (unsigned-byte 32) o))
+  (trace-in o)
   (setq *rp-rc* (iface-dispatch o))
-  (unless (= *k-parked* 1) (respond)))
+  (unless (= *k-parked* 1) (respond) (trace-out)))
 
 (defun serve-domain ()
   "a request in a domain message: Close, or the command of its object"
@@ -277,18 +375,21 @@
       ((= s handle-none)
        (when (ipc-say-once said-not-session)
          (ipc-say 1 "ipc: a request on handle 0x" (hex h 8) ", which is not a session: InvalidHandle"))
+       (trace-refused h rc-invalid-handle 0)
        rc-invalid-handle)
-      ((= (aref *ses-closed* s) 1) rc-session-closed)
+      ((= (aref *ses-closed* s) 1) (trace-refused h rc-session-closed 0) rc-session-closed)
       (t
        (setq *k-parked* 0)
        (rq-clear msg size s)
+       (setq *tr-h* h)
        (let ((o (aref *ses-obj* s)) (r rc-ok))
          (declare (type (unsigned-byte 32) o r))
          (cond
            ((/= (parse-hipc) 0)
             (when (ipc-say-once said-kernel)
               (ipc-say 1 "ipc: the kernel refuses a request (0x" (hex *rq-kernel-rc* 5) ")"))
-            (setq r *rq-kernel-rc*))
+            (setq r *rq-kernel-rc*)
+            (trace-refused h r 1))
            ((>= *rq-type* 16)                       ; TIPC
             (setq *rq-tipc* 1 *rq-cmd* (- *rq-type* 16) *rq-raw* (+ msg *rq-data*)
                   *rq-raw-size* (* 4 *rq-ndata*))
@@ -297,7 +398,8 @@
             (setf (aref *ses-closed* s) 1)
             (when (and (/= *rq-type* 2) (/= *rq-type* 15) (ipc-say-once said-type))
               (ipc-say 1 "ipc: message type " (udec *rq-type*) ", which sf does not serve: the session is closed"))
-            (setq r rc-session-closed))
+            (setq r rc-session-closed)
+            (trace-refused h r 1))
            (t
             (let ((ctl (or (= *rq-type* 5) (= *rq-type* 7))) (dom (aref *ses-dom* s)))
               (parse-cmif (and (> dom 0) (not ctl)))

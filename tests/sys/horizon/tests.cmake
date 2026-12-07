@@ -174,6 +174,10 @@ set(hz_kernel_ipc ${XSPE_MME} ${XSPE_SM53_GM20B} ${XSPE_LISP})
 set(XSPE_LISP ${XSPE_LISP_SAVED})
 xspe_eval_test(horizon_ipc ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}
     ${hz_t}/ipcmsg.lisp ${hz_t}/ipc.lisp)
+# the trace at --log 4 (*horizon-trace*): a line for each IPC request and its reply, and for each svcBreak
+# with the bytes at its info
+xspe_eval_test(horizon_ipc_trace ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}
+    ${hz_t}/ipcmsg.lisp ${hz_t}/iptrace.lisp)
 # the kernel's events and shared memory (src/sys/horizon/kernel/event.lisp, shmem.lisp), which the
 # services keep and hand out: their handles, the waits and the maps, with the refusals
 xspe_eval_test(horizon_kobj ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}

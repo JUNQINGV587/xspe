@@ -55,7 +55,7 @@
 (defconstant +stack-top+ +code-base+)
 
 (defun apply-options ()
-  (setq *fmt-verbose* (min *opt-log* 3))
+  (setq *fmt-verbose* (min *opt-log* 3) *horizon-trace* (if (>= *opt-log* 4) 1 0))
   (ounce-apply-tv)
   ;; the kernel's threads on host threads, unless the run is to be the same every time (--deterministic)
   (build-case (:services (horizon-threads *opt-deterministic*)) (t nil))

@@ -1,0 +1,68 @@
+ConnectToNamedPort "sm:": 0, handle 8000
+sm GetServiceHandle set (the trace off: no line): 0
+   00000000 80000008 00000020 00010001 4F434653 00000000 00000000 00001234 00746573 00000000 DEADBEEF DEADBEEF
+ipc: [trace] thread 0, handle 0x00010001, nn::settings::ISettingsServer cmd 0, in 0x00 -> 0x00000, out 0x08: 656E2D55 53000000
+set GetLanguageCode: the reply with the trace off and on is the same
+ipc: [trace] thread 0, handle 0x00008000, nn::sm::detail::IUserInterface cmd 0, in 0x08: 00000000 00000000 -> 0x00000, out 0x00
+sm RegisterClient (pid): in 8 bytes, the pid's slot: 0
+   00000000 00000008 00000000 00000000 4F434653 00000000 00000000 00001234
+ipc: [trace] thread 0, handle 0x00008000, nn::sm::detail::IUserInterface cmd 1, in 0x08: 7365743A 73797300 -> 0x00000, out 0x00, move 0x00018002 (nn::settings::ISystemSettingsServer)
+sm GetServiceHandle set:sys: a move handle: 0
+   00000000 80000008 00000020 00018002 4F434653 00000000 00000000 00001234 3A746573 00737973 DEADBEEF DEADBEEF
+ipc: [undeclared] nn::settings::ISettingsServer cmd 999 -> ok
+ipc: [trace] thread 0, handle 0x00010001, nn::settings::ISettingsServer cmd 999, in 0x08: 44332211 88776655 -> 0x00000, out 0x00
+set cmd 999 (undeclared): in as sent, though the stub zeroes the message: 0
+   00000000 00000008 00000000 00000000 4F434653 00000000 00000000 00001234 00000000 00000000 00000000 00000000
+ipc: [trace] thread 0, handle 0x00010001, nn::settings::ISettingsServer cmd 999, in 0x44 -> 0x00000, out 0x00
+set cmd 999, 68 bytes in: the size only: 0
+   00000000 00000008 00000000 00000000 4F434653 00000000 00000000 00001234 00000000 00000000 00000000 00000000
+ipc: [trace] thread 0, handle 0x00018002, nn::settings::ISystemSettingsServer cmd 136, in 0x00 -> 0x00000, out 0x04: 01000000
+set:sys GetKeyboardLayout: out 4 bytes: 0
+   00000000 00000009 00000000 00000000 4F434653 00000000 00000000 00001234 00000001 DEADBEEF DEADBEEF DEADBEEF
+ipc: [trace] thread 0, handle 0x00008000, nn::sm::detail::IUserInterface tipc cmd 1, in 0x08: 73657400 00000000 -> 0x00000, out 0x00, move 0x00020003 (nn::settings::ISettingsServer)
+sm TIPC GetServiceHandle set: 0
+   00000011 80000001 00000020 00020003 00000000 DEADBEEF
+ipc: [trace] thread 0, handle 0x00010001, nn::settings::ISettingsServer control cmd 3, in 0x00 -> 0x00000, out 0x04: 00800000
+control QueryPointerBufferSize: 0
+   00000000 00000009 00000000 00000000 4F434653 00000000 00000000 00001234 00008000 DEADBEEF DEADBEEF DEADBEEF
+ipc: [trace] thread 0, handle 0x00010001, nn::settings::ISettingsServer control cmd 2, in 0x00 -> 0x00000, out 0x00, move 0x00028003 (nn::settings::ISettingsServer)
+control CloneCurrentObject: a move handle to set: 0
+   00000000 80000008 00000020 00028003 4F434653 00000000 00000000 00001234 DEADBEEF DEADBEEF DEADBEEF DEADBEEF
+ipc: [trace] thread 0, handle 0x00008000, nn::sm::detail::IUserInterface cmd 1, in 0x08: 74696D65 3A750000 -> 0x00000, out 0x00, move 0x00030003 (nn::timesrv::detail::service::IStaticService)
+sm GetServiceHandle time:u: 0
+   00000000 80000008 00000020 00030003 4F434653 00000000 00000000 00001234 656D6974 0000753A DEADBEEF DEADBEEF
+ipc: [trace] thread 0, handle 0x00030003, nn::timesrv::detail::service::IStaticService cmd 0, in 0x00 -> 0x00000, out 0x00, move 0x00038004 (nn::timesrv::detail::service::ISystemClock)
+time:u GetStandardUserSystemClock: an object, as a session's move handle: 0
+   00000000 80000008 00000020 00038004 4F434653 00000000 00000000 00001234 DEADBEEF DEADBEEF DEADBEEF DEADBEEF
+ipc: [trace] thread 0, handle 0x00030003, nn::timesrv::detail::service::IStaticService control cmd 0, in 0x00 -> 0x00000, out 0x04: 01000000
+control ConvertCurrentObjectToDomain: 0
+   00000000 00000009 00000000 00000000 4F434653 00000000 00000000 00001234 00000001 DEADBEEF DEADBEEF DEADBEEF
+ipc: [trace] thread 0, handle 0x00030003, nn::timesrv::detail::service::IStaticService domain object 1 cmd 2, in 0x00 -> 0x00000, out 0x00, objects 2 (nn::timesrv::detail::service::ISteadyClock)
+domain object 1 GetStandardSteadyClock: an object, by its id: 0
+   00000000 0000000D 00000000 00000000 00000001 00000000 00000000 00000000 4F434653 00000000 00000000 00001234 00000002 DEADBEEF DEADBEEF DEADBEEF
+ipc: [trace] thread 0, handle 0x00030003, nn::timesrv::detail::service::IStaticService domain object 7 cmd 0, in 0x00 -> 0x20A0A, out 0x00
+domain object 7: TargetObjectNotFound: 0
+   00000000 0000000C 00000000 00000000 00000000 00000000 00000000 00000000 4F434653 00000000 00020A0A 00001234
+ipc: a request on handle 0x00001234, which is not a session: InvalidHandle
+ipc: [trace] thread 0, handle 0x00001234: no reply -> 0x0E401
+a handle that is no session: InvalidHandle: E401
+   00000004 00000008
+ipc: the kernel refuses a request (0x0E801)
+ipc: [trace] thread 0, handle 0x00010001, type 4: no reply -> 0x0E801
+a move handle: InvalidCombination: E801
+   00000004 80000008 00000020 00001234
+set GetLanguageCode, the trace off: no line: 0
+   00000000 0000000A 00000000 00000000 4F434653 00000000 00000000 00001234 552D6E65 00000053 DEADBEEF DEADBEEF
+svcBreak, a notice: 64 bytes
+nx: [trace] thread 0, svcBreak at 0008000100, lr 0008000204, reason 80000000, info 0006100010, size 00000004, 0x40 bytes readable
+nx: [trace]   +00: 50515253 54555657 58595A5B 5C5D5E5F
+nx: [trace]   +10: 60616263 64656667 68696A6B 6C6D6E6F
+nx: [trace]   +20: 70717273 74757677 78797A7B 7C7D7E7F
+nx: [trace]   +30: 80818283 84858687 88898A8B 8C8D8E8F
+svcBreak, 0x20 bytes before the end of the mapped page
+nx: [trace] thread 0, svcBreak at 0008000100, lr 0008000204, reason 00000000, info 0006100FE0, size 00000100, 0x20 bytes readable
+nx: [trace]   +00: 20212223 24252627 28292A2B 2C2D2E2F
+nx: [trace]   +10: 30313233 34353637 38393A3B 3C3D3E3F
+nx: svcBreak, reason 00000000, info 0006100FE0, 256 bytes
+nx:   info:  !"#$%&'()*+,-./0123456789:;<=>?
+[exit 0]

@@ -29,3 +29,11 @@
      (defconstant +svc-count+ ,(length *svc-decls*))))
 
 (define-svc-functions)
+
+;;; ---- the trace -------------------------------------------------------------------------------
+
+;; 1 at --log 4 and above (the machine's apply-options): a line for each IPC request and its reply
+;; (src/sys/horizon/ipc/cmif.lisp), and for each svcBreak (kernel/thread.lisp). The trace only reads:
+;; the run is the same with it on or off
+(declaim (type (unsigned-byte 8) *horizon-trace*))
+(defparameter *horizon-trace* 0)
