@@ -23,16 +23,18 @@ checked against a source are marked *(unverified)* where they are used.
   write of DMA_PUT, PFIFO or PGRAPH and at each vblank, PCRTC's vblank, and the GPU's line on
   interrupt level 3 ([NXDK] pbkit.c), whose connected routine the kernel runs (`obj.lisp`). The
   presenter is not connected yet: clears, draws and flips are counted in the summary only.
-- Mafia: 3925576 instructions and 4778 kernel calls; it selects its cache partition (Partition5,
+- Mafia: 36725774 instructions and 6517 kernel calls; it selects its cache partition (Partition5,
   the table in the config area), formats it (the controls of the volume, its sectors dropped),
-  makes Z:, starts its second thread (its TLS below its stack's base, `thread.lisp`), touches the
-  NV2A's PRMCIO and PVIDEO (not described, counted), and stops in the CPU at `OUT DX, AL`
-  (00288730h, D3D, port 80C0h: the ACPI block's GPIO, [XEMU] `hw/xbox/acpi_xbox.c`): the
-  i386 description refuses a port in DX ("an I/O port", `tools/sdmgen/forms.c`). It asks for
-  the non-volatile setting FFh (XC_MAX_OS, [NXDK] `xboxkrnl.h`), which is not described.
-  Its XAPI reads the kernel's image header at 80010000h (the `INIT` section): that view is RAM
-  again (no paging), physical 10000h holds the XBE, so the read past it reaches nothing and the
-  program goes on without the section.
+  makes Z:, starts its second thread, makes its D3D device (640x480, the PAL encoder's 50 Hz
+  modes), sets the display mode, and runs 927 push buffer words: 567 methods, 6 clears, 3 flips,
+  no draw (the refused Kelvin methods counted). DirectSound writes the APU (not described,
+  counted) and polls the ACI at FEC00000h; the USB at FED00000h is reached too: both reach
+  nothing ([XBOXDEVWIKI] "Memory"). It stops in the CPU at `FCOS` (0027056E), an x87
+  transcendental that `src/isa/i386` refuses by name. It asks for the non-volatile setting FFh
+  (XC_MAX_OS, [NXDK] `xboxkrnl.h`), which is not described. Its XAPI reads the kernel's image
+  header at 80010000h (the `INIT` section): that view is RAM again (no paging), physical
+  10000h holds the XBE, so the read past it reaches nothing and the program goes on without
+  the section.
 
 ## Files
 
@@ -87,12 +89,13 @@ Each kernel call is logged by name at `--log 3`; the summary counts the calls by
 
 ## What remains, in order
 
-1. In `src/isa/i386` (not this area): the forms that Mafia meets: now port I/O (IN/OUT with
-   a port in DX, and a machine hook for the port space; the x87's transcendentals are refused
-   by name).
+1. In `src/isa/i386` (not this area): the forms that Mafia meets: now FCOS, an x87
+   transcendental (refused by name: it needs a 128-bit float, x87f.lisp).
 2. The NV2A's events (clears, draws, flips) to the presenter (`src/present`).
 3. The kernel calls that Mafia still refuses, in the order it calls them; APCs; shared interrupt levels.
-4. The APU, the USB pads (XInput through XAPI's hooks or the OHCI), the EEPROM settings as a file.
+4. The APU (now its VP queue reads empty only), the ACI (AC97) at FEC00000h, the USB pads
+   (the OHCI at FED00000h, or XInput through XAPI's hooks), the SMBus and the PCI ports, the
+   EEPROM settings as a file.
 5. HLE (the XDK libraries' hooks): not started.
 6. LLE (the MCPX ROM, the BIOS, paging, PCI) only after this.
 
