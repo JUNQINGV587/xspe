@@ -67,11 +67,14 @@
               (t nil))))
     r))
 
-(defun sram-parse ()
-  "the header's battery RAM: its kind and its range"
-  (setq *sram-start* 0 *sram-end* 0 *sram-size* 0 *sram-kind* 0 *sram-on* 0 *sram-wp* 0)
-  (when (and (= (rom8 #x1B0) #x52) (= (rom8 #x1B1) #x41))     ; "RA"
-    (let* ((kind (rom8 #x1B2)) (start (logand (rom32 #x1B4) #xFFFFFF)) (end (logand (rom32 #x1B8) #xFFFFFF))
+(defun sram-parse-at (base)
+  "parse the battery RAM header at ROM offset BASE (0 for a normal cart, 200000h for a lock-on cart)"
+  (declare (type u32 base))
+  (when (and (< (+ base #x1BC) *rom-size*)
+             (= (rom8 (+ base #x1B0)) #x52) (= (rom8 (+ base #x1B1)) #x41)) ; "RA"
+    (let* ((kind (rom8 (+ base #x1B2)))
+           (start (logand (rom32 (+ base #x1B4)) #xFFFFFF))
+           (end (logand (rom32 (+ base #x1B8)) #xFFFFFF))
            (lanes (ash (logand kind #x18) -3)))
       (declare (type u8 kind lanes) (type u32 start end))
       (when (and (>= end start) (< (- end start) #x20000))
@@ -83,11 +86,21 @@
         (dotimes (k *sram-size*) (mem-write 8 (+ +sram+ k) #xFF)))))
   nil)
 
+(defun sram-parse ()
+  "the header's battery RAM (or a lock-on cartridge's at 200000h): its kind and its range"
+  (setq *sram-start* 0 *sram-end* 0 *sram-size* 0 *sram-kind* 0 *sram-on* 0 *sram-wp* 0)
+  (sram-parse-at 0)
+  (when (and (= *sram-kind* 0) (> *rom-size* #x200000))
+    (sram-parse-at #x200000))
+  nil)
+
 (defun cart-load (i)
   "the image named by command-line argument I -> 0, or an error (said)"
   (declare (type u32 i))
   (arg-file-load (size i +rom+ 512 +rom-max+ :name name :len len) "cart" "the cartridge image"
-    (setq *rom-size* size *cart-name* name *cart-name-len* len *cart-dirty* 0)
+    (let ((base (path-name-start name len)))
+      (declare (type u32 base))
+      (setq *rom-size* size *cart-name* base *cart-name-len* (- len (- base name)) *cart-dirty* 0))
     (sram-parse)
     0))
 
