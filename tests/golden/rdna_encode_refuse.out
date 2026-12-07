@@ -1,0 +1,3 @@
+1242170625
+ctil: <src>/src/isa/rdna/encode.lisp:<line>: RDNA V_ADD_NC_U32: VDST 256 does not fit its 8 bits: (ERROR "RDNA ~A: ~A ~A does not fit its ~D bits" WHAT K V (THIRD F))
+[exit 1]

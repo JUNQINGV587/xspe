@@ -22,6 +22,7 @@ its VALU opcodes are the tiles a guest's shader is covered with).
 | `gen/rdna1.lisp`, `gen/rdna2.lisp` | RDNA 1's opcode table (1106 instructions) and RDNA 2's (1120) (generated: `tools/gcngen --family gfx10`) |
 | `add/bvh.lisp` | RDNA 2's two BVH instructions, which gfx1013 adds to RDNA 1's table (`:opcodes-add`) |
 | `decode.lisp` | `rdna-decode`, `rdna-insn-dwords`, `rdna-say-op`, made from the tables above |
+| `encode.lisp` | `rdna-encode`, `rdna-encode-vop3`: an instruction of the opcode table and its fields -> its dwords, from the same tables read the other way; `rdna-vgpr-operand`, `rdna-inline-operand` |
 | `sem.lisp` | `defrdnasem` (one lane's semantics in the core vocabulary), the lane forms (`rdna-s`, `rdna-d`, `rdna-vcc` ...), the hand-written remainder, `rdna-int-valu` (the integer VALU view the ROCm host's tiles take) |
 | `gen/sem-rdna2.lisp`, `gen/unread-rdna2.lisp` | RDNA 2's ALU opcodes' semantics read from chapter 12's pseudo-code (152), and the ones not read with why (441) (generated: `tools/gcngen --family gfx10 --sem`) |
 
@@ -127,6 +128,9 @@ operands. It found R-4 and the end of G-14 below.
 | `lower_rdna` | the decoder lowered to C (ctil `--emit`): a stream of llvm-mc's instructions walked by `rdna-insn-dwords` |
 | `rdna_regen` | REGEN mode: `gen/rdna1.lisp` and `gen/rdna2.lisp` against a fresh gcngen run |
 | `rdna_llvm_gfx1030`, `rdna_llvm_gfx1013` | REGEN mode and an `llvm-mc`: every instruction of the model, as words, through `llvm-mc --disassemble -mcpu=<gfx>`, which must give its name (all 1121 and 1109 do). It checks OP and the families' fixed bits, not the other fields of the hand-written families (DS's were wrong: R-3) |
+| `rdna_encode`, `rdna_encode_refuse` | the encoder's instructions (every integer VALU opcode's VOP3 form, one-dword forms, constants, a literal, the kernels' loads, stores and waits), and a value its field cannot hold refused with both named |
+| `rdna_encode_llvm` | the encoder's bytes through llvm-mc's disassembler for gfx1030: each must read back as its text (all 75 do, with LLVM 22 and 23; a field the instruction does not read is not compared, the two versions fill it differently) |
+| `rdna_hsa` | with `-DXSPE_ROCM_DIR` and `-DXSPE_LLD`: a kernel run through ROCm's HSA runtime against its formula (`tests/isel/hsarun.c`) |
 | `rdna_sem_gpu` | with `-DXSPE_ROCM_DIR` and `-DXSPE_LLD` (else SKIP, naming the option): the 32-bit integer VALU semantics against the device (above) |
 
 The tests load the `gfx1030` and `gfx1013` models whatever `XSPE_RDNA_MODEL` is.
@@ -157,6 +161,9 @@ lists none of them until a source says so.
   with IEEE_MODE branches, the loops (V_BCNT, V_FFBH), the 16-bit and
   64-bit operands, the carries into VCC, the scalar opcodes on 64-bit
   masks, RDNA 1's (gfx1013's) table.
-* A step function that consumes the literal, DPP/SDWA and NSA dwords; an
-  assembler.
+* A step function that consumes the literal, DPP/SDWA and NSA dwords.
+* The encodings and opcodes from AMD's machine-readable ISA specification
+  (`amdgpu_isa_rdna2.xml`, MIT, of `AMD_GPU_MR_ISA_XML_2026_08_06.zip` on
+  GPUOpen: every encoding's field bitmap and every opcode, no pseudo-code)
+  instead of the hand-written families and the guide's text.
 * A machine for the Xbox Series.

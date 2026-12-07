@@ -7,10 +7,10 @@ set(rdna_t ${CMAKE_CURRENT_LIST_DIR})
 set(rdna_src ${PROJECT_SOURCE_DIR}/src/isa/rdna)
 set(XSPE_RDNA_GFX1030 ${rdna_src}/package.lisp ${rdna_src}/model/gfx1030.lisp ${rdna_src}/state.lisp
     ${rdna_src}/defrdna.lisp ${rdna_src}/formats.lisp ${rdna_src}/gen/rdna2.lisp ${rdna_src}/decode.lisp
-    ${rdna_src}/sem.lisp ${rdna_src}/gen/sem-rdna2.lisp ${rdna_src}/gen/unread-rdna2.lisp)
+    ${rdna_src}/encode.lisp ${rdna_src}/sem.lisp ${rdna_src}/gen/sem-rdna2.lisp ${rdna_src}/gen/unread-rdna2.lisp)
 set(XSPE_RDNA_GFX1013 ${rdna_src}/package.lisp ${rdna_src}/model/gfx1013.lisp ${rdna_src}/state.lisp
     ${rdna_src}/defrdna.lisp ${rdna_src}/formats.lisp ${rdna_src}/gen/rdna1.lisp ${rdna_src}/add/bvh.lisp
-    ${rdna_src}/decode.lisp ${rdna_src}/sem.lisp)
+    ${rdna_src}/decode.lisp ${rdna_src}/encode.lisp ${rdna_src}/sem.lisp)
 xspe_eval_test(rdna_decode ${XSPE_CORE} ${XSPE_RDNA_GFX1030} ${rdna_t}/decode.lisp)
 xspe_eval_test(rdna_decode_gfx1013 ${XSPE_CORE} ${XSPE_RDNA_GFX1013} ${rdna_t}/decode.lisp)
 # the decoder lowered to C, with the build's machine's RDNA model replaced by gfx1030
@@ -21,7 +21,17 @@ if(XSPE_REGEN AND TARGET gcngen AND XSPE_RDNA1_TEXT AND XSPE_RDNA2_TEXT)
             -DTEXT2=${XSPE_RDNA2_TEXT} -DSHA2=${XSPE_RDNA2_SHA256}
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/rdna_regen -DREF=${rdna_src}/gen -P ${rdna_t}/regen.cmake)
 endif()
-find_program(XSPE_LLVM_MC NAMES llvm-mc llvm-mc19)
+# the encoder (encode.lisp): the instructions it writes, and a value its field cannot hold refused with both named
+xspe_eval_test(rdna_encode ${XSPE_CORE} ${XSPE_RDNA_GFX1030} ${rdna_t}/encode.lisp)
+xspe_eval_test(rdna_encode_refuse ${XSPE_CORE} ${XSPE_RDNA_GFX1030} ${rdna_t}/encerr.lisp)
+get_filename_component(xspe_cc_dir ${CMAKE_C_COMPILER} DIRECTORY)
+find_program(XSPE_LLVM_MC NAMES llvm-mc llvm-mc19 HINTS ${xspe_cc_dir})
+# the same instructions judged by llvm-mc's assembler: its bytes for each text must be the encoder's
+add_test(NAME rdna_encode_llvm
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DLLVM_MC=${XSPE_LLVM_MC}
+        "-DINPUT=${XSPE_CORE};${XSPE_RDNA_GFX1030};${rdna_t}/encode.lisp" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/rdna_encode_llvm
+        -P ${rdna_t}/encode.cmake)
+set_tests_properties(rdna_encode_llvm PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: ")
 if(XSPE_REGEN AND XSPE_LLVM_MC)
     foreach(m gfx1030 gfx1013)
         string(TOUPPER ${m} M)
@@ -39,6 +49,10 @@ endif()
 # runtime, the linker, /dev/kfd or a GPU they print SKIP and the option or the device that is missing.
 set(XSPE_ROCM_DIR "" CACHE PATH "a ROCm prefix with lib/libhsa-runtime64.so.1 and include/hsa/hsa.h (the ROCm host's GPU tests)")
 find_program(XSPE_LLD NAMES ld.lld)
+if(NOT XSPE_ROCM_DIR OR NOT XSPE_LLD)
+    message(STATUS "the ROCm host's GPU tests (rdna_hsa, rdna_sem_gpu, isel_sm53rdna_gpu) will SKIP: "
+        "XSPE_ROCM_DIR=${XSPE_ROCM_DIR}, XSPE_LLD=${XSPE_LLD}")
+endif()
 set(xspe_rocm_args -DCC=${CMAKE_C_COMPILER} -DLLD=${XSPE_LLD} -DROCM=${XSPE_ROCM_DIR}
     -DRUNNER=${PROJECT_SOURCE_DIR}/tests/isel/hsarun.c)
 add_test(NAME rdna_hsa
