@@ -19,6 +19,8 @@ xspe_isa_old_model(a32 XSPE_A32_MODEL)
 set(XSPE_MACHINE_MODES hle lle)
 # the main CPU's model, which a window's title names after the machine (cmake/switch.cmake): the Cortex-A9's model
 list(GET XSPE_A32_MODELS 0 XSPE_MACHINE_CPU)
+# the network state's sockets (src/lib/net.lisp): sceNet's IDs 1 to 32
+set(XSPE_MACHINE_NET_SOCKETS 32)
 set(XSPE_MACHINE_AREAS sys/vita/hle)
 set(XSPE_MACHINE_HLE_AREAS sys/vita/hle)
 # the binary only: the entry

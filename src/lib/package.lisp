@@ -62,7 +62,7 @@
     #:+net-opt-mreq+ #:+net-opt-mreq6+ #:+net-opt-rcvtimeo+ #:+net-opt-sndtimeo+ #:+net-opt-type+
     #:+net-opt-protocol+ #:+net-opt-domain+ #:+net-opt-acceptconn+ #:+net-opt-error+ #:+net-opt-noop+
     #:+net-poll-most+ #:*net-mode* #:*net-error* #:*net-changes* #:*net-opt-value* #:*net-opt-usec*
-    #:*net-family* #:*net-port* #:*net-a4* #:*net-a6-hi* #:*net-a6-lo* #:*net-flow* #:*net-scope*
+    #:*net-family* #:*net-port* #:*net-sub* #:*net-a4* #:*net-a6-hi* #:*net-a6-lo* #:*net-flow* #:*net-scope*
     #:*net-poll-id* #:*net-poll-want* #:*net-poll-got* #:*net-poll-count*
     #:net-changed #:net-socket-p #:net-domain #:net-type #:net-proto #:net-nonblock #:net-set-nonblock
     #:net-rcvtimeo #:net-sndtimeo #:net-addr-none #:net-addr-v4 #:net-addr-v6 #:net-v4-mapped-p #:net-v4

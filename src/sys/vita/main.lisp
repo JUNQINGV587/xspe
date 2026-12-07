@@ -56,6 +56,7 @@
 (defun machine-boot ()
   (apply-options)
   (stage-reset)
+  (vnet-reset)
   (let* ((p (stage-alloc 4096)) (n (host-arg *opt-image* p 4096))
          (u (stage-alloc 4096)) (un (if (= *opt-update* arg-none) 0 (host-arg *opt-update* u 4096))))
     (cond ((or (<= n 0) (< un 0)) fmt-e-io)

@@ -56,7 +56,7 @@ test `vita_nid_regen` checks it (`cmake/vita.cmake`).
 | `hle/movie.lisp` | SceMp4 and SceVideodec: each movie at its end when it starts (no MP4 demuxer yet) |
 | `hle/apputil.lisp`, `hle/trophy.lisp` | save data, safe memory, add-on content, SceRegMgr; SceNpTrophy from the game's own trophy pack |
 | `hle/dialog.lisp` | the common dialogs, answered as a player would; SceIme |
-| `hle/net.lisp` | the network offline: flight mode, signed out of PSN; the console's own datagrams |
+| `hle/net.lisp` | the network offline: flight mode, signed out of PSN; the console's own sockets on the network state (streams, datagrams, P2P with its virtual port as the sub-port) |
 | `hle/misc.lisp` | libc's time and abort, I/O's other calls, no camera, LiveArea, Fios2's overlays |
 | `hle/module.lisp` | the module manager: a game's own modules loaded, started, stopped and unloaded as guest code |
 | `hle/last.lisp` | the dispatch (`define-vita-dispatch`) |

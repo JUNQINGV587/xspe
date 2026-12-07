@@ -15,10 +15,14 @@
 ;;;; before its services (the PS3's boot), so rings kept from a run before
 ;;;; would be handed out again (ENOBUFS when the area is full). A machine
 ;;;; that opens few sockets takes few rings.
-;;;; Addresses are IPv4 in the host's order; one the console does not have
+;;;; Addresses are IPv4 in the host's order. A port is a key of 32 bits: the
+;;;; port in the low half, a sub-port in the high half (the state's
+;;;; *NET-SUB*, 0 for none); a bind, a listener and a datagram's receiver
+;;;; match the whole key, and a datagram carries its sender's. One the
+;;;; console does not have
 ;;;; (anything outside 127.0.0.0/8 and 0.0.0.0) cannot be bound
 ;;;; (EADDRNOTAVAIL) nor reached (ENETUNREACH). A port of 0 takes the next
-;;;; free one from 49152.
+;;;; free one from 49152, and keeps the sub-port.
 ;;;;
 ;;;; A stream's connect finds the socket listening at its port and makes the
 ;;;; server's end at once, waiting in that listener's backlog until an
@@ -185,25 +189,27 @@
     (setq *ln-next-port* (wrap 32 (+ *ln-next-port* 1)))
     port))
 
-(defun ln-bind-any (s)
-  "socket S bound at the loopback address and the next free port, unless it is bound"
-  (declare (type u32 s))
+(defun ln-bind-any (s sub)
+  "socket S bound at the loopback address and the next free port, with the sub-port SUB (the key's high
+   half), unless it is bound"
+  (declare (type u32 s sub))
   (when (= (aref *ln-bound* s) 0)
     ;; at most +LOOPNET-SOCKETS+ ports are taken, so the search ends
-    (let ((port (ln-next-port)))
+    (let ((port (logior (ln-next-port) sub)))
       (declare (type u32 port))
-      (loop while (ln-port-taken-p (aref *ln-type* s) port) do (setq port (ln-next-port)))
+      (loop while (ln-port-taken-p (aref *ln-type* s) port) do (setq port (logior (ln-next-port) sub)))
       (setf (aref *ln-bound* s) 1 (aref *ln-addr* s) +loopnet-loopback+ (aref *ln-port* s) port)))
   nil)
 
 (defun loopnet-bind (s addr port)
-  "socket S at ADDR:PORT (port 0: the next free one) -> 0; EINVAL when it is bound, EADDRNOTAVAIL for an
-   address the console has not, EADDRINUSE for a port a socket of its type holds"
+  "socket S at ADDR:PORT (PORT a key; a port of 0: the next free one, with the key's sub-port) -> 0; EINVAL
+   when it is bound, EADDRNOTAVAIL for an address the console has not, EADDRINUSE for a key a socket of its
+   type holds"
   (declare (type u32 s addr port))
   (cond ((= (aref *ln-bound* s) 1) (ln-fail +e-inval+))
         ((not (ln-local-p addr)) (ln-fail +e-addrnotavail+))
-        ((and (/= port 0) (ln-port-taken-p (aref *ln-type* s) port)) (ln-fail +e-addrinuse+))
-        ((= port 0) (ln-bind-any s) (setf (aref *ln-addr* s) addr) 0)
+        ((and (/= (logand port #xFFFF) 0) (ln-port-taken-p (aref *ln-type* s) port)) (ln-fail +e-addrinuse+))
+        ((= (logand port #xFFFF) 0) (ln-bind-any s (logand port #xFFFF0000)) (setf (aref *ln-addr* s) addr) 0)
         (t (setf (aref *ln-bound* s) 1 (aref *ln-addr* s) addr (aref *ln-port* s) port) 0)))
 
 (defun loopnet-name (s)
@@ -225,7 +231,7 @@
   (declare (type u32 s backlog))
   (cond ((/= (aref *ln-type* s) +loopnet-stream+) (ln-fail +e-opnotsupp+))
         ((= (aref *ln-state* s) 2) (ln-fail +e-inval+))
-        (t (ln-bind-any s)
+        (t (ln-bind-any s 0)
            (setf (aref *ln-state* s) 1 (aref *ln-backlog* s) (max 1 (min backlog +loopnet-backlog-most+)))
            0)))
 
@@ -257,7 +263,7 @@
   (declare (type u32 s addr port))
   (cond ((not (ln-local-p addr)) (ln-fail +e-netunreach+))
         ((= (aref *ln-type* s) +loopnet-dgram+)
-         (ln-bind-any s)
+         (ln-bind-any s 0)
          (setf (aref *ln-state* s) 2 (aref *ln-paddr* s) (if (= addr 0) +loopnet-loopback+ addr)
                (aref *ln-pport* s) port)
          0)
@@ -272,7 +278,7 @@
                    (if (or (= e +loopnet-sockets+) (not (ln-ring-take e)))
                        (ln-fail +e-nobufs+)
                        (progn
-                         (ln-bind-any s)
+                         (ln-bind-any s 0)
                          (setq *ln-next-seq* (+ *ln-next-seq* 1))
                          (setf (aref *ln-state* e) 3 (aref *ln-listener* e) l (aref *ln-seq* e) *ln-next-seq*
                                (aref *ln-bound* e) 1 (aref *ln-addr* e) +loopnet-loopback+ (aref *ln-port* e) port
@@ -336,7 +342,7 @@
         (cond ((and (= to 0) (/= (aref *ln-state* s) 2)) (ln-fail +e-destaddrreq+))
               ((not (ln-local-p a)) (ln-fail +e-netunreach+))
               ((> n +loopnet-dgram-most+) (ln-fail +e-msgsize+))
-              (t (ln-bind-any s)
+              (t (ln-bind-any s 0)
                  (let ((d (ln-dgram-at a pt)) (size (+ 12 (* 4 (ceiling n 4)))))
                    (declare (type u32 d size))
                    ;; a connected receiver takes its peer's alone

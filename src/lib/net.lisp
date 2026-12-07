@@ -201,11 +201,14 @@
 (declaim (type u64 *net-opt-usec*))
 (defparameter *net-opt-usec* 0)            ; a timeout's microseconds, of NET-TIMEVAL and a get
 
-;; the call's address
-(declaim (type u32 *net-family* *net-port* *net-a4* *net-flow* *net-scope*))
+;; the call's address. *NET-SUB* is a sub-port under the port (0: none): a system whose sockets have one (the
+;; Vita's P2P sockets, their virtual port) sets it after NET-ADDR-V4 or -V6. A socket's bind key is its port
+;; and its sub-port together, and a datagram carries its sender's sub-port. The other systems keep 0
+(declaim (type u32 *net-family* *net-port* *net-sub* *net-a4* *net-flow* *net-scope*))
 (declaim (type u64 *net-a6-hi* *net-a6-lo*))
 (defparameter *net-family* 0)
 (defparameter *net-port* 0)
+(defparameter *net-sub* 0)
 (defparameter *net-a4* 0)
 (defparameter *net-a6-hi* 0)
 (defparameter *net-a6-lo* 0)
@@ -245,7 +248,7 @@
 ;;; ---- addresses ---------------------------------------------------------------------------------
 
 (defun net-addr-none ()
-  (setq *net-family* 0 *net-port* 0 *net-a4* 0 *net-a6-hi* 0 *net-a6-lo* 0 *net-flow* 0 *net-scope* 0)
+  (setq *net-family* 0 *net-port* 0 *net-sub* 0 *net-a4* 0 *net-a6-hi* 0 *net-a6-lo* 0 *net-flow* 0 *net-scope* 0)
   nil)
 
 (defun net-addr-v4 (a4 port)
@@ -308,14 +311,22 @@
         ((net-addr-loopback-p) #x7F000001)
         (t #xFFFFFFFF)))
 
-(defun net-addr-from-loop (domain a4 port)
-  "the call's address: loopnet's A4:PORT, as a socket of DOMAIN sees it"
-  (declare (type u32 domain a4 port))
-  (cond ((= domain +net-inet+) (net-addr-v4 a4 port))
-        ((= a4 0) (net-addr-v6 0 0 port 0 0))
-        ((= a4 #x7F000001) (net-addr-v6 0 1 port 0 0))
-        (t (net-addr-v6 0 (logior #xFFFF00000000 a4) port 0 0)))
+(defun net-addr-from-loop (domain a4 key)
+  "the call's address: loopnet's A4 and KEY (the port, the sub-port in the high half), as a socket of
+   DOMAIN sees it"
+  (declare (type u32 domain a4 key))
+  (let ((port (logand key #xFFFF)))
+    (declare (type u32 port))
+    (cond ((= domain +net-inet+) (net-addr-v4 a4 port))
+          ((= a4 0) (net-addr-v6 0 0 port 0 0))
+          ((= a4 #x7F000001) (net-addr-v6 0 1 port 0 0))
+          (t (net-addr-v6 0 (logior #xFFFF00000000 a4) port 0 0))))
+  (setq *net-sub* (ash key -16))
   nil)
+
+(defun net-loop-key ()
+  "the call's port and sub-port as loopnet's key: the port in the low half, the sub-port in the high"
+  (logior (logand *net-port* #xFFFF) (ash (logand *net-sub* #xFFFF) 16)))
 
 (defun net-loop-answer (v)
   "loopnet's answer V as the state's"
@@ -429,7 +440,7 @@
                ((or (= a #xFFFFFFFF) (and (net-raw-p id) (/= a 0) (/= (ash a -24) 127))) (net-fail +e-addrnotavail+))
                ((net-raw-p id) (setf (aref *net-state* id) +net-st-bound+) 0)
                (t
-                 (let ((v (net-loop-answer (loopnet-bind (aref *net-handle* id) a *net-port*))))
+                 (let ((v (net-loop-answer (loopnet-bind (aref *net-handle* id) a (net-loop-key)))))
                    (declare (type u32 v))
                    (unless (= v +net-fail+) (setf (aref *net-state* id) +net-st-bound+))
                    v)))))))
@@ -446,7 +457,7 @@
                ((or (= a #xFFFFFFFF) (and (net-raw-p id) (/= a 0) (/= (ash a -24) 127))) (net-fail +e-netunreach+))
                ((net-raw-p id) (setf (aref *net-state* id) +net-st-connected+) 0)
                (t
-                 (let ((v (net-loop-answer (loopnet-connect (aref *net-handle* id) a *net-port*))))
+                 (let ((v (net-loop-answer (loopnet-connect (aref *net-handle* id) a (net-loop-key)))))
                    (declare (type u32 v))
                    (unless (= v +net-fail+) (setf (aref *net-state* id) +net-st-connected+))
                    v)))))))
@@ -496,7 +507,7 @@
              (if (= a #xFFFFFFFF)
                  (net-fail +e-netunreach+)
                  (net-loop-answer (loopnet-send (aref *net-handle* id) src n
-                                                (if (= (aref *net-type* id) +net-dgram+) to 0) a *net-port*)))))))
+                                                (if (= (aref *net-type* id) +net-dgram+) to 0) a (net-loop-key))))))))
 
 (defun net-recv (id dst n flags)
   "at most N bytes for socket ID into guest address DST -> the bytes read, the sender in the call's

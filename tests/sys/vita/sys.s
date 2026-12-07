@@ -92,6 +92,10 @@ ents:
         imp s_sendto, 0x52DB31D5        @ sceNetSendto
         imp s_recvfrom, 0xB226138B      @ sceNetRecvfrom
         imp s_recv, 0x023643B7          @ sceNetRecv
+        imp s_send, 0xE3DD8CD9          @ sceNetSend
+        imp s_listen, 0x7A8DA094        @ sceNetListen
+        imp s_connect, 0x11E5B6F6       @ sceNetConnect
+        imp s_accept, 0x1ADF9BB1        @ sceNetAccept
         imp s_ctlstate, 0x6D26AC68      @ sceNetCtlInetGetState
         imp s_ctlreg, 0xEAEE6185        @ sceNetCtlInetRegisterCallback
         imp s_ctlcheck, 0xDFFC3ED4      @ sceNetCtlCheckCallback
@@ -246,6 +250,11 @@ sa_local:   .byte 16, 2, 0x13, 0x88, 127, 0, 0, 1
             .space 8
 sa_far:     .byte 16, 2, 0x13, 0x88, 10, 0, 0, 1
             .space 8
+@ P2P: 127.0.0.1:5001, the virtual ports 7 and 8
+sa_p2p7:    .byte 16, 2, 0x13, 0x89, 127, 0, 0, 1, 0, 7
+            .space 6
+sa_p2p8:    .byte 16, 2, 0x13, 0x89, 127, 0, 0, 1, 0, 8
+            .space 6
         .align 2
 @ the calls: stub (1: read r0's word), r0-r3, the four stack words, the label
 calls:
@@ -356,6 +365,27 @@ calls:
         t net.recvfrom.port, 1, sa_from
         t net.recv.empty, s_recv, 1, buf, 16, 0x80
         t net.sendto.far, s_sendto, 2, word3, 4, 0, sa_far, 16
+        @ a stream on the loopback: listen at 5000, connect, accept, send, receive
+        t net.stream.s, s_socket, sockname, 2, 1, 0
+        t net.stream.c, s_socket, sockname, 2, 1, 0
+        t net.stream.bind, s_bind, 3, sa_local, 16
+        t net.listen, s_listen, 3, 4
+        t net.connect, s_connect, 4, sa_local, 16
+        t net.accept, s_accept, 3, sa_from, word1
+        t net.accept.from, 1, sa_from
+        t net.send, s_send, 4, word3, 4, 0
+        t net.recv.stream, s_recv, 5, buf, 16, 0
+        t net.recv.stream.bytes, 1, buf
+        @ P2P datagrams: two sockets at one port, told apart by their virtual ports; the sender's comes along
+        t net.p2p7, s_socket, sockname, 2, 6, 0
+        t net.p2p8, s_socket, sockname, 2, 6, 0
+        t net.p2p7.bind, s_bind, 6, sa_p2p7, 16
+        t net.p2p8.bind, s_bind, 7, sa_p2p8, 16
+        t net.p2p.sendto, s_sendto, 7, word3, 4, 0, sa_p2p7, 16
+        t net.p2p8.empty, s_recv, 7, buf, 16, 0x80
+        t net.p2p.recvfrom, s_recvfrom, 6, buf, 16, 0, sa_from, word1
+        t net.p2p.from.port, 1, sa_from
+        t net.p2p.from.vport, 1, sa_from+8
         t netctl.state, s_ctlstate, word0
         t netctl.state.word, 1, word0
         t netctl.register, s_ctlreg, netctl_cb, 0x55, word0

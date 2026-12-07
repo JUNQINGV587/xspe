@@ -131,6 +131,17 @@ poll after a send 00000001
 the server's end 00000001
 poll after the close 00000001
 the server's end 00000001
+bind port 5000 sub 1 00000000
+bind port 5000 sub 2 00000000
+again sub 2 FFFFFFFF error 16
+bind port 0 sub 7 00000000
+its sub-port 00000007
+send to sub 2 00000004
+sub 1 has none FFFFFFFF error 0B
+sub 2 has it 00000004
+the sender's sub-port 00000007
+send to sub 0, none bound 00000004
+sub 1 has none FFFFFFFF error 0B
 0.0.0.0 00000001
 127.0.0.2 00000002
 224.0.0.251 00000004
@@ -150,6 +161,6 @@ fd00::1 00000010
 ::ffff:192.168.0.1 00000010
 sockets opened 00000020
 one more FFFFFFFF error 18
-changes counted 0000001A
+changes counted 0000001E
 open after the reset 00000000
 [exit 0]

@@ -264,6 +264,23 @@
       (show "the server's end" (aref *net-poll-got* 0))
       (net-close e)
       (net-close l))
+    ;; sub-ports: two datagram sockets at one port, told apart by their sub-ports; a datagram carries its
+    ;; sender's sub-port
+    (let ((p1 (net-open 2 2 0)) (p2 (net-open 2 2 0)) (q (net-open 2 2 0)))
+      (declare (type u32 p1 p2 q))
+      (net-addr-v4 #x7F000001 5000) (setq *net-sub* 1) (show "bind port 5000 sub 1" (net-bind p1))
+      (net-addr-v4 #x7F000001 5000) (setq *net-sub* 2) (show "bind port 5000 sub 2" (net-bind p2))
+      (net-addr-v4 #x7F000001 5000) (setq *net-sub* 2) (show "again sub 2" (net-bind p2))
+      (net-addr-v4 #x7F000001 0) (setq *net-sub* 7) (show "bind port 0 sub 7" (net-bind q))
+      (net-name q) (show "its sub-port" *net-sub*)
+      (fill-bytes out 4 #x40)
+      (net-addr-v4 #x7F000001 5000) (setq *net-sub* 2) (show "send to sub 2" (net-send q out 4 0 1))
+      (show "sub 1 has none" (net-recv p1 in 16 0))
+      (show "sub 2 has it" (net-recv p2 in 16 0))
+      (show "the sender's sub-port" *net-sub*)
+      (net-addr-v4 #x7F000001 5000) (show "send to sub 0, none bound" (net-send q out 4 0 1))
+      (show "sub 1 has none" (net-recv p1 in 16 0))
+      (net-close p1) (net-close p2) (net-close q))
     ;; the address classes
     (net-addr-v4 0 0) (show-class "0.0.0.0")
     (net-addr-v4 #x7F000002 0) (show-class "127.0.0.2")
