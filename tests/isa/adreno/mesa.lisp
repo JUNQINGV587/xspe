@@ -13,11 +13,14 @@
 ;;;;               the chip has no register at: cffdump prints it in hex)
 ;;;;   mesa-op     the opcode's name on the chip is cffdump's
 ;;;;   mesa-pkt4/7 the header is a valid packet of that register or opcode, and re-encodes to itself
+;;;;   mesa-pkt4-regs  each value a PKT4 wrote reads, through the database's fields, as the text cffdump
+;;;;               printed for it (ADRENO-FORMAT-REG: rnndec's rules)
 ;;;; mesa-end.lisp prints the counts; every disagreement is printed where it is found.
 
 (in-package :isa.adreno)
 
-(defvar *mesa* (list :ir3 0 :ir3-bad 0 :ir3-two 0 :write 0 :write-bad 0 :op 0 :op-bad 0 :pkt 0 :pkt-bad 0))
+(defvar *mesa* (list :ir3 0 :ir3-bad 0 :ir3-two 0 :write 0 :write-bad 0 :op 0 :op-bad 0 :pkt 0 :pkt-bad 0
+                     :val 0 :val-bad 0))
 (defvar *mesa-log* "")
 (defmacro mesa-count (key) `(incf (getf *mesa* ,key)))
 
@@ -92,3 +95,34 @@
                (= (adreno-pkt4 (adreno-pkt4-reg w) (adreno-pkt4-count w)) w))
     (mesa-count :pkt-bad)
     (format t "~A: header ~8,'0X (~A) is not read back here~%" *mesa-log* w name)))
+
+(defun mesa-pkt4-regs (w vals decodes)
+  "each register a PKT4 wrote (from its offset, a 64-bit one taking two dwords), as cffdump decoded its value"
+  (let ((off (adreno-pkt4-reg w)) (i 0))
+    (dolist (d decodes)
+      ;; cffdump appends what it knows of an address after a tab (base=..., offset=..., size=...): its decode
+      ;; is what comes before
+      (let ((spec (adreno-reg-spec-at off))
+            (d (list (first d) (subseq (second d) 0 (or (position #\Tab (second d)) (length (second d)))))))
+        (mesa-count :val)
+        (cond ((not (mesa-reg-agrees off (first d)))
+               (mesa-count :val-bad)
+               (format t "~A: the value at ~4,'0Xh is ~A's here, cffdump's ~A~%" *mesa-log* off (adreno-reg-name-at off)
+                       (first d))
+               (return))
+              ((null spec)
+               ;; a dword no register form starts at (none there, or an array element's dword no member
+               ;; covers): cffdump has no type for it and prints the value as %08x
+               (let ((ours (format nil "~(~8,'0X~)" (nth i vals))))
+                 (unless (equal (second d) ours)
+                   (mesa-count :val-bad)
+                   (format t "~A: ~A = ~A here, cffdump: ~A~%" *mesa-log* (first d) ours (second d))))
+               (incf off) (incf i))
+              (t
+               (let* ((n (floor (fourth spec) 32))
+                      (v (if (= n 2) (logior (nth i vals) (ash (or (nth (1+ i) vals) 0) 32)) (nth i vals)))
+                      (ours (adreno-format-reg spec v)))
+                 (unless (equal ours (second d))
+                   (mesa-count :val-bad)
+                   (format t "~A: ~A (~X) = ~A here, cffdump: ~A~%" *mesa-log* (first d) v ours (second d)))
+                 (incf off n) (incf i n))))))))

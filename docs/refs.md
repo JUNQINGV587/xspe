@@ -487,7 +487,12 @@ they belong to.
   src/isa/adreno/model/), `compiler/isaspec/isa.py` and
   `isaspec_decode_impl.c` (the checks adrenogen repeats; a word two leaves
   match is refused), `ir3/ir3_shader.c` (isaspec's gpu id is the generation
-  times 100).
+  times 100), `rnn/rnndec.c` and `rnn/rnn.c` (how cffdump names an offset and
+  prints a value: src/isa/adreno/defregs.lisp's ADRENO-FORMAT-REG),
+  `decode/cffdec.c` (its "*" for rows of zeros). The tests also run its
+  `src/freedreno/tests/reference/*.log` (cffdump's decodes of streams
+  recorded on an a630, an a640 and an a840) and its ir3-disasm built from
+  the tarball (Meson, `-Dtools=freedreno`).
 - **[QCKGSL]** Qualcomm. *KGSL*, the Adreno kernel driver of Android, as
   CodeLinaro publishes it, https://git.codelinaro.org/clo/la/platform/vendor/qcom/opensource/graphics-kernel,
   branch `gfx-kernel.lnx.16.0.r15-rel`, commit

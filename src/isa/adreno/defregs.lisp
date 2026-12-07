@@ -219,7 +219,7 @@
       (if c
           (cdr c)
           (let ((h (make-hash-table)))
-            (flet ((put (at name) (unless (gethash at h) (setf (gethash at h) name)))
+            (flet ((put (at name &optional spec) (unless (gethash at h) (setf (gethash at h) (cons name spec))))
                    (high (r name) (if (member (getf (nthcdr 4 r) :type) '("address" "waddress") :test #'equal)
                                       (format nil "~A_HI" name)
                                       (format nil "~A+0x1" name))))
@@ -227,7 +227,7 @@
                 (let ((f (cdr e)))
                   (cond ((and (eq (car e) :reg) (string= (first f) domain) (not (getf (nthcdr 4 f) :array))
                               (adreno-on-chip-p (nthcdr 4 f) chip))
-                         (put (third f) (second f))
+                         (put (third f) (second f) f)
                          (when (= (fourth f) 64) (put (1+ (third f)) (high f (second f)))))
                         ((and (eq (car e) :array) (string= (first f) domain) (adreno-on-chip-p (nthcdr 5 f) chip))
                          (destructuring-bind (dom name offset stride length &rest plist) f
@@ -245,13 +245,117 @@
                                      (put (+ offset (* i stride) j)
                                           (cond ((null m) (format nil "~A+~A" el (adreno-index-text j)))
                                                 ((= (third m) j) (format nil "~A.~A" el (second m)))
-                                                (t (high m (format nil "~A.~A" el (second m)))))))))))))))))
+                                                (t (high m (format nil "~A.~A" el (second m)))))
+                                          (and m (= (third m) j) m)))))))))))))
             (push (cons (cons domain chip) h) *adreno-name-at*)
             h))))
 
   (defun adreno-reg-name-at (offset &optional (domain "A6XX") (chip (adreno-chip)))
     "the name of the register at OFFSET on CHIP, as cffdump prints it, or nil"
-    (gethash offset (adreno-names-at domain chip))))
+    (car (gethash offset (adreno-names-at domain chip))))
+
+  (defun adreno-reg-spec-at (offset &optional (domain "A6XX") (chip (adreno-chip)))
+    "the form of the register that starts at OFFSET (nil for a 64-bit one's second dword, an array element's
+     dword no member covers, or none)"
+    (cdr (gethash offset (adreno-names-at domain chip)))))
+
+;;; ---- a value as cffdump prints it (compile time) ---------------------------------------------------
+;;;
+;;; ADRENO-FORMAT-REG gives the text Mesa's cffdump prints for a register's value (rnndec.c's
+;;; rnndec_decodeval, MIT, read for its rules): a bitset as "{ FIELD | FIELD = value | 0x<bits no field
+;;; has> }" ("{ 0 }" when nothing is set), its boolean fields by name when set, a field named UNKn as hex
+;;; and left out when 0; an enum's value by name (the first the chip has), else hex; uint and int in
+;;; decimal; hex, address and waddress as C's %#x (0 is 0); float as C's %f; fixed and ufixed as %lf of the
+;;; value over 2^radix; a3xx_regid as rN.c; a field with no type a boolean when it is bit 0 alone, else hex
+;;; (rnn.c's preptypeinfo). A value with bits outside the type's range gets them appended as " | 0x...".
+;;; tests/isa/adreno/mesa.lisp compares it with every register cffdump decoded in Mesa's reference logs.
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun adreno-hex (v) (if (= v 0) "0" (format nil "0x~(~X~)" v)))
+
+  (defun adreno-fixed6 (num den)
+    "NUM/DEN as C's %f (%lf): 6 decimals of the exact value rounded half to even, as glibc does (integers
+     only: ctil has no ratios)"
+    (multiple-value-bind (q r) (floor (* 1000000 (abs num)) den)
+      (let ((n (cond ((> (* 2 r) den) (1+ q)) ((and (= (* 2 r) den) (oddp q)) (1+ q)) (t q))))
+        (multiple-value-bind (i f) (floor n 1000000)
+          (format nil "~:[~;-~]~D.~6,'0D" (< num 0) i f)))))
+
+  (defun adreno-float-text (bits width)
+    "an IEEE float of WIDTH (16, 32, 64) bits as C's %f, from its exact value; inf, -inf, nan, -nan as glibc"
+    (multiple-value-bind (ebits mbits) (ecase width (16 (values 5 10)) (32 (values 8 23)) (64 (values 11 52)))
+      (let* ((sign (ldb (byte 1 (1- width)) bits)) (e (ldb (byte ebits mbits) bits)) (m (ldb (byte mbits 0) bits))
+             (bias (1- (ash 1 (1- ebits))))
+             (mant (if (= e 0) m (+ m (ash 1 mbits))))
+             (exp2 (- (if (= e 0) 1 e) bias mbits)))
+        (if (= e (1- (ash 1 ebits)))
+            (format nil "~:[~;-~]~A" (= sign 1) (if (= m 0) "inf" "nan"))
+            (let ((text (if (>= exp2 0) (adreno-fixed6 (ash mant exp2) 1) (adreno-fixed6 mant (ash 1 (- exp2))))))
+              (if (= sign 1) (concatenate 'string "-" text) text))))))
+
+  (defun adreno-unknown-name-p (name)
+    "rnndec's is_unknown: the name is UNK and a number"
+    (and (> (length name) 3) (string= name "UNK" :end1 3) (digit-char-p (char name 3))))
+
+  (defun adreno-type-bitset (type)
+    (and type (assoc type *adreno-bitsets* :test #'string=)))
+  (defun adreno-type-enum (type)
+    (and type (assoc type *adreno-enums* :test #'string=)))
+
+  (defun adreno-decode-val (type low high own radix shr value chip)
+    "rnndec_decodeval: VALUE read through a type (TYPE, its own fields OWN, bits LOW..HIGH, RADIX, SHR)"
+    (let* ((mask (ash (1- (ash 1 (1+ (- high low)))) low))
+           (v (ash (ash (logand value mask) (- low)) (or shr 0)))
+           (width (1+ (- high low)))
+           (bs (adreno-type-bitset type))
+           (en (adreno-type-enum type))
+           (res
+             (cond
+               (en (let ((hit (find-if (lambda (x) (and (eql (second x) v) (adreno-on-chip-p (cddr x) chip))) (cddr en))))
+                     (if hit (first hit) (adreno-hex v))))
+               ((or bs own)
+                (let* ((fields (append (remove-if-not (lambda (f) (adreno-on-chip-p (nthcdr 4 f) chip)) own)
+                                       (and bs (remove-if-not (lambda (f) (adreno-on-chip-p (nthcdr 4 f) chip)) (cddr bs)))))
+                       (seen 0) (parts nil))
+                  (dolist (f fields)
+                    (destructuring-bind (fname flo fhi &optional ftype &rest fplist) f
+                      (let ((tm (ash (1- (ash 1 (1+ (- fhi flo)))) flo)))
+                        (unless (and (= (logand v tm) 0) (adreno-unknown-name-p fname))
+                          (setq seen (logior seen tm))
+                          (cond ((or (equal ftype "boolean") (and (null ftype) (= flo 0) (= fhi 0)))
+                                 (when (/= (logand v tm) 0) (push fname parts)))
+                                ((and (adreno-unknown-name-p fname) (not (equal ftype "a3xx_regid")))
+                                 (push (format nil "~A = ~A" fname
+                                               (adreno-hex (ash (ash (logand v tm) (- flo)) (or (getf fplist :shr) 0))))
+                                       parts))
+                                (t (push (format nil "~A = ~A" fname
+                                                 (adreno-decode-val ftype flo fhi nil (getf fplist :radix) (getf fplist :shr)
+                                                                    (logand v tm) chip))
+                                         parts)))))))
+                  (when (/= (logandc2 v seen) 0) (push (adreno-hex (logandc2 v seen)) parts))
+                  (format nil "{ ~:[0~;~:*~{~A~^ | ~}~] }" (reverse parts))))
+               ((member type '("hex" "address" "waddress") :test #'equal) (adreno-hex v))
+               ((equal type "float") (if (member width '(16 32 64)) (adreno-float-text v width) (adreno-hex v)))
+               ((equal type "fixed")
+                (if (logbitp (1- width) v)
+                    (adreno-fixed6 (- v (ash 1 width)) (ash 1 (or radix 0)))
+                    (adreno-fixed6 v (ash 1 (or radix 0)))))
+               ((equal type "ufixed") (adreno-fixed6 v (ash 1 (or radix 0))))
+               ((equal type "a3xx_regid") (format nil "r~D.~C" (ash v -2) (char "xyzw" (logand v 3))))
+               ((equal type "uint") (format nil "~D" v))
+               ((equal type "int") (format nil "~D" (if (logbitp (1- width) v) (- v (ash 1 width)) v)))
+               ((or (equal type "boolean") (and (null type) (= low 0) (= high 0)))
+                (case v (0 "FALSE") (1 "TRUE") (t (adreno-hex v))))
+               (t (adreno-hex v)))))
+      (if (/= (logandc2 value mask) 0)
+          (format nil "~A | ~A" res (adreno-hex (logandc2 value mask)))
+          res)))
+
+  (defun adreno-format-reg (spec value &optional (chip (adreno-chip)))
+    "the text cffdump prints for register form SPEC holding VALUE"
+    (let* ((plist (nthcdr 4 spec)) (bits (getf plist :bits)))
+      (adreno-decode-val (getf plist :type) (if bits (first bits) 0) (if bits (second bits) (1- (fourth spec)))
+                         (getf plist :fields) (getf plist :radix) (getf plist :shr) value chip))))
 
 ;;; ---- run-time macros ------------------------------------------------------------------------------
 

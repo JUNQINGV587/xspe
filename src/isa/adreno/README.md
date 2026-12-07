@@ -85,7 +85,10 @@ Mesa's own decoders judge all of it (REGEN mode):
   word is decoded to the instruction whose name or display mnemonic Mesa printed and written back to
   itself; every register cffdump named (rnndec's rules: the first register or array element in the
   database's order, `NAME_HI` or `NAME+0x1` for a 64-bit register's second dword, `ARRAY[i]+off` where no
-  member is, the offset in hex where nothing is), every opcode and every packet header is read the same;
+  member is, the offset in hex where nothing is), every opcode and every packet header is read the same,
+  and every value a PKT4 writes is printed by `adreno-format-reg` exactly as cffdump printed it (rnndec's
+  rules: a bitset's set booleans by name and the other fields as `NAME = value`, enums by name, C's `%#x`,
+  `%f` and `%lf` from the exact values, the bits no field has appended);
 * its ir3-disasm, built from the same tarball (`-DXSPE_MESA_IR3_DISASM=`; Meson, `-Dtools=freedreno`,
   target `src/freedreno/isa/ir3-disasm`), on one word of every instruction of the model.
 
@@ -93,6 +96,7 @@ Mesa's own decoders judge all of it (REGEN mode):
 |---|---|---|
 | shader words of real shaders | 4305, all agree | 2248, all agree |
 | register names, opcodes, packet headers | 581, 236, 811, all agree | 97, 51, 147, all agree |
+| register values (each PKT4's, decoded field by field as cffdump prints it) | 837, all agree | 142, all agree |
 | ir3-disasm on every instruction | 218, all agree | 231, all agree |
 
 ## As a graphics host

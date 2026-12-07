@@ -3,7 +3,7 @@
 
      mesalog OUT.lisp LOG...
 
-   Each LOG is one of Mesa's src/freedreno/tests/reference/*.log: cffdump's decode of a recorded command
+   Each LOG is one of Mesa's src/freedreno/tests/reference/<name>.log: cffdump's decode of a recorded command
    stream, with the ir3 disassembly of the shaders it loads. Writes, in the logs' order:
 
      (mesa-log "name")                  a log begins
@@ -14,6 +14,9 @@
                                         first word is a type-7 header of that opcode and N - 1 dwords
      (mesa-pkt4 #xW "NAME")             the PKT4 header of a group of writes: the first dword line after the
                                         group's first write whose first word is a type-4 header of its offset
+     (mesa-pkt4-regs #xW '(#xV ...) '(("NAME" "text") ...))   that PKT4's payload (all its dwords, the rows
+                                        of zeros cffdump leaves out as "*" put back) and the decode
+                                        cffdump printed under the group's write line for each register
 
    Only what cffdump printed decides which dword is a header; the test then reads each header itself. */
 #include <ctype.h>
@@ -32,6 +35,37 @@ static void str(const char *s, size_t n)
 		fputc(s[i], out);
 	}
 	fputc('"', out);
+}
+
+/* a group of writes' decodes ("NAME: text" under "write NAME (off)"), and the PKT4 being read: its dwords
+   (cffdump prints 8 a line, and "*" for the rows of zeros it leaves out), how many it has */
+static char dec[256][2][1024];
+static int ndec;
+static unsigned long pw[1024];
+static int npw, want, star;
+
+static void emit_pkt4(void)
+{
+	/* cffdump's "*" stands for rows of 8 zero dwords it left out (cffdec.c's dump_hex) */
+	if (star)
+		while (npw < want)
+			pw[npw++] = 0;
+	if (npw == want) {
+		fprintf(out, "(mesa-pkt4-regs #x%08lx '(", pw[0]);
+		for (int r = 1; r < npw; r++)
+			fprintf(out, "%s#x%lx", r > 1 ? " " : "", pw[r]);
+		fprintf(out, ") '(");
+		for (int r = 0; r < ndec; r++) {
+			fprintf(out, "%s(", r ? " " : "");
+			str(dec[r][0], strlen(dec[r][0]));
+			fputc(' ', out);
+			str(dec[r][1], strlen(dec[r][1]));
+			fputc(')', out);
+		}
+		fprintf(out, "))\n");
+	}
+	want = 0;
+	star = 0;
 }
 
 static const char *skip_ws(const char *p)
@@ -76,6 +110,9 @@ int main(int argc, char **argv)
 		unsigned long op = 0, ndw = 0, off = 0;
 		char opname[128] = "", wname[256] = "";
 		int have_op = 0, have_write = 0, last_write = 0;
+		int in_group = 0;
+		unsigned long next_off = 0;
+		ndec = npw = want = star = 0;
 		if (!f) {
 			fprintf(stderr, "mesalog: cannot read %s\n", argv[a]);
 			return 1;
@@ -107,6 +144,47 @@ int main(int argc, char **argv)
 				last_write = 0;
 				continue;
 			}
+			/* the dwords after a PKT4 header's line: "ADDR: 0020: w w w", or "*" for rows of zeros left out;
+			   any other line ends the packet */
+			if (want) {
+				const char *q = p;
+				unsigned long a, o;
+				if (q[0] == '*' && q[1] == 0) {
+					star = 1;
+					continue;
+				}
+				if (hexn(q, 16, &a) && q[16] == ':') {
+					const char *r = skip_ws(q + 17);
+					if (hexn(r, 4, &o) && r[4] == ':' && (o == next_off || (star && o > next_off))) {
+						while (next_off < o && npw < want) {
+							pw[npw++] = 0;
+							next_off += 4;
+						}
+						star = 0;
+						r = skip_ws(r + 5);
+						while (npw < want && hexn(r, 8, &a)) {
+							pw[npw++] = a;
+							next_off += 4;
+							r = skip_ws(r + 8);
+						}
+						if (npw == want)
+							emit_pkt4();
+						continue;
+					}
+				}
+				emit_pkt4();
+			}
+			/* NAME: text, a register's decode under its group's write line */
+			if (in_group && strncmp(p, "write ", 6) && strncmp(p, "opcode: ", 8)) {
+				const char *c = strchr(p, ':');
+				const char *sp = strchr(p, ' ');
+				if (c && c[1] == ' ' && (!sp || sp > c) && c > p && ndec < 256 && !(hexn(p, 16, &v1) && p[16] == ':')) {
+					snprintf(dec[ndec][0], sizeof dec[ndec][0], "%.*s", (int)(c - p), p);
+					snprintf(dec[ndec][1], sizeof dec[ndec][1], "%s", c + 2);
+					ndec++;
+					continue;
+				}
+			}
 			/* write NAME (off) */
 			if (!strncmp(p, "write ", 6)) {
 				const char *nm = p + 6, *sp = strchr(nm, ' ');
@@ -119,8 +197,10 @@ int main(int argc, char **argv)
 						have_write = 1;
 						off = o;
 						snprintf(wname, sizeof wname, "%.*s", (int)(sp - nm), nm);
+						ndec = 0;
 					}
 					last_write = 1;
+					in_group = 1;
 				}
 				continue;
 			}
@@ -141,6 +221,7 @@ int main(int argc, char **argv)
 					}
 				}
 				last_write = 0;
+				in_group = 0;
 				continue;
 			}
 			/* 0000000001058000:		0000: 70460001 00000031 */
@@ -163,10 +244,24 @@ int main(int argc, char **argv)
 					str(wname, strlen(wname));
 					fprintf(out, ")\n");
 					have_write = 0;
+					/* this line and those after it hold the payload: read them as above */
+					want = (int)(w & 0x7f) + 1;
+					npw = star = 0;
+					next_off = 0;
+					while (npw < want && hexn(q, 8, &w)) {
+						pw[npw++] = w;
+						next_off += 4;
+						q = skip_ws(q + 8);
+					}
+					if (npw == want)
+						emit_pkt4();
 				}
+				in_group = 0;
 				continue;
 			}
 		}
+		if (want)
+			emit_pkt4();
 		fclose(f);
 	}
 	if (fclose(out)) {
