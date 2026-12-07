@@ -20,3 +20,5 @@ xspe_lower_run(lower_lib_loopnet lib_loopnet ${lib_loopnet})
 # The XDVDFS reader (src/lib/xdvdfs.lisp) on an XISO the test makes: lookups by name and path, the refusals, the
 # preorder walk, the reads, an image that is not one.
 xspe_eval_test(lib_xdvdfs ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/xdvdfs.lisp)
+# the Opus decoder's own (src/lib/opus)
+include(${CMAKE_CURRENT_LIST_DIR}/opus/tests.cmake)

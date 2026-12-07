@@ -31,6 +31,8 @@ xspe_ccache_setup()
 include(cmake/testing.cmake)
 xspe_testing_setup()
 include(cmake/deps.cmake)
+# the Opus decoder's conformance inputs, with XSPE_OPUS_VECTORS (RFC 6716's text, RFC 8251's vectors)
+include(cmake/opus.cmake)
 
 # A build is made for the system that builds it (README, docs/design.md): every C target, and
 # the C the tests and scripts compile from generated code, use the host CPU's full ISA.

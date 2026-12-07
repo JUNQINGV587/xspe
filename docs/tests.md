@@ -125,6 +125,10 @@ cross-checks, with the label `oracle`:
   `cost_regen`, which also needs `-DXSPE_UCAS_DIR`) is checked against its generator when
   the inputs are available (`-DXSPE_REGEN=ON`, inputs from `cpmfile.json`;
   `CPM_SOURCE_CACHE` may point at an existing cache).
+* **The Opus decoder's conformance** (`tests/lib/opus`, the label `opus`) needs the public inputs that
+  `-DXSPE_OPUS_VECTORS=ON` fetches into the package cache (`cmake/opus.cmake`): [RFC6716]'s text, from which
+  the configure extracts the Appendix A source and the tests build `opus_compare`, and the vectors of
+  [RFC8251]. Without them those tests are not added; `opus_fixq` always runs.
 * `rec_bench` is a build target, not a test (`ninja rec_bench`): it prints the recompiler's speed against
   the interpreter's and fails when a loop recompiled ends in another state than interpreted ("DIFFER"),
   the check `rec_diff` makes on more programs; `rec_bench_differ` holds the target to that failure.

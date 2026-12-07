@@ -9,7 +9,8 @@
 # INPUT entries ending in .c are compiled with the generated C, those ending
 # in .h force-included into it (test-only host functions); the rest is Lisp.
 # MEDIA, when given, is the media layer's FFmpeg: its define, include and
-# libraries (xspe_lower_media in tests/CMakeLists.txt).
+# libraries (xspe_lower_media in tests/CMakeLists.txt). ARGS, when given, is
+# the program's command line (host-arg), for a test that reads host files.
 # -DMEMBERS=<regex> takes the lines it matches (threads' lines, in the order
 # a run took) out of the golden comparison: each must match MEMBERS_OK, and
 # there must be MEMBERS_COUNT of them.
@@ -65,7 +66,7 @@ execute_process(COMMAND ${CC} -std=c99 -ffp-contract=off -O2 -Wall -Wextra -Werr
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "compiling the generated C failed (${rc}): ${err}${out}")
 endif()
-execute_process(COMMAND ${OUT}/${NAME} OUTPUT_VARIABLE c_out ERROR_VARIABLE c_err RESULT_VARIABLE rc)
+execute_process(COMMAND ${OUT}/${NAME} ${ARGS} OUTPUT_VARIABLE c_out ERROR_VARIABLE c_err RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "generated program failed (${rc}): ${c_err}")
 endif()

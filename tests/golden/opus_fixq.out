@@ -1,0 +1,26 @@
+MULT16_32_Q16: 20128 cases, all as meant
+MULT16_32_Q15: 20126 cases, all as meant
+MAC16_32_Q15: 18846 cases, all as meant
+MULT32_32_Q31 (0 <= a*b - r*2^31 < 4*2^31): 20252 cases, all as meant
+MULT16_16_Qn and _Pn (n 11, 13, 14, 15): 140448 cases, all as meant
+PSHR32: 19484 cases, all as meant
+VSHR32: 10521 cases, all as meant
+celt_ilog2, isqrt32: 40464 cases, all as meant
+SMULWB, SMULWT, SMULBT, SMULTT: 80512 cases, all as meant
+SMULWW, SMLAWW: 8315 cases, all as meant
+SMMUL, SMULL: 40512 cases, all as meant
+RSHIFT_ROUND, RSHIFT_ROUND64: 38960 cases, all as meant
+ADD_SAT32, SUB_SAT32, SAT16, ADD_SAT16: 81024 cases, all as meant
+LSHIFT_SAT32: 20128 cases, all as meant
+CLZ32, ROR32: 40256 cases, all as meant
+RAND: 20256 cases, all as meant
+celt_rcp: 20000 cases, hash E9538C17
+celt_sqrt: 20000 cases, hash 038D5516
+celt_rsqrt_norm: 49152 cases, hash F7FFDF39
+celt_log2: 20000 cases, hash 814A79F5
+celt_exp2: 65536 cases, hash 6CDF7393
+celt_cos_norm: 131072 cases, hash BF076EA4
+frac_div32: 9987 cases, hash 3B52E5C1
+silk_lin2log, silk_SQRT_APPROX: 20000 cases, hash 8B21505A
+silk_log2lin: 3968 cases, hash 636EC881
+silk_DIV32_varQ, silk_INVERSE32_varQ: 19992 cases, hash A9CE04BE

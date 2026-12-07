@@ -235,5 +235,17 @@
         "package": "PspautotestsVfpuVrnd",
         "url": "https://raw.githubusercontent.com/hrydgard/pspautotests/e614d1e058b931a2a728923e71456ddf37449516/tests/cpu/vfpu/vrnd.expected",
         "version": "e614d1e058b931a2a728923e71456ddf37449516"
+    },
+    "rfc6716": {
+        "hash": "9ec6830cce9a319c4c1c1aecfa4ccd4a1fa2431be67c17346da2af25a2045a00f7d58ece2f518dfa1072a79dc8b6acd71f33a2bdc2ecfbda84803b7959083f1a",
+        "package": "rfc6716",
+        "url": "https://www.rfc-editor.org/rfc/rfc6716.txt",
+        "version": "2012-09"
+    },
+    "opus-testvectors": {
+        "hash": "8072b9a66eee39249a387541a9ff100a7b309cc7e6cfcd7a0d4e54939ff0d3eb54c45375b79c04f4986a9288ac5cade88c6b4165fcc85933906e112db901a0e0",
+        "package": "opus-testvectors",
+        "url": "https://www.ietf.org/proceedings/98/slides/materials-98-codec-opus-newvectors-00.tar.gz",
+        "version": "ietf98-newvectors-00"
     }
 }

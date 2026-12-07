@@ -1,0 +1,60 @@
+# src/lib/opus - the Opus decoder
+
+Package `LIB.OPUS` (uses `CL`, `CORE` and `LIB`). A decoder of Opus packets ([RFC6716], with the changes of
+[RFC8251]) to 16-bit PCM, in the static subset of [docs/lisp.md](../../../docs/lisp.md). It is not an area of every
+build: `src/files.cmake` keeps its files in `XSPE_OPUS`, and a machine that decodes Opus loads them after
+`XSPE_LIB`. The first user is hwopus (`src/sys/horizon/service/audio.lisp`).
+
+## What is normative
+
+[RFC6716] section 1 makes the source of its Appendix A the definition, and the prose its explanation. Each part
+here cites the section (what it does) and the function of Appendix A that the section names (how). The maintainer
+chose the exactness: the decoder is bit-identical to the fixed-point build of Appendix A, as [RFC8251] patches it.
+Its Q formats, its FFT and its SILK resampler are the reference's. It computes only in integers.
+
+A C cast to 16 or 32 bits in the reference is a checked narrowing here (`fit` in `fixq.lisp`): the wraps of the
+reference that RFC 8251 sections 6 and 7 fixed were bugs, so a value that does not fit traps in the tests. Only
+the wraps that the reference asks for by name wrap.
+
+## The contract
+
+The forms below are the plan of the area. A form is here when the step that adds it is merged.
+
+| Form | What it does |
+|---|---|
+| `(opus-init st rate channels)` | Prepare the decoder state `ST` for an output rate of 8, 12, 16, 24 or 48 kHz and 1 or 2 channels. The result is ok or `opus-e-bad-arg`. |
+| `(opus-reset st)` | The state at the start of a stream ([RFC6716] 4.5.2). |
+| `(opus-samples ea len rate)` | The samples per channel that the packet gives at `RATE`, from its TOC and frame count (3.1, 3.2). 0 for a malformed packet (3.4) or one above 120 ms. |
+| `(opus-decode st ea len out max)` | Decode one packet of `LEN` bytes at `EA` into interleaved s16 little-endian samples at `OUT` (room for `MAX` samples a channel). The result is the samples a channel, or `opus-e-invalid-packet` (-4) or `opus-e-buffer-too-small` (-2), libopus's numbers, which hwopus maps to its results. |
+| `(opus-final-range st)` | The range decoder's final state after the last packet (4.1). The tests use it. |
+| `(opus-ms-init ms rate channels streams coupled map-ea)`, `(opus-ms-decode ms ea len out max)` | The multistream decoder: up to 255 channels over several decoders, with the mapping of [RFC7845] 5.1.1. |
+
+The user owns each decoder's state (a `defstruct`). The packet and the output are in guest memory.
+
+Limits, said here once:
+
+- A lost packet (`LEN` 0) is refused with `opus-e-invalid-packet`. There is no packet loss concealment
+  ([RFC6716] 4.4).
+- The LBRR frames of SILK (forward error correction, 4.2.5) are parsed, so that the bits after them are read
+  correctly, and are not decoded.
+
+## The files
+
+| File | Contents | [RFC6716] | Appendix A |
+|---|---|---|---|
+| `package.lisp` | the package | | |
+| `fixq.lisp` | the fixed-point primitives, named and composed as the reference has them: SILK's `SMULWB`, `SMLAWB`, `SMULWW`, `RSHIFT_ROUND`, `DIV32_varQ`, `INVERSE32_varQ`, `lin2log`, `log2lin`; CELT's `MULT16_32_Q15`, `MULT32_32_Q31`, `PSHR32`, `celt_rcp`, `celt_sqrt`, `celt_rsqrt_norm`, `celt_log2`, `celt_exp2`, `celt_cos_norm`, `frac_div32`, `isqrt32`. `DB_SHIFT` is 10 and `SIG_SHIFT` 12 (`celt/arch.h`). | 1.1 | `silk/SigProc_FIX.h`, `silk/macros.h`, `silk/Inlines.h`, `celt/fixed_generic.h`, `celt/mathops.c` |
+
+## Tests
+
+`tests/lib/opus/` (`tests.cmake`):
+
+- `opus_fixq`: each exact primitive against its rational meaning, on the edges of its operands' widths and on
+  random operands; each approximation over its whole domain or on random operands, with the error bound that the
+  reference's comments give, and an FNV-1a hash of its results. The hashes are those of the same operands through
+  the Appendix A code.
+- With `-DXSPE_OPUS_VECTORS=ON` (`cmake/opus.cmake` fetches [RFC6716] and [OPUSVEC] into the package cache):
+  - `opus_vectors_sha1`: the 36 vector files against the SHA-1s of [RFC8251] section 11.
+  - `opus_compare_self`: `opus_compare.c`, built from the Appendix A source that the configure extracts as A.1 says,
+    gives quality 100 for a vector against itself.
+  - `opus_bitread`: the `.bit` reader of the tests (`bitfile.lisp`) on the twelve vectors.

@@ -2257,6 +2257,25 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   Specification version 3.3*. RFC 1950, 1996.
 - **[RFC1951]** P. Deutsch. *DEFLATE Compressed Data Format Specification
   version 1.3*. RFC 1951, 1996. Compressed SELF segments (src/lib/inflate.lisp).
+- **[RFC6716]** J-M. Valin, K. Vos, T. Terriberry. *Definition of the Opus
+  Audio Codec*. RFC 6716, September 2012, https://www.rfc-editor.org/rfc/rfc6716.txt
+  (cpmfile.json `rfc6716`, its SHA-512). The decoder (sections 3, 4 and 6,
+  Appendix B; src/lib/opus). Its Appendix A, the reference source (SHA-1
+  86a927223e73d2476646a1b933fcd3fffb6ecc8c of the archive, A.1), is
+  normative; it is a code component under the Simplified BSD License. The
+  tests build only its `src/opus_compare.c`, at test time, from the pinned
+  text.
+- **[RFC8251]** J-M. Valin, K. Vos. *Updates to the Opus Audio Codec*. RFC
+  8251, October 2017. Sections 3 to 10 change the Appendix A code of
+  [RFC6716]; section 11 gives new test vectors and their SHA-1s
+  (tests/lib/opus/sha1.cmake).
+- **[RFC7845]** T. Terriberry, R. Lee, R. Giles. *Ogg Encapsulation for the
+  Opus Audio Codec*. RFC 7845, April 2016. Section 5.1.1, the channel mapping
+  of a multistream decoder.
+- **[OPUSVEC]** The Opus test vectors of [RFC8251] section 11,
+  https://www.ietf.org/proceedings/98/slides/materials-98-codec-opus-newvectors-00.tar.gz
+  (cpmfile.json `opus-testvectors`, its SHA-512). Public test data, kept in
+  the package cache, never in git (cmake/opus.cmake).
 - **[APPNOTE]** PKWARE. *.ZIP File Format Specification* (APPNOTE.TXT),
   version 6.3.10, 2022-11-01,
   https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT. A zip's
