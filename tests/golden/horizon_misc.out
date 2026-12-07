@@ -82,5 +82,17 @@ IsStereoVisionPermitted: 0 00000001
 ok: stereo vision permitted
 GetPlayTimerRemainingTimeDisplayInfo: 0 00000007 00000000 00000000 00000000 00000000 00000000
 ok: NotConfigured
+
+---- lm
+sm GetServiceHandle lm: 0
+OpenLogger: 0 handles 7800E
+ok: an ILogger
+lm: the program's line (main.cpp:42)
+Log, a text, a file and a line: 0
+ok: Log: success
+Log, 16 bytes: 0
+ok: Log of a packet shorter than its header: success, nothing logged
+SetDestination: 0
+ok: SetDestination: success
 requests with no body here: 0, to undeclared commands: 0
 [exit 0]

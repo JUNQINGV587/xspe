@@ -855,7 +855,19 @@ they belong to.
   Project, GPL-2.0-or-later, and 2010 The Android Open Source Project,
   with the NvGraphicBuffer's planes as libnx lays them out, ISC) and
   `src/nx/hle/result_codes.inc`'s vi results
-  (src/sys/horizon/service/vi.lisp).
+  (src/sys/horizon/service/vi.lisp);
+  `src/nx/hle/services/misc.c`'s lm part (OpenLogger, the log packet's
+  fields; ported from Eden's `src/core/hle/service/lm/lm.cpp`, copyright
+  2026 Eden Emulator Project, yuzu Emulator Project, GPL-2.0-or-later)
+  (src/sys/horizon/service/misc.lisp).
+  At commit `370c8620c268312a4236352a08c70dee89b90097`, the last before
+  ScarletNX answered the audio device and hwopus natively,
+  `src/nx/hle/services/audio.c` (audren:u's work buffer size by revision,
+  the audio device, hwopus's work buffer sizes; ported from Eden's
+  `src/core/hle/service/audio/` and `src/audio_core/renderer/system.cpp`,
+  copyright 2025-2026 Eden Emulator Project, 2018-2024 yuzu Emulator
+  Project, GPL-2.0-or-later, and Ryujinx's Opus sizes, MIT) and
+  `result_codes.inc`'s audio results (src/sys/horizon/service/audio.lisp).
   The NVN HLE layer (src/sys/nx/nvn): at commit
   `c2057750a376efca3f983cdadb2c5ad6b060ab1f`, `docs/layers/gpu/nvn.md`,
   `docs/history/nvn-investigation.md`, `src/nx/gpu/nvn/nvn.h` (MIT,

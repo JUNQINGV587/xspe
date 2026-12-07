@@ -56,6 +56,27 @@
 (ask *dev* "IsAudioDeviceOutputVolumeAutoTuneEnabled" 1)
 (check "the flag kept" (logand (reply32 0) #xFF) 1)
 
+;; audren:u's GetWorkBufferSize: ScarletNX's sizes (audio.c's work_buffer_size at 370c8620, compiled and run)
+(format t "~%---- the renderer's work buffer~%")
+(defun audren-size (what words)
+  "GetWorkBufferSize of the 13 words of an AudioRendererParameterInternal -> the result and the size"
+  (request 4 1 words)
+  (let ((rc (ask *audren* what 2))) (list rc (out64 0))))
+(check "REV1: no splitters"
+       (audren-size "GetWorkBufferSize REV1, 96 voices, 4 effects" '(48000 240 24 1 96 2 4 0 0 0 0 0 #x31564552))
+       '(0 #x56000))
+(check "REV8: the splitters, a performance frame"
+       (audren-size "GetWorkBufferSize REV8, 2 splitters, 16 destinations" '(48000 240 24 2 64 1 32 1 0 2 16 0 #x38564552))
+       '(0 #x53000))
+(check "REV@ (16): the effects' result states too"
+       (audren-size "GetWorkBufferSize REV@, the same" '(48000 240 24 2 64 1 32 1 0 2 16 0 #x40564552))
+       '(0 #x55000))
+(check "a bare revision number"
+       (audren-size "GetWorkBufferSize revision 5, 24 voices" '(32000 160 6 0 24 1 0 0 0 0 0 0 5))
+       '(0 #x26000))
+(request 4 1 '(48000 240 24 1 96 2 4 0 0 0 0 0 #x41564552))
+(check "REVA (17): InvalidRevision" (ask *audren* "GetWorkBufferSize REVA" 0) #xC0299)
+
 (format t "~%---- hwopus~%")
 (defparameter *opus* (open-service "hwopus"))
 (request 4 1 '(48000 2))

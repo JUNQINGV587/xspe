@@ -1,13 +1,14 @@
-;;;; audio.lisp - audren:u's audio device and hwopus: the TV output, and the Opus decoders of src/lib/opus.
+;;;; audio.lisp - audren:u's work buffer size and audio device, and hwopus: the TV output, and the Opus decoders of src/lib/opus.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;; Copyright 2026 the ScarletNX contributors
 ;;;; Ported from ScarletNX's src/nx/hle/services/audio.c ([SCARLETNX]; as
 ;;;; commit 370c8620 has it, before ScarletNX answered the audio device and
 ;;;; the hardware Opus decoder natively), which is ported from Eden
-;;;; (src/core/hle/service/audio/audio_device.cpp, hardware_opus_decoder_manager.cpp)
-;;;; and Ryujinx (the work buffer sizes, MIT):
-;;;; SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
-;;;; SPDX-FileCopyrightText: Copyright 2018, 2024 yuzu Emulator Project (GPL-2.0-or-later)
+;;;; (src/core/hle/service/audio/audio_device.cpp, hardware_opus_decoder_manager.cpp,
+;;;; audio_renderer_manager.cpp, errors.h; src/audio_core/renderer/system.cpp,
+;;;; common/feature_support.h) and Ryujinx (the Opus work buffer sizes, MIT):
+;;;; SPDX-FileCopyrightText: Copyright 2025-2026 Eden Emulator Project
+;;;; SPDX-FileCopyrightText: Copyright 2018-2024 yuzu Emulator Project (GPL-2.0-or-later)
 ;;;; SPDX-FileCopyrightText: Copyright Ryujinx Team and Contributors (MIT)
 ;;;;
 ;;;; The interfaces are audio.swipc's (a copy of ScarletNX's, here;
@@ -16,6 +17,13 @@
 ;;;;   * audren:u's GetAudioDeviceService and
 ;;;;     GetAudioDeviceServiceWithRevisionInfo give an IAudioDevice. Its
 ;;;;     renderer commands have no body here (the renderer is not ported).
+;;;;   * audren:u's GetWorkBufferSize: the work buffer that the program
+;;;;     gives OpenAudioRenderer, in the shape of the console's (Eden's
+;;;;     System::GetWorkBufferSize), as ScarletNX sizes it. The sizes of
+;;;;     the console's structures are generous estimates there. The
+;;;;     splitters count from revision 2, their destinations' bitsets from
+;;;;     5 and the effects' result states from 9. A revision past 16 (REV@,
+;;;;     the Switch 2's newest) is InvalidRevision.
 ;;;;   * The device is the TV output, "AudioTvOutput", with two channels.
 ;;;;     A list of names (ListAudioDeviceName, the Auto form and
 ;;;;     ListAudioOutputDeviceName) names it in the first 0x100 bytes when
@@ -55,13 +63,15 @@
 ;;;;     not checked (a program can leave 0 there); a difference is said once.
 ;;;;     The time of a decode (perf_us) is 0: the kit's time is the guest's.
 ;;;;
-;;;; Results: Switchbrew "Error codes", codec 111.
+;;;; Results: Switchbrew "Error codes", codec 111, audio 153.
 
 (in-package :sys.horizon.service)
 
 (defconstant rc-codec-out-of-opus-decoders #x3026F)       ; 111-385 OutOfOpusDecoders
 (defconstant rc-codec-invalid-opus-sample-rate #x7D26F)   ; 111-1001 InvalidOpusSampleRate
 (defconstant rc-codec-invalid-opus-channel-count #x7D46F) ; 111-1002 InvalidOpusChannelCount
+(defconstant rc-audio-invalid-revision #xC0299)         ; 153-1537 InvalidRevision
+(defconstant audio-revision 16)                         ; the newest renderer revision understood
 (defconstant audio-name-size #x100)                       ; an AudioDeviceName
 (defconstant audio-volume-one #x3F800000)                 ; 1.0f
 (defconstant audio-device-events 5)
@@ -168,7 +178,63 @@
 (defmacro audio-event-out (var self i)
   `(progn (setq ,var (audio-event ,self ,i)) (if (= ,var 0) rc-out-of-handles rc-ok)))
 
+;;; ---- the renderer's work buffer --------------------------------------------------------------------
+
+(defun audren-revision (rev)
+  "the revision's number: 'REV' and its digit, or a bare number, as Eden's GetRevisionNum reads it"
+  (declare (type (unsigned-byte 32) rev))
+  (if (>= rev #x100) (ash (wrap 32 (- rev #x30564552)) -24) rev))
+
+(defun audren-align (v a)
+  (declare (type (unsigned-byte 64) v a))
+  (logand (wrap 64 (+ v (- a 1))) (wrap 64 (lognot (- a 1)))))
+
+(defmacro audren-add (var v) `(setq ,var (wrap 64 (+ ,var ,v))))
+
+(defun audren-work-size (p)
+  "the work buffer's size for the AudioRendererParameterInternal at P (ScarletNX's work_buffer_size)"
+  (declare (type (unsigned-byte 64) p))
+  (let* ((samples (wr32 (+ p 4))) (mix-buffers (wr32 (+ p 8))) (sub-mixes (wr32 (+ p 12)))
+         (voices (wr32 (+ p 16))) (sinks (wr32 (+ p 20))) (effects (wr32 (+ p 24))) (perf (wr32 (+ p 28)))
+         (splitters (wr32 (+ p 36))) (dests (wr32 (+ p 40))) (rev (audren-revision (wr32 (+ p 48))))
+         (mixes (+ sub-mixes 1)) (size 0))
+    (declare (type (unsigned-byte 64) samples mix-buffers sub-mixes voices sinks effects perf splitters dests mixes
+                   size)
+             (type (unsigned-byte 32) rev))
+    (audren-add size (audren-align (* mix-buffers 4) #x40))
+    (audren-add size (* sub-mixes 256 4))                   ; the submixes' effect order
+    (audren-add size (* mixes #x940))                       ; MixInfo
+    (audren-add size (* voices (+ #x220 #x70 #x100)))       ; VoiceInfo, VoiceChannelResource, VoiceState
+    (audren-add size (+ (audren-align (* mixes 8) #x10) (audren-align (* voices 8) #x10)))
+    (audren-add size (audren-align (wrap 64 (* (+ (* (+ sinks sub-mixes) 240 4) (* samples 4)) (+ mix-buffers 6)))
+                                   #x40))
+    (when (>= rev 2)                                        ; the mix graph's nodes and edges, then the splitters
+      (audren-add size (audren-align (wrap 64 (+ (* mixes 16)
+                                                 (audren-align (+ (floor (wrap 64 (* mixes mixes)) 8) 1) #x10)))
+                                     #x10))
+      (audren-add size (+ (* dests #xE0) (* splitters #x20)))
+      (when (>= rev 5) (audren-add size (audren-align (* dests 4) #x10))))
+    (audren-add size (* (+ effects (* voices 4)) #x20))     ; MemoryPoolInfo
+    (when (>= rev 9) (audren-add size (* effects #x80)))    ; EffectResultState
+    (setq size (audren-align (wrap 64 (+ size #x50)) #x40))
+    (audren-add size (* (+ sinks sub-mixes) #x280))         ; UpsamplerInfo
+    (audren-add size (* effects #x1B0))                     ; EffectInfoBase
+    (audren-add size (audren-align (* voices #x100) #x40))
+    (audren-add size (* sinks #x170))
+    (when (>= rev 9) (audren-add size (* effects #x80)))
+    (when (/= perf 0)
+      (audren-add size (audren-align (wrap 64 (+ (* (+ #x18 (* (+ voices effects sinks mixes 1) #x18) (* 100 #x18))
+                                                    (+ perf 1))
+                                                 #xC0))
+                                     #x100)))
+    (audren-add size (+ #x18000 (* (- #x40 1) 2)))          ; the command buffer
+    (audren-align size #x1000)))
+
 (defservice audren "nn::audio::detail::IAudioRendererManager"
+  (get-work-buffer-size
+   (if (> (audren-revision (wr32 (+ params 48))) audio-revision)
+       rc-audio-invalid-revision
+       (progn (setq size (audren-work-size params)) rc-ok)))
   (get-audio-device-service (audio-give-device device))
   (get-audio-device-service-with-revision-info (audio-give-device device)))
 

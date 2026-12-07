@@ -31,6 +31,18 @@ SetAudioDeviceOutputVolumeAutoTuneEnabled: 0
 IsAudioDeviceOutputVolumeAutoTuneEnabled: 0 00000001
 ok: the flag kept
 
+---- the renderer's work buffer
+GetWorkBufferSize REV1, 96 voices, 4 effects: 0 00056000 00000000
+ok: REV1: no splitters
+GetWorkBufferSize REV8, 2 splitters, 16 destinations: 0 00053000 00000000
+ok: REV8: the splitters, a performance frame
+GetWorkBufferSize REV@, the same: 0 00055000 00000000
+ok: REV@ (16): the effects' result states too
+GetWorkBufferSize revision 5, 24 voices: 0 00026000 00000000
+ok: a bare revision number
+GetWorkBufferSize REVA: C0299
+ok: REVA (17): InvalidRevision
+
 ---- hwopus
 sm GetServiceHandle hwopus: 0
 GetWorkBufferSize 48 kHz stereo: 0 0000D474
