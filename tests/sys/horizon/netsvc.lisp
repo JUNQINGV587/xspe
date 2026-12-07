@@ -1,4 +1,4 @@
-;; nifm and sfdnsres (src/sys/horizon/service/net.lisp) through sm, offline.
+;; nifm and sfdnsres (src/sys/horizon/service/nifm.lisp and sfdnsres.lisp) through sm, offline.
 ;; Each "ok" line checks a value against ScarletNX's nifm.c and dns.c at
 ;; c2057750 with its network option off.
 (in-package :sys.horizon.ipc)

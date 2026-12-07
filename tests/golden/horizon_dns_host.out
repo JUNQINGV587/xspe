@@ -1,0 +1,37 @@
+ConnectToNamedPort "sm:": 0, handle 8000
+sm GetServiceHandle sfdnsres: 0
+
+---- names from the host's resolver
+GetHostByNameRequest example.test: 0 00000000 00000000 00000021
+ok: example.test: two addresses
+ok: its addresses, each little-endian
+GetHostByNameRequest nx.example: 0 00000001 00000000 00000000
+ok: a name with no address: HOST_NOT_FOUND
+net: a blocked name (the console's servers and others that refuse an emulated console): EAI_AGAIN
+GetHostByNameRequest atum.hac.lp1.d4c.nintendo.net: 0 00000002 00000000 00000000
+ok: a name under a blocked domain: TRY_AGAIN
+GetHostByNameRequest NINTENDO.COM.: 0 00000002 00000000 00000000
+ok: a blocked domain with a dot at its end, in capitals: TRY_AGAIN
+GetHostByNameRequest notnintendo.com: 0 00000000 00000000 00000020
+ok: a name that only ends as one: resolved
+GetHostByNameRequest 10.9.8.7: 0 00000000 00000000 00000019
+ok: a number and localhost are not asked of the host
+GetHostByNameRequest localhost: 0 00000000 00000000 0000001A
+ok: the names asked
+
+---- getaddrinfo's list
+GetAddrInfoRequest example.test 443: 0 00000000 00000000 000000A8
+ok: four entries and the end
+ok: stream, stream, then datagram, datagram: UDP last
+
+---- the host's reverse lookup
+GetHostByAddrRequest 93.184.216.34: 0 00000000 00000000 0000001D
+ok: example.test
+
+---- lan: no query out of the LAN
+GetHostByNameRequest example.test: 0 00000002 00000000 00000000
+ok: example.test: TRY_AGAIN
+GetHostByNameRequest 192.168.1.9: 0 00000000 00000000 0000001C
+ok: a number still
+ok: the host was not asked
+[exit 0]

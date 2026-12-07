@@ -21,7 +21,9 @@
  *  - host_net_iface reads the adapters with GetAdaptersAddresses, as
  *    ScarletNX's net_iface.c does: the IPv4 address, the mask of its prefix,
  *    the gateway, Wi-Fi by the adapter's type, the friendly name in UTF-8
- *    and the adapter's DNS servers.
+ *    and the adapter's DNS servers;
+ *  - host_net_resolve and host_net_rname are Winsock's getaddrinfo and
+ *    getnameinfo, as the unix resolute's: they wait for the answer.
  */
 #define WIN32_LEAN_AND_MEAN
 #include <winsock2.h>
@@ -459,4 +461,66 @@ int32_t CTIL_N(host_net_iface)(uint32_t ea)
 	free(list);
 	CTIL_N(mem_copy_to)(ea, r, NET_IFACE_SIZE);
 	return 0;
+}
+
+/* the IPv4 addresses of the name at EA (N bytes): up to MAX of them, 4 bytes each as written, at OUT -> their
+ * count, or -(the getaddrinfo error). The host's resolver waits for its answer */
+int32_t CTIL_N(host_net_resolve)(uint32_t ea, uint32_t n, uint32_t out, uint32_t max)
+{
+	char name[NET_NAME_MAX];
+	struct addrinfo hints, *list = NULL;
+	int32_t count = 0;
+	int r;
+	if (n >= NET_NAME_MAX)
+		return -8;
+	if (!net_start())
+		return -2;
+	CTIL_N(mem_copy_from)((uint8_t *)name, ea, n);
+	name[n] = 0;
+	memset(&hints, 0, sizeof hints);
+	hints.ai_family = AF_INET;
+	hints.ai_socktype = SOCK_STREAM;
+	r = getaddrinfo(name, NULL, &hints, &list);
+	if (r != 0)
+		return -net_gai(r);
+	for (struct addrinfo *a = list; a && (uint32_t)count < max; a = a->ai_next) {
+		uint8_t b[4];
+		int seen = 0;
+		if (a->ai_family != AF_INET)
+			continue;
+		memcpy(b, &((struct sockaddr_in *)a->ai_addr)->sin_addr, 4);
+		for (int32_t k = 0; k < count; k++) {
+			uint8_t c[4];
+			CTIL_N(mem_copy_from)(c, out + 4u * (uint32_t)k, 4);
+			if (memcmp(b, c, 4) == 0)
+				seen = 1;
+		}
+		if (!seen)
+			CTIL_N(mem_copy_to)(out + 4u * (uint32_t)count++, b, 4);
+	}
+	freeaddrinfo(list);
+	return count;
+}
+
+/* the name of the IPv4 address A4 (127.0.0.1 is 0x7F000001), the host's reverse lookup, at OUT (MAX bytes at
+ * most, with no end) -> its length, or -(the getaddrinfo error) */
+int32_t CTIL_N(host_net_rname)(uint32_t a4, uint32_t out, uint32_t max)
+{
+	struct sockaddr_in s;
+	char name[NET_NAME_MAX];
+	size_t len;
+	int r;
+	if (!net_start())
+		return -2;
+	memset(&s, 0, sizeof s);
+	s.sin_family = AF_INET;
+	s.sin_addr.s_addr = htonl(a4);
+	r = getnameinfo((struct sockaddr *)&s, sizeof s, name, sizeof name, NULL, 0, NI_NAMEREQD);
+	if (r != 0)
+		return -net_gai(r);
+	len = strlen(name);
+	if (len > max)
+		len = max;
+	CTIL_N(mem_copy_to)(out, (const uint8_t *)name, (uint32_t)len);
+	return (int32_t)len;
 }

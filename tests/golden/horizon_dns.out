@@ -1,0 +1,83 @@
+ConnectToNamedPort "sm:": 0, handle 8000
+sm GetServiceHandle sfdnsres: 0
+
+---- GetHostByNameRequest
+GetHostByNameRequest 127.0.0.1: 0 00000000 00000000 0000001A
+ok: 127.0.0.1: success, 26 bytes
+ok: its hostent: the name, no aliases, AF_INET, 4 bytes, one address
+GetHostByNameRequest localhost: 0 00000000 00000000 0000001A
+ok: localhost: 127.0.0.1
+GetHostByNameRequest LocalHost: 0 00000000 00000000 0000001A
+ok: LocalHost too
+GetHostByNameRequest example.com: 0 00000002 00000000 00000000
+ok: a name, offline: TRY_AGAIN, 0 bytes
+net: a blocked name (the console's servers and others that refuse an emulated console): EAI_AGAIN
+GetHostByNameRequest conntest.nintendowifi.net: 0 00000002 00000000 00000000
+ok: a blocked domain: TRY_AGAIN
+GetHostByNameRequest 1.2.3: 0 00000002 00000000 00000000
+ok: not four parts: TRY_AGAIN
+GetHostByNameRequest 01.2.3.4: 0 00000002 00000000 00000000
+ok: a zero before a digit: TRY_AGAIN
+GetHostByNameRequest 1.2.3.256: 0 00000002 00000000 00000000
+ok: a part over 255: TRY_AGAIN
+GetHostByNameRequest : 0 00000001 00000000 00000000
+ok: no name: HOST_NOT_FOUND
+GetHostByNameRequest 10.0.0.1: 0 00000000 00000000 0000000C
+ok: a buffer of 12: the size 12
+ok: the name alone: each field past it does not fit
+GetHostByNameRequestWithOptions 10.1.2.3: 0 00000019 00000000 00000000
+ok: WithOptions: the size first, then netdb and errno
+
+---- GetAddrInfoRequest
+GetAddrInfoRequest "127.0.0.1" "80": 0 00000000 00000000 00000056
+ok: 127.0.0.1 port 80, no hints: two entries and the end
+ok: a stream entry (TCP), then a datagram entry (UDP), then 0
+GetAddrInfoRequest "10.0.0.2" "53": 0 00000000 00000000 0000002D
+ok: a datagram socket: one entry
+ok: its entry
+GetAddrInfoRequest "" "1234": 0 00000000 00000000 0000002D
+ok: AI_PASSIVE, no host: the any address
+GetAddrInfoRequest "" "1234": 0 00000000 00000000 0000002D
+ok: no host, a port: loopback
+GetAddrInfoRequest "" "": 0 00000000 00000008 00000000
+ok: no host and no service: EAI_NONAME
+GetAddrInfoRequest "127.0.0.1" "http": 0 00000016 00000009 00000000
+ok: a service name: EAI_SERVICE, EINVAL
+GetAddrInfoRequest "localhost" "": 0 00000000 00000008 00000000
+ok: AI_NUMERICHOST and localhost: EAI_NONAME
+GetAddrInfoRequest "127.0.0.1" "7": 0 00000000 00000000 00000036
+ok: AI_CANONNAME: the name in the first entry
+ok: its entry
+GetAddrInfoRequest "example.com" "80": 0 00000000 00000002 00000000
+ok: a name, offline: EAI_AGAIN
+GetAddrInfoRequestWithOptions example.com: 0 00000000 00000002 00000002 00000000
+ok: WithOptions: size, gai, netdb TRY_AGAIN, errno
+
+---- GetHostByAddrRequest
+GetHostByAddrRequest 127.0.0.1: 0 00000000 00000000 0000001A
+ok: localhost, 26 bytes
+GetHostByAddrRequest 10.0.0.1: 0 00000001 00000000 00000000
+ok: offline: HOST_NOT_FOUND
+
+---- the texts
+GetHostStringErrorRequest 1: 0
+ok: netdb 1
+GetHostStringErrorRequest 9: 0
+ok: netdb 9
+GetHostStringErrorRequest -1: 0
+ok: netdb -1
+GetGaiStringErrorRequest 0: 0
+ok: EAI 0
+GetGaiStringErrorRequest 2: 0
+ok: EAI_AGAIN
+GetGaiStringErrorRequest 8: 0
+ok: EAI_NONAME
+GetGaiStringErrorRequest 14: 0
+ok: EAI_OVERFLOW
+GetGaiStringErrorRequest 99: 0
+ok: EAI 99
+GetGaiStringErrorRequest 2: 0
+ok: a buffer of 5: cut
+GetCancelHandleRequest: 0 00000001
+ok: the cancel handle
+[exit 0]

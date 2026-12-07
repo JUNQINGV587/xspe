@@ -220,6 +220,22 @@ int main(void)
 			check("its DNS servers", i[13] <= 4, 1);
 		}
 	}
+
+	/* the host's resolver, with no query out of the machine: a number, localhost, a name too long */
+	memcpy(CTIL_N(mem) + T_IN, "127.0.0.2", 9);
+	check("resolve 127.0.0.2", CTIL_N(host_net_resolve)(T_IN, 9, T_OUT, 16), 1);
+	check("its address", get32(T_OUT), 0x0200007F);
+	memcpy(CTIL_N(mem) + T_IN, "localhost", 9);
+	{
+		int32_t r = CTIL_N(host_net_resolve)(T_IN, 9, T_OUT, 16);
+		int lo = 0;
+		for (int32_t k = 0; k < r; k++)
+			if (get32(T_OUT + 4u * (uint32_t)k) == 0x0100007F)
+				lo = 1;
+		check("localhost is 127.0.0.1", lo, 1);
+	}
+	check("a name of 256 bytes: EAI_NONAME", CTIL_N(host_net_resolve)(T_IN, 256, T_OUT, 16), -8);
+	check("the name of 127.0.0.1", CTIL_N(host_net_rname)(0x7F000001, T_OUT, 255) > 0, 1);
 	CTIL_N(host_net_reset)();
 	return failed;
 }

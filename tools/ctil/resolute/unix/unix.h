@@ -106,6 +106,8 @@ int32_t CTIL_N(host_net_error)(uint32_t h);
 int32_t CTIL_N(host_net_pending)(uint32_t h);
 int32_t CTIL_N(host_net_poll)(uint32_t ea, uint32_t count);
 int32_t CTIL_N(host_net_iface)(uint32_t ea);
+int32_t CTIL_N(host_net_resolve)(uint32_t ea, uint32_t n, uint32_t out, uint32_t max);
+int32_t CTIL_N(host_net_rname)(uint32_t a4, uint32_t out, uint32_t max);
 
 /* the media layer (src/lib/media.lisp; media.c): audio packets to 16-bit
  * PCM and pictures to pixels, through FFmpeg's libavcodec and libswscale

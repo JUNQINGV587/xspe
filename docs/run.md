@@ -493,6 +493,12 @@ On `lan` and `host`, each socket of the console is a host socket (`src/lib/netho
   servers (the public 1.1.1.1 and 1.0.0.1 for each one on 127.0.0.0/8), Wi-Fi or Ethernet, and its name. On
   `loop` and `off`, and on a host with no such interface, nifm says that the console has no internet
   connection. A host that is not Linux or Windows gives no gateway (0.0.0.0), and its interface is Ethernet.
+- Names (the Switch's sfdnsres, `src/lib/netdns.lisp`): a dotted IPv4 address and `localhost` resolve on each
+  mode. On `host` another name asks the host's resolver, which waits for its answer (the one host call that can
+  wait). On `loop`, `off` and `lan` another name is EAI_AGAIN, as on a console with no connection: `lan` sends no
+  query out of the LAN. The console's own servers, and others that refuse an emulated console (ScarletNX's list),
+  are EAI_AGAIN on each mode, said once. IPv4 alone, and a service is a port number: a service name is
+  EAI_SERVICE, said once.
 
 ## Scripted input
 

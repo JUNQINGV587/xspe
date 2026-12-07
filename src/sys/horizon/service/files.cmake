@@ -28,10 +28,10 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/ldn.lisp
     ${CMAKE_CURRENT_LIST_DIR}/misc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/nifm.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/sfdnsres.lisp
     ${CMAKE_CURRENT_LIST_DIR}/spl.lisp
     ${CMAKE_CURRENT_LIST_DIR}/pl.lisp
     ${CMAKE_CURRENT_LIST_DIR}/audrdsp.lisp
     ${CMAKE_CURRENT_LIST_DIR}/audio.lisp
     ${CMAKE_CURRENT_LIST_DIR}/ngc.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/net.lisp
     ${CMAKE_CURRENT_LIST_DIR}/hooks.lisp)

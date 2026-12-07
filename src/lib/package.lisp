@@ -80,6 +80,10 @@
     ;; the host backend (nethost.lisp)
     #:+net-host+ #:*net-host-calls* #:net-host-p #:net-tick #:net-loaded
     #:net-iface #:*net-iface* #:+net-iface-size+
+    ;; the names (netdns.lisp)
+    #:+eai-again+ #:+eai-fail+ #:+eai-nodata+ #:+eai-noname+ #:+eai-service+
+    #:+ai-passive+ #:+ai-canonname+ #:+ai-numerichost+ #:+net-names+ #:+net-name-max+
+    #:*net-name* #:*net-name-len* #:*net-addrs* #:*net-naddr* #:net-resolve #:net-rname #:define-net-bytes
     ;; ISO 9660 (iso.lisp)
     #:iso-sector #:*iso-raw-size* #:*iso-raw-skip* #:*iso-handle* #:*iso-sectors* #:*iso-buf* #:*iso-root-lba* #:*iso-root-size*
     #:*iso-joliet-wanted* #:*iso-joliet*

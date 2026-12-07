@@ -29,6 +29,34 @@
 #define NET_IFACE_SIZE 96u
 #define NET_IFACE_DNS 4 /* the most DNS servers in the record */
 #define NET_IFACE_NAME 64u
+#define NET_NAME_MAX 256u /* the bytes of a host name, with its end */
+
+/* the host's getaddrinfo error as the state's (FreeBSD's) number: each name the hosts share, as ScarletNX's
+   abi/gai.inc gives it */
+static inline int32_t net_gai(int e)
+{
+	if (e == EAI_AGAIN)
+		return 2;
+	if (e == EAI_BADFLAGS)
+		return 3;
+	if (e == EAI_FAIL)
+		return 4;
+	if (e == EAI_FAMILY)
+		return 5;
+	if (e == EAI_MEMORY)
+		return 6;
+#if defined(EAI_NODATA) && EAI_NODATA != EAI_NONAME
+	if (e == EAI_NODATA)
+		return 7;
+#endif
+	if (e == EAI_NONAME)
+		return 8;
+	if (e == EAI_SERVICE)
+		return 9;
+	if (e == EAI_SOCKTYPE)
+		return 10;
+	return 4;
+}
 
 /* the state's (Linux's) error numbers */
 #define L_EIO 5

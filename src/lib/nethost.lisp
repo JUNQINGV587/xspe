@@ -21,7 +21,7 @@
 ;;;; zero, at 32. The reference body has no interface: its host has loopback
 ;;;; alone, which is no connection.
 ;;;;
-;;;; No host call waits. A call that would block answers EAGAIN, and the
+;;;; No host call waits but the resolver's (netdns.lisp). A call that would block answers EAGAIN, and the
 ;;;; machine parks it as for the loop backend. NET-TICK, from each machine's
 ;;;; tick, polls the host sockets with no wait and moves *NET-CHANGES* when
 ;;;; one's events changed: that wakes the parked calls (the answer to the
