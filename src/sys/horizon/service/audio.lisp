@@ -1,4 +1,4 @@
-;;;; audio.lisp - audren:u's audio device and hwopus's work buffer sizes: the TV output, and no Opus decoder.
+;;;; audio.lisp - audren:u's audio device and hwopus: the TV output, and the Opus decoders of src/lib/opus.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;; Copyright 2026 the ScarletNX contributors
 ;;;; Ported from ScarletNX's src/nx/hle/services/audio.c ([SCARLETNX]; as
@@ -34,9 +34,26 @@
 ;;;;     InvalidOpusChannelCount; a rate other than 8, 12, 16, 24 or 48 kHz,
 ;;;;     or a bad stream count: InvalidOpusSampleRate; multistream parameters
 ;;;;     too short to read: OutOfOpusDecoders.
-;;;;   * The kit has no Opus decoder (src/lib/media.lisp has none), so each
-;;;;     open answers OutOfOpusDecoders, as ScarletNX does when its decoder
-;;;;     cannot be made: the SDK then decodes in its own code.
+;;;;   * hwopus keeps 24 decoders (SNX_HWOPUS_MAX_DECODERS) and refuses the
+;;;;     25th open with OutOfOpusDecoders, which sends the SDK to its own
+;;;;     decoder; a close gives the slot back. The decoder is src/lib/opus
+;;;;     ([RFC6716]), bit-identical to the reference. The slots share one
+;;;;     pool of 64 stream decoders (one is 87 KB, and a multistream open
+;;;;     with 255 streams in each slot would need 532 MB): an open takes one
+;;;;     for each stream and the close gives them back, and an open with too
+;;;;     few left is refused in the same way. So is an open of counts that
+;;;;     the decoder refuses (ScarletNX refuses them when its decoder cannot
+;;;;     be made), and an open of multistream parameters too short to read.
+;;;;   * A decode reads the 8-byte header (the packet's size and the
+;;;;     encoder's final range, both big-endian) and refuses with
+;;;;     LibOpusInvalidPacket a buffer shorter than it, a size of 0 or past
+;;;;     the buffer, a packet with no length, or an output too small for the
+;;;;     packet's samples, before the stream changes. With the reset flag the
+;;;;     stream starts again. The packet goes from guest memory to guest
+;;;;     memory (the wide space), with no queue: the samples are exactly the
+;;;;     packet's duration at the decoder's rate. The header's final range is
+;;;;     not checked (a program can leave 0 there); a difference is said once.
+;;;;     The time of a decode (perf_us) is 0: the kit's time is the guest's.
 ;;;;
 ;;;; Results: Switchbrew "Error codes", codec 111.
 
@@ -56,9 +73,32 @@
 ;; each device object's five events: system, input, output, input notification, output notification
 (defparameter *audio-device-ev* (make-array 640 :element-type '(unsigned-byte 32) :initial-element 0))
 
+(defconstant rc-codec-lib-opus-invalid-packet #x226F)     ; 111-17 LibOpusInvalidPacket
+(defconstant hwopus-max-decoders 24)    ; SNX_HWOPUS_MAX_DECODERS: the 25th open is refused
+(defconstant hwopus-pool 64)            ; the stream decoders that all of them share (the header)
+
+(declaim (type (simple-array opus-dec (64)) *hwopus-dec*)
+         (type (simple-array (unsigned-byte 8) (64)) *hwopus-dec-used*)
+         (type (simple-array opus-ms (24)) *hwopus-ms*)
+         (type (simple-array (unsigned-byte 32) (24)) *hwopus-rate*)
+         (type (simple-array (unsigned-byte 8) (24)) *hwopus-used* *hwopus-said*))
+;; the pool: each decoder, and whether a slot holds it
+(defparameter *hwopus-dec* (let ((v (make-array 64))) (dotimes (i 64 v) (setf (aref v i) (make-opus-dec)))))
+(defparameter *hwopus-dec-used* (make-array 64 :element-type '(unsigned-byte 8) :initial-element 0))
+;; each slot: its layout and the indexes of its decoders in the pool, its rate, whether an object holds it, and
+;; whether a difference of final range was said
+(defparameter *hwopus-ms* (let ((v (make-array 24))) (dotimes (i 24 v) (setf (aref v i) (make-opus-ms)))))
+(defparameter *hwopus-rate* (make-array 24 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *hwopus-used* (make-array 24 :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *hwopus-said* (make-array 24 :element-type '(unsigned-byte 8) :initial-element 0))
+(declaim (type (simple-array (unsigned-byte 8) (24)) *hwopus-multi*))
+(defparameter *hwopus-multi* (make-array 24 :element-type '(unsigned-byte 8) :initial-element 0))
+
 ;; audio's part of SERVICES-RESET (hooks.lisp)
 (defun audio-reset ()
   (setq *audio-volume* audio-volume-one *audio-auto-tune* 0)
+  (dotimes (i hwopus-max-decoders) (setf (aref *hwopus-used* i) 0))
+  (dotimes (i hwopus-pool) (setf (aref *hwopus-dec-used* i) 0))
   nil)
 
 ;; audio's part of OBJ-FREED (hooks.lisp): a device's events go with it
@@ -66,6 +106,9 @@
   (declare (type (unsigned-byte 32) o))
   (when (= (aref *obj-iface* o) (iface-of "nn::audio::detail::IAudioDevice"))
     (dotimes (i audio-device-events) (event-unref (aref *audio-device-ev* (+ (* o audio-device-events) i)))))
+  ;; a decoder's slot and its stream decoders go back to the pool
+  (when (= (aref *obj-iface* o) (iface-of "nn::codec::detail::IHardwareOpusDecoder"))
+    (hwopus-free (aref *obj-data* o)))
   nil)
 
 ;;; ---- the device ---------------------------------------------------------------------------------
@@ -164,7 +207,7 @@
   (set-audio-device-output-volume-auto-tune-enabled (setq *audio-auto-tune* (if (/= enabled 0) 1 0)) rc-ok)
   (is-audio-device-output-volume-auto-tune-enabled (setq enabled *audio-auto-tune*) rc-ok))
 
-;;; ---- hwopus: the work buffer sizes, no decoder ------------------------------------------------------
+;;; ---- hwopus: the work buffer sizes -----------------------------------------------------------------
 
 (defun opus-rate-ok (rate)
   (declare (type (unsigned-byte 32) rate))
@@ -176,11 +219,6 @@
 
 (declaim (type (unsigned-byte 32) *opus-size*))
 (defparameter *opus-size* 0)                            ; the last size OPUS-WORK-SIZE found
-
-(defun opus-refuse ()
-  "an open: no decoder can be made here -> OutOfOpusDecoders"
-  (ipc-say 1 "hwopus: no Opus decoder here, the open is refused")
-  rc-codec-out-of-opus-decoders)
 
 (defun opus-work-size (rate channels streams stereo multi flags dsp)
   "the work buffer's size into *OPUS-SIZE* -> the result. MULTI: a multistream decoder; FLAGS bit 0: frames of
@@ -208,6 +246,112 @@
       (opus-work-size (wr32 params) (wr32 (+ params 4)) (wr32 (+ params 8)) (wr32 (+ params 12)) 1
                       (if (= ex 1) (wr32 (+ params 16)) 0) dsp)))
 
+;;; ---- hwopus: the decoders -------------------------------------------------------------------------
+
+(defun hwopus-free (slot)
+  "slot SLOT and its decoders back to the pool"
+  (declare (type (unsigned-byte 32) slot))
+  (let ((ms (aref *hwopus-ms* slot)))
+    (when (= (aref *hwopus-used* slot) 1)
+      (dotimes (s (oms-streams ms)) (setf (aref *hwopus-dec-used* (aref (oms-dec ms) s)) 0))
+      (setf (aref *hwopus-used* slot) 0)))
+  nil)
+
+(defun hwopus-open (rate channels streams coupled map-ea multi)
+  "a slot with STREAMS decoders of the pool for RATE and CHANNELS (and for a multistream decoder, MULTI 1, its
+   COUPLED stereo streams and the mapping at the guest's MAP-EA) -> the slot, or HWOPUS-MAX-DECODERS when no slot,
+   too few decoders, or counts that the decoder refuses"
+  (declare (type (unsigned-byte 32) rate channels streams coupled multi) (type (unsigned-byte 64) map-ea))
+  (let ((slot hwopus-max-decoders) (free 0))
+    (declare (type (unsigned-byte 32) slot free))
+    (dotimes (i hwopus-max-decoders) (when (and (= slot hwopus-max-decoders) (= (aref *hwopus-used* i) 0)) (setq slot i)))
+    (dotimes (i hwopus-pool) (when (= (aref *hwopus-dec-used* i) 0) (setq free (+ free 1))))
+    (when (or (= slot hwopus-max-decoders) (< streams 1) (> streams free))
+      (return-from hwopus-open hwopus-max-decoders))
+    (let ((ms (aref *hwopus-ms* slot)) (s 0))
+      (declare (type (unsigned-byte 32) s))
+      (dotimes (i hwopus-pool)
+        (when (and (< s streams) (= (aref *hwopus-dec-used* i) 0))
+          (setf (aref *hwopus-dec-used* i) 1 (aref (oms-dec ms) s) i)
+          (setq s (+ s 1))))
+      (setf (oms-streams ms) streams (aref *hwopus-used* slot) 1)
+      (unless (= (if (= multi 1)
+                     (opus-ms-init ms *hwopus-dec* rate channels streams coupled map-ea)
+                     (opus-init (aref *hwopus-dec* (aref (oms-dec ms) 0)) rate channels))
+                 opus-ok)
+        (hwopus-free slot)
+        (return-from hwopus-open hwopus-max-decoders))
+      (setf (aref *hwopus-rate* slot) rate (aref *hwopus-multi* slot) multi (aref *hwopus-said* slot) 0)
+      (when (= multi 0) (setf (oms-channels ms) channels))
+      slot)))
+
+(declaim (type (unsigned-byte 32) *hwopus-consumed* *hwopus-samples*))
+(defparameter *hwopus-consumed* 0)      ; the last decode's answers
+(defparameter *hwopus-samples* 0)
+
+(defun hwopus-decode (self reset in in-size out out-size)
+  "decoder object SELF: the packet behind the 8-byte header at IN (a big-endian size and the encoder's final range)
+   into OUT, OUT-SIZE bytes; the stream first reset when RESET is not 0 -> the result, the answers in
+   *HWOPUS-CONSUMED* and *HWOPUS-SAMPLES*"
+  (declare (type (unsigned-byte 32) self reset) (type (unsigned-byte 64) in in-size out out-size))
+  (let* ((slot (aref *obj-data* self)) (ms (aref *hwopus-ms* slot)) (multi (aref *hwopus-multi* slot))
+         (dec (aref *hwopus-dec* (aref (oms-dec ms) 0))) (channels (oms-channels ms)))
+    (declare (type (unsigned-byte 32) slot multi channels))
+    (setq *hwopus-consumed* 0 *hwopus-samples* 0)
+    (when (or (< in-size 8) (= in 0)) (return-from hwopus-decode rc-codec-lib-opus-invalid-packet))
+    (let* ((size (logior (ash (wr8 in) 24) (ash (wr8 (+ in 1)) 16) (ash (wr8 (+ in 2)) 8) (wr8 (+ in 3))))
+           (rng (logior (ash (wr8 (+ in 4)) 24) (ash (wr8 (+ in 5)) 16) (ash (wr8 (+ in 6)) 8) (wr8 (+ in 7))))
+           (pkt (ldb (byte +aspace-bits+ 0) (+ in 8)))
+           (want 0) (n 0))
+      (declare (type (unsigned-byte 32) size rng want) (type (signed-byte 32) n))
+      (when (or (= size 0) (> size (- in-size 8))) (return-from hwopus-decode rc-codec-lib-opus-invalid-packet))
+      ;; the output must hold the packet's samples before the stream changes
+      (setq want (opus-samples pkt size (aref *hwopus-rate* slot)))
+      (when (or (= want 0) (> (* want channels 2) out-size))
+        (return-from hwopus-decode rc-codec-lib-opus-invalid-packet))
+      (when (/= reset 0) (if (= multi 1) (opus-ms-reset ms *hwopus-dec*) (opus-reset dec)))
+      (setq n (if (= multi 1)
+                  (opus-ms-decode ms *hwopus-dec* pkt size (ldb (byte +aspace-bits+ 0) out) want)
+                  (opus-decode dec pkt size (ldb (byte +aspace-bits+ 0) out) want)))
+      (when (< n 0) (return-from hwopus-decode rc-codec-lib-opus-invalid-packet))
+      ;; the header's final range is not checked: a program can leave 0 there; a difference is said once
+      (let ((got (if (= multi 1) (opus-ms-final-range ms *hwopus-dec*) (opus-final-range dec))))
+        (declare (type (unsigned-byte 32) got))
+        (when (and (/= rng 0) (/= got rng) (= (aref *hwopus-said* slot) 0))
+          (setf (aref *hwopus-said* slot) 1)
+          (ipc-say 1 "hwopus: a packet's final range is " (hex got 8) ", its header says " (hex rng 8))))
+      (setq *hwopus-consumed* (+ 8 size) *hwopus-samples* n)
+      rc-ok)))
+
+;; a decode command's body: the answers set from HWOPUS-DECODE, PERF (a variable or nil) 0
+(defmacro hwopus-decode-command (reset &optional perf)
+  `(let ((r (hwopus-decode self ,reset input input-size output output-size)))
+     (declare (type (unsigned-byte 32) r))
+     (setq consumed *hwopus-consumed* samples *hwopus-samples*)
+     ,@(when perf `((setq ,perf 0)))
+     r))
+
+;; an IHardwareOpusDecoder for SLOT out into VAR -> the result
+(defmacro hwopus-give (var slot)
+  (let ((o (gensym "OBJ")) (s (gensym "SLOT")))
+    `(let ((,s ,slot))
+       (declare (type (unsigned-byte 32) ,s))
+       (if (= ,s hwopus-max-decoders)
+           rc-codec-out-of-opus-decoders
+           (let ((,o (obj-new (iface-of "nn::codec::detail::IHardwareOpusDecoder") (aref *obj-name* self))))
+             (declare (type (unsigned-byte 32) ,o))
+             (if (= ,o obj-max)
+                 (progn (hwopus-free ,s) rc-out-of-handles)
+                 (progn (setf (aref *obj-data* ,o) ,s) (setq ,var (+ ,o 1)) rc-ok)))))))
+
+(defun hwopus-open-multi (params params-size ex)
+  "a slot for the multistream parameters at PARAMS -> the slot, or HWOPUS-MAX-DECODERS"
+  (declare (type (unsigned-byte 64) params params-size) (type (unsigned-byte 32) ex))
+  (if (or (= params 0) (< params-size (if (= ex 1) #x118 #x110)))
+      hwopus-max-decoders
+      (hwopus-open (wr32 params) (wr32 (+ params 4)) (wr32 (+ params 8)) (wr32 (+ params 12))
+                   (ldb (byte +aspace-bits+ 0) (+ params (if (= ex 1) #x18 #x10))) 1)))
+
 (defservice hwopus "nn::codec::detail::IHardwareOpusDecoderManager"
   (get-work-buffer-size
    (let ((r (opus-work-size (wr32 params) (wr32 (+ params 4)) 1 0 0 0 0)))
@@ -227,8 +371,20 @@
    (let ((r (opus-multi-size params params-size 1 0))) (declare (type (unsigned-byte 32) r)) (setq size *opus-size*) r))
   (get-work-buffer-size-for-multi-stream-ex-ex
    (let ((r (opus-multi-size params params-size 1 1))) (declare (type (unsigned-byte 32) r)) (setq size *opus-size*) r))
-  ;; no decoder can be made here: each open is refused as the console refuses one past its last
-  (open-hardware-opus-decoder (opus-refuse))
-  (open-hardware-opus-decoder-ex (opus-refuse))
-  (open-hardware-opus-decoder-for-multi-stream (opus-refuse))
-  (open-hardware-opus-decoder-for-multi-stream-ex (opus-refuse)))
+  ;; a single stream: COUPLED is CHANNELS - 1, as ScarletNX opens it
+  (open-hardware-opus-decoder
+   (hwopus-give decoder (hwopus-open (wr32 params) (wr32 (+ params 4)) 1 0 0 0)))
+  (open-hardware-opus-decoder-ex
+   (hwopus-give decoder (hwopus-open (wr32 params) (wr32 (+ params 4)) 1 0 0 0)))
+  (open-hardware-opus-decoder-for-multi-stream (hwopus-give decoder (hwopus-open-multi params params-size 0)))
+  (open-hardware-opus-decoder-for-multi-stream-ex (hwopus-give decoder (hwopus-open-multi params params-size 1))))
+
+(defservice hwopusdec "nn::codec::detail::IHardwareOpusDecoder"
+  (decode-interleaved-old (hwopus-decode-command 0))
+  (decode-interleaved-for-multi-stream-old (hwopus-decode-command 0))
+  (decode-interleaved-with-perf-old (hwopus-decode-command 0 perf-us))
+  (decode-interleaved-for-multi-stream-with-perf-old (hwopus-decode-command 0 perf-us))
+  (decode-interleaved-with-perf-and-reset-old (hwopus-decode-command reset perf-us))
+  (decode-interleaved-for-multi-stream-with-perf-and-reset-old (hwopus-decode-command reset perf-us))
+  (decode-interleaved (hwopus-decode-command reset perf-us))
+  (decode-interleaved-for-multi-stream (hwopus-decode-command reset perf-us)))

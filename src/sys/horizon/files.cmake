@@ -5,6 +5,8 @@
 if(NOT XSPE_HORIZON_PARAMS)
     set(XSPE_HORIZON_PARAMS ${CMAKE_CURRENT_LIST_DIR}/params.lisp)
 endif()
+# the Opus decoder (src/lib/opus), which hwopus uses (service/audio.lisp)
+include(${CMAKE_CURRENT_LIST_DIR}/../../lib/opus/files.cmake)
 list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
     ${XSPE_HORIZON_PARAMS}

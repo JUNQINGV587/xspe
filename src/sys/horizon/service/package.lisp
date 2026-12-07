@@ -8,7 +8,7 @@
 
 (defpackage :sys.horizon.service
   (:use :cl :core :lib :isa.a64 :isa.sm53 :sys.horizon :sched :sys.horizon.kernel :sys.horizon.ipc
-        :sys.horizon.fs)
+        :sys.horizon.fs :lib.opus)
   (:export
     ;; the results (sm.lisp, set.lisp)
     #:rc-sm-invalid-name #:rc-sm-not-registered #:rc-sm-not-allowed #:rc-set-language-out-of-range

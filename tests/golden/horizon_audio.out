@@ -49,8 +49,95 @@ GetWorkBufferSizeForMultiStream 6 channels, 4 streams, 2 stereo: 0 00025750
 ok: the multistream sizes
 GetWorkBufferSizeForMultiStream, 16 bytes: 3026F
 ok: parameters too short: OutOfOpusDecoders
-hwopus: no Opus decoder here, the open is refused
-OpenHardwareOpusDecoder: 3026F
-ok: an open: OutOfOpusDecoders, no decoder here
+OpenHardwareOpusDecoder 48000 Hz, 3 channels: 3026F
+ok: three channels: OutOfOpusDecoders
+OpenHardwareOpusDecoder 44100 Hz, 2 channels: 3026F
+ok: 44.1 kHz: OutOfOpusDecoders
+OpenHardwareOpusDecoder 48000 Hz, 2 channels: 0 handles 40007
+OpenHardwareOpusDecoder 48000 Hz, 2 channels: 0 handles 48008
+OpenHardwareOpusDecoder 48000 Hz, 2 channels: 0 handles 50009
+OpenHardwareOpusDecoder 48000 Hz, 2 channels: 0 handles 5800A
+OpenHardwareOpusDecoder 48000 Hz, 2 channels: 0 handles 6000B
+OpenHardwareOpusDecoder 48000 Hz, 2 channels: 0 handles 6800C
+OpenHardwareOpusDecoder 48000 Hz, 2 channels: 0 handles 7000D
+OpenHardwareOpusDecoder 48000 Hz, 2 channels: 0 handles 7800E
+OpenHardwareOpusDecoder 48000 Hz, 2 channels: 0 handles 8000F
+OpenHardwareOpusDecoder 48000 Hz, 2 channels: 0 handles 88010
+OpenHardwareOpusDecoder 48000 Hz, 2 channels: 0 handles 90011
+OpenHardwareOpusDecoder 48000 Hz, 2 channels: 0 handles 98012
+OpenHardwareOpusDecoder 48000 Hz, 2 channels: 0 handles A0013
+OpenHardwareOpusDecoder 48000 Hz, 2 channels: 0 handles A8014
+OpenHardwareOpusDecoder 48000 Hz, 2 channels: 0 handles B0015
+OpenHardwareOpusDecoder 48000 Hz, 2 channels: 0 handles B8016
+OpenHardwareOpusDecoder 48000 Hz, 2 channels: 0 handles C0017
+OpenHardwareOpusDecoder 48000 Hz, 2 channels: 0 handles C8018
+OpenHardwareOpusDecoder 48000 Hz, 2 channels: 0 handles D0019
+OpenHardwareOpusDecoder 48000 Hz, 2 channels: 0 handles D801A
+OpenHardwareOpusDecoder 48000 Hz, 2 channels: 0 handles E001B
+OpenHardwareOpusDecoder 48000 Hz, 2 channels: 0 handles E801C
+OpenHardwareOpusDecoder 48000 Hz, 2 channels: 0 handles F001D
+OpenHardwareOpusDecoder 48000 Hz, 2 channels: 0 handles F801E
+ok: 24 decoders open
+OpenHardwareOpusDecoder 48000 Hz, 2 channels: 3026F
+ok: the 25th: OutOfOpusDecoders
+OpenHardwareOpusDecoder 48000 Hz, 1 channels: 3026F
+ok: a mono 25th: OutOfOpusDecoders
+OpenHardwareOpusDecoder 48000 Hz, 2 channels: 0 handles 10000C
+ok: one closed, an open again
+OpenHardwareOpusDecoder 48000 Hz, 2 channels: 3026F
+ok: and the next refused
+OpenHardwareOpusDecoderForMultiStream 64 channels, 64 streams, 0 stereo: 0 handles 108007
+ok: 64 mono streams
+OpenHardwareOpusDecoder 48000 Hz, 1 channels: 3026F
+ok: with the pool empty, a single stream: OutOfOpusDecoders
+OpenHardwareOpusDecoderForMultiStream 65 channels, 65 streams, 0 stereo: 3026F
+ok: 65 mono streams: OutOfOpusDecoders
+OpenHardwareOpusDecoderForMultiStream 2 channels, 1 streams, 0 stereo: 3026F
+ok: a source past the streams: OutOfOpusDecoders
+OpenHardwareOpusDecoder 16000 Hz, 1 channels: 0 handles 110007
+ok: 16 kHz mono
+pass 0, packet 0: 0 00000013 00000140
+ok: consumed 8 + size, 320 samples
+decode, 638 bytes: 226F
+ok: one sample short: LibOpusInvalidPacket
+pass 0, packet 1: 0 00000024 00000140
+ok: consumed 8 + size, 320 samples
+pass 0, packet 2: 0 00000018 00000140
+ok: consumed 8 + size, 320 samples
+pass 0, packet 3: 0 0000002A 00000140
+ok: consumed 8 + size, 320 samples
+pass 0, packet 4: 0 00000018 00000140
+ok: consumed 8 + size, 320 samples
+ok: the tone, still there after the switch to CELT
+pass 1, packet 0, reset: 0 00000013 00000140
+ok: consumed 8 + size, 320 samples
+decode, 638 bytes: 226F
+ok: one sample short: LibOpusInvalidPacket
+pass 1, packet 1: 0 00000024 00000140
+ok: consumed 8 + size, 320 samples
+pass 1, packet 2: 0 00000018 00000140
+ok: consumed 8 + size, 320 samples
+pass 1, packet 3: 0 0000002A 00000140
+ok: consumed 8 + size, 320 samples
+pass 1, packet 4: 0 00000018 00000140
+ok: consumed 8 + size, 320 samples
+ok: the tone, still there after the switch to CELT
+decode, 8 bytes: 226F
+ok: a header with no payload: LibOpusInvalidPacket
+decode, size 0: 226F
+ok: a size of 0: LibOpusInvalidPacket
+OpenHardwareOpusDecoder 48000 Hz, 2 channels: 0 handles 118007
+ok: 48 kHz stereo
+decode, the silence packet: 0 0000000B 000003C0
+ok: 11 bytes, 960 samples of zeros
+OpenHardwareOpusDecoderForMultiStream 2 channels, 2 streams, 0 stereo: 0 handles 120007
+ok: 2 channels, 2 mono streams
+decode, two streams: 0 00000024 00000140
+ok: consumed, 320 samples
+OpenHardwareOpusDecoder 16000 Hz, 1 channels: 0 handles 128007
+decode alone: 0 00000013 00000140
+OpenHardwareOpusDecoder 16000 Hz, 1 channels: 0 handles 130007
+decode alone: 0 00000018 00000140
+ok: channel 1: the SILK stream, channel 0: the CELT stream
 requests with no body here: 0, to undeclared commands: 0
 [exit 0]

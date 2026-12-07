@@ -1,7 +1,8 @@
 ;; audren:u's audio device and hwopus (src/sys/horizon/service/audio.lisp)
 ;; through sm, as Amberlith's auddev and hwopus cases ask them. Each "ok" line
-;; checks a value against ScarletNX's audio.c (at 370c8620, before it answered
-;; them natively), with no Opus decoder.
+;; checks a value against ScarletNX's audio.c and tests/audio_out.c (at
+;; 370c8620, before it answered them natively), except the lines of the pool
+;; of stream decoders, which is the kit's own limit.
 (in-package :sys.horizon.ipc)
 
 (boot)
@@ -80,6 +81,99 @@
 (check "the multistream sizes" (reply32 0) (+ (* #x4564 2) (* #x6774 2) #xB920 6016 11520))
 (request 4 3 '() :x (list (list +buf+ #x10)))
 (check "parameters too short: OutOfOpusDecoders" (ask *opus* "GetWorkBufferSizeForMultiStream, 16 bytes" 0) #x3026F)
-(request 4 0 '(48000 2 #x10000) :copy (list #xFFFF8001))
-(check "an open: OutOfOpusDecoders, no decoder here" (ask *opus* "OpenHardwareOpusDecoder" 0) #x3026F)
+;; OpenHardwareOpusDecoder: the parameters {rate, channels}, the work buffer's size, its handle -> the result; the
+;; decoder's handle in *HANDLES*
+(defun open-opus (rate channels)
+  (request 4 0 (list rate channels #x10000) :copy (list #xFFFF8001))
+  (ask *opus* (format nil "OpenHardwareOpusDecoder ~D Hz, ~D channels" rate channels) 0))
+;; the multistream parameters at +BUF+ (the mapping from MAP) and an open -> the result
+(defun open-opus-multi (rate channels streams coupled map)
+  (put-string +buf+ "" #x110)
+  (ww32 +buf+ rate) (ww32 (+ +buf+ 4) channels) (ww32 (+ +buf+ 8) streams) (ww32 (+ +buf+ 12) coupled)
+  (loop for m in map for i from 0 do (ww8 (+ +buf+ #x10 i) m))
+  (request 4 2 '(#x10000) :x (list (list +buf+ #x110)) :copy (list #xFFFF8001))
+  (ask *opus* (format nil "OpenHardwareOpusDecoderForMultiStream ~D channels, ~D streams, ~D stereo"
+                      channels streams coupled) 0))
+;; DecodeInterleavedWithPerfAndResetOld (6) on decoder H: the packet's bytes BYTES (with its header) at
+;; +BUF+ + #x1000, the output of OUT-SIZE bytes at +BUF+ + #x2000 -> the result; consumed and samples in OUT32
+(defun opus-decode (h bytes out-size &key (reset 0) (what "decode"))
+  (loop for b in bytes for i from 0 do (ww8 (+ +buf+ #x1000 i) b))
+  (request 4 6 (list reset) :a (list (list (+ +buf+ #x1000) (length bytes))) :b (list (list (+ +buf+ #x2000) out-size)))
+  (ask h what 2))
+(defun out-s16 (i) (sext 16 (logior (wr8 (+ +buf+ #x2000 (* 2 i))) (ash (wr8 (+ +buf+ #x2001 (* 2 i))) 8))))
+
+(check "three channels: OutOfOpusDecoders" (open-opus 48000 3) #x3026F)
+(check "44.1 kHz: OutOfOpusDecoders" (open-opus 44100 2) #x3026F)
+;; 24 decoders, and the 25th refused until one closes (ScarletNX's test_hwopus)
+(defparameter *live* (loop for i below 24 collect (progn (open-opus 48000 2) (first *handles*))))
+(check "24 decoders open" (every (lambda (h) (/= h 0)) *live*) t)
+(check "the 25th: OutOfOpusDecoders" (open-opus 48000 2) #x3026F)
+(check "a mono 25th: OutOfOpusDecoders" (open-opus 48000 1) #x3026F)
+(sys.horizon.kernel::handle-close (nth 5 *live*))
+(check "one closed, an open again" (open-opus 48000 2) 0)
+(setf (nth 5 *live*) (first *handles*))
+(check "and the next refused" (open-opus 48000 2) #x3026F)
+(dolist (h *live*) (sys.horizon.kernel::handle-close h))
+;; the pool of 64 stream decoders that the slots share (the kit's limit: ScarletNX has none)
+(check "64 mono streams" (open-opus-multi 48000 64 64 0 (loop for i below 64 collect i)) 0)
+(defparameter *many* (first *handles*))
+(check "with the pool empty, a single stream: OutOfOpusDecoders" (open-opus 48000 1) #x3026F)
+(sys.horizon.kernel::handle-close *many*)
+(check "65 mono streams: OutOfOpusDecoders" (open-opus-multi 48000 65 65 0 (loop for i below 65 collect i)) #x3026F)
+(check "a source past the streams: OutOfOpusDecoders" (open-opus-multi 48000 2 1 0 '(0 1)) #x3026F)
+
+;; ScarletNX's opus_tone (tests/audio_out.c): a 440 Hz tone in 20 ms packets, three SILK narrowband, then hybrid
+;; fullband and CELT, each behind its 8-byte header
+(defparameter *tone*
+  '((#x00 #x00 #x00 #x0B 0 0 0 0 #x08 #x83 #xF9 #x5E #xDD #x07 #x1D #x4F #x23 #x57 #x20)
+    (#x00 #x00 #x00 #x1C 0 0 0 0 #x08 #xAC #x3F #x74 #x00 #xE7 #x95 #x5C #x81 #xA4 #x83 #xEA #x83
+     #x32 #x06 #x21 #xF8 #xF5 #x7E #x77 #xE7 #x4A #x2B #x8D #x72 #x2E #xCF #x60)
+    (#x00 #x00 #x00 #x10 0 0 0 0 #x08 #xA8 #x5F #xCD #xAD #xF0 #xDB #x1D #x7C #xE3 #x69 #xA5 #x64 #xFD #xD7 #x60)
+    (#x00 #x00 #x00 #x22 0 0 0 0 #x78 #x85 #xE6 #x29 #xC2 #x60 #x33 #x08 #xDA #x6D #x3C #x99 #xC5
+     #xF2 #x66 #x1A #x42 #x46 #x50 #x16 #x63 #x03 #x84 #x78 #xCF #xFF #x16 #x8D #x7C #xCF #xA8 #xBD #xFA #x33)
+    (#x00 #x00 #x00 #x10 0 0 0 0 #xF8 #x63 #xAE #xAD #xD6 #x7A #x46 #x26 #x4F #x24 #x1D #x9A #x2C #x1F #x02 #xD7)))
+(check "16 kHz mono" (open-opus 16000 1) 0)
+(defparameter *dec* (first *handles*))
+(dotimes (pass 2)
+  (loop for p in *tone* for i from 0 do
+    (when (= i 1)
+      (check "one sample short: LibOpusInvalidPacket" (opus-decode *dec* p 638 :what "decode, 638 bytes") #x226F))
+    (opus-decode *dec* p 640 :reset (if (and (= pass 1) (= i 0)) 1 0)
+                 :what (format nil "pass ~D, packet ~D~:[~;, reset~]" pass i (and (= pass 1) (= i 0))))
+    (check "consumed 8 + size, 320 samples" (list (out32 0) (out32 1)) (list (length p) 320)))
+  (check "the tone, still there after the switch to CELT"
+         (loop for i below 320 thereis (> (abs (out-s16 i)) 2000)) t))
+(check "a header with no payload: LibOpusInvalidPacket"
+       (opus-decode *dec* (subseq (first *tone*) 0 8) 640 :what "decode, 8 bytes") #x226F)
+(check "a size of 0: LibOpusInvalidPacket" (opus-decode *dec* '(0 0 0 0 0 0 0 0 #xF8) 640 :what "decode, size 0")
+       #x226F)
+(sys.horizon.kernel::handle-close *dec*)
+;; Amberlith's silence packet: TOC #xF8 (CELT, 20 ms) and the two bytes of the range coder's silence flag
+(check "48 kHz stereo" (open-opus 48000 2) 0)
+(setq *dec* (first *handles*))
+(dotimes (i 1920) (ww8 (+ +buf+ #x2000 i) #x55))
+(opus-decode *dec* '(0 0 0 3 0 0 0 0 #xF8 #xFF #xFF) 3840 :what "decode, the silence packet")
+(check "11 bytes, 960 samples of zeros" (list (out32 0) (out32 1) (loop for i below 1920 always (= (out-s16 i) 0)))
+       '(11 960 t))
+(sys.horizon.kernel::handle-close *dec*)
+;; a multistream decoder: two mono streams swapped, the first the tone's first SILK packet (self-delimited: its
+;; size after the TOC), the second the tone's CELT packet
+(check "2 channels, 2 mono streams" (open-opus-multi 16000 2 2 0 '(1 0)) 0)
+(setq *dec* (first *handles*))
+(opus-decode *dec* (append '(0 0 0 #x1C 0 0 0 0 #x08 #x0A) (subseq (first *tone*) 9) (subseq (fifth *tone*) 8)) 1280
+             :what "decode, two streams")
+(check "consumed, 320 samples" (list (out32 0) (out32 1)) (list (+ 8 2 10 16) 320))
+(defparameter *ms-out* (loop for i below 640 collect (out-s16 i)))
+(sys.horizon.kernel::handle-close *dec*)
+;; each channel is its stream decoded alone, from the start of a stream
+(defun alone (p)
+  (open-opus 16000 1)
+  (let ((h (first *handles*)))
+    (opus-decode h p 640 :what "decode alone")
+    (sys.horizon.kernel::handle-close h)
+    (loop for i below 320 collect (out-s16 i))))
+(check "channel 1: the SILK stream, channel 0: the CELT stream"
+       (list (loop for i below 320 collect (nth (+ (* 2 i) 1) *ms-out*))
+             (loop for i below 320 collect (nth (* 2 i) *ms-out*)))
+       (list (alone (first *tone*)) (alone (fifth *tone*))))
 (format t "requests with no body here: ~D, to undeclared commands: ~D~%" *ipc-todo* *ipc-unknown*)
