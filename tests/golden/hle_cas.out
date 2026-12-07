@@ -91,4 +91,236 @@ exit status 00000033
 close 00000000
 close again 80010005
 initialize with it closed 80010005
+spu 0: halted at pc 00014, status 0044, MFC error 0000
+dfceq: the receive 00000000, stop 6
+import 00000000
+connect the EXCEPTION event 00000000
+start 00000000
+source FFFFFFFF53505503
+data1, the group's and the thread's ids 400010000000100
+data2, the next pc and the cause 1400000004
+data3 00000000
+terminate with 0x99 00000000
+join 00000000
+join cause 00000004
+join status 00000099
+exit status call 8001000F
+exit status FFFFFFFF
+destroy the group 00000000
+destroy the queue 00000000
+spu 0: halted at pc 00014, status 0044, MFC error 0000
+dfcgt: the receive 00000000, stop 6
+import 00000000
+connect the EXCEPTION event 00000000
+start 00000000
+source FFFFFFFF53505503
+data1, the group's and the thread's ids 400010000000100
+data2, the next pc and the cause 1400000004
+data3 00000000
+terminate with 0x99 00000000
+join 00000000
+join cause 00000004
+join status 00000099
+exit status call 8001000F
+exit status FFFFFFFF
+destroy the group 00000000
+destroy the queue 00000000
+spu 0: halted at pc 00014, status 0044, MFC error 0000
+dfcmeq: the receive 00000000, stop 6
+import 00000000
+connect the EXCEPTION event 00000000
+start 00000000
+source FFFFFFFF53505503
+data1, the group's and the thread's ids 400010000000100
+data2, the next pc and the cause 1400000004
+data3 00000000
+terminate with 0x99 00000000
+join 00000000
+join cause 00000004
+join status 00000099
+exit status call 8001000F
+exit status FFFFFFFF
+destroy the group 00000000
+destroy the queue 00000000
+spu 0: halted at pc 00014, status 0044, MFC error 0000
+dfcmgt: the receive 00000000, stop 6
+import 00000000
+connect the EXCEPTION event 00000000
+start 00000000
+source FFFFFFFF53505503
+data1, the group's and the thread's ids 400010000000100
+data2, the next pc and the cause 1400000004
+data3 00000000
+terminate with 0x99 00000000
+join 00000000
+join cause 00000004
+join status 00000099
+exit status call 8001000F
+exit status FFFFFFFF
+destroy the group 00000000
+destroy the queue 00000000
+spu 0: halted at pc 00014, status 0044, MFC error 0000
+dftsv 0x40: the receive 00000000, stop 6
+import 00000000
+connect the EXCEPTION event 00000000
+start 00000000
+source FFFFFFFF53505503
+data1, the group's and the thread's ids 400010000000100
+data2, the next pc and the cause 1400000004
+data3 00000000
+terminate with 0x99 00000000
+join 00000000
+join cause 00000004
+join status 00000099
+exit status call 8001000F
+exit status FFFFFFFF
+destroy the group 00000000
+destroy the queue 00000000
+spu 0: halted at pc 00014, status 0044, MFC error 0000
+dftsv 0x7f: the receive 00000000, stop 6
+import 00000000
+connect the EXCEPTION event 00000000
+start 00000000
+source FFFFFFFF53505503
+data1, the group's and the thread's ids 400010000000100
+data2, the next pc and the cause 1400000004
+data3 00000000
+terminate with 0x99 00000000
+join 00000000
+join cause 00000004
+join status 00000099
+exit status call 8001000F
+exit status FFFFFFFF
+destroy the group 00000000
+destroy the queue 00000000
+spu 0: halted at pc 00014, status 0044, MFC error 0000
+a word that is no instruction: the receive 00000000, stop 6
+import 00000000
+connect the EXCEPTION event 00000000
+start 00000000
+source FFFFFFFF53505503
+data1, the group's and the thread's ids 400010000000100
+data2, the next pc and the cause 1400000004
+data3 00000000
+terminate with 0x99 00000000
+join 00000000
+join cause 00000004
+join status 00000099
+exit status call 8001000F
+exit status FFFFFFFF
+destroy the group 00000000
+destroy the queue 00000000
+spu 0: halted at pc 00014, status 0004, MFC error 0000
+heq of a register and itself: the receive 00000000, stop 6
+import 00000000
+connect the EXCEPTION event 00000000
+start 00000000
+source FFFFFFFF53505503
+data1, the group's and the thread's ids 400010000000100
+data2, the next pc and the cause 1400000400
+data3 00000000
+terminate with 0x99 00000000
+join 00000000
+join cause 00000004
+join status 00000099
+exit status call 8001000F
+exit status FFFFFFFF
+destroy the group 00000000
+destroy the queue 00000000
+stop 0x3fff: the receive 00000000, stop 6
+import 00000000
+connect the EXCEPTION event 00000000
+start 00000000
+source FFFFFFFF53505503
+data1, the group's and the thread's ids 400010000000100
+data2, the next pc and the cause 1400000200
+data3 00000000
+terminate with 0x99 00000000
+join 00000000
+join cause 00000004
+join status 00000099
+exit status call 8001000F
+exit status FFFFFFFF
+destroy the group 00000000
+destroy the queue 00000000
+stopd: the receive 00000000, stop 6
+import 00000000
+connect the EXCEPTION event 00000000
+start 00000000
+source FFFFFFFF53505503
+data1, the group's and the thread's ids 400010000000100
+data2, the next pc and the cause 1400000200
+data3 00000000
+terminate with 0x99 00000000
+join 00000000
+join cause 00000004
+join status 00000099
+exit status call 8001000F
+exit status FFFFFFFF
+destroy the group 00000000
+destroy the queue 00000000
+stop 0x0: the receive 00000000, stop 6
+import 00000000
+connect the EXCEPTION event 00000000
+start 00000000
+source FFFFFFFF53505503
+data1, the group's and the thread's ids 400010000000100
+data2, the next pc and the cause 1400000800
+data3 00000000
+terminate with 0x99 00000000
+join 00000000
+join cause 00000004
+join status 00000099
+exit status call 8001000F
+exit status FFFFFFFF
+destroy the group 00000000
+destroy the queue 00000000
+stop 0x50: the receive 00000000, stop 6
+import 00000000
+connect the EXCEPTION event 00000000
+start 00000000
+source FFFFFFFF53505503
+data1, the group's and the thread's ids 400010000000100
+data2, the next pc and the cause 1400000800
+data3 00000050
+terminate with 0x99 00000000
+join 00000000
+join cause 00000004
+join status 00000099
+exit status call 8001000F
+exit status FFFFFFFF
+destroy the group 00000000
+destroy the queue 00000000
+stop 0x103: the receive 00000000, stop 6
+import 00000000
+connect the EXCEPTION event 00000000
+start 00000000
+source FFFFFFFF53505503
+data1, the group's and the thread's ids 400010000000100
+data2, the next pc and the cause 1400000800
+data3 00000103
+terminate with 0x99 00000000
+join 00000000
+join cause 00000004
+join status 00000099
+exit status call 8001000F
+exit status FFFFFFFF
+destroy the group 00000000
+destroy the queue 00000000
+stop 0x3ffe: the receive 00000000, stop 6
+import 00000000
+connect the EXCEPTION event 00000000
+start 00000000
+source FFFFFFFF53505503
+data1, the group's and the thread's ids 400010000000100
+data2, the next pc and the cause 1400000800
+data3 00003FFE
+terminate with 0x99 00000000
+join 00000000
+join cause 00000004
+join status 00000099
+exit status call 8001000F
+exit status FFFFFFFF
+destroy the group 00000000
+destroy the queue 00000000
 [exit 0]

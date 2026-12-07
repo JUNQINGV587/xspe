@@ -30,6 +30,15 @@
 ;;;;   stop 0x102          sys_spu_thread_exit: the thread ends with the word in
 ;;;;                       SPU_WrOutMbox (sys_spu_thread_get_exit_status); the
 ;;;;                       last one to end ends the group, cause ALL_THREADS_EXIT
+;;;; An exception stops the thread where it is (its group's terminate ends it) and sends the group's EXCEPTION
+;;;; event, when a queue is connected to it: source 0xFFFFFFFF53505503, data1 the group's id and the thread's
+;;;; (high and low words), data2 the SPU's next pc and the cause (high and low words), data3 the stop's code
+;;;; for cause 0x800, else 0. The causes, as a console gave them (Amberlith's probes, HEN 4.92, 2026-12-06 and
+;;;; 07): 0x4 a word that is no instruction (the PS3's SPU has none of SPU ISA 1.2's optional ones,
+;;;; src/isa/spu/model/cbe.lisp), 0x200 stop 0x3FFF or stopd, 0x400 a halt whose condition held, 0x800 a stop
+;;;; with a code LV2 gives no meaning (0x0, 0x1, 0x3, 0x50, 0xFF, 0x103, 0x10F, 0x1FF, 0x200, 0x1000, 0x2000 and
+;;;; 0x3FFE were asked). An SPU halted on an MFC error, whose cause no console gave yet, is said and its thread
+;;;; ends; stop 0x110 and 0x111 (the receive events, not modelled) are said and the thread stays.
 ;;;; What the PPU sends a thread (sys_spu_thread_write_spu_mb, sys_spu_thread_write_snr): a word for
 ;;;; its SPU_RdInMbox, four at most unread (a word that finds four takes the newest's place and
 ;;;; the call returns CELL_OK, as a console answered Amberlith's spu suite and as a write to
@@ -45,7 +54,7 @@
 ;;;; receive events (stop 0x110, 0x111, bind_queue), suspend and resume, the
 ;;;; priorities between groups, sys_spu_image_open (a kernel image from a
 ;;;; file), the SPU memory a group takes from the memory container,
-;;;; the EXCEPTION and SYSTEM_MODULE events (an SPU that halts is said and ends).
+;;;; the SYSTEM_MODULE event.
 
 (in-package :sys.ps3.lv2)
 
@@ -75,6 +84,12 @@
 (defconstant sys_spu_thread_group_event_exception 2)
 (defconstant sys_spu_thread_group_event_system_module 4)
 (defconstant sys_spu_thread_group_event_run_key #xFFFFFFFF53505500)
+(defconstant sys_spu_thread_group_event_exception_key #xFFFFFFFF53505503)
+;; an exception event's cause, data2's low word (the head of this file)
+(defconstant spt-exception-invalid #x4)    ; a word that is no instruction
+(defconstant spt-exception-stop #x200)     ; stop 0x3FFF, stopd
+(defconstant spt-exception-halt #x400)     ; a halt whose condition held
+(defconstant spt-exception-signal #x800)   ; a stop with a code LV2 gives no meaning (data3 the code)
 (defconstant sys_spu_thread_event_user 1)
 (defconstant sys_spu_segment_type_copy 1)
 (defconstant sys_spu_segment_type_fill 2)
@@ -483,16 +498,37 @@
       (progn (setf (isa.spu:spu-out-mbox-count cpu) 0) (isa.spu:spu-out-mbox cpu))
       0))
 
+(defun spt-exception (t1 g cpu cause data3)
+  "thread T1 of group G stopped on an exception, CAUSE (the head of this file): it stays stopped, and the group's
+   EXCEPTION event, DATA3 its third word, goes to its queue when one is connected"
+  (declare (type (unsigned-byte 32) t1 g cause data3) (type isa.spu:spu cpu))
+  (let ((q (obj-find (aref *spug-eq-exception* g) obj-equeue)) (pc (isa.spu:spu-pc cpu)))
+    (if (= q obj-max)
+        (lib:say 1 "spu: thread " (hex (spt-id t1) 8) " stopped on an exception, cause " (hex cause 4) ", next pc "
+                 (hex pc 5) "; group " (hex (spug-id g) 8) " has no queue on its EXCEPTION event, the thread stays stopped")
+        (let ((r (eq-send q sys_spu_thread_group_event_exception_key (logior (ash (spug-id g) 32) (spt-id t1))
+                          (logior (ash pc 32) cause) data3)))
+          (if (= r cell_ok)
+              (lib:say 2 "spu: thread " (hex (spt-id t1) 8) " stopped on an exception, cause " (hex cause 4)
+                       ", next pc " (hex pc 5) "; the EXCEPTION event sent")
+              (lib:say 1 "spu: thread " (hex (spt-id t1) 8) " stopped on an exception, cause " (hex cause 4)
+                       ", next pc " (hex pc 5) "; the EXCEPTION event was not sent (" (hex r 8) ")"))))))
+
 (defun sputhr-spu-stop (slot halted)
   "the SPU of a thread stopped (HALTED 0) or halted (1)"
   (declare (type (unsigned-byte 32) slot) (type (unsigned-byte 1) halted))
   (let* ((t1 (aref *spu-tag* slot)) (g (floor t1 spug-thr-max)) (cpu (spu-cpu slot))
          (code (isa.spu:spu-stop-code cpu)))
     (cond ((/= (aref *spt-state* t1) spt-running) nil)      ; its group ended it during the turn
+          ((and (= halted 1) (logtest (isa.spu:spu-status cpu) isa.spu:+spu-invalid+))
+           (spt-exception t1 g cpu spt-exception-invalid 0))
+          ((and (= halted 1) (= (isa.spu:spu-mfc-error cpu) 0))
+           (spt-exception t1 g cpu spt-exception-halt 0))
           ((= halted 1)
-           (lib:say 1 "spu: thread " (hex (spt-id t1) 8) " of group " (hex (spug-id g) 8)
-                    " halted; the EXCEPTION event is not modelled, the thread ends")
+           (lib:say 1 "spu: thread " (hex (spt-id t1) 8) " of group " (hex (spug-id g) 8) " halted on MFC error "
+                    (hex (isa.spu:spu-mfc-error cpu) 4) ", whose EXCEPTION event's cause no console gave yet; the thread ends")
            (spt-end t1))
+          ((= code #x3FFF) (spt-exception t1 g cpu spt-exception-stop 0))
           ((= code #x100) (spu-go slot (isa.spu:spu-pc cpu)))
           ((= code #x101)
            (let ((status (spt-out-word cpu)))
@@ -502,8 +538,10 @@
            (setf (aref *spt-exit* t1) (spt-out-word cpu) (aref *spt-exited* t1) 1)
            (lib:say 2 "spu: thread " (hex (spt-id t1) 8) " exits with " (hex (aref *spt-exit* t1) 8))
            (spt-end t1))
-          (t (lib:say 1 "spu: thread " (hex (spt-id t1) 8) " stopped with " (hex code 4) " at "
-                      (hex (isa.spu:spu-pc cpu) 5) ", a stop LV2's SPU threads do not answer here; it stays stopped")))))
+          ((or (= code #x110) (= code #x111))
+           (lib:say 1 "spu: thread " (hex (spt-id t1) 8) " stopped with " (hex code 4) " at " (hex (isa.spu:spu-pc cpu) 5)
+                    ", a receive event, not modelled; it stays stopped"))
+          (t (spt-exception t1 g cpu spt-exception-signal code)))))
 
 (defun sputhr-spu-events (slot)
   "what the SPU of a thread asked through SPU_WrOutIntrMbox (the head of this file)"

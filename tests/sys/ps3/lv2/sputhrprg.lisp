@@ -28,6 +28,11 @@
 ;;      thread of it sends three events and exits; the image closed, closed
 ;;      again and given to sys_spu_thread_initialize once closed. Refused
 ;;      first: an import of type 2, the information of a user image.
+;;   X  an exception: one thread whose SPU meets a word at LS 0x10 that
+;;      stops it (run-program-x puts the word in the ELF), its group's
+;;      EXCEPTION event connected to a queue; the PPU thread receives the
+;;      event, terminates the group with 0x99, joins it, asks the thread's
+;;      exit status, destroys the group and the queue.
 (in-package :sys.ps3.lv2)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
@@ -209,6 +214,41 @@
 (define-ppuk-program *ppuk-prog*)
 (defmacro ppuk-label (label) (asm-label *ppuk-asm* label ppuk-org))
 
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  ;; X's SPU: r3 to r5 zero, then the word under test at 0x10 (0 here), then sys_spu_thread_exit
+  (defparameter *spux-asm*
+    '((il 3 0) (il 4 0) (il 5 0) (lnop)
+      (:word 0)
+      (stop #x102)))
+
+  ;; X: r30 the data (prog-data + 0x800, as S's); each call's result at 0x100 on, the event at 0x110 on
+  (defparameter *ppux-asm*
+    `(main-x
+      (lis 30 4) (addi 30 30 #x800)
+      (addi 3 30 0) (addi 4 30 #x200) (li 5 1) ,@(hcall-in "sysPrxForUser" "sys_spu_image_import")
+      (stw 3 #x100 30)
+      (addi 3 30 #x10) (addi 4 30 #x18) (li 5 0) (li 6 64) ,@(syscall 128)
+      (addi 3 30 #x30) (li 4 1) (li 5 100) (addi 6 30 #x38) ,@(syscall 170)
+      (addi 3 30 #x50) (lwz 4 #x30 30) (li 5 0) (addi 6 30 0) (addi 7 30 #x60) (addi 8 30 #x80) ,@(syscall 172)
+      (lwz 3 #x30 30) (lwz 4 #x10 30) (li 5 2) ,@(syscall 185) (stw 3 #x104 30)  ; the EXCEPTION event
+      (lwz 3 #x30 30) ,@(syscall 173) (stw 3 #x108 30)
+      (lwz 3 #x10 30) (li 4 0) (lis 5 1) ,@(syscall 130) (stw 3 #x10C 30)       ; 65536 us at most
+      (std 4 #x110 30) (std 5 #x118 30) (std 6 #x120 30) (std 7 #x128 30)
+      (lwz 3 #x30 30) (li 4 #x99) ,@(syscall 177) (stw 3 #x130 30)
+      (lwz 3 #x30 30) (addi 4 30 #xD0) (addi 5 30 #xD4) ,@(syscall 178) (stw 3 #x134 30)
+      (lwz 3 #x50 30) (addi 4 30 #xD8) ,@(syscall 165) (stw 3 #x138 30)
+      (lwz 3 #x30 30) ,@(syscall 171) (stw 3 #x13C 30)
+      (lwz 3 #x10 30) (li 4 0) ,@(syscall 129) (stw 3 #x140 30)
+      (li 3 0) ,@(syscall 41))))
+
+(define-spu-words *spux-prog* *spux-asm*)
+
+(defconstant ppux-org #x2E000)
+(defmacro define-ppux-program (name)
+  `(define-words ,name ,(ppu-assemble *ppux-asm* ppux-org)))
+(define-ppux-program *ppux-prog*)
+(defmacro ppux-label (label) (asm-label *ppux-asm* label ppux-org))
+
 (defconstant spus-data (+ prog-data #x800))
 
 (defmacro define-spu-elf (name prog)
@@ -239,6 +279,7 @@
 
 (define-spu-elf put-spus-elf *spus-prog*)
 (define-spu-elf put-spum-elf *spum-prog*)
+(define-spu-elf put-spux-elf *spux-prog*)
 
 (defun run-program-s (cpu k max)
   "program S, each thread sending K events, run for at most MAX instructions -> the events received"
@@ -344,3 +385,35 @@
   (show-word "close" (mem-read 32 (+ spus-data #x118)))
   (show-word "close again" (mem-read 32 (+ spus-data #x11C)))
   (show-word "initialize with it closed" (mem-read 32 (+ spus-data #x120))))
+
+(defun run-program-x (cpu word max)
+  "program X, its thread's SPU meeting WORD at LS 0x10, run for at most MAX instructions -> the receive's result"
+  (declare (type ppu cpu) (type (unsigned-byte 32) word) (type (unsigned-byte 64) max))
+  (sched-program cpu (ppux-label main-x))
+  (dotimes (i (length *ppux-prog*))
+    (mem-write 32 (+ ppux-org (* 4 i)) (aref *ppux-prog* i)))
+  (put-spux-elf (+ spus-data #x200))
+  (mem-write 32 (+ spus-data #x310) word)            ; the ELF's code is at its offset 0x100
+  (mem-write 32 (+ spus-data #x18) sys_sync_fifo)
+  (mem-write 32 (+ spus-data #x1C) sys_ppu_queue)
+  (dotimes (i 4) (mem-write 64 (+ spus-data #x80 (* 8 i)) 0))
+  (mem-write 32 (+ spus-data #xD8) #xFFFFFFFF)       ; what the exit status call leaves when it writes nothing
+  (sched-run cpu max)
+  (mem-read 32 (+ spus-data #x10C)))
+
+(defun show-program-x ()
+  (show-word "import" (mem-read 32 (+ spus-data #x100)))
+  (show-word "connect the EXCEPTION event" (mem-read 32 (+ spus-data #x104)))
+  (show-word "start" (mem-read 32 (+ spus-data #x108)))
+  (show-word "source" (mem-read 64 (+ spus-data #x110)))
+  (show-word "data1, the group's and the thread's ids" (mem-read 64 (+ spus-data #x118)))
+  (show-word "data2, the next pc and the cause" (mem-read 64 (+ spus-data #x120)))
+  (show-word "data3" (mem-read 64 (+ spus-data #x128)))
+  (show-word "terminate with 0x99" (mem-read 32 (+ spus-data #x130)))
+  (show-word "join" (mem-read 32 (+ spus-data #x134)))
+  (show-word "join cause" (mem-read 32 (+ spus-data #xD0)))
+  (show-word "join status" (mem-read 32 (+ spus-data #xD4)))
+  (show-word "exit status call" (mem-read 32 (+ spus-data #x138)))
+  (show-word "exit status" (mem-read 32 (+ spus-data #xD8)))
+  (show-word "destroy the group" (mem-read 32 (+ spus-data #x13C)))
+  (show-word "destroy the queue" (mem-read 32 (+ spus-data #x140))))

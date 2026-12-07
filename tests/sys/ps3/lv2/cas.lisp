@@ -67,3 +67,17 @@
 (let ((n (run-program-k *cpu* 10000000)))
   (format t "the events' sum ~D, stop ~D~%" n *sched-stop*)
   (show-program-k))
+;; an SPU thread that stops on an exception (sputhrprg.lisp, X), as a console answered Amberlith's probe (HEN 4.92,
+;; 2026-12-06 and 07): each of SPU ISA 1.2's five optional double instructions, which a PS3's SPU does not have,
+;; and a word that is no instruction, cause 4; a halt whose condition holds, 0x400; stop 0x3FFF and stopd, 0x200;
+;; a stop with a code LV2 gives no meaning, 0x800 with the code in data3. Each sends the group's EXCEPTION event,
+;; source 0xFFFFFFFF53505503, data1 the group's id and the thread's, data2 the next pc (0x14) and the cause; the
+;; thread stays until terminate(0x99), the join's cause 4 and status 0x99, the thread's exit status ESTAT
+;; (0x8001000F) with nothing written
+(dolist (x '(("dfceq" #x78614203) ("dfcgt" #x58614203) ("dfcmeq" #x79614203) ("dfcmgt" #x59614203)
+             ("dftsv 0x40" #x77F00203) ("dftsv 0x7f" #x77FFC203) ("a word that is no instruction" #x00800000)
+             ("heq of a register and itself" #x7B00C180) ("stop 0x3fff" #x00003FFF) ("stopd" #x28000000)
+             ("stop 0x0" #x00000000) ("stop 0x50" #x00000050) ("stop 0x103" #x00000103) ("stop 0x3ffe" #x00003FFE)))
+  (let ((r (run-program-x *cpu* (second x) 10000000)))
+    (format t "~A: the receive ~8,'0X, stop ~D~%" (first x) r *sched-stop*)
+    (show-program-x)))
