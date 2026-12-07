@@ -1062,7 +1062,17 @@
                                          (wrap 64 (dpb 0 (byte (- 64 (wrap 8 ,k)) (wrap 8 ,k)) ,v64))
                                          ,v64)
                                      0))
-                           out)))))))
+                           out)
+                     ;; and, k a register's low 7 bits (BZHI's index is 8: srad's), with the mask a shift
+                     ;; makes: bit 6 of k set is every bit, else the bits below k's low 6 (SHLX takes its
+                     ;; count modulo 64)
+                     (when (and (consp k) (eq (car k) 'bit-field) (eql (third k) 0) (eql (fourth k) 7)
+                                (let ((u (uwidth (second k)))) (and u (<= u 64))))
+                       (let ((r (second k)))
+                         (push (simp `(if (= (bit-at ,r 6) 1)
+                                          (b2i (/= ,v64 0))
+                                          (b2i (/= (logand ,v64 (wrap 64 (- (wrap 64 (ash 1 (bit-field ,r 0 6))) 1))) 0))))
+                               out)))))))))
          ;; a 64-bit shift by a count of 7 bits (the PowerPC's doubleword shifts: 64 to 127 shift
          ;; everything out) is the shift by its low 6 bits where bit 6 is clear, else nothing of the value:
          ;; 0, or the sign in every bit for an algebraic shift down

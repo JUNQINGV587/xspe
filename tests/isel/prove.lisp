@@ -127,6 +127,17 @@
                                 (wrap 64 (sext 32 (:reg a))))
                             0))
                   :fields '((k . 7))))
+(show "  k a register's low 7 bits: its bit 6 is every bit, else the mask a shift by its low 6 makes"
+      (prove-same '(b2i (/= (if (>= (bit-field (:reg b) 0 7) 64) (sext 64 (:reg a))
+                                (logand (sext 64 (:reg a)) (1- (ash 1 (bit-field (:reg b) 0 7)))))
+                            0))
+                  '(if (= (bit-at (:reg b) 6) 1) (b2i (/= (:reg a) 0))
+                       (b2i (/= (logand (:reg a) (- (wrap 64 (ash 1 (bit-field (:reg b) 0 6))) 1)) 0)))))
+(show "  the mask of all 7 bits (false: 64 and more are every bit)"
+      (prove-same '(b2i (/= (if (>= (bit-field (:reg b) 0 7) 64) (sext 64 (:reg a))
+                                (logand (sext 64 (:reg a)) (1- (ash 1 (bit-field (:reg b) 0 7)))))
+                            0))
+                  '(b2i (/= (logand (:reg a) (- (wrap 64 (ash 1 (bit-field (:reg b) 0 6))) 1)) 0))))
 (show "a word sign-extended, masked under 2^31 by a 5-bit field = the register masked"
       (prove-same '(logand (sext 32 (:reg a)) (1- (ash 1 k))) '(logand (:reg a) (1- (ash 1 k))) :fields '((k . 5))))
 (show "  masked by up to 2^63 (false: the mask reads the extension)"
