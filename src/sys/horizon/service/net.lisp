@@ -1,30 +1,19 @@
-;;;; net.lisp - nifm and sfdnsres: the connection and the resolver of a console with no network.
+;;;; net.lisp - sfdnsres: the resolver of a console with no network.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;; Copyright 2026 the ScarletNX contributors
-;;;; Ported from ScarletNX's src/nx/hle/services/network/nifm.c and dns.c, and
+;;;; Ported from ScarletNX's src/nx/hle/services/network/dns.c, and
 ;;;; the texts of src/common/network/abi/gai.inc ([SCARLETNX]), which are
-;;;; ported from Eden (src/core/hle/service/nifm/nifm.cpp,
-;;;; src/core/hle/service/sockets/sfdnsres.cpp, sockets_translate.cpp,
+;;;; ported from Eden (src/core/hle/service/sockets/sfdnsres.cpp,
+;;;; sockets_translate.cpp,
 ;;;; branch lizzie/refactor-networking-12):
 ;;;; SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project, GPL-3.0-or-later
 ;;;; SPDX-FileCopyrightText: Copyright 2018 yuzu Emulator Project (GPL-2.0-or-later)
 ;;;;
-;;;; The interfaces are nifm.swipc's and dns.swipc's (copies of ScarletNX's,
+;;;; The interface is dns.swipc's (a copy of ScarletNX's,
 ;;;; here; src/sys/horizon/ipc/gen/ifaces.lisp). The kit has no network:
 ;;;; ScarletNX's answers with its network option off are the model, as in
 ;;;; bsd.lisp. A game sees a console with no connection, and nothing waits.
 ;;;;
-;;;;   * nifm:u, nifm:a, nifm:s: CreateGeneralService(Old) gives an
-;;;;     IGeneralService. CreateRequest gives an IRequest that is never
-;;;;     accepted: its state is Invalid (1) before and after Submit, its
-;;;;     result NoInternetConnection, and its state event starts signaled,
-;;;;     so the SDK reads the refusal at once. GetAppletInfo names the
-;;;;     network connection applet (0x0F) in the foreground, with an empty
-;;;;     list (a u32 of ~0) when its buffer holds 4 bytes. The queries of the
-;;;;     connection (the profile, the IP address and configuration, the
-;;;;     status) are NoInternetConnection. Wireless and Ethernet are off, and
-;;;;     no request is accepted. GetClientId writes 1. A scan request's
-;;;;     event is signaled: the scan is over, and it found nothing.
 ;;;;   * sfdnsres: a name needs a server, which a console offline cannot
 ;;;;     reach: EAI_AGAIN, its netdb error TRY_AGAIN. Only a dotted IPv4
 ;;;;     number (as inet_pton reads it) and "localhost" resolve, as the
@@ -44,12 +33,10 @@
 ;;;;     ends before a cancel could come.
 ;;;;
 ;;;; Not here: ssl and nsd (a game's TLS needs a connected socket first, and
-;;;; bsd gives none), and the online half of each.
+;;;; bsd gives none), the online half, and nifm (nifm.lisp, on the network state).
 
 (in-package :sys.horizon.service)
 
-(defconstant nifm-request-invalid 1)              ; nn::nifm::RequestState: refused, or not submitted
-(defconstant nifm-applet-net-connect #x0F)        ; nn::applet::AppletId
 (defconstant net-eai-again 2)
 (defconstant net-eai-noname 8)
 (defconstant net-eai-service 9)
@@ -89,57 +76,6 @@
   "Resolved protocol is unknown" "Argument buffer overflow" "Unknown error")
 
 (def-net-texts *net-localhost* *net-localhost-at* "localhost")
-
-;;; ---- nifm: no connection ------------------------------------------------------------------------
-
-;; an object of IFACE out into VAR -> the result
-(defmacro net-give (var iface)
-  (let ((o (gensym "OBJ")))
-    `(let ((,o (obj-new (iface-of ,iface) (aref *obj-name* self))))
-       (declare (type (unsigned-byte 32) ,o))
-       (if (= ,o obj-max)
-           rc-out-of-handles
-           (progn (setf (aref *obj-data* ,o) 0) (setq ,var (+ ,o 1)) rc-ok)))))
-
-;; an event for one handle into VAR, signaled when SIGNALED is 1 -> the result
-(defmacro net-event (var signaled)
-  `(progn (setq ,var (event-give ,signaled)) (if (= ,var 0) rc-out-of-handles rc-ok)))
-
-(defservice nifmsvc "nn::nifm::detail::IStaticService"
-  (create-general-service-old (net-give service "nn::nifm::detail::IGeneralService"))
-  (create-general-service (net-give service "nn::nifm::detail::IGeneralService")))
-
-(defservice nifmgen "nn::nifm::detail::IGeneralService"
-  (get-client-id (when (and (/= client-id 0) (>= client-id-size 4)) (ww32 client-id 1)) rc-ok)
-  (create-scan-request (net-give request "nn::nifm::detail::IScanRequest"))
-  (create-request (net-give request "nn::nifm::detail::IRequest"))
-  (get-current-network-profile rc-nifm-no-internet)
-  (get-current-ip-address rc-nifm-no-internet)
-  (get-current-ip-config-info rc-nifm-no-internet)
-  (is-wireless-communication-enabled (setq enabled 0) rc-ok)
-  (get-internet-connection-status rc-nifm-no-internet)
-  (is-ethernet-communication-enabled (setq enabled 0) rc-ok)
-  (is-any-internet-request-accepted (setq accepted 0) rc-ok)
-  (is-any-foreground-request-accepted (setq accepted 0) rc-ok))
-
-(defservice nifmscan "nn::nifm::detail::IScanRequest"
-  (get-system-event-readable-handle (net-event event 1)))
-
-(defservice nifmreq "nn::nifm::detail::IRequest"
-  (get-request-state (setq state nifm-request-invalid) rc-ok)
-  (get-result rc-nifm-no-internet)
-  (get-system-event-readable-handles
-   (let ((r (net-event state-event 1)))
-     (declare (type (unsigned-byte 32) r))
-     (if (/= r rc-ok) r (net-event other-event 0))))
-  (cancel rc-ok)
-  (submit rc-ok)
-  (get-applet-info
-   (setq applet-id nifm-applet-net-connect library-applet-mode 0 size 0)
-   (when (and (/= data 0) (>= data-size 4))
-     (ww32 data #xFFFFFFFF)
-     (setq size 4))
-   rc-ok))
 
 ;;; ---- sfdnsres: numbers and localhost only ----------------------------------------------------------
 

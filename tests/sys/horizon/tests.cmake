@@ -256,12 +256,16 @@ xspe_eval_test(horizon_fs_big ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area
     ${hz_t}/fsbig.lisp)
 # the services a program opens at its boot (src/sys/horizon/service): time, acc, am and hid through
 # sm, each answer checked against ScarletNX's (svcmsg.lisp's CHECK lines); bsd's sockets on the network state's
-# loop backend; ldn and mii as Amberlith asks them; apm, nfp, aoc and pctl (misc); nifm and sfdnsres offline (net);
-# pl's shared fonts, the reference's small stand-ins
-foreach(svc time acc am hid bsd ldn mii misc spl audio net pl)
+# loop backend; ldn and mii as Amberlith asks them; apm, nfp, aoc and pctl (misc); nifm and sfdnsres offline (net,
+# nifm); pl's shared fonts, the reference's small stand-ins
+foreach(svc time acc am hid bsd ldn mii misc spl audio net pl nifm)
     xspe_eval_test(horizon_${svc} ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}
         ${hz_t}/ipcmsg.lisp ${hz_t}/svcmsg.lisp ${hz_t}/${svc}svc.lisp)
 endforeach()
+# nifm online: a build with net-host (tests/lib/netbld.lisp, right after core) on `--net host', with an interface
+# that the test gives in place of the host's
+xspe_eval_test(horizon_nifm_host ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/tests/lib/netbld.lisp ${XSPE_LIB} ${XSPE_A64_EL0}
+    ${hz_area_svc} ${hz_kernel_ipc} ${hz_t}/ipcmsg.lisp ${hz_t}/svcmsg.lisp ${hz_t}/nifmhost.lisp)
 # the shared area with the Switch 2's parameters (src/sys/ounce/params.lisp), for the tests of what only the Switch 2
 # has
 set(XSPE_LISP_SAVED ${XSPE_LISP})

@@ -1,0 +1,59 @@
+ConnectToNamedPort "sm:": 0, handle 8000
+sm GetServiceHandle nifm:u: 0
+CreateGeneralServiceOld: 0 handles 18002
+
+---- the general service, online
+IsWirelessCommunicationEnabled: 0 00000001
+ok: IsWirelessCommunicationEnabled: yes
+IsEthernetCommunicationEnabled: 0 00000001
+ok: IsEthernetCommunicationEnabled: yes
+IsAnyForegroundRequestAccepted: 0 00000001
+ok: IsAnyForegroundRequestAccepted: yes
+GetCurrentIpAddress: 0 1401A8C0
+ok: the address, 192.168.1.20
+GetCurrentIpConfigInfo: 0 01A8C001 FFFFFF14 01A8C000 09090101 00010909 00000100
+ok: automatic, the address, the mask, the gateway, then 1 and the DNS servers 9.9.9.9 and 1.0.0.1
+GetInternetConnectionStatus: 0 00040302
+ok: Ethernet, 3 bars, connected
+GetCurrentNetworkProfile: 0
+ok: its IP settings
+ok: the proxy settings off
+ok: an MTU of 1500
+ok: the id: FNV-1a of the name
+ok: the name
+ok: user, Ethernet, auto-connect
+ok: no SSID
+GetCurrentNetworkProfile, Wi-Fi: 0
+ok: Wi-Fi, an SSID of the name, secured
+GetInternetConnectionStatus, Wi-Fi: 0 00040301
+ok: Wi-Fi, 3 bars, connected
+
+---- a request, online
+CreateRequest: 0 handles 20003
+GetSystemEventReadableHandles: 0 handles 28004 30005
+ok: the state event is not signaled at first
+GetResult: 2586E
+ok: GetResult before the submit: NoInternetConnection
+Submit: 0
+ok: Submit
+ok: the state event is signaled
+GetRequestState: 0 00000003
+ok: accepted
+GetResult: 0
+ok: GetResult: success
+Cancel: 0
+GetRequestState: 0 00000001
+ok: cancelled: Invalid
+
+---- the host's interface goes
+GetCurrentIpAddress: 2586E
+ok: GetCurrentIpAddress: NoInternetConnection
+IsWirelessCommunicationEnabled: 0 00000000
+ok: offline
+ok: each ask a host call
+
+---- loop: offline, with no host call
+GetCurrentIpAddress: 2586E
+ok: GetCurrentIpAddress: NoInternetConnection
+ok: no host call
+[exit 0]

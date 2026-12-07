@@ -281,7 +281,7 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
                 "-framework Foundation" "-framework AppKit")
         endif()
     elseif(XSPE_GPU STREQUAL "dx12")
-        target_link_libraries(${XSPE_PREFIX} PRIVATE d3d12 dxgi dxguid ws2_32)
+        target_link_libraries(${XSPE_PREFIX} PRIVATE d3d12 dxgi dxguid ws2_32 iphlpapi)
     elseif(XSPE_WITH_VULKAN AND NOT XSPE_GPU STREQUAL "voodoo" AND NOT XSPE_GPU STREQUAL "sgx" AND NOT XSPE_GPU STREQUAL "pica")
         target_link_libraries(${XSPE_PREFIX} PRIVATE ${XSPE_VULKAN_LIB})
     endif()

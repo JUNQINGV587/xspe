@@ -13,6 +13,14 @@
 ;;;; 24. A poll set follows it: 12 bytes an entry, the handle, the bits wanted
 ;;;; and the bits got.
 ;;;;
+;;;; The host's interface (NET-IFACE, for what a machine's network service
+;;;; reports: Horizon's nifm) comes through the staging area as a record of
+;;;; 96 bytes: the IPv4 address, its mask and the default route's gateway, 4
+;;;; bytes each as written, at 0, 4 and 8; 1 for Wi-Fi at 12; the count of
+;;;; IPv4 DNS servers at 13 and up to 4 of them at 16; the name, ended by a
+;;;; zero, at 32. The reference body has no interface: its host has loopback
+;;;; alone, which is no connection.
+;;;;
 ;;;; No host call waits. A call that would block answers EAGAIN, and the
 ;;;; machine parks it as for the loop backend. NET-TICK, from each machine's
 ;;;; tick, polls the host sockets with no wait and moves *NET-CHANGES* when
@@ -33,10 +41,14 @@
 
 (defconstant +net-host-dead+ #xFFFFFFFF)  ; the handle of a host socket that a state load reset
 (defconstant +net-host-addr-size+ 32)
+(defconstant +net-iface-size+ 96)
 
 (declaim (type u32 *net-host-ea* *net-host-calls*))
 (defparameter *net-host-ea* 0)      ; the net-addr then the poll set in the staging area, 0 until the first open
 (defparameter *net-host-calls* 0)   ; the host calls of the run (the run's last lines; net_quiet)
+(declaim (type u32 *net-iface-ea*) (type (simple-array (unsigned-byte 8) (96)) *net-iface*))
+(defparameter *net-iface-ea* 0)     ; the interface record in the staging area, 0 until the first ask
+(defparameter *net-iface* (make-array 96 :element-type '(unsigned-byte 8) :initial-element 0)) ; NET-IFACE's
 
 ;;; ---- the reference: the host's sockets on loopnet ----------------------------------------------
 
@@ -144,6 +156,9 @@
         (mem-write 32 (+ e 8) (logand got (logior (mem-read 32 (+ e 4) :le) +net-pollhup+)) :le)
         (unless (= got 0) (setq n (+ n 1)))))
     n))
+
+(defhost host-net-iface ((ea u32)) s32
+  (- +e-netdown+))
 
 ;;; ---- the state's side ---------------------------------------------------------------------------
 ;;; Each function is the state's call for one socket on the host backend. In a build without net-host, each is
@@ -465,3 +480,24 @@
       (net-changed))
     (t nil))
   nil)
+
+(defun net-iface ()
+  "the host's interface with the default route in *NET-IFACE* (the record above) -> 0, or +NET-FAIL+ with
+   ENETDOWN when the run has no connection: on `off' and `loop', in a build without net-host, on a host with
+   no interface up but loopback. Asked of the host at each call, as ScarletNX's network_interface does"
+  (build-case
+    (:net-host
+      (if (< *net-mode* +net-mode-lan+)
+          (net-fail +e-netdown+)
+          (progn
+            (when (= *net-iface-ea* 0) (setq *net-iface-ea* (stage-alloc +net-iface-size+)))
+            (if (= *net-iface-ea* 0)
+                (net-fail +e-nobufs+)
+                (let ((r (net-host-call (host-net-iface *net-iface-ea*))))
+                  (declare (type s32 r))
+                  (if (< r 0)
+                      (net-fail (- r))
+                      (progn (dotimes (i +net-iface-size+)
+                               (setf (aref *net-iface* i) (mem-read 8 (+ *net-iface-ea* i))))
+                             0)))))))
+    (t (net-fail +e-netdown+))))

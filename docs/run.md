@@ -488,6 +488,11 @@ On `lan` and `host`, each socket of the console is a host socket (`src/lib/netho
   virtual port) has no host form: a socket that uses one is refused (EOPNOTSUPP). Each is said once.
 - A save state keeps the sockets. At a load, the host sockets of the run before it are gone: each host socket's
   next call is ECONNRESET, as on a console that lost its network.
+- The console is online on `lan` and `host` when the host has an interface up that is not loopback. The
+  Switch's nifm then reports the interface with the default route: its IPv4 address, mask and gateway, its DNS
+  servers (the public 1.1.1.1 and 1.0.0.1 for each one on 127.0.0.0/8), Wi-Fi or Ethernet, and its name. On
+  `loop` and `off`, and on a host with no such interface, nifm says that the console has no internet
+  connection. A host that is not Linux or Windows gives no gateway (0.0.0.0), and its interface is Ethernet.
 
 ## Scripted input
 

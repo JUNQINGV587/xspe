@@ -17,12 +17,17 @@
  *    it with WSAEMSGSIZE after it fills the buffer;
  *  - a datagram socket does not take an ICMP port-unreachable as a reset of
  *    its next recv (SIO_UDP_CONNRESET off), as on POSIX;
- *  - an inet6 socket takes IPv4 too (IPV6_V6ONLY off), as on Linux.
+ *  - an inet6 socket takes IPv4 too (IPV6_V6ONLY off), as on Linux;
+ *  - host_net_iface reads the adapters with GetAdaptersAddresses, as
+ *    ScarletNX's net_iface.c does: the IPv4 address, the mask of its prefix,
+ *    the gateway, Wi-Fi by the adapter's type, the friendly name in UTF-8
+ *    and the adapter's DNS servers.
  */
 #define WIN32_LEAN_AND_MEAN
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <mswsock.h>
+#include <iphlpapi.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -355,4 +360,103 @@ int32_t CTIL_N(host_net_poll)(uint32_t ea, uint32_t count)
 			got++;
 	}
 	return got;
+}
+
+/* the local address of the default route, 0 when the host has none */
+static int net_routed(struct in_addr *out)
+{
+	struct sockaddr_in to, me;
+	int len = sizeof me, ok;
+	SOCKET fd = socket(AF_INET, SOCK_DGRAM, 0);
+	if (fd == INVALID_SOCKET)
+		return 0;
+	memset(&to, 0, sizeof to);
+	to.sin_family = AF_INET;
+	to.sin_port = htons(53);
+	to.sin_addr.s_addr = htonl(0x08080808u);
+	memset(&me, 0, sizeof me);
+	ok = connect(fd, (struct sockaddr *)&to, sizeof to) == 0 && getsockname(fd, (struct sockaddr *)&me, &len) == 0 &&
+	     me.sin_addr.s_addr != 0;
+	if (ok)
+		*out = me.sin_addr;
+	closesocket(fd);
+	return ok;
+}
+
+static IP_ADAPTER_ADDRESSES *net_adapters(void)
+{
+	ULONG size = 16u * 1024u;
+	for (int tries = 0; tries < 4; tries++) {
+		IP_ADAPTER_ADDRESSES *a = malloc(size);
+		ULONG r;
+		if (!a)
+			return NULL;
+		r = GetAdaptersAddresses(AF_UNSPEC, GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_INCLUDE_GATEWAYS,
+					 NULL, a, &size);
+		if (r == NO_ERROR)
+			return a;
+		free(a);
+		if (r != ERROR_BUFFER_OVERFLOW)
+			return NULL;
+	}
+	return NULL;
+}
+
+int32_t CTIL_N(host_net_iface)(uint32_t ea)
+{
+	IP_ADAPTER_ADDRESSES *list, *pick = NULL;
+	IP_ADAPTER_UNICAST_ADDRESS *pick_u = NULL;
+	struct in_addr routed;
+	uint8_t r[NET_IFACE_SIZE];
+	int have;
+	if (!net_start())
+		return -L_ENETDOWN;
+	have = net_routed(&routed);
+	list = net_adapters();
+	for (IP_ADAPTER_ADDRESSES *a = list; a; a = a->Next) {
+		IP_ADAPTER_UNICAST_ADDRESS *u = a->FirstUnicastAddress;
+		if (a->OperStatus != IfOperStatusUp || a->IfType == IF_TYPE_SOFTWARE_LOOPBACK)
+			continue;
+		while (u && u->Address.lpSockaddr->sa_family != AF_INET)
+			u = u->Next;
+		if (!u)
+			continue;
+		if (!pick) {
+			pick = a;
+			pick_u = u;
+		}
+		if (have && ((struct sockaddr_in *)u->Address.lpSockaddr)->sin_addr.s_addr == routed.s_addr) {
+			pick = a;
+			pick_u = u;
+			break;
+		}
+	}
+	if (!pick) {
+		free(list);
+		return -L_ENETDOWN;
+	}
+	memset(r, 0, sizeof r);
+	memcpy(r, &((struct sockaddr_in *)pick_u->Address.lpSockaddr)->sin_addr, 4);
+	{
+		unsigned prefix = pick_u->OnLinkPrefixLength;
+		uint32_t m = prefix >= 32 ? 0xFFFFFFFFu : prefix ? ~((1u << (32 - prefix)) - 1u) : 0;
+		for (int i = 0; i < 4; i++)
+			r[4 + i] = (uint8_t)(m >> (24 - i * 8));
+	}
+	for (IP_ADAPTER_GATEWAY_ADDRESS *g = pick->FirstGatewayAddress; g; g = g->Next)
+		if (g->Address.lpSockaddr->sa_family == AF_INET) {
+			memcpy(r + 8, &((struct sockaddr_in *)g->Address.lpSockaddr)->sin_addr, 4);
+			break;
+		}
+	r[12] = pick->IfType == IF_TYPE_IEEE80211;
+	for (IP_ADAPTER_DNS_SERVER_ADDRESS *d = pick->FirstDnsServerAddress; d && r[13] < NET_IFACE_DNS; d = d->Next)
+		if (d->Address.lpSockaddr->sa_family == AF_INET) {
+			memcpy(r + 16 + 4u * r[13], &((struct sockaddr_in *)d->Address.lpSockaddr)->sin_addr, 4);
+			r[13]++;
+		}
+	WideCharToMultiByte(CP_UTF8, 0, pick->FriendlyName, -1, (char *)r + 32, (int)NET_IFACE_NAME - 1, NULL, NULL);
+	r[32 + NET_IFACE_NAME - 1] = 0;
+	free(list);
+	CTIL_N(mem_copy_to)(ea, r, NET_IFACE_SIZE);
+	return 0;
 }

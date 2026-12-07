@@ -14,6 +14,14 @@
  * A handle is an index in this file's table, never a host descriptor: a
  * handle that is not open is EBADF. Each host socket is non-blocking from its
  * open and never raises SIGPIPE: no call here waits.
+ *
+ * host_net_iface is ScarletNX's src/common/network/net_iface.c (a port of
+ * Eden's network_interface.cpp): the interfaces with an IPv4 address that
+ * are up, loopback left out, and the one that the host routes the internet
+ * through first (a datagram socket connected to a public address, which
+ * sends nothing, is bound to its address). The gateway and the Wi-Fi flag
+ * come from Linux's /proc and /sys; on the other hosts they are 0. The DNS
+ * servers are /etc/resolv.conf's.
  */
 #if defined(__APPLE__)
 #define _DARWIN_C_SOURCE /* Darwin: SO_NOSIGPIPE and the BSD error names under -std=c99 */
@@ -23,11 +31,15 @@
 #endif
 #define _DEFAULT_SOURCE /* glibc: the BSD socket names (ETOOMANYREFS, EHOSTDOWN) under -std=c99 */
 #include <errno.h>
+#include <arpa/inet.h>
 #include <fcntl.h>
+#include <ifaddrs.h>
+#include <net/if.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <poll.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
@@ -327,4 +339,117 @@ int32_t CTIL_N(host_net_poll)(uint32_t ea, uint32_t count)
 			got++;
 	}
 	return got;
+}
+
+/* the local address of the default route, 0 when the host has none */
+static int net_routed(struct in_addr *out)
+{
+	struct sockaddr_in to, me;
+	socklen_t len = sizeof me;
+	int fd = socket(AF_INET, SOCK_DGRAM, 0), ok;
+	if (fd < 0)
+		return 0;
+	memset(&to, 0, sizeof to);
+	to.sin_family = AF_INET;
+	to.sin_port = htons(53);
+	to.sin_addr.s_addr = htonl(0x08080808u);
+	memset(&me, 0, sizeof me);
+	ok = connect(fd, (struct sockaddr *)&to, sizeof to) == 0 && getsockname(fd, (struct sockaddr *)&me, &len) == 0 &&
+	     me.sin_addr.s_addr != 0;
+	if (ok)
+		*out = me.sin_addr;
+	close(fd);
+	return ok;
+}
+
+#ifdef __linux__
+/* the gateway of interface NAME's default route, from the routing table */
+static void net_gateway(const char *name, uint8_t *out)
+{
+	FILE *f = fopen("/proc/net/route", "r");
+	char line[256], ifname[64];
+	unsigned dest, gw, flags;
+	if (!f)
+		return;
+	if (!fgets(line, sizeof line, f))
+		line[0] = 0; /* the header */
+	while (fgets(line, sizeof line, f))
+		if (sscanf(line, "%63s %x %x %x", ifname, &dest, &gw, &flags) == 4 && strcmp(ifname, name) == 0 && dest == 0 &&
+		    (flags & 2u)) { /* RTF_GATEWAY */
+			memcpy(out, &gw, 4); /* a host-order number of the address's network-order bytes */
+			break;
+		}
+	fclose(f);
+}
+
+static int net_wireless(const char *name)
+{
+	char path[160];
+	snprintf(path, sizeof path, "/sys/class/net/%s/wireless", name);
+	return access(path, F_OK) == 0;
+}
+#else
+static void net_gateway(const char *name, uint8_t *out)
+{
+	(void)name;
+	(void)out;
+}
+
+static int net_wireless(const char *name)
+{
+	(void)name;
+	return 0;
+}
+#endif
+
+/* the IPv4 DNS servers of /etc/resolv.conf into the record R */
+static void net_dns(uint8_t *r)
+{
+	FILE *f = fopen("/etc/resolv.conf", "r");
+	char line[512], key[32], value[256];
+	struct in_addr a;
+	if (!f)
+		return;
+	while (fgets(line, sizeof line, f))
+		if (r[13] < NET_IFACE_DNS && sscanf(line, "%31s %255s", key, value) == 2 && strcmp(key, "nameserver") == 0 &&
+		    inet_pton(AF_INET, value, &a) == 1) {
+			memcpy(r + 16 + 4u * r[13], &a, 4);
+			r[13]++;
+		}
+	fclose(f);
+}
+
+int32_t CTIL_N(host_net_iface)(uint32_t ea)
+{
+	struct ifaddrs *list, *pick = NULL;
+	struct in_addr routed;
+	uint8_t r[NET_IFACE_SIZE];
+	int have = net_routed(&routed);
+	if (getifaddrs(&list) != 0)
+		return -L_ENETDOWN;
+	for (struct ifaddrs *a = list; a; a = a->ifa_next) {
+		if (!a->ifa_addr || !a->ifa_netmask || a->ifa_addr->sa_family != AF_INET || !(a->ifa_flags & IFF_UP) ||
+		    (a->ifa_flags & IFF_LOOPBACK))
+			continue;
+		if (!pick)
+			pick = a;
+		if (have && ((struct sockaddr_in *)a->ifa_addr)->sin_addr.s_addr == routed.s_addr) {
+			pick = a;
+			break;
+		}
+	}
+	if (!pick) {
+		freeifaddrs(list);
+		return -L_ENETDOWN;
+	}
+	memset(r, 0, sizeof r);
+	memcpy(r, &((struct sockaddr_in *)pick->ifa_addr)->sin_addr, 4);
+	memcpy(r + 4, &((struct sockaddr_in *)pick->ifa_netmask)->sin_addr, 4);
+	snprintf((char *)r + 32, NET_IFACE_NAME, "%s", pick->ifa_name);
+	freeifaddrs(list);
+	net_gateway((char *)r + 32, r + 8);
+	r[12] = (uint8_t)net_wireless((char *)r + 32);
+	net_dns(r);
+	CTIL_N(mem_copy_to)(ea, r, NET_IFACE_SIZE);
+	return 0;
 }

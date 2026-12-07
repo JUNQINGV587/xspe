@@ -1,0 +1,86 @@
+ConnectToNamedPort "sm:": 0, handle 8000
+sm GetServiceHandle nifm:u: 0
+sm GetServiceHandle nifm:a: 0
+ok: nifm:a is there
+sm GetServiceHandle nifm:s: 0
+ok: nifm:s is there
+CreateGeneralServiceOld: 0 handles 28004
+ok: a general service
+CreateGeneralService: 0 handles 30005
+ok: a general service for the process
+command 99: 0
+ok: a command nifm:u does not have: success, quiet
+
+---- the general service, offline
+GetClientId: 0
+ok: the client id is 1
+IsWirelessCommunicationEnabled: 0 00000000
+ok: IsWirelessCommunicationEnabled: no
+IsEthernetCommunicationEnabled: 0 00000000
+ok: IsEthernetCommunicationEnabled: no
+IsAnyForegroundRequestAccepted: 0 00000000
+ok: IsAnyForegroundRequestAccepted: no
+IsAnyInternetRequestAccepted: 0 00000000
+ok: IsAnyInternetRequestAccepted: no
+GetCurrentIpAddress: 2586E
+ok: GetCurrentIpAddress: NoInternetConnection
+GetCurrentIpConfigInfo: 2586E
+ok: GetCurrentIpConfigInfo: NoInternetConnection
+GetInternetConnectionStatus: 2586E
+ok: GetInternetConnectionStatus: NoInternetConnection
+GetCurrentNetworkProfile: 2586E
+ok: GetCurrentNetworkProfile: NoInternetConnection
+
+---- a request, offline
+CreateRequest: 0 handles 38006
+GetSystemEventReadableHandles: 0 handles 40007 48008
+ok: two events
+ok: the state event is signaled already
+ok: the other is not
+GetRequestState: 0 00000001
+ok: Invalid before its submit
+Submit: 0
+ok: Submit
+GetRequestState: 0 00000001
+ok: refused: Invalid
+GetResult: 2586E
+ok: GetResult: NoInternetConnection
+Cancel: 0
+ok: Cancel
+
+---- the applet that tells why
+GetAppletInfo: 0 0000000F 00000000 00000004
+ok: the network connection applet, in the foreground, a list of 4 bytes
+ok: the list is empty: FFFFFFFF
+nifm: GetAppletInfo's buffer holds 2 bytes, under the 4 of an empty list: the list is 0 bytes
+GetAppletInfo, a buffer of 2: 0 0000000F 00000000 00000000
+ok: a list of 0 bytes
+
+---- a scan
+CreateScanRequest: 0 handles 50009
+GetSystemEventReadableHandle: 0 handles 5800A
+ok: its event is signaled: over at once
+
+---- the requests at once
+CreateRequest: 0 handles 6000B
+CreateRequest: 0 handles 6800C
+CreateRequest: 0 handles 7000D
+CreateRequest: 0 handles 7800E
+CreateRequest: 0 handles 8000F
+CreateRequest: 0 handles 88010
+CreateRequest: 0 handles 90011
+CreateRequest: 0 handles 98012
+CreateRequest: 0 handles A0013
+CreateRequest: 0 handles A8014
+CreateRequest: 0 handles B0015
+CreateRequest: 0 handles B8016
+CreateRequest: 0 handles C0017
+CreateRequest: 0 handles C8018
+CreateRequest: 0 handles D0019
+ok: 16 requests
+nifm: all 16 requests are in use
+CreateRequest: D201
+ok: a 17th: out of handles
+CreateRequest: 0 handles D8006
+ok: one closed: a request again
+[exit 0]

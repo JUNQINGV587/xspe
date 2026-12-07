@@ -38,11 +38,12 @@ xspe_eval_test(lib_net_off ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/ne
 # reference bodies of its HOST-NET- functions (the loopback stack): the addresses in and out, IPv4 and IPv6, the
 # tick and what it wakes, lan's reach, what is said once, the reset of each host socket at a state's load
 # The resolute's host functions (tools/ctil/resolute/unix/net.c, win32/net.c on Windows) on the host's 127.0.0.1
-# and ::1 alone, in a build with the host's network: datagrams, a stream, a refused connect, the poll, the errors
+# and ::1 alone, in a build with the host's network: datagrams, a stream, a refused connect, the poll, the errors,
+# and the form of the host's interface
 if(XSPE_NET_HOST)
     if(WIN32)
         add_executable(lib_net_host ${CMAKE_CURRENT_LIST_DIR}/nethost.c ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/win32/net.c)
-        target_link_libraries(lib_net_host PRIVATE ws2_32)
+        target_link_libraries(lib_net_host PRIVATE ws2_32 iphlpapi)
     else()
         add_executable(lib_net_host ${CMAKE_CURRENT_LIST_DIR}/nethost.c ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix/net.c)
     endif()

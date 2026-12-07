@@ -207,6 +207,19 @@ int main(void)
 	put32(SET + 8, 0);
 	check("poll it", CTIL_N(host_net_poll)(SET, 1), 1);
 	check("its bits", get32(SET + 8), 0x20);
+
+	/* the host's interface: a record, or ENETDOWN on a host with no connection. Its values are the host's, so
+	   the check is their form alone: an address outside loopback, a name, at most 4 DNS servers */
+	{
+		int32_t r = CTIL_N(host_net_iface)(T_OUT);
+		const uint8_t *i = CTIL_N(mem) + T_OUT;
+		check("the interface, or ENETDOWN", r == 0 || r == -100, 1);
+		if (r == 0) {
+			check("its address is not loopback", i[0] != 127 && get32(T_OUT) != 0, 1);
+			check("its name", i[32] != 0 && memchr(i + 32, 0, 64) != NULL, 1);
+			check("its DNS servers", i[13] <= 4, 1);
+		}
+	}
 	CTIL_N(host_net_reset)();
 	return failed;
 }

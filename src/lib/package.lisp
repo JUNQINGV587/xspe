@@ -79,6 +79,7 @@
     #:loopnet-poll #:loopnet-pending
     ;; the host backend (nethost.lisp)
     #:+net-host+ #:*net-host-calls* #:net-host-p #:net-tick #:net-loaded
+    #:net-iface #:*net-iface* #:+net-iface-size+
     ;; ISO 9660 (iso.lisp)
     #:iso-sector #:*iso-raw-size* #:*iso-raw-skip* #:*iso-handle* #:*iso-sectors* #:*iso-buf* #:*iso-root-lba* #:*iso-root-size*
     #:*iso-joliet-wanted* #:*iso-joliet*

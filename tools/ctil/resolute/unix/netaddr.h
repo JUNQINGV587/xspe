@@ -9,6 +9,11 @@
  * (u16) at 0, the port (u16) at 2, the IPv6 flow (u32) at 4, the IPv4 address (u32, 127.0.0.1 is 0x7F000001)
  * at 8, the IPv6 scope (u32) at 12, the IPv6 address as two u64 (::1 is 0 and 1) at 16 and 24. A poll set's
  * entry is 12 bytes: the handle, the bits wanted and the bits got.
+ *
+ * The host's interface (host_net_iface) is a record of 96 bytes: the IPv4 address, its mask and the gateway of
+ * the default route, each 4 bytes as written (192.168.0.1 is C0 A8 00 01), at 0, 4 and 8; 1 for Wi-Fi at 12;
+ * the count of IPv4 DNS servers at 13; up to 4 servers, 4 bytes each, at 16; the interface's name, UTF-8 and
+ * ended by a zero, at 32 (63 bytes at most).
  */
 #ifndef CTIL_NETADDR_H
 #define CTIL_NETADDR_H
@@ -21,6 +26,9 @@
 #define NET_MAX 256           /* the most sockets of a machine (the Switch's two sessions of 128) */
 #define NET_CHUNK (64u << 10) /* the most bytes of one send or recv */
 #define NET_ADDR_SIZE 32u
+#define NET_IFACE_SIZE 96u
+#define NET_IFACE_DNS 4 /* the most DNS servers in the record */
+#define NET_IFACE_NAME 64u
 
 /* the state's (Linux's) error numbers */
 #define L_EIO 5
