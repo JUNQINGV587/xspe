@@ -883,12 +883,21 @@ they belong to.
   downmix and the circular buffer sink), audren_frame, and of the
   effects, the effect update (update_stateful), mix_effects, aux_ring,
   effect_aux, capture_write, effect_capture, effect_mix, q14,
-  effect_biquad, recip_estimate and effect_limiter (ported from
+  effect_biquad, recip_estimate, effect_limiter, q14mul, q14mul64,
+  old_channel_order, fx_buffers, delay_gains, delay_init,
+  effect_delay, fq, qf, q_int, q_div, the reverb's lines (line_init,
+  line_write, line_tick, line_tap) and tables, pow10_clamped,
+  cos_degrees, clamp_time, reverb_params, reverb_init, effect_reverb,
+  the I3DL2 reverb's lines (i3_set_delay, i3_init, i3_tick, i3_tap) and
+  tables, min5000, sin_degrees, i3dl2_params, i3dl2_init,
+  effect_i3dl2, db_gain, compressor_params and effect_compressor
+  (ported from
   Eden's `src/audio_core/renderer/voice/voice_info.cpp`,
   `renderer/command/data_source/decode.cpp`,
   `renderer/command/resample/resample.cpp`,
   `renderer/command/effect/biquad_filter.cpp`, `aux_.cpp`, `capture.cpp`,
-  `light_limiter.cpp`, `renderer/effect/`,
+  `light_limiter.cpp`, `delay.cpp`, `reverb.cpp`, `i3dl2_reverb.cpp`,
+  `compressor.cpp`, `renderer/effect/`,
   `renderer/command/mix/`, `renderer/command/sink/`,
   `renderer/mix/mix_context.cpp`, `renderer/splitter/` and
   `renderer/sink/`, copyright 2025-2026 Eden Emulator Project, 2019-2022

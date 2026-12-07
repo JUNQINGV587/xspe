@@ -7,14 +7,16 @@
 ;;;; the voice biquads, play_voice, send_ramp, update_splitters, sort_mixes,
 ;;;; mix_to_splitter, sink_frame, audren_frame, update_stateful, mix_effects,
 ;;;; aux_ring, effect_aux, capture_write, effect_capture, effect_mix, q14,
-;;;; effect_biquad, recip_estimate and effect_limiter), which is ported from
-;;;; Eden
+;;;; effect_biquad, recip_estimate, effect_limiter, effect_delay,
+;;;; effect_reverb, effect_i3dl2 and effect_compressor with their helpers),
+;;;; which is ported from Eden
 ;;;; (src/audio_core/renderer/voice/voice_info.cpp,
 ;;;; renderer/behavior/info_updater.cpp,
 ;;;; renderer/command/data_source/decode.cpp,
 ;;;; renderer/command/resample/resample.cpp,
 ;;;; renderer/command/effect/biquad_filter.cpp, aux_.cpp, capture.cpp,
-;;;; light_limiter.cpp,
+;;;; light_limiter.cpp, delay.cpp, reverb.cpp, i3dl2_reverb.cpp,
+;;;; compressor.cpp,
 ;;;; renderer/effect/, renderer/command/mix/,
 ;;;; renderer/command/sink/, renderer/mix/mix_context.cpp,
 ;;;; renderer/splitter/, renderer/sink/):
@@ -80,8 +82,16 @@
 ;;;;     from a detector of each channel's level, applied to the samples of a
 ;;;;     look-ahead line. Its lines come from one pool of 0x100000 samples that
 ;;;;     the renderers share. A limiter that does not fit passes its input
-;;;;     (said one time). The other effects are not rendered yet: their
-;;;;     buffers stay as they are (said one time for each type).
+;;;;     (said one time). A delay feeds a line of each channel back through
+;;;;     a matrix and a low-pass, in Eden's fixed point (Q14). A reverb takes
+;;;;     early reflections from a pre-delay line, then a network of four
+;;;;     feedback lines with all-passes; an I3DL2 reverb does the same with
+;;;;     its own taps and filters. Their lines come from a second pool of
+;;;;     0x200000 64-bit samples that the renderers share; one that does not
+;;;;     fit, or a reverb with a line past a million samples, passes its
+;;;;     input (said one time). A compressor takes a gain from the mean power
+;;;;     of its channels in dB over a knee. Another type is not rendered:
+;;;;     its buffers stay as they are (said one time for each type).
 ;;;;   * The first device sink of a renderer at 48 kHz goes to the host
 ;;;;     (lib's AUDIO-PUT), all such renderers summed. A renderer at another
 ;;;;     rate is not played (said one time).
@@ -125,6 +135,7 @@
 (defconstant ard-param-updated 2)
 (defconstant ard-fx-bq #x4000)           ; the first biquad state of the effects, past the voice channels' (#x2000 * 2)
 (defconstant ard-look-max #x100000)      ; the light limiters' look-ahead samples, all renderers together
+(defconstant ard-lines-max #x200000)     ; the delays' and the reverbs' line samples, all renderers together
 
 (defmacro ard-r16 (a) `(wmem-read 16 (ldb (byte +aspace-bits+ 0) ,a)))
 (defmacro ard-s32 (a) `(sext 32 (wr32 ,a)))
@@ -196,6 +207,94 @@
 (ard-table single-float 12288 *ae-avg* *ae-gain*)
 (ard-table u32 12288 *ae-look-pos*)
 (ard-table single-float 1048576 *ard-look*)
+;; the delays' and the reverbs' lines, one pool of 64-bit samples (Eden's FixedPoint<50, 14>) that the renderers
+;; share. An effect that made its state (made), and the delay's: its channels, its gains in Q14, and each channel's
+;; position in its line and low-pass state (by effect * 6 + channel)
+(ard-table s64 2097152 *ard-lines*)
+(ard-table u8 2048 *ae-made*)
+(ard-table u32 2048 *afd-count*)
+(ard-table s32 2048 *afd-fb* *afd-dfb* *afd-cross* *afd-lp* *afd-lpfb*)
+(ard-table u32 12288 *afd-pos*)
+(ard-table s64 12288 *afd-z*)
+;; the reverbs' lines, by effect * 14 + line: the first sample in the pool, its end, where it writes and reads, its
+;; length (an I3DL2 line's delay), its maximum, and the gain of an all-pass, Q14 for the reverb, float for the I3DL2
+;; reverb. The reverb's lines: 0 to 3 the feedback network's, 4 to 7 the all-passes', 8 the pre-delay, 9 the centre.
+;; The I3DL2 reverb's: 0 to 3 the feedback network's, 4 to 7 and 8 to 11 the all-passes', 12 the centre, 13 the
+;; early reflections
+(ard-table u32 28672 *al-base*)
+(ard-table s32 28672 *al-end* *al-in* *al-out* *al-count* *al-max*)
+(ard-table s64 28672 *al-decay*)
+(ard-table single-float 28672 *al-wet*)
+;; the reverb's state: its early reflections' times and gains (by effect * 10 + tap), its pre-delay, its feedback
+;; network's high-frequency gains and states (by effect * 4 + line) and the cosine of its first update
+(ard-table s32 20480 *arv-etime*)
+(ard-table s64 20480 *arv-egain*)
+(ard-table s32 2048 *arv-pre-time*)
+(ard-table s64 8192 *arv-hfgain* *arv-hfprev* *arv-fb*)
+(ard-table s64 2048 *arv-cos*)
+(ard-table u8 2048 *arv-cos-set*)
+;; the I3DL2 reverb's state: its low-pass, gains, echo and dry gain, its early taps (by effect * 20 + tap) and the
+;; tap of the late reverb, and its feedback network's filters (by effect * 12 + line * 3) and shelves
+(ard-table single-float 2048 *ai3-lp0* *ai3-lp1* *ai3-lp2* *ai3-egain* *ai3-lgain* *ai3-echo* *ai3-dry*)
+(ard-table s32 40960 *ai3-taps*)
+(ard-table s32 2048 *ai3-e2l*)
+(ard-table single-float 24576 *ai3-coef*)
+(ard-table single-float 8192 *ai3-shelf*)
+;; the compressor's state (ScarletNX's ARCompressor)
+(ard-table single-float 2048 *acp-det* *acp-held* *acp-gain* *acp-knee* *acp-klo* *acp-khi* *acp-rate* *acp-out*)
+;; a frame's work for these effects: each channel's buffers, its input, the lines' outputs, the early taps' sums
+;; and the all-passes' outputs (by channel), the delay's feedback matrix (by line * 6 + channel), the reverb's mix
+;; and filters (by line), and the lengths of the lines an effect makes
+(ard-table s32 6 *ard-fin* *ard-fout*)
+(ard-table s64 6 *ard-xs* *ard-dl* *ard-o* *ard-ap*)
+(ard-table s32 36 *ard-mx*)
+(ard-table s64 4 *ard-mixk* *ard-fk*)
+(ard-table u32 14 *ard-len*)
+
+(defmacro ard-consts (name type &rest xs)
+  `(progn (declaim (type (simple-array ,type (,(length xs))) ,name))
+          (defparameter ,name (make-array ,(length xs) :element-type ',type :initial-contents ',xs))))
+
+;; ScarletNX's tables (from Eden's reverb and I3DL2 reverb), as the bits of their single floats: the reverb's early
+;; reflections' times and gains (by mode * 11 or 10 + tap), its lines' times (by mode * 4 + line) and maxima, then
+;; the I3DL2 reverb's lines' minima and maxima, its all-passes' times, and its early taps' times and gains
+(ard-consts *ard-rv-early-times* u32 #x00000000 #x40600000 #x40333301 #x407998FE #x402CCBFF #x41566640 #x40FCCC7F
+  #x41066640 #x411E6640 #x41400000 #x41480000 #x00000000 #x413CCCC0 #x40B00000 #x41333300 #x41266640 #x42186660
+  #x41B19980 #x41ECCCC0 #x41A99980 #x41C66660 #x42200000 #x00000000 #x42260000 #x41A40000 #x42253330 #x00000000
+  #x41EC0000 #x42073330 #x4234CCC0 #x423B3330 #x00000000 #x42480000 #x42046660 #x422D3330 #x41B66660 #x42179990
+  #x416E6640 #x420D3330 #x418F3320 #x4208CCC0 #x00000000 #x422D3330 #x42480000 #x00000000 #x00000000 #x00000000
+  #x00000000 #x00000000 #x00000000 #x00000000 #x00000000 #x00000000 #x00000000 #x00000000)
+(ard-consts *ard-rv-early-gains* u32 #x3F332FFD #x3F2E1405 #x3F332FFD #x3F2E1405 #x3F332FFD #x3F2E1405 #x3F332FFD
+  #x3F2E1405 #x3F2E1405 #x3F2E1405 #x3F332FFD #x3F2E1405 #x3F332FFD #x3F2E1405 #x3F332FFD #x3F2E1405 #x3F2E1405
+  #x3F2E1405 #x3F2E1405 #x3F2E1405 #x3F000000 #x3F332FFD #x3F332FFD #x3F2E1405 #x3F000000 #x3F2E1405 #x3F2E1405
+  #x3F332FFD #x3F2E1405 #x00000000 #x3F6E1405 #x3F6B8402 #x3F5EB7FE #x3F5C27FA #x3F709FF9 #x3F4F5C07 #x3F4CCC03
+  #x3F451BF8 #x3F428C05 #x3F2663FA #x00000000 #x00000000 #x00000000 #x00000000 #x00000000 #x00000000 #x00000000
+  #x00000000 #x00000000 #x00000000)
+(ard-consts *ard-rv-fdn-times* u32 #x4257D020 #x429E6298 #x42E87A40 #x43029D84 #x4257D020 #x429E6298 #x42E87A40
+  #x432A9D84 #x40A00000 #x41200000 #x40A00000 #x41200000 #x423C1EB0 #x428E0000 #x42CE0000 #x432A0000 #x4257D020
+  #x429E6298 #x42E87A40 #x432A9D84)
+(ard-consts *ard-rv-decay-times* u32 #x40E00000 #x41100000 #x41500000 #x41880000 #x40E00000 #x41100000 #x41500000
+  #x41880000 #x3F800000 #x3F800000 #x3F800000 #x3F800000 #x40E00000 #x40E00000 #x41500000 #x41100000 #x40E00000
+  #x41100000 #x41500000 #x41880000)
+(ard-consts *ard-rv-fdn-max* u32 #x4257D020 #x429E6298 #x42E87A40 #x432A9D84)
+(ard-consts *ard-rv-decay-max* u32 #x40E00000 #x41100000 #x41500000 #x41880000)
+(ard-consts *ard-i3-min* u32 #x40A00000 #x40C00000 #x41500000 #x41600000)
+(ard-consts *ard-i3-max* u32 #x4236D11A #x42A5903B #x4315F034 #x4387C9B4)
+(ard-consts *ard-i3-decay0* u32 #x41880000 #x41500000 #x41100000 #x40E00000)
+(ard-consts *ard-i3-decay1* u32 #x41980000 #x41300000 #x41200000 #x40C00000)
+(ard-consts *ard-i3-tap-times* u32 #x3C8C60CC #x3D724B77 #x3E259D56 #x3EC7C676 #x3ED9BBF1 #x3EE92BA1 #x3F30929B
+  #x3F3EF3F5 #x3F5576CD #x3F5C0853 #x00000000 #x3D99A62F #x3E2CD6C3 #x3E998CA0 #x3EACC554 #x3EBE6A12 #x3F1958C9
+  #x3F377C57 #x3F515F35 #x3F5A06A7)
+(ard-consts *ard-i3-tap-gains* u32 #x3F2BC409 #x3F1C3AA8 #x3F800000 #x3EB6AE7D #x3F2F0111 #x3F28E758 #x3F04F6BE
+  #x3E7D0D06 #x3EEB3D08 #x3EE681ED #x3F24577E #x3F0C7D80 #x3F6DE354 #x3EC3F141 #x3F3A8A1E #x3F32AC32 #x3F0BE0DF
+  #x3E7B866E #x3EE77EE5 #x3EE17EBB)
+;; the output each early tap goes to, by channel count * 10 + tap (the reverb) or * 20 + tap (the I3DL2 reverb)
+(ard-consts *ard-rv-taps* u8 0 0 0 0 0 0 0 0 0 0  0 0 0 0 0 0 0 0 0 0  0 0 1 1 0 1 0 0 1 1  0 0 0 0 0 0 0 0 0 0
+  0 0 1 1 0 1 2 2 3 3  0 0 0 0 0 0 0 0 0 0  0 0 1 1 2 2 4 4 5 5)
+(ard-consts *ard-i3-taps* u8 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0  0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+  0 0 0 1 1 1 1 0 0 0 1 1 1 0 0 0 0 1 1 1  0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+  0 0 0 1 1 1 1 2 2 2 1 1 1 0 0 0 0 3 3 3  0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+  2 0 0 1 1 1 1 4 4 4 1 1 1 0 0 0 0 5 5 5)
 ;; the pools of splitters (their first destination, -1 for none, and their count) and of destinations (send
 ;; volumes and the last frame's, by destination * 24; the mix; the next of its splitter, -1 at the end; in use; a
 ;; voice sent through it this frame)
@@ -300,7 +399,7 @@
   "effect E (an index) as a new renderer has it: no type, its state zero"
   (declare (type u32 e))
   (setf (aref *ae-type* e) 0 (aref *ae-on* e) 0 (aref *ae-fresh* e) 0 (aref *ae-mix* e) 0 (aref *ae-order* e) 0
-        (aref *ae-line* e) 0 (aref *ae-line-n* e) 0 (aref *ae-each* e) 0)
+        (aref *ae-line* e) 0 (aref *ae-line-n* e) 0 (aref *ae-each* e) 0 (aref *ae-made* e) 0)
   (dotimes (j ard-fx-p) (setf (aref *ae-p* (+ (* e ard-fx-p) j)) 0))
   (ard-fx-bq-zero e)
   nil)
@@ -615,7 +714,8 @@
       (declare (type u32 e type at))
       (when (/= (aref *ae-type* e) type)
         (dotimes (j ard-fx-p) (setf (ard-fx e j) 0))
-        (setf (aref *ae-on* e) 0 (aref *ae-mix* e) ard-unused-mix (aref *ae-line-n* e) 0 (aref *ae-each* e) 0)
+        (setf (aref *ae-on* e) 0 (aref *ae-mix* e) ard-unused-mix (aref *ae-line-n* e) 0 (aref *ae-each* e) 0
+              (aref *ae-made* e) 0)
         (ard-fx-bq-zero e))
       (when (or (/= (wr8 (+ ei 1)) 0) (/= (aref *ae-type* e) type)) (setf (aref *ae-fresh* e) 1))
       (setf (aref *ae-type* e) type)
@@ -1271,15 +1371,17 @@
   nil)
 
 (defun ard-line-pool (type)
-  "the pool of the lines of an effect of TYPE: 0 the light limiters' samples, 1 none yet"
+  "the pool of the lines of an effect of TYPE: 0 the light limiters' samples, 1 the delays' and the reverbs', 2 none"
   (declare (type u32 type))
-  (if (= type ard-fx-limiter) 0 1))
+  (cond ((= type ard-fx-limiter) 0)
+        ((or (= type ard-fx-delay) (= type ard-fx-reverb) (= type ard-fx-i3dl2)) 1)
+        (t 2)))
 
 (defun ard-line-at (pool n)
   "the first index of N free samples in POOL -> it, or the pool's size when they do not fit. The lines held are
    those of the effects of the open renderers"
   (declare (type u32 pool n))
-  (let* ((cap ard-look-max) (at cap) (all (* ard-slots ard-effects)))
+  (let* ((cap (if (= pool 0) ard-look-max ard-lines-max)) (at cap) (all (* ard-slots ard-effects)))
     (declare (type u32 cap at all))
     (macrolet ((held (x) `(and (/= (aref *ae-line-n* ,x) 0) (/= (aref *ard-on* (floor ,x ard-effects)) 0)
                                (= (ard-line-pool (aref *ae-type* ,x)) pool))))
@@ -1364,6 +1466,693 @@
                               (* (* (* delayed (aref *ae-gain* x)) out-gain) 32768.0))))))))))))
   nil)
 
+;; delay and reverbs, in Eden's FixedPoint: Q14 gains, samples Q14 at 64 times the 16-bit scale (ScarletNX's q14mul,
+;; q14mul64, fq, qf, q_int and q_div)
+(defun ard-qm (a b)
+  "A times B in Q14, as a 32-bit value"
+  (declare (type s32 a b))
+  (sext 32 (ash (* a b) -14)))
+
+(defun ard-qm64 (a b)
+  "A times B in Q14: the whole product shifted, its low 64 bits"
+  (declare (type s64 a b))
+  (sext 64 (ash (* a b) -14)))
+
+(defun ard-fq (f)
+  "the float F in Q14, truncated"
+  (declare (type single-float f))
+  (let ((q (truncate (* f 16384.0))))
+    (declare (type s64 q))
+    q))
+
+(defun ard-qf (q)
+  (declare (type s64 q))
+  (/ (float q 1.0) 16384.0))
+
+(defun ard-qint (q)
+  "Q to an integer, up from two thirds (Eden's to_int)"
+  (declare (type s64 q))
+  (sext 32 (ash (+ q (ash (logand q #x3FFF) -1)) -14)))
+
+(defun ard-qdiv (a b)
+  "A over B in Q14, toward zero; 0 over 0"
+  (declare (type s64 a b))
+  (if (= b 0) 0 (sext 64 (truncate (* a 16384) b))))
+
+(defun ard-pow10 (v)
+  "10 to V, 1 from 0 up and 0 from -5.3 down"
+  (declare (type single-float v))
+  (cond ((>= v 0.0) 1.0) ((<= v -5.3) 0.0) (t (expt 10.0 v))))
+
+(defmacro ard-pi () '(bits-f32 #x40490FDB))   ; 3.14159265358979f
+(defun ard-cosd (d) (declare (type single-float d)) (cos (/ (* d (ard-pi)) 180.0)))
+(defun ard-sind (d) (declare (type single-float d)) (sin (/ (* d (ard-pi)) 180.0)))
+(defmacro ard-cf (table i) `(bits-f32 (aref ,table ,i)))
+
+(defun ard-clamp-time (x max)
+  (declare (type s32 x max))
+  (cond ((< x 0) 0) ((> x max) max) (t x)))
+
+(defun ard-fx-buffers (k m e count)
+  "the COUNT channels of delay or reverb E on mix M of slot K as frame buffers, in *ARD-FIN* and *ARD-FOUT* -> t,
+   or nil when one is not the mix's. Before revision 11, six channels take the old order: fronts, backs, centre, LFE
+   (Eden's UseOldChannelMapping)"
+  (declare (type u32 k m e count))
+  (let ((ok t) (old (and (= count 6) (< (ard-rev-number (aref *ard-rev* k)) 11))))
+    (dotimes (c count)
+      (let* ((from (if (and old (>= c 2)) (if (< c 4) (+ c 2) (- c 2)) c))
+             (in (ard-mixbuf m (ard-fx e from))) (out (ard-mixbuf m (ard-fx e (+ 6 from)))))
+        (declare (type u32 from) (type s32 in out))
+        (setf (aref *ard-fin* c) in (aref *ard-fout* c) out)
+        (when (or (< in 0) (< out 0)) (setq ok nil))))
+    ok))
+
+(defun ard-fx-pass (count n)
+  "the COUNT channels' inputs copied to their outputs, N samples"
+  (declare (type u32 count n))
+  (dotimes (c count)
+    (let ((in (aref *ard-fin* c)) (out (aref *ard-fout* c)))
+      (declare (type s32 in out))
+      (when (/= in out)
+        (dotimes (i n) (setf (aref *ard-buf* (+ (* out n) i)) (aref *ard-buf* (+ (* in n) i)))))))
+  nil)
+
+(defun ard-fx-lines (e n)
+  "N samples of the lines' pool for effect E, zero -> t, or nil when they do not fit (said one time)"
+  (declare (type u32 e n))
+  (setf (aref *ae-line-n* e) 0 (aref *ae-each* e) 0)
+  (let ((at (ard-line-at 1 n)))
+    (declare (type u32 at))
+    (if (= at ard-lines-max)
+        (progn
+          (when (ipc-say-once #x4152000A)
+            (ipc-say 1 "audren: no room for an effect's delay lines of " (udec n) " samples: it passes its input"))
+          nil)
+        (progn
+          (dotimes (j n) (setf (aref *ard-lines* (+ at j)) 0))
+          (setf (aref *ae-line* e) at (aref *ae-line-n* e) n)
+          t))))
+
+(defun ard-lines-too-long ()
+  (when (ipc-say-once #x41520009)
+    (ipc-say 1 "audren: a reverb's delay lines would be too long: it passes its input"))
+  nil)
+
+;;; the delay (Eden's DelayInfo and DelayCommand): a line a channel, feedback through a matrix, low-passed
+
+(defun ard-delay-gains (e)
+  "delay E's gains from its feedback 0x20, spread 0x2C and low-pass 0x30"
+  (declare (type u32 e))
+  (let ((spread (sext 32 (ard-fx32 e #x2C))) (count (ard-fx16 e #xE))
+        (fb (ard-qm (sext 32 (ard-fx32 e #x20)) 16056)))           ; 0.97998046875
+    (declare (type s32 spread fb) (type u32 count))
+    (setf (aref *afd-fb* e) fb (aref *afd-dfb* e) (ard-qm fb (sext 32 (- 16384 spread))))
+    (when (or (= count 4) (= count 6)) (setq spread (ash spread -1)))
+    (setf (aref *afd-cross* e) (ard-qm spread fb))
+    (let ((lpfb (ard-qm (sext 32 (ard-fx32 e #x30)) 15564)))      ; 0.949951171875
+      (declare (type s32 lpfb))
+      (setf (aref *afd-lpfb* e) lpfb (aref *afd-lp* e) (- 16384 lpfb))))
+  nil)
+
+(defun ard-delay-init (e)
+  "delay E made again: channels 0xE, maximum time 0x10 (ms), time 0x14 (ms), rate 0x18 (Q14). Its line is the time
+   in samples, at most 0.064 times the rate times the maximum (Q32.32), one sample at least"
+  (declare (type u32 e))
+  (setf (aref *ae-made* e) 0)
+  (let* ((count (ard-fx16 e #xE)) (rate (sext 32 (ard-fx32 e #x18)))
+         (time (ard-qm (sext 32 (wrap 32 (* (ard-fx32 e #x14) 16384)))
+                       (sext 32 (truncate (ash rate 14) (* 1000 16384)))))
+         (n-max (wrap 32 (* (wrap 32 (ash rate -14)) (ard-fx32 e #x10))))
+         (len-max (sext 64 (ash (* 274877920 (sext 64 (ash n-max 32))) -32)))   ; 0.064f in Q32.32
+         (len (min len-max (sext 64 (logior (wrap 64 (ash (ash time -14) 32)) (ash (logand time #x3FFF) 18)))))
+         (samples (sext 32 (ash len -32)))
+         (each (if (> samples 0) samples 1)))
+    (declare (type u32 count n-max each) (type s32 rate time samples) (type s64 len-max len))
+    (when (ard-fx-lines e (* each count))
+      (setf (aref *ae-each* e) each (aref *afd-count* e) count (aref *ae-made* e) 1)
+      (dotimes (c ard-chans)
+        (setf (aref *afd-pos* (+ (* e ard-chans) c)) 0 (aref *afd-z* (+ (* e ard-chans) c)) 0))
+      (ard-delay-gains e)))
+  nil)
+
+(defmacro ard-mx-set (v &rest pairs)
+  `(progn ,@(mapcar (lambda (p) `(setf (aref *ard-mx* ,(+ (* (first p) 6) (second p))) ,v)) pairs)))
+
+(defun ard-delay-run (k e count)
+  "delay E over the frame of slot K: in gain 0x1C, wet 0x24, dry 0x28"
+  (declare (type u32 k e count))
+  (let ((n (aref *ard-frame* k)) (in-gain (sext 32 (ard-fx32 e #x1C))) (wet (sext 32 (ard-fx32 e #x24)))
+        (dry (sext 32 (ard-fx32 e #x28))) (fb (aref *afd-dfb* e)) (x (aref *afd-cross* e))
+        (base (aref *ae-line* e)) (each (aref *ae-each* e)) (lp (aref *afd-lp* e)) (lpfb (aref *afd-lpfb* e)))
+    (declare (type u32 n base each) (type s32 in-gain wet dry fb x lp lpfb))
+    (dotimes (j 36) (setf (aref *ard-mx* j) 0))
+    ;; mx[from][to]: what line FROM feeds into channel TO
+    (cond ((= count 1) (ard-mx-set (aref *afd-fb* e) (0 0)))
+          ((= count 2) (ard-mx-set fb (0 0) (1 1)) (ard-mx-set x (0 1) (1 0)))
+          ((= count 4)
+           (ard-mx-set fb (0 0) (1 1) (2 2) (3 3))
+           (ard-mx-set x (0 1) (0 2) (1 0) (1 3) (2 0) (2 3) (3 1) (3 2)))
+          (t                                   ; 6: centre and LFE apart, the LFE fed back at the feedback parameter
+           (ard-mx-set fb (0 0) (1 1) (2 2) (4 4) (5 5))
+           (ard-mx-set (sext 32 (ard-fx32 e #x20)) (3 3))
+           (ard-mx-set x (0 2) (0 4) (1 2) (1 5) (2 0) (2 1) (4 0) (4 5) (5 1) (5 4))))
+    (dotimes (i n)
+      (dotimes (c count)
+        (setf (aref *ard-xs* c) (* (ard-sat32 (aref *ard-buf* (+ (* (aref *ard-fin* c) n) i))) 64 16384)
+              (aref *ard-dl* c) (aref *ard-lines* (+ base (* c each) (aref *afd-pos* (+ (* e ard-chans) c))))))
+      (dotimes (c count)
+        (let ((fed 0) (z (+ (* e ard-chans) c)))
+          (declare (type s64 fed) (type u32 z))
+          (dotimes (j count) (setq fed (+ fed (ard-qm64 (aref *ard-dl* j) (aref *ard-mx* (+ (* j 6) c))))))
+          (let ((g (+ (ard-qm64 (aref *ard-xs* c) in-gain) fed)))
+            (declare (type s64 g))
+            (setf (aref *afd-z* z) (+ (ard-qm64 g lp) (ard-qm64 (aref *afd-z* z) lpfb))
+                  (aref *ard-lines* (+ base (* c each) (aref *afd-pos* z))) (aref *afd-z* z)
+                  (aref *afd-pos* z) (mod (+ (aref *afd-pos* z) 1) each)))))
+      (dotimes (c count)
+        (let ((v (sext 32 (ash (+ (ard-qm64 (aref *ard-xs* c) dry) (ard-qm64 (aref *ard-dl* c) wet)) -14))))
+          (declare (type s32 v))
+          (setf (aref *ard-buf* (+ (* (aref *ard-fout* c) n) i)) (float (truncate v 64) 1.0))))))
+  nil)
+
+(defun ard-fx-delay (k m e)
+  "delay E on mix M of slot K: inputs 0, outputs 6, channels 0xE, its state 0x34. On, it is made when it is not, is
+   initialized, or has another channel count, and an updating state takes its gains again. Off or not made, each
+   input is copied to its output"
+  (declare (type u32 k m e))
+  (let ((count (ard-fx16 e #xE)))
+    (declare (type u32 count))
+    (when (and (ard-channels-ok count) (ard-fx-buffers k m e count))
+      (when (/= (aref *ae-on* e) 0)
+        (if (or (= (aref *ae-made* e) 0) (= (ard-fx e #x34) ard-param-initialized) (/= (aref *afd-count* e) count))
+            (ard-delay-init e)
+            (when (= (ard-fx e #x34) ard-param-updating) (ard-delay-gains e))))
+      (if (or (= (aref *ae-on* e) 0) (= (aref *ae-made* e) 0))
+          (ard-fx-pass count (aref *ard-frame* k))
+          (ard-delay-run k e count))))
+  nil)
+
+;;; the reverb's lines (Eden's ReverbDelayLine): a ring of max + 1 samples
+
+(defun ard-line-init (l base time decay)
+  (declare (type u32 l base) (type s32 time) (type s64 decay))
+  (setf (aref *al-base* l) base (aref *al-end* l) time (aref *al-count* l) time (aref *al-max* l) time
+        (aref *al-in* l) 0 (aref *al-out* l) 0 (aref *al-decay* l) decay (aref *al-wet* l) 0.0)
+  nil)
+
+(defun ard-line-write (l v)
+  (declare (type u32 l) (type s64 v))
+  (setf (aref *ard-lines* (+ (aref *al-base* l) (aref *al-in* l))) v)
+  (setf (aref *al-in* l) (+ (aref *al-in* l) 1))
+  (when (>= (aref *al-in* l) (aref *al-end* l)) (setf (aref *al-in* l) 0))
+  nil)
+
+(defun ard-line-head (l)
+  "the sample line L reads next"
+  (declare (type u32 l))
+  (aref *ard-lines* (+ (aref *al-base* l) (aref *al-out* l))))
+
+(defun ard-line-tick (l v)
+  "the sample line L reads, then V written"
+  (declare (type u32 l) (type s64 v))
+  (let ((r (ard-line-head l)))
+    (declare (type s64 r))
+    (setf (aref *al-out* l) (+ (aref *al-out* l) 1))
+    (when (>= (aref *al-out* l) (aref *al-end* l)) (setf (aref *al-out* l) 0))
+    (ard-line-write l v)
+    r))
+
+(defun ard-line-tap (l index wrap)
+  "the sample INDEX + 1 before where line L writes, in a ring of WRAP"
+  (declare (type u32 l) (type s32 index wrap))
+  (if (<= wrap 0)
+      0
+      (let ((at (rem (- (aref *al-in* l) index 1) wrap)))
+        (declare (type s64 at))
+        (aref *ard-lines* (+ (aref *al-base* l) (if (< at 0) (+ at wrap) at))))))
+
+;;; the reverb (Eden's ReverbInfo and ReverbCommand): an update moves each delay and gain a quarter of the way
+
+(defun ard-rv-count (l ms rate)
+  "reverb line L's length a quarter of the way to MS at RATE, its end one less"
+  (declare (type u32 l) (type single-float ms) (type s64 rate))
+  (let ((target (ard-clamp-time (ard-qint (ard-qm64 (ard-fq ms) rate)) (aref *al-max* l))))
+    (declare (type s32 target))
+    (setf (aref *al-count* l) (+ (aref *al-count* l) (truncate (- target (aref *al-count* l)) 4))
+          (aref *al-end* l) (- (aref *al-count* l) 1)))
+  nil)
+
+(defun ard-reverb-params (e)
+  "reverb E's state from its rate 0x10 (Q14, kHz), early mode 0x14 and gain 0x18, pre-delay 0x1C, late mode 0x20,
+   decay time 0x28, high-frequency decay 0x2C and colouration 0x30 (Eden's UpdateReverbEffectParameter). A mode past
+   the tables takes their last, with no early reflections"
+  (declare (type u32 e))
+  (let* ((early (min 4 (ard-fx32 e #x14))) (late (min 4 (ard-fx32 e #x20)))
+         (rate (ard-fx32 e #x10)) (pre (sext 32 (ard-fx32 e #x1C)))
+         (l (* e 14)) (pre-max (aref *al-max* (+ l 8))))
+    (declare (type u32 early late l) (type s64 rate pre) (type s32 pre-max))
+    (when (< (ard-qf rate) 1.0) (setq rate 16384))
+    (when (< (ard-qf pre) 0.0) (setq pre 0))
+    (dotimes (i 10)
+      (let* ((x (+ (* e 10) i))
+             (target (ard-clamp-time
+                      (ard-qint (ard-qm64 (+ pre (ard-fq (ard-cf *ard-rv-early-times* (+ (* early 11) i)))) rate))
+                      pre-max))
+             (old (- (aref *arv-etime* x) 1))
+             (gain (ard-qm64 (sext 32 (ard-fx32 e #x18)) (ard-fq (ard-cf *ard-rv-early-gains* (+ (* early 10) i))))))
+        (declare (type u32 x) (type s32 target old) (type s64 gain))
+        (setf (aref *arv-etime* x) (+ old (truncate (- target old) 4) 1))
+        (when (< (ard-qf gain) 0.0) (setq gain 0))
+        (when (> (ard-qf gain) 1.0) (setq gain 16384))
+        (setf (aref *arv-egain* x) (+ (aref *arv-egain* x) (ard-qdiv (- gain (aref *arv-egain* x)) (* 4 16384))))))
+    (when (= (ard-fx16 e #xE) 2)
+      (let ((x (* e 10)))
+        (declare (type u32 x))
+        (setf (aref *arv-egain* (+ x 4)) (ard-qm64 (aref *arv-egain* (+ x 4)) 8192)
+              (aref *arv-egain* (+ x 5)) (ard-qm64 (aref *arv-egain* (+ x 5)) 8192))))
+    (let ((target (ard-clamp-time
+                   (ard-qint (ard-qm64 (+ pre (ard-fq (ard-cf *ard-rv-early-times* (+ (* early 11) 10)))) rate))
+                   pre-max)))
+      (declare (type s32 target))
+      (setf (aref *arv-pre-time* e) (+ (aref *arv-pre-time* e) (truncate (- target (aref *arv-pre-time* e)) 4))))
+    (when (= (aref *arv-cos-set* e) 0)       ; Eden keeps it from the first reverb it updates; one a reverb here
+      (setf (aref *arv-cos* e) (ard-fq (ard-cosd (ard-qf (ard-qdiv (* 1280 16384) rate)))) (aref *arv-cos-set* e) 1))
+    (dotimes (i 4)
+      (let* ((f (+ l i)) (d (+ l 4 i)) (y (+ (* e 4) i))
+             (colour (sext 32 (ard-fx32 e #x30))) (decay-time (sext 32 (ard-fx32 e #x28)))
+             (hf (sext 32 (ard-fx32 e #x2C))) (c 0) (dd 16384))
+        (declare (type u32 f d y) (type s64 colour decay-time hf c dd))
+        (ard-rv-count f (ard-cf *ard-rv-fdn-times* (+ (* late 4) i)) rate)
+        (ard-rv-count d (ard-cf *ard-rv-decay-times* (+ (* late 4) i)) rate)
+        (when (< (ard-qf colour) 0.0) (setq colour 0))
+        (when (> (ard-qf colour) 1.0) (setq colour 16384))
+        (setf (aref *al-decay* d)                                    ; 0.5999755859375
+              (+ (aref *al-decay* d) (ard-qdiv (- (ard-qm64 9830 (- 16384 colour)) (aref *al-decay* d)) (* 4 16384))))
+        (when (<= (ard-qf decay-time) 0.0) (setq decay-time 1))      ; 0.0001
+        (let* ((a (ard-qm64 (* (+ (aref *al-max* f) (aref *al-max* d)) 16384) (* -3 16384)))
+               (b (ard-qdiv a (ard-qm64 decay-time rate))))
+          (declare (type s64 a b))
+          (when (< (ard-qf hf) 0.001) (setq hf 16))
+          (when (> (ard-qf hf) 0.999) (setq hf 16367))
+          (when (<= (ard-qf hf) 0.9949)
+            (let* ((ee (ard-pow10 (ard-qf (ard-qm64 (ard-fq (/ (* (- (/ 1.0 (ard-qf hf)) 1.0) 2.0) 100.0))
+                                                    (ard-qdiv b (* 10 16384))))))
+                   (ee2 (cond ((< ee 0.0001) 0.0001) ((> ee 1.0) 1.0) (t ee)))
+                   (ff (if (< (- 1.0 ee2) 0.0001) 0.0001 (- 1.0 ee2)))
+                   (g (- 2.0 (* (* (ard-qf (aref *arv-cos* e)) ee2) 2.0)))
+                   (h2 (- (* g g) (* (* ff ff) 4.0))))
+              (declare (type single-float ee ee2 ff g h2))
+              (setq c (ard-fq (/ (- g (sqrt (if (< h2 0.0) 0.0 h2))) (* ff 2.0))) dd (- 16384 c))))
+          (setf (aref *arv-hfprev* y) (+ (aref *arv-hfprev* y) (ard-qdiv (- c (aref *arv-hfprev* y)) (* 4 16384))))
+          (let ((gain (ard-qm64 (ard-qm64 (ard-fq (ard-pow10 (ard-qf (ard-qdiv b (* 1000 16384))))) dd)
+                                11585)))                              ; 0.70709228515625
+            (declare (type s64 gain))
+            (setf (aref *arv-hfgain* y) (+ (aref *arv-hfgain* y) (ard-qdiv (- gain (aref *arv-hfgain* y)) (* 4 16384)))
+                  (aref *arv-fb* y) 0))))))
+  nil)
+
+(defun ard-reverb-init (e long-pre)
+  "reverb E made again: its lines' lengths at its rate (Eden's InitializeReverbEffect), the pre-delay 350 ms with
+   LONG-PRE (from revision 3), else 150 ms -> t, or nil when a line would pass a million samples or they do not fit"
+  (declare (type u32 e))
+  (setf (aref *ae-made* e) 0)
+  (let ((rate (ard-fx32 e #x10)) (total 0) (ok t))
+    (declare (type s64 rate) (type u32 total))
+    (macrolet ((len (ms) `(wrap 32 (ash (ard-qm64 (ard-fq ,ms) rate) -14))))
+      (dotimes (i 4)
+        (setf (aref *ard-len* i) (len (ard-cf *ard-rv-fdn-max* i))
+              (aref *ard-len* (+ 4 i)) (len (ard-cf *ard-rv-decay-max* i))))
+      (setf (aref *ard-len* 8) (len (if long-pre 350.0 150.0))
+            (aref *ard-len* 9) (wrap 32 (ash (ard-qm64 (* 5 16384) rate) -14))))
+    (dotimes (i 10)
+      (when (> (aref *ard-len* i) #x100000) (setq ok nil))
+      (when ok (setq total (+ total (aref *ard-len* i) 1))))
+    (if (not ok)
+        (ard-lines-too-long)
+        (when (ard-fx-lines e total)
+          (let ((at (aref *ae-line* e)) (l (* e 14)))
+            (declare (type u32 at l))
+            (dotimes (i 4)
+              (ard-line-init (+ l i) at (aref *ard-len* i) 16384)
+              (setq at (+ at (aref *ard-len* i) 1))
+              (ard-line-init (+ l 4 i) at (aref *ard-len* (+ 4 i)) 0)
+              (setq at (+ at (aref *ard-len* (+ 4 i)) 1)))
+            (ard-line-init (+ l 8) at (aref *ard-len* 8) 16384)
+            (setq at (+ at (aref *ard-len* 8) 1))
+            (ard-line-init (+ l 9) at (aref *ard-len* 9) 16384))
+          (dotimes (i 10) (setf (aref *arv-etime* (+ (* e 10) i)) 0 (aref *arv-egain* (+ (* e 10) i)) 0))
+          (dotimes (i 4)
+            (let ((y (+ (* e 4) i)))
+              (declare (type u32 y))
+              (setf (aref *arv-hfgain* y) 0 (aref *arv-hfprev* y) 0 (aref *arv-fb* y) 0)))
+          (setf (aref *arv-pre-time* e) 0 (aref *arv-cos* e) 0 (aref *arv-cos-set* e) 0 (aref *ae-made* e) 1)
+          (ard-reverb-params e)
+          t))))
+
+(defun ard-reverb-run (k e count)
+  "reverb E over the frame of slot K: base gain 0x34, late gain 0x24, wet 0x38, dry 0x3C"
+  (declare (type u32 k e count))
+  (let ((n (aref *ard-frame* k)) (base (sext 32 (ard-fx32 e #x34))) (late (sext 32 (ard-fx32 e #x24)))
+        (wet (sext 32 (ard-fx32 e #x38))) (dry (sext 32 (ard-fx32 e #x3C))) (l (* e 14)) (y (* e 4)))
+    (declare (type u32 n l y) (type s64 base late wet dry))
+    (dotimes (i n)
+      (let ((sum 0) (pre (+ l 8)))
+        (declare (type s64 sum) (type u32 pre))
+        (dotimes (c ard-chans) (setf (aref *ard-o* c) 0))
+        (dotimes (tap 10)
+          (let ((v (ard-qm64 (ard-line-tap pre (aref *arv-etime* (+ (* e 10) tap)) (aref *al-count* pre))
+                             (aref *arv-egain* (+ (* e 10) tap))))
+                (to (aref *ard-rv-taps* (+ (* count 10) tap))))
+            (declare (type s64 v) (type u32 to))
+            (setf (aref *ard-o* to) (+ (aref *ard-o* to) v))
+            (when (= count 6) (setf (aref *ard-o* 3) (+ (aref *ard-o* 3) v)))))   ; the LFE takes them all, at 0.2
+        (when (= count 6) (setf (aref *ard-o* 3) (ard-qm64 (aref *ard-o* 3) 3276)))
+        (dotimes (c count)
+          (setf (aref *ard-xs* c) (ard-sat32 (aref *ard-buf* (+ (* (aref *ard-fin* c) n) i))))
+          (setq sum (+ sum (* (aref *ard-xs* c) 16384))))
+        (ard-line-write pre (ard-qm64 (* sum 64) base))
+        (dotimes (j 4)
+          (setf (aref *arv-fb* (+ y j))
+                (+ (ard-qm64 (aref *arv-fb* (+ y j)) (aref *arv-hfprev* (+ y j)))
+                   (ard-qm64 (ard-line-head (+ l j)) (aref *arv-hfgain* (+ y j))))))
+        (let ((p (ard-qm64 (ard-line-tap pre (aref *arv-pre-time* e) (aref *al-count* pre)) late))
+              (f0 (aref *arv-fb* y)) (f1 (aref *arv-fb* (+ y 1))) (f2 (aref *arv-fb* (+ y 2)))
+              (f3 (aref *arv-fb* (+ y 3))))
+          (declare (type s64 p f0 f1 f2 f3))
+          (setf (aref *ard-mixk* 0) (+ (+ f2 f1) p) (aref *ard-mixk* 1) (+ (- (- f0) f3) p)
+                (aref *ard-mixk* 2) (+ (- f0 f3) p) (aref *ard-mixk* 3) (+ (- f1 f2) p)))
+        (dotimes (j 4)                       ; Eden's Axfx2AllPassTick
+          (let* ((d (+ l 4 j)) (mixed (- (aref *ard-mixk* j) (ard-qm64 (ard-line-head d) (aref *al-decay* d)))))
+            (declare (type u32 d) (type s64 mixed))
+            (setf (aref *ard-ap* j) (+ (ard-line-tick d mixed) (ard-qm64 mixed (aref *al-decay* d))))
+            (ard-line-tick (+ l j) (aref *ard-ap* j))))
+        (when (= count 6)                    ; centre (through its line, at half) and LFE from the third and fourth
+          (setf (aref *ard-ap* 5) (aref *ard-ap* 3) (aref *ard-ap* 4) (aref *ard-ap* 2)
+                (aref *ard-ap* 2) (ard-line-tick (+ l 9) (ard-qm64 (- (aref *ard-ap* 2) (aref *ard-ap* 3)) 8192))))
+        (dotimes (c count)
+          (setf (aref *ard-buf* (+ (* (aref *ard-fout* c) n) i))
+                (float (ard-qint (+ (ard-qm64 (* (aref *ard-xs* c) 16384) dry)
+                                    (ard-qdiv (ard-qm64 (+ (aref *ard-o* c) (aref *ard-ap* c)) wet) (* 64 16384))))
+                       1.0))))))
+  nil)
+
+(defun ard-fx-reverb (k m e)
+  "reverb E on mix M of slot K: inputs 0, outputs 6, channels 0xE, its state 0x40. On, it is made when it is not or
+   is initialized, and an updating state takes its parameters again. Off or not made, each input is copied to its
+   output"
+  (declare (type u32 k m e))
+  (let ((count (ard-fx16 e #xE)))
+    (declare (type u32 count))
+    (when (and (ard-channels-ok count) (ard-fx-buffers k m e count))
+      (when (/= (aref *ae-on* e) 0)
+        (if (or (= (aref *ae-made* e) 0) (= (ard-fx e #x40) ard-param-initialized))
+            (ard-reverb-init e (>= (ard-rev-number (aref *ard-rev* k)) 3))
+            (when (= (ard-fx e #x40) ard-param-updating) (ard-reverb-params e))))
+      (if (or (= (aref *ae-on* e) 0) (= (aref *ae-made* e) 0))
+          (ard-fx-pass count (aref *ard-frame* k))
+          (ard-reverb-run k e count))))
+  nil)
+
+;;; the I3DL2 reverb (Eden's I3dl2ReverbInfo and I3dl2ReverbCommand), its lines Eden's I3dl2DelayLine: a ring of
+;;; max + 1 samples, written then read on a tick
+
+(defun ard-i3-set-delay (l d)
+  "line L's delay D, when it is not past its maximum"
+  (declare (type u32 l) (type s32 d))
+  (when (>= (aref *al-max* l) d)
+    (let ((at (rem (+ (aref *al-out* l) d) (+ (aref *al-max* l) 1))))
+      (declare (type s64 at))
+      (setf (aref *al-count* l) d (aref *al-in* l) (if (< at 0) (+ at (aref *al-max* l) 1) at))))
+  nil)
+
+(defun ard-i3-init (l base time)
+  (declare (type u32 l base) (type s32 time))
+  (setf (aref *al-base* l) base (aref *al-max* l) time (aref *al-out* l) 0 (aref *al-in* l) 0 (aref *al-end* l) 0
+        (aref *al-count* l) 0 (aref *al-decay* l) 0)
+  (ard-i3-set-delay l time)
+  (setf (aref *al-wet* l) 0.0)
+  nil)
+
+(defun ard-i3-tick (l v)
+  "V written to line L, then the sample it reads"
+  (declare (type u32 l) (type s64 v))
+  (setf (aref *ard-lines* (+ (aref *al-base* l) (aref *al-in* l))) v)
+  (setf (aref *al-in* l) (+ (aref *al-in* l) 1))
+  (when (>= (aref *al-in* l) (aref *al-max* l)) (setf (aref *al-in* l) 0))
+  (let ((r (ard-line-head l)))
+    (declare (type s64 r))
+    (setf (aref *al-out* l) (+ (aref *al-out* l) 1))
+    (when (>= (aref *al-out* l) (aref *al-max* l)) (setf (aref *al-out* l) 0))
+    r))
+
+(defun ard-i3-tap (l index)
+  (declare (type u32 l) (type s32 index))
+  (let ((at (rem (- (aref *al-in* l) index 1) (+ (aref *al-max* l) 1))))
+    (declare (type s64 at))
+    (aref *ard-lines* (+ (aref *al-base* l) (if (< at 0) (+ at (aref *al-max* l) 1) at)))))
+
+(defun ard-min5000 (x) (declare (type single-float x)) (if (< 5000.0 x) 5000.0 x))
+
+(defun ard-i3dl2-params (e)
+  "I3DL2 reverb E's state from its rate 0x14 (Hz), room high-frequency gain 0x18, reference frequency 0x1C, decay
+   time 0x20 and its high-frequency ratio 0x24, room gain 0x28, reflections' gain 0x2C, reverb gain 0x30, diffusion
+   0x34, reflections' delay 0x38, reverb delay 0x3C, density 0x40 and dry gain 0x44, as floats (Eden's
+   UpdateI3dl2ReverbEffectParameter)"
+  (declare (type u32 e))
+  (let* ((rate (ard-fx32 e #x14)) (frate (float rate 1.0))
+         (ref-hf (bits-f32 (ard-fx32 e #x1C))) (decay-time (bits-f32 (ard-fx32 e #x20)))
+         (hf-ratio (bits-f32 (ard-fx32 e #x24))) (room (bits-f32 (ard-fx32 e #x28)))
+         (density (bits-f32 (ard-fx32 e #x40))) (reverb-delay (bits-f32 (ard-fx32 e #x3C)))
+         (reflection-delay (bits-f32 (ard-fx32 e #x38)))
+         (delay (ard-fq (/ frate 1000.0)))
+         (hf (ard-fq (ard-pow10 (/ (bits-f32 (ard-fx32 e #x18)) 2000.0))))
+         (l (* e 14)))
+    (declare (type u32 rate l) (type single-float frate ref-hf decay-time hf-ratio room density reverb-delay
+                                                  reflection-delay)
+             (type s64 delay hf))
+    (setf (aref *ai3-dry* e) (bits-f32 (ard-fx32 e #x44))
+          (aref *ai3-egain* e)
+          (ard-pow10 (ard-qf (ard-fq (/ (ard-min5000 (+ room (bits-f32 (ard-fx32 e #x2C)))) 2000.0))))
+          (aref *ai3-lgain* e)
+          (ard-pow10 (ard-qf (ard-fq (/ (ard-min5000 (+ room (bits-f32 (ard-fx32 e #x30)))) 2000.0)))))
+    (if (>= hf 16384)
+        (setf (aref *ai3-lp1* e) 0.0 (aref *ai3-lp2* e) 1.0)
+        (let* ((a (ard-fq (- 1.0 (ard-qf hf))))
+               (b (+ (* 2 16384) (ard-qm64 (ard-fq (- (ard-cosd (/ (* ref-hf 256.0) frate)))) (* hf 2))))
+               (c (ard-fq (sqrt (+ (expt (ard-qf b) 2.0) (* (expt (ard-qf a) 2.0) -4.0)))))
+               (lp (ard-qf (ard-qdiv (- b c) (ard-qm64 a (* 2 16384))))))
+          (declare (type s64 a b c) (type single-float lp))
+          (setf (aref *ai3-lp1* e) (if (< 0.99723 lp) 0.99723 lp))
+          (setf (aref *ai3-lp2* e) (- 1.0 (aref *ai3-lp1* e)))))
+    (setf (aref *ai3-e2l* e) (ard-qint (ard-qm64 (ard-fq (* (+ reflection-delay reverb-delay) 1000.0)) delay))
+          (aref *ai3-echo* e) (* (* (bits-f32 (ard-fx32 e #x34)) 0.6) 0.01))
+    (dotimes (i 4)
+      (let ((span (- (ard-cf *ard-i3-max* i) (ard-cf *ard-i3-min* i))) (f (+ l i)) (d0 (+ l 4 i)) (d1 (+ l 8 i)))
+        (declare (type single-float span) (type u32 f d0 d1))
+        (ard-i3-set-delay f (ard-qint (ard-qm64 (ard-fq (+ (ard-cf *ard-i3-min* i) (* (/ density 100.0) span)))
+                                                delay)))
+        (let* ((a (/ (* (float (+ (aref *al-count* f) (aref *al-count* d0) (aref *al-count* d1)) 1.0) -60.0)
+                     (* decay-time frate)))
+               (b (/ a hf-ratio))
+               (w (/ (* (* ref-hf 0.5) 128.0) frate))
+               (c (/ (ard-cosd w) (ard-sind w)))
+               (d (ard-pow10 (/ (- b a) 40.0)))
+               (ee (* (ard-pow10 (/ (+ b a) 40.0)) 0.7071))
+               (x (* e 12)))
+          (declare (type single-float a b w c d ee) (type u32 x))
+          (setf (aref *ai3-coef* (+ x (* i 3))) (/ (* (+ (* c d) 1.0) ee) (+ c d))
+                (aref *ai3-coef* (+ x (* i 3) 1)) (/ (* (- 1.0 (* c d)) ee) (+ c d))
+                (aref *ai3-coef* (+ x (* i 3) 2)) (/ (- c d) (+ c d))
+                (aref *al-wet* d0) (aref *ai3-echo* e)
+                (aref *al-wet* d1) (* (aref *ai3-echo* e) -0.9)))))
+    (let ((reflection-time (* (+ (* reverb-delay 0.9998) 0.02) 1000.0)) (max (aref *al-max* (+ l 13))))
+      (declare (type single-float reflection-time) (type s32 max))
+      (dotimes (i 20)
+        (let ((len (ard-qint (ard-qm64 (ard-fq (+ (* reflection-delay 1000.0)
+                                                  (* reflection-time (ard-cf *ard-i3-tap-times* i))))
+                                       delay))))
+          (declare (type s32 len))
+          (setf (aref *ai3-taps* (+ (* e 20) i)) (if (>= len max) max len))))))
+  nil)
+
+(defun ard-i3dl2-init (e)
+  "I3DL2 reverb E made again: its lines' lengths at its rate (Eden's InitializeI3dl2ReverbEffect) -> t, or nil when
+   a line would pass a million samples or they do not fit"
+  (declare (type u32 e))
+  (setf (aref *ae-made* e) 0)
+  (let ((delay (ard-fq (/ (float (ard-fx32 e #x14) 1.0) 1000.0))) (total 0) (ok t))
+    (declare (type s64 delay) (type u32 total))
+    (macrolet ((len (ms) `(wrap 32 (ash (ard-qm64 (ard-fq ,ms) delay) -14))))
+      (dotimes (i 4)
+        (setf (aref *ard-len* i) (len (ard-cf *ard-i3-max* i))
+              (aref *ard-len* (+ 4 i)) (len (ard-cf *ard-i3-decay0* i))
+              (aref *ard-len* (+ 8 i)) (len (ard-cf *ard-i3-decay1* i))))
+      (setf (aref *ard-len* 12) (wrap 32 (ash (ard-qm64 (* 5 16384) delay) -14))
+            (aref *ard-len* 13) (wrap 32 (ash (ard-qm64 (* 400 16384) delay) -14))))
+    (dotimes (i 14)
+      (when (> (aref *ard-len* i) #x100000) (setq ok nil))
+      (when ok (setq total (+ total (aref *ard-len* i) 1))))
+    (if (not ok)
+        (ard-lines-too-long)
+        (when (ard-fx-lines e total)
+          (let ((at (aref *ae-line* e)))
+            (declare (type u32 at))
+            (dotimes (i 14)
+              (ard-i3-init (+ (* e 14) i) at (aref *ard-len* i))
+              (setq at (+ at (aref *ard-len* i) 1))))
+          (setf (aref *ai3-lp0* e) 0.0 (aref *ae-made* e) 1)
+          (dotimes (i 4) (setf (aref *ai3-shelf* (+ (* e 4) i)) 0.0))
+          (ard-i3dl2-params e)
+          t))))
+
+(defun ard-i3dl2-run (k e count)
+  "I3DL2 reverb E over the frame of slot K"
+  (declare (type u32 k e count))
+  (let ((n (aref *ard-frame* k)) (l (* e 14)) (y (* e 4)) (x (* e 12)))
+    (declare (type u32 n l y x))
+    (dotimes (i n)
+      (let ((sum 0) (early (+ l 13))
+            (late (ard-qm64 (ard-i3-tap (+ l 13) (aref *ai3-e2l* e)) (ard-fq (aref *ai3-lgain* e)))))
+        (declare (type s64 sum late) (type u32 early))
+        (dotimes (c ard-chans) (setf (aref *ard-o* c) 0))
+        (dotimes (tap 20)
+          (let ((v (ard-qm64 (ard-i3-tap early (aref *ai3-taps* (+ (* e 20) tap)))
+                             (ard-fq (ard-cf *ard-i3-tap-gains* tap))))
+                (to (aref *ard-i3-taps* (+ (* count 20) tap))))
+            (declare (type s64 v) (type u32 to))
+            (setf (aref *ard-o* to) (+ (aref *ard-o* to) v))
+            (when (= count 6) (setf (aref *ard-o* 3) (+ (aref *ard-o* 3) v)))))   ; the LFE takes them all
+        (dotimes (c count)
+          (setf (aref *ard-xs* c) (ard-sat32 (aref *ard-buf* (+ (* (aref *ard-fin* c) n) i))))
+          (setq sum (+ sum (* (aref *ard-xs* c) 16384))))
+        (setf (aref *ai3-lp0* e) (ard-qf (+ (ard-qm64 sum (ard-fq (aref *ai3-lp2* e)))
+                                            (ard-fq (* (aref *ai3-lp0* e) (aref *ai3-lp1* e))))))
+        (ard-i3-tick early (ard-fq (aref *ai3-lp0* e)))
+        (dotimes (c count) (setf (aref *ard-o* c) (ard-qm64 (aref *ard-o* c) (ard-fq (aref *ai3-egain* e)))))
+        (dotimes (j 4)
+          (let* ((rd (ard-line-head (+ l j)))
+                 (f (+ (ard-qm64 rd (ard-fq (aref *ai3-coef* (+ x (* j 3))))) (ard-fq (aref *ai3-shelf* (+ y j))))))
+            (declare (type s64 rd f))
+            (setf (aref *ard-fk* j) f
+                  (aref *ai3-shelf* (+ y j)) (ard-qf (+ (ard-qm64 f (ard-fq (aref *ai3-coef* (+ x (* j 3) 2))))
+                                                        (ard-qm64 rd (ard-fq (aref *ai3-coef* (+ x (* j 3) 1)))))))))
+        (let ((f0 (aref *ard-fk* 0)) (f1 (aref *ard-fk* 1)) (f2 (aref *ard-fk* 2)) (f3 (aref *ard-fk* 3)))
+          (declare (type s64 f0 f1 f2 f3))
+          (setf (aref *ard-mixk* 0) (+ (+ f1 f2) late) (aref *ard-mixk* 1) (+ (- (- f0) f3) late)
+                (aref *ard-mixk* 2) (+ (- f0 f3) late) (aref *ard-mixk* 3) (+ (- f1 f2) late)))
+        (dotimes (j 4)                       ; Eden's Axfx2AllPassTick, two all-passes
+          (let* ((d0 (+ l 4 j)) (d1 (+ l 8 j)) (w0 (ard-fq (aref *al-wet* d0))) (w1 (ard-fq (aref *al-wet* d1)))
+                 (mixed (- (aref *ard-mixk* j) (ard-qm64 (ard-line-head d0) w0)))
+                 (a (+ (ard-i3-tick d0 mixed) (ard-qm64 mixed w0))))
+            (declare (type u32 d0 d1) (type s64 w0 w1 mixed a))
+            (setq mixed (- a (ard-qm64 (ard-line-head d1) w1)))
+            (setf (aref *ard-ap* j) (+ (ard-i3-tick d1 mixed) (ard-qm64 mixed w1)))
+            (ard-i3-tick (+ l j) (aref *ard-ap* j))))
+        (when (= count 6)                    ; as the reverb's: centre through its line at half, backs after
+          (setf (aref *ard-ap* 5) (aref *ard-ap* 3) (aref *ard-ap* 4) (aref *ard-ap* 2)
+                (aref *ard-ap* 2) (ard-i3-tick (+ l 12) (ard-qm64 (- (aref *ard-ap* 2) (aref *ard-ap* 3)) 8192))))
+        (dotimes (c count)
+          (let ((v (ard-qf (+ (+ (aref *ard-o* c) (aref *ard-ap* c))
+                              (ard-fq (* (aref *ai3-dry* e) (float (aref *ard-xs* c) 1.0)))))))
+            (declare (type single-float v))
+            (setf (aref *ard-buf* (+ (* (aref *ard-fout* c) n) i))
+                  (float (truncate (cond ((< v -8388600.0) -8388600.0) ((> v 8388600.0) 8388600.0) (t v))) 1.0)))))))
+  nil)
+
+(defun ard-fx-i3dl2 (k m e)
+  "I3DL2 reverb E on mix M of slot K: inputs 0, outputs 6, channels 0xE, its state 0x48, as the reverb's"
+  (declare (type u32 k m e))
+  (let ((count (ard-fx16 e #xE)))
+    (declare (type u32 count))
+    (when (and (ard-channels-ok count) (ard-fx-buffers k m e count))
+      (when (/= (aref *ae-on* e) 0)
+        (if (or (= (aref *ae-made* e) 0) (= (ard-fx e #x48) ard-param-initialized))
+            (ard-i3dl2-init e)
+            (when (= (ard-fx e #x48) ard-param-updating) (ard-i3dl2-params e))))
+      (if (or (= (aref *ae-on* e) 0) (= (aref *ae-made* e) 0))
+          (ard-fx-pass count (aref *ard-frame* k))
+          (ard-i3dl2-run k e count))))
+  nil)
+
+;;; the compressor (Eden's CompressorInfo and CompressorCommand), from revision 9
+
+(defun ard-db-gain (db)
+  (declare (type single-float db))
+  (let ((x (* (/ db 20.0) 3.3219)))
+    (declare (type single-float x))
+    (expt 2.0 (* (- x (float (truncate x) 1.0)) 0.69315))))
+
+(defun ard-compressor-params (e)
+  "compressor E's gains from its threshold 0x14, ratio 0x18, release 0x28, output gain 0x30 and makeup 0x35"
+  (declare (type u32 e))
+  (let ((threshold (bits-f32 (ard-fx32 e #x14))) (ratio (/ 1.0 (bits-f32 (ard-fx32 e #x18)))) (makeup 0.0))
+    (declare (type single-float threshold ratio makeup))
+    (when (/= (ard-fx e #x35) 0) (setq makeup (- (* (* threshold 0.5) (- ratio 1.0)) 3.0)))
+    (setf (aref *acp-rate* e) (bits-f32 (ard-fx32 e #x28))
+          (aref *acp-out* e) (ard-db-gain (+ (bits-f32 (ard-fx32 e #x30)) makeup))
+          (aref *acp-knee* e) (/ (- 1.0 ratio) 6.0)
+          (aref *acp-khi* e) (+ threshold 1.5)
+          (aref *acp-klo* e) (- threshold 1.5)))
+  nil)
+
+(defun ard-fx-compressor (k m e)
+  "compressor E on mix M of slot K: inputs 0, outputs 6, channels 0xE, its state 0x34, detector 0x24, attack 0x28
+   and release 0x2C. A detector of the mean power gives a level in dB, and a gain over the knee follows it"
+  (declare (type u32 k m e))
+  (let ((count (ard-fx16 e #xE)) (n (aref *ard-frame* k)) (ok t))
+    (declare (type u32 count n))
+    (when (ard-channels-ok count)
+      (dotimes (c count)
+        (let ((in (ard-mixbuf m (ard-fx e c))) (out (ard-mixbuf m (ard-fx e (+ 6 c)))))
+          (declare (type s32 in out))
+          (setf (aref *ard-fin* c) in (aref *ard-fout* c) out)
+          (when (or (< in 0) (< out 0)) (setq ok nil))))
+      (when ok
+        (when (/= (aref *ae-on* e) 0)
+          (if (or (= (aref *ae-made* e) 0) (= (ard-fx e #x34) ard-param-initialized))
+              (progn
+                (setf (aref *ae-made* e) 1 (aref *acp-det* e) 0.0 (aref *acp-held* e) 1.0 (aref *acp-gain* e) 1.0)
+                (ard-compressor-params e))
+              (when (= (ard-fx e #x34) ard-param-updating) (ard-compressor-params e))))
+        (if (or (= (aref *ae-on* e) 0) (= (aref *ae-made* e) 0))
+            (ard-fx-pass count n)
+            (let ((threshold (bits-f32 (ard-fx32 e #x14))) (ratio (bits-f32 (ard-fx32 e #x18)))
+                  (detector (aref *acp-det* e)))
+              (declare (type single-float threshold ratio detector))
+              (dotimes (i n)
+                (let ((power 0.0) (level -100.0) (target 0.0) (held 0.0))
+                  (declare (type single-float power level target held))
+                  (dotimes (c count)
+                    (let ((v (ard-sat32 (aref *ard-buf* (+ (* (aref *ard-fin* c) n) i)))))
+                      (declare (type s64 v))
+                      (setf (aref *ard-xs* c) v)
+                      (setq power (+ power (float (* v v) 1.0)))))
+                  (setq detector (+ detector (* (bits-f32 (ard-fx32 e #x24))
+                                                (- (/ power (float count 1.0)) (aref *acp-det* e)))))
+                  (when (>= (float detector 1d0) 1d-10)
+                    (setq level (* (log detector 10) 10.0) target 1.0))
+                  (when (>= level (aref *acp-klo* e))
+                    (setq target (ard-db-gain (if (>= level (aref *acp-khi* e))
+                                                  (* (- (/ 1.0 ratio) 1.0) (- level threshold))
+                                                  (* (* (- level (aref *acp-klo* e)) (- level (aref *acp-klo* e)))
+                                                     (- (aref *acp-knee* e)))))))
+                  (setq held target)
+                  (setf (aref *acp-rate* e) (bits-f32 (ard-fx32 e #x28)))
+                  (when (<= (- (aref *acp-held* e) target) 0.08)
+                    (setf (aref *acp-rate* e) (bits-f32 (ard-fx32 e #x2C)))
+                    (when (and (>= (- (aref *acp-held* e) target) -0.08)
+                               (>= (abs (- (aref *acp-gain* e) target)) 0.001))
+                      (setq held (aref *acp-held* e))))
+                  (setf (aref *acp-held* e) held
+                        (aref *acp-gain* e)
+                        (+ (aref *acp-gain* e) (* (- target (aref *acp-gain* e)) (aref *acp-rate* e))))
+                  (dotimes (c count)
+                    (setf (aref *ard-buf* (+ (* (aref *ard-fout* c) n) i))
+                          (float (truncate (* (* (float (aref *ard-xs* c) 1.0) (aref *acp-gain* e)) (aref *acp-out* e)))
+                                 1.0)))))
+              (setf (aref *acp-det* e) detector))))))
+  nil)
+
 (defun ard-mix-effects (k id)
   "the effects of mix ID of slot K in their process order (ScarletNX's mix_effects)"
   (declare (type u32 k id))
@@ -1389,6 +2178,12 @@
                     ((= type ard-fx-biquad)
                      (ard-fx-biquad k m next)
                      (setf (ard-fx next (ard-biquad-state-at k)) ard-param-updated))
+                    ((= type ard-fx-delay) (ard-fx-delay k m next) (setf (ard-fx next #x34) ard-param-updated))
+                    ((= type ard-fx-reverb) (ard-fx-reverb k m next) (setf (ard-fx next #x40) ard-param-updated))
+                    ((= type ard-fx-i3dl2) (ard-fx-i3dl2 k m next) (setf (ard-fx next #x48) ard-param-updated))
+                    ((= type ard-fx-compressor)
+                     (ard-fx-compressor k m next)
+                     (setf (ard-fx next #x34) ard-param-updated))
                     (t (ard-effect-said type)))
               ;; past the last order, the order wraps: no more
               (setq done (wrap 32 (+ (aref *ae-order* next) 1)))

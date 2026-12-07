@@ -213,6 +213,30 @@ ok: E3: frames 1 and 2
 RequestUpdate, E3: the biquad updating: 0
 ok: E3: the biquad updating
 ok: E3: frames 3 and 4
+ok: the renderer before closed
+OpenAudioRenderer: 0 handles 9800E
+ok: OpenAudioRenderer
+Start: 0
+RequestUpdate, E4: the first update: 0
+ok: E4: the first update
+ok: E4: frames 1 to 4
+RequestUpdate, E4: the parameters updating: 0
+ok: E4: the parameters updating
+ok: E4: frames 5 to 8
+ok: the renderer before closed
+OpenAudioRenderer: 0 handles A000E
+ok: OpenAudioRenderer
+Start: 0
+RequestUpdate, E5: the first update: 0
+ok: E5: the first update
+ok: E5: frames 1 to 4
+ok: the renderer before closed
+OpenAudioRenderer: 0 handles A800E
+ok: OpenAudioRenderer
+Start: 0
+RequestUpdate, E6: the first update: 0
+ok: E6: the first update
+ok: E6: frames 1 to 4
 
 ---- hwopus
 sm GetServiceHandle hwopus: 0
