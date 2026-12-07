@@ -525,8 +525,14 @@
                              (store (and mem (eq mem (first dest))))
                              (vec (eq rkind :v128))
                              (kreg (eq rkind :k64))
+                             (evex (= (isa.x86::x86e isa.x86::evex (isa.x86::x86f-enc form)) 1))
+                             (bounce (and (> +rec-nvalias-extra+ 0) (not evex) (or vec (member :v128 okinds))))
+                             (call-args (if bounce
+                                            (loop for a in args for k in okinds
+                                                  collect (if (and a (eq k :v128)) (new-var 'u8) a))
+                                            args))
                              ;; the inputs that share the result's class: the result may be none of them
-                             (regargs (loop for a in args for k in okinds for pn in params
+                             (regargs (loop for a in call-args for k in okinds for pn in params
                                             when (and a (eq k rkind) (not (eq pn (first dest))))
                                               collect a))
                              (rwin (let ((i (position (first dest) params)))
