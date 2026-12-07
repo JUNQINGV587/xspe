@@ -78,6 +78,9 @@ static struct {
 	const char *err;
 	char errbuf[300];
 	uint64_t known_hdr;	/* bit set of preludes already included */
+	uint32_t *nl;		/* the main file's newline offsets, in order */
+	uint32_t nnl;		/* (made at the first __LINE__ in a macro) */
+	int nl_made;
 } PP;
 
 static uint32_t s_define, s_undef, s_include, s_if, s_ifdef, s_ifndef,
@@ -116,17 +119,37 @@ pp_syms(void)
 	s_curfile = sym_cstr("__FILE__");
 }
 
-/* the line of a byte offset in the main file (for __LINE__ in a macro) */
+/* the line of a byte offset in the main file (for __LINE__ in a macro):
+ * 1 + the newlines before it, by a binary search of their offsets, which
+ * are found once, so a file with many such lines stays linear */
 static uint32_t
 line_at(uint32_t off)
 {
-	const char *s = PP.u->ftext[0];
-	uint32_t line = 1, k;
+	uint32_t lo = 0, hi;
 
-	for (k = 0; k < off && s[k]; k++)
-		if (s[k] == '\n')
-			line++;
-	return line;
+	if (!PP.nl_made) {
+		const char *s = PP.u->ftext[0];
+		uint32_t k, cap = 0;
+
+		for (k = 0; s[k]; k++)
+			if (s[k] == '\n') {
+				if (PP.nnl == cap) {
+					cap = newcap(cap, PP.nnl + 1);
+					PP.nl = xrealloc(PP.nl, cap * sizeof *PP.nl);
+				}
+				PP.nl[PP.nnl++] = k;
+			}
+		PP.nl_made = 1;
+	}
+	hi = PP.nnl;
+	while (lo < hi) {
+		uint32_t mid = lo + (hi - lo) / 2;
+		if (PP.nl[mid] < off)
+			lo = mid + 1;
+		else
+			hi = mid;
+	}
+	return 1 + lo;
 }
 
 /* __LINE__ and __FILE__ are dynamic: they expand to the current token's
@@ -141,11 +164,11 @@ dyn_macro(const struct ptok *t, struct ptok *out)
 	uint32_t line;
 	int invoked = (t->fl & CTF_MACRO) && t->grp && t->o0;
 
-	if (t->kind != CK_ID)
+	if (t->kind != CK_ID || (t->sym != s_curline && t->sym != s_curfile))
 		return 0;
-	line = invoked ? line_at(t->o0) : t->line;
 	f = PP.u->fname[invoked ? 0 : t->file];
 	if (t->sym == s_curline) {
+		line = invoked ? line_at(t->o0) : t->line;
 		snprintf(buf, sizeof buf, "%u", line);
 		*out = synth(buf, strlen(buf), t);
 		return 1;
@@ -369,14 +392,17 @@ mac_new(uint32_t name)
 	uint32_t j, i;
 	struct macro *m;
 
-	for (i = 0; i < (uint32_t)PP.nm; i++)
-		if (PP.m[i].name == name) {
-			m = &PP.m[i];
-			free(m->body.t);
-			memset(m, 0, sizeof *m);
-			m->name = name;
-			return m;
-		}
+	/* a name defined before, #undef'd or not: its entry again */
+	if (PP.htcap)
+		for (j = (name * 2654435761u) & (PP.htcap - 1); PP.ht[j];
+		    j = (j + 1) & (PP.htcap - 1))
+			if (PP.m[PP.ht[j] - 1].name == name) {
+				m = &PP.m[PP.ht[j] - 1];
+				free(m->body.t);
+				memset(m, 0, sizeof *m);
+				m->name = name;
+				return m;
+			}
 	if ((uint32_t)(PP.nm + 1) * 2 > PP.htcap) {
 		uint32_t cap = PP.htcap ? PP.htcap * 2 : 256;
 		free(PP.ht);
@@ -2240,6 +2266,7 @@ cf_preprocess(struct cf_unit *u, const char *path, const char *text,
 	uint32_t i;
 
 	cc_target = tg;
+	free(PP.nl);
 	memset(&PP, 0, sizeof PP);
 	PP.u = u;
 	pp_syms();
