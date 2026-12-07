@@ -35,6 +35,11 @@ scheduling
 culling
 clipping
 blending
+shading
+profiling
+provoking
+winding
+filtering
 string
 strings
 # xspe: technical names of more than one word. Each counts as one word. One-word names (ctil, isel, Sail, lv2,

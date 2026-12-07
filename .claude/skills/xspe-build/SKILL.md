@@ -35,7 +35,11 @@ cmake -S . -B build-nx -G Ninja -DXSPE_MACHINE=nx
 | --- | --- | --- |
 | `XSPE_MACHINE` | `ps3` | `src/sys/<machine>/machine.cmake`: `ps1`, `ps2`, `ps3`, `ps4`, `ps5`, `nx` |
 | `XSPE_HOST` | `x86` | the CPU host ISA, `src/isa/<host>` |
-| `XSPE_GPU` | `vk` | the GPU host: `vk` (Vulkan, SPIR-V) or `voodoo` (a 3dfx Voodoo2 through PCI, or the reference Voodoo in memory). Only the PS1, the N64 and the NDS use `voodoo` |
+| `XSPE_GPU` | `mtl` on Apple Silicon macOS and iOS with Metal 4, else `vk` | the GPU host: `vk` (Vulkan, SPIR-V), `mtl` (Metal 4, AIR), `dx12` (Direct3D 12, DXIL) or `voodoo` |
+| `XSPE_WITH_METAL` | `ON` | enable `Metal.framework` and `QuartzCore.framework` on macOS and iOS (`OFF`: `nogpu_mtl.c`, runs with `--no-gpu`) |
+| `XSPE_MTL_LIMITS` | `device` on Metal 4 Apple GPUs, else `spec` | where the Metal limits come from (`cmake/mtllimits.cmake`) |
+| `XSPE_MTL_FAMILY` | `apple7` | minimum Apple GPU family (`apple7` through `apple11`) |
+| `XSPE_MTL_GPU` | `0` | the Metal GPU index of a `device` build |
 | `XSPE_VOODOO_HYBRID` | `ON` | with `XSPE_GPU=voodoo`: `ON` is HYBRID, the card and the CPU by cost. `OFF` is FULL: the card only, and the kit refuses and counts the rest |
 | `XSPE_MODE` | the first of `XSPE_MACHINE_MODES` | `hle` or `lle`. The PS1, PS2 and PS3 have only `hle` |
 | `XSPE_PPC_MODEL` | `cell` | the PowerPC model, `src/isa/ppc/model/<model>.lisp` |
@@ -98,3 +102,17 @@ areas.
 - Look for the configure line `XSPE_HOST=... is incomplete: the emulator binary is not built`. Then the host lacks
   a cost model, an isel pair or a recompiler for a guest of the build (`XSPE_HOST_MISSING` in `src/files.cmake`).
 - Run the tests of the area (`xspe-test`). A build is not a test.
+
+## Metal builds on macOS and iOS
+
+On Apple Silicon macOS and iOS with Metal 4, `XSPE_GPU` defaults to `mtl`. Configure a Metal build with spec limits when you want device-independent golden output:
+
+```sh
+cmake -S . -B build-mtl -G Ninja -DXSPE_GPU=mtl -DXSPE_MTL_LIMITS=spec
+cmake --build build-mtl
+```
+
+- `XSPE_GPU=mtl` maps `XSPE_GPU_ISAS` to `(air mtl)` and links the Objective-C resolute (`tools/ctil/resolute/metal/`).
+- `tools/ctil/resolute/sdl3/` sets `SDL_WINDOW_METAL` and `CAMetalLayer` when `CTIL_SDL3_METAL` is active.
+- `cmake/mtllimits.cmake` probes the local Apple GPU when `XSPE_MTL_LIMITS=device` and writes `<build>/gen/mtllimits.{lisp,h}` and `<build>/gen/mtlformats.lisp`.
+- Read `xspe-metal` for `MTLGPUFamily` baselines (`apple7` through `apple11`) and TBDR rules.

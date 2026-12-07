@@ -120,10 +120,10 @@ the tests that skip with no message.
 | The recompiler | `src/rec/`: `block`, `emit`, `gen`, `regmap`, and the pair glue `ppcx86*.lisp` (`docs/rec.md`) |
 | Cost models | `src/isa/x86/cost/`, `src/isa/spirv/cost/`, `src/core/cost/` from ucas through `tools/costgen` (`docs/cost.md`) |
 | Machines | `src/sys/<machine>/`: `machine.cmake`, `main.lisp`, the HLE areas. `ps3/lv2` and `ps3/loader`, `ps1/bios`, `ps2`, `n64`, `orbis` (shared by `ps4` and `ps5`), `horizon` (shared by `nx` and `ounce`) |
-| The presenter | `src/present/`: the abstract graphics state as Vulkan commands, in a window (SDL 3) or headless (`docs/gfx.md`, `docs/shade.md`, `docs/texfmt.md`) |
+| The presenter | `src/present/`: the abstract graphics state as Vulkan, Metal 4, or Direct3D 12 commands, in a window (SDL 3) or headless (`docs/gfx.md`, `docs/shade.md`, `docs/texfmt.md`) |
 | Around a machine | `src/run/`: the command line (`define-options`), the pace to real time, the machine interface. `src/lib/`: ELF, ISO 9660, AES, inflate, PNG, SHA-1, guest structs |
-| ctil | `tools/ctil/src/` (`reader.c`, `eval.c`, `builtin.c`, `lower.c`, `sat.c`), `tools/ctil/lisp/prelude.lisp`, the resolutes `tools/ctil/resolute/{common,unix,vulkan,sdl3}` (`docs/ctil.md`) |
-| Build | `CMakeLists.txt`, `src/files.cmake` (the areas of a build), `cmake/switch.cmake` (the switches), `cmake/kit.cmake` (the binary), `cmake/vklimits.cmake`, `cmake/horizon.cmake`, `cpmfile.json` |
+| ctil | `tools/ctil/src/` (`reader.c`, `eval.c`, `builtin.c`, `lower.c`, `sat.c`), `tools/ctil/lisp/prelude.lisp`, the resolutes `tools/ctil/resolute/{common,unix,vulkan,metal,dx12,sdl3}` (`docs/ctil.md`) |
+| Build | `CMakeLists.txt`, `src/files.cmake` (the areas of a build), `cmake/switch.cmake` (the switches), `cmake/kit.cmake` (the binary), `cmake/vklimits.cmake`, `cmake/mtllimits.cmake`, `cmake/horizon.cmake`, `cpmfile.json` |
 | Tests | `tests/` mirrors `src/`. Each area has a `tests.cmake`. The golden files are in `tests/golden/` (`docs/tests.md`) |
 | References | `docs/refs.md`: the specifications, papers, projects and measurements, each with a key |
 
@@ -142,6 +142,7 @@ The skills in `.claude/skills/`:
 - `xspe-hle`: add or fix an HLE function of a system (LV2, Orbis, Horizon, the PS1 and PS2 BIOS).
 - `xspe-port-scarletnx`: port the HLE of the Switch from ScarletNX, with its tables and its licenses.
 - `xspe-profile`: measure the binary, ctil and the recompiler before and after a change for speed.
+- `xspe-metal`: native Metal 4 host specs, binary AIR shaders, Apple Silicon TBDR, validation and limits.
 - `xspe-pr`: the commit and the pull request as the maintainers want them.
 - `ps3-kernel`, `ps3-ppc`, `ps3-rsx`: the facts of LV2, the Cell PPU and the RSX, and how xspe models them.
 - `record-lesson`: where a lesson goes, so that the next session finds it.
@@ -155,7 +156,7 @@ The agents in `.claude/agents/`:
   - `xspe-lisp-expert`: Common Lisp, ctil and the static subset.
   - `xspe-isa-expert`: ISA semantics, the manuals and the Sail.
   - `xspe-isel-expert`: the matcher, the proofs, the costs and the recompiler.
-  - `xspe-gpu-expert`: the graphics state, the GPU ISAs, SPIR-V and Vulkan.
+  - `xspe-gpu-expert`: the graphics state, the GPU ISAs, SPIR-V, Vulkan and Metal.
 - The reviewers in `review/` read a change and report findings. They do not edit.
   - `xspe-ctil-reviewer`, `xspe-isa-reviewer`, `xspe-isel-reviewer` and `xspe-gpu-reviewer`.
   - `xspe-ps3-reviewer`, `xspe-psx-reviewer` (the PS1 and the PS2), `xspe-orbis-reviewer` (the PS4 and the PS5)

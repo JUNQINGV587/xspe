@@ -14,18 +14,18 @@ add_test(NAME present_bans
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/present -P ${present_t}/bans.cmake)
 # a picture's place for the console's mode: the largest of its aspect, centred; told to the device layer once
 xspe_eval_test(present_fit ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_VK} ${XSPE_PRESENT} ${present_t}/fit.lisp)
-# the RSX frame tests load the PS3 machine's areas (XSPE_PS3): in a PS3 build only; src/lib before them, whose SAY-ON
-# says the status line of src/sys/ps3/present.lisp
+# the RSX frame tests load the PS3 machine's Vulkan glue (src/sys/ps3/present.lisp): in a PS3 build only; src/lib
+# before them, whose SAY-ON says the glue's status line
 if(XSPE_MACHINE STREQUAL "ps3")
     set(present_rsx ON)
 else()
     set(present_rsx OFF)
 endif()
 set(present_lisp ${XSPE_CORE} ${XSPE_LIB} ${XSPE_RSX} ${XSPE_SPIRV} ${XSPE_VK} ${XSPE_PRESENT} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV}
-    ${XSPE_ISEL_RSXSPV} ${XSPE_ISEL_RSXVK} ${XSPE_PS3})
+    ${XSPE_ISEL_RSXSPV} ${XSPE_ISEL_RSXVK} ${PROJECT_SOURCE_DIR}/src/sys/ps3/present.lisp)
 if(present_rsx)
     set(present_lisp_pinned ${XSPE_CORE} ${XSPE_LIB} ${XSPE_RSX} ${XSPE_SPIRV} ${XSPE_VK_PINNED} ${XSPE_PRESENT}
-        ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_RSXSPV} ${XSPE_ISEL_RSXVK} ${XSPE_PS3})
+        ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_RSXSPV} ${XSPE_ISEL_RSXVK} ${PROJECT_SOURCE_DIR}/src/sys/ps3/present.lisp)
     xspe_eval_test(present_trace ${present_lisp_pinned} ${present_t}/frame.lisp ${present_t}/trace.lisp)
     # frame.lisp's arrays interleaved: each array to the upload buffer in one call (interleave.lisp)
     xspe_eval_test(present_interleave ${present_lisp_pinned} ${present_t}/interleave.lisp ${present_t}/trace.lisp)
@@ -360,4 +360,27 @@ if(WIN32)
             -DACCEPT=${XSPE_ACCEPT} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/present_dx12_gpu
             -P ${present_t}/dx12gpu.cmake)
     set_tests_properties(present_dx12_gpu PROPERTIES LABELS golden RUN_SERIAL TRUE)
+endif()
+
+# Metal 4 presenter (src/present/mtl*.lisp): eval/trace on all hosts and live Apple GPU under MTL_DEBUG_LAYER=1
+xspe_mtl_pinned(present_mtl_pinned spec)
+xspe_eval_test(present_mtl_trace ${XSPE_CORE} ${XSPE_AIR} ${present_mtl_pinned} ${XSPE_PRESENT_MTL}
+    ${present_t}/mtltrace.lisp)
+if(APPLE AND xspe_mtl_probe_ok)
+    add_test(NAME present_mtl_gpu
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
+            "-DINPUT=${XSPE_CORE};${XSPE_AIR};${XSPE_MTL};${XSPE_PRESENT_MTL};${present_t}/mtlgpu.lisp"
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/present_mtl_gpu.out
+            -DACCEPT=${XSPE_ACCEPT} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/present_mtl_gpu
+            -P ${present_t}/mtlgpu.cmake)
+    set_tests_properties(present_mtl_gpu PROPERTIES LABELS golden RUN_SERIAL TRUE)
+    add_test(NAME present_mtl_cleargpu
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
+            "-DINPUT=${XSPE_CORE};${XSPE_AIR};${XSPE_MTL};${XSPE_PRESENT_MTL};${present_t}/mtlcleargpu.lisp"
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/present_mtl_cleargpu.out
+            -DACCEPT=${XSPE_ACCEPT} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/present_mtl_cleargpu
+            -P ${present_t}/mtlgpu.cmake)
+    set_tests_properties(present_mtl_cleargpu PROPERTIES LABELS golden RUN_SERIAL TRUE)
 endif()

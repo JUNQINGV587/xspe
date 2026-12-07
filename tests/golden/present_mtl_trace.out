@@ -1,0 +1,56 @@
+MTLDevice.newArgumentTableWithDescriptor:error: null null
+MTLDevice.newLibraryWithData:error: @2144={@16 2125} null
+MTLDevice.newLibraryWithData:error: @2112={@16 2093} null
+MTL4CommandBuffer.renderCommandEncoderWithDescriptor: @96={64 64 1 1 1 @16[{2113929217 0 0 2 1 2 0 {0000000000000000 0000000000000000 3FE0000000000000 3FF0000000000000}}] @0 @0}
+MTLDevice.newRenderPipelineStateWithDescriptor:error: @16={4026533965 4026533933 1 @112[{0 32 1 1}] 2 @624[{0 0 31 0}{1 0 31 16}] 3 1 0 0 1 1 @1136[{70 0 1 0 0 1 0 0 10 1 0}] 0 0} null
+MTLDevice.newDepthStencilStateWithDescriptor: @16={0 0 7 0 {0 0 0 0 255 255} {0 0 0 0 255 255}}
+MTL4RenderCommandEncoder.setRenderPipelineState: 1
+MTL4RenderCommandEncoder.setDepthStencilState: 1
+MTL4RenderCommandEncoder.setViewports:count: @16={0000000000000000 0000000000000000 4050000000000000 4050000000000000 0000000000000000 3FF0000000000000} 1
+MTL4RenderCommandEncoder.setScissorRects:count: @64={0 0 64 64} 1
+MTL4RenderCommandEncoder.setCullMode: 0
+MTL4RenderCommandEncoder.setFrontFacingWinding: 1
+MTL4RenderCommandEncoder.setStencilFrontReferenceValue:backReferenceValue: 0 0
+MTL4RenderCommandEncoder.setBlendColorRed:green:blue:alpha: 00000000 00000000 00000000 00000000
+MTL4ArgumentTable.setAddress:attributeStride:atIndex: 2147483648 32 0
+MTL4RenderCommandEncoder.setArgumentTable:atStages: 721554505728 3
+MTL4RenderCommandEncoder.drawPrimitives:vertexStart:vertexCount:instanceCount:baseInstance: 3 0 6 1 0
+MTLDevice.newRenderPipelineStateWithDescriptor:error: @16={4026533965 4026533933 1 @112[{0 32 1 1}] 2 @624[{0 0 31 0}{1 0 31 16}] 3 1 0 0 1 1 @1136[{70 0 1 0 0 1 0 0 15 1 0}] 0 0} null
+MTL4RenderCommandEncoder.setRenderPipelineState: 2
+MTL4RenderCommandEncoder.setViewports:count: @16={0000000000000000 0000000000000000 4050000000000000 4050000000000000 0000000000000000 3FF0000000000000} 1
+MTL4RenderCommandEncoder.setScissorRects:count: @64={0 0 64 64} 1
+MTL4RenderCommandEncoder.setCullMode: 0
+MTL4RenderCommandEncoder.setFrontFacingWinding: 1
+MTL4RenderCommandEncoder.setTriangleFillMode: 0
+MTL4RenderCommandEncoder.setStencilFrontReferenceValue:backReferenceValue: 0 0
+MTL4RenderCommandEncoder.setBlendColorRed:green:blue:alpha: 00000000 00000000 00000000 00000000
+MTL4ArgumentTable.setAddress:attributeStride:atIndex: 2147483648 32 0
+MTL4RenderCommandEncoder.setArgumentTable:atStages: 721554505728 3
+MTL4RenderCommandEncoder.drawPrimitives:vertexStart:vertexCount:instanceCount:baseInstance: 3 0 3 1 0
+MTL4CommandEncoder.endEncoding
+open=0 vs-ok=1 fs-ok=1 pipe-hit=1 frames=2 clears=2 draws=1 skipped=0
+mtlp: "open" 64 64 2
+mtlp: "library-function" 350845143117 "vs_main"
+mtlp: "library-function" 350845143085 "fs_main"
+mtlp: "video-mode" 64 64
+mtlp: "frame-begin"
+mtlp: "image" 64 64 70
+mtlp: "pass-barrier"
+mtlp: "frame-end" 1
+mtlp: "frame-begin"
+mtlp: "texture" 16 16 1 1 1 70 0
+mtlp: "texture-copy" 2 0 0 16 16 1 5592320
+mtlp: "frame-end" 2
+mtlp: "wait"
+mtlp: "release" 1
+mtlp: "release" 2
+mtlp: "release" 1
+mtlp: "image-free" 1
+mtlp: "image-free" 2
+mtlp: "release" 4026533965
+mtlp: "release" 4026533933
+mtlp: "release" 350845143117
+mtlp: "release" 350845143085
+mtlp: "release" 721554505728
+mtlp: "close"
+[exit 0]

@@ -1,0 +1,90 @@
+;;;; mtltrace.lisp - eval/trace test for the Metal 4 presenter against defmtl reference semantics.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+
+(in-package :present)
+
+(defun run-mtl-trace-test ()
+  (present-mtl-trace-reset t)
+  (let* ((m (make-mtl-model :arena *present-arena*))
+         (*mtl-reference-model* m)
+         (*mtl-trace* *present-arena*))
+    (let ((rc (present-open 64 64 2))
+          (p *present*)
+          (g (make-gfx)))
+      (present-video-mode 64 64 16 9)
+      (setf (gfx-color-target-count g) 1
+            (gfx-ref g pass width) 64
+            (gfx-ref g pass height) 64
+            (gfx-ref g attachment 0 address) #x10000000
+            (gfx-ref g color-target 0 format) (mtl-value MTLPixelFormatRGBA8Unorm)
+            (gfx-ref g blend 0 write-enable) 1
+            (gfx-ref g blend 0 write-mask) #xF
+            (gfx-ref g viewport count) 1
+            (gfx-ref g viewport 0 x) 0.0
+            (gfx-ref g viewport 0 y) 0.0
+            (gfx-ref g viewport 0 width) 64.0
+            (gfx-ref g viewport 0 height) 64.0
+            (gfx-ref g viewport 0 min-depth) 0.0
+            (gfx-ref g viewport 0 max-depth) 1.0
+            (gfx-ref g scissor count) 1
+            (gfx-ref g scissor 0 x) 0
+            (gfx-ref g scissor 0 y) 0
+            (gfx-ref g scissor 0 width) 64
+            (gfx-ref g scissor 0 height) 64
+            (gfx-ref g primitive topology) (gfx-code topology triangle-list)
+            (gfx-ref g raster cull-mode) (gfx-code cull-mode none)
+            (gfx-ref g raster front-face) (gfx-code front-face counter-clockwise)
+            (gfx-ref g raster polygon-mode-front) (gfx-code polygon-mode fill)
+            (gfx-ref g raster depth-clip) 1
+            (gfx-ref g vertex-binding count) 1
+            (gfx-ref g vertex-binding 0 stride) 32
+            (gfx-ref g vertex-buffer 0 buffer) (pr-upload-buffer p)
+            (gfx-ref g vertex-attribute 0 enable) 1
+            (gfx-ref g vertex-attribute 0 binding) 0
+            (gfx-ref g vertex-attribute 0 format) (mtl-value MTLVertexFormatFloat4)
+            (gfx-ref g vertex-attribute 0 offset) 0
+            (gfx-ref g vertex-attribute 1 enable) 1
+            (gfx-ref g vertex-attribute 1 binding) 0
+            (gfx-ref g vertex-attribute 1 format) (mtl-value MTLVertexFormatFloat4)
+            (gfx-ref g vertex-attribute 1 offset) 16
+            (gfx-ref g clear aspects) 1
+            (gfx-ref g clear attachment) 0
+            (gfx-ref g clear write-mask) #xF
+            (gfx-ref g clear r) 0.0
+            (gfx-ref g clear g) 0.0
+            (gfx-ref g clear b) 0.5
+            (gfx-ref g clear a) 1.0
+            (gfx-ref g clear x) 0
+            (gfx-ref g clear y) 0
+            (gfx-ref g clear width) 64
+            (gfx-ref g clear height) 64)
+      ;; frame 1: full clear via MTLLoadActionClear, masked clear quad, and cached draw
+      (present-clear p g)
+      (setf (gfx-ref g clear write-mask) #x5
+            (gfx-ref g clear r) 1.0
+            (gfx-ref g clear b) 1.0)
+      (present-clear p g)
+      (let ((k1 (present-pipeline p g))
+            (k2 (present-pipeline p g)))
+        (declare (type u64 k1 k2))
+        (present-draw p g 3 1 0 0 0 0 0 0 0 0)
+        (let ((img (present-target p #x10000000 64 64 (mtl-value MTLPixelFormatRGBA8Unorm))))
+          (present-frame-end p img))
+        ;; frame 2: CPU-drawn picture
+        (when (= (present-picture 16 16) 1)
+          (dotimes (i 256) (present-picture-put i #xFF00FF00))
+          (present-show))
+        (present-close)
+        (format t "open=~D vs-ok=~D fs-ok=~D pipe-hit=~D frames=~D clears=~D draws=~D skipped=~D~%"
+                rc
+                (if (> (pr-vs-len p) 100) 1 0)
+                (if (> (pr-fs-len p) 100) 1 0)
+                (if (and (/= k1 0) (= k1 k2)) 1 0)
+                (pr-frames p)
+                (pr-clears p)
+                (pr-draws p)
+                (pr-skipped p))
+        (dolist (e (reverse (butlast *present-mtl-trace*)))
+          (format t "mtlp: ~{~S~^ ~}~%" e))))))
+
+(run-mtl-trace-test)
