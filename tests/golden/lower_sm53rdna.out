@@ -2,8 +2,15 @@ rdna-alu dwords 583 why 0 at 0 vgprs 131 sgprs 25 hash BF157D0A85B8D5F8
 rdna-chain dwords 537 why 0 at 0 vgprs 131 sgprs 24 hash 1922C39E64D1119C
 rdna-cbuf dwords 537 why 0 at 0 vgprs 130 sgprs 25 hash 500E786DE4F7DA24
 rdna-sel dwords 545 why 0 at 0 vgprs 138 sgprs 25 hash E54286432E2760A0
-guard dwords 0 why 16 at 1 vgprs 129 sgprs 24 hash CBF29CE484222325
-open dwords 0 why 7 at 2 vgprs 130 sgprs 24 hash CBF29CE484222325
+rdna-guard dwords 572 why 0 at 0 vgprs 133 sgprs 25 hash 3DFD63BA45AE880C
+rdna-ifelse dwords 570 why 0 at 0 vgprs 134 sgprs 25 hash 17A89C1F8669795D
+rdna-loop dwords 596 why 0 at 0 vgprs 135 sgprs 27 hash 5F47535796A67D6F
+rdna-loopbrk dwords 597 why 0 at 0 vgprs 135 sgprs 27 hash 82D4FDCF324FFA85
+rdna-exitcond dwords 555 why 0 at 0 vgprs 134 sgprs 25 hash 37262105A2D8AC92
+rdna-brx dwords 571 why 0 at 0 vgprs 133 sgprs 26 hash CD86AB7617AF6E83
+dynamic dwords 0 why 17 at 3 vgprs 129 sgprs 24 hash CBF29CE484222325
+kil dwords 0 why 3 at 2 vgprs 129 sgprs 24 hash CBF29CE484222325
+open dwords 0 why 7 at 2 vgprs 129 sgprs 24 hash CBF29CE484222325
 range dwords 0 why 6 at 1 vgprs 129 sgprs 24 hash CBF29CE484222325
 plan dwords 0 why 2 at 2 vgprs 130 sgprs 24 hash CBF29CE484222325
 plan-fields dwords 0 why 2 at 1 vgprs 129 sgprs 24 hash CBF29CE484222325

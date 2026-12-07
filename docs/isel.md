@@ -147,12 +147,19 @@ one front-end per pair:
   and `:rdna-scalar`: an id is an operand's source code (an SGPR, an
   inline constant, a VGPR), an operation its tile's VOP3 form, whose
   dwords the build computes with ISA.RDNA's encoder and the generated
-  code fills, the guest's registers VGPRs of the harness kernel. Straight
-  -line code under guards the fields decide; a guard read at run time,
-  control flow and memory are refused with their reasons. SM53's in the
-  tests (`tests/isel/sm53rx.lisp`: `lower_sm53rdna`, and
+  code fills, the guest's registers VGPRs of the harness kernel. A guard
+  read at run time narrows EXEC to its lanes around the instruction
+  (`s_and_saveexec_b32`); control flow, from the walk and the blocks of
+  `gpuxlf.lisp`, runs as sweeps: a VGPR holds each lane's block, a sweep
+  writes every block under EXEC narrowed to the lanes at it and sets each
+  lane's next block (a goto, a condition's `v_cndmask_b32`, a BRX's value
+  for each target, the end), and runs again while a lane has not ended; a
+  program of one block that ends is written as it is. A stack the walk
+  cannot keep as a value and memory are refused with their reasons. SM53's
+  in the tests (`tests/isel/sm53rx.lisp`: `lower_sm53rdna`, and
   `isel_sm53rdna_gpu`, bit for bit against the interpreter and the
-  SPIR-V path's result buffers);
+  SPIR-V path's result buffers; `rdna_kit_gpu`, the same lowered with the
+  hsa resolute);
 * `spvxl.lisp`: `define-spv-translator`, the run-time translator of a
   guest's programs onto SPIR-V that the build makes from the guest's
   description and a SPIR-V host table, with no pair code (step 9's G3):

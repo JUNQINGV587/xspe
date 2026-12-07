@@ -41,7 +41,7 @@
           isa.sm53::iscadd-r isa.sm53::iscadd32i isa.sm53::popc-r
           isa.sm53::imul-r isa.sm53::imad-r isa.sm53::xmad-r isa.sm53::lea-lr isa.sm53::shf-lr
           isa.sm53::icmp-r isa.sm53::i2i-r
-          isa.sm53::pset isa.sm53::psetp
+          isa.sm53::pset isa.sm53::psetp isa.sm53::r2p-i
           isa.sm53::bra isa.sm53::brx isa.sm53::jmp isa.sm53::ssy isa.sm53::sync isa.sm53::pbk isa.sm53::brk
           isa.sm53::pcnt isa.sm53::cont isa.sm53::cal isa.sm53::ret isa.sm53::pret isa.sm53::pexit isa.sm53::kil
           isa.sm53::fadd-r isa.sm53::fadd-c isa.sm53::fmul-r isa.sm53::ffma-r isa.sm53::fmnmx-r

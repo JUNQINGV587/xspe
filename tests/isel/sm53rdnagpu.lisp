@@ -1,8 +1,9 @@
 ;;;; sm53rdnagpu.lisp - SM53 programs both ways: SPIR-V on Vulkan and RDNA through ROCm (isel_sm53rdna_gpu).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; Straight-line SM53 programs of the integer instructions both hosts
-;;;; cover (RX-PROGRAMS, tests/isel/sm53rx.lisp), translated by the SPIR-V
+;;;; The SM53 programs the RDNA translator must take (RX-MUST of
+;;;; tests/isel/sm53rx.lisp: integer code, guards, branches, loops, BRX),
+;;;; translated by the SPIR-V
 ;;;; path (SM53XL, tests/isel/sm53xl.lisp, src/isel/spvxl.lisp) into
 ;;;; NAME.spv and by the ROCm host's generated translator (SM53RX,
 ;;;; src/isel/rdnaxl.lisp: the plans of :rdna-scalar as dwords of ISA.RDNA's
@@ -117,7 +118,7 @@
             (sm53rx-vgprs x) (sm53rx-sgprs x))
     t))
 
-(let ((taken nil) (programs (subseq (rx-programs) 0 4)))
+(let ((taken nil) (programs (remove-if-not (lambda (p) (member (car p) (rx-must) :test #'string=)) (rx-programs))))
   (dolist (p programs)
     (when (rg-case (car p) (cdr p)) (push (car p) taken)))
   (dolist (m (rx-must))

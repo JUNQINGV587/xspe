@@ -1,4 +1,4 @@
-;;;; rdnaxl.lisp - the generated run-time translator of a shader ISA onto RDNA dwords, for ROCm: fetch, decode, plans, kernel.
+;;;; rdnaxl.lisp - the generated run-time translator of a shader ISA onto RDNA dwords, for ROCm: fetch, decode, plans, guards, flow, kernel.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The ROCm host's translator, generated as SPIR-V's is (spvxl.lisp) from
@@ -8,7 +8,7 @@
 ;;;;
 ;;;;   (define-rdna-translator sm53rx :isa isa.sm53::sm53
 ;;;;     :decode isa.sm53::sm53-decode :guard isa.sm53::sm53-guard
-;;;;     :skip isa.sm53::sm53-sched-p :ends (isa.sm53::exit)
+;;;;     :skip isa.sm53::sm53-sched-p
 ;;;;     :arrays ((isa.sm53:*sm53-cb* :bank-words 16384))
 ;;;;     :names (...))
 ;;;;
@@ -53,18 +53,48 @@
 ;;;; and a value that is another write's register is copied first, so no
 ;;;; write changes what another stores.
 ;;;;
-;;;; What it does not take yet, each refused with its reason: a guard read
-;;;; at run time (+GPUXL-WHY-GUARD+: a predicate of PR needs EXEC masking),
-;;;; control flow (-FLOW: only an instruction of ENDS, which ends the
-;;;; program), memory (-MEMORY), another register file (-FILE), a bank past
-;;;; 1 (-RANGE), temporaries or dwords past the build's bounds (-ROOM), a
-;;;; program with no instruction of ENDS (-OPEN), a word no encoding matches
-;;;; (-ENCODING), an instruction with no plan for its fields (-PLAN).
+;;;; Guards. A guard the fields decide (PT) is no code: the instruction is
+;;;; written or dropped. One read at run time (a predicate of PR) is written
+;;;; as its plan's value, a v_cmp_ne_u32 makes its lanes a mask, and
+;;;; s_and_saveexec_b32 narrows EXEC to them around the instruction (s22
+;;;; keeps EXEC; every write of the instruction is a VALU operation, which
+;;;; EXEC masks, and its scalar loads change nothing a lane keeps).
+;;;;
+;;;; Control flow. The walk and the blocks are the ones every GPU host's
+;;;; translator shares (gpuxlf.lisp: the summaries, the static control
+;;;; stack, BRX's targets). A program that is one block ending in an
+;;;; unconditional end is written as it is. Any other runs as sweeps: v129
+;;;; holds each lane's block (the temporaries then start at v130), a sweep
+;;;; writes every block in order under EXEC narrowed to the lanes at it (a
+;;;; v_cmp_eq_u32 and s_and_saveexec_b32, s20 keeping EXEC, an
+;;;; s_cbranch_execz past a block no lane is at), each block's end puts the
+;;;; lane's next block in v129 (a goto's; a condition's v_cndmask_b32 of its
+;;;; target and the block after it; a BRX's, one v_cndmask_b32 for each value
+;;;; its register can hold; the end's, the block with no code), and the
+;;;; sweep starts again while a lane is not at the end (s_cbranch_vccnz). A
+;;;; branch forward is taken in the same sweep, one back in the next; the
+;;;; lanes at one block run it together whatever path they took, so they
+;;;; meet at a SYNC's target as at any block.
+;;;;
+;;;; What it does not take yet, each refused with its reason: a stack the
+;;;; walk cannot keep as a value (+GPUXL-WHY-DYNAMIC+: two paths reach an
+;;;; instruction with two stacks, or a push under a condition read at run
+;;;; time; SPIR-V's fallback keeps it in variables), a guard with no plan
+;;;; (-GUARD), control flow with no summary (-FLOW: KIL, JMP), a push past
+;;;; the stack or a pop with no token (-CRS), a BRX whose values are not all
+;;;; known (-BRX), memory (-MEMORY), another register file (-FILE), a bank
+;;;; past 1 (-RANGE), temporaries or dwords past the build's bounds (-ROOM),
+;;;; control that runs past the last word (-OPEN), a word no encoding
+;;;; matches (-ENCODING), an instruction with no plan for its fields
+;;;; (-PLAN).
 
 (in-package :isel)
 
 (defconstant +rdnaxl-vtemp0+ 129 "the first temporary VGPR (v1 .. v128 hold the guest's words)")
-(defconstant +rdnaxl-stemp0+ 24 "the first temporary SGPR (s0 .. s23: the kernel's arguments and pointers)")
+(defconstant +rdnaxl-blk+ 129 "in a sweep, the VGPR of each lane's block (the temporaries then from v130)")
+(defconstant +rdnaxl-stemp0+ 24 "the first temporary SGPR (s0 .. s23: the kernel's arguments and pointers, these two)")
+(defconstant +rdnaxl-block-save+ 20 "the SGPR that keeps EXEC while a sweep runs a block")
+(defconstant +rdnaxl-guard-save+ 22 "the SGPR that keeps EXEC while an instruction runs under its guard")
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(define-rdna-translator +rdnaxl-vtemp0+ +rdnaxl-stemp0+))
@@ -136,9 +166,10 @@
 
 ;;; ---- the macro ---------------------------------------------------------------------------------------
 
-(defmacro define-rdna-translator (name &key isa (host :rdna-scalar) names decode guard skip ends arrays
+(defmacro define-rdna-translator (name &key isa (host :rdna-scalar) names decode guard skip arrays
                                             (code-words 4096) (out-words 16384))
   "the run-time translator NAME of ISA's programs onto RDNA dwords (see the header)"
+  (unless skip (error "define-rdna-translator ~S: no :skip (the ISA's words that are no instruction)" name))
   (let* ((host-table (isel-host host))
          (tilings (guest-search isa host-table :names names))
          (gfile (gpuxl-gpr-file isa))
@@ -153,18 +184,19 @@
          (hregs (- 128 nslots))
          (bytes (getf (find-control isa nil) :insn-bytes))
          (guard-plan (and guard (gpuxl-guard-plan isa host-table guard)))
-         (end-indexes (mapcar (lambda (n) (insn-index (find-insn isa n))) ends))
          (*gpuxl-rows* nil) (*gpuxl-ops* nil) (*gpuxl-max-steps* 1) (*gpuxl-max-tests* 1)
          (fns nil) (cases nil))
     (unless (<= 1 hregs) (error "define-rdna-translator ~S: ~D slots leave no register word" name nslots))
-    (dolist (x tilings)
+    (multiple-value-bind (flow-forms flow)
+        (gpuxlf-forms name isa host-table tilings arrays skip decode bytes gzero)
+    ;; each data instruction's emitter; a flow instruction is the sweep's (NAME-TERM), not its variants'
+    (dolist (x (remove-if (lambda (x) (member (insn-index (find-insn isa (car x))) flow)) tilings))
       (let* ((insn (find-insn isa (car x))) (variants (cdr x)))
-        (unless (member (insn-index insn) end-indexes)
-          (if (null variants)
-              (push `(,(insn-index insn) (,(gpuxl-sym name "FAIL") x ,+gpuxl-why-plan+)) cases)
-              (let ((f (gpuxl-sym name (format nil "I~D" (insn-index insn)))))
-                (push (gpuxl-insn-emitter name f insn variants end 'npc arrays +gpuxl-why-plan+) fns)
-                (push `(,(insn-index insn) (,f x word pc)) cases))))))
+        (if (null variants)
+            (push `(,(insn-index insn) (,(gpuxl-sym name "FAIL") x ,+gpuxl-why-plan+)) cases)
+            (let ((f (gpuxl-sym name (format nil "I~D" (insn-index insn)))))
+              (push (gpuxl-insn-emitter name f insn variants end 'npc arrays +gpuxl-why-plan+) fns)
+              (push `(,(insn-index insn) (,f x word pc)) cases)))))
     (flet ((s (suffix) (gpuxl-sym name suffix))
            (puts (words) (mapcar (lambda (d) `(,(gpuxl-sym name "PUT") x ,d)) words)))
       (let* ((guard-fns (gpuxl-guard-forms name guard-plan arrays))
@@ -200,6 +232,17 @@
                             (rdnaxl-word 'isa.rdna::v_lshlrev_b32 :vdst 0 :src0 (isa.rdna::rdna-inline-operand 10) :vsrc1 1)
                             waitcnt))
              (endpgm (rdnaxl-word 'isa.rdna::s_endpgm))
+             ;; the masks: a lane's compare into an SGPR (VOP3), EXEC saved and narrowed, set, two masks' AND
+             (cmp-ne (rdnaxl-vop3-base "v_cmp_ne_u32" 2)) (cmp-eq (rdnaxl-vop3-base "v_cmp_eq_u32" 2))
+             (cmp-gt (rdnaxl-vop3-base "v_cmp_gt_u32" 2)) (cnd (rdnaxl-vop3-base "v_cndmask_b32" 3))
+             (saveexec (rdnaxl-word 'isa.rdna::s_and_saveexec_b32))
+             (saveexec-sdst (rdnaxl-field 'isa.rdna::s_and_saveexec_b32 'isa.rdna::sdst))
+             (saveexec-src (rdnaxl-field 'isa.rdna::s_and_saveexec_b32 'isa.rdna::ssrc0))
+             (sand (rdnaxl-word 'isa.rdna::s_and_b32))
+             (sand-sdst (rdnaxl-field 'isa.rdna::s_and_b32 'isa.rdna::sdst))
+             (sand-src0 (rdnaxl-field 'isa.rdna::s_and_b32 'isa.rdna::ssrc0))
+             (sand-src1 (rdnaxl-field 'isa.rdna::s_and_b32 'isa.rdna::ssrc1))
+             (execz (rdnaxl-word 'isa.rdna::s_cbranch_execz)) (vccnz (rdnaxl-word 'isa.rdna::s_cbranch_vccnz))
              (bank-words (mapcar (lambda (a) (or (getf (cdr a) :bank-words)
                                                  (error "define-rdna-translator ~S: the array ~S has no :bank-words" name (car a))))
                                  arrays)))
@@ -213,7 +256,9 @@
              (why 0 :type u8) (fail-pc 0 :type u32) (fail-op -1 :type s32)
              ;; the word and the instruction being translated
              (pc 0 :type u32) (op -1 :type s32)
-             ;; the next temporary VGPR and SGPR of the instruction; one past the highest the kernel uses
+             ;; the first temporary VGPR (v129, or v130 where v129 holds the lane's block: NAME-SWEEP); the
+             ;; next temporary VGPR and SGPR of the instruction; one past the highest the kernel uses
+             (vbase ,+rdnaxl-vtemp0+ :type u32)
              (vnext ,+rdnaxl-vtemp0+ :type u32) (snext ,+rdnaxl-stemp0+ :type u32)
              (vgprs ,+rdnaxl-vtemp0+ :type u32) (sgprs ,+rdnaxl-stemp0+ :type u32)
              ;; the instruction's writes, stored after its values: each one's VGPR and its value's id
@@ -228,7 +273,9 @@
              (live (make-array ,nmax :element-type '(unsigned-byte 8) :initial-element 0)
               :type (simple-array (unsigned-byte 8) (,nmax)))
              (tv (make-array ,tmax :element-type '(unsigned-byte 8) :initial-element 0)
-              :type (simple-array (unsigned-byte 8) (,tmax))))
+              :type (simple-array (unsigned-byte 8) (,tmax)))
+             ;; the flow's walk and blocks (gpuxlf.lisp)
+             ,@(gpuxlf-slots code-words))
 
            ;; the step table: seven words a row (GPUXL-ROW)
            (declaim (type (simple-array (unsigned-byte 32) (,(length table))) ,tab))
@@ -430,18 +477,74 @@
                ,@(reverse cases)
                (otherwise (,(s "FAIL") x ,+gpuxl-why-plan+) 0)))
 
+           (defun ,(s "SMOV") (x sdst code)
+             "s_mov_b32 of the 8-bit source CODE into the SGPR (or EXEC_LO, VCC_LO) SDST"
+             (declare (type ,(s "XL") x) (type u32 sdst code))
+             (,(s "PUT") x ,(first (rdnaxl-put-field (rdnaxl-put-field smov smov-sdst 'sdst) smov-src 'code)))
+             0)
+
+           (defun ,(s "SAVEEXEC") (x sdst mask)
+             "s_and_saveexec_b32: EXEC into the SGPR SDST, then EXEC and the mask in the SGPR MASK"
+             (declare (type ,(s "XL") x) (type u32 sdst mask))
+             (,(s "PUT") x ,(first (rdnaxl-put-field (rdnaxl-put-field saveexec saveexec-sdst 'sdst) saveexec-src 'mask)))
+             0)
+
+           (defun ,(s "SAND") (x sdst a b)
+             "s_and_b32 of the SGPRs A and B into SDST"
+             (declare (type ,(s "XL") x) (type u32 sdst a b))
+             (,(s "PUT") x ,(first (rdnaxl-put-field (rdnaxl-put-field (rdnaxl-put-field sand sand-sdst 'sdst)
+                                                                         sand-src0 'a)
+                                                       sand-src1 'b)))
+             0)
+
+           (defun ,(s "BRANCH") (x vcc)
+             "s_cbranch_execz (VCC 0) or s_cbranch_vccnz (VCC 1), its offset 0 until NAME-PATCH -> where it is"
+             (declare (type ,(s "XL") x) (type u1 vcc))
+             (let ((at (,(s "COUNT") x)))
+               (declare (type u32 at))
+               (,(s "PUT") x (if (= vcc 1) ,(first vccnz) ,(first execz)))
+               at))
+
+           (defun ,(s "PATCH") (x at to)
+             "the branch at dword AT goes to dword TO (a 16-bit offset in dwords from the one after it)"
+             (declare (type ,(s "XL") x) (type u32 at to))
+             (when (and (= (,(s "WHY") x) 0) (< at (,(s "COUNT") x)))
+               (if (or (> to (+ at 1 32767)) (> (+ at 1) (+ to 32768)))
+                   (,(s "FAIL") x ,+gpuxl-why-room+)
+                   (setf (aref (,(s "OUT") x) at)
+                         (logior (logand (aref (,(s "OUT") x) at) #xFFFF0000)
+                                 (ldb (byte 16 0) (- (+ to 65536) (+ at 1)))))))
+             nil)
+
+           (defun ,(s "MASK") (x id)
+             "the SGPR id of the lane mask where the u32 value of id ID is not 0"
+             (declare (type ,(s "XL") x) (type u32 id))
+             (if (= id 0)
+                 0
+                 (,(s "VALU") x ,(first cmp-ne) ,(second cmp-ne) 1 2 0 ,(+ isa.rdna:+src-zero+ 1) id 0)))
+
            (defun ,(s "INSN") (x index word pc)
-             "data instruction INDEX (WORD at byte address PC): its guard must hold whatever the state"
+             "data instruction INDEX (WORD at byte address PC) under its guard: one the fields decide is written
+              or dropped; one read at run time narrows EXEC to its lanes around the instruction (s22 keeps EXEC)"
              (declare (type ,(s "XL") x) (type s32 index) (type (unsigned-byte 64) word) (type u64 pc))
-             (let ((g (,(s "GUARD-STATIC") word)))
-               (declare (type s64 g))
-               (setf (,(s "VNEXT") x) ,+rdnaxl-vtemp0+ (,(s "SNEXT") x) ,+rdnaxl-stemp0+ (,(s "NPEND") x) 0)
-               ;; a guard the fields do not decide (-1 read at run time, -2 with no plan on this host) is refused
+             (let ((g (,(s "GUARD-STATIC") word)) (masked 0))
+               (declare (type s64 g) (type u1 masked))
+               (setf (,(s "VNEXT") x) (,(s "VBASE") x) (,(s "SNEXT") x) ,+rdnaxl-stemp0+ (,(s "NPEND") x) 0)
                (cond ((= g 0) 0)
-                     ((/= g 1) (,(s "FAIL") x ,+gpuxl-why-guard+))
-                     (t (,(s "DISPATCH") x index word pc)
-                        (when (= (,(s "WHY") x) 0) (,(s "COMMIT") x))
+                     ((= g -2) (,(s "FAIL") x ,+gpuxl-why-guard+))
+                     (t (when (= g -1)
+                          (let ((m (,(s "MASK") x (,(s "GUARD-EMIT") x word))))
+                            (declare (type u32 m))
+                            (when (and (/= m 0) (= (,(s "WHY") x) 0))
+                              (,(s "SAVEEXEC") x ,+rdnaxl-guard-save+ (- m 1))
+                              (setq masked 1))))
+                        (when (= (,(s "WHY") x) 0)
+                          (,(s "DISPATCH") x index word pc)
+                          (when (= (,(s "WHY") x) 0) (,(s "COMMIT") x)))
+                        (when (= masked 1) (,(s "SMOV") x ,isa.rdna:+src-exec-lo+ ,+rdnaxl-guard-save+))
                         0))))
+
+           ,@flow-forms
 
            (defun ,(s "HARNESS-BEGIN") (x)
              "the kernel's start: the pointers, v0 the invocation's byte offset, words 0 .. 127 into v1 .. v128"
@@ -460,35 +563,145 @@
              (,(s "PUT") x ,(first endpgm))
              nil)
 
+           (defun ,(s "BLOCK-CODE") (x b)
+             "block B's data instructions, in order (its flow instructions are its end's: NAME-TERM)"
+             (declare (type ,(s "XL") x) (type u32 b))
+             (loop for i from (aref (,(s "B-START") x) b) to (aref (,(s "B-END") x) b)
+                   do (when (= (,(s "WHY") x) 0)
+                        (let ((pc (* i ,bytes)))
+                          (declare (type u64 pc))
+                          (setf (,(s "PC") x) i (,(s "OP") x) (aref (,(s "I-OP") x) i))
+                          (unless (= (,skip pc 0) 1)
+                            (let ((word (aref (,(s "CODE") x) i)) (index (aref (,(s "I-OP") x) i)))
+                              (declare (type (unsigned-byte 64) word) (type s32 index))
+                              (,(s "INFO") x index word pc)
+                              (when (= (,(s "FL-KIND") x) 0) (,(s "INSN") x index word pc)))))))
+             nil)
+
+           (defun ,(s "COND-MASK") (x index word pc eff raw)
+             "the SGPR id of the lanes where flow instruction INDEX's guard and its condition of EFF (RAW its value
+              where the fields decide it) both hold; one of them is read at run time"
+             (declare (type ,(s "XL") x) (type s32 index) (type (unsigned-byte 64) word) (type u64 pc) (type u8 eff)
+                      (type s64 raw))
+             (let ((g (if (= (,(s "GUARD-STATIC") word) -1) (,(s "MASK") x (,(s "GUARD-EMIT") x word)) 0))
+                   (c (if (= raw -1) (,(s "MASK") x (,(s "COND-EMIT") x index word pc eff)) 0)))
+               (declare (type u32 g c))
+               (cond ((and (/= g 0) (/= c 0))
+                      (let ((r (,(s "STEMP") x)))
+                        (declare (type u32 r))
+                        (,(s "SAND") x r (- g 1) (- c 1))
+                        (+ r 1)))
+                     ((/= g 0) g)
+                     ((/= c 0) c)
+                     (t (,(s "FAIL") x ,+gpuxl-why-plan+)))))
+
+           (defun ,(s "BLK-ID") (x b)
+             "the id of block B's number, a lane value"
+             (declare (type ,(s "XL") x) (type u32 b))
+             (,(s "CONST") x b 0))
+
+           (defun ,(s "TERM") (x b n)
+             "the end of block B: each lane's next block into v129 (NAME-SWEEP)"
+             (declare (type ,(s "XL") x) (type u32 b n))
+             (let* ((e (aref (,(s "B-END") x) b)) (tm (aref (,(s "I-TERM") x) e))
+                    (next (if (< (+ e 1) n) (aref (,(s "I-BLOCK") x) (+ e 1)) (,(s "EXITB") x)))
+                    (pc (* e ,bytes)) (word (aref (,(s "CODE") x) e)) (index (aref (,(s "I-OP") x) e))
+                    (to 0))
+               (declare (type u32 e next to) (type u8 tm) (type u64 pc) (type (unsigned-byte 64) word) (type s32 index))
+               (setf (,(s "VNEXT") x) (,(s "VBASE") x) (,(s "SNEXT") x) ,+rdnaxl-stemp0+
+                     (,(s "PC") x) e (,(s "OP") x) index)
+               (unless (= tm ,+xlt-none+) (,(s "INFO") x index word pc))
+               (let ((raw (case (aref (,(s "I-EFF") x) e)
+                            (,+xle-branch+ (,(s "FL-BC") x)) (,+xle-pop+ (,(s "FL-OC") x)) (otherwise (,(s "FL-EC") x)))))
+                 (declare (type s64 raw))
+                 (cond ((= tm ,+xlt-none+) (setq to (,(s "BLK-ID") x next)))
+                       ((= tm ,+xlt-goto+) (setq to (,(s "BLK-ID") x (aref (,(s "I-BLOCK") x) (aref (,(s "I-A") x) e)))))
+                       ((= tm ,+xlt-exit+) (setq to (,(s "BLK-ID") x (,(s "EXITB") x))))
+                       ((or (= tm ,+xlt-cond+) (= tm ,+xlt-cexit+))
+                        (let ((m (,(s "COND-MASK") x index word pc (aref (,(s "I-EFF") x) e) raw))
+                              (taken (,(s "BLK-ID") x (if (= tm ,+xlt-cexit+) (,(s "EXITB") x)
+                                                          (aref (,(s "I-BLOCK") x) (aref (,(s "I-A") x) e)))))
+                              (fall (,(s "BLK-ID") x next)))
+                          (declare (type u32 m taken fall))
+                          (setq to (,(s "VALU") x ,(first cnd) ,(second cnd) 0 3 4 fall taken m))))
+                       ((= tm ,+xlt-switch+)
+                        ;; the register that the target reads: each of its values the block of its target
+                        (let ((sel (,(s "GPR-LOAD") x (wrap 32 (,(s "FL-TREG") x))))
+                              (first (aref (,(s "I-VALS") x) e))
+                              (acc (,(s "BLK-ID") x next)))
+                          (declare (type u32 sel first acc))
+                          (dotimes (k (aref (,(s "I-NVALS") x) e))
+                            (let* ((m (,(s "VALU") x ,(first cmp-eq) ,(second cmp-eq) 1 2 0
+                                       (,(s "CONST") x (aref (,(s "RVALS") x) (+ first k)) 0) sel 0))
+                                   (blk (,(s "BLK-ID") x (aref (,(s "I-BLOCK") x)
+                                                               (,(s "INDEX") (aref (,(s "VALS") x) (+ first k)) n)))))
+                              (declare (type u32 m blk))
+                              (setq acc (,(s "VALU") x ,(first cnd) ,(second cnd) 0 3 4 acc blk m))))
+                          ;; a BRX under a condition: where it does not hold, the word after it
+                          (if (= (aref (,(s "I-C") x) e) 1)
+                              (setq to acc)
+                              (let ((m (,(s "COND-MASK") x index word pc ,+xle-branch+ raw)))
+                                (declare (type u32 m))
+                                (setq to (,(s "VALU") x ,(first cnd) ,(second cnd) 0 3 4 (,(s "BLK-ID") x next) acc m))))))
+                       (t (,(s "FAIL") x ,+gpuxl-why-flow+))))
+               (when (and (= (,(s "WHY") x) 0) (/= to 0))
+                 (,(s "MOV") x ,+rdnaxl-blk+ (- to 1)))
+               nil))
+
+           (defun ,(s "SWEEP") (x n)
+             "the blocks as sweeps (see the header): v129 each lane's block, a sweep runs each block in order
+              under EXEC narrowed to its lanes (s20 keeps EXEC), then another while a lane has not ended"
+             (declare (type ,(s "XL") x) (type u32 n))
+             (setf (,(s "VBASE") x) (+ ,+rdnaxl-blk+ 1) (,(s "VGPRS") x) (max (,(s "VGPRS") x) (+ ,+rdnaxl-blk+ 1))
+                   (,(s "VNEXT") x) (+ ,+rdnaxl-blk+ 1) (,(s "SNEXT") x) ,+rdnaxl-stemp0+)
+             (,(s "MOV") x ,+rdnaxl-blk+ ,isa.rdna:+src-zero+)
+             (let ((top (,(s "COUNT") x)) (nb (,(s "EXITB") x)))
+               (declare (type u32 top nb))
+               (dotimes (b nb)
+                 (when (= (,(s "WHY") x) 0)
+                   (setf (,(s "VNEXT") x) (,(s "VBASE") x) (,(s "SNEXT") x) ,+rdnaxl-stemp0+)
+                   (let ((m (,(s "VALU") x ,(first cmp-eq) ,(second cmp-eq) 1 2 0 (,(s "BLK-ID") x b)
+                             ,(+ isa.rdna:+src-vgpr0+ +rdnaxl-blk+ 1) 0)))
+                     (declare (type u32 m))
+                     (when (= (,(s "WHY") x) 0)
+                       (,(s "SAVEEXEC") x ,+rdnaxl-block-save+ (- m 1))
+                       (let ((skip-at (,(s "BRANCH") x 0)))
+                         (declare (type u32 skip-at))
+                         (,(s "BLOCK-CODE") x b)
+                         (,(s "TERM") x b n)
+                         (,(s "PATCH") x skip-at (,(s "COUNT") x))
+                         (,(s "SMOV") x ,isa.rdna:+src-exec-lo+ ,+rdnaxl-block-save+))))))
+               ;; another sweep while a lane's block is not the end's
+               (when (= (,(s "WHY") x) 0)
+                 (setf (,(s "VNEXT") x) (,(s "VBASE") x) (,(s "SNEXT") x) ,+rdnaxl-stemp0+)
+                 (let ((m (,(s "VALU") x ,(first cmp-gt) ,(second cmp-gt) 1 2 0 (,(s "BLK-ID") x nb)
+                           ,(+ isa.rdna:+src-vgpr0+ +rdnaxl-blk+ 1) 0)))
+                   (declare (type u32 m))
+                   (when (= (,(s "WHY") x) 0)
+                     (,(s "SMOV") x ,isa.rdna:+src-vcc-lo+ (- m 1))
+                     (,(s "PATCH") x (,(s "BRANCH") x 1) top)))))
+             nil)
+
            (defun ,(s "TRANSLATE") (x n)
              "words 0 .. N - 1 of NAME-CODE as the harness kernel -> its dword count in NAME-OUT, 0 when it
               was refused"
              (declare (type ,(s "XL") x) (type u32 n))
              (setf (,(s "COUNT") x) 0 (,(s "WHY") x) 0 (,(s "FAIL-PC") x) 0 (,(s "FAIL-OP") x) -1
-                   (,(s "PC") x) 0 (,(s "OP") x) -1
-                   (,(s "VGPRS") x) ,+rdnaxl-vtemp0+ (,(s "SGPRS") x) ,+rdnaxl-stemp0+)
-             (,(s "HARNESS-BEGIN") x)
-             (let ((ended 0))
-               (declare (type u1 ended))
-               (dotimes (i (min n ,code-words))
-                 (when (and (= ended 0) (= (,(s "WHY") x) 0))
-                   (let ((pc (* i ,bytes)))
-                     (declare (type u64 pc))
-                     (setf (,(s "PC") x) i (,(s "OP") x) -1)
-                     ,(let ((body `(let* ((word (aref (,(s "CODE") x) i)) (index (,decode word)))
-                                     (declare (type (unsigned-byte 64) word) (type s32 index))
-                                     (setf (,(s "OP") x) index)
-                                     (cond ((< index 0) (,(s "FAIL") x ,+gpuxl-why-encoding+))
-                                           ((or ,@(mapcar (lambda (e) `(= index ,e)) end-indexes))
-                                            ;; the end must hold whatever the state, as any instruction here
-                                            (let ((g (,(s "GUARD-STATIC") word)))
-                                              (declare (type s64 g))
-                                              (cond ((= g 1) (setq ended 1) 0)
-                                                    ((= g 0) 0)
-                                                    (t (,(s "FAIL") x ,+gpuxl-why-guard+)))))
-                                           (t (,(s "INSN") x index word pc))))))
-                        (if skip `(unless (= (,skip pc 0) 1) ,body) body)))))
-               (when (and (= ended 0) (= (,(s "WHY") x) 0)) (,(s "FAIL") x ,+gpuxl-why-open+))
-               (when (= (,(s "WHY") x) 0) (,(s "HARNESS-END") x))
-               (when (/= (,(s "WHY") x) 0) (setf (,(s "COUNT") x) 0))
-               (,(s "COUNT") x))))))))
+                   (,(s "PC") x) 0 (,(s "OP") x) -1 (,(s "VBASE") x) ,+rdnaxl-vtemp0+
+                   (,(s "VGPRS") x) ,+rdnaxl-vtemp0+ (,(s "SGPRS") x) ,+rdnaxl-stemp0+
+                   (,(s "DYNAMIC") x) 0)
+             (let ((m (min n ,code-words)))
+               (declare (type u32 m))
+               (,(s "DISCOVER") x m 0)
+               ;; a stack the walk cannot keep as a value: RDNA keeps none at run time yet
+               (when (and (= (,(s "WHY") x) 0) (= (,(s "RESTART") x) 1)) (,(s "FAIL") x ,+gpuxl-why-dynamic+))
+               (when (= (,(s "WHY") x) 0) (,(s "NUMBER-BLOCKS") x m 0))
+               (when (= (,(s "WHY") x) 0)
+                 (,(s "HARNESS-BEGIN") x)
+                 ;; one block that ends the program: its code alone, with no sweep
+                 (if (and (= (,(s "EXITB") x) 1) (= (aref (,(s "I-TERM") x) (aref (,(s "B-END") x) 0)) ,+xlt-exit+))
+                     (,(s "BLOCK-CODE") x 0)
+                     (,(s "SWEEP") x m))
+                 (when (= (,(s "WHY") x) 0) (,(s "HARNESS-END") x))))
+             (when (/= (,(s "WHY") x) 0) (setf (,(s "COUNT") x) 0))
+             (,(s "COUNT") x))))))))

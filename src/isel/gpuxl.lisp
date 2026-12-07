@@ -53,8 +53,11 @@
 (defconstant +gpuxl-why-crs+ 13)
 (defconstant +gpuxl-why-brx+ 14)
 (defconstant +gpuxl-why-room+ 15)
-;; a guard read at run time on a host that cannot mask an instruction yet (RDNA: EXEC)
+;; a guard with no plan on this host (RDNA; SPIR-V says +gpuxl-why-plan+)
 (defconstant +gpuxl-why-guard+ 16)
+;; a control stack the walk cannot keep as a value (two paths reach an instruction with two stacks, or a push
+;; under a condition read at run time) on a host that keeps none at run time (RDNA; SPIR-V's fallback keeps it)
+(defconstant +gpuxl-why-dynamic+ 17)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(gpuxl-guard-plan gpuxl-dag))
