@@ -38,9 +38,10 @@ Limits, said here once:
 - A frame of 0 or 1 byte inside a packet (DTX) gives silence for the frame's length. The reference conceals it
   (its PLC), which this decoder does not have. A refusal can stop a game, and silence keeps the stream in step.
   Its final range is 0, as the reference's.
-- Until the CELT synthesis is here, `opus-decode` refuses a hybrid or CELT-only frame, and a SILK-only frame with
-  a redundant CELT frame ([RFC6716] 4.5.1), with `opus-e-unimplemented` (-5, libopus's `OPUS_UNIMPLEMENTED`). It
-  reads each symbol of such a frame first, so `opus-final-range` is right after the refusal too.
+- Until the hybrid sum, the redundancy and the transitions are here, `opus-decode` refuses a hybrid frame, a frame
+  with a redundant CELT frame ([RFC6716] 4.5.1), and a frame after a change to or from CELT-only (4.5.2), with
+  `opus-e-unimplemented` (-5, libopus's `OPUS_UNIMPLEMENTED`). It reads each symbol of such a frame first, so
+  `opus-final-range` is right after the refusal too.
 - The LBRR frames of SILK (forward error correction, 4.2.5) are parsed, so that the bits after them are read
   correctly, and are not decoded.
 
@@ -62,8 +63,9 @@ Limits, said here once:
 | `celtdec.lisp` | the CELT decoder's state (the energies of the frame before and their history, the post-filter), its init and reset, and a CELT frame's symbols in the order of Table 56: silence, the post-filter, the transient and intra flags, the TF changes, the spreading, the boosts and the trim | 4.3, 4.3.1, 4.3.4.5, 4.3.7.1 | `celt_decode_with_ec`, `tf_decode`, `init_caps`, `opus_custom_decoder_init`, `OPUS_RESET_STATE` in `celt/celt.c` |
 | `celtnrg.lisp` | the energy envelope: the Laplace decoder, the coarse energy with its prediction in time and frequency, the fine energy and the last fine bits | 4.3.2 | `ec_laplace_decode` in `celt/laplace.c`, `unquant_coarse_energy`, `unquant_fine_energy`, `unquant_energy_finalise` in `celt/quant_bands.c`, with [RFC8251] section 8 |
 | `celtalo.lisp` | the bit allocation: the rows of Table 57 with the boosts, the trim and the caps, the interpolation, the skips, the intensity band and the dual stereo flag, and the split into fine energy and shape; the pulses of a band from its bits and back | 4.3.3 | `compute_allocation`, `interp_bits2pulses` in `celt/rate.c`, `get_pulses`, `bits2pulses`, `pulses2bits` in `celt/rate.h` |
-| `celtpvq.lisp` | the symbols of the shapes: the bands and their splits (the angle and the division of the bits), the TF change of the blocks, mid and side, intensity and dual stereo, the sign of a band of one bin, and the PVQ codewords decoded to pulses | 4.3.4 | `quant_all_bands`, `quant_band`, `compute_qn`, `bitexact_cos`, `bitexact_log2tan` in `celt/bands.c`, `alg_unquant` in `celt/vq.c`, `decode_pulses` in `celt/cwrs.c` |
-| `opusdec.lisp` | the decoder: its state, `opus-init`, `opus-reset`, `opus-decode` (the frames of a packet: SILK-only frames to samples; the symbols of the redundancy, of hybrid and CELT-only frames and of the redundant CELT frames), `opus-final-range` | 4, 4.5, 4.5.1 | `opus_decoder_init`, `opus_decode_native`, `opus_decode_frame` in `src/opus_decoder.c` |
+| `celtpvq.lisp` | the shapes: the bands and their splits (the angle and the division of the bits), the PVQ codewords decoded to pulses and normalized, the spreading, the Haar and Hadamard transforms of the TF change, mid and side with the stereo merge, intensity and dual stereo, the sign of a band of one bin, and the folding of the bands with no pulse | 4.3.4 | `quant_all_bands`, `quant_band`, `compute_qn`, `bitexact_cos`, `bitexact_log2tan`, `haar1`, `deinterleave_hadamard`, `interleave_hadamard`, `stereo_merge` in `celt/bands.c` (with [RFC8251] section 9), `alg_unquant`, `exp_rotation`, `renormalise_vector` in `celt/vq.c`, `decode_pulses` in `celt/cwrs.c` |
+| `celtsyn.lisp` | the synthesis: anti-collapse, the amplitudes and the denormalization, the inverse MDCT (an FFT of radix 2, 3, 4 and 5 between two rotations, the window and the overlap-add), the post-filter with its cross-fade, and the de-emphasis to 16-bit samples at the output rate | 4.3.5, 4.3.6, 4.3.7 | `anti_collapse`, `denormalise_bands` in `celt/bands.c`, `log2Amp` in `celt/quant_bands.c`, `clt_mdct_backward` in `celt/mdct.c`, `opus_ifft` in `celt/kiss_fft.c`, `compute_inv_mdcts`, `comb_filter`, `deemphasis` in `celt/celt.c` |
+| `opusdec.lisp` | the decoder: its state, `opus-init`, `opus-reset`, `opus-decode` (the frames of a packet: SILK-only and CELT-only frames to samples; the symbols of the redundancy, of hybrid frames and of the redundant CELT frames), `opus-final-range` | 4, 4.5, 4.5.1 | `opus_decoder_init`, `opus_decode_native`, `opus_decode_frame` in `src/opus_decoder.c` |
 
 ## Tests
 
@@ -91,11 +93,12 @@ Limits, said here once:
   - `opus_range` (`range.lisp`): each packet of the twelve vectors through `opus-decode` at 48 kHz in stereo.
     Each of the 20075 packets (SILK-only, hybrid and CELT-only, with and without a redundant CELT frame) ends
     with the encoder's final range from the `.bit` file.
-  - `opus_vectors` (`vectors.cmake`, `decode.lisp`): the SILK-only vectors (2, 3 and 4) through `opus-decode` at
+  - `opus_vectors` (`vectors.cmake`, `decode.lisp`): the SILK-only vectors (2, 3 and 4) and the CELT-only vectors
+    (1, 7 and 11) through `opus-decode` at
     8, 12, 16, 24 and 48 kHz, mono and stereo, as `run_vectors.sh` of Appendix A runs `opus_demo`. Each case
     gives the encoder's final range on every packet, and its PCM goes to `opus_compare` against the vector's
     `.dec` and `m.dec` files. The golden file keeps each quality and the SHA-1 of each PCM: those of `opus_demo`
-    of the fixed-point build of Appendix A with the [RFC8251] changes, on the same vectors (all 30 cases are
+    of the fixed-point build of Appendix A with the [RFC8251] changes, on the same vectors (all 60 cases are
     bit-identical). The `.dec` files come from the float build, so the qualities are below 100 except for
     stereo at 48 kHz.
   - `opus_gen_regen` and `opus_gen_regen_celt`: `gen/silktab.lisp` and `gen/celttab.lisp` against a fresh run of

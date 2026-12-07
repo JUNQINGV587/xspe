@@ -15,14 +15,14 @@
 ;;;; its own range coder: the final range is that of the frame XOR that of
 ;;;; the redundant frame.
 ;;;;
-;;;; This step decodes SILK-only frames to samples. Of the other frames it
-;;;; reads every symbol (SILK, the redundancy, CELT and the redundant CELT
-;;;; frame), so that the final range is exact, and keeps the state that
-;;;; the symbols change; then it refuses the frame with
-;;;; OPUS-E-UNIMPLEMENTED. Their samples, and the transitions between the
-;;;; modes (4.5.2: the concealment of the frame before for a change to or
-;;;; from CELT-only, the fade-out of CELT after a hybrid frame), come with
-;;;; the CELT synthesis.
+;;;; This step decodes SILK-only and CELT-only frames to samples. Of the
+;;;; other frames (hybrid frames, frames with a redundant CELT frame, and
+;;;; the first frame after a change to or from CELT-only) it reads every
+;;;; symbol, so that the final range is exact, and keeps the state that the
+;;;; symbols change; then it refuses the frame with OPUS-E-UNIMPLEMENTED.
+;;;; Their samples, and the transitions between the modes (4.5.2: the
+;;;; concealment of the frame before for a change to or from CELT-only, the
+;;;; fade-out of CELT after a hybrid frame), come in the next step.
 ;;;;
 ;;;; A frame of 0 or 1 byte (DTX, 4.5.1 of the reference's opus_decode_frame:
 ;;;; the PLC of the frame before) gives silence for the frame's length here,
@@ -52,7 +52,10 @@
   (ec-red (make-ec) :type ec)                  ; the range coder of a redundant CELT frame
   ;; a frame's SILK output, at FS, interleaved: 60 ms of stereo at 48 kHz
   (pcm-silk (make-array 5760 :element-type '(signed-byte 16) :initial-element 0)
-   :type (simple-array (signed-byte 16) (5760))))
+   :type (simple-array (signed-byte 16) (5760)))
+  ;; a frame's CELT output, at FS, interleaved: 20 ms of stereo at 48 kHz, then 5 ms of a redundant frame
+  (pcm-celt (make-array 2880 :element-type '(signed-byte 16) :initial-element 0)
+   :type (simple-array (signed-byte 16) (2880))))
 
 (defun opus-reset (st)
   "OPUS_RESET_STATE: the state at the start of a stream (4.5.2); the rate and the channels stay"
@@ -93,7 +96,7 @@
   (let ((cl (od-celt st)) (ec (od-ec-red st)))
     (setf (cl-start cl) 0)
     (ec-init ec ea len)
-    (celt-decode-frame cl ec len f5)
+    (celt-decode-frame cl ec len f5 (od-pcm-celt st) 1920)
     (cl-rng cl)))
 
 (defun opus-decode-frame (st ea len out at frame-size)
@@ -104,8 +107,8 @@
   (let* ((fs (od-fs st)) (ch (od-channels st)) (f20 (truncate fs 50)) (f5 (truncate fs 200)) (f2-5 (truncate fs 400))
          (audiosize (od-frame-size st)) (mode (od-mode st)) (ec (od-ec st)) (pcm (od-pcm-silk st))
          (cl (od-celt st)) (prev-mode (od-prev-mode st))
-         (redundancy 0) (celt-to-silk 0) (red-bytes 0) (red-rng 0) (celt-ret 0))
-    (declare (type (unsigned-byte 32) red-bytes red-rng) (type bit redundancy celt-to-silk)
+         (redundancy 0) (celt-to-silk 0) (red-bytes 0) (red-rng 0) (celt-ret 0) (transition 0))
+    (declare (type (unsigned-byte 32) red-bytes red-rng) (type bit redundancy celt-to-silk transition)
              (type (signed-byte 32) celt-ret))
     (when (< frame-size f2-5) (return-from opus-decode-frame opus-e-buffer-too-small))
     ;; DTX: silence for the frame's length (README.md)
@@ -114,6 +117,11 @@
         (dotimes (i (* n ch)) (opus-put-pcm out (+ (* at ch) i) 0))
         (setf (od-range-final st) 0)
         (return-from opus-decode-frame n)))
+    ;; 4.5.2: a change to or from CELT-only, with no redundant frame for it
+    (when (and (>= prev-mode 0)
+               (or (and (= mode mode-celt) (/= prev-mode mode-celt) (= (od-prev-redundancy st) 0))
+                   (and (/= mode mode-celt) (= prev-mode mode-celt))))
+      (setq transition 1))
     (when (> audiosize frame-size) (return-from opus-decode-frame opus-e-bad-arg))
     (ec-init ec ea len)
     ;; 4.2: the SILK layer, again from a cleared state after a CELT-only frame; 16 kHz in a hybrid frame
@@ -152,7 +160,7 @@
         (celt-reset cl))
       (setf (cl-start cl) (if (= mode mode-hybrid) 17 0))
       (when (> len 1)
-        (setq celt-ret (celt-decode-frame cl ec len (min f20 audiosize)))))
+        (setq celt-ret (celt-decode-frame cl ec len (min f20 audiosize) (od-pcm-celt st) 0))))
     (when (and (= redundancy 1) (= celt-to-silk 0))
       (celt-reset cl)
       (setq red-rng (opus-decode-redundant st (+ ea len) red-bytes f5)))
@@ -160,8 +168,12 @@
           (od-prev-mode st) mode
           (od-prev-redundancy st) (if (and (= redundancy 1) (= celt-to-silk 0)) 1 0))
     (when (< celt-ret 0) (return-from opus-decode-frame celt-ret))
-    (when (or (/= mode mode-silk) (= redundancy 1)) (return-from opus-decode-frame opus-e-unimplemented))
-    (dotimes (i (* audiosize ch)) (opus-put-pcm out (+ (* at ch) i) (aref pcm i)))
+    ;; not yet: the hybrid sum, the redundant frames and the transitions between the modes
+    (when (or (= mode mode-hybrid) (= redundancy 1) (= transition 1))
+      (return-from opus-decode-frame opus-e-unimplemented))
+    (if (= mode mode-celt)
+        (dotimes (i (* audiosize ch)) (opus-put-pcm out (+ (* at ch) i) (aref (od-pcm-celt st) i)))
+        (dotimes (i (* audiosize ch)) (opus-put-pcm out (+ (* at ch) i) (aref pcm i))))
     audiosize))
 
 (defun opus-decode (st ea len out max)

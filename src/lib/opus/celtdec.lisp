@@ -19,11 +19,10 @@
 ;;;;   energy bits (4.3.2.2).
 ;;;;
 ;;;; The decoder keeps the energies of the frame before and their history
-;;;; (oldBandE, oldLogE, oldLogE2, backgroundLogE) and the post-filter of
-;;;; the frame before. This step reads every symbol, so that the final
-;;;; range of each frame is exact, and keeps the energies. The shapes become
-;;;; vectors and the vectors become samples (4.3.4 to 4.3.7) in the next
-;;;; step.
+;;;; (oldBandE, oldLogE, oldLogE2, backgroundLogE), the post-filter of the
+;;;; frame before, and the samples that the synthesis keeps (celtsyn.lisp).
+;;;; The shapes of the bands become vectors (celtpvq.lisp), and the vectors
+;;;; become the samples of the frame (4.3.5 to 4.3.7, celtsyn.lisp).
 ;;;;
 ;;;; The reference is celt_decode_with_ec, tf_decode, init_caps,
 ;;;; opus_custom_decoder_init and OPUS_RESET_STATE of celt/celt.c in
@@ -127,7 +126,30 @@
   (iy (make-array 176 :element-type '(signed-byte 32) :initial-element 0)
    :type (simple-array (signed-byte 32) (176)))
   (u (make-array 130 :element-type '(unsigned-byte 32) :initial-element 0)
-   :type (simple-array (unsigned-byte 32) (130))))
+   :type (simple-array (unsigned-byte 32) (130)))
+  ;; the synthesis (celtpvq.lisp, celtsyn.lisp): the normalized vectors and their work, the collapse mask of
+  ;; each band of each channel, the amplitudes of the bands, the bins of each channel (Q12)
+  (nrm (make-array 3872 :element-type '(signed-byte 16) :initial-element 0)
+   :type (simple-array (signed-byte 16) (3872)))
+  (collapse (make-array 42 :element-type '(unsigned-byte 8) :initial-element 0)
+   :type (simple-array (unsigned-byte 8) (42)))
+  (band-e (make-array 42 :element-type '(signed-byte 32) :initial-element 0)
+   :type (simple-array (signed-byte 32) (42)))
+  (freq (make-array 1920 :element-type '(signed-byte 32) :initial-element 0)
+   :type (simple-array (signed-byte 32) (1920)))
+  ;; the work of the inverse MDCT: its output with the overlap, and the FFT's complex values (re, im)
+  (imdct-x (make-array 1080 :element-type '(signed-byte 32) :initial-element 0)
+   :type (simple-array (signed-byte 32) (1080)))
+  (fft-f (make-array 960 :element-type '(signed-byte 32) :initial-element 0)
+   :type (simple-array (signed-byte 32) (960)))
+  (fft-f2 (make-array 960 :element-type '(signed-byte 32) :initial-element 0)
+   :type (simple-array (signed-byte 32) (960)))
+  ;; kept from frame to frame: 2048 samples of each channel and the overlap after them (decode_mem), and the
+  ;; de-emphasis memory
+  (decode-mem (make-array 4336 :element-type '(signed-byte 32) :initial-element 0)
+   :type (simple-array (signed-byte 32) (4336)))
+  (preemph-mem (make-array 2 :element-type '(signed-byte 32) :initial-element 0)
+   :type (simple-array (signed-byte 32) (2))))
 
 (defun celt-reset (cl)
   "OPUS_RESET_STATE: the state after the rate and the bands cleared; the history energies at -28 dB"
@@ -137,7 +159,9 @@
         (cl-pf-tapset cl) 0 (cl-pf-tapset-old cl) 0)
   (dotimes (i 42)
     (setf (aref (cl-old-band-e cl) i) 0 (aref (cl-background-log-e cl) i) 0
-          (aref (cl-old-log-e cl) i) (* -28 1024) (aref (cl-old-log-e2 cl) i) (* -28 1024))))
+          (aref (cl-old-log-e cl) i) (* -28 1024) (aref (cl-old-log-e2 cl) i) (* -28 1024)))
+  (dotimes (i 4336) (setf (aref (cl-decode-mem cl) i) 0))
+  (setf (aref (cl-preemph-mem cl) 0) 0 (aref (cl-preemph-mem cl) 1) 0))
 
 (defun celt-init (cl rate channels)
   "celt_decoder_init: CL for the output RATE (8, 12, 16, 24 or 48 kHz) and CHANNELS, all bands, then reset"
@@ -176,11 +200,11 @@
       (setf (aref (cl-cap cl) i)
             (ash (* (+ (aref *celt-u8* (+ celt-cache-caps50 (* celt-nb-ebands (+ (* 2 lm) c -1)) i)) 64) c n) -2)))))
 
-(defun celt-decode-frame (cl ec len frame-size)
-  "celt_decode_with_ec: the CELT frame of LEN bytes that EC reads, FRAME-SIZE samples at the output rate ->
-   FRAME-SIZE, or an error. This step reads the symbols and keeps the energies; the samples come with the
-   synthesis"
-  (declare (type celt cl) (type ec ec) (type (unsigned-byte 32) len frame-size))
+(defun celt-decode-frame (cl ec len frame-size pcm at)
+  "celt_decode_with_ec: the CELT frame of LEN bytes that EC reads, FRAME-SIZE samples at the output rate, into
+   PCM from AT, interleaved -> FRAME-SIZE, or an error"
+  (declare (type celt cl) (type ec ec) (type (unsigned-byte 32) len frame-size)
+           (type (simple-array (signed-byte 16) (2880)) pcm) (type (signed-byte 32) at))
   (let* ((c (cl-stream-channels cl)) (start (cl-start cl)) (end (cl-end cl))
          (n (* frame-size (cl-downsample cl))) (lm -1) (old (cl-old-band-e cl)))
     (declare (type (signed-byte 32) lm))
@@ -188,6 +212,7 @@
       (when (and (< lm 0) (= (ash celt-short-mdct-size l) n)) (setq lm l)))
     (when (or (< lm 0) (> len 1275)) (return-from celt-decode-frame opus-e-bad-arg))
     (setf (cl-lm cl) lm)
+    (celt-clear-x cl c n start end (ash 1 lm))
     ;; a mono frame predicts from the louder channel of the frame before
     (when (= c 1)
       (dotimes (i celt-nb-ebands)
@@ -248,8 +273,8 @@
         (celt-quant-all-bands cl ec start end c lm (- (ash total-bits bitres) rsv))
         (setf (cl-anti-collapse-on cl) (if (> rsv 0) (ec-dec-bits ec 1) 0)))
       (celt-unquant-energy-finalise cl ec start end (- total-bits (ec-tell ec)) c)
-      (when (= silence 1)
-        (dotimes (i (* c celt-nb-ebands)) (setf (aref old i) (* -28 1024))))
+      ;; 4.3.5 to 4.3.7.1: the samples of the frame (celtsyn.lisp)
+      (celt-synthesis cl c lm n)
       ;; the post-filter of this frame becomes that of the frame before
       (setf (cl-pf-period-old cl) (cl-pf-period cl) (cl-pf-gain-old cl) (cl-pf-gain cl)
             (cl-pf-tapset-old cl) (cl-pf-tapset cl)
@@ -273,5 +298,7 @@
               (let ((k (+ (* ch celt-nb-ebands) i)))
                 (setf (aref old k) 0 (aref log-e k) (* -28 1024) (aref log-e2 k) (* -28 1024)))))))
       (setf (cl-rng cl) (ec-rng ec))
+      ;; 4.3.7.2: the de-emphasis, to the output rate
+      (celt-deemphasis cl n (cl-channels cl) pcm at)
       (when (= (ec-error ec) 1) (setf (cl-error cl) 1))
       (if (> (ec-tell ec) total-bits) opus-e-internal-error frame-size))))

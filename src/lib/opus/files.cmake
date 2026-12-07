@@ -17,4 +17,5 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/celtnrg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/celtalo.lisp
     ${CMAKE_CURRENT_LIST_DIR}/celtpvq.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/celtsyn.lisp
     ${CMAKE_CURRENT_LIST_DIR}/opusdec.lisp)
