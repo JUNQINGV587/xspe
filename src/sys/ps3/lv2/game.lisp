@@ -473,9 +473,39 @@
 (defhle "cellGame" "cellGameGetDiscContentInfoUpdatePath" ((update-path u32))
   (if (= update-path 0) cell_game_error_param cell_ok))
 
+;;; ---- the system's error dialog over the game's content ------------------------------------------
+;;;; Broken game data, a broken HDD game or too little space, and with the _EXIT types the
+;;;; application ended after it ([RPCS3] Modules/cellGame.cpp and cellMsgDialog.cpp, facts only).
+;;;; As msgdlg.lisp's dialogs, it has no screen: its message goes to the log and the user answers
+;;;; at once, so an _EXIT type asks the game to end (CELL_SYSUTIL_REQUEST_EXITGAME) as the
+;;;; console's does when its OK is pressed.
+
+(defconstant cell_game_errdialog_broken_gamedata 0)
+(defconstant cell_game_errdialog_broken_hddgame 1)
+(defconstant cell_game_errdialog_nospace 2)
+(defconstant cell_game_errdialog_exit 100)          ; the same three, the application ended after
+
+(defhle "cellGame" "cellGameContentErrorDialog" ((type s32) (need-kb s32) (dir-name u32))
+  (let* ((exit (if (>= type cell_game_errdialog_exit) 1 0))
+         (kind (- type (* exit cell_game_errdialog_exit)))
+         (n (if (= dir-name 0) 0 (guest-strnlen dir-name cell_game_dirname_size))))
+    (declare (type (unsigned-byte 1) exit) (type (signed-byte 32) kind) (type (unsigned-byte 32) n))
+    (cond ((not (<= cell_game_errdialog_broken_gamedata kind cell_game_errdialog_nospace)) cell_game_error_param)
+          ((= n cell_game_dirname_size) cell_game_error_param)
+          (t (lib:say-on 0 "game: the system's error dialog, type " (dec type) ": ")
+             (cond ((= kind cell_game_errdialog_broken_gamedata) (lib:say-on 0 "the game data is broken"))
+                   ((= kind cell_game_errdialog_broken_hddgame) (lib:say-on 0 "the HDD game is broken"))
+                   (t (lib:say-on 0 "not enough space, " (dec need-kb) " KB more needed")))
+             (if (= dir-name 0)
+                 (lib:say-on 0 ", no directory named")
+                 (lib:say-on 0 ", directory " (text dir-name n)))
+             (if (= exit 1) (lib:say 0 "; the game is asked to end") (lib:say 0 "; the game goes on"))
+             (when (= exit 1) (sysutil-post-event cell_sysutil_request_exitgame 0))
+             cell_ok))))
+
 (defhle-todo "cellGame"
   "cellGameDeleteGameData" "cellGameSetParamString"
-  "cellGameContentErrorDialog" "cellGameGetLocalWebContentPath"
+  "cellGameGetLocalWebContentPath"
   "cellGameThemeInstall" "cellGameThemeInstallFromBuffer")
 
 ;;; ---- the system cache (cellSysutil) ----------------------------------------------------

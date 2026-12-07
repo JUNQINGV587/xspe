@@ -76,4 +76,12 @@ ok boot check of a game on the HDD
 ok its title id, from the directory's PARAM.SFO
 ok its paths
 ok boot check without a name
+game: the system's error dialog, type 2: not enough space, 1234 KB more needed, directory NPXX00001; the game goes on
+ok not enough space: said, the game goes on
+game: the system's error dialog, type 0: the game data is broken, no directory named; the game goes on
+ok broken game data, no directory: said
+game: the system's error dialog, type 101: the HDD game is broken, directory NPXX00001; the game is asked to end
+ok a broken HDD game of the _EXIT type: the game is asked to end
+ok types 3 and 103: CELL_GAME_ERROR_PARAM
+ok a directory name with no end in its 32 bytes: CELL_GAME_ERROR_PARAM
 [exit 0]

@@ -273,3 +273,23 @@
   (call cpu gm (nid "cellGameBootCheck") type attr 0 0)
   (check "boot check without a name" (list (r3 cpu) (mem-read 32 type)) (list cell_ok cell_game_gametype_hdd))
   (call cpu gm (nid "cellGameContentPermit") p1 p2))
+
+;;; ---- the system's error dialog over the game's content: said, an _EXIT type asks the game to end -----
+(hle-reset)
+(let* ((cpu (make-cpu)) (gm (hle-module "cellGame")) (dir (+ *m* #x20)))
+  (poke-string dir "NPXX00001")
+  (call cpu gm (nid "cellGameContentErrorDialog") 2 1234 dir)
+  (check "not enough space: said, the game goes on" (list (r3 cpu) *sysutil-ev-count*) (list cell_ok 0))
+  (call cpu gm (nid "cellGameContentErrorDialog") 0 0 0)
+  (check "broken game data, no directory: said" (list (r3 cpu) *sysutil-ev-count*) (list cell_ok 0))
+  (call cpu gm (nid "cellGameContentErrorDialog") 101 0 dir)
+  (check "a broken HDD game of the _EXIT type: the game is asked to end"
+         (list (r3 cpu) *sysutil-ev-count* (aref *sysutil-ev-status* *sysutil-ev-head*))
+         (list cell_ok 1 cell_sysutil_request_exitgame))
+  (check "types 3 and 103: CELL_GAME_ERROR_PARAM"
+         (list (progn (call cpu gm (nid "cellGameContentErrorDialog") 3 0 0) (r3 cpu))
+               (progn (call cpu gm (nid "cellGameContentErrorDialog") 103 0 0) (r3 cpu)))
+         (list cell_game_error_param cell_game_error_param))
+  (guest-fill dir 32 #x41)
+  (call cpu gm (nid "cellGameContentErrorDialog") 0 0 dir)
+  (check "a directory name with no end in its 32 bytes: CELL_GAME_ERROR_PARAM" (r3 cpu) cell_game_error_param))
