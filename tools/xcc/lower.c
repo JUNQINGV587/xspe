@@ -36,7 +36,9 @@ enum {
 	O_ZEXT = 0x18, O_SEXT, O_LI, O_LIH, O_ADDI,
 	O_LD = 0x20, O_ST,
 	O_BR = 0x30, O_BNZ, O_BZ, O_CALL, O_CALLR, O_JR,
-	O_HALT = 0x3F
+	O_HALT = 0x3F,
+	O_FADD = 0x40, O_FSUB, O_FMUL, O_FDIV, O_FSQRT,
+	O_FEQ = 0x48, O_FNE, O_FLT, O_FLE, O_FCVT, O_ITOF, O_UTOF, O_FTOI, O_FTOU
 };
 enum { SH_DAB, SH_DA, SH_DAI, SH_IAB, SH_DI, SH_AI, SH_I, SH_A };
 static const struct {
@@ -55,6 +57,11 @@ static const struct {
 	{O_LD, SH_DAI, 1, "ld"}, {O_ST, SH_IAB, 1, "st"},
 	{O_BR, SH_I, 0, "br"}, {O_BNZ, SH_AI, 0, "bnz"}, {O_BZ, SH_AI, 0, "bz"},
 	{O_CALL, SH_I, 0, "call"}, {O_CALLR, SH_A, 0, "callr"}, {O_JR, SH_A, 0, "jr"},
+	{O_FADD, SH_DAB, 1, "fadd"}, {O_FSUB, SH_DAB, 1, "fsub"}, {O_FMUL, SH_DAB, 1, "fmul"},
+	{O_FDIV, SH_DAB, 1, "fdiv"}, {O_FSQRT, SH_DA, 1, "fsqrt"},
+	{O_FEQ, SH_DAB, 1, "feq"}, {O_FNE, SH_DAB, 1, "fne"}, {O_FLT, SH_DAB, 1, "flt"},
+	{O_FLE, SH_DAB, 1, "fle"}, {O_FCVT, SH_DA, 1, "fcvt"}, {O_ITOF, SH_DA, 1, "itof"},
+	{O_UTOF, SH_DA, 1, "utof"}, {O_FTOI, SH_DA, 1, "ftoi"}, {O_FTOU, SH_DA, 1, "ftou"},
 };
 
 #define R_LR 254
@@ -348,6 +355,8 @@ tw(uint32_t t, int *sgn)
 		*sgn = 0;
 	if (isptr(t))
 		return wcode(L.tg->size_ptr);
+	if (CT.kind[t] == CT_FLOAT || CT.kind[t] == CT_DOUBLE)
+		return CT.kind[t] == CT_FLOAT ? 2 : 3;	/* the bits */
 	if (!ct_is_int(t))
 		return -1;
 	s = ct_scalar(t);
@@ -378,6 +387,33 @@ static int
 isbool(uint32_t t)
 {
 	return CT.kind[ct_unqual(t)] == CT_BOOL;
+}
+
+/* float or double: binary32 or binary64, its bits in a register */
+static int
+isflt(uint32_t t)
+{
+	int k = CT.kind[ct_unqual(t)];
+
+	return k == CT_FLOAT || k == CT_DOUBLE;
+}
+
+/* the bits of v as a value of the floating type t */
+static uint64_t
+fbits(uint32_t t, double v)
+{
+	uint64_t u = 0;
+
+	if (CT.kind[ct_unqual(t)] == CT_FLOAT) {
+		float f = (float)v;
+		uint32_t b;
+
+		memcpy(&b, &f, sizeof b);
+		u = b;
+	} else {
+		memcpy(&u, &v, sizeof u);
+	}
+	return u;
 }
 
 /* a struct or a union: its value is the address of its bytes */
@@ -412,6 +448,30 @@ conv(uint32_t r, uint32_t from, uint32_t to, uint32_t s)
 		return;			/* the same bytes */
 	fw = need(from, &fs, "a conversion from a value");
 	tw_ = need(to, &ts, "a conversion to a value");
+	if (isflt(from) && isflt(to)) {
+		if (tw_ != fw)
+			word(O_FCVT, tw_, r, r, 0);
+		return;
+	}
+	if (isflt(to)) {
+		/* an integer's value at 64 bits, then rounded */
+		if (fs && fw < 3)
+			word(O_SEXT, fw, r, r, 0);
+		word(fs ? O_ITOF : O_UTOF, tw_, r, r, 0);
+		return;
+	}
+	if (isflt(from)) {
+		if (isbool(to)) {
+			imm32(O_LI, s, 0);
+			word(O_FNE, fw, r, r, s);
+			return;
+		}
+		/* toward zero at 64 bits, then the type's low bits */
+		word(ts ? O_FTOI : O_FTOU, fw, r, r, 0);
+		if (tw_ < 3)
+			word(O_ZEXT, tw_, r, r, 0);
+		return;
+	}
 	if (isbool(to)) {
 		if (!isbool(from)) {
 			imm32(O_LI, s, 0);
@@ -689,6 +749,64 @@ const_addr(uint32_t n, uint64_t *v)
 	return 0;
 }
 
+/* the value of the arithmetic constant expression n ([C23] 6.6), rounded to
+ * its type at each step as the program would round it: 0 if n is not one */
+static int
+const_flt(uint32_t n, double *v)
+{
+	uint32_t t = ct_unqual(A_.ty[n]), a = A_.a[n];
+	double x, y;
+	int64_t k;
+
+	if (ct_is_int(t) && cf_const_int(L.u, n, &k)) {
+		*v = ct_is_signed(t) ? (double)k : (double)(uint64_t)k;
+		return 1;
+	}
+	switch (A_.kind[n]) {
+	case CA_FNUM:
+		x = A_.fv[n];
+		break;
+	case CA_CAST: case CA_PLUS:
+		if (ct_is_int(ct_unqual(A_.ty[a])) && cf_const_int(L.u, a, &k)) {
+			/* an integer converted once, not through a double */
+			int sg = ct_is_signed(ct_unqual(A_.ty[a]));
+
+			if (CT.kind[t] == CT_FLOAT)
+				x = sg ? (float)k : (float)(uint64_t)k;
+			else
+				x = sg ? (double)k : (double)(uint64_t)k;
+			break;
+		}
+		if (!const_flt(a, &x))
+			return 0;
+		break;
+	case CA_NEG:
+		if (!const_flt(a, &x))
+			return 0;
+		x = -x;
+		break;
+	case CA_BIN:
+		if (!const_flt(a, &x) || !const_flt(A_.b[n], &y))
+			return 0;
+		switch (A_.iv[n]) {
+		case '+': x = x + y; break;
+		case '-': x = x - y; break;
+		case '*': x = x * y; break;
+		case '/': x = x / y; break;
+		default: return 0;
+		}
+		break;
+	default:
+		return 0;
+	}
+	if (CT.kind[t] == CT_FLOAT)
+		x = (float)x;
+	else if (CT.kind[t] != CT_DOUBLE)
+		return 0;
+	*v = x;
+	return 1;
+}
+
 /* the subobject that the element e of a braced list for an object of type t
  * initialises ([C23] 6.7.11): its type, and its offset in *off. *pos is
  * the place of the next element in t, which a designator moves. */
@@ -765,7 +883,13 @@ init_data(uint32_t t, uint32_t n, uint32_t off)
 	if (CT.kind[t] == CT_ARRAY || isagg(t))
 		refuse("an initialiser of an aggregate without braces");
 	need(t, NULL, "an initialiser of a static object");
-	if (!cf_const_int(L.u, n, &v)) {
+	if (isflt(t)) {
+		double f;
+
+		if (!const_flt(n, &f))
+			refuse("an initialiser of a static object that is not an arithmetic constant");
+		v = (int64_t)fbits(t, f);
+	} else if (!cf_const_int(L.u, n, &v)) {
 		uint64_t a;
 
 		if ((!isptr(t) && tw(t, NULL) != wcode(L.tg->size_ptr)) || !const_addr(n, &a))
@@ -1136,6 +1260,28 @@ load(uint32_t t, int d)
 	mem(O_LD, need(t, NULL, "a value"), R(d), R(d), 0);
 }
 
+/* whether the scalar n is not zero, to R(d): its value, or for a floating
+ * one 1 or 0 (-0 is zero, a NaN is not) */
+static void
+truth(uint32_t n, int d)
+{
+	gen(n, d);
+	if (isflt(A_.ty[n])) {
+		imm32(O_LI, R(d + 1), 0);
+		word(O_FNE, tw(A_.ty[n], NULL), R(d), R(d), R(d + 1));
+	}
+}
+
+/* what ++ and -- add to an object of type t: a pointer's element size, 1
+ * or 1.0 */
+static uint64_t
+step(uint32_t t)
+{
+	if (isptr(t))
+		return objsize(CT.base[ct_unqual(t)], "pointer arithmetic");
+	return isflt(t) ? fbits(t, 1.0) : 1;
+}
+
 /* SIZE bytes from the address in src to the address in dst, in the widest
  * accesses ALIGN allows; dst and src are read only, R(d) to R(d + 4) are
  * free. A copy above 128 bytes is a loop. */
@@ -1187,6 +1333,8 @@ converts(uint32_t from, uint32_t to)
 		return 0;
 	fw = need(from, &fs, "a conversion from a value");
 	tw_ = need(to, NULL, "a conversion to a value");
+	if (isflt(from) || isflt(to))
+		return !(isflt(from) && isflt(to) && fw == tw_);
 	if (isbool(to))
 		return !isbool(from);
 	return tw_ < fw || (tw_ > fw && fs);
@@ -1288,6 +1436,17 @@ binary(int64_t op, uint32_t ta, uint32_t tb, int d, uint32_t ra, uint32_t rb)
 			b = cv(b, R(d + 1), tb, tu, s);
 		}
 		w = need(tu, &sg, "a comparison");
+		if (isflt(tu)) {
+			switch (op) {
+			case '<': word(O_FLT, w, o, a, b); break;
+			case '>': word(O_FLT, w, o, b, a); break;
+			case CO_LE: word(O_FLE, w, o, a, b); break;
+			case CO_GE: word(O_FLE, w, o, b, a); break;
+			case CO_EQ: word(O_FEQ, w, o, a, b); break;
+			default: word(O_FNE, w, o, a, b); break;
+			}
+			return ct_basic(CT_INT);
+		}
 		switch (op) {
 		case '<': word(sg ? O_LTS : O_LTU, w, o, a, b); break;
 		case '>': word(sg ? O_LTS : O_LTU, w, o, b, a); break;
@@ -1302,6 +1461,16 @@ binary(int64_t op, uint32_t ta, uint32_t tb, int d, uint32_t ra, uint32_t rb)
 	a = cv(a, o, ta, tu, s);
 	b = cv(b, R(d + 1), tb, tu, s);
 	w = need(tu, &sg, "arithmetic");
+	if (isflt(tu)) {
+		switch (op) {
+		case '+': word(O_FADD, w, o, a, b); break;
+		case '-': word(O_FSUB, w, o, a, b); break;
+		case '*': word(O_FMUL, w, o, a, b); break;
+		case '/': word(O_FDIV, w, o, a, b); break;
+		default: refuse("the operator %lld on a floating value", (long long)op);
+		}
+		return tu;
+	}
 	switch (op) {
 	case '+': word(O_ADD, w, o, a, b); break;
 	case '-': word(O_SUB, w, o, a, b); break;
@@ -1341,6 +1510,18 @@ va_area(uint32_t n, int d)
 	return 1;
 }
 
+/* an argument with no parameter's type: the default argument promotions
+ * ([C23] 6.5.3.3): the integer promotions, a float to a double */
+static uint32_t
+argpromote(uint32_t t)
+{
+	if (isptr(t))
+		return ptrint();
+	if (CT.kind[ct_unqual(t)] == CT_FLOAT)
+		return ct_basic(CT_DOUBLE);
+	return ct_promote(t);
+}
+
 /* the named argument i of the call n of a function of type ft, as its
  * parameter's type has it, to R(d); a struct or union is the address of a
  * copy the callee owns (a call's result or a compound literal is one
@@ -1349,8 +1530,7 @@ static void
 argument(uint32_t n, uint32_t ft, uint32_t i, int d)
 {
 	uint32_t a = A_.lst[A_.b[n] + i];
-	uint32_t pt = i < CT.nf[ft] ? CT.fty[CT.fst[ft] + i] :
-	    isptr(A_.ty[a]) ? ptrint() : ct_promote(A_.ty[a]);
+	uint32_t pt = i < CT.nf[ft] ? CT.fty[CT.fst[ft] + i] : argpromote(A_.ty[a]);
 
 	if (isagg(pt)) {
 		uint32_t t = ct_unqual(pt);
@@ -1416,7 +1596,7 @@ call(uint32_t n, int d)
 				copy(R(dv + 1), R(dv), CT.size[ct_unqual(t)],
 				    CT.align[ct_unqual(t)], dv + 2);
 			} else {
-				uint32_t pt = isptr(t) ? ptrint() : ct_promote(t);
+				uint32_t pt = argpromote(t);
 
 				need(pt, NULL, "a variable argument");
 				gen(a, dv);
@@ -1516,6 +1696,12 @@ gen(uint32_t n, int d)
 		gen(a, d);
 		conv(R(d), A_.ty[a], t, R(d + 1));
 		w = need(t, NULL, "arithmetic");
+		if (isflt(t)) {
+			/* the sign bit flipped, a NaN's too ([C23] F.3) */
+			konst(R(d + 1), 1ull << ((8u << w) - 1));
+			word(O_XOR, w, R(d), R(d), R(d + 1));
+			return;
+		}
 		imm32(O_LI, R(d + 1), k == CA_NEG ? 0 : -1);
 		if (k == CA_NEG)
 			word(O_SUB, w, R(d), R(d + 1), R(d));
@@ -1526,7 +1712,7 @@ gen(uint32_t n, int d)
 		gen(a, d);
 		w = need(A_.ty[a], NULL, "a test");
 		imm32(O_LI, R(d + 1), 0);
-		word(O_EQ, w, R(d), R(d), R(d + 1));
+		word(isflt(A_.ty[a]) ? O_FEQ : O_EQ, w, R(d), R(d), R(d + 1));
 		return;
 	case CA_BIN: {
 		uint32_t ra, rb;
@@ -1549,9 +1735,9 @@ gen(uint32_t n, int d)
 		l2 = newlab();
 		need(A_.ty[a], NULL, "a test");
 		need(A_.ty[b], NULL, "a test");
-		gen(a, d);
+		truth(a, d);
 		branch(k == CA_LAND ? O_BZ : O_BNZ, R(d), l1);
-		gen(b, d);
+		truth(b, d);
 		branch(k == CA_LAND ? O_BZ : O_BNZ, R(d), l1);
 		imm32(O_LI, R(d), k == CA_LAND ? 1 : 0);
 		branch(O_BR, 0, l2);
@@ -1563,7 +1749,7 @@ gen(uint32_t n, int d)
 		l1 = newlab();
 		l2 = newlab();
 		need(A_.ty[a], NULL, "a test");
-		gen(a, d);
+		truth(a, d);
 		branch(O_BZ, R(d), l1);
 		gen(b, d);
 		conv(R(d), A_.ty[b], t, R(d + 1));
@@ -1628,18 +1814,18 @@ gen(uint32_t n, int d)
 			uint32_t r = L.symreg[A_.iv[a]];
 
 			move(R(d + 1), r);
-			konst(R(d + 2), isptr(A_.ty[a]) ?
-			    objsize(CT.base[ct_unqual(A_.ty[a])], "pointer arithmetic") : 1);
-			word(k == CA_PREINC || k == CA_POSTINC ? O_ADD : O_SUB, w, r,
+			konst(R(d + 2), step(A_.ty[a]));
+			word(isflt(A_.ty[a]) ? (k == CA_PREINC || k == CA_POSTINC ? O_FADD : O_FSUB) :
+			    k == CA_PREINC || k == CA_POSTINC ? O_ADD : O_SUB, w, r,
 			    R(d + 1), R(d + 2));
 			move(R(d), k == CA_PREINC || k == CA_PREDEC ? r : R(d + 1));
 			return;
 		}
 		addr(a, d);
 		mem(O_LD, w, R(d + 1), R(d), 0);
-		konst(R(d + 2), isptr(A_.ty[a]) ?
-		    objsize(CT.base[ct_unqual(A_.ty[a])], "pointer arithmetic") : 1);
-		word(k == CA_PREINC || k == CA_POSTINC ? O_ADD : O_SUB, w, R(d + 3),
+		konst(R(d + 2), step(A_.ty[a]));
+		word(isflt(A_.ty[a]) ? (k == CA_PREINC || k == CA_POSTINC ? O_FADD : O_FSUB) :
+		    k == CA_PREINC || k == CA_POSTINC ? O_ADD : O_SUB, w, R(d + 3),
 		    R(d + 1), R(d + 2));
 		mem(O_ST, w, R(d + 3), R(d), 0);
 		move(R(d), k == CA_PREINC || k == CA_PREDEC ? R(d + 3) : R(d + 1));
@@ -1652,7 +1838,9 @@ gen(uint32_t n, int d)
 		load(t, d);
 		return;
 	case CA_FNUM:
-		refuse("a floating constant");
+		need(t, NULL, "a constant");
+		konst(R(d), fbits(t, A_.fv[n]));
+		return;
 	}
 	refuse("this kind of expression (%d)", k);
 }
@@ -1877,6 +2065,10 @@ static uint32_t
 test(uint32_t n)
 {
 	need(A_.ty[n], NULL, "a test");
+	if (isflt(A_.ty[n])) {
+		truth(n, 0);
+		return R(0);
+	}
 	return val(n, 0);
 }
 

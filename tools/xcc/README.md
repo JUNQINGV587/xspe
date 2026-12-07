@@ -102,6 +102,15 @@ expressions still copy the value to an expression register first.
 A conversion is `zext` (to a narrower type) or `sext` (from a signed type to
 a wider one). A value of type `bool` is 0 or 1 in 8 bits.
 
+A `float` or `double` is its bits, binary32 or binary64 (`FLT_EVAL_METHOD` 0),
+worked on with the bitcode's floating instructions. An integer becomes a
+float from its value at 64 bits (`itof`, `utof`), a float an integer at 64
+bits toward zero (`ftoi`, `ftou`) and then the type's low bits. Unary minus
+flips the sign bit, and a float is true where it is not equal to zero (a NaN
+is). A `float` argument with no parameter's type is passed as a `double`.
+A static object's floating initialiser is worked out when xcc runs, rounded
+at each step as the program would round it.
+
 A struct or union is a value by its address. An argument of such a type is
 the address of a copy that the callee owns (the caller makes it, unless the
 argument is a call's result or a compound literal, which are copies
@@ -124,7 +133,7 @@ and the next ones follow it; each element has the type of what it
 initialises.
 
 `lower.c` refuses, with a message that names the function and the reason:
-floating types, bit-fields, a string literal with a prefix (`L""`), braces
+`long double`, bit-fields, a string literal with a prefix (`L""`), braces
 left out of a nested initialiser, a function or object that no file
 defines, a frame above 32752 bytes, and a big-endian target.
 
