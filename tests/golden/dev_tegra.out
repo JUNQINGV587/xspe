@@ -127,6 +127,7 @@ ok gm20b: NDIV_SLOWDOWN EN_DYNRAMP: the ramp done (DYNRAMP_DONE_SYNCED)
 ok gm20b: no ramp: not done
 ok gm20b: FB_FLUSH, L2 invalidate, clean, flush: neither pending nor outstanding
 ok gm20b: MMU_VPR_INFO: the fetch done, the index kept
+ok gm20b: MMU_CTRL: the PRI FIFO empty, space 8, the rest as written
 ok dfll: disabled: the monitor says no rate, no sample ended
 ok dfll: disabled: no output sent
 ok dfll: closed in sample 1: sample 1 ended, the old rate

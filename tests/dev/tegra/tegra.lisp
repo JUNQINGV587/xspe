@@ -555,7 +555,9 @@
          (loop for r in '(#x70000 #x70004 #x7000C #x70010) collect (progn (tgm20b-write r 1 +all+) (tgm20b-read r)))
          '(0 0 0 0))
   (tgm20b-write #x100CD0 5 +all+)
-  (check "gm20b: MMU_VPR_INFO: the fetch done, the index kept" (tgm20b-read #x100CD0) 1))
+  (check "gm20b: MMU_VPR_INFO: the fetch done, the index kept" (tgm20b-read #x100CD0) 1)
+  (tgm20b-write #x100C80 #x1800 +all+)
+  (check "gm20b: MMU_CTRL: the PRI FIFO empty, space 8, the rest as written" (tgm20b-read #x100C80) #x89800))
 
 (defun test-dfll ()
   ;; DIV 128: a sample each 32 x 128 / 51 = 80.3 us

@@ -24,6 +24,10 @@
 ;;;;            or memory interface is modelled to flush)
 ;;;;   10_0CD0h MMU_VPR_INFO: FETCH (2) reads 0, the fetch done at once
 ;;;;            (the fields it fetches read as written)
+;;;;   10_0C80h MMU_CTRL: PRI_FIFO_EMPTY (15) reads 1 and PRI_FIFO_SPACE
+;;;;            (23:16) 8, the MMU's request FIFO always empty; 8 is a
+;;;;            model's value *(unverified: the FIFO's depth is not known;
+;;;;            a driver waits only for a non-zero space)*
 ;;;;
 ;;;; The flush and VPR registers and fields are [NVGPU]'s
 ;;;; hw/gm20b/hw_flush_gm20b.h and hw_fb_gm20b.h.
@@ -61,6 +65,7 @@
            (logior (logand v (lognot (ash 1 24))) (ash (ldb (byte 1 31) (tgm20b-word #x13701C)) 24)))
           ((or (= off #x70000) (= off #x70004) (= off #x7000C) (= off #x70010)) (logand v (lognot 3)))
           ((= off #x100CD0) (logand v (lognot 4)))
+          ((= off #x100C80) (logior (logand v (lognot #xFF8000)) #x88000))
           (t v))))
 
 (defun tgm20b-write (off v mask)
