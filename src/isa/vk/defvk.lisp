@@ -207,13 +207,20 @@
 ;;; ---- dynamic states as bits ------------------------------------------------------------------------
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
+  (defvar *vk-dynamic-list* nil
+    "(states . list): VK-DYNAMIC-LIST's list and the *VK-DYNAMIC-STATES* it was made from")
+
   (defun vk-dynamic-list ()
-    "((VK_DYNAMIC_STATE_ name . command) ...) in registry order: bit i is element i"
-    (let ((out nil))
-      (dolist (d *vk-dynamic-states*)
-        (dolist (c (getf (cdr d) :commands))
-          (when (second c) (pushnew (cons (second c) (first c)) out :key #'car :test #'string=))))
-      (nreverse out)))
+    "((VK_DYNAMIC_STATE_ name . command) ...) in registry order: bit i is element i. Made again only when
+     *VK-DYNAMIC-STATES* is another list (VK-DYNAMIC-STATE makes a new one): the pipeline macros ask for it
+     once per field"
+    (unless (eq (car *vk-dynamic-list*) *vk-dynamic-states*)
+      (let ((out nil))
+        (dolist (d *vk-dynamic-states*)
+          (dolist (c (getf (cdr d) :commands))
+            (when (second c) (pushnew (cons (second c) (first c)) out :key #'car :test #'string=))))
+        (setq *vk-dynamic-list* (cons *vk-dynamic-states* (nreverse out)))))
+    (cdr *vk-dynamic-list*))
 
   (defun vk-dynamic-bit (state)
     (or (position (string state) (vk-dynamic-list) :key #'car :test #'string-equal)
