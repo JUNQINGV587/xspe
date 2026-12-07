@@ -36,11 +36,11 @@
 
 (defconstant +mc-sector+ 528)
 (defconstant +mc-bytes+ (* 528 16384))   ; 8650752
-
+;; *mc-data* is 0 until MC-OPEN erases a slot to FFh before its first read: an FFh fill is 17 M values in kit.c
 (declaim (type (simple-array (unsigned-byte 8) (17301504)) *mc-data*)
          (type (simple-array (unsigned-byte 32) (2)) *mc-on* *mc-term* *mc-place* *mc-sec*)
          (type (unsigned-byte 32) *mc-buf* *mc-said*))
-(defparameter *mc-data* (make-array 17301504 :element-type '(unsigned-byte 8) :initial-element #xFF))
+(defparameter *mc-data* (make-array 17301504 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *mc-on* (make-array 2 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *mc-term* (make-array 2 :element-type '(unsigned-byte 32) :initial-element #x55))
 (defparameter *mc-place* (make-array 2 :element-type '(unsigned-byte 32) :initial-element 0)) ; the byte read or written next
