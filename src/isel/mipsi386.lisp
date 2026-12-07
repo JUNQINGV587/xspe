@@ -34,8 +34,8 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(mips-i386-tilings verify-mips-i386 prove-mips-i386 print-mips-i386
             vr4300-i386-variants prove-vr4300-i386 print-vr4300-i386
-            vr4300-branch-info vr4300-i386-branch-variants print-vr4300-i386-branches
-            vr4300-load-info vr4300-i386-load-variants print-vr4300-i386-loads))
+            vr4300-i386-branch-variants print-vr4300-i386-branches
+            vr4300-i386-load-variants print-vr4300-i386-loads))
 
   (defun mips-i386-uwidth (insn)
     "the leaves' widths in the host's terms: a register 32 bits, a field its own"
@@ -381,41 +381,6 @@
 ;; them as expressions); only COND reads registers. Its value 0 or 1 is a
 ;; plan: (b2i COND) with the registers as halves (VR4300-SPLIT), written to
 ;; the nnpc slot, where the block keeps it until it has run the delay slot.
-  (defun vr4300-place-name (target)
-    "the state accessor's name of a (:place (accessor cpu)) target, else nil"
-    (and (consp target) (eq (car target) :place) (consp (second target)) (symbol-name (car (second target)))))
-
-  (defun vr4300-branch-info (insn)
-    "for a branch or jump of the VR4300 whose target is static in a block:
-     (:cond C :target V :links ((field-or-number . value) ...) :likely L),
-     C the condition (t: always), V the 64-bit target address and the link
-     values as expressions of the fields and (mips-npc cpu), L true for a
-     likely branch (NULLIFY); nil for any other instruction"
-    (multiple-value-bind (w traps) (mips-writes insn)
-      (let ((jmp nil) (nnpc nil) (links nil) (likely nil) (ok (null traps)))
-        (dolist (x w)
-          (let ((k (car x)) (v (cdr x)))
-            (cond ((equal (vr4300-place-name k) "MIPS-JMP") (setq jmp v))
-                  ((equal (vr4300-place-name k) "MIPS-NNPC") (setq nnpc v))
-                  ((and (consp k) (eq (car k) :reg)) (push (cons (second k) v) links))
-                  ((and (consp k) (eq (car k) :effect)
-                        (member (symbol-name (second k)) '("MIPS-NPC" "VR4300-PC-TARGET") :test #'string=)))
-                  ((and (consp k) (eq (car k) :effect) (string= (symbol-name (second k)) "NULLIFY"))
-                   (setq likely t))
-                  (t (setq ok nil)))))
-        (labels ((reads-reg-p (e) (cond ((atom e) nil) ((eq (car e) :reg) t) (t (some #'reads-reg-p e))))
-                 (target-of (e)
-                   ;; (wrap 32 (vr4300-pc-target cpu V)) -> V
-                   (and (consp e) (eq (car e) 'wrap) (eql (second e) 32) (consp (third e))
-                        (string= (symbol-name (car (third e))) "VR4300-PC-TARGET")
-                        (third (third e)))))
-          (let* ((cnd (cond ((eql jmp 1) t)
-                            ((and (consp jmp) (eq (car jmp) 'if) (eql (third jmp) 1)) (second jmp))))
-                 (v (cond ((eq cnd t) (target-of nnpc))
-                          ((and (consp nnpc) (eq (car nnpc) 'if) (equal (second nnpc) cnd)) (target-of (third nnpc))))))
-            (when (and ok cnd v (not (reads-reg-p v)) (notany (lambda (l) (reads-reg-p (cdr l))) links))
-              (list :cond cnd :target v :links links :likely likely)))))))
-
   (defun vr4300-branch-writes (insn)
     "the write of a conditional branch's condition: ((:slot nnpc 32) . (b2i
      COND) with the registers as halves), nil for another instruction"
@@ -483,69 +448,11 @@
       (prove-report (format nil "~(~A~) -> i386 (~(~A~)), branch conditions" guest (isa.i386::i386-model))
                     (prove-vr4300-i386-branches guest rows))))
 
-;; The VR4300's loads in a block (src/rec/mipsi386.lisp). What a load
-;; writes (symexec): rt as (if (= exc 0) V rt), V a value of one
-;; (mem-read N (wrap 32 (vr4300-translate cpu VA 0 N VA))). Where the
-;; machine's host map gives VA's bytes directly (the N64: KSEG0 and KSEG1
-;; RDRAM, src/sys/n64/rdram.lisp), the read is a host load, and the rest is
-;; the description's: two plans, VA's low half and whether its high half is
-;; the low one's sign (else the access goes the interpreter's way), and V
-;; with the loaded word as a register, (:reg 64) its low half and (:reg 96)
-;; its high half (a doubleword's).
-  (defun vr4300-load-info (insn)
-    "for a load of the VR4300 that writes one register from one memory read
-     at its address: (:dest field :n bits :va expression :value V with
-     the read as (:reg 64)); nil for another instruction"
-    (multiple-value-bind (w traps) (mips-writes insn)
-      (let ((rt nil) (ok (null traps)))
-        (dolist (x w)
-          (let ((k (car x)))
-            (cond ((and (consp k) (eq (car k) :reg) (null rt)) (setq rt x))
-                  ((and (consp k) (eq (car k) :effect)
-                        (member (symbol-name (second k)) '("MIPS-EXC" "VR4300-TRANSLATE") :test #'string=)))
-                  ;; the bus read's own effect: a device's, never RDRAM's (the
-                  ;; host map's, which alone the native way reads)
-                  ((and (consp k) (eq (car k) :effect) isa.mips::*mips-bus*
-                        (eql 0 (search (format nil "~A-READ" (symbol-name isa.mips::*mips-bus*))
-                                       (symbol-name (second k))))))
-                  (t (setq ok nil)))))
-        (when (and ok rt)
-          (let ((v (cdr rt)) (reads nil))
-            (when (and (consp v) (eq (car v) 'if) (equal (fourth v) (car rt)))
-              (labels ((bus-bits (e)
-                         ;; a read of the machine's bus (src/isa/mips/state.lisp's
-                         ;; *MIPS-BUS*): (PREFIX-READn a), n bits as the CPU sees them
-                         (and (symbolp (car e)) isa.mips::*mips-bus* (= (length e) 2)
-                              (loop for n in '(8 16 32 64)
-                                    thereis (and (string= (symbol-name (car e))
-                                                          (format nil "~A-READ~D" (symbol-name isa.mips::*mips-bus*) n))
-                                                 n))))
-                       (walk (e)
-                         (cond ((atom e))
-                               ((and (eq (car e) 'mem-read) (integerp (second e))) (push (list (second e) (third e) e) reads))
-                               ((bus-bits e) (push (list (bus-bits e) (second e) e) reads))
-                               (t (mapc #'walk e)))))
-                (walk (third v)))
-              (when (= (length reads) 1)
-                (destructuring-bind (n a form) (first reads)
-                  (when (and (consp a) (eq (car a) 'wrap) (eql (second a) 32) (consp (third a))
-                             (string= (symbol-name (car (third a))) "VR4300-TRANSLATE"))
-                    (destructuring-bind (va acc size fault) (cddr (third a))
-                      (when (and (eql acc 0) (eql (* 8 size) n) (equal va fault))
-                        (list :dest (second (car rt)) :n n :va va
-                              :value (subst (if (= n 64) '(:reg 64) `(wrap ,n (:reg 64)))
-                                            form (third v)
-                                            :test #'equal)))))))))))))
-
-  (defun vr4300-base (va)
-    "the base register field of address VA, (wrap 64 (+ (:reg f) static)),
-     else nil"
-    (and (consp va) (eq (car va) 'wrap) (eql (second va) 64)
-         (consp (third va)) (eq (car (third va)) '+) (= (length (third va)) 3)
-         (consp (second (third va))) (eq (car (second (third va))) :reg)
-         (static-p (third (third va)))
-         (second (second (third va)))))
-
+;; The VR4300's loads on IA-32 (src/rec/mipsi386.lisp): two plans for the
+;; address (VR4300-LOAD-INFO, guest-mips.lisp), VA's low half and whether
+;; its high half is the low one's sign (else the access goes the
+;; interpreter's way), and V with the loaded word as two registers, (:reg
+;; 64) its low half and (:reg 96) its high half (a doubleword's).
   (defun vr4300-base-guard (f)
     "1 when register F is a negative sign-extended 32-bit value (its high
      half all ones, its low half's bit 31 set): then an address F + a

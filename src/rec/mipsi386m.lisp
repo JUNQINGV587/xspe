@@ -1,7 +1,7 @@
 ;;;; mipsi386m.lisp - the VR4300 on IA-32: the host register map.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; The first half of the VR4300 -> IA-32 pair (the glue is mipsi386.lisp):
+;;;; The first part of the VR4300 -> IA-32 pair (the glue is mips.lisp and mipsi386.lisp):
 ;;;; the register map must be known before emit.lisp loads. IA-32 has 7
 ;;;; registers (regmap.lisp): EBP holds the state struct (src/isa/mips/
 ;;;; state.lisp), ESI EDI the block's hot guest registers, EAX ECX EDX EBX
@@ -35,3 +35,9 @@
      (:gprs 64)
      (:npc-step 4)
      (:slot-bits 16)))
+
+;; the isel plans the VR4300's shared glue takes on this host (mips.lisp, VR4300-PLANS)
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *vr4300-plans*
+    '(:insns isel:vr4300-i386-variants :branches isel:vr4300-i386-branch-variants
+      :loads isel:vr4300-i386-load-variants)))

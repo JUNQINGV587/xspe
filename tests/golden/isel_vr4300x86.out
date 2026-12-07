@@ -1,0 +1,167 @@
+vr4300 -> x86-64 (cost model znver4)
+add [504] when (/= rd 0) unless (= (add-overflow 32 (reg rs) (reg rt)) 1)
+  (gpr rd): (%1 add.r/m32.r32 (reg rs) (reg rt)) (%2 movsxd.r64.r/m32 %1)
+addi [504] when (/= rt 0) unless (= (add-overflow 32 (reg rs) (sext 16 imm)) 1)
+  (gpr rt): (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm))) (%2 movsxd.r64.r/m32 %1)
+addu [504] when (/= rd 0)
+  (gpr rd): (%1 add.r/m32.r32 (reg rs) (reg rt)) (%2 movsxd.r64.r/m32 %1)
+addiu [504] when (/= rt 0)
+  (gpr rt): (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm))) (%2 movsxd.r64.r/m32 %1)
+sub [504] when (/= rd 0) unless (/= (- (sext 32 (reg rs)) (sext 32 (reg rt))) (sext 32 (- (reg rs) (reg rt))))
+  (gpr rd): (%1 sub.r/m32.r32 (reg rs) (reg rt)) (%2 movsxd.r64.r/m32 %1)
+subu [504] when (/= rd 0)
+  (gpr rd): (%1 sub.r/m32.r32 (reg rs) (reg rt)) (%2 movsxd.r64.r/m32 %1)
+and [252] when (/= rd 0)
+  (gpr rd): (%1 and.r/m64.r64 (reg rs) (reg rt))
+or [252] when (/= rd 0)
+  (gpr rd): (%1 or.r/m64.r64 (reg rs) (reg rt))
+xor [252] when (/= rd 0)
+  (gpr rd): (%1 xor.r/m64.r64 (reg rs) (reg rt))
+nor [504] when (/= rd 0)
+  (gpr rd): (%1 or.r/m64.r64 (reg rs) (reg rt)) (%2 not.r/m64 %1)
+andi [252] when (/= rt 0)
+  (gpr rt): (%1 and.r/m64.imm32 (reg rs) imm)
+ori [252] when (/= rt 0)
+  (gpr rt): (%1 or.r/m64.imm32 (reg rs) imm)
+xori [252] when (/= rt 0)
+  (gpr rt): (%1 xor.r/m64.imm32 (reg rs) imm)
+lui [252] when (/= rt 0)
+  (gpr rt):
+srl [504] when (/= rd 0)
+  (gpr rd): (%1 shr.r/m32.imm8 (reg rt) sa) (%2 movsxd.r64.r/m32 %1)
+srlv [1007] when (/= rd 0)
+  (gpr rd): (%1 mov.r/m32.r32 (reg rt)) (%2 and.r/m64.imm32 (reg rs) 31) (%3 shrx.r64a.r/m64.r64b %1 %2) (%4 movsxd.r64.r/m32 %3)
+slt [756] when (/= rd 0)
+  (gpr rd): (%1 (cc cmp.r/m64.r64 setl.r/m8) (reg rs) (reg rt))
+sltu [756] when (/= rd 0)
+  (gpr rd): (%1 (cc cmp.r/m64.r64 setb.r/m8) (reg rs) (reg rt))
+slti [756] when (/= rt 0)
+  (gpr rt): (%1 (cc cmp.r/m64.imm32 setl.r/m8) (reg rs) (sext 16 imm))
+sltiu [1008] when (/= rt 0)
+  (gpr rt): (%1 (cc cmp.r/m64.r64 setb.r/m8) (reg rs) (wrap 64 (sext 16 imm)))
+dadd [252] when (/= rd 0) unless (= (add-overflow 64 (reg rs) (reg rt)) 1)
+  (gpr rd): (%1 add.r/m64.r64 (reg rs) (reg rt))
+daddu [252] when (/= rd 0)
+  (gpr rd): (%1 add.r/m64.r64 (reg rs) (reg rt))
+daddi [252] when (/= rt 0) unless (= (add-overflow 64 (reg rs) (sext 16 imm)) 1)
+  (gpr rt): (%1 add.r/m64.imm32 (reg rs) (sext 16 imm))
+daddiu [252] when (/= rt 0)
+  (gpr rt): (%1 add.r/m64.imm32 (reg rs) (sext 16 imm))
+dsub [252] when (/= rd 0) unless (= (add-overflow 64 (reg rs) (wrap 64 (lognot (reg rt))) 1) 1)
+  (gpr rd): (%1 sub.r/m64.r64 (reg rs) (reg rt))
+dsubu [252] when (/= rd 0)
+  (gpr rd): (%1 sub.r/m64.r64 (reg rs) (reg rt))
+dsll [502] when (/= rd 0)
+  (gpr rd): (%1 sal.r/m64.imm8 (reg rt) sa)
+dsrl [502] when (/= rd 0)
+  (gpr rd): (%1 shr.r/m64.imm8 (reg rt) sa)
+dsra [502] when (/= rd 0)
+  (gpr rd): (%1 sar.r/m64.imm8 (reg rt) sa)
+dsll32 [502] when (/= rd 0)
+  (gpr rd): (%1 sal.r/m64.imm8 (reg rt) (+ sa 32))
+dsrl32 [502] when (/= rd 0)
+  (gpr rd): (%1 shr.r/m64.imm8 (reg rt) (+ sa 32))
+dsra32 [502] when (/= rd 0)
+  (gpr rd): (%1 sar.r/m64.imm8 (reg rt) (+ sa 32))
+dsllv [502] when (/= rd 0)
+  (gpr rd): (%1 shlx.r64a.r/m64.r64b (reg rt) (reg rs))
+dsrlv [502] when (/= rd 0)
+  (gpr rd): (%1 shrx.r64a.r/m64.r64b (reg rt) (reg rs))
+dsrav [502] when (/= rd 0)
+  (gpr rd): (%1 sarx.r64a.r/m64.r64b (reg rt) (reg rs))
+vr4300: 39 instructions with one GPR result, 35 covered
+not covered: sll sra sllv srav
+add: proved
+addi: proved
+addu: proved
+addiu: proved
+sub: proved
+subu: proved
+and: proved
+or: proved
+xor: proved
+nor: proved
+andi: proved
+ori: proved
+xori: proved
+lui: proved
+srl: proved
+srlv: proved
+slt: proved
+sltu: proved
+slti: proved
+sltiu: proved
+dadd: proved
+daddu: proved
+daddi: proved
+daddiu: proved
+dsub: proved
+dsubu: proved
+dsll: proved
+dsrl: proved
+dsra: proved
+dsll32: proved
+dsrl32: proved
+dsra32: proved
+dsllv: proved
+dsrlv: proved
+dsrav: proved
+vr4300 -> x86-64: 35 coverings, 35 proved, 0 refuted, 0 unknown, 0 unsupported
+beq [756] (%1 (cc cmp.r/m64.r64 sete.r/m8) (reg rs) (reg rt))
+bne [756] (%1 (cc cmp.r/m64.r64 setne.r/m8) (reg rs) (reg rt))
+blez [756] (%1 (cc cmp.r/m64.imm32 setle.r/m8) (reg rs) 0)
+bgtz [756] (%1 (cc cmp.r/m64.imm32 setg.r/m8) (reg rs) 0)
+bltz [756] (%1 (cc cmp.r/m64.imm32 setl.r/m8) (reg rs) 0)
+bgez [756] (%1 (cc cmp.r/m64.imm32 setge.r/m8) (reg rs) 0)
+bltzal [756] (%1 (cc cmp.r/m64.imm32 setl.r/m8) (reg rs) 0)
+bgezal [756] (%1 (cc cmp.r/m64.imm32 setge.r/m8) (reg rs) 0)
+beql [756] (%1 (cc cmp.r/m64.r64 sete.r/m8) (reg rs) (reg rt))
+bnel [756] (%1 (cc cmp.r/m64.r64 setne.r/m8) (reg rs) (reg rt))
+blezl [756] (%1 (cc cmp.r/m64.imm32 setle.r/m8) (reg rs) 0)
+bgtzl [756] (%1 (cc cmp.r/m64.imm32 setg.r/m8) (reg rs) 0)
+bltzl [756] (%1 (cc cmp.r/m64.imm32 setl.r/m8) (reg rs) 0)
+bgezl [756] (%1 (cc cmp.r/m64.imm32 setge.r/m8) (reg rs) 0)
+bltzall [756] (%1 (cc cmp.r/m64.imm32 setl.r/m8) (reg rs) 0)
+bgezall [756] (%1 (cc cmp.r/m64.imm32 setge.r/m8) (reg rs) 0)
+not covered:
+beq: proved
+bne: proved
+blez: proved
+bgtz: proved
+bltz: proved
+bgez: proved
+bltzal: proved
+bgezal: proved
+beql: proved
+bnel: proved
+blezl: proved
+bgtzl: proved
+bltzl: proved
+bgezl: proved
+bltzall: proved
+bgezall: proved
+vr4300 -> x86-64, branch conditions: 16 coverings, 16 proved, 0 refuted, 0 unknown, 0 unsupported
+lb 8 bits: address (%1 add.r/m64.imm32 (reg rs) (sext 16 imm)); value (%1 movsx.r64.r/m8 (reg 64))
+lbu 8 bits: address (%1 add.r/m64.imm32 (reg rs) (sext 16 imm)); value (%1 and.r/m64.imm32 (reg 64) 255)
+lh 16 bits: address (%1 add.r/m64.imm32 (reg rs) (sext 16 imm)); value (%1 movsx.r64.r/m16 (reg 64))
+lhu 16 bits: address (%1 add.r/m64.imm32 (reg rs) (sext 16 imm)); value (%1 and.r/m64.imm32 (reg 64) 65535)
+lw 32 bits: address (%1 add.r/m64.imm32 (reg rs) (sext 16 imm)); value (%1 movsxd.r64.r/m32 (reg 64))
+ld 64 bits: address (%1 add.r/m64.imm32 (reg rs) (sext 16 imm)); value
+lwu 32 bits: address (%1 add.r/m64.imm32 (reg rs) (sext 16 imm)); value (%1 mov.r/m32.r32 (reg 64))
+not covered:
+lb address: proved
+lb value: proved
+lbu address: proved
+lbu value: proved
+lh address: proved
+lh value: proved
+lhu address: proved
+lhu value: proved
+lw address: proved
+lw value: proved
+ld address: proved
+ld value: proved
+lwu address: proved
+lwu value: proved
+vr4300 -> x86-64, loads: 14 coverings, 14 proved, 0 refuted, 0 unknown, 0 unsupported
+[exit 0]
