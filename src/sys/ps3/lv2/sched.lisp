@@ -360,6 +360,9 @@
         (when (and (= (aref *thr-state* i) thread-waiting) (/= w wait-none))
           (host-write-string " on ") (lv2-write-wait w)
           (host-write-string " ") (host-write-hex (aref *thr-wobj* i) 8)
+          ;; the game's own sys_lwmutex_t or sys_lwcond_t, which its code and a debugger know it by
+          (when (or (= w wait-lwmutex) (= w wait-lwcond))
+            (host-write-string " at ") (host-write-hex (ldb (byte 32 0) (aref *obj-c* (aref *thr-wobj* i))) 8))
           (unless (= (aref *thr-deadline* i) no-deadline)
             (host-write-string " until ") (host-write-udec (aref *thr-deadline* i)) (host-write-string " us")))
         (when (sched-host-mode-p)
