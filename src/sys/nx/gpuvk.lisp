@@ -127,7 +127,23 @@
              isa.sm53::texs isa.sm53::tlds isa.sm53::tld4s isa.sm53::tex isa.sm53::tld
              ;; FMUL and FSETP with a constant: refusals of step 9f's corpus that need no new feature (F2I and
              ;; ISCADD with a constant have no plan yet: no gain)
-             isa.sm53::fmul-c isa.sm53::fsetp-c)))
+             isa.sm53::fmul-c isa.sm53::fsetp-c
+             ;; the described instructions that a Switch game's 8248 programs use, and NOP and DEPBAR: with an
+             ;; instruction outside this list, a program is refused at its first use (reason 2), so the corpus
+             ;; test names the first instruction that has no plan, not the first that is not listed
+             isa.sm53::ffma-cr isa.sm53::ffma-rc isa.sm53::ffma-i isa.sm53::fmul-i isa.sm53::fmul32i
+             isa.sm53::fadd-i isa.sm53::fadd32i isa.sm53::fmnmx-c isa.sm53::fmnmx-i isa.sm53::fsetp-i
+             isa.sm53::fset-i isa.sm53::fset-c isa.sm53::fcmp-cr isa.sm53::csetp
+             isa.sm53::f2f-r isa.sm53::f2f-c isa.sm53::f2i-r isa.sm53::f2i-c isa.sm53::i2f-r isa.sm53::i2f-c
+             isa.sm53::i2i-c isa.sm53::dmul-r isa.sm53::dfma-r isa.sm53::dadd-r
+             isa.sm53::sel-i isa.sm53::lop-i isa.sm53::lop3-r isa.sm53::lop3-i isa.sm53::lop3-c
+             isa.sm53::xmad-i isa.sm53::xmad-cr isa.sm53::xmad-rc isa.sm53::iscadd-i isa.sm53::iscadd-c
+             isa.sm53::iadd3-i isa.sm53::imnmx-i isa.sm53::icmp-i isa.sm53::icmp-cr isa.sm53::lea-li isa.sm53::shf-rr
+             isa.sm53::shr-r isa.sm53::shr-c isa.sm53::iset-i isa.sm53::iset-c
+             isa.sm53::bfi-i isa.sm53::bfe-i isa.sm53::bfe-r isa.sm53::r2p-i isa.sm53::p2r-i isa.sm53::s2r
+             isa.sm53::ldc isa.sm53::ldg isa.sm53::stg isa.sm53::ldl isa.sm53::stl
+             isa.sm53::ssy isa.sm53::sync isa.sm53::pbk isa.sm53::brk isa.sm53::brx isa.sm53::kil
+             isa.sm53::nop isa.sm53::depbar)))
 ;; in ISEL's package, as the translator's own functions are: DEFSTRUCT interns its constructor and accessors in
 ;; the package of its expansion
 (in-package :isel)

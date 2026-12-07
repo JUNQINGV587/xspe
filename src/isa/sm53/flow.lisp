@@ -156,3 +156,13 @@
 
 ;; BPT: a breakpoint, a hint with no result in the shader ([SCARLETNX] execute_HINT)
 (defsm53 bpt (:doc "BPT: a breakpoint hint") nil)
+;; NOP and DEPBAR have no operation in ScarletNX's Sail, so tools/sailscaf makes no encoding for them: their
+;; encodings are here, the opcode bits 63-48 and the guard of the manual's pages NOP and DEPBAR ([SCARLETNX], the
+;; manual at commit e6ab9ea239be). NOP has no result. DEPBAR waits until the scoreboard's earlier results are
+;; written; the description has no scoreboard (each instruction writes its results when it runs), so the wait has no
+;; effect on the lane. ScarletNX's translator takes both as instructions with no result ([SCARLETNX] forms.c,
+;; shader_supported)
+(defsm53enc nop "0101000010110............................... pred-not:1 pred:3 ................")
+(defsm53enc depbar "1111000011110............................... pred-not:1 pred:3 ................")
+(defsm53 nop (:doc "NOP: no operation") nil)
+(defsm53 depbar (:doc "DEPBAR: wait for the scoreboard's results") nil)

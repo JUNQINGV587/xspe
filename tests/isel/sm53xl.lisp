@@ -45,7 +45,8 @@
           isa.sm53::bra isa.sm53::brx isa.sm53::jmp isa.sm53::ssy isa.sm53::sync isa.sm53::pbk isa.sm53::brk
           isa.sm53::pcnt isa.sm53::cont isa.sm53::cal isa.sm53::ret isa.sm53::pret isa.sm53::pexit isa.sm53::kil
           isa.sm53::fadd-r isa.sm53::fadd-c isa.sm53::fmul-r isa.sm53::ffma-r isa.sm53::fmnmx-r
-          isa.sm53::fsetp-r isa.sm53::fset-r isa.sm53::fcmp-r isa.sm53::rro-r isa.sm53::fchk-r isa.sm53::mufu))
+          isa.sm53::fsetp-r isa.sm53::fset-r isa.sm53::fcmp-r isa.sm53::rro-r isa.sm53::fchk-r isa.sm53::mufu
+          isa.sm53::nop isa.sm53::depbar))
 
 (define-spv-translator sm53xla :isa isa.sm53::sm53 :hosts (:spv-float-any)
   :decode isa.sm53::sm53-decode :guard isa.sm53::sm53-guard :skip isa.sm53::sm53-sched-p
@@ -197,6 +198,15 @@
              (icmp-r :rd 27 :ra 1 :rb 2 :rc 3 :cmp 2)
              (imnmx-r :rd 28 :ra 1 :rb 2 :signed 1 :pred-s 7)
              (iadd32i :rd 255 :ra 1 :imm32 5)
+             (exit)))
+     ;; NOP and DEPBAR between two writes, one of them under @P0: neither has a result, so the module is the
+     ;; MOV32I and the IADD32I alone
+     (cons "nop"
+           '((mov32i :rd 3 :imm32 #x12345678)
+             (nop)
+             (depbar :pred 0)
+             (iadd32i :rd 4 :ra 3 :imm32 1)
+             (depbar)
              (exit)))
      ;; the predicates: ISETP and PSETP into P0-P3, instructions under @P0, @!P1 and @!PT, SEL, PSET
      (cons "pred"
