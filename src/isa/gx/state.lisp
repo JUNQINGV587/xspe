@@ -45,6 +45,7 @@
 (defconstant +xr-count+ #x58)
 (defconstant +tmem-size+ #x80000)
 (defconstant +vertex-bytes+ 256)       ; the most a vertex takes in the stream (about 140)
+(defconstant +host-pages+ 6144)        ; MEM1's 4 KiB pages
 
 ;;; ---- gaps: what the description does not do, counted and said one time ------------------------
 ;;;   +gap-opcode+     a command byte that is no command: skipped (Dolphin stops on one)
@@ -126,6 +127,10 @@
    :type (simple-array (unsigned-byte 32) (337920)))
   (tmem (make-array +tmem-size+ :element-type '(unsigned-byte 8) :initial-element 0)
    :type (simple-array (unsigned-byte 8) (#x80000)))
+  ;; per 4 KiB page of MEM1, the copies a host keeps there in images of its own, memory behind them
+  ;; (GX-TOUCH)
+  (host-pages (make-array +host-pages+ :element-type '(unsigned-byte 8) :initial-element 0)
+   :type (simple-array (unsigned-byte 8) (6144)))
   ;; the pixel engine's signals for the machine: draw-dones since it last looked, the last token,
   ;; tokens with an interrupt since it last looked
   (finish 0 :type u32)
@@ -191,22 +196,44 @@
 ;;; ---- memory ------------------------------------------------------------------------------------
 ;;; GX reads its arrays, display lists, textures and TLUTs and writes its copies in MEM1, by
 ;;; physical address, big-endian.
+;;;
+;;; A GPU host may keep a copy in an image of its own (GX-HOST-COPY) and leave memory behind it:
+;;; the pages the copy covers count it in FL-HOST-PAGES, and an access of N bytes (8 at most) at PA
+;;; that lands on a counted page asks the host to write back the copies it overlaps first
+;;; (GX-TOUCH), so that whoever reads or writes memory there, the CPU, a DMA or GX itself, meets
+;;; what the console's copy would have left. With no copy kept every page counts 0, and the check
+;;; costs a load and a compare an access.
+
+(declaim (notinline gx-host-write-back))
+
+(defun gx-host-write-back (g pa bytes)
+  "the copies the host keeps that overlap BYTES of memory at PA written there and forgotten"
+  (declare (type flipper g) (type u32 pa bytes) (ignorable g pa bytes))
+  nil)
+
+(defmacro gx-touch (g pa n)
+  "before an access of N (1-8, a constant) bytes of MEM1 at PA: the host's copies there written back"
+  (let ((pages (gensym "PAGES")) (a (gensym "PA")))
+    `(let ((,pages (fl-host-pages ,g)) (,a ,pa))
+       (unless (= (logior (aref ,pages (ash ,a -12)) ,@(if (> n 1) `((aref ,pages (ash (+ ,a ,(- n 1)) -12))) '()))
+                  0)
+         (gx-host-write-back ,g ,a ,n)))))
 
 (defun gx-read8 (g a)
   (declare (type flipper g) (type u32 a))
-  (if (< a +mem-size+) (mem-read 8 a) (progn (gx-gap g +gap-memory+) 0)))
+  (if (< a +mem-size+) (progn (gx-touch g a 1) (mem-read 8 a)) (progn (gx-gap g +gap-memory+) 0)))
 
 (defun gx-read16 (g a)
   (declare (type flipper g) (type u32 a))
-  (if (<= (+ a 2) +mem-size+) (mem-read 16 a) (progn (gx-gap g +gap-memory+) 0)))
+  (if (<= (+ a 2) +mem-size+) (progn (gx-touch g a 2) (mem-read 16 a)) (progn (gx-gap g +gap-memory+) 0)))
 
 (defun gx-read32 (g a)
   (declare (type flipper g) (type u32 a))
-  (if (<= (+ a 4) +mem-size+) (mem-read 32 a) (progn (gx-gap g +gap-memory+) 0)))
+  (if (<= (+ a 4) +mem-size+) (progn (gx-touch g a 4) (mem-read 32 a)) (progn (gx-gap g +gap-memory+) 0)))
 
 (defun gx-write8 (g a v)
   (declare (type flipper g) (type u32 a) (type u8 v))
-  (if (< a +mem-size+) (mem-write 8 a v) (gx-gap g +gap-memory+))
+  (if (< a +mem-size+) (progn (gx-touch g a 1) (mem-write 8 a v)) (gx-gap g +gap-memory+))
   nil)
 
 ;;; ---- register fields ---------------------------------------------------------------------------

@@ -421,12 +421,13 @@
 
 ;;; ---- the GPU host's hooks ------------------------------------------------------------------------
 ;;; A machine that draws GX on a GPU host defines these again (src/sys/gc/gpuvk.lisp): the
-;;; triangles go to it instead, and the CPU's side of the EFB, colour and depth, is brought up to
-;;; date before anything reads it there (a copy, the CPU's read), cleared where a copy clears,
-;;; and handed back to the host where the CPU writes it.
+;;; triangles go to it instead, it may take the copies (keeping them, state.lisp's
+;;; GX-HOST-WRITE-BACK), and the CPU's side of the EFB is brought up to date before anything
+;;; reads it there (a copy the host does not take, the CPU's read), cleared where such a copy
+;;; clears, and handed back where the CPU writes it.
 
-(declaim (notinline gx-host-triangle gx-host-sync gx-host-clear gx-host-flush gx-host-clock gx-host-sync-depth
-                    gx-host-poked))
+(declaim (notinline gx-host-triangle gx-host-sync gx-host-clear gx-host-flush gx-host-clock gx-host-copy
+                    gx-host-sync-depth gx-host-poked))
 
 (defun gx-host-clock ()
   "the host's real time in microseconds, to time the vertices' transform (0: not timed)"
@@ -456,6 +457,11 @@
   "the rectangle the CPU's side just cleared (EFB-CLEAR), to clear on the host"
   (declare (type flipper g) (type u32 x0 y0 w h) (ignorable g x0 y0 w h))
   nil)
+
+(defun gx-host-copy (g)
+  "the copy BP 52h asks for, and its clear, taken by the host -> 1, or 0 for the CPU's side to make"
+  (declare (type flipper g) (ignorable g))
+  0)
 
 (defun gx-host-flush (g)
   "before a register changes: the triangles the host holds drawn with the state they were given in"

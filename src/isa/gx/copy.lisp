@@ -29,10 +29,21 @@
 ;;;; BP 4Fh-51h's colour (red 0-7 and alpha 8-15, blue 0-7 and green 8-15) and
 ;;;; depth, as the colour, alpha and depth updates allow.
 ;;;;
-;;;; With a GPU host the EFB is the host's: a copy and the CPU's reads first
-;;;; bring this side up to date (GX-HOST-SYNC; GX-HOST-SYNC-DEPTH for a depth
-;;;; copy or read), and a CPU write tells the host what changed here
-;;;; (GX-HOST-POKED), so that its next draw starts from it.
+;;;; The VI shows an XFB pixel as R'G'B' by BT.601's inverse ([DOLPHIN]
+;;;; TextureDecoder_Common.cpp, the XFB texel: R = 1.164 (Y - 16) + 1.596 (Cr -
+;;;; 128), G = 1.164 (Y - 16) - 0.392 (Cb - 128) - 0.813 (Cr - 128), B = 1.164 (Y
+;;;; - 16) + 2.017 (Cb - 128)), in 8-bit fixed point (298, 409, 100, 208, 516 /
+;;;; 256, rounded), clamped (XFB-RGB: src/sys/gc/present.lisp's picture, and the
+;;;; colour a GPU host shows a display copy it kept as).
+;;;;
+;;;; A GPU host may take a copy (GX-HOST-COPY), its clear too, and keep it in
+;;;; images of its own: the copy's colours, filtered, from which it writes the
+;;;; copy back when memory there is touched (state.lisp's GX-TOUCH), storing
+;;;; each texel as below (GX-COPY-STORE, GX-COPY-STORE-XFB). A copy it does not
+;;;; take, and every copy without one, runs here on the CPU's side of the EFB,
+;;;; brought up to date first (GX-HOST-SYNC; GX-HOST-SYNC-DEPTH for a depth
+;;;; copy). The CPU's reads and writes of the EFB bring that side up to date the
+;;;; same way, and a write tells the host what changed (GX-HOST-POKED).
 
 (in-package :isa.gx)
 
@@ -63,36 +74,51 @@
 (defun chroma-b (c) (declare (type u32 c)) (+ (ash (+ (* -38 (ch c 0)) (* -74 (ch c 1)) (* 112 (ch c 2)) 128) -8) 128))
 (defun chroma-r (c) (declare (type u32 c)) (+ (ash (+ (* 112 (ch c 0)) (* -94 (ch c 1)) (* -18 (ch c 2)) 128) -8) 128))
 
-(defun copy-xfb (g x0 y0 w h dest stride)
-  (declare (type flipper g) (type u32 x0 y0 w h dest stride))
-  (let ((ctl (bp g #x52)))
-    (declare (type u32 ctl))
+(defun xfb-rgb (y cb cr)
+  "the colour the VI shows for a pixel's Y', Cb and Cr (8 bits each) as #xRRGGBBAA"
+  (declare (type u8 y cb cr))
+  (let* ((yy (- y 16)) (b (- cb 128)) (r (- cr 128)) (c (* 298 yy)))
+    (declare (type (signed-byte 32) yy b r c))
+    (logior (ash (clamp8 (ash (+ c (* 409 r) 128) -8)) 24)
+            (ash (clamp8 (ash (- c (* 100 b) (* 208 r) -128) -8)) 16)
+            (ash (clamp8 (ash (+ c (* 516 b) 128) -8)) 8)
+            #xFF)))
+
+(defun xfb-pair (c0 c1)
+  "a display copy's two pixels of colours C0 and C1 as their bytes Y0 Cb Y1 Cr, big-endian"
+  (declare (type u32 c0 c1))
+  (logior (ash (clamp8 (luma c0)) 24) (ash (clamp8 (ash (+ (chroma-b c0) (chroma-b c1)) -1)) 16)
+          (ash (clamp8 (luma c1)) 8) (clamp8 (ash (+ (chroma-r c0) (chroma-r c1)) -1))))
+
+(defun copy-gaps (g ctl)
+  "what a copy of control word CTL asks for that is not described, counted"
+  (declare (type flipper g) (type u32 ctl))
+  (when (logbitp 14 ctl)
     (unless (= (ldb (byte 2 7) ctl) 0) (gx-gap g +gap-format+))
-    (unless (and (= (ldb (byte 2 12) ctl) 0) (= (bpf g #x4E 0 9) 256)) (gx-gap g +gap-copy+))
-    (dotimes (y h)
-      (dotimes (pair (ash w -1))
-        (let* ((x (* 2 pair))
-               (c0 (filtered g (+ x0 x) (+ y0 y) y0 (+ y0 h -1)))
-               (c1 (filtered g (+ x0 x 1) (+ y0 y) y0 (+ y0 h -1)))
-               (a (+ dest (* y stride 32) (* 2 x))))
-          (declare (type u32 x c0 c1 a))
-          (gx-write8 g a (clamp8 (luma c0)))
-          (gx-write8 g (+ a 1) (clamp8 (ash (+ (chroma-b c0) (chroma-b c1)) -1)))
-          (gx-write8 g (+ a 2) (clamp8 (luma c1)))
-          (gx-write8 g (+ a 3) (clamp8 (ash (+ (chroma-r c0) (chroma-r c1)) -1)))))))
+    (unless (and (= (ldb (byte 2 12) ctl) 0) (= (bpf g #x4E 0 9) 256)) (gx-gap g +gap-copy+)))
   nil)
 
-(defun copy-texel (g fmt intensity depth c z)
+(defun copy-xfb (g x0 y0 w h dest stride)
+  (declare (type flipper g) (type u32 x0 y0 w h dest stride))
+  (dotimes (y h)
+    (dotimes (pair (ash w -1))
+      (let* ((x (* 2 pair)) (a (+ dest (* y stride 32) (* 2 x)))
+             (v (xfb-pair (filtered g (+ x0 x) (+ y0 y) y0 (+ y0 h -1)) (filtered g (+ x0 x 1) (+ y0 y) y0 (+ y0 h -1)))))
+        (declare (type u32 x a v))
+        (dotimes (k 4) (gx-write8 g (+ a k) (ldb (byte 8 (- 24 (* 8 k))) v))))))
+  nil)
+
+(defun copy-texel-bits (fmt intensity depth c z)
   "texel bits of copy format FMT for the pixel C (#xRRGGBBAA, Z its depth): 4, 8, 16 or 32 of them
-   in the low bits"
-  (declare (type flipper g) (type (unsigned-byte 4) fmt) (type (unsigned-byte 1) intensity depth) (type u32 c z))
+   in the low bits, or #xFFFFFFFF for a format not described"
+  (declare (type (unsigned-byte 4) fmt) (type (unsigned-byte 1) intensity depth) (type u32 c z))
   (let ((r (ch c 0)) (gg (ch c 1)) (b (ch c 2)) (a (ch c 3)) (y (clamp8 (luma c))))
     (declare (type u8 r gg b a y))
     (cond ((= depth 1)
-           (if (= fmt 6) (logior #xFF000000 (logand z #xFFFFFF)) (progn (gx-gap g +gap-format+) 0)))
+           (if (= fmt 6) (logior #xFF000000 (logand z #xFFFFFF)) #xFFFFFFFF))
           ((= intensity 1)
            (case fmt (0 (ash y -4)) (1 y) (2 (logior (ash (ash a -4) 4) (ash y -4))) (3 (logior (ash a 8) y))
-             (t (gx-gap g +gap-format+) 0)))
+             (t #xFFFFFFFF)))
           (t (case fmt
                (0 (ash r -4)) ((1 8) r) (2 (logior (ash (ash a -4) 4) (ash r -4))) (3 (logior (ash a 8) r))
                (4 (logior (ash (ash r -3) 11) (ash (ash gg -2) 5) (ash b -3)))
@@ -101,7 +127,61 @@
                       (logior (ash (ash a -5) 12) (ash (ash r -4) 8) (ash (ash gg -4) 4) (ash b -4))))
                (6 (logior (ash a 24) (ash r 16) (ash gg 8) b))
                (7 a) (9 gg) (10 b)
-               (t (gx-gap g +gap-format+) 0))))))
+               (t #xFFFFFFFF))))))
+
+(defun copy-texel (g fmt intensity depth c z)
+  "COPY-TEXEL-BITS, a format not described counted (+gap-format+) and stored as 0"
+  (declare (type flipper g) (type (unsigned-byte 4) fmt) (type (unsigned-byte 1) intensity depth) (type u32 c z))
+  (let ((v (copy-texel-bits fmt intensity depth c z)))
+    (declare (type u32 v))
+    (if (= v #xFFFFFFFF) (progn (gx-gap g +gap-format+) 0) v)))
+
+(defun copy-bits (fmt depth)
+  "the bits of a texel of copy format FMT (a depth copy's: 32)"
+  (declare (type (unsigned-byte 4) fmt) (type (unsigned-byte 1) depth))
+  (if (= depth 1) 32 (case fmt (0 4) ((1 2 7 8 9 10) 8) ((3 4 5 11 12) 16) (t 32))))
+
+(defun copy-texel-at (bits dest stride tx ty)
+  "the address of texel (TX, TY) of a texture copy of BITS-bit texels to DEST, its rows of tiles STRIDE
+   32-byte units apart (tex.lisp's layouts): a 4-bit texel's byte, the even column's in its high
+   nibble; a 32-bit texel's alpha and red, its green and blue 32 bytes on"
+  (declare (type (unsigned-byte 6) bits) (type u32 dest stride tx ty))
+  (case bits
+    (4 (+ dest (* 32 (+ (* (ash ty -3) stride) (ash tx -3))) (* 4 (logand ty 7)) (ash (logand tx 7) -1)))
+    (8 (+ dest (* 32 (+ (* (ash ty -2) stride) (ash tx -3))) (* 8 (logand ty 3)) (logand tx 7)))
+    (16 (+ dest (* 32 (+ (* (ash ty -2) stride) (ash tx -2))) (* 2 (+ (* 4 (logand ty 3)) (logand tx 3)))))
+    (t (+ dest (* 32 (+ (* (ash ty -2) stride) (* 2 (ash tx -2)))) (* 2 (+ (* 4 (logand ty 3)) (logand tx 3)))))))
+
+(defun copy-store-texel (g bits dest stride tx ty v)
+  "texel (TX, TY) of a texture copy, its BITS bits V (#xAARRGGBB for 32), into memory through GX's writes"
+  (declare (type flipper g) (type (unsigned-byte 6) bits) (type u32 dest stride tx ty v))
+  (let ((a (copy-texel-at bits dest stride tx ty)))
+    (declare (type u32 a))
+    (case bits
+      (4 (let ((old (gx-read8 g a)))
+           (declare (type u8 old))
+           (gx-write8 g a (if (= (logand tx 1) 0)
+                              (logior (logand old 15) (ash (logand v 15) 4))
+                              (logior (logand old #xF0) (logand v 15))))))
+      (8 (gx-write8 g a (logand v 255)))
+      (16 (gx-write8 g a (ldb (byte 8 8) v)) (gx-write8 g (+ a 1) (ldb (byte 8 0) v)))
+      (t (gx-write8 g a (ch v 0)) (gx-write8 g (+ a 1) (ch v 1))
+         (gx-write8 g (+ a 32) (ch v 2)) (gx-write8 g (+ a 33) (ch v 3)))))
+  nil)
+
+(defun copy-source (g x0 y0 h tx ty half)
+  "the colour texel (TX, TY) of a texture copy of the H lines from (X0, Y0) takes: its pixel through the
+   vertical filter, or with HALF the mean of the four such pixels it halves"
+  (declare (type flipper g) (type u32 x0 y0 h tx ty) (type (unsigned-byte 1) half))
+  (if (= half 0)
+      (filtered g (+ x0 tx) (+ y0 ty) y0 (+ y0 h -1))
+      (let ((sum0 0) (sum1 0) (sum2 0) (sum3 0))
+        (declare (type u32 sum0 sum1 sum2 sum3))
+        (dotimes (k 4)
+          (let ((p (filtered g (+ x0 (* 2 tx) (logand k 1)) (+ y0 (* 2 ty) (ash k -1)) y0 (+ y0 h -1))))
+            (declare (type u32 p))
+            (setq sum0 (+ sum0 (ch p 0)) sum1 (+ sum1 (ch p 1)) sum2 (+ sum2 (ch p 2)) sum3 (+ sum3 (ch p 3)))))
+        (rgba (ash sum0 -2) (ash sum1 -2) (ash sum2 -2) (ash sum3 -2)))))
 
 (defun copy-texture (g x0 y0 w h dest stride)
   (declare (type flipper g) (type u32 x0 y0 w h dest stride))
@@ -111,46 +191,44 @@
          (depth (if (= (bpf g #x43 0 3) 3) 1 0))
          (half (ldb (byte 1 9) ctl))
          (ow (if (= half 1) (ash w -1) w)) (oh (if (= half 1) (ash h -1) h))
-         ;; the texel's size: 4, 8, 16 or 32 bits
-         (bits (if (= depth 1) 32 (case fmt (0 4) ((1 2 7 8 9 10) 8) ((3 4 5 11 12) 16) (t 32)))))
+         (bits (copy-bits fmt depth)))
     (declare (type u32 ctl ow oh) (type (unsigned-byte 4) fmt) (type (unsigned-byte 1) intensity depth half)
              (type (unsigned-byte 6) bits))
     (dotimes (ty oh)
       (dotimes (tx ow)
-        (let* ((c (if (= half 0)
-                      (filtered g (+ x0 tx) (+ y0 ty) y0 (+ y0 h -1))
-                      (let ((sum0 0) (sum1 0) (sum2 0) (sum3 0))
-                        (declare (type u32 sum0 sum1 sum2 sum3))
-                        (dotimes (k 4)
-                          (let ((p (filtered g (+ x0 (* 2 tx) (logand k 1)) (+ y0 (* 2 ty) (ash k -1)) y0 (+ y0 h -1))))
-                            (declare (type u32 p))
-                            (setq sum0 (+ sum0 (ch p 0)) sum1 (+ sum1 (ch p 1)) sum2 (+ sum2 (ch p 2)) sum3 (+ sum3 (ch p 3)))))
-                        (rgba (ash sum0 -2) (ash sum1 -2) (ash sum2 -2) (ash sum3 -2)))))
+        (let* ((c (copy-source g x0 y0 h tx ty half))
                (z (aref (fl-depth g) (+ (* (min (+ y0 ty) (- +efb-height+ 1)) +efb-width+) (min (+ x0 tx) (- +efb-width+ 1)))))
                (v (copy-texel g fmt intensity depth c z)))
           (declare (type u32 c z v))
-          (case bits
-            (4 (let* ((a (+ dest (* 32 (+ (* (ash ty -3) stride) (ash tx -3)))
-                            (* 4 (logand ty 7)) (ash (logand tx 7) -1)))
-                      (old (gx-read8 g a)))
-                 (declare (type u32 a) (type u8 old))
-                 (gx-write8 g a (if (= (logand tx 1) 0)
-                                    (logior (logand old 15) (ash (logand v 15) 4))
-                                    (logior (logand old #xF0) (logand v 15))))))
-            (8 (gx-write8 g (+ dest (* 32 (+ (* (ash ty -2) stride) (ash tx -3))) (* 8 (logand ty 3)) (logand tx 7))
-                          (logand v 255)))
-            (16 (let ((a (+ dest (* 32 (+ (* (ash ty -2) stride) (ash tx -2))) (* 2 (+ (* 4 (logand ty 3)) (logand tx 3))))))
-                  (declare (type u32 a))
-                  (gx-write8 g a (ldb (byte 8 8) v))
-                  (gx-write8 g (+ a 1) (ldb (byte 8 0) v))))
-            (t (let ((a (+ dest (* 32 (+ (* (ash ty -2) stride) (* 2 (ash tx -2))))
-                           (* 2 (+ (* 4 (logand ty 3)) (logand tx 3))))))
-                 (declare (type u32 a))
-                 ;; V is #xAARRGGBB: alpha and red, then green and blue 32 bytes on
-                 (gx-write8 g a (ch v 0))
-                 (gx-write8 g (+ a 1) (ch v 1))
-                 (gx-write8 g (+ a 32) (ch v 2))
-                 (gx-write8 g (+ a 33) (ch v 3)))))))))
+          (copy-store-texel g bits dest stride tx ty v)))))
+  nil)
+
+;;; ---- a copy the host kept, written back -----------------------------------------------------------
+;;; Straight into memory: the host has given up the copy's pages, and keeps no copy past MEM1 nor
+;;; of a format COPY-TEXEL-BITS does not describe.
+
+(defun gx-copy-store (ctl dest stride tx ty c)
+  "texel (TX, TY) of a texture copy of control word CTL to DEST (STRIDE its rows of tiles in 32-byte
+   units), its filtered colour C, stored as the copy would have stored it"
+  (declare (type u32 ctl dest stride tx ty c))
+  (let* ((fmt (logior (ldb (byte 3 4) ctl) (logand ctl 8))) (bits (copy-bits fmt 0))
+         (v (copy-texel-bits fmt (ldb (byte 1 15) ctl) 0 c 0)) (a (copy-texel-at bits dest stride tx ty)))
+    (declare (type (unsigned-byte 4) fmt) (type (unsigned-byte 6) bits) (type u32 v a))
+    (case bits
+      (4 (let ((old (mem-read 8 a)))
+           (declare (type u8 old))
+           (mem-write 8 a (if (= (logand tx 1) 0)
+                              (logior (logand old 15) (ash (logand v 15) 4))
+                              (logior (logand old #xF0) (logand v 15))))))
+      (8 (mem-write 8 a (logand v 255)))
+      (16 (mem-write 16 a (logand v #xFFFF)))
+      (t (mem-write 16 a (ldb (byte 16 16) v)) (mem-write 16 (+ a 32) (ldb (byte 16 0) v)))))
+  nil)
+
+(defun gx-copy-store-xfb (dest stride x y c0 c1)
+  "pixels X and X + 1 (X even) of line Y of a display copy to DEST, of filtered colours C0 and C1"
+  (declare (type u32 dest stride x y c0 c1))
+  (mem-write 32 (+ dest (* y stride 32) (* 2 x)) (xfb-pair c0 c1))
   nil)
 
 (defun efb-clear (g x0 y0 w h)
@@ -173,7 +251,7 @@
   nil)
 
 (defun gx-copy (g)
-  "the copy BP 52h asks for"
+  "the copy BP 52h asks for: the host's when it takes it, else here"
   (declare (type flipper g))
   (let* ((ctl (bp g #x52))
          (x0 (bpf g #x49 0 10)) (y0 (bpf g #x49 10 10))
@@ -181,10 +259,12 @@
          (dest (ash (bpf g #x4B 0 24) 5)) (stride (bpf g #x4D 0 10)))
     (declare (type u32 ctl x0 y0 w h dest stride))
     (setf (fl-copies g) (wrap 64 (+ (fl-copies g) 1)))
-    (gx-host-sync g)
-    (when (and (not (logbitp 14 ctl)) (= (bpf g #x43 0 3) 3)) (gx-host-sync-depth g))
-    (if (logbitp 14 ctl) (copy-xfb g x0 y0 w h dest stride) (copy-texture g x0 y0 w h dest stride))
-    (when (logbitp 11 ctl) (efb-clear g x0 y0 w h) (gx-host-clear g x0 y0 w h)))
+    (copy-gaps g ctl)
+    (when (= (gx-host-copy g) 0)
+      (gx-host-sync g)
+      (when (and (not (logbitp 14 ctl)) (= (bpf g #x43 0 3) 3)) (gx-host-sync-depth g))
+      (if (logbitp 14 ctl) (copy-xfb g x0 y0 w h dest stride) (copy-texture g x0 y0 w h dest stride))
+      (when (logbitp 11 ctl) (efb-clear g x0 y0 w h) (gx-host-clear g x0 y0 w h))))
   nil)
 
 ;;; ---- the CPU's reads and writes ([LIBOGC] GX_PeekARGB, GX_PokeARGB, GX_PeekZ, GX_PokeZ) --------

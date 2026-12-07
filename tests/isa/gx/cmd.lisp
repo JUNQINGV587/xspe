@@ -154,3 +154,19 @@
   nil)
 
 (run-cmd)
+
+;; a copy a host keeps (GX-HOST-COPY): the pages it covers counted, an access of GX's that lands on one, at either
+;; end, asks the host to write its copies back first (GX-TOUCH); one that lands on none asks nothing
+(defvar *heard* nil)
+(defun gx-host-write-back (g pa bytes)
+  (declare (ignore g))
+  (push pa *heard*) (push bytes *heard*)
+  nil)
+(setf (aref (fl-host-pages *g*) (ash #x40000 -12)) 1)
+(gx-read8 *g* #x40010)
+(gx-read32 *g* #x40FFE)
+(gx-read32 *g* #x3FFFE)
+(gx-read16 *g* #x41000)
+(gx-read8 *g* #x3FFFF)
+(gx-write8 *g* #x40020 1)
+(show "accesses heard, address and bytes (40010 1 40FFE 4 3FFFE 4 40020 1)" (reverse *heard*))

@@ -70,9 +70,12 @@ triangles batched to Vulkan, the TEV in integers (`src/present/envgx.lisp`),
 the EFB Vulkan images, colour and depth, read back when a copy or the CPU
 reads them and loaded again where the CPU writes them. This rasterizer is
 its oracle: `--raster-check N` runs it beside the GPU and compares the EFBs.
-Without a presenter (`--no-gpu`) this rasterizer draws. Next: the copies
-kept on the GPU (no read-back), the XFB shown from it, the TEV states
-compiled ahead from a run's record.
+Without a presenter (`--no-gpu`) this rasterizer draws. A GPU host may take
+a copy and keep it in images of its own (`gx-host-copy`): the 4 KiB pages of
+MEM1 it covers are counted (`fl-host-pages`), and an access that lands on
+one asks the host to write back the copies it overlaps first (`gx-touch`,
+`gx-host-write-back`; copy.lisp's `gx-copy-store` stores them as a copy
+here would). Next: the TEV states compiled ahead from a run's record.
 
 ## Tests
 

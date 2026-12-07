@@ -10,4 +10,5 @@ RGBA8 copy, texel 0's AR and GB, texel 15's (FF3C B478 FF3C B478): FF3C B478 FF3
 display copy of white: Y0 Cb Y1 Cr (EB 80 EB 80): EB 80 EB 80
 copies (2): 2
 gaps: opcode lighting primitive clip format (0 0 0 0 0): 0 0 0 0 0
+accesses heard, address and bytes (40010 1 40FFE 4 3FFFE 4 40020 1): 40010 1 40FFE 4 3FFFE 4 40020 1
 [exit 0]
