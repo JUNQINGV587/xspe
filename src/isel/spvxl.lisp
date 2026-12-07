@@ -559,7 +559,10 @@
                                   (,(s "FAIL") x ,+spvxl-why-range+)
                                   (progn
                                     (setf (,(s "BANK-MASK") x) (logior (,(s "BANK-MASK") x) (ash 1 bank)))
-                                    (,(s "STORAGE-WORD") x ,set ,storage (+ (,(s "ARRAY-BASE") x) bank) w)))))
+                                    (let ((e (+ (,(s "ARRAY-BASE") x) bank)))
+                                      (declare (type u32 e))
+                                      (,(s "STORAGE-WORD") x ,set ,storage (isa.spirv::sps-u32 sh (* 2 e))
+                                       (isa.spirv::sps-u32 sh (+ (* 2 e) 1)) (isa.spirv::sps-u32 sh w)))))))
                        `(,k (let ((bank (floor i ,bank-words)) (w (mod i ,bank-words)))
                               (declare (type u32 bank w))
                               (cond ((or (>= (* w 4) ,range) (>= bank 64)) (,(s "FAIL") x ,+spvxl-why-range+))
@@ -590,11 +593,12 @@
                                                                          (isa.spirv::sps-u32 sh (mod w 4))))))))))
                (otherwise (,(s "FAIL") x ,+spvxl-why-range+)))))
 
-         (defun ,(s "STORAGE-WORD") (x set binding e w)
-           "word W of the bank whose entry in the storage table is E: the uints of set SET, binding
-            BINDING hold the table, entry e at 2 e (the bank's first uint) and 2 e + 1 (its uints);
-            a word past them reads 0"
-           (declare (type ,(s "XL") x) (type u32 set binding e w))
+         (defun ,(s "STORAGE-WORD") (x set binding first size w)
+           "word W (an id) of a bank in the storage table: the uints of set SET, binding BINDING hold the
+            table, the bank's entry e at 2 e (the bank's first uint) and 2 e + 1 (its uints); FIRST and SIZE
+            are the ids of these two indices. A word past the bank's size reads 0, and so does an index past
+            the buffer (STORAGE-AT)"
+           (declare (type ,(s "XL") x) (type u32 set binding first size w))
            (let* ((sh (,(s "SH") x)) (m (isa.spirv::sps-m sh)) (u32 (isa.spirv::sps-t-u32 sh)))
              (when (= (,(s "P-UNI") x) 0)
                (setf (,(s "P-UNI") x) (isa.spirv:spv-op m OpTypePointer :new 'Uniform u32)))
@@ -610,19 +614,26 @@
                  (isa.spirv:spv-op m OpDecorate var 'DescriptorSet set)
                  (isa.spirv:spv-op m OpDecorate var 'Binding binding)
                  (setf (,(s "SBUF") x) var)))
-             (let* ((first (,(s "STORAGE-AT") x (isa.spirv::sps-u32 sh (* 2 e))))
-                    (size (,(s "STORAGE-AT") x (isa.spirv::sps-u32 sh (+ (* 2 e) 1))))
-                    (in (isa.spirv:spv-op m OpULessThan (isa.spirv::sps-t-bool sh) :new (isa.spirv::sps-u32 sh w) size))
-                    (v (,(s "STORAGE-AT") x (isa.spirv:spv-op m OpIAdd u32 :new first (isa.spirv::sps-u32 sh w)))))
+             (let* ((base (,(s "STORAGE-AT") x first))
+                    (n (,(s "STORAGE-AT") x size))
+                    (in (isa.spirv:spv-op m OpULessThan (isa.spirv::sps-t-bool sh) :new w n))
+                    (v (,(s "STORAGE-AT") x (isa.spirv:spv-op m OpIAdd u32 :new base w))))
                (isa.spirv:spv-op m OpSelect u32 :new in v (isa.spirv::sps-u32 sh 0)))))
 
          (defun ,(s "STORAGE-AT") (x index)
-           "the uint at the id INDEX of the storage buffer"
+           "the uint at the id INDEX of the storage buffer, 0 past the buffer's end: the load is at INDEX
+            clamped to 0 there, so no access is out of the buffer (the table's words, and a bank's word
+            past its size, can name any index)"
            (declare (type ,(s "XL") x) (type u32 index))
-           (let* ((sh (,(s "SH") x)) (m (isa.spirv::sps-m sh)))
-             (isa.spirv:spv-op m OpLoad (isa.spirv::sps-t-u32 sh) :new
-                               (isa.spirv:spv-op m OpAccessChain (,(s "P-UNI") x) :new (,(s "SBUF") x)
-                                                 (isa.spirv::sps-u32 sh 0) index))))
+           (let* ((sh (,(s "SH") x)) (m (isa.spirv::sps-m sh)) (u32 (isa.spirv::sps-t-u32 sh))
+                  (in (isa.spirv:spv-op m OpULessThan (isa.spirv::sps-t-bool sh) :new index
+                                        (isa.spirv:spv-op m OpArrayLength u32 :new (,(s "SBUF") x) 0)))
+                  (at (isa.spirv:spv-op m OpSelect u32 :new in index (isa.spirv::sps-u32 sh 0))))
+             (isa.spirv:spv-op m OpSelect u32 :new in
+                               (isa.spirv:spv-op m OpLoad u32 :new
+                                                 (isa.spirv:spv-op m OpAccessChain (,(s "P-UNI") x) :new (,(s "SBUF") x)
+                                                                   (isa.spirv::sps-u32 sh 0) at))
+                               (isa.spirv::sps-u32 sh 0))))
 
          (defun ,(s "HANDLE-UNIT") (x i)
            "the texture unit of word I of the handle file -> the unit + 1 (a new one at its first use), 0 when
