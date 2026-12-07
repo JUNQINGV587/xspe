@@ -1,0 +1,75 @@
+the fixture folder: 0
+  3 modules, entry 0008000000
+game.nsp, nsp.keys:
+dump: the program: the NCA aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.nca, title 0100000000001234, master key generation 3, its title key's
+  result 0, kind 2, 3 modules, title 0100000000001234
+  the program: title 0100000000001234, master key generation 3, a title key
+  the modules are the folder's, byte for byte                yes
+  the RomFS is romfs.bin                                     yes
+  no key left in the staging area                            yes
+game.nsp, the keys made from derive.keys:
+dump: the program: the NCA aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.nca, title 0100000000001234, master key generation 3, its title key's
+  result 0, kind 2, 3 modules, title 0100000000001234
+  the program: title 0100000000001234, master key generation 3, a title key
+  the modules are the folder's, byte for byte                yes
+  the RomFS is romfs.bin                                     yes
+game.nsp, --keys nsp.keys over the platform's wrong.keys:
+dump: the program: the NCA aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.nca, title 0100000000001234, master key generation 3, its title key's
+  result 0, kind 2, 3 modules, title 0100000000001234
+  the program: title 0100000000001234, master key generation 3, a title key
+  the modules are the folder's, byte for byte                yes
+  the RomFS is romfs.bin                                     yes
+notik.nsp, nsp.keys and title.keys:
+dump: the program: the NCA aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.nca, title 0100000000001234, master key generation 3, its title key's
+  result 0, kind 2, 3 modules, title 0100000000001234
+  the program: title 0100000000001234, master key generation 3, a title key
+  the modules are the folder's, byte for byte                yes
+  the RomFS is romfs.bin                                     yes
+game.xci, nsp.keys:
+dump: the program: the NCA dddddddddddddddddddddddddddddddd.nca, title 0100000000001234, master key generation 3, its key area's
+  result 0, kind 2, 3 modules, title 0100000000001234
+  the program: title 0100000000001234, master key generation 3, the key area's key
+  the modules are the folder's, byte for byte                yes
+  the RomFS is romfs.bin                                     yes
+keyarea.xci, nsp.keys:
+dump: the program: the NCA dddddddddddddddddddddddddddddddd.nca, title 0100000000001234, master key generation 3, its key area's
+  result 0, kind 2, 3 modules, title 0100000000001234
+  the program: title 0100000000001234, master key generation 3, the key area's key
+  the modules are the folder's, byte for byte                yes
+  the RomFS is romfs.bin                                     yes
+game.nsp with update.nsp:
+dump: the program: the NCA aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.nca, title 0100000000001234, master key generation 3, its title key's
+dump: the update: the NCA eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.nca, title 0100000000001234, master key generation 3, its title key's
+  result 0, 4 modules
+  the update's ExeFS: the folder's modules and a fourth      yes
+  the update: title 0100000000001234, its RomFS 529 bytes at 14000 of its virtual section 18000 bytes, 12 relocations, 2 counter runs
+  the RomFS is romfs-upd.bin                                 yes
+  across the update's runs (1F8h, 32 bytes): 00000000000000005448452046495253542046494C4500004300000000000000
+the refusals:
+keys: no prod.keys: --keys names one; none in ScarletNX's data folder or ~/.switch
+  result -3
+keys: /nsp/nohdr.keys has no header_key, nor master_key_00 and header_key_source to make it
+  result -3
+dump: the NCA cccccccccccccccccccccccccccccccc.nca's header does not decrypt to NCA3 or NCA2 with header_key: the key is not the console's
+  result -4
+keys: /nsp/notkek.keys has no titlekek_03, nor master_key_03 and titlekek_source to make it
+  result -3
+dump: no title key for the rights ID 01000000000012340000000000000003: the dump has 0 common tickets without it, and there is no title.keys (--title-keys names one)
+  result -3
+dump: no title key for the rights ID 01000000000012340000000000000003: the dump has 0 common tickets without it and 1 personalized (their keys are one console's: not read), and there is no title.keys (--title-keys names one)
+  result -3
+dump: the program: the NCA aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.nca, title 0100000000001234, master key generation 3, its title key's
+dump: the NCA aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.nca: section 0 does not read as its hash says: its key, the title key of its rights ID, is not the one, or the dump is damaged
+  result -4
+keys: /nsp/no-such.keys cannot be opened
+  result -3
+keys: /nsp/no-such.keys (--keys) cannot be opened
+  result -3
+dump: no title key for the rights ID 01000000000012340000000000000003: the dump has 0 common tickets without it, and title.keys is not there:
+keys: /nsp/no-such.keys cannot be opened
+  result -3
+dump: the program: the NCA aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.nca, title 0100000000001234, master key generation 3, its title key's
+dump: --update /nsp/game.xci has no update of the title 0100000000001234
+  result -8
+all checks pass
+[exit 0]

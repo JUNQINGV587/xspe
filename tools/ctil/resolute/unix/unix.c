@@ -346,6 +346,42 @@ int32_t CTIL_N(host_npdrm_license)(uint32_t cid, uint32_t ea)
 	return put_hex_key(getenv(CTIL_ENV("KLICENSEE")), ea) == 0 ? 2 : -1;
 }
 
+/* where ScarletNX reads the Switch's keys files ([SCARLETNX] setup.c, snx_keys_found, and common.c,
+ * snx_user_data_dir): its data folder ($XDG_DATA_HOME/scarletnx when that is absolute, else
+ * ~/.local/share/scarletnx; ~/Library/Application Support/scarletnx on macOS), then ~/.switch. WHICH 0 is
+ * prod.keys, 1 title.keys -> the length of the first path that is a file, written at EA (at most MAX bytes), or
+ * -1 (src/sys/horizon/loader/keys.lisp) */
+int32_t CTIL_N(host_nx_keys_path)(uint32_t which, uint32_t ea, uint32_t max)
+{
+	const char *name = which == 0 ? "prod.keys" : "title.keys";
+	const char *home = getenv("HOME"), *xdg = getenv("XDG_DATA_HOME");
+	char path[4096];
+	struct stat st;
+	int k;
+	for (k = 0; k < 2; k++) {
+		int n = -1;
+		if (k == 1) {
+			if (home && *home)
+				n = snprintf(path, sizeof path, "%s/.switch/%s", home, name);
+		}
+#if defined(__APPLE__)
+		else if (home && *home)
+			n = snprintf(path, sizeof path, "%s/Library/Application Support/scarletnx/%s", home, name);
+#else
+		else if (xdg && xdg[0] == '/')
+			n = snprintf(path, sizeof path, "%s/scarletnx/%s", xdg, name);
+		else if (home && *home)
+			n = snprintf(path, sizeof path, "%s/.local/share/scarletnx/%s", home, name);
+#endif
+		/* a path cut short would name another file */
+		if (n < 0 || (size_t)n >= sizeof path || (uint32_t)n > max || stat(path, &st) != 0 || !S_ISREG(st.st_mode))
+			continue;
+		CTIL_N(mem_copy_to)(ea, (const uint8_t *)path, (uint32_t)n);
+		return n;
+	}
+	return -1;
+}
+
 /* ---- the host interfaces of src/sys/ps3/lv2 (hosts.lisp, fsdir.lisp, audio.lisp) ---- */
 
 void CTIL_N(host_hle_log)(uint32_t what, const char *module, const char *name, uint32_t id)

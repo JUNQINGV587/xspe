@@ -45,14 +45,17 @@
 ;;;; staged files do. Limits: a host path of ROMFS-PATH-MAX bytes, and the
 ;;;; staging area (lib's STAGE-SIZE). A folder past one has no RomFS, said
 ;;;; once.
-;;;; Not ported: the mods' RomFS laid over the game's, the update's, a
-;;;; dump's read in place.
+;;;; (romfs-init-dump): the RomFS of the program's NSP or XCI, decrypted from
+;;;; its NCA as it is read (src/sys/horizon/loader/dump.lisp), its update's
+;;;; laid over it there.
+;;;; Not ported: the mods' RomFS laid over the game's.
 
 (in-package :sys.horizon.fs)
 
 (defconstant +romfs-none+ 0)
 (defconstant +romfs-image+ 1)            ; romfs.bin, read in place
 (defconstant +romfs-built+ 2)            ; made from romfs/
+(defconstant +romfs-dump+ 3)             ; the program's NCA's, read in place (src/sys/horizon/loader/dump.lisp)
 (defconstant romfs-game-max 512)         ; the game folder's path
 (defconstant romfs-path-max 4096)        ; a host path below the game folder
 (defconstant romfs-chunk #x10000)        ; a read's piece, through the staging area
@@ -466,6 +469,18 @@
     (t (setq *romfs-n* 0) (say 1 "fs: the game has no RomFS (no romfs.bin, nothing in romfs/)")))
   nil)
 
+(defun romfs-init-dump ()
+  "the RomFS of the program's NSP or XCI (src/sys/horizon/loader/dump.lisp): its NCA's, decrypted as it is read"
+  (romfs-close-open)
+  (when (/= *romfs-h* 0) (host-file-close (- *romfs-h* 1)))
+  (setq *romfs-kind* +romfs-none+ *romfs-size* 0 *romfs-h* 0 *romfs-n* 0 *romfs-dirs* 0 *romfs-files* 0
+        *romfs-meta-size* 0 *romfs-data-off* 0 *romfs-game-len* 0)
+  (if (= *dump-romfs* 1)
+      (progn (setq *romfs-kind* +romfs-dump+ *romfs-size* *dump-romfs-size*)
+             (say 1 "fs: the RomFS: the dump's, " (udec *romfs-size*) " bytes, read in place"))
+      (say 1 "fs: the dump's program has no RomFS"))
+  nil)
+
 (defun romfs-file-read (c rel dst n)
   "N bytes of file node C at REL into the wide space at DST -> 0, or -1"
   (declare (type u32 c) (type u64 rel dst n))
@@ -486,8 +501,22 @@
   (declare (type u64 off dst size))
   (let ((r 0) (o off) (d dst) (left size))
     (declare (type (signed-byte 32) r) (type u64 o d left))
-    (if (= *romfs-kind* +romfs-image+)
-        (setq r (host-file-to-wide (- *romfs-h* 1) off dst size))
+    (cond
+      ((= *romfs-kind* +romfs-image+)
+       (setq r (host-file-to-wide (- *romfs-h* 1) off dst size)))
+      ((= *romfs-kind* +romfs-dump+)
+       ;; through the staging area, a piece at a time, as host-file-to-wide
+       (let ((top *stage-top*) (buf (stage-alloc romfs-chunk)))
+         (declare (type u32 top buf))
+         (loop while (> left 0) do
+           (let ((n (min romfs-chunk left)))
+             (declare (type u64 n))
+             (if (= (dump-romfs-read o buf (wrap 32 n)) 0)
+                 (copy-to-wide buf d n)
+                 (progn (zero-wide d n) (setq r -1)))
+             (setq o (+ o n) d (+ d n) left (- left n))))
+         (setq *stage-top* top)))
+      (t
         (loop while (> left 0) do
           (let ((n 0))
             (declare (type u64 n))
@@ -511,5 +540,5 @@
                                            (min left (- (rn64 :data (rn :file lo)) o))
                                            left))
                                (zero-wide d n))))))
-            (setq o (+ o n) d (+ d n) left (- left n)))))
+            (setq o (+ o n) d (+ d n) left (- left n))))))
     r))

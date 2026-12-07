@@ -34,8 +34,13 @@
     #:*rel-unresolved* #:*rel-unknown* #:+r-relative+ #:+r-abs64+ #:+r-glob-dat+ #:+r-jump-slot+
     ;; the trace of the imports and the module of an address (relocate.lisp)
     #:import-trace #:say-module-at #:say-wide-name
+    ;; dumps: the keys (loader/keys.lisp), an NSP's or XCI's program and its RomFS (loader/pfs.lisp, nca.lisp,
+    ;; dump.lisp); *NCA-KEY* and *TIK-KEY* hold keys, which a save state leaves out
+    #:host-nx-keys-path #:*ref-nx-keys-paths* #:*nca-key* #:*tik-key* #:dump-options #:dump-romfs-read
+    #:*program-dump* #:*dump-romfs* #:*dump-romfs-size*
     ;; programs (loader/program.lisp)
-    #:program-load-nro #:program-load-exefs #:*program-entry*
+    #:program-load-nro #:program-load-exefs #:program-load-dump #:program-load-image #:program-game-dir
+    #:*game-dir-len* #:*program-kind* #:+program-nro+ #:+program-exefs+ #:+program-dump+ #:*program-entry*
     ;; the SVC table (svcdef.lisp, <build>/gen/svc.lisp, svc.lisp)
     #:defsvc-types #:defsvc-decl #:*svc-types* #:*svc-decls* #:svc-decl #:svc-decl-by-name #:svc-arg
     #:svc-say-name #:svc-known-p #:svc-stub-p #:+svc-count+ #:*horizon-trace*

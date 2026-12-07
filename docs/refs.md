@@ -760,7 +760,14 @@ they belong to.
 
 - **[SCARLETNX]** ScarletNX, https://github.com/scarletnx/ScarletNX, commit
   `6954af4202ee3073a3ea4f6effdac90cdfbe9f09` (2026-11-29),
-  GPL-3.0-or-later. (Texture format and BCn/ASTC decode facts also checked at
+  GPL-3.0-or-later. (The dumps read in place, src/sys/horizon/loader, at
+  commit `705f4ace1fa0397e080775b8e66c6284a1ef38ed`: `src/nx/runtime/driver/container.c`
+  (a ticket's title key, its signature's type and the body after it, a
+  personalized one refused; the program chosen from the NCAs' headers, the
+  lowest title not an update's and the biggest of it; an update told by its
+  title's 800h or its AES-CTR-EX section), and
+  `src/common/utilities/setup.c` and `common.c` (prod.keys and title.keys
+  in the data folder, then ~/.switch: snx_keys_found, snx_user_data_dir).) (Texture format and BCn/ASTC decode facts also checked at
   commit `c2057750a376efca3f983cdadb2c5ad6b060ab1f`: `src/nx/gpu/vk/format.c`,
   `src/nx/gpu/texture/texconv.glsl`, `tests/support/astc.c`,
   `docs/layers/gpu/bcn.md`, `docs/layers/gpu/astc.md`. At the same commit:
@@ -2397,7 +2404,20 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   reversed, then the big-endian offset over 16), nca.h and ivfc.h (the IVFC
   header at 8 of a section header, its six levels, the RomFS at the last's
   offset; the RomFS header and its directory and file entries). Used by
-  tools/emummc (nca.c); none of its code is in xspe.
+  tools/emummc (nca.c); none of its code is in xspe. src/sys/horizon/loader
+  reads a dump by the same facts, read 2026-12-07 at ScarletNX commit
+  `705f4ace1fa0397e080775b8e66c6284a1ef38ed`: nca.c and nca.h (the header's
+  fields: the content type, the two key generation fields and the master
+  key generation one less than the larger, the key area's index and its
+  third key for AES-CTR, the rights ID; an NCA2's section headers each
+  sector 0; a plain header a decrypted NCA's; the section header's
+  PFS0 superblock and IVFC levels, and its sparse and compression tables),
+  pki.c (header_key, key_area_key_* and titlekek_* made from the master
+  keys and their sources), xci.c and xci.h (the header's magic at 100h,
+  after a card key area of 1000h bytes or not, the root HFS0's offset at
+  130h, its partitions), pfs0.h and hfs0.h (the tables); tests/sys/horizon's
+  mknsp.c writes its synthetic dumps by them, and ScarletNX's extraction
+  (`scarletnx -x`, hactool) reads those dumps back, the update's too.
 - **[FATGEN]** Microsoft. *FAT: General Overview of On-Disk Format*
   (fatgen103), version 1.03, 2000-12-06 *(unverified: from memory)*: the
   FAT32 boot sector and BPB, the FSInfo sector, the 28-bit FAT entries,
@@ -2426,6 +2446,19 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   (key 00..1Fh, sectors 5 and 6 of 200h bytes) is OpenSSL 3.5.9's with the
   IV the sector big-endian, whose SHA-256 is the pyca/cryptography answer of
   tools_emummc's test.
+- **[LIBHAC]** LibHac, https://github.com/Thealexbarney/LibHac, MIT, as
+  [SCARLETNX] ports it in `src/nx/runtime/driver/hactool/storage.c` and
+  `nca.c` (BucketTree, IndirectStorage, AesCtrCounterExtendedStorage, from
+  Ryubing's copy), read for facts 2026-12-07 at ScarletNX commit
+  `705f4ace1fa0397e080775b8e66c6284a1ef38ed`: a bucket tree's nodes of 4000h
+  bytes (the L1 node's header with the tree's end, the second-level nodes,
+  the entry sets, each a header of index, count and end), an update's
+  relocation entries (14h bytes: virtual offset, physical offset, storage 0
+  the base's or 1 the update's) and counter entries (10h bytes: offset, at 8
+  whether it is encrypted, at Ch its generation, which takes the counter's
+  bytes 4 to 7), past the counter table's end the section's own counter, the
+  tables AES-CTR from the section header at 100h and 120h. Written as Lisp
+  from these facts in src/sys/horizon/loader/dump.lisp.
 - **[MORTON66]** G. M. Morton. *A computer oriented geodetic data base and a
   new technique in file sequencing*. Technical report, IBM Ltd., Ottawa, 1966.
   Z-order (Morton) layout of swizzled RSX textures and surfaces.

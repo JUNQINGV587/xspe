@@ -6,7 +6,10 @@
 ;;;; defaults. (program-load-exefs dir len): the ExeFS folder DIR: its
 ;;;; main.npdm if it has one, then the NSOs it has of rtld, main, subsdk0 to
 ;;;; subsdk9 and sdk, in that order, one after another (ScarletNX's
-;;;; loader.c, module_names and load_modules). Both read each module's MOD0
+;;;; loader.c, module_names and load_modules). (program-load-dump path len):
+;;;; the same files from the ExeFS of an NSP's or XCI's program, read in place
+;;;; (dump.lisp). (program-load-image path len): the machine's IMAGE, any of
+;;;; them. Each reads each module's MOD0
 ;;;; -> FMT-OK, or a negative FMT-E- code. *PROGRAM-ENTRY* is then the first
 ;;;; module's base, where the main thread starts (an ExeFS's rtld, else main).
 ;;;;
@@ -58,6 +61,7 @@
 
 (defun program-load-nro (path len)
   (declare (type u32 path len))
+  (setq *program-dump* 0)
   (module-reset)
   (npdm-default)
   (let ((f (stage-file path len)))
@@ -67,53 +71,140 @@
           (if (< m 0) m (program-finish))))))
 
 
-;; stage DIR's path joined to the literal NAME -> the path's address; its
-;; length in *JOINED-LEN*
-(declaim (type u32 *joined-len*))
-(defparameter *joined-len* 0)
-(defmacro join-path (dir len name)
-  (let ((p (gensym "P")))
-    `(let ((,p (stage-alloc (+ ,len ,(+ 1 (length name))))))
-       (when (/= ,p 0)
-         (guest-move ,p ,dir ,len)
-         (mem-write 8 (+ ,p ,len) 47)                     ; /
-         (put-literal (+ ,p ,len 1) ,name)
-         (setq *joined-len* (+ ,len ,(+ 1 (length name)))))
-       ,p)))
+;; where the ExeFS's files are: *EXEFS-DUMP* 0, the folder of *EXEFS-DIR-LEN* bytes staged at *EXEFS-DIR*; 1, the
+;; program's NCA (dump.lisp)
+(declaim (type u32 *exefs-dir* *exefs-dir-len* *exefs-dump*))
+(defparameter *exefs-dir* 0)
+(defparameter *exefs-dir-len* 0)
+(defparameter *exefs-dump* 0)
 
-(defmacro load-exefs-module (dir len name r)
+(defun exefs-stage (name nlen)
+  "the ExeFS's file named by the NLEN bytes staged at NAME, staged -> its address, its size in *STAGED-SIZE*; 0 when
+   the ExeFS has none (or, from a dump, when it cannot be read: *DUMP-ERROR* says it)"
+  (declare (type u32 name nlen))
+  (if (= *exefs-dump* 1)
+      (let ((f (dump-exefs-stage name nlen)))
+        (declare (type u32 f))
+        (setq *staged-size* *dump-staged-size*)
+        f)
+      (let ((p (stage-alloc (+ *exefs-dir-len* 1 nlen))))
+        (declare (type u32 p))
+        (if (= p 0)
+            0
+            (progn (guest-move p *exefs-dir* *exefs-dir-len*)
+                   (mem-write 8 (+ p *exefs-dir-len*) 47)  ; /
+                   (guest-move (+ p *exefs-dir-len* 1) name nlen)
+                   (stage-file p (+ *exefs-dir-len* 1 nlen)))))))
+
+(defmacro load-exefs-file (name r form)
+  "the ExeFS's file NAME (a literal) staged, FORM run with F its address and SIZE its size when it is there and R is
+   FMT-OK; a dump's file that cannot be read sets R"
   `(when (= ,r fmt-ok)
-     (let ((p (join-path ,dir ,len ,name)))
-       (when (/= p 0)
-         (let ((f (stage-file p *joined-len*)))
-           (when (/= f 0)
-             (let ((m (nso-load f *staged-size* (+ p ,len 1) ,(length name))))
-               (when (< m 0) (setq ,r m)))))))))
+     (let ((n (stage-alloc ,(length name))))
+       (declare (type u32 n))
+       (when (/= n 0)
+         (put-literal n ,name)
+         (let ((f (exefs-stage n ,(length name))) (size *staged-size*))
+           (declare (type u32 f size) (ignorable size))
+           (cond ((/= f 0) ,form)
+                 ((and (= *exefs-dump* 1) (/= *dump-error* fmt-ok)) (setq ,r *dump-error*))))))))
+
+(defmacro load-exefs-module (name r)
+  `(load-exefs-file ,name ,r
+     (let ((m (nso-load f size n ,(length name))))
+       (when (< m 0) (setq ,r m)))))
+
+(defun program-load-modules ()
+  "the ExeFS's main.npdm if it has one, then its NSOs -> FMT-OK or a FMT-E- code"
+  (let ((r fmt-ok))
+    (declare (type (signed-byte 32) r))
+    (load-exefs-file "main.npdm" r (setq r (npdm-read f size)))
+    (load-exefs-module "rtld" r)
+    (load-exefs-module "main" r)
+    (load-exefs-module "subsdk0" r)
+    (load-exefs-module "subsdk1" r)
+    (load-exefs-module "subsdk2" r)
+    (load-exefs-module "subsdk3" r)
+    (load-exefs-module "subsdk4" r)
+    (load-exefs-module "subsdk5" r)
+    (load-exefs-module "subsdk6" r)
+    (load-exefs-module "subsdk7" r)
+    (load-exefs-module "subsdk8" r)
+    (load-exefs-module "subsdk9" r)
+    (load-exefs-module "sdk" r)
+    (cond ((/= r fmt-ok) r)
+          ((= *mod-count* 0) fmt-e-notfound)
+          ((= *npdm-is64* 0) fmt-e-unsupported)        ; a 32-bit program: A32 is another ISA's work
+          (t (program-finish)))))
 
 (defun program-load-exefs (dir len)
   (declare (type u32 dir len))
   (module-reset)
   (npdm-default)
-  (let ((r fmt-ok))
+  (setq *exefs-dump* 0 *exefs-dir* dir *exefs-dir-len* len *program-dump* 0)
+  (program-load-modules))
+
+(defun program-load-dump (p n)
+  "the program of the NSP or XCI named by the N bytes at P (dump.lisp), its update laid over it when one is given
+   (DUMP-OPTIONS) or in it -> FMT-OK or a FMT-E- code (said)"
+  (declare (type u32 p n))
+  (module-reset)
+  (npdm-default)
+  (let ((r (dump-load p n)))
     (declare (type (signed-byte 32) r))
-    (let ((p (join-path dir len "main.npdm")))
-      (when (/= p 0)
-        (let ((f (stage-file p *joined-len*)))
-          (when (/= f 0) (setq r (npdm-read f *staged-size*))))))
-    (load-exefs-module dir len "rtld" r)
-    (load-exefs-module dir len "main" r)
-    (load-exefs-module dir len "subsdk0" r)
-    (load-exefs-module dir len "subsdk1" r)
-    (load-exefs-module dir len "subsdk2" r)
-    (load-exefs-module dir len "subsdk3" r)
-    (load-exefs-module dir len "subsdk4" r)
-    (load-exefs-module dir len "subsdk5" r)
-    (load-exefs-module dir len "subsdk6" r)
-    (load-exefs-module dir len "subsdk7" r)
-    (load-exefs-module dir len "subsdk8" r)
-    (load-exefs-module dir len "subsdk9" r)
-    (load-exefs-module dir len "sdk" r)
-    (cond ((/= r fmt-ok) r)
-          ((= *mod-count* 0) fmt-e-notfound)
-          ((= *npdm-is64* 0) fmt-e-unsupported)        ; a 32-bit program: A32 is another ISA's work
-          (t (program-finish)))))
+    (if (/= r fmt-ok)
+        r
+        (progn (setq *exefs-dump* 1)
+               (setq r (program-load-modules))
+               (unless (= r fmt-ok) (setq *program-dump* 0))
+               r))))
+
+;; what program-load-image loaded: 0 an NRO, 1 an ExeFS folder, 2 a dump
+(defconstant +program-nro+ 0)
+(defconstant +program-exefs+ 1)
+(defconstant +program-dump+ 2)
+(declaim (type u32 *program-kind*))
+(defparameter *program-kind* 0)
+
+(defun nro-name-p (p n)
+  "T when the N bytes at P end in .nro, without case"
+  (declare (type u32 p n))
+  (and (>= n 4) (= (mem-read 8 (+ p (- n 4))) 46)
+       (= (upcase8 (mem-read 8 (+ p (- n 3)))) 78) (= (upcase8 (mem-read 8 (+ p (- n 2)))) 82)
+       (= (upcase8 (mem-read 8 (+ p (- n 1)))) 79)))
+
+(defun program-load-image (p n)
+  "the program the machine's IMAGE names, the N bytes at P: an NRO (a name that ends in .nro), an NSP or an XCI (the
+   file's first bytes say it), else an ExeFS folder -> FMT-OK or a FMT-E- code; *PROGRAM-KIND* says which"
+  (declare (type u32 p n))
+  (cond ((nro-name-p p n) (setq *program-kind* +program-nro+ *program-dump* 0) (program-load-nro p n))
+        ((/= (dump-file-kind p n) dump-none) (setq *program-kind* +program-dump+) (program-load-dump p n))
+        (t (setq *program-kind* +program-exefs+) (program-load-exefs p n))))
+
+(declaim (type u32 *game-dir-len*))
+(defparameter *game-dir-len* 0)
+
+(defun game-dir-len (p n)
+  "the length of the game folder of the ExeFS folder named by the N bytes at
+   flat P: its parent, \"/\" for a folder at the root. 0 when the name has no
+   \"/\" (the caller gives \".\")"
+  (declare (type u32 p n))
+  (let ((k n))
+    (declare (type u32 k))
+    (loop while (and (> k 1) (= (mem-read 8 (+ p (- k 1))) 47)) do (setq k (- k 1)))
+    (loop while (and (> k 0) (/= (mem-read 8 (+ p (- k 1))) 47)) do (setq k (- k 1)))
+    (cond ((= k 0) 0)
+          ((= k 1) 1)
+          (t (- k 1)))))
+
+(defun program-game-dir (p n)
+  "the game folder of the program PROGRAM-LOAD-IMAGE loaded from the N bytes at flat P: the parent of an ExeFS
+   folder, as the extraction leaves it, \".\" for a name with no \"/\" -> its flat address; its length in
+   *GAME-DIR-LEN*, 0 for an NRO and a dump (an NRO has none; a dump's RomFS is in it)"
+  (declare (type u32 p n))
+  (setq *game-dir-len* (if (= *program-kind* +program-exefs+) (game-dir-len p n) 0))
+  (if (and (= *program-kind* +program-exefs+) (= *game-dir-len* 0))
+      (let ((d (stage-alloc 1)))
+        (setq *game-dir-len* (put-literal d "."))
+        d)
+      p))

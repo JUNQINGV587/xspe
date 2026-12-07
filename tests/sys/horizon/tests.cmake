@@ -27,6 +27,11 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD)
     set(XSPE_LISP ${XSPE_LISP_SAVED})
     xspe_eval_test(horizon_load ${hz_files} ${hz_area} ${hz_out}/paths.lisp ${hz_t}/load.lisp)
     set_tests_properties(horizon_load PROPERTIES FIXTURES_REQUIRED horizon_fix)
+    # a game's NSP or XCI read in place (src/sys/horizon/loader/dump.lisp): lib's AES-XTS and CTR against known
+    # answers, then mknsp.c's synthetic dumps (made-up keys) loaded as the folder's ExeFS is, their RomFS read
+    # through the NCA, an update laid over one, and the refusals, each naming the key or file it lacks
+    xspe_eval_test(horizon_dump ${hz_files} ${hz_area} ${hz_out}/paths.lisp ${hz_t}/dump.lisp)
+    set_tests_properties(horizon_dump PROPERTIES FIXTURES_REQUIRED horizon_fix)
 endif()
 # In a build of the Switch (XSPE_MACHINE=nx): the emulator binary loads the
 # NRO and the ExeFS and relocates them. With the kernel (the services switch) the
@@ -62,6 +67,17 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD AND TARGET ${XSPE_PREFIX} AND XSPE_MACHINE STREQ
                 -P ${hz_t}/kitgame.cmake)
         set_tests_properties(kit_nx_game PROPERTIES FIXTURES_REQUIRED horizon_fix PASS_REGULAR_EXPRESSION "PASS")
     endif()
+    # the same ExeFS from mknsp.c's NSPs and XCIs, read in place with their made-up keys, an update laid over one,
+    # and the refusals (kitdump.cmake)
+    if(XSPE_SERVICES)
+        set(hz_services ON)
+    else()
+        set(hz_services OFF)
+    endif()
+    add_test(NAME kit_nx_dump
+        COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> -DFIX=${hz_out} -DOUT=${hz_out}/kitdump
+            -DSERVICES=${hz_services} -P ${hz_t}/kitdump.cmake)
+    set_tests_properties(kit_nx_dump PROPERTIES FIXTURES_REQUIRED horizon_fix PASS_REGULAR_EXPRESSION "PASS")
 endif()
 # The SVC table (src/sys/horizon/gen/svc.lisp, made from ScarletNX's hos.svc and committed: cmake/horizon.cmake)
 set(XSPE_LISP_SAVED ${XSPE_LISP})
@@ -128,6 +144,11 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD)
     xspe_eval_test(horizon_fs_run ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel}
         ${hz_out}/ipaths.lisp ${hz_t}/fsrun.lisp)
     set_tests_properties(horizon_fs_run PROPERTIES FIXTURES_REQUIRED horizon_fix)
+    # the same from the RomFS of mknsp.c's game.nsp, decrypted from its NCA as fsp-srv reads it, then with
+    # update.nsp laid over it
+    xspe_eval_test(horizon_dump_run ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel}
+        ${hz_out}/paths.lisp ${hz_out}/ipaths.lisp ${hz_t}/dumprun.lisp)
+    set_tests_properties(horizon_dump_run PROPERTIES FIXTURES_REQUIRED horizon_fix)
     # am and hid from A64 code (src/sys/horizon/service/am.lisp, hid.lisp): amhid.s's main thread opens the
     # application proxy and its message event, then hid's applet resource and shared memory, and reads Npad No1
     xspe_eval_test(horizon_amhid_run ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel}

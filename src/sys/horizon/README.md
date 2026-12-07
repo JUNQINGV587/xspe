@@ -18,7 +18,11 @@ port of ScarletNX's HLE (docs/refs.md, [SCARLETNX]).
 | `loader/npdm.lisp` | main.npdm: 64-bit, the address space, the main thread's priority, core and stack, the program id; the ACID's magic at this machine's offset, the other machine's NPDM refused by name |
 | `loader/mod0.lisp` | MOD0, the dynamic table, the symbol count (DT_HASH, DT_GNU_HASH, else the tables' gap) |
 | `loader/relocate.lisp` | what rtld does: RELA, REL, RELR and the jump slots of every module, RELATIVE, ABS64, GLOB_DAT, JUMP_SLOT, symbols bound across modules in load order; for a linker in place of rtld, the loader does not call it |
-| `loader/program.lisp` | a program: an NRO, or an ExeFS (main.npdm, rtld, main, subsdk0-9, sdk); the loader relocates nothing: the program relocates itself, as on the console |
+| `loader/pfs.lisp` | a partition's file table, PFS0 (an NSP's, an ExeFS's) or HFS0 (a gamecard's), staged |
+| `loader/keys.lisp` | the user's prod.keys and title.keys, read in place (the options, else where ScarletNX reads them: `host-nx-keys-path`), a key by its name or made from the master keys and sources; the common tickets' title keys; a file's bytes zeroed after the load, no key ever said |
+| `loader/nca.lisp` | an NCA: its header decrypted (AES-XTS, NCA3 and NCA2; a decrypted one as it is), its key (the key area's, or a title key), its sections decrypted as they are read (AES-CTR); an NCA0, an AES-XTS, sparse or compressed section refused by name |
+| `loader/dump.lisp` | an NSP or an XCI read in place: its program's NCA (the lowest title of the Program NCAs that are not an update's), its ExeFS, its RomFS; an update's (`--update`, or in the dump) laid over it, its RomFS through its relocation and AES-CTR-EX tables (LibHac's bucket trees, as ScarletNX ports them) |
+| `loader/program.lisp` | a program: an NRO, an ExeFS (main.npdm, rtld, main, subsdk0-9, sdk), or the ExeFS of an NSP's or XCI's program (`program-load-image`: the machine's IMAGE, any of them); the loader relocates nothing: the program relocates itself, as on the console |
 
 A loader reads each file into the flat space's staging area (lib's
 `stage-alloc`, `host-file-read`) and writes the program into the wide
@@ -32,9 +36,16 @@ with sm, set and fsp-srv (service/README.md), after `fs/`, the storage of
 fsp-srv (fs/README.md).
 
 Not done yet: the TLS relocations, the SDK's imports bound to hle's hooks,
-the NSO hashes, the NRO's assets (its RomFS in the file), 32-bit programs.
+the NSO hashes, the NRO's assets (its RomFS in the file), 32-bit programs;
+in a dump, the content meta (a title of several programs runs its first),
+the NCAs' hashes, an NCZ's or a sparse section, a DLC.
 
-Tests (`tests/sys/horizon`): `horizon_load` loads an NRO and an ExeFS
+Tests (`tests/sys/horizon`): `horizon_dump` reads mknsp.c's synthetic
+dumps (made-up keys, the fixtures' ExeFS: NSPs, XCIs, an update) as their
+folder is read, lib's AES-XTS and CTR first against known answers, and their
+refusals; `horizon_dump_run` reads their RomFS from A64 code through fsp-srv;
+`kit_nx_dump` (and `kit_ounce_nsp`) runs the binary on them.
+`horizon_load` loads an NRO and an ExeFS
 (a test rtld, main and subsdk0) that `mkfix.cmake` makes from the
 directory's assembly (llvm-mc, ld.lld, `nxpack.c`: no game content),
 checks the module table, and runs each program in the A64 interpreter to

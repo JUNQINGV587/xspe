@@ -591,12 +591,13 @@
 
 (defun fs-launch (dir len)
   "the file system at the program's launch, after the services' reset:
-   its temporary storage emptied, then the RomFS of its game folder, the
-   LEN bytes at flat DIR (romfs-init). LEN 0: the program has no game
-   folder (an NRO), so no RomFS"
+   its temporary storage emptied, then its RomFS: its NSP's or XCI's when it
+   came from one (romfs-init-dump), else its game folder's, the LEN bytes at
+   flat DIR (romfs-init). LEN 0: the program has no game folder (an NRO), so
+   no RomFS"
   (declare (type u32 dir len))
   (fs-temp-empty)
-  (if (= len 0)
-      (say 1 "fs: an NRO has no game folder: no RomFS")
-      (romfs-init dir len))
+  (cond ((= *program-dump* 1) (romfs-init-dump))
+        ((= len 0) (say 1 "fs: an NRO has no game folder: no RomFS"))
+        (t (romfs-init dir len)))
   nil)

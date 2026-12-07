@@ -4,7 +4,9 @@
 ;;;; The Switch's part of the emulator binary of XSPE_MACHINE=nx; the command
 ;;;; line's shared options, the run loop and save states are the run
 ;;;; interface's (src/run/machine.lisp). IMAGE is an NRO (a name that ends
-;;;; in .nro) or an ExeFS folder (main.npdm, rtld, main, subsdk*, sdk):
+;;;; in .nro), an NSP or an XCI (a game's dump, read in place with the
+;;;; user's keys: --keys, --title-keys, and --update for an update's dump
+;;;; laid over it), or an ExeFS folder (main.npdm, rtld, main, subsdk*, sdk):
 ;;;; Horizon's loader (src/sys/horizon/loader) places and relocates it in the
 ;;;; wide space. The main thread starts at the first module's base, its
 ;;;; stack pointer at +CODE-BASE+ (the stack grows down below the code).
@@ -13,9 +15,9 @@
 ;;;;     modes, hle the default), the step
 ;;;;     that boots the kernel (horizon-boot, src/sys/horizon/kernel/boot.lisp)
 ;;;;     resets the kernel, IPC and the services, launches the file system
-;;;;     (the temporary storage emptied, the RomFS of the game folder: the
-;;;;     parent of the ExeFS folder, as the extraction leaves it; an NRO has
-;;;;     none) and makes the main thread. The threads then run on the kernel
+;;;;     (the temporary storage emptied, the RomFS: a dump's, else the game
+;;;;     folder's: the parent of the ExeFS folder, as the extraction leaves
+;;;;     it; an NRO has none) and makes the main thread. The threads then run on the kernel
 ;;;;     until the process exits or a stop (said).
 ;;;;   * In a build with neither the kernel nor the hardware
 ;;;;     (-DXSPE_SERVICES=OFF), the main thread runs in the A64 interpreter
@@ -41,6 +43,9 @@
 (defparameter *opt-keys* arg-none)
 (declaim (type u32 *opt-emmc*))
 (defparameter *opt-emmc* arg-none)
+(declaim (type u32 *opt-title-keys* *opt-update*))
+(defparameter *opt-title-keys* arg-none)
+(defparameter *opt-update* arg-none)
 
 (build-case
   (:boot-direct
@@ -48,14 +53,18 @@
      (:path "--sd" *opt-sd* "FILE" "the SD card's backing image, raw or Android sparse (img2simg), in SDMMC1's slot; writes last the run")
      (:path "--emmc" *opt-emmc* "FILE|@SECTOR" "the eMMC in SDMMC4: an image laid out as an emuMMC (BOOT0, BOOT1, the user area; its writes refused), or @SECTOR: the SD card's image from that sector (an emuMMC there; writes as the card's)")
      (:path "--keys" *opt-keys* "FILE" "a keys file (name = hex): with tsec_key and tsec_root_key_0N the TSEC answers its keygen firmware (HLE, an open issue)")))
-  (t (define-machine-options "IMAGE: a Switch program, an NRO or an ExeFS folder (main.npdm, main, subsdk*)")))
+  (t (define-machine-options "IMAGE: a Switch program: an NRO, an NSP or XCI (read in place, with the keys), or an ExeFS folder (main.npdm, main, subsdk*)"
+       (:path "--keys" *opt-keys* "FILE" "prod.keys, read in place (default: ScarletNX's, in its data folder, else ~/.switch's)")
+       (:path "--title-keys" *opt-title-keys* "FILE" "title.keys, for an NCA whose ticket the dump lacks (default: found as prod.keys is)")
+       (:path "--update" *opt-update* "FILE" "an update's NSP or XCI, laid over the game's (default: the one IMAGE holds, if any)"))))
 
 ;; the save state: with the kernel, the thread machinery's too (sched's define-machine-state); sched is loaded
 ;; with the kernel only, so its macro is found when this expands, not named where a build without it reads it
 (defmacro nx-define-state ()
+  ;; a dump's keys (src/sys/horizon/loader/nca.lisp, keys.lisp) are left out: a state is a file
   (if (build-has :services)
-      `(,(find-symbol "DEFINE-MACHINE-STATE" "SCHED") :packages (:sys.horizon :sys.nx))
-      `(define-state :packages (:sys.horizon :sys.nx))))
+      `(,(find-symbol "DEFINE-MACHINE-STATE" "SCHED") :packages (:sys.horizon :sys.nx) :except (*nca-key* *tik-key*))
+      `(define-state :packages (:sys.horizon :sys.nx) :except (*nca-key* *tik-key*))))
 
 (nx-define-state)
 
@@ -77,41 +86,6 @@
 (define-machine-counters :frames *nx-frames* :insns *nx-insns* :clock (build-case (:services (horizon-clock)) (t 0))
                          :loaded ((apply-options)))
 
-(defun nro-name-p (p n)
-  (declare (type u32 p n))
-  (and (>= n 4) (= (mem-read 8 (+ p (- n 4))) 46)
-       (= (upcase8 (mem-read 8 (+ p (- n 3)))) 78) (= (upcase8 (mem-read 8 (+ p (- n 2)))) 82)
-       (= (upcase8 (mem-read 8 (+ p (- n 1)))) 79)))
-
-(declaim (type u32 *game-dir-len*))
-(defparameter *game-dir-len* 0)
-
-(defun game-dir-len (p n)
-  "the length of the game folder of the ExeFS folder named by the N bytes at
-   flat P: its parent, \"/\" for a folder at the root. 0 when the name has no
-   \"/\" (the caller gives \".\")"
-  (declare (type u32 p n))
-  (let ((k n))
-    (declare (type u32 k))
-    (loop while (and (> k 1) (= (mem-read 8 (+ p (- k 1))) 47)) do (setq k (- k 1)))
-    (loop while (and (> k 0) (/= (mem-read 8 (+ p (- k 1))) 47)) do (setq k (- k 1)))
-    (cond ((= k 0) 0)
-          ((= k 1) 1)
-          (t (- k 1)))))
-
-(defun game-dir (p n nro)
-  "the game folder of the program named by the N bytes at flat P (an NRO
-   when NRO is 1): the parent of the ExeFS folder, as the extraction leaves
-   it, \".\" for a name with no \"/\" -> its flat address; its length in
-   *GAME-DIR-LEN*, 0 for an NRO (it has none)"
-  (declare (type u32 p n nro))
-  (setq *game-dir-len* (if (= nro 1) 0 (game-dir-len p n)))
-  (if (and (= nro 0) (= *game-dir-len* 0))
-      (let ((d (stage-alloc 1)))
-        (setq *game-dir-len* (put-literal d "."))
-        d)
-      p))
-
 (defun machine-boot-direct ()
   "the payload into IRAM, the T210 at reset (soc/boot.lisp): the wide space holds IRAM and DRAM at their
    physical addresses"
@@ -132,27 +106,40 @@
     (:boot-direct (machine-boot-direct))
     (t (machine-boot-program))))
 
+(declaim (type u32 *path-arg-len*))
+(defparameter *path-arg-len* 0)
+(defun stage-path-arg (i)
+  "command-line argument I staged, a path -> its address, its length in *PATH-ARG-LEN* (0 when I is ARG-NONE)"
+  (declare (type u32 i))
+  (let ((p (stage-alloc 4096)))
+    (setq *path-arg-len* (if (= i arg-none) 0 (wrap 32 (max 0 (host-arg i p 4096)))))
+    p))
+
 (defun machine-boot-program ()
   (host-wmem-reserve +aspace-bits+)
   (stage-reset)
   (let* ((p (stage-alloc 4096)) (n (host-arg *opt-image* p 4096)))
     (if (<= n 0)
         fmt-e-io
-        (let* ((nro (if (nro-name-p p n) 1 0))
-               (r (if (= nro 1) (program-load-nro p n) (program-load-exefs p n))))
-          (declare (type u32 nro) (type (signed-byte 32) r))
-          (when (= r fmt-ok)
-            (say 0 "nx: " (udec *mod-count*) " modules from " (hex *program-entry* 10)
-                 "; the program relocates itself, as on the console")
-            (build-case
-              ;; the step that boots the kernel
-              (:services (let ((d (game-dir p n nro)))
-                           (when (/= (horizon-boot *program-entry* d *game-dir-len* +stack-top+) 0)
-                             (setq r fmt-e-unsupported))))
-              (t (let ((cpu *nx-cpu*))
-                   (setf (a64-pc cpu) *program-entry*
-                         (aref (a64-x cpu) 31) +stack-top+)))))
-          r))))
+        (let* ((u (stage-path-arg *opt-update*)) (un *path-arg-len*)
+               (k (stage-path-arg *opt-keys*)) (kn *path-arg-len*)
+               (tk (stage-path-arg *opt-title-keys*)) (tn *path-arg-len*))
+          (declare (type u32 u un k kn tk tn))
+          (dump-options u un k kn tk tn)
+          (let ((r (program-load-image p n)))
+            (declare (type (signed-byte 32) r))
+            (when (= r fmt-ok)
+              (say 0 "nx: " (udec *mod-count*) " modules from " (hex *program-entry* 10)
+                   "; the program relocates itself, as on the console")
+              (build-case
+                ;; the step that boots the kernel
+                (:services (let ((d (program-game-dir p n)))
+                             (when (/= (horizon-boot *program-entry* d *game-dir-len* +stack-top+) 0)
+                               (setq r fmt-e-unsupported))))
+                (t (let ((cpu *nx-cpu*))
+                     (setf (a64-pc cpu) *program-entry*
+                           (aref (a64-x cpu) 31) +stack-top+)))))
+            r)))))
 
 (defun machine-run (until)
   "with the kernel: its threads up to virtual time UNTIL or a million

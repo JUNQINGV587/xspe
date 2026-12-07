@@ -44,6 +44,8 @@ void CTIL_N(host_write_bytes)(uint32_t ea, uint32_t len);
 int32_t CTIL_N(host_arg)(uint32_t i, uint32_t ea, uint32_t max);
 int32_t CTIL_N(host_disc_key)(uint32_t ea);
 int32_t CTIL_N(host_npdrm_license)(uint32_t cid, uint32_t ea);
+/* the Switch's keys files (src/sys/horizon/loader/keys.lisp) */
+int32_t CTIL_N(host_nx_keys_path)(uint32_t which, uint32_t ea, uint32_t max);
 
 /* the host interfaces of src/sys/ps3/lv2 (hosts.lisp, fsdir.lisp,
  * audio.lisp), the PS3's HLE firmware: the log, the console, clocks, pads,

@@ -20,7 +20,8 @@
     ;; a guest path (path.lisp)
     #:fs-path-read #:*fs-norm* #:*fs-norm-len*
     ;; the RomFS (romfs.lisp)
-    #:romfs-init #:romfs-read #:*romfs-size* #:*romfs-kind* #:+romfs-none+ #:+romfs-image+ #:+romfs-built+
+    #:romfs-init #:romfs-init-dump #:romfs-read #:*romfs-size* #:*romfs-kind* #:+romfs-none+ #:+romfs-image+
+    #:+romfs-built+ #:+romfs-dump+
     #:*romfs-dirs* #:*romfs-files* #:*romfs-meta-size* #:*romfs-data-off*
     ;; the file systems of folders, their files and directories (files.lisp)
     #:fss-max #:file-max #:dir-max #:fs-none #:fss-open-save #:fss-open-sd #:fss-close #:fs-create #:fs-remove

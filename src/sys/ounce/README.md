@@ -19,14 +19,18 @@ model (below) and the Switch's GPU descriptions.
 ```sh
 cmake -S . -B build-ounce -G Ninja -DXSPE_MACHINE=ounce && cmake --build build-ounce
 build-ounce/kit --headless --no-gpu game/exefs
+build-ounce/kit --headless --no-gpu game.nsp
 ```
+
+A game's NSP or XCI is read in place, with the user's keys, as on `nx`
+(src/sys/nx/README.md; src/sys/horizon/loader/dump.lisp).
 
 | File | What |
 |---|---|
 | `machine.cmake`, `files.cmake` | the guests, the CPU model, the modes and the areas; Horizon's area first (`XSPE_MACHINE_BASE sys/horizon`) with this machine's `params.lisp` (`XSPE_HORIZON_PARAMS`) |
 | `params.lisp` | the Switch 2's constants of the shared area (in `SYS.HORIZON`): the ACID's magic at 0x300 and the Switch's at 0x200 refused, an NRR's fields 0x180 bytes further on, the regions and the application pool that GetInfo gives; the other values are the Switch's for now |
 | `package.lisp` | `SYS.OUNCE` and its exports |
-| `main.lisp` | the binary's entry, from `src/sys/nx/main.lisp` with no lle mode: an NRO or an ExeFS loaded, then run on the kernel |
+| `main.lisp` | the binary's entry, from `src/sys/nx/main.lisp` with no lle mode: an NRO, an NSP or XCI, or an ExeFS loaded, then run on the kernel |
 
 ## The machine
 
@@ -170,6 +174,9 @@ Modes: `hle`, `mle` (the first is the default; `-DXSPE_MODE`).
 <!-- options -->
 | Option | Default | |
 |---|---|---|
+| `--keys FILE` | ScarletNX's prod.keys | the keys of a dump's NCAs (`name = hex`, as Lockpick_RCM writes prod.keys), read in place; without it, prod.keys in ScarletNX's data folder (`$XDG_DATA_HOME/scarletnx`, else `~/.local/share/scarletnx`), else in `~/.switch` |
+| `--title-keys FILE` | title.keys found as prod.keys is | lines `<rights ID> = <title key>`, for an NCA whose ticket the dump lacks |
+| `--update FILE` | the update the dump holds, if any | an update's NSP or XCI, laid over IMAGE's game |
 | `--tv-resolution R` | 1080 | the picture am tells the game the TV in the dock shows: `1080` (1920x1080) or `2160` (3840x2160); in the handheld mode, 1280x720 |
 
 Its own settings (environment variables; the Option cell has the option that sets one):

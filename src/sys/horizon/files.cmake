@@ -16,6 +16,10 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/loader/npdm.lisp
     ${CMAKE_CURRENT_LIST_DIR}/loader/mod0.lisp
     ${CMAKE_CURRENT_LIST_DIR}/loader/relocate.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/loader/pfs.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/loader/keys.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/loader/nca.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/loader/dump.lisp
     ${CMAKE_CURRENT_LIST_DIR}/loader/program.lisp)
 # the SVC table, made from ScarletNX's hos.svc and committed (gen/svc.lisp, cmake/horizon.cmake)
 list(APPEND XSPE_LISP

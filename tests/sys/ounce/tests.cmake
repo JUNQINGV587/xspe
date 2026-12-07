@@ -67,4 +67,20 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD AND TARGET ${XSPE_PREFIX} AND XSPE_MACHINE STREQ
         set_tests_properties(${name} PROPERTIES FIXTURES_REQUIRED horizon_fix
             PASS_REGULAR_EXPRESSION "${oz_kit_${pn}}")
     endforeach()
+    # the Switch 2 ExeFS in an NSP (mknsp.c's nsp2/, made-up keys), read in place; the Switch's NSP (nsp/) is
+    # refused by its NPDM after it is read
+    add_test(NAME kit_ounce_nsp COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu
+        --fs-root ${CMAKE_CURRENT_BINARY_DIR}/horizon/kitfs --keys ${CMAKE_CURRENT_BINARY_DIR}/horizon/nsp2/nsp.keys
+        ${CMAKE_CURRENT_BINARY_DIR}/horizon/nsp2/game.nsp)
+    if(XSPE_SERVICES)
+        set(oz_kit_nsp "the program relocates itself, as on the console\nfs: the RomFS: the dump's, 529 bytes, read in place\nnx: the process exited")
+    else()
+        set(oz_kit_nsp "${oz_kit_nro}")
+    endif()
+    set_tests_properties(kit_ounce_nsp PROPERTIES FIXTURES_REQUIRED horizon_fix PASS_REGULAR_EXPRESSION "${oz_kit_nsp}")
+    add_test(NAME kit_ounce_nsp_nx_refused COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu
+        --fs-root ${CMAKE_CURRENT_BINARY_DIR}/horizon/kitfs --keys ${CMAKE_CURRENT_BINARY_DIR}/horizon/nsp/nsp.keys
+        ${CMAKE_CURRENT_BINARY_DIR}/horizon/nsp/game.nsp)
+    set_tests_properties(kit_ounce_nsp_nx_refused PROPERTIES FIXTURES_REQUIRED horizon_fix
+        PASS_REGULAR_EXPRESSION "${oz_kit_exefs}")
 endif()

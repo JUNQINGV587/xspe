@@ -5,7 +5,9 @@
 ;;;; the Switch's (src/sys/nx/main.lisp) with no lle mode; the command
 ;;;; line's shared options, the run loop and save states are the run
 ;;;; interface's (src/run/machine.lisp). IMAGE is an NRO (a name that ends
-;;;; in .nro) or an ExeFS folder (main.npdm, rtld, main, subsdk*, sdk):
+;;;; in .nro), an NSP or an XCI (a game's dump, read in place with the
+;;;; user's keys, src/sys/horizon/loader/dump.lisp), or an ExeFS folder
+;;;; (main.npdm, rtld, main, subsdk*, sdk):
 ;;;; Horizon's loader (src/sys/horizon/loader) places and relocates it in the
 ;;;; wide space, and refuses an NPDM of the Switch by name (params.lisp). The
 ;;;; main thread starts at the first module's base, its stack pointer at
@@ -15,8 +17,9 @@
 ;;;;     modes, hle the default), the step that boots the kernel
 ;;;;     (horizon-boot, src/sys/horizon/kernel/boot.lisp) resets the kernel,
 ;;;;     IPC and the services, launches the file system (the temporary
-;;;;     storage emptied, the RomFS of the game folder: the parent of the
-;;;;     ExeFS folder; an NRO has none) and makes the main thread. The threads
+;;;;     storage emptied, the RomFS: a dump's, else the game folder's: the
+;;;;     parent of the ExeFS folder; an NRO has none) and makes the main
+;;;;     thread. The threads
 ;;;;     then run on the kernel until the process exits or a stop (said).
 ;;;;   * In a build with no kernel (-DXSPE_SERVICES=OFF), the main thread runs
 ;;;;     in the A64 interpreter until an SVC, where the run ends and says
@@ -32,8 +35,15 @@
 
 (declaim (type u64 *opt-tv-resolution*))
 (defparameter *opt-tv-resolution* 0)          ; 0 1080, 1 2160
+(declaim (type u32 *opt-keys* *opt-title-keys* *opt-update*))
+(defparameter *opt-keys* arg-none)
+(defparameter *opt-title-keys* arg-none)
+(defparameter *opt-update* arg-none)
 
-(define-machine-options "IMAGE: a Switch 2 program, an NRO or an ExeFS folder (main.npdm, main, subsdk*)"
+(define-machine-options "IMAGE: a Switch 2 program: an NRO, an NSP or XCI (read in place, with the keys), or an ExeFS folder (main.npdm, main, subsdk*)"
+  (:path "--keys" *opt-keys* "FILE" "prod.keys, read in place (default: ScarletNX's, in its data folder, else ~/.switch's)")
+  (:path "--title-keys" *opt-title-keys* "FILE" "title.keys, for an NCA whose ticket the dump lacks (default: found as prod.keys is)")
+  (:path "--update" *opt-update* "FILE" "an update's NSP or XCI, laid over the game's (default: the one IMAGE holds, if any)")
   (:word "--tv-resolution" *opt-tv-resolution* "R" "the picture am tells the game the TV in the dock shows: 1080 (1920x1080) or 2160 (3840x2160) (default 1080)" ("1080" "2160") :setting "TV_RESOLUTION"))
 
 ;; the TV's picture to am (src/sys/horizon/service/am.lisp), in a build with the services: am's variable is
@@ -45,9 +55,10 @@
 ;; the save state: with the kernel, the thread machinery's too (sched's define-machine-state); sched is loaded
 ;; with the kernel only, so its macro is found when this expands, not named where a build without it reads it
 (defmacro ounce-define-state ()
+  ;; a dump's keys (src/sys/horizon/loader/nca.lisp, keys.lisp) are left out: a state is a file
   (if (build-has :services)
-      `(,(find-symbol "DEFINE-MACHINE-STATE" "SCHED") :packages (:sys.horizon :sys.ounce))
-      `(define-state :packages (:sys.horizon :sys.ounce))))
+      `(,(find-symbol "DEFINE-MACHINE-STATE" "SCHED") :packages (:sys.horizon :sys.ounce) :except (*nca-key* *tik-key*))
+      `(define-state :packages (:sys.horizon :sys.ounce) :except (*nca-key* *tik-key*))))
 
 (ounce-define-state)
 
@@ -69,40 +80,14 @@
 (define-machine-counters :frames *ounce-frames* :insns *ounce-insns*
                          :clock (build-case (:services (horizon-clock)) (t 0)) :loaded ((apply-options)))
 
-(defun nro-name-p (p n)
-  (declare (type u32 p n))
-  (and (>= n 4) (= (mem-read 8 (+ p (- n 4))) 46)
-       (= (upcase8 (mem-read 8 (+ p (- n 3)))) 78) (= (upcase8 (mem-read 8 (+ p (- n 2)))) 82)
-       (= (upcase8 (mem-read 8 (+ p (- n 1)))) 79)))
-
-(declaim (type u32 *game-dir-len*))
-(defparameter *game-dir-len* 0)
-
-(defun game-dir-len (p n)
-  "the length of the game folder of the ExeFS folder named by the N bytes at
-   flat P: its parent, \"/\" for a folder at the root. 0 when the name has no
-   \"/\" (the caller gives \".\")"
-  (declare (type u32 p n))
-  (let ((k n))
-    (declare (type u32 k))
-    (loop while (and (> k 1) (= (mem-read 8 (+ p (- k 1))) 47)) do (setq k (- k 1)))
-    (loop while (and (> k 0) (/= (mem-read 8 (+ p (- k 1))) 47)) do (setq k (- k 1)))
-    (cond ((= k 0) 0)
-          ((= k 1) 1)
-          (t (- k 1)))))
-
-(defun game-dir (p n nro)
-  "the game folder of the program named by the N bytes at flat P (an NRO
-   when NRO is 1): the parent of the ExeFS folder, as the extraction leaves
-   it, \".\" for a name with no \"/\" -> its flat address; its length in
-   *GAME-DIR-LEN*, 0 for an NRO (it has none)"
-  (declare (type u32 p n nro))
-  (setq *game-dir-len* (if (= nro 1) 0 (game-dir-len p n)))
-  (if (and (= nro 0) (= *game-dir-len* 0))
-      (let ((d (stage-alloc 1)))
-        (setq *game-dir-len* (put-literal d "."))
-        d)
-      p))
+(declaim (type u32 *path-arg-len*))
+(defparameter *path-arg-len* 0)
+(defun stage-path-arg (i)
+  "command-line argument I staged, a path -> its address, its length in *PATH-ARG-LEN* (0 when I is ARG-NONE)"
+  (declare (type u32 i))
+  (let ((p (stage-alloc 4096)))
+    (setq *path-arg-len* (if (= i arg-none) 0 (wrap 32 (max 0 (host-arg i p 4096)))))
+    p))
 
 (defun machine-boot ()
   (apply-options)
@@ -111,21 +96,25 @@
   (let* ((p (stage-alloc 4096)) (n (host-arg *opt-image* p 4096)))
     (if (<= n 0)
         fmt-e-io
-        (let* ((nro (if (nro-name-p p n) 1 0))
-               (r (if (= nro 1) (program-load-nro p n) (program-load-exefs p n))))
-          (declare (type u32 nro) (type (signed-byte 32) r))
-          (when (= r fmt-ok)
-            (say 0 "ounce: " (udec *mod-count*) " modules from " (hex *program-entry* 10)
-                 "; the program relocates itself, as on the console")
-            (build-case
-              ;; the step that boots the kernel
-              (:services (let ((d (game-dir p n nro)))
-                           (when (/= (horizon-boot *program-entry* d *game-dir-len* +stack-top+) 0)
-                             (setq r fmt-e-unsupported))))
-              (t (let ((cpu *ounce-cpu*))
-                   (setf (a64-pc cpu) *program-entry*
-                         (aref (a64-x cpu) 31) +stack-top+)))))
-          r))))
+        (let* ((u (stage-path-arg *opt-update*)) (un *path-arg-len*)
+               (k (stage-path-arg *opt-keys*)) (kn *path-arg-len*)
+               (tk (stage-path-arg *opt-title-keys*)) (tn *path-arg-len*))
+          (declare (type u32 u un k kn tk tn))
+          (dump-options u un k kn tk tn)
+          (let ((r (program-load-image p n)))
+            (declare (type (signed-byte 32) r))
+            (when (= r fmt-ok)
+              (say 0 "ounce: " (udec *mod-count*) " modules from " (hex *program-entry* 10)
+                   "; the program relocates itself, as on the console")
+              (build-case
+                ;; the step that boots the kernel
+                (:services (let ((d (program-game-dir p n)))
+                             (when (/= (horizon-boot *program-entry* d *game-dir-len* +stack-top+) 0)
+                               (setq r fmt-e-unsupported))))
+                (t (let ((cpu *ounce-cpu*))
+                     (setf (a64-pc cpu) *program-entry*
+                           (aref (a64-x cpu) 31) +stack-top+)))))
+            r)))))
 
 (defun machine-run (until)
   "with the kernel: its threads up to virtual time UNTIL or a million

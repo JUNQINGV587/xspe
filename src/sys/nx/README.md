@@ -18,12 +18,28 @@ The modes (`XSPE_MODE`, docs/design.md "HLE, MLE and LLE"):
 | `mle` | a program (a game or homebrew) on Horizon's kernel and SwIPC services as xspe answers them, as a traditional emulator | the `services` switch: src/sys/horizon/kernel (IPC, the services, the file system inside it) |
 | `hle` (the default) | as mle, with the nn hooks of the game's SDK functions (src/sys/horizon/nn: nn::os, the allocators, the C library), commercial games only | the `services` and `hle` switches: src/sys/horizon/nn after the kernel |
 
-In mle and hle the binary takes an NRO or an ExeFS folder and loads it in
-the wide space (the program relocates itself, as on the console: an
-NRO in its crt0, an ExeFS in its rtld); the step that boots the kernel resets the
-kernel, IPC and the services, launches the file system (the temporary
-storage emptied, the RomFS of the game folder, the parent of the ExeFS
-folder) and runs the main thread on the kernel. With `-DXSPE_SERVICES=OFF`
+In mle and hle the binary takes an NRO, a game's NSP or XCI, or an ExeFS
+folder and loads it in the wide space (the program relocates itself, as on
+the console: an NRO in its crt0, an ExeFS in its rtld); the step that boots
+the kernel resets the kernel, IPC and the services, launches the file system
+(the temporary storage emptied, the RomFS: the dump's, else the game
+folder's, the parent of the ExeFS folder) and runs the main thread on the
+kernel.
+
+A dump (an NSP or an XCI, a decrypted DNSP or DXCI too) is read in place,
+never extracted (src/sys/horizon/loader/dump.lisp): its program's NCA is
+decrypted as it is read, the ExeFS's files into the staging area, the
+RomFS's bytes as fsp-srv reads them, with the user's keys (`--keys`,
+`--title-keys`; by default prod.keys and title.keys where ScarletNX reads
+them, its data folder, then `~/.switch`), read where they are and never
+said. An update's NSP or XCI (`--update`, or one in the dump itself) is
+laid over the game: its ExeFS is the program's, its RomFS reads the game's
+through its tables.
+
+    build-nx/kit --headless game.nsp
+    build-nx/kit --headless --keys prod.keys --update update.nsp game.xci
+
+With `-DXSPE_SERVICES=OFF`
 (no kernel, no hardware) the main thread runs in the A64 interpreter until
 its first SVC, where it stops. A build with the kernel refuses to load a
 save state: the state does not hold the kernel's yet.
@@ -188,11 +204,14 @@ the machine's own.
 <!-- modes -->
 Modes: `hle`, `mle`, `lle` (the first is the default; `-DXSPE_MODE`).
 
-In `hle` and `mle` a build declares no option of its own; the three below are an `lle` build's.
+In `hle` and `mle` a build takes `--keys`, `--title-keys` and `--update`, for a dump; `--sd`, `--emmc` and an `lle`
+`--keys` are an `lle` build's.
 
 <!-- options -->
 | Option | Default | |
 |---|---|---|
+| `--keys FILE` | hle, mle: ScarletNX's prod.keys; lle: none | a keys file (`name = hex`, as Lockpick_RCM writes prod.keys), read in place. In `hle` and `mle`: the keys of a dump's NCAs (`header_key`, `key_area_key_*`, `titlekek_*`, or the master keys and sources they are made from); without it, prod.keys in ScarletNX's data folder (`$XDG_DATA_HOME/scarletnx`, else `~/.local/share/scarletnx`), else in `~/.switch`. In `lle`: with `tsec_key` and `tsec_root_key_0N` the TSEC answers its keygen firmware as HLE; `secure_boot_key` is the SBK in key slot 14 (zeros without it: a console of its own) |
+| `--title-keys FILE` | title.keys found as prod.keys is | only in `hle` and `mle`: lines `<rights ID> = <title key>`, for an NCA whose ticket the dump lacks |
+| `--update FILE` | the update the dump holds, if any | only in `hle` and `mle`: an update's NSP or XCI, laid over IMAGE's game |
 | `--sd FILE` | no card | only in an `lle` build: the SD card's backing image, raw or Android sparse (`img2simg`), in SDMMC1's slot; what the guest writes lasts for the run |
 | `--emmc FILE\|@SECTOR` | no eMMC | only in an `lle` build: the eMMC in SDMMC4; a file laid out as an emuMMC (BOOT0, BOOT1, the user area; its writes refused), or `@SECTOR` (decimal, or hex after `0x`): the SD card's image from that sector, its writes the card's |
-| `--keys FILE` | none | only in an `lle` build: a keys file (`name = hex`); with `tsec_key` and `tsec_root_key_0N` the TSEC answers its keygen firmware as HLE; `secure_boot_key` is the SBK in key slot 14 (zeros without it: a console of its own) |

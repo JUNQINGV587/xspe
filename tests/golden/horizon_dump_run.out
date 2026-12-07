@@ -1,0 +1,32 @@
+fs: the RomFS: made from romfs/, 2 folders, 2 files, 529 bytes
+mknsp's romfs.bin is romfs.lisp's build of the same files: yes
+dump: the program: the NCA aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.nca, title 0100000000001234, master key generation 3, its title key's
+game.nsp: 0
+fs: the RomFS: the dump's, 529 bytes, read in place
+the RomFS read whole is the folder's build
+stop                                     00000006
+GetServiceHandle fsp-srv                 00000000
+OpenDataStorageByCurrentProcess          00000000
+Read the header                          00000000
+Read the first file's entry              00000000
+Read its data                            00000000
+  its size                               0000000E
+the entry: 00 00 00 00 FF FF FF FF 00 00 00 00 00 00 00 00 0E 00 00 00 00 00 00 00 FF FF FF FF 05 00 00 00
+the data: "the first file"
+sessions left: 0
+dump: the program: the NCA aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.nca, title 0100000000001234, master key generation 3, its title key's
+dump: the update: the NCA eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.nca, title 0100000000001234, master key generation 3, its title key's
+game.nsp with /nsp/update.nsp: 0
+fs: the RomFS: the dump's, 529 bytes, read in place
+the RomFS read whole is romfs-upd.bin
+stop                                     00000006
+GetServiceHandle fsp-srv                 00000000
+OpenDataStorageByCurrentProcess          00000000
+Read the header                          00000000
+Read the first file's entry              00000000
+Read its data                            00000000
+  its size                               0000000E
+the entry: 00 00 00 00 FF FF FF FF 00 00 00 00 00 00 00 00 0E 00 00 00 00 00 00 00 FF FF FF FF 05 00 00 00
+the data: "THE FIRST FILE"
+sessions left: 0
+[exit 0]
