@@ -71,6 +71,34 @@
     #:net-shutdown #:net-name #:net-peer-name #:net-pending #:net-events #:net-opt-kind #:net-timeval
     #:net-setopt #:net-set-linger #:net-linger-secs #:net-set-timeo #:net-getopt #:net-poll-clear
     #:net-poll-add #:net-poll #:*net-raw-lost* #:net-raw-p
+    ;; SWF containers (swf.lisp)
+    #:swf-parse #:swf-tag-at #:*swf-end*
+    #:swf-ix-ver #:swf-ix-comp #:swf-ix-flen #:swf-ix-body #:swf-ix-blen
+    #:swf-ix-xmin #:swf-ix-xmax #:swf-ix-ymin #:swf-ix-ymax #:swf-ix-fps #:swf-ix-frames
+    #:swf-ix-attrs #:swf-ix-bg #:swf-ix-has-bg #:swf-ix-avm1-ea #:swf-ix-avm1-len #:swf-ix-avm1-cnt
+    #:swf-ix-abc-ea #:swf-ix-abc-len #:swf-ix-abc-flags #:swf-ix-abc-cnt
+    #:swf-ix-sym-ea #:swf-ix-sym-len #:swf-ix-shows #:swf-ix-ntags #:swf-ix-tags #:swf-ix-size
+    #:swf-tag-size #:swf-t-type #:swf-t-ea #:swf-t-len
+    #:swf-tag-end #:swf-tag-show-frame #:swf-tag-set-bg #:swf-tag-do-action #:swf-tag-do-init-action
+    #:swf-tag-file-attrs #:swf-tag-do-abc-old #:swf-tag-symbol-class #:swf-tag-do-abc
+    ;; ABC bytecode files (abc.lisp)
+    #:abc-parse #:abc-u30-at #:abc-s24 #:*abc-end* #:*abc-pos* #:*abc-err*
+    #:abc-ix-minor #:abc-ix-major #:abc-ix-nint #:abc-ix-ints #:abc-ix-nuint #:abc-ix-uints
+    #:abc-ix-ndbl #:abc-ix-dbls #:abc-ix-nstr #:abc-ix-strs #:abc-ix-nns #:abc-ix-nss
+    #:abc-ix-nnsset #:abc-ix-nssets #:abc-ix-nmn #:abc-ix-mns #:abc-ix-nmethod #:abc-ix-methods
+    #:abc-ix-nclass #:abc-ix-insts #:abc-ix-classes #:abc-ix-nscript #:abc-ix-scripts
+    #:abc-ix-nbody #:abc-ix-bodies #:abc-ix-size
+    #:abc-str-size #:abc-s-ea #:abc-s-len #:abc-ns-size #:abc-ns-kind #:abc-ns-name
+    #:abc-mn-size #:abc-mn-kind #:abc-mn-d1 #:abc-mn-d2
+    #:abc-mn-qname #:abc-mn-qnamea #:abc-mn-rtqname #:abc-mn-rtqnamea #:abc-mn-rtqnamel
+    #:abc-mn-rtqnamela #:abc-mn-multiname #:abc-mn-multinamea #:abc-mn-multinamel
+    #:abc-mn-multinamela #:abc-mn-typename
+    #:abc-m-size #:abc-m-nparams #:abc-m-ret #:abc-m-name #:abc-m-flags #:abc-m-body #:abc-m-params
+    #:abc-inst-size #:abc-i-name #:abc-i-super #:abc-i-flags #:abc-i-init #:abc-i-ntraits #:abc-i-traits
+    #:abc-cls-size #:abc-c-init #:abc-c-ntraits #:abc-c-traits
+    #:abc-scr-size #:abc-sc-init #:abc-sc-ntraits #:abc-sc-traits
+    #:abc-body-size #:abc-b-method #:abc-b-maxstack #:abc-b-locals #:abc-b-initscope #:abc-b-maxscope
+    #:abc-b-codelen #:abc-b-code #:abc-b-nexcs #:abc-b-excs
     ;; the loopback network (loopnet.lisp), the state's loop backend
     #:+loopnet-sockets+ #:+loopnet-stream+ #:+loopnet-dgram+ #:+loopnet-fail+ #:+loopnet-loopback+
     #:*loopnet-error* #:*loopnet-addr* #:*loopnet-port* #:*loopnet-changes* #:loopnet-reset #:loopnet-socket-p
