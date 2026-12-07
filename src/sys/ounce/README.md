@@ -101,6 +101,16 @@ which loads before this area, so it is the build model's
 (`XSPE_A64_CNTFRQ` in `machine.cmake`), not a constant of `params.lisp`.
 What CNTFRQ_EL0 holds on the console is not known (GUESS).
 
+The PAC keys. Horizon is EL1, so in mle and hle this machine is the system
+that sets APIAKeyHi_EL1 .. APGAKeyLo_EL1 and SCTLR_EL1's EnIA .. EnDB
+before a program runs. No source says which values Horizon on the Switch
+2 sets, so they are the user's parameter: `-DXSPE_A64_PAC_KEYS="hi;lo;..."`
+(ten values in hex, APIAKey to APGAKey, Hi then Lo) and
+`-DXSPE_A64_PAC_ENABLE="EnIA;EnIB;EnDA;EnDB"` (`machine.cmake`). They are
+constants of the build, which src/isa/a64/pauth.lisp folds. Empty (the
+default): no keys, and PAuth runs as ScarletNX runs it (the pointer kept).
+Keys stay on this machine.
+
 The shared kernel's messages start with `nx:` in this build too
 (src/sys/horizon/kernel/boot.lisp).
 

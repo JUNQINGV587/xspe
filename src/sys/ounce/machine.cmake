@@ -51,6 +51,14 @@ set(XSPE_MACHINE_CPU a78c)
 # ounce.md, src/nx/runtime/clock.c, clock_rate). That CNTFRQ_EL0 reads the
 # same on the console is a GUESS: no source says what it holds
 set(XSPE_A64_CNTFRQ 31250000)
+# the PAC keys that Horizon gives a program (src/isa/a64/pauth.lisp, cmake/switch.cmake): Horizon is EL1, so in
+# mle and hle xspe is the system that sets APIAKeyHi_EL1 .. APGAKeyLo_EL1 and SCTLR_EL1's EnIA .. EnDB before the
+# program runs. No source says which values Horizon on the Switch 2 sets, so they are a parameter of the user's,
+# empty by default: no keys, PAuth as ScarletNX runs it (Maty's answer (a) to Q4). Keys stay on this machine, as
+# every key does (CLAUDE.md)
+set(XSPE_A64_PAC_KEYS "" CACHE STRING
+    "PAC keys Horizon gives: APIAKeyHi_EL1 APIAKeyLo_EL1 .. APGAKeyHi_EL1 APGAKeyLo_EL1, ten in hex; empty: none")
+set(XSPE_A64_PAC_ENABLE "" CACHE STRING "SCTLR_EL1's PAC enable bits Horizon sets: of EnIA EnIB EnDA EnDB")
 # the kernel, IPC, the services and the file system (src/sys/horizon/kernel)
 # in mle and hle; the nn hooks (src/sys/horizon/nn) on them in hle
 set(XSPE_MACHINE_AREAS sys/horizon/kernel sys/horizon/nn)

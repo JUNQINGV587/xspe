@@ -1,0 +1,39 @@
+ComputePAC, QARMA5 (the paper's C)   C003B93999B33765
+pacia x1, sp: signed                 BC4FB7FF12345678
+  the address kept                   0000007F12345678
+  bit 55 is bit 63 (0)               0000000000000000
+autia x1, sp: the pointer            0000007F12345678
+autia x1, x2 (another modifier)      0000000000000000
+autib x1, sp (another key)           0000000000000000
+xpaci x1                             0000007F12345678
+pacia x1, sp (upper): bit 55         0000000000000001
+autia x1, sp (upper)                 FFFFFF8000401000
+pacib x14, x15: signed               9275111000002000
+autib x14, x15                       0000001000002000
+pacda x3, x4: signed                 2863165000006000
+autda x3, x4                         0000005000006000
+pacdb x5, x6: EnDB 0, kept           0000005000006000
+autdb x5, x6: EnDB 0, kept           00AB005000006000
+paciasp                              0000000010000004
+  x30 signed                         3075E08000401000
+autiasp                              0000000010000004
+  x30                                0000000000401000
+pacibsp                              0000000010000004
+  x30 signed (B)                     0073670000401000
+autibsp                              0000000010000004
+  x30                                0000000000401000
+pacia1716                            0000000010000004
+  x17 signed                         DA7C188000402000
+autia1716                            0000000010000004
+  x17                                0000000000402000
+paciaz                               0000000010000004
+  the same as paciza x30             09043E8000403000
+autiaz                               0000000010000004
+  x30                                0000000000403000
+retaa after paciasp                  0000000000404000
+braa x7, x8 (x7 signed with x8)      0000000000405000
+pacdza x10: signed                   2F37B90000009000
+ldraa x9, [x10, #8]                  1122334455667788
+pacga x11, x12, x13                  C003B93900000000
+PASS
+[exit 0]

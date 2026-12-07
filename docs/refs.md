@@ -898,6 +898,29 @@ they belong to.
   sets OSLSR_EL1.OSLK and RMR_EL3.AA64, a warm one keeps them: the warm
   reset, el.lisp) and `stubs.sail`'s ClearExclusiveByAddress and
   SendEvent (empty: the system's, src/sys/nx/ccplex).
+  For PAuth with keys (src/isa/a64/pauth.lisp): `v8_base.sail`'s
+  ComputePAC, ComputePACQARMA (the round constants, Alpha, PACSub,
+  PACInvSub, PACMult, RotCell, PACCellShuffle, PACCellInvShuffle,
+  TweakShuffle, TweakInvShuffle, TweakCellRot, TweakCellInvRot), AddPAC,
+  Auth, AddPACIA .. AddPACGA and AuthIA .. AuthDB (the keys Hi:Lo, Hi as
+  key0, and SCTLR_EL1's EnIA .. EnDB), and the PAuth hints' decode clauses,
+  read at this commit (2026-12-06).
+- **[QARMA]** Roberto Avanzi, "The QARMA Block Cipher Family", IACR
+  Transactions on Symmetric Cryptology 2017(1), pp. 4-44
+  (https://eprint.iacr.org/2016/444). The test vector of QARMA-64 with the
+  S-box sigma2 and 5 rounds, as `check_box[0]` of the reference code
+  https://github.com/Phantom1003/QARMA64, commit
+  `d8c700380cae53af30617b0798daf655093570c1` (MIT), `code/QARMA64.c`
+  (`sbox_use = 2`, `qarma64_enc(P, T, w0, k0, 5)`): P fb623599da6e8127, T
+  477d469dec0b8762, w0 84be85ce9804e94b, k0 ec2802d4e0a488e9, C
+  c003b93999b33765. The same vector, with Arm's key0 the w0 (APxxKeyHi)
+  and key1 the k0 (APxxKeyLo), is the one of QEMU's bug 1859713
+  (https://bugs.launchpad.net/qemu/+bug/1859713, fixed by QEMU commit
+  `de0b1bae6461f67243282555475f88b2384a1eb9`): QEMU's pauth_computepac
+  with key.hi w0 and key.lo k0. The paper itself was not read (eprint
+  refused the fetch): the vector is the reference code's
+  *(unverified against the paper)*. tests/isa/a64/pacsem.lisp checks
+  ComputePAC against it.
 - **[QEMU-SYS]** qemu-system-aarch64 11.1.2 (FreeBSD package), `-M
   virt,secure=on,virtualization=on -cpu cortex-a57`: the a57 model's
   cross-check (tests/isa/a64/qsys); from the [QEMU-M68K] tree,

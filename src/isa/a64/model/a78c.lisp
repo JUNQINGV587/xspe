@@ -22,7 +22,13 @@
 ;;;;               system no SError is pending, so it does nothing
 ;;;;   :pauth      PACIA .. AUTDB, XPAC, PACGA, BRAA .. RETAB, LDRAA, LDRAB
 ;;;;               (FEAT_PAuth, ARMv8.3; pauth.lisp), with the keys disabled
-;;;;               as ScarletNX runs them (Maty's answer (a) to Q4)
+;;;;               as ScarletNX runs them (Maty's answer (a) to Q4), unless
+;;;;               the HLE system gives keys (XSPE_A64_PAC_KEYS)
+;;;;   :pauth2     FEAT_PAuth2 (ARMv8.6, optional from ARMv8.3): the code
+;;;;               XORed into the pointer, a failed Auth with no error code
+;;;;               (ISAR1's APA 3; no FEAT_FPAC, so no fault)
+;;;;   :qarma5     ComputePAC is QARMA5 for the four keys (APA) and for
+;;;;               PACGA (GPA 1): ISAR1 #x01200031
 ;;;;
 ;;;; :va-bits is the size of the program's virtual addresses that XPAC
 ;;;; strips to: 39, Horizon's address space of a 64-bit process, with no
@@ -37,6 +43,6 @@
 (in-package :isa.a64)
 
 (defmodel a78c :family a64 :isa a64
-  :doc "A64 at EL0 on the Cortex-A78C under an HLE system: LSE, RDM, DotProd, FlagM, RAS, PAuth (keys off), RCpc, LOR"
-  :features (:lor :rcpc :rcpc2 :lse :rdm :dotprod :flagm :ras :pauth)
+  :doc "A64 at EL0 on the Cortex-A78C under an HLE system: LSE, RDM, DotProd, FlagM, RAS, PAuth2 with QARMA5 (keys from the system), RCpc, LOR"
+  :features (:lor :rcpc :rcpc2 :lse :rdm :dotprod :flagm :ras :pauth :pauth2 :qarma5)
   :va-bits 39)

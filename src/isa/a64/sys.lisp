@@ -407,9 +407,10 @@
          (raise :illegal)))))
 
 ;;; ---- hints and barriers ------------------------------------------------------------
-;; HINT: NOP, YIELD, WFE, WFI, SEV, SEVL and the PAuth hints, which do nothing
-;; with PAuth's keys disabled (nx.sail): a machine gives YIELD and WFE a
-;; meaning at its scheduler. DMB, DSB, ISB: one guest thread runs at a time
+;; HINT: NOP, YIELD, WFE, WFI, SEV, SEVL and the PAuth hints (PAC-HINT,
+;; pauth.lisp), which do nothing with PAuth's keys disabled (nx.sail) and
+;; sign or authenticate X17 or X30 under the keys an HLE system gives: a
+;; machine gives YIELD and WFE a meaning at its scheduler. DMB, DSB, ISB: one guest thread runs at a time
 ;; on the interpreter, so a barrier orders nothing more.
 ;;
 ;; In a57 (el.lisp's header): WFE (CRm 0 op2 2), WFI (3) wait or trap, SEV (4)
@@ -433,14 +434,15 @@
                     (setf (a64-wait cpu) 1)))))
          (4 (setf (a64-event cpu) 1) (a64-send-event cpu))
          (5 (setf (a64-event cpu) 1)))))
-    (t nil)))
+    (t (pac-hint crm op2))))
 ;; ESB (FEAT_RAS, model feature :ras, the a78c model's): HINT #16, which
 ;; ARMv8.0 leaves a NOP (the HINT body above, in el0 and a57). With RAS it
 ;; synchronizes the errors and takes an SError that is pending and not
 ;; masked ([a64.sail] execute_aarch64_instrs_system_hints, SystemHintOp_ESB);
 ;; at EL0 under an HLE system none is ever pending, so it does nothing.
 ;; The PAuth hints are HINT's too: with the keys disabled they leave every
-;; register as it is (pauth.lisp), except XPACLRI, which strips X30
+;; register as it is (pauth.lisp), except XPACLRI, which strips X30; with a
+;; key enabled PACIASP .. AUTIBSP sign or authenticate (PAC-HINT)
 (defa64 esb (:doc "esb") (:feature :ras) nil)
 (defa64 dmb (:doc "dmb") nil)
 (defa64 dsb (:doc "dsb") nil)

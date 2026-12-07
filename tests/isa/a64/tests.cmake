@@ -51,6 +51,31 @@ add_test(NAME lower_a64lse_cas
         "-DINPUT=${XSPE_CORE};${xspe_tests}/core/casmode.lisp;${XSPE_A64_A78C};${a64_t}/lseprog.lisp"
         -DNAME=a64lse_cas -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_a64lse.out ${xspe_golden_args} -P ${xspe_tests}/lowcmp.cmake)
 set_tests_properties(lower_a64lse_cas PROPERTIES LABELS golden)
+# pointer authentication with the keys an HLE system gives (src/isa/a64/pauth.lisp, the build models
+# pckeys.lisp in hle and pckmle.lisp in mle): ComputePAC against [QARMA]'s vector and round trips (a64_pacsem);
+# a program of them evaluated, and lowered in hle and in mle, all three with the same output; the lowered C of
+# both modes holds the keys as literals and reads no key or enable bit at run time (pacfold.cmake). With no
+# keys, a64_sem's PAuth cases keep the pointer as before
+xspe_eval_test(a64_pacsem ${XSPE_CORE} ${a64_t}/pckeys.lisp ${XSPE_A64_A78C} ${a64_t}/pacsem.lisp)
+xspe_eval_test(a64_pacprog ${XSPE_CORE} ${a64_t}/pckeys.lisp ${XSPE_A64_A78C} ${a64_t}/pacprog.lisp ${a64_t}/run.lisp)
+foreach(mode hle mle)
+    if(mode STREQUAL "hle")
+        set(a64_pac_build ${a64_t}/pckeys.lisp)
+    else()
+        set(a64_pac_build ${a64_t}/pckmle.lisp)
+    endif()
+    add_test(NAME lower_a64pac_${mode}
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
+            "-DINPUT=${XSPE_CORE};${a64_pac_build};${XSPE_A64_A78C};${a64_t}/pacprog.lisp"
+            -DNAME=a64pac_${mode} -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_a64pac.out ${xspe_golden_args}
+            -P ${xspe_tests}/lowcmp.cmake)
+    set_tests_properties(lower_a64pac_${mode} PROPERTIES LABELS golden)
+    add_test(NAME a64_pacfold_${mode}
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX}
+            "-DINPUT=${XSPE_CORE};${a64_pac_build};${XSPE_A64_A78C};${a64_t}/pacprog.lisp"
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/pacfold_${mode}.c -P ${a64_t}/pacfold.cmake)
+endforeach()
 # the system instructions at EL0: MRS, MSR, DC ZVA, hints and barriers
 xspe_eval_test(a64_sys ${XSPE_CORE} ${XSPE_A64_EL0} ${a64_t}/sys.lisp)
 # the groups against qemu-aarch64 -cpu cortex-a57 (qemu/qemu.cmake): left out, and configure says so,
