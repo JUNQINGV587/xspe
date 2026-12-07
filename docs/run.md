@@ -961,11 +961,13 @@ XSPE KIT.ELF --deterministic --fs-root FS D:\BASIC.ELF
 DOS has no host threads, so the guest threads are always on the
 deterministic scheduler; `--fs-root` names the folder that holds the
 console's file system (8.3 names). On the Voodoo a flip shows its display
-buffer, shrunk by a whole step to 640 x 480 (`src/sys/ps3/presentvd.lisp`);
-the RSX's draws are not drawn yet, and the status line counts them. In
-86Box on the Intel SE440BX-2 with a Pentium II 400 and 512 MiB
+buffer, shrunk by a whole step to 640 x 480 (`src/sys/ps3/presentvd.lisp`).
+In 86Box on the Intel SE440BX-2 with a Pentium II 400 and 512 MiB
 (`dos86.py --machine p2`), the ps3autotests' `cpu/basic` prints its
-`Hello World!` and exits 0, 31 s from power on.
+`Hello World!` and exits 0, 31 s from power on. A test that writes
+`/app_home/output.txt` runs with `dos86.py --fs DIR` (DIR holding an empty
+`app_home/`) and the kit's `--fs-root FS`; the file comes back as
+`<out>/fs/app_home/OUTPUT.TXT`, with DOS's line ends.
 
 ## The Vita
 

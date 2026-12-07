@@ -62,6 +62,10 @@ tools/dosload/dos86.py --out work/run --loader <build>/tools/dosload/XSPE.COM \
 ```
 
 `@1` is the first `--data` file as the guest sees it (`D:\F<hash>.<ext>`).
+`--fs DIR` copies the folder DIR to `C:\RUN\FS` before the run and the
+folder back to `<out>/fs` after it: a guest file system the program reads
+and writes (the PS3's `--fs-root FS`; its names in 8.3, as FreeDOS has no
+long names, so `app_home/output.txt` comes back as `app_home/OUTPUT.TXT`).
 dos86.py needs: the 86Box binary with [OPTN64]'s `dos/86box.patch`
 (`XSPE_86BOX`, default `~/86Box/build/src/86Box`), its ROM folder
 (`XSPE_86BOX_ROMS`, default `~/86Box-roms`), the FreeDOS 1.4 Lite USB zip

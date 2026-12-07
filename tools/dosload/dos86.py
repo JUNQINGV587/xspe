@@ -118,6 +118,8 @@ def main():
     ap.add_argument('--shots', type=float, default=0)
     ap.add_argument('--regs', type=float, default=0)
     ap.add_argument('--env', action='append', default=[])
+    ap.add_argument('--fs', help='a folder copied to C:\\RUN\\FS before the run, and back to OUT/fs after it '
+                    '(a guest file system the program writes, such as the PS3\'s --fs-root FS)')
     ap.add_argument('args', nargs='*')
     a = ap.parse_args()
     os.makedirs(CACHE, exist_ok=True)
@@ -138,6 +140,10 @@ def main():
     mt('mmd', '-i', img, '::/RUN')
     mt('mcopy', '-i', img, a.loader, '::/RUN/XSPE.COM')
     mt('mcopy', '-i', img, a.prog, '::/RUN/PROG.ELF')
+    if a.fs:
+        mt('mmd', '-i', img, '::/RUN/FS')
+        for e in sorted(os.listdir(a.fs)):
+            mt('mcopy', '-s', '-i', img, os.path.join(a.fs, e), '::/RUN/FS/')
     bat = os.path.join(out, 'run.bat')
     with open(bat, 'wb') as f:
         for e in ['XSPECON=1', 'XSPEEXIT=1'] + a.env:
@@ -226,6 +232,11 @@ def main():
                 p.wait()
         srv.close()
         os.unlink(sock)
+    if a.fs:
+        back = os.path.join(out, 'fs')
+        shutil.rmtree(back, ignore_errors=True)
+        os.makedirs(back)
+        mt('mcopy', '-s', '-n', '-i', img, '::/RUN/FS/*', back + '/')
     print('dos86: status %d after %.0f s' % (rc, time.time() - t0))
     return rc
 
