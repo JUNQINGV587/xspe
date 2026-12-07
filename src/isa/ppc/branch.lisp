@@ -89,13 +89,15 @@
                             (logior (logand (reg cr) m) (logandc2 (xundefined) m))
                             (xundefined))))))
 
+;; the CR mask of FXM: the four bits of field i where FXM's bit i (MSB-0) is set, written out with no loop
+;; so that it reads as one value of FXM (an immediate when the instruction is translated)
+(defmacro fxm-mask (fxm)
+  `(logior ,@(loop for i below 8 collect `(* (msb-bit 8 ,fxm ,i) ,(ones 4 (* 4 (- 7 i)))))))
+
 ;; mtcrf and mtocrf (one = 1, a single FXM bit): the fields FXM selects
 (defppu mtocrf ((31 6) "rs:5 one:1 fxm:8 ." (144 10) ".") (:asm "mtocrf" fxm rs (const one 1))
   (:doc "Move To (One) Condition Register Field(s)")
-  (let ((m 0))
-    (dotimes (i 8)
-      (when (= (msb-bit 8 fxm i) 1)
-        (setq m (logior m (ones 4 (* 4 (- 7 i)))))))
+  (let ((m (fxm-mask fxm)))
     (set-reg cr (logior (logand (wrap 32 (reg gpr rs)) m)
                         (logand (reg cr) (wrap 32 (lognot m)))))))
 
