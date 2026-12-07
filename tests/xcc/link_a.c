@@ -32,9 +32,9 @@ check(int k)
 	case 1: return (uint64_t)counter;
 	case 2: bump(5); return (uint64_t)(bump(1) * 100 + counter);
 	case 3: return (uint64_t)(primes[0] + primes[4]);
-	case 4: return (uint64_t)(hook(0, 21) + hook(1, 4));
+	case 4: return (uint64_t)(hooks[0](21) + hooks[1](4));
 	case 5: count_a = 3; return (uint64_t)(count_a * 10 + b_helper());
-	case 6: { extern int32_t a_cell; return (uint64_t)(*cell_of_a() + a_cell); }
+	case 6: { extern int32_t *const cell_of_a; return (uint64_t)*cell_of_a; }
 	}
 	return 0;
 }

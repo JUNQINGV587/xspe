@@ -118,6 +118,7 @@ static struct {
 	/* the function being lowered */
 	uint32_t fi, floc, fsave, *locs, *saves, cfn;
 	uint32_t fty, retlab;
+	uint32_t *gname, *glab, ngoto, cgoto;	/* the function's labels */
 	uint32_t brk[64], cnt[64];
 	int nbrk, ncnt;
 	const char *fname;
@@ -554,6 +555,112 @@ fnlabel(uint32_t s)
 }
 
 
+static int const_addr(uint32_t n, uint64_t *v);
+
+/* the address of the lvalue n with static storage, known when the image is
+ * laid out: 0 if it is not one */
+static int
+lvalue_addr(uint32_t n, uint64_t *v)
+{
+	uint32_t s, f, a, b;
+	int64_t k;
+
+	switch (A_.kind[n]) {
+	case CA_ID:
+		s = (uint32_t)A_.iv[n];
+		if (S_.kind[s] == CS_GLOBAL) {
+			*v = data_addr(s);
+			return 1;
+		}
+		if (S_.kind[s] == CS_FUNC) {
+			*v = L.base + 8ull * L.lab[fnlabel(s)];
+			return 1;
+		}
+		return 0;
+	case CA_STR:
+		*v = string_addr(n);
+		return 1;
+	case CA_INDEX:
+		a = A_.a[n];
+		b = A_.b[n];
+		if (!isptr(A_.ty[a])) {
+			a = A_.b[n];
+			b = A_.a[n];
+		}
+		if (!const_addr(a, v) || !cf_const_int(L.u, b, &k))
+			return 0;
+		*v += (uint64_t)k * objsize(A_.ty[n], "an element");
+		return 1;
+	case CA_MEMBER: case CA_ARROW:
+		f = (uint32_t)A_.iv[n];
+		if (CT.fbits[f])
+			return 0;
+		if (!(A_.kind[n] == CA_ARROW ? const_addr(A_.a[n], v) : lvalue_addr(A_.a[n], v)))
+			return 0;
+		*v += CT.foff[f];
+		return 1;
+	case CA_DEREF:
+		return const_addr(A_.a[n], v);
+	case CA_CAST:
+		if (isptr(A_.ty[A_.a[n]]) && CT.kind[ct_unqual(A_.ty[A_.a[n]])] != CT_PTR)
+			return lvalue_addr(A_.a[n], v);
+		return 0;
+	}
+	return 0;
+}
+
+/* an address constant ([C23] 6.6): its value when the image is laid out (the
+ * second pass); 0 if n is not one */
+static int
+const_addr(uint32_t n, uint64_t *v)
+{
+	uint32_t a, b, t = CT.kind[ct_unqual(A_.ty[n])];
+	int64_t k;
+
+	/* an array or a function that decays, with no cast in the tree (an
+	 * initialiser's element) */
+	if (t == CT_ARRAY || t == CT_FUNC)
+		return lvalue_addr(n, v);
+	switch (A_.kind[n]) {
+	case CA_STR:
+		*v = string_addr(n);
+		return 1;
+	case CA_ADDR:
+		return lvalue_addr(A_.a[n], v);
+	case CA_CAST:
+		/* an array or a function that decays, a pointer converted */
+		if (isptr(A_.ty[A_.a[n]]) && CT.kind[ct_unqual(A_.ty[A_.a[n]])] != CT_PTR)
+			return lvalue_addr(A_.a[n], v);
+		if (!isptr(A_.ty[n]) && tw(A_.ty[n], NULL) != wcode(L.tg->size_ptr))
+			return 0;
+		if (const_addr(A_.a[n], v))
+			return 1;
+		if (isptr(A_.ty[n]) && cf_const_int(L.u, A_.a[n], &k)) {
+			*v = (uint64_t)k;
+			return 1;
+		}
+		return 0;
+	case CA_BIN:
+		if (A_.iv[n] != '+' && A_.iv[n] != '-')
+			return 0;
+		a = A_.a[n];
+		b = A_.b[n];
+		if (!isptr(A_.ty[a])) {
+			if (A_.iv[n] == '-')
+				return 0;
+			a = A_.b[n];
+			b = A_.a[n];
+		}
+		if (!isptr(A_.ty[a]) || isptr(A_.ty[b]) || !const_addr(a, v) ||
+		    !cf_const_int(L.u, b, &k))
+			return 0;
+		k *= (int64_t)objsize(CT.base[ct_unqual(A_.ty[a])], "pointer arithmetic");
+		*v += (uint64_t)(A_.iv[n] == '-' ? -k : k);
+		return 1;
+	}
+	return 0;
+}
+
 /* the subobject that the element e of a braced list for an object of type t
  * initialises ([C23] 6.7.11): its type, and its offset in *off. *pos is
  * the place of the next element in t, which a designator moves. */
@@ -629,8 +736,14 @@ init_data(uint32_t t, uint32_t n, uint32_t off)
 	}
 	if (tw(t, NULL) < 0 || CT.kind[t] == CT_ARRAY)
 		refuse("an initialiser of an aggregate without braces");
-	if (!cf_const_int(L.u, n, &v))
-		refuse("an initialiser of a static object that is not an integer constant");
+	if (!cf_const_int(L.u, n, &v)) {
+		uint64_t a;
+
+		if ((!isptr(t) && tw(t, NULL) != wcode(L.tg->size_ptr)) || !const_addr(n, &a))
+			refuse("an initialiser of a static object that is neither an integer "
+			    "constant nor an address constant");
+		v = (int64_t)a;
+	}
 	for (i = 0; i < CT.size[t]; i++)
 		L.data[off + i] = (uint8_t)((uint64_t)v >> (8 * i));
 }
@@ -655,6 +768,7 @@ static struct {
 	uint32_t *cpos, ncall, ccall;	/* each call's position and weight */
 	uint64_t *cw;
 	uint32_t counter;
+	uint32_t *lname, *lpos, nlab, clab;	/* the labels seen so far */
 } AN;
 
 static int
@@ -700,7 +814,28 @@ an_walk(uint32_t n, int depth)
 	k = A_.kind[n];
 	switch (k) {
 	case CA_NUM: case CA_FNUM: case CA_CHARLIT: case CA_STR: case CA_SIZEOF_T:
-	case CA_BREAK: case CA_CONTINUE: case CA_GOTO: case CA_EMPTY: case CA_TYPEDEF:
+	case CA_BREAK: case CA_CONTINUE: case CA_EMPTY: case CA_TYPEDEF:
+		return;
+	case CA_LABEL:
+		if (AN.nlab == AN.clab) {
+			AN.clab = newcap(AN.clab, AN.nlab + 1);
+			AN.lname = xrealloc(AN.lname, AN.clab * sizeof *AN.lname);
+			AN.lpos = xrealloc(AN.lpos, AN.clab * sizeof *AN.lpos);
+		}
+		AN.lname[AN.nlab] = (uint32_t)A_.iv[n];
+		AN.lpos[AN.nlab++] = pos;
+		an_walk(A_.a[n], depth);
+		return;
+	case CA_GOTO:
+		/* a goto back to a label is a loop: what is used after the
+		 * label and declared before it is live to the goto */
+		for (i = 0; i < AN.nlab; i++)
+			if (AN.lname[i] == (uint32_t)A_.iv[n])
+				for (st = 0; st < AN.n; st++) {
+					s = AN.sym[st];
+					if (L.shi[s] >= AN.lpos[i] && L.sdecl[s] < AN.lpos[i])
+						L.shi[s] = pos;
+				}
 		return;
 	case CA_ID:
 		s = (uint32_t)A_.iv[n];
@@ -788,7 +923,7 @@ analyse(uint32_t fn)
 {
 	uint32_t i, j, k, r;
 
-	AN.n = AN.ncall = AN.counter = 0;
+	AN.n = AN.ncall = AN.counter = AN.nlab = 0;
 	for (i = 0; i < A_.d[fn]; i++) {
 		uint32_t ps = A_.lst[A_.c[fn] + i];
 
@@ -1452,6 +1587,60 @@ cases(uint32_t n, int d, uint32_t *deflab)
 	}
 }
 
+/* a label of the code for each label statement in n, by its name */
+static void
+labels(uint32_t n)
+{
+	uint32_t i;
+
+	if (n == 0)
+		return;
+	switch (A_.kind[n]) {
+	case CA_BLOCK:
+		for (i = 0; i < A_.b[n]; i++)
+			labels(A_.lst[A_.a[n] + i]);
+		return;
+	case CA_LABEL:
+		for (i = 0; i < L.ngoto; i++)
+			if (L.gname[i] == (uint32_t)A_.iv[n])
+				refuse("the label %s twice", sym_str((uint32_t)A_.iv[n]));
+		if (L.ngoto == L.cgoto) {
+			L.cgoto = newcap(L.cgoto, L.ngoto + 1);
+			L.gname = xrealloc(L.gname, L.cgoto * sizeof *L.gname);
+			L.glab = xrealloc(L.glab, L.cgoto * sizeof *L.glab);
+		}
+		L.gname[L.ngoto] = (uint32_t)A_.iv[n];
+		L.glab[L.ngoto++] = newlab();
+		labels(A_.a[n]);
+		return;
+	case CA_IF:
+		labels(A_.b[n]);
+		labels(A_.c[n]);
+		return;
+	case CA_WHILE: case CA_SWITCH:
+		labels(A_.b[n]);
+		return;
+	case CA_DO: case CA_CASE: case CA_DEFAULT:
+		labels(A_.a[n]);
+		return;
+	case CA_FOR:
+		labels(A_.d[n]);
+		return;
+	}
+}
+
+/* the code label of the label statement named name */
+static uint32_t
+goto_label(uint32_t name)
+{
+	uint32_t i;
+
+	for (i = 0; i < L.ngoto; i++)
+		if (L.gname[i] == name)
+			return L.glab[i];
+	refuse("a goto to %s, which is no label of this function", sym_str(name));
+}
+
 /* the register with a condition's value */
 static uint32_t
 test(uint32_t n)
@@ -1581,8 +1770,13 @@ stmt(uint32_t n)
 		setlab(L.caselab[n]);
 		stmt(a);
 		return;
-	case CA_GOTO: case CA_LABEL:
-		refuse("a goto or a label");
+	case CA_LABEL:
+		setlab(goto_label((uint32_t)A_.iv[n]));
+		stmt(a);
+		return;
+	case CA_GOTO:
+		branch(O_BR, 0, goto_label((uint32_t)A_.iv[n]));
+		return;
 	}
 	refuse("this kind of statement (%d)", A_.kind[n]);
 }
@@ -1605,6 +1799,8 @@ function(uint32_t fn)
 		need(CT.base[L.fty], NULL, "a function's result");
 	setlab(L.fnlab[s]);
 	L.retlab = newlab();
+	L.ngoto = 0;
+	labels(A_.a[fn]);
 	frame = L.pass == 2 ? (8 + 8 * L.saves[L.fi] + L.locs[L.fi] + 15) / 16 * 16 : 16;
 	if (frame > 32752)
 		refuse("a frame above 32752 bytes");

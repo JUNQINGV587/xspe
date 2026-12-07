@@ -4,7 +4,6 @@
 
 extern int32_t counter;
 extern const int32_t primes[];
-int32_t hook(int32_t which, int32_t v);
-int32_t *cell_of_a(void);
+extern int32_t (*const hooks[2])(int32_t);
 int32_t bump(int32_t by);
 int32_t b_helper(void);

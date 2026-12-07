@@ -83,7 +83,8 @@ a register, `r80` to `r252`, for as long as it is live. The analysis is in
 - Each node of a function has a position, in the order in which the code
   works the expressions out. An object is live from its declaration to its
   last use. A use in a loop keeps an object that is declared before the loop
-  live to the loop's end.
+  live to the loop's end. A `goto` back to a label is such a loop: what is
+  used after the label and declared before it stays live to the `goto`.
 - A use counts 8 times more for each loop around it. A call in the live
   range costs a store and a load with the same weight: the callee has the
   same registers, and the caller keeps what is live in the frame.
@@ -99,17 +100,20 @@ expressions still copy the value to an expression register first.
 A conversion is `zext` (to a narrower type) or `sext` (from a signed type to
 a wider one). A value of type `bool` is 0 or 1 in 8 bits.
 
+An initialiser of a static object is an integer constant or an address
+constant: of a string, an object, a member, an element or a function, plus or
+minus a constant.
+
 A designator (`.member`, `[index]`, nested) places the element it starts,
 and the next ones follow it; each element has the type of what it
 initialises.
 
 `lower.c` refuses, with a message that names the function and the reason:
 floating types, a struct or union as a value (assigned, passed or returned),
-bit-fields, a string literal with a prefix (`L""`), `goto` and labels, variable arguments, more than
-8 arguments, braces left out of a nested
-initialiser, an initialiser of a static object that is not an integer constant
-(so no address), a function or object that no file defines, a frame
-above 32752 bytes, and a big-endian target.
+bit-fields, a string literal with a prefix (`L""`), variable arguments,
+more than 8 arguments, braces left out of a nested initialiser, a function
+or object that no file defines, a frame above 32752 bytes, and a big-endian
+target.
 
 ## Not done
 

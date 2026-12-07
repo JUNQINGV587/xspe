@@ -21,20 +21,8 @@ square(int32_t v)
 
 int32_t counter = 40;
 const int32_t primes[] = {2, 3, 5, 7, 11};
-
-int32_t
-hook(int32_t which, int32_t v)
-{
-	int32_t (*f)(int32_t) = which ? square : a_twice;
-
-	return f(v);
-}
-
-int32_t *
-cell_of_a(void)
-{
-	return &a_cell;
-}
+int32_t (*const hooks[2])(int32_t) = {a_twice, square};
+int32_t *const cell_of_a = &a_cell;
 
 int32_t
 bump(int32_t by)
