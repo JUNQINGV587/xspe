@@ -5,7 +5,8 @@
 # exports (xboxkrnl.exe by ordinal: memory, threads, objects, files, the HAL, the Xbox's own) are a service area,
 # sys/xbox/kernel (docs/design.md, "HLE, MLE and LLE"): mle, a traditional emulator, answers the kernel; the
 # hooks of the XDK's libraries (hle) are not written yet.
-set(XSPE_GUESTS i386)
+# the NV2A (src/isa/nv2a: its MMIO, the pusher, Kelvin) is the machine's GPU on the bus (bus.lisp)
+set(XSPE_GUESTS i386 nv2a)
 set(XSPE_MACHINE_INTERP ON)
 # the CPU's accesses go through the machine's map (bus.lisp: RAM, the NV2A's BAR, the APU's)
 set(XSPE_I386_BUS ON)

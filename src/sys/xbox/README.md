@@ -19,7 +19,11 @@ checked against a source are marked *(unverified)* where they are used.
   bus (`bus.lisp`, the `i386-bus` switch). Forms that it does not describe yet stop the guest,
   named (`cpu.lisp`). An access that reaches no RAM and no device is counted; the first is said
   with its address and the instruction's (each one at `--log 2`).
-- NV2A: not connected. `bus.lisp` has the stub that counts and names accesses by block.
+- NV2A: on the bus (`bus.lisp`, the contract of `src/isa/nv2a/README.md`): the BAR at
+  FD000000h, its RAM hooks over RAM by physical address, the guest's clock, the pusher after a
+  write of DMA_PUT, PFIFO or PGRAPH and at each vblank, PCRTC's vblank, and the GPU's line on
+  interrupt level 3 ([NXDK] pbkit.c), whose connected routine the kernel runs (`obj.lisp`). The
+  presenter is not connected yet: clears, draws and flips are counted in the summary only.
 - Mafia: 9394 instructions and 138 kernel calls; it selects its cache partition (Partition5, the
   table in the config area) and stops at `NtDeviceIoControlFile`, the first call of the
   partition's format. Its XAPI reads the kernel's image header at 80010000h (the `INIT`
@@ -32,7 +36,7 @@ checked against a source are marked *(unverified)* where they are used.
 |---|---|
 | `params.lisp` | the memory map: 64 MiB of RAM, its 80000000h view, the NV2A, APU and ACI, the kernel's part, the traps |
 | `mem.lisp` | RAM's pages and allocations (no paging), the 80000000h mirror |
-| `bus.lisp` | the bus: RAM, the NV2A and APU stubs (accesses counted and named), the accesses of nothing |
+| `bus.lisp` | the bus: RAM, the NV2A (`*GPU*`) and its hooks, the pusher's runs, the GPU's interrupt level, the APU stub, the accesses of nothing |
 | `cpu.lisp` | the guest threads' CPU states, the run loop, the traps, the stops by name, the kernel's hooks |
 | `xbe.lisp` | the XBE loader and the boot |
 | `main.lisp` | the binary's entry: options, the run, the summary |
@@ -48,7 +52,8 @@ checked against a source are marked *(unverified)* where they are used.
 - `data.lisp`: the kernel's part of RAM (data exports, KPCRs, ETHREADs, object bodies).
 - `thread.lisp`: threads, the scheduler (priorities, a quantum), waits, the clock, timers, DPCs.
 - `obj.lisp`: handles, waits and events, critical sections, threads' calls, IRQL, DPCs and
-  timers' calls, interrupts (connected, never raised yet).
+  timers' calls, interrupts: a routine connected by its bus level runs on the DPC thread when
+  the machine raises that level (`hle-interrupt`), before the queued DPCs.
 - `mm.lisp`: contiguous, system and virtual memory, the pool.
 - `io.lisp`: object names, the drive letters, D: on the disc, the hard disk's partitions 1 to 5 as
   host directories `xbox/hdd/partitionN` below `--fs-root`; Partition0, the disk itself, as the host
@@ -66,18 +71,18 @@ Each kernel call is logged by name at `--log 3`; the summary counts the calls by
 - `xbox_kernel` (`tests/sys/xbox`): `mkxbe.c` writes an XISO whose XBE calls 29 exports
   (memory, files on D: and on the hard disk, a directory, a thread, an event, a critical
   section, a timer with a DPC, a sleep, the pool, a section loaded, a sector of the config area
-  written and read) and ends with `HalReturnToFirmware`. No console's or game's file.
+  written and read, the NV2A's id and a push buffer of one word, the GPU's interrupt routine at a
+  vblank and its DPC) and ends with `HalReturnToFirmware`. No console's or game's file.
 - `lib_xdvdfs` (`tests/lib`): the XDVDFS reader on an image that the test makes.
 - `gamerun_mafia`: a target, not a test. It boots `XSPE_TEST_XBOX_ISO` (a local XISO) for 600
   frames and shows the end of its log.
 
 ## What remains, in order
 
-1. In `src/isa/i386` (not this area): the forms that Mafia meets, first `MOV moffs`, then the
-   x87 and MMX; an IA-32 bus (as `src/isa/a32/bus.lisp`), so that MMIO reaches `bus.lisp`.
-2. The NV2A glue when `src/isa/nv2a` is in main: `gpu-mmio-read`/`-write` to `nv2a-mmio-*`,
-   the RAM hooks it needs, the pusher after a DMA_PUT write, its interrupt and vblank.
-3. The kernel calls that Mafia still refuses, in the order it calls them; APCs; interrupts.
+1. In `src/isa/i386` (not this area): the forms that Mafia meets (the x87's transcendentals
+   are refused by name).
+2. The NV2A's events (clears, draws, flips) to the presenter (`src/present`).
+3. The kernel calls that Mafia still refuses, in the order it calls them; APCs; shared interrupt levels.
 4. The APU, the USB pads (XInput through XAPI's hooks or the OHCI), the EEPROM settings as a file.
 5. HLE (the XDK libraries' hooks): not started.
 6. LLE (the MCPX ROM, the BIOS, paging, PCI) only after this.

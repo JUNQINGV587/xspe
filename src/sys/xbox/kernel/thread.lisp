@@ -47,6 +47,7 @@
 (defconstant +dpc-thread+ (- +max-threads+ 1))
 (defconstant +trap-thread-end+ 512)      ; a thread's routine returned
 (defconstant +trap-dpc-done+ 513)        ; a DPC's routine returned
+(defconstant +trap-isr-done+ 514)        ; an interrupt's routine returned (obj.lisp)
 (defconstant +quantum+ (floor +cpu-hz+ 50))
 (defconstant +ms-ticks+ (floor +cpu-hz+ 1000))
 (defconstant +systime-base+ (* (+ 1041379200 11644473600) 10000000))
@@ -459,7 +460,9 @@
   "trap N that is no export: a thread's routine returned, a DPC's did; else refused"
   (declare (type i386 c) (type u32 n))
   (cond ((= n +trap-thread-end+) (setq *k-no-return* 1) (thread-end *cur* (gr c 0)))
-        ((= n +trap-dpc-done+) (setq *k-no-return* 1) (dpc-start-next))
+        ((= n +trap-dpc-done+) (setq *k-no-return* 1) (unless (isr-next) (dpc-start-next)) (setq *k-resched* 1))
+        ((= n +trap-isr-done+) (setq *k-no-return* 1) (isr-done) (unless (isr-next) (dpc-start-next))
+         (setq *k-resched* 1))
         (t (kernel-refuse c n)))
   nil)
 
@@ -467,6 +470,7 @@
   (dotimes (i +max-threads+)
     (setf (aref *t-state* i) +t-free+ (aref *t-alloc* i) -1 (aref *t-handle* i) 0))
   (dotimes (i +timers+) (setf (aref *tm-obj* i) 0))
+  (irq-reset)
   (setq *dpc-n* 0 *seq* 0 *threads-made* 0 *threads-live* 0 *switches* 0 *timers-fired* 0 *dpcs-run* 0
         *clock-next* 0 *slice-end* +quantum+)
   nil)

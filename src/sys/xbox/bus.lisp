@@ -1,23 +1,26 @@
 ;;;; bus.lisp - the Xbox's bus: RAM, the NV2A's register blocks, the APU's, by address.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; The machine owns the bus (the contract of src/isa/nv2a/README.md, on
-;;;; branch nv2a): an access of the CPU at an address goes to RAM (either
-;;;; view, params.lisp), to the NV2A's MMIO BAR at FD000000h (16 MiB), to
-;;;; the APU's at FE800000h, or to nothing.
+;;;; The machine owns the bus (the contract of src/isa/nv2a/README.md): an
+;;;; access of the CPU at an address goes to RAM (either view, params.lisp),
+;;;; to the NV2A's MMIO BAR at FD000000h (16 MiB), to the APU's at FE800000h,
+;;;; or to nothing.
 ;;;;
 ;;;;   (bus-read a size) -> the value     SIZE 1, 2 or 4 bytes, little-endian
 ;;;;   (bus-write a size v)
-;;;;   (gpu-mmio-read off size) -> u32    the NV2A's: OFF from the BAR's base
-;;;;   (gpu-mmio-write off size v)
 ;;;;
-;;;; GPU-MMIO-READ and GPU-MMIO-WRITE are notinline: until the NV2A's area
-;;;; (src/isa/nv2a) is in the build, they count each access by the register
-;;;; block it falls in, name each block one time, and read 0; a build with
-;;;; it defines them again with nv2a-mmio-read and nv2a-mmio-write. The
-;;;; blocks and their offsets are [XEMU-XBOX]'s (hw/xbox/nv2a/nv2a.c, its
-;;;; table of blocks). The APU's accesses are counted and read 0: no APU is
-;;;; described yet.
+;;;; The NV2A is *GPU* (src/isa/nv2a, package ISA.NV2A). Its reads and writes
+;;;; of RAM are physical addresses (the hooks NV2A-RAM-READ32 and -WRITE32,
+;;;; defined again below over RAM), its clock is the guest's (NV2A-CLOCK-NS).
+;;;; After a write of a channel's DMA_PUT (USER, 800040h + 10000h * channel),
+;;;; and of PFIFO or PGRAPH (a write there can end a stall of the pusher: an
+;;;; interrupt acknowledged, a context switch done), the pusher runs while it
+;;;; takes words (GPU-RUN); at each vblank too (GPU-VBLANK, which first sets
+;;;; PCRTC's VBLANK). After each, when the GPU's line is up (NV2A-IRQ), the
+;;;; machine raises its interrupt level, 3 ([NXDK] lib/pbkit/pbkit.c
+;;;; GPU_IRQ), through HLE-INTERRUPT: the kernel runs the routine connected
+;;;; there (sys/xbox/kernel, obj.lisp). The APU's accesses are counted and
+;;;; read 0: no APU is described yet.
 ;;;;
 ;;;; The IA-32 guest reaches the bus through src/isa/i386/bus.lisp (the
 ;;;; i386-bus switch, which machine.cmake sets): the CPU's fetches, loads
@@ -27,68 +30,31 @@
 
 (in-package :sys.xbox)
 
-(eval-when (:compile-toplevel :load-toplevel :execute)
-  ;; the NV2A's register blocks: name, offset, size ([XEMU-XBOX] nv2a.c); PRAMIN is the instance memory
-  (defparameter *nv2a-blocks*
-    '(("PMC" #x000000 #x1000) ("PBUS" #x001000 #x1000) ("PFIFO" #x002000 #x2000) ("PRMA" #x007000 #x1000)
-      ("PVIDEO" #x008000 #x1000) ("PTIMER" #x009000 #x1000) ("PCOUNTER" #x00A000 #x1000) ("PVPE" #x00B000 #x1000)
-      ("PTV" #x00D000 #x1000) ("PRMVIO" #x0C0000 #x1000) ("PFB" #x100000 #x1000) ("PSTRAPS" #x101000 #x1000)
-      ("PGRAPH" #x400000 #x2000) ("PCRTC" #x600000 #x1000) ("PRMCIO" #x601000 #x1000) ("PRAMDAC" #x680000 #x1000)
-      ("PRMDIO" #x681000 #x1000) ("PRAMIN" #x700000 #x100000) ("USER" #x800000 #x800000))))
-
-(defconstant +gpu-blocks+ 20)        ; the blocks above, and one for an offset in none of them
-
-(declaim (type (simple-array u64 (20)) *gpu-reads* *gpu-writes*)
-         (type (simple-array u8 (20)) *gpu-said*)
-         (type u64 *apu-reads* *apu-writes* *bus-none*))
-(defparameter *gpu-reads* (make-array 20 :element-type 'u64 :initial-element 0))
-(defparameter *gpu-writes* (make-array 20 :element-type 'u64 :initial-element 0))
-(defparameter *gpu-said* (make-array 20 :element-type 'u8 :initial-element 0))
+(declaim (type isa.nv2a:nv2a *gpu*)
+         (type u64 *apu-reads* *apu-writes* *bus-none* *gpu-runs-cut*))
+(defparameter *gpu* (isa.nv2a:make-nv2a))
 (defparameter *apu-reads* 0)
 (defparameter *apu-writes* 0)
 (defparameter *bus-none* 0)
+(defparameter *gpu-runs-cut* 0)     ; pusher runs cut at +GPU-RUN-WORDS+ (the rest at the next one)
 
-;; (gpu-block off) -> the block's index; (say-gpu-block i) its name
-(defmacro define-gpu-blocks ()
-  `(progn
-     (defun gpu-block (off)
-       (declare (type u32 off))
-       (cond ,@(loop for (nil at size) in *nv2a-blocks* for i from 0
-                     collect `((and (>= off ,at) (< off ,(+ at size))) ,i))
-             (t ,(length *nv2a-blocks*))))
-     (defun say-gpu-block (i)
-       (declare (type u32 i))
-       (case i
-         ,@(loop for (name) in *nv2a-blocks* for i from 0 collect `(,i (host-write-string ,name)))
-         (otherwise (host-write-string "(no block)")))
-       nil)))
-(define-gpu-blocks)
+(defconstant +gpu-irq-level+ 3)            ; [NXDK] lib/pbkit/pbkit.c: GPU_IRQ
+(defconstant +gpu-run-words+ #x100000)     ; the words one pusher run takes at most
 
-(defun gpu-count (off write)
-  (declare (type u32 off) (type u8 write))
-  (let ((b (gpu-block off)))
-    (declare (type u32 b))
-    (if (= write 1)
-        (setf (aref *gpu-writes* b) (+ (aref *gpu-writes* b) 1))
-        (setf (aref *gpu-reads* b) (+ (aref *gpu-reads* b) 1)))
-    (when (= (aref *gpu-said* b) 0)
-      (setf (aref *gpu-said* b) 1)
-      (host-write-string "bus: the NV2A's block ") (say-gpu-block b)
-      (say 0 " is not described (no src/isa/nv2a in the build): reads 0, writes are counted; first at "
-           (hex off 6))))
+;;; ---- the GPU's hooks: RAM by physical address, the guest's clock -----------------------------------
+
+(defun isa.nv2a:nv2a-ram-read32 (address)
+  (declare (type u32 address))
+  (if (< address +ram-size+) (rd32 address) 0))
+
+(defun isa.nv2a:nv2a-ram-write32 (address value)
+  (declare (type u32 address value))
+  (when (< address +ram-size+) (wr32 address value))
   nil)
 
-(declaim (notinline gpu-mmio-read gpu-mmio-write))
-(defun gpu-mmio-read (off size)
-  "a read of the NV2A's BAR at OFF, SIZE bytes: counted, 0"
-  (declare (type u32 off size) (ignorable size))
-  (gpu-count off 0)
-  0)
-(defun gpu-mmio-write (off size v)
-  "a write of the NV2A's BAR at OFF: counted"
-  (declare (type u32 off size v) (ignorable size v))
-  (gpu-count off 1)
-  nil)
+(defun isa.nv2a:nv2a-ram-size () +ram-size+)
+
+;; NV2A-CLOCK-NS is cpu.lisp's: the guest's time is there
 
 (declaim (notinline bus-none))
 (defun bus-none (a write)
@@ -98,6 +64,58 @@
   (setq *bus-none* (+ *bus-none* 1))
   (when (or (= *bus-none* 1) (>= *fmt-verbose* 2))
     (say 1 "bus: an access at " (hex a 8) " reaches no RAM and no device"))
+  nil)
+
+;;; ---- the GPU on the bus -------------------------------------------------------------------------------
+
+(declaim (notinline hle-interrupt))
+(defun hle-interrupt (level)
+  "a device's interrupt line at LEVEL is up: the kernel's (it runs the routine connected there); without
+   the kernel nothing"
+  (declare (type u32 level) (ignorable level))
+  nil)
+
+(defun gpu-line ()
+  "the GPU's line up: its interrupt level raised"
+  (when (= (isa.nv2a:nv2a-irq *gpu*) 1) (hle-interrupt +gpu-irq-level+))
+  nil)
+
+(defun gpu-run ()
+  "the pusher while it takes words, at most +GPU-RUN-WORDS+ (the rest at the next run), then the line"
+  (let ((n 0))
+    (declare (type u32 n))
+    (loop
+      (let ((k (isa.nv2a:nv2a-pusher-step *gpu* 4096)))
+        (declare (type u32 k))
+        (setq n (+ n k))
+        (when (= k 0) (return))
+        (when (>= n +gpu-run-words+) (setq *gpu-runs-cut* (+ *gpu-runs-cut* 1)) (return)))))
+  (gpu-line))
+
+(defun gpu-vblank ()
+  "the display's vblank: PCRTC's VBLANK, then the pusher (a flip it waited for), then the line"
+  (isa.nv2a:nv2a-vblank *gpu*)
+  (gpu-run))
+
+(defun gpu-mmio-read (off size)
+  "a read of the NV2A's BAR at OFF, SIZE bytes"
+  (declare (type u32 off size))
+  (isa.nv2a:nv2a-mmio-read *gpu* off size))
+
+(defun gpu-mmio-write (off size v)
+  "a write of the NV2A's BAR at OFF; after DMA_PUT, PFIFO or PGRAPH the pusher runs, after any the line"
+  (declare (type u32 off size v))
+  (isa.nv2a:nv2a-mmio-write *gpu* off size v)
+  (if (or (and (>= off #x800000) (= (logand off #xFFFC) #x40))           ; a channel's DMA_PUT
+          (and (>= off #x002000) (< off #x004000))                         ; PFIFO
+          (and (>= off #x400000) (< off #x402000)))                        ; PGRAPH
+      (gpu-run)
+      (gpu-line))
+  nil)
+
+(defun gpu-reset ()
+  (isa.nv2a:nv2a-reset *gpu*)
+  (setq *gpu-runs-cut* 0)
   nil)
 
 (defun bus-read (a size)
@@ -119,10 +137,11 @@
   nil)
 
 (defun bus-say-summary ()
-  (dotimes (i +gpu-blocks+)
-    (unless (= (+ (aref *gpu-reads* i) (aref *gpu-writes* i)) 0)
-      (host-write-string "run: NV2A ") (say-gpu-block i)
-      (say 0 " reads " (udec (aref *gpu-reads* i)) ", writes " (udec (aref *gpu-writes* i)))))
+  (let ((g *gpu*))
+    (say 0 "run: NV2A push buffer words " (udec (isa.nv2a:nv2a-words g)) ", methods " (udec (isa.nv2a:nv2a-methods g))
+         ", clears " (udec (isa.nv2a:nv2a-clears g)) ", draws " (udec (isa.nv2a:nv2a-draws g)) ", flips "
+         (udec (isa.nv2a:nv2a-flips g)) ", refusals " (udec (isa.nv2a:nv2a-refused g)) "; pusher runs cut "
+         (udec *gpu-runs-cut*)))
   (unless (= (+ *apu-reads* *apu-writes* *bus-none*) 0)
     (say 0 "run: APU reads " (udec *apu-reads*) ", writes " (udec *apu-writes*) "; accesses of nothing "
          (udec *bus-none*)))

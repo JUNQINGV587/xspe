@@ -24,7 +24,13 @@
  *  17  NtQueryFullAttributesFile of D:\default.xbe: its size
  *  18  NtOpenFile of \Device\Harddisk0\Partition0 (the disk, its config area), NtReadFile of its sector
  *      4 (512 bytes at 800h, zeros on a new disk), NtWriteFile of a word there and NtReadFile of it again
- *  19  DbgPrint, KeQuerySystemTime, then HalReturnToFirmware(2): the run ends
+ *  19  the NV2A on the bus: PMC_BOOT_0 read; a DMA object in PRAMIN, channel 0 in DMA mode, a push
+ *      buffer of one jump word, DMA_PUT written: the pusher took it (DMA_GET at its end)
+ *  20  an interrupt routine at the GPU's level 3 (HalGetInterruptVector, KeInitializeInterrupt,
+ *      KeConnectInterrupt), PCRTC's vblank interrupt enabled: at the vblank the routine runs (it stores
+ *      its context, acknowledges the vblank, queues a DPC), the DPC sets the event the program waits
+ *      on; then KeDisconnectInterrupt
+ *  21  DbgPrint, KeQuerySystemTime, then HalReturnToFirmware(2): the run ends
  *
  * A step that fails calls KeBugCheck with its number. Usage: mkxbe OUTDIR -> OUTDIR/test.iso.
  */
@@ -54,9 +60,11 @@ enum { NtAllocateVirtualMemory, RtlInitAnsiString, NtOpenFile, NtReadFile, NtClo
        DbgPrint, KeQuerySystemTime, HalReturnToFirmware, KeBugCheck, RtlInitializeCriticalSection,
        RtlEnterCriticalSection, RtlLeaveCriticalSection, NtQueryDirectoryFile, KeInitializeTimerEx, KeInitializeDpc,
        KeSetTimer, KeDelayExecutionThread, ExAllocatePoolWithTag, ExQueryPoolBlockSize, ExFreePool,
-       MmAllocateContiguousMemory, NtQueryFullAttributesFile, IMPORTS };
+       MmAllocateContiguousMemory, NtQueryFullAttributesFile, HalGetInterruptVector, KeInitializeInterrupt,
+       KeConnectInterrupt, KeDisconnectInterrupt, KeInsertQueueDpc, IMPORTS };
 static const uint32_t ordinal[IMPORTS] = { 184, 289, 202, 219, 187, 255, 159, 145, 233, 190, 236, 327, 8, 128, 49, 95,
-                                           291, 277, 294, 207, 113, 107, 149, 99, 15, 23, 17, 165, 210 };
+                                           291, 277, 294, 207, 113, 107, 149, 99, 15, 23, 17, 165, 210,
+                                           44, 109, 98, 100, 119 };
 #define THUNK(i) (DATA + 4u * (i))
 
 /* the data: variables and strings */
@@ -88,6 +96,13 @@ static const uint32_t ordinal[IMPORTS] = { 184, 289, 202, 219, 187, 255, 159, 14
 #define S_P0 (DATA + 0x540)
 #define V_OFF (DATA + 0x600)
 #define V_SECT (DATA + 0x800)
+#define V_PB (DATA + 0xA00)
+#define V_KINT (DATA + 0xA40)
+#define V_DPC2 (DATA + 0xAC0)
+#define V_EVENT2 (DATA + 0xAE0)
+#define V_FLAG3 (DATA + 0xAF0)
+#define V_IRQL (DATA + 0xAF4)
+#define NV2A 0xFD000000u
 #define SEC_HEADERS (BASE + 0x300)
 
 /* ---- a few IA-32 forms ---- */
@@ -102,10 +117,11 @@ static void mov_ebx_mem(uint32_t a) { b(0x8B); b(0x1D); d(a); }
 static void mov_mem_eax(uint32_t a) { b(0x89); b(0x05); d(a); }
 static void cmp_eax(uint32_t v) { b(0x3D); d(v); }
 static void add_esp(uint32_t v) { b(0x83); b(0xC4); b(v); }
+static void mov_mem_imm(uint32_t a, uint32_t v) { b(0xC7); b(0x05); d(a); d(v); }   /* MOV r/m32, imm32 */
 
-#define STEPS 19
+#define STEPS 21
 static uint32_t fail_at[STEPS + 1];
-static uint32_t fixup[64], fixup_step[64];
+static uint32_t fixup[128], fixup_step[128];
 static int fixups;
 static void jcc_fail(uint32_t cc, int step)                                 /* Jcc rel32 to step's failure */
 {
@@ -120,7 +136,7 @@ static void check_eax(uint32_t v, int step) { cmp_eax(v); jne_fail(step); }
 
 static void program(void)
 {
-	uint32_t thread_fn, dpc_fn;
+	uint32_t thread_fn, dpc_fn, isr_fn, dpc2_fn;
 	int s;
 	/* 1: 64 KiB of virtual memory, then a word in it */
 	push_imm(4); push_imm(0x1000); push_imm(V_SIZE); push_imm(0); push_imm(V_BASE);
@@ -230,7 +246,41 @@ static void program(void)
 	push_mem(V_HANDLE); call_thunk(NtReadFile); check_eax(0, 18);
 	mov_eax_mem(V_SECT); check_eax(0x97315286u, 18);
 	push_mem(V_HANDLE); call_thunk(NtClose); check_eax(0, 18);
-	/* 19 */
+	/* 19: the NV2A: its id, then a push buffer of one jump word */
+	mov_eax_mem(NV2A); check_eax(0x02A000A3u, 19);                           /* PMC_BOOT_0 */
+	mov_mem_imm(NV2A + 0x701000, 0x303D);                                    /* PRAMIN: a DMA object of RAM */
+	mov_mem_imm(NV2A + 0x701004, 0x03FFFFFF);
+	mov_mem_imm(NV2A + 0x701008, 3);
+	mov_mem_imm(NV2A + 0x3240, V_PB);                                        /* DMA_PUT and DMA_GET: empty */
+	mov_mem_imm(NV2A + 0x3244, V_PB);
+	mov_mem_imm(NV2A + 0x2504, 1);                                           /* PFIFO MODE: channel 0 DMA */
+	mov_mem_imm(NV2A + 0x3204, 0x100);                                       /* CACHE1 PUSH1 */
+	mov_mem_imm(NV2A + 0x3200, 1);                                           /* CACHE1 PUSH0 */
+	mov_mem_imm(NV2A + 0x3220, 1);                                           /* CACHE1 DMA_PUSH */
+	mov_mem_imm(NV2A + 0x322C, 0x100);                                       /* DMA_INSTANCE: PRAMIN 1000h */
+	mov_mem_imm(NV2A + 0x3250, 1);                                           /* CACHE1 PULL0 */
+	mov_mem_imm(NV2A + 0x800040, V_PB + 4);                                  /* USER: channel 0's DMA_PUT */
+	mov_eax_mem(NV2A + 0x800044); check_eax(V_PB + 4, 19);                   /* DMA_GET */
+	/* 20: the GPU's interrupt at a vblank */
+	push_imm(V_IRQL); push_imm(3); call_thunk(HalGetInterruptVector);
+	push_imm(1); push_imm(0); push_mem(V_IRQL); b(0x50);                     /* PUSH EAX: the vector */
+	push_imm(0x55);
+	fixup[fixups] = pc + 1; fixup_step[fixups++] = 102;
+	push_imm(0);
+	push_imm(V_KINT); call_thunk(KeInitializeInterrupt);
+	push_imm(V_KINT); call_thunk(KeConnectInterrupt); check_eax(1, 20);
+	push_imm(0);
+	fixup[fixups] = pc + 1; fixup_step[fixups++] = 103;
+	push_imm(0);
+	push_imm(V_DPC2); call_thunk(KeInitializeDpc);
+	mov_mem_imm(NV2A + 0x600140, 1);                                         /* PCRTC_INTR_EN_0: VBLANK */
+	mov_mem_imm(NV2A + 0x000140, 1);                                         /* PMC_INTR_EN_0 */
+	push_imm(0); push_imm(0); push_imm(0); push_imm(0); push_imm(V_EVENT2);
+	call_thunk(KeWaitForSingleObject); check_eax(0, 20);
+	mov_eax_mem(V_FLAG3); check_eax(0x55, 20);
+	mov_mem_imm(NV2A + 0x000140, 0);
+	push_imm(V_KINT); call_thunk(KeDisconnectInterrupt); check_eax(1, 20);
+	/* 21 */
 	push_imm(S_DBG); call_thunk(DbgPrint); add_esp(4);
 	push_imm(V_BUF); call_thunk(KeQuerySystemTime);
 	push_imm(2); call_thunk(HalReturnToFirmware);
@@ -252,8 +302,25 @@ static void program(void)
 	b(0x8B); b(0x44); b(0x24); b(0x08);                                      /* MOV EAX, [ESP+8] */
 	b(0x89); b(0x05); d(V_FLAG2);
 	b(0xC2); b(0x10); b(0x00);                                               /* RET 16 */
+	/* the interrupt's routine (stdcall: the KINTERRUPT, its context -> TRUE): the context stored, the
+	 * vblank acknowledged, the DPC queued */
+	isr_fn = pc;
+	b(0x8B); b(0x44); b(0x24); b(0x08);                                      /* MOV EAX, [ESP+8] */
+	mov_mem_eax(V_FLAG3);
+	mov_mem_imm(NV2A + 0x600100, 1);                                         /* PCRTC_INTR_0: VBLANK cleared */
+	push_imm(0); push_imm(0); push_imm(V_DPC2); call_thunk(KeInsertQueueDpc);
+	b(0xB8); d(1);                                                           /* MOV EAX, 1 */
+	b(0xC2); b(0x08); b(0x00);                                               /* RET 8 */
+	/* its DPC: the event set */
+	dpc2_fn = pc;
+	push_imm(0); push_imm(1); push_imm(V_EVENT2); call_thunk(KeSetEvent);
+	b(0xC2); b(0x10); b(0x00);                                               /* RET 16 */
 	for (s = 0; s < fixups; s++) {
-		if (fixup_step[s] == 100)
+		if (fixup_step[s] == 102)
+			put32(at(fixup[s]), isr_fn);
+		else if (fixup_step[s] == 103)
+			put32(at(fixup[s]), dpc2_fn);
+		else if (fixup_step[s] == 100)
 			put32(at(fixup[s]), thread_fn);
 		else if (fixup_step[s] == 101)
 			put32(at(fixup[s]), dpc_fn);
@@ -312,6 +379,10 @@ static void xbe_make(void)
 	put32(at(V_OFF), 0x800);
 	put32(at(V_DELAY), 0xFFFE7960u); put32(at(V_DELAY + 4), 0xFFFFFFFFu);    /* -100000: 10 ms */
 	put32(at(EXTRA), 0xC0DEF00Du);
+	/* the push buffer: one jump to the word after it */
+	put32(at(V_PB), (V_PB + 4) | 1);
+	*at(V_EVENT2) = 0; *at(V_EVENT2 + 2) = 4;
+	put32(at(V_EVENT2 + 8), V_EVENT2 + 8); put32(at(V_EVENT2 + 12), V_EVENT2 + 8);
 	program();
 }
 

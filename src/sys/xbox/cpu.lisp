@@ -121,6 +121,10 @@
   (setq *cpu-stopped* 1 *exit-code* code)
   nil)
 
+;; the NV2A's clock (bus.lisp): the guest's time in nanoseconds
+(defun isa.nv2a:nv2a-clock-ns ()
+  (+ (* (floor *ticks* +cpu-hz+) 1000000000) (floor (* (mod *ticks* +cpu-hz+) 1000000000) +cpu-hz+)))
+
 ;; an access that no device has (bus.lisp), said with the instruction's address
 (defun bus-none (a write)
   (declare (type u32 a) (type u8 write))
@@ -168,5 +172,6 @@
         *event-at* #xFFFFFFFFFFFFFFFF *frame-ticks* +frame-ticks+ *next-vblank* +frame-ticks+ *vblanks* 0
         *kcalls* 0)
   (i386-cache-flush)
+  (gpu-reset)
   (hle-boot)
   nil)

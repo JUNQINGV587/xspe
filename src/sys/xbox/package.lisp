@@ -2,8 +2,8 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The Xbox (src/sys/xbox/README.md): the memory map and RAM's pages
-;;;; (params.lisp, mem.lisp), the GPU's and APU's registers on the bus
-;;;; (bus.lisp), the XBE loader (xbe.lisp), the CPU's run loop with the
+;;;; (params.lisp, mem.lisp), the bus with the NV2A (src/isa/nv2a) and the
+;;;; APU's registers (bus.lisp), the XBE loader (xbe.lisp), the CPU's run loop with the
 ;;;; hooks the kernel fills (cpu.lisp). The kernel's exports (xboxkrnl.exe,
 ;;;; src/sys/xbox/kernel: package SYS.XBOX.KERNEL) are a service area of
 ;;;; their own; nothing here depends on it.
@@ -20,7 +20,7 @@
     #:*al-pages* #:*al-kind* #:*pages-used* #:*al-count* #:rd8 #:rd16 #:rd32 #:rd64 #:wr8 #:wr16 #:wr32 #:wr64
     #:phys-of #:mem-zero #:mem-realias #:mem-reset #:pages-free-p #:phys-alloc #:al-add #:al-find #:al-free
     ;; the bus (bus.lisp)
-    #:bus-say-summary
+    #:bus-say-summary #:*gpu* #:+gpu-irq-level+ #:hle-interrupt #:gpu-line #:gpu-run #:gpu-vblank #:gpu-reset
     ;; the loader (xbe.lisp)
     #:*xbe-base* #:*xbe-image-size* #:*xbe-entry* #:*xbe-thunk* #:*xbe-stack* #:*xbe-lba* #:*xbe-file-size*
     #:*xbe-sections* #:*xbe-sec-headers* #:*xbe-cert* #:*xbe-title-id* #:*xbe-tls-start* #:*xbe-tls-end*

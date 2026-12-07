@@ -275,11 +275,30 @@
   (setq *ticks* (+ *ticks* (* us (floor +cpu-hz+ 1000000))))
   0)
 
-;;; ---- interrupts: no device of the machine raises one yet (the NV2A's area is not in the build): a
-;;; connected routine is recorded and never called, said one time --------------------------------------------
+;;; ---- interrupts --------------------------------------------------------------------------------------
+;;; A KINTERRUPT [NXDK] (xboxkrnl.h): ServiceRoutine at 0, ServiceContext at 4, BusInterruptLevel at 8, Irql
+;;; at 0Ch, Connected at 10h, ShareVector at 11h, Mode at 12h, ServiceCount at 14h. A connected one is kept
+;;; by its bus level (one a level; a second is refused). When the machine raises a level (HLE-INTERRUPT: the
+;;; GPU's line, bus.lisp), its routine runs on the DPC thread, above every other thread (stdcall: the
+;;; KINTERRUPT, its context; it returns a BOOLEAN) with the return address the trap +TRAP-ISR-DONE+; then the
+;;; queued DPCs run. A level raised while the DPC thread runs a DPC waits for that DPC's end; one raised
+;;; while its routine runs is not taken again (the routine reads the device's state itself). A thread at
+;;; DISPATCH_LEVEL or above keeps the CPU until it lowers its IRQL *(unverified: the console preempts it
+;;; at the device's IRQL)*.
 
-(declaim (type u8 *irq-said*))
-(defparameter *irq-said* 0)
+(defconstant +irq-levels+ 32)
+(declaim (type (simple-array u32 (32)) *irq-obj*) (type u32 *irq-pending* *irq-said*) (type u8 *in-isr*)
+         (type u64 *isrs-run*))
+(defparameter *irq-obj* (make-array 32 :element-type 'u32 :initial-element 0))
+(defparameter *irq-pending* 0)      ; the levels raised while the DPC thread ran a DPC, a bit each
+(defparameter *in-isr* 0)           ; 1 while a routine runs
+(defparameter *isrs-run* 0)
+(defparameter *irq-said* 0)         ; the levels raised with no routine connected, said one time each
+
+(defun irq-reset ()
+  (dotimes (i +irq-levels+) (setf (aref *irq-obj* i) 0))
+  (setq *irq-pending* 0 *in-isr* 0 *isrs-run* 0 *irq-said* 0)
+  nil)
 
 ;; HalGetInterruptVector(BusInterruptLevel, Irql*) -> the vector: the level + 30h, the IRQL 26 - the level
 ;; *(unverified)*
@@ -287,21 +306,68 @@
   (unless (= irql-out 0) (wr8 irql-out (- 26 (min level 26))))
   (+ level #x30))
 
-;; KeInitializeInterrupt(Interrupt, ServiceRoutine, ServiceContext, Vector, Irql, InterruptMode, ShareVector):
-;; the KINTERRUPT [NXDK]: the routine at 0, its context at 4, the vector at 0Ch (bus level), the IRQL at 10h,
-;; the mode at 12h *(unverified offsets)*
+;; KeInitializeInterrupt(Interrupt, ServiceRoutine, ServiceContext, Vector, Irql, InterruptMode, ShareVector)
 (defkernel "KeInitializeInterrupt" (interrupt routine context vector irql mode share)
-  (wr32 interrupt routine) (wr32 (+ interrupt 4) context) (wr32 (+ interrupt 12) vector)
-  (wr8 (+ interrupt 16) irql) (wr8 (+ interrupt 18) mode)
+  (mem-zero interrupt #x18)
+  (wr32 interrupt routine) (wr32 (+ interrupt 4) context) (wr32 (+ interrupt 8) (- vector #x30))
+  (wr32 (+ interrupt 12) irql) (wr8 (+ interrupt #x11) share) (wr8 (+ interrupt #x12) mode)
   0)
 
+;; KeConnectInterrupt(Interrupt) -> TRUE when it is connected now
 (defkernel "KeConnectInterrupt" (interrupt)
-  (when (= *irq-said* 0)
-    (setq *irq-said* 1)
-    (say 0 "kernel: an interrupt routine is connected (vector " (hex (rd32 (+ interrupt 12)) 2)
-         "); no device of the machine raises it yet"))
-  1)
-(defkernel "KeDisconnectInterrupt" (interrupt) 1)
+  (let ((level (rd32 (+ interrupt 8))))
+    (cond ((or (>= level +irq-levels+) (/= (rd8 (+ interrupt #x10)) 0)) 0)
+          ((/= (aref *irq-obj* level) 0)
+           (say 0 "kernel: KeConnectInterrupt: a second routine at level " (udec level)
+                " (a shared level) is not described yet: refused")
+           0)
+          (t (setf (aref *irq-obj* level) interrupt) (wr8 (+ interrupt #x10) 1) 1))))
+
+;; KeDisconnectInterrupt(Interrupt) -> TRUE when it was connected
+(defkernel "KeDisconnectInterrupt" (interrupt)
+  (let ((level (rd32 (+ interrupt 8))))
+    (if (or (>= level +irq-levels+) (/= (aref *irq-obj* level) interrupt))
+        0
+        (progn (setf (aref *irq-obj* level) 0) (wr8 (+ interrupt #x10) 0) 1))))
+
+(defun isr-start (level)
+  "the routine connected at LEVEL starts on the DPC thread"
+  (declare (type u32 level))
+  (let ((k (aref *irq-obj* level)) (i +dpc-thread+))
+    (let ((c (tcpu i)))
+      (setq *in-isr* 1 *isrs-run* (+ *isrs-run* 1) *irq-pending* (logand *irq-pending* (lognot (ash 1 level))))
+      (wr32 (+ k #x14) (+ (rd32 (+ k #x14)) 1))
+      (setf (gr c 4) *dpc-top*)
+      (thread-push i (rd32 (+ k 4))) (thread-push i k) (thread-push i (+ +trap-base+ (* 4 +trap-isr-done+)))
+      (setf (i386-eip c) (rd32 k))
+      (setf (aref *t-state* i) +t-ready+ (aref *t-wait-kind* i) 0 (aref *t-wake-at* i) 0 (aref *t-seq* i) (next-seq))))
+  nil)
+
+(defun isr-done () "the routine returned" (setq *in-isr* 0) nil)
+
+(defun isr-next ()
+  "the DPC thread is free: a pending level's routine -> T, or NIL"
+  (dotimes (l +irq-levels+ nil)
+    (when (logbitp l *irq-pending*)
+      (if (= (aref *irq-obj* l) 0)
+          (setq *irq-pending* (logand *irq-pending* (lognot (ash 1 l))))
+          (progn (isr-start l) (return t))))))
+
+(defun hle-interrupt (level)
+  "the machine raised LEVEL: its routine runs now on the DPC thread, or after the DPC that runs there"
+  (declare (type u32 level))
+  (cond ((>= level +irq-levels+) nil)
+        ((= (aref *irq-obj* level) 0)
+         (unless (logbitp level *irq-said*)
+           (setq *irq-said* (logior *irq-said* (ash 1 level)))
+           (say 1 "kernel: level " (udec level) " is raised and no routine is connected there")))
+        ((= *in-isr* 1) nil)
+        ((and (= (aref *t-state* +dpc-thread+) +t-wait+) (= (aref *t-wait-kind* +dpc-thread+) +w-idle+))
+         (isr-start level)
+         ;; the scheduler at the next instruction (the call can come from a store in the middle of one)
+         (setq *event-at* *ticks*))
+        (t (setq *irq-pending* (logior *irq-pending* (ash 1 level)))))
+  nil)
 
 ;; KeSynchronizeExecution(Interrupt, SynchronizeRoutine, SynchronizeContext) -> the routine's result: the
 ;; routine is called in the caller's place (a tail call), with its context, to return to the caller

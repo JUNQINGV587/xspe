@@ -2341,7 +2341,9 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   prototypes (src/sys/xbox/kernel), the settings' indices (XC_*) and the AV packs, and the NTSTATUS values
   of ntstatus.h; lib/hal/video.h and video.c (MIT): the video encoder's option VIDEO_ENC_GET_SETTINGS (6)
   and its result's fields (the AV pack in bits 0-7, the standard in bits 8-15, VIDEO_REGION_PAL 300h)
-  (src/sys/xbox/kernel/misc.lisp).
+  (src/sys/xbox/kernel/misc.lisp); xboxkrnl.h's KINTERRUPT (its fields' order and sizes) and
+  lib/pbkit/pbkit.c (MIT): the GPU's interrupt level GPU_IRQ 3, its routine's prototype (stdcall, the
+  KINTERRUPT and the context, a BOOLEAN) (src/sys/xbox/bus.lisp, src/sys/xbox/kernel/obj.lisp).
 - **[XEMU-XBOX]** xemu, https://github.com/xemu-project/xemu, commit
   `04ff7fb4a750496e311498550bfb8ce5f54b7534`, hw/xbox/nv2a/nv2a.c (LGPL-2.0-or-later; used as facts
   only, no code taken): the NV2A's MMIO blocks and their offsets in its 16 MiB (PMC, PBUS, PFIFO, PRMA,

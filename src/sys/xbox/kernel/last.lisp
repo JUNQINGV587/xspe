@@ -25,12 +25,12 @@
   (kernel-call c n)
   nil)
 
-(defun hle-vblank () "a vblank: nothing raises its interrupt yet (obj.lisp)" nil)
+(defun hle-vblank () "a vblank: the GPU's line is the bus's (bus.lisp, GPU-VBLANK), its routine obj.lisp's" nil)
 
 (defun hle-say-summary ()
   (say 0 "kernel: " (udec *threads-made*) " threads made, " (udec *threads-live*) " live, " (udec *switches*)
-       " switches, " (udec *timers-fired*) " timers fired, " (udec *dpcs-run*) " DPCs run, " (udec *handles-live*)
-       " handles open")
+       " switches, " (udec *timers-fired*) " timers fired, " (udec *dpcs-run*) " DPCs run, " (udec *isrs-run*)
+       " interrupt routines run, " (udec *handles-live*) " handles open")
   (when (>= *fmt-verbose* 1)
     (dotimes (n 512)
       (unless (= (aref *k-calls* n) 0)

@@ -52,6 +52,7 @@
   (let ((r (cpu-run *next-vblank*)))
     (when (= r +cpu-go+)
       (setq *vblanks* (+ *vblanks* 1) *next-vblank* (+ *next-vblank* *frame-ticks*))
+      (gpu-vblank)
       (hle-vblank))
     (cond ((= r +cpu-go+) +run-go+)
           ((= *cpu-faulted* 1) +run-fault+)
