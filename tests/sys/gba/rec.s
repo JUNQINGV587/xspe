@@ -17,9 +17,11 @@
 @   2Ch  Thumb's NEGS (its V has no plan) native, its flags dead (the ADDS after it writes them): -5 + 1, FFFFFFFCh
 @   30h  NEGS of 80000000h where a BVS reads its V (1, the negation overflows), interpreted, its block ended
 @        there: 1, the branch taken
-@   34h  LDREQ, interpreted, after CMP sets Z, an ADDS after it writing the flags again: the word it loads,
-@        12345678h (CMP's Z put in the CPSR: the interpreter reads it)
+@   34h  LDRBEQ, interpreted in the middle of its block, after CMP sets Z, an ADDS after it writing the flags
+@        again: the byte it loads, 78h (CMP's Z put in the CPSR: the interpreter reads it)
 @   38h  ADCS after an ADDS that sets C, whose N and Z a MOVS writes again (their commits left out, C's kept): 1
+@   3Ch  BEQ after a plain branch that ends the block of an ADDS that sets Z: 1, taken (the block's end reads
+@        every flag)
 @ gba_rec_same runs it, and the other cartridges here, interpreted and recompiled: every line they say but the
 @ recompiler's counts is the same, the frames' hashes and the state's hash too.
         .syntax unified
@@ -61,13 +63,13 @@ main:
         addsne  r0, r0, #1              @ not run: Z stays set
         moveq   r3, #1
         str     r3, [r11, #0x28]
-        @ an interpreted instruction reads every flag: LDREQ's Z is CMP's, though the ADDS after them writes Z
+        @ an interpreted instruction reads every flag: LDRBEQ's Z is CMP's, though the ADDS after them writes Z
         adr     r4, word_12345678
         mov     r1, #0
         msr     cpsr_f, #0              @ Z clear in the CPSR; MSR ends a block
         mov     r0, #0
         cmp     r0, #0
-        ldreq   r1, [r4]
+        ldrbeq  r1, [r4]
         adds    r6, r0, #1
         str     r1, [r11, #0x34]
         @ a Thumb function in IWRAM, run, then changed by a store and by DMA3, run after each
@@ -176,6 +178,15 @@ thumb_part:
         movs    r3, #0
         adcs    r3, r3
         str     r3, [r2, #0x38]
+        @ a block ended by a plain branch: its ADDS's Z is the next block's
+        movs    r0, #0
+        adds    r0, #0
+        b       7f
+7:      beq     8f
+        movs    r3, #2
+        b       9f
+8:      movs    r3, #1
+9:      str     r3, [r2, #0x3C]
         ldr     r0, =0x600D600D
         str     r0, [r2, #0x20]
 4:      b       4b
