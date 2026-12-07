@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The PlayStation Portable (README.md): its CPU is the Allegrex (src/isa/mips, model allegrex, with its FPU
-# and VFPU), interpreted, every access through the PSP's memory map (bus.lisp: the kernel and uncached
+# and VFPU), recompiled on x86-64 by default (src/rec/mips.lisp and psp.lisp, mipsx86m.lisp's map; --interp
+# or the interp switch interprets it; IA-32 has no map for it), every access through the PSP's memory map
+# (bus.lisp: the kernel and uncached
 # address bits dropped, scratchpad, VRAM and RAM, anything else a bus error). The machine's own area
 # (src/sys/psp: the map, the loader of ELF and PRX programs and of EBOOT.PBP, the CPU's run loop and its
 # threads) calls the kernel's and the libraries' HLE by NID (sys/psp/hle, an HLE area).
 set(XSPE_GUESTS mips)
 set(XSPE_MIPS_MODELS allegrex)
 set(XSPE_MACHINE_CPU allegrex)
+# the guest whose recompiler runs the Allegrex (cmake/switch.cmake, cmake/recpairs.cmake)
+set(XSPE_MACHINE_REC mips)
 set(XSPE_MIPS_BUS ON)
 set(XSPE_MACHINE_MODES hle)
 set(XSPE_MACHINE_AREAS sys/psp/hle)

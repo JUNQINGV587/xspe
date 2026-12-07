@@ -19,6 +19,7 @@
 * [The VR4300 on IA-32 (the N64)](#the-vr4300-on-ia-32-the-n64)
 * [The VR4300 on x86-64 (the N64)](#the-vr4300-on-x86-64-the-n64)
 * [The R3000A on x86-64 (the PS1)](#the-r3000a-on-x86-64-the-ps1)
+* [The Allegrex on x86-64 (the PSP)](#the-allegrex-on-x86-64-the-psp)
 * [The PPU on IA-32 (the PS3 on MS-DOS)](#the-ppu-on-ia-32-the-ps3-on-ms-dos)
 * [Next](#next)
 
@@ -840,6 +841,51 @@ exception handler, forward branches), each run for 6000 instructions on
 the machine with its events, cached and uncached, and a loop that rewrites
 its own code: the recompiled machine ends in the interpreted machine's
 state, time and cache tags.
+
+## The Allegrex on x86-64 (the PSP)
+
+Status: not complete. The PSP's build for x86-64 has this recompiler by
+default (`XSPE_MACHINE_REC mips`, the CPU `allegrex`); `--interp`, or a
+build with `-DXSPE_MACHINE_INTERP=ON`, interprets. On IA-32 the PSP
+interprets (the MIPS map there holds the VR4300's registers only).
+
+The glue is the R3000A's, `src/rec/mips.lisp`, and the PSP's own part is
+`src/rec/psp.lisp`. The PSP's time is its instructions (`src/sys/psp`'s
+`cpu.lisp`), so a block runs only where it fits in what is left of the
+run's slice, and a recompiled run is the interpreted one instruction for
+instruction.
+
+| Part | Where |
+|---|---|
+| the pair: the R3000A's terms (a guest register in a host register's low half, a result zero-extended) without a load delay: a load's value goes to its register | `src/isel/mipsx86.lisp` (`define-mips-rec-host :x86 :allegrex`), `src/rec/mipsx86m.lisp` |
+| branches as the R3000A's; a delay slot the interpreter runs gets bd and jmp the condition and slotk the taken branch's kind (1 a jump, 2 a conditional branch), as the branch's step leaves them (`alx-slot-post`); a native slot after a taken branch leaves slota its target. A branch whose slot holds a branch or a jump ends the block before it (the Allegrex's rules for it are the interpreter's) | `rec-emit-one`, `rec-block-end-pc`, `rec-mips-model-if` |
+| loads from RAM: the address a plan, aligned, its physical address (AND 1FFFFFFFh: any segment, any mirror) in RAM (08000000h to 0A000000h), a load from guest memory there; VRAM, the scratchpad and a bus error through the interpreter in the block | `mips-load-info`, psp.lisp's `rec-mem-read` |
+| a block starts from RAM through the segments 00000000h and 80000000h, outside a delay slot (bd, slotk) and with no FPU compare's hazard counting (fcch: the step counts it, a native instruction does not); an interpreted compare leaves the block | `rec-phys`, `rec-may-run-p`, `rec-step` |
+| the run's slice (up to the next vblank): a block runs only when its length fits in what is left, so the vblank and the HLE's calls come between the same two instructions | `sys.psp::cpu-steps` (cpu.lisp, redefined by psp.lisp) |
+| code written in RAM (a store of the CPU, an HLE call's: `hle-write`) drops the blocks that can hold it, per 256-byte line; a block's store into one leaves it | `src/sys/psp/bus.lisp` (`code-write`), `rec-code-check` |
+
+**Coverage** (`isel_allegrexx86`, every plan proved by SAT): 36 of 39
+instructions with one GPR result: ADD ADDI ADDU ADDIU SUB SUBU AND OR XOR
+NOR ANDI ORI XORI LUI SLL SRL SRA SLLV SRLV SLT SLTU SLTI SLTIU MOVN MOVZ
+CLO CLZ MAX MIN SEB SEH WSBH WSBW ROR EXT INS; not covered: SRAV, BITREV,
+RORV (IA-32's search has SRAV and RORV, with CL: `isel_alxi386`). The
+emitters take the 33 without an overflow trap, and those that cannot trap
+take no code in their forms to r0 (`mips-r0-noop`). Also proved: the 16
+branch conditions (likely ones and those that link; J and JAL need none)
+and 5 loads (LB LBU LH LHU LW: the address, the value and the address
+error). Natively, 56 of the CPU's 99 instructions; stores, LWL and LWR,
+JR and JALR (outside a block), SYSCALL and BREAK, the multiplier, the FPU,
+the VFPU and COP0 call the interpreter.
+
+**Tests.** `rec_allegrex_psp` (a PSP build): random programs of 48
+instructions (the covered ones, loads from RAM, VRAM and the scratchpad,
+aligned and not, stores, LWL and LWR, the multiplier with MADD, CLZ, SEB,
+SEH, MTC1 and C.EQ.S, overflows, forward branches and jumps, likely ones
+too), each run for 6000 instructions or to its first exception by the
+machine's `cpu-steps`, and a loop that rewrites its own code: the
+recompiled machine ends in the interpreted machine's state (slotk, slota
+and fcch included). The pspautotests programs (`psp_auto_*`) run
+recompiled.
 
 ## The PPU on IA-32 (the PS3 on MS-DOS)
 

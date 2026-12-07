@@ -66,6 +66,10 @@
   "THEN where the model has FEATURE (:load-delay the R3000A, :pc64 the VR4300), else ELSE"
   (if (rec-mips-has feature) then else))
 
+(defmacro rec-mips-model-if (model then &optional else)
+  "THEN where the model is MODEL (a keyword: what no feature names, the Allegrex's delay slots), else ELSE"
+  (if (eq (rec-mips-model) model) then else))
+
 (defmacro rec-mips-decode (insn)
   "the index of INSN, a word, among the model's instructions (its decoder)"
   `(,(intern (format nil "~A-DECODE" (symbol-name (rec-mips-model))) :isa.mips) ,insn))
@@ -387,7 +391,11 @@
 ;;; skips it, NULLIFY). A delay slot that the interpreter runs gets the
 ;;; state after the branch's step first (npc the next pc, jmp the
 ;;; condition, bd 1, and with a load delay bt the condition: the R3000A's
-;;; Cause.BT), as the step expects in a delay slot.
+;;; Cause.BT), as the step expects in a delay slot. The Allegrex's step
+;;; (allegrex.lisp, ALX-SLOT-POST) leaves bd the condition, and slotk not 0
+;;; after a taken branch, which the slot's step turns into slota, the
+;;; branch's target: a native slot after a taken branch leaves slota the
+;;; target (REC-BLOCK-END-PC).
 
 (declaim (type u8 *rec-br* *rec-br-slot*) (type u32 *rec-br-pc* *rec-br-target*))
 (defparameter *rec-br* 0 "1: the block's branch was translated; the next instruction is its slot")
@@ -563,14 +571,24 @@
                         (setq *rec-br-slot* 1 *rec-slots-native* (+ *rec-slots-native* 1)) t)
                  (progn
                    ;; the state after the branch's step: npc the next pc, jmp the
-                   ;; condition, bd 1 (with a load delay, bt the condition)
+                   ;; condition, bd 1 (with a load delay, bt the condition; the
+                   ;; Allegrex's bd the condition and slotk not 0 when taken)
                    (rec-x86-ctx (rec-form mov.r32.r/m32) 1 (rec-nnpc-off))
                    (rec-x86-ctx (rec-form mov.r/m8.r8) 1 (slot-offset isa.mips::mips isa.mips::jmp))
                    (rec-mips-if :load-delay
                      (rec-x86-ctx (rec-form mov.r/m8.r8) 1 (slot-offset isa.mips::mips isa.mips::bt)))
+                   (rec-mips-model-if :allegrex
+                     (progn
+                       (rec-x86-ctx (rec-form mov.r/m8.r8) 1 (slot-offset isa.mips::mips isa.mips::bd))
+                       ;; the step leaves slotk the kind (1 a jump, 2 a conditional branch); the
+                       ;; slot's step reads the kind only when the slot holds a branch, which a
+                       ;; block never does, and clears it, so the condition stands for it
+                       (rec-x86-ctx (rec-form mov.r/m8.r8) 1 (slot-offset isa.mips::mips isa.mips::slotk))))
                    (rec-branch-next 0)
                    (rec-x86-ctx (rec-form mov.r/m32.r32) 0 (rec-npc-off))
-                   (rec-x86-ctx-imm (rec-form mov.r/m8.imm8) (slot-offset isa.mips::mips isa.mips::bd) 1)
+                   (rec-mips-model-if :allegrex
+                     nil
+                     (rec-x86-ctx-imm (rec-form mov.r/m8.imm8) (slot-offset isa.mips::mips isa.mips::bd) 1))
                    (setq *rec-no-sync* 1)
                    (rec-emit-fallback at i insn)
                    nil)))
@@ -590,6 +608,14 @@
   (declare (type u64 at) (ignore at))
   (when (= *rec-br-slot* 1)
     (rec-flush-dirty)
+    (rec-mips-model-if :allegrex
+      ;; a taken branch: the slot's step left slota its target
+      (progn
+        (rec-x86-ctx-imm (rec-form cmp.r/m32.imm8) (rec-nnpc-off) 0)
+        (rec-x86 (rec-form je.rel8) 0 0 0 0)
+        (let ((patch (- *rec-pos* 1)))
+          (rec-x86-ctx-imm (rec-form mov.r/m32.imm32) (slot-offset isa.mips::mips isa.mips::slota) *rec-br-target*)
+          (setf (aref *rec-code* patch) (- *rec-pos* (+ patch 1))))))
     (rec-branch-next 0)
     (rec-x86-ctx (rec-form mov.r/m32.r32) 0 (rec-pc-off))
     (rec-x86 (rec-form add.r/m32.imm8) 0 0 0 4)

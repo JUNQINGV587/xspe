@@ -13,12 +13,14 @@
 
 (define-machine-options "IMAGE: a PSP program: an EBOOT.PBP, a PRX or an ELF")
 
-(define-state :packages (:sys.psp))
+(define-state :packages (:sys.psp)
+              ;; the recompiler's code lines (bus.lisp), not the machine's
+              :except (sys.psp::*code-lines* sys.psp::*code-dirty* sys.psp::*code-ndirty* sys.psp::*code-overflow*))
 
 (defun apply-options () (setq *fmt-verbose* (min *opt-log* 3)))
 
 (defun machine-size () (+ 480 (* 65536 272)))
-(defun machine-loaded () (apply-options) nil)
+(defun machine-loaded () (apply-options) (rec-reset-if-any) nil)
 (defun machine-frames () (floor (+ (floor *cpu-insns* 222) 0) 16683))
 (defun machine-insns () *cpu-insns*)
 (defun machine-clock () (floor *cpu-insns* 222))
@@ -45,10 +47,17 @@
 (defun machine-status ()
   (say 0 "ok insns " (udec *cpu-insns*) " pc " (hex (mips-pc *cpu*) 8)))
 
+;; the recompiler's counts (src/rec/psp.lisp, REC-SUMMARY), in a build that has it
+(defmacro psp-rec-summary ()
+  (let ((f (and (find-package :rec) (find-symbol "REC-SUMMARY" :rec))))
+    (and f (fboundp f) `(,f))))
+
 (defun machine-summary (real-us)
   (declare (type u64 real-us))
   (hle-say-summary)
   (say 0 "run: instructions " (udec *cpu-insns*) ", imports " (udec *imp-count*) " (" (udec *imp-known*)
-       " with an HLE), virtual " (udec (floor *cpu-insns* 222000)) " ms, real " (udec (floor real-us 1000)) " ms"))
+       " with an HLE), virtual " (udec (floor *cpu-insns* 222000)) " ms, real " (udec (floor real-us 1000)) " ms")
+  (rec-say-summary)
+  (psp-rec-summary))
 
 (define-machine-entry)

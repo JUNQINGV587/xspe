@@ -263,6 +263,14 @@
           (mips-bd c) 0 (mips-jmp c) 0 (mips-exc c) 0)
     nil))
 
+;; The instructions at the pc, at most MAX, until one raises an exception -> how many ran (the one that raised
+;; among them). The interpreter steps them; the recompiler (src/rec/psp.lisp, loaded after this) redefines it to
+;; run blocks.
+(declaim (notinline cpu-steps))
+(defun cpu-steps (cpu max)
+  (declare (type mips cpu) (type u32 max))
+  (allegrex-run cpu #xFFFFFFFF max))
+
 ;; run up to MAX instructions -> +cpu-go+, or +cpu-stop+ once the run ended (an exit, a fault)
 (defun cpu-run (max)
   (declare (type u32 max))
@@ -271,7 +279,7 @@
     (loop
       (when (or (= *cpu-stopped* 1) (= left 0)) (return))
       (vblank-take)
-      (let* ((c *cpu*) (n (allegrex-run c #xFFFFFFFF (min left (vblank-insns)))))
+      (let* ((c *cpu*) (n (cpu-steps c (min left (vblank-insns)))))
         (setq *cpu-insns* (+ *cpu-insns* n) left (- left (min left n)))
         (when (/= (mips-exc c) 0)
           (if (= (mips-exc c) +exc-syscall+)

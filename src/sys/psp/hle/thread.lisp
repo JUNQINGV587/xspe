@@ -74,7 +74,7 @@
                       (aref *th-wait-id* i) 0 (aref *th-wakeups* i) 0 (aref *th-uid* i) (uid-new)
                       (aref *th-exit* i) +sce-error-dormant+)
                 (when (= (logand attr +th-attr-no-fillstack+) 0)
-                  (dotimes (k (floor size 4)) (mem-write 32 (+ base (* 4 k)) #xFFFFFFFF :le)))
+                  (dotimes (k (floor size 4)) (hle-write 32 (+ base (* 4 k)) #xFFFFFFFF :le)))
                 (aref *th-uid* i)))))))
 
 ;; start slot I: the kernel's 256 bytes at its stack's top, its argument block (LEN bytes at P) below
@@ -319,7 +319,7 @@
   (let ((q (stage-alloc +thread-info-size-260+)))
     (guest-zero q +thread-info-size-260+)
     (put32 q +thread-info-size+)
-    (dotimes (k 32) (mem-write 8 (+ q 4 k) (aref *th-namebuf* (+ (* i 32) k))))
+    (dotimes (k 32) (hle-write 8 (+ q 4 k) (aref *th-namebuf* (+ (* i 32) k))))
     (put32 (+ q 36) (aref *th-attr* i)) (put32 (+ q 40) (th-status i)) (put32 (+ q 44) (aref *th-entry* i))
     (put32 (+ q 48) (- (aref *th-stack* i) (aref *th-stack-size* i))) (put32 (+ q 52) (aref *th-stack-size* i))
     (put32 (+ q 56) (aref *th-gp* i)) (put32 (+ q 60) (aref *th-iprio* i)) (put32 (+ q 64) (aref *th-prio* i))

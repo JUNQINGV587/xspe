@@ -16,6 +16,49 @@
 (defparameter *cpu* (make-mips))
 (defparameter *bus-fault-addr* 0)
 
+;;; ---- code lines (the recompiler) -------------------------------------------------------------
+;; A recompiler (src/rec/psp.lisp) translates the CPU's code from RAM; what it translated must not change under
+;; it. It marks the 256-byte lines of RAM it read code from (*CODE-LINES*); a store of the CPU into a marked line
+;; unmarks it and queues it (*CODE-DIRTY*), and the recompiler drops the blocks that may hold its code before it
+;; runs another (all of them when more lines were written than the queue holds: *CODE-OVERFLOW*), as the PS1's
+;; (src/sys/ps1/sched.lisp). The HLE's stores count as the CPU's (HLE-WRITE): a message pipe copies what a program
+;; gives it, and a new thread's stack may be where code ran. The loader writes its code before the CPU runs. A
+;; build whose CPU runs in its interpreter only (the interp switch) has none of this.
+(defconstant +code-queue+ 64)
+(declaim (type (simple-array u8 (131072)) *code-lines*) (type (simple-array u32 (64)) *code-dirty*)
+         (type u8 *code-ndirty* *code-overflow*))
+(defparameter *code-lines* (make-array 131072 :element-type '(unsigned-byte 8) :initial-element 0)
+  "1 for each 256-byte line of RAM (32 MiB) a recompiled block holds code of")
+(defparameter *code-dirty* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0)
+  "the marked lines written since the recompiler last looked")
+(defparameter *code-ndirty* 0)
+(defparameter *code-overflow* 0 "1: more lines were written than *CODE-DIRTY* holds")
+
+(defun code-line-check (p)
+  "the CPU stored at physical P (RAM, VRAM or the scratchpad: only RAM holds blocks)"
+  (declare (type u32 p))
+  (when (and (>= p +ram-base+) (< p +ram-end+))
+    (let ((ln (ash (- p +ram-base+) -8)))
+      (when (/= (aref *code-lines* ln) 0)
+        (setf (aref *code-lines* ln) 0)
+        (if (< *code-ndirty* +code-queue+)
+            (progn (setf (aref *code-dirty* *code-ndirty*) ln)
+                   (setq *code-ndirty* (+ *code-ndirty* 1)))
+            (setq *code-overflow* 1)))))
+  nil)
+
+(defmacro code-write (p)
+  "the CPU stored at physical P (above)"
+  `(build-case (:interp nil) (t (code-line-check ,p))))
+
+(defmacro hle-write (bits p v &rest order)
+  "the HLE stores V, BITS wide, at physical P, as MEM-WRITE: on code a block holds, as a CPU store (above)"
+  (let ((q (gensym "P")))
+    `(let ((,q (wrap 32 ,p)))
+       (code-write ,q)
+       ,@(when (> bits 8) `((code-write (wrap 32 (+ ,q ,(1- (ash bits -3)))))))
+       (mem-write ,bits ,q ,v ,@order))))
+
 ;; the address A lands at, or #xFFFFFFFF when none
 (defun psp-map (a)
   (declare (type u32 a))
@@ -53,18 +96,18 @@
 (defun mips-bus-write8 (a lines)
   (declare (type u32 a lines))
   (let ((p (psp-map a)))
-    (if (= p #xFFFFFFFF) (bus-error a) (mem-write 8 p (ldb (byte 8 (* 8 (logand a 3))) lines))))
+    (if (= p #xFFFFFFFF) (bus-error a) (progn (code-write p) (mem-write 8 p (ldb (byte 8 (* 8 (logand a 3))) lines)))))
   nil)
 (defun mips-bus-write16 (a lines)
   (declare (type u32 a lines))
   (let ((p (psp-map a)))
-    (if (= p #xFFFFFFFF) (bus-error a) (mem-write 16 p (ldb (byte 16 (* 8 (logand a 2))) lines) :le)))
+    (if (= p #xFFFFFFFF) (bus-error a) (progn (code-write p) (mem-write 16 p (ldb (byte 16 (* 8 (logand a 2))) lines) :le))))
   nil)
 (defmacro define-bus-write (name bits type)
   `(defun ,name (a v)
      (declare (type u32 a) (type ,type v))
      (let ((p (psp-map a)))
-       (if (= p #xFFFFFFFF) (bus-error a) (mem-write ,bits p v :le)))
+       (if (= p #xFFFFFFFF) (bus-error a) (progn (code-write p) (mem-write ,bits p v :le))))
      nil))
 (define-bus-write mips-bus-write32 32 u32)
 (define-bus-write mips-bus-write64 64 u64)

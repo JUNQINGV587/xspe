@@ -10,7 +10,7 @@
 # holds the registers of the models it names: XSPE_REC_PAIR_MODELS_<pair> below, which the map refuses any other
 # model with. A machine whose CPU is not among them has no such pair.
 # The test cmake_rec_pairs (tests/cmake/rec_pairs.cmake) runs it on every machine that names XSPE_MACHINE_REC.
-set(XSPE_REC_PAIR_MODELS_mipsx86 vr4300 r3000a)
+set(XSPE_REC_PAIR_MODELS_mipsx86 vr4300 r3000a allegrex)
 set(XSPE_REC_PAIR_MODELS_mipsi386 vr4300)
 function(xspe_rec_pairs out recdir host cpu)
     set(pairs)

@@ -1,0 +1,26 @@
+prog 0: state 8963CCF808BD2D33, pc 08900000, ran 6000, exc 0: same, 1050 blocks run
+prog 1: state 50F2CB7681C0FC3B, pc 08900078, ran 6000, exc 0: same, 1166 blocks run
+prog 2: state 3B4CCEE63D71F668, pc 8890001C, ran 8, exc 6: same, 2 blocks run
+prog 3: state BB0AD26586B13E7F, pc 08900040, ran 6000, exc 0: same, 544 blocks run
+prog 4: state 916E925D710462FE, pc 08900080, ran 6000, exc 0: same, 766 blocks run
+prog 5: state 09B05E361FCE9B89, pc 889000BC, ran 6000, exc 0: same, 1194 blocks run
+prog 6: state F4BCCC86C7120F52, pc 0890007C, ran 6000, exc 0: same, 1663 blocks run
+prog 7: state A3C27D0DA9B5F24F, pc 089000B0, ran 6000, exc 0: same, 1000 blocks run
+prog 8: state 0B95487E380644A7, pc 88900038, ran 12, exc 5: same, 2 blocks run
+prog 9: state 01DED894594C9319, pc 089000A8, ran 6000, exc 0: same, 1382 blocks run
+prog 10: state DFFD402890F2849A, pc 0890005C, ran 6000, exc 0: same, 1463 blocks run
+prog 11: state 85A50E33189431F4, pc 88900060, ran 19, exc 6: same, 5 blocks run
+prog 12: state 8F6715F01A23BDBB, pc 0890003C, ran 6000, exc 0: same, 666 blocks run
+prog 13: state 4F77394EBE9197C1, pc 08900064, ran 6000, exc 0: same, 1118 blocks run
+prog 14: state 10C22BA875049041, pc 8890006C, ran 6000, exc 0: same, 1255 blocks run
+prog 15: state 5066DCFE1F06A878, pc 089000A8, ran 6000, exc 0: same, 856 blocks run
+prog 16: state 14E1AE653BC11E71, pc 089000A0, ran 6000, exc 0: same, 998 blocks run
+prog 17: state 2B16DAA136B47B42, pc 889000A4, ran 6000, exc 0: same, 1576 blocks run
+prog 18: state C0E86DFFAA9EEF03, pc 08900048, ran 6000, exc 0: same, 1314 blocks run
+prog 19: state 60AE5FC9CD588DB7, pc 0890009C, ran 6000, exc 0: same, 1425 blocks run
+prog 20: state EFD999F0B96845AE, pc 88900034, ran 13, exc 5: same, 3 blocks run
+prog 21: state 9CE76B6B015D5DF2, pc 08900044, ran 6000, exc 0: same, 730 blocks run
+prog 22: state DF0B9CB93111CEBB, pc 0890003C, ran 6000, exc 0: same, 1458 blocks run
+prog 23: state D7A370CCC1E35C38, pc 889000A4, ran 6000, exc 0: same, 1231 blocks run
+self-modifying loop: state A6DDB85D839DFAC8, pc 08902020, ran 6000, exc 0: same, 1709 blocks run
+blocks 2210; instructions native 10027, interpreted 1864; branches 2210 (native slots 2026), lines dropped 879

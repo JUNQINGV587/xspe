@@ -134,7 +134,7 @@ dump's `/dev_flash` (`--flash`) where its `hle` answers them itself.
 **The CPU** is the build's and the run's. A machine whose
 `machine.cmake` names the guests its recompiler runs (`XSPE_MACHINE_REC`:
 the PS3's PPU and SPUs, the Vita's and the 3DS's A32, the N64's VR4300, the
-PS1's R3000A) and whose recompiler has a register map onto the CPU host for
+PS1's R3000A, the PSP's Allegrex) and whose recompiler has a register map onto the CPU host for
 its CPU (`src/rec/<guest><host>m.lisp`, `cmake/recpairs.cmake`, docs/rec.md)
 runs it by default: `cpu recompiled (--interp: interpreted)`.
 An instruction with no plan still runs through its interpreter inside a

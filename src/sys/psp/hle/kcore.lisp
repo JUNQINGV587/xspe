@@ -26,7 +26,7 @@
 
 (in-package :sys.psp)
 
-(defun put32 (p v) (declare (type u32 p v)) (mem-write 32 p v :le))
+(defun put32 (p v) (declare (type u32 p v)) (hle-write 32 p v :le))
 ;; are the LEN bytes at guest address A memory the bus answers (bus.lisp PSP-MAP), A not 0
 (defun guest-range-p (a len)
   (declare (type u32 a len))
@@ -115,7 +115,7 @@
   (declare (type u32 i result))
   (let ((tptr (aref *th-wait-tptr* i)) (wake (aref *th-wake* i)))
     (when (and (/= tptr 0) (/= wake 0))
-      (mem-write 32 (logand tptr #x1FFFFFFF) (wrap 32 (max 0 (- wake (now-usec) 18))) :le)))
+      (hle-write 32 (logand tptr #x1FFFFFFF) (wrap 32 (max 0 (- wake (now-usec) 18))) :le)))
   (setf (aref *th-wait* i) +wt-none+ (aref *th-wait-id* i) 0 (aref *th-wake* i) 0 (aref *th-wait-tptr* i) 0
         (aref *ctx-gpr* (+ (* i 32) 2)) result)
   (th-ready i 0)
@@ -239,5 +239,5 @@
 ;; the object's name, 32 bytes at P
 (defun ko-put-name (k p)
   (declare (type u32 k p))
-  (dotimes (j 32) (mem-write 8 (+ p j) (aref *ko-name* (+ (* k 32) j))))
+  (dotimes (j 32) (hle-write 8 (+ p j) (aref *ko-name* (+ (* k 32) j))))
   nil)

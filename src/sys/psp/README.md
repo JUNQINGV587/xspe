@@ -3,7 +3,8 @@
 
 `XSPE_MACHINE=psp`. Package `SYS.PSP` (the machine, and its HLE in its own area) and `SYS.PSP.MAIN`
 (the binary's entry). The PSP's CPU is the Allegrex, a model of `src/isa/mips` (`allegrex`, with its
-FPU and its VFPU), interpreted. The machine is a behaviour model of the console: its memory map, the
+FPU and its VFPU), recompiled on x86-64 (`src/rec/psp.lisp`, [docs/rec.md](../../../docs/rec.md)), interpreted
+with `--interp` and on other hosts. The machine is a behaviour model of the console: its memory map, the
 loader of its programs, the CPU's threads; the system's software (the kernel, the libraries a program
 imports by NID) is high-level emulated in `hle/`. Work in progress: see "Status".
 
@@ -11,8 +12,8 @@ imports by NID) is high-level emulated in `hle/`. Work in progress: see "Status"
 |---|---|
 | `machine.cmake`, `files.cmake`, `package.lisp` | the machine: its guest, its mode (hle), its areas |
 | `params.lisp` | the memory map (scratchpad, VRAM, RAM, the user partition, where a PRX is placed) and the clock |
-| `bus.lisp` | the Allegrex's bus: the kernel and uncached address bits dropped, VRAM's mirrors, anything else a bus error |
-| `cpu.lisp` | the run loop: the CPU until an exception, a SYSCALL of an import to the HLE, a fault said; the vblank interrupt; the threads' contexts and the kernel's scheduler (each priority's ready queue), time from the instructions run |
+| `bus.lisp` | the Allegrex's bus: the kernel and uncached address bits dropped, VRAM's mirrors, anything else a bus error; the 256-byte lines of RAM a recompiled block holds code of, unmarked by a store (the CPU's or the HLE's: `hle-write`) |
+| `cpu.lisp` | the run loop: the CPU (`cpu-steps`, the recompiler's blocks where it has them) until an exception, a SYSCALL of an import to the HLE, a fault said; the vblank interrupt; the threads' contexts and the kernel's scheduler (each priority's ready queue), time from the instructions run |
 | `loader.lisp` | an EBOOT.PBP's DATA.PSP, an ELF or a PRX placed and relocated, its module info, its imports bound to "jr ra; syscall N" stubs; an encrypted program (~PSP) refused |
 | `main.lisp` | the binary: IMAGE a program, the run interface's hooks |
 | `hle/hle.lisp` | `defphle`: a function by NID, its arguments in a0-a3 and t0-t3, its result in v0 (v1); `hle-wait` |

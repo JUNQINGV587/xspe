@@ -54,7 +54,7 @@
     (if (or (= wt +wt-delay+) (= wt +wt-vblank+))
         (progn (setf (aref *th-wake* i) 0) (kcore-resume i 0))
         (progn
-          (when (/= tptr 0) (mem-write 32 (logand tptr #x1FFFFFFF) 0 :le))
+          (when (/= tptr 0) (hle-write 32 (logand tptr #x1FFFFFFF) 0 :le))
           (setf (aref *th-wake* i) 0 (aref *th-wait-tptr* i) 0)
           (when (= wt +wt-eventflag+) (evf-put-pattern i id))
           (kcore-resume i +sce-error-wait-timeout+)

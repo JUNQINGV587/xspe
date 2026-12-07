@@ -21,7 +21,7 @@
 (defparameter *tty-len* 0)
 (defun tty-flush ()
   (let ((p (stage-alloc (+ *tty-len* 1))))
-    (dotimes (i *tty-len*) (mem-write 8 (+ p i) (aref *tty-line* i)))
+    (dotimes (i *tty-len*) (hle-write 8 (+ p i) (aref *tty-line* i)))
     (say 0 "tty: " (text p *tty-len*))
     (setq *tty-len* 0)
     nil))
@@ -71,14 +71,14 @@
 ;; libc's time: the seconds since the epoch of a clock that starts at 0
 (defphle #x27CC57F0 "sceKernelLibcTime" (p)
   (let ((s (wrap 32 (floor (now-usec) 1000000))))
-    (when (/= p 0) (mem-write 32 (logand p #x1FFFFFFF) s :le))
+    (when (/= p 0) (hle-write 32 (logand p #x1FFFFFFF) s :le))
     s))
 (defphle #x91E4F6A7 "sceKernelLibcClock" () (wrap 32 (now-usec)))
 (defphle #x71EC4271 "sceKernelLibcGettimeofday" (tv tz)
   (let ((t0 (now-usec)))
     (when (/= tv 0)
-      (mem-write 32 (logand tv #x1FFFFFFF) (wrap 32 (floor t0 1000000)) :le)
-      (mem-write 32 (+ (logand tv #x1FFFFFFF) 4) (wrap 32 (mod t0 1000000)) :le))
+      (hle-write 32 (logand tv #x1FFFFFFF) (wrap 32 (floor t0 1000000)) :le)
+      (hle-write 32 (+ (logand tv #x1FFFFFFF) 4) (wrap 32 (mod t0 1000000)) :le))
     0))
 
 ;;; ---- the display and the GE's memory ------------------------------------------------------
@@ -92,9 +92,9 @@
 (defphle #x289D82FE "sceDisplaySetFrameBuf" (top stride format sync)
   (setq *dsp-fb* top *dsp-stride* stride *dsp-format* format) 0)
 (defphle #xEEDA2E54 "sceDisplayGetFrameBuf" (topp stridep formatp sync)
-  (when (/= topp 0) (mem-write 32 (logand topp #x1FFFFFFF) *dsp-fb* :le))
-  (when (/= stridep 0) (mem-write 32 (logand stridep #x1FFFFFFF) *dsp-stride* :le))
-  (when (/= formatp 0) (mem-write 32 (logand formatp #x1FFFFFFF) *dsp-format* :le))
+  (when (/= topp 0) (hle-write 32 (logand topp #x1FFFFFFF) *dsp-fb* :le))
+  (when (/= stridep 0) (hle-write 32 (logand stridep #x1FFFFFFF) *dsp-stride* :le))
+  (when (/= formatp 0) (hle-write 32 (logand formatp #x1FFFFFFF) *dsp-format* :le))
   0)
 (defphle #x9C6EAAD7 "sceDisplayGetVcount" () (wrap 32 (floor (now-usec) +vblank-usec+)))
 ;; the wait ends at the next vblank
@@ -109,7 +109,7 @@
 
 ;; sceUtilityGetSystemParamInt: a console's defaults (its language English, 1; the others 0)
 (defphle #xA5DA2406 "sceUtilityGetSystemParamInt" (id p)
-  (when (/= p 0) (mem-write 32 (logand p #x1FFFFFFF) (if (= id 8) 1 0) :le))
+  (when (/= p 0) (hle-write 32 (logand p #x1FFFFFFF) (if (= id 8) 1 0) :le))
   0)
 
 ;;; ---- the test suites' emulator device ---------------------------------------------------------
@@ -129,7 +129,7 @@
             (and (= n 10) (= (name-is a (stage-string "kemulator:") 10) 1)))
         (case cmd
           (3 0)
-          (1 (when (/= out 0) (mem-write 32 (logand out #x1FFFFFFF) 0 :le)) 0)
+          (1 (when (/= out 0) (hle-write 32 (logand out #x1FFFFFFF) 0 :le)) 0)
           (2 (let ((p (logand in #x1FFFFFFF))) (dotimes (i inlen) (tty-put (mem-read 8 (+ p i))))) 0)
           (#x10 0)
           (#x20 0)

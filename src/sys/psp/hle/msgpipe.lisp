@@ -36,7 +36,7 @@
 ;; N bytes from SRC to DST, upward (a move down a buffer included)
 (defun mpp-copy (dst src n)
   (declare (type u32 dst src n))
-  (dotimes (i n) (mem-write 8 (+ (logand dst #x1FFFFFFF) i) (mem-read 8 (+ (logand src #x1FFFFFFF) i))))
+  (dotimes (i n) (hle-write 8 (+ (logand dst #x1FFFFFFF) i) (mem-read 8 (+ (logand src #x1FFFFFFF) i))))
   nil)
 
 ;; the first waiter of pipe UID's side SIDE (0 senders, 1 receivers) in its order, or -1
