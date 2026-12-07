@@ -36,7 +36,8 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(guest-register-fields guest-register-specials guest-flag-field-p guest-assumptions
-            guest-variant-assumptions guest-writes guest-guards field-position merge-field-writes
+            guest-variant-assumptions guest-combined-assumptions guest-writes guest-guards field-position
+            merge-field-writes
             guest-uwidth-leaf guest-scratch-registers static-uwidth-leaf static-unchanged lane-write lane-map
             +loaded-reg+ +loaded-high-reg+))
 
@@ -180,6 +181,21 @@
                              (list (cons (cons (car a) 1) (remove a base)))
                              (loop for k in (cdr (assoc (car a) specials))
                                    collect (cons (cons (car a) k) (remove a base))))))))
+
+  (defun guest-combined-assumptions (base changes most)
+    "BASE with every set of 2 to MOST of CHANGES ((field . value) ...) at once, no two on one field: the
+     sets in the order of CHANGES, the smaller first"
+    (let ((out nil))
+      (labels ((pick (from n chosen)
+                 (if (= n 0)
+                     (push (append (reverse chosen)
+                                   (remove-if (lambda (a) (assoc (car a) chosen)) base))
+                           out)
+                     (loop for tail on from
+                           unless (assoc (car (car tail)) chosen)
+                             do (pick (cdr tail) (- n 1) (cons (car tail) chosen))))))
+        (loop for n from 2 to most do (pick changes n nil)))
+      (nreverse out)))
 
   (defun guest-writes (insn assume &key traps)
     "what INSN writes (symexec of its canonical body) under the field values

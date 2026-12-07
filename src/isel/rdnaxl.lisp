@@ -14,7 +14,8 @@
 ;;;;
 ;;;; At build time the macro takes, for each instruction of NAMES, the
 ;;;; variants the generic front and the cover give on :rdna-scalar
-;;;; (rdna.lisp; GUEST-SEARCH, proved by isel_sm53rdna) and the plan of the
+;;;; (rdna.lisp; GUEST-SEARCH, proved by isel_sm53rdna), with up to COMBINE
+;;;; modifiers set at once (1, the default: one at a time), and the plan of the
 ;;;; ISA's guard. It makes, named from NAME:
 ;;;;
 ;;;;   NAME-XL                the translator's state (MAKE-NAME-XL): the program's words (NAME-CODE), the
@@ -328,11 +329,12 @@
 ;;; ---- the macro ---------------------------------------------------------------------------------------
 
 (defmacro define-rdna-translator (name &key isa (host :rdna-scalar) names decode guard skip arrays
-                                            (code-words 4096) (out-words 16384))
-  "the run-time translator NAME of ISA's programs onto RDNA dwords (see the header)"
+                                            (code-words 4096) (out-words 16384) (combine 1))
+  "the run-time translator NAME of ISA's programs onto RDNA dwords (see the header); COMBINE, the most
+   modifiers one variant sets at once (GUEST-FRONT)"
   (unless skip (error "define-rdna-translator ~S: no :skip (the ISA's words that are no instruction)" name))
   (let* ((host-table (isel-host host))
-         (tilings (guest-search isa host-table :names names))
+         (tilings (guest-search isa host-table :names names :combine combine))
          (gfile (gpuxl-gpr-file isa))
          (gcount (core::rf-count gfile))
          (gzero (core::rf-zero gfile))

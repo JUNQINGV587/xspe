@@ -734,38 +734,57 @@
                   (values :fail nil)
                   (values folded static (mapcar (lambda (sd) (cons 'seed sd)) used))))))))
 
-  (defun guest-front (isa host &key no-stores slots files extra-readers drop-flags fpr-compat seeds)
+  (defun guest-front (isa host &key no-stores slots files extra-readers drop-flags fpr-compat seeds (combine 1))
     "front function (insn -> ((assume effects guards seed-guards) ...)) for
      SEARCH-VARIANTS, driven entirely from ISA's declarations; with SEEDS, an
-     instruction its slots leave out is planned under them (above)"
+     instruction its slots leave out is planned under them (above). COMBINE:
+     the most field changes one variant makes. At 1, each change alone (a flag
+     set, a register its special); above, also every set of up to COMBINE of
+     the changes that alone give other effects than the base's (an SM53 FFMA
+     with neg-b and sat), after those, so the variants of 1 keep their order"
     (let ((sl (or slots (guest-slots isa)))
           (fl (if files files (guest-files isa))))
       (lambda (insn)
-        (let ((seen nil) (out nil))
-          (dolist (assume (guest-variant-assumptions insn) (nreverse out))
-            (multiple-value-bind (effects static-guards seed-guards)
-                (let ((keys (list :host host :slots sl :files fl :extra-readers extra-readers
-                                  :drop-flags drop-flags :fpr-compat fpr-compat)))
-                  (multiple-value-bind (e st) (apply #'guest-effects isa insn assume keys)
-                    (cond ((and (eq e :fail) seeds)
-                           (apply #'guest-seeded-effects isa insn assume seeds keys))
-                          ;; a seed's slot the pair holds (the SPU's FPSCR, its moves native): an
-                          ;; instruction reading it only through the seeds' fields is planned under them
-                          ((and seeds (listp e) (seeds-read-p e seeds))
-                           (multiple-value-bind (se sst sg) (apply #'guest-seeded-effects isa insn assume seeds keys)
-                             (if (eq se :fail) (values e st nil) (values se sst sg))))
-                          (t (values e st nil)))))
-              (unless (or (eq effects :fail)
-                          (member effects seen :test #'equal)
-                          (and no-stores (assoc :store effects :test #'equal)))
-                (push effects seen)
-                (push (list assume effects
-                            (let ((a assume) (s static-guards))
-                              (lambda ()
-                                (let ((*pure-fns* (guest-readers isa :extra extra-readers)))
-                                  (append (guest-guards insn #'guest-writes a) s))))
-                            seed-guards)
-                      out))))))))
+        (let* ((seen nil) (out nil) (changes nil) (base-effects :fail)
+               (singles (guest-variant-assumptions insn))
+               (base (first singles)))
+          (flet ((variant (assume)
+                   ;; ASSUME's effects (:fail for none), a variant when no other had them
+                   (multiple-value-bind (effects static-guards seed-guards)
+                       (let ((keys (list :host host :slots sl :files fl :extra-readers extra-readers
+                                         :drop-flags drop-flags :fpr-compat fpr-compat)))
+                         (multiple-value-bind (e st) (apply #'guest-effects isa insn assume keys)
+                           (cond ((and (eq e :fail) seeds)
+                                  (apply #'guest-seeded-effects isa insn assume seeds keys))
+                                 ;; a seed's slot the pair holds (the SPU's FPSCR, its moves native): an
+                                 ;; instruction reading it only through the seeds' fields is planned under them
+                                 ((and seeds (listp e) (seeds-read-p e seeds))
+                                  (multiple-value-bind (se sst sg)
+                                      (apply #'guest-seeded-effects isa insn assume seeds keys)
+                                    (if (eq se :fail) (values e st nil) (values se sst sg))))
+                                 (t (values e st nil)))))
+                     (unless (or (eq effects :fail)
+                                 (member effects seen :test #'equal)
+                                 (and no-stores (assoc :store effects :test #'equal)))
+                       (push effects seen)
+                       (push (list assume effects
+                                   (let ((a assume) (s static-guards))
+                                     (lambda ()
+                                       (let ((*pure-fns* (guest-readers isa :extra extra-readers)))
+                                         (append (guest-guards insn #'guest-writes a) s))))
+                                   seed-guards)
+                             out))
+                     effects)))
+            (dolist (assume singles)
+              (let ((effects (variant assume)))
+                (cond ((eq assume base) (setq base-effects effects))
+                      ;; a single's change is its first assumption (GUEST-VARIANT-ASSUMPTIONS)
+                      ((not (or (eq effects :fail) (equal effects base-effects)))
+                       (push (car assume) changes)))))
+            (when (> combine 1)
+              (dolist (assume (guest-combined-assumptions base (reverse changes) combine))
+                (variant assume)))
+            (nreverse out))))))
 
   (defvar *guest-tile-sets* nil "((tiles wide space . kept) ...): GUEST-TILES's results")
 
@@ -898,18 +917,18 @@
              (first *pair-search*) *pair-search-limit* done total)))
 
   (defun guest-search (isa host &key names (strategy :cover) no-stores slots files extra-readers drop-flags fpr-compat
-                                    seeds narrow-scalar)
+                                    seeds narrow-scalar (combine 1))
     "for each instruction of ISA (of NAMES, or all), (name variant ...);
      STRATEGY: :cover, :egraph or :synth (SEARCH-VARIANTS). The
      instructions are searched in WORKER-COUNT workers at once (WORKER-MAP).
      NARROW-SCALAR: an instruction that touches none of the pair's state
      wider than 64 bits is covered with the tiles the pair would have without
-     that state (GUEST-WIDE-STATE-P)"
+     that state (GUEST-WIDE-STATE-P). COMBINE: GUEST-FRONT's"
     (let* ((sl (or slots (guest-slots isa)))
            (fl (if files files (guest-files isa)))
            (front (guest-front isa host :no-stores (or no-stores (eq strategy :synth))
                                :slots sl :files fl :extra-readers extra-readers
-                               :drop-flags drop-flags :fpr-compat fpr-compat :seeds seeds)))
+                               :drop-flags drop-flags :fpr-compat fpr-compat :seeds seeds :combine combine)))
       (when (and *p2-egraph-fuse-enabled* (isel-superopt-enabled-p))
         (ensure-inferred-rules))
       (with-isel-host (host)
