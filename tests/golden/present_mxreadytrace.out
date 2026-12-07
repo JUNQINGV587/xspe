@@ -24,7 +24,7 @@ vkp image-use 1 1
 written: same image 1
 made 3
 vkp flush
-maxwell: a compare function 0x0000 is no value the class header names: it is taken as ScarletNX takes it
+maxwell: a compare function 0x0000 is no value the class header names: using always
 vkp frame-begin
 maxwell: a draw is not drawn: a program of it is not translated to SPIR-V (counted by reason)
 unshaded 1
