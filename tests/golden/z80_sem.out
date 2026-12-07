@@ -1,0 +1,25 @@
+DJNZ sum 1..5: ok
+DJNZ B=0: ok
+HALT reached: ok
+DAA 19+28=47: ok
+EX AF restores A: ok
+EX AF saved A': ok
+EXX restores BC: ok
+EXX saved B'C': ok
+DD CB SET+SLA mem: ok
+DD CB SLA copy to B: ok
+LD A,(IX+2): ok
+LDIR byte 0: ok
+LDIR byte 3: ok
+LDIR BC=0: ok
+SBC HL,DE result: ok
+SBC HL,DE carry: ok
+EI delay ran LD A,77 before IRQ: ok
+IM 1 jumped to 0038h: ok
+IM 1 handler incremented A: ok
+IM 1 RET restored PC: ok
+NMI jumped to 0066h: ok
+NMI handler ran: ok
+NMI RETN restored PC: ok
+z80_sem: 0 failures
+[exit 0]

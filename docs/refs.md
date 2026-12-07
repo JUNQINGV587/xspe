@@ -2933,6 +2933,10 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   https://gendev.spritesmind.net/. VDP timing, HV counter, sprite
   masking and shadow/highlight clarifications. *(Not pinned; read from
   memory.)*
+- **[Z80UM]** Zilog. *Z80 CPU User Manual*, UM0080. Registers, flags,
+  unprefixed, CB, DD/FD, DD CB/FD CB and ED instructions, T-state
+  counts, NMI and interrupt modes 0, 1 and 2 (`src/isa/z80`).
+  *(unverified: read from memory.)*
 
 ## Papers (methods)
 
