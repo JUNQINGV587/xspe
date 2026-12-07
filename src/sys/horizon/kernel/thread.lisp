@@ -425,6 +425,11 @@
              (setq *sched-switch* 1)               ; the order of the ready threads may change
              rc-ok))))
 
+;; svcGetCurrentProcessorNumber: the core that runs the caller (ScarletNX's
+;; svc_GetCurrentProcessorNumber)
+(defsvc get-current-processor-number
+  (aref *thr-core* *thr-current*))
+
 (defsvc get-thread-core-mask
   (let ((slot (thread-handle thread-handle)))
     (if (= slot thread-max)
@@ -469,7 +474,7 @@
         rc-invalid-handle
         (let ((slot (aref *h-slot* i)) (kind (aref *h-kind* i)))
           (setf (aref *h-used* i) 0)
-          (cond ((= kind handle-event) (event-unref slot))
+          (cond ((or (= kind handle-event) (= kind handle-wevent)) (event-unref slot))
                 ((= kind handle-shmem) (shm-unref slot))
                 ((/= kind handle-thread) (handle-closed kind slot))
                 ((= (aref *thr-state* slot) thread-zombie) (setf (aref *thr-state* slot) thread-free))

@@ -23,7 +23,7 @@
     #:handle-max #:handle-none #:handle-thread #:handle-session #:handle-new-kind #:handle-object #:handle-close
     #:handle-closed
     ;; events (event.lisp) and shared memory (shmem.lisp), which the services keep and hand out
-    #:handle-event #:event-max #:event-new #:event-new-handle #:event-give #:event-signal #:event-clear
+    #:handle-event #:handle-wevent #:event-max #:event-new #:event-new-handle #:event-new-writable #:event-give #:event-signal #:event-clear
     #:event-signaled-p #:event-unref
     #:handle-shmem #:shm-max #:shm-new #:shm-new-handle #:shm-at #:shm-unref
     ;; the SVCs (svc.lisp, dispatch.lisp)

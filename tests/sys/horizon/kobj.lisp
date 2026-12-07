@@ -52,6 +52,27 @@
         (aref *ev-refs* *e*) (event-new 1))
 (let ((h (event-give 1)))
   (format t "an event for one handle, signaled: ~A, then closed: ~X~%" (wait-on (list h) 0) (handle-close h)))
+;; CreateEvent's two ends (Switchbrew "SVC" 0x45, 0x11, 0x12): SignalEvent takes the writable end only, ClearEvent
+;; either end, a wait the readable end only; each handle keeps the event
+(let* ((rc (call #'svc-create-event)) (w (x 1)) (r (x 2)) (e (handle-object r handle-event)))
+  (format t "CreateEvent: ~X, the writable end's event ~D, the readable end's ~D, references ~D~%"
+          rc (handle-object w handle-wevent) e (aref *ev-refs* e))
+  (format t "  not signaled: WaitSynchronization ~A~%" (wait-on (list r) 0))
+  (format t "  SignalEvent on the readable end: ~X; on the writable end: ~X~%"
+          (call #'svc-signal-event r) (call #'svc-signal-event w))
+  (format t "  signaled: WaitSynchronization ~A~%" (wait-on (list r) 0))
+  (format t "  ClearEvent on the writable end: ~X, signaled ~S~%" (call #'svc-clear-event w) (event-signaled-p e))
+  (format t "  WaitSynchronization on the writable end: ~A~%" (wait-on (list w) 0))
+  (format t "  ResetSignal on the writable end: ~X~%" (call #'svc-reset-signal w))
+  (handle-close r)
+  (format t "  the readable end closed: references ~D; SignalEvent then: ~X~%" (aref *ev-refs* e) (call #'svc-signal-event w))
+  (handle-close w)
+  (format t "  the writable end closed: references ~D; SignalEvent then: ~X~%" (aref *ev-refs* e) (call #'svc-signal-event w)))
+(let ((hs (loop for h = (event-give 0) until (= h 0) collect h)))
+  (format t "CreateEvent with one handle left: ~X, " (progn (handle-close (car hs)) (call #'svc-create-event)))
+  (format t "the handles then: ~D used of ~D~%" (count 1 *h-used*) handle-max)
+  (mapc #'handle-close (cdr hs)))
+(format t "GetCurrentProcessorNumber on thread 0 of core ~D: ~D~%" (aref *thr-core* 0) (call #'svc-get-current-processor-number))
 ;; the table that the build computes (params.lisp): a device's events at fixed slots from the boot on, which an
 ;; unref does not free, and a request's events after them, at most one for each handle
 (format t "the table: ~D slots, the devices' ~D first; hid's first event ~D kept by hid: references ~D~%"

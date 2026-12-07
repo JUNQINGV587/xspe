@@ -26,17 +26,25 @@
 ;;;;     signals (ScarletNX's new_event) -> the handle, or 0
 ;;;;   * (event-signal e), (event-clear e), (event-signaled-p e), (event-unref e)
 ;;;;
-;;;; The SVCs (Switchbrew "SVC"): ClearEvent (0x12) clears the event a
-;;;; handle names; ResetSignal (0x17) clears a signaled event, and answers
-;;;; InvalidState for one that is not. Another handle, InvalidHandle.
+;;;;   * (event-new-writable e) a handle to the writable end -> it, or 0
 ;;;;
-;;;; Not done yet: CreateEvent and the writable end (SignalEvent), and the
-;;;; process's handle for ResetSignal.
+;;;; The SVCs (Switchbrew "SVC"): CreateEvent (0x45) makes an event, not
+;;;; signaled, with a handle to each end: the writable end first. Each
+;;;; handle keeps one reference, so the event goes with the last of them.
+;;;; No free slot answers OutOfResource, and no free handle OutOfHandles
+;;;; (ScarletNX's create_event). SignalEvent (0x11) signals the event of a
+;;;; writable end. ClearEvent (0x12) clears the event that either end names.
+;;;; ResetSignal (0x17) clears a signaled event of a readable end, and
+;;;; answers InvalidState for one that is not. Another handle answers
+;;;; InvalidHandle.
+;;;;
+;;;; Not done yet: the process's handle for ResetSignal.
 
 (in-package :sys.horizon.kernel)
 
 (defconstant event-max +event-max+)
 (defconstant handle-event 2)     ; the handle kind: the readable end of event INDEX
+(defconstant handle-wevent 4)    ; the handle kind: the writable end of event INDEX (CreateEvent)
 
 (defmacro def-event-table ()
   `(progn
@@ -77,6 +85,14 @@
     (when (/= h 0) (setf (aref *ev-refs* e) (+ (aref *ev-refs* e) 1)))
     h))
 
+(defun event-new-writable (e)
+  "a handle to the writable end of event E -> the handle, or 0 when the table is full"
+  (declare (type (unsigned-byte 32) e))
+  (let ((h (handle-new-kind handle-wevent e)))
+    (declare (type (unsigned-byte 32) h))
+    (when (/= h 0) (setf (aref *ev-refs* e) (+ (aref *ev-refs* e) 1)))
+    h))
+
 (defun event-give (signaled)
   "an event that only the handle keeps -> the handle, or 0"
   (declare (type (unsigned-byte 32) signaled))
@@ -105,9 +121,31 @@
   (when (< e event-max) (setf (aref *ev-signaled* e) 0))
   nil)
 
-;; svcClearEvent
+;; svcCreateEvent: the writable end's handle, then the readable end's
+(defsvc create-event
+  (let ((e (event-new 0)))
+    (declare (type (unsigned-byte 32) e))
+    (if (= e event-max)
+        rc-out-of-resource
+        (let ((w (event-new-writable e)) (r 0))
+          (declare (type (unsigned-byte 32) w r))
+          (unless (= w 0) (setq r (event-new-handle e)))
+          (event-unref e)                   ; the handles keep the event
+          (cond ((= w 0) rc-out-of-handles)
+                ((= r 0) (handle-close w) rc-out-of-handles)
+                (t (setq out-write-handle w out-read-handle r) rc-ok))))))
+
+;; svcSignalEvent: the writable end only
+(defsvc signal-event
+  (let ((e (handle-object event-handle handle-wevent)))
+    (if (= e handle-none)
+        rc-invalid-handle
+        (progn (event-signal e) rc-ok))))
+
+;; svcClearEvent: either end
 (defsvc clear-event
   (let ((e (handle-object event-handle handle-event)))
+    (when (= e handle-none) (setq e (handle-object event-handle handle-wevent)))
     (if (= e handle-none)
         rc-invalid-handle
         (progn (event-clear e) rc-ok))))

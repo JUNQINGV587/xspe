@@ -12,12 +12,23 @@ WaitSynchronization on no handle: E401, index -1
 the handles closed: references 1
 the service's reference gone: references 0, a new event takes slot 17433
 an event for one handle, signaled: 0, index 0, then closed: 0
+CreateEvent: 0, the writable end's event 17434, the readable end's 17434, references 2
+  not signaled: WaitSynchronization EA01, index -1
+  SignalEvent on the readable end: E401; on the writable end: 0
+  signaled: WaitSynchronization 0, index 0
+  ClearEvent on the writable end: 0, signaled NIL
+  WaitSynchronization on the writable end: E401, index -1
+  ResetSignal on the writable end: E401
+  the readable end closed: references 1; SignalEvent then: 0
+  the writable end closed: references 0; SignalEvent then: E401
+CreateEvent with one handle left: D201, the handles then: 127 used of 128
+GetCurrentProcessorNumber on thread 0 of core 0: 0
 the table: 17689 slots, the devices' 17433 first; hid's first event 4 kept by hid: references 1
 an unref of a device's event: references 1
 the handle table full of events: 128 handles, the next event at 17562
 
 ---- shared memory
-shared memory 0 of 1800 bytes, handle 420000, at 7FF0000000
+shared memory 0 of 1800 bytes, handle 838000, at 7FF0000000
 Map at an address off a page: CC01
 Map of size 0: CA01
 Map of a size off a page: CA01
