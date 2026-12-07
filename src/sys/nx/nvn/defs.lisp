@@ -287,7 +287,7 @@
 (defconstant +nvn-scratch-ring+ #xF8000)     ; the ring's end: the driver's constant banks are past it (cmdbind.lisp)
 
 (declaim (type (unsigned-byte 64) *nvn-gva-next* *nvn-scratch-next* *nvn-refused* *nvn-words-written* *nvn-submits*
-               *nvn-said* *nvn-now*)
+               *nvn-said* *nvn-said-hi* *nvn-now*)
          (type (unsigned-byte 32) *nvn-scratch-mapped*))
 (defparameter *nvn-gva-next* +nvn-gva-base+)
 (defparameter *nvn-scratch-next* 0)
@@ -295,7 +295,8 @@
 (defparameter *nvn-refused* 0)
 (defparameter *nvn-words-written* 0)
 (defparameter *nvn-submits* 0)
-(defparameter *nvn-said* 0)
+(defparameter *nvn-said* 0)    ; the messages said once (nvn-say-once): bits 0 to 63
+(defparameter *nvn-said-hi* 0) ; and bits 64 to 127
 (defparameter *nvn-now* 0)
 (declaim (type (unsigned-byte 32) *nvn-debug-domain*))
 (defparameter *nvn-debug-domain* 0)   ; the next ID of nvnDeviceGenerateDebugDomainId (debug.lisp)
@@ -303,8 +304,13 @@
 (defparameter *nvn-banks-started* 0)  ; 1: the driver's constant banks have their first contents (bank.lisp)
 
 (defun nvn-say-once (bit)
+  "t the first time for BIT (0 to 127), nil after it"
   (declare (type (unsigned-byte 8) bit))
-  (if (logbitp bit *nvn-said*) nil (progn (setq *nvn-said* (logior *nvn-said* (ash 1 bit))) t)))
+  (if (< bit 64)
+      (if (logbitp bit *nvn-said*) nil (progn (setq *nvn-said* (logior *nvn-said* (ash 1 bit))) t))
+      (let ((b (logand (- bit 64) 63)))
+        (declare (type (unsigned-byte 8) b))
+        (if (logbitp b *nvn-said-hi*) nil (progn (setq *nvn-said-hi* (logior *nvn-said-hi* (ash 1 b))) t)))))
 
 (defun nvn-refuse (bit)
   (declare (type (unsigned-byte 8) bit))
@@ -333,7 +339,7 @@
 (defun nvn-reset ()
   "reset NVN HLE state (for tests and machine boot)"
   (setq *nvn-gva-next* +nvn-gva-base+ *nvn-scratch-next* 0 *nvn-scratch-mapped* 0
-        *nvn-refused* 0 *nvn-words-written* 0 *nvn-submits* 0 *nvn-said* 0 *nvn-now* 0
+        *nvn-refused* 0 *nvn-words-written* 0 *nvn-submits* 0 *nvn-said* 0 *nvn-said-hi* 0 *nvn-now* 0
         *nvn-debug-domain* 0 *nvn-banks-started* 0)
   nil)
 
