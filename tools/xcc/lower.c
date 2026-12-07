@@ -125,6 +125,10 @@ static struct {
 	uint32_t *fregs;		/* a function's first entry in regsym */
 	uint8_t *data;
 	uint32_t ndata, cdata;
+	/* the constructors, in the order they run (ctor_order), and the place
+	 * of their table __xcc_ctors in the data, + 1 */
+	uint32_t *ctor_unit, *ctor_sym, nctor;
+	uint32_t ctoroff;
 	/* the function being lowered */
 	uint32_t fi, floc, fsave, *locs, *saves, cfn;
 	uint32_t fty, retlab;
@@ -606,6 +610,81 @@ string_init(uint32_t t, uint32_t n, uint32_t *len)
 	return s;
 }
 
+/* the place of __xcc_ctors in the data, which the lowering defines: the
+ * address of each constructor in the order they run, then 0, for the start
+ * of the program to call (tools/xcc/README.md, "Constructors") */
+static uint32_t
+ctors_off(void)
+{
+	if (L.ctoroff == 0) {
+		uint32_t ps = L.tg->size_ptr, size = (L.nctor + 1) * ps;
+		uint32_t at = (L.ndata + ps - 1) / ps * ps;
+
+		if (at + size > L.cdata) {
+			uint32_t old = L.cdata;
+
+			L.cdata = newcap(L.cdata, at + size);
+			L.data = xrealloc(L.data, L.cdata);
+			memset(L.data + old, 0, L.cdata - old);
+		}
+		L.ndata = at + size;
+		L.ctoroff = at + 1;
+	}
+	return L.ctoroff - 1;
+}
+
+/* __xcc_ctors' entries, once the code's labels are known */
+static void
+ctors_fill(void)
+{
+	uint32_t i, k, ps = L.tg->size_ptr, at;
+
+	if (L.ctoroff == 0)
+		return;
+	at = L.ctoroff - 1;
+	for (i = 0; i < L.nctor; i++) {
+		uint64_t a = L.base + 8ull * L.lab[L.units[L.ctor_unit[i]].fnlab[L.ctor_sym[i]]];
+
+		for (k = 0; k < ps; k++)
+			L.data[at + i * ps + k] = (uint8_t)(a >> (8 * k));
+	}
+	memset(L.data + at + L.nctor * ps, 0, ps);
+}
+
+/* the constructors (a function with __attribute__((constructor)) that a
+ * unit defines), in the order they run: by priority, the ones without one
+ * last, then in the order of the units and of their definitions */
+static void
+ctor_order(void)
+{
+	uint32_t k, j, i;
+
+	for (k = 0; k < L.nunit; k++) {
+		struct cf_unit *u = L.units[k].u;
+
+		for (j = 0; j < u->A.d[0]; j++) {
+			uint32_t n = u->A.lst[u->top + j], s;
+
+			if (u->A.kind[n] != CA_FUNC)
+				continue;
+			s = (uint32_t)u->A.iv[n];
+			if (!u->S.ctor[s])
+				continue;
+			L.ctor_unit = xrealloc(L.ctor_unit, (L.nctor + 1) * sizeof *L.ctor_unit);
+			L.ctor_sym = xrealloc(L.ctor_sym, (L.nctor + 1) * sizeof *L.ctor_sym);
+			/* insertion, stable: after every one of a priority not above */
+			for (i = L.nctor; i > 0 &&
+			    L.units[L.ctor_unit[i - 1]].u->S.ctor[L.ctor_sym[i - 1]] > u->S.ctor[s]; i--) {
+				L.ctor_unit[i] = L.ctor_unit[i - 1];
+				L.ctor_sym[i] = L.ctor_sym[i - 1];
+			}
+			L.ctor_unit[i] = k;
+			L.ctor_sym[i] = s;
+			L.nctor++;
+		}
+	}
+}
+
 static uint64_t
 data_addr(uint32_t s)
 {
@@ -622,6 +701,8 @@ data_addr(uint32_t s)
 		return a;
 	}
 	if (dk == 0 && S_.stclass[s] != 's') {
+		if (strcmp(sym_str(S_.name[s]), "__xcc_ctors") == 0)
+			return L.base + 8ull * L.codewords + ctors_off();
 		if (!L.keep_going)
 			refuse("the object %s, which no file defines", sym_str(S_.name[s]));
 		undefined(S_.name[s]);
@@ -2729,6 +2810,7 @@ cc_lower(struct cf_unit **units, uint32_t nunit, const struct cc_target *tg,
 	L.fregs = xcalloc(nfn + 2, sizeof *L.fregs);
 	if (setjmp(L.jb))
 		return 0;
+	ctor_order();
 	if (flags & CC_LOWER_REGS)
 		each_top(3);
 	for (L.pass = 1; L.pass <= 2; L.pass++) {
@@ -2750,6 +2832,9 @@ cc_lower(struct cf_unit **units, uint32_t nunit, const struct cc_target *tg,
 		}
 		each_top(1);
 		each_top(2);
+		if (L.nctor)
+			(void)ctors_off();
+		ctors_fill();
 		if (L.pass == 1)
 			L.codewords = L.nw;
 	}
@@ -2765,7 +2850,7 @@ cc_lower(struct cf_unit **units, uint32_t nunit, const struct cc_target *tg,
 	img->nsym = 0;
 	for (k = 0; k < nunit; k++)
 		img->nsym += units[k]->S.n;
-	img->sym = xcalloc(img->nsym + 1, sizeof *img->sym);
+	img->sym = xcalloc(img->nsym + 2, sizeof *img->sym);
 	img->nsym = 0;
 	for (k = 0; k < nunit; k++) {
 		struct cf_syms *S = &units[k]->S;
@@ -2786,6 +2871,10 @@ cc_lower(struct cf_unit **units, uint32_t nunit, const struct cc_target *tg,
 				img->sym[img->nsym++].func = 0;
 			}
 		}
+	}
+	if (L.ctoroff) {
+		img->sym[img->nsym].name = "__xcc_ctors";
+		img->sym[img->nsym++].addr = base + 8ull * L.codewords + L.ctoroff - 1;
 	}
 	img->ncode = L.nw;
 	img->nword = L.nw + (L.ndata + 7) / 8;

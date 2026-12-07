@@ -12,10 +12,13 @@
  * when no constant is negative, else int (as GCC and clang choose);
  * long double is 16 bytes (x87 extended, opaque here).
  *
- * Accepted and ignored: __attribute__((...)), __extension__, inline,
- * __inline, _Noreturn, register, auto, __restrict.  Not accepted: K&R
- * definitions, bit-fields' layout (parsed; the struct is opaque to the
- * lowering), _Complex, VLAs (parsed as arrays of unknown size), asm.
+ * Accepted and ignored: __extension__, inline, __inline, _Noreturn,
+ * register, auto, __restrict, and the attributes that change nothing a
+ * correct program computes (attr_kept); constructor is kept on its function
+ * (S.ctor). Not accepted: any other attribute, K&R definitions, bit-fields'
+ * layout (parsed; the struct is opaque to the lowering), _Complex, VLAs
+ * (parsed as arrays of unknown size), asm other than an empty template
+ * with no operands (which is no instruction).
  */
 #include <ctype.h>
 #include <setjmp.h>
@@ -554,6 +557,8 @@ static struct {
 	uint32_t nsc, sccap;
 	uint32_t depth;
 	uint32_t fn_sym;	/* the function being parsed */
+	uint32_t ctor;		/* __attribute__((constructor)) in the
+				 * declaration: its S.ctor value */
 	uint32_t *lbuf;		/* list building */
 	uint32_t nlbuf, lbcap;
 } PS;
@@ -702,6 +707,7 @@ sym_new(uint32_t name, uint32_t ty, int kind)
 		S->kind = xrealloc(S->kind, S->cap);
 		S->stclass = xrealloc(S->stclass, S->cap);
 		S->addr_taken = xrealloc(S->addr_taken, S->cap);
+		S->ctor = xrealloc(S->ctor, S->cap * sizeof *S->ctor);
 		S->assigned = xrealloc(S->assigned, S->cap);
 		S->val = xrealloc(S->val, S->cap * sizeof *S->val);
 		S->decl = xrealloc(S->decl, S->cap * sizeof *S->decl);
@@ -714,6 +720,7 @@ sym_new(uint32_t name, uint32_t ty, int kind)
 	S->stclass[i] = 0;
 	S->addr_taken[i] = 0;
 	S->assigned[i] = 0;
+	S->ctor[i] = 0;
 	S->val[i] = 0;
 	S->decl[i] = 0;
 	return i;
@@ -807,7 +814,70 @@ at_attr(uint32_t i)
 	return is_at(i, "[") && is_at(i + 1, "[");
 }
 
-/* attributes, GNU's and C23's [[...]]: accepted and ignored */
+/* the attributes that do not change what a correct program computes, or
+ * that xcc keeps: a hint to the compiler, a check, or a name's visibility
+ * in a program that is one image (GNU's and C23's; a name with or without
+ * its __ on both sides) */
+static const char *const attr_kept[] = {
+	"always_inline", "noinline", "unused", "used", "noreturn", "_Noreturn",
+	"format", "format_arg", "no_sanitize", "no_sanitize_address", "cold", "hot",
+	"const", "pure", "nonnull", "returns_nonnull", "malloc", "alloc_size",
+	"warn_unused_result", "deprecated", "nothrow", "leaf", "fallthrough",
+	"maybe_unused", "nodiscard", "artificial", "flatten", "visibility",
+	"may_alias", "sentinel", "nonstring", "unsequenced", "reproducible", NULL
+};
+
+/* one attribute, its name at token i: kept, constructor (in PS.ctor), or
+ * refused with its name; the arguments are skipped */
+static void
+attribute(uint32_t i, int c23)
+{
+	char name[64];
+	const char *w = tx(i);
+	size_t n = strlen(w);
+	int k;
+
+	if (c23 && is_at(i + 1, "::")) {	/* gnu::name */
+		i += 2;
+		w = tx(i);
+		n = strlen(w);
+	}
+	if (n > 4 && w[0] == '_' && w[1] == '_' && w[n - 1] == '_' && w[n - 2] == '_') {
+		w += 2;
+		n -= 4;
+	}
+	snprintf(name, sizeof name, "%.*s", (int)n, w);
+	for (k = 0; attr_kept[k]; k++)
+		if (!strcmp(name, attr_kept[k]))
+			return;
+	if (!strcmp(name, "constructor")) {
+		int64_t prio = -1;
+
+		/* constructor(N): N from 0 to 65535, earlier for a lower N, and
+		 * before every constructor without one */
+		if (is_at(i + 1, "(") && TK.kind[i + 2] == CK_NUM && is_at(i + 3, ")")) {
+			char buf[32], *end;
+			size_t len;
+			const char *t = cf_tok_text(U, i + 2, &len);
+
+			if (cf_num_text(t, len, buf, sizeof buf)) {
+				uint64_t v = cf_num_value(buf, &end);
+				prio = *end || v > 65535 ? -1 : (int64_t)v;
+			}
+			if (prio < 0)
+				perr("constructor's priority is from 0 to 65535, not %s", tx(i + 2));
+		} else if (is_at(i + 1, "(")) {
+			perr("constructor takes a priority, a number from 0 to 65535, or nothing");
+		}
+		PS.ctor = prio < 0 ? CS_CTOR_LAST : (uint32_t)prio + 1;
+		return;
+	}
+	perr("the attribute %s is not one xcc keeps (it changes what the program computes or how "
+	    "its objects are laid out)", name);
+}
+
+/* attributes, GNU's and C23's [[...]]: each kept, the constructor's noted,
+ * any other refused (attribute()) */
 static void
 skip_attribute(void)
 {
@@ -816,14 +886,24 @@ skip_attribute(void)
 	for (;;) {
 		if (accept("__attribute__") || accept("__attribute")) {
 			expect("(");
-			depth = 1;
-			while (depth && TK.kind[PS.i] != CK_EOF) {
+			expect("(");
+			depth = 0;
+			for (;;) {
+				if (TK.kind[PS.i] == CK_EOF)
+					perr("an attribute that does not end");
+				if (depth == 0 && is(")"))
+					break;
+				if (depth == 0 && TK.kind[PS.i] != CK_PUNCT && (PS.i == 0 ||
+				    is_at(PS.i - 1, "(") || is_at(PS.i - 1, ",")))
+					attribute(PS.i, 0);
 				if (is("("))
 					depth++;
 				else if (is(")"))
 					depth--;
 				PS.i++;
 			}
+			expect(")");
+			expect(")");
 			continue;
 		}
 		if (!at_attr(PS.i))
@@ -836,6 +916,9 @@ skip_attribute(void)
 		while (depth) {
 			if (TK.kind[PS.i] == CK_EOF)
 				perr("an attribute that does not end");
+			if (depth == 2 && TK.kind[PS.i] != CK_PUNCT &&
+			    (is_at(PS.i - 1, "[") || is_at(PS.i - 1, ",")))
+				attribute(PS.i, 1);
 			if (is("[") || is("("))
 				depth++;
 			else if (is("]") || is(")"))
@@ -2523,6 +2606,7 @@ declaration(int top)
 
 	if (static_assert_decl())
 		return node(CA_EMPTY, t0);
+	PS.ctor = 0;
 	decl_spec(&d);
 	if (accept(";")) {
 		n = node(CA_EMPTY, t0);
@@ -2552,6 +2636,11 @@ declaration(int top)
 				sc_bind(name, s, 0);
 			}
 			U->S.stclass[s] = linkage(s == prev, U->S.stclass[s], d.stc);
+			if (PS.ctor) {
+				if (CT.nf[ty] != 0 || CT.variadic[ty])
+					perr("the constructor %s takes arguments", sym_str(name));
+				U->S.ctor[s] = PS.ctor;
+			}
 			if (top && is("{")) {
 				/* a function definition */
 				uint32_t fn = node(CA_FUNC, t0), body, k, sc = PS.nsc,
@@ -2589,6 +2678,8 @@ declaration(int top)
 		}
 		if (CT.kind[ty] == CT_VOID)
 			perr("a variable of type void");
+		if (PS.ctor)
+			perr("the attribute constructor on %s, which is not a function", sym_str(name));
 		prev = top ? sc_find(name, 0) : CC_NONE;
 		if (prev != CC_NONE && U->S.kind[prev] == CS_GLOBAL)
 			s = prev;
@@ -2804,8 +2895,22 @@ stmt(void)
 		A_.t1[n] = PS.i - 1;
 		return n;
 	}
-	if (is("asm") || is("__asm__") || is("__asm"))
-		perr("inline assembly is not supported");
+	if (is("asm") || is("__asm__") || is("__asm")) {
+		/* an empty template with no operands is no instruction and
+		 * touches nothing: nothing for the bitcode to carry */
+		uint32_t i = PS.i + 1;
+		size_t len;
+
+		while (is_at(i, "volatile") || is_at(i, "__volatile__") ||
+		    is_at(i, "__volatile") || is_at(i, "inline"))
+			i++;
+		if (is_at(i, "(") && TK.kind[i + 1] == CK_STR && is_at(i + 2, ")") &&
+		    is_at(i + 3, ";") && (cf_tok_text(U, i + 1, &len), len == 2)) {
+			PS.i = i + 4;
+			return node(CA_EMPTY, t0);
+		}
+		perr("inline assembly other than an empty template with no operands");
+	}
 	if (is("_Static_assert") || kw23(PS.i, "static_assert"))
 		return declaration(0);
 	/* a typedef name and "(" start a declaration: nid (*enc)[4] = ... */
@@ -2902,6 +3007,7 @@ cf_unit_free(struct cf_unit *u)
 	free(S->name); free(S->ty); free(S->scope); free(S->kind);
 	free(S->stclass); free(S->addr_taken); free(S->assigned); free(S->val);
 	free(S->decl);
+	free(S->ctor);
 	free(u->fns);
 	free(u->includes.p);
 	free(u->err.p);

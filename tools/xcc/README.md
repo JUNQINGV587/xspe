@@ -148,6 +148,16 @@ their usual arithmetic conversions, then the floating comparisons, which
 raise nothing; an integer pair is refused. `__builtin_bswap16`, `32` and `64`
 swap ever wider halves with shifts and masks (the bitcode has no byte swap).
 
+A function with `__attribute__((constructor))` or `constructor(N)` is a
+constructor. xcc defines `__xcc_ctors`, an array of their addresses in the
+order a program's start calls them (a lower N first, those without one
+last, then in the order of the files and of their definitions), ended by a
+null pointer. An attribute that changes nothing a correct program computes
+(`always_inline`, `unused`, `noreturn`, `format` ...; `attr_kept` in
+`parse.c`) is accepted; any other is refused with its name. An `asm`
+statement with an empty template and no operands is no instruction; any
+other `asm` is refused.
+
 In the area that `r9` points to, each named argument after the eighth takes
 8 bytes, as its register would; each variable argument takes its size
 rounded up to 8 bytes, a struct or union its bytes. `<stdarg.h>`'s `va_list`

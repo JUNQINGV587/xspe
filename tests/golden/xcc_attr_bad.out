@@ -1,0 +1,2 @@
+<src>/tests/xcc/attr_bad.c:<line>:18: the attribute packed is not one xcc keeps (it changes what the program computes or how its objects are laid out)
+[exit 1]
