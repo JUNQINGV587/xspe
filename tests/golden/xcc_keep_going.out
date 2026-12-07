@@ -1,3 +1,3 @@
-<src>/tests/xcc/nolower.c: not lowered, in half: a function's result of type double
+<src>/tests/xcc/nolower.c: not lowered, in half: a function's result of type long double
 1 of 2 functions lowered, 0 names undefined
 [exit 1]
