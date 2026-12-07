@@ -1685,8 +1685,16 @@ static char *lw_modw(fctx *c, L form, int n)
 		if (const_bytespec(c, car(CDR(form)), &sz, &p)) {
 			int keep = sz < n ? sz : n, m = p + keep, wm;
 			char *e;
-			if (m > 256)
-				goto fallback;
+			if (m > 256) {
+				/* no class holds x modulo 2^m: x exact (256 bits at most), its bits from 256 up its sign's,
+				   as lw_mod reads a field past 256 bits; the fallback would lower this LDB again, which
+				   lw_prim hands back here */
+				cv xv = need_int(lw(c, car(CDR(CDR(form))), 1), form);
+				e = fmt("%s(%s, %d)", WN(256, xv.t->sgn ? PFX "sar128" : PFX "shr128"), tow(xv, 256), p);
+				if (sz < n)
+					e = fmt("%s(%s, %d)", WN(256, PFX "low128"), e, sz);
+				return mcvt(e, 256, w);
+			}
 			if (m < 65)
 				m = 65;
 			wm = ncls(m) > w ? ncls(m) : w;
