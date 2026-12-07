@@ -231,13 +231,19 @@ R=tools/ctil/resolute
 $NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android30-clang -std=c99 -O2 \
   -DCTIL_PREFIX=kit '-DCTIL_ENV_PREFIX="KIT_"' -I$R/common -I$R/unix -I$R/adreno \
   build/tests/adreno_devrun_a610.c $R/unix/unix.c $R/unix/media.c $R/adreno/adreno.c -lm -o build/adreno-devrun-a610
-adb -s 192.168.1.26:5555 push build/adreno-devrun-a610 /data/local/tmp/
-adb -s 192.168.1.26:5555 shell /data/local/tmp/adreno-devrun-a610
+adb -s $PHONE push build/adreno-devrun-a610 /data/local/tmp/
+adb -s $PHONE shell 'cd /data/local/tmp && ./adreno-devrun-a610'
+adb -s $PHONE shell rm /data/local/tmp/adreno-devrun-a610
 ```
 
-and for the POCO F8 (Adreno 830), the same with `a830` and `adb -s cf8a5797`. The build steps ran
-here (both binaries link for arm64 Android 30); the runs have not (no OK yet), so what a phone answers,
-its KGSL's permissions for the shell user included, is unchecked.
+and for the POCO F8 Pro (Adreno 830), the same with `a830`.
+
+On the Poco M3 (LineageOS, Android 17, SELinux enforcing; 07/12) it prints `adreno: PASS`: every step
+went through for adb's shell user (uid 2000, context `u:r:shell:s0`). KGSL's node
+`/dev/kgsl-3d0` is `crw-rw-rw- system system`, so any user may open it, and the context, the two
+allocations, the submit and the wait were all granted; `/dev/dri/card0` and `renderD128` are there too
+(`crw-rw-rw- root graphics`), not used by the run. The POCO F8 Pro was not attached that day: its run
+is still to do.
 
 ## The models
 
