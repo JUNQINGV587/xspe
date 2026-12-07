@@ -37,7 +37,9 @@
  *      written (dropped), NtFsControlFile FSCTL_DISMOUNT_VOLUME, NtClose
  *  22  the I/O ports: OUT DX, AL of 5Ah to 80C1h (a GPIO register of the ACPI block), then IN AL, DX
  *      reads it back
- *  23  DbgPrint, KeQuerySystemTime, then HalReturnToFirmware(2): the run ends
+ *  23  AvSendTVEncoderOption VIDEO_ENC_GET_SETTINGS: a PAL console's settings, 50 Hz, the standard cable
+ *      (00800301h)
+ *  24  DbgPrint, KeQuerySystemTime, then HalReturnToFirmware(2): the run ends
  *
  * A step that fails calls KeBugCheck with its number. Usage: mkxbe OUTDIR -> OUTDIR/test.iso.
  */
@@ -69,10 +71,10 @@ enum { NtAllocateVirtualMemory, RtlInitAnsiString, NtOpenFile, NtReadFile, NtClo
        KeSetTimer, KeDelayExecutionThread, ExAllocatePoolWithTag, ExQueryPoolBlockSize, ExFreePool,
        MmAllocateContiguousMemory, NtQueryFullAttributesFile, HalGetInterruptVector, KeInitializeInterrupt,
        KeConnectInterrupt, KeDisconnectInterrupt, KeInsertQueueDpc, NtDeviceIoControlFile, NtFsControlFile,
-       IMPORTS };
+       AvSendTVEncoderOption, IMPORTS };
 static const uint32_t ordinal[IMPORTS] = { 184, 289, 202, 219, 187, 255, 159, 145, 233, 190, 236, 327, 8, 128, 49, 95,
                                            291, 277, 294, 207, 113, 107, 149, 99, 15, 23, 17, 165, 210,
-                                           44, 109, 98, 100, 119, 196, 200 };
+                                           44, 109, 98, 100, 119, 196, 200, 2 };
 #define THUNK(i) (DATA + 4u * (i))
 
 /* the data: variables and strings */
@@ -129,7 +131,7 @@ static void cmp_eax(uint32_t v) { b(0x3D); d(v); }
 static void add_esp(uint32_t v) { b(0x83); b(0xC4); b(v); }
 static void mov_mem_imm(uint32_t a, uint32_t v) { b(0xC7); b(0x05); d(a); d(v); }   /* MOV r/m32, imm32 */
 
-#define STEPS 23
+#define STEPS 24
 static uint32_t fail_at[STEPS + 1];
 static uint32_t fixup[128], fixup_step[128];
 static int fixups;
@@ -314,7 +316,10 @@ static void program(void)
 	b(0x31); b(0xC0);                                                        /* XOR EAX, EAX */
 	b(0xEC);                                                                 /* IN AL, DX */
 	check_eax(0x5A, 22);
-	/* 23 */
+	/* 23: the video encoder's settings */
+	push_imm(V_TMP); push_imm(0); push_imm(6); push_imm(0); call_thunk(AvSendTVEncoderOption);
+	mov_eax_mem(V_TMP); check_eax(0x00800301u, 23);
+	/* 24 */
 	push_imm(S_DBG); call_thunk(DbgPrint); add_esp(4);
 	push_imm(V_BUF); call_thunk(KeQuerySystemTime);
 	push_imm(2); call_thunk(HalReturnToFirmware);

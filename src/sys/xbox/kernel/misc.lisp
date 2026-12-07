@@ -23,8 +23,11 @@
 
 ;;; ---- the video encoder [NXDK] (lib/hal/video.h, xboxkrnl.h) ------------------------------------------
 
-;; the encoder settings: AV_PACK_STANDARD (1), VIDEO_REGION_PAL (300h), no HDTV modes
-(defconstant +av-settings+ #x301)
+;; the encoder settings: the EEPROM's video standard, PAL-I 00800300h ([XBOXDEVWIKI-EEPROM]: its bits 8-15
+;; VIDEO_REGION_PAL 300h and bit 23 VIDEO_50Hz 800000h of [NXDK] lib/hal/video.h), with the AV pack in bits
+;; 0-7, AV_PACK_STANDARD (1); no HDTV modes *(unverified: the kernel's word is the EEPROM's standard with the
+;; pack)*. D3D picks its display modes by the refresh bits (22, 23): with neither its search fails
+(defconstant +av-settings+ #x00800301)
 
 (defkernel "AvGetSavedDataAddress" () *av-saved*)
 (defkernel "AvSetSavedDataAddress" (a) (setq *av-saved* a) 0)
