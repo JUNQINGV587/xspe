@@ -3,7 +3,8 @@
 # inputs give the same digest, from a file of another name too; a changed byte, another environment
 # value, a file opened, read by %READ-FILE-FORMS or probed, another name give another; CTIL_WORKERS and
 # what %CACHE-READ reads give none; %CACHE-WRITE's file reads back whole, and a missing one reads NIL.
-# cmake -DCTIL=<ctil> -DOUT=<dir> -P digest.cmake
+# The ctil of another tree (MOVED: the same ctil with its Lisp files elsewhere) gives the same digest.
+# cmake -DCTIL=<ctil> -DMOVED=<ctil_moved> -DOUT=<dir> -P digest.cmake
 file(REMOVE_RECURSE ${OUT})
 file(MAKE_DIRECTORY ${OUT})
 file(WRITE ${OUT}/a.lisp "(defparameter *a* 1)\n")
@@ -28,7 +29,10 @@ and a second line\")
 
 # the digest ctil prints after loading ARGN (with the environment ENV, a list of NAME=VALUE)
 function(digest var env)
-    execute_process(COMMAND ${CMAKE_COMMAND} -E env ${env} ${CTIL} --eval ${ARGN}
+    if(NOT ctil)
+        set(ctil ${CTIL})
+    endif()
+    execute_process(COMMAND ${CMAKE_COMMAND} -E env ${env} ${ctil} --eval ${ARGN}
         OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
     string(STRIP "${out}" out)
     if(NOT rc EQUAL 0 OR NOT out MATCHES "^[0-9a-f]+$")
@@ -56,6 +60,13 @@ digest(d2 ${none} ${OUT}/a.lisp ${OUT}/digest.lisp)
 check("the same file twice" ${d1} ${d2} SAME)
 digest(d ${none} ${OUT}/same.lisp ${OUT}/digest.lisp)
 check("the same bytes in another file" ${d1} ${d} SAME)
+set(ctil ${MOVED})
+digest(d ${none} ${OUT}/a.lisp ${OUT}/digest.lisp)
+unset(ctil)
+check("the ctil of another tree (its Lisp files elsewhere)" ${d1} ${d} SAME)
+file(SHA256 ${CTIL} here)
+file(SHA256 ${MOVED} moved)
+check("... whose binary is other bytes" ${here} ${moved} OTHER)
 digest(d ${none} ${OUT}/b.lisp ${OUT}/digest.lisp)
 check("one byte changed" ${d1} ${d} OTHER)
 digest(d ${none} ${OUT}/a.lisp ${OUT}/other.lisp)

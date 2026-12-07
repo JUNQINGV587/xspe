@@ -5,8 +5,8 @@
 # read the same takes the plans from there, and a change to any input is a new entry, searched whole.
 #   (empty)        the environment variable XSPE_SEARCH_CACHE when it is set, else <build>/search-cache:
 #                  each tree keeps its own
-#   /an/abs/path   a folder that trees share (the ctil binaries must be the same file for an entry to serve
-#                  two trees)
+#   /an/abs/path   a folder that trees share (an entry serves the trees whose ctil is the same but for where
+#                  its sources are: the same sources, compiler and flags, docs/ctil.md)
 #   OFF            nothing kept: every search runs
 # Nothing is ever removed from it; delete the folder to empty it.
 set(XSPE_SEARCH_CACHE "$ENV{XSPE_SEARCH_CACHE}" CACHE STRING

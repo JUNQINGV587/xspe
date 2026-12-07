@@ -30,7 +30,10 @@ else()
     message(STATUS "ctil STOKE Vulkan backend: OFF (CTIL_VULKAN_INCLUDE=${CTIL_VULKAN_INCLUDE}, CTIL_VULKAN_LIB=${CTIL_VULKAN_LIB}, CTIL_GLSLANG=${CTIL_GLSLANG}, CTIL_GLSLC=${CTIL_GLSLC})")
 endif()
 
-add_executable(ctil
+# Every source but the one that says where the tree's Lisp files are (src/paths.c), compiled once: ctil is
+# these and its paths, and ctil_moved the same ctil with the Lisp files somewhere else, as another tree's
+# ctil is (eval_digest: the digest is the same from both)
+add_library(ctil_objs OBJECT
     src/main.c
     src/obj.c
     src/ival.c
@@ -53,16 +56,26 @@ add_executable(ctil
     src/worker.c
     src/digest.c
     ${ctil_stoke_spv_deps})
-target_compile_options(ctil PRIVATE -Wall -Wextra -Wno-unused-parameter)
-target_link_libraries(ctil PRIVATE m)
+target_compile_options(ctil_objs PRIVATE -Wall -Wextra -Wno-unused-parameter)
 if(CTIL_STOKE_HAVE_VULKAN)
-    target_compile_definitions(ctil PRIVATE CTIL_HAVE_VULKAN=1)
-    target_include_directories(ctil PRIVATE ${CTIL_VULKAN_INCLUDE} ${CTIL_STOKE_SPV_DIR})
-    target_link_libraries(ctil PRIVATE ${CTIL_VULKAN_LIB})
-    add_dependencies(ctil ctil_stoke_spv_gen)
+    target_compile_definitions(ctil_objs PRIVATE CTIL_HAVE_VULKAN=1)
+    target_include_directories(ctil_objs PRIVATE ${CTIL_VULKAN_INCLUDE} ${CTIL_STOKE_SPV_DIR})
+    add_dependencies(ctil_objs ctil_stoke_spv_gen)
 endif()
-target_compile_definitions(ctil PRIVATE CTIL_PRELUDE="${CMAKE_CURRENT_SOURCE_DIR}/lisp/prelude.lisp"
-    CTIL_CLSYMS="${CMAKE_CURRENT_SOURCE_DIR}/lisp/clsyms.lisp")
+# ctil_program(name dir): the ctil that loads DIR's prelude.lisp and clsyms.lisp first
+function(ctil_program name dir)
+    add_executable(${name} $<TARGET_OBJECTS:ctil_objs> src/paths.c)
+    target_compile_options(${name} PRIVATE -Wall -Wextra)
+    target_compile_definitions(${name} PRIVATE CTIL_PRELUDE="${dir}/prelude.lisp" CTIL_CLSYMS="${dir}/clsyms.lisp")
+    target_link_libraries(${name} PRIVATE m)
+    if(CTIL_STOKE_HAVE_VULKAN)
+        target_link_libraries(${name} PRIVATE ${CTIL_VULKAN_LIB})
+    endif()
+endfunction()
+ctil_program(ctil ${CMAKE_CURRENT_SOURCE_DIR}/lisp)
+configure_file(lisp/prelude.lisp moved/prelude.lisp COPYONLY)
+configure_file(lisp/clsyms.lisp moved/clsyms.lisp COPYONLY)
+ctil_program(ctil_moved ${CMAKE_CURRENT_BINARY_DIR}/moved)
 
 # the value word's encoding (src/value.h, src/config.h): each range's ends and a stride both ways
 add_executable(ctil_value_test tests/value_test.c)

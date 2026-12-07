@@ -59,7 +59,7 @@ int main(int argc, char **argv)
 		return 0;
 	}
 	if (!strcmp(argv[1], "--eval")) {
-		const char *prelude = CTIL_PRELUDE;
+		const char *prelude = ctil_lisp_paths[0];
 		i = 2;
 		if (i + 1 < argc && !strcmp(argv[i], "-P")) {
 			prelude = argv[i + 1];
@@ -80,7 +80,7 @@ int main(int argc, char **argv)
 		eval_prims_init();
 		lower_init();
 		load_file(prelude);
-		load_file(CTIL_CLSYMS);
+		load_file(ctil_lisp_paths[1]);
 		SYM_VALUE(intern("*PACKAGE*")) = pkg_user->obj;
 		for (; i < argc; i++)
 			load_file(argv[i]);
@@ -88,7 +88,7 @@ int main(int argc, char **argv)
 		return 0;
 	}
 	if (!strcmp(argv[1], "--emit") && argc >= 3) {
-		const char *prelude = CTIL_PRELUDE, *res = "unix", *outp = argv[2];
+		const char *prelude = ctil_lisp_paths[0], *res = "unix", *outp = argv[2];
 		FILE *out;
 		i = 3;
 		for (;;) {
@@ -125,7 +125,7 @@ int main(int argc, char **argv)
 		eval_prims_init();
 		lower_init();
 		load_file(prelude);
-		load_file(CTIL_CLSYMS);
+		load_file(ctil_lisp_paths[1]);
 		SYM_VALUE(intern("*PACKAGE*")) = pkg_user->obj;
 		for (; i < argc; i++)
 			load_file(argv[i]);

@@ -29,6 +29,7 @@ into C99. It is C99 itself (`tools/ctil/src`).
 | `print.c` | `prin1` / `princ`, with `*print-circle*` labels and `*print-readably*` (an error for an object that does not read back) |
 | `worker.c` | Worker processes for a long search (below) |
 | `digest.c` | The digest of what an evaluation read, for the search cache (below) |
+| `paths.c` | Where the build's tree has the prelude and the symbols' file |
 | `eval.c` | The evaluator: special operators, non-local exits, lambda lists, multiple values |
 | `builtin.c` | Built-in functions: numbers, lists, strings, hash tables, structs, `format`, streams |
 | `lower.c` | Lowering of the static subset to C99 |
@@ -90,15 +91,23 @@ item under way and says so on stderr.
 ## The input digest
 
 A search's result follows from what ctil read before it, and from ctil
-itself. `digest.c` notes each input in order: the bytes of each file loaded
-or opened for reading, whether a probed file is there, each environment
-value the Lisp reads. Not the paths: the same bytes from another file are
-the same input.
+itself. `digest.c` notes each input in order: the bytes of each file loaded,
+the path and the bytes of each file opened for reading, the path of a probed
+file and whether it is there, each environment value the Lisp reads. Not the
+path of a file loaded: the same bytes from another file are the same input.
 
 * `(%input-digest NAME)` is SHA-256 of ctil's own binary (`/proc/self/exe`,
   else the path it was started by: an error when it can read neither), the
   notes so far and NAME, as 64 hex digits. Two evaluations that read the
   same things before they ask give the same digest.
+* The binary counts without the paths of the prelude and of the symbols'
+  file, the only bytes in it that say where it was built (`paths.c` holds
+  them in a field of a fixed length, and their bytes are inputs as loads). So
+  two trees built from the same sources with the same compiler and flags are
+  the same ctil, and a cache serves both; `eval_digest` checks it with
+  `ctil_moved`, the same ctil with those files elsewhere. Debug information
+  holds paths too: a build with it (`RelWithDebInfo`, `Debug`) shares with
+  the trees of its own folders alone.
 * `(%cache-read PATH)` gives the file PATH as a string, NIL when there is
   none, and `(%cache-write PATH STRING)` writes it through a temporary file
   renamed over PATH, so that a reader gets the whole file or none. Neither

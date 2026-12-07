@@ -398,8 +398,8 @@ as `CPM_SOURCE_CACHE` does for CPM's sources:
   configure time when it is set, else `<build>/search-cache`, so each tree
   keeps its own;
 * an absolute path: a folder that trees share (an entry serves the trees
-  whose ctil binary is the same file, a worktree's build trees and a branch
-  switched back);
+  whose ctil is the same but for where its sources are: the same sources,
+  compiler and flags, [ctil.md](ctil.md#the-input-digest));
 * `OFF`: nothing kept, every search runs. Any other value stops the
   configure, named.
 

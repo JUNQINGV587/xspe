@@ -485,6 +485,9 @@ void digest_init(void); /* digest.c: the digest of what an evaluation read, for 
 void ctil_note_input(const char *kind, const void *a, size_t na, const void *b, size_t nb);
 void ctil_note_file(const char *path);
 extern const char *ctil_argv0; /* the path ctil was started by (main.c) */
+/* paths.c: the prelude and the symbols' file, where this build's tree has them */
+#define CTIL_LISP_PATH_MAX 4096
+extern const char ctil_lisp_paths[2][CTIL_LISP_PATH_MAX];
 void worker_fail(const char *msg); /* in a worker: send MSG to ctil and end; else nothing */
 L std_output(void);
 

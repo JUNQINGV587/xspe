@@ -2,9 +2,12 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Every input the Lisp can see is noted in order: each file loaded (its bytes), each file opened
- * for reading (its bytes) or probed (whether it is there), each environment value read. A digest is
- * SHA-256 (FIPS 180-4) of ctil's own binary, those notes as they stand, and a name the caller gives:
- * two evaluations that read the same things before they ask it get the same digest.
+ * for reading (its path and bytes) or probed (its path and whether it is there), each environment
+ * value read. A digest is SHA-256 (FIPS 180-4) of ctil's own binary, those notes as they stand, and a
+ * name the caller gives: two evaluations that read the same things before they ask it get the same
+ * digest. The binary counts without the one part that says where it was built, the paths of the Lisp
+ * files it loads first (ctil_lisp_paths): their bytes are inputs as loads, so the ctil of another
+ * tree built the same from the same sources is the same ctil.
  *
  *   (%input-digest NAME)   -> the digest as 64 hex digits (an error when ctil cannot read its own
  *                            binary: /proc/self/exe, else the path it was started by)
@@ -177,32 +180,50 @@ static const char *string_arg(L x, size_t *n, L form)
 	return STR_P(x);
 }
 
-static int self_known; /* 0 not read yet, 1 read, -1 cannot be read */
-static unsigned char self_digest[32];
+/* SHA-256 of ctil's own binary, the bytes of ctil_lisp_paths (paths.c) in it as zeros; 0 when ctil
+ * cannot read it. A binary that does not hold those bytes once (packed, or another file at the path
+ * ctil was started by) counts whole. */
+static int self_digest(unsigned char out[32])
+{
+	static int known; /* 0 not read yet, 1 read, -1 cannot be read */
+	static unsigned char digest[32];
+	if (!known) {
+		size_t n, i, at = 0, found = 0;
+		const size_t field = sizeof ctil_lisp_paths;
+		unsigned char *p = read_whole("/proc/self/exe", &n);
+		if (!p && ctil_argv0 && (strchr(ctil_argv0, '/') || strchr(ctil_argv0, '\\')))
+			p = read_whole(ctil_argv0, &n);
+		if (p) {
+			sha256 s;
+			for (i = 0; i + field <= n; i++)
+				if (p[i] == (unsigned char)ctil_lisp_paths[0][0] && !memcmp(p + i, ctil_lisp_paths, field)) {
+					at = i;
+					found++;
+				}
+			if (found == 1)
+				memset(p + at, 0, field);
+			sha_init(&s);
+			sha_add(&s, p, n);
+			sha_end(&s, digest);
+			known = 1;
+			free(p);
+		} else
+			known = -1;
+	}
+	if (known > 0)
+		memcpy(out, digest, 32);
+	return known > 0;
+}
 
 DEF(p_input_digest)
 {
 	size_t nn;
 	const char *name = string_arg(A0, &nn, form);
 	sha256 s;
-	unsigned char d[32];
+	unsigned char self[32], d[32];
 	char hex[65];
 	int i;
-	if (!self_known) {
-		size_t n;
-		unsigned char *p = read_whole("/proc/self/exe", &n);
-		if (!p && ctil_argv0 && (strchr(ctil_argv0, '/') || strchr(ctil_argv0, '\\')))
-			p = read_whole(ctil_argv0, &n);
-		if (p) {
-			sha_init(&s);
-			sha_add(&s, p, n);
-			sha_end(&s, self_digest);
-			self_known = 1;
-			free(p);
-		} else
-			self_known = -1;
-	}
-	if (self_known < 0)
+	if (!self_digest(self))
 		ctil_error(form, "%%input-digest: ctil cannot read its own binary (/proc/self/exe, nor %s): no digest for %.*s",
 			   ctil_argv0 ? ctil_argv0 : "a path it was started by", (int)nn, name);
 	if (!inputs_begun) {
@@ -210,7 +231,7 @@ DEF(p_input_digest)
 		inputs_begun = 1;
 	}
 	s = inputs; /* the notes go on after this digest */
-	sha_add(&s, self_digest, sizeof self_digest);
+	sha_add(&s, self, sizeof self);
 	sha_add(&s, name, nn);
 	sha_end(&s, d);
 	for (i = 0; i < 32; i++)
