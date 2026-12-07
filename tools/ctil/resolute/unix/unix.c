@@ -2801,8 +2801,17 @@ void CTIL_N(host_wmem_unalias)(uint64_t to, uint64_t size)
 void CTIL_N(host_wmem_zero)(uint64_t to, uint64_t size)
 {
 	uint64_t host_page = (uint64_t)sysconf(_SC_PAGESIZE), first, end;
+	char why[160];
 	if (size == 0)
 		return;
+	/* as wmem_check, but any bytes: the range is in the reserved space, so MAP_FIXED maps over nothing else */
+	if (!CTIL_N(wmem))
+		CTIL_N(trap)("a zeroing of the wide space before host_wmem_reserve", "CTIL_N(host_wmem_zero)");
+	if (to >= wmem_size || size > wmem_size - to) {
+		snprintf(why, sizeof why, "a zeroing of 0x%" PRIx64 " bytes at 0x%" PRIx64 " is outside the wide space", size,
+			 to);
+		CTIL_N(trap)(why, "CTIL_N(host_wmem_zero)");
+	}
 	first = (to + host_page - 1) & ~(host_page - 1);
 	end = (to + size) & ~(host_page - 1);
 	if (first >= end) {
@@ -2811,8 +2820,11 @@ void CTIL_N(host_wmem_zero)(uint64_t to, uint64_t size)
 	}
 	memset(CTIL_N(wmem) + to, 0, first - to);
 	if (mmap(CTIL_N(wmem) + first, end - first, PROT_READ | PROT_WRITE,
-		 MAP_PRIVATE | MAP_ANON | MAP_FIXED | MAP_NORESERVE, -1, 0) == MAP_FAILED)
-		CTIL_N(trap)("mmap of zero pages failed", "CTIL_N(host_wmem_zero)");
+		 MAP_PRIVATE | MAP_ANON | MAP_FIXED | MAP_NORESERVE, -1, 0) == MAP_FAILED) {
+		snprintf(why, sizeof why, "mmap of 0x%" PRIx64 " bytes of zero pages at 0x%" PRIx64 " failed: %s",
+			 end - first, first, strerror(errno));
+		CTIL_N(trap)(why, "CTIL_N(host_wmem_zero)");
+	}
 	memset(CTIL_N(wmem) + end, 0, to + size - end);
 }
 

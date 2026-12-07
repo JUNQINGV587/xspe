@@ -75,6 +75,11 @@ xspe_eval_test(horizon_svc ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_sv
 set(hz_alias ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_t}/wmalias.lisp)
 xspe_eval_test(horizon_alias ${hz_alias} ${hz_t}/wmaliasr.lisp)
 xspe_lower_run(lower_horizon_alias horizon_alias ${hz_alias})
+# HOST-WMEM-ZERO past the end of the wide space: the unix resolute stops with the size and the address
+xspe_lower_run(lower_horizon_wzpast horizon_wzpast ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc}
+    ${hz_t}/wzpast.lisp NO_ECL)
+set_tests_properties(lower_horizon_wzpast PROPERTIES
+    PASS_REGULAR_EXPRESSION "a[ \n]+zeroing[ \n]+of[ \n]+0x2000[ \n]+bytes[ \n]+at[ \n]+0x7ffffff000[ \n]+is[ \n]+outside[ \n]+the[ \n]+wide[ \n]+space")
 # Horizon's kernel on the thread machinery (src/sys/horizon/kernel, with IPC inside it): kern.s's
 # threads, mutexes, condition variables, address arbitration and exclusives,
 # in the deterministic mode (evaluated) and in the host mode (lowered, a host
