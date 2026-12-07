@@ -67,6 +67,17 @@
   (format t "line ~X ~X error ~X~%" (mem-read 32 #x40000) (mem-read 32 #x40004) (spu-mfc-error cpu))
   (mfc-error-say cpu) (terpri))
 
+;; a putllc's copy stores the bytes its SPU changed and no other: a plain store another thread makes in the line
+;; after the compare (the word at 0x50004 here, changed before the copy as that thread would) stays, where a copy
+;; of the whole line would put the snapshot's 0x22222222 back
+(let ((cpu (make-spu)))
+  (mem-write 32 #x50000 #x11111111) (mem-write 32 #x50004 #x22222222) (mem-write 32 #x5007C #x33333333)
+  (mfc-execute cpu #xD0 0 128 #x3000 #x50000 0)
+  (ls-write 32 #x3000 #x11111199) (ls-write 8 #x307F #x44)
+  (mem-write 32 #x50004 #x77777777)
+  (mfc-put-own cpu #x3000 #x50000)
+  (format t "the copy of the changed bytes: ~X ~X ~X~%" (mem-read 32 #x50000) (mem-read 32 #x50004) (mem-read 32 #x5007C)))
+
 ;; what the report says of each refused command: its LSA, EA and size and the rule they break
 (dolist (c '((#x40 3 #x1000 #x10000) (#x20 4 #x1002 #x10002) (#x40 8 #x1008 #x10004)
              (#x40 32 #x1008 #x10008) (#x44 12 #x1000 #x2000) (#x10 16 #x1000 #x10000)))

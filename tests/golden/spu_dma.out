@@ -26,6 +26,7 @@ r21 00000000000000000000000000000000
 r22 00000001000000000000000000000000
 line 1 2A error 140
 command 40 refused, LSA 04000 EA 00040000 size 3: a size other than 1, 2, 4, 8 or a multiple of 16 up to 16384
+the copy of the changed bytes: 11111199 77777777 33333344
 status 4 error 140: command 40 refused, LSA 01000 EA 00010000 size 3: a size other than 1, 2, 4, 8 or a multiple of 16 up to 16384
 status 4 error 120: command 20 refused, LSA 01002 EA 00010002 size 4: a transfer of 1 to 8 bytes not aligned to its size
 status 4 error 140: command 40 refused, LSA 01008 EA 00010004 size 8: a transfer of 1 to 8 bytes whose LSA and EA differ in their low 4 bits
