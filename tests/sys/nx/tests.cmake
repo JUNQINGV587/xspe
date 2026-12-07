@@ -73,3 +73,6 @@ xspe_eval_test(nx_nvn_stx ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${XSPE_MME} $
 xspe_eval_test(nx_nvn_dlss ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${XSPE_MME} ${XSPE_SM53_GM20B}
     ${nx_nvn_hz} ${nx_nvn_kern} ${nx_nvn_nn} ${CMAKE_CURRENT_LIST_DIR}/nvnhelp.lisp
     ${CMAKE_CURRENT_LIST_DIR}/nvndlss.lisp)
+# the texture builder, texture, texture view and texture pool calls (src/sys/nx/nvn/texture.lisp)
+xspe_eval_test(nx_nvn_tex ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${XSPE_MME} ${XSPE_SM53_GM20B}
+    ${nx_nvn_hz} ${nx_nvn_kern} ${nx_nvn_nn} ${CMAKE_CURRENT_LIST_DIR}/nvntex.lisp)

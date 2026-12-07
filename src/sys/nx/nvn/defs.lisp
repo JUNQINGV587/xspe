@@ -192,6 +192,12 @@
 (defconstant +texb-format+ 48)
 (defconstant +texb-samples+ 52)
 (defconstant +texb-stride+ 56)
+(defconstant +texb-swizzle+ 60)   ; u16: r | g << 3 | b << 6 | a << 9, +nvn-tex-swizzle-set+ once set (texture.lisp)
+(defconstant +texb-bits+ 62)      ; u8: the packaged block height + 1 (bits 0-3), +nvn-tex-stencil+, +nvn-tex-has-layout+
+(defconstant +texb-gl-name+ 64)   ; u32: SetGLTextureName's
+(defconstant +texb-layout+ 72)    ; 8 bytes: SetPackagedTextureLayout's
+(defconstant +texb-packaged+ 80)  ; u64: SetPackagedTextureData's, copied into the storage at Initialize
+(defconstant +texb-bytes+ #x58)
 
 ;; NVNtexture (fits 0x70)
 (defconstant +tex-magic+ 0)
@@ -208,6 +214,14 @@
 (defconstant +tex-memory+ 48)
 (defconstant +tex-size+ 56)
 (defconstant +tex-pool+ 64)
+(defconstant +tex-swizzle+ 72)    ; u16, as +texb-swizzle+
+(defconstant +tex-bits+ 74)       ; u8, as +texb-bits+
+(defconstant +tex-offset+ 80)     ; u64: the offset in the memory pool
+(defconstant +tex-layout+ 88)     ; 8 bytes, as +texb-layout+
+(defconstant +nvn-tex-swizzle-set+ #x8000)
+(defconstant +nvn-tex-block-h+ #x0F)
+(defconstant +nvn-tex-stencil+ #x10)
+(defconstant +nvn-tex-has-layout+ #x20)
 
 ;; NVNtexturePool / NVNsamplerPool (fits 0x14)
 (defconstant +dpool-pool+ 0)

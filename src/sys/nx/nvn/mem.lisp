@@ -143,8 +143,12 @@
 ;;; ---- NVNtexture --------------------------------------------------------------------------------------------
 
 (defun nvn-texture-builder-set-defaults (b)
+  "every field to its default but the device, which the builder keeps, as ScarletNX does"
   (declare (type (unsigned-byte 64) b))
-  (nvn-zero b #x40)
+  (let ((dev (nr64 (+ b +texb-device+))))
+    (declare (type (unsigned-byte 64) dev))
+    (nvn-zero b +texb-bytes+)
+    (nw64 (+ b +texb-device+) dev))
   (nw32 (+ b +texb-target+) +nvn-tex-target-2d+)
   (nw32 (+ b +texb-width+) 1)
   (nw32 (+ b +texb-height+) 1)
@@ -252,11 +256,12 @@
         (let ((stride (if (> (nr32 (+ b +texb-stride+)) 0) (nr32 (+ b +texb-stride+)) (* w bpp))))
           (declare (type (unsigned-byte 32) stride))
           (* stride h d))
-        (let* ((bh (nvn-tex-block-height-log2 h))
+        (let* ((pkg (logand (nr8 (+ b +texb-bits+)) +nvn-tex-block-h+))
+               (bh (if (> pkg 0) (- pkg 1) (nvn-tex-block-height-log2 h)))
                (gob-rows (ash 8 bh))
                (wb (logand (+ (* w bpp) 63) (lognot 63)))
                (rh (* (ash (+ h (- gob-rows 1)) (- (+ 3 bh))) gob-rows)))
-          (declare (type (unsigned-byte 32) bh gob-rows wb rh))
+          (declare (type (unsigned-byte 32) pkg bh gob-rows wb rh))
           (logand (+ (* wb rh d) #x1FF) (lognot #x1FF))))))
 
 (defun nvn-texture-initialize (tex builder)
@@ -281,6 +286,12 @@
     (nw64 (+ tex +tex-memory+) mem)
     (nw64 (+ tex +tex-size+) sz)
     (nw64 (+ tex +tex-pool+) pool)
+    (nw16 (+ tex +tex-swizzle+) (nr16 (+ builder +texb-swizzle+)))
+    (nw8 (+ tex +tex-bits+) (nr8 (+ builder +texb-bits+)))
+    (nw64 (+ tex +tex-offset+) off)
+    (nw64 (+ tex +tex-layout+) (nr64 (+ builder +texb-layout+)))
+    ;; packaged texels in CPU memory, already in the texture's layout: copied as they are (texture.lisp)
+    (nvn-texture-copy-packaged (nr64 (+ builder +texb-packaged+)) mem sz)
     1))
 
 (defun nvn-texture-finalize (tex)

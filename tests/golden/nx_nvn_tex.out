@@ -1,0 +1,36 @@
+pool: GPU address: 10000000
+builder defaults: device kept, target, w h d, levels, swizzle (R G B A), ds mode: D0 1 1 1 1 1 5432 0
+SetSize1D 300 after 7 8 9: w h d: 12C 1 1
+builder: format, levels, flags, samples, stride, GL name, pool is +mp+, offset: 25 3 4 1 140 4D 1 200
+builder swizzle B G R ONE (4 3 2 1), 4 bytes each: AAAAAAAA00000004 AAAAAAAA00000003 AAAAAAAA00000002 AAAAAAAA00000001
+ds mode STENCIL, then DEPTH: 1 0
+packaged layout: none (false, 0): 0 AAAAAAAA00000000
+packaged layout #xF00002: true, 12 bits (2): 1 AAAAAAAA00000002
+packaged data, then layout none: 1234 0
+RGBA8 64x32: storage class, raw class, ZCull, storage size: 1FE 2 0 2000
+pitch: storage class, raw class: 100 1
+DEPTH24: storage class, raw class, ZCull: 146 4 120
+COMPRESSIBLE DEPTH24 at 4 samples: storage class: 153
+sparse 1024x1024 RGBA8: levels, tile w h d: 4 80 80 1
+not sparse: four 0s: 0 0 0 0
+view defaults: levels, layers, format, target, swizzle, ds mode (each false): 0 0 0 0 0 0
+view: levels 1 1, layers 0 1, format 1, target 1, swizzle 2 2 2 1, ds 1, each true: 1 1 1 1 0 1 1 1 1 1 1 2 2 2 1 1 1
+compare: a view with itself, with defaults, defaults with defaults: 1 0 1
+view of level 1 of 64x32 RGBA8: offset (builder): 2000 0
+texture: flags, levels, samples, stride, pool is +mp+, offset, view offset, GPU address: 4 3 0 0 1 200 2000 10000200
+texture: swizzle, ds mode, storage class, raw class, ZCull: 4 3 2 1 0 1FE 2 0
+texture: sparse layout (none): 0 0
+compare: itself, with a texture of another width: 1 0
+NvRm surface: w h, color, layout, pitch, handle, offset, kind, block height, flags, size: 40 20 200532120 3 100 0 200 FE 2 8000000000000000 2000
+texels: 4x2 RGBA8 at (3, 9) read back the same; texel (3, 9) and (4, 9) in the layout: 1 4030201 8070605
+strided read, rows 32 bytes apart: row 1 starts with: 14131211 14131211
+pool: memory pool is +mp+, offset, size: 1 1000 4
+header 1: the whole texture: 74E24908 10000200 600000 20070010 E880003F 8000001F 3000000 20
+header 2: through a view of format R8, level 1: 7402491D 10000200 600000 20070010 E880003F 8000001F 3000000 11
+header 2: no texture: 0 0 0 0 0 0 0 0
+nvn: a descriptor 4 registered outside its pool of 4 (the first; the others are not said)
+IDs 4 and -1 of 4: nothing written: 55
+header 3: a cube map (type CUBEMAP, depth 1): 58D24908 10000200 600000 70008 E980000F 8000000F 3000000 0
+header 3: the cube map as an image (2D_ARRAY, depth 6): 58D24908 10000200 1600000 70008 EA80000F 8005000F 3000000 0
+lookups: 68 names, 0 give 0
+[exit 0]
