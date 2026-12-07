@@ -3213,6 +3213,13 @@ code is never translated or copied. Cite the file and the commit.
   of INCR_SYNCPT has a name in this tree, nor in drivers/gpu/drm/tegra
   dc.h or dc.c. Used by src/sys/nx/soc.
 
+- **[LINUXFUSE]** The Linux kernel, tag v6.12 (GPL-2.0), read 2026-12-07
+  for facts only: drivers/soc/tegra/fuse/tegra-apbmisc.c (SHA-256
+  a9426887868b5667e32cb857e513f702f26cf1cbf5088febb422deeb47ff7de7):
+  HIDREV's chip (15:8), major (7:4) and minor (19:16) revisions, a minor
+  revision of 1 named A01, 2 A02, 0 unknown. With [NXDMESG]'s line "Tegra
+  Revision: A02 SKU: 131": the model's HIDREV, src/sys/nx/soc.
+
 - **[LINUXRTC]** The Linux kernel, tag v6.12 (GPL-2.0), read 2026-12-06
   for facts only: drivers/rtc/rtc-max77686.c (the MAX77620's RTC at I2C
   address 68h, UPDATE0's UDR bit 0 and RBUDR bit 4, the 16000 us that

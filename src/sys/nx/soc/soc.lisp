@@ -53,7 +53,8 @@
 ;;;;     them (SOC-RESET; the maintainer chose this state at reset,
 ;;;;     *(unverified)*);
 ;;;;   * APB_MISC: GP_HIDREV (804h) gives the chip, 21h, major revision 1
-;;;;     (the T210; 2 is the T210B01);
+;;;;     (the T210; 2 is the T210B01), minor revision 2 (19:16): A02, a
+;;;;     Switch's revision ([LINUXFUSE], [NXDMESG]; minor 0 is no revision);
 ;;;;   * FUSE: SKU_INFO (110h) 83h, the Switch's ODIN; RESERVED_ODM4 (1D8h)
 ;;;;     204h, an Icosa in production; the rest 0;
 ;;;;   * KFUSE: STATE (80h) done, its CRC passed;
@@ -185,7 +186,7 @@
     (i2c-attach b5 #x1C +max77621+))
   ;; the SD slot's card detect: high (pulled up) with no card
   (tgpio-drive *gpio* +port-z+ 2 1)
-  (setf (dev-reg *misc* #x804) (logior (ash #x21 8) (ash 1 4)))
+  (setf (dev-reg *misc* #x804) (logior (ash 2 16) (ash #x21 8) (ash 1 4)))
   ;; the fuses: SKU_INFO (110h) 83h, the Switch's T210 (ODIN): Minerva checks it ([HEKATE]
   ;; modules/hekate_libsys_minerva, mtc_mc_emc_regs.h SKU_ODIN)
   (setf (dev-reg *fuse* #x110) #x83)
