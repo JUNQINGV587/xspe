@@ -11,6 +11,8 @@ set(XSPE_PRESENT_VK
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
     ${CMAKE_CURRENT_LIST_DIR}/hosts.lisp
     ${CMAKE_CURRENT_LIST_DIR}/shader.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/vkstate.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/common.lisp
     ${CMAKE_CURRENT_LIST_DIR}/frame.lisp
     ${CMAKE_CURRENT_LIST_DIR}/envshade.lisp
     ${CMAKE_CURRENT_LIST_DIR}/envgx.lisp
@@ -65,6 +67,15 @@ set(XSPE_PRESENT_I9
     ${CMAKE_CURRENT_LIST_DIR}/i9pkg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vdhosts.lisp
     ${CMAKE_CURRENT_LIST_DIR}/i9frame.lisp)
+# on Metal 4 (XSPE_GPU=mtl): Metal presenter over mtl/air and tools/ctil/resolute/metal, sharing common.lisp
+set(XSPE_PRESENT_MTL
+    ${CMAKE_CURRENT_LIST_DIR}/mtlpkg.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/mtlhosts.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/mtlshade.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/mtlstate.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/common.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/mtlframe.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/texcache.lisp)
 if(XSPE_GPU STREQUAL "voodoo")
     list(APPEND XSPE_LISP ${XSPE_PRESENT_VD})
 elseif(XSPE_GPU STREQUAL "i915")
@@ -75,6 +86,8 @@ elseif(XSPE_GPU STREQUAL "pica")
     list(APPEND XSPE_LISP ${XSPE_PRESENT_PC})
 elseif(XSPE_GPU STREQUAL "dx12")
     list(APPEND XSPE_LISP ${XSPE_PRESENT_DX12})
+elseif(XSPE_GPU STREQUAL "mtl")
+    list(APPEND XSPE_LISP ${XSPE_PRESENT_MTL})
 else()
     list(APPEND XSPE_LISP ${XSPE_PRESENT_VK})
 endif()

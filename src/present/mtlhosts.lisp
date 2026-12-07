@@ -1,0 +1,188 @@
+;;;; mtlhosts.lisp - Metal presenter device-layer defhosts (tools/ctil/resolute/metal/metal.h).
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; Each defhost matches tools/ctil/resolute/metal/metal.h 1:1. Reference bodies
+;;;; record calls into *PRESENT-MTL-TRACE* and maintain deterministic handles and
+;;;; an upload buffer for ECL and ctil --eval tests without Apple hardware.
+
+(in-package :present)
+
+(defvar *present-mtl-trace* nil
+  "When non-nil, a list accumulating traced host_mtlp_* calls (newest first).")
+(defvar *ref-images* 0)
+(defvar *ref-surface-size* 0)
+(defvar *ref-title* "")
+(defvar *ref-title-chars* nil)
+(defvar *ref-mtl-upload* (make-array 65536 :element-type '(unsigned-byte 8) :initial-element 0))
+
+(defun present-mtl-trace-reset (&optional trace)
+  (setq *present-mtl-trace* (if trace (list :start) nil)
+        *ref-images* 0
+        *ref-title* ""
+        *ref-title-chars* nil)
+  (fill *ref-mtl-upload* 0)
+  nil)
+
+(defun mtlp-trace (name &rest args)
+  (when *present-mtl-trace*
+    (push (cons name args) *present-mtl-trace*))
+  nil)
+
+(defhost host-mtlp-open ((width u32) (height u32) (mode u32)) s32
+  (setq *ref-images* 0)
+  (mtlp-trace "open" width height mode)
+  0)
+
+(defhost host-mtlp-close () nil
+  (mtlp-trace "close")
+  nil)
+
+(defhost host-mtlp-device () u64 #xDE71CE)
+(defhost host-mtlp-queue () u64 #x090E)
+(defhost host-mtlp-residency-set () u64 #xE51D)
+(defhost host-mtlp-binary-archive () u64 #xBA01)
+
+(defhost host-mtlp-poll () s32 0)
+
+(defhost host-mtlp-title ((c u32)) nil
+  (if (= c 0)
+      (setq *ref-title* (coerce (reverse *ref-title-chars*) 'string)
+            *ref-title-chars* nil)
+      (push (code-char c) *ref-title-chars*))
+  nil)
+
+(defhost host-mtlp-title-fact ((which u32)) nil
+  (map nil (lambda (c) (push c *ref-title-chars*))
+       (case which (1 "the reference Metal device") (2 "0000000") (t "?")))
+  nil)
+
+(defun host-vkp-title (c)
+  (declare (type u32 c))
+  (host-mtlp-title c))
+
+(defun host-vkp-title-fact (which)
+  (declare (type u32 which))
+  (host-mtlp-title-fact which))
+
+(defhost host-mtlp-video-mode ((width u32) (height u32)) nil
+  (mtlp-trace "video-mode" width height)
+  nil)
+
+(defhost host-mtlp-surface-size () u32 *ref-surface-size*)
+
+(defhost host-mtlp-show-rect ((x u32) (y u32) (w u32) (h u32)) nil
+  (mtlp-trace "show-rect" x y w h)
+  nil)
+
+(defhost host-mtlp-image ((width u32) (height u32) (format u32)) u32
+  (setq *ref-images* (+ *ref-images* 1))
+  (mtlp-trace "image" width height format)
+  *ref-images*)
+
+(defhost host-mtlp-image-memoryless ((width u32) (height u32) (format u32)) u32
+  (setq *ref-images* (+ *ref-images* 1))
+  (mtlp-trace "image-memoryless" width height format)
+  *ref-images*)
+
+(defhost host-mtlp-texture ((width u32) (height u32) (depth u32) (layers u32) (levels u32) (format u32) (flags u32)) u32
+  (setq *ref-images* (+ *ref-images* 1))
+  (mtlp-trace "texture" width height depth layers levels format flags)
+  *ref-images*)
+
+(defhost host-mtlp-image-handle ((image u32)) u64
+  (if (= image 0) 0 (logior #x7E000000 image)))
+
+(defhost host-mtlp-image-free ((image u32)) nil
+  (mtlp-trace "image-free" image)
+  nil)
+
+(defhost host-mtlp-texture-copy ((image u32) (level u32) (layer u32) (width u32) (height u32) (depth u32) (offset u32)) nil
+  (mtlp-trace "texture-copy" image level layer width height depth offset)
+  nil)
+
+(defhost host-mtlp-upload-buffer ((k u32)) u64
+  (declare (ignore k))
+  #x80000000)
+
+(defhost host-mtlp-upload-size () u32 (* 16 1024 1024))
+(defhost host-mtlp-upload-chunk () u32 (* 16 1024 1024))
+(defhost host-mtlp-in-flight () u32 3)
+
+(defhost host-mtlp-put8 ((offset u32) (value u32)) nil
+  (when (< offset 65536)
+    (setf (aref *ref-mtl-upload* offset) (ldb (byte 8 0) value)))
+  nil)
+
+(defhost host-mtlp-put16 ((offset u32) (value u32)) nil
+  (when (< (+ offset 1) 65536)
+    (setf (aref *ref-mtl-upload* offset) (ldb (byte 8 0) value)
+          (aref *ref-mtl-upload* (+ offset 1)) (ldb (byte 8 8) value)))
+  nil)
+
+(defhost host-mtlp-put32 ((offset u32) (value u32)) nil
+  (when (< (+ offset 3) 65536)
+    (setf (aref *ref-mtl-upload* offset) (ldb (byte 8 0) value)
+          (aref *ref-mtl-upload* (+ offset 1)) (ldb (byte 8 8) value)
+          (aref *ref-mtl-upload* (+ offset 2)) (ldb (byte 8 16) value)
+          (aref *ref-mtl-upload* (+ offset 3)) (ldb (byte 8 24) value)))
+  nil)
+
+(defhost host-mtlp-get ((offset u32) (bytes u32)) u32
+  (let ((v 0))
+    (when (<= (+ offset bytes) 65536)
+      (dotimes (i (min bytes 4))
+        (setq v (logior v (ash (aref *ref-mtl-upload* (+ offset i)) (* 8 i))))))
+    v))
+
+(defhost host-mtlp-put-constants ((offset u32) (words (simple-array (unsigned-byte 32) (1872))) (bytes u32)) nil
+  (declare (ignore words))
+  (mtlp-trace "put-constants" offset bytes)
+  nil)
+
+(defhost host-mtlp-put-guest ((offset u32) (ea u32) (bytes u32) (swap u32)) nil
+  (mtlp-trace "put-guest" offset ea bytes swap)
+  nil)
+
+(defhost host-mtlp-library-function ((lib u64) (name string)) u64
+  (mtlp-trace "library-function" lib name)
+  (if (= lib 0) 0 (logior #xF0000000 (logand lib #xFFFFFFF))))
+
+(defhost host-mtlp-frame-begin () u64
+  (mtlp-trace "frame-begin")
+  #xCB01)
+
+(defhost host-mtlp-pass-barrier () nil
+  (mtlp-trace "pass-barrier")
+  nil)
+
+(defhost host-mtlp-frame-end ((image u32)) s32
+  (mtlp-trace "frame-end" image)
+  0)
+
+(defhost host-mtlp-wait () nil
+  (mtlp-trace "wait")
+  nil)
+
+(defhost host-mtlp-flush () nil
+  (mtlp-trace "flush")
+  nil)
+
+(defhost host-mtlp-read-image ((image u32) (width u32) (height u32) (offset u32) (texel-bytes u32)) s32
+  (mtlp-trace "read-image" image width height offset texel-bytes)
+  0)
+
+(defhost host-mtlp-pixel ((x u32) (y u32)) u32
+  (declare (ignore x y))
+  0)
+
+(defhost host-mtlp-dump ((path string)) s32
+  (mtlp-trace "dump" path)
+  0)
+
+(defhost host-mtlp-say ((s string)) nil
+  (write-line s *error-output*)
+  nil)
+
+(defhost host-mtlp-release ((handle u64)) nil
+  (mtlp-trace "release" handle)
+  nil)

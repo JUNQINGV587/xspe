@@ -23,102 +23,6 @@
 
 (in-package :present)
 
-(defmacro present-targets () 128)
-(defmacro present-pipelines () 1024)
-(defmacro present-max-images () 2049)
-
-(defstruct (present (:conc-name pr-))
-  (open 0 :type u1)
-  (quit 0 :type u1)                     ; the window was asked to close
-  (device 0 :type u64)
-  (layout 0 :type u64)
-  (vs 0 :type u64)
-  (fs 0 :type u64)
-  ;; the masked clear's fragment shaders by the rendering's attachments (2..4; 1 is FS), made at first use
-  (cfs (make-array 5 :element-type '(unsigned-byte 64) :initial-element 0)
-   :type (simple-array (unsigned-byte 64) (5)))
-;; the upload space (present.c): chunks of UPLOAD-CHUNK bytes, each its own buffer; a range used
-  ;; lies in one chunk. UPLOAD-SIZE is the end of the chunk being filled, UPLOAD-BUFFER its buffer
-  (upload-buffers (make-array 8 :element-type '(unsigned-byte 64) :initial-element 0)
-   :type (simple-array (unsigned-byte 64) (8)))
-  (upload-chunk 0 :type u32)
-  (upload-total 0 :type u32)
-  (upload-limit 0 :type u32)            ; end of the active frame slot's half of the upload space
-  (upload-buffer 0 :type u64)
-  (upload-size 0 :type u32)
-  (upload 0 :type u32)                  ; the next free byte of the upload space in this frame
-  (in-flight 1 :type u8)                ; 2 in a window (double-buffered upload & command buffers), 1 headless
-  (slot 0 :type u8)                     ; active frame-in-flight slot (0 or 1)
-  (cb 0 :type u64)                      ; the frame's command buffer, 0 between frames
-  ;; the rendering open in the frame
-  (pass-open 0 :type u1)
-  (pass-count 0 :type u8)
-  (pass-color (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0)
-   :type (simple-array (unsigned-byte 32) (4)))
-  (pass-depth 0 :type u32)
-  (pass-width 0 :type u32)
-  (pass-height 0 :type u32)
-  (pass-read 0 :type u1)                ; its colour target 0 is read in place by its draws (GENERAL)
-  (want-read 0 :type u1)                ; the next draw reads its pixel's colour (present-pass)
-  (want-color (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0)
-   :type (simple-array (unsigned-byte 32) (4)))
-  ;; render targets: guest surface -> image
-  (target-address (make-array 128 :element-type '(unsigned-byte 64) :initial-element 0)
-   :type (simple-array (unsigned-byte 64) (128)))
-  (target-width (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0)
-   :type (simple-array (unsigned-byte 32) (128)))
-  (target-height (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0)
-   :type (simple-array (unsigned-byte 32) (128)))
-  (target-format (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0)
-   :type (simple-array (unsigned-byte 32) (128)))
-  (target-image (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0)
-   :type (simple-array (unsigned-byte 32) (128)))
-  (target-count 0 :type u32)
-  (target-next 0 :type u32)             ; the slot to replace when the cache is full
-  ;; pipelines: key -> handle
-  (pipe-key (make-array 1024 :element-type '(unsigned-byte 64) :initial-element 0)
-   :type (simple-array (unsigned-byte 64) (1024)))
-  (pipe-handle (make-array 1024 :element-type '(unsigned-byte 64) :initial-element 0)
-   :type (simple-array (unsigned-byte 64) (1024)))
-  (pipe-count 0 :type u32)
-  (pipe-next 0 :type u32)
-  ;; pipelines put out of the cache: with 2 frames in flight, retired pipelines wait one extra frame
-  ;; (pipe-retired -> pipe-retired-prev -> destroyed) so the previous GPU frame is done with them
-  (pipe-retired (make-array 1024 :element-type '(unsigned-byte 64) :initial-element 0)
-   :type (simple-array (unsigned-byte 64) (1024)))
-  (pipe-retired-count 0 :type u32)
-  (pipe-retired-prev (make-array 1024 :element-type '(unsigned-byte 64) :initial-element 0)
-   :type (simple-array (unsigned-byte 64) (1024)))
-  (pipe-retired-prev-count 0 :type u32)
-  (pipeline 0 :type u64)                ; bound in this frame
-  ;; the picture a machine made itself (picture.lisp)
-  (pic-image 0 :type u32) (pic-width 0 :type u32) (pic-height 0 :type u32)
-  ;; images used as attachments that were since sampled (render to texture), by 1-based image number
-  (sampled (make-array 2049 :element-type '(unsigned-byte 8) :initial-element 0)
-   :type (simple-array (unsigned-byte 8) (2049)))
-  ;; counters
-  (frames 0 :type u32)
-  (uploads 0 :type u32)                 ; the upload space begun again (each frame, after a flush): older offsets are gone
-  ;; the console's output mode (PRESENT-VIDEO-MODE): its picture's aspect, 0 0 for none (the picture fills the
-  ;; shown image), and the place last given to the device layer (PRESENT-PLACE), x | y << 16 | w << 32 | h << 48
-  (aspect-w 0 :type u32) (aspect-h 0 :type u32) (place 0 :type u64)
-  (draws 0 :type u32)
-  (clears 0 :type u32)
-  (skipped 0 :type u32)
-  ;; render targets not made for want of a Vulkan format: their surface formats (said once each)
-  (no-format-codes (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0)
-   :type (simple-array (unsigned-byte 32) (8)))
-  (no-format-said 0 :type u8)
-  (no-format 0 :type u32)
-  (skip-why (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0)
-   :type (simple-array (unsigned-byte 32) (8))))
-
-(declaim (type present *present*) (type vk-arena *present-arena*) (type gfx *present-gfx*))
-(defvar *present* (make-present))
-(defvar *present-arena* (make-vk-arena))
-(defvar *present-gfx* (make-gfx))       ; scratch: the state a rendering or a pipeline is made from
-(defvar *present-clear-gfx* (make-gfx)) ; scratch: the masked clear's pipeline state
-
 ;;; ---- the states the presenter leaves dynamic, and the pipeline key -------------------------------
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
@@ -137,56 +41,13 @@
 
 (defmacro present-dynamic () (present-dynamic-mask))
 
-(defun present-mix (h v)
-  "FNV-1a over 64-bit values"
-  (declare (type (unsigned-byte 64) h v))
-  (wrap 64 (* (logxor h v) #x100000001B3)))
-
-(defmacro define-present-pipeline-key ()
-  (flet ((value (f form) (if (eq (gfx-lisp-type (gff-type f)) 'single-float) `(f32-bits ,form) form)))
-    `(defun present-pipeline-key (gfx)
-       "the hash of the fields of GFX a pipeline bakes, the dynamic ones left out"
-       (declare (type gfx gfx))
-       (let ((h #xCBF29CE484222325))
-         (declare (type (unsigned-byte 64) h))
-         ,@(mapcar (lambda (f)
-                     (let ((acc (gfx-sym 'gfx (gff-slot f))))
-                       (if (and (gff-index f) (not (gff-count f)))
-                           `(dotimes (i ,(gff-index f))
-                              (setq h (present-mix h ,(value f `(aref (,acc gfx) i)))))
-                           `(setq h (present-mix h ,(value f `(,acc gfx)))))))
-                   (present-key-fields))
-         h))))
-(define-present-pipeline-key)
-
-(defmacro define-present-copy-gfx ()
-  `(defun present-copy-gfx (to from)
-     "every field of FROM into TO"
-     (declare (type gfx to from))
-     ,@(mapcar (lambda (f)
-                 (let ((acc (gfx-sym 'gfx (gff-slot f))))
-                   (if (and (gff-index f) (not (gff-count f)))
-                       `(dotimes (i ,(gff-index f)) (setf (aref (,acc to) i) (aref (,acc from) i)))
-                       `(setf (,acc to) (,acc from)))))
-               *gfx-fields*)
-     nil))
-(define-present-copy-gfx)
+(define-present-key-fn present-pipeline-key present-key-fields)
 
 ;;; ---- opening and closing -------------------------------------------------------------------------
 
 (defun present-reset (p)
   (declare (type present p))
-  (setf (pr-open p) 0 (pr-quit p) 0 (pr-cb p) 0 (pr-upload p) 0 (pr-pass-open p) 0 (pr-pass-count p) 0
-        (pr-pass-depth p) 0 (pr-pass-width p) 0 (pr-pass-height p) 0 (pr-target-count p) 0
-        (pr-target-next p) 0 (pr-pipe-count p) 0 (pr-pipe-next p) 0 (pr-pipeline p) 0 (pr-frames p) 0 (pr-uploads p) 0
-        (pr-draws p) 0 (pr-clears p) 0 (pr-skipped p) 0 (pr-pic-image p) 0 (pr-pic-width p) 0
-        (pr-pic-height p) 0 (pr-no-format p) 0 (pr-no-format-said p) 0 (pr-aspect-w p) 0 (pr-aspect-h p) 0
-        (pr-place p) 0 (pr-in-flight p) 1 (pr-slot p) 0 (pr-upload-limit p) 0
-        (pr-pipe-retired-count p) 0 (pr-pipe-retired-prev-count p) 0)
-  (dotimes (i 8) (setf (aref (pr-skip-why p) i) 0 (aref (pr-no-format-codes p) i) 0))
-  (dotimes (i 4) (setf (aref (pr-pass-color p) i) 0))
-  (dotimes (i (present-max-images)) (setf (aref (pr-sampled p) i) 0))
-  nil)
+  (present-reset-common p))
 
 (defun present-open (width height mode)
   "Open the device and a WIDTH x HEIGHT window (MODE 1), an offscreen image
@@ -299,34 +160,6 @@
   (present-upload-room p (min (* 32 1024 1024) (floor (pr-upload-chunk p) 4)))
   nil)
 
-(defun present-upload-chunk-at (p at)
-  "fill the upload space from AT within the active slot's range"
-  (declare (type present p) (type u32 at))
-  (let* ((chunk (max 1 (pr-upload-chunk p)))
-         (k (floor at chunk))
-         (chunk-end (* (+ k 1) chunk)))
-    (setf (pr-upload p) at
-          (pr-upload-size p) (min (pr-upload-limit p) chunk-end)
-          (pr-upload-buffer p) (aref (pr-upload-buffers p) (min k 7))))
-  nil)
-
-(defun present-upload-room (p bytes)
-  "BYTES of room in the chunk being filled, or the next chunk in the active slot (if there is one)"
-  (declare (type present p) (type u32 bytes))
-  (when (and (> (+ (pr-upload p) bytes) (pr-upload-size p)) (< (pr-upload-size p) (pr-upload-limit p)))
-    (present-upload-chunk-at p (pr-upload-size p)))
-  nil)
-
-(defun present-upload-buffer-of (p at)
-  "the buffer of the chunk that offset AT of the upload space falls in"
-  (declare (type present p) (type u32 at))
-  (aref (pr-upload-buffers p) (min 7 (floor at (max 1 (pr-upload-chunk p))))))
-
-(defun present-upload-local (p at)
-  "offset AT of the upload space in its chunk's buffer"
-  (declare (type present p) (type u32 at))
-  (mod at (max 1 (pr-upload-chunk p))))
-
 (defun present-destroy-retired (p)
   (declare (type present p))
   (if (= (pr-in-flight p) 2)
@@ -353,20 +186,6 @@
     (when (= (pr-open p) 1)
       (host-vkp-video-mode width height)))
   nil)
-
-(defun present-fit-rect (sw sh aw ah)
-  "the place of a picture of aspect AW:AH in a shown image SW x SH: the largest of that shape, centred, as x |
-   y << 16 | w << 32 | h << 48; 0 (all of it) when AW or AH is 0"
-  (declare (type u32 sw sh aw ah))
-  (if (or (= aw 0) (= ah 0) (= sw 0) (= sh 0))
-      0
-      (let* ((wide (if (> (* sw ah) (* sh aw)) 1 0))
-             (w (if (= wide 1) (min sw (floor (+ (* sh aw) (floor ah 2)) ah)) sw))
-             (h (if (= wide 1) sh (min sh (floor (+ (* sw ah) (floor aw 2)) aw))))
-             (x (floor (- sw w) 2)) (y (floor (- sh h) 2)))
-        (declare (type u64 w h x y))
-        (logior (ldb (byte 16 0) x) (ash (ldb (byte 16 0) y) 16) (ash (ldb (byte 16 0) w) 32)
-                (ash (ldb (byte 16 0) h) 48)))))
 
 (defun present-place (p)
   "the picture's place in the shown image for the console's mode, given to the device layer when it changes"
@@ -440,44 +259,14 @@
       (error "present-pass: (attachment read) is no longer a pass restart: ~S" plan))
     1))
 
-(defmacro define-present-surface-names ()
-  "PRESENT-SURFACE-NAME and PRESENT-SURFACE-DEPTH-P of the guests' surface formats, as case tables"
-  (let ((fs (remove-if-not (lambda (f) (and (not (tf-host f)) (intersection '(:color :depth) (tf-usage f))))
-                           *texfmts*)))
-    `(progn
-       (defun present-surface-name (code)
-         "the name of surface format CODE"
-         (declare (type u32 code))
-         (case code ,@(mapcar (lambda (f) `(,(tf-code f) ,(string-downcase (symbol-name (tf-name f))))) fs)
-           (otherwise "?")))
-       (defun present-surface-depth-p (code)
-         "1 when surface format CODE is a depth (and stencil) format"
-         (declare (type u32 code))
-         (case code (,(mapcar #'tf-code (remove-if-not (lambda (f) (member :depth (tf-usage f))) fs)) 1)
-           (otherwise 0))))))
-(define-present-surface-names)
-
 (defun present-no-format (p width height format)
   "say, once for each surface format, that a WIDTH x HEIGHT target of surface format FORMAT
    has no Vulkan format; for a depth format, which depth/stencil formats the device has"
   (declare (type present p) (type u32 width height format))
-  (setf (pr-no-format p) (+ (pr-no-format p) 1))
-  (dotimes (i (pr-no-format-said p))
-    (when (= (aref (pr-no-format-codes p) i) format)
-      (return-from present-no-format nil)))
-  (when (< (pr-no-format-said p) 8)
-    (setf (aref (pr-no-format-codes p) (pr-no-format-said p)) format
-          (pr-no-format-said p) (+ (pr-no-format-said p) 1))
-    (host-write-string "present: render target ")
-    (host-write-udec width) (host-write-string "x") (host-write-udec height)
-    (host-write-string " of surface format ")
-    (host-write-string (present-surface-name format))
-    (host-write-string " (#x") (host-write-hex format 5)
-    (host-write-string ") has no Vulkan format under this build's limits; not made")
-    (host-newline)
-    (when (= (present-surface-depth-p format) 1)
-      ;; on the error stream: it is the device's, and the GPU tests compare the output
-      (host-vkp-say-depth-formats)))
+  (when (and (= (present-note-no-format p width height format "Vulkan") 1)
+             (= (present-surface-depth-p format) 1))
+    ;; on the error stream: it is the device's, and the GPU tests compare the output
+    (host-vkp-say-depth-formats))
   nil)
 
 (defmacro define-present-depth-pick ()
@@ -509,10 +298,10 @@
   "the image of the surface at ADDRESS, of surface format FORMAT (a guest format code) -> its
    number, 0 when it cannot be made"
   (declare (type present p) (type u64 address) (type u32 width height format))
-  (dotimes (i (pr-target-count p))
-    (when (and (= (aref (pr-target-address p) i) address) (= (aref (pr-target-format p) i) format)
-               (= (aref (pr-target-width p) i) width) (= (aref (pr-target-height p) i) height))
-      (return-from present-target (aref (pr-target-image p) i))))
+  (let ((found (present-target-find p address width height format)))
+    (declare (type u32 found))
+    (unless (= found 0)
+      (return-from present-target found)))
   (when (= (present-surface-vk-format format) 0)
     (present-no-format p width height format)
     (return-from present-target 0))
@@ -520,15 +309,10 @@
   (present-end-pass p)
   (let ((image (host-vkp-image width height (present-surface-vk-format format))))
     (unless (= image 0)
-      (let ((slot (if (< (pr-target-count p) (present-targets))
-                      (prog1 (pr-target-count p) (setf (pr-target-count p) (+ (pr-target-count p) 1)))
-                      (prog1 (pr-target-next p)
-                        (setf (pr-target-next p) (mod (+ (pr-target-next p) 1) (present-targets)))))))
-        (unless (= (aref (pr-target-image p) slot) 0)
-          (host-vkp-image-free (aref (pr-target-image p) slot)))
-        (setf (aref (pr-target-address p) slot) address (aref (pr-target-format p) slot) format
-              (aref (pr-target-width p) slot) width (aref (pr-target-height p) slot) height
-              (aref (pr-target-image p) slot) image)))
+      (let ((evicted (present-target-store p address width height format image)))
+        (declare (type u32 evicted))
+        (unless (= evicted 0)
+          (host-vkp-image-free evicted))))
     image))
 
 (defun present-target-forget (p address)
@@ -746,18 +530,14 @@
 
 ;;; ---- pipelines and the upload buffer ----------------------------------------------------------
 
-(defun present-align (p)
-  (declare (type present p))
-  (setf (pr-upload p) (logand (+ (pr-upload p) 15) (lognot 15)))
-  (pr-upload p))
-
 (defun present-pipeline (p gfx)
   "the pipeline of state GFX, from the cache or made -> its handle, 0 on failure"
   (declare (type present p) (type gfx gfx))
-  (let ((key (present-pipeline-key gfx)))
-    (dotimes (i (pr-pipe-count p))
-      (when (= (aref (pr-pipe-key p) i) key)
-        (return-from present-pipeline (aref (pr-pipe-handle p) i))))
+  (let* ((key (present-pipeline-key gfx))
+         (cached (present-pipeline-find p key)))
+    (declare (type u64 key cached))
+    (unless (= cached 0)
+      (return-from present-pipeline cached))
     ;; the cache full and every slot already evicted once in this frame: no pipeline (a skip), as the evicted
     ;; ones may still be in the frame's commands
     (unless (present-pipeline-room-p p)
@@ -767,31 +547,4 @@
       (unless (= handle 0)
         (present-pipeline-store p key handle))
       handle)))
-
-(defun present-pipeline-room-p (p)
-  "T when the cache can take one more pipeline in this frame"
-  (declare (type present p))
-  (or (< (pr-pipe-count p) (present-pipelines)) (< (pr-pipe-retired-count p) (present-pipelines))))
-
-(defun present-pipeline-store (p key handle)
-  "keep HANDLE under KEY: in a free slot, else in the next by round robin, whose pipeline is retired (destroyed when
-   the next frame begins, the GPU done with this one)"
-  (declare (type present p) (type u64 key handle))
-  (let ((slot (if (< (pr-pipe-count p) (present-pipelines))
-                  (prog1 (pr-pipe-count p) (setf (pr-pipe-count p) (+ (pr-pipe-count p) 1)))
-                  (let ((s (pr-pipe-next p)))
-                    (setf (pr-pipe-next p) (mod (+ s 1) (present-pipelines))
-                          (aref (pr-pipe-retired p) (pr-pipe-retired-count p)) (aref (pr-pipe-handle p) s)
-                          (pr-pipe-retired-count p) (+ (pr-pipe-retired-count p) 1))
-                    s))))
-    (setf (aref (pr-pipe-key p) slot) key (aref (pr-pipe-handle p) slot) handle)
-    nil))
-
-(defun present-skip (p why)
-  "a draw not made; WHY counts in PR-SKIP-WHY: 0 programs, 1 no rendering or an empty
-   viewport or scissor, 2 indices, 3 vertex input, 4 pipeline"
-  (declare (type present p) (type u8 why))
-  (setf (pr-skipped p) (+ (pr-skipped p) 1)
-        (aref (pr-skip-why p) why) (+ (aref (pr-skip-why p) why) 1))
-  nil)
 
