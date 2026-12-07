@@ -174,4 +174,19 @@
   (check "  the pages: R, Locked" (query +h+) (list 0 +h+ #x2000 5 1 1))
   (handle-close h))
 (check "the heap freed" (heap 0) (list 0 +h+))
+;; UnmapTransferMemory: NotImplemented 33 = 4201, as ScarletNX's stub answers
+(check "UnmapTransferMemory" (call #'svc-unmap-transfer-memory 0 +h+ #x1000) #x4201)
+;; GetSystemTick: the system counter, which does not go back
+(let* ((a (call #'svc-get-system-tick)) (b (call #'svc-get-system-tick)))
+  (check "GetSystemTick twice: the second not less" (>= b a) t))
+;; Break and ReturnFromException ([SCARLETNX] svc.c, svc_break): a reason with bit 31 is a notice; another ends
+;; the process (the log names the reason and the info's text)
+(put-bytes #x07FFE100 "an assert's text")
+(call #'svc-break #x80000000 #x07FFE100 16)
+(check "Break with bit 31: the process goes on" *k-exit* 0)
+(call #'svc-break 0 #x07FFE100 16)
+(check "Break with reason 0: the process ends" *k-exit* 1)
+(setq *k-exit* 0)
+(call #'svc-return-from-exception #xCAFE)
+(check "ReturnFromException: the process ends" *k-exit* 1)
 (format t "~D wrong~%" *fails*)

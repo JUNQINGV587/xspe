@@ -53,7 +53,7 @@
       (if signed `(signed-byte ,bits) `(unsigned-byte ,bits)))))
 
 (defmacro defsvc (name &body body)
-  (let* ((*svc-package* (symbol-package name))
+  (let* ((*svc-package* (if (eq (symbol-package name) (find-package :cl)) *package* (symbol-package name))) ; BREAK
          (decl (svc-decl-named name))
          (number (first decl))
          (plist (fourth decl))
@@ -73,7 +73,7 @@
          ,(if void
               `(progn ,@body nil)
               `(let ((,result (progn ,@body)))
-                 (declare (type (unsigned-byte 32) ,result))
+                 (declare (type (unsigned-byte ,(if (= (svc-type-bits (getf plist :ret)) 64) 64 32)) ,result))
                  (setf (aref (a64-x cpu) ,(first (getf plist :ret64))) ,result)
                  ,@(mapcar (lambda (a)
                              `(setf (aref (a64-x cpu) ,(first (fourth a)))

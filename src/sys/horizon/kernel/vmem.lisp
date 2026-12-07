@@ -462,9 +462,11 @@
 (defparameter *tmem-addr* (make-array 16 :element-type '(unsigned-byte 64) :initial-element 0))
 (defparameter *tmem-size* (make-array 16 :element-type '(unsigned-byte 64) :initial-element 0))
 (defparameter *tmem-refs* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *tmem-said* 0)     ; 1 once the log says that UnmapTransferMemory is not implemented
 
 (defun tmem-reset ()
   (dotimes (i tmem-max) (setf (aref *tmem-addr* i) 0 (aref *tmem-size* i) 0 (aref *tmem-refs* i) 0))
+  (setq *tmem-said* 0)
   nil)
 
 (defun tmem-unref (m)
@@ -499,6 +501,15 @@
                          (t (setf (aref *tmem-addr* m) address (aref *tmem-size* m) size (aref *tmem-refs* m) 1)
                             (setq out-handle h)
                             rc-ok)))))))))
+
+;; svcUnmapTransferMemory: a stub in ScarletNX's hos.svc, which answers NotImplemented (33) with a line in the log.
+;; MapTransferMemory has no body here either, so no transfer memory is ever mapped
+(defconstant rc-not-implemented #x4201)
+(defsvc unmap-transfer-memory
+  (when (= *tmem-said* 0)
+    (setq *tmem-said* 1)
+    (say 1 "kernel: UnmapTransferMemory is not implemented (as in ScarletNX): NotImplemented"))
+  rc-not-implemented)
 
 ;; svcOutputDebugString: the program's text, to the log. The console gives it to a debugger, and with none it
 ;; returns. As [SCARLETNX] src/nx/hle/svc/svc.c (output_debug_string): 4096 bytes at most, those the program can

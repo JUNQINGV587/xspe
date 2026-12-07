@@ -493,3 +493,33 @@
 (defsvc exit-process
   (setq *k-exit* 1)
   (sched-kill-all))
+
+;; svcGetSystemTick: CNTPCT_EL0, the system counter at 19.2 MHz (ScarletNX's guest_ticks)
+(defsvc get-system-tick
+  (a64-counter cpu))
+
+;; svcBreak (ScarletNX's svc_break): a reason with bit 31 set is a notice, and the call returns. Any other ends the
+;; process, as the console does with no debugger: the log names the reason, the info and its size, and the info's
+;; text when it is ASCII (4 bytes or more, 0x400 at most, as far as it is mapped)
+(defsvc break
+  (when (= (logand break-reason #x80000000) 0)
+    (let* ((n (if (and (> size 0) (<= size #x400)) (vm-readable-len arg size) 0)) (len 0))
+      (declare (type (unsigned-byte 64) n len))
+      (loop while (and (< len n) (>= (wr8 (+ arg len)) 32) (< (wr8 (+ arg len)) 127)) do (setq len (+ len 1)))
+      (say 0 "nx: svcBreak, reason " (hex break-reason 8) ", info " (hex arg 10) ", " (udec size) " bytes")
+      (when (and (>= len 4) (or (= len n) (= (wr8 (+ arg len)) 0)))
+        (let* ((top *stage-top*) (buf (stage-alloc (wrap 32 len))))
+          (declare (type (unsigned-byte 64) top buf))
+          (when (/= buf 0)
+            (dotimes (i len) (mem-write 8 (+ buf i) (wr8 (+ arg i))))
+            (say 0 "nx:   info: " (text buf (wrap 32 len))))
+          (setq *stage-top* top))))
+    (setq *k-exit* 1)
+    (sched-kill-all)))
+
+;; svcReturnFromException: with no exception handler, the console ends the process (ScarletNX's
+;; svc_ReturnFromException)
+(defsvc return-from-exception
+  (say 0 "nx: ReturnFromException " (hex result 8) " with no exception handler: the process ends")
+  (setq *k-exit* 1)
+  (sched-kill-all))

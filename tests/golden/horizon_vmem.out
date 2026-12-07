@@ -86,5 +86,14 @@ CreateTransferMemory of a heap page, no permission: 0
 CreateTransferMemory, permission R: 0
   the pages: R, Locked: 0 1100000000 2000 5 1 1
 the heap freed: 0 1100000000
+kernel: UnmapTransferMemory is not implemented (as in ScarletNX): NotImplemented
+UnmapTransferMemory: 4201
+GetSystemTick twice: the second not less: T
+Break with bit 31: the process goes on: 0
+nx: svcBreak, reason 00000000, info 0007FFE100, 16 bytes
+nx:   info: an assert's text
+Break with reason 0: the process ends: 1
+nx: ReturnFromException 0000CAFE with no exception handler: the process ends
+ReturnFromException: the process ends: 1
 0 wrong
 [exit 0]

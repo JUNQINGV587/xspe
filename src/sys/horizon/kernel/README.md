@@ -24,14 +24,14 @@ on it (`boot.lisp`).
 | `boot.lisp` | a binary's launch on the kernel (`horizon-boot`: the kernel, IPC and the services reset, the file system's launch, the nn hooks' install, the main thread) and its run (`horizon-run`; a stop is said, and a deadlock names each thread that waits, its wait kind and the word or address it waits on: `horizon-say-waits`), loaded after every area |
 
 The SVCs: CreateThread, StartThread, ExitThread, SleepThread (a sleep, or
-the three yields), GetThreadPriority, SetThreadPriority, GetCurrentProcessorNumber, GetThreadCoreMask,
-SetThreadCoreMask, CloseHandle (of a thread or a session), ExitProcess, ArbitrateLock,
+the three yields), GetThreadPriority, SetThreadPriority, GetCurrentProcessorNumber, GetSystemTick, GetThreadCoreMask,
+SetThreadCoreMask, CloseHandle (of a thread or a session), ExitProcess, Break, ReturnFromException, ArbitrateLock,
 ArbitrateUnlock, WaitProcessWideKeyAtomic, SignalProcessWideKey,
 WaitForAddress, SignalToAddress, WaitSynchronization (on threads and
 events), CancelSynchronization, CreateEvent, SignalEvent, ClearEvent, ResetSignal, MapSharedMemory, UnmapSharedMemory,
 GetInfo (the ids of the regions, the memory and the entropy), SetHeapSize,
 SetMemoryPermission, SetMemoryAttribute, QueryMemory, MapMemory, UnmapMemory,
-CreateTransferMemory, OutputDebugString (the
+CreateTransferMemory, UnmapTransferMemory (NotImplemented, as ScarletNX), OutputDebugString (the
 text in the log, through the staging area). Their
 checks, results and their order are ScarletNX's (`svc.c`, `sync.c`, ported
 from Eden), with the process's defaults before an NPDM says: cores 0-3,
