@@ -29,7 +29,8 @@
 ;;;;    IOC DZC OFC UFC IXC at bits 0-4 are `fflags`' invalid, divide by zero,
 ;;;;    overflow, underflow, inexact, IDC at 7. The A57 traps none (FPCR's
 ;;;;    enables RAZ/WI), so a flag is only set (FP-RAISE); an hle build sets
-;;;;    none, as armfp.lisp (a build constant: docs/design.md, "HLE and LLE").
+;;;;    none, as armfp.lisp (a build constant: docs/design.md, "HLE and LLE"),
+;;;;    but FRINTX's Inexact (FP-RAISE-KEPT), the flag the instruction is for.
 ;;;;
 ;;;; Advanced SIMD runs under FPCR as the scalar FP does (A64 has no
 ;;;; "standard FPSCR value"). Each function takes the state (for the flags)
@@ -42,6 +43,10 @@
 ;; FPSR's cumulative flags: set those of mask X (the `fflags` mask, IDC 128)
 (defmacro fp-raise (x)
   (if (build-has :hle) nil `(set-reg fpsr (logior (reg fpsr) ,x))))
+
+;; the same in every build, an hle one too: a flag its instruction exists to
+;; give (FRINTX's Inexact is all it adds to FRINTI), as QC is kept (simd.lisp)
+(defmacro fp-raise-kept (x) `(set-reg fpsr (logior (reg fpsr) ,x)))
 
 ;; C's controls
 (defmacro fz-p (c) `(= (bit-at ,c 24) 1))
@@ -184,14 +189,16 @@
       (t (if (= nzcv #b0010) 1 0)))))
 
 ;; FPRoundInt: A to an integral value in RM (a core code); the inexact flag
-;; only where EXACT (FRINTX)
+;; only where EXACT (FRINTX), in an hle build too. A number's rounding
+;; raises nothing else, and it is inexact where the result is not the
+;; operand (as bits: a zero keeps its sign)
 (deffp fp-round-int (a (rm (unsigned-byte 3)) (exact bit))
   (let ((x (fp-in fmt c a)))
     (if (fnan-p fmt x)
         (fp-nan1 fmt c x)
-        (progn
-          (fp-raise (logand (fflags fround-int fmt rm x) (if (= exact 1) 31 15)))
-          (fround-int fmt rm x)))))
+        (let ((r (fround-int fmt rm x)))
+          (when (and (= exact 1) (/= r x)) (fp-raise-kept 16))
+          r))))
 
 ;; FPMax, FPMin (MAX 1 or 0): the larger or smaller; of two zeros +0 for
 ;; the maximum, -0 for the minimum. Exact: no flags but IDC and the NaNs'
