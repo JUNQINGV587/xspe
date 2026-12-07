@@ -124,7 +124,8 @@ error naming the form, never a silent default.
 ```
 
 A file is `(name &key count width storage zero zero-reads slot role
-scratch fields uniform doc)`:
+scratch fields uniform doc)`, or a view of other files' bits, `(name &key
+count width alias join doc)`:
 
 | Key | Meaning |
 |---|---|
@@ -138,10 +139,18 @@ scratch fields uniform doc)`:
 | `:scratch t` | the register holds nothing between instructions, only what one instruction writes and reads itself (the PPU's `fpx`, the flags of the last floating-point operation): its writes are no instruction's result, and isel drops them |
 | `:fields` | named fields at their architectural positions (topic 2) |
 | `:uniform t` | one file for a group of states that run together, as a warp's uniform registers (SM86's `ugpr` and `upr`): each state of the group reads the same values, and a write is the group's. Its slot is the group's (a slot macro). isel's front names these files (`guest-uniform-files`), and a value that reads only them, fields and constants is the same in each state (`guest-uniform-value-p`): the cover can keep it once for the group or once in each state (the Switch 2 plan's H2) |
+| `:alias (base lsb)` | a view: register `n` is bits `lsb` to `lsb + width - 1` of `base`'s register `n` (a file declared before it, with the same count). It has no storage: `(reg mm n)` is `(wrap 64 (reg st n))`, `(set-reg mm n v)` writes those bits and keeps the rest of `base`'s register (IA-32's MMX registers on the x87's) |
+| `:join (part ...)` | a view: register `n` is the parts' registers `n`, the first in the low bits; its width is theirs summed. `(set-reg ymm n v)` writes each part its bits (x86-64's `ymm` of `xmm` and `ymmh`) |
 
 `defregs` records the table (`find-regs`, `regs-files`, `regs-file`),
 from which isel's kinds, the verifier's random states and the recompiler's
-register map are derived (topic 10's work). It does not define the struct: the struct stays the ISA's
+register map are derived (topic 10's work). The files with storage are
+`find-regs`'s, the views `regs-views`', and `regs-file` finds either;
+`rf-storage-bits` gives the bits of storage a view's register is. A view
+is one place with what it names: isel reads `(reg mm n)` as the bits of
+`(:rf st n)`, so a write through one name and a read through another are
+one value to symexec and the prover (`isel_rview`), and a view named as a
+place of its own is refused by the prover and the verifier. It does not define the struct: the struct stays the ISA's
 `defstruct`, whose slot names are contracts with other areas
 (`ppu-gpr`, `mips-pc`); `defregs` only names them.
 
@@ -625,6 +634,7 @@ expands the areas' macros. With the ISA in scope (`*isa-context*`,
 |---|---|
 | `(reg F n)`, F of role `:gpr` | `(:reg n)` (as the pre-norm `(gpr n)`) |
 | `(reg F n)`, other files | `(:rf F n)`; a single register `(:rf F)` |
+| `(reg V n)`, `(set-reg V n v)`, V a view (`:alias`, `:join`) | their expansion: the bits of the files V names |
 | `(reg0 F n)` | `(if (= n 0) 0 <reg>)` |
 | `(set-reg F n v)` | `(setf <reg> v)`, inside `(unless (= n 0) ...)` for a `:zero` file |
 | `(set-reg-ext ...)` | its expansion, then as above |

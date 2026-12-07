@@ -1,0 +1,61 @@
+;; register views lowered: rview.lisp's program run as C, its state printed through the storage and through
+;; the views, the same numbers as tests/core/rviewt.lisp's run (core_rview)
+
+(in-package :core)
+
+(defparameter *rvw-code*
+  (make-array (length *rvw-prog*) :element-type '(unsigned-byte 16) :initial-contents *rvw-prog*))
+(macrolet ((decl () `(declaim (type (simple-array (unsigned-byte 16) (,(length *rvw-prog*))) *rvw-code*))))
+  (decl))
+(defvar *rvw* (make-rvw))
+(declaim (type rvw *rvw*))
+
+(defun rvw-hex (x digits)
+  "X (up to 128 bits) in DIGITS hex digits, then a space"
+  (declare (type (unsigned-byte 128) x) (type (unsigned-byte 8) digits))
+  (if (> digits 16)
+      (progn (host-write-hex (ldb (byte 64 64) x) (- digits 16)) (host-write-hex (ldb (byte 64 0) x) 16))
+      (host-write-hex (ldb (byte 64 0) x) digits))
+  (host-write-string " "))
+
+(defun rvw-print (cpu)
+  (declare (type rvw cpu))
+  (host-write-string "gpr ")
+  (dotimes (i 8) (rvw-hex (aref (rvw-gpr cpu) i) 8))
+  (host-write-string "acc ")
+  (rvw-hex (rvw-acc cpu) 8)
+  (host-newline)
+  (host-write-string "st ")
+  (dotimes (i 4) (rvw-hex (aref (rvw-st cpu) i) 20))
+  (host-newline)
+  (host-write-string "vl ")
+  (dotimes (i 2) (rvw-hex (aref (rvw-vl cpu) i) 16))
+  (host-write-string "vh ")
+  (dotimes (i 2) (rvw-hex (aref (rvw-vh cpu) i) 16))
+  (host-newline)
+  (with-isa (rvw)
+    (host-write-string "mm ")
+    (dotimes (i 4) (rvw-hex (reg mm i) 16))
+    (host-write-string "se ")
+    (dotimes (i 4) (rvw-hex (reg se i) 4))
+    (host-newline)
+    (host-write-string "v ")
+    (dotimes (i 2) (rvw-hex (reg v i) 32))
+    (host-write-string "vmid ")
+    (dotimes (i 2) (rvw-hex (reg vmid i) 16))
+    (host-write-string "acch ")
+    (rvw-hex (reg acch) 4)
+    (host-newline)))
+
+(defparameter *rvw-init*
+  (make-array 8 :element-type '(unsigned-byte 32)
+                :initial-contents '(#x00000000 #x11111111 #x2222ABCD #x33333333 #x44444444 #x55555555 #x66666666 #x77777777)))
+(declaim (type (simple-array (unsigned-byte 32) (8)) *rvw-init*))
+
+(define-entry main "main" ()
+  (let ((cpu *rvw*))
+    (dotimes (n 8) (setf (aref (rvw-gpr cpu) n) (aref *rvw-init* n)))
+    (dotimes (i (length *rvw-code*)) (rvw-execute cpu (aref *rvw-code* i)))
+    (rvw-print cpu)))
+
+#-ctil (main)

@@ -6,6 +6,10 @@ xspe_eval_test(isel_tile ${XSPE_CORE} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_SPIRV} ${XS
 xspe_eval_test(isel_spux86l ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_SPUX86} ${CMAKE_CURRENT_LIST_DIR}/spux86l.lisp)
 # the normalized vocabulary as isel reads it (docs/norm.md), on core's test ISA
 xspe_eval_test(isel_norm ${XSPE_CORE} ${XSPE_ISEL_CORE} ${PROJECT_SOURCE_DIR}/tests/core/nisa.lisp ${CMAKE_CURRENT_LIST_DIR}/norm.lisp)
+# register views (DEFREGS :alias, :join) read as the bits of their files: one place, chains through two
+# names proved
+xspe_eval_test(isel_rview ${XSPE_CORE} ${XSPE_ISEL_CORE} ${PROJECT_SOURCE_DIR}/tests/core/rview.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/rview.lisp)
 # the PPU's float instructions under an hle build (the kit's, tests/isa/spu/hlebuild.lisp after core) and what
 # keeps each from x86-64 code (the float work's yardstick)
 xspe_eval_test(isel_ppu_floats ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/../isa/spu/hlebuild.lisp ${XSPE_PPC} ${XSPE_SPU}

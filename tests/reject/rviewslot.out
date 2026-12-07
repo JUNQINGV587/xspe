@@ -1,0 +1,2 @@
+ctil: <src>/src/core/regs.lisp:<line>: register file B of RVX is a view (:ALIAS): it has no storage, so no :SLOT RVX-B: (ERROR "register file ~S of ~S is a view (~S): it has no storage, so no ~S ~S" NAME STATE (IF ALIAS :ALIAS :JOIN) KEY V)
+[exit 1]

@@ -1,0 +1,2 @@
+ctil: <src>/src/core/regs.lisp:<line>: the view C of RVX is 128 bits wide, its parts (A B) are (64 32): 96: (ERROR "the view ~S of ~S is ~D bits wide, its parts ~S are ~S: ~D" (RF-NAME F) STATE W (RF-JOIN F) WS (REDUCE #'+ WS))
+[exit 1]

@@ -45,7 +45,8 @@
   ;; With the ISA in scope (*ISA-CONTEXT*: INSN-CANON binds it), the core's
   ;; register forms become places of their own: a GPR (:reg n), another
   ;; file's register (:rf F n) or (:rf F), a flags field (:flag F f [i]) so
-  ;; that liveness is per field; the forms that only read the state (the
+  ;; that liveness is per field; a view's register (DEFREGS :alias, :join)
+  ;; the bits of the files it names, so a view and its files are one place; the forms that only read the state (the
   ;; model forms, memory in the ISA's order, pc-relative values) are
   ;; expanded, and so is BRANCH-TO: the writes of the control's places
   ;; (npc, or nnpc and taken) that a conditional branch merges like any
@@ -84,6 +85,10 @@
                    (symbol-name (car form)))))
       (cond
         ((null op) :none)
+        ;; a view (DEFREGS :alias, :join) is the bits of the files it names: one place with them
+        ((and (member op '("REG" "REG0" "SET-REG") :test #'string=)
+              (let ((f (canon-file (second form)))) (and f (core::rf-view-p f))))
+         (canon (macroexpand-1 form *canon-env*)))
         ((string= op "REG") (canon-reg (second form) (third form)))
         ((string= op "REG0")
          (let ((n (canon (third form))))

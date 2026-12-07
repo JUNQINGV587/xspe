@@ -74,6 +74,7 @@
     #:defregs #:reg #:reg0 #:set-reg #:set-reg-ext #:find-regs #:regs-file #:regs-files
     #:regfile #:regfile-p #:rf-name #:rf-count #:rf-width #:rf-storage #:rf-zero #:rf-zero-reads
     #:rf-slot #:rf-role #:rf-scratch #:rf-fields #:rf-uniform #:rf-doc
+    #:rf-alias #:rf-join #:rf-view-p #:regs-views #:rf-storage-bits
     ;; flags as registers (regs.lisp): docs/norm.md, topic 2
     #:reg-field #:set-reg-field #:set-reg-fields #:rf-field
     ;; exceptions and traps (exc.lisp): docs/norm.md, topic 3

@@ -20,6 +20,17 @@
 ;;;; table (FIND-REGS) is what isel, the verifier and a recompiler's register
 ;;;; map read. A file's width may be a model form ((model-value :xlen)),
 ;;;; resolved for the model in scope.
+;;;;
+;;;; A file may be a view of others' bits, with no storage of its own:
+;;;;
+;;;;   (mm :count 8 :width 64 :alias (st 0))      MMn is bits 63-0 of the x87's Rn
+;;;;   (ymm :count 16 :width 256 :join (xmm ymmh)) YMMn is XMMn below YMMHn
+;;;;
+;;;; (reg mm n) reads st's bits, (set-reg mm n v) writes them and keeps the
+;;;; rest of Rn; (set-reg ymm n v) writes both parts. A view is one place
+;;;; with what it names: isel reads it as those bits (CANON), so a write
+;;;; through one name and a read through another are one value. FIND-REGS
+;;;; gives the files with storage, REGS-VIEWS the views, REGS-FILE either.
 
 (in-package :core)
 
@@ -42,9 +53,18 @@
     uniform        ; t: one file for a group of states that run together (a
                    ; warp's uniform registers): each state reads the same
                    ; values, and a write is the group's
+    alias          ; (base lsb): a view, register n is bits lsb .. lsb + width - 1 of
+                   ; BASE's register n; no storage of its own
+    join           ; (part ...): a view, register n is the parts' registers n, the
+                   ; first in the low bits; no storage of its own
     doc)
 
   (defvar *regs* (make-hash-table :test 'eq) "state type -> its register files, in order")
+  (defvar *reg-views* (make-hash-table :test 'eq) "state type -> its views (:alias, :join), in order")
+
+  (defun rf-view-p (f)
+    "is file F a view of other files' bits (:alias, :join), with no storage of its own?"
+    (and (or (rf-alias f) (rf-join f)) t))
 
   (defun same-name-p (a b)
     (and (symbolp a) (symbolp b) (string= (symbol-name a) (symbol-name b))))
@@ -54,10 +74,35 @@
     (or (gethash (isa-key key) *regs*)
         (and errorp (error "no register files are declared for ~S (DEFREGS)" key))))
 
+  (defun regs-views (key)
+    "the views (:alias, :join) of KEY's registers, in order"
+    (gethash (isa-key key) *reg-views*))
+
   (defun regs-file (key name &optional (errorp t))
-    "the file NAME (any package) of KEY's registers"
+    "the file NAME (any package) of KEY's registers: one with storage, or a view"
     (or (find name (find-regs key errorp) :key #'rf-name :test #'same-name-p)
+        (find name (regs-views key) :key #'rf-name :test #'same-name-p)
         (and errorp (error "~S has no register file ~S" key name))))
+
+  (defun rf-storage-bits (key f)
+    "-> ((storage-file lsb width at) ...): the bits of storage register n that register n of file F
+     (of KEY) is, its bit AT (from 0) being the storage's bit LSB; a file with storage is all its own"
+    (cond ((rf-alias f)
+           (destructuring-bind (base lsb) (rf-alias f)
+             (let ((w (rf-width f)))
+               (loop for (sf slsb sw sat) in (rf-storage-bits key (regs-file key base))
+                     ;; the base's bits AT .. AT + SW - 1 that fall in LSB .. LSB + W - 1
+                     for lo = (max sat lsb) for hi = (min (+ sat sw) (+ lsb w))
+                     when (< lo hi)
+                       collect (list sf (+ slsb (- lo sat)) (- hi lo) (- lo lsb))))))
+          ((rf-join f)
+           (let ((at 0))
+             (loop for p in (rf-join f)
+                   for pf = (regs-file key p)
+                   append (prog1 (loop for (sf slsb sw sat) in (rf-storage-bits key pf)
+                                       collect (list sf slsb sw (+ at sat)))
+                            (incf at (rf-width pf))))))
+          (t (list (list f 0 (rf-width f) 0)))))
 
   (defun regs-files (key)
     "the names of KEY's register files, in order"
@@ -69,13 +114,63 @@
       (list name lsb width count (or stride width))))
 
   (defun make-regs-file (state spec)
-    (destructuring-bind (name &key count width storage zero zero-reads slot role scratch fields uniform doc) spec
+    (destructuring-bind (name &key count width storage zero zero-reads slot role scratch fields uniform
+                              alias join doc)
+        spec
       (unless width (error "register file ~S of ~S has no :width" name state))
+      (when (or alias join)
+        (loop for (key v) on (cdr spec) by #'cddr
+              unless (member key '(:count :width :alias :join :doc))
+                do (error "register file ~S of ~S is a view (~S): it has no storage, so no ~S ~S"
+                          name state (if alias :alias :join) key v))
+        (when (and alias join)
+          (error "register file ~S of ~S: :alias ~S and :join ~S, a view is one or the other" name state alias join))
+        (unless (or (null alias) (and (consp alias) (= (length alias) 2) (symbolp (first alias))
+                                      (integerp (second alias)) (>= (second alias) 0)))
+          (error "register file ~S of ~S: :alias ~S is not (base-file lsb)" name state alias))
+        (unless (or (null join) (and (consp join) (cdr join) (every #'symbolp join)))
+          (error "register file ~S of ~S: :join ~S is not two files or more" name state join)))
       (make-regfile :name name :count count :width width :storage storage :zero zero
                     :zero-reads zero-reads :role role :scratch scratch :uniform uniform :doc doc
-                    :slot (or slot (intern (concatenate 'string (symbol-name state) "-" (symbol-name name))
-                                           (symbol-package state)))
+                    :alias alias :join join
+                    :slot (unless (or alias join)
+                            (or slot (intern (concatenate 'string (symbol-name state) "-" (symbol-name name))
+                                             (symbol-package state))))
                     :fields (mapcar #'parse-reg-field fields))))
+
+  (defun check-regs-view (state f files)
+    "view F of STATE against FILES, the files declared before it: what it names exists, has its count,
+     and holds its bits"
+    (flet ((base (name)
+             (or (find name files :key #'rf-name :test #'same-name-p)
+                 (error "the view ~S of ~S names ~S, no register file declared before it (before it: ~A)"
+                        (rf-name f) state name (if files (format nil "~S" (mapcar #'rf-name files)) "none")))))
+      (let ((parts (if (rf-alias f) (list (base (first (rf-alias f)))) (mapcar #'base (rf-join f)))))
+        (dolist (p parts)
+          (unless (eql (rf-count p) (rf-count f))
+            (error "the view ~S of ~S has ~S registers, ~S has ~S: a view's register n is its file's register n"
+                   (rf-name f) state (rf-count f) (rf-name p) (rf-count p))))
+        (let ((w (rf-width f)) (ws (mapcar #'rf-width parts)))
+          (when (and (integerp w) (every #'integerp ws))
+            (if (rf-alias f)
+                (unless (<= (+ (second (rf-alias f)) w) (first ws))
+                  (error "the view ~S of ~S is ~D bits at bit ~D of ~S, which has ~D"
+                         (rf-name f) state w (second (rf-alias f)) (rf-name (first parts)) (first ws)))
+                (unless (= w (reduce #'+ ws))
+                  (error "the view ~S of ~S is ~D bits wide, its parts ~S are ~S: ~D"
+                         (rf-name f) state w (rf-join f) ws (reduce #'+ ws)))))))))
+
+  (defun install-regs (state specs)
+    "STATE's files of SPECS: those with storage into *REGS*, the views (checked) into *REG-VIEWS*"
+    (let ((all nil))
+      (dolist (spec specs)
+        (let ((f (make-regs-file state spec)))
+          (when (rf-view-p f) (check-regs-view state f (reverse all)))
+          (push f all)))
+      (setq all (nreverse all))
+      (setf (gethash state *regs*) (remove-if #'rf-view-p all)
+            (gethash state *reg-views*) (remove-if-not #'rf-view-p all))
+      state))
 
   (defun env-file (env file form)
     "the register file FILE of the ISA in scope"
@@ -86,16 +181,51 @@
 
 (defmacro defregs (state &rest files)
   "declare the register files of the state type STATE (docs/norm.md, topic 1):
-   each (name &key count width storage zero zero-reads slot role scratch fields uniform doc)"
+   each (name &key count width storage zero zero-reads slot role scratch fields uniform doc), or a view
+   of others' bits (name &key count width alias join doc)"
   `(eval-when (:compile-toplevel :load-toplevel :execute)
-     (setf (gethash ',state *regs*)
-           (mapcar (lambda (spec) (make-regs-file ',state spec)) ',files))
+     (install-regs ',state ',files)
      ',state))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun view-reg (file n)
+    "the read of register N of FILE (nil: its one register)"
+    (if n `(reg ,file ,n) `(reg ,file)))
+
+  (defun view-read (f n env)
+    "register N (nil: the one) of view F, a form over the files it names"
+    (if (rf-alias f)
+        (destructuring-bind (base lsb) (rf-alias f)
+          (let ((w (rf-static-width f env)))
+            (if (= lsb 0) `(wrap ,w ,(view-reg base n)) `(bit-field ,(view-reg base n) ,lsb ,w))))
+        (let ((at 0) (acc nil))
+          (dolist (p (rf-join f) acc)
+            (let ((pw (rf-static-width (env-file env p `(reg ,(rf-name f))) env)))
+              (setq acc (if acc `(dpb ,(view-reg p n) (byte ,pw ,at) ,acc) (view-reg p n)))
+              (incf at pw))))))
+
+  (defun view-write (f n v env)
+    "the write of V to register N (nil: the one) of view F: an alias's base keeps its other bits, a
+     join's parts take theirs"
+    (let* ((g (if (atom n) n (gensym "N"))) (x (if (atom v) v (gensym "V")))
+           (binds (append (unless (atom n) `((,g ,n))) (unless (atom v) `((,x ,v)))))
+           (set (lambda (file val) (if g `(set-reg ,file ,g ,val) `(set-reg ,file ,val))))
+           (w (if (rf-alias f)
+                  (destructuring-bind (base lsb) (rf-alias f)
+                    (funcall set base `(dpb ,x (byte ,(rf-static-width f env) ,lsb) ,(view-reg base g))))
+                  (let ((at 0))
+                    `(progn ,@(loop for p in (rf-join f)
+                                    for pw = (rf-static-width (env-file env p `(set-reg ,(rf-name f))) env)
+                                    collect (funcall set p (if (= at 0) `(wrap ,pw ,x) `(bit-field ,x ,at ,pw)))
+                                    do (incf at pw))
+                            nil)))))
+      (if binds `(let ,binds ,w) w))))
 
 ;; (reg file n) / (reg file): a register's value
 (defmacro reg (file &optional (n nil n-p) &environment env)
   (let ((f (env-file env file `(reg ,file))))
-    (cond ((not (rf-count f))
+    (cond ((and (rf-view-p f) (eq (and (rf-count f) t) n-p)) (view-read f (and n-p n) env))
+          ((not (rf-count f))
            (when n-p (error "~S is one register: (reg ~S) takes no number" file file))
            `(,(rf-slot f) cpu))
           ((not n-p) (error "(reg ~S) needs a register number" file))
@@ -117,7 +247,9 @@
 ;; memory or of a device) happens for the zero register too
 (defmacro set-reg (file n-or-v &optional (v nil v-p) &environment env)
   (let ((f (env-file env file `(set-reg ,file))))
-    (cond ((not (rf-count f))
+    (cond ((and (rf-view-p f) (eq (and (rf-count f) t) v-p))
+           (if v-p (view-write f n-or-v v env) (view-write f nil n-or-v env)))
+          ((not (rf-count f))
            (when v-p (error "~S is one register: (set-reg ~S v)" file file))
            `(progn (setf (,(rf-slot f) cpu) ,n-or-v) nil))
           ((not v-p) (error "(set-reg ~S n v) needs a register number and a value" file))

@@ -1,0 +1,35 @@
+mmw: ((LET ((#:G1 (LOGIOR (ASH (:REG CORE::RA) 32) (:REG CORE::RB)))) (SETF (:RF CORE::ST CORE::RD) (DPB #:G1 (BYTE 64 0) (:RF CORE::ST CORE::RD)))) (SETF (:RF CORE::ST CORE::RD) (DPB 65535 (BYTE 16 64) (:RF CORE::ST CORE::RD))))
+  writes (((:PLACE (:RF CORE::ST CORE::RD)) DPB (LOGIOR (ASH (:REG CORE::RA) 32) (:REG CORE::RB)) (BYTE 64 0) (:RF CORE::ST CORE::RD)) ((:PLACE (:RF CORE::ST CORE::RD)) DPB 65535 (BYTE 16 64) (DPB (LOGIOR (ASH (:REG CORE::RA) 32) (:REG CORE::RB)) (BYTE 64 0) (:RF CORE::ST CORE::RD))))
+mmr: ((SETF (:REG CORE::RD) (WRAP 32 (WRAP 64 (:RF CORE::ST CORE::RB)))) (SETF (:REG (WRAP 3 (+ CORE::RD 1))) (BIT-FIELD (WRAP 64 (:RF CORE::ST CORE::RB)) 32 32)))
+  writes (((:REG CORE::RD) WRAP 32 (WRAP 64 (:RF CORE::ST CORE::RB))) ((:REG (WRAP 3 (+ CORE::RD 1))) BIT-FIELD (WRAP 64 (:RF CORE::ST CORE::RB)) 32 32))
+str: ((SETF (:REG CORE::RD) (WRAP 32 (:RF CORE::ST CORE::RB))))
+  writes (((:REG CORE::RD) WRAP 32 (:RF CORE::ST CORE::RB)))
+stw: ((SETF (:RF CORE::ST CORE::RD) (:REG CORE::RA)))
+  writes (((:PLACE (:RF CORE::ST CORE::RD)) :REG CORE::RA))
+vmr: ((SETF (:REG CORE::RD) (WRAP 32 (BIT-FIELD (DPB (:RF CORE::VH CORE::RB) (BYTE 64 64) (:RF CORE::VL CORE::RB)) 32 64))) (SETF (:REG (WRAP 3 (+ CORE::RD 1))) (BIT-FIELD (BIT-FIELD (DPB (:RF CORE::VH CORE::RB) (BYTE 64 64) (:RF CORE::VL CORE::RB)) 32 64) 32 32)))
+  writes (((:REG CORE::RD) WRAP 32 (BIT-FIELD (DPB (:RF CORE::VH CORE::RB) (BYTE 64 64) (:RF CORE::VL CORE::RB)) 32 64)) ((:REG (WRAP 3 (+ CORE::RD 1))) BIT-FIELD (BIT-FIELD (DPB (:RF CORE::VH CORE::RB) (BYTE 64 64) (:RF CORE::VL CORE::RB)) 32 64) 32 32))
+vmw: ((LET ((#:G1 (LOGIOR (ASH (:REG CORE::RA) 32) (:REG CORE::RB)))) (LET ((#:G2 (DPB #:G1 (BYTE 64 32) (DPB (:RF CORE::VH CORE::RD) (BYTE 64 64) (:RF CORE::VL CORE::RD))))) (PROGN (SETF (:RF CORE::VL CORE::RD) (WRAP 64 #:G2)) (SETF (:RF CORE::VH CORE::RD) (BIT-FIELD #:G2 64 64)) NIL))))
+  writes (((:PLACE (:RF CORE::VL CORE::RD)) WRAP 64 (DPB (LOGIOR (ASH (:REG CORE::RA) 32) (:REG CORE::RB)) (BYTE 64 32) (DPB (:RF CORE::VH CORE::RD) (BYTE 64 64) (:RF CORE::VL CORE::RD)))) ((:PLACE (:RF CORE::VH CORE::RD)) BIT-FIELD (DPB (LOGIOR (ASH (:REG CORE::RA) 32) (:REG CORE::RB)) (BYTE 64 32) (DPB (:RF CORE::VH CORE::RD) (BYTE 64 64) (:RF CORE::VL CORE::RD))) 64 64))
+ahw: ((LET ((#:G1 (WRAP 16 (:REG CORE::RA)))) (SETF (:RF CORE::ACC) (DPB #:G1 (BYTE 16 16) (:RF CORE::ACC)))))
+  writes (((:PLACE (:RF CORE::ACC)) DPB (WRAP 16 (:REG CORE::RA)) (BYTE 16 16) (:RF CORE::ACC)))
+ahr: ((SETF (:REG CORE::RD) (BIT-FIELD (:RF CORE::ACC) 16 16)))
+  writes (((:REG CORE::RD) BIT-FIELD (:RF CORE::ACC) 16 16))
+ahx: ((LET ((#:G1 (DPB (:REG CORE::RA) (BYTE 32 0) (WRAP 64 (:RF CORE::ST 0))))) (SETF (:RF CORE::ST 0) (DPB #:G1 (BYTE 64 0) (:RF CORE::ST 0)))))
+  writes (((:PLACE (:RF CORE::ST 0)) DPB (DPB (:REG CORE::RA) (BYTE 32 0) (WRAP 64 (:RF CORE::ST 0))) (BYTE 64 0) (:RF CORE::ST 0)))
+mm then se: places ((:PLACE (:RF CORE::ST 1)) (:PLACE (:RF CORE::ST 1)) (:REG 0) (:REG 7))
+R1 is r5:r6 below #xFFFF: proved
+R1 keeps its old exponent (false): refuted
+r0, R1's low word read through the storage, is r6: proved
+r7, MM1's high word, is r5: proved
+r7 is r6 (false): refuted
+r3, MM2's bits 63-48 after R2 is written, is r1's low half: proved
+r4, R2's bits 79-64 after MM2 is cleared, are r1's bits 31-16: proved
+R2 after MM2 is cleared is r1's high half above 64 zeros: proved
+v then vmid: places ((:PLACE (:RF CORE::VL 1)) (:PLACE (:RF CORE::VH 1)) (:REG 4) (:REG 5) (:PLACE (:RF CORE::VL 0)) (:PLACE (:RF CORE::VH 0)))
+r4, V1's bits 63-32, is r1: proved
+r5, V1's bits 95-64, is r2: proved
+r5 is r1 (false): refuted
+VL0 is r7 above VL0's low word: proved
+VH0 is VH0's high word above r6: proved
+a view named as a place: unsupported
+[exit 0]

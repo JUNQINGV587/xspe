@@ -1,0 +1,2 @@
+ctil: <src>/src/core/regs.lisp:<line>: the view MM of RVX has 16 registers, ST has 8: a view's register n is its file's register n: (ERROR "the view ~S of ~S has ~S registers, ~S has ~S: a view's register n is its file's register n" (RF-NAME F) STATE (RF-COUNT F) (RF-NAME P) (RF-COUNT P))
+[exit 1]

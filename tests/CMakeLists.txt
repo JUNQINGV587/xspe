@@ -170,6 +170,8 @@ xspe_eval_test(core_fmalias ${XSPE_CORE} ${xspe_tests}/core/fmalias.lisp ${xspe_
 xspe_eval_test(core_aliasedge ${XSPE_CORE} ${xspe_tests}/core/aliasedge.lisp ${xspe_tests}/core/run.lisp)
 # the normalized vocabulary (docs/norm.md) on a test ISA, evaluated and lowered
 xspe_eval_test(core_norm ${XSPE_CORE} ${xspe_tests}/core/nisa.lisp ${xspe_tests}/core/norm.lisp)
+# register files that are views of others' bits (DEFREGS :alias, :join), evaluated and lowered (lower_rview)
+xspe_eval_test(core_rview ${XSPE_CORE} ${xspe_tests}/core/rview.lisp ${xspe_tests}/core/rviewt.lisp)
 xspe_eval_test(core_float ${XSPE_CORE} ${xspe_tests}/core/float.lisp)
 # SEXT with a run-time width (src/core/bits.lisp), evaluated and lowered (lower_sextw)
 xspe_eval_test(core_sextw ${XSPE_CORE} ${xspe_tests}/core/sextw.lisp ${xspe_tests}/core/run.lisp)
@@ -460,6 +462,7 @@ xspe_lower_test(sextw ${XSPE_CORE} ${xspe_tests}/core/sextw.lisp)
 xspe_lower_test(logten ${XSPE_CORE} ${xspe_tests}/core/logten.lisp)
 xspe_lower_test(fltwide ${XSPE_CORE} ${xspe_tests}/core/fltwide.lisp)
 xspe_lower_test(norm ${XSPE_CORE} ${xspe_tests}/core/nisa.lisp ${CMAKE_CURRENT_SOURCE_DIR}/lower/norm.lisp)
+xspe_lower_test(rview ${XSPE_CORE} ${xspe_tests}/core/rview.lisp ${CMAKE_CURRENT_SOURCE_DIR}/lower/rview.lisp)
 
 # The IEEE primitives against the host's C floats: tests/core/fltdiff.c
 # writes random cases in each rounding mode with the host's results and

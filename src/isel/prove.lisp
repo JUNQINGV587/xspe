@@ -442,8 +442,12 @@
   (defun prove-file (x)
     "the register file X ((:rf F ...) or (:flag F ...)) names, of *PROVE-ISA*"
     (unless *prove-isa* (unprovable "a register file with no ISA in scope (*PROVE-ISA*)" x))
-    (or (core::regs-file *prove-isa* (second x) nil)
-        (unprovable (format nil "a register file ~S does not declare" *prove-isa*) x)))
+    (let ((f (or (core::regs-file *prove-isa* (second x) nil)
+                 (unprovable (format nil "a register file ~S does not declare" *prove-isa*) x))))
+      ;; CANON reads a view as the bits of its files: one named here would be a second place for them
+      (when (core::rf-view-p f)
+        (unprovable "a view of other files' bits (DEFREGS :alias, :join), not read through CANON" x))
+      f))
 
   (defun rf-input (x)
     "(:rf F n) or (:rf F): an input of F's width; its :zero-reads register 0"

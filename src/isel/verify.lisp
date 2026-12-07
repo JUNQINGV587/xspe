@@ -172,7 +172,11 @@
       (if hit
           (values (car hit) (cdr hit))
           (let* ((f (core::regs-file isa name nil)) (c (find-control isa nil))
-                 (form (cond ((and f (core::rf-count f)) `(aref (,(core::rf-slot f) cpu) n))
+                 (form (cond ((and f (core::rf-view-p f))
+                              (error "~S's ~S is a view of other files' bits (DEFREGS ~S): a state reads its files"
+                                     isa name (if (core::rf-alias f) (list :alias (core::rf-alias f))
+                                                  (list :join (core::rf-join f)))))
+                             ((and f (core::rf-count f)) `(aref (,(core::rf-slot f) cpu) n))
                              (f `(,(core::rf-slot f) cpu))
                              ((and c (member (symbol-name name) '("PC" "NPC") :test #'string=))
                               (getf c (intern (symbol-name name) :keyword)))
