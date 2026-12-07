@@ -8,7 +8,9 @@
  *   2  RtlInitAnsiString, NtOpenFile of D:\data\hello.txt
  *   3  NtReadFile of its 6 bytes
  *   4  NtClose
- *   5  PsCreateSystemThreadEx: the thread stores its context and sets an event
+ *   5  PsCreateSystemThreadEx with 94h bytes of TLS: the thread stores its context when its TLS area
+ *      is right below its stack's base (FS:4 - 94h is KTHREAD.TlsData, as the XAPI's index -25h
+ *      needs), and sets an event
  *   6  KeWaitForSingleObject on the event; the context stored
  *   7  NtWaitForSingleObject on the thread's handle: it has ended
  *   8  NtCreateFile of \Device\Harddisk0\Partition1\out.txt
@@ -167,7 +169,7 @@ static void program(void)
 	push_imm(0); push_imm(0); push_imm(0); push_imm(0x77);
 	fixup[fixups] = pc + 1; fixup_step[fixups++] = 100;                     /* the routine's address */
 	push_imm(0);
-	push_imm(0); push_imm(0); push_imm(0x4000); push_imm(0); push_imm(V_THREAD);
+	push_imm(0); push_imm(0x94); push_imm(0x4000); push_imm(0); push_imm(V_THREAD);
 	call_thunk(PsCreateSystemThreadEx); check_eax(0, 5);
 	/* 6 */
 	push_imm(0); push_imm(0); push_imm(0); push_imm(0); push_imm(V_EVENT);
@@ -314,9 +316,14 @@ static void program(void)
 		push_imm((uint32_t)s); call_thunk(KeBugCheck);
 		b(0xEB); b(0xFE);
 	}
-	/* the thread's routine (stdcall, its context): the context stored, the event set */
+	/* the thread's routine (stdcall, its context): the context stored (plus FS:4 - 94h - TlsData,
+	 * 0 when the TLS area is in its place), the event set */
 	thread_fn = pc;
-	b(0x8B); b(0x44); b(0x24); b(0x04);                                      /* MOV EAX, [ESP+4] */
+	b(0x64); b(0xA1); d(4);                                                  /* MOV EAX, FS:[4] */
+	b(0x2D); d(0x94);                                                        /* SUB EAX, 94h */
+	b(0x64); b(0x8B); b(0x0D); d(0x28);                                      /* MOV ECX, FS:[28h] */
+	b(0x2B); b(0x41); b(0x28);                                               /* SUB EAX, [ECX+28h] */
+	b(0x03); b(0x44); b(0x24); b(0x04);                                      /* ADD EAX, [ESP+4] */
 	mov_mem_eax(V_FLAG);
 	push_imm(0); push_imm(1); push_imm(V_EVENT); call_thunk(KeSetEvent);
 	b(0xC2); b(0x04); b(0x00);                                               /* RET 4 */

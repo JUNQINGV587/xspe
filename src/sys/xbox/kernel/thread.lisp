@@ -227,24 +227,25 @@
       (return i))))
 
 (defun thread-make (i entry stack-size tls-size prio)
-  "thread I at ENTRY with a stack of STACK-SIZE bytes and TLS-SIZE bytes of TLS above it -> T, or NIL
-   when RAM has no room. Its KPCR, KTHREAD and TLS made; its stack empty (the caller pushes)"
+  "thread I at ENTRY with a stack of STACK-SIZE bytes below TLS-SIZE bytes of TLS -> T, or NIL when RAM
+   has no room. Its KPCR, KTHREAD and TLS area (zeros) made; its stack empty (the caller pushes).
+   The TLS area is right below the stack's base (KPCR NtTib.StackBase, FS:4), and KTHREAD's TlsData
+   (28h) is its start, StackBase - TLS-SIZE: the XAPI's thread startup writes there the address of its
+   TLS block (TlsData + 4) and copies the XBE's template after it, and the XBE's TLS index is
+   -(TLS-SIZE / 4), so that [FS:4 + 4 * index] is that address (Mafia's XAPI 5849 writes the index
+   -37 and gives TlsDataSize 94h, read from its code)"
   (declare (type u32 i entry stack-size tls-size prio))
-  (let* ((tls (* 16 (ceiling tls-size 16)))
-         (bytes (* +page+ (ceiling (+ (max stack-size #x4000) 16 tls) +page+)))
+  (let* ((area (* 16 (ceiling tls-size 16)))
+         (bytes (* +page+ (ceiling (+ (max stack-size #x4000) area) +page+)))
          (first (phys-alloc (floor bytes +page+) 0 (- +kernel-phys+ 1) 1 1)))
-    (declare (type u32 tls bytes first))
+    (declare (type u32 area bytes first))
     (when (= first +no-page+) (return-from thread-make nil))
     (let* ((slot (al-add first (floor bytes +page+) +al-system+)) (lo (* first +page+)) (top (+ lo bytes))
-           (tlsdata (- top tls)) (base (- tlsdata 16)) (pcr (kpcr-of i)) (th (ethread-of i)) (c (tcpu i)))
+           (base (- top (- area tls-size))) (tlsdata (- base tls-size))
+           (pcr (kpcr-of i)) (th (ethread-of i)) (c (tcpu i)))
       (declare (type u32 lo top tlsdata base pcr th))
       (setf (aref *t-alloc* i) slot (aref *t-stack* i) lo (aref *t-stack-size* i) bytes (aref *t-tls* i) tlsdata)
       (mem-zero lo bytes)
-      ;; the TLS block: the XBE's template, then its zero fill (the rest is 0 already)
-      (when (> tls 0)
-        (dotimes (k (min tls (- *xbe-tls-end* *xbe-tls-start*)))
-          (wr8 (+ tlsdata k) (rd8 (+ *xbe-tls-start* k)))))
-      (wr32 base tlsdata)
       ;; the KPCR
       (mem-zero pcr #x400)
       (wr32 pcr #xFFFFFFFF) (wr32 (+ pcr 4) base) (wr32 (+ pcr 8) lo) (wr32 (+ pcr #x18) pcr)
@@ -256,7 +257,7 @@
       (wr32 (+ th #x1C) base) (wr32 (+ th #x20) lo) (wr32 (+ th #x28) tlsdata) (wr8 (+ th #x32) prio)
       ;; the CPU
       (dotimes (r 8) (setf (gr c r) 0))
-      (setf (gr c 4) base (i386-eip c) entry (i386-eflags c) #x202 (i386-fsbase c) pcr (i386-gsbase c) 0
+      (setf (gr c 4) tlsdata (i386-eip c) entry (i386-eflags c) #x202 (i386-fsbase c) pcr (i386-gsbase c) 0
             (i386-fault c) 0)
       (setf (aref *t-state* i) +t-ready+ (aref *t-prio* i) prio (aref *t-seq* i) (next-seq) (aref *t-wake-at* i) 0
             (aref *t-handle* i) 0)
@@ -483,13 +484,19 @@
   (handles-reset)
   (io-reset)
   (mem-zero +kpcr-base+ #x20000)
-  ;; the TLS index: 0, so that [FS:4 + 0] is the block's address (data.lisp)
-  (unless (= *xbe-tls-index* 0) (wr32 *xbe-tls-index* 0))
-  (let ((tls (+ (- *xbe-tls-end* *xbe-tls-start*) *xbe-tls-zero*)))
+  ;; the first thread's TLS as the XAPI makes its threads' (thread-make): the address of the block, then
+  ;; the XBE's template and its zero fill; the index -(the area / 4) *(unverified: the kernel's own first
+  ;; thread)*
+  (let ((tls (* 4 (ceiling (+ 4 (- *xbe-tls-end* *xbe-tls-start*) *xbe-tls-zero*) 4))))
+    (declare (type u32 tls))
     (unless (thread-make 0 *xbe-entry* (max *xbe-stack* #x10000) tls +base-priority+)
       (say 0 "kernel: no room in RAM for the main thread's stack")
       (cpu-stop 1)
       (return-from hle-boot nil))
+    (let ((td (aref *t-tls* 0)))
+      (wr32 td (+ td 4))
+      (dotimes (k (- *xbe-tls-end* *xbe-tls-start*)) (wr8 (+ td 4 k) (rd8 (+ *xbe-tls-start* k)))))
+    (unless (= *xbe-tls-index* 0) (wr32 *xbe-tls-index* (- #x100000000 (floor tls 4))))
     (thread-push 0 (+ +trap-base+ (* 4 +trap-thread-end+))))
   (if (thread-make +dpc-thread+ 0 #x4000 0 32)
       (progn (setq *dpc-top* (gr (tcpu +dpc-thread+) 4) *threads-made* (- *threads-made* 1)

@@ -20,8 +20,9 @@
 ;;;;
 ;;;; Thread-local storage: the program reads its TLS block's address at
 ;;;; [FS:4 + 4 * [the XBE's TLS index]] (Mafia's XAPI code, read with its
-;;;; disassembly). The kernel sets the index to 0 and NT_TIB.StackBase to a
-;;;; word that holds the block's address (thread.lisp).
+;;;; disassembly). The XAPI sets the index to -(TlsDataSize / 4) and its
+;;;; thread startup writes the block's address at KTHREAD.TlsData, which
+;;;; is StackBase - TlsDataSize (thread.lisp).
 ;;;;
 ;;;; (defkdata "Name" (a) body...) gives the datum export of that name its
 ;;;; contents at A at boot. A datum without one is said at the bind, by
