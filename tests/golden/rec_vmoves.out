@@ -1,0 +1,9 @@
+evex load vmovdqu64.xmm.xmm/m128: a form
+evex store vmovdqu32.xmm/m128.xmm: a form
+evex mov vmovdqa32.xmm.xmm/m128: a form
+vex load vmovdqu.xmm.xmm/m128: a form
+vex store vmovdqu.xmm/m128.xmm: a form
+vex mov vmovdqa.xmm.xmm/m128: a form
+sse load movdqu.xmm.xmm/m128: a form
+sse store movdqu.xmm/m128.xmm: a form
+sse mov movdqa.xmm.xmm/m128: a form

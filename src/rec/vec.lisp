@@ -52,27 +52,25 @@
       (progn name 0)
       `(x86-form-index ',name)))
 
+(defparameter *rec-vmove-forms*
+  ;; unmasked, VMOVDQU64 loads the same 128 bits as VMOVDQU32, whose load form
+  ;; the generated AVX-512 table lacks
+  '((:evex (:load . vmovdqu64.xmm.xmm/m128) (:store . vmovdqu32.xmm/m128.xmm) (:mov . vmovdqa32.xmm.xmm/m128))
+    (:vex (:load . vmovdqu.xmm.xmm/m128) (:store . vmovdqu.xmm/m128.xmm) (:mov . vmovdqa.xmm.xmm/m128))
+    (:sse (:load . movdqu.xmm.xmm/m128) (:store . movdqu.xmm/m128.xmm) (:mov . movdqa.xmm.xmm/m128)))
+  "the x86-64 128-bit move forms per host: EVEX with AVX-512VL (reaches
+   xmm16..xmm31), VEX with AVX, else legacy SSE")
+
 (defmacro rec-vmove-form (kind)
-  "the index of the x86-64 128-bit move form for KIND (:load, :store, or :mov):
-   EVEX (vmovdqu32/vmovdqa32) when AVX-512VL is present (reaches xmm16..xmm31),
-   VEX (vmovdqu/vmovdqa) when AVX is present, else legacy SSE (0 on IA-32)."
+  "the index of the x86-64 128-bit move form for KIND (:load, :store, or :mov)
+   on the build's host (*REC-VMOVE-FORMS*; 0 on IA-32)"
   (if (rec-i386-p)
       (progn kind 0)
-      (let ((name (cond ((isa.x86:model-has-all 'isa.x86::host '(:avx512f :avx512vl))
-                         (ecase kind
-                           (:load 'vmovdqu32.xmm.xmm/m128)
-                           (:store 'vmovdqu32.xmm/m128.xmm)
-                           (:mov 'vmovdqa32.xmm.xmm/m128)))
-                        ((isa.x86:model-has-all 'isa.x86::host '(:avx))
-                         (ecase kind
-                           (:load 'vmovdqu.xmm.xmm/m128)
-                           (:store 'vmovdqu.xmm/m128.xmm)
-                           (:mov 'vmovdqa.xmm.xmm/m128)))
-                        (t
-                         (ecase kind
-                           (:load 'movdqu.xmm.xmm/m128)
-                           (:store 'movdqu.xmm/m128.xmm)
-                           (:mov 'movdqa.xmm.xmm/m128))))))
+      (let* ((tier (cond ((isa.x86:model-has-all 'isa.x86::host '(:avx512f :avx512vl)) :evex)
+                         ((isa.x86:model-has-all 'isa.x86::host '(:avx)) :vex)
+                         (t :sse)))
+             (name (cdr (assoc kind (cdr (assoc tier *rec-vmove-forms*))))))
+        (unless name (error "rec-vmove-form: ~S is not :load, :store or :mov" kind))
         `(x86-form-index ',name))))
 
 ;; an instruction's share of the pool: a block of +rec-max-insns+ never fills it

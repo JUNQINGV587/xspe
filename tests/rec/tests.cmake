@@ -122,6 +122,8 @@ endif()
 set(rec_t ${CMAKE_CURRENT_LIST_DIR})
 set(rec_lisp ${XSPE_CORE} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_SPIRV} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_SPUSPV} ${XSPE_ISEL_X86} ${XSPE_ISEL_PPCX86} ${XSPE_ISEL_SPUX86} ${isel_ppu_plans} ${XSPE_REC})
 xspe_eval_test(rec_enc ${rec_lisp} ${rec_t}/enc.lisp)
+# each host's 128-bit moves name forms the x86 description has (vec.lisp)
+xspe_eval_test(rec_vmoves ${rec_lisp} ${rec_t}/vmoves.lisp)
 # each SPU instruction's price on the CPU host and on the GPU, and programs
 # priced whole at a job chain's parallelism (place.lisp), in the
 # pinned selection: the prices are the same on any building CPU
