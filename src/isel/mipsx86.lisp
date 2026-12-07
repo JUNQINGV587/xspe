@@ -1,9 +1,10 @@
-;;;; mipsx86.lisp - the VR4300, the R3000A, the Allegrex and the RSP on x86-64: their coverings, proved.
+;;;; mipsx86.lisp - the VR4300, the R5900, the R3000A, the Allegrex and the RSP on x86-64: their coverings, proved.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; The pairs of four models of src/isa/mips with the x86-64 host (x86.lisp):
-;;;; the VR4300 (an N64 build's), the R3000A (a PS1 build's), the Allegrex
-;;;; (a PSP build's) and the RSP (an N64 build's other MIPS). For each
+;;;; The pairs of five models of src/isa/mips with the x86-64 host (x86.lisp):
+;;;; the VR4300 (an N64 build's), the R5900 (a PS2 build's), the R3000A (a PS1
+;;;; build's), the Allegrex (a PSP build's) and the RSP (an N64 build's other
+;;;; MIPS). For each
 ;;;; instruction with one GPR result, each conditional branch a block holds
 ;;;; and each load it runs from the machine's memory (guest-mips.lisp), the
 ;;;; guest side gives the value it writes, the generic matcher covers it
@@ -26,6 +27,11 @@
 ;;;;  - a load from RDRAM: the address VA, 64 bits, which the block tests
 ;;;;    itself (a sign-extended 32-bit KSEG0 or KSEG1 address, aligned, in
 ;;;;    RDRAM), and the value V, the loaded bits as the register (:reg 64).
+;;;;
+;;;; The R5900's terms are the VR4300's: its GPRs are 128 bits, but no
+;;;; instruction a block holds natively reads or writes the high 64 (the
+;;;; state's gprhi: the multimedia instructions that use them, LQ and SQ
+;;;; stay the interpreter's), so a GPR is its low 64 bits, a host register.
 ;;;;
 ;;;; The R3000A's terms. A guest GPR is 32 bits [R3000]; a host register of
 ;;;; 64 holds it in its low half, and its high half is not the guest's: the
@@ -63,14 +69,26 @@
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
+  ;; a model with 64-bit registers (the VR4300, the R5900) in the terms above
+  (defun mips-x86-64-value (insn dest e) (list (cons (list :gpr dest) (mips-normal `(wrap 64 ,e) insn 64))))
+  (defun mips-x86-64-cond (insn c) (mips-normal `(b2i ,c) insn 64))
+  (defun mips-x86-64-address (insn va base)
+    (declare (ignore base))
+    (list (cons '(:keep 0) (mips-normal `(wrap 64 ,va) insn 64))))
+
   (define-mips-rec-host :x86 :vr4300
     :title (lambda () "x86-64")
     :bits 64
-    :value (lambda (insn dest e) (list (cons (list :gpr dest) (mips-normal `(wrap 64 ,e) insn 64))))
-    :cond (lambda (insn c) (mips-normal `(b2i ,c) insn 64))
-    :address (lambda (insn va base)
-               (declare (ignore base))
-               (list (cons '(:keep 0) (mips-normal `(wrap 64 ,va) insn 64)))))
+    :value #'mips-x86-64-value
+    :cond #'mips-x86-64-cond
+    :address #'mips-x86-64-address)
+
+  (define-mips-rec-host :x86 :r5900
+    :title (lambda () "x86-64")
+    :bits 64
+    :value #'mips-x86-64-value
+    :cond #'mips-x86-64-cond
+    :address #'mips-x86-64-address)
 
   (defun r3000a-x86-view (insn)
     "((guest (:reg f)) . (wrap 32 (:reg f))) for each register field of

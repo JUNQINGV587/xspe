@@ -286,6 +286,11 @@ xspe_eval_test(isel_vr4300x86 ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/tests/isa/mips/
 xspe_mips_files(isel_r3k r3000a ON)
 xspe_eval_test(isel_r3000ax86 ${XSPE_CORE} ${isel_r3k} ${XSPE_X86}
     ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_MIPSX86} ${CMAKE_CURRENT_LIST_DIR}/r3000ax86.lisp)
+# R5900 -> x86-64, a PS2 build's: the VR4300's terms (a GPR's low 64 bits); every plan proved, each load's
+# address error against the block's alignment test
+xspe_mips_files(isel_eebus r5900 ON)
+xspe_eval_test(isel_r5900x86 ${XSPE_CORE} ${isel_eebus} ${XSPE_X86}
+    ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_MIPSX86} ${CMAKE_CURRENT_LIST_DIR}/r5900x86.lisp)
 # Allegrex -> x86-64, a PSP build's: the R3000A's terms with no load delay; every plan proved, each load's address
 # error against the block's alignment test
 xspe_mips_files(isel_alxbus allegrex ON)

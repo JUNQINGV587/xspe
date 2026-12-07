@@ -1,0 +1,226 @@
+r5900 -> x86-64, cost model znver4
+add [504] when (/= rd 0) unless (= (add-overflow 32 (reg rs) (reg rt)) 1)
+  (gpr rd): (%1 add.r/m32.r32 (reg rs) (reg rt)) (%2 movsxd.r64.r/m32 %1)
+addi [504] when (/= rt 0) unless (= (add-overflow 32 (reg rs) (sext 16 imm)) 1)
+  (gpr rt): (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm))) (%2 movsxd.r64.r/m32 %1)
+addu [504] when (/= rd 0)
+  (gpr rd): (%1 add.r/m32.r32 (reg rs) (reg rt)) (%2 movsxd.r64.r/m32 %1)
+addiu [504] when (/= rt 0)
+  (gpr rt): (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm))) (%2 movsxd.r64.r/m32 %1)
+sub [504] when (/= rd 0) unless (/= (- (sext 32 (reg rs)) (sext 32 (reg rt))) (sext 32 (- (reg rs) (reg rt))))
+  (gpr rd): (%1 sub.r/m32.r32 (reg rs) (reg rt)) (%2 movsxd.r64.r/m32 %1)
+subu [504] when (/= rd 0)
+  (gpr rd): (%1 sub.r/m32.r32 (reg rs) (reg rt)) (%2 movsxd.r64.r/m32 %1)
+and [252] when (/= rd 0)
+  (gpr rd): (%1 and.r/m64.r64 (reg rs) (reg rt))
+or [252] when (/= rd 0)
+  (gpr rd): (%1 or.r/m64.r64 (reg rs) (reg rt))
+xor [252] when (/= rd 0)
+  (gpr rd): (%1 xor.r/m64.r64 (reg rs) (reg rt))
+nor [504] when (/= rd 0)
+  (gpr rd): (%1 or.r/m64.r64 (reg rs) (reg rt)) (%2 not.r/m64 %1)
+andi [252] when (/= rt 0)
+  (gpr rt): (%1 and.r/m64.imm32 (reg rs) imm)
+ori [252] when (/= rt 0)
+  (gpr rt): (%1 or.r/m64.imm32 (reg rs) imm)
+xori [252] when (/= rt 0)
+  (gpr rt): (%1 xor.r/m64.imm32 (reg rs) imm)
+lui [252] when (/= rt 0)
+  (gpr rt):
+srl [504] when (/= rd 0)
+  (gpr rd): (%1 shr.r/m32.imm8 (reg rt) sa) (%2 movsxd.r64.r/m32 %1)
+srlv [1007] when (/= rd 0)
+  (gpr rd): (%1 mov.r/m32.r32 (reg rt)) (%2 and.r/m64.imm32 (reg rs) 31) (%3 shrx.r64a.r/m64.r64b %1 %2) (%4 movsxd.r64.r/m32 %3)
+slt [756] when (/= rd 0)
+  (gpr rd): (%1 (cc cmp.r/m64.r64 setl.r/m8) (reg rs) (reg rt))
+sltu [756] when (/= rd 0)
+  (gpr rd): (%1 (cc cmp.r/m64.r64 setb.r/m8) (reg rs) (reg rt))
+slti [756] when (/= rt 0)
+  (gpr rt): (%1 (cc cmp.r/m64.imm32 setl.r/m8) (reg rs) (sext 16 imm))
+sltiu [1008] when (/= rt 0)
+  (gpr rt): (%1 (cc cmp.r/m64.r64 setb.r/m8) (reg rs) (wrap 64 (sext 16 imm)))
+dadd [252] when (/= rd 0) unless (= (add-overflow 64 (reg rs) (reg rt)) 1)
+  (gpr rd): (%1 add.r/m64.r64 (reg rs) (reg rt))
+daddu [252] when (/= rd 0)
+  (gpr rd): (%1 add.r/m64.r64 (reg rs) (reg rt))
+daddi [252] when (/= rt 0) unless (= (add-overflow 64 (reg rs) (sext 16 imm)) 1)
+  (gpr rt): (%1 add.r/m64.imm32 (reg rs) (sext 16 imm))
+daddiu [252] when (/= rt 0)
+  (gpr rt): (%1 add.r/m64.imm32 (reg rs) (sext 16 imm))
+dsub [252] when (/= rd 0) unless (= (add-overflow 64 (reg rs) (wrap 64 (lognot (reg rt))) 1) 1)
+  (gpr rd): (%1 sub.r/m64.r64 (reg rs) (reg rt))
+dsubu [252] when (/= rd 0)
+  (gpr rd): (%1 sub.r/m64.r64 (reg rs) (reg rt))
+dsll [502] when (/= rd 0)
+  (gpr rd): (%1 sal.r/m64.imm8 (reg rt) sa)
+dsrl [502] when (/= rd 0)
+  (gpr rd): (%1 shr.r/m64.imm8 (reg rt) sa)
+dsra [502] when (/= rd 0)
+  (gpr rd): (%1 sar.r/m64.imm8 (reg rt) sa)
+dsll32 [502] when (/= rd 0)
+  (gpr rd): (%1 sal.r/m64.imm8 (reg rt) (+ sa 32))
+dsrl32 [502] when (/= rd 0)
+  (gpr rd): (%1 shr.r/m64.imm8 (reg rt) (+ sa 32))
+dsra32 [502] when (/= rd 0)
+  (gpr rd): (%1 sar.r/m64.imm8 (reg rt) (+ sa 32))
+dsllv [502] when (/= rd 0)
+  (gpr rd): (%1 shlx.r64a.r/m64.r64b (reg rt) (reg rs))
+dsrlv [502] when (/= rd 0)
+  (gpr rd): (%1 shrx.r64a.r/m64.r64b (reg rt) (reg rs))
+dsrav [502] when (/= rd 0)
+  (gpr rd): (%1 sarx.r64a.r/m64.r64b (reg rt) (reg rs))
+movn [504] when (/= rd 0)
+  (gpr rd): (%1 (cc cmp.r/m64.imm32 cmovne.r64.r/m64) (reg rt) 0 (reg rs) (reg rd))
+movz [504] when (/= rd 0)
+  (gpr rd): (%1 (cc cmp.r/m64.imm32 cmove.r64.r/m64) (reg rt) 0 (reg rs) (reg rd))
+plzcw [3284] when (/= rd 0)
+  (gpr rd): (%1 shr.r/m64.imm8 (reg rs) 32) (%2 not.r/m64 %1) (%3 (cc bt.r/m32.imm8 cmovb.r64.r/m64) %1 31 %2 %1) (%4 lzcnt.r32.r/m32 %3) (%5 dec.r/m32 %4) (%6 sal.r/m64.imm8 %5 32) (%7 vmovq.xmm.r64/m64 %6) (%8 mov.r/m32.r32 (reg rs)) (%9 not.r/m64 %8) (%10 (cc bt.r/m32.imm8 cmovb.r64.r/m64) (reg rs) 31 %9 %8) (%11 lzcnt.r32.r/m32 %10) (%12 dec.r/m64 %11) (%13 vmovd.xmm.r32/m32 %12) (%14 vpor.xmm.xmm.xmm/m128 %7 %13) (%15 vmovq.r64/m64.xmm %14)
+r5900: 42 instructions with one GPR result, 38 covered
+not covered: sll sra sllv srav
+to r0, nothing written (no code): addu addiu subu and or xor nor andi ori xori lui sll srl sra sllv srlv srav slt sltu slti sltiu daddu daddiu dsubu dsll dsrl dsra dsll32 dsrl32 dsra32 dsllv dsrlv dsrav movn movz plzcw
+add: proved
+addi: proved
+addu: proved
+addiu: proved
+sub: proved
+subu: proved
+and: proved
+or: proved
+xor: proved
+nor: proved
+andi: proved
+ori: proved
+xori: proved
+lui: proved
+srl: proved
+srlv: proved
+slt: proved
+sltu: proved
+slti: proved
+sltiu: proved
+dadd: proved
+daddu: proved
+daddi: proved
+daddiu: proved
+dsub: proved
+dsubu: proved
+dsll: proved
+dsrl: proved
+dsra: proved
+dsll32: proved
+dsrl32: proved
+dsra32: proved
+dsllv: proved
+dsrlv: proved
+dsrav: proved
+movn: proved
+movz: proved
+plzcw: proved
+r5900 -> x86-64: 38 coverings, 38 proved, 0 refuted, 0 unknown, 0 unsupported
+beq: when (= (:reg isa.mips::rs) (:reg isa.mips::rt)), target (wrap 32 (+ (isa.mips:mips-pc cpu) 4 (ash (sext 16 isa.mips::offset) 2)))
+bne: when (/= (:reg isa.mips::rs) (:reg isa.mips::rt)), target (wrap 32 (+ (isa.mips:mips-pc cpu) 4 (ash (sext 16 isa.mips::offset) 2)))
+blez: when (<= (sext 64 (:reg isa.mips::rs)) 0), target (wrap 32 (+ (isa.mips:mips-pc cpu) 4 (ash (sext 16 isa.mips::offset) 2)))
+bgtz: when (> (sext 64 (:reg isa.mips::rs)) 0), target (wrap 32 (+ (isa.mips:mips-pc cpu) 4 (ash (sext 16 isa.mips::offset) 2)))
+bltz: when (< (sext 64 (:reg isa.mips::rs)) 0), target (wrap 32 (+ (isa.mips:mips-pc cpu) 4 (ash (sext 16 isa.mips::offset) 2)))
+bgez: when (>= (sext 64 (:reg isa.mips::rs)) 0), target (wrap 32 (+ (isa.mips:mips-pc cpu) 4 (ash (sext 16 isa.mips::offset) 2)))
+bltzal: when (< (sext 64 (:reg isa.mips::rs)) 0), target (wrap 32 (+ (isa.mips:mips-pc cpu) 4 (ash (sext 16 isa.mips::offset) 2))), links ((31 wrap 64 (sext 32 (+ (isa.mips:mips-pc cpu) 8))))
+bgezal: when (>= (sext 64 (:reg isa.mips::rs)) 0), target (wrap 32 (+ (isa.mips:mips-pc cpu) 4 (ash (sext 16 isa.mips::offset) 2))), links ((31 wrap 64 (sext 32 (+ (isa.mips:mips-pc cpu) 8))))
+j: always, target (wrap 32 (logior (logand (+ (isa.mips:mips-pc cpu) 4 0) 4026531840) (ash isa.mips::target 2)))
+jal: always, target (wrap 32 (logior (logand (+ (isa.mips:mips-pc cpu) 4 0) 4026531840) (ash isa.mips::target 2))), links ((31 wrap 64 (sext 32 (+ (isa.mips:mips-pc cpu) 8))))
+beql: when (= (:reg isa.mips::rs) (:reg isa.mips::rt)), likely, target (wrap 32 (+ (isa.mips:mips-pc cpu) 4 (ash (sext 16 isa.mips::offset) 2)))
+bnel: when (/= (:reg isa.mips::rs) (:reg isa.mips::rt)), likely, target (wrap 32 (+ (isa.mips:mips-pc cpu) 4 (ash (sext 16 isa.mips::offset) 2)))
+blezl: when (<= (sext 64 (:reg isa.mips::rs)) 0), likely, target (wrap 32 (+ (isa.mips:mips-pc cpu) 4 (ash (sext 16 isa.mips::offset) 2)))
+bgtzl: when (> (sext 64 (:reg isa.mips::rs)) 0), likely, target (wrap 32 (+ (isa.mips:mips-pc cpu) 4 (ash (sext 16 isa.mips::offset) 2)))
+bltzl: when (< (sext 64 (:reg isa.mips::rs)) 0), likely, target (wrap 32 (+ (isa.mips:mips-pc cpu) 4 (ash (sext 16 isa.mips::offset) 2)))
+bgezl: when (>= (sext 64 (:reg isa.mips::rs)) 0), likely, target (wrap 32 (+ (isa.mips:mips-pc cpu) 4 (ash (sext 16 isa.mips::offset) 2)))
+bltzall: when (< (sext 64 (:reg isa.mips::rs)) 0), likely, target (wrap 32 (+ (isa.mips:mips-pc cpu) 4 (ash (sext 16 isa.mips::offset) 2))), links ((31 wrap 64 (sext 32 (+ (isa.mips:mips-pc cpu) 8))))
+bgezall: when (>= (sext 64 (:reg isa.mips::rs)) 0), likely, target (wrap 32 (+ (isa.mips:mips-pc cpu) 4 (ash (sext 16 isa.mips::offset) 2))), links ((31 wrap 64 (sext 32 (+ (isa.mips:mips-pc cpu) 8))))
+bc1fl: when (= (:flag isa.mips::fcr31 isa.mips::c) 0), likely, target (wrap 32 (+ (isa.mips:mips-pc cpu) 4 (ash (sext 16 isa.mips::offset) 2)))
+bc1tl: when (= (:flag isa.mips::fcr31 isa.mips::c) 1), likely, target (wrap 32 (+ (isa.mips:mips-pc cpu) 4 (ash (sext 16 isa.mips::offset) 2)))
+beq [756]
+  (slot nnpc 32): (%1 (cc cmp.r/m64.r64 sete.r/m8) (reg rs) (reg rt))
+bne [756]
+  (slot nnpc 32): (%1 (cc cmp.r/m64.r64 setne.r/m8) (reg rs) (reg rt))
+blez [756]
+  (slot nnpc 32): (%1 (cc cmp.r/m64.imm32 setle.r/m8) (reg rs) 0)
+bgtz [756]
+  (slot nnpc 32): (%1 (cc cmp.r/m64.imm32 setg.r/m8) (reg rs) 0)
+bltz [756]
+  (slot nnpc 32): (%1 (cc cmp.r/m64.imm32 setl.r/m8) (reg rs) 0)
+bgez [756]
+  (slot nnpc 32): (%1 (cc cmp.r/m64.imm32 setge.r/m8) (reg rs) 0)
+bltzal [756]
+  (slot nnpc 32): (%1 (cc cmp.r/m64.imm32 setl.r/m8) (reg rs) 0)
+bgezal [756]
+  (slot nnpc 32): (%1 (cc cmp.r/m64.imm32 setge.r/m8) (reg rs) 0)
+beql [756]
+  (slot nnpc 32): (%1 (cc cmp.r/m64.r64 sete.r/m8) (reg rs) (reg rt))
+bnel [756]
+  (slot nnpc 32): (%1 (cc cmp.r/m64.r64 setne.r/m8) (reg rs) (reg rt))
+blezl [756]
+  (slot nnpc 32): (%1 (cc cmp.r/m64.imm32 setle.r/m8) (reg rs) 0)
+bgtzl [756]
+  (slot nnpc 32): (%1 (cc cmp.r/m64.imm32 setg.r/m8) (reg rs) 0)
+bltzl [756]
+  (slot nnpc 32): (%1 (cc cmp.r/m64.imm32 setl.r/m8) (reg rs) 0)
+bgezl [756]
+  (slot nnpc 32): (%1 (cc cmp.r/m64.imm32 setge.r/m8) (reg rs) 0)
+bltzall [756]
+  (slot nnpc 32): (%1 (cc cmp.r/m64.imm32 setl.r/m8) (reg rs) 0)
+bgezall [756]
+  (slot nnpc 32): (%1 (cc cmp.r/m64.imm32 setge.r/m8) (reg rs) 0)
+not covered: bc1fl bc1tl
+beq: proved
+bne: proved
+blez: proved
+bgtz: proved
+bltz: proved
+bgez: proved
+bltzal: proved
+bgezal: proved
+beql: proved
+bnel: proved
+blezl: proved
+bgtzl: proved
+bltzl: proved
+bgezl: proved
+bltzall: proved
+bgezall: proved
+r5900 -> x86-64, branch conditions: 16 coverings, 16 proved, 0 refuted, 0 unknown, 0 unsupported
+lb (8 bits)
+  (keep 0): (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm)))
+  (gpr rt): (%1 movsx.r64.r/m8 (reg 64))
+lbu (8 bits)
+  (keep 0): (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm)))
+  (gpr rt): (%1 and.r/m64.imm32 (reg 64) 255)
+lh (16 bits)
+  (keep 0): (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm)))
+  (gpr rt): (%1 movsx.r64.r/m16 (reg 64))
+lhu (16 bits)
+  (keep 0): (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm)))
+  (gpr rt): (%1 and.r/m64.imm32 (reg 64) 65535)
+lw (32 bits)
+  (keep 0): (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm)))
+  (gpr rt): (%1 movsxd.r64.r/m32 (reg 64))
+ld (64 bits)
+  (keep 0): (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm)))
+  (gpr rt):
+lwu (32 bits)
+  (keep 0): (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm)))
+  (gpr rt): (%1 mov.r/m32.r32 (reg 64))
+lb address: proved
+lb value: proved
+lbu address: proved
+lbu value: proved
+lh address: proved
+lh value: proved
+lhu address: proved
+lhu value: proved
+lw address: proved
+lw value: proved
+ld address: proved
+ld value: proved
+lwu address: proved
+lwu value: proved
+r5900 -> x86-64, loads: 14 coverings, 14 proved, 0 refuted, 0 unknown, 0 unsupported
+[exit 0]
