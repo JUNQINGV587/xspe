@@ -17,7 +17,13 @@
 ;;;; only the parents of the classes merged in that round. Saturation stops
 ;;;; when a round adds nothing, or at the node or round limit.
 ;;;;
-;;;; Speed (ctil's evaluator costs about 1 us per primitive operation):
+;;;; The classes, nodes, congruence and matching are egcore.lisp's store, in
+;;;; the static subset, which ctil lowers into itself and runs as C (docs/ctil.md,
+;;;; "Engines"). This file keeps what is symbolic: it numbers operations and
+;;;; leaves, compiles the axioms' sides and the tiles' bodies into the store's
+;;;; patterns and programs, answers the store's questions (what a leaf is, a
+;;;; fold, the unify hook) and turns its classes back into terms and plans.
+;;;; The store works the way this file used to:
 ;;;;  - an index from each operation to the classes that have a node of it,
 ;;;;    so an axiom is matched only where its left side's operation is;
 ;;;;  - each class's parents (the nodes that use it), so a merge repairs
@@ -73,169 +79,175 @@
                                         ,(and when `(lambda ,vars (declare (ignorable ,@vars)) ,when)))))))
        ',name))
 
-  ;; ---- the graph --------------------------------------------------------------
+  ;; ---- what the store numbers -------------------------------------------------------
+  ;; Operations and leaves keep their numbers for the whole run, in every e-graph.
 
-  (defstruct (egraph (:conc-name eg-))
-    (memo (make-hash-table :test 'equal))   ; canonical node -> class
-    (parent (make-hash-table))              ; class -> class (union-find)
-    (nodes (make-hash-table))               ; root class -> its nodes
-    (uses (make-hash-table))                ; root class -> ((node . class) ...) that use it
-    (ops (make-hash-table :test 'equal))    ; operation -> classes with a node of it
-    (konst (make-hash-table))               ; root class -> integer
-    (static (make-hash-table))              ; root class -> t
-    (uw (make-hash-table))                  ; root class -> unsigned width bound
-    (dirty nil)                             ; classes merged since the last rebuild
-    (terms (make-hash-table))               ; root class -> (size . term), after a rebuild
-    (next 0)
-    (count 0)                               ; nodes added
-    (fields nil)                            ; alist: field symbol -> width
-    (reg-width 64))
-
-  (defun eg-new (&key fields (reg-width 64))
-    (make-egraph :fields fields :reg-width reg-width))
-
-  (defun eg-find (g c)
-    (let ((p (gethash c (eg-parent g))))
-      (if (or (null p) (= p c)) c
-          (let ((r (eg-find g p))) (setf (gethash c (eg-parent g)) r) r))))
-
-  (defun eg-canon (g node)
-    (if (eq (car node) :leaf) node (cons (car node) (mapcar (lambda (c) (eg-find g c)) (cdr node)))))
-
-  (defun eg-classes (g)
-    "the root classes"
-    (let ((out nil))
-      (maphash (lambda (k v) (declare (ignore v)) (push k out)) (eg-nodes g))
-      out))
-
-  (defun eg-class-nodes (g c) (gethash (eg-find g c) (eg-nodes g)))
-  (defun eg-const (g c) (gethash (eg-find g c) (eg-konst g)))
-  (defun eg-static-p (g c) (gethash (eg-find g c) (eg-static g)))
-  (defun eg-uwidth (g c) (gethash (eg-find g c) (eg-uw g)))
-
-  (defun leaf-static-p (g x)
-    (or (integerp x) (and (symbolp x) (or (assoc x (eg-fields g)) (static-p x)))))
-
-  (defun eg-node-static-p (g node)
-    (if (eq (car node) :leaf)
-        (leaf-static-p g (cdr node))
-        (and (not (member (car node) *never-static*)) (not (member (car node) *pure-fns*))
-             (every (lambda (a) (eg-static-p g a)) (cdr node)))))
-
-  (defun eg-add-node (g node)
-    (let* ((node (eg-canon g node)) (hit (gethash node (eg-memo g))))
-      (if hit
-          (eg-find g hit)
-          (let ((c (eg-next g)))
-            (incf (eg-next g))
-            (incf (eg-count g))
-            (setf (gethash node (eg-memo g)) c
-                  (gethash c (eg-parent g)) c
-                  (gethash c (eg-nodes g)) (list node))
-            (push c (gethash (car node) (eg-ops g)))
-            (unless (eq (car node) :leaf)
-              (dolist (a (cdr node)) (push (cons node c) (gethash a (eg-uses g)))))
-            (eg-analyse-node g c node)
-            c))))
-
-  (defun eg-add (g x)
-    "the class of term X; (:class c) in X is class c"
-    (cond ((and (consp x) (eq (car x) :class)) (eg-find g (second x)))
-          ((or (atom x) (keywordp (car x)) (eq (car x) 'quote) (not (symbolp (car x))))
-           (eg-add-node g (cons :leaf x)))
-          (t (eg-add-node g (cons (car x) (mapcar (lambda (y) (eg-add g y)) (cdr x)))))))
-
-  (defun eg-union (g a b)
-    "merge the classes of A and B; -> t when they were apart"
-    (let ((a (eg-find g a)) (b (eg-find g b)))
-      (unless (= a b)
-        (when (< b a) (rotatef a b))         ; the older class stays the root
-        (setf (gethash b (eg-parent g)) a
-              (gethash a (eg-nodes g)) (append (gethash a (eg-nodes g)) (gethash b (eg-nodes g)))
-              (gethash a (eg-uses g)) (append (gethash a (eg-uses g)) (gethash b (eg-uses g))))
-        (remhash b (eg-nodes g))
-        (remhash b (eg-uses g))
-        (push a (eg-dirty g))
-        (let ((ka (gethash a (eg-konst g))) (kb (gethash b (eg-konst g))))
-          (when (and kb (not ka)) (setf (gethash a (eg-konst g)) kb)))
-        (when (gethash b (eg-static g)) (setf (gethash a (eg-static g)) t))
-        (let ((wa (gethash a (eg-uw g))) (wb (gethash b (eg-uw g))))
-          (when (and wb (or (null wa) (< wb wa))) (setf (gethash a (eg-uw g)) wb)))
-        t)))
-
-  (defun eg-rebuild (g)
-    "close the classes under congruence, repairing the users of the classes
-     merged since the last rebuild (egg's rebuild); then each class's
-     smallest term"
-    (loop while (eg-dirty g)
-          do (let ((todo (remove-duplicates (mapcar (lambda (c) (eg-find g c)) (eg-dirty g)))))
-               (setf (eg-dirty g) nil)
-               (dolist (c todo)
-                 (let ((c (eg-find g c)) (seen nil))
-                   (dolist (u (gethash c (eg-uses g)))
-                     (let* ((n (car u)) (cn (eg-canon g n)) (pc (eg-find g (cdr u))))
-                       (remhash n (eg-memo g))
-                       (let ((other (gethash cn (eg-memo g))))
-                         (when (and other (/= (eg-find g other) pc))
-                           (eg-union g other pc)))
-                       (setf (gethash cn (eg-memo g)) (eg-find g pc))
-                       (unless (find cn seen :key #'car :test #'equal)
-                         (push (cons cn (eg-find g pc)) seen))))
-                   (setf (gethash (eg-find g c) (eg-uses g)) seen)))))
-    ;; canonical, distinct node lists; analyses again on the merged classes
-    (dolist (c (eg-classes g))
-      (let ((ns (remove-duplicates (mapcar (lambda (n) (eg-canon g n)) (gethash c (eg-nodes g))) :test #'equal)))
-        (setf (gethash c (eg-nodes g)) ns)
-        (dolist (n ns) (eg-analyse-node g c n))))
-    (eg-best-terms g)
-    g)
-
-  ;; ---- analyses ------------------------------------------------------------------
+  (defvar *eg-op-ids* (make-hash-table) "an operation's symbol -> its number in the store, from 1")
+  (defvar *eg-op-syms* (make-hash-table) "a number -> its operation's symbol")
+  (defvar *eg-leaf-ids* (make-hash-table :test 'equal) "a leaf (EQUAL) -> its number, from 0")
+  (defvar *eg-leaf-values* (make-hash-table) "a number -> its leaf")
 
   (defparameter *foldable* '(+ - * logand logior logxor lognot ash 1+ 1- min max abs integer-length logcount))
 
   (defparameter *foldable-core* '("WRAP" "SEXT" "BSWAP" "ROTL" "ROTR" "CLZ" "CTZ" "POPCNT")
     "core forms folded by evaluating them (their arguments all constants)")
 
-  (defun node-uwidth (g node)
-    (let ((op (car node)) (args (cdr node)))
-      (flet ((uw (c) (eg-uwidth g c))
-             (k (c) (eg-const g c)))
-        (cond ((eq op :leaf)
-               (let ((x args))
-                 (cond ((and (integerp x) (>= x 0)) (integer-length x))
-                       ((and (consp x) (eq (car x) :reg)) (eg-reg-width g))
-                       ((and (symbolp x) (assoc x (eg-fields g))) (cdr (assoc x (eg-fields g))))
-                       (*uwidth-leaf* (funcall *uwidth-leaf* x))
-                       (t nil))))
-              ((and (member (symbol-name op) '("WRAP" "BSWAP" "MEM-READ" "LE-MEM" "CLZ" "POPCNT") :test #'string=)
-                    (k (first args)) (>= (k (first args)) 0))
-               (let ((n (k (first args))))
-                 (if (member (symbol-name op) '("CLZ" "POPCNT") :test #'string=) (integer-length n) n)))
-              ((eq op 'ldb)
-               (loop for n in (eg-class-nodes g (first args))
-                     when (and (eq (car n) 'byte) (k (second n)))
-                       return (k (second n))))
-              ((string= (symbol-name op) "B2I") 1)
-              ((eq op 'logand) (let ((ws (remove nil (mapcar #'uw args)))) (and ws (reduce #'min ws))))
-              ((member op '(logior logxor))
-               (let ((ws (mapcar #'uw args))) (and (every #'identity ws) (reduce #'max ws))))
-              ((and (eq op 'ash) (k (second args)) (uw (first args)))
-               (max 0 (+ (uw (first args)) (k (second args)))))
-              (t nil)))))
+  (defun eg-width-rule (op)
+    "how the store bounds a node of OP's unsigned width (egcore.lisp's +WIDTH-...+): the first
+     operand's constant for a wrap or a memory read, its length for a count, the operands' for
+     the logic, the shift's for ASH"
+    (let ((name (and (symbolp op) (symbol-name op))))
+      (cond ((null name) +width-none+)
+            ((member name '("WRAP" "BSWAP" "MEM-READ" "LE-MEM") :test #'string=) +width-first+)
+            ((member name '("CLZ" "POPCNT") :test #'string=) +width-length+)
+            ((eq op 'ldb) +width-ldb+)
+            ((string= name "B2I") +width-bit+)
+            ((eq op 'logand) +width-and+)
+            ((member op '(logior logxor)) +width-or+)
+            ((eq op 'ash) +width-ash+)
+            (t +width-none+))))
 
-  (defun eg-analyse-node (g c node)
-    (let ((args (cdr node)))
-      (when (eg-node-static-p g node) (setf (gethash c (eg-static g)) t))
-      (cond ((and (eq (car node) :leaf) (integerp args)) (setf (gethash c (eg-konst g)) args))
-            ((and (not (eq (car node) :leaf)) (not (gethash c (eg-konst g)))
-                  (or (member (car node) *foldable*)
-                      (member (symbol-name (car node)) *foldable-core* :test #'string=))
-                  (every (lambda (a) (eg-const g a)) args))
-             (let ((v (catch 'fold (eval-fold (car node) (mapcar (lambda (a) (eg-const g a)) args)))))
-               (when (integerp v) (setf (gethash c (eg-konst g)) v)))))
-      (let ((w (node-uwidth g node)) (old (gethash c (eg-uw g))))
-        (when (and w (or (null old) (< w old))) (setf (gethash c (eg-uw g)) w)))))
+  (defun eg-folds-p (op)
+    (or (member op *foldable*) (and (symbolp op) (member (symbol-name op) *foldable-core* :test #'string=))))
+
+  (defun eg-op-tell (op n)
+    "tell the store operation N's rules"
+    (egc-op n (eg-width-rule op) (if (eg-folds-p op) 1 0))
+    (eg-ok))
+
+  (defun eg-op (op)
+    "OP's number, the store told its rules the first time"
+    (or (gethash op *eg-op-ids*)
+        (let ((n (1+ (hash-table-count *eg-op-ids*))))
+          (setf (gethash n *eg-op-syms*) op (gethash op *eg-op-ids*) n)
+          (eg-op-tell op n)
+          n)))
+
+  (defun eg-op-sym (n) (if (= n 0) :leaf (gethash n *eg-op-syms*)))
+
+  (defun eg-leaf (x)
+    "leaf X's number"
+    (or (gethash x *eg-leaf-ids*)
+        (let ((n (hash-table-count *eg-leaf-ids*)))
+          (setf (gethash n *eg-leaf-values*) x (gethash x *eg-leaf-ids*) n))))
+
+  (defun eg-leaf-value (n) (gethash n *eg-leaf-values*))
+
+  (defun eg-clamp (x)
+    "integer X as the store keeps it, within +-2^62: a width or a shift past that is too wide anyway"
+    (max (- (ash 1 62)) (min (ash 1 62) x)))
+
+  ;; ---- the store's failures -------------------------------------------------------------
+
+  (defparameter *eg-capacities*
+    (list (list +full-classes+ '+eg-classes+ "classes") (list +full-nodes+ '+eg-nodes+ "nodes")
+          (list +full-args+ '+eg-args+ "operands of nodes") (list +full-cells+ '+eg-cells+ "list cells")
+          (list +full-ops+ '+eg-ops+ "operations") (list +full-consts+ '+eg-consts+ "constants")
+          (list +full-patterns+ '+eg-patterns+ "pattern nodes") (list +full-program+ '+eg-program+ "instructions")
+          (list +full-arena+ '+eg-arena+ "bindings of one match") (list +full-todo+ '+eg-todo+ "merges of a round")
+          (list +full-values+ '+eg-values+ "classes the merges bind") (list +full-stack+ '+eg-stack+ "stack entries")
+          (list +full-hooks+ '+eg-hooks+ "unify hook answers of one tile"))
+    "each capacity's code (EGC-WHAT), its constant and what it counts")
+
+  (defun eg-broken (status)
+    "the store stopped for good (STATUS +EG-FULL+ or +EG-ODD-WIDTH+): say why"
+    (cond ((= status +eg-odd-width+)
+           (error "e-graph: class ~D got a width bound of ~D bits; the store keeps 0 to 2^31 - 2 (egcore.lisp)"
+                  (egc-ask-class) (egc-odd-width)))
+          ((= status +eg-full+)
+           (let ((cap (assoc (egc-what) *eg-capacities*)))
+             (if cap
+                 (error "e-graph: the store holds ~D ~A at most (~A, egcore.lisp), and this e-graph needs more"
+                        (symbol-value (second cap)) (third cap) (second cap))
+                 (error "e-graph: the store is full, of capacity code ~D, which egraph.lisp does not know" (egc-what)))))
+          (t (error "e-graph: the store answered ~D, which is no answer egcore.lisp gives" status))))
+
+  (defun eg-store-use ()
+    "what the store holds now of each capacity: ((constant used capacity what) ...); the e-graph's
+     counts grow until the next EG-NEW, a match's and a round's start again with each"
+    (mapcar (lambda (cap)
+              (list (second cap)
+                    (if (= (first cap) +full-ops+) (hash-table-count *eg-op-ids*) (egc-used (first cap)))
+                    (symbol-value (second cap)) (third cap)))
+            *eg-capacities*))
+
+  (defun eg-ok ()
+    (let ((f (egc-failed)))
+      (unless (= f 0) (eg-broken f))))
+
+  ;; ---- the store, made egraph.lisp's -----------------------------------------------------
+
+  (defvar *eg-serial* 0 "the number egraph.lisp gave the store it last told what it knows")
+
+  (defvar *eg-compiled* nil "what the store holds until EGC-FORGET: an EGC table (see EG-FORGET)")
+
+  (defstruct (eg-compiled (:conc-name egx-))
+    (axioms (make-hash-table :test 'equal))   ; (vars lhs rhs) -> (pattern from to regular)
+    (matches (make-hash-table :test 'equal))  ; (pattern . vars) of EMATCH and TMATCH -> its pattern
+    (forms (make-hash-table))                 ; a pattern node the unify hook may meet -> (form . vars)
+    (tile-sets nil))                          ; ((tiles . groups) ...), the last used first
+
+  (defun eg-forget ()
+    "drop every pattern and program from the store, and what egraph.lisp kept of them"
+    (egc-forget)
+    (setq *eg-compiled* (make-eg-compiled)))
+
+  (defun eg-store ()
+    "make the store egraph.lisp's: one it has not told what it knows (ctil's lowered store, or the
+     evaluated Lisp's after %NATIVES changed which runs) gets a number, every operation's rules and
+     no pattern or program"
+    (unless (and (/= *eg-serial* 0) (= (egc-serial) *eg-serial*))
+      (setq *eg-serial* (1+ *eg-serial*))
+      (egc-set-serial *eg-serial*)
+      (eg-forget)
+      (maphash (lambda (op n) (eg-op-tell op n)) *eg-op-ids*)
+      (egc-op-names (eg-op 'wrap) (eg-op 'byte))))
+
+  ;; ---- the graph --------------------------------------------------------------
+
+  (defstruct (egraph (:conc-name eg-))
+    (serial 0)                              ; its store's number
+    (generation 0)                          ; its number in that store
+    (terms (make-hash-table))               ; class -> its smallest term as the last rebuild found it
+    (fields nil)                            ; alist: field symbol -> width
+    (reg-width 64))
+
+  (defun eg-new (&key fields (reg-width 64))
+    "an empty e-graph; the store holds one at a time, so the one before is of no use from now on"
+    (eg-store)
+    (let ((generation (egc-reset)))
+      (dolist (op *never-static*) (egc-never-static (eg-op op)))
+      (dolist (op *pure-fns*) (egc-never-static (eg-op op)))
+      (eg-ok)
+      (make-egraph :serial *eg-serial* :generation generation :fields fields :reg-width reg-width)))
+
+  (defun eg-check (g)
+    "G is the e-graph the store holds"
+    (unless (and (= (eg-serial g) (egc-serial)) (= (eg-generation g) (egc-generation)))
+      (error "e-graph ~D of store ~D used after EG-NEW made e-graph ~D of store ~D: the store holds one at a time"
+             (eg-generation g) (eg-serial g) (egc-generation) (egc-serial))))
+
+  ;; ---- the store's questions -------------------------------------------------------
+
+  (defvar *eg-matching* nil "the unify hook's context while a match runs: (vector-of-terms), or nil")
+
+  (defun eg-tell-leaf (g leaf)
+    "what leaf LEAF is: static, an integer, how wide"
+    (let* ((x (eg-leaf-value leaf))
+           (static (or (integerp x) (and (symbolp x) (or (assoc x (eg-fields g)) (static-p x)))))
+           (w (cond ((and (integerp x) (>= x 0)) (integer-length x))
+                    ((and (consp x) (eq (car x) :reg)) (eg-reg-width g))
+                    ((and (symbolp x) (assoc x (eg-fields g))) (cdr (assoc x (eg-fields g))))
+                    (*uwidth-leaf* (funcall *uwidth-leaf* x))
+                    (t nil))))
+      (unless (or (null w) (and (integerp w) (<= 0 w #x7FFFFFFE)))
+        (error "e-graph: leaf ~S has a width bound of ~S bits; the store keeps 0 to 2^31 - 2" x w))
+      (if (integerp x)
+          (egc-tell-leaf (if static 1 0) 1 (eg-clamp x) (integer-length x) (if w (1+ w) 0))
+          (egc-tell-leaf (if static 1 0) 0 0 0 (if w (1+ w) 0)))))
+
+  (defun eg-class-const (c)
+    (let ((k (egc-konst c))) (if (= k 0) nil (eg-leaf-value (1- k)))))
 
   (defun eval-fold (op vals)
     (cond ((and (eq op 'ash) (> (abs (second vals)) 1024)) (throw 'fold nil))
@@ -245,31 +257,237 @@
           ((macro-function op) (eval (cons op vals)))
           (t (apply (symbol-function op) vals))))
 
-  ;; ---- matching -------------------------------------------------------------------
+  (defun eg-tell-fold (n)
+    "node N's operands are constants: its value, when it folds to an integer"
+    (let ((v (catch 'fold (eval-fold (eg-op-sym (egc-node-op n))
+                                     (loop for i below (egc-node-len n) collect (eg-class-const (egc-node-arg n i)))))))
+      (when (integerp v)
+        (egc-tell-const (eg-leaf v) (eg-clamp v) (integer-length v)))))
 
-  (defun ematch (g pat c vars b)
-    "bindings (alists var -> class) under which PAT matches class C"
-    (cond ((member pat vars)
-           (let ((x (assoc pat b)))
-             (cond ((null x) (list (acons pat (eg-find g c) b)))
-                   ((and (integerp (cdr x)) (= (eg-find g (cdr x)) (eg-find g c))) (list b))
-                   (t nil))))
-          ((integerp pat) (if (eql (eg-const g c) pat) (list b) nil))
-          ((or (atom pat) (keywordp (car pat)))
-           (if (member (cons :leaf pat) (eg-class-nodes g c) :test #'equal) (list b) nil))
-          (t
-           (let ((out nil))
-             (dolist (n (eg-class-nodes g c) out)
-               (when (and (eq (car n) (car pat)) (= (length n) (length pat)))
-                 (let ((bs (list b)))
-                   (loop for p in (cdr pat) for a in (cdr n)
-                         while bs
-                         do (setq bs (mapcan (lambda (bb) (ematch g p a vars bb)) bs)))
-                   (setq out (append bs out)))))))))
+  (defun eg-hook-term (i) (aref (first *eg-matching*) i))
+
+  (defun eg-binding-alist (b vars)
+    "the store's binding B as an alist, the variable of slot I being (nth I VARS): a class, or
+     (:term x) where the unify hook bound a term"
+    (loop for x = b then (egc-binding-rest x) until (= x 0)
+          collect (let ((v (egc-binding-value x)))
+                    (cons (nth (egc-binding-slot x) vars)
+                          (if (< v +eg-term+) v (list :term (eg-hook-term (- v +eg-term+))))))))
+
+  (defun eg-tell-hook (g)
+    "the unify hook on pattern EGC-ASK-X against the term of class EGC-ASK-CLASS, the binding's
+     classes as their terms: the first variable it binds that the binding has not, or nothing"
+    (let* ((pv (or (gethash (egc-ask-x) (egx-forms *eg-compiled*))
+                   (error "e-graph: the store asked the unify hook about pattern ~D, which no tile has" (egc-ask-x))))
+           (vars (cdr pv))
+           (tb (mapcar (lambda (x) (cons (car x) (if (integerp (cdr x)) (%eg-term g (cdr x)) (second (cdr x)))))
+                       (eg-binding-alist (egc-ask-binding) vars)))
+           (h (funcall *unify-hook* (car pv) (%eg-term g (egc-ask-class)) vars tb))
+           (new (and (not (member h '(:none :fail))) (find-if-not (lambda (x) (assoc (car x) tb)) h))))
+      (if new
+          (let ((slot (position (car new) vars)) (terms (first *eg-matching*)))
+            (unless slot
+              (error "e-graph: the unify hook bound ~S, which is not one of the tile's variables ~S" (car new) vars))
+            (when (>= (second *eg-matching*) (length terms))
+              (let ((more (make-array (* 2 (length terms)))))
+                (replace more terms)
+                (setf (first *eg-matching*) more terms more)))
+            (setf (aref terms (second *eg-matching*)) (cdr new))
+            (egc-tell-hook slot (+ +eg-term+ (second *eg-matching*)))
+            (incf (second *eg-matching*)))
+          (egc-tell-hook +eg-unbound+ 0))))
+
+  (defun eg-answer (g status)
+    "answer the store's questions until the job that asked is done"
+    (loop
+      (cond ((= status +eg-done+) (return))
+            ((= status +eg-ask-leaf+) (eg-tell-leaf g (egc-ask-x)))
+            ((= status +eg-ask-fold+) (eg-tell-fold (egc-ask-x)))
+            ((and (= status +eg-ask-hook+) *eg-matching*) (eg-tell-hook g))
+            (t (eg-broken status)))
+      (setq status (egc-run))))
+
+  ;; ---- reading the graph ------------------------------------------------------
+
+  (defun eg-find (g c) (eg-check g) (egc-find c))
+
+  (defun %eg-classes ()
+    (loop for i below (egc-all-classes) collect (egc-found i)))
+
+  (defun eg-classes (g)
+    "the root classes, the newest first"
+    (eg-check g)
+    (%eg-classes))
+
+  (defun eg-node-ids (c)
+    "the nodes of C's class, a list of their numbers (a copy: the store's lists change in place)"
+    (loop for k = (egc-nodes c) then (egc-cdr k) until (= k 0) collect (egc-car k)))
+
+  (defun eg-node-form (n)
+    "node N as (op class...), or (:leaf . x)"
+    (if (= (egc-node-op n) 0)
+        (cons :leaf (eg-leaf-value (egc-node-arg n 0)))
+        (cons (eg-op-sym (egc-node-op n)) (loop for i below (egc-node-len n) collect (egc-node-arg n i)))))
+
+  (defun %eg-class-nodes (c) (mapcar #'eg-node-form (eg-node-ids c)))
+  (defun eg-class-nodes (g c) (eg-check g) (%eg-class-nodes c))
+
+  (defun eg-const (g c)
+    (eg-check g)
+    (let ((k (egc-konst c))) (if (= k 0) (values nil nil) (values (eg-leaf-value (1- k)) t))))
+
+  (defun %eg-static-p (c) (/= (egc-static c) 0))
+  (defun eg-static-p (g c) (eg-check g) (if (%eg-static-p c) (values t t) (values nil nil)))
+
+  (defun eg-uwidth (g c)
+    (eg-check g)
+    (let ((w (egc-width c))) (if (= w 0) (values nil nil) (values (1- w) t))))
 
   (defun eg-op-classes (g op)
     "the root classes with a node of operation OP"
-    (remove-duplicates (mapcar (lambda (c) (eg-find g c)) (gethash op (eg-ops g)))))
+    (eg-check g)
+    (if (gethash op *eg-op-ids*)
+        (loop for i below (egc-op-classes (eg-op op)) collect (egc-found i))
+        nil))
+
+  (defun eg-stats (g) (eg-check g) (list (egc-all-classes) (egc-count)))
+
+  ;; ---- terms ----------------------------------------------------------------------
+
+  (defun eg-snapshot (g c)
+    "class C's smallest term as the last rebuild found it (C as it was then, merged since or not)"
+    (multiple-value-bind (term found) (gethash c (eg-terms g))
+      (if found
+          term
+          (let ((n (1- (egc-best-of c))))
+            (when (< n 0) (error "e-graph: class ~D has no term from the last rebuild" c))
+            (setf (gethash c (eg-terms g))
+                  (if (= (egc-node-op n) 0)
+                      (eg-leaf-value (egc-node-arg n 0))
+                      (cons (eg-op-sym (egc-node-op n))
+                            (loop for i below (egc-node-len n) collect (eg-snapshot g (egc-node-arg n i))))))))))
+
+  (defun %eg-term (g c)
+    (let ((r (egc-find c)))
+      (if (/= (egc-best r) 0)
+          (eg-snapshot g r)
+          (let ((n (egc-car (egc-nodes r))))
+            (if (= (egc-node-op n) 0)
+                (eg-leaf-value (egc-node-arg n 0))
+                (cons (eg-op-sym (egc-node-op n))
+                      (loop for i below (egc-node-len n) collect (%eg-term g (egc-node-arg n i)))))))))
+
+  (defun eg-term (g c)
+    "the smallest term of class C (a static class's from static nodes only, so that it is computed
+     when an instruction is translated), as the last rebuild found it; a class added since: its
+     first node's"
+    (eg-check g)
+    (%eg-term g c))
+
+  ;; ---- adding and merging -------------------------------------------------------------
+
+  (defun eg-emit-term (x)
+    "the instructions that leave term X's class on the store's stack; (:class c) in X is class c"
+    (cond ((and (consp x) (eq (car x) :class)) (egc-instruction +ins-class+ (second x) 0))
+          ((or (atom x) (keywordp (car x)) (eq (car x) 'quote) (not (symbolp (car x))))
+           (egc-instruction +ins-leaf+ (eg-leaf x) 0))
+          (t (dolist (y (cdr x)) (eg-emit-term y))
+             (egc-instruction +ins-node+ (eg-op (car x)) (length (cdr x))))))
+
+  (defun %eg-add (g x)
+    (let ((from (egc-program)))
+      (eg-emit-term x)
+      (eg-ok)
+      (eg-answer g (egc-add from))
+      (egc-result)))
+
+  (defun eg-add (g x)
+    "the class of term X; (:class c) in X is class c"
+    (eg-check g)
+    (%eg-add g x))
+
+  (defun %eg-union (a b)
+    (let ((r (egc-union a b)))
+      (when (= r 2) (eg-ok))
+      (= r 1)))
+
+  (defun eg-union (g a b)
+    "merge the classes of A and B; -> t when they were apart"
+    (eg-check g)
+    (%eg-union a b))
+
+  (defun %eg-rebuild (g)
+    (eg-answer g (egc-rebuild))
+    (clrhash (eg-terms g)))
+
+  (defun eg-rebuild (g)
+    "close the classes under congruence, repairing the users of the classes
+     merged since the last rebuild (egg's rebuild); then each class's
+     smallest term"
+    (eg-check g)
+    (%eg-rebuild g)
+    g)
+
+  ;; ---- matching -------------------------------------------------------------------
+
+  (defun eg-pattern-kids (pat vars)
+    "the pattern nodes of PAT's operands, made (an operation's; nil for any other pattern)"
+    (if (or (member pat vars) (atom pat) (keywordp (car pat)) (not (symbolp (car pat))))
+        nil
+        (mapcar (lambda (p) (eg-pattern p vars)) (cdr pat))))
+
+  (defun eg-pattern-node (pat vars kids)
+    "PAT's own pattern node, its operands' nodes KIDS made: a variable (its place in VARS), an
+     integer (a class whose constant it is), a leaf, an operation, or what heads no node"
+    (cond ((member pat vars) (egc-pattern +pat-var+ (position pat vars) 0))
+          ((integerp pat) (egc-pattern +pat-int+ (eg-leaf pat) 0))
+          ((or (atom pat) (keywordp (car pat))) (egc-pattern +pat-leaf+ (eg-leaf pat) 0))
+          (t (let ((p (if (symbolp (car pat))
+                          (egc-pattern +pat-op+ (eg-op (car pat)) (length kids))
+                          (egc-pattern +pat-never+ 0 0))))
+               (loop for k in kids for i from 0 do (egc-pattern-kid p i k))
+               (setf (gethash p (egx-forms *eg-compiled*)) (cons pat vars))
+               p))))
+
+  (defun eg-pattern (pat vars)
+    "PAT, over the variables VARS, as the store's pattern"
+    (eg-pattern-node pat vars (eg-pattern-kids pat vars)))
+
+  (defun eg-hits (g first len c vars-of)
+    "the patterns FIRST .. FIRST + LEN - 1 matched against class C (with the unify hook when there is
+     one): for each that matches, its place and its bindings (alists, VARS-OF of its place giving
+     the variables)"
+    (when *eg-matching*
+      (error "e-graph: a match started while another runs (the unify hook matching on the e-graph?)"))
+    (let ((*eg-matching* (list (make-array 16) 0)))
+      (eg-answer g (egc-match first len c (if *unify-hook* 1 0)))
+      (loop for i below (egc-hits)
+            collect (let ((at (egc-hit-pattern i)))
+                      (cons at (let ((vars (funcall vars-of at)))
+                                 (loop for l = (egc-hit-list i) then (egc-list-rest l) until (= l 0)
+                                       collect (eg-binding-alist (egc-list-binding l) vars))))))))
+
+  (defun eg-matches (g pat c vars hook)
+    (let* ((key (cons pat vars))
+           (p (or (gethash key (egx-matches *eg-compiled*))
+                  (setf (gethash key (egx-matches *eg-compiled*)) (eg-pattern pat vars)))))
+      (eg-ok)
+      (let ((*unify-hook* (and hook *unify-hook*)))
+        (cdr (first (eg-hits g p 1 c (lambda (at) (declare (ignore at)) vars)))))))
+
+  (defun ematch (g pat c vars)
+    "bindings (alists var -> class) under which PAT matches class C"
+    (eg-check g)
+    (eg-matches g pat c vars nil))
+
+  (defun tmatch (g pat c vars)
+    "as EMATCH, a variable bound to a class or to (:term x); a view of a
+     variable that does not match as written is the unify hook's (an
+     immediate's view, read on the class's static term)"
+    (eg-check g)
+    (eg-matches g pat c vars t))
+
+  ;; ---- saturation -------------------------------------------------------------------
 
   (defun instantiate (rhs b)
     "RHS with each variable as its class"
@@ -284,74 +502,92 @@
 
   (defvar *eg-matches* 300 "matches of one axiom applied per round (ucas egraph.c's EG_MATCHES)")
 
+  (defun eg-bound-vars (pat vars)
+    "the variables of VARS a match of PAT binds"
+    (cond ((member pat vars) (list pat))
+          ((or (atom pat) (keywordp (car pat)) (not (symbolp (car pat)))) nil)
+          (t (mapcan (lambda (p) (eg-bound-vars p vars)) (cdr pat)))))
+
+  (defun eg-mentions-p (x vars)
+    "does INSTANTIATE put a class of VARS in X"
+    (cond ((member x vars) t)
+          ((or (atom x) (eq (car x) 'quote)) nil)
+          (t (some (lambda (y) (eg-mentions-p y vars)) (cdr x)))))
+
+  (defun eg-program-p (rhs bound)
+    "can RHS be a program run on the classes of the variables BOUND: none of them inside a form
+     that is added as a leaf"
+    (cond ((or (member rhs bound) (atom rhs) (eq (car rhs) 'quote)) t)
+          ((or (keywordp (car rhs)) (not (symbolp (car rhs)))) (not (eg-mentions-p rhs bound)))
+          (t (every (lambda (x) (eg-program-p x bound)) (cdr rhs)))))
+
+  (defun eg-emit-rhs (rhs vars bound)
+    "RHS's instructions, a variable of BOUND being its slot (its place in VARS)"
+    (cond ((member rhs bound) (egc-instruction +ins-var+ (position rhs vars) 0))
+          ((or (atom rhs) (keywordp (car rhs)) (eq (car rhs) 'quote) (not (symbolp (car rhs))))
+           (egc-instruction +ins-leaf+ (eg-leaf rhs) 0))
+          (t (dolist (y (cdr rhs)) (eg-emit-rhs y vars bound))
+             (egc-instruction +ins-node+ (eg-op (car rhs)) (length (cdr rhs))))))
+
+  (defun eg-axiom (ax)
+    "axiom AX compiled: (pattern from to program-p), its right side the program FROM .. TO when
+     PROGRAM-P, else instantiated by the Lisp at each match"
+    (destructuring-bind (name vars lhs rhs when) ax
+      (declare (ignore name when))
+      (let ((key (list vars lhs rhs)))
+        (or (gethash key (egx-axioms *eg-compiled*))
+            (setf (gethash key (egx-axioms *eg-compiled*))
+                  (let* ((p (eg-pattern lhs vars)) (bound (eg-bound-vars lhs vars)) (from (egc-program)))
+                    (if (eg-program-p rhs bound)
+                        (progn (eg-emit-rhs rhs vars bound) (eg-ok) (list p from (egc-program) t))
+                        (progn (eg-ok) (list p from from nil)))))))))
+
+  (defun eg-bound-const (slot b)
+    (let ((k (egc-bound-konst slot b))) (if (= k 0) nil (eg-leaf-value (1- k)))))
+
+  (defun eg-match-axiom (g ax cx)
+    "a round's matches of axiom AX (compiled CX): each to merge with its right side"
+    (destructuring-bind (name vars lhs rhs when) ax
+      (declare (ignore name lhs))
+      (destructuring-bind (p from to program-p) cx
+        (if (and program-p (null when))
+            (egc-match-axiom p from to (length vars) *eg-matches*)
+            (let ((n 0) (classes (loop for i below (egc-candidates p) collect (egc-found i))))
+              (dolist (c classes)
+                (when (< n *eg-matches*)
+                  (eg-answer g (egc-match p 1 c 0))
+                  (when (> (egc-hits) 0)
+                    (loop for l = (egc-hit-list 0) then (egc-list-rest l)
+                          until (or (= l 0) (>= n *eg-matches*))
+                          do (let ((b (egc-list-binding l)))
+                               (when (or (null when)
+                                         (apply when (loop for i below (length vars) collect (eg-bound-const i b))))
+                                 (incf n)
+                                 (if program-p
+                                     (egc-todo-match c from to (length vars) l)
+                                     (let ((at (egc-program)))
+                                       (eg-emit-term (instantiate rhs (eg-binding-alist b vars)))
+                                       (egc-todo-term c at)))))))))))
+        (eg-ok))))
+
   (defun eg-saturate (g &key (rounds 5) (limit 1500) (axioms (append *axioms* (rewrite-axioms))))
     "apply AXIOMS to every match until nothing changes, ROUNDS pass or the
      graph has LIMIT nodes; -> the number of rounds run"
-    (eg-rebuild g)
-    (dotimes (round rounds rounds)
-      (let ((todo nil))
-        (dolist (ax axioms)
-          (destructuring-bind (name vars lhs rhs when) ax
-            (declare (ignore name))
-            (let ((n 0))
-              (dolist (c (if (and (consp lhs) (not (keywordp (car lhs)))) (eg-op-classes g (car lhs)) (eg-classes g)))
-                (when (< n *eg-matches*)
-                  (dolist (b (ematch g lhs c vars nil))
-                    (when (and (< n *eg-matches*)
-                               (or (null when)
-                                   (apply when (mapcar (lambda (v) (let ((x (assoc v b))) (and x (eg-const g (cdr x))))) vars))))
-                      (incf n)
-                      (push (cons c (instantiate rhs b)) todo))))))))
+    (eg-check g)
+    ;; compiled before the first round: a round drops the instructions made in it
+    (let ((compiled (mapcar #'eg-axiom axioms)))
+      (%eg-rebuild g)
+      (dotimes (round rounds rounds)
+        (egc-round)
+        (loop for ax in axioms for cx in compiled do (eg-match-axiom g ax cx))
         ;; (wrap w c) is c when c fits w bits; a constant class has its leaf
-        (dolist (c (eg-op-classes g 'wrap))
-          (dolist (n (eg-class-nodes g c))
-            (when (and (eq (car n) 'wrap) (eg-const g (second n)))
-              (let ((w (eg-uwidth g (third n))))
-                (when (and w (<= w (eg-const g (second n))))
-                  (push (cons c (list :class (third n))) todo))))))
-        (dolist (c (eg-classes g))
-          (let ((k (eg-const g c)))
-            (when (and k (not (member (cons :leaf k) (eg-class-nodes g c) :test #'equal)))
-              (push (cons c k) todo))))
-        (let ((changed nil))
-          (dolist (td (nreverse todo))
-            (when (< (eg-count g) limit)
-              (when (eg-union g (car td) (eg-add g (cdr td))) (setq changed t))))
-          (eg-rebuild g)
+        (egc-todo-wraps)
+        (egc-todo-consts)
+        (eg-ok)
+        (eg-answer g (egc-apply limit))
+        (let ((changed (= (egc-changed) 1)))
+          (%eg-rebuild g)
           (unless changed (return (1+ round)))))))
-
-  ;; ---- extraction --------------------------------------------------------------------
-
-  (defun eg-best-terms (g)
-    "each class's smallest term (a static class's from static nodes only, so
-     that it is computed when an instruction is translated), into EG-TERMS"
-    (let ((best (make-hash-table)) (changed t) (classes (eg-classes g)))
-      (loop while changed
-            do (setq changed nil)
-               (dolist (c classes)
-                 (let ((st (eg-static-p g c)))
-                   (dolist (n (gethash c (eg-nodes g)))
-                     (when (or (not st) (eg-node-static-p g n))
-                       (let ((s (if (eq (car n) :leaf)
-                                    (cons 1 (cdr n))
-                                    (let ((kids (mapcar (lambda (a) (gethash (eg-find g a) best)) (cdr n))))
-                                      (and (every #'identity kids)
-                                           (cons (1+ (reduce #'+ (mapcar #'car kids)))
-                                                 (cons (car n) (mapcar #'cdr kids))))))))
-                         (when (and s (let ((old (gethash c best))) (or (null old) (< (car s) (car old)))))
-                           (setf (gethash c best) s changed t))))))))
-      (setf (eg-terms g) best)))
-
-  (defun eg-term (g c)
-    "the smallest term of class C (a class added since the last rebuild: its
-     first node's)"
-    (let ((hit (gethash (eg-find g c) (eg-terms g))))
-      (if hit
-          (cdr hit)
-          (let ((n (first (eg-class-nodes g c))))
-            (if (eq (car n) :leaf) (cdr n) (cons (car n) (mapcar (lambda (a) (eg-term g a)) (cdr n))))))))
-
-  (defun eg-stats (g) (list (length (eg-classes g)) (eg-count g)))
 
   ;; ---- seeding: the pair's spellings ---------------------------------------------------
 
@@ -360,79 +596,88 @@
      rewrites with explicit conditions, SIMP's normal form) to its class:
      recognisers seed the graph, the tiling chooses. Nodes the seeding adds
      are seeded in the next pass, up to PASSES"
-    (let ((done (make-hash-table :test 'equal)))
+    (eg-check g)
+    (let ((done (make-hash-table)))
       (dotimes (pass passes)
         (let ((new nil))
-          (dolist (c (eg-classes g))
-            (dolist (n (eg-class-nodes g c))
-              (unless (or (eq (car n) :leaf) (gethash n done))
+          (dolist (c (%eg-classes))
+            (dolist (n (eg-node-ids c))
+              (unless (or (= (egc-node-op n) 0) (gethash n done))
                 (setf (gethash n done) t)
-                (let ((term (cons (car n) (mapcar (lambda (a) (eg-term g a)) (cdr n)))))
+                (let ((term (cons (eg-op-sym (egc-node-op n))
+                                  (loop for i below (egc-node-len n) collect (%eg-term g (egc-node-arg n i))))))
                   (dolist (r (append (list (simp term))
                                      (and *alternatives* (funcall *alternatives* term kind))
                                      (mapcar (lambda (r) (simp (explicit-conditions r))) (rewrites-of term))))
                     (unless (equal r term)
-                      (when (eg-union g c (eg-add g r)) (setq new t))))))))
-          (eg-rebuild g)
+                      (when (%eg-union c (%eg-add g r)) (setq new t))))))))
+          (%eg-rebuild g)
           (unless new (return g))))
       g))
 
   ;; ---- tiling over classes ----------------------------------------------------------------
 
-  (defvar *eg-tile-index* nil "(tiles . table): tiles by the operation of their body's root")
+  (defun eg-tile-set (tiles)
+    "the groups compiled for tile set TILES ((op . kind) -> group): kept for the last few sets, a set
+     EQUAL to one kept being that one"
+    (let ((sets (egx-tile-sets *eg-compiled*)))
+      (let ((hit (or (assoc tiles sets :test #'eq) (assoc tiles sets :test #'equal))))
+        (if hit
+            (progn (setf (car hit) tiles
+                         (egx-tile-sets *eg-compiled*) (cons hit (remove hit sets :test #'eq)))
+                   (cdr hit))
+            (let ((new (cons tiles (make-hash-table :test 'equal))))
+              (setf (egx-tile-sets *eg-compiled*) (cons new (subseq sets 0 (min (length sets) 7))))
+              (cdr new))))))
 
-  (defun eg-tiles-for (op)
-    (let ((tiles (funcall *tile-source*)))
-      (unless (eq (car *eg-tile-index*) tiles)
-        (let ((table (make-hash-table :test 'equal)) (any nil))
-          (dolist (tl (reverse tiles))
-            (let ((b (getf tl :body)))
-              (if (and (consp b) (symbolp (car b)))
-                  (push tl (gethash (car b) table))
-                  (push tl any))))
-          (setq *eg-tile-index* (list tiles table any))))
-      (gethash op (second *eg-tile-index*))))
+  (defun eg-pattern-size (pat vars)
+    (if (or (member pat vars) (atom pat) (keywordp (car pat)) (not (symbolp (car pat))))
+        1
+        (1+ (reduce #'+ (mapcar (lambda (p) (eg-pattern-size p vars)) (cdr pat))))))
 
-  (defun tmatch (g pat c vars b)
-    "as EMATCH, a variable bound to a class or to (:term x); a view of a
-     variable that does not match as written is the unify hook's (an
-     immediate's view, read on the class's static term)"
-    (cond ((member pat vars)
-           (let ((x (assoc pat b)))
-             (cond ((null x) (list (acons pat (eg-find g c) b)))
-                   ((and (integerp (cdr x)) (= (eg-find g (cdr x)) (eg-find g c))) (list b))
-                   (t nil))))
-          ((integerp pat) (if (eql (eg-const g c) pat) (list b) nil))
-          ((or (atom pat) (keywordp (car pat)))
-           (if (member (cons :leaf pat) (eg-class-nodes g c) :test #'equal) (list b) nil))
-          (t
-           (let ((out nil))
-             (dolist (n (eg-class-nodes g c))
-               (when (and (eq (car n) (car pat)) (= (length n) (length pat)))
-                 (let ((bs (list b)))
-                   (loop for p in (cdr pat) for a in (cdr n)
-                         while bs
-                         do (setq bs (mapcan (lambda (bb) (tmatch g p a vars bb)) bs)))
-                   (setq out (append bs out)))))
-             (when (and (null out) *unify-hook* (eg-static-p g c))
-               (let* ((tb (mapcar (lambda (x) (cons (car x) (if (integerp (cdr x)) (eg-term g (cdr x)) (second (cdr x))))) b))
-                      (h (funcall *unify-hook* pat (eg-term g c) vars tb)))
-                 (unless (member h '(:none :fail))
-                   (let ((new (find-if-not (lambda (x) (assoc (car x) b)) h)))
-                     (when new (push (acons (car new) (list :term (cdr new)) b) out))))))
-             out))))
+  (defun eg-tile-group (op kind)
+    "the tiles of *TILE-SOURCE* whose body's operation is OP and whose result is of KIND, in their
+     order, their bodies the store's patterns FIRST ...: (first tiles), or nil"
+    (let* ((tiles (funcall *tile-source*)) (groups (eg-tile-set tiles)) (key (cons op kind)))
+      (multiple-value-bind (group found) (gethash key groups)
+        (if found
+            group
+            (let ((these (remove-if-not (lambda (tl) (let ((b (getf tl :body)))
+                                                       (and (consp b) (symbolp (car b)) (eq (car b) op)
+                                                            (equal (getf tl :rkind) kind))))
+                                        tiles)))
+              (when (and these
+                         (> (+ (egc-patterns)
+                               (reduce #'+ (mapcar (lambda (tl) (eg-pattern-size (getf tl :body) (getf tl :params))) these)))
+                            +eg-patterns+))
+                ;; the store's patterns would overflow: start again with this set alone
+                (eg-forget)
+                (setq groups (eg-tile-set tiles)))
+              (setf (gethash key groups)
+                    (and these
+                         ;; each body's operands first, then the bodies one after the other
+                         (let* ((kids (mapcar (lambda (tl) (eg-pattern-kids (getf tl :body) (getf tl :params))) these))
+                                (first (egc-patterns)))
+                           (loop for tl in these for k in kids
+                                 do (eg-pattern-node (getf tl :body) (getf tl :params) k))
+                           (eg-ok)
+                           (list first (coerce these 'simple-vector))))))))))
 
   (defun eg-cover (g c kind memo)
     "-> cost and plan of the cheapest cover of class C as an operand of
      KIND: over every member of the class, the tiles whose body matches it,
      with the hooks of COVER (tile.lisp). Plans as COVER's"
-    (let* ((c (eg-find g c)) (key (list c kind)))
+    (eg-check g)
+    (%eg-cover g c kind memo))
+
+  (defun %eg-cover (g c kind memo)
+    (let* ((c (egc-find c)) (key (list c kind)))
       (multiple-value-bind (hit found) (gethash key memo)
-        (when found (return-from eg-cover (values (car hit) (cdr hit)))))
+        (when found (return-from %eg-cover (values (car hit) (cdr hit)))))
       (setf (gethash key memo) (cons nil nil)) ; cycle guard
-      (let ((best nil) (best-plan nil) (term (eg-term g c)))
+      (let ((best nil) (best-plan nil) (term (%eg-term g c)) (nodes (%eg-class-nodes c)))
         ;; leaves: the class's static term, or a leaf member
-        (dolist (x (cons term (loop for n in (eg-class-nodes g c) when (eq (car n) :leaf) collect (cdr n))))
+        (dolist (x (cons term (loop for n in nodes when (eq (car n) :leaf) collect (cdr n))))
           (when (funcall *leaf-p* x kind nil)
             (let* ((lp (list :leaf x))
                    (lc (if *plan-cost*
@@ -440,51 +685,48 @@
                            (if *leaf-cost* (funcall *leaf-cost* x kind) 0))))
               (when (or (null best) (< lc best)) (setq best lc best-plan lp)))))
         (when (and (consp kind) (null best))
-          (return-from eg-cover (values nil nil)))
+          (return-from %eg-cover (values nil nil)))
         ;; a choice made when the instruction is translated
         (when (null best)
-          (dolist (n (eg-class-nodes g c))
-            (when (and (eq (car n) 'if) (= (length n) 4) (eg-static-p g (second n)))
-              (multiple-value-bind (ca pa) (eg-cover g (third n) kind memo)
-                (multiple-value-bind (cb pb) (eg-cover g (fourth n) kind memo)
+          (dolist (n nodes)
+            (when (and (eq (car n) 'if) (= (length n) 4) (%eg-static-p (second n)))
+              (multiple-value-bind (ca pa) (%eg-cover g (third n) kind memo)
+                (multiple-value-bind (cb pb) (%eg-cover g (fourth n) kind memo)
                   (let ((cost (and (or ca cb) (max (or ca 0) (or cb 0)))))
                     (when (and cost (or (null best) (< cost best)))
-                      (setq best cost best-plan (list :static (eg-term g (second n)) pa pb)))))))))
+                      (setq best cost best-plan (list :static (%eg-term g (second n)) pa pb)))))))))
         (unless (eql best 0)
-          (dolist (op (remove-duplicates (mapcar #'car (eg-class-nodes g c))))
-            (dolist (tile (eg-tiles-for op))
-              (when (equal (getf tile :rkind) kind)
-                (let ((tc (funcall *tile-cost* (getf tile :op) (getf tile :rkind))))
-                  (when (or *plan-cost* (null best) (< tc best))
-                    (dolist (b (tmatch g (getf tile :body) c (getf tile :params) nil))
-                      (let ((total tc) (plans nil) (ok t))
-                        (loop for p in (getf tile :params) for k in (getf tile :okinds)
-                              while (and ok (or *plan-cost* (null best) (< total best)))
-                              do (let* ((x (cdr (assoc p b)))
-                                        (sub (cond ((null x) nil) ((integerp x) (eg-term g x)) (t (second x))))
-                                        (target (and x (if *bind-target* (funcall *bind-target* tile p k sub) sub))))
-                                   (if (or (null x) (eq target :reject))
-                                       (setq ok nil)
-                                       (multiple-value-bind (cost plan)
-                                           (if (and (integerp x) (equal target sub))
-                                               (eg-cover g x k memo)
-                                               (eg-cover g (eg-add g target) k memo))
-                                         (if cost (progn (incf total cost) (push plan plans)) (setq ok nil))))))
-                        (when ok
-                          (let* ((cand (list* :op (getf tile :op) kind (getf tile :okinds) (nreverse plans)))
-                                 (cost (if *plan-cost* (funcall *plan-cost* cand kind) total)))
-                            (when (or (null best) (< cost best))
-                              (setq best cost best-plan cand))))))))))))
+          (dolist (op (remove-duplicates (mapcar #'car nodes)))
+            (let ((group (eg-tile-group op kind)))
+              (when group
+                (let ((these (second group)))
+                  ;; every tile of the group matched at once (matching is pure), only the hits back
+                  (dolist (hit (eg-hits g (first group) (length these) c
+                                        (lambda (at) (getf (svref these at) :params))))
+                    (let* ((tile (svref these (car hit)))
+                           (tc (funcall *tile-cost* (getf tile :op) (getf tile :rkind))))
+                      (when (or *plan-cost* (null best) (< tc best))
+                        (dolist (b (cdr hit))
+                          (let ((total tc) (plans nil) (ok t))
+                            (loop for p in (getf tile :params) for k in (getf tile :okinds)
+                                  while (and ok (or *plan-cost* (null best) (< total best)))
+                                  do (let* ((x (cdr (assoc p b)))
+                                            (sub (cond ((null x) nil) ((integerp x) (%eg-term g x)) (t (second x))))
+                                            (target (and x (if *bind-target* (funcall *bind-target* tile p k sub) sub))))
+                                       (if (or (null x) (eq target :reject))
+                                           (setq ok nil)
+                                           (multiple-value-bind (cost plan)
+                                               (if (and (integerp x) (equal target sub))
+                                                   (%eg-cover g x k memo)
+                                                   (%eg-cover g (%eg-add g target) k memo))
+                                             (if cost (progn (incf total cost) (push plan plans)) (setq ok nil))))))
+                            (when ok
+                              (let* ((cand (list* :op (getf tile :op) kind (getf tile :okinds) (nreverse plans)))
+                                     (cost (if *plan-cost* (funcall *plan-cost* cand kind) total)))
+                                (when (or (null best) (< cost best))
+                                  (setq best cost best-plan cand))))))))))))))
         (setf (gethash key memo) (cons best best-plan))
-        (values best best-plan))))
-
-  ;; The evaluator runs C versions of the busiest of these (ctil's src/egraph.c): the same steps on the same
-  ;; tables and lists, so that every result comes out as the Lisp's. The Lisp stays what the lowering compiles
-  ;; and what ECL runs.
-  #+ctil
-  (dolist (f '(eg-find eg-canon eg-classes eg-class-nodes eg-const eg-static-p eg-uwidth eg-node-static-p
-               eg-add-node eg-add eg-union eg-rebuild eg-best-terms eg-term eg-op-classes ematch tmatch))
-    (%native-eval f)))
+        (values best best-plan)))))
 
 ;;; ---- the core algebra ------------------------------------------------------------
 ;;; Ring and lattice laws of the core primitives; WRAP and SEXT absorption.
