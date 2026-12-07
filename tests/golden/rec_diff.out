@@ -1,75 +1,75 @@
-prog 0 max 100000: 7205 steps, pc 00010074 exc 0 state 747A8E4D0BC62593 data AA92413C945F2302 same
-prog 1 max 100000: 57 steps, pc 00010070 exc 0 state 6901FFCE2226ECE8 data F1C0F33A6BDC298A same
-prog 2 max 100000: 14 steps, pc 00010038 exc 0 state FD283A132E4F23F3 data CDF6EAF39D6338BE same
-prog 3 max 100000: 65 steps, pc 00010104 exc 0 state AB4D24F5FD8516B3 data 12F5A636660C9498 same
-prog 4 max 100000: 67 steps, pc 0001010C exc 0 state 9383CE3468FD4C0E data A6D586400220A4BD same
-prog 5 max 100000: 40 steps, pc 000100A0 exc 0 state 8DB241DA8C7B4D72 data 560E754E82552EA4 same
-prog 6 max 100000: 18 steps, pc 7ED29A2C041E76C0 exc 2 state 8D90F6188E1BA2A5 data 7260E3BBF3EA7ABE same
-prog 7 max 100000: 40 steps, pc 000100A0 exc 0 state BF84952208E56E81 data 49AE9272E150B473 same
-prog 8 max 100000: 40 steps, pc 000100A0 exc 0 state 8D0750CD1AF3E26D data 489A79543F3C93B3 same
-prog 9 max 100000: 39 steps, pc 000100A0 exc 0 state 632DD61165E2F05D data C37A3E40543E8101 same
-prog 10 max 100000: 32 steps, pc 000100A0 exc 0 state 9970C99CF58B15B2 data 07B0148E0FF259B5 same
-prog 11 max 100000: 34 steps, pc 00130BB8 exc 2 state CD66F2148E3EF6A2 data 35A073AD8ECAF6B3 same
-prog 12 max 100000: 37 steps, pc 000100A0 exc 0 state FAC3C4AC3F4EEB7F data 98E0D03FBB3614C9 same
-prog 13 max 100000: 38 steps, pc 000100A0 exc 0 state D8713D0ABEC5ED17 data 63CF089B6837AC6D same
-prog 14 max 100000: 15 steps, pc 00000000 exc 2 state 3AB07150282F8BA4 data A907CF9CB98F26B6 same
-prog 15 max 100000: 29 steps, pc 00013160 exc 2 state A113794D5BC771F9 data CC457B8269A204F3 same
-prog 16 max 100000: 37 steps, pc 0001009C exc 3 state BABD2DD3D01537D5 data 69CF1B1E32BE5E06 same
-prog 17 max 100000: 22 steps, pc FFFFFFFFFFFFFFFC exc 2 state 03B6AF7BD06978BE data 077A1F958EBEE5C2 same
-prog 18 max 100000: 40 steps, pc 000100A0 exc 0 state 3716D6F8FF80FE0C data 46AFCAAE11979E6A same
-prog 19 max 100000: 40 steps, pc 000100A0 exc 0 state 0E4159CCE5757565 data 76BE462B90D69B80 same
-prog 20 max 100000: 40 steps, pc 000100A0 exc 0 state AD6561FC1F588B7B data 729111AEFA8B50E2 same
-prog 21 max 100000: 37 steps, pc 000100A0 exc 0 state 291BB8F2756DA0C8 data 3787C20F9B6D8056 same
-prog 22 max 100000: 36 steps, pc 000100A0 exc 0 state 108F8EBCD81EA824 data F3907F461B33583B same
-prog 23 max 100000: 40 steps, pc 000100A0 exc 0 state 3AB123438AA881AB data 6FD4B97C2F81CDC6 same
-prog 24 max 100000: 40 steps, pc 000100A0 exc 0 state A33CDD7E15632383 data 72C538154F98C778 same
-prog 25 max 100000: 8 steps, pc 00000000 exc 2 state 74965008E1D65E62 data E67D56A4B5F5050D same
-prog 26 max 100000: 2 steps, pc FFFFFFFFFFFF958C exc 2 state 7FB8A9570DB36807 data AA92413C945F2302 same
-prog 27 max 100000: 40 steps, pc 000100A0 exc 0 state 5FCDFE89CAC9B880 data C25F65C7BED7D615 same
-prog 28 max 100000: 3 steps, pc 00010008 exc 3 state 32034537FEC7F4FC data 70C3DD335B1826FA same
-prog 29 max 100000: 39 steps, pc 000100A0 exc 0 state 96D36C36466D21F5 data FBF649D3729DCFFF same
-prog 30 max 100000: 40 steps, pc 000100A0 exc 0 state E47CDA83C64E72B7 data F24678E8D2E6B9C3 same
-prog 31 max 100000: 36 steps, pc 000100A0 exc 0 state 222BB198C88D1927 data 58B2E4C370ABCEE7 same
-prog 32 max 100000: 40 steps, pc 000100A0 exc 0 state 0509C5BAC8111920 data 8F111D344B3DE3FD same
-prog 33 max 100000: 8 steps, pc 00000000 exc 2 state C79C7522030DE5B0 data 55D3CC13DD040302 same
-prog 34 max 100000: 40 steps, pc 000100A0 exc 0 state CAE5DBF44AC6FE90 data 09BBA48DDE043FD4 same
-prog 35 max 100000: 6 steps, pc FFFFFFFFFF49F438 exc 2 state 2BFC87DD5ADE8745 data AA92413C945F2302 same
-prog 36 max 100000: 38 steps, pc 000100A0 exc 0 state 4383E1721271DDAA data 4C31D11EE7CB0016 same
-prog 37 max 100000: 17 steps, pc FFFFFFFFFEC37E90 exc 2 state 73E35B6ABE4C4294 data 8412631C571FB71F same
-prog 38 max 100000: 37 steps, pc 000100A0 exc 0 state C8D9709A7E23098C data B8794A5195577F44 same
-prog 39 max 100000: 3 steps, pc 00000000 exc 2 state B174D42A87252660 data AA92413C945F2302 same
-prog 40 max 100000: 40 steps, pc 000100A0 exc 0 state 4382D748EDAE56D7 data 13A91635F4FB7F0B same
-prog 41 max 100000: 30 steps, pc A956D356443D1958 exc 2 state 6A39828E1EA7BB2F data 33A9C2065EEFA358 same
-prog 42 max 100000: 25 steps, pc 00010060 exc 3 state AA9ADF647E309760 data 81EB38320273340C same
-prog 43 max 100000: 40 steps, pc 000100A0 exc 0 state AE5F7A5DECD69BA1 data 82877B156F8E4429 same
-prog 44 max 100000: 40 steps, pc 000100A0 exc 0 state A402EBD72C8EEBA4 data 6467E563FA2C7D69 same
-prog 45 max 100000: 40 steps, pc 000100A0 exc 0 state 11D1BE5B00DB5A12 data FC067A54324A1C77 same
-prog 46 max 100000: 23 steps, pc 00010064 exc 3 state 6A51234A16CA379A data CBDB3B1FEF0C3473 same
-prog 47 max 100000: 40 steps, pc 000100A0 exc 0 state 4D687FB83E239402 data 956E4D423854D6FF same
-prog 48 max 100000: 40 steps, pc 000100A0 exc 0 state 0FDC5EBC7765D19C data 008AB2B6C7EAE9DB same
-prog 49 max 100000: 31 steps, pc EAC1F5DE1D7FCBBC exc 2 state D7F9B02FEB38AB04 data C43E01D3334308D2 same
-prog 50 max 100000: 35 steps, pc 000100A0 exc 0 state 6260197E5982E694 data 02221E14326A1C81 same
-prog 51 max 100000: 37 steps, pc 000100A0 exc 0 state 1E2BFE4FBCC0ED35 data 8E15C8E91989AFD2 same
-prog 52 max 100000: 34 steps, pc 000100A0 exc 0 state EE3B89CB9CE496C5 data 6E86CDF33390BC6E same
-prog 0 max 7: 7 steps, pc 0001001C exc 0 state 7963A429B54EDFE6 data AA92413C945F2302 same
-prog 0 max 100: 100 steps, pc 00010070 exc 0 state DC2343F7751116CD data AA92413C945F2302 same
-prog 1 max 30: 30 steps, pc 0001000C exc 0 state BB9A2CF9ED4A9F64 data AA92413C945F2302 same
-prog 0 max 100000: 9 steps, pc 00010024 exc 0 state BDB0A1113B792CEA data AA92413C945F2302 same
-prog 2 max 3: 3 steps, pc 0001000C exc 0 state B4DDEFD05E33B4AC data AA92413C945F2302 same
-prog 3 max 7: 7 steps, pc 0001001C exc 0 state FCF5312C19B057EB data 902DA53164AEC85D same
-prog 4 max 11: 11 steps, pc 0001002C exc 0 state DDA4D7CB46343A27 data 1A202DAD38170BA4 same
-prog 5 max 15: 15 steps, pc 0001003C exc 0 state 3CACB53F9F32E029 data 07C8F8E17A5F8907 same
-prog 6 max 19: 18 steps, pc 7ED29A2C041E76C0 exc 2 state 8D90F6188E1BA2A5 data 7260E3BBF3EA7ABE same
-prog 7 max 23: 23 steps, pc 0001005C exc 0 state 4F1415B685395ECB data 024B6B6C7F9A6D9B same
-prog 8 max 27: 27 steps, pc 0001006C exc 0 state 052EA5DE4B18561C data ED22860E7273715D same
-prog 9 max 31: 31 steps, pc 00010080 exc 0 state 0FED0905C0D6CADB data 9D943159E571E937 same
+prog 0 max 100000: 7205 steps, pc 00010074 exc 0 state E8106082823765AD data AA92413C945F2302 same
+prog 1 max 100000: 57 steps, pc 00010070 exc 0 state 8D38B045B3A87065 data F1C0F33A6BDC298A same
+prog 2 max 100000: 14 steps, pc 00010038 exc 0 state 74352F6B4749675B data CDF6EAF39D6338BE same
+prog 3 max 100000: 65 steps, pc 00010104 exc 0 state E8E90EE3A899263B data 12F5A636660C9498 same
+prog 4 max 100000: 67 steps, pc 0001010C exc 0 state 84F8D6DB02C6727F data A6D586400220A4BD same
+prog 5 max 100000: 38 steps, pc 000100A0 exc 0 state 3DC00469C069EF29 data C1653FF7C46C6690 same
+prog 6 max 100000: 38 steps, pc 000100A0 exc 0 state 5AD22784B852C722 data BCDD9BB201891DEE same
+prog 7 max 100000: 40 steps, pc 000100A0 exc 0 state CE3D52BA06651677 data D58989A13F94CE9C same
+prog 8 max 100000: 33 steps, pc 000100A0 exc 0 state 8E2510BF73571480 data C4D2E9C3A8C88F0C same
+prog 9 max 100000: 39 steps, pc 000100A0 exc 0 state 628B2D168AAADB71 data 22595D2A67F7DD8E same
+prog 10 max 100000: 35 steps, pc 000100A0 exc 0 state EF92814EAF56FD2C data D820B9D66E429571 same
+prog 11 max 100000: 34 steps, pc 000100A0 exc 0 state 22A38985E4B5F513 data C8063D93083084A4 same
+prog 12 max 100000: 38 steps, pc 000100A0 exc 0 state 579A9B366991FB06 data A07400EDEE20CEB5 same
+prog 13 max 100000: 39 steps, pc 000100A0 exc 0 state 3C4CF8052272E8DE data 27FC6BFE99927752 same
+prog 14 max 100000: 41 steps, pc FFFFFFFFFE8713E0 exc 2 state 9063099647EC8AA1 data FD5FA47AFB872EE1 same
+prog 15 max 100000: 37 steps, pc 000100A0 exc 0 state FE844504367D1B0F data 8AA2AC39DAF76BCC same
+prog 16 max 100000: 40 steps, pc 000100A0 exc 0 state 3EB5D46C5C7EF5E1 data 414B2ACB6581F9FD same
+prog 17 max 100000: 38 steps, pc 000100A0 exc 0 state C2ECF9DC29C30320 data A881EE36F96C197B same
+prog 18 max 100000: 37 steps, pc 000100A0 exc 0 state CDFBAA32C91DD4F8 data 7737F780DB971B9E same
+prog 19 max 100000: 18 steps, pc 00010044 exc 3 state AB2F6BD1D3FB06E1 data 606D07FE4C9F7744 same
+prog 20 max 100000: 39 steps, pc 000100A0 exc 0 state 35B58D9ACFDEBD3F data 9CC1093064098058 same
+prog 21 max 100000: 31 steps, pc FFFFFFFFFF5962B0 exc 2 state 570F2DC1D8D75FF1 data 0BC1A5E85284055C same
+prog 22 max 100000: 40 steps, pc 000100A0 exc 0 state DA4A108134F825B4 data 8A848E81F9053372 same
+prog 23 max 100000: 40 steps, pc 000100A0 exc 0 state F907C7F4037504EC data 1AE41B4481409373 same
+prog 24 max 100000: 37 steps, pc 000100A0 exc 0 state C3584BF2274C03AD data 60324630854115E1 same
+prog 25 max 100000: 15 steps, pc 00000004 exc 2 state 985A59C81A36F4B4 data AA92413C945F2302 same
+prog 26 max 100000: 37 steps, pc 000100A0 exc 0 state D84F464B2FAD6EA8 data F9EA277CA90E014A same
+prog 27 max 100000: 37 steps, pc 000100A0 exc 0 state 3ABB7CF5CC9D784A data 6FB953B69312E44F same
+prog 28 max 100000: 37 steps, pc 000100A0 exc 0 state 22FF77989E82ECC7 data 8980780707E7763D same
+prog 29 max 100000: 40 steps, pc 000100A0 exc 0 state 48E9DD435BA7AF40 data 0B2EF0DE56EF1A8F same
+prog 30 max 100000: 35 steps, pc 000100A0 exc 0 state 5A4D9C2A955DA2FB data CB6DE40CCB15DB9B same
+prog 31 max 100000: 29 steps, pc 00010078 exc 3 state 883FF62EE8A0CD5C data 79D8712DB0678189 same
+prog 32 max 100000: 37 steps, pc 000100A0 exc 0 state B0A9A7DA726E47AF data BE0A4F49D055D061 same
+prog 33 max 100000: 18 steps, pc 00000000 exc 2 state 0995673F3220D27A data 909A2984C3BB91F4 same
+prog 34 max 100000: 35 steps, pc 000100A0 exc 0 state 96740A48AC15275F data 86A4547F324AD1A1 same
+prog 35 max 100000: 17 steps, pc 00000000 exc 2 state 16B09A29616D8B30 data A32604C151946DB4 same
+prog 36 max 100000: 40 steps, pc 000100A0 exc 0 state 0C4CE1256167645D data CB2FE07D58E513E4 same
+prog 37 max 100000: 40 steps, pc 000100A0 exc 0 state 1D8B4F1C967B2D5A data E10FFF45F201BDF1 same
+prog 38 max 100000: 33 steps, pc 000100A0 exc 0 state B12A51444F495406 data 0371BAC656AD755D same
+prog 39 max 100000: 38 steps, pc 000100A0 exc 0 state 58A9CB0460A4F995 data 5DAD88359800B16E same
+prog 40 max 100000: 38 steps, pc 000100A0 exc 0 state 5CAADA5A8A016890 data 7B894C88197A6171 same
+prog 41 max 100000: 40 steps, pc 000100A0 exc 0 state CCE7590358A6DE1A data D4C98155BF79AFF3 same
+prog 42 max 100000: 40 steps, pc 000100A0 exc 0 state F120614C140B0206 data 417ED7A6CAAA3A0B same
+prog 43 max 100000: 40 steps, pc 000100A0 exc 0 state 7554319E677C35A2 data B6B9ED895A1BB9AC same
+prog 44 max 100000: 40 steps, pc 000100A0 exc 0 state 5943D923A59CAE72 data D6AF2015025F1AAD same
+prog 45 max 100000: 34 steps, pc 000100A0 exc 0 state FD11663004A02544 data 76B620EE838C3800 same
+prog 46 max 100000: 38 steps, pc 000100A0 exc 0 state 1A941BFCFF4F26DC data 67316B53AA643E84 same
+prog 47 max 100000: 37 steps, pc 000100A0 exc 0 state 3C732572F1C6C489 data 600FD778E122F36C same
+prog 48 max 100000: 29 steps, pc FFFFFFFFFEA339DC exc 2 state 3BD0D6311AE24D9B data 9AD7721FA26A8EDE same
+prog 49 max 100000: 31 steps, pc 000100A0 exc 0 state 167A891D485A88EC data 5247D3774B1E42D0 same
+prog 50 max 100000: 24 steps, pc 00010060 exc 3 state 16F34677F34C68F2 data 3E3BA4F40837FF0B same
+prog 51 max 100000: 40 steps, pc 000100A0 exc 0 state 364B21A0BA69A8BE data FD897B73881F1B16 same
+prog 52 max 100000: 40 steps, pc 000100A0 exc 0 state FADA6CF04CCEAF56 data 2BFFC7CAD8A57A5B same
+prog 0 max 7: 7 steps, pc 0001001C exc 0 state F1CE980788B4D6A5 data AA92413C945F2302 same
+prog 0 max 100: 100 steps, pc 00010070 exc 0 state 0E325C279270DA55 data AA92413C945F2302 same
+prog 1 max 30: 30 steps, pc 0001000C exc 0 state 2DECA1A2F6A830D1 data AA92413C945F2302 same
+prog 0 max 100000: 9 steps, pc 00010024 exc 0 state D2D038590DF5EFDA data AA92413C945F2302 same
+prog 2 max 3: 3 steps, pc 0001000C exc 0 state 9A680FC0CEEA557B data AA92413C945F2302 same
+prog 3 max 7: 7 steps, pc 0001001C exc 0 state C0192D8F2F046ECF data 902DA53164AEC85D same
+prog 4 max 11: 11 steps, pc 0001002C exc 0 state 7B888D0BE58E94F7 data 1A202DAD38170BA4 same
+prog 5 max 15: 15 steps, pc 0001003C exc 0 state A1F84A41ADA57763 data C1463267A6DE093D same
+prog 6 max 19: 19 steps, pc 00010050 exc 0 state 6141F7D060DC0F49 data 94E1E7ED010221C3 same
+prog 7 max 23: 23 steps, pc 0001005C exc 0 state 2BA4CF5322E8486D data F6D0039DEFAB5C41 same
+prog 8 max 27: 27 steps, pc 0001007C exc 0 state 886D6B185FADDF9C data C4D2E9C3A8C88F0C same
+prog 9 max 31: 31 steps, pc 00010080 exc 0 state 4228ABDF3633B69C data A2D258E5DD6A644B same
 blocks 512 KiB apart in turn: 2003 steps, r3 500, translated 4 same
 64 addic. under a code limit of 4096: the first block 7 instructions, 1430 bytes, within it; 64 steps same
 64 addic. under a code limit of 16384: the first block 64 instructions, 11633 bytes, within it; 64 steps same
 prog 0, a budget of 7 inside its first block of 29: 7 steps, translated 1 same
-blocks 318, run 2084; instructions native 2865, interpreted 2214
+blocks 345, run 2108; instructions native 3109, interpreted 1809
 prog 2, fcfid under FPSCR[RN] 0, 1, 0: its block nnnnnnnininnnn; f2 4340000000000002 f3 4340000000000001 f4 4340000000000002 same
-prog 3, floats on NaNs: the last 14 instructions nnnnnnnnnnnnn
+prog 3, floats on special values: the last 14 instructions nnnnnnnnnnnnnn (the program's blocks: 2)
   f11 7FF8000000000000
   f12 FFF8000000000000
   f13 FFF8000000000000
@@ -97,66 +97,120 @@ prog 4, VMX floats under NJ = 1, then 0:
   same
 linked prog 0: 7244 steps, linked runs 3, chains entered 7, instructions in them 14488 same
 linked prog 1: 100000 steps, linked runs 7, chains entered 20, instructions in them 199996 same
-linked prog 2: 100000 steps, linked runs 9089, chains entered 9095, instructions in them 199990 same
+linked prog 2: 66 steps, linked runs 1, chains entered 7, instructions in them 132 same
 linked prog 3: 68 steps, linked runs 1, chains entered 3, instructions in them 136 same
 linked prog 4: 68 steps, linked runs 1, chains entered 3, instructions in them 136 same
-linked prog 5: 68 steps, linked runs 2, chains entered 9, instructions in them 136 same
-linked prog 6: 18 steps, linked runs 1, chains entered 5, instructions in them 36 same
-linked prog 7: 68 steps, linked runs 2, chains entered 6, instructions in them 136 same
-linked prog 8: 68 steps, linked runs 1, chains entered 7, instructions in them 136 same
-linked prog 9: 67 steps, linked runs 3, chains entered 10, instructions in them 134 same
-linked prog 10: 60 steps, linked runs 2, chains entered 10, instructions in them 120 same
-linked prog 11: 34 steps, linked runs 1, chains entered 9, instructions in them 68 same
-linked prog 12: 65 steps, linked runs 3, chains entered 9, instructions in them 130 same
-linked prog 13: 66 steps, linked runs 1, chains entered 4, instructions in them 132 same
-linked prog 14: 15 steps, linked runs 1, chains entered 4, instructions in them 30 same
-linked prog 15: 29 steps, linked runs 1, chains entered 3, instructions in them 58 same
-linked prog 16: 37 steps, linked runs 1, chains entered 7, instructions in them 74 same
-linked prog 17: 22 steps, linked runs 1, chains entered 7, instructions in them 43 same
-linked prog 18: 68 steps, linked runs 4, chains entered 13, instructions in them 136 same
-linked prog 19: 68 steps, linked runs 2, chains entered 8, instructions in them 136 same
-linked prog 20: 68 steps, linked runs 3, chains entered 12, instructions in them 136 same
-linked prog 21: 65 steps, linked runs 2, chains entered 13, instructions in them 130 same
-linked prog 22: 64 steps, linked runs 3, chains entered 11, instructions in them 128 same
-linked prog 23: 68 steps, linked runs 4, chains entered 14, instructions in them 136 same
-linked prog 24: 68 steps, linked runs 4, chains entered 14, instructions in them 136 same
-linked prog 25: 8 steps, linked runs 1, chains entered 6, instructions in them 16 same
-linked prog 26: 2 steps, linked runs 0, chains entered 4, instructions in them 4 same
-linked prog 27: 68 steps, linked runs 4, chains entered 12, instructions in them 136 same
-linked prog 28: 3 steps, linked runs 0, chains entered 2, instructions in them 6 same
-linked prog 29: 67 steps, linked runs 2, chains entered 9, instructions in them 134 same
-linked prog 30: 68 steps, linked runs 4, chains entered 13, instructions in them 136 same
-linked prog 31: 64 steps, linked runs 1, chains entered 6, instructions in them 128 same
-linked prog 32: 68 steps, linked runs 2, chains entered 6, instructions in them 136 same
-linked prog 33: 8 steps, linked runs 1, chains entered 3, instructions in them 16 same
-linked prog 34: 68 steps, linked runs 1, chains entered 5, instructions in them 136 same
-linked prog 35: 6 steps, linked runs 1, chains entered 6, instructions in them 12 same
-linked prog 36: 66 steps, linked runs 1, chains entered 3, instructions in them 132 same
-linked prog 37: 17 steps, linked runs 0, chains entered 4, instructions in them 34 same
-linked prog 38: 65 steps, linked runs 1, chains entered 6, instructions in them 130 same
-linked prog 39: 3 steps, linked runs 1, chains entered 3, instructions in them 6 same
-linked prog 40: 68 steps, linked runs 4, chains entered 15, instructions in them 136 same
-linked prog 41: 30 steps, linked runs 3, chains entered 15, instructions in them 60 same
-linked prog 42: 25 steps, linked runs 1, chains entered 3, instructions in them 50 same
-linked prog 43: 68 steps, linked runs 2, chains entered 9, instructions in them 136 same
-linked prog 44: 68 steps, linked runs 2, chains entered 8, instructions in them 136 same
-linked prog 45: 68 steps, linked runs 1, chains entered 5, instructions in them 136 same
-linked prog 46: 23 steps, linked runs 2, chains entered 7, instructions in them 46 same
-linked prog 47: 68 steps, linked runs 2, chains entered 9, instructions in them 136 same
-linked prog 48: 68 steps, linked runs 2, chains entered 8, instructions in them 136 same
-linked prog 49: 31 steps, linked runs 3, chains entered 11, instructions in them 62 same
-linked prog 50: 63 steps, linked runs 1, chains entered 7, instructions in them 126 same
-linked prog 51: 65 steps, linked runs 2, chains entered 10, instructions in them 130 same
-linked prog 52: 62 steps, linked runs 1, chains entered 9, instructions in them 124 same
-linked stride loop, every budget from 1 to 80: 80 same, 0 differ, linked runs 76, chains entered 87, instructions in them 5243
-rewritten and dropped, then linked: 2003 steps, r3 1000, linked runs 2, chains entered 1510, instructions in them 6034 same
+linked prog 5: 66 steps, linked runs 1, chains entered 5, instructions in them 132 same
+linked prog 6: 66 steps, linked runs 2, chains entered 7, instructions in them 132 same
+linked prog 7: 68 steps, linked runs 3, chains entered 11, instructions in them 136 same
+linked prog 8: 61 steps, linked runs 3, chains entered 11, instructions in them 122 same
+linked prog 9: 67 steps, linked runs 1, chains entered 3, instructions in them 134 same
+linked prog 10: 63 steps, linked runs 1, chains entered 8, instructions in them 126 same
+linked prog 11: 62 steps, linked runs 1, chains entered 5, instructions in them 124 same
+linked prog 12: 66 steps, linked runs 3, chains entered 11, instructions in them 132 same
+linked prog 13: 67 steps, linked runs 2, chains entered 8, instructions in them 134 same
+linked prog 14: 41 steps, linked runs 1, chains entered 3, instructions in them 82 same
+linked prog 15: 65 steps, linked runs 1, chains entered 4, instructions in them 130 same
+linked prog 16: 68 steps, linked runs 3, chains entered 9, instructions in them 136 same
+linked prog 17: 66 steps, linked runs 3, chains entered 10, instructions in them 132 same
+linked prog 18: 65 steps, linked runs 3, chains entered 13, instructions in them 130 same
+linked prog 19: 18 steps, linked runs 2, chains entered 9, instructions in them 36 same
+linked prog 20: 67 steps, linked runs 3, chains entered 9, instructions in them 134 same
+linked prog 21: 31 steps, linked runs 1, chains entered 5, instructions in them 62 same
+linked prog 22: 68 steps, linked runs 3, chains entered 9, instructions in them 136 same
+linked prog 23: 68 steps, linked runs 3, chains entered 13, instructions in them 136 same
+linked prog 24: 65 steps, linked runs 2, chains entered 9, instructions in them 130 same
+linked prog 25: 15 steps, linked runs 1, chains entered 3, instructions in them 30 same
+linked prog 26: 65 steps, linked runs 1, chains entered 5, instructions in them 130 same
+linked prog 27: 65 steps, linked runs 4, chains entered 16, instructions in them 130 same
+linked prog 28: 65 steps, linked runs 1, chains entered 3, instructions in them 130 same
+linked prog 29: 68 steps, linked runs 2, chains entered 8, instructions in them 136 same
+linked prog 30: 63 steps, linked runs 4, chains entered 17, instructions in them 126 same
+linked prog 31: 29 steps, linked runs 1, chains entered 5, instructions in them 58 same
+linked prog 32: 65 steps, linked runs 1, chains entered 3, instructions in them 130 same
+linked prog 33: 18 steps, linked runs 1, chains entered 3, instructions in them 36 same
+linked prog 34: 63 steps, linked runs 3, chains entered 11, instructions in them 126 same
+linked prog 35: 17 steps, linked runs 3, chains entered 10, instructions in them 34 same
+linked prog 36: 68 steps, linked runs 2, chains entered 6, instructions in them 136 same
+linked prog 37: 68 steps, linked runs 2, chains entered 8, instructions in them 136 same
+linked prog 38: 61 steps, linked runs 3, chains entered 12, instructions in them 122 same
+linked prog 39: 66 steps, linked runs 4, chains entered 13, instructions in them 132 same
+linked prog 40: 66 steps, linked runs 2, chains entered 8, instructions in them 132 same
+linked prog 41: 68 steps, linked runs 2, chains entered 8, instructions in them 136 same
+linked prog 42: 68 steps, linked runs 7, chains entered 24, instructions in them 136 same
+linked prog 43: 68 steps, linked runs 3, chains entered 11, instructions in them 136 same
+linked prog 44: 68 steps, linked runs 1, chains entered 4, instructions in them 136 same
+linked prog 45: 62 steps, linked runs 1, chains entered 10, instructions in them 124 same
+linked prog 46: 66 steps, linked runs 3, chains entered 10, instructions in them 132 same
+linked prog 47: 65 steps, linked runs 2, chains entered 7, instructions in them 130 same
+linked prog 48: 29 steps, linked runs 1, chains entered 6, instructions in them 58 same
+linked prog 49: 59 steps, linked runs 4, chains entered 14, instructions in them 118 same
+linked prog 50: 24 steps, linked runs 2, chains entered 11, instructions in them 48 same
+linked prog 51: 68 steps, linked runs 3, chains entered 11, instructions in them 136 same
+linked prog 52: 68 steps, linked runs 3, chains entered 12, instructions in them 136 same
+linked stride loop, every budget from 1 to 80: 80 same, 0 differ, linked runs 76, chains entered 88, instructions in them 5279
+rewritten and dropped, then linked: 2003 steps, r3 1000, linked runs 2, chains entered 1512, instructions in them 6070 same
 a fault in a chain's second block: 6 steps in one run, linked runs 1, chains entered 3, instructions in them 12, pc 00010014 word 00000000 same
-prog 0 max 100000: 7205 steps, pc 00010074 exc 0 state 747A8E4D0BC62593 data AA92413C945F2302 same
-prog 1 max 100000: 57 steps, pc 00010070 exc 0 state 6901FFCE2226ECE8 data F1C0F33A6BDC298A same
-prog 2 max 100000: 14 steps, pc 00010038 exc 0 state FD283A132E4F23F3 data CDF6EAF39D6338BE same
-prog 3 max 100000: 65 steps, pc 00010104 exc 0 state AB4D24F5FD8516B3 data 12F5A636660C9498 same
+prog 0 max 100000: 7205 steps, pc 00010074 exc 0 state E8106082823765AD data AA92413C945F2302 same
+prog 1 max 100000: 57 steps, pc 00010070 exc 0 state 8D38B045B3A87065 data F1C0F33A6BDC298A same
+prog 2 max 100000: 14 steps, pc 00010038 exc 0 state 74352F6B4749675B data CDF6EAF39D6338BE same
+prog 3 max 100000: 65 steps, pc 00010104 exc 0 state E8E90EE3A899263B data 12F5A636660C9498 same
 run: code cache resets: region full 2 (at the last, 3 KiB used of 2), table full 0 (0 blocks of 524288), a local code table full 0
 run: code cache at the end: region 5 KiB used of 2 (blocks found by address 5 KiB, by content 0 KiB), table 1 blocks of 524288
-run: code made in the run, dropped blocks too: found by address 939 KiB, by content 0 KiB
+run: code made in the run, dropped blocks too: found by address 1080 KiB, by content 0 KiB
 under a region of 2 KiB: resets for the region 2, for the table 0
-prog 53 max 100000: 1284 steps, pc 00010024 exc 0 state 78D9E7ABB07D16A6 data AA92413C945F2302 same
+prog 53 max 100000: 1284 steps, pc 00010024 exc 0 state C90C439F82CA15F5 data AA92413C945F2302 same
+prog 54 max 100000: 55 steps, pc 000100DC exc 0 state 37E5F54A534F90C5 data 4316B27684F1A2B7 same
+prog 55 max 100000: 58 steps, pc 000100E8 exc 0 state 14B68D1C458C288C data 59DDDEE510377774 same
+prog 56 max 100000: 59 steps, pc 000100EC exc 0 state BEA6FA77EA5894A9 data D10001F479AFEF00 same
+prog 54, floats on special values: the last 14 instructions nnnnnnnnnnnnnn (the program's blocks: 3)
+  f11 7FF8000000000000
+  f12 FFF8000000000000
+  f13 FFF8000000000000
+  f14 FFF8000000000000
+  f15 7FF8000000000000
+  f16 7FF8000000000000
+  f17 7FF8000000000000
+  f18 7FF8000000000000
+  f19 0000000000000000
+  f20 FFF8000000000000
+  f21 FFF8000000000000
+  f22 7FF0000000000000
+  f23 FFF0000000000000
+  f24 7FF0000000000000
+  same
+prog 55, floats on special values: the last 17 instructions nnnnnnnnninininin (the program's blocks: 3)
+  f11 3FF0000020000000
+  f12 7FF0000000000000
+  f13 7FF0000000000000
+  f14 0000000000000000
+  f15 3FE5555560000000
+  f16 400E000000000000
+  f17 BFE8000000000000
+  f18 36B0000000000000
+  f19 0000000000000000
+  f20 3FE5555540000000
+  f21 3FE5555560000000
+  f22 3FE5555540000000
+  f23 3FE5555560000000
+  same
+prog 56, floats on special values: the last 18 instructions nnnnnnnnnninnnnnnn (the program's blocks: 1)
+  f11 7FF8000000000000
+  f12 7FF8000000000042
+  f13 7FF8000000000042
+  f14 3970000000000000
+  f15 4000000000000002
+  f16 7FF8000000000042
+  f17 C000000000000000
+  f18 7FF8000000000042
+  f19 8000000000000000
+  f20 3970000000000000
+  f21 8000000000000000
+  f22 7FF8000000000000
+  f23 7FF8000000000000
+  f24 7FF0000000000000
+  f25 3FF0000000000000
+  f26 3FF0000000000000
+  f27 FFF8000000000000
+  f28 0000000000000000
+  same

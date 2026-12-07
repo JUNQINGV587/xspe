@@ -622,11 +622,29 @@
                           for params = (getf tl :params)
                           for widths = (mapcar (lambda (k) (case k (:f64 64) (:f32 32) (t nil))) (getf tl :okinds))
                           for body = (x86-gpr-float-body (getf tl :body) params widths)
-                          ;; a double sum, difference, product or quotient: its exact body, NaNs included (below)
-                          for exact = (and (consp body) (member (car body) '(fadd fsub fmul fdiv)) (= (length body) 5)
-                                           (eq (second body) :f64) (keywordp (third body))
-                                           (equal (cdddr body) params) (equal widths '(64 64))
-                                           (x86-exact-fp-body (first body) (third body) (fourth body) (fifth body)))
+                          ;; a double sum, difference, product or quotient, or a conversion between the two
+                          ;; formats: its exact body, NaNs included (below)
+                          for exact = (cond ((and (consp body) (member (car body) '(fadd fsub fmul fdiv)) (= (length body) 5)
+                                                  (eq (second body) :f64) (keywordp (third body))
+                                                  (equal (cdddr body) params) (equal widths '(64 64)))
+                                             (x86-exact-fp-body (first body) (third body) (fourth body) (fifth body)))
+                                            ;; a double root, and a fused multiply-add of its three operands as
+                                            ;; they are (a form that negates one first is left :finite)
+                                            ((and (consp body) (eq (car body) 'fsqrt) (= (length body) 4)
+                                                  (eq (second body) :f64) (keywordp (third body))
+                                                  (equal (cdddr body) params) (equal widths '(64)))
+                                             (x86-exact-sqrt-body (third body) (fourth body)))
+                                            ((and (consp body) (eq (car body) 'ffma) (= (length body) 6)
+                                                  (eq (second body) :f64) (keywordp (third body))
+                                                  (equal widths '(64 64 64)) (subsetp (cdddr body) params)
+                                                  (= (length (remove-duplicates (cdddr body))) 3))
+                                             (destructuring-bind (mode a b c) (cddr body)
+                                               (x86-exact-fma-body mode a b c :f64)))
+                                            ((and (consp body) (eq (car body) 'fcvt) (= (length body) 5)
+                                                  (member (list (second body) (third body)) '((:f32 :f64) (:f64 :f32))
+                                                          :test #'equal)
+                                                  (keywordp (fourth body)) (= (length params) 1))
+                                             (x86-exact-cvt-body (second body) (third body) (fourth body) (fifth body))))
                           collect (list* :op (list :xmm (getf tl :op)) :rkind :i64 :params params
                                          :okinds (mapcar (constantly :i64) params)
                                          :body (or exact body)
@@ -663,35 +681,192 @@
                        ,(if (eq fmt :f32) +x86-indefinite-f32+ +x86-indefinite-f64+)
                        (,op ,fmt ,mode ,a ,b))))))
 
+  (defun x86-exact-sqrt-body (mode b)
+    "the value of x86's square root in MODE of the binary64 B, NaNs included: a NaN quieted, the indefinite
+     NaN for a negative B that is no zero (-infinity too), else the primitive (-0 gives -0)"
+    (simp `(if (fnan-p :f64 ,b) (fquiet :f64 ,b)
+               (if (and (= (fsign :f64 ,b) 1) (not (fzero-p :f64 ,b))) ,+x86-indefinite-f64+
+                   (fsqrt :f64 ,mode ,b)))))
+
+  (defun x86-exact-cvt-body (to from mode x &optional (simplify t))
+    "the value of x86's conversion of X between binary64 and binary32 (CVTSD2SS, CVTSS2SD) in MODE,
+     NaNs included: a NaN quieted, its sign and the high bits of its payload kept (fp.lisp, X86-FP-CVT);
+     SIMPLIFY nil keeps X as written (a single's (wrap 32 v), the tile's spelling of its operand)"
+    (funcall (if simplify #'simp #'identity)
+             (if (eq to :f32)
+                 `(if (fnan-p :f64 ,x)
+                      (logior #x7FC00000 (ash (fsign :f64 ,x) 31) (bit-field ,x 29 23))
+                      (fcvt :f32 :f64 ,mode ,x))
+                 `(if (fnan-p :f32 ,x)
+                      (logior #x7FF8000000000000 (ash (fsign :f32 ,x) 63) (ash (bit-field ,x 0 23) 29))
+                      (fcvt :f64 :f32 ,mode ,x)))))
+
   (defun x86-exact-gpr-tiles ()
     "the scalar float tiles on general registers whose body is exact (X86-SCALAR-GPR-TILES)"
     (remove-if-not (lambda (tl) (getf tl :exact)) (x86-scalar-gpr-tiles)))
 
-  (defun x86-nan-rule-alternatives (expr kind)
-    "a guest's binary64 OP of A and B with a NaN rule of its own (the PowerPC's: the first NaN quieted,
-     invalid giving the default NaN Q, else the primitive) as x86's exact value X (X86-EXACT-FP-BODY)
-     and Q where X is the indefinite NaN and neither operand is: the only place they differ"
-    (when (and (eq kind :i64) (consp expr) (eq (car expr) 'if) (= (length expr) 4))
+  (defconstant +x86-single-in-double-mask+ #xFFFFFFFFE0000000
+    "a binary64's bits a binary32 keeps: the sign, the exponent, 23 bits of fraction")
+
+  (defun x86-nan-bits-p (x)
+    "the test, on X's bits, that the binary64 X is a NaN (its magnitude above an infinity's)"
+    `(> (logand ,x #x7FFFFFFFFFFFFFFF) #x7FF0000000000000))
+
+  (defun x86-guest-nan-form (expr)
+    "EXPR, a guest's float result with a NaN rule of its own, (if NAN-TEST NAN-ARM REST), REST its invalid
+     cases giving one static value Q and then the operation: -> (NAN-TEST NAN-ARM Q TAIL), TAIL what
+     follows the invalid cases; nil for another expression"
+    (when (and (consp expr) (eq (car expr) 'if) (= (length expr) 4))
       (destructuring-bind (test nan rest) (cdr expr)
         (let ((q nil) (tail rest))
-          ;; REST: invalid cases giving one constant Q, then the primitive
           (loop while (and (consp tail) (eq (car tail) 'if) (= (length tail) 4) (static-p (third tail))
                            (or (null q) (equal q (third tail))))
                 do (setq q (third tail) tail (fourth tail)))
-          (when (and q (consp tail) (member (car tail) '(fadd fsub fmul fdiv)) (= (length tail) 5)
-                     (eq (second tail) :f64) (keywordp (third tail)))
-            (destructuring-bind (op fmt mode a b) tail
-              (declare (ignore fmt))
-              (let ((nan-any (simp `(if (fnan-p :f64 ,a) (fnan-p :f64 ,a) (fnan-p :f64 ,b))))
-                    (first-nan (simp `(fquiet :f64 (if (fnan-p :f64 ,a) ,a ,b)))))
-                (when (and (equal (simp test) nan-any)
-                           (member (simp nan) (list first-nan (simp `(wrap 64 ,first-nan))) :test #'equal))
-                  ;; each test an equality of 64-bit values, which a compare and a CMOV cover
-                  (let ((x (x86-exact-fp-body op mode a b)) (ind +x86-indefinite-f64+))
-                    ;; X is the indefinite NaN where the operation is invalid (neither operand a NaN) or the
-                    ;; first NaN operand is that NaN itself (the only NaN its quieting makes it); an operand
-                    ;; that is no NaN never has its bits
-                    (list (simp `(if (= ,x ,ind) (if (= ,a ,ind) ,x (if (= ,b ,ind) ,x ,q)) ,x))))))))))))
+          (and q (list test nan q tail))))))
+
+  (defun x86-guest-fp-operands (form)
+    "the operands of FORM, (OP :f64 MODE . ARGS) of fadd fsub fmul fdiv (two), fsqrt (one) or ffma
+     (three), in the order the PowerPC takes a NaN from: ARGS as they are, and a fused multiply-add's
+     A*C + Y as (A B C), B the addend as the instruction names it (a subtract form's Y is B negated: its
+     sign bit flipped); nil for another form"
+    (when (and (consp form) (eq (second form) :f64) (keywordp (third form)))
+      (let ((args (cdddr form)))
+        (case (car form)
+          ((fadd fsub fmul fdiv) (and (= (length args) 2) args))
+          (fsqrt (and (= (length args) 1) args))
+          (ffma (and (= (length args) 3)
+                     (destructuring-bind (a c y) args
+                       (list a
+                             (cond ((and (consp y) (eq (car y) 'fneg) (eq (second y) :f64)) (third y))
+                                   ((and (consp y) (eq (car y) 'logxor) (= (length y) 3) (eql (third y) (ash 1 63)))
+                                    (second y))
+                                   ((and (consp y) (eq (car y) 'logxor) (= (length y) 3) (eql (second y) (ash 1 63)))
+                                    (third y))
+                                   (t y))
+                             c))))
+          (t nil)))))
+
+  (defun x86-exact-body (form mode)
+    "x86's exact value in MODE of FORM's operation on its operands (X86-GUEST-FP-OPERANDS' forms), spelled
+     as the form's tile spells it: an operand that is no register (a subtract form's negated addend) is
+     put in after the body is made, so every read of it is the operand as written and binds as one"
+    (let* ((args (cdddr form))
+           (stand-ins (loop for a in args for name in '(%operand-1 %operand-2 %operand-3)
+                            collect (if (and (consp a) (not (keywordp (car a)))) (list :fpr name) a)))
+           (body (case (car form)
+                   (fsqrt (x86-exact-sqrt-body mode (first stand-ins)))
+                   (ffma (x86-exact-fma-body mode (first stand-ins) (second stand-ins) (third stand-ins) :f64))
+                   (t (x86-exact-fp-body (car form) mode (first stand-ins) (second stand-ins))))))
+      (sublis (loop for a in args for s in stand-ins unless (eq a s) collect (cons s a)) body :test #'equal)))
+
+  (defun x86-guest-nan-arm-p (test nan ops mask)
+    "are TEST and NAN the PowerPC's NaN case of the operands OPS, in its order: one of them a NaN, and the
+     first that is one quieted, cut to MASK's bits when MASK is given (a single's)?"
+    (let* ((last-op (car (last ops)))
+           (any (reduce (lambda (x rest) `(if (fnan-p :f64 ,x) (fnan-p :f64 ,x) ,rest)) (butlast ops)
+                        :from-end t :initial-value `(fnan-p :f64 ,last-op)))
+           (quiet `(fquiet :f64 ,(reduce (lambda (x rest) `(if (fnan-p :f64 ,x) ,x ,rest)) (butlast ops)
+                                         :from-end t :initial-value last-op))))
+      (and (equal (simp test) (simp any))
+           (member (simp nan)
+                   (if mask
+                       (list (simp `(logand ,quiet ,mask)))
+                       (list (simp quiet) (simp `(wrap 64 ,quiet))))
+                   :test #'equal)
+           t)))
+
+  (defun x86-nan-rule-value (op ops x q mask)
+    "the guest's value of OP on OPS (its NaN order: the first NaN quieted, invalid giving Q) from x86's X
+     (the form's exact value, or with MASK a single made of it, whose NaN is its form's first NaN quieted
+     and cut to MASK's bits). X is the indefinite NaN where the operation is invalid (no operand a NaN)
+     or its first NaN operand quiets to that NaN; an operand that is no NaN never has its bits, so the
+     guest's Q is where X is that NaN and no operand is one: a double operand that is that NaN itself, a
+     single's operand that is any NaN (a signaling NaN whose payload lies under MASK's bits is cut to it).
+     A fused multiply-add A*C + B takes the NaN of A, then C, then B on x86 and of A, then B, then C on
+     the PowerPC: where A is none and B is one the value is B quieted, read off B's bits"
+    (let ((ind +x86-indefinite-f64+))
+      (flet ((is-nan (v) (if mask (x86-nan-bits-p v) `(= ,v ,ind))))
+        (if (eq op 'ffma)
+            (destructuring-bind (a b c) ops
+              `(if ,(x86-nan-bits-p a) ,x
+                   (if ,(x86-nan-bits-p b)
+                       ,(if mask `(logand (logior ,b ,(ash 1 51)) ,mask) `(logior ,b ,(ash 1 51)))
+                       (if (= ,x ,ind) (if ,(is-nan c) ,x ,q) ,x))))
+            `(if (= ,x ,ind)
+                 ,(reduce (lambda (v rest) `(if ,(is-nan v) ,x ,rest)) ops :from-end t :initial-value q)
+                 ,x)))))
+
+  (defun x86-nan-rule-alternatives (expr kind)
+    "a guest's binary64 sum, difference, product, quotient, root or fused multiply-add with a NaN rule of
+     its own (the PowerPC's: the first NaN quieted, invalid giving the default NaN Q, else the primitive)
+     as x86's exact value X (X86-EXACT-BODY) and Q where X is the indefinite NaN and no operand is: the
+     only place they differ (X86-NAN-RULE-VALUE)"
+    (when (eq kind :i64)
+      (let ((parts (x86-guest-nan-form expr)))
+        (when parts
+          (destructuring-bind (test nan q tail) parts
+            (let ((ops (x86-guest-fp-operands tail)))
+              (when (and ops (x86-guest-nan-arm-p test nan ops nil))
+                ;; each test an equality or an order of 64-bit values, which a compare and a CMOV cover
+                (let ((value (x86-nan-rule-value (car tail) ops (x86-exact-body tail (third tail)) q nil)))
+                  (list (if (every (lambda (a) (or (atom a) (keywordp (car a)))) (cdddr tail)) (simp value) value))))))))))
+
+  (defun x86-single-rule-alternatives (expr kind)
+    "a guest's single-precision OP of binary64 operands (the PowerPC's fadds, fsubs, fmuls, fdivs, fsqrts
+     and single fused multiply-adds: OP rounded to odd in binary64, toward zero and its last bit set where
+     inexact, then once to binary32 [BOLDO08]; the first NaN quieted and cut to the bits a binary32 holds,
+     invalid giving the default NaN Q) as x86 computes it: OP toward zero, up and down (inexact where the
+     last two differ and are not both zeros) and in the single's mode, each exact (X86-EXACT-BODY, EVEX's
+     embedded rounding), made odd, through CVTSD2SS and CVTSS2SD (whose NaN is the first NaN quieted and
+     cut, X86-EXACT-CVT-BODY), then the guest's NaN rule (X86-NAN-RULE-VALUE)"
+    (when (eq kind :i64)
+      (let ((parts (x86-guest-nan-form expr)))
+        (when parts
+          (destructuring-bind (test nan q tail) parts
+            ;; TAIL: (fcvt :f64 :f32 :rne (fcvt :f32 :f64 MODE ODD))
+            (when (and (consp tail) (= (length tail) 5) (equal (subseq tail 0 4) '(fcvt :f64 :f32 :rne))
+                       (consp (fifth tail)) (= (length (fifth tail)) 5)
+                       (equal (subseq (fifth tail) 0 3) '(fcvt :f32 :f64)) (keywordp (fourth (fifth tail))))
+              (let* ((narrow-mode (fourth (fifth tail)))
+                     (odd (fifth (fifth tail)))
+                     (z (and (consp odd) (eq (car odd) 'if) (consp (third odd)) (eq (car (third odd)) 'logior)
+                             (second (third odd))))
+                     (ops (and (consp z) (eq (third z) :rtz) (x86-guest-fp-operands z))))
+                (when ops
+                  (flet ((in-mode (m) (list* (first z) :f64 m (cdddr z))))
+                    (let ((want-odd (simp `(if (/= (logand (fflags ,(first z) :f64 :rtz ,@(cdddr z)) +fflag-inexact+) 0)
+                                               (logior ,z 1)
+                                               (if (fzero-p :f64 ,z) ,(in-mode narrow-mode) ,z)))))
+                      (when (and (equal (simp odd) want-odd)
+                                 (x86-guest-nan-arm-p test nan ops +x86-single-in-double-mask+))
+                        (let* ((zx (x86-exact-body z :rtz))
+                               ;; inexact where the results up and down differ and are not both zeros (an exact
+                               ;; zero is +0 up and -0 down, x + -x), as the prover spells the flag (fexact.lisp,
+                               ;; FEXACT-INEXACT-TEST); each test an equality a compare and a CMOV cover
+                               (u (x86-exact-body z :rup)) (d (x86-exact-body z :rdn))
+                               (exact-x (simp `(if (fzero-p :f64 ,zx) ,(x86-exact-body z narrow-mode) ,zx)))
+                               (odd-x `(if (= ,u ,d) ,exact-x
+                                           (if (= (logand ,u #x7FFFFFFFFFFFFFFF) 0)
+                                               (if (= (logand ,d #x7FFFFFFFFFFFFFFF) 0) ,exact-x (logior ,zx 1))
+                                               (logior ,zx 1))))
+                               ;; the single as CVTSS2SD's tile reads it, (wrap 32 v), at each of its reads: not
+                               ;; simplified, so each read unifies with the one before
+                               (sx (x86-exact-cvt-body :f64 :f32 :rne
+                                                       `(wrap 32 ,(x86-exact-cvt-body :f32 :f64 narrow-mode odd-x)) nil)))
+                          (list (x86-nan-rule-value (first z) ops sx q +x86-single-in-double-mask+))))))))))))))
+
+  (defun x86-round-single-alternatives (expr kind)
+    "a guest's binary64 B rounded to single precision (the PowerPC's frsp: a NaN quieted and cut to the bits
+     a binary32 holds, else B to binary32 in a mode and back) as CVTSD2SS and CVTSS2SD, whose NaN is that
+     one (X86-EXACT-CVT-BODY): the same value for every B"
+    (when (and (eq kind :i64) (consp expr) (eq (car expr) 'if) (= (length expr) 4))
+      (destructuring-bind (test nan tail) (cdr expr)
+        (when (and (consp tail) (= (length tail) 5) (equal (subseq tail 0 4) '(fcvt :f64 :f32 :rne))
+                   (consp (fifth tail)) (= (length (fifth tail)) 5)
+                   (equal (subseq (fifth tail) 0 3) '(fcvt :f32 :f64)) (keywordp (fourth (fifth tail))))
+          (let ((b (fifth (fifth tail))) (mode (fourth (fifth tail))))
+            (when (x86-guest-nan-arm-p test nan (list b) +x86-single-in-double-mask+)
+              (list (x86-exact-cvt-body :f64 :f32 :rne `(wrap 32 ,(x86-exact-cvt-body :f32 :f64 mode b)) nil))))))))
 
   (defun x86-funnel-alternatives (expr kind)
     "a 128-bit value X rotated or shifted by N bits, N known below 64, as one map of 64-bit lanes: each lane
@@ -718,9 +893,11 @@
 
   (defun x86-scalar-alternatives (expr kind)
     "the x86 host's alternatives for the scalar cover: the core's (VOCABULARY-ALTERNATIVES), a guest
-     NaN rule as x86's (X86-NAN-RULE-ALTERNATIVES) and a 128-bit shift by under 64 bits in 64-bit lanes
+     NaN rule as x86's (X86-NAN-RULE-ALTERNATIVES, X86-SINGLE-RULE-ALTERNATIVES,
+     X86-ROUND-SINGLE-ALTERNATIVES) and a 128-bit shift by under 64 bits in 64-bit lanes
      (X86-FUNNEL-ALTERNATIVES)"
     (append (vocabulary-alternatives expr kind) (x86-nan-rule-alternatives expr kind)
+            (x86-single-rule-alternatives expr kind) (x86-round-single-alternatives expr kind)
             (x86-funnel-alternatives expr kind)))
 
   (defun x86-finite-p (x)

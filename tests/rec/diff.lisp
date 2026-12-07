@@ -165,7 +165,42 @@
   ;; target), whose indexed load and compare no other program here is sure to have, over 256 words
   (defparameter *after*
     (list '((li 3 0) (li 4 0) (li 5 1024) (mr 6 31)
-            top (lwzx 7 6 4) (add 3 3 7) (addi 4 4 4) (cmpw 4 5) (blt top)))))
+            top (lwzx 7 6 4) (add 3 3 7) (addi 4 4 4) (cmpw 4 5) (blt top))
+          ;; the single-precision sum, difference, product and quotient natively (FPSCR[RN] = 0) on special
+          ;; values: the invalid cases (the PowerPC's NaN #x7FF8000000000000, x86's #xFFF8000000000000), that
+          ;; NaN as an operand, a negative signaling NaN whose payload a single does not hold (quieted and
+          ;; cut it is x86's NaN, with no invalid case), a payload cut, the first of two NaNs, an exact zero
+          ;; (+0 up, -0 down), a quotient by zero, an infinity's sum
+          (append '((mtfsfi 7 0))
+                  (fp-constants '(#xFFF0000000000000 #x7FF0000000000000 #xFFF8000000000000 #x3FF0000000000000
+                                  #xFFF0000000000001 #xFFF8000000000123 0 #xBFF0000000000000))
+                  '((fadds 11 1 2) (fadds 12 3 4) (fadds 13 5 4) (fadds 14 4 6) (fsubs 15 1 1) (fmuls 16 7 2)
+                    (fdivs 17 7 7) (fdivs 18 2 2) (fadds 19 4 8) (fsubs 20 5 6) (fmuls 21 6 5) (fdivs 22 4 7)
+                    (fdivs 23 8 7) (fadds 24 2 4)))
+          ;; and their one rounding: 1 + 2^-24 (1 + 2^-52), just past a single's halfway point, is 1 + 2^-23
+          ;; (rounded to double first it is the halfway point, and then 1); an overflow in binary64 and one
+          ;; in binary32 only, an underflow, a result that is a single's denormal (a tie, and under half the
+          ;; smallest one), exact results; 1 / 1.5 in each rounding mode: the seed's test sends all but
+          ;; RN = 0 to the interpreter
+          (append '((mtfsfi 7 0))
+                  (fp-constants '(#x3FF0000000000000 #x3E70000000000001 #x7FE0000000000000 #x47F0000000000000
+                                  #x3800000000000000 #x3FF8000000000000 #x4002000000000000 #x36A0000000000000))
+                  '((fadds 11 1 2) (fadds 12 3 3) (fadds 13 4 1) (fmuls 14 5 5) (fdivs 15 1 6) (fadds 16 6 7)
+                    (fsubs 17 6 7) (fmuls 18 8 6) (fdivs 19 8 7)
+                    (mtfsfi 7 1) (fdivs 20 1 6) (mtfsfi 7 2) (fdivs 21 1 6) (mtfsfi 7 3) (fdivs 22 1 6)
+                    (mtfsfi 7 0) (fdivs 23 1 6)))
+          ;; the fused multiply-adds, the roots and frsp: infinity times zero (invalid, and with a NaN frB
+          ;; that NaN), frB and frC both NaNs (the PowerPC's result is frB's, x86's its second factor's), a
+          ;; sum only one rounding gets right ((1 + 2^-52)^2 - (1 + 2^-51) is 2^-104; with the product
+          ;; rounded first, 0), a subtract form's NaN frB kept as it is, the negated forms (a NaN stays, an
+          ;; exact zero's sign flips), the single forms, the root of a negative, of +infinity and of zero
+          (append '((mtfsfi 7 0))
+                  (fp-constants '(#x7FF0000000000000 0 #x7FF8000000000042 #xFFF8000000000123 #x3FF0000000000000
+                                  #x3FF0000000000001 #xBFF0000000000002 #xC000000000000000))
+                  '((fmadd 11 1 2 5) (fmadd 12 1 2 3) (fmadd 13 5 4 3) (fmadd 14 6 6 7) (fmsub 15 6 6 7)
+                    (fmsub 16 5 5 3) (fnmadd 17 5 5 5) (fnmadd 18 5 5 3) (fnmsub 19 5 5 5) (fmadds 20 6 6 7)
+                    (fnmsubs 21 5 5 5) (fmadds 22 5 4 3) (fsqrt 23 8) (fsqrt 24 1) (fsqrts 25 6) (frsp 26 6)
+                    (frsp 27 4) (fsqrt 28 2))))))
 
 (defmacro define-programs ()
   (let* ((main (all-programs))
@@ -403,22 +438,33 @@
     (host-write-string (if (and (= n1 n2) (same-p *a* *b*)) " same" " DIFFER"))
     (host-newline)))
 
-;; The NaN program (the fourth written out): its block's last float operations natively (n) and their
-;; results, the interpreter's too when "same"
+;; The NaN program (the fourth written out) and the float programs after the main ones: their last float
+;; operations natively (n) or not (i), block after block from the program's start (a block ends where its
+;; code or its pool might not hold the next instruction), and their results, the interpreter's too when "same"
 (defun run-nans (k &optional (first-fpr 11) (nops 14) (nfprs 14))
   (declare (type u32 k first-fpr nops nfprs))
-  (let ((end (load-program k)) (n1 0) (n2 0) (mask 0) (len 0) (first-op 0))
-    (declare (type u32 n1 n2 len first-op) (type u64 mask))
+  (let ((end (load-program k)) (n1 0) (n2 0) (pos 0) (pc +org+) (blocks 0) (first-op 0))
+    (declare (type u32 n1 n2 pos blocks first-op) (type u64 pc))
     (init *a* k)
     (setq n1 (ppu-run *a* end 100000))
     (init *b* k)
     (rec-reset)
     (setq n2 (rec-run *b* end 100000))
-    (setq len (aref *rec-len* (rec-slot +org+)) mask (aref *rec-mask* (rec-slot +org+))
-          first-op (- (aref *lens* k) nops))
-    (host-write-string "prog ") (host-write-dec k) (host-write-string ", floats on NaNs: the last ")
+    (setq first-op (- (aref *lens* k) nops))
+    (host-write-string "prog ") (host-write-dec k) (host-write-string ", floats on special values: the last ")
     (host-write-dec nops) (host-write-string " instructions ")
-    (dotimes (i nops) (when (< (+ first-op i) len) (host-write-string (if (logbitp (+ first-op i) mask) "n" "i"))))
+    (loop while (< pos (+ first-op nops)) do
+      (let* ((slot (rec-slot pc)) (len (aref *rec-len* slot)) (mask (aref *rec-mask* slot)))
+        (declare (type u32 len) (type u64 mask))
+        ;; a block not made: the rest of the program did not run recompiled
+        (when (= len 0)
+          (host-write-string " (no block at ") (host-write-hex pc 8) (host-write-string ")")
+          (return))
+        (dotimes (i len)
+          (when (and (>= (+ pos i) first-op) (< (+ pos i) (+ first-op nops)))
+            (host-write-string (if (logbitp i mask) "n" "i"))))
+        (setq pos (+ pos len) pc (+ pc (* 4 len)) blocks (+ blocks 1))))
+    (host-write-string " (the program's blocks: ") (host-write-dec blocks) (host-write-string ")")
     (host-newline)
     (dotimes (f nfprs)
       (host-write-string "  f") (host-write-dec (+ f first-fpr)) (host-write-string " ")
@@ -616,6 +662,11 @@
     (host-write-string "under a region of 2 KiB: resets for the region ") (host-write-udec (- *rec-resets-region* r0))
     (host-write-string ", for the table ") (host-write-udec (- *rec-resets-table* t0))
     (host-newline))
-  (dotimes (k +nafter+) (run-one (+ +nprogs+ k) 0 100000)))
+  (dotimes (k +nafter+) (run-one (+ +nprogs+ k) 0 100000))
+  ;; the float programs after the main ones (*AFTER*'s second to fourth): which of their last instructions
+  ;; ran natively, and their results
+  (run-nans (+ +nprogs+ 1) 11 14 14)
+  (run-nans (+ +nprogs+ 2) 11 17 13)
+  (run-nans (+ +nprogs+ 3) 11 18 18))
 
 #-ctil (main)

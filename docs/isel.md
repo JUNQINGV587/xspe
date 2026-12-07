@@ -685,7 +685,8 @@ same. `isel_ppu_floats` is the PPU floats' yardstick: for each PPU float
 instruction of an hle build (the kit's), whether the pair takes it (under its
 seed, "Seeds" above) and, with FPSCR[RN] folded to 0, either its variant (its
 forms and its proof) or the parts of the FPR's value the cover has nothing for
-(a single's round to odd, a fused multiply-add's NaN order).
+(a conversion to an integer, a compare, an estimate); its last line counts the
+scalar float instructions with native code.
 
 A guest float register that is a 64-bit leaf (a PPU FPR, which the state
 holds between instructions) reaches those tiles through general registers:
@@ -708,6 +709,36 @@ differ. Under the PPU's seed (FPSCR[RN] = 0) fadd, fsub, fmul and fdiv are so
 native and proved; the prover reads that a float result is a NaN only from a
 NaN operand or an invalid case (IEEE 754, 7.2), without which the proof had
 no way to know a sum of finite values is no NaN.
+
+The same rule takes a root (`x86-exact-sqrt-body`: SQRTSD's NaN quieted, the
+indefinite NaN for a negative operand that is no zero) and a fused
+multiply-add of its three operands as they are (`x86-exact-fma-body`; a form
+that negates an operand first stays `:finite`). x86 takes a fused
+multiply-add's NaN from its factors before its addend and the PowerPC from
+frA, frB, frC: where frA is no NaN and frB is one, the guest's value is frB
+quieted, read off frB's bits (`x86-nan-rule-value`), so fmadd, fmsub (its
+addend negated by an XOR first), fnmadd and fnmsub are covered by one FMA
+form, compares and CMOVs.
+
+**The PPU's singles.** A single-precision instruction rounds the exact
+result once, to single (fpu.lisp: the operation toward zero with its last
+bit set where it is inexact, a rounding to odd, then that to single
+[BOLDO08]). x86 computes it the same way (`x86-single-rule-alternatives`):
+the EVEX form toward zero, the two directed forms for the inexact test (they
+differ and are not both zeros, as the prover spells the flag), the form in
+the single's mode for an exact zero's sign, then CVTSD2SS and CVTSS2SD with
+their exact bodies (`x86-exact-cvt-body`: a NaN quieted, its payload cut to
+the 23 bits a single holds, which is the PowerPC's single NaN) and the NaN
+rule above with a NaN test of each operand's bits (a signaling NaN whose
+payload lies under a single's bits is cut to x86's indefinite NaN). frsp is
+the two conversions alone (`x86-round-single-alternatives`). The prover reads
+a conversion between the formats as a function of its operand's bits
+(`blast-fcvt`) and takes one fact of the directed roundings
+(`float-directed-facts`): a result toward zero is an infinity only where the
+exact result is one, and then every mode gives it. Without it a model makes
+the sum toward zero an infinity and inexact, its odd bit a NaN, and the
+conversion's two sides differ. These plans need AVX-512F's embedded
+rounding: a build CPU without it keeps the interpreter for the singles.
 
 The lanes take the same rule (`x86-exact-lane-body`): a lane-map float
 form's `:v128` tile has each lane's exact value as its body, which the

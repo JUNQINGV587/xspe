@@ -54,14 +54,21 @@
         (simp '(fflags fmul :f64 4 a b)))
 
 (x86-tiles)
+;; every scalar float instruction (Book I chapter 4 and fsel), the FPSCR moves apart; at the end, how many
+;; of them have x86-64 code in this build (one variant or more)
+(defparameter *ppuf-names*
+  '(fadd fadds fsub fsubs fmul fmuls fdiv fdivs fsqrt fsqrts fmadd fmadds fmsub fmsubs fnmadd fnmadds fnmsub
+    fnmsubs fres frsqrte fsel frsp fctiw fctiwz fctid fctidz fcfid fcmpu fcmpo fmr fneg fabs fnabs))
+(defparameter *ppuf-native* 0)
 (let ((*print-pretty* nil) (*package* (find-package :isa.ppc)))
-  (dolist (n '(fadd fadds fsub fsubs fmul fmuls fdiv fdivs fsqrt fmadd fmadds fmsub fnmadd fnmsubs frsp fctiwz
-               fcfid fmr fneg fabs fsel))
+  (dolist (n *ppuf-names*)
     (let* ((insn (find-insn 'isa.ppc::ppu (intern (symbol-name n) :isa.ppc)))
            (assume (guest-assumptions insn))
            (*field-widths* (ppu-field-widths insn)))
       (with-ppu-x86
         (let* ((today (ppu-effects insn assume))
+               ;; the pair's first variant, if it has one
+               (v (first (rest (first (ppu-x86-search (list (insn-name insn)))))))
                ;; under the PPU's seed, FPSCR[RN] = 0 (front.lisp, *ppu-seeds*)
                (seeded (and (not (listp today))
                             (guest-seeded-effects 'isa.ppc::ppu insn assume *ppu-seeds* :host (isel-host :x86)
@@ -73,6 +80,7 @@
                                     :extra-readers *ppu-extra-readers* :fpr-compat t))
                (fpr (and (listp effs) (find :fpr effs :key #'caar)))
                (memo (make-hash-table :test 'equal)))
+          (when v (incf *ppuf-native*))
           (format t "~(~A~): ~A~%" n
                   (cond ((listp today) (format nil "the pair takes it: ~(~{~S~^ ~}~)" (mapcar #'car today)))
                         ((listp seeded) (format nil "the pair takes it under its seed: ~(~{~S~^ ~}~)" (mapcar #'car seeded)))
@@ -83,17 +91,35 @@
               (format t "  with FPSCR[RN] = 0: ~A~%" (if (cover e :i64 nil memo) "covered" "these parts have no cover"))
               ;; the pair's variant under the seed, and its proof against the PPU's semantics
               (when (and (listp seeded) (cover e :i64 nil memo))
-                (let ((v (first (rest (first (ppu-x86-search (list (insn-name insn))))))))
-                  (format t "  its variant: ~A~%"
-                          (if v
-                              (format nil "~(~:[the operand itself~;~:*~{~A~^ ~}~]~), ~(~A~)"
-                                      (remove-duplicates (ppuf-plan-ops (third v)) :test #'equal :from-end t)
-                                      (first (prove-ppu-variant (insn-name insn) v)))
-                              "none"))))
+                (format t "  its variant: ~A~%"
+                        (if v
+                            (format nil "~(~:[the operand itself~;~:*~{~A~^ ~}~]~), ~(~A~)"
+                                    (remove-duplicates (ppuf-plan-ops (third v)) :test #'equal :from-end t)
+                                    (first (prove-ppu-variant (insn-name insn) v)))
+                            "none")))
               (unless (cover e :i64 nil memo)
                 (dolist (x (ppuf-frontier e memo))
                   (let ((text (format nil "~(~S~)" x)))
                     (format t "    ~A~%" (if (> (length text) 240) (concatenate 'string (subseq text 0 240) " ...") text))))))))))))
+
+(format t "ppu -> x86-64 in an hle build (the FPSCR's flags left out), under the seed: ~D of the ~D scalar float instructions have native code~%"
+        *ppuf-native* (length *ppuf-names*))
+
+;; a single's plan whose sum toward zero is the sum to nearest even instead rounds twice (1 + 2^-24 (1 + 2^-52)
+;; is 1 + 2^-23 as a single, 1 rounded twice): it must not prove. Random samples miss it (rec_diff's float
+;; programs have that sum)
+(defun ppuf-swap-op (from to tree)
+  (cond ((eq tree from) to)
+        ((consp tree) (cons (ppuf-swap-op from to (car tree)) (ppuf-swap-op from to (cdr tree))))
+        (t tree)))
+(with-ppu-x86
+  (let ((v (first (rest (first (ppu-x86-search (list 'isa.ppc::fadds)))))))
+    (format t "fadds' plan with its sum toward zero rounded to nearest even (wrong): ~(~A~)~%"
+            (if v
+                (first (prove-ppu-variant 'isa.ppc::fadds
+                                          (ppuf-swap-op 'isa.x86::vaddsd.xmm.xmm.xmm.rz-sae
+                                                        'isa.x86::vaddsd.xmm.xmm.xmm.rn-sae v)))
+                "no plan"))))
 
 ;; the VMX float instructions: their VSCR reads (NJ, bit 16) under its seed (1, denormals flushed, as lv2
 ;; starts every thread), and whether the pair has a plan for them
