@@ -419,6 +419,14 @@ operands and the flags are the ISA's.
   (`gen/avx512.lisp`, one per rounding) take the mode they name in
   MXCSR.RC's place and record no flag (SAE); `x86_fpdiff_evex` checks 132 of
   them so where the CPU has AVX-512F.
+* **cbc** (`src/isa/cbc/float.lisp`), the C bitcode that `tools/xcc` lowers
+  C to: binary32 and binary64 arithmetic, square root, comparisons and
+  conversions are the primitives rounded to nearest, with no flags, and two
+  rules of its own written once: a NaN result is x86's (the first NaN source
+  quieted, else the default NaN with its sign set: `cbc-nan`), and a
+  conversion to an integer saturates and gives 0 for a NaN. A host whose
+  FPU differs keeps these bits with a fix-up in its own pair, never in the
+  bitcode; `cbc_float` checks each instruction's bits.
 
 ## Changes to the shared contract
 

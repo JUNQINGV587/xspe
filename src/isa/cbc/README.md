@@ -9,9 +9,10 @@ without a toolchain for that CPU.
 ## The machine
 
 * 256 registers of 64 bits, `r0` to `r255`, a `pc`, and a pending exception.
-* No C type is left. A value is an integer of 8, 16, 32 or 64 bits. A pointer
-  is the target's integer. `tools/xcc` lowers a struct to offsets and a
-  bit-field to shifts and masks.
+* No C type is left. A value is an integer of 8, 16, 32 or 64 bits, or the
+  bits of an IEEE 754 binary32 (C's `float`) or binary64 (`double`) in the
+  same registers. A pointer is the target's integer. `tools/xcc` lowers a
+  struct to offsets and a bit-field to shifts and masks.
 * A register that holds a W-bit value holds it zero-extended. Each
   instruction of width W reads the low W bits of its sources and writes a
   result below 2^W.
@@ -63,9 +64,18 @@ set in its high 8 bits is such a word.
 | `33` `34` | `call` `callr` | the address of the next instruction to `r254`, then the branch |
 | `35` | `jr` | a jump through a register: a return, a `switch` |
 | `3F` | `halt` | the program is done: raises `:breakpoint` |
+| `40` to `43` | `fadd` `fsub` `fmul` `fdiv` | binary32 or binary64, rounded to nearest, ties to even |
+| `44` | `fsqrt` | the square root, rounded so |
+| `48` to `4B` | `feq` `fne` `flt` `fle` | 1 or 0; a NaN is unordered: only `fne` gives 1 |
+| `4C` | `fcvt` | from the other format: `fcvt64` widens a binary32, `fcvt32` rounds a binary64 |
+| `4D` `4E` | `itof` `utof` | from a signed, or an unsigned, 64-bit integer |
+| `4F` `50` | `ftoi` `ftou` | to a signed, or an unsigned, 64-bit integer, toward zero |
 
 An instruction with a width has four mnemonics: `add8`, `add16`, `add32`,
-`add64`.
+`add64`. A floating one has two, for width codes 2 and 3: `fadd32` on
+binary32, `fadd64` on binary64; codes 0 and 1 are no instruction. No
+floating instruction records an exception or traps, and none reads a
+rounding mode (C's default, with no `FENV_ACCESS`).
 
 ## Where C has no meaning
 
@@ -76,10 +86,16 @@ meaning, so that the interpreter and each recompiler agree:
 * The signed division of the least value by -1 gives the least value, and
   its remainder 0.
 * A division by zero raises `:divide-error`, and writes no register.
+* A floating result that is a NaN is the first source that is a NaN, quieted,
+  else the default NaN with its sign set (x86's SSE rule; [C23] F leaves the
+  NaN open). This rule is `cbc-nan` in `float.lisp` and nowhere else: a host
+  whose FPU makes other NaNs (the VAX has none, the Alpha and ARM their own
+  default NaN) gives these bits with a fix-up in its own pair.
+* `ftoi` and `ftou` saturate a value out of range, and give 0 for a NaN (C:
+  undefined, 6.3.1.4).
 
 ## Not done
 
-* Floating point.
 * Inline assembly: an instruction that carries a host's instructions with
   their operands.
 * A host role, a pair, and `tools/xcc`'s lowering to this encoding.

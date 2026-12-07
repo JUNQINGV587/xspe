@@ -1,0 +1,45 @@
+fadd64 1.5 + 2.25                  400E000000000000
+fadd32 0.1f + 0.2f                 000000003E99999A
+fsub64 1.5 - 2.25                  BFE8000000000000
+fmul64 1.5 * -1                    BFF8000000000000
+fdiv64 2.25 / 1.5                  3FF8000000000000
+fadd32 reads 32 bits, writes 32    0000000040000000
+fsqrt64 2                          3FF6A09E667F3BCD
+fsqrt32 2                          000000003FB504F3
+fadd64 -0 + +0                     0000000000000000
+fdiv64 -1 / -0                     7FF0000000000000
+fadd64 NaN + 1.5                   7FF8000000000001
+fadd64 1.5 + sNaN: quieted         7FF8000000000002
+fmul64 sNaN * NaN: the first       7FF8000000000002
+fsub64 inf - inf                   FFF8000000000000
+fdiv64 0 / -0                      FFF8000000000000
+fsqrt64 -1                         FFF8000000000000
+fsqrt32 -1                         00000000FFC00000
+fsqrt64 -0                         8000000000000000
+feq64 NaN NaN                      0000000000000000
+fne64 NaN NaN                      0000000000000001
+flt64 NaN 1.5                      0000000000000000
+fle64 1.5 NaN                      0000000000000000
+feq64 +0 -0                        0000000000000001
+flt64 -0 +0                        0000000000000000
+flt64 -1 1.5                       0000000000000001
+fle32 0.1f 0.1f                    0000000000000001
+flt32 0.2f 0.1f                    0000000000000000
+fcvt64 1.0f                        3FF0000000000000
+fcvt32 0.1                         000000003DCCCCCD
+fcvt32 -sNaN                       00000000FFC00001
+fcvt64 NaN                         7FF8000020000000
+itof64 -1                          BFF0000000000000
+utof64 2^64 - 1                    43F0000000000000
+itof32 2^63 - 1                    000000005F000000
+ftoi64 -1.5                        FFFFFFFFFFFFFFFF
+ftoi64 1e300: saturated            7FFFFFFFFFFFFFFF
+ftoi64 -inf: saturated             8000000000000000
+ftoi64 NaN                         0000000000000000
+ftou64 -1: saturated               0000000000000000
+ftou64 1e20: saturated             FFFFFFFFFFFFFFFF
+ftou32 3.9f                        0000000000000003
+fadd of width code 0               0000000000000001
+ftoi of width code 1               0000000000000001
+0 wrong
+[exit 0]
