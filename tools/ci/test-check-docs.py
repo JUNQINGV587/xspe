@@ -54,7 +54,7 @@ A run says `run: machine aa, mode hle; time paced; guest threads on host threads
 
 ```sh
 cmake --build build --target kit
-build/kit --headless --frames 3 game.iso
+build/kit.aa.a1.hle --headless --frames 3 game.iso
 ```
 
 ```
@@ -219,7 +219,7 @@ CASES = [
     ),
     (
         'an option no machine has in a command',
-        {'docs/run.md': ('build/kit --headless --frames 3 game.iso', 'build/kit --headles --frames 3 game.iso')},
+        {'docs/run.md': ('build/kit.aa.a1.hle --headless --frames 3 game.iso', 'build/kit.aa.a1.hle --headles --frames 3 game.iso')},
         'docs/run.md:22: --headles is not an option any machine declares',
     ),
     (

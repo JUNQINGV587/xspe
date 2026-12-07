@@ -103,7 +103,9 @@ ENV_READ = re.compile(r'CTIL_ENV\("([A-Z0-9_]+)"\)')
 OPTION_WORD = re.compile(r'(?<![\w-])--[a-z][a-z0-9-]*')
 MARKER = re.compile(r'^<!--\s*(options|settings|modes)\s*-->\s*$')
 MODES_SET = re.compile(r'^\s*set\(XSPE_MACHINE_MODES\s+([a-z ]+)\)', re.M)
-KIT_LINE = re.compile(r'(^|[\s/|])kit(\.elf)?\s', re.I)
+# a line that runs the binary: kit, kit.ps3.cell.hle (<prefix>.<console>.<model>.<mode>, cmake/kit.cmake) or DOS's
+# KIT.PS3, not the generated kit.c
+KIT_LINE = re.compile(r'(^|[\s/|])kit(\.(?!c\b)[a-z0-9]+)*\s', re.I)
 
 
 class Failures(list):
