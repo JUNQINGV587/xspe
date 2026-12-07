@@ -185,8 +185,6 @@
     (vpabsq.xmm.xmm/m128 "no FORM section of the override for this form")
     (vpackusdw.xmm.xmm.xmm/m128~2 "no FORM section of the override for this form")
     (vpackuswb.xmm.xmm.xmm/m128~2 "no FORM section of the override for this form")
-    (paddsb.xmm.xmm/m128 "an elided repetition of lanes that differ")
-    (vpaddsb.xmm.xmm.xmm/m128 "an elided repetition of lanes that differ")
     (vpalignr.xmm.xmm.xmm/m128.imm8~2 "a condition in words: VL - 1 with increments of 128")
     (pclmulqdq.xmm.xmm/m128.imm8 "the function PCLMUL128")
     (vpclmulqdq.xmm.xmm.xmm/m128.imm8 "a statement: FOR")
