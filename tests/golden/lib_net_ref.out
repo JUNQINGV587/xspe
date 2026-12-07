@@ -1,0 +1,71 @@
+the mode, host 00000003
+a tick with no socket 00000000
+stream server 00000000
+on the host backend 00000001
+stream client 00000001
+bind 127.0.0.1:0 00000000
+name 00000000
+its address family 02 port C000 a4 7F000001 a6 0000000000000000:0000000000000000
+listen 00000000
+accept before a connect FFFFFFFF error 0B
+a tick: the listener seen 00000000
+a tick, nothing new 00000000
+connect 00000000
+events of the listener 00000001
+a tick: a connection waits 00000001
+accept 00000002
+on the host backend 00000001
+the peer family 02 port C001 a4 7F000001 a6 0000000000000000:0000000000000000
+recv before a send FFFFFFFF error 0B
+a tick after it would have blocked 00000001
+send 5 00000005
+pending 00000005
+events of the server's end 00000005
+peek 3 00000003
+recv 16 00000005
+the sender family 02 port C001 a4 7F000001 a6 0000000000000000:0000000000000000
+peer name 00000000
+the client's peer family 02 port C000 a4 7F000001 a6 0000000000000000:0000000000000000
+SO_REUSEADDR 1 00000000
+SO_REUSEADDR 00000001
+SO_ERROR 00000000
+shutdown the client's sending 00000000
+the server's recv at the end 00000000
+close the client 00000000
+close it again FFFFFFFF error 09
+bind datagrams A 00000000
+send 4 from B to A 00000004
+recv on A 00000004
+from 127.0.0.1 00000001
+bind ::1 00000000
+its address family 0A port C004 a4 00000000 a6 0000000000000000:0000000000000001
+listen 00000000
+connect 00000000
+accept 00000002
+the peer family 0A port C005 a4 00000000 a6 0000000000000000:0000000000000001
+net: the first traffic out of the machine, to 8.8.8.8 port 53
+host: connect to 8.8.8.8:53 (said once) FFFFFFFF error 71
+host: send to 8.8.4.4:53 FFFFFFFF error 71
+lan: connect to 8.8.8.8 FFFFFFFF error 65
+lan: send to 8.8.8.8 FFFFFFFF error 65
+lan: send to 192.168.0.1 FFFFFFFF error 71
+lan: send to the broadcast FFFFFFFF error 71
+lan: send to 224.0.0.1 FFFFFFFF error 71
+net: a sub-port (the Vita's P2P virtual port) has no host form: refused on --net lan and host
+a bind with a sub-port (said once) FFFFFFFF error 5F
+again FFFFFFFF error 5F
+net: a raw socket stays the console's own: nothing it sends leaves the machine
+a raw socket (said once) 00000000
+on the host backend 00000000
+listen 00000000
+after a load: accept FFFFFFFF error 68
+recv FFFFFFFF error 68
+events 00000019
+SO_ERROR 00000068
+a tick 00000000
+close 00000000
+close 00000000
+host calls 0000003B
+loop: open 00000000
+on the host backend 00000000
+[exit 0]

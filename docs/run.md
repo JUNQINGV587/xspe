@@ -456,8 +456,24 @@ The console's sockets are on the network state (`src/lib/net.lisp`), the same fo
 | `lan` | the host's network, to its loopback, the private ranges, link-local and the LAN's multicast and broadcast alone |
 | `host` | the host's network, to each address |
 
-`lan` and `host` need a build with the host's network (`-DXSPE_NET_HOST=ON`). A build without it refuses them,
-and says why. With no `--net` and no `KIT_NET`, no host socket opens.
+`lan` and `host` need a build with the host's network, the `net-host` switch (`-DXSPE_NET_HOST`). It is on by
+default in a unix build on a 64-bit CPU host, and off in a DOS build, an i386 host build and a Windows build (the
+win32 resolute has no sockets yet). A build without it refuses `lan` and `host`, and says why. With no `--net`
+and no `KIT_NET`, no host socket opens, and the run calls no host network function.
+
+On `lan` and `host`, each socket of the console is a host socket (`src/lib/nethost.lisp`, on
+`tools/ctil/resolute/unix/net.c`), also for the loopback addresses:
+
+- `--deterministic` with `lan` or `host` is refused: the host's network is not deterministic.
+- No host call waits. A call that would block parks the guest's thread, and the machine's tick polls the host
+  sockets with no wait and wakes it when one's events change.
+- `lan` refuses another address with ENETUNREACH before the host sees it.
+- The run says the first address outside the machine that a socket sends to, once, and its last lines count the
+  host's calls (`run: host network calls N`).
+- A raw socket stays the console's own: nothing that it sends leaves the machine. A sub-port (the Vita's P2P
+  virtual port) has no host form: a socket that uses one is refused (EOPNOTSUPP). Each is said once.
+- A save state keeps the sockets. At a load, the host sockets of the run before it are gone: each host socket's
+  next call is ECONNRESET, as on a console that lost its network.
 
 ## Scripted input
 

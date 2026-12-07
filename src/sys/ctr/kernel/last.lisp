@@ -40,6 +40,7 @@
   (hid-sample)
   (gsp-vblank)
   (apt-vblank)
+  (soc-tick)
   (schedule)
   (next-event)
   nil)

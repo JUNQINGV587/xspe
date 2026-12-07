@@ -19,4 +19,5 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/iso.lisp
     ${CMAKE_CURRENT_LIST_DIR}/xdvdfs.lisp
     ${CMAKE_CURRENT_LIST_DIR}/net.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/loopnet.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/loopnet.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/nethost.lisp)

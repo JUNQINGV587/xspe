@@ -215,6 +215,7 @@
 (defun hle-tick ()
   "the end of a time slice: the next runnable thread, if another is"
   (when (and (= *cpu-nested* 0) (= *cpu-stopped* 0) (>= *cpu-insns* *slice-end*))
+    (vnet-tick)
     (thread-wake-sleepers)
     (let ((other 0))
       (dotimes (i *thr-count*)

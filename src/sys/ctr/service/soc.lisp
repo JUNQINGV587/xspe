@@ -65,8 +65,8 @@
   "the state's error E (Linux's numbers) as the console's, negative [AZAHAR] (error_map)"
   (declare (type u32 e))
   (wrap 32 (- 0 (case e
-                  (9 8) (11 6) (22 28) (24 33) (32 66) (89 17) (90 35) (95 63) (98 3) (99 4) (101 40) (104 15)
-                  (105 42) (106 30) (107 56) (111 14)
+                  (9 8) (11 6) (13 2) (22 28) (24 33) (32 66) (89 17) (90 35) (95 63) (98 3) (99 4) (100 38)
+                  (101 40) (103 13) (104 15) (105 42) (106 30) (107 56) (110 76) (111 14) (113 23) (114 7) (115 26)
                   (t (say 0 "ctr: soc:U: the network's error " (udec e) " has no number of the console's: the "
                           "game hears EINVAL (-28)")
                      28)))))
@@ -146,6 +146,12 @@
       (setf (aref *soc-opt-level* k) 0 (aref *soc-opt-name* k) 0)))
   nil)
 
+(defun soc-tick ()
+  "the host's sockets polled (NET-TICK, on --net lan and host): when one's events changed, the parked
+   requests are asked again"
+  (when (net-tick) (ipc-wake-parked))
+  nil)
+
 (defun soc-park (until)
   "the request waits until a socket changes (or the tick UNTIL, 0 for none), then is asked again"
   (declare (type u64 until))
@@ -196,9 +202,12 @@
   (let ((s (soc-socket (in 1))))
     (declare (type u32 s))
     (unless (= s 32)
-      (soc-answer (cond ((not (soc-addr-in 5)) (soc-error-of 5))
-                        ((= connect 1) (soc-value (net-connect s)))
-                        (t (soc-value (net-bind s)))))))
+      (if (not (soc-addr-in 5))
+          (soc-answer (soc-error-of 5))
+          ;; a connect on the host's network that is under way parks as a recv does
+          (let ((v (if (= connect 1) (net-connect s) (net-bind s))))
+            (declare (type u32 v))
+            (if (soc-blocks-p s v 0) (soc-park 0) (soc-answer (soc-value v)))))))
   nil)
 
 ;; RecvFrom (8: the bytes into static buffer 0, the sender's sockaddr into 1) and RecvFromOther (7: the bytes

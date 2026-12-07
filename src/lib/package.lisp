@@ -77,6 +77,8 @@
     #:loopnet-type #:loopnet-open #:loopnet-bind #:loopnet-name #:loopnet-peer-name #:loopnet-listen
     #:loopnet-connect #:loopnet-accept #:loopnet-send #:loopnet-recv #:loopnet-shutdown #:loopnet-close
     #:loopnet-poll #:loopnet-pending
+    ;; the host backend (nethost.lisp)
+    #:+net-host+ #:*net-host-calls* #:net-host-p #:net-tick #:net-loaded
     ;; ISO 9660 (iso.lisp)
     #:iso-sector #:*iso-raw-size* #:*iso-raw-skip* #:*iso-handle* #:*iso-sectors* #:*iso-buf* #:*iso-root-lba* #:*iso-root-size*
     #:*iso-joliet-wanted* #:*iso-joliet*

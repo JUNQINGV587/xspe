@@ -796,6 +796,17 @@ if(xspe_ctil_cache AND kit_c)
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/kitcache -P ${xspe_tests}/kitcache.cmake)
 endif()
 
+# the host's network and --deterministic: refused, with why, before the image is read (src/run/machine.lisp; the
+# network state's host backend, src/lib/nethost.lisp)
+if(TARGET ${XSPE_PREFIX} AND XSPE_NET_HOST)
+    add_test(NAME net_refuse COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --no-gpu --deterministic --net host image)
+    add_test(NAME net_refuse_lan COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --no-gpu --deterministic --net lan image)
+    set_tests_properties(net_refuse PROPERTIES PASS_REGULAR_EXPRESSION
+        "^kit: --net host with --deterministic: the host's network is not deterministic [(]loop or off is[)]; kit --help lists the options\n$")
+    set_tests_properties(net_refuse_lan PROPERTIES PASS_REGULAR_EXPRESSION
+        "^kit: --net lan with --deterministic: the host's network is not deterministic [(]loop or off is[)]; kit --help lists the options\n$")
+endif()
+
 # the plan searches' cache (cmake/searchcache.cmake) to every test, empty when it is OFF: no test takes
 # a folder from the environment ctest runs in
 get_property(xspe_all_tests DIRECTORY PROPERTY TESTS)

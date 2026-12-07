@@ -31,6 +31,7 @@
   (hid-tick now)
   (nvdrv-tick now)
   (vi-tick now)
+  (bsd-tick)
   nil)
 
 (defun obj-freed (o)

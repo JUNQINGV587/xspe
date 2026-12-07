@@ -179,6 +179,25 @@ elseif(NOT XSPE_PLATFORM STREQUAL "unix")
 endif()
 xspe_switch(threads-host VAR XSPE_THREADS_HOST
     DOC "the kit carries host threads, one machine lock for the HLE (src/sched/host.lisp): a run uses them unless --deterministic")
+# the host's network (docs/run.md, "Network"): the network state's host backend (src/lib/nethost.lisp) on the resolute's
+# sockets (tools/ctil/resolute/unix/net.c), for --net lan and host. On by default for a unix build on a 64-bit
+# CPU host; a DOS build has no sockets, and the win32 resolute has none yet
+if(XSPE_PLATFORM STREQUAL "unix" AND NOT XSPE_HOST STREQUAL "i386" AND NOT WIN32)
+    set(xspe_net_host_default ON)
+else()
+    set(xspe_net_host_default OFF)
+endif()
+xspe_switch(net-host VAR XSPE_NET_HOST DEFAULT ${xspe_net_host_default}
+    DOC "the host's network is in the build: --net lan and --net host open host sockets (src/lib/nethost.lisp); without it a run has loop and off alone")
+if(XSPE_NET_HOST AND (XSPE_PLATFORM STREQUAL "dos" OR WIN32))
+    if(WIN32)
+        set(xspe_net_where "a Windows build (the win32 resolute has no sockets yet)")
+    else()
+        set(xspe_net_where "a DOS build")
+    endif()
+    message(FATAL_ERROR "XSPE_NET_HOST=ON (${XSPE_SWITCH_FROM_net-host}): the host's network needs the unix resolute's "
+        "sockets, and this is ${xspe_net_where}: -DXSPE_NET_HOST=OFF")
+endif()
 xspe_switch(a64-cas VAR XSPE_A64_CAS DEFAULT ${XSPE_THREADS_HOST}
     DOC "A64's store-exclusives are host compare-and-swaps and its LSE atomics host atomics (src/isa/a64/ldst.lisp, lse.lisp): on with threads-host")
 xspe_switch(ppc-cas VAR XSPE_PPC_CAS DEFAULT ${XSPE_THREADS_HOST}

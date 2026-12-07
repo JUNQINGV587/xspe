@@ -86,6 +86,24 @@ int32_t CTIL_N(host_fs_ftruncate)(uint32_t h, uint64_t size);
 void CTIL_N(host_audio_block)(uint32_t port, uint32_t ea, uint32_t channels, uint32_t level);
 void CTIL_N(host_audio_period)(uint64_t counter);
 
+/* the host network (src/lib/nethost.lisp; net.c): the network state's sockets
+ * on the host's, in Linux's numbering, a negative answer -errno */
+int32_t CTIL_N(host_net_open)(uint32_t domain, uint32_t type, uint32_t proto);
+int32_t CTIL_N(host_net_close)(uint32_t h);
+void CTIL_N(host_net_reset)(void);
+int32_t CTIL_N(host_net_bind)(uint32_t h, uint32_t ea);
+int32_t CTIL_N(host_net_connect)(uint32_t h, uint32_t ea);
+int32_t CTIL_N(host_net_listen)(uint32_t h, uint32_t backlog);
+int32_t CTIL_N(host_net_accept)(uint32_t h, uint32_t ea);
+int32_t CTIL_N(host_net_send)(uint32_t h, uint32_t ea, uint32_t n, uint32_t flags, uint32_t to);
+int32_t CTIL_N(host_net_recv)(uint32_t h, uint32_t ea, uint32_t n, uint32_t flags, uint32_t from);
+int32_t CTIL_N(host_net_shutdown)(uint32_t h, uint32_t how);
+int32_t CTIL_N(host_net_name)(uint32_t h, uint32_t peer, uint32_t ea);
+int32_t CTIL_N(host_net_setopt)(uint32_t h, uint32_t level, uint32_t name, uint32_t value);
+int32_t CTIL_N(host_net_error)(uint32_t h);
+int32_t CTIL_N(host_net_pending)(uint32_t h);
+int32_t CTIL_N(host_net_poll)(uint32_t ea, uint32_t count);
+
 /* the media layer (src/lib/media.lisp; media.c): audio packets to 16-bit
  * PCM and pictures to pixels, through FFmpeg's libavcodec and libswscale
  * when the build has it (CTIL_HAVE_FFMPEG) */

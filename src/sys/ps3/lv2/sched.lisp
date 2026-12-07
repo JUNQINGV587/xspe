@@ -194,6 +194,7 @@
   "before each pick: the platform (the RSX, vblanks, audio, handlers)"
   (let ((t0 (time-mark)))
     (plat-tick)
+    (net-tick-woken)
     (setq *time-plat* (+ *time-plat* (- (time-mark) t0))))
   (unless (= *time-log* 0) (time-flip-check))
   (unless (= *watch-len* 0) (watch-check watch-platform 0 0)))

@@ -477,6 +477,7 @@
   (machine-before-load)
   (let ((r (machine-state-check (host-state-load))))
     (when (= r 0)
+      (net-loaded)
       (machine-loaded))
     r))
 
@@ -560,6 +561,11 @@
          (option-error
            (host-write-string "--fullscreen is the Vulkan presenter's, and this build shows its pictures on the platform's screen (XSPE_GPU=voodoo or pica)"))
          -1)
+        ((and (>= *opt-net* 2) (= *opt-deterministic* 1) (build-has :net-host))
+         (option-error
+           (host-write-string (if (= *opt-net* 2) "--net lan" "--net host"))
+           (host-write-string " with --deterministic: the host's network is not deterministic (loop or off is)"))
+         -1)
         ((and (>= *opt-net* 2) (not (build-has :net-host)))
          (option-error
            (host-write-string (if (= *opt-net* 2) "--net lan" "--net host"))
@@ -635,6 +641,9 @@
     (when (= stop +run-exit+) (say 1 "run: the program ended"))
     (when (= stop +run-stopped+) (say 0 "run: stopped by signal " (dec (host-stop-requested))))
     (machine-summary real)
+    ;; the host's network: its calls, on `lan' and `host' (none on `loop' and `off': tests/run, net_quiet)
+    (when (or (>= *net-mode* +net-mode-lan+) (/= *net-host-calls* 0))
+      (say 0 "run: host network calls " (udec *net-host-calls*)))
     (unless (= *wd-fired* 0)
       (say 0 "run: the watchdog fired at frame " (udec *wd-fired-frame*) ": " (udec *opt-watchdog*)
            " s of running with no new frame (--watchdog), " (udec *wd-fired-insns*) " instructions run meanwhile"))

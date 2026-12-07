@@ -134,6 +134,23 @@ set(ctr_socket
 string(JOIN "[^\n]*\nctr: debug: socket: " ctr_socket_re ${ctr_socket})
 set_tests_properties(ctr_socket PROPERTIES FIXTURES_REQUIRED ctr_prog
     PASS_REGULAR_EXPRESSION "ctr: srv: soc:U\nctr: debug: socket: ${ctr_socket_re}[^\n]*\nctr: the program exited\n.*soc calls 29, waits 2,")
+# The same program on the host's network (--net host, the network state's host backend, src/lib/nethost.lisp), in a
+# build with it: each socket a host socket on 127.0.0.1, so no byte leaves the machine. Not deterministic: the
+# ports are the host's, so a sockaddr's port is any; the run's last lines count the host's calls. And with no
+# --net (net_quiet), the run calls none: it does not say them
+if(XSPE_NET_HOST)
+    add_test(NAME net_host_lo COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --net host --frames 60
+        ${ctr_out}/socket.3dsx)
+    string(REPLACE "its sockaddr 00C00208" "its sockaddr [0-9A-F][0-9A-F][0-9A-F][0-9A-F]0208" ctr_socket_host_re "${ctr_socket_re}")
+    string(REPLACE "sockaddr 626F7270 01C00208" "sockaddr 626F7270 [0-9A-F][0-9A-F][0-9A-F][0-9A-F]0208" ctr_socket_host_re
+        "${ctr_socket_host_re}")
+    set_tests_properties(net_host_lo PROPERTIES FIXTURES_REQUIRED ctr_prog TIMEOUT 60
+        PASS_REGULAR_EXPRESSION "run: network host[^\n]*\n.*ctr: srv: soc:U\nctr: debug: socket: ${ctr_socket_host_re}[^\n]*\nctr: the program exited\n.*soc calls 29,.*\nrun: host network calls [1-9][0-9]*\n")
+    add_test(NAME net_quiet COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --frames 60 ${ctr_out}/socket.3dsx)
+    set_tests_properties(net_quiet PROPERTIES FIXTURES_REQUIRED ctr_prog
+        PASS_REGULAR_EXPRESSION "run: network loop[^\n]*\n.*ctr: the program exited\n.*soc calls 29,"
+        FAIL_REGULAR_EXPRESSION "host network calls")
+endif()
 # The shared page's time reference (src/sys/ctr/loader/boot.lisp, kernel/last.lisp): timeref.s reads the entry the
 # counter selects, as libctru's osGetTimeRef does: its tick rate 268111856 Hz as an integer (0FFB0FF0h), which
 # osGetTime divides by, no drift, and after a sleep of 20 ms the counter moved on to a later entry.

@@ -69,13 +69,20 @@
   (declare (type u32 e))
   (+ #x80410100
      (case e
-       (9 9) (11 35) (22 22) (24 24) (32 32) (33 33) (88 38) (89 39) (90 40) (92 42) (93 43) (94 44) (95 45)
-       (97 47) (98 48) (99 49) (100 50) (101 51) (104 54) (105 55) (106 56) (107 57) (111 61)
+       (9 9) (11 35) (13 13) (22 22) (24 24) (32 32) (33 33) (88 38) (89 39) (90 40) (92 42) (93 43) (94 44)
+       (95 45) (97 47) (98 48) (99 49) (100 50) (101 51) (103 53) (104 54) (105 55) (106 56) (107 57) (110 60)
+       (111 61) (113 65) (114 37) (115 36)
        (t (when (= *vnet-said* 0)
             (setq *vnet-said* 1)
             (say 1 "vita: sceNet: the network's error " (udec e) " has no number of sceNet's: the game hears "
                  "EINVAL (said once, for the first such error)"))
           22))))
+
+(defun vnet-tick ()
+  "the host's sockets polled (NET-TICK, on --net lan and host): when one's events changed, the waiting
+   threads ask again"
+  (when (net-tick) (vnet-woken))
+  nil)
 
 (defun vnet-woken ()
   "the threads that wait on a socket or an epoll ask again when the state changed"
@@ -96,8 +103,10 @@
    (#x80) in FLAGS, the thread waits for a change of the state and makes the call again -> V, or 0 while it
    waits"
   (declare (type u32 v s flags))
+  ;; on the host's network the wait ends each millisecond too, so that the call asks the host again when no
+  ;; other thread runs (NET-TICK runs at the end of a slice alone)
   (if (and (= v +net-fail+) (= *net-error* 11) (= (net-nonblock s) 0) (not (logbitp 7 flags))
-           (= (thread-block +w-net+ 0 0) 1))
+           (= (thread-block +w-net+ 0 (if (>= *net-mode* +net-mode-lan+) 1000 0)) 1))
       (progn (vnet-woken) 0)
       (vnet-answer v)))
 
@@ -251,7 +260,8 @@
   (let ((s (sock-of id)))
     (cond ((= s 32) (net-fail +net-ebadf+))
           ((not (sa-in s at len)) (net-fail +net-einval+))
-          (t (vnet-answer (net-connect s))))))
+          ;; a connect on the host's network that is under way waits as a recv does
+          (t (vnet-wait (net-connect s) s 0)))))
 (defvhle "sceNetListen" (id backlog)
   (let ((s (sock-of id))) (if (= s 32) (net-fail +net-ebadf+) (vnet-answer (net-listen s backlog)))))
 ;; sceNetAccept(id, address, length): the new socket, the peer at ADDRESS; a blocking accept waits for one

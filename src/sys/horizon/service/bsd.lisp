@@ -209,6 +209,15 @@
        (setq ,out-len (if (< ,v 0) 0 ,len))
        (bsd-reply ,v ,ret ,err))))
 
+(defun bsd-tick ()
+  "the host's sockets polled (NET-TICK, on --net lan and host): when one's events changed, each parked call
+   comes again"
+  (when (net-tick)
+    (setq *bsd-changes* *net-changes*)
+    (do-parked-requests (slot w)
+      (when (= w bsd-park-word) (request-resume slot))))
+  nil)
+
 (defun bsd-wait (r id dontwait timeout)
   "R, a call's answer on socket ID: when it would block (-EAGAIN) a blocking socket, and DONTWAIT is not set,
    the request parks for TIMEOUT microseconds (0: no deadline) and comes again; once its time ran out, R"
@@ -654,7 +663,12 @@
   (connect (bsd-with (s fd) ret bsd-errno
              (bsd-reply (let ((r (bsd-addr-in addr addr-size)))
                           (declare (type (signed-byte 32) r))
-                          (if (< r 0) r (bsd-net (net-connect (aref *bsd-sock* s)))))
+                          ;; a connect on the host's network that is under way parks as a recv does
+                          (if (< r 0)
+                              r
+                              (let ((id (aref *bsd-sock* s)))
+                                (declare (type (unsigned-byte 32) id))
+                                (bsd-wait (bsd-net (net-connect id)) id nil (net-sndtimeo id)))))
                         ret bsd-errno)))
   (get-peer-name
    (bsd-with-len (s fd) ret bsd-errno addrlen

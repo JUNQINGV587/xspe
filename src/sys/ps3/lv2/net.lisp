@@ -125,8 +125,8 @@
   "the state's error E (Linux's number) as sys_net's (BSD's)"
   (declare (type (unsigned-byte 32) e))
   (case e
-    (9 9) (11 net-ewouldblock) (22 22) (24 24) (32 32) (89 39) (90 40) (95 45) (98 48) (99 49) (101 51) (104 54)
-    (105 55) (106 56) (107 57) (111 61)
+    (9 9) (11 net-ewouldblock) (13 13) (22 22) (24 24) (32 32) (89 39) (90 40) (95 45) (98 48) (99 49) (100 50)
+    (101 51) (103 53) (104 54) (105 55) (106 56) (107 57) (110 60) (111 61) (113 65) (114 37) (115 36)
     (t (lib:say 0 "ps3: sys_net: the network's error " (udec e) " has no number of sys_net's: the game hears "
                  "EINVAL (22)")
        net-einval)))
@@ -136,6 +136,12 @@
   (declare (type ppu cpu) (type (unsigned-byte 32) e))
   (mem-write 32 (wrap 32 (+ (- (hle-gpr cpu 13) tls-system-area tls-r13-bias) #x2C)) e)
   net-fail)
+
+(defun net-tick-woken ()
+  "the host's sockets polled (NET-TICK, on --net lan and host): when one's events changed, the waiting calls
+   ask again"
+  (when (lib:net-tick) (net-woken))
+  nil)
 
 (defun net-woken ()
   "the calls waiting on a socket ask again when the state changed"
@@ -264,7 +270,10 @@
     (declare (type (unsigned-byte 32) s e))
     (cond ((/= e 0) (net-fail-with cpu e))
           ((= s net-none) (net-fail-with cpu net-ebadf))
-          (t (net-answer cpu (lib:net-connect s))))))
+          ;; a connect on the host's network that is under way waits as a recv does
+          (t (let ((v (lib:net-connect s)))
+               (declare (type (unsigned-byte 32) v))
+               (net-call cpu s v 0 *net-sndtimeo*))))))
 
 (defhle "sys_net" "accept" ((fd s32) (addr u32) (plen u32))
   (let ((s (net-sock fd)))
