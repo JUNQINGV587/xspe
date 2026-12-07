@@ -25,7 +25,9 @@
 ;;;;            DMA control at #x40100000 (put, get, ref at +#x40), the
 ;;;;            driver info at #x40200000 (per-head flip flags), the reports
 ;;;;            at #x40300000: the label area (256 labels of 16 bytes, then
-;;;;            the reports at +#x1400, 2048 of 16 bytes).
+;;;;            the reports at +#x1400, 2048 of 16 bytes). A label holds
+;;;;            LV2's four words until the program writes it, label 1
+;;;;            (the flip's) 0: GCM-INITIAL-LABELS.
 ;;;;   display  up to 8 display buffers; a flip method (GCM_FLIP_COMMAND)
 ;;;;            marks the flip done and owes the flip handler a call, which
 ;;;;            the scheduler delivers (GCM-NEXT-HANDLER). In the VSYNC flip
@@ -440,6 +442,7 @@
                      (= *gcm-display-info* 0) (= *gcm-tile-info* 0) (= *gcm-zcull-info* 0))
              (return-from hle cell_gcm_error_failure))
            (guest-fill *gcm-labels* gcm-label-area 0)
+           (gcm-initial-labels)
            (guest-fill lv2-rsx-driver-info lv2-rsx-driver-info-size 0)
            (guest-fill *gcm-offset-table* (* 2 (+ 3072 512)) #xFF)
            (guest-fill *gcm-display-info* (* 8 (guest-sizeof cell-gcm-display-info)) 0)
@@ -500,6 +503,25 @@
              cell_ok)))
 
 ;;; ---- labels and reports --------------------------------------------------------------------------
+
+;; what LV2's RSX context leaves in each label's four words (rpcs3/Emu/Cell/lv2/sys_rsx.cpp, sys_rsx_context_allocate
+;; [RPCS3], facts only): no label reads 0 before the program writes it, and a program that waits for a label to
+;; pass a count before its first write there goes on at once
+(defconstant gcm-label-word-0 #x1337C0D3)
+(defconstant gcm-label-word-1 #x1337BABE)
+(defconstant gcm-label-word-2 #x1337BEEF)
+(defconstant gcm-label-word-3 #x1337F001)
+
+(defun gcm-initial-labels ()
+  "the label area as the program first finds it: every label LV2's four words, but label 1, the flip's, which
+   holds 0 while no flip is owed (rsx-flip clears its 16 bytes; cellGcmSetWaitFlip waits for that 0)"
+  (dotimes (i 256)
+    (unless (= i 1)
+      (let ((a (+ *gcm-labels* (* 16 i))))
+        (mem-write 32 a gcm-label-word-0)
+        (mem-write 32 (+ a 4) gcm-label-word-1)
+        (mem-write 32 (+ a 8) gcm-label-word-2)
+        (mem-write 32 (+ a 12) gcm-label-word-3)))))
 
 (defhle "cellGcmSys" "cellGcmGetLabelAddress" ((index u8))
   (:returns u32)

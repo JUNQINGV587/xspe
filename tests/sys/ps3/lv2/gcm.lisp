@@ -52,6 +52,16 @@
   (check "max io" (hexs (gcm "cellGcmGetMaxIoMapSize")) "10000000"))
 
 ;;; labels and reports
+;; a label before its first write holds LV2's four words, so a wait for "label >= n" on one never written ends;
+;; label 1 is the flip's and holds 0 (no flip owed)
+(check "labels as LV2 leaves them"
+       (mapcar #'hexs (loop for k below 4 collect (mem-read 32 (+ (gcm "cellGcmGetLabelAddress" 201) (* 4 k)))))
+       (list "1337C0D3" "1337BABE" "1337BEEF" "1337F001"))
+(check "first and last label" (mapcar #'hexs (list (mem-read 32 *gcm-labels*) (mem-read 32 (+ *gcm-labels* #xFFC))))
+       (list "1337C0D3" "1337F001"))
+(check "the flip's label" (loop for k below 4 collect (mem-read 32 (+ (gcm "cellGcmGetLabelAddress" 1) (* 4 k))))
+       (list 0 0 0 0))
+(check "reports start at 0" (mem-read 32 (+ *gcm-labels* #x1000)) 0)
 (check "label 3" (gcm "cellGcmGetLabelAddress" 3) (+ *gcm-labels* #x30))
 (check "report local" (gcm "cellGcmGetReportDataAddressLocation" 2 0) (+ *gcm-labels* #x1420))
 
