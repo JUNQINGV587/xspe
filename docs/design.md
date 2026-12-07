@@ -6,6 +6,7 @@
 * [Guests, hosts and machines](#guests-hosts-and-machines)
 * [Build switches](#build-switches)
 * [Guest addresses on a 32-bit host](#guest-addresses-on-a-32-bit-host)
+  * [The PS3 on a 32-bit host](#the-ps3-on-a-32-bit-host)
 * [Layout](#layout)
 
 xspe is a kit for emulators. Its first machine was the PlayStation 3 (the

@@ -5,6 +5,7 @@
 * [Specifications and manuals](#specifications-and-manuals)
   * [Guest: PowerPC and Cell](#guest-powerpc-and-cell)
   * [Host: x86-64, SPIR-V, Vulkan](#host-x86-64-spir-v-vulkan)
+  * [Host: DXIL (src/isa/dxil)](#host-dxil-srcisadxil)
   * [Host: Metal (src/isa/mtl)](#host-metal-srcisamtl)
   * [Host: Metal IR (src/isa/air)](#host-metal-ir-srcisaair)
   * [Host: Direct3D 12 (src/isa/dx12)](#host-direct3d-12-srcisadx12)

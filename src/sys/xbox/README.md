@@ -76,6 +76,20 @@ checked against a source are marked *(unverified)* where they are used.
 Each kernel call is logged by name at `--log 3`; the summary counts the calls by name at
 `--log 1`.
 
+## Options
+
+The options of every machine are in
+[docs/run.md](../../../docs/run.md#options-of-every-machine). This page has
+the machine's own.
+
+<!-- modes -->
+Modes: `mle` (`-DXSPE_MODE`): the CPU runs the program, and xspe answers the kernel's exports.
+
+<!-- options -->
+| Option | Default | |
+|---|---|---|
+| `--state-hash` | off | at the end: a hash of the running thread's registers and of the program's image |
+
 ## Tests
 
 - `xbox_kernel` (`tests/sys/xbox`): `mkxbe.c` writes an XISO whose XBE calls 29 exports

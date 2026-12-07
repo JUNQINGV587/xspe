@@ -29,6 +29,7 @@
 * [The GameCube](#the-gamecube)
 * [The Atari 2600](#the-atari-2600)
 * [MS-DOS](#ms-dos)
+  * [The PS3 on MS-DOS](#the-ps3-on-ms-dos)
 * [The Vita](#the-vita)
 * [A synthetic emuMMC](#a-synthetic-emummc)
 * [The JVM](#the-jvm)
