@@ -84,7 +84,7 @@
   ;; boot-direct: the panel as the console shows it, 1280 x 720, at half its size
   (build-case (:boot-direct (+ 640 (* 65536 360))) (t (+ 1280 (* 65536 720)))))
 (define-machine-counters :frames *nx-frames* :insns *nx-insns* :clock (build-case (:services (horizon-clock)) (t 0))
-                         :loaded ((apply-options)))
+                         :loaded ((apply-options) (rec-reset-if-any)))
 
 (defun machine-boot-direct ()
   "the payload into IRAM, the T210 at reset (soc/boot.lisp): the wide space holds IRAM and DRAM at their
@@ -189,6 +189,7 @@
   (declare (type u64 real-us) (ignorable real-us))
   (build-case (:boot-direct (nx-direct-summary)))
   (nvn-lookups-say)                                     ; at --log 4, when no frame was shown
-  (say 0 "run: instructions " (udec *nx-insns*) ", frames " (udec *nx-frames*)))
+  (say 0 "run: instructions " (udec *nx-insns*) ", frames " (udec *nx-frames*))
+  (rec-say-summary))
 
 (define-machine-entry)

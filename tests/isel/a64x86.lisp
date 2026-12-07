@@ -21,17 +21,13 @@
       (prove-store-same '(wmem-write 32 (ldb (byte 39 0) (:reg a)) (:reg b))
                         '(x86-sstore 32 (wrap 39 (:reg a)) (wrap 32 (:reg b)) :wide)))
 
-;; 2. The plans: loads and stores through the space, register 31 as its own
-;;    variants (the zero register: no write, or a zero operand), branches as
-;;    writes of npc; 8 samples each, then every write proved. The search is kept
-;;    in the build's search cache (PAIR-SEARCH).
-(defparameter *names*
-  '(isa.a64::ldr-64-uimm isa.a64::ldrb-uimm isa.a64::ldrsw-uimm isa.a64::ldr-64-post
-    isa.a64::str-64-uimm isa.a64::str-32-uimm isa.a64::strb-uimm
-    isa.a64::add-addsub-imm-64 isa.a64::orr-log-shift-64 isa.a64::movz-64 isa.a64::movk-64
-    isa.a64::ands-log-shift-64 isa.a64::cbz-64 isa.a64::tbz isa.a64::b-uncond isa.a64::b-cond isa.a64::csel-64))
+;; 2. The plans the recompiler takes (*A64-X86-GROUPS*, src/rec/a64x86.lisp):
+;;    loads and stores through the space, register 31 as its own variants (the
+;;    zero register: no write, or a zero operand), branches as writes of npc; 8
+;;    samples each, then every write proved. The search is kept in the build's
+;;    search cache (PAIR-SEARCH).
 (setq *a64-x86-tilings*
-      (pair-search "A64 -> x86-64, isel_a64x86's instructions" (lambda () (a64-x86-search *names*))))
+      (pair-search "A64 -> x86-64, isel_a64x86's instructions" (lambda () (a64-x86-search (a64-x86-names)))))
 (print-a64-x86 8)
 (print-a64-x86-proofs)
 

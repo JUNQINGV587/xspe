@@ -1,11 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The Nintendo Switch (README.md): its CPU runs A64 (src/isa/a64 as a guest,
-# interpreted: no A64 -> x86-64 pair yet), its GPU's channels, engines and
+# recompiled to x86-64 in hle and mle: the pair a64x86 below), its GPU's channels, engines and
 # SM53 shaders live in src/isa/sm53, and the 3D engine's macro unit runs
 # macros (src/isa/mme, before sm53, which uses it). Horizon's shared
 # area (src/sys/horizon: the loader, later the kernel and the services) comes
 # first, XSPE_MACHINE_BASE, with its parameters (src/sys/horizon/params.lisp, XSPE_HORIZON_PARAMS).
 set(XSPE_GUESTS a64 mme sm53)
+# the guest whose recompiler runs the CPU (cmake/switch.cmake): A64's, src/rec/a64<host>m.lisp, the program's
+# EL0 code under Horizon (src/rec/a64x86.lisp); an instruction with no plan through its interpreter.
+# -DXSPE_MACHINE_INTERP=ON or --interp interprets. Not in lle (below): the a57 model's exception levels, MMU
+# and interrupts are not translated
+set(XSPE_MACHINE_REC a64)
 set(XSPE_MACHINE_BASE sys/horizon)
 # the build fixes the machine's layout, and the list of the devices that can
 # hotplug with the bound of each: *hotplug* in the Horizon parameters
@@ -41,6 +46,7 @@ set(XSPE_THREADS_HOST ON)
 # sys/nx/soc/boot.lisp)
 set(XSPE_MACHINE_DEVICE_AREAS dev/dev dev/gic dev/i2c dev/gpio dev/fb dev/sdcard dev/sdhci dev/tegra sys/nx/soc)
 if(XSPE_MODE STREQUAL "lle")
+    set(XSPE_MACHINE_REC)
     list(APPEND XSPE_GUESTS a32)
     set(XSPE_A32_BUS ON)
     set(XSPE_BOOT_DIRECT ON)

@@ -6,7 +6,8 @@ binary's entry), on Horizon's shared area (`SYS.HORIZON`,
 src/sys/horizon/README.md), which the build loads first
 (`XSPE_MACHINE_BASE`).
 
-Guests: `a64` (the CPU, src/isa/a64, interpreted: `XSPE_MACHINE_INTERP`),
+Guests: `a64` (the CPU, src/isa/a64; in mle and hle recompiled onto x86-64,
+docs/rec.md "A64", and interpreted with `-DXSPE_MACHINE_INTERP=ON` or `--interp`),
 `mme` (the 3D macro unit, src/isa/mme), and `sm53` (the GPU's channels,
 engines, address space and SM53 shaders; src/isa/sm53).
 
@@ -41,7 +42,9 @@ through its tables.
 
 With `-DXSPE_SERVICES=OFF`
 (no kernel, no hardware) the main thread runs in the A64 interpreter until
-its first SVC, where it stops. A build with the kernel refuses to load a
+its first SVC, where it stops; the recompiler runs the kernel's threads, so
+that build needs `-DXSPE_MACHINE_INTERP=ON` too (without it the build is
+refused, with that reason). A build with the kernel refuses to load a
 save state: the state does not hold the kernel's yet.
 
 ## The lle mode: the T210 and the board

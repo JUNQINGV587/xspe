@@ -366,10 +366,17 @@
                 ((= r 2) sched-stop-syscall-unknown)
                 (t 0))))))
 
+;; A thread's A64 code: until an exception, a jump to 0 or MAX instructions -> how many ran. The
+;; interpreter runs them; the recompiler (src/rec/a64x86.lisp, loaded after this) redefines it to run
+;; blocks of recompiled code, with the same contract.
+(defun os-run (cpu max)
+  (declare (type a64 cpu) (type (unsigned-byte 32) max))
+  (a64-run cpu 0 max))
+
 (defun os-step (slot max)
   "run A64 code of SLOT up to an exception or MAX instructions -> how many"
   (declare (type (unsigned-byte 32) slot) (type (unsigned-byte 64) max))
-  (let* ((cpu (aref *k-cpu* slot)) (n (a64-run cpu 0 (min max #xFFFFFFFF))))
+  (let* ((cpu (aref *k-cpu* slot)) (n (os-run cpu (min max #xFFFFFFFF))))
     ;; a jump to 0 (a thread that returned from its entry) stops a64-run at once
     (when (and (= n 0) (= (a64-exc cpu) 0))
       (setf (a64-exc cpu) +exc-illegal+))

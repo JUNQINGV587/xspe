@@ -21,6 +21,7 @@
 * [The R3000A on x86-64 (the PS1)](#the-r3000a-on-x86-64-the-ps1)
 * [The Allegrex on x86-64 (the PSP)](#the-allegrex-on-x86-64-the-psp)
 * [The PPU on IA-32 (the PS3 on MS-DOS)](#the-ppu-on-ia-32-the-ps3-on-ms-dos)
+* [A64 (the Switch and the Switch 2)](#a64-the-switch-and-the-switch-2)
 * [Next](#next)
 
 `src/rec` (package `REC`) turns guest code into x86-64 machine code at run
@@ -41,6 +42,7 @@ plan calls the interpreter. So coverage only changes speed, never results.
 | `lcode.lisp` | `define-local-code`: the block table of a guest whose code lives in a writable memory of its own (the SPU's local store), blocks found by their words |
 | `guest.lisp` | `define-rec-guest`: a guest's interface (its emitters, block ends and hooks, interpreter entries, translator and lookup) made from its declarations, one form a guest |
 | `a32x86m.lisp`, `a32x86.lisp` | the AArch32 guest's map and glue (below, "AArch32"): it gives block.lisp's hooks and is translated by `rec-translate-key` |
+| `a64x86m.lisp`, `a64x86.lisp` | the A64 guest's map and glue (below, "A64"): a `define-rec-guest` as the PowerPC's, its memory the wide space |
 | `place.lisp` | `define-place-prices`, `define-placement`: each instruction's price on the CPU host and on the GPU, and a program priced whole to choose where it runs |
 | `ppcx86.lisp` | the PowerPC guest's glue (it makes `REC` use `ISA.PPC`): its `define-rec-guest`, its fetch, the `rec_step` entry, `host-code-run`, `rec-run`, `rec-run-one`, the scheduler's step |
 
@@ -580,6 +582,7 @@ native whichever way its test takes.
 | `rec_bench` | times the interpreter and the recompiler (prints) |
 | `rec_lcode` | the table of code in a guest's own memory on SPU local stores (golden output): jobs over each other, writes told and not told, `rec-reset` |
 | `rec_recplans` | the plans `src/isel/recplans.lisp` keeps before the recompiler: each pair's variable holds them, and the recompiler's call gives that same list, with no second search (golden output) |
+| `rec_a64_x86` | A64 recompiled against its interpreter (below, "A64") |
 
 ## Speed
 
@@ -962,6 +965,55 @@ natively, and its blocks entered from the run loop go from 14467523 to
 1777288 with the links (16.3 s to 8.2 s). The SPU's blocks do not link on
 IA-32 yet: a local table's cells (their epochs and page stamps,
 `rec-emit-link`'s `*rec-cell-per-inst*` way) have no IA-32 code.
+
+## A64 (the Switch and the Switch 2)
+
+Status: not complete. The Switch's and the Switch 2's builds in hle and mle
+have this recompiler by default (`XSPE_MACHINE_REC a64` in their
+`machine.cmake`); `--interp`, or a build with `-DXSPE_MACHINE_INTERP=ON`,
+interprets. The Switch's lle runs the a57 model (EL0 to EL3, the MMU,
+interrupts between two instructions), which it does not translate: that
+mode names no recompiler, and a build of that model with the pair is
+refused.
+
+The fifth guest: A64 at EL0 (`src/isa/a64`, the models el0 and a78c), the
+pair `src/isel/a64x86.lisp` (the generic front, as the SPU's) and
+`src/rec/a64x86m.lisp`, `a64x86.lisp` (the map and the glue). The glue is
+the PowerPC's (`define-rec-guest`: one instruction set of words, blocks
+keyed by their address, linked, translated by one host thread at a time and
+run by Horizon's threads on host threads), with:
+
+| Part | Where |
+|---|---|
+| memory: the wide space (`defmem :space 39`). A block takes its base as membase (`host-code-run-wide`, `host-code-run-chain-wide`: the unix resolute's reservation, refused on a host of soft aliases), and a plan's `(:smem form)` is the form on `[membase + address]`, the address masked by the plan as the interpreter masks it | `define-rec-wide-space` (space.lisp) |
+| a native store calls no write hook: the wide space's is DEFMEM's, which does nothing | `rec-space-store-check` |
+| a state slot narrower than its storage (NZCV's 4 bits, a byte of the state) read with MOVZX, written at its storage's width with its bits above the slot cleared in place, as the interpreter keeps them | `rec-state-in`, `rec-state-out` (emit.lisp) |
+| the run: Horizon's `os-run` (src/sys/horizon/kernel/thread.lisp: a thread's code up to an exception, a jump to 0 or the slice's budget) runs blocks; a build without the kernel (the services switch off) is refused, as nothing would run them | `define-os-run`, `rec-run` |
+| an SVC (Horizon's, or the nn hooks' trap) is an interpreter call that raises `:syscall`: its block leaves with it counted and the pc on it, as `a64-run` leaves it, and the kernel answers it between two runs | `a64-step-body` |
+| a block ends at an instruction that may write the next pc or raise | `a64-ends-block-p` |
+| a run goes on through links unless a linked block could hold the stop: none can hold 0, where no block is entered | `rec-chain-room` |
+
+Guest code is assumed not to change once run, as the PowerPC's: on the
+console a program's code pages are not writable, and what would write code
+at run time (ldr:ro's modules, a JIT's code memory: CreateCodeMemory) is not
+answered by xspe's Horizon yet; when it is, its mapping drops the blocks of
+the range.
+
+**Coverage** (`isel_a64x86`, every plan proved by SAT): the instructions of
+the groups of `*a64-x86-groups*` (src/isel/a64x86.lisp). The search of
+every A64 instruction does not end: `adds-addsub-ext-32`'s fills ctil's
+cons container (`CTIL_MAX_CONS`, 2^25), so the recompiler takes plans for
+the groups whose search ends and proves.
+
+| Group | Instructions |
+|---|---|
+| sample (isel_a64x86's before the recompiler) | LDR (64, unsigned offset and post-indexed), LDRB, LDRSW, STR (64 and 32), STRB, ADD (immediate, 64), ORR (shifted register, 64), MOVZ and MOVK (64), ANDS (shifted register, 64), CBZ (64), TBZ, B, B.cond, CSEL (64): 17 instructions, 37 variants |
+
+**Tests.** `rec_a64_x86`: 40 random programs of 48 instructions with
+forward branches, each run whole, again through the cells its first run
+filled, and with small budgets, as x86-64 code: every run ends in the
+interpreter's state with as many instructions counted; a thread's return
+to 0 stops `os-run` there, recompiled and interpreted.
 
 ## Next
 

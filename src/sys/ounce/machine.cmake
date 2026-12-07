@@ -34,6 +34,9 @@ if(XSPE_SM53_MODEL STREQUAL "gm20b")
 else()
     set(XSPE_GUESTS a64 mme2 sm53)
 endif()
+# the guest whose recompiler runs the CPU (cmake/switch.cmake): A64's, as on the Switch (src/sys/nx/machine.cmake,
+# src/rec/a64x86.lisp); -DXSPE_MACHINE_INTERP=ON or --interp interprets
+set(XSPE_MACHINE_REC a64)
 # the CPU's model (src/isa/a64/model/a78c.lisp): the Cortex-A78C's
 # instructions at EL0, unless the user's -DXSPE_A64_MODEL says otherwise
 if(NOT DEFINED CACHE{XSPE_A64_MODEL})

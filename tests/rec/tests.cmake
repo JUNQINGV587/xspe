@@ -97,6 +97,22 @@ foreach(f package regmap spui386m hosts emit vec space gen block lcode guest spu
     list(APPEND rec_spu_i386_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
 endforeach()
 xspe_eval_test(rec_spui386_ends ${rec_spu_i386_lisp} ${CMAKE_CURRENT_LIST_DIR}/spui386ends.lisp)
+# A64 recompiled onto x86-64 (src/rec/a64x86.lisp, a64x86m.lisp) against its interpreter (a64diff.lisp), in any
+# build on an x86-64 machine: the blocks are x86-64 code reading the wide space; Horizon's part is
+# tests/rec/a64hz.lisp's
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
+    set(rec_a64_x86_lisp ${XSPE_CORE} ${XSPE_A64_EL0} ${CMAKE_CURRENT_LIST_DIR}/a64hz.lisp ${XSPE_X86}
+        ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_A64X86})
+    foreach(f package regmap a64x86m hosts emit vec space gen block lcode guest place a64x86)
+        list(APPEND rec_a64_x86_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
+    endforeach()
+    add_test(NAME rec_a64_x86
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
+            "-DINPUT=${rec_a64_x86_lisp};${CMAKE_CURRENT_LIST_DIR}/a64diff.lisp" -DNAME=rec_a64_x86
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/rec_a64_x86.out -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
+    set_tests_properties(rec_a64_x86 PROPERTIES LABELS golden)
+endif()
 
 if(NOT XSPE_REC OR NOT "ppc" IN_LIST XSPE_GUESTS)
     return()

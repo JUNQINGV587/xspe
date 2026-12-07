@@ -4,11 +4,28 @@
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(a64-x86-search a64-x86-tilings verify-a64-x86 prove-a64-variant
+  (export '(a64-x86-search a64-x86-tilings a64-x86-names *a64-x86-groups* verify-a64-x86 prove-a64-variant
             prove-a64-x86 print-a64-x86 print-a64-x86-proofs dump-a64-x86-tilings))
 
   (defvar *a64-x86-tilings* nil
     "precomputed A64 -> x86-64 plans when generated at build time")
+
+  ;; The instructions the recompiler's plans are searched for (src/rec/a64x86.lisp), by group: the
+  ;; sample isel_a64x86 proved before the recompiler took it, then a group of each kind. The search of
+  ;; every A64 instruction does not end: adds-addsub-ext-32's fills ctil's cons container
+  ;; (CTIL_MAX_CONS). A group comes in once its search ends and its plans are proved
+  ;; (isel_a64x86); an instruction of no group runs in the interpreter, called from its block.
+  (defparameter *a64-x86-groups*
+    '((:sample isa.a64::ldr-64-uimm isa.a64::ldrb-uimm isa.a64::ldrsw-uimm isa.a64::ldr-64-post
+       isa.a64::str-64-uimm isa.a64::str-32-uimm isa.a64::strb-uimm
+       isa.a64::add-addsub-imm-64 isa.a64::orr-log-shift-64 isa.a64::movz-64 isa.a64::movk-64
+       isa.a64::ands-log-shift-64 isa.a64::cbz-64 isa.a64::tbz isa.a64::b-uncond isa.a64::b-cond
+       isa.a64::csel-64))
+    "(group name ...) ...: the A64 instructions the recompiler takes plans for")
+
+  (defun a64-x86-names ()
+    "the instructions of every group of *A64-X86-GROUPS*, in order"
+    (loop for g in *a64-x86-groups* append (cdr g)))
 
   (defun a64-x86-search (&optional names (strategy :cover) &key drop-flags)
     "A64 -> x86-64 variants via the generic DEFINSN front (GUEST-SEARCH)"
@@ -16,7 +33,9 @@
                   :names names :strategy strategy :drop-flags drop-flags))
 
   (defun a64-x86-tilings ()
-    (or *a64-x86-tilings* (a64-x86-search)))
+    "the recompiler's plans: A64-X86-SEARCH of its groups, from the build's search cache when it has
+     them (PAIR-SEARCH)"
+    (or *a64-x86-tilings* (pair-search "A64 -> x86-64" (lambda () (a64-x86-search (a64-x86-names))))))
 
   (defun verify-a64-x86 (name variant samples)
     (verify-guest-variant 'isa.a64::a64 (isel-host :x86) name variant samples))
@@ -37,5 +56,5 @@
                         (if names (a64-x86-search names) (a64-x86-tilings))))
 
   (defun dump-a64-x86-tilings ()
-    (dump-guest-tilings 'isel::*a64-x86-tilings* (a64-x86-search)
+    (dump-guest-tilings 'isel::*a64-x86-tilings* (a64-x86-search (a64-x86-names))
                         "a64x86pl.lisp - the A64 -> x86-64 plans of this build. GENERATED.")))
