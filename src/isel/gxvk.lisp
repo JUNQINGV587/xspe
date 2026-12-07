@@ -407,8 +407,8 @@
         (present-copy-gfx pg gfx)
         (gv-vertex-input pg)
         (setf (gfx-ref pg color-target 0 format) (present-surface-vk-format +gv-color-code+)
-              (gfx-ref pg program vertex) (pair-module-at *gv-cache* (- *gv-vs* 1))
-              (gfx-ref pg program fragment) (pair-module-at *gv-cache* (- fs 1))
+              (gfx-ref pg program (gfx-code shade-stage vertex) identity) (pair-module-at *gv-cache* (- *gv-vs* 1))
+              (gfx-ref pg program (gfx-code shade-stage fragment) identity) (pair-module-at *gv-cache* (- fs 1))
               (gfx-ref pg viewport count) 1 (gfx-ref pg scissor count) 1 (gfx-ref pg multisample samples) 1
               (gfx-ref pg primitive restart) 0 (gfx-ref pg primitive topology) (gfx-code topology triangle-list)
               (gfx-ref pg depth-target format) (present-surface-vk-format +gv-depth-code+)
