@@ -20,7 +20,9 @@
 ;;;;    32-bit values signed or unsigned is comparing their images
 ;;;;    (sign extension preserves both orders): MIPS-IMAGE rewrites the guest
 ;;;;    expression so, and the R3000A's slt, sltu, lw ... are then covered by
-;;;;    the R5900's own.
+;;;;    the R5900's own. A tile that reads its operand as (sext 32 v), the
+;;;;    R5900's sra and srav, takes the image's (sext 64 R) with v the
+;;;;    register (MIPS-IMAGE-UNIFY, the pair's unify hook).
 ;;;;
 ;;;; Loads and the R3000A's load delay. A load on the R3000A does not write
 ;;;; its register: it leaves the value in flight (mips-ldr, mips-ldv), which
@@ -90,6 +92,26 @@
            (list 'wrap 64 (sext-images (third x))))
           (t (mapcar #'sext-images x))))
 
+  (defun mips-image-unify (pattern subject vars bindings)
+    "the pair's reading of a tile's operand it sign-extends from 32 bits,
+     (sext 32 v): the guest's (sext 64 (:reg r)), which is (sext 32 (:reg
+     r)) of an image as SEXT-IMAGES wrote it, with v the register (the
+     R5900's sra and srav shift (sext 32 rt)); :none for anything else"
+    (if (and (eq (car pattern) 'sext) (= (length pattern) 3) (eql (second pattern) 32)
+             (member (third pattern) vars)
+             (consp subject) (eq (car subject) 'sext) (= (length subject) 3) (eql (second subject) 64)
+             (consp (third subject)) (eq (car (third subject)) :reg))
+        (unify (third pattern) (third subject) vars bindings)
+        :none))
+
+  (defun mips-pair-host (guest host)
+    "the host table of the pair GUEST on HOST (model ISAs): MIPS-HOST of
+     HOST, read through MIPS-IMAGE-UNIFY when GUEST's registers are images
+     (a 32-bit guest's on a 64-bit host)"
+    (if (and (= (mips-xlen guest) 32) (= (mips-xlen host) 64))
+        (list* :unify-hook #'mips-image-unify (mips-host host))
+        (mips-host host)))
+
   (defun mips-to-host (guest e insn)
     "E, a value or a store of GUEST's instruction INSN, in the host's terms
      (normal form)"
@@ -114,7 +136,7 @@
      nothing else: (name cost plan dest guards traps), cost and plan nil when
      the tiles of model HOST cover none (INSN-PAIR-TILINGS, the guest's
      result in the host's terms)"
-    (insn-pair-tilings guest (mips-host host) :result (lambda (i) (mips-guest-result guest i)) :uwidth t))
+    (insn-pair-tilings guest (mips-pair-host guest host) :result (lambda (i) (mips-guest-result guest i)) :uwidth t))
 
   ;; ---- verification ----------------------------------------------------------------
 
