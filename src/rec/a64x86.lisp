@@ -51,15 +51,18 @@
     nil)
 
   (defun a64-ends-block-p (insn)
-    "may INSN change the flow of control: write the next pc (a branch) or raise (SVC, BRK, HLT, UDF, an
-     undefined system register)? Ending blocks there only avoids translating code past them: any
-     instruction that branches or raises leaves its block at run time"
-    (labels ((walk (x)
-               (cond ((symbolp x) (and x (member (symbol-name x) '("A64-NPC" "A64-EXC" "RAISE") :test #'string=)))
+    "does INSN change the flow of control: may it write the next pc (a branch), or does it always raise
+     (SVC, BRK, HLT, UDF)? Ending blocks there only avoids translating code past them: an instruction
+     that raises for some of its fields (an undefined shift, a system register EL0 has not) leaves its
+     block at run time when it does, so it ends none, and the blocks of the code around it stay whole"
+    (labels ((npc-p (x)
+               (cond ((symbolp x) (and x (string= (symbol-name x) "A64-NPC")))
                      ((atom x) nil)
                      ((eq (car x) 'quote) nil)
-                     (t (or (walk (car x)) (walk (cdr x)))))))
-      (walk (isel::insn-canon insn)))))
+                     (t (or (npc-p (car x)) (npc-p (cdr x)))))))
+      (or (npc-p (isel::insn-canon insn))
+          (some (lambda (f) (and (consp f) (symbolp (car f)) (string= (symbol-name (car f)) "RAISE")))
+                (insn-body insn))))))
 
 (defmacro a64-step-body (fn)
   "one A64 instruction (its function FN) as a64-step runs it at EL0, the decoding done: true when the

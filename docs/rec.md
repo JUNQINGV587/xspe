@@ -990,7 +990,7 @@ run by Horizon's threads on host threads), with:
 | a state slot narrower than its storage (NZCV's 4 bits, a byte of the state) read with MOVZX, written at its storage's width with its bits above the slot cleared in place, as the interpreter keeps them | `rec-state-in`, `rec-state-out` (emit.lisp) |
 | the run: Horizon's `os-run` (src/sys/horizon/kernel/thread.lisp: a thread's code up to an exception, a jump to 0 or the slice's budget) runs blocks; a build without the kernel (the services switch off) is refused, as nothing would run them | `define-os-run`, `rec-run` |
 | an SVC (Horizon's, or the nn hooks' trap) is an interpreter call that raises `:syscall`: its block leaves with it counted and the pc on it, as `a64-run` leaves it, and the kernel answers it between two runs | `a64-step-body` |
-| a block ends at an instruction that may write the next pc or raise | `a64-ends-block-p` |
+| a block ends at an instruction that may write the next pc or always raises (SVC, BRK, HLT, UDF); one that raises for some of its fields (an undefined shift) ends none, and leaves its block when it does | `a64-ends-block-p` |
 | a run goes on through links unless a linked block could hold the stop: none can hold 0, where no block is entered | `rec-chain-room` |
 
 Guest code is assumed not to change once run, as the PowerPC's: on the
@@ -1012,8 +1012,9 @@ the groups whose search ends and proves.
 **Tests.** `rec_a64_x86`: 40 random programs of 48 instructions with
 forward branches, each run whole, again through the cells its first run
 filled, and with small budgets, as x86-64 code: every run ends in the
-interpreter's state with as many instructions counted; a thread's return
-to 0 stops `os-run` there, recompiled and interpreted.
+interpreter's state with as many instructions counted, a whole run's all
+in blocks; a thread's return to 0 stops `os-run` there, recompiled and
+interpreted; eight shifted sums and a BRK are one block.
 
 ## Next
 

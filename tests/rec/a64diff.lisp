@@ -173,8 +173,8 @@
 (defun run-one (k budget)
   "program K interpreted, then recompiled in runs of at most BUDGET instructions"
   (declare (type u32 k budget))
-  (let ((na 0) (nb 0) (ha 0) (hb 0))
-    (declare (type u32 na nb) (type u64 ha hb))
+  (let ((na 0) (nb 0) (ha 0) (hb 0) (ran (rec-ran)))
+    (declare (type u32 na nb) (type u64 ha hb ran))
     (init *a* k)
     (setq na (a64-run *a* +none+ 10000))
     (setq ha (state-hash *a*))
@@ -182,15 +182,16 @@
     (loop
       (when (or (/= (isa.a64::a64-exc *b*) 0) (>= nb 10000)) (return))
       (setq nb (+ nb (rec-run *b* +none+ budget))))
-    (setq hb (state-hash *b*))
+    (setq hb (state-hash *b*) ran (- (rec-ran) ran))
     (host-write-string "prog ") (host-write-dec k) (host-write-string " budget ") (host-write-dec budget)
     (host-write-string ": ") (host-write-dec na) (host-write-string " steps to word ")
     (host-write-dec (floor (- (isa.a64::a64-pc *a*) +org+) 4)) (host-write-string " exception ")
     (host-write-dec (isa.a64::a64-exc *a*)) (host-write-string ", state ") (host-write-hex ha 16)
-    (if (and (= na nb) (= ha hb) (same-p *a* *b*))
+    ;; a whole run's blocks hold every instruction it ran: none is stepped, as every block fits
+    (if (and (= na nb) (= ha hb) (same-p *a* *b*) (or (< budget 10000) (= ran nb)))
         (host-write-string " same")
-        (progn (host-write-string " DIFFER: rec ") (host-write-dec nb) (host-write-string " steps, state ")
-               (host-write-hex hb 16)))
+        (progn (host-write-string " DIFFER: rec ") (host-write-dec nb) (host-write-string " steps (")
+               (host-write-dec ran) (host-write-string " counted in blocks), state ") (host-write-hex hb 16)))
     (host-newline)))
 
 ;; A thread's return to 0 (Horizon's OS-RUN, src/sys/horizon/kernel/thread.lisp): MOVZ X0, #5 and
@@ -216,10 +217,28 @@
     (host-write-string ", x0 ") (host-write-dec (aref (isa.a64::a64-x *b*) 0))
     (host-newline)))
 
+;; A block ends at a branch or at an instruction that always raises (A64-ENDS-BLOCK-P), not at one that
+;; raises for some of its fields: eight ADD (shifted register, 32-bit, whose shift 3 and amounts of 32 or
+;; more are undefined) and a BRK are one block of nine instructions
+(defun one-block ()
+  (let ((blocks *rec-blocks*) (entered (rec-entered)) (n 0))
+    (declare (type u64 blocks entered) (type u32 n))
+    (rec-reset)
+    (dotimes (i 8)
+      (host-wmem-write32 (+ +org+ (* 4 i)) (a64-word isa.a64::add-addsub-shift-32 :rd 1 :rn 1 :rm 2 :shift 0 :imm6 1)))
+    (host-wmem-write32 (+ +org+ 32) (a64-word isa.a64::brk :imm16 0))
+    (init *b* 0)
+    (setq n (rec-run *b* +none+ 100))
+    (host-write-string "eight shifted sums and a BRK: ") (host-write-dec n) (host-write-string " run in ")
+    (host-write-udec (- *rec-blocks* blocks)) (host-write-string " block(s), entered ")
+    (host-write-udec (- (rec-entered) entered)) (host-write-string " time(s)")
+    (host-newline)))
+
 (define-entry main "main" ()
   (host-wmem-reserve 39)
   (ret0-one 0)
   (ret0-one 1)
+  (one-block)
   (dotimes (k +nprogs+)
     (rec-reset)
     (load-program k)
