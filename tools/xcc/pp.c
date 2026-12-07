@@ -1157,7 +1157,24 @@ static const struct {
 	    "#define INT64_C(x) __INT64_C(x)\n#define UINT8_C(x) x\n"
 	    "#define UINT16_C(x) x\n#define UINT32_C(x) __UINT32_C(x)\n"
 	    "#define UINT64_C(x) __UINT64_C(x)\n"},
-	{"inttypes.h", "#include <stdint.h>\n"},
+	/* printf's conversions of <stdint.h>'s types (C11 7.8.1); no scanf in
+	 * tools/xcc/libc, so none of its */
+	{"inttypes.h", "#include <stdint.h>\n"
+	    "#define PRId8 \"d\"\n#define PRIi8 \"i\"\n#define PRIu8 \"u\"\n"
+	    "#define PRIo8 \"o\"\n#define PRIx8 \"x\"\n#define PRIX8 \"X\"\n"
+	    "#define PRId16 \"d\"\n#define PRIi16 \"i\"\n#define PRIu16 \"u\"\n"
+	    "#define PRIo16 \"o\"\n#define PRIx16 \"x\"\n#define PRIX16 \"X\"\n"
+	    "#define PRId32 __PRI32 \"d\"\n#define PRIi32 __PRI32 \"i\"\n"
+	    "#define PRIu32 __PRI32 \"u\"\n#define PRIo32 __PRI32 \"o\"\n"
+	    "#define PRIx32 __PRI32 \"x\"\n#define PRIX32 __PRI32 \"X\"\n"
+	    "#define PRId64 __PRI64 \"d\"\n#define PRIi64 __PRI64 \"i\"\n"
+	    "#define PRIu64 __PRI64 \"u\"\n#define PRIo64 __PRI64 \"o\"\n"
+	    "#define PRIx64 __PRI64 \"x\"\n#define PRIX64 __PRI64 \"X\"\n"
+	    "#define PRIdMAX PRId64\n#define PRIiMAX PRIi64\n#define PRIuMAX PRIu64\n"
+	    "#define PRIoMAX PRIo64\n#define PRIxMAX PRIx64\n#define PRIXMAX PRIX64\n"
+	    "#define PRIdPTR __PRIPTR \"d\"\n#define PRIiPTR __PRIPTR \"i\"\n"
+	    "#define PRIuPTR __PRIPTR \"u\"\n#define PRIoPTR __PRIPTR \"o\"\n"
+	    "#define PRIxPTR __PRIPTR \"x\"\n#define PRIXPTR __PRIPTR \"X\"\n"},
 	{"stddef.h",
 	    "typedef __SIZE_TYPE__ size_t; typedef __PTRDIFF_TYPE__ ptrdiff_t; "
 	    "typedef int wchar_t; typedef void *nullptr_t;\n"
@@ -1248,7 +1265,7 @@ static const struct {
 	    "#define EPIPE 32\n#define EACCES 13\n#define EIO 5\n#define EBADF 9\n"
 	    "#define ENOTDIR 20\n#define EISDIR 21\n#define EMFILE 24\n#define ENOSPC 28\n"
 	    "#define ESPIPE 29\n#define EROFS 30\n#define ENAMETOOLONG 36\n#define ENOSYS 38\n"
-	    "#define EOVERFLOW 75\n"},
+	    "#define EOVERFLOW 75\n#define EFAULT 14\n"},
 	{"stdio.h",
 	    "#include <stddef.h>\n#include <stdarg.h>\n"
 	    "typedef struct __FILE FILE; typedef long fpos_t; "
@@ -2165,6 +2182,11 @@ target_predefines(const struct cc_target *tg)
 				continue;
 			snprintf(name, sizeof name, "__INT%d_TYPE__", w * 8);
 			predefine_fn(name, names[k][0]);
+			/* printf's length for it (<inttypes.h>): "", "l" or "ll" */
+			if (w >= 4) {
+				snprintf(name, sizeof name, "__PRI%d", w * 8);
+				predefine_fn(name, k == 3 ? "\"l\"" : k == 4 ? "\"ll\"" : "\"\"");
+			}
 			snprintf(name, sizeof name, "__UINT%d_TYPE__", w * 8);
 			predefine_fn(name, names[k][1]);
 			if (w >= 4) {
@@ -2186,6 +2208,7 @@ target_predefines(const struct cc_target *tg)
 		if (ptr < 0)
 			ptr = 4;
 		predefine_fn("__INTPTR_TYPE__", names[ptr][0]);
+		predefine_fn("__PRIPTR", ptr == 3 ? "\"l\"" : ptr == 4 ? "\"ll\"" : "\"\"");
 		predefine_fn("__UINTPTR_TYPE__", names[ptr][1]);
 		predefine_fn("__INTPTR_MAX__", lim[ptr][0]);
 		predefine_fn("__UINTPTR_MAX__", lim[ptr][1]);

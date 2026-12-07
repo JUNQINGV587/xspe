@@ -35,3 +35,7 @@ int64_t a_quad = INT64_C(-1);
 uint32_t a_word = UINT32_MAX;
 long a_long = LONG_MAX;
 int a_char = CHAR_MIN;
+
+/* printf's length for each width (<inttypes.h>): the 64-bit type is long or long long, the 32-bit int */
+#include <inttypes.h>
+char fmt64[] = PRIX64, fmt32[] = PRId32, fmtptr[] = PRIuPTR;

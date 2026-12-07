@@ -164,6 +164,41 @@ static int keep_going;
  * file then names FILE instead of holding them */
 static const char *image_file;
 
+/* --exe FILE: a program for src/sys/cbc's kit: four words (the magic, the
+ * base, the entry __xcc_start, the number of words), then the words */
+static const char *exe_file;
+#define EXE_MAGIC 0x3130455845434243ull	/* "CBCEXE01", little-endian */
+
+static int
+write_exe(const struct cc_image *img)
+{
+	uint64_t head[4] = {EXE_MAGIC, img->base, 0, img->nword};
+	FILE *fp;
+	uint32_t i;
+	int k, ok;
+
+	for (i = 0; i < img->nsym; i++)
+		if (img->sym[i].func && strcmp(img->sym[i].name, "__xcc_start") == 0)
+			head[2] = img->sym[i].addr;
+	if (head[2] == 0) {
+		fprintf(stderr, "xcc: --exe needs the start __xcc_start (tools/xcc/libc/start.c) among the files\n");
+		return 0;
+	}
+	fp = fopen(exe_file, "wb");
+	ok = fp != NULL;
+	for (i = 0; ok && i < 4; i++)
+		for (k = 0; ok && k < 8; k++)
+			ok = putc((int)(head[i] >> (8 * k) & 0xFF), fp) != EOF;
+	for (i = 0; ok && i < img->nword; i++)
+		for (k = 0; ok && k < 8; k++)
+			ok = putc((int)(img->word[i] >> (8 * k) & 0xFF), fp) != EOF;
+	if (fp == NULL || fclose(fp) == EOF || !ok) {
+		fprintf(stderr, "xcc: cannot write %s\n", exe_file);
+		return 0;
+	}
+	return 1;
+}
+
 static int
 write_image(const struct cc_image *img)
 {
@@ -191,12 +226,14 @@ code(struct cf_unit **u, uint32_t nu, const struct cc_target *tg, uint64_t base,
 	struct sbuf out = {0}, err = {0};
 	uint32_t i;
 
-	i = (uint32_t)cc_lower(u, nu, tg, base, &img, lisp ? NULL : &out, &err,
+	i = (uint32_t)cc_lower(u, nu, tg, base, &img, lisp || exe_file ? NULL : &out, &err,
 	    (frame_only ? 0 : CC_LOWER_REGS) | (keep_going ? CC_LOWER_KEEP_GOING : 0));
 	if (keep_going || !i) {
 		fprintf(stderr, "%s\n", sb_str(&err));
 		return !i;
 	}
+	if (exe_file)
+		return write_exe(&img) ? 0 : 1;
 	if (lisp && image_file) {
 		const char *c;
 
@@ -259,6 +296,7 @@ usage(void)
 	fprintf(stderr, "usage: xcc [-t TARGET] [-D NAME[=VALUE]] [-I DIR] --tree FILE.c\n"
 	    "       xcc [-t TARGET] [-D NAME[=VALUE]] [-I DIR] [--base ADDRESS] [--frame] [-k]\n"
 	    "           --bitcode|--lisp [-o OUT] [--image BIN] FILE.c...\n"
+	    "       xcc [-t TARGET] [-D NAME[=VALUE]] [-I DIR] --exe OUT FILE.c...\n"
 	    "       xcc --targets\n");
 	return 2;
 }
@@ -311,6 +349,10 @@ main(int argc, char **argv)
 			want_code = 2;
 		} else if (strcmp(argv[a], "--image") == 0 && a + 1 < argc) {
 			image_file = argv[++a];
+		} else if (strcmp(argv[a], "--exe") == 0 && a + 1 < argc) {
+			exe_file = argv[++a];
+			if (!want_code)
+				want_code = 1;
 		} else if (strcmp(argv[a], "-o") == 0 && a + 1 < argc) {
 			to = argv[++a];
 		} else if (strcmp(argv[a], "--base") == 0 && a + 1 < argc) {
@@ -332,6 +374,11 @@ main(int argc, char **argv)
 	}
 	if (npath == 0 || (!want_tree && !want_code) || (want_tree && npath > 1))
 		return usage();
+	if (exe_file && (want_tree || want_code == 2 || image_file || to)) {
+		fprintf(stderr, "xcc: --exe %s is the program, and was given with %s\n", exe_file,
+		    want_tree ? "--tree" : want_code == 2 ? "--lisp" : image_file ? "--image" : "-o");
+		return usage();
+	}
 	cf_pp_incdirs = incdir;
 	cf_pp_defines = defs.n ? sb_str(&defs) : NULL;
 	u = xcalloc(npath, sizeof *u);

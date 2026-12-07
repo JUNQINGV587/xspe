@@ -41,4 +41,11 @@ decl a_long : long
   num 9223372036854775807 : long
 decl a_char : int
   num 0 : int
+block
+  decl fmt64 : char [3]
+    str : char [3]
+  decl fmt32 : char [2]
+    str : char [2]
+  decl fmtptr : char [3]
+    str : char [3]
 [exit 0]

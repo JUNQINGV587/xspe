@@ -8,6 +8,7 @@ with no toolchain for the guest. It is not in a default build: configure with
 xcc [-t TARGET] --tree FILE.c    the tree, a node a line, no handles
 xcc [-t TARGET] --bitcode FILE.c...   the bitcode, a word a line (below)
 xcc [-t TARGET] --lisp -o OUT FILE.c...   the same as a Lisp file for tests
+xcc [-t TARGET] --exe OUT FILE.c...   a program the kit of XSPE_MACHINE=cbc runs
 xcc --targets                    the targets it knows
 ```
 
@@ -68,6 +69,13 @@ tests of `src/isa/cbc`; with `--image BIN` the words go to the file BIN, 8
 bytes each, little-endian, and the Lisp file names it (a large program:
 `tests/xcc/runfile.lisp` reads it at run time). `--base` gives the address
 of the first word (`0x10000`). The image is the code, then the data.
+
+`xcc --exe OUT FILE.c...` writes a program for the C bitcode's machine
+(`src/sys/cbc`, `kit [options] OUT [-- ARGS]`): four 64-bit little-endian
+words, the magic `CBCEXE01`, the base, the entry and the number of words,
+then the words. The entry is `__xcc_start` (`libc/start.c`, which calls
+`main` and `exit`), so the files must hold it; without it the program is
+refused. `--exe` takes no `--tree`, `--lisp`, `--image` or `-o`.
 
 The convention is `lower.c`'s. The ISA knows only `r254`.
 
