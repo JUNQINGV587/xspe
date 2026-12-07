@@ -97,8 +97,9 @@ sb [1] (%1 sb (reg rs) (reg rt) imm) verified 50/50
 sh [2] (%1 sh (reg rs) (reg rt) imm) unless (/= (wrap 1 (+ (reg rs) imm)) 0) verified 50/50
 sw [2] (%1 sw (reg rs) (reg rt) imm) unless (/= (wrap 2 (+ (reg rs) imm)) 0) verified 50/50
 swl [1] (%1 swl (reg rs) (reg rt) imm) verified 50/50
-r3000a: 34 instructions with one GPR result or a store, 33 covered
-not covered: swr
+swr [1] (%1 swr (reg rs) (reg rt) imm) verified 50/50
+r3000a: 34 instructions with one GPR result or a store, 34 covered
+not covered:
 no result to cover (control flow, other state...): mult multu div divu mfhi mflo mthi mtlo lwl lwr beq bne blez bgtz bltz bgez bltzal bgezal j jal jr jalr syscall break mfc0 mtc0 rfe c0 lwc0 swc0 bc0f bc0t mfc1 mtc1 cfc1 ctc1 bc1f bc1t lwc1 swc1 c1 mfc3 mtc3 cfc3 ctc3 bc3f bc3t lwc3 swc3 c3 mfc2 cfc2 mtc2 ctc2 lwc2 swc2 bc2f bc2t rtps rtpt nclip avsz3 avsz4 mvmva sqr op gpf gpl dpcs dpct intpl dcpl ncs nct nccs ncct ncds ncdt cc cdp c2
 r5900 -> r5900, the CPU's own instructions: 61 of 125 instructions covered
 r5900 -> r5900, coprocessor 0 (system control): 0 of 29 instructions covered
@@ -106,10 +107,10 @@ r5900 -> r5900, coprocessor 1 (the FPU): 0 of 34 instructions covered
 r5900 -> r5900, coprocessor 2 (VU0's macro mode): 0 of 140 instructions covered
 r5900 -> r5900, the multimedia instructions: 0 of 90 instructions covered
 r5900 -> r5900: 61 of 418 instructions covered
-r3000a -> r5900, the CPU's own instructions: 33 of 58 instructions covered
+r3000a -> r5900, the CPU's own instructions: 34 of 58 instructions covered
 r3000a -> r5900, coprocessor 0 (system control): 0 of 8 instructions covered
 r3000a -> r5900, coprocessor 1 (the PS1 has none): 0 of 9 instructions covered
 r3000a -> r5900, coprocessor 2 (the GTE): 0 of 31 instructions covered
 r3000a -> r5900, coprocessor 3 (the PS1 has none): 0 of 9 instructions covered
-r3000a -> r5900: 33 of 115 instructions covered
+r3000a -> r5900: 34 of 115 instructions covered
 [exit 0]

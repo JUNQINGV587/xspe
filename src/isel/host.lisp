@@ -74,13 +74,14 @@
   (defun strip-low (x n)
     "X with the wraps and sign extensions of width >= N removed where only
      X's low N bits are read: through + - * and the logic operations and
-     left shifts by a constant"
+     left shifts by a count that is never negative (a constant, or one whose
+     range CONST-RANGE knows: MIPS's SWR shifts by 8 times a byte lane)"
     (cond ((atom x) x)
           ((and (member (car x) '(wrap sext)) (integerp (second x)) (>= (second x) n))
            (strip-low (third x) n))
           ((member (car x) '(+ - * logand logior logxor lognot))
            (cons (car x) (mapcar (lambda (y) (strip-low y n)) (cdr x))))
-          ((and (eq (car x) 'ash) (integerp (third x)) (>= (third x) 0))
+          ((and (eq (car x) 'ash) (let ((lo (const-range (third x)))) (and lo (>= lo 0))))
            (list 'ash (strip-low (second x) n) (third x)))
           (t x)))
 
