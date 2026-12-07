@@ -34,11 +34,26 @@
 ;;;;     when an object is signaled (the console copies them when the wait
 ;;;;     starts).
 ;;;;
+;;;;   * Priority inheritance: a thread runs at the best of its base
+;;;;     priority (CreateThread's, SetThreadPriority's) and the priorities of
+;;;;     the threads that wait for the mutexes it owns, and a change goes on
+;;;;     to the owner of the mutex that it waits for itself (PRIO-RESTORE).
+;;;;     GetThreadPriority reads the priority it runs at. A handover puts the
+;;;;     old owner back to its own priority before the new owner wakes, so a
+;;;;     new owner of a better priority takes the core at once.
+;;;;
 ;;;; As ScarletNX's sync.c (ported from Eden's KConditionVariable,
-;;;; KAddressArbiter and KSynchronizationObject) does, except that a
-;;;; waiter's priority does not pass to the mutex's owner (no priority
-;;;; inheritance yet) and the memory a word is in is not checked to be
-;;;; mapped (no memory map yet).
+;;;; KAddressArbiter, KSynchronizationObject and KThread::RestorePriority,
+;;;; its prio_restore_nl) does, except that the memory a word is in is not
+;;;; checked to be mapped (no memory map yet).
+;;;;
+;;;; Ported from ScarletNX's src/nx/hle/kernel/sync.c ([SCARLETNX]), which is
+;;;; ported from Eden (src/core/hle/kernel/k_condition_variable.cpp,
+;;;; k_thread.cpp):
+;;;; SPDX-FileCopyrightText: Copyright 2026 the ScarletNX contributors
+;;;; SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
+;;;; SPDX-FileCopyrightText: Copyright 2021 yuzu Emulator Project
+;;;; SPDX-FileCopyrightText: Copyright 2023 yuzu Emulator Project
 
 (in-package :sys.horizon.kernel)
 
@@ -64,18 +79,68 @@
         ((> a (- (ash 1 +aspace-bits+) 4)) rc-invalid-current-memory)
         (t rc-ok)))
 
+;;; ---- priority inheritance -----------------------------------------------------------------------
+
+(defun prio-restore (slot)
+  "thread SLOT runs at the best of its base priority and the priorities of
+   the threads that wait for the mutexes it owns; a change goes on to the
+   owner of the mutex that SLOT waits for (ScarletNX's prio_restore_nl)"
+  (declare (type (unsigned-byte 32) slot))
+  (let ((t0 slot))
+    (declare (type (unsigned-byte 32) t0))
+    (loop
+      (when (>= t0 thread-max) (return))
+      (let ((p (aref *k-base-prio* t0)))
+        (declare (type (signed-byte 32) p))
+        (dotimes (i thread-max)
+          (when (and (= (aref *thr-state* i) thread-waiting) (= (aref *thr-wait* i) wait-lock)
+                     (= (aref *k-lock-owner* i) t0) (< (aref *thr-prio* i) p))
+            (setq p (aref *thr-prio* i))))
+        (when (= p (aref *thr-prio* t0)) (return))
+        (setf (aref *thr-prio* t0) p)
+        (setq *sched-switch* 1)                 ; the order of the ready threads changed
+        (setq t0 (if (and (= (aref *thr-state* t0) thread-waiting) (= (aref *thr-wait* t0) wait-lock))
+                     (aref *k-lock-owner* t0)
+                     thread-max))))
+    nil))
+
+(defun mutex-wait (w owner)
+  "W waits for OWNER to hand it the mutex: OWNER runs at W's priority if it is better"
+  (declare (type (unsigned-byte 32) w owner))
+  (setf (aref *k-lock-owner* w) owner)
+  (prio-restore owner)
+  nil)
+
+(defun mutex-unwait (w)
+  "W, which waited for a mutex, stops waiting without it (a timeout): its owner's priority goes back"
+  (declare (type (unsigned-byte 32) w))
+  (let ((owner (aref *k-lock-owner* w)))
+    (setf (aref *k-lock-owner* w) thread-max)
+    (prio-restore owner))
+  nil)
+
 ;;; ---- mutexes -----------------------------------------------------------------------------------
 
 (defun mutex-hand-on (addr)
-  "the mutex at ADDR goes to its best waiter, or becomes free"
+  "the mutex at ADDR goes to its best waiter, or becomes free. The waiters
+   left wait for the new owner now, and their priorities go with them; the
+   old owner's priority goes back before the new owner wakes"
   (declare (type (unsigned-byte 64) addr))
   (let ((n (sched-waiter wait-lock addr 2)))
     (if (= n thread-max)
         (ww32 addr 0)
-        (progn
+        (let ((old (aref *k-lock-owner* n)))
+          (declare (type (unsigned-byte 32) old))
           (ww32 addr (logior (wrap 32 (aref *thr-warg1* n))
                              (if (> (sched-waiters wait-lock addr) 1) +handle-wait+ 0)))
-          (sched-wake n rc-ok)))
+          (setf (aref *k-lock-owner* n) thread-max)
+          (dotimes (i thread-max)
+            (when (and (= (aref *thr-state* i) thread-waiting) (= (aref *thr-wait* i) wait-lock)
+                       (= (aref *thr-wobj* i) addr) (/= i n))
+              (setf (aref *k-lock-owner* i) n)))
+          (prio-restore old)
+          (sched-wake n rc-ok)
+          (prio-restore n)))
     nil))
 
 (defsvc arbitrate-lock
@@ -83,8 +148,11 @@
     (cond ((/= r rc-ok) r)
           ((/= (word address) (logior thread-handle +handle-wait+)) rc-ok)   ; unlocked meanwhile: the guest tries again
           ((= (thread-object thread-handle) thread-max) rc-invalid-handle)
-          (t (sched-block *thr-current* wait-lock address 0)
-             (setf (aref *thr-warg1* *thr-current*) tag)
+          (t (let ((me *thr-current*))
+               (declare (type (unsigned-byte 32) me))
+               (sched-block me wait-lock address 0)
+               (setf (aref *thr-warg1* me) tag)
+               (mutex-wait me (thread-object thread-handle)))
              rc-ok))))
 
 (defsvc arbitrate-unlock
@@ -120,7 +188,8 @@
           ((< (thread-object (logand old (lognot +handle-wait+))) thread-max)
            ;; it waits for the owner now, its deadline kept
            (setq *sched-seq* (+ *sched-seq* 1))
-           (setf (aref *thr-wait* w) wait-lock (aref *thr-wobj* w) m (aref *thr-seq* w) *sched-seq*))
+           (setf (aref *thr-wait* w) wait-lock (aref *thr-wobj* w) m (aref *thr-seq* w) *sched-seq*)
+           (mutex-wait w (thread-object (logand old (lognot +handle-wait+)))))
           (t (sched-wake w rc-invalid-state)))
     nil))
 

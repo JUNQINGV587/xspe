@@ -44,23 +44,32 @@ are handles of the kind `handle-session`, and CloseHandle frees one
 
 The policy: in the deterministic mode the four cores take turns, each
 running its ready thread of highest priority whose core mask has it, the
-least recently run among equals; a woken thread of higher priority ends
-the running thread's slice. In the host mode the host's scheduler runs
+least recently run among equals; a woken or started thread of higher
+priority ends the running thread's slice. A mutex's owner runs at the
+priority of the best thread that waits for it, and goes back to its own
+when it hands the mutex over (`sync.lisp`, as ScarletNX's `sync.c`). A
+machine's run is on the deterministic scheduler with `--deterministic`
+(`horizon-threads`, which nx's and ounce's `apply-options` call), and on
+host threads otherwise. In the host mode the host's scheduler runs
 every ready thread, and the kernel's read-modify-writes of guest words are
 host compare-and-swaps, as the guest's exclusives are (the `a64-cas`
 switch).
 
-Not done yet: priority inheritance, the memory map's checks in the other
+Not done yet: the memory map's checks in the other
 SVCs (a word's page mapped, the region of a shared memory's map),
 MapMemory and UnmapMemory, CreateEvent and
 SignalEvent, the other objects WaitSynchronization takes,
 CancelSynchronization, the thread's TLS contents beyond its address, and
 the binary's use of the kernel.
 
-Tests (tests/sys/horizon): `horizon_kernel` runs the four parts of
+Tests (tests/sys/horizon): `horizon_kernel` runs the five parts of
 `kern.s` (an NRO that `mkfix.cmake` makes, no game content) in the
-deterministic mode, and `lower_horizon_kernel_host` lowers the same in the
-host mode; both print the results the parts wrote, with golden files.
+deterministic mode, and `lower_horizon_kernel_host` lowers the first four in the
+host mode; both print the results the parts wrote, with golden files. Part
+5 is the scheduler's choices on one core: a thread started at a better
+priority runs before StartThread returns, a thread behind one that spins
+moves to an idle core of its mask, and a mutex's owner runs at its waiter's
+priority, then at its own after the handover.
 `horizon_vmem` calls the memory SVCs and OutputDebugString on a thread's
 registers, on a map with a module, the main stack and the TLS blocks, each
 answer against ScarletNX's. `horizon_kobj` calls the SVCs of events and shared memory on a thread's

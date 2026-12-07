@@ -59,6 +59,12 @@
                    (24 "SignalToAddress type 9") (28 "Signal W") (32 "Signal W2") (36 "SignalAndIncrementIfEqual 1")
                    (40 "SignalAndModifyByWaitingCountIfEqual 2") (44 "W") (48 "W2") (52 "waiter 1 saw W not 0")
                    (56 "waiter 2's result")))
+      ((= part 5)
+       (show-words (0 "the started thread of 43 ran: order") (4 "StartThread returned: order")
+                   (8 "the mover of 46 ran on core") (12 "the spinner's end (1: the flag seen)")
+                   (16 "the owner's priority after its sleep") (20 "the owner after its unlock: order")
+                   (24 "  its priority") (28 "the second spinner saw the flag: order")
+                   (32 "the asker got the mutex: order")))
       (t
        (show-words (0 "CreateThread core 0") (4 "CreateThread core 1") (8 "CreateThread core 2")
                    (16 "the word"))

@@ -63,7 +63,13 @@
 (defconstant +stack-top+ +code-base+)
 
 (defun apply-options ()
-  (setq *fmt-verbose* (min *opt-log* 3)))
+  (setq *fmt-verbose* (min *opt-log* 3))
+  ;; the kernel's threads on host threads, unless the run is to be the same every time (--deterministic)
+  (build-case (:services (horizon-threads *opt-deterministic*)) (t nil)))
+
+(defun machine-deterministic-p ()
+  "the kernel's threads on the deterministic scheduler: --deterministic, or a build without host threads"
+  (build-case (:services (or (= *opt-deterministic* 1) (not (build-has :threads-host)))) (t t)))
 
 (defun machine-size ()
   ;; boot-direct: the panel as the console shows it, 1280 x 720, at half its size

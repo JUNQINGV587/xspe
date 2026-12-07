@@ -19,6 +19,11 @@
 ;;;;       virtual time UNTIL -> 0 on, 1 the process exited, 2 a stop
 ;;;;       (said); the instructions run in *HORIZON-RAN*
 ;;;;   (horizon-clock) the virtual clock, microseconds
+;;;;   (horizon-threads deterministic) the run's guest threads on the
+;;;;       deterministic scheduler (DETERMINISTIC 1: the run's
+;;;;       --deterministic, or a build without host threads), where the
+;;;;       priorities and the core masks choose who runs, as on the console;
+;;;;       else on host threads (src/sched/README.md). Before the boot.
 ;;;;
 ;;;; A stop is said as the other machines say theirs (a line, then the run
 ;;;; ends as a fault: the kit's status 3). A deadlock (every thread waits,
@@ -96,6 +101,11 @@
            (horizon-say-waits))
           (t (say 0 "nx: the run stopped (" (udec stop) ")")))
     nil))
+
+(defun horizon-threads (deterministic)
+  (declare (type (unsigned-byte 64) deterministic))
+  (setq *sched-host* (if (and (/= deterministic 1) (build-has :threads-host)) 1 0))
+  nil)
 
 (defun horizon-run (until max)
   (declare (type (unsigned-byte 64) until max))

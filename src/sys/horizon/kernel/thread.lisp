@@ -89,7 +89,8 @@
          (type (simple-array (unsigned-byte 64) (64)) *k-entry* *k-arg* *k-stack* *k-tls* *k-id*)
          (type (unsigned-byte 64) *k-next-id*)
          (type (simple-array (unsigned-byte 32) (64)) *k-handle*)
-         (type (simple-array (signed-byte 32) (64)) *k-ideal*)
+         (type (simple-array (signed-byte 32) (64)) *k-ideal* *k-base-prio*)
+         (type (simple-array (unsigned-byte 32) (64)) *k-lock-owner*)
          (type (simple-array (unsigned-byte 8) (64)) *k-closed* *k-main* *k-cancel*)
          (type (simple-array (unsigned-byte 8) (64)) *k-late*)
          (type (unsigned-byte 8) *k-exit* *k-turn* *k-parked* *k-todo*))
@@ -104,6 +105,11 @@
 (defparameter *k-id* (make-array 64 :element-type '(unsigned-byte 64) :initial-element 0))
 (defparameter *k-next-id* #x50)
 (defparameter *k-ideal* (make-array 64 :element-type '(signed-byte 32) :initial-element 0))
+;; the priority a thread has of its own (CreateThread's, SetThreadPriority's); the machinery's *THR-PRIO* is the one
+;; it runs at, raised by the threads that wait for its mutexes (sync.lisp, prio-restore)
+(defparameter *k-base-prio* (make-array 64 :element-type '(signed-byte 32) :initial-element 0))
+;; the owner of the mutex a thread waits for (wait-lock), or THREAD-MAX
+(defparameter *k-lock-owner* (make-array 64 :element-type '(unsigned-byte 32) :initial-element thread-max))
 (defparameter *k-closed* (make-array 64 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *k-main* (make-array 64 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *k-cancel* (make-array 64 :element-type '(unsigned-byte 8) :initial-element 0)) ; 1: a CancelSynchronization waits for the next wait
@@ -196,6 +202,7 @@
                       (aref *k-tls* slot) (+ +tls-base+ (* slot +tls-size+))
                       (aref *k-handle* slot) h (aref *k-ideal* slot) core
                       (aref *k-closed* slot) 0 (aref *k-main* slot) 0 (aref *k-cancel* slot) 0
+                      (aref *k-base-prio* slot) prio (aref *k-lock-owner* slot) thread-max
                       (aref *k-id* slot) *k-next-id*)
                 (setq *k-next-id* (+ *k-next-id* 1))
                 slot))))))
@@ -264,7 +271,7 @@
   (dotimes (i thread-max)
     (setf (aref *k-entry* i) 0 (aref *k-arg* i) 0 (aref *k-stack* i) 0 (aref *k-tls* i) 0
           (aref *k-handle* i) 0 (aref *k-ideal* i) 0 (aref *k-closed* i) 0 (aref *k-main* i) 0 (aref *k-late* i) 0
-          (aref *k-cancel* i) 0 (aref *k-id* i) 0))
+          (aref *k-cancel* i) 0 (aref *k-id* i) 0 (aref *k-base-prio* i) 0 (aref *k-lock-owner* i) thread-max))
   (event-reset)
   (vm-reset)
   (shm-reset)
@@ -373,6 +380,10 @@
           ((= kind wait-request)
            (setf (aref *k-late* slot) 1)
            (request-resume slot))
+          ;; a condition variable's waiter that waits for its mutex again: its owner's priority goes back
+          ((= kind wait-lock)
+           (sched-wake slot rc-timed-out)
+           (mutex-unwait slot))
           (t (sched-wake slot rc-timed-out)))))
 
 (defun os-pick ()
@@ -432,7 +443,8 @@
   (let ((slot (thread-handle thread-handle)))
     (cond ((not (prio-ok priority)) rc-invalid-priority)
           ((= slot thread-max) rc-invalid-handle)
-          (t (setf (aref *thr-prio* slot) priority)
+          (t (setf (aref *k-base-prio* slot) priority)
+             (prio-restore slot)                   ; with the priorities of its mutexes' waiters
              (setq *sched-switch* 1)               ; the order of the ready threads may change
              rc-ok))))
 

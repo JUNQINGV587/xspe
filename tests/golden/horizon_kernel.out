@@ -61,4 +61,15 @@ CreateThread core 2 00000000
 the word 000000C8
 the pair's low doubleword 000000C8
 the pair's high doubleword 00000190
+part 5
+stop 00000006
+the started thread of 43 ran: order 00000001
+StartThread returned: order 00000002
+the mover of 46 ran on core 00000002
+the spinner's end (1: the flag seen) 00000001
+the owner's priority after its sleep 0000002C
+the owner after its unlock: order 00000005
+  its priority 0000002E
+the second spinner saw the flag: order 00000004
+the asker got the mutex: order 00000003
 [exit 0]

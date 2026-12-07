@@ -11,6 +11,11 @@
 //   3  WaitForAddress and SignalToAddress, their errors and timeouts
 //   4  four threads on cores 0-2, each adding 1 to a word and 1 and 2 to a
 //      pair of doublewords ITERS times with exclusives
+//   5  the scheduler on core 1 (the deterministic mode only): a thread
+//      started at a better priority on the caller's core runs before
+//      StartThread returns; a thread behind one that spins moves to an idle
+//      core of its mask; a mutex's owner runs at its waiter's priority, and
+//      after the handover at its own again, behind the one that spins
         .section .text.crt0, "ax"
         .global _start
 _start: b       start
@@ -27,6 +32,8 @@ start:  mov     w19, w1                 // the main thread's handle
         b.eq    t_arbiter
         cmp     x0, #4
         b.eq    t_atomic
+        cmp     x0, #5
+        b.eq    t_sched
         svc     #0x7
 
 // ---- 1: threads ----------------------------------------------------------------------
@@ -509,6 +516,222 @@ add_loop:
         b.ne    1b
         ret
 
+// ---- 5: the scheduler -------------------------------------------------------------------
+// p5: +0 the order counter, +4 the flag of the first spinner, +8 the flag of the
+// second, +12 the mutex, +16 the owner's handle, +20 the asker's handle.
+// res: +0 the order of the started thread, +4 the order after StartThread
+// returned; +8 the core the mover ran on, +12 the first spinner's end (1 it saw
+// the flag, 2 it stopped); +16 the owner's priority after its sleep, +20 the
+// order after its unlock, +24 its priority then, +28 the order when the second
+// spinner saw its flag (0xFFFF: it stopped), +32 the order when the asker got
+// the mutex
+t_sched:
+        adrp    x21, p5
+        add     x21, x21, :lo12:p5
+        adrp    x23, hs
+        add     x23, x23, :lo12:hs
+        adrp    x25, stacks
+        add     x25, x25, :lo12:stacks
+        adr     x1, s_started           // a thread of 43 on core 0, the caller's (44)
+        mov     x2, #0
+        adrp    x3, stack_a_top
+        add     x3, x3, :lo12:stack_a_top
+        mov     w4, #43
+        mov     w5, #0
+        svc     #0x8
+        str     w1, [x23]
+        mov     w0, w1
+        svc     #0x9
+        bl      next_seq
+        str     w0, [x20, #4]
+        mov     x1, x23
+        mov     w2, #1
+        mov     x3, #-1
+        svc     #0x18
+        adr     x1, spin1               // a spinner of 45 on core 1
+        mov     x2, #0
+        adrp    x3, stack_b_top
+        add     x3, x3, :lo12:stack_b_top
+        mov     w4, #45
+        mov     w5, #1
+        svc     #0x8
+        str     w1, [x23]
+        mov     w0, w1
+        svc     #0x9
+        mov     x0, #0x86a0             // 0.1 ms (100000 ns): the spinner spins
+        movk    x0, #0x1, lsl #16
+        svc     #0xb
+        adr     x1, mover               // a thread of 46 on core 1, its mask cores 0-2
+        mov     x2, #0
+        add     x3, x25, #0x4000
+        mov     w4, #46
+        mov     w5, #1
+        svc     #0x8
+        str     w1, [x23, #4]
+        mov     w0, w1
+        mov     w1, #1
+        mov     x2, #7
+        svc     #0xf
+        ldr     w0, [x23, #4]
+        svc     #0x9
+        mov     x1, x23                 // join both
+        mov     w2, #1
+        mov     x3, #-1
+        svc     #0x18
+        add     x1, x23, #4
+        mov     w2, #1
+        mov     x3, #-1
+        svc     #0x18
+        adr     x1, owner               // the owner (46) takes the mutex and sleeps
+        mov     x2, #0
+        add     x3, x25, #0x8000
+        mov     w4, #46
+        mov     w5, #1
+        svc     #0x8
+        str     w1, [x21, #16]
+        str     w1, [x23]
+        mov     w0, w1
+        svc     #0x9
+        mov     x0, #0x86a0         // 0.1 ms
+        movk    x0, #0x1, lsl #16
+        svc     #0xb
+        adr     x1, spin2               // a spinner of 45 on core 1
+        mov     x2, #0
+        adrp    x3, stack_b_top
+        add     x3, x3, :lo12:stack_b_top
+        mov     w4, #45
+        mov     w5, #1
+        svc     #0x8
+        str     w1, [x23, #4]
+        mov     w0, w1
+        svc     #0x9
+        mov     x0, #0x86a0         // 0.1 ms
+        movk    x0, #0x1, lsl #16
+        svc     #0xb
+        adr     x1, asker               // the asker (44) waits for the mutex
+        mov     x2, #0
+        adrp    x3, stack_a_top
+        add     x3, x3, :lo12:stack_a_top
+        mov     w4, #44
+        mov     w5, #1
+        svc     #0x8
+        str     w1, [x21, #20]
+        str     w1, [x23, #8]
+        mov     w0, w1
+        svc     #0x9
+        mov     w24, #0                 // join the three
+s_join: add     x1, x23, w24, uxtw #2
+        mov     w2, #1
+        mov     x3, #-1
+        svc     #0x18
+        add     w24, w24, #1
+        cmp     w24, #3
+        b.ne    s_join
+        svc     #0x7
+
+// the next number of the order counter in w0
+next_seq:
+        adrp    x9, p5
+        add     x9, x9, :lo12:p5
+        ldr     w0, [x9]
+        add     w0, w0, #1
+        str     w0, [x9]
+        ret
+
+s_started:
+        bl      next_seq
+        adrp    x10, res
+        add     x10, x10, :lo12:res
+        str     w0, [x10]
+        svc     #0xa
+
+// spin on the flag at p5 + 4 with no SVC, at most 0x30000 times
+spin1:  adrp    x9, p5
+        add     x9, x9, :lo12:p5
+        add     x11, x9, #4
+        mov     w10, #0x30000
+1:      ldar    w2, [x11]
+        cbnz    w2, 2f
+        subs    w10, w10, #1
+        b.ne    1b
+        mov     w2, #2
+        b       3f
+2:      mov     w2, #1
+3:      adrp    x10, res
+        add     x10, x10, :lo12:res
+        str     w2, [x10, #12]
+        svc     #0xa
+
+mover:  svc     #0x10                   // GetCurrentProcessorNumber
+        adrp    x10, res
+        add     x10, x10, :lo12:res
+        str     w0, [x10, #8]
+        adrp    x9, p5
+        add     x9, x9, :lo12:p5
+        mov     w2, #1
+        add     x11, x9, #4
+        stlr    w2, [x11]
+        svc     #0xa
+
+owner:  adrp    x21, p5
+        add     x21, x21, :lo12:p5
+        adrp    x22, res
+        add     x22, x22, :lo12:res
+        ldr     w19, [x21, #16]
+        add     x0, x21, #12
+        mov     w1, w19
+        bl      lock
+        mov     x0, #0x4240             // 1 ms (1000000 ns)
+        movk    x0, #0xf, lsl #16
+        svc     #0xb
+        mov     w1, #-32768             // its own priority, the asker waiting
+        svc     #0xc
+        str     w1, [x22, #16]
+        add     x0, x21, #12
+        mov     w1, w19
+        bl      unlock
+        bl      next_seq
+        str     w0, [x22, #20]
+        mov     w1, #-32768
+        svc     #0xc
+        str     w1, [x22, #24]
+        svc     #0xa
+
+// spin on the flag at p5 + 8 with no SVC, at most 0x60000 times
+spin2:  adrp    x9, p5
+        add     x9, x9, :lo12:p5
+        add     x11, x9, #8
+        mov     w10, #0x60000
+1:      ldar    w2, [x11]
+        cbnz    w2, 2f
+        subs    w10, w10, #1
+        b.ne    1b
+        mov     w0, #0xffff
+        b       3f
+2:      bl      next_seq
+3:      adrp    x10, res
+        add     x10, x10, :lo12:res
+        str     w0, [x10, #28]
+        svc     #0xa
+
+asker:  adrp    x21, p5
+        add     x21, x21, :lo12:p5
+        ldr     w19, [x21, #20]
+        add     x0, x21, #12
+        mov     w1, w19
+        bl      lock
+        bl      next_seq
+        adrp    x10, res
+        add     x10, x10, :lo12:res
+        str     w0, [x10, #32]
+        mov     w2, #1
+        add     x11, x21, #8
+        stlr    w2, [x11]
+        add     x0, x21, #12
+        mov     w1, w19
+        bl      unlock
+        svc     #0xa
+
         .section .rodata
         .p2align 2
         .hidden __bss_start
@@ -526,6 +749,7 @@ iters:  .quad   0                       // res + 0xf8: ITERS of part 4, the test
 hs:     .space  16
 sync:   .space  32
 arb:    .space  32
+p5:     .space  32
 
         .bss
         .p2align 4

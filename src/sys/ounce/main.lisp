@@ -57,7 +57,13 @@
 (defun apply-options ()
   (setq *fmt-verbose* (min *opt-log* 3))
   (ounce-apply-tv)
+  ;; the kernel's threads on host threads, unless the run is to be the same every time (--deterministic)
+  (build-case (:services (horizon-threads *opt-deterministic*)) (t nil))
   nil)
+
+(defun machine-deterministic-p ()
+  "the kernel's threads on the deterministic scheduler: --deterministic, or a build without host threads"
+  (build-case (:services (or (= *opt-deterministic* 1) (not (build-has :threads-host)))) (t t)))
 
 (defun machine-size () (+ 1280 (* 65536 720)))
 (define-machine-counters :frames *ounce-frames* :insns *ounce-insns*
