@@ -3261,6 +3261,12 @@ code is never translated or copied. Cite the file and the commit.
 - **[PS3AUTO]** RPCS3's PS3 autotests, https://github.com/RPCS3/ps3autotests,
   commit `b5cff063354cbfaa8027621f39561e4a2a1543dc` (2022-01-16). Expected
   outputs from real hardware (tests/sys/ps3/auto).
+- **[PS3GCMSYS]** The PS3 system software's `libgcm_sys.sprx` (`dev_flash/sys/external`,
+  system software 4.93, SHA-256 `4c05433837296eea947414d26634c5a4ad25d3c27420fc88d77370dd7684c5c7`),
+  decrypted with RPCS3's `--decrypt` ([RPCS3]) and its machine code read for facts
+  only, no code taken (src/sys/ps3/lv2/gcmsys.lisp): its interrupt thread takes the
+  RSX's events one `sys_event_queue_receive` at a time and calls the vblank handler
+  for each event with bit 0.
 - **[UCAS-CFRONT]** ucas's cfront, https://github.com/scarletnx/ucas, commit
   `6371648fe1c6258e526a9ee7076be9fa1e2f7b3d` (GPL-3.0-or-later): its C preprocessor and
   lexer (`src/cf_pp.c`), its parser and type checker (`src/cf_parse.c`), their

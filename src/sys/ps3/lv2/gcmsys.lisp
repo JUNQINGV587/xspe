@@ -248,6 +248,8 @@
   (declare (type (unsigned-byte 64) at))
   (setq *gcm-vblank-count* (wrap 32 (+ *gcm-vblank-count* 1))
         *gcm-last-vblank-time* at)
+  ;; one call per vblank, the late ones too: the system library's interrupt thread takes the RSX's events one
+  ;; sys_event_queue_receive at a time and calls the handler for each event with the vblank bit [PS3GCMSYS]
   (unless (or (= *gcm-vblank-handler* 0) (= *gcm-vblank-frequency* cell_gcm_display_frequency_disable))
     (setq *gcm-vblank-handlers* (wrap 32 (+ *gcm-vblank-handlers* 1))))
   ;; a progressive output has one field: its second V is this vblank

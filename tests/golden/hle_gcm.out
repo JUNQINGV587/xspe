@@ -42,6 +42,7 @@ ok frequency 7 said, 3 kept
 ok scanout: the vblank handler again, the second-V one disabled
 gcm: cellGcmSetSecondVFrequency: frequency 0 is none of 1 (59.94 Hz), 2 (the scanout's) and 3 (disabled): it keeps 3
 ok second-V frequency 0 said, 3 kept
+ok three vblanks, three vblank handler calls
 ok HSYNC_WITH_NOISE: at once
 ok VSYNC: at the vblank
 gcm: cellGcmSetFlipMode: mode 7 is none of 1 (HSYNC), 2 (VSYNC) and 3 (HSYNC_WITH_NOISE); flips show at once, as in HSYNC

@@ -124,6 +124,14 @@
 (gcm "cellGcmSetSecondVHandler" 0)
 (gcm "cellGcmSetVBlankFrequency" 1)
 (gcm "cellGcmSetSecondVFrequency" 1)
+;;; vblanks raised while the handler has not run: a call for each, as the system library's interrupt thread takes
+;;; one event per vblank
+(gcm-vblank 100098)
+(gcm-vblank 116781)
+(gcm-vblank 133464)
+(check "three vblanks, three vblank handler calls"
+       (list (gcm-next-handler) (gcm-next-handler) (gcm-next-handler) (gcm-next-handler) (gcm "cellGcmGetVBlankCount"))
+       (list #x56780 #x56780 #x56780 0 8))
 
 ;;; the flip modes: VSYNC waits for the vblank, HSYNC and HSYNC_WITH_NOISE show at once; another value is
 ;;; said, and shows at once
