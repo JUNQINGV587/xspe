@@ -23,12 +23,12 @@
        isa.a64::csel-64)
       ;; the integers whose every variant is proved (the 64-bit shifted-register sums at 20 times the
       ;; prover's budget: isel_a64x86) and holds on every sample: not yet the products (MADD ...
-      ;; UMULH: unknown at the budget; SMULH's proof at 20 times it runs out of memory), the logical
-      ;; immediates (DecodeBitMasks: unsupported by the prover), UBFM, SBFM and BFM but BFM-32 (no
-      ;; covering, or a variant the prover does not support), REV-32 (no covering), SUBS and ADDS-32
-      ;; of an extended register (their search fills ctil's cons container), CCMP and CCMN (the
-      ;; front's effect keeps NZCV where the condition holds, the comparison's flags lost: proved
-      ;; against that, their plans fail samples)
+      ;; UMULH: unknown at the budget; MADD-64's and SMULH's proofs at 20 times it run out of
+      ;; memory), the logical immediates (DecodeBitMasks: unsupported by the prover), UBFM, SBFM and
+      ;; BFM but BFM-32 (no covering, or a variant the prover does not support), REV-32 (no covering),
+      ;; SUBS and ADDS-32 of an extended register (their search fills ctil's cons container), CCMP and
+      ;; CCMN (the front's effect keeps NZCV where the condition holds, the comparison's flags lost:
+      ;; proved against that, their plans fail samples)
       (:integer isa.a64::add-addsub-imm-32 isa.a64::adds-addsub-imm-32 isa.a64::adds-addsub-imm-64
        isa.a64::sub-addsub-imm-32 isa.a64::sub-addsub-imm-64 isa.a64::subs-addsub-imm-32 isa.a64::subs-addsub-imm-64
        isa.a64::add-addsub-shift-32 isa.a64::adds-addsub-shift-32 isa.a64::sub-addsub-shift-32

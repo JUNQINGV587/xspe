@@ -1012,10 +1012,9 @@ the groups whose search ends and proves.
 
 Not yet, each searched alone: the products (MADD, MSUB, SMADDL ...
 UMULH: their general variant is unknown to the prover at its budget, and
-SMULH's proof at 20 times it runs out of memory), the logical immediates
-and UBFM-32,
-SBFM-32 (a variant the prover does not support), UBFM-64, SBFM-64, BFM-64
-and REV-32 (no covering), ADDS-32 and SUBS of an extended register (their
+MADD-64's and SMULH's proofs at 20 times it run out of memory), the
+logical immediates and UBFM-32, SBFM-32 (a variant the prover does not
+support), UBFM-64, SBFM-64, BFM-64 and REV-32 (no covering), ADDS-32 and SUBS of an extended register (their
 search fills ctil's cons container), CCMP and CCMN (the front's effect
 keeps NZCV where the condition holds, so their plans, proved against it,
 fail the samples, which run the semantics; `isel_a64x86` names every
