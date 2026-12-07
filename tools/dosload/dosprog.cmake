@@ -28,7 +28,7 @@ function(dos_program out cc lld rt libdir)
         get_filename_component(b ${s} NAME_WE)
         set(o ${dir}/${name}.${b}.o)
         execute_process(COMMAND ${cc} -m32 -march=i486 -ffreestanding -fno-pic -fno-stack-protector -std=c99
-                -ffp-contract=off -O2 ${flags} -I${rt}/dos -I${rt}/unix -I${rt}/common -c ${s} -o ${o}
+                -ffp-contract=off -O2 -DCTIL_ONE_THREAD ${flags} -I${rt}/dos -I${rt}/unix -I${rt}/common -c ${s} -o ${o}
             OUTPUT_VARIABLE cout ERROR_VARIABLE cerr RESULT_VARIABLE rc)
         if(NOT rc EQUAL 0)
             message(FATAL_ERROR "compiling ${s} for DOS failed (${rc}): ${cerr}${cout}")
