@@ -6,7 +6,8 @@
 ;;;; the use :color or :depth), and the transform from its words to the format that ScarletNX's renderer takes for
 ;;;; the same code ([SCARLETNX] src/nx/gpu/vk/format.c: rt_format, vk_zt_format). "copy" there says that the
 ;;;; description and ScarletNX's format hold the same bytes; another transform or "none" says how they differ. The
-;;;; codes with no description follow. Then each vertex format (SET_VERTEX_ATTRIBUTE_A's key: widths, type << 6,
+;;;; codes with no description follow. Then S8, which has no depth, on the stencil aspect of a depth/stencil format: the
+;;;; format of each pick of the spec's "one of", and of a device build's plan. Then each vertex format (SET_VERTEX_ATTRIBUTE_A's key: widths, type << 6,
 ;;;; swap << 9) with its words and the Vulkan format of the use :vertex.
 
 (in-package :isa.sm53)
@@ -48,7 +49,7 @@
              (alts (and (null plan) (eq use :depth) (isa.vk::vk-depth-alternatives g)))
              (theirs (cadr (assoc (second f) snx)))
              (host (and theirs (texfmt-find (concatenate 'string "VK_FORMAT_" theirs) nil)))
-             (tp (and host (texfmt-plan g host :swizzle (eq use :depth)))))
+             (tp (and host (if (eq use :depth) (isa.vk::vk-depth-plan g host) (texfmt-plan g host :swizzle nil)))))
         (format t "~A ~2,'0X ~(~A~): ~S ~S -> ~A ~A; ScarletNX ~A~@[ ~A~]~%" kind (second f) (first f) (tf-channels g)
                 (tf-words g)
                 (cond (plan (tf-name (getf plan :host)))
@@ -65,6 +66,22 @@
         (append (loop for f in (mx-formats-of :color) unless (texfmt-of :color (second f)) collect (first f))
                 (loop for f in (mx-formats-of :zeta) unless (texfmt-of :zeta (second f)) collect (first f))))
 (format t "ScarletNX's codes: ~D the same bytes, ~D not~%" *copies* *others*)
+;; S8 (a stencil and no depth) on the stencil aspect of the spec's "one of" (D24S8, D32S8): the format of each pick
+;; at the presenter's open; and in a device build, the plan over the device's depth formats (given in the other
+;; order): D24S8 when it has it, else D32S8, as ScarletNX's vk_zt_format takes them; none on D16 (no stencil)
+(let ((s8 (texfmt-of :zeta #x17)) (z24s8 (texfmt-of :zeta #x14))
+      (d24s8 (texfmt-find "VK_FORMAT_D24_UNORM_S8_UINT")) (d32s8 (texfmt-find "VK_FORMAT_D32_SFLOAT_S8_UINT"))
+      (s8u (texfmt-find "VK_FORMAT_S8_UINT" nil)))
+  (dolist (pick '(0 1 #xFF))
+    (setf (aref isa.vk:*vk-depth-pick* 0) pick)
+    (format t "zeta 17 s8 with the pick ~D: VkFormat ~D; zeta 14 z24s8: ~D~%" pick
+            (isa.vk:vk-format-of (tf-code s8) :depth) (isa.vk:vk-format-of (tf-code z24s8) :depth)))
+  (setf (aref isa.vk:*vk-depth-pick* 0) #xFF)
+  (dolist (hosts (list (list d32s8 d24s8) (list d32s8) (list (texfmt-find "VK_FORMAT_D16_UNORM"))))
+    (let ((p (isa.vk::vk-plan-over s8 :depth hosts)))
+      (format t "~(~A~) over~{ ~A~}: ~A~@[ ~(~A~) aspect~] ~A~%" (tf-name s8) (mapcar #'tf-name hosts)
+              (if p (tf-name (getf p :host)) "none") (getf p :aspect) (transform-name p))))
+  (format t "S8_UINT is no host format: ~A~%" (if s8u "it is" "none")))
 (let ((n 0) (planned 0))
   (dolist (e *mx-gfx-texfmts*)
     (when (eq (second e) :vertex)

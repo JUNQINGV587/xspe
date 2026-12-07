@@ -70,7 +70,7 @@ zeta 13 z16: (D 0 0 1) ((16 (D 16 UNORM))) -> VK_FORMAT_D16_UNORM copy; ScarletN
 zeta 14 z24s8: (D 0 0 1) ((32 (D 24 UNORM) (S 8 UINT))) -> one of VK_FORMAT_D24_UNORM_S8_UINT VK_FORMAT_D32_SFLOAT_S8_UINT repack; ScarletNX D24_UNORM_S8_UINT repack
 zeta 15 x8z24: (D 0 0 1) ((32 (X1 8 UINT) (D 24 UNORM))) -> one of VK_FORMAT_D24_UNORM_S8_UINT VK_FORMAT_D32_SFLOAT_S8_UINT copy; ScarletNX D24_UNORM_S8_UINT copy
 zeta 16 s8z24: (D 0 0 1) ((32 (S 8 UINT) (D 24 UNORM))) -> one of VK_FORMAT_D24_UNORM_S8_UINT VK_FORMAT_D32_SFLOAT_S8_UINT copy; ScarletNX D24_UNORM_S8_UINT copy
-zeta 17 s8: (S 0 0 1) ((8 (S 8 UINT))) -> none none; ScarletNX D24_UNORM_S8_UINT none
+zeta 17 s8: (S 0 0 1) ((8 (S 8 UINT))) -> one of VK_FORMAT_D24_UNORM_S8_UINT VK_FORMAT_D32_SFLOAT_S8_UINT copy; ScarletNX D24_UNORM_S8_UINT copy
 zeta 18 v8z24: (D 0 0 1) ((32 (V1 8 UINT) (D 24 UNORM))) -> one of VK_FORMAT_D24_UNORM_S8_UINT VK_FORMAT_D32_SFLOAT_S8_UINT copy; ScarletNX D24_UNORM_S8_UINT copy
 zeta 0A zf32: (D 0 0 1) ((32 (D 32 SFLOAT))) -> one of VK_FORMAT_D32_SFLOAT_S8_UINT copy; ScarletNX D32_SFLOAT copy
 zeta 19 zf32-x24s8: (D 0 0 1) ((32 (D 32 SFLOAT)) (32 (X1 24 UINT) (S 8 UINT))) -> one of VK_FORMAT_D32_SFLOAT_S8_UINT repack; ScarletNX D32_SFLOAT_S8_UINT repack
@@ -78,7 +78,14 @@ zeta 1D x8z24-x16v8s8: (D 0 0 1) ((32 (X1 8 UINT) (D 24 UNORM)) (32 (X2 16 UINT)
 zeta 1E zf32-x16v8x8: (D 0 0 1) ((32 (D 32 SFLOAT)) (32 (X1 16 UINT) (V2 8 UINT) (X3 8 UINT))) -> one of VK_FORMAT_D32_SFLOAT_S8_UINT repack; ScarletNX -
 zeta 1F zf32-x16v8s8: (D 0 0 1) ((32 (D 32 SFLOAT)) (32 (X1 16 UINT) (V2 8 UINT) (S 8 UINT))) -> one of VK_FORMAT_D32_SFLOAT_S8_UINT repack; ScarletNX -
 not described:
-ScarletNX's codes: 59 the same bytes, 3 not
+ScarletNX's codes: 60 the same bytes, 2 not
+zeta 17 s8 with the pick 0: VkFormat 129; zeta 14 z24s8: 129
+zeta 17 s8 with the pick 1: VkFormat 130; zeta 14 z24s8: 130
+zeta 17 s8 with the pick 255: VkFormat 0; zeta 14 z24s8: 0
+mx-zt-s8 over VK_FORMAT_D32_SFLOAT_S8_UINT VK_FORMAT_D24_UNORM_S8_UINT: VK_FORMAT_D24_UNORM_S8_UINT stencil aspect copy
+mx-zt-s8 over VK_FORMAT_D32_SFLOAT_S8_UINT: VK_FORMAT_D32_SFLOAT_S8_UINT stencil aspect copy
+mx-zt-s8 over VK_FORMAT_D16_UNORM: none none
+S8_UINT is no host format: none
 vertex 041 mx-vx-r32-g32-b32-a32-snorm: ((32 (R 32 SNORM)) (32 (G 32 SNORM)) (32 (B 32 SNORM)) (32 (A 32 SNORM))) -> VK_FORMAT_R32G32B32A32_SFLOAT repack
 vertex 241 mx-vx-r32-g32-b32-a32-snorm-swap: ((32 (B 32 SNORM)) (32 (G 32 SNORM)) (32 (R 32 SNORM)) (32 (A 32 SNORM))) -> VK_FORMAT_R32G32B32A32_SFLOAT repack
 vertex 081 mx-vx-r32-g32-b32-a32-unorm: ((32 (R 32 UNORM)) (32 (G 32 UNORM)) (32 (B 32 UNORM)) (32 (A 32 UNORM))) -> VK_FORMAT_R32G32B32A32_SFLOAT repack

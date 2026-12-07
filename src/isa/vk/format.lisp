@@ -12,7 +12,12 @@
 ;;;;                     spec's "Depth/stencil formats" of buffer-image copies):
 ;;;;                     D16 a 16-bit word, D24_UNORM_S8_UINT and X8_D24 a
 ;;;;                     32-bit word with D in bits 0..23, D32 (with S8 or
-;;;;                     not) a float; the stencil aspect is not uploaded
+;;;;                     not) a float; the stencil aspect is not uploaded.
+;;;;                     A guest format with a stencil and no depth (the
+;;;;                     GPU's S8) is planned on the stencil aspect of a
+;;;;                     depth/stencil format: one byte a texel (the same
+;;;;                     section; VK-DEPTH-PLAN), as [SCARLETNX]'s
+;;;;                     vk_zt_format and surface.c (stencil_alone) take it
 ;;;;
 ;;;; The features come from the build's device (<build>/gen/vkformats.lisp,
 ;;;; XSPE_VK_LIMITS=device). A spec build has no such table: it takes
@@ -32,7 +37,8 @@
 ;;;;   :shadow   :compare (a depth format sampled with a depth compare)
 ;;;;   :vertex   :vertex; identity component order (vertex input has no swizzle)
 ;;;;   :color    :color; identity order (a render target's channels are the shader's outputs)
-;;;;   :depth    :depth; a guest format with stencil (a field s) and a host without costs 256
+;;;;   :depth    :depth; a guest format with stencil (a field s) and a host without costs 256;
+;;;;             a plan on a stencil aspect costs its format's bytes (the smaller image first)
 ;;;;
 ;;;; and the cheapest plan (TEXFMT-SELECT) is kept. The run-time forms
 ;;;; below expand to a CASE over the guest codes, built from those plans:
@@ -163,7 +169,8 @@
                                    :props (list :features features
                                                 :stencil (and (find "S" (getf plist :components)
                                                                     :key #'first :test #'string=)
-                                                              t))))))))))
+                                                              t)
+                                                :bytes (getf plist :block-size))))))))))
 
   (vk-register-formats)
 
@@ -181,23 +188,47 @@
 
   (defvar *vk-plans* (make-hash-table :test 'equal) "(code . use) -> plan or :none")
 
+  (defparameter *vk-stencil-aspect*
+    (make-texfmt :name "the stencil aspect" :code 0 :words '((8 (s 8 uint))) :block '(1 1 1)
+                 :channels '(s 0 0 1) :host t)
+    "what a buffer copy of the stencil aspect of a depth/stencil format holds: one byte a texel, the
+     stencil (Vulkan 1.3, \"Depth/stencil formats\" of buffer-image copies: VK_FORMAT_S8_UINT). Not
+     registered: it is no format of its own")
+
+  (defun vk-depth-plan (guest host)
+    "GUEST's plan on HOST for the use :depth: on the depth aspect (HOST's words); for a guest with
+     a stencil and no depth (the GPU's S8), on the stencil aspect of a HOST with one, the plan's
+     :aspect :stencil. Nil when there is none"
+    (if (and (texfmt-field guest 's) (not (texfmt-field guest 'd)))
+        (and (getf (tf-props host) :stencil)
+             (let ((p (texfmt-plan guest *vk-stencil-aspect* :swizzle t)))
+               (and p (list* :host host :aspect :stencil (cddr p)))))
+        (texfmt-plan guest host :swizzle t)))
+
+  (defun vk-plan-over (guest use hosts)
+    "the cheapest plan of GUEST (a texfmt) for USE over the host formats HOSTS, or nil. A plan on
+     a stencil aspect costs its format's bytes more: of the formats that hold the same stencil,
+     the smaller image (D24_UNORM_S8_UINT before D32_SFLOAT_S8_UINT, [SCARLETNX] vk_zt_format's
+     order)"
+    (let ((swizzle (member use '(:texture :shadow :depth)))
+          (best nil) (best-cost 0))
+      (dolist (h hosts best)
+        (let ((plan (if (eq use :depth) (vk-depth-plan guest h) (texfmt-plan guest h :swizzle swizzle))))
+          (when plan
+            (let ((c (+ (texfmt-cost plan)
+                        (if (and (eq use :texture) (not (member :filter (getf (tf-props h) :features)))) 128 0)
+                        (if (and (eq use :depth) (texfmt-field guest 's) (not (getf (tf-props h) :stencil)))
+                            256 0)
+                        (if (eq (getf plan :aspect) :stencil) (getf (tf-props h) :bytes 0) 0))))
+              (when (or (null best) (< c best-cost))
+                (setq best plan best-cost c))))))))
+
   (defun vk-plan (guest use)
     "the cheapest host plan of GUEST (a texfmt) for USE, or nil"
     (let* ((key (cons (tf-code guest) use)) (p (gethash key *vk-plans*)))
       (if p
           (and (not (eq p :none)) p)
-          (let* ((hosts (vk-host-formats (cdr (assoc use *vk-use-features*))))
-                 (swizzle (member use '(:texture :shadow :depth)))
-                 (best nil) (best-cost 0))
-            (dolist (h hosts)
-              (let ((plan (texfmt-plan guest h :swizzle swizzle)))
-                (when plan
-                  (let ((c (+ (texfmt-cost plan)
-                              (if (and (eq use :texture) (not (member :filter (getf (tf-props h) :features)))) 128 0)
-                              (if (and (eq use :depth) (texfmt-field guest 's) (not (getf (tf-props h) :stencil)))
-                                  256 0))))
-                    (when (or (null best) (< c best-cost))
-                      (setq best plan best-cost c))))))
+          (let ((best (vk-plan-over guest use (vk-host-formats (cdr (assoc use *vk-use-features*))))))
             (setf (gethash key *vk-plans*) (or best :none))
             best))))
 
@@ -208,7 +239,7 @@
       (loop for grp in *vk-spec-one-of* for gi from 0
             for alts = (loop for name in grp for ai from 0
                              for h = (texfmt-find name nil)
-                             for p = (and h (texfmt-plan g h :swizzle t))
+                             for p = (and h (vk-depth-plan g h))
                              when p collect (list ai p))
             when alts return (cons gi alts))))
 
