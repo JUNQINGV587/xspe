@@ -23,5 +23,6 @@
 (defconstant +bios-flags-width+ 32)     ; the bits of IntrWait's flags word the game's handler sets
 (defconstant +bios-wait-regs+ 0)        ; not observed on a DS
 (defconstant +board-cpus+ 2)          ; the ARM9 (0) and the ARM7 (1): each its timers and its IME, IE and IF
+(defconstant +code-lines+ 16512)        ; the recompiler's lines of code: main memory's, the ITCM's 256-byte lines
 (defconstant +ev-timer7+ 8)            ; the ARM7's four timers' event slots, 8-11 (sched.lisp)
 (defconstant +board-slice+ 32)           ; the ARM9 runs this many bus cycles at most before the ARM7 catches up
