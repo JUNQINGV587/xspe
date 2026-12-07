@@ -17,6 +17,9 @@ endforeach()
 xspe_eval_test(i915_kmd ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_t}/kmd.lisp)
 # the freebsd-drm host's steps against the reference kernel: the smoke batch (MI_STORE_DATA_IMM) run and read back
 xspe_eval_test(i915_drm ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_t}/smoke.lisp ${i915_t}/drm.lisp)
+# the presenter's fill (src/present/i9frame.lisp) against the reference kernel: its batches checked and run
+xspe_eval_test(i915_fill ${XSPE_CORE} ${XSPE_I915_CFL} ${PROJECT_SOURCE_DIR}/src/present/i9pkg.lisp
+    ${PROJECT_SOURCE_DIR}/src/present/vdhosts.lisp ${PROJECT_SOURCE_DIR}/src/present/i9frame.lisp ${i915_t}/fill.lisp)
 # the same program as C with the unix resolute, for the device (not a ctest: src/isa/i915/README.md, "The
 # freebsd-drm host", runs it): build the target i915_smoke, run build/tests/i915_smoke
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/i915_smoke.c
@@ -31,6 +34,20 @@ target_include_directories(i915_smoke PRIVATE ${i915_rt}/common ${i915_rt}/unix)
 target_compile_definitions(i915_smoke PRIVATE CTIL_PREFIX=${XSPE_PREFIX})
 target_compile_options(i915_smoke PRIVATE -w)
 target_link_libraries(i915_smoke PRIVATE m pthread)
+# the presenter's fill on the device, in growing steps (not a ctest): build the target i915_filldev
+set(i915_present ${PROJECT_SOURCE_DIR}/src/present/i9pkg.lisp ${PROJECT_SOURCE_DIR}/src/present/vdhosts.lisp
+    ${PROJECT_SOURCE_DIR}/src/present/i9frame.lisp)
+add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/i915_filldev.c
+    COMMAND ctil --emit ${CMAKE_CURRENT_BINARY_DIR}/i915_filldev.c --prefix ${XSPE_PREFIX} -R unix,screen ${XSPE_CORE}
+        ${XSPE_I915_CFL} ${i915_present} ${i915_t}/filldev.lisp
+    DEPENDS ctil ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_present} ${i915_t}/filldev.lisp
+    COMMENT "the i915 fill run's C")
+add_executable(i915_filldev EXCLUDE_FROM_ALL ${CMAKE_CURRENT_BINARY_DIR}/i915_filldev.c ${i915_rt}/unix/unix.c
+    ${i915_rt}/unix/media.c ${i915_rt}/screen/screen.c)
+target_include_directories(i915_filldev PRIVATE ${i915_rt}/common ${i915_rt}/unix ${i915_rt}/screen ${i915_rt}/sdl3)
+target_compile_definitions(i915_filldev PRIVATE CTIL_PREFIX=${XSPE_PREFIX} CTIL_SDL3_NO_VULKAN)
+target_compile_options(i915_filldev PRIVATE -w)
+target_link_libraries(i915_filldev PRIVATE m pthread)
 # what the lookups refuse, each with the value given and what the generation has (cfl)
 foreach(r cmd field fit enum op)
     xspe_eval_test(i915_refuse_${r} ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_t}/refuse-${r}.lisp)

@@ -92,10 +92,38 @@ cmake --build build --target i915_smoke && build/tests/i915_smoke    # "i915: PA
 The render node (`/dev/dri/renderD128`) is `root:video 0660`: the user that runs it must be in the
 group `video`.
 
+The reference kernel refuses a command that the genxml tables do not name, an MI_STORE_DATA_IMM whose
+length does not agree with its "Store Qword" bit, and a qword store that is not 8-aligned. Every batch
+that the device is given is first run there.
+
+## The PS3's RSX on the i915 (XSPE_GPU=i915)
+
+With `-DXSPE_GPU=i915` a machine's presenter is `src/present/i9frame.lisp`. It opens the render node
+(and only the render node: no mode setting, no register of the device written) and has two buffers of
+16 MiB, the batch and the fill target. `present-i9-fill-guest` fills a rectangle of guest memory with one
+value: MI_STORE_DATA_IMM commands of a qword each (two pixels), at most 262144 pixels a batch, each batch
+waited for (1 s at most), each row then copied to guest memory. A failed batch or wait turns the GPU off
+for the rest of the run; no batch is submitted again.
+
+The PS3 (`src/sys/ps3/presenti9.lisp`) gives the GPU its clears of colour target 0 (A8R8G8B8, A8B8G8R8
+and their X8 forms). It refuses and counts other targets, partial colour masks and other formats. It
+counts depth clears and draws, which it does not do. A flip shows the display buffer from guest memory.
+
+| Test | What |
+|---|---|
+| `i915_fill` | the presenter's fill against the reference kernel: a 5 x 3 fill (an odd count, so a dword store ends the batch) and a 7 x 5 fill in three batches; guest memory read back |
+| `i915_filldev` (target, not a ctest) | the same fill on the device in steps (5 x 3, 512 x 512, 1280 x 720), each step only when the one before held its value |
+
+```sh
+cmake -S . -B build-ps3i9 -G Ninja -DXSPE_MACHINE=ps3 -DXSPE_GPU=i915 -DXSPE_MACHINE_INTERP=ON
+timeout 900 build-ps3i9/kit.ps3.cell.hle --shot --frames 120 --deterministic game.iso
+```
+
 ## Not yet described
 
 * The EU's semantics, a decoder and an encoder over whole instructions (the sub-fields' places in a
   word, the compaction tables).
 * The genxml generations Xe2 and later (`xe2.xml` ...), which the i915 driver does not run: they need
   the xe driver's interface.
-* The steps of the driver (open, create a context, execbuffer, wait) and a resolute that takes them.
+* A 3D pipeline (the RSX's draws): on Gen9 a clear or a draw needs EU shaders. Gen9 has no blitter
+  fill command in genxml (XY_COLOR_BLT and the like are in the Gen12 files only).

@@ -59,8 +59,16 @@ set(XSPE_PRESENT_DX12
     ${CMAKE_CURRENT_LIST_DIR}/dx12frame.lisp
     ${CMAKE_CURRENT_LIST_DIR}/texcache.lisp
     ${CMAKE_CURRENT_LIST_DIR}/progs.lisp)
+# on an Intel GPU (XSPE_GPU=i915): the GPU's fills of guest memory through the freebsd-drm host (i9frame.lisp),
+# pictures to the platform's screen (vdhosts.lisp's)
+set(XSPE_PRESENT_I9
+    ${CMAKE_CURRENT_LIST_DIR}/i9pkg.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/vdhosts.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/i9frame.lisp)
 if(XSPE_GPU STREQUAL "voodoo")
     list(APPEND XSPE_LISP ${XSPE_PRESENT_VD})
+elseif(XSPE_GPU STREQUAL "i915")
+    list(APPEND XSPE_LISP ${XSPE_PRESENT_I9})
 elseif(XSPE_GPU STREQUAL "sgx")
     list(APPEND XSPE_LISP ${XSPE_PRESENT_SG})
 elseif(XSPE_GPU STREQUAL "pica")
