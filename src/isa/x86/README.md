@@ -325,7 +325,8 @@ semantics) are rows not read as forms. Next:
 
 * `state.lisp` declares the register files with `defregs` (`gpr`, `xmm`,
   `ymmh`, `rflags` with its six status fields, `mxcsr` with its fields), the
-  faults with `defexceptions` (kinds by meaning, codes = the vector + 1),
+  faults with `defexceptions` (kinds by meaning, codes = the vector + 1 of
+  Vol. 3A's Table 6-1: #MF 17, #XM 20, the same as src/isa/i386's),
   memory with `defmem x86 :order :le :addr-width 64`. The six flag slots are
   one `rflags` slot; `x86-cf` ... `x86-of`, `x86-flag`, `x86-set-flag` are
   readers for code outside a body (tests).

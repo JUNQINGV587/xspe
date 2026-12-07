@@ -149,6 +149,13 @@
 (fresh 100 1 1)
 (x86-run div.r/m64 1)
 (check "div quotient too wide faults" (x86-fault *cpu*) 1)
+;; #XM is vector 19 ([SDM] Vol. 3A, Table 6-1): its code is 20. DIVSD of 1.0 by 0.0 with ZE unmasked
+(fresh)
+(setf (aref (x86-xmm *cpu*) 0) #x3FF0000000000000 (x86-mxcsr *cpu*) (logand #x1F80 (lognot #x200)))
+(x86-run divsd.xmm.xmm/m64 0 1)
+(check "divsd by 0 with ZE unmasked faults #XM (19), ZE set, nothing written"
+       (list (x86-fault *cpu*) (logand (x86-mxcsr *cpu*) 4) (aref (x86-xmm *cpu*) 0))
+       (list 20 4 #x3FF0000000000000))
 (fresh (wrap 64 -7) 2 #xFFFFFFFFFFFFFFFF)
 (check-op "idiv truncates" (x86-run idiv.r/m64 1) ((0 (wrap 64 -3)) (2 (wrap 64 -1))))
 (fresh #xFFFFFFFF 0 0)

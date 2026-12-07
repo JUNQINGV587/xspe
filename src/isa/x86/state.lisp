@@ -52,17 +52,21 @@
   (ftw :width 16))
 
 ;; the faults a form raises, by meaning ((raise kind) in a body: docs/norm.md,
-;; topic 3), with the code X86-FAULT records: the vector number + 1 of the
-;; [SDM] Vol. 3A, Table 6-1 order (#DE 1 ... #CP 20). Nothing is written back
-;; after a raise: the body leaves its block.
+;; topic 3), with the code X86-FAULT records: the vector + 1 of [SDM] Vol. 3A,
+;; Table 6-1 *(unverified: Vol. 3A is not pinned)*: #DE 0, #DB 1, NMI 2, #BP 3, #OF 4, #BR 5, #UD 6, #NM 7, #DF 8,
+;; the coprocessor segment overrun 9, #TS 10, #NP 11, #SS 12, #GP 13, #PF 14,
+;; (15 reserved), #MF 16 (the x87's), #AC 17, #MC 18, #XM 19 (SSE's), #VE 20,
+;; #CP 21 (the pinned Vol. 2's pages name #MF 16 and #XM 19; the same codes as
+;; src/isa/i386/state.lisp). Nothing is written back after a raise: the body
+;; leaves its block.
 (defexceptions x86
   :place (x86-fault cpu)
   :exit (return-from x86-sem nil)
   :kinds ((:divide-error 1) (:debug 2) (:interrupt 3) (:breakpoint 4) (:overflow 5) (:bound 6)
-          (:illegal 7) (:cop-unusable 8) (:double-fault 9) (:x87-float 10) (:invalid-tss 11)
+          (:illegal 7) (:cop-unusable 8) (:double-fault 9) (:cop-overrun 10) (:invalid-tss 11)
           (:segment-not-present 12) (:stack-fault 13) (:protection 14) (:page-fault 15)
-          (:alignment 16) (:machine-check 17) (:float 18) (:virtualization 19)
-          (:control-protection 20)))
+          (:x87-float 17) (:alignment 18) (:machine-check 19) (:float 20) (:virtualization 21)
+          (:control-protection 22)))
 
 ;; memory is little-endian, 64-bit addresses ([SDM] Vol. 1, 1.3.1). A form's
 ;; register function reads no memory (MVAL stands for a memory-only operand);
