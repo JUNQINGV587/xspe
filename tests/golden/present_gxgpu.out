@@ -25,4 +25,5 @@ raster check copy 10: EFB equal
   beside it (FF3CB478) FF3CB478
   the depth written (F00000) F00000
 gxvk: draws 10, skipped 0 (modules 0, data 0, vertices 0, pass 0, pipeline 0, EFB images 0, descriptors 0), fragment modules 6, textures decoded 2, EFB read back 10, loaded 9, its depth read back 1, loaded 3
+gxvk: copies kept on the GPU 0 (drawn again into the images of their place and shape 0), written back 0, not read back 0, made on the CPU's side for the check 0, a depth copy 0, a format 0, past MEM1 0, the EFB's images 0, the draw 0; pictures shown from a kept display copy 0
 raster check: 8 compares, 0 pixels differed

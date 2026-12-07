@@ -1,0 +1,31 @@
+copy format 0: 256 bytes, the same
+copy format 1: 512 bytes, the same
+copy format 2: 512 bytes, the same
+copy format 3: 1024 bytes, the same
+copy format 4: 1024 bytes, the same
+copy format 5: 1024 bytes, the same
+copy format 6: 2048 bytes, the same
+copy format 7: 512 bytes, the same
+copy format 8: 512 bytes, the same
+copy format 9: 512 bytes, the same
+copy format 10: 512 bytes, the same
+intensity format 0: 256 bytes, the same
+intensity format 1: 512 bytes, the same
+intensity format 2: 512 bytes, the same
+intensity format 3: 1024 bytes, the same
+RGB565 halved by the box filter: 256 bytes, the same
+RGBA8 through a three-line filter, clamped: 2048 bytes, the same
+XFB through a three-line filter: 1024 bytes, the same
+a kept copy sampled, texel (0,0) as the CPU's bytes decode it FF103452
+  the pixel FF103452
+a kept copy sampled, texel (7,4) as the CPU's bytes decode it FFEF0418
+  the pixel FFEF0418
+a kept copy sampled, texel (14,8) as the CPU's bytes decode it FF39B67B
+  the pixel FF39B67B
+a kept copy sampled, texel (21,12) as the CPU's bytes decode it FF39B67B
+  the pixel FF39B67B
+the display copy's image against the VI's colours of the CPU's bytes: 0 of 512 pixels differ
+RGBA8 twice to one place: 2048 bytes, the same
+a byte written inside a kept copy: 5A, its neighbours the copy's: the same
+gxvk: draws 2, skipped 0 (modules 0, data 0, vertices 0, pass 0, pipeline 0, EFB images 0, descriptors 0), fragment modules 21, textures decoded 0, EFB read back 2, loaded 1, its depth read back 0, loaded 1
+gxvk: copies kept on the GPU 23 (drawn again into the images of their place and shape 1), written back 22, not read back 0, made on the CPU's side for the check 0, a depth copy 0, a format 0, past MEM1 0, the EFB's images 0, the draw 0; pictures shown from a kept display copy 1

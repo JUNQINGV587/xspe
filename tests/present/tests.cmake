@@ -165,6 +165,15 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
                 -DEXPECTED=${PROJECT_SOURCE_DIR}/tests/golden/present_gxgpu.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/gxgpu
                 -DVALIDATE=ON -P ${present_t}/gpu.cmake)
         set_tests_properties(present_gxgpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
+        # GX's copies kept on the GPU against the same copies made on the CPU's side: each format's bytes once
+        # written back, a kept copy sampled, a display copy's image, a CPU write inside a kept copy (gxcopy.lisp)
+        add_test(NAME present_gxcopy
+            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_VK_PINNED_CC_ARG}
+                -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
+                "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_GX};${XSPE_SPIRV};${XSPE_VK_PINNED};${XSPE_PRESENT};${XSPE_ISEL_CORE};${XSPE_ISEL_GXVK};${present_t}/gxcopy.lisp"
+                -DEXPECTED=${PROJECT_SOURCE_DIR}/tests/golden/present_gxcopy.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/gxcopy
+                -DVALIDATE=ON -P ${present_t}/gpu.cmake)
+        set_tests_properties(present_gxcopy PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
     endif()
     # a PICA200 triangle through the pair PICA -> Vulkan, written back to guest memory in 8x8 tiles
     # (picagpu.lisp); in a build with the PICA (src/isel/picavk.lisp)
