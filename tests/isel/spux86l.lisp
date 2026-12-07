@@ -111,7 +111,10 @@
 (mutant-proof 'ai "PADDD.XMM.XMM/M128" '+ '-)
 (mutant-proof 'clgt "PCMPGTD.XMM.XMM/M128" '> '>=)
 (mutant-proof 'rotmai "PSRAD.XMM.IMM8" 'sext 'wrap)
-(mutant-proof 'selb "PANDN.XMM.XMM/M128" 'logand 'logior)
+;; each on a tile its plan uses: andc's PANDN, selb's VPTERNLOGD (logand -> logior: its minterms are
+;; disjoint, so a logior -> logxor mutant would still be the same function)
+(mutant-proof 'andc "PANDN.XMM.XMM/M128" 'logand 'logior)
+(mutant-proof 'selb "VPTERNLOGD.XMM.XMM.XMM/M128.IMM8" 'logand 'logior)
 (mutant-proof 'mpyhhu "PSRLD.XMM.IMM8" '- '+)
 
 ;; 6. a 128-bit byte gather by a constant control (x86-vec-gather-cover): the local store's
