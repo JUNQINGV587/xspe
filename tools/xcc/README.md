@@ -19,6 +19,10 @@ and a `static` name is each file's own. `-k` lowers every function and
 object it can, says each one it refuses and every name that no file
 defines, and writes no words: what a program still needs of xcc.
 
+`#line N "name"` and a preprocessor's line marker (`# N "name"`) set what
+`__LINE__` and `__FILE__` give from there on; messages keep the file's own
+lines.
+
 ## What is here
 
 | File | What it does |

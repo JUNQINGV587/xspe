@@ -3,8 +3,9 @@
 # preprocessor and the parser stay linear in the file), and the GNU C it is
 # written in, each piece against a golden file.
 if(XSPE_BUILD_XCC AND TARGET xcc)
-    # __LINE__ written, and out of a macro
+    # __LINE__ and __FILE__, written, out of a macro, and after #line and a line marker
     xspe_cc_test(xcc_line --tree line.c)
+    xspe_cc_test(xcc_line_bad --tree line_bad.c)
     add_test(NAME xcc_lines
         COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DOUT=${CMAKE_CURRENT_BINARY_DIR} -DN=200000
             -DLIMIT=30 -P ${cc_t}/lines.cmake)

@@ -1,0 +1,2 @@
+<src>/tests/xcc/line_bad.c:<line>:1: #line's line number is a digit sequence from 1 to 2147483647, not '0'
+[exit 1]

@@ -11,3 +11,12 @@ int here = HERE;
 int at = AT(
     1000);
 int twice = HERE + HERE;
+#line 40
+int later = HERE;
+#define NAMED 7 "made.lisp"
+#line NAMED
+int named = __LINE__;
+const char file[] = __FILE__;
+# 100 "marker.c" 2
+int marked = __LINE__;
+const char marker[] = __FILE__;
