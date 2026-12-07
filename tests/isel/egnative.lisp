@@ -1,6 +1,6 @@
 ;; The e-graph's store as ctil runs it, the C it lowered from src/isel/egcore.lisp (docs/ctil.md, "Engines"),
 ;; against the same store evaluated as Lisp (%NATIVES off): the same random e-graphs built, saturated, seeded
-;; and read both ways, every answer compared, the order of each list included.
+;; and read both ways, every answer compared, the order of each list included, and what each store holds then.
 (in-package :isel)
 #-ctil (defun %natives (on) (declare (ignore on)) t)
 
@@ -60,7 +60,8 @@
                   (eg-add g '(+ imm (:reg isa.ppc::ra)))
                   (let* ((rounds (eg-saturate g :rounds 3 :limit 400)) (saturated (eg-read g)))
                     (eg-seed g :i64)
-                    (list rounds saturated (eg-read g))))))
+                    ;; what the store holds; the operations are egraph.lisp's count, of every e-graph so far
+                    (list rounds saturated (eg-read g) (remove '+eg-ops+ (eg-store-use) :key #'first))))))
 
 (let* ((native (progn (%natives t) (eg-workload 40)))
        (lisp (progn (%natives nil) (prog1 (eg-workload 40) (%natives t))))
