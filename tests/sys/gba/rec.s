@@ -13,6 +13,7 @@
 @   20h  600D600Dh at the end
 @   24h  the sum of a loop in IWRAM whose MOVS r0, #k a DMA at each horizontal blank writes as the loop runs: what
 @        the interpreter sums (gba_rec_same)
+@   28h  MOVEQ after CMP sets Z and an ADDSNE that does not run: 1, it ran (CMP's Z kept, though ADDSNE writes Z)
 @ gba_rec_same runs it, and the other cartridges here, interpreted and recompiled: every line they say but the
 @ recompiler's counts is the same, the frames' hashes and the state's hash too.
         .syntax unified
@@ -47,6 +48,13 @@ main:
         str     r1, [r11, #0x00]
         str     r2, [r11, #0x04]
         str     r3, [r11, #0x08]
+        @ a flag's commit left out only where a later instruction writes it: not a conditional one that does not run
+        mov     r3, #0
+        mov     r0, #0
+        cmp     r0, #0                  @ Z set
+        addsne  r0, r0, #1              @ not run: Z stays set
+        moveq   r3, #1
+        str     r3, [r11, #0x28]
         @ a Thumb function in IWRAM, run, then changed by a store and by DMA3, run after each
         ldr     r4, =0x03001000
         ldr     r0, thumb_func

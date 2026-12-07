@@ -808,6 +808,17 @@
       (:rf (list :rf (second target) (third target)))
       (t nil)))
 
+  (defun writes-slot-reads (writes)
+    "the state slots WRITES' plans read ((:slot name) anywhere in them), each once"
+    (let ((out nil))
+      (labels ((walk (x)
+                 (cond ((atom x))
+                       ((and (eq (car x) :slot) (consp (cdr x)) (symbolp (second x)) (null (cddr x)))
+                        (pushnew (second x) out))
+                       (t (walk (car x)) (walk (cdr x))))))
+        (dolist (w writes) (walk (cdr w))))
+      (nreverse out)))
+
   (defun plan-same (plan target)
     "a static test under which PLAN's value is TARGET's own (t: always), or nil"
     (cond ((null plan) nil)
@@ -1179,8 +1190,14 @@
                                             (append out `((rec-temp-free ,root 255)))
                                             out)))
                                (push (if same `(unless ,same ,@forms ,@out) `(progn ,@forms ,@out)) commit))
-                             (progn
-                               (push (if same `(unless ,same ,@forms) `(progn ,@forms)) emit)
+                             (let* ((dead (and (eq (car target) :field) (member (second target) *rec-note-slots*)
+                                               (null share)
+                                               `(rec-field-dead-p (rec-state-off ,(second target))
+                                                                  ,(ash (- (ash 1 (fourth target)) 1) (third target)))))
+                                    ;; a field whose commit is left out (emit.lisp) is not computed either, when no
+                                    ;; other write reads what its plan computes (the variant shares nothing)
+                                    (skip (cond ((and same dead) `(or ,same ,dead)) (same same) (t dead))))
+                               (push (if skip `(unless ,skip ,@forms) `(progn ,@forms)) emit)
                                (when out (push (if same `(unless ,same ,@out) `(progn ,@out)) commit)))))
                        root)))))
         (when calls
@@ -1219,6 +1236,19 @@
                                       (cond ((eq same t) nil)
                                             (same `(unless ,same (setq *rec-writes-npc* 1)))
                                             (t '(setq *rec-writes-npc* 1)))))
+                  ;; the fields it writes of a slot its guest's glue follows through a block, and whether it reads
+                  ;; that slot (*REC-NOTE-SLOTS*; emit.lisp, REC-NOTE-FIELD-WRITE)
+                  ,@(loop for w in writes
+                          when (and (eq (caar w) :field) (member (second (car w)) *rec-note-slots*))
+                            collect (let ((same (plan-same (cdr w) (car w)))
+                                          (note `(rec-note-field-write (rec-state-off ,(second (car w)))
+                                                                       ,(ash (- (ash 1 (fourth (car w))) 1)
+                                                                             (third (car w))))))
+                                      (cond ((eq same t) nil)
+                                            (same `(unless ,same ,note))
+                                            (t note))))
+                  ,@(mapcar (lambda (s) `(rec-note-slot-read (rec-state-off ,s)))
+                            (intersection (writes-slot-reads writes) *rec-note-slots*))
                   (rec-need-temps ,(+ (if share (getf (cdr share) :temps) (writes-temps writes))
                                       ;; a field's commit copies an alias to a temporary
                                       (if (find :field writes :key #'caar) 1 0)))

@@ -26,7 +26,8 @@
 #   2026-01-01, a Thursday, 00:00:00 in BCD, the status register's 24-hour mode, the port's control read back.
 # - gba_rec: rec.s, code the recompiler runs a block at a time (the file's header lists it): MOVS's flags from a
 #   rotated immediate in the middle of a block, a Thumb function in IWRAM changed by a store and by DMA3 between its
-#   runs, loads in the middle of blocks (VCOUNT polled, words summed).
+#   runs, loads in the middle of blocks (VCOUNT polled, words summed); a flag's commit left out where a later
+#   instruction writes it (their count said), not where that one is conditional and does not run.
 # - gba_rec_same (a build whose CPU is recompiled): every cartridge here run interpreted and recompiled, 10 frames
 #   each (same.cmake): the same lines, frame hashes and state hash.
 # - gba_rec_lines (the same builds): recdata.s, stores to the word after a function in IWRAM between its calls: one
@@ -96,7 +97,7 @@ set_tests_properties(gba_rtc PROPERTIES FIXTURES_REQUIRED gba_rom
 add_test(NAME gba_rec COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 10
     --peek 0x03000000 ${gba_out}/rec.gba)
 set_tests_properties(gba_rec PROPERTIES FIXTURES_REQUIRED gba_rom
-    PASS_REGULAR_EXPRESSION "peek 03000000 A000001F\npeek 03000004 0000001F\npeek 03000008 00000000\npeek 0300000C 00000001\npeek 03000010 00000002\npeek 03000014 00000003\npeek 03000018 00000064\npeek 0300001C 00001356\npeek 03000020 600D600D")
+    PASS_REGULAR_EXPRESSION "run: flag commits made [0-9]+, left out \\(overwritten later in their block\\) [1-9].*peek 03000000 A000001F\npeek 03000004 0000001F\npeek 03000008 00000000\npeek 0300000C 00000001\npeek 03000010 00000002\npeek 03000014 00000003\npeek 03000018 00000064\npeek 0300001C 00001356\npeek 03000020 600D600D\npeek 03000024 [0-9A-F]+\npeek 03000028 00000001")
 if(XSPE_MACHINE_REC_PAIRS AND NOT XSPE_MACHINE_INTERP)
     set(gba_same_roms)
     foreach(rom boot devices eeprom bioscalls sound rtc rec recdata)

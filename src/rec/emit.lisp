@@ -386,25 +386,59 @@
       (rec-store-u64 off v)
       (rec-x86-ctx-imm (rec-form mov.r/m32.imm32) off (wrap 32 v))))
 
+;; A guest's glue may follow the fields of one state slot through a block (*REC-TRACK-OFF*: AArch32's CPSR, its
+;; flags): each instruction's count pass notes the fields it writes and whether it reads the slot (gen.lisp, for
+;; the slots of *REC-NOTE-SLOTS*), and the glue gives the instruction it emits the fields whose commit is left out
+;; (*REC-DEAD-FIELDS*): a later instruction of the block writes them before anything reads them.
+(declaim (type u32 *rec-track-off* *rec-noted-writes* *rec-dead-fields*) (type u8 *rec-noted-read*)
+         (type u64 *rec-field-commits* *rec-field-dead*))
+(defparameter *rec-track-off* #xFFFFFFFF "the offset of the slot a guest's glue follows, #xFFFFFFFF: none")
+(defparameter *rec-noted-writes* 0 "the bits of that slot the instruction counted last writes as fields")
+(defparameter *rec-noted-read* 0 "1: the instruction counted last reads that slot")
+(defparameter *rec-dead-fields* 0 "the bits of that slot whose commit the instruction being emitted leaves out")
+(defparameter *rec-field-commits* 0 "fields of that slot committed, in the blocks translated")
+(defparameter *rec-field-dead* 0 "fields of that slot whose commit was left out")
+
+(defun rec-note-field-write (off mask)
+  (declare (type u32 off mask))
+  (when (= off *rec-track-off*) (setq *rec-noted-writes* (logior *rec-noted-writes* mask)))
+  nil)
+
+(defun rec-field-dead-p (off mask)
+  "is the field MASK of the slot at OFF one whose commit the instruction being emitted leaves out?"
+  (declare (type u32 off mask))
+  (and (= off *rec-track-off*) (= (logand mask (lognot *rec-dead-fields*)) 0)))
+
+(defun rec-note-slot-read (off)
+  (declare (type u32 off))
+  (when (= off *rec-track-off*) (setq *rec-noted-read* 1))
+  nil)
+
 (defun rec-state-field-out (off pos width r bit)
   "the WIDTH-bit field at POS of the 32-bit state slot at OFF = register R
    (BIT 1: R holds 0 or 1 already, a SETcc's); the other bits kept. R is a
    plan's result: a temporary is shifted in place; an alias, or a pinned
    temporary (a repeated subplan another commit reads again: MOVS's N and C
    with a rotated immediate are both its bit 31), is copied first, into the
-   one temporary a field's commit is counted (gen.lisp), freed after"
+   one temporary a field's commit is counted (gen.lisp), freed after. A
+   field of the slot a guest's glue follows that a later instruction of the
+   block writes before anything reads it (*REC-DEAD-FIELDS*) is left out"
   (declare (type u32 off) (type u8 pos width r bit))
   (let ((v r) (copy 0) (mask (wrap 32 (ash (- (ash 1 width) 1) pos))))
     (declare (type u8 v copy) (type u64 mask))
-    (unless (and (rec-temp-p r) (not (rec-pinned-p r)))
-      (setq v (rec-temp) copy 1)
-      (rec-mov v r))
-    (when (and (= bit 0) (< width 32))
-      (rec-x86 (rec-form and.r/m32.imm32) 0 v 0 (- (ash 1 width) 1)))
-    (when (> pos 0) (rec-x86 (rec-form shl.r/m32.imm8) 0 v 0 pos))
-    (rec-x86-ctx-imm (rec-form and.r/m32.imm32) off (wrap 32 (lognot mask)))
-    (rec-x86-ctx (rec-form or.r/m32.r32) v off)
-    (when (= copy 1) (rec-temp-free v 255))
+    (if (rec-field-dead-p off (wrap 32 mask))
+        (setq *rec-field-dead* (+ *rec-field-dead* 1))
+        (progn
+          (when (= off *rec-track-off*) (setq *rec-field-commits* (+ *rec-field-commits* 1)))
+          (unless (and (rec-temp-p r) (not (rec-pinned-p r)))
+            (setq v (rec-temp) copy 1)
+            (rec-mov v r))
+          (when (and (= bit 0) (< width 32))
+            (rec-x86 (rec-form and.r/m32.imm32) 0 v 0 (- (ash 1 width) 1)))
+          (when (> pos 0) (rec-x86 (rec-form shl.r/m32.imm8) 0 v 0 pos))
+          (rec-x86-ctx-imm (rec-form and.r/m32.imm32) off (wrap 32 (lognot mask)))
+          (rec-x86-ctx (rec-form or.r/m32.r32) v off)
+          (when (= copy 1) (rec-temp-free v 255))))
     nil))
 
 ;;; ---- guest registers in host registers ----------------------------------------------------------

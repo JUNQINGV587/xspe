@@ -624,7 +624,13 @@ parts gained what a second guest needs, each a constant of the build:
 **Flags as registers.** Each of N, Z, C and V is a place of its own in the
 plans (docs/norm.md, topic 2): an instruction's flags are four writes, each
 covered on its own (N: SUB then BT and SETB; Z: SETE; C: CMP and SETBE; V
-from the operands' signs [HD13]) and put in the CPSR word.
+from the operands' signs [HD13]) and put in the CPSR word. A flag a later
+instruction of the block writes before anything reads the CPSR is not put
+there (the flags' liveness in a block, `a32x86.lisp`): the first pass notes
+each instruction's flag writes and whether it reads the CPSR (its plans, its
+condition, an interpreter call), and the second leaves those commits out,
+each a read-modify-write of the CPSR word. Thumb-1's data processing always
+sets the flags, so on the GBA most of a block's commits go.
 
 **Conditions and the IT block.** A plan is made for the condition AL (A32's
 cond field 14; a Thumb instruction's ITSTATE with its condition AL). Before a

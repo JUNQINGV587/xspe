@@ -37,4 +37,6 @@
 (defparameter *rec-itstate* 0 "ITSTATE as the emitters see it: its condition AL")
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (setq *rec-statics* '((isel::itstate *rec-itstate*))))
+  (setq *rec-statics* '((isel::itstate *rec-itstate*))
+        ;; the flags' liveness in a block (a32x86.lisp, REC-DEAD-FIELDS)
+        *rec-note-slots* '(isel::cpsr)))

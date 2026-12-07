@@ -144,6 +144,11 @@
      translator sets, gives the value when an instruction is translated
      (AArch32's ITSTATE)")
 
+  (defvar *rec-note-slots* nil
+    "the state slots whose field writes and reads the emitters' count pass
+     notes (emit.lisp, REC-NOTE-FIELD-WRITE), as their plans name them:
+     AArch32's CPSR, whose flags its glue follows through a block")
+
   (defun regmap-numbers (role) (mapcar #'host-reg-number (regmap role)))
 
   (defun regmap-numbers-opt (role) (mapcar #'host-reg-number (regmap-opt role)))

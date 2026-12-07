@@ -394,12 +394,61 @@
 
 ;;; ---- the translator's hooks (block.lisp) ------------------------------------------------------
 
+;;; ---- the flags' liveness in a block ----------------------------------------------------------------------
+;;; Each flag an instruction writes (N, Z, C, V: fields of the CPSR) is a commit of its own into the CPSR word in
+;;; the state (emit.lisp, REC-STATE-FIELD-OUT). The first pass notes, for each instruction of the block, the fields
+;;; it writes natively (gen.lisp's notes, *REC-NOTE-SLOTS*) and whether it reads the CPSR: its plans read it, its
+;;; condition is tested (a cond field, an IT block), or the interpreter runs it. The second pass leaves out each
+;;; field's commit that a later instruction of the block writes before any instruction reads the CPSR
+;;; (REC-DEAD-FIELDS); the block's end reads every field.
+
+(defmacro define-flag-notes ()
+  `(progn
+     (declaim (type (simple-array u32 (,+rec-max-insns+)) *rec-fwrites*)
+              (type (simple-array u8 (,+rec-max-insns+)) *rec-freads*))
+     (defparameter *rec-fwrites* (make-array ,+rec-max-insns+ :element-type 'u32 :initial-element 0)
+       "the CPSR's bits each instruction of the block writes as fields, natively")
+     (defparameter *rec-freads* (make-array ,+rec-max-insns+ :element-type 'u8 :initial-element 0)
+       "1 for each instruction of the block that reads the CPSR")))
+(define-flag-notes)
+(declaim (type u32 *rec-count-i* *rec-count-n* *rec-insn-cond*))
+(defparameter *rec-count-i* 0 "the instructions the first pass counted")
+(defparameter *rec-count-n* 0 "the block's instructions, for the second pass")
+(defparameter *rec-insn-cond* 14 "the condition of the instruction REC-INSN-PLAN looked at last (14: always)")
+
+(defun rec-note-flags ()
+  "after the first pass counted an instruction: the CPSR's fields it writes, and whether it reads the CPSR"
+  (let ((i *rec-count-i*))
+    (declare (type u32 i))
+    (when (< i +rec-max-insns+)
+      (if (and (= *rec-last-native* 1) (= *rec-noted-read* 0) (= *rec-insn-cond* 14))
+          (setf (aref *rec-fwrites* i) *rec-noted-writes* (aref *rec-freads* i) 0)
+          (setf (aref *rec-fwrites* i) (if (= *rec-last-native* 1) *rec-noted-writes* 0) (aref *rec-freads* i) 1))
+      (setq *rec-count-i* (+ i 1))))
+  nil)
+
+(defun rec-dead-fields (i)
+  "the CPSR's fields instruction I of the block writes that a later one writes before any reads the CPSR"
+  (declare (type u32 i))
+  (let ((rest (if (< i +rec-max-insns+) (aref *rec-fwrites* i) 0)) (dead 0) (j (+ i 1)))
+    (declare (type u32 rest dead j))
+    (loop
+      (when (or (= rest 0) (>= j *rec-count-n*) (>= j +rec-max-insns+) (= (aref *rec-freads* j) 1)) (return))
+      (setq dead (logior dead (logand rest (aref *rec-fwrites* j)))
+            rest (logand rest (lognot (aref *rec-fwrites* j)))
+            j (+ j 1)))
+    dead))
+
 (defun rec-block-begin (key)
-  "a block's mode from its KEY: the address, the T bit at 32, ITSTATE at 33"
+  "a block's mode from its KEY: the address, the T bit at 32, ITSTATE at 33; a pass begins (the second takes the
+   first's count of instructions)"
   (declare (type u64 key))
   (setq *rec-thumb* (ldb (byte 1 32) key)
         *rec-it-now* (ldb (byte 8 33) key)
-        *rec-it-cpsr* *rec-it-now*)
+        *rec-it-cpsr* *rec-it-now*
+        *rec-count-n* *rec-count-i*
+        *rec-count-i* 0
+        *rec-track-off* (rec-state-off cpsr))
   nil)
 
 (defun rec-it-sync ()
@@ -461,7 +510,7 @@
                   (t 14)))
          (word (if (/= pos 255) (dpb 14 (byte 4 pos) insn) insn)))
     (declare (type u32 c word) (type u8 pos))
-    (setq *rec-itstate* (if in-it (logior #xE0 (logand *rec-it-now* 15)) 0))
+    (setq *rec-itstate* (if in-it (logior #xE0 (logand *rec-it-now* 15)) 0) *rec-insn-cond* c)
     (setq *rec-writes-npc* 0)
     (cond ((not (rec-native-set set idx word nil)) nil)
           ((and (< c 14) (= (rec-cond-value c nil) 255)) nil)
@@ -486,18 +535,23 @@
 
 (defun rec-count-one (insn)
   (declare (type u32 insn))
-  (setq *rec-writes-npc* 0)
+  (setq *rec-writes-npc* 0 *rec-noted-writes* 0 *rec-noted-read* 0)
   (setq *rec-last-native* (if (rec-insn-plan *rec-insn-pc* insn nil) 1 0))
+  (rec-note-flags)
   nil)
 
 (defun rec-emit-one (at i insn)
-  "INSN at AT, the block's I-th: native, or through the interpreter -> true when native"
+  "INSN at AT, the block's I-th: native, its flags' commits that a later instruction overwrites left out
+   (REC-DEAD-FIELDS), or through the interpreter -> true when native"
   (declare (type u64 at) (type u32 i insn))
-  (if (rec-insn-plan at insn t)
-      t
-      (progn (rec-it-sync)
-             (rec-emit-fallback at i insn)
-             nil)))
+  (setq *rec-dead-fields* (rec-dead-fields i))
+  (let ((native (rec-insn-plan at insn t)))
+    (setq *rec-dead-fields* 0)
+    (if native
+        t
+        (progn (rec-it-sync)
+               (rec-emit-fallback at i insn)
+               nil))))
 
 ;; a block of AArch32 code: uint32_t (*)(arm *cpu, uint8_t *mem) -> the
 ;; instructions run. A Lisp runs no machine code: the reference steps the
@@ -628,7 +682,10 @@
            (when (>= ,(find-symbol "*FMT-VERBOSE*" :lib) 1)
              (host-write-string "run: code lines stored to with blocks ") (host-write-udec *rec-lines-dropped*)
              (host-write-string ", every block dropped for a store ") (host-write-udec *rec-code-resets*)
-             (host-write-string " times") (host-newline))
+             (host-write-string " times") (host-newline)
+             (host-write-string "run: flag commits made ") (host-write-udec *rec-field-commits*)
+             (host-write-string ", left out (overwritten later in their block) ") (host-write-udec *rec-field-dead*)
+             (host-newline))
            nil)))))
 
 (define-board-block)
