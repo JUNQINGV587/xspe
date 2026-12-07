@@ -157,6 +157,8 @@ xspe_switch(mips-bus VAR XSPE_MIPS_BUS
     DOC "the MIPS models' loads, stores and fetches go through the machine's memory map (src/isa/mips/bus.lisp)")
 xspe_switch(a32-bus VAR XSPE_A32_BUS
     DOC "AArch32's loads, stores and fetches go through the machine's memory map (src/isa/a32/bus.lisp)")
+xspe_switch(m68k-bus VAR XSPE_M68K_BUS
+    DOC "the 680x0's reads, writes, fetches and interrupt acknowledges go through the machine's memory map (src/isa/m68k/bus.lisp)")
 xspe_switch(i386-bus VAR XSPE_I386_BUS
     DOC "IA-32's loads, stores and fetches go through the machine's memory map (src/isa/i386/bus.lisp)")
 xspe_switch(ppc-bus VAR XSPE_PPC_BUS

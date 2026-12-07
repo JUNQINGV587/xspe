@@ -210,9 +210,17 @@
     (vector-jump vec)
     0))
 
+;; the vector of the acknowledge of LEVEL, in m68k-ivec's encoding: with a
+;; machine's bus (the m68k-bus switch, bus.lisp) the acknowledge is its bus
+;; cycle, and the device answers; else the state's m68k-ivec
+(defmacro iack-vector (level)
+  (if (build-has :m68k-bus)
+      `(m68k-bus-iack ,level (m68k-ivec cpu))
+      `(m68k-ivec cpu)))
+
 ;; take interrupt LEVEL; -> 0
 (defm68kfn interrupt ((level (unsigned-byte 3)))
-  (let* ((iv (m68k-ivec cpu))
+  (let* ((iv (iack-vector level))
          (vec (cond ((= iv +ivec-autovector+) (+ 24 level))
                     ((= iv +ivec-spurious+) 24)
                     ((= iv +ivec-uninitialized+) 15)

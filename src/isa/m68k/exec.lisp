@@ -149,10 +149,13 @@
      (with-isa (,(m68k-model-isa m))
        (block m68k-sem ,@body 0))))
 
-;; a 16-bit read that does not fault: 0 when it would (header)
+;; a 16-bit read that does not fault: 0 when it would (header); with a
+;; machine's bus (the m68k-bus switch) its peek, no bus cycle (bus.lisp)
 (defmacro peek-body (a fc &environment env)
   (if (null (env-model-prop env :mmu))
-      (progn fc `(bus-rd 16 ,a))
+      (progn fc (if (build-has :m68k-bus)
+                    `(m68k-bus-peek16 (wrap ,(env-model-prop env :addr-bits) ,a))
+                    `(bus-rd 16 ,a)))
       `(let ((v (mcall read16 ,a ,fc)))
          (if (= (m68k-exc cpu) 0)
              v

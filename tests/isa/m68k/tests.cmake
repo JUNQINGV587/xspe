@@ -3,13 +3,16 @@
 # (results, condition codes, exceptions and frames), decoding against GNU
 # as, and gen/ against a fresh run of m68kgen.
 set(m68k_t ${CMAKE_CURRENT_LIST_DIR})
-xspe_eval_test(m68k_sem ${XSPE_CORE} ${XSPE_M68K} ${m68k_t}/run.lisp ${m68k_t}/sem.lisp)
+# all 15 models without a machine's bus: a machine build (XSPE_MACHINE=md) narrows XSPE_M68K_MODELS and sets XSPE_M68K_BUS
+set(m68k_all m68000 m68008 m68010 m68ec020 m68020 m68ec030 m68030 m68ec040 m68lc040 m68040 m68ec060 m68lc060 m68060 cpu32 scc68070)
+xspe_m68k_files(m68k_all_l "${m68k_all}")
+xspe_eval_test(m68k_sem ${XSPE_CORE} ${m68k_all_l} ${m68k_t}/run.lisp ${m68k_t}/sem.lisp)
 # the FPU: results, FPSR, conditionals, FSAVE frames, the 68040/060 traps
-xspe_eval_test(m68k_fpu ${XSPE_CORE} ${XSPE_M68K} ${m68k_t}/run.lisp ${m68k_t}/fpu.lisp)
+xspe_eval_test(m68k_fpu ${XSPE_CORE} ${m68k_all_l} ${m68k_t}/run.lisp ${m68k_t}/fpu.lisp)
 # the 68040's and 68060's MMU: transparent translation, the table search, faults
-xspe_eval_test(m68k_mmu ${XSPE_CORE} ${XSPE_M68K} ${m68k_t}/run.lisp ${m68k_t}/mmu.lisp)
+xspe_eval_test(m68k_mmu ${XSPE_CORE} ${m68k_all_l} ${m68k_t}/run.lisp ${m68k_t}/mmu.lisp)
 # a program assembled by m68k-assemble, run by every model: evaluated and lowered to C
-xspe_eval_test(m68k_prog ${XSPE_CORE} ${XSPE_M68K} ${m68k_t}/prog.lisp ${m68k_t}/main.lisp)
+xspe_eval_test(m68k_prog ${XSPE_CORE} ${m68k_all_l} ${m68k_t}/prog.lisp ${m68k_t}/main.lisp)
 # lowered in four tests, each over a group of the build's models with one 68020-or-later FPU model in it
 # (one C file of all 15 models took a minute of cc); each model prints the lines it prints alone
 set(m68k_lower_a m68000 m68008 m68010 m68020)
@@ -36,7 +39,7 @@ foreach(g a b c d)
 endforeach()
 # an FPU program, run by every model with an FPU: evaluated, and lowered to C in a test per model with only
 # that model's files (one C file of the four took 15 s of cc); each prints the line it printed with the others
-xspe_eval_test(m68k_fpuprog ${XSPE_CORE} ${XSPE_M68K} ${m68k_t}/fpuprog.lisp ${m68k_t}/main.lisp)
+xspe_eval_test(m68k_fpuprog ${XSPE_CORE} ${m68k_all_l} ${m68k_t}/fpuprog.lisp ${m68k_t}/main.lisp)
 foreach(m m68020 m68030 m68040 m68060)
     if(m IN_LIST XSPE_M68K_MODELS)
         xspe_m68k_files(m68k_fpu_files "${m}")
@@ -57,7 +60,7 @@ if(EXISTS ${XSPE_M68K_TOOLCHAIN}/m68k-elf-as AND EXISTS ${XSPE_M68K_TOOLCHAIN}/m
             -DOBJDUMP=${XSPE_M68K_TOOLCHAIN}/m68k-elf-objdump -DSRC=${m68k_t}/enc -DOUT=${m68k_cases}
             -P ${m68k_t}/enccases.cmake)
     set_tests_properties(m68k_enc_cases PROPERTIES FIXTURES_SETUP m68k_enccases)
-    xspe_eval_test(m68k_enc ${XSPE_CORE} ${XSPE_M68K} ${m68k_t}/run.lisp ${m68k_cases} ${m68k_t}/enc.lisp)
+    xspe_eval_test(m68k_enc ${XSPE_CORE} ${m68k_all_l} ${m68k_t}/run.lisp ${m68k_cases} ${m68k_t}/enc.lisp)
     set_tests_properties(m68k_enc PROPERTIES FIXTURES_REQUIRED m68k_enccases)
 endif()
 

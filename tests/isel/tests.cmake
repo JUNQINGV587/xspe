@@ -327,7 +327,8 @@ xspe_eval_test(isel_spui386 ${XSPE_CORE} ${XSPE_SPU} ${isel_spu_i386} ${PROJECT_
     ${CMAKE_CURRENT_LIST_DIR}/spui386.lisp)
 # 680x0 -> 680x0: the 68020 as its own host and as the 68000's, the 68060 as its own
 # (src/isel/m68k.lisp, m68km68k.lisp), every covering against the guest instruction on random inputs
-xspe_eval_test(isel_m68k ${XSPE_CORE} ${XSPE_M68K} ${XSPE_ISEL_CORE} ${XSPE_ISEL_M68K} ${XSPE_ISEL_M68KM68K}
+xspe_m68k_files(isel_m68k_files "m68000;m68020;m68060")
+xspe_eval_test(isel_m68k ${XSPE_CORE} ${isel_m68k_files} ${XSPE_ISEL_CORE} ${XSPE_ISEL_M68K} ${XSPE_ISEL_M68KM68K}
     ${CMAKE_CURRENT_LIST_DIR}/m68k.lisp)
 # SuperH -> SuperH: the SH-2 as its own host and as the SH-1's, the SH-4 as its own
 # (src/isel/sh.lisp, shsh.lisp), every covering against the guest instruction on random inputs
