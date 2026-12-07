@@ -58,12 +58,15 @@ a sum toward zero made odd where inexact is no NaN (no NaN operand, no invalid s
 a double as a single and back against itself, no NaN: (:proved :lemma "host float results no nan")
   toward zero for to nearest even (wrong): :refuted
 unordered = either operand unequal to itself: (:proved :exact ("sign-bit spelling"))
-  of singles: (:proved)
-  with a zero = the other unequal to itself: (:proved)
+  of singles: (:proved :exact ("a single's comparison by its bits"))
+  with a zero = the other unequal to itself: (:proved :exact ("a single's comparison by its bits"))
   the first operand's test alone (wrong): :refuted
 a value equal to itself = it is no NaN: (:proved :exact ("sign-bit spelling"))
   always (wrong): :refuted
   equal to another value of the same bits but one (wrong): :refuted
+a single's <= = its < or its =: (:proved :exact ("a single's comparison by its bits"))
+  its < alone (wrong): :refuted
+a single's < = not >= and ordered: (:proved :exact ("a single's comparison by its bits"))
 an infinite result toward zero is every mode's: 108 of 324 infinite, 0 differ in another mode
   an infinite result to nearest even (wrong: an overflow): 130 of 324 infinite, 22 differ in another mode
 a quotient no NaN: in place T, by its name T; its magnitude ordered by keys: in place 1 alternative, by its name 1
@@ -83,8 +86,8 @@ an unsigned word converted and narrowed, the word named = written in place: (:pr
   the root's quotient for it (wrong): :refuted
 this build answers as lle
 as an hle build:
-  an order of two singles against their keys' order: unknown "the counterexample is the model's: both sides"
-  the keys' order against 1, the order assumed: unknown "the counterexample is the model's: its inputs do not hold the question's assumption"
+  a double times 2 against its sum with itself: unknown "the counterexample is the model's: both sides"
+  a double against 1, its product by 2 assumed 2: unknown "the counterexample is the model's: its inputs do not hold the question's assumption"
   a difference against the sum (wrong): refuted, values differ T, the guest's is the primitive's T
   a product toward zero against to nearest even, plain doubles (wrong): refuted, values differ T, the guest's is the primitive's T, by a sampled input
   a product against the sum (wrong): refuted, values differ T, the guest's is the primitive's T
@@ -92,8 +95,8 @@ as an hle build:
   a product against itself with a bit flipped (wrong): refuted, values differ T, the guest's is the primitive's T
   one product against itself, any operands (a NaN, zero times an infinity): refuted, values differ T, 1 host form fed operands whose result is a NaN (the sides agree with the primitive's value there)
 as an lle build:
-  an order of two singles against their keys' order: unknown "the counterexample is the model's: both sides"
-  the keys' order against 1, the order assumed: unknown "the counterexample is the model's: its inputs do not hold the question's assumption"
+  a double times 2 against its sum with itself: unknown "the counterexample is the model's: both sides"
+  a double against 1, its product by 2 assumed 2: unknown "the counterexample is the model's: its inputs do not hold the question's assumption"
   a difference against the sum (wrong): refuted, values differ T, the guest's is the primitive's T
   a product toward zero against to nearest even, plain doubles (wrong): unknown "the counterexample is the model's: both sides"
   a product against the sum (wrong): refuted, values differ T, the guest's is the primitive's T
@@ -102,8 +105,8 @@ as an lle build:
   one product against itself, any operands (a NaN, zero times an infinity): refuted, values differ T, 1 host form fed operands whose result is a NaN (the sides agree with the primitive's value there)
 the reason's end, hle: an hle build: 32 sampled inputs that hold the assumption run the same on both sides
 the reason's end, lle: an lle build: no sampled input is run
-an order against its keys' order beside an undefined value: refuted, not run: an undefined value
-  unpaired (1 1 1 0 0 0)
+a doubling against the sum beside an undefined value: refuted, not run: an undefined value
+  unpaired (1 1 1 1 1 0)
 a product against its operands swapped: proved
 the model's: unknown "the counterexample is the model's: both sides give #x1 when run at ((d . 1) (e . 2)); it reads float applications the other side has no pair for, free values in the prover's model: 1 of the guest's 1 (1 not the IEEE value), 0 of the host's 0; an lle build: no sampled input is run"
 wrong: refuted ((D . 1) (E . 2)), run there the guest gives #x5 and the plan #x6
