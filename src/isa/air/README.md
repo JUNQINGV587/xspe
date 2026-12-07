@@ -64,6 +64,9 @@ Strict mode (`*air-strict-fenv*`, default) matches Metal 4 compiled with
   `air-generic-gpu` and `air-apple-m5`.
 - `air_emit`: emits reference vertex, fragment (with `[[color(0)]]`),
   and compute `.metallib` buffers and checks `MTLB` structure.
+- `air_bidir`: proves bidirectional generic matching (`SPIR-V -> AIR`
+  and `AIR -> SPIR-V`, 4-lane vector and scalar) via `src/isel/cover`
+  with differential bit-for-bit evaluation.
 - `air_val` (macOS): validates emitted `.metallib` libraries offline
   with `xcrun metal-readobj --all` and `llvm-dis`, then loads them via
   `MTLDevice.newLibraryWithData:error:` and builds Metal pipeline states
