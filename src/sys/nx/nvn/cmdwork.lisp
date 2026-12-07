@@ -1,0 +1,287 @@
+;;;; cmdwork.lisp - the command buffer's other work: clears, reports, texture draws, transform feedback, copied commands.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;; Copyright 2026 the ScarletNX contributors
+;;;; After ScarletNX's src/nx/gpu/nvn/nvn_cmd.c, nvn_draw.c and nvn_replay.c ([SCARLETNX]).
+;;;;
+;;;; ClearColori and ClearColorui clear as ClearColor does (draw.lisp): the
+;;;; four words as the game gives them, which the target's format reads.
+;;;; ClearBuffer fills the words with the copy engine's remap of constant A,
+;;;; which reads no source. DrawTexture writes the 3D engine's DRAW_TEXTURE
+;;;; methods: the destination and the source in 12 fractional bits, the
+;;;; texels for each pixel in 32.32, and the handle's sampler and texture;
+;;;; an empty destination draws nothing, as in ScarletNX.
+;;;;
+;;;; ReportCounter writes the 3D engine's report of the counter, 16 bytes
+;;;; {counter, timestamp} (a timestamp type: no counter); ReportValue writes
+;;;; a value of 4 bytes, as a signaled event (sync.lisp); ResetCounter
+;;;; clears the counter's report value.
+;;;;
+;;;; BeginTransformFeedback starts the four stream out buffers' write
+;;;; pointers at 0 and turns stream output on, ResumeTransformFeedback turns
+;;;; it on, EndTransformFeedback and PauseTransformFeedback turn it off. The
+;;;; write offsets in the game's control buffer are not written or read yet
+;;;; (said once).
+;;;;
+;;;; CopyCommands copies the words of each recorded command into the
+;;;; command buffer's command memory, and its calls of other commands into
+;;;; its control memory, as NVN's driver copies them.
+;;;;
+;;;; The work that needs a macro of the macro unit (the indirect draws and
+;;;; dispatches, the multi-draws, the draw of a transform feedback's count),
+;;;; the work of the Switch 2's GPU (the mesh draws, the push constants, DLSS),
+;;;; the acceleration structures and the clear of a texture's region are
+;;;; said once and have no effect. The downsamples are a copy of the whole
+;;;; texture by the 2D engine (copy.lisp), as ScarletNX resolves them.
+
+(in-package :sys.nx.nvn)
+
+;;; ---- clears -----------------------------------------------------------------------------------------------------
+
+(defun nvn-cmd-clear-buffer (cb address size value)
+  "fill SIZE bytes (whole words) at GPU ADDRESS with VALUE"
+  (declare (type (unsigned-byte 64) cb address size) (type (unsigned-byte 32) value))
+  (let ((words (min (ash size -2) #xFFFFFFFF)))
+    (declare (type (unsigned-byte 64) words))
+    (when (> words 0)
+      (nvn-emit-1 cb +nvn-sub-dma+ (mxr :dma set-remap-const-a) value)
+      (nvn-emit-1 cb +nvn-sub-dma+ (mxr :dma set-remap-components)
+                  (mxw :dma set-remap-components (dst-x const-a) (component-size four) (num-src-components one)
+                       (num-dst-components one)))
+      (nvn-emit-inc cb +nvn-sub-dma+ (mxr :dma offset-out-upper) 2)
+      (nvn-emit-word cb (ldb (byte 8 32) address))
+      (nvn-emit-word cb (ldb (byte 32 0) address))
+      (nvn-emit-2 cb +nvn-sub-dma+ (mxr :dma line-length-in) (wrap 32 words) 1)
+      (nvn-emit-1 cb +nvn-sub-dma+ (mxr :dma launch-dma)
+                  (mxw :dma launch-dma (data-transfer-type non-pipelined) (src-memory-layout pitch)
+                       (dst-memory-layout pitch) (multi-line-enable false) (remap-enable true)))))
+  nil)
+
+;;; ---- DrawTexture ------------------------------------------------------------------------------------------------
+
+(defun nvn-fix12 (bits)
+  "the IEEE single BITS in 12 fractional bits, rounded to nearest"
+  (declare (type (unsigned-byte 32) bits))
+  (wrap 32 (fcvt-to-int :f32 :rne (f32-bits (* 4096.0 (bits-f32 bits))) -2147483648 2147483647)))
+
+(defun nvn-cmd-draw-texture (cb handle dst src)
+  "draw the rectangle SRC {x0 y0 x1 y1} (texels) of HANDLE's texture onto DST {x0 y0 x1 y1} (pixels)"
+  (declare (type (unsigned-byte 64) cb handle dst src))
+  (let* ((dx0 (bits-f32 (nr32 dst))) (dy0 (bits-f32 (nr32 (+ dst 4))))
+         (dw (- (bits-f32 (nr32 (+ dst 8))) dx0)) (dh (- (bits-f32 (nr32 (+ dst 12))) dy0))
+         (sw (- (bits-f32 (nr32 (+ src 8))) (bits-f32 (nr32 src))))
+         (sh (- (bits-f32 (nr32 (+ src 12))) (bits-f32 (nr32 (+ src 4))))))
+    (declare (type single-float dx0 dy0 dw dh sw sh))
+    (when (and (> dw 0.0) (> dh 0.0))
+      (let ((du (fcvt-to-int :f64 :rne (f64-bits (* 4294967296d0 (/ (float sw 1d0) (float dw 1d0))))
+                             -9223372036854775808 9223372036854775807))
+            (dv (fcvt-to-int :f64 :rne (f64-bits (* 4294967296d0 (/ (float sh 1d0) (float dh 1d0))))
+                             -9223372036854775808 9223372036854775807)))
+        (declare (type (signed-byte 64) du dv))
+        (nvn-emit-inc cb +nvn-sub-3d+ (mxr :3d draw-texture-dst-x0) 12)
+        (nvn-emit-word cb (nvn-fix12 (f32-bits dx0)))
+        (nvn-emit-word cb (nvn-fix12 (f32-bits dy0)))
+        (nvn-emit-word cb (nvn-fix12 (f32-bits dw)))
+        (nvn-emit-word cb (nvn-fix12 (f32-bits dh)))
+        (nvn-emit-word cb (ldb (byte 32 0) du))
+        (nvn-emit-word cb (ldb (byte 32 32) du))
+        (nvn-emit-word cb (ldb (byte 32 0) dv))
+        (nvn-emit-word cb (ldb (byte 32 32) dv))
+        (nvn-emit-word cb (ldb (byte 12 20) handle))
+        (nvn-emit-word cb (ldb (byte 20 0) handle))
+        (nvn-emit-word cb (nvn-fix12 (nr32 src)))
+        (nvn-emit-word cb (nvn-fix12 (nr32 (+ src 4)))))))
+  nil)
+
+;;; ---- counters and reports ---------------------------------------------------------------------------------------
+
+(defun nvn-counter-report (counter)
+  "NVNcounterType -> the 3D engine's report (SET_REPORT_SEMAPHORE_D REPORT); 0 (none) for the timestamps"
+  (declare (type (unsigned-byte 32) counter))
+  (case counter
+    (#x1 (mxv :3d set-report-semaphore-d report zpass-pixel-cnt64))
+    (#x2 (mxv :3d set-report-semaphore-d report da-vertices-generated))
+    (#x3 (mxv :3d set-report-semaphore-d report da-primitives-generated))
+    (#x4 (mxv :3d set-report-semaphore-d report vs-invocations))
+    (#x5 (mxv :3d set-report-semaphore-d report ti-invocations))
+    (#x6 (mxv :3d set-report-semaphore-d report ts-invocations))
+    (#x7 (mxv :3d set-report-semaphore-d report gs-invocations))
+    (#x8 (mxv :3d set-report-semaphore-d report ps-invocations))
+    (#x9 (mxv :3d set-report-semaphore-d report ts-primitives-generated))
+    (#xA (mxv :3d set-report-semaphore-d report gs-primitives-generated))
+    (#xB (mxv :3d set-report-semaphore-d report clipper-invocations))
+    (#xC (mxv :3d set-report-semaphore-d report clipper-primitives-generated))
+    (#xD (mxv :3d set-report-semaphore-d report streaming-primitives-needed))
+    (#xE (mxv :3d set-report-semaphore-d report streaming-primitives-succeeded))
+    (#xF (mxv :3d set-report-semaphore-d report zcull-stats0))
+    (otherwise 0)))
+
+(defun nvn-counter-clear (counter)
+  "NVNcounterType -> the 3D engine's CLEAR_REPORT_VALUE type; 0 for the timestamps, which have none"
+  (declare (type (unsigned-byte 32) counter))
+  (case counter
+    (#x1 (mxv :3d clear-report-value type zpass-pixel-cnt))
+    (#x2 (mxv :3d clear-report-value type da-vertices-generated))
+    (#x3 (mxv :3d clear-report-value type da-primitives-generated))
+    (#x4 (mxv :3d clear-report-value type vs-invocations))
+    (#x5 (mxv :3d clear-report-value type ti-invocations))
+    (#x6 (mxv :3d clear-report-value type ts-invocations))
+    (#x7 (mxv :3d clear-report-value type gs-invocations))
+    (#x8 (mxv :3d clear-report-value type ps-invocations))
+    (#x9 (mxv :3d clear-report-value type ts-primitives-generated))
+    (#xA (mxv :3d clear-report-value type gs-primitives-generated))
+    (#xB (mxv :3d clear-report-value type clipper-invocations))
+    (#xC (mxv :3d clear-report-value type clipper-primitives-generated))
+    (#xD (mxv :3d clear-report-value type streaming-primitives-needed))
+    (#xE (mxv :3d clear-report-value type streaming-primitives-succeeded))
+    (#xF (mxv :3d clear-report-value type zcull-stats))
+    (otherwise 0)))
+
+(defun nvn-cmd-report-counter (cb counter address)
+  "the 16-byte report {counter, timestamp} of NVNcounterType COUNTER at GPU ADDRESS"
+  (declare (type (unsigned-byte 64) cb address) (type (unsigned-byte 32) counter))
+  (nvn-emit-inc cb +nvn-sub-3d+ (mxr :3d set-report-semaphore-a) 4)
+  (nvn-emit-word cb (ldb (byte 8 32) address))
+  (nvn-emit-word cb (ldb (byte 32 0) address))
+  (nvn-emit-word cb 0)
+  (nvn-emit-word cb (logior (mxw :3d set-report-semaphore-d (operation report-only) (structure-size four-words)
+                                 (pipeline-location all))
+                            (ash (nvn-counter-report counter) 23)))
+  nil)
+
+(defun nvn-cmd-reset-counter (cb counter)
+  (declare (type (unsigned-byte 64) cb) (type (unsigned-byte 32) counter))
+  (let ((ty (nvn-counter-clear counter)))
+    (declare (type (unsigned-byte 32) ty))
+    (when (/= ty 0)
+      (nvn-emit-1 cb +nvn-sub-3d+ (mxr :3d clear-report-value) ty)))
+  nil)
+
+(defun nvn-cmd-report-value (cb value address)
+  "VALUE (4 bytes) written at GPU ADDRESS when the GPU reaches it, as a signaled event's write"
+  (declare (type (unsigned-byte 64) cb address) (type (unsigned-byte 32) value))
+  (nvn-emit-inc cb +nvn-sub-3d+ +p-semaphore-a+ 4)
+  (nvn-emit-word cb (ldb (byte 8 32) address))
+  (nvn-emit-word cb (ldb (byte 32 0) address))
+  (nvn-emit-word cb value)
+  (nvn-emit-word cb (logior +sem-release+ (ash 1 24)))
+  nil)
+
+;;; ---- transform feedback ---------------------------------------------------------------------------------------
+
+(defun nvn-cmd-transform-feedback (cb what)
+  "WHAT 0 begin, 1 end, 2 pause, 3 resume"
+  (declare (type (unsigned-byte 64) cb) (type (unsigned-byte 32) what))
+  (when (nvn-say-once 55)
+    (say 0 "nvn: transform feedback: the write offsets in the control buffer are not written or read"))
+  (when (= what 0)
+    (dotimes (i 4)
+      (nvn-emit-1 cb +nvn-sub-3d+ (mxr :3d set-stream-out-buffer-load-write-pointer i) 0)))
+  (nvn-emit-imm cb +nvn-sub-3d+ (mxr :3d set-stream-output) (if (or (= what 0) (= what 3)) 1 0))
+  nil)
+
+;;; ---- CopyCommands -----------------------------------------------------------------------------------------------
+
+(defun nvn-cmd-copy-commands (cb n handles)
+  "copy the words of the N recorded commands at HANDLES into CB, and their calls into its control memory"
+  (declare (type (unsigned-byte 64) cb handles) (type (signed-byte 32) n))
+  (dotimes (k (max 0 n))
+    (let ((cur (nr64 (+ handles (* 8 k)))))
+      (declare (type (unsigned-byte 64) cur))
+      (loop while (/= cur 0)
+            do (let ((tag (nr32 cur)))
+                 (declare (type (unsigned-byte 32) tag))
+                 (cond ((= tag +nvn-ctl-seg+)
+                        (let ((nw (nr32 (+ cur 4)))
+                              (gva (nr64 (+ cur 8))))
+                          (declare (type (unsigned-byte 32) nw) (type (unsigned-byte 64) gva))
+                          (dotimes (i nw) (nvn-emit-word cb (mx-read32 (+ gva (* 4 i)))))
+                          (setq cur (+ cur 16))))
+                       ((= tag +nvn-ctl-call+)
+                        (nvn-ctl-flush-seg cb)
+                        (nvn-ctl-write cb +nvn-ctl-call+ 0 (nr64 (+ cur 8)))
+                        (setq cur (+ cur 16)))
+                       (t (setq cur 0)))))))
+  nil)
+
+;;; ---- the downsamples --------------------------------------------------------------------------------------------
+
+(defconstant +nvn-tmp-cpu+ (+ +nvn-scratch-cpu+ #xFF800)) ; two NVNcopyRegions, past the driver's banks
+
+(defun nvn-cmd-downsample (cb s sv d dv)
+  "the whole of texture S copied onto the whole of texture D by the 2D engine, which resolves S's samples"
+  (declare (type (unsigned-byte 64) cb s sv d dv))
+  (when (and (/= s 0) (/= d 0))
+    (let ((sr +nvn-tmp-cpu+) (dr (+ +nvn-tmp-cpu+ 32)))
+      (declare (type (unsigned-byte 64) sr dr))
+      (nvn-zero sr 64)
+      (nw32 (+ sr 12) (nr32 (+ s +tex-width+)))
+      (nw32 (+ sr 16) (nr32 (+ s +tex-height+)))
+      (nw32 (+ sr 20) 1)
+      (nw32 (+ dr 12) (nr32 (+ d +tex-width+)))
+      (nw32 (+ dr 16) (nr32 (+ d +tex-height+)))
+      (nw32 (+ dr 20) 1)
+      (nvn-cmd-copy-texture-to-texture cb s sv sr d dv dr 0)))
+  nil)
+
+;;; ---- the work with no method here -------------------------------------------------------------------------------
+
+(defun nvn-cmd-not-run (bit what)
+  "say once that WHAT is not run"
+  (declare (type (unsigned-byte 8) bit) (type (unsigned-byte 32) what))
+  (when (nvn-refuse bit)
+    (say-on 0 "nvn: ")
+    (case what
+      (0 (say-on 0 "an indirect draw or dispatch needs a macro of the macro unit"))
+      (1 (say-on 0 "DrawTransformFeedback needs a macro of the macro unit"))
+      (2 (say-on 0 "a mesh draw is work of the Switch 2's GPU"))
+      (3 (say-on 0 "push constants are work of the Switch 2's GPU"))
+      (4 (say-on 0 "DLSS is work of the Switch 2's GPU"))
+      (5 (say-on 0 "the acceleration structures are for ray tracing, which is not described"))
+      (otherwise (say-on 0 "ClearTexture needs the texture's format packed")))
+    (say 0 ": not run"))
+  nil)
+
+;;; ---- the hooks ------------------------------------------------------------------------------------------------
+
+(defhook nvn-command-buffer-clear-colori (cb idx rgba mask) (nvn-cmd-clear-color cb (wrap 32 idx) rgba (wrap 32 mask)))
+(defhook nvn-command-buffer-clear-colorui (cb idx rgba mask)
+  (nvn-cmd-clear-color cb (wrap 32 idx) rgba (wrap 32 mask)))
+(defhook nvn-command-buffer-clear-buffer (cb addr sz value) (nvn-cmd-clear-buffer cb addr sz value))
+(defhook nvn-command-buffer-clear-texture (cb tex view region rgba mask) (nvn-cmd-not-run 56 6))
+(defhook nvn-command-buffer-clear-texturei (cb tex view region rgba mask) (nvn-cmd-not-run 56 6))
+(defhook nvn-command-buffer-clear-textureui (cb tex view region rgba mask) (nvn-cmd-not-run 56 6))
+(defhook nvn-command-buffer-draw-texture (cb handle dst src) (nvn-cmd-draw-texture cb handle dst src))
+(defhook nvn-command-buffer-report-counter (cb counter addr) (nvn-cmd-report-counter cb (wrap 32 counter) addr))
+(defhook nvn-command-buffer-report-value (cb value addr) (nvn-cmd-report-value cb value addr))
+(defhook nvn-command-buffer-reset-counter (cb counter) (nvn-cmd-reset-counter cb (wrap 32 counter)))
+(defhook nvn-command-buffer-begin-transform-feedback (cb control) (nvn-cmd-transform-feedback cb 0))
+(defhook nvn-command-buffer-end-transform-feedback (cb control) (nvn-cmd-transform-feedback cb 1))
+(defhook nvn-command-buffer-pause-transform-feedback (cb control) (nvn-cmd-transform-feedback cb 2))
+(defhook nvn-command-buffer-resume-transform-feedback (cb control) (nvn-cmd-transform-feedback cb 3))
+(defhook nvn-command-buffer-copy-commands (cb n handles) (nvn-cmd-copy-commands cb n handles))
+(defhook nvn-command-buffer-downsample (cb s d) (nvn-cmd-downsample cb s 0 d 0))
+(defhook nvn-command-buffer-downsample-texture-view (cb s sv d dv) (nvn-cmd-downsample cb s sv d dv))
+(defhook nvn-command-buffer-tiled-downsample (cb s d) (nvn-cmd-downsample cb s 0 d 0))
+(defhook nvn-command-buffer-tiled-downsample-texture-view (cb s sv d dv) (nvn-cmd-downsample cb s sv d dv))
+
+(defhook nvn-command-buffer-draw-arrays-indirect (cb prim ind) (nvn-cmd-not-run 57 0))
+(defhook nvn-command-buffer-draw-elements-indirect (cb prim ty ib ind) (nvn-cmd-not-run 57 0))
+(defhook nvn-command-buffer-multi-draw-arrays-indirect-count (cb prim ind count mx stride) (nvn-cmd-not-run 57 0))
+(defhook nvn-command-buffer-multi-draw-elements-indirect-count (cb prim ty ib ind count mx stride)
+  (nvn-cmd-not-run 57 0))
+(defhook nvn-command-buffer-dispatch-compute-indirect (cb ind) (nvn-cmd-not-run 57 0))
+(defhook nvn-command-buffer-draw-transform-feedback (cb prim control) (nvn-cmd-not-run 58 1))
+(defhook nvn-command-buffer-draw-mesh-tasks (cb first count) (nvn-cmd-not-run 59 2))
+(defhook nvn-command-buffer-draw-mesh-tasks3-d (cb x y z) (nvn-cmd-not-run 59 2))
+(defhook nvn-command-buffer-draw-mesh-tasks-indirect (cb ind) (nvn-cmd-not-run 59 2))
+(defhook nvn-command-buffer-draw-mesh-tasks3-dindirect (cb ind) (nvn-cmd-not-run 59 2))
+(defhook nvn-command-buffer-multi-draw-mesh-tasks-indirect (cb ind n stride) (nvn-cmd-not-run 59 2))
+(defhook nvn-command-buffer-multi-draw-mesh-tasks3-dindirect (cb ind n stride) (nvn-cmd-not-run 59 2))
+(defhook nvn-command-buffer-multi-draw-mesh-tasks-indirect-count (cb ind count mx stride) (nvn-cmd-not-run 59 2))
+(defhook nvn-command-buffer-multi-draw-mesh-tasks3-dindirect-count (cb ind count mx stride) (nvn-cmd-not-run 59 2))
+(defhook nvn-command-buffer-push-graphics-constants (cb table off bytes data) (nvn-cmd-not-run 60 3))
+(defhook nvn-command-buffer-push-compute-constants (cb table off bytes data) (nvn-cmd-not-run 60 3))
+(defhook nvn-command-buffer-evaluate-dlss (cb net params) (nvn-cmd-not-run 61 4))
+(defhook nvn-command-buffer-bind-acceleration-structure (cb) (nvn-cmd-not-run 62 5))
+(defhook nvn-command-buffer-build-acceleration-structures (cb) (nvn-cmd-not-run 62 5))
+(defhook nvn-command-buffer-compact-acceleration-structure (cb) (nvn-cmd-not-run 62 5))

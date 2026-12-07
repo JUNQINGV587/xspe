@@ -53,3 +53,8 @@ xspe_eval_test(nx_nvn_get ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${XSPE_MME} $
 xspe_eval_test(nx_nvn_bind ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${XSPE_MME} ${XSPE_SM53_GM20B}
     ${nx_nvn_hz} ${nx_nvn_kern} ${nx_nvn_nn} ${CMAKE_CURRENT_LIST_DIR}/nvnhelp.lisp
     ${CMAKE_CURRENT_LIST_DIR}/nvnbind.lisp)
+# the command buffer's other work (src/sys/nx/nvn/cmdwork.lisp): clears, reports, texture draws, transform
+# feedback, copied commands and downsamples, run through the 3D and copy engines
+xspe_eval_test(nx_nvn_work ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${XSPE_MME} ${XSPE_SM53_GM20B}
+    ${nx_nvn_hz} ${nx_nvn_kern} ${nx_nvn_nn} ${CMAKE_CURRENT_LIST_DIR}/nvnhelp.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/nvnwork.lisp)

@@ -849,7 +849,9 @@ they belong to.
   `docs/history/nvn-investigation.md`, `src/nx/gpu/nvn/nvn.h` (MIT,
   Copyright 2020 h1k421), `nvn_obj.h` (after nxnative, MIT, Copyright 2026
   seedds), `nvn_tic_format.inc`, `nvn_object.c`, `nvn_queue.c`, `nvn_cmd.c`,
-  `nvn_draw.c`, `nvn_copy.c` and `nvn_loader.c` (NVN enum values, object
+  `nvn_draw.c`, `nvn_copy.c`, `nvn_replay.c` (the counter reports, the texture
+  draws and the copied commands, src/sys/nx/nvn/cmdwork.lisp) and
+  `nvn_loader.c` (NVN enum values, object
   footprints, handle bit layouts, format-to-Maxwell mappings and API
   semantics), and `src/nx/gpu/draw_state.h` (the sizes of the driver's
   constant banks 0 and 2, src/sys/nx/nvn/bank.lisp).
