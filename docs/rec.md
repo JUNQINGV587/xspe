@@ -1165,16 +1165,21 @@ run by Horizon's threads on host threads), with:
 | memory: the wide space (`defmem :space 39`). A block takes its base as membase (`host-code-run-wide`, `host-code-run-chain-wide`: the unix resolute's reservation, refused on a host of soft aliases), and a plan's `(:smem form)` is the form on `[membase + address]`, the address masked by the plan as the interpreter masks it | `define-rec-wide-space` (space.lisp) |
 | a native store calls no write hook: the wide space's is DEFMEM's, which does nothing | `rec-space-store-check` |
 | a state slot narrower than its storage (NZCV's 4 bits, a byte of the state) read with MOVZX, written at its storage's width with its bits above the slot cleared in place, as the interpreter keeps them | `rec-state-in`, `rec-state-out` (emit.lisp) |
-| the run: Horizon's `os-run` (src/sys/horizon/kernel/thread.lisp: a thread's code up to an exception, a jump to 0 or the slice's budget) runs blocks; a build without the kernel (the services switch off) is refused, as nothing would run them | `define-os-run`, `rec-run` |
+| the run: Horizon's `os-run` (src/sys/horizon/kernel/thread.lisp: a thread's code up to an exception, a jump to 0 or the slice's budget) runs blocks, after it drops them all when code went (`os-code-gone`: ldr:ro's unload); a build without the kernel (the services switch off) is refused, as nothing would run them | `define-os-run`, `rec-run`, `rec-drop-stale` |
 | an SVC (Horizon's, or the nn hooks' trap) is an interpreter call that raises `:syscall`: its block leaves with it counted and the pc on it, as `a64-run` leaves it, and the kernel answers it between two runs | `a64-step-body` |
 | a block ends at an instruction that may write the next pc or always raises (SVC, BRK, HLT, UDF); one that raises for some of its fields (an undefined shift) ends none, and leaves its block when it does | `a64-ends-block-p` |
 | a run goes on through links unless a linked block could hold the stop: none can hold 0, where no block is entered | `rec-chain-room` |
 
 Guest code is assumed not to change once run, as the PowerPC's: on the
-console a program's code pages are not writable, and what would write code
-at run time (ldr:ro's modules, a JIT's code memory: CreateCodeMemory) is not
-answered by xspe's Horizon yet; when it is, its mapping drops the blocks of
-the range.
+console a program's code pages are not writable. ldr:ro's modules come and
+go at run time (src/sys/horizon/service/ldr.lisp): a loaded NRO needs
+nothing, as its blocks are translated at their first run, by address; an
+unload calls the kernel's `os-code-gone`, which the recompiler defines to
+mark its blocks stale, and the next `os-run` drops every block (the other
+host threads stopped, as `rec-room` drops them) before it runs one. A drop
+of every block, not of the range: the exits' cells link blocks by address,
+so a cell into the range would run the old code. A JIT's code memory
+(CreateCodeMemory) does not call it yet.
 
 **Coverage** (`isel_a64x86`, every plan proved by SAT): the instructions of
 the groups of `*a64-x86-groups*` (src/isel/a64x86.lisp). The search of
@@ -1205,9 +1210,10 @@ forward branches, each run whole, again through the cells its first run
 filled, and with small budgets, as x86-64 code: every run ends in the
 interpreter's state with as many instructions counted, a whole run's all
 in blocks; a thread's return to 0 stops `os-run` there, recompiled and
-interpreted; eight shifted sums and a BRK are one block; calls and
-returns through registers (BLR, BL, RET, BR) end as the interpreter's,
-whole, linked and one instruction at a time.
+interpreted; other code written where a block ran runs its old block until
+`os-code-gone` says the code went, then its own; eight shifted sums and a
+BRK are one block; calls and returns through registers (BLR, BL, RET, BR)
+end as the interpreter's, whole, linked and one instruction at a time.
 
 ## Next
 

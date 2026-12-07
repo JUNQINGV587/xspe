@@ -82,7 +82,9 @@ An NRO has no NPDM, so each build loads it.
 
 An NRR has its fields 0x180 bytes further on than a Switch NRR, for the
 same reason ([SCARLETNX] `src/nx/hle/services/ldr.c`): `+nrr-header-size+`
-and `+nrr-size-at+` in `params.lisp`. No area reads an NRR yet.
+and `+nrr-size-at+` in `params.lisp`. ldr:ro reads it, and does not check the
+program id mask and pattern of its certification (`+nrr-pattern-check+` 0):
+no source gives the layout of that certification.
 
 ## The system's parameters
 

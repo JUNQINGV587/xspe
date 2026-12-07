@@ -29,6 +29,10 @@
     #:handle-tmem #:tmem-max #:tmem-unref
     ;; the memory map (vmem.lisp): the check of an IPC user buffer
     #:vm-ipc-user-buffer
+    ;; the process's code views (codemem.lisp) and the process's handle (info.lisp), for ldr:ro's NROs and NRRs;
+    ;; the code that goes with an unload (thread.lisp)
+    #:cm-map-code #:cm-unmap-code #:cm-find-free #:cm-set-code-perm #:info-process-handle-p #:perm-none #:perm-r
+    #:perm-rw #:perm-rx #:os-code-gone
     ;; the SVCs (svc.lisp, dispatch.lisp)
     #:defsvc #:svc-dispatch
     ;; what the nn hooks (src/sys/horizon/nn) describe their functions with: the trap, the threads' handles,

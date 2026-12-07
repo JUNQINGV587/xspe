@@ -14,7 +14,7 @@
     #:+aspace-bits+ #:+code-base+ #:+code-end+ #:+stack-size-default+ #:+max-modules+ #:+tls-base+ #:+shm-base+ #:+hook-base+ #:+alloc-lo+ #:+alloc-hi+
     #:+aslr-region-base+ #:+aslr-region-end+ #:+alias-region-base+ #:+alias-region-size+ #:+heap-region-base+
     #:+heap-region-size+ #:+stack-region-base+ #:+stack-region-size+ #:+heap-size-max+ #:+application-pool+
-    #:+acid-magic+ #:+acid-magic-other+ #:*acid-other* #:+nrr-header-size+ #:+nrr-size-at+
+    #:+acid-magic+ #:+acid-magic-other+ #:*acid-other* #:+nrr-header-size+ #:+nrr-size-at+ #:+nrr-pattern-check+
     #:+npad-max+ #:+npad-hotplug+ #:*hotplug* #:+am-events+ #:+npad-entries+ #:+nv-fds+ #:+nv-ctrl-slots+ #:+nv-fd-events+ #:+ev-requests+ #:+ev-am+
     #:+ev-hid+ #:+ev-nv-ctrl+ #:+ev-nv-fd+ #:+vi-events+ #:+ev-vi+ #:+ev-devices+ #:+event-max+
     #:+audio-in-microphone+ #:+am-graphics-supervisor+ #:*am-gsv-other*
@@ -24,7 +24,8 @@
     #:*mod-count* #:*mod-base* #:*mod-size* #:*mod-text* #:*mod-text-size* #:*mod-ro* #:*mod-ro-size*
     #:*mod-data* #:*mod-data-size* #:*mod-bss* #:*mod-mod0* #:*mod-dynamic* #:*mod-bss-start* #:*mod-bss-end*
     #:*mod-eh-start* #:*mod-eh-end* #:*mod-symtab* #:*mod-strtab* #:*mod-strsz* #:*mod-nsyms* #:*mod-name*
-    #:*mod-namelen* #:+sym-size+ #:*mod-kind* #:+mod-nso+ #:+mod-nro+ #:*mod-next* #:module-reset
+    #:*mod-namelen* #:+sym-size+ #:*mod-kind* #:+mod-nso+ #:+mod-nro+ #:*mod-next* #:module-reset #:module-place
+    #:module-clear
     #:nso-load #:nro-load #:mod0-read
     ;; NPDM (loader/npdm.lisp)
     #:npdm-read #:npdm-default #:*npdm-is64* #:*npdm-aspace* #:*npdm-prio* #:*npdm-core* #:*npdm-stack*

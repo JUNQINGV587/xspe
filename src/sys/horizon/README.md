@@ -11,9 +11,9 @@ port of ScarletNX's HLE (docs/refs.md, [SCARLETNX]).
 | File | What |
 |---|---|
 | `package.lisp` | `SYS.HORIZON` |
-| `params.lisp` | the address space (39 bits, the core's wide space), the code region from 0x08000000, the threads' TLS blocks, the NPDM defaults, the offset of the ACID's magic (and the other machine's, refused), an NRR's header |
+| `params.lisp` | the address space (39 bits, the core's wide space), the code region from 0x08000000, the threads' TLS blocks, the NPDM defaults, the offset of the ACID's magic (and the other machine's, refused), an NRR's header and if ldr:ro checks its certification's mask and pattern |
 | `loader/lz4.lisp` | the wide space's accesses (`wr8` ... `ww64`), LZ4 blocks decoded from the flat staging area into it |
-| `loader/nso.lisp` | the module table; an NSO's segments placed, LZ4 or raw (the SHA-256s not checked: lib has no SHA-256 yet) |
+| `loader/nso.lisp` | the module table (and a row for a module that ldr:ro maps at run time: `module-place`); an NSO's segments placed, LZ4 or raw (the SHA-256s not checked yet) |
 | `loader/nro.lisp` | an NRO's image placed (an NRO's assets are not mapped) |
 | `loader/npdm.lisp` | main.npdm: 64-bit, the address space, the main thread's priority, core and stack, the program id; the ACID's magic at this machine's offset, the other machine's NPDM refused by name |
 | `loader/mod0.lisp` | MOD0, the dynamic table, the symbol count (DT_HASH, DT_GNU_HASH, else the tables' gap) |

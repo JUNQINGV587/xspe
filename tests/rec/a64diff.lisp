@@ -229,6 +229,29 @@
     (host-write-string ", x0 ") (host-write-dec (aref (isa.a64::a64-x *b*) 0))
     (host-newline)))
 
+;; Code that goes (ldr:ro's unload of an NRO: Horizon's OS-CODE-GONE) and other code at its address, as an NRO
+;; loaded after it there: the next run (OS-RUN) runs the new code, MOVZ X0, #7, not the block of the old, MOVZ
+;; X0, #5
+(defun code-gone-one (gone)
+  (declare (type u8 gone))
+  (rec-reset)
+  (host-wmem-write32 +org+ (a64-word isa.a64::movz-64 :rd 0 :imm16 5 :hw 0))
+  (host-wmem-write32 (+ +org+ 4) (a64-word isa.a64::ret :rn 30))
+  (init *b* 0)
+  (setf (aref (isa.a64::a64-x *b*) 30) 0)
+  (sys.horizon.kernel::os-run *b* 100)
+  (let ((first (aref (isa.a64::a64-x *b*) 0)))
+    (declare (type u64 first))
+    (host-wmem-write32 +org+ (a64-word isa.a64::movz-64 :rd 0 :imm16 7 :hw 0))
+    (when (= gone 1) (sys.horizon.kernel::os-code-gone +org+ #x1000))
+    (init *b* 0)
+    (setf (aref (isa.a64::a64-x *b*) 30) 0)
+    (sys.horizon.kernel::os-run *b* 100)
+    (host-write-string "other code at the address, the old said gone ") (host-write-dec gone)
+    (host-write-string ": x0 ") (host-write-dec first) (host-write-string " then ")
+    (host-write-dec (aref (isa.a64::a64-x *b*) 0))
+    (host-newline)))
+
 ;; A block ends at a branch or at an instruction that always raises (A64-ENDS-BLOCK-P), not at one that
 ;; raises for some of its fields: eight ADD (shifted register, 32-bit, whose shift 3 and amounts of 32 or
 ;; more are undefined) and a BRK are one block of nine instructions
@@ -303,6 +326,8 @@
   (host-wmem-reserve 39)
   (ret0-one 0)
   (ret0-one 1)
+  (code-gone-one 0)
+  (code-gone-one 1)
   (one-block)
   (calls)
   (dotimes (k +nprogs+)

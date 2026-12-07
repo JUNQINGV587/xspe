@@ -373,6 +373,14 @@
   (declare (type a64 cpu) (type (unsigned-byte 32) max))
   (a64-run cpu 0 max))
 
+;; The code at [A, A + SIZE) is gone (ldr:ro's unload of an NRO, src/sys/horizon/service/ldr.lisp): other code can
+;; come to the same addresses later. The interpreter keeps nothing of guest code; the recompiler
+;; (src/rec/a64x86.lisp) defines this again, to drop its blocks before the next run.
+(declaim (notinline os-code-gone))
+(defun os-code-gone (a size)
+  (declare (type (unsigned-byte 64) a size) (ignorable a size))
+  nil)
+
 (defun os-step (slot max)
   "run A64 code of SLOT up to an exception or MAX instructions -> how many"
   (declare (type (unsigned-byte 32) slot) (type (unsigned-byte 64) max))
