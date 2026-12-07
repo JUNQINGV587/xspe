@@ -3,9 +3,9 @@
 ;;;;
 ;;;; 1. A command stream written with the packet headers (pm4.lisp) and the registers' values
 ;;;;    (ADRENO-REG-VALUE): cull, depth, stencil and scissor 0 set, colour target 0's format (BGRA8),
-;;;;    attribute 3 (two 16-bit floats at 8 in binding 2), attribute 4 (a 32-bit fixed-point format: no
-;;;;    format here, counted), a triangle-list draw of 3 indices, a packet this description does not
-;;;;    run, then a header with its parity wrong. The reference command processor
+;;;;    attribute 3 (two 16-bit floats at 8 in binding 2, instanced, a divisor of 3), attribute 4 naming
+;;;;    binding 20 (past the 16 the state has: counted), a triangle-list draw of 3 indices, a packet this
+;;;;    description does not run, then a header with its parity wrong. The reference command processor
 ;;;;    leaves the abstract state the writes describe, and stops at the bad header.
 ;;;; 2. Isel's search, the other way (src/isel/adreno.lisp): for states a recompiled guest would want, the
 ;;;;    values of every register of the state group, found together by SAT, the same values
@@ -28,9 +28,9 @@
             (gs stencil-face 0 depth-fail-op) (gs stencil-face 1 compare) (gs stencil-face 1 fail-op)
             (gs stencil-face 1 pass-op) (gs stencil-face 1 depth-fail-op) (gs scissor 0 x) (gs scissor 0 y)
             (gs scissor 0 width) (gs scissor 0 height) (gs primitive topology))
-    (format t "colour target 0 format ~X; attribute 3: binding ~D offset ~D format ~X~%"
+    (format t "colour target 0 format ~X; attribute 3: binding ~D offset ~D format ~X; binding 2: rate ~D divisor ~D~%"
             (gs color-target 0 format) (gs vertex-attribute 3 binding) (gs vertex-attribute 3 offset)
-            (gs vertex-attribute 3 format))
+            (gs vertex-attribute 3 format) (gs vertex-binding 2 input-rate) (gs vertex-binding 2 divisor))
     (format t "draws ~D (last ~D indices), packets not run ~D, bad ~D, values with no name ~D~%" (a6xx-draws m)
             (a6xx-indices m) (a6xx-unknown m) (a6xx-bad m) *a6xx-unknown-values*)))
 
@@ -54,11 +54,12 @@
                      (adreno-reg-value ("GRAS_SC_SCREEN_SCISSOR" "BR") :x 255 :y 127)
                      (adreno-pkt4 (adreno-reg "RB_MRT" 0 "BUF_INFO") 1)
                      (adreno-reg-value ("RB_MRT" "BUF_INFO") :color_format "FMT6_8_8_8_8_UNORM" :color_swap "WXYZ")
-                     (adreno-pkt4 (adreno-reg "VFD_FETCH_INSTR" 3 "INSTR") 1)
-                     (adreno-reg-value ("VFD_FETCH_INSTR" "INSTR") :idx 2 :offset 8 :format "FMT6_16_16_FLOAT"
-                                       :swap "WZYX" :float 1)
-                     (adreno-pkt4 (adreno-reg "VFD_FETCH_INSTR" 4 "INSTR") 1)
-                     (adreno-reg-value ("VFD_FETCH_INSTR" "INSTR") :idx 2 :format "FMT6_32_FIXED" :float 1)
+                     (adreno-pkt4 (adreno-reg "VFD_FETCH_INSTR" 3 "INSTR") 4)
+                     (adreno-reg-value ("VFD_FETCH_INSTR" "INSTR") :idx 2 :offset 8 :instanced 1
+                                       :format "FMT6_16_16_FLOAT" :swap "WZYX" :float 1)
+                     3
+                     (adreno-reg-value ("VFD_FETCH_INSTR" "INSTR") :idx 20 :instanced 1 :format "FMT6_8_UNORM" :float 1)
+                     1
                      (adreno-pkt7 (adreno-op "CP_WAIT_FOR_IDLE") 0)
                      (adreno-pkt7 (adreno-op "CP_DRAW_INDX_OFFSET") 3)
                      (adreno-reg-value (:packet "CP_DRAW_INDX_OFFSET" "0") :prim_type "DI_PT_TRILIST")
@@ -75,10 +76,18 @@
 ;; through the command processor; the search checks its own answer through A6XX-APPLY too
 (defun solve (group targets)
   (let* ((all (isel::a6xx-solve-group group targets))
-         ;; the registers that write a named place (the group's others are free, and left at 0 here)
-         (values (remove-if-not (lambda (v) (some (lambda (tg) (member (car tg) (mapcar #'first (fourth (find (second v) (a6xx-sems) :key #'first)))
-                                                                      :test #'isel::a6xx-place-equal))
-                                                  targets))
+         ;; the registers that write a named place, and those whose value chooses the element they write
+         ;; that hold a value (the group's others are free, and left at 0 here)
+         (values (remove-if-not (lambda (v)
+                                  (let ((places (mapcar #'first (fourth (find (second v) (a6xx-sems) :key #'first)))))
+                                    (some (lambda (tg)
+                                            (or (member (car tg) places :test #'isel::a6xx-place-equal)
+                                                (and (/= (third v) 0)
+                                                     (some (lambda (p) (and (a6xx-dynamic-place-p p)
+                                                                            (eq (first p) (first (car tg)))
+                                                                            (eq (third p) (car (last (car tg))))))
+                                                           places))))
+                                          targets)))
                                 all))
          (code (apply #'stream (loop for (name off v width) in values
                                      append (if (= width 64)
@@ -131,3 +140,8 @@
 ;; attribute 5 as four bytes read as floats (USCALED: 8_8_8_8_UINT with FLOAT set)
 (solve 'vertex-attribute (list (cons '(vertex-attribute 5 format)
                                      (+ #x1A400 (adreno-enum-value-of "a6xx_format" "FMT6_8_8_8_8_UINT")))))
+;; binding 2 instanced, a divisor of 3: an attribute must name it with INSTANCED set, and each that does
+;; carries the rate; its STEP_RATE the divisor. Binding 4 per vertex (a fresh state's rate): no writer needed
+(solve 'vertex-binding (list (cons '(vertex-binding 2 input-rate) (gfx-code input-rate instance))
+                             (cons '(vertex-binding 2 divisor) 3)
+                             (cons '(vertex-binding 4 input-rate) (gfx-code input-rate vertex))))

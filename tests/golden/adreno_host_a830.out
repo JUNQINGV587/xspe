@@ -1,9 +1,9 @@
-model a830: 109 registers described
+model a830: 125 registers described
 codes: back 2, clockwise 1, less-or-equal 3, greater 4, always 7, replace 2, invert 5, triangle-list 3
-24 dwords
+25 dwords
 cull-mode 2, front-face 1; depth test 1 write 1 compare 3; stencil test 1, front compare 7 fail 0 pass 2 depth-fail 5, back compare 7 fail 0 pass 2 depth-fail 5; scissor 0: 16 8 240 x 120; topology 3
-colour target 0 format 1A130; attribute 3: binding 2 offset 8 format 1A045
-draws 1 (last 3 indices), packets not run 1, bad 1, values with no name 1
+colour target 0 format 1A130; attribute 3: binding 2 offset 8 format 1A045; binding 2: rate 1 divisor 3
+draws 1 (last 3 indices), packets not run 1, bad 1, values with no name 2
 raster for ((RASTER CULL-MODE) . 2), ((RASTER FRONT-FACE) . 1): GRAS_SU_CNTL = 00000006; run back: the same state
   by hand: GRAS_SU_CNTL = 00000006
 depth for ((DEPTH TEST) . 1), ((DEPTH WRITE) . 0), ((DEPTH COMPARE) . 4): RB_DEPTH_CNTL = 00000011; run back: the same state
@@ -18,4 +18,5 @@ vertex-binding for ((VERTEX-BINDING 2 STRIDE) . 24): VFD_VERTEX_BUFFER[2].STRIDE
 vertex-attribute for ((VERTEX-ATTRIBUTE 5 BINDING) . 2), ((VERTEX-ATTRIBUTE 5 OFFSET) . 12): VFD_FETCH_INSTR[5].INSTR = 00000182; run back: the same state
 color-target for ((COLOR-TARGET 2 FORMAT) . 106806): RB_MRT[2].BUF_INFO = 00002036; run back: the same state
 vertex-attribute for ((VERTEX-ATTRIBUTE 5 FORMAT) . 107571): VFD_FETCH_INSTR[5].INSTR = 83300000; run back: the same state
+vertex-binding for ((VERTEX-BINDING 2 INPUT-RATE) . 1), ((VERTEX-BINDING 2 DIVISOR) . 3), ((VERTEX-BINDING 4 INPUT-RATE) . 0): VFD_FETCH_INSTR[1].INSTR = 00020002 VFD_FETCH_INSTR[1].STEP_RATE = 00000003; run back: the same state
 [exit 0]

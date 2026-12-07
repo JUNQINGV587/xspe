@@ -24,8 +24,8 @@
 ;;;; Done here: cull mode and front face, depth test, write and compare, stencil test and both faces'
 ;;;; operations and compare, scissor 0, each colour target's blend and memory (address, pitch, tile mode),
 ;;;; each colour target's format, each vertex buffer's address, size and stride, each attribute's binding,
-;;;; offset and format, the draw's topology. The rest is README.md's "Next" (viewports: floats; the
-;;;; attributes' rate).
+;;;; offset and format, each binding's rate and divisor, the draw's topology. The rest is README.md's
+;;;; "Next" (viewports: floats).
 ;;;;
 ;;;; The enums' codes: the database's compare functions and stencil operations are Vulkan's order,
 ;;;; so the abstract state's; its primitive types map by name (ADRENO->GFX), and a type the abstract
@@ -130,7 +130,21 @@
     "X as run: (state PLACE) is the place in GFX"
     (cond ((atom x) x)
           ((eq (car x) 'state) `(gs ,@(second x)))
-          (t (cons (car x) (mapcar #'a6xx-runtime (cdr x)))))))
+          (t (cons (car x) (mapcar #'a6xx-runtime (cdr x))))))
+
+  ;; A place's element may be an expression of the register's fields or of the state (VFD_FETCH_INSTR's
+  ;; INSTANCED writes the rate of the binding its IDX names): a dynamic place (group INDEX-EXPR field)
+  (defun a6xx-dynamic-place-p (place)
+    (and (= (length place) 3) (not (integerp (second place)))))
+
+  (defun a6xx-expand-place (place)
+    (if (a6xx-dynamic-place-p place) (list (first place) (a6xx-expand (second place)) (third place)) place))
+
+  (defun a6xx-place-count (place)
+    "the elements of PLACE's group"
+    (let ((f (gfx-find-field (first place) (third place))))
+      (or (and (gff-index f) (not (gff-count f)) (gff-index f))
+          (error "~A ~A is not an indexed place" (first place) (third place))))))
 
 (defmacro defa6xx (reg fields &body clauses)
   "REG: \"NAME\", or (\"ARRAY\" index \"MEMBER\") for an element; FIELDS: the fields the clauses read, each
@@ -147,7 +161,7 @@
          (fs (mapcar (lambda (f n) (let ((d (if (and whole (null (cdr fields))) whole (adreno-field-spec spec n))))
                                      (list (symbol-name f) (second d) (1+ (- (third d) (second d))))))
                      fields names))
-         (expanded (mapcar (lambda (c) (list (first c) (a6xx-expand (second c)))) clauses))
+         (expanded (mapcar (lambda (c) (list (a6xx-expand-place (first c)) (a6xx-expand (second c)))) clauses))
          (fn (a6xx-sem-name name)))
     `(progn
        (eval-when (:compile-toplevel :load-toplevel :execute)
@@ -158,15 +172,27 @@
          (let ,(mapcar (lambda (f d) `(,f (bit-field value ,(second d) ,(third d)))) fields fs)
            (declare (ignorable ,@fields))
            ;; every clause's value first (a clause reads the state before the write), then the stores
-           (let ,(loop for c in expanded for i from 0 collect `(,(a6xx-clause-var i) ,(a6xx-runtime (second c))))
+           (let ,(loop for c in expanded for i from 0
+                       collect `(,(a6xx-clause-var i) ,(a6xx-runtime (second c)))
+                       when (a6xx-dynamic-place-p (first c))
+                         collect `(,(a6xx-index-var i) ,(a6xx-runtime (second (first c)))))
              ,@(loop for c in expanded for i from 0
-                     collect `(if (< ,(a6xx-clause-var i) 0)
-                                  (incf *a6xx-unknown-values*)
-                                  (setf (gs ,@(first c)) ,(a6xx-clause-var i))))))
+                     collect (if (a6xx-dynamic-place-p (first c))
+                                 ;; an element chosen by the value itself: one past the group's elements is
+                                 ;; counted as a value the state has no place for
+                                 `(if (or (< ,(a6xx-clause-var i) 0)
+                                          (>= ,(a6xx-index-var i) ,(a6xx-place-count (first c))))
+                                      (incf *a6xx-unknown-values*)
+                                      (setf (gs ,(first (first c)) ,(a6xx-index-var i) ,(third (first c)))
+                                            ,(a6xx-clause-var i)))
+                                 `(if (< ,(a6xx-clause-var i) 0)
+                                      (incf *a6xx-unknown-values*)
+                                      (setf (gs ,@(first c)) ,(a6xx-clause-var i)))))))
          nil))))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun a6xx-clause-var (i) (intern (format nil "A6XX-CLAUSE-~D" i) :isa.adreno)))
+  (defun a6xx-clause-var (i) (intern (format nil "A6XX-CLAUSE-~D" i) :isa.adreno))
+  (defun a6xx-index-var (i) (intern (format nil "A6XX-INDEX-~D" i) :isa.adreno)))
 
 (defvar *a6xx-unknown-values* 0 "database values a register wrote that the abstract state has no name for")
 (declaim (type (unsigned-byte 32) *a6xx-unknown-values*))
@@ -243,17 +269,24 @@
 
 ;; vertex input: buffer i (VFD_VERTEX_BUFFER[i]: BASE 64 bits, SIZE, STRIDE) and attribute i
 ;; (VFD_FETCH_INSTR[i].INSTR): its binding (IDX), offset, and format (FORMAT under SWAP, read as floats
-;; where FLOAT is set: format.lisp). Its rate is the next step (README.md).
+;; where FLOAT is set: format.lisp). The rate is the binding's in the abstract state and the attribute's
+;; here, as turnip writes it: INSTANCED into every attribute of an instanced binding, and its divisor
+;; into each one's STEP_RATE. So an attribute writes the rate of the binding its IDX names, and its
+;; STEP_RATE the divisor of the binding the attribute reads.
 (macrolet ((vertex ()
              `(progn
                 ,@(loop for i below 16
                         collect `(defa6xx ("VFD_VERTEX_BUFFER" ,i "BASE") (base) ((vertex-buffer ,i address) base))
                         collect `(defa6xx ("VFD_VERTEX_BUFFER" ,i "SIZE") (size) ((vertex-buffer ,i size) size))
                         collect `(defa6xx ("VFD_VERTEX_BUFFER" ,i "STRIDE") (stride) ((vertex-binding ,i stride) stride))
-                        collect `(defa6xx ("VFD_FETCH_INSTR" ,i "INSTR") (idx offset format swap (fetch_float "FLOAT"))
+                        collect `(defa6xx ("VFD_FETCH_INSTR" ,i "INSTR") (idx offset instanced format swap (fetch_float "FLOAT"))
                                    ((vertex-attribute ,i binding) idx)
                                    ((vertex-attribute ,i offset) offset)
-                                   ((vertex-attribute ,i format) (adreno-vertex-format format swap fetch_float)))))))
+                                   ((vertex-attribute ,i format) (adreno-vertex-format format swap fetch_float))
+                                   ((vertex-binding idx input-rate)
+                                    (if (= instanced 1) (gfx-code input-rate instance) (gfx-code input-rate vertex))))
+                        collect `(defa6xx ("VFD_FETCH_INSTR" ,i "STEP_RATE") (step_rate)
+                                   ((vertex-binding (state (vertex-attribute ,i binding)) divisor) step_rate))))))
   (vertex))
 
 (defmacro define-a6xx-apply ()

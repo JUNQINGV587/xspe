@@ -19,8 +19,10 @@
 ;;;;  - the answer is run back: the registers' values, written in their order through A6XX-APPLY on a
 ;;;;    fresh state, must give every wanted value, or the search and the semantics disagree (an error).
 ;;;;
-;;;; A place of the group a plan does not name is free: the values found may set it to anything the
-;;;; registers allow. Floats are not bit-blasted (docs/meta.md, "Floats"): a group whose clauses compute
+;;;; A place whose element a register's value chooses (an attribute writes the rate of the binding its
+;;;; IDX names) is wanted of every writer that chooses it, and one must unless the wanted value is what
+;;;; a fresh state holds. A place of the group a plan does not name is free: the values found may set
+;;;; it to anything the registers allow. Floats are not bit-blasted (docs/meta.md, "Floats"): a group whose clauses compute
 ;;;; IEEE values is refused here, with the place that does.
 
 (in-package :isel)
@@ -48,6 +50,38 @@
         (error "the places ~S are written by ~{~A~^ and ~}: a search needs one writer" place
                (mapcar (lambda (h) (second (first h))) hits)))
       (first hits)))
+
+  (defun a6xx-dynamic-writers (regs place)
+    "((register clause) ...) of REGS whose clause writes PLACE's group and field at an element its value
+     chooses (host.lisp's dynamic places: an attribute's rate, written to the binding its IDX names)"
+    (loop for r in regs
+          append (loop for c in (fourth r)
+                       when (and (isa.adreno:a6xx-dynamic-place-p (first c))
+                                 (string= (symbol-name (first (first c))) (symbol-name (first place)))
+                                 (string= (symbol-name (third (first c))) (symbol-name (car (last place)))))
+                         collect (list r c))))
+
+  (defun a6xx-target-constraint (regs place value)
+    "the constraint that PLACE holds VALUE after REGS are written: its writer's expression equals VALUE; for
+     an element its writers choose, every writer that chooses it writes VALUE, and one does unless VALUE is
+     what a fresh state holds there"
+    (let ((w (a6xx-writer regs place)) (dyn (a6xx-dynamic-writers regs place)))
+      (cond
+        ((and w dyn)
+         (error "~S is written by ~A and, at an element its value chooses, by ~{~A~^ and ~}: a search needs one kind ~
+                 of writer" place (second (first w)) (mapcar (lambda (d) (second (first d))) dyn)))
+        (w `(= ,(a6xx-rename (second (second w)) (first w) regs 0) ,value))
+        (dyn
+         (let* ((k (second place))
+                (picks (mapcar (lambda (d) (a6xx-rename (second (first (second d))) (first d) regs 0)) dyn))
+                (each (mapcar (lambda (d e)
+                                `(or (= (if (= ,e ,k) 1 0) 0) (= ,(a6xx-rename (second (second d)) (first d) regs 0) ,value)))
+                              dyn picks))
+                (default (isa.adreno:a6xx-state-value (make-gfx) place)))
+           (if (eql default value)
+               `(and ,@each)
+               `(and ,@each (or ,@(mapcar (lambda (e) `(= ,e ,k)) picks))))))
+        (t nil))))
 
   (defun a6xx-rename (x reg regs depth)
     "X, a clause's expression of REG, over the search's variables: REG's fields as REG/FIELD, a (STATE place)
@@ -78,17 +112,20 @@
                      (let ((place (car tg)))
                        (unless (string= (symbol-name (first place)) (symbol-name group))
                          (error "the place ~S is not of the group ~(~A~)" place group))
-                       (let ((w (a6xx-writer regs place)))
-                         (unless w
+                       (or (a6xx-target-constraint regs place (cdr tg))
                            (error "no register described writes ~S (the group's registers: ~{~A~^ ~})" place
-                                  (mapcar #'second regs)))
-                         `(= ,(a6xx-rename (second (second w)) (first w) regs 0) ,(cdr tg)))))
+                                  (mapcar #'second regs)))))
                    targets))
          (answer (prove-same `(if (and ,@constraints) 1 0) 0 :fields fields :reg-width 32)))
     (case (first answer)
       (:proved
        (error "no values of ~{~A~^, ~} give ~{~S~^, ~}"
-              (remove-duplicates (mapcar (lambda (tg) (second (first (a6xx-writer regs (car tg))))) targets) :test #'equal)
+              (remove-duplicates (loop for tg in targets
+                                       append (let ((w (a6xx-writer regs (car tg))))
+                                                (if w (list (second (first w)))
+                                                    (mapcar (lambda (d) (second (first d)))
+                                                            (a6xx-dynamic-writers regs (car tg))))))
+                                 :test #'equal)
               targets))
       (:refuted
        (let* ((cex (second answer))

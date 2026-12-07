@@ -1,2 +1,2 @@
-model a610: 0 shader words, 0 disagree, 0 match two leaves; 16 register names, 0 disagree; 1 opcodes, 0 disagree; 17 packet headers, 0 not read back; 16 register values, 0 read otherwise
+model a610: 0 shader words, 0 disagree, 0 match two leaves; 18 register names, 0 disagree; 1 opcodes, 0 disagree; 19 packet headers, 0 not read back; 18 register values, 0 read otherwise
 [exit 0]

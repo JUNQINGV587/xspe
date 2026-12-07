@@ -134,17 +134,30 @@ The fields named are checked against the database on the model's chip (the a8xx 
   (`mkrd.c`), decoded, and every value must read, field by field, as the database says
   (`adreno_plan_*`: `RB_DEPTH_CNTL: { Z_TEST_ENABLE | Z_WRITE_ENABLE | ZFUNC = FUNC_LEQUAL }`).
 
-Described so far, 109 registers in eleven state groups: cull mode and front face (GRAS_SU_CNTL), depth
+Described so far, 125 registers in eleven state groups: cull mode and front face (GRAS_SU_CNTL), depth
 test, write and compare (RB_DEPTH_CNTL), the stencil test and both faces' compare and operations
 (RB_STENCIL_CNTL), scissor 0 (GRAS_SC_SCREEN_SCISSOR[0]), each colour target's blend (RB_MRT[i].CONTROL:
 the enable, the write mask; BLEND_CONTROL: the factors and operations), memory (BASE, a 64-bit
 register; PITCH; BUF_INFO's tile mode) and format (BUF_INFO's COLOR_FORMAT and COLOR_SWAP), each vertex
 buffer (VFD_VERTEX_BUFFER[i]: BASE, SIZE, STRIDE), each attribute's binding, offset and format
-(VFD_FETCH_INSTR[i].INSTR: IDX, OFFSET, FORMAT, SWAP, FLOAT), the draw's topology and index count
-(CP_DRAW_INDX_OFFSET). The database's compare functions and stencil operations are in the abstract
+(VFD_FETCH_INSTR[i].INSTR: IDX, OFFSET, FORMAT, SWAP, FLOAT), each binding's rate and divisor, the draw's
+topology and index count (CP_DRAW_INDX_OFFSET). The database's compare functions and stencil operations are in the abstract
 state's order; its blend factors, blend operations and primitive types map by name
 (`*adreno-gfx-names*`), and a value the abstract state has no name for is counted, never guessed (a
 colour enable that differs from the alpha enable is such a value).
+
+### The attributes' rate
+
+The abstract state keeps the rate (per vertex or per instance) and the divisor of a binding, as Vulkan
+does; the a6xx keeps them in each attribute, as turnip writes them: VFD_FETCH_INSTR[i].INSTR's INSTANCED
+for every attribute of an instanced binding, and the divisor in its STEP_RATE. So a clause's place may
+name its element by an expression, here the attribute's IDX or the binding it read (`(vertex-binding
+idx input-rate)`, `(vertex-binding (state (vertex-attribute i binding)) divisor)`): the command
+processor writes that element, and counts an element past the group's 16. The group search wants the
+value of every register that names the element (an attribute pointing at the binding must carry its
+rate), and of one at least, unless the value is a fresh state's (per vertex, divisor 1); a rate no value
+gives is refused naming all sixteen writers (`adreno_refuse_rate`). cffdump reads the planned values as
+`{ IDX = 1 | OFFSET = 0 | INSTANCED | ... }` and `STEP_RATE: 2`.
 
 ### Formats
 
@@ -172,9 +185,7 @@ targets of tiled memory only).
 1. The rest of the draw state as `defa6xx`: the viewports (GRAS_CL_VIEWPORT: offset and scale are
    floats, which the search does not bit-blast, docs/meta.md "Floats": by Liz's rule a hand inverse
    with its reason, scale = extent / 2 exact and offset = corner + scale, checked by running back, or
-   the float search ucas's fpsat shows), the attributes' rate (INSTANCED, STEP_RATE: a place whose
-   index is a field's value, which the clause form does not have yet), primitive restart (PC_*), the
-   depth target's format (`a6xx_depth_format`), the textures' descriptors.
+   the float search ucas's fpsat shows), primitive restart (PC_*), the depth target's format (`a6xx_depth_format`), the textures' descriptors.
    Which uses each format has on the GPU (vertex fetch, sampling, a colour target: the columns of
    Mesa's fd6_format_table.c) is the next part of the formats, for the plans that lower a guest's
    formats onto these (as src/isa/vk/format.lisp does onto Vulkan's).
@@ -260,14 +271,14 @@ register lookups and the packet opcodes resolve for, and the ir3 generation the 
 | Test | What |
 |---|---|
 | `adreno_tables_a610`, `adreno_tables_a830` | the tables on each model: counts, the registers a command stream writes (offsets agree with KGSL's `a6xx_reg.h` and `gen8_reg.h`), array elements, the names cffdump gives offsets, enum values and opcodes by chip, ir3's leaves and the pairs one word matches (M-1, M-2), instructions encoded and read back |
-| `adreno_host_a610`, `adreno_host_a830` | a command stream (cull, depth, stencil, scissor, a colour target's and two attributes' formats, a draw, a packet not run, a bad header) through the reference command processor: the abstract state it leaves; isel's group search for the raster, depth, scissor (two registers at once), stencil-face, blend, attachment, vertex, colour-target format and attribute format groups, equal to the values written by hand, run back to the same state |
-| `adreno_plan_a610`, `adreno_plan_a830` | REGEN mode with `XSPE_MESA_CFFDUMP`: isel's search for every state group described (raster, depth, both stencil faces, scissor 0, blend, a colour target's memory and format, a vertex buffer, binding and attribute, an attribute's format), the planned stream decoded by cffdump and judged as the reference decodes are (`COLOR_FORMAT = FMT6_8_8_8_8_UNORM ... COLOR_SWAP = WXYZ`) |
+| `adreno_host_a610`, `adreno_host_a830` | a command stream (cull, depth, stencil, scissor, a colour target's format, an instanced attribute with its divisor, an attribute naming a binding past the 16, a draw, a packet not run, a bad header) through the reference command processor: the abstract state it leaves; isel's group search for the raster, depth, scissor (two registers at once), stencil-face, blend, attachment, vertex, colour-target format, attribute format and binding rate groups, equal to the values written by hand, run back to the same state |
+| `adreno_plan_a610`, `adreno_plan_a830` | REGEN mode with `XSPE_MESA_CFFDUMP`: isel's search for every state group described (raster, depth, both stencil faces, scissor 0, blend, a colour target's memory and format, a vertex buffer, binding and attribute, an attribute's format), the planned stream decoded by cffdump and judged as the reference decodes are (`COLOR_FORMAT = FMT6_8_8_8_8_UNORM ... COLOR_SWAP = WXYZ`), a binding's rate and divisor |
 | `adreno_formats_a610`, `adreno_formats_a830` | every `a6xx_format` value described or named as not (with why), the layouts of the common formats under each swap, the codes `adreno-format` and `adreno-vertex-format` give register fields, -1 where none |
 | `adreno_fmtjudge_a610`, `adreno_fmtjudge_a830` | REGEN mode: the formats against Mesa's fd6_format_table.c and Gallium's u_format.yaml (`mesafmt.c` reads both, `fmtjudge.lisp` judges): each use of each row, bits and kinds, channel by channel for RGB |
 | `adreno_kmd_a610`, `adreno_kmd_a830` | every ioctl number and argument struct; the steps against the reference kernels: no device (each refusal), KGSL and msm (every ioctl with its struct, a `CP_MEM_WRITE` stream submitted and waited for) |
 | `lower_adreno_kmd` | the steps lowered with the adreno resolute on this host: KGSL's refusal (`/dev/kgsl-3d0: No such file or directory`), the msm scan's (this host's render node is amdgpu's) |
 | `adreno_kmd_layout` | REGEN mode: every struct's size and offsets and every ioctl number and constant against Mesa's `msm_drm.h` and its copy of KGSL's `msm_kgsl.h` (the same structs as Qualcomm's at [QCKGSL]'s commit) |
-| `adreno_refuse_field`, `_enum`, `_chip`, `_fit`, `_plan` | what the lookups and the group search refuse, each naming the value given and what the chip or the group has |
+| `adreno_refuse_field`, `_enum`, `_chip`, `_fit`, `_plan`, `_rate` | what the lookups and the group search refuse, each naming the value given and what the chip or the group has |
 | `adreno_ir3_a610`, `adreno_ir3_a830` | every leaf of every type, 16 words each with random fields (a sub-encoding's field gets a word of its type), through the run-time decoder: named right, written back in its case; 20000 random words: each one named is that leaf's and writes itself back; the encoder macro on add.f r1.x, r2.x, r3.x (40100004_000C0008, as ir3-disasm reads it) |
 | `lower_adreno` | the decoder and the headers lowered to C, on an a640's words |
 | `adreno_regen` | REGEN mode: `gen/` against a fresh adrenogen run |

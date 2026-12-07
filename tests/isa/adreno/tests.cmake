@@ -24,6 +24,9 @@ foreach(r field enum chip fit)
 endforeach()
 xspe_eval_test(adreno_refuse_plan ${XSPE_CORE} ${XSPE_ADRENO_A610} ${XSPE_ISEL_CORE} ${XSPE_ISEL_ADRENO}
     ${adreno_t}/refuse-plan.lisp)
+# a place whose element the registers' values choose (a binding's rate): every register that could write it named
+xspe_eval_test(adreno_refuse_rate ${XSPE_CORE} ${XSPE_ADRENO_A610} ${XSPE_ISEL_CORE} ${XSPE_ISEL_ADRENO}
+    ${adreno_t}/refuse-rate.lisp)
 # the decoder and the headers lowered to C
 xspe_lower_test(adreno ${XSPE_CORE} ${XSPE_ADRENO_A610} ${adreno_t}/lower.lisp)
 # the kernel's steps lowered with the adreno resolute, on this host (no Adreno): the refusals (Linux only: elsewhere
