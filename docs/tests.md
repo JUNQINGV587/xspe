@@ -227,6 +227,10 @@ alone. The game runs stay for real games. Each is a build target, `gamerun_<name
 * `gamerun_vita_game` and `gamerun_vita_game_gxm` (`XSPE_TEST_VITA_GAME`, a game's
   folder): the loader's counts and image hash (`tests/sys/vita/game.txt`), and the
   draws and frames of a run with the GPU (`tests/sys/vita/game.cmake`).
+* `gamerun_nx_dump` (`XSPE_TEST_NX_DUMP`, a Switch game's NSP or XCI; `XSPE_TEST_NX_EXTRACT`,
+  its extraction by ScarletNX's `-x`; `XSPE_TEST_NX_KEYS`, else the prod.keys where ScarletNX
+  keeps it): each ExeFS and RomFS file read in place from the dump, byte for byte against the
+  extraction's (`tests/sys/horizon/dumpchk.lisp`), in any build.
 
 * **Another machine's build** (`-DXSPE_MACHINE=ps1`) runs its own tests
   besides the ISAs' and the core's: tests/sys/ps1 (`ps1_dev`, the MDEC

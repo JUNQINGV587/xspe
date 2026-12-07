@@ -86,6 +86,22 @@ include(${PROJECT_SOURCE_DIR}/src/sys/horizon/files.cmake)
 set(hz_area_svc ${XSPE_LISP})
 set(XSPE_LISP ${XSPE_LISP_SAVED})
 xspe_eval_test(horizon_svc ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_t}/svc.lisp)
+# a real NSP or XCI read in place against its extraction, file by file (dumpchk.lisp, dumpchk.cmake): a target,
+# not a test, as it needs the user's keys and dump
+include(${PROJECT_SOURCE_DIR}/tests/input.cmake)
+xspe_test_input(XSPE_TEST_NX_DUMP FILEPATH "a game's NSP or XCI, which gamerun_nx_dump reads in place" gamerun_nx_dump)
+xspe_test_input(XSPE_TEST_NX_EXTRACT PATH
+    "that dump's extraction (ScarletNX's -x: exefs/, romfs/), which gamerun_nx_dump compares it with" gamerun_nx_dump)
+set(XSPE_TEST_NX_KEYS "" CACHE FILEPATH "the prod.keys gamerun_nx_dump reads (empty: where ScarletNX keeps it)")
+if(XSPE_TEST_NX_DUMP_GIVEN AND XSPE_TEST_NX_EXTRACT_GIVEN)
+    add_custom_target(gamerun_nx_dump
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/dumpchk
+            "-DDUMP=${XSPE_TEST_NX_DUMP}" "-DEXTRACT=${XSPE_TEST_NX_EXTRACT}" "-DKEYS=${XSPE_TEST_NX_KEYS}"
+            "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_A64_EL0};${hz_area_svc};${hz_t}/dumpchk.lisp"
+            -P ${hz_t}/dumpchk.cmake
+        DEPENDS ctil USES_TERMINAL VERBATIM)
+endif()
 # two views of the same pages of the wide space (src/core/mem.lisp, HOST-WMEM-ALIAS: the hle mode's map of a shared
 # memory): the reference evaluated, and the unix resolute's memory with no file behind it, mapped at both places
 set(hz_alias ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_t}/wmalias.lisp)
