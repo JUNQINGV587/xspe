@@ -10,6 +10,7 @@
 #include "mach.h"
 #include "asmhl.h"
 #include "voyager.h"
+#include "board.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -633,7 +634,9 @@ typedef struct {
 	char xfile[64];
 	/* the small screen's own parts: the option menus of the console and of the kit, the list each pops up
 	   (popup: a->list or a->kits, drawn over the page), and the switch between Components and Log (view) */
-	Button b_console, b_kit, b_vcomp, b_vlog;
+	Button b_console, b_kit, b_vcomp, b_vlog, b_vboard;
+	MachParts parts; /* the chosen machine's board (board.c) */
+	Rect f_board;
 	char console_label[96], kit_label[96];
 	Pane *popup;
 	Rect f_popup;
@@ -728,7 +731,8 @@ static void layout_small(App *a)
 	}
 	y += bh + g;
 	a->b_vcomp.r = (Rect){P.x, y, bw(&a->b_vcomp, 0), bh};
-	a->b_vlog.r = (Rect){P.x + a->b_vcomp.r.w + 2, y, bw(&a->b_vlog, 0), bh};
+	a->b_vboard.r = (Rect){P.x + a->b_vcomp.r.w + 2, y, bw(&a->b_vboard, 0), bh};
+	a->b_vlog.r = (Rect){a->b_vboard.r.x + a->b_vboard.r.w + 2, y, bw(&a->b_vlog, 0), bh};
 	y += bh + 1;
 	int kby = P.y + P.h - bh, x = P.x;
 	a->comp.r = a->log.r = (Rect){P.x, y, P.w, kby - g - y};
@@ -812,7 +816,10 @@ static void layout(App *a)
 		rrx += a->vkradio[i].w + 8;
 	}
 	int cy = a->f_mode.y + a->f_mode.h + 6;
-	a->f_comp = (Rect){x0, cy, P.x + P.w - x0, a->f_log.y - 6 - cy};
+	/* the components' words on the left, the board's picture on the right */
+	int cwid = (P.x + P.w - x0) * 3 / 5;
+	a->f_comp = (Rect){x0, cy, cwid, a->f_log.y - 6 - cy};
+	a->f_board = (Rect){x0 + cwid + m, cy, P.x + P.w - x0 - cwid - m, a->f_log.y - 6 - cy};
 	a->list.r = frame_inside(a->f_console);
 	a->comp.r = frame_inside(a->f_comp);
 	a->log.r = frame_inside(a->f_log);
@@ -934,8 +941,15 @@ static void draw_kits_small(App *a)
 	draw_radio(c, a->vkradio[0], vk_text(0), !a->vkdev, a->pid == 0);
 	draw_radio(c, a->vkradio[1], vk_text(1), a->vkdev, a->pid == 0);
 	draw_toggle(c, &a->b_vcomp, a->view == 0);
+	draw_toggle(c, &a->b_vboard, a->view == 2);
 	draw_toggle(c, &a->b_vlog, a->view == 1);
-	draw_pane(c, a->view ? &a->log : &a->comp, 1);
+	if (a->view == 2) {
+		Rect r = a->comp.r;
+		cv_shadow(c, r, BV, 0);
+		board_draw(c, (Rect){r.x + BV, r.y + BV, r.w - 2 * BV, r.h - 2 * BV}, &a->parts);
+	} else {
+		draw_pane(c, a->view ? &a->log : &a->comp, 1);
+	}
 	a->b_build.enabled = a->pid == 0 && a->cur >= 0 && !a->machs[a->cur].refused[0] && a->modes_ok[a->mode];
 	a->b_stop.enabled = a->pid != 0;
 	a->b_clear.enabled = 1;
@@ -991,6 +1005,10 @@ static void draw_kits(App *a)
 	cv_frame(c, a->f_console, title);
 	cv_frame(c, a->f_mode, "Mode");
 	cv_frame(c, a->f_comp, "Components");
+	cv_frame(c, a->f_board, "Board");
+	Rect bi = frame_inside(a->f_board);
+	cv_shadow(c, bi, BV, 0);
+	board_draw(c, (Rect){bi.x + BV, bi.y + BV, bi.w - 2 * BV, bi.h - 2 * BV}, &a->parts);
 	cv_frame(c, a->f_log, "Log");
 	draw_pane(c, &a->list, a->pid == 0);
 	draw_pane(c, &a->comp, 1);
@@ -1074,7 +1092,8 @@ static void describe(App *a)
 		for (int i = 0; i < 3; i++)
 			if (!strcmp(mi->modes[0], mode_name[i]))
 				a->mode = i;
-	char *t = mach_describe(a->src.buf, mi->name, mode_name[a->mode], a->kit, sizeof a->kit);
+	mach_parts_free(&a->parts);
+	char *t = mach_describe(a->src.buf, mi->name, mode_name[a->mode], a->kit, sizeof a->kit, &a->parts);
 	pane_text(&a->comp, t);
 	free(t);
 	if (!a->out_edited) {
@@ -1584,6 +1603,8 @@ static void app_init(App *a, const char *self, const char *src, const char *mach
 	a->b_kit.label = a->kit_label;
 	a->b_vcomp.label = "Components";
 	a->b_vlog.label = "Log";
+	a->b_vboard.label = "Board";
+	a->b_vboard.enabled = 1;
 	a->b_console.enabled = a->b_kit.enabled = a->b_vcomp.enabled = a->b_vlog.enabled = 1;
 	a->b_translate.label = "Translate";
 	a->b_refresh.label = "Refresh";
@@ -1765,8 +1786,8 @@ static void press(App *a, int x, int y)
 			}
 		pane_press(a, &a->wel, x, y);
 	} else if (a->tab == TAB_KITS) {
-		Button *bs[6] = {&a->b_build, &a->b_stop, &a->b_clear, &a->b_console, &a->b_vcomp, &a->b_vlog};
-		for (int i = 0; i < (draw_is_small() ? 6 : 3); i++)
+		Button *bs[7] = {&a->b_build, &a->b_stop, &a->b_clear, &a->b_console, &a->b_vcomp, &a->b_vlog, &a->b_vboard};
+		for (int i = 0; i < (draw_is_small() ? 7 : 3); i++)
 			if (button_press(a, bs[i], x, y))
 				return;
 		if (a->pid == 0)
@@ -1833,8 +1854,8 @@ static void release(App *a, int x, int y)
 		a->popup = p;
 		p->top = p->sel - visible(p) / 2;
 		pane_clamp(p);
-	} else if (b == &a->b_vcomp || b == &a->b_vlog) {
-		a->view = b == &a->b_vlog;
+	} else if (b == &a->b_vcomp || b == &a->b_vlog || b == &a->b_vboard) {
+		a->view = b == &a->b_vlog ? 1 : b == &a->b_vboard ? 2 : 0;
 	}
 }
 
@@ -2061,7 +2082,7 @@ static int shot(App *a, const char *path, const char *logfile, int w, int h, int
 		a->pressed = b;
 		release(a, b->r.x, b->r.y);
 	}
-	if (logfile && draw_is_small())
+	if (logfile && draw_is_small() && a->view != 2)
 		a->view = 1;
 	draw(a);
 	if (vga)
@@ -2083,8 +2104,9 @@ static void usage(FILE *f)
 		"       gui --describe MACHINE [MODE] [--src DIR]\n"
 		"       gui --shot FILE.ppm [--tab welcome|kits|explore] [--angle RAD] [--machine M] [--mode M]\n"
 		"           [--kit PATH] [--translate]          (the explorer's kit, and its Translate pressed)\n"
-		"           [--log FILE] [--size WxH] [--vga] [--src DIR]  the window drawn into a PPM file, no\n"
-		"           display (--vga: as DOS's 320x200 screen shows it; --popup: its option menu's list open)\n"
+		"           [--log FILE] [--size WxH] [--vga] [--popup] [--board] [--src DIR]  the window drawn into a\n"
+		"           PPM file, no display (--vga: as DOS's 320x200 screen shows it; --popup: its option menu's\n"
+		"           list open; --board: the small UI's Board view)\n"
 		"       gui -P SCRIPT | -E COMMAND...          the build's own `cmake -P` and `cmake -E`\n"
 		"The source tree is --src, else the working folder or one above it that has src/sys, else the tree the\n"
 		"GUI was built in. The build folder is --out, else SRC/build-kit/MACHINE.MODE.\n");
@@ -2100,7 +2122,7 @@ int main(int argc, char **argv)
 		   *logp = NULL;
 	int jobs = 0, cfg = 0, list = 0, desc = 0, build = 0, w = 1100, h = 760, ndefs = 0, tab = 0, translate = 0;
 	double angle = 0.6;
-	int vga = 0, popup = 0;
+	int vga = 0, popup = 0, board = 0;
 	const char *kitarg = NULL;
 	const char **defs = calloc((size_t)argc + 1, sizeof *defs);
 	for (int i = 1; i < argc; i++) {
@@ -2153,6 +2175,8 @@ int main(int argc, char **argv)
 			logp = argv[++i];
 		} else if (!strcmp(s, "--popup")) {
 			popup = 1;
+		} else if (!strcmp(s, "--board")) {
+			board = 1;
 		} else if (!strcmp(s, "--vga")) {
 			/* DOS's screen: 320x200, the 8x8 letters (font.h's stand-in), the 256 colours */
 			vga = 1, w = 320, h = 200;
@@ -2199,7 +2223,7 @@ int main(int argc, char **argv)
 	}
 	if (desc) {
 		char kit[256];
-		char *t = mach_describe(srcbuf, machine, mode, kit, sizeof kit);
+		char *t = mach_describe(srcbuf, machine, mode, kit, sizeof kit, NULL);
 		fputs(t ? t : "", stdout);
 		free(t);
 		return kit[0] ? 0 : 1;
@@ -2236,6 +2260,8 @@ int main(int argc, char **argv)
 	for (int i = 0; kitarg && i < a->nkits; i++)
 		if (strstr(a->kitpaths[i], kitarg))
 			explore_choose(a, i);
+	if (board)
+		a->view = 2;
 	if (shotp)
 		return shot(a, shotp, logp, w, h, tab, angle, translate, vga, popup);
 	signal(SIGPIPE, SIG_IGN);

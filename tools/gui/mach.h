@@ -15,10 +15,36 @@ typedef struct {
 	char refused[512]; /* machine.cmake's FATAL_ERROR (a skeleton), or "" */
 } MachInfo;
 
+/* the parts of a machine's board for the Kit manager's picture of it (board.c), all of them read from the tree:
+   PART_CPU the main CPU's model (XSPE_MACHINE_CPU); PART_COPRO the guests' other models (XSPE_<ISA>_MODELS, or the
+   guest's name); PART_CHIP the devices on the chip: the Lisp files of the machine's own device areas
+   (sys/<machine>/...) and of a dev/<x> area whose <x> those files' first lines name (dev/tegra for the Switch,
+   whose soc.lisp says "the Switch's Tegra X1");
+   PART_MEM a memory: a file whose name has "ram" or "mem"; PART_CTRL the rest of the hardware: the other device
+   areas, else the machine folder's own Lisp files that are not the run's (main, loop, sched, show...) */
+enum { PART_CPU, PART_COPRO, PART_CHIP, PART_MEM, PART_CTRL };
+
+typedef struct {
+	char name[24]; /* upper case: the model, the file's name, the area's last part */
+	int kind;
+	int on; /* 0: a device this mode does not model (device areas outside lle) */
+} MachPart;
+
+typedef struct {
+	MachPart *v;
+	int n, cap;
+	char machine[32];
+	char chip[24]; /* the chip's maker, from the dev/<x> area that the README names (TEGRA), or "" */
+} MachParts;
+
+void mach_parts_free(MachParts *p);
+
 /* the machines of SRC, sorted by name: their count (0: none, or no tree) */
 int mach_list(const char *src, MachInfo **out);
-/* the text of the Components pane for MACHINE in MODE (NULL: its first); the kit's name into kit */
-char *mach_describe(const char *src, const char *machine, const char *mode, char *kit, unsigned long kitsize);
+/* the text of the Components pane for MACHINE in MODE (NULL: its first); the kit's name into kit; the board's
+   parts into *parts when it is not NULL */
+char *mach_describe(const char *src, const char *machine, const char *mode, char *kit, unsigned long kitsize,
+		    MachParts *parts);
 
 /* the kit's file name after the CMake files ran, kit.<console>.<model>.<mode> in lower case, as cmake/kit.cmake
    names the binary (docs/run.md): the model is XSPE_MACHINE_CPU, else the first model of the first guest's

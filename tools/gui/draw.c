@@ -94,6 +94,44 @@ void cv_shadow(Canvas *c, Rect r, int t, int raised)
 	}
 }
 
+void cv_line(Canvas *c, int x0, int y0, int x1, int y1, uint32_t col)
+{
+	int dx = x1 > x0 ? x1 - x0 : x0 - x1, dy = y1 > y0 ? y0 - y1 : y1 - y0;
+	int sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, e = dx + dy;
+	for (;;) {
+		dot(c, x0, y0, col);
+		if (x0 == x1 && y0 == y1)
+			break;
+		int e2 = 2 * e;
+		if (e2 >= dy)
+			e += dy, x0 += sx;
+		if (e2 <= dx)
+			e += dx, y0 += sy;
+	}
+}
+
+void cv_polyline(Canvas *c, const int *xy, int n, uint32_t col)
+{
+	for (int i = 0; i < n; i++)
+		cv_line(c, xy[2 * i], xy[2 * i + 1], xy[2 * ((i + 1) % n)], xy[2 * ((i + 1) % n) + 1], col);
+}
+
+void cv_circle(Canvas *c, int cx, int cy, int r, uint32_t col)
+{
+	/* the midpoint circle: eight points a step */
+	int x = r, y = 0, e = 1 - r;
+	while (x >= y) {
+		int pts[16] = {x, y, y, x, -y, x, -x, y, -x, -y, -y, -x, y, -x, x, -y};
+		for (int i = 0; i < 8; i++)
+			dot(c, cx + pts[2 * i], cy + pts[2 * i + 1], col);
+		y++;
+		if (e < 0)
+			e += 2 * y + 1;
+		else
+			x--, e += 2 * (y - x) + 1;
+	}
+}
+
 void cv_frame(Canvas *c, Rect r, const char *title)
 {
 	int ty = r.y + font_h(FONT_B) / 2;

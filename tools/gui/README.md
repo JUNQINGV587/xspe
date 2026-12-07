@@ -69,6 +69,30 @@ The window is a notebook with three tabs.
   None of this is written in the GUI. It comes from `machine.cmake`,
   `cmake/models.cmake` and `cmake/switch.cmake`, run in the GUI's own CMake
   reader, and from the README files.
+- **Board**. A drawing of the machine's board, in black outlines on white
+  with no colour (`board.c`). It shows where the parts roughly sit, not
+  the whole machine. The parts come from the same reading as Components
+  (`mach.c`, `MachParts`):
+  - **The chip.** It holds the processors: the main CPU (`XSPE_MACHINE_CPU`,
+    its outline doubled) and the guests' other models (`XSPE_<ISA>_MODELS`,
+    or the guest's name).
+  - **The devices on the chip**, under the processors. They are the Lisp
+    files of the machine's own device areas (`sys/<machine>/...`) and of
+    the `dev/<x>` area that those files' first lines name. For the Switch
+    that is `dev/tegra`, because `soc.lisp` says "the Switch's Tegra X1",
+    so the chip is labelled TEGRA.
+  - **The memories** beside the chip: a file whose name has `ram` or
+    `mem`, such as the N64's `rdram.lisp`. A machine with none gets one
+    chip called RAM.
+  - **The controllers** in the board's other room: the other device areas.
+    A machine with no device areas gets its own folder's Lisp files
+    instead, without the run's files (main, loop, sched, show and the
+    like).
+
+  A device this mode does not model (a device area outside LLE) is drawn
+  dashed. Only the outline of the board belongs to a machine. The Switch's
+  is an L with a notch and screw holes ([BOARDS]); every other machine's is
+  a rectangle.
 - **Log**. The build's output as it comes in:
   - commands (`$ ...`) in blue, `-- ...` messages in green and errors in
     red;
@@ -145,7 +169,7 @@ gui --build MACHINE [MODE] [--src DIR] [--out DIR] [--jobs N] [--vk-limits spec|
 gui --list [--src DIR]                      the consoles and their modes
 gui --describe MACHINE [MODE] [--src DIR]   the Components pane as text
 gui --shot FILE.ppm [--tab welcome|kits|explore] [--angle RAD] [--machine M] [--mode M]
-    [--kit PATH] [--translate] [--log FILE] [--size WxH] [--vga] [--popup]
+    [--kit PATH] [--translate] [--log FILE] [--size WxH] [--vga] [--popup] [--board]
 gui -P SCRIPT | -E COMMAND...               the build's own `cmake -P` and `cmake -E`
 ```
 
@@ -162,8 +186,8 @@ drawing code as the window. It has these options:
 - `--translate` presses Translate (on the kit given with `--kit`) and waits
   for the kit's answer.
 - `--vga` draws the DOS screen instead: 320x200, 8x8 letters, and the 256
-  colours the VGA shows. `--popup` opens the tab's option menu (the small
-  UI's). The letters are misc-fixed's 5x8 in 8x8 cells,
+  colours the VGA shows. `--popup` opens the tab's option menu, and
+  `--board` shows the Board view (both the small UI's). The letters are misc-fixed's 5x8 in 8x8 cells,
   as a stand-in for the BIOS font that DOS uses.
 
 Convert the result with `pnmtopng`. `--configure-only` runs the CMake files
@@ -197,8 +221,8 @@ system. The small UI has the same three tabs, arranged in a different way:
     over the page, and choosing a row (or pressing elsewhere, or Escape)
     closes it.
   - The modes and the Vulkan limits ("VK: spec / dev") share one row.
-  - Components and Log share one pane, and a switch above it chooses
-    which shows. Build switches to Log.
+  - Components, Board and Log share one pane, and a switch above it
+    chooses which shows. Build switches to Log.
   - Build, Stop and Clear log sit under the pane.
 - Compiler Explorer: the kit is an option menu too. The guest's assembly
   and the host's run the page's full width, one above the other.
@@ -309,9 +333,10 @@ libraries, and custom commands and targets.
 | `xwin.c` | The X11 back end |
 | `vga.c` | The MS-DOS back end: DJGPP, DPMI, VGA mode 13h, int 33h, int 16h |
 | `voyager.c`, `voyager.h` | Voyager 1 in 3D, drawn by the CPU |
+| `board.c`, `board.h` | The Kit manager's drawing of a machine's board |
 | `asmhl.c`, `asmhl.h` | The assembly highlighter |
 | `draw.c`, `draw.h`, `font.h` | Drawing into memory: Motif's shadows, frames, radio buttons and arrows, the letters, the small mode, the VGA palette, PPM |
-| `mach.c`, `mach.h` | The consoles and their components, read from the tree; the kit's name |
+| `mach.c`, `mach.h` | The consoles and their components, read from the tree; the board's parts; the kit's name |
 | `cmk.c`, `cmk.h` | The CMake reader and `-P`/`-E` ([CMAKE]); SHA-512 for `file(SHA512)` ([FIPS180]) |
 | `rx.c`, `rx.h` | CMake's regular expressions, with CMake's matching: the first alternative that matches wins, not the longest as in POSIX |
 | `tests/` | `make check`: `regex.cmake` run by the GUI against `regex.txt`, which is what cmake 3.31.12 prints |

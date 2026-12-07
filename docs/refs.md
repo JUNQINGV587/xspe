@@ -2783,6 +2783,12 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   letters (tools/gui/font.h, made by tools/gui/fontgen.c). 5x8 stands in
   for the VGA BIOS's 8x8 font in pictures of the DOS screen (`--shot
   --vga`).
+- **[BOARDS]** The outline of the Nintendo Switch's mainboard (HAC-001),
+  from memory *(unverified)*: no photograph, teardown or version was read.
+  It is drawn as an L, with a notch in one edge and screw holes near the
+  corners, as the maintainer asked. Check it against a teardown before
+  relying on it. The kit builder's board drawing (tools/gui/board.c) uses
+  only this outline. The parts inside come from the tree.
 - **[DOSVGA]** The PC's VGA BIOS, mouse driver and keyboard BIOS calls, and
   DJGPP's library for them. All of it is from memory *(unverified)*: no
   source or version was read. Check it against Ralf Brown's Interrupt

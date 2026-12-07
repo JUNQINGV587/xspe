@@ -7,10 +7,12 @@
 #include "mach.h"
 #include "cmk.h"
 
+#include <ctype.h>
 #include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <sys/utsname.h>
 #include <unistd.h>
@@ -331,7 +333,168 @@ static int in_list(const Strs *l, const char *s)
 	return 0;
 }
 
-char *mach_describe(const char *src, const char *machine, const char *mode, char *kit, unsigned long kitsize)
+void mach_parts_free(MachParts *p)
+{
+	free(p->v);
+	memset(p, 0, sizeof *p);
+}
+
+static void part_add(MachParts *p, const char *name, size_t n, int kind, int on)
+{
+	for (int i = 0; i < p->n; i++)
+		if (!strncasecmp(p->v[i].name, name, n) && !p->v[i].name[n < 23 ? n : 23])
+			return;
+	if (p->n == p->cap) {
+		p->cap = p->cap ? 2 * p->cap : 16;
+		p->v = realloc(p->v, (size_t)p->cap * sizeof *p->v);
+		if (!p->v)
+			abort();
+	}
+	MachPart *q = &p->v[p->n++];
+	if (n > sizeof q->name - 1)
+		n = sizeof q->name - 1;
+	for (size_t i = 0; i < n; i++)
+		q->name[i] = (char)(name[i] >= 'a' && name[i] <= 'z' ? name[i] - 32 : name[i]);
+	q->name[n] = 0;
+	q->kind = kind, q->on = on;
+}
+
+/* whether WORD is in TEXT as a word of its own, case ignored */
+static int names(const char *text, const char *word)
+{
+	size_t n = strlen(word);
+	for (const char *s = text; text && *s; s++)
+		if (!strncasecmp(s, word, n) && (s == text || !isalnum((unsigned char)s[-1])) &&
+		    !isalnum((unsigned char)s[n]))
+			return 1;
+	return 0;
+}
+
+/* the run's own files in a machine's folder, not its hardware (the layout every machine has, docs/design.md) */
+static int run_file(const char *stem)
+{
+	static const char *const own[] = {"package", "main", "loop", "sched", "boot", "save", "present", "show"};
+	for (size_t i = 0; i < sizeof own / sizeof *own; i++)
+		if (!strncmp(stem, own[i], strlen(own[i])))
+			return 1;
+	return 0;
+}
+
+/* the hardware files of the folder DIR as parts of KIND (memories as PART_MEM) */
+static void parts_in(MachParts *p, const char *dir, int kind, int on, int all)
+{
+	DIR *d = opendir(dir);
+	if (!d)
+		return;
+	char **v = NULL;
+	size_t n = 0;
+	struct dirent *e;
+	while ((e = readdir(d))) {
+		size_t l = strlen(e->d_name);
+		if (l < 6 || strcmp(e->d_name + l - 5, ".lisp") || (!all && run_file(e->d_name)) ||
+		    !strcmp(e->d_name, "package.lisp"))
+			continue;
+		v = realloc(v, (n + 1) * sizeof *v);
+		v[n++] = strdup(e->d_name);
+	}
+	closedir(d);
+	qsort(v, n, sizeof *v, cmp);
+	for (size_t i = 0; i < n; i++) {
+		size_t l = strlen(v[i]) - 5;
+		int mem = (strstr(v[i], "ram") && strstr(v[i], "ram") < v[i] + l) || !strncmp(v[i], "mem", 3);
+		part_add(p, v[i], l, mem ? PART_MEM : kind, on);
+		free(v[i]);
+	}
+	free(v);
+}
+
+/* the first lines of the Lisp files in the machine's own device areas (sys/<machine>/...): what they say the
+   chip is, as soc.lisp's "the Switch's Tegra X1 (T210)" */
+static void own_heads(const Strs *dev, const char *src, const char *own, Text *t)
+{
+	char path[4096];
+	for (size_t i = 0; i < dev->n; i++) {
+		if (strncmp(dev->v[i], own, strlen(own)))
+			continue;
+		snprintf(path, sizeof path, "%s/src/%s", src, dev->v[i]);
+		DIR *d = opendir(path);
+		struct dirent *e;
+		while (d && (e = readdir(d))) {
+			size_t l = strlen(e->d_name);
+			if (l < 6 || strcmp(e->d_name + l - 5, ".lisp"))
+				continue;
+			char f[4400];
+			snprintf(f, sizeof f, "%s/%s", path, e->d_name);
+			char *x = readfile(f);
+			if (x) {
+				char *nl = strchr(x, '\n');
+				if (nl)
+					*nl = 0;
+				put(t, x);
+				put(t, "\n");
+				free(x);
+			}
+		}
+		if (d)
+			closedir(d);
+	}
+}
+
+static void board_parts(Cmk *m, const char *src, const char *machine, MachParts *p)
+{
+	char path[4096], var[96];
+	snprintf(p->machine, sizeof p->machine, "%s", machine);
+	const char *cpu = cmk_get(m, "XSPE_MACHINE_CPU");
+	if (cpu && *cpu)
+		part_add(p, cpu, strlen(cpu), PART_CPU, 1);
+	Strs guests = {0};
+	list_split(cmk_get(m, "XSPE_GUESTS"), &guests);
+	for (size_t i = 0; i < guests.n; i++) {
+		snprintf(var, sizeof var, "XSPE_%s_MODELS", guests.v[i]);
+		for (char *q = var; *q; q++)
+			*q = (char)(*q >= 'a' && *q <= 'z' ? *q - 32 : *q);
+		Strs models = {0};
+		list_split(cmk_get(m, var), &models);
+		if (!models.n)
+			strs_push(&models, guests.v[i]);
+		for (size_t k = 0; k < models.n; k++)
+			part_add(p, models.v[k], strlen(models.v[k]), PART_COPRO, 1);
+		strs_free(&models);
+	}
+	strs_free(&guests);
+	const char *on_d = cmk_get(m, "XSPE_DEVICES");
+	int D = on_d && !strcmp(on_d, "ON");
+	Strs dev = {0};
+	list_split(cmk_get(m, "XSPE_MACHINE_DEVICE_AREAS"), &dev);
+	char own[64];
+	snprintf(own, sizeof own, "sys/%s/", machine);
+	Text heads = {0};
+	own_heads(&dev, src, own, &heads);
+	const char *about = heads.p ? heads.p : "";
+	for (size_t i = 0; i < dev.n; i++) {
+		const char *a = dev.v[i], *last = strrchr(a, '/');
+		last = last ? last + 1 : a;
+		int chip = !strncmp(a, own, strlen(own)) || (!strncmp(a, "dev/", 4) && names(about, last));
+		if (chip && strncmp(a, own, strlen(own)) && !p->chip[0])
+			snprintf(p->chip, sizeof p->chip, "%s", last);
+		snprintf(path, sizeof path, "%s/src/%s", src, a);
+		if (chip)
+			parts_in(p, path, PART_CHIP, D, 1);
+		else
+			part_add(p, last, strlen(last), PART_CTRL, D);
+	}
+	if (!dev.n) {
+		snprintf(path, sizeof path, "%s/src/sys/%s", src, machine);
+		parts_in(p, path, PART_CTRL, 1, 0);
+	}
+	strs_free(&dev);
+	free(heads.p);
+	for (char *q = p->chip; *q; q++)
+		*q = (char)(*q >= 'a' && *q <= 'z' ? *q - 32 : *q);
+}
+
+char *mach_describe(const char *src, const char *machine, const char *mode, char *kit, unsigned long kitsize,
+		    MachParts *parts)
 {
 	Text t = {0};
 	char path[4096], title[256];
@@ -494,6 +657,8 @@ char *mach_describe(const char *src, const char *machine, const char *mode, char
 		free(c.p);
 		free(mc);
 	}
+	if (parts)
+		board_parts(m, src, machine, parts);
 done:
 	free(para.p);
 	cmk_free(m);

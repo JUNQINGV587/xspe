@@ -62,6 +62,11 @@ void cv_clip(Canvas *c, Rect r);
 void cv_noclip(Canvas *c);
 void cv_fill(Canvas *c, int x, int y, int w, int h, uint32_t col);
 void cv_rect(Canvas *c, Rect r, uint32_t col);
+/* the outline of the polygon of N points (XY: x0, y0, x1, y1...); a line */
+void cv_polyline(Canvas *c, const int *xy, int n, uint32_t col);
+void cv_line(Canvas *c, int x0, int y0, int x1, int y1, uint32_t col);
+/* a circle of radius R about (CX, CY), its outline */
+void cv_circle(Canvas *c, int cx, int cy, int r, uint32_t col);
 /* the shadows of R, T dots thick: raised (light top-left) or sunken */
 void cv_shadow(Canvas *c, Rect r, int t, int raised);
 /* an etched-in line around R, a frame's, with TITLE in a gap at the top left */
