@@ -44,6 +44,7 @@ option(XSPE_WITH_SDL3 "the binary opens a window, reads input and plays audio wi
 option(XSPE_WITH_FFMPEG "the media layer decodes the consoles' audio and pictures with FFmpeg, built from the source cpmfile.json pins (cmake/ffmpeg.cmake)" ON)
 
 option(XSPE_WITH_VULKAN "the binary has the Vulkan presenter (OFF: tools/ctil/resolute/nogpu, runs with --no-gpu only)" ON)
+option(XSPE_WITH_METAL "the binary has the Metal presenter (OFF: tools/ctil/resolute/nogpu/nogpu_mtl.c, runs with --no-gpu only)" ON)
 set(XSPE_HOST_C_FLAGS)
 set(XSPE_HOST_LINK_FLAGS)
 if(XSPE_HOST STREQUAL "i386")
@@ -68,8 +69,8 @@ elseif(XSPE_GPU STREQUAL "pica")
     set(xspe_gpu_resolutes pica,screen)
     set(xspe_dos_gpu_resolutes "")
 elseif(XSPE_GPU STREQUAL "mtl")
-    if(NOT APPLE)
-        message(FATAL_ERROR "XSPE_GPU=mtl requires an Apple platform")
+    if(XSPE_WITH_METAL AND NOT APPLE)
+        message(FATAL_ERROR "XSPE_GPU=mtl with XSPE_WITH_METAL=ON requires an Apple platform")
     endif()
     set(xspe_gpu_resolutes metal)
     set(xspe_dos_gpu_resolutes "")
@@ -111,7 +112,7 @@ endif()
 if(XSPE_HOST_MISSING)
     # src/files.cmake warned what the host lacks
     message(STATUS "XSPE_HOST=${XSPE_HOST} is incomplete: the emulator binary is not built")
-elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUAL "pica" OR XSPE_GPU STREQUAL "i915" OR XSPE_GPU STREQUAL "dx12" OR (XSPE_GPU STREQUAL "mtl" AND APPLE) OR NOT XSPE_WITH_VULKAN OR (XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB))
+elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUAL "pica" OR XSPE_GPU STREQUAL "i915" OR XSPE_GPU STREQUAL "dx12" OR (XSPE_GPU STREQUAL "mtl" AND (APPLE OR NOT XSPE_WITH_METAL)) OR NOT XSPE_WITH_VULKAN OR (XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB))
     set(kit_c ${CMAKE_BINARY_DIR}/${XSPE_PREFIX}.c)
     set(kit_lisp ${XSPE_LISP})
     # the PPU -> x86-64 plans, searched once per change of what they depend on
@@ -223,10 +224,15 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
     if(XSPE_VOODOO_GPU AND NOT XSPE_PLATFORM STREQUAL "dos" AND NOT XSPE_GPU STREQUAL "voodoo")
         set(xspe_resolutes ${xspe_resolutes},voodoo)
     endif()
+    if(XSPE_GPU STREQUAL "mtl")
+        set(xspe_gpu_limits_target mtl_limits)
+    else()
+        set(xspe_gpu_limits_target vk_limits)
+    endif()
     add_custom_command(OUTPUT ${kit_c}
         COMMAND ${CMAKE_COMMAND} -E env CTIL_WORKERS=${XSPE_CTIL_WORKERS} XSPE_SEARCH_CACHE=${xspe_search_cache}
             $<TARGET_FILE:ctil> --emit ${kit_c} ${xspe_ctil_cache_args} -R ${xspe_resolutes} --prefix ${XSPE_PREFIX} ${kit_lisp} ${XSPE_MAIN}
-        DEPENDS ctil vk_limits ${kit_lisp} ${XSPE_MAIN} ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
+        DEPENDS ctil ${xspe_gpu_limits_target} ${kit_lisp} ${XSPE_MAIN} ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
         COMMENT "ctil: the ${XSPE_MACHINE} machine to C"
         VERBATIM)
     if(XSPE_PLATFORM STREQUAL "dos")
@@ -240,9 +246,13 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
     elseif(XSPE_GPU STREQUAL "pica")
         set(xspe_gpu_rt ${xspe_rt}/pica/pica.c ${xspe_rt}/screen/screen.c)
     elseif(XSPE_GPU STREQUAL "mtl")
-        set(xspe_gpu_rt ${xspe_rt}/metal/metal.m ${xspe_rt}/metal/present.m)
-        set_source_files_properties(${xspe_rt}/metal/metal.m ${xspe_rt}/metal/present.m
-            PROPERTIES COMPILE_OPTIONS "-fno-objc-arc")
+        if(XSPE_WITH_METAL)
+            set(xspe_gpu_rt ${xspe_rt}/metal/metal.m ${xspe_rt}/metal/present.m ${xspe_rt}/metal/guest.c)
+            set_source_files_properties(${xspe_rt}/metal/metal.m ${xspe_rt}/metal/present.m
+                PROPERTIES COMPILE_OPTIONS "-fno-objc-arc")
+        else()
+            set(xspe_gpu_rt ${xspe_rt}/nogpu/nogpu_mtl.c)
+        endif()
     elseif(XSPE_GPU STREQUAL "dx12")
         set(xspe_gpu_rt ${xspe_rt}/dx12/dx12.c ${xspe_rt}/dx12/present.c)
     elseif(XSPE_WITH_VULKAN)
@@ -303,7 +313,7 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
     if(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUAL "pica" OR XSPE_GPU STREQUAL "i915" OR XSPE_GPU STREQUAL "mtl" OR XSPE_GPU STREQUAL "dx12")
         # the window without a Vulkan surface (tools/ctil/resolute/sdl3/sdl3.c)
         target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_SDL3_NO_VULKAN)
-        if(XSPE_GPU STREQUAL "mtl")
+        if(XSPE_GPU STREQUAL "mtl" AND XSPE_WITH_METAL)
             target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_SDL3_METAL)
         endif()
     elseif(XSPE_WITH_VULKAN)
@@ -315,20 +325,18 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         # the GPU the build's limits come from is the one the binary opens
         target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_VK_GPU=${XSPE_VK_GPU})
     endif()
-    if(XSPE_GPU STREQUAL "mtl")
-        add_dependencies(${XSPE_PREFIX} mtl_limits)
-    else()
-        add_dependencies(${XSPE_PREFIX} vk_limits)
-    endif()
+    add_dependencies(${XSPE_PREFIX} ${xspe_gpu_limits_target})
     # the unix resolute's host threads (src/sched, XSPE_THREADS_HOST)
     find_package(Threads REQUIRED)
     if(XSPE_GPU STREQUAL "mtl")
-        if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
-            target_link_libraries(${XSPE_PREFIX} PRIVATE "-framework Metal" "-framework QuartzCore"
-                "-framework Foundation" "-framework UIKit")
-        else()
-            target_link_libraries(${XSPE_PREFIX} PRIVATE "-framework Metal" "-framework QuartzCore"
-                "-framework Foundation" "-framework AppKit")
+        if(XSPE_WITH_METAL)
+            if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+                target_link_libraries(${XSPE_PREFIX} PRIVATE "-framework Metal" "-framework QuartzCore"
+                    "-framework Foundation" "-framework UIKit")
+            else()
+                target_link_libraries(${XSPE_PREFIX} PRIVATE "-framework Metal" "-framework QuartzCore"
+                    "-framework Foundation" "-framework AppKit")
+            endif()
         endif()
     elseif(XSPE_GPU STREQUAL "dx12")
         target_link_libraries(${XSPE_PREFIX} PRIVATE d3d12 dxgi dxguid ws2_32 iphlpapi)

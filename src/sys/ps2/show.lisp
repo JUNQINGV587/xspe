@@ -285,3 +285,14 @@
   (when (and (= *gs-mode* 1) (= *gs-hash-stale* 1) (/= *gs-image* 0))
     (setq *pic-hash* (gsvk:gsvk-picture-hash *gs-image* *pic-w* *pic-h*) *gs-hash-stale* 0))
   *pic-hash*)
+
+(defun ps2-gs-summary ()
+  "Print the GPU GS summary when running on Vulkan gsvk"
+  (say 0 "run: gs on the GPU: " (udec (gsvk:gsvk-drawn)) " primitives drawn there, " (udec (gsvk:gsvk-declined))
+       " left to the CPU (" (udec (gsvk:gsvk-declined-sampling)) " sample pages they write, " (udec (gsvk:gsvk-declined-targets))
+       " write FRAME and ZBUF on a shared page, " (udec (gsvk:gsvk-declined-psm)) " name a PSM with no format), "
+       (udec (gsvk:gsvk-dispatches))
+       " dispatches, " (udec (gsvk:gsvk-xfer-pixels)) " pixels transferred there, " (udec (gsvk:gsvk-xfer-declined))
+       " transfers left to the CPU's copy (their pixels may share words), " (udec (gsvk:gsvk-uploaded-pages))
+       " pages uploaded from it, " (udec *gs-pulls*) " reads back")
+  nil)

@@ -600,7 +600,7 @@
          -1)
         ((and (= *opt-fullscreen* 1) (build-case (:gpu-voodoo t) (:gpu-pica t) (t nil)))
          (option-error
-           (host-write-string "--fullscreen is the Vulkan presenter's, and this build shows its pictures on the platform's screen (XSPE_GPU=voodoo or pica)"))
+           (host-write-string "--fullscreen is not supported on this GPU host (XSPE_GPU=voodoo or pica)"))
          -1)
         ((and (>= *opt-net* 2) (= *opt-deterministic* 1) (build-has :net-host))
          (option-error

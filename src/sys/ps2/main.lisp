@@ -86,6 +86,7 @@
   "why GSVK-OPEN refused with R, after what the line said so far, and the line's end"
   (declare (type s32 r))
   (host-write-string (case r (-1 "the device has no shaderInt64") (-2 "the device layer did not make its memory")
+                       (-4 "this GPU host has no GS shader pair yet")
                        (t "a shader was not built")))
   (host-newline)
   nil)
@@ -173,13 +174,7 @@
          ", pictures " (udec sys.ps2::*pictures*) ", threads " (udec (sys.ps2::thr-count))
          ", syscalls " (udec sys.ps2::*kern-syscalls*))
     (unless (= sys.ps2::*gs-mode* 0)
-      (say 0 "run: gs on the GPU: " (udec (gsvk:gsvk-drawn)) " primitives drawn there, " (udec (gsvk:gsvk-declined))
-           " left to the CPU (" (udec (gsvk:gsvk-declined-sampling)) " sample pages they write, " (udec (gsvk:gsvk-declined-targets))
-           " write FRAME and ZBUF on a shared page, " (udec (gsvk:gsvk-declined-psm)) " name a PSM with no format), "
-           (udec (gsvk:gsvk-dispatches))
-           " dispatches, " (udec (gsvk:gsvk-xfer-pixels)) " pixels transferred there, " (udec (gsvk:gsvk-xfer-declined))
-           " transfers left to the CPU's copy (their pixels may share words), " (udec (gsvk:gsvk-uploaded-pages))
-           " pages uploaded from it, " (udec sys.ps2::*gs-pulls*) " reads back")
+      (sys.ps2::ps2-gs-summary)
       (when (= sys.ps2::*gs-mode* 2)
         (say 0 "run: gs check: " (udec sys.ps2::*gs-checks*) " pictures, " (udec sys.ps2::*gs-check-words*)
              " words of local memory differed, " (udec sys.ps2::*gs-check-far*) " of them far (float semantics, HLE), "

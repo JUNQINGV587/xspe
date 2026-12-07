@@ -15,3 +15,4 @@ tools/gui/*.o
 tools/gui/gui
 tools/gui/gui.exe
 tools/gui/fontgen
+build-mtl/
