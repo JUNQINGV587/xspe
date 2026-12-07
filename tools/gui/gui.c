@@ -11,6 +11,8 @@
 #include "asmhl.h"
 #include "voyager.h"
 #include "board.h"
+#include "sexp.h"
+#include "lgraph.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -155,6 +157,7 @@ typedef struct {
 	Row *rows;
 	int nrows, rcap;
 	int ncols, top, follow, sel, list, hl; /* hl: 1 assembly, 2 Lisp, in the highlighters' colours */
+	int mark0, nmark; /* the lines mark0..mark0+nmark-1 on a tint (the Viewer's chosen form) */
 } Pane;
 
 typedef struct {
@@ -312,6 +315,8 @@ static void draw_pane(Canvas *c, Pane *p, int enabled)
 			col = C_SELTEXT;
 		}
 		int font = p->fonts[rw.line];
+		if (p->nmark && rw.line >= p->mark0 && rw.line < p->mark0 + p->nmark && !(p->list && rw.line == p->sel))
+			cv_fill(c, in.x + 1, y, in.w - 2, lh, 0xffffcc);
 		if (p->hl) {
 			hl_text(c, in.x + 4, y, p->lines[rw.line], rw.off, rw.len, p->hl == 2);
 		} else if (rw.len < 0) {
@@ -602,14 +607,15 @@ static void draw_editor(Canvas *c, Editor *e, int focus)
 /* ---- the application ---- */
 
 /* the notebook's tabs, and the Kit manager's own: short words, a tooltip saying more */
-enum { TAB_WELCOME, TAB_KITS, TAB_BOARD, TAB_EXPLORE, TAB_VIEW, NTABS };
-static const char *const tab_name[NTABS] = {"Home", "Kits", "Board", "Explore", "Viewer"};
+enum { TAB_WELCOME, TAB_KITS, TAB_BOARD, TAB_EXPLORE, TAB_VIEW, TAB_ISA, NTABS };
+static const char *const tab_name[NTABS] = {"Home", "Kits", "Board", "Explore", "Viewer", "ISA"};
 static const char *const tab_tip[NTABS] = {
 	"Welcome: the source tree and the build folder",
 	"Kit manager: choose a console, configure it, read about it, build its kit",
 	"Board: the console's parts; choose one to read its Lisp in the Viewer",
 	"Compiler Explorer: a built kit's host code for guest assembly",
-	"Viewer: the console's Lisp files, highlighted"};
+	"Viewer: the console's Lisp files, as text or as a graph of a form",
+	"ISA: each ISA's instructions, their encodings and their behaviour, read from src/isa"};
 enum { SUB_CONF, SUB_DESC, SUB_LOG, NSUB };
 static const char *const sub_name[NSUB] = {"Config", "Info", "Log"};
 static const char *const sub_tip[NSUB] = {"Configuration: the mode and the Vulkan limits",
@@ -665,6 +671,26 @@ typedef struct {
 	char file_label[192];
 	char (*vpaths)[160];
 	int nvpaths;
+	/* the file's Lisp read (sexp.h): its top-level forms (vforms, the option menu b_form), the one chosen (vform,
+	   -1: none), shown as text or as a graph (vgraph, lgraph.h) panned to (panx, pany), and the places the
+	   definitions followed came from (hist) */
+	SxFile *vsx;
+	char vrel[160];
+	Pane vforms;
+	Button b_form, b_vmode, b_back;
+	char form_label[160];
+	int vform, vgraph, panx, pany, gdrag, gdx, gdy;
+	Graph graph;
+	Rect gview, glegend;
+	struct {
+		char rel[160];
+		int form, graph;
+	} hist[32];
+	int nhist;
+	/* the ISA tab (isa.c): the graph of the behaviour of the entry chosen */
+	Graph igraph;
+	int ipanx, ipany;
+	Rect iview;
 	/* the tooltip: the pointer, when it last moved, and whether the tip shows */
 	int mx, my, tipon;
 	double moved;
@@ -765,10 +791,21 @@ static void layout_board_view(App *a, Rect P, int bh, int g)
 {
 	int fh = font_h(FONT_R);
 	a->boardr = (Rect){P.x, P.y + fh + g, P.w, P.h - fh - g};
-	int lw = text_width("File:", -1, FONT_B) + 6;
+	int small = draw_is_small(), lw = text_width("Form:", -1, FONT_B) + 6;
 	a->b_file.r = (Rect){P.x + lw, P.y, P.w - lw, bh};
 	a->vfiles.r = (Rect){P.x + lw + BV, P.y + bh, P.w - lw - 2 * BV, P.h - bh - BV};
-	a->vtext.r = (Rect){P.x, P.y + bh + g, P.w, P.h - bh - g};
+	/* the form: its option menu, the text/graph switch, Back */
+	int y2 = P.y + bh + (small ? 2 : 4);
+	int mw = text_width("Graph", -1, FONT_B) + 8 + (small ? 0 : 16), kw = bw(&a->b_back, 0) + (small ? 0 : 16);
+	a->b_back.r = (Rect){P.x + P.w - kw, y2, kw, bh};
+	a->b_vmode.r = (Rect){a->b_back.r.x - (small ? 2 : 6) - mw, y2, mw, bh};
+	a->b_form.r = (Rect){P.x + lw, y2, a->b_vmode.r.x - (small ? 2 : 8) - P.x - lw, bh};
+	a->vforms.r = (Rect){P.x + lw + BV, y2 + bh, P.w - lw - 2 * BV, P.y + P.h - y2 - bh - BV};
+	int ty = y2 + bh + g;
+	a->vtext.r = (Rect){P.x, ty, P.w, P.y + P.h - ty};
+	int lh = graph_legend_height(P.w - 2 * BV - 8);
+	a->gview = (Rect){P.x + BV, ty + BV, P.w - 2 * BV, P.y + P.h - ty - 2 * BV - lh - (small ? 3 : 8)};
+	a->glegend = (Rect){P.x + BV + 4, a->gview.y + a->gview.h + (small ? 2 : 4), P.w - 2 * BV - 8, lh};
 }
 
 /* the small screen's own UI (DOS's 320x200, or an X11 window as small): 8x8 letters, margins of a few dots,
@@ -1078,13 +1115,34 @@ static void draw_board(App *a)
 		   a->parts.n <= 256 ? a->hits : NULL);
 }
 
+/* a graph in its sunken box R: the graph in VIEW, the legend in LEG */
+static void draw_graph_box(Canvas *c, Rect r, Rect view, Rect leg, const Graph *g, int panx, int pany)
+{
+	cv_shadow(c, r, BV, 0);
+	cv_fill(c, r.x + BV, r.y + BV, r.w - 2 * BV, r.h - 2 * BV, C_FIELD);
+	graph_draw(c, view, g, panx, pany);
+	cv_fill(c, view.x, view.y + view.h, view.w, 1, C_BOTTOM);
+	graph_legend(c, leg);
+}
+
 static void draw_view(App *a)
 {
 	Canvas *c = &a->cv;
 	a->b_file.enabled = a->vfiles.n > 0;
 	draw_label(c, a->b_file.r, "File:");
 	draw_option(c, &a->b_file);
-	draw_pane(c, &a->vtext, 1);
+	a->b_form.enabled = a->vforms.n > 0;
+	draw_label(c, a->b_form.r, "Form:");
+	draw_option(c, &a->b_form);
+	a->b_vmode.label = a->vgraph ? "Text" : "Graph";
+	a->b_vmode.enabled = a->vform >= 0;
+	a->b_back.enabled = a->nhist > 0;
+	draw_button(c, &a->b_vmode, 0);
+	draw_button(c, &a->b_back, 0);
+	if (a->vgraph && a->vform >= 0)
+		draw_graph_box(c, a->vtext.r, a->gview, a->glegend, &a->graph, a->panx, a->pany);
+	else
+		draw_pane(c, &a->vtext, 1);
 }
 
 static void draw_explore(App *a)
@@ -1106,6 +1164,21 @@ static void draw_explore(App *a)
 	a->b_translate.enabled = a->xpid == 0 && a->kitsel >= 0;
 	draw_button(c, &a->b_refresh, 0);
 	draw_button(c, &a->b_translate, 1);
+}
+
+/* a graph node's tooltip: its kind, and what choosing it does */
+static const char *node_tip(App *a, const Graph *g, Rect view, int panx, int pany, int x, int y)
+{
+	int tog, i = graph_hit(g, view, panx, pany, x, y, &tog);
+	if (i < 0)
+		return NULL;
+	const GNode *q = &g->v[i];
+	const char *what = (q->kind == G_SYM || q->kind == G_CALL) && !tog ? "choose it to go to its definition"
+			 : q->nkids ? (q->closed ? "choose it to open its subtree" : "choose it to close its subtree")
+				    : "";
+	snprintf(a->tipbuf, sizeof a->tipbuf, "%s (%s) line %d%s%s", q->text, graph_kind_name(q->kind),
+		 q->sx ? q->sx->line : 0, *what ? ": " : "", what);
+	return a->tipbuf;
 }
 
 /* the tooltip for the point (X, Y): a tab's, a button's, a radio button's, a part's; NULL where there is none */
@@ -1148,8 +1221,14 @@ static const char *hit_tip(App *a, int x, int y)
 		if (draw_is_small())
 			bs[n++] = &a->b_kit;
 	}
-	if (a->tab == TAB_VIEW)
-		bs[n++] = &a->b_file;
+	if (a->tab == TAB_VIEW) {
+		bs[n++] = &a->b_file, bs[n++] = &a->b_form, bs[n++] = &a->b_vmode, bs[n++] = &a->b_back;
+		if (a->vgraph && a->vform >= 0 && inside(a->gview, x, y)) {
+			const char *t = node_tip(a, &a->graph, a->gview, a->panx, a->pany, x, y);
+			if (t)
+				return t;
+		}
+	}
 	for (int i = 0; i < n; i++)
 		if (bs[i]->tip && inside(bs[i]->r, x, y))
 			return bs[i]->tip;
@@ -1206,6 +1285,32 @@ static void draw(App *a)
 		draw_tip(a);
 }
 
+static void viewer_form(App *a, int i);
+
+/* a top-level form's line in the Form list: its line, its head and its name ("120 defa64 add-32") */
+static void form_title(const Sx *x, char *out, size_t size)
+{
+	char h[64] = "", n[96] = "";
+	if (x && x->kind == SX_LIST && x->n) {
+		if (x->kids[0]->text)
+			snprintf(h, sizeof h, "%s", x->kids[0]->text);
+		if (x->n > 1) {
+			const Sx *y = x->kids[1];
+			while (y->kind == SX_PREFIX && y->n)
+				y = y->kids[0];
+			if (y->text)
+				snprintf(n, sizeof n, " %s", y->text);
+			else if (y->kind == SX_LIST && y->n && y->kids[0]->text)
+				snprintf(n, sizeof n, " (%s", y->kids[0]->text);
+		}
+	} else if (x && x->text) {
+		snprintf(h, sizeof h, "%.60s", x->text);
+	}
+	for (char *p = h; *p; p++)
+		*p = (char)(*p >= 'A' && *p <= 'Z' ? *p + 32 : *p);
+	snprintf(out, size, "%d: %s%s", x ? x->line : 0, h, n);
+}
+
 /* the Viewer shows REL (a path under src/), highlighted as Lisp; it joins the File list when new */
 static void viewer_open(App *a, const char *rel)
 {
@@ -1246,6 +1351,114 @@ static void viewer_open(App *a, const char *rel)
 	pane_clamp(&a->vtext);
 	snprintf(a->file_label, sizeof a->file_label, "%s", rel);
 	a->tab = TAB_VIEW;
+	/* its forms, read; the first definition chosen */
+	snprintf(a->vrel, sizeof a->vrel, "%s", rel);
+	sx_free(a->vsx);
+	a->vsx = sx_read_file(path);
+	pane_clear(&a->vforms);
+	a->vform = -1;
+	int first = -1;
+	for (int i = 0; i < sx_count(a->vsx); i++) {
+		char l[160];
+		form_title(sx_form(a->vsx, i), l, sizeof l);
+		pane_add(&a->vforms, l, C_TEXT, FONT_R);
+		char h[64];
+		if (first < 0 && sx_head(sx_form(a->vsx, i), h, sizeof h) && !strncmp(h, "def", 3) &&
+		    strcmp(h, "defpackage"))
+			first = i;
+	}
+	viewer_form(a, first >= 0 ? first : sx_count(a->vsx) ? 0 : -1);
+}
+
+/* the pan kept inside the graph's picture */
+static void pan_clamp(const Graph *g, Rect view, int *panx, int *pany)
+{
+	int m = draw_is_small() ? 6 : 16;
+	int mx = g->w + m - view.w, my = g->h + m - view.h;
+	if (*panx > mx)
+		*panx = mx;
+	if (*pany > my)
+		*pany = my;
+	if (*panx < 0)
+		*panx = 0;
+	if (*pany < 0)
+		*pany = 0;
+}
+
+/* a graph of FORM for VIEW: subtrees closed past twice the rows it shows, the root in sight */
+static void graph_for(Graph *g, const Sx *form, Rect view, int *panx, int *pany)
+{
+	int rows = view.h / (font_h(FONT_R) + (draw_is_small() ? 6 : 13));
+	graph_build(g, form, rows * 2 > 12 ? rows * 2 : 12);
+	*panx = 0;
+	*pany = g->n ? g->v[0].y - view.h / 3 : 0;
+	pan_clamp(g, view, panx, pany);
+}
+
+/* the Viewer's form I: marked in the text, scrolled to, its graph made */
+static void viewer_form(App *a, int i)
+{
+	const Sx *x = sx_form(a->vsx, i);
+	a->vform = x ? i : -1;
+	a->vforms.sel = a->vform;
+	a->vtext.nmark = 0;
+	if (!x) {
+		snprintf(a->form_label, sizeof a->form_label, "(no forms)");
+		a->vgraph = 0;
+		return;
+	}
+	form_title(x, a->form_label, sizeof a->form_label);
+	int lines = 1;
+	const char *t = sx_text(a->vsx);
+	for (int k = x->off; k < x->end; k++)
+		lines += t[k] == '\n';
+	a->vtext.mark0 = x->line - 1, a->vtext.nmark = lines;
+	int r = 0;
+	while (r < a->vtext.nrows && a->vtext.rows[r].line < x->line - 1)
+		r++;
+	a->vtext.top = r > 2 ? r - 2 : 0;
+	a->vtext.follow = 0;
+	pane_clamp(&a->vtext);
+	graph_for(&a->graph, x, a->gview, &a->panx, &a->pany);
+}
+
+/* the definition of the symbol NAME in the tree (sexp.h's index): its file in the Viewer, its form chosen */
+static void viewer_jump(App *a, const char *sym)
+{
+	char file[256], name[128];
+	snprintf(name, sizeof name, "%s", sym); /* SYM is in the file's forms, which a new file frees */
+	int line;
+	if (!sx_find_def(a->src.buf, name, a->vrel, file, sizeof file, &line)) {
+		snprintf(a->status, sizeof a->status, "%s: no (def... %s) in the tree's Lisp", name, name);
+		return;
+	}
+	if (a->nhist == (int)(sizeof a->hist / sizeof *a->hist)) {
+		memmove(a->hist, a->hist + 1, sizeof a->hist - sizeof *a->hist);
+		a->nhist--;
+	}
+	snprintf(a->hist[a->nhist].rel, sizeof a->hist[a->nhist].rel, "%s", a->vrel);
+	a->hist[a->nhist].form = a->vform;
+	a->hist[a->nhist].graph = a->vgraph;
+	a->nhist++;
+	int g = a->vgraph;
+	if (strcmp(file, a->vrel))
+		viewer_open(a, file);
+	int f = sx_form_at_line(a->vsx, line);
+	if (f >= 0)
+		viewer_form(a, f);
+	a->vgraph = g && a->vform >= 0;
+	snprintf(a->status, sizeof a->status, "%s: src/%s:%d (Back returns)", name, file, line);
+}
+
+static void viewer_back(App *a)
+{
+	if (!a->nhist)
+		return;
+	a->nhist--;
+	if (strcmp(a->hist[a->nhist].rel, a->vrel))
+		viewer_open(a, a->hist[a->nhist].rel);
+	viewer_form(a, a->hist[a->nhist].form);
+	a->vgraph = a->hist[a->nhist].graph && a->vform >= 0;
 }
 
 /* the File list: the parts' Lisp files of the chosen console */
@@ -1267,6 +1480,11 @@ static void viewer_files(App *a)
 	}
 	pane_clear(&a->vtext);
 	pane_add(&a->vtext, "; choose a file above, or a part on the Board", 0x5a7a5a, FONT_R);
+	sx_free(a->vsx);
+	a->vsx = NULL;
+	a->vrel[0] = 0;
+	pane_clear(&a->vforms);
+	viewer_form(a, -1);
 	snprintf(a->file_label, sizeof a->file_label, "(%d files)", a->nvpaths);
 }
 
@@ -1835,6 +2053,13 @@ static void app_init(App *a, const char *self, const char *src, const char *mach
 	a->b_file.tip = "The file shown: choose another of the console's Lisp files";
 	a->b_file.enabled = 1;
 	a->vfiles.list = 1;
+	a->vforms.list = 1;
+	a->vform = -1;
+	a->b_form.label = a->form_label;
+	a->b_form.tip = "The form chosen: one of the file's top-level forms (also: choose a line of the text)";
+	a->b_vmode.tip = "Show the chosen form as text, or as a graph (choose a symbol to go to its definition)";
+	a->b_back.label = "Back";
+	a->b_back.tip = "Back to where the last definition was followed from";
 	a->b_build.label = "Build";
 	a->b_build.tip = "Build the kit with cc, no CMake: the log shows each command";
 	a->b_stop.label = "Stop";
@@ -1932,6 +2157,8 @@ static int pane_press(App *a, Pane *p, int x, int y)
 				choose(a, p->rows[row].line);
 			else if (p == &a->vfiles)
 				viewer_open(a, a->vpaths[p->rows[row].line]);
+			else if (p == &a->vforms)
+				viewer_form(a, p->rows[row].line);
 			else
 				explore_choose(a, p->rows[row].line);
 		}
@@ -1960,7 +2187,7 @@ static int shown(const App *a, const Pane *p)
 {
 	if (a->popup)
 		return p == a->popup;
-	if (p == &a->list || p == &a->vfiles || (p == &a->kits && draw_is_small()))
+	if (p == &a->list || p == &a->vfiles || p == &a->vforms || (p == &a->kits && draw_is_small()))
 		return 0;
 	return p == &a->comp ? a->view == SUB_DESC : p == &a->log ? a->view == SUB_LOG : 1;
 }
@@ -1975,6 +2202,10 @@ static void wheel(App *a, int x, int y, int d)
 			pp[i]->follow = pp[i] == &a->log && pp[i]->top >= pp[i]->nrows - visible(pp[i]);
 			pane_clamp(pp[i]);
 		}
+	if (a->tab == TAB_VIEW && a->vgraph && !a->popup && inside(a->gview, x, y)) {
+		a->pany += d * 3 * (font_h(FONT_R) + 8);
+		pan_clamp(&a->graph, a->gview, &a->panx, &a->pany);
+	}
 	if (a->tab == TAB_EXPLORE && !a->popup && inside(a->ed.r, x, y)) {
 		a->ed.top += d * 3;
 		if (a->ed.top > a->ed.n - ed_rows(&a->ed))
@@ -1991,6 +2222,68 @@ static int button_press(App *a, Button *b, int x, int y)
 	b->armed = 1;
 	a->pressed = b;
 	return 1;
+}
+
+/* a press in a graph: a symbol or a call's name goes to its definition, a node's marker (or any other node with a
+   subtree) opens or closes its subtree, elsewhere the pointer drags the picture */
+static void graph_press(App *a, Graph *g, Rect view, int *panx, int *pany, int x, int y)
+{
+	int tog, i = graph_hit(g, view, *panx, *pany, x, y, &tog);
+	const GNode *q = i >= 0 ? &g->v[i] : NULL;
+	const Sx *name = !q || !q->sx ? NULL
+		       : q->kind == G_SYM && q->sx->kind == SX_SYM ? q->sx
+		       : q->kind == G_CALL && q->sx->kind == SX_LIST && q->sx->n ? q->sx->kids[0]
+		       : q->kind == G_CALL && q->sx->kind == SX_PREFIX && q->sx->n && q->sx->kids[0]->kind == SX_LIST
+			   ? q->sx->kids[0]->kids[0]
+			   : NULL;
+	if (q && !tog && name && name->kind == SX_SYM) {
+		viewer_jump(a, name->text);
+		return;
+	}
+	if (q && q->nkids) {
+		graph_toggle(g, i);
+		pan_clamp(g, view, panx, pany);
+		return;
+	}
+	a->gdrag = 1, a->gdx = x, a->gdy = y;
+}
+
+/* a press on the Viewer's text: its line's form chosen; on a symbol of the form chosen already, its definition */
+static void text_press(App *a, int x, int y)
+{
+	Pane *p = &a->vtext;
+	Rect in = inner(p);
+	int row = p->top + (y - in.y - 2) / line_h(p);
+	if (row < 0 || row >= p->nrows)
+		return;
+	int line = p->rows[row].line;
+	int f = sx_form_at_line(a->vsx, line + 1);
+	if (f < 0)
+		return;
+	if (f != a->vform) {
+		int top = p->top;
+		viewer_form(a, f);
+		p->top = top; /* the text stays where it was */
+		pane_clamp(p);
+		return;
+	}
+	const char *l = p->lines[line];
+	int len = (int)strlen(l), col = p->rows[row].off + (x - in.x - 4) / font_w(FONT_R);
+	if (col < 0 || col >= len)
+		return;
+	const char *stop = " \t()'`,;\"";
+	if (strchr(stop, l[col]))
+		return;
+	int b = col, e = col;
+	while (b > 0 && !strchr(stop, l[b - 1]))
+		b--;
+	while (e < len && !strchr(stop, l[e]))
+		e++;
+	char w[128];
+	snprintf(w, sizeof w, "%.*s", e - b, l + b);
+	if (w[0] == ':' || w[0] == '#' || (w[0] >= '0' && w[0] <= '9'))
+		return;
+	viewer_jump(a, w);
 }
 
 static void press(App *a, int x, int y)
@@ -2064,8 +2357,19 @@ static void press(App *a, int x, int y)
 				return;
 			}
 	} else if (a->tab == TAB_VIEW) {
-		if (button_press(a, &a->b_file, x, y))
+		if (button_press(a, &a->b_file, x, y) || button_press(a, &a->b_form, x, y) ||
+		    button_press(a, &a->b_vmode, x, y) || button_press(a, &a->b_back, x, y))
 			return;
+		if (a->vgraph && a->vform >= 0) {
+			if (inside(a->gview, x, y))
+				graph_press(a, &a->graph, a->gview, &a->panx, &a->pany, x, y);
+			return;
+		}
+		Rect in = inner(&a->vtext);
+		if (inside(in, x, y) && a->vsx) {
+			text_press(a, x, y);
+			return;
+		}
 		pane_press(a, &a->vtext, x, y);
 	} else {
 		if (button_press(a, &a->b_translate, x, y) || button_press(a, &a->b_refresh, x, y) ||
@@ -2084,6 +2388,7 @@ static void press(App *a, int x, int y)
 static void release(App *a, int x, int y)
 {
 	a->drag = NULL;
+	a->gdrag = 0;
 	Button *b = a->pressed;
 	a->pressed = NULL;
 	if (!b)
@@ -2110,9 +2415,13 @@ static void release(App *a, int x, int y)
 		explore_choose(a, a->kitsel);
 	} else if (b == &a->b_quit) {
 		a->quit = 1;
-	} else if (b == &a->b_console || b == &a->b_kit || b == &a->b_file) {
+	} else if (b == &a->b_vmode) {
+		a->vgraph = !a->vgraph && a->vform >= 0;
+	} else if (b == &a->b_back) {
+		viewer_back(a);
+	} else if (b == &a->b_console || b == &a->b_kit || b == &a->b_file || b == &a->b_form) {
 		/* the list pops up with the choice in sight */
-		Pane *p = b == &a->b_console ? &a->list : b == &a->b_kit ? &a->kits : &a->vfiles;
+		Pane *p = b == &a->b_console ? &a->list : b == &a->b_kit ? &a->kits : b == &a->b_file ? &a->vfiles : &a->vforms;
 		a->popup = p;
 		p->top = p->sel - visible(p) / 2;
 		pane_clamp(p);
@@ -2137,7 +2446,13 @@ static void key(App *a, int ks, const char *text, int n)
 			choose(a, a->cur + (ks == K_UP ? -1 : 1));
 		else if (a->tab == TAB_EXPLORE && (ks == K_UP || ks == K_DOWN))
 			explore_choose(a, a->kitsel + (ks == K_UP ? -1 : 1));
-		else if (a->tab == TAB_KITS && ks == K_RETURN)
+		else if (a->tab == TAB_VIEW && a->vgraph && (ks == K_UP || ks == K_DOWN || ks == K_LEFT || ks == K_RIGHT ||
+							     ks == K_PGUP || ks == K_PGDN)) {
+			int st = font_h(FONT_R) * 3;
+			a->panx += ks == K_LEFT ? -st : ks == K_RIGHT ? st : 0;
+			a->pany += ks == K_UP ? -st : ks == K_DOWN ? st : ks == K_PGUP ? -a->gview.h : ks == K_PGDN ? a->gview.h : 0;
+			pan_clamp(&a->graph, a->gview, &a->panx, &a->pany);
+		} else if (a->tab == TAB_KITS && ks == K_RETURN)
 			build_start(a);
 		else if (a->tab == TAB_EXPLORE && ks == K_RETURN)
 			explore_start(a);
@@ -2204,6 +2519,18 @@ static int readable(int fd)
 	return select(fd + 1, &r, NULL, NULL, &tv) > 0;
 }
 
+static void graph_drag(App *a, int x, int y)
+{
+	int *px = &a->panx, *py = &a->pany;
+	Graph *g = &a->graph;
+	Rect v = a->gview;
+	if (a->tab == TAB_ISA)
+		px = &a->ipanx, py = &a->ipany, g = &a->igraph, v = a->iview;
+	*px -= x - a->gdx, *py -= y - a->gdy;
+	a->gdx = x, a->gdy = y;
+	pan_clamp(g, v, px, py);
+}
+
 /* one event of the screen's */
 static int on_event(App *a, const Ev *e)
 {
@@ -2224,6 +2551,10 @@ static int on_event(App *a, const Ev *e)
 		}
 		if (a->drag) {
 			pane_drag(a, e->y);
+			return 1;
+		}
+		if (a->gdrag) {
+			graph_drag(a, e->x, e->y);
 			return 1;
 		}
 		if (a->pressed) {
@@ -2401,7 +2732,8 @@ int main(int argc, char **argv)
 	int jobs = 0, cfg = 0, list = 0, desc = 0, build = 0, w = 1100, h = 760, ndefs = 0, tab = 0, translate = 0;
 	double angle = 0.6;
 	int vga = 0, popup = 0, sub = -1, tipx = -1, tipy = -1;
-	const char *openp = NULL;
+	const char *openp = NULL, *formp = NULL;
+	int graph = 0, nclick = 0, clicks[16];
 	const char *kitarg = NULL;
 	const char **defs = calloc((size_t)argc + 1, sizeof *defs);
 	for (int i = 1; i < argc; i++) {
@@ -2461,6 +2793,14 @@ int main(int argc, char **argv)
 			sub = !strcmp(t, "config") ? SUB_CONF : !strcmp(t, "log") ? SUB_LOG : SUB_DESC;
 		} else if (!strcmp(s, "--open") && more) {
 			openp = argv[++i];
+		} else if (!strcmp(s, "--form") && more) {
+			formp = argv[++i];
+		} else if (!strcmp(s, "--click") && more) {
+			/* a press and its release at X,Y after the rest is set up (up to 8, in turn) */
+			if (nclick < 8 && sscanf(argv[++i], "%d,%d", &clicks[2 * nclick], &clicks[2 * nclick + 1]) == 2)
+				nclick++;
+		} else if (!strcmp(s, "--graph")) {
+			graph = 1;
 		} else if (!strcmp(s, "--tip") && more) {
 			if (sscanf(argv[++i], "%d,%d", &tipx, &tipy) != 2) {
 				fprintf(stderr, "gui: --tip wants X,Y\n");
@@ -2551,8 +2891,33 @@ int main(int argc, char **argv)
 			explore_choose(a, i);
 	if (sub >= 0)
 		a->view = sub;
+	if (openp || formp || graph)
+		canvas_size(a, w, h); /* the Viewer's graph is made for its room */
 	if (openp)
 		viewer_open(a, openp);
+	if (formp) {
+		/* the form named FORMP (its second element), or the one on line FORMP */
+		for (int i = 0; i < sx_count(a->vsx); i++) {
+			const Sx *x = sx_form(a->vsx, i);
+			char n[128] = "";
+			if (x->kind == SX_LIST && x->n > 1)
+				sx_name(x->kids[1], n, sizeof n);
+			if (!strcasecmp(n, formp) || atoi(formp) == x->line) {
+				viewer_form(a, i);
+				break;
+			}
+		}
+	}
+	if (graph)
+		a->vgraph = a->vform >= 0;
+	if (nclick) {
+		a->tab = tab;
+		for (int i = 0; i < nclick; i++) {
+			press(a, clicks[2 * i], clicks[2 * i + 1]);
+			release(a, clicks[2 * i], clicks[2 * i + 1]);
+		}
+		tab = a->tab;
+	}
 	if (tipx >= 0)
 		a->mx = tipx, a->my = tipy, a->tipon = 1;
 	if (shotp)
