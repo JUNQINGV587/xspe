@@ -91,11 +91,12 @@ The convention is `lower.c`'s. The ISA knows only `r254`.
 | `r8` | Where the caller wants a struct or union result: the callee copies it there and returns this address in `r0`. |
 | `r9` | The address of the arguments that are not in registers: the named ones after the eighth, then the variable ones, in an area of the caller's frame. |
 | `r16` to `r79` | The values of the expression that is worked out: the value at depth d is in r(16 + d). A call keeps the values below its depth in the frame. |
+| `r252` | The thread pointer: the host sets it in each thread, and no instruction writes it |
 | `r254` | The return address |
 | `r255` | The stack pointer. A frame is a multiple of 16 bytes: the return address, the kept values, then each parameter and local object. |
 
 A scalar parameter or local object whose address is not taken can live in
-a register, `r80` to `r252`, for as long as it is live. The analysis is in
+a register, `r80` to `r251`, for as long as it is live. The analysis is in
 `lower.c`, "objects in registers":
 
 - Each node of a function has a position, in the order in which the code
@@ -147,6 +148,14 @@ address of the code after it, the values a call keeps kept in the frame;
 their usual arithmetic conversions, then the floating comparisons, which
 raise nothing; an integer pair is refused. `__builtin_bswap16`, `32` and `64`
 swap ever wider halves with shifts and masks (the bitcode has no byte swap).
+
+An object declared `_Thread_local`, `thread_local` or `__thread` is each
+thread's own: its address is `r252` plus its place in the thread's block.
+The block holds the objects with an initialiser, then the others; the image
+ends with the first ones' initial values, which a new thread's block starts
+from, the rest zero (`--bitcode` says the block's size, its alignment and
+where the values are). Such an object's address is no constant, so no static
+initialiser holds it.
 
 A function with `__attribute__((constructor))` or `constructor(N)` is a
 constructor. xcc defines `__xcc_ctors`, an array of their addresses in the

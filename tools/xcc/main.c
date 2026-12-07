@@ -279,6 +279,10 @@ code(struct cf_unit **u, uint32_t nu, const struct cc_target *tg, uint64_t base,
 		for (i = 0; i < img.nsym; i++)
 			sb_printf(&out, "%s %s %08llx\n", img.sym[i].func ? "function" :
 			    "object", img.sym[i].name, (unsigned long long)img.sym[i].addr);
+		if (img.tls_size)
+			sb_printf(&out, "thread-local block %u bytes, aligned to %u, its first %u "
+			    "from %08llx\n", img.tls_size, img.tls_align, img.tls_init_size,
+			    (unsigned long long)img.tls_init);
 	}
 	if (to == NULL) {
 		fputs(sb_str(&out), stdout);

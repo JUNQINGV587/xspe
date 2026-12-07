@@ -187,6 +187,7 @@ struct cf_syms {
 	uint8_t *addr_taken, *assigned;
 	int64_t *val;			/* enum constants */
 	uint32_t *decl;			/* AST node */
+	uint8_t *tls;			/* an object of thread storage duration */
 	uint32_t *ctor;			/* a constructor function: its priority
 					 * + 1, CS_CTOR_LAST without one; 0 not */
 	uint32_t n, cap;
@@ -270,6 +271,12 @@ struct cc_image {
 		int func;
 	} *sym;				/* what is not static */
 	uint32_t nsym;
+	/* thread storage: each thread's block is tls_size bytes, aligned to
+	 * tls_align, whose first tls_init_size are a copy of the bytes at the
+	 * image address tls_init, the rest zero; an object's address is the
+	 * thread pointer (r252) plus its place in the block */
+	uint64_t tls_init;
+	uint32_t tls_init_size, tls_size, tls_align;
 };
 /* flags: CC_LOWER_REGS, objects in registers; CC_LOWER_KEEP_GOING (-k),
  * every refusal said and no image */
