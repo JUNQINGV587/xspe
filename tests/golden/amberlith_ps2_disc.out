@@ -1,4 +1,4 @@
-summary: passed=365 failed=1 skipped=12 crashed=0
+summary: passed=367 failed=1 skipped=12 crashed=0
 skip selfcheck: nan never compares equal (unavailable)
 skip selfcheck: no budget is large enough to accept a nan (unavailable)
 skip selfcheck: absolute tolerance never accepts a nan (unavailable)

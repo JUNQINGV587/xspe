@@ -1,4 +1,4 @@
-cut after 60000000000 instructions, 720 cases reported, the last one last
+cut after 60000000000 instructions, 722 cases reported, the last one last
 pass selfcheck: integer arithmetic
 pass selfcheck: ulp neighbours are one apart
 pass selfcheck: ulp zero tolerance rejects a neighbour
@@ -198,6 +198,8 @@ pass support: the checks that record a crash for this run take it back
 pass support: the words retry and nojournal ask for what they say and nothing else
 pass support: the journal keeps the words that change a report, in one order
 pass support: the word hang asks for the cases that hang, and only beside retry for both
+pass support: the word deterministic asks for one thread of one core, and no other does
+pass support: a run's work is spread over the machine's cores, and deterministic makes them one
 pass support: baseline: samples that agree get the threshold, around their median
 pass support: baseline: a case that runs at two speeds gets one and a half its spread
 pass support: baseline: the slow speed is no move, past it is

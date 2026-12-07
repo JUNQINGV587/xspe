@@ -12,22 +12,22 @@ set(XSPE_AMBERLITH_PS3 "amberlith-ps3-1.30.0.iso=c56d8f3457d951fbea9e0246f9b18d6
 # The Vita's VPK: the same release v1.30.0, which carries it with its .sha256.
 set(XSPE_AMBERLITH_VITA_RELEASE "https://github.com/scarletnx/amberlith/releases/tag/v1.30.0")
 set(XSPE_AMBERLITH_VPK "amberlith-1.30.0.vpk=7c65152aed9736071ae3ca98e32deec5323c70de22dce999738af40cf87c9440")
-# Where amberlith_ps3_disc cuts the PS3's run: its 720th case, "wimsy: level 2 as asked passes near and far,
-# ...", one of the judge's Wimsy references, ends after 40 and before 50 billion instructions, and the 721st
-# is still running at 100 billion: at 60 billion, about three minutes, the run has reported the first 720.
+# Where amberlith_ps3_disc cuts the PS3's run: its 722nd case, "wimsy: level 2 as asked passes near and far,
+# ...", one of the judge's Wimsy references, ends after 50 and before 55 billion instructions, and the 723rd
+# is still running at 100 billion: at 60 billion, about two minutes of CPU, the run has reported the first 722.
 set(XSPE_AMBERLITH_PS3_INSNS 60000000000)
-# Where amberlith_vita_vpk cuts the Vita's run: at 15 billion instructions it has reported its first 714
+# Where amberlith_vita_vpk cuts the Vita's run: at 15 billion instructions it has reported its first 716
 # cases, the last "wimsy: sprites cover one another in order, ..."; the judge's Wimsy references after it take
-# longer: 717 cases are reported at 20 billion, 719 at 30, 720 at 60. 15 billion is about a minute of CPU
-# recompiled, two interpreted.
+# longer: 719 cases are reported at 20 billion, 721 at 30, 722 at 60. 15 billion is about a minute of CPU
+# recompiled, under three interpreted.
 set(XSPE_AMBERLITH_VITA_INSNS 15000000000)
 # The 3DS's build amberlith_ctr_3dsx runs: the same release v1.30.0, which carries the 3DSX with its .sha256
 # (the 3DS's kernel suite, ctr-svc, is in every release since v1.11.0).
 set(XSPE_AMBERLITH_CTR_RELEASE "https://github.com/scarletnx/amberlith/releases/tag/v1.30.0")
 set(XSPE_AMBERLITH_3DSX "amberlith-1.30.0.3dsx=4d3c2993795ac7bffb04b0e11070ca23e1f37e8c49e988d308026e25373c018c")
-# Where amberlith_ctr_3dsx cuts the 3DS's run: at 20 billion instructions it has reported its first 713 cases,
+# Where amberlith_ctr_3dsx cuts the 3DS's run: at 20 billion instructions it has reported its first 715 cases,
 # the last "wimsy: level 2's world, view and textures are where and what worked out by hand", every 3DS family
-# still after the judge's Wimsy references; about 75 s of CPU recompiled, 230 interpreted.
+# still after the judge's Wimsy references; about two minutes of CPU recompiled, four interpreted.
 set(XSPE_AMBERLITH_CTR_INSNS 20000000000)
 # The families the 3DS's test names in the mode file: all the 3DS frontend has
 set(XSPE_AMBERLITH_CTR_MODE "quick libc clocks kernel")
@@ -41,11 +41,11 @@ set(XSPE_AMBERLITH_OUNCE "exefs/main=898161ce144eb2a00637c091d3efb6943dc63bd3aa0
     "exefs/main.npdm=9f62f6ac44877e03984f59f5c107da1666bcccf10cc5da176cefdcb6263c5593")
 # The families the Switch's tests name in the mode file: those that need neither NVN nor the hooks mode,
 # the processor (cpu), the kernel (its sched and svc suites), the services (service) and the display's
-# binder (display: vi, nvdrv's buffers and nvflinger). Amberlith 1.7.0 has no suite of nvdrv's own.
+# binder (display: vi, nvdrv's buffers and nvflinger). Amberlith 1.30.0 has no suite of nvdrv's own.
 set(XSPE_AMBERLITH_SWITCH_MODE "quick cpu kernel service display")
 # Where amberlith_nx_nro and amberlith_ounce_exefs cut the Switch's runs: at 20 billion instructions each
-# build has reported its first 720 cases, the last "wimsy: level 2's world, view and textures are where and
+# build has reported its first 722 cases, the last "wimsy: level 2's world, view and textures are where and
 # what worked out by hand", every family of the mode file still after the judge's Wimsy references; about
-# 95 s of CPU (nx hle, nx mle and ounce mle), 120 s (ounce hle). The whole run reaches the families after about
-# 400 billion instructions, half an hour.
+# two minutes of CPU in each of the four builds. The whole run (nx hle) reports 861 cases before the families
+# and reaches them after about 410 billion instructions, close to an hour of CPU.
 set(XSPE_AMBERLITH_SWITCH_INSNS 20000000000)
