@@ -534,30 +534,11 @@ L apply_fn(L fn, L args);
  * definitions, which the lowering keeps using (builtin.c's natives) */
 typedef L (*native_fn)(L fn, L args, L form);
 native_fn native_of(L fn, int *values);
-L hash_tomb(void);
 /* engine.c's: an engine's entry run as its C (%ENGINE), or NULL */
 native_fn engine_native(L fn);
 int engine_file(const char *name); /* the file that called (%engine 'NAME), 0: none did */
 void engine_init(void);
 
-/* egraph.c's */
-L eg_native_find(L fn, L args, L form);
-L eg_native_canon(L fn, L args, L form);
-L eg_native_classes(L fn, L args, L form);
-L eg_native_class_nodes(L fn, L args, L form);
-L eg_native_const(L fn, L args, L form);
-L eg_native_static_p(L fn, L args, L form);
-L eg_native_uwidth(L fn, L args, L form);
-L eg_native_node_static_p(L fn, L args, L form);
-L eg_native_add_node(L fn, L args, L form);
-L eg_native_add(L fn, L args, L form);
-L eg_native_union(L fn, L args, L form);
-L eg_native_rebuild(L fn, L args, L form);
-L eg_native_best_terms(L fn, L args, L form);
-L eg_native_term(L fn, L args, L form);
-L eg_native_op_classes(L fn, L args, L form);
-L eg_native_ematch(L fn, L args, L form);
-L eg_native_tmatch(L fn, L args, L form);
 /* synth.c's */
 L synth_native_enumerate(L fn, L args, L form);
 /* blast.c's: src/isel/prove.lisp's bit vectors and AIG gates */

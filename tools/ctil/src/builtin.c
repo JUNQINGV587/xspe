@@ -880,24 +880,6 @@ static struct native {
 	       {"ASSOC", native_assoc, 0, ABSENT},
 	       {"GETF", native_getf, 0, ABSENT},
 	       {"FIND-IF", native_find_if, 0, ABSENT},
-	       /* src/isel/egraph.lisp's (egraph.c) */
-	       {"EG-FIND", eg_native_find, 0, ABSENT},
-	       {"EG-CANON", eg_native_canon, 0, ABSENT},
-	       {"EG-CLASSES", eg_native_classes, 0, ABSENT},
-	       {"EG-CLASS-NODES", eg_native_class_nodes, 1, ABSENT},
-	       {"EG-CONST", eg_native_const, 1, ABSENT},
-	       {"EG-STATIC-P", eg_native_static_p, 1, ABSENT},
-	       {"EG-UWIDTH", eg_native_uwidth, 1, ABSENT},
-	       {"EG-NODE-STATIC-P", eg_native_node_static_p, 1, ABSENT},
-	       {"EG-ADD-NODE", eg_native_add_node, 0, ABSENT},
-	       {"EG-ADD", eg_native_add, 0, ABSENT},
-	       {"EG-UNION", eg_native_union, 0, ABSENT},
-	       {"EG-REBUILD", eg_native_rebuild, 0, ABSENT},
-	       {"EG-BEST-TERMS", eg_native_best_terms, 0, ABSENT},
-	       {"EG-TERM", eg_native_term, 0, ABSENT},
-	       {"EG-OP-CLASSES", eg_native_op_classes, 0, ABSENT},
-	       {"EMATCH", eg_native_ematch, 0, ABSENT},
-	       {"TMATCH", eg_native_tmatch, 0, ABSENT},
 	       /* src/isel/synth.lisp's (synth.c) */
 	       {"SYNTH-ENUMERATE", synth_native_enumerate, 0, ABSENT},
 	       /* src/isel/prove.lisp's (blast.c) */
@@ -1710,9 +1692,6 @@ L mk_hash(int test)
 }
 
 static L TOMB;
-
-/* the key a removed slot holds (egraph.c walks a table as MAPHASH does) */
-L hash_tomb(void) { return TOMB; }
 
 static size_t hash_slot(L h, L key, int *found)
 {
