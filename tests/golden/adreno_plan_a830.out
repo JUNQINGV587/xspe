@@ -1,2 +1,2 @@
-model a830: 0 shader words, 0 disagree, 0 match two leaves; 5 register names, 0 disagree; 1 opcodes, 0 disagree; 6 packet headers, 0 not read back; 5 register values, 0 read otherwise
+model a830: 0 shader words, 0 disagree, 0 match two leaves; 14 register names, 0 disagree; 1 opcodes, 0 disagree; 15 packet headers, 0 not read back; 14 register values, 0 read otherwise
 [exit 0]

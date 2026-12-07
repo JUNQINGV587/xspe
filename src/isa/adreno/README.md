@@ -133,18 +133,26 @@ The fields named are checked against the database on the model's chip (the a8xx 
   (`mkrd.c`), decoded, and every value must read, field by field, as the database says
   (`adreno_plan_*`: `RB_DEPTH_CNTL: { Z_TEST_ENABLE | Z_WRITE_ENABLE | ZFUNC = FUNC_LEQUAL }`).
 
-Described so far: cull mode and front face (GRAS_SU_CNTL), depth test, write and compare (RB_DEPTH_CNTL),
-the stencil test and both faces' compare and operations (RB_STENCIL_CNTL), scissor 0
-(GRAS_SC_SCREEN_SCISSOR[0]), the draw's topology and index count (CP_DRAW_INDX_OFFSET). The database's
-compare functions and stencil operations are in the abstract state's order; its primitive types map by
-name (`*adreno-gfx-names*`), and a value the abstract state has no name for is counted, never guessed.
+Described so far, 109 registers in eleven state groups: cull mode and front face (GRAS_SU_CNTL), depth
+test, write and compare (RB_DEPTH_CNTL), the stencil test and both faces' compare and operations
+(RB_STENCIL_CNTL), scissor 0 (GRAS_SC_SCREEN_SCISSOR[0]), each colour target's blend (RB_MRT[i].CONTROL:
+the enable, the write mask; BLEND_CONTROL: the factors and operations) and memory (BASE, a 64-bit
+register; PITCH; BUF_INFO's tile mode), each vertex buffer (VFD_VERTEX_BUFFER[i]: BASE, SIZE, STRIDE), each
+attribute's binding and offset (VFD_FETCH_INSTR[i].INSTR), the draw's topology and index count
+(CP_DRAW_INDX_OFFSET). The database's compare functions and stencil operations are in the abstract
+state's order; its blend factors, blend operations and primitive types map by name
+(`*adreno-gfx-names*`), and a value the abstract state has no name for is counted, never guessed (a
+colour enable that differs from the alpha enable is such a value).
 
 ### Next: what isel needs beyond this PR
 
-1. The rest of the draw state as `defa6xx`: viewports (GRAS_CL_VIEWPORT: offset and scale, floats, so
-   the planner solves them, not enumerates), blend (RB_MRT[i].CONTROL, BLEND_CONTROL), the render
-   targets (RB_MRT[i].BUF_INFO, PITCH, BASE; formats from `a6xx_format` to src/core/texfmt.lisp), the
-   vertex input (VFD_*), primitive restart (PC_*).
+1. The rest of the draw state as `defa6xx`: the viewports (GRAS_CL_VIEWPORT: offset and scale are
+   floats, which the search does not bit-blast, docs/meta.md "Floats": by Liz's rule a hand inverse
+   with its reason, scale = extent / 2 exact and offset = corner + scale, checked by running back, or
+   the float search ucas's fpsat shows), the formats of the colour targets and the attributes
+   (`a6xx_format` as src/core/texfmt.lisp formats, generated from the enum's names as
+   src/isa/pm4/format.lisp has GCN's), the attributes' rate (INSTANCED, STEP_RATE: a place whose index is
+   a field's value, which the clause form does not have yet), primitive restart (PC_*).
 2. The programs: a guest shader translated into ir3 words (isel's SAT search over ir3's semantics, as
    #569 does for RDNA) and loaded with `CP_LOAD_STATE6`; ir3's semantics, written from Mesa's ir3
    compiler's reading of each instruction (facts) and checked on the device; `ir3-case-of` at run time.

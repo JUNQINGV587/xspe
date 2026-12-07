@@ -68,7 +68,7 @@
           (t (cons (car x) (mapcar (lambda (y) (a6xx-rename y reg regs depth)) (cdr x)))))))
 
 (defun a6xx-solve-group (group targets)
-  "the values ((register-name offset value) ...) of every register that writes state group GROUP, such that
+  "the values ((register-name offset value width) ...) of every register that writes state group GROUP, such that
    each (place . value) of TARGETS holds after they are written in order; refused when none do"
   (let* ((regs (a6xx-group-registers group))
          (fields (loop for r in regs
@@ -87,7 +87,9 @@
          (answer (prove-same `(if (and ,@constraints) 1 0) 0 :fields fields :reg-width 32)))
     (case (first answer)
       (:proved
-       (error "no values of ~{~A~^, ~} give ~{~S~^, ~}" (mapcar #'second regs) targets))
+       (error "no values of ~{~A~^, ~} give ~{~S~^, ~}"
+              (remove-duplicates (mapcar (lambda (tg) (second (first (a6xx-writer regs (car tg))))) targets) :test #'equal)
+              targets))
       (:refuted
        (let* ((cex (second answer))
               (values (mapcar (lambda (r)
@@ -95,7 +97,8 @@
                                       (let ((v 0))
                                         (dolist (f (third r) v)
                                           (let ((x (or (cdr (assoc (a6xx-field-var r (first f)) cex)) 0)))
-                                            (setq v (dpb x (byte (third f) (second f)) v)))))))
+                                            (setq v (dpb x (byte (third f) (second f)) v)))))
+                                      (sixth r)))
                               regs))
               (gfx (make-gfx)))
          ;; run back: the values through the register semantics, in order

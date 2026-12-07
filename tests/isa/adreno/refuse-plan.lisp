@@ -3,5 +3,5 @@
 
 (in-package :isa.adreno)
 
-(format t "the raster group with a front face of code 7 (the abstract state has 0 and 1):~%")
-(isel::a6xx-solve-group 'raster (list (cons '(raster front-face) 7)))
+(format t "a colour target's pitch of 100 bytes (PITCH holds the pitch >> 6: a multiple of 64):~%")
+(isel::a6xx-solve-group 'attachment (list (cons '(attachment 0 pitch) 100)))

@@ -22,7 +22,9 @@
 ;;;;                           registers or a packet past the code counts in A6XX-BAD and stops the run
 ;;;;
 ;;;; Done here: cull mode and front face, depth test, write and compare, stencil test and both faces'
-;;;; operations and compare, scissor 0, the draw's topology. The rest is README.md's "Next".
+;;;; operations and compare, scissor 0, each colour target's blend and memory (address, pitch, tile mode),
+;;;; each vertex buffer's address, size and stride and each attribute's binding and offset, the draw's
+;;;; topology. The rest is README.md's "Next" (viewports: floats; formats).
 ;;;;
 ;;;; The enums' codes: the database's compare functions and stencil operations are Vulkan's order,
 ;;;; so the abstract state's; its primitive types map by name (ADRENO->GFX), and a type the abstract
@@ -41,6 +43,20 @@
        ("STENCIL_KEEP" keep) ("STENCIL_ZERO" zero) ("STENCIL_REPLACE" replace)
        ("STENCIL_INCR_CLAMP" increment-and-clamp) ("STENCIL_DECR_CLAMP" decrement-and-clamp)
        ("STENCIL_INVERT" invert) ("STENCIL_INCR_WRAP" increment-and-wrap) ("STENCIL_DECR_WRAP" decrement-and-wrap))
+      (blend-factor "adreno_rb_blend_factor"
+       ("FACTOR_ZERO" zero) ("FACTOR_ONE" one) ("FACTOR_SRC_COLOR" src-color)
+       ("FACTOR_ONE_MINUS_SRC_COLOR" one-minus-src-color) ("FACTOR_SRC_ALPHA" src-alpha)
+       ("FACTOR_ONE_MINUS_SRC_ALPHA" one-minus-src-alpha) ("FACTOR_DST_COLOR" dst-color)
+       ("FACTOR_ONE_MINUS_DST_COLOR" one-minus-dst-color) ("FACTOR_DST_ALPHA" dst-alpha)
+       ("FACTOR_ONE_MINUS_DST_ALPHA" one-minus-dst-alpha) ("FACTOR_CONSTANT_COLOR" constant-color)
+       ("FACTOR_ONE_MINUS_CONSTANT_COLOR" one-minus-constant-color) ("FACTOR_CONSTANT_ALPHA" constant-alpha)
+       ("FACTOR_ONE_MINUS_CONSTANT_ALPHA" one-minus-constant-alpha) ("FACTOR_SRC_ALPHA_SATURATE" src-alpha-saturate)
+       ("FACTOR_SRC1_COLOR" src1-color) ("FACTOR_ONE_MINUS_SRC1_COLOR" one-minus-src1-color)
+       ("FACTOR_SRC1_ALPHA" src1-alpha) ("FACTOR_ONE_MINUS_SRC1_ALPHA" one-minus-src1-alpha))
+      ;; SRC_MINUS_DST is Vulkan's subtract (source minus destination), DST_MINUS_SRC its reverse
+      (blend-op "a3xx_rb_blend_opcode"
+       ("BLEND_DST_PLUS_SRC" add) ("BLEND_SRC_MINUS_DST" subtract) ("BLEND_DST_MINUS_SRC" reverse-subtract)
+       ("BLEND_MIN_DST_SRC" min) ("BLEND_MAX_DST_SRC" max))
       (topology "pc_di_primtype"
        ("DI_PT_POINTLIST" point-list) ("DI_PT_LINELIST" line-list) ("DI_PT_LINESTRIP" line-strip)
        ("DI_PT_TRILIST" triangle-list) ("DI_PT_TRIFAN" triangle-fan) ("DI_PT_TRISTRIP" triangle-strip)
@@ -86,8 +102,9 @@
 ;;; (src/isel/adreno.lisp) reads the clauses of every register that writes a state group at once.
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defvar *a6xx-sems* nil "((offset name fields clauses fn) ...): the registers DEFA6XX describes, the last first;
-     a field (name low width), a clause (place expr) with its macros expanded")
+  (defvar *a6xx-sems* nil "((offset name fields clauses fn width) ...): the registers DEFA6XX describes, the last
+     first; a field (name low width), a clause (place expr) with its macros expanded; WIDTH 32 or 64 (a 64-bit
+     register is two dwords, its value taken whole once either is written)")
 
   (defun a6xx-sem-name (name)
     "A6XX/GRAS-SU-CNTL, A6XX/GRAS-SC-SCREEN-SCISSOR-0-TL"
@@ -119,17 +136,19 @@
                                     (third spec))
                      (third spec)))
          (name (if (consp reg) (format nil "~A[~D].~A" (first reg) (second reg) (third reg)) reg))
-         (fs (mapcar (lambda (f) (let ((d (adreno-field-spec spec (symbol-name f))))
+         (whole (let ((all (adreno-reg-fields spec))) (and (null (cdr all)) (string= (first (first all)) "") (first all))))
+         ;; a register of one value (no fields: an address, a size) binds its one name to the whole value
+         (fs (mapcar (lambda (f) (let ((d (if (and whole (null (cdr fields))) whole (adreno-field-spec spec (symbol-name f)))))
                                    (list (symbol-name f) (second d) (1+ (- (third d) (second d))))))
                      fields))
          (expanded (mapcar (lambda (c) (list (first c) (a6xx-expand (second c)))) clauses))
          (fn (a6xx-sem-name name)))
     `(progn
        (eval-when (:compile-toplevel :load-toplevel :execute)
-         (setq *a6xx-sems* (cons (list ,offset ,name ',fs ',expanded ',fn)
+         (setq *a6xx-sems* (cons (list ,offset ,name ',fs ',expanded ',fn ,(fourth spec))
                                  (remove ,offset *a6xx-sems* :key #'first))))
        (defun ,fn (gfx value)
-         (declare (type gfx gfx) (type (unsigned-byte 32) value) (ignorable gfx value))
+         (declare (type gfx gfx) (type (unsigned-byte 64) value) (ignorable gfx value))
          (let ,(mapcar (lambda (f d) `(,f (bit-field value ,(second d) ,(third d)))) fields fs)
            (declare (ignorable ,@fields))
            ;; every clause's value first (a clause reads the state before the write), then the stores
@@ -147,7 +166,7 @@
 (declaim (type (unsigned-byte 32) *a6xx-unknown-values*))
 
 (defun a6xx-sems ()
-  "((offset name fields clauses fn) ...): every register DEFA6XX describes, in the order they were described"
+  "((offset name fields clauses fn width) ...): every register DEFA6XX describes, in the order they were described"
   (reverse *a6xx-sems*))
 
 ;; cull-mode is bit 0 front, bit 1 back (gfx.lisp)
@@ -183,13 +202,68 @@
   ((scissor 0 width) (wrap 32 (- (+ x 1) (state (scissor 0 x)))))
   ((scissor 0 height) (wrap 32 (- (+ y 1) (state (scissor 0 y))))))
 
+;; colour target i's blend (RB_MRT[i].CONTROL and BLEND_CONTROL). The abstract state has one enable: a
+;; colour and an alpha enable that differ have no name in it (-1). COMPONENT_ENABLE is the write mask, bit
+;; 0 red (Mesa's tu6_emit_rb_mrt_controls writes colorWriteMask there).
+(macrolet ((blend-targets ()
+             `(progn
+                ,@(loop for i below 8
+                        collect `(defa6xx ("RB_MRT" ,i "CONTROL") (color_blend_en alpha_blend_en component_enable)
+                                   ((blend ,i enable) (if (= color_blend_en alpha_blend_en) color_blend_en -1))
+                                   ((blend ,i write-mask) component_enable))
+                        collect `(defa6xx ("RB_MRT" ,i "BLEND_CONTROL")
+                                     (rgb_src_factor rgb_blend_opcode rgb_dest_factor alpha_src_factor alpha_blend_opcode
+                                                     alpha_dest_factor)
+                                   ((blend ,i src-color) (adreno->gfx blend-factor rgb_src_factor))
+                                   ((blend ,i color-op) (adreno->gfx blend-op rgb_blend_opcode))
+                                   ((blend ,i dst-color) (adreno->gfx blend-factor rgb_dest_factor))
+                                   ((blend ,i src-alpha) (adreno->gfx blend-factor alpha_src_factor))
+                                   ((blend ,i alpha-op) (adreno->gfx blend-op alpha_blend_opcode))
+                                   ((blend ,i dst-alpha) (adreno->gfx blend-factor alpha_dest_factor)))))))
+  (blend-targets))
+
+;; colour target i's memory: RB_MRT[i].BASE (64 bits), PITCH (the field is the pitch >> 6: shr 6) and the
+;; tile mode (BUF_INFO's COLOR_TILE_MODE: TILE6_LINEAR 0, TILE6_2 2, TILE6_3 3, as the abstract tile-mode)
+(macrolet ((targets ()
+             `(progn
+                ,@(loop for i below 8
+                        collect `(defa6xx ("RB_MRT" ,i "BASE") (base) ((attachment ,i address) base))
+                        collect `(defa6xx ("RB_MRT" ,i "PITCH") (pitch) ((attachment ,i pitch) (ash pitch 6)))
+                        collect `(defa6xx ("RB_MRT" ,i "BUF_INFO") (color_tile_mode)
+                                   ((attachment ,i tile-mode) color_tile_mode))))))
+  (targets))
+
+;; vertex input: buffer i (VFD_VERTEX_BUFFER[i]: BASE 64 bits, SIZE, STRIDE) and attribute i's binding and
+;; offset (VFD_FETCH_INSTR[i].INSTR: IDX, OFFSET). Its format and its rate are the next step (README.md).
+(macrolet ((vertex ()
+             `(progn
+                ,@(loop for i below 16
+                        collect `(defa6xx ("VFD_VERTEX_BUFFER" ,i "BASE") (base) ((vertex-buffer ,i address) base))
+                        collect `(defa6xx ("VFD_VERTEX_BUFFER" ,i "SIZE") (size) ((vertex-buffer ,i size) size))
+                        collect `(defa6xx ("VFD_VERTEX_BUFFER" ,i "STRIDE") (stride) ((vertex-binding ,i stride) stride))
+                        collect `(defa6xx ("VFD_FETCH_INSTR" ,i "INSTR") (idx offset)
+                                   ((vertex-attribute ,i binding) idx)
+                                   ((vertex-attribute ,i offset) offset))))))
+  (vertex))
+
 (defmacro define-a6xx-apply ()
-  `(defun a6xx-apply (gfx reg value)
-     "the effects of writing VALUE to register REG on the state GFX (none for a register not described)"
-     (declare (type gfx gfx) (type (unsigned-byte 32) reg value) (ignorable gfx value))
-     (case reg
-       ,@(mapcar (lambda (s) `(,(first s) (,(fifth s) gfx value))) (a6xx-sems))
-       (otherwise nil))))
+  `(progn
+     (defun a6xx-apply (gfx reg value)
+       "the effects of register REG (its first dword) holding VALUE (64 bits for a 64-bit register) on GFX"
+       (declare (type gfx gfx) (type (unsigned-byte 32) reg) (type (unsigned-byte 64) value) (ignorable gfx value))
+       (case reg
+         ,@(mapcar (lambda (s) `(,(first s) (,(fifth s) gfx value))) (a6xx-sems))
+         (otherwise nil)))
+     (defun a6xx-apply-dword (gfx regs at)
+       "after the dword AT of the register file REGS was written: the effects of the register it belongs to"
+       (declare (type gfx gfx) (type (simple-array (unsigned-byte 32) (65536)) regs) (type (unsigned-byte 32) at))
+       (case at
+         ,@(loop for s in (a6xx-sems)
+                 if (= (sixth s) 64)
+                   collect `((,(first s) ,(1+ (first s)))
+                             (,(fifth s) gfx (logior (aref regs ,(first s)) (ash (aref regs ,(1+ (first s))) 32))))
+                 else collect `(,(first s) (,(fifth s) gfx (aref regs ,(first s)))))
+         (otherwise nil)))))
 
 (define-a6xx-apply)
 
@@ -221,7 +295,7 @@
                               (dotimes (i cnt)
                                 (let ((v (aref code (+ pc 1 i))))
                                   (setf (aref (a6xx-regs m) (+ reg i)) v)
-                                  (a6xx-apply (a6xx-gfx m) (+ reg i) v)))
+                                  (a6xx-apply-dword (a6xx-gfx m) (a6xx-regs m) (+ reg i))))
                               (setq pc (+ pc 1 cnt))))))
                      (t
                       (let ((op (adreno-pkt7-op w)) (cnt (adreno-pkt7-count w)))

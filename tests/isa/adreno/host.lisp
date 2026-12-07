@@ -62,8 +62,16 @@
 ;; the group search (src/isel/adreno.lisp): every register of a group solved at once, then run back
 ;; through the command processor; the search checks its own answer through A6XX-APPLY too
 (defun solve (group targets)
-  (let* ((values (isel::a6xx-solve-group group targets))
-         (code (apply #'stream (loop for (name off v) in values append (list (adreno-pkt4 off 1) v))))
+  (let* ((all (isel::a6xx-solve-group group targets))
+         ;; the registers that write a named place (the group's others are free, and left at 0 here)
+         (values (remove-if-not (lambda (v) (some (lambda (tg) (member (car tg) (mapcar #'first (fourth (find (second v) (a6xx-sems) :key #'first)))
+                                                                      :test #'isel::a6xx-place-equal))
+                                                  targets))
+                                all))
+         (code (apply #'stream (loop for (name off v width) in values
+                                     append (if (= width 64)
+                                                (list (adreno-pkt4 off 2) (ldb (byte 32 0) v) (ldb (byte 32 32) v))
+                                                (list (adreno-pkt4 off 1) v)))))
          (m (make-a6xx)))
     (a6xx-cp-run m code (length code))
     (format t "~(~A~) for ~{~S~^, ~}:~{ ~{~A = ~8,'0X~}~}; run back: ~:[differs~;the same state~]~%" group targets
@@ -86,3 +94,20 @@
                            (cons '(stencil-face 1 compare) (gfx-code compare-op never))
                            (cons '(stencil-face 0 pass-op) (gfx-code stencil-op replace))
                            (cons '(stencil-face 1 pass-op) (gfx-code stencil-op invert))))
+
+;; colour target 1 blending "src alpha, one minus src alpha", alpha "one, zero", red and alpha written
+(solve 'blend (list (cons '(blend 1 enable) 1)
+                    (cons '(blend 1 src-color) (gfx-code blend-factor src-alpha))
+                    (cons '(blend 1 dst-color) (gfx-code blend-factor one-minus-src-alpha))
+                    (cons '(blend 1 color-op) (gfx-code blend-op add))
+                    (cons '(blend 1 src-alpha) (gfx-code blend-factor one))
+                    (cons '(blend 1 dst-alpha) (gfx-code blend-factor zero))
+                    (cons '(blend 1 alpha-op) (gfx-code blend-op reverse-subtract))
+                    (cons '(blend 1 write-mask) 9)))
+;; colour target 0 at 1000:2000, 4096 bytes a row, tiled (TILE6_3)
+(solve 'attachment (list (cons '(attachment 0 address) #x100002000) (cons '(attachment 0 pitch) 4096)
+                         (cons '(attachment 0 tile-mode) 3)))
+;; buffer 2 at 2:00000040, 3 KiB, 24 bytes a vertex; attribute 5 from it at 12
+(solve 'vertex-buffer (list (cons '(vertex-buffer 2 address) #x200000040) (cons '(vertex-buffer 2 size) 3072)))
+(solve 'vertex-binding (list (cons '(vertex-binding 2 stride) 24)))
+(solve 'vertex-attribute (list (cons '(vertex-attribute 5 binding) 2) (cons '(vertex-attribute 5 offset) 12)))
