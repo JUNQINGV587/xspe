@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # vkgen: the Vulkan registry (vk.xml) -> src/isa/vk/gen/*.lisp.
 # Built only with -DXSPE_REGEN=ON, where cmake/deps.cmake provides the registry.
-add_executable(vkgen vkgen.c)
+add_executable(vkgen vkgen.c ${PROJECT_SOURCE_DIR}/tools/xmlr/xmlr.c)
+target_include_directories(vkgen PRIVATE ${PROJECT_SOURCE_DIR}/tools/xmlr)
 target_compile_options(vkgen PRIVATE -Wall -Wextra)
 
 file(READ ${PROJECT_SOURCE_DIR}/cpmfile.json xspe_cpm_json)

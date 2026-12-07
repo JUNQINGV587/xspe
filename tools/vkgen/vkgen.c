@@ -24,6 +24,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "xmlr.h"
+
 /* the extensions a modern desktop renderer needs, beyond 1.3 core */
 static const char *const EXTENSIONS[] = {
 	"VK_KHR_surface",
@@ -86,200 +88,7 @@ static char *xstrndup(const char *s, size_t n)
 	return q;
 }
 
-/* ---- a small XML reader -------------------------------------------------------------------------- */
-
-typedef struct X X;
-struct X {
-	char *tag;   /* NULL for a text node */
-	char *text;  /* a text node's text, entities decoded */
-	char **attr; /* name, value, name, value, ... */
-	size_t nattr;
-	X **kid;
-	size_t nkid;
-};
-
-static const char *p, *pend;
-static int line = 1;
-
-static void xml_die(const char *what)
-{
-	die("vk.xml line %d: %s", line, what);
-}
-
-static void adv(size_t n)
-{
-	while (n-- && p < pend)
-		if (*p++ == '\n')
-			line++;
-}
-
-static int at(const char *s)
-{
-	size_t n = strlen(s);
-	return (size_t)(pend - p) >= n && !memcmp(p, s, n);
-}
-
-static void skip_past(const char *s)
-{
-	while (p < pend && !at(s))
-		adv(1);
-	if (p >= pend)
-		xml_die("unterminated construct");
-	adv(strlen(s));
-}
-
-static char *decode(const char *s, size_t n)
-{
-	static const char *const ent[][2] = {
-		{"&lt;", "<"}, {"&gt;", ">"}, {"&amp;", "&"}, {"&quot;", "\""}, {"&apos;", "'"}};
-	char *o = xmalloc(n + 1), *q = o;
-	size_t i = 0;
-	while (i < n) {
-		if (s[i] == '&') {
-			size_t k;
-			for (k = 0; k < 5; k++) {
-				size_t m = strlen(ent[k][0]);
-				if (n - i >= m && !memcmp(s + i, ent[k][0], m)) {
-					*q++ = ent[k][1][0];
-					i += m;
-					break;
-				}
-			}
-			if (k == 5)
-				xml_die("unknown entity");
-		} else
-			*q++ = s[i++];
-	}
-	*q = 0;
-	return o;
-}
-
-static void add_kid(X *x, X *k)
-{
-	x->kid = xrealloc(x->kid, (x->nkid + 1) * sizeof *x->kid);
-	x->kid[x->nkid++] = k;
-}
-
-static void skip_ws(void)
-{
-	while (p < pend && isspace((unsigned char)*p))
-		adv(1);
-}
-
-static char *name_tok(void)
-{
-	const char *s = p;
-	while (p < pend && (isalnum((unsigned char)*p) || strchr("_-:.", *p)))
-		adv(1);
-	if (p == s)
-		xml_die("name expected");
-	return xstrndup(s, (size_t)(p - s));
-}
-
-/* at the '<' of a start tag: the element and everything inside it */
-static X *parse_elem(void)
-{
-	X *x = xmalloc(sizeof *x);
-	memset(x, 0, sizeof *x);
-	adv(1);
-	x->tag = name_tok();
-	for (;;) {
-		char *n, q;
-		const char *s;
-		skip_ws();
-		if (at("/>")) {
-			adv(2);
-			return x;
-		}
-		if (at(">")) {
-			adv(1);
-			break;
-		}
-		n = name_tok();
-		skip_ws();
-		if (!at("="))
-			xml_die("= expected");
-		adv(1);
-		skip_ws();
-		q = *p;
-		if (q != '"' && q != '\'')
-			xml_die("quote expected");
-		adv(1);
-		s = p;
-		while (p < pend && *p != q)
-			adv(1);
-		x->attr = xrealloc(x->attr, (x->nattr + 2) * sizeof *x->attr);
-		x->attr[x->nattr++] = n;
-		x->attr[x->nattr++] = decode(s, (size_t)(p - s));
-		adv(1);
-	}
-	for (;;) {
-		if (p >= pend)
-			xml_die("unterminated element");
-		if (at("<!--")) {
-			skip_past("-->");
-		} else if (at("</")) {
-			adv(2);
-			free(name_tok());
-			skip_ws();
-			adv(1);
-			return x;
-		} else if (at("<")) {
-			add_kid(x, parse_elem());
-		} else {
-			const char *s = p;
-			X *t;
-			while (p < pend && *p != '<')
-				adv(1);
-			t = xmalloc(sizeof *t);
-			memset(t, 0, sizeof *t);
-			t->text = decode(s, (size_t)(p - s));
-			add_kid(x, t);
-		}
-	}
-}
-
-static X *parse_xml(const char *buf, size_t n)
-{
-	p = buf;
-	pend = buf + n;
-	for (;;) {
-		skip_ws();
-		if (at("<?"))
-			skip_past("?>");
-		else if (at("<!--"))
-			skip_past("-->");
-		else if (at("<!"))
-			skip_past(">");
-		else if (at("<"))
-			return parse_elem();
-		else
-			xml_die("element expected");
-	}
-}
-
-static const char *attr(const X *x, const char *name)
-{
-	size_t i;
-	for (i = 0; i + 1 < x->nattr; i += 2)
-		if (!strcmp(x->attr[i], name))
-			return x->attr[i + 1];
-	return NULL;
-}
-
-static int is(const X *x, const char *tag)
-{
-	return x->tag && !strcmp(x->tag, tag);
-}
-
-static X *child(const X *x, const char *tag)
-{
-	size_t i;
-	for (i = 0; i < x->nkid; i++)
-		if (is(x->kid[i], tag))
-			return x->kid[i];
-	return NULL;
-}
+/* ---- the XML (tools/xmlr) ---------------------------------------------------------------------- */
 
 /* the text of an element: its text nodes and its children's, except <comment> */
 static void text_into(const X *x, char **buf, size_t *len)
@@ -1111,7 +920,7 @@ int main(int argc, char **argv)
 	if (fread(buf, 1, (size_t)n, f) != (size_t)n)
 		die("cannot read %s", in);
 	fclose(f);
-	reg = parse_xml(buf, (size_t)n);
+	reg = parse_xml(buf, (size_t)n, "vkgen: vk.xml");
 
 	for (i = 0; i < reg->nkid; i++) {
 		X *k = reg->kid[i];
