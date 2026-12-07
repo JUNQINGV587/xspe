@@ -6,7 +6,8 @@
 ;;;; endian from the flat space, goes through 64 rounds with the constants
 ;;;; K0-K63 (SHA256-BLOCK). The padding (a 1 bit, zeros, the length in bits
 ;;;; as 64 bits) is the caller's: a device that hashes (Tegra's SE) knows
-;;;; where its message ends. The constants are worked out at compile time
+;;;; where its message ends. SHA256-MESSAGE hashes a whole message in the
+;;;; flat space, its padding in the staging area. The constants are worked out at compile time
 ;;;; from their definition: the first 32 bits of the fractional parts of the
 ;;;; cube roots of the first 64 primes, and of the square roots of the
 ;;;; first 8 primes for the initial value.
@@ -77,3 +78,24 @@
             (aref h 4) (wrap 32 (+ (aref h 4) e)) (aref h 5) (wrap 32 (+ (aref h 5) f))
             (aref h 6) (wrap 32 (+ (aref h 6) g)) (aref h 7) (wrap 32 (+ (aref h 7) hh)))))
   nil)
+
+(declaim (type (simple-array (unsigned-byte 32) (8)) *sha256-msg*))
+(defparameter *sha256-msg* (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0))
+
+(defun sha256-message (ea n out)
+  "the SHA-256 of the N bytes at flat EA, its 32 bytes to OUT"
+  (declare (type u32 ea n out))
+  (let* ((h *sha256-msg*) (whole (floor n 64)) (left (- n (* 64 whole))) (top *stage-top*) (tail (stage-alloc 128))
+         (blocks (if (< left 56) 1 2)))
+    (declare (type u32 whole left top tail blocks))
+    (sha256-init h)
+    (dotimes (b whole) (sha256-block h (+ ea (* 64 b))))
+    (dotimes (i 128) (mem-write 8 (+ tail i) 0))
+    (dotimes (i left) (mem-write 8 (+ tail i) (mem-read 8 (+ ea (* 64 whole) i))))
+    (mem-write 8 (+ tail left) #x80)
+    (dotimes (i 8) (mem-write 8 (- (+ tail (* 64 blocks)) 1 i) (ldb (byte 8 (* 8 i)) (* 8 n))))
+    (dotimes (b blocks) (sha256-block h (+ tail (* 64 b))))
+    (dotimes (i 8)
+      (dotimes (k 4) (mem-write 8 (+ out (* 4 i) k) (ldb (byte 8 (- 24 (* 8 k))) (aref h i)))))
+    (setq *stage-top* top)
+    nil))

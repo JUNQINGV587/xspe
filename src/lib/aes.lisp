@@ -1,15 +1,17 @@
-;;;; aes.lisp - AES-128/256 (FIPS-197) and the CBC, CTR and ECB modes over guest memory.
+;;;; aes.lisp - AES-128/256 (FIPS-197) and the CBC, CTR, ECB and XTS modes over guest memory.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Content protection is mostly AES (the PS3's SELF metadata, sections,
-;;;; NPDRM layer and disc sectors use 128- and 256-bit CBC, CTR and ECB).
+;;;; NPDRM layer and disc sectors use 128- and 256-bit CBC, CTR and ECB; the
+;;;; Switch's NCA headers XTS).
 ;;;;
 ;;;; One cipher context, held in globals: (aes-set-key ea bits) or
 ;;;; (aes-set-key-table table off bits) loads and expands a key,
 ;;;; (aes-set-iv ea) / (aes-set-iv-table table off) / (aes-set-iv-sector n)
 ;;;; the IV or counter. The modes then work in place on N bytes of guest
 ;;;; memory at EA; CBC and ECB take whole blocks, CTR any length, and both
-;;;; CBC and CTR leave the IV ready to continue the stream.
+;;;; CBC and CTR leave the IV ready to continue the stream. XTS
+;;;; ([IEEE1619]) takes its two keys itself (AES-XTS, below).
 ;;;;
 ;;;; The state is 16 bytes in FIPS-197 input order: byte 4c + r is row r of
 ;;;; column c. The tables are computed at compile time from their
@@ -267,3 +269,49 @@
         (dotimes (i k)
           (mem-write 8 (+ ea done i) (logxor (mem-read 8 (+ ea done i)) (aref *aes-state* i))))
         (setq done (+ done k))))))
+
+;;; ---- XTS ([IEEE1619]) ---------------------------------------------------------------------
+;;;
+;;; A data unit (a sector) of SIZE bytes, whole blocks: its tweak, the sector's
+;;; number as 16 bytes, encrypted with the second key (T); block J of the
+;;; sector is decrypted (or encrypted) with the first key between two XORs
+;;; with T times x^J in GF(2^128) (x^128 + x^7 + x^2 + x + 1, the bytes
+;;; little-endian: a shift left by one bit, 87h into byte 0 when bit 127 falls
+;;; out). IEEE 1619 writes the number little-endian; the Switch's NCA headers
+;;; and its eMMC write it big-endian ([SWITCHBREW] "NCA"): BIG 1.
+
+(declaim (type (simple-array (unsigned-byte 8) (16)) *aes-xts-t*))
+(defparameter *aes-xts-t* (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0))
+
+(defun aes-xts-tweak (key sector big)
+  "*AES-XTS-T*: the tweak of SECTOR (BIG 1: its number big-endian), encrypted with the second key at KEY + 16"
+  (declare (type u32 key big) (type u64 sector))
+  (aes-set-key (+ key 16) 128)
+  (dotimes (i 16) (setf (aref *aes-state* i) 0))
+  (dotimes (i 8) (setf (aref *aes-state* (if (= big 1) (- 15 i) i)) (ldb (byte 8 (* 8 i)) sector)))
+  (aes-encrypt-state)
+  (dotimes (i 16) (setf (aref *aes-xts-t* i) (aref *aes-state* i))))
+
+(defun aes-xts-next ()
+  "*AES-XTS-T* times x in GF(2^128)"
+  (let ((carry 0))
+    (declare (type (unsigned-byte 1) carry))
+    (dotimes (i 16)
+      (let ((b (aref *aes-xts-t* i)))
+        (setf (aref *aes-xts-t* i) (wrap 8 (logior (ash b 1) carry)))
+        (setq carry (ldb (byte 1 7) b))))
+    (when (= carry 1) (setf (aref *aes-xts-t* 0) (logxor (aref *aes-xts-t* 0) #x87)))))
+
+(defun aes-xts (key ea n sector size big decrypt)
+  "the N bytes at EA, whole sectors of SIZE bytes from SECTOR, decrypted (DECRYPT 1) or encrypted in place with the
+   two 128-bit keys at KEY (the data's, then the tweak's); BIG 1: the sector's number big-endian"
+  (declare (type u32 key ea n size big decrypt) (type u64 sector))
+  (dotimes (s (floor n size))
+    (aes-xts-tweak key (+ sector s) big)
+    (aes-set-key key 128)
+    (dotimes (b (floor size 16))
+      (let ((p (+ ea (* s size) (* 16 b))))
+        (dotimes (i 16) (setf (aref *aes-state* i) (logxor (mem-read 8 (+ p i)) (aref *aes-xts-t* i))))
+        (if (= decrypt 1) (aes-decrypt-state) (aes-encrypt-state))
+        (dotimes (i 16) (mem-write 8 (+ p i) (logxor (aref *aes-state* i) (aref *aes-xts-t* i))))
+        (aes-xts-next)))))

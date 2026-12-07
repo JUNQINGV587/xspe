@@ -30,7 +30,7 @@
     #:*ref-audio-blocks* #:*ref-audio-periods* #:*ref-audio-sum*
     ;; AES (aes.lisp)
     #:*aes-iv* #:aes-set-key #:aes-set-key-table #:aes-set-iv #:aes-set-iv-table #:aes-set-iv-zero
-    #:aes-set-iv-sector #:aes-ecb-encrypt #:aes-ecb-decrypt #:aes-cbc-encrypt #:aes-cbc-decrypt #:aes-ctr
+    #:aes-set-iv-sector #:aes-ecb-encrypt #:aes-ecb-decrypt #:aes-cbc-encrypt #:aes-cbc-decrypt #:aes-ctr #:aes-xts
     ;; zlib and DEFLATE (inflate.lisp)
     #:inflate #:adler32 #:crc32 #:zlib-inflate
     ;; PNG (png.lisp)
@@ -42,7 +42,7 @@
     ;; SHA-1 at run time, HMAC-SHA1, AES-CMAC (mac.lisp)
     #:sha1-start #:sha1-byte #:sha1-guest #:sha1-finish #:sha1-finish-guest #:sha1-set-state #:sha1-save-state #:hmac-sha1 #:aes-cmac
     ;; SHA-256, at run time (sha256.lisp)
-    #:sha256-init #:sha256-block
+    #:sha256-init #:sha256-block #:sha256-message
     ;; ELF64 (elf.lisp)
     #:elf-magic #:pt-load #:pt-tls #:et-exec #:em-ppc64 #:elf64-shdr-size #:elf64-ehdr #:elf64-phdr
     #:*elf-low* #:*elf-high* #:elf-check #:elf-phdr #:elf-load-segments

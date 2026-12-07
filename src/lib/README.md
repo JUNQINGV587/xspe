@@ -13,7 +13,8 @@ uses it and adds what is its own.
 | `gstruct.lisp` | `define-guest-struct`, `guest-ref`, `guest-set`, `guest-offset`, `guest-sizeof`: layouts in guest memory, by name, expanded to plain accesses |
 | `hosts.lisp` | the `defhost`s of host files read into guest memory, the command line, text output; in-memory references (`ref-host-file-put`); `arg-file-load`, a file a command-line argument names, its size held to limits and read whole |
 | `sha1.lisp` | SHA-1 (FIPS 180-4), compile time |
-| `aes.lisp` | AES-128/256, CBC / CTR / ECB in place over guest memory |
+| `sha256.lisp` | SHA-256 (FIPS 180-4) at run time: a block into a state the caller holds (Tegra's SE), or a whole message |
+| `aes.lisp` | AES-128/256, CBC / CTR / ECB in place over guest memory; XTS-AES-128 of two keys, the tweak little-endian ([IEEE1619]) or big-endian (the Switch's) |
 | `media.lisp` | the media layer's `defhost`s: encoded audio packets to 16-bit PCM, pictures to ARGB, RGBA, RGB or grey pixels with their colour components and model (FFmpeg in the unix resolute's `media.c`); a stand-in decoder for the tests |
 | `inflate.lisp` | zlib (RFC 1950) and DEFLATE (RFC 1951), guest to guest, Adler-32 checked |
 | `png.lisp` | PNG: the chunks (CRCs checked), every colour type and depth, the five filters, Adam7, tRNS; decoded to 8-bit RGBA or ARGB |
@@ -26,7 +27,8 @@ uses it and adds what is its own.
 The Opus decoder is an area of its own, `src/lib/opus` (package `LIB.OPUS`, its [README](opus/README.md)), loaded
 only by the machines that decode Opus.
 
-Tests: `tests/sys/ps3/loader/*.lisp` (through the PS3 loader), `hle_nid`
+Tests: `lib_cipher` and `lower_lib_cipher` (XTS and SHA-256 against known answers, `tests/lib/cipher.lisp`),
+`tests/sys/ps3/loader/*.lisp` (through the PS3 loader), `hle_nid`
 (SHA-1), `hle_pngdec` and `lower_png` (PNG), `jvm_clsread` (Java class files), `lib_loopnet` and
 `lower_lib_loopnet` (the loopback network, `tests/lib/loopnet.lisp`), `lib_net`, `lower_lib_net` and `lib_net_off`
 (the network state, `tests/lib/net.lisp`, `tests/lib/netoff.lisp`).

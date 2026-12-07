@@ -2416,6 +2416,16 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   vectors of tests/dev/tegra, for Tegra's SE datapath
   (src/dev/tegra/se.lisp); checked against OpenSSL 3's aes-128-cbc and
   aes-128-ctr.
+- **[IEEE1619]** IEEE. *IEEE Standard for Cryptographic Protection of Data
+  on Block-Oriented Storage Devices*, IEEE Std 1619-2007. XTS-AES: the tweak
+  (the data unit's number encrypted with the second key), multiplied by x in
+  GF(2^128) for each block (src/lib/aes.lisp, AES-XTS); its test vector 2 in
+  tests/lib/cipher.lisp *(unverified: the bytes written from memory;
+  OpenSSL 3.5.9's EVP_aes_128_xts gives the same)*. The Switch writes the
+  tweak's number big-endian ([SWITCHBREW] "NCA"); that test's vector of it
+  (key 00..1Fh, sectors 5 and 6 of 200h bytes) is OpenSSL 3.5.9's with the
+  IV the sector big-endian, whose SHA-256 is the pyca/cryptography answer of
+  tools_emummc's test.
 - **[MORTON66]** G. M. Morton. *A computer oriented geodetic data base and a
   new technique in file sequencing*. Technical report, IBM Ltd., Ottawa, 1966.
   Z-order (Morton) layout of swizzled RSX textures and surfaces.
