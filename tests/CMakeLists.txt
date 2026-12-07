@@ -511,6 +511,16 @@ if(XSPE_MPFR_INCLUDE AND XSPE_MPFR_LIB AND XSPE_GMP_LIB)
     xspe_eval_test(core_x144diff ${XSPE_CORE} ${x144_cases} ${xspe_tests}/core/x144diff.lisp ${xspe_tests}/core/run.lisp)
     xspe_lower_test(x144diff ${XSPE_CORE} ${x144_cases} ${xspe_tests}/core/x144diff.lisp)
     set_tests_properties(core_x144diff lower_x144diff PROPERTIES FIXTURES_REQUIRED x144_cases)
+    # the elementary functions on :ext144 (src/core/fwide.lisp): each result's distance from MPFR's value
+    set(fwide_cases ${CMAKE_CURRENT_BINARY_DIR}/core/fwidecases.lisp)
+    add_test(NAME core_fwidediff_cases
+        COMMAND ${CMAKE_COMMAND} -DCC=${CMAKE_C_COMPILER} -DFLAGS=-I${XSPE_MPFR_INCLUDE}
+            "-DLIBS=${XSPE_MPFR_LIB};${XSPE_GMP_LIB}" -DSRC=${xspe_tests}/core/fwidediff.c "-DARGS=40;1"
+            -DOUT=${fwide_cases} -P ${xspe_tests}/core/fltcases.cmake)
+    set_tests_properties(core_fwidediff_cases PROPERTIES FIXTURES_SETUP fwide_cases)
+    xspe_eval_test(core_fwidediff ${XSPE_CORE} ${fwide_cases} ${xspe_tests}/core/fwidediff.lisp ${xspe_tests}/core/run.lisp)
+    xspe_lower_test(fwidediff ${XSPE_CORE} ${fwide_cases} ${xspe_tests}/core/fwidediff.lisp)
+    set_tests_properties(core_fwidediff lower_fwidediff PROPERTIES FIXTURES_REQUIRED fwide_cases)
 endif()
 
 # The primitives on the x87's double extended format (:ext80, :ext80/p24, :ext80/p53) against the host's own

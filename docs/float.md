@@ -388,6 +388,12 @@ operands and the flags are the ISA's.
   64-bit integer and to a 32-bit one, the comparison; checked evaluated and
   lowered (the 256-bit class).
 
+* `core_fwidediff` and `lower_fwidediff`: `tests/core/fwidediff.c` writes
+  random operands of each elementary function of `fwide.lisp` in its domain
+  with MPFR's value rounded to 128 bits; the largest distance of each
+  function's results from it, in units of the 128th bit, is printed (1 to
+  4: well inside the 2^-120 of the bound, 128 units, which no case may pass).
+
 * `core_extdiff` and `lower_extdiff`: `tests/core/extdiff.c`, built with
   GNU MPFR [MPFR] where it is installed, writes random `:ext68k` cases
   (denormals, exponent 0 with the integer bit 1, unnormals, near overflow
