@@ -467,7 +467,8 @@
       (labels ((id-of (p)
                  (cond ((null p) 0)
                        ((gethash p ids))
-                       ((eq (car p) :leaf)
+                       ;; a call is one value, as WALK-SHARED walks it: no operands to number
+                       ((member (car p) '(:leaf :call))
                         (setf (gethash p ids)
                               (or (gethash p interned) (setf (gethash p interned) (incf next)))))
                        ((eq (car p) :static)
