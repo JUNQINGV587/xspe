@@ -9,7 +9,8 @@
 ;;;;
 ;;;; The legacy prefixes: 66H, F2H, F3H, LOCK (F0H: the model of one thread in
 ;;;; order needs nothing of it), the segment overrides (FS and GS give their
-;;;; base; CS, DS, ES and SS a flat program's base 0, Vol. 3A, 3.2.1); 67H (a
+;;;; base, to a ModR/M address and to MOV A0-A3's moffs; CS, DS, ES and SS a
+;;;; flat program's base 0, Vol. 3A, 3.2.1); 67H (a
 ;;;; 16-bit address) is a stop. There is no REX and no VEX. The candidates of
 ;;;; an opcode are tried in definition order (the aliases decode as the first).
 ;;;; A form the model has not (model.lisp) raises #UD, as the processor does.
@@ -248,17 +249,26 @@
 
 ;;; ---- the step ---------------------------------------------------------------------------
 
+(defun i386-seg-addr (cpu i a)
+  "offset A in cache slot I's segment -> the linear address (a flat segment's base 0; FS's, GS's)"
+  (declare (type i386 cpu) (type u32 i a))
+  (case (aref *ic-seg* i)
+    (1 (wrap 32 (+ a (i386-fsbase cpu))))
+    (2 (wrap 32 (+ a (i386-gsbase cpu))))
+    (otherwise a)))
+
 (defun i386-ea (cpu i)
-  "the effective address of cache slot I's memory operand (a flat segment's base 0; FS's, GS's)"
+  "the effective address of cache slot I's memory operand"
   (declare (type i386 cpu) (type u32 i))
-  (let* ((base (aref *ic-base* i)) (index (aref *ic-index* i))
-         (a (wrap 32 (+ (if (= base 8) 0 (aref (i386-gprs cpu) base))
-                        (if (= index 8) 0 (* (aref (i386-gprs cpu) index) (aref *ic-scale* i)))
-                        (aref *ic-disp* i)))))
-    (case (aref *ic-seg* i)
-      (1 (wrap 32 (+ a (i386-fsbase cpu))))
-      (2 (wrap 32 (+ a (i386-gsbase cpu))))
-      (otherwise a))))
+  (let* ((base (aref *ic-base* i)) (index (aref *ic-index* i)))
+    (i386-seg-addr cpu i (wrap 32 (+ (if (= base 8) 0 (aref (i386-gprs cpu) base))
+                                     (if (= index 8) 0 (* (aref (i386-gprs cpu) index) (aref *ic-scale* i)))
+                                     (aref *ic-disp* i))))))
+
+;; MOV A0-A3: the moffs is an offset in the segment, as a ModR/M displacement is ([SDM] "MOV", A0-A3:
+;; "Move byte at (seg:offset) to AL" ...; the segment DS unless a prefix overrides it)
+(defmacro i386-moffs-opc-p (e)
+  `(and (= (i386e map ,e) 0) (>= (i386e opc ,e) #xA0) (<= (i386e opc ,e) #xA3)))
 
 ;; string instructions (MOVS ... SCAS: A4-A7, AA-AF of the one-byte map), and those whose repetition
 ;; stops on ZF (CMPS, SCAS)
@@ -281,23 +291,24 @@
            (setf (i386-neip cpu) (wrap 32 (+ pc (aref *ic-len* i))) (i386-fault cpu) 0)
            (let* ((memp (aref *ic-mem* i)) (ea (if (= memp 1) (i386-ea cpu i) 0)) (e (aref *i386-enc* form))
                   (st 0) (hi (aref *ic-hi* i)) (r (aref *ic-reg* i)) (m (aref *ic-rm* i))
+                  (imm (if (i386-moffs-opc-p e) (i386-seg-addr cpu i (wrap 32 (aref *ic-imm* i))) (aref *ic-imm* i)))
                   (sr (aref (i386-gprs cpu) r)) (sm (aref (i386-gprs cpu) m))
                   (hr (ldb (byte 8 8) (aref (i386-gprs cpu) (logand (- r 4) 7))))
                   (hm (ldb (byte 8 8) (aref (i386-gprs cpu) (logand (- m 4) 7)))))
-             (declare (type u8 hi r m hr hm st) (type u32 sr sm))
+             (declare (type u8 hi r m hr hm st) (type u32 sr sm) (type u64 imm))
              (when (logbitp 0 hi) (i386-hi-in cpu r))
              (when (and (logbitp 1 hi) (or (not (logbitp 0 hi)) (/= m r))) (i386-hi-in cpu m))
              (if (and (/= (aref *ic-rep* i) 0) (i386-string-opc-p e))
                  ;; REP/REPE/REPNE ([SDM] "REP/REPE/REPZ/REPNE/REPNZ", Operation)
                  (loop while (and (= st 0) (/= (aref (i386-gprs cpu) 1) 0) (= (i386-fault cpu) 0))
-                       do (setq st (i386-execute cpu form r m 0 memp ea (aref *ic-imm* i)))
+                       do (setq st (i386-execute cpu form r m 0 memp ea imm))
                           (setf (aref (i386-gprs cpu) 1) (wrap 32 (- (aref (i386-gprs cpu) 1) 1)))
                           (when (and (i386-zf-string-p e)
                                      (if (= (aref *ic-rep* i) 1)
                                          (= (ldb (byte 1 6) (i386-eflags cpu)) 0)
                                          (= (ldb (byte 1 6) (i386-eflags cpu)) 1)))
                             (return)))
-                 (setq st (i386-execute cpu form r m 0 memp ea (aref *ic-imm* i))))
+                 (setq st (i386-execute cpu form r m 0 memp ea imm)))
              (when (logbitp 0 hi) (i386-hi-out cpu r sr hr))
              (when (and (logbitp 1 hi) (or (not (logbitp 0 hi)) (/= m r))) (i386-hi-out cpu m sm hm))
              (cond ((= st 1) +i386-unread+)

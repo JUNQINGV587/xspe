@@ -94,6 +94,14 @@
 (check "moffs: eax" (gpr 0) #x11223333)
 (check "moffs: [0x6000]" (mem-read 32 #x6000 :le) #x11223344)
 (check "moffs: [0x6010]" (mem-read 8 #x6010 :le) #x33)
+;; a moffs under FS is an offset from FS's base: FS base 6000h; mov eax, fs:[4] (64 A1 04 00 00 00) reads
+;;   [6004h]; mov fs:[20h], eax (64 A3 20 00 00 00) writes [6020h]
+(mem-write 32 #x6004 #x5566AABB :le)
+(setf (i386-fsbase *cpu*) #x6000)
+(check "fs moffs runs" (run-to #x4480 #x448C '(#x64 #xA1 4 0 0 0 #x64 #xA3 #x20 0 0 0)) +i386-ok+)
+(setf (i386-fsbase *cpu*) 0)
+(check "fs moffs: eax" (gpr 0) #x5566AABB)
+(check "fs moffs: [0x6020]" (mem-read 32 #x6020 :le) #x5566AABB)
 ;; the flags through AH (LAHF, SAHF, every model): xor eax, eax (31 C0); stc (F9); lahf (9F); mov ebx, eax (89 C3);
 ;;   mov ah, 0x80 (B4 80); sahf (9E); lahf (9F). XOR sets ZF and PF; LAHF gives SF:ZF:0:AF:0:PF:1:CF
 (fresh 0 0 0 0)
