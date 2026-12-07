@@ -27,7 +27,10 @@ difference in rdn = the sum of the negated subtrahend, plain doubles: 0 of 300 d
   the sum of the subtrahend itself (wrong): 300 of 300 differ
 sign = bit 63: 0 of 300 differ; zero test = the magnitude bits zero: 0 of 300 differ
 order of two widened singles' magnitudes = their patterns' order: 1 alternative, 0 of 300 differ
-  of signed doubles (the condition broken): 0 alternatives; the patterns' order differs on 224 of 300
+  of signed doubles (the condition broken): 1 alternatives; the patterns' order differs on 224 of 300
+  flt of doubles, NaNs and infinities among them, by keys behind NaN tests: 0 of 300 differ
+  fle of doubles, NaNs and infinities among them, by keys behind NaN tests: 0 of 300 differ
+  feq of doubles, NaNs and infinities among them, by keys behind NaN tests: 0 of 300 differ
 flt of signed widened singles by order keys: 1 alternative, 0 of 300 differ; of doubles: 0 of 300 differ
 fle of signed widened singles by order keys: 1 alternative, 0 of 300 differ; of doubles: 0 of 300 differ
 feq of signed widened singles by order keys: 1 alternative, 0 of 300 differ; of doubles: 0 of 300 differ
@@ -50,11 +53,11 @@ one product against itself, no NaN, no zero operand (an infinity times a value):
 a fused multiply-add of widened singles = the sum of the product: (:proved :exact ("exact product of a fused multiply-add" "twosum step" "finite results by the operands' facts" "sign-bit spelling") :lemma "host float results no nan")
 a difference = the sum of the negated subtrahend: (:proved :exact ("sign-bit spelling") :lemma "host float results no nan")
   of the subtrahend itself (wrong): :refuted
-unordered = either operand unequal to itself: (:proved)
+unordered = either operand unequal to itself: (:proved :exact ("sign-bit spelling"))
   of singles: (:proved)
   with a zero = the other unequal to itself: (:proved)
   the first operand's test alone (wrong): :refuted
-a value equal to itself = it is no NaN: (:proved)
+a value equal to itself = it is no NaN: (:proved :exact ("sign-bit spelling"))
   always (wrong): :refuted
   equal to another value of the same bits but one (wrong): :refuted
 a quotient no NaN: in place T, by its name T; its magnitude ordered by keys: in place 1 alternative, by its name 1
@@ -74,7 +77,7 @@ an unsigned word converted and narrowed, the word named = written in place: (:pr
   the root's quotient for it (wrong): :refuted
 this build answers as lle
 as an hle build:
-  an order of two doubles against their keys' order: unknown "the counterexample is the model's: both sides"
+  an order of two singles against their keys' order: unknown "the counterexample is the model's: both sides"
   the keys' order against 1, the order assumed: unknown "the counterexample is the model's: its inputs do not hold the question's assumption"
   a difference against the sum (wrong): refuted, values differ T, the guest's is the primitive's T
   a product toward zero against to nearest even, plain doubles (wrong): refuted, values differ T, the guest's is the primitive's T, by a sampled input
@@ -83,7 +86,7 @@ as an hle build:
   a product against itself with a bit flipped (wrong): refuted, values differ T, the guest's is the primitive's T
   one product against itself, any operands (a NaN, zero times an infinity): refuted, values differ T, 1 host form fed operands whose result is a NaN (the sides agree with the primitive's value there)
 as an lle build:
-  an order of two doubles against their keys' order: unknown "the counterexample is the model's: both sides"
+  an order of two singles against their keys' order: unknown "the counterexample is the model's: both sides"
   the keys' order against 1, the order assumed: unknown "the counterexample is the model's: its inputs do not hold the question's assumption"
   a difference against the sum (wrong): refuted, values differ T, the guest's is the primitive's T
   a product toward zero against to nearest even, plain doubles (wrong): unknown "the counterexample is the model's: both sides"
@@ -136,7 +139,7 @@ a signaling NaN = a NaN with its quiet bit clear: (:proved)
 an infinity = its magnitude's bits: (:proved)
   a NaN's bits for it (wrong): :refuted
   without its zero clause, on x + -x: 200 of 200 differ
-NaN bits, sampled by the run: 0 of 1600 differ
+NaN bits, sampled by the run: 0 of 2000 differ
 a mode that is a value, as a choice of modes, sampled by the run: 0 of 1400 differ
 inexact as two directed results, sampled by the run: 0 of 3600 differ
 directed sums of singles: 5000 pairs, 298 NaN operands, 634 infinite sums

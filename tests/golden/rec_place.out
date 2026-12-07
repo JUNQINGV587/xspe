@@ -145,11 +145,6 @@ dfma x86 4930 gpu -
 dfms x86 4930 gpu -
 dfnms x86 4930 gpu -
 dfnma x86 4930 gpu -
-dfceq x86 4429 gpu -
-dfcgt x86 4429 gpu -
-dfcmeq x86 4429 gpu -
-dfcmgt x86 4429 gpu -
-dftsv x86 4304 gpu -
 fesd x86 4931 gpu -
 frds x86 4931 gpu -
 fscrrd x86 4304 gpu -
@@ -198,7 +193,7 @@ mtspr x86 4304 gpu -
 rdch x86 4304 gpu -
 wrch x86 4304 gpu -
 rchcnt x86 4304 gpu -
-spu: 199 instructions, 28 with a GPU price
+spu: 194 instructions, 28 with a GPU price
 byte loop, 10 words, 1 instances:
 place: program at 04C00, 10 instructions in 2 blocks: x86 44038, not on the gpu: lqd at 04C00: x86
   window 4096 bytes, gpu cheaper: 0

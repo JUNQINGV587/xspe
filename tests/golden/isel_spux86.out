@@ -167,8 +167,8 @@ sync [0] verified 8/8
 dsync [0] verified 8/8
 mfspr [0] (:GPR ISA.SPU::RT): (:LEAF 0) verified 8/8
 mtspr [0] verified 8/8
-spu: 199 instructions, 159 with native code
-not native: fa fs fm fma fms fnms csflt cuflt dfa dfs dfm dfma dfms dfnms dfnma dfceq dfcgt dfcmeq dfcmgt dftsv fesd frds bi bisl bisled biz binz bihz bihnz stop stopd heq hgt hlgt heqi hgti hlgti rdch wrch rchcnt
+spu: 194 instructions, 159 with native code
+not native: fa fs fm fma fms fnms csflt cuflt dfa dfs dfm dfma dfms dfnms dfnma fesd frds bi bisl bisled biz binz bihz bihnz stop stopd heq hgt hlgt heqi hgti hlgti rdch wrch rchcnt
 a: proved
 ah: proved
 ai: proved
@@ -291,15 +291,15 @@ clgtb: proved
 clgti: proved
 clgthi: proved
 clgtbi: proved
-frest: proved, host float results no NaN, by the exact cases: quotient to nearest even under a reader of single precision (0 of 3600 sampled differ), results no NaN by the operands' facts (0 of 400 sampled differ), sign-bit spelling (0 of 2000 sampled differ)
-frsqest: proved, host float results no NaN, by the exact cases: RTZ quotient by the FMA residual (0 of 1200 sampled differ), finite results by the operands' facts (0 of 800 sampled differ), results no NaN by the operands' facts (0 of 400 sampled differ), sign-bit spelling (0 of 2000 sampled differ)
+frest: proved, host float results no NaN, by the exact cases: quotient to nearest even under a reader of single precision (0 of 3600 sampled differ), results no NaN by the operands' facts (0 of 400 sampled differ), sign-bit spelling (0 of 4600 sampled differ)
+frsqest: proved, host float results no NaN, by the exact cases: RTZ quotient by the FMA residual (0 of 1200 sampled differ), finite results by the operands' facts (0 of 800 sampled differ), results no NaN by the operands' facts (0 of 400 sampled differ), sign-bit spelling (0 of 4600 sampled differ)
 fi: proved
-fceq: proved, by the exact cases: sign-bit spelling (0 of 2000 sampled differ)
-fcgt: proved, by the exact cases: sign-bit spelling (0 of 2000 sampled differ)
-fcmeq: proved, by the exact cases: sign-bit spelling (0 of 2000 sampled differ)
-fcmgt: proved, by the exact cases: sign-bit spelling (0 of 2000 sampled differ)
-cflts: proved, host float results no NaN, by the exact cases: truncation by the magic number (0 of 3200 sampled differ), sign-bit spelling (0 of 2000 sampled differ), finite results by the operands' facts (0 of 800 sampled differ)
-cfltu: proved, host float results no NaN, by the exact cases: truncation by the magic number (0 of 3200 sampled differ), sign-bit spelling (0 of 2000 sampled differ), finite results by the operands' facts (0 of 800 sampled differ)
+fceq: proved, by the exact cases: sign-bit spelling (0 of 4600 sampled differ)
+fcgt: proved, by the exact cases: sign-bit spelling (0 of 4600 sampled differ)
+fcmeq: proved, by the exact cases: sign-bit spelling (0 of 4600 sampled differ)
+fcmgt: proved, by the exact cases: sign-bit spelling (0 of 4600 sampled differ)
+cflts: proved, host float results no NaN, by the exact cases: truncation by the magic number (0 of 3200 sampled differ), sign-bit spelling (0 of 4600 sampled differ), finite results by the operands' facts (0 of 800 sampled differ)
+cfltu: proved, host float results no NaN, by the exact cases: truncation by the magic number (0 of 3200 sampled differ), sign-bit spelling (0 of 4600 sampled differ), finite results by the operands' facts (0 of 800 sampled differ)
 fscrrd: proved
 fscrwr: proved
 lqd: proved
@@ -330,7 +330,7 @@ mfspr: proved
 mtspr: proved
 spu -> x86-64: 159 coverings, 158 proved, 0 refuted, 1 unknown, 0 unsupported
 spu -> x86-64: 0 proved only under the variant's register numbers
-spu -> x86-64 with no build model (the FPSCR's flags kept, as in an lle build): 159 of 199 instructions covered
+spu -> x86-64 with no build model (the FPSCR's flags kept, as in an lle build): 159 of 194 instructions covered
 a's plan as sf: refuted
 ah's plan as a: refuted
 and's plan as or: refuted
