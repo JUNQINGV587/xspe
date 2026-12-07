@@ -925,6 +925,29 @@
                        (t (cons (car y) (mapcar #'walk (cdr y)))))))
         (walk x))))
 
+  (defun saturation-flags-differ (v)
+    "V a lane map of saturation flags, (vmap w (lambda (p...) (wrap w (satu-p k x))) a...) or SATS-P's (the wrap
+     simplified away or not), k <= w,
+     -> the exclusive or of the lanes clamped, (wrap w (satu k x)), and the lanes wrapped, (wrap w x), which is
+     nonzero exactly where V is: x out of the clamp's range [lo, hi] is not lo or hi modulo 2^w where x's own
+     range (its lanes w-bit numbers, CONST-RANGE) stays within (lo - 2^w, hi + 2^w); nil otherwise"
+    (let ((p (vmap-parts v)))
+      (when p
+        (destructuring-bind (w params body args) p
+          (let ((flag (if (and (consp body) (eq (car body) 'wrap) (eql (second body) w)) (third body) body)))
+            (when (and (consp flag) (member (car flag) '(satu-p sats-p)) (= (length flag) 3) (integerp (second flag))
+                       (<= (second flag) w))
+              (let* ((k (second flag)) (x (third flag))
+                     (lo (if (eq (car flag) 'satu-p) 0 (- (ash 1 (1- k)))))
+                     (hi (if (eq (car flag) 'satu-p) (1- (ash 1 k)) (1- (ash 1 (1- k))))))
+                (multiple-value-bind (xl xh)
+                    (let ((*field-widths* (append (mapcar (lambda (q) (cons q w)) params) *field-widths*))
+                          (*range-facts* nil))
+                      (const-range x))
+                  (when (and xl (> xl (- lo (ash 1 w))) (< xh (+ hi (ash 1 w))))
+                    `(logxor (vmap ,w (lambda ,params (wrap ,w (,(if (eq (car flag) 'satu-p) 'satu 'sats) ,k ,x))) ,@args)
+                             (vmap ,w (lambda ,params (wrap ,w ,x)) ,@args)))))))))))
+
   (defun vocabulary-alternatives (expr kind)
     "other spellings of EXPR as a 64-bit register operand (KIND :i64) or a
      128-bit vector operand (KIND :v128), identities of the core vocabulary
@@ -1209,7 +1232,32 @@
              (when (and (uwidth (fourth expr)) (<= (uwidth (fourth expr)) 64))
                (push (simp `(logior (logand ,(fourth expr) (wrap 64 (lognot (ash ,(1- (ash 1 sz)) ,pos))))
                                     (ash (wrap ,sz ,(second expr)) ,pos)))
-                     out))))
+                     out)
+               ;; a bit set where a test holds, else left as it is: the value or'd with the test (VMX's
+               ;; sticky VSCR[SAT])
+               (let ((v (second expr)) (x (fourth expr)))
+                 (when (and (eql sz 1) (integerp pos) (consp v) (eq (car v) 'if) (= (length v) 4) (eql (third v) 1)
+                            (equal (fourth v) `(bit-at ,x ,pos)))
+                   (push (simp `(logior ,x ,(if (eql pos 0) `(b2i ,(second v)) `(ash (b2i ,(second v)) ,pos)))) out))))))
+         ;; a lane map of saturation flags is nonzero where the clamped lanes differ from the lanes wrapped:
+         ;; a lane's value is out of the clamp's range exactly where the two differ, as long as the value
+         ;; reaches no other number of the range modulo 2^w (a sum or difference of two lanes does not)
+         (when (and (eq (car expr) 'b2i) (consp (second expr)) (eq (car (second expr)) '/=)
+                    (eql (third (second expr)) 0))
+           (let ((differ (saturation-flags-differ (second (second expr)))))
+             ;; simplified: the lanes wrapped read as the host's (a sum of two lanes sign-extended, wrapped,
+             ;; is their sum)
+             (when differ (push (simp `(b2i (/= ,differ 0))) out))))
+         ;; a vector's high quadword, masked to the low 64 bits as an extract of a quadword by index writes it
+         (when (and (eq (car expr) 'ash) (eql (third expr) -64)
+                    (let ((u (uwidth (second expr)))) (and u (< 64 u) (<= u 128))))
+           (push `(logand ,expr ,(1- (ash 1 64))) out))
+         ;; a vector is nonzero where the or of its two quadwords is
+         (when (and (eq (car expr) 'b2i) (consp (second expr)) (eq (car (second expr)) '/=)
+                    (eql (third (second expr)) 0)
+                    (let ((u (uwidth (second (second expr))))) (and u (< 64 u) (<= u 128))))
+           (let ((y (second (second expr))))
+             (push `(b2i (/= (logior (wrap 64 ,y) (wrap 64 (ash ,y -64))) 0)) out)))
          ;; a choice whose test bounds what a branch reads: that branch with the widths the test
          ;; gives (RANGE-ASSUME)
          (when (and (eq (car expr) 'if) (= (length expr) 4))

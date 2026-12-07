@@ -17,3 +17,10 @@
 ;; a quadword's bytes reversed and shifted down (the Cell's lvrx): the bytes shifted out of the top read as 0
 (format t "a reversed quadword shifted down 3 bytes, as a byte gather: ~S~%"
         (x86-gather-map '(ash (bswap 128 (:rf isa.ppc::vr isa.ppc::va)) -24)))
+;; a computed vector's high quadword in a GPR: PEXTRQ, its index bound by the immediate's bit 0 (host-x86.lisp's
+;; unify hook)
+(with-ppu-x86
+  (format t "the high quadword of va xor vb: ~S~%"
+          (second (multiple-value-list
+                   (cover (simp '(ash (logxor (:rf vr isa.ppc::va) (:rf vr isa.ppc::vb)) -64)) :i64 nil
+                          (make-hash-table :test 'equal))))))

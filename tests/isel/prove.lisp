@@ -180,6 +180,35 @@
         (prove-same '(bit-field x 3 4) low :fields '((x . 128))))
   (show "  a field across bit 64 (false)"
         (prove-same '(bit-field x 62 4) '(bit-field (wrap 64 x) 62 4) :fields '((x . 128)))))
+;; VMX's saturating forms set VSCR[SAT] where a lane saturates (tile.lisp, VOCABULARY-ALTERNATIVES)
+(let* ((sticky '(dpb (if (/= x 0) 1 (bit-at (wrap 32 s) 0)) (byte 1 0) (wrap 32 s)))
+       (alt (find-if (lambda (a) (and (consp a) (eq (car a) 'logior))) (vocabulary-alternatives sticky :i64))))
+  (show "a bit set where a test holds, else kept = the value or'd with the test"
+        (prove-same sticky alt :fields '((x . 128) (s . 32))))
+  (show "  or'd with the test's negation (false)"
+        (prove-same sticky '(logior (wrap 32 s) (b2i (= x 0))) :fields '((x . 128) (s . 32)))))
+(dolist (c '((8 (satu-p 8 (+ a b))) (8 (sats-p 8 (- (sext 8 a) (sext 8 b)))) (16 (satu-p 16 (- a b)))
+             (16 (sats-p 16 (+ (sext 16 a) (sext 16 b))))))
+  (destructuring-bind (w flag) c
+    (let ((v `(vmap ,w (lambda (a b) (wrap ,w ,flag)) x y)))
+      (show (format nil "~(~S~) on any lane = the lanes clamped differ from the lanes wrapped" flag)
+            (prove-same `(b2i (/= ,v 0)) `(b2i (/= ,(saturation-flags-differ v) 0)) :fields '((x . 128) (y . 128)))))))
+(show "  a product's flags: none (the product reaches the clamp's bounds modulo 2^8)"
+      (saturation-flags-differ '(vmap 8 (lambda (a b) (wrap 8 (satu-p 8 (* a b)))) x y)))
+(show "  the clamp at 7 bits against the lanes wrapped (false)"
+      (prove-same '(b2i (/= (vmap 8 (lambda (a b) (wrap 8 (satu-p 8 (+ a b)))) x y) 0))
+                  '(b2i (/= (logxor (vmap 8 (lambda (a b) (wrap 8 (satu 7 (+ a b)))) x y)
+                                    (vmap 8 (lambda (a b) (wrap 8 (+ a b))) x y))
+                            0))
+                  :fields '((x . 128) (y . 128))))
+(show "a vector's high quadword = it masked to 64 bits"
+      (prove-same '(ash x -64) `(logand (ash x -64) ,(1- (ash 1 64))) :fields '((x . 128))))
+(show "  masked to 63 bits (false)"
+      (prove-same '(ash x -64) `(logand (ash x -64) ,(1- (ash 1 63))) :fields '((x . 128))))
+(show "a vector is nonzero = the or of its quadwords is"
+      (prove-same '(b2i (/= x 0)) '(b2i (/= (logior (wrap 64 x) (wrap 64 (ash x -64))) 0)) :fields '((x . 128))))
+(show "  its low quadword alone (false)"
+      (prove-same '(b2i (/= x 0)) '(b2i (/= (wrap 64 x) 0)) :fields '((x . 128))))
 (show "a word sign-extended, masked under 2^31 by a 5-bit field = the register masked"
       (prove-same '(logand (sext 32 (:reg a)) (1- (ash 1 k))) '(logand (:reg a) (1- (ash 1 k))) :fields '((k . 5))))
 (show "  masked by up to 2^63 (false: the mask reads the extension)"

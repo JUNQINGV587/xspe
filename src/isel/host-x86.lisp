@@ -223,6 +223,13 @@
                    ((and (integerp (second pattern)) (> (second pattern) 0) (zerop (mod subject (second pattern))))
                     (x86-unify-hook (third pattern) (floor subject (second pattern)) vars bindings))
                    (t :none)))
+            ((and (consp pattern) (eq (car pattern) 'bit-at) (= (length pattern) 3) (eql (third pattern) 0)
+                  (member (second pattern) vars) (member subject '(0 1)))
+             ;; an immediate read by its bit 0 (PEXTRQ's quadword index) binds the bit itself
+             (let ((b (assoc (second pattern) bindings)))
+               (cond ((null b) (acons (second pattern) subject bindings))
+                     ((eql (cdr b) subject) bindings)
+                     (t :none))))
             ((or (null views) (assoc var bindings)) :none)
             ((and (= (length views) 1) (eq (car (first views)) 'wrap) (not (static-p subject))
                   (uwidth subject) (<= (uwidth subject) (second (first views))))
