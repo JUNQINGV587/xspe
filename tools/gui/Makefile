@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# tools/gui: xspe's kit builder (README.md). POSIX make and the system's cc; X11 from its usual places.
+#   make            the program, ./gui
+#   make check      the tests (tests/: the regular expressions against cmake 3.31.12's answers)
+#   make fonts      font.h again from the misc-fixed PCF files (fontgen.c says which)
+CC = cc
+CFLAGS = -std=c99 -O2 -g -Wall -Wextra -Wno-unused-parameter
+X11INC = -I/usr/local/include -I/usr/X11R6/include -I/opt/X11/include
+X11LIB = -L/usr/local/lib -L/usr/X11R6/lib -L/opt/X11/lib -lX11
+OBJS = gui.o build.o cmk.o draw.o mach.o rx.o voyager.o asmhl.o
+FONTDIR = /usr/local/share/fonts/misc
+
+all: gui
+
+gui: $(OBJS)
+	$(CC) $(CFLAGS) -o gui $(OBJS) $(X11LIB) -lm
+
+gui.o: gui.c port.h build.h cmk.h draw.h mach.h asmhl.h voyager.h
+	$(CC) $(CFLAGS) $(X11INC) -DGUI_SRC=\"`cd ../.. && pwd`\" -c gui.c
+build.o: build.c port.h build.h cmk.h mach.h
+	$(CC) $(CFLAGS) -DGUI_SRC=\"`cd ../.. && pwd`\" -c build.c
+cmk.o: cmk.c port.h cmk.h rx.h
+	$(CC) $(CFLAGS) -c cmk.c
+draw.o: draw.c port.h draw.h font.h
+	$(CC) $(CFLAGS) -c draw.c
+rx.o: rx.c port.h rx.h
+	$(CC) $(CFLAGS) -c rx.c
+voyager.o: voyager.c port.h voyager.h draw.h
+	$(CC) $(CFLAGS) -c voyager.c
+asmhl.o: asmhl.c port.h asmhl.h
+	$(CC) $(CFLAGS) -c asmhl.c
+mach.o: mach.c port.h mach.h cmk.h
+	$(CC) $(CFLAGS) -c mach.c
+
+fontgen: fontgen.c
+	$(CC) $(CFLAGS) -o fontgen fontgen.c
+
+fonts: fontgen
+	gzip -dc $(FONTDIR)/7x13B-ISO8859-1.pcf.gz > fontgen.b.pcf
+	gzip -dc $(FONTDIR)/6x13-ISO8859-1.pcf.gz > fontgen.r.pcf
+	./fontgen bold fontgen.b.pcf regular fontgen.r.pcf > font.h
+	rm -f fontgen.b.pcf fontgen.r.pcf
+
+check: gui
+	./gui -P tests/regex.cmake 2>&1 | diff - tests/regex.txt && echo 'regex: the same as cmake'
+
+clean:
+	rm -f gui fontgen $(OBJS)

@@ -1,4 +1,5 @@
 build/
+build-kit/
 .cache/
 *.got
 build-regen/
@@ -10,3 +11,6 @@ build-ecl/
 build-n64/
 build-n64-lle/
 build-a2600/
+tools/gui/*.o
+tools/gui/gui
+tools/gui/fontgen

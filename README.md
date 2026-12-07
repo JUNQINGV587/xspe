@@ -17,6 +17,7 @@ chosen guest/host pair, so every ISA can play guest or host.
 | Document | What it covers |
 |---|---|
 | [docs/why.md](docs/why.md) | Why xspe: the problem of one hand-written translator a console, what xspe does instead, what that gives today in measured numbers, and what is not done |
+| [tools/gui/README.md](tools/gui/README.md) | The kit builder: a window (plain X11, in Motif's style) or a command line that builds `kit.<console>.<model>.<mode>` with the system's `cc` and no CMake. Its tabs: Welcome, Kit manager (choose the console and the mode, read the components, follow the commands in the log) and Compiler Explorer (guest assembly in, the kit's host code out). Also what still needs CMake |
 | [docs/run.md](docs/run.md) | The emulator binary: building, the mode (`hle`, `mle`, `lle`), time and guest threads a run says first, the options of every machine and of each one, what the command line refuses, settings (`KIT_*`), keys, the pad, save states, dumps, profiling |
 | [docs/machines.md](docs/machines.md) | Every machine of `src/sys`: the ones with code, the skeletons, the work they share |
 | [docs/processors.md](docs/processors.md) | Every processor of every machine (CPUs, GPUs, DSPs, coprocessors): whether xspe describes it, the public source that does, its licence and whether a generator can read it |

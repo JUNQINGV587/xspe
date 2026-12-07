@@ -2776,6 +2776,11 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   One difference comes from cmake. On FreeBSD it gives 0 for
   `TOTAL_PHYSICAL_MEMORY`, so CMakeLists.txt sets the ctil workers to 1
   there. The reader gives hw.physmem.
+- **[XMISCFIXED]** X.Org. font-misc-misc 1.1.3 (FreeBSD package
+  font-misc-misc-1.1.3), the misc-fixed fonts `6x13-ISO8859-1.pcf.gz` and
+  `7x13B-ISO8859-1.pcf.gz`. They are public domain ("Public domain font.
+  Share and enjoy."). The kit builder's letters (tools/gui/font.h, made by
+  tools/gui/fontgen.c).
 
 ### Microsoft Xbox (src/sys/xbox, src/lib/xdvdfs.lisp)
 
