@@ -91,13 +91,13 @@
   nil)
 
 (defun ab-write-u16-le (buf pos val)
-  (declare (type (simple-array (unsigned-byte 8) (*)) buf) (type u32 pos) (type u16 val))
+  (declare (type (simple-array (unsigned-byte 8) (65536)) buf) (type u32 pos) (type u16 val))
   (setf (aref buf pos) (ldb (byte 8 0) val)
         (aref buf (+ pos 1)) (ldb (byte 8 8) val))
   nil)
 
 (defun ab-write-u32-le (buf pos val)
-  (declare (type (simple-array (unsigned-byte 8) (*)) buf) (type u32 pos) (type u32 val))
+  (declare (type (simple-array (unsigned-byte 8) (65536)) buf) (type u32 pos) (type u32 val))
   (setf (aref buf pos) (ldb (byte 8 0) val)
         (aref buf (+ pos 1)) (ldb (byte 8 8) val)
         (aref buf (+ pos 2)) (ldb (byte 8 16) val)
@@ -105,7 +105,7 @@
   nil)
 
 (defun ab-write-u64-le (buf pos val)
-  (declare (type (simple-array (unsigned-byte 8) (*)) buf) (type u32 pos) (type u64 val))
+  (declare (type (simple-array (unsigned-byte 8) (65536)) buf) (type u32 pos) (type u64 val))
   (dotimes (i 8)
     (setf (aref buf (+ pos i)) (ldb (byte 8 (* i 8)) val)))
   nil)
@@ -178,7 +178,7 @@
 
 (defun ab-unabbrev-arr (bc code arr start count)
   (declare (type air-bc bc) (type u32 code start count)
-           (type (simple-array (unsigned-byte 32) (*)) arr))
+           (type (simple-array (unsigned-byte 32) (64)) arr))
   (ab-unabbrev-start bc code count)
   (dotimes (i count)
     (ab-unabbrev-arg bc (aref arr (+ start i))))
@@ -186,7 +186,7 @@
 
 (defun ab-unabbrev-bytes (bc code bytes start count)
   (declare (type air-bc bc) (type u32 code start count)
-           (type (simple-array (unsigned-byte 8) (*)) bytes))
+           (type (simple-array (unsigned-byte 8) (64)) bytes))
   (ab-unabbrev-start bc code count)
   (dotimes (i count)
     (ab-unabbrev-arg bc (aref bytes (+ start i))))
@@ -215,7 +215,7 @@
 (defun ab-emit-blob (bc abbrev-id bytes start count)
   "Emit a blob record using ABBREV-ID for COUNT bytes from BYTES[START..]."
   (declare (type air-bc bc) (type u32 abbrev-id start count)
-           (type (simple-array (unsigned-byte 8) (*)) bytes))
+           (type (simple-array (unsigned-byte 8) (1024)) bytes))
   (ab-emit-bits bc abbrev-id (ab-codelen bc))
   (ab-emit-vbr bc count 6)
   (ab-align32 bc)

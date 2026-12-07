@@ -115,6 +115,7 @@
   (bc (make-air-bc) :type air-bc)
   (mtlb (make-air-mtlb) :type air-mtlb)
   (iface (make-shade-iface) :type shade-iface)
+  (reads-color 0 :type u1)
   (stage 0 :type u8)                    ; 0=vertex, 1=fragment, 2=compute
   (strict 1 :type u1)                   ; 1 = strict IEEE (FMF=0, fast_math_disable)
   (invariant-pos 1 :type u1)            ; 1 = air.invariant on vertex position
@@ -207,7 +208,11 @@
    :type (simple-array (unsigned-byte 32) (64)))
   (md-idx 0 :type u32)
   (md-const-base 0 :type u32)
-  (md-fn-val 0 :type u32))
+  (md-fn-val 0 :type u32)
+  (out-md-ids (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (64)))
+  (in-md-ids (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (64))))
 
 (defun ais-failed (sh) (ash-failed sh))
 
@@ -222,7 +227,7 @@
 (defun ais-reset (sh stage)
   (declare (type air-shader sh) (type u8 stage))
   (setf (ash-stage sh) stage (ash-strict sh) 1 (ash-invariant-pos sh) 1 (ash-failed sh) 0
-        (ash-param-n sh) 0 (ash-out-n sh) 0 (ash-const-n sh) 0
+        (ash-reads-color sh) 0 (ash-param-n sh) 0 (ash-out-n sh) 0 (ash-const-n sh) 0
         (ash-bb-n sh) 1 (ash-cur-bb sh) 0 (ash-inst-n sh) 0
         (ash-color-in-handle sh) 0 (ash-strtab-len sh) 0 (ash-md-idx sh) 0)
   (dotimes (i 32) (setf (aref (ash-in-handle sh) i) 0))
@@ -518,7 +523,6 @@
   "Configure SH as a vertex stage from SHADE-IFACE IFACE."
   (declare (type air-shader sh) (type shade-iface iface))
   (ais-reset sh +mtlb-func-vertex+)
-  (setf (ash-iface sh) iface)
   (ais-set-lit-name sh "vs_main")
   (dotimes (s (shade-slots))
     (when (logbitp s (sif-in-used iface))
@@ -543,7 +547,7 @@
   "Configure SH as a fragment stage from SHADE-IFACE IFACE (supports [[color(n)]])."
   (declare (type air-shader sh) (type shade-iface iface))
   (ais-reset sh +mtlb-func-fragment+)
-  (setf (ash-iface sh) iface)
+  (setf (ash-reads-color sh) (sif-reads-color iface))
   (ais-set-lit-name sh "fs_main")
   (dotimes (s (shade-slots))
     (when (logbitp s (sif-in-used iface))
@@ -581,7 +585,7 @@
 ;;; ---- Emission helpers for AIS-FINISH ------------------------------------------------------
 
 (defun ais-strtab-add-bytes (sh bytes start len)
-  (declare (type air-shader sh) (type (simple-array (unsigned-byte 8) (*)) bytes)
+  (declare (type air-shader sh) (type (simple-array (unsigned-byte 8) (64)) bytes)
            (type u32 start len))
   (let ((off (ash-strtab-len sh)))
     (when (> (+ off len) 1024)
@@ -603,11 +607,11 @@
        (setf (ash-strtab-len ,sh) (+ off ,n))
        off)))
 
-(defun ais-ext-name-info (sh ext-id)
-  "Append external intrinsic name to strtab; return (values off len ret-ty np p0 p1 p2)."
+(defun ais-ext-add-name (sh ext-id)
+  "Append external intrinsic name to strtab; return name length."
   (declare (type air-shader sh) (type u8 ext-id))
-  (let ((off (ash-strtab-len sh))
-        (len 0))
+  (let ((len 0))
+    (declare (type u32 len))
     (block ais-strtab-lit-blk
       (cond
         ((= ext-id +ax-fma-f32+)     (ais-strtab-lit sh "air.fma.f32") (setq len 11))
@@ -628,26 +632,41 @@
         ((= ext-id +ax-sg-barrier+)  (ais-strtab-lit sh "air.simdgroup.barrier") (setq len 21))
         ((= ext-id +ax-discard+)     (ais-strtab-lit sh "air.discard_fragment") (setq len 20))
         (t                           (ais-strtab-lit sh "air.unknown") (setq len 11))))
-    (values off len)))
+    len))
 
-(defun ais-ext-sig (ext-id)
-  "-> ret-ty, np, p0, p1, p2 for EXT-ID."
+(defun ais-ext-ret (ext-id)
+  "Return type of intrinsic EXT-ID."
   (declare (type u8 ext-id))
   (cond
-    ((= ext-id +ax-fma-f32+)    (values +aty-f32+ 3 +aty-f32+ +aty-f32+ +aty-f32+))
-    ((= ext-id +ax-fma-v4f32+)  (values +aty-v4f32+ 3 +aty-v4f32+ +aty-v4f32+ +aty-v4f32+))
-    ((or (= ext-id +ax-pow-f32+) (= ext-id +ax-fmin-f32+) (= ext-id +ax-fmax-f32+))
-     (values +aty-f32+ 2 +aty-f32+ +aty-f32+ 0))
+    ((or (= ext-id +ax-fma-v4f32+) (= ext-id +ax-dfdx-v4f32+) (= ext-id +ax-dfdy-v4f32+)) +aty-v4f32+)
+    ((or (= ext-id +ax-wg-barrier+) (= ext-id +ax-sg-barrier+) (= ext-id +ax-discard+)) +aty-void+)
+    ((or (= ext-id +ax-fma-f32+) (= ext-id +ax-pow-f32+) (= ext-id +ax-fmin-f32+)
+         (= ext-id +ax-fmax-f32+) (= ext-id +ax-sqrt-f32+) (= ext-id +ax-rsqrt-f32+)
+         (= ext-id +ax-exp2-f32+) (= ext-id +ax-log2-f32+) (= ext-id +ax-sin-f32+)
+         (= ext-id +ax-cos-f32+) (= ext-id +ax-fabs-f32+))
+     +aty-f32+)
+    (t +aty-void+)))
+
+(defun ais-ext-np (ext-id)
+  "Parameter count of intrinsic EXT-ID."
+  (declare (type u8 ext-id))
+  (cond
+    ((or (= ext-id +ax-fma-f32+) (= ext-id +ax-fma-v4f32+)
+         (= ext-id +ax-wg-barrier+) (= ext-id +ax-sg-barrier+)) 3)
+    ((or (= ext-id +ax-pow-f32+) (= ext-id +ax-fmin-f32+) (= ext-id +ax-fmax-f32+)) 2)
     ((or (= ext-id +ax-sqrt-f32+) (= ext-id +ax-rsqrt-f32+) (= ext-id +ax-exp2-f32+)
          (= ext-id +ax-log2-f32+) (= ext-id +ax-sin-f32+) (= ext-id +ax-cos-f32+)
-         (= ext-id +ax-fabs-f32+))
-     (values +aty-f32+ 1 +aty-f32+ 0 0))
-    ((or (= ext-id +ax-dfdx-v4f32+) (= ext-id +ax-dfdy-v4f32+))
-     (values +aty-v4f32+ 1 +aty-v4f32+ 0 0))
-    ((or (= ext-id +ax-wg-barrier+) (= ext-id +ax-sg-barrier+))
-     (values +aty-void+ 3 +aty-i32+ +aty-i32+ +aty-i32+))
-    ((= ext-id +ax-discard+)    (values +aty-void+ 0 0 0 0))
-    (t (values +aty-void+ 0 0 0 0))))
+         (= ext-id +ax-fabs-f32+) (= ext-id +ax-dfdx-v4f32+) (= ext-id +ax-dfdy-v4f32+)) 1)
+    (t 0)))
+
+(defun ais-ext-param (ext-id)
+  "Uniform parameter type of intrinsic EXT-ID."
+  (declare (type u8 ext-id))
+  (cond
+    ((or (= ext-id +ax-fma-v4f32+) (= ext-id +ax-dfdx-v4f32+) (= ext-id +ax-dfdy-v4f32+)) +aty-v4f32+)
+    ((or (= ext-id +ax-wg-barrier+) (= ext-id +ax-sg-barrier+)) +aty-i32+)
+    ((= ext-id +ax-discard+) 0)
+    (t +aty-f32+)))
 
 (defun ais-emit-base-types (bc extra-count)
   "Emit the 21 base types (0..20) plus EXTRA-COUNT slots reserved for function/struct types."
@@ -768,7 +787,7 @@
     (ash-md-idx sh)))
 
 (defun ais-md-node (sh arr count)
-  (declare (type air-shader sh) (type (simple-array (unsigned-byte 32) (*)) arr) (type u32 count))
+  (declare (type air-shader sh) (type (simple-array (unsigned-byte 32) (64)) arr) (type u32 count))
   (ab-unabbrev-arr (ash-bc sh) +md-code-node+ arr 0 count)
   (setf (ash-md-idx sh) (+ (ash-md-idx sh) 1))
   (ash-md-idx sh))
@@ -814,9 +833,11 @@
             (c9 (ais-md-val sh +aty-i32+ (+ md-const-start 6)))
             (c16 (ais-md-val sh +aty-i32+ (+ md-const-start 7)))
             (sc (ash-scratch sh))
-            (out-md-ids (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
-            (in-md-ids (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0)))
+            (out-md-ids (ash-out-md-ids sh))
+            (in-md-ids (ash-in-md-ids sh)))
         (declare (ignore c8))
+        (dotimes (i 16) (setf (aref out-md-ids i) 0))
+        (dotimes (i 32) (setf (aref in-md-ids i) 0))
         (let ((m-empty (ais-md-node sh sc 0))
               (nout (ash-out-n sh))
               (nin (ash-param-n sh)))
@@ -904,11 +925,12 @@
                 (m-in-list (if (= nin 0) m-empty (ais-md-node sh in-md-ids nin))))
             (setf (aref sc 0) m-fn (aref sc 1) m-out-list (aref sc 2) m-in-list)
             (let ((m-stage (ais-md-node sh sc 3))
-                  m-den m-fm m-fb m-ver m-lang)
+                  (m-den 0) (m-fm 0) (m-fb 0) (m-ver 0) (m-lang 0))
+              (declare (type u32 m-den m-fm m-fb m-ver m-lang))
               (setf (aref sc 0) s-dend) (setq m-den (ais-md-node sh sc 1))
               (setf (aref sc 0) (if (= (ash-strict sh) 1) s-fmd s-fme))
               (setq m-fm (ais-md-node sh sc 1))
-              (setf (aref sc 0) (if (= (sif-reads-color (ash-iface sh)) 1) s-fbe s-fbd))
+              (setf (aref sc 0) (if (= (ash-reads-color sh) 1) s-fbe s-fbd))
               (setq m-fb (ais-md-node sh sc 1))
               (setf (aref sc 0) c2 (aref sc 1) c9 (aref sc 2) c0)
               (setq m-ver (ais-md-node sh sc 3))
@@ -1152,14 +1174,14 @@
         (dotimes (ei (ais-max-externs))
           (let ((eid (+ ei 1)))
             (when (= (aref (ash-ext-used sh) eid) 1)
-              (multiple-value-bind (ert enp ep0 ep1 ep2) (ais-ext-sig eid)
+              (let ((ert (ais-ext-ret eid))
+                    (enp (ais-ext-np eid))
+                    (ep (ais-ext-param eid)))
                 (setf (aref (ash-ext-ty sh) eid) next-ty)
                 (ab-unabbrev-start bc +ty-code-function+ (+ 2 enp))
                 (ab-unabbrev-arg bc 0)
                 (ab-unabbrev-arg bc ert)
-                (when (>= enp 1) (ab-unabbrev-arg bc ep0))
-                (when (>= enp 2) (ab-unabbrev-arg bc ep1))
-                (when (>= enp 3) (ab-unabbrev-arg bc ep2))
+                (dotimes (k enp) (declare (ignore k)) (ab-unabbrev-arg bc ep))
                 (setq next-ty (+ next-ty 1))))))
         (ab-exit-block bc tp 3)
         ;; PARAMATTR_GROUP & PARAMATTR
@@ -1174,7 +1196,8 @@
           (dotimes (ei (ais-max-externs))
             (let ((eid (+ ei 1)))
               (when (= (aref (ash-ext-used sh) eid) 1)
-                (multiple-value-bind (soff slen) (ais-ext-name-info sh eid)
+                (let* ((soff (ash-strtab-len sh))
+                       (slen (ais-ext-add-name sh eid)))
                   (ab-unabbrev-start bc +mod-code-function+ 12)
                   (ab-unabbrev-arg bc soff) (ab-unabbrev-arg bc slen)
                   (ab-unabbrev-arg bc (aref (ash-ext-ty sh) eid))

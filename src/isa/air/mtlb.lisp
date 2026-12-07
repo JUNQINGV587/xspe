@@ -71,7 +71,8 @@
 
 (defun air-sha256-bytes (data offset count out out-off)
   "Compute SHA-256 of DATA[OFFSET..OFFSET+COUNT) into OUT[OUT-OFF..OUT-OFF+32)."
-  (declare (type (simple-array (unsigned-byte 8) (*)) data out)
+  (declare (type (simple-array (unsigned-byte 8) (65536)) data)
+           (type (simple-array (unsigned-byte 8) (256)) out)
            (type u32 offset count out-off))
   (let ((h *mtlb-sha256-h*) (blk *mtlb-sha256-blk*) (fill 0))
     (declare (type u32 fill))
@@ -145,7 +146,7 @@
 
 (defun air-mtlb-add-func (lib name-bytes name-start name-len ftype bc)
   "Wrap BC in the 20-byte 0x0B17C0DE header, pad to 16 bytes, hash, and add function."
-  (declare (type air-mtlb lib) (type (simple-array (unsigned-byte 8) (*)) name-bytes)
+  (declare (type air-mtlb lib) (type (simple-array (unsigned-byte 8) (64)) name-bytes)
            (type u32 name-start name-len) (type u8 ftype) (type air-bc bc))
   (let ((idx (am-fn-count lib))
         (bc-len (ab-len bc)))
