@@ -33,6 +33,8 @@ so a new machine is held from the commit that adds it.
   sections has an ## Index of them, and any such document's ## Index lists its sections as they are. --index
   writes them
 - the front page: README.md links every document of docs/ (docs/handoffs aside)
+- processors: in docs/processors.md, a row whose In xspe cell says no (a new ISA area needed) for a processor
+  named after a folder of src/isa says yes or model, or names that folder in a code span with the reason
 - tools: each folder of tools/ has a row in docs/tools.md, whose first cell is the code span `tools/<name>`, and
   each such row names a folder that is there
 
@@ -59,6 +61,7 @@ LINKED = ('README.md', 'docs', 'src', 'tools', 'tests')  # the documents whose l
 MENTIONS = ('README.md', 'docs/run.md', 'docs/tests.md', 'src/sys')  # the documents whose option mentions are held
 RESOLUTES = 'tools/ctil/resolute'
 TOOLS_DOC = 'docs/tools.md'
+PROCESSORS_DOC = 'docs/processors.md'
 TOOL_ROW = re.compile(r'^\|\s*`tools/([^`/\s]+)`\s*\|')
 INDEX_LINES = 100  # a document longer than this carries an ## Index
 INDEX_SECTIONS = 3  # of at least this many sections
@@ -742,6 +745,37 @@ def check_mentions(root, decl, failures):
                 )
 
 
+def check_processors(root, failures):
+    """docs/processors.md's rows against src/isa: a processor named after an ISA folder is not 'no' unnamed"""
+    path, isa_dir = root / PROCESSORS_DOC, root / 'src/isa'
+    if not path.is_file():
+        return
+    isas = {p.name for p in isa_dir.iterdir() if p.is_dir()} if isa_dir.is_dir() else set()
+    header = None
+    for k, line in enumerate(path.read_text(encoding='utf-8').split('\n'), 1):
+        if not line.lstrip().startswith('|'):
+            header = None
+            continue
+        row = cells(line)
+        if header is None:
+            header = [c.lower() for c in row]
+            continue
+        if 'processor' not in header or 'in xspe' not in header or all(set(c) <= set('-: ') for c in row):
+            continue
+        said = row[header.index('in xspe')] if header.index('in xspe') < len(row) else ''
+        if not re.match(r'\**no\b', said):
+            continue
+        name = row[header.index('processor')]
+        for isa in sorted({w.lower() for w in re.split(r'[^A-Za-z0-9]+', name)} & isas):
+            if isa not in spans(said):
+                failures.add(
+                    PROCESSORS_DOC,
+                    k,
+                    f'{name} says no, and src/isa/{isa} is there: yes or model, or a no that names `{isa}` with the '
+                    'reason',
+                )
+
+
 # ---- a built binary's --help ----
 def check_kit(root, kit, machine, owner, pages, failures):
     """owner: the folder of the main.lisp the machine runs (machines()), whose page holds its options"""
@@ -798,6 +832,7 @@ def main():
         check_links(root, documents(root, LINKED), failures)
         check_indexes(root, in_order((root / 'docs').glob('*.md')), failures, args.index)
         check_front_page(root, failures)
+        check_processors(root, failures)
         check_tools(root, failures)
     for f in failures:
         print(f)

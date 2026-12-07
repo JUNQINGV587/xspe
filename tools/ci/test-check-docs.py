@@ -121,6 +121,13 @@ FILES = {
     'README.md': '# x\n\n[run](docs/run.md) [other](docs/other.md) [tools](docs/tools.md)\n',
 }
 LONG = '# Long\n\n## One\n\n## Two\n\n### Two a\n\n' + 'line\n\n' * 60
+# docs/processors.md, linked from the front page, with an ISA area under src/isa
+PROCESSORS = {
+    'docs/processors.md': '# Processors\n\n| Machine | Processor | Kind | In xspe | Source if missing |\n'
+                          '|---|---|---|---|---|\n| `aa` | ZZ80 | CPU | **no** | a manual |\n',
+    'src/isa/zz80/package.lisp': '(defpackage :isa.zz80)\n',
+    'README.md': ('[tools](docs/tools.md)', '[tools](docs/tools.md) [processors](docs/processors.md)'),
+}
 # a machine that runs another's main.lisp (as the Game Boy Color runs the Game Boy's): its page has its modes
 RUNNER = {
     'src/sys/dd/machine.cmake': 'set(XSPE_MACHINE_MODES hle)\nset(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/show.lisp\n'
@@ -199,6 +206,17 @@ CASES = [
         'src/sys/dd/machine.cmake:1: XSPE_MACHINE_MAIN names ${CMAKE_CURRENT_LIST_DIR}/../zz/main.lisp, and there is '
         'no such main.lisp under src/sys',
     ),
+    (
+        'a processor that says no, and src/isa has it',
+        PROCESSORS,
+        'docs/processors.md:5: ZZ80 says no, and src/isa/zz80 is there: yes or model, or a no that names `zz80` with the reason',
+    ),
+    (
+        'a processor that says no and names the ISA area with the reason',
+        {**PROCESSORS, 'docs/processors.md': PROCESSORS['docs/processors.md'].replace('**no**', 'no: `zz80` is its cousin')},
+        '',
+    ),
+    ('a processor that says yes', {**PROCESSORS, 'docs/processors.md': PROCESSORS['docs/processors.md'].replace('**no**', '**yes**: `zz80`')}, ''),
     (
         'a setting read and not declared',
         {'tools/ctil/resolute/unix/unix.c': RESOLUTE + 'const char *d = getenv(CTIL_ENV("NEW_ONE"));\n'},

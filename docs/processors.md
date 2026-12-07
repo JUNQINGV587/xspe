@@ -66,7 +66,7 @@ whose licence allows it (binutils, open-gpu-doc, a CC0 or MIT file).
 | `n64` | RSP (scalar and vector) | vector coprocessor | yes: `mips`, model `rsp`, `rspvu.lisp` | |
 | `n64` | RDP | GPU | yes: `rdp` | |
 | `gc` | Gekko (PowerPC 750 with paired singles) | CPU | yes: `ppc`, model `gekko` | |
-| `gc` | Flipper: the GX (CP, XF, BP, TEV) | GPU commands | no (the machine keeps its registers and counts its FIFO) | libogc's `gx.h`, YAGCD (no licence, read); hand |
+| `gc` | Flipper: the GX (CP, XF, BP, TEV) | GPU commands | yes: `gx`, with a reference rasterizer | libogc's `gx.h`, YAGCD (no licence, read); hand |
 | `gc` | the audio DSP | DSP | yes: `gcdsp` (the machine answers its init mail; its microcode does not run yet) | |
 | `nds` | ARM946E-S, ARM7TDMI | CPUs | yes: `a32`, models `arm946e`, `arm7tdmi` | |
 | `nds` | 2D engines, 3D engine | GPU | yes: `nds2d`, `ndsgx` | |
@@ -82,10 +82,10 @@ whose licence allows it (binutils, open-gpu-doc, a CC0 or MIT file).
 
 | Machine | Processor | Kind | In xspe | Source if missing |
 |---|---|---|---|---|
-| `gb`, `gbc`, `gba` | GBSM83 | CPU (the GBA runs Game Boy software on one) | **no** | gbdev's `Opcodes.json` (gb-opcodes, CC0-1.0): every opcode's bytes, cycles, operands and flags, gen; SingleStepTests/sm83 (MIT) as test vectors |
+| `gb`, `gbc`, `gba` | GBSM83 | CPU (the GBA runs Game Boy software on one) | **yes**: `gbsm83`, its table generated (`tools/gbsm83gen`) | gbdev's `Opcodes.json` (gb-opcodes, CC0-1.0): every opcode's bytes, cycles, operands and flags, gen; SingleStepTests/sm83 (MIT) as test vectors |
 | `gba` | ARM7TDMI | CPU | yes: `a32`, model `arm7tdmi` (the DS's) | |
 | `wii`, `wiiu` | Broadway, Espresso (PowerPC 750) | CPU | model: `ppc` has the GameCube's `gekko`, not these | the `gekko` model's features; Espresso's three cores |
-| `wii` | Hollywood: the GX (CP, XF, BP, TEV) | GPU commands | no (the GameCube's, to come) | libogc's `gx.h`, YAGCD (no licence, read); hand |
+| `wii` | Hollywood: the GX (CP, XF, BP, TEV) | GPU commands | yes: `gx`, the GameCube's | libogc's `gx.h`, YAGCD (no licence, read); hand |
 | `wii`, `wiiu` | the audio DSP | DSP | yes: `gcdsp` (the GameCube's) | |
 | `wii`, `wiiu` | Starlet, Starbuck (ARM926EJ-S) | security and I/O CPU | model: `a32` has no ARMv5TEJ model | ARM's ARM926EJ-S TRM; hand (a model) |
 | `wiiu` | Latte (GPU7): R7xx (TeraScale) shaders | shaders | **no** | AMD's *R700-Family Instruction Set Architecture*, Revision 1.0a (392 pages): CF, ALU (VLIW5), vertex and texture fetch, memory and data-share formats (chapter 10) and every instruction (chapter 9), gen through `pdftotext`; Mesa's `r600_isa.h`/`r700_sq.h` (MIT) to check it |
@@ -102,8 +102,8 @@ whose licence allows it (binutils, open-gpu-doc, a CC0 or MIT file).
 | `x360` | Xenos shaders | shaders | **no** | Xenia's `src/xenia/gpu/ucode.h` (BSD-3-Clause); Mesa's freedreno `ir2` (a2xx, Xenos' descendant, MIT); hand or gen from the C structs |
 | `x360` | XMA | audio decoder | device: FFmpeg decodes XMA | |
 | `xbox` | Pentium III | CPU | yes: `i386`, model `i686` | |
-| `xbox` | NV2A: the Kelvin class (register combiners, vertex program uploads) | GPU commands | **no** | envytools' `rnndb/graph/nv20_3d.xml` (MIT): methods `RC_*`, `VP_UPLOAD_*`, gen (as `tools/mxgen` reads open-gpu-doc) |
-| `xbox` | NV2A vertex programs | shaders (128-bit microcode) | **no** | NV_vertex_program1_1's spec (the operations); xemu's `vsh-prog.c` (GPL-2.0-or-later, facts); hand |
+| `xbox` | NV2A: the Kelvin class (register combiners, vertex program uploads) | GPU commands | **yes**: `nv2a`, its methods as effects on the graphics state | envytools' `rnndb/graph/nv20_3d.xml` (MIT): methods `RC_*`, `VP_UPLOAD_*`, gen (as `tools/mxgen` reads open-gpu-doc) |
+| `xbox` | NV2A vertex programs | shaders (128-bit microcode) | **yes**: `nv2a` (`vp.lisp`), no run-time SPIR-V translator yet | NV_vertex_program1_1's spec (the operations); xemu's `vsh-prog.c` (GPL-2.0-or-later, facts); hand |
 | `xbox` | MCPX audio: the GP and EP DSPs (DSP56300 family) | DSP | **no** | NXP's *DSP56300 Family Manual*, Rev. 5 (2005), appendix A's encodings *(unverified)*; xemu's `dsp_cpu.c` (GPL-2.0-or-later, facts); gen through `pdftotext` or hand |
 | `xone`, `xsx` | Jaguar, Zen 2 | CPU | yes: `x86` | |
 | `xone`, `xsx` | GCN gfx7, RDNA 2 | shaders | yes: `gcn`, `rdna` (`xbsx`) | |
@@ -139,14 +139,14 @@ whose licence allows it (binutils, open-gpu-doc, a CC0 or MIT file).
 | `threedo` | CLIO's DSP (DSPP) | audio DSP | **no** | MAME's `dspp.cpp` (BSD-3-Clause, facts); hand |
 | `ngage` | ARM920T (ARMv4T with an MMU) | CPU | model: `a32` | |
 | `zeebo` | ARM1136EJ-S, ARM926EJ-S | CPUs | model: `a32` (`arm11` is the 3DS's ARMv6K) | |
-| `zeebo` | Adreno 130 | GPU (fixed function) | no | no public ISA (no shaders: OpenGL ES 1.x) |
+| `zeebo` | Adreno 130 | GPU (fixed function) | no: `adreno` describes the a6xx to a8xx | no public ISA (no shaders: OpenGL ES 1.x) |
 
 ### Phones
 
 | Machine | Processor | Kind | In xspe | Source if missing |
 |---|---|---|---|---|
 | `android`, `s20p` | ARMv8 cores (Kryo 585) | CPU | yes: `a64` | |
-| `s20p` | Adreno 650 | shaders (ir3) | no | Mesa's freedreno isaspec, `src/freedreno/isa/ir3-cat*.xml` (MIT): gen |
+| `s20p` | Adreno 650 | shaders (ir3) | model: `adreno` (ir3, the a6xx), its model `a650` is not | Mesa's freedreno isaspec, `src/freedreno/isa/ir3-cat*.xml` (MIT): gen |
 | `s20p` | Hexagon 698 with HVX | DSP | no | QEMU's `target/hexagon/imported/*.def` and `*.idef` (GPL-2.0-or-later): every encoding and its semantics in a C-like notation, gen; LLVM's `HexagonDepInstrInfo.td` (Apache-2.0 with LLVM exception) |
 | `s20p` | Hexagon Tensor Accelerator | NPU | no | no public ISA |
 
