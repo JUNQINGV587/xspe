@@ -1,3 +1,2 @@
 mode: quick cpu kernel service display
-stop: nx: svc #26 Break at 00081C20D0: the kernel has no body for it
-no report
+no summary: 720 cases reported

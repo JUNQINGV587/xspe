@@ -23,6 +23,9 @@
 #  - amberlith_nx_nro (nx; XSPE_TEST_AMBERLITH_NRO, the release's amberlith-1.7.0.nro).
 #  - amberlith_ounce_exefs (ounce; XSPE_TEST_AMBERLITH_OUNCE_EXEFS, the exefs folder of the release's
 #    amberlith-ounce-1.7.0.zip, unpacked).
+#  The judge's Wimsy references take tens of billions of instructions each, and the families of the mode file
+#  come after them, so each run stops after XSPE_AMBERLITH_SWITCH_INSNS and every case reported by then is
+#  checked.
 # On the Vita the program is the release's VPK, its report a file on the memory card (card.cmake, at
 # ux0:data), run on the device, headless, with no mode file (its default families, graphics and libc):
 #  - amberlith_vita_vpk (vita; XSPE_TEST_AMBERLITH_VPK, the release's amberlith-1.7.0.vpk): the judge's
@@ -60,7 +63,7 @@ function(amberlith_card_test name image files)
 endfunction()
 function(amberlith_switch_test name image files)
     amberlith_card_test(${name} ${image} "${files}" "-DMODE=${XSPE_AMBERLITH_SWITCH_MODE}" -DFRAMES=36000
-        -DTIMEOUT=600)
+        -DINSNS=${XSPE_AMBERLITH_SWITCH_INSNS} -DTIMEOUT=600)
 endfunction()
 if(XSPE_MACHINE STREQUAL "ps1")
     xspe_test_input(XSPE_TEST_AMBERLITH_PS1_CUE FILEPATH

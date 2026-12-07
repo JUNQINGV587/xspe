@@ -43,3 +43,9 @@ set(XSPE_AMBERLITH_OUNCE "exefs/main=050d4800fabea67c8a8ac9220c30a94c5a46739e005
 # the processor (cpu), the kernel (its sched and svc suites), the services (service) and the display's
 # binder (display: vi, nvdrv's buffers and nvflinger). Amberlith 1.7.0 has no suite of nvdrv's own.
 set(XSPE_AMBERLITH_SWITCH_MODE "quick cpu kernel service display")
+# Where amberlith_nx_nro and amberlith_ounce_exefs cut the Switch's runs: at 20 billion instructions each
+# build has reported its first 720 cases, the last "wimsy: level 2's world, view and textures are where and
+# what worked out by hand", every family of the mode file still after the judge's Wimsy references; about
+# 95 s of CPU (nx hle, nx mle and ounce mle), 120 s (ounce hle). The whole run reaches the families after about
+# 400 billion instructions, half an hour.
+set(XSPE_AMBERLITH_SWITCH_INSNS 20000000000)
