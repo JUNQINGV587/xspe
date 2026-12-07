@@ -457,12 +457,12 @@ The console's sockets are on the network state (`src/lib/net.lisp`), the same fo
 | `host` | the host's network, to each address |
 
 `lan` and `host` need a build with the host's network, the `net-host` switch (`-DXSPE_NET_HOST`). It is on by
-default in a unix build on a 64-bit CPU host, and off in a DOS build, an i386 host build and a Windows build (the
-win32 resolute has no sockets yet). A build without it refuses `lan` and `host`, and says why. With no `--net`
+default in a unix build on a 64-bit CPU host and in a Windows build with the win32 resolute (`XSPE_GPU=dx12`, on
+Winsock), and off in a DOS build and an i386 host build. A build without it refuses `lan` and `host`, and says why. With no `--net`
 and no `KIT_NET`, no host socket opens, and the run calls no host network function.
 
 On `lan` and `host`, each socket of the console is a host socket (`src/lib/nethost.lisp`, on
-`tools/ctil/resolute/unix/net.c`), also for the loopback addresses:
+`tools/ctil/resolute/unix/net.c`, or `win32/net.c` on Windows), also for the loopback addresses:
 
 - `--deterministic` with `lan` or `host` is refused: the host's network is not deterministic.
 - No host call waits. A call that would block parks the guest's thread, and the machine's tick polls the host

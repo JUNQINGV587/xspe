@@ -32,5 +32,20 @@ xspe_eval_test(lib_net_off ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/ne
 # The host backend's glue (src/lib/nethost.lisp) in a build with net-host (netbld.lisp, right after core), on the
 # reference bodies of its HOST-NET- functions (the loopback stack): the addresses in and out, IPv4 and IPv6, the
 # tick and what it wakes, lan's reach, what is said once, the reset of each host socket at a state's load
+# The resolute's host functions (tools/ctil/resolute/unix/net.c, win32/net.c on Windows) on the host's 127.0.0.1
+# and ::1 alone, in a build with the host's network: datagrams, a stream, a refused connect, the poll, the errors
+if(XSPE_NET_HOST)
+    if(WIN32)
+        add_executable(lib_net_host ${CMAKE_CURRENT_LIST_DIR}/nethost.c ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/win32/net.c)
+        target_link_libraries(lib_net_host PRIVATE ws2_32)
+    else()
+        add_executable(lib_net_host ${CMAKE_CURRENT_LIST_DIR}/nethost.c ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix/net.c)
+    endif()
+    target_compile_definitions(lib_net_host PRIVATE CTIL_PREFIX=${XSPE_PREFIX})
+    target_include_directories(lib_net_host PRIVATE ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/common
+        ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix)
+    add_test(NAME lib_net_host COMMAND lib_net_host)
+    set_tests_properties(lib_net_host PROPERTIES TIMEOUT 60)
+endif()
 xspe_eval_test(lib_net_ref ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/netbld.lisp ${XSPE_LIB}
     ${CMAKE_CURRENT_LIST_DIR}/netref.lisp ${CMAKE_CURRENT_LIST_DIR}/run.lisp)
