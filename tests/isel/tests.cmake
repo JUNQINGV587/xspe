@@ -406,6 +406,19 @@ endif()
 set(sm53rdna_lisp ${sm53spv_lisp} ${XSPE_RDNA_GFX1030} ${PROJECT_SOURCE_DIR}/src/isel/rdna.lisp)
 list(TRANSFORM sm53rdna_lisp REPLACE "/cost/nvidia/pascal/gp108\\.lisp$" "/cost/amd/rdna2/navi22.lisp")
 xspe_eval_test(isel_sm53rdna ${sm53rdna_lisp} ${CMAKE_CURRENT_LIST_DIR}/sm53rdna.lisp)
+# the same programs both ways (sm53rdnagpu.lisp): the SPIR-V translator's modules on Vulkan and the ROCm host's
+# translator (src/isel/rdnaxl.lisp, its dwords by src/isa/rdna/encode.lisp) through ROCm, each against the
+# interpreter and the two result buffers against each other (rocmgpu.cmake; SKIP without XSPE_ROCM_DIR, XSPE_LLD,
+# /dev/kfd or a GPU; the Vulkan half only where the build has Vulkan)
+set(xspe_sm53rdna_vk)
+if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
+    set(xspe_sm53rdna_vk -DGPURUN=${CMAKE_CURRENT_LIST_DIR}/gpurun.c -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB})
+endif()
+add_test(NAME isel_sm53rdna_gpu
+    COMMAND ${CMAKE_COMMAND} ${xspe_rocm_args} -DCTIL=$<TARGET_FILE:ctil> ${xspe_sm53rdna_vk}
+        "-DINPUT=${sm53rdna_lisp};${PROJECT_SOURCE_DIR}/src/isel/rdnaxl.lisp;${CMAKE_CURRENT_LIST_DIR}/sm53xl.lisp;${CMAKE_CURRENT_LIST_DIR}/sm53rdnagpu.lisp"
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/sm53rdnagpu -P ${CMAKE_CURRENT_LIST_DIR}/rocmgpu.cmake)
+set_tests_properties(isel_sm53rdna_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE TIMEOUT 3600)
 # SM86's writes that are the same in each lane of a warp (the Switch 2 plan's H2): the generic front's
 # guest-uniform-value-p on the effects of the uniform datapath's forms, from the description alone
 xspe_eval_test(isel_sm86uni ${XSPE_CORE} ${XSPE_SM86} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/sm86uni.lisp)

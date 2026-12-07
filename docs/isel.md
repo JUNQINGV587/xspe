@@ -28,6 +28,7 @@ front-end, named `<guest><host>`. The pairs (the PS3's, and RV64's identity pair
 | MIPS: the R5900 (`src/isa/mips`, the PS2's EE) and the R3000A (the PS1's CPU) | the R5900 | the same description, another model: R5900 -> R5900 (identity) and R3000A -> R5900 (the PS1's code on the PS2's EE) | `src/isel/mips.lisp` (the host layer, any model), `src/isel/mipsmips.lisp` |
 | RSX vertex and fragment programs (`src/isa/rsx/vp.lisp`, `fp.lisp`) | SPIR-V (graphics) | `src/isa/spirv`, the pipeline in `shade.lisp` | `src/isel/rsxspv.lisp`, `rsxspvt.lisp` ([shade.md](shade.md)) |
 | PS Vita USSE programs (`src/isa/usse`) | SPIR-V (graphics) | `src/isa/spirv`, the pipeline in `shade.lisp` | `src/isel/ussespv.lisp`, `ussespvt.lisp`, `ussespvx.lisp` ([shade.md](shade.md), "The PS Vita's programs") |
+| SM53 shaders (`src/isa/sm53`, the Switch's Maxwell) | RDNA through ROCm (compute) | `src/isa/rdna`: the opcode tables from AMD's RDNA 2 guide, the ALU semantics read from its chapter 12 (checked on the device, `rdna_sem_gpu`), the encoder (checked against llvm-mc, `rdna_encode_llvm`) | no pair code: `src/isel/rdna.lisp` (the host table `:rdna-scalar`), `src/isel/rdnaxl.lisp` (the translator, evaluated; `isel_sm53rdna`, `isel_sm53rdna_gpu`) |
 
 The two CPU pairs are symmetrical. In both, the host ISA is modelled in full:
 every host instruction has its encoding and its semantics as a `definsn` body
