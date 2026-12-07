@@ -14,7 +14,9 @@
 ;;;; spaces AIN and AOUT as files (:io), each word mapped onto a slot of
 ;;;; the stage's SHADE-IFACE by XL-IO-SETUP as the SPH would map it
 ;;;; (src/isa/sm53/sph.lisp MX-SPH-IFACE), the constant banks through the
-;;;; storage table of the draw (:storage 2). Its programs (XL-IO-PROGRAMS):
+;;;; storage table of the draw (:storage 2, 18 banks as a stage's). LDC
+;;;; reads a bank at an index read at run time through the array's tile
+;;;; (gpuxl.lisp). Its programs (XL-IO-PROGRAMS):
 ;;;; a vertex stage, a fragment stage with perspective IPA and its colour
 ;;;; from registers, a dual vertex program (VertexA, then VertexB, two
 ;;;; parts), and a read of a word that the interface does not map. Step
@@ -66,8 +68,9 @@
 (define-spv-translator sm53io :isa isa.sm53::sm53 :hosts (:spv-float-flush :spv-float)
   :decode isa.sm53::sm53-decode :guard isa.sm53::sm53-guard :skip isa.sm53::sm53-sched-p
   :io (:in isa.sm53::ain :out isa.sm53::aout :handles isa.sm53::th)
-  :arrays ((isa.sm53::*sm53-cb* :bank-words 16384 :set 1 :storage 2))
+  :arrays ((isa.sm53::*sm53-cb* :bank-words 16384 :set 1 :storage 2 :banks 18))
   :names (isa.sm53::exit isa.sm53::mov32i isa.sm53::mov-c isa.sm53::fadd-r isa.sm53::fadd-c isa.sm53::fmul-r
+          isa.sm53::lop32i isa.sm53::ldc
           isa.sm53::ald isa.sm53::ast isa.sm53::ipa
           isa.sm53::texs isa.sm53::tlds isa.sm53::tld4s isa.sm53::tex isa.sm53::tld))
 
@@ -161,6 +164,16 @@
            '((ipa :rd 4 :ra 255 :attr #x80 :mode 0 :pred-d 7)
              (ipa :rd 5 :ra 255 :attr #x84 :mode 0 :pred-d 7)
              (tld4s :rd 0 :ra 4 :rb 5 :rd2 2 :offset 0 :comp 1)
+             (exit))
+           nil)
+     ;; LDC from a register (the attribute's bits): a word of bank 3 at R1 + 16, and with DYN a bank and a word
+     ;; both from R0 (bank 0 plus R0's high half, which can pass the 18 banks), to varying 0's x and y
+     (list "io-ldc" 0
+           '((ald :rd 0 :ra 255 :offset #x80 :size 0 :rc 255)
+             (lop32i :rd 1 :ra 0 :imm32 #xFFFC :op 0)
+             (ldc :rd 4 :ra 1 :bank 3 :offset 16 :size 4)
+             (ldc :rd 5 :ra 0 :bank 0 :offset 0 :size 4 :dyn 1)
+             (ast :rd 4 :ra 255 :offset #x80 :size 1 :rc 255)
              (exit))
            nil)
      ;; the vertex's number (0x2fc): no slot of the interface

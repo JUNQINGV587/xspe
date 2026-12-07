@@ -70,6 +70,17 @@
 ;;;;                               table of required limits, and
 ;;;;                               src/isa/vk/gen/limits.lisp)
 ;;;;
+;;;; An array with :storage BINDING reads its banks through a table in a
+;;;; storage buffer (set SET, binding BINDING): entry e at word 2 e (the
+;;;; bank's first word) and 2 e + 1 (its size), every index clamped to the
+;;;; buffer (NAME-STORAGE-WORD). Its index can also be read at run time (SM53's
+;;;; LDC from a register): each declared array has a tile (:array A) of
+;;;; gpuxl.lisp, whose operand is the index, and NAME-ARRAY-AT writes it:
+;;;; bank i >> log2 BANK-WORDS and word i & (BANK-WORDS - 1), a bank past
+;;;; :BANKS (default 64) reads 0, a word past its bank's size reads 0, and
+;;;; the module reads all :BANKS banks (NAME-BANK-MASK). An array of
+;;;; Uniform blocks refuses such an index (+SPVXL-WHY-RANGE+).
+;;;;
 ;;;; The targets: (:gpr f) and (:slot s w) are stores of their variables. A
 ;;;; store to memory is refused (step 9h). An instruction that branches,
 ;;;; pushes or pops the control stack, or writes the register of :role :end
@@ -216,7 +227,8 @@
     (destructuring-bind (op kind nargs) key
       (declare (ignore nargs))
       (or (eq kind :f32)
-          (consp op)                    ; a GLSL.std.450 function: the scalar host's are all on floats
+          ;; a GLSL.std.450 function: the scalar host's are all on floats (an array's word is a uint)
+          (and (consp op) (not (eq (car op) :array)))
           (and (stringp op) (or (and (> (length op) 3) (string= (subseq op 0 3) "OpF"))
                                 (member op '("OpIsNan" "OpIsInf" "OpBitcast") :test #'string=))))))
 
@@ -226,6 +238,11 @@
       (cond
         ((and (consp op) (eq (car op) :window))
          `(,(gpuxl-sym name "FAIL") x ,+spvxl-why-memory+))
+        ;; a word of a declared array at an index read at run time (gpuxl.lisp's tile): NAME-ARRAY-AT
+        ((and (consp op) (eq (car op) :array))
+         (let ((k (position (second op) *gpuxl-arrays* :key #'car)))
+           (unless k (error "define-spv-translator ~S: the array ~S is not declared (:arrays)" name (second op)))
+           `(,(gpuxl-sym name "ARRAY-AT") x ,k a)))
         ;; a texture tile (spv.lisp): its unit and operands to NAME-TEX, which writes the operation once
         ((and (consp op) (eq (car op) :tex))
          (destructuring-bind (what dim mode flags k) (cdr op)
@@ -244,6 +261,30 @@
           :bound '(sh)
           ;; a block starts with no texture operation
           :begin (lambda (name) `((setf (,(gpuxl-sym name "TEX-ID") x) 0)))))
+
+  (defun spvxl-array-cost (decl)
+    "the cost of a read of the declared array DECL ((A key value ...)) at an index read at run time
+     (NAME-ARRAY-AT): with a storage table, the bank and the word, the clamp of the bank, the entry's two
+     indices, then STORAGE-WORD's three loads (STORAGE-AT's each), its compare, add and select; an array of
+     Uniform blocks cannot take one (refused), so its cost is high"
+    (let ((f (find-symbol "SPV-OP-COST-UNITS" :isa.spirv)))
+      (if (not (getf (cdr decl) :storage))
+          1000000
+          (reduce #'+ (mapcar (lambda (o) (if (and f (fboundp f)) (or (funcall f o 'isa.spirv::i32) 1) 1))
+                              (append '("OpShiftRightLogical" "OpBitwiseAnd" "OpULessThan" "OpSelect" "OpIAdd"
+                                        "OpShiftLeftLogical" "OpBitwiseOr" "OpSelect"
+                                        "OpULessThan" "OpIAdd" "OpSelect")
+                                      '("OpArrayLength" "OpULessThan" "OpSelect" "OpAccessChain" "OpLoad" "OpSelect"
+                                        "OpArrayLength" "OpULessThan" "OpSelect" "OpAccessChain" "OpLoad" "OpSelect"
+                                        "OpArrayLength" "OpULessThan" "OpSelect" "OpAccessChain" "OpLoad" "OpSelect")))))))
+
+  (defun spvxl-array-banks (decl)
+    "the banks of the declared array DECL that a storage table holds (:banks, default 64, the bits of
+     NAME-BANK-MASK): a bank past them reads 0"
+    (let ((n (getf (cdr decl) :banks 64)))
+      (unless (and (integerp n) (<= 1 n 64))
+        (error "define-spv-translator: the array ~S has :banks ~S (1 to 64)" (car decl) n))
+      n))
 
   (defun spvxl-modes (fenv)
     "the float modes of the device a module under FENV declares"
@@ -275,7 +316,10 @@
   "the run-time translator NAME of ISA's programs onto SPIR-V (see the header)"
   (let* ((entries (spvxl-entries (or hosts (list host)) device-modes))
          (host-table (second (first entries)))
-         (all-tilings (mapcar (lambda (e) (guest-search isa (second e) :names names)) entries))
+         ;; each host with a tile for each declared array (gpuxl.lisp): a word at an index read at run time
+         (all-tilings (mapcar (lambda (e) (guest-search isa (gpuxl-array-host (second e) arrays #'spvxl-array-cost)
+                                                        :names names))
+                              entries))
          (gfile (gpuxl-gpr-file isa))
          (gcount (core::rf-count gfile))
          (gzero (core::rf-zero gfile))
@@ -547,16 +591,18 @@
            (declare (type ,(s "XL") x) (type u32 a i))
            (let* ((sh (,(s "SH") x)) (m (isa.spirv::sps-m sh)) (u32 (isa.spirv::sps-t-u32 sh)))
              (case a
-               ,@(loop for (bank-words set storage) in (mapcar (lambda (a) (list (getf (cdr a) :bank-words) (getf (cdr a) :set 1)
-                                                                                   (getf (cdr a) :storage)))
-                                                               arrays)
+               ,@(loop for (bank-words set storage banks)
+                         in (mapcar (lambda (a) (list (getf (cdr a) :bank-words) (getf (cdr a) :set 1)
+                                                      (getf (cdr a) :storage) (spvxl-array-banks a)))
+                                    arrays)
                        for k from 0
                        collect
                        (if storage
                        `(,k (let ((bank (floor i ,bank-words)) (w (mod i ,bank-words)))
                               (declare (type u32 bank w))
-                              (if (>= bank 64)
-                                  (,(s "FAIL") x ,+spvxl-why-range+)
+                              ;; a bank past the table's reads 0
+                              (if (>= bank ,banks)
+                                  (isa.spirv::sps-u32 sh 0)
                                   (progn
                                     (setf (,(s "BANK-MASK") x) (logior (,(s "BANK-MASK") x) (ash 1 bank)))
                                     (let ((e (+ (,(s "ARRAY-BASE") x) bank)))
@@ -591,6 +637,43 @@
                                                                          (isa.spirv::sps-u32 sh 0)
                                                                          (isa.spirv::sps-u32 sh (floor w 4))
                                                                          (isa.spirv::sps-u32 sh (mod w 4))))))))))
+               (otherwise (,(s "FAIL") x ,+spvxl-why-range+)))))
+
+         (defun ,(s "ARRAY-AT") (x a i)
+           "word I (an id, an index read at run time: gpuxl.lisp's (:array A) tile) of declared array A -> its
+            id. With a storage table: bank I / BANK-WORDS, word I mod BANK-WORDS; a bank past the array's
+            :banks reads 0 (its entry is clamped to bank 0, then the word selected away), a word past its
+            bank's size reads 0 (STORAGE-WORD), and the module reads every bank (NAME-BANK-MASK). An array of
+            Uniform blocks has a binding for each bank, so its bank must be known: refused"
+           (declare (type ,(s "XL") x) (type u32 a i))
+           (let* ((sh (,(s "SH") x)) (m (isa.spirv::sps-m sh)) (u32 (isa.spirv::sps-t-u32 sh))
+                  (bool (isa.spirv::sps-t-bool sh)))
+             (declare (ignorable m u32 bool))
+             (case a
+               ,@(loop for decl in arrays for k from 0
+                       collect
+                       (let ((bank-words (getf (cdr decl) :bank-words)) (set (getf (cdr decl) :set 1))
+                             (storage (getf (cdr decl) :storage)) (banks (spvxl-array-banks decl)))
+                         (if storage
+                             (progn
+                               (unless (and (integerp bank-words) (> bank-words 0) (= (logcount bank-words) 1))
+                                 (error "define-spv-translator ~S: the storage array ~S has :bank-words ~S, ~
+                                         not a power of two" name (car decl) bank-words))
+                               `(,k (let* ((bank (isa.spirv:spv-op m OpShiftRightLogical u32 :new i
+                                                                   (isa.spirv::sps-u32 sh ,(1- (integer-length bank-words)))))
+                                           (w (isa.spirv:spv-op m OpBitwiseAnd u32 :new i
+                                                                (isa.spirv::sps-u32 sh ,(1- bank-words))))
+                                           (in (isa.spirv:spv-op m OpULessThan bool :new bank (isa.spirv::sps-u32 sh ,banks)))
+                                           (e (isa.spirv:spv-op m OpIAdd u32 :new (isa.spirv::sps-u32 sh (,(s "ARRAY-BASE") x))
+                                                                (isa.spirv:spv-op m OpSelect u32 :new in bank
+                                                                                  (isa.spirv::sps-u32 sh 0))))
+                                           (first (isa.spirv:spv-op m OpShiftLeftLogical u32 :new e (isa.spirv::sps-u32 sh 1)))
+                                           (size (isa.spirv:spv-op m OpBitwiseOr u32 :new first (isa.spirv::sps-u32 sh 1))))
+                                      (setf (,(s "BANK-MASK") x) (logior (,(s "BANK-MASK") x) ,(1- (ash 1 banks))))
+                                      (isa.spirv:spv-op m OpSelect u32 :new in
+                                                        (,(s "STORAGE-WORD") x ,set ,storage first size w)
+                                                        (isa.spirv::sps-u32 sh 0)))))
+                             `(,k (,(s "FAIL") x ,+spvxl-why-range+)))))
                (otherwise (,(s "FAIL") x ,+spvxl-why-range+)))))
 
          (defun ,(s "STORAGE-WORD") (x set binding first size w)

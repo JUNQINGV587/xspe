@@ -179,3 +179,42 @@
               (if (eq (car (prove-guest-variant *isa* host 'isa.sm53::fadd-r swapped)) :proved) "proved" "not proved"))
       (format t "rro-r's plan: ~(~A~)~%" (car (prove-guest-variant *isa* host 'isa.sm53::rro-r rro)))
       (format t "rro-r's plan for |b|: ~(~A~)~%" (car (prove-guest-variant *isa* host 'isa.sm53::rro-r rro-abs))))))
+
+;; 7. LDC at an index read at run time (Ra not RZ): the scalar host with the
+;;    tile of the declared constant banks (gpuxl.lisp, (:array A): its body
+;;    the guest's own (aref A i)), as the run-time translator searches it.
+;;    Each variant checked on samples and each write proved; the 14-bit wrap
+;;    of the word stays in the plan, under the tile's index, which the
+;;    integer tiles cover through GPU-SCALAR-INDEX-ALTERNATIVES (a wrap as
+;;    a mask, a shift by a constant, a bounded sum or product). Then the
+;;    prover's reading of a word at an unknown index: the tile's body against
+;;    the guest's word at the same index (proved), at the index wrapped to
+;;    14 bits (refuted) and at the next word (refuted).
+(let* ((arrays '((isa.sm53::*sm53-cb* :bank-words 16384 :set 1 :storage 2 :banks 18)))
+       (host (gpuxl-array-host *host* arrays #'spvxl-array-cost))
+       (tilings (guest-search *isa* host :names '(isa.sm53::ldc))))
+  (format t "array tiles:~{ ~(~S~)~}~%" (mapcar (lambda (x) (getf x :op)) (gpuxl-array-tiles arrays)))
+  (with-isel-host (host)
+    (let ((*print-pretty* nil) (*prove-isa* *isa*))
+      (dolist (x tilings)
+        (dolist (v (cdr x))
+          (destructuring-bind (cost guards writes assume) v
+            (declare (ignore guards assume))
+            (format t "~(~A~) [~D] ~:[static index~;the array's tile~]" (first x) cost
+                    (mentions-p writes '(:array)))
+            (multiple-value-bind (ok n) (verify-guest-variant *isa* host (first x) v 8)
+              (format t " verified ~D/~D" ok n))
+            (terpri))))))
+  ;; a refutation names its RD: at 254 the pair's second word goes to RZ, which the front's write keeps and
+  ;; the guest's drops (so does the translator, NAME-GPR-STORE)
+  (dolist (row (prove-guest-tilings *isa* host tilings))
+    (let ((r (second row)))
+      (format t "~(~A~): ~(~A~)~@[ at rd ~D~]~%" (first row) (car r)
+              (and (eq (car r) :refuted) (consp (second r)) (cdr (assoc 'isa.sm53::rd (second r)))))))
+  (let ((a 'isa.sm53::*sm53-cb*))
+    (format t "the tile's word at an unknown index: ~(~A~)~%"
+            (car (prove-same `(aref ,a (wrap 32 (:reg a))) `(aref ,a (:reg a)))))
+    (format t "at the index wrapped to 14 bits (false): ~(~A~)~%"
+            (car (prove-same `(aref ,a (wrap 32 (:reg a))) `(aref ,a (wrap 14 (:reg a))))))
+    (format t "at the next word (false): ~(~A~)~%"
+            (car (prove-same `(aref ,a (wrap 32 (:reg a))) `(aref ,a (wrap 32 (+ (:reg a) 1))))))))

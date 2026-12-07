@@ -98,9 +98,10 @@
 ;;; The translator of the build (src/isel/spvxl.lisp) on SM53: the attribute spaces as the stage's interface
 ;;; (MX-SPH-IFACE fills it from the header), the constant banks through the draw's data block (set 1 binding 2:
 ;;; entry 18 g + b of its table the bank b of bind group g, at words 2 e and 2 e + 1 its first word and its
-;;; size in words; a word past the size reads 0). The instructions are those step 9's tests cover (straight-line
-;;; integer and float code, the attribute words); a program with another is refused with the translator's
-;;; reason (a branch: flow, step 9d). The float policy is the build's mode's (step 9's Q4): mle's exact, hle's
+;;; size in words; a word past the size reads 0, a bank past 17 reads 0). LDC from a register reads a bank at an
+;;; index read at run time (the array's tile, gpuxl.lisp): its module reads all 18 banks. The instructions are
+;;; those step 9's tests cover (straight-line integer and float code, the attribute words); a program with
+;;; another is refused with the translator's reason (a branch: flow, step 9d). The float policy is the build's mode's (step 9's Q4): mle's exact, hle's
 ;;; any NaN. Where the build's device has VK_KHR_shader_fma and shaderFmaFloat32, the hosts are the fused ones: FFMA
 ;;; is OpFmaKHR, one rounding as the guest's ([SPVFMA]). Without it, mle has no plan for FFMA, and hle takes it as the
 ;;; rounded product, then the rounded sum (spv.lisp, FLOAT-RELAX).
@@ -118,7 +119,7 @@
                                  '(:fma)))
      :decode isa.sm53::sm53-decode :guard isa.sm53::sm53-guard :skip isa.sm53::sm53-sched-p
      :io (:in isa.sm53::ain :out isa.sm53::aout :handles isa.sm53::th)
-     :arrays ((isa.sm53::*sm53-cb* :bank-words 16384 :set 1 :storage 2))
+     :arrays ((isa.sm53::*sm53-cb* :bank-words 16384 :set 1 :storage 2 :banks 18))
      :names (isa.sm53::exit
              isa.sm53::mov-r isa.sm53::mov-c isa.sm53::mov-i isa.sm53::mov32i
              isa.sm53::iadd-r isa.sm53::iadd-c isa.sm53::iadd-i isa.sm53::iadd32i isa.sm53::iadd3-r
