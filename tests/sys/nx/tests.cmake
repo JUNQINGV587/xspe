@@ -36,7 +36,7 @@ include(${PROJECT_SOURCE_DIR}/src/sys/horizon/nn/files.cmake)
 set(XSPE_NN_HOOK_AREAS ${XSPE_NN_HOOK_AREAS_SAVED})
 set(nx_nvn_nn ${XSPE_LISP})
 set(XSPE_LISP ${XSPE_LISP_SAVED})
-foreach(t dev que st draw copy sync)
+foreach(t dev que st draw copy sync win)
     xspe_eval_test(nx_nvn_${t} ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${XSPE_MME} ${XSPE_SM53_GM20B}
         ${nx_nvn_hz} ${nx_nvn_kern} ${nx_nvn_nn} ${CMAKE_CURRENT_LIST_DIR}/nvnhelp.lisp ${CMAKE_CURRENT_LIST_DIR}/nvn${t}.lisp)
 endforeach()

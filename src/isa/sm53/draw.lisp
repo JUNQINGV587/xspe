@@ -214,6 +214,13 @@
   (declare (type (unsigned-byte 32) ch) (type (unsigned-byte 8) kind) (ignorable ch kind))
   nil)
 
+(declaim (notinline mx-show))
+(defun mx-show (gva width height)
+  "the display shows the colour target the GPU drew at GVA, WIDTH x HEIGHT (GVA 0: black) -> 1 when it was shown,
+   0 when black: a consumer defines this again (src/sys/nx/gpuvk.lisp); with none, nothing is shown"
+  (declare (type (unsigned-byte 64) gva) (type (unsigned-byte 32) width height) (ignorable gva width height))
+  0)
+
 (defun mx-say-topology (code)
   "print the canonical TOPOLOGY name of CODE"
   (declare (type (unsigned-byte 8) code))

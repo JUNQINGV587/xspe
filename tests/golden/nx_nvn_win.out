@@ -1,0 +1,79 @@
+ok three textures at three GPU addresses: T
+ok builder default interval: 1
+ok builder default textures: 0
+ok builder default active: 0
+ok builder device: 68719542336
+ok builder native window: 4660
+nvn: a window of 5 textures: NVN keeps 4
+ok five textures kept as 4: 4
+ok three textures: 3
+ok builder texture 0: 68719543936
+ok builder texture 2: 68719544192
+ok builder texture 3 (past the count): 0
+ok builder texture -1: 0
+ok active -5 kept as 0: 0
+ok active 2: 2
+ok builder interval 2: 2
+nvn: window 1000010840: 3 textures, the first 32x32 format 25, present interval 2
+ok window initialize: 1
+ok window textures: 3
+ok window active: 2
+ok window native window: 4660
+ok window interval: 2
+ok active 0: all of them: 3
+ok active 5: all of them: 3
+ok window interval 0: 0
+ok crop: (4294967295 2 300 400)
+ok acquire result: 0
+ok acquire gives texture 0: 0
+ok sync signalled: 0
+ok then texture 1 (no sync): 1
+ok then texture 2: 2
+ok then texture 0 again: 0
+nvn: the first present, texture 0 of window 1000010840
+ok present shows texture 0's target: (268566528 32 32)
+ok vi counts the frame: 1
+ok texture 0 free at a syncpoint: T
+ok the present reached: T
+ok no black present: 0
+nvn: a present of a window texture the GPU drew no target at is black (counted)
+ok present shows texture 1's address: (268582912 32 32)
+ok texture 1 not drawn: black: 1
+ok the present frees the texture shown before: (2 2)
+ok acquire gives texture 1: 1
+ok its present reached: signalled: 0
+ok queue waits for the event: 1
+nvn: a present is shown before its queue reached it (a channel waits): what the GPU drew so far (counted)
+ok present before its queue reached it: counted: 1
+ok texture 2 not free: NIL
+ok texture 1, shown before, not free: NIL
+ok texture 0 free: T
+ok acquire gives texture 2: 2
+ok sync fenced on the queue: 1
+ok sync not reached: 2
+ok queue acquire gives texture 0: 0
+ok texture 0 free: the queue goes on: 0
+ok queue acquire gives texture 1: 1
+ok texture 1 not free: the queue waits on a syncpoint: T
+ok the queue went on: 0
+ok texture 2 free: T
+ok the acquire's sync reached: 0
+ok the waiting queue went on: 0
+ok index -1 shows black: (0 0 0)
+ok black presents: 2
+ok presents: (4 4)
+ok vi counted every present: 4
+ok nvnWindowBuilderSetDefaults: T
+ok nvnWindowBuilderSetTextures: T
+ok nvnWindowInitialize: T
+ok nvnWindowFinalize: T
+ok nvnWindowAcquireTexture: T
+ok nvnWindowGetCrop: T
+ok nvnQueueAcquireTexture: T
+ok nvnQueuePresentTexture: T
+ok hook-trap ran GetNumTextures: 0
+ok X0 is the count: 3
+ok the pc back at X30: 4194304
+ok window syncpoint freed: 0
+ok window magic cleared: 0
+[exit 0]

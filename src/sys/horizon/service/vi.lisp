@@ -46,10 +46,13 @@
 ;;;;
 ;;;; Where xspe differs from ScarletNX (the questions of the PR):
 ;;;;
-;;;;   * Nothing shows a frame yet: the presenter shows no target of the
-;;;;     Switch's GPU (src/sys/nx/gpuvk.lisp). A frame of the first layer
-;;;;     is counted as shown (*VI-SHOWN*, said once); then its slot is
-;;;;     free, as in ScarletNX after the show.
+;;;;   * A frame of the buffer queue is not shown yet: a frame of the first
+;;;;     layer is counted as shown (*VI-SHOWN*, said once); then its slot
+;;;;     is free, as in ScarletNX after the show. A frame that NVN's
+;;;;     QueuePresentTexture gives (VI-SHOW-GPU, src/sys/nx/nvn/window.lisp)
+;;;;     is shown: the presenter's image of the colour target at its GPU
+;;;;     address (MX-SHOW, src/sys/nx/gpuvk.lisp), as ScarletNX's present
+;;;;     goes to its renderer and not through the binder.
 ;;;;   * A DEQUEUE with every buffer in use parks its request in the kernel
 ;;;;     (request-park), in mle and in hle, for one vsync at most, and comes
 ;;;;     again: when a frame comes free, or when the vsync passes. ScarletNX
@@ -315,13 +318,28 @@
         (setq ok nil)))
     ok))
 
+(defun vi-count-shown ()
+  "a frame of the shown layer counted as shown"
+  (setq *vi-shown* (+ *vi-shown* 1))
+  (nvn-lookups-say)                                     ; the NVN lookups' counts at --log 4, one time
+  nil)
+
+(defun vi-show-gpu (gva width height)
+  "a frame of the shown layer that the GPU drew at GVA (WIDTH x HEIGHT; 0: none), as NVN's QueuePresentTexture
+   queues its window's texture: the presenter's image of the colour target there (MX-SHOW), or black -> 1 when
+   the image was found, else 0"
+  (declare (type (unsigned-byte 64) gva) (type (unsigned-byte 32) width height))
+  (let ((ok (mx-show gva width height)))
+    (declare (type (unsigned-byte 32) ok))
+    (vi-count-shown)
+    ok))
+
 (defun vi-frames-check ()
   "each queued frame whose fences are reached: shown when its layer is the display's, then free"
   (dotimes (k (* vi-layers vi-slots))
     (when (and (= (aref *vi-state* k) slot-queued) (vi-fences-reached-p k))
       (when (= (floor k vi-slots) vi-shown)
-        (setq *vi-shown* (+ *vi-shown* 1))
-        (nvn-lookups-say)                                 ; the NVN lookups' counts at --log 4, one time
+        (vi-count-shown)
         (when (ipc-say-once #x56490004)
           (ipc-say 1 "vi: a frame of " (udec (gb32 k 4)) "x" (udec (gb32 k 8))
                    " is done; nothing shows it yet (the presenter shows no target of this GPU)")))

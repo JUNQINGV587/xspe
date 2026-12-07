@@ -15,4 +15,6 @@
     ;; the system's settings (set.lisp)
     #:*set-language*
     ;; nvdrv syncpoint allocator (nvdrv.lisp)
-    #:nv-syncpt-alloc #:nv-syncpt-free))
+    #:nv-syncpt-alloc #:nv-syncpt-free
+    ;; a frame the GPU drew, shown (vi.lisp)
+    #:vi-show-gpu))

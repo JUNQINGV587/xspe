@@ -67,8 +67,10 @@
 ;;;;
 ;;;; The guest memory behind a target is not read or written, as for the RSX
 ;;;; (src/present/README.md, "Images"): a target the CPU draws or reads
-;;;; shows the presenter's image only. Nothing shows a target yet: the
-;;;; display (vi) is step 10.
+;;;; shows the presenter's image only. NVN's QueuePresentTexture shows one
+;;;; (MX-SHOW, below, through vi's VI-SHOW-GPU): the target at the window
+;;;; texture's GPU address, of its size, as the frame's end. The binder's
+;;;; frames (vi's buffer queue) are not shown yet.
 
 (in-package :isa.sm53)
 
@@ -720,3 +722,19 @@
       (cond ((= kind +mx-event-clear+) (present:present-clear p *mx-gfx*))
             ((= kind +mx-event-draw+) (mx-vk-draw p ch)))))
   nil)
+
+(defun mx-show (gva width height)
+  "the display shows the presenter's image of the colour target the GPU drew at GVA, WIDTH x HEIGHT (vi's
+   VI-SHOW-GPU, for NVN's QueuePresentTexture), the frame ended there -> 1; black when there is no such target
+   (GVA 0, or one the GPU did not draw: a copy or the CPU wrote it) -> 0"
+  (declare (type (unsigned-byte 64) gva) (type (unsigned-byte 32) width height))
+  (let ((p present:*present*) (image 0))
+    (declare (type (unsigned-byte 32) image))
+    (when (= (present:pr-open p) 0) (return-from mx-show 0))
+    (unless (= gva 0)
+      (dotimes (i (present:pr-target-count p))
+        (when (and (= image 0) (= (aref (present:pr-target-address p) i) gva)
+                   (= (aref (present:pr-target-width p) i) width) (= (aref (present:pr-target-height p) i) height))
+          (setq image (aref (present:pr-target-image p) i)))))
+    (present:present-frame-end p image)
+    (if (= image 0) 0 1)))

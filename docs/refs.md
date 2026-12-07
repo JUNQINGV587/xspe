@@ -860,6 +860,12 @@ they belong to.
   extras that `mx_draw_multisample` reads, src/sys/nx/nvn/state.lisp),
   and `src/nx/gpu/nvn/nvn_dlss.c` and `nvn_dlss_sizes.h` (the DLSS objects'
   fields and render sizes, src/sys/nx/nvn/dlss.lisp).
+  The NVN window and present (src/sys/nx/nvn/window.lisp): at
+  commit `6954af4202ee3073a3ea4f6effdac90cdfbe9f09`, `nvn_queue.c`'s window
+  part (the builder's defaults and clamps, the textures in turn, the active
+  count, the crop, which textures a present frees and when, the acquire
+  results) and `nvn_obj.h`'s `NvnWindowBuilder` (0x2c bytes) and
+  `NvnWindow` (0x148 bytes), and `nvn.hook`'s window family.
   Horizon's
   file system service (src/sys/horizon/fs, src/sys/horizon/service/fsp.lisp):
   at commit `3e55ae453d8ce31449e508785bdd5f0dd98e35e5`, the last before its
