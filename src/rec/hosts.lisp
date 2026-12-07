@@ -17,6 +17,10 @@
 ;;;;
 ;;;; Running a block, host-code-run, takes the guest's state, so each guest
 ;;;; declares it (the pair glue, ppcx86.lisp); the C is the same for all (a void *).
+;;;; A guest whose memory is the wide space (space.lisp, define-rec-wide-space:
+;;;; A64) runs its blocks with host-code-run-wide and host-code-run-chain-wide,
+;;;; which give them the wide space's base as membase where the others give the
+;;;; flat memory's.
 ;;;;
 ;;;; Several host threads may run blocks at once (a host mode of the thread
 ;;;; machinery), so translating is one thread at a time and a block is found

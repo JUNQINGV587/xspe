@@ -1979,6 +1979,28 @@ uint32_t CTIL_N(host_code_run_spu)(uint32_t entry, void *cpu)
 	return CTIL_N(host_code_run)(entry, cpu);
 }
 
+/* the wide space's base for a block's membase (define-rec-wide-space, src/rec/space.lisp): a block reads the
+ * space at [membase + address], so the space must be reserved and its pages the host's own (no 4 KiB
+ * software page table of aliases, which only wmem_at reads) */
+static uint8_t *code_wide_base(const char *who)
+{
+#if CTIL_SOFT_ALIAS
+	CTIL_N(trap)("recompiled code reads the wide space at its base, which a host of soft aliases (CTIL_SOFT_ALIAS) cannot give", who);
+#endif
+	if (!CTIL_N(wmem))
+		CTIL_N(trap)("a block of the wide space run before host_wmem_reserve", who);
+	return CTIL_N(wmem);
+}
+
+uint32_t CTIL_N(host_code_run_wide)(uint32_t entry, void *cpu)
+{
+	uint32_t (*fn)(void *, uint8_t *);
+	void *p = code_base + entry;
+	uint8_t *base = code_wide_base("CTIL_N(host_code_run_wide)");
+	memcpy(&fn, &p, sizeof fn);
+	return fn(cpu, base);
+}
+
 /* ---- links between blocks (src/rec/hosts.lisp): a block's normal exit jumps through its cell
  * straight to the next block's entry when the cell names it, the guest's pc is the cell's and
  * what is left of the budget covers the block; the chain record keeps the instructions run so
@@ -2065,8 +2087,8 @@ uint32_t CTIL_N(host_rec_pending_cell)(void) { return code_chain.pending_cell; }
 uint64_t CTIL_N(host_rec_pending_pc)(void) { return code_chain.pending_pc; }
 uint32_t CTIL_N(host_rec_pending_gen)(void) { return code_chain.pending_gen; }
 
-/* the block at ENTRY and the blocks its exits link to, within LEFT instructions -> those run */
-uint32_t CTIL_N(host_code_run_chain)(uint32_t entry, void *cpu, uint32_t left)
+/* the block at ENTRY and the blocks its exits link to, within LEFT instructions, MEM their membase -> those run */
+static uint32_t code_run_chain(uint32_t entry, void *cpu, uint32_t left, uint8_t *mem)
 {
 	uint32_t (*fn)(void *, uint8_t *, void *);
 	void *p = code_base + entry;
@@ -2081,7 +2103,17 @@ uint32_t CTIL_N(host_code_run_chain)(uint32_t entry, void *cpu, uint32_t left)
 	code_chain.last = 0;
 	code_chain.native = 0;
 	memcpy(&fn, &p, sizeof fn);
-	return fn(cpu, CTIL_N(mem), &code_chain);
+	return fn(cpu, mem, &code_chain);
+}
+
+uint32_t CTIL_N(host_code_run_chain)(uint32_t entry, void *cpu, uint32_t left)
+{
+	return code_run_chain(entry, cpu, left, CTIL_N(mem));
+}
+
+uint32_t CTIL_N(host_code_run_chain_wide)(uint32_t entry, void *cpu, uint32_t left)
+{
+	return code_run_chain(entry, cpu, left, code_wide_base("CTIL_N(host_code_run_chain_wide)"));
 }
 
 /* a local table's run (src/rec/spux86.lisp): the instance it runs and its 64 page-write epochs */

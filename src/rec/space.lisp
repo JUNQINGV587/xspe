@@ -37,6 +37,19 @@
 ;;;; On IA-32 only the loads are native: a store into the space runs in the
 ;;;; interpreter (src/isel/spui386.lisp), so there is no IA-32 call
 ;;;; sequence yet.
+;;;;
+;;;; A guest whose DEFMEM is the wide space (:space BITS with no :slot: A64,
+;;;; src/core/mem.lisp) says instead
+;;;;
+;;;;   (define-rec-wide-space a64)
+;;;;
+;;;; Its blocks get the wide space's base as membase (the glue runs them with
+;;;; host-code-run-wide, hosts.lisp), so a plan's (:smem form) is the form
+;;;; with the r/m [membase + addr]: isel masked the address to the space's
+;;;; bits, and the host reserves a page past the space's end for an access
+;;;; at its top. A store there calls nothing: the wide space's write hook is
+;;;; DEFMEM's own, which does nothing, and no table keeps code by content in
+;;;; the wide space (its blocks are found by address, as the PPU's are).
 
 (in-package :rec)
 
@@ -136,3 +149,23 @@
                (let ((d (- *rec-pos* skip)))
                  (dotimes (k 4) (setf (aref *rec-code* (+ (- skip 4) k)) (ldb (byte 8 (* 8 k)) d)))))))))
            nil)))))
+
+(defmacro define-rec-wide-space (state)
+  "STATE's memory, the wide space, for recompiled code (the file's header)"
+  (let ((m (core::find-mem state)))
+    (unless (and (getf m :space) (null (getf m :slot)))
+      (error "define-rec-wide-space: ~S's memory is not the wide space (DEFMEM :space with no :slot): ~S"
+             state m))
+    `(progn
+       (defun rec-x86-space (form reg addr vvvv imm)
+         "form FORM with the memory operand [membase + ADDR]: the wide space's byte at the address in
+          register ADDR, which the plan masked to the space's bits"
+         (declare (type u32 form) (type u8 reg addr vvvv) (type u64 imm))
+         (rec-host-case
+           :x86-64 ((rec-emit-m form reg (rec-reg :membase) addr 1 0 vvvv imm))
+           :i386 ((error "rec-x86-space: no base of the wide space on IA-32 (host-code-run-wide is x86-64's)")))
+         nil)
+       (defun rec-space-store-check ()
+         "after a native store into the wide space: its write hook, DEFMEM's, does nothing, so no call"
+         (setq *rec-store-pending* 0)
+         nil))))
