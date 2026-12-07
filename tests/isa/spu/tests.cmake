@@ -6,7 +6,14 @@ set(spu_lisp ${PROJECT_SOURCE_DIR}/src/isa/spu)
 xspe_eval_test(spu_isa ${XSPE_CORE} ${XSPE_SPU} ${spu_t}/isa.lisp)
 xspe_eval_test(spu_alu ${XSPE_CORE} ${XSPE_SPU} ${spu_t}/util.lisp ${spu_t}/alu.lisp)
 xspe_eval_test(spu_branch ${XSPE_CORE} ${XSPE_SPU} ${spu_t}/util.lisp ${spu_t}/branch.lisp)
-xspe_eval_test(spu_float ${XSPE_CORE} ${XSPE_SPU} ${spu_t}/util.lisp ${spu_t}/float.lisp)
+# (the model with the optional double compares and dftsv, which its program runs)
+xspe_eval_test(spu_float ${XSPE_CORE} ${XSPE_SPU_PXC8I} ${spu_t}/util.lisp ${spu_t}/float.lisp)
+# SPU ISA 1.2's five optional instructions under each model: on a PS3's (cbe) each word is no instruction and
+# halts the SPU invalid, its pc past the word; on pxc8i each runs
+foreach(m cbe pxc8i)
+    xspe_isa_with_models(spu_model_files spu ${spu_lisp} ${m} ${XSPE_SPU})
+    xspe_eval_test(spu_model_${m} ${XSPE_CORE} ${spu_model_files} ${spu_t}/util.lisp ${spu_t}/model.lisp)
+endforeach()
 # the float instructions on the IEEE primitives and the FPSCR flags
 xspe_eval_test(spu_fpscr ${XSPE_CORE} ${XSPE_SPU} ${spu_t}/util.lisp ${spu_t}/fpscr.lisp)
 # an hle build: the single-precision FPSCR flags left out (src/isa/spu/float.lisp, fpscr-or)

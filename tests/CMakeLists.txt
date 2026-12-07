@@ -40,6 +40,9 @@ function(ctil_golden name mode expected)
     set_tests_properties(${name} PROPERTIES LABELS golden)
 endfunction()
 set(xspe_tests ${CMAKE_CURRENT_SOURCE_DIR})
+# the SPU's description under the model with SPU ISA 1.2's optional double-precision instructions (pxc8i), whatever
+# the build's XSPE_SPU_MODELS: for the tests of those five, which a PS3's SPU (cbe) does not have
+xspe_isa_with_models(XSPE_SPU_PXC8I spu ${PROJECT_SOURCE_DIR}/src/isa/spu pxc8i ${XSPE_SPU})
 
 # ctil's reader and evaluator: what they accept (small programs and their
 # output) and what they reject (the error and exit status).
@@ -558,9 +561,10 @@ xspe_lower_test(spu ${XSPE_CORE} ${XSPE_SPU} ${CMAKE_CURRENT_SOURCE_DIR}/lower/s
 # a decoder over one run of encoding bits dispatches once (decode-flat), against the tree it replaces
 xspe_lower_test(flatdecode ${XSPE_CORE} ${XSPE_SPU} ${CMAKE_CURRENT_SOURCE_DIR}/lower/flatdecode.lisp)
 # every SPU compare stepped from edge and random operands against ctil's evaluator, run while the program is lowered
-xspe_lower_test(spucmp ${XSPE_CORE} ${XSPE_SPU} ${CMAKE_CURRENT_SOURCE_DIR}/lower/spucmp.lisp)
-# every SPU instruction that only reads and writes registers, the same way
-xspe_lower_test(spuops ${XSPE_CORE} ${XSPE_SPU} ${CMAKE_CURRENT_SOURCE_DIR}/lower/spuops.lisp)
+# (the model with the optional double compares)
+xspe_lower_test(spucmp ${XSPE_CORE} ${XSPE_SPU_PXC8I} ${CMAKE_CURRENT_SOURCE_DIR}/lower/spucmp.lisp)
+# every SPU instruction that only reads and writes registers, the same way (the model with the most of them)
+xspe_lower_test(spuops ${XSPE_CORE} ${XSPE_SPU_PXC8I} ${CMAKE_CURRENT_SOURCE_DIR}/lower/spuops.lisp)
 xspe_lower_test(ppu ${XSPE_CORE} ${XSPE_PPC} ${CMAKE_CURRENT_SOURCE_DIR}/lower/ppu.lisp)
 xspe_lower_test(rsx ${XSPE_CORE} ${XSPE_RSX} ${CMAKE_CURRENT_SOURCE_DIR}/lower/rsx.lisp)
 xspe_lower_test(texfmt ${XSPE_CORE} ${XSPE_RSX} ${XSPE_VK_PINNED} ${CMAKE_CURRENT_SOURCE_DIR}/lower/texfmt.lisp)

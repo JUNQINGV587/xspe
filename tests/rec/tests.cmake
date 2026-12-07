@@ -105,8 +105,9 @@ else()
         ENVIRONMENT CTIL_WORKERS=${XSPE_CTIL_WORKERS})
 endif()
 # the same on the double-precision instructions alone, in an hle build: each on every pair of edge doublewords,
-# to nearest natively and, the arithmetic, with the FPSCR's modes toward zero (the seed's test, the interpreter)
-set(rec_spud_search ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/../isa/spu/hlebuild.lisp ${XSPE_SPU} ${XSPE_X86_BUILD}
+# to nearest natively and, the arithmetic, with the FPSCR's modes toward zero (the seed's test, the interpreter); the
+# model with the optional compares and dftsv (pxc8i), so that theirs are proved too
+set(rec_spud_search ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/../isa/spu/hlebuild.lisp ${XSPE_SPU_PXC8I} ${XSPE_X86_BUILD}
     ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_SPUX86} ${rec_t}/spudouble.lisp)
 xspe_lower_run(rec_spuvecd rec_spuvecd ${rec_spud_search}
     ${rec_core}/package.lisp ${rec_core}/regmap.lisp ${rec_t}/spuvecm.lisp ${rec_core}/hosts.lisp

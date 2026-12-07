@@ -264,14 +264,17 @@
                              (y ,(if magnitude '(fabs :f64 (fdaz :f64 (lane-be 64 vb i))) '(fdaz :f64 (lane-be 64 vb i)))))
                          (lane-mask 64 (= (fcmp-op ,pred x y) 1)))))))
 
-(defspu dfceq :rr #x3c3 (rt ra rb) (dcompare :eq nil))
-(defspu dfcgt :rr #x2c3 (rt ra rb) (dcompare :gt nil))
-(defspu dfcmeq :rr #x3cb (rt ra rb) (dcompare :eq t))
-(defspu dfcmgt :rr #x2cb (rt ra rb) (dcompare :gt t))
+;; the compares and dftsv are SPU ISA 1.2's optional instructions: a model without :edp (the PS3's, cbe)
+;; has none of them, each word then no instruction (model/cbe.lisp)
+(defspu dfceq :rr #x3c3 (rt ra rb) (:feature :edp) (dcompare :eq nil))
+(defspu dfcgt :rr #x2c3 (rt ra rb) (:feature :edp) (dcompare :gt nil))
+(defspu dfcmeq :rr #x3cb (rt ra rb) (:feature :edp) (dcompare :eq t))
+(defspu dfcmgt :rr #x2cb (rt ra rb) (:feature :edp) (dcompare :gt t))
 
 ;; test special value; I7 bits: 0x40 NaN, 0x20 +inf, 0x10 -inf, 0x08 +0,
 ;; 0x04 -0, 0x02 +denormal, 0x01 -denormal
 (defspu dftsv :ri7 #x3bf (rt ra i7)
+  (:feature :edp)
   (set-reg gpr rt (vmap 64 (lambda (x)
                              ;; the sign as a number, so that what reads the description takes no boolean
                              ;; from a LET

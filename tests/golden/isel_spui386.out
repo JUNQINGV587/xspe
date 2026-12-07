@@ -396,8 +396,8 @@ mfspr [501]
   (gpr-then (+ (* 4 rt) 1)):
   (gpr-then (+ (* 4 rt) 2)):
   (gpr-then (+ (* 4 rt) 3)):
-spu: 123 instructions whose writes split, 86 covered
-not covered: sfx cgx bgx mpyh mpys clz cntb xswd absdb avgb gb gbh gbb shl shli roth rothi rotm rotmi rotma rotmah rotmai rotmahi ceqb ceqbi cgtb cgtbi clgtb clgtbi fceq fcgt fcmeq fcmgt cflts cfltu dftsv fesd
+spu: 122 instructions whose writes split, 86 covered
+not covered: sfx cgx bgx mpyh mpys clz cntb xswd absdb avgb gb gbh gbb shl shli roth rothi rotm rotmi rotma rotmah rotmai rotmahi ceqb ceqbi cgtb cgtbi clgtb clgtbi fceq fcgt fcmeq fcmgt cflts cfltu fesd
 a: proved
 ah: proved
 ai: proved

@@ -2,6 +2,7 @@
 
 | File | Contents |
 |---|---|
+| `model/` | the SPU's models, one a build (below) |
 | `state.lisp` | `spu` struct, its `defregs spu` (GPR, FPSCR, SRR0), `ls-read`/`ls-write`/`slot32`/`pref32`/`lane-mask`, `(defisa spu)`, `defcontrol spu`, `defexceptions spu`, `defspu` (instruction forms); `gpr` is a deprecated alias for code outside an instruction |
 | `alu.lisp` | integer, logical, constants, shifts/rotates (lane and quadword), compares, selb/shufb, gather/fsm, insertion controls |
 | `float.lisp` | single and double precision, conversions, FPSCR: core's IEEE primitives (docs/float.md) with the SPU's rules |
@@ -15,7 +16,20 @@
 ## Coverage
 
 All 199 SPU ISA 1.2 instructions (every opcode the SPU decoder knows) have a
-`definsn`. `tests/isa/spu/isa.lisp` checks that each decodes to itself.
+`definsn`, 194 of them under the PS3's model (below). `tests/isa/spu/isa.lisp`
+checks that each of the build's decodes to itself.
+
+## Models
+
+`XSPE_SPU_MODELS` (cmake/models.cmake), one model a build: `cbe`
+(`model/cbe.lisp`), the Cell Broadband Engine's, the PS3's, by default, SPU
+ISA 1.2 without its five optional instructions; `pxc8i` (`model/pxc8i.lisp`)
+has them (`:edp`: dfceq, dfcmeq, dfcgt, dfcmgt, dftsv). Under `cbe` each of
+those words is no instruction: the SPU halts invalid on it, as a console's does,
+and LV2 sends the group's exception event, cause 0x4
+(`src/sys/ps3/lv2/sputhr.lisp`). Their tests load `pxc8i` whatever the build's
+list (`XSPE_SPU_PXC8I`, tests/CMakeLists.txt): spu_float, spu_model_pxc8i,
+lower_spucmp, lower_spuops, rec_spuvecd.
 
 ## Conventions
 
