@@ -29,6 +29,7 @@
 #include <sys/types.h>
 #include <sys/utsname.h>
 #include <sys/wait.h>
+#include "spawn.h"
 #include <time.h>
 #include <unistd.h>
 
@@ -674,12 +675,32 @@ static int up_to_date(Graph *g, Node *n)
 
 /* ---- running ---- */
 
+#ifdef __DJGPP__
+static int dos_status;
+static pid_t dos_pid;
+
+/* the one command spawn() ran, as waitpid(-1) gives a child */
+static pid_t waitpid_dos(pid_t pid, int *st, int flags)
+{
+	(void)pid, (void)flags;
+	*st = dos_status;
+	return dos_pid;
+}
+#define waitpid waitpid_dos
+#endif
+
 static pid_t spawn(Strs *argv, const char *dir)
 {
 	strs_push(argv, "");
 	free(argv->v[argv->n - 1]);
 	argv->v[argv->n - 1] = NULL;
 	print_argv(argv->v, dir);
+#ifdef __DJGPP__
+	/* DOS: the command runs to its end now (spawn.h); waitpid below gives its status */
+	dos_status = dos_run(argv->v, dir, NULL);
+	argv->n--;
+	return dos_pid = dos_pid % 30000 + 1;
+#endif
 	fflush(stdout);
 	fflush(stderr);
 	pid_t pid = fork();
@@ -1031,7 +1052,11 @@ int kit_build(const BuildOpts *o)
 	printf("-- the build: the target %s, %s/%s\n", pre, kit->bindir, kit->output_name);
 	fflush(stdout);
 	Node *root = target_node(&g, kit);
+#ifdef __DJGPP__
+	int rc = run_graph(&g, root, 1); /* DOS runs one command at a time (spawn) */
+#else
 	int rc = run_graph(&g, root, o->jobs > 0 ? o->jobs : 1);
+#endif
 	if (rc == 0)
 		printf("== made %s/%s\n", kit->bindir, kit->output_name);
 	else

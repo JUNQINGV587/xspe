@@ -25,6 +25,7 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
+#include "spawn.h"
 #include <unistd.h>
 #if defined(__FreeBSD__) || defined(__DragonFly__)
 #include <sys/sysctl.h>
@@ -124,8 +125,12 @@ static void default_out(const char *src, const char *machine, const char *mode, 
 
 static int ncpu(void)
 {
+#ifdef _SC_NPROCESSORS_ONLN
 	long n = sysconf(_SC_NPROCESSORS_ONLN);
 	return n > 0 ? (int)n : 1;
+#else
+	return 1; /* DOS */
+#endif
 }
 
 /* ---- widgets ---- */
@@ -1368,8 +1373,47 @@ static void log_bytes(App *a, const char *b, size_t n)
 }
 
 /* a child in its own process group, its stdout and stderr into the pipe it returns (-1: none started) */
+#ifdef __DJGPP__
+/* DOS: the child's status, as spawn_piped ran it to its end (spawn.h) */
+static int dos_status;
+#endif
+
+/* the status of the child PID that spawn_piped started, once its output has ended */
+static void child_wait(pid_t pid, int *st)
+{
+#ifdef __DJGPP__
+	(void)pid;
+	*st = dos_status;
+#else
+	waitpid(pid, st, 0);
+#endif
+}
+
+/* the child's process group ended (Stop, Quit) */
+static void child_kill(pid_t pid)
+{
+#ifdef __DJGPP__
+	(void)pid; /* nothing runs beside the GUI on DOS */
+#else
+	kill(-pid, SIGTERM);
+#endif
+}
+
 static int spawn_piped(char *const argv[], pid_t *pidp, char *err, size_t errsize)
 {
+#ifdef __DJGPP__
+	/* DOS: no fork(): the command runs to its end now, its output into a file the caller reads as a pipe */
+	char path[PATH_MAX];
+	snprintf(path, sizeof path, "%s/gui-run.txt", getenv("TMPDIR") ? getenv("TMPDIR") : ".");
+	dos_status = dos_run(argv, NULL, path);
+	int fd = open(path, O_RDONLY);
+	if (fd < 0) {
+		snprintf(err, errsize, "%s: %s", path, strerror(errno));
+		return -1;
+	}
+	*pidp = 1;
+	return fd;
+#endif
 	int p[2];
 	if (pipe(p)) {
 		snprintf(err, errsize, "pipe: %s", strerror(errno));
@@ -1439,7 +1483,7 @@ static void build_start(App *a)
 static void build_stop(App *a)
 {
 	if (a->pid) {
-		kill(-a->pid, SIGTERM);
+		child_kill(a->pid);
 		log_line(a, "== stopped by the Stop button");
 	}
 }
@@ -1463,7 +1507,7 @@ static void build_read(App *a)
 	close(a->fd);
 	a->fd = -1;
 	int st = 0;
-	waitpid(a->pid, &st, 0);
+	child_wait(a->pid, &st);
 	a->pid = 0;
 	if (WIFEXITED(st) && WEXITSTATUS(st) == 0)
 		snprintf(a->status, sizeof a->status, "Made %s/%s", a->out.buf, a->kit);
@@ -1568,7 +1612,7 @@ static void explore_read(App *a)
 	close(a->xfd);
 	a->xfd = -1;
 	int st = 0;
-	waitpid(a->xpid, &st, 0);
+	child_wait(a->xpid, &st);
 	a->xpid = 0;
 	unlink(a->xfile);
 	if (!a->xbuf)
@@ -2036,13 +2080,14 @@ static int run_window(App *a)
 			dirty = 1;
 		}
 	}
+	int st;
 	if (a->pid) {
-		kill(-a->pid, SIGTERM);
-		waitpid(a->pid, NULL, 0);
+		child_kill(a->pid);
+		child_wait(a->pid, &st);
 	}
 	if (a->xpid) {
-		kill(-a->xpid, SIGTERM);
-		waitpid(a->xpid, NULL, 0);
+		child_kill(a->xpid);
+		child_wait(a->xpid, &st);
 	}
 	plat_close(p);
 	return 0;

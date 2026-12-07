@@ -32,6 +32,7 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
+#include "spawn.h"
 #include <unistd.h>
 
 /* ---- memory, strings, lists ---- */
@@ -175,12 +176,13 @@ typedef struct {
 	size_t nb, n;
 } Map;
 
+/* FNV-1a, 64 bits, cut to size_t (32 bits on i386: DOS) */
 static size_t hash(const char *s)
 {
-	size_t h = 1469598103934665603u;
+	uint64_t h = 1469598103934665603u;
 	while (*s)
 		h = (h ^ (unsigned char)*s++) * 1099511628211u;
-	return h;
+	return (size_t)h;
 }
 
 static Ent *map_find(const Map *m, const char *k)
@@ -1469,6 +1471,20 @@ static int write_if_changed(const char *path, const char *text)
    or 128 + the signal that ended it, or -1 when it could not run */
 int run_capture(char *const argv[], const char *dir, char **out, char **err, int quiet)
 {
+#ifdef __DJGPP__
+	/* DOS: the command to its end (spawn.h), its output and errors through one file read back as the output */
+	const char *tmp = getenv("TMPDIR") ? getenv("TMPDIR") : ".";
+	char fo[PATH_MAX];
+	snprintf(fo, sizeof fo, "%s/gui-out.txt", tmp);
+	int dst = dos_run(argv, dir, out || err || quiet ? fo : NULL);
+	size_t len;
+	if (out && !(*out = slurp(fo, &len)))
+		*out = xstrdup("");
+	if (err)
+		*err = xstrdup("");
+	remove(fo);
+	return WEXITSTATUS(dst);
+#endif
 	int po[2] = {-1, -1}, pe[2] = {-1, -1};
 	if ((out && pipe(po)) || (err && pipe(pe)))
 		return -1;
@@ -3470,7 +3486,11 @@ static int cm_host_info(Cmk *m, Strs *a)
 		char num[64];
 		const char *k = a->v[i];
 		if (!strcmp(k, "NUMBER_OF_PHYSICAL_CORES") || !strcmp(k, "NUMBER_OF_LOGICAL_CORES"))
+#ifdef _SC_NPROCESSORS_ONLN
 			snprintf(num, sizeof num, "%ld", sysconf(_SC_NPROCESSORS_ONLN));
+#else
+			snprintf(num, sizeof num, "1"); /* DOS */
+#endif
 		else if (!strcmp(k, "TOTAL_PHYSICAL_MEMORY")) {
 			long long mib = 4096;
 #ifdef _SC_PHYS_PAGES

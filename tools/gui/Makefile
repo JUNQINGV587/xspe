@@ -10,6 +10,7 @@ X11INC = -I/usr/local/include -I/usr/X11R6/include -I/opt/X11/include
 X11LIB = -L/usr/local/lib -L/usr/X11R6/lib -L/opt/X11/lib -lX11
 OBJS = gui.o build.o cmk.o draw.o mach.o rx.o voyager.o asmhl.o board.o xwin.o
 SRCS = gui.c build.c cmk.c draw.c mach.c rx.c voyager.c asmhl.c board.c
+DOSSRCS = $(SRCS) vga.c spawn.c
 DJGPP = i586-pc-msdosdjgpp-gcc
 FONTDIR = /usr/local/share/fonts/misc
 
@@ -41,8 +42,8 @@ xwin.o: xwin.c port.h plat.h draw.h
 
 dos: gui.exe
 
-gui.exe: $(SRCS) vga.c port.h plat.h build.h cmk.h draw.h font.h mach.h asmhl.h voyager.h rx.h board.h
-	$(DJGPP) $(CFLAGS) -march=i486 -o gui.exe $(SRCS) vga.c -lm
+gui.exe: $(DOSSRCS) spawn.h port.h plat.h build.h cmk.h draw.h font.h mach.h asmhl.h voyager.h rx.h board.h
+	$(DJGPP) $(CFLAGS) -march=i486 -o gui.exe $(DOSSRCS) -lm
 
 fontgen: fontgen.c
 	$(CC) $(CFLAGS) -o fontgen fontgen.c

@@ -206,7 +206,9 @@ reads the input.
 - `vga.c` is MS-DOS's, for a DJGPP program under a DPMI host (CWSDPMI or
   HDPMI32). It uses these:
   - The screen: VGA mode 13h, 320x200 in 256 colours.
-  - The letters: the BIOS's own 8x8 font, read with int 10h AX=1130h.
+  - The letters: the font the VGA BIOS already has, found with int 10h
+    AX=1130h. BH=03h gives the 8x8 one; 8x16 (BH=06h) would leave only
+    12 rows on a 200-line screen.
   - The input: the mouse through the int 33h driver, the keys through
     int 16h.
 
@@ -248,9 +250,11 @@ make dos        # gui.exe, with i586-pc-msdosdjgpp-gcc (`make dos DJGPP=...` for
 
 - There is no DJGPP compiler on the machine this was written on.
   `vga.c` was only checked for syntax, against stand-in headers.
-- On DOS a build cannot run yet. The window starts its children with
-  `fork()`, and DOS has none. Build and Translate report that they could
-  not start.
+- DOS has no `fork()`, so on DOS each command runs to its end with
+  `spawnvp(P_WAIT)` (`spawn.c`). Its output goes to a file, and the log
+  reads it when the command ends. A build runs one job at a time.
+  Translate runs the same way. Stop has nothing to stop, because the
+  window waits while a command runs.
 
 ## How a kit is built without CMake
 
@@ -332,6 +336,7 @@ libraries, and custom commands and targets.
 | `plat.h` | What a back end gives the window: the screen, the events, the time |
 | `xwin.c` | The X11 back end |
 | `vga.c` | The MS-DOS back end: DJGPP, DPMI, VGA mode 13h, int 33h, int 16h |
+| `spawn.c`, `spawn.h` | MS-DOS's way to run a command: `spawnvp` to its end, its output to a file |
 | `voyager.c`, `voyager.h` | Voyager 1 in 3D, drawn by the CPU |
 | `board.c`, `board.h` | The Kit manager's drawing of a machine's board |
 | `asmhl.c`, `asmhl.h` | The assembly highlighter |

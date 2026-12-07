@@ -171,8 +171,14 @@ static int mouse_event(Plat *p, Ev *ev)
 
 int plat_wait(Plat *p, const int *fds, int nfds, int timeout_ms, Ev *ev, int *ready)
 {
-	/* DOS runs no child beside the GUI: there is no descriptor to wait for */
-	(void)fds, (void)nfds, (void)ready;
+	/* DOS runs no child beside the GUI: a descriptor is a finished command's output file (spawn.h), always
+	   readable */
+	int any = 0;
+	for (int i = 0; i < nfds; i++)
+		if (fds[i] >= 0)
+			ready[i] = 1, any = 1;
+	if (any)
+		return 0;
 	uclock_t end = uclock() + (uclock_t)timeout_ms * UCLOCKS_PER_SEC / 1000;
 	for (;;) {
 		if (key_event(ev) || mouse_event(p, ev))

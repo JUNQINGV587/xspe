@@ -2797,7 +2797,7 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   - int 10h AH=0Fh gives the current mode in AL. AX=0013h sets mode 13h:
     320x200 in 256 colours, one byte a dot, linear at A0000h.
   - int 10h AX=1130h BH=03h gives ES:BP, the ROM's 8x8 font for the
-    characters 0 to 127, 8 bytes each.
+    characters 0 to 127, 8 bytes each. BH=06h gives the 8x16 font.
   - The DAC's ports: write the first index to 3C8h, then red, green and
     blue to 3C9h, 6 bits each.
   - int 33h: AX=0 resets the driver and gives AX=FFFFh when there is one.
@@ -2808,7 +2808,9 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
     scan code, AL the character, 0 or E0h for the cursor keys.
   - DJGPP: `__dpmi_int()` with `__dpmi_regs` (`<dpmi.h>`), `dosmemget()`
     and `dosmemput()` (`<sys/movedata.h>`), `outportb()` (`<pc.h>`),
-    `uclock()` and `UCLOCKS_PER_SEC` (`<time.h>`), `__dpmi_yield()`.
+    `uclock()` and `UCLOCKS_PER_SEC` (`<time.h>`), `__dpmi_yield()`, and
+    `spawnvp(P_WAIT, ...)` (`<process.h>`), which runs a program to its
+    end and gives its exit code. DOS has no `fork()`.
 
 ### Microsoft Xbox (src/sys/xbox, src/lib/xdvdfs.lisp)
 
