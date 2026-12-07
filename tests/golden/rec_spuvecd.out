@@ -1,0 +1,39 @@
+dfa: 3 of 3 same
+dfs: 3 of 3 same
+dfm: 3 of 3 same
+dfma: 3 of 3 same
+dfms: 3 of 3 same
+dfnms: 3 of 3 same
+dfnma: 3 of 3 same
+dfceq: 3 of 3 same
+dfcgt: 3 of 3 same
+dfcmeq: 3 of 3 same
+dfcmgt: 3 of 3 same
+dftsv: 3 of 3 same
+dfa recompiled against dfs interpreted: differs
+dfm recompiled against dfa interpreted: differs
+dfma recompiled against dfnma interpreted: differs
+dfceq recompiled against dfcgt interpreted: differs
+dfcgt recompiled against dfcmgt interpreted: differs
+dfa, to nearest, 196 pairs of edge doublewords: same
+dfa, both modes toward zero, 196 pairs of edge doublewords: same
+dfs, to nearest, 196 pairs of edge doublewords: same
+dfs, both modes toward zero, 196 pairs of edge doublewords: same
+dfm, to nearest, 196 pairs of edge doublewords: same
+dfm, both modes toward zero, 196 pairs of edge doublewords: same
+dfma, to nearest, 196 pairs of edge doublewords: same
+dfma, both modes toward zero, 196 pairs of edge doublewords: same
+dfms, to nearest, 196 pairs of edge doublewords: same
+dfms, both modes toward zero, 196 pairs of edge doublewords: same
+dfnms, to nearest, 196 pairs of edge doublewords: same
+dfnms, both modes toward zero, 196 pairs of edge doublewords: same
+dfnma, to nearest, 196 pairs of edge doublewords: same
+dfnma, both modes toward zero, 196 pairs of edge doublewords: same
+dfceq, to nearest, 196 pairs of edge doublewords: same
+dfcgt, to nearest, 196 pairs of edge doublewords: same
+dfcmeq, to nearest, 196 pairs of edge doublewords: same
+dfcmgt, to nearest, 196 pairs of edge doublewords: same
+dftsv, to nearest, 196 pairs of edge doublewords: same
+covered by isel, no variant fits the scratch registers: 0
+block end, FPSCR all ones: ran 1, pc 00104, npc 00104, FPSCR low word FFFFFFFF, same
+failures: 0
