@@ -201,25 +201,50 @@
 (check "tiled pitches" (list (gcm "cellGcmGetTiledPitchSize" 0) (gcm "cellGcmGetTiledPitchSize" 5120)
                              (gcm "cellGcmGetTiledPitchSize" 1281) (gcm "cellGcmGetTiledPitchSize" #x10001))
        (list 0 #x1400 #x600 0))
-;;; a flip without the FIFO
-(check "flip immediate" (list (gcm "cellGcmSetFlipImmediate" 1) (rsx-flips *gcm-rsx*) (rsx-flip-buffer *gcm-rsx*)
-                              (gcm-next-handler))
+;;; a flip without the FIFO, as the system library makes it: cellGcmSetPrepareFlip queues the buffer under a flip
+;;; index and puts the queue method in the FIFO (head 1's flip flags get bit 30 and the buffer's bit), nothing
+;;; shows; cellGcmSetFlipImmediate flips the buffer queued under that index
+(let ((flags (+ (rsx-driver-info *gcm-rsx*) #x10C0 #x40)))
+  (mem-write 32 flags 0)
+  (check "prepare flip: flip index 1" (gcm "cellGcmSetPrepareFlip" (ctx) 1) 1)
+  (mem-write 32 *gcm-control* (- (ctx-field 2) *io*))         ; the game's flush
+  (gcm-service)
+  (check "prepare flip: queued, nothing shown" (list (hexs (mem-read 32 flags)) (rsx-flips *gcm-rsx*))
+         (list "40000002" 3)))
+(check "flip immediate of index 1: buffer 1 shown"
+       (list (gcm "cellGcmSetFlipImmediate" 1) (rsx-flips *gcm-rsx*) (rsx-flip-buffer *gcm-rsx*) (gcm-next-handler))
        (list cell_ok 4 1 #x12340))
-(check "flip immediate, bad id" (list (gcm "cellGcmSetFlipImmediate" 8) (rsx-flips *gcm-rsx*))
+(check "flip index 1 again: taken (said)" (list (gcm "cellGcmSetFlipImmediate" 1) (rsx-flips *gcm-rsx*))
        (list cell_gcm_error_failure 4))
+(check "flip index 8 (said)" (list (gcm "cellGcmSetFlipImmediate" 8) (rsx-flips *gcm-rsx*))
+       (list cell_gcm_error_failure 4))
+(check "prepare flip of buffer 8 (said)" (gcm "cellGcmSetPrepareFlip" (ctx) 8) cell_gcm_error_failure)
+;;; the queue: an index is looked up without taking it; a flip takes the queue up to its index; 7 queued is full
+(check "two queued" (list (gcm "cellGcmSetPrepareFlip" (ctx) 2) (gcm "cellGcmSetPrepareFlip" (ctx) 0)) (list 2 3))
+(check "buffers by flip index"
+       (mapcar (lambda (i) (gcm "cellGcmGetDisplayBufferByFlipIndex" i)) '(1 2 3 4))
+       (list #xFFFFFFFF 2 0 #xFFFFFFFF))
+(check "flip index 3 takes index 2 too"
+       (list (gcm "cellGcmSetFlipImmediate" 3) (rsx-flips *gcm-rsx*) (rsx-flip-buffer *gcm-rsx*)
+             (gcm "cellGcmGetDisplayBufferByFlipIndex" 2) (gcm-next-handler))
+       (list cell_ok 5 0 #xFFFFFFFF #x12340))
+(check "7 queued, then full (said)"
+       (list (mapcar (lambda (b) (gcm "cellGcmSetPrepareFlip" (ctx) b)) '(0 1 0 1 0 1 0))
+             (gcm "cellGcmSetPrepareFlip" (ctx) 1))
+       (list '(4 5 6 7 0 1 2) cell_gcm_error_failure))
 ;;; in VSYNC mode cellGcmSetFlipImmediate waits for the next vblank
 (gcm "cellGcmSetFlipMode" cell_gcm_display_vsync)
 (gcm "cellGcmResetFlipStatus")
 (check "flip immediate VSYNC: waits"
-       (list (gcm "cellGcmSetFlipImmediate" 0) (rsx-flips *gcm-rsx*)
+       (list (gcm "cellGcmSetFlipImmediate" 4) (rsx-flips *gcm-rsx*)
              (gcm "cellGcmGetFlipStatus") (gcm-flip-waits-p))
-       (list cell_ok 4 cell_gcm_display_flip_status_waiting t))
+       (list cell_ok 5 cell_gcm_display_flip_status_waiting t))
 (gcm-vblank 123456)
 (check "flip immediate VSYNC: shown at vblank"
        (list (rsx-flips *gcm-rsx*) (rsx-flip-buffer *gcm-rsx*)
              (gcm "cellGcmGetFlipStatus") (gcm "cellGcmGetLastFlipTime")
              (gcm-next-handler) (gcm-flip-waits-p))
-       (list 5 0 cell_gcm_display_flip_status_done 123456 #x12340 nil))
+       (list 6 0 cell_gcm_display_flip_status_done 123456 #x12340 nil))
 (gcm "cellGcmSetFlipMode" cell_gcm_display_hsync)
 
 ;;; a handler's call ends with its thread. The game creates a thread right after: it takes

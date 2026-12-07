@@ -36,6 +36,11 @@
 ;;;;            waits at the flip until GCM-VBLANK, and the flip's time
 ;;;;            (cellGcmGetLastFlipTime) is the vblank's. HSYNC flips show
 ;;;;            at once (an hsync is microseconds away).
+;;;;   queue    cellGcmSetPrepareFlip shows nothing: it queues a display
+;;;;            buffer under a flip index (8 indices in a ring) and puts the
+;;;;            queue method in the FIFO; cellGcmSetFlipImmediate flips the
+;;;;            buffer queued under an index, without the FIFO, as the
+;;;;            system library does [PS3GCMSYS].
 ;;;;
 ;;;; *GCM-TRACE* 1 prints each call that configures the RSX, with its
 ;;;; arguments (through the console host interfaces).
@@ -104,7 +109,9 @@
                *gcm-vblank-handlers* *gcm-second-v-handlers* *gcm-vblank-frequency*
                *gcm-second-v-frequency* *gcm-reserved* *gcm-command-size* *gcm-segment-size* *gcm-handler-arg*)
          (type (unsigned-byte 64) *gcm-last-flip-time* *gcm-last-vblank-time*)
-         (type (unsigned-byte 8) *gcm-trace* *gcm-imm-flip-pending* *gcm-imm-flip-id*)
+         (type (unsigned-byte 8) *gcm-trace* *gcm-imm-flip-pending* *gcm-imm-flip-id* *gcm-flip-queue-read*
+               *gcm-flip-queue-write*)
+         (type (simple-array (unsigned-byte 8) (8)) *gcm-flip-queue*)
          (type (simple-array (unsigned-byte 16) (4096)) *gcm-ea-io*))
 (defparameter *gcm-rsx* (make-rsx))
 (defparameter *gcm-io-address* 0)
@@ -140,6 +147,11 @@
 (defparameter *gcm-trace* 0)
 (defparameter *gcm-imm-flip-pending* 0)  ; 1: a cellGcmSetFlipImmediate waits for the next vblank (VSYNC)
 (defparameter *gcm-imm-flip-id* 0)       ; display buffer ID of that pending immediate flip
+;; the flip queue: the display buffer cellGcmSetPrepareFlip queued under each flip index; the indices after the one
+;; cellGcmSetFlipImmediate took last, up to the one cellGcmSetPrepareFlip gave last, are queued [PS3GCMSYS]
+(defparameter *gcm-flip-queue* (make-array 8 :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *gcm-flip-queue-read* 0)   ; the flip index taken last
+(defparameter *gcm-flip-queue-write* 0)  ; the flip index given last
 
 ;; cellGcmInitSystemMode's mode, which a game sets before cellGcmInit and
 ;; which a new cellGcmInit keeps. RPCS3's Modules/cellGcmSys.cpp keeps it
@@ -164,7 +176,9 @@
         *gcm-vblank-frequency* cell_gcm_display_frequency_59_94hz
         *gcm-second-v-frequency* cell_gcm_display_frequency_59_94hz *gcm-handler-arg* 0 *gcm-reserved* 0
         *gcm-command-size* #x400 *gcm-segment-size* #x100 *gcm-last-flip-time* 0
-        *gcm-last-vblank-time* 0 *gcm-imm-flip-pending* 0 *gcm-imm-flip-id* 0)
+        *gcm-last-vblank-time* 0 *gcm-imm-flip-pending* 0 *gcm-imm-flip-id* 0
+        *gcm-flip-queue-read* 0 *gcm-flip-queue-write* 0)
+  (dotimes (i 8) (setf (aref *gcm-flip-queue* i) 0))
   (setf (rsx-flip-sync *gcm-rsx*) 1)    ; the VSYNC mode's
   (dotimes (i 4096) (setf (aref *gcm-ea-io* i) #xFFFF)))
 
@@ -684,7 +698,7 @@
   (:returns void)
   (setq *gcm-graphics-handler* handler))
 
-(defun gcm-prepare-flip (context id)
+(defun gcm-flip-command (context id)
   "write the flip of display buffer ID at CONTEXT's current position, where
    GCM-ROOM-P made room for 2 words -> ID, or an error"
   (declare (type (unsigned-byte 32) context id))
@@ -694,39 +708,89 @@
       (progn (gcm-command context (gcm-method GCM_FLIP_COMMAND) 1 id 0)
              id)))
 
+;; the head the system library queues and flips in each of these calls
+(defconstant gcm-flip-head 1)
+
+(defun gcm-flip-queue-find (index take)
+  "the display buffer queued under flip INDEX, looked for from the index taken
+   last to the one given last as the system library does -> the buffer, or
+   #xFF when INDEX is not queued; with TAKE 1 the queue is taken up to INDEX"
+  (declare (type (unsigned-byte 32) index) (type (unsigned-byte 8) take))
+  (let ((i *gcm-flip-queue-read*) (buffer #xFF))
+    (declare (type (unsigned-byte 32) i buffer))
+    (loop while (and (= buffer #xFF) (/= i *gcm-flip-queue-write*)) do
+      (setq i (logand (+ i 1) 7))
+      (when (= i index) (setq buffer (aref *gcm-flip-queue* i))))
+    (when (and (/= buffer #xFF) (= take 1)) (setq *gcm-flip-queue-read* (logand index 7)))
+    buffer))
+
 (defhle "cellGcmSys" "cellGcmSetPrepareFlip" ((context u32) (id u32))
-  (if (gcm-room-p context 2) (gcm-prepare-flip context id) (hle-retry cpu *gcm-control*)))
+  ;; the console's: display buffer ID is queued under the flip index after the last given, the FIFO gets the
+  ;; queue method and no flip (cellGcmSetFlipImmediate flips it), and the result is that index [PS3GCMSYS]. The
+  ;; commands the library adds after the queue method by its mode are not modelled
+  (let ((index (logand (+ *gcm-flip-queue-write* 1) 7)))
+    (gcm-trace "prepare flip" context id index)
+    (cond ((> id 7)
+           (lib:say 0 "gcm: cellGcmSetPrepareFlip: display buffer " (udec id) " is none of 0 to 7:"
+                    " CELL_GCM_ERROR_FAILURE")
+           cell_gcm_error_failure)
+          ((= index *gcm-flip-queue-read*)
+           (lib:say 0 "gcm: cellGcmSetPrepareFlip: the flip queue is full (7 buffers not flipped yet, under the"
+                    " flip indices after " (udec *gcm-flip-queue-read*) " up to " (udec *gcm-flip-queue-write*)
+                    "): display buffer " (udec id) " is not queued: CELL_GCM_ERROR_FAILURE")
+           cell_gcm_error_failure)
+          ((not (gcm-room-p context 2)) (hle-retry cpu *gcm-control*))
+          (t (setf (aref *gcm-flip-queue* index) id)
+             (setq *gcm-flip-queue-write* index)
+             (gcm-command context (+ (gcm-method GCM_DRIVER_QUEUE) (* 4 gcm-flip-head)) 1 id 0)
+             index))))
 
 (defhle "cellGcmSys" "cellGcmSetFlip" ((context u32) (id u32))
   ;; the flip and the commands before it go to the RSX now; the flip's time is
   ;; when it shows (gcm-service, gcm-vblank)
   (cond ((not (gcm-room-p context 2)) (hle-retry cpu *gcm-control*))
-        ((= (gcm-prepare-flip context id) cell_gcm_error_failure) cell_gcm_error_failure)
+        ((= (gcm-flip-command context id) cell_gcm_error_failure) cell_gcm_error_failure)
         (t (gcm-flush context) cell_ok)))
 
 (defhle "cellGcmSys" "_cellGcmSetFlipCommand" ((context u32) (id u32))
   (:returns void)
-  (if (gcm-room-p context 2) (gcm-prepare-flip context id) (hle-retry cpu *gcm-control*)))
+  (if (gcm-room-p context 2) (gcm-flip-command context id) (hle-retry cpu *gcm-control*)))
 
 (defhle "cellGcmSys" "_cellGcmSetFlipCommandWithWaitLabel" ((context u32) (id u32) (label u32) (value u32))
   (:returns void)
   ;; wait for the label to hold VALUE, then flip: both in one segment
   (if (gcm-room-p context 5)
       (progn (gcm-command context (gcm-method NV406E_SEMAPHORE_OFFSET) 2 (* 16 (ldb (byte 8 0) label)) value)
-             (gcm-prepare-flip context id))
+             (gcm-flip-command context id))
       (hle-retry cpu *gcm-control*)))
 
-(defhle "cellGcmSys" "cellGcmSetFlipImmediate" ((id u8))
-  ;; the flip, without the FIFO: at once in HSYNC, or held until the next
-  ;; vblank in VSYNC mode (RPCS3's RSXDisplayEngine.cpp [RPCS3], facts only)
-  (gcm-trace "flip immediate" id)
-  (cond ((> id 7) cell_gcm_error_failure)
-        ((= *gcm-flip-mode* cell_gcm_display_vsync)
-         (setq *gcm-imm-flip-pending* 1 *gcm-imm-flip-id* id)
-         cell_ok)
-        (t (rsx-flip *gcm-rsx* id)
-           (setq *gcm-last-flip-time* (clock-now))
-           cell_ok)))
+(defhle "cellGcmSys" "cellGcmSetFlipImmediate" ((index u8))
+  ;; the flip of the display buffer cellGcmSetPrepareFlip queued under flip INDEX, the queue taken up to it, without
+  ;; the FIFO [PS3GCMSYS]: at once in HSYNC, or held until the next vblank in VSYNC mode (RPCS3's
+  ;; RSXDisplayEngine.cpp [RPCS3], facts only); an index not queued is CELL_GCM_ERROR_FAILURE
+  (gcm-trace "flip immediate" index)
+  (let ((id (gcm-flip-queue-find index 1)))
+    (cond ((= id #xFF)
+           (if (= *gcm-flip-queue-read* *gcm-flip-queue-write*)
+               (lib:say 0 "gcm: cellGcmSetFlipImmediate: flip index " (udec index) " is not queued (the queue is"
+                        " empty: flip index " (udec *gcm-flip-queue-read*) " was given and taken last):"
+                        " CELL_GCM_ERROR_FAILURE")
+               (lib:say 0 "gcm: cellGcmSetFlipImmediate: flip index " (udec index) " is not queued (the queued"
+                        " ones are the flip indices after " (udec *gcm-flip-queue-read*) " up to "
+                        (udec *gcm-flip-queue-write*) "): CELL_GCM_ERROR_FAILURE"))
+           cell_gcm_error_failure)
+          ((= *gcm-flip-mode* cell_gcm_display_vsync)
+           (setq *gcm-imm-flip-pending* 1 *gcm-imm-flip-id* id)
+           cell_ok)
+          (t (rsx-flip *gcm-rsx* id)
+             (setq *gcm-last-flip-time* (clock-now))
+             cell_ok))))
+
+(defhle "cellGcmSys" "cellGcmGetDisplayBufferByFlipIndex" ((index u32))
+  ;; the display buffer queued under flip INDEX, the queue left as it is; -1 when the index is not queued
+  ;; [PS3GCMSYS]
+  (let ((id (gcm-flip-queue-find index 0)))
+    (if (= id #xFF) #xFFFFFFFF id)))
 
 (defhle "cellGcmSys" "cellGcmSetWaitFlip" ((context u32))
   (:returns void)
@@ -914,7 +978,7 @@
   "cellGcmTerminate" "cellGcmGetNotifyDataAddress"
   "cellGcmDumpGraphicsError" "cellGcmSortRemapEaIoAddress" "cellGcmInitCursor"
   "cellGcmSetCursorPosition" "cellGcmSetCursorDisable" "cellGcmSetCursorEnable" "cellGcmUpdateCursor"
-  "cellGcmSetCursorImageOffset" "cellGcmGetDisplayBufferByFlipIndex")
+  "cellGcmSetCursorImageOffset")
 
 (defun gcm-report ()
   "a line on the RSX's FIFO: GET, PUT, why it stopped, and the words around GET"

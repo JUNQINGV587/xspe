@@ -3266,7 +3266,16 @@ code is never translated or copied. Cite the file and the commit.
   decrypted with RPCS3's `--decrypt` ([RPCS3]) and its machine code read for facts
   only, no code taken (src/sys/ps3/lv2/gcmsys.lisp): its interrupt thread takes the
   RSX's events one `sys_event_queue_receive` at a time and calls the vblank handler
-  for each event with bit 0.
+  for each event with bit 0; `cellGcmSetPrepareFlip` queues the buffer in a ring of 8
+  flip indices (the one after the last given, full when that is the last taken),
+  writes the queue method `0xE940 + 4 x head` of head 1 with the buffer and no flip,
+  and returns the index; `cellGcmSetFlip` writes the queue method, then label 1's
+  release and the flip method `0xE920 + 4 x head`; `cellGcmSetFlipImmediate` takes a
+  flip index, looks it up from the last taken to the last given, takes the queue up to
+  it and flips that buffer (`sys_rsx_context_attribute` package `0x102`, head 1, bit 31
+  and the buffer), and an index not queued is `CELL_GCM_ERROR_FAILURE`;
+  `cellGcmGetDisplayBufferByFlipIndex` is the same lookup, nothing taken, -1 when the
+  index is not queued.
 - **[UCAS-CFRONT]** ucas's cfront, https://github.com/scarletnx/ucas, commit
   `6371648fe1c6258e526a9ee7076be9fa1e2f7b3d` (GPL-3.0-or-later): its C preprocessor and
   lexer (`src/cf_pp.c`), its parser and type checker (`src/cf_parse.c`), their

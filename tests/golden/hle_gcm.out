@@ -66,15 +66,27 @@ ok tile info, unbound
 ok tile info 2
 ok tile info bad enum
 ok tiled pitches
-ok flip immediate
-ok flip immediate, bad id
+ok prepare flip: flip index 1
+ok prepare flip: queued, nothing shown
+ok flip immediate of index 1: buffer 1 shown
+gcm: cellGcmSetFlipImmediate: flip index 1 is not queued (the queue is empty: flip index 1 was given and taken last): CELL_GCM_ERROR_FAILURE
+ok flip index 1 again: taken (said)
+gcm: cellGcmSetFlipImmediate: flip index 8 is not queued (the queue is empty: flip index 1 was given and taken last): CELL_GCM_ERROR_FAILURE
+ok flip index 8 (said)
+gcm: cellGcmSetPrepareFlip: display buffer 8 is none of 0 to 7: CELL_GCM_ERROR_FAILURE
+ok prepare flip of buffer 8 (said)
+ok two queued
+ok buffers by flip index
+ok flip index 3 takes index 2 too
+gcm: cellGcmSetPrepareFlip: the flip queue is full (7 buffers not flipped yet, under the flip indices after 3 up to 2): display buffer 1 is not queued: CELL_GCM_ERROR_FAILURE
+ok 7 queued, then full (said)
 ok flip immediate VSYNC: waits
 ok flip immediate VSYNC: shown at vblank
 ok a handler call runs
 ok the next call waits for it
 ok the game creates a thread
 ok the next call runs beside it
-gcm: 15338 commands, 7 flips
+gcm: 15348 commands, 8 flips
 ok system mode 512 MiB
 ok init again
 ok max io at 512 MiB

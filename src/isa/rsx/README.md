@@ -226,12 +226,16 @@ The HLE owns one machine, `*gcm-rsx*` (`SYS.PS3.LV2` uses `ISA.RSX`).
   `GetReportDataAddressLocation` (local: `label-base` + #x1400 + 16 i; main:
   IO offset #x0E000000 + 16 i), `GetReport*`, `GetTimeStamp*`.
 * Display and flips: `SetDisplayBuffer`, `GetDisplayInfo`; `SetFlip` (the
-  flip command, then PUT to current and the FIFO run), `SetPrepareFlip`,
+  flip command, then PUT to current and the FIFO run), `SetPrepareFlip`
+  (the buffer queued under a flip index, which it returns, and the queue
+  method `GCM_DRIVER_QUEUE` in the FIFO: nothing shows),
   `_cellGcmSetFlipCommand` (no flush), `...WithWaitLabel` (a semaphore
   acquire first), `SetWaitFlip` (acquire label 1 == 0), `Get/Reset/
   SetFlipStatus` (`GetFlipStatus` runs the FIFO first), `SetFlipMode`,
-  `SetFlipImmediate` (`rsx-flip` at once, without the FIFO), the
-  handlers, `GetLastFlipTime`, `GetVBlankCount`.
+  `SetFlipImmediate` (the buffer queued under a flip index: `rsx-flip` at
+  once without the FIFO, or at the next vblank in VSYNC),
+  `GetDisplayBufferByFlipIndex`, the handlers, `GetLastFlipTime`,
+  `GetVBlankCount`.
 * Tiles and z-cull: `SetTile` and `SetTileInfo` (checked, packed into the guest's tile
   info as the real library packs it; the RSX does not untile yet),
   `BindZcull`/`SetZcull`, `GetTiledPitchSize` (the table of pitches).

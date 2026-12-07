@@ -117,7 +117,7 @@
                    (aref (rsx-display-height r) idx) (aref *resc-src-height* idx))
              (when (> (+ idx 1) (rsx-display-count r)) (setf (rsx-display-count r) (+ idx 1))))
            (if (gcm-room-p context 2)
-               (progn (gcm-prepare-flip context idx) cell_ok)
+               (progn (gcm-flip-command context idx) cell_ok)
                (hle-retry cpu *gcm-control*)))))
 
 (defhle "cellResc" "cellRescSetWaitFlip" ((context u32))
