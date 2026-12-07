@@ -1,0 +1,42 @@
+model a830, ir3 generation 800
+#reg-gpr: 1 leaves, 16 words, 0 wrong, 0 also matching an overlapping leaf (decoded -2), 0 breaking an assert of their case
+#reg-const: 1 leaves, 16 words, 0 wrong, 0 also matching an overlapping leaf (decoded -2), 0 breaking an assert of their case
+#reg-relative-gpr: 1 leaves, 16 words, 0 wrong, 0 also matching an overlapping leaf (decoded -2), 0 breaking an assert of their case
+#reg-relative-const: 1 leaves, 16 words, 0 wrong, 0 also matching an overlapping leaf (decoded -2), 0 breaking an assert of their case
+#multisrc: 7 leaves, 112 words, 0 wrong, 0 also matching an overlapping leaf (decoded -2), 0 breaking an assert of their case
+#instruction: 233 leaves, 3728 words, 0 wrong, 19 also matching an overlapping leaf (decoded -2), 20 breaking an assert of their case
+#cat1-dst: 1 leaves, 16 words, 0 wrong, 0 also matching an overlapping leaf (decoded -2), 0 breaking an assert of their case
+#cat1-immed-src: 1 leaves, 16 words, 0 wrong, 0 also matching an overlapping leaf (decoded -2), 0 breaking an assert of their case
+#cat1-const-src: 1 leaves, 16 words, 0 wrong, 0 also matching an overlapping leaf (decoded -2), 0 breaking an assert of their case
+#cat1-gpr-src: 1 leaves, 16 words, 0 wrong, 0 also matching an overlapping leaf (decoded -2), 0 breaking an assert of their case
+#cat1-relative-gpr-src: 1 leaves, 16 words, 0 wrong, 0 also matching an overlapping leaf (decoded -2), 0 breaking an assert of their case
+#cat1-relative-const-src: 1 leaves, 16 words, 0 wrong, 0 also matching an overlapping leaf (decoded -2), 0 breaking an assert of their case
+#cat1-multi-src: 1 leaves, 16 words, 0 wrong, 0 also matching an overlapping leaf (decoded -2), 0 breaking an assert of their case
+#cat1-multi-dst: 1 leaves, 16 words, 0 wrong, 0 also matching an overlapping leaf (decoded -2), 0 breaking an assert of their case
+#dst-gpr-cat2: 1 leaves, 16 words, 0 wrong, 0 also matching an overlapping leaf (decoded -2), 0 breaking an assert of their case
+#cat3-src: 6 leaves, 96 words, 0 wrong, 0 also matching an overlapping leaf (decoded -2), 0 breaking an assert of their case
+#cat5-s2en-bindless-base: 1 leaves, 16 words, 0 wrong, 0 also matching an overlapping leaf (decoded -2), 0 breaking an assert of their case
+#cat5-src1: 1 leaves, 16 words, 0 wrong, 0 also matching an overlapping leaf (decoded -2), 0 breaking an assert of their case
+#cat5-src2: 1 leaves, 16 words, 0 wrong, 0 also matching an overlapping leaf (decoded -2), 0 breaking an assert of their case
+#cat5-samp: 1 leaves, 16 words, 0 wrong, 0 also matching an overlapping leaf (decoded -2), 0 breaking an assert of their case
+#cat5-samp-s2en-bindless-a1: 1 leaves, 16 words, 0 wrong, 0 also matching an overlapping leaf (decoded -2), 0 breaking an assert of their case
+#cat5-tex-s2en-bindless-a1: 1 leaves, 16 words, 0 wrong, 0 also matching an overlapping leaf (decoded -2), 0 breaking an assert of their case
+#cat5-tex: 1 leaves, 16 words, 0 wrong, 0 also matching an overlapping leaf (decoded -2), 0 breaking an assert of their case
+#cat5-tex-s2en-bindless: 1 leaves, 16 words, 0 wrong, 0 also matching an overlapping leaf (decoded -2), 0 breaking an assert of their case
+#cat5-type: 1 leaves, 16 words, 0 wrong, 0 also matching an overlapping leaf (decoded -2), 0 breaking an assert of their case
+#cat5-src3: 1 leaves, 16 words, 0 wrong, 0 also matching an overlapping leaf (decoded -2), 0 breaking an assert of their case
+#const-dst: 2 leaves, 32 words, 0 wrong, 0 also matching an overlapping leaf (decoded -2), 0 breaking an assert of their case
+#cat6-typed: 1 leaves, 16 words, 0 wrong, 0 also matching an overlapping leaf (decoded -2), 0 breaking an assert of their case
+#cat6-base: 1 leaves, 16 words, 0 wrong, 0 also matching an overlapping leaf (decoded -2), 0 breaking an assert of their case
+#cat6-src: 1 leaves, 16 words, 0 wrong, 0 also matching an overlapping leaf (decoded -2), 0 breaking an assert of their case
+#cat6-src-sp: 1 leaves, 16 words, 0 wrong, 0 also matching an overlapping leaf (decoded -2), 0 breaking an assert of their case
+#cat6-src-load-size: 1 leaves, 16 words, 0 wrong, 0 also matching an overlapping leaf (decoded -2), 0 breaking an assert of their case
+#cat6-src-const-or-gpr: 1 leaves, 16 words, 0 wrong, 0 also matching an overlapping leaf (decoded -2), 0 breaking an assert of their case
+#alias-immed-src: 1 leaves, 16 words, 0 wrong, 0 also matching an overlapping leaf (decoded -2), 0 breaking an assert of their case
+#alias-const-src: 1 leaves, 16 words, 0 wrong, 0 also matching an overlapping leaf (decoded -2), 0 breaking an assert of their case
+#alias-gpr-src: 1 leaves, 16 words, 0 wrong, 0 also matching an overlapping leaf (decoded -2), 0 breaking an assert of their case
+#dst-rt: 1 leaves, 16 words, 0 wrong, 0 also matching an overlapping leaf (decoded -2), 0 breaking an assert of their case
+20000 random words: 7358 one instruction (re-encoded to themselves), 1060 one breaking its asserts (re-encoded with them; isaspec warns), 11582 none, 0 two, 0 wrong
+ir3-encode end: 0300000000000000; add.f r1.x, r2.x, r3.x: 40100004000C0008; end
+end
+[exit 0]

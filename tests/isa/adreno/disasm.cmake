@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# One word of every instruction (words.lisp, through ctil) disassembled by Mesa's ir3-disasm, built from the
+# tarball cpmfile.json pins: its text for each, as mesa-ir3 forms for mesa.lisp (the test that requires this one).
+# cmake -DCTIL=... "-DINPUT=core;adreno files;words.lisp" -DDISASM=... -DCHIP=0x... -DOUT=data.lisp -P disasm.cmake
+execute_process(COMMAND ${CTIL} --eval ${INPUT} OUTPUT_VARIABLE words RESULT_VARIABLE rc ERROR_VARIABLE err)
+if(NOT rc EQUAL 0)
+    message(FATAL_ERROR "ctil --eval words.lisp failed (${rc}): ${err}")
+endif()
+string(REGEX MATCHALL "[0-9A-F]+" words "${words}")
+list(LENGTH words n)
+if(n EQUAL 0)
+    message(FATAL_ERROR "words.lisp printed no word")
+endif()
+set(data ";;;; ir3-disasm ${DISASM} -c ${CHIP} on words.lisp's ${n} words (disasm.cmake): generated\n(in-package :isa.adreno)\n(mesa-log \"ir3-disasm\")\n")
+foreach(w ${words})
+    execute_process(COMMAND ${DISASM} -c ${CHIP} -x ${w} OUTPUT_VARIABLE text RESULT_VARIABLE rc)
+    if(NOT rc EQUAL 0)
+        message(FATAL_ERROR "${DISASM} -c ${CHIP} -x ${w} failed (${rc})")
+    endif()
+    # "  0[03000000_00000000] end"; a branch target's label ("l0:") is a line of its own before it
+    string(REGEX REPLACE "[^\n]*\\] l[0-9]+:\n" "" text "${text}")
+    if(NOT text MATCHES "\\[([0-9a-f]+)_([0-9a-f]+)\\] ([^\n]*)")
+        message(FATAL_ERROR "ir3-disasm printed no instruction for ${w}: ${text}")
+    endif()
+    set(hi ${CMAKE_MATCH_1})
+    set(lo ${CMAKE_MATCH_2})
+    set(t "${CMAKE_MATCH_3}")
+    string(REPLACE "\\" "\\\\" t "${t}")
+    string(REPLACE "\"" "\\\"" t "${t}")
+    string(APPEND data "(mesa-ir3 #x${hi} #x${lo} \"${t}\")\n")
+endforeach()
+file(WRITE ${OUT} "${data}")

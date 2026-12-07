@@ -1,20 +1,58 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Adreno (src/isa/adreno): the tables on the a610 model (a6xx) and on the a830 (a8xx), whatever
-# XSPE_ADRENO_MODEL the build loads; the committed gen/ against a fresh adrenogen run (REGEN mode).
+# Adreno (src/isa/adreno): the tables, ir3's decoder and encoder, the packet headers, on the a610 model (a6xx)
+# and on the a830 (a8xx), whatever XSPE_ADRENO_MODEL the build loads. In REGEN mode (Mesa's tarball fetched):
+# the committed gen/ against a fresh adrenogen run, and everything judged by Mesa's own reference decodes of
+# real command streams; with XSPE_MESA_IR3_DISASM, by its ir3-disasm on a word of every instruction too.
 set(adreno_t ${CMAKE_CURRENT_LIST_DIR})
 set(adreno_src ${PROJECT_SOURCE_DIR}/src/isa/adreno)
 foreach(m a610 a830)
     string(TOUPPER ${m} M)
     set(XSPE_ADRENO_${M} ${adreno_src}/package.lisp ${adreno_src}/model/${m}.lisp ${adreno_src}/defregs.lisp
-        ${adreno_src}/gen/regs.lisp ${adreno_src}/defir3.lisp ${adreno_src}/gen/ir3.lisp)
+        ${adreno_src}/gen/regs.lisp ${adreno_src}/defir3.lisp ${adreno_src}/gen/ir3.lisp ${adreno_src}/pm4.lisp
+        ${adreno_src}/ir3.lisp)
     xspe_eval_test(adreno_tables_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${adreno_t}/tables.lisp)
+    xspe_eval_test(adreno_ir3_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${adreno_t}/ir3.lisp)
 endforeach()
 # what the lookups refuse, each with the value given and what the chip has (a610)
 foreach(r field enum chip fit)
     xspe_eval_test(adreno_refuse_${r} ${XSPE_CORE} ${XSPE_ADRENO_A610} ${adreno_t}/refuse-${r}.lisp)
 endforeach()
+# the decoder and the headers lowered to C
+xspe_lower_test(adreno ${XSPE_CORE} ${XSPE_ADRENO_A610} ${adreno_t}/lower.lisp)
 if(XSPE_REGEN AND TARGET adrenogen)
     add_test(NAME adreno_regen
         COMMAND ${CMAKE_COMMAND} -DADRENOGEN=$<TARGET_FILE:adrenogen> "-DARGS=${XSPE_ADRENOGEN_ARGS}"
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/adreno_regen -DREF=${adreno_src}/gen -P ${adreno_t}/regen.cmake)
+    # Mesa's reference decodes: a630 and a640 streams for the a6xx, a840 ones for the a8xx
+    set(adreno_ref ${XSPE_MESA_DIR}/src/freedreno/tests/reference)
+    set(adreno_logs_a610 ${adreno_ref}/fd-clouds.log
+        ${adreno_ref}/dEQP-VK.draw.indirect_draw.indexed.indirect_draw_count.triangle_list.log)
+    set(adreno_logs_a830 ${adreno_ref}/dEQP-VK.ray_query.multiple_ray_queries.compute_shader-a840.log
+        ${adreno_ref}/dEQP-VK.ycbcr.plane_view.image_view.g8_b8_r8_3plane_420_unorm_plane_0-a840.log)
+    add_executable(adreno_mesalog ${adreno_t}/mesalog.c)
+    target_compile_options(adreno_mesalog PRIVATE -Wall -Wextra)
+    set(XSPE_MESA_IR3_DISASM "" CACHE FILEPATH
+        "Mesa's ir3-disasm, built from the tarball cpmfile.json pins (src/isa/adreno/README.md), for adreno_disasm_*")
+    set(adreno_chip_a610 0x06010000)
+    set(adreno_chip_a830 0x44050001)
+    foreach(m a610 a830)
+        string(TOUPPER ${m} M)
+        set(data ${CMAKE_CURRENT_BINARY_DIR}/adreno_mesa_${m}.lisp)
+        add_custom_command(OUTPUT ${data} COMMAND adreno_mesalog ${data} ${adreno_logs_${m}}
+            DEPENDS adreno_mesalog ${adreno_logs_${m}} COMMENT "Mesa's reference decodes for adreno_mesa_${m}")
+        add_custom_target(adreno_mesa_${m}_data ALL DEPENDS ${data})
+        xspe_eval_test(adreno_mesa_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${adreno_t}/mesa.lisp ${data}
+            ${adreno_t}/mesa-end.lisp)
+        if(XSPE_MESA_IR3_DISASM)
+            set(words ${CMAKE_CURRENT_BINARY_DIR}/adreno_disasm_${m}.lisp)
+            add_test(NAME adreno_disasm_words_${m}
+                COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil>
+                    "-DINPUT=${XSPE_CORE};${XSPE_ADRENO_${M}};${adreno_t}/words.lisp" -DDISASM=${XSPE_MESA_IR3_DISASM}
+                    -DCHIP=${adreno_chip_${m}} -DOUT=${words} -P ${adreno_t}/disasm.cmake)
+            set_tests_properties(adreno_disasm_words_${m} PROPERTIES FIXTURES_SETUP adreno_disasm_${m})
+            xspe_eval_test(adreno_disasm_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${adreno_t}/mesa.lisp ${words}
+                ${adreno_t}/mesa-end.lisp)
+            set_tests_properties(adreno_disasm_${m} PROPERTIES FIXTURES_REQUIRED adreno_disasm_${m})
+        endif()
+    endforeach()
 endif()

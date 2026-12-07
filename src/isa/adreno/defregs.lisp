@@ -65,6 +65,7 @@
   (defvar *adreno-domains* nil "((name width . plist) ...), the last defined first")
   (defvar *adreno-regs* nil "((domain name offset width . plist) ...), the last defined first")
   (defvar *adreno-arrays* nil "((domain name offset stride length . plist) ...), the last defined first")
+  (defvar *adreno-order* nil "((:reg . form) or (:array . form) ...): registers and arrays, the last defined first")
 
   (defun adreno-split-options (args)
     "ARGS as (keyword value ...) then lists: (values plist lists)"
@@ -108,11 +109,13 @@
 (defmacro defadreno-reg (domain name offset width &rest plist)
   `(eval-when (:compile-toplevel :load-toplevel :execute)
      (push '(,domain ,name ,offset ,width ,@plist) *adreno-regs*)
+     (push (cons :reg (first *adreno-regs*)) *adreno-order*)
      ,name))
 
 (defmacro defadreno-array (domain name offset stride length &rest plist)
   `(eval-when (:compile-toplevel :load-toplevel :execute)
      (push '(,domain ,name ,offset ,stride ,length ,@plist) *adreno-arrays*)
+     (push (cons :array (first *adreno-arrays*)) *adreno-order*)
      ,name))
 
 ;;; ---- lookups (compile time) -----------------------------------------------------------------------
@@ -205,31 +208,44 @@
   (defvar *adreno-name-at* nil "((domain chip . hash-table) ...): an offset -> the name cffdump gives it")
 
   (defun adreno-index-text (i)
-    "an array index as rnndec prints it: 0, then 0x1, 0x2 ..."
+    "an index or an offset as rnndec prints it (%#x): 0, then 0x1, 0x2 ..."
     (if (= i 0) "0" (format nil "0x~(~X~)" i)))
 
   (defun adreno-names-at (domain chip)
+    "an offset -> the name cffdump gives the dword there (rnndec.c's trymatch): the first register or array of
+     the domain, in the database's order, that covers it. A register's second dword is NAME_HI when it holds
+     an address, else NAME+0x1; an array element's dword no member covers is ARRAY[i]+off"
     (let ((c (assoc (cons domain chip) *adreno-name-at* :test #'equal)))
       (if c
           (cdr c)
           (let ((h (make-hash-table)))
-            ;; the database's order, the first form that covers an offset naming it (rnndec_decodeaddr)
-            (dolist (r (reverse *adreno-regs*))
-              (when (and (string= (first r) domain) (not (getf (nthcdr 4 r) :array))
-                         (adreno-on-chip-p (nthcdr 4 r) chip))
-                (unless (gethash (third r) h) (setf (gethash (third r) h) (second r)))))
-            (dolist (a (reverse *adreno-arrays*))
-              (when (and (string= (first a) domain) (adreno-on-chip-p (nthcdr 5 a) chip))
-                (destructuring-bind (dom name offset stride length &rest plist) a
-                  (declare (ignore dom plist))
-                  (dolist (r (reverse *adreno-regs*))
-                    (when (and (string= (first r) domain) (equal (getf (nthcdr 4 r) :array) name)
-                               (adreno-on-chip-p (nthcdr 4 r) chip))
-                      (dotimes (i length)
-                        (let ((at (+ offset (* i stride) (third r))))
-                          (unless (gethash at h)
-                            (setf (gethash at h)
-                                  (format nil "~A[~A].~A" name (adreno-index-text i) (second r)))))))))))
+            (flet ((put (at name) (unless (gethash at h) (setf (gethash at h) name)))
+                   (high (r name) (if (member (getf (nthcdr 4 r) :type) '("address" "waddress") :test #'equal)
+                                      (format nil "~A_HI" name)
+                                      (format nil "~A+0x1" name))))
+              (dolist (e (reverse *adreno-order*))
+                (let ((f (cdr e)))
+                  (cond ((and (eq (car e) :reg) (string= (first f) domain) (not (getf (nthcdr 4 f) :array))
+                              (adreno-on-chip-p (nthcdr 4 f) chip))
+                         (put (third f) (second f))
+                         (when (= (fourth f) 64) (put (1+ (third f)) (high f (second f)))))
+                        ((and (eq (car e) :array) (string= (first f) domain) (adreno-on-chip-p (nthcdr 5 f) chip))
+                         (destructuring-bind (dom name offset stride length &rest plist) f
+                           (declare (ignore dom plist))
+                           (let ((members (remove-if-not
+                                           (lambda (r) (and (string= (first r) domain) (equal (getf (nthcdr 4 r) :array) name)
+                                                            (adreno-on-chip-p (nthcdr 4 r) chip)))
+                                           (reverse *adreno-regs*))))
+                             (dotimes (i length)
+                               (let ((el (format nil "~A[~A]" name (adreno-index-text i))))
+                                 (dotimes (j stride)
+                                   (let ((m (find-if (lambda (r) (or (= (third r) j)
+                                                                     (and (= (fourth r) 64) (= (1+ (third r)) j))))
+                                                     members)))
+                                     (put (+ offset (* i stride) j)
+                                          (cond ((null m) (format nil "~A+~A" el (adreno-index-text j)))
+                                                ((= (third m) j) (format nil "~A.~A" el (second m)))
+                                                (t (high m (format nil "~A.~A" el (second m)))))))))))))))))
             (push (cons (cons domain chip) h) *adreno-name-at*)
             h))))
 

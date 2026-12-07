@@ -1,0 +1,11 @@
+0: cmps.s
+1: sel.b32
+2: bary.f
+3: bary.f
+4: end
+70460001 PKT7 opcode 46 count 1 re-encodes, valid
+40BB0801 PKT4 register BB08 count 1 re-encodes, valid
+70268000 PKT7 opcode 26 count 0 re-encodes, valid
+48AE0401 PKT4 register AE04 count 1 re-encodes, valid
+70320007 PKT7 opcode 32 count 7 re-encodes, valid
+70468001 PKT7 opcode 46 count 1 differs, not a packet
