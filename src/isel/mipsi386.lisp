@@ -32,25 +32,7 @@
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(mips-i386-tilings verify-mips-i386 prove-mips-i386 print-mips-i386
-            vr4300-i386-variants prove-vr4300-i386 print-vr4300-i386
-            vr4300-i386-branch-variants print-vr4300-i386-branches
-            vr4300-i386-load-variants print-vr4300-i386-loads))
-
-  (defun mips-i386-uwidth (insn)
-    "the leaves' widths in the host's terms: a register 32 bits, a field its own"
-    (lambda (x)
-      (cond ((and (consp x) (eq (car x) :reg)) 32)
-            ((symbolp x) (third (find x (insn-fields insn) :key #'first)))
-            (t nil))))
-
-  (defun mips-i386-normal (x insn)
-    "X with the wraps and sign extensions that cannot change it dropped
-     (WIDTH-NORMAL's normal form, under the host's leaf widths)"
-    (let ((*uwidth-leaf* (mips-i386-uwidth insn)))
-      (let ((y (simp (width-tidy (simp x)))))
-        (loop for z = (simp (width-tidy y)) until (equal z y) do (setq y z))
-        y)))
+  (export '(mips-i386-tilings verify-mips-i386 prove-mips-i386 print-mips-i386))
 
   (defun mips-i386-host (e insn)
     "E, a value or a store of R3000A instruction INSN, in the host's terms
@@ -59,9 +41,9 @@
                        collect (cons (list :reg (first f)) `(wrap 32 (:reg ,(first f))))))
            (x (host-memory-model (sublis regs e :test #'equal) (isel-host :i386) (insn-isa insn))))
       (if (and (consp x) (eq (car x) 'le-store))
-          (list (first x) (second x) (mips-i386-normal (third x) insn)
-                (mips-i386-normal `(wrap ,(second x) ,(fourth x)) insn))
-          (mips-i386-normal `(wrap 32 ,x) insn))))
+          (list (first x) (second x) (mips-normal (third x) insn 32)
+                (mips-normal `(wrap ,(second x) ,(fourth x)) insn 32))
+          (mips-normal `(wrap 32 ,x) insn 32))))
 
   (defun mips-i386-result (insn)
     "-> the register field written (nil for a store), the value and the trap
@@ -69,11 +51,11 @@
     (multiple-value-bind (dest e traps ok) (mips-guest-raw insn)
       (when ok
         (values dest (mips-i386-host e insn)
-                (mapcar (lambda (tr) (mips-i386-normal (sublis (loop for f in (insn-fields insn)
+                (mapcar (lambda (tr) (mips-normal (sublis (loop for f in (insn-fields insn)
                                                                      collect (cons (list :reg (first f))
                                                                                    `(wrap 32 (:reg ,(first f)))))
                                                                `(b2i ,tr) :test #'equal)
-                                                       insn))
+                                                       insn 32))
                         traps)))))
 
   (defun mips-i386-tilings (guest)
@@ -81,7 +63,7 @@
      or a store and nothing else: (name cost plan dest guards traps), cost
      and plan nil when the build model's tiles cover none"
     (insn-pair-tilings guest (isel-host :i386) :result #'mips-i386-result
-                       :uwidth #'mips-i386-uwidth :static-fields t))
+                       :uwidth (lambda (insn) (mips-uwidth insn 32)) :static-fields t))
 
   (defun verify-mips-i386 (guest name plan dest traps samples)
     "VERIFY-INSN-PAIR of GUEST instruction NAME's PLAN, a guest register held
@@ -101,7 +83,7 @@
                             (prove-write (if dest (list :gpr dest) '(:store))
                                          (nth-value 1 (mips-guest-raw insn))
                                          plan :host (isel-host :i386)
-                                         :fields (mapcar (lambda (f) (cons (first f) (third f))) (insn-fields insn))
+                                         :fields (mips-field-widths insn)
                                          :isa guest)))
                       (list name r us))))
 
@@ -163,7 +145,7 @@
     "is the high half of E, a value VR4300 instruction INSN writes, its low
      half's sign, for every value of the registers and fields (proved)?"
     (eq (car (prove-same `(wrap 32 (ash (wrap 64 ,e) -32)) `(wrap 32 (ash (sext 32 (wrap 32 ,e)) -32))
-                         :fields (mapcar (lambda (f) (cons (first f) (third f))) (insn-fields insn))
+                         :fields (mips-field-widths insn)
                          :isa (insn-isa insn)))
         :proved))
 
@@ -296,288 +278,56 @@
                  (t nil))))
       (let ((h (split x))) (and h (mapcar #'z h)))))
 
-  (defun vr4300-i386-writes (insn)
-    "-> the writes ((target . host expression) ...) of VR4300 instruction
-     INSN with one GPR result, the guest's value, and the trap conditions
-     in the host's terms; nil for another, or one whose value has a form
-     VR4300-SPLIT does not split"
-    (multiple-value-bind (dest e traps ok) (mips-guest-raw insn)
-      (when (and ok dest)
-        (let ((halves (vr4300-split e))
-              (tsplit (mapcar (lambda (tr) (vr4300-split `(b2i ,tr))) traps)))
-          (when (and halves (every #'identity tsplit))
-            (values (list (cons (list :gpr dest) (mips-i386-normal `(wrap 32 ,(first halves)) insn))
-                          (if (vr4300-sext-p insn e)
-                              (cons (list :gpr-then `(+ 32 ,dest))
-                                    (mips-i386-normal `(wrap 32 (ash (sext 32 (wrap 32 (:reg ,dest))) -31)) insn))
-                              (cons (list :gpr `(+ 32 ,dest)) (mips-i386-normal `(wrap 32 ,(second halves)) insn))))
-                    e
-                    (mapcar (lambda (s) (mips-i386-normal (first s) insn)) tsplit)))))))
+  ;; The VR4300's terms on IA-32 (DEFINE-VR4300-HOST, guest-mips.lisp): a
+  ;; value written as its halves (VR4300-SPLIT), the high one from the new
+  ;; low one where the prover shows it is its sign; a branch's condition and
+  ;; a trap's, 0 or 1, as the low half's; a load's address as its low half
+  ;; and the base's guard (below), the loaded word as two registers, (:reg
+  ;; 64) its low half and (:reg 96) its high half (a doubleword's).
+  (defun vr4300-i386-value (insn dest e)
+    "the writes of E, the 64-bit value INSN writes to GPR field DEST, as
+     its halves; nil when VR4300-SPLIT does not split it"
+    (let ((halves (vr4300-split e)))
+      (when halves
+        (list (cons (list :gpr dest) (mips-normal `(wrap 32 ,(first halves)) insn 32))
+              (if (vr4300-sext-p insn e)
+                  (cons (list :gpr-then `(+ 32 ,dest))
+                        (mips-normal `(wrap 32 (ash (sext 32 (wrap 32 (:reg ,dest))) -31)) insn 32))
+                  (cons (list :gpr `(+ 32 ,dest)) (mips-normal `(wrap 32 ,(second halves)) insn 32)))))))
 
-  (defun vr4300-i386-variants (guest)
-    "for each instruction of the VR4300 model GUEST with one GPR result:
-     (name variants traps), VARIANTS ((cost guards writes assume) ...) of
-     the build model's tiles (nil when they cover none)"
-    (let* ((host (isel-host :i386))
-           (all (funcall (host-entry host :tiles)))
-           (safe (remove-if (lambda (tl) (getf tl :traps)) all))
-           (out nil))
-      (with-isel-host (host)
-        (dolist (insn (isa-insn-list guest) (nreverse out))
-          (let ((*uwidth-leaf* (mips-i386-uwidth insn))
-                (*field-widths* (mapcar (lambda (f) (cons (first f) (third f))) (insn-fields insn))))
-           (multiple-value-bind (writes v traps) (vr4300-i386-writes insn)
-            (declare (ignore v))
-            (when writes
-              (let ((*tile-source* (if traps (lambda () all) (lambda () safe))))
-                (push (list (insn-name insn)
-                            (search-variants insn
-                                             (lambda (i) (list (list (guest-assumptions i) writes
-                                                                     (lambda () (insn-pair-guards i)))))
-                                             (normal-cover-strategy
-                                              (mapcar (lambda (f) (cons (first f) (third f))) (insn-fields insn))))
-                            traps)
-                      out)))))))))
-
-  (defun prove-vr4300-i386 (guest rows)
-    "((name status microseconds) ...): each write of each variant of ROWS
-     (VR4300-I386-VARIANTS) proved equal to its half of what the guest
-     instruction writes as symexec finds it, its registers as halves; a
-     (:gpr-then ...) write with the guest's low half in place of (:reg rd)"
-    (let ((host (isel-host :i386)))
-      (loop for (name variants) in rows
-            for insn = (find-insn guest name)
-            for fields = (mapcar (lambda (f) (cons (first f) (third f))) (insn-fields insn))
-            for v = (let ((*field-widths* fields))
-                      (sublis (vr4300-halves insn) (nth-value 1 (vr4300-i386-writes insn)) :test #'equal))
-            for dest = (mips-guest-raw insn)
-            when variants
-              collect (multiple-value-bind (r us)
-                          (timed
-                            (or (loop for (target . plan) in (third (first variants))
-                                      for p = (catch 'unprovable (host-plan-expr plan host))
-                                      for got = (if (and (consp p) (eq (car p) :unsupported))
-                                                    p
-                                                    (let ((x (funcall (host-entry host :operand) :i64 p)))
-                                                      (if (eq (car target) :gpr-then)
-                                                          (subst v (list :reg dest) x :test #'equal)
-                                                          x)))
-                                      for want = (if (equal target (list :gpr dest))
-                                                     `(wrap 32 ,v)
-                                                     `(wrap 32 (ash (wrap 64 ,v) -32)))
-                                      for r = (if (and (consp got) (eq (car got) :unsupported))
-                                                  got
-                                                  (prove-same want `(wrap 32 ,got) :fields fields :isa guest))
-                                      unless (eq (car r) :proved) return r)
-                                (list :proved)))
-                        (list name r us)))))
-
-;; The VR4300's branches in a block (src/rec/mipsi386.lisp). What a branch
-;; or jump writes (symexec): jmp, its taken flag, as (if COND 1 jmp) or 1;
-;; nnpc as (if COND (wrap 32 (vr4300-pc-target cpu V)) nnpc) or the target
-;; alone; a link register as a value of npc. In a block, npc is static (the
-;; branch's address + 4), so V and the links are static there, values the
-;; translator computes from the fields and npc (VR4300-BRANCH-INFO gives
-;; them as expressions); only COND reads registers. Its value 0 or 1 is a
-;; plan: (b2i COND) with the registers as halves (VR4300-SPLIT), written to
-;; the nnpc slot, where the block keeps it until it has run the delay slot.
-  (defun vr4300-branch-writes (insn)
-    "the write of a conditional branch's condition: ((:slot nnpc 32) . (b2i
-     COND) with the registers as halves), nil for another instruction"
-    (let ((info (vr4300-branch-info insn)))
-      (when (and info (not (eq (getf info :cond) t)))
-        (let ((c (vr4300-split `(b2i ,(getf info :cond)))))
-          (when c
-            (list (cons (list :slot 'nnpc 32) (mips-i386-normal `(wrap 32 ,(first c)) insn))))))))
-
-  (defun vr4300-i386-branch-variants (guest)
-    "(name variants) of each conditional branch of GUEST whose condition
-     (VR4300-BRANCH-WRITES) the build model's tiles cover"
-    (let ((host (isel-host :i386)) (out nil))
-      (with-isel-host (host)
-        (let* ((all (funcall (host-entry host :tiles)))
-               (*tile-source* (lambda () (remove-if (lambda (tl) (getf tl :traps)) all))))
-          (dolist (insn (isa-insn-list guest) (nreverse out))
-            (let ((*uwidth-leaf* (mips-i386-uwidth insn))
-                  (*field-widths* (mapcar (lambda (f) (cons (first f) (third f))) (insn-fields insn))))
-              (let ((writes (vr4300-branch-writes insn)))
-                (when writes
-                  (push (list (insn-name insn)
-                              (search-variants insn
-                                               (lambda (i) (list (list (guest-assumptions i) writes
-                                                                       (lambda () (insn-pair-guards i)))))
-                                               (normal-cover-strategy *field-widths*)))
-                        out)))))))))
-
-  (defun prove-vr4300-i386-branches (guest rows)
-    "((name status microseconds) ...): the condition plan of each branch of
-     ROWS proved equal to (b2i COND), its registers as halves"
-    (let ((host (isel-host :i386)))
-      (loop for (name variants) in rows
-            for insn = (find-insn guest name)
-            for fields = (mapcar (lambda (f) (cons (first f) (third f))) (insn-fields insn))
-            for want = (let ((*field-widths* fields))
-                         (sublis (vr4300-halves insn) `(b2i ,(getf (vr4300-branch-info insn) :cond)) :test #'equal))
-            when variants
-              collect (multiple-value-bind (r us)
-                          (timed
-                            (let ((p (catch 'unprovable (host-plan-expr (cdr (first (third (first variants)))) host))))
-                              (if (and (consp p) (eq (car p) :unsupported))
-                                  p
-                                  (prove-same want `(wrap 32 ,(funcall (host-entry host :operand) :i64 p))
-                                              :fields fields :isa guest))))
-                        (list name r us)))))
-
-  (defun print-vr4300-i386-branches (guest)
-    "the branches and jumps a block holds: their static targets and links,
-     and each conditional one's condition plan, proved"
-    (let ((rows (vr4300-i386-branch-variants guest)) (*print-pretty* nil))
-      (dolist (i (isa-insn-list guest))
-        (let ((info (vr4300-branch-info i)))
-          (when info
-            (format t "~(~A~): ~:[when ~(~S~)~;always~*~]~:[~;, likely~], target ~(~S~)~@[, links ~(~S~)~]~%"
-                    (insn-name i) (eq (getf info :cond) t) (getf info :cond) (getf info :likely)
-                    (getf info :target) (getf info :links)))))
-      (dolist (x rows)
-        (let ((v (first (second x))))
-          (when v
-            (format t "~(~A~) [~D]~%" (first x) (first v))
-            (dolist (w (third v))
-              (format t "  ~(~A~):~{ ~(~A~)~}~%" (car w) (plan-ssa (cdr w)))))))
-      (format t "not covered:~{ ~(~A~)~}~%" (mapcar #'first (remove-if #'second rows)))
-      (prove-report (format nil "~(~A~) -> i386 (~(~A~)), branch conditions" guest (isa.i386::i386-model))
-                    (prove-vr4300-i386-branches guest rows))))
-
-;; The VR4300's loads on IA-32 (src/rec/mipsi386.lisp): two plans for the
-;; address (VR4300-LOAD-INFO, guest-mips.lisp), VA's low half and whether
-;; its high half is the low one's sign (else the access goes the
-;; interpreter's way), and V with the loaded word as two registers, (:reg
-;; 64) its low half and (:reg 96) its high half (a doubleword's).
   (defun vr4300-base-guard (f)
     "1 when register F is a negative sign-extended 32-bit value (its high
      half all ones, its low half's bit 31 set): then an address F + a
      16-bit offset whose low half has bit 31 set (a KSEG0 or KSEG1 one) has
-     the high half all ones, a sign-extended 32-bit address
-     (PROVE-VR4300-I386-LOADS proves it); 0 sends the access the
-     interpreter's way"
+     the high half all ones, a sign-extended 32-bit address (the :check
+     below proves it); 0 sends the access the interpreter's way"
     `(b2i (= (wrap 32 (logand (:reg (+ 32 ,f)) (wrap 32 (ash (sext 32 (wrap 32 (:reg ,f))) -31)))) #xFFFFFFFF)))
 
-  (defun vr4300-load-writes (insn)
-    "-> the address writes ((:keep 0) the low half, (:keep 1) 1 when the
-     high half is the low one's sign) and the value writes of load INSN, in
-     the host's terms; nil when VR4300-SPLIT splits either not"
-    (let* ((info (vr4300-load-info insn))
-           (base (vr4300-base (and info (getf info :va))))
-           (va (and base (vr4300-split (getf info :va)))))
-      (when va
-        (let* ((lo `(wrap 32 ,(first va)))
-               (addr (list (cons '(:keep 0) (mips-i386-normal lo insn))
-                           (cons '(:keep 1) (mips-i386-normal (vr4300-base-guard base) insn))))
-               (e (getf info :value)) (dest (getf info :dest))
-               (halves (vr4300-split e)))
-          (when halves
-            (values addr
-                    (list (cons (list :gpr dest) (mips-i386-normal `(wrap 32 ,(first halves)) insn))
-                          (if (vr4300-sext-p insn e)
-                              (cons (list :gpr-then `(+ 32 ,dest))
-                                    (mips-i386-normal `(wrap 32 (ash (sext 32 (wrap 32 (:reg ,dest))) -31)) insn))
-                              (cons (list :gpr `(+ 32 ,dest)) (mips-i386-normal `(wrap 32 ,(second halves)) insn))))))))))
-
-  (defun vr4300-i386-load-variants (guest)
-    "(name bits address-variants value-variants) of each load of GUEST
-     whose plans the build model's tiles cover"
-    (let ((host (isel-host :i386)) (out nil))
-      (with-isel-host (host)
-        (let* ((all (funcall (host-entry host :tiles)))
-               (*tile-source* (lambda () (remove-if (lambda (tl) (getf tl :traps)) all))))
-          (dolist (insn (isa-insn-list guest) (nreverse out))
-            (let ((*uwidth-leaf* (mips-i386-uwidth insn))
-                  (*field-widths* (mapcar (lambda (f) (cons (first f) (third f))) (insn-fields insn))))
-              (multiple-value-bind (addr value) (vr4300-load-writes insn)
-                (when addr
-                  (flet ((vars (writes)
-                           (search-variants insn
-                                            (lambda (i) (list (list (guest-assumptions i) writes
-                                                                    (lambda () (insn-pair-guards i)))))
-                                            (normal-cover-strategy *field-widths*))))
-                    (push (list (insn-name insn) (getf (vr4300-load-info insn) :n) (vars addr) (vars value)) out))))))))))
-
-  (defun prove-vr4300-i386-loads (guest rows)
-    "((name status microseconds) ...): each load's plans proved: the
-     address halves against VA, the value against V with the loaded word's
-     halves (:reg 64) and (:reg 96)"
-    (let ((host (isel-host :i386)))
-      (loop for (name nil avs vvs) in rows
-            for insn = (find-insn guest name)
-            for fields = (mapcar (lambda (f) (cons (first f) (third f))) (insn-fields insn))
-            for info = (vr4300-load-info insn)
-            for halves = (append (vr4300-halves insn)
-                                 (list (cons '(:reg 64) '(logior (wrap 32 (:reg 64)) (ash (wrap 32 (:reg 96)) 32)))))
-            for va = (let ((*field-widths* fields)) (sublis halves (getf info :va) :test #'equal))
-            for base = (let ((*field-widths* fields)) (vr4300-base (getf info :va)))
-            for v = (let ((*field-widths* fields)) (sublis halves (getf info :value) :test #'equal))
-            when (and avs vvs)
-              collect (multiple-value-bind (r us)
-                          (timed
-                            (flet ((got (plan target)
-                                     (let ((p (catch 'unprovable (host-plan-expr plan host))))
-                                       (if (and (consp p) (eq (car p) :unsupported))
-                                           p
-                                           (let ((x (funcall (host-entry host :operand) :i64 p)))
-                                             (if (eq (car target) :gpr-then)
-                                                 (subst v (list :reg (getf info :dest)) x :test #'equal)
-                                                 x))))))
-                              (or (loop for (target . plan) in (append (third (first avs)) (third (first vvs)))
-                                        for g = (got plan target)
-                                        for want = (cond ((equal target '(:keep 0)) `(wrap 32 ,va))
-                                                         ;; the guard as it is, and below what it gives
-                                                         ((equal target '(:keep 1))
-                                                          (sublis halves (vr4300-base-guard base)
-                                                                  :test #'equal))
-                                                         ((equal target (list :gpr (getf info :dest))) `(wrap 32 ,v))
-                                                         (t `(wrap 32 (ash (wrap 64 ,v) -32))))
-                                        for r = (if (and (consp g) (eq (car g) :unsupported))
-                                                    g
-                                                    (prove-same want `(wrap 32 ,g) :fields fields :isa guest))
-                                        unless (eq (car r) :proved) return (append r (list target)))
-                                  ;; the guard and a KSEG address give a sign-extended one
-                                  (let* ((g (sublis halves (vr4300-base-guard base) :test #'equal))
-                                         (r (prove-same `(logand ,g (b2i (>= (wrap 32 ,va) #x80000000))
-                                                                 (b2i (/= (wrap 32 (ash (wrap 64 ,va) -32)) #xFFFFFFFF)))
-                                                        0 :fields fields :isa guest)))
-                                    (and (not (eq (car r) :proved)) r))
-                                  (list :proved))))
-                        (list name r us)))))
-
-  (defun print-vr4300-i386-loads (guest)
-    "the loads a block runs natively: their address and value plans, proved"
-    (let ((rows (vr4300-i386-load-variants guest)) (*print-pretty* nil))
-      (dolist (x rows)
-        (destructuring-bind (name n avs vvs) x
-          (format t "~(~A~) (~D bits)~:[ not covered~;~]~%" name n (and avs vvs))
-          (dolist (v (list (first avs) (first vvs)))
-            (when v
-              (dolist (w (third v))
-                (format t "  ~(~A~):~{ ~(~A~)~}~%" (car w) (plan-ssa (cdr w))))))))
-      (prove-report (format nil "~(~A~) -> i386 (~(~A~)), loads" guest (isa.i386::i386-model))
-                    (prove-vr4300-i386-loads guest rows))))
-
-  (defun print-vr4300-i386 (guest)
-    "every VR4300 instruction with one GPR result: its cheapest variant's
-     plans on the build's i386 model (the low half, then the high), proved;
-     the instructions with none"
-    (let ((rows (vr4300-i386-variants guest)) (*print-pretty* nil))
-      (format t "~(~A~) -> i386 (~(~A~), cost model ~(~A~)), registers as 32-bit halves~%"
-              guest (isa.i386::i386-model) *cost-cpu*)
-      (dolist (x rows)
-        (let ((v (first (second x))))
-          (when v
-            (format t "~(~A~) [~D]~@[ when~{ ~(~A~)~}~]~%" (first x) (first v) (second v))
-            (dolist (w (third v))
-              (format t "  ~(~A~):~{ ~(~A~)~}~%" (car w) (plan-ssa (cdr w)))))))
-      (format t "~(~A~): ~D instructions with one GPR result, ~D covered~%"
-              guest (length rows) (count-if #'second rows))
-      (format t "not covered:~{ ~(~A~)~}~%" (mapcar #'first (remove-if #'second rows)))
-      (prove-report (format nil "~(~A~) -> i386 (~(~A~)), halves" guest (isa.i386::i386-model))
-                    (prove-vr4300-i386 guest rows)))))
-
+  (define-vr4300-host :i386
+    :title (lambda () (format nil "i386 (~(~A~))" (isa.i386::i386-model)))
+    :note "registers as 32-bit halves"
+    :bits 32
+    :value #'vr4300-i386-value
+    :cond (lambda (insn c)
+            (let ((s (vr4300-split `(b2i ,c))))
+              (and s (mips-normal `(wrap 32 ,(first s)) insn 32))))
+    :address (lambda (insn va base)
+               (let ((s (vr4300-split va)))
+                 (when s
+                   (list (cons '(:keep 0) (mips-normal `(wrap 32 ,(first s)) insn 32))
+                         (cons '(:keep 1) (mips-normal (vr4300-base-guard base) insn 32))))))
+    :view (lambda (insn loaded)
+            (append (vr4300-halves insn)
+                    (and loaded '(((:reg 64) . (logior (wrap 32 (:reg 64)) (ash (wrap 32 (:reg 96)) 32)))))))
+    ;; (:keep 1), the guard as it is; the check, what it gives
+    :want (lambda (target base view)
+            (if (equal target '(:keep 1))
+                (sublis view (vr4300-base-guard base) :test #'equal)
+                (error "the VR4300's loads on IA-32 write no address ~S" target)))
+    ;; the guard and a KSEG address give a sign-extended one
+    :check (lambda (insn va base view)
+             (let ((r (prove-same `(logand ,(sublis view (vr4300-base-guard base) :test #'equal)
+                                           (b2i (>= (wrap 32 ,va) #x80000000))
+                                           (b2i (/= (wrap 32 (ash (wrap 64 ,va) -32)) #xFFFFFFFF)))
+                                  0 :fields (mips-field-widths insn) :isa (insn-isa insn))))
+               (and (not (eq (car r) :proved)) r)))))

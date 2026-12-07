@@ -1,11 +1,11 @@
-vr4300 -> i386 (i486, cost model intel486), registers as 32-bit halves
+vr4300 -> i386 (i486), cost model intel486, registers as 32-bit halves
 addu [3003] when (/= rd 0)
   (gpr rd): (%1 add.r/m32.r32 (reg rs) (reg rt))
   (gpr-then (+ 32 rd)): (%1 sar.r/m32.imm8 (reg rd) 31)
 addiu [3003] when (/= rt 0)
   (gpr rt): (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm)))
   (gpr-then (+ 32 rt)): (%1 sar.r/m32.imm8 (reg rt) 31)
-sub [3003] when (/= rd 0)
+sub [3003] when (/= rd 0) unless (logior (b2i (/= (wrap 32 (- (reg rs) (reg rt))) (wrap 32 (- (reg rs) (reg rt))))) (b2i (/= (wrap 32 (- (ash (sext 32 (reg rs)) -32) (ash (sext 32 (reg rt)) -32) (b2i (< (reg rs) (reg rt))))) (wrap 32 (ash (sext 32 (- (reg rs) (reg rt))) -32)))))
   (gpr rd): (%1 sub.r/m32.r32 (reg rs) (reg rt))
   (gpr-then (+ 32 rd)): (%1 sar.r/m32.imm8 (reg rd) 31)
 subu [3003] when (/= rd 0)
@@ -77,7 +77,7 @@ sltu: proved
 sltiu: proved
 dsll32: proved
 dsra32: proved
-vr4300 -> i386 (i486), halves: 19 coverings, 19 proved, 0 refuted, 0 unknown, 0 unsupported
+vr4300 -> i386 (i486): 19 coverings, 19 proved, 0 refuted, 0 unknown, 0 unsupported
 beq: when (= (:reg isa.mips::rs) (:reg isa.mips::rt)), target (wrap 64 (+ (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) (sext 18 (ash isa.mips::offset 2))))
 bne: when (/= (:reg isa.mips::rs) (:reg isa.mips::rt)), target (wrap 64 (+ (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) (sext 18 (ash isa.mips::offset 2))))
 blez: when (<= (sext 64 (:reg isa.mips::rs)) 0), target (wrap 64 (+ (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) (sext 18 (ash isa.mips::offset 2))))
@@ -181,12 +181,19 @@ lwu (32 bits)
   (keep 1): (%1 sar.r/m32.imm8 (reg rs) 31) (%2 and.r/m32.r32 (reg (+ 32 rs)) %1) (%3 (cc cmp.r/m32.imm32 sete.r/m8) %2 4294967295)
   (gpr rt):
   (gpr (+ 32 rt)):
-lb: proved
-lbu: proved
-lh: proved
-lhu: proved
-lw: proved
-ld: proved
-lwu: proved
-vr4300 -> i386 (i486), loads: 7 coverings, 7 proved, 0 refuted, 0 unknown, 0 unsupported
+lb address: proved
+lb value: proved
+lbu address: proved
+lbu value: proved
+lh address: proved
+lh value: proved
+lhu address: proved
+lhu value: proved
+lw address: proved
+lw value: proved
+ld address: proved
+ld value: proved
+lwu address: proved
+lwu value: proved
+vr4300 -> i386 (i486), loads: 14 coverings, 14 proved, 0 refuted, 0 unknown, 0 unsupported
 [exit 0]

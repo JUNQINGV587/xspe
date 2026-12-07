@@ -1,8 +1,8 @@
-;;;; mipsx86m.lisp - the VR4300 on x86-64: the host register map, and the plans the shared glue takes.
+;;;; mipsx86m.lisp - the VR4300 on x86-64: the host register map.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; The first part of the VR4300 -> x86-64 pair (the glue is mips.lisp and
-;;;; mipsx86.lisp): the register map must be known before emit.lisp loads.
+;;;; The first part of the VR4300 -> x86-64 pair (the glue is mips.lisp):
+;;;; the register map must be known before emit.lisp loads.
 ;;;; The roles are the PowerPC's (ppcx86m.lisp, docs/rec.md): r9 the base of
 ;;;; guest memory, where the N64's RDRAM is at its physical address
 ;;;; (src/sys/n64/rdram.lisp), r10 the state struct (src/isa/mips/state.lisp),
@@ -26,9 +26,3 @@
      (:gpr-bits 64)
      (:pc-bits 32)
      (:npc-step 4)))
-
-;; the isel plans the VR4300's shared glue takes on this host (mips.lisp, VR4300-PLANS)
-(eval-when (:compile-toplevel :load-toplevel :execute)
-  (defparameter *vr4300-plans*
-    '(:insns isel:vr4300-x86-variants :branches isel:vr4300-x86-branch-variants
-      :loads isel:vr4300-x86-load-variants)))

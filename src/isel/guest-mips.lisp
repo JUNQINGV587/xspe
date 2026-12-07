@@ -2,11 +2,14 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The guest side that every pair of src/isa/mips shares (mipsmips.lisp,
-;;;; mipsi386.lisp): an instruction's one result (a GPR, or a store), its
-;;;; trap conditions, and a load's value in flight on the R3000A (its load
-;;;; delay: mipsmips.lisp's header). A pair puts the result in its host's
-;;;; terms; this file knows nothing of the host. files.cmake loads it before
-;;;; each pair of a MIPS guest (guest-<isa>.lisp, an ISA's guest side).
+;;;; mipsi386.lisp, mipsx86.lisp): an instruction's one result (a GPR, or a
+;;;; store), its trap conditions, and a load's value in flight on the R3000A
+;;;; (its load delay: mipsmips.lisp's header); the VR4300's branches and
+;;;; loads a block holds; and the VR4300's searches, proofs and listings,
+;;;; the same for every host of the x86 family. A pair puts the result in
+;;;; its host's terms (DEFINE-VR4300-HOST, the end of this file); this file
+;;;; names no host. files.cmake loads it before each pair of a MIPS guest
+;;;; (guest-<isa>.lisp, an ISA's guest side).
 
 (in-package :isel)
 
@@ -89,7 +92,7 @@
             (when (and ok cnd v (not (reads-reg-p v)) (notany (lambda (l) (reads-reg-p (cdr l))) links))
               (list :cond cnd :target v :links links :likely likely)))))))
 
-  ;; The VR4300's loads in a block (src/rec/mipsi386.lisp, mipsx86.lisp).
+  ;; The VR4300's loads in a block (src/rec/mips.lisp, REC-EMIT-LOAD).
   ;; What a load writes (symexec): rt as (if (= exc 0) V rt), V a value of
   ;; one (mem-read N (wrap 32 (vr4300-translate cpu VA 0 N VA))). Where the
   ;; machine's host map gives VA's bytes directly (the N64: KSEG0 and KSEG1
@@ -149,3 +152,299 @@
          (consp (second (third va))) (eq (car (second (third va))) :reg)
          (static-p (third (third va)))
          (second (second (third va))))))
+
+;; ---- the VR4300's pairs onto the x86 family ------------------------------------------------
+;; A pair of the VR4300 with x86-64 (mipsx86.lisp) or IA-32 (mipsi386.lisp)
+;; differs from the other only in how a host register holds a guest one:
+;; whole, or as two 32-bit halves. Each pair says that once, in its
+;; DEFINE-VR4300-HOST; the searches, the proofs and the listings below are
+;; the same for both, and the recompiler (src/rec/mips.lisp) takes their
+;; plans by the host's key.
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (export '(define-vr4300-host vr4300-variants vr4300-branch-variants vr4300-load-variants
+            print-vr4300 print-vr4300-branches print-vr4300-loads mips-uwidth mips-normal mips-field-widths))
+
+  (defun mips-uwidth (insn bits)
+    "the leaves' widths in a host's terms: a register BITS, a field its own"
+    (lambda (x)
+      (cond ((and (consp x) (eq (car x) :reg)) bits)
+            ((symbolp x) (third (find x (insn-fields insn) :key #'first)))
+            (t nil))))
+
+  (defun mips-normal (x insn bits)
+    "X with the wraps and sign extensions that cannot change it dropped
+     (WIDTH-NORMAL's normal form), under a host's leaf widths: a register
+     BITS"
+    (let ((*uwidth-leaf* (mips-uwidth insn bits)))
+      (let ((y (simp (width-tidy (simp x)))))
+        (loop for z = (simp (width-tidy y)) until (equal z y) do (setq y z))
+        y)))
+
+  (defun mips-field-widths (insn)
+    "((field . width) ...) of INSN"
+    (mapcar (lambda (f) (cons (first f) (third f))) (insn-fields insn)))
+
+  (defvar *vr4300-hosts* nil "((isel host key . plist) ...): each pair's DEFINE-VR4300-HOST")
+
+  (defmacro define-vr4300-host (key &rest plist)
+    "the VR4300's pair onto isel host KEY, in PLIST:
+       :title    () -> the host's name in a listing
+       :note     a string the listing's first line adds, or nil
+       :bits     a guest register's bits in a host register of the plans
+       :value    (insn dest e) -> the writes of E, INSN's 64-bit value, to
+                 its GPR field DEST, in the host's terms; nil when it has none
+       :cond     (insn c) -> (b2i C) in the host's terms, nil when none
+       :address  (insn va base) -> the writes of a load's address VA, BASE
+                 its base register field, nil when none; (:keep 0) holds the
+                 address the block tests and reads
+       :view     (insn loaded) -> ((leaf . expression) ...): the proof's view
+                 of each guest register of INSN, and of the loaded bits (:reg
+                 64) when LOADED, in the host's registers (nil: as they are)
+       :want     (target base view) -> what an address write other than
+                 (:keep 0) must equal (absent: there is none)
+       :check    (insn va base view) -> nil when the address writes give an
+                 address the block may read, else the status of the proof
+                 that failed (absent: (:keep 0) alone, nothing to add)"
+    `(setq *vr4300-hosts* (acons ,key (list ,@plist) (remove ,key *vr4300-hosts* :key #'car))))
+
+  (defun vr4300-host (key prop)
+    "PROP of the VR4300's pair onto host KEY (DEFINE-VR4300-HOST)"
+    (getf (or (cdr (assoc key *vr4300-hosts*))
+              (error "no VR4300 pair onto the host ~(~S~): the pairs are ~(~S~)" key (mapcar #'car *vr4300-hosts*)))
+          prop))
+
+  (defmacro with-vr4300-leaves ((key insn) &body body)
+    "BODY with INSN's leaf widths in host KEY's terms and its fields bound"
+    (let ((i (gensym)))
+      `(let* ((,i ,insn)
+              (*uwidth-leaf* (mips-uwidth ,i (vr4300-host ,key :bits)))
+              (*field-widths* (mips-field-widths ,i)))
+         ,@body)))
+
+  (defun vr4300-search (key insn writes &optional (tiles :safe))
+    "the variants of host KEY's tiles that cover WRITES of INSN: :safe those
+     that cannot trap, :all every one"
+    (let* ((host (isel-host key))
+           (all (funcall (host-entry host :tiles)))
+           (these (if (eq tiles :all) all (remove-if (lambda (tl) (getf tl :traps)) all))))
+      (with-isel-host (host)
+        (let ((*tile-source* (lambda () these)))
+          (search-variants insn
+                           (lambda (i) (list (list (guest-assumptions i) writes (lambda () (insn-pair-guards i)))))
+                           (normal-cover-strategy (mips-field-widths insn)))))))
+
+  (defun vr4300-writes (key insn)
+    "-> the writes ((target . host expression) ...) of VR4300 instruction
+     INSN with one GPR result in host KEY's terms, its value in the guest's,
+     and its trap conditions in the host's; nil for another instruction, or
+     one the host's terms do not hold"
+    (multiple-value-bind (dest e traps ok) (mips-guest-raw insn)
+      (when (and ok dest)
+        (let ((writes (funcall (vr4300-host key :value) insn dest e))
+              (ts (mapcar (lambda (tr) (funcall (vr4300-host key :cond) insn tr)) traps)))
+          (when (and writes (every #'identity ts))
+            (values writes e ts))))))
+
+  (defun vr4300-variants (key guest)
+    "for each instruction of the VR4300 model GUEST with one GPR result:
+     (name variants traps), VARIANTS ((cost guards writes assume) ...) of
+     host KEY's tiles (nil when they cover none)"
+    (let ((out nil))
+      (dolist (insn (isa-insn-list guest) (nreverse out))
+        (with-vr4300-leaves (key insn)
+          (multiple-value-bind (writes v traps) (vr4300-writes key insn)
+            (declare (ignore v))
+            (when writes
+              (push (list (insn-name insn) (vr4300-search key insn writes (if traps :all :safe)) traps) out)))))))
+
+  (defun vr4300-branch-writes (key insn)
+    "the write of a conditional branch's condition in host KEY's terms:
+     ((:slot nnpc 32) . (b2i COND)), nil for another instruction"
+    (let ((info (vr4300-branch-info insn)))
+      (when (and info (not (eq (getf info :cond) t)))
+        (let ((c (funcall (vr4300-host key :cond) insn (getf info :cond))))
+          (when c (list (cons (list :slot 'nnpc 32) c)))))))
+
+  (defun vr4300-branch-variants (key guest)
+    "(name variants) of each conditional branch of GUEST whose condition
+     (VR4300-BRANCH-WRITES) host KEY's tiles cover"
+    (let ((out nil))
+      (dolist (insn (isa-insn-list guest) (nreverse out))
+        (with-vr4300-leaves (key insn)
+          (let ((writes (vr4300-branch-writes key insn)))
+            (when writes
+              (push (list (insn-name insn) (vr4300-search key insn writes)) out)))))))
+
+  (defun vr4300-load-writes (key insn)
+    "-> the address writes and the value writes of load INSN in host KEY's
+     terms, the loaded bits (:reg 64); nil for another instruction, or a
+     load whose address is not a base register and an offset"
+    (let* ((info (vr4300-load-info insn))
+           (base (and info (vr4300-base (getf info :va)))))
+      (when base
+        (let ((addr (funcall (vr4300-host key :address) insn (getf info :va) base))
+              (value (funcall (vr4300-host key :value) insn (getf info :dest) (getf info :value))))
+          (when (and addr value)
+            (values addr value))))))
+
+  (defun vr4300-load-variants (key guest)
+    "(name bits address-variants value-variants) of each load of GUEST
+     whose plans host KEY's tiles cover"
+    (let ((out nil))
+      (dolist (insn (isa-insn-list guest) (nreverse out))
+        ;; the fields' widths bound first: the base's offset is static (VR4300-BASE)
+        (with-vr4300-leaves (key insn)
+          (multiple-value-bind (addr value) (vr4300-load-writes key insn)
+            (when addr
+              (push (list (insn-name insn) (getf (vr4300-load-info insn) :n)
+                          (vr4300-search key insn addr) (vr4300-search key insn value))
+                    out)))))))
+
+  ;; ---- proofs -------------------------------------------------------------------------
+
+  (defun vr4300-prove-writes (key guest insn writes want &optional dest v)
+    "the status of WRITES ((target . plan) ...), a variant's of INSN on host
+     KEY: each plan proved equal to (funcall WANT target) as the guest's
+     semantics give it, at the target's width (a slot's own, else a host
+     register's); a (:gpr-then ...) plan reads (:reg DEST) as the new value
+     V. The first status that is not :proved, else (:proved)"
+    (let ((host (isel-host key)) (bits (vr4300-host key :bits)) (fields (mips-field-widths insn)))
+      (or (loop for (target . plan) in writes
+                for p = (catch 'unprovable (host-plan-expr plan host))
+                for r = (if (and (consp p) (eq (car p) :unsupported))
+                            p
+                            (let ((x (funcall (host-entry host :operand) :i64 p)))
+                              (when (eq (car target) :gpr-then)
+                                (setq x (subst v (list :reg dest) x :test #'equal)))
+                              (prove-same (funcall want target)
+                                          `(wrap ,(if (eq (car target) :slot) (third target) bits) ,x)
+                                          :fields fields :isa guest)))
+                unless (eq (car r) :proved) return r)
+          (list :proved))))
+
+  (defun vr4300-value-want (key dest v)
+    "what a write of the value V to GPR field DEST must equal on host KEY:
+     (:gpr DEST) V's bits a host register holds; another target (the high
+     half, (+ 32 DEST)) V's high 32 bits"
+    (let ((bits (vr4300-host key :bits)))
+      (lambda (target)
+        (if (equal target (list :gpr dest)) `(wrap ,bits ,v) `(wrap 32 (ash (wrap 64 ,v) -32))))))
+
+  (defun vr4300-view (key insn &optional loaded)
+    (let ((f (vr4300-host key :view))) (and f (funcall f insn loaded))))
+
+  (defun prove-vr4300 (key guest rows)
+    "((name status microseconds) ...): the writes of the cheapest variant of
+     each row of ROWS (VR4300-VARIANTS) proved equal to what the guest
+     instruction writes as symexec finds it, in host KEY's registers, the
+     trap conditions apart"
+    (loop for (name variants) in rows
+          for insn = (find-insn guest name)
+          for (dest e) = (multiple-value-list (mips-guest-raw insn))
+          for v = (sublis (vr4300-view key insn) e :test #'equal)
+          when variants
+            collect (multiple-value-bind (r us)
+                        (timed (vr4300-prove-writes key guest insn (third (first variants))
+                                                    (vr4300-value-want key dest v) dest v))
+                      (list name r us))))
+
+  (defun prove-vr4300-branches (key guest rows)
+    "((name status microseconds) ...): the condition plan of each branch of
+     ROWS proved equal to (b2i COND), in host KEY's registers"
+    (loop for (name variants) in rows
+          for insn = (find-insn guest name)
+          for want = (let ((*field-widths* (mips-field-widths insn)))
+                       (sublis (vr4300-view key insn) `(b2i ,(getf (vr4300-branch-info insn) :cond)) :test #'equal))
+          when variants
+            collect (multiple-value-bind (r us)
+                        (timed (vr4300-prove-writes key guest insn (third (first variants)) (lambda (target)
+                                                                                              (declare (ignore target))
+                                                                                              want)))
+                      (list name r us))))
+
+  (defun prove-vr4300-loads (key guest rows)
+    "((name status microseconds) ...): each load's plans proved, in host
+     KEY's registers and the loaded bits (:reg 64): its address against VA
+     (and what the host's :check adds), its value against V"
+    (loop for (name nil avs vvs) in rows
+          for insn = (find-insn guest name)
+          for info = (vr4300-load-info insn)
+          for dest = (getf info :dest)
+          for view = (vr4300-view key insn t)
+          for base = (let ((*field-widths* (mips-field-widths insn))) (vr4300-base (getf info :va)))
+          for va = (let ((*field-widths* (mips-field-widths insn))) (sublis view (getf info :va) :test #'equal))
+          for v = (let ((*field-widths* (mips-field-widths insn))) (sublis view (getf info :value) :test #'equal))
+          when (and avs vvs)
+            append (list (multiple-value-bind (r us)
+                             (timed
+                               (let ((r (vr4300-prove-writes
+                                         key guest insn (third (first avs))
+                                         (lambda (target)
+                                           (if (equal target '(:keep 0))
+                                               `(wrap ,(vr4300-host key :bits) ,va)
+                                               (funcall (vr4300-host key :want) target base view))))))
+                                 (if (eq (car r) :proved)
+                                     (let ((check (vr4300-host key :check)))
+                                       (or (and check (funcall check insn va base view)) r))
+                                     r)))
+                           (list (format nil "~(~A~) address" name) r us))
+                         (multiple-value-bind (r us)
+                             (timed (vr4300-prove-writes key guest insn (third (first vvs))
+                                                         (vr4300-value-want key dest v) dest v))
+                           (list (format nil "~(~A~) value" name) r us)))))
+
+  ;; ---- listings -----------------------------------------------------------------------
+
+  (defun vr4300-title (key) (funcall (vr4300-host key :title)))
+
+  (defun print-vr4300-writes (writes)
+    (dolist (w writes)
+      (format t "  ~(~A~):~{ ~(~A~)~}~%" (car w) (plan-ssa (cdr w)))))
+
+  (defun print-vr4300 (key guest)
+    "every VR4300 instruction with one GPR result: its cheapest variant's
+     plans on host KEY's build model, proved; the instructions with none"
+    (let ((rows (vr4300-variants key guest)) (*print-pretty* nil))
+      (format t "~(~A~) -> ~A, cost model ~(~A~)~@[, ~A~]~%" guest (vr4300-title key) *cost-cpu*
+              (vr4300-host key :note))
+      (dolist (x rows)
+        (let ((v (first (second x))))
+          (when v
+            (format t "~(~A~) [~D]~@[ when~{ ~(~A~)~}~]~@[ unless~{ ~(~A~)~}~]~%" (first x) (first v) (second v)
+                    (mapcar (lambda (tr) (if (and (consp tr) (eq (car tr) 'b2i)) (second tr) tr)) (third x)))
+            (print-vr4300-writes (third v)))))
+      (format t "~(~A~): ~D instructions with one GPR result, ~D covered~%"
+              guest (length rows) (count-if #'second rows))
+      (format t "not covered:~{ ~(~A~)~}~%" (mapcar #'first (remove-if #'second rows)))
+      (prove-report (format nil "~(~A~) -> ~A" guest (vr4300-title key)) (prove-vr4300 key guest rows))))
+
+  (defun print-vr4300-branches (key guest)
+    "the branches and jumps a block holds: their static targets and links,
+     and each conditional one's condition plan on host KEY, proved"
+    (let ((rows (vr4300-branch-variants key guest)) (*print-pretty* nil))
+      (dolist (i (isa-insn-list guest))
+        (let ((info (vr4300-branch-info i)))
+          (when info
+            (format t "~(~A~): ~:[when ~(~S~)~;always~*~]~:[~;, likely~], target ~(~S~)~@[, links ~(~S~)~]~%"
+                    (insn-name i) (eq (getf info :cond) t) (getf info :cond) (getf info :likely)
+                    (getf info :target) (getf info :links)))))
+      (dolist (x rows)
+        (let ((v (first (second x))))
+          (when v
+            (format t "~(~A~) [~D]~%" (first x) (first v))
+            (print-vr4300-writes (third v)))))
+      (format t "not covered:~{ ~(~A~)~}~%" (mapcar #'first (remove-if #'second rows)))
+      (prove-report (format nil "~(~A~) -> ~A, branch conditions" guest (vr4300-title key))
+                    (prove-vr4300-branches key guest rows))))
+
+  (defun print-vr4300-loads (key guest)
+    "the loads a block runs natively from RDRAM: their address and value
+     plans on host KEY, proved"
+    (let ((rows (vr4300-load-variants key guest)) (*print-pretty* nil))
+      (dolist (x rows)
+        (destructuring-bind (name n avs vvs) x
+          (format t "~(~A~) (~D bits)~:[ not covered~;~]~%" name n (and avs vvs))
+          (dolist (v (list (first avs) (first vvs)))
+            (when v (print-vr4300-writes (third v))))))
+      (prove-report (format nil "~(~A~) -> ~A, loads" guest (vr4300-title key))
+                    (prove-vr4300-loads key guest rows)))))

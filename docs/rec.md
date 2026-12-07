@@ -655,7 +655,7 @@ imm32), cdecl calls and 7 registers.
 | the fact "high = sign of low", proved per plan; then the high half is `SAR 31` of the new low half, a `(:gpr-then n)` write after the other commits | `vr4300-sext-p`, `gen.lisp` |
 | EBP the state; ESI EDI two hot registers; EAX ECX EDX EBX four temporaries (a 64-bit compare holds four values; SETcc writes only these four); no membase | `src/rec/mipsi386m.lisp` |
 | the block table: 2^16 slots (1.3 MiB) on IA-32, for a 16 MiB i486; 2^20 on x86-64 | the register map's `:slot-bits`, `src/rec/block.lisp` |
-| blocks at aligned KSEG0/KSEG1 RDRAM addresses; COP0 moves, TLB, CACHE and register jumps are outside a block; an instruction that leaves the straight path (an exception, a jump, an interrupt, code written) leaves the block | `src/rec/mipsi386.lisp`, `vr4300-outside-p`, `rec-step` |
+| blocks at aligned KSEG0/KSEG1 RDRAM addresses; COP0 moves, TLB, CACHE and register jumps are outside a block; an instruction that leaves the straight path (an exception, a jump, an interrupt, code written) leaves the block | `src/rec/mips.lisp`, `vr4300-outside-p`, `rec-step` |
 | branches and their delay slots in a block: the condition from the branch's symexec (16 of 16 proved), the next pc selected without a jump (NEG, AND, ADD); a likely branch not taken leaves before its slot | `vr4300-branch-info` (isel), `rec-emit-branch` |
 | loads from RDRAM in a block: the address and a guard (the base sign-extended) as plans; then the test that the address is KSEG0/KSEG1 RDRAM and aligned, a load from guest memory and BSWAP; any other access through the interpreter (7 of 7 loads proved) | `vr4300-load-info` (isel), `rec-emit-load`, `host-mem-base` |
 | a device access (not RDRAM) leaves the block before the instruction; the loop steps it | `rec-io-p`, `*rec-unrun*` |
@@ -747,17 +747,21 @@ Status: not complete. The N64's build for x86-64 has this recompiler by
 default (`XSPE_MACHINE_REC mips`); `--interp`, or a build with
 `-DXSPE_MACHINE_INTERP=ON`, interprets.
 
-The glue that both hosts share is `src/rec/mips.lisp`: the emitters made
-from the host's plans, blocks with a branch and its delay slot, the step
-entry, the N64's run loop, the code lines and the self-loop (the section
-above). Each host adds its own part, and its register map's file names the
-isel plans the shared glue takes (`*vr4300-plans*`).
+Both hosts share the glue, `src/rec/mips.lisp`: the emitters made from
+the host's plans, blocks with a branch and its delay slot, the step entry,
+the N64's run loop, the code lines and the self-loop (the section above).
+A host's own part is its register map and three `rec-host-case`s there: a
+register's offset, a branch's link (one register or two halves) and a
+load's address test and doubleword read. The two isel pairs share their
+searches, proofs and listings (`src/isel/guest-mips.lisp`,
+`define-vr4300-host`); each pair gives only how its host holds a guest
+register: whole (`mipsx86.lisp`) or as halves (`mipsi386.lisp`).
 
 | Part | Where |
 |---|---|
 | the pair: a guest register is a host register, 64 bits; the cover finds a 32-bit operation's form and its `MOVSXD`, a condition's `SETcc` | `src/isel/mipsx86.lisp` |
 | r9 guest memory (RDRAM at its physical address), r10 the state, r11-r15 the hot registers, the scratch and the XMM registers as the PowerPC's | `src/rec/mipsx86m.lisp` |
-| loads from RDRAM: the address is a plan (64 bits); the block tests that it is a sign-extended 32-bit KSEG0 or KSEG1 address in RDRAM, aligned, reads `[membase + offset]` and `BSWAP`s; any other access through the interpreter | `rec-emit-load`, `src/rec/mipsx86.lisp` |
+| loads from RDRAM: the address is a plan (64 bits); the block tests that it is a sign-extended 32-bit KSEG0 or KSEG1 address in RDRAM, aligned, reads `[membase + offset]` and `BSWAP`s; any other access through the interpreter | `rec-emit-load` |
 
 **Coverage** (`isel_vr4300x86`, every plan proved by SAT): 35 of 39
 instructions with one GPR result: ADD ADDI ADDU ADDIU SUB SUBU AND OR XOR

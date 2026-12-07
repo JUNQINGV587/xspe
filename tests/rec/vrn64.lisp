@@ -1,4 +1,4 @@
-;;;; vrn64.lisp - what the VR4300's recompiler (src/rec/mipsi386.lisp) takes from the N64 machine, for tests/rec/vrdiff.lisp.
+;;;; vrn64.lisp - what the VR4300's recompiler (src/rec/mips.lisp) takes from the N64 machine, for tests/rec/vrdiff.lisp.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Loaded after the MIPS files and before src/rec, in place of src/sys/n64:

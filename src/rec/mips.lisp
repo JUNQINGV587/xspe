@@ -1,14 +1,16 @@
 ;;;; mips.lisp - the VR4300's blocks on a host of the x86 family: emitters, state, step entry, the N64's runs.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; The glue of the VR4300 (src/isa/mips, an N64 build) that every host of
-;;;; the x86 family shares; each host's own part is its pair's file
-;;;; (mipsi386.lisp: a register as two 32-bit halves; mipsx86.lisp: a
-;;;; register a host register), with its register map (mipsi386m.lisp,
-;;;; mipsx86m.lisp), which names the isel plans it takes (*VR4300-PLANS*).
-;;;; The rest of src/rec is guest-neutral. The emitters come from those
-;;;; plans; an instruction with none runs in the interpreter, called from
-;;;; the block (emit.lisp, rec-emit-fallback).
+;;;; The glue of the VR4300 (src/isa/mips, an N64 build) on every host of
+;;;; the x86 family. A host's own part is its register map (mipsx86m.lisp: a
+;;;; guest register a host register; mipsi386m.lisp: a register as two
+;;;; 32-bit halves) and the few places below where the hosts differ, each a
+;;;; REC-HOST-CASE: a register's offset, a branch's link and a load from
+;;;; RDRAM. The emitters come from the isel plans of the host's pair
+;;;; (src/isel/mipsx86.lisp, mipsi386.lisp: VR4300-VARIANTS and the others,
+;;;; by the host's key); an instruction with none runs in the interpreter,
+;;;; called from the block (emit.lisp, rec-emit-fallback). The rest of
+;;;; src/rec is guest-neutral.
 ;;;;
 ;;;; Blocks and the delay slot. A block is straight code up to a branch
 ;;;; with a static target and its delay slot (below, "The branch at a
@@ -27,16 +29,12 @@
 
 (in-package :rec)
 
-(in-package :rec)
-
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun vr4300-plans (kind)
-    "the host pair's plans of KIND (:insns, :branches or :loads): the isel
-     function its register map's file names in *VR4300-PLANS*"
-    (or (getf *vr4300-plans* kind)
-        (error "*VR4300-PLANS* names no ~(~S~) plans: the host's register map file (mips<host>m.lisp) gives them" kind))))
+  (defun vr4300-isel-host ()
+    "the isel key of the host's pair (src/isel/guest-mips.lisp, DEFINE-VR4300-HOST)"
+    (if (rec-i386-p) :i386 :x86)))
 
-;;; ---- the emitters, from the host pair's plans (VR4300-PLANS) ---------------------------
+;;; ---- the emitters, from the host pair's plans ------------------------------------------
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun vr4300-writes-names (insn)
@@ -91,7 +89,7 @@
      REC-LOAD-VALUE (the value plans, the loaded bits as (:reg 64), with
      (:reg 96) their high word on a host that holds them as halves)"
     (let ((defs nil) (bits nil) (addrs nil) (values nil))
-      (dolist (row (funcall (vr4300-plans :loads) 'isa.mips::vr4300))
+      (dolist (row (isel:vr4300-load-variants (vr4300-isel-host) 'isa.mips::vr4300))
         (destructuring-bind (name n avs vvs) row
           (when (and (some #'variant-fits-p avs) (some #'variant-fits-p vvs))
             (let* ((i (find-insn 'isa.mips::vr4300 name)) (k (insn-index i))
@@ -131,7 +129,7 @@
      likely), REC-BRANCH-COND (the condition's plan, into nnpc),
      REC-BRANCH-TARGET (the 64-bit target for NPC), REC-BRANCH-LINK-REG and
      REC-BRANCH-LINK (a link's register, 255 for none, and its value)"
-    (let ((variants (funcall (vr4300-plans :branches) 'isa.mips::vr4300))
+    (let ((variants (isel:vr4300-branch-variants (vr4300-isel-host) 'isa.mips::vr4300))
           (defs nil) (kinds nil) (conds nil) (targets nil) (lregs nil) (lvals nil))
       (dolist (i (isa-insn-list 'isa.mips::vr4300))
         (let ((info (vr4300-branch-info i)) (k (insn-index i)))
@@ -172,7 +170,7 @@
   (let ((defs nil) (cases nil) (names nil) (outside nil))
     (dolist (i (isa-insn-list 'isa.mips::vr4300))
       (when (vr4300-outside-p i) (push (insn-index i) outside)))
-    (dolist (x (funcall (vr4300-plans :insns) 'isa.mips::vr4300))
+    (dolist (x (isel:vr4300-variants (vr4300-isel-host) 'isa.mips::vr4300))
       (destructuring-bind (name variants traps) x
         ;; a trap condition is the interpreter's (no plan tests one yet)
         (when (and variants (null traps) (some #'variant-fits-p variants))
@@ -225,6 +223,15 @@
         (progn (setf (aref sys.n64::*code-lines* (ash p -8)) 1)
                (isa.mips::mips-bus-read32 p)))))
 
+;; a guest GPR's offset: on IA-32, whose map holds a register as two halves
+;; (:gprs 64), G 32-63 is the high word of register G - 32's slot (the low
+;; word first: the state is the host's order); on x86-64 G is below 32
+(defun rec-gpr-off (g)
+  "the offset of guest GPR (or GPR half) G in the state"
+  (declare (type u8 g))
+  (if (< g 32)
+      (+ (slot-offset isa.mips::mips isa.mips::gpr) (* 8 g))
+      (+ (slot-offset isa.mips::mips isa.mips::gpr) (* 8 (- g 32)) 4)))
 (defun rec-fpr-off (f) (declare (type u8 f)) (+ (slot-offset isa.mips::mips isa.mips::gpr) (* 8 f)))
 (defun rec-pc-off () (slot-offset isa.mips::mips isa.mips::pc))
 (defun rec-npc-off () (slot-offset isa.mips::mips isa.mips::npc))
@@ -282,13 +289,6 @@
         ((/= (rec-load-bits insn) 0) (rec-load-addr insn nil) (rec-load-value insn nil) (rec-need-temps 3) t)
         (t (rec-native insn nil))))
 
-(defun rec-patch32 (at)
-  "the rel32 of the jump whose displacement is at AT: to here"
-  (declare (type u32 at))
-  (let ((d (wrap 32 (- *rec-pos* (+ at 4)))))
-    (dotimes (k 4) (setf (aref *rec-code* (+ at k)) (ldb (byte 8 (* 8 k)) d))))
-  nil)
-
 
 (defun rec-branch-next (r)
   "host register R (a scratch one) = the pc after the slot: the condition
@@ -300,6 +300,108 @@
     (rec-x86 (rec-form and.r/m32.imm32) 0 r 0 (wrap 32 (- *rec-br-target* past)))
     (rec-x86 (rec-form add.r/m32.imm32) 0 r 0 past))
   nil)
+
+(defun rec-branch-link-out (insn npc)
+  "the branch's link, a static value, to its register (on IA-32 its two halves)"
+  (declare (type u32 insn npc))
+  (let ((g (rec-branch-link-reg insn)))
+    (when (and (/= g 255) (/= g 0))
+      (let ((v (rec-branch-link insn npc)))
+        (rec-begin-insn)
+        (let ((r (rec-temp)))
+          (rec-host-case
+            :x86-64 ((rec-x86 (rec-form mov.r64.imm64) 0 r 0 v)
+                     (rec-gpr-out g r))
+            :i386 ((rec-x86 (rec-form mov.r32.imm32) 0 r 0 (wrap 32 v))
+                   (rec-gpr-out g r)
+                   (rec-x86 (rec-form mov.r32.imm32) 0 r 0 (wrap 32 (ash v -32)))
+                   (rec-gpr-out (+ g 32) r)))))))
+  nil)
+
+;;; A load from RDRAM. The machine's host map (src/sys/n64/rdram.lisp): a
+;;; KSEG0 or KSEG1 address whose physical one is in RDRAM is at guest
+;;; memory's host address + (address AND 1FFFFFFFh) (REC-X86-MEM's operand),
+;;; its bytes in the guest's order (big-endian): ((va AND DFFFFFFFh) -
+;;; 80000000h) below the RDRAM's size selects it. The block computes the
+;;; address (REC-LOAD-ADDR, plans), tests that it is a sign-extended 32-bit
+;;; one, aligned and in RDRAM, reads and swaps the bytes, and gives them to
+;;; the value's plans (REC-LOAD-VALUE); any other access (a device, a
+;;; TLB-mapped, 64-bit or misaligned address) is the interpreter's, called
+;;; from the block (REC-STEP), as before. The hosts differ in two places:
+;;; x86-64 tests the address whole and reads a doubleword into one register;
+;;; IA-32 has the address's low half and the base's guard from the plans
+;;; (src/isel/mipsi386.lisp), tests the guard, and reads a doubleword as two
+;;; words, the loaded bits' halves (:reg 64) and (:reg 96).
+(defun rec-emit-load (at i insn)
+  "load INSN at AT, the block's I-th: from RDRAM natively, else through the interpreter"
+  (declare (type u64 at) (type u32 i insn))
+  (let ((n (rec-load-bits insn)) (far 0) (odd 0) (out 0) (done 0))
+    (declare (type u32 n far odd out done))
+    (rec-flush-dirty)
+    (setq *rec-reserved* 0)
+    (rec-load-addr insn t)
+    ;; K1: the offset in RDRAM, on IA-32 after the guard it holds
+    (let* ((k0 (aref *rec-kept* 0)) (k1 (rec-host-case :x86-64 ((rec-temp)) :i386 ((aref *rec-kept* 1)))))
+      (declare (type u8 k0 k1))
+      ;; a sign-extended 32-bit address
+      (rec-host-case
+        :x86-64 ((rec-x86 (rec-form movsxd.r64.r/m32) k1 k0 0 0)
+                 (rec-x86 (rec-form cmp.r/m64.r64) k0 k1 0 0)
+                 (rec-x86 (rec-form jne.rel32) 0 0 0 0))
+        :i386 ((rec-x86 (rec-form test.r/m32.r32) k1 k1 0 0)
+               (rec-x86 (rec-form je.rel32) 0 0 0 0)))
+      (setq far *rec-pos*)
+      ;; aligned
+      (when (> n 8)
+        (rec-x86 (rec-form test.r/m32.imm32) 0 k0 0 (- (ash n -3) 1))
+        (rec-x86 (rec-form jne.rel32) 0 0 0 0)
+        (setq odd *rec-pos*))
+      ;; in RDRAM: the 32-bit operations leave the offset zero-extended
+      (rec-mov k1 k0)
+      (rec-x86 (rec-form and.r/m32.imm32) 0 k1 0 #xDFFFFFFF)
+      (rec-x86 (rec-form sub.r/m32.imm32) 0 k1 0 #x80000000)
+      (rec-x86 (rec-form cmp.r/m32.imm32) 0 k1 0 sys.n64::*rdram-size*)
+      (rec-x86 (rec-form jae.rel32) 0 0 0 0)
+      (setq out *rec-pos*)
+      ;; the bytes, big-endian
+      (case n
+        (8 (rec-x86-mem (rec-form movzx.r32.r/m8) k0 k1 0 0))
+        (16 (rec-x86-mem (rec-form movzx.r32.r/m16) k0 k1 0 0)
+            (rec-x86 (rec-form bswap.r32) 0 k0 0 0)
+            (rec-x86 (rec-form shr.r/m32.imm8) 0 k0 0 16))
+        (32 (rec-x86-mem (rec-form mov.r32.r/m32) k0 k1 0 0)
+            (rec-x86 (rec-form bswap.r32) 0 k0 0 0))
+        (t (rec-host-case
+             :x86-64 ((rec-x86-mem (rec-form mov.r64.r/m64) k0 k1 0 0)
+                      (rec-x86 (rec-form bswap.r64) 0 k0 0 0))
+             ;; the low word (at +4) into K0, then the high one over the offset
+             :i386 ((rec-emit-m (rec-form mov.r32.r/m32) k0 k1 (rec-no-index) 1
+                                (sext 32 (wrap 32 (+ (sext 32 (host-mem-base)) 4))) 0 0)
+                    (rec-x86 (rec-form bswap.r32) 0 k0 0 0)
+                    (rec-x86-mem (rec-form mov.r32.r/m32) k1 k1 0 0)
+                    (rec-x86 (rec-form bswap.r32) 0 k1 0 0)))))
+      ;; the value's plans
+      (setf (aref *rec-loaded* 0) k0)
+      (setq *rec-reserved* 0)
+      (rec-reserve k0)
+      (rec-host-case
+        :i386 ((setf (aref *rec-loaded* 1) k1)
+               (when (= n 64) (rec-reserve k1))))
+      (rec-load-value insn t)
+      (setq *rec-reserved* 0)
+      (let ((dirty *rec-dirty*))
+        (declare (type u64 dirty))
+        (rec-x86 (rec-form jmp.rel32) 0 0 0 0)
+        (setq done *rec-pos*)
+        ;; the interpreter's way; after it the aliases are what the state
+        ;; holds, so the native way's dirty ones stay right
+        (rec-patch-rel32 far)
+        (when (> n 8) (rec-patch-rel32 odd))
+        (rec-patch-rel32 out)
+        (rec-emit-fallback at i insn)
+        (setq *rec-dirty* dirty))
+      (rec-patch-rel32 done)))
+  t)
 
 (defun rec-emit-branch (at i insn)
   "the block's branch at AT, its I-th instruction"

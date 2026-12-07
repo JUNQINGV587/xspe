@@ -3,8 +3,9 @@
 # signal processor (the same ISA, model rsp) and display processor
 # (src/isa/rdp); the hardware around them (src/sys/n64/files.cmake,
 # README.md). The VR4300 runs in recompiled blocks by default
-# (src/rec/mips.lisp, with mipsx86.lisp on x86-64 and mipsi386.lisp on
-# IA-32; --interp or the interp switch interprets it), the RSP in its
+# (src/rec/mips.lisp, with mipsx86m.lisp's map on x86-64 and
+# mipsi386m.lisp's on IA-32; --interp or the interp switch interprets
+# it), the RSP in its
 # interpreter; every CPU access goes through the N64's
 # memory map with a physical address (the mips-bus switch,
 # src/isa/mips/bus.lisp); the presenter (src/present) shows the VI's

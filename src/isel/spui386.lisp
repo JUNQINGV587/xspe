@@ -220,8 +220,8 @@
                        (t y)))))))
 
   (defun spu-i386-normal (x insn)
-    "X with the wraps that cannot change it dropped (mipsi386.lisp's normal
-     form), then in the 32-bit host's terms (SPU-I386-MODULAR)"
+    "X with the wraps that cannot change it dropped (guest-mips.lisp's
+     MIPS-NORMAL), then in the 32-bit host's terms (SPU-I386-MODULAR)"
     (let ((*uwidth-leaf* (spu-i386-uwidth insn)))
       (let ((y (simp (width-tidy (simp x)))))
         (loop for z = (simp (width-tidy y)) until (equal z y) do (setq y z))

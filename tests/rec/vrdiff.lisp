@@ -1,8 +1,8 @@
 ;; The VR4300 recompiled against the interpreter: random programs of
 ;; straight code run by vr4300-step and by the run loop's CPU-STEPS of
 ;; src/rec/mips.lisp (blocks made from the isel's plans: on IA-32,
-;; mipsi386.lisp, i486 code with a register as two 32-bit halves; on
-;; x86-64, mipsx86.lisp, a register a host register) from the same state
+;; src/isel/mipsi386.lisp, i486 code with a register as two 32-bit halves;
+;; on x86-64, mipsx86.lisp, a register a host register) from the same state
 ;; must end in the same state. Lowered to C (tests/rec/tests.cmake: with
 ;; -m32 -march=i486 for IA-32) the blocks are real host code.
 ;;

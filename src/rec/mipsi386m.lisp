@@ -1,8 +1,8 @@
 ;;;; mipsi386m.lisp - the VR4300 on IA-32: the host register map.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; The first part of the VR4300 -> IA-32 pair (the glue is mips.lisp and mipsi386.lisp):
-;;;; the register map must be known before emit.lisp loads. IA-32 has 7
+;;;; The first part of the VR4300 -> IA-32 pair (the glue is mips.lisp): the
+;;;; register map must be known before emit.lisp loads. IA-32 has 7
 ;;;; registers (regmap.lisp): EBP holds the state struct (src/isa/mips/
 ;;;; state.lisp), ESI EDI the block's hot guest registers, EAX ECX EDX EBX
 ;;;; the plans' temporaries (EAX ECX EDX are what a cdecl call may
@@ -10,7 +10,7 @@
 ;;;; 32-bit values at once. The temporaries are the four registers with an
 ;;;; 8-bit low part, which SETcc writes (ESI and EDI have none). There is
 ;;;; no membase: a load from RDRAM adds guest memory's host address as a
-;;;; displacement (mipsi386.lisp, REC-EMIT-LOAD).
+;;;; displacement (emit.lisp, REC-X86-MEM).
 ;;;;
 ;;;; A guest GPR is 64 bits; the plans hold it as two halves of 32 bits
 ;;;; (src/isel/mipsi386.lisp): GPR numbers 0-31 the low halves, 32-63 the
@@ -35,9 +35,3 @@
      (:gprs 64)
      (:npc-step 4)
      (:slot-bits 16)))
-
-;; the isel plans the VR4300's shared glue takes on this host (mips.lisp, VR4300-PLANS)
-(eval-when (:compile-toplevel :load-toplevel :execute)
-  (defparameter *vr4300-plans*
-    '(:insns isel:vr4300-i386-variants :branches isel:vr4300-i386-branch-variants
-      :loads isel:vr4300-i386-load-variants)))
