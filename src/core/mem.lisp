@@ -652,8 +652,9 @@
 ;;; host compare-and-swap does), its getllar and putlluc, and the PPU's and
 ;;; A64's store-exclusives (their compare-and-swap inside). So they are
 ;;; atomic with each other. A plain store of another thread takes no stripe:
-;;; it can still fall between a putllc's compare and its copy, and be lost
-;;; (the limit of this lock; a value-based monitor has the same).
+;;; it can still fall between a putllc's compare and its copy, and is lost
+;;; when the putllc changes the same byte (it copies only the bytes its SPU
+;;; changed; the limit of this lock, which a value-based monitor has too).
 ;;; One thread has no other to wait for: the references take nothing.
 
 (defhost host-line-lock ((ea (unsigned-byte 64))) nil

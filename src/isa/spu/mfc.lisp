@@ -154,13 +154,26 @@
     (unless (= (aref (spu-llr-data cpu) i) (mem-read 8 (+ ea i)))
       (return nil))))
 
+(defun mfc-put-own (cpu lsa line)
+  "a putllc's copy: each byte of the line the SPU changed since its getllar (it differs from the snapshot) goes
+   to LINE. A byte the SPU left as it read it is not stored: the compare found it in memory, and a plain store
+   another thread makes there before the copy ends is not undone"
+  (declare (type spu cpu) (type (unsigned-byte 32) lsa line))
+  (dotimes (i 128)
+    (let ((b (ls-byte (+ lsa i))))
+      (unless (= b (aref (spu-llr-data cpu) i))
+        (mem-write 8 (+ line i) b))))
+  nil)
+
 ;; (in-line-lock line body...): BODY, in the build with the spu-cas switch
 ;; (XSPE_THREADS_HOST: guest threads on host threads, src/sched) with the
 ;; stripe of the 128-byte LINE taken (core's line-locked). The PPU's and the
 ;; A64's store-exclusives take the same stripe, so a getllar reads, and a
 ;; putllc compares and copies, with no other reservation store of the line
 ;; between. The limit: a plain store of another thread takes no stripe, and
-;; can still fall between a putllc's compare and its copy (then it is lost).
+;; can still fall between a putllc's compare and its copy. The copy stores
+;; only the bytes the SPU changed (MFC-PUT-OWN), so that store is lost only
+;; in a byte the putllc changes too; on a console it would fail the putllc.
 (defmacro in-line-lock (line &body body)
   (if (build-has :spu-cas) `(line-locked ,line ,@body) `(progn ,@body)))
 
@@ -190,7 +203,7 @@
        (let ((line (logand ea (lognot 127))))
          (in-line-lock line
            (if (and (= (spu-llr-valid cpu) 1) (= (spu-llr-ea cpu) line) (mfc-line-same cpu line))
-               (progn (mfc-transfer cpu nil (logand lsa #x3FF80) line 128)
+               (progn (mfc-put-own cpu (logand lsa #x3FF80) line)
                       (setf (spu-mfc-atomic-stat cpu) +mfc-putllc-success+))
                (setf (spu-mfc-atomic-stat cpu) +mfc-putllc-failure+)))
          (when (= (spu-mfc-atomic-stat cpu) +mfc-putllc-success+) (line-put line))

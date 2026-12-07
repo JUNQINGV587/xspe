@@ -59,7 +59,8 @@ switch has the deterministic scheduler alone.
   putllc and putlluc (`spu-cas`), and the A64's and the PowerPC's
   store-exclusives, so that they are atomic with each other. The limit: a
   plain store of another thread takes no stripe, and can still fall between
-  a putllc's compare and its copy (then it is lost). Priorities and core masks do not choose who runs: the
+  a putllc's compare and its copy; the copy stores only the bytes the SPU
+  changed, so it is lost only in a byte the putllc changes too. Priorities and core masks do not choose who runs: the
   host's scheduler does. The references have no threads, so only lowered
   programs check this mode (`lower_sched_host`, `lower_horizon_kernel_host`).
 
