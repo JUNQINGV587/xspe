@@ -7,7 +7,7 @@ vdhosts.lisp, sgframe.lisp and sgraster.lisp: src/isa/gxm/README.md, "The
 GPU host". On Direct3D 12, `-DXSPE_GPU=dx12`, it is dx12pkg.lisp,
 dx12hosts.lisp, dx12shader.lisp and dx12frame.lisp. On Metal 4,
 `-DXSPE_GPU=mtl`, it is
-mtlpkg.lisp, mtlhosts.lisp, mtlshade.lisp, mtlstate.lisp, common.lisp
+mtlpkg.lisp, mtlhosts.lisp, mtlshade.lisp, state.lisp, mtlstate.lisp, common.lisp
 and mtlframe.lisp.)
 
 The presenter draws what the abstract graphics state says
@@ -29,10 +29,11 @@ areas, before `src/isel` (whose pairs use it).
 | `package.lisp` | the Vulkan package and its exports |
 | `hosts.lisp` | the Vulkan device layer as `defhost`s (`host-vkp-*`): open, images, upload buffer, frames, pixels, dump |
 | `shader.lisp` | the placeholder SPIR-V vertex and fragment shaders, built at run time (kept as a fallback and for tests) |
+| `state.lisp` | the `define-present-state` macro defining the 54 shared `present` slots across GPU hosts |
 | `vkstate.lisp` | the Vulkan `present` state struct and scratch objects |
 | `common.lisp` | backend-neutral presenter core shared across GPU hosts (`present-mix`, `define-present-key-fn`, `present-copy-gfx`, `present-surface-name`, upload chunk tracking, target/pipeline cache lookup and eviction, `present-fit-rect`, `present-align`, `present-skip`, `present-note-no-format`) |
 | `frame.lisp` | the Vulkan presenter: frames, renderings to the state's targets, clears, pipelines (`present-pass`, `present-clear`, `present-pipeline`, `present-frame-end`); `present-gpu-open`/`-close`, which a GPU's pair defines again |
-| `mtlpkg.lisp`, `mtlhosts.lisp`, `mtlshade.lisp`, `mtlstate.lisp`, `mtlframe.lisp` | the Metal 4 presenter (`XSPE_GPU=mtl`) over `ISA.MTL`, binary AIR 2.9 (`ISA.AIR`), and `tools/ctil/resolute/metal`, sharing `common.lisp` and `texcache.lisp` |
+| `mtlpkg.lisp`, `mtlhosts.lisp`, `mtlshade.lisp`, `mtlstate.lisp`, `mtlframe.lisp` | the Metal 4 presenter (`XSPE_GPU=mtl`) over `ISA.MTL`, binary AIR 2.9 (`ISA.AIR`), and `tools/ctil/resolute/metal`, sharing `state.lisp`, `common.lisp`, and `texcache.lisp` |
 | `picture.lisp` | pictures a machine makes itself (a display area read on the CPU), uploaded and shown (`present-picture`, `present-show`) |
 | `sx.lisp` | integer shader expressions: Lisp forms written as SPIR-V instructions when a shader is built (`sx`, `define-sx`, `define-sx-params`), and the bodies of a machine's lane functions (`deflane`) |
 | `texcache.lisp` | the generic texture cache, for every GPU and both hosts: entries by key (address, format, size, levels, layout, tile mode, pitch), a fixed bound of 256 taken over in turn, and page buckets whose write serials make an entry invalid (`texcache-find`, `-uploaded`, `-wrote`) |

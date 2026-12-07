@@ -28,7 +28,7 @@ MTL4ArgumentTable.setAddress:attributeStride:atIndex: 2147483648 32 0
 MTL4RenderCommandEncoder.setArgumentTable:atStages: 721554505728 3
 MTL4RenderCommandEncoder.drawPrimitives:vertexStart:vertexCount:instanceCount:baseInstance: 3 0 3 1 0
 MTL4CommandEncoder.endEncoding
-open=0 vs-ok=1 fs-ok=1 pipe-hit=1 frames=2 clears=2 draws=1 skipped=0
+open=0 vs-ok=1 fs-ok=1 pipe-hit=1 gfx-unmutated=1 frames=2 clears=2 draws=1 skipped=0
 mtlp: "open" 64 64 2
 mtlp: "library-function" 350845143117 "vs_main"
 mtlp: "library-function" 350845143085 "fs_main"
@@ -53,4 +53,5 @@ mtlp: "release" 350845143117
 mtlp: "release" 350845143085
 mtlp: "release" 721554505728
 mtlp: "close"
+ds-retire-ok=1
 [exit 0]

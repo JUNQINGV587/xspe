@@ -64,10 +64,12 @@
             (gfx-ref g clear r) 1.0
             (gfx-ref g clear b) 1.0)
       (present-clear p g)
-      (let ((k1 (present-pipeline p g))
-            (k2 (present-pipeline p g)))
+      (present-draw p g 3 1 0 0 0 0 0 0 0 0)
+      (let ((k1 (present-pipeline p *present-clear-gfx*))
+            (k2 (present-pipeline p *present-clear-gfx*))
+            (unmutated (and (= (gfx-ref g program (gfx-code shade-stage vertex) identity) 0)
+                            (= (gfx-ref g program (gfx-code shade-stage fragment) identity) 0))))
         (declare (type u64 k1 k2))
-        (present-draw p g 3 1 0 0 0 0 0 0 0 0)
         (let ((img (present-target p #x10000000 64 64 (mtl-value MTLPixelFormatRGBA8Unorm))))
           (present-frame-end p img))
         ;; frame 2: CPU-drawn picture
@@ -75,16 +77,41 @@
           (dotimes (i 256) (present-picture-put i #xFF00FF00))
           (present-show))
         (present-close)
-        (format t "open=~D vs-ok=~D fs-ok=~D pipe-hit=~D frames=~D clears=~D draws=~D skipped=~D~%"
+        (format t "open=~D vs-ok=~D fs-ok=~D pipe-hit=~D gfx-unmutated=~D frames=~D clears=~D draws=~D skipped=~D~%"
                 rc
                 (if (> (pr-vs-len p) 100) 1 0)
                 (if (> (pr-fs-len p) 100) 1 0)
                 (if (and (/= k1 0) (= k1 k2)) 1 0)
+                (if unmutated 1 0)
                 (pr-frames p)
                 (pr-clears p)
                 (pr-draws p)
                 (pr-skipped p))
         (dolist (e (reverse (butlast *present-mtl-trace*)))
-          (format t "mtlp: ~{~S~^ ~}~%" e))))))
+          (format t "mtlp: ~{~S~^ ~}~%" e)))
+      ;; verify depth-stencil cache eviction retires through pr-pipe-retired instead of immediate release
+      (present-mtl-trace-reset nil)
+      (let* ((*mtl-trace* nil)
+             (*mtl-reference-model* (make-mtl-model :arena *present-arena*))
+             (rc2 (present-open 64 64 2)))
+        (when (= rc2 0)
+          (let ((ds1 (present-depth-stencil p g)))
+            (loop for i from 1 below (present-ds-states) do
+              (setf (aref (pr-ds-key p) i) (+ #xBEEF0000 i)
+                    (aref (pr-ds-handle p) i) 0))
+            (setf (pr-ds-count p) (present-ds-states)
+                  (pr-ds-next p) 0
+                  (gfx-ref g stencil-face 0 write-mask) #xAA)
+            (present-mtl-trace-reset t)
+            (let* ((ds2 (present-depth-stencil p g))
+                   (no-imm (not (find "release" (butlast *present-mtl-trace*) :key #'car :test #'equal)))
+                   (retired-ok (and (= (pr-pipe-retired-count p) 1)
+                                    (= (aref (pr-pipe-retired p) 0) ds1))))
+              (dotimes (k 3) (declare (ignore k)) (present-destroy-retired p))
+              (let ((rel-ok (and (= (pr-pipe-retired-count p) 0)
+                                 (find (list "release" ds1) (butlast *present-mtl-trace*) :test #'equal))))
+                (present-close)
+                (format t "ds-retire-ok=~D~%"
+                        (if (and (/= ds1 0) (/= ds2 0) no-imm retired-ok rel-ok) 1 0))))))))))
 
 (run-mtl-trace-test)

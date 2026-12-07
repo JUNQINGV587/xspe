@@ -11,6 +11,7 @@ set(XSPE_PRESENT_VK
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
     ${CMAKE_CURRENT_LIST_DIR}/hosts.lisp
     ${CMAKE_CURRENT_LIST_DIR}/shader.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/state.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vkstate.lisp
     ${CMAKE_CURRENT_LIST_DIR}/common.lisp
     ${CMAKE_CURRENT_LIST_DIR}/frame.lisp
@@ -72,6 +73,7 @@ set(XSPE_PRESENT_MTL
     ${CMAKE_CURRENT_LIST_DIR}/mtlpkg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/mtlhosts.lisp
     ${CMAKE_CURRENT_LIST_DIR}/mtlshade.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/state.lisp
     ${CMAKE_CURRENT_LIST_DIR}/mtlstate.lisp
     ${CMAKE_CURRENT_LIST_DIR}/common.lisp
     ${CMAKE_CURRENT_LIST_DIR}/mtlframe.lisp
