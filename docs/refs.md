@@ -237,7 +237,21 @@ they belong to.
   "Copyright (c) 2014-2018"): the flush registers (7_0000h FB_FLUSH, 7_0004h,
   7_000Ch, 7_0010h; PENDING bit 0, OUTSTANDING bit 1) and MMU_VPR_INFO
   (10_0CD0h, FETCH bit 2), MMU_WPR_INFO (10_0CD4h) and MMU_CTRL (10_0C80h),
-  read as facts for src/dev/tegra/gm20b.lisp.
+  read as facts for src/dev/tegra/gm20b.lisp. For PTOP (gm20b.lisp, its
+  values built, not read from a GM20B): `hw/gm20b/hw_top_gm20b.h`
+  (364a1870b3e4d5d518f6c267701d1cc73182978211180b436ccd7d90b98337f8: the
+  topology registers 2_2430h-2_245Ch, DEVICE_INFO's 64 words and fields),
+  `hw/gm20b/hw_mc_gm20b.h`
+  (f479cfae84c6b450a8e9fcca95c87dd4ccadad1a6afae6dbbdced405ae609b99:
+  MC_ENABLE's PGRAPH 12 and CE2 21), `hw/gm20b/hw_fifo_gm20b.h`
+  (de89017598ced7536dbccde80f284c8ad808f2df1df436e905f7822f11ec5e9b: one
+  ENG_RUNLIST, one PBDMA_MAP at 2390h), `hw/gk20a/hw_mc_gk20a.h`
+  (188c5cdab2a8298b0f7baf612c69494882ffebee89d3a44bb51eaa228863b7b5: the
+  GK20A's MC_INTR_0 PGRAPH pending, bit 12), `gk20a/fifo_gk20a.c`
+  (3fb228927b7f1a83b46e94ce552725bfcb3a4b515dac9ed766a2d9e51383bd9b,
+  "Copyright (c) 2011-2023": gk20a_fifo_init_engine_info, how the table
+  is walked, the PBDMA found for a runlist, fault id 1Bh for a copy
+  engine on GR's runlist without a DATA word).
 - **[GLSL450]** The Khronos Group. *GLSL.std.450*, the extended instruction
   set specification, version 1.00, revision 2 (its grammar is [SPIRV]'s
   `extinst.glsl.std.450.grammar.json`). The semantics of the GLSL.std.450
@@ -3572,7 +3586,18 @@ code is never translated or copied. Cite the file and the commit.
   GPCPLL_CFG and its LOCK bit 17, 13_7014h GPCPLL_DVFS1 and DFS_CAL_DONE
   bit 31, 13_701Ch NDIV_SLOWDOWN, 13_28A0h GPC_BCAST_NDIV_SLOWDOWN_DEBUG
   and DYNRAMP_DONE_SYNCED bit 24) and what the driver waits for
-  (src/dev/tegra/gm20b.lisp).
+  (src/dev/tegra/gm20b.lisp). Also, same tag: `nvkm/subdev/top/gk104.c`
+  (834dcf42fee7cb42442d5a60315f4bf8ab401add3ea2e0845af5b34566843b99, "Copyright
+  2016 Red Hat Inc.", MIT): gk104_top_parse, the format of PTOP's
+  DEVICE_INFO words (NOT_VALID, DATA, ENUM, ENGINE_TYPE; the chain bit 31;
+  the ENUM's engine 29:26, runlist 24:21, intr 19:15, reset 13:9 and their
+  valid bits 5-2; the type 30:2, GR 0, CE0-CE2 1-3);
+  `nvkm/engine/device/base.c`
+  (ac7eb1bbffb41b43b336cc59eaca86b7317632a0b353805b4359af78b70ef7ab, MIT):
+  nv12b_chipset, the GM20B's engines (GR, and CE mask 4: CE2 only);
+  `nvkm/subdev/mc/gf100.c`
+  (12d9ff2c6f66691fff27c17eb4f9c41b0ad8ed1d30ca7409c8d62d2e88f851f6,
+  "Copyright 2012 Red Hat Inc.", MIT): GR's interrupt bit 12 on the GF100.
 
 - **[NOUVEAU-VMM]** nouveau, the NVIDIA driver of Linux, at tag v6.12,
   `drivers/gpu/drm/nouveau/nvkm/subdev/mmu/`: `vmmgf100.c`

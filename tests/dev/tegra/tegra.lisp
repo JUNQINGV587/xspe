@@ -557,7 +557,25 @@
   (tgm20b-write #x100CD0 5 +all+)
   (check "gm20b: MMU_VPR_INFO: the fetch done, the index kept" (tgm20b-read #x100CD0) 1)
   (tgm20b-write #x100C80 #x1800 +all+)
-  (check "gm20b: MMU_CTRL: the PRI FIFO empty, space 8, the rest as written" (tgm20b-read #x100C80) #x89800))
+  (check "gm20b: MMU_CTRL: the PRI FIFO empty, space 8, the rest as written" (tgm20b-read #x100C80) #x89800)
+  ;; PTOP (built, unverified): read only; the table walked as nouveau's gk104_top_parse walks it
+  (tgm20b-write #x22430 7 +all+)
+  (check "gm20b: PTOP: GPCs, TPCs per GPC, FBPs, LTCs, slices; read only"
+         (mapcar #'tgm20b-read '(#x22430 #x22434 #x22438 #x22450 #x22454 #x2245C)) '(1 2 1 1 1 2))
+  (let ((engines '()) (type 0) (eng 0) (rl 0) (intr -1) (reset 0))
+    (dotimes (i 64)
+      (let ((d (tgm20b-read (+ #x22700 (* 4 i)))))
+        (case (logand d 3)
+          (2 (when (logbitp 5 d) (setq eng (ldb (byte 4 26) d)))
+             (when (logbitp 4 d) (setq rl (ldb (byte 4 21) d)))
+             (setq intr (if (logbitp 3 d) (ldb (byte 5 15) d) -1))
+             (when (logbitp 2 d) (setq reset (ldb (byte 5 9) d))))
+          (3 (setq type (ldb (byte 29 2) d))))
+        (when (and (/= (logand d 3) 0) (not (logbitp 31 d)))
+          (push (list type eng rl intr reset) engines))))
+    (check "gm20b: DEVICE_INFO: GR (type 0) and CE2 (type 3): engine, runlist, intr, reset"
+           (reverse engines) '((0 0 0 12 12) (3 1 0 -1 21))))
+  (check "gm20b: PBDMA_MAP(0): runlist 0" (tgm20b-read #x2390) 1))
 
 (defun test-dfll ()
   ;; DIV 128: a sample each 32 x 128 / 51 = 80.3 us

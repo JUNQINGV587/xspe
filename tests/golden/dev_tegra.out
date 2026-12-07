@@ -128,6 +128,9 @@ ok gm20b: no ramp: not done
 ok gm20b: FB_FLUSH, L2 invalidate, clean, flush: neither pending nor outstanding
 ok gm20b: MMU_VPR_INFO: the fetch done, the index kept
 ok gm20b: MMU_CTRL: the PRI FIFO empty, space 8, the rest as written
+ok gm20b: PTOP: GPCs, TPCs per GPC, FBPs, LTCs, slices; read only
+ok gm20b: DEVICE_INFO: GR (type 0) and CE2 (type 3): engine, runlist, intr, reset
+ok gm20b: PBDMA_MAP(0): runlist 0
 ok dfll: disabled: the monitor says no rate, no sample ended
 ok dfll: disabled: no output sent
 ok dfll: closed in sample 1: sample 1 ended, the old rate
