@@ -103,6 +103,26 @@
         ((= version 0) cell_efault)
         (t (mem-write 32 version *process-sdk-version*) cell_ok)))
 
+;; the program authority ID of the executable's SELF, from its program identification header (the
+;; loader sets it; 0 for a plain ELF)
+(declaim (type (unsigned-byte 64) *process-authid*))
+(defparameter *process-authid* 0)
+
+;; sys_ss_access_control_engine: package 2 writes the process's program authority ID at A2; packages 1
+;; and 3 are a debug or root process's, CELL_ENOSYS for a game; any other package is 0x8001051D
+;; ([RPCS3] lv2/sys_ss.cpp, facts only). The firmware's libsysmodule asks it at its start.
+(defconstant ss-error-package #x8001051D)
+
+(deflv2 871 "sys_ss_access_control_engine" ((pkg u64) (a2 u64) (a3 u64))
+  (cond ((= pkg 2)
+         (if (= a2 0)
+             cell_efault
+             (progn (mem-write 64 (wrap 32 a2) *process-authid*) cell_ok)))
+        ((or (= pkg 1) (= pkg 3)) cell_enosys)
+        (t (lib:say 1 "lv2: sys_ss_access_control_engine of package " (hex pkg 16)
+                    ", none of 1, 2 and 3: 8001051D")
+           ss-error-package)))
+
 ;; 64 bytes: 0, then the TITLE_ID of the game's PARAM.SFO; a process
 ;; started without one (from /app_home) has none to give
 (defconstant process-paramsfo-size #x40)

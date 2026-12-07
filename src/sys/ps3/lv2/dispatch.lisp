@@ -300,6 +300,7 @@
         *prx-scratch* 0
         *pad-max-connect* 0
         *process-sdk-version* #xFFFFFFFF
+        *process-authid* 0
         *gcm-system-mode* 0)
   (arena-reset *user-arena*)
   (arena-reset *sys-arena*)

@@ -28,6 +28,7 @@ elf: entry OPD 00020000 -> 00010200 toc 00028000
 elf: 4 imports from 2 libraries, 2 not in the HLE
 boot: main thread 01000000 stack D0000000+010000 r13 2E007030 pc 00010200
 ok boot
+ok the process's program authority ID, from the SELF's program identification header
 hle: unknown NID sysPrxForUser 0x12345678
 run: 21 instructions, stop 3 at pc 00010214 insn 04000286 lr 00010214
 hle: unknown NID ? 0xDEADBEEF

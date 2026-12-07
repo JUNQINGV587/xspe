@@ -67,7 +67,7 @@
 
 (declaim (type (simple-array (unsigned-byte 8) (16)) *prx-state*)
          (type (simple-array (unsigned-byte 32) (16)) *prx-toc* *prx-exports* *prx-exports-end*
-               *prx-imports* *prx-imports-end* *prx-start* *prx-stop*)
+               *prx-imports* *prx-imports-end* *prx-start* *prx-stop* *prx-info*)
          (type (simple-array (unsigned-byte 32) (64)) *prx-seg* *prx-call-lr* *prx-call-result*)
          (type (simple-array (unsigned-byte 8) (64)) *prx-call-slot*)
          (type (unsigned-byte 32) *prx-main-imports* *prx-main-imports-end*))
@@ -79,6 +79,8 @@
 (defparameter *prx-imports-end* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *prx-start* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *prx-stop* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
+;; where each module's module information is (its name at 4, 28 bytes), 0 for a module with none
+(defparameter *prx-info* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
 ;; module I's segment J at PRX-MAX... (* I PRX-SEG-MAX) + J: its address in the PRX arena, 0 for none
 (defparameter *prx-seg* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0))
 ;; the executable's import table, which the loader gives (src/sys/ps3/loader/elf.lisp)
@@ -96,7 +98,7 @@
   (dotimes (i prx-max)
     (setf (aref *prx-state* i) prx-free (aref *prx-toc* i) 0 (aref *prx-exports* i) 0
           (aref *prx-exports-end* i) 0 (aref *prx-imports* i) 0 (aref *prx-imports-end* i) 0
-          (aref *prx-start* i) 0 (aref *prx-stop* i) 0))
+          (aref *prx-start* i) 0 (aref *prx-stop* i) 0 (aref *prx-info* i) 0))
   (dotimes (i 64)
     (setf (aref *prx-seg* i) 0 (aref *prx-call-slot* i) 0 (aref *prx-call-lr* i) 0
           (aref *prx-call-result* i) 0)))
@@ -140,7 +142,7 @@
     (let ((k (+ (* slot prx-seg-max) j)))
       (arena-free *prx-arena* (aref *prx-seg* k))
       (setf (aref *prx-seg* k) 0)))
-  (setf (aref *prx-state* slot) prx-free))
+  (setf (aref *prx-state* slot) prx-free (aref *prx-info* slot) 0))
 
 ;; Defined by the loader (src/sys/ps3/loader/prx.lisp), over the SELF and ELF
 ;; readers: the module image of SIZE bytes at IMAGE (staging) into SLOT -> CELL_OK
@@ -294,6 +296,58 @@
              (lib:say 1 "prx: " (text path (guest-strnlen path 1024)) " is module " (hex (prx-id slot) 8)
                       " at " (hex (aref *prx-seg* (* slot prx-seg-max)) 8))
              (prx-id slot))))))
+
+;; The process registers its executable with the kernel (liblv2 does it at its start): its import
+;; stubs, which later modules' exports are linked into, and an error handler for a call through one
+;; that nothing exports. The option, by its size (u64 at 0): 0x1C or 0x20, the TOC (u32 at 8) and its
+;; size (12), the stubs (16) and their size (20), the handler (24); 0x30, a type (u64 at 8; bit 0
+;; registers a fixed ELF's entries and stubs, the system software's alone: CELL_PRX_ERROR_ELF_IS_REGISTERED
+;; for a game), the entries (24) and their size (28), the stubs (32) and their size (36), the handler
+;; (40). xspe links into the executable's stubs from its boot (*PRX-MAIN-IMPORTS*, the loader's); other
+;; stubs are said, not linked into. The handler is kept by no one: a call through an unlinked stub is
+;; the HLE's unknown NID. Layouts and codes: RPCS3's lv2/sys_prx.h (facts only).
+(defconstant cell_prx_error_elf_is_registered #x80011910)
+
+(deflv2 484 "_sys_prx_register_module" ((name u32) (opt u32))
+  (when (= opt 0) (return-from hle cell_einval))
+  (let* ((size (mem-read 64 opt))
+         (old (or (= size #x1C) (= size #x20)))
+         (stubs (cond (old (mem-read 32 (+ opt 16))) ((= size #x30) (mem-read 32 (+ opt 32))) (t 0)))
+         (stubs-size (cond (old (mem-read 32 (+ opt 20))) ((= size #x30) (mem-read 32 (+ opt 36))) (t 0)))
+         (handler (cond (old (mem-read 32 (+ opt 24))) ((= size #x30) (mem-read 32 (+ opt 40))) (t 0))))
+    (declare (type (unsigned-byte 64) size) (type (unsigned-byte 32) stubs stubs-size handler))
+    (cond ((not (or old (= size #x30)))
+           (lib:say 1 "prx: _sys_prx_register_module's option is " (hex size 16)
+                    " bytes, none of 0x1C, 0x20 and 0x30: CELL_EINVAL")
+           cell_einval)
+          ((and (= size #x30) (logbitp 0 (mem-read 64 (+ opt 8))))
+           cell_prx_error_elf_is_registered)
+          (t
+           (unless (or (= stubs-size 0)
+                       (and (= stubs *prx-main-imports*) (= (+ stubs stubs-size) *prx-main-imports-end*)))
+             (lib:say 1 "prx: _sys_prx_register_module of the stubs " (hex stubs 8) "+" (hex stubs-size 8)
+                      ", not the executable's " (hex *prx-main-imports* 8) ".." (hex *prx-main-imports-end* 8)
+                      ": modules started later are not linked into them"))
+           (when (/= handler 0)
+             (lib:say 2 "prx: _sys_prx_register_module's error handler " (hex handler 8)
+                      " is kept by no one: a call through an unlinked stub is the HLE's unknown NID"))
+           cell_ok))))
+
+;; The id of the loaded module whose module information names it NAME (28 bytes at most, as the
+;; module information holds it), or CELL_PRX_ERROR_UNKNOWN_MODULE; a module the host answers in mle has
+;; no module information and no name ([RPCS3] sys_prx.cpp, facts only).
+(deflv2 496 "_sys_prx_get_module_id_by_name" ((name u32) (flags u64) (opt u32))
+  (when (= name 0) (return-from hle cell_einval))
+  (dotimes (i prx-max)
+    (let ((info (aref *prx-info* i)))
+      (when (and (/= (aref *prx-state* i) prx-free) (/= info 0)
+                 (dotimes (k 28 t)
+                   (let ((c (mem-read 8 (+ name k))))
+                     (when (/= c (mem-read 8 (+ info 4 k))) (return nil))
+                     (when (= c 0) (return t)))))
+        (return-from hle (prx-id i)))))
+  (lib:say 2 "prx: _sys_prx_get_module_id_by_name: no module " (text name (guest-strnlen name 28)) " is loaded")
+  cell_prx_error_unknown_module)
 
 ;; the option of _sys_prx_start_module: size, cmd, entry, res, entry2 (u64 each)
 (deflv2 481 "_sys_prx_start_module" ((id u32) (flags u64) (opt u32))

@@ -771,5 +771,44 @@
   (174 "sys_spu_thread_group_suspend") (175 "sys_spu_thread_group_resume") (176 "sys_spu_thread_group_yield")
   (179 "sys_spu_thread_group_set_priority") (180 "sys_spu_thread_group_get_priority")
   (181 "sys_spu_thread_write_ls") (182 "sys_spu_thread_read_ls") (193 "sys_spu_thread_bind_queue")
-  (194 "sys_spu_thread_unbind_queue") (251 "sys_spu_thread_group_connect_event_all_threads")
-  (252 "sys_spu_thread_group_disconnect_event_all_threads"))
+  (194 "sys_spu_thread_unbind_queue"))
+
+;; One SPU port of every thread of a group at once ([RPCS3] lv2/sys_spu.cpp, facts only): 251 connects
+;; event queue EQ to the first port of the mask REQ that no thread of the group has connected, and
+;; stores its number at SPUP (a byte); 252 takes port SPUP off every thread.
+(defun spug-port-free-p (g p)
+  "T when no thread of group G has its SPU port P connected"
+  (declare (type (unsigned-byte 32) g p))
+  (dotimes (i spug-thr-max t)
+    (let ((t1 (+ (* g spug-thr-max) i)))
+      (when (and (/= (aref *spt-state* t1) spt-none) (/= (aref *spt-port* (+ (* t1 spu-port-max) p)) 0))
+        (return nil)))))
+
+(deflv2 251 "sys_spu_thread_group_connect_event_all_threads" ((id u32) (eq u32) (req u64) (spup u32))
+  (let ((g (spug-find id)) (q (obj-find eq obj-equeue)) (port spu-port-max))
+    (declare (type (unsigned-byte 32) g port))
+    (cond ((= req 0) cell_einval)
+          ((or (= g spug-max) (= q obj-max)) cell_esrch)
+          ((= (aref *spug-state* g) spug-not-initialized) cell_estat)
+          ((= spup 0) cell_efault)
+          (t (dotimes (p spu-port-max)
+               (when (and (= port spu-port-max) (logbitp p req) (spug-port-free-p g p)) (setq port p)))
+             (if (= port spu-port-max)
+                 cell_eisconn
+                 (progn
+                   (dotimes (i spug-thr-max)
+                     (let ((t1 (+ (* g spug-thr-max) i)))
+                       (when (/= (aref *spt-state* t1) spt-none)
+                         (setf (aref *spt-port* (+ (* t1 spu-port-max) port)) eq))))
+                   (mem-write 8 spup port)
+                   cell_ok))))))
+
+(deflv2 252 "sys_spu_thread_group_disconnect_event_all_threads" ((id u32) (spup u32))
+  (let ((g (spug-find id)))
+    (cond ((>= spup spu-port-max) cell_einval)
+          ((= g spug-max) cell_esrch)
+          (t (dotimes (i spug-thr-max)
+               (let ((t1 (+ (* g spug-thr-max) i)))
+                 (when (/= (aref *spt-state* t1) spt-none)
+                   (setf (aref *spt-port* (+ (* t1 spu-port-max) spup)) 0))))
+             cell_ok))))

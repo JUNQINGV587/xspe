@@ -197,6 +197,9 @@
           (say 1 "boot: the SELF did not decrypt (" (dec n) ")")
           (return-from ldr-boot n))
         (say 1 "self: plain ELF of " (udec n) " bytes")
+        ;; the process's program authority ID (sys_ss_access_control_engine)
+        (setq *process-authid*
+              (guest-ref self-prog-id auth-id (+ elf (wrap 32 (guest-ref self-ext-header prog-id (+ elf #x20))))))
         (setq elf *self-elf* size n)))
     (let ((r (ldr-load-elf elf size)))
       (when (< r 0) (return-from ldr-boot r))))

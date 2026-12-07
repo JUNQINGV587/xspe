@@ -1,0 +1,26 @@
+ok no option: CELL_EINVAL
+ok 0x30, the executable's stubs: CELL_OK
+ok 0x30 of type 1, a fixed ELF's entries: CELL_PRX_ERROR_ELF_IS_REGISTERED for a game
+prx: _sys_prx_register_module of the stubs 00030000+0000002C, not the executable's 00020060..000200B8: modules started later are not linked into them
+ok 0x20, other stubs: CELL_OK, and said
+ok 0x1C, the executable's stubs: CELL_OK
+prx: _sys_prx_register_module's option is 0000000000000028 bytes, none of 0x1C, 0x20 and 0x30: CELL_EINVAL
+ok 0x28: CELL_EINVAL, said with the size
+ok 871, package 2: the program authority ID
+ok 871, package 2 with no place for it: CELL_EFAULT
+ok 871, package 1, a debug or root process's: CELL_ENOSYS
+ok 871, package 3: CELL_ENOSYS
+lv2: sys_ss_access_control_engine of package 0000000000000004, none of 1, 2 and 3: 8001051D
+ok 871, another package: 8001051D, said
+ok 496: the module that has the name
+ok 496: a name only its start: CELL_PRX_ERROR_UNKNOWN_MODULE
+ok 496: no name matches a module without one: CELL_PRX_ERROR_UNKNOWN_MODULE
+ok 496: no name at all: CELL_EINVAL
+ok 251: the first port of the mask free in every thread, 3, in both threads
+ok 251: no port of the mask is free: CELL_EISCONN
+ok 251: an empty mask: CELL_EINVAL
+ok 251: no such group: CELL_ESRCH
+ok 252: port 3 off every thread
+ok 252: port 64: CELL_EINVAL
+ok 251: a group whose threads are not all initialized: CELL_ESTAT
+[exit 0]

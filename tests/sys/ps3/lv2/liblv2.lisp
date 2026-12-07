@@ -1,0 +1,102 @@
+;; The syscalls the firmware's own libraries make (an mle build runs them; src/sys/ps3/lv2/prx.lisp,
+;; "The firmware's libraries"): _sys_prx_register_module (484, prx.lisp), the option's three sizes, a
+;; fixed ELF a game may not register, and stubs that are not the executable's, which are said;
+;; sys_ss_access_control_engine (871, proc.lisp), the process's program authority ID and the packages a
+;; game may not use; _sys_prx_get_module_id_by_name (496); sys_spu_thread_group_connect_event_all_threads
+;; and its disconnect (251, 252, sputhr.lisp)
+(in-package :sys.ps3.lv2)
+
+(hle-reset)
+(defparameter *m* #x00200000)
+
+(let ((cpu (make-cpu)) (opt (+ *m* #x100)) (name (poke-string (+ *m* #x200) "main")))
+  (setq *prx-main-imports* #x20060 *prx-main-imports-end* #x200B8)
+  (sc cpu 484 name 0)
+  (check "no option: CELL_EINVAL" (r3 cpu) cell_einval)
+  ;; 0x30 of type 0: the executable's stubs and an error handler
+  (mem-write 64 opt #x30) (mem-write 64 (+ opt 8) 0)
+  (mem-write 32 (+ opt 32) #x20060) (mem-write 32 (+ opt 36) #x58) (mem-write 32 (+ opt 40) #x12340)
+  (sc cpu 484 name opt)
+  (check "0x30, the executable's stubs: CELL_OK" (r3 cpu) cell_ok)
+  (mem-write 64 (+ opt 8) 1)
+  (sc cpu 484 name opt)
+  (check "0x30 of type 1, a fixed ELF's entries: CELL_PRX_ERROR_ELF_IS_REGISTERED for a game" (r3 cpu) #x80011910)
+  ;; 0x20 (and 0x1C): the stubs at 16, of other stubs than the executable's
+  (mem-write 64 opt #x20) (mem-write 32 (+ opt 16) #x30000) (mem-write 32 (+ opt 20) #x2C)
+  (sc cpu 484 name opt)
+  (check "0x20, other stubs: CELL_OK, and said" (r3 cpu) cell_ok)
+  (mem-write 64 opt #x1C) (mem-write 32 (+ opt 16) #x20060) (mem-write 32 (+ opt 20) #x58)
+  (sc cpu 484 name opt)
+  (check "0x1C, the executable's stubs: CELL_OK" (r3 cpu) cell_ok)
+  (mem-write 64 opt #x28)
+  (sc cpu 484 name opt)
+  (check "0x28: CELL_EINVAL, said with the size" (r3 cpu) cell_einval))
+
+(let ((cpu (make-cpu)) (out (+ *m* #x300)))
+  (setq *process-authid* #x1010000001000003)
+  (mem-write 64 out 0)
+  (sc cpu 871 2 out 0)
+  (check "871, package 2: the program authority ID" (list (r3 cpu) (mem-read 64 out)) (list cell_ok #x1010000001000003))
+  (sc cpu 871 2 0 0)
+  (check "871, package 2 with no place for it: CELL_EFAULT" (r3 cpu) cell_efault)
+  (sc cpu 871 1 1 out)
+  (check "871, package 1, a debug or root process's: CELL_ENOSYS" (r3 cpu) cell_enosys)
+  (sc cpu 871 3 0 0)
+  (check "871, package 3: CELL_ENOSYS" (r3 cpu) cell_enosys)
+  (sc cpu 871 4 0 0)
+  (check "871, another package: 8001051D, said" (r3 cpu) #x8001051D))
+
+;; _sys_prx_get_module_id_by_name (496): the id of the loaded module whose module information names it
+(prx-reset)
+(let ((cpu (make-cpu)) (info (+ *m* #x400)) (name (+ *m* #x480)))
+  (guest-fill info 64 0)
+  (poke-string (+ info 4) "cellSysmodule_Library")
+  (setf (aref *prx-state* 2) prx-started (aref *prx-info* 2) info)
+  (setf (aref *prx-state* 3) prx-started (aref *prx-info* 3) 0)      ; a module the host answers: no name
+  (sc cpu 496 (poke-string name "cellSysmodule_Library") 0 0)
+  (check "496: the module that has the name" (r3 cpu) #x23000003)
+  (sc cpu 496 (poke-string name "cellSysmodule") 0 0)
+  (check "496: a name only its start: CELL_PRX_ERROR_UNKNOWN_MODULE" (r3 cpu) #x8001112E)
+  (sc cpu 496 (poke-string name "") 0 0)
+  (check "496: no name matches a module without one: CELL_PRX_ERROR_UNKNOWN_MODULE" (r3 cpu) #x8001112E)
+  (sc cpu 496 0 0 0)
+  (check "496: no name at all: CELL_EINVAL" (r3 cpu) cell_einval)
+  (prx-reset))
+
+;; one SPU port of every thread of a group (251, 252): a group of two threads, initialized (as
+;; sys_spu_thread_initialize leaves it), and an event queue
+(let ((cpu (make-cpu)) (qid (+ *m* #x500)) (qattr (+ *m* #x520)) (port (+ *m* #x540)) (g 1) (id #x04000200))
+  (guest-fill qattr 16 0)
+  (mem-write 32 qattr sys_sync_fifo)
+  (mem-write 32 (+ qattr 4) sys_ppu_queue)
+  (sc cpu 128 qid qattr 0 8)
+  (setf (aref *spug-state* g) spug-initialized (aref *spug-num* g) 2)
+  (dotimes (i spug-thr-max)
+    (let ((t1 (+ (* g spug-thr-max) i)))
+      (setf (aref *spt-state* t1) (if (< i 2) spt-ready spt-none))
+      (dotimes (p spu-port-max) (setf (aref *spt-port* (+ (* t1 spu-port-max) p)) 0))))
+  ;; port 1 of the second thread is taken: of the mask {1, 3, 5} port 3 is the first free in both
+  (setf (aref *spt-port* (+ (* (+ (* g spug-thr-max) 1) spu-port-max) 1)) #x8D000001)
+  (mem-write 8 port #xFF)
+  (sc cpu 251 id (mem-read 32 qid) #b101010 port)
+  (check "251: the first port of the mask free in every thread, 3, in both threads"
+         (list (r3 cpu) (mem-read 8 port)
+               (aref *spt-port* (+ (* (* g spug-thr-max) spu-port-max) 3))
+               (aref *spt-port* (+ (* (+ (* g spug-thr-max) 1) spu-port-max) 3)))
+         (list cell_ok 3 (mem-read 32 qid) (mem-read 32 qid)))
+  (sc cpu 251 id (mem-read 32 qid) #b1010 port)
+  (check "251: no port of the mask is free: CELL_EISCONN" (r3 cpu) cell_eisconn)
+  (sc cpu 251 id (mem-read 32 qid) 0 port)
+  (check "251: an empty mask: CELL_EINVAL" (r3 cpu) cell_einval)
+  (sc cpu 251 (+ id #x100) (mem-read 32 qid) 1 port)
+  (check "251: no such group: CELL_ESRCH" (r3 cpu) cell_esrch)
+  (sc cpu 252 id 3)
+  (check "252: port 3 off every thread"
+         (list (r3 cpu) (aref *spt-port* (+ (* (* g spug-thr-max) spu-port-max) 3))
+               (aref *spt-port* (+ (* (+ (* g spug-thr-max) 1) spu-port-max) 3)))
+         (list cell_ok 0 0))
+  (sc cpu 252 id 64)
+  (check "252: port 64: CELL_EINVAL" (r3 cpu) cell_einval)
+  (setf (aref *spug-state* g) spug-not-initialized)
+  (sc cpu 251 id (mem-read 32 qid) 1 port)
+  (check "251: a group whose threads are not all initialized: CELL_ESTAT" (r3 cpu) cell_estat))

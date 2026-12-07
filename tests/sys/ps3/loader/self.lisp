@@ -62,5 +62,7 @@
   (ref-host-file-put "/test/EBOOT.BIN" (peek-octets self-at n)))
 (defparameter *cpu* (make-ppu))
 (check "boot" (ldr-boot-literal *cpu* "/test/EBOOT.BIN") 0)
+(check "the process's program authority ID, from the SELF's program identification header"
+       *process-authid* #x1010000001000003)
 (ldr-run *cpu* 1000) (ldr-run *cpu* 1000) (ldr-run *cpu* 1000)
 (check "exit" (list *run-stop* (aref (ppu-gpr *cpu*) 31)) (list run-exit 5))

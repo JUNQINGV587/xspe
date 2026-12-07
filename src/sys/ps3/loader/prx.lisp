@@ -163,7 +163,7 @@
               (aref *prx-exports-end* slot) (guest-ref prx-module-info exports-end info)
               (aref *prx-imports* slot) (guest-ref prx-module-info imports info)
               (aref *prx-imports-end* slot) (guest-ref prx-module-info imports-end info)
-              (aref *prx-start* slot) 0 (aref *prx-stop* slot) 0)
+              (aref *prx-start* slot) 0 (aref *prx-stop* slot) 0 (aref *prx-info* slot) info)
         (prx-read-specials slot)
         (say 1 "prx: module " (text (+ info 4) (cstr-len (+ info 4) 28)) ", toc " (hex (aref *prx-toc* slot) 8)
              ", module_start " (hex (aref *prx-start* slot) 8)))
