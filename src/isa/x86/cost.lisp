@@ -78,7 +78,8 @@
     (:valu paddb paddw paddd paddq psubb psubw psubd psubq pand pandn por pxor
      vpandd vpandq vpandnd vpandnq vpord vporq vpxord vpxorq
      andps andpd andnps andnpd orps orpd xorps xorpd
-     movdqa movdqu movaps movups movapd movupd movd movq)
+     movdqa movdqu vmovdqa32 vmovdqa64 vmovdqu8 vmovdqu16 vmovdqu32 vmovdqu64
+     movaps movups movapd movupd movd movq)
     (:valu01 pcmpeqb pcmpeqw pcmpeqd pcmpeqq pcmpgtb pcmpgtw pcmpgtd
      pminsb pminsw pminsd vpminsq pminub pminuw pminud vpminuq
      pmaxsb pmaxsw pmaxsd vpmaxsq pmaxub pmaxuw pmaxud vpmaxuq

@@ -51,8 +51,8 @@ crc32: 5 forms, 1 mnemonics
 lock: 8 forms, 2 mnemonics
 cvti2f: 32 forms, 6 mnemonics, added: vcvtusi2sd vcvtusi2ss
 cvtf2i: 48 forms, 10 mnemonics, added: cvtsd2si vcvtsd2si vcvtsd2usi vcvtss2usi
-movx2g: 4 forms, 4 mnemonics
-movg2x: 4 forms, 4 mnemonics
+movx2g: 6 forms, 4 mnemonics
+movg2x: 6 forms, 4 mnemonics
 pause: 1 forms, 1 mnemonics
 rdtsc: 1 forms, 1 mnemonics
 rdtscp: 1 forms, 1 mnemonics
