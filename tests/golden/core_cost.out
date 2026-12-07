@@ -37,7 +37,7 @@ generic-cpu: generic cpu, median of skl skx glc rpl znver1 znver2 znver3 znver4
   fminmax from vfminmax: lat 3 rtp 0.5 uops 1 median-8 units 503 (:y units 503)
   fcmp from vfcmp: lat 2.5 rtp 0.5 uops 1 median-8 units 502 (:y units 502)
   fcvt from vcvtw: lat 4.5 rtp 1 uops 2 median-8 units 1004 (:y units 1006)
-  valu from valu: lat 1 rtp 0.29 uops 1 median-8 units 291 (:y units 291)
+  valu from valu vternlog: lat 1 rtp 0.29 uops 1 median-8 units 291 (:y units 291)
   vcmp from valu01 vpcmpq: lat 1 rtp 0.375 uops 1 median-16 units 376 (:y units 376)
   vshift from vshift vshiftx: lat 1 rtp 0.5 uops 1 median-16 units 501 (:y units 501)
   vmul from vmul: lat 4 rtp 0.5 uops 1 median-8 units 504 (:y units 504)
