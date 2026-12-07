@@ -81,9 +81,13 @@ foreach(host ${XSPE_ISAS})
         # for any guest and host) and with that flow (spvxlf.lisp)
         if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/${h}xl.lisp)
             list(APPEND XSPE_ISEL_${name} ${CMAKE_CURRENT_LIST_DIR}/struct.lisp)
-            # what the translators of its family's hosts share (<family>xl.lisp: gpuxl.lisp), before its own
+            # what the translators of its family's hosts share (<family>xl.lisp: gpuxl.lisp; their control
+            # flow's walk and blocks, <family>xlf.lisp: gpuxlf.lisp), before its own
             if(NOT family STREQUAL h AND EXISTS ${CMAKE_CURRENT_LIST_DIR}/${family}xl.lisp)
                 list(APPEND XSPE_ISEL_${name} ${CMAKE_CURRENT_LIST_DIR}/${family}xl.lisp)
+                if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/${family}xlf.lisp)
+                    list(APPEND XSPE_ISEL_${name} ${CMAKE_CURRENT_LIST_DIR}/${family}xlf.lisp)
+                endif()
             endif()
             list(APPEND XSPE_ISEL_${name} ${CMAKE_CURRENT_LIST_DIR}/${h}xl.lisp)
             if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/${h}xlf.lisp)

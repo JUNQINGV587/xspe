@@ -1,4 +1,4 @@
-;;;; spvxlf.lisp - the generated translator's control flow: the summaries, the static stack, BRX, the structure and its fallback.
+;;;; spvxlf.lisp - the generated translator's control flow on SPIR-V: the structure and its fallback, over the walk of gpuxlf.lisp.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Step 9's gaps G5 and G6 in the run-time translator (spvxl.lisp). At
@@ -7,7 +7,9 @@
 ;;;; through is data, and goes through its variants as before; one that
 ;;;; branches, pushes or pops a token of the control stack (core/flow.lisp,
 ;;;; DEFSTACK) or ends the lane is flow. For a flow instruction the macro
-;;;; makes, from the summary and no table that a person writes:
+;;;; makes, from the summary and no table that a person writes (steps 1
+;;;; to 3 and these functions are gpuxlf.lisp's, which the ROCm host's
+;;;; translator shares; 4 and 5 are this file's):
 ;;;;
 ;;;;   NAME-INFO          its effects' conditions as the fields decide them
 ;;;;                      (1, 0, -1 read at run time, -2 no plan), the
@@ -67,166 +69,12 @@
 ;;;; Vulkan device has VK_KHR_shader_maximal_reconvergence) the module
 ;;;; declares MaximallyReconvergesKHR (SPV_KHR_maximal_reconvergence), so
 ;;;; that the lanes meet at each merge as they do at a SYNC.
-
 (in-package :isel)
 
-(defconstant +xlf-nodes+ 1024 "the static stack's nodes")
-(defconstant +xlf-values+ 256 "the BRX targets of a program, in all")
-(defconstant +xlf-brx-max+ 64 "one BRX's targets")
-(defconstant +xlf-dynamic+ 5 "NAME-FALLBACK: the stack is dynamic")
-(defconstant +xlf-none+ #xFFFFFFFF)
-
-;; how an instruction ends its block (NAME-I-TERM)
-(defconstant +xlt-none+ 0)
-(defconstant +xlt-goto+ 1)
-(defconstant +xlt-cond+ 2)
-(defconstant +xlt-switch+ 3)
-(defconstant +xlt-exit+ 4)
-(defconstant +xlt-cexit+ 5)
-(defconstant +xlt-pop+ 6)
-
-;; an instruction's effects (NAME-COND-EMIT)
-(defconstant +xle-branch+ 0)
-(defconstant +xle-push+ 1)
-(defconstant +xle-pop+ 2)
-(defconstant +xle-end+ 3)
-
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun xlf-rename (name form)
-    "FORM with each symbol XL-FOO of this package as NAME-FOO"
-    (cond ((and (symbolp form) (eq (symbol-package form) (find-package :isel))
-                (> (length (symbol-name form)) 3) (string= "XL-" (symbol-name form) :end2 3))
-           (gpuxl-sym name (subseq (symbol-name form) 3)))
-          ((consp form) (cons (xlf-rename name (car form)) (xlf-rename name (cdr form))))
-          (t form)))
-
-  (defun xlf-bool (e)
-    "E, a test of the summary (NOT, IF with NIL), as a test of the static subset"
-    (cond ((atom e) e)
-          ((eq (car e) 'not) `(not ,(xlf-bool (second e))))
-          ((and (eq (car e) 'if) (= (length e) 4) (null (fourth e))) `(and ,(xlf-bool (second e)) ,(xlf-bool (third e))))
-          ((and (eq (car e) 'if) (= (length e) 4)) `(if ,(xlf-bool (second e)) ,(xlf-bool (third e)) ,(xlf-bool (fourth e))))
-          (t e)))
-
-  (defun xlf-leaves (e)
-    "the state that E reads: its (:keyword ...) leaves and array words"
-    (cond ((atom e) nil)
-          ((eq (car e) 'quote) nil)
-          ((keywordp (car e)) (list e))
-          ((gpuxl-array-word-p e) (list e))
-          (t (loop for a in (cdr e) append (xlf-leaves a)))))
-
-  (defun xlf-plan (isa host insn e)
-    "the plan (kind :u32) of E over INSN's fields, PC and the state, or nil"
-    (let ((*field-widths* (guest-field-widths isa insn))
-          (*pure-fns* (guest-readers isa)))
-      (with-isel-host (host)
-        (let ((*static-p* #'static-p) (*uwidth-leaf* (guest-uwidth-leaf-for isa)))
-          (multiple-value-bind (cost plan) (cover (static-split (simp `(wrap 32 ,e))) :u32 nil
-                                                  (make-hash-table :test 'equal))
-            (and cost plan))))))
-
-  (defun xlf-value (name isa host insn e arrays)
-    "-> (values static emit): E's value where the fields decide it (a form:
-     the value, -1 at run time, -2 no plan), and the forms writing it -> its id"
-    (let ((plan (xlf-plan isa host insn e)))
-      (if (null plan)
-          (values -2 `(,(gpuxl-sym name "FAIL") x ,+spvxl-why-plan+))
-          (multiple-value-bind (steps roots) (gpuxl-dag (list (cons plan :u32)))
-            (if (eq (first roots) :none)
-                (values -2 `(,(gpuxl-sym name "FAIL") x ,+spvxl-why-plan+))
-                (values (gpuxl-static-value steps (first roots))
-                        (gpuxl-block name steps (list (first roots)) arrays (list (first roots)))))))))
-
-  (defun xlf-fields (insn)
-    (mapcar (lambda (f) `(,(first f) (ldb (byte ,(third f) ,(second f)) word))) (insn-fields insn)))
-
-  (defun xlf-flow-p (summary variants npc end)
-    "is the instruction of SUMMARY flow (t), data (nil) or refused flow (:refused)?"
-    (cond ((eq (first summary) :flow) (and (second summary) t))
-          ;; no summary: data where its variants write neither the next pc nor the end register
-          ((and variants
-                (notany (lambda (v)
-                          (some (lambda (w)
-                                  (let ((tg (car w)))
-                                    (and (eq (car tg) :slot)
-                                         (or (string= (symbol-name (second tg)) (symbol-name npc))
-                                             (and end (string= (symbol-name (second tg)) (symbol-name end)))))))
-                                (third v)))
-                        variants))
-           nil)
-          (t :refused)))
-
-  (defun xlf-flow-clauses (name isa host insn summary arrays)
-    "-> (info cond target): the case clauses of INSN in NAME-INFO,
-     NAME-COND-EMIT and NAME-TARGET"
-    (let* ((k (insn-index insn))
-           (fields (xlf-fields insn))
-           (vars (mapcar #'first fields))
-           (s (lambda (suffix) (gpuxl-sym name suffix)))
-           (bind (lambda (body) `(let (,@fields) (declare (ignorable ,@vars)) ,@body))))
-      (destructuring-bind (&key traps branch push pop end &allow-other-keys) summary
-        (let ((emits nil) (info nil) (target nil))
-          (flet ((cond-of (e eff)
-                   (multiple-value-bind (st em) (xlf-value name isa host insn e arrays)
-                     (push `(,eff ,em) emits)
-                     st)))
-            ;; the branch, its target and the register it reads
-            (when branch
-              (let* ((tg (second branch))
-                     (leaves (xlf-leaves tg))
-                     (regs (remove-if-not (lambda (l) (eq (car l) :reg)) leaves))
-                     (treg (cond ((null leaves) -1)
-                                 ((and (= (length leaves) 1) regs) `(ldb (byte 31 0) ,(gpuxl-unquote (second (first regs)))))
-                                 (t -2))))
-                (push `(,(funcall s "FL-BC") x) info) (push (cond-of (first branch) +xle-branch+) info)
-                (push `(,(funcall s "FL-TREG") x) info) (push treg info)
-                (setq target `(ldb (byte 32 0) ,(gpuxl-unquote (if regs (subst 'regval (first regs) tg :test #'equal) tg))))))
-            (when push
-              (destructuring-bind (c kind tg) push
-                (push `(,(funcall s "FL-PC") x) info) (push (cond-of c +xle-push+) info)
-                (push `(,(funcall s "FL-PK") x) info) (push kind info)
-                (push `(,(funcall s "FL-PT") x) info)
-                (push (if (xlf-leaves tg) +xlf-none+ `(ldb (byte 32 0) ,(gpuxl-unquote tg))) info)))
-            (when pop
-              (push `(,(funcall s "FL-OC") x) info) (push (cond-of (first pop) +xle-pop+) info)
-              (push `(,(funcall s "FL-OK") x) info) (push (second pop) info))
-            (when end
-              (push `(,(funcall s "FL-EC") x) info) (push (cond-of end +xle-end+) info)))
-          (list `(,k ,(funcall bind
-                               `((setf (,(funcall s "FL-KIND") x) 1
-                                       (,(funcall s "FL-TRAP") x)
-                                       ,(if traps `(if (or ,@(mapcar (lambda (e) (xlf-bool (gpuxl-unquote e))) traps)) 1 0) 0)
-                                       ,@(reverse info)))))
-                `(,k ,(funcall bind `((case eff ,@(reverse emits) (otherwise 0)))))
-                (and target `(,k ,(funcall bind (list target)))))))))
-
-  (defun xlf-gpr-clause (name insn variants)
-    "the case clause of data instruction INSN in NAME-GPR-WRITE: the value
-     it writes to register R where the fields decide it, -1 a value read at
-     run time (or no variant), -2 no write of R"
-    (let* ((fields (xlf-fields insn)) (vars (mapcar #'first fields)))
-      `(,(insn-index insn)
-        (let (,@fields)
-          (declare (ignorable ,@vars))
-          (cond
-            ,@(loop for v in variants
-                    unless (some #'seed-guard-p (second v))
-                      collect (destructuring-bind (cost guards writes assume) v
-                                (declare (ignore cost assume))
-                                (multiple-value-bind (steps roots)
-                                    (gpuxl-dag (mapcar (lambda (w) (cons (cdr w) :u32)) writes))
-                                  (let ((value -2))
-                                    (loop for w in (reverse writes) for root in (reverse roots)
-                                          do (when (eq (car (car w)) :gpr)
-                                               (setq value `(if (= (wrap 32 ,(gpuxl-unquote (second (car w)))) r)
-                                                                ,(if (eq root :none) -1 (gpuxl-static-value steps root))
-                                                                ,value))))
-                                    `((and ,@(gpuxl-unquote guards)) ,value)))))
-            (t -1))))))
-
   (defun spvxl-flow-slots (code-words stack)
-    "the translator's slots for the flow (CODE-WORDS words, STACK the control stack's plist or nil)"
+    "the translator's slots for the flow (CODE-WORDS words, STACK the control stack's plist or nil): the walk's
+     and the blocks' (GPUXLF-SLOTS), then the structure's and the fallback's"
     (let ((size (if stack (eval (getf stack :size)) 1))
           (scopes (+ (* 2 +scfg-blocks+) 2)))
       (flet ((arr (slot type n)
@@ -235,28 +83,10 @@
                  `(,slot (make-array ,n :element-type ',et :initial-element 0)
                          :type (simple-array ,et (,n))))))
         `((g (make-scfg) :type scfg)
-          ;; each word: its instruction, the stack it is reached with (node + 1, 0 not yet), seen,
-          ;; a block starts there, its block, how it ends its block (with its target, its condition,
-          ;; the effect, a BRX's targets and how far back its register was followed)
-          ,(arr 'i-op :s32 code-words) ,(arr 'i-stack :u32 code-words) ,(arr 'i-seen :u8 code-words)
-          ,(arr 'i-lead :u8 code-words) ,(arr 'i-block :u32 code-words) ,(arr 'i-term :u8 code-words)
-          ,(arr 'i-a :u32 code-words) ,(arr 'i-c :s8 code-words) ,(arr 'i-eff :u8 code-words)
-          ,(arr 'i-vals :u32 code-words) ,(arr 'i-nvals :u32 code-words) ,(arr 'i-from :u32 code-words)
-          ,(arr 'vals :u32 +xlf-values+) ,(arr 'rvals :u32 +xlf-values+) (nvals 0 :type u32)
-          ;; the static stack's nodes (node 0: no token)
-          ,(arr 'st-parent :u32 +xlf-nodes+) ,(arr 'st-kind :u32 +xlf-nodes+) ,(arr 'st-target :u32 +xlf-nodes+)
-          ,(arr 'st-depth :u32 +xlf-nodes+) (nst 0 :type u32) (cur 0 :type u32)
-          ,(arr 'work :u32 code-words) (nwork 0 :type u32)
-          ;; the blocks: each one's first and last word
-          ,(arr 'b-start :u32 +scfg-blocks+) ,(arr 'b-end :u32 +scfg-blocks+) (nblocks 0 :type u32) (exitb 0 :type u32)
-          (dynamic 0 :type u8) (restart 0 :type u8) (fallback 0 :type u8) (nfallback 0 :type u32)
-          (reconverge 0 :type u1)
+          ,@(gpuxlf-slots code-words)
+          (fallback 0 :type u8) (nfallback 0 :type u32) (reconverge 0 :type u1)
           ;; the functions of a program's parts (NAME-WALK)
           ,(arr 'part-fn :u32 4)
-          ;; the instruction's summary (NAME-INFO)
-          (fl-kind 0 :type u8) (fl-trap 0 :type u8) (fl-bc 0 :type s8) (fl-treg 0 :type s32)
-          (fl-pc 0 :type s8) (fl-pk 0 :type u32) (fl-pt 0 :type u32) (fl-oc 0 :type s8) (fl-ok 0 :type u32)
-          (fl-ec 0 :type s8)
           ;; the emission: the last block's condition and switch selector, the last body, the variables
           (cnd 0 :type u32) (sel 0 :type u32) (lastb 0 :type u32) (flag 0 :type u32) (blk 0 :type u32)
           (depth 0 :type u32) ,(arr 'dkind :u32 size) ,(arr 'dtarget :u32 size)
@@ -267,318 +97,23 @@
           (nsel 0 :type u32)))))
 
   (defun spvxl-flow-forms (name isa host tilings arrays skip decode bytes gzero)
-    "-> (values forms flow): the flow functions of the translator NAME, and
-     the indexes of its flow instructions (see the header)"
-    (let* ((ctrl (find-control isa nil))
-           (npc (and ctrl 'npc))
-           (end (gpuxl-end-slot isa))
-           (stack (core::find-stack isa nil))
-           (size (if stack (eval (getf stack :size)) 0))
-           (info nil) (conds nil) (targets nil) (gprs nil) (flow nil) (refused nil))
-      (declare (ignorable npc))
-      (dolist (x tilings)
-        (let* ((insn (find-insn isa (car x)))
-               (summary (guest-flow isa insn))
-               (kind (xlf-flow-p summary (cdr x) 'npc end)))
-          (cond ((eq kind :refused) (push (insn-index insn) refused) (push (insn-index insn) flow))
-                (kind
-                 (destructuring-bind (i c tg) (xlf-flow-clauses name isa host insn summary arrays)
-                   (push i info) (push c conds)
-                   (when tg (push tg targets)))
-                 (push (insn-index insn) flow))
-                ((cdr x) (push (xlf-gpr-clause name insn (cdr x)) gprs)))))
-      (values
-       (xlf-rename
-        name
-        `((defun xl-info (x index word pc)
-            "INDEX's summary into the FL- slots: FL-KIND 0 data, 1 flow, 2 flow that is refused"
-            (declare (type xl-xl x) (type s32 index) (type (unsigned-byte 64) word) (type u64 pc) (ignorable word pc))
-            (setf (xl-fl-kind x) 0 (xl-fl-trap x) 0 (xl-fl-bc x) 0 (xl-fl-treg x) -1 (xl-fl-pc x) 0 (xl-fl-pk x) 0
-                  (xl-fl-pt x) 0 (xl-fl-oc x) 0 (xl-fl-ok x) 0 (xl-fl-ec x) 0)
-            (case index
-              ,@(reverse info)
-              ,@(and refused `((,refused (setf (xl-fl-kind x) 2))))
-              (otherwise nil))
-            nil)
-
-          (defun xl-target (index word pc regval)
-            "INDEX's branch target (a byte address) where its register is REGVAL"
-            (declare (type s32 index) (type (unsigned-byte 64) word) (type u64 pc) (type u32 regval)
-                     (ignorable word pc regval))
-            (case index ,@(reverse targets) (otherwise #xFFFFFFFF)))
-
-          (defun xl-cond-emit (x index word pc eff)
-            "the id of INDEX's condition of effect EFF (+XLE-BRANCH+ ...), a uint, read at run time"
-            (declare (type xl-xl x) (type s32 index) (type (unsigned-byte 64) word) (type u64 pc) (type u8 eff)
-                     (ignorable word pc eff))
-            (let ((sh (xl-sh x)))
-              (declare (type isa.spirv::spv-shader sh) (ignorable sh))
-              (case index ,@(reverse conds) (otherwise (xl-fail x ,+spvxl-why-plan+)))))
-
-          (defun xl-gpr-write (index word pc r)
-            "the value data instruction INDEX writes to register R where the fields
-             decide it; -1 one read at run time, -2 no write of R"
-            (declare (type s32 index) (type (unsigned-byte 64) word) (type u64 pc) (type u32 r) (ignorable word pc r))
-            (case index ,@(reverse gprs) (otherwise -1)))
-
-          (defun xl-combine (g c)
-            "a condition C under the guard G (each 1, 0, -1 at run time, -2 no plan)"
-            (declare (type s64 g c))
-            (cond ((or (= g -2) (= c -2)) -2)
-                  ((or (= g 0) (= c 0)) 0)
-                  ((and (= g 1) (= c 1)) 1)
-                  (t -1)))
-
-          (defun xl-index (addr n)
-            "the word at byte address ADDR, or +XLF-NONE+ out of words 0 .. N - 1"
-            (declare (type u32 addr n))
-            (if (and (= (mod addr ,bytes) 0) (< (floor addr ,bytes) n)) (floor addr ,bytes) ,+xlf-none+))
-
-          ;; ---- the static stack ----
-
-          (defun xl-st-push (x s kind target)
-            "the node of S with a token (KIND, TARGET) on top; +XLF-NONE+ past the
-             stack's size, +XLF-NONE+ - 1 past the nodes"
-            (declare (type xl-xl x) (type u32 s kind target))
-            (if (>= (aref (xl-st-depth x) s) ,size)
-                ,+xlf-none+
-                (let ((found ,+xlf-none+))
-                  (declare (type u32 found))
-                  (loop for k from 1 below (xl-nst x)
-                        do (when (and (= (aref (xl-st-parent x) k) s) (= (aref (xl-st-kind x) k) kind)
-                                      (= (aref (xl-st-target x) k) target))
-                             (setq found k)))
-                  (cond ((/= found ,+xlf-none+) found)
-                        ((>= (xl-nst x) ,+xlf-nodes+) ,(- +xlf-none+ 1))
-                        (t (let ((k (xl-nst x)))
-                             (setf (aref (xl-st-parent x) k) s (aref (xl-st-kind x) k) kind
-                                   (aref (xl-st-target x) k) target
-                                   (aref (xl-st-depth x) k) (+ (aref (xl-st-depth x) s) 1)
-                                   (xl-nst x) (+ k 1))
-                             k))))))
-
-          (defun xl-st-find (x s kind)
-            "the node of S's nearest token of KIND, or +XLF-NONE+"
-            (declare (type xl-xl x) (type u32 s kind))
-            (let ((at s) (found ,+xlf-none+))
-              (declare (type u32 at found))
-              (loop
-                (when (or (= at 0) (/= found ,+xlf-none+)) (return))
-                (if (= (aref (xl-st-kind x) at) kind) (setq found at) (setq at (aref (xl-st-parent x) at))))
-              found))
-
-          (defun xl-enqueue (x i s)
-            "word I is reached with stack S: a block starts there, and the walk goes there once"
-            (declare (type xl-xl x) (type u32 i s))
-            (setf (aref (xl-i-lead x) i) 1)
-            (let ((have (aref (xl-i-stack x) i)))
-              (cond ((= have 0)
-                     (setf (aref (xl-i-stack x) i) (+ s 1)
-                           (aref (xl-work x) (xl-nwork x)) i
-                           (xl-nwork x) (+ (xl-nwork x) 1)))
-                    ((/= have (+ s 1)) (setf (xl-restart x) 1))))
-            nil)
-
-          ;; ---- BRX: the register followed back ----
-
-          (defun xl-add-target (x i rv addr n)
-            "RV, a value of the register of the BRX at word I, and ADDR, the target it gives"
-            (declare (type xl-xl x) (type u32 i rv addr n))
-            (let ((first (aref (xl-i-vals x) i)) (have 0))
-              (declare (type u32 first) (type u1 have))
-              (dotimes (k (aref (xl-i-nvals x) i))
-                (when (= (aref (xl-rvals x) (+ first k)) rv) (setq have 1)))
-              (cond ((= have 1) nil)
-                    ((= (xl-index addr n) ,+xlf-none+) (xl-fail x ,+spvxl-why-brx+))
-                    ((or (>= (xl-nvals x) ,+xlf-values+) (>= (aref (xl-i-nvals x) i) ,+xlf-brx-max+))
-                     (xl-fail x ,+spvxl-why-room+))
-                    (t (setf (aref (xl-vals x) (xl-nvals x)) addr (aref (xl-rvals x) (xl-nvals x)) rv
-                             (xl-nvals x) (+ (xl-nvals x) 1)
-                             (aref (xl-i-nvals x) i) (+ (aref (xl-i-nvals x) i) 1))))
-              nil))
-
-          (defun xl-track (x i index word pc n)
-            "the targets of the BRX at word I (INDEX, WORD at PC): its register's values (see the header)"
-            (declare (type xl-xl x) (type u32 i n) (type s32 index) (type (unsigned-byte 64) word) (type u64 pc))
-            (let ((r (xl-fl-treg x)) (j i) (known 0) (stop 0))
-              (declare (type s32 r) (type u32 j) (type u1 known stop))
-              (setf (aref (xl-i-vals x) i) (xl-nvals x) (aref (xl-i-nvals x) i) 0)
-              (cond ((< r 0) (setq stop 1))
-                    ,@(and gzero `(((= r ,gzero) (xl-add-target x i 0 (xl-target index word pc 0) n) (setq known 1)))))
-              (loop
-                (when (or (= known 1) (= stop 1) (= j 0) (/= (xl-why x) 0)) (return))
-                (setq j (- j 1))
-                (let ((pcj (* j ,bytes)))
-                  (declare (type u64 pcj))
-                  (unless (= (,skip pcj 0) 1)
-                    (let* ((w (aref (xl-code x) j)) (op (,decode w)))
-                      (declare (type (unsigned-byte 64) w) (type s32 op))
-                      (if (< op 0)
-                          (setq stop 1)
-                          (progn
-                            (xl-info x op w pcj)
-                            (cond ((= (xl-fl-kind x) 2) (setq stop 1))
-                                  ;; a branch, a pop or an end: another block; a push writes no register
-                                  ((= (xl-fl-kind x) 1)
-                                   (when (or (/= (xl-fl-bc x) 0) (/= (xl-fl-oc x) 0) (/= (xl-fl-ec x) 0)) (setq stop 1)))
-                                  (t (let ((v (xl-gpr-write op w pcj (wrap 32 r))) (g (xl-guard-static w)))
-                                       (declare (type s64 v g))
-                                       (cond ((= v -2) nil)
-                                             ((or (= v -1) (= g -2)) (setq stop 1))
-                                             ((= g 0) nil)
-                                             (t (xl-add-target x i (wrap 32 v) (xl-target index word pc (wrap 32 v)) n)
-                                                (when (= g 1) (setq known 1)))))))))))))
-              (setf (aref (xl-i-from x) i) j)
-              (when (= known 0) (xl-fail x ,+spvxl-why-brx+))
-              nil))
-
-          ;; ---- the walk ----
-
-          (defun xl-step (x i s index word pc n)
-            "flow instruction INDEX at word I with stack S: its successors -> 1 when it
-             runs on into word I + 1 (XL-CUR the stack there)"
-            (declare (type xl-xl x) (type u32 i s n) (type s32 index) (type (unsigned-byte 64) word) (type u64 pc))
-            (let* ((g (xl-guard-static word))
-                   (pc-c (xl-combine g (xl-fl-pc x))) (oc (xl-combine g (xl-fl-oc x)))
-                   (bc (xl-combine g (xl-fl-bc x))) (ec (xl-combine g (xl-fl-ec x)))
-                   (dyn (xl-dynamic x)) (cur s) (falls 1))
-              (declare (type s64 g pc-c oc bc ec) (type u8 dyn) (type u32 cur) (type u1 falls))
-              (setf (xl-cur x) s)
-              (cond ((= g -2) (xl-fail x ,+spvxl-why-plan+) 0)
-                    ((= g 0) 1)
-                    ((= (xl-fl-trap x) 1) (xl-fail x ,+spvxl-why-trap+) 0)
-                    ((or (= pc-c -2) (= oc -2) (= bc -2) (= ec -2)) (xl-fail x ,+spvxl-why-plan+) 0)
-                    (t
-                     ;; a push: a token on the stack, or (dynamic) its target a block
-                     (unless (= pc-c 0)
-                       (let ((tg (xl-index (xl-fl-pt x) n)))
-                         (declare (type u32 tg))
-                         (cond ((= tg ,+xlf-none+) (xl-fail x ,+spvxl-why-flow+))
-                               ((= dyn 1) (xl-enqueue x tg 0))
-                               ((= pc-c -1) (setf (xl-restart x) 1))
-                               (t (let ((ns (xl-st-push x cur (xl-fl-pk x) tg)))
-                                    (declare (type u32 ns))
-                                    (cond ((= ns ,+xlf-none+) (xl-fail x ,+spvxl-why-crs+))
-                                          ((= ns ,(- +xlf-none+ 1)) (xl-fail x ,+spvxl-why-room+))
-                                          (t (setq cur ns))))))))
-                     ;; a pop: to its token's target (static), or the stack's at run time
-                     (unless (= oc 0)
-                       (setf (aref (xl-i-c x) i) oc (aref (xl-i-eff x) i) ,+xle-pop+)
-                       (if (= dyn 1)
-                           (setf (aref (xl-i-term x) i) ,+xlt-pop+ (aref (xl-i-a x) i) (xl-fl-ok x))
-                           (let ((tk (xl-st-find x cur (xl-fl-ok x))))
-                             (declare (type u32 tk))
-                             (if (= tk ,+xlf-none+)
-                                 (xl-fail x ,+spvxl-why-crs+)
-                                 (progn
-                                   (xl-enqueue x (aref (xl-st-target x) tk) (aref (xl-st-parent x) tk))
-                                   (setf (aref (xl-i-term x) i) (if (= oc 1) ,+xlt-goto+ ,+xlt-cond+)
-                                         (aref (xl-i-a x) i) (aref (xl-st-target x) tk))))))
-                       (when (= oc 1) (setq falls 0)))
-                     ;; a branch: to its target, or (a register's) the targets that its values give
-                     (unless (= bc 0)
-                       (setf (aref (xl-i-c x) i) bc (aref (xl-i-eff x) i) ,+xle-branch+)
-                       (if (= (xl-fl-treg x) -1)
-                           (let ((tg (xl-index (xl-target index word pc 0) n)))
-                             (declare (type u32 tg))
-                             (if (= tg ,+xlf-none+)
-                                 (xl-fail x ,+spvxl-why-flow+)
-                                 (progn (xl-enqueue x tg cur)
-                                        (setf (aref (xl-i-term x) i) (if (= bc 1) ,+xlt-goto+ ,+xlt-cond+)
-                                              (aref (xl-i-a x) i) tg))))
-                           (progn
-                             (xl-track x i index word pc n)
-                             (let ((first (aref (xl-i-vals x) i)))
-                               (declare (type u32 first))
-                               (dotimes (k (aref (xl-i-nvals x) i))
-                                 (xl-enqueue x (xl-index (aref (xl-vals x) (+ first k)) n) cur)))
-                             (setf (aref (xl-i-term x) i) ,+xlt-switch+)))
-                       (when (= bc 1) (setq falls 0)))
-                     ;; an end
-                     (unless (= ec 0)
-                       (setf (aref (xl-i-c x) i) ec (aref (xl-i-eff x) i) ,+xle-end+
-                             (aref (xl-i-term x) i) (if (= ec 1) ,+xlt-exit+ ,+xlt-cexit+))
-                       (when (= ec 1) (setq falls 0)))
-                     ;; a block starts after a branch that may not be taken
-                     (when (and (= falls 1) (/= (aref (xl-i-term x) i) ,+xlt-none+) (< (+ i 1) n))
-                       (setf (aref (xl-i-lead x) (+ i 1)) 1))
-                     (setf (xl-cur x) cur)
-                     falls))))
-
-          (defun xl-discover (x n entry)
-            "the words that run from ENTRY, each with its stack (see the header)"
+    "-> (values forms flow): the flow functions of the translator NAME (the walk's and the blocks', GPUXLF-FORMS;
+     then the structure's and the fallback's), and the indexes of its flow instructions (see the header)"
+    (let* ((stack (core::find-stack isa nil))
+           (size (if stack (eval (getf stack :size)) 0)))
+      (multiple-value-bind (shared flow) (gpuxlf-forms name isa host tilings arrays skip decode bytes gzero)
+        (values
+         (append
+          shared
+          (xlf-rename
+           name
+           `((defun xl-blocks (x n entry)
+            "the blocks of the words seen, numbered from ENTRY's (XL-NUMBER-BLOCKS), into the graph (see the header)"
             (declare (type xl-xl x) (type u32 n entry))
-            (dotimes (i n)
-              (setf (aref (xl-i-seen x) i) 0 (aref (xl-i-stack x) i) 0 (aref (xl-i-term x) i) 0
-                    (aref (xl-i-lead x) i) 0 (aref (xl-i-nvals x) i) 0 (aref (xl-i-op x) i) -1))
-            (setf (xl-nst x) 1 (aref (xl-st-depth x) 0) 0 (aref (xl-st-parent x) 0) 0 (xl-nvals x) 0 (xl-nwork x) 0
-                  (xl-restart x) 0)
-            (if (>= entry n)
-                (xl-fail x ,+spvxl-why-open+)
-                (xl-enqueue x entry 0))
-            (loop
-              (when (or (= (xl-nwork x) 0) (/= (xl-why x) 0) (= (xl-restart x) 1)) (return))
-              (setf (xl-nwork x) (- (xl-nwork x) 1))
-              (let* ((i (aref (xl-work x) (xl-nwork x))) (s (- (aref (xl-i-stack x) i) 1)) (go 1))
-                (declare (type u32 i s) (type u1 go))
-                (loop
-                  (when (or (= go 0) (/= (xl-why x) 0) (= (xl-restart x) 1)) (return))
-                  (setf (aref (xl-i-seen x) i) 1)
-                  (let ((pc (* i ,bytes)) (next 1))
-                    (declare (type u64 pc) (type u1 next))
-                    (setf (xl-pc x) i (xl-op x) -1)
-                    (unless (= (,skip pc 0) 1)
-                      (let* ((word (aref (xl-code x) i)) (index (,decode word)))
-                        (declare (type (unsigned-byte 64) word) (type s32 index))
-                        (setf (xl-op x) index (aref (xl-i-op x) i) index)
-                        (if (< index 0)
-                            (progn (xl-fail x ,+spvxl-why-encoding+) (setq next 0))
-                            (progn
-                              (xl-info x index word pc)
-                              (cond ((= (xl-fl-kind x) 0) nil)
-                                    ((= (xl-fl-kind x) 2) (xl-fail x ,+spvxl-why-flow+) (setq next 0))
-                                    (t (setq next (xl-step x i s index word pc n) s (xl-cur x))))))))
-                    (cond ((or (= next 0) (/= (xl-why x) 0)) (setq go 0))
-                          ((>= (+ i 1) n) (xl-fail x ,+spvxl-why-open+) (setq go 0))
-                          (t (let ((have (aref (xl-i-stack x) (+ i 1))))
-                               (cond ((= have 0) (setf (aref (xl-i-stack x) (+ i 1)) (+ s 1)) (setq i (+ i 1)))
-                                     ((= have (+ s 1)) (setq go 0))
-                                     (t (setf (xl-restart x) 1) (setq go 0))))))))))
-            nil)
-
-          ;; ---- the blocks ----
-
-          (defun xl-blocks (x n entry)
-            "the blocks of the words seen, numbered from ENTRY's, into the graph (see the header)"
-            (declare (type xl-xl x) (type u32 n entry))
-            (let ((nb 1) (g (xl-g x)))
-              (declare (type u32 nb) (type scfg g))
-              ;; a BRX's register was followed back to a write: no other way into its block in between
-              (dotimes (i n)
-                (when (and (= (aref (xl-i-seen x) i) 1) (= (aref (xl-i-term x) i) ,+xlt-switch+))
-                  (loop for k from (+ (aref (xl-i-from x) i) 1) to i
-                        do (when (= (aref (xl-i-lead x) k) 1) (xl-fail x ,+spvxl-why-brx+)))))
-              (setf (aref (xl-i-lead x) entry) 1 (aref (xl-i-block x) entry) 0)
-              (dotimes (i n)
-                (when (and (= (aref (xl-i-lead x) i) 1) (= (aref (xl-i-seen x) i) 1) (/= i entry))
-                  (if (>= nb (- +scfg-blocks+ 1))
-                      (xl-fail x ,+spvxl-why-room+)
-                      (progn (setf (aref (xl-i-block x) i) nb) (setq nb (+ nb 1))))))
-              (when (= (xl-why x) 0)
-                ;; each block's words: to an instruction that ends it, or to the next block
-                (dotimes (i n)
-                  (when (and (= (aref (xl-i-lead x) i) 1) (= (aref (xl-i-seen x) i) 1))
-                    (let ((b (aref (xl-i-block x) i)) (j i))
-                      (declare (type u32 b j))
-                      (loop
-                        (when (or (/= (aref (xl-i-term x) j) ,+xlt-none+) (>= (+ j 1) n)
-                                  (= (aref (xl-i-seen x) (+ j 1)) 0) (= (aref (xl-i-lead x) (+ j 1)) 1))
-                          (return))
-                        (setq j (+ j 1)))
-                      (setf (aref (xl-b-start x) b) i (aref (xl-b-end x) b) j)
-                      (dotimes (k (+ (- j i) 1)) (setf (aref (xl-i-block x) (+ i k)) b)))))
-                (setf (xl-nblocks x) (+ nb 1) (xl-exitb x) nb)
-                ;; the graph
+            (xl-number-blocks x n entry)
+            (when (= (xl-why x) 0)
+              (let ((nb (xl-exitb x)) (g (xl-g x)))
+                (declare (type u32 nb) (type scfg g))
                 (scfg-begin g (+ nb 1))
                 (dotimes (b nb)
                   (let* ((e (aref (xl-b-end x) b)) (tm (aref (xl-i-term x) e))
@@ -599,8 +134,8 @@
                           ;; a pop at run time: the graph is not structured (dynamic stack)
                           ((= tm ,+xlt-pop+) (scfg-block g b +scfg-exit+ 0 0))
                           (t (scfg-block g b +scfg-exit+ 0 0)))))
-                (scfg-block g nb +scfg-exit+ 0 0))
-              nil))
+                (scfg-block g nb +scfg-exit+ 0 0)))
+            nil)
 
           ;; ---- a block's code ----
 
@@ -1032,5 +567,5 @@
                   (progn (setf (xl-fallback x) (if (= (xl-dynamic x) 1) ,+xlf-dynamic+ (scfg-why (xl-g x)))
                                (xl-nfallback x) (+ (xl-nfallback x) 1))
                          (xl-fallback-emit x n))))
-            nil)))
-       flow))))
+            nil))))
+         flow)))))

@@ -175,13 +175,16 @@ one front-end per pair:
   the tests (`tests/isel/sm53xl.lisp`: `lower_sm53spv`,
   `isel_sm53spv_val`, `isel_sm53spv_gpu`, bit for bit against the
   interpreter, with lanes that diverge);
-* `spvxlf.lisp`: the translator's control flow (step 9's G5 and G6). Each
-  instruction's control summary (`guest-flow` in `front.lisp`: its branch,
-  its push and pop of the control stack that `defstack` declares, its end,
-  each under a condition) becomes generated functions; at translation the
-  walk follows them with the stack as a value, so that a pop is a plain
-  edge; a BRX's register is followed back to the values that the fields
-  write, and the branch is a switch on them; the blocks go to the
+* `gpuxlf.lisp`: the control flow's walk, which every GPU host's
+  translator shares (step 9's G5 and G6). Each instruction's control
+  summary (`guest-flow` in `front.lisp`: its branch, its push and pop of
+  the control stack that `defstack` declares, its end, each under a
+  condition) becomes generated functions; at translation the walk follows
+  them with the stack as a value, so that a pop is a plain edge; a BRX's
+  register is followed back to the values that the fields write; the
+  blocks are numbered, each with how it ends;
+* `spvxlf.lisp`: the SPIR-V translator's control flow on that walk: a
+  BRX is a switch on its register's values; the blocks go to the
   structurizer, and its tokens become SPIR-V loop and selection
   constructs. An irreducible graph, or a stack that two paths reach
   differently, takes the fallback: a loop around a switch on a block
