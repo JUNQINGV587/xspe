@@ -3694,7 +3694,7 @@ code is never translated or copied. Cite the file and the commit.
   FPTAN, FPATAN, F2XM1, FYL2X, FYL2XP1) measured against MPFR [MPFR] on an
   Intel Core i3-7020U (Gentoo Linux), 2026-12-07, 300 random operands per
   instruction, rounding control and precision control: the precision
-  control changes no result; 94% to 99% of the results are the correctly
+  control changes no result; 90% to 98% of the results are the correctly
   rounded value of the operand reduced by the nearest multiple of pi/2 of
   the 66-bit Pi C90FDAA22168C234CH * 2^-66 (two operands of a dump
   matched it within 0.23 and 0.19 ulp where the true pi is 1785 and 5984
@@ -3708,7 +3708,11 @@ code is never translated or copied. Cite the file and the commit.
   PE, of -infinity the indefinite with IE, of any other x out of its range
   y log2(1 + x); FSIN, FCOS and FPATAN of an operand under about 2^-64
   give the operand (or 1) with PE in every rounding control, not its
-  neighbour toward zero.
+  neighbour toward zero. The same on an AMD Ryzen 5 7500F (Gentoo Linux,
+  the same day): the same 66-bit Pi, 96.6% to 99.3% of the results its
+  correctly rounded value; the same results out of the ranges and the
+  same PE; from the Intel core's it differs by one unit in the last place
+  at times, and in C1.
 - **[PS3CON]** Measured on a PS3 console, system software 4.92 with
   PS3HEN, 2026-12-04, by homebrew built with PSL1GHT (ps3dev's nightly of
   2026-11-16), each launched from the home menu. The main thread's stack

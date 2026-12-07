@@ -98,9 +98,10 @@ emitter of that build can write it (tests `i386_model_*`, `i386_refuse`).
   RC: the correctly rounded result of the x87's own reduction (the 66-bit
   Pi), which `i386_x87trans` checks against GNU MPFR, evaluated and as C.
   `i386_x87diff` takes their results within one unit in the last place of
-  the host's (an Intel core's are not correctly rounded in 1% to 6% of
-  them, [X87HOST]) and never draws an operand whose result the page leaves
-  undefined; what the pages are silent on is an Intel core's
+  the host's (an Intel core's are not correctly rounded in 1% to 10% of
+  them, an AMD core's in 1% to 4%: [X87HOST]) and never draws an operand
+  whose result the page leaves undefined; what the pages are silent on is
+  an Intel core's (and an AMD core's alike)
   ([X87HOST], `i386_x87edge`): F2XM1 of |x| > 1 gives x, FYL2XP1 of
   x <= -1 gives x, every computed result is inexact. Only a console can say
   whether a Pentium III does the same, and which of the reduction's
