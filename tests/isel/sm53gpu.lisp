@@ -147,6 +147,60 @@
 (dolist (p (xla-programs)) (xg-case (car p) (cdr p) t))
 (dolist (p (xlf-programs)) (xg-case (car p) (cdr p) :fma))
 
+;; LDC at an index read at run time (the array's tile, gpuxl.lisp): SM53IO's program in the harness, its constant
+;; banks through a storage table of 18 banks (NAME.st, set 1 binding 2; gpurun binds it), as a draw's. Bank b's
+;; size is random (bank 7's 0, a bank not bound), and its words; the interpreter's banks hold the same words, 0
+;; past each size and in banks 18 to 31, which the module reads as 0. The indices come from the random registers:
+;; a word past its bank's size, a word wrapped to 14 bits (an offset of -4 at R1 = 0), a bank past 17 (DYN),
+;; and a pair. (A byte or a halfword from a register has no plan yet.)
+(defvar *xg-ldc* (make-sm53io-xl))
+
+(defun xl-ldc-programs ()
+  (list
+   (cons "ldc-reg"
+         '((lop32i :rd 1 :ra 0 :imm32 #x7FFC :op 0)
+           (ldc :rd 20 :ra 1 :bank 3 :offset 16 :size 4)
+           (ldc :rd 21 :ra 1 :bank 17 :offset #xFFFC :size 4)
+           (lop32i :rd 2 :ra 2 :imm32 #x001F1FFF :op 0)
+           (ldc :rd 22 :ra 2 :bank 2 :offset 0 :size 4 :dyn 1)
+           (ldc :rd 25 :ra 1 :bank 7 :offset 0 :size 4)
+           (ldc :rd 26 :ra 1 :bank 0 :offset 0 :size 5)
+           (exit)))))
+
+(defun xg-ldc-case (name items)
+  "ITEMS' program translated by SM53IO in the harness, with its storage table; run on the interpreter; the case"
+  (let ((words (xl-program items)) (x *xg-ldc*) (cb isa.sm53:*sm53-cb*))
+    (loop for word in words for i from 0 do (setf (aref (sm53io-code x) i) word))
+    (setf (sm53io-array-base x) 0)
+    (let ((m (sm53io-translate x (length words) 0 1)))
+      (when (= m 0)
+        (error "~A: not translated: why ~D at word ~D (op ~D)" name (sm53io-why x) (sm53io-fail-pc x) (sm53io-fail-op x)))
+      (unless (= (sm53io-bank-mask x) #x3FFFF)
+        (error "~A: the module reads the banks ~X, not the 18" name (sm53io-bank-mask x)))
+      (xg-write name "spv" (loop for i below m collect (aref (sm53io-words x) i)))
+      (format t "~A: ~D words~%" name m))
+    (dotimes (i (length cb)) (setf (aref cb i) 0))
+    (let ((table nil) (data nil) (next 36))
+      (dotimes (b 18)
+        (let ((size (if (= b 7) 0 (+ 1 (xg-rnd 12)))))
+          (push next table)
+          (push size table)
+          (dotimes (w size)
+            (let ((v (xg-rnd 32)))
+              (push v data)
+              (setf (aref cb (+ (* b 16384) w)) v)))
+          (incf next size)))
+      (xg-write name "st" (append (reverse table) (reverse data))))
+    ;; the uniform banks: the module declares none
+    (xg-write name "u0" (make-list 4 :initial-element 0))
+    (xg-write name "u1" (make-list 4 :initial-element 0))
+    (let* ((inputs (xg-inputs)) (outputs (xg-run words inputs)))
+      (xg-write name "in" (loop for in in inputs append in append (make-list 128 :initial-element 0)))
+      (xg-write name "want" (loop for in in inputs for o in outputs append in append o)))
+    (push (format nil "~A ~D ~8,'0X -1 0" name +xg-n+ #xFFFFFFFF) *xg-cases*)))
+
+(dolist (p (xl-ldc-programs)) (xg-ldc-case (car p) (cdr p)))
+
 (defvar *xg-io* (make-sm53io-xl))
 (when (boundp '*usseval-dir*)
   (dolist (p (xl-io-programs))

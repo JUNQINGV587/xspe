@@ -8,7 +8,10 @@
  * harness mode), NAME.u0 and NAME.u1 (the uniform banks, set 1 bindings 0
  * and 1), NAME.in (the storage buffer, set 2 binding 0: 64 vec4s per
  * invocation, inputs in slots 0..31) and NAME.want (the reference: 64 vec4s
- * per invocation). The slots of COMPARE-MASK (bit k: slot 32 + k) of every
+ * per invocation). NAME.st, when there is one, is the storage table of the constant banks (set 1
+ * binding 2, a storage buffer: bank e's first word at word 2 e, its size in words at 2 e + 1, then the banks'
+ * words; tests/isel/sm53gpu.lisp writes it for a program whose LDC reads a bank at an index read at run time).
+ * The slots of COMPARE-MASK (bit k: slot 32 + k) of every
  * invocation must agree within ABS + REL * |want|, where the reference is
  * finite and below 1e30; with ABS below 0, bit for bit (an integer case:
  * SM53's registers, tests/isel/sm53gpu.lisp). NAME.skip, when there is one (64 words per
@@ -252,8 +255,8 @@ static int open_device(void)
 	return 0;
 }
 
-/* a case's compute pipeline: the module, the three sets (0 textures, none here; 1 the two uniform banks; 2 the
- * storage buffer) and one command buffer */
+/* a case's compute pipeline: the module, the three sets (0 textures, none here; 1 the two uniform banks and,
+ * with a storage table, the table at binding 2; 2 the storage buffer) and one command buffer */
 struct pipe {
 	VkShaderModule mod;
 	VkDescriptorSetLayout sl[3];
@@ -265,23 +268,24 @@ struct pipe {
 	VkCommandBuffer cb;
 };
 
-/* P made for the module SPV on the banks B0, B1 and the storage buffer BS -> 0, or 2 when the device refuses it */
+/* P made for the module SPV on the banks B0, B1, the storage table BT (NULL: none) and the storage buffer BS
+ * -> 0, or 2 when the device refuses it */
 static int make_pipe(struct pipe *p, const uint32_t *spv, size_t nspv, const struct buf *b0, const struct buf *b1,
-		     const struct buf *bs)
+		     const struct buf *bt, const struct buf *bs)
 {
 	VkShaderModuleCreateInfo si;
-	VkDescriptorSetLayoutBinding lb[2];
+	VkDescriptorSetLayoutBinding lb[3];
 	VkDescriptorSetLayoutCreateInfo dl;
 	VkPipelineLayoutCreateInfo pli;
 	VkComputePipelineCreateInfo ci;
 	VkDescriptorPoolSize ps[2];
 	VkDescriptorPoolCreateInfo dpi;
 	VkDescriptorSetAllocateInfo dai;
-	VkDescriptorBufferInfo dbi[3];
-	VkWriteDescriptorSet w[3];
+	VkDescriptorBufferInfo dbi[4];
+	VkWriteDescriptorSet w[4];
 	VkCommandPoolCreateInfo cpi;
 	VkCommandBufferAllocateInfo cai;
-	uint32_t i;
+	uint32_t i, nw = bt ? 4 : 3;
 
 	memset(&si, 0, sizeof si);
 	si.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
@@ -299,7 +303,11 @@ static int make_pipe(struct pipe *p, const uint32_t *spv, size_t nspv, const str
 		lb[i].descriptorCount = 1;
 		lb[i].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
 	}
-	dl.bindingCount = 2;
+	lb[2].binding = 2;
+	lb[2].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+	lb[2].descriptorCount = 1;
+	lb[2].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+	dl.bindingCount = bt ? 3 : 2;
 	dl.pBindings = lb;
 	vkCreateDescriptorSetLayout(dev, &dl, NULL, &p->sl[1]);
 	lb[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
@@ -322,7 +330,7 @@ static int make_pipe(struct pipe *p, const uint32_t *spv, size_t nspv, const str
 	ps[0].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
 	ps[0].descriptorCount = 2;
 	ps[1].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-	ps[1].descriptorCount = 1;
+	ps[1].descriptorCount = bt ? 2 : 1;
 	memset(&dpi, 0, sizeof dpi);
 	dpi.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
 	dpi.maxSets = 3;
@@ -338,16 +346,19 @@ static int make_pipe(struct pipe *p, const uint32_t *spv, size_t nspv, const str
 	dbi[0].buffer = b0->b, dbi[0].offset = 0, dbi[0].range = b0->size;
 	dbi[1].buffer = b1->b, dbi[1].offset = 0, dbi[1].range = b1->size;
 	dbi[2].buffer = bs->b, dbi[2].offset = 0, dbi[2].range = bs->size;
+	if (bt)
+		dbi[3].buffer = bt->b, dbi[3].offset = 0, dbi[3].range = bt->size;
 	memset(w, 0, sizeof w);
-	for (i = 0; i < 3; i++) {
+	for (i = 0; i < nw; i++) {
+		/* 0 and 1 the banks (set 1), 2 the storage buffer (set 2), 3 the table (set 1 binding 2) */
 		w[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-		w[i].dstSet = p->sets[i < 2 ? 1 : 2];
-		w[i].dstBinding = i < 2 ? i : 0;
+		w[i].dstSet = p->sets[i == 2 ? 2 : 1];
+		w[i].dstBinding = i < 2 ? i : i == 2 ? 0 : 2;
 		w[i].descriptorCount = 1;
 		w[i].descriptorType = i < 2 ? VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER : VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
 		w[i].pBufferInfo = &dbi[i];
 	}
-	vkUpdateDescriptorSets(dev, 3, w, 0, NULL);
+	vkUpdateDescriptorSets(dev, nw, w, 0, NULL);
 	memset(&cpi, 0, sizeof cpi);
 	cpi.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
 	cpi.queueFamilyIndex = family;
@@ -406,10 +417,11 @@ static int run_case(const char *dir, const char *name, uint32_t invocations, uin
 	void *u0 = slurp(dir, name, ".u0", &nu0), *u1 = slurp(dir, name, ".u1", &nu1);
 	void *in = slurp(dir, name, ".in", &nin);
 	uint32_t *want = slurp(dir, name, ".want", &nwant);
-	size_t nskip = 0;
+	size_t nskip = 0, nst = 0;
 	uint32_t *skip = slurp_optional(dir, name, ".skip", &nskip);
+	void *st = slurp_optional(dir, name, ".st", &nst);
 	uint32_t skipped = 0;
-	struct buf b0, b1, bs;
+	struct buf b0, b1, bs, bt;
 	struct pipe p;
 	VkCommandBuffer cb;
 	VkCommandBufferBeginInfo bi;
@@ -426,7 +438,11 @@ static int run_case(const char *dir, const char *name, uint32_t invocations, uin
 	memcpy(b0.p, u0, nu0);
 	memcpy(b1.p, u1, nu1);
 	memcpy(bs.p, in, nin);
-	if (make_pipe(&p, spv, nspv, &b0, &b1, &bs) != 0)
+	if (st) {
+		make_buffer(&bt, nst, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+		memcpy(bt.p, st, nst);
+	}
+	if (make_pipe(&p, spv, nspv, &b0, &b1, st ? &bt : NULL, &bs) != 0)
 		return 2;
 	cb = p.cb;
 	memset(&bi, 0, sizeof bi);
@@ -495,7 +511,9 @@ static int run_case(const char *dir, const char *name, uint32_t invocations, uin
 	free_buffer(&b0);
 	free_buffer(&b1);
 	free_buffer(&bs);
-	free(spv), free(u0), free(u1), free(in), free(want), free(skip);
+	if (st)
+		free_buffer(&bt);
+	free(spv), free(u0), free(u1), free(in), free(want), free(skip), free(st);
 	return rc;
 }
 
@@ -611,7 +629,7 @@ static int bench_case(const char *dir, const char *name, uint32_t invocations, d
 		       VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
 	make_buffer(&stage, bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT);
 	memcpy(stage.p, in, bytes);
-	if (make_pipe(&p, spv, nspv, &b0, &b1, &bs) != 0)
+	if (make_pipe(&p, spv, nspv, &b0, &b1, NULL, &bs) != 0)
 		return 2;
 	timed = p.cb;
 	memset(&cai, 0, sizeof cai);
