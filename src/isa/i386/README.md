@@ -109,9 +109,12 @@ emitter of that build can write it (tests `i386_model_*`, `i386_refuse`).
 the model's `-march`). Its parts:
 
 * the cost models (`cost.lisp`, `cost/i486.lisp`, `p5.lisp`, `p6.lisp`,
-  chosen by `XSPE_I386_MODELS`), from [I486PRM] and [AGNER]. The P5's U/V
-  pairing is an approximation (a pairable form has the reciprocal
-  throughput 0.5): the cost machinery has no pairs of slots.
+  chosen by `XSPE_I386_MODELS`), from [I486PRM] and [AGNER], the MMX
+  forms' classes included. The P5's U/V pairing is an approximation (a
+  pairable form has the reciprocal throughput 0.5): the cost machinery has
+  no pairs of slots. The P5 and the P6 give their machine ([AGNERMA]: the
+  P5's U and V pipes and x87 unit, the P6's five ports, its reorder buffer
+  and reservation station) for a simulated block of their forms.
 * the host map of guest addresses (core's `host-ea`, `XSPE_HOST_MAP`,
   docs/design.md "Guest addresses on a 32-bit host"); `r4o28` by default.
 * the guest memory (`XSPE_HOST_MEM`): `window` (default, 1 GiB, a check

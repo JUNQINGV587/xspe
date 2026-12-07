@@ -138,9 +138,19 @@ they belong to.
   `6b9b58d1177884f9dcb5b88fbb4ac43135565a4295e76101464d1a5d286fe25a`
   (cpmfile `agner-instruction-tables`). The IA-32 cost models
   src/isa/i386/cost/p5.lisp ("Intel Pentium and Pentium MMX", pages
-  178-180: clocks and U/V pairability) and p6.lisp ("Intel Pentium II and
-  Pentium III", pages 182-184: uops per port, latency, reciprocal
-  throughput).
+  178-180: clocks and U/V pairability, MMX's on page 180) and p6.lisp
+  ("Intel Pentium II and Pentium III", pages 182-185: uops per port,
+  latency, reciprocal throughput, the integer MMX instructions on page
+  185).
+- **[AGNERMA]** Agner Fog. *The microarchitecture of Intel, AMD and VIA
+  CPUs: An optimization guide for assembly programmers and compiler makers*,
+  last updated 2026-05-23, https://www.agner.org/optimize/microarchitecture.pdf,
+  PDF SHA-256
+  `75bcd395680df4742a3e7200a61525400bc98ca4927cad50cd17dadc7273df5e`
+  (cpmfile `agner-microarchitecture`). The machines of the IA-32 cost
+  models' simulated blocks: the P5's U and V pipes and their pairing (4.1,
+  4.5) in src/isa/i386/cost/p5.lisp, the P6's register alias table, reorder
+  buffer and reservation station (6.4, 6.6) in p6.lisp.
 - **[I486PRM]** Intel Corporation. *Intel486 Microprocessor Family
   Programmer's Reference Manual*, 1992, as scanned by bitsavers
   (`components/intel/80486/1992_Intel_486_Programmers_Reference_Manual.pdf`),

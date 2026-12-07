@@ -65,6 +65,12 @@
         "url": "https://www.agner.org/optimize/instruction_tables.pdf",
         "version": "2025-09-20"
     },
+    "agner-microarchitecture": {
+        "hash": "f90c5fec508725ce03970ddb74416b60f8484b140775b90880f0e50d2dd3005a1cc8e219d4d8e58db63430a57f8dc1d361948514b73720d917f30ad020bdedb7",
+        "package": "AgnerFog",
+        "url": "https://www.agner.org/optimize/microarchitecture.pdf",
+        "version": "2026-05-23"
+    },
     "intel-i486-prm": {
         "hash": "0d2a56116c47f6399307f24a208cae8736081d595116677a43134a873099690aa584b1265867d2da87f08d8c11e989dc57616bd733bdced07bd2d43fc174dc98",
         "package": "IntelI486PRM",

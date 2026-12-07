@@ -30,9 +30,20 @@
     (:fldcw "fldcw")
     (:fnstcw "fnstcw" "fnstsw" "fstcw" "fstsw")
     (:fxch "fxch" "fabs" "fchs")
-    (:fscale "fscale"))
+    (:fscale "fscale")
+    ;; MMX's, by the units [AGNER] names: the MMX adder and logic, its multiplier, its shifter (which packs,
+    ;; unpacks and shuffles too), PSADBW, EMMS; MOVNTQ is a store
+    (:mmx "movd" "movq" "paddb" "paddw" "paddd" "paddq" "paddsb" "paddsw" "paddusb" "paddusw" "psubb" "psubw"
+     "psubd" "psubq" "psubsb" "psubsw" "psubusb" "psubusw" "pcmpeqb" "pcmpeqw" "pcmpeqd" "pcmpgtb" "pcmpgtw"
+     "pcmpgtd" "pand" "pandn" "por" "pxor" "pavgb" "pavgw" "pmaxsw" "pmaxub" "pminsw" "pminub")
+    (:mmxmul "pmullw" "pmulhw" "pmulhuw" "pmaddwd" "pmuludq")
+    (:mmxshift "psllw" "pslld" "psllq" "psrlw" "psrld" "psrlq" "psraw" "psrad" "packsswb" "packssdw" "packuswb"
+     "punpckhbw" "punpckhwd" "punpckhdq" "punpcklbw" "punpcklwd" "punpckldq" "pshufw" "pextrw" "pinsrw" "pmovmskb")
+    (:mmxsad "psadbw")
+    (:emms "emms")
+    (:store "movntq"))
   "(class mnemonic...): the classes of x86-64's cost models (src/isa/x86/cost.lisp) for the IA-32
-   forms, and the x87's; CMOVcc, SETcc and Jcc are by prefix (I386-FORM-CLASS)")
+   forms, and the x87's and MMX's; CMOVcc, SETcc and Jcc are by prefix (I386-FORM-CLASS)")
 
 (defparameter *i386-cc*
   '("o" "no" "b" "nb" "c" "nc" "ae" "nae" "e" "z" "ne" "nz" "be" "nbe" "a" "na"
