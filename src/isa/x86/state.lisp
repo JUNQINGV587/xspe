@@ -4,7 +4,7 @@
 ;;;; x86-64 is never emulated: this state exists so that each form's semantics
 ;;;; is a function that can be run on sample values (the tests) and read by
 ;;;; ctil's selection. Sixteen general-purpose registers, sixteen vector
-;;;; registers (the low 128 bits in XMM, the upper ones of a ymm in YMMH),
+;;;; registers (the low 128 bits in XMM, the upper ones of a ymm in YMMH, YMM the view of both),
 ;;;; RFLAGS and MXCSR (flag registers with named fields), the x87 control,
 ;;;; status and tag words (FLDCW, FNSTCW, FNSTSW, FNINIT, FNCLEX), the fault a form
 ;;;; raised, and MVAL, the value of a memory-only operand (m64, m128): memory
@@ -45,6 +45,9 @@
   (gpr :count 16 :width 64 :role :gpr :slot x86-gprs)
   (xmm :count 16 :width 128 :slot x86-xmm)
   (ymmh :count 16 :width 128 :slot x86-ymmh :doc "bits 255-128 of ymm n")
+  ;; YMMn: XMMn in bits 127-0, YMMHn above ([SDM] Vol. 1, 14.1.1 *(unverified: Vol. 1 is not pinned)*;
+  ;; Vol. 2A, 2.3.10: a VEX.128 write zeroes the bits above 127, a legacy SSE one keeps them)
+  (ymm :count 16 :width 256 :join (xmm ymmh))
   (k :count 8 :width 64 :slot x86-k :doc "AVX-512 opmask registers k0-k7")
   (rflags :width 64 :role :flags :fields ((cf 0) (pf 2) (af 4) (zf 6) (sf 7) (df 10) (of 11)))
   (mxcsr :width 32 :fields ((ie 0) (de 1) (ze 2) (oe 3) (ue 4) (pe 5) (daz 6)
@@ -141,22 +144,20 @@
       (16 (set-reg-ext gpr n 16 v :keep))
       (t (set-reg-ext gpr n 8 v :keep)))))
 
-;; vector register N as W (128 or 256) bits
+;; vector register N as W (128 or 256) bits: XMMn or YMMn (the view of XMMn and YMMHn)
 (defun x86-vreg (cpu n w)
   (declare (type x86 cpu))
   (with-isa (x86)
-    (if (= w 256)
-        (dpb (reg ymmh n) (byte 128 128) (reg xmm n))
-        (reg xmm n))))
+    (if (= w 256) (reg ymm n) (reg xmm n))))
 
 ;; a W-bit write of vector register N: a VEX form zeroes the bits above W,
 ;; a legacy SSE form keeps them
 (defun x86-set-vreg (cpu n w v vex)
   (declare (type x86 cpu))
   (with-isa (x86)
-    (set-reg xmm n (wrap 128 v))
-    (cond ((= w 256) (set-reg ymmh n (bit-field v 128 128)))
-          (vex (set-reg ymmh n 0))))
+    (cond ((= w 256) (set-reg ymm n (wrap 256 v)))
+          (t (set-reg xmm n (wrap 128 v))
+             (when vex (set-reg ymmh n 0)))))
   nil)
 
 ;; the memory-only operand's value as W bits, and its write

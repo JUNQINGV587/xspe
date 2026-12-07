@@ -25,17 +25,18 @@
 
 (in-package :isa.i386)
 
-;; MMn: Rn's low 64 bits (the mm operand class of defx86.lisp)
+;; MMn: Rn's low 64 bits (the mm operand class of defx86.lisp; state.lisp's view MM)
 (defun x86-mmreg (cpu n)
   (declare (type i386 cpu) (type u8 n))
-  (with-isa (i386) (wrap 64 (reg st n))))
+  (with-isa (i386) (reg mm n)))
 
 (defun x86-set-mmreg (cpu n v)
-  "MMn := V; Rn's exponent bits all ones"
+  "MMn := V; Rn's exponent bits (79-64) all ones"
   (declare (type i386 cpu) (type u8 n) (type u64 v))
-  (let ((r (logior (ash #xFFFF 64) (wrap 64 v))))
-    (with-isa (i386) (set-reg st n r))
-    (x87-set-tag cpu n (x87-tag r)))
+  (with-isa (i386)
+    (set-reg mm n (wrap 64 v))
+    (set-reg st n (dpb #xFFFF (byte 16 64) (reg st n)))
+    (x87-set-tag cpu n (x87-tag (reg st n))))
   nil)
 
 ;; an MMX instruction's start: #MF for a pending x87 exception, then TOP := 0 and the tags valid. The

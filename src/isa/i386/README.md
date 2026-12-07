@@ -97,9 +97,10 @@ emitter of that build can write it (tests `i386_model_*`, `i386_refuse`).
   core has not. Open: FNSTENV's instruction and data pointers read 0;
   FISTTP is SSE3's (absent on the Pentium III); MXCSR_MASK of FXSAVE is not
   checked against a Pentium III.
-* MMX: `mmx.lisp`, MMn on the x87's registers (`x86-mmreg`,
-  `x86-set-mmreg`), the MMX forms and SSE's forms on mm registers (checked
-  by `i386_x87diff`). CVTPI2PS, CVTPS2PI and CVTTPS2PI stay unread.
+* MMX: `mmx.lisp`, MMn on the x87's registers (state.lisp's view `mm`,
+  `:alias (st 0)`; `x86-mmreg`, `x86-set-mmreg`), the MMX forms and SSE's
+  forms on mm registers (checked by `i386_x87diff`). CVTPI2PS, CVTPS2PI
+  and CVTTPS2PI stay unread.
 * The 16-bit near branches, far branches, segment loads: unread.
 
 ## The host role

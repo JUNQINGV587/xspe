@@ -316,6 +316,11 @@ without `FI` (PBLENDVB), `DOWN TO` (SHLD), `m := 0, k := 0;` (PDEP),
 pointers and branches (`rel`: control flow is the recompiler's, not a
 semantics) are rows not read as forms. Next:
 
+* `zmm`: declared with the first `EVEX.512` form read, a file of the model
+  present when it has `:avx512f` (a view `:join` of `xmm`, `ymmh` and its
+  upper storage), so the PS4's guest, with no AVX-512, has none; until then
+  no form reads or writes bits 511-256;
+
 * the procedures some pages call but define under another name
   (`LOGICAL_RIGHT_SHIFT_QWORDS_256b`; a procedure another page defines,
   SHUFPS's `Select4`, is found);
@@ -330,7 +335,8 @@ semantics) are rows not read as forms. Next:
 ## The normalized vocabulary (docs/norm.md)
 
 * `state.lisp` declares the register files with `defregs` (`gpr`, `xmm`,
-  `ymmh`, `rflags` with its six status fields, `mxcsr` with its fields), the
+  `ymmh`, `ymm` the view of both (`:join`), `rflags` with its six status
+  fields, `mxcsr` with its fields), the
   faults with `defexceptions` (kinds by meaning, codes = the vector + 1 of
   Vol. 3A's Table 6-1: #MF 17, #XM 20, the same as src/isa/i386's),
   memory with `defmem x86 :order :le :addr-width 64`. The six flag slots are

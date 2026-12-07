@@ -3,8 +3,9 @@
 ;;;;
 ;;;; [SDM] Vol. 1, 3.4: eight 32-bit general-purpose registers (EAX ECX EDX
 ;;;; EBX ESP EBP ESI EDI, numbered as the ModRM byte numbers them), EFLAGS,
-;;;; EIP; the x87 FPU's control, status and tag words (Vol. 1, 8.1); with the
-;;;; :sse feature eight xmm registers and MXCSR (Vol. 1, 10.2). The state is
+;;;; EIP; the x87 FPU's control, status and tag words and its eight data
+;;;; registers (Vol. 1, 8.1), MMX's registers a view of their low bits; with
+;;;; the :sse feature eight xmm registers and MXCSR (Vol. 1, 10.2). The state is
 ;;;; that of a flat 32-bit program (Vol. 3A, 3.2.1, "Basic Flat Model"): every
 ;;;; segment's base is 0 and its limit 4 GiB, but FS's and GS's bases, which
 ;;;; a program's thread data may use (FSBASE, GSBASE); the code and stack
@@ -51,7 +52,11 @@
   (fsw :width 16 :fields ((ie 0) (de 1) (ze 2) (oe 3) (ue 4) (pe 5) (sf 6) (es 7) (c0 8) (c1 9) (c2 10)
                           (top 11 3) (c3 14) (b 15)))
   (ftw :width 16)
-  (st :count 8 :width 80 :storage 128 :slot i386-st))
+  (st :count 8 :width 80 :storage 128 :slot i386-st)
+  ;; MMX's mm0-mm7: the low 64 bits of the x87's physical registers R0-R7, not of ST(i) (Vol. 1, 9.5.1
+  ;; *(unverified: Vol. 1 is not pinned)*; the host's MMX agrees, i386_x87diff): one storage, so a value
+  ;; written as one is read as the other (mmx.lisp says what else an MMX write changes)
+  (mm :count 8 :width 64 :alias (st 0)))
 
 ;; the faults a form raises, by meaning, with the code I386-FAULT records: the vector + 1 of [SDM]
 ;; Vol. 3A, Table 6-1 *(unverified: the kit pins Vol. 2; the vectors the pinned Vol. 2's pages name
