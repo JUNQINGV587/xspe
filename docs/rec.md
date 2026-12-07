@@ -625,12 +625,28 @@ parts gained what a second guest needs, each a constant of the build:
 plans (docs/norm.md, topic 2): an instruction's flags are four writes, each
 covered on its own (N: SUB then BT and SETB; Z: SETE; C: CMP and SETBE; V
 from the operands' signs [HD13]) and put in the CPSR word. A flag a later
-instruction of the block writes before anything reads the CPSR is not put
-there (the flags' liveness in a block, `a32x86.lisp`): the first pass notes
-each instruction's flag writes and whether it reads the CPSR (its plans, its
-condition, an interpreter call), and the second leaves those commits out,
-each a read-modify-write of the CPSR word. Thumb-1's data processing always
-sets the flags, so on the GBA most of a block's commits go.
+instruction of the block writes before anything reads the CPSR is dead (the
+flags' liveness in a block, `a32x86.lisp`; the flags are N, Z, C, V, Q and
+GE, isel's `a32-live-mask`): going from the block's last instruction to its
+first (`rec-block-counted`, a hook of `block.lisp`), each one's dead flags
+are those no instruction after it reads (its plans, its condition, an
+interpreter call: every flag) before one writes them, and the block's end
+reads them all; a flag an instruction writes with its own value (Thumb's
+MOVS and ANDS keep C) is neither written nor read there (`a32-effects`
+leaves that write out). The instruction is counted and emitted with them: their
+commits, each a read-modify-write of the CPSR word, are left out, and a
+variant isel made under the contract that they are dead may be the one
+that holds (`(dead-fields cpsr MASK)` among its guards, [isel.md](isel.md)):
+one without any of its flags, which computes none of them where they are
+all dead (a Thumb ADDS is then its ADD), or one without a flag no tiling
+covers, so an instruction interpreted elsewhere (Thumb's NEGS, whose V has
+no plan) is native where that flag is dead. The first pass reads the block
+as far as it goes with every flag dead, counting nothing; an instruction it
+read as native that is interpreted under its own dead flags, and ends its
+block when interpreted (on the GBA's board, one that does more than load),
+ends the block there. Thumb-1's data processing always sets the flags, so on
+the GBA most of a block's flags go. `run: instructions emitted without their
+dead flags N` (verbose) counts the variants under a contract emitted.
 
 **Conditions and the IT block.** A plan is made for the condition AL (A32's
 cond field 14; a Thumb instruction's ITSTATE with its condition AL). Before a

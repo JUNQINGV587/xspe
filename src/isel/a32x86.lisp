@@ -33,6 +33,13 @@
 ;;;;
 ;;;; Each covering is checked against the guest instruction on random inputs
 ;;;; (VERIFY-A32) and proved by SAT (a32x86p.lisp).
+;;;;
+;;;; The flags N, Z, C, V, Q and GE are places a block may find dead
+;;;; (A32-LIVE-MASK): a case that writes them is first a variant without
+;;;; them, and a write of one that no tiling covers leaves the case a variant
+;;;; without it, each under the contract that a later instruction of the
+;;;; block writes them before anything reads the CPSR (A32-WRITE-CONTRACT,
+;;;; search.lisp's *WRITE-CONTRACT*; the recompiler's liveness, src/rec/a32x86.lisp).
 
 (in-package :isel)
 
@@ -40,7 +47,7 @@
   ;; for the recompiler (src/rec/a32x86.lisp)
   (export '(a32-x86-tilings a32-x86-search a32-writes a32-effects a32-guards a32-isas a32-pc-len
             a32-it-written print-a32-x86 dump-a32-x86-tilings verify-a32 *a32-slots* itstate
-            a32-cond-plans* a32-rec-tables* *a32-x86-tilings*))
+            a32-cond-plans* a32-rec-tables* *a32-x86-tilings* a32-live-mask a32-write-contract))
 
   (defparameter *a32-isas* '(isa.a32::a32 isa.a32::t32 isa.a32::t16)
     "the three instruction sets of the AArch32 state")
@@ -97,6 +104,27 @@
       (when slot
         (multiple-value-bind (width pos) (field-position 'isa.a32::a32 place)
           (values slot width pos)))))
+
+  (defparameter *a32-live-fields* '("N" "Z" "C" "V" "Q" "GE")
+    "the CPSR's fields a block's liveness follows: the flags, which only
+     instructions read and write. The mode, T and IT bits are the
+     translator's own state, never left out")
+
+  (defun a32-live-mask ()
+    "the CPSR's bits of *A32-LIVE-FIELDS*, from the CPSR's declaration"
+    (let ((m 0))
+      (dolist (f *a32-live-fields* m)
+        (multiple-value-bind (width pos) (field-position 'isa.a32::a32 (list :flag :cpsr (intern f :keyword)))
+          (setq m (logior m (ash (- (ash 1 width) 1) pos)))))))
+
+  (defun a32-write-contract (target)
+    "the contract under which a block may leave the write to TARGET out
+     (*WRITE-CONTRACT*): a field of the CPSR within A32-LIVE-MASK, dead;
+     nil for any other place"
+    (when (and (consp target) (eq (car target) :field) (eq (second target) 'cpsr))
+      (let ((mask (ash (- (ash 1 (fourth target)) 1) (third target))))
+        (when (= (logand mask (lognot (a32-live-mask))) 0)
+          (list 'dead-fields 'cpsr mask)))))
 
   (defun a32-d-file-p (x)
     (and (consp x) (eq (car x) :rf) (string= (symbol-name (second x)) "D") (cddr x)))
@@ -412,7 +440,7 @@
      SHARDS: every SHARDS-th instruction of each ISA from the SHARD-th. The
      instructions are searched in WORKER-COUNT workers at once (WORKER-MAP)"
     (with-a32-x86
-      (let ((memos (make-hash-table :test 'equal)))
+      (let ((memos (make-hash-table :test 'equal)) (*write-contract* #'a32-write-contract))
         (when (> (worker-count) 1)
           (funcall *tile-source*))      ; the tiles made once before the workers start
         (worker-map (lambda (x)
@@ -443,7 +471,9 @@
              (itstate (or (cdr (assoc 'itstate assume)) 0))
              (cond (a32-cond-field insn))
              (fields (append (remove 'itstate assume :key #'car) (and cond (list (cons cond 14))))))
-        (verify-plans insn writes samples :guards guards :assume fields
+        (verify-plans insn writes samples :guards (strip-contract-guards guards) :assume fields
+                      ;; the flags a variant leaves out under its contract: dead, so not compared
+                      :dead (contract-dead-masks guards)
                       :host (isel-host :x86) :slots *a32-slots*
                       :statics (list (cons 'itstate itstate)) :bytes (a32-pc-len insn) :registers 15
                       :slot-value (lambda (name v)

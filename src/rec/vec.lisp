@@ -123,14 +123,14 @@
 (defun rec-vcount (g)
   "record a use of 128-bit guest GPR G during pass 1"
   (declare (type u8 g))
-  (when (and (< g 128) (< (aref *rec-vuses* g) 255))
+  (when (and (= *rec-counting* 1) (< g 128) (< (aref *rec-vuses* g) 255))
     (setf (aref *rec-vuses* g) (+ (aref *rec-vuses* g) 1)))
   nil)
 
 (defun rec-need-vtemps (n)
   "an instruction of the block may take N XMM scratch registers at once"
   (declare (type u8 n))
-  (when (> n *rec-vtemps-max*) (setq *rec-vtemps-max* (min n +rec-nvscratch+)))
+  (when (and (= *rec-counting* 1) (> n *rec-vtemps-max*)) (setq *rec-vtemps-max* (min n +rec-nvscratch+)))
   nil)
 
 (defun rec-choose-vhot ()

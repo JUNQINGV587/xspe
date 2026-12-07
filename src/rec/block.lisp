@@ -15,8 +15,13 @@
 ;;;; instruction no block holds: its run loop always steps it; a MIPS
 ;;;; branch, whose delay slot follows), (rec-block-begin key)
 ;;;; (the mode a block is translated in: a block is keyed by its address and
-;;;; that key, which holds the address), (rec-insn-done insn fallback) (after
-;;;; each instruction of a pass: its static state follows),
+;;;; that key, which holds the address), (rec-block-counted n) (after the
+;;;; first pass read the block's N instructions, before the alias registers
+;;;; are chosen: a glue that counts its instructions from the last, each
+;;;; under what the ones after it leave dead, counts them there -> the
+;;;; block's instructions, N or fewer),
+;;;; (rec-insn-done insn fallback) (after each instruction of a pass: its
+;;;; static state follows),
 ;;;; (rec-block-end-sync at) (the state made exact before the block's end,
 ;;;; AT the address after it), (rec-block-end-pc at) (true when it wrote the
 ;;;; guest's pc for the block's end itself: after a branch whose delay slot
@@ -353,6 +358,7 @@
            (setq end (rec-ends-block-p insn))
            (rec-insn-done insn 0)
            (setq at (wrap 64 (+ at (rec-insn-bytes insn))) n (+ n 1))))))
+    (setq n (rec-block-counted n))
     (rec-choose-hot)
     ;; pass 2: the code
     (rec-block-begin key)

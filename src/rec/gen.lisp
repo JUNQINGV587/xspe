@@ -1349,10 +1349,24 @@
             ,@emit
             (rec-seed-join ,slow insn))))))
 
+  (defun gen-guard (g)
+    "a variant's guard G as the translator tests it: a field test as it is;
+     a contract (isel's (dead-fields SLOT MASK): the bits MASK of SLOT a
+     later instruction of the block writes before anything reads them) as
+     REC-FIELD-DEAD-P of the instruction's dead fields (*REC-DEAD-FIELDS*)"
+    (if (isel::contract-guard-p g)
+        (destructuring-bind (slot mask) (cdr g)
+          (unless (member slot *rec-note-slots*)
+            (error "a variant's contract ~S names the slot ~S, which the glue does not follow (*REC-NOTE-SLOTS* ~S)"
+                   g slot *rec-note-slots*))
+          `(rec-field-dead-p (rec-state-off ,slot) ,mask))
+        g))
+
   (defun gen-emitter (fn insn variants)
     "(FN insn emit) for INSN's VARIANTS ((cost guards writes assume) ...):
      the first whose guards hold emits (EMIT) or counts its registers -> t;
-     none -> nil"
+     none -> nil. A variant under a contract counts itself when it emits
+     (*REC-CONTRACT-NATIVES*)"
     (let ((fields (insn-fields insn)) (isel::*prove-isa* (insn-isa insn)))
       `(defun ,fn (insn emit)
          (declare (type u32 insn) (ignorable insn))
@@ -1364,13 +1378,15 @@
              ,@(loop for v in variants
                      when (variant-fits-p v)
                        collect (multiple-value-bind (emit count vars) (gen-variant (third v))
-                                 (let ((seeds (remove-if-not #'isel::seed-guard-p (second v))))
-                                   `((and ,@(remove-if #'isel::seed-guard-p (second v)))
+                                 (let ((seeds (remove-if-not #'isel::seed-guard-p (second v)))
+                                       (contract (some #'isel::contract-guard-p (second v))))
+                                   `((and ,@(mapcar #'gen-guard (remove-if #'isel::seed-guard-p (second v))))
                                      (if emit
                                          (let ,(mapcar (lambda (v) `(,(car v) 0)) vars)
                                            (declare ,@(mapcar (lambda (v) `(type ,(cdr v) ,(car v))) vars)
                                                     (ignorable ,@(mapcar #'car vars)))
                                            (rec-begin-insn)
+                                           ,@(and contract '((setq *rec-contract-natives* (+ *rec-contract-natives* 1))))
                                            ,@(and (variant-vec-p v) '((rec-vec-begin)))
                                            ,@(if seeds (seeded-emit seeds emit) emit))
                                          (progn ,@count))

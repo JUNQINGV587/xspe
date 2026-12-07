@@ -302,7 +302,7 @@
       (and acc (fboundp acc) (symbol-function acc))))
 
   (defun verify-plans (insn plans samples &key guards assume traps host (image #'identity) slots files
-                                                statics slot-value bytes registers clobbered)
+                                                statics slot-value bytes registers clobbered dead)
     "-> how many of SAMPLES random runs (header) of guest instruction INSN
      its PLANS ((target . plan) ..., of HOST's tiles: a host table) do alike,
      and how many the plans applied to (a static choice may leave the
@@ -319,7 +319,9 @@
      not all fields of its instructions (read through a variable);
      CLOBBERED (names): sampled registers the plans may leave changed (a
      host layer's clobbers: the guest's value there is not covered), not
-     compared"
+     compared; DEAD ((slot . mask) ...): bits of slots the plans leave as
+     they were though the guest writes them (the fields a variant made under
+     a contract leaves out, search.lisp), not compared"
     (let* ((isa (insn-isa insn))
            (gpr (gpr-file isa)) (gname (core::rf-name gpr)) (gw (state-width isa gname))
            ;; an ISA without register fields (the 6502's A, X, Y): its whole file
@@ -572,7 +574,12 @@
                                           (insn-name insn) (car (car e)) (cdr (car e)))))
                                ;; every sampled register: a target its plan's value, the rest as it was
                                (dolist (x state)
-                                 (let ((e (assoc (car x) expect :test #'equal)) (got (actual (car x))))
+                                 (let* ((e (assoc (car x) expect :test #'equal))
+                                        (dm (cdr (assoc (car (car x)) dead
+                                                        :test (lambda (a b) (string= a (symbol-name b))))))
+                                        (got (if dm (logand (actual (car x)) (lognot dm)) (actual (car x))))
+                                        (e (if (and e dm) (cons (car e) (logand (cdr e) (lognot dm))) e))
+                                        (x (if dm (cons (car x) (logand (cdr x) (lognot dm))) x)))
                                    (unless (if (and (not e)
                                                     (or (member (car (car x)) clobbered
                                                                 :test (lambda (a b) (string= a (symbol-name b))))

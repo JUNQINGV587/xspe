@@ -271,7 +271,18 @@ one front-end per pair:
   in normal form), the e-graph (`egraph-strategy`) or CEGIS
   (`synth-strategy`). `ppu-x86-search` takes the strategy (`ppu-eg-search`
   and `ppu-synth-variants` are its e-graph and CEGIS calls); the MIPS and
-  RV64 pairs search through it too;
+  RV64 pairs search through it too. A block's liveness is one of the
+  search's inputs (xspe#329): a pair names the writes a block may find dead
+  and the contract under which each is (`*write-contract*`: AArch32's
+  flags, `a32-write-contract`). A case with such writes is first a variant
+  without any of them, their contracts `(dead-fields SLOT MASK)` among its
+  guards (`case-variants`), and a case one of whose such writes has no plan
+  is a variant without that one, under its contract. The recompiler tests
+  those guards when it translates
+  (the flags a later instruction of the block writes before anything reads
+  them, [rec.md](rec.md), "AArch32"); every write the variant keeps is
+  checked and proved as any other, and the proofs leave the dropped one
+  out (`contract-dropped-p`);
 * `front.lisp`: the generic front of a DEFINSN guest on a host table, from
   its declarations alone ("The generic front", below); the PowerPC, the SPU
   and A64 on x86-64 are its clients (`ppcx86.lisp`, `spux86.lisp`,

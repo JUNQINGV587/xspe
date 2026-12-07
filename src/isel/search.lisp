@@ -18,12 +18,52 @@
 ;;;;
 ;;;; under the cover's hooks as the pair bound them (WITH-ISEL-HOST and its
 ;;;; guest's).
+;;;;
+;;;; A block's liveness is an input of the search too (xspe#329): a pair may
+;;;; say which writes a block may find dead (*WRITE-CONTRACT*: AArch32's
+;;;; flags), each with the contract under which it is, a guard the
+;;;; recompiler tests when it translates (CONTRACT-GUARD-P). A case with
+;;;; such writes is first a variant without any of them, under all their
+;;;; contracts (where they are all dead, nothing computes them); and one of
+;;;; them that has no plan leaves the case a variant without it, its
+;;;; contract among its guards, so the instruction is native where a later
+;;;; one of its block writes that place before anything reads it, and
+;;;; interpreted elsewhere. Every write a variant keeps is planned and
+;;;; proved as any other.
 
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(search-variants cover-strategy normal-cover-strategy egraph-strategy synth-strategy one-write-result
-            eg-tile *eg-rounds* *eg-limit* *p2-egraph-fuse-enabled* p2-feg-candidates))
+            eg-tile *eg-rounds* *eg-limit* *p2-egraph-fuse-enabled* p2-feg-candidates
+            *write-contract* contract-guard-p contract-dropped-p contract-dead-masks strip-contract-guards
+            dead-fields))
+
+  (defvar *write-contract* nil
+    "nil, or the pair's (target) -> the contract under which a block may
+     leave TARGET's write out, (dead-fields SLOT MASK): the bits MASK of
+     SLOT, which no later instruction of the block reads before one writes
+     them (the recompiler's REC-FIELD-DEAD-P), or nil when it may not")
+
+  (defun contract-guard-p (g) (and (consp g) (eq (car g) 'dead-fields)))
+
+  (defun strip-contract-guards (guards)
+    "GUARDS without their contracts: the field tests a proof or a sample holds"
+    (remove-if #'contract-guard-p guards))
+
+  (defun contract-dead-masks (guards)
+    "((slot . mask) ...): the bits of each slot GUARDS' contracts say are dead, every slot once"
+    (let ((out nil))
+      (dolist (g guards (nreverse out))
+        (when (contract-guard-p g)
+          (let ((e (assoc (second g) out)))
+            (if e (setf (cdr e) (logior (cdr e) (third g))) (push (cons (second g) (third g)) out)))))))
+
+  (defun contract-dropped-p (target guards contract)
+    "is TARGET a write a variant of GUARDS leaves out, its contract (CONTRACT's
+     for it) among them?"
+    (let ((g (and contract (funcall contract target))))
+      (and g (member g guards :test #'equal) t)))
 
   (defvar *p2-egraph-fuse-enabled* t
     "When non-nil, COVER-STRATEGY also tries FUSE-SIMPLIFY-DEMANDED and the
@@ -36,11 +76,14 @@
      giving it, called once when a strategy or the variant needs it) whose
      every write STRATEGY ((target expr assume guards-fn) -> cost and plan,
      a nil cost when it has none, and the tree cover's own cost and plan when
-     the search engines replaced them) plans"
+     the search engines replaced them) plans, or leaves out under its
+     contract (*WRITE-CONTRACT*), which joins the variant's guards. A case
+     with writes under a contract is first a variant without any of them,
+     under all their contracts (CASE-VARIANTS)"
     (let ((variants nil) (*static-memo* (make-hash-table :test 'eq)) (*uwidth-memo* (make-hash-table :test 'eq)))
       (dolist (item (funcall front insn) (nreverse variants))
         (destructuring-bind (assume effects guards &optional seed-guards) item
-          (let* ((writes nil) (cost 0) (writes0 nil) (cost0 0) (ok t) (known :unset)
+          (let* ((planned nil) (ok t) (known :unset)
                  (guards-fn (lambda ()
                               (when (eq known :unset)
                                 (setq known (if (functionp guards) (funcall guards) guards)))
@@ -48,24 +91,43 @@
             (dolist (e effects)
               (when ok
                 (multiple-value-bind (c plan c0 plan0) (funcall strategy (car e) (cdr e) assume guards-fn)
-                  (if c
-                      (progn (incf cost c) (push (cons (car e) plan) writes)
-                             (incf cost0 (or c0 c)) (push (cons (car e) (if c0 plan0 plan)) writes0))
-                      (setq ok nil)))))
+                  (let ((contract (and *write-contract* (funcall *write-contract* (car e)))))
+                    (cond (c (push (list (car e) c plan (or c0 c) (if c0 plan0 plan) contract) planned))
+                          (contract (push (list (car e) nil nil nil nil contract) planned))
+                          (t (setq ok nil)))))))
             (when ok
-              (setq writes (nreverse writes) writes0 (nreverse writes0))
-              ;; a subplan several writes or forms read is computed once (tile.lisp), so the
-              ;; engines' cheaper plan for one write may cost the variant a subplan the
-              ;; cover's plans shared: the variant keeps whichever is cheaper whole
-              (setq cost (- cost (writes-share-saving writes #'write-kind)))
-              (unless (equal writes0 writes)
-                (let ((c0 (- cost0 (writes-share-saving writes0 #'write-kind))))
-                  (when (< c0 cost) (setq cost c0 writes writes0))))
-              ;; a seed's guard (front.lisp) after the field tests: the strategies never saw it
-              (push (list cost (append (funcall guards-fn) seed-guards
-                                       (mapcan (lambda (w) (plan-static-guards (cdr w))) writes))
-                          writes assume)
-                    variants)))))))
+              (dolist (v (case-variants (nreverse planned)))
+                (destructuring-bind (kept contracts) v
+                  (push (case-variant kept contracts assume (funcall guards-fn) seed-guards) variants)))))))))
+
+  (defun case-variants (planned)
+    "the variants of a case whose writes PLANNED ((target cost plan cost0 plan0 contract) ..., a nil cost
+     where the strategy has no plan, and then a contract) give, as (kept contracts): the one without every
+     write under a contract, when there is one, then the one with every write planned (the case itself, or
+     without the writes it has no plan for, under their contracts) when that differs"
+    (let* ((unplanned (remove-if #'second planned))
+           (all-out (and (some #'sixth planned)
+                         (list (remove-if #'sixth planned) (mapcar #'sixth (remove-if-not #'sixth planned)))))
+           (most (list (remove-if-not #'second planned) (mapcar #'sixth unplanned))))
+      (if (and all-out (not (equal (first all-out) (first most))))
+          (list all-out most)
+          (list most))))
+
+  (defun case-variant (kept contracts assume guards seed-guards)
+    "the variant (cost guards writes assume) of the writes KEPT ((target cost plan cost0 plan0 contract) ...),
+     the others left out under CONTRACTS, after the case's GUARDS and SEED-GUARDS"
+    (let* ((writes (mapcar (lambda (k) (cons (first k) (third k))) kept))
+           (writes0 (mapcar (lambda (k) (cons (first k) (fifth k))) kept))
+           ;; a subplan several writes or forms read is computed once (tile.lisp), so the
+           ;; engines' cheaper plan for one write may cost the variant a subplan the
+           ;; cover's plans shared: the variant keeps whichever is cheaper whole
+           (cost (- (reduce #'+ (mapcar #'second kept) :initial-value 0) (writes-share-saving writes #'write-kind))))
+      (unless (equal writes0 writes)
+        (let ((c0 (- (reduce #'+ (mapcar #'fourth kept) :initial-value 0) (writes-share-saving writes0 #'write-kind))))
+          (when (< c0 cost) (setq cost c0 writes writes0))))
+      ;; a seed's guard (front.lisp) after the field tests: the strategies never saw it
+      (list cost (append guards seed-guards (mapcan (lambda (w) (plan-static-guards (cdr w))) writes) contracts)
+            writes assume)))
 
   (defun write-kind (target)
     "the cover's kind of a write to TARGET: the host table's :write-kind's

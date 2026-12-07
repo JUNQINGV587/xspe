@@ -14,6 +14,12 @@
 @   24h  the sum of a loop in IWRAM whose MOVS r0, #k a DMA at each horizontal blank writes as the loop runs: what
 @        the interpreter sums (gba_rec_same)
 @   28h  MOVEQ after CMP sets Z and an ADDSNE that does not run: 1, it ran (CMP's Z kept, though ADDSNE writes Z)
+@   2Ch  Thumb's NEGS (its V has no plan) native, its flags dead (the ADDS after it writes them): -5 + 1, FFFFFFFCh
+@   30h  NEGS of 80000000h where a BVS reads its V (1, the negation overflows), interpreted, its block ended
+@        there: 1, the branch taken
+@   34h  LDREQ, interpreted, after CMP sets Z, an ADDS after it writing the flags again: the word it loads,
+@        12345678h (CMP's Z put in the CPSR: the interpreter reads it)
+@   38h  ADCS after an ADDS that sets C, whose N and Z a MOVS writes again (their commits left out, C's kept): 1
 @ gba_rec_same runs it, and the other cartridges here, interpreted and recompiled: every line they say but the
 @ recompiler's counts is the same, the frames' hashes and the state's hash too.
         .syntax unified
@@ -55,6 +61,15 @@ main:
         addsne  r0, r0, #1              @ not run: Z stays set
         moveq   r3, #1
         str     r3, [r11, #0x28]
+        @ an interpreted instruction reads every flag: LDREQ's Z is CMP's, though the ADDS after them writes Z
+        adr     r4, word_12345678
+        mov     r1, #0
+        msr     cpsr_f, #0              @ Z clear in the CPSR; MSR ends a block
+        mov     r0, #0
+        cmp     r0, #0
+        ldreq   r1, [r4]
+        adds    r6, r0, #1
+        str     r1, [r11, #0x34]
         @ a Thumb function in IWRAM, run, then changed by a store and by DMA3, run after each
         ldr     r4, =0x03001000
         ldr     r0, thumb_func
@@ -105,6 +120,8 @@ main:
         bne     1b
         adr     r0, thumb_part + 1
         bx      r0
+word_12345678:
+        .word   0x12345678
 thumb_func:
         .short  0x2001                  @ MOVS r0, #1
         .short  0x4770                  @ BX LR
@@ -137,6 +154,28 @@ thumb_part:
         subs    r5, #1
         bne     3b
         str     r0, [r2, #0x1C]
+        @ NEGS, its flags dead: native only under that contract (isel's dead-fields)
+        movs    r0, #5
+        negs    r0, r0
+        adds    r0, #1
+        str     r0, [r2, #0x2C]
+        @ the same where BVS reads its V: interpreted, and the block ends there
+        movs    r0, #1
+        lsls    r0, r0, #31
+        negs    r0, r0
+        bvs     5f
+        movs    r3, #0
+        b       6f
+5:      movs    r3, #1
+6:      str     r3, [r2, #0x30]
+        @ ADDS's N and Z dead (MOVS writes them), its C and V live (ADCS reads the CPSR)
+        movs    r0, #1
+        lsls    r0, r0, #31
+        adds    r0, r0, r0
+        movs    r1, #2
+        movs    r3, #0
+        adcs    r3, r3
+        str     r3, [r2, #0x38]
         ldr     r0, =0x600D600D
         str     r0, [r2, #0x20]
 4:      b       4b

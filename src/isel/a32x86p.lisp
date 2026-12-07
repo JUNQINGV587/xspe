@@ -10,7 +10,10 @@
 ;;;; (two fields with one value name one register); else the variant's own
 ;;;; register numbers are assumed too ("pinned"). ITSTATE, a static value
 ;;;; of the variant, is pinned always: the recompiler gives the plan the
-;;;; ITSTATE of its translation.
+;;;; ITSTATE of its translation. A variant made under a contract
+;;;; (search.lisp's *WRITE-CONTRACT*: a flag its block finds dead) is proved
+;;;; on the writes it keeps; the one it leaves out is the recompiler's
+;;;; liveness to keep right.
 
 (in-package :isel)
 
@@ -18,16 +21,22 @@
   (export '(prove-a32-x86 prove-a32-conds print-a32-x86-proofs))
 
   (defun a32-proof-effects (insn guards writes assume itstate)
-    "-> the guest's writes for the proof, and an extra assumption (nil, or
-     the variant's field values when the writes need them: pinned)"
+    "-> the guest's writes for the proof, those the variant leaves out under
+     its contract left out too, and an extra assumption (nil, or the
+     variant's field values when the writes need them: pinned)"
     (let ((loose (remove-if-not (lambda (a) (or (guest-flag-field-p insn (car a)) (= (cdr a) 0))) assume))
           (targets (mapcar #'car writes)))
-      (multiple-value-bind (e static) (a32-effects insn loose itstate #'identity)
-        (if (and (not (eq e :fail)) (equal (mapcar #'car e) targets)
-                 (every (lambda (g) (member g guards :test #'equal)) static))
-            (values e nil)
-            (values (a32-effects insn assume itstate #'identity)
-                    `(and ,@(mapcar (lambda (a) `(= ,(car a) ,(cdr a))) assume)))))))
+      (flet ((kept (e)
+               (if (eq e :fail)
+                   e
+                   (remove-if (lambda (w) (contract-dropped-p (car w) guards #'a32-write-contract)) e))))
+        (multiple-value-bind (e static) (a32-effects insn loose itstate #'identity)
+          (let ((e (kept e)))
+            (if (and (not (eq e :fail)) (equal (mapcar #'car e) targets)
+                     (every (lambda (g) (member g guards :test #'equal)) static))
+                (values e nil)
+                (values (kept (a32-effects insn assume itstate #'identity))
+                        `(and ,@(mapcar (lambda (a) `(= ,(car a) ,(cdr a))) assume)))))))))
 
   (defun prove-a32-variant (isa name variant)
     "-> the status of VARIANT of instruction NAME of ISA, and whether it was pinned"
@@ -43,7 +52,8 @@
               (list :unsupported "symexec gives other writes")
               (values (prove-writes effects writes :host (isel-host :x86)
                                                    :fields (a32-field-widths insn) :slots *a32-slots*
-                                                   :assume `(and (= itstate ,itstate) ,@guards ,@(and pin (list pin)))
+                                                   :assume `(and (= itstate ,itstate) ,@(strip-contract-guards guards)
+                                                                 ,@(and pin (list pin)))
                                                    :isa 'isa.a32::a32)
                       pin))))))
 

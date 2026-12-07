@@ -38,5 +38,5 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (setq *rec-statics* '((isel::itstate *rec-itstate*))
-        ;; the flags' liveness in a block (a32x86.lisp, REC-DEAD-FIELDS)
+        ;; the flags' liveness in a block (a32x86.lisp, REC-BLOCK-COUNTED)
         *rec-note-slots* '(isel::cpsr)))

@@ -422,6 +422,7 @@
 (defun rec-insn-bytes (insn) (declare (type u32 insn) (ignore insn)) 4)
 (defun rec-insn-done (insn fallback) (declare (type u32 insn) (type u8 fallback) (ignore insn fallback)) nil)
 (defun rec-block-end-sync (at) (declare (type u64 at) (ignore at)) nil)
+(defun rec-block-counted (n) (declare (type u32 n)) n)
 
 ;;; ---- the load delay ---------------------------------------------------------------------------------
 

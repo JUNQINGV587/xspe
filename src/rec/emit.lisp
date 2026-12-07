@@ -386,22 +386,25 @@
       (rec-store-u64 off v)
       (rec-x86-ctx-imm (rec-form mov.r/m32.imm32) off (wrap 32 v))))
 
-;; A guest's glue may follow the fields of one state slot through a block (*REC-TRACK-OFF*: AArch32's CPSR, its
-;; flags): each instruction's count pass notes the fields it writes and whether it reads the slot (gen.lisp, for
-;; the slots of *REC-NOTE-SLOTS*), and the glue gives the instruction it emits the fields whose commit is left out
-;; (*REC-DEAD-FIELDS*): a later instruction of the block writes them before anything reads them.
-(declaim (type u32 *rec-track-off* *rec-noted-writes* *rec-dead-fields*) (type u8 *rec-noted-read*)
-         (type u64 *rec-field-commits* *rec-field-dead*))
+;; A guest's glue may follow some fields of one state slot through a block (*REC-TRACK-OFF*, *REC-TRACK-MASK*:
+;; AArch32's CPSR, its flags): each instruction's count notes the fields it writes and whether it reads the slot
+;; (gen.lisp, for the slots of *REC-NOTE-SLOTS*), and the glue gives the instruction it counts and emits the
+;; fields no later instruction of the block reads before one writes them (*REC-DEAD-FIELDS*): their commits are
+;; left out, and a variant made under the contract that they are dead (gen.lisp's GEN-GUARD) may be chosen.
+(declaim (type u32 *rec-track-off* *rec-track-mask* *rec-noted-writes* *rec-dead-fields*) (type u8 *rec-noted-read*)
+         (type u64 *rec-field-commits* *rec-field-dead* *rec-contract-natives*))
 (defparameter *rec-track-off* #xFFFFFFFF "the offset of the slot a guest's glue follows, #xFFFFFFFF: none")
-(defparameter *rec-noted-writes* 0 "the bits of that slot the instruction counted last writes as fields")
+(defparameter *rec-track-mask* 0 "the bits of that slot it follows")
+(defparameter *rec-noted-writes* 0 "the followed bits of that slot the instruction counted last writes as fields")
 (defparameter *rec-noted-read* 0 "1: the instruction counted last reads that slot")
-(defparameter *rec-dead-fields* 0 "the bits of that slot whose commit the instruction being emitted leaves out")
+(defparameter *rec-dead-fields* 0 "the followed bits of that slot dead after the instruction counted or emitted")
 (defparameter *rec-field-commits* 0 "fields of that slot committed, in the blocks translated")
 (defparameter *rec-field-dead* 0 "fields of that slot whose commit was left out")
+(defparameter *rec-contract-natives* 0 "instructions emitted by a variant made under a contract (dead fields)")
 
 (defun rec-note-field-write (off mask)
   (declare (type u32 off mask))
-  (when (= off *rec-track-off*) (setq *rec-noted-writes* (logior *rec-noted-writes* mask)))
+  (when (= off *rec-track-off*) (setq *rec-noted-writes* (logior *rec-noted-writes* (logand mask *rec-track-mask*))))
   nil)
 
 (defun rec-field-dead-p (off mask)
@@ -628,18 +631,23 @@
       (when (and (= (aref *rec-scratch* i) r) (logbitp i *rec-alias-scratch*)) (setq a t)))
     a))
 
+(declaim (type u8 *rec-counting*))
+(defparameter *rec-counting* 1
+  "0 while a glue asks an emitter only whether an instruction is native and what it notes (a32x86.lisp's
+   liveness), counting none of its registers")
+
 (defun rec-count (g)
   "count a use of guest GPR G (the translator's first pass; none for a
    loaded value, g 64 and up)"
   (declare (type u8 g))
-  (when (and (< g (rec-ngprs)) (< (aref *rec-uses* g) 255))
+  (when (and (= *rec-counting* 1) (< g (rec-ngprs)) (< (aref *rec-uses* g) 255))
     (setf (aref *rec-uses* g) (+ (aref *rec-uses* g) 1)))
   nil)
 
 (defun rec-need-temps (n)
   "an instruction of the block may take N scratch registers (the first pass)"
   (declare (type u8 n))
-  (when (> n *rec-temps-max*) (setq *rec-temps-max* (min n +rec-nscratch+)))
+  (when (and (= *rec-counting* 1) (> n *rec-temps-max*)) (setq *rec-temps-max* (min n +rec-nscratch+)))
   nil)
 
 (defun rec-gpr-in (g)
