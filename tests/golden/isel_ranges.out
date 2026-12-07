@@ -36,4 +36,5 @@ the same where (< k 32) holds: ((C BIT-FIELD WORD 20 6))
 (ldb (byte 4 0) c) there: :FAIL
 the same where it does not: :FAIL
 an (ldb (byte 5 0) x) is matched as written: ((C . X))
+range of (1- (ash 1 sh)), sh a 5-bit field: (0 2147483647)
 [exit 0]

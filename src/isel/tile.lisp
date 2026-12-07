@@ -741,6 +741,10 @@
                  (incf lo l) (incf hi h)))))
           ((and (eq (car x) '-) (= (length x) 2))
            (multiple-value-bind (l h) (const-range (second x)) (and l (values (- h) (- l)))))
+          ;; one less or one more: a mask of a field's width, (1- (ash 1 n))
+          ((and (member (car x) '(1- 1+)) (= (length x) 2))
+           (let ((d (if (eq (car x) '1-) -1 1)))
+             (multiple-value-bind (l h) (const-range (second x)) (and l (values (+ l d) (+ h d))))))
           ((eq (car x) '-)
            (multiple-value-bind (lo hi) (const-range (second x))
              (and lo
@@ -979,6 +983,103 @@
                     (open-p (x) (and (not (static-p x)) (not (uwidth x)))))
                (cond ((and (bounded b) (open-p a)) (push `(logand (wrap 64 ,a) ,b) out))
                      ((and (bounded a) (open-p b)) (push `(logand ,a (wrap 64 ,b)) out))))))
+         ;; a count of leading zeros reads its operand's low n bits: of a wider value (a 64-bit register
+         ;; counted as a word), those bits
+         (when (and (eq (car expr) 'clz) (= (length expr) 3) (integerp (second expr)) (not (static-p (third expr)))
+                    (not (let ((w (uwidth (third expr)))) (and w (<= w (second expr))))))
+           (push `(clz ,(second expr) (wrap ,(second expr) ,(third expr))) out))
+         ;; the high part of a wider value: (wrap k (ash x (- p))) reads x's bits p to p+k-1, which are
+         ;; x's low k+p bits shifted down (the high word of a product of two words)
+         (when (and (eq (car expr) 'wrap) (integerp (second expr)) (consp (third expr)) (eq (car (third expr)) 'ash)
+                    (= (length (third expr)) 3) (integerp (third (third expr))) (< (third (third expr)) 0))
+           (let* ((k (second expr)) (x (second (third expr))) (n (third (third expr))) (w (- k n)))
+             (when (and (<= w 64) (not (static-p x)) (not (let ((u (uwidth x))) (and u (<= u w)))))
+               (push `(ash (wrap ,w ,x) ,n) out))))
+         ;; and the signed one: (sext k (ash x (- p))) is x's low k+p bits, read as signed, shifted down
+         ;; (the high word of a product of two signed words: IMUL, then SAR)
+         (when (and (eq (car expr) 'wrap) (eql (second expr) 64) (consp (third expr)) (eq (car (third expr)) 'sext)
+                    (integerp (second (third expr))) (consp (third (third expr)))
+                    (eq (car (third (third expr))) 'ash) (= (length (third (third expr))) 3)
+                    (integerp (third (third (third expr)))) (< (third (third (third expr))) 0))
+           (let* ((k (second (third expr))) (sh (third (third expr))) (x (second sh)) (n (third sh)) (w (- k n)))
+             (when (and (<= w 64) (not (static-p x)))
+               (push `(wrap 64 (ash (sext ,w (wrap ,w ,x)) ,n)) out))))
+         ;; a signed value narrower than the register, shifted: the register that holds it sign-extended
+         ;; (a word shifted right algebraically: MOVSXD, then SAR)
+         (when (and (eq (car expr) 'wrap) (eql (second expr) 64) (consp (third expr)) (eq (car (third expr)) 'ash)
+                    (= (length (third expr)) 3) (consp (second (third expr))) (eq (car (second (third expr))) 'sext)
+                    (integerp (second (second (third expr)))) (< (second (second (third expr))) 64)
+                    (not (static-p (third (second (third expr))))))
+           (push `(wrap 64 (ash (sext 64 (wrap 64 ,(second (third expr)))) ,(third (third expr)))) out))
+         ;; a rotate by a count known when the code runs: the value shifted up by the count and down by
+         ;; the rest, n - count (n for a count of 0, where a shift of the n-bit value in a wider register
+         ;; gives 0), cut to n bits. The count is at most n - 1 (its width says so): ROTL takes it modulo n
+         (when (and (eq (car expr) 'rotl) (= (length expr) 4) (integerp (second expr)) (<= (second expr) 64)
+                    (not (static-p (fourth expr))))
+           (let* ((n (second expr)) (x (third expr)) (c (fourth expr)) (cw (uwidth c))
+                  (v (if (let ((u (uwidth x))) (and u (<= u n))) x `(wrap ,n ,x)))
+                  ;; the register the count is the low bits of, when it is written so
+                  (r (if (and (consp c) (eq (car c) 'bit-field) (eql (third c) 0) (eql (fourth c) 6)
+                              (let ((u (uwidth (second c)))) (and u (<= u 64))))
+                         (second c)
+                         c)))
+             (when (and cw (<= (ash 1 cw) n))
+               (push (if (= n 64)
+                         ;; in a 64-bit register the shifts take their counts modulo 64: down by -count
+                         `(logior (wrap 64 (ash ,v ,c)) (ash ,v (- (bit-field (wrap 64 (- ,r)) 0 6))))
+                         `(wrap ,n (logior (wrap 64 (ash ,v ,c)) (ash ,v (- (- ,n ,c))))))
+                     out))))
+         ;; a flag that two tests make, (b2i (and p q)) as IF-FORMS writes it: q's flag where p holds
+         (when (and (eq (car expr) 'b2i) (= (length expr) 2) (consp (second expr)) (eq (car (second expr)) 'if)
+                    (= (length (second expr)) 4) (null (fourth (second expr))))
+           (push `(if ,(second (second expr)) (b2i ,(third (second expr))) 0) out))
+         ;; a value sign-extended from bit k, masked by a mask never negative and narrower than k bits: the
+         ;; value itself masked (the bits such a mask reads are the same in both: the PowerPC's carry of an
+         ;; algebraic shift by an immediate)
+         (when (and (eq (car expr) 'logand) (= (length expr) 3))
+           (flet ((narrow (s m)
+                    (and (consp s) (eq (car s) 'sext) (integerp (second s)) (not (static-p (third s)))
+                         (multiple-value-bind (lo hi) (const-range m)
+                           (and lo hi (>= lo 0) (< hi (ash 1 (second s))))))))
+             (cond ((narrow (second expr) (third expr)) (push `(logand ,(third (second expr)) ,(third expr)) out))
+                   ((narrow (third expr) (second expr)) (push `(logand ,(second expr) ,(third (third expr))) out)))))
+         ;; whether a value has a 1 bit below bit k, k known when the code runs and any k from 64 up
+         ;; meaning every bit (what a shift down by k loses: the PowerPC's carry of an algebraic shift),
+         ;; as the value with its bits from k up cleared (BMI2's BZHI reads its index so); the value a
+         ;; 64-bit pattern or a signed one of 64 bits or fewer, which is 0 when its low 64 bits are
+         (when (and (eq (car expr) 'b2i) (= (length expr) 2) (consp (second expr)) (eq (car (second expr)) '/=)
+                    (= (length (second expr)) 3) (eql (third (second expr)) 0))
+           (let ((e (second (second expr))))
+             (when (and (consp e) (eq (car e) 'if) (= (length e) 4) (consp (second e)) (eq (car (second e)) '>=)
+                        (eql (third (second e)) 64))
+               (let ((k (second (second e))) (v (third e)) (low (fourth e)))
+                 (when (and (not (static-p k)) (let ((u (uwidth k))) (and u (<= u 8)))
+                            (equal low `(logand ,v (1- (ash 1 ,k))))
+                            (or (let ((u (uwidth v))) (and u (<= u 64)))
+                                (and (consp v) (eq (car v) 'sext) (integerp (second v)) (<= (second v) 64))))
+                   (let ((v64 (if (let ((u (uwidth v))) (and u (<= u 64))) v `(wrap 64 ,v))))
+                     (push `(b2i (/= (if (< (wrap 8 ,k) 64)
+                                         (wrap 64 (dpb 0 (byte (- 64 (wrap 8 ,k)) (wrap 8 ,k)) ,v64))
+                                         ,v64)
+                                     0))
+                           out)))))))
+         ;; a 64-bit shift by a count of 7 bits (the PowerPC's doubleword shifts: 64 to 127 shift
+         ;; everything out) is the shift by its low 6 bits where bit 6 is clear, else nothing of the value:
+         ;; 0, or the sign in every bit for an algebraic shift down
+         (let* ((inner (if (and (eq (car expr) 'wrap) (eql (second expr) 64)) (third expr) expr))
+                (count (and (consp inner) (eq (car inner) 'ash) (= (length inner) 3) (third inner)))
+                (down (and (consp count) (eq (car count) '-) (= (length count) 2)))
+                (c7 (if down (second count) count)))
+           (when (and (consp c7) (eq (car c7) 'bit-field) (eql (third c7) 0) (eql (fourth c7) 7)
+                      (not (static-p (second c7))))
+             (let* ((v (second inner)) (r (second c7)) (c6 `(bit-field ,r 0 6))
+                    (signed (and (consp v) (eq (car v) 'sext) (eql (second v) 64)))
+                    (unsigned (let ((u (uwidth v))) (and u (<= u 64)))))
+               (flet ((shift (c) (let ((e `(ash ,v ,(if down `(- ,c) c)))) (if (eq inner expr) e `(wrap 64 ,e)))))
+                 (cond ((and down signed (not (eq inner expr)))
+                        (push `(if (= (bit-at ,r 6) 1) (wrap 64 (ash ,v -63)) ,(shift c6)) out))
+                       ((and unsigned (or down (not (eq inner expr))))
+                        (push `(if (= (bit-at ,r 6) 1) 0 ,(shift c6)) out)))))))
          ;; a halfword byte swap: the word's, shifted down (MOVZX, BSWAP r32, SHR)
          (when (and (eq (car expr) 'bswap) (eql (second expr) 16)
                     (uwidth (third expr)) (<= (uwidth (third expr)) 16))

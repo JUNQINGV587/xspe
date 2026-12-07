@@ -69,6 +69,68 @@
 (show "the count masked to 4 bits (false)"
       (prove-same '(ash (wrap 32 (:reg a)) (- (logand (:reg b) 31)))
                   '(ash (wrap 32 (:reg a)) (- (logand (:reg b) 15)))))
+;; the identities the cover takes of the core vocabulary for the PPU's counts, high words, rotates and
+;; shifts (tile.lisp, VOCABULARY-ALTERNATIVES), each for every input, and a wrong one beside it
+(show "a count of leading zeros of a word reads the low word"
+      (prove-same '(clz 32 (:reg a)) '(clz 32 (wrap 32 (:reg a)))))
+(show "the high word of a product of two words = the 64-bit product shifted down"
+      (prove-same '(wrap 32 (ash (* (wrap 32 (:reg a)) (wrap 32 (:reg b))) -32))
+                  '(ash (wrap 64 (* (wrap 32 (:reg a)) (wrap 32 (:reg b)))) -32)))
+(show "  of two signed words, sign-extended = that product shifted down algebraically"
+      (prove-same '(wrap 64 (sext 32 (ash (* (sext 32 (:reg a)) (sext 32 (:reg b))) -32)))
+                  '(wrap 64 (ash (sext 64 (wrap 64 (* (sext 32 (:reg a)) (sext 32 (:reg b))))) -32))))
+(show "  shifted down as unsigned (false)"
+      (prove-same '(wrap 64 (sext 32 (ash (* (sext 32 (:reg a)) (sext 32 (:reg b))) -32)))
+                  '(ash (wrap 64 (* (sext 32 (:reg a)) (sext 32 (:reg b)))) -32)))
+(show "a signed word shifted down = its sign-extended register shifted down"
+      (prove-same '(wrap 64 (ash (sext 32 (:reg a)) (- (bit-field (:reg b) 0 6))))
+                  '(wrap 64 (ash (sext 64 (wrap 64 (sext 32 (:reg a)))) (- (bit-field (:reg b) 0 6))))))
+(show "a 64-bit rotate by a register's low 6 bits = up by it, down by its negation"
+      (prove-same '(rotl 64 (:reg a) (bit-field (:reg b) 0 6))
+                  '(logior (wrap 64 (ash (:reg a) (bit-field (:reg b) 0 6)))
+                           (ash (:reg a) (- (bit-field (wrap 64 (- (:reg b))) 0 6))))))
+(show "  down by the count itself (false)"
+      (prove-same '(rotl 64 (:reg a) (bit-field (:reg b) 0 6))
+                  '(logior (wrap 64 (ash (:reg a) (bit-field (:reg b) 0 6)))
+                           (ash (:reg a) (- (bit-field (:reg b) 0 6))))))
+(show "a 32-bit rotate by a 5-bit count = up by it, down by 32 less it, in a 64-bit register"
+      (prove-same '(rotl 32 (:reg a) (bit-field (:reg b) 0 5))
+                  '(wrap 32 (logior (wrap 64 (ash (wrap 32 (:reg a)) (bit-field (:reg b) 0 5)))
+                                    (ash (wrap 32 (:reg a)) (- (- 32 (bit-field (:reg b) 0 5))))))))
+(show "a doubleword shifted up by a 7-bit count = by 6 bits of it, or 0"
+      (prove-same '(wrap 64 (ash (:reg a) (bit-field (:reg b) 0 7)))
+                  '(if (= (bit-at (:reg b) 6) 1) 0 (wrap 64 (ash (:reg a) (bit-field (:reg b) 0 6))))))
+(show "  shifted down"
+      (prove-same '(ash (:reg a) (- (bit-field (:reg b) 0 7)))
+                  '(if (= (bit-at (:reg b) 6) 1) 0 (ash (:reg a) (- (bit-field (:reg b) 0 6))))))
+(show "  shifted down algebraically: the sign in every bit past the width"
+      (prove-same '(wrap 64 (ash (sext 64 (:reg a)) (- (bit-field (:reg b) 0 7))))
+                  '(if (= (bit-at (:reg b) 6) 1) (wrap 64 (ash (sext 64 (:reg a)) -63))
+                       (wrap 64 (ash (sext 64 (:reg a)) (- (bit-field (:reg b) 0 6)))))))
+(show "  0 past the width (false)"
+      (prove-same '(wrap 64 (ash (sext 64 (:reg a)) (- (bit-field (:reg b) 0 7))))
+                  '(if (= (bit-at (:reg b) 6) 1) 0 (wrap 64 (ash (sext 64 (:reg a)) (- (bit-field (:reg b) 0 6)))))))
+(show "a flag of two tests = the second's flag where the first holds"
+      (prove-same '(b2i (if (< (sext 32 (:reg a)) 0) (/= (logand (:reg b) 7) 0) nil))
+                  '(if (< (sext 32 (:reg a)) 0) (b2i (/= (logand (:reg b) 7) 0)) 0)))
+(show "a 1 bit below bit k, any k from 64 up meaning every bit = the value cleared from bit k up is not 0"
+      (prove-same '(b2i (/= (if (>= k 64) (sext 32 (:reg a)) (logand (sext 32 (:reg a)) (1- (ash 1 k)))) 0))
+                  '(b2i (/= (if (< (wrap 8 k) 64)
+                                (wrap 64 (dpb 0 (byte (- 64 (wrap 8 k)) (wrap 8 k)) (wrap 64 (sext 32 (:reg a)))))
+                                (wrap 64 (sext 32 (:reg a))))
+                            0))
+                  :fields '((k . 7))))
+(show "  cleared from bit k + 1 up (false)"
+      (prove-same '(b2i (/= (if (>= k 64) (sext 32 (:reg a)) (logand (sext 32 (:reg a)) (1- (ash 1 k)))) 0))
+                  '(b2i (/= (if (< (wrap 8 k) 63)
+                                (wrap 64 (dpb 0 (byte (- 63 (wrap 8 k)) (+ (wrap 8 k) 1)) (wrap 64 (sext 32 (:reg a)))))
+                                (wrap 64 (sext 32 (:reg a))))
+                            0))
+                  :fields '((k . 7))))
+(show "a word sign-extended, masked under 2^31 by a 5-bit field = the register masked"
+      (prove-same '(logand (sext 32 (:reg a)) (1- (ash 1 k))) '(logand (:reg a) (1- (ash 1 k))) :fields '((k . 5))))
+(show "  masked by up to 2^63 (false: the mask reads the extension)"
+      (prove-same '(logand (sext 32 (:reg a)) (1- (ash 1 k))) '(logand (:reg a) (1- (ash 1 k))) :fields '((k . 6))))
 ;; sums and products in any grouping and order are one circuit: proved
 ;; without a search (a budget of one conflict)
 (let ((*prove-budget* 1))

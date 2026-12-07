@@ -76,3 +76,6 @@
     (format t "the same where it does not: ~S~%" (unify '(ldb (byte 5 0) c) k '(c) nil)))
   (format t "an (ldb (byte 5 0) x) is matched as written: ~S~%"
           (unify '(ldb (byte 5 0) c) '(ldb (byte 5 0) x) '(c) nil)))
+;; one less than a power of two by a field (a mask of the field's width: the PowerPC's srawi carry): 0 to 2^31 - 1
+(let ((*print-pretty* nil) (*field-widths* '((sh . 5))))
+  (format t "range of (1- (ash 1 sh)), sh a 5-bit field: ~S~%" (multiple-value-list (const-range '(1- (ash 1 sh))))))
