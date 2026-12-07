@@ -88,6 +88,15 @@ if("a32" IN_LIST XSPE_GUESTS AND XSPE_HOST STREQUAL "x86")
     endforeach()
     xspe_eval_test(rec_fieldpin ${rec_fieldpin_lisp} ${CMAKE_CURRENT_LIST_DIR}/fieldpin.lisp)
 endif()
+# Where the SPU's blocks end on IA-32 (src/rec/spui386.lisp, the PS3 on MS-DOS), in any build: a stop
+# and a halt end theirs, as on x86-64
+i386_files(rec_spu_i386 i686 ${PROJECT_SOURCE_DIR}/tests/isa/i386/feat0.lisp)
+set(rec_spu_i386_lisp ${XSPE_CORE} ${XSPE_SPU} ${rec_spu_i386} ${PROJECT_SOURCE_DIR}/src/isa/i386/cost/p6.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/i386/cost.lisp ${XSPE_ISEL_CORE} ${XSPE_ISEL_I386} ${XSPE_ISEL_SPUI386})
+foreach(f package regmap spui386m hosts emit vec space gen block lcode guest spui386)
+    list(APPEND rec_spu_i386_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
+endforeach()
+xspe_eval_test(rec_spui386_ends ${rec_spu_i386_lisp} ${CMAKE_CURRENT_LIST_DIR}/spui386ends.lisp)
 
 if(NOT XSPE_REC OR NOT "ppc" IN_LIST XSPE_GUESTS)
     return()

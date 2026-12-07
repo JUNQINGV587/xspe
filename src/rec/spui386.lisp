@@ -52,8 +52,8 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun spu-machine-call-p (insn)
-    "does INSN call into the machine (a channel, a stop, a halt: an effect
-     of a defined function other than a memory write)? (spux86.lisp)"
+    "does INSN call into the machine (a channel: an effect of a defined
+     function other than a memory write)? (spux86.lisp)"
     (let ((isel::*pure-fns* (isel::guest-readers 'isa.spu::spu)))
       (some (lambda (p)
               (let ((k (car p)))
@@ -63,12 +63,14 @@
             (isel::guest-writes insn (isel::guest-assumptions insn)))))
 
   (defun spu-ends-block-p (insn)
-    "does INSN end a block: it writes npc (DEFCONTROL), or calls into the
-     machine (spu-machine-call-p)?"
+    "does INSN end a block: it writes npc (DEFCONTROL) or the status
+     (DEFEXCEPTIONS' place: a stop, a halt, which the run loop reads), or it
+     calls into the machine (spu-machine-call-p)? (spux86.lisp)"
     (or (spu-machine-call-p insn)
-        (let ((npc (getf (find-control 'isa.spu::spu) :npc))
+        (let ((ends (list (getf (find-control 'isa.spu::spu) :npc)
+                          (core::exct-place (find-exceptions 'isa.spu::spu))))
               (isel::*pure-fns* (isel::guest-readers 'isa.spu::spu)))
-          (some (lambda (p) (and (consp (car p)) (eq (caar p) :place) (equal (second (car p)) npc)))
+          (some (lambda (p) (and (consp (car p)) (eq (caar p) :place) (member (second (car p)) ends :test #'equal)))
                 (isel::guest-writes insn (isel::guest-assumptions insn))))))
 
   (defun spu-hook-p (insn)
