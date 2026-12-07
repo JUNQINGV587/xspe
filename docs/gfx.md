@@ -316,7 +316,7 @@ is kept on Vulkan (src/isel/gsvk.lisp, the PS2's `--gs`): its transfers are
 unpacked there and its picture made there, each word as the reference
 writes it, and its primitives drawn there by compute shaders that repeat
 the reference's steps. In an HLE build its float steps are the GPU's own
-floats, OpFDiv's 2.5 ULP included (the maintainer's choice of 2026-12-05):
+floats, OpFDiv's 2.5 ULP included (the maintainer's choice):
 on lavapipe, whose floats are IEEE's, the device's memory equals the
 reference's; on RADV a few words a thousand primitives land a float step
 apart (tests/present `present_gsraster`), and a quotient a step under an
@@ -324,7 +324,7 @@ exact integer (S/Q, a sprite's or a triangle's position over its size)
 moves a texel or a line's pixel one over, which the PS2's `--gs check`
 counts as far. Quotients taken in f64 instead made RADV's memory equal the
 reference's over a game's menus; their cost is measured again once the game
-draws that screen right (2026-12-05's 1.9% was on wrong work), and until then
+draws that screen right (the 1.9% measured before was on wrong work), and until then
 the division stays Vulkan's. The exact form for MLE and LLE
 builds (integer planes set up per primitive) is not written yet: the PS2
 has no MLE or LLE build. A primitive that samples pages it writes, or
