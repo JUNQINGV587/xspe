@@ -202,9 +202,27 @@ static void operands(int op, struct x80 *y, struct x80 *x)
 			mpfr_mul_2si(t, t, 63 - e, MPFR_RNDN);
 			*x = mk(rnd() & 1, (uint64_t)(e + 16383), (mpfr_get_uj(t, MPFR_RNDN) + rnd() % 5 - 2) | (uint64_t)1 << 63);
 			mpfr_clear(t);
+		} else if (k == 4) {
+			/* just inside an odd multiple of Pi/4: the reduced operand near pi/4, where a series needs the
+			   most terms */
+			mpfr_t t;
+			mpfr_init2(t, 64);
+			mpfr_mul_ui(t, P, 2 * (rnd() % 1000) + 1, MPFR_RNDZ);
+			mpfr_div_2ui(t, t, 2, MPFR_RNDZ);
+			long e = mpfr_get_exp(t) - 1;
+			mpfr_mul_2si(t, t, 63 - e, MPFR_RNDZ);
+			uint64_t m = mpfr_get_uj(t, MPFR_RNDZ) - (rnd() >> (10 + rnd() % 40));
+			*x = mk(rnd() & 1, (uint64_t)(e + 16383), m | (uint64_t)1 << 63);
+			mpfr_clear(t);
 		} else *x = any(0x3FFF - 8, 0x3FFF + 4);
 		break;
 	case PATAN:
+		if (k >= 7) {
+			/* |y/x| from 1/4 to 4: the reduction's halvings, where the series needs the most terms */
+			uint64_t e = 0x3FFF - 8 + rnd() % 16;
+			*y = any(e, e + 1), *x = any(e, e + 1);
+			break;
+		}
 		*y = k == 0 ? denormal() : any(0x3FFF - (k < 3 ? 200 : 8), 0x3FFF + (k < 3 ? 200 : 8));
 		*x = k == 1 ? denormal() : any(0x3FFF - (k < 3 ? 200 : 8), 0x3FFF + (k < 3 ? 200 : 8));
 		break;
