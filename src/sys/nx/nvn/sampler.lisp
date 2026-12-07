@@ -111,6 +111,12 @@
     (declare (type single-float f s))
     (truncate (+ (* s 255.0) 0.5))))
 
+(defun nvn-tsc-wrap (v)
+  "NVN's wrap mode V (CLAMP, REPEAT, MIRROR_CLAMP, MIRROR_CLAMP_TO_EDGE, MIRROR_CLAMP_TO_BORDER, CLAMP_TO_BORDER,
+   MIRRORED_REPEAT, CLAMP_TO_EDGE) as the hardware's"
+  (declare (type (unsigned-byte 32) v))
+  (case (logand v 7) (0 4) (1 0) (2 7) (3 5) (4 6) (5 3) (6 1) (otherwise 2)))
+
 (defun nvn-tsc-write (p out)
   "the 8 words of the TSC entry of sampler state P at OUT (ScarletNX's nvn_tsc_encode)"
   (declare (type (unsigned-byte 64) p out))
@@ -121,19 +127,14 @@
          (a (- (truncate (+ (nvn-tsc-clamp (nr32 (+ p +smp-aniso+)) 1.0 16.0) 0.5)) 1))
          (cfunc (nr8 (+ p +smp-cfunc+))))
     (declare (type (unsigned-byte 32) m bias a cfunc) (type single-float lo hi))
-    (flet ((wrapm (v)
-             (declare (type (unsigned-byte 32) v))
-             ;; NVN's wrap modes (CLAMP, REPEAT, MIRROR_CLAMP, MIRROR_CLAMP_TO_EDGE, MIRROR_CLAMP_TO_BORDER,
-             ;; CLAMP_TO_BORDER, MIRRORED_REPEAT, CLAMP_TO_EDGE) as the hardware's
-             (case (logand v 7) (0 4) (1 0) (2 7) (3 5) (4 6) (5 3) (6 1) (otherwise 2))))
-      (nw32 out (logior (wrapm (nr8 (+ p +smp-wrap+))) (ash (wrapm (nr8 (+ p +smp-wrap+ 1))) 3)
-                        (ash (wrapm (nr8 (+ p +smp-wrap+ 2))) 6)
+    (nw32 out (logior (nvn-tsc-wrap (nr8 (+ p +smp-wrap+))) (ash (nvn-tsc-wrap (nr8 (+ p +smp-wrap+ 1))) 3)
+                        (ash (nvn-tsc-wrap (nr8 (+ p +smp-wrap+ 2))) 6)
                         (ash (if (= (nr8 (+ p +smp-cmode+)) 1) 1 0) 9)
                         (ash (logand (if (> cfunc 0) (- cfunc 1) 0) 7) 10)
                         (ash 1 13) (ash 1 14) (ash 1 17)
                         (ash (case (logand a 15) (0 0) ((1 2) 1) ((3 4) 2) ((5 6) 3) ((7 8) 4) ((9 10) 5) (15 7)
                                (otherwise 6))
-                             20))))
+                             20)))
     ;; NVN's min filters (NEAREST, LINEAR, then with MIPMAP_NEAREST and MIPMAP_LINEAR) as the hardware's min
     ;; filter (1 nearest, 2 linear) and mip filter (1 none, 2 nearest, 3 linear)
     (nw32 (+ out 4) (logior (if (= (nr8 (+ p +smp-mag+)) 1) 2 1) (ash (if (oddp m) 2 1) 4)
