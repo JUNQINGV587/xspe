@@ -756,7 +756,7 @@ interpreter, called from the block.
 | EBP the state; EAX ECX EDX EBX ESI EDI temporaries, ESI EDI also hot halves in a block whose instructions need four temporaries or fewer (the SPU's map shares them); 2^16 table slots | `src/rec/ppci386m.lisp`, `emit.lisp` (`rec-choose-hot`) |
 | SETcc into a register without a byte form (ESI, EDI) through EAX; a shift by CL (`:fixed`); MUL's and IMUL's EDX | `emit.lisp` (`rec-setcc`, `rec-fixed-form`, `rec-mul-high`) |
 | guest memory: `[address + host-mem-base]`, one displacement (DOS: the window's 40000000h; 0 for the regions, guest = host) | `emit.lisp`, `rec-x86-mem` |
-| blocks do not link (`:chain nil`): each returns to the run loop | `src/rec/ppci386.lisp` |
+| blocks link (`:chain t`): a normal exit jumps through its cell to the next block; on IA-32 the chain record stays the block's third argument and a link pops the frame and jumps (the caller's arguments are the next block's) | `src/rec/ppci386.lisp`, `emit.lisp` (`rec-emit-link`, `rec-chain-arg`), `tools/ctil/resolute/dos/dos.c` (`host_code_run_chain`) |
 
 Covered (96 instructions, 220 variants proved): add, addi, addis, subf,
 neg, the logical forms and their immediates, andi., andis., extsb,
@@ -769,10 +769,15 @@ addze, addme, subfze, subfme) and srawi, mullw, mulhw, mulhwu, slw, srw,
 mfspr and mtspr of LR and CTR. Not yet: addic. (7 temporaries), sraw,
 the 64-bit products, quotients and shifts (mulld, mulhd, divw, sld, srd,
 srad, sradi), mfspr and mtspr of XER (its high word), mfcr and mtcrf,
-the FPU and VMX. Blocks do not link: the DOS runtime has no
-`host_code_run_chain` yet. In 86Box (`dos86.py --machine p2`),
-`cpu/basic` prints its `Hello World!` with 4885 of 6083 instructions in
-blocks native.
+the FPU and VMX (cmpi with L = 1 too). In 86Box (`dos86.py --machine p2
+--fs`), recompiled, `cpu/basic`, `ppu_integer_arithmetic`,
+`ppu_integer_compare`, `ppu_integer_logical`, `ppu_integer_rotate` and
+`ppu_integer_shift` give their `.expected` byte for byte;
+`ppu_integer_arithmetic` runs 69644069 of 83428040 instructions in blocks
+natively, and its blocks entered from the run loop go from 14467523 to
+1777288 with the links (16.3 s to 8.2 s). The SPU's blocks do not link on
+IA-32 yet: a local table's cells (their epochs and page stamps,
+`rec-emit-link`'s `*rec-cell-per-inst*` way) have no IA-32 code.
 
 ## Next
 
