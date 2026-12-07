@@ -173,6 +173,10 @@ xspe_eval_test(core_norm ${XSPE_CORE} ${xspe_tests}/core/nisa.lisp ${xspe_tests}
 xspe_eval_test(core_float ${XSPE_CORE} ${xspe_tests}/core/float.lisp)
 # SEXT with a run-time width (src/core/bits.lisp), evaluated and lowered (lower_sextw)
 xspe_eval_test(core_sextw ${XSPE_CORE} ${xspe_tests}/core/sextw.lisp ${xspe_tests}/core/run.lisp)
+# LOG of base 10 is C's log10f, not logf(x) / logf(10), evaluated and lowered (lower_logten)
+xspe_eval_test(core_logten ${XSPE_CORE} ${xspe_tests}/core/logten.lisp ${xspe_tests}/core/run.lisp)
+# FLOAT of an integer past 64 bits rounds once, evaluated and lowered (lower_fltwide)
+xspe_eval_test(core_fltwide ${XSPE_CORE} ${xspe_tests}/core/fltwide.lisp ${xspe_tests}/core/run.lisp)
 # page tables (src/core/pt.lisp): a toy format in the fine and the sparse form, evaluated and lowered (lower_pt);
 # the i486's 32-bit paging as a guest's table in both forms
 xspe_eval_test(core_pt ${XSPE_CORE} ${xspe_tests}/core/pt.lisp ${xspe_tests}/core/run.lisp)
@@ -453,6 +457,8 @@ add_test(NAME lower_softalias
 xspe_lower_test(pt ${XSPE_CORE} ${xspe_tests}/core/pt.lisp)
 xspe_lower_test(pt486 ${XSPE_CORE} ${xspe_tests}/core/pt486.lisp)
 xspe_lower_test(sextw ${XSPE_CORE} ${xspe_tests}/core/sextw.lisp)
+xspe_lower_test(logten ${XSPE_CORE} ${xspe_tests}/core/logten.lisp)
+xspe_lower_test(fltwide ${XSPE_CORE} ${xspe_tests}/core/fltwide.lisp)
 xspe_lower_test(norm ${XSPE_CORE} ${xspe_tests}/core/nisa.lisp ${CMAKE_CURRENT_SOURCE_DIR}/lower/norm.lisp)
 
 # The IEEE primitives against the host's C floats: tests/core/fltdiff.c

@@ -51,6 +51,7 @@ int iv_logcount(iv a);
 /* write in radix 2..36 into buf (>= 270 bytes) */
 char *iv_to_str(iv a, int radix, char *buf);
 double iv_to_double(iv a);
+float iv_to_float(iv a);
 
 /* ---- objects ---------------------------------------------------------- */
 

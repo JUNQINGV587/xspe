@@ -5,6 +5,7 @@
  */
 #include "lisp.h"
 
+#include <math.h>
 #include <string.h>
 
 #define W IV_WORDS
@@ -358,12 +359,34 @@ char *iv_to_str(iv a, int radix, char *buf)
 	return buf;
 }
 
-double iv_to_double(iv a)
+/* A as a double, or as a single (SINGLE) held in a double, rounded once: the top 64 bits of its magnitude with a
+   sticky bit for the bits under them (an odd value rounds as the whole one does, 64 bits being more than 2 past the
+   53 of a double), converted, then scaled by the power of 2 shifted out. Before, each word was added to the sum
+   of those above it, rounded each time: 2^74 + 2^50 + 1 came out as the single 2^74 */
+static double iv_round(iv a, int single)
 {
 	iv x = uabs(a);
-	double v = 0;
-	int i;
-	for (i = W - 1; i >= 0; i--)
-		v = v * 18446744073709551616.0 + (double)x.w[i];
+	uint64_t top;
+	int i = W - 1, n = 0, j, shift = 0;
+	double v;
+	while (i > 0 && x.w[i] == 0)
+		i--;
+	top = x.w[i];
+	if (i > 0) {
+		uint64_t sticky = 0;
+		while (!(top >> (63 - n)))
+			n++;
+		if (n)
+			top = top << n | x.w[i - 1] >> (64 - n);
+		sticky = n ? x.w[i - 1] << n : x.w[i - 1];
+		for (j = 0; j < i - 1; j++)
+			sticky |= x.w[j];
+		top |= (uint64_t)(sticky != 0);
+		shift = 64 * i - n;
+	}
+	v = single ? (double)ldexpf((float)top, shift) : ldexp((double)top, shift);
 	return TOP(a) ? -v : v;
 }
+
+double iv_to_double(iv a) { return iv_round(a, 0); }
+float iv_to_float(iv a) { return (float)iv_round(a, 1); }

@@ -3231,6 +3231,12 @@ static cv to_flt(cv v, int k)
 		return CV(fmt(k == LT_F64 ? PFX "bits_f64(" PFX "f64_from_u64(%s))" : PFX "bits_f32(" PFX "f32_from_u64(%s))",
 			      v.e),
 			  lt_k(k));
+	/* a wide integer (an exact product or sum past 64 bits) through ctilrt.h's flt_from_128: one rounding */
+	if (is_wide_t(v.t) && v.t->bits <= 128)
+		return CV(fmt(k == LT_F64 ? PFX "bits_f64(" PFX "flt_from_128(%s, %d, 0))"
+					  : PFX "bits_f32((uint32_t)" PFX "flt_from_128(%s, %d, 1))",
+			      v.e, v.t->sgn ? 1 : 0),
+			  lt_k(k));
 	return CV(fmt("((%s)(%s))", k == LT_F64 ? "double" : "float", v.e), lt_k(k));
 }
 
@@ -4929,6 +4935,9 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 			L b = car(CDR(a));
 			if ((KIND(b) == K_FLT && FLT_V(b) == 2.0) || (INTP(b) && iv_to_i64(INT_IV(b)) == 2))
 				return CV(fmt("log2%s(%s)", sf, to_flt(x, k).e), lt_k(k));
+			/* base 10: C's log10, as base 2 is its log2; logf(x) / logf(10) is not always log10f(x) */
+			if ((KIND(b) == K_FLT && FLT_V(b) == 10.0) || (INTP(b) && iv_to_i64(INT_IV(b)) == 10))
+				return CV(fmt("log10%s(%s)", sf, to_flt(x, k).e), lt_k(k));
 			{
 				cv y = lw(c, b, 1);
 				return CV(fmt("(log%s(%s) / log%s(%s))", sf, to_flt(x, k).e, sf, to_flt(y, k).e), lt_k(k));

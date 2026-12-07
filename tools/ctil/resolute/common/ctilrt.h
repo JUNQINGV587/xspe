@@ -1330,6 +1330,35 @@ CTIL_INLINE CTIL_N(u128) CTIL_N(div128)(CTIL_N(u128) a, CTIL_N(u128) b, int sgn,
 	return kind >= 3 ? r : q;
 }
 
+/* a 128-bit integer (two's complement when SGN) as a float (F32) or a double, rounded once: the top 64 bits of its
+   magnitude, with a sticky bit for the bits under them (an odd value rounds as the whole one does, 64 bits being
+   more than 2 past the 53 of a double), converted, then scaled by the power of 2 shifted out (exact, or past the
+   largest float an infinity, as the one rounding gives) */
+CTIL_INLINE uint64_t CTIL_N(flt_from_128)(CTIL_N(u128) a, int sgn, int f32)
+{
+	int neg = sgn && CTIL_N(neg128p)(a), n = 0;
+	uint64_t top;
+	double scale = 1.0;
+	if (neg)
+		a = CTIL_N(sub128)(CTIL_N(mk128)(0, 0), a);
+	if (a.hi == 0) {
+		top = a.lo;
+	} else {
+		while (!(a.hi >> (63 - n)))
+			n++;
+		top = n ? a.hi << n | a.lo >> (64 - n) : a.hi;
+		top |= (uint64_t)((n ? a.lo << n : a.lo) != 0);
+		scale = (double)(UINT64_C(1) << (63 - n)) * 2.0;
+	}
+	if (f32) {
+		float r = CTIL_N(rf32)(CTIL_N(bits_f32)(CTIL_N(f32_from_u64)(top)) * (float)scale);
+		return CTIL_N(f32_bits)(neg ? -r : r);
+	} else {
+		double r = CTIL_N(rf64)(CTIL_N(bits_f64)(CTIL_N(f64_from_u64)(top)) * scale);
+		return CTIL_N(f64_bits)(neg ? -r : r);
+	}
+}
+
 /* (ldb (byte s p) x) of a signed 64-bit x with a run-time size: exact for
  * s <= 64 (a larger size of a negative x needs more than 64 bits) */
 CTIL_INLINE uint64_t CTIL_N(ldb_s)(int64_t x, uint64_t s, uint64_t p, const char *w)

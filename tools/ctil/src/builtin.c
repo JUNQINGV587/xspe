@@ -332,7 +332,7 @@ DEF(p_log)
 		v = log(x);
 	else {
 		double b = flt_val(A1, form);
-		v = b == 2.0 ? log2(x) : log(x) / log(b);
+		v = b == 2.0 ? log2(x) : b == 10.0 ? log10(x) : log(x) / log(b);
 	}
 	return mk_flt(dbl ? v : (float)v, dbl);
 }
@@ -344,6 +344,8 @@ DEF(p_float)
 		dbl = KIND(A1) == K_FLT && FLT_DBL(A1);
 	else if (KIND(A0) == K_FLT)
 		return A0;
+	if (!dbl && INTP(A0)) /* one rounding to a single, not two through a double */
+		return mk_flt(iv_to_float(INT_IV(A0)), 0);
 	{
 		double v = flt_val(A0, form);
 		return mk_flt(dbl ? v : (float)v, dbl);
