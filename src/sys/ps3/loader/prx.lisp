@@ -167,8 +167,10 @@
         (prx-read-specials slot)
         (say 1 "prx: module " (text (+ info 4) (cstr-len (+ info 4) 28)) ", toc " (hex (aref *prx-toc* slot) 8)
              ", module_start " (hex (aref *prx-start* slot) 8)))
-      ;; its imports: the HLE's, then the modules started already
-      (let ((r (elf-bind-imports (aref *prx-imports* slot) (aref *prx-imports-end* slot))))
+      ;; its imports: the HLE's, then the modules started already (the counts stay the executable's)
+      (let ((imports *elf-imports*) (libs *elf-libs*) (unknown *elf-unknown*)
+            (r (elf-bind-imports (aref *prx-imports* slot) (aref *prx-imports-end* slot))))
+        (setq *elf-imports* imports *elf-libs* libs *elf-unknown* unknown)
         (when (< r 0) (return-from prx-load-image cell_prx_error_unsupported_prx_type)))
       (prx-link-started-into slot)
       cell_ok)))

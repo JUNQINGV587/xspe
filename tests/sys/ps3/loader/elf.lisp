@@ -10,8 +10,10 @@
 
 (check "boot" (ldr-boot-literal *cpu* "/test/EBOOT.ELF") 0)
 (check "entry" *elf-entry* #x20000)
-(check "pc" (ppu-pc *cpu*) #x10200)
-(check "toc" (gpr 2) #x28000)
+;; mle: the process enters through liblv2.sprx's start (the tests' own, mkelf.lisp: its segments at
+;; 0x30000 and 0x40000, its TOC 0x40080), which sets the TLS up and then calls the entry at r11
+(check "pc" (ppu-pc *cpu*) (if (prx-mle-p) #x30000 #x10200))
+(check "toc" (gpr 2) (if (prx-mle-p) #x40080 #x28000))
 (check "text loaded" (mem-read 32 #x10200) (first (ppu-assemble (test-program) #x10200)))
 (check "bss zeroed" (mem-read 32 #x20800) 0)
 (check "tls" (list *elf-tls-addr* *elf-tls-filesz* *elf-tls-memsz*) '(#x20110 16 #x40))
@@ -36,7 +38,8 @@
 (check "tls args" (list (gpr 8) (gpr 9) (gpr 10)) '(#x20110 16 #x40))
 (check "r11 r12" (list (gpr 11) (gpr 12)) '(#x20000 #x100000))
 (check "stack" (logand (gpr 1) 15) 0)
-(check "r13" (/= (gpr 13) 0) t)
+;; the TLS is set up before the entry (mle: by liblv2, which has not run yet)
+(check "r13" (/= (gpr 13) 0) (not (prx-mle-p)))
 (check "lr" (ppu-lr *cpu*) (hle-thunk-address (hle-index "sysPrxForUser" "sys_process_exit")))
 
 ;; run: strlen, an unknown NID, an unknown library, then the exit (stops)

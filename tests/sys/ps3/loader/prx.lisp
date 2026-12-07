@@ -145,6 +145,12 @@
   #x500)
 
 ;;; ---- the run ---------------------------------------------------------------------------------
+;;; An mle build has started the tests' liblv2.sprx (mkelf.lisp) at boot: it is module 1, its two
+;;; segments first in the PRX arena, and the test module comes after it.
+
+(defparameter *lv2-modules* (if (prx-mle-p) 1 0))
+(defparameter *seg0* (+ #x30000 (* *lv2-modules* #x20000)))   ; the test module's segments
+(defparameter *seg1* (+ *seg0* #x10000))
 
 (defun put-prx-file (path ea n)
   (setf (gethash path sys.ps3.lv2::*ref-fs-files*) (peek-vector ea n)))
@@ -162,21 +168,24 @@
          (< (mem-read 32 #x20054) #x30000) nil)
   (ldr-run *cpu* 100000)
   (check (format nil "~(~A~): runs to its exit" form) *run-stop* run-exit)
-  (check (format nil "~(~A~): the module's id" form) (gpr 31) #x23000001)
+  (check (format nil "~(~A~): the module's id" form) (gpr 31) (+ #x23000001 *lv2-modules*))
   (check (format nil "~(~A~): sys_prx_start_module's result and module_start's" form)
          (list (gpr 30) (gpr 28)) '(0 0))
   (check (format nil "~(~A~): segments above the executable, 64 KiB apart" form)
-         (list (aref *prx-seg* 0) (aref *prx-seg* 1)) '(#x30000 #x40000))
+         (list (aref *prx-seg* (* 4 *lv2-modules*)) (aref *prx-seg* (+ (* 4 *lv2-modules*) 1)))
+         (list *seg0* *seg1*))
   (check (format nil "~(~A~): module_start ran, through the module's own import" form)
-         (mem-read 32 #x40044) 3)
-  (check (format nil "~(~A~): the module's import is bound to the HLE" form) (mem-read 32 #x40060)
+         (mem-read 32 (+ *seg1* #x44)) 3)
+  (check (format nil "~(~A~): the module's import is bound to the HLE" form) (mem-read 32 (+ *seg1* #x60))
          (hle-opd-address (hle-index "sysPrxForUser" "_sys_strlen")))
   (check (format nil "~(~A~): the executable's import is linked to the export" form)
-         (mem-read 32 #x20054) #x40000)
-  (check (format nil "~(~A~): the export's OPD" form) (list (mem-read 32 #x40000) (mem-read 32 #x40004))
-         '(#x30000 #x40080))
+         (mem-read 32 #x20054) *seg1*)
+  (check (format nil "~(~A~): the export's OPD" form) (list (mem-read 32 *seg1*) (mem-read 32 (+ *seg1* 4)))
+         (list *seg0* (+ *seg1* #x80)))
   (check (format nil "~(~A~): the exported function, its data relocated" form) (gpr 29) 42)
-  (check (format nil "~(~A~): one PRX object" form) (sys.ps3.lv2::process-object-count #x23) 1))
+  ;; (and liblv2 in mle)
+  (check (format nil "~(~A~): one PRX object" form) (sys.ps3.lv2::process-object-count #x23)
+         (+ 1 *lv2-modules*)))
 
 ;; a module whose module_start does not stay resident: its export leaves the executable's slot, which
 ;; is the unknown NID's entry again, and LV2 unloads it
@@ -190,11 +199,12 @@
   (check "not resident: the export's call is the unknown NID's, its slot as at boot"
          (list *run-stop* (mem-read 32 #x20054)) (list run-hle-unknown unbound))
   (check "not resident: sys_prx_start_module's result word is module_start's 1" (gpr 28) 1)
-  (check "not resident: the module is unloaded" (sys.ps3.lv2::process-object-count #x23) 0))
+  (check "not resident: the module is unloaded" (sys.ps3.lv2::process-object-count #x23) *lv2-modules*))
 
 ;; a module that is not there: sys_fs's error, the slot given back
 (sys.ps3.lv2::ref-fs-reset)
+(put-test-flash)
 (check "missing: boot" (ldr-boot-literal *cpu* "/test/PRXGAME.ELF") 0)
 (ldr-run *cpu* 100000)
 (check "missing: sys_prx_load_module answers ENOENT" (wrap 32 (gpr 31)) #x80010006)
-(check "missing: no PRX object" (sys.ps3.lv2::process-object-count #x23) 0)
+(check "missing: no PRX object" (sys.ps3.lv2::process-object-count #x23) *lv2-modules*)   ; but liblv2 in mle

@@ -1,0 +1,38 @@
+ok the host's modules: a libsysutil module, the RSX's driver, audio, pads, files, network
+ok the firmware's: liblv2, libsysmodule, the resolution converter, a name only near one of the host's
+ok only the flash's sys/external: a game's own module of the same name is its own
+elf: load 00010200 size 00000100 flags 00000005
+elf: load 00020000 size 00001000 flags 00000006
+elf: sdk 00360001 prio 1000 stack 00010000 malloc page 00100000
+elf: entry OPD 00020000 -> 00010200 toc 00028000
+elf: 4 imports from 1 libraries, 0 not in the HLE
+prx: module liblv2, toc 00040080, module_start 00040000
+prx: /dev_flash/sys/external/liblv2.sprx is module 23000001 at 00030000
+prx: module 23000001 starts, 1 import slots linked to it
+boot: the process enters through liblv2.sprx's start 00040000
+boot: main thread 01000000 stack D0000000+010000 r13 00000000 pc 00030000
+ok boot
+ok the process enters through liblv2.sprx's start in mle, else at the program's entry
+ok sys_ppu_thread_get_id's slot: liblv2's export in mle, else the HLE's
+ok the other slots stay the HLE's (liblv2 does not export them)
+prx: /dev_flash/sys/external/libsysutil_game.sprx stays xspe's (mle: the host answers its libraries): module 23000002 with nothing in it
+prx: module 23000002 starts, 0 import slots linked to it
+prx: /dev_flash/sys/external/libresc.sprx is not loaded: 80010006
+process exit 0
+run: 112 instructions, stop 6 at pc 00010274 insn 04000007 lr 00010274
+ok runs to its exit
+ok sys_ppu_thread_get_id answers liblv2's 77 in mle, the HLE's CELL_OK in hle
+ok the host's module: mle gives module 2 with nothing in it, hle looks for its file (ENOENT)
+ok ... it starts with no module_start (result 0) in mle; hle has no such module (ESRCH)
+ok a module of the firmware that the flash lacks is looked for as a file in both (ENOENT)
+ok the modules: liblv2 and the host's in mle, none in hle
+elf: load 00010200 size 00000100 flags 00000005
+elf: load 00020000 size 00001000 flags 00000006
+elf: sdk 00360001 prio 1000 stack 00010000 malloc page 00100000
+elf: entry OPD 00020000 -> 00010200 toc 00028000
+elf: 4 imports from 1 libraries, 0 not in the HLE
+fs: /dev_flash/sys/external/liblv2.sprx is on no mount (the mounts: /dev_hdd0, /dev_hdd1, /dev_bdvd, /app_home, /dev_usb000, and /dev_flash with a firmware dump): CELL_ENOTMOUNTED
+prx: /dev_flash/sys/external/liblv2.sprx is not loaded: 8001003A
+boot: an mle build starts the process in the firmware's liblv2.sprx, and /dev_flash/sys/external/liblv2.sprx is not there (8001003A): give a firmware dump's dev_flash with --flash DIR
+ok without a flash an mle build does not boot (no liblv2.sprx); an hle build does
+[exit 0]

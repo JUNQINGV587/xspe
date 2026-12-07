@@ -18,7 +18,9 @@
 ;;;; and sysPrxForUser's sys_prx_load_module and sys_prx_start_module over
 ;;;; them; the latter calls module_start (args, argp) in the caller's thread,
 ;;;; through a tail call that returns into its own thunk, and stores what it
-;;;; returns at RESULT.
+;;;; returns at RESULT. In an mle build the process runs the firmware's own
+;;;; libraries, loaded through these syscalls ("The firmware's libraries",
+;;;; below).
 ;;;;
 ;;;; Linking. A module's exported libraries (libent entries whose attributes
 ;;;; have bit 0) are linked when it starts into the import tables (libstub
@@ -34,7 +36,7 @@
 
 (in-package :sys.ps3.lv2)
 
-(defconstant prx-max 16)                   ; modules loaded at once
+(defconstant prx-max 64)                   ; modules loaded at once (a game in mle loads some 25 of the flash's)
 (defconstant prx-seg-max 4)                ; PT_LOAD segments of a module
 (defconstant prx-id-base #x23000000)       ; sys_prx_object's tag
 (defconstant prx-nid-module-start #xBC9A0086)
@@ -65,24 +67,25 @@
 
 (defconstant prx-lib-default-size #x2C)
 
-(declaim (type (simple-array (unsigned-byte 8) (16)) *prx-state*)
-         (type (simple-array (unsigned-byte 32) (16)) *prx-toc* *prx-exports* *prx-exports-end*
+(declaim (type (simple-array (unsigned-byte 8) (64)) *prx-state*)
+         (type (simple-array (unsigned-byte 32) (64)) *prx-toc* *prx-exports* *prx-exports-end*
                *prx-imports* *prx-imports-end* *prx-start* *prx-stop* *prx-info*)
-         (type (simple-array (unsigned-byte 32) (64)) *prx-seg* *prx-call-lr* *prx-call-result*)
+         (type (simple-array (unsigned-byte 32) (256)) *prx-seg*)
+         (type (simple-array (unsigned-byte 32) (64)) *prx-call-lr* *prx-call-result*)
          (type (simple-array (unsigned-byte 8) (64)) *prx-call-slot*)
          (type (unsigned-byte 32) *prx-main-imports* *prx-main-imports-end*))
-(defparameter *prx-state* (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0))
-(defparameter *prx-toc* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *prx-exports* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *prx-exports-end* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *prx-imports* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *prx-imports-end* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *prx-start* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *prx-stop* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *prx-state* (make-array 64 :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *prx-toc* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *prx-exports* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *prx-exports-end* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *prx-imports* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *prx-imports-end* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *prx-start* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *prx-stop* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0))
 ;; where each module's module information is (its name at 4, 28 bytes), 0 for a module with none
-(defparameter *prx-info* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *prx-info* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0))
 ;; module I's segment J at PRX-MAX... (* I PRX-SEG-MAX) + J: its address in the PRX arena, 0 for none
-(defparameter *prx-seg* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *prx-seg* (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0))
 ;; the executable's import table, which the loader gives (src/sys/ps3/loader/elf.lisp)
 (defparameter *prx-main-imports* 0)
 (defparameter *prx-main-imports-end* 0)
@@ -99,9 +102,9 @@
     (setf (aref *prx-state* i) prx-free (aref *prx-toc* i) 0 (aref *prx-exports* i) 0
           (aref *prx-exports-end* i) 0 (aref *prx-imports* i) 0 (aref *prx-imports-end* i) 0
           (aref *prx-start* i) 0 (aref *prx-stop* i) 0 (aref *prx-info* i) 0))
+  (dotimes (i (* prx-max prx-seg-max)) (setf (aref *prx-seg* i) 0))
   (dotimes (i 64)
-    (setf (aref *prx-seg* i) 0 (aref *prx-call-slot* i) 0 (aref *prx-call-lr* i) 0
-          (aref *prx-call-result* i) 0)))
+    (setf (aref *prx-call-slot* i) 0 (aref *prx-call-lr* i) 0 (aref *prx-call-result* i) 0)))
 
 (defun prx-id (slot)
   (declare (type (unsigned-byte 32) slot))
@@ -309,6 +312,74 @@
         (prx-free-slot slot)
         res)))
 
+;;; ---- the firmware's libraries (mle) ---------------------------------------------------------------
+;;;; An mle build runs the firmware's own libraries (src/sys/ps3/machine.cmake): the boot loads
+;;;; liblv2.sprx from the flash's sys/external and enters the process through its start
+;;;; (PRX-BOOT-LIBLV2, src/sys/ps3/loader/boot.lisp), and liblv2 loads the others through
+;;;; _sys_prx_load_module, as on the console; a started module's exports take the import slots that
+;;;; name them, the HLE's binding included (the firmware's export wins). A module of the flash that the
+;;;; console's system software or hardware answers, which xspe does not run or model under it, stays
+;;;; xspe's: _sys_prx_load_module of its file gives a module with nothing in it and no module_start,
+;;;; so the HLE's binding of the imports that name its libraries holds. Those files:
+;;;;   libsysutil*.sprx              the system software's services (the video out and its
+;;;;                                 configuration, callbacks, dialogs, save and game data, trophies,
+;;;;                                 NP): the system software that answers them is not run
+;;;;   libgcm_sys.sprx               the RSX's driver: the RSX is answered at cellGcmSys (gcmsys.lisp)
+;;;;   libaudio.sprx                 the audio out (audio.lisp)
+;;;;   libio.sprx                    the pads, keyboard and mouse (pad.lisp, kbmouse.lisp)
+;;;;   libfs.sprx                    the files (fs.lisp, fsdir.lisp)
+;;;;   libnet.sprx, libnetctl.sprx   the network (net.lisp)
+;;;;   libcamera.sprx, libgem.sprx, libmic.sprx   the camera, the motion controller, the microphone
+;;;; (xspe #535's answer (b), provisional: the firmware's export wins, xspe's library is kept for what
+;;;; needs the host). The list is *PRX-HOST-MODULES* and *PRX-HOST-PREFIXES*. An hle build changes
+;;;; nothing here: it loads what the game asks, and its cellSysmodule loads nothing.
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *prx-flash-dir* "/dev_flash/sys/external/")
+  (defparameter *prx-host-modules*
+    '("libgcm_sys.sprx" "libaudio.sprx" "libio.sprx" "libfs.sprx" "libnet.sprx" "libnetctl.sprx"
+      "libcamera.sprx" "libgem.sprx" "libmic.sprx"))
+  (defparameter *prx-host-prefixes* '("libsysutil"))
+  (defparameter *prx-liblv2* "/dev_flash/sys/external/liblv2.sprx"))
+
+;; T in an mle build: the firmware's libraries run (a constant; a program with no build model, as the
+;; tests are, is the PS3's default, hle)
+(defmacro prx-mle-p () (if (eq (build-value :mode :hle) :mle) t nil))
+
+;; T when the LEN-byte file name at EA is one of *PRX-HOST-MODULES* or starts with a prefix of
+;; *PRX-HOST-PREFIXES*
+(defmacro prx-host-named (ea len)
+  (let ((e (gensym "EA")) (n (gensym "LEN")))
+    `(let ((,e ,ea) (,n ,len))
+       (declare (ignorable ,e ,n))
+       (or ,@(loop for name in *prx-host-modules*
+                   collect `(and (= ,n ,(length name)) (guest-bytes= ,e ,name)))
+           ,@(loop for pre in *prx-host-prefixes*
+                   collect `(and (> ,n ,(length pre)) (guest-bytes= ,e ,pre)))))))
+
+(defmacro prx-flash-dir-len () (length *prx-flash-dir*))
+(defmacro prx-flash-dir-p (ea) `(guest-bytes= ,ea ,*prx-flash-dir*))
+(defmacro prx-write-liblv2-path (ea) `(guest-write-literal ,ea ,*prx-liblv2*))
+
+(defun prx-host-module-p (path len)
+  "T when the LEN-byte guest PATH names a module of the flash's sys/external that stays xspe's in
+   an mle build"
+  (declare (type (unsigned-byte 32) path len))
+  (and (> len (prx-flash-dir-len))
+       (prx-flash-dir-p path)
+       (prx-host-named (+ path (prx-flash-dir-len)) (- len (prx-flash-dir-len)))))
+
+(defun prx-take-host-module (path len slot)
+  "module SLOT for the host's module at the LEN-byte guest PATH: loaded, nothing in it -> its id"
+  (declare (type (unsigned-byte 32) path len slot))
+  (setf (aref *prx-state* slot) prx-loaded (aref *prx-toc* slot) 0
+        (aref *prx-exports* slot) 0 (aref *prx-exports-end* slot) 0
+        (aref *prx-imports* slot) 0 (aref *prx-imports-end* slot) 0
+        (aref *prx-start* slot) 0 (aref *prx-stop* slot) 0 (aref *prx-info* slot) 0)
+  (lib:say 1 "prx: " (text path len) " stays xspe's (mle: the host answers its libraries): module "
+           (hex (prx-id slot) 8) " with nothing in it")
+  (prx-id slot))
+
 ;;; ---- the syscalls -----------------------------------------------------------------------------
 
 (defun prx-read-file (cpu path)
@@ -337,20 +408,23 @@
             ((or (= buf 0) (< got size)) (mem-write 32 w cell_enomem) 0)
             (t (mem-write 32 (+ w 8) (wrap 32 size)) buf)))))
 
-(deflv2 480 "_sys_prx_load_module" ((path u32) (flags u64) (opt u32))
-  (when (= path 0) (return-from hle cell_efault))
+(defun prx-load-module (cpu path flags)
+  "_sys_prx_load_module of the module file at the guest PATH -> the module's id, or an error"
+  (declare (type ppu cpu) (type (unsigned-byte 32) path) (type (unsigned-byte 64) flags))
+  (when (= path 0) (return-from prx-load-module cell_efault))
   (unless (= flags 0)
     (lib:say 1 "prx: _sys_prx_load_module of " (text path (guest-strnlen path 1024)) " with flags "
              (hex flags 16) ": only flags 0 are modelled, refused")
-    (return-from hle cell_einval))
-  (let ((slot prx-max))
-    (declare (type (unsigned-byte 32) slot))
+    (return-from prx-load-module cell_einval))
+  (let ((slot prx-max) (len (guest-strnlen path 1024)))
+    (declare (type (unsigned-byte 32) slot len))
     (dotimes (i prx-max)
       (when (and (= slot prx-max) (= (aref *prx-state* i) prx-free)) (setq slot i)))
     (when (= slot prx-max)
-      (lib:say 1 "prx: " (udec prx-max) " modules are loaded already: " (text path (guest-strnlen path 1024))
-               " refused")
-      (return-from hle cell_enomem))
+      (lib:say 1 "prx: " (udec prx-max) " modules are loaded already: " (text path len) " refused")
+      (return-from prx-load-module cell_enomem))
+    (when (and (prx-mle-p) (prx-host-module-p path len))
+      (return-from prx-load-module (prx-take-host-module path len slot)))
     (let* ((mark lib::*stage-top*)
            (image (prx-read-file cpu path))
            (r (if (= image 0)
@@ -359,13 +433,44 @@
       (setq lib::*stage-top* mark)
       (cond ((/= r cell_ok)
              (prx-free-slot slot)
-             (lib:say 1 "prx: " (text path (guest-strnlen path 1024)) " is not loaded: " (hex r 8))
+             (lib:say 1 "prx: " (text path len) " is not loaded: " (hex r 8))
              r)
             (t
              (setf (aref *prx-state* slot) prx-loaded)
-             (lib:say 1 "prx: " (text path (guest-strnlen path 1024)) " is module " (hex (prx-id slot) 8)
+             (lib:say 1 "prx: " (text path len) " is module " (hex (prx-id slot) 8)
                       " at " (hex (aref *prx-seg* (* slot prx-seg-max)) 8))
              (prx-id slot))))))
+
+(deflv2 480 "_sys_prx_load_module" ((path u32) (flags u64) (opt u32))
+  (prx-load-module cpu path flags))
+
+(defun prx-boot-liblv2 (cpu)
+  "mle: the firmware's liblv2.sprx, loaded for the process's start and started without its
+   module_start (the process enters through it), its exports linked into the executable's imports
+   (the executable is loaded and *PRX-MAIN-IMPORTS* set) -> its start OPD (the process's entry), or 0
+   with the reason said"
+  (declare (type ppu cpu))
+  (let* ((p (lib:stage-alloc 64))
+         (id (progn (prx-write-liblv2-path p) (prx-load-module cpu p 0)))
+         (slot (prx-slot id)))
+    (declare (type (unsigned-byte 32) p id slot))
+    (cond ((and (= slot prx-max) (or (= id cell_enoent) (= id cell_enotmounted)))
+           (lib:say 1 "boot: an mle build starts the process in the firmware's liblv2.sprx, and "
+                    (text p (guest-strnlen p 64)) " is not there (" (hex id 8)
+                    "): give a firmware dump's dev_flash with --flash DIR")
+           0)
+          ((= slot prx-max)
+           (lib:say 1 "boot: an mle build starts the process in the firmware's liblv2.sprx, and "
+                    (text p (guest-strnlen p 64)) " did not load (" (hex id 8) ")")
+           0)
+          ((= (aref *prx-start* slot) 0)
+           (lib:say 1 "boot: " (text p (guest-strnlen p 64)) " has no start (module_start) to enter the process through")
+           0)
+          (t
+           (prx-start-begin slot)
+           (prx-start-end slot sys_prx_resident)
+           (lib:say 1 "boot: the process enters through liblv2.sprx's start " (hex (aref *prx-start* slot) 8))
+           (aref *prx-start* slot)))))
 
 ;; The process registers its executable with the kernel (liblv2 does it at its start): its import
 ;; stubs, which later modules' exports are linked into, and an error handler for a call through one

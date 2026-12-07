@@ -3,9 +3,15 @@
 # decryption of a SELF built here, ELF loading and import binding, boot.
 # Each checks itself; ctil --eval prints its golden output.
 set(ldr_tests ${CMAKE_CURRENT_LIST_DIR})
-foreach(t crypto elf self iso prx edat)
+foreach(t crypto elf self iso prx mle edat)
     xspe_eval_test(loader_${t} ${XSPE_CORE} ${XSPE_LIB} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_RSX} ${XSPE_LV2} ${XSPE_LOADER}
         ${ldr_tests}/check.lisp ${ldr_tests}/mkelf.lisp ${ldr_tests}/${t}.lisp)
+endforeach()
+# the same programs booted by an mle build (mlebuild.lisp, the model before the sources): the process enters
+# through the flash's liblv2.sprx, the tests' own (mkelf.lisp), and the firmware's modules load as such
+foreach(t elf prx mle)
+    xspe_eval_test(loader_${t}_mle ${XSPE_CORE} ${ldr_tests}/mlebuild.lisp ${XSPE_LIB} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_RSX}
+        ${XSPE_LV2} ${XSPE_LOADER} ${ldr_tests}/check.lisp ${ldr_tests}/mkelf.lisp ${ldr_tests}/${t}.lisp)
 endforeach()
 
 # The real disc, when there is one: the emulator binary boots it headless

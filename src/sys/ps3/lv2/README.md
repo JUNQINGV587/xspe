@@ -42,9 +42,42 @@ is `src/sys/ps3/present.lisp` (the RSX's events to the presenter).
 | `spurswkl.lisp` | cellSpurs workloads: the workload table in the game's CellSpurs (a taskset and a job chain take their ids there), and a workload with the game's own policy module (`_cellSpursWorkloadAttributeInitialize`, `cellSpursWorkloadAttributeSetName`, `cellSpursAddWorkloadWithAttribute`, `cellSpursReadyCountStore`, `cellSpursRequestIdleSpu`, `cellSpursSetPriorities`, `cellSpursGetWorkloadFlag`, `_cellSpursWorkloadFlagReceiver`, `cellSpursGetInfo`, `cellSpursGetWorkloadInfo`, `cellSpursSetExceptionEventHandler`, `cellSpursShutdownWorkload`, `cellSpursWaitForWorkloadShutdown`, `cellSpursRemoveWorkload`): the HLE is the kernel of each SPU of the instance, on an SPU of the pool it keeps, selects the workload by the kernel's weights, enters the policy module at LS 0xA00 and answers its poll and its exit. Not modelled: the second version's 32 workloads, the trace, the handler threads and the SPU thread group's ids, the shutdown completion hook and the exception handler (kept, never called), `cellSpursAddWorkload`, `cellSpursReadyCountSwap/CompareAndSwap/Add`, `cellSpursSendWorkloadSignal`, `cellSpursSetMaxContention`, `cellSpursWakeUp` |
 | `spursjob.lisp` | cellSpurs job chains: the job manager's commands, guards, each job on an SPU of the pool |
 | `csync.lisp` | cellSync (libsync): the mutex, a ticket lock in one word of the game's memory, each change a compare-and-swap in the line's stripe; a lock that must wait makes its call again |
-| `prx.lisp` | PRX modules a game loads: `_sys_prx_load_module` (480) and `_sys_prx_start_module` (481), sysPrxForUser's `sys_prx_load_module` and `sys_prx_start_module` (module_start through a tail call), the module table and the PRX arena's place, the linker of a started module's exports into the import stubs of the executable and of the other modules; the image itself is the loader's (`src/sys/ps3/loader/prx.lisp`) |
+| `prx.lisp` | PRX modules a game loads: `_sys_prx_load_module` (480) and `_sys_prx_start_module` (481), sysPrxForUser's `sys_prx_load_module` and `sys_prx_start_module` (module_start through a tail call), the module table and the PRX arena's place, the linker of a started module's exports into the import stubs of the executable and of the other modules; the image itself is the loader's (`src/sys/ps3/loader/prx.lisp`); in mle, liblv2.sprx for the boot and the firmware's modules the host answers ("The firmware's libraries") |
 | `sputhr.lisp` | SPU thread groups: create, initialize, start, terminate, join, destroy, the thread's exit status, the group's RUN event and the threads' SPU ports to event queues; each thread on an SPU of the pool, a group started when there is one for each of its threads; what the SPU asks (send and throw events, event flag bits, yield, thread and group exit); what the PPU sends a thread (a word for its inbound mailbox, a signal notification value, overwritten or or'd as `sys_spu_thread_set_spu_cfg` says); sysPrxForUser's `sys_spu_image_import` (DIRECT, and PROTECT: a kernel image, LV2's copy of the ELF, with `_sys_spu_image_import`, `_close`, `_get_information` and `_get_segments`), `sys_spu_image_close`, `sys_spu_elf_get_information` and `_segments` |
 | `dispatch.lisp` | generated `hle-call`, `hle-call-index`, `hle-resolve`, `hle-find-module`, `lv2-syscall`; `hle-reset`. Loads last. |
+
+## The firmware's libraries (mle)
+
+An mle build (`-DXSPE_MODE=mle`) runs the firmware's own libraries, from a
+dump's `/dev_flash/sys/external` (`--flash`), as the console does: the boot
+loads `liblv2.sprx` and the process enters through its start
+(`src/sys/ps3/loader/boot.lisp`), and liblv2 loads the other modules
+through `_sys_prx_load_module` (480) and `_sys_prx_start_module` (481),
+`libsysmodule.sprx` and through it the libraries a game asks for. A started
+module's exports take every import slot that names them, the HLE's binding
+included: the firmware's function wins. LV2's syscalls are xspe's in both
+modes. A module of the flash that the console's system software or
+hardware answers stays xspe's: `_sys_prx_load_module` of its file gives a
+module with nothing in it and no module_start, so the HLE keeps answering
+the imports of its libraries. Those are (`*prx-host-modules*` and
+`*prx-host-prefixes*` in `prx.lisp`):
+
+| Files | What the host answers |
+|---|---|
+| `libsysutil*.sprx` | the system software's services: the video out and its configuration, callbacks, dialogs, save and game data, trophies, NP (the system software that answers them is not run) |
+| `libgcm_sys.sprx` | the RSX's driver: the RSX is answered at cellGcmSys (`gcmsys.lisp`) |
+| `libaudio.sprx` | the audio out (`audio.lisp`) |
+| `libio.sprx` | the pads, keyboard and mouse (`pad.lisp`, `kbmouse.lisp`) |
+| `libfs.sprx` | the files (`fs.lisp`, `fsdir.lisp`) |
+| `libnet.sprx`, `libnetctl.sprx` | the network (`net.lisp`) |
+| `libcamera.sprx`, `libgem.sprx`, `libmic.sprx` | the camera, the motion controller, the microphone |
+
+These are the provisional answers of xspe #535: the build's mode decides
+(one mode for every library), the firmware's export wins over the HLE's
+function, and the first step is liblv2 and the libraries a game loads
+early. An mle build needs the dump: without `liblv2.sprx` it does not boot,
+and says so. An hle build is as before: it loads only what a game asks
+for, and its cellSysmodule loads nothing.
 
 ## ABI
 
@@ -196,7 +229,7 @@ one mapping of a memory object at a time), 324, 325 (memory containers:
 made and destroyed, nothing allocated from one yet), 348, 349, 352, 403,
 988 (the process's PPU exception handler: answered, never called);
 165, 170-173, 177, 178, 185, 186, 191, 192, 251, 252 (SPU thread groups); 480, 481, 484, 496 (PRX
-modules: one whose module_start does not stay resident is unloaded, its exports leaving the
+modules: 64 at once; one whose module_start does not stay resident is unloaded, its exports leaving the
 slots they took); 871 (the process's program authority ID);
 the scheduler; sysPrxForUser TLS, lwmutex, lwcond, spinlocks, thread
 create/exit/get_id/once/atexit, process exit, exitspawn (ends the

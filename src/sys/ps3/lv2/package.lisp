@@ -22,7 +22,7 @@
     ;; PRX modules (prx.lisp): the table the loader fills (src/sys/ps3/loader/prx.lisp)
     #:prx-load-image #:prx-arena-place #:*prx-arena* #:*prx-seg* #:prx-seg-max #:*prx-toc*
     #:*prx-exports* #:*prx-exports-end* #:*prx-imports* #:*prx-imports-end* #:*prx-start* #:*prx-stop* #:*prx-info*
-    #:*prx-main-imports* #:*prx-main-imports-end* #:prx-lib-next #:prx-link-started-into
+    #:*prx-main-imports* #:*prx-main-imports-end* #:prx-lib-next #:prx-link-started-into #:prx-boot-liblv2 #:prx-mle-p
     #:prx-attr-management #:prx-nid-module-start #:prx-nid-module-stop
     #:cell_ok #:cell_enomem #:cell_prx_error_unsupported_prx_type #:cell_prx_error_unsupported_elf_type
     #:cell_prx_error_unsupported_relocation_type

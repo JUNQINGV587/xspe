@@ -39,7 +39,14 @@ HLE stack arena), argv/envp at its top and r1 0x70 below them,
 `sys_initialize_tls` run on the PT_TLS segment (r13), r3..r12 = argc, argv,
 envp, envc, thread id, TLS address / file size / memory size, entry OPD,
 malloc page size, pc and r2 from the entry OPD, LR the thunk of
-`sys_process_exit`. `ppu-run` can start from there. `ldr-run` steps like
+`sys_process_exit`. `ppu-run` can start from there. In an mle build the process starts as on
+the console, in the firmware's `liblv2.sprx` (`src/sys/ps3/lv2/README.md`,
+"The firmware's libraries"): after the executable it is loaded from
+`/dev_flash/sys/external`, its exports linked into the executable's
+imports; pc and r2 are then its start OPD's and r11 the executable's entry
+OPD, which liblv2 calls once it has set the process up (its TLS too: the
+HLE's `sys_initialize_tls` does not run). Without the flash's
+`liblv2.sprx` the boot stops with `LDR-E-NOTFOUND`. `ldr-run` steps like
 `ppu-run` but dispatches HLE traps and `sc` itself to stop at the first HLE
 function without a body (`run-hle-todo`), unknown import
 (`run-hle-unknown`), unimplemented syscall, exception or the process exit.
@@ -92,7 +99,10 @@ run through HLE thunks to its exit), `self` (SELF containers built with the
 real key tables: APP, zlib, debug, NPDRM free and `.rap`, wrong keys,
 corrupt metadata), `iso` (PARAM.SFO; decrypted and encrypted disc images,
 with no, a wrong and the right key; an image with a Joliet tree), `prx` (each relocation type; an
-executable that loads a PRX, as a SELF and as a plain ELF, starts it and calls its export), `disc` (ECL, compiled: the real disc
+executable that loads a PRX, as a SELF and as a plain ELF, starts it and calls its export), `mle` (the
+firmware's libraries in the build's mode: in mle the process enters through the flash's `liblv2.sprx`, the
+tests' own (`mkelf.lisp`), its export takes an import over the HLE's, a module the host answers loads with
+nothing in it, and no flash means no boot), `disc` (ECL, compiled: the real disc
 of `XSPE_TEST_DISC`, skipped when absent). `tests/lower/loader.lisp`
 lowers AES and inflate to C.
 

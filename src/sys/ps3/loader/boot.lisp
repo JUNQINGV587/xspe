@@ -19,6 +19,13 @@
 ;;;;   pc, r2               the entry OPD's code address and TOC
 ;;;;   lr                   the thunk of sys_process_exit: a return from
 ;;;;                        the entry function ends the process
+;;;; In an mle build the process starts as on the console, in the firmware's
+;;;; liblv2.sprx (src/sys/ps3/lv2/prx.lisp, "The firmware's libraries"):
+;;;; liblv2 is loaded from /dev_flash/sys/external and its exports linked into
+;;;; the executable's imports; pc and r2 are its start OPD's, r11 the
+;;;; executable's entry OPD, which liblv2 calls once it has set the process
+;;;; up (its TLS, r13, included: no sys_initialize_tls here). The registers
+;;;; are otherwise the same ([RPCS3] ppu_load_exec, facts only).
 ;;;; -> 0, or a negative LDR-E- code. Then (ppu-run cpu stop max) runs it,
 ;;;; or (ldr-run cpu max), which runs every thread through the HLE
 ;;;; scheduler and also stops at the first HLE function or syscall that is
@@ -130,12 +137,15 @@
               (set-argv0 "/app_home/EBOOT.BIN"))
           0))))
 
+(declaim (type u32 *ldr-lv2-start*))
+(defparameter *ldr-lv2-start* 0)     ; mle: liblv2.sprx's start OPD, where the process enters; 0 in hle
+
 (defun ldr-setup-main-thread (cpu)
   "the main thread's stack, TLS and registers -> 0 or an error"
   (declare (type ppu cpu))
   (let* ((size *proc-stack-size*)
          (stack (arena-alloc *stack-arena* size 4096))
-         (entry *elf-entry*))
+         (entry (if (= *ldr-lv2-start* 0) *elf-entry* *ldr-lv2-start*)))
     (when (= stack 0) (return-from ldr-setup-main-thread ldr-e-space))
     (guest-zero stack size)
     (dotimes (i 32) (setf (aref (ppu-gpr cpu) i) 0))
@@ -153,12 +163,14 @@
       (setf (ppu-lr cpu) (hle-thunk-address (hle-index "sysPrxForUser" "sys_process_exit")))
       (setf (aref (ppu-gpr cpu) 1) (- args #x70))
       ;; sys_initialize_tls through its thunk's dispatch (CALL-HLE interns the
-      ;; body's name in the caller's package, so it only works inside SYS.PS3.LV2)
-      (setf (aref (ppu-gpr cpu) 3) tid
-            (aref (ppu-gpr cpu) 4) *elf-tls-addr*
-            (aref (ppu-gpr cpu) 5) *elf-tls-filesz*
-            (aref (ppu-gpr cpu) 6) *elf-tls-memsz*)
-      (hle-call-index cpu (hle-index "sysPrxForUser" "sys_initialize_tls"))
+      ;; body's name in the caller's package, so it only works inside SYS.PS3.LV2);
+      ;; liblv2 sets the TLS up itself
+      (when (= *ldr-lv2-start* 0)
+        (setf (aref (ppu-gpr cpu) 3) tid
+              (aref (ppu-gpr cpu) 4) *elf-tls-addr*
+              (aref (ppu-gpr cpu) 5) *elf-tls-filesz*
+              (aref (ppu-gpr cpu) 6) *elf-tls-memsz*)
+        (hle-call-index cpu (hle-index "sysPrxForUser" "sys_initialize_tls")))
       (setf (aref (ppu-gpr cpu) 3) 1
             (aref (ppu-gpr cpu) 4) argv
             (aref (ppu-gpr cpu) 5) envp
@@ -167,7 +179,7 @@
             (aref (ppu-gpr cpu) 8) *elf-tls-addr*
             (aref (ppu-gpr cpu) 9) *elf-tls-filesz*
             (aref (ppu-gpr cpu) 10) *elf-tls-memsz*
-            (aref (ppu-gpr cpu) 11) entry
+            (aref (ppu-gpr cpu) 11) *elf-entry*
             (aref (ppu-gpr cpu) 12) *proc-malloc-pagesize*
             (aref (ppu-gpr cpu) 2) (mem-read 32 (+ entry 4))
             (ppu-pc cpu) (mem-read 32 entry)
@@ -203,6 +215,10 @@
         (setq elf *self-elf* size n)))
     (let ((r (ldr-load-elf elf size)))
       (when (< r 0) (return-from ldr-boot r))))
+  (setq *ldr-lv2-start* 0)
+  (when (prx-mle-p)
+    (setq *ldr-lv2-start* (prx-boot-liblv2 cpu))
+    (when (= *ldr-lv2-start* 0) (return-from ldr-boot ldr-e-notfound)))
   (ldr-setup-main-thread cpu))
 
 (defmacro ldr-boot-literal (cpu path)

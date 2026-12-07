@@ -260,3 +260,88 @@
     (loop for s from 24 to 25
           do (aes-set-iv-sector s) (aes-cbc-encrypt (+ ea (* s 2048)) 2048)))
   (* 28 2048))
+
+;;; ---- liblv2.sprx, the tests' own ---------------------------------------------------------
+;;; An mle build starts the process in the firmware's liblv2.sprx (src/sys/ps3/loader/boot.lisp).
+;;; The tests put this module where the firmware keeps it, /dev_flash/sys/external/liblv2.sprx, a
+;;; dump's flash on the reference host. Its start does for the tests' programs what liblv2's does:
+;;; the main thread's TLS (through the HLE's sys_initialize_tls, its one import), then the program's
+;;; entry, the OPD at r11, with r3..r12 and LR as they came. It exports one function of
+;;; sysPrxForUser, sys_ppu_thread_get_id, which answers 77, so that a program calling it tells whose
+;;; export its import took (tests/sys/ps3/loader/mle.lisp). An hle build never loads it.
+;;; file 0x000 ehdr, 0x040 three program headers, 0x100 segment 0 (text, vaddr 0; the module
+;;; information at 0xB0), 0x200 segment 1 (data, vaddr 0x10000), 0x300 the relocations. Segment 1:
+;;;   0x00 OPD of start, 0x08 OPD of get_id (TOC 1+0x80)
+;;;   0x10 the management export's NID (module_start), 0x14 its address
+;;;   0x18 sysPrxForUser's export NID (sys_ppu_thread_get_id), 0x1C its address
+;;;   0x20 "sysPrxForUser", 0x40 the import's stub slot (sys_initialize_tls), 0x44 its FNID
+;;;   0x90 two libent entries (management, then sysPrxForUser), 0xE8 one libstub entry
+
+(defparameter *test-liblv2-answer* 77)
+
+(defun test-liblv2-text ()
+  (append
+   '(start (mflr 30) (stdu 1 -112 1)                                  ; 0x00
+     (mr 20 3) (mr 21 4) (mr 22 5) (mr 23 6) (mr 24 7)                ; 0x08 r3..r12 kept
+     (mr 25 8) (mr 26 9) (mr 27 10) (mr 28 11) (mr 29 12)
+     (mr 3 7) (mr 4 8) (mr 5 9) (mr 6 10) (bl tls) (ld 2 40 1)        ; 0x30 the TLS: thread, image
+     (addi 1 1 112)                                                   ; 0x48
+     (mr 3 20) (mr 4 21) (mr 5 22) (mr 6 23) (mr 7 24)                ; 0x4C as they came
+     (mr 8 25) (mr 9 26) (mr 10 27) (mr 11 28) (mr 12 29) (mtlr 30)
+     (lwz 0 0 11) (lwz 2 4 11) (mtctr 0) (bctr))                      ; 0x78 the program's entry
+   `(getid (li 3 ,*test-liblv2-answer*) (blr))                        ; 0x88
+   '(tls                                                              ; 0x90 the import's stub
+     (lis 12 0) (lwz 12 0 12) (std 2 40 1) (lwz 0 0 12) (lwz 2 4 12) (mtctr 0) (bctr))))
+
+(defparameter *test-liblv2-relocs*
+  ;; (offset index-value index-addr type addend), as *TEST-PRX-RELOCS* (tests/sys/ps3/loader/prx.lisp)
+  (append
+   ;; segment 0: the stub's lis/lwz, the module information's pointers
+   '((#x92 1 0 6 #x40) (#x96 1 0 4 #x40)
+     (#xD0 1 0 1 #x80) (#xD4 1 0 1 #x90) (#xD8 1 0 1 #xE8) (#xDC 1 0 1 #xE8) (#xE0 1 0 1 #x114))
+   ;; segment 1: the OPDs, the export and import tables
+   '((#x00 0 1 1 #x00) (#x04 1 1 1 #x80) (#x08 0 1 1 #x88) (#x0C 1 1 1 #x80)
+     (#x14 1 1 1 #x00) (#x1C 1 1 1 #x08)
+     (#xA4 1 1 1 #x10) (#xA8 1 1 1 #x14)
+     (#xCC 1 1 1 #x20) (#xD0 1 1 1 #x18) (#xD4 1 1 1 #x1C)
+     (#xF8 1 1 1 #x20) (#xFC 1 1 1 #x44) (#x100 1 1 1 #x40))))
+
+(defun make-test-liblv2 (ea)
+  "write the tests' liblv2.sprx (a plain ELF of type 0xFFA4) at EA -> its size"
+  (let ((nrel (length *test-liblv2-relocs*)) (text (ppu-assemble (test-liblv2-text) 0)))
+    (unless (<= (* 4 (length text)) #xB0) (error "the tests' liblv2 text runs into its module information"))
+    (loop for i below (+ #x300 (* 24 nrel)) do (w8 (+ ea i) 0))
+    (w32 ea #x7F454C46) (w8 (+ ea 4) 2) (w8 (+ ea 5) 2) (w8 (+ ea 6) 1) (w8 (+ ea 7) #x66)
+    (w16 (+ ea 16) #xFFA4) (w16 (+ ea 18) 21) (w32 (+ ea 20) 1)
+    (w64 (+ ea 32) #x40) (w16 (+ ea 52) #x40) (w16 (+ ea 54) #x38) (w16 (+ ea 56) 3) (w16 (+ ea 58) #x40)
+    ;; segment 0: its module information at offset 0xB0 (p_paddr - p_offset)
+    (put-phdr (+ ea #x40) 1 5 #x100 0 #xE4 #xE4)
+    (w64 (+ ea #x40 24) #x1B0)
+    (put-phdr (+ ea #x78) 1 6 #x200 #x10000 #x120 #x200)
+    (put-phdr (+ ea #xB0) #x700000A4 0 #x300 0 (* 24 nrel) 0)
+    (loop for w in text for a from (+ ea #x100) by 4 do (w32 a w))
+    (let ((info (+ ea #x1B0)))
+      (w16 info 0) (w8 (+ info 2) 1) (w8 (+ info 3) 1) (poke-string (+ info 4) "liblv2"))
+    (let ((d (+ ea #x200)))
+      (w32 (+ d #x10) #xBC9A0086) (w32 (+ d #x18) (nid "sys_ppu_thread_get_id"))
+      (poke-string (+ d #x20) "sysPrxForUser")
+      (w32 (+ d #x44) (nid "sys_initialize_tls"))
+      ;; libent: management (0x8000, module_start), then sysPrxForUser (bit 0)
+      (w8 (+ d #x90) #x2C) (w16 (+ d #x94) #x8000) (w16 (+ d #x96) 1)
+      (w8 (+ d #xBC) #x2C) (w16 (+ d #xBE) 1) (w16 (+ d #xC0) 1) (w16 (+ d #xC2) 1)
+      ;; libstub: sysPrxForUser, one function
+      (w8 (+ d #xE8) #x2C) (w16 (+ d #xEA) 1) (w16 (+ d #xEC) 9) (w16 (+ d #xEE) 1))
+    (loop for (off value addr type addend) in *test-liblv2-relocs* for r from (+ ea #x300) by 24
+          do (w64 r off) (w8 (+ r 10) value) (w8 (+ r 11) addr) (w32 (+ r 12) type) (w64 (+ r 16) addend))
+    (+ #x300 (* 24 nrel))))
+
+(defun put-test-flash ()
+  "a dump's flash on the reference host: the directories, and the tests' liblv2.sprx where the
+   firmware keeps it (again after a SYS.PS3.LV2::REF-FS-RESET)"
+  (dolist (d '("/dev_flash" "/dev_flash/sys" "/dev_flash/sys/external"))
+    (setf (gethash d sys.ps3.lv2::*ref-fs-dirs*) t))
+  (let ((n (make-test-liblv2 #x5D000000)))
+    (setf (gethash "/dev_flash/sys/external/liblv2.sprx" sys.ps3.lv2::*ref-fs-files*)
+          (peek-vector #x5D000000 n))))
+
+(put-test-flash)

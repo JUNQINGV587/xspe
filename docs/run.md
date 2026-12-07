@@ -128,7 +128,8 @@ A machine has one, two or all three of them (`XSPE_MACHINE_MODES` in its
 
 Only the Switch is split in three so far. The other machines' `hle` still
 holds their system's services, which are `mle`'s by these definitions
-(docs/design.md).
+(docs/design.md). The PS3's `mle` runs the firmware's own libraries from a
+dump's `/dev_flash` (`--flash`) where its `hle` answers them itself.
 
 **The CPU** is the build's and the run's. A machine whose
 `machine.cmake` names the guests its recompiler runs (`XSPE_MACHINE_REC`:

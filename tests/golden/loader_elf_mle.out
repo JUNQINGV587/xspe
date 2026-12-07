@@ -1,0 +1,55 @@
+elf: load 00010200 size 00000100 flags 00000005
+elf: load 00020000 size 00001000 flags 00000006
+elf: tls 00020110 file 0010 mem 0040
+elf: primary stack size 00000020 is outside 00001000..00100000: lv2 gives 00010000
+elf: sdk 00360001 prio 1000 stack 00010000 malloc page 00100000
+elf: library cellFooBar is not in the HLE
+elf: entry OPD 00020000 -> 00010200 toc 00028000
+elf: 4 imports from 2 libraries, 2 not in the HLE
+prx: module liblv2, toc 00040080, module_start 00040000
+prx: /dev_flash/sys/external/liblv2.sprx is module 23000001 at 00030000
+prx: module 23000001 starts, 0 import slots linked to it
+boot: the process enters through liblv2.sprx's start 00040000
+boot: main thread 01000000 stack D0000000+010000 r13 00000000 pc 00030000
+ok boot
+ok entry
+ok pc
+ok toc
+ok text loaded
+ok bss zeroed
+ok tls
+ok process param
+ok primary stack, 4 KiB to 1 MiB rounded up to 4 KiB
+ok primary stack, 64 KiB outside 4 KiB to 1 MiB
+ok imports
+ok strlen slot
+ok strlen OPD
+ok argc argv
+ok argv[0]
+ok argv end, envp
+ok tls args
+ok r11 r12
+ok stack
+ok r13
+ok lr
+hle: unknown NID sysPrxForUser 0x12345678
+run: 63 instructions, stop 3 at pc 00010214 insn 04000286 lr 00010214
+ok unknown NID stops
+hle: unknown NID ? 0xDEADBEEF
+run: 9 instructions, stop 3 at pc 00010218 insn 04000287 lr 00010218
+ok unknown library stops
+process exit 5
+run: 13 instructions, stop 6 at pc 0001022C insn 04000007 lr 0001022C
+ok exit
+ok strlen result
+ok tls image
+ok tls copy
+ok an installed game's executable
+ok from the root
+ok another executable of its USRDIR
+ok an EBOOT.BIN elsewhere
+ok no directory
+ok a directory name of 32 bytes
+ok a directory name of 31 bytes
+ok a path of one name
+[exit 0]
