@@ -1,0 +1,9 @@
+sys says hello
+check 0 000000000000000F
+check 1 0000000000000001
+check 2 000000000000006F
+check 3 FFFFFFFFFFFFFFFE
+check 4 000000000000006F
+check 5 000000012A052EB0
+check 6 FFFFFFFFFFFFFFDA
+cbc sys 42: no such call (src/isa/cbc/sys.lisp: 1 to 11 reach the host, 0 ends the program in the bitcode): -ENOSYS

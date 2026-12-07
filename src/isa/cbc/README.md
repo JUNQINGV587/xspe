@@ -63,6 +63,7 @@ set in its high 8 bits is such a word.
 | `30` to `32` | `br` `bnz` `bz` | to the instruction's address + a signed 32-bit offset in bytes |
 | `33` `34` | `call` `callr` | the address of the next instruction to `r254`, then the branch |
 | `35` | `jr` | a jump through a register: a return, a `switch` |
+| `36` | `sys` | system call K (the immediate): `sys.lisp` below |
 | `3F` | `halt` | the program is done: raises `:breakpoint` |
 | `40` to `43` | `fadd` `fsub` `fmul` `fdiv` | binary32 or binary64, rounded to nearest, ties to even |
 | `44` | `fsqrt` | the square root, rounded so |
@@ -76,6 +77,23 @@ An instruction with a width has four mnemonics: `add8`, `add16`, `add32`,
 binary32, `fadd64` on binary64; codes 0 and 1 are no instruction. No
 floating instruction records an exception or traps, and none reads a
 rounding mode (C's default, with no `FENV_ACCESS`).
+
+## The system
+
+`sys K` is the one instruction that leaves the machine (the maintainer's
+choice on #214): system call K, in the bitcode's own numbering, the same on
+every host (`sys.lisp` lists them: exit, read, write, open, close, seek,
+unlink, rename, clock, getpid, map, unmap). Its arguments are in `r0` to
+`r5`, its result in `r0`: a value, or minus an error number of `tools/xcc`'s
+`<errno.h>`. It is a call effect (core's `defcall`) with every effect
+declared: it may read and write any of the bitcode's memory and its
+registers, and it ends a block. Each host's resolute answers it
+(`host-cbc-sys`; `tools/ctil/resolute/unix` so far), turning the numbers
+into its own; what a host needs beyond that is its resolute's, never the
+bitcode's or a pair's. Call 0, exit, ends the program in the bitcode: `r0`
+keeps the status and the instruction raises `:breakpoint`, as `halt`. The
+evaluator answers write to fds 1 and 2, getpid, map and unmap, and says
+`-ENOSYS` for the others.
 
 ## Where C has no meaning
 
@@ -98,7 +116,8 @@ meaning, so that the interpreter and each recompiler agree:
 
 * Inline assembly: an instruction that carries a host's instructions with
   their operands.
-* A host role, a pair, and `tools/xcc`'s lowering to this encoding.
+* A host role, and a pair.
+* `host-cbc-sys` in the resolutes other than unix's (DOS, Windows).
 * Constants are two instructions (`li`, `lih`), not a second word (the
   maintainer chose this): a word
   that is data would make the instructions of two lengths.

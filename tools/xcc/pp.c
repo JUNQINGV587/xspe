@@ -1436,6 +1436,15 @@ static const struct {
 	    "int _setjmp(jmp_buf e); _Noreturn void _longjmp(jmp_buf e, int v); "
 	    "int sigsetjmp(sigjmp_buf e, int m); "
 	    "_Noreturn void siglongjmp(sigjmp_buf e, int v);\n"},
+	{"xcc/sys.h",
+	    /* the bitcode's system calls (src/isa/cbc/sys.lisp), for xcc's
+	     * C library (tools/xcc/libc): a result, or minus an errno */
+	    "long long __xcc_sys(int k, long long a0, long long a1, long long a2, "
+	    "long long a3, long long a4, long long a5);\n"
+	    "#define XCC_SYS_EXIT 0\n#define XCC_SYS_READ 1\n#define XCC_SYS_WRITE 2\n"
+	    "#define XCC_SYS_OPEN 3\n#define XCC_SYS_CLOSE 4\n#define XCC_SYS_SEEK 5\n"
+	    "#define XCC_SYS_UNLINK 6\n#define XCC_SYS_RENAME 7\n#define XCC_SYS_CLOCK 8\n"
+	    "#define XCC_SYS_GETPID 9\n#define XCC_SYS_MAP 10\n#define XCC_SYS_UNMAP 11\n"},
 	{"stdarg.h",
 	    /* xcc's convention (lower.c): the variable arguments are in an
 	     * area of the caller's frame, each in a multiple of 8 bytes */

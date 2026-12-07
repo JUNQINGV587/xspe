@@ -1,0 +1,8 @@
+written by sys
+write -> 15
+map 100000 -> 40000000
+map 1 -> 40020000
+cbc sys 3: the reference answers only write, getpid, map and unmap: -ENOSYS
+open in the reference -> -38
+exit 7: exception 3, r0 7, pc 1000
+[exit 0]

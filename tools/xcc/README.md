@@ -120,6 +120,10 @@ already), and the parameter's slot holds that address. A copy above 128
 bytes is a loop, below it the widest loads and stores that the type's
 alignment allows.
 
+A call of `__xcc_sys(K, ...)` (`<xcc/sys.h>`, for xcc's C library) is the
+bitcode's `sys K`: K a constant, the other arguments in `r0` to `r5`, the
+values below the call kept as across a call.
+
 In the area that `r9` points to, each named argument after the eighth takes
 8 bytes, as its register would; each variable argument takes its size
 rounded up to 8 bytes, a struct or union its bytes. `<stdarg.h>`'s `va_list`

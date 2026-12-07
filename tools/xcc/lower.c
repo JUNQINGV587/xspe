@@ -36,11 +36,11 @@ enum {
 	O_ZEXT = 0x18, O_SEXT, O_LI, O_LIH, O_ADDI,
 	O_LD = 0x20, O_ST,
 	O_BR = 0x30, O_BNZ, O_BZ, O_CALL, O_CALLR, O_JR,
-	O_HALT = 0x3F,
+	O_SYS = 0x36, O_HALT = 0x3F,
 	O_FADD = 0x40, O_FSUB, O_FMUL, O_FDIV, O_FSQRT,
 	O_FEQ = 0x48, O_FNE, O_FLT, O_FLE, O_FCVT, O_ITOF, O_UTOF, O_FTOI, O_FTOU
 };
-enum { SH_DAB, SH_DA, SH_DAI, SH_IAB, SH_DI, SH_AI, SH_I, SH_A };
+enum { SH_DAB, SH_DA, SH_DAI, SH_IAB, SH_DI, SH_AI, SH_I, SH_A, SH_K };
 static const struct {
 	uint8_t op, shape, wide;
 	const char *name;
@@ -57,6 +57,7 @@ static const struct {
 	{O_LD, SH_DAI, 1, "ld"}, {O_ST, SH_IAB, 1, "st"},
 	{O_BR, SH_I, 0, "br"}, {O_BNZ, SH_AI, 0, "bnz"}, {O_BZ, SH_AI, 0, "bz"},
 	{O_CALL, SH_I, 0, "call"}, {O_CALLR, SH_A, 0, "callr"}, {O_JR, SH_A, 0, "jr"},
+	{O_SYS, SH_K, 0, "sys"},
 	{O_FADD, SH_DAB, 1, "fadd"}, {O_FSUB, SH_DAB, 1, "fsub"}, {O_FMUL, SH_DAB, 1, "fmul"},
 	{O_FDIV, SH_DAB, 1, "fdiv"}, {O_FSQRT, SH_DA, 1, "fsqrt"},
 	{O_FEQ, SH_DAB, 1, "feq"}, {O_FNE, SH_DAB, 1, "fne"}, {O_FLT, SH_DAB, 1, "flt"},
@@ -239,6 +240,7 @@ word(int op, int w, uint32_t d, uint32_t a, uint32_t b)
 				    (L.base + 8ull * L.nw + (int64_t)imm));
 				break;
 			case SH_A: sb_printf(L.lst, " r%u", a); break;
+			case SH_K: sb_printf(L.lst, " %d", imm); break;
 			}
 			sb_putc(L.lst, '\n');
 		}
@@ -1555,6 +1557,44 @@ argument(uint32_t n, uint32_t ft, uint32_t i, int d)
 	conv(R(d), A_.ty[a], pt, R(d + 1));
 }
 
+/* a call of __xcc_sys(k, a0, ..., a5), <xcc/sys.h>: the bitcode's sys
+ * instruction (src/isa/cbc/sys.lisp), k a constant, the arguments in r0 to
+ * r5, the result in r0; the registers kept as across a call, since the call
+ * may write any (its declared effects) */
+static int
+sys_call(uint32_t n, int d)
+{
+	uint32_t callee = A_.a[n], na = A_.c[n], ft, i;
+	int64_t k;
+	int j;
+
+	if (A_.kind[callee] != CA_ID || S_.kind[A_.iv[callee]] != CS_FUNC ||
+	    strcmp(sym_str(S_.name[A_.iv[callee]]), "__xcc_sys") != 0 ||
+	    L.units[L.cur].def[A_.iv[callee]] != 0)
+		return 0;
+	ft = ct_unqual(A_.ty[callee]);
+	if (na < 1 || na > 7)
+		refuse("__xcc_sys with %u arguments: it takes the call's number and at most 6", na);
+	if (!cf_const_int(L.u, A_.lst[A_.b[n]], &k) || k < 0 || k > 0x7fffffff)
+		refuse("__xcc_sys's call number is not a constant from 0 to 2^31 - 1");
+	deep(d + (int)na + 1);
+	for (i = 1; i < na; i++)
+		argument(n, ft, i, d + (int)i - 1);
+	for (j = 0; j < d; j++)
+		mem(O_ST, 3, R(j), R_SP, 8 + 8 * j);
+	if ((uint32_t)d > L.fsave)
+		L.fsave = (uint32_t)d;
+	keep(n, O_ST);
+	for (i = 1; i < na; i++)
+		move(i - 1, R(d + (int)i - 1));
+	imm32(O_SYS, 0, k);
+	move(R(d), 0);
+	keep(n, O_LD);
+	for (j = 0; j < d; j++)
+		mem(O_LD, 3, R(j), R_SP, 8 + 8 * j);
+	return 1;
+}
+
 static void
 call(uint32_t n, int d)
 {
@@ -1562,7 +1602,7 @@ call(uint32_t n, int d)
 	uint32_t direct = 0, named, nreg, area = 0, at, rt, res = 0;
 	int j, direct_call;
 
-	if (va_area(n, d))
+	if (va_area(n, d) || sys_call(n, d))
 		return;
 	if (CT.kind[ft] == CT_PTR)
 		ft = ct_unqual(CT.base[ft]);

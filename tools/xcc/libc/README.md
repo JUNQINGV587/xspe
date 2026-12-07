@@ -5,7 +5,7 @@ here in C and compiled by xcc into the program that calls them, as more files
 of its one image (the maintainer's choice on #214: no host C library, no
 `libc.a`; builds are unity builds). What needs the system (files, the clock,
 memory pages, the end of the program) goes through the bitcode's `sys` call,
-which each host's resolute answers (to come).
+which each host's resolute answers (`tools/xcc/libc/sys.c`, `<xcc/sys.h>`).
 
 Every file here is ours. Where exactness decides a result (the printing and
 reading of floating numbers) the method is a published one, credited in
@@ -18,6 +18,7 @@ standard and IEEE 754 allow, not bit for bit another library's.
 | `ctype.c` | `<ctype.h>` in the "C" locale, the only one: ASCII |
 | `stdlib.c` | `strtol` and its family (C23's `0b` too), `atoi`, `abs`, `qsort`, `bsearch`, `errno` |
 | `malloc.c` | `malloc`, `free`, `calloc`, `realloc`: size classes in slabs of 64 KiB, no header on a small block |
+| `sys.c` | the page source of `malloc` (the sys call map), `exit`, `_Exit`, `atexit`, `getpid` |
 
 A program takes the library by naming its files with its own:
 `xcc --bitcode prog.c tools/xcc/libc/*.c`. The declarations are xcc's
@@ -46,10 +47,11 @@ built-in headers (`tools/xcc/pp.c`).
 `tests/xcc/libc.c` and `tests/xcc/malloc.c`, each lowered with the library and
 run by the bitcode's interpreter, and built by the build's C compiler with
 the host's C library: one golden file for both (`xcc_libc`, `xcc_malloc`).
+`tests/xcc/sys.c` (`xcc_sys`) is lowered only: its calls go to the unix
+resolute.
 
 ## Not done
 
-* The `sys` call and the page source behind it, `stdio.h`, `printf` and
-  `strtod` (correctly rounded), `<math.h>`, `setjmp` and `longjmp`,
-  `getenv` and the program's start (its arguments and environment), the
-  clock.
+* `stdio.h`, `printf` and `strtod` (correctly rounded), `<math.h>`, `setjmp`
+  and `longjmp`, `getenv` and the program's start (its arguments and
+  environment), the clock.

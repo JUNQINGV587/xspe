@@ -1,0 +1,54 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* the bitcode's sys call (src/isa/cbc/sys.lisp) through xcc's C library
+ * (tools/xcc/libc/sys.c) and <xcc/sys.h>, answered by the unix resolute: run
+ * lowered only, since a native build has no __xcc_sys. check(k) is one
+ * answer each (tests/xcc/run.lisp); what write(1, ...) writes comes first. */
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <xcc/sys.h>
+
+const int ncheck = 7;
+
+uint64_t
+check(int k)
+{
+	static const char hello[] = "sys says hello\n";
+	unsigned char *a, *b;
+	long long r;
+	uint64_t ts[2];
+	size_t i;
+	int zero = 1;
+
+	switch (k) {
+	case 0: return (uint64_t)__xcc_sys(XCC_SYS_WRITE, 1, (long long)(uintptr_t)hello, (long long)strlen(hello), 0, 0, 0);
+	case 1: return (uint64_t)(getpid() > 0);
+	case 2:
+		a = (unsigned char *)(uintptr_t)__xcc_sys(XCC_SYS_MAP, 100000, 0, 0, 0, 0, 0);
+		b = (unsigned char *)(uintptr_t)__xcc_sys(XCC_SYS_MAP, 1, 0, 0, 0, 0, 0);
+		for (i = 0; i < 100000; i += 997)
+			zero &= a[i] == 0;
+		return (uint64_t)((uintptr_t)a % 65536 == 0) + (uint64_t)((uintptr_t)b >= (uintptr_t)a + 100000) * 10 +
+		    (uint64_t)zero * 100;
+	case 3:
+		r = __xcc_sys(XCC_SYS_OPEN, (long long)(uintptr_t)"/nonexistent/xcc-sys-test", 0, 0, 0, 0, 0);
+		return (uint64_t)r;
+	case 4:
+		r = __xcc_sys(XCC_SYS_CLOCK, 0, (long long)(uintptr_t)ts, 0, 0, 0, 0);
+		return (uint64_t)(r == 0) + (uint64_t)(ts[0] > 1700000000u) * 10 + (uint64_t)(ts[1] < 1000000000u) * 100;
+	case 5: {
+		/* malloc on the pages map gives */
+		uint64_t *p = malloc(100000 * sizeof *p), s = 0;
+
+		for (i = 0; i < 100000; i++)
+			p[i] = i;
+		for (i = 0; i < 100000; i++)
+			s += p[i];
+		free(p);
+		return s;
+	}
+	case 6: return (uint64_t)__xcc_sys(42, 0, 0, 0, 0, 0, 0);
+	}
+	return 0;
+}
