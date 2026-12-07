@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The documentation held to the checkout, each failure a line that names its file and line (test docs_check).
-No machine is named here: the machines are the folders of src/sys that have a main.lisp, read when the check
-runs, so a new machine is held from the commit that adds it.
+No machine is named here: the machines are the folders of src/sys that have a main.lisp, and those whose
+machine.cmake names another's (XSPE_MACHINE_MAIN: the Game Boy Color runs the Game Boy's), read when the check runs,
+so a new machine is held from the commit that adds it.
 
 - options: the options the emulator binary takes are declared once, in src/run/machine.lisp (every machine's)
-  and in each machine's src/sys/<machine>/main.lisp (define-machine-options, src/run/cli.lisp). Each
+  and in each machine's src/sys/<machine>/main.lisp (define-machine-options, src/run/cli.lisp); a machine that
+  runs another's main.lisp takes its options and their page. Each
   declaration file has a page: docs/run.md for the shared ones, the machine's own src/sys/<machine>/README.md
   for a machine's. The page has a table under the marker line <!-- options -->, whose header starts
   | Option | Default |. Each declared option has a row, each row's options are declared there, and each row
@@ -107,6 +109,9 @@ ENV_READ = re.compile(r'CTIL_ENV\("([A-Z0-9_]+)"\)')
 OPTION_WORD = re.compile(r'(?<![\w-])--[a-z][a-z0-9-]*')
 MARKER = re.compile(r'^<!--\s*(options|settings|modes)\s*-->\s*$')
 MODES_SET = re.compile(r'^\s*set\(XSPE_MACHINE_MODES\s+([a-z ]+)\)', re.M)
+# the files a machine's binary is made from, its main.lisp among them (src/sys/<machine>/machine.cmake)
+MAIN_SET = re.compile(r'^\s*set\(XSPE_MACHINE_MAIN\s([^)]*)\)', re.M)
+LIST_DIR = '${CMAKE_CURRENT_LIST_DIR}/'
 # a line that runs the binary: kit, kit.ps3.cell.hle (<prefix>.<console>.<model>.<mode>, cmake/kit.cmake) or DOS's
 # KIT.PS3, not the generated kit.c
 KIT_LINE = re.compile(r'(^|[\s/|])kit(\.(?!c\b)[a-z0-9]+)*\s', re.I)
@@ -452,6 +457,29 @@ def declarations(root):
     return out
 
 
+def machines(root, decl, failures):
+    """{machine: the folder of the main.lisp it runs}: each folder of src/sys with a main.lisp runs its own, and a
+    machine.cmake whose XSPE_MACHINE_MAIN names a main.lisp says whose"""
+    out = {name: name for name in decl if name != 'shared'}
+    sys_dir = (root / 'src/sys').resolve()
+    for cmake in in_order((root / 'src/sys').glob('*/machine.cmake')):
+        text = cmake.read_text(encoding='utf-8')
+        for m in MAIN_SET.finditer(text):
+            for word in m.group(1).split():
+                if not (word.startswith(LIST_DIR) and word.endswith('/main.lisp')):
+                    continue
+                main = (cmake.parent / word[len(LIST_DIR):]).resolve()
+                if main.parent.parent != sys_dir or main.parent.name not in decl:
+                    failures.add(
+                        cmake.relative_to(root).as_posix(),
+                        text.count('\n', 0, m.start()) + 1,
+                        f'XSPE_MACHINE_MAIN names {word}, and there is no such main.lisp under src/sys',
+                    )
+                    continue
+                out[cmake.parent.name] = main.parent.name
+    return out
+
+
 def declared_file(name):
     return SHARED if name == 'shared' else f'src/sys/{name}/main.lisp'
 
@@ -582,30 +610,53 @@ def check_page(root, name, decl, failures):
             f'no table under <!-- settings --> for the {len(d.settings)} settings {file} declares '
             f'({", ".join("KIT_" + n for n in sorted(d.settings))})',
         )
-    # the modes: a machine's
     if name != 'shared':
-        cmake = f'src/sys/{name}/machine.cmake'
-        m = MODES_SET.search((root / cmake).read_text(encoding='utf-8')) if (root / cmake).is_file() else None
-        modes = m.group(1).split() if m else ['hle']
-        shown = ', '.join(f'`{x}`' for x in modes)
-        if 'modes' not in found:
-            failures.add(doc, 0, f'no line under <!-- modes --> with the machine\'s modes, as {cmake} sets them ({shown})')
-        else:
-            at, header, _ = found['modes']
-            said = [x for x in spans(header[0] if header else '') if x in ('hle', 'mle', 'lle')]
-            if said != modes:
-                failures.add(
-                    doc,
-                    at + 1,
-                    f'the line under <!-- modes --> says {", ".join(said) or "no mode"}, and {cmake} sets '
-                    f'{", ".join(modes)} (the first is the default)',
-                )
+        check_modes(root, name, found, failures)
     return set(options), set(settings)
 
 
-def check_pages(root, decl, failures):
-    """every declaration file's page -> {name: ({option}, {SETTING})}"""
-    return {name: check_page(root, name, decl, failures) for name in decl}
+def check_modes(root, name, found, failures):
+    """a machine's page shows its modes as its machine.cmake sets them; found: check_page's markers of the page"""
+    doc, cmake = page(name), f'src/sys/{name}/machine.cmake'
+    m = MODES_SET.search((root / cmake).read_text(encoding='utf-8')) if (root / cmake).is_file() else None
+    modes = m.group(1).split() if m else ['hle']
+    shown = ', '.join(f'`{x}`' for x in modes)
+    if 'modes' not in found:
+        failures.add(doc, 0, f'no line under <!-- modes --> with the machine\'s modes, as {cmake} sets them ({shown})')
+    else:
+        at, header, _ = found['modes']
+        said = [x for x in spans(header[0] if header else '') if x in ('hle', 'mle', 'lle')]
+        if said != modes:
+            failures.add(
+                doc,
+                at + 1,
+                f'the line under <!-- modes --> says {", ".join(said) or "no mode"}, and {cmake} sets '
+                f'{", ".join(modes)} (the first is the default)',
+            )
+
+
+def check_runner_page(root, name, owner, failures):
+    """the page of a machine that runs another's main.lisp: its modes; its options are on the other's page"""
+    doc = page(name)
+    path = root / doc
+    if not path.is_file():
+        failures.add(doc, 0, f'is not there: the page of the machine {name}, with its modes (its options are '
+                     f'{declared_file(owner)}\'s, on {page(owner)})')
+        return
+    found = {}
+    for kind, at, header, rows in marked(path.read_text(encoding='utf-8')):
+        found.setdefault(kind, (at, header, rows))
+    check_modes(root, name, found, failures)
+
+
+def check_pages(root, decl, runs, failures):
+    """every declaration file's page -> {name: ({option}, {SETTING})}, and the modes of each machine that runs
+    another's main.lisp (runs: machines())"""
+    pages = {name: check_page(root, name, decl, failures) for name in decl}
+    for name, owner in sorted(runs.items()):
+        if owner != name:
+            check_runner_page(root, name, owner, failures)
+    return pages
 
 
 def check_settings_read(root, decl, failures):
@@ -692,7 +743,8 @@ def check_mentions(root, decl, failures):
 
 
 # ---- a built binary's --help ----
-def check_kit(root, kit, machine, pages, failures):
+def check_kit(root, kit, machine, owner, pages, failures):
+    """owner: the folder of the main.lisp the machine runs (machines()), whose page holds its options"""
     try:
         done = subprocess.run([kit, '--help'], capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.TimeoutExpired) as e:
@@ -705,12 +757,12 @@ def check_kit(root, kit, machine, pages, failures):
     variables = set(re.findall(r'^  KIT_([A-Z0-9_]+)', done.stdout, re.M)) | set(
         re.findall(r'\[KIT_([A-Z0-9_]+)\]$', done.stdout, re.M)
     )
-    where = f'{RUN_DOC} or {page(machine)}'
-    for n in sorted(listed - pages['shared'][0] - pages[machine][0]):
+    where = f'{RUN_DOC} or {page(owner)}'
+    for n in sorted(listed - pages['shared'][0] - pages[owner][0]):
         failures.add(kit, 0, f'--help lists {n}, which has no row under <!-- options --> in {where}')
     for n in sorted(pages['shared'][0] - listed):
         failures.add(RUN_DOC, 0, f'{n} is in the shared table and {kit} --help does not list it')
-    for s in sorted(variables - pages['shared'][1] - pages[machine][1]):
+    for s in sorted(variables - pages['shared'][1] - pages[owner][1]):
         failures.add(kit, 0, f'--help lists KIT_{s}, which has no row under <!-- settings --> in {where}')
     if not re.search(rf'^this build: machine {re.escape(machine)}, mode (hle|mle|lle) ', done.stdout, re.M):
         failures.add(kit, 0, f'--help has no line "this build: machine {machine}, mode ..."')
@@ -728,12 +780,16 @@ def main():
     root = args.root.resolve()
     failures = Failures()
     decl = declarations(root)
-    pages = check_pages(root, decl, failures)
+    runs = machines(root, decl, failures)
+    pages = check_pages(root, decl, runs, failures)
     if args.kit:
-        if args.machine not in decl or args.machine == 'shared':
-            ap.error(f'--machine {args.machine}: no src/sys/{args.machine}/main.lisp')
+        if args.machine not in runs:
+            ap.error(
+                f'--machine {args.machine}: no src/sys/{args.machine}/main.lisp, and no main.lisp its machine.cmake '
+                'names (XSPE_MACHINE_MAIN)'
+            )
         kit_failures = Failures()
-        check_kit(root, args.kit, args.machine, pages, kit_failures)
+        check_kit(root, args.kit, args.machine, runs[args.machine], pages, kit_failures)
         failures = kit_failures  # the checkout's own failures are docs_check's
     else:
         check_settings_read(root, decl, failures)

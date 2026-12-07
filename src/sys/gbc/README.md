@@ -6,6 +6,9 @@ with `-DXSPE_MACHINE=gbc` runs it (`build-gbc/kit.gbc.sm83.hle`, docs/run.md); i
 (src/sys/gb/README.md), and `--boot-rom` takes the Color's 2304-byte image. A cartridge whose header sets bit 7 at
 `$0143` runs in the Color's mode; any other in the Game Boy's mode on the Color's hardware.
 
+<!-- modes -->
+Modes: `hle`, `mle`, `lle` (the first is the default; `-DXSPE_MODE`), the Game Boy's.
+
 ## The areas
 
 | File | What it holds |

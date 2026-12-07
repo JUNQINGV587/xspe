@@ -121,6 +121,12 @@ FILES = {
     'README.md': '# x\n\n[run](docs/run.md) [other](docs/other.md) [tools](docs/tools.md)\n',
 }
 LONG = '# Long\n\n## One\n\n## Two\n\n### Two a\n\n' + 'line\n\n' * 60
+# a machine that runs another's main.lisp (as the Game Boy Color runs the Game Boy's): its page has its modes
+RUNNER = {
+    'src/sys/dd/machine.cmake': 'set(XSPE_MACHINE_MODES hle)\nset(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/show.lisp\n'
+                                '    ${CMAKE_CURRENT_LIST_DIR}/../aa/main.lisp)\n',
+    'src/sys/dd/README.md': '# dd\n\nIts options are aa\'s.\n\n<!-- modes -->\nModes: `hle`.\n',
+}
 
 # CASE: name, {file: (old, new) or new text or None to remove}, the text one failure line must hold ('' for none),
 # and whether the failures are that one alone
@@ -180,6 +186,18 @@ CASES = [
          'src/sys/cc/README.md': '# cc\n\n<!-- modes -->\nModes: `lle`, `hle`.\n\n<!-- options -->\n| Option | Default | |\n'
                                  '|---|---|---|\n| `--saves` | off | saves |\n'},
         '',
+    ),
+    ('a machine that runs another\'s main.lisp', RUNNER, ''),
+    (
+        'a machine that runs another\'s main.lisp, its page without modes',
+        {**RUNNER, 'src/sys/dd/README.md': '# dd\n'},
+        'src/sys/dd/README.md: no line under <!-- modes --> with the machine\'s modes, as src/sys/dd/machine.cmake sets them (`hle`)',
+    ),
+    (
+        'a machine that names a main.lisp that is not there',
+        {**RUNNER, 'src/sys/dd/machine.cmake': 'set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/../zz/main.lisp)\n'},
+        'src/sys/dd/machine.cmake:1: XSPE_MACHINE_MAIN names ${CMAKE_CURRENT_LIST_DIR}/../zz/main.lisp, and there is '
+        'no such main.lisp under src/sys',
     ),
     (
         'a setting read and not declared',
@@ -351,12 +369,29 @@ def main():
             kit.write_text(f'#!/bin/sh\ncat "{root}/help.txt"\n', encoding='utf-8')
             kit.chmod(kit.stat().st_mode | stat.S_IXUSR)
             bad.append(verdict(name, want, *run(root, '--kit', str(kit), '--machine', 'aa')))
+    # the binary of a machine that runs another's main.lisp: its options are that machine's, on its page
+    for name, text, want in [
+        ('the binary of a machine that runs another\'s main.lisp', HELP.replace('machine aa,', 'machine dd,'), ''),
+        (
+            'the binary of a machine that runs another\'s main.lisp, an option with no row',
+            HELP.replace('machine aa,', 'machine dd,').replace('  --cpi N ', '  --exe                  an EXE\n  --cpi N '),
+            '--help lists --exe, which has no row under <!-- options --> in docs/run.md or src/sys/aa/README.md',
+        ),
+    ]:
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            make(root, RUNNER)
+            kit = root / 'kit'
+            (root / 'help.txt').write_text(text, encoding='utf-8')
+            kit.write_text(f'#!/bin/sh\ncat "{root}/help.txt"\n', encoding='utf-8')
+            kit.chmod(kit.stat().st_mode | stat.S_IXUSR)
+            bad.append(verdict(name, want, *run(root, '--kit', str(kit), '--machine', 'dd')))
     bad = [b for b in bad if b]
     for b in bad:
         print(b)
     if bad:
         return 1
-    print(f'OK: {len(CASES)} trees (a new machine among them), --index, {len(KIT_CASES)} binaries')
+    print(f'OK: {len(CASES)} trees (a new machine among them), --index, {len(KIT_CASES) + 2} binaries')
     return 0
 
 
