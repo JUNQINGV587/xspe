@@ -2,7 +2,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Each guest thread has its own IA-32 state (*CPUS*, src/isa/i386, the
-;;;; model XSPE_I386_MODEL with XSPE_I386_FEATURES); the one in *CUR* runs.
+;;;; model XSPE_I386_MODELS with XSPE_I386_FEATURES); the one in *CUR* runs.
 ;;;; The kernel (sys/xbox/kernel, a service area) picks *CUR*. The guest's
 ;;;; time is *TICKS*, one per instruction (params.lisp); when no thread is
 ;;;; ready the kernel sets *CPU-IDLE* and the time jumps to the next event.

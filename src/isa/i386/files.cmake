@@ -48,12 +48,15 @@ if("sse" IN_LIST XSPE_I386_FEATURES)
     set(xspe_i386_march_i686 pentium3)
 endif()
 set(XSPE_I386_MARCH ${xspe_i386_march_${xspe_i386_model}})
+# src/isa/x86's files by their normal path (no ".."): with x86 also the CPU host, ctil sees the same
+# file names in both lists, and a macro defined again in the same file is not refused (tools/ctil/src/eval.c)
+get_filename_component(xspe_i386_x86 ${CMAKE_CURRENT_LIST_DIR}/../x86 ABSOLUTE)
 list(APPEND XSPE_LISP
-    ${CMAKE_CURRENT_LIST_DIR}/../x86/package.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/../x86/flags.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/../x86/fp.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/../x86/x87.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/../x86/defx86.lisp
+    ${xspe_i386_x86}/package.lisp
+    ${xspe_i386_x86}/flags.lisp
+    ${xspe_i386_x86}/fp.lisp
+    ${xspe_i386_x86}/x87.lisp
+    ${xspe_i386_x86}/defx86.lisp
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
     ${CMAKE_CURRENT_LIST_DIR}/model.lisp
     ${XSPE_I386_FEAT_LISP}
