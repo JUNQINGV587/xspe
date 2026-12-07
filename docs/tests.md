@@ -176,7 +176,7 @@ boots it headless and deterministic, and compares Amberlith's report with its fi
   `amberlith_ps3_disc_full` runs it to its summary (`-DXSPE_TEST_AMBERLITH_PS3_FULL=ON`), with
   the mode file `quick` under `--fs-root` (`dev_hdd0/game/AMBR00001/USRDIR/mode`).
 
-On the Switch's machines Amberlith is a Switch program, pinned by the release v1.7.0 in the same
+On the Switch's machines Amberlith is a Switch program, pinned by the same release in that
 file, and its report is a file on the SD card (`tests/amberlith/card.cmake`). The test writes the
 mode file `quick cpu kernel service display` (`sdmc:/amberlith/mode`, under `--fs-root` at
 `nx/sdmc`): the families with neither NVN nor Amberlith's `hooks` mode. Its golden file has the line
@@ -184,16 +184,16 @@ that says why the run stopped (an SVC or a service with no body, an exception, a
 report's summary and each case that did not pass, or `no report`. Each mode of the build has its own
 golden file, `<name>_<mode>.out`:
 
-* `amberlith_nx_nro` (nx; `XSPE_TEST_AMBERLITH_NRO`, the release's `amberlith-1.7.0.nro`).
+* `amberlith_nx_nro` (nx; `XSPE_TEST_AMBERLITH_NRO`, the release's `amberlith-1.30.0.nro`).
 * `amberlith_ounce_exefs` (ounce; `XSPE_TEST_AMBERLITH_OUNCE_EXEFS`, the `exefs` folder of the
-  release's `amberlith-ounce-1.7.0.zip`, unpacked). Since 1.7.0, Amberlith's Switch 2 build has
+  release's `amberlith-ounce-1.30.0.zip`, unpacked). Since 1.7.0, Amberlith's Switch 2 build has
   the four families too (cpu, kernel, service and display), beside the judge's suites and nvn.
 
 On the Vita Amberlith is the release's VPK, its report a file on the memory card (`card.cmake`, at
 `ux0:data` under `--fs-root`), run on the device, headless (skipped with no Vulkan device), with no mode
 file: its default families, graphics and libc.
 
-* `amberlith_vita_vpk` (vita; `XSPE_TEST_AMBERLITH_VPK`, the release's `amberlith-1.7.0.vpk`): the
+* `amberlith_vita_vpk` (vita; `XSPE_TEST_AMBERLITH_VPK`, the release's `amberlith-1.30.0.vpk`): the
   judge's Wimsy references take tens of billions of instructions each, so the run stops after a fixed
   count (`XSPE_AMBERLITH_VITA_INSNS`) and the cases reported by then are compared. The default build runs
   it recompiled (a32x86), one with `-DXSPE_MACHINE_INTERP=ON` interpreted, against the same golden file:
@@ -202,7 +202,7 @@ file: its default families, graphics and libc.
 On the 3DS Amberlith is the release's 3DSX, its report a file on the SD card (`card.cmake`, at `3ds/sdmc`
 under `--fs-root`), with every family of the 3DS frontend in its mode file.
 
-* `amberlith_ctr_3dsx` (ctr; `XSPE_TEST_AMBERLITH_3DSX`, the release's `amberlith-1.11.0.3dsx`): the
+* `amberlith_ctr_3dsx` (ctr; `XSPE_TEST_AMBERLITH_3DSX`, the release's `amberlith-1.30.0.3dsx`): the
   judge's Wimsy references come before the 3DS's families, so the run stops after a fixed count
   (`XSPE_AMBERLITH_CTR_INSNS`) and the cases reported by then are compared. The default build runs it
   recompiled (a32x86), one with `-DXSPE_MACHINE_INTERP=ON` interpreted, against the same golden file.

@@ -20,22 +20,22 @@
 # On the Switch's machines the program is no disc but a Switch program, its report a file on the SD card
 # (tests/amberlith/card.cmake), run with the families of XSPE_AMBERLITH_SWITCH_MODE in its mode file;
 # each mode of the build (XSPE_MODE) has its own golden file, <name>_<mode>.out:
-#  - amberlith_nx_nro (nx; XSPE_TEST_AMBERLITH_NRO, the release's amberlith-1.7.0.nro).
+#  - amberlith_nx_nro (nx; XSPE_TEST_AMBERLITH_NRO, the release's amberlith-1.30.0.nro).
 #  - amberlith_ounce_exefs (ounce; XSPE_TEST_AMBERLITH_OUNCE_EXEFS, the exefs folder of the release's
-#    amberlith-ounce-1.7.0.zip, unpacked).
+#    amberlith-ounce-1.30.0.zip, unpacked).
 #  The judge's Wimsy references take tens of billions of instructions each, and the families of the mode file
 #  come after them, so each run stops after XSPE_AMBERLITH_SWITCH_INSNS and every case reported by then is
 #  checked.
 # On the Vita the program is the release's VPK, its report a file on the memory card (card.cmake, at
 # ux0:data), run on the device, headless, with no mode file (its default families, graphics and libc):
-#  - amberlith_vita_vpk (vita; XSPE_TEST_AMBERLITH_VPK, the release's amberlith-1.7.0.vpk): the judge's
+#  - amberlith_vita_vpk (vita; XSPE_TEST_AMBERLITH_VPK, the release's amberlith-1.30.0.vpk): the judge's
 #    Wimsy references take tens of billions of instructions each, so the run stops after
 #    XSPE_AMBERLITH_VITA_INSNS and every case reported by then is checked. A build with
 #    -DXSPE_MACHINE_INTERP=OFF (the recompiler, a32x86) runs the same test against the same golden file:
 #    the recompiler's check from end to end.
 # On the 3DS the program is the release's 3DSX, its report a file on the SD card (card.cmake, at 3ds/sdmc), run
 # with every family of the 3DS frontend in the mode file (XSPE_AMBERLITH_CTR_MODE):
-#  - amberlith_ctr_3dsx (ctr; XSPE_TEST_AMBERLITH_3DSX, the release's amberlith-1.11.0.3dsx): the judge's Wimsy
+#  - amberlith_ctr_3dsx (ctr; XSPE_TEST_AMBERLITH_3DSX, the release's amberlith-1.30.0.3dsx): the judge's Wimsy
 #    references come before the 3DS's families and take tens of billions of instructions, so the run stops
 #    after XSPE_AMBERLITH_CTR_INSNS and every case reported by then is checked. A build with
 #    -DXSPE_MACHINE_INTERP=OFF (a32x86) runs the same test against the same golden file.
@@ -99,20 +99,20 @@ elseif(XSPE_MACHINE STREQUAL "ps3")
     endif()
 elseif(XSPE_MACHINE STREQUAL "nx")
     xspe_test_input(XSPE_TEST_AMBERLITH_NRO FILEPATH
-        "Amberlith's NRO, amberlith-1.7.0.nro from ${XSPE_AMBERLITH_SWITCH_RELEASE}" amberlith_nx_nro)
+        "Amberlith's NRO, amberlith-1.30.0.nro from ${XSPE_AMBERLITH_SWITCH_RELEASE}" amberlith_nx_nro)
     if(TARGET ${XSPE_PREFIX} AND XSPE_TEST_AMBERLITH_NRO_GIVEN)
         amberlith_switch_test(amberlith_nx_nro ${XSPE_TEST_AMBERLITH_NRO} "${XSPE_AMBERLITH_NRO}")
     endif()
 elseif(XSPE_MACHINE STREQUAL "ounce")
     xspe_test_input(XSPE_TEST_AMBERLITH_OUNCE_EXEFS PATH
-        "Amberlith's Switch 2 ExeFS, the exefs folder of amberlith-ounce-1.7.0.zip from ${XSPE_AMBERLITH_SWITCH_RELEASE}, unpacked"
+        "Amberlith's Switch 2 ExeFS, the exefs folder of amberlith-ounce-1.30.0.zip from ${XSPE_AMBERLITH_SWITCH_RELEASE}, unpacked"
         amberlith_ounce_exefs)
     if(TARGET ${XSPE_PREFIX} AND XSPE_TEST_AMBERLITH_OUNCE_EXEFS_GIVEN)
         amberlith_switch_test(amberlith_ounce_exefs ${XSPE_TEST_AMBERLITH_OUNCE_EXEFS} "${XSPE_AMBERLITH_OUNCE}")
     endif()
 elseif(XSPE_MACHINE STREQUAL "vita")
     xspe_test_input(XSPE_TEST_AMBERLITH_VPK FILEPATH
-        "Amberlith's VPK, amberlith-1.7.0.vpk from ${XSPE_AMBERLITH_VITA_RELEASE}" amberlith_vita_vpk)
+        "Amberlith's VPK, amberlith-1.30.0.vpk from ${XSPE_AMBERLITH_VITA_RELEASE}" amberlith_vita_vpk)
     if(TARGET ${XSPE_PREFIX} AND XSPE_TEST_AMBERLITH_VPK_GIVEN)
         amberlith_card_test(amberlith_vita_vpk ${XSPE_TEST_AMBERLITH_VPK} "${XSPE_AMBERLITH_VPK}" -DCARD=vita/ux0/data
             -DGPU=1 -DFRAMES=1000000 -DINSNS=${XSPE_AMBERLITH_VITA_INSNS} -DTIMEOUT=600
@@ -121,7 +121,7 @@ elseif(XSPE_MACHINE STREQUAL "vita")
     endif()
 elseif(XSPE_MACHINE STREQUAL "ctr")
     xspe_test_input(XSPE_TEST_AMBERLITH_3DSX FILEPATH
-        "Amberlith's 3DSX, amberlith-1.11.0.3dsx from ${XSPE_AMBERLITH_CTR_RELEASE}" amberlith_ctr_3dsx)
+        "Amberlith's 3DSX, amberlith-1.30.0.3dsx from ${XSPE_AMBERLITH_CTR_RELEASE}" amberlith_ctr_3dsx)
     if(TARGET ${XSPE_PREFIX} AND XSPE_TEST_AMBERLITH_3DSX_GIVEN)
         amberlith_card_test(amberlith_ctr_3dsx ${XSPE_TEST_AMBERLITH_3DSX} "${XSPE_AMBERLITH_3DSX}" -DCARD=3ds/sdmc
             "-DMODE=${XSPE_AMBERLITH_CTR_MODE}" -DFRAMES=100000000 -DINSNS=${XSPE_AMBERLITH_CTR_INSNS} -DTIMEOUT=600

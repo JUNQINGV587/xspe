@@ -9,9 +9,9 @@ set(XSPE_AMBERLITH_PS1 "amberlith.cue=2addde44bee6857e768af3817500b27a5d247359c8
     "amberlith.bin=0ad5b5ac41f4120b5b45309fc12c403bac2b34413375e20966ab17fdefef9b72")
 set(XSPE_AMBERLITH_PS2 "amberlith-ps2-1.30.0.iso=f45aff8f106e28f9350464fe6bb7fd1227478e11096cb6153d6005ee4008e76c")
 set(XSPE_AMBERLITH_PS3 "amberlith-ps3-1.30.0.iso=c56d8f3457d951fbea9e0246f9b18d6d689024aa8640ec060dea2253f58441ef")
-# The Vita's VPK stays at the release v1.7.0, which carries it with its .sha256.
-set(XSPE_AMBERLITH_VITA_RELEASE "https://github.com/scarletnx/amberlith/releases/tag/v1.7.0")
-set(XSPE_AMBERLITH_VPK "amberlith-1.7.0.vpk=68ff29241d2ea7a8918f3aa9c3234bebf8fef3cc818a0e1b9204188a28809b2a")
+# The Vita's VPK: the same release v1.30.0, which carries it with its .sha256.
+set(XSPE_AMBERLITH_VITA_RELEASE "https://github.com/scarletnx/amberlith/releases/tag/v1.30.0")
+set(XSPE_AMBERLITH_VPK "amberlith-1.30.0.vpk=7c65152aed9736071ae3ca98e32deec5323c70de22dce999738af40cf87c9440")
 # Where amberlith_ps3_disc cuts the PS3's run: its 720th case, "wimsy: level 2 as asked passes near and far,
 # ...", one of the judge's Wimsy references, ends after 40 and before 50 billion instructions, and the 721st
 # is still running at 100 billion: at 60 billion, about three minutes, the run has reported the first 720.
@@ -21,23 +21,23 @@ set(XSPE_AMBERLITH_PS3_INSNS 60000000000)
 # longer: 717 cases are reported at 20 billion, 719 at 30, 720 at 60. 15 billion is about a minute of CPU
 # recompiled, two interpreted.
 set(XSPE_AMBERLITH_VITA_INSNS 15000000000)
-# The 3DS's build amberlith_ctr_3dsx runs: the release v1.11.0, the first with the 3DS's kernel suite (ctr-svc,
-# 1.8.0) in a release, which carries the 3DSX with its .sha256.
-set(XSPE_AMBERLITH_CTR_RELEASE "https://github.com/scarletnx/amberlith/releases/tag/v1.11.0")
-set(XSPE_AMBERLITH_3DSX "amberlith-1.11.0.3dsx=23bba77362aeedb80dabb34139bfceaacc316809e2854fff1f992bba1684c0ca")
+# The 3DS's build amberlith_ctr_3dsx runs: the same release v1.30.0, which carries the 3DSX with its .sha256
+# (the 3DS's kernel suite, ctr-svc, is in every release since v1.11.0).
+set(XSPE_AMBERLITH_CTR_RELEASE "https://github.com/scarletnx/amberlith/releases/tag/v1.30.0")
+set(XSPE_AMBERLITH_3DSX "amberlith-1.30.0.3dsx=4d3c2993795ac7bffb04b0e11070ca23e1f37e8c49e988d308026e25373c018c")
 # Where amberlith_ctr_3dsx cuts the 3DS's run: at 20 billion instructions it has reported its first 713 cases,
 # the last "wimsy: level 2's world, view and textures are where and what worked out by hand", every 3DS family
 # still after the judge's Wimsy references; about 75 s of CPU recompiled, 230 interpreted.
 set(XSPE_AMBERLITH_CTR_INSNS 20000000000)
 # The families the 3DS's test names in the mode file: all the 3DS frontend has
 set(XSPE_AMBERLITH_CTR_MODE "quick libc clocks kernel")
-# The Switch's builds the amberlith_nx_nro and amberlith_ounce_exefs tests run: the release v1.7.0, which
+# The Switch's builds the amberlith_nx_nro and amberlith_ounce_exefs tests run: the same release v1.30.0, which
 # carries each file with its .sha256. The Switch 2's release file is a zip of its ExeFS folder, exefs/main
 # and exefs/main.npdm, which the test takes unpacked.
-set(XSPE_AMBERLITH_SWITCH_RELEASE "https://github.com/scarletnx/amberlith/releases/tag/v1.7.0")
-set(XSPE_AMBERLITH_NRO "amberlith-1.7.0.nro=8c56c6d04c36443e13f502704b6d516225f27fdb202c65175ae6468fdfc0edca")
-# amberlith-ounce-1.7.0.zip, 906007a74ea5efd3999afe6d193a457ce0d8c2232fb47d3d70faa2e355aed60a
-set(XSPE_AMBERLITH_OUNCE "exefs/main=050d4800fabea67c8a8ac9220c30a94c5a46739e005a4a1dd0e46ceafbbbf11f"
+set(XSPE_AMBERLITH_SWITCH_RELEASE "https://github.com/scarletnx/amberlith/releases/tag/v1.30.0")
+set(XSPE_AMBERLITH_NRO "amberlith-1.30.0.nro=fd0b6de64dc200913ec35a3fdc99e8e685f7a16d4e60ae6f9fc7a61eeaf3472a")
+# amberlith-ounce-1.30.0.zip, 044f68be227df18ce0c07154469c363791541455443e32fd3e199607431accc4
+set(XSPE_AMBERLITH_OUNCE "exefs/main=898161ce144eb2a00637c091d3efb6943dc63bd3aa077e487d93701a77bcc49c"
     "exefs/main.npdm=9f62f6ac44877e03984f59f5c107da1666bcccf10cc5da176cefdcb6263c5593")
 # The families the Switch's tests name in the mode file: those that need neither NVN nor the hooks mode,
 # the processor (cpu), the kernel (its sched and svc suites), the services (service) and the display's
