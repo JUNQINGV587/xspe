@@ -25,6 +25,14 @@
 ;;;; dispatches before it runs anything, and an SVC (the 3DS's) ends the
 ;;;; block that runs it, so the calls and the thread switches see the state
 ;;;; exact between blocks.
+;;;;
+;;;; The GBA's board (src/sys/gbads, the a32-bus switch: every access the
+;;;; machine's, which counts each fetch's cycles) runs its blocks through
+;;;; CPU-BLOCK (below, "The GBA's and the DS's board"): a block holds only
+;;;; code the machine's bus says may be held (CODE-BLOCK-P), its code read
+;;;; through the bus's PEEK, and ends after an interpreted instruction that
+;;;; does more than load; the fetches of its native instructions are counted
+;;;; in order by the interpreted ones' steps and when it returns.
 
 (in-package :rec)
 
@@ -162,15 +170,27 @@
 
 ;;; ---- the state and the step entries ---------------------------------------------------------
 
+;; (rec-board name): the symbol NAME of the board of the GBA and the DS (src/sys/gbads) in a build of one,
+;; else nil: what this glue does differently there is chosen when it is translated
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun rec-board (name) (and (find-package :sys.gbads) (find-symbol name :sys.gbads))))
+
+(defmacro rec-code-read (bits addr)
+  "BITS of code at ADDR: guest memory's, or on the GBA's board its bus's read of them with no cycles counted
+   and no device read (PEEK), its line marked (CODE-MARK)"
+  (if (rec-board "PEEK")
+      `(progn (,(rec-board "CODE-MARK") (wrap 32 ,addr)) (,(rec-board "PEEK") ,bits (wrap 32 ,addr)))
+      `(mem-read ,bits ,addr :le)))
+
 (defun rec-fetch (addr)
   "the instruction at ADDR in the block's mode: an A32 word, a T16 halfword,
    or a T32 instruction (its first halfword the high bits)"
   (declare (type u64 addr))
   (if (= *rec-thumb* 0)
-      (mem-read 32 addr :le)
-      (let ((hw (mem-read 16 addr :le)))
+      (rec-code-read 32 addr)
+      (let ((hw (rec-code-read 16 addr)))
         (if (isa.a32::thumb32-first-p hw)
-            (logior (ash hw 16) (mem-read 16 (wrap 32 (+ addr 2)) :le))
+            (logior (ash hw 16) (rec-code-read 16 (wrap 32 (+ addr 2))))
             hw))))
 
 (defun rec-insn-bytes (insn)
@@ -195,15 +215,130 @@
 (declaim (type u8 *rec-last-native*))
 (defparameter *rec-last-native* 0 "1: the count pass found the last instruction native")
 
+;; An interpreted instruction that only loads (REC-PURE-LOAD-P) changes nothing the board's loop looks at between
+;; instructions but the clock and what a read of a register brings (REC-BOARD-AFTER looks); any other may (a store
+;; of a register, a write of the CPSR, an exception), and ends its block
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun rec-pure-load-insn-p (insn)
+    "does INSN only load: every call with an effect in its body a read of the bus (ARM-BUS-READn, one at least)
+     or an exception's raise, every place it writes a general register or the next pc?"
+    (let ((reads 0) (ok t) (isel::*pure-fns* (isel::a32-readers)))
+      (labels ((place-ok-p (p)
+                 (or (and (consp p) (eq (car p) :reg))
+                     (and (consp p) (symbolp (car p)) (string= (symbol-name (car p)) "ARM-NPC"))))
+               (walk (x)
+                 (cond ((atom x))
+                       ((eq (car x) 'quote))
+                       ((member (car x) '(let let*))
+                        (dolist (b (second x)) (when (consp b) (walk (second b))))
+                        (mapc #'walk (cddr x)))
+                       ((eq (car x) 'setf)
+                        (loop for (p v) on (cdr x) by #'cddr
+                              do (unless (place-ok-p p) (setq ok nil)) (walk v)))
+                       ((eq (car x) 'setq) (loop for (nil v) on (cdr x) by #'cddr do (walk v)))
+                       ((eq (car x) 'case) (walk (second x)) (dolist (c (cddr x)) (mapc #'walk (cdr c))))
+                       ((eq (car x) 'cond) (dolist (c (cdr x)) (mapc #'walk c)))
+                       ((symbolp (car x))
+                        (let ((n (symbol-name (car x))))
+                          (cond ((and (> (length n) 12) (string= (subseq n 0 12) "ARM-BUS-READ")) (incf reads))
+                                ((string= n "RAISE"))
+                                ((isel::effectful-p (car x)) (setq ok nil))))
+                        (mapc #'walk (cdr x)))
+                       (t (mapc #'walk x)))))
+        (walk (isel::insn-canon insn))
+        (and ok (> reads 0))))))
+
+(defmacro define-pure-loads ()
+  (when (rec-board "CODE-BLOCK-P")
+    `(defun rec-pure-load-p (set idx)
+       "is instruction IDX of SET one that only loads (REC-PURE-LOAD-INSN-P)?"
+       (declare (type u8 set) (type u32 idx))
+       (case set
+         ,@(loop for (isa . code) in *a32-set-codes*
+                 collect `(,code
+                           (case idx
+                             (,(sort (loop for i in (isa-insn-list isa) when (rec-pure-load-insn-p i)
+                                           collect (insn-index i))
+                                     #'<)
+                              t)
+                             (t nil))))
+         (t nil)))))
+
+(define-pure-loads)
+
+(defmacro rec-board-ends-p (insn)
+  "on the GBA's board: does INSN (at *REC-INSN-PC*), counted, end its block? An interpreted instruction does,
+   but one that only loads (REC-PURE-LOAD-P), and so does one before code a block may not hold (CODE-BLOCK-P);
+   elsewhere nil"
+  (if (rec-board "CODE-BLOCK-P")
+      `(or (and (= *rec-last-native* 0)
+                (let ((set (rec-set-of ,insn))) (not (rec-pure-load-p set (wrap 32 (rec-decode set ,insn))))))
+           (not (,(rec-board "CODE-BLOCK-P") (wrap 32 (+ *rec-insn-pc* (rec-insn-bytes ,insn))))))
+      nil))
+
 (defun rec-ends-block-p (insn)
   "after the count pass of INSN: a native instruction ends its block when
    its variant writes the next pc; an interpreted one when it may (its step
-   leaves the block when it does)"
+   leaves the block when it does); on the GBA's board, as REC-BOARD-ENDS-P
+   says too"
   (declare (type u32 insn))
-  (if (= *rec-last-native* 1)
-      (= *rec-writes-npc* 1)
-      (let ((set (rec-set-of insn)))
-        (rec-ends-set-p set (wrap 32 (rec-decode set insn))))))
+  (or (rec-board-ends-p insn)
+      (if (= *rec-last-native* 1)
+          (= *rec-writes-npc* 1)
+          (let ((set (rec-set-of insn)))
+            (rec-ends-set-p set (wrap 32 (rec-decode set insn)))))))
+
+;;; ---- the GBA's board in a block's interpreted instructions ---------------------------------------
+;;; Below, "The GBA's and the DS's board": the loop runs a block whose native instructions take no step of their
+;;; own, so their fetches are counted by the next interpreted instruction's step, before its own, in their order
+;;; (REC-BOARD-BEFORE), and the loop's checks between instructions come after it (REC-BOARD-AFTER). Elsewhere these
+;;; are nothing.
+
+(defmacro define-board-steps ()
+  (when (rec-board "CPU-BLOCK")
+    (flet ((g (n) (rec-board n)))
+      `(progn
+         (declaim (type u32 *rec-board-pc* *rec-board-n* *rec-board-charged*) (type u64 *rec-board-mask*))
+         (defparameter *rec-board-pc* 0 "the address of the block the board's loop runs")
+         (defparameter *rec-board-n* 0 "its instructions")
+         (defparameter *rec-board-mask* 0 "its native ones (bit i: the i-th)")
+         (defparameter *rec-board-charged* 0 "how many of its first instructions have their fetch counted")
+
+         (defun rec-board-before (cpu bytes)
+           "the block's interpreted instruction at CPU's pc, of BYTES bytes, about to run: the fetches of the
+            native ones before it not counted yet, then its own, counted"
+           (declare (type arm cpu) (type u32 bytes))
+           (let ((i (floor (wrap 32 (- (arm-pc cpu) *rec-board-pc*)) bytes)))
+             (declare (type u32 i))
+             (,(g "FETCH-TAKE") (wrap 32 (+ *rec-board-pc* (* *rec-board-charged* bytes)))
+              (- (+ i 1) *rec-board-charged*) bytes)
+             (setq *rec-board-charged* (+ i 1)))
+           nil)
+
+         (defun rec-board-after (bytes)
+           "after the block's interpreted instruction (REC-BOARD-BEFORE's), which went on to the next: true when
+            the block must be left there, as the loop would act before the next instruction runs (a load's read of
+            a register runs the events due: CPU-LOOP-ACTS-P), or before the native ones after it all start, or
+            the interpreted one after them (CPU-DUE)"
+           (declare (type u32 bytes))
+           (let ((j *rec-board-charged*) (n *rec-board-n*) (mask *rec-board-mask*) (k 0))
+             (declare (type u32 j n k) (type u64 mask))
+             (if (>= j n)
+                 nil
+                 (or (,(g "CPU-LOOP-ACTS-P"))
+                     (progn
+                       (setq k (min (- n j) (ctz 64 (lognot (ash mask (- j))))))
+                       (>= (+ ,(g "*CYCLES*")
+                              (,(g "FETCH-CYCLES") (wrap 32 (+ *rec-board-pc* (* j bytes)))
+                               (if (< (+ j k) n) k (- k 1)) bytes))
+                           (,(g "CPU-DUE"))))))))))))
+
+(define-board-steps)
+
+(defmacro rec-board-step-before (cpu bytes)
+  (if (rec-board "CPU-BLOCK") `(rec-board-before ,cpu ,bytes) nil))
+(defmacro rec-board-step-after (bytes)
+  (if (rec-board "CPU-BLOCK") `(rec-board-after ,bytes) nil))
 
 ;; the interpreter for one instruction, called from recompiled code: the
 ;; step of exec.lisp with the decoding done (its set and index known when
@@ -232,13 +367,15 @@
                                          (let* ((pc (arm-pc cpu))
                                                 ,@(unless (eq isa 'isa.a32::a32)
                                                     `((it (isa.a32::itstate)) (in-block (/= (logand it 15) 0)))))
+                                           (rec-board-step-before cpu ,len)
                                            (step-begin ,len)
                                            (,(insn-fn i) cpu insn)
                                            (when (= (arm-exc cpu) 0)
                                              ,@(unless (eq isa 'isa.a32::a32)
                                                  `((when in-block (isa.a32::set-itstate (it-advance it)))))
                                              (step-end))
-                                           (or (/= (arm-exc cpu) 0) (/= (arm-pc cpu) (wrap 32 (+ pc ,len))))))))))
+                                           (or (/= (arm-exc cpu) 0) (/= (arm-pc cpu) (wrap 32 (+ pc ,len)))
+                                               (rec-board-step-after ,len))))))))
      (defun rec-step-address (insn)
        "the interpreter entry for INSN in the block's mode: (cpu insn) -> true to leave the block"
        (declare (type u32 insn))
@@ -280,7 +417,16 @@
 (defun rec-block-end-sync (at) (declare (type u64 at) (ignore at)) (rec-it-sync))
 (defun rec-block-end-pc (at) (declare (type u64 at) (ignore at)) nil)
 (defun rec-delay-branch-p (at insn) (declare (type u64 at) (type u32 insn) (ignore at insn)) nil)
-(defun rec-outside-p (insn) (declare (type u32 insn) (ignore insn)) nil)
+(defmacro rec-board-outside-p (insn)
+  "on the GBA's board: is INSN a word no instruction of the block's set decodes to? Its step would fetch it again
+   through the bus (REC-STEP), so the board's loop steps it; elsewhere nil"
+  (if (rec-board "CODE-BLOCK-P")
+      `(let ((set (rec-set-of ,insn))) (= (wrap 32 (rec-decode set ,insn)) #xFFFFFFFF))
+      nil))
+
+(defun rec-outside-p (insn)
+  (declare (type u32 insn) (ignorable insn))
+  (rec-board-outside-p insn))
 
 (defun rec-insn-done (insn fallback)
   "after INSN (FALLBACK 1: the interpreter ran it): ITSTATE follows, as the
@@ -405,3 +551,82 @@
              (rec-run-one cpu max))))))
 
 (define-cpu-steps)
+
+;;; ---- the GBA's and the DS's board ----------------------------------------------------------------
+;;; src/sys/gbads's loop (cpu.lisp, CPU-STEPS) asks CPU-BLOCK to run the block at the pc. A block there holds native
+;;; instructions and interpreted ones that only load, and ends after any other interpreted one (REC-BOARD-ENDS-P).
+;;; Its first run of native instructions, and its first interpreted one, must start before the loop would act
+;;; (CPU-BLOCK-FITS), each later run is let go on by the interpreted one before it (REC-BOARD-AFTER), and the
+;;; fetches of the native ones after its last interpreted one are counted when it returns. Before a block is looked
+;;; up, the blocks that may hold code a store reached since are dropped (the machine's CODE-DIRTY-NEXT,
+;;; REC-CODE-DROPS).
+
+(defmacro define-board-block ()
+  (when (rec-board "CPU-BLOCK")
+    (flet ((g (n) (rec-board n)))
+      `(progn
+         (declaim (type u8 *rec-it-keys*) (type u64 *rec-lines-dropped* *rec-code-resets*))
+         (defparameter *rec-it-keys* 0
+           "1 once a block was translated in an IT block (its key holds ITSTATE): a line of code stored to drops
+            every block, as its blocks are not found by their address alone")
+         (defparameter *rec-lines-dropped* 0 "lines of code a store reached, their blocks dropped")
+         (defparameter *rec-code-resets* 0 "times a store to code dropped every block")
+
+         (defun rec-code-drops ()
+           "the blocks that may hold a line of code a store reached since the last block: those that start up to
+            a block's length before it, through its end, as A32 or Thumb code; every block when more lines were
+            reached than the machine kept, or when a block's key holds ITSTATE"
+           (let ((all 0))
+             (declare (type u8 all))
+             (setq ,(g "*CODE-STORED*") 0)
+             (loop
+               (let ((a (,(g "CODE-DIRTY-NEXT"))))
+                 (declare (type u32 a))
+                 (cond ((= a ,(g "+CODE-NONE+")) (return))
+                       ((or (= a ,(g "+CODE-ALL+")) (= *rec-it-keys* 1)) (setq all 1))
+                       ((= all 0)
+                        (setq *rec-lines-dropped* (+ *rec-lines-dropped* 1))
+                        (loop for k of-type u32 from (- a (* 4 +rec-max-insns+)) below (+ a 256) by 2
+                              do (rec-drop (logior k #x100000000))
+                                 (when (= (logand k 3) 0) (rec-drop k)))))))
+             (when (= all 1)
+               (rec-reset)
+               (setq *rec-it-keys* 0 *rec-code-resets* (+ *rec-code-resets* 1))))
+           nil)
+
+         (defun ,(g "CPU-BLOCK") (c pc)
+           (declare (type arm c) (type u32 pc))
+           (let ((thumb (ldb (byte 1 5) (arm-cpsr c))))
+             (declare (type u32 thumb))
+             (if (or (= *rec-enabled* 0) (and (= thumb 0) (/= (logand pc 3) 0)) (not (,(g "CODE-BLOCK-P") pc)))
+                 0
+                 (progn
+                   (unless (= ,(g "*CODE-STORED*") 0) (rec-code-drops))
+                   (let* ((key (rec-key c)) (slot (rec-lookup-key pc key)) (n (aref *rec-len* slot))
+                          (mask (aref *rec-mask* slot)) (bytes (if (= thumb 1) 2 4)) (k 0))
+                     (declare (type u64 key mask) (type u32 slot n bytes k))
+                     (unless (= (ash key -33) 0) (setq *rec-it-keys* 1))
+                     ;; the native instructions it starts with
+                     (setq k (min n (ctz 64 (lognot mask))))
+                     (if (and (> n 0) (,(g "CPU-BLOCK-FITS") pc (if (< k n) k (- k 1)) bytes n))
+                         (progn
+                           (setq *rec-board-pc* pc *rec-board-n* n *rec-board-mask* mask *rec-board-charged* 0
+                                 *rec-entered* (+ *rec-entered* 1))
+                           (let ((ran (host-code-run (aref *rec-entry* slot) c)))
+                             (declare (type u32 ran))
+                             (,(g "FETCH-TAKE") (wrap 32 (+ pc (* *rec-board-charged* bytes)))
+                              (- ran *rec-board-charged*) bytes)
+                             (,(g "CPU-BLOCK-RAN") pc ran bytes)
+                             (rec-count-run slot ran)
+                             (,(g "CPU-EXCEPTION") c)
+                             ran))
+                         0))))))
+
+         (defun ,(g "CPU-BLOCK-SAY") ()
+           (when (>= ,(find-symbol "*FMT-VERBOSE*" :lib) 1)
+             (host-write-string "run: code lines stored to with blocks ") (host-write-udec *rec-lines-dropped*)
+             (host-write-string ", every block dropped for a store ") (host-write-udec *rec-code-resets*)
+             (host-write-string " times") (host-newline))
+           nil)))))
+
+(define-board-block)

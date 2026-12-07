@@ -24,6 +24,11 @@
 #   FIFO A at timer 0's pace fed by DMA1: 5 transfers in 64 overflows, worked out by hand from the FIFO's rule.
 # - gba_rtc: rtc.s, the clock on the GPIO port (its tag in the ROM) read bit by bit with --deterministic: the date
 #   2026-01-01, a Thursday, 00:00:00 in BCD, the status register's 24-hour mode, the port's control read back.
+# - gba_rec: rec.s, code the recompiler runs a block at a time (the file's header lists it): MOVS's flags from a
+#   rotated immediate in the middle of a block, a Thumb function in IWRAM changed by a store and by DMA3 between its
+#   runs, loads in the middle of blocks (VCOUNT polled, words summed).
+# - gba_rec_same (a build whose CPU is recompiled): every cartridge here run interpreted and recompiled, 10 frames
+#   each (same.cmake): the same lines, frame hashes and state hash.
 # Without llvm-mc or llvm-objcopy they are not added.
 include(${PROJECT_SOURCE_DIR}/tests/input.cmake)
 if(XSPE_MACHINE STREQUAL "gba")
@@ -50,14 +55,14 @@ set(gba_t ${CMAKE_CURRENT_LIST_DIR})
 find_program(XSPE_LLVM_MC llvm-mc)
 find_program(XSPE_LLVM_OBJCOPY llvm-objcopy)
 if(NOT XSPE_LLVM_MC OR NOT XSPE_LLVM_OBJCOPY)
-    message(STATUS "gba_boot, gba_devices, gba_eeprom, gba_eeprom_file, gba_bioscalls, gba_sound, gba_rtc: not "
-        "registered, they need llvm-mc and llvm-objcopy")
+    message(STATUS "gba_boot, gba_devices, gba_eeprom, gba_eeprom_file, gba_bioscalls, gba_sound, gba_rtc, gba_rec, "
+        "gba_rec_same: not registered, they need llvm-mc and llvm-objcopy")
     return()
 endif()
 set(gba_out ${CMAKE_CURRENT_BINARY_DIR}/gba)
 add_test(NAME gba_roms
     COMMAND ${CMAKE_COMMAND} -DMC=${XSPE_LLVM_MC} -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DSRC=${gba_t} -DOUT=${gba_out}
-        "-DROMS=boot;devices;eeprom;bioscalls;sound;rtc" -P ${gba_t}/mkrom.cmake)
+        "-DROMS=boot;devices;eeprom;bioscalls;sound;rtc;rec" -P ${gba_t}/mkrom.cmake)
 set_tests_properties(gba_roms PROPERTIES FIXTURES_SETUP gba_rom)
 add_test(NAME gba_boot COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 10
     --peek 0x03000000 ${gba_out}/boot.gba)
@@ -86,3 +91,16 @@ add_test(NAME gba_rtc COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu 
     --peek 0x03000000 ${gba_out}/rtc.gba)
 set_tests_properties(gba_rtc PROPERTIES FIXTURES_REQUIRED gba_rom
     PASS_REGULAR_EXPRESSION "peek 03000000 04010126\npeek 03000004 00000000\npeek 03000008 00000040\npeek 0300000C 00000001\n.*peek 03000020 600D600D")
+add_test(NAME gba_rec COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 10
+    --peek 0x03000000 ${gba_out}/rec.gba)
+set_tests_properties(gba_rec PROPERTIES FIXTURES_REQUIRED gba_rom
+    PASS_REGULAR_EXPRESSION "peek 03000000 A000001F\npeek 03000004 0000001F\npeek 03000008 00000000\npeek 0300000C 00000001\npeek 03000010 00000002\npeek 03000014 00000003\npeek 03000018 00000064\npeek 0300001C 00001356\npeek 03000020 600D600D")
+if(XSPE_MACHINE_REC_PAIRS AND NOT XSPE_MACHINE_INTERP)
+    set(gba_same_roms)
+    foreach(rom boot devices eeprom bioscalls sound rtc rec)
+        list(APPEND gba_same_roms ${gba_out}/${rom}.gba)
+    endforeach()
+    add_test(NAME gba_rec_same COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> "-DROMS=${gba_same_roms}"
+        -DFRAMES=10 -P ${gba_t}/same.cmake)
+    set_tests_properties(gba_rec_same PROPERTIES FIXTURES_REQUIRED gba_rom)
+endif()

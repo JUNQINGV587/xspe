@@ -1,12 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The Nintendo Game Boy Advance (README.md): its CPU is an ARM7TDMI running ARMv4T's A32 and T16 (src/isa/a32 as a
-# guest, the model arm7tdmi, interpreted: the interp switch), every access of it through the GBA's memory map (the
+# guest, the model arm7tdmi, recompiled to x86-64 by default, the pair a32x86; -DXSPE_MACHINE_INTERP=ON or --interp
+# interprets), every access of it through the GBA's memory map (the
 # a32-bus switch, src/isa/a32/bus.lisp, src/sys/gba/bus.lisp), which counts each access's cycles. The machine's own
 # area (src/sys/gba: the cartridge's loader, the board: memory, registers, interrupts, the LCD's timing, the keypad;
 # the BIOS's boot state; the run loop) depends on no HLE. Its HLE is one area (docs/design.md, "Build switches"), in
 # the build with the hle switch on (XSPE_MODE=hle, the default and only mode now): sys/gba/bios, the BIOS's
 # interrupt entry and its software interrupts. No BIOS image runs.
 set(XSPE_GUESTS a32 nds2d)
+# the guest whose recompiler runs the CPU (cmake/switch.cmake): A32's, src/rec/a32<host>.lisp
+set(XSPE_MACHINE_REC a32)
 set(XSPE_A32_BUS ON)
 # the display: the DS's 2D engine, which grew from the GBA's, as the GBA's (src/isa/nds2d, the agb-2d switch)
 set(XSPE_NDS2D_AGB ON)

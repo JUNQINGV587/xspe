@@ -46,6 +46,22 @@
 ;;;; Not described: the cartridge's prefetch unit (WAITCNT bit 14), the CPU's
 ;;;; internal cycles (a multiply's, a register shift's, a load's last), and
 ;;;; the PPU's hold on VRAM, the palette and the OAM while it draws.
+;;;;
+;;;; The recompiler (src/rec/a32x86.lisp) holds in its blocks code from the
+;;;; cartridge's ROM (08000000h-0CFFFFFFh, but the GPIO port's registers at
+;;;; C4h-C9h of each window) and from the first mirror of EWRAM and IWRAM;
+;;;; code anywhere else is interpreted (CODE-BLOCK-P). A block's fetches are
+;;;; counted as CHARGE counts them (FETCH-CYCLES, FETCH-TAKE). It marks the 256-byte lines
+;;;; of the work RAMs it read code from (*CODE-LINES*: EWRAM's 1024, then
+;;;; IWRAM's 128); a store to one, by the CPU, a DMA or the BIOS, at any
+;;;; mirror, unmarks it and queues it (*CODE-DIRTY*), and the recompiler drops
+;;;; the blocks that may hold its code before it runs another
+;;;; (CODE-DIRTY-NEXT), all of them when more lines were written than the
+;;;; queue holds (*CODE-OVERFLOW*), as the N64's RDRAM does
+;;;; (src/sys/n64/rdram.lisp). A mark outlives the blocks of its line when the
+;;;; recompiler drops every block (its code region full, a state loaded): a
+;;;; store there then drops nothing. A build whose CPU runs in its
+;;;; interpreter only (the interp switch) has none of this.
 
 (in-package :sys.gba)
 
@@ -99,6 +115,105 @@
   (setq *cycles* (+ *cycles* (access-cycles (page-of al) width al (if (= al *bus-next*) 1 0)))
         *bus-next* (wrap 32 (+ al (ash width -3))))
   nil)
+
+(defun fetch-cycles (pc n bytes)
+  "the cycles of a recompiled block's N fetches of BYTES (2 or 4) from PC (aligned), as CHARGE counts each: the
+   first sequential after the access before it, each other after the one before it; nothing counted. Fetches
+   within one 128 KiB window (a region's page holds whole ones) cost the first's and then the second's cycles
+   each; one that crosses into another is counted a fetch at a time"
+  (declare (type u32 pc n bytes))
+  (let ((width (* 8 bytes)) (seq (if (= pc *bus-next*) 1 0)) (last (wrap 32 (+ pc (* (- n 1) bytes)))))
+    (declare (type u32 width last) (type u8 seq))
+    (cond ((= n 0) 0)
+          ((= (ash pc -17) (ash last -17))
+           (let ((page (page-of pc)))
+             (+ (access-cycles page width pc seq)
+                (* (- n 1) (access-cycles page width (wrap 32 (+ pc bytes)) 1)))))
+          (t (let ((c 0) (a pc))
+               (declare (type u64 c) (type u32 a))
+               (dotimes (i n)
+                 (setq c (+ c (access-cycles (page-of a) width a seq)) a (wrap 32 (+ a bytes)) seq 1))
+               c)))))
+
+(defun fetch-take (pc n bytes)
+  "the N fetches of FETCH-CYCLES counted"
+  (declare (type u32 pc n bytes))
+  (unless (= n 0)
+    (setq *cycles* (+ *cycles* (fetch-cycles pc n bytes)) *bus-next* (wrap 32 (+ pc (* n bytes)))))
+  nil)
+
+;;; ---- code for the recompiler's blocks (above) ------------------------------------------------------
+
+(defconstant +code-ewram-lines+ (ash +ewram-size+ -8))
+(defconstant +code-lines+ (+ +code-ewram-lines+ (ash +iwram-size+ -8)))
+(defconstant +code-queue+ 64)
+(defmacro define-code-lines ()
+  `(progn
+     (declaim (type (simple-array u8 (,+code-lines+)) *code-lines*)
+              (type (simple-array u32 (,+code-queue+)) *code-dirty*))
+     (defparameter *code-lines* (make-array ,+code-lines+ :element-type 'u8 :initial-element 0)
+       "1 for each 256-byte line of EWRAM (the first ones) and IWRAM (the last) a block holds code of")
+     (defparameter *code-dirty* (make-array ,+code-queue+ :element-type 'u32 :initial-element 0)
+       "the marked lines stored to since the recompiler last looked")))
+(define-code-lines)
+(declaim (type u8 *code-ndirty* *code-taken* *code-overflow*))
+(defparameter *code-ndirty* 0)
+(defparameter *code-taken* 0 "the queued lines CODE-DIRTY-NEXT gave since the last store to a marked one")
+(defparameter *code-overflow* 0 "1: more lines were stored to than *CODE-DIRTY* holds")
+
+(defun code-block-p (a)
+  "may a block hold the instruction at A? The ROM's windows but the GPIO port's registers, and the first mirror
+   of EWRAM and IWRAM"
+  (declare (type u32 a))
+  (let ((page (page-of a)))
+    (declare (type u32 page))
+    (cond ((= page 2) (< a (+ +ewram-base+ +ewram-size+)))
+          ((= page 3) (< a (+ +iwram-base+ +iwram-size+)))
+          ((and (>= page 8) (<= page 12))
+           (let ((o (logand a (- +rom-max+ 1)))) (or (< o #xC4) (>= o #xCA))))
+          (t nil))))
+
+(defun code-line (a)
+  "the line of *CODE-LINES* of A in EWRAM or IWRAM, at any mirror; +CODE-LINES+ elsewhere"
+  (declare (type u32 a))
+  (case (page-of a)
+    (2 (ash (logand a (- +ewram-size+ 1)) -8))
+    (3 (+ +code-ewram-lines+ (ash (logand a (- +iwram-size+ 1)) -8)))
+    (t +code-lines+)))
+
+(defun code-mark (a)
+  (declare (type u32 a))
+  (let ((ln (code-line a)))
+    (when (< ln +code-lines+) (setf (aref *code-lines* ln) 1)))
+  nil)
+
+(defun code-stored (a)
+  "a store at A in EWRAM or IWRAM: a line a block holds code of unmarked and queued"
+  (declare (type u32 a))
+  (let ((ln (code-line a)))
+    (when (and (< ln +code-lines+) (/= (aref *code-lines* ln) 0))
+      (setf (aref *code-lines* ln) 0)
+      (if (< *code-ndirty* +code-queue+)
+          (setf (aref *code-dirty* *code-ndirty*) ln *code-ndirty* (+ *code-ndirty* 1))
+          (setq *code-overflow* 1))
+      (setq *code-stored* 1)))
+  nil)
+
+(defmacro code-store (a)
+  "a store at A, in a build with the recompiler (above)"
+  `(build-case (:interp nil) (t (code-stored ,a))))
+
+(defun code-dirty-next ()
+  (cond ((= *code-overflow* 1)
+         (setq *code-overflow* 0 *code-ndirty* 0 *code-taken* 0)
+         +code-all+)
+        ((< *code-taken* *code-ndirty*)
+         (let ((ln (aref *code-dirty* *code-taken*)))
+           (setq *code-taken* (+ *code-taken* 1))
+           (if (< ln +code-ewram-lines+)
+               (+ +ewram-base+ (ash ln 8))
+               (+ +iwram-base+ (ash (- ln +code-ewram-lines+) 8)))))
+        (t (setq *code-ndirty* 0 *code-taken* 0) +code-none+)))
 
 ;;; ---- the memories --------------------------------------------------------------------------------
 
@@ -195,8 +310,8 @@
   (let ((al (aligned width a)))
     (declare (type u32 al))
     (case (page-of a)
-      (2 (mem-wr width (+ +ewram-base+ (logand al #x3FFFF)) v))
-      (3 (mem-wr width (+ +iwram-base+ (logand al #x7FFF)) v))
+      (2 (code-store al) (mem-wr width (+ +ewram-base+ (logand al #x3FFFF)) v))
+      (3 (code-store al) (mem-wr width (+ +iwram-base+ (logand al #x7FFF)) v))
       (4 (io-write width al v))
       (5 (if (= width 8)
              (mem-write 16 (+ +pal-base+ (logand al #x3FE)) (* (logand v #xFF) #x0101) :le)

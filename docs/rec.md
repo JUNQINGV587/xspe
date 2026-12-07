@@ -595,8 +595,8 @@ cost model), the interpreter being the lowered `ppu-step`:
 
 ## AArch32 (the PS Vita)
 
-Status: not complete. The Vita's and the 3DS's default builds have this
-recompiler (`XSPE_MACHINE_REC` in their `machine.cmake`); `--interp`, or a
+Status: not complete. The Vita's, the 3DS's and the GBA's default builds
+have this recompiler (`XSPE_MACHINE_REC` in their `machine.cmake`); `--interp`, or a
 build with `-DXSPE_MACHINE_INTERP=ON`, interprets. Its known gap (a
 recompiled game run whose state is not yet compared with the
 interpreter's) is in `src/sys/vita/README.md`, "Open items".
@@ -635,6 +635,34 @@ thunks are addresses the loop dispatches before it runs a block, so their
 calls and the scheduler's thread switches (which copy the state struct)
 see an exact state, and a run gives the same instruction count as the
 interpreter.
+
+**The GBA's board.** The GBA (`src/sys/gbads`, the a32-bus switch) counts
+the cycles of every access of its CPU, its fetches too, and runs its events
+and takes its interrupts between instructions. Its loop asks `cpu-block`
+(`a32x86.lisp`) to run the block at the pc. A block holds only code the
+bus says it may (`code-block-p`: the cartridge's ROM but the GPIO port's
+registers, the first mirror of EWRAM and IWRAM), read through the bus's
+`peek`. No load or store has a plan there (each goes through the bus), so
+they are interpreted; a block holds native instructions and interpreted
+loads (an instruction whose body calls the bus only to read, and writes
+only general registers and the next pc), and ends after any other
+interpreted instruction, whose store, CPSR write or exception may change
+what the loop looks at. Native instructions take no step, so their fetches
+are counted by the next interpreted instruction's step, before its own, in
+their order, and by the loop after the block for those after the last one:
+every access sees the clock it sees when each instruction is interpreted.
+Each run of native instructions starts only where the loop would let its
+last one start, before the next event and the run's limit
+(`cpu-block-fits`, at the block's start); after an interpreted load, whose
+read of a register runs the events due, also with no frame whole, stop,
+halt or interrupt to take (`rec-board-after`), else the block is left
+there. A store to a 256-byte line of the work RAMs a block was read from,
+by the CPU, a DMA or the BIOS, drops the blocks that may hold it before the
+next one runs (`code-dirty-next`), as the N64's lines do. A run's frames,
+instructions, cycles and state are the same recompiled and interpreted
+(`gba_rec_same`). With the bus, a load's or a store's plan needs a call of
+the bus whose effects are declared; until then its block is as long as the
+code between stores and branches.
 
 ## The VR4300 on IA-32 (the N64)
 

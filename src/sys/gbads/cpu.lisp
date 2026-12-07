@@ -3,9 +3,22 @@
 ;;;;
 ;;;; One AArch32 state (*CPU*, board.lisp; src/isa/a32 with the machine's
 ;;;; model: arm7tdmi on the GBA, arm946e for the DS's ARM9) runs the game,
-;;;; interpreted, every access through the machine's bus. The run loop runs a
-;;;; frame (until the vertical blank begins, *FRAME-DONE*), the board's
-;;;; events at their cycles between instructions.
+;;;; every access through the machine's bus. The run loop runs a frame (until
+;;;; the vertical blank begins, *FRAME-DONE*), the board's events at their
+;;;; cycles between instructions.
+;;;;
+;;;; In a build with the recompiler (src/rec/a32x86.lisp, the machine's
+;;;; XSPE_MACHINE_REC) the instructions at the pc run a block at a time
+;;;; (CPU-STEPS, CPU-BLOCK): native instructions and interpreted loads, up to
+;;;; an interpreted instruction that may change what the loop looks at (a
+;;;; store's interrupt, halt, DMA cycles or code, a write of the CPSR), last.
+;;;; Every instruction of a block starts only where the loop would let it
+;;;; (CPU-BLOCK-FITS, CPU-LOOP-ACTS-P: before the next event and the run's
+;;;; limit, with no frame whole, stop, halt or interrupt to take first); the
+;;;; native ones read no clock, and their fetches are counted in order, before
+;;;; the next interpreted one's, so that its accesses see the clock they see
+;;;; when every instruction is interpreted. A run is the same recompiled and
+;;;; interpreted (--interp).
 ;;;;
 ;;;; Exceptions (the Arm ARM v5's exception entry, GBATEK "ARM CPU
 ;;;; Exceptions" *(unverified)*): an IRQ is taken before the next instruction
@@ -105,26 +118,47 @@
         ((= +bios-end+ #x100000000) `(>= ,pc +bios-start+))
         (t `(and (>= ,pc +bios-start+) (< ,pc +bios-end+)))))
 
+(defun cpu-exception (c)
+  "after the first CPU, C, ran: an SVC it raised taken, any other exception the board's stop"
+  (declare (type arm c))
+  (unless (= (arm-exc c) 0)
+    (cond ((= (arm-exc c) +exc-syscall+)
+           (setq *swi-count* (+ *swi-count* 1))
+           (arm-take-exception c))
+          (t (say-stop) (setq *board-stop* 3))))
+  nil)
+
+(defun cpu-step-one (c pc)
+  "the instruction at PC (not the BIOS's code) interpreted"
+  (declare (type arm c) (type u32 pc))
+  (setf (aref *cpu-trail* (wrap 4 *insns*)) pc)
+  (setq *insns* (+ *insns* 1))
+  (insn-clock)
+  (arm-step c)
+  (cpu-exception c))
+
+(defun cpu-steps (c pc)
+  "the instructions at PC (not the BIOS's code): a block of them, where the recompiler runs one (CPU-BLOCK),
+   else one interpreted"
+  (declare (type arm c) (type u32 pc))
+  (build-case (:interp (cpu-step-one c pc))
+              (t (when (= (cpu-block c pc) 0) (cpu-step-one c pc))))
+  nil)
+
 (defun cpu-step ()
-  "one instruction at the pc, or the BIOS's code at a pc in its range"
+  "the instructions at the pc, or the BIOS's code at a pc in its range"
   (let* ((c *cpu*) (pc (arm-pc c)))
-    (setf (aref *cpu-trail* (wrap 4 *insns*)) pc)
-    (setq *insns* (+ *insns* 1))
-    (insn-clock)
     (if (bios-pc-p pc)
         (progn
+          (setf (aref *cpu-trail* (wrap 4 *insns*)) pc)
+          (setq *insns* (+ *insns* 1))
+          (insn-clock)
           (bios-fetch-clock)
           (unless (bios-call pc)
             (board-say 0 :cpu " is in the BIOS at " (hex pc 8) " (lr " (hex (gr 14) 8) "), which runs no code there")
             (say-trail)
             (setq *board-stop* 3)))
-        (progn
-          (arm-step c)
-          (unless (= (arm-exc c) 0)
-            (cond ((= (arm-exc c) +exc-syscall+)
-                   (setq *swi-count* (+ *swi-count* 1))
-                   (arm-take-exception c))
-                  (t (say-stop) (setq *board-stop* 3)))))))
+        (cpu-steps c pc)))
   nil)
 
 ;; a board of more than one CPU: the others run up to the first's time every +BOARD-SLICE+ cycles (base.lisp),
@@ -136,8 +170,47 @@
   (if (= +board-cpus+ 1)
       nil
       '(when (>= *cycles* *others-at*) (board-run-others) (setq *others-at* (+ *cycles* +board-slice+)))))
-(defmacro halted-until ()
+;; the cycle of the next thing the loop does between instructions: an event, the others' run
+(defmacro next-due ()
   (if (= +board-cpus+ 1) '*next-event* '(min *next-event* *others-at*)))
+
+;; The recompiler's blocks (src/rec/a32x86.lisp) on a machine whose bus counts each fetch (+INSNS-PER-CYCLE+ 0):
+;; the board's side of running one. Its native instructions read no clock and take no step of their own, so their
+;; fetches are counted in order before the next interpreted instruction's (FETCH-TAKE), and the run of them
+;; that comes next is let start only where the loop would let each of its instructions start (CPU-BLOCK-FITS).
+(defmacro define-block-board ()
+  (when (= +insns-per-cycle+ 0)
+    '(progn
+      (defun cpu-due ()
+        "the cycle of the next thing the loop does between instructions (NEXT-DUE)"
+        (next-due))
+
+      (defun cpu-block-fits (pc m bytes n)
+        "may a block of the recompiler of N instructions of BYTES bytes at PC run, its first M fetched before
+         the last of its first run of native instructions starts (or its first interpreted one)? Before the
+         run's instruction limit, and that start before the next thing the loop does (CPU-DUE)"
+        (declare (type u32 pc m bytes n))
+        (and (or (= *insn-limit* 0) (<= (+ *insns* n) *insn-limit*))
+             (< (+ *cycles* (fetch-cycles pc m bytes)) (cpu-due))))
+
+      (defun cpu-block-ran (pc n bytes)
+        "a block's N instructions of BYTES bytes from PC ran: their count and trail, as their steps (CPU-STEP-ONE)
+         would have taken them"
+        (declare (type u32 pc n bytes))
+        (let ((from (if (> n 16) (- n 16) 0)))
+          (declare (type u32 from))
+          (loop for k of-type u32 from from below n
+                do (setf (aref *cpu-trail* (wrap 4 (+ *insns* k))) (wrap 32 (+ pc (* k bytes))))))
+        (setq *insns* (+ *insns* n))
+        nil)
+
+      (defun cpu-loop-acts-p ()
+        "would the loop do something before the next instruction, besides an event (CPU-DUE)? A frame whole, a
+         stop, a halt, an interrupt the CPU takes, or a store to code (a DMA's: *CODE-STORED*), whose blocks are
+         dropped first: what a load's read of a register (its events run) may bring"
+        (or (/= *frame-done* 0) (/= *board-stop* 0) (= *halted* 1) (/= *code-stored* 0)
+            (and (irq-pending-p) (= (bit-at (arm-cpsr *cpu*) 7) 0)))))))
+(define-block-board)
 
 (defun board-run-frame ()
   "run the machine until its frame is whole (the vertical blank begins), a limit or a stop"
@@ -146,7 +219,9 @@
         do (others-due)
            (cond ((>= *cycles* *next-event*) (run-events))
                  ((= *halted* 1)
-                  (if (/= (logand *ie* *if* +irq-mask+) 0) (setq *halted* 0) (setq *cycles* (max (+ *cycles* 1) (halted-until)))))
+                  (if (/= (logand *ie* *if* +irq-mask+) 0)
+                      (setq *halted* 0)
+                      (setq *cycles* (max (+ *cycles* 1) (next-due)))))
                  ((progn (setf (arm-irq-line *cpu*) (if (irq-pending-p) 1 0))
                          (= (arm-take-interrupt *cpu*) 1))
                   (setq *irq-count* (+ *irq-count* 1)))

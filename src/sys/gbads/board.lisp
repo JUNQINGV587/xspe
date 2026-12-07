@@ -50,6 +50,8 @@
 ;;; ---- the clock and the events ----------------------------------------------------------------------------
 
 (defconstant +ev-never+ #xFFFFFFFFFFFFFFFF)
+(defconstant +code-none+ #xFFFFFFFF)     ; CODE-DIRTY-NEXT: no line of code was stored to
+(defconstant +code-all+ #xFFFFFFFE)      ; more lines of code were stored to than were kept: every block dropped
 (defconstant +ev-timer0+ 1)              ; to 4: the four timers' slots (timers.lisp), on both machines
 
 ;; the slots' array, sized by the machine's +EV-COUNT+ (lib's DEFINE-EVENT-SLOTS is another clock's: it runs
@@ -143,7 +145,8 @@
 ;;; ---- the hooks ----------------------------------------------------------------------------------------------
 
 (declaim (notinline io-read io-write cpu-read cpu-write peek board-event bios-call bios-reset bios-say-summary
-                    timer-fifo board-run-others))
+                    timer-fifo board-run-others cpu-block cpu-block-say fetch-cycles fetch-take code-block-p code-mark
+                    code-dirty-next))
 (defun io-read (width a) "a register at 04000000h read (io.lisp)" (declare (type u8 width) (type u32 a) (ignore width a)) 0)
 (defun io-write (width a v) "a register written" (declare (type u8 width) (type u32 a v) (ignore width a v)) nil)
 (defun cpu-read (width a) "the CPU's read through the bus (bus.lisp)" (declare (type u8 width) (type u32 a) (ignore width a)) 0)
@@ -168,3 +171,43 @@
   nil)
 (defun bios-reset () nil)
 (defun bios-say-summary () nil)
+
+;;; ---- the recompiler's hooks -------------------------------------------------------------------------------
+;;; A build with the recompiler (src/rec/a32x86.lisp) runs the first CPU's code a block at a time (cpu.lisp,
+;;; CPU-STEPS): CPU-BLOCK is the recompiler's, the others the machine's bus.lisp's, which knows where code may
+;;; be held in a block and what it costs to fetch it
+
+(defun cpu-block (c pc)
+  "the recompiler's block of the code at PC run on C, the first CPU -> the instructions it ran, 0 when none
+   (src/rec/a32x86.lisp)"
+  (declare (type arm c) (type u32 pc) (ignore c pc))
+  0)
+(defun cpu-block-say ()
+  "at a run's end: the recompiler's counts of the board's own (src/rec/a32x86.lisp)"
+  nil)
+(defun fetch-cycles (pc n bytes)
+  "the cycles of N fetches of instructions of BYTES bytes one after the other from PC, as the bus would count
+   them now (a machine whose bus counts the CPU's fetches: +INSNS-PER-CYCLE+ 0); nothing counted"
+  (declare (type u32 pc n bytes) (ignore pc n bytes))
+  0)
+(defun fetch-take (pc n bytes)
+  "the N fetches of FETCH-CYCLES counted"
+  (declare (type u32 pc n bytes) (ignore pc n bytes))
+  nil)
+(defun code-block-p (a)
+  "may a block of the recompiler hold the instruction at A? Code whose words may change with no store the bus
+   sees (a device's registers), or that is seen at more than one address (a mirror), is interpreted"
+  (declare (type u32 a) (ignore a))
+  nil)
+(defun code-mark (a)
+  "the recompiler read code at A for a block: a store there drops the block (CODE-DIRTY-NEXT)"
+  (declare (type u32 a) (ignore a))
+  nil)
+(defun code-dirty-next ()
+  "the first address of the next line of code a store reached since the last call (its blocks are dropped
+   before the next one runs), +CODE-NONE+ when none, +CODE-ALL+ when more lines were reached than were kept"
+  +code-none+)
+;; 1 once a store reached a line of code, until the recompiler drops its blocks: a block running then (a DMA an
+;; event ran in a load's read of a register) leaves at once (CPU-LOOP-ACTS-P)
+(declaim (type u8 *code-stored*))
+(defparameter *code-stored* 0)

@@ -26,11 +26,15 @@
     ;; the hooks the machine defines again (board.lisp)
     #:io-read #:io-write #:cpu-read #:cpu-write #:peek #:board-event #:bios-call #:bios-reset #:bios-say-summary
     #:timer-fifo
+    ;; the recompiler's hooks (board.lisp): CPU-BLOCK its own, the others the machine's bus's
+    #:cpu-block #:cpu-block-say #:fetch-cycles #:fetch-take #:code-block-p #:code-mark #:code-dirty-next
+    #:+code-none+ #:+code-all+ #:*code-stored*
     ;; the timers (timers.lisp)
     #:timer-read #:timer-write #:timer-written #:timer-event #:timers-reset
     ;; the CPU and the run loop (cpu.lisp)
     #:cpu-mode-set #:cpu-cpsr-set #:cpu-spsr #:cpu-jump #:*cpu-trail* #:*swi-count* #:*irq-count* #:say-trail
-    #:say-regs #:say-stop #:*insn-limit* #:run-events #:cpu-step #:board-run-frame
+    #:say-regs #:say-stop #:*insn-limit* #:run-events #:cpu-step #:board-run-frame #:cpu-step-one #:cpu-exception
+    #:cpu-due #:cpu-block-fits #:cpu-block-ran #:cpu-loop-acts-p
     ;; the BIOS's calls (bios.lisp)
     #:cr8 #:cr16 #:cr32 #:cw8 #:cw16 #:cw32 #:s32 #:bios-div #:bios-sqrt #:bios-cpu-set #:bios-bit-unpack
     #:out-start #:out-put #:out-end #:bios-lz77 #:bios-huffman #:bios-run-length #:bios-unfilter

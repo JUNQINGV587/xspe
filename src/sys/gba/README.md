@@ -1,8 +1,9 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # src/sys/gba: Nintendo Game Boy Advance
 
-The GBA as xspe runs it: the ARM7TDMI (`src/isa/a32`'s model `arm7tdmi`, interpreted)
-runs a cartridge from the state the BIOS's boot leaves it in; no BIOS image runs, its calls
+The GBA as xspe runs it: the ARM7TDMI (`src/isa/a32`'s model `arm7tdmi`, recompiled to x86-64 by
+default, the pair a32x86, a block at a time with the interpreter's clock: `src/sys/gbads/cpu.lisp`;
+`--interp` interprets) runs a cartridge from the state the BIOS's boot leaves it in; no BIOS image runs, its calls
 are answered by an HLE. A port of [SCARLETNX-AGB]'s `src/agb` (`docs/refs.md`): its own
 files' behaviour; the files it took from mGBA (MPL-2.0) are read for facts only, the
 behaviour written from those facts and [NBA]. Build with `-DXSPE_MACHINE=gba`; run
@@ -26,7 +27,7 @@ behaviour written from those facts and [NBA]. Build with `-DXSPE_MACHINE=gba`; r
 | `sys/gbads` (the base) | | what the GBA shares with the DS ([README](../gbads/README.md)): the board's clock, events and IE/IF/IME, the run loop, the four timers, the BIOS's IRQ stub, waits and the calls both have, the run interface's functions |
 | `sys/gba` (the machine) | `base.lisp` | the GBA's parameters of `sys/gbads`: 7 event slots, IE and IF of 14 bits, the BIOS at 0-3FFFh, its fetch a cycle, the bus counting each access's cycles |
 | | `params.lisp`, `sched.lisp` | the board's constants, its event slots and interrupt bits, the cartridge's extent, the BIOS's last fetched opcode |
-| | `bus.lisp` | the memory map (`src/isa/a32/bus.lisp`, the a32-bus switch) with each access's cycles: WAITCNT's wait states, sequential accesses, the open bus, the BIOS read from outside it, VRAM's mirror and the bitmap modes' hole, byte writes to the palette, VRAM and the OAM |
+| | `bus.lisp` | the memory map (`src/isa/a32/bus.lisp`, the a32-bus switch) with each access's cycles: WAITCNT's wait states, sequential accesses, the open bus, the BIOS read from outside it, VRAM's mirror and the bitmap modes' hole, byte writes to the palette, VRAM and the OAM; for the recompiler, the code a block may hold, its fetches' cycles, and the lines of the work RAMs a store drops its blocks from |
 | | `save.lisp` | the save memory: its kind from the ROM's tag (SRAM, flash of 64 or 128 KiB, EEPROM of 512 bytes or 8 KiB), SRAM's mirror, flash's commands, banks and ID, the EEPROM's requests a bit a halfword and its busy time; its file with `--saves` |
 | | `gpio.lisp` | the cartridge's GPIO port at C4h-C9h of each window and the real-time clock on it (the ROM's SIIRTC_V tag): its serial protocol, the date and time in BCD from the host's clock in UTC, or from 2026-01-01 with `--deterministic` |
 | | `cart.lisp` | the cartridge: the ROM image, its header's checks (the entry branch, the fixed byte, the complement check), a 1 MiB image's mirror |

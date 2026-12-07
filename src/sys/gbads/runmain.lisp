@@ -18,7 +18,8 @@
 (defun apply-options ()
   (setq *fmt-verbose* (min *opt-log* 3) *board-deterministic* (if (= *opt-deterministic* 1) 1 0)))
 
-(defun machine-loaded () (apply-options) nil)
+;; a state loaded: the recompiler's blocks of the code before it dropped
+(defun machine-loaded () (apply-options) (rec-reset-if-any) nil)
 (defun machine-frames () *frames*)
 (defun machine-insns () *insns*)
 (defun machine-clock () (floor (* *cycles* 1000000) +board-hz+))
@@ -52,6 +53,8 @@
   (declare (type u64 real-us))
   (when (>= *fmt-verbose* 2) (say-trail))
   (board-say-summary)
+  (rec-say-summary)
+  (cpu-block-say)
   (say 0 "run: virtual " (udec (floor (* *cycles* 1000) +board-hz+)) " ms, real " (udec (floor real-us 1000)) " ms")
   (when (= *opt-state-hash* 1)
     (say 0 "run: state hash " (hex (board-state-hash) 16))))
