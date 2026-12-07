@@ -19,6 +19,8 @@ standard and IEEE 754 allow, not bit for bit another library's.
 | `stdlib.c` | `strtol` and its family (C23's `0b` too), `atoi`, `abs`, `qsort`, `bsearch`, `errno` |
 | `malloc.c` | `malloc`, `free`, `calloc`, `realloc`: size classes in slabs of 64 KiB, no header on a small block |
 | `sys.c` | the page source of `malloc` (the sys call map), `exit`, `_Exit`, `atexit`, `getpid` |
+| `stdio.c` | `<stdio.h>`: streams over the sys call's files, and the printf family, its floating conversions exact |
+| `strtod.c` | `strtod`, `strtof`, `atof`, correctly rounded ([CLINGER90]) |
 
 A program takes the library by naming its files with its own:
 `xcc --bitcode prog.c tools/xcc/libc/*.c`. The declarations are xcc's
@@ -41,17 +43,25 @@ built-in headers (`tools/xcc/pp.c`).
   gcc, 2026-12-07). One thread only, for now.
 * `realloc(p, 0)`, which C23 leaves undefined, frees `p` and returns `NULL`,
   as glibc does.
+* The printf family writes a double's exact value in base 10^9 (at most 767
+  digits) and rounds it once, to nearest with ties to even, to the digits
+  asked: every conversion is correctly rounded, so the text is glibc's.
+  `%a` is exact too. `long double` has no value in the bitcode: `%Lf` writes
+  `<long double>`.
+* `strtod` and `strtof` start from the first 19 digits and step one unit at a
+  time, comparing the exact value with the halfway point in big integers
+  ([CLINGER90]); 800 digits and a 1 for any after them decide every case.
 
 ## Tests
 
 `tests/xcc/libc.c` and `tests/xcc/malloc.c`, each lowered with the library and
 run by the bitcode's interpreter, and built by the build's C compiler with
 the host's C library: one golden file for both (`xcc_libc`, `xcc_malloc`).
+`tests/xcc/printf.c` and `tests/xcc/strtod.c` the same way, against glibc.
 `tests/xcc/sys.c` (`xcc_sys`) is lowered only: its calls go to the unix
 resolute.
 
 ## Not done
 
-* `stdio.h`, `printf` and `strtod` (correctly rounded), `<math.h>`, `setjmp`
-  and `longjmp`, `getenv` and the program's start (its arguments and
-  environment), the clock.
+* `scanf`, `<math.h>`, `setjmp` and `longjmp`, `getenv` and the program's
+  start (its arguments and environment), the clock.

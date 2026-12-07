@@ -2955,6 +2955,11 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
 
 ## Papers (methods)
 
+- **[CLINGER90]** W. D. Clinger. How to read floating point numbers
+  accurately. *Proc. ACM SIGPLAN '90 Conference on Programming Language
+  Design and Implementation*, pp. 92-101, 1990 (cited from memory, not read
+  again). The approximation corrected by exact comparisons with big integers:
+  tools/xcc/libc/strtod.c.
 - **[SYMMERGE]** P.-S. Kim, A. Kutzner. Stable Minimum Storage Merging by
   Symmetric Comparisons. *Algorithms - ESA 2004*, LNCS 3221, Springer,
   pp. 714-723 (cited from memory, not read again). The merge of two sorted

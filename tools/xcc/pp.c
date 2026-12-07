@@ -1245,7 +1245,10 @@ static const struct {
 	    "extern int errno;\n#define EDOM 33\n#define ERANGE 34\n"
 	    "#define EINVAL 22\n#define ENOMEM 12\n#define EINTR 4\n"
 	    "#define EAGAIN 11\n#define ENOENT 2\n#define EEXIST 17\n"
-	    "#define EPIPE 32\n#define EACCES 13\n"},
+	    "#define EPIPE 32\n#define EACCES 13\n#define EIO 5\n#define EBADF 9\n"
+	    "#define ENOTDIR 20\n#define EISDIR 21\n#define EMFILE 24\n#define ENOSPC 28\n"
+	    "#define ESPIPE 29\n#define EROFS 30\n#define ENAMETOOLONG 36\n#define ENOSYS 38\n"
+	    "#define EOVERFLOW 75\n"},
 	{"stdio.h",
 	    "#include <stddef.h>\n#include <stdarg.h>\n"
 	    "typedef struct __FILE FILE; typedef long fpos_t; "
