@@ -130,12 +130,12 @@
 (defun ctrl-read8 (a)
   "the control area A11000h-A11FFFh: the bus request's state at A11100h's even byte"
   (declare (type u32 a))
-  (if (= (logand a #xFF01) #x100) (if (z80-granted-p) 0 1) 0))
+  (if (= (logand a #x0F01) #x100) (if (z80-granted-p) 0 1) 0))
 
 (defun ctrl-write8 (a v)
   "a byte of the control area: A11100h's and A11200h's bit 0 (the word's bit 8)"
   (declare (type u32 a) (type u8 v))
-  (case (logand a #xFF01)
+  (case (logand a #x0F01)
     (#x100 (setq *z80-busreq* (logand v 1)) (z80-check))
     (#x200 (setq *z80-reset* (logxor (logand v 1) 1)) (z80-check))
     (t nil))

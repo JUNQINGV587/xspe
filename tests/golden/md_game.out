@@ -1,0 +1,10 @@
+frame 200 hash 5BE9323183D0F834 size 320x224
+frame 400 hash FCD38E2496E28B8F size 320x224
+frame 600 hash D9CF39942F73EB25 size 320x224
+frame 800 hash AA8F59300D908543 size 320x224
+frame 1000 hash 622BE9D662365AF4 size 320x224
+frame 1200 hash 02CF85E95F2AECD1 size 320x224
+frame 1400 hash 67546C6A614D0CFE size 320x224
+frame 1600 hash C700F640474D49E0 size 320x224
+frame 1800 hash 737CEC8E0E93EF74 size 320x224
+run: instructions 15323096, frames 1800, pc 008A32, unmapped accesses 0, PSG writes 8

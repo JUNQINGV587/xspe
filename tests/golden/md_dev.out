@@ -1,0 +1,61 @@
+RAM mirror E00000 reads FF0000: ok
+RAM mirror FF0001 reads E10001: ok
+Z80 busreq idle reads 1: ok
+Z80 busreq granted reads 0: ok
+Z80 RAM mirror A02042 reads A00042: ok
+Z80 word read duplicates byte: ok
+Z80 word write stores high byte: ok
+TMSS holds SEGA: ok
+unmapped read gives 0: ok
+unmapped read counted: ok
+SRAM odd byte write/read: ok
+SRAM write-protect keeps old value: ok
+SRAM unmapped reads ROM ($FF past end): ok
+version register US (NTSC, export): ok
+version register EU (PAL, export): ok
+version register JP (NTSC, Japan): ok
+3-button pad TH=1: ok
+3-button pad TH=0: ok
+port 2 idle reads #x7F: ok
+YM status before overflow: ok
+YM status 1 clock before timer A: ok
+YM status at timer A overflow: ok
+YM status at timer B overflow: ok
+YM status after timer A reset: ok
+YM status after timer B reset: ok
+VRAM read word 0: ok
+VRAM read word 1: ok
+VRAM odd write swaps bytes: ok
+CRAM read masks to 0EEE: ok
+VSRAM read: ok
+DMA 68k->VRAM word 0: ok
+DMA 68k->VRAM word 1: ok
+DMA fill byte 0: ok
+DMA fill byte 1: ok
+DMA fill byte 4: ok
+DMA copy word: ok
+plane A over plane B (both low pri): ok
+plane B high pri over plane A low pri: ok
+sprite 0 in front of sprite 1: ok
+sprite collision flag set: ok
+backdrop where no tile/sprite: ok
+window replaces plane A at x=0: ok
+shadow/highlight dims low-priority plane: ok
+shadow/highlight keeps high-priority plane normal: ok
+sprite overflow on 21st sprite in H40: ok
+VDP starts at line 0: ok
+VDP status HBlank clear at line start: ok
+VDP status HBlank set: ok
+H-int not pending on line 0: ok
+H-int pending on line 2: ok
+68000 IRQ level 4 for H-int: ok
+H-int cleared on iack 4: ok
+68000 IRQ level 0 after iack 4: ok
+VBlank line 224 reached: ok
+V-int pending at line 224: ok
+68000 IRQ level 6 for V-int: ok
+frame counted at VBlank: ok
+68000 V-int handler ran on bus: ok
+68000 did not fault or refuse: ok
+md_dev: 0 failures
+[exit 0]
