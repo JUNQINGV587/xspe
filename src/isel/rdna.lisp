@@ -39,7 +39,8 @@
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(rdna-tile rdna-tiles rdna-tile-cost rdna-scalar-host))
+  (export '(rdna-tile rdna-tiles rdna-tile-cost rdna-scalar-host
+            rdna-float-tile rdna-float-tiles rdna-float-tile-cost rdna-float-host))
 
   (defun rdna-tile (s)
     "the tile of S, an ISA.RDNA semantics (RDNA-INT-VALU's), or nil (header)"
@@ -81,4 +82,88 @@
 
   (define-isel-host :rdna-scalar
     :tiles rdna-tiles :leaf-p gpu-scalar-leaf-p :cost rdna-tile-cost :operand gpu-operand-value
-    :write-kind gpu-scalar-write-kind :alternatives gpu-scalar-alternatives))
+    :write-kind gpu-scalar-write-kind :alternatives gpu-scalar-alternatives)
+
+  ;; ---- float lane view (:rdna-float, for shader guests such as RSX VP/FP) -------------------------
+
+  (defun rdna-fold-fconst (form)
+    "fold (fconst :f32 x) to its 32-bit IEEE pattern, as guest lane bodies do"
+    (cond ((atom form) form)
+          ((and (eq (car form) 'fconst) (eq (second form) :f32))
+           (f32-bits (float (third form) 1.0)))
+          (t (mapcar #'rdna-fold-fconst form))))
+
+  (defun rdna-float-tile (s)
+    "the float lane tile of S (ISA.RDNA's RDNA-FLOAT-VALU), or nil.
+     Sources are :f32 (s0..s(n-1)); VCC on v_cndmask_b32 is :bool; compares return :bool."
+    (multiple-value-bind (value n cmp vcc) (isa.rdna:rdna-float-valu s)
+      (when value
+        (let* ((srcs (subseq '(s0 s1 s2) 0 n))
+               (subst (append (loop for i below n collect (cons (list 'isa.rdna::rdna-s i) (nth i srcs)))
+                              (list (cons '(isa.rdna::rdna-vcc) 'vcc))))
+               (body (sublis subst (rdna-fold-fconst value) :test #'equal))
+               (body (sublis '(((/= vcc 0) . (= vcc 1))) body :test #'equal)))
+          (list :op (string-downcase (string (isa.rdna:rdnas-name s)))
+                :rkind (if cmp :bool :f32)
+                :params (if vcc (append srcs '(vcc)) srcs)
+                :okinds (append (make-list n :initial-element :f32) (if vcc '(:bool) nil))
+                :body (canon (let-inline body))
+                :lanes 1)))))
+
+  (defvar *rdna-float-tiles* nil)
+
+  (defun rdna-float-tiles ()
+    "the tiles of every 32-bit float VALU opcode (RDNA-FLOAT-VALU), by name"
+    (or *rdna-float-tiles*
+        (setq *rdna-float-tiles*
+              (sort (remove nil (mapcar #'rdna-float-tile (isa.rdna:rdna-sem-list)))
+                    #'string< :key (lambda (x) (getf x :op))))))
+
+  (defparameter *rdna-trans-ops*
+    '("v_rcp_f32" "v_rsq_f32" "v_sqrt_f32" "v_exp_f32" "v_log_f32" "v_sin_f32" "v_cos_f32")
+    "RDNA 2 quarter-rate transcendental VALU opcodes [RDNA2ISA]")
+
+  (defun rdna-float-tile-cost (op kind)
+    "cost units of float tile OP: *RDNA-COST* where present, else 4000 for quarter-rate transcendentals
+     and 1000 for full-rate f32 VALU (in ucas :fadd = 1000 units)"
+    (declare (ignore kind))
+    (or (and isa.rdna:*rdna-cost* (isa.rdna:rdna-op-cost-units op))
+        (if (member op *rdna-trans-ops* :test #'string=) 4000 1000)))
+
+  (defun rdna-float-leaf-p (expr kind leaves)
+    "a free operand of an RDNA float lane: a lane variable or a 32-bit constant's bits"
+    (and (eq kind :f32) (or (member expr leaves) (and (integerp expr) (<= 0 expr #xFFFFFFFF)))))
+
+  (defconstant +rdna-inv-2pi+ #x3E22F983 "1 / (2 * pi) as IEEE binary32 bits")
+  (defconstant +rdna-2pi+ #x40C90FDB "2 * pi as IEEE binary32 bits")
+
+  (defun rdna-float-alternatives (expr kind)
+    "declared IEEE-754 / RDNA identities for the float cover:
+     - fabs(x) / (wrap 31 x) = x & 0x7FFFFFFF (v_and_b32), fneg(x) = x ^ 0x80000000 (v_xor_b32)
+     - a / b (a /= 1.0) = a * (1.0 / b) (v_rcp_f32 + v_mul_f32)
+     - sin(x) = sin((x * 1/(2*pi)) * 2*pi) (v_mul_f32 + v_sin_f32); same for cos"
+    (declare (ignore kind))
+    (cond
+      ((and (consp expr) (eq (car expr) 'wrap) (eql (second expr) 31) (= (length expr) 3))
+       (list `(logand ,(third expr) #x7FFFFFFF)))
+      ((and (consp expr) (eq (car expr) 'fabs) (= (length expr) 3))
+       (list `(logand ,(third expr) #x7FFFFFFF)))
+      ((and (consp expr) (eq (car expr) 'fneg) (= (length expr) 3))
+       (list `(logxor ,(third expr) #x80000000)))
+      ((and (consp expr) (eq (car expr) 'fdiv) (= (length expr) 5)
+            (not (eql (fourth expr) #x3F800000)))
+       (list `(fmul :f32 :rne ,(fourth expr) (fdiv :f32 :rne #x3F800000 ,(fifth expr)))))
+      ((and (consp expr) (member (car expr) '(fsin fcos)) (= (length expr) 3)
+            (not (and (consp (third expr)) (eq (car (third expr)) 'fmul)
+                      (eql (fifth (third expr)) +rdna-2pi+))))
+       (list `(,(car expr) :f32 (fmul :f32 :rne (fmul :f32 :rne ,(third expr) ,+rdna-inv-2pi+) ,+rdna-2pi+))))
+      (t nil)))
+
+  (defun rdna-float-host ()
+    "the host table of the RDNA 2 float lane view (:rdna-float)"
+    (list :tiles #'rdna-float-tiles :leaf-p #'rdna-float-leaf-p :cost #'rdna-float-tile-cost
+          :operand #'gpu-operand-value :alternatives #'rdna-float-alternatives))
+
+  (define-isel-host :rdna-float
+    :tiles rdna-float-tiles :leaf-p rdna-float-leaf-p :cost rdna-float-tile-cost
+    :operand gpu-operand-value :alternatives rdna-float-alternatives))

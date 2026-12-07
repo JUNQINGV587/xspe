@@ -123,7 +123,7 @@
      (Pieces 2, 4, 5) with PROVE-SAME proof gating."
     (let ((out nil) (*port-cover-memo* (or *port-cover-memo* (make-hash-table :test 'equal))))
       (with-isel-host (host)
-        (let ((*alternatives* nil) (*uwidth-leaf* nil))
+        (let ((*alternatives* (getf host :alternatives)) (*uwidth-leaf* nil))
           (dolist (insn insns (nreverse out))
             (multiple-value-bind (fields leaves rows-of) (and static-of (funcall static-of insn))
               (let ((*field-widths* (if static-of fields *field-widths*))

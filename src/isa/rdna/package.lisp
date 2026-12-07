@@ -26,7 +26,7 @@
     #:rdna-code-object
     ;; semantics (sem.lisp, gen/sem-<table>.lisp)
     #:defrdnasem #:defrdnasem-hand #:find-rdna-sem #:rdna-sem-list #:rdnas-name #:rdnas-width #:rdnas-body
-    #:rdnas-hand #:rdna-int-valu #:rdna-forms-named
+    #:rdnas-hand #:rdna-int-valu #:rdna-float-valu #:rdna-forms-named
     ;; amdgpu DRM kernel interface (kmd.lisp) and GFX10 compute PM4 builder (pm4.lisp)
     #:amdgpu #:make-amdgpu #:amdgpu-open #:amdgpu-query-info #:amdgpu-ctx-create #:amdgpu-ctx-destroy
     #:amdgpu-syncobj-create #:amdgpu-syncobj-destroy #:amdgpu-bo-alloc #:amdgpu-bo-free
