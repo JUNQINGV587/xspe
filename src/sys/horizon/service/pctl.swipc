@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright 2026 the ScarletNX contributors
+# xspe: the pctl part of ScarletNX's src/nx/hle/services/misc.swipc at commit 9d371eb8d865e4bf82d75b4b5354afb9be93359e,
+# the last that has it ([SCARLETNX] in docs/refs.md): ScarletNX answers nn::pctl natively since b1f75bf5.
+# Unchanged below this note. tools/swipcgen reads it (cmake/horizon.cmake).
+# ================================================================ pctl
+type nn::pctl::PlayTimerRemainingTimeDisplayInfo = bytes<0x18, 8>;
+
+interface nn::pctl::detail::ipc::IParentalControlServiceFactory is pctl, pctl:a, pctl:s, pctl:r {
+    [0] CreateService(pid) -> object<nn::pctl::detail::ipc::IParentalControlService> service;
+    [1] CreateServiceWithoutInitialize(pid) -> object<nn::pctl::detail::ipc::IParentalControlService> service;
+}
+interface nn::pctl::detail::ipc::IParentalControlService {
+    @stub [1] Initialize();
+    @stub [1001] CheckFreeCommunicationPermission();
+    @stub [1002] ConfirmLaunchApplicationPermission(nn::ncm::ApplicationId application_id,
+                                                    array<i8, 9> restriction_bitset, b8 nacp_flag);
+    @stub [1004] ConfirmSnsPostPermission();
+    # success: no restriction keeps the game from talking to strangers
+    @stub [1018] IsFreeCommunicationAvailable();
+    @stub [1031] IsRestrictionEnabled() -> b8 enabled;
+    @stub [1032] GetSafetyLevel() -> i32 safety_level;
+    @stub [1039] GetFreeCommunicationApplicationListCount() -> i32 count;
+    [1065] IsStereoVisionPermitted() -> b8 permitted;
+    @stub [1403] IsPairingActive() -> b8 active;
+    [1432] GetSynchronizationEvent() -> handle<copy, event> event;
+    @stub [1453] IsPlayTimerEnabled() -> b8 enabled;
+    [1457] GetPlayTimerEventToRequestSuspension() -> handle<copy, event> event;
+    [1459] GetPlayTimerRemainingTimeDisplayInfo() -> nn::pctl::PlayTimerRemainingTimeDisplayInfo info;
+    [1460] Unknown1460(u8 unknown) -> nn::pctl::PlayTimerRemainingTimeDisplayInfo info;
+    [1473] GetUnlinkedEvent() -> handle<copy, event> event;
+}

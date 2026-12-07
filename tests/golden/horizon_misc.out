@@ -1,0 +1,86 @@
+ConnectToNamedPort "sm:": 0, handle 8000
+
+---- apm
+sm GetServiceHandle apm: 0
+GetPerformanceMode: 0 00000001
+ok: Boost in the dock
+OpenSession: 0 handles 18002
+GetPerformanceConfiguration Normal: 0 00020003
+ok: Config7 at first
+SetPerformanceConfiguration Normal Config1: 0
+GetPerformanceConfiguration Normal: 0 00010000
+ok: Config1 kept
+GetPerformanceConfiguration Boost: 0 00020003
+ok: Boost mode's unchanged
+apm: performance configuration 12345678 for mode 0 is not one, kept 00010000
+SetPerformanceConfiguration Normal 0x12345678: 0
+GetPerformanceConfiguration Normal: 0 00010000
+ok: a configuration apm does not have: not kept
+sm GetServiceHandle appletOE: 0
+OpenApplicationProxy: 0 handles 28004
+GetCommonStateGetter: 0 handles 30005
+SetCpuBoostMode FastLoad: 0
+GetPerformanceConfiguration Boost: 0 92220009
+ok: FastLoad: Config13
+GetCurrentPerformanceConfiguration: 0 92220009
+ok: am reads Boost mode's in the dock
+SetCpuBoostMode Normal: 0
+GetPerformanceConfiguration Boost: 0 00020003
+ok: Normal: Config7
+
+---- nfp
+sm GetServiceHandle nfp:user: 0
+CreateUserInterface: 0 handles 40007
+GetState: 0 00000000
+ok: not initialized
+StartDetection: A073
+ok: StartDetection before Initialize: NfcDisabled
+Initialize: 0
+ok: Initialize
+GetState: 0 00000001
+ok: initialized
+ListDevices: 8073
+ok: ListDevices: DeviceNotFound
+StartDetection: 8073
+ok: StartDetection: DeviceNotFound
+StartDetectionWithFilter: 8073
+ok: StartDetectionWithFilter: the same
+GetDeviceState: 0 00000006
+ok: Finalized
+AttachAvailabilityChangeEvent: 0 handles 48008
+ok: an event
+Finalize: 0
+GetState: 0 00000000
+ok: finalized
+
+---- aoc
+sm GetServiceHandle aoc:u: 0
+CountAddOnContent: 0 00000000
+ok: none
+ListAddOnContent from 0: 0 00000000
+ok: none listed
+ListAddOnContent from 1: 4A80
+ok: from past the end: TitleIdNotFound
+GetAddOnContentBaseId: 0 00001000 00000000
+ok: the program's id and 0x1000
+GetAddOnContentBaseIdByApplicationId: 0 00003000 0100ABCD
+ok: another's: its base and 0x1000
+CreateEcPurchasedEventManager: 0 handles 5800A
+PopPurchasedProductInfo: 320A4
+ok: PopPurchasedProductInfo: none
+
+---- pctl
+sm GetServiceHandle pctl:a: 0
+CreateService: 0 handles 6800C
+IsRestrictionEnabled: 0 00000000
+ok: nothing restricted
+CheckFreeCommunicationPermission: 0
+ok: CheckFreeCommunicationPermission: permitted
+GetSafetyLevel: 0 00000000
+ok: the safety level none
+IsStereoVisionPermitted: 0 00000001
+ok: stereo vision permitted
+GetPlayTimerRemainingTimeDisplayInfo: 0 00000007 00000000 00000000 00000000 00000000 00000000
+ok: NotConfigured
+requests with no body here: 0, to undeclared commands: 0
+[exit 0]

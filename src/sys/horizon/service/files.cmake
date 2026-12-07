@@ -14,6 +14,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/time.lisp
     ${CMAKE_CURRENT_LIST_DIR}/acc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/am.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/apm.lisp
     ${CMAKE_CURRENT_LIST_DIR}/hidlay.lisp
     ${CMAKE_CURRENT_LIST_DIR}/hid.lisp
     ${CMAKE_CURRENT_LIST_DIR}/nvmem.lisp
@@ -24,4 +25,5 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/rand.lisp
     ${CMAKE_CURRENT_LIST_DIR}/mii.lisp
     ${CMAKE_CURRENT_LIST_DIR}/ldn.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/misc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/hooks.lisp)

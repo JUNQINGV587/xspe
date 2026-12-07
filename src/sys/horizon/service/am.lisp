@@ -27,8 +27,10 @@
 ;;;;     dock while *AM-TV-2160* is 1 (a Switch 2's run that asks for it, as
 ;;;;     ScarletNX's tv_resolution setting does: src/sys/ounce/main.lisp's
 ;;;;     --tv-resolution; a Switch's stays 0). The performance
-;;;;     configuration: apm's default of both modes, 0x00020003. HDCP is
+;;;;     configuration: apm's, 0x00020003 for both modes at first. HDCP is
 ;;;;     authenticated (1, as Eden answers), the platform region Global (1).
+;;;;     SetCpuBoostMode sets apm's Boost mode configuration (apm.lisp), and
+;;;;     GetCurrentPerformanceConfiguration reads apm's for the mode.
 ;;;;     The VR modes and the sleep lock are kept; each lock accessor is free
 ;;;;     until TryLock, its event signaled while it is free.
 ;;;;   * The self controller: Exit ends the run as ExitProcess does.
@@ -45,7 +47,9 @@
 ;;;;   * The application's functions: PopLaunchParameter's PreselectedUser
 ;;;;     (kind 2) once, a storage of 0x88 bytes: the magic 0xC79497CA, 1,
 ;;;;     then acc's user (LaunchParameterAccountPreselectedUser); the user
-;;;;     channel (kind 1) is empty, no other program ran before
+;;;;     channel (kind 1): the last storage that UnpopToUserChannel copied
+;;;;     there (8 at most, else MemoryAllocationFailed), until
+;;;;     ClearUserChannel; no other program ran before
 ;;;;     (GetPreviousProgramIndex -1); any other kind, NotAvailable. With no
 ;;;;     control.nacp read by the kit yet: GetDesiredLanguage answers the
 ;;;;     system's language (set's *SET-LANGUAGE*, ns's choice for a game
@@ -56,10 +60,13 @@
 ;;;;   * The storages: IStorage, IStorageAccessor's size, Read and Write (a
 ;;;;     range past the end: OutOfBounds, not cut); AM-STORAGE-MAX of
 ;;;;     AM-STORAGE-BYTES each, kept until their objects go.
+;;;;     ILibraryAppletCreator's CreateStorage makes one of zeros (a size
+;;;;     below 0: OutOfBounds; past AM-STORAGE-BYTES or with no free slot:
+;;;;     MemoryAllocationFailed).
 ;;;;
-;;;; Not ported: the library applets (ILibraryAppletCreator and its
-;;;; storages over a transfer memory), ExecuteProgram and the user channel's
-;;;; storages and the movie maker. Their commands
+;;;; Not ported: the library applets (the rest of ILibraryAppletCreator and
+;;;; its storages over a transfer memory), ExecuteProgram and the movie
+;;;; maker. Their commands
 ;;;; answer with success and zeros, counted and said once (*IPC-TODO*).
 ;;;;
 ;;;; Results: Switchbrew "Error codes", module 128.
@@ -70,6 +77,7 @@
 (defconstant rc-am-no-messages #x680)              ; 128-3 NoMessages
 (defconstant rc-am-out-of-bounds #x3EE80)          ; 128-503 OutOfBounds
 (defconstant rc-am-opened-as-wrong-type #x3FE80)   ; 128-511 OpenedAsWrongType
+(defconstant rc-am-memory-allocation-failed #x4B080) ; 128-600 MemoryAllocationFailed
 
 (defconstant am-msg-focus-state-changed 15)
 (defconstant am-msg-performance-mode-changed 31)
@@ -80,6 +88,7 @@
 (defconstant am-volume-one #x3F800000)             ; 1.0f
 (defconstant am-storage-max 8)
 (defconstant am-storage-bytes #x400)
+(defconstant am-user-channel 8)                    ; the user channel's storages ([SCARLETNX] AM_USER_CHANNEL)
 (defconstant am-display-version #x302E302E31)      ; "1.0.0"
 
 (declaim (type (simple-array (unsigned-byte 32) (16)) *am-msgs*)
@@ -89,7 +98,8 @@
          (type (unsigned-byte 64) *am-next-layer*)
          (type (simple-array (unsigned-byte 64) (4)) *am-save-size*)
          (type (simple-array (unsigned-byte 8) (2)) *am-save-extended*)
-         (type (simple-array (unsigned-byte 32) (8)) *am-st-refs* *am-st-size*)
+         (type (simple-array (unsigned-byte 32) (8)) *am-st-refs* *am-st-size* *am-chan*)
+         (type (unsigned-byte 32) *am-chan-count*)
          (type (simple-array (unsigned-byte 8) (8192)) *am-st-bytes*))
 (defparameter *am-docked* 1)                       ; 1: in the dock (TV mode), 0: handheld
 (defparameter *am-tv-2160* 0)                      ; 1: the TV in the dock shows 3840x2160 (a Switch 2's run)
@@ -113,6 +123,8 @@
 (defparameter *am-st-refs* (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *am-st-size* (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *am-st-bytes* (make-array 8192 :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *am-chan* (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0)) ; storage slots, last on top
+(defparameter *am-chan-count* 0)
 
 ;;; ---- the message queue -----------------------------------------------------------------------------
 
@@ -129,7 +141,7 @@
 ;; performance mode is set (the SDK reads it on that message)
 (defun am-reset ()
   (setq *am-head* 0 *am-count* 0 *am-idle-extension* 0 *am-vr* 0 *am-vr3d* 0 *am-auto-sleep-disabled* 0
-        *am-preselected-popped* 0 *am-next-layer* 1 *am-main-volume* am-volume-one *am-library-volume* am-volume-one)
+        *am-preselected-popped* 0 *am-chan-count* 0 *am-next-layer* 1 *am-main-volume* am-volume-one *am-library-volume* am-volume-one)
   (dotimes (i 4) (setf (aref *am-save-size* i) 0))
   (dotimes (i 2) (setf (aref *am-save-extended* i) 0))
   (dotimes (i am-storage-max) (setf (aref *am-st-refs* i) 0))
@@ -182,6 +194,16 @@
   (when (and (< s am-storage-max) (> (aref *am-st-refs* s) 0))
     (setf (aref *am-st-refs* s) (- (aref *am-st-refs* s) 1)))
   nil)
+
+(defun am-storage-copy (s)
+  "a new storage with the size and the bytes of storage S -> its slot, or AM-STORAGE-MAX"
+  (declare (type (unsigned-byte 32) s))
+  (let ((c (am-storage-new (aref *am-st-size* s))))
+    (declare (type (unsigned-byte 32) c))
+    (when (< c am-storage-max)
+      (dotimes (i (aref *am-st-size* s))
+        (setf (aref *am-st-bytes* (+ (* c am-storage-bytes) i)) (aref *am-st-bytes* (+ (* s am-storage-bytes) i)))))
+    c))
 
 (defun am-obj-freed (o)
   "the last reference to object O went: a storage's or an accessor's slot, a lock accessor's event"
@@ -273,8 +295,10 @@
   (get-default-display-resolution-change-event (am-event event *am-res-ev*))
   (get-hdcp-authentication-state (setq state 1) rc-ok)
   (get-hdcp-authentication-state-change-event (am-event event *am-res-ev*))
-  (set-cpu-boost-mode rc-ok)
-  (get-current-performance-configuration (setq configuration #x00020003) rc-ok)
+  ;; the clocks a program asks for around its loading screens: apm keeps them as Boost mode's (apm.lisp)
+  (set-cpu-boost-mode (apm-cpu-boost mode) rc-ok)
+  ;; apm's configuration of the mode the console runs in
+  (get-current-performance-configuration (setq configuration (apm-configuration-of *am-docked*)) rc-ok)
   (enable-startup-logo-disappeared-message (am-push am-msg-startup-logo-gone) rc-ok)
   (get-settings-platform-region (setq region 1) rc-ok)            ; Global
   (begin-vr-mode3d (setq *am-vr3d* 1) rc-ok)
@@ -343,7 +367,14 @@
 
 (defservice amfunc "nn::am::service::IApplicationFunctions"
   (pop-launch-parameter
-   (cond ((/= kind 2) rc-am-not-available)        ; the user channel (1) is empty; PreselectedUser (2) has data
+   (cond ((= kind 1)                              ; the user channel: the last storage unpopped, with its reference
+          (if (= *am-chan-count* 0)
+              rc-am-not-available
+              (let ((r (am-give storage "nn::am::service::IStorage" (aref *am-chan* (- *am-chan-count* 1)))))
+                (declare (type (unsigned-byte 32) r))
+                (when (= r rc-ok) (setq *am-chan-count* (- *am-chan-count* 1)))
+                r)))
+         ((/= kind 2) rc-am-not-available)        ; PreselectedUser (2) is the only other kind with data
          ((= *am-preselected-popped* 1) rc-am-not-available)
          (t (let ((s (am-storage-new #x88)))
               (declare (type (unsigned-byte 32) s))
@@ -387,7 +418,24 @@
    (out-put id 8 0)
    (out-put (+ id 8) 8 +acc-uid0+)
    rc-ok)
-  (clear-user-channel rc-ok)
+  (clear-user-channel
+   (dotimes (i *am-chan-count*) (am-storage-unref (aref *am-chan* i)))
+   (setq *am-chan-count* 0)
+   rc-ok)
+  ;; a copy, as ScarletNX and Eden keep one: the program may write its storage again after
+  (unpop-to-user-channel
+   (if (or (= storage 0) (/= (aref *obj-iface* (- storage 1)) (iface-of "nn::am::service::IStorage")))
+       rc-ok
+       (let ((c (am-storage-copy (aref *obj-data* (- storage 1)))))
+         (declare (type (unsigned-byte 32) c))
+         (cond ((= c am-storage-max) rc-am-memory-allocation-failed)
+               ((= *am-chan-count* am-user-channel)
+                (am-storage-unref c)
+                (ipc-say 1 "am: the user channel holds 8 storages, no more")
+                rc-am-memory-allocation-failed)
+               (t (setf (aref *am-chan* *am-chan-count*) c)
+                  (setq *am-chan-count* (+ *am-chan-count* 1))
+                  rc-ok)))))
   (get-previous-program-index (setq index -1) rc-ok)
   (get-gpu-error-detected-system-event (am-new-event event 0))
   (get-friend-invitation-storage-channel-event (am-new-event event 0))
@@ -396,6 +444,19 @@
   (try-pop-from-notification-storage-channel rc-am-not-available)
   (get-health-warning-disappeared-system-event (am-new-event event 0))
   (get-unknown-event210 (am-new-event event 0)))
+
+(defservice amcreator "nn::am::service::ILibraryAppletCreator"
+  (create-storage
+   (if (< size 0)
+       rc-am-out-of-bounds
+       (let ((s (if (> size am-storage-bytes) am-storage-max (am-storage-new size))))
+         (declare (type (unsigned-byte 32) s))
+         (if (= s am-storage-max)
+             rc-am-memory-allocation-failed
+             (let ((r (am-give storage "nn::am::service::IStorage" s)))
+               (declare (type (unsigned-byte 32) r))
+               (unless (= r rc-ok) (am-storage-unref s))
+               r))))))
 
 (defservice amstore "nn::am::service::IStorage"
   (open

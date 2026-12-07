@@ -14,6 +14,7 @@
   (time-reset)
   (acc-reset)
   (am-reset)
+  (apm-reset)
   (hid-reset)
   (nvdrv-reset)
   (gsv-reset)

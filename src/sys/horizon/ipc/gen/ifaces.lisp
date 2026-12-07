@@ -4,7 +4,7 @@
 ;;;;
 ;;;; From ScarletNX's .swipc files ([SCARLETNX]), under its src/ (nx/...), and the
 ;;;; copies of them that xspe keeps, under xspe's src/ (sys/...):
-;;;;   nx/hle/services/types.swipc nx/hle/services/sm.swipc nx/hle/services/set.swipc sys/horizon/service/fs.swipc sys/horizon/service/time.swipc sys/horizon/service/pl.swipc sys/horizon/service/acc.swipc sys/horizon/service/vi.swipc sys/horizon/service/am.swipc sys/horizon/service/hid.swipc sys/horizon/service/nvdrv.swipc sys/horizon/service/native_video.swipc sys/horizon/service/gsv.swipc sys/horizon/service/bsd.swipc sys/horizon/service/misc.swipc sys/horizon/service/ldn.swipc
+;;;;   nx/hle/services/types.swipc nx/hle/services/sm.swipc nx/hle/services/set.swipc sys/horizon/service/fs.swipc sys/horizon/service/time.swipc sys/horizon/service/pl.swipc sys/horizon/service/acc.swipc sys/horizon/service/vi.swipc sys/horizon/service/am.swipc sys/horizon/service/hid.swipc sys/horizon/service/nvdrv.swipc sys/horizon/service/native_video.swipc sys/horizon/service/gsv.swipc sys/horizon/service/bsd.swipc sys/horizon/service/misc.swipc sys/horizon/service/ldn.swipc sys/horizon/service/pctl.swipc
 ;;;; Made again with the target horizon_ipc_gen (XSPE_SCARLETNX_DIR); the test
 ;;;; horizon_ipc_regen (XSPE_REGEN) checks this file against a fresh run.
 ;;;; src/sys/horizon/ipc/iface.lisp reads the forms.
@@ -5698,3 +5698,86 @@
     :args (
      (version "version" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
      (pid "pid" :in :pid :size 8 :offset 8)))))
+
+(defipc-interface "nn::pctl::detail::ipc::IParentalControlServiceFactory"
+  :services (("pctl" #x6C746370) ("pctl:a" #x613A6C746370) ("pctl:s" #x733A6C746370) ("pctl:r" #x723A6C746370))
+  :fallback "stub_ok"
+  :commands
+  ((0 create-service "CreateService" :stub 0 :unsorted 0
+    :pid 1 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 0 :out-size 0
+    :args (
+     (pid "pid" :in :pid :size 8 :offset 0)
+     (service "service" :out :object :interface "nn::pctl::detail::ipc::IParentalControlService" :index 0)))
+   (1 create-service-without-initialize "CreateServiceWithoutInitialize" :stub 0 :unsorted 0
+    :pid 1 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 0 :out-size 0
+    :args (
+     (pid "pid" :in :pid :size 8 :offset 0)
+     (service "service" :out :object :interface "nn::pctl::detail::ipc::IParentalControlService" :index 0)))))
+
+(defipc-interface "nn::pctl::detail::ipc::IParentalControlService"
+  :services ()
+  :fallback "stub_ok"
+  :commands
+  ((1 initialize "Initialize" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (1001 check-free-communication-permission "CheckFreeCommunicationPermission" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (1002 confirm-launch-application-permission "ConfirmLaunchApplicationPermission" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 1 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 16 :out-size 0
+    :args (
+     (application-id "application_id" :in :int :size 8 :signed 0 :offset 8 :tipc-offset 8 :type "nn::ncm::ApplicationId")
+     (restriction-bitset "restriction_bitset" :in :buffer :list :x :index 0 :attr #x9 :fixed-size #x0 :element 1)
+     (nacp-flag "nacp_flag" :in :bool :size 1 :signed 0 :offset 0 :tipc-offset 0)))
+   (1004 confirm-sns-post-permission "ConfirmSnsPostPermission" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (1018 is-free-communication-available "IsFreeCommunicationAvailable" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (1031 is-restriction-enabled "IsRestrictionEnabled" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (enabled "enabled" :out :bool :size 1 :signed 0 :offset 0)))
+   (1032 get-safety-level "GetSafetyLevel" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (safety-level "safety_level" :out :int :size 4 :signed 1 :offset 0)))
+   (1039 get-free-communication-application-list-count "GetFreeCommunicationApplicationListCount" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (count "count" :out :int :size 4 :signed 1 :offset 0)))
+   (1065 is-stereo-vision-permitted "IsStereoVisionPermitted" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (permitted "permitted" :out :bool :size 1 :signed 0 :offset 0)))
+   (1403 is-pairing-active "IsPairingActive" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (active "active" :out :bool :size 1 :signed 0 :offset 0)))
+   (1432 get-synchronization-event "GetSynchronizationEvent" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (event "event" :out :handle :move 0 :index 0)))
+   (1453 is-play-timer-enabled "IsPlayTimerEnabled" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (enabled "enabled" :out :bool :size 1 :signed 0 :offset 0)))
+   (1457 get-play-timer-event-to-request-suspension "GetPlayTimerEventToRequestSuspension" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (event "event" :out :handle :move 0 :index 0)))
+   (1459 get-play-timer-remaining-time-display-info "GetPlayTimerRemainingTimeDisplayInfo" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 24
+    :args (
+     (info "info" :out :bytes :size 24 :align 8 :offset 0 :type "nn::pctl::PlayTimerRemainingTimeDisplayInfo")))
+   (1460 unknown1460 "Unknown1460" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 1 :tipc-in-size 1 :out-size 24
+    :args (
+     (unknown "unknown" :in :int :size 1 :signed 0 :offset 0 :tipc-offset 0)
+     (info "info" :out :bytes :size 24 :align 8 :offset 0 :type "nn::pctl::PlayTimerRemainingTimeDisplayInfo")))
+   (1473 get-unlinked-event "GetUnlinkedEvent" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (event "event" :out :handle :move 0 :index 0)))))
