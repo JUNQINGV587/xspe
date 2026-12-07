@@ -354,8 +354,15 @@
   "a bit per general register (by its number) holding a value later forms of the instruction read again")
 (defparameter *rec-vpinned* 0 "the same for the XMM registers (vec.lisp)")
 
+(declaim (type u32 *rec-alias-scratch*))
+(defparameter *rec-alias-scratch* 0
+  "the scratch registers (a bit per index in *rec-scratch*) this block holds guest registers in: a
+   register the map gives both roles (regmap.lisp) is a temporary or an alias block by block
+   (rec-choose-hot)")
+
 (defun rec-begin-insn ()
-  (setq *rec-ntemp* 0 *rec-tfree* (logand (- (ash 1 +rec-nscratch+) 1) (lognot *rec-reserved*))
+  (setq *rec-ntemp* 0 *rec-tfree* (logand (- (ash 1 +rec-nscratch+) 1) (lognot *rec-reserved*)
+                                          (lognot *rec-alias-scratch*))
         *rec-pinned* 0 *rec-vpinned* 0)
   nil)
 
@@ -470,9 +477,39 @@
     (when save-ax (rec-x86 (rec-form pop.r64) 0 0 0 0))
     r))
 
+(defun rec-fixed-form (form want a c f)
+  "FORM, a two-address form (r/m32) whose other operand is the fixed
+   register F (a shift or rotate by CL: i386.lisp's :fixed), of A by C ->
+   the register holding its result: WANT when it is neither F nor C, else
+   A when it is a free temporary, else a new one (not F or C). A is copied
+   into the result first, then C into F; a temporary F holds for another
+   value keeps it (push and pop around the form, which keep no flag the
+   plans read after it)"
+  (declare (type u32 form) (type u8 want a c f))
+  (let ((save (and (/= c f) (rec-taken-p f)))
+        (r 0))
+    (declare (type u8 r))
+    (setq r (cond ((and (/= want +no-reg+) (/= want f) (/= want c)) want)
+                  ((and (rec-temp-p a) (not (rec-pinned-p a)) (/= a f) (/= a c)) a)
+                  (t (rec-temp-avoiding f c))))
+    (rec-mov r a)
+    (when save (rec-x86 (rec-form push.r64) 0 f 0 0))
+    (rec-mov f c)
+    (rec-x86 form 0 r 0 0)
+    (when save (rec-x86 (rec-form pop.r64) 0 f 0 0))
+    r))
+
 (defun rec-temp-p (r)
   (declare (type u8 r))
-  (and (< r 16) (logbitp r +rec-scratch-mask+)))
+  (and (< r 16) (logbitp r +rec-scratch-mask+) (not (rec-alias-scratch-p r))))
+
+(defun rec-alias-scratch-p (r)
+  "is R a scratch register this block holds a guest register in?"
+  (declare (type u8 r))
+  (let ((a nil))
+    (dotimes (i +rec-nscratch+)
+      (when (and (= (aref *rec-scratch* i) r) (logbitp i *rec-alias-scratch*)) (setq a t)))
+    a))
 
 (defun rec-count (g)
   "count a use of guest GPR G (the translator's first pass; none for a
@@ -530,15 +567,62 @@
     r))
 
 (defun rec-cc-dest (want a b)
-  "the register SETcc then MOVZX write, after the compare of A and B: WANT
-   (on IA-32 only EAX ECX EDX EBX have a byte form), else A or B when it is
-   a temporary (the compare has read it) that no later form reads again
-   (rec-pin), else a new temporary"
+  "the register SETcc then MOVZX write (rec-setcc), after the compare of A
+   and B: WANT, else A or B when it is a temporary (the compare has read
+   it) that no later form reads again (rec-pin), else a new temporary; of
+   those, on IA-32, one of EAX ECX EDX EBX (a byte form) first"
   (declare (type u8 want a b))
-  (cond ((and (/= want +no-reg+) (/= want a) (/= want b) (rec-host-case :x86-64 (t) :i386 ((< want 4)))) want)
-        ((and (rec-temp-p a) (not (rec-pinned-p a))) a)
-        ((and (/= b +no-reg+) (rec-temp-p b) (not (rec-pinned-p b))) b)
-        (t (rec-temp))))
+  (let ((w (and (/= want +no-reg+) (/= want a) (/= want b)))
+        (ta (and (rec-temp-p a) (not (rec-pinned-p a))))
+        (tb (and (/= b +no-reg+) (rec-temp-p b) (not (rec-pinned-p b)))))
+    ;; one with a byte form first (rec-setcc takes another through EAX); never a new
+    ;; temporary when one of these may be had (gen.lisp's plan-temps counts none)
+    (cond ((and w (rec-byte-reg-p want)) want)
+          ((and ta (rec-byte-reg-p a)) a)
+          ((and tb (rec-byte-reg-p b)) b)
+          (w want)
+          (ta a)
+          (tb b)
+          (t (rec-temp-byte)))))
+
+(defun rec-byte-reg-p (r)
+  "has host register R a byte form? (IA-32: EAX ECX EDX EBX only)"
+  (declare (type u8 r))
+  (rec-host-case :x86-64 (t) :i386 ((< r 4))))
+
+(defun rec-temp-byte ()
+  "a temporary for SETcc's result: on IA-32 one of EAX ECX EDX EBX, the
+   free one first in *rec-scratch* among those (ESI and EDI, which a map
+   may make temporaries, have none: ppci386m.lisp), else any (rec-setcc
+   goes through EAX)"
+  (rec-host-case
+    :x86-64 ((rec-temp))
+    :i386 ((let ((i 0))
+             (declare (type u8 i))
+             (loop (when (or (>= i +rec-nscratch+)
+                             (and (logbitp i *rec-tfree*) (< (aref *rec-scratch* i) 4)))
+                     (return))
+                   (setq i (+ i 1)))
+             (if (>= i +rec-nscratch+)
+                 (rec-temp)
+                 (progn
+                   (setq *rec-tfree* (logand *rec-tfree* (lognot (ash 1 i))))
+                   (when (>= i *rec-ntemp*) (setq *rec-ntemp* (+ i 1)))
+                   (aref *rec-scratch* i)))))))
+
+(defun rec-setcc (form r)
+  "SETcc FORM, then MOVZX r32, r/m8: R 0 or 1 from the flags. A register
+   without a byte form (IA-32's ESI, EDI) takes it through EAX, kept on the
+   stack (PUSH, POP and MOVZX keep the flags)"
+  (declare (type u32 form) (type u8 r))
+  (if (rec-byte-reg-p r)
+      (progn (rec-x86 form 0 r 0 0)
+             (rec-x86 (rec-form movzx.r32.r/m8) r r 0 0))
+      (progn (rec-x86 (rec-form push.r64) 0 0 0 0)
+             (rec-x86 form 0 0 0 0)
+             (rec-x86 (rec-form movzx.r32.r/m8) r 0 0 0)
+             (rec-x86 (rec-form pop.r64) 0 0 0 0)))
+  nil)
 
 (defun rec-dest-cmov (want dest a b src)
   "the register CMOVcc writes: DEST copied in first (a move keeps the
@@ -564,15 +648,26 @@
 ;;; ---- hot registers ---------------------------------------------------------------------------------
 
 (defun rec-choose-hot ()
-  "give the most used guest GPRs (two uses at least) the alias registers"
+  "give the most used guest GPRs (two uses at least) the alias registers. A
+   register the map gives both roles (an alias and a scratch one, regmap.lisp)
+   is the block's temporary when its instructions need that many at once (the
+   first pass's *rec-temps-max*: rec-temp takes the scratch registers in
+   order), else an alias"
   (dotimes (g *rec-gprs*) (setf (aref *rec-alias* g) +no-reg+))
+  (setq *rec-alias-scratch* 0)
   (dotimes (k *rec-nalias*)
-    (let ((best *rec-gprs*) (most 1))
-      (dotimes (g *rec-gprs*)
-        (when (and (> (aref *rec-uses* g) most) (= (aref *rec-alias* g) +no-reg+))
-          (setq best g most (aref *rec-uses* g))))
-      (when (< best *rec-gprs*)
-        (setf (aref *rec-alias* best) (aref *rec-alias-regs* k)))))
+    (let ((r (aref *rec-alias-regs* k)) (idx +rec-nscratch+))
+      (dotimes (i +rec-nscratch+) (when (= (aref *rec-scratch* i) r) (setq idx i)))
+      ;; a scratch register the block's instructions take is no alias here
+      (when (or (= idx +rec-nscratch+) (>= idx *rec-temps-max*))
+        (let ((best *rec-gprs*) (most 1))
+          (dotimes (g *rec-gprs*)
+            (when (and (> (aref *rec-uses* g) most) (= (aref *rec-alias* g) +no-reg+))
+              (setq best g most (aref *rec-uses* g))))
+          (when (< best *rec-gprs*)
+            (setf (aref *rec-alias* best) r)
+            (when (< idx +rec-nscratch+)
+              (setq *rec-alias-scratch* (logior *rec-alias-scratch* (ash 1 idx)))))))))
   (rec-choose-vhot)
   nil)
 

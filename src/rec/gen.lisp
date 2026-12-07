@@ -252,8 +252,7 @@
                          (progn
                            (push `(setq ,r (rec-cc-dest ,want ,pa ,pb)) forms)
                            (push (form-call producer (list pa (second args))) forms)
-                           (push (form-call consumer (list r)) forms)
-                           (push (form-call 'isa.x86::movzx.r32.r/m8 (list r r)) forms))
+                           (push `(rec-setcc (rec-form-exact ,consumer) ,r) forms))
                          (progn
                            (push `(setq ,r (rec-dest-cmov ,want ,(fourth args) ,pa ,pb ,(third args))) forms)
                            (push (form-call producer (list pa (second args))) forms)
@@ -301,8 +300,8 @@
                              forms))
                      (when out
                        (push `(setq ,out (rec-cc-dest ,want 255 255)) forms)
-                       (push (form-call (if (eq ckind :cfout) 'isa.x86::setb.r/m8 'isa.x86::seto.r/m8) (list out)) forms)
-                       (push (form-call 'isa.x86::movzx.r32.r/m8 (list out out)) forms)
+                       (push `(rec-setcc (rec-form-exact ,(if (eq ckind :cfout) 'isa.x86::setb.r/m8 'isa.x86::seto.r/m8)) ,out)
+                             forms)
                        (push `(rec-temp-free ,r ,out) forms))
                      (loop for a in args for k in okinds
                            when (eq k :i64)
@@ -310,17 +309,20 @@
                      (or out r))))
                (out-node (p want)
                  "a result in an implicit register (:out form result): a
-                  one-operand MUL's or IMUL's (r/m64) high half (RDX) or low
-                  (RAX), its other operand in RAX (REC-MUL-HIGH)"
+                  one-operand MUL's or IMUL's (r/m64, r/m32) high half (RDX,
+                  EDX) or low (RAX), its other operand in RAX or EAX
+                  (REC-MUL-HIGH)"
                  (destructuring-bind ((o form result) rkind okinds &rest children) (cdr p)
                    (declare (ignore o rkind))
                    (let* ((params (getf (tile-of (second p)) :params))
                           (args (operands p (lambda (c k) (node c k 255))))
-                          (a (nth (position-if #'isel::x86-implicit-gpr-p params) args))
-                          (b (nth (position-if-not #'isel::x86-implicit-gpr-p params) args))
+                          (imp (lambda (x) (and (symbolp x) (member (symbol-name x) '("RAX" "RDX" "EAX" "EDX")
+                                                                      :test #'string=))))
+                          (a (nth (position-if imp params) args))
+                          (b (nth (position-if-not imp params) args))
                           (r (new-var 'u8)))
                      (push `(setq ,r (rec-mul-high (rec-form-exact ,form) ,want ,a ,b
-                                                   ,(if (string= (symbol-name result) "RDX") 1 0)))
+                                                   ,(if (member (symbol-name result) '("RDX" "EDX") :test #'string=) 1 0)))
                            forms)
                      (loop for x in args for k in okinds
                            when (eq k :i64)
@@ -359,8 +361,8 @@
                        (push `(rec-x86 (x86-form-index ,name) ,(role :reg) ,(role :rm) ,(role :vvvv) ,(role :imm))
                              forms))
                      (push `(setq ,out (rec-cc-dest ,want 255 255)) forms)
-                     (push (form-call (if (eq fkind :cfout1) 'isa.x86::setb.r/m8 'isa.x86::seto.r/m8) (list out)) forms)
-                     (push (form-call 'isa.x86::movzx.r32.r/m8 (list out out)) forms)
+                     (push `(rec-setcc (rec-form-exact ,(if (eq fkind :cfout1) 'isa.x86::setb.r/m8 'isa.x86::seto.r/m8)) ,out)
+                           forms)
                      (when r (push `(rec-temp-free ,r ,out) forms))
                      (loop for a in args for k in okinds
                            when (eq k :i64)
@@ -512,6 +514,18 @@
                              (c (and pool (new-var '(unsigned-byte 128)))))
                         (when (> (length regargs) 2)
                           (error "~S: more than two register inputs" op))
+                        ;; a form whose operand is a fixed register (a shift by CL): REC-FIXED-FORM
+                        (when (getf tile :fixed)
+                          (unless (and (null pool) (null mem) (null space) (= (length (getf tile :fixed)) 1)
+                                       (eq (first dest) (first params)) (= (length params) 2))
+                            (error "~S: no emitter for its fixed operand" op))
+                          (let ((cnt (nth (position (car (first (getf tile :fixed))) params) args)))
+                            (push `(setq ,r (rec-fixed-form (rec-form-exact ,name) ,want ,rwin ,cnt
+                                                            ,(cdr (first (getf tile :fixed)))))
+                                  forms)
+                            (loop for a in args for k in okinds
+                                  when (eq k :i64) do (push `(rec-temp-free ,a ,r) forms))
+                            (return-from node-1 r)))
                         (when pool (push `(setq ,c (wrap 128 ,(second (second pool)))) forms))
                         (unless store
                           (push `(setq ,r (,(if vec 'rec-vdest 'rec-dest) ,want ,rwin ,(or (first regargs) 255)
@@ -604,6 +618,9 @@
                    ;; RAX and RDX, which a result in an implicit register
                    ;; passes over (REC-TEMP-AVOIDING)
                    ((and (consp (second plan)) (eq (car (second plan)) :out)) (values (max need (+ held 3)) 1))
+                   ;; a form with a fixed register (a shift by CL): its result
+                   ;; passes over the fixed one (REC-FIXED-FORM, REC-TEMP-AVOIDING)
+                   ((getf (tile-of (second plan)) :fixed) (values (max need (+ held 3)) 1))
                    ;; the form's scratch destination and the flag's register
                    ((and (consp (second plan)) (member (car (second plan)) '(:cfout1 :ofout1)))
                     (values (max need (+ held 2)) 1))

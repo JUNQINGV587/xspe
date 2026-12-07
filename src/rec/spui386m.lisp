@@ -11,10 +11,12 @@
 ;;;;
 ;;;; The roles the trampolines use are the ones every guest of the build
 ;;;; shares (regmap.lisp), so the PPU's map on IA-32 must give the same:
-;;;; EBP the state struct, EAX ECX EDX EBX the temporaries (the four with a
-;;;; byte register, which SETcc writes; EAX ECX EDX are what a cdecl call
-;;;; may clobber), as the VR4300's (mipsi386m.lisp). Choice (a) of the
-;;;; report: ESI and EDI are free for the PPU's aliases.
+;;;; EBP the state struct, EAX ECX EDX EBX ESI EDI the temporaries (EAX ECX
+;;;; EDX EBX have a byte register, which SETcc writes: emit.lisp's
+;;;; rec-temp-byte; EAX ECX EDX are what a cdecl call may clobber). The PPU's
+;;;; map makes ESI and EDI its aliases in a block that needs no more than
+;;;; four temporaries (emit.lisp, rec-choose-hot); the SPU has no alias, so
+;;;; its plans may take all six.
 ;;;;
 ;;;; :slot-bits 16: block.lisp's address table (the PPU's) has 65536 slots,
 ;;;; 1.3 MiB, for the memory of a DOS machine; the SPU's blocks are in its
@@ -27,7 +29,7 @@
     ((:host :i386)
      (:context ebp)
      (:gpr-alias)
-     (:scratch eax ecx edx ebx)
+     (:scratch eax ecx edx ebx esi edi)
      (:pc-bits 32)
      (:slot-bits 16))
   :state isa.spu::spu)

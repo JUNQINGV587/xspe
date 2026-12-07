@@ -4,11 +4,18 @@
 ;;;; The first half of the PPU -> IA-32 pair (the glue is ppci386.lisp): the
 ;;;; register map must be known before emit.lisp loads. The roles are the
 ;;;; VR4300's on IA-32 (mipsi386m.lisp): EBP holds the state struct
-;;;; (src/isa/ppc/state.lisp), ESI EDI the block's hot guest registers (two
-;;;; halves), EAX ECX EDX EBX the plans' temporaries (the four with an 8-bit
-;;;; low part, which SETcc writes; EAX ECX EDX are what a cdecl call may
-;;;; clobber). There is no membase: guest memory is one displacement, the
-;;;; host address of guest address 0 (DOS: 0, the regions of
+;;;; (src/isa/ppc/state.lisp). EAX ECX EDX EBX ESI EDI are the plans'
+;;;; temporaries, taken in that order, and ESI EDI also the block's hot
+;;;; guest register halves: a block whose instructions need five or six
+;;;; temporaries at once (the loads with update: an address, the loaded
+;;;; halves and the updated register) takes them, a block that needs four
+;;;; keeps two guest halves in them (emit.lisp, rec-choose-hot). SETcc
+;;;; writes only EAX ECX EDX EBX, which have a byte form (emit.lisp,
+;;;; rec-temp-byte). EAX ECX EDX are what a cdecl call may clobber. The
+;;;; SPU's map (spui386m.lisp) shares the temporaries.
+;;;;
+;;;; There is no membase: guest memory is one displacement, the host
+;;;; address of guest address 0 (DOS: 0, the regions of
 ;;;; tools/ctil/resolute/dos at guest = host), added to the address register
 ;;;; (emit.lisp, rec-x86-mem).
 ;;;;
@@ -29,7 +36,7 @@
     ((:host :i386)
      (:context ebp)
      (:gpr-alias esi edi)
-     (:scratch eax ecx edx ebx)
+     (:scratch eax ecx edx ebx esi edi)
      (:gpr-bits 32)
      (:gprs 64)
      (:slot-bits 16))

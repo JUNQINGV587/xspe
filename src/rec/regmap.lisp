@@ -23,7 +23,10 @@
 ;;;;   :scratch    the allocator's temporaries, dead at the end of each
 ;;;;               guest instruction, taken in this order (the caller-saved
 ;;;;               first: a block saves rbx and rbp only when it needs that
-;;;;               many); rax and rdi are also the call sequence's
+;;;;               many); rax and rdi are also the call sequence's. A
+;;;;               register also in :gpr-alias is a temporary in a block
+;;;;               whose instructions need that many at once, else an alias
+;;;;               (emit.lisp, rec-choose-hot)
 ;;;;   :gpr-bits   (not a role) the width of a guest GPR in its state struct,
 ;;;;               64 when absent; a narrower one is loaded zero-extended
 ;;;;   :pc-bits    (not a role) the width of its pc and npc, 64 when absent
@@ -150,7 +153,13 @@
   ;; ECX EDX, which a cdecl callee may clobber)
   (defun check-regmap ()
    ;; a guest may have no GPR aliases (its GPRs wider than a host register)
-   (let ((gprs (append (regmap-opt :membase) (regmap :context) (regmap-opt :gpr-alias) (regmap :scratch))))
+   ;; a register may be both an alias and a scratch one: the block's need of temporaries decides
+   ;; which it is (emit.lisp, rec-choose-hot)
+   (let ((gprs (append (regmap-opt :membase) (regmap :context)
+                       (remove-if (lambda (r) (member (symbol-name r) (mapcar #'symbol-name (regmap :scratch))
+                                                      :test #'string=))
+                                  (regmap-opt :gpr-alias))
+                       (regmap :scratch))))
     (unless (member (rec-host-key) '(:x86-64 :i386))
       (error "*rec-regmap*: no host ~S" (rec-host-key)))
     (unless (or (rec-i386-p) (regmap-opt :membase))
