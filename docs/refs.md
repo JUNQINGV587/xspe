@@ -11,6 +11,7 @@
   * [Host: DirectX Bytecode (src/isa/dxbc)](#host-directx-bytecode-srcisadxbc)
   * [GPU: AMD GCN (src/isa/gcn)](#gpu-amd-gcn-srcisagcn)
   * [GPU: Qualcomm Adreno (src/isa/adreno)](#gpu-qualcomm-adreno-srcisaadreno)
+  * [GPU: Intel i915 (src/isa/i915)](#gpu-intel-i915-srcisai915)
   * [RISC-V (src/isa/rv64, the skeleton of docs/isa.md)](#risc-v-srcisarv64-the-skeleton-of-docsisamd)
   * [MIPS (src/isa/mips: the PS1's R3000A, the PS2's R5900, the N64's VR4300 and RSP, the PSP's Allegrex)](#mips-srcisamips-the-ps1s-r3000a-the-ps2s-r5900-the-n64s-vr4300-and-rsp-the-psps-allegrex)
   * [AArch64 and the Switch's GPUs (src/isa/a64, src/isa/sm53, src/isa/sm86)](#aarch64-and-the-switchs-gpus-srcisaa64-srcisasm53-srcisasm86)
@@ -324,7 +325,8 @@ they belong to.
 - **[MESAPCI]** Mesa 26.2.6 (tag `mesa-26.2.6`): `include/pci_ids/iris_pci_ids.h`, Intel's GPUs by deviceID with
   their codename and name (`CHIPSET(0x1616, bdw_gt2, "BDW GT2", "Intel(R) HD Graphics 5500")`,
   `CHIPSET(0x5921, kbl_gt2, "KBL GT2F", "Intel(R) HD Graphics 620")`), and `src/intel/dev/intel_device_info.c`, each
-  codename's graphics version (`.ver` 8 for BDW, 9 for KBL): src/isa/vk/gpus.lisp's Intel rows.
+  codename's graphics version (`.ver` 8 for BDW, 9 for KBL): src/isa/vk/gpus.lisp's Intel rows. The same two files
+  of 26.3.1 give src/isa/i915's models their devices ([MESAINTEL]).
 - **[MESAFD]** Mesa 26.2.6 (tag `mesa-26.2.6`): `src/freedreno/common/freedreno_devices.py`, the Adreno GPUs by
   chip id and generation (the 610 as GPUId 610, CHIP.A6XX; the 830 as chip id 0x44050001 from KGSL, CHIP.A8XX), and
   `src/freedreno/vulkan/tu_device.cc`, Turnip's deviceID (the chip id) and its device name
@@ -560,6 +562,69 @@ they belong to.
   same as in the copy [MESAFD] keeps (`src/freedreno/vulkan/msm_kgsl.h`),
   against which tests/isa/adreno/kmdlayout.lisp checks every size, offset
   and ioctl number.
+
+### GPU: Intel i915 (src/isa/i915)
+
+- **[MESAINTEL]** The Mesa project. *Mesa 26.3.1*, the same release tarball
+  as [MESAFD] (SHA-512 `9d56fe98a0b3199f671363c1e3c195eaf5a7465cff6b4fddf6663ca2272537f950b666c466468f5e94318d660f6ef503c4e523feda42c0d1ef89b31392a26272`,
+  pinned in cpmfile.json as `mesa`, fetched only with XSPE_REGEN). Its
+  Intel driver's descriptions, MIT (Mesa's `docs/license.rst`; "Copyright ©
+  2025 Intel Corporation" and SPDX MIT on the EU files). Read by
+  tools/i915gen into src/isa/i915/gen/:
+  `src/intel/genxml/gen90.xml` (SHA-256 `16dc43becdaea6705477f2b2b2d7c24eefce42024f02f98a0adc190f923044bf`),
+  `gen110.xml` (`7b3e2e3fb6ff2493c88e2b5ee1b1e518351552b185ee9ec73a4091851024a2b2`),
+  `gen120.xml` (`0d84e0d558da1914e868e4f39474046cee2d11662838e2f0be9dd71a47644673`),
+  `gen125.xml` (`02f5d65eaa69f5974767cffc8a6cdbda8296f61315cfac7489efb7d772c79f59`)
+  and what they import, `gen80.xml` (`3f49a917b6369e8859743dc78ac8f47a29704c2fe6b5a13f118bedd06b037f5c`),
+  `gen75.xml` (`fd62bc5678d97d77fb054bcb35041d707f0aa0193b96456028109ed7920cf27f`),
+  `gen70.xml` (`fd58ca141b55246826628c3d8d4a0d142b2db51d1ad7033c21c4b282916883ae`),
+  `gen60.xml` (`4127ddbb1f8058d5c6f53970b43ceb98717692307b0340bda4d599e1bd02cb14`),
+  `gen50.xml` (`f7b1c545de67614c4618c0c57dd0e6719c143791cecc28bf5664149daca11792`),
+  `gen45.xml` (`e7e975c492d8f3361067fbcfecc4622dce32ea9f6a080df0f85537d2ee4846a3`),
+  `gen40.xml` (`e88bd89eece2329a62ed7084688c0c666189b9619654c776d51654d73d06490c`):
+  the command streamer's commands, the MMIO registers, the enums and
+  structs (gen/structs.lisp, gen/cmds.lisp, gen/mmio.lisp);
+  `src/intel/compiler/gen/pre_xe.json` (`e74631fcd6764dde4e00a85784181066a0889da661280d431b6f200cc8b33e7e`)
+  and `xe.json` (`ef42a05098abc24c08645c53b809f4766b64a10a819f280f4c1fd21379631d9b`),
+  the EU instruction encodings, and `gen_opcodes.py`
+  (`b3038ac290cbcbe442a2764781153e2fb65a22346cce4747778578b8297f7df5`),
+  the EU opcodes (gen/eu.lisp). Read for facts, MIT:
+  `genxml/intel_genxml.py` (`871ae67b17be04cb02097d4c383c599a1780239872356fb0d44a6711ec9206d5`:
+  how an import merges, what `exclude` drops), `genxml/gen_pack_header.py`
+  (`d5779e280803d57be23be2aa9f3fd1905ef0f15f25acdb814da839561fb77d28`) and
+  `genxml/util.py` (`350d37840693ec827b78b54ff647d4349e0b9e4bcf6e07c8e7f871e32a4755ca`:
+  the field types, `dont_use`, the C names; the tests i915_pack_* run it as
+  the judge of the tables), `decoder/intel_decoder.c`
+  (`f4c2b882996605997cf01fa769858490acf09797e9e7cc2a51018ffa34f8f455`: a
+  command's opcode is the defaults of its header's fields from bit 16, a
+  command with no `engine` runs on all), `compiler/gen/gen_inst_info.py`
+  (`1c1fb43800214fbc3f176ed06624e1f0d97d3b847084dd91ee8aa728404c8df9`: an
+  encoding's import, its ranges), `compiler/gen/gen_compact.cpp`
+  (`80576b8c1cd696ca162c14602875f46c392eeccd206cdc6932863f4ae06c86e6`: the
+  encoding each graphics version takes, the first range the most
+  significant), `dev/intel_device_info.c`
+  (`c956caa42c2d04d226bc6b4a5c5229d80a6b8041fb9e228c9f179dbcbf7c349e`: CFL
+  GT2's and TGL GT2's properties, src/isa/i915/model/),
+  `include/pci_ids/iris_pci_ids.h`
+  (`669679146f55bd9143d7334bd310f21cf222967d7a76082825dfe48cfd13db2d`:
+  `CHIPSET(0x3e98, cfl_gt2, "CFL GT2", "Intel(R) UHD Graphics 630")`,
+  `CHIPSET(0x9a49, tgl_gt2, "TGL GT2", "Intel(R) Iris(R) Xe Graphics")`),
+  `include/drm-uapi/i915_drm.h`
+  (`318982ea3189b54886d3f67de0c07742cd39297c3c1d0497f0a40f446b5f4aa4`) and
+  `drm.h` (`1617ef3ed0c0ceb7c1d37f828d529306478313c4363c0d6d597e11503e025f07`):
+  the i915 driver's interface, src/isa/i915/kmd.lisp, against which
+  tests/isa/i915/kmdlayout.lisp checks every size, offset, request number
+  and constant.
+- **[LINUXIOC]** Linux 6.12, `include/uapi/asm-generic/ioctl.h` (tag `v6.12`,
+  SHA-256 `5764a3378f017c826ab55382386c5e477c8c8d34ff026cc9e02cff10f2a23bdb`),
+  GPL-2.0 WITH Linux-syscall-note, read for facts only: `_IOC_NRBITS` 8,
+  `_IOC_TYPEBITS` 8, `_IOC_SIZEBITS` 14, `_IOC_DIRBITS` 2, `_IOC_WRITE` 1,
+  `_IOC_READ` 2 (src/core/kmd.lisp's KMD-IOC, :linux).
+- **[FBSDIOC]** FreeBSD 15.1-RELEASE-p6, `/usr/include/sys/ioccom.h` (SHA-256
+  `bbbbcdbc6ba54e69598e9a330f879dd2258aef5161d9ca88c95a520c336d6de5`),
+  BSD-3-Clause: `IOCPARM_SHIFT` 13, `IOC_VOID` 0x20000000, `IOC_OUT`
+  0x40000000, `IOC_IN` 0x80000000, the size at bit 16, the group at bit 8
+  (src/core/kmd.lisp's KMD-IOC, :freebsd).
 
 ### RISC-V (src/isa/rv64, the skeleton of docs/isa.md)
 
