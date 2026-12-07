@@ -19,13 +19,15 @@
 (in-package :rec)
 
 (defmacro define-vec-tables ()
-  ;; a host with no XMM register in its map (IA-32) has no temporary, so no plan with a 128-bit operand fits
-  (let ((scratch (mapcar #'host-reg-number (regmap-opt :vec-scratch))))
+  ;; a host with no XMM register in its map (IA-32) has no temporary, so no plan with a 128-bit operand fits;
+  ;; its table still has one slot, 255 (no register), never read: C has no array of no elements
+  (let* ((scratch (mapcar #'host-reg-number (regmap-opt :vec-scratch)))
+         (slots (or scratch '(255))))
     `(progn
        (defconstant +rec-nvscratch+ ,(length scratch))
-       (declaim (type (simple-array u8 (,(length scratch))) *rec-vscratch*))
+       (declaim (type (simple-array u8 (,(length slots))) *rec-vscratch*))
        (defparameter *rec-vscratch*
-         (make-array ,(length scratch) :element-type '(unsigned-byte 8) :initial-contents ',scratch)
+         (make-array ,(length slots) :element-type '(unsigned-byte 8) :initial-contents ',slots)
          "the XMM temporaries, in the order they are taken"))))
 
 (define-vec-tables)
