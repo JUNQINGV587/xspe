@@ -14,11 +14,13 @@
 
 (in-package :sys.md.main)
 
-(declaim (type u64 *opt-hash* *opt-region*))
+(declaim (type u64 *opt-hash* *opt-region* *opt-saves*))
 (defparameter *opt-hash* 0)
 (defparameter *opt-region* 0)
+(defparameter *opt-saves* 0)
 
 (define-machine-options "IMAGE: a cartridge's ROM image (.md, .bin: the ROM as the 68000 sees it)"
+  (:flag "--saves" *opt-saves* "battery RAM kept in FS-ROOT/md/NAME.sav, NAME the image's file name (default: none kept)")
   (:number "--frame-hash" *opt-hash* "N" "print a hash of the screen every N frames (default 0: never)")
   (:word "--region" *opt-region* "R" "the console: auto, from the header's regions (the Americas, else Europe, else Japan); us, an NTSC export console; eu, a PAL one; jp, a Japanese one (default auto)"
          ("auto" "us" "eu" "jp")))
@@ -28,7 +30,7 @@
 
 (defun apply-options ()
   "the options that set the machine's globals (again after a state is loaded)"
-  (setq *fmt-verbose* (min *opt-log* 3) *hash-every* *opt-hash*)
+  (setq *fmt-verbose* (min *opt-log* 3) *hash-every* *opt-hash* *saves* (wrap 8 *opt-saves*))
   nil)
 
 (defun region-set ()
@@ -61,7 +63,8 @@
     (when (= r 0)
       (cart-say)
       (region-set)
-      (md-power-on))
+      (md-power-on)
+      (cart-save-load))
     r))
 
 (defun machine-open ()

@@ -28,7 +28,8 @@
 
 (defconstant +rom-max+ #x400000)
 
-(declaim (type u32 *rom-size* *sram-start* *sram-end* *sram-size*) (type u8 *sram-kind* *sram-on* *sram-wp*))
+(declaim (type u32 *rom-size* *sram-start* *sram-end* *sram-size* *cart-name* *cart-name-len* *save-buf*)
+         (type u8 *sram-kind* *sram-on* *sram-wp* *saves* *cart-dirty*))
 (defparameter *rom-size* 0)             ; the image's bytes
 (defparameter *sram-start* 0)           ; the battery RAM's first and last 68000 addresses (0 0: none)
 (defparameter *sram-end* 0)
@@ -36,6 +37,11 @@
 (defparameter *sram-kind* 0)            ; 0 none, 1 odd bytes, 2 even bytes, 3 words
 (defparameter *sram-on* 0)              ; 1: mapped over the ROM (A130F1's bit 0, on at power for a ROM of 2 MiB or less)
 (defparameter *sram-wp* 0)              ; 1: written protected (A130F1's bit 1)
+(defparameter *cart-name* 0)            ; staging: the image's file name (the saves')
+(defparameter *cart-name-len* 0)
+(defparameter *saves* 0)                ; --saves
+(defparameter *cart-dirty* 0)           ; 1: SRAM written since the last save
+(defparameter *save-buf* 0)             ; staging: the save's path
 
 (defun rom8 (a)
   "the ROM's byte at A, $FF past its end"
@@ -80,10 +86,41 @@
 (defun cart-load (i)
   "the image named by command-line argument I -> 0, or an error (said)"
   (declare (type u32 i))
-  (arg-file-load (size i +rom+ 512 +rom-max+) "cart" "the cartridge image"
-    (setq *rom-size* size)
+  (arg-file-load (size i +rom+ 512 +rom-max+ :name name :len len) "cart" "the cartridge image"
+    (setq *rom-size* size *cart-name* name *cart-name-len* len *cart-dirty* 0)
     (sram-parse)
     0))
+
+(defhost host-fs-open ((path u32) (len u32) (flags u32)) s32 -1)
+(defhost host-fs-close ((h u32)) s32 0)
+(defhost host-fs-read ((h u32) (ea u32) (n u64)) s64 0)
+(defhost host-fs-write ((h u32) (ea u32) (n u64)) s64 n)
+(defhost host-fs-mkdir ((path u32) (len u32)) s32 0)
+
+(define-save-file save-file-load save-file-store "md" *cart-name* *cart-name-len* *save-buf*)
+
+(defun cart-save-load ()
+  "load battery RAM from FS-ROOT/md/NAME.sav when --saves is given"
+  (cond ((= *saves* 0) nil)
+        ((= *sram-kind* 0)
+         (say 0 "cart: --saves given, but the cartridge has no battery RAM: nothing of this image is saved"))
+        (t
+         (let ((n (save-file-load +sram+ *sram-size* 0 0)))
+           (declare (type s64 n))
+           (cond ((< n 0)
+                  (say 1 "cart: no save yet (md/" (text *cart-name* *cart-name-len*) ".sav): SRAM starts at $FF"))
+                 ((< n *sram-size*)
+                  (say 0 "cart: the save has " (dec n) " bytes of SRAM's " (udec *sram-size*) ": the rest stays $FF"))
+                 (t (say 1 "cart: loaded " (dec n) " bytes of battery RAM"))))))
+  (setq *cart-dirty* 0)
+  nil)
+
+(defun cart-save ()
+  "write battery RAM when --saves is set and SRAM changed"
+  (when (and (= *saves* 1) (/= *sram-kind* 0) (= *cart-dirty* 1))
+    (save-file-store +sram+ *sram-size* 0 0)
+    (setq *cart-dirty* 0))
+  nil)
 
 (defun sega-at-100-p ()
   "the header starts with \"SEGA\""

@@ -34,4 +34,6 @@
                 (say 0 "run: the 68000 halted at " (hex (m68k-pc cpu) 6) ": a double bus fault"))
             (setq *md-stop* 2)
             (return)))
-      (pad-set (logand (host-pad-state 0) #xFFFF)))))
+      (pad-set 0 (logand (host-pad-state 0) #xFFFF))
+      (pad-set 1 (logand (host-pad-state 1) #xFFFF))
+      (cart-save))))

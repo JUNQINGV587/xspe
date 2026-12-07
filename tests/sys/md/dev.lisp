@@ -77,14 +77,25 @@
 (check "version register JP (NTSC, Japan)" (md-read8 #xA10001) #x20)
 
 (fresh)
-;; configure TH (bit 6) as output on port 1
+;; set TH=1 first, then configure TH (bit 6) as output on port 1 (no spurious falling edge)
+(md-write8 #xA10003 #x40)
 (md-write8 #xA10009 #x40)
-;; press Up (bit 0), Right (bit 3), B (bit 4), Start (bit 7)
-(setq *pad* #x99)
-(md-write8 #xA10003 #x40)              ; TH=1: TH(1) C(1) B(0) R(0) L(1) D(1) U(0) -> #x66
+;; press Up (bit 0), Right (bit 3), B (bit 4), Start (bit 7), Z (bit 8), X (bit 10)
+(setf (aref *pad* 0) #x599)
+(md-write8 #xA10003 #x40)              ; phase 0 TH=1: TH(1) C(1) B(0) R(0) L(1) D(1) U(0) -> #x66
 (check "3-button pad TH=1" (logand (md-read8 #xA10003) #x7F) #x66)
-(md-write8 #xA10003 #x00)              ; TH=0: TH(0) Start(0) A(1) 0 0 D(1) U(0) -> #x12
+(md-write8 #xA10003 #x00)              ; phase 1 TH=0: TH(0) Start(0) A(1) 0 0 D(1) U(0) -> #x12
 (check "3-button pad TH=0" (logand (md-read8 #xA10003) #x7F) #x12)
+;; Continue TH toggles to reach 6-button phase 5 (ID: low 4 bits 0) and phase 6 (Mode X Y Z)
+(md-write8 #xA10003 #x40)              ; phase 2 TH=1
+(md-write8 #xA10003 #x00)              ; phase 3 TH=0
+(md-write8 #xA10003 #x40)              ; phase 4 TH=1
+(md-write8 #xA10003 #x00)              ; phase 5 TH=0 -> 6-button signature (low nibble 0000)
+(check "6-button pad phase 5 ID low nibble 0" (logand (md-read8 #xA10003) #x0F) 0)
+(md-write8 #xA10003 #x40)              ; phase 6 TH=1 -> C(1) B(0) Mode(1) X(0) Y(1) Z(0) -> #x6A
+(check "6-button pad phase 6 extra buttons" (logand (md-read8 #xA10003) #x7F) #x6A)
+(md-write8 #xA10003 #x00)              ; phase 7 TH=0 -> low nibble 1111
+(check "6-button pad phase 7 low nibble F" (logand (md-read8 #xA10003) #x0F) #x0F)
 (check "port 2 idle reads #x7F" (logand (md-read8 #xA10005) #x7F) #x7F)
 
 ;;; ---- YM2612 timers A and B ------------------------------------------------------------------------

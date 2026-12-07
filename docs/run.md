@@ -1097,10 +1097,10 @@ has no other state).
 
 A build with `-DXSPE_MACHINE=md` makes the Sega Mega Drive / Genesis
 binary ([src/sys/md/README.md](../src/sys/md/README.md)): the 68000
-interpreted (`m68000` model of `src/isa/m68k`, with `m68k-bus`), the
-315-5313 VDP reference renderer through Vulkan, a 3-button pad on port 1,
-and the YM2612's status register and timers (no sound yet; the Z80 is not
-described). The one mode is `hle`.
+interpreted (`m68000` model of `src/isa/m68k`, with `m68k-bus`), the Z80
+sound CPU (`src/isa/z80`), the 315-5313 VDP reference renderer through
+Vulkan, 6-button pads on ports 1 and 2, and 48 kHz stereo audio from the
+YM2612 (FM/DAC) and SN76489 PSG. The one mode is `hle`.
 
 ```sh
 cmake -S . -B build-md -G Ninja -DXSPE_MACHINE=md && cmake --build build-md --target kit
@@ -1113,8 +1113,10 @@ overrides it: `auto`, `us`, `eu`, `jp`). Frames are vertical blanks
 (60 a second in NTSC, 50 in PAL), shown at 4:3. Its own options are in
 its page, [src/sys/md/README.md](../src/sys/md/README.md#options).
 
-The pad on port 1 is a 3-button controller: Square is A, Cross is B,
-Circle is C, Start is Start, and the d-pad is the directions.
+The pads on ports 1 and 2 are 6-button controllers (backward compatible
+with 3-button games): Square is A, Cross is B, Circle is C, Start is
+Start, L1 is X, Triangle is Y, R1 is Z, Select is Mode, and the d-pad is
+the directions.
 
 Its tests (in an md build): `md_dev` (the hardware on hand-made cases),
 and with a ROM image (`XSPE_TEST_MD_GAME`) the game run `gamerun_md_game`

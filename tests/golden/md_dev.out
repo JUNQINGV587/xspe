@@ -16,6 +16,9 @@ version register EU (PAL, export): ok
 version register JP (NTSC, Japan): ok
 3-button pad TH=1: ok
 3-button pad TH=0: ok
+6-button pad phase 5 ID low nibble 0: ok
+6-button pad phase 6 extra buttons: ok
+6-button pad phase 7 low nibble F: ok
 port 2 idle reads #x7F: ok
 YM status before overflow: ok
 YM status 1 clock before timer A: ok

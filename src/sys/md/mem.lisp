@@ -103,7 +103,8 @@
   (let ((i (sram-index a)))
     (declare (type u32 i))
     (when (and (/= i #xFFFFFFFF) (= *sram-wp* 0))
-      (mem-write 8 (+ +sram+ i) v)))
+      (mem-write 8 (+ +sram+ i) v)
+      (setq *cart-dirty* 1)))
   nil)
 
 ;;; ---- the Z80's space, the control area, the VDP's ports ---------------------------------------------

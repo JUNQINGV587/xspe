@@ -16,7 +16,7 @@
     #:*cpu* #:*z80* #:*insns* #:*z80-insns* #:*frames* #:*frame-done* #:*md-stop* #:*frame-limit* #:*insn-limit*
     #:*pal* #:*overseas* #:md-power-on #:md-run #:md-clock-usec #:md-cycles #:z80-catch-up
     ;; the cartridge (cart.lisp)
-    #:cart-load #:cart-say #:header-regions #:*rom-size*
+    #:cart-load #:cart-say #:cart-save-load #:cart-save #:header-regions #:*rom-size* #:*saves*
     ;; the VDP (vdp.lisp, render.lisp)
     #:*vline* #:*vreg* #:vdp-ctrl-write #:vdp-data-write #:vdp-data-read #:vdp-status-read #:vdp-hv-read
     ;; the I/O chip, the PSG and the YM2612 (io.lisp, psg.lisp, ym.lisp)

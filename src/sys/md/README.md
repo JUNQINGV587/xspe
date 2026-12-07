@@ -1,30 +1,35 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # src/sys/md: Sega Mega Drive / Genesis
 
-The machine: the Motorola 68000 (src/isa/m68k's `m68000` model), the 315-5313 VDP, the
-I/O chip with a 3-button pad on port 1, the YM2612's status register and timers, and the
-cartridge. A build with `-DXSPE_MACHINE=md` runs it (`build-md/kit`,
+The machine: the Motorola 68000 (src/isa/m68k's `m68000` model), the Zilog Z80 sound
+CPU (`src/isa/z80`), the 315-5313 VDP, the I/O chip with 6-button controllers on ports
+1 and 2, the YM2612 FM/DAC synthesizer and timers, the SN76489 PSG, and the cartridge.
+A build with `-DXSPE_MACHINE=md` runs it (`build-md/kit`,
 [docs/run.md](../../../docs/run.md#the-mega-drive)).
 
 The 68000 runs in its interpreter, on the machine's bus (`XSPE_M68K_BUS`,
 `src/isa/m68k/bus.lisp`): each bus cycle moves the master clock by 28 clocks (4 68000
 clocks of 7) and runs the VDP's line and HBlank events (`mem.lisp`, `vdp.lisp`). The
-console has no firmware the games call (a TMSS boot ROM only shows a licence screen):
-the machine starts the cartridge from the 68000's reset vectors at 0 and 4.
+Z80 catches up at master clock / 15 on every scanline and on 68000 accesses to Z80
+space (`z80bus.lisp`). The console has no firmware the games call (a TMSS boot ROM
+only shows a licence screen): the machine starts the cartridge from the 68000's reset
+vectors at 0 and 4.
 
 ## The areas
 
 | File | What it holds |
 |---|---|
 | `sched.lisp` | the master clock, the 68000's bus cycles, where each memory sits in guest memory, the event slots |
-| `cart.lisp` | the cartridge ROM image read in, its header (regions, battery RAM) |
+| `cart.lisp` | the cartridge ROM image read in, its header (regions, battery RAM), `--saves` persistence |
 | `present.lisp` | BGR333 and shadow/highlight to RGB, the screen's hash (`--frame-hash`), a frame's end |
 | `vdp.lisp` | the 315-5313 VDP's registers, data and control ports, DMA (68000 transfer, fill, copy), status register, HV counter, H and V interrupts |
 | `render.lisp` | the line-by-line reference renderer: planes A and B, scroll modes, window, sprites (H40/H32 limits, collision, overflow, X=0 masking), priority, shadow/highlight |
-| `io.lisp` | the I/O chip: version register, controller ports, 3-button pad on port 1 (TH protocol) |
-| `ym.lisp` | the YM2612's register latch, status register and timers A and B (no sound yet); PSG write counter |
+| `io.lisp` | the I/O chip: version register, ports 1 and 2, 3-button and 6-button TH protocol |
+| `psg.lisp` | the SN76489 PSG: 3 tone channels and 1 LFSR noise channel |
+| `ym.lisp` | the YM2612: status register, timers A and B, 6-channel 4-op FM synthesis, DAC, and the 48 kHz stereo mixer |
 | `mem.lisp` | the 68000's memory map, mirrors, Z80 window and control registers, TMSS, SRAM, the bus functions and interrupt acknowledge |
-| `boot.lisp` | power on and 68000 reset |
+| `z80bus.lisp` | the Z80's memory map, 9-bit serial bank register, VBlank IRQ, and catch-up loop |
+| `boot.lisp` | power on and 68000/Z80 reset |
 | `loop.lisp` | the run loop |
 | `show.lisp` | the screen through the presenter (the binary's) |
 | `main.lisp` | the binary's entry: its options, region choice, boot, a frame's run, status and summary |
@@ -33,8 +38,9 @@ the machine starts the cartridge from the 68000's reset vectors at 0 and 4.
 
 Each fact is cited in [docs/refs.md](../../../docs/refs.md#sega-mega-drive--genesis-srcsysmd):
 Sega's Genesis Software Manual (`[GENSOFT]`), Charles MacDonald's VDP documentation
-(`[MDVDP]`), Plutiedev (`[PLUTIEDEV]`), and SpritesMind (`[SPRITESMIND]`). Genesis Plus
-GX (`[GPGX]`) and MAME (`[MAME]`) are read as facts references only, never translated.
+(`[MDVDP]`), Plutiedev (`[PLUTIEDEV]`), SpritesMind (`[SPRITESMIND]`), and Zilog's
+Z80 CPU User Manual (`[Z80UM]`). Genesis Plus GX (`[GPGX]`) and MAME (`[MAME]`) are
+read as facts references only, never translated.
 
 ## Choices this description makes
 
@@ -52,18 +58,14 @@ GX (`[GPGX]`) and MAME (`[MAME]`) are read as facts references only, never trans
 
 ## What is not described yet
 
-- **The Z80 CPU** (a new ISA, [docs/processors.md](../../../docs/processors.md)): its
-  8 KiB RAM window and bus request/reset registers are present so 68000 code can upload
-  to Z80 RAM and poll bus grant, and the run notes once when the Z80 is released from
-  reset without running.
-- **Audio:** YM2612 FM channels, DAC and LFO, and the SN76489 PSG (writes are counted).
-- **6-button controller** (its TH counter), port 2 controller, external TH interrupt
-  (level 2), and serial port transfers.
+- **YM2612 details:** LFO amplitude/frequency modulation, CSM/channel 3 special mode
+  per-operator frequencies, SSG-EG envelopes, busy flag timing, and ladder distortion.
+- **I/O details:** external TH interrupt (level 2) and serial port transfers.
 - **VDP features:** mode 4 (Master System), interlace mode 2 (double resolution), NTSC
   V30 rolling, HV counter latch (register 0 bit 1), mid-line register/CRAM changes, VDP
   FIFO and DMA busy polling, and the SAT internal cache.
-- **Cartridge features:** interleaved `.smd` images, battery RAM save files on disk, and
-  mappers larger than 4 MiB (SSF2 bankswitching).
+- **Cartridge features:** interleaved `.smd` images and mappers larger than 4 MiB
+  (SSF2 bankswitching).
 - **68000 cycle model and recompiler:** `src/isa/m68k` runs interpreted with bus-cycle
   timing only.
 
@@ -79,6 +81,7 @@ Modes: `hle` (the default; `-DXSPE_MODE`). The console has no firmware the games
 <!-- options -->
 | Option | Default | |
 |---|---|---|
+| `--saves` | off: none kept | battery RAM kept in `FS-ROOT/md/NAME.sav`, NAME the image's file name |
 | `--frame-hash N` | 0: never | print `frame F hash H size WxH` every N frames: an FNV-1a hash of the screen's RGB, row by row |
 | `--region R` | `auto`: from the header | the console: `auto` (the Americas, else Europe, else Japan), `us` (NTSC, export), `eu` (PAL, export) or `jp` (NTSC, Japan) |
 
