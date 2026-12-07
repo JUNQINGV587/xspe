@@ -60,7 +60,16 @@ FRECPE, FCVTXN's round to odd, FMAXNM's NaN, the CRC check values,
 FIPS-197's first AES round);
 `a64_prog` and `lower_a64` run a program with a loop, a call and a
 return, evaluated and lowered to C, with the same output, and
-`a64_vprog` and `lower_a64v` a program of every SIMD and FP group. `a64_qemu`
+`a64_vprog` and `lower_a64v` a program of every SIMD and FP group.
+`a64_fpfix` and `lower_a64fpfix` (`fpfix.lisp`) run FRINTX with its
+Inexact (each rounding mode, values already integral, NaNs, a subnormal
+under FZ) and the conversions to and from fixed point with as many
+fraction bits as the integer has (FCVTZS, FCVTZU, SCVTF, UCVTF with 64,
+and 32 in the 32-bit forms: to a general register, Advanced SIMD scalar
+and vector; in range, saturated, negative for the unsigned, NaNs),
+evaluated and lowered; `a64_fpfix_hle` and `lower_a64fpfix_hle` run them
+in an hle build (`hlebuild.lisp`), where the values are the same and
+FPSR's cumulative flags stay clear. `a64_qemu`
 (`qemu/`) is the independent check: one routine of every group run in
 qemu-aarch64 -cpu cortex-a57 and in the interpreter, x0-x28 compared.
 `a64_qemu_simd` (`qemu/simd.s`: the scalar FP under five FPCR settings,

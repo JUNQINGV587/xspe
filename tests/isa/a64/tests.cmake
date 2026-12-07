@@ -18,6 +18,13 @@ xspe_lower_test(a64 ${XSPE_CORE} ${XSPE_A64_EL0} ${a64_t}/prog.lisp)
 # the same for a program of SIMD and FP instructions
 xspe_eval_test(a64_vprog ${XSPE_CORE} ${XSPE_A64_EL0} ${a64_t}/vprog.lisp ${a64_t}/run.lisp)
 xspe_lower_test(a64v ${XSPE_CORE} ${XSPE_A64_EL0} ${a64_t}/vprog.lisp)
+# FRINTX's Inexact and the conversions to and from fixed point with as many fraction bits as the integer has,
+# on hand-worked values, evaluated and lowered; then in an hle build (hlebuild.lisp, right after core): the
+# same values, and of FPSR's cumulative flags those an hle build keeps (src/isa/a64/fp.lisp)
+xspe_eval_test(a64_fpfix ${XSPE_CORE} ${XSPE_A64_EL0} ${a64_t}/fpfix.lisp ${a64_t}/run.lisp)
+xspe_lower_test(a64fpfix ${XSPE_CORE} ${XSPE_A64_EL0} ${a64_t}/fpfix.lisp)
+xspe_eval_test(a64_fpfix_hle ${XSPE_CORE} ${a64_t}/hlebuild.lisp ${XSPE_A64_EL0} ${a64_t}/fpfix.lisp ${a64_t}/run.lisp)
+xspe_lower_test(a64fpfix_hle ${XSPE_CORE} ${a64_t}/hlebuild.lisp ${XSPE_A64_EL0} ${a64_t}/fpfix.lisp)
 # the loads and stores, the exclusives, the ordered accesses, SVC and BRK
 xspe_eval_test(a64_ldst ${XSPE_CORE} ${XSPE_A64_A78C} ${a64_t}/ldst.lisp)
 # the store-exclusives as host compare-and-swaps (the a64-cas switch,
