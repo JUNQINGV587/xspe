@@ -33,6 +33,9 @@
  * (MS-DOS, Windows) --cache is refused.
  */
 #define _POSIX_C_SOURCE 200809L /* fork, pipe, poll, dup2, opendir, futimens: ctil is C99 */
+#ifdef __APPLE__
+#define _DARWIN_C_SOURCE
+#endif
 #include "lisp.h"
 #include "stoke.h"
 
@@ -488,7 +491,12 @@ static int sweep(const char *dir, long max_mib, const char *mine)
 				die("--cache %s: no memory to list the folder%s", dir, "");
 			v = w;
 		}
-		v[n].name = path, v[n].size = st.st_size, v[n].at = st.st_mtime, v[n].ns = st.st_mtim.tv_nsec;
+		v[n].name = path, v[n].size = st.st_size, v[n].at = st.st_mtime;
+#ifdef __APPLE__
+		v[n].ns = st.st_mtimespec.tv_nsec;
+#else
+		v[n].ns = st.st_mtim.tv_nsec;
+#endif
 		total += (unsigned long long)st.st_size;
 		n++;
 	}
