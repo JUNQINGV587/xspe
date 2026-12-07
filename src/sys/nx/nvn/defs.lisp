@@ -278,6 +278,24 @@
 (defconstant +evt-pool+ 24)
 (defconstant +evt-offset+ 32)
 
+;; NVNblendState's advanced fields (the first bit of each; stateext.lisp)
+(defconstant +blend-adv+ 37)               ; 6 bits, the advanced mode, 0 none
+(defconstant +blend-adv-npm+ 43)           ; 1 bit, a normalized destination
+(defconstant +blend-adv-ovl+ 44)           ; 2 bits, the overlap
+(defconstant +blend-adv-pms+ 46)           ; 1 bit, a premultiplied source
+
+;; NVNmultisampleState (24 bytes): enable (0), samples (1), alpha to coverage (2), then (stateext.lisp)
+(defconstant +ms-raster+ 3)                ; the raster samples, 0 when off
+(defconstant +ms-coverage-mod+ 4)          ; the coverage modulation mode, 0 to 3
+(defconstant +ms-cov-out+ 5)               ; the coverage to color target
+(defconstant +ms-flags+ 6)                 ; +nvn-ms-...+
+(defconstant +ms-locations+ 8)             ; 16 sample locations, x | y << 4 in 1/16 pixel
+(defconstant +nvn-ms-a2c-dither+ #x01)
+(defconstant +nvn-ms-cov-to-color+ #x02)
+(defconstant +nvn-ms-locations+ #x04)      ; SetSampleLocationsEnable
+(defconstant +nvn-ms-grid+ #x08)           ; SetSampleLocationsGridEnable
+(defconstant +nvn-ms-cov-trunc+ #x10)      ; the Switch 2's SetCoverageTruncationEnable
+
 ;;; ---- shared NVN runtime state (fixed, no allocation) -------------------------------------------------------
 
 (defconstant +nvn-gva-base+ #x10000000)      ; start of NVN's GPU VA allocator (256 MiB)

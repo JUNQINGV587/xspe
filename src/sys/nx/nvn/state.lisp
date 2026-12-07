@@ -134,7 +134,8 @@
 
 (defun nvn-blend-state-set-defaults (s)
   (declare (type (unsigned-byte 64) s))
-  ;; target 0, src=ONE(2), dst=ZERO(1), srcA=ONE(2), dstA=ZERO(1), eqRGB=ADD(1), eqA=ADD(1)
+  ;; target 0, src=ONE(2), dst=ZERO(1), srcA=ONE(2), dstA=ZERO(1), eqRGB=ADD(1), eqA=ADD(1); the advanced
+  ;; mode's premultiplied source and normalized destination, as the driver sets them (stateext.lisp)
   (let ((w 0))
     (declare (type (unsigned-byte 64) w))
     (setq w (dpb 2 (byte 7 3) w)
@@ -142,7 +143,9 @@
           w (dpb 2 (byte 7 17) w)
           w (dpb 1 (byte 7 24) w)
           w (dpb 1 (byte 3 31) w)
-          w (dpb 1 (byte 3 34) w))
+          w (dpb 1 (byte 3 34) w)
+          w (dpb 1 (byte 1 +blend-adv-pms+) w)
+          w (dpb 1 (byte 1 +blend-adv-npm+) w))
     (nw64 s w))
   nil)
 
@@ -182,6 +185,8 @@
          (er (nvn-mx-blend-eq (ldb (byte 3 31) w)))
          (ea (nvn-mx-blend-eq (ldb (byte 3 34) w))))
     (declare (type (unsigned-byte 64) w) (type (unsigned-byte 32) tgt sr dr sa da er ea))
+    (when (and (/= (ldb (byte 6 +blend-adv+) w) 0) (nvn-say-once 64))
+      (say 0 "nvn: an advanced blend mode is drawn as plain blending: the Maxwell 3D class does not have it"))
     (nvn-emit-imm cb +nvn-sub-3d+ (mxr :3d set-blend-state-per-target) 1)
     (nvn-emit-1 cb +nvn-sub-3d+ (mxr :3d set-blend-per-target-separate-for-alpha tgt) 1)
     (nvn-emit-1 cb +nvn-sub-3d+ (mxr :3d set-blend-per-target-color-op tgt) er)
@@ -406,6 +411,8 @@
   (nvn-zero s 24)
   (nw8 s 1)    ; enable = 1
   (nw8 (+ s 1) 1) ; samples = 1
+  (nw8 (+ s +ms-flags+) +nvn-ms-a2c-dither+)
+  (dotimes (i 16) (nw8 (+ s +ms-locations+ i) #x88)) ; each sample at the pixel's center
   nil)
 
 (defun nvn-multisample-state-set-multisample-enable (s en)
@@ -423,6 +430,49 @@
   (nw8 (+ s 2) (if (/= en 0) 1 0))
   nil)
 
+(defun nvn-mx-raster-samples (n)
+  "raster samples (2, 4, 8, 16) -> SET_ANTI_ALIAS_RASTER's layout"
+  (declare (type (unsigned-byte 32) n))
+  (case n
+    (2 (mxv :3d set-anti-alias-raster samples mode-2x1-d3d))
+    (4 (mxv :3d set-anti-alias-raster samples mode-2x2))
+    (8 (mxv :3d set-anti-alias-raster samples mode-4x2-d3d))
+    (16 (mxv :3d set-anti-alias-raster samples mode-4x4))
+    (otherwise (mxv :3d set-anti-alias-raster samples mode-1x1))))
+
+(defun nvn-bind-multisample-extras (cb ms samples)
+  "the multisample state's other fields (stateext.lisp) as the registers that ScarletNX's Maxwell path reads
+   (maxwell/draw_state.c, mx_draw_multisample): the raster samples and their coverage modulation, coverage to
+   color, the alpha to coverage dither, and the sample locations of a 2x2 quad (4 words, a byte for each sample,
+   0 for the standard ones). Locations that are not a grid are the same in each pixel"
+  (declare (type (unsigned-byte 64) cb ms) (type (unsigned-byte 32) samples))
+  (let* ((raster (nr8 (+ ms +ms-raster+)))
+         (flags (nr8 (+ ms +ms-flags+)))
+         (n (max 1 samples raster)))
+    (declare (type (unsigned-byte 32) raster flags n))
+    (nvn-emit-imm cb +nvn-sub-3d+ (mxr :3d set-tir) (if (= raster 0) 0 1))
+    (nvn-emit-imm cb +nvn-sub-3d+ (mxr :3d set-anti-alias-raster) (nvn-mx-raster-samples raster))
+    (nvn-emit-imm cb +nvn-sub-3d+ (mxr :3d set-tir-modulation) (logand (nr8 (+ ms +ms-coverage-mod+)) 3))
+    (nvn-emit-imm cb +nvn-sub-3d+ (mxr :3d set-coverage-to-color)
+                  (if (= (logand flags +nvn-ms-cov-to-color+) 0)
+                      0
+                      (logior 1 (ash (logand (nr8 (+ ms +ms-cov-out+)) 7) 4))))
+    (nvn-emit-imm cb +nvn-sub-3d+ (mxr :3d set-alpha-to-coverage-dither-control)
+                  (if (= (logand flags +nvn-ms-a2c-dither+) 0) 0 1))
+    (nvn-emit-inc cb +nvn-sub-3d+ (mxr :3d set-anti-alias-sample-positions 0) 4)
+    (dotimes (k 4)
+      (let ((word 0))
+        (declare (type (unsigned-byte 32) word))
+        (when (/= (logand flags +nvn-ms-locations+) 0)
+          (dotimes (b 4)
+            (let ((j (+ (* 4 k) b)))
+              (declare (type (unsigned-byte 32) j))
+              (setq word (logior word (ash (nr8 (+ ms +ms-locations+
+                                                    (if (= (logand flags +nvn-ms-grid+) 0) (mod j n) j)))
+                                           (* 8 b)))))))
+        (nvn-emit-word cb word))))
+  nil)
+
 (defun nvn-cmd-bind-multisample-state (cb ms)
   (declare (type (unsigned-byte 64) cb ms))
   (let ((en (nr8 ms))
@@ -430,7 +480,8 @@
         (a2c (nr8 (+ ms 2))))
     (declare (type (unsigned-byte 32) en samples a2c))
     (nvn-emit-imm cb +nvn-sub-3d+ (mxr :3d set-anti-alias) (if (= en 0) 0 (nvn-mx-samples samples)))
-    (nvn-emit-imm cb +nvn-sub-3d+ (mxr :3d set-anti-alias-alpha-control) (if (/= a2c 0) 1 0)))
+    (nvn-emit-imm cb +nvn-sub-3d+ (mxr :3d set-anti-alias-alpha-control) (if (/= a2c 0) 1 0))
+    (nvn-bind-multisample-extras cb ms samples))
   nil)
 
 ;;; ---- NVNvertexAttribState & NVNvertexStreamState -----------------------------------------------------------
