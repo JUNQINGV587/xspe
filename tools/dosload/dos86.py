@@ -47,6 +47,99 @@ def chs(lba):
     return bytes([h, ((c >> 2) & 0xC0) | (s + 1), c & 0xFF])
 
 
+# Guest names on DOS (tools/ctil/resolute/dos/dos.c, "Names"): a name that is not a valid 8.3 name
+# in upper case has an alias in its DOS folder, recorded with its real name in the folder's
+# XSPENAME.LST. --fs makes the aliases and lists for the folder it copies in, and gives the real
+# names back to what it copies out.
+LST = 'XSPENAME.LST'
+C83 = set(b'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-!#$%&\'(){}@^`')
+DEVICES = {'CON', 'PRN', 'AUX', 'NUL', 'COM1', 'COM2', 'COM3', 'COM4', 'LPT1', 'LPT2', 'LPT3', 'CLOCK$'}
+
+
+def valid83(name):
+    b = name.encode('utf-8', 'surrogateescape')
+    base, dot, ext = b.partition(b'.')
+    return (1 <= len(base) <= 8 and all(x in C83 for x in base) and (not dot or 1 <= len(ext) <= 3)
+            and all(x in C83 for x in ext) and base.upper().decode() not in DEVICES)
+
+
+def alias(name, salt):
+    """dos.c's fs_alias"""
+    b = name.encode('utf-8', 'surrogateescape')
+    h = ((2166136261 ^ (salt & 0xFF)) * 16777619) & 0xFFFFFFFF
+    for x in b:
+        h = ((h ^ x) * 16777619) & 0xFFFFFFFF
+    dot = b.rfind(b'.')
+    head = b if dot < 0 else b[:dot]
+    pre = bytes(x if x in C83 else ord('_') for x in head.replace(b'.', b''))[:3].upper()
+    a = pre + b'~' + bytes(b'0123456789ABCDEFGHIJKLMNOPQRSTUV'[h >> (5 * i) & 31] for i in range(4))
+    ext = b[dot + 1:] if dot > 0 else b''
+    if 1 <= len(ext) <= 3 and all(x in C83 for x in ext):
+        a += b'.' + ext.upper()
+    return a.decode()
+
+
+PATH_MAX = 66        # DOS's longest whole path, with its drive (dos.c, DOS_PATH_MAX)
+FS_ABS = len('C:\\RUN\\FS')
+
+
+def fs_stage(src, dst, top=None, dos='FS'):
+    """the folder SRC copied to DST under DOS names, a list in each folder that needs one; a
+    folder whose entries' DOS paths could pass PATH_MAX far, in TOP/~FAR (dos.c, "Far directories")"""
+    top = top or dst
+    os.makedirs(dst)
+    used, lines = set(), []
+    for n in sorted(os.listdir(src)):
+        u = n.upper()
+        if valid83(n) and u not in used and u != LST:
+            d = u
+        else:
+            d = next(alias(n, s) for s in range(256) if alias(n, s) not in used)
+        used.add(d)
+        s = os.path.join(src, n)
+        if os.path.isdir(s) and len(dos) + 1 + len(d) + 13 - 2 + FS_ABS > PATH_MAX:
+            far = next(f for f in (hashlib.sha1(('%s\\%s %d' % (dos, n, i)).encode('utf-8', 'surrogateescape'))
+                                   .hexdigest()[:8].upper() for i in range(256))
+                       if not os.path.lexists(os.path.join(top, '~FAR', f)))
+            lines.append('*%s %s\r\n' % (far, n))
+            fs_stage(s, os.path.join(top, '~FAR', far), top, 'FS\\~FAR\\' + far)
+            continue
+        if d != n:
+            lines.append('%s %s\r\n' % (d, n))
+        if os.path.isdir(s):
+            fs_stage(s, os.path.join(dst, d), top, dos + '\\' + d)
+        else:
+            shutil.copyfile(s, os.path.join(dst, d))
+    if lines:
+        with open(os.path.join(dst, LST), 'w', encoding='utf-8', errors='surrogateescape', newline='') as f:
+            f.write(''.join(lines))
+
+
+def fs_unstage(top):
+    """the real names back below TOP, from the lists, which go; the far folders back in their
+    parents (a far folder's own far folders first)"""
+    def lines(d):
+        with open(os.path.join(d, LST), encoding='utf-8', errors='surrogateescape', newline='') as f:
+            return [(a, real) for a, sp, real in (x.partition(' ') for x in f.read().splitlines()) if sp and real]
+    for d, _, files in os.walk(top, topdown=False):
+        for a, real in lines(d) if LST in files else []:
+            if not a.startswith('*') and os.path.lexists(os.path.join(d, a)):
+                os.rename(os.path.join(d, a), os.path.join(d, real))
+    far = []
+    for d, _, files in os.walk(top):
+        if LST in files:
+            far += [(os.path.join(top, '~FAR', a[1:]), os.path.join(d, real)) for a, real in lines(d) if a.startswith('*')]
+            os.unlink(os.path.join(d, LST))
+    while far:
+        f, to = next(m for m in far if not any(o[1].startswith(m[0] + os.sep) for o in far))
+        far.remove((f, to))
+        if os.path.isdir(f):
+            os.rename(f, to)
+        far = [(a, b.replace(f + os.sep, to + os.sep, 1) if b.startswith(f + os.sep) else b) for a, b in far]
+    if os.path.isdir(os.path.join(top, '~FAR')) and not os.listdir(os.path.join(top, '~FAR')):
+        os.rmdir(os.path.join(top, '~FAR'))
+
+
 def boot_base():
     """the FreeDOS boot disk, made once"""
     b = os.path.join(CACHE, 'boot.img')
@@ -119,7 +212,8 @@ def main():
     ap.add_argument('--regs', type=float, default=0)
     ap.add_argument('--env', action='append', default=[])
     ap.add_argument('--fs', help='a folder copied to C:\\RUN\\FS before the run, and back to OUT/fs after it '
-                    '(a guest file system the program writes, such as the PS3\'s --fs-root FS)')
+                    '(a guest file system the program writes, such as the PS3\'s --fs-root FS); names that '
+                    'are not upper-case 8.3 names go through aliases and XSPENAME.LST lists, both ways')
     ap.add_argument('args', nargs='*')
     a = ap.parse_args()
     os.makedirs(CACHE, exist_ok=True)
@@ -142,8 +236,12 @@ def main():
     mt('mcopy', '-i', img, a.prog, '::/RUN/PROG.ELF')
     if a.fs:
         mt('mmd', '-i', img, '::/RUN/FS')
-        for e in sorted(os.listdir(a.fs)):
-            mt('mcopy', '-s', '-i', img, os.path.join(a.fs, e), '::/RUN/FS/')
+        stage = os.path.join(out, 'fs-in')
+        shutil.rmtree(stage, ignore_errors=True)
+        fs_stage(a.fs, stage)
+        for e in sorted(os.listdir(stage)):
+            mt('mcopy', '-s', '-i', img, os.path.join(stage, e), '::/RUN/FS/')
+        shutil.rmtree(stage)
     bat = os.path.join(out, 'run.bat')
     with open(bat, 'wb') as f:
         for e in ['XSPECON=1', 'XSPEEXIT=1'] + a.env:
@@ -236,7 +334,11 @@ def main():
         back = os.path.join(out, 'fs')
         shutil.rmtree(back, ignore_errors=True)
         os.makedirs(back)
-        mt('mcopy', '-s', '-n', '-i', img, '::/RUN/FS/*', back + '/')
+        # an empty folder, or a file mcopy cannot copy, is said, not fatal: the rest comes back
+        r = subprocess.run(['mcopy', '-s', '-n', '-i', img, '::/RUN/FS/*', back + '/'], env=MENV)
+        if r.returncode != 0:
+            print('dos86: warning: mcopy of C:\\RUN\\FS back to %s ended with %d' % (back, r.returncode))
+        fs_unstage(back)
     print('dos86: status %d after %.0f s' % (rc, time.time() - t0))
     return rc
 
