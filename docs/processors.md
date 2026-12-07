@@ -155,10 +155,10 @@ whose licence allows it (binutils, open-gpu-doc, a CC0 or MIT file).
 Amberlith (scarletnx/amberlith), the test program xspe's machines are checked with, is built for the
 Switch (`nx`: its `cpu` suite, 38 A64 cases), the Switch 2, the PS1 (the R3000A), the PS2 (the EE and the
 IOP: `ps2autotests`, 31 cases, and `ps2autotests-kernel`), the PS3 (the PPU), the Vita (the Cortex-A9,
-SceGxm), the 3DS (the ARM11 and its VFP), the DS (the ARM9 and the ARM7), the GBA (the ARM7TDMI) and
-Android. Where it runs, its cases are the check of a processor's description, beside per-instruction
+SceGxm), the 3DS (the ARM11 and its VFP), the DS (the ARM9 and the ARM7), the GBA (the ARM7TDMI), the
+GameCube (the Gekko) and Android. Where it runs, its cases are the check of a processor's description, beside per-instruction
 data such as SingleStepTests; a new description starts from them. No processor this census lists as
-missing has Amberlith cases yet: the GameCube, Wii, Wii U, Xbox, Xbox 360, Saturn and Dreamcast have no
+missing has Amberlith cases yet: the Wii, Wii U, Xbox, Xbox 360, Saturn and Dreamcast have no
 Amberlith build, and on the 3DS it runs on the ARM11, not the DSP.
 
 ## Sources

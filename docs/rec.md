@@ -547,8 +547,8 @@ is still not seen (no invalidation, as above): links change nothing there.
 
 ## Coverage
 
-93 of the 376 PPU instructions have native variants (docs/isel.md has the
-list). `(rec-native insn emit)` tries the instruction's variants in order;
+216 of the 376 PPU instructions have native variants (the test `isel_ppu`
+prints the count and each plan; docs/isel.md has the list by group). `(rec-native insn emit)` tries the instruction's variants in order;
 the first whose guards hold emits. A variant's writes are computed first
 (stores last), then committed in program order: GPRs to their aliases or the
 state, slots with `rec-state-out`. A write whose plan is, under a static

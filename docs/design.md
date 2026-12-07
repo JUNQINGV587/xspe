@@ -9,9 +9,9 @@
   * [The PS3 on a 32-bit host](#the-ps3-on-a-32-bit-host)
 * [Layout](#layout)
 
-xspe is a kit for emulators. Its first machine was the PlayStation 3 (the
-kit was called lisp-ps3 then); the PS1 and the PS2 have followed. An
-emulator is not written in C. It is written as a **machine behaviour
+xspe is a kit for emulators ([why.md](why.md) says what it is for, and
+[machines.md](machines.md) lists its machines). An emulator is not written
+in C. It is written as a **machine behaviour
 description** in Common Lisp: for the PS3, the Cell PPU and SPUs, the MFC,
 the RSX, LV2, the HLE firmware libraries and their hooks, the instruction
 match logic, and all observable behaviour. **ctil**, a transpiler written in
@@ -21,7 +21,7 @@ efficient C99. The emulator binary contains no Lisp runtime.
 ```
 src/**/*.lisp --ctil (C99, build time)--> build/gen/*.c --cc--> emulator
                       |                       ^
-                      +-- resolutes ----------+   tools/ctil/resolute/{unix,vulkan,sdl3}
+                      +-- resolutes ----------+   tools/ctil/resolute/<name>
 ```
 
 For a CPU guest, that static analysis goes further than lowering: from the
@@ -45,7 +45,7 @@ executables when they load. See [meta.md](meta.md).
 | Costs | One cost model per host ISA, chosen at build time (`XSPE_COST_CPU`, `XSPE_COST_GPU`; `auto`: the building CPU's and GPU's, else the generic models, the median of what ucas measured), generated from ucas and committed. See [cost.md](cost.md). |
 | GPU | RSX through Vulkan. SPU programs also become SPIR-V compute work. |
 | Firmware | Entirely HLE. No PUP is needed. |
-| Platform | The Lisp calls only abstract host interfaces (`defhost`). A resolute (a C99 directory in `tools/ctil/resolute/`) implements them. Supported: `unix` (FreeBSD and Linux, amd64), `vulkan`, `sdl3`. Every C name the generated code shares with them starts with a configurable prefix (`ctil --prefix`, `XSPE_PREFIX`, default `kit`). |
+| Platform | The Lisp calls only abstract host interfaces (`defhost`). A resolute (a C99 directory in `tools/ctil/resolute/`) implements them. [ctil.md](ctil.md), "Resolutes", lists them: `unix` (FreeBSD and Linux), `win32`, `dos`, `vulkan`, `metal`, `dx12`, `sdl3` and the others. Every C name the generated code shares with them starts with a configurable prefix (`ctil --prefix`, `XSPE_PREFIX`, default `kit`). |
 | Build-specific | A build is made for the system that builds it: Vulkan limits from that GPU (`XSPE_VK_LIMITS=device`, or the spec's minimums with `spec`), `-march=native -mtune=native` for every C target (`XSPE_NATIVE_CFLAGS`), cost models chosen at build time. Each is a constant of the generated code, so builds made elsewhere (CI) are of limited use. See below. |
 | Dependencies | Pinned in `cpmfile.json`, fetched through `cmake/cpmutil` only when generators run (`-DXSPE_REGEN=ON`). The one run-time dependency is the kit's media layer: FFmpeg's decoders for the large codecs (MP3, ATRAC3, ATRAC3plus, JPEG, and the PS Vita's ATRAC9, AAC and H.264; LGPL-2.1+), built from the pinned source at configure time behind the `defhost`s of `src/lib/media.lisp` (`-DXSPE_WITH_FFMPEG=OFF` leaves them out). The fonts an HLE serves in place of a console's own, the 3DS's shared font stand-in (`cmake/ctr.cmake`), the PS1 BIOS's Kanji font (`cmake/ps1.cmake`) and the PS3's (`cmake/ps3.cmake`), are fetched at configure time into the package cache too, never committed (`xspe_cpm_file`, `cmake/cpmfile.cmake`); a build that cannot have one configures with a warning, and the machine refuses that font by name. The Opus decoder's conformance inputs, [RFC6716]'s text and [OPUSVEC]'s vectors, come the same way with `-DXSPE_OPUS_VECTORS=ON` (`cmake/opus.cmake`), only for its tests. A format a few hundred lines of Lisp decode, such as PNG over `src/lib/inflate.lisp`, stays in Lisp. |
 | Tables of another project | A table made from another project's sources is committed, under its area's `gen/`, as the ISAs' `gen/` files are: the Switch's SVCs (`src/sys/horizon/gen/svc.lisp`, `tools/svcgen` from ScarletNX's `hos.svc`), its IPC interfaces (`src/sys/horizon/ipc/gen/ifaces.lisp`, `tools/swipcgen` from ScarletNX's `.swipc` files and the copies xspe keeps), its nn hooks' declarations (`src/sys/horizon/nn/gen/hooks.lisp`, `tools/hookgen` from ScarletNX's `hooks.hook`), its GPU's class tables (`src/isa/sm53/gen/methods.lisp`, `tools/mxgen` from NVIDIA's open-gpu-doc class headers, MIT, fetched as the pinned cpmfile package `open-gpu-doc` with `-DXSPE_REGEN=ON`; the target `maxwell_gen` and the test `maxwell_regen`), the Vita's NID table (`src/sys/vita/gen/nid.lisp`, `tools/vnidgen` from its Vita driver's `.hook` specs), and the Opus decoder's tables (`src/lib/opus/gen/silktab.lisp`, `tools/opusgen` from the Appendix A source of [RFC6716], which `-DXSPE_OPUS_VECTORS=ON` extracts: the target `opus_gen` and the test `opus_gen_regen`). A build reads the committed files and needs no checkout of the other project; they are made again only on request, with `-DXSPE_REGEN=ON` and the checkout (`XSPE_SCARLETNX_DIR`): the targets `horizon_svc_gen`, `horizon_ipc_gen`, `horizon_hook_gen`, `vita_nid_gen` rewrite them and the tests `horizon_svc_regen`, `horizon_ipc_regen`, `horizon_hook_regen`, `vita_nid_regen` check them (`cmake/horizon.cmake`, `cmake/vita.cmake`); docs/refs.md names the commit they were last made from. What depends on the build machine (the Vulkan limits, the host CPU, the isel plans searched for it) is not such a table: it stays in `<build>/gen/` (the maintainer's choice, 2026-12-04, replacing generation at build time). |
@@ -56,9 +56,8 @@ executables when they load. See [meta.md](meta.md).
 
 ## Guests, hosts and machines
 
-The PS3 is one guest system among many to come: general virt-ppc64, the
-Nintendo Wii and GameCube, later VAX, sh4 and others. The kit is organised
-by what things are, not by the PS3:
+The PS3 is one guest system among many ([machines.md](machines.md)). The
+kit is organised by what things are, not by the PS3:
 
 * **ISAs, not guests or hosts.** Every instruction set has one description,
   derived from its specification, in `src/isa/<isa>`: the PowerPC (`ppc`),

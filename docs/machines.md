@@ -16,6 +16,7 @@ checks that it does). Replace both when the machine's first area is written.
 | PlayStation 4 | `ps4` | `src/sys/ps4` |
 | PlayStation 5 (a stub) | `ps5` | `src/sys/ps5` |
 | PlayStation Vita | `vita` | `src/sys/vita` |
+| PlayStation Portable (programs load and run their threads; files, the GE, the display and audio not described yet) | `psp` | `src/sys/psp` |
 | Nintendo Switch | `nx` | `src/sys/nx` |
 | Nintendo Switch 2 (the machine and its loader; the Cortex-A78C at EL0; the Switch's GPU for now) | `ounce` | `src/sys/ounce` |
 | Nintendo 64 | `n64` | `src/sys/n64` |
@@ -53,7 +54,6 @@ checks that it does). Replace both when the machine's first area is written.
 | SNK Neo Geo (MVS / AES) | `neogeo` | 68k | the CPU's ISA is not in xspe |
 | Sega Saturn | `saturn` | SH | the CPU is in xspe |
 | Sega Dreamcast | `dc` | SH | the CPU is in xspe |
-| Sony PlayStation Portable | `psp` | MIPS | in progress: programs load and run their threads; no GE, display or files yet |
 | Commodore 64 | `c64` | 8-bit | the CPU is in xspe |
 | NEC TurboGrafx-16 / PC Engine | `pce` | 8-bit | the ISA is in xspe, this CPU's model is not |
 | NEC PC-FX | `pcfx` | V810 | the CPU's ISA is not in xspe |

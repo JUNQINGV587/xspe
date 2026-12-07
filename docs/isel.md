@@ -298,9 +298,13 @@ explicit boolean lane for `OpSelect`. Vocabulary identities that change a
 form's shape are `defrewrite` rules, such as `carry-out` as a wrapped sum
 compared with an operand.
 
-Every covering is **proved** by SAT (`src/isel/prove.lisp`, the pair files
-`*p.lisp`; [meta.md](meta.md), "Proofs"): 24 of 24 SPU coverings, 229 of 229
-PPU variants (143 instructions), 9 of 9 RV64 ones. The sampling below stays as a secondary check.
+A covering is **proved** by SAT (`src/isel/prove.lisp`, the pair files
+`*p.lisp`; [meta.md](meta.md), "Proofs"), and the tests print each pair's
+count (`isel_prove`, `isel_prove_a32`, `isel_prove_rv64`): 29 of 29 SPU
+coverings onto SPIR-V, 303 of the 304 PPU coverings onto x86-64 (vmsummbm's
+proof ends unknown, past the solver's budget), 101
+of 101 AArch32 ones and their 14 conditions, 9 of 9 RV64 ones. The sampling
+below stays as a secondary check.
 Every covering is also **verified** on samples. `tests/isel/tile.lisp` runs the SPU
 instruction and the SPIR-V plan (through the SPIR-V semantics) on
 pseudo-random registers and immediates, half of them with equal operands,
@@ -427,8 +431,8 @@ lfs and stfs (D, X, update forms) are covered so.
 
 `tests/isel/ppu.lisp` checks every variant against the PPU instruction on
 random inputs drawn so that its guards hold: the whole state (GPRs, slots,
-exceptions, the bytes stored). Today 143 of the 376 PPU instructions have
-native variants (no VMX instruction is covered yet):
+exceptions, the bytes stored). 216 of the 376 PPU instructions have
+native variants (`isel_ppu`'s golden file prints the count and each plan):
 
 | PPU | x86-64 |
 |---|---|
@@ -453,6 +457,11 @@ native variants (no VMX instruction is covered yet):
 | slw, srw | MOV r32 (zero extension), SHLX / SHRX r64 with the count register itself (counts 32..63 give 0) |
 | addic, addc, subfic, subfc (XER.CA) | the sum, then CMP + SETB / SETBE for the carry, put in XER |
 | sync, eieio, isync, dcbt, dcbtst, dcbf, dcbst, icbi, dst, dstst, dss | nothing |
+| ld, lwz, lwa, lbz, std, stw, sth, stb and the byte-reversed ldbrx, lwbrx, lhbrx, stdbrx, stwbrx, sthbrx (D, X, update forms) | the loads and stores above, MOVBE or MOV by the byte order |
+| lvsl, lvsr | the address's low four bits, MOVQ, VPBROADCASTB, PADDB with the constant |
+| VMX integer: vaddubm, vadduhm, vadduwm, vsububm, vsubuhm, vsubuwm, vaddcuw, vsubcuw, the vmax and vmin of bytes, halfwords and words, the vcmpequ and vcmpgt of them, vmule and vmulo of bytes and halfwords, vmladduhm, vmsumubm, vmsummbm, vmsumuhm, vmsumshm | the SSE and AVX integer forms the search finds (PADD, PSUB, PMAX, PMIN, PCMPEQ, PCMPGT, PMUL, VPMADDWD) |
+| VMX logic, shifts and permutes: vand, vandc, vor, vnor, vxor, vsel, vsl, vsr, vslh, vslw, vsrh, vsrw, vsrah, vsraw, vsldoi, vperm, vmrghb, vmrglb, vspltb, vsplth, vspltw, vspltisb, vspltish, vspltisw | PAND, PANDN, POR, PXOR, the shifts, PSHUFB and the broadcasts |
+| VMX float: vaddfp, vsubfp, vmaddfp, vrefp, vcmpgtfp | the SSE float forms, between the PAND, PCMPEQD and PANDN masks `isel_ppu`'s golden file shows |
 
 The plans are searched once per build into `<build>/gen/ppcx86pl.lisp`
 (`cmake/isplans.cmake`), with the tiles they use (`*x86-plan-tiles*`,

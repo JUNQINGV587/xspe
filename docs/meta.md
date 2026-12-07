@@ -379,8 +379,8 @@ A rule set is a pure function of:
 It is cached under a key hashing those inputs. A build whose key matches
 reads the rules (and their proofs' summaries) instead of searching again;
 any change to a description invalidates exactly the rules whose
-specifications or catalogue changed. The cache is a generated, committed
-or build-directory Lisp file like the other generated tables ([tests.md](tests.md)).
+specifications or catalogue changed. The cache is never committed: it is the
+build's search cache, outside the tree ([isel.md](isel.md), "The search cache").
 
 ## Run time: an RVSDG per region
 
