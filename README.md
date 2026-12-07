@@ -8,14 +8,15 @@ A meta-recompiler: a program that makes recompilers. Each ISA and machine is
 described once, from its specification, as a behaviour description in Common
 Lisp (`src/`). At build time **ctil**, the Clisp TranspILer (`tools/ctil/`),
 lowers the descriptions to C99 and generates from them a recompiler for the
-chosen guest/host pair, so every ISA can play guest or host. The first
-machine built this way is the PlayStation 3 (hence the name), followed by
-the PS1.
+chosen guest/host pair, so every ISA can play guest or host.
+[docs/why.md](docs/why.md) says why it is made this way, and
+[docs/machines.md](docs/machines.md) lists the machines.
 
 ## Contents
 
 | Document | What it covers |
 |---|---|
+| [docs/why.md](docs/why.md) | Why xspe: the problem of one hand-written translator a console, what xspe does instead, what that gives today in measured numbers, and what is not done |
 | [docs/run.md](docs/run.md) | The emulator binary: building, the mode (`hle`, `mle`, `lle`), time and guest threads a run says first, the options of every machine and of each one, what the command line refuses, settings (`KIT_*`), keys, the pad, save states, dumps, profiling |
 | [docs/machines.md](docs/machines.md) | Every machine of `src/sys`: the ones with code, the skeletons, the work they share |
 | [docs/processors.md](docs/processors.md) | Every processor of every machine (CPUs, GPUs, DSPs, coprocessors): whether xspe describes it, the public source that does, its licence and whether a generator can read it |
@@ -33,8 +34,8 @@ the PS1.
 | [docs/gfx.md](docs/gfx.md) | The abstract graphics state: one model of rasterization the RSX, the PS1 GPU, the GS and Vulkan write; combining, texels, formats and layouts, rasterization rules, exactness |
 | [docs/shade.md](docs/shade.md) | Shader programs: the abstract programmable pipeline, the RSX's vertex and fragment programs, their translation to SPIR-V |
 | [docs/texfmt.md](docs/texfmt.md) | Texture, vertex and surface formats: one vocabulary, derived host formats and conversions, layouts, the texture cache |
-| [docs/tests.md](docs/tests.md) | Tests: golden files, accepting output, the ECL oracle, generated files, the documentation's check |
 | [docs/tools.md](docs/tools.md) | Every tool of `tools/`: the transpilers, the generators and what each reads and writes, the cost and measurement tools, and the projects beside xspe (ucas, Amberlith, ScarletNX) |
+| [docs/tests.md](docs/tests.md) | Tests: golden files, accepting output, the ECL oracle, generated files, the documentation's check |
 | [docs/refs.md](docs/refs.md) | References: specifications, papers and projects the description relies on |
 | `src/isa/*/README.md`, `src/sys/*/README.md`, `src/sys/ps3/*/README.md`, `src/sys/horizon/*/README.md`, `src/present/README.md`, `src/sched/README.md`, `src/lib/README.md` | Each ISA, each machine, the PS3's firmware and loader, Horizon's areas, the presenter, the thread machinery the OS areas share, the formats and codecs |
 | `tools/*/README.md` | The tools with a page of their own: `xcc`, `vkcost`, `dosload` ([docs/tools.md](docs/tools.md) lists every tool) |
