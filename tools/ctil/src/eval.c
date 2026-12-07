@@ -1607,7 +1607,7 @@ void load_file(const char *path)
 		ctil_error(ABSENT, "cannot read %s", path);
 	}
 	fclose(f);
-	ctil_note_input("load", "", 0, buf, (size_t)sz); /* an input of %INPUT-DIGEST (digest.c): its bytes */
+	ctil_note_load(path, buf, (size_t)sz); /* an input of %INPUT-DIGEST (digest.c): its bytes */
 	id = ctil_add_file(path);
 	reader_init(&r, buf, (size_t)sz, id);
 	while (read_form(&r, &x))

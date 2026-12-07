@@ -74,6 +74,11 @@ endforeach()
 # the digest the same from the ctil of another tree (ctil_moved: tools/ctil/src/paths.c)
 add_test(NAME eval_digest COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DMOVED=$<TARGET_FILE:ctil_moved>
     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/digest -P ${xspe_tests}/eval/digest.cmake)
+# ctil --cache (tools/ctil/src/runcache.c): a run kept and taken gives the bytes of a run without a cache
+if(CMAKE_HOST_UNIX)
+    add_test(NAME eval_runcache COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DMOVED=$<TARGET_FILE:ctil_moved>
+        "-DCORE=${XSPE_CORE}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/runcache -P ${xspe_tests}/eval/runcache.cmake)
+endif()
 file(GLOB eval_rejects RELATIVE ${xspe_tests}/eval ${xspe_tests}/eval/err_*.lisp)
 foreach(f ${eval_rejects})
     get_filename_component(t ${f} NAME_WE)

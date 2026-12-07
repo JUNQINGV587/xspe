@@ -481,13 +481,42 @@ void holes_init(void); /* holes.c: constant-hole templates, GF(2) affine, snippe
 void stoke_init(void); /* stoke.c: STOKE MCMC superoptimizer (CPU + Vulkan GPU) */
 void worker_init(void); /* worker.c: worker processes for a search on all cores */
 void digest_init(void); /* digest.c: the digest of what an evaluation read, for a search's cache */
-/* digest.c: an input of %INPUT-DIGEST (its kind, then two parts), a file read whole as one */
+/* digest.c: an input of %INPUT-DIGEST (its kind, then two parts) */
 void ctil_note_input(const char *kind, const void *a, size_t na, const void *b, size_t nb);
+/* ... and of the run cache: a file loaded (its bytes), opened for reading (read whole here), probed, an
+ * environment value read (NULL: not set) */
+void ctil_note_load(const char *path, const void *bytes, size_t n);
 void ctil_note_file(const char *path);
-extern const char *ctil_argv0; /* the path ctil was started by (main.c) */
+void ctil_note_probe(const char *path, int there);
+void ctil_note_env(const char *name, const char *value);
+/* digest.c: SHA-256 (FIPS 180-4) */
+typedef struct {
+	uint32_t h[8];
+	uint64_t n; /* bytes so far */
+	unsigned char buf[64];
+	unsigned used;
+} ctil_sha256;
+void ctil_sha_init(ctil_sha256 *s);
+void ctil_sha_add(ctil_sha256 *s, const void *data, size_t n);
+void ctil_sha_end(ctil_sha256 *s, unsigned char out[32]);
+void ctil_sha_hex(const unsigned char d[32], char hex[65]);
+unsigned char *ctil_read_whole(const char *path, size_t *n); /* a file in a buffer of its own, NULL: cannot be read */
+int ctil_self_digest(unsigned char out[32]); /* of ctil's own binary; 0: it cannot be read */
 /* paths.c: the prelude and the symbols' file, where this build's tree has them */
 #define CTIL_LISP_PATH_MAX 4096
 extern const char ctil_lisp_paths[2][CTIL_LISP_PATH_MAX];
+/* runcache.c: a whole run kept in a cache outside the tree (ctil --cache DIR). runcache_take: 1 when a
+ * kept run with the same inputs was taken (its output is out, the run is over), 0 when this run goes on, to
+ * be kept by runcache_keep once it ended well */
+int runcache_take(const char *dir, long max_mib, const char *mode, const char *out, const char *resolutes,
+		  const char *prefix, int nfiles, char **files);
+void runcache_keep(void);
+void runcache_static_load(void); /* main.c: the next load is of a file ctil was started with */
+int runcache_notes(void); /* whether this run's inputs are noted for the cache */
+void runcache_note_load(const char *path, const void *bytes, size_t n, const char *hex);
+void runcache_note(const char *kind, const char *name, const char *state);
+void runcache_wrote(const char *path); /* the Lisp opened PATH for writing: the run is not kept */
+extern const char *ctil_argv0; /* the path ctil was started by (main.c) */
 void worker_fail(const char *msg); /* in a worker: send MSG to ctil and end; else nothing */
 L std_output(void);
 

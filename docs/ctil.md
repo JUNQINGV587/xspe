@@ -5,6 +5,7 @@
 * [Memory](#memory)
 * [Workers](#workers)
 * [The input digest](#the-input-digest)
+* [The run cache](#the-run-cache)
 * [Usage](#usage)
 * [Lowering](#lowering)
   * [Integers: exact, or trap](#integers-exact-or-trap)
@@ -29,6 +30,7 @@ into C99. It is C99 itself (`tools/ctil/src`).
 | `print.c` | `prin1` / `princ`, with `*print-circle*` labels and `*print-readably*` (an error for an object that does not read back) |
 | `worker.c` | Worker processes for a long search (below) |
 | `digest.c` | The digest of what an evaluation read, for the search cache (below) |
+| `runcache.c` | A whole run kept in a cache outside the tree, `--cache` (below) |
 | `paths.c` | Where the build's tree has the prelude and the symbols' file |
 | `eval.c` | The evaluator: special operators, non-local exits, lambda lists, multiple values |
 | `builtin.c` | Built-in functions: numbers, lists, strings, hash tables, structs, `format`, streams |
@@ -119,13 +121,59 @@ path of a file loaded: the same bytes from another file are the same input.
 PAIR-SEARCH keeps a pair's plans under that digest in the build's search
 cache ([isel.md](isel.md#the-search-cache)); `eval_digest` tests the notes.
 
+## The run cache
+
+`--cache DIR` keeps whole runs in the folder DIR, as ccache keeps
+compilations (`runcache.c`). What a run gives (what it prints on both
+streams, and the file `--emit` writes) follows from ctil itself, the mode and
+its options, the files it was started with, and whatever the Lisp reads
+besides: an environment value, a file that it opens, loads or probes.
+
+* The first four are known before anything is evaluated, and their digest is
+  the run's key: ctil as the input digest has it, `--eval` or `--emit`, the
+  resolutes and the prefix, and of each file its bytes and its name after the
+  last `/` (the emitted C says `name:line` where a check may fail). The
+  folders of the files are no input.
+* `DIR/<key>.inputs` lists, for each run kept under the key, what that run
+  read besides (a line for each: its kind, how it read, its name) and the
+  name of its result. `DIR/<result>.run` is a result: the emitted file, then
+  stdout, then stderr.
+* A run whose key has a kept run that read besides what reads the same now
+  takes that result: it writes the file, prints both streams, says on stderr
+  `ctil: the run cache had this run: <file>`, and evaluates nothing. Any other
+  run goes on as without `--cache`, its streams copied on their way out, and
+  is kept when it ends well (`ctil: this run is kept in the run cache:
+  <file>`).
+* Not kept, each said on stderr with why: a run whose Lisp opened a file for
+  writing (a run taken from the cache would not write it), one that read
+  something two ways, one whose files changed while it ran. A run that fails
+  is not kept, and says nothing more than its error.
+* A run that names a folder of its files in what it gives (a warning's
+  `path:line`) is kept for the runs started with the same paths alone:
+  another tree runs its own and is kept beside it.
+* `CTIL_WORKERS` is no input, and what the workers read is noted as what
+  ctil reads. What `%cache-read` reads is none either: a run that is taken
+  writes nothing to the search cache.
+* Two runs with the same inputs give the same bytes. A result that differs
+  from the one kept under its name (the file, or stdout) stops ctil with
+  both named: the second is left in `DIR/<result>.differs`.
+* `--cache-max MIB` is the most DIR's files may take (0, the default: no
+  limit). Past it, a run that keeps a result removes the files taken or kept
+  longest ago, and what a run that died left a day ago or more
+  (`*.tmp`). Nothing else is removed: delete the folder to empty it.
+* The copy of the streams is a process of its own, so `--cache` needs fork:
+  where there is none (MS-DOS, Windows) it is refused.
+
+`eval_runcache` tests the cache against runs without one.
+
 ## Usage
 
 ```
 ctil --read FILE...                print every form read
-ctil --eval [-P PRELUDE] FILE...   evaluate files after the prelude
-ctil --emit OUT.c [-P PRELUDE] [-R unix,...] [--prefix NAME] FILE...
-                                   evaluate, then lower every function
+ctil --eval [--cache DIR [--cache-max MIB]] [-P PRELUDE] FILE...
+                                   evaluate files after the prelude
+ctil --emit OUT.c [--cache DIR [--cache-max MIB]] [-P PRELUDE] [-R unix,...]
+     [--prefix NAME] FILE...       evaluate, then lower every function
                                    reachable from the entries to C99;
                                    NAME (default kit) is the C prefix
 ```

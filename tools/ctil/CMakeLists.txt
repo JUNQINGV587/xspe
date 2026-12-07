@@ -32,7 +32,7 @@ endif()
 
 # Every source but the one that says where the tree's Lisp files are (src/paths.c), compiled once: ctil is
 # these and its paths, and ctil_moved the same ctil with the Lisp files somewhere else, as another tree's
-# ctil is (eval_digest: the digest is the same from both)
+# ctil is (eval_digest, eval_runcache: a cache serves both)
 add_library(ctil_objs OBJECT
     src/main.c
     src/obj.c
@@ -55,6 +55,7 @@ add_library(ctil_objs OBJECT
     src/synth.c src/blast.c
     src/worker.c
     src/digest.c
+    src/runcache.c
     ${ctil_stoke_spv_deps})
 target_compile_options(ctil_objs PRIVATE -Wall -Wextra -Wno-unused-parameter)
 if(CTIL_STOKE_HAVE_VULKAN)
