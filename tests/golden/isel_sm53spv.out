@@ -625,17 +625,17 @@ fadd-i: 8 plans, verified 64/64
 fadd32i: 7 plans, verified 56/56
 fmul-r: 4 plans, verified 8/8
 fmul32i: 3 plans, verified 24/24
-ffma-r: 1 plans, verified 8/8
+ffma-r: 5 plans, verified 38/40
 fmnmx-r: 7 plans, verified 56/56
 fsetp-r: 6 plans, verified 48/48
 fset-r: 9 plans, verified 72/72
-mufu: 5 plans, verified 35/40
+mufu: 5 plans, verified 38/40
 rro-r: 4 plans, verified 32/32
 fcmp-r: 3 plans, verified 24/24
 fchk-r: 1 plans, verified 8/8
 dadd-r: 0 plans, verified 0/0
-:spv-float-any proofs: proved 29, unsupported 10, not proved 35
-:spv-float-any no plan: dadd-r ffma-r
+:spv-float-any proofs: proved 32, unsupported 10, not proved 36
+:spv-float-any no plan: dadd-r
 fadd-r's plan: proved
 fadd-r's plan with rm for rp: not proved
 rro-r's plan: proved

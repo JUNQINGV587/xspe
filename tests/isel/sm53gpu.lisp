@@ -16,7 +16,10 @@
 ;;;; with no harness, and with MaximallyReconvergesKHR. SM53XLA's programs
 ;;;; (hle's float policy) run the same way: MUFU at its special values, where
 ;;;; the device's GLSL.std.450 functions are exact [GLSL450R17] (LG2(0) =
-;;;; -inf). The control flow programs diverge: each lane takes its branches
+;;;; -inf), and FFMA as the rounded product, then the rounded sum, on
+;;;; products that are exact. SM53XLF's programs (the fused hosts) are FFMA
+;;;; as OpFmaKHR on the random inputs, bit for bit; gpurun runs them where
+;;;; the device has shaderFmaFloat32 [SPVFMA]. The control flow programs diverge: each lane takes its branches
 ;;;; from its own random inputs, as the lanes of a warp do in the interpreter.
 ;;;; For spirv-val also SM53IO's stage programs (step 9f) with their
 ;;;; interfaces, the ones it translates (io-unmapped is refused).
@@ -36,6 +39,7 @@
 (defconstant +xg-bank-words+ 4096)
 (defvar *xg-x* (make-sm53xl-xl))
 (defvar *xg-xa* (make-sm53xla-xl))
+(defvar *xg-xf* (make-sm53xlf-xl))
 (defvar *xg-warp* (isa.sm53::make-sm53-warp))
 (defvar *xg-cases* nil)
 
@@ -73,24 +77,40 @@
     (reverse out)))
 
 (defun xg-translate (any n harness)
-  "the program in the code of *XG-X* (ANY nil) or *XG-XA* (ANY t), N words, translated -> its words, or
-   (values nil why pc op)"
-  (if any
-      (let ((m (sm53xla-translate *xg-xa* n 0 harness)))
-        (if (= m 0)
-            (values nil (sm53xla-why *xg-xa*) (sm53xla-fail-pc *xg-xa*) (sm53xla-fail-op *xg-xa*))
-            (loop for i below m collect (aref (sm53xla-words *xg-xa*) i))))
+  "the program in the code of *XG-X* (ANY nil), *XG-XA* (ANY t) or *XG-XF* (ANY :fma), N words, translated ->
+   its words, or (values nil why pc op)"
+  (case any
+    ((nil)
       (let ((m (sm53xl-translate *xg-x* n 0 harness)))
         (if (= m 0)
             (values nil (sm53xl-why *xg-x*) (sm53xl-fail-pc *xg-x*) (sm53xl-fail-op *xg-x*))
-            (loop for i below m collect (aref (sm53xl-words *xg-x*) i))))))
+            (loop for i below m collect (aref (sm53xl-words *xg-x*) i)))))
+    (:fma
+      (let ((m (sm53xlf-translate *xg-xf* n 0 harness)))
+        (if (= m 0)
+            (values nil (sm53xlf-why *xg-xf*) (sm53xlf-fail-pc *xg-xf*) (sm53xlf-fail-op *xg-xf*))
+            (loop for i below m collect (aref (sm53xlf-words *xg-xf*) i)))))
+    (t
+      (let ((m (sm53xla-translate *xg-xa* n 0 harness)))
+        (if (= m 0)
+            (values nil (sm53xla-why *xg-xa*) (sm53xla-fail-pc *xg-xa*) (sm53xla-fail-op *xg-xa*))
+            (loop for i below m collect (aref (sm53xla-words *xg-xa*) i)))))))
+
+(defun xg-reconverge (any on)
+  "set the reconvergence switch (ON 0 or 1) of the translator that ANY names (XG-TRANSLATE)"
+  (case any
+    ((nil) (setf (sm53xl-reconverge *xg-x*) on))
+    (:fma (setf (sm53xlf-reconverge *xg-xf*) on))
+    (t (setf (sm53xla-reconverge *xg-xa*) on))))
 
 (defun xg-case (name items &optional any)
-  "translate ITEMS' program from word 0 in the harness (by SM53XLA when ANY), run it on the interpreter,
-   write the case"
+  "translate ITEMS' program from word 0 in the harness (by SM53XLA when ANY, by SM53XLF when ANY is :fma),
+   run it on the interpreter, write the case"
   (let ((words (xl-program items)))
     (loop for word in words for i from 0
-          do (setf (aref (if any (sm53xla-code *xg-xa*) (sm53xl-code *xg-x*)) i) word))
+          do (setf (aref (case any ((nil) (sm53xl-code *xg-x*)) (:fma (sm53xlf-code *xg-xf*)) (t (sm53xla-code *xg-xa*)))
+                         i)
+                   word))
     (multiple-value-bind (out why pc op) (xg-translate any (length words) 1)
       (unless out (error "~A: not translated: why ~D at word ~D (op ~D)" name why pc op))
       (xg-write name "spv" out)
@@ -100,9 +120,9 @@
       (multiple-value-bind (out why) (xg-translate any (length words) 0)
         (unless out (error "~A: not translated as a stage: why ~D" name why))
         (xg-write (concatenate 'string name "-stage") "spv" out))
-      (if any (setf (sm53xla-reconverge *xg-xa*) 1) (setf (sm53xl-reconverge *xg-x*) 1))
+      (xg-reconverge any 1)
       (multiple-value-bind (out why) (xg-translate any (length words) 0)
-        (if any (setf (sm53xla-reconverge *xg-xa*) 0) (setf (sm53xl-reconverge *xg-x*) 0))
+        (xg-reconverge any 0)
         (unless out (error "~A: not translated with reconvergence: why ~D" name why))
         (xg-write (concatenate 'string name "-reconverge") "spv" out)))
     ;; banks 0 and 1: random words, the same in the interpreter's banks and the uniform buffers
@@ -117,6 +137,7 @@
 
 (dolist (p (xl-programs)) (xg-case (car p) (cdr p)))
 (dolist (p (xla-programs)) (xg-case (car p) (cdr p) t))
+(dolist (p (xlf-programs)) (xg-case (car p) (cdr p) :fma))
 
 (defvar *xg-io* (make-sm53io-xl))
 (when (boundp '*usseval-dir*)

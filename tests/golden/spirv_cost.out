@@ -34,6 +34,6 @@ OpCompositeExtract i32: - free, cost 0 lat 0 free units 0
 OpBitcast f32: bitcast added, cost 0 lat NIL listed units 0
 OpGroupNonUniformShuffle i32: sg-shuffle added, cost 4 lat NIL listed units 4000
 OpGroupNonUniformIAdd i32: idiv unpriced, cost 28.5 lat NIL listed units 28500
-coverage: ucas prices 89 of 877 core instructions, 68 of 98 with semantics; 25 by an added class
+coverage: ucas prices 90 of 877 core instructions, 69 of 99 with semantics; 25 by an added class
 with semantics, no ucas class: OpVariable OpLoad OpStore OpAccessChain OpVectorExtractDynamic OpVectorInsertDynamic OpVectorShuffle OpCompositeConstruct OpCompositeExtract OpCompositeInsert OpCopyObject OpBitcast OpIAddCarry OpISubBorrow OpAny OpAll OpControlBarrier OpAtomicLoad OpAtomicStore OpAtomicExchange OpAtomicCompareExchange OpAtomicIAdd OpAtomicISub OpAtomicSMin OpAtomicUMin OpAtomicSMax OpAtomicUMax OpAtomicAnd OpAtomicOr OpAtomicXor
 [exit 0]

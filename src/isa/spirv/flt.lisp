@@ -44,6 +44,10 @@
 (defspv OpFAdd (a b) "Correctly rounded." (:float (w) (fop w (a b) (fadd (ffmt w) :rne a b))))
 (defspv OpFSub (a b) "Correctly rounded." (:float (w) (fop w (a b) (fsub (ffmt w) :rne a b))))
 (defspv OpFMul (a b) "Correctly rounded." (:float (w) (fop w (a b) (fmul (ffmt w) :rne a b))))
+(defspv OpFmaKHR (a b c)
+  "a * b + c with one rounding: correctly rounded ([SPVFMA]; capability
+   FMAKHR, which a device has where shaderFmaFloat32 is true)."
+  (:float (w) (fop w (a b c) (ffma (ffmt w) :rne a b c))))
 
 (defspv OpFDiv (a b)
   "Within 2.5 ULP. A non-zero over a zero is the signed infinity, exactly."

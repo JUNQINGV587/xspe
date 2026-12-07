@@ -101,11 +101,21 @@
 ;;; size in words; a word past the size reads 0). The instructions are those step 9's tests cover (straight-line
 ;;; integer and float code, the attribute words); a program with another is refused with the translator's
 ;;; reason (a branch: flow, step 9d). The float policy is the build's mode's (step 9's Q4): mle's exact, hle's
-;;; any NaN.
+;;; any NaN. Where the build's device has VK_KHR_shader_fma and shaderFmaFloat32, the hosts are the fused ones: FFMA
+;;; is OpFmaKHR, one rounding as the guest's ([SPVFMA]). Without it, mle has no plan for FFMA, and hle takes it as the
+;;; rounded product, then the rounded sum (spv.lisp, FLOAT-RELAX).
 
 (defmacro mx-define-spv ()
   `(isel:define-spv-translator mxspv :isa isa.sm53::sm53
-     :hosts ,(if (eq (build-value :mode :hle) :mle) '(:spv-float-flush :spv-float) '(:spv-float-flush-any :spv-float-any))
+     :hosts ,(let ((fma (and (isa.vk:vk-extension "VK_KHR_shader_fma") (isa.vk:vk-feature isa.vk::shader-fma-float32)))
+                   (mle (eq (build-value :mode :hle) :mle)))
+               (cond ((and fma mle) '(:spv-float-flush-fma :spv-float-fma))
+                     (fma '(:spv-float-flush-any-fma :spv-float-any-fma))
+                     (mle '(:spv-float-flush :spv-float))
+                     (t '(:spv-float-flush-any :spv-float-any))))
+     :device-modes ,(append '(:nan-preserve :denorm-preserve :denorm-flush)
+                            (and (isa.vk:vk-extension "VK_KHR_shader_fma") (isa.vk:vk-feature isa.vk::shader-fma-float32)
+                                 '(:fma)))
      :decode isa.sm53::sm53-decode :guard isa.sm53::sm53-guard :skip isa.sm53::sm53-sched-p
      :io (:in isa.sm53::ain :out isa.sm53::aout :handles isa.sm53::th)
      :arrays ((isa.sm53::*sm53-cb* :bank-words 16384 :set 1 :storage 2))

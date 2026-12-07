@@ -25,7 +25,11 @@
  * device-local (filled from a host-visible stage before each round, outside the time), one dispatch warms,
  * then ROUNDS dispatches each print "NAME vk ROUND GPU-NS WALL-NS": the dispatch's time on the GPU (two
  * timestamp queries around it, by the device's timestampPeriod) and from its submit to its fence. The last
- * round's results must be the reference, bit for bit (an integer case's ABS -1 only). */
+ * round's results must be the reference, bit for bit (an integer case's ABS -1 only).
+ *
+ * A module that declares the capability FMAKHR (OpFmaKHR, SPV_KHR_fma) runs where the device has
+ * VK_KHR_shader_fma with shaderFmaFloat32, which gpurun then enables; elsewhere its case is not run, and not
+ * counted as a difference. */
 #define _POSIX_C_SOURCE 200809L /* clock_gettime */
 #include <vulkan/vulkan.h>
 #include <math.h>
@@ -41,6 +45,7 @@ static VkDevice dev;
 static VkQueue queue;
 static uint32_t family;
 static const char *dump_ext; /* gpurun DIR EXT: each case's result buffer to DIR/NAME.EXT */
+static int have_fma;          /* the device was made with VK_KHR_shader_fma and shaderFmaFloat32 */
 
 /* NAME.EXT when it exists (n bytes), else NULL and n = 0 */
 static void *slurp_optional(const char *dir, const char *name, const char *ext, size_t *n);
@@ -175,6 +180,13 @@ static int open_device(void)
 	float prio = 1.0f;
 	VkDeviceQueueCreateInfo qi;
 	VkDeviceCreateInfo di;
+#ifdef VK_KHR_shader_fma
+	VkExtensionProperties ext[512];
+	uint32_t next = 512;
+	VkPhysicalDeviceShaderFmaFeaturesKHR fma;
+	VkPhysicalDeviceFeatures2 f2;
+	const char *fma_name = VK_KHR_SHADER_FMA_EXTENSION_NAME;
+#endif
 	memset(&app, 0, sizeof app);
 	app.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
 	app.apiVersion = VK_API_VERSION_1_2;
@@ -209,6 +221,31 @@ static int open_device(void)
 	di.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
 	di.queueCreateInfoCount = 1;
 	di.pQueueCreateInfos = &qi;
+#ifdef VK_KHR_shader_fma
+	/* OpFmaKHR: enabled where the device has it */
+	if (vkEnumerateDeviceExtensionProperties(pd, NULL, &next, ext) < 0)
+		next = 0;
+	for (i = 0; i < next; i++)
+		if (!strcmp(ext[i].extensionName, fma_name))
+			break;
+	if (i < next) {
+		memset(&fma, 0, sizeof fma);
+		fma.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_FMA_FEATURES_KHR;
+		memset(&f2, 0, sizeof f2);
+		f2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+		f2.pNext = &fma;
+		vkGetPhysicalDeviceFeatures2(pd, &f2);
+		if (fma.shaderFmaFloat32) {
+			memset(&fma, 0, sizeof fma);
+			fma.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_FMA_FEATURES_KHR;
+			fma.shaderFmaFloat32 = VK_TRUE;
+			di.pNext = &fma;
+			di.enabledExtensionCount = 1;
+			di.ppEnabledExtensionNames = &fma_name;
+			have_fma = 1;
+		}
+	}
+#endif
 	if (vkCreateDevice(pd, &di, NULL, &dev) != VK_SUCCESS)
 		return -1;
 	vkGetDeviceQueue(dev, family, 0, &queue);
@@ -343,7 +380,24 @@ static void bind_pipe(VkCommandBuffer cb, const struct pipe *p)
 	vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, p->layout, 1, 2, &p->sets[1], 0, NULL);
 }
 
-/* one case: -> 0 agreed, 1 differs, 2 could not run */
+/* does the module (N bytes) declare capability CAP (an OpCapability, opcode 17)? */
+static int declares_capability(const uint32_t *spv, size_t n, uint32_t cap)
+{
+	size_t i = 5;
+	while (i < n / 4) {
+		uint32_t words = spv[i] >> 16, op = spv[i] & 0xFFFF;
+		if (words == 0)
+			return 0;
+		if (op == 17 && words == 2 && i + 1 < n / 4 && spv[i + 1] == cap)
+			return 1;
+		if (op != 17 && op != 10 && op != 11) /* the capabilities come first, then OpExtension, OpExtInstImport */
+			return 0;
+		i += words;
+	}
+	return 0;
+}
+
+/* one case: -> 0 agreed, 1 differs, 2 could not run, 3 not run (no FMAKHR on the device) */
 static int run_case(const char *dir, const char *name, uint32_t invocations, uint32_t mask, double abs_tol,
 	double rel_tol)
 {
@@ -364,6 +418,8 @@ static int run_case(const char *dir, const char *name, uint32_t invocations, uin
 	const float *got;
 	int rc = 0;
 
+	if (!have_fma && declares_capability(spv, nspv, 6030)) /* FMAKHR */
+		return 3;
 	make_buffer(&b0, nu0, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
 	make_buffer(&b1, nu1, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
 	make_buffer(&bs, nin, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
@@ -508,7 +564,8 @@ static void copy_now(VkCommandBuffer cb, const struct buf *from, const struct bu
 	vkQueueWaitIdle(queue);
 }
 
-/* one case timed (the header's --bench): 0 when the last round agrees, 1 when it differs, 2 when it cannot run */
+/* one case timed (the header's --bench): 0 when the last round agrees, 1 when it differs, 2 when it cannot run,
+ * 3 when it is not run (no FMAKHR on the device) */
 static int bench_case(const char *dir, const char *name, uint32_t invocations, double abs_tol, uint32_t rounds)
 {
 	size_t nspv, nu0, nu1, nin, nwant;
@@ -534,6 +591,8 @@ static int bench_case(const char *dir, const char *name, uint32_t invocations, d
 		printf("%s: ABS %g: --bench compares integer cases bit for bit only (ABS -1)\n", name, abs_tol);
 		return 2;
 	}
+	if (!have_fma && declares_capability(spv, nspv, 6030)) /* FMAKHR */
+		return 3;
 	vkGetPhysicalDeviceProperties(pd, &pp);
 	vkGetPhysicalDeviceQueueFamilyProperties(pd, &nq, qp);
 	if (qp[family].timestampValidBits == 0 || pp.limits.timestampPeriod <= 0) {
@@ -667,6 +726,10 @@ int main(int argc, char **argv)
 	}
 	while (fscanf(f, "%255s %u %x %lf %lf", name, &inv, &mask, &a, &r) == 5) {
 		int rc = bench ? bench_case(dir, name, inv, a, rounds) : run_case(dir, name, inv, mask, a, r);
+		if (rc == 3) {
+			printf("%s: not run, the device has no shaderFmaFloat32\n", name);
+			continue;
+		}
 		cases++;
 		if (rc)
 			fails++;

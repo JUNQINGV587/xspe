@@ -21,10 +21,12 @@
 ;;;; 9g's texture programs sample, fetch and gather by the handle words
 ;;;; TH (:io :handles): each handle word is a texture unit of the module.
 ;;;;
-;;;; Two translators, whatever the build's mode: SM53XL under mle's float
+;;;; Three translators, whatever the build's mode: SM53XL under mle's float
 ;;;; policy (:exact), which tries DenormFlushToZero first, then
-;;;; DenormPreserve (step 9's G9); SM53XLA under hle's (:any-nan), for MUFU,
-;;;; which :exact refuses.
+;;;; DenormPreserve (step 9's G9); SM53XLA under hle's (:any-nan), for MUFU
+;;;; and FFMA, which :exact refuses with no OpFmaKHR; SM53XLF on the fused
+;;;; hosts (:exact with OpFmaKHR, [SPVFMA]), for a device that has
+;;;; shaderFmaFloat32.
 
 (in-package :isel)
 
@@ -51,7 +53,13 @@
 (define-spv-translator sm53xla :isa isa.sm53::sm53 :hosts (:spv-float-any)
   :decode isa.sm53::sm53-decode :guard isa.sm53::sm53-guard :skip isa.sm53::sm53-sched-p
   :arrays ((isa.sm53::*sm53-cb* :bank-words 16384 :set 1))
-  :names (isa.sm53::exit isa.sm53::mov32i isa.sm53::fadd-r isa.sm53::mufu))
+  :names (isa.sm53::exit isa.sm53::mov32i isa.sm53::fadd-r isa.sm53::mufu isa.sm53::ffma-r))
+
+(define-spv-translator sm53xlf :isa isa.sm53::sm53 :hosts (:spv-float-flush-fma :spv-float-fma)
+  :device-modes (:nan-preserve :denorm-preserve :denorm-flush :fma)
+  :decode isa.sm53::sm53-decode :guard isa.sm53::sm53-guard :skip isa.sm53::sm53-sched-p
+  :arrays ((isa.sm53::*sm53-cb* :bank-words 16384 :set 1))
+  :names (isa.sm53::exit isa.sm53::mov32i isa.sm53::ffma-r isa.sm53::ffma-cr isa.sm53::ffma-i))
 
 (define-spv-translator sm53io :isa isa.sm53::sm53 :hosts (:spv-float-flush :spv-float)
   :decode isa.sm53::sm53-decode :guard isa.sm53::sm53-guard :skip isa.sm53::sm53-sched-p
@@ -368,6 +376,35 @@
              (mufu :rd 15 :ra 4 :fn 2)
              (mufu :rd 16 :ra 1 :fn 5)
              (mufu :rd 17 :ra 3 :fn 4)
+             (exit)))
+     ;; FFMA with no OpFmaKHR: the product rounded, then the sum rounded. These products are exact in
+     ;; single precision (1.5 * 2.0 = 3.0, 0.75 * 0.5 = 0.375), so the fused and the unfused value are the
+     ;; same, the device's and the interpreter's: 3.0 + 0.25 = 3.25 (#x40500000) and 0.375 - 3.0 = -2.625
+     ;; (#xC0280000)
+     (cons "ffma-split"
+           '((mov32i :rd 1 :imm32 #x3FC00000)
+             (mov32i :rd 2 :imm32 #x40000000)
+             (mov32i :rd 3 :imm32 #x3E800000)
+             (mov32i :rd 4 :imm32 #x3F400000)
+             (mov32i :rd 5 :imm32 #x3F000000)
+             (ffma-r :rd 10 :ra 1 :rb 2 :rc 3)
+             (ffma-r :rd 11 :ra 4 :rb 5 :rc 10 :neg-c 1)
+             (exit)))))
+
+  ;; SM53XLF's programs: FFMA on the lanes' random inputs, with one rounding (OpFmaKHR), bit for bit as the
+  ;; interpreter's: B from a register, a constant bank (FFMA_CR) and an immediate, C negated, and FTZ. (The
+  ;; generic front gives a variant for one negated operand at a time, so B and C negated together have no plan.)
+  (defun xlf-programs ()
+    (list
+     (cons "ffma-fused"
+           '((ffma-r :rd 4 :ra 1 :rb 2 :rc 3)
+             (ffma-r :rd 5 :ra 1 :rb 2 :rc 3 :neg-c 1)
+             (ffma-cr :rd 6 :ra 1 :cbuf-bank 0 :cbuf-offset 8 :rc 3)
+             (ffma-i :rd 7 :ra 2 :imm #x3F000 :rc 1)
+             (exit)))
+     (cons "ffma-fused-ftz"
+           '((ffma-r :rd 4 :ra 1 :rb 2 :rc 3 :fmz 1)
+             (ffma-i :rd 5 :ra 2 :imm #x3F000 :rc 1 :fmz 1)
              (exit))))))
 
 (defmacro xl-array (form)

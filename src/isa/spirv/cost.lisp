@@ -99,7 +99,7 @@
                   ((is "OpUMod") (values :irem 1))
                   ((is "OpSRem" "OpSMod") (values :srem 1))
                   ((is "OpFAdd" "OpFSub" "OpFNegate") (values :fadd 1))
-                  ((is "OpFMul" "OpVectorTimesScalar" "OpDot") (values :fmul 1))
+                  ((is "OpFMul" "OpFmaKHR" "OpVectorTimesScalar" "OpDot") (values :fmul 1))
                   ((is "OpFDiv" "OpFRem" "OpFMod") (values :fdiv 1))
                   ((spv-starts "OpShift" name) (values (wide :shift :shift64) 1))
                   ((or (spv-starts "OpBitwise" name) (is "OpNot") (spv-starts "OpLogical" name))

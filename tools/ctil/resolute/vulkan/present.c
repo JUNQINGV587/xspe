@@ -163,7 +163,7 @@ static struct {
 	VkDeviceMemory wb_mem;
 	uint8_t *wb_ptr;
 	VkDescriptorSetLayout tex_layout;
-	int push_descriptor, custom_border, local_read, depth_clip, color_write;
+	int push_descriptor, custom_border, local_read, depth_clip, color_write, fma;
 	int int64;                        /* shaderInt64 on: 64-bit integers in the rasterizers' shaders */
 	int float64;                      /* shaderFloat64 on: 64-bit floats in them (the GS's HLE depth) */
 	/* without VK_KHR_push_descriptor: each draw's textures are a set of
@@ -707,7 +707,7 @@ static const char *const known_extensions[] = {
 	"VK_EXT_depth_clip_enable", "VK_EXT_provoking_vertex", "VK_EXT_color_write_enable",
 	"VK_KHR_line_rasterization", "VK_EXT_line_rasterization", "VK_KHR_swapchain", "VK_KHR_push_descriptor",
 	"VK_EXT_custom_border_color", "VK_EXT_depth_clip_control", "VK_EXT_depth_range_unrestricted",
-	"VK_KHR_dynamic_rendering_local_read",
+	"VK_KHR_dynamic_rendering_local_read", "VK_KHR_shader_fma",
 };
 
 uint32_t CTIL_N(host_vk_on)(uint32_t key)
@@ -746,6 +746,9 @@ static int make_device(void)
 	VkPhysicalDeviceCustomBorderColorFeaturesEXT cb;
 	VkPhysicalDeviceDynamicRenderingLocalReadFeaturesKHR lr;
 	VkPhysicalDeviceDepthClipControlFeaturesEXT dcc;
+#if defined(VK_KHR_shader_fma) && defined(KIT_VK_EXTENSION_KHR_SHADER_FMA) && KIT_VK_FEATURE_SHADER_FMA_FLOAT32
+	VkPhysicalDeviceShaderFmaFeaturesKHR fma;
+#endif
 	VkPhysicalDeviceFeatures2 f2;
 	VkPhysicalDeviceFeatures has;
 	VkResult r;
@@ -781,6 +784,11 @@ static int make_device(void)
 #if defined(KIT_VK_EXTENSION_EXT_CUSTOM_BORDER_COLOR) && KIT_VK_FEATURE_CUSTOM_BORDER_COLORS && \
 	KIT_VK_FEATURE_CUSTOM_BORDER_COLOR_WITHOUT_FORMAT
 	P.custom_border = want_extension(ext, next_n, "VK_EXT_custom_border_color", names, &next);
+#endif
+	/* OpFmaKHR, where the build's translators write it (build-time: vklimits.h; src/sys/nx/gpuvk.lisp) */
+	P.fma = 0;
+#if defined(VK_KHR_shader_fma) && defined(KIT_VK_EXTENSION_KHR_SHADER_FMA) && KIT_VK_FEATURE_SHADER_FMA_FLOAT32
+	P.fma = want_extension(ext, next_n, "VK_KHR_shader_fma", names, &next);
 #endif
 	/* the depth transform in the viewport (src/isel/gxmvk.lisp's form 1): clip z in [-w, w], any depth range */
 	memset(&dcc, 0, sizeof dcc);
@@ -872,6 +880,15 @@ static int make_device(void)
 		dcc.pNext = f2.pNext;
 		f2.pNext = &dcc;
 	}
+#if defined(VK_KHR_shader_fma) && defined(KIT_VK_EXTENSION_KHR_SHADER_FMA) && KIT_VK_FEATURE_SHADER_FMA_FLOAT32
+	if (P.fma) {
+		memset(&fma, 0, sizeof fma);
+		fma.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_FMA_FEATURES_KHR;
+		fma.shaderFmaFloat32 = VK_TRUE;
+		fma.pNext = f2.pNext;
+		f2.pNext = &fma;
+	}
+#endif
 	di.queueCreateInfoCount = 1;
 	di.pQueueCreateInfos = &qi;
 	di.enabledExtensionCount = next;

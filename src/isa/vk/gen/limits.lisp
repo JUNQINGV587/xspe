@@ -413,3 +413,6 @@
 (defvkfeature color-write-enable "VkPhysicalDeviceColorWriteEnableFeaturesEXT" "colorWriteEnable" ())
 (defvkfeature provoking-vertex-last "VkPhysicalDeviceProvokingVertexFeaturesEXT" "provokingVertexLast" ())
 (defvkfeature transform-feedback-preserves-provoking-vertex "VkPhysicalDeviceProvokingVertexFeaturesEXT" "transformFeedbackPreservesProvokingVertex" ())
+(defvkfeature shader-fma-float16 "VkPhysicalDeviceShaderFmaFeaturesKHR" "shaderFmaFloat16" ())
+(defvkfeature shader-fma-float32 "VkPhysicalDeviceShaderFmaFeaturesKHR" "shaderFmaFloat32" ())
+(defvkfeature shader-fma-float64 "VkPhysicalDeviceShaderFmaFeaturesKHR" "shaderFmaFloat64" ())

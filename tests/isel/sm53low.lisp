@@ -12,7 +12,8 @@
 ;;;; JMP (flow: not described), a BRX whose register comes from the inputs
 ;;;; (brx), a SYNC with no token and a push past the stack's size (crs), a
 ;;;; target from a constant buffer (trap), and a word that no encoding
-;;;; matches. Then SM53XLA's programs (hle's policy). Prints each module's
+;;;; matches. Then SM53XLA's programs (hle's policy), and SM53XLF's (the
+;;;; fused hosts: FFMA as OpFmaKHR). Prints each module's
 ;;;; word count, why it failed (0: it did not) and at which word, the float
 ;;;; environment it took (ENV, its place in the host list), if it has float
 ;;;; instructions (FLOATS), how many instructions it relaxed (RELAXED),
@@ -24,7 +25,8 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun low-xl-programs ()
-    "(name harness . items): the tests' programs, then the refused ones, then SM53XLA's (harness 2)"
+    "(name harness . items): the tests' programs, then the refused ones, then SM53XLA's (harness 2), then
+     SM53XLF's (harness 3)"
     (append (mapcar (lambda (p) (list* (car p) 1 (cdr p))) (xl-programs))
             (mapcar (lambda (p) (list* (concatenate 'string (car p) "-stage") 0 (cdr p))) (xl-programs))
             (list (list* "flow" 1 '((mov32i :rd 1 :imm32 1) (bra :target 8) (exit)))
@@ -40,7 +42,8 @@
                   (list* "crs" 1 '((sync) (exit)))
                   (list* "crs-deep" 1 (append (loop repeat 17 collect '(ssy :target (:to :e))) '(:e (exit))))
                   (list* "trap" 1 '((bra :target 0 :cbuf-form 1) (exit))))
-            (mapcar (lambda (p) (list* (car p) 2 (cdr p))) (xla-programs))))
+            (mapcar (lambda (p) (list* (car p) 2 (cdr p))) (xla-programs))
+            (mapcar (lambda (p) (list* (car p) 3 (cdr p))) (xlf-programs))))
   (defun low-xl-words ()
     "each program's words, then a program whose second word no encoding matches, one list"
     (append (loop for p in (low-xl-programs) append (xl-program (cddr p)))
@@ -55,6 +58,8 @@
 (declaim (type sm53xl-xl *low-xl*))
 (defvar *low-xla* (make-sm53xla-xl))
 (declaim (type sm53xla-xl *low-xla*))
+(defvar *low-xlf* (make-sm53xlf-xl))
+(declaim (type sm53xlf-xl *low-xlf*))
 (defvar *low-io* (make-sm53io-xl))
 (declaim (type sm53io-xl *low-io*))
 
@@ -88,19 +93,27 @@
 
 (defun low-xl-run (name at n harness)
   "the program of N words from word AT of *LOW-XL-WORDS*, translated: by SM53XL in the harness
-   (HARNESS 1) or as a stage (0), by SM53XLA in the harness (2)"
+   (HARNESS 1) or as a stage (0), by SM53XLA in the harness (2), by SM53XLF in the harness (3)"
   (declare (type u32 at n harness))
-  (if (= harness 2)
+  (cond
+    ((= harness 2)
       (let ((x *low-xla*))
         (dotimes (i n) (setf (aref (sm53xla-code x) i) (aref *low-xl-words* (+ at i))))
         (let ((m (sm53xla-translate x n 0 1)))
           (low-xl-report name m (sm53xla-words x) (sm53xla-why x) (sm53xla-fail-pc x) (sm53xla-env x)
-                         (sm53xla-floats x) (sm53xla-relaxed x) (sm53xla-fallback x))))
+                         (sm53xla-floats x) (sm53xla-relaxed x) (sm53xla-fallback x)))))
+    ((= harness 3)
+      (let ((x *low-xlf*))
+        (dotimes (i n) (setf (aref (sm53xlf-code x) i) (aref *low-xl-words* (+ at i))))
+        (let ((m (sm53xlf-translate x n 0 1)))
+          (low-xl-report name m (sm53xlf-words x) (sm53xlf-why x) (sm53xlf-fail-pc x) (sm53xlf-env x)
+                         (sm53xlf-floats x) (sm53xlf-relaxed x) (sm53xlf-fallback x)))))
+    (t
       (let ((x *low-xl*))
         (dotimes (i n) (setf (aref (sm53xl-code x) i) (aref *low-xl-words* (+ at i))))
         (let ((m (sm53xl-translate x n 0 harness)))
           (low-xl-report name m (sm53xl-words x) (sm53xl-why x) (sm53xl-fail-pc x) (sm53xl-env x)
-                         (sm53xl-floats x) (sm53xl-relaxed x) (sm53xl-fallback x))))))
+                         (sm53xl-floats x) (sm53xl-relaxed x) (sm53xl-fallback x)))))))
 
 (defun low-xl-reconverge (name at n)
   "the program of N words from word AT, a stage that declares MaximallyReconvergesKHR"

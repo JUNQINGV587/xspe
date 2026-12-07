@@ -263,6 +263,14 @@ they belong to.
 - **[FLOATCTL]** The Khronos Group. *SPV_KHR_float_controls*, SPIR-V
   extension, revision 4 (the revision the GT 1030's driver reports, [GT1030]).
   The SignedZeroInfNanPreserve execution mode translated RSX programs declare.
+- **[SPVFMA]** The Khronos Group. *SPV_KHR_fma*, SPIR-V extension, and
+  *VK_KHR_shader_fma*, Vulkan extension (Vulkan-Headers `v1.4.367`):
+  OpFmaKHR (capability FMAKHR), "fused multiply add, (Operand 1 * Operand
+  2) + Operand 3", which the Vulkan extension says gives correctly rounded
+  results, where GLSL.std.450 Fma "is not guaranteed to be a fused
+  operation". A device takes it where VkPhysicalDeviceShaderFmaFeaturesKHR's
+  shaderFmaFloat32 is true. OpFmaKHR in src/isa/spirv/flt.lisp, the fused
+  hosts of src/isel/spv.lisp.
 - **[SRGB]** IEC 61966-2-1:1999, *Multimedia systems and equipment – Colour
   measurement and management – Default RGB colour space – sRGB*. The sRGB
   transfer functions of src/core/shade.lisp and the PKG/UPG and texture sRGB

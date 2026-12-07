@@ -134,11 +134,14 @@
 ;;;; float instruction (NAME-FLOATS). DEVICE-MODES (default all three:
 ;;;; :nan-preserve :denorm-preserve :denorm-flush) are the modes the device
 ;;;; has: an :exact host that needs a missing one is dropped at build time;
-;;;; an :any-nan host is kept and NAME-MODES-MISSING set. NAME-ENV is the
-;;;; host the program took (its place in HOSTS); NAME-RELAXED counts the
-;;;; instructions it wrote under :any-nan whose meaning the policy relaxed
-;;;; (a NaN's payload, FAPPROX; an instruction counts once for each time it
-;;;; is written).
+;;;; an :any-nan host is kept and NAME-MODES-MISSING set. A fused host
+;;;; (spv.lisp, -fma: OpFmaKHR, [SPVFMA]) needs :fma, the device's
+;;;; shaderFmaFloat32: without it the host is dropped under both policies,
+;;;; and its modules declare FMAKHR. NAME-ENV is the host the program took
+;;;; (its place in HOSTS); NAME-RELAXED counts the instructions it wrote
+;;;; under :any-nan whose meaning the policy relaxed (a NaN's payload,
+;;;; FAPPROX, an FFMA on a host with no OpFmaKHR; an instruction counts once
+;;;; for each time it is written).
 
 (in-package :isel)
 
@@ -248,13 +251,15 @@
     "the hosts the translator tries, in order: (name table fenv policy
      missing) each. A host whose modules declare a mode DEVICE-MODES lacks
      is dropped under :exact (mle), kept with MISSING 1 under :any-nan
-     (hle); with none left, :spv-scalar (no float)"
+     (hle); a fused host (OpFmaKHR) is dropped under both when DEVICE-MODES
+     has no :fma; with none left, :spv-scalar (no float)"
     (or (loop for h in hosts
               for table = (isel-host h)
               for fenv = (getf table :fenv)
               for policy = (getf table :policy :exact)
               for missing = (set-difference (spvxl-modes fenv) device-modes)
-              unless (and missing (eq policy :exact))
+              unless (or (and missing (eq policy :exact))
+                         (and (getf fenv :fma) (not (member :fma device-modes))))
                 collect (list h table fenv policy (if missing 1 0)))
         (list (list :spv-scalar (isel-host :spv-scalar) nil :exact 0)))))
 
@@ -299,7 +304,8 @@
              (made nil) (arms nil))
         (loop for e in entries for tl in all-tilings for k from 0
               do (let* ((variants (cdr (assoc (car x) tl)))
-                        (relaxed (and (eq (fourth e) :any-nan) (spv-relaxed-p (insn-body insn) pkg)))
+                        (relaxed (and (eq (fourth e) :any-nan)
+                                      (spv-relaxed-p (insn-body insn) pkg (not (getf (third e) :fma)))))
                         (old (assoc variants made :test #'equal))
                         (fn (cond ((null variants) nil)
                                   (old (cdr old))
@@ -795,6 +801,9 @@
                    (case env ,@(loop for e in entries for k from 0
                                      collect `(,k ,(case (getf (third e) :denorm) (:preserve 1) (:flush 2) (t 0))))
                      (otherwise 0))
+                   (isa.spirv::sps-fma sh)
+                   (case env ,@(loop for e in entries for k from 0 collect `(,k ,(if (getf (third e) :fma) 1 0)))
+                     (otherwise 0))
                    (,(s "MODES-MISSING") x)
                    (case env ,@(loop for e in entries for k from 0 collect `(,k ,(fifth e))) (otherwise 0))
                    (,(s "RELAXED") x) 0)
@@ -824,7 +833,8 @@
                (isa.spirv::sps-begin-function sh fini)
                (if (= harness 1) (,(s "HARNESS-IO") x 1) (,(s "OUTPUTS") x)))
              (when (= (,(s "FLOATS") x) 0)
-               (setf (isa.spirv::sps-nan-preserve sh) 0 (isa.spirv::sps-denorm sh) 0 (,(s "MODES-MISSING") x) 0))
+               (setf (isa.spirv::sps-nan-preserve sh) 0 (isa.spirv::sps-denorm sh) 0 (isa.spirv::sps-fma sh) 0
+                     (,(s "MODES-MISSING") x) 0))
              (let ((k (isa.spirv::sps-finish sh (,(s "WORDS") x))))
                (setf (,(s "COUNT") x) (if (= (,(s "WHY") x) 0) k 0))
                (,(s "COUNT") x))))

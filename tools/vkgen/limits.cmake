@@ -19,7 +19,8 @@ set(feature_structs
     VkPhysicalDeviceFeatures VkPhysicalDeviceVulkan11Features VkPhysicalDeviceVulkan12Features
     VkPhysicalDeviceVulkan13Features VkPhysicalDeviceVulkan14Features
     VkPhysicalDeviceCustomBorderColorFeaturesEXT VkPhysicalDeviceDepthClipEnableFeaturesEXT
-    VkPhysicalDeviceColorWriteEnableFeaturesEXT VkPhysicalDeviceProvokingVertexFeaturesEXT)
+    VkPhysicalDeviceColorWriteEnableFeaturesEXT VkPhysicalDeviceProvokingVertexFeaturesEXT
+    VkPhysicalDeviceShaderFmaFeaturesKHR)
 set(limit_structs
     VkPhysicalDeviceLimits VkPhysicalDeviceVulkan11Properties VkPhysicalDeviceVulkan12Properties
     VkPhysicalDeviceVulkan13Properties VkPhysicalDeviceVulkan14Properties

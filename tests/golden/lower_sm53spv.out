@@ -39,6 +39,9 @@ crs words 0 why 13 at 1 env 0 floats 0 relaxed 0 fallback 0 hash CBF29CE48422232
 crs-deep words 0 why 13 at 22 env 0 floats 0 relaxed 0 fallback 0 hash CBF29CE484222325
 trap words 0 why 12 at 1 env 0 floats 0 relaxed 0 fallback 0 hash CBF29CE484222325
 mufu words 5349 why 0 at 0 env 0 floats 1 relaxed 8 fallback 0 hash EEA4D996DA9D296D
+ffma-split words 5212 why 0 at 0 env 0 floats 1 relaxed 2 fallback 0 hash 4ECFEF092DDDC3DC
+ffma-fused words 5343 why 0 at 0 env 1 floats 1 relaxed 0 fallback 0 hash A6CE84BBA6DA3D6F
+ffma-fused-ftz words 5171 why 0 at 0 env 0 floats 1 relaxed 0 fallback 0 hash 09587BFB64A83F63
 encoding words 0 why 1 at 1 env 0 floats 0 relaxed 0 fallback 0 hash CBF29CE484222325
 io-vertex words 674 why 0 at 0 env 1 floats 1 relaxed 0 fallback 0 hash FFF2920C6D2BCE12
   banks 0000000000000003 units 00000000 FFFFFFFF FFFFFFFF FFFFFFFF FFFFFFFF
