@@ -1,0 +1,3 @@
+3DSTATE_VF's field Geometry Distribution Enable on gen 90:
+ctil: <src>/src/isa/i915/genxml.lisp:<line>: 3DSTATE_VF has no field "Geometry Distribution Enable" (its fields: "DWord Length" "Indexed Draw Cut Index Enable" "Component Packing Enable" "Sequential Draw Cut Index Enable" "3D Command Sub Opcode" "3D Command Opcode" "Command SubType" "Command Type" "Cut Index"): (ERROR "~A has no field ~S (its fields: ~{~S~^ ~})" (FIRST SPEC) FIELD (MAPCAR #'FIRST (I915-SPEC-FIELDS SPEC)))
+[exit 1]

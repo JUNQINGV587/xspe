@@ -1,0 +1,3 @@
+COMPUTE_WALKER on gen 90:
+ctil: <src>/src/isa/i915/genxml.lisp:<line>: the command COMPUTE_WALKER does not exist on gen 90 (it exists on gen 125): (ERROR "the ~A ~A does not exist on gen ~D (it exists on gen~{ ~D~})" (I915-KIND-TEXT KIND) NAME GEN (SORT (COPY-LIST (REDUCE #'APPEND (MAPCAR (LAMBDA (F) (GETF (SECOND F) :GENS)) ALL))) #'<))
+[exit 1]

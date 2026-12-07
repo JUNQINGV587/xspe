@@ -1,0 +1,62 @@
+;;;; eu.lisp - the EU's encoding on the model: its fields, its opcodes, fields written and read back.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; 1. The encoding's fields of each kind, with their ranges.
+;;;; 2. Every opcode the encoding has, its number, its format and sources; each number names one opcode
+;;;;    (i915-op-of-hw), and the opcodes the encoding has none of.
+;;;; 3. Every field of every kind written with all its bits set, with a pattern, and read back
+;;;;    (i915-eu-put, i915-eu-get), the ranges' order (the first the most significant) seen on the
+;;;;    fields of more than one range; the run-time macros on an add.
+
+(in-package :isa.i915)
+
+(format t "model ~(~A~): the ~A encoding~%" (i915-model) (i915-encoding))
+
+;;; 1. the fields
+
+(dolist (k '(:fields :sub-fields :compact-fields))
+  (let ((fs (getf (rest (i915-encoding-spec (i915-encoding))) k)))
+    (format t "~%~(~A~) (~D):~%" k (length fs))
+    (dolist (f fs)
+      (format t "  ~A~{ ~{~D..~D~}~}~%" (first f) (mapcar (lambda (r) (list (first r) (second r))) (rest f))))))
+
+;;; 2. the opcodes
+
+(let ((here nil) (none nil))
+  (dolist (o (reverse *i915-ops*))
+    (if (assoc (i915-encoding) (getf (rest o) :hw) :test #'string=)
+        (push o here)
+        (push (first o) none)))
+  (format t "~%opcodes (~D):~%" (length here))
+  (dolist (o (reverse here))
+    (let ((n (i915-op-hw (first o))))
+      (format t "  ~3D ~A, ~A, ~D source~:[s~;~]~@[ ~(~A~)~]~:[, its number names ~A~;~]~%" n (first o)
+              (getf (rest o) :format) (getf (rest o) :srcs) (= (getf (rest o) :srcs) 1) (getf (rest o) :props)
+              (string= (i915-op-of-hw n) (first o)) (i915-op-of-hw n))))
+  (format t "none in ~A:~{ ~A~}~%" (i915-encoding) (reverse none)))
+
+;;; 3. fields written and read back
+
+(let ((n 0) (bad 0))
+  (dolist (k '(:fields :sub-fields :compact-fields))
+    (dolist (f (getf (rest (i915-encoding-spec (i915-encoding))) k))
+      (let ((w (i915-eu-width (rest f))))
+        (dolist (v (list (1- (ash 1 w)) (ldb (byte w 0) #x5A3C96E1F00F1234) 1))
+          (destructuring-bind (lo hi) (i915-eu-put (list (list (first f) v)) k)
+            (incf n)
+            (unless (= (i915-eu-get (first f) lo hi k) v)
+              (incf bad)
+              (format t "~A ~A: ~X read back as ~X~%" k (first f) v (i915-eu-get (first f) lo hi k))))))))
+  (format t "~%~D fields written and read back, ~D wrong~%" n bad))
+
+;; a field of several ranges: its value's high bits in the first range
+(let ((f (find-if (lambda (f) (cddr f)) (getf (rest (i915-encoding-spec (i915-encoding))) :fields))))
+  (when f
+    (destructuring-bind (lo hi) (i915-eu-put (list (list (first f) 1)) :fields)
+      (format t "~A = 1: lo ~16,'0X hi ~16,'0X (bit ~D, the last range's lowest)~%" (first f) lo hi
+              (second (first (last (rest f))))))))
+
+(format t "add, DEBUG_CONTROL 1: lo ~16,'0X hi ~16,'0X; its opcode read back ~D (~A)~%"
+        (i915-eu-word :lo "add" ("DEBUG_CONTROL" 1)) (i915-eu-word :hi "add" ("DEBUG_CONTROL" 1))
+        (i915-eu-opcode (i915-eu-word :lo "add" ("DEBUG_CONTROL" 1)))
+        (i915-op-of-hw (i915-eu-opcode (i915-eu-word :lo "add" ("DEBUG_CONTROL" 1)))))

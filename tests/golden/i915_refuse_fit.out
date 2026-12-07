@@ -1,0 +1,3 @@
+3DSTATE_VF's 1-bit Indexed Draw Cut Index Enable given 2:
+ctil: <src>/src/isa/i915/genxml.lisp:<line>: 3DSTATE_VF.Indexed Draw Cut Index Enable holds 1 bit: 2 does not fit: (ERROR "~A.~A holds ~D bit~A: ~D does not fit" OWNER NAME W (IF (= W 1) "" "s") VALUE)
+[exit 1]

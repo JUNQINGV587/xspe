@@ -1,0 +1,3 @@
+3D_Compare_Function's value SOMETIMES:
+ctil: <src>/src/isa/i915/genxml.lisp:<line>: the enum 3D_Compare_Function has no value SOMETIMES on gen 90 (its values: ALWAYS NEVER LESS EQUAL LEQUAL GREATER NOTEQUAL GEQUAL): (ERROR "the enum ~A has no value ~A on gen ~D (its values: ~{~A~^ ~})" ENUM VALUE GEN (MAPCAR #'FIRST (CDDR E)))
+[exit 1]

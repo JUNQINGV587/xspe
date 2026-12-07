@@ -1,0 +1,3 @@
+dp4a in the Pre_Xe encoding:
+ctil: <src>/src/isa/i915/defeu.lisp:<line>: the EU opcode dp4a does not exist in the Pre_Xe encoding (it does in Xe Xe2 Xe3P Xe3P_64bit): (ERROR "the EU opcode ~A does not exist in the ~A encoding (it does in~{ ~A~})" NAME ENCODING (MAPCAR #'FIRST (GETF (REST (I915-OP-SPEC NAME)) :HW)))
+[exit 1]

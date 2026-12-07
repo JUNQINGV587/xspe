@@ -1,0 +1,45 @@
+DRM_IOCTL_VERSION: Linux C0406400, FreeBSD C0406400
+DRM_IOCTL_GEM_CLOSE: Linux 40086409, FreeBSD 80086409
+DRM_IOCTL_I915_GETPARAM: Linux C0106446, FreeBSD C0106446
+DRM_IOCTL_I915_GEM_BUSY: Linux C0086457, FreeBSD C0086457
+DRM_IOCTL_I915_GEM_CREATE: Linux C010645B, FreeBSD C010645B
+DRM_IOCTL_I915_GEM_SET_DOMAIN: Linux 400C645F, FreeBSD 800C645F
+DRM_IOCTL_I915_GEM_MMAP_OFFSET: Linux C0206464, FreeBSD C0206464
+DRM_IOCTL_I915_GEM_EXECBUFFER2: Linux 40406469, FreeBSD 80406469
+DRM_IOCTL_I915_GEM_EXECBUFFER2_WR: Linux C0406469, FreeBSD C0406469
+DRM_IOCTL_I915_GEM_WAIT: Linux C010646C, FreeBSD C010646C
+DRM_IOCTL_I915_GEM_CONTEXT_CREATE_EXT: Linux C010646D, FreeBSD C010646D
+DRM_IOCTL_I915_GEM_CONTEXT_DESTROY: Linux 4008646E, FreeBSD 8008646E
+DRM_IOCTL_I915_REG_READ: Linux C0106471, FreeBSD C0106471
+DRM_IOCTL_I915_GEM_USERPTR: Linux C0186473, FreeBSD C0186473
+DRM_IOCTL_I915_GEM_CONTEXT_GETPARAM: Linux C0186474, FreeBSD C0186474
+DRM_IOCTL_I915_GEM_CONTEXT_SETPARAM: Linux C0186475, FreeBSD C0186475
+DRM_IOCTL_I915_QUERY: Linux C0106479, FreeBSD C0106479
+DRM_IOCTL_I915_GEM_VM_CREATE: Linux C010647A, FreeBSD C010647A
+DRM_IOCTL_I915_GEM_VM_DESTROY: Linux 4010647B, FreeBSD 8010647B
+DRM_IOCTL_I915_GEM_CREATE_EXT: Linux C018647C, FreeBSD C018647C
+drm_version: 64 bytes version_major@0 version_minor@4 version_patchlevel@8 name_len@16 name@24 date_len@32 date@40 desc_len@48 desc@56
+drm_gem_close: 8 bytes handle@0 pad@4
+drm_i915_getparam: 16 bytes param@0 value@8
+i915_user_extension: 32 bytes next_extension@0 name@8 flags@12 rsvd@16
+drm_i915_gem_create: 16 bytes size@0 handle@8 pad@12
+drm_i915_gem_create_ext: 24 bytes size@0 handle@8 flags@12 extensions@16
+drm_i915_gem_create_ext_memory_regions: 48 bytes base@0 pad@32 num_regions@36 regions@40
+i915_engine_class_instance: 4 bytes engine_class@0 engine_instance@2
+drm_i915_gem_mmap_offset: 32 bytes handle@0 pad@4 offset@8 flags@16 extensions@24
+drm_i915_gem_set_domain: 12 bytes handle@0 read_domains@4 write_domain@8
+drm_i915_gem_exec_object2: 56 bytes handle@0 relocation_count@4 relocs_ptr@8 alignment@16 offset@24 flags@32 rsvd1@40 rsvd2@48
+drm_i915_gem_execbuffer2: 64 bytes buffers_ptr@0 buffer_count@8 batch_start_offset@12 batch_len@16 dr1@20 dr4@24 num_cliprects@28 cliprects_ptr@32 flags@40 rsvd1@48 rsvd2@56
+drm_i915_gem_busy: 8 bytes handle@0 busy@4
+drm_i915_gem_wait: 16 bytes bo_handle@0 flags@4 timeout_ns@8
+drm_i915_gem_context_create_ext: 16 bytes ctx_id@0 flags@4 extensions@8
+drm_i915_gem_context_destroy: 8 bytes ctx_id@0 pad@4
+drm_i915_gem_context_param: 24 bytes ctx_id@0 size@4 param@8 value@16
+drm_i915_gem_context_create_ext_setparam: 56 bytes base@0 param@32
+drm_i915_gem_vm_control: 16 bytes extensions@0 flags@8 vm_id@12
+drm_i915_gem_userptr: 24 bytes user_ptr@0 user_size@8 flags@16 handle@20
+drm_i915_reg_read: 16 bytes offset@0 val@8
+drm_i915_query_item: 24 bytes query_id@0 length@8 flags@12 data_ptr@16
+drm_i915_query: 16 bytes num_items@0 flags@4 items_ptr@8
+42 constants; I915_EXEC_RENDER 1, I915_EXEC_NO_RELOC 800, the macros: 40406469 80406469
+[exit 0]
