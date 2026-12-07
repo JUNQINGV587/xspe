@@ -133,7 +133,7 @@ The fields named are checked against the database on the model's chip (the a8xx 
   (`mkrd.c`), decoded, and every value must read, field by field, as the database says
   (`adreno_plan_*`: `RB_DEPTH_CNTL: { Z_TEST_ENABLE | Z_WRITE_ENABLE | ZFUNC = FUNC_LEQUAL }`).
 
-Described so far, 109 registers in eleven state groups: cull mode and front face (GRAS_SU_CNTL), depth
+Described so far, 109 registers in ten state groups: cull mode and front face (GRAS_SU_CNTL), depth
 test, write and compare (RB_DEPTH_CNTL), the stencil test and both faces' compare and operations
 (RB_STENCIL_CNTL), scissor 0 (GRAS_SC_SCREEN_SCISSOR[0]), each colour target's blend (RB_MRT[i].CONTROL:
 the enable, the write mask; BLEND_CONTROL: the factors and operations) and memory (BASE, a 64-bit
