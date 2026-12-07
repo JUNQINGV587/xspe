@@ -37,11 +37,12 @@
 ;;;;     Detached), each voice's (audrdsp.lisp: the samples played and the
 ;;;;     wave buffers consumed), each effect's (Used while enabled, else
 ;;;;     Removed) and, from revision 5, the rendering info with the frames
-;;;;     rendered. The kit decodes no sample here, so each renderer plays
-;;;;     silence, and no circular buffer sink moves (its out is 0).
+;;;;     rendered. Each sink's out is its circular buffer's last position
+;;;;     but one (audrdsp.lisp).
 ;;;;   * The audio frame is 5 ms of the virtual clock (services-tick): each
-;;;;     frame renders one frame of each started renderer (its voices use up
-;;;;     their wave buffers, audrdsp.lisp) and signals each renderer's event,
+;;;;     frame renders one frame of each started renderer (audrdsp.lisp: its
+;;;;     voices decoded, resampled and mixed, then its sinks), gives the
+;;;;     device sinks' sum to the host at 48 kHz, and signals each event,
 ;;;;     as ScarletNX's audio clock does with its one event. Behind by more
 ;;;;     than 10 frames, the clock starts again from now. A renderer takes
 ;;;;     one of 8 slots for its voices; a ninth open is OperationFailed.
@@ -328,7 +329,8 @@
              (declare (type (unsigned-byte 32) o))
              (if (= o obj-max)
                  rc-out-of-handles
-                 (let ((e (if (= manual 1) event-max (event-new 0))) (k (ard-open rate frame voices)))
+                 (let ((e (if (= manual 1) event-max (event-new 0)))
+                       (k (ard-open rate frame buffers submixes voices sinks (wr32 (+ params 36)) (wr32 (+ params 40)))))
                    (declare (type (unsigned-byte 32) e k))
                    (setf (aref *ar-slot* o) k)
                    (cond
@@ -348,8 +350,6 @@
                             (aref *ar-effects* o) effects (aref *ar-sinks* o) sinks (aref *ar-limit* o) 100
                             (aref *ar-drop* o) audio-volume-one (aref *ar-work* o) work
                             (aref *ar-work-size* o) work-size (aref *ar-frames* o) 0)
-                      (when (ipc-say-once #x41520001)
-                        (ipc-say 1 "audren: no sample is decoded here, each renderer plays silence"))
                       (setq *ar-made* (+ o 1))
                       rc-ok)))))))))
 
@@ -386,6 +386,8 @@
                    (/= h5 (* effects #xC0)) (/= h7 (* sinks #x140)))
                rc-audio-invalid-update-info)
               ((> total out-size) rc-audio-insufficient-buffer)
+              ;; the revision and the splitters are taken before the mixes are checked, as ScarletNX does
+              ((progn (ard-begin (aref *ar-slot* o) rev (+ effs h5) h9) nil) rc-ok)
               ;; from revision 7 the mixes have a header of 32 bytes with their count
               ((and (>= revn 7)
                     (or (< h6 #x20) (/= h6 (+ #x20 (* (wr32 (+ mixes 4)) #x930)))))
@@ -406,15 +408,24 @@
                  (let ((st (wr32 (+ pools (* i #x20) #x10))))
                    (declare (type (unsigned-byte 32) st))
                    (ww32 (+ out #x40 (* i #x10)) (cond ((= st 4) 5) ((= st 2) 3) (t st)))))
-               ;; the voices (audrdsp.lisp), each with its out: the samples played and the wave buffers consumed
+               ;; the voice channel resources, then the voices (audrdsp.lisp), each with its out: the samples
+               ;; played and the wave buffers consumed
                (let ((k (aref *ar-slot* o)) (vin (+ pools h2 h4)) (v2 (if (>= revn 15) 1 0)))
                  (declare (type (unsigned-byte 32) k v2) (type (unsigned-byte 64) vin))
+                 (dotimes (i voices) (ard-res-update k i (+ pools h2 (* i #x70))))
                  (dotimes (i voices)
-                   (ard-voice-update k i (+ vin (* i voice-size)) (+ out #x40 o-mp (* i #x10)) v2)))
-               ;; the effects: Used (3) while enabled, else Removed (4)
-               (dotimes (i effects)
-                 (ww8 (+ out #x40 o-mp o-vo (* i eff-out)) (if (/= (wr8 (+ effs (* i #xC0) 2)) 0) 3 4)))
-               ;; the sinks' outs stay 0: no circular buffer moves. The rendering info: the frames rendered
+                   (ard-voice-update k i (+ vin (* i voice-size)) (+ out #x40 o-mp (* i #x10)) v2))
+                 ;; the effects: Used (3) while enabled, else Removed (4). None is rendered
+                 (dotimes (i effects)
+                   (let ((on (wr8 (+ effs (* i #xC0) 2))))
+                     (declare (type (unsigned-byte 32) on))
+                     (when (/= on 0) (ard-effect-said (wr8 (+ effs (* i #xC0)))))
+                     (ww8 (+ out #x40 o-mp o-vo (* i eff-out)) (if (/= on 0) 3 4))))
+                 (ard-mixes-update k mixes h6 revn)
+                 ;; the sinks, each with its out: a circular buffer's write offset two frames before
+                 (dotimes (i sinks)
+                   (ard-sink-update k i (+ mixes h6 (* i #x140)) (+ out #x40 o-mp o-vo o-ef (* i #x20)))))
+               ;; the rendering info: the frames rendered
                (when (/= o-ri 0) (ww64 (+ out (- total o-ri)) (aref *ar-frames* o)))
                rc-ok)))))
 
@@ -424,12 +435,15 @@
   (declare (type (unsigned-byte 64) now))
   (dotimes (k (+ audren-behind-max 1))
     (when (>= now *audren-next*)
+      (ard-host-begin)
       (dotimes (o 128)
         (when (= (aref *ar-open* o) 1)
           (when (= (aref *ar-state* o) audren-started)
             (ard-frame (aref *ar-slot* o))
+            (ard-host-add (aref *ar-slot* o))
             (setf (aref *ar-frames* o) (wrap 64 (+ (aref *ar-frames* o) 1))))
           (event-signal (aref *ar-ev* o))))
+      (ard-host-end)
       (setq *audren-next* (+ *audren-next* audren-frame-us))
       (when (> now (+ *audren-next* (* audren-behind-max audren-frame-us)))
         (setq *audren-next* (+ now audren-frame-us)))))

@@ -44,7 +44,6 @@ GetWorkBufferSize REVA: C0299
 ok: REVA (17): InvalidRevision
 
 ---- the renderers
-audren: no sample is decoded here, each renderer plays silence
 OpenAudioRenderer: 0 handles 38006
 ok: OpenAudioRenderer REV8: an IAudioRenderer
 GetSampleRate: 0 0000BB80
@@ -65,6 +64,7 @@ ok: 1.0 at first
 SetVoiceDropParameter 0.5: 0
 GetVoiceDropParameter: 0 3F000000
 ok: 0.5 kept
+audren: effects are not rendered here (effect type 0): the mix is dry
 RequestUpdate REV8: 0
 ok: REV8: the header, the pools' and effects' states, no frame
 RequestUpdateAuto REV8: 0
@@ -147,6 +147,27 @@ ok: B: the first update: the voice channels
 RequestUpdate, B: after 3 frames: 0
 ok: B: after 3 frames: the voices' outs
 ok: B: after 3 frames: the voice channels
+
+---- the mix
+OpenAudioRenderer: 0 handles 7000D
+ok: OpenAudioRenderer
+Start: 0
+RequestUpdate, C1: the first update: 0
+ok: C1: the first update
+ok: C1: frames 1 to 3
+RequestUpdate, C1: after 3 frames: 0
+ok: C1: after 3 frames
+ok: C1: frames 4 to 6
+RequestUpdate, C1: after 6 frames: 0
+ok: C1: after 6 frames
+ok: C1: the circular buffer's words
+ok: the resampler's tables, summed by weight
+OpenAudioRenderer: 0 handles 7800E
+ok: OpenAudioRenderer
+Start: 0
+RequestUpdate, C2: the first update: 0
+ok: C2: the first update
+ok: C2: frames 1 to 4
 
 ---- hwopus
 sm GetServiceHandle hwopus: 0

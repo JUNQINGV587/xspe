@@ -876,12 +876,19 @@ they belong to.
   copyright 2025-2026 Eden Emulator Project, 2019-2022 yuzu Emulator
   Project, GPL-2.0-or-later) (src/sys/horizon/service/audio.lisp); and
   of the DSP, `audren_dsp.c`'s update_voice, take_wave, voice_prepare,
-  voice_channel (its decode only counted), end_wave and audren_frame's
-  walk of the voices (ported from Eden's
-  `src/audio_core/renderer/voice/voice_info.cpp`,
-  `renderer/command/data_source/decode.cpp` and
-  `renderer/command/resample/resample.cpp`, copyright 2025-2026 Eden
-  Emulator Project, 2019-2022 yuzu Emulator Project, GPL-2.0-or-later)
+  voice_channel, end_wave, decode_pcm, decode_adpcm, make_lut and
+  bessel_i0 (the resampler's tables), resample, the voice biquads,
+  play_voice and send_ramp, update_splitters, the mix and sink updates,
+  sort_mixes and tsort, mix_to_splitter, sink_frame (the device sink's
+  downmix and the circular buffer sink) and audren_frame (ported from
+  Eden's `src/audio_core/renderer/voice/voice_info.cpp`,
+  `renderer/command/data_source/decode.cpp`,
+  `renderer/command/resample/resample.cpp`,
+  `renderer/command/effect/biquad_filter.cpp`,
+  `renderer/command/mix/`, `renderer/command/sink/`,
+  `renderer/mix/mix_context.cpp`, `renderer/splitter/` and
+  `renderer/sink/`, copyright 2025-2026 Eden Emulator Project, 2019-2022
+  yuzu Emulator Project, GPL-2.0-or-later)
   (src/sys/horizon/service/audrdsp.lisp).
   The NVN HLE layer (src/sys/nx/nvn): at commit
   `c2057750a376efca3f983cdadb2c5ad6b060ab1f`, `docs/layers/gpu/nvn.md`,
