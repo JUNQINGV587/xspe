@@ -14,3 +14,6 @@
   (format t "a VR read in a LET binding, viewed: ~S~%"
           (guest-state-view 'isa.ppc::ppu body :slots *ppu-slots* :files '(fpr vr) :fpr-compat t))
   (format t "VSCR read in a LET binding: unnamed state ~S~%" (and (guest-unnamed-state-p vscr *ppu-slots* '(fpr vr)) t)))
+;; a quadword's bytes reversed and shifted down (the Cell's lvrx): the bytes shifted out of the top read as 0
+(format t "a reversed quadword shifted down 3 bytes, as a byte gather: ~S~%"
+        (x86-gather-map '(ash (bswap 128 (:rf isa.ppc::vr isa.ppc::va)) -24)))

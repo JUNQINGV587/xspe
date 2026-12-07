@@ -146,11 +146,12 @@
               (unless (and (integerp w) (integerp n) (<= (+ p s) w)) (throw 'not-lanes nil))
               (let ((q (mod (- p n) w)))
                 (if (<= (+ q s) w) (fld y q s) (throw 'not-lanes nil)))))
-           ;; a byte swap: byte k of n bits is byte n/8 - 1 - k
+           ;; a byte swap: byte k of n bits is byte n/8 - 1 - k; a byte from n up is 0 (a swapped quadword
+           ;; shifted down, the Cell's lvrx)
            (bswap
             (let ((n (second x)))
-              (unless (and (integerp n) (= (mod p 8) 0) (= s 8) (< p n)) (throw 'not-lanes nil))
-              (fld (third x) (- n 8 p) 8)))
+              (unless (and (integerp n) (= (mod p 8) 0) (= s 8)) (throw 'not-lanes nil))
+              (if (>= p n) 0 (fld (third x) (- n 8 p) 8))))
            (if (let ((c (x86-lane-scalar (second x) vecs imms)))
                  ;; a test the operands decide (a constant control's bit)
                  (if (or (member c '(t nil)) (and (consp c) (not (free-symbols-p c))))
@@ -1659,6 +1660,11 @@
                   ;; Cell's lvlx): ctrl[k] = wrap8(0x7F - k + n) (bit 7 set when k < n)
                   (cons (lambda (k v) (logand (+ (- #x7F k) v) 255))
                         `(vmap 8 (lambda (i s) (wrap 8 (+ i s))) ,(loop for k below 16 sum (ash (- #x7F k) (* 8 k)))
+                               (vsplat 8 ,n)))
+                  ;; reversed, then shifted right by n (lvrx, n 16 less the offset): ctrl[k] = wrap8(15 - k - n)
+                  ;; (bit 7 set when k + n > 15)
+                  (cons (lambda (k v) (logand (- 15 k v) 255))
+                        `(vmap 8 (lambda (i s) (wrap 8 (- i s))) ,(loop for k below 16 sum (ash (- 15 k) (* 8 k)))
                                (vsplat 8 ,n)))))
                (best nil) (best-plan nil))
           (dolist (gt (x86-gather-tiles) (values best best-plan))
