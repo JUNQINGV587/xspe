@@ -9,7 +9,7 @@ intel486:
   mov.r32.r/m32 on intel486: load, latency 1, reciprocal throughput 1, 1001 units
   bswap.r32 on intel486: alu, latency 1, reciprocal throughput 1, 1001 units
   fldcw.m2byte on intel486: fldcw, latency 4, reciprocal throughput 4, 4004 units
-  747 forms of the model priced, 172 of them as :libm (no class)
+  753 forms of the model priced, 178 of them as :libm (no class)
 p5:
   add.r/m32.r32 on p5: alu, latency 1, reciprocal throughput 0.5, 501 units
   lea.r32.m on p5: lea, latency 1, reciprocal throughput 0.5, 501 units
@@ -21,7 +21,7 @@ p5:
   mov.r32.r/m32 on p5: load, latency 1, reciprocal throughput 0.5, 501 units
   bswap.r32 on p5: alu, latency 1, reciprocal throughput 0.5, 501 units
   fldcw.m2byte on p5: fldcw, latency 8, reciprocal throughput 8, 8008 units
-  747 forms of the model priced, 172 of them as :libm (no class)
+  753 forms of the model priced, 178 of them as :libm (no class)
 p6:
   add.r/m32.r32 on p6: alu, latency 1, reciprocal throughput 0.5, 501 units
   lea.r32.m on p6: lea, latency 1, reciprocal throughput 1, 1001 units
@@ -33,6 +33,6 @@ p6:
   mov.r32.r/m32 on p6: load, latency 3, reciprocal throughput 1, 1003 units
   bswap.r32 on p6: alu, latency 1, reciprocal throughput 0.5, 501 units
   fldcw.m2byte on p6: fldcw, latency 10, reciprocal throughput 10, 10010 units
-  747 forms of the model priced, 172 of them as :libm (no class)
+  753 forms of the model priced, 178 of them as :libm (no class)
 p5: add 501 units, setcc 1001 units
 [exit 0]
