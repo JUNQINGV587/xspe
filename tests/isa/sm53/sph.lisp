@@ -81,6 +81,33 @@
 (want "dual output a[0x90] (B's generic 1)" (mx-sph-output *dual* #x90) 1)
 (want "dual input a[0x2fc] (B's vertex id)" (mx-sph-input *dual* #x2fc) 1)
 
+;; MX-SPH-IFACE: 1 for a header whose words all have a place in the stage's interface, else 0 and *MX-SPH-REFUSED*
+;; the kind (+SPH-REFUSED-...+, bits 12 up) and the word's address. Our headers: *VS* as it is; *VS* with the first
+;; clip distance written (OMAP bit 400 + 0x2c0/4 = 576: word 18 bit 0) or the layer (bit 400 + 0x64/4 = 425: word 13
+;; bit 9); *PS* (it reads the first clip distance) as a pixel program and as a vertex program; a pixel program whose
+;; generic 0 has x in perspective (2 at bits 192-193) and y constant (1 at bits 194-195: word 6 #x6)
+(defun iface (words stage)
+  "MX-SPH-IFACE of WORDS as STAGE -> (result *MX-SPH-REFUSED*) as one number: result in bit 16"
+  (setq *mx-sph-refused* 0)
+  (let ((r (mx-sph-iface words stage (make-shade-iface)
+                         (make-array 256 :element-type '(unsigned-byte 16) :initial-element 0)
+                         (make-array 256 :element-type '(unsigned-byte 16) :initial-element 0)
+                         (make-array 128 :element-type '(unsigned-byte 16) :initial-element 0)
+                         (make-array 128 :element-type '(unsigned-byte 16) :initial-element 0))))
+    (logior (ash r 16) *mx-sph-refused*)))
+(defparameter *vs-clip* (copy-seq *vs*))
+(setf (aref *vs-clip* 18) 1)
+(defparameter *vs-layer* (copy-seq *vs*))
+(setf (aref *vs-layer* 13) (logior (aref *vs-layer* 13) #x200))
+(want "iface vs: taken" (iface *vs* (gfx-code shade-stage vertex)) #x10000)
+(want "iface vs, clip 0: output 0x2c0" (iface *vs-clip* (gfx-code shade-stage vertex)) #x12C0)
+(want "iface vs, layer: output 0x64" (iface *vs-layer* (gfx-code shade-stage vertex)) #x1064)
+(want "iface ps: input 0x2c0" (iface *ps* (gfx-code shade-stage fragment)) #x22C0)
+(want "iface ps as a vertex program: the type" (iface *ps* (gfx-code shade-stage vertex)) #x4000)
+(want "iface ps, two interpolations at 0x80" (iface (sph 0 (logior #x20062 (ash 5 10)) 6 #x6 18 #xF)
+                                                    (gfx-code shade-stage fragment))
+      #x3080)
+
 ;; Version 4 (clc797sph.h, :vtg4 and :ps4): 32 words. Word 0 of each is the one [SCARLETNX] ounce.md gives for an
 ;; SM86 program: 0x020c0481 a vertex program (type 1, version 4 at bits 5-9, shader type 1 at 10-13), 0x000c5482 a
 ;; pixel program (type 2, version 4, shader type 5, MRT enable at 14). The other words are ours, the maps of the

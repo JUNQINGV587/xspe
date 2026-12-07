@@ -17,6 +17,8 @@
 ;;           pitch A8B8G8R8, 2 x 1, at #x382000: texel 0 (#x10 #x20 #x30 #xFF), texel 1 (#xC0 #x80 #x40 #xFF).
 ;;           Sampler 1: clamp to edge, nearest. Its pixels are texel 1: C08040FF
 ;;   draw 6  the same with handle word 0 (#xFFFFFFFF: header #xFFFFF, past the pool's last): refused, reason 7
+;;   draw 7  VertexB (#x301C00) whose header also writes the first clip distance (OMAP_CLIP_DISTANCE0, a word with
+;;           no place yet): its header is refused (reason 1), and the message names the word, not a word of code
 ;;
 ;; Lowered with the vulkan resolute (tests/present/gpu.cmake) it prints pixels of target 0; in ctil --eval
 ;; (mxdrawt.lisp) against the reference device and model.
@@ -42,13 +44,14 @@
         (let ((b (+ lo (* k w))))
           (setf (nth (ash b -5) words) (logior (nth (ash b -5) words) (ash v (logand b 31))))))))
 
-  (defun vtg-sph (imap-generic0 omap-position omap-generic0)
+  (defun vtg-sph (imap-generic0 omap-position omap-generic0 &optional omap-clip0)
     "a vertex program's header (type 1, shader type 1)"
     (let ((w (make-list 20 :initial-element 0)))
       (setf (nth 0 w) (logior 1 (ash 1 10)))
       (when imap-generic0 (sph-bits w :vtg 'generic-imap-x 4))
       (when omap-position (sph-bits w :vtg 'omap-position-x 4))
       (when omap-generic0 (sph-bits w :vtg 'generic-omap-x 4))
+      (when omap-clip0 (sph-bits w :vtg 'omap-clip-distance0 1))
       w))
 
   (defun ps-sph ()
@@ -103,6 +106,10 @@
                                (code-words '((mov32i :rd 4 :imm32 #x3F400000)
                                              (mov32i :rd 5 :imm32 #x3F000000)
                                              (texs :rd 0 :ra 4 :rb 5 :rd2 2 :offset 0 :swz 4 :ttype 2 :fp32 1)
+                                             (exit)))))
+          (cons #x1C00 (append (vtg-sph t t nil t)
+                               (code-words '((ald :rd 0 :ra 255 :offset #x80 :size 3 :rc 255)
+                                             (ast :rd 0 :ra 255 :offset #x70 :size 3 :rc 255)
                                              (exit))))))))
 
 (defmacro mxdraw-put-programs ()
@@ -219,6 +226,8 @@
         (vertices 0.5 -1.0 3.0 -1.0 0.5 3.0)
         (draw) (present:present-flush p)
         (programs #xFFFFFFFF 0 #x1800)
+        (draw)
+        (programs #xFFFFFFFF #x1C00)
         (draw)
         (count-line "maxwell draws" *mx-draws*)
         (count-line "drawn" *mx-vk-drawn*)

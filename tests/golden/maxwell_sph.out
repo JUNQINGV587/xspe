@@ -40,6 +40,12 @@ dual word 13                             0FF0F000
 dual output a[0xa0] (A's generic 2)      00000001
 dual output a[0x90] (B's generic 1)      00000001
 dual input a[0x2fc] (B's vertex id)      00000001
+iface vs: taken                          00010000
+iface vs, clip 0: output 0x2c0           000012C0
+iface vs, layer: output 0x64             00001064
+iface ps: input 0x2c0                    000022C0
+iface ps as a vertex program: the type   00004000
+iface ps, two interpolations at 0x80     00003080
 vs4 sph-type                             00000001
 vs4 version                              00000004
 vs4 shader-type (vertex 1)               00000001

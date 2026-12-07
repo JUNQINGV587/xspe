@@ -263,9 +263,20 @@
                 (unless (= w #xFFFFFFFF)
                   (present::progs-set-unit i u (logior (logand w #xFFFF) (ash (aref (sif-sampler-flags f) u) 16)
                                                        (ash (aref (sif-sampler-dim f) u) 24))))))))
+        ;; reason 255: the translator did not run, so its word is not said; the header's reason is (sph.lisp)
         (when (and (= h 0) (>= lib:*fmt-verbose* 1))
-          (say 0 "maxwell: the program at 0x" (hex b 10) " (stage " (udec stage) ") is not translated: reason "
-               (udec (isel::mxspv-why x)) " at word " (udec (isel::mxspv-fail-pc x))))
+          (if (= (isel::mxspv-why x) 255)
+              (let ((r *mx-sph-refused*))
+                (declare (type (unsigned-byte 32) r))
+                (say-on 0 "maxwell: the program at 0x" (hex b 10) " (stage " (udec stage) ") is not translated: reason 255, ")
+                (case (ash r -12)
+                  (1 (say 0 "the header's output word at 0x" (hex (logand r #xFFF) 3) " has no place"))
+                  (2 (say 0 "the header's input word at 0x" (hex (logand r #xFFF) 3) " has no place"))
+                  (3 (say 0 "two interpolations in the generic vector at 0x" (hex (logand r #xFFF) 3)))
+                  (4 (say 0 "the header's type is not the stage's"))
+                  (otherwise (say 0 "more than 32 slots"))))
+              (say 0 "maxwell: the program at 0x" (hex b 10) " (stage " (udec stage) ") is not translated: reason "
+                   (udec (isel::mxspv-why x)) " at word " (udec (isel::mxspv-fail-pc x)))))
         i))))
 
 (defun mx-vk-program (p ch stage)

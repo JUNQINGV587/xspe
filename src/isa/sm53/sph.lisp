@@ -64,7 +64,9 @@
 ;;;;                             its words' places, for the SM53
 ;;;;                             translator (src/isel/spvxl.lisp :io) -> 1,
 ;;;;                             or 0 when the header names a word that has
-;;;;                             no place (below)
+;;;;                             no place (below); *MX-SPH-REFUSED* then
+;;;;                             says why (+SPH-REFUSED-...+) and at which
+;;;;                             word
 ;;;;
 ;;;; The interface (step 9f). A vertex program's input slots are its
 ;;;; generic vectors 0 to 15 that IMAP names (an attribute, location = the
@@ -170,6 +172,28 @@
           do (setq any (logior any (logand (ash (aref words (ash k -5)) (- (logand k 31))) 1)) k (+ k 1)))
     any))
 
+(defun mx-sph-first (words lo hi)
+  "the first bit of WORDS from bit LO to bit HI - 1 that is set, or HI"
+  (declare (type (simple-array (unsigned-byte 32) (20)) words) (type (unsigned-byte 32) lo hi))
+  (let ((k lo))
+    (declare (type (unsigned-byte 32) k))
+    (loop while (and (< k hi) (= (logand (ash (aref words (ash k -5)) (- (logand k 31))) 1) 0))
+          do (setq k (+ k 1)))
+    k))
+
+;;; why MX-SPH-IFACE refused the last header it refused: (+ (ash KIND 12) A), the kind below and the byte address A
+;;; of the attribute word (0 when the kind has none). The caller says it (src/sys/nx/gpuvk.lisp)
+(defconstant +sph-refused-output+ 1)    ; an output word with no place
+(defconstant +sph-refused-input+ 2)     ; an input word with no place
+(defconstant +sph-refused-interp+ 3)    ; a generic vector whose components have two interpolations
+(defconstant +sph-refused-type+ 4)      ; a header of the other type for the stage
+(defconstant +sph-refused-room+ 5)      ; more than 32 input or output slots
+(declaim (type (unsigned-byte 32) *mx-sph-refused*))
+(defparameter *mx-sph-refused* 0)
+
+(defmacro mx-sph-refuse (kind a)
+  `(progn (setq *mx-sph-refused* (+ (ash ,kind 12) ,a)) (return-from mx-sph-iface 0)))
+
 (defun mx-sph-in (in-map in-scale a slot c scale)
   "input word at byte address A: component C of input SLOT, times the word at SCALE (0: none)"
   (declare (type (simple-array (unsigned-byte 16) (256)) in-map in-scale) (type (unsigned-byte 32) a slot c scale))
@@ -190,7 +214,7 @@
     (declare (type (unsigned-byte 32) ins outs))
     (cond
       ((= stage (gfx-code shade-stage vertex))
-       (when ps (return-from mx-sph-iface 0))
+       (when ps (mx-sph-refuse +sph-refused-type+ 0))
        (dotimes (v 16)
          (let ((a (+ #x80 (* 16 v))))
            (declare (type (unsigned-byte 32) a))
@@ -201,9 +225,13 @@
              (dotimes (c 4) (mx-sph-in in-map in-scale (+ a (* 4 c)) ins c 0))
              (setq ins (+ ins 1)))))
        ;; the outputs: every word OMAP names has a place (0x6c to 0x27c), or the program is refused
-       (unless (and (= (mx-sph-any words +sph-omap-bit+ (+ +sph-omap-bit+ (ash #x6c -2))) 0)
-                    (= (mx-sph-any words (+ +sph-omap-bit+ (ash #x280 -2)) (* 32 +sph-words+)) 0))
-         (return-from mx-sph-iface 0))
+       (let ((lo (mx-sph-first words +sph-omap-bit+ (+ +sph-omap-bit+ (ash #x6c -2))))
+             (hi (mx-sph-first words (+ +sph-omap-bit+ (ash #x280 -2)) (* 32 +sph-words+))))
+         (declare (type (unsigned-byte 32) lo hi))
+         (unless (= lo (+ +sph-omap-bit+ (ash #x6c -2)))
+           (mx-sph-refuse +sph-refused-output+ (* 4 (- lo +sph-omap-bit+))))
+         (unless (= hi (* 32 +sph-words+))
+           (mx-sph-refuse +sph-refused-output+ (* 4 (- hi +sph-omap-bit+)))))
        (when (= (mx-sph-output words #x6c) 1)
          (shade-iface-output f outs (gfx-code shade-slot point-size) 0)
          (setf (aref out-word (* 4 outs)) (+ 1 (ash #x6c -2)))
@@ -215,14 +243,14 @@
            (when (/= (logior (mx-sph-output words a) (mx-sph-output words (+ a 4)) (mx-sph-output words (+ a 8))
                              (mx-sph-output words (+ a 12)))
                      0)
-             (when (>= outs 32) (return-from mx-sph-iface 0))
+             (when (>= outs 32) (mx-sph-refuse +sph-refused-room+ 0))
              (shade-iface-output f outs (if (= v 0) (gfx-code shade-slot position) (gfx-code shade-slot varying))
                                  (if (= v 0) 0 (- v 1)))
              (dotimes (c 4) (setf (aref out-word (+ (* 4 outs) c)) (+ 1 (ash a -2) c)))
              (setq outs (+ outs 1)))))
        1)
       ((= stage (gfx-code shade-stage fragment))
-       (unless ps (return-from mx-sph-iface 0))
+       (unless ps (mx-sph-refuse +sph-refused-type+ 0))
        ;; the fragment's coordinates: always slot 0 (made only when read)
        (shade-iface-input f 0 (gfx-code shade-slot frag-coord) 0 0)
        (dotimes (c 4) (mx-sph-in in-map in-scale (+ #x70 (* 4 c)) 0 c 0))
@@ -234,10 +262,10 @@
              (let ((m (mx-sph-input words (+ a (* 4 c)))))
                (declare (type (unsigned-byte 32) m))
                (unless (= m 0)
-                 (when (and (/= mode 0) (/= mode m)) (return-from mx-sph-iface 0))
+                 (when (and (/= mode 0) (/= mode m)) (mx-sph-refuse +sph-refused-interp+ a))
                  (setq mode m))))
            (unless (= mode 0)
-             (when (>= ins 32) (return-from mx-sph-iface 0))
+             (when (>= ins 32) (mx-sph-refuse +sph-refused-room+ 0))
              (shade-iface-input f ins (gfx-code shade-slot varying) v
                                 (case mode (1 (gfx-code shade-interp flat)) (2 (gfx-code shade-interp smooth))
                                   (otherwise (gfx-code shade-interp noperspective))))
@@ -247,7 +275,7 @@
        (let ((a #x280))
          (declare (type (unsigned-byte 32) a))
          (loop while (< a #x3a0)
-               do (unless (= (mx-sph-input words a) 0) (return-from mx-sph-iface 0))
+               do (unless (= (mx-sph-input words a) 0) (mx-sph-refuse +sph-refused-input+ a))
                   (setq a (+ a 4))))
        (let ((target (aref words 18)) (reg 0))
          (declare (type (unsigned-byte 32) target reg))
@@ -260,4 +288,4 @@
            (shade-iface-output f outs (gfx-code shade-slot depth) 0)
            (setf (aref out-reg (* 4 outs)) (+ 1 reg 1))))
        1)
-      (t 0))))
+      (t (mx-sph-refuse +sph-refused-type+ 0)))))

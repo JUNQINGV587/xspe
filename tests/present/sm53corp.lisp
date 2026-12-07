@@ -12,7 +12,9 @@
 ;;;; one ScarletNX version's, is skipped. A vertex (stage 0) or pixel (4)
 ;;;; program is translated as one part: its header by MX-SPH-IFACE, its
 ;;;; code from byte 80. Prints the counts: translated, refused by the
-;;;; header, refused by the translator's reason, other stages, files that
+;;;; header (by *MX-SPH-REFUSED*: its kind and word), refused by the
+;;;; translator's reason and the instruction it stopped at (by its name in
+;;;; the description, or - for none), other stages, files that
 ;;;; are not corpus files, and files whose first bundle (bytes 80 to 111)
 ;;;; is zeros (no SM53 code: an Ounce's SM86 program). Each module goes
 ;;;; to *CORPUS-OUT* for spirv-val.
@@ -28,7 +30,8 @@
   (if (> (+ at 4) (length v)) 0
       (logior (aref v at) (ash (aref v (+ at 1)) 8) (ash (aref v (+ at 2)) 16) (ash (aref v (+ at 3)) 24))))
 
-(defvar *corpus-why* (make-array 256 :initial-element 0))
+(defvar *corpus-why* (make-hash-table :test 'equal))      ; (reason instruction) -> count
+(defvar *corpus-header* (make-hash-table :test 'eql))     ; *MX-SPH-REFUSED* -> count
 (defvar *corpus-counts* (list :translated 0 :header 0 :other-stage 0 :not-corpus 0 :no-sm53-code 0))
 
 (defun corpus-one (path n)
@@ -50,6 +53,7 @@
                              (isel::mxspv-out-word x) (isel::mxspv-out-reg x))
                0)
         (incf (getf *corpus-counts* :header))
+        (incf (gethash *mx-sph-refused* *corpus-header* 0))
         (return-from corpus-one nil))
       (let ((words (min 4096 (floor (max 0 (- len 80)) 8))))
         (dotimes (i words)
@@ -58,7 +62,10 @@
         (setf (isel::mxspv-parts x) 1 (aref (isel::mxspv-part-entry x) 0) 0 (aref (isel::mxspv-part-end x) 0) words)
         (let ((m (isel::mxspv-translate-parts x 0)))
           (if (= m 0)
-              (incf (aref *corpus-why* (isel::mxspv-why x)))
+              (let ((op (isel::mxspv-fail-op x)))
+                (incf (gethash (list (isel::mxspv-why x)
+                                     (if (< op 0) "-" (string-downcase (insn-name (nth op (isa-insn-list 'sm53))))))
+                               *corpus-why* 0)))
               (progn
                 (incf (getf *corpus-counts* :translated))
                 (with-open-file (f (format nil "~A/~D.spv" *corpus-out* n) :direction :output
@@ -71,5 +78,11 @@
   (dolist (path *corpus-files*) (corpus-one path n) (incf n))
   (format t "corpus: ~D files~%" n)
   (loop for (k c) on *corpus-counts* by #'cddr do (format t "  ~(~A~) ~D~%" k c))
-  (dotimes (w 256)
-    (unless (= (aref *corpus-why* w) 0) (format t "  refused, the translator's reason ~D: ~D~%" w (aref *corpus-why* w)))))
+  (let (l)
+    (maphash (lambda (k c) (push (cons k c) l)) *corpus-header*)
+    (dolist (e (sort l #'< :key #'car))
+      (format t "  refused, the header's kind ~D at word 0x~3,'0X: ~D~%" (ash (car e) -12) (logand (car e) #xFFF) (cdr e))))
+  (let (l)
+    (maphash (lambda (k c) (push (cons k c) l)) *corpus-why*)
+    (dolist (e (sort l #'> :key #'cdr))
+      (format t "  refused, the translator's reason ~D at ~A: ~D~%" (first (car e)) (second (car e)) (cdr e)))))
