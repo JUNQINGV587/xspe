@@ -15,9 +15,11 @@
 ;;;;    [context + the store + address]); its stores, the floats, and every
 ;;;;    instruction the words do not describe run in the interpreter, called
 ;;;;    from the block;
-;;;;  - no links: emit.lisp's exit link sequence (rec-emit-link) is x86-64
-;;;;    code, so the blocks are run one at a time (host-code-run-spu) and
-;;;;    every exit returns to the run loop.
+;;;;  - no links: emit.lisp's exit link sequence (rec-emit-link) has an
+;;;;    IA-32 way for an address table's blocks (the PPU's), not for a
+;;;;    local table's (a cell per instance, its epoch and page stamps), so
+;;;;    the blocks are run one at a time (host-code-run-spu) and every exit
+;;;;    returns to the run loop.
 ;;;;
 ;;;; spux86.lisp's header says what spu-rec-run, the lockstep check and the
 ;;;; counters do; they are the same here.

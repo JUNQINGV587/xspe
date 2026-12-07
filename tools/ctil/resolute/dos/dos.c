@@ -848,6 +848,86 @@ uint32_t CTIL_N(host_code_run)(uint32_t entry, void *cpu)
 /* the SPU's blocks (src/rec/spui386.lisp): a block as host_code_run's */
 uint32_t CTIL_N(host_code_run_spu)(uint32_t entry, void *cpu) { return CTIL_N(host_code_run)(entry, cpu); }
 
+/* ---- links between blocks (src/rec/hosts.lisp, emit.lisp's rec-emit-link): a block's normal
+ * exit jumps through its cell straight to the next block's entry when the cell names it, the
+ * guest's pc is the cell's and what is left of the budget covers the block. The layout is the
+ * 64-bit host's (unix.c), an address in the low word of a 64-bit field: the exits' offsets are
+ * the same. One host thread runs blocks here, so a cell is filled again whenever its exit's next
+ * pc changes ---- */
+
+#define CODE_LINKS (1u << 20) /* hosts.lisp's +code-links+ */
+
+struct code_link {
+	uint64_t entry; /* the next block's entry (an address in the code cache), 0 for none */
+	uint64_t pc;    /* its guest address */
+	uint32_t len;   /* its guest instructions */
+	uint32_t taken;
+	uint64_t epoch;
+};
+typedef char code_link_is_32_bytes[sizeof(struct code_link) == 32 ? 1 : -1];
+static struct code_link code_links[CODE_LINKS];
+/* the chain record, the blocks' third argument: total at 0, left at 4, the cell the run
+ * returned from at 8 (0 for an early exit), the native ones at 16 */
+static struct {
+	uint32_t total, left;
+	uint64_t last;
+	uint32_t native;
+	uint32_t pending_cell; /* the exit to fill at the next lookup, CODE_FULL: none */
+	uint64_t pending_pc;
+	uint32_t pending_gen;
+} code_chain = {0, 0, 0, 0, CODE_FULL, 0, 0};
+
+uint64_t CTIL_N(host_code_link_at)(uint32_t cell)
+{
+	CTIL_CHECK(cell < CODE_LINKS, "link cell out of range", "CTIL_N(host_code_link_at)");
+	return (uint64_t)(uintptr_t)&code_links[cell];
+}
+
+/* cell CELL names the block at ENTRY (CODE_FULL: none) for guest address PC, LEN instructions */
+void CTIL_N(host_code_link)(uint32_t cell, uint32_t entry, uint64_t pc, uint32_t len)
+{
+	struct code_link *l;
+	CTIL_CHECK(cell < CODE_LINKS, "link cell out of range", "CTIL_N(host_code_link)");
+	l = &code_links[cell];
+	l->entry = 0;
+	l->pc = pc;
+	l->len = len;
+	if (entry != CODE_FULL)
+		l->entry = (uint64_t)(uintptr_t)(DOS_CODE_BASE + entry);
+}
+
+void CTIL_N(host_rec_pending_set)(uint32_t cell, uint64_t pc, uint32_t gen)
+{
+	code_chain.pending_cell = cell;
+	code_chain.pending_pc = pc;
+	code_chain.pending_gen = gen;
+}
+uint32_t CTIL_N(host_rec_pending_cell)(void) { return code_chain.pending_cell; }
+uint64_t CTIL_N(host_rec_pending_pc)(void) { return code_chain.pending_pc; }
+uint32_t CTIL_N(host_rec_pending_gen)(void) { return code_chain.pending_gen; }
+
+/* the block at ENTRY and the blocks its exits link to, within LEFT instructions -> those run */
+uint32_t CTIL_N(host_code_run_chain)(uint32_t entry, void *cpu, uint32_t left)
+{
+	uint32_t (*fn)(void *, uint8_t *, void *);
+	void *p = (void *)(uintptr_t)(DOS_CODE_BASE + entry);
+	code_chain.total = 0;
+	code_chain.left = left;
+	code_chain.last = 0;
+	code_chain.native = 0;
+	memcpy(&fn, &p, sizeof fn);
+	return fn(cpu, CTIL_N(mem), &code_chain);
+}
+
+/* of the instructions the last run ran, those its blocks ran natively */
+uint32_t CTIL_N(host_code_chain_native)(void) { return code_chain.native; }
+
+/* the cell of the exit the last run returned from, or CODE_FULL when it left early */
+uint32_t CTIL_N(host_code_last_cell)(void)
+{
+	return code_chain.last ? (uint32_t)((struct code_link *)(uintptr_t)code_chain.last - code_links) : CODE_FULL;
+}
+
 uint32_t CTIL_N(host_code_used)(void) { return code_used; }
 
 /* ---- the recompiler's lock and counters (src/rec/hosts.lisp, lcode.lisp): one thread, so the lock
