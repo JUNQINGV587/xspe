@@ -135,7 +135,11 @@
        (defparameter *rec-fpr-base* 0 "where its FPRs start, for a guest that has a file of them (FPR)")
        (defparameter *rec-pc-at* 0 "its pc in its state")
        (defparameter *rec-npc-at* 0 "its npc")
-       (defparameter *rec-pc-bytes* (/ (rec-pc-bits) 8) "the size of its pc and npc"))))
+       (defparameter *rec-pc-bytes* (/ (rec-pc-bits) 8) "the size of its pc and npc")
+       (declaim (type u64 *rec-pc-mask*))
+       (defparameter *rec-pc-mask* #xFFFFFFFFFFFFFFFF
+         "the bits an address of its code keeps: a guest whose code is a small memory of its own,
+          whose addresses wrap (the RSP's IMEM: FFCh), has its npc and nnpc cut to them"))))
 
 (define-rec-context)
 
@@ -369,11 +373,11 @@
    of an instruction): npc and nnpc follow PC as the guest's step leaves
    them after an instruction that does not branch, both PC + the step (its
    end moves nnpc to npc and leaves nnpc: core's STEP-END; the next step's
-   begin sets nnpc again); nothing for another"
+   begin sets nnpc again), cut to *rec-pc-mask*; nothing for another"
   (let ((k (regmap-value :npc-step 0)))
     (unless (= k 0)
-      `(progn (rec-store-pc (rec-npc-off) (+ ,pc ,k))
-              (rec-store-pc (rec-nnpc-off) (+ ,pc ,k))))))
+      `(progn (rec-store-pc (rec-npc-off) (logand (+ ,pc ,k) *rec-pc-mask*))
+              (rec-store-pc (rec-nnpc-off) (logand (+ ,pc ,k) *rec-pc-mask*))))))
 
 (defun rec-store-pc (off v)
   "the guest's pc or npc at [context + OFF] = V, at its width"
