@@ -70,7 +70,7 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         add_custom_command(OUTPUT ${kit_tiles}
             COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DINPUT=${kit_tiles_in}"
                 -DSCRIPT=${PROJECT_SOURCE_DIR}/cmake/x86tiles.lisp -DOUT=${kit_tiles}
-                -P ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+                ${xspe_isplans_cache} -P ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
             DEPENDS ctil ${kit_tiles_in} ${PROJECT_SOURCE_DIR}/cmake/x86tiles.lisp ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
                 ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
             COMMENT "isel: the x86-64 tiles"
@@ -80,7 +80,7 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         add_custom_command(OUTPUT ${kit_plans}
             COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DINPUT=${kit_plans_in}"
                 -DSCRIPT=${PROJECT_SOURCE_DIR}/cmake/isplans.lisp -DOUT=${kit_plans}
-                -DWORKERS=${XSPE_CTIL_WORKERS} -P ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+                -DWORKERS=${XSPE_CTIL_WORKERS} ${xspe_isplans_cache} -P ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
             DEPENDS ctil ${kit_plans_in} ${PROJECT_SOURCE_DIR}/cmake/isplans.lisp ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
                 ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
             COMMENT "isel: the PPU -> x86-64 plans"
@@ -108,7 +108,7 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
             add_custom_command(OUTPUT ${out}
                 COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DINPUT=${a32_plans_in}"
                     -DSCRIPT=${script} -DOUT=${out} -DWORKERS=${a32_workers}
-                    -P ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+                    ${xspe_isplans_cache} -P ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
                 DEPENDS ctil ${a32_plans_in} ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
                     ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
                 COMMENT "isel: the AArch32 -> x86-64 plans, part ${k}"
@@ -130,7 +130,7 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         add_custom_command(OUTPUT ${kit_keys}
             COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DINPUT=${kit_keys_in}"
                 -DSCRIPT=${PROJECT_SOURCE_DIR}/cmake/rdpvdkeys.lisp -DOUT=${kit_keys}
-                -P ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+                ${xspe_isplans_cache} -P ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
             DEPENDS ctil ${kit_keys_in} ${PROJECT_SOURCE_DIR}/cmake/rdpvdkeys.lisp ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
                 ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
             COMMENT "isel: the Voodoo2 pair's table of the units"
@@ -144,7 +144,7 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
     endif()
     add_custom_command(OUTPUT ${kit_c}
         COMMAND ${CMAKE_COMMAND} -E env CTIL_WORKERS=${XSPE_CTIL_WORKERS} XSPE_SEARCH_CACHE=${xspe_search_cache}
-            $<TARGET_FILE:ctil> --emit ${kit_c} -R ${xspe_resolutes} --prefix ${XSPE_PREFIX} ${kit_lisp} ${XSPE_MAIN}
+            $<TARGET_FILE:ctil> --emit ${kit_c} ${xspe_ctil_cache_args} -R ${xspe_resolutes} --prefix ${XSPE_PREFIX} ${kit_lisp} ${XSPE_MAIN}
         DEPENDS ctil vk_limits ${kit_lisp} ${XSPE_MAIN} ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
         COMMENT "ctil: the ${XSPE_MACHINE} machine to C"
         VERBATIM)

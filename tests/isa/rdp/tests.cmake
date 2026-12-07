@@ -31,7 +31,7 @@ if("voodoo" IN_LIST XSPE_ISAS)
     add_custom_command(OUTPUT ${rdpvd_keys}
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DINPUT=${rdpvd_keys_in}"
             -DSCRIPT=${PROJECT_SOURCE_DIR}/cmake/rdpvdkeys.lisp -DOUT=${rdpvd_keys}
-            -P ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+            ${xspe_isplans_cache} -P ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
         DEPENDS ctil ${rdpvd_keys_in} ${PROJECT_SOURCE_DIR}/cmake/rdpvdkeys.lisp ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
         COMMENT "isel: the Voodoo2 pair's table of the units, for the tests"
         VERBATIM)

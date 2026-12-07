@@ -4,9 +4,12 @@
 # CPU) and written as Lisp that the kit's lowering loads instead of
 # searching again (src/isel/ppcx86.lisp, *ppu-x86-tilings*).
 #
-#   cmake -DCTIL=ctil "-DINPUT=files..." -DSCRIPT=cmake/isplans.lisp -DOUT=<file> [-DWORKERS=n] -P isplans.cmake
+#   cmake -DCTIL=ctil "-DINPUT=files..." -DSCRIPT=cmake/isplans.lisp -DOUT=<file> [-DWORKERS=n]
+#       [-DCACHE=<folder> [-DCACHE_MAX=<MiB>]] -P isplans.cmake
 #
 # WORKERS: the worker processes of the search (CTIL_WORKERS, docs/ctil.md).
+# CACHE: ctil's run cache (cmake/ctilcache.cmake): a run that read the same before gives the file, and
+# nothing is searched; ctil says on stderr which it was.
 cmake_minimum_required(VERSION 3.28)
 foreach(v CTIL INPUT SCRIPT OUT)
     if(NOT DEFINED ${v})
@@ -16,7 +19,14 @@ endforeach()
 if(DEFINED WORKERS)
     set(ENV{CTIL_WORKERS} ${WORKERS})
 endif()
-execute_process(COMMAND ${CTIL} --eval ${INPUT} ${SCRIPT}
+set(cache)
+if(DEFINED CACHE)
+    set(cache --cache ${CACHE})
+    if(DEFINED CACHE_MAX)
+        list(APPEND cache --cache-max ${CACHE_MAX})
+    endif()
+endif()
+execute_process(COMMAND ${CTIL} --eval ${cache} ${INPUT} ${SCRIPT}
     OUTPUT_FILE ${OUT}.tmp RESULT_VARIABLE rc ERROR_VARIABLE err)
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "isplans: ctil failed: ${err}")

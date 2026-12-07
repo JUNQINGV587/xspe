@@ -118,7 +118,7 @@ set(isel_x86_tiles_in ${XSPE_CORE} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86
 add_custom_command(OUTPUT ${isel_x86_tiles}
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DINPUT=${isel_x86_tiles_in}"
         -DSCRIPT=${PROJECT_SOURCE_DIR}/cmake/x86tiles.lisp -DOUT=${isel_x86_tiles}
-        -P ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+        ${xspe_isplans_cache} -P ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
     DEPENDS ctil ${isel_x86_tiles_in} ${PROJECT_SOURCE_DIR}/cmake/x86tiles.lisp ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
         ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
     COMMENT "isel: the x86-64 tiles of the tests' pinned selection"
@@ -132,7 +132,7 @@ set(isel_ppu_plans_in ${XSPE_CORE} ${XSPE_PPC} ${XSPE_X86} ${XSPE_ISEL_CORE} ${X
 add_custom_command(OUTPUT ${isel_ppu_plans}
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DINPUT=${isel_ppu_plans_in}"
         -DSCRIPT=${PROJECT_SOURCE_DIR}/cmake/isplans.lisp -DOUT=${isel_ppu_plans}
-        -DWORKERS=${XSPE_CTIL_WORKERS} -P ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+        -DWORKERS=${XSPE_CTIL_WORKERS} ${xspe_isplans_cache} -P ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
     DEPENDS ctil ${isel_ppu_plans_in} ${PROJECT_SOURCE_DIR}/cmake/isplans.lisp ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
         ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
     COMMENT "isel: the PPU -> x86-64 plans of the tests' pinned selection"
@@ -712,6 +712,14 @@ if(TARGET FFmpeg::avcodec)
             ${xspe_golden_args} -P ${xspe_tests}/lowcmp.cmake)
     set_tests_properties(lower_jpgdec PROPERTIES LABELS golden)
 endif()
+endif()
+
+# the build's kit.c, made with ctil's run cache (cmake/ctilcache.cmake), against the one ctil gives without
+if(xspe_ctil_cache AND kit_c)
+    add_test(NAME kit_runcache
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DKIT=${kit_c} -DWORKERS=${XSPE_CTIL_WORKERS}
+            "-DARGS=-R;${xspe_resolutes};--prefix;${XSPE_PREFIX};${kit_lisp};${XSPE_MAIN}"
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/kitcache -P ${xspe_tests}/kitcache.cmake)
 endif()
 
 # the plan searches' cache (cmake/searchcache.cmake) to every test, empty when it is OFF: no test takes

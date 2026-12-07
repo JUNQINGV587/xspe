@@ -164,7 +164,21 @@ besides: an environment value, a file that it opens, loads or probes.
 * The copy of the streams is a process of its own, so `--cache` needs fork:
   where there is none (MS-DOS, Windows) it is refused.
 
-`eval_runcache` tests the cache against runs without one.
+The build passes `XSPE_CTIL_CACHE` and `XSPE_CTIL_CACHE_MAX`
+(`cmake/ctilcache.cmake`) to the runs that cost the most: the machine's C
+(`kit.c`) and the plans and tables of `cmake/isplans.cmake`.
+
+* empty (the default): the environment variable `XSPE_CTIL_CACHE` at
+  configure time when it is set, else `<build>/ctil-cache`, so each tree
+  keeps its own: a branch switched back, a change taken back;
+* an absolute path: a folder that trees share. A new tree of sources that
+  another tree built takes its runs and runs no ctil step;
+* `OFF`: nothing kept, every run runs. Any other value stops the configure,
+  named.
+
+`XSPE_CTIL_CACHE_MAX` (1024) is the folder's limit in MiB. `eval_runcache`
+tests the cache against runs without one, and `kit_runcache` emits the
+build's `kit.c` again without it and compares the bytes.
 
 ## Usage
 
