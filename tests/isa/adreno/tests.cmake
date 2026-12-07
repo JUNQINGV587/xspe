@@ -2,19 +2,21 @@
 # Adreno (src/isa/adreno): the tables, ir3's decoder and encoder, the packet headers, on the a610 model (a6xx)
 # and on the a830 (a8xx), whatever XSPE_ADRENO_MODEL the build loads. In REGEN mode (Mesa's tarball fetched):
 # the committed gen/ against a fresh adrenogen run, and everything judged by Mesa's own reference decodes of
-# real command streams; with XSPE_MESA_IR3_DISASM, by its ir3-disasm on a word of every instruction too.
+# real command streams and its a6xx format table; with XSPE_MESA_IR3_DISASM, by its ir3-disasm on a word of
+# every instruction too.
 set(adreno_t ${CMAKE_CURRENT_LIST_DIR})
 set(adreno_src ${PROJECT_SOURCE_DIR}/src/isa/adreno)
 foreach(m a610 a830)
     string(TOUPPER ${m} M)
     set(XSPE_ADRENO_${M} ${adreno_src}/package.lisp ${adreno_src}/model/${m}.lisp ${adreno_src}/defregs.lisp
         ${adreno_src}/gen/regs.lisp ${adreno_src}/defir3.lisp ${adreno_src}/gen/ir3.lisp ${adreno_src}/pm4.lisp
-        ${adreno_src}/ir3.lisp ${adreno_src}/host.lisp ${adreno_src}/kmd.lisp)
+        ${adreno_src}/ir3.lisp ${adreno_src}/format.lisp ${adreno_src}/host.lisp ${adreno_src}/kmd.lisp)
     xspe_eval_test(adreno_tables_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${adreno_t}/tables.lisp)
     xspe_eval_test(adreno_ir3_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${adreno_t}/ir3.lisp)
     xspe_eval_test(adreno_host_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${XSPE_ISEL_CORE} ${XSPE_ISEL_ADRENO}
         ${adreno_t}/host.lisp)
     xspe_eval_test(adreno_kmd_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${adreno_t}/kmd.lisp)
+    xspe_eval_test(adreno_formats_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${adreno_t}/formats.lisp)
 endforeach()
 # what the lookups refuse, each with the value given and what the chip has (a610)
 foreach(r field enum chip fit)
@@ -53,6 +55,20 @@ if(XSPE_REGEN AND TARGET adrenogen)
         ${adreno_ref}/dEQP-VK.ycbcr.plane_view.image_view.g8_b8_r8_3plane_420_unorm_plane_0-a840.log)
     add_executable(adreno_mesalog ${adreno_t}/mesalog.c)
     target_compile_options(adreno_mesalog PRIVATE -Wall -Wextra)
+    # the formats read from the names, judged by Mesa's fd6_format_table.c and Gallium's u_format.yaml
+    add_executable(adreno_mesafmt ${adreno_t}/mesafmt.c)
+    target_compile_options(adreno_mesafmt PRIVATE -Wall -Wextra)
+    set(adreno_fmt_data ${CMAKE_CURRENT_BINARY_DIR}/adreno_mesafmt.lisp)
+    add_custom_command(OUTPUT ${adreno_fmt_data}
+        COMMAND adreno_mesafmt ${adreno_fmt_data} ${XSPE_MESA_DIR}/src/freedreno/fdl/fd6_format_table.c
+            ${XSPE_MESA_DIR}/src/util/format/u_format.yaml
+        DEPENDS adreno_mesafmt COMMENT "Mesa's a6xx format table for adreno_fmtjudge_*")
+    add_custom_target(adreno_mesafmt_data ALL DEPENDS ${adreno_fmt_data})
+    foreach(m a610 a830)
+        string(TOUPPER ${m} M)
+        xspe_eval_test(adreno_fmtjudge_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${adreno_t}/fmtjudge.lisp ${adreno_fmt_data}
+            ${adreno_t}/fmtjudge-end.lisp)
+    endforeach()
     # kmd.lisp's structs and numbers against Mesa's msm_drm.h and its copy of KGSL's msm_kgsl.h
     add_test(NAME adreno_kmd_layout
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${XSPE_CC_ARG} -DDRMINC=${XSPE_MESA_DIR}/include/drm-uapi

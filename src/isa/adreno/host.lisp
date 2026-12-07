@@ -23,8 +23,9 @@
 ;;;;
 ;;;; Done here: cull mode and front face, depth test, write and compare, stencil test and both faces'
 ;;;; operations and compare, scissor 0, each colour target's blend and memory (address, pitch, tile mode),
-;;;; each vertex buffer's address, size and stride and each attribute's binding and offset, the draw's
-;;;; topology. The rest is README.md's "Next" (viewports: floats; formats).
+;;;; each colour target's format, each vertex buffer's address, size and stride, each attribute's binding,
+;;;; offset and format, the draw's topology. The rest is README.md's "Next" (viewports: floats; the
+;;;; attributes' rate).
 ;;;;
 ;;;; The enums' codes: the database's compare functions and stencil operations are Vulkan's order,
 ;;;; so the abstract state's; its primitive types map by name (ADRENO->GFX), and a type the abstract
@@ -120,6 +121,8 @@
              (if (every (lambda (p) (= (car p) (cdr p))) m)
                  (if (= (length m) (ash 1 (integer-length (1- (length m))))) v `(if (< ,v ,(length m)) ,v -1))
                  (reduce (lambda (p rest) `(if (= ,v ,(car p)) ,(cdr p) ,rest)) m :from-end t :initial-value -1))))
+          ((eq (car x) 'adreno-format) (adreno-format-form (second x) (third x) nil))
+          ((eq (car x) 'adreno-vertex-format) (adreno-format-form (second x) (third x) (fourth x)))
           ((eq (car x) 'state) x)
           (t (cons (car x) (mapcar #'a6xx-expand (cdr x))))))
 
@@ -130,17 +133,20 @@
           (t (cons (car x) (mapcar #'a6xx-runtime (cdr x)))))))
 
 (defmacro defa6xx (reg fields &body clauses)
-  "REG: \"NAME\", or (\"ARRAY\" index \"MEMBER\") for an element; FIELDS: the fields the clauses read"
-  (let* ((spec (if (consp reg) (adreno-member-spec (first reg) (third reg)) (adreno-reg-spec reg)))
+  "REG: \"NAME\", or (\"ARRAY\" index \"MEMBER\") for an element; FIELDS: the fields the clauses read, each
+   a symbol named as the field or (symbol \"FIELD\") (a field named as a Lisp symbol, FLOAT)"
+  (let* ((names (mapcar (lambda (f) (if (consp f) (second f) (symbol-name f))) fields))
+         (fields (mapcar (lambda (f) (if (consp f) (first f) f)) fields))
+         (spec (if (consp reg) (adreno-member-spec (first reg) (third reg)) (adreno-reg-spec reg)))
          (offset (if (consp reg) (+ (third (adreno-array-spec (first reg))) (* (second reg) (fourth (adreno-array-spec (first reg))))
                                     (third spec))
                      (third spec)))
          (name (if (consp reg) (format nil "~A[~D].~A" (first reg) (second reg) (third reg)) reg))
          (whole (let ((all (adreno-reg-fields spec))) (and (null (cdr all)) (string= (first (first all)) "") (first all))))
          ;; a register of one value (no fields: an address, a size) binds its one name to the whole value
-         (fs (mapcar (lambda (f) (let ((d (if (and whole (null (cdr fields))) whole (adreno-field-spec spec (symbol-name f)))))
-                                   (list (symbol-name f) (second d) (1+ (- (third d) (second d))))))
-                     fields))
+         (fs (mapcar (lambda (f n) (let ((d (if (and whole (null (cdr fields))) whole (adreno-field-spec spec n))))
+                                     (list (symbol-name f) (second d) (1+ (- (third d) (second d))))))
+                     fields names))
          (expanded (mapcar (lambda (c) (list (first c) (a6xx-expand (second c)))) clauses))
          (fn (a6xx-sem-name name)))
     `(progn
@@ -223,27 +229,31 @@
   (blend-targets))
 
 ;; colour target i's memory: RB_MRT[i].BASE (64 bits), PITCH (the field is the pitch >> 6: shr 6) and the
-;; tile mode (BUF_INFO's COLOR_TILE_MODE: TILE6_LINEAR 0, TILE6_2 2, TILE6_3 3, as the abstract tile-mode)
+;; tile mode (BUF_INFO's COLOR_TILE_MODE: TILE6_LINEAR 0, TILE6_2 2, TILE6_3 3, as the abstract tile-mode);
+;; its format, BUF_INFO's COLOR_FORMAT under COLOR_SWAP (format.lisp)
 (macrolet ((targets ()
              `(progn
                 ,@(loop for i below 8
                         collect `(defa6xx ("RB_MRT" ,i "BASE") (base) ((attachment ,i address) base))
                         collect `(defa6xx ("RB_MRT" ,i "PITCH") (pitch) ((attachment ,i pitch) (ash pitch 6)))
-                        collect `(defa6xx ("RB_MRT" ,i "BUF_INFO") (color_tile_mode)
-                                   ((attachment ,i tile-mode) color_tile_mode))))))
+                        collect `(defa6xx ("RB_MRT" ,i "BUF_INFO") (color_tile_mode color_format color_swap)
+                                   ((attachment ,i tile-mode) color_tile_mode)
+                                   ((color-target ,i format) (adreno-format color_format color_swap)))))))
   (targets))
 
-;; vertex input: buffer i (VFD_VERTEX_BUFFER[i]: BASE 64 bits, SIZE, STRIDE) and attribute i's binding and
-;; offset (VFD_FETCH_INSTR[i].INSTR: IDX, OFFSET). Its format and its rate are the next step (README.md).
+;; vertex input: buffer i (VFD_VERTEX_BUFFER[i]: BASE 64 bits, SIZE, STRIDE) and attribute i
+;; (VFD_FETCH_INSTR[i].INSTR): its binding (IDX), offset, and format (FORMAT under SWAP, read as floats
+;; where FLOAT is set: format.lisp). Its rate is the next step (README.md).
 (macrolet ((vertex ()
              `(progn
                 ,@(loop for i below 16
                         collect `(defa6xx ("VFD_VERTEX_BUFFER" ,i "BASE") (base) ((vertex-buffer ,i address) base))
                         collect `(defa6xx ("VFD_VERTEX_BUFFER" ,i "SIZE") (size) ((vertex-buffer ,i size) size))
                         collect `(defa6xx ("VFD_VERTEX_BUFFER" ,i "STRIDE") (stride) ((vertex-binding ,i stride) stride))
-                        collect `(defa6xx ("VFD_FETCH_INSTR" ,i "INSTR") (idx offset)
+                        collect `(defa6xx ("VFD_FETCH_INSTR" ,i "INSTR") (idx offset format swap (fetch_float "FLOAT"))
                                    ((vertex-attribute ,i binding) idx)
-                                   ((vertex-attribute ,i offset) offset))))))
+                                   ((vertex-attribute ,i offset) offset)
+                                   ((vertex-attribute ,i format) (adreno-vertex-format format swap fetch_float)))))))
   (vertex))
 
 (defmacro define-a6xx-apply ()

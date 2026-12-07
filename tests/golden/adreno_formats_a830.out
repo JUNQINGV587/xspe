@@ -1,0 +1,55 @@
+model a830: 131 a6xx_format values, 107 described (352 formats with their swaps and readings), 24 not:
+  FMT6_L8_A8_UNORM: luminance and alpha: Mesa's table reads L8A8 through 8_8 and a view's swizzle
+  FMT6_32_FIXED: 16.16 fixed point: the core's texel formats have no fixed-point kind
+  FMT6_32_32_FIXED: 16.16 fixed point: the core's texel formats have no fixed-point kind
+  FMT6_32_32_32_FIXED: 16.16 fixed point: the core's texel formats have no fixed-point kind
+  FMT6_32_32_32_32_FIXED: 16.16 fixed point: the core's texel formats have no fixed-point kind
+  FMT6_G8R8B8R8_422_UNORM: a YUV format: subsampled or in planes (Vulkan's host leaves them out too)
+  FMT6_R8G8R8B8_422_UNORM: a YUV format: subsampled or in planes (Vulkan's host leaves them out too)
+  FMT6_R8_G8B8_2PLANE_420_UNORM: a YUV format: subsampled or in planes (Vulkan's host leaves them out too)
+  FMT6_NV21: a YUV format: subsampled or in planes (Vulkan's host leaves them out too)
+  FMT6_R8_G8_B8_3PLANE_420_UNORM: a YUV format: subsampled or in planes (Vulkan's host leaves them out too)
+  FMT6_Z24_UNORM_S8_UINT_AS_R8G8B8A8: the depth and stencil word read as four bytes: 8_8_8_8_UNORM's layout under another name
+  FMT6_NV12_Y: a YUV format: subsampled or in planes (Vulkan's host leaves them out too)
+  FMT6_NV12_UV: a YUV format: subsampled or in planes (Vulkan's host leaves them out too)
+  FMT6_NV12_VU: a YUV format: subsampled or in planes (Vulkan's host leaves them out too)
+  FMT6_NV12_4R: a YUV format: subsampled or in planes (Vulkan's host leaves them out too)
+  FMT6_NV12_4R_Y: a YUV format: subsampled or in planes (Vulkan's host leaves them out too)
+  FMT6_NV12_4R_UV: a YUV format: subsampled or in planes (Vulkan's host leaves them out too)
+  FMT6_P010: a YUV format: subsampled or in planes (Vulkan's host leaves them out too)
+  FMT6_P010_Y: a YUV format: subsampled or in planes (Vulkan's host leaves them out too)
+  FMT6_P010_UV: a YUV format: subsampled or in planes (Vulkan's host leaves them out too)
+  FMT6_TP10: a YUV format: subsampled or in planes (Vulkan's host leaves them out too)
+  FMT6_TP10_Y: a YUV format: subsampled or in planes (Vulkan's host leaves them out too)
+  FMT6_TP10_UV: a YUV format: subsampled or in planes (Vulkan's host leaves them out too)
+  FMT6_NONE: no format (what a column of Mesa's table without one holds)
+every value described or named: yes
+swaps: WZYX 0 -> X Y Z W are r g b a, WXYZ 1 -> X Y Z W are b g r a, ZYXW 2 -> X Y Z W are a r g b, XYZW 3 -> X Y Z W are a b g r
+1A030 ADRENO-8_8_8_8_UNORM-WZYX: ((8 (R 8 UNORM)) (8 (G 8 UNORM)) (8 (B 8 UNORM)) (8 (A 8 UNORM))), channels (r g b a)
+1A130 ADRENO-8_8_8_8_UNORM-WXYZ: ((8 (B 8 UNORM)) (8 (G 8 UNORM)) (8 (R 8 UNORM)) (8 (A 8 UNORM))), channels (r g b a)
+1A330 ADRENO-8_8_8_8_UNORM-XYZW: ((8 (A 8 UNORM)) (8 (B 8 UNORM)) (8 (G 8 UNORM)) (8 (R 8 UNORM))), channels (r g b a)
+1A230 ADRENO-8_8_8_8_UNORM-ZYXW: ((8 (A 8 UNORM)) (8 (R 8 UNORM)) (8 (G 8 UNORM)) (8 (B 8 UNORM))), channels (r g b a)
+1A00E ADRENO-5_6_5_UNORM-WZYX: ((16 (B 5 UNORM) (G 6 UNORM) (R 5 UNORM))), channels (r g b 1)
+1A10E ADRENO-5_6_5_UNORM-WXYZ: ((16 (R 5 UNORM) (G 6 UNORM) (B 5 UNORM))), channels (r g b 1)
+1A20A ADRENO-5_5_5_1_UNORM-ZYXW: ((16 (B 1 UNORM) (G 5 UNORM) (R 5 UNORM) (A 5 UNORM))), channels (r g b a)
+1A308 ADRENO-4_4_4_4_UNORM-XYZW: ((16 (R 4 UNORM) (G 4 UNORM) (B 4 UNORM) (A 4 UNORM))), channels (r g b a)
+1A036 ADRENO-10_10_10_2_UNORM-WZYX: ((32 (A 2 UNORM) (B 10 UNORM) (G 10 UNORM) (R 10 UNORM))), channels (r g b a)
+1A137 ADRENO-10_10_10_2_UNORM_DEST-WXYZ: ((32 (A 2 UNORM) (R 10 UNORM) (G 10 UNORM) (B 10 UNORM))), channels (r g b a)
+1A042 ADRENO-11_11_10_FLOAT-WZYX: ((32 (B 10 UFLOAT) (G 11 UFLOAT) (R 11 UFLOAT))), channels (r g b 1)
+1A031 ADRENO-8_8_8_X8_UNORM-WZYX: ((8 (R 8 UNORM)) (8 (G 8 UNORM)) (8 (B 8 UNORM)) (8 (X 8 UNORM))), channels (r g b 1)
+1A002 ADRENO-A8_UNORM-WZYX: ((8 (A 8 UNORM))), channels (0 0 0 a)
+1A017 ADRENO-16_FLOAT-WZYX: ((16 (R 16 SFLOAT))), channels (r 0 0 1)
+1A062 ADRENO-16_16_16_16_FLOAT-WZYX: ((16 (R 16 SFLOAT)) (16 (G 16 SFLOAT)) (16 (B 16 SFLOAT)) (16 (A 16 SFLOAT))), channels (r g b a)
+1A072 ADRENO-32_32_32_UINT-WZYX: ((32 (R 32 UINT)) (32 (G 32 UINT)) (32 (B 32 UINT))), channels (r g b 1)
+1A110 ADRENO-8_8_SNORM-WXYZ: ((8 (B 8 SNORM)) (8 (G 8 SNORM))), channels (0 g b 1)
+1A0A0 ADRENO-Z24_UNORM_S8_UINT-WZYX: ((32 (S 8 UINT) (D 24 UNORM))), channels (d s 0 1)
+1A0B3 ADRENO-DXT1-WZYX: codec BC1_RGBA (4 4 8), channels (r g b a)
+1A0C5 ADRENO-ASTC_6x6-WZYX: codec ASTC_6x6 (6 6 16), channels (r g b a)
+1A035 ADRENO-9_9_9_E5_FLOAT-WZYX: codec E5B9G9R9 (1 1 4), channels (r g b 1)
+1A0BD ADRENO-RGTC2_SNORM_FAST-WZYX: codec BC5_SNORM (4 4 16), channels (r g 0 1)
+1A0B2 ADRENO-ETC2_RGB8A1-WZYX: codec ETC2_RGBA (4 4 8), channels (r g b a)
+1A411 ADRENO-8_8_UINT-WZYX-SCALED: ((8 (R 8 USCALED)) (8 (G 8 USCALED))), channels (r g 0 1)
+1A564 ADRENO-16_16_16_16_SINT-WXYZ-SCALED: ((16 (B 16 SSCALED)) (16 (G 16 SSCALED)) (16 (R 16 SSCALED)) (16 (A 16 SSCALED))), channels (r g b a)
+colour: 8_8_8_8_UNORM WXYZ 1A130, 16_FLOAT WZYX 1A017, 16_FLOAT WXYZ -1, DXT1 1A0B3, DXT1 XYZW -1, NONE -1, 7 -1
+vertex: 8_8_UINT FLOAT 0 1A011, FLOAT 1 1A411; 8_8_8_8_UNORM FLOAT 1 1A030, FLOAT 0 -1; 32_FIXED -1; DXT1 -1
+[exit 0]

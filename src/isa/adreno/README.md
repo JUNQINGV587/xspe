@@ -21,6 +21,7 @@ the cross-check for registers and packets; it has no shader ISA.
 | `defir3.lisp` | `defir3-enum`, `-expr`, `-root`, `-leaf`, their registry, the model's leaves (`ir3-type-leaves`), `ir3-overlaps`, `ir3-encode-ct`, `ir3-fields-ct` |
 | `gen/ir3.lisp` | ir3 (generated): 37 roots, 313 leaves (265 instructions across the generations, 48 cases of field sub-encodings), each flattened: fixed bits, don't-care bits, fields, generations, the mnemonics its display templates print, override cases |
 | `pm4.lisp` | the command processor's packet headers both ways: `adreno-pkt4` (register writes), `adreno-pkt7` (opcodes), their fields, `adreno-pkt-valid` (the parity bits), `adreno-op` / `adreno-op-name` by chip |
+| `format.lisp` | the colour, texture and vertex formats: every `a6xx_format` value read from its name (the components' widths from bit 0 up and their kind; the codecs named as Vulkan's classes), under each `a3xx_color_swap`, as src/core/texfmt.lisp host formats, codes `#x1A000` + 1024 scaled + 256 swap + format; `adreno-format`, `adreno-vertex-format` (a register's fields to a code), `adreno-formats-not-described` (each value it leaves out, with why) |
 | `host.lisp` | the a6xx as an abstract graphics host: `defa6xx` (a register's value as effects on the abstract graphics state, src/core/gfx.lisp), the reference command processor `a6xx-cp-run`; isel's search over its state groups is `src/isel/adreno.lisp` |
 | `kmd.lisp` | the kernel's devices: msm DRM and KGSL's argument structs, ioctl numbers and steps, over the adreno resolute (below) |
 | `ir3.lisp` | ir3's decoder for the model's generation (`ir3-decode`: core's decision tree over the leaves' fixed bits; `ir3-decode-type` for a field's sub-encoding), `ir3-say-op`, the encoder macro `ir3-encode` and `ir3-field` |
@@ -133,26 +134,50 @@ The fields named are checked against the database on the model's chip (the a8xx 
   (`mkrd.c`), decoded, and every value must read, field by field, as the database says
   (`adreno_plan_*`: `RB_DEPTH_CNTL: { Z_TEST_ENABLE | Z_WRITE_ENABLE | ZFUNC = FUNC_LEQUAL }`).
 
-Described so far, 109 registers in ten state groups: cull mode and front face (GRAS_SU_CNTL), depth
+Described so far, 109 registers in eleven state groups: cull mode and front face (GRAS_SU_CNTL), depth
 test, write and compare (RB_DEPTH_CNTL), the stencil test and both faces' compare and operations
 (RB_STENCIL_CNTL), scissor 0 (GRAS_SC_SCREEN_SCISSOR[0]), each colour target's blend (RB_MRT[i].CONTROL:
-the enable, the write mask; BLEND_CONTROL: the factors and operations) and memory (BASE, a 64-bit
-register; PITCH; BUF_INFO's tile mode), each vertex buffer (VFD_VERTEX_BUFFER[i]: BASE, SIZE, STRIDE), each
-attribute's binding and offset (VFD_FETCH_INSTR[i].INSTR), the draw's topology and index count
+the enable, the write mask; BLEND_CONTROL: the factors and operations), memory (BASE, a 64-bit
+register; PITCH; BUF_INFO's tile mode) and format (BUF_INFO's COLOR_FORMAT and COLOR_SWAP), each vertex
+buffer (VFD_VERTEX_BUFFER[i]: BASE, SIZE, STRIDE), each attribute's binding, offset and format
+(VFD_FETCH_INSTR[i].INSTR: IDX, OFFSET, FORMAT, SWAP, FLOAT), the draw's topology and index count
 (CP_DRAW_INDX_OFFSET). The database's compare functions and stencil operations are in the abstract
 state's order; its blend factors, blend operations and primitive types map by name
 (`*adreno-gfx-names*`), and a value the abstract state has no name for is counted, never guessed (a
 colour enable that differs from the alpha enable is such a value).
+
+### Formats
+
+`format.lisp` reads every `a6xx_format` value from its name: `FMT6_10_10_10_2_UNORM` is X in bits 0..9,
+Y 10..19, Z 20..29, W 30..31, all unorm; widths alike and whole bytes lie one per word
+(`16_16_16_16_FLOAT`), the rest in one little-endian word. The swap's letters, read from the right, name
+the channel of X, Y, Z and W (WZYX: RGBA; WXYZ: BGRA; XYZW: ABGR; ZYXW: ARGB). The exceptions are
+Mesa's own facts: `1_5_5_5_UNORM` keeps W's one bit first (what fd6_texture_format samples linear
+A1R5G5B5 through), A8 is an alpha alone, the depth formats put D in the low 24 bits. A vertex
+attribute's integer format with FLOAT set reads its components as floats (USCALED, SSCALED: a second
+reading, code + 1024). Not described, each with its reason in `adreno-formats-not-described`: the 16.16
+fixed-point formats (the core has no such kind), L8_A8, the YUV and planar ones,
+`Z24_UNORM_S8_UINT_AS_R8G8B8A8`, NONE.
+
+Judged by Mesa (`adreno_fmtjudge_*`, REGEN mode): every row of fd6_format_table.c, for each use it has
+(vertex, texture, colour target), against Gallium's layout of the same format (u_format.yaml): every
+channel Gallium stores lies at the bits and has the kind of one of ours, ours lie on Gallium's channels,
+and for the RGB formats each of r g b a reads the same bits. 465 uses judged on each model (390 plain,
+313 of them channel by channel, 75 codecs), none disagree; the exceptions Mesa's code makes are applied
+and counted (linear A1R5G5B5 and A1B5G5R5 sampled as 1_5_5_5, X24S8 under XYZW, the 5_5_5_1 colour
+targets of tiled memory only).
 
 ### Next: what isel needs beyond this PR
 
 1. The rest of the draw state as `defa6xx`: the viewports (GRAS_CL_VIEWPORT: offset and scale are
    floats, which the search does not bit-blast, docs/meta.md "Floats": by Liz's rule a hand inverse
    with its reason, scale = extent / 2 exact and offset = corner + scale, checked by running back, or
-   the float search ucas's fpsat shows), the formats of the colour targets and the attributes
-   (`a6xx_format` as src/core/texfmt.lisp formats, generated from the enum's names as
-   src/isa/pm4/format.lisp has GCN's), the attributes' rate (INSTANCED, STEP_RATE: a place whose index is
-   a field's value, which the clause form does not have yet), primitive restart (PC_*).
+   the float search ucas's fpsat shows), the attributes' rate (INSTANCED, STEP_RATE: a place whose
+   index is a field's value, which the clause form does not have yet), primitive restart (PC_*), the
+   depth target's format (`a6xx_depth_format`), the textures' descriptors.
+   Which uses each format has on the GPU (vertex fetch, sampling, a colour target: the columns of
+   Mesa's fd6_format_table.c) is the next part of the formats, for the plans that lower a guest's
+   formats onto these (as src/isa/vk/format.lisp does onto Vulkan's).
 2. The programs: a guest shader translated into ir3 words (isel's SAT search over ir3's semantics, as
    #569 does for RDNA) and loaded with `CP_LOAD_STATE6`; ir3's semantics, written from Mesa's ir3
    compiler's reading of each instruction (facts) and checked on the device; `ir3-case-of` at run time.
@@ -229,8 +254,10 @@ register lookups and the packet opcodes resolve for, and the ir3 generation the 
 | Test | What |
 |---|---|
 | `adreno_tables_a610`, `adreno_tables_a830` | the tables on each model: counts, the registers a command stream writes (offsets agree with KGSL's `a6xx_reg.h` and `gen8_reg.h`), array elements, the names cffdump gives offsets, enum values and opcodes by chip, ir3's leaves and the pairs one word matches (M-1, M-2), instructions encoded and read back |
-| `adreno_host_a610`, `adreno_host_a830` | a command stream (cull, depth, stencil, scissor, a draw, a packet not run, a bad header) through the reference command processor: the abstract state it leaves; isel's group search for the raster, depth, scissor (two registers at once) and stencil-face groups, equal to the values written by hand, run back to the same state |
-| `adreno_plan_a610`, `adreno_plan_a830` | REGEN mode with `XSPE_MESA_CFFDUMP`: isel's search for four state groups (raster, depth, both stencil faces, scissor 0), the planned stream decoded by cffdump and judged as the reference decodes are |
+| `adreno_host_a610`, `adreno_host_a830` | a command stream (cull, depth, stencil, scissor, a colour target's and two attributes' formats, a draw, a packet not run, a bad header) through the reference command processor: the abstract state it leaves; isel's group search for the raster, depth, scissor (two registers at once), stencil-face, blend, attachment, vertex, colour-target format and attribute format groups, equal to the values written by hand, run back to the same state |
+| `adreno_plan_a610`, `adreno_plan_a830` | REGEN mode with `XSPE_MESA_CFFDUMP`: isel's search for every state group described (raster, depth, both stencil faces, scissor 0, blend, a colour target's memory and format, a vertex buffer, binding and attribute, an attribute's format), the planned stream decoded by cffdump and judged as the reference decodes are (`COLOR_FORMAT = FMT6_8_8_8_8_UNORM ... COLOR_SWAP = WXYZ`) |
+| `adreno_formats_a610`, `adreno_formats_a830` | every `a6xx_format` value described or named as not (with why), the layouts of the common formats under each swap, the codes `adreno-format` and `adreno-vertex-format` give register fields, -1 where none |
+| `adreno_fmtjudge_a610`, `adreno_fmtjudge_a830` | REGEN mode: the formats against Mesa's fd6_format_table.c and Gallium's u_format.yaml (`mesafmt.c` reads both, `fmtjudge.lisp` judges): each use of each row, bits and kinds, channel by channel for RGB |
 | `adreno_kmd_a610`, `adreno_kmd_a830` | every ioctl number and argument struct; the steps against the reference kernels: no device (each refusal), KGSL and msm (every ioctl with its struct, a `CP_MEM_WRITE` stream submitted and waited for) |
 | `lower_adreno_kmd` | the steps lowered with the adreno resolute on this host: KGSL's refusal (`/dev/kgsl-3d0: No such file or directory`), the msm scan's (this host's render node is amdgpu's) |
 | `adreno_kmd_layout` | REGEN mode: every struct's size and offsets and every ioctl number and constant against Mesa's `msm_drm.h` and its copy of KGSL's `msm_kgsl.h` (the same structs as Qualcomm's at [QCKGSL]'s commit) |

@@ -2,9 +2,11 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; 1. A command stream written with the packet headers (pm4.lisp) and the registers' values
-;;;;    (ADRENO-REG-VALUE): cull, depth, stencil and scissor 0 set, a triangle-list draw of 3 indices, a
-;;;;    packet this description does not run, then a header with its parity wrong. The reference command
-;;;;    processor leaves the abstract state the writes describe, and stops at the bad header.
+;;;;    (ADRENO-REG-VALUE): cull, depth, stencil and scissor 0 set, colour target 0's format (BGRA8),
+;;;;    attribute 3 (two 16-bit floats at 8 in binding 2), attribute 4 (a 32-bit fixed-point format: no
+;;;;    format here, counted), a triangle-list draw of 3 indices, a packet this description does not
+;;;;    run, then a header with its parity wrong. The reference command processor
+;;;;    leaves the abstract state the writes describe, and stops at the bad header.
 ;;;; 2. Isel's search, the other way (src/isel/adreno.lisp): for states a recompiled guest would want, the
 ;;;;    values of every register of the state group, found together by SAT, the same values
 ;;;;    ADRENO-REG-VALUE writes by hand, run back through the command processor to that state. The
@@ -26,6 +28,9 @@
             (gs stencil-face 0 depth-fail-op) (gs stencil-face 1 compare) (gs stencil-face 1 fail-op)
             (gs stencil-face 1 pass-op) (gs stencil-face 1 depth-fail-op) (gs scissor 0 x) (gs scissor 0 y)
             (gs scissor 0 width) (gs scissor 0 height) (gs primitive topology))
+    (format t "colour target 0 format ~X; attribute 3: binding ~D offset ~D format ~X~%"
+            (gs color-target 0 format) (gs vertex-attribute 3 binding) (gs vertex-attribute 3 offset)
+            (gs vertex-attribute 3 format))
     (format t "draws ~D (last ~D indices), packets not run ~D, bad ~D, values with no name ~D~%" (a6xx-draws m)
             (a6xx-indices m) (a6xx-unknown m) (a6xx-bad m) *a6xx-unknown-values*)))
 
@@ -47,6 +52,13 @@
                      (adreno-pkt4 tl 2)
                      (adreno-reg-value ("GRAS_SC_SCREEN_SCISSOR" "TL") :x 16 :y 8)
                      (adreno-reg-value ("GRAS_SC_SCREEN_SCISSOR" "BR") :x 255 :y 127)
+                     (adreno-pkt4 (adreno-reg "RB_MRT" 0 "BUF_INFO") 1)
+                     (adreno-reg-value ("RB_MRT" "BUF_INFO") :color_format "FMT6_8_8_8_8_UNORM" :color_swap "WXYZ")
+                     (adreno-pkt4 (adreno-reg "VFD_FETCH_INSTR" 3 "INSTR") 1)
+                     (adreno-reg-value ("VFD_FETCH_INSTR" "INSTR") :idx 2 :offset 8 :format "FMT6_16_16_FLOAT"
+                                       :swap "WZYX" :float 1)
+                     (adreno-pkt4 (adreno-reg "VFD_FETCH_INSTR" 4 "INSTR") 1)
+                     (adreno-reg-value ("VFD_FETCH_INSTR" "INSTR") :idx 2 :format "FMT6_32_FIXED" :float 1)
                      (adreno-pkt7 (adreno-op "CP_WAIT_FOR_IDLE") 0)
                      (adreno-pkt7 (adreno-op "CP_DRAW_INDX_OFFSET") 3)
                      (adreno-reg-value (:packet "CP_DRAW_INDX_OFFSET" "0") :prim_type "DI_PT_TRILIST")
@@ -111,3 +123,11 @@
 (solve 'vertex-buffer (list (cons '(vertex-buffer 2 address) #x200000040) (cons '(vertex-buffer 2 size) 3072)))
 (solve 'vertex-binding (list (cons '(vertex-binding 2 stride) 24)))
 (solve 'vertex-attribute (list (cons '(vertex-attribute 5 binding) 2) (cons '(vertex-attribute 5 offset) 12)))
+
+;; colour target 2 as RGB10A2 under BGRA's swap, the code format.lisp gives it
+(solve 'color-target (list (cons '(color-target 2 format)
+                                 (+ #x1A000 (* 256 (adreno-enum-value-of "a3xx_color_swap" "WXYZ"))
+                                    (adreno-enum-value-of "a6xx_format" "FMT6_10_10_10_2_UNORM")))))
+;; attribute 5 as four bytes read as floats (USCALED: 8_8_8_8_UINT with FLOAT set)
+(solve 'vertex-attribute (list (cons '(vertex-attribute 5 format)
+                                     (+ #x1A400 (adreno-enum-value-of "a6xx_format" "FMT6_8_8_8_8_UINT")))))

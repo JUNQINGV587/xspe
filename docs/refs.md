@@ -494,7 +494,12 @@ they belong to.
   `decode/cffdec.c` (its "*" for rows of zeros), `include/drm-uapi/msm_drm.h`
   and `drm.h` (the msm DRM's interface, MIT: src/isa/adreno/kmd.lisp),
   `vulkan/tu_knl_drm_msm.cc` and `tu_knl_kgsl.cc` (the order turnip takes
-  the kernel's steps in, and their flags). The tests also run its
+  the kernel's steps in, and their flags), `fdl/fd6_format_table.c` and
+  `fdl/fd6_view.cc` (which a6xx format and swap each Gallium format uses,
+  the linear exceptions, the view swizzles: src/isa/adreno/format.lisp and
+  its judge), `util/format/u_format.yaml` (where each Gallium format's
+  channels lie), `vulkan/tu_image.cc` (the 32-bit depth with stencil kept
+  as two planes). The tests also run its
   `src/freedreno/tests/reference/*.log` (cffdump's decodes of streams
   recorded on an a630, an a640 and an a840) and its ir3-disasm and cffdump
   built from the tarball (Meson, `-Dtools=freedreno`).
