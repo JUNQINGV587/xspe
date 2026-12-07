@@ -4,10 +4,12 @@
 # one line on stderr, with nothing on stdout (no usage text over the error)
 # and exit status 2, and so are the values and combinations the machine's
 # own options do not take (the machine's kitopts.txt, when it has one); --help names the build's machine, its mode and the
-# machine's modes; a run's first line says the machine, the mode, the time
-# and the scheduler (before the image is read: none is needed), and the lines
-# a machine's options add to a run's start (its kitopts.txt's > lines) are there.
-# cmake -DKIT=<kit> -DMACHINE=ps3 -DMODE=hle "-DMODES=hle;mle;lle" [-DCASES=<file>] -P kitopts.cmake
+# machine's modes; a run's first line says the machine, the mode, what runs
+# the CPU (CPU; CPU_INTERP with --interp), the time and the scheduler (before
+# the image is read: none is needed), and the lines a machine's options add to
+# a run's start (its kitopts.txt's > lines) are there.
+# cmake -DKIT=<kit> -DMACHINE=ps3 -DMODE=hle "-DMODES=hle;mle;lle" "-DCPU=cpu recompiled (--interp: interpreted)"
+#     "-DCPU_INTERP=cpu interpreted (--interp)" [-DCASES=<file>] -P kitopts.cmake
 set(failed "")
 set(tail "; kit --help lists the options\n")
 # CASE: the arguments | the line wanted, a regex after "kit: "
@@ -82,14 +84,20 @@ foreach(group "\noptions of every machine:\n" "\nsettings with no option (enviro
     endif()
 endforeach()
 
-execute_process(COMMAND ${KIT} --no-gpu --deterministic --frames 1 no-such-image
-    OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 60)
-set(want "run: machine ${MACHINE}, mode ${MODE}; time deterministic; guest threads on the deterministic scheduler\n")
-string(FIND "${out}" "${want}" at)
-if(NOT at EQUAL 0)
-    string(APPEND failed "\n  a run (exit ${rc}) does not start with [${want}]:\n${out}${err}")
-endif()
-message("a run's first line: ${want}")
+foreach(case "|${CPU}" "--interp|${CPU_INTERP}")
+    string(FIND "${case}" "|" at)
+    string(SUBSTRING "${case}" 0 ${at} arg)
+    math(EXPR at "${at} + 1")
+    string(SUBSTRING "${case}" ${at} -1 cpu)
+    execute_process(COMMAND ${KIT} --no-gpu --deterministic ${arg} --frames 1 no-such-image
+        OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 60)
+    set(want "run: machine ${MACHINE}, mode ${MODE}; ${cpu}; time deterministic; guest threads on the deterministic scheduler\n")
+    string(FIND "${out}" "${want}" at)
+    if(NOT at EQUAL 0)
+        string(APPEND failed "\n  a run ${arg} (exit ${rc}) does not start with [${want}]:\n${out}${err}")
+    endif()
+    message("a run's first line ${arg}: ${want}")
+endforeach()
 if(failed)
     message(FATAL_ERROR "the ${MACHINE} binary's command line:${failed}")
 endif()

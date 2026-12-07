@@ -5,7 +5,6 @@
 set(XSPE_GUESTS m6502)
 set(XSPE_M6502_MODELS rp2a03)
 set(XSPE_MACHINE_MODES hle mle lle)
-set(XSPE_MACHINE_INTERP ON)
 set(XSPE_M6502_BUS ON)
 # the main CPU's model, which a window's title names after the machine (cmake/switch.cmake)
 set(XSPE_MACHINE_CPU rp2a03)

@@ -592,10 +592,11 @@ cost model), the interpreter being the lowered `ppu-step`:
 
 ## AArch32 (the PS Vita)
 
-Status: not complete. The Vita's default build interprets; a build with
-`-DXSPE_MACHINE_INTERP=OFF` has this recompiler. Its known gap (a
-recompiled game run that is not the interpreter's) is in
-`src/sys/vita/README.md`, "Open items".
+Status: not complete. The Vita's and the 3DS's default builds have this
+recompiler (`XSPE_MACHINE_REC` in their `machine.cmake`); `--interp`, or a
+build with `-DXSPE_MACHINE_INTERP=ON`, interprets. Its known gap (a
+recompiled game run whose state is not yet compared with the
+interpreter's) is in `src/sys/vita/README.md`, "Open items".
 
 The second guest: A32, T32 and T16 on one state (`src/isa/a32`), the pair
 `src/isel/a32x86.lisp` (the front, as the PowerPC's) and
@@ -634,12 +635,12 @@ interpreter.
 
 ## The VR4300 on IA-32 (the N64)
 
-Status: not complete. The N64's default build interprets. An HLE build
-for an IA-32 host has this recompiler:
+Status: not complete. The N64's build for an IA-32 host has this
+recompiler by default (on x86-64 it interprets: no MIPS pair onto it yet):
 
 ```
 cmake -B build-n64r -DXSPE_MACHINE=n64 -DXSPE_HOST=i386 -DXSPE_I386_MODEL=i486 \
-      -DXSPE_MACHINE_INTERP=OFF -DCMAKE_BUILD_TYPE=Release
+      -DCMAKE_BUILD_TYPE=Release
 ```
 
 The third guest, and the first 32-bit host. There is no second back end:

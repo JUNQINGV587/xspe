@@ -5,7 +5,6 @@
 # (src/sys/ps4). The binary interprets the CPU (no x86 -> x86 pair yet) and
 # never jumps into guest code (src/sys/ps4/README.md).
 set(XSPE_GUESTS x86 gcn pm4)
-set(XSPE_MACHINE_INTERP ON)
 # the Orbis family's shared area, before the machine's own files; its
 # build-time parameters for this machine (SELF version, address layout)
 set(XSPE_MACHINE_BASE sys/orbis)

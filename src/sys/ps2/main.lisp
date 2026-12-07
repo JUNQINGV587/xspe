@@ -14,9 +14,8 @@
 
 (in-package :sys.ps2.main)
 
-(declaim (type u64 *opt-interp* *opt-hashes* *opt-cards* *opt-osd-video* *opt-console-region* *opt-gs*)
+(declaim (type u64 *opt-hashes* *opt-cards* *opt-osd-video* *opt-console-region* *opt-gs*)
          (type u8 *gs-refused*))
-(defparameter *opt-interp* 0)
 (defparameter *opt-hashes* 0)
 (defparameter *opt-cards* 0)
 (defparameter *opt-osd-video* 0)        ; 0 component, 1 rgb
@@ -26,7 +25,6 @@
 
 (define-machine-options "IMAGE: a PS2 disc image (.iso, or a .bin of 2352-byte sectors), an ELF executable, or an IRX the IOP runs alone (as ps2link's execiop)"
   (:flag "--frame-hashes" *opt-hashes* "say each new picture's size and hash")
-  (:flag "--interp" *opt-interp* "interpret every instruction (always: no recompiler for the EE yet)")
   (:flag "--cards" *opt-cards* "memory cards in both slots: FS-ROOT/ps2/mcard0.bin, mcard1.bin")
   (:video-aspect ("4:3" "full" "16:9") "the TV's shape the OSD configuration tells the game (its screen type) and the window's: 4:3, full or 16:9, the last two shown 16:9 (default 4:3)")
   (:word "--osd-video" *opt-osd-video* "OUT" "the video output the OSD configuration tells the game: component (Y Cb/Cr) or rgb (SCART) (default component)" ("component" "rgb") :setting "OSD_VIDEO")

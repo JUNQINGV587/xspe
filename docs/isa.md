@@ -551,8 +551,9 @@ CMake Warning at src/files.cmake:105 (message):
 ```
 
 A machine whose guests run only in their interpreters (a new machine
-before its pairs and recompiler exist) sets the `interp` switch,
-`XSPE_MACHINE_INTERP`, in its `machine.cmake` (docs/design.md, "Build
+before its pairs and recompiler exist) names no guest with glue onto the
+host in `XSPE_MACHINE_REC` (its `machine.cmake`), and the `interp` switch,
+`XSPE_MACHINE_INTERP`, is then on by default (docs/design.md, "Build
 switches"); its binary then needs no isel pair and no recompiler onto
 the CPU host, only prices for its forms.
 

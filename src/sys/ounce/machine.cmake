@@ -39,7 +39,6 @@ endif()
 if(NOT DEFINED CACHE{XSPE_A64_MODEL})
     set(XSPE_A64_MODEL a78c CACHE STRING "AArch64 CPU model: src/isa/a64/model/<model>.lisp (el0, a78c, a57)")
 endif()
-set(XSPE_MACHINE_INTERP ON)
 set(XSPE_MACHINE_BASE sys/horizon)
 set(XSPE_HORIZON_PARAMS ${CMAKE_CURRENT_LIST_DIR}/params.lisp)
 # the modes (cmake/switch.cmake): mle runs a program on Horizon's kernel and

@@ -18,7 +18,7 @@ runs, so a new machine is held from the commit that adds it.
 - modes: a machine's page has the marker line <!-- modes --> and under it a line with the machine's modes in
   code spans, as its src/sys/<machine>/machine.cmake sets them (XSPE_MACHINE_MODES, in its order; hle when it
   sets none)
-- words: what a run says first (its time and scheduler) is said in the same words by src/run/machine.lisp and
+- words: what a run says first (its CPU, time and scheduler) is said in the same words by src/run/machine.lisp and
   docs/run.md
 - mentions: in docs/run.md, README.md, docs/tests.md and the machines' READMEs, an option on a line of a code
   block that runs kit, and a code span that is an option (`--name`, `--name VALUE`), is one a machine
@@ -58,6 +58,10 @@ INDEX_LINES = 100  # a document longer than this carries an ## Index
 INDEX_SECTIONS = 3  # of at least this many sections
 # what a run's first line is made of (src/run/machine.lisp's say-run-mode), said the same way in docs/run.md
 RUN_WORDS = (
+    'cpu recompiled (--interp: interpreted)',
+    'cpu interpreted (--interp)',
+    'cpu interpreted (-DXSPE_MACHINE_INTERP=ON)',
+    'cpu interpreted (no recompiler for this machine on ',
     'time paced',
     'time deterministic',
     'guest threads on host threads',

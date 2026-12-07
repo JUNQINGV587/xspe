@@ -81,6 +81,8 @@
 (defparameter *opt-video-out* 0)       ; the index of --video-out's word: 0 auto
 (defparameter *opt-fullscreen* 0)
 (defparameter *opt-video-aspect* 0)    ; the index of --video-aspect's word, in the machine's words (its first: the default)
+(declaim (type u64 *opt-interp*))
+(defparameter *opt-interp* 0)          ; --interp: the CPU interpreted in a build with its recompiler (CPU-RECOMPILED-P)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *shared-options*
@@ -89,6 +91,7 @@
       (:number "--frames" *opt-frames* "N" "stop after N frames (default 0: no limit)")
       (:number "--insns" *opt-insns* "N" "stop after N guest instructions (default 0: no limit)")
       (:setting "--dump-frames" "PRESENT_DUMP" "DIR" "headless: write each frame shown as DIR/frame-NNNNN.ppm (default: none written)")
+      (:flag "--interp" *opt-interp* "interpret every guest instruction (default: recompiled where the machine has a recompiler onto this host, as a run's first line says)")
       (:flag "--deterministic" *opt-deterministic* "time deterministic: the virtual clock alone, as fast as the host goes, the same run every time (default: time paced)")
       (:number "--log" *opt-log* "N" "0 quiet, 1 boot and summary (default), more: the machine's")
       (:setting "--pad-script" "PAD_SCRIPT" "FILE" "pad 0 from FILE, the keyboard and the first gamepad merged over it (docs/run.md, \"Scripted input\"; default: the keyboard and the first gamepad)")
@@ -116,7 +119,16 @@
       (:env "AUDIO" "none" "none: no audio (default: played through SDL)")
       (:env "INPUT" "none" "none: no SDL input, pad 0 connected with nothing pressed (default: the keyboard and the first gamepad)")
       (:env "PAD_LIVE" "FILE" "a pad script read as live input, merged over a scripted run's script as the keyboard and the gamepad are (the tests' hand; default: none)"))
-    "the settings every machine's binary reads"))
+    "the settings every machine's binary reads")
+  ;; the machine's recompiler (cmake/switch.cmake: XSPE_MACHINE_REC, the interp switch; docs/rec.md)
+  (defun rec-pairs ()
+    "the machine's recompiler pairs onto the CPU host (the build model's :rec), whether the interp switch leaves
+     them out of the build or not: nil for a machine with none there"
+    (getf (find-model 'core::build nil) :rec))
+  (defun cpu-recompiled-p ()
+    "T in a build whose machine runs its CPU in its recompiler: it has a pair, the interp switch is off and
+     src/rec is loaded (a test's binary may load the build model without it)"
+    (and (rec-pairs) (not (member :interp (core::build-features))) (find-package :rec) t)))
 
 ;; (define-machine-options "what IMAGE is" option...): the command line, the
 ;; image, the shared options then the machine's (cli.lisp's forms; its :env
@@ -141,11 +153,30 @@
        ,@*shared-settings* ,@settings)))
 
 ;;; ---- what the binary is, and how a run goes -----------------------------------------------------
-;;; Three things, said in the same words by --help, by a run's first line and by docs/run.md:
+;;; Four things, said in the same words by --help, by a run's first line and by docs/run.md:
 ;;;   mode    hle, mle or lle: the build's (XSPE_MODE; docs/design.md, "HLE, MLE and LLE")
+;;;   cpu     recompiled (the default where the machine has a recompiler onto the CPU host) or interpreted:
+;;;           --interp, the build's -DXSPE_MACHINE_INTERP=ON, or no recompiler for the machine on its host
 ;;;   time    paced (the default: the virtual clock never ahead of real time) or deterministic
 ;;;           (--deterministic: the virtual clock alone)
 ;;;   guest threads   on host threads, or on the deterministic scheduler (machine-deterministic-p)
+
+(defmacro say-cpu ()
+  "\"; cpu ...\" of a run's first line: what runs the machine's CPU, and the option or switch that changes it"
+  (let ((host (getf (find-model 'core::build nil) :rec-host)))
+    (cond ((cpu-recompiled-p)
+           `(host-write-string (if (= *opt-interp* 1)
+                                   "; cpu interpreted (--interp)"
+                                   "; cpu recompiled (--interp: interpreted)")))
+          ((and (rec-pairs) (member :interp (core::build-features)))
+           `(host-write-string "; cpu interpreted (-DXSPE_MACHINE_INTERP=ON)"))
+          (host `(host-write-string ,(format nil "; cpu interpreted (no recompiler for this machine on ~(~A~))" host)))
+          (t `(host-write-string "; cpu interpreted (no recompiler in this build)")))))
+
+(defmacro rec-set-enabled ()
+  "--interp to the recompiler: off for the run, the machine's CPU interpreted (nothing in a build without it)"
+  (when (cpu-recompiled-p)
+    `(setq ,(find-symbol "*REC-ENABLED*" :rec) (if (= *opt-interp* 1) 0 1))))
 
 (defmacro build-words ()
   "\"machine M, mode MODE\" of this build, at build time (a binary with no build model: a test's)"
@@ -194,12 +225,15 @@
   (host-write-string (build-modes-words))
   (host-write-string ")")
   (host-newline)
-  (host-write-string "a run's first line says them, its time and its scheduler: run: ")
+  (host-write-string "a run's first line says them, its CPU, its time and its scheduler: run: ")
   (host-write-string (build-words))
+  (say-cpu)
   (host-write-string "; time paced; guest threads on ")
   (host-write-string (if (build-has :threads-host) "host threads" "the deterministic scheduler"))
   (host-newline)
   (host-write-string "  mode: hle hooks a game's known functions, mle answers the system's kernel and services, lle runs the system's own firmware on modelled hardware")
+  (host-newline)
+  (host-write-string "  cpu: recompiled, where the machine has a recompiler onto this host (the default), or interpreted: --interp, -DXSPE_MACHINE_INTERP=ON, or no recompiler")
   (host-newline)
   (host-write-string "  time: paced (the default) keeps the virtual clock from running ahead of real time; deterministic (--deterministic) runs on the virtual clock alone")
   (host-newline)
@@ -211,9 +245,10 @@
   nil)
 
 (defun say-run-mode ()
-  "a run's first line: the build's machine and mode, this run's time and scheduler"
+  "a run's first line: the build's machine and mode, what runs its CPU, this run's time and scheduler"
   (host-write-string "run: ")
   (host-write-string (build-words))
+  (say-cpu)
   (host-write-string (if (= *opt-deterministic* 1) "; time deterministic" "; time paced"))
   (host-write-string (if (machine-deterministic-p)
                          "; guest threads on the deterministic scheduler"
@@ -542,6 +577,7 @@
     (unless (= (host-setting-fresh-dir "FS_ROOT") 0)
       (option-error (host-write-string "--deterministic: no fresh file system root could be made: give one with --fs-root"))
       (return-from run-main 2)))
+  (rec-set-enabled)
   (when (>= *opt-log* 1)
     (say-run-mode))
   (let ((r (machine-boot)))

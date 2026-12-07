@@ -151,7 +151,6 @@ Modes: `hle` (the first is the default; `-DXSPE_MODE`).
 | Option | Default | |
 |---|---|---|
 | `--frame-hashes` | off | say each new picture's size and 64-bit hash (what the game run `gamerun_ps2_disc` checks) |
-| `--interp` | off | interpret every instruction; the EE has no recompiler yet, so a run is the same with and without it |
 | `--cards` | off: no cards | memory cards in both slots: `FS-ROOT/ps2/mcard0.bin` and `mcard1.bin`, made blank (MCMAN's format of an empty card) when absent, as the PS1's |
 | `--video-aspect ASPECT` | 4:3 | the TV's shape the OSD configuration tells the game (its screen type: `4:3`, `full` or `16:9`) and the window's (16:9 for `full` and `16:9`) |
 | `--osd-video OUT` | component | the video output the OSD configuration tells the game: `component` (Y Cb/Cr, a console with an HDTV's cable: `--video-out auto`) or `rgb` (SCART) |

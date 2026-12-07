@@ -60,13 +60,18 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD)
     add_test(NAME vita_load COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --insns 1M
         --peek 0x71001000 ${vt_out}/app/TEST00001)
     set_tests_properties(vita_load PROPERTIES FIXTURES_REQUIRED vita_fix PASS_REGULAR_EXPRESSION "${vt_load_pass}")
-    # vita_rec_counts, in a build with the recompiler (-DXSPE_MACHINE_INTERP=OFF): vita_load's run says how many
-    # guest instructions its blocks ran, and how many of them natively, neither 0
+    # vita_rec_counts, in a build with the recompiler (the default; not with -DXSPE_MACHINE_INTERP=ON): vita_load's
+    # run says how many guest instructions its blocks ran, and how many of them natively, neither 0; vita_interp:
+    # the same run with --interp runs no block, and its program ends as vita_load's
     if(NOT XSPE_MACHINE_INTERP)
         add_test(NAME vita_rec_counts COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic
             --insns 1M ${vt_out}/app/TEST00001)
         set_tests_properties(vita_rec_counts PROPERTIES FIXTURES_REQUIRED vita_fix
             PASS_REGULAR_EXPRESSION "run: instructions in blocks [1-9][0-9]*, native [1-9]")
+        add_test(NAME vita_interp COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --interp
+            --insns 1M --peek 0x71001000 ${vt_out}/app/TEST00001)
+        set_tests_properties(vita_interp PROPERTIES FIXTURES_REQUIRED vita_fix
+            PASS_REGULAR_EXPRESSION "^run: machine vita, mode [a-z]+; cpu interpreted [(]--interp[)];.*the program exited \\(00011240\\).*run: blocks 0, entered 0, native 0, interpreted 0\nrun: instructions in blocks 0, native 0\n.*peek 71001000 00001234\npeek 71001004 00000007\npeek 71001008 71000005")
     endif()
     # vita_vpk: vita_load's game as a VPK (mkfix.cmake: stored members, a folder, a deflated param.sfo), installed
     # into its memory card's ux0:app/TEST00004 (emptied by vita_fixtures), then run as vita_load is; vita_vpk_again:

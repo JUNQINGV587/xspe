@@ -28,7 +28,6 @@ Modes: `hle` (the first is the default; `-DXSPE_MODE`).
 | Option | Default | |
 |---|---|---|
 | `--dump-programs DIR` | none written | write each RSX vertex/fragment program a draw uses, once ("Dumps for debugging") |
-| `--interp` | off: the PPU and the SPUs recompiled | interpret every instruction (no recompiler) |
 | `--spu-interp` | off: both recompiled | interpret the SPUs' instructions, the PPU's recompiled |
 | `--spu-lockstep` | off | check every recompiled SPU block against the interpreter, every slot of its state; refused with `--interp` or `--spu-interp` (they leave no recompiled block), and in a build with host threads |
 | `--quantum N` | 10000 | instructions a thread runs before the next one gets the PPU, 1 or more |

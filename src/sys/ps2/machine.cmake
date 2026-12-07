@@ -10,8 +10,6 @@ set(XSPE_GUESTS mips gs vu)
 set(XSPE_MACHINE_MODES hle)
 # the main CPU's model, which a window's title names after the machine (cmake/switch.cmake): the EE's R5900
 set(XSPE_MACHINE_CPU r5900)
-# switches (cmake/switch.cmake): interpreted
-set(XSPE_MACHINE_INTERP ON)
 set(XSPE_MACHINE_AREAS)
 # the EE's loads, stores and fetches go through its memory map (mem.lisp
 # defines src/isa/mips/bus.lisp's functions again); the presenter

@@ -8,7 +8,8 @@
 # does not open is said (the unix resolute). Each refusal is one line on
 # stderr, the only thing the binary writes (no usage text over it), and the
 # exit status is 2. --help lists the options in their groups with the
-# build's machine and mode; a run's first line says its mode, time and
+# build's machine and mode; a run's first line says its mode, CPU (no
+# recompiler in a binary with no build model, --interp or not), time and
 # scheduler, and --log 0 leaves it out.
 # cmake -DCTIL=... -DCC=... -DRT=<resolute dir> -DVKINC=... -DVKLIB=... -DINPUT="files" -DOUT=dir -P options.cmake
 # a list keeps its empty elements ("paced||time paced" below): a -P script
@@ -125,8 +126,8 @@ message("a control log that does not open: ${err}")
 execute_process(COMMAND ${OUT}/options --help OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 60)
 foreach(want
         "^usage: kit [[]options[]] IMAGE\nthis build: machine none, mode none [(]the build's, -DXSPE_MODE; the machine's modes: none[)]\n"
-        "\na run's first line says them, its time and its scheduler: run: machine none, mode none; time paced; guest threads on the deterministic scheduler\n"
-        "\n  mode: hle hooks [^\n]*, mle answers [^\n]*, lle runs [^\n]*\n  time: paced [(]the default[)][^\n]*deterministic [(]--deterministic[)][^\n]*\n  guest threads: "
+        "\na run's first line says them, its CPU, its time and its scheduler: run: machine none, mode none; cpu interpreted [(]no recompiler in this build[)]; time paced; guest threads on the deterministic scheduler\n"
+        "\n  mode: hle hooks [^\n]*, mle answers [^\n]*, lle runs [^\n]*\n  cpu: recompiled[^\n]*--interp[^\n]*\n  time: paced [(]the default[)][^\n]*deterministic [(]--deterministic[)][^\n]*\n  guest threads: "
         "\noptions of every machine:\n  --headless "
         "\n  --dump-frames DIR +headless: write each frame shown as DIR/frame-NNNNN.ppm [(]default: none written[)] [[]KIT_PRESENT_DUMP[]]\n"
         "\noptions of this machine:\n  --alpha +a flag\n  --cpi N +a number of a range [(]default 2[)]\n"
@@ -145,15 +146,15 @@ if(failed)
     string(APPEND failed "\n  --help said:\n${out}")
 endif()
 
-# a run's first line: the build's machine and mode, the run's time and scheduler; none at --log 0
-foreach(case "paced||time paced" "deterministic|--deterministic|time deterministic")
+# a run's first line: the build's machine and mode, its CPU, the run's time and scheduler; none at --log 0
+foreach(case "paced||time paced" "deterministic|--deterministic|time deterministic" "interp|--interp|time paced")
     string(REPLACE "|" ";" parts "${case}")
     list(GET parts 0 name)
     list(GET parts 1 arg)
     list(GET parts 2 time)
     execute_process(COMMAND ${OUT}/options --no-gpu --frames 2 ${arg} image
         OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 60)
-    set(line "run: machine none, mode none; ${time}; guest threads on the deterministic scheduler\n")
+    set(line "run: machine none, mode none; cpu interpreted (no recompiler in this build); ${time}; guest threads on the deterministic scheduler\n")
     string(FIND "${out}" "${line}" at)
     if(NOT rc EQUAL 0 OR NOT at EQUAL 0)
         string(APPEND failed "\n  ${name}: exit ${rc}; the output does not start with [${line}]:\n${out}${err}")

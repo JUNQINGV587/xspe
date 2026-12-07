@@ -226,9 +226,10 @@ if(NOT xspe_host_costs)
     list(APPEND XSPE_HOST_MISSING
         "a cost model (src/isa/${XSPE_HOST}/cost/<model>.lisp, or cost.lisp pricing its forms by core's generic model, docs/cost.md)")
 endif()
-# A machine whose guests the build runs in their interpreters only sets the
-# interp switch (XSPE_MACHINE_INTERP) in its machine.cmake (a new machine,
-# before its pairs and recompiler exist: the PS1, the PS2): its binary needs
+# A machine with no recompiler onto the CPU host (no guest of its
+# XSPE_MACHINE_REC with glue there: a new machine, before its pairs and
+# recompiler exist, the PS1, the PS2) has the interp switch
+# (XSPE_MACHINE_INTERP) on by default (cmake/switch.cmake): its binary needs
 # no isel pair and no recompiler onto the CPU host.
 if(NOT xspe_isel_host_pairs AND NOT XSPE_MACHINE_INTERP)
     string(REPLACE ";" " " xspe_guest_names "${XSPE_GUESTS}")

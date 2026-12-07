@@ -17,7 +17,7 @@
     #:define-machine-options #:define-machine-entry #:parse-args #:usage #:run-main #:run-loop #:load-state
     #:*opt-image* #:*opt-headless* #:*opt-no-gpu* #:*opt-frames* #:*opt-insns* #:*opt-deterministic* #:*opt-log*
     #:*opt-control* #:*opt-peek* #:*opt-width* #:*opt-height* #:*opt-help* #:*opt-video-out* #:*opt-fullscreen*
-    #:*opt-video-aspect* #:title-boot-serial
+    #:*opt-video-aspect* #:*opt-interp* #:title-boot-serial
     #:+run-go+ #:+run-exit+ #:+run-fault+ #:+run-stopped+
     #:machine-boot #:machine-open #:machine-frames #:machine-clock #:machine-insns #:machine-run
     #:machine-status #:machine-deterministic-p #:machine-trace #:machine-loaded #:machine-summary #:machine-peek #:machine-size

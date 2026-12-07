@@ -7,7 +7,6 @@
 set(XSPE_GUESTS mips)
 set(XSPE_MIPS_MODELS allegrex)
 set(XSPE_MACHINE_CPU allegrex)
-set(XSPE_MACHINE_INTERP ON)
 set(XSPE_MIPS_BUS ON)
 set(XSPE_MACHINE_MODES hle)
 set(XSPE_MACHINE_AREAS sys/psp/hle)

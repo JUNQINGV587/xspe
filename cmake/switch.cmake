@@ -122,8 +122,36 @@ xspe_switch(devices VAR XSPE_DEVICES HLE OFF MLE OFF LLE ON
     DOC "the machine's hardware devices modelled (src/dev and the machine's bus): XSPE_MACHINE_DEVICE_AREAS are in the build")
 xspe_switch(boot-direct VAR XSPE_BOOT_DIRECT
     DOC "with devices: the run starts where a boot ROM the machine does not run leaves its payload (its place, registers, clocks)")
-xspe_switch(interp VAR XSPE_MACHINE_INTERP
+# The machine's recompiler on the CPU host: XSPE_MACHINE_REC in its machine.cmake names the guests whose
+# recompiler runs its CPU, and each one with glue onto this host (src/rec/<guest><host>.lisp, docs/rec.md) is a pair
+# of it. A machine with such a pair runs it by default; one with none interprets, and is refused the switch off.
+set(XSPE_MACHINE_REC_PAIRS)
+foreach(guest ${XSPE_MACHINE_REC})
+    if(NOT guest IN_LIST XSPE_GUESTS)
+        message(FATAL_ERROR "XSPE_MACHINE_REC names ${guest}, which is not a guest of ${XSPE_MACHINE} "
+            "(XSPE_GUESTS: ${XSPE_GUESTS}; src/sys/${XSPE_MACHINE}/machine.cmake)")
+    endif()
+    if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/../src/rec/${guest}${XSPE_HOST}.lisp)
+        list(APPEND XSPE_MACHINE_REC_PAIRS ${guest}${XSPE_HOST})
+    endif()
+endforeach()
+if(XSPE_MACHINE_REC_PAIRS)
+    set(xspe_interp_default OFF)
+else()
+    set(xspe_interp_default ON)
+endif()
+xspe_switch(interp VAR XSPE_MACHINE_INTERP DEFAULT ${xspe_interp_default}
     DOC "the guests run in their interpreters only: the binary needs no isel pair and no recompiler onto the CPU host")
+if(NOT XSPE_MACHINE_INTERP AND NOT XSPE_MACHINE_REC_PAIRS)
+    if(XSPE_MACHINE_REC)
+        string(REPLACE ";" " " xspe_rec_names "${XSPE_MACHINE_REC}")
+        set(xspe_rec_why "none of its recompiled guests (${xspe_rec_names}) has glue onto it, src/rec/<guest>${XSPE_HOST}.lisp")
+    else()
+        set(xspe_rec_why "its machine.cmake names no guest with a recompiler (XSPE_MACHINE_REC)")
+    endif()
+    message(FATAL_ERROR "XSPE_MACHINE_INTERP=OFF (${XSPE_SWITCH_FROM_interp}): ${XSPE_MACHINE} has no recompiler onto "
+        "XSPE_HOST=${XSPE_HOST}: ${xspe_rec_why}. Its guests run in their interpreters: -DXSPE_MACHINE_INTERP=ON")
+endif()
 xspe_switch(mips-bus VAR XSPE_MIPS_BUS
     DOC "the MIPS models' loads, stores and fetches go through the machine's memory map (src/isa/mips/bus.lisp)")
 xspe_switch(a32-bus VAR XSPE_A32_BUS
@@ -347,6 +375,13 @@ foreach(m ${XSPE_MACHINE_MODES})
     list(APPEND xspe_modes_lisp ":${m}")
 endforeach()
 list(JOIN xspe_modes_lisp " " xspe_modes_lisp)
+# the machine's recompiler pairs onto the CPU host, whether or not the interp switch leaves them out, and the
+# host: a run's first line says which runs its CPU and why (src/run/machine.lisp, CPU-WORDS)
+set(xspe_rec_lisp)
+foreach(p ${XSPE_MACHINE_REC_PAIRS})
+    list(APPEND xspe_rec_lisp ":${p}")
+endforeach()
+list(JOIN xspe_rec_lisp " " xspe_rec_lisp)
 # the machine's main CPU model, where it names one, and the host: its system and its C compiler with its major
 # version, for a window's title, "ps3-cell-hle (50 FPS) - FreeBSD clang 22" (src/run/machine.lisp). The title's
 # first part has to show in a title bar cut short: 32 characters at the most with three digits of frames a second
@@ -438,6 +473,7 @@ string(CONCAT xspe_build_text
     "${xspe_doc}"
     "\n(in-package :core)\n\n"
     "(defmodel build :family build :role :build :machine :${XSPE_MACHINE}${xspe_cpu_lisp} :mode :${XSPE_MODE} :modes (${xspe_modes_lisp})\n"
+    "  :rec (${xspe_rec_lisp}) :rec-host :${XSPE_HOST}\n"
     "  :host \"${xspe_host_words}\" :host-map ${xspe_host_map_lisp} :mem-size ${xspe_mem_size} :mem-regions ${xspe_mem_regions_lisp}\n"
     "  :pt-forms (${xspe_pt_forms_lisp})${xspe_cntfrq_lisp}${xspe_pac_lisp}\n"
     "  :features (${xspe_on}))\n")

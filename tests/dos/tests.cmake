@@ -62,7 +62,8 @@ if(XSPE_86BOX_GIVEN AND XSPE_86BOX_ROMS_GIVEN AND XSPE_FREEDOS_ZIP_GIVEN AND XSP
 endif()
 
 # The game run of a DOS build (XSPE_PLATFORM=dos) of the N64: the cartridge XSPE_TEST_N64_ROM booted in
-# 86Box on the 486 (16 MiB, the Voodoo2 showing the frames), 60 frames, the run's lines, the ms a
+# 86Box on the 486 (16 MiB, 64 MiB for the recompiler's block table in a build with it: the default on
+# IA-32; the Voodoo2 showing the frames), 60 frames, the run's lines, the ms a
 # frame and the last frame's hash (tools/dosload/bench.py). The DOS builds are measured in hle
 # (XSPE_MODE=hle, the machine's default).
 if(XSPE_PLATFORM STREQUAL "dos" AND XSPE_MACHINE STREQUAL "n64" AND TARGET ${XSPE_PREFIX} AND XSPE_TEST_N64_ROM_GIVEN
@@ -70,10 +71,15 @@ if(XSPE_PLATFORM STREQUAL "dos" AND XSPE_MACHINE STREQUAL "n64" AND TARGET ${XSP
     if(NOT XSPE_MODE STREQUAL "hle")
         message(STATUS "gamerun_n64_dos: XSPE_MODE=${XSPE_MODE}; the DOS game run is measured in hle")
     endif()
+    if(XSPE_MACHINE_INTERP)
+        set(xspe_n64_dos_kib 16384)
+    else()
+        set(xspe_n64_dos_kib 65536)
+    endif()
     add_custom_target(gamerun_n64_dos
         COMMAND ${CMAKE_COMMAND} -E env XSPE_86BOX=${XSPE_86BOX} XSPE_86BOX_ROMS=${XSPE_86BOX_ROMS}
             FREEDOS_ZIP=${XSPE_FREEDOS_ZIP} XSPE_DOS_CACHE=${XSPE_DOS_CACHE}
             ${XSPE_PYTHON3} ${PROJECT_SOURCE_DIR}/tools/dosload/bench.py --loader ${XSPE_DOSLOAD}
-            -o ${CMAKE_BINARY_DIR}/gamerun_n64_dos $<TARGET_FILE:${XSPE_PREFIX}> ${XSPE_TEST_N64_ROM} 60
+            --mem ${xspe_n64_dos_kib} -o ${CMAKE_BINARY_DIR}/gamerun_n64_dos $<TARGET_FILE:${XSPE_PREFIX}> ${XSPE_TEST_N64_ROM} 60
         DEPENDS ${XSPE_PREFIX} dosload USES_TERMINAL VERBATIM)
 endif()

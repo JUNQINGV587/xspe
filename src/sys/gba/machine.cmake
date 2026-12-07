@@ -7,7 +7,6 @@
 # the build with the hle switch on (XSPE_MODE=hle, the default and only mode now): sys/gba/bios, the BIOS's
 # interrupt entry and its software interrupts. No BIOS image runs.
 set(XSPE_GUESTS a32 nds2d)
-set(XSPE_MACHINE_INTERP ON)
 set(XSPE_A32_BUS ON)
 # the display: the DS's 2D engine, which grew from the GBA's, as the GBA's (src/isa/nds2d, the agb-2d switch)
 set(XSPE_NDS2D_AGB ON)

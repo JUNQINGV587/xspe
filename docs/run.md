@@ -105,12 +105,12 @@ or `G` suffix (`--insns 500M`).
 A run's first line (at `--log 1`, the default) says what runs and how:
 
 ```
-run: machine ps3, mode hle; time paced; guest threads on host threads
+run: machine ps3, mode hle; cpu recompiled (--interp: interpreted); time paced; guest threads on host threads
 ```
 
 `--help` says the same of the build in its second line (`this build: machine
 ps3, mode hle (the build's, -DXSPE_MODE; the machine's modes: hle)`). The
-three parts are independent.
+four parts are independent.
 
 **The mode** is the build's, one of three (`-DXSPE_MODE=hle|mle|lle`;
 docs/design.md, "HLE, MLE and LLE"). A binary has one mode and no option
@@ -129,6 +129,21 @@ A machine has one, two or all three of them (`XSPE_MACHINE_MODES` in its
 Only the Switch is split in three so far. The other machines' `hle` still
 holds their system's services, which are `mle`'s by these definitions
 (docs/design.md).
+
+**The CPU** is the build's and the run's. A machine whose
+`machine.cmake` names the guests its recompiler runs (`XSPE_MACHINE_REC`:
+the PS3's PPU and SPUs, the Vita's and the 3DS's A32, the N64's VR4300) and
+whose recompiler has glue onto the CPU host (`src/rec/<guest><host>.lisp`,
+docs/rec.md) runs it by default: `cpu recompiled (--interp: interpreted)`.
+An instruction with no plan still runs through its interpreter inside a
+block, so this changes the speed, never the result. The line says how the
+CPU is interpreted otherwise: `cpu interpreted (--interp)` for this run;
+`cpu interpreted (-DXSPE_MACHINE_INTERP=ON)` for a build that leaves the
+recompiler out; `cpu interpreted (no recompiler for this machine on x86)`
+for a machine that has none onto the host (`x86` or `i386`, the build's
+`XSPE_HOST`), where `--interp` changes nothing. A build with
+`-DXSPE_MACHINE_INTERP=OFF` for such a machine is refused when it is
+configured, with the reason.
 
 **The time** is the run's: `time paced` (the default) or `time deterministic`
 (`--deterministic`). See "Time".
@@ -155,6 +170,7 @@ machine's own are in its page ("Each machine's page").
 | `--frames N` | 0: no limit | stop after N of the machine's frames (the PS3's flips, the others' vertical blanks) |
 | `--insns N` | 0: no limit | stop after N guest instructions |
 | `--dump-frames DIR` | none written | headless: write each frame shown as `DIR/frame-NNNNN.ppm`; refused with `--no-gpu` |
+| `--interp` | off: recompiled where the machine has a recompiler onto the host | interpret every guest instruction: the CPU part of the run's first line says which runs ("Mode, time and guest threads") |
 | `--deterministic` | off: time paced | time deterministic: the virtual clock alone, as fast as the host goes, the same run every time; the guest threads on the deterministic scheduler |
 | `--log N` | 1 | 0 quiet, 1 boot and summary, more: the machine's |
 | `--pad-script FILE` | the keyboard and the first gamepad | pad 0 from a script ("Scripted input") |
@@ -750,7 +766,8 @@ compared every 250 frames) (tests/sys/ps1/tests.cmake; docs/tests.md, "Game runs
 
 A build with `-DXSPE_MACHINE=n64` makes the Nintendo 64's binary
 (src/sys/n64/README.md): the VR4300 and the RSP interpreted (two models
-of the MIPS description), the RDP, the RCP's interfaces, the VI's picture
+of the MIPS description; on an IA-32 host the VR4300 is recompiled by
+default, src/rec/mipsi386.lisp), the RDP, the RCP's interfaces, the VI's picture
 through Vulkan. The modes are `hle` (the default) and `lle`
 (`-DXSPE_MODE=lle`, in its own build folder).
 
@@ -892,7 +909,7 @@ memory is one window of at most 1 GiB. Measure the speed with an
 
 ```sh
 cmake -S . -B build-dos -G Ninja -DCMAKE_C_COMPILER=clang -DXSPE_PLATFORM=dos \
-    -DXSPE_HOST=i386 -DXSPE_I386_MODELS=i486 -DXSPE_MACHINE=n64 -DXSPE_MODE=hle
+    -DXSPE_HOST=i386 -DXSPE_I386_MODELS=i486 -DXSPE_MACHINE=n64 -DXSPE_MODE=hle -DXSPE_MACHINE_INTERP=ON
 cmake --build build-dos --target kit dosload
 ```
 
@@ -919,13 +936,15 @@ It runs at about 0.1 M guest instructions a second:
 | 240p Test Suite | 31 | 590.9 s | 19060 |
 
 (Boot included. The real time is the guest's: the loader's PIT clock.
-16 MiB and 32 MiB give the same times.) The recompiled build
-(`-DXSPE_MACHINE_INTERP=OFF`) gives the same hashes. It needs a 64 MiB
+16 MiB and 32 MiB give the same times.) The command above builds the
+interpreter (`-DXSPE_MACHINE_INTERP=ON`) for that 16 MiB machine. Without
+it, the build is the recompiled one, the default on IA-32, which gives the
+same hashes. It needs a 64 MiB
 machine for the recompiler's block table, and in the first 5 frames of the
 240p Test Suite it takes 19178 ms a frame (12170 interpreted): those frames
 are mostly translation.
 `gamerun_n64_dos` (tests/dos/tests.cmake) runs `XSPE_TEST_N64_ROM` for 60
-frames on that machine.
+frames on that machine, with 64 MiB for a recompiled build.
 
 ### The PS3 on MS-DOS
 
@@ -994,7 +1013,8 @@ file's time is the DOS clock's, not the guest's date.
 ## The Vita
 
 A build with `-DXSPE_MACHINE=vita` makes the PS Vita's binary
-(src/sys/vita/README.md): the Cortex-A9's A32 and Thumb interpreted, the
+(src/sys/vita/README.md): the Cortex-A9's A32 and Thumb recompiled to x86-64
+(the pair `a32x86`; `--interp` or `-DXSPE_MACHINE_INTERP=ON` interprets), the
 system's software as HLE by NID, its NID table made from ScarletNX's Vita
 driver's `.hook` specs and committed (docs/design.md, "Tables of another
 project"); `-DXSPE_MODE=lle` leaves the HLE out (every system import

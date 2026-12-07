@@ -6,7 +6,6 @@
 # area (src/sys/horizon: the loader, later the kernel and the services) comes
 # first, XSPE_MACHINE_BASE, with its parameters (src/sys/horizon/params.lisp, XSPE_HORIZON_PARAMS).
 set(XSPE_GUESTS a64 mme sm53)
-set(XSPE_MACHINE_INTERP ON)
 set(XSPE_MACHINE_BASE sys/horizon)
 # the build fixes the machine's layout, and the list of the devices that can
 # hotplug with the bound of each: *hotplug* in the Horizon parameters

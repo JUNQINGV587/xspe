@@ -6,7 +6,6 @@
 # loaded first, XSPE_MACHINE_BASE), with the PS5's differences here. No
 # recompiler and no isel pair yet: the guests run in their interpreters.
 set(XSPE_GUESTS x86 rdna)
-set(XSPE_MACHINE_INTERP ON)
 # the Orbis family's shared area, before the machine's own files; its
 # build-time parameters for this machine (SELF magic, address layout)
 set(XSPE_MACHINE_BASE sys/orbis)

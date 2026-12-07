@@ -4,9 +4,10 @@
 `XSPE_MACHINE=vita`. Packages `SYS.VITA` (the machine, and its HLE in its
 own area) and `SYS.VITA.MAIN` (the binary's entry). The Vita's CPU is a
 Cortex-A9 running A32, T32 and T16: the guest `a32` (src/isa/a32),
-interpreted (`XSPE_MACHINE_INTERP`, the default). A build with
-`-DXSPE_MACHINE_INTERP=OFF` recompiles it to x86-64 instead (the pair
-`a32x86`, docs/rec.md "AArch32"): not complete yet, "Open items" below.
+recompiled to x86-64 by default (`XSPE_MACHINE_REC`, the pair `a32x86`,
+docs/rec.md "AArch32"; an instruction with no plan runs through its
+interpreter): not complete yet, "Open items" below. `--interp`, or a build
+with `-DXSPE_MACHINE_INTERP=ON`, interprets it.
 The machine is a behaviour model of the
 console: its memory map, its loader of SELF and SCE ELF modules, the start of
 a process, the display; the system's software (the kernel, the libraries a
@@ -118,8 +119,9 @@ not known yet.
 
 ## Open items
 
-- The recompiler (`-DXSPE_MACHINE_INTERP=OFF`, the pair `a32x86`) is not
-  complete, so the default build interprets. What is known:
+- The recompiler (the default build's, the pair `a32x86`) is not
+  complete: an instruction with no plan runs through its interpreter. What
+  is known:
   - Every plan of the whole table, as a kit build searches it, is checked by
     `isel_a32_all` (slow, minutes in the build's workers): each variant run
     against the guest on 16 samples, and each that no sample reaches proved
@@ -133,8 +135,8 @@ not known yet.
     quick run. Three variants have guards that no sample satisfies (0/0):
     blx-r-t1 in an IT block but not its last instruction, and it-t1 in an IT
     block, where the Arm ARM makes them UNPREDICTABLE.
-  - A recompiled run of a game (`gamerun_vita_game_gxm`, a build with
-    `-DXSPE_MACHINE_INTERP=OFF`) now passes: 634 draws, 6 modules, 139
+  - A recompiled run of a game (`gamerun_vita_game_gxm`, the default
+    build) now passes: 634 draws, 6 modules, 139
     frames shown in 9054 M instructions (LittleBigPlanet, PCSA00017 1.22,
     GT 1030). Before the fix of mov-r-a1's plans (ASR and ROR were
     covered as RRX) it made 0 draws and showed 1 frame. Not yet checked:

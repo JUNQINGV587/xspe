@@ -65,11 +65,23 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
 endif()
 
 # The build's binary, whatever its machine: it refuses what it does not take in one line on stderr, and says
-# its machine, mode, time and scheduler (kitopts.cmake); a machine's own refusals are its
-# tests/sys/<machine>/kitopts.txt, when it has one
+# its machine, mode, CPU, time and scheduler (kitopts.cmake); a machine's own refusals are its
+# tests/sys/<machine>/kitopts.txt, when it has one. The CPU's words, without and with --interp, from the
+# interp switch and the machine's recompiler pairs (cmake/switch.cmake), as docs/run.md has them.
 if(TARGET ${XSPE_PREFIX} AND NOT XSPE_PLATFORM STREQUAL "dos")
+    if(XSPE_MACHINE_REC_PAIRS AND NOT XSPE_MACHINE_INTERP)
+        set(kit_cpu "cpu recompiled (--interp: interpreted)")
+        set(kit_cpu_interp "cpu interpreted (--interp)")
+    elseif(XSPE_MACHINE_REC_PAIRS)
+        set(kit_cpu "cpu interpreted (-DXSPE_MACHINE_INTERP=ON)")
+        set(kit_cpu_interp "${kit_cpu}")
+    else()
+        set(kit_cpu "cpu interpreted (no recompiler for this machine on ${XSPE_HOST})")
+        set(kit_cpu_interp "${kit_cpu}")
+    endif()
     add_test(NAME kit_options
         COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> -DMACHINE=${XSPE_MACHINE} -DMODE=${XSPE_MODE}
+            "-DCPU=${kit_cpu}" "-DCPU_INTERP=${kit_cpu_interp}"
             "-DMODES=${XSPE_MACHINE_MODES}" -DCASES=${PROJECT_SOURCE_DIR}/tests/sys/${XSPE_MACHINE}/kitopts.txt
             -P ${CMAKE_CURRENT_LIST_DIR}/kitopts.cmake)
     set_tests_properties(kit_options PROPERTIES TIMEOUT 300)

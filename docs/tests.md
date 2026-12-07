@@ -184,16 +184,17 @@ file: its default families, graphics and libc.
 
 * `amberlith_vita_vpk` (vita; `XSPE_TEST_AMBERLITH_VPK`, the release's `amberlith-1.7.0.vpk`): the
   judge's Wimsy references take tens of billions of instructions each, so the run stops after a fixed
-  count (`XSPE_AMBERLITH_VITA_INSNS`) and the cases reported by then are compared. A build with
-  `-DXSPE_MACHINE_INTERP=OFF` runs it against the same golden file: the recompiler's check from end to end.
+  count (`XSPE_AMBERLITH_VITA_INSNS`) and the cases reported by then are compared. The default build runs
+  it recompiled (a32x86), one with `-DXSPE_MACHINE_INTERP=ON` interpreted, against the same golden file:
+  the recompiler's check from end to end.
 
 On the 3DS Amberlith is the release's 3DSX, its report a file on the SD card (`card.cmake`, at `3ds/sdmc`
 under `--fs-root`), with every family of the 3DS frontend in its mode file.
 
 * `amberlith_ctr_3dsx` (ctr; `XSPE_TEST_AMBERLITH_3DSX`, the release's `amberlith-1.11.0.3dsx`): the
   judge's Wimsy references come before the 3DS's families, so the run stops after a fixed count
-  (`XSPE_AMBERLITH_CTR_INSNS`) and the cases reported by then are compared. A build with
-  `-DXSPE_MACHINE_INTERP=OFF` runs it against the same golden file.
+  (`XSPE_AMBERLITH_CTR_INSNS`) and the cases reported by then are compared. The default build runs it
+  recompiled (a32x86), one with `-DXSPE_MACHINE_INTERP=ON` interpreted, against the same golden file.
 
 `amberlith_disc_check` and `amberlith_card_check` check the pin itself, in every build.
 

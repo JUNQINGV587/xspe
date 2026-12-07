@@ -7,9 +7,10 @@
 # deterministic scheduler, are refused naming the option (exit 2); with
 # --deterministic, or in a build without host threads, they are not.
 # cmake -DKIT=<kit> -DHOST=ON|OFF -P threadsopt.cmake
-set(said_host "^run: machine ps3, mode hle; time paced; guest threads on host threads\n")
-set(said_det "^run: machine ps3, mode hle; time deterministic; guest threads on the deterministic scheduler\n")
-set(said_none "^run: machine ps3, mode hle; time paced; guest threads on the deterministic scheduler\n")
+# (the line's CPU part, between the mode and the time, is kitopts.cmake's)
+set(said_host "^run: machine ps3, mode hle; cpu [^;]+; time paced; guest threads on host threads\n")
+set(said_det "^run: machine ps3, mode hle; cpu [^;]+; time deterministic; guest threads on the deterministic scheduler\n")
+set(said_none "^run: machine ps3, mode hle; cpu [^;]+; time paced; guest threads on the deterministic scheduler\n")
 foreach(case "none" "--deterministic")
     if(case STREQUAL "none")
         set(args "")

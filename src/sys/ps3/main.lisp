@@ -5,7 +5,7 @@
 ;;;; shared options, the run loop, the control mode and save states are the
 ;;;; run interface's (src/run/machine.lisp). Here: its options, boot (a disc
 ;;;; image, SELF or ELF with the loader), runs of the process's threads with
-;;;; the scheduler, the recompiler on unless --interp, which stop at the
+;;;; the scheduler, the recompiler on unless --interp (src/run), which stop at the
 ;;;; process's exit, a fault or a deadlock, its status, trace and summary.
 ;;;; The platform's own events (the RSX, vblanks, audio, handlers:
 ;;;; lv2/plat.lisp) run between slices on the virtual clock.
@@ -33,8 +33,7 @@
 
 ;;; ---- options ---------------------------------------------------------------------------------
 
-(declaim (type u64 *opt-interp* *opt-spu-interp* *opt-spu-lockstep* *opt-quantum* *opt-profile*) (type u32 *opt-watch*))
-(defparameter *opt-interp* 0)
+(declaim (type u64 *opt-spu-interp* *opt-spu-lockstep* *opt-quantum* *opt-profile*) (type u32 *opt-watch*))
 (defparameter *opt-spu-interp* 0)
 (defparameter *opt-spu-lockstep* 0)
 (defparameter *opt-watch* arg-none)    ; the argument ADDR[,LEN] of --watch
@@ -53,7 +52,6 @@
 
 (define-machine-options "IMAGE: a disc image (.iso), or a SELF or ELF executable"
   (:setting "--dump-programs" "RSX_DUMP" "DIR" "write each RSX vertex/fragment program to DIR (default: none written)")
-  (:flag "--interp" *opt-interp* "interpret every instruction (default: the PPU and the SPUs recompiled)")
   (:flag "--spu-interp" *opt-spu-interp* "interpret the SPUs' instructions, the PPU's recompiled (default: both recompiled)")
   (:flag "--spu-lockstep" *opt-spu-lockstep*
          "check every recompiled SPU block against the interpreter, every slot of its state (default: off)")
