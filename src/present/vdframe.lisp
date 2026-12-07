@@ -6,8 +6,10 @@
 ;;;; src/isa/voodoo/raster.lisp when there is none) and its buffers are shared so:
 ;;;;
 ;;;;   front   what is shown: a machine's picture, written by LFB writes ([SST1] 5.20, format 0:
-;;;;           RGB 565), at twice its size when it fits twice in 640 x 480; never swapped
+;;;;           RGB 565), at twice its size when it fits twice in 640 x 480; swapped only when a
+;;;;           guest's pair shows its drawing (present-show-drawn)
 ;;;;   back    a guest GPU's drawing on the card: the N64 RDP's colour image (src/isel/rdpvd.lisp),
+;;;;           the PS3 RSX's colour target (src/isel/rsxvd.lisp),
 ;;;;           or a rasterizer's memory (vdraster.lisp: the PS1's VRAM)
 ;;;;
 ;;;; so a picture never overwrites what a guest's pair keeps on the card. A register the
@@ -20,6 +22,7 @@
 ;;;;   (present-open w h mode)       -> 0, or negative (the screen's: -5 a display and no window)
 ;;;;   (present-picture w h)         -> 1: then PRESENT-PICTURE-PUT each pixel, PRESENT-SHOW
 ;;;;   (present-show-black)          the front buffer cleared: the plan of the gfx CLEAR op
+;;;;   (present-show-drawn w h)      the back buffer a guest's pair drew swapped in, shown
 ;;;;   (present-shot path)           the front buffer as a PPM -> 0, or negative
 
 (in-package :present)
@@ -183,6 +186,16 @@
       (vp-screen-out (* s w) (* s h))))
   nil)
 
+(defun present-show-drawn (w h)
+  "the back buffer, which a guest GPU's pair drew (src/isel/rsxvd.lisp), shown: swapped in
+   (swapbufferCMD), its W x H at the top left then to the screen. The buffers are named front
+   and back relative to the swap ([SST1] 5.20, 5.24), so pictures keep going to the front"
+  (declare (type u32 w h))
+  (when (= *vp-open* 1)
+    (vd-display-swap)
+    (vp-screen-out w h))
+  nil)
+
 (defun vp-black (buffer w h)
   "W x H pixels of BUFFER (0 front, 1 back) black: the gfx CLEAR op's plan, fastfill; the
    registers it borrows written back"
@@ -219,6 +232,13 @@
                           (if (= *vp-shown-h* 0) +vd-screen-h+ *vp-shown-h*)))
          (if (= (host-scr-dump path) 0) 0 -2))))
 
+;; a guest GPU's pair's counts at the end of the run: a machine whose pair counts defines it again
+;; (src/sys/ps3/presentvd.lisp, the RSX's): no direct calls
+(declaim (notinline present-pair-summary))
+(defun present-pair-summary ()
+  "the counts of a guest GPU's pair with the card, said when the presenter closes; here none"
+  nil)
+
 (defun present-close ()
   "the summary; the monitor back to the VGA card; the screen closed"
   (when (= *vp-open* 1)
@@ -228,6 +248,7 @@
     (host-write-string " LFB reads to the screen")
     (host-newline)
     (vp-raster-summary)
+    (present-pair-summary)
     (when (= *vp-card* 1) (vd-display-close))
     (when (= *vp-screen* 1) (host-scr-close))
     (setq *vp-open* 0 *vp-screen* 0)

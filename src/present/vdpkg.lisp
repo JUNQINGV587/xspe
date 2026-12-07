@@ -13,6 +13,7 @@
     #:present-open #:present-close #:present-poll #:present-video-mode
     ;; pictures a machine makes itself
     #:present-picture #:present-picture-put #:present-picture-guest #:present-show #:present-show-black
+    #:present-show-drawn #:present-pair-summary
     #:present-shot
     ;; a rasterizer's primitives, planned onto the card or the CPU (vdraster.lisp)
     #:present-raster-open #:present-raster-draw #:present-raster-upload-begin #:present-raster-upload
