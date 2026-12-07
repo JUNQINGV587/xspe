@@ -148,7 +148,7 @@
 (fill +out+ 32 #xEE)
 (defparameter *a* (bsd *bsd* "Accept" 12 (list *l*) :b (list (list +out+ 16))))
 (check "Accept: a new descriptor, the peer's address of 16 bytes, 127.0.0.1"
-       (list (> (first *a*) *k*) (second *a*) (out32 2) (wr8 (+ +out+ 1)) (wr8 (+ +out+ 4))) '(t 0 16 2 127))
+       (list (> (first *a*) *k*) (second *a*) (reply32 2) (wr8 (+ +out+ 1)) (wr8 (+ +out+ 4))) '(t 0 16 2 127))
 (setq *a* (first *a*))
 (check "the accepted socket takes the listener's O_NONBLOCK (FreeBSD)"
        (logand (first (bsd *bsd* "Fcntl F_GETFL" 20 (list *a* 3 0))) #x800) #x800)
