@@ -27,9 +27,16 @@ The forms below are the plan of the area. A form is here when the step that adds
 | `(opus-samples ea len rate)` | The samples per channel that the packet gives at `RATE`, from its TOC and frame count (3.1, 3.2). 0 for a malformed packet (3.4) or one above 120 ms. |
 | `(opus-decode st ea len out max)` | Decode one packet of `LEN` bytes at `EA` into interleaved s16 little-endian samples at `OUT` (room for `MAX` samples a channel). The result is the samples a channel, or `opus-e-invalid-packet` (-4) or `opus-e-buffer-too-small` (-2), libopus's numbers, which hwopus maps to its results. |
 | `(opus-final-range st)` | The range decoder's final state after the last packet (4.1). The tests use it. |
-| `(opus-ms-init ms rate channels streams coupled map-ea)`, `(opus-ms-decode ms ea len out max)` | The multistream decoder: up to 255 channels over several decoders, with the mapping of [RFC7845] 5.1.1. |
+| `(opus-ms-init ms pool rate channels streams coupled map-ea)` | Prepare the multistream state `MS` for 1 to 255 output channels, `STREAMS` streams of which the first `COUPLED` are stereo, and the mapping of [RFC7845] 5.1.1 (`CHANNELS` bytes at `MAP-EA`; 255 is silence). Stream s decodes with decoder `(aref pool (aref (oms-dec ms) s))`: the caller puts the indexes there first. The result is ok or `opus-e-bad-arg` (no stream, more coupled streams than streams, `STREAMS + COUPLED` above 255, a source past the streams, or a bad rate). |
+| `(opus-ms-decode ms pool ea len out max)` | Decode one multistream packet (each stream but the last self-delimited, [RFC6716] Appendix B) into interleaved s16 samples of each output channel. The results are those of `opus-decode`. A stream of another length than the first is `opus-e-invalid-packet`. |
+| `(opus-ms-reset ms pool)`, `(opus-ms-final-range ms pool)` | The reset of each stream, and the XOR of their final ranges. |
 
 The user owns each decoder's state (a `defstruct`). The packet and the output are in guest memory.
+
+A multistream state does not hold its decoders. One decoder is 87 KB in C (CELT 48 KB, SILK 22 KB, the frame
+buffers 17 KB), so 255 of them would be 22 MB in each state. The user keeps one pool of decoders for all its
+states, of the size that it needs (hwopus: `src/sys/horizon/service/audio.lisp`), and gives each state the indexes
+of its streams' decoders. The state keeps 255 indexes, the most streams that [RFC7845] allows.
 
 Limits, said here once:
 
@@ -65,7 +72,8 @@ Limits, said here once:
 | `celtpvq.lisp` | the shapes: the bands and their splits (the angle and the division of the bits), the PVQ codewords decoded to pulses and normalized, the spreading, the Haar and Hadamard transforms of the TF change, mid and side with the stereo merge, intensity and dual stereo, the sign of a band of one bin, and the folding of the bands with no pulse | 4.3.4 | `quant_all_bands`, `quant_band`, `compute_qn`, `bitexact_cos`, `bitexact_log2tan`, `haar1`, `deinterleave_hadamard`, `interleave_hadamard`, `stereo_merge` in `celt/bands.c` (with [RFC8251] section 9), `alg_unquant`, `exp_rotation`, `renormalise_vector` in `celt/vq.c`, `decode_pulses` in `celt/cwrs.c` |
 | `celtsyn.lisp` | the synthesis: anti-collapse, the amplitudes and the denormalization, the inverse MDCT (an FFT of radix 2, 3, 4 and 5 between two rotations, the window and the overlap-add), the post-filter with its cross-fade, and the de-emphasis to 16-bit samples at the output rate | 4.3.5, 4.3.6, 4.3.7 | `anti_collapse`, `denormalise_bands` in `celt/bands.c`, `log2Amp` in `celt/quant_bands.c`, `clt_mdct_backward` in `celt/mdct.c`, `opus_ifft` in `celt/kiss_fft.c`, `compute_inv_mdcts`, `comb_filter`, `deemphasis` in `celt/celt.c` |
 | `celtplc.lisp` | the concealment of a CELT frame: from the pitch for a CELT-only stream (the pitch search, the LPC of each channel, the last period repeated with its decay, the TDAC and the post-filter of the overlap), with noise at the energies of the bands for a hybrid stream | 4.4 | `celt_decode_lost` in `celt/celt.c`, `pitch_downsample`, `pitch_search`, `find_best_pitch` in `celt/pitch.c`, `_celt_lpc`, `celt_fir`, `celt_iir`, `_celt_autocorr` in `celt/celt_lpc.c` |
-| `opusdec.lisp` | the decoder: its state, `opus-init`, `opus-reset`, `opus-decode` (the frames of a packet: SILK-only, hybrid and CELT-only frames, the redundant CELT frames and their fades, the silent CELT frame after a hybrid frame, and the concealment and fade of a change to or from CELT-only), `opus-final-range` | 4, 4.5 | `opus_decoder_init`, `opus_decode_native`, `opus_decode_frame`, `smooth_fade` in `src/opus_decoder.c` |
+| `opusdec.lisp` | the decoder: its state, `opus-init`, `opus-reset`, `opus-decode` and `opus-decode-native` (the frames of a packet, self-delimited or not, into the channels that a map gives: SILK-only, hybrid and CELT-only frames, the redundant CELT frames and their fades, the silent CELT frame after a hybrid frame, and the concealment and fade of a change to or from CELT-only), `opus-final-range` | 4, 4.5 | `opus_decoder_init`, `opus_decode_native`, `opus_decode_frame`, `smooth_fade` in `src/opus_decoder.c` |
+| `opusms.lisp` | the multistream decoder: its state (the layout, the mapping and the indexes of its decoders in the user's pool), `opus-ms-init`, `opus-ms-decode`, `opus-ms-reset`, `opus-ms-final-range` | B; [RFC7845] 5.1.1 | `opus_multistream_decoder_init`, `validate_layout`, `opus_multistream_decode_native`, `get_left_channel`, `get_right_channel`, `get_mono_channel`, `opus_multistream_decoder_ctl` in `src/opus_multistream.c` |
 
 ## Tests
 
@@ -110,5 +118,12 @@ Limits, said here once:
     have 15 such changes: CELT-only to and from SILK-only and hybrid, mono and stereo, in frames of 20 ms and of
     2.5 ms. The golden SHA-1s are those of `opus_demo` of the fixed-point reference on the same joined streams
     (all 20 cases are bit-identical).
+  - `opus_ms` (`ms.cmake`, `msdec.lisp`): multistream packets made at test time from packets of the vectors (each
+    stream but the last put in the self-delimited framing), in five layouts: 4 streams (2 stereo) into 6 channels at
+    48 and 16 kHz, two mono streams with their channels swapped, one stereo stream into 4 channels with a channel
+    twice and a silent one, and 255 mono streams. Each packet's final range must be the XOR of the encoders', and
+    each output channel must be its source from a single decoder of the same stream. The golden SHA-1s and the
+    results of the refusals are those of `opus_multistream_decode` of the fixed-point reference on the same packets
+    (a packet of length 0 is the one difference: the reference conceals it).
   - `opus_gen_regen` and `opus_gen_regen_celt`: `gen/silktab.lisp` and `gen/celttab.lisp` against a fresh run of
     `tools/opusgen` on the extracted source.

@@ -88,10 +88,24 @@
   (declare (type opus-dec st))
   (od-range-final st))
 
-(defun opus-put-pcm (out at v)
-  "the 16-bit sample V as sample AT of the output at OUT, little-endian"
-  (declare (type (unsigned-byte 64) out) (type (unsigned-byte 32) at) (type (signed-byte 16) v))
-  (wmem-write 16 (+ out (* 2 at)) (wrap 16 v)))
+;; the channel map of a decoder alone: its channel c is channel c of the output
+(declaim (type (simple-array (unsigned-byte 8) (255)) *opus-map-id*))
+(defparameter *opus-map-id*
+  (let ((v (make-array 255 :element-type '(unsigned-byte 8) :initial-element 0))) (setf (aref v 1) 1) v))
+
+(defun opus-put-frame (st out at n nch map base)
+  "the frame's N samples a channel in PCM-SILK into the interleaved 16-bit little-endian output of NCH channels at
+   OUT, from sample AT: each output channel c with MAP[c] = BASE + k gets the decoder's channel k (RFC7845 5.1.1),
+   the others stay as they are"
+  (declare (type opus-dec st) (type (unsigned-byte 64) out) (type (unsigned-byte 32) at n)
+           (type (integer 1 255) nch) (type (simple-array (unsigned-byte 8) (255)) map) (type (unsigned-byte 8) base))
+  (let ((ch (od-channels st)) (pcm (od-pcm-silk st)))
+    (dotimes (c nch)
+      (let ((m (aref map c)))
+        (when (and (>= m base) (< m (+ base ch)))
+          (let ((k (- m base)))
+            (dotimes (i n)
+              (wmem-write 16 (+ out (* 2 (+ (* (+ at i) nch) c))) (wrap 16 (aref pcm (+ (* i ch) k)))))))))))
 
 (defun opus-decode-redundant (st ea len f5)
   "a redundant CELT frame of LEN bytes at EA, of F5 samples, all bands (4.5.1) -> its final range"
@@ -158,11 +172,11 @@
           (declare (type s16 w a b in1 in2))
           (setf (aref pcm (+ pcm-off k)) (fit s16 (ash (mac16-16 (mult16-16 w in2) (- 32767 w) in1) -15))))))))
 
-(defun opus-decode-frame (st ea len out at frame-size)
-  "opus_decode_frame: the frame of LEN bytes at EA into the output at OUT from sample AT, room for FRAME-SIZE
-   samples a channel -> its samples a channel, or an error"
-  (declare (type opus-dec st) (type (unsigned-byte 64) ea out) (type (signed-byte 32) len)
-           (type (unsigned-byte 32) at frame-size))
+(defun opus-decode-frame (st ea len frame-size)
+  "opus_decode_frame: the frame of LEN bytes at EA into PCM-SILK from 0, interleaved, room for FRAME-SIZE samples a
+   channel -> its samples a channel, or an error"
+  (declare (type opus-dec st) (type (unsigned-byte 64) ea) (type (signed-byte 32) len)
+           (type (unsigned-byte 32) frame-size))
   (let* ((fs (od-fs st)) (ch (od-channels st)) (f20 (truncate fs 50)) (f5 (truncate fs 200)) (f2-5 (truncate fs 400))
          (audiosize (od-frame-size st)) (mode (od-mode st)) (ec (od-ec st)) (pcm (od-pcm-silk st))
          (cp (od-pcm-celt st)) (cl (od-celt st)) (prev-mode (od-prev-mode st))
@@ -173,7 +187,7 @@
     ;; DTX: silence for the frame's length (README.md)
     (when (<= len 1)
       (let ((n (min frame-size audiosize)))
-        (dotimes (i (* n ch)) (opus-put-pcm out (+ (* at ch) i) 0))
+        (dotimes (i (* n ch)) (setf (aref pcm i) 0))
         (setf (od-range-final st) 0)
         (return-from opus-decode-frame n)))
     ;; 4.5.2: a change to or from CELT-only; the frame before is concealed for 5 ms and faded into this one
@@ -253,32 +267,41 @@
     (setf (od-range-final st) (if (<= len 1) 0 (logxor (ec-rng ec) red-rng))
           (od-prev-mode st) mode
           (od-prev-redundancy st) (if (and (= redundancy 1) (= celt-to-silk 0)) 1 0))
-    (when (< celt-ret 0) (return-from opus-decode-frame celt-ret))
-    (dotimes (i (* audiosize ch)) (opus-put-pcm out (+ (* at ch) i) (aref pcm i)))
-    audiosize))
+    (if (< celt-ret 0) celt-ret audiosize)))
 
+
+(defun opus-decode-native (st ea len self-delimited out max nch map base)
+  "opus_decode_native: the packet of LEN bytes at EA (self-delimited when SELF-DELIMITED is 1, [RFC6716] Appendix B)
+   into the output of NCH channels at OUT through MAP and BASE (OPUS-PUT-FRAME), room for MAX samples a channel ->
+   the samples a channel, or OPUS-E-INVALID-PACKET, OPUS-E-BUFFER-TOO-SMALL or OPUS-E-UNIMPLEMENTED. The packet's
+   bytes end at (OPKT-END (OD-PK ST)) from EA"
+  (declare (type opus-dec st) (type (unsigned-byte 64) ea out) (type (unsigned-byte 32) len max)
+           (type bit self-delimited) (type (integer 1 255) nch) (type (simple-array (unsigned-byte 8) (255)) map)
+           (type (unsigned-byte 8) base))
+  (when (= len 0) (return-from opus-decode-native opus-e-invalid-packet))
+  (let ((toc (wmem-read 8 ea)))
+    (setf (od-mode st) (toc-mode toc) (od-bandwidth st) (toc-bandwidth toc)
+          (od-frame-size st) (toc-frame-samples toc (od-fs st)) (od-stream-channels st) (+ 1 (toc-stereo toc))))
+  (let* ((pk (od-pk st)) (count (opus-parse pk ea (min len #x7FFFFFFF) self-delimited)) (n 0))
+    (declare (type (unsigned-byte 32) n))
+    (when (< count 0) (return-from opus-decode-native count))
+    (when (> (* count (od-frame-size st)) max) (return-from opus-decode-native opus-e-buffer-too-small))
+    ;; a frame not decoded yet still reads its symbols, and the next frames are read too: the final range is
+    ;; that of the last frame
+    (let ((unimplemented 0))
+      (declare (type bit unimplemented))
+      (dotimes (i count)
+        (let ((ret (opus-decode-frame st (+ ea (aref (opkt-off pk) i)) (aref (opkt-size pk) i) (- max n))))
+          (cond ((= ret opus-e-unimplemented)
+                 (setq unimplemented 1 n (+ n (od-frame-size st))))
+                ((< ret 0) (return-from opus-decode-native ret))
+                (t (opus-put-frame st out n ret nch map base)
+                   (setq n (+ n ret))))))
+      (if (= unimplemented 1) opus-e-unimplemented n))))
 
 (defun opus-decode (st ea len out max)
   "opus_decode: the packet of LEN bytes at EA into interleaved 16-bit little-endian samples at OUT, room for MAX
    samples a channel -> the samples a channel, or OPUS-E-INVALID-PACKET (a malformed packet, or one of length 0:
    README.md), OPUS-E-BUFFER-TOO-SMALL or OPUS-E-UNIMPLEMENTED (a mode that this step does not decode)"
   (declare (type opus-dec st) (type (unsigned-byte 64) ea out) (type (unsigned-byte 32) len max))
-  (when (= len 0) (return-from opus-decode opus-e-invalid-packet))
-  (let ((toc (wmem-read 8 ea)))
-    (setf (od-mode st) (toc-mode toc) (od-bandwidth st) (toc-bandwidth toc)
-          (od-frame-size st) (toc-frame-samples toc (od-fs st)) (od-stream-channels st) (+ 1 (toc-stereo toc))))
-  (let* ((pk (od-pk st)) (count (opus-parse pk ea (min len #x7FFFFFFF) 0)) (n 0))
-    (declare (type (unsigned-byte 32) n))
-    (when (< count 0) (return-from opus-decode count))
-    (when (> (* count (od-frame-size st)) max) (return-from opus-decode opus-e-buffer-too-small))
-    ;; a frame not decoded yet still reads its symbols, and the next frames are read too: the final range is
-    ;; that of the last frame
-    (let ((unimplemented 0))
-      (declare (type bit unimplemented))
-      (dotimes (i count)
-        (let ((ret (opus-decode-frame st (+ ea (aref (opkt-off pk) i)) (aref (opkt-size pk) i) out n (- max n))))
-          (cond ((= ret opus-e-unimplemented)
-                 (setq unimplemented 1 n (+ n (od-frame-size st))))
-                ((< ret 0) (return-from opus-decode ret))
-                (t (setq n (+ n ret))))))
-      (if (= unimplemented 1) opus-e-unimplemented n))))
+  (opus-decode-native st ea len 0 out max (od-channels st) *opus-map-id* 0))

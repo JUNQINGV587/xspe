@@ -65,6 +65,15 @@ if(XSPE_OPUS_VECTOR_DIR)
             -DEXPECTED=${XSPE_GOLDEN_DIR}/opus_transitions.out ${xspe_golden_args}
             -P ${CMAKE_CURRENT_LIST_DIR}/vectors.cmake)
     set_tests_properties(opus_transitions PROPERTIES LABELS "golden;opus")
+    # the multistream decoder on packets made from the vectors (msdec.lisp): 4 streams (2 stereo) into 6 channels
+    # at two rates, two mono streams with the channels swapped, one stereo stream into 4 channels with a channel
+    # again and a silent one, and 255 mono streams from three vectors, the most a layout has
+    set(opus_ms ${opus_lisp} ${CMAKE_CURRENT_LIST_DIR}/bitfile.lisp ${CMAKE_CURRENT_LIST_DIR}/msdec.lisp)
+    add_test(NAME opus_ms
+        COMMAND ${CMAKE_COMMAND} ${args} "-DINPUT=${opus_ms}" -DNAME=opus_msdec -DVEC=${XSPE_OPUS_VECTOR_DIR}
+            "-DCASES=six48:48000:6:4:2:0.4.1.2.3.5:0:01,09;six16:16000:6:4:2:0.4.1.2.3.5:0:01,09;swap24:24000:2:2:0:1.0:0:08,10;dup8:8000:4:1:1:0.1.0.255:0:09;mono255:48000:255:255:0:id:50:05,06,12"
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/opus_ms.out ${xspe_golden_args} -P ${CMAKE_CURRENT_LIST_DIR}/ms.cmake)
+    set_tests_properties(opus_ms PROPERTIES LABELS "golden;opus")
     # the committed tables against a fresh run of tools/opusgen on the extracted source
     add_test(NAME opus_gen_regen
         COMMAND ${CMAKE_COMMAND} "-DCMD=$<TARGET_FILE:opusgen>;--out;@OUT@;${XSPE_OPUS_REF_DIR}"

@@ -1,0 +1,25 @@
+init, 0 channels: -1
+init, 256 channels: -1
+init, 0 streams: -1
+init, 2 coupled of 1 stream: -1
+init, 255 streams with 1 coupled (256 sources): -1
+init, 256 streams: -1
+init, 128 streams with 128 coupled: -1
+init, a source past the streams (3 of 2 mono): -1
+init, a rate of 44100: -1
+init, 255 mono streams: 0
+init, 128 streams with 127 coupled: 0
+init, 2 mono streams: 0
+decode, two silence frames: 960
+decode, length 0: -4
+decode, 2 bytes for 2 streams: -4
+decode, the second stream missing: -4
+decode, room for 959 samples: -2
+decode, the first stream's size past the packet: -4
+decode, the second stream of 10 ms: -4
+decode, the second stream of 20 ms after 10 ms: -4
+six48: 150 packets, 150 with the XOR of the encoders' final ranges, 150 equal to the single decoders, 0 refused; PCM SHA-1 9b12f58f992945a830e2d761d042df605c5db348
+six16: 150 packets, 150 with the XOR of the encoders' final ranges, 150 equal to the single decoders, 0 refused; PCM SHA-1 5eddf3c7e594614d74406d1e16960271e6cf64a1
+swap24: 163 packets, 163 with the XOR of the encoders' final ranges, 163 equal to the single decoders, 0 refused; PCM SHA-1 c032e332a9ba241eca84dd05739f4db5b0401497
+dup8: 1337 packets, 1337 with the XOR of the encoders' final ranges, 1337 equal to the single decoders, 0 refused; PCM SHA-1 2eb82d388f03da2bfd86242300d0220dab40d584
+mono255: 50 packets, 50 with the XOR of the encoders' final ranges, 50 equal to the single decoders, 0 refused; PCM SHA-1 2836bda42f72a8ef0cccf13109ef5485b8d46d86
