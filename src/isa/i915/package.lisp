@@ -1,0 +1,20 @@
+;;;; package.lisp - the ISA.I915 package: Intel's integrated GPUs (gen 9 to 12.5): commands, MMIO registers, the EU's encodings.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+
+(defpackage :isa.i915
+  (:use :cl :core)
+  (:export
+    ;; the model (model/<name>.lisp)
+    #:i915-model #:i915-gen #:i915-encoding
+    ;; genxml: enums, structs, commands, registers (genxml.lisp, gen/structs.lisp, gen/cmds.lisp, gen/mmio.lisp)
+    #:defi915-enum #:defi915-struct #:defi915-cmd #:defi915-reg
+    #:*i915-enums* #:*i915-structs* #:*i915-cmds* #:*i915-regs*
+    #:i915-enum-spec #:i915-struct-spec #:i915-cmd-spec #:i915-reg-spec #:i915-forms-on #:i915-spec-fields
+    #:i915-field-spec #:i915-enum-value-of #:i915-pack-dword #:i915-cmd-opcode #:i915-cmd-of #:i915-cmd-engines
+    #:i915-reg #:i915-dword #:i915-cmd-header #:i915-cmd-length #:i915-field #:i915-enum-value
+    ;; the EU's encodings and opcodes (defeu.lisp, gen/eu.lisp)
+    #:defi915-encoding #:defi915-op #:*i915-encodings* #:*i915-ops*
+    #:i915-eu-field-spec #:i915-op-spec #:i915-op-hw #:i915-op-of-hw #:i915-eu-put #:i915-eu-get
+    #:i915-eu-word #:i915-eu-opcode
+    ;; the kernel's devices (kmd.lisp)
+    #:*i915-ioctls* #:*i915-kmd-constants* #:i915-ioctl-number #:i915-ioctl #:i915-kmd-const))
