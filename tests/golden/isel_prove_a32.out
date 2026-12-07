@@ -17,12 +17,16 @@ add-i-a1: proved
 add-i-a1/2: proved
 add-i-a1/3: proved
 add-i-a1/4: proved
+add-i-a1/5: proved
 cmp-i-a1: proved
 cmp-i-a1/2: proved
+cmp-i-a1/3: proved
+cmp-i-a1/4: proved
 mov-r-a1: proved
 mov-r-a1/2: proved
 mov-r-a1/3: proved
 mov-r-a1/4: proved
+mov-r-a1/5: proved
 ldr-i-a1: proved
 ldr-i-a1/2: proved
 ldr-i-a1/3: proved
@@ -33,9 +37,12 @@ bx-a1: proved
 bx-a1/2: proved
 add-i-t3: proved
 add-i-t3/2: proved
+add-i-t3/3: proved
 cmp-i-t2: proved
+cmp-i-t2/2: proved
 mov-i-t2: proved
 mov-i-t2/2: proved
+mov-i-t2/3: proved
 ldr-i-t3: proved
 ldr-i-t3/2: proved
 ldr-i-t4: proved
@@ -47,18 +54,29 @@ bl-i-t1: proved
 bl-i-t1/2: proved
 add-i-t1: proved
 add-i-t1/2: proved
+add-i-t1/3: proved
 add-i-t2: proved
 add-i-t2/2: proved
+add-i-t2/3: proved
 sub-i-t1: proved
 sub-i-t1/2: proved
+sub-i-t1/3: proved
 sub-i-t2: proved
 sub-i-t2/2: proved
+sub-i-t2/3: proved
 add-r-t1: proved
 add-r-t1/2: proved
+add-r-t1/3: proved
 sub-r-t1: proved
 sub-r-t1/2: proved
+sub-r-t1/3: proved
+rsb-i-t1: proved
+rsb-i-t1/2: proved
+rsb-i-t1/3: proved
 cmp-i-t1: proved
+cmp-i-t1/2: proved
 cmp-r-t1: proved
+cmp-r-t1/2: proved
 add-r-t2: proved
 add-r-t2/2: proved
 add-r-t2/3: proved
@@ -67,16 +85,22 @@ add-r-t2/5: proved
 add-r-t2/6: proved
 cmp-r-t2: proved
 cmp-r-t2/2: proved
+cmp-r-t2/3: proved
+cmp-r-t2/4: proved
 add-sp-i-t1: proved
 add-sp-i-t2: proved
 sub-sp-i-t1: proved
 and-r-t1: proved
 and-r-t1/2: proved
+and-r-t1/3: proved
 orr-r-t1: proved
 orr-r-t1/2: proved
+orr-r-t1/3: proved
 tst-r-t1: proved
+tst-r-t1/2: proved
 mov-i-t1: proved
 mov-i-t1/2: proved
+mov-i-t1/3: proved
 mov-r-t1: proved
 mov-r-t1/2: proved
 mov-r-t1/3: proved
@@ -84,10 +108,13 @@ mov-r-t1/4: proved
 mov-r-t1/5: proved
 mov-r-t1/6: proved
 mov-r-t2: proved
+mov-r-t2/2: proved
 lsl-i-t1: proved
 lsl-i-t1/2: proved
+lsl-i-t1/3: proved
 lsr-i-t1: proved
 lsr-i-t1/2: proved
+lsr-i-t1/3: proved
 uxtb-t1: proved
 uxth-t1: proved
 ldr-i-t1: proved
@@ -114,6 +141,6 @@ cbnz-t1: proved
 it-t1: proved
 it-t1/2: proved
 it-t1/3: proved
-a32 -> x86-64: 101 coverings, 101 proved, 0 refuted, 0 unknown, 0 unsupported
-a32 -> x86-64: 52 proved only under the variant's register numbers
+a32 -> x86-64: 128 coverings, 128 proved, 0 refuted, 0 unknown, 0 unsupported
+a32 -> x86-64: 72 proved only under the variant's register numbers
 [exit 0]
