@@ -625,6 +625,7 @@ xspe_lower_test(state ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/state.h ${C
 xspe_lower_test(statefs ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/statefs.h ${CMAKE_CURRENT_SOURCE_DIR}/lower/statefs.lisp
     ${CMAKE_CURRENT_SOURCE_DIR}/lower/statefs.c)
 xspe_lower_test(condmod ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/condmod.lisp)
+xspe_lower_test(wideand ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/wideand.lisp)
 # a parameter the function assigns is not specialised on the constant a call passes
 xspe_lower_test(assignedparam ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/assignedparam.lisp)
 xspe_lower_test(wideconst ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/wideconst.lisp)

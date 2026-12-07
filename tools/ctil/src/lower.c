@@ -1723,8 +1723,10 @@ static char *lw_modw(fctx *c, L form, int n)
 		c->out = &bb;
 		eb = lw_modw(c, car(CDR(CDR(CDR(form)))), n);
 		c->out = save;
+		/* the test as it is: cond_text takes its outer parentheses off, which a ?: of its own (an AND)
+		   needs inside this one */
 		if (ba.n == 0 && bb.n == 0)
-			return fmt("(%s ? %s : %s)", cond_text(test.e), ea, eb);
+			return fmt("(%s ? %s : %s)", test.e, ea, eb);
 		t = newtmp(c, "m");
 		emit(c, "%s %s;", wtype(w), t);
 		emit(c, "if (%s) {", cond_text(test.e));
