@@ -10,4 +10,14 @@ decl twice : int
   bin + : int
     num 13 : int
     num 13 : int
+decl later : int
+  num 40 : int
+decl named : int
+  num 7 : int
+decl file : const char [10]
+  str : char [10]
+decl marked : int
+  num 100 : int
+decl marker : const char [9]
+  str : char [9]
 [exit 0]

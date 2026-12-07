@@ -7,8 +7,10 @@
  * relative to the including file) and #include <header>: the header's
  * line is kept for the output, and known headers (stdint.h, stddef.h,
  * stdbool.h, limits.h, string.h, math.h, immintrin.h ...) bring a small
- * built-in prelude of declarations.  #pragma, #line, #error, #warning are
- * skipped (#error inside a live group is an error).
+ * built-in prelude of declarations.  #line and a preprocessor's line
+ * marker ("# 12 "file"") set what __LINE__ and __FILE__ give from there on;
+ * #pragma and #warning are skipped, and #error inside a live group is an
+ * error.
  *
  * Every output token remembers where it came from: its own file offset,
  * and for tokens out of a macro expansion the source extent of the
@@ -81,6 +83,13 @@ static struct {
 	uint32_t *nl;		/* the main file's newline offsets, in order */
 	uint32_t nnl;		/* (made at the first __LINE__ in a macro) */
 	int nl_made;
+	/* each file's #line: what __LINE__ adds to a line of it from there on,
+	 * and the name __FILE__ gives (NULL: the file's own); by file index */
+	struct presumed {
+		int64_t delta;
+		char *name;
+	} *lm;
+	uint32_t nlm;
 } PP;
 
 static uint32_t s_define, s_undef, s_include, s_if, s_ifdef, s_ifndef,
@@ -163,12 +172,14 @@ dyn_macro(const struct ptok *t, struct ptok *out)
 	const char *f;
 	uint32_t line;
 	int invoked = (t->fl & CTF_MACRO) && t->grp && t->o0;
+	uint32_t fi = invoked ? 0 : t->file;
+	int64_t delta = fi < PP.nlm ? PP.lm[fi].delta : 0;
 
 	if (t->kind != CK_ID || (t->sym != s_curline && t->sym != s_curfile))
 		return 0;
-	f = PP.u->fname[invoked ? 0 : t->file];
+	f = fi < PP.nlm && PP.lm[fi].name ? PP.lm[fi].name : PP.u->fname[fi];
 	if (t->sym == s_curline) {
-		line = invoked ? line_at(t->o0) : t->line;
+		line = (uint32_t)((invoked ? line_at(t->o0) : t->line) + delta);
 		snprintf(buf, sizeof buf, "%u", line);
 		*out = synth(buf, strlen(buf), t);
 		return 1;
@@ -1946,6 +1957,73 @@ do_embed(struct ptok *t, uint32_t n, struct ptok *at, struct ptbuf *out)
 	free(bytes);
 }
 
+/*
+ * #line N ["name"] (C23 6.10.6), its tokens macro-expanded, and the line
+ * marker "# N "name" flags..." that preprocessors write, as is: the line
+ * after the directive (whose last token is on line last) is N, and __FILE__
+ * is name, in this file from here on. Tokens keep the file's own lines,
+ * which messages give.
+ */
+static void
+do_line(struct ptok *t, uint32_t n, struct ptok *at, uint32_t last, int marker)
+{
+	struct ptbuf in, ex = {0}, *x = &ex;
+	char msg[200];
+	const char *s, *what = marker ? "a line marker" : "#line";
+	uint64_t v = 0;
+	uint32_t k, fi = at->file;
+
+	in.t = t;
+	in.n = in.cap = n;
+	if (marker)
+		x = &in;
+	else
+		expand_into(&in, &ex, 0, 0, 0);
+	if (PP.err)
+		goto out;
+	if (x->n == 0) {
+		pp_error(at, "%s needs a line number", what);
+		goto out;
+	}
+	s = ptext(&x->t[0]);
+	for (k = 0; k < x->t[0].len && s[k] >= '0' && s[k] <= '9' && v <= 2147483647u; k++)
+		v = v * 10 + (uint64_t)(s[k] - '0');
+	if (x->t[0].kind != CK_NUM || k < x->t[0].len || v > 2147483647u || (v == 0 && !marker)) {
+		snprintf(msg, sizeof msg, "%s's line number is a digit sequence from %d to 2147483647, not '%.*s'",
+		    what, marker ? 0 : 1, (int)(x->t[0].len > 40 ? 40 : x->t[0].len), s);
+		pp_error(at, "%s", msg);
+		goto out;
+	}
+	if (x->n > 1 && (x->t[1].kind != CK_STR || ptext(&x->t[1])[0] != '"')) {
+		snprintf(msg, sizeof msg, "%s's file name is a plain string literal, not '%.*s'", what,
+		    (int)(x->t[1].len > 40 ? 40 : x->t[1].len), ptext(&x->t[1]));
+		pp_error(at, "%s", msg);
+		goto out;
+	}
+	for (k = 2; k < x->n; k++)
+		if (!marker || x->t[k].kind != CK_NUM) {
+			snprintf(msg, sizeof msg, "%s takes a line number and a file name, then nothing: '%.*s' follows",
+			    what, (int)(x->t[k].len > 40 ? 40 : x->t[k].len), ptext(&x->t[k]));
+			pp_error(at, "%s", msg);
+			goto out;
+		}
+	if (fi >= PP.nlm) {
+		uint32_t cap = newcap(PP.nlm, fi + 1);
+		PP.lm = xrealloc(PP.lm, cap * sizeof *PP.lm);
+		memset(PP.lm + PP.nlm, 0, (cap - PP.nlm) * sizeof *PP.lm);
+		PP.nlm = cap;
+	}
+	PP.lm[fi].delta = (int64_t)v - ((int64_t)last + 1);
+	if (x->n > 1) {
+		free(PP.lm[fi].name);
+		PP.lm[fi].name = xmalloc(x->t[1].len - 1);
+		memcpy(PP.lm[fi].name, ptext(&x->t[1]) + 1, x->t[1].len - 2);
+		PP.lm[fi].name[x->t[1].len - 2] = 0;
+	}
+out:
+	free(ex.t);
+}
+
 static void
 do_define(struct ptok *t, uint32_t n, struct ptok *at)
 {
@@ -2084,8 +2162,10 @@ process(struct reader *r, struct ptbuf *out)
 				do_embed(&f->t[s0 + 1], e - s0 - 1, &at, out);
 			else if (d == s_error)
 				pp_error(&at, "#error%s", "");
-			else if (d == s_pragma || d == s_line || d == s_warning ||
-			    f->t[s0].kind == CK_NUM)
+			else if (d == s_line || f->t[s0].kind == CK_NUM)
+				do_line(&f->t[s0 + (d == s_line)], e - s0 - (d == s_line), &at,
+				    f->t[e - 1].line, d != s_line);
+			else if (d == s_pragma || d == s_warning)
 				;
 			else
 				pp_error(&at, "unknown directive #%s",
@@ -2267,6 +2347,9 @@ cf_preprocess(struct cf_unit *u, const char *path, const char *text,
 
 	cc_target = tg;
 	free(PP.nl);
+	for (i = 0; i < PP.nlm; i++)
+		free(PP.lm[i].name);
+	free(PP.lm);
 	memset(&PP, 0, sizeof PP);
 	PP.u = u;
 	pp_syms();
