@@ -3480,6 +3480,13 @@ uint32_t CTIL_N(host_dev_arg_is)(uint32_t off, const char *text)
 }
 
 int32_t CTIL_N(host_dev_errno)(void) { return dev_last_errno; }
+
+uint64_t CTIL_N(host_dev_now_ns)(void)
+{
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (uint64_t)ts.tv_sec * 1000000000u + (uint64_t)ts.tv_nsec;
+}
 void CTIL_N(host_dev_say_errno)(int32_t e) { CTIL_N(host_write_string)(strerror(e)); }
 
 int32_t CTIL_N(host_dev_open)(const char *path, int32_t n)

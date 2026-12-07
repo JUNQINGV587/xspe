@@ -122,6 +122,7 @@
 ;;;   (host-dev-unmap map) (host-dev-map-write32 map off v) (host-dev-map-read32 map off)
 ;;;   (host-dev-map-addr map off n)   the address of N bytes of the map at OFF
 ;;;   (host-dev-map-to-guest map off ea n)  N bytes of the map at OFF copied to guest memory at EA
+;;;   (host-dev-now-ns)               CLOCK_MONOTONIC in ns (a syncobj wait's absolute timeout)
 ;;;   (host-dev-errno) (host-dev-say-errno e)   the last error, its text (strerror) printed
 ;;;
 ;;; Evaluated (ctil --eval), the bodies below answer as a kernel would: DEV-REF-IOCTL, which a driver's host
@@ -153,6 +154,7 @@
   "the reference kernel's ioctl: no driver's kernel here"
   (error "the reference kernel has no driver for ioctl ~8,'0X on fd ~D" request fd))
 
+(defvar *dev-now-ns* 1000000000 "the reference clock: a millisecond more at each reading")
 (defhost host-dev-open ((path string) (n s32)) s32 (dev-ref-open path n))
 (defhost host-dev-close ((fd s32)) nil (declare (ignore fd)) nil)
 (defhost host-dev-ioctl ((fd s32) (request u64)) s32 (dev-ref-ioctl fd request))
@@ -182,6 +184,7 @@
   (+ (ash map 32) off))
 (defhost host-dev-map-to-guest ((map u32) (off u64) (ea u32) (n u32)) nil
   (let ((b (dev-ref-map-bytes map))) (dotimes (i n) (mem-write 8 (wrap 32 (+ ea i)) (aref b (+ off i))))) nil)
+(defhost host-dev-now-ns () u64 (incf *dev-now-ns* 1000000))
 (defhost host-dev-errno () s32 *dev-errno*)
 (defhost host-dev-say-errno ((e s32)) nil
   (format t "~A" (case e (2 "No such file or directory") (13 "Permission denied") (t "error"))) nil)
