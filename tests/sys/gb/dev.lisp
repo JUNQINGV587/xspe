@@ -2,7 +2,7 @@
 ;;;; the PPU's modes and pixels, the OAM DMA, the buttons, the serial port, the APU.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; No CPU runs here: each case writes and reads the bus as the SM83's accesses
+;;;; No CPU runs here: each case writes and reads the bus as the GBSM83's accesses
 ;;;; would (GB-READ8, GB-WRITE8) and moves the devices an M-cycle at a time
 ;;;; (GB-MCYCLE). The values are Pan Docs' own [PANDOCS]: the "Power-Up Sequence"
 ;;;; table's DMG column, the timer overflow's worked example ("Timer obscure

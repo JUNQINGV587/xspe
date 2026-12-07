@@ -150,8 +150,8 @@
 (defun gb-stop-insn (cpu)
   "STOP: with KEY1's bit 0 set in the Color's mode, the speed switched, the bit and DIV cleared; else the Game
    Boy's STOP"
-  (declare (type sm83 cpu))
+  (declare (type gbsm83 cpu))
   (if (and (= *cgb* 1) (= (logand *key1* 1) 1))
       (progn (div-write) (setq *double* (logxor *double* 1) *key1* 0))
-      (progn (div-write) (setf (sm83-halt cpu) 1) (setq *stopped* 1)))
+      (progn (div-write) (setf (gbsm83-halt cpu) 1) (setq *stopped* 1)))
   nil)

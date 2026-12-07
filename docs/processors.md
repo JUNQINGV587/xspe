@@ -82,7 +82,7 @@ whose licence allows it (binutils, open-gpu-doc, a CC0 or MIT file).
 
 | Machine | Processor | Kind | In xspe | Source if missing |
 |---|---|---|---|---|
-| `gb`, `gbc`, `gba` | SM83 | CPU (the GBA runs Game Boy software on one) | **no** | gbdev's `Opcodes.json` (gb-opcodes, CC0-1.0): every opcode's bytes, cycles, operands and flags, gen; SingleStepTests/sm83 (MIT) as test vectors |
+| `gb`, `gbc`, `gba` | GBSM83 | CPU (the GBA runs Game Boy software on one) | **no** | gbdev's `Opcodes.json` (gb-opcodes, CC0-1.0): every opcode's bytes, cycles, operands and flags, gen; SingleStepTests/sm83 (MIT) as test vectors |
 | `gba` | ARM7TDMI | CPU | yes: `a32`, model `arm7tdmi` (the DS's) | |
 | `wii`, `wiiu` | Broadway, Espresso (PowerPC 750) | CPU | model: `ppc` has the GameCube's `gekko`, not these | the `gekko` model's features; Espresso's three cores |
 | `wii` | Hollywood: the GX (CP, XF, BP, TEV) | GPU commands | no (the GameCube's, to come) | libogc's `gx.h`, YAGCD (no licence, read); hand |

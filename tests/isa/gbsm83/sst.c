@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  *
- * sst.c - SingleStepTests' SM83 tests ([SSTSM83], MIT) as Lisp cases, for tests/isa/sm83/sstdiff.lisp
- * (tests sm83_sst and lower_sm83_sst).
+ * sst.c - SingleStepTests' GBSM83 tests ([SSTGBSM83], MIT) as Lisp cases, for tests/isa/gbsm83/sstdiff.lisp
+ * (tests gbsm83_sst and lower_gbsm83_sst).
  *
  * Each JSON file of the set holds 1000 tests of one opcode (00.json, "cb 46.json"): the registers and the
  * bytes of memory before and after one instruction, and its M-cycles. This program samples N tests of
@@ -131,7 +131,7 @@ int main(int argc, char** argv) {
     int n, stride, t, cases = 0;
     if (argc != 4) return fprintf(stderr, "usage: sst DIR N STRIDE > cases.lisp\n"), 2;
     n = atoi(argv[2]), stride = atoi(argv[3]);
-    printf("(in-package :isa.sm83)\n(defparameter *sst-cases*\n  (coerce '(");
+    printf("(in-package :isa.gbsm83)\n(defparameter *sst-cases*\n  (coerce '(");
     for (t = 0; t < 512; ++t) {
         char path[4096];
         FILE* f;

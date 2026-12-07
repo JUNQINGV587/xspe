@@ -45,7 +45,7 @@
 (check "KEY1: asked, normal speed" (gb-read8 #xFF4D) #x7F)
 (gb-stop-insn *cpu*)
 (check "KEY1: STOP switched to double speed, the request cleared" (gb-read8 #xFF4D) #xFE)
-(check "... and the CPU runs on" (sm83-halt *cpu*) 0)
+(check "... and the CPU runs on" (gbsm83-halt *cpu*) 0)
 (gb-write8 #xFF4D 1)
 (gb-stop-insn *cpu*)
 

@@ -33,7 +33,7 @@
   * [The Java Virtual Machine (src/isa/jvm, src/lib/jclass.lisp)](#the-java-virtual-machine-srcisajvm-srclibjclasslisp)
   * [The R700 family's shader ISA (src/isa/r700)](#the-r700-familys-shader-isa-srcisar700)
   * [The GameCube DSP (src/isa/gcdsp)](#the-gamecube-dsp-srcisagcdsp)
-  * [The SM83 (src/isa/sm83: the Game Boy's CPU)](#the-sm83-srcisasm83-the-game-boys-cpu)
+  * [The GBSM83 (src/isa/gbsm83: the Game Boy's CPU)](#the-gbsm83-srcisagbsm83-the-game-boys-cpu)
   * [USB host controllers (src/dev/ehci, src/dev/xhci)](#usb-host-controllers-srcdevehci-srcdevxhci)
   * [File formats and algorithms](#file-formats-and-algorithms)
   * [Microsoft Xbox (src/sys/xbox, src/lib/xdvdfs.lisp)](#microsoft-xbox-srcsysxbox-srclibxdvdfslisp)
@@ -2319,21 +2319,21 @@ effects, rules) and short quotes, never their text as a whole.
   accumulators' 16- and 40-bit modes, the stacks, sr, the product), 3 (exceptions) and 4 (the opcodes,
   the conditions, the flags, the extended opcodes), cited by section.
 
-### The SM83 (src/isa/sm83: the Game Boy's CPU)
+### The GBSM83 (src/isa/gbsm83: the Game Boy's CPU)
 
 - **[GBOPCODES]** gbdev. *gb-opcodes*, `Opcodes.json`, https://github.com/gbdev/gb-opcodes at commit
   `376f61c86fdac2048f7ce5fe838ae756b306017e` (2024-12-13), pinned in `cpmfile.json` as `gb-opcodes`.
-  CC0-1.0, not a licence xspe's code may take: `tools/sm83gen` reads only its facts (each opcode's mnemonic,
-  operands, bytes, cycles and flags) into `src/isa/sm83/gen/opcodes.lisp`.
+  CC0-1.0, not a licence xspe's code may take: `tools/gbsm83gen` reads only its facts (each opcode's mnemonic,
+  operands, bytes, cycles and flags) into `src/isa/gbsm83/gen/opcodes.lisp`.
 - **[MOONEYE]** J. Javanainen. *mooneye-test-suite*, https://github.com/Gekkio/mooneye-test-suite at commit
   `31510e12eea6286d36eea060a6adde755e1067aa`, MIT, read for facts: test ROMs passed by every Game Boy
   model, `acceptance/ei_sequence.s` (an EI right after an EI) and `acceptance/interrupts/ie_push.s` (the
-  request chosen between the two pushes of a dispatch), the cases of `tests/isa/sm83/sem.lisp`.
+  request chosen between the two pushes of a dispatch), the cases of `tests/isa/gbsm83/sem.lisp`.
 - **[PANDOCS]** gbdev. *Pan Docs*, https://github.com/gbdev/pandocs at commit
   `190746a8e7cf1aeb0cb5c341d07f8feaec07e09c` (2026-12-03), CC0-1.0, read for facts: "CPU Registers and
   Flags", "CPU Instruction Set" (each instruction's operation; DAA; the illegal opcodes lock the CPU),
   "Interrupts" (IME, EI's delay, the service's five M-cycles, the order of the requests), "halt" (the
-  HALT bug), "Using the STOP instruction". Written again in src/isa/sm83. The machine (src/sys/gb) reads
+  HALT bug), "Using the STOP instruction". Written again in src/isa/gbsm83. The machine (src/sys/gb) reads
   "Rendering overview", "LCD Control", "LCD Status Registers", "Viewport position (Scrolling)", "VRAM Tile
   Data", "VRAM Tile Maps", "Object Attribute Memory (OAM)", "Palettes", "OAM DMA Transfer", "Timer and
   Divider Registers", "Timer obscure behaviour", "Joypad Input", "Serial Data Transfer (Link Cable)", "Audio
@@ -2351,10 +2351,10 @@ effects, rules) and short quotes, never their text as a whole.
   compiled test programs, each under its author's licence; the Game Boy machine was run on Mooneye's
   acceptance tests, Blargg's `cpu_instrs`, `instr_timing` and `mem_timing`, and Matt Currie's `dmg-acid2`
   (MIT; its reference picture compared pixel by pixel). Not committed: a local input (docs/tests.md).
-- **[SSTSM83]** SingleStepTests. *sm83*, https://github.com/SingleStepTests/sm83 at commit
-  `f9c30210245dd691661db39f5ace022c465ecc2f` (2024-05-10), MIT, pinned in `cpmfile.json` as `sst-sm83` (fetched
-  with `XSPE_SM83_SST=ON`): 1000 cases of each of the SM83's 500 instructions, the state before and after
-  and each M-cycle's bus access, which `tests/isa/sm83/sstdiff.lisp` compares with the description.
+- **[SSTGBSM83]** SingleStepTests. *sm83*, https://github.com/SingleStepTests/sm83 at commit
+  `f9c30210245dd691661db39f5ace022c465ecc2f` (2024-05-10), MIT, pinned in `cpmfile.json` as `sst-gbsm83` (fetched
+  with `XSPE_GBSM83_SST=ON`): 1000 cases of each of the GBSM83's 500 instructions, the state before and after
+  and each M-cycle's bus access, which `tests/isa/gbsm83/sstdiff.lisp` compares with the description.
 
 ### USB host controllers (src/dev/ehci, src/dev/xhci)
 

@@ -2,7 +2,7 @@
 # Dependencies, pinned in cpmfile.json and fetched through cmake/cpmutil.
 # A normal build needs none of them: what is derived from them (the Lisp of
 # src/isa/spirv/gen, src/isa/x86/gen, src/isa/vk/gen, src/isa/dx12/gen, src/isa/rv64/gen, src/isa/mips/gen, src/isa/m68k/gen,
-# src/isa/sm53/gen, src/isa/gcdsp/gen, src/isa/r700/gen, src/isa/sm83/gen) is in the tree. XSPE_REGEN fetches the inputs so
+# src/isa/sm53/gen, src/isa/gcdsp/gen, src/isa/r700/gen, src/isa/gbsm83/gen) is in the tree. XSPE_REGEN fetches the inputs so
 # the generators and their regeneration tests can run.
 include_guard(GLOBAL)
 option(XSPE_REGEN "Fetch generator inputs (SPIR-V grammar, Intel SDM, Vulkan registry and profiles, DirectX-Headers, riscv-opcodes, open-gpu-doc, nvgpu, binutils, the GameCube DSP manual, AMD's R700 guide, gb-opcodes, Mesa) and test the generated Lisp" OFF)
@@ -226,7 +226,7 @@ if(XSPE_REGEN)
     set(XSPE_RISCV_OPCODES_DIR "${riscv-opcodes_SOURCE_DIR}" CACHE INTERNAL "riscv-opcodes")
     message(STATUS "riscv-opcodes: ${XSPE_RISCV_OPCODES_DIR}")
 
-    # the SM83's opcode table (src/isa/sm83/gen, tools/sm83gen): gbdev's gb-opcodes, CC0, read for facts only
+    # the GBSM83's opcode table (src/isa/gbsm83/gen, tools/gbsm83gen): gbdev's gb-opcodes, CC0, read for facts only
     string(JSON xspe_gbop_url GET "${xspe_cpm_json}" gb-opcodes url)
     string(JSON xspe_gbop_version GET "${xspe_cpm_json}" gb-opcodes version)
     string(JSON xspe_gbop_hash GET "${xspe_cpm_json}" gb-opcodes hash)
@@ -329,8 +329,8 @@ if(XSPE_M6502_SST)
     set(XSPE_SST65816_DIR "${sst65816_SOURCE_DIR}" CACHE PATH "a SingleStepTests/65816 checkout" FORCE)
     message(STATUS "SingleStepTests: ${XSPE_SST65X02_DIR} ${XSPE_SST65816_DIR}")
 endif()
-# ... and for the SM83 (the Game Boy's CPU; 31 MB): every instruction's states and M-cycles, which sm83_sst
-# compares with the description (tests/isa/sm83/tests.cmake), sampled; XSPE_SST_SM83_DIR may name a checkout.
+# ... and for the GBSM83 (the Game Boy's CPU; 31 MB): every instruction's states and M-cycles, which gbsm83_sst
+# compares with the description (tests/isa/gbsm83/tests.cmake), sampled; XSPE_SST_GBSM83_DIR may name a checkout.
 option(XSPE_PSPAUTOTESTS "Fetch pspautotests' VFPU outputs (exact, vrnd) for mips_vfpufn and mips_vfpurnd" OFF)
 # ... and two of pspautotests' outputs (no licence stated: read for facts, never in the tree), what a PSP
 # printed for its VFPU programs, which mips_vfpufn and mips_vfpurnd compare with the description; a folder
@@ -367,14 +367,14 @@ if(XSPE_PSPAUTOTESTS_SUITE)
     set(XSPE_TEST_PSPAUTOTESTS "${pspautotests_SOURCE_DIR}" CACHE PATH "a hrydgard/pspautotests checkout" FORCE)
     message(STATUS "pspautotests: ${XSPE_TEST_PSPAUTOTESTS}")
 endif()
-option(XSPE_SM83_SST "Fetch SingleStepTests/sm83 for the sm83_sst tests" OFF)
-if(XSPE_SM83_SST)
+option(XSPE_GBSM83_SST "Fetch SingleStepTests/sm83 for the gbsm83_sst tests" OFF)
+if(XSPE_GBSM83_SST)
     if(NOT DEFINED CPM_SOURCE_CACHE AND DEFINED ENV{CPM_SOURCE_CACHE})
         set(CPM_SOURCE_CACHE "$ENV{CPM_SOURCE_CACHE}" CACHE PATH "Directory to download CPM dependencies")
     endif()
     list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake/cpmutil")
     include(CPMUtil)
-    AddJsonPackage(NAME sst-sm83 DOWNLOAD_ONLY FORCE_BUNDLED_PACKAGE ON)
-    set(XSPE_SST_SM83_DIR "${sstsm83_SOURCE_DIR}" CACHE PATH "a SingleStepTests/sm83 checkout" FORCE)
-    message(STATUS "SingleStepTests: ${XSPE_SST_SM83_DIR}")
+    AddJsonPackage(NAME sst-gbsm83 DOWNLOAD_ONLY FORCE_BUNDLED_PACKAGE ON)
+    set(XSPE_SST_GBSM83_DIR "${sstgbsm83_SOURCE_DIR}" CACHE PATH "a SingleStepTests/sm83 checkout" FORCE)
+    message(STATUS "SingleStepTests: ${XSPE_SST_GBSM83_DIR}")
 endif()

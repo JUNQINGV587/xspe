@@ -1,16 +1,16 @@
-;; SingleStepTests' SM83 cases ([SSTSM83]; sst.c wrote *sst-cases*): each case's registers and memory set,
+;; SingleStepTests' GBSM83 cases ([SSTGBSM83]; sst.c wrote *sst-cases*): each case's registers and memory set,
 ;; one instruction stepped, the registers, the memory, the cycles (4 a test's M-cycle) and each M-cycle's
 ;; bus access (its kind, and a read's or write's address and value, bus.lisp's functions defined again here
-;; to record them) compared. No request is pending (SM83-IRQ-PENDING 0: the set has none). HALT's
+;; to record them) compared. No request is pending (GBSM83-IRQ-PENDING 0: the set has none). HALT's
 ;; cycles are not: the set counts a halted CPU's M-cycles, here the machine does (exec.lisp). STOP's cases
 ;; are left out: the set takes it as one byte, gbdev's table [GBOPCODES] (and so the description) as two,
 ;; and what STOP really reads and does depends on the buttons and the pending interrupts ([PANDOCS]
 ;; "Using the STOP instruction"), the machine's.
-;; Evaluated (sm83_sst, run.lisp calls main) and lowered (lower_sm83_sst): both print the same.
-(in-package :isa.sm83)
+;; Evaluated (gbsm83_sst, run.lisp calls main) and lowered (lower_gbsm83_sst): both print the same.
+(in-package :isa.gbsm83)
 
-(defvar *cpu* (make-sm83))
-(declaim (type sm83 *cpu*))
+(defvar *cpu* (make-gbsm83))
+(declaim (type gbsm83 *cpu*))
 
 ;; the M-cycles the step made: kind (0 read, 1 write, 2 internal), address, value
 (defvar *trace* (make-array 96 :element-type '(unsigned-byte 32) :initial-element 0))
@@ -24,57 +24,57 @@
           (aref *trace* (+ 2 (* 3 *ntrace*))) v))
   (setq *ntrace* (+ *ntrace* 1))
   nil)
-(defun sm83-bus-read8 (a)
+(defun gbsm83-bus-read8 (a)
   (declare (type u32 a))
   (let ((v (mem-read 8 (logand a #xFFFF)))) (note 0 (logand a #xFFFF) v) v))
-(defun sm83-bus-write8 (a v)
+(defun gbsm83-bus-write8 (a v)
   (declare (type u32 a) (type (unsigned-byte 8) v))
   (note 1 (logand a #xFFFF) v)
   (mem-write 8 (logand a #xFFFF) v)
   nil)
-(defun sm83-bus-idle () (note 2 0 0))
-(defun sm83-irq-pending () 0)
+(defun gbsm83-bus-idle () (note 2 0 0))
+(defun gbsm83-irq-pending () 0)
 
 ;; set the 12 registers at K; -> the index after them
 (defun sst-set (cpu k)
-  (declare (type sm83 cpu) (type (unsigned-byte 32) k))
+  (declare (type gbsm83 cpu) (type (unsigned-byte 32) k))
   (let ((c *sst-cases*))
-    (setf (sm83-pc cpu) (aref c k) (sm83-npc cpu) (aref c k) (sm83-sp cpu) (aref c (+ k 1))
-          (sm83-a cpu) (aref c (+ k 2)) (sm83-b cpu) (aref c (+ k 3)) (sm83-c cpu) (aref c (+ k 4))
-          (sm83-d cpu) (aref c (+ k 5)) (sm83-e cpu) (aref c (+ k 6)) (sm83-f cpu) (aref c (+ k 7))
-          (sm83-h cpu) (aref c (+ k 8)) (sm83-l cpu) (aref c (+ k 9)) (sm83-ime cpu) (aref c (+ k 10))
-          (sm83-eidelay cpu) (if (= (aref c (+ k 11)) 1) 2 0))
+    (setf (gbsm83-pc cpu) (aref c k) (gbsm83-npc cpu) (aref c k) (gbsm83-sp cpu) (aref c (+ k 1))
+          (gbsm83-a cpu) (aref c (+ k 2)) (gbsm83-b cpu) (aref c (+ k 3)) (gbsm83-c cpu) (aref c (+ k 4))
+          (gbsm83-d cpu) (aref c (+ k 5)) (gbsm83-e cpu) (aref c (+ k 6)) (gbsm83-f cpu) (aref c (+ k 7))
+          (gbsm83-h cpu) (aref c (+ k 8)) (gbsm83-l cpu) (aref c (+ k 9)) (gbsm83-ime cpu) (aref c (+ k 10))
+          (gbsm83-eidelay cpu) (if (= (aref c (+ k 11)) 1) 2 0))
     (+ k 12)))
 
 ;; the number of registers at K that differ from CPU's
 (defun sst-regs-differ (cpu k)
-  (declare (type sm83 cpu) (type (unsigned-byte 32) k))
+  (declare (type gbsm83 cpu) (type (unsigned-byte 32) k))
   (let ((c *sst-cases*) (n 0))
     (declare (type (unsigned-byte 32) n))
-    (when (/= (sm83-pc cpu) (aref c k)) (setq n (+ n 1)))
-    (when (/= (sm83-sp cpu) (aref c (+ k 1))) (setq n (+ n 1)))
-    (when (/= (sm83-a cpu) (aref c (+ k 2))) (setq n (+ n 1)))
-    (when (/= (sm83-b cpu) (aref c (+ k 3))) (setq n (+ n 1)))
-    (when (/= (sm83-c cpu) (aref c (+ k 4))) (setq n (+ n 1)))
-    (when (/= (sm83-d cpu) (aref c (+ k 5))) (setq n (+ n 1)))
-    (when (/= (sm83-e cpu) (aref c (+ k 6))) (setq n (+ n 1)))
-    (when (/= (sm83-f cpu) (aref c (+ k 7))) (setq n (+ n 1)))
-    (when (/= (sm83-h cpu) (aref c (+ k 8))) (setq n (+ n 1)))
-    (when (/= (sm83-l cpu) (aref c (+ k 9))) (setq n (+ n 1)))
-    (when (/= (sm83-ime cpu) (aref c (+ k 10))) (setq n (+ n 1)))
-    (when (/= (if (/= (sm83-eidelay cpu) 0) 1 0) (aref c (+ k 11))) (setq n (+ n 1)))
+    (when (/= (gbsm83-pc cpu) (aref c k)) (setq n (+ n 1)))
+    (when (/= (gbsm83-sp cpu) (aref c (+ k 1))) (setq n (+ n 1)))
+    (when (/= (gbsm83-a cpu) (aref c (+ k 2))) (setq n (+ n 1)))
+    (when (/= (gbsm83-b cpu) (aref c (+ k 3))) (setq n (+ n 1)))
+    (when (/= (gbsm83-c cpu) (aref c (+ k 4))) (setq n (+ n 1)))
+    (when (/= (gbsm83-d cpu) (aref c (+ k 5))) (setq n (+ n 1)))
+    (when (/= (gbsm83-e cpu) (aref c (+ k 6))) (setq n (+ n 1)))
+    (when (/= (gbsm83-f cpu) (aref c (+ k 7))) (setq n (+ n 1)))
+    (when (/= (gbsm83-h cpu) (aref c (+ k 8))) (setq n (+ n 1)))
+    (when (/= (gbsm83-l cpu) (aref c (+ k 9))) (setq n (+ n 1)))
+    (when (/= (gbsm83-ime cpu) (aref c (+ k 10))) (setq n (+ n 1)))
+    (when (/= (if (/= (gbsm83-eidelay cpu) 0) 1 0) (aref c (+ k 11))) (setq n (+ n 1)))
     n))
 
 (define-entry main "main" ()
   (let ((cpu *cpu*) (c *sst-cases*) (k 0) (bad 0) (cases 0) (skipped 0))
     (declare (type (unsigned-byte 32) k bad cases skipped))
     (loop while (< k (length c))
-          do (let* ((op (aref c k)) (k1 (sst-set cpu (+ k 1))) (nram (aref c k1)) (before (sm83-cycles cpu)))
+          do (let* ((op (aref c k)) (k1 (sst-set cpu (+ k 1))) (nram (aref c k1)) (before (gbsm83-cycles cpu)))
                (declare (type (unsigned-byte 32) op k1 nram))
                (dotimes (i nram) (mem-write 8 (aref c (+ k1 1 (* 2 i))) (aref c (+ k1 2 (* 2 i)))))
-               (setf (sm83-halt cpu) 0 (sm83-haltbug cpu) 0 (sm83-locked cpu) 0 (sm83-exc cpu) 0)
+               (setf (gbsm83-halt cpu) 0 (gbsm83-haltbug cpu) 0 (gbsm83-locked cpu) 0 (gbsm83-exc cpu) 0)
                (setq *ntrace* 0)
-               (if (= op #x10) (setq skipped (+ skipped 1)) (sm83-step cpu))
+               (if (= op #x10) (setq skipped (+ skipped 1)) (gbsm83-step cpu))
                (let* ((k2 (+ k1 1 (* 2 nram))) (diff (sst-regs-differ cpu k2)) (nram2 (aref c (+ k2 12)))
                       (k3 (+ k2 13 (* 2 nram2))) (mcycles (aref c k3)))
                  (declare (type (unsigned-byte 32) k2 diff nram2 k3 mcycles))
@@ -82,7 +82,7 @@
                    (when (/= (mem-read 8 (aref c (+ k2 13 (* 2 i)))) (aref c (+ k2 14 (* 2 i))))
                      (setq diff (+ diff 1))))
                  (unless (= op #x76)
-                   (when (/= (- (sm83-cycles cpu) before) (* 4 mcycles)) (setq diff (+ diff 1)))
+                   (when (/= (- (gbsm83-cycles cpu) before) (* 4 mcycles)) (setq diff (+ diff 1)))
                    ;; each M-cycle as the set has it: a read or write's address and value, an internal one's kind
                    (if (/= *ntrace* mcycles)
                        (setq diff (+ diff 1))

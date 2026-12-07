@@ -17,7 +17,7 @@
 ;;;; One M-cycle (GB-MCYCLE) moves every device: the timer and the serial port
 ;;;; with the system counter, the OAM DMA, the PPU and the APU by their dots, the
 ;;;; cartridge's clock. The CPU's bus access comes first in its M-cycle, and the
-;;;; devices then move (GB-BUS-READ8, GB-BUS-WRITE8, which the SM83's bus
+;;;; devices then move (GB-BUS-READ8, GB-BUS-WRITE8, which the GBSM83's bus
 ;;;; functions call, bus.lisp): an access sees the devices as the M-cycles
 ;;;; before it left them. A choice no source states; the other order puts
 ;;;; mooneye's rapid_toggle, boot_div and three of its PPU interrupt timings one

@@ -1,16 +1,16 @@
-;;;; defsm83.lisp - the SM83's table (generated, gen/opcodes.lisp) and each opcode's semantics, made from it.
+;;;; defgbsm83.lisp - the GBSM83's table (generated, gen/opcodes.lisp) and each opcode's semantics, made from it.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; tools/sm83gen writes gen/opcodes.lisp from gbdev's table [GBOPCODES],
+;;;; tools/gbsm83gen writes gen/opcodes.lisp from gbdev's table [GBOPCODES],
 ;;;; facts only, one line per opcode:
 ;;;;
-;;;;   (defsm83op #x22 ld ((hl :mem :inc) (a)) :bytes 1 :cycles (8) :flags "----")
-;;;;   (defsm83cb #x7C bit ((7) (h)) :bytes 2 :cycles (8) :flags "Z01-")
+;;;;   (defgbsm83op #x22 ld ((hl :mem :inc) (a)) :bytes 1 :cycles (8) :flags "----")
+;;;;   (defgbsm83cb #x7C bit ((7) (h)) :bytes 2 :cycles (8) :flags "Z01-")
 ;;;;
-;;;; DEFSM83OP and DEFSM83CB only record them. An opcode's semantics is its
-;;;; mnemonic's (sem.lisp, DEFSM83SEM: what LD, ADD or BIT does, written
+;;;; DEFGBSM83OP and DEFGBSM83CB only record them. An opcode's semantics is its
+;;;; mnemonic's (sem.lisp, DEFGBSM83SEM: what LD, ADD or BIT does, written
 ;;;; from [PANDOCS] "CPU Instruction Set") on its operands as the table
-;;;; describes them; DEFINE-SM83-OPCODES makes a definsn of each of the 512
+;;;; describes them; DEFINE-GBSM83-OPCODES makes a definsn of each of the 512
 ;;;; entries, named for its mnemonic and number (ld-22, bit-cb-7c). An operand
 ;;;; is read and written through the forms below, at macroexpansion time:
 ;;;;
@@ -22,13 +22,13 @@
 ;;;;   nz z nc c              a condition (the first operand of JR, JP, CALL, RET)
 ;;;;   a number               a bit index (BIT, RES, SET) or RST's vector
 
-(in-package :isa.sm83)
+(in-package :isa.gbsm83)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defvar *sm83-entries* nil "((code mnemonic operands bytes cycles flags) ...), the last first")
-  (defvar *sm83-cb-entries* nil "the same after #xCB")
-  (defun sm83-entries () (reverse *sm83-entries*))
-  (defun sm83-cb-entries () (reverse *sm83-cb-entries*))
+  (defvar *gbsm83-entries* nil "((code mnemonic operands bytes cycles flags) ...), the last first")
+  (defvar *gbsm83-cb-entries* nil "the same after #xCB")
+  (defun gbsm83-entries () (reverse *gbsm83-entries*))
+  (defun gbsm83-cb-entries () (reverse *gbsm83-cb-entries*))
 
   (defun opn (o) (string-downcase (if (consp o) (if (symbolp (car o)) (symbol-name (car o)) "") "")))
   (defun op-mem-p (o) (member :mem (cdr o)))
@@ -37,7 +37,7 @@
   (defun pair-p (o) (and (not (op-mem-p o)) (member (opn o) '("af" "bc" "de" "hl" "sp") :test #'string=)))
   (defun cond-p (o) (and (not (op-mem-p o)) (member (opn o) '("nz" "z" "nc" "c") :test #'string=)))
 
-  (defun reg-sym (name) (intern (string-upcase name) :isa.sm83))
+  (defun reg-sym (name) (intern (string-upcase name) :isa.gbsm83))
 
   (defun rd8 (o)
     "the form reading 8-bit operand O"
@@ -48,7 +48,7 @@
             ((and (string= n "a8") (op-mem-p o)) '(mem 8 (+ #xFF00 (next-byte))))
             ((and (string= n "a16") (op-mem-p o)) '(mem 8 (next-word)))
             ((op-mem-p o) `(mem-at-pair ,(reg-sym n) ,(cond ((member :inc o) 1) ((member :dec o) -1) (t 0))))
-            (t (error "SM83: an 8-bit operand ~S" o)))))
+            (t (error "GBSM83: an 8-bit operand ~S" o)))))
 
   (defun wr8 (o v)
     "the form writing V to 8-bit operand O"
@@ -58,28 +58,28 @@
             ((and (string= n "a8") (op-mem-p o)) `(set-mem 8 (+ #xFF00 (next-byte)) ,v))
             ((and (string= n "a16") (op-mem-p o)) `(set-mem 8 (next-word) ,v))
             ((op-mem-p o) `(set-mem-at-pair ,(reg-sym n) ,(cond ((member :inc o) 1) ((member :dec o) -1) (t 0)) ,v))
-            (t (error "SM83: an 8-bit destination ~S" o)))))
+            (t (error "GBSM83: an 8-bit destination ~S" o)))))
 
   (defun rd16 (o)
     "the form reading 16-bit operand O"
     (let ((n (opn o)))
       (cond ((pair-p o) `(pair ,(reg-sym n)))
             ((member n '("n16" "a16") :test #'string=) '(next-word))
-            (t (error "SM83: a 16-bit operand ~S" o)))))
+            (t (error "GBSM83: a 16-bit operand ~S" o)))))
 
   (defun cond-form (o)
     (let ((n (opn o)))
       (cond ((string= n "nz") '(= (reg-field f zf) 0)) ((string= n "z") '(= (reg-field f zf) 1))
             ((string= n "nc") '(= (reg-field f cf) 0)) (t '(= (reg-field f cf) 1))))))
 
-(defmacro defsm83op (code mnemonic operands &key bytes cycles flags)
+(defmacro defgbsm83op (code mnemonic operands &key bytes cycles flags)
   `(eval-when (:compile-toplevel :load-toplevel :execute)
-     (push (list ,code ',mnemonic ',operands ,bytes ',cycles ,flags) *sm83-entries*)
+     (push (list ,code ',mnemonic ',operands ,bytes ',cycles ,flags) *gbsm83-entries*)
      ',mnemonic))
 
-(defmacro defsm83cb (code mnemonic operands &key bytes cycles flags)
+(defmacro defgbsm83cb (code mnemonic operands &key bytes cycles flags)
   `(eval-when (:compile-toplevel :load-toplevel :execute)
-     (push (list ,code ',mnemonic ',operands ,bytes ',cycles ,flags) *sm83-cb-entries*)
+     (push (list ,code ',mnemonic ',operands ,bytes ',cycles ,flags) *gbsm83-cb-entries*)
      ',mnemonic))
 
 ;; a pair's value and its write (AF: F's low nybble reads 0)

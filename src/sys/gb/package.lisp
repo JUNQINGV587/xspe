@@ -1,8 +1,8 @@
-;;;; package.lisp - the SYS.GB package: the Game Boy's hardware around its SM83 CPU.
+;;;; package.lisp - the SYS.GB package: the Game Boy's hardware around its GBSM83 CPU.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (defpackage :sys.gb
-  (:use :cl :core :lib :isa.sm83 :dev.psg)
+  (:use :cl :core :lib :isa.gbsm83 :dev.psg)
   (:export
     ;; the clock, the interrupts and the run's counters (sched.lisp)
     #:*dots* #:*insns* #:*frames* #:*frame-limit* #:*insn-limit* #:*gb-stop* #:*frame-done* #:*if* #:*ie*

@@ -152,9 +152,9 @@
         "repo": "SingleStepTests/65816",
         "version": "307c63f5673c8c6b861c52f71ddb89212a227480"
     },
-    "sst-sm83": {
+    "sst-gbsm83": {
         "hash": "3468ee9e04234222feea6b6703a2ccdb76a257fa6e6da3956160b01a523f0f7e137dff4fe7db15979b0ba737c040df9c052defbf733b12b02ec2b0f86ad1c2a0",
-        "package": "sstsm83",
+        "package": "sstgbsm83",
         "repo": "SingleStepTests/sm83",
         "version": "f9c30210245dd691661db39f5ace022c465ecc2f"
     },

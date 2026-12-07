@@ -71,7 +71,7 @@ Work that more than one skeleton waits on, so it is worth doing once:
 - **The x86's system level** (real mode, segments, paging, interrupts): FM Towns Marty, Q35, the Xbox's LLE
   (`src/sys/xbox` is mle).
 - **New ISAs** ([processors.md](processors.md) lists every processor and its public source): Z80 (Neo Geo)
-  is a cousin of the SM83 (`src/isa/sm83`); V810 (PC-FX); the Jaguar's RISC;
+  is a cousin of the GBSM83 (`src/isa/gbsm83`); V810 (PC-FX); the Jaguar's RISC;
   HuC6280 is a model of `src/isa/m6502`, not a new ISA; Allegrex and its VFPU a model of `src/isa/mips`.
 - **OS HLE:** BREW (Zeebo), Symbian (N-Gage), bionic (Android), the 3DS's Horizon, IOS and Cafe OS,
   the Xbox 360's kernel (the Xbox's is in `src/sys/xbox/kernel`); the Vita's NID machinery (`src/sys/vita/hle`) is the pattern for the PSP.

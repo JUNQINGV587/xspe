@@ -6,7 +6,7 @@
 ;;;; starts where that ROM leaves it, at $0100 [PANDOCS "Power-Up Sequence"]: the
 ;;;; I/O registers of its table's DMG column (what a read gives: the APU's through
 ;;;; their masks, apu.lisp) and the CPU's registers (bus.lisp gives them to the
-;;;; SM83). Where the table gives no value, or "??", this description chooses:
+;;;; GBSM83). Where the table gives no value, or "??", this description chooses:
 ;;;;
 ;;;;   - the system counter $ABCC: DIV $AB, its low byte a choice (mooneye's
 ;;;;     boot_div checks the phase);

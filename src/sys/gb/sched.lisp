@@ -4,7 +4,7 @@
 ;;;; A dot is one period of the 2^22 Hz (4194304 Hz) clock; the CPU's M-cycle is
 ;;;; four dots in normal speed and two in the Color's double speed [PANDOCS
 ;;;; "Rendering overview"]. Every device moves with the CPU's M-cycles: each bus
-;;;; access of the SM83 is one M-cycle, and the machine's memory map steps the
+;;;; access of the GBSM83 is one M-cycle, and the machine's memory map steps the
 ;;;; devices there (mem.lisp), so a run is a function of the image and the input
 ;;;; alone, which is what --deterministic says.
 ;;;;

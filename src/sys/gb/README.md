@@ -1,11 +1,11 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # src/sys/gb: Nintendo Game Boy
 
-The machine: the SM83 (`src/isa/sm83`) at 4.19 MHz, its PPU, its APU, the timer
+The machine: the GBSM83 (`src/isa/gbsm83`) at 4.19 MHz, its PPU, its APU, the timer
 and the divider, the buttons, the serial port and the cartridge's memory bank
 controller. A build with `-DXSPE_MACHINE=gb` runs it (`build-gb/kit`, docs/run.md).
 
-The SM83 runs in its interpreter (the interp switch: no SM83 -> x86-64
+The GBSM83 runs in its interpreter (the interp switch: no GBSM83 -> x86-64
 recompiler yet). Every access it makes to its bus is one M-cycle, and the
 machine moves its devices there (`bus.lisp`, `mem.lisp`): the timer and the
 serial port with the system counter, the OAM DMA, the PPU's and the APU's dots,
@@ -28,7 +28,7 @@ one (`--boot-rom`). hle, mle and lle are therefore the same machine.
 | `mem.lisp` | the memory map, the I/O registers, an M-cycle of every device |
 | `present.lisp` | the screen's hash (`--frame-hash`) and its hand-off to the presenter |
 | `boot.lisp` | power on, and the state the boot ROM leaves at $0100 |
-| `bus.lisp` | the SM83's bus, its interrupt lines and STOP, the CPU's start |
+| `bus.lisp` | the GBSM83's bus, its interrupt lines and STOP, the CPU's start |
 | `loop.lisp` | the run loop: an instruction at a time, a frame at a time |
 | `show.lisp` | the screen through the presenter (the binary's) |
 | `main.lisp` | the binary's entry: its options, boot, a frame's run, the status and the summary |
@@ -112,7 +112,7 @@ Named here so that a run says what it cannot do, and not silently:
 
 ## Quirks to keep in mind
 
-- HALT has a bug when an interrupt is pending with IME off (`src/isa/sm83`).
+- HALT has a bug when an interrupt is pending with IME off (`src/isa/gbsm83`).
 - A program reads JOYP a few times in a row; the host pad is read once a frame.
 
 ## Options

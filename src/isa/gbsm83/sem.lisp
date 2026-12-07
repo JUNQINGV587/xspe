@@ -1,15 +1,15 @@
-;;;; sem.lisp - what each SM83 mnemonic does, on the operands the table gives it; the 512 opcodes made from it.
+;;;; sem.lisp - what each GBSM83 mnemonic does, on the operands the table gives it; the 512 opcodes made from it.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Written from [PANDOCS] "CPU Instruction Set" (each instruction's
 ;;;; operation and flags) against the table's flags [GBOPCODES], and checked
-;;;; by SingleStepTests' states [SSTSM83] (tests/isa/sm83). SEM-FORM gives an
+;;;; by SingleStepTests' states [SSTGBSM83] (tests/isa/gbsm83). SEM-FORM gives an
 ;;;; opcode's body from its mnemonic and operands, at macroexpansion time;
-;;;; DEFINE-SM83-OPCODES makes the definsns. A body also sets took (1) when a
+;;;; DEFINE-GBSM83-OPCODES makes the definsns. A body also sets took (1) when a
 ;;;; conditional branch is taken, so the step counts the table's longer
 ;;;; cycles (exec.lisp).
 
-(in-package :isa.sm83)
+(in-package :isa.gbsm83)
 
 ;; the 8-bit ALU on A, its flags [PANDOCS] ADD ... CP: H the carry from bit 3 (a borrow for a subtraction),
 ;; C from bit 7
@@ -62,8 +62,8 @@
                    (set-pair hl (+ sp (sext 8 e)))
                    (set-flags :z 0 :n 0 :h (b2i (> (+ (logand sp 15) (logand e 15)) 15))
                               :c (b2i (> (+ (logand sp 255) e) 255)))
-                   (sm83-bus-idle)))
-               ((and (pair-p o1) (pair-p o2)) `(progn (set-pair ,(reg-sym (opn o1)) (pair ,(reg-sym (opn o2)))) (sm83-bus-idle)))
+                   (gbsm83-bus-idle)))
+               ((and (pair-p o1) (pair-p o2)) `(progn (set-pair ,(reg-sym (opn o1)) (pair ,(reg-sym (opn o2)))) (gbsm83-bus-idle)))
                ((pair-p o1) `(set-pair ,(reg-sym (opn o1)) (next-word)))
                ((and (op-mem-p o1) (string= (opn o1) "a16") (pair-p o2))  ; LD (a16), SP
                 `(let ((ad (next-word)) (v (pair ,(reg-sym (opn o2)))))
@@ -75,17 +75,17 @@
                 `(let* ((x (pair hl)) (y (pair ,(reg-sym (opn o2)))) (r (+ x y)))
                    (set-pair hl r)
                    (set-flags :n 0 :h (b2i (> (+ (logand x #xFFF) (logand y #xFFF)) #xFFF)) :c (b2i (> r #xFFFF)))
-                   (sm83-bus-idle)))
+                   (gbsm83-bus-idle)))
                ((and (eq m :add) (pair-p o1))                             ; ADD SP, e8
                 `(let* ((e (next-byte)) (sp (reg sp)))
                    (set-reg sp (wrap 16 (+ sp (sext 8 e))))
                    (set-flags :z 0 :n 0 :h (b2i (> (+ (logand sp 15) (logand e 15)) 15))
                               :c (b2i (> (+ (logand sp 255) e) 255)))
-                   (sm83-bus-idle) (sm83-bus-idle)))
+                   (gbsm83-bus-idle) (gbsm83-bus-idle)))
                (t `(alu8 ,m ,(rd8 (or o2 o1))))))
         ((:inc :dec)
          (if (pair-p o1)
-             `(progn (set-pair ,(reg-sym (opn o1)) (,(if (eq m :inc) '+ '-) (pair ,(reg-sym (opn o1))) 1)) (sm83-bus-idle))
+             `(progn (set-pair ,(reg-sym (opn o1)) (,(if (eq m :inc) '+ '-) (pair ,(reg-sym (opn o1))) 1)) (gbsm83-bus-idle))
              (let ((v (gensym "V")) (r (gensym "R")))
                ;; (HL) is read once and written once
                `(let* ((,v ,(rd8 o1)) (,r (wrap 8 (,(if (eq m :inc) '+ '-) ,v 1))))
@@ -120,58 +120,58 @@
         (:scf `(set-flags :n 0 :h 0 :c 1))
         (:ccf `(set-flags :n 0 :h 0 :c (logxor (reg-field f cf) 1)))
         (:jr (if (cond-p o1)
-                 `(let ((e (next-byte))) (when ,(cond-form o1) (setf (sm83-took cpu) 1)
-                                           (branch-to (+ (sm83-npc cpu) (sext 8 e))) (sm83-bus-idle)))
-                 `(let ((e (next-byte))) (branch-to (+ (sm83-npc cpu) (sext 8 e))) (sm83-bus-idle))))
-        (:jp (cond ((cond-p o1) `(let ((t2 (next-word))) (when ,(cond-form o1) (setf (sm83-took cpu) 1) (branch-to t2)
-                                                                (sm83-bus-idle))))
+                 `(let ((e (next-byte))) (when ,(cond-form o1) (setf (gbsm83-took cpu) 1)
+                                           (branch-to (+ (gbsm83-npc cpu) (sext 8 e))) (gbsm83-bus-idle)))
+                 `(let ((e (next-byte))) (branch-to (+ (gbsm83-npc cpu) (sext 8 e))) (gbsm83-bus-idle))))
+        (:jp (cond ((cond-p o1) `(let ((t2 (next-word))) (when ,(cond-form o1) (setf (gbsm83-took cpu) 1) (branch-to t2)
+                                                                (gbsm83-bus-idle))))
                    ((string= (opn o1) "hl") '(branch-to (pair hl)))
-                   (t '(progn (branch-to (next-word)) (sm83-bus-idle)))))
+                   (t '(progn (branch-to (next-word)) (gbsm83-bus-idle)))))
         (:call (if (cond-p o1)
-                   `(let ((t2 (next-word))) (when ,(cond-form o1) (setf (sm83-took cpu) 1)
-                                              (sm83-bus-idle) (push16 (sm83-npc cpu)) (branch-to t2)))
-                   '(let ((t2 (next-word))) (sm83-bus-idle) (push16 (sm83-npc cpu)) (branch-to t2))))
+                   `(let ((t2 (next-word))) (when ,(cond-form o1) (setf (gbsm83-took cpu) 1)
+                                              (gbsm83-bus-idle) (push16 (gbsm83-npc cpu)) (branch-to t2)))
+                   '(let ((t2 (next-word))) (gbsm83-bus-idle) (push16 (gbsm83-npc cpu)) (branch-to t2))))
         ;; RET cc tests its condition in an internal cycle first; a return ends with one
         (:ret (if (cond-p o1)
-                  `(progn (sm83-bus-idle)
-                          (when ,(cond-form o1) (setf (sm83-took cpu) 1) (branch-to (pop16)) (sm83-bus-idle)))
-                  '(progn (branch-to (pop16)) (sm83-bus-idle))))
-        (:reti '(progn (branch-to (pop16)) (sm83-bus-idle) (setf (sm83-ime cpu) 1 (sm83-eidelay cpu) 0)))
-        (:rst `(progn (sm83-bus-idle) (push16 (sm83-npc cpu)) (branch-to ,(car o1))))
-        (:push `(progn (sm83-bus-idle) (push16 (pair ,(reg-sym (opn o1))))))
+                  `(progn (gbsm83-bus-idle)
+                          (when ,(cond-form o1) (setf (gbsm83-took cpu) 1) (branch-to (pop16)) (gbsm83-bus-idle)))
+                  '(progn (branch-to (pop16)) (gbsm83-bus-idle))))
+        (:reti '(progn (branch-to (pop16)) (gbsm83-bus-idle) (setf (gbsm83-ime cpu) 1 (gbsm83-eidelay cpu) 0)))
+        (:rst `(progn (gbsm83-bus-idle) (push16 (gbsm83-npc cpu)) (branch-to ,(car o1))))
+        (:push `(progn (gbsm83-bus-idle) (push16 (pair ,(reg-sym (opn o1))))))
         (:pop `(set-pair ,(reg-sym (opn o1)) (pop16)))
-        (:di '(setf (sm83-ime cpu) 0 (sm83-eidelay cpu) 0))
+        (:di '(setf (gbsm83-ime cpu) 0 (gbsm83-eidelay cpu) 0))
         ;; EI starts IME's countdown only when none runs: an EI right after an EI does not put it back,
         ;; so IME is set after the second (mooneye-test-suite acceptance/ei_sequence)
-        (:ei '(when (= (sm83-eidelay cpu) 0) (setf (sm83-eidelay cpu) 1)))
-        ;; [PANDOCS] "halt": with IME clear and a request pending (SM83-IRQ-PENDING) the CPU does not
+        (:ei '(when (= (gbsm83-eidelay cpu) 0) (setf (gbsm83-eidelay cpu) 1)))
+        ;; [PANDOCS] "halt": with IME clear and a request pending (GBSM83-IRQ-PENDING) the CPU does not
         ;; halt, and the byte after HALT is read twice
-        (:halt '(if (and (= (sm83-ime cpu) 0) (/= (sm83-irq-pending) 0))
-                    (setf (sm83-haltbug cpu) 1)
-                    (setf (sm83-halt cpu) 1)))
-        ;; STOP's second byte is read (the table's two bytes); the machine decides what follows (SM83-STOP)
-        (:stop '(progn (next-byte) (sm83-stop cpu)))
-        (:prefix '(sm83cb-execute cpu (next-byte)))
+        (:halt '(if (and (= (gbsm83-ime cpu) 0) (/= (gbsm83-irq-pending) 0))
+                    (setf (gbsm83-haltbug cpu) 1)
+                    (setf (gbsm83-halt cpu) 1)))
+        ;; STOP's second byte is read (the table's two bytes); the machine decides what follows (GBSM83-STOP)
+        (:stop '(progn (next-byte) (gbsm83-stop cpu)))
+        (:prefix '(gbsm83cb-execute cpu (next-byte)))
         (t (if (string= (subseq (symbol-name mnemonic) 0 (min 8 (length (symbol-name mnemonic)))) "ILLEGAL_")
                ;; [PANDOCS] "CPU Instruction Set": the unused opcodes lock the CPU up
-               '(progn (setf (sm83-locked cpu) 1) (branch-to (insn-pc)))
-               (error "SM83: no semantics for ~S" mnemonic)))))))
+               '(progn (setf (gbsm83-locked cpu) 1) (branch-to (insn-pc)))
+               (error "GBSM83: no semantics for ~S" mnemonic)))))))
 
-(defmacro define-sm83-opcodes ()
+(defmacro define-gbsm83-opcodes ()
   (flet ((def (isa e prefix)
            (destructuring-bind (code mnemonic ops bytes cycles flags) e
              (declare (ignore bytes flags))
-             (let ((name (intern (format nil "~A~A-~2,'0X" prefix (symbol-name mnemonic) code) :isa.sm83)))
+             (let ((name (intern (format nil "~A~A-~2,'0X" prefix (symbol-name mnemonic) code) :isa.gbsm83)))
                `(definsn ,isa ,name ,(format nil "~8,'0B" code)
-                  (block sm83-sem
-                    (setf (sm83-took cpu) 0)
+                  (block gbsm83-sem
+                    (setf (gbsm83-took cpu) 0)
                     ,(sem-form mnemonic ops)
-                    ;; PREFIX counts its second opcode's cycles there (sm83cb's body)
+                    ;; PREFIX counts its second opcode's cycles there (gbsm83cb's body)
                     ,@(unless (eq (mn mnemonic) :prefix)
-                        `((setf (sm83-cycles cpu)
-                                (wrap 64 (+ (sm83-cycles cpu)
-                                            ,(if (second cycles) `(if (= (sm83-took cpu) 1) ,(first cycles) ,(second cycles))
+                        `((setf (gbsm83-cycles cpu)
+                                (wrap 64 (+ (gbsm83-cycles cpu)
+                                            ,(if (second cycles) `(if (= (gbsm83-took cpu) 1) ,(first cycles) ,(second cycles))
                                                  (first cycles)))))))
                     0))))))
-    `(progn ,@(mapcar (lambda (e) (def 'sm83 e "")) (sm83-entries))
-            ,@(mapcar (lambda (e) (def 'sm83cb e "CB-")) (sm83-cb-entries)))))
+    `(progn ,@(mapcar (lambda (e) (def 'gbsm83 e "")) (gbsm83-entries))
+            ,@(mapcar (lambda (e) (def 'gbsm83cb e "CB-")) (gbsm83-cb-entries)))))

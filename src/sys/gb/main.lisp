@@ -11,7 +11,7 @@
 ;;;; this file is the machine's part.
 
 (defpackage :sys.gb.main
-  (:use :cl :core :lib :isa.sm83 :sys.gb :run))
+  (:use :cl :core :lib :isa.gbsm83 :sys.gb :run))
 
 (in-package :sys.gb.main)
 
@@ -26,7 +26,7 @@
   (:setting "--serial" "GB_SERIAL_OUT" "FILE" "the bytes the link port sends, to FILE; no partner answers (default: none written)")
   (:number "--frame-hash" *opt-hash* "N" "print a hash of the screen every N frames (default 0: never)"))
 
-;; the machine's state, for save states: the SM83, the devices, the cartridge's controller
+;; the machine's state, for save states: the GBSM83, the devices, the cartridge's controller
 (define-state :packages (:sys.gb))
 
 (defun apply-options ()
@@ -67,7 +67,7 @@
            (gb-power-on)
            (sys.gb::cart-save-load)
            (if (= *boot-on* 1)
-               (sm83-reset *cpu* 0)
+               (gbsm83-reset *cpu* 0)
                (gb-cpu-start (mem-read 8 (+ sys.gb::+cart-rom+ #x14D))))
            0))))
 
@@ -85,14 +85,14 @@
 
 (defun machine-status ()
   (say 0 "ok frame " (udec *frames*) " insns " (udec *insns*) " ly " (udec sys.gb::*ly*) " pc "
-       (hex (sm83-pc *cpu*) 4))
+       (hex (gbsm83-pc *cpu*) 4))
   nil)
 
 (defun machine-summary (real-us)
   (declare (type u64 real-us))
   (let ((virtual (virtual-usec)))
     (say 0 "run: instructions " (udec *insns*) ", frames " (udec *frames*) ", dots " (udec *dots*)
-         " pc " (hex (sm83-pc *cpu*) 4))
+         " pc " (hex (gbsm83-pc *cpu*) 4))
     (say-run-times virtual real-us *frames* *insns*))
   nil)
 

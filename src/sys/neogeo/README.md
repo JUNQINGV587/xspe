@@ -23,7 +23,7 @@ CPU status: the CPU's ISA is not in xspe.
 
 ## What is missing, in order
 
-1. The Z80 (a new ISA area; the Game Boy's SM83 is a cousin, `src/sys/gb`)
+1. The Z80 (a new ISA area; the Game Boy's GBSM83 is a cousin, `src/sys/gb`)
 2. The memory map, the cartridge's banks, the LSPC, the YM2610
 3. The BIOS's boot (LLE)
 

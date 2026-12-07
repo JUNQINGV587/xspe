@@ -4,6 +4,6 @@
 # DMA, the buttons, the serial port, the APU, against Pan Docs' values).
 if(XSPE_MACHINE STREQUAL "gb")
     set(gb_t ${CMAKE_CURRENT_LIST_DIR})
-    set(gb_lisp ${XSPE_CORE} ${XSPE_LIB} ${XSPE_SM83} ${XSPE_PSG} ${XSPE_GB})
+    set(gb_lisp ${XSPE_CORE} ${XSPE_LIB} ${XSPE_GBSM83} ${XSPE_PSG} ${XSPE_GB})
     xspe_eval_test(gb_dev ${gb_lisp} ${gb_t}/dev.lisp)
 endif()

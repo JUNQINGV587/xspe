@@ -29,7 +29,7 @@ illegal #xD3: locked                           0001
 pc stays on it                                 C000
 nothing after it ran                           0000
 STOP: two bytes                                C002
-STOP: halted by SM83-STOP                      0001
+STOP: halted by GBSM83-STOP                    0001
 POP AF: A                                      0012
 POP AF: F #xF0                                 00F0
 DAA: 45 + 38                                   0083
