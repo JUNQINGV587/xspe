@@ -345,6 +345,118 @@ double ctil_mca_dag_cost(const struct ctil_mca_uarch *u,
 	return c;
 }
 
+/* Sethi-Ullman over one node: the operands' needs CN (and HOLD, 1 when an
+ * operand's value takes a register of the class) in the order of
+ * CN - HOLD, the larger first (stable) -> the registers of the class the
+ * node needs */
+static int su_need(int *cn, int *hold, int k, int self)
+{
+	int a, b, need = 0, held = 0;
+
+	for (a = 1; a < k; a++)
+		for (b = a; b > 0 && cn[b] - hold[b] > cn[b - 1] - hold[b - 1]; b--) {
+			int t = cn[b];
+			cn[b] = cn[b - 1];
+			cn[b - 1] = t;
+			t = hold[b];
+			hold[b] = hold[b - 1];
+			hold[b - 1] = t;
+		}
+	for (a = 0; a < k; a++) {
+		if (held + cn[a] > need)
+			need = held + cn[a];
+		held += hold[a];
+	}
+	/* no floor of HELD: an operand needs at least what it holds */
+	if (self && need < 1)
+		need = 1;
+	return need;
+}
+
+void ctil_mca_live(const struct ctil_mca_insn *insns, uint32_t n,
+                   int live[CTIL_MCA_MAXCLASS])
+{
+	int *need, c;
+	uint8_t *seen;
+	uint32_t i;
+
+	for (c = 0; c < CTIL_MCA_MAXCLASS; c++)
+		live[c] = 0;
+	if (n == 0)
+		return;
+	need = mca_calloc((size_t)n * CTIL_MCA_MAXCLASS, sizeof *need);
+	seen = mca_calloc(n, 1);
+	for (i = 0; i < n; i++) {
+		int32_t ds[CTIL_MCA_MAXDEP];
+		int nd = 0, k, j;
+		for (k = 0; k < CTIL_MCA_MAXDEP; k++) {
+			int32_t d = insns[i].dep[k];
+			if (d < 0 || insns[i].carried[k] || (uint32_t)d >= i)
+				continue;
+			for (j = 0; j < nd && ds[j] != d; j++)
+				;
+			if (j == nd)
+				ds[nd++] = d;
+		}
+		for (c = 1; c < CTIL_MCA_MAXCLASS; c++) {
+			int cn[CTIL_MCA_MAXDEP], hold[CTIL_MCA_MAXDEP];
+			for (j = 0; j < nd; j++) {
+				hold[j] = insns[ds[j]].cls == c;
+				/* a value read before is in its register: it needs only that */
+				cn[j] = seen[ds[j]] ? hold[j] : need[(size_t)ds[j] * CTIL_MCA_MAXCLASS + (size_t)c];
+			}
+			need[(size_t)i * CTIL_MCA_MAXCLASS + (size_t)c] = su_need(cn, hold, nd, insns[i].cls == c);
+			if (need[(size_t)i * CTIL_MCA_MAXCLASS + (size_t)c] > live[c])
+				live[c] = need[(size_t)i * CTIL_MCA_MAXCLASS + (size_t)c];
+		}
+		for (j = 0; j < nd; j++)
+			seen[ds[j]] = 1;
+	}
+	free(seen);
+	free(need);
+}
+
+double ctil_mca_dag_cost_regs(const struct ctil_mca_uarch *u,
+                              const struct ctil_mca_insn *insns, uint32_t n,
+                              const struct ctil_mca_regs *regs,
+                              struct ctil_mca_res *r)
+{
+	struct ctil_mca_res tmp;
+	struct ctil_mca_res *out = r ? r : &tmp;
+	double c = ctil_mca_dag_cost(u, insns, n, out), uops, win, ov, lat;
+	int k, spills = 0;
+
+	ctil_mca_live(insns, n, out->live);
+	out->spills = 0;
+	if (!regs || c <= 0.0)
+		return c;
+	for (k = 1; k < CTIL_MCA_MAXCLASS; k++)
+		if (regs->nreg[k] > 0 && out->live[k] > regs->nreg[k])
+			spills += out->live[k] - regs->nreg[k];
+	if (spills == 0)
+		return c;
+	/* each spill: a store and a reload, more uops for the front end and a
+	 * smaller window over the critical path, and SPILL cycles */
+	uops = out->uops + 2.0 * spills;
+	out->uops = uops;
+	out->fe_bound = uops / (double)u->width;
+	win = u->sched < u->rob ? (double)u->sched : (double)u->rob;
+	ov = win / uops;
+	if (ov < 1.0)
+		ov = 1.0;
+	lat = out->lat_bound / ov;
+	c = out->port_bound;
+	if (out->fe_bound > c)
+		c = out->fe_bound;
+	if (lat > c)
+		c = lat;
+	c += (double)spills * (regs->spill > 0.0f ? regs->spill : 0.0f);
+	out->spills = spills;
+	out->cycles = c;
+	out->limit = mca_pick_limit(out->lat_bound, out->port_bound, out->fe_bound);
+	return c;
+}
+
 #ifndef CTIL_MCA_STANDALONE
 
 #include "lisp.h"
@@ -459,17 +571,17 @@ static struct ctil_mca_insn *mca_parse_insns(L seq, uint32_t *nout, int loop, L 
 
 	for (i = 0; i < n; i++) {
 		L entry = KIND(seq) == K_VEC ? VEC_P(seq)[i] : CAR(cur);
-		L f[11];
+		L f[12];
 		size_t nf;
 		int64_t uops, ports;
 		int k;
 
 		if (KIND(seq) != K_VEC)
 			cur = CDR(cur);
-		nf = mca_unpack_fields(entry, f, 11, form);
-		if (nf != 7 && nf != 10 && nf != 11) {
+		nf = mca_unpack_fields(entry, f, 12, form);
+		if (nf != 7 && nf != 10 && nf != 11 && nf != 12) {
 			free(arr);
-			ctil_error(form, "%%mca: instruction %zu must have 7, 10 or 11 fields, got %zu", i, nf);
+			ctil_error(form, "%%mca: instruction %zu must have 7, 10, 11 or 12 fields, got %zu", i, nf);
 		}
 		arr[i].lat = (float)mca_num_arg(f[0], "lat", form);
 		arr[i].rtp = (float)mca_num_arg(f[1], "rtp", form);
@@ -485,7 +597,15 @@ static struct ctil_mca_insn *mca_parse_insns(L seq, uint32_t *nout, int loop, L 
 		}
 		arr[i].uops = (uint8_t)uops;
 		arr[i].ports = (uint16_t)ports;
-		arr[i].nop = (nf == 11 && mca_flag_arg(f[10])) ? 1 : 0;
+		arr[i].nop = (nf >= 11 && mca_flag_arg(f[10])) ? 1 : 0;
+		if (nf == 12) {
+			int64_t cls = mca_i64_arg(f[11], "class", form);
+			if (cls < 0 || cls >= CTIL_MCA_MAXCLASS) {
+				free(arr);
+				ctil_error(form, "%%mca: instruction %zu class must be 0..%d", i, CTIL_MCA_MAXCLASS - 1);
+			}
+			arr[i].cls = (uint8_t)cls;
+		}
 		if (!arr[i].nop && arr[i].ports == 0) {
 			free(arr);
 			ctil_error(form, "%%mca: instruction %zu has empty port mask", i);
@@ -553,22 +673,58 @@ DEF(p_mca_run)
 	return res;
 }
 
-/* (%mca-dag-cost width rob sched nport insns)
- * -> (dag-cost lat-bound port-bound fe-bound uops busiest) */
+/* REGS: (spill n1 n2 n3), the cycles of a spill and the registers of
+ * classes 1 to 3 (0: no limit) */
+static void mca_parse_regs(L x, struct ctil_mca_regs *g, L form)
+{
+	L p = x;
+	int c;
+
+	memset(g, 0, sizeof *g);
+	if (!CONSP(p))
+		ctil_error(form, "%%mca: registers must be (spill n1 n2 n3), got %s", print_to_string(x, 1));
+	g->spill = (float)mca_num_arg(CAR(p), "spill", form);
+	p = CDR(p);
+	for (c = 1; c < CTIL_MCA_MAXCLASS; c++) {
+		int64_t k;
+		if (!CONSP(p))
+			ctil_error(form, "%%mca: registers must be (spill n1 n2 n3), got %s", print_to_string(x, 1));
+		k = mca_i64_arg(CAR(p), "register count", form);
+		if (k < 0 || k > 4096)
+			ctil_error(form, "%%mca: register count out of range");
+		g->nreg[c] = (int)k;
+		p = CDR(p);
+	}
+	if (g->spill < 0.0f)
+		ctil_error(form, "%%mca: spill cycles must not be negative");
+}
+
+/* (%mca-dag-cost width rob sched nport insns [regs])
+ * -> (dag-cost lat-bound port-bound fe-bound uops busiest live spills): LIVE
+ * the most values of classes 1 to 3 live at once, SPILLS the values past
+ * REGS (0 with no REGS: the cost is then the plain DAG cost) */
 DEF(p_mca_dag_cost)
 {
 	struct ctil_mca_uarch u;
 	struct ctil_mca_insn *arr;
 	struct ctil_mca_res r;
+	struct ctil_mca_regs g;
 	uint32_t n = 0;
-	L res;
+	L res, live = NIL;
+	int c;
 
 	mca_parse_uarch(A0, A1, A2, A3, &u, form);
 	arr = mca_parse_insns(A4, &n, 0, form);
-	ctil_mca_dag_cost(&u, arr, n, &r);
+	if (A5 != NIL)
+		mca_parse_regs(A5, &g, form);
+	ctil_mca_dag_cost_regs(&u, arr, n, A5 != NIL ? &g : NULL, &r);
 	free(arr);
 
-	res = cons(mk_int64(r.busiest), NIL);
+	for (c = CTIL_MCA_MAXCLASS - 1; c >= 1; c--)
+		live = cons(mk_int64(r.live[c]), live);
+	res = cons(mk_int64(r.spills), NIL);
+	res = cons(live, res);
+	res = cons(mk_int64(r.busiest), res);
 	res = cons(mk_flt(r.uops, 1), res);
 	res = cons(mk_flt(r.fe_bound, 1), res);
 	res = cons(mk_flt(r.port_bound, 1), res);
@@ -580,7 +736,7 @@ DEF(p_mca_dag_cost)
 void mca_init(void)
 {
 	defprim("%MCA-RUN", p_mca_run, 6, 6);
-	defprim("%MCA-DAG-COST", p_mca_dag_cost, 5, 5);
+	defprim("%MCA-DAG-COST", p_mca_dag_cost, 5, 6);
 }
 
 #endif /* CTIL_MCA_STANDALONE */

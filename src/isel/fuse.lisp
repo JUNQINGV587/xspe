@@ -10,7 +10,7 @@
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(fuse-demanded fuse-ranges fuse-cover
+  (export '(fuse-demanded fuse-ranges fuse-cover fuse-lisp-cover-live
             fuse-known-bits fuse-block-contracts
             fuse-lisp-demanded fuse-lisp-ranges
             fuse-lisp-known-bits fuse-lisp-block-contracts
@@ -485,10 +485,40 @@
     #+ctil (%fuse-ranges nodes tlo thi)
     #-ctil (fuse-lisp-ranges nodes tlo thi))
 
-  (defun fuse-cover (nodes fusions)
+  (defun fuse-lisp-cover-live (nodes by)
+    "Common Lisp reference for ctil_fg_cover_live: the registers that NODES,
+     covered as BY says (a node's absorbing root, or -1), need at once ->
+     (live1 live2). Every node of a Lisp graph is of class 1 (no float flag)."
+    (let* ((v (if (vectorp nodes) nodes (coerce nodes 'vector)))
+           (n (length v))
+           (need (make-array n :initial-element 0))
+           (seen (make-array n :initial-element nil))
+           (best 0))
+      (flet ((owner (i) (if (>= (elt by i) 0) (elt by i) i))
+             (op (i) (nth 0 (svref v i))))
+        (dotimes (i n)
+          (when (and (< (elt by i) 0) (not (eq (op i) :const)))
+            (let ((kids nil))
+              (dotimes (j (1+ i))
+                (when (and (= (owner j) i) (not (member (op j) '(:const :var))))
+                  (dolist (a (list (nth 1 (svref v j)) (nth 2 (svref v j)) (nth 3 (svref v j))))
+                    (when (and (integerp a) (<= 0 a) (< a j))
+                      (let ((oa (owner a)))
+                        (when (and (< oa i) (not (eq (op oa) :const)))
+                          (pushnew oa kids)))))))
+              (setq kids (reverse kids))
+              (setf (svref need i)
+                    (mca-su-need (mapcar (lambda (k) (cons (if (svref seen k) 1 (svref need k)) 1)) kids) t))
+              (setq best (max best (svref need i)))
+              (dolist (k kids) (setf (svref seen k) t)))))
+        (list best 0))))
+
+  (defun fuse-cover (nodes fusions &optional regs)
     "Exact DAG cover with pattern fusions, modifiers, and k-feasible LUT cuts
-     -> (total eff-vec fz-vec by-vec)."
-    #+ctil (%fuse-cover nodes fusions)
+     -> (total eff-vec fz-vec by-vec (live1 live2) spills). REGS (spill n1 n2):
+     the total also prices register pressure, SPILL for each value past N1
+     general or N2 float registers live at once (ctil_fg_cover_regs)."
+    #+ctil (%fuse-cover nodes fusions regs)
     #-ctil (let* ((n (length nodes))
                   (eff (make-array n :initial-element 0.0d0))
                   (fz (make-array n :initial-element -1))
@@ -498,7 +528,11 @@
                (let ((c (float (nth 5 (if (vectorp nodes) (svref nodes i) (nth i nodes))) 1.0d0)))
                  (setf (svref eff i) c)
                  (incf tot c)))
-             (list tot eff fz by)))
+             (let* ((live (fuse-lisp-cover-live nodes by))
+                    (spills (if regs
+                                (loop for l in live for k in (cdr regs) when (and (> k 0) (> l k)) sum (- l k))
+                                0)))
+               (list (+ tot (* spills (if regs (max 0 (car regs)) 0))) eff fz by live spills))))
 
   ;; ---- demanded-bit expression simplification (using C %FUSE-DEMANDED) ----
 

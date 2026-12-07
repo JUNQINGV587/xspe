@@ -1,0 +1,9 @@
+mca parity: 300 of 300 blocks (89 with spills)
+fuse parity: 200 of 200 covers (74 nodes absorbed)
+classes: ((ISA.X86::ADD.R/M64.R64 . 1) (ISA.X86::CMP.R/M64.R64 . 0) (ISA.X86::VADDSD.XMM.XMM.XMM/M64 . 2) (ISA.X86::KANDW.K.K.K . 3) (ISA.X86::MOV.R/M64.R64 . 1))
+wide plan: 31 forms, needs (5 0 0)
+  registers NIL: price 16038, spills 0
+  registers (1.0 8 16 7): price 16038, spills 0
+  registers (1.0 5 16 7): price 16038, spills 0
+  registers (1.0 4 16 7): price 17040, spills 1
+[exit 0]

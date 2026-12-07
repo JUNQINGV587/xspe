@@ -5,17 +5,26 @@
 ;;;; %MCA-DAG-COST), with an exact Common Lisp reference for ECL (#-ctil) and
 ;;;; differential checking.
 ;;;;
-;;;; An instruction descriptor is a list (or vector) of 7, 10 or 11 elements:
-;;;;   (lat rtp uops ports d0 d1 d2 [c0 c1 c2 [nop]])
+;;;; An instruction descriptor is a list (or vector) of 7, 10, 11 or 12 elements:
+;;;;   (lat rtp uops ports d0 d1 d2 [c0 c1 c2 [nop [class]]])
 ;;;; where LAT and RTP are latency and reciprocal throughput in cycles, UOPS
 ;;;; fused-domain uops, PORTS the execution-port bitmask, D0..D2 producer
 ;;;; indices (-1 for none), C0..C2 carried-dependency flags (0/1 or nil/t),
-;;;; and NOP marks a zero-uop placeholder (ucas's XC_NONE).
+;;;; NOP marks a zero-uop placeholder (ucas's XC_NONE), and CLASS is the
+;;;; register class of the result (1 to 3; 0 or absent: not counted).
+;;;;
+;;;; Register pressure (MCA-DAG-COST's REGS, (spill n1 n2 n3)): the most values
+;;;; of each class live at once, in the order of the block (MCA-LIVE), against
+;;;; the N registers of the class (0: no limit). Each value past them is
+;;;; spilled: a store and a reload, 2 more uops and SPILL more cycles. With no
+;;;; class past its registers the price is the plain DAG cost: it never falls
+;;;; below it, and the ports, uops and latency stay in it.
 
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(mca-ports-mask mca-lisp-run mca-lisp-dag-cost mca-run mca-dag-cost mca-cost-units))
+  (export '(mca-ports-mask mca-lisp-run mca-lisp-dag-cost mca-run mca-dag-cost mca-cost-units
+            mca-live mca-lisp-live))
 
   (defconstant +mca-maxport+ 12)
   (defconstant +mca-liters+ 160)
@@ -43,7 +52,7 @@
   ;; ---- Common Lisp reference (matches tools/ctil/src/mca.c and ucas src/x86mca.c) ----
 
   (defun mca-unpack-insn (entry)
-    "-> (lat-f32 rtp-f32 uops ports d0 d1 d2 c0 c1 c2 nop)"
+    "-> (lat-f32 rtp-f32 uops ports d0 d1 d2 c0 c1 c2 nop class)"
     (let* ((v (if (vectorp entry) entry (coerce entry 'vector)))
            (nf (length v)))
       (vector (float (svref v 0) 1.0)
@@ -56,7 +65,8 @@
               (if (>= nf 10) (if (and (svref v 7) (not (eql (svref v 7) 0))) 1 0) 0)
               (if (>= nf 10) (if (and (svref v 8) (not (eql (svref v 8) 0))) 1 0) 0)
               (if (>= nf 10) (if (and (svref v 9) (not (eql (svref v 9) 0))) 1 0) 0)
-              (if (= nf 11) (if (and (svref v 10) (not (eql (svref v 10) 0))) 1 0) 0))))
+              (if (>= nf 11) (if (and (svref v 10) (not (eql (svref v 10) 0))) 1 0) 0)
+              (if (= nf 12) (svref v 11) 0))))
 
   (defun mca-unit-bound-p (in)
     (let ((rtp (svref in 1)) (uops (svref in 2)) (np (logcount (svref in 3))))
@@ -234,13 +244,49 @@
             (list cycles lat-bound port-bound fe-bound fe-uops busiest
                   (mca-limit-keyword lat-bound port-bound fe-bound) pvec))))))
 
-  (defun mca-lisp-dag-cost (width rob sched nport insns)
-    "Common Lisp reference for %MCA-DAG-COST -> (dag-cost lat port fe uops busiest)."
+  (defun mca-su-need (kids self)
+    "Sethi-Ullman over one node: KIDS ((need . hold) ...) in the order of
+     NEED - HOLD, the larger first (stable) -> the registers the node needs;
+     SELF: its result is of the class. An operand needs at least what it
+     holds, so NEED is never below what all of them hold"
+    (let ((need 0) (held 0))
+      (dolist (k (stable-sort (copy-list kids) #'> :key (lambda (k) (- (car k) (cdr k)))))
+        (setq need (max need (+ held (car k))) held (+ held (cdr k))))
+      (if self (max need 1) need)))
+
+  (defun mca-lisp-live (ins)
+    "Common Lisp reference for ctil_mca_live: INS unpacked (MCA-UNPACK-INSN)
+     -> (live1 live2 live3), the registers of each class the block needs at
+     once in the best order of each instruction's operands"
+    (let* ((n (length ins)) (need (make-array (* n 4) :initial-element 0))
+           (seen (make-array n :initial-element nil)) (live (list 0 0 0)))
+      (dotimes (i n)
+        (let* ((c (svref ins i))
+               (ds (remove-duplicates
+                    (loop for k below 3
+                          for d = (svref c (+ 4 k))
+                          when (and (>= d 0) (= (svref c (+ 7 k)) 0) (< d i)) collect d)
+                    :from-end t)))
+          (loop for cls from 1 to 3
+                do (let ((nd (mca-su-need
+                              (mapcar (lambda (d)
+                                        (let ((hold (if (= (svref (svref ins d) 11) cls) 1 0)))
+                                          (cons (if (svref seen d) hold (svref need (+ (* d 4) cls))) hold)))
+                                      ds)
+                              (= (svref c 11) cls))))
+                     (setf (svref need (+ (* i 4) cls)) nd)
+                     (setf (nth (1- cls) live) (max (nth (1- cls) live) nd))))
+          (dolist (d ds) (setf (svref seen d) t))))
+      live))
+
+  (defun mca-lisp-dag-cost (width rob sched nport insns &optional regs)
+    "Common Lisp reference for %MCA-DAG-COST -> (dag-cost lat port fe uops
+     busiest live spills)."
     (declare (ignore nport))
     (let* ((ins (coerce (map 'list #'mca-unpack-insn insns) 'vector))
            (n (length ins)))
       (when (= n 0)
-        (return-from mca-lisp-dag-cost (list 0.0d0 0.0d0 0.0d0 0.0d0 0.0d0 0)))
+        (return-from mca-lisp-dag-cost (list 0.0d0 0.0d0 0.0d0 0.0d0 0.0d0 0 (list 0 0 0) 0)))
       (let* ((pr (mca-lisp-pressure ins))
              (busiest 0)
              (uops 0.0d0))
@@ -255,18 +301,38 @@
                (lat-bound (mca-lisp-latency-bound ins nil))
                (win (float (min sched rob) 1.0d0))
                (ov (if (> uops 0.0d0) (max 1.0d0 (/ win uops)) 1.0d0))
-               (c (max port-bound fe-bound (/ lat-bound ov))))
-          (list c lat-bound port-bound fe-bound uops busiest)))))
+               (c (max port-bound fe-bound (/ lat-bound ov)))
+               (live (mca-lisp-live ins))
+               (spills (if (and regs (> c 0.0d0))
+                           (loop for l in live for k in (cdr regs)
+                                 when (and (> k 0) (> l k)) sum (- l k))
+                           0)))
+          (if (= spills 0)
+              (list c lat-bound port-bound fe-bound uops busiest live 0)
+              ;; a store and a reload for each spill, and its cycles
+              (let* ((uops2 (+ uops (* 2.0d0 spills)))
+                     (fe2 (/ uops2 (float width 1.0d0)))
+                     (ov2 (max 1.0d0 (/ win uops2))))
+                (list (+ (max port-bound fe2 (/ lat-bound ov2))
+                         (* spills (float (float (max 0 (car regs)) 1.0) 1.0d0)))
+                      lat-bound port-bound fe2 uops2 busiest live spills)))))))
 
   (defun mca-run (width rob sched nport insns &optional loop-p)
     "Cycle-level OOO block/loop MCA simulation."
     #+ctil (%mca-run width rob sched nport insns loop-p)
     #-ctil (mca-lisp-run width rob sched nport insns loop-p))
 
-  (defun mca-dag-cost (width rob sched nport insns)
-    "Analytic steady-state DAG cost: max(port_bound, fe_bound, lat_bound / overlap)."
-    #+ctil (%mca-dag-cost width rob sched nport insns)
-    #-ctil (mca-lisp-dag-cost width rob sched nport insns))
+  (defun mca-dag-cost (width rob sched nport insns &optional regs)
+    "Analytic steady-state DAG cost: max(port_bound, fe_bound, lat_bound / overlap),
+     with REGS ((spill n1 n2 n3)) the spills of the values past the registers
+     added -> (dag-cost lat port fe uops busiest live spills)"
+    #+ctil (%mca-dag-cost width rob sched nport insns regs)
+    #-ctil (mca-lisp-dag-cost width rob sched nport insns regs))
+
+  (defun mca-live (insns)
+    "-> (live1 live2 live3): the most values of each register class live at
+     once when INSNS run in their order (ctil_mca_live)"
+    (seventh (mca-dag-cost 1 1 1 1 insns)))
 
   (defun mca-cost-units (dag-cost lat-bound &optional (uops 0))
     "Integer matcher units from MCA DAG cost, critical-path latency, and

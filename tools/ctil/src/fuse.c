@@ -1308,6 +1308,92 @@ float ctil_fg_cover(struct ctil_fgraph *g, const struct ctil_fusion *fl, int nfl
 	return total;
 }
 
+void ctil_fg_cover_live(const struct ctil_fgraph *g, int live[3])
+{
+	int n = g->n, alloc = n > 0 ? n : 1, i, j, k, c;
+	int *need = fuse_calloc((size_t)alloc * 3, sizeof *need);
+	int *kids = fuse_calloc((size_t)alloc, sizeof *kids);
+	int *cn = fuse_calloc((size_t)alloc, sizeof *cn);
+	int *hold = fuse_calloc((size_t)alloc, sizeof *hold);
+	uint8_t *seen = fuse_calloc((size_t)alloc, 1);
+
+	live[0] = live[1] = live[2] = 0;
+	for (i = 0; i < n; i++) {
+		int nk = 0;
+		if (g->by[i] >= 0 || g->isk[i])
+			continue;
+		/* the values root I reads: the owners of the operands of the nodes it covers */
+		for (j = 0; j <= i; j++) {
+			if ((g->by[j] >= 0 ? g->by[j] : j) != i || g->isk[j] || g->op[j] == FOP_VAR)
+				continue;
+			for (k = 0; k < 3; k++) {
+				int a = g->arg[j][k], oa, m;
+				if (a < 0 || a >= j)
+					continue;
+				oa = g->by[a] >= 0 ? g->by[a] : a;
+				if (oa >= i || g->isk[oa])
+					continue;
+				for (m = 0; m < nk && kids[m] != oa; m++)
+					;
+				if (m == nk)
+					kids[nk++] = oa;
+			}
+		}
+		for (c = 1; c < 3; c++) {
+			int self = (g->fp[i] ? 2 : 1) == c, need_c = 0, held = 0, a, b;
+			for (j = 0; j < nk; j++) {
+				hold[j] = (g->fp[kids[j]] ? 2 : 1) == c;
+				cn[j] = seen[kids[j]] ? hold[j] : need[kids[j] * 3 + c];
+			}
+			/* Sethi-Ullman: the operand that needs more past what it holds first */
+			for (a = 1; a < nk; a++)
+				for (b = a; b > 0 && cn[b] - hold[b] > cn[b - 1] - hold[b - 1]; b--) {
+					int t = cn[b];
+					cn[b] = cn[b - 1];
+					cn[b - 1] = t;
+					t = hold[b];
+					hold[b] = hold[b - 1];
+					hold[b - 1] = t;
+				}
+			for (j = 0; j < nk; j++) {
+				if (held + cn[j] > need_c)
+					need_c = held + cn[j];
+				held += hold[j];
+			}
+			if (self && need_c < 1)
+				need_c = 1;
+			need[i * 3 + c] = need_c;
+			if (need_c > live[c])
+				live[c] = need_c;
+		}
+		for (j = 0; j < nk; j++)
+			seen[kids[j]] = 1;
+	}
+	free(seen);
+	free(hold);
+	free(cn);
+	free(kids);
+	free(need);
+}
+
+float ctil_fg_cover_regs(struct ctil_fgraph *g, const struct ctil_fusion *fl, int nfl,
+                         const int nreg[3], float spill, int live[3], int *spills)
+{
+	float total = ctil_fg_cover(g, fl, nfl);
+	int lv[3], c, s = 0;
+
+	ctil_fg_cover_live(g, lv);
+	for (c = 1; c < 3; c++)
+		if (nreg && nreg[c] > 0 && lv[c] > nreg[c])
+			s += lv[c] - nreg[c];
+	if (live)
+		for (c = 0; c < 3; c++)
+			live[c] = lv[c];
+	if (spills)
+		*spills = s;
+	return total + (spill > 0.0f ? spill : 0.0f) * (float)s;
+}
+
 float ctil_fg_cover_path(const struct ctil_fgraph *g, const struct ctil_fusion *fl,
                          const float *node_lat)
 {
@@ -1674,16 +1760,18 @@ static int fuse_parse_pat(struct fpbuf *b, L x, L form)
 	}
 }
 
-/* (%fuse-cover nodes fusions) -> (total eff-vec fz-vec by-vec)
+/* (%fuse-cover nodes fusions [regs]) -> (total eff-vec fz-vec by-vec (live1 live2) spills):
+ * REGS (spill n1 n2) adds SPILL to the total for each value past N1 general
+ * or N2 float registers (ctil_fg_cover_regs).
  * Each fusion is: (pat-or-nil lut-k price np pkinds pbits psgns users makers) */
 DEF(p_fuse_cover)
 {
 	struct ctil_fgraph g;
 	struct ctil_fusion fl[CTIL_FUSE_MAXFUSE];
 	struct fpbuf pbuf = {0};
-	int nfl = 0, i;
+	int nfl = 0, i, nreg[3] = {0, 0, 0}, live[3], spills = 0;
 	L cur, veff, vfz, vby, res;
-	float tot;
+	float tot, spill = 0.0f;
 
 	fuse_parse_graph(A0, &g, form);
 	for (cur = A1; CONSP(cur) && nfl < CTIL_FUSE_MAXFUSE; cur = CDR(cur)) {
@@ -1731,7 +1819,17 @@ DEF(p_fuse_cover)
 	for (i = 0; i < nfl; i++)
 		fl[i].pat = pbuf.p;
 
-	tot = ctil_fg_cover(&g, fl, nfl);
+	if (A2 != NIL) {
+		L p = A2;
+		if (!CONSP(p) || !CONSP(CDR(p)) || !CONSP(CDR(CDR(p))))
+			ctil_error(form, "%%fuse-cover: registers must be (spill n1 n2), got %s", print_to_string(A2, 1));
+		spill = (float)fuse_num(CAR(p), "spill", form);
+		nreg[1] = (int)fuse_i64(CAR(CDR(p)), "general registers", form);
+		nreg[2] = (int)fuse_i64(CAR(CDR(CDR(p))), "float registers", form);
+		if (spill < 0.0f || nreg[1] < 0 || nreg[2] < 0)
+			ctil_error(form, "%%fuse-cover: registers and spill must not be negative");
+	}
+	tot = ctil_fg_cover_regs(&g, fl, nfl, nreg, spill, live, &spills);
 	veff = mk_vec((size_t)g.n, NIL);
 	vfz = mk_vec((size_t)g.n, NIL);
 	vby = mk_vec((size_t)g.n, NIL);
@@ -1740,7 +1838,9 @@ DEF(p_fuse_cover)
 		VEC_P(vfz)[i] = mk_int64(g.fz[i]);
 		VEC_P(vby)[i] = mk_int64(g.by[i]);
 	}
-	res = cons(vby, NIL);
+	res = cons(mk_int64(spills), NIL);
+	res = cons(cons(mk_int64(live[1]), cons(mk_int64(live[2]), NIL)), res);
+	res = cons(vby, res);
 	res = cons(vfz, res);
 	res = cons(veff, res);
 	res = cons(mk_flt((double)tot, 1), res);
@@ -1754,7 +1854,7 @@ void fuse_init(void)
 {
 	defprim("%FUSE-DEMANDED", p_fuse_demanded, 2, 2);
 	defprim("%FUSE-RANGES", p_fuse_ranges, 3, 3);
-	defprim("%FUSE-COVER", p_fuse_cover, 2, 2);
+	defprim("%FUSE-COVER", p_fuse_cover, 2, 3);
 	defprim("%FUSE-KNOWN-BITS", p_fuse_known_bits, 2, 4);
 	defprim("%FUSE-BLOCK-CONTRACTS", p_fuse_block_contracts, 7, 7);
 }
