@@ -112,6 +112,8 @@ ok: every thread waits with no deadline: the run stops at once, a deadlock, the 
 ok: the second thread gone
 ok: the increment to 6 lets it come again
 ok: EVENT_WAIT again: Success, the value at 12
+ok: through the SVC: the request parks, and X0 keeps the session handle for the SVC that runs again
+ok: the SVC again: Success in X0, the value back
 ok: no wait was answered Timeout at once
 maxwell: all 108 channels are open (NVIDIA's stream library has room for 128 syncpoint ids): a channel is not opened
 ok: each channel its own syncpoint, 20 to 127, then none

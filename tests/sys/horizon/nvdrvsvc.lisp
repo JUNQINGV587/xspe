@@ -380,6 +380,26 @@
              (list 0 sched::thread-ready))
       (setq *thr-current* 0)
       (check "EVENT_WAIT again: Success, the value at 12" (list (ev-wait *ctrl* 40 6 #xFFFFFFFF 0) (got 12)) '(0 6))
+      ;; the same through svcSendSyncRequest: the SVC that runs again reads its session handle from X0 again
+      (defun svc-wait-message (cmd)
+        (request 4 1 (list *ctrl* cmd) :x (list (list 0 0 0)) :a (list (list +in+ 16)) :b (list (list +out+ 16))))
+      (defun svc-wait (cmd id th to)
+        "the ctrl wait CMD sent through the SVC on thread 0 -> its X0 after the SVC"
+        (clear-in 16) (put 0 id) (put 4 th) (put 8 to) (bfill +out+ 16 #xCC)
+        (svc-wait-message cmd)
+        (setf (isa.a64:a64-pc (cpu0)) #x10004 (aref (isa.a64:a64-x (cpu0)) 0) *nv*
+              (aref sys.horizon.kernel::*k-tls* 0) +msg+)
+        (svc-send-sync-request (cpu0))
+        (aref (isa.a64:a64-x (cpu0)) 0))
+      (check "through the SVC: the request parks, and X0 keeps the session handle for the SVC that runs again"
+             (list (svc-wait #xC0100019 40 7 100) (parked)) (list *nv* '(t t #x10000)))
+      (setq *thr-current* 1)
+      (incr *ctrl* 40)
+      (setq *thr-current* 0)
+      ;; thread 1's request took the buffer here (one TLS for both): thread 0's request goes in it again
+      (svc-wait-message #xC0100019)
+      (check "the SVC again: Success in X0, the value back"
+             (list (progn (svc-send-sync-request (cpu0)) (aref (isa.a64:a64-x (cpu0)) 0)) (got 12)) '(0 7))
       (check "no wait was answered Timeout at once" sys.horizon.service::*nv-short-waits* 0)))
 (defparameter *taken* (loop for i from 0 below 120
                             for fd = (first (nv-open "/dev/nvhost-gpu"))

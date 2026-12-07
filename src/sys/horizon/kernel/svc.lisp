@@ -72,12 +72,15 @@
                   (ignorable ,@(mapcar #'svc-var (append ins outs))))
          ,(if void
               `(progn ,@body nil)
+              ;; a request that the body parked (request-park) writes no register: its SVC runs again
+              ;; with the arguments it had, and writes them when it ends
               `(let ((,result (progn ,@body)))
                  (declare (type (unsigned-byte ,(if (= (svc-type-bits (getf plist :ret)) 64) 64 32)) ,result))
-                 (setf (aref (a64-x cpu) ,(first (getf plist :ret64))) ,result)
-                 ,@(mapcar (lambda (a)
-                             `(setf (aref (a64-x cpu) ,(first (fourth a)))
-                                    ,(multiple-value-bind (bits) (svc-type-bits (second a))
-                                       `(wrap ,bits ,(svc-var a)))))
-                           outs)
+                 (unless (= *k-parked* 1)
+                   (setf (aref (a64-x cpu) ,(first (getf plist :ret64))) ,result)
+                   ,@(mapcar (lambda (a)
+                               `(setf (aref (a64-x cpu) ,(first (fourth a)))
+                                      ,(multiple-value-bind (bits) (svc-type-bits (second a))
+                                         `(wrap ,bits ,(svc-var a)))))
+                             outs))
                  nil))))))
