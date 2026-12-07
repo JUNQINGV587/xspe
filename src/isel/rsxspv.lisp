@@ -270,7 +270,7 @@
     (multiple-value-bind (params body) (rsxspv-lane-body name)
       (let ((lane (list (first params))))
         (with-isel-host ((list :tiles #'rsxspv-lane-tiles :leaf-p #'rsxspv-lane-leaf-p :cost #'spv-tile-cost
-                               :operand #'spv-operand-value :emitter #'spv-emit-step))
+                               :operand #'gpu-operand-value :emitter #'spv-emit-step))
           (let ((*alternatives* nil) (*uwidth-leaf* nil) (*cover-retry-cycles* t)
                 (*static-p* (lambda (test) (not (mentions-p test lane)))))
             (cover (explicit-conditions (canon body)) :f32 lane (make-hash-table :test 'equal)))))))
@@ -389,7 +389,7 @@
   (defun rsxspv-lane-cover (lane body kind)
     "-> cost and plan of BODY as a lane of KIND on the lane variable LANE, the other variables static"
     (with-isel-host ((list :tiles #'rsxspv-lane-tiles :leaf-p #'rsxspv-lane-leaf-p :cost #'spv-tile-cost
-                           :operand #'spv-operand-value :emitter #'spv-emit-step))
+                           :operand #'gpu-operand-value :emitter #'spv-emit-step))
       (let ((*alternatives* nil) (*uwidth-leaf* nil) (*cover-retry-cycles* t)
             (*static-p* (lambda (test) (not (mentions-p test (list lane))))))
         (cover (explicit-conditions (canon (rsxspv-inline-lanes body))) kind (list lane) (make-hash-table :test 'equal)))))

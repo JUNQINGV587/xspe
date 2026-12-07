@@ -179,13 +179,13 @@
     (list :tiles #'dxilspv-spv-int-tiles
           :leaf-p #'dxilspv-leaf-p
           :cost #'spv-scalar-tile-cost
-          :operand #'spv-operand-value))
+          :operand #'gpu-operand-value))
 
   (defun dxilspv-float-host (fenv)
     (list :tiles (lambda () (dxilspv-spv-float-tiles fenv))
           :leaf-p #'dxil-float-leaf-p
           :cost #'spv-scalar-tile-cost
-          :operand #'spv-operand-value))
+          :operand #'gpu-operand-value))
 
   (defun dxilspv-plan-cost (plan)
     (if (eq (car plan) :leaf)

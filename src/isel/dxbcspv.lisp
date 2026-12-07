@@ -92,8 +92,8 @@
              (fbody (car (last (cddr flam))))
              (fields (mapcar (lambda (p k) (cons p (if (eq k :bool) 1 32))) params okinds))
              (tiles (dxbcspv-spv-int-tiles))
-             (host (list :tiles #'dxbcspv-spv-int-tiles :leaf-p #'spv-scalar-leaf-p
-                         :cost #'spv-scalar-tile-cost :operand #'spv-operand-value))
+             (host (list :tiles #'dxbcspv-spv-int-tiles :leaf-p #'gpu-scalar-leaf-p
+                         :cost #'spv-scalar-tile-cost :operand #'gpu-operand-value))
              (plan nil) (cost nil))
         (multiple-value-bind (def-body assume) (dxbc-strip-undef fbody)
           (multiple-value-bind (cc cp)
@@ -123,7 +123,7 @@
       (multiple-value-bind (params def-body) (dxbc-float-body op rkind okinds fenv 1)
         (let* ((tiles (dxbcspv-spv-float-tiles fenv))
                (host (list :tiles (lambda () tiles) :leaf-p #'spv-float-leaf-p
-                           :cost #'spv-scalar-tile-cost :operand #'spv-operand-value))
+                           :cost #'spv-scalar-tile-cost :operand #'gpu-operand-value))
                (plan nil) (cost nil))
           (multiple-value-setq (cost plan)
             (with-isel-host (host)

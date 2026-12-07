@@ -269,7 +269,7 @@
       (and io (string= (symbol-name f) (symbol-name io)))))
 
   (defun spvxl-array-word-p (x)
-    "is leaf X a word of a declared array? (The cover's SPV-SCALAR-ARRAY-WORD-P
+    "is leaf X a word of a declared array? (The cover's GPU-SCALAR-ARRAY-WORD-P
      also asks that its index is static, which the plan already says)"
     (and (consp x) (eq (car x) 'aref) (= (length x) 3) (member (second x) *spvxl-arrays* :key #'car) t))
 
@@ -390,7 +390,7 @@
     "the forms writing VARIANT's plans and stores -> 0"
     (destructuring-bind (cost guards writes assume) variant
       (declare (ignore cost guards assume))
-      ;; every write is a uint (SPV-SCALAR-WRITE-KIND)
+      ;; every write is a uint (GPU-SCALAR-WRITE-KIND)
       (progn
         (multiple-value-bind (steps roots) (spvxl-dag (mapcar (lambda (w) (cons (cdr w) :u32)) writes))
           (let ((stores nil) (checks nil) (live nil))

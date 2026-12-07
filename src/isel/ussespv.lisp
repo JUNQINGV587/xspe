@@ -61,14 +61,14 @@
     (list :tiles #'ussespv-word-tiles
           :leaf-p (lambda (expr kind leaves)
                     (or (and (eq kind :u32) (member expr leaves)) (and (member kind '(:u32 :f32)) (ussespv-const-p expr))))
-          :cost #'spv-tile-cost :operand #'spv-operand-value :emitter #'spv-emit-step))
+          :cost #'spv-tile-cost :operand #'gpu-operand-value :emitter #'spv-emit-step))
 
   (defun ussespv-float-host ()
     "the host table of a float lane: the float tiles, the sources floats"
     (list :tiles (lambda () (spv-float-tiles *ussespv-fenv*))
           :leaf-p (lambda (expr kind leaves)
                     (and (eq kind :f32) (or (member expr leaves) (ussespv-const-p expr))))
-          :cost #'spv-tile-cost :operand #'spv-operand-value :emitter #'spv-emit-step))
+          :cost #'spv-tile-cost :operand #'gpu-operand-value :emitter #'spv-emit-step))
 
   (defun ussespv-ssa (plan)
     "PLAN as SSA, a step that appears again its first variable; a static choice a step (%n :static test

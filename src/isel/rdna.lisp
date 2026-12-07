@@ -22,11 +22,10 @@
 ;;;; identity on a :bool operand).
 ;;;;
 ;;;; The guest's view (what a leaf is, the identities the cover also tries,
-;;;; the kind of a write) is the one every scalar GPU host shares, and
-;;;; spv.lisp has it: SPV-SCALAR-LEAF-P, SPV-SCALAR-ALTERNATIVES,
-;;;; SPV-SCALAR-WRITE-KIND, SPV-OPERAND-VALUE; this host takes them as they
-;;;; are. Memory (LDG, STG) has no tiles here yet: a guest access is not
-;;;; covered.
+;;;; the kind of a write) is the one every scalar GPU host shares, in
+;;;; host-gpu.lisp: GPU-SCALAR-LEAF-P, GPU-SCALAR-ALTERNATIVES,
+;;;; GPU-SCALAR-WRITE-KIND, GPU-OPERAND-VALUE. Memory (LDG, STG) has no tiles
+;;;; here yet: a guest access is not covered.
 ;;;;
 ;;;; The price of a tile is its ucas class's (docs/cost.md) under the
 ;;;; build's GPU cost model, as SPV-OP-CLASS prices a SPIR-V operation: the
@@ -97,9 +96,9 @@
 
   (defun rdna-scalar-host ()
     "the host table of the ROCm host's lane view (header)"
-    (list :tiles #'rdna-tiles :leaf-p #'spv-scalar-leaf-p :cost #'rdna-tile-cost :operand #'spv-operand-value
-          :write-kind #'spv-scalar-write-kind :alternatives #'spv-scalar-alternatives))
+    (list :tiles #'rdna-tiles :leaf-p #'gpu-scalar-leaf-p :cost #'rdna-tile-cost :operand #'gpu-operand-value
+          :write-kind #'gpu-scalar-write-kind :alternatives #'gpu-scalar-alternatives))
 
   (define-isel-host :rdna-scalar
-    :tiles rdna-tiles :leaf-p spv-scalar-leaf-p :cost rdna-tile-cost :operand spv-operand-value
-    :write-kind spv-scalar-write-kind :alternatives spv-scalar-alternatives))
+    :tiles rdna-tiles :leaf-p gpu-scalar-leaf-p :cost rdna-tile-cost :operand gpu-operand-value
+    :write-kind gpu-scalar-write-kind :alternatives gpu-scalar-alternatives))

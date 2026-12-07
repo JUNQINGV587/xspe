@@ -175,13 +175,13 @@
     (list :tiles #'cudaspv-spv-int-tiles
           :leaf-p #'cudaspv-leaf-p
           :cost #'spv-scalar-tile-cost
-          :operand #'spv-operand-value))
+          :operand #'gpu-operand-value))
 
   (defun cudaspv-float-host (fenv)
     (list :tiles (lambda () (cudaspv-spv-float-tiles fenv))
           :leaf-p #'cuda-float-leaf-p
           :cost #'spv-scalar-tile-cost
-          :operand #'spv-operand-value))
+          :operand #'gpu-operand-value))
 
   (defun cudaspv-plan-cost (plan)
     (if (eq (car plan) :leaf)

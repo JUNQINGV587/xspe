@@ -22,6 +22,12 @@
     (format t "~A ~(~S~) ~(~S~) [~D]: ~S~%" (getf x :op) (getf x :rkind) (getf x :okinds)
             (rdna-tile-cost (getf x :op) (getf x :rkind)) (getf x :body))))
 
+;; 1b. The guest view is one for both GPU hosts (src/isel/host-gpu.lisp): the two tables name the same functions.
+(format t "guest view shared with :spv-scalar:~{ ~(~A~)~}~%"
+        (loop for k in '(:leaf-p :alternatives :write-kind :operand)
+              collect (if (eq (host-entry *host* k) (host-entry (isel-host :spv-scalar) k)) k
+                          (error "the ROCm and SPIR-V tables differ in ~S" k))))
+
 ;; 2. The plans of every integer encoding: 8 samples each, then each write proved.
 (defparameter *names*
   '(isa.sm53::iadd-r isa.sm53::iadd-c isa.sm53::iadd-i isa.sm53::iadd32i

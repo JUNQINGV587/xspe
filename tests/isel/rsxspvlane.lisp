@@ -96,7 +96,7 @@
     (dolist (name *rsxspv-lanes*)
       (multiple-value-bind (params body) (rsxspv-lane-body name)
         (with-isel-host ((list :tiles #'rsxspv-lane-tiles :leaf-p #'rsxspv-lane-leaf-p :cost #'spv-tile-cost
-                               :operand #'spv-operand-value :emitter #'spv-emit-step))
+                               :operand #'gpu-operand-value :emitter #'spv-emit-step))
           (let ((*alternatives* nil) (*uwidth-leaf* nil) (lane (list (first params))))
             (let ((*static-p* (lambda (test) (not (mentions-p test lane)))))
               (when (rsxspv-lane-uncovered (nth-value 1 (cover (explicit-conditions (canon body)) :f32 lane

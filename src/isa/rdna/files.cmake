@@ -44,3 +44,5 @@ if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/gen/sem-${xspe_rdna_opcodes}.lisp)
     list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/gen/sem-${xspe_rdna_opcodes}.lisp
         ${CMAKE_CURRENT_LIST_DIR}/gen/unread-${xspe_rdna_opcodes}.lisp)
 endif()
+# the host layer's family (src/isel/files.cmake): the scalar GPU hosts share the guest view of src/isel/host-gpu.lisp
+set(XSPE_ISEL_FAMILY_rdna gpu)

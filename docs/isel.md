@@ -108,7 +108,7 @@ one front-end per pair:
   the operation's semantics (`spv-tile`); the integer set
   (`spv-int-tiles`) and the float set under a module's float environment
   (`spv-float-tiles`), the GPU cost model's price (`spv-tile-cost`) and
-  how a tile sees an operand (`spv-operand-value`), for every guest; the
+  how a tile sees an operand (`gpu-operand-value`, host-gpu.lisp), for every guest; the
   same operations on one lane (`spv-scalar-int-tiles`,
   `spv-scalar-float-tiles`), the storage-buffer window's word load and
   store from the memory semantics (`spv-window-tiles`, the guest's flat

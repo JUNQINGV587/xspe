@@ -57,6 +57,7 @@ v_xad_u32 :u32 (:u32 :u32 :u32) [933]: (WRAP 32 (+ (LOGXOR S0 S1) S2))
 v_xnor_b32 :u32 (:u32 :u32) [1000]: (WRAP 32 (LOGNOT (LOGXOR S0 S1)))
 v_xor3_b32 :u32 (:u32 :u32 :u32) [1000]: (LOGXOR (LOGXOR S0 S1) S2)
 v_xor_b32 :u32 (:u32 :u32) [1000]: (LOGXOR S0 S1)
+guest view shared with :spv-scalar: leaf-p alternatives write-kind operand
 iadd-r [2933] (:GPR ISA.SM53::RD): 11 steps when 3 guards verified 8/8
 iadd-r [0] when 1 guards verified 8/8
 iadd-c [2933] (:GPR ISA.SM53::RD): 11 steps when 3 guards verified 8/8
