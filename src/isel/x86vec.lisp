@@ -1742,12 +1742,13 @@
      repeated subplan once (WRITES-SHARED-COST)"
     (let* ((tiles (x86-vec-width-tiles 64))
            (outer-uwidth *uwidth-leaf*)
+           (lane-uwidth (lambda (x) (if (member x params) 32 (and outer-uwidth (funcall outer-uwidth x)))))
            (lane (let ((*tile-source* (lambda () tiles))
                        (*leaf-p* #'x86-vec-leaf-p) (*leaf-cost* #'x86-vec-leaf-cost)
                        (*alternatives* #'x86-lane-alternatives) (*lane-cover* nil) (*static-p* nil)
                        (*x86-lane-leaves* params) (*x86-constant-lanes* nil)
                        (*bind-target* (x86-finite-bind *bind-target*))
-                       (*uwidth-leaf* (lambda (x) (if (member x params) 32 (and outer-uwidth (funcall outer-uwidth x))))))
+                       (*uwidth-leaf* lane-uwidth) (*range-leaf* lane-uwidth))
                    (multiple-value-list (cover body :lane64 params (make-hash-table :test 'equal)))))
            (por (find-if (lambda (tl) (equal (getf tl :body) (list 'logior (first (getf tl :params)) (second (getf tl :params)))))
                          (x86-vec-width-tiles 64))))
@@ -1806,6 +1807,10 @@
                        (push (cons p plan) arg-plans)))
             (let* ((tiles (x86-vec-width-tiles w))
                    (outer-uwidth *uwidth-leaf*)
+                   (lane-uwidth (lambda (x) (cond ((cdr (assoc x lifted-widths)))
+                                                  ((member x params) w)
+                                                  ((member x *x86-whole-leaves*) 128)
+                                                  (t (and outer-uwidth (funcall outer-uwidth x))))))
                    (lane-cost
                      ;; a binary64 operation needs 64-bit lanes: no narrower try
                      (if (and (< w 64) (x86-binary64-p body))
@@ -1821,10 +1826,7 @@
                            (*x86-constant-lanes* (loop for p in params for a in args
                                                        when (integerp a) collect (cons p a)))
                            (*bind-target* (x86-finite-bind *bind-target*))
-                           (*uwidth-leaf* (lambda (x) (cond ((cdr (assoc x lifted-widths)))
-                                                            ((member x params) w)
-                                                            ((member x *x86-whole-leaves*) 128)
-                                                            (t (and outer-uwidth (funcall outer-uwidth x)))))))
+                           (*uwidth-leaf* lane-uwidth) (*range-leaf* lane-uwidth))
                        ;; a memo of its own: the lane variables are leaves here only
                        (multiple-value-list (cover body (x86-lane-kind w) params (make-hash-table :test 'equal)))))))
               (cond ((first lane-cost)

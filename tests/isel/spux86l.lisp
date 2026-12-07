@@ -169,7 +169,8 @@
   (show-identity "  the halves the other way round (wrong)"
                  '(logior (ash a (- n)) (wrap 64 (ash b (wrap 7 (- 64 n)))))
                  '(wrap 64 (ash (logior (ash a 64) b) (- (logand n 63)))) abn))
-;; a lane variable of a known width has that range (a lifted count of 3 bits: 0 to 7)
-(let ((*uwidth-leaf* (lambda (x) (and (eq x 's0) 3))))
+;; a lane variable of a known width has that range where a lane cover gives it (*RANGE-LEAF*; a
+;; lifted count of 3 bits: 0 to 7)
+(let ((*range-leaf* (lambda (x) (and (eq x 's0) 3))))
   (format t "the range of a 3-bit lane variable: ~{~D~^ to ~}~%" (multiple-value-list (const-range 's0))))
 

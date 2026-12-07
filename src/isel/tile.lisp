@@ -615,6 +615,10 @@
     "alist: PPU field -> width, for CONST-RANGE; PC (the instruction's
      address, known when it is translated) too")
 
+  (defvar *range-leaf* nil
+    "a function (x) -> n when the symbol leaf X lies in [0, 2^n) for CONST-RANGE (a lane
+     cover's lane variables and the scalars it lifted), or nil")
+
   (defun const-range (x)
     "-> lo, hi of the expression X (a constant's, a field's, a sum's of them ...), or nil when
      unknown; within what *RANGE-FACTS* say of X where a choice's test bounds it"
@@ -683,8 +687,7 @@
              (cond (w (values 0 (1- (ash 1 w))))
                    ((and (not (keywordp x)) (constantp x) (integerp (symbol-value x)))
                     (values (symbol-value x) (symbol-value x)))
-                   ;; a leaf of a known unsigned width (a lane cover's lane variable): within it
-                   (t (let ((u (and *uwidth-leaf* (funcall *uwidth-leaf* x))))
+                   (t (let ((u (and *range-leaf* (funcall *range-leaf* x))))
                         (and u (values 0 (1- (ash 1 u)))))))))
           ((not (consp x)) nil)
           ((and (eq (car x) 'sext) (integerp (second x)))

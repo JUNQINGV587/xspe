@@ -26,4 +26,7 @@ unify (wrap 8 b) 255: ((B . 255))
 unify (wrap 8 b) 256: :FAIL
 unify (sext 32 a) (sext 32 (+ x y)): ((A WRAP 32 (+ X Y)))
 unify (sext 32 a) (sext 32 x): ((A . X))
+v under *uwidth-leaf* alone: (NIL)
+v under *range-leaf*: (0 63)
+(ash 1 v) under *range-leaf*: (1 9223372036854775808)
 [exit 0]

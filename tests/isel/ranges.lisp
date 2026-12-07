@@ -49,3 +49,13 @@
   (format t "unify (wrap 8 b) 256: ~S~%" (unify '(wrap 8 b) 256 '(b) nil))
   (format t "unify (sext 32 a) (sext 32 (+ x y)): ~S~%" (unify '(sext 32 a) '(sext 32 (+ x y)) '(a) nil))
   (format t "unify (sext 32 a) (sext 32 x): ~S~%" (unify '(sext 32 a) '(sext 32 x) '(a) nil)))
+
+;; a symbol leaf's width bounds CONST-RANGE only where *RANGE-LEAF* gives it (a lane cover's lane
+;; variables and the scalars it lifts): a front-end's *UWIDTH-LEAF* alone leaves the range unknown,
+;; so no other cover reads a range it never had
+(let ((*print-pretty* nil) (six (lambda (x) (and (eq x 'v) 6))))
+  (let ((*uwidth-leaf* six))
+    (format t "v under *uwidth-leaf* alone: ~S~%" (multiple-value-list (const-range 'v))))
+  (let ((*range-leaf* six))
+    (format t "v under *range-leaf*: ~S~%" (multiple-value-list (const-range 'v)))
+    (format t "(ash 1 v) under *range-leaf*: ~S~%" (multiple-value-list (const-range '(ash 1 v))))))
