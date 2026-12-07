@@ -182,6 +182,18 @@
     (dotimes (i n) (unless (sd-name-char-ok (mem-read 8 (+ ea i))) (setq ok 0)))
     (and (> n 0) (< n cell_savedata_dirname_size) (= ok 1))))
 
+(defun sd-dir-refused (op new-data ea)
+  "say that the save directory name at EA (NEW-DATA 1: listSet's newData's), which SD-DIR-NAME-OK refused,
+   refuses operation OP -> CELL_SAVEDATA_ERROR_PARAM"
+  (declare (type (unsigned-byte 32) op new-data ea))
+  (sd-say-op op)
+  (if (= new-data 1) (lib:say-on 0 "newData's dirName") (lib:say-on 0 "dirName"))
+  (if (= ea 0)
+      (lib:say 0 " is 0: CELL_SAVEDATA_ERROR_PARAM")
+      (lib:say 0 " \"" (text ea (guest-strnlen ea cell_savedata_dirname_size))
+               "\" is not a save directory's name (1 to 31 of A-Z, 0-9, - and _): CELL_SAVEDATA_ERROR_PARAM"))
+  cell_savedata_error_param)
+
 (defun sd-base-path (dst)
   "/dev_hdd0/home/00000001/savedata at DST -> its length"
   (declare (type (unsigned-byte 32) dst))
@@ -258,13 +270,43 @@
   (setf (ppu-npc cpu) *sd-ret-lr*
         (hle-gpr cpu 3) (wrap 64 (sext 32 code))))
 
+;;; What a refusal with CELL_SAVEDATA_ERROR_PARAM says: the operation, then the check that failed
+;;; with the values it read, so a game's stop there names its cause.
+
+(defun sd-say-op (op)
+  "start a line about operation OP"
+  (declare (type (unsigned-byte 32) op))
+  (lib:say-on 0 "savedata: ")
+  (cond ((= op sd-op-auto-save) (lib:say-on 0 "the auto save: "))
+        ((= op sd-op-auto-load) (lib:say-on 0 "the auto load: "))
+        ((= op sd-op-list-save) (lib:say-on 0 "the list save: "))
+        ((= op sd-op-list-load) (lib:say-on 0 "the list load: "))
+        (t (lib:say-on 0 "the list delete: ")))
+  nil)
+
+;; (sd-param op item...): say why operation OP is refused, ITEMs naming the values checked ->
+;; CELL_SAVEDATA_ERROR_PARAM
+(defmacro sd-param (op &rest items)
+  `(progn (sd-say-op ,op) (lib:say 0 ,@items ": CELL_SAVEDATA_ERROR_PARAM") cell_savedata_error_param))
+
 (defun sd-cb-error (code)
-  "the operation's result for a callback's result CODE other than OK_NEXT,
-   OK_LAST and OK_LAST_NOCONFIRM"
+  "the operation's result for a callback's result CODE other than the answers its stage takes"
   (declare (type (signed-byte 32) code))
-  (if (or (< code cell_savedata_cbresult_err_invalid) (> code 0))
-      cell_savedata_error_param
-      cell_savedata_error_cbresult))
+  (if (and (>= code cell_savedata_cbresult_err_invalid) (<= code 0))
+      cell_savedata_error_cbresult
+      (progn
+        (sd-say-op *sd-op*)
+        (case *sd-stage*
+          (1 (lib:say-on 0 "funcList"))
+          (2 (lib:say-on 0 "funcStat"))
+          (3 (lib:say-on 0 "funcFile"))
+          (t (lib:say-on 0 "funcDone")))
+        (if (= *sd-stage* sd-stage-stat)
+            (lib:say 0 " answered " (dec code) ", none of 0 (OK_NEXT), 1 (OK_LAST) and the errors -1 to -5: "
+                     "CELL_SAVEDATA_ERROR_PARAM")
+            (lib:say 0 " answered " (dec code) ", none of 0 to 2 (OK_NEXT, OK_LAST, OK_LAST_NOCONFIRM) and the "
+                     "errors -1 to -5: CELL_SAVEDATA_ERROR_PARAM"))
+        cell_savedata_error_param)))
 
 (defun sd-result ()
   (guest-ref sd-cb-result result (sd sd-result)))
@@ -516,16 +558,22 @@
       ((= r cell_savedata_cbresult_ok_last) (sd-finish cpu cell_ok))
       ((/= r cell_savedata_cbresult_ok_next) (sd-finish cpu (sd-cb-error r)))
       (t
-       (let ((param (guest-ref sd-stat-set set-param ss))
-             (mode (logand (guest-ref sd-stat-set re-create-mode ss) cell_savedata_recreate_mask)))
+       (let* ((param (guest-ref sd-stat-set set-param ss)) (given (guest-ref sd-stat-set re-create-mode ss))
+              (mode (logand given cell_savedata_recreate_mask)))
          (cond
-           ((and (/= param 0)
-                 (or (> (guest-ref sd-sys-param attribute param) 1)
-                     (> (guest-ref sd-sys-param parental-level param) 11)))
-            (sd-finish cpu cell_savedata_error_param))
-           ((and (= param 0) (or (= *sd-is-new* 1) (>= mode 2)))
-            (sd-finish cpu cell_savedata_error_param))
-           ((> mode 3) (sd-finish cpu cell_savedata_error_param))
+           ((and (/= param 0) (> (guest-ref sd-sys-param attribute param) 1))
+            (sd-finish cpu (sd-param *sd-op* "setParam's attribute " (udec (guest-ref sd-sys-param attribute param))
+                                     " is none of 0 and 1")))
+           ((and (/= param 0) (> (guest-ref sd-sys-param parental-level param) 11))
+            (sd-finish cpu (sd-param *sd-op* "setParam's parental level "
+                                     (udec (guest-ref sd-sys-param parental-level param)) " is past 11")))
+           ((and (= param 0) (= *sd-is-new* 1))
+            (sd-finish cpu (sd-param *sd-op* "funcStat gave setParam 0 for a new save, which is made from it")))
+           ((and (= param 0) (>= mode 2))
+            (sd-finish cpu (sd-param *sd-op* "funcStat gave setParam 0 with reCreateMode " (hex given 8)
+                                     ", which makes the save again from it")))
+           ((> mode 3)
+            (sd-finish cpu (sd-param *sd-op* "reCreateMode " (hex given 8) " is none of 0 to 3 (bit 16 aside)")))
            (t
             ;; TODO: RECREATE_YES deletes the save's files first
             (when (/= param 0)
@@ -547,27 +595,35 @@
     ;; the file's name
     (cond
       ((or (= type cell_savedata_filetype_securefile) (= type cell_savedata_filetype_normalfile))
-       (when (= fname 0) (return-from sd-file-op cell_savedata_error_param))
+       (when (= fname 0)
+         (return-from sd-file-op (sd-param *sd-op* "fileSet's fileName is 0 for a file of type " (udec type))))
        (setq len (guest-strnlen fname cell_savedata_filename_size))
-       (when (or (= len 0) (>= len cell_savedata_filename_size) (sd-system-file fname len))
-         (return-from sd-file-op cell_savedata_error_param))
+       (when (= len 0) (return-from sd-file-op (sd-param *sd-op* "fileSet's fileName is empty")))
+       (when (>= len cell_savedata_filename_size)
+         (return-from sd-file-op (sd-param *sd-op* "fileSet's fileName \"" (text fname len)
+                                           "...\" is longer than 12 bytes")))
+       (when (sd-system-file fname len)
+         (return-from sd-file-op (sd-param *sd-op* "fileSet's fileName \"" (text fname len)
+                                           "\" is the system's own file")))
        (dotimes (i len)
-         (when (= (mem-read 8 (+ fname i)) ascii-slash) (setq len 0)))
-       (when (= len 0) (return-from sd-file-op cell_savedata_error_param))
+         (when (= (mem-read 8 (+ fname i)) ascii-slash)
+           (return-from sd-file-op (sd-param *sd-op* "fileSet's fileName \"" (text fname len) "\" has a /"))))
        (guest-copy name fname len))
       ((= type cell_savedata_filetype_content_icon0) (setq len (fs-put-literal name 0 "ICON0.PNG")))
       ((= type cell_savedata_filetype_content_icon1) (setq len (fs-put-literal name 0 "ICON1.PAM")))
       ((= type cell_savedata_filetype_content_pic1) (setq len (fs-put-literal name 0 "PIC1.PNG")))
       ((= type cell_savedata_filetype_content_snd0) (setq len (fs-put-literal name 0 "SND0.AT3")))
-      (t (return-from sd-file-op cell_savedata_error_param)))
+      (t (return-from sd-file-op (sd-param *sd-op* "fileSet's fileType " (udec type) " is none of 0 to 5"))))
     (let* ((plen (sd-file-path-of name len)) (path (sd sd-file-path))
            (off (guest-ref sd-file-set file-offset fset))
            (size (guest-ref sd-file-set file-size fset))
            (buf (guest-ref sd-file-set file-buf fset))
            (bufsize (guest-ref sd-file-set file-buf-size fset)))
-      (when (and (/= op cell_savedata_fileop_delete)
-                 (or (< bufsize size) (and (= buf 0) (/= bufsize 0))))
-        (return-from sd-file-op cell_savedata_error_param))
+      (when (and (/= op cell_savedata_fileop_delete) (< bufsize size))
+        (return-from sd-file-op (sd-param *sd-op* "fileSet's fileBufSize " (udec bufsize) " is below its fileSize "
+                                          (udec size))))
+      (when (and (/= op cell_savedata_fileop_delete) (= buf 0) (/= bufsize 0))
+        (return-from sd-file-op (sd-param *sd-op* "fileSet's fileBuf is 0 with fileBufSize " (udec bufsize))))
       (case op
         (0 ; read
          (let ((h (host-fs-open path plen cell_fs_o_rdonly)))
@@ -593,7 +649,7 @@
         (2 ; delete
          (guest-set sd-file-get exc-size fg 0)
          (if (< (host-fs-unlink path plen) 0) cell_savedata_error_failure cell_ok))
-        (otherwise cell_savedata_error_param)))))
+        (otherwise (sd-param *sd-op* "fileSet's fileOperation " (udec op) " is none of 0 to 3"))))))
 
 (defun sd-after-file (cpu)
   (declare (type ppu cpu))
@@ -641,21 +697,28 @@
        (sd-finish cpu cell_ok))
       ((/= r cell_savedata_cbresult_ok_next) (sd-finish cpu (sd-cb-error r)))
       ((> (guest-ref sd-list-set fixed-list-num ls) cell_savedata_listitem_max)
-       (sd-finish cpu cell_savedata_error_param))
+       (sd-finish cpu (sd-param *sd-op* "listSet's fixedListNum " (udec (guest-ref sd-list-set fixed-list-num ls))
+                                " is past 2048")))
       ((and (/= (guest-ref sd-list-set fixed-list-num ls) 0) (= (guest-ref sd-list-set fixed-list ls) 0))
-       (sd-finish cpu cell_savedata_error_param))
+       (sd-finish cpu (sd-param *sd-op* "listSet's fixedList is 0 with fixedListNum "
+                                (udec (guest-ref sd-list-set fixed-list-num ls)))))
       (t
        (sd-keep-fixed-list ls)
        (let ((f (sd-focus ls)) (nd (guest-ref sd-list-set new-data ls)))
          (declare (type (signed-byte 32) f))
          (cond
-           ((= f -3) (sd-finish cpu cell_savedata_error_param))
-           ((and (= *sd-op* sd-op-list-delete) (/= nd 0)) (sd-finish cpu cell_savedata_error_param))
+           ((= f -3)
+            (sd-finish cpu (sd-param *sd-op* "listSet's focusPosition " (udec (guest-ref sd-list-set focus-position ls))
+                                     " is none of 0 to 5")))
+           ((and (= *sd-op* sd-op-list-delete) (/= nd 0))
+            (sd-finish cpu (sd-param *sd-op* "listSet's newData " (hex nd 8)
+                                     " is given to a delete, which makes no save")))
            ((or (= f -1) (and (< f 0) (= *sd-op* sd-op-list-delete))) (sd-finish cpu cell_cancel))
            ((< f 0)
             ;; the new-data entry
             (let ((d (guest-ref sd-list-new-data dir-name nd)))
-              (cond ((or (= d 0) (not (sd-dir-name-ok d))) (sd-finish cpu cell_savedata_error_param))
+              (cond ((or (= d 0) (not (sd-dir-name-ok d)))
+                     (sd-finish cpu (sd-dir-refused *sd-op* 1 d)))
                     (t (guest-fill (sd sd-dirname) cell_savedata_dirname_size 0)
                        (guest-copy (sd sd-dirname) d (guest-strnlen d cell_savedata_dirname_size))
                        (sd-stat cpu)))))
@@ -703,11 +766,12 @@
            (type (unsigned-byte 32) thunk op flag set-list set-buf func-list func-stat func-file
                  func-done userdata))
   (cond
-    ((= set-buf 0) cell_savedata_error_param)
-    ((and (/= op sd-op-list-delete) (or (= func-stat 0) (= func-file 0))) cell_savedata_error_param)
-    ((and (= op sd-op-list-delete) (= func-done 0)) cell_savedata_error_param)
+    ((= set-buf 0) (sd-param op "setBuf is 0"))
+    ((and (/= op sd-op-list-delete) (or (= func-stat 0) (= func-file 0)))
+     (sd-param op "funcStat " (hex func-stat 8) " and funcFile " (hex func-file 8) " are both needed"))
+    ((and (= op sd-op-list-delete) (= func-done 0)) (sd-param op "funcDone is 0"))
     ((and (/= op sd-op-auto-save) (/= op sd-op-auto-load) (or (= set-list 0) (= func-list 0)))
-     cell_savedata_error_param)
+     (sd-param op "setList " (hex set-list 8) " and funcList " (hex func-list 8) " are both needed"))
     ((/= *sd-stage* sd-stage-idle) cell_savedata_error_busy)
     (t
      (when (= *sd-ctx* 0) (setq *sd-ctx* (hle-alloc sd-ctx-size 128)))
@@ -739,7 +803,7 @@
                ((/= e cell_ok) (setf (hle-gpr cpu 3) (wrap 64 (sext 32 e))))
                ((or (= ,op sd-op-auto-save) (= ,op sd-op-auto-load))
                 (if (or (= ,dir-name 0) (not (sd-dir-name-ok ,dir-name)))
-                    (setf (hle-gpr cpu 3) (wrap 64 (sext 32 cell_savedata_error_param)))
+                    (setf (hle-gpr cpu 3) (wrap 64 (sext 32 (sd-dir-refused ,op 0 ,dir-name))))
                     (progn
                       (guest-fill (sd sd-dirname) cell_savedata_dirname_size 0)
                       (guest-copy (sd sd-dirname) ,dir-name (guest-strnlen ,dir-name cell_savedata_dirname_size))

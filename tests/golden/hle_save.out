@@ -23,7 +23,30 @@ ok delete: done callback
 ok delete done
 ok empty list
 ok cancel
+savedata: the list load: funcStat 00000000 and funcFile 00500020 are both needed: CELL_SAVEDATA_ERROR_PARAM
 ok no stat callback
+savedata: the auto load: funcStat answered 2, none of 0 (OK_NEXT), 1 (OK_LAST) and the errors -1 to -5: CELL_SAVEDATA_ERROR_PARAM
+ok funcStat's OK_LAST_NOCONFIRM: refused, said
+savedata: the auto save: funcStat gave setParam 0 for a new save, which is made from it: CELL_SAVEDATA_ERROR_PARAM
+ok a new save with no setParam: refused, said
+savedata: the auto save: dirName "bad/name" is not a save directory's name (1 to 31 of A-Z, 0-9, - and _): CELL_SAVEDATA_ERROR_PARAM
+ok a directory name with a /: refused, said with the name
+savedata: the auto save: dirName is 0: CELL_SAVEDATA_ERROR_PARAM
+ok no directory name: refused, said
+savedata: the auto save: setBuf is 0: CELL_SAVEDATA_ERROR_PARAM
+ok no setBuf: refused, said
+savedata: the auto save: fileSet's fileType 9 is none of 0 to 5: CELL_SAVEDATA_ERROR_PARAM
+ok fileType 9: refused, said
+savedata: the auto save: fileSet's fileName "A/B" has a /: CELL_SAVEDATA_ERROR_PARAM
+ok a file name with a /: refused, said with the name
+savedata: the auto save: fileSet's fileBufSize 8 is below its fileSize 16: CELL_SAVEDATA_ERROR_PARAM
+ok a buffer below the size: refused, said with both
+savedata: the auto save: fileSet's fileOperation 7 is none of 0 to 3: CELL_SAVEDATA_ERROR_PARAM
+ok fileOperation 7: refused, said
+savedata: the auto save: funcFile answered 7, none of 0 to 2 (OK_NEXT, OK_LAST, OK_LAST_NOCONFIRM) and the errors -1 to -5: CELL_SAVEDATA_ERROR_PARAM
+ok funcFile's 7: refused, said
+savedata: the list load: listSet's focusPosition 9 is none of 0 to 5: CELL_SAVEDATA_ERROR_PARAM
+ok focusPosition 9: refused, said
 ok context before init
 ok init
 ok init twice
