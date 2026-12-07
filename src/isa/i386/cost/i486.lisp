@@ -1,4 +1,4 @@
-;;;; i486.lisp - IA-32 cost model intel486: the Intel486 (XSPE_I386_MODEL=i486).
+;;;; i486.lisp - IA-32 cost model intel486: the Intel486 (XSPE_I386_MODELS=i486).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; From [I486PRM] (Intel486 Microprocessor Family Programmer's Reference Manual, 1992): Table 10.1

@@ -6,7 +6,7 @@
 ;;;; the flags pair (:cc producer consumer)), with what host-x86.lisp shares
 ;;;; between the two. What is IA-32's own:
 ;;;;
-;;;;  - the forms are the build model's (XSPE_I386_MODEL): a form the model
+;;;;  - the forms are the build model's (XSPE_I386_MODELS): a form the model
 ;;;;    has not (CMOVcc on the i486, src/isa/i386/model.lisp) is no tile, so
 ;;;;    no plan names it; and the price of a form is the build's cost model's
 ;;;;    (src/isa/i386/cost: intel486, p5 or p6, *COST-CPU*), so each model's

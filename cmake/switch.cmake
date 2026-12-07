@@ -139,7 +139,7 @@ set(XSPE_PLATFORM unix CACHE STRING "the platform: unix, or dos (MS-DOS, XSPE_HO
 set_property(CACHE XSPE_PLATFORM PROPERTY STRINGS unix dos)
 if(XSPE_PLATFORM STREQUAL "dos")
     if(NOT XSPE_HOST STREQUAL "i386")
-        message(FATAL_ERROR "XSPE_PLATFORM=dos needs XSPE_HOST=i386 (and an XSPE_I386_MODEL of i486 or later), not ${XSPE_HOST}")
+        message(FATAL_ERROR "XSPE_PLATFORM=dos needs XSPE_HOST=i386 (and an XSPE_I386_MODELS of i486 or later), not ${XSPE_HOST}")
     endif()
     if(DEFINED CACHE{XSPE_THREADS_HOST} AND "$CACHE{XSPE_THREADS_HOST}")
         message(FATAL_ERROR "XSPE_PLATFORM=dos has no host threads: -DXSPE_THREADS_HOST=OFF or leave it out")

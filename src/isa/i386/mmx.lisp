@@ -2,12 +2,13 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; MMn is the low 64 bits of the x87's physical register Rn, not of ST(n)
-;;;; ([SDM] Vol. 1, 9.5.1). An MMX instruction (all but EMMS) first raises
-;;;; #MF when an x87 exception is pending (Vol. 1, 9.5.2, Table 9-2: the
-;;;; waiting x87 instructions' check), then sets TOP to 0 and every tag to
-;;;; valid (00B); a write of MMn also sets the exponent bits (79-64) of Rn to
-;;;; all ones (9.5.1). EMMS sets every tag to empty (11B), and TOP to 0. The tag word here
-;;;; is the full one (x87.lisp), so 'valid' is each register's class.
+;;;; ([SDM] Vol. 1, 9.5.1 *(unverified: Vol. 1 is not pinned)*; the host's
+;;;; x87 agrees). An MMX instruction (all but EMMS) first raises #MF when an
+;;;; x87 exception is pending (Vol. 1, 9.5.2, Table 9-2: the waiting x87
+;;;; instructions' check), then sets TOP to 0 and every tag to valid (00B); a
+;;;; write of MMn also sets the exponent bits (79-64) of Rn to all ones
+;;;; (9.5.1). EMMS sets every tag to empty (11B), and TOP to 0. The tag word
+;;;; here is the full one (x87.lisp), so 'valid' is each register's class.
 ;;;;
 ;;;; The forms are the rows of the SDM's pages (Vol. 2) of the MMX
 ;;;; instructions and of SSE's on MMX registers (the Pentium III's: PAVGB,

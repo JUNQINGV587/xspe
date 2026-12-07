@@ -10,10 +10,11 @@ set(XSPE_MACHINE_INTERP ON)
 # the CPU's accesses go through the machine's map (bus.lisp: RAM, the NV2A's BAR, the APU's)
 set(XSPE_I386_BUS ON)
 # the CPU model: the P6 family with the Pentium III's features (src/isa/i386/model/i686.lisp), unless the user's
-# -DXSPE_I386_MODEL or -DXSPE_I386_FEATURES says otherwise. The x87's arithmetic and MMX are not described in
+# -DXSPE_I386_MODELS or -DXSPE_I386_FEATURES says otherwise. The x87's transcendentals are not described in
 # src/isa/i386 yet: the guest stops at the first such form, by its name (cpu.lisp)
-if(NOT DEFINED CACHE{XSPE_I386_MODEL})
-    set(XSPE_I386_MODEL i686 CACHE STRING "IA-32 model: src/isa/i386/model/<model>.lisp (i486, i586, i686)")
+if(NOT DEFINED CACHE{XSPE_I386_MODELS})
+    set(XSPE_I386_MODELS i686 CACHE STRING
+        "i386 CPU models: src/isa/i386/model/<model>.lisp, a list, in load order (the first keeps the names)")
 endif()
 if(NOT DEFINED CACHE{XSPE_I386_FEATURES})
     set(XSPE_I386_FEATURES mmx fxsr sse CACHE STRING "IA-32 optional features of the model (a list: mmx, sep, fxsr, sse)")

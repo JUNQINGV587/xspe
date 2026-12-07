@@ -226,7 +226,7 @@
                   (t (x87-to-int w (- kind 1) (i386-fcw cpu) x))))
          (f0 (if empty +x87-underflow+ (x87-flags r)))
          ;; FST m32fp or m64fp of a value that overflows, or is tiny, with OE or UE unmasked stores
-         ;; nothing and reports that exception alone ([SDM] Vol. 1, 8.5.4, 8.5.5; the host's x87)
+         ;; nothing and reports that exception alone ([SDM] Vol. 1, 8.5.4, 8.5.5 *(unverified)*; the host's x87)
          (f (cond ((or (/= kind 0) (= w 80) empty (/= (logand f0 +x87-ie+) 0)) f0)
                   ((and (/= (logand f0 +x87-oe+) 0) (= (bit-at (i386-fcw cpu) 3) 0)) +x87-oe+)
                   ((and (= (bit-at (i386-fcw cpu) 4) 0) (not (fzero-p :ext80 x))

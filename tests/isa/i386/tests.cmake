@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # IA-32 (src/isa/i386): its models, the emitter's bytes, the generated forms. The tests pin their model
 # and features (model/<m>.lisp, feat0.lisp or featsse.lisp in place of the build's choice), so their
-# output does not depend on XSPE_I386_MODEL.
+# output does not depend on XSPE_I386_MODELS.
 set(i386_t ${CMAKE_CURRENT_LIST_DIR})
 set(i386_src ${PROJECT_SOURCE_DIR}/src/isa/i386)
 # XSPE_I386 with model M and the feature file F

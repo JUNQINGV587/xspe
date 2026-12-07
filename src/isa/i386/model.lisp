@@ -2,7 +2,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; A model is core's DEFMODEL (docs/norm.md, topic 9) of the family i386,
-;;;; the build's CPU (XSPE_I386_MODEL, src/isa/i386/files.cmake): its
+;;;; the build's CPU (XSPE_I386_MODELS, src/isa/i386/files.cmake): its
 ;;;; features are the base its processors all have and the optional ones the
 ;;;; build adds (XSPE_I386_FEATURES, <build>/gen/i386feat.lisp), which the
 ;;;; model file allows. A form exists in a model when the model has every

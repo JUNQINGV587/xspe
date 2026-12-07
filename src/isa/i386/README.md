@@ -29,11 +29,14 @@ both (src/isa/x86/defx86.lisp, "modes").
 |---|---|
 | `package.lisp` | `ISA.I386`; imports the names of src/isa/x86's machinery that a body uses |
 | `model.lisp` | `define-i386-model`; the features each form needs (`*i386-page-features*`, with the SDM's sentences) |
-| `model/i486.lisp`, `i586.lisp`, `i686.lisp` | the models (`XSPE_I386_MODEL`), their base and optional features, their `-march` |
+| `model/i486.lisp`, `i586.lisp`, `i686.lisp` | the models (`XSPE_I386_MODELS`), their base and optional features, their `-march` |
 | `state.lisp` | `i386`: the state, `defregs`, `defexceptions`, `defmem i386 :addr-width 32`, `defcontrol` |
 | `defi386.lisp` | the mode `:i386`, its `defx86`, `i386-form-index` (refuses a form the model hasn't) |
 | `gen/gp.lisp`, `gen/sse.lisp` | the forms (generated: `sdmgen --mode 32`) |
 | `gen/unread.lisp` | `*x86-unread*`: the rows valid in 32-bit mode that are not forms, with why (generated) |
+| `bus.lisp` | `XSPE_I386_BUS`: the loads and stores through functions a machine defines again (its memory map) |
+| `x87.lisp`, `x87f.lisp` | the x87 register stack, its helpers, its forms |
+| `mmx.lisp` | MMX on the x87's registers, the MMX forms and SSE's on mm |
 | `enc.lisp`, `tables.lisp` | `i386-emit`, `i386-emit-mem`, `i386-decode` over `*i386-enc*` |
 
 ## The forms
@@ -53,7 +56,12 @@ PUSHF/POPF (66H) stay unread. Regenerate with
 
 ## Models
 
-`XSPE_I386_MODEL` is `i486`, `i586` or `i686` (the default);
+`XSPE_I386_MODELS` (cmake/models.cmake, the models facility) names one
+model: `i486`, `i586` or `i686` (the default). It is a list in the facility,
+but the description is defined under one ISA, `i386`, and its forms and
+their table are not per model, so a list of two is refused by name. The old
+key `XSPE_I386_MODEL` is read as the list's first entry, with a notice.
+
 `XSPE_I386_FEATURES` adds the optional features the model allows. Each
 feature is the SDM's CPUID flag in lower case, or for an instruction with no
 flag the processor that introduced it (`model.lisp` quotes the SDM):
@@ -71,10 +79,18 @@ emitter of that build can write it (tests `i386_model_*`, `i386_refuse`).
 
 ## Coverage and TODO
 
-* x87 arithmetic (the register stack, 80-bit values): not yet read (rows
-  "MMX and x87 are not modelled" in `*x86-unread*`); FLDCW, FNSTCW, FNSTSW,
-  FNINIT, FNCLEX are forms.
-* MMX: not modelled (as in src/isa/x86).
+* x87: the register stack and its arithmetic on 80-bit values are forms
+  (`x87.lisp`, `x87f.lisp`, written from the FPU pages; sdmgen still reads
+  these rows as "MMX and x87 are not modelled"), FBLD and FBSTP among them.
+  Test `i386_x87diff` runs each against the host's x87. FSIN, FCOS, FSINCOS,
+  FPTAN, FPATAN, F2XM1, FYL2X and FYL2XP1 are refused by name (`:unread`):
+  their accuracy is Vol. 1's, which needs a float of about 128 bits that
+  core has not. Open: FNSTENV's instruction and data pointers read 0;
+  FISTTP is SSE3's (absent on the Pentium III); MXCSR_MASK of FXSAVE is not
+  checked against a Pentium III.
+* MMX: `mmx.lisp`, MMn on the x87's registers (`x86-mmreg`,
+  `x86-set-mmreg`), the MMX forms and SSE's forms on mm registers (checked
+  by `i386_x87diff`). CVTPI2PS, CVTPS2PI and CVTTPS2PI stay unread.
 * The 16-bit near branches, far branches, segment loads: unread.
 
 ## The host role
@@ -83,7 +99,7 @@ emitter of that build can write it (tests `i386_model_*`, `i386_refuse`).
 the model's `-march`). Its parts:
 
 * the cost models (`cost.lisp`, `cost/i486.lisp`, `p5.lisp`, `p6.lisp`,
-  chosen by `XSPE_I386_MODEL`), from [I486PRM] and [AGNER]. The P5's U/V
+  chosen by `XSPE_I386_MODELS`), from [I486PRM] and [AGNER]. The P5's U/V
   pairing is an approximation (a pairable form has the reciprocal
   throughput 0.5): the cost machinery has no pairs of slots.
 * the host map of guest addresses (core's `host-ea`, `XSPE_HOST_MAP`,

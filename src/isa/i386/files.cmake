@@ -1,16 +1,20 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # IA-32 (src/isa/i386, package ISA.I386) on src/isa/x86's machinery: the
 # x86 package, its float rules and defx86 (not its x86-64 state or forms).
-# XSPE_I386_MODEL: the model the build loads (model/<name>.lisp: i486, i586,
-# i686); XSPE_I386_FEATURES: the optional features it adds (the model file
-# lists what it allows), written to <build>/gen/i386feat.lisp.
-file(GLOB xspe_i386_models RELATIVE ${CMAKE_CURRENT_LIST_DIR}/model ${CMAKE_CURRENT_LIST_DIR}/model/*.lisp)
-list(TRANSFORM xspe_i386_models REPLACE "\\.lisp$" "")
-set(XSPE_I386_MODEL i686 CACHE STRING "IA-32 model: src/isa/i386/model/<model>.lisp (i486, i586, i686)")
-set_property(CACHE XSPE_I386_MODEL PROPERTY STRINGS ${xspe_i386_models})
-if(NOT XSPE_I386_MODEL IN_LIST xspe_i386_models)
-    message(FATAL_ERROR "XSPE_I386_MODEL=${XSPE_I386_MODEL}: no such model (${xspe_i386_models})")
+# XSPE_I386_MODELS: the build's model (cmake/models.cmake; model/<name>.lisp:
+# i486, i586, i686), one only: the description is defined under one ISA,
+# i386, whose forms and their table (defx86, tables.lisp) are not per model,
+# so two models of the family in one build are refused by name.
+# XSPE_I386_FEATURES: the optional features it adds (the model file lists
+# what it allows), written to <build>/gen/i386feat.lisp.
+xspe_isa_old_model(i386 XSPE_I386_MODEL)
+xspe_isa_models(i386 ${CMAKE_CURRENT_LIST_DIR} i686)
+list(LENGTH XSPE_I386_MODELS xspe_i386_n)
+if(NOT xspe_i386_n EQUAL 1)
+    message(FATAL_ERROR "XSPE_I386_MODELS=${XSPE_I386_MODELS}: one model only (the IA-32 description is defined "
+        "under one ISA, i386; two models of the family in one build are not described)")
 endif()
+list(GET XSPE_I386_MODELS 0 xspe_i386_model)
 set(XSPE_I386_FEATURES "" CACHE STRING "IA-32 optional features of the model (a list: mmx, sep, fxsr, sse)")
 set(xspe_i386_feat ":${XSPE_I386_FEATURES}")
 string(REPLACE ";" " :" xspe_i386_feat "${xspe_i386_feat}")
@@ -43,7 +47,7 @@ endif()
 if("sse" IN_LIST XSPE_I386_FEATURES)
     set(xspe_i386_march_i686 pentium3)
 endif()
-set(XSPE_I386_MARCH ${xspe_i386_march_${XSPE_I386_MODEL}})
+set(XSPE_I386_MARCH ${xspe_i386_march_${xspe_i386_model}})
 list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/../x86/package.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../x86/flags.lisp
@@ -53,7 +57,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
     ${CMAKE_CURRENT_LIST_DIR}/model.lisp
     ${XSPE_I386_FEAT_LISP}
-    ${CMAKE_CURRENT_LIST_DIR}/model/${XSPE_I386_MODEL}.lisp
+    ${XSPE_I386_MODEL_FILES}
     ${CMAKE_CURRENT_LIST_DIR}/state.lisp)
 # a machine's memory map under the loads, stores and fetches (bus.lisp), before any body expands
 if(XSPE_I386_BUS)
@@ -80,6 +84,6 @@ set(xspe_i386_cost_i486 i486)
 set(xspe_i386_cost_i586 p5)
 set(xspe_i386_cost_i686 p6)
 if(XSPE_HOST STREQUAL "i386")
-    list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/cost/${xspe_i386_cost_${XSPE_I386_MODEL}}.lisp
+    list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/cost/${xspe_i386_cost_${xspe_i386_model}}.lisp
         ${CMAKE_CURRENT_LIST_DIR}/cost.lisp)
 endif()

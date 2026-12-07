@@ -1,4 +1,4 @@
-;;;; p6.lisp - IA-32 cost model p6: the Pentium Pro, II and III (XSPE_I386_MODEL=i686).
+;;;; p6.lisp - IA-32 cost model p6: the Pentium Pro, II and III (XSPE_I386_MODELS=i686).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; From [AGNER], "Intel Pentium II and Pentium III" (the Pentium Pro's table): the integer

@@ -1,4 +1,4 @@
-;;;; p5.lisp - IA-32 cost model p5: the Pentium and Pentium MMX (XSPE_I386_MODEL=i586).
+;;;; p5.lisp - IA-32 cost model p5: the Pentium and Pentium MMX (XSPE_I386_MODELS=i586).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; From [AGNER], "Intel Pentium and Pentium MMX": the integer table (pages 178-179) and the floating

@@ -883,7 +883,7 @@ has no other state).
 
 ## MS-DOS
 
-A build with `-DXSPE_PLATFORM=dos -DXSPE_HOST=i386 -DXSPE_I386_MODEL=i486`
+A build with `-DXSPE_PLATFORM=dos -DXSPE_HOST=i386 -DXSPE_I386_MODELS=i486`
 makes the binary for MS-DOS: `<build>/kit.elf`, a static 32-bit ELF. The
 loader `XSPE.COM` runs it (tools/dosload/README.md). clang and ld.lld are
 necessary. The build has no Vulkan, SDL 3, FFmpeg or host threads. Guest
@@ -892,7 +892,7 @@ memory is one window of at most 1 GiB. Measure the speed with an
 
 ```sh
 cmake -S . -B build-dos -G Ninja -DCMAKE_C_COMPILER=clang -DXSPE_PLATFORM=dos \
-    -DXSPE_HOST=i386 -DXSPE_I386_MODEL=i486 -DXSPE_MACHINE=n64 -DXSPE_MODE=hle
+    -DXSPE_HOST=i386 -DXSPE_I386_MODELS=i486 -DXSPE_MACHINE=n64 -DXSPE_MODE=hle
 cmake --build build-dos --target kit dosload
 ```
 

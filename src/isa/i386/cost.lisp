@@ -2,7 +2,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; An IA-32 form is priced by its class (*I386-CLASSES*): the classes of x86-64's ucas models
-;;;; (src/isa/x86/cost.lisp) for the same mnemonics, and the x87's own. The model is the build's (XSPE_I386_MODEL: i486 -> i486, i586 -> p5,
+;;;; (src/isa/x86/cost.lisp) for the same mnemonics, and the x87's own. The model is the build's (XSPE_I386_MODELS: i486 -> i486, i586 -> p5,
 ;;;; i686 -> p6), whose rows come from Intel's i486 manual [I486PRM] and Agner Fog's tables [AGNER] (each
 ;;;; file cites its tables). A form with no class is priced as :libm, as on x86-64.
 

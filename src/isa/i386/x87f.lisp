@@ -825,10 +825,12 @@
   (x87-wait)
   (x87-store cpu 3 80 dest-ea 1))
 
-;; The transcendentals are refused by name: their results are the SDM's 'within 1 ulp' of the true
-;; functions (Vol. 1, 8.3.10; FSIN, FCOS, FSINCOS and FPTAN reduce their operand with a 66-bit pi,
-;; 8.3.8), which needs a float of about 128 bits of significand with its operations, and pi to more
-;; bits than that, none of which core has yet; checked against the host's x87 within 1 ulp then
+;; The transcendentals are refused by name. Their pages (Vol. 2) give the result's accuracy only by
+;; reference: "the sections titled 'Approximation of Pi' and 'Transcendental Instruction Accuracy' in
+;; Chapter 8" of Vol. 1, which the kit does not pin *(unverified: from memory, within 1 ulp, the
+;; operand reduced with a 66-bit pi)*. A description to that bound needs a float of about 128 bits of
+;; significand with its operations, and pi to more bits than that, which core has not yet; the check
+;; then is the host's x87 within 1 ulp (i386_x87diff)
 (defx86 fsin "D9 FE" () (:asm "FSIN") (:page "FSIN") (:opsize 32)
   (:unread "a transcendental: needs a 128-bit float core has not (x87f.lisp)"))
 (defx86 fcos "D9 FF" () (:asm "FCOS") (:page "FCOS") (:opsize 32)

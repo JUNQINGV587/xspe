@@ -114,7 +114,21 @@ they belong to.
   WRMSR (.MSR), CMOVcc and FCMOVcc (.CMOV), FCOMI/FUCOMI, RDPMC ("introduced
   in the Pentium Pro processor and the Pentium processor with MMX
   technology"), SYSENTER/SYSEXIT (.SEP), FXSAVE/FXRSTOR (.FXSR), and NOP's
-  multi-byte form ("CPUID.01H:EAX[Bytes 11:8] = 0110B or 1111B").
+  multi-byte form ("CPUID.01H:EAX[Bytes 11:8] = 0110B or 1111B"). The
+  x87 forms (src/isa/i386/x87.lisp, x87f.lisp; src/isa/x86/x87.lisp) are
+  the FPU pages' Operation sections and results tables, among them FBLD
+  and FBSTP (Table 3-21, the packed BCD indefinite); the MMX forms
+  (src/isa/i386/mmx.lisp) the MMX pages and the SSE pages whose rows name
+  mm registers; MOV's A0H-A3H rows (moffs8/16/32, its note 3, the
+  address-size offset) the MOV page. Vol. 1 (253665) and Vol. 3A (325384)
+  are not pinned: the sections the code cites from them (Vol. 1, 8.5.4 and
+  8.5.5, the x87's overflow and underflow responses; 9.5.1 and 9.5.2, the
+  MMX registers on the x87's and the transitions; Chapter 8's "Approximation
+  of Pi" and "Transcendental Instruction Accuracy", which FSIN's and the
+  other transcendentals' pages name; Vol. 3A, Table 6-1, the exception
+  vectors, whose #MF 16 and #XM 19 the pinned pages name) are marked
+  unverified there, and the x87 and MMX facts are checked against the
+  host's x87 (tests/isa/i386/x87diff.c).
 - **[AGNER]** Agner Fog. *Instruction tables: Lists of instruction
   latencies, throughputs and micro-operation breakdowns for Intel, AMD, and
   VIA CPUs*, last updated 2025-09-20,
