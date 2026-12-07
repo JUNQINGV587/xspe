@@ -93,7 +93,15 @@
 (defun machine-size ()
   ;; boot-direct: the panel as the console shows it, 1280 x 720, at half its size
   (build-case (:boot-direct (+ 640 (* 65536 360))) (t (+ 1280 (* 65536 720)))))
-(define-machine-counters :frames *nx-frames* :insns *nx-insns* :clock (build-case (:services (horizon-clock)) (t 0))
+
+;; the frames shown: with the kernel, vi's count (src/sys/horizon/service/vi.lisp, *VI-SHOWN*): each frame of the
+;; shown layer once its fences are reached, from the binder's QUEUE_BUFFER or NVN's QueuePresentTexture, as
+;; ScarletNX's g_frames counts frame_shown ([SCARLETNX], present.c); boot-direct: the display's frames. vi is
+;; loaded with the kernel only, so its variable is found when this expands, not named where a build without it
+;; reads it
+(defmacro nx-frames ()
+  (if (build-has :services) (find-symbol "*VI-SHOWN*" "SYS.HORIZON.SERVICE") '*nx-frames*))
+(define-machine-counters :frames (nx-frames) :insns *nx-insns* :clock (build-case (:services (horizon-clock)) (t 0))
                          :loaded ((apply-options) (rec-reset-if-any)))
 
 (defun machine-boot-direct ()
@@ -193,13 +201,13 @@
     (t r)))
 
 (defun machine-status ()
-  (say 0 "ok frame " (udec *nx-frames*) " insns " (udec *nx-insns*)))
+  (say 0 "ok frame " (udec (nx-frames)) " insns " (udec *nx-insns*)))
 
 (defun machine-summary (real-us)
   (declare (type u64 real-us) (ignorable real-us))
   (build-case (:boot-direct (nx-direct-summary)))
   (nvn-lookups-say)                                     ; at --log 4, when no frame was shown
-  (say 0 "run: instructions " (udec *nx-insns*) ", frames " (udec *nx-frames*))
+  (say 0 "run: instructions " (udec *nx-insns*) ", frames " (udec (nx-frames)))
   (rec-say-summary))
 
 (define-machine-entry)

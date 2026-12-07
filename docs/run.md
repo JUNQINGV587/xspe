@@ -212,7 +212,7 @@ machine's own are in its page ("Each machine's page").
 |---|---|---|
 | `--headless` | off: a window when a display is there | render offscreen, no window |
 | `--no-gpu` | off | no presenter at all: the machine's GPU still runs, nothing is drawn or shown |
-| `--frames N` | 0: no limit | stop after N of the machine's frames (the PS3's flips, the others' vertical blanks) |
+| `--frames N` | 0: no limit | stop after N of the machine's frames (the PS3's flips, the Switch's frames that vi shows, the others' vertical blanks) |
 | `--insns N` | 0: no limit | stop after N guest instructions |
 | `--dump-frames DIR` | none written | headless: write each frame shown as `DIR/frame-NNNNN.ppm`; refused with `--no-gpu` |
 | `--interp` | off: recompiled where the machine has a recompiler onto the host | interpret every guest instruction: the CPU part of the run's first line says which runs ("Mode, time and guest threads") |

@@ -81,7 +81,12 @@
   (build-case (:services (or (= *opt-deterministic* 1) (not (build-has :threads-host)))) (t t)))
 
 (defun machine-size () (+ 1280 (* 65536 720)))
-(define-machine-counters :frames *ounce-frames* :insns *ounce-insns*
+
+;; the frames shown: with the kernel, vi's count (src/sys/horizon/service/vi.lisp, *VI-SHOWN*), as the Switch's
+;; (src/sys/nx/main.lisp, NX-FRAMES); with no kernel, none. vi's variable is found when this expands
+(defmacro ounce-frames ()
+  (if (build-has :services) (find-symbol "*VI-SHOWN*" "SYS.HORIZON.SERVICE") 0))
+(define-machine-counters :frames (ounce-frames) :insns *ounce-insns*
                          :clock (build-case (:services (horizon-clock)) (t 0)) :loaded ((apply-options) (rec-reset-if-any)))
 
 (declaim (type u32 *path-arg-len*))
@@ -157,11 +162,11 @@
     (t r)))
 
 (defun machine-status ()
-  (say 0 "ok frame " (udec *ounce-frames*) " insns " (udec *ounce-insns*)))
+  (say 0 "ok frame " (udec (ounce-frames)) " insns " (udec *ounce-insns*)))
 
 (defun machine-summary (real-us)
   (declare (type u64 real-us) (ignorable real-us))
-  (say 0 "run: instructions " (udec *ounce-insns*) ", frames " (udec *ounce-frames*))
+  (say 0 "run: instructions " (udec *ounce-insns*) ", frames " (udec (ounce-frames)))
   (rec-say-summary))
 
 (define-machine-entry)

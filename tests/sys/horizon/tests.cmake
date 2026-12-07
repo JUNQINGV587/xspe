@@ -59,6 +59,14 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD AND TARGET ${XSPE_PREFIX} AND XSPE_MACHINE STREQ
         --fs-root ${hz_out}/kitfs ${hz_out}/exefs2)
     set_tests_properties(kit_nx_ounce_refused PROPERTIES FIXTURES_REQUIRED horizon_fix PASS_REGULAR_EXPRESSION
         "npdm: refused: the NPDM is a Switch 2 program's [^\n]*XSPE_MACHINE=ounce runs it\nrun: the image did not boot")
+    # vi's frames are the run's (src/sys/nx/main.lisp, NX-FRAMES): viframe.s queues three frames on the shown
+    # layer, each with a fence that is reached, and the summary counts them
+    if(XSPE_SERVICES)
+        add_test(NAME kit_nx_vi_frames COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu
+            --fs-root ${hz_out}/kitfs ${hz_out}/viframe.nro)
+        set_tests_properties(kit_nx_vi_frames PROPERTIES FIXTURES_REQUIRED horizon_fix
+            PASS_REGULAR_EXPRESSION "nx: the process exited.*run: instructions [0-9]+, frames 3\n")
+    endif()
     # the step that boots the kernel mounts the game folder's RomFS and empties
     # the temporary storage (kitgame.cmake)
     if(XSPE_SERVICES)

@@ -48,7 +48,9 @@
 ;;;;
 ;;;;   * A frame of the buffer queue is not shown yet: a frame of the first
 ;;;;     layer is counted as shown (*VI-SHOWN*, said once); then its slot
-;;;;     is free, as in ScarletNX after the show. A frame that NVN's
+;;;;     is free, as in ScarletNX after the show. *VI-SHOWN* is the
+;;;;     machine's frame count (nx's and ounce's main.lisp), as ScarletNX's
+;;;;     g_frames counts each frame shown (present.c). A frame that NVN's
 ;;;;     QueuePresentTexture gives (VI-SHOW-GPU, src/sys/nx/nvn/window.lisp)
 ;;;;     is shown: the presenter's image of the colour target at its GPU
 ;;;;     address (MX-SHOW, src/sys/nx/gpuvk.lisp), as ScarletNX's present
@@ -147,7 +149,7 @@
 (defparameter *vi-in-pos* 0)                       ; and the place read next
 (defparameter *vi-next-stray* 0)
 (defparameter *vi-frees* 0)
-(defparameter *vi-shown* 0)                        ; the frames of the shown layer, counted as shown
+(defparameter *vi-shown* 0)                        ; the frames of the shown layer: the machine's frames
 (defparameter *vi-dropped* 0)                      ; frames of a layer that closed before their fences
 (defparameter *vi-last-vsync* 0)
 (defparameter *vi-parks* 0)                        ; DEQUEUEs parked for a buffer

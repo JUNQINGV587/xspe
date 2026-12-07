@@ -12,4 +12,4 @@
 (declaim (type a64 *nx-cpu*) (type u64 *nx-insns* *nx-frames*))
 (defparameter *nx-cpu* (make-a64))      ; the main thread's registers
 (defparameter *nx-insns* 0)             ; guest instructions run
-(defparameter *nx-frames* 0)            ; pictures shown (none yet)
+(defparameter *nx-frames* 0)            ; boot-direct: the display's frames (with the kernel, vi counts them)
