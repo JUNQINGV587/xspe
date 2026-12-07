@@ -130,6 +130,42 @@
   (setf (sm53xl-reconverge *low-xl*) 0)
   nil)
 
+;; each id's defining instruction, for LOW-CLAMPED: 1 OpArrayLength, 2 OpULessThan against one, 3 OpSelect on one
+(declaim (type (simple-array (unsigned-byte 8) (65536)) *low-def*))
+(defvar *low-def* (make-array 65536 :element-type '(unsigned-byte 8) :initial-element 0))
+
+(defmacro def-low-clamped ()
+  "LOW-CLAMPED: a translator's module words are an array of the builder's size"
+  `(defun low-clamped (words n var)
+    "the OpAccessChains on the variable VAR (the storage table) in the module's N WORDS, and how many of them take
+     an index that is clamped: an OpSelect whose condition compares with the buffer's OpArrayLength (spvxl.lisp's
+     STORAGE-AT) -> (+ (* 65536 chains) clamped); 0 for a module whose ids pass 16 bits (its bound, word 3)"
+    (declare (type (simple-array (unsigned-byte 32) (,(isa.spirv::spv-total-words))) words) (type u32 n var))
+    (dotimes (i 65536) (setf (aref *low-def* i) 0))
+    (let ((at 5) (chains 0) (clamped 0))
+      (declare (type u32 at chains clamped))
+      (when (or (< n 5) (> (aref words 3) 65536)) (return-from low-clamped 0))
+      (loop
+        (when (>= at n) (return))
+        (let* ((w (aref words at)) (len (ash w -16)) (op (logand w #xFFFF)))
+          (declare (type u32 w len op))
+          (when (= len 0) (return))
+          (when (< (+ at 4) n)
+            ;; the ids are below the bound, so below 2^16
+            (let ((id (logand (aref words (+ at 2)) #xFFFF)) (a (logand (aref words (+ at 3)) #xFFFF)))
+              (declare (type u32 id a))
+              (cond ((= op 68) (setf (aref *low-def* id) 1))
+                    ((and (= op 176) (= (aref *low-def* (logand (aref words (+ at 4)) #xFFFF)) 1))
+                     (setf (aref *low-def* id) 2))
+                    ((and (= op 169) (= (aref *low-def* a) 2)) (setf (aref *low-def* id) 3))
+                    ((and (= op 65) (= (aref words (+ at 3)) var) (>= len 6))
+                     (setq chains (+ chains 1))
+                     (when (= (aref *low-def* (logand (aref words (+ at 5)) #xFFFF)) 3)
+                       (setq clamped (+ clamped 1)))))))
+          (setq at (+ at len))))
+      (+ (* 65536 chains) clamped))))
+(def-low-clamped)
+
 (defun low-io-run (name at na nb stage)
   "SM53IO's program of NA words from word AT of *LOW-XL-WORDS* (and a second part of NB words after it, when NB is
    not 0) as STAGE (0 vertex, 1 fragment), with XL-IO-SETUP's interface"
@@ -145,6 +181,13 @@
                      (sm53io-floats x) (sm53io-relaxed x) (sm53io-fallback x))
       (host-write-string "  banks ")
       (host-write-hex (sm53io-bank-mask x) 16)
+      ;; each load of the storage table at an index clamped to the buffer
+      (let ((c (low-clamped (sm53io-words x) m (sm53io-sbuf x))))
+        (declare (type u32 c))
+        (host-write-string " storage loads ")
+        (host-write-dec (ash c -16))
+        (host-write-string " clamped ")
+        (host-write-dec (logand c #xFFFF)))
       (host-write-string " units ")
       (host-write-hex (sm53io-tex-used x) 8)
       (dotimes (u 4)

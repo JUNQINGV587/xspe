@@ -48,19 +48,19 @@ ffma-split words 5212 why 0 at 0 env 0 floats 1 relaxed 2 fallback 0 hash 4ECFEF
 ffma-fused words 5343 why 0 at 0 env 1 floats 1 relaxed 0 fallback 0 hash A6CE84BBA6DA3D6F
 ffma-fused-ftz words 5171 why 0 at 0 env 0 floats 1 relaxed 0 fallback 0 hash 09587BFB64A83F63
 encoding words 0 why 1 at 1 env 0 floats 0 relaxed 0 fallback 0 hash CBF29CE484222325
-io-vertex words 674 why 0 at 0 env 1 floats 1 relaxed 0 fallback 0 hash FFF2920C6D2BCE12
-  banks 0000000000000003 units 00000000 FFFFFFFF FFFFFFFF FFFFFFFF FFFFFFFF
+io-vertex words 806 why 0 at 0 env 1 floats 1 relaxed 0 fallback 0 hash 42E005D5E05B103D
+  banks 0000000000000003 storage loads 6 clamped 6 units 00000000 FFFFFFFF FFFFFFFF FFFFFFFF FFFFFFFF
 io-fragment words 386 why 0 at 0 env 1 floats 1 relaxed 0 fallback 0 hash 1282FD06E786182E
-  banks 0000000000000000 units 00000000 FFFFFFFF FFFFFFFF FFFFFFFF FFFFFFFF
+  banks 0000000000000000 storage loads 0 clamped 0 units 00000000 FFFFFFFF FFFFFFFF FFFFFFFF FFFFFFFF
 io-dual words 511 why 0 at 0 env 0 floats 1 relaxed 0 fallback 0 hash 83B61FC4C3D5D9EC
-  banks 0000000000000000 units 00000000 FFFFFFFF FFFFFFFF FFFFFFFF FFFFFFFF
+  banks 0000000000000000 storage loads 0 clamped 0 units 00000000 FFFFFFFF FFFFFFFF FFFFFFFF FFFFFFFF
 io-texs words 454 why 0 at 0 env 0 floats 1 relaxed 0 fallback 0 hash 17C9FB36ACFF90C4
-  banks 0000000000000000 units 00000001 00000002 FFFFFFFF FFFFFFFF FFFFFFFF
+  banks 0000000000000000 storage loads 0 clamped 0 units 00000001 00000002 FFFFFFFF FFFFFFFF FFFFFFFF
 io-tex words 610 why 0 at 0 env 1 floats 1 relaxed 0 fallback 0 hash FABB3B3CF44C3860
-  banks 0000000000000000 units 00000003 00000000 00000001 FFFFFFFF FFFFFFFF
+  banks 0000000000000000 storage loads 0 clamped 0 units 00000003 00000000 00000001 FFFFFFFF FFFFFFFF
 io-tlds words 384 why 0 at 0 env 0 floats 1 relaxed 0 fallback 0 hash E5C5EC9AAC818A92
-  banks 0000000000000000 units 00000001 00000000 FFFFFFFF FFFFFFFF FFFFFFFF
+  banks 0000000000000000 storage loads 0 clamped 0 units 00000001 00000000 FFFFFFFF FFFFFFFF FFFFFFFF
 io-tld4s words 459 why 0 at 0 env 0 floats 1 relaxed 0 fallback 0 hash 19B7B2412220EE43
-  banks 0000000000000000 units 00000001 00000000 FFFFFFFF FFFFFFFF FFFFFFFF
+  banks 0000000000000000 storage loads 0 clamped 0 units 00000001 00000000 FFFFFFFF FFFFFFFF FFFFFFFF
 io-unmapped words 0 why 10 at 1 env 0 floats 0 relaxed 0 fallback 0 hash CBF29CE484222325
-  banks 0000000000000000 units 00000000 FFFFFFFF FFFFFFFF FFFFFFFF FFFFFFFF
+  banks 0000000000000000 storage loads 0 clamped 0 units 00000000 FFFFFFFF FFFFFFFF FFFFFFFF FFFFFFFF
