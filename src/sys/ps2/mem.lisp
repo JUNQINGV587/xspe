@@ -29,6 +29,78 @@
 
 (in-package :sys.ps2)
 
+;;; ---- code lines (the recompiler) -------------------------------------------------------------
+;; A recompiler (src/rec/ps2.lisp) translates the EE's code from RAM; what it translated must not change under it.
+;; It marks the 256-byte lines of RAM it read code from (*CODE-LINES*); a write into a marked line unmarks it and
+;; queues it (*CODE-DIRTY*), and the recompiler drops the blocks that may hold its code before it runs another (all
+;; of them when more lines were written than the queue holds: *CODE-OVERFLOW*), as the PS1's (src/sys/ps1/sched.lisp).
+;; Every writer of guest memory in this package is this file's: MEM-WRITE, GUEST-MOVE, GUEST-ZERO and ISO-READ-RAW
+;; shadow core's and lib's (package.lisp) and check the lines they write, so the EE's stores, the DMA channels, the
+;; IPU, the SIF, the IOP's modules and the kernel's calls all count; a write elsewhere than the EE's RAM costs a
+;; compare. A build whose CPU runs in its interpreter only (the interp switch) has none of this.
+(defconstant +code-queue+ 64)
+(declaim (type (simple-array (unsigned-byte 8) (131072)) *code-lines*)
+         (type (simple-array (unsigned-byte 32) (64)) *code-dirty*)
+         (type (unsigned-byte 8) *code-ndirty* *code-overflow*))
+(defparameter *code-lines* (make-array 131072 :element-type '(unsigned-byte 8) :initial-element 0)
+  "1 for each 256-byte line of the EE's RAM (32 MiB) a recompiled block holds code of")
+(defparameter *code-dirty* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0)
+  "the marked lines written since the recompiler last looked")
+(defparameter *code-ndirty* 0)
+(defparameter *code-overflow* 0 "1: more lines were written than *CODE-DIRTY* holds")
+
+(defun code-line-check (p)
+  "flat P was written: a marked line of the EE's RAM there is unmarked and queued"
+  (declare (type (unsigned-byte 32) p))
+  (when (< p #x2000000)
+    (let ((ln (ash p -8)))
+      (when (/= (aref *code-lines* ln) 0)
+        (setf (aref *code-lines* ln) 0)
+        (if (< *code-ndirty* +code-queue+)
+            (progn (setf (aref *code-dirty* *code-ndirty*) ln)
+                   (setq *code-ndirty* (+ *code-ndirty* 1)))
+            (setq *code-overflow* 1)))))
+  nil)
+
+(defun code-range-check (p n)
+  "the N bytes from flat P were written (CODE-LINE-CHECK for each line they touch)"
+  (declare (type (unsigned-byte 32) p) (type (unsigned-byte 64) n))
+  (when (and (> n 0) (< p #x2000000))
+    (let ((last (min (+ p n -1) #x1FFFFFF)))
+      (loop for a of-type (unsigned-byte 64) from (logandc2 p 255) to last by 256
+            do (code-line-check a))))
+  nil)
+
+(defmacro code-write (p)
+  "flat P was written (above)"
+  `(build-case (:interp nil) (t (code-line-check ,p))))
+
+(defmacro mem-write (n ea value &optional (order :be))
+  "core's MEM-WRITE, its first and last byte's lines checked (above)"
+  (let ((a (gensym "EA")))
+    `(let ((,a (ldb (byte 32 0) ,ea)))
+       (code-write ,a)
+       ,@(when (> n 8) `((code-write (ldb (byte 32 0) (+ ,a ,(1- (ash n -3)))))))
+       (core:mem-write ,n ,a ,value ,order))))
+
+(defun guest-move (dst src n)
+  "lib's GUEST-MOVE, the lines it writes checked (above)"
+  (declare (type (unsigned-byte 32) dst src) (type (unsigned-byte 64) n))
+  (build-case (:interp nil) (t (code-range-check dst n)))
+  (lib:guest-move dst src n))
+
+(defun guest-zero (ea n)
+  "lib's GUEST-ZERO, the lines it writes checked (above)"
+  (declare (type (unsigned-byte 32) ea) (type (unsigned-byte 64) n))
+  (build-case (:interp nil) (t (code-range-check ea n)))
+  (lib:guest-zero ea n))
+
+(defun iso-read-raw (lba n ea)
+  "lib's ISO-READ-RAW, the lines it writes checked (above)"
+  (declare (type (unsigned-byte 32) lba n ea))
+  (build-case (:interp nil) (t (code-range-check ea n)))
+  (lib:iso-read-raw lba n ea))
+
 (declaim (type mips *ee*))
 (defvar *ee* (make-mips) "the EE's R5900 core")
 

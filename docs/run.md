@@ -175,9 +175,10 @@ dump's `/dev_flash` (`--flash`) where its `hle` answers them itself.
 **The CPU** is the build's and the run's. A machine whose
 `machine.cmake` names the guests its recompiler runs (`XSPE_MACHINE_REC`:
 the PS3's PPU and SPUs, the Vita's and the 3DS's A32, the N64's VR4300, the
-PS1's R3000A, the PSP's Allegrex) and whose recompiler has a register map onto the CPU host for
-its CPU (`src/rec/<guest><host>m.lisp`, `cmake/recpairs.cmake`, docs/rec.md)
-runs it by default: `cpu recompiled (--interp: interpreted)`.
+PS1's R3000A, the PSP's Allegrex, the PS2's R5900) and whose recompiler has a
+register map onto the CPU host for its CPU (`src/rec/<guest><host>m.lisp`,
+`cmake/recpairs.cmake`, docs/rec.md) runs it by default: `cpu recompiled
+(--interp: interpreted)`.
 An instruction with no plan still runs through its interpreter inside a
 block, so this changes the speed, never the result. The line says how the
 CPU is interpreted otherwise: `cpu interpreted (--interp)` for this run;
@@ -817,8 +818,9 @@ events.
 ## The PS2
 
 A build with `-DXSPE_MACHINE=ps2` makes the PS2's binary
-(src/sys/ps2/README.md); it interprets the EE (no recompiler for MIPS
-yet). Its command line follows the PS3's:
+(src/sys/ps2/README.md): the EE recompiled on x86-64 (docs/rec.md, "The
+R5900 on x86-64"; `--interp` interprets it). Its command line follows the
+PS3's:
 
 ```
 kit [options] IMAGE

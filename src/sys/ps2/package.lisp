@@ -7,6 +7,8 @@
 
 (defpackage :sys.ps2
   (:use :cl :core :lib :isa.mips :isa.gs :dev.rcnt :dev.spu2 :dev.ohci)
+  ;; the machine's writers of guest memory: core's and lib's, and the code-line check of the EE's RAM (mem.lisp)
+  (:shadow #:mem-write #:guest-move #:guest-zero #:iso-read-raw)
   (:export
     ;; the machine (mem.lisp ... dmac.lisp)
     #:*ee* #:*gsm* #:ps2-reset #:ee-cycles #:*ee-cycles* #:*vblanks*

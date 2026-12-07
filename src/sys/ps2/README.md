@@ -3,16 +3,17 @@
 `XSPE_MACHINE=ps2`. Package `SYS.PS2` (the machine, its HLE kernel and
 IOP; one package for the area's files) and `SYS.PS2.MAIN` (the binary's
 entry). Guests: `mips` (the EE's R5900; the R3000A model is loaded for a
-later IOP), `gs` (`src/isa/gs`), `vu` (`src/isa/vu`). The binary
-interprets the EE (`XSPE_MACHINE_INTERP`: no MIPS -> x86-64 recompiler
-yet). Firmware is HLE, as everywhere in the kit: no PS2 boot ROM is
+later IOP), `gs` (`src/isa/gs`), `vu` (`src/isa/vu`). The EE runs
+recompiled on x86-64 (`src/rec/ps2.lisp`, [docs/rec.md](../../../docs/rec.md)),
+interpreted with `--interp` and on other hosts; the IOP, the vector units
+and the GS are interpreted. Firmware is HLE, as everywhere in the kit: no PS2 boot ROM is
 needed or read.
 
 | File | What |
 |---|---|
 | `machine.cmake`, `files.cmake` | the guests, mode `hle` only, the switches `interp` and `mips-bus` (docs/design.md, "Build switches"), the entry |
 | `bus0.lisp` | loaded before the ISAs: the EE's loads, stores and fetches go through the bus (`src/isa/mips/state.lisp`, "A machine's bus") |
-| `mem.lisp` | the EE's memory map (RAM and its mirrors, kseg0/1, the kernel's fixed TLB mappings, scratchpad, VU memories, IOP RAM, the registers, the GS) and the bus functions |
+| `mem.lisp` | the EE's memory map (RAM and its mirrors, kseg0/1, the kernel's fixed TLB mappings, scratchpad, VU memories, IOP RAM, the registers, the GS) and the bus functions; the 256-byte lines of RAM a recompiled block holds code of, unmarked by any write of the machine (its `mem-write`, `guest-move`, `guest-zero` and `iso-read-raw` shadow core's and lib's) |
 | `io.lisp` | the registers at `#x10000000`: INTC, the four timers, GIF/VIF/DMAC registers, the FIFOs, SIF, KPUTCHAR |
 | `dmac.lisp` | the DMA controller: normal and source chain transfers (all tag IDs, TTE, call/ret, IRQ), fromSPR/toSPR, GS readback through VIF1, D_STAT's interrupts; the GIF's three paths, PATH3's mask (GIF_MODE's M3R, VIF1's MSKPATH3: the GIF channel waits for it, GIF_STAT's P3Q and FQC say its FIFO); CPCOND0 (BC0T/BC0F) from D_STAT's CIS and D_PCR's CPC |
 | `ipu.lisp` | the IPU at 10002000h: IPU_CMD, IPU_CTRL, IPU_BP, IPU_TOP, the input FIFO fed by DMA channel 4 a quadword at a time, the bit stream, its ten commands (BCLR, IDEC, BDEC, VDEC, FDEC, SETIQ, SETVQ, CSC, PACK, SETTH), the output by DMA channel 3; a code that is no command is said and keeps the unit busy |
@@ -35,7 +36,7 @@ needed or read.
 | `iopthr.lisp` | the IOP kernel's threads (thbase: priorities, ready queues, preemption, sleep/wakeup, delays and alarms on the IOP's clock), semaphores (thsemap), event flags (thevent) and message boxes (thmsgbx), as ps2sdk's threadman describes them and a console's ps2autotests outputs show them |
 | `present.lisp` | the picture at each vertical blank: read, hashed, shown through the presenter's device layer; the control mode's trace of the GS's primitives |
 | `show.lisp` | the binary's only: the picture through the presenter, and, with `--gs gpu` or `check`, the GS's local memory kept on the device (src/isel/gsvk.lisp): transfers sent there, pages the reference wrote uploaded, the picture made there; `check` compares the device's memory and picture with the CPU's at every picture |
-| `run.lisp` | the loop: EE slices, syscalls, interrupts, vertical blanks, timers, the IOP's answers |
+| `run.lisp` | the loop: EE slices (`cpu-steps`, the recompiler's blocks where it has them), syscalls, interrupts, vertical blanks, timers, the IOP's answers |
 | `main.lisp` | the binary's entry (docs/run.md, "The PS2") |
 
 ## Time

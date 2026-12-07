@@ -100,6 +100,14 @@
          (hex (ram-read32 (ee-addr (mips-pc c))) 8) " ra " (hex (ldb (byte 32 0) (aref (mips-gpr c) 31)) 8)
          " thread " (udec *cur*))))
 
+;; The EE's instructions at the pc, at most MAX, until one raises an exception -> how many ran (the one that raised
+;; among them). The interpreter steps them; the recompiler (src/rec/ps2.lisp, loaded after this) redefines it to run
+;; blocks.
+(declaim (notinline cpu-steps))
+(defun cpu-steps (cpu max)
+  (declare (type mips cpu) (type (unsigned-byte 32) max))
+  (isa.mips::r5900-run cpu #xFFFFFFFF max))
+
 (defun ps2-run (insns-limit vblank-limit until)
   "run until INSNS-LIMIT instructions or VBLANK-LIMIT vertical blanks (0: none), the virtual
    clock UNTIL (cycles), the program's exit, an exception or a deadlock -> *RUN-STOP*"
@@ -121,7 +129,7 @@
                (n (if (intc-waiting-p)
                       1
                       (max 1 (min +slice+ room (if (= insns-limit 0) +slice+ (max 1 (- insns-limit *ee-insns*)))))))
-               (ran (isa.mips::r5900-run *ee* #xFFFFFFFF n)))
+               (ran (cpu-steps *ee* n)))
           (setq *ee-insns* (+ *ee-insns* ran) *ee-cycles* (+ *ee-cycles* (* ran +ee-cpi+))
                 *ee-retired-mark* (mips-retired *ee*))
           (let ((exc (mips-exc *ee*)))

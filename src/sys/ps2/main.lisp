@@ -34,7 +34,9 @@
 
 ;; the machine's state, for save states: the EE, the GS, the VUs, the kernel
 ;; and IOP HLE, the devices; RAM in guest memory
-(define-state :packages (:sys.ps2))
+(define-state :packages (:sys.ps2)
+              ;; the recompiler's code lines (mem.lisp), not the machine's
+              :except (sys.ps2::*code-lines* sys.ps2::*code-dirty* sys.ps2::*code-ndirty* sys.ps2::*code-overflow*))
 
 (defun apply-options ()
   (setq *fmt-verbose* (min *opt-log* 2) *kern-log* (wrap 32 *opt-log*)
@@ -53,6 +55,7 @@
   "a state was loaded: the options again, the video mode told again; the GS's memory on the device goes back to the
    machine's"
   (apply-options)
+  (rec-reset-if-any)
   (setq sys.ps2::*video-told* 0)
   (unless (= sys.ps2::*gs-mode* 0)
     (dotimes (p 512) (setf (aref sys.ps2::*gs-newer* p) 1 (aref sys.ps2::*gs-older* p) 0))
@@ -148,6 +151,11 @@
   (say 0 "ok frame " (udec sys.ps2::*vblanks*) " insns " (udec sys.ps2::*ee-insns*)
        " pictures " (udec sys.ps2::*pictures*) " threads " (udec (sys.ps2::thr-count))))
 
+;; the recompiler's counts (src/rec/ps2.lisp, REC-SUMMARY), in a build that has it
+(defmacro ps2-rec-summary ()
+  (let ((f (and (find-package :rec) (find-symbol "REC-SUMMARY" :rec))))
+    (and f (fboundp f) `(,f))))
+
 (defun machine-summary (real-us)
   (declare (type u64 real-us))
   (let ((g sys.ps2::*gsm*))
@@ -208,6 +216,8 @@
     (host-write-udec (if (= real-us 0) 0 (floor sys.ps2::*ee-insns* real-us)))
     (host-write-string " M instructions/s; last picture hash ")
     (host-write-hex (ps2-frame-hash) 16)
-    (host-newline)))
+    (host-newline)
+    (rec-say-summary)
+    (ps2-rec-summary)))
 
 (define-machine-entry)

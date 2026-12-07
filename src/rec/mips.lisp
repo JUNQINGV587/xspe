@@ -464,9 +464,10 @@
 ;;; skips it, NULLIFY). A delay slot that the interpreter runs gets the
 ;;; state after the branch's step first (npc the next pc, jmp the
 ;;; condition, bd 1, and with a load delay bt the condition: the R3000A's
-;;; Cause.BT), as the step expects in a delay slot. The Allegrex's step
-;;; (allegrex.lisp, ALX-SLOT-POST) leaves bd the condition, and slotk not 0
-;;; after a taken branch, which the slot's step turns into slota, the
+;;; Cause.BT), as the step expects in a delay slot; a model whose step
+;;; leaves bd jmp (the Allegrex, the R5900) gets bd the condition. The
+;;; Allegrex's step (allegrex.lisp, ALX-SLOT-POST) leaves slotk not 0 after
+;;; a taken branch, which the slot's step turns into slota, the
 ;;; branch's target: a native slot after a taken branch leaves slota the
 ;;; target (REC-BLOCK-END-PC).
 
@@ -508,7 +509,9 @@
          (pc64 (model-has-all (intern (symbol-name isa) :keyword) '(:pc64)))
          (delay (model-has-all (intern (symbol-name isa) :keyword) '(:load-delay)))
          ;; what no feature names: the Allegrex's delay slots (the header's)
-         (alx (string= (symbol-name isa) "ALLEGREX")))
+         (alx (string= (symbol-name isa) "ALLEGREX"))
+         ;; a CPU whose step leaves bd jmp, whether its branch was taken (exec.lisp): the Allegrex and the R5900
+         (bdjmp (or alx (string= (symbol-name isa) "R5900"))))
     (flet ((n (&rest parts) (apply #'mips-rec-name prefix parts))
            (cut (form) (if mask `(logand ,form ,mask) `(wrap 32 ,form))))
       (let ((branches (intern (format nil "*~A-BRANCHES*" (symbol-name prefix)) :rec))
@@ -619,20 +622,22 @@
                             (progn
                               ;; the state after the branch's step: npc the next pc, jmp the
                               ;; condition, bd 1 (with a load delay, bt the condition; the
-                              ;; Allegrex's bd the condition and slotk not 0 when taken)
+                              ;; Allegrex's and the R5900's bd the condition, the Allegrex's slotk
+                              ;; not 0 when taken)
                               (rec-x86-ctx (rec-form mov.r32.r/m32) 1 (rec-nnpc-off))
                               (rec-x86-ctx (rec-form mov.r/m8.r8) 1 (slot-offset isa.mips::mips isa.mips::jmp))
                               ,@(when delay
                                   '((rec-x86-ctx (rec-form mov.r/m8.r8) 1 (slot-offset isa.mips::mips isa.mips::bt))))
+                              ,@(when bdjmp
+                                  '((rec-x86-ctx (rec-form mov.r/m8.r8) 1 (slot-offset isa.mips::mips isa.mips::bd))))
                               ,@(when alx
-                                  '((rec-x86-ctx (rec-form mov.r/m8.r8) 1 (slot-offset isa.mips::mips isa.mips::bd))
-                                    ;; the step leaves slotk the kind (1 a jump, 2 a conditional branch); the
+                                  '(;; the step leaves slotk the kind (1 a jump, 2 a conditional branch); the
                                     ;; slot's step reads the kind only when the slot holds a branch, which a
                                     ;; block never does, and clears it, so the condition stands for it
                                     (rec-x86-ctx (rec-form mov.r/m8.r8) 1 (slot-offset isa.mips::mips isa.mips::slotk))))
                               (,next 0)
                               (rec-x86-ctx (rec-form mov.r/m32.r32) 0 (rec-npc-off))
-                              ,@(unless alx
+                              ,@(unless bdjmp
                                   '((rec-x86-ctx-imm (rec-form mov.r/m8.imm8) (slot-offset isa.mips::mips isa.mips::bd) 1)))
                               (setq *rec-no-sync* 1)
                               (rec-emit-fallback at i insn (,step-address insn))

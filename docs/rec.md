@@ -22,6 +22,7 @@
 * [The Allegrex on x86-64 (the PSP)](#the-allegrex-on-x86-64-the-psp)
 * [The RSP on x86-64 (the N64)](#the-rsp-on-x86-64-the-n64)
 * [The Gekko (the GameCube)](#the-gekko-the-gamecube)
+* [The R5900 on x86-64 (the PS2)](#the-r5900-on-x86-64-the-ps2)
 * [The PPU on IA-32 (the PS3 on MS-DOS)](#the-ppu-on-ia-32-the-ps3-on-ms-dos)
 * [A64 (the Switch and the Switch 2)](#a64-the-switch-and-the-switch-2)
 * [Next](#next)
@@ -1029,6 +1030,56 @@ MEM1 a block was read from drops the blocks at both its effective addresses
 before the next one runs, and so does a GX copy over it (`gx-copied`), the
 one a GPU host keeps in its images too. A run is the same recompiled and
 interpreted (`gc_rec_same`).
+
+## The R5900 on x86-64 (the PS2)
+
+Status: not complete. The PS2's build for x86-64 has this recompiler by
+default (`XSPE_MACHINE_REC mips`, the CPU `r5900`, the EE's core);
+`--interp`, or a build with `-DXSPE_MACHINE_INTERP=ON`, interprets. On
+IA-32 the PS2 interprets (the MIPS map there holds the VR4300's registers
+only). The IOP's R3000A, the vector units and the GS stay interpreted.
+
+The glue is the other MIPS models', `src/rec/mips.lisp`, and the PS2's own
+part is `src/rec/ps2.lisp`. The EE's time is its instructions (a slice of
+them at a fixed cost each, `src/sys/ps2/run.lisp`), so a block runs only
+where it fits in what is left of the slice, and a recompiled run is the
+interpreted one instruction for instruction.
+
+| Part | Where |
+|---|---|
+| the pair: the VR4300's terms, a GPR's low 64 bits a host register; the high 64 (`gprhi`) are never read or written natively: the multimedia instructions that use them, LQ and SQ call the interpreter (PLZCW, of the low 64 bits only, is native) | `src/isel/mipsx86.lisp` (`define-mips-rec-host :x86 :r5900`), `src/rec/mipsx86m.lisp` |
+| branches as the VR4300's; a delay slot the interpreter runs gets bd the condition (the step leaves bd jmp: `rec-mips-bd-jmp-if`) | `rec-emit-one` |
+| loads from RAM: the address a plan, aligned, through the segments 00000000h and 20000000h (bits 31, 30 and 28 clear: any of RAM's mirrors there), a load from guest memory at the address AND 1FFFFFFh; the scratchpad, the registers and the other segments through the interpreter in the block | `mips-load-info`, ps2.lisp's `rec-mem-read` |
+| a block starts from RAM through 00000000h or kseg0, outside a delay slot, with no VU0 program waiting (VCALLMS: the next read of the bus runs it); an interpreted instruction that starts one leaves the block | `rec-phys`, `rec-may-run-p`, `rec-step` |
+| the clock in a slice: the step counts each instruction in `mips-retired`, which the machine's clock reads in the middle of a slice (a timer's register, COP0's Count); before each instruction the interpreter runs in a block, and at its end, the count is the block's start's plus the instructions before it | `rec-step`, `sys.ps2::cpu-steps` |
+| the slice: a block runs only when its length fits in what is left, so the events, interrupts and the IOP come between the same two instructions | `sys.ps2::cpu-steps` (run.lisp, redefined by ps2.lisp) |
+| code written in RAM drops the blocks that can hold it, per 256-byte line: every writer of guest memory in `sys.ps2` (its `mem-write`, `guest-move`, `guest-zero`, `iso-read-raw`, which shadow core's and lib's: the EE's stores, DMA, the IPU, the SIF, the IOP's modules, the kernel's calls, the disc); a block's store into one leaves it | `src/sys/ps2/mem.lisp` (`code-write`), `rec-code-check` |
+
+**Coverage** (`isel_r5900x86`, every plan proved by SAT): 38 of 42
+instructions with one GPR result: ADD ADDI ADDU ADDIU SUB SUBU AND OR XOR
+NOR ANDI ORI XORI LUI SRL SRLV SLT SLTU SLTI SLTIU DADD DADDU DADDI DADDIU
+DSUB DSUBU DSLL DSRL DSRA DSLL32 DSRL32 DSRA32 DSLLV DSRLV DSRAV MOVN MOVZ
+PLZCW; not covered: SLL, SRA, SLLV, SRAV (as the VR4300's). The
+emitters take the 32 without an overflow trap, and those that cannot trap
+take no code in their forms to r0 (`mips-r0-noop`). Also proved: the 16
+branch conditions (likely ones and those that link; J and JAL need none;
+BC1FL and BC1TL not covered) and 7 loads (LB LBU LH LHU LW LWU LD: the
+address, the value and the address error). Natively, 57 of the CPU's 125
+instructions; stores, LWL LWR LDL LDR, LQ and SQ, JR and JALR (outside a
+block), SYSCALL and BREAK, the multipliers, the other multimedia instructions,
+the FPU, COP0 and VU0's macro mode call the interpreter.
+
+**Tests.** `rec_r5900_ps2` (a PS2 build): random programs of 48
+instructions (the covered ones, loads from RAM, its uncached mirror, the
+scratchpad and RAM through 30000000h, aligned and not, stores, LWL LWR LDL
+LDR, LQ and SQ, the two multipliers, PADDW PCPYLD PCPYUD, MTSA and MFSA,
+MFC0 of Count (the clock read in the middle of a slice), overflows,
+forward branches and jumps, likely ones too), each run for 6000
+instructions or to its first exception by the machine's `cpu-steps`, a
+loop that rewrites its own code, and an address error in the delay slot
+of a branch not taken, then taken: the recompiled machine ends in the
+interpreted machine's state (the high halves, the second pipeline's HI
+and LO, SA, bd and the instructions retired included).
 
 ## The PPU on IA-32 (the PS3 on MS-DOS)
 
