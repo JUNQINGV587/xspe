@@ -17,8 +17,7 @@ foreach(t a b)
     file(WRITE ${OUT}/tree-${t}/kit.c "#include \"rt.h\"\n#include \"lim.h\"\nint kit(void) { return RT + LIM; }\n")
     file(CREATE_LINK ${OUT}/src-${t}/rt ${OUT}/tree-${t}/resolute SYMBOLIC)
 endforeach()
-set(ENV{CCACHE_DIR} ${OUT}/ccache)
-unset(ENV{CCACHE_BASEDIR})
+set(ENV{CCACHE_DIR} ${OUT}/ccache) # for ccache --print-stats here; the compiles take it from the launcher
 
 # compile(tree rt): tree's kit.c with the sources' headers at RT, through the launcher; <tree>_hit says
 # whether ccache gave the object (its count of hits went up)
@@ -35,7 +34,7 @@ function(hits var)
 endfunction()
 function(compile t rt)
     set(tree ${OUT}/tree-${t})
-    xspe_ccache_launcher(launcher ${CCACHE} ${tree})
+    xspe_ccache_launcher(launcher ${CCACHE} ${tree} ${OUT}/ccache)
     hits(before)
     execute_process(COMMAND ${launcher} ${cc} -I${rt} -I${tree}/gen -MD -MT kit.c.o -MF kit.c.o.d -o kit.c.o -c ${tree}/kit.c
         WORKING_DIRECTORY ${tree} OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)

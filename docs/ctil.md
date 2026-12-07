@@ -186,9 +186,9 @@ The C that ctil emits is compiled through ccache when it is installed
 base directory is the build tree, and `kit.c`'s compile names no path outside
 it (the resolutes' headers by the link `<build>/resolute`), so a tree whose
 `kit.c` and headers hold the bytes another tree compiled takes its
-`kit.c.o`. ccache's folder is its own (`CCACHE_DIR` of the environment at
-configure time, kept for the builds). `build_ccache` tests the launcher on
-two trees.
+`kit.c.o`. `XSPE_CCACHE_DIR` is ccache's folder for the build: empty for
+`CCACHE_DIR` of the environment at the first configure, else ccache's own;
+or an absolute path. `build_ccache` tests the launcher on two trees.
 
 ## Usage
 

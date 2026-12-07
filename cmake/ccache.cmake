@@ -8,20 +8,19 @@
 # The launcher gives ccache the build tree as its base directory, so that a compilation whose paths are
 # all in the tree reads the same in every tree: kit.c's, the costliest of a build, is one (cmake/kit.cmake
 # gives it the resolutes' headers by a link in the tree), and a new tree of sources another tree built takes
-# kit.c.o. A CCACHE_BASEDIR of the environment at configure time stays instead, and a CCACHE_DIR there is
-# kept for the builds (as XSPE_SEARCH_CACHE and XSPE_CTIL_CACHE take theirs): else ccache's own folder.
-# With debug information ccache keeps a tree's objects for that tree (its hash_dir): the objects name it.
+# kit.c.o. With debug information ccache keeps a tree's objects for that tree (its hash_dir): the objects
+# name it.
+# XSPE_CCACHE_DIR: ccache's folder for this build, as XSPE_SEARCH_CACHE and XSPE_CTIL_CACHE name theirs.
+#   (empty)        the environment variable CCACHE_DIR at the first configure when it is set, else ccache's
+#                  own (its configuration's, ~/.cache/ccache)
+#   /an/abs/path   that folder; any other value stops the configure, named
 
-# xspe_ccache_launcher(<out> <ccache> <build tree>): the compiler launcher of a build in <build tree>
-function(xspe_ccache_launcher out ccache tree)
-    set(env)
-    if(DEFINED ENV{CCACHE_BASEDIR})
-        list(APPEND env "CCACHE_BASEDIR=$ENV{CCACHE_BASEDIR}")
-    else()
-        list(APPEND env "CCACHE_BASEDIR=${tree}")
-    endif()
-    if(DEFINED ENV{CCACHE_DIR})
-        list(APPEND env "CCACHE_DIR=$ENV{CCACHE_DIR}")
+# xspe_ccache_launcher(<out> <ccache> <build tree> <ccache's folder, or empty>): the compiler launcher of a
+# build in <build tree>
+function(xspe_ccache_launcher out ccache tree dir)
+    set(env "CCACHE_BASEDIR=${tree}")
+    if(dir)
+        list(APPEND env "CCACHE_DIR=${dir}")
     endif()
     set(${out} ${CMAKE_COMMAND} -E env ${env} ${ccache} PARENT_SCOPE)
 endfunction()
@@ -30,6 +29,12 @@ endfunction()
 macro(xspe_ccache_setup)
     set(XSPE_CCACHE "" CACHE STRING
         "compile through ccache (empty: when it is installed and no CMAKE_C_COMPILER_LAUNCHER is set; ON; OFF)")
+    set(XSPE_CCACHE_DIR "$ENV{CCACHE_DIR}" CACHE STRING
+        "ccache's folder for this build (empty: the environment's CCACHE_DIR at the first configure, else ccache's own)")
+    if(XSPE_CCACHE_DIR AND NOT IS_ABSOLUTE "${XSPE_CCACHE_DIR}")
+        message(FATAL_ERROR "XSPE_CCACHE_DIR=${XSPE_CCACHE_DIR} is not an absolute path (empty takes the "
+            "environment's CCACHE_DIR at the first configure, else ccache's own folder)")
+    endif()
     set(xspe_ccache "")
     if(NOT XSPE_CCACHE STREQUAL "" AND NOT XSPE_CCACHE STREQUAL "ON" AND NOT XSPE_CCACHE STREQUAL "OFF")
         message(FATAL_ERROR "XSPE_CCACHE=${XSPE_CCACHE} is none of ON, OFF and empty (empty: through ccache when "
@@ -48,7 +53,7 @@ macro(xspe_ccache_setup)
         if(XSPE_CCACHE_PROGRAM)
             set(xspe_ccache ${XSPE_CCACHE_PROGRAM})
             # not in the cache: a later configure sets it again, and one given on the command line stays the user's
-            xspe_ccache_launcher(CMAKE_C_COMPILER_LAUNCHER ${xspe_ccache} ${CMAKE_BINARY_DIR})
+            xspe_ccache_launcher(CMAKE_C_COMPILER_LAUNCHER ${xspe_ccache} ${CMAKE_BINARY_DIR} "${XSPE_CCACHE_DIR}")
             list(JOIN CMAKE_C_COMPILER_LAUNCHER " " xspe_ccache_text)
             message(STATUS "ccache: ${xspe_ccache_text}")
         elseif(XSPE_CCACHE STREQUAL "ON")
