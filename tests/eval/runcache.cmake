@@ -6,7 +6,8 @@
 # (in a worker too), a file opened or probed that reads another way do not, and each is kept beside the
 # other. A run that fails or that writes a file is not kept and says why; a result that differs from the
 # one kept for the same inputs, a result cut short and a folder that is none are errors that name their
-# values; over --cache-max the result taken or kept longest ago goes.
+# values; a file that takes stdout is whole when ctil ends; over --cache-max the result taken or kept
+# longest ago goes.
 # cmake -DCTIL=<ctil> -DMOVED=<ctil_moved> "-DCORE=<src/core files>" -DOUT=<dir> -P runcache.cmake
 cmake_minimum_required(VERSION 3.28)
 file(REMOVE_RECURSE ${OUT})
@@ -340,6 +341,18 @@ refused("a result cut short" "the run cache's ${runs} is not whole \\(21 bytes, 
 file(WRITE ${runs} "something else\n")
 refused("a result that is none" "the run cache's ${runs} does not start as a result of this ctil's cache"
     ARGS --eval --cache ${OUT}/cut ${OUT}/quiet.lisp)
+
+# ---- stdout to a file: the file is whole when ctil ends, kept or taken (the copy ends before ctil does) ----
+file(MAKE_DIRECTORY ${OUT}/tofile)
+foreach(pass kept taken)
+    execute_process(COMMAND ${CTIL} --eval --cache ${OUT}/tofile ${OUT}/big.lisp
+        OUTPUT_FILE ${OUT}/big-${pass}.txt ERROR_VARIABLE err RESULT_VARIABLE rc)
+    file(SIZE ${OUT}/big-${pass}.txt size)
+    if(NOT rc EQUAL 0 OR NOT size EQUAL 700001 OR NOT err MATCHES "run cache")
+        message(FATAL_ERROR "stdout to a file, ${pass}: exit ${rc}, ${size} bytes in the file, not 700001; stderr '${err}'")
+    endif()
+endforeach()
+message("stdout to a file: 700001 bytes there when ctil ends, kept and taken")
 
 # ---- --cache-max: over 2 MiB of results the one taken or kept longest ago goes ----
 file(REMOVE_RECURSE ${OUT}/small)
