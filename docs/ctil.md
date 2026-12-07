@@ -133,7 +133,8 @@ besides: an environment value, a file that it opens, loads or probes.
   the run's key: ctil as the input digest has it, `--eval` or `--emit`, the
   resolutes and the prefix, and of each file its bytes and its name after the
   last `/` (the emitted C says `name:line` where a check may fail). The
-  folders of the files are no input.
+  folders of the files are no input. The key also holds the environment
+  values ctil's own C reads, `CTIL_GC_STATS` and `CTIL_GC_STRESS`.
 * `DIR/<key>.inputs` lists, for each run kept under the key, what that run
   read besides (a line for each: its kind, how it read, its name) and the
   name of its result. `DIR/<result>.run` is a result: the emitted file, then
@@ -151,9 +152,29 @@ besides: an environment value, a file that it opens, loads or probes.
 * A run that names a folder of its files in what it gives (a warning's
   `path:line`) is kept for the runs started with the same paths alone:
   another tree runs its own and is kept beside it.
-* `CTIL_WORKERS` is no input, and what the workers read is noted as what
-  ctil reads. What `%cache-read` reads is none either: a run that is taken
-  writes nothing to the search cache.
+* What a run reads that is in neither, and why it cannot change the bytes:
+  * `CTIL_WORKERS`: the plans are the same with any count (`isel_workers`),
+    and what the workers read is noted as what ctil reads.
+  * The clock (`get-internal-real-time`): it bounds a plan search, and a
+    search past its limit ends the run with an error, which is never kept;
+    and it times the proofs under `KIT_PROVE_TIMES`, an environment value the
+    Lisp reads, so one in the run's list.
+  * What `%cache-read` reads: a kept search is the search's own result
+    (`isel_searchcache`). A run that is taken writes nothing to the search
+    cache.
+  * The folders of the files it was started with, unless the run names one
+    in what it gives (below).
+  * The process: its id names temporary files only; objects are indices
+    into containers, never addresses, and STOKE's chains start from fixed
+    seeds.
+  * The host's CPU reaches ctil as a file (`gen/hostcpu.lisp`), and ctil
+    compiled for it is another binary: both in the key.
+* The folder of the search cache is in the list of a run that searches
+  (`XSPE_SEARCH_CACHE`, an environment value the Lisp reads): trees that
+  share the run cache share the search cache too, or the runs that search
+  are kept apart.
+* The Vulkan device of STOKE's chains (`XSPE_STOKE_GPU`) is in the list of a
+  run that asks it anything, by what the device says of itself.
 * Two runs with the same inputs give the same bytes. A result that differs
   from the one kept under its name (the file, or stdout) stops ctil with
   both named: the second is left in `DIR/<result>.differs`.

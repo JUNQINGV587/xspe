@@ -516,6 +516,7 @@ int runcache_notes(void); /* whether this run's inputs are noted for the cache *
 void runcache_note_load(const char *path, const void *bytes, size_t n, const char *hex);
 void runcache_note(const char *kind, const char *name, const char *state);
 void runcache_wrote(const char *path); /* the Lisp opened PATH for writing: the run is not kept */
+void runcache_note_gpu(void); /* the Lisp asked STOKE's Vulkan device something: an input of the run */
 extern const char *ctil_argv0; /* the path ctil was started by (main.c) */
 void worker_fail(const char *msg); /* in a worker: send MSG to ctil and end; else nothing */
 L std_output(void);

@@ -5,9 +5,10 @@
  *   ctil --emit OUT.c --cache DIR [--cache-max MIB] ...
  *
  * What a run gives (what it prints on both streams, and the file --emit writes) follows from ctil
- * itself, the mode and its options, the bytes of the files it was started with, and whatever the Lisp
- * reads besides: an environment value, a file it opens, loads or probes. The first four are known before
- * anything is evaluated, and their digest is the run's key. DIR holds:
+ * itself, the mode and its options, the bytes of the files it was started with, the environment values
+ * ctil's own C reads (CTIL_GC_STATS, CTIL_GC_STRESS), and whatever the Lisp reads besides: an environment
+ * value, a file it opens, loads or probes. All but the last are known before anything is evaluated, and
+ * their digest is the run's key. DIR holds:
  *
  *   <key>.inputs     for each run kept under the key, what that run read besides (a line for each: its
  *                    kind, how it read, its name) and the name of its result
@@ -33,6 +34,7 @@
  */
 #define _POSIX_C_SOURCE 200809L /* fork, pipe, poll, dup2, opendir, futimens: ctil is C99 */
 #include "lisp.h"
+#include "stoke.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -74,6 +76,7 @@ void runcache_note_load(const char *path, const void *bytes, size_t n, const cha
 }
 void runcache_note(const char *kind, const char *name, const char *state) { (void)kind, (void)name, (void)state; }
 void runcache_wrote(const char *path) { (void)path; }
+void runcache_note_gpu(void) {}
 
 #else
 
@@ -215,6 +218,17 @@ typedef struct {
 	char *kind, *state, *name; /* into the text they were read from */
 } note;
 
+/* the Vulkan device STOKE's chains would run on, by what it says of itself (stoke_vk.c) */
+static void gpu_state(char state[65])
+{
+	char info[128], text[160];
+	int ok;
+	info[0] = 0;
+	ok = ctil_stoke_vk_available(info, sizeof info);
+	snprintf(text, sizeof text, "%d %s", ok, info);
+	hex_of(text, strlen(text), state);
+}
+
 /* how NAME reads now, as runcache_note's callers say it */
 static void state_now(const char *kind, const char *name, char state[65])
 {
@@ -232,6 +246,8 @@ static void state_now(const char *kind, const char *name, char state[65])
 		else
 			strcpy(state, "none");
 		free(p);
+	} else if (!strcmp(kind, "gpu")) {
+		gpu_state(state);
 	} else if (!strcmp(kind, "paths")) {
 		strcpy(state, rc.paths_hex);
 	} else if (!strcmp(kind, "probe")) {
@@ -320,6 +336,16 @@ void runcache_note_load(const char *path, const void *bytes, size_t n, const cha
 }
 
 void runcache_wrote(const char *path) { runcache_note("wrote", path, "-"); }
+
+/* the Lisp asked the Vulkan device something (what it is, or to run STOKE's chains): an input of the run */
+void runcache_note_gpu(void)
+{
+	char state[65];
+	if (!rc.on)
+		return;
+	gpu_state(state);
+	runcache_note("gpu", "the Vulkan device of STOKE's chains", state);
+}
 
 /* ---- a kept result ---- */
 
@@ -568,6 +594,8 @@ static int open_tmp(const char *path, int flags)
 	return fd;
 }
 
+static const char *const own_env[] = {"CTIL_GC_STATS", "CTIL_GC_STRESS"};
+
 int runcache_take(const char *dir, long max_mib, const char *mode, const char *out, const char *resolutes,
 		  const char *prefix, int nfiles, char **files)
 {
@@ -589,6 +617,13 @@ int runcache_take(const char *dir, long max_mib, const char *mode, const char *o
 	add_bytes(&s, mode, strlen(mode));
 	add_bytes(&s, resolutes, strlen(resolutes));
 	add_bytes(&s, prefix, strlen(prefix));
+	/* the environment values ctil's own C reads and a run's output may show (obj.c: each collection printed,
+	 * collections forced); CTIL_WORKERS is none, the output is the same with any count */
+	for (i = 0; i < (int)(sizeof own_env / sizeof *own_env); i++) {
+		const char *v = getenv(own_env[i]);
+		add_bytes(&s, v ? "set" : "not set", v ? 3 : 7);
+		add_bytes(&s, v ? v : "", v ? strlen(v) : 0);
+	}
 	rc.loaded = s;
 	ctil_sha_init(&paths);
 	rc.files = malloc((size_t)nfiles * sizeof *rc.files);

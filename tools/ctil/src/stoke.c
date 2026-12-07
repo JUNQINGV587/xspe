@@ -947,6 +947,7 @@ DEF(p_stoke_gpu_info)
 	(void)form;
 	info[0] = '\0';
 	ok = ctil_stoke_vk_available(info, sizeof info);
+	runcache_note_gpu(); /* an input of the run (runcache.c) */
 	return cons(BOOL(ok), mk_str(info, strlen(info)));
 }
 
@@ -1030,6 +1031,8 @@ DEF(p_stoke_search)
 		else
 			backend_req = CTIL_STOKE_REQ_CPU;
 	}
+	if (backend_req != CTIL_STOKE_REQ_CPU)
+		runcache_note_gpu(); /* the device runs the chains, or says it cannot: an input of the run (runcache.c) */
 
 	cfg.nt = 0;
 	for (cur = tests; CONSP(cur) && cfg.nt < CTIL_ST_MAXT; cur = CDR(cur)) {

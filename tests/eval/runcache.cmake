@@ -3,8 +3,8 @@
 # run without one gives, byte for byte, when it is kept and when it is taken (--eval's streams, --emit's
 # file); a run that is taken evaluates nothing; the same bytes in another folder, and the ctil of another
 # tree (ctil_moved), take it; a changed byte, another file name, another option, an environment value read
-# (in a worker too), a file opened or probed that reads another way do not, and each is kept beside the
-# other. A run that fails or that writes a file is not kept and says why; a result that differs from the
+# (in a worker too, or by ctil's own C), a file opened or probed that reads another way do not, and each is
+# kept beside the other; STOKE's Vulkan device is listed for a run that asks it. A run that fails or that writes a file is not kept and says why; a result that differs from the
 # one kept for the same inputs, a result cut short and a folder that is none are errors that name their
 # values; a file that takes stdout is whole when ctil ends; over --cache-max the result taken or kept
 # longest ago goes.
@@ -178,6 +178,15 @@ run(r ENV XSPE_RUNCACHE_PROBE=y ARGS --eval --cache ${C} ${OUT}/quiet.lisp)
 check("an environment value not read, another value" r TAKEN NO quiet)
 run(r ENV CTIL_WORKERS=3 ARGS --eval --cache ${C} ${OUT}/quiet.lisp)
 check("CTIL_WORKERS, another value" r TAKEN NO quiet)
+# the environment values ctil's own C reads are in the key: a run that prints each collection is another run
+run(stats ENV CTIL_GC_STATS=1 ARGS --eval ${OUT}/quiet.lisp)
+run(r ENV CTIL_GC_STATS=1 ARGS --eval --cache ${C} ${OUT}/quiet.lisp)
+check("CTIL_GC_STATS set" r KEPT YES stats)
+run(stress ENV CTIL_GC_STRESS=300 ARGS --eval ${OUT}/quiet.lisp)
+run(r ENV CTIL_GC_STRESS=300 ARGS --eval --cache ${C} ${OUT}/quiet.lisp)
+check("CTIL_GC_STRESS set" r KEPT YES stress)
+run(r ARGS --eval --cache ${C} ${OUT}/quiet.lisp)
+check("neither set again" r TAKEN NO quiet)
 
 file(WRITE ${OUT}/data.txt "one\n")
 run(one ARGS --eval ${OUT}/open.lisp)
@@ -203,6 +212,22 @@ check("... then there" r KEPT YES there)
 if(there_out STREQUAL missing_out)
     message(FATAL_ERROR "the probe gives '${there_out}' with and without its file")
 endif()
+
+# the Vulkan device of STOKE's chains, once the Lisp asks it anything: in the list of what the run read
+file(WRITE ${OUT}/gpu.lisp "(format t \"asked: ~:[no answer~;an answer~]~%\" (consp (%stoke-gpu-info)))
+(%cache-write \"${OUT}/ran.txt\" \"ran\")\n")
+file(REMOVE_RECURSE ${OUT}/gpu)
+file(MAKE_DIRECTORY ${OUT}/gpu)
+run(gpu ARGS --eval ${OUT}/gpu.lisp)
+run(r ARGS --eval --cache ${OUT}/gpu ${OUT}/gpu.lisp)
+check("a run that asks STOKE's Vulkan device" r KEPT YES gpu)
+file(GLOB lists ${OUT}/gpu/*.inputs)
+file(READ ${lists} text)
+if(NOT text MATCHES "\ngpu\t[0-9a-f]+\tthe Vulkan device of STOKE's chains\n")
+    message(FATAL_ERROR "the run that asked the device lists no device among what it read: '${text}'")
+endif()
+run(r ARGS --eval --cache ${OUT}/gpu ${OUT}/gpu.lisp)
+check("... again, the same device" r TAKEN NO gpu)
 
 # an environment value that only the workers read
 run(wx ENV XSPE_RUNCACHE_PROBE=x CTIL_WORKERS=2 ARGS --eval ${CORE} ${OUT}/workers.lisp)
