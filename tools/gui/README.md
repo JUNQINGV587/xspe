@@ -7,7 +7,9 @@ program builds `kit.<console>.<model>.<mode>` with the system's `cc`. The log
 shows each command it runs and that command's output while the build runs.
 
 It is one C99 program, built by the system's `cc` with plain Xlib. It does
-not use Motif or any other toolkit. It draws in Motif's style itself.
+not use Motif or any other toolkit. It draws in Motif's style itself. The
+same program also runs on MS-DOS, on the VGA's 320x200 screen (see
+[On MS-DOS](#on-ms-dos)).
 
 ```sh
 cd tools/gui && make        # POSIX make; X11 from /usr/local, /usr/X11R6 or /opt/X11
@@ -143,7 +145,7 @@ gui --build MACHINE [MODE] [--src DIR] [--out DIR] [--jobs N] [--vk-limits spec|
 gui --list [--src DIR]                      the consoles and their modes
 gui --describe MACHINE [MODE] [--src DIR]   the Components pane as text
 gui --shot FILE.ppm [--tab welcome|kits|explore] [--angle RAD] [--machine M] [--mode M]
-    [--kit PATH] [--translate] [--log FILE] [--size WxH]
+    [--kit PATH] [--translate] [--log FILE] [--size WxH] [--vga]
 gui -P SCRIPT | -E COMMAND...               the build's own `cmake -P` and `cmake -E`
 ```
 
@@ -159,10 +161,62 @@ drawing code as the window. It has these options:
 - `--log` fills the log pane from a file.
 - `--translate` presses Translate (on the kit given with `--kit`) and waits
   for the kit's answer.
+- `--vga` draws the DOS screen instead: 320x200, 8x8 letters, and the 256
+  colours the VGA shows. The letters are misc-fixed's 5x8 in 8x8 cells,
+  as a stand-in for the BIOS font that DOS uses.
+
 Convert the result with `pnmtopng`. `--configure-only` runs the CMake files
 and prints what they decided: the Lisp files in their order, the kit's C
 sources and the ctil command. You can compare that output with a real
 `cmake` configure.
+
+## On MS-DOS
+
+The window has two back ends behind `plat.h`. Both draw the same picture
+with the same code (`draw.c`); a back end only shows the picture and
+reads the input.
+
+- `xwin.c` is X11's: a window of any size, the picture sent with
+  XPutImage.
+- `vga.c` is MS-DOS's, for a DJGPP program under a DPMI host (CWSDPMI or
+  HDPMI32). It uses these:
+  - The screen: VGA mode 13h, 320x200 in 256 colours.
+  - The letters: the BIOS's own 8x8 font, read with int 10h AX=1130h.
+  - The input: the mouse through the int 33h driver, the keys through
+    int 16h.
+
+  The facts are in [DOSVGA] and are not checked yet.
+
+On the 320x200 screen the GUI uses a small layout:
+
+- There is one font, 8x8, with no bold: the BIOS font as it is.
+- Shadows are 1 dot wide and scroll bars 9 dots.
+- Margins are a few dots.
+- The words are shorter (HLE, MLE, LLE; "Vulkan:").
+- The Mode frame has two rows.
+- Buttons are as wide as their labels.
+- Frame titles are cut at the frame's width.
+
+The look is still Motif's. The palette holds these colours:
+
+- The GUI's own colours, exactly.
+- A 6x6x6 cube.
+- Greys.
+
+Any other colour (the spacecraft's shading) goes to the nearest entry,
+through a table of 32768 cells, 5 bits a channel.
+
+```sh
+make dos        # gui.exe, with i586-pc-msdosdjgpp-gcc (`make dos DJGPP=...` for another)
+```
+
+`make dos` builds `gui.exe`, but it is not tested:
+
+- There is no DJGPP compiler on the machine this was written on.
+  `vga.c` was only checked for syntax, against stand-in headers.
+- On DOS a build cannot run yet. The window starts its children with
+  `fork()`, and DOS has none. Build and Translate report that they could
+  not start.
 
 ## How a kit is built without CMake
 
@@ -241,9 +295,12 @@ libraries, and custom commands and targets.
 | File | What it is |
 |---|---|
 | `gui.c` | The window and its tabs, the editor, the input, the program's options, and the children (the build, the explorer's kit) |
+| `plat.h` | What a back end gives the window: the screen, the events, the time |
+| `xwin.c` | The X11 back end |
+| `vga.c` | The MS-DOS back end: DJGPP, DPMI, VGA mode 13h, int 33h, int 16h |
 | `voyager.c`, `voyager.h` | Voyager 1 in 3D, drawn by the CPU |
 | `asmhl.c`, `asmhl.h` | The assembly highlighter |
-| `draw.c`, `draw.h`, `font.h` | Drawing into memory: Motif's shadows, frames, radio buttons and arrows, the letters, PPM |
+| `draw.c`, `draw.h`, `font.h` | Drawing into memory: Motif's shadows, frames, radio buttons and arrows, the letters, the small mode, the VGA palette, PPM |
 | `mach.c`, `mach.h` | The consoles and their components, read from the tree; the kit's name |
 | `cmk.c`, `cmk.h` | The CMake reader and `-P`/`-E` ([CMAKE]); SHA-512 for `file(SHA512)` ([FIPS180]) |
 | `rx.c`, `rx.h` | CMake's regular expressions, with CMake's matching: the first alternative that matches wins, not the longest as in POSIX |

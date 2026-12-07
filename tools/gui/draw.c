@@ -5,10 +5,35 @@
 #include "font.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
-int font_w(int font) { return font == FONT_B ? FONT_BOLD_W : FONT_REGULAR_W; }
-int font_h(int font) { return font == FONT_B ? FONT_BOLD_H : FONT_REGULAR_H; }
+static int small;
+static const unsigned char *rom8;
+
+void draw_small(int on, const unsigned char *font8)
+{
+	small = on;
+	rom8 = font8;
+}
+
+int draw_is_small(void) { return small; }
+int draw_bevel(void) { return small ? 1 : 2; }
+int draw_sb(void) { return small ? 9 : 16; }
+
+int font_w(int font) { return small ? 8 : font == FONT_B ? FONT_BOLD_W : FONT_REGULAR_W; }
+int font_h(int font) { return small ? 8 : font == FONT_B ? FONT_BOLD_H : FONT_REGULAR_H; }
+
+/* the rows of character CH in the small mode's font */
+static const unsigned char *glyph8(unsigned char ch, unsigned char tmp[8])
+{
+	if (rom8 && ch < 128)
+		return rom8 + 8 * ch;
+	const unsigned char *g = font_small[ch - 32];
+	for (int i = 0; i < 8; i++)
+		tmp[i] = (unsigned char)(g[i] >> 1); /* a dot in from the cell's left, as the ROM's letters sit */
+	return tmp;
+}
 
 int text_width(const char *s, int n, int font)
 {
@@ -77,9 +102,13 @@ void cv_frame(Canvas *c, Rect r, const char *title)
 	cv_rect(c, (Rect){in.x, in.y, in.w - 1, in.h - 1}, C_BOTTOM);
 	cv_rect(c, (Rect){in.x + 1, in.y + 1, in.w - 1, in.h - 1}, C_TOP);
 	if (title && *title) {
-		int tw = text_width(title, -1, FONT_B);
+		/* as many of the title's letters as the frame has room for */
+		int n = (int)strlen(title), room = (r.w - 22) / font_w(FONT_B);
+		if (n > room)
+			n = room > 0 ? room : 0;
+		int tw = text_width(title, n, FONT_B);
 		cv_fill(c, r.x + 8, ty - 1, tw + 6, 3, C_BG);
-		cv_text(c, r.x + 11, r.y, title, -1, FONT_B, C_TEXT);
+		cv_text(c, r.x + 11, r.y, title, n, FONT_B, C_TEXT);
 	}
 }
 
@@ -94,16 +123,19 @@ int cv_text(Canvas *c, int x, int y, const char *s, int n, int font, uint32_t co
 			ch = ' ';
 		if (ch < 32 || ch > 126)
 			ch = '?';
-		const unsigned char *g = font == FONT_B ? font_bold[ch - 32] : font_regular[ch - 32];
+		unsigned char tmp[8];
+		const unsigned char *g = small ? glyph8(ch, tmp) : font == FONT_B ? font_bold[ch - 32] : font_regular[ch - 32];
 		int gx = x + k * w;
 		if (gx >= c->clip.x + c->clip.w)
 			break;
 		if (gx + w <= c->clip.x)
 			continue;
-		for (int j = 0; j < h; j++)
+		for (int j = 0; j < h; j++) {
+			unsigned row = g[j];
 			for (int i = 0; i < w; i++)
-				if (g[j] & 0x80 >> i)
+				if (row & 0x80u >> i)
 					dot(c, gx + i, y + j, col);
+		}
 	}
 	return n * w;
 }
@@ -149,6 +181,88 @@ void cv_arrow(Canvas *c, Rect r, int dir, int pressed)
 			dot(c, x, y, col);
 		}
 	}
+}
+
+/* ---- the VGA palette ---- */
+
+static uint32_t pal[256];
+static int nexact;
+
+/* 0 to NEXACT-1: the colours the GUI draws with, exactly (draw.h's, the tabs', the editor's, the sky's,
+   asmhl.c's); then greys up to 31; 32 to 247 a 6x6x6 cube; 248 to 255 more greys */
+const uint32_t *pal_vga(void)
+{
+	if (nexact)
+		return pal;
+	static const uint32_t exact[] = {C_BG,	   C_TOP,    C_BOTTOM, C_TROUGH, C_FIELD,  C_TEXT,   C_GREY,
+					 C_SELECT, C_SELTEXT, C_CMD,   C_STATUS, C_ERROR,  C_WARN,   C_RADIO,
+					 0xb4b4b4, 0x303030,  0xe6e6e6, 0x05070e, 0x5a7a5a, 0x8a1a1a, 0x6a6a6a,
+					 0x10307a, 0x1a6a6a,  0x6a2a8a, 0xa05000, 0x2a7a2a, 0x8a8a8a};
+	nexact = (int)(sizeof exact / sizeof *exact);
+	for (int i = 0; i < nexact; i++)
+		pal[i] = exact[i];
+	for (int r = 0; r < 6; r++)
+		for (int g = 0; g < 6; g++)
+			for (int b = 0; b < 6; b++)
+				pal[32 + 36 * r + 6 * g + b] = (uint32_t)(r * 51) << 16 | (uint32_t)(g * 51) << 8 | (uint32_t)(b * 51);
+	int ng = 32 - nexact + 8;
+	for (int k = 0; k < ng; k++) {
+		uint32_t v = (uint32_t)(255 * (k + 1) / (ng + 1));
+		int at = k < 32 - nexact ? nexact + k : 248 + (k - (32 - nexact));
+		pal[at] = v << 16 | v << 8 | v;
+	}
+	return pal;
+}
+
+static long dist(uint32_t a, uint32_t b)
+{
+	long dr = (long)(a >> 16 & 0xff) - (long)(b >> 16 & 0xff), dg = (long)(a >> 8 & 0xff) - (long)(b >> 8 & 0xff),
+	     db = (long)(a & 0xff) - (long)(b & 0xff);
+	return dr * dr + dg * dg + db * db;
+}
+
+unsigned char pal_index(uint32_t rgb)
+{
+	pal_vga();
+	rgb &= 0xffffff;
+	for (int i = 0; i < nexact; i++)
+		if (pal[i] == rgb)
+			return (unsigned char)i;
+	/* the cube's nearest corner, or a grey when one is nearer */
+	int r = (int)(rgb >> 16 & 0xff), g = (int)(rgb >> 8 & 0xff), b = (int)(rgb & 0xff);
+	int best = 32 + 36 * ((r + 25) / 51) + 6 * ((g + 25) / 51) + (b + 25) / 51;
+	long bd = dist(rgb, pal[best]);
+	for (int i = nexact; i < 256; i++) {
+		if (i == 32)
+			i = 248;
+		long d = dist(rgb, pal[i]);
+		if (d < bd)
+			bd = d, best = i;
+	}
+	return (unsigned char)best;
+}
+
+const unsigned char *pal_lut(void)
+{
+	static unsigned char *lut;
+	if (lut)
+		return lut;
+	lut = malloc(32768);
+	if (!lut)
+		return NULL;
+	for (uint32_t k = 0; k < 32768; k++)
+		lut[k] = pal_index((k >> 10 & 31) << 19 | (k >> 5 & 31) << 11 | (k & 31) << 3 | 0x040404);
+	/* the GUI's own colours to themselves even where two share a cell, the first ones last so they win */
+	for (int i = 31; i >= 0; i--)
+		lut[PAL_CELL(pal[i])] = (unsigned char)i;
+	return lut;
+}
+
+void cv_quantize(Canvas *c)
+{
+	const unsigned char *lut = pal_lut();
+	for (int i = 0; i < c->w * c->h; i++)
+		c->px[i] = pal[lut[PAL_CELL(c->px[i])]];
 }
 
 int cv_write_ppm(const Canvas *c, const char *path)

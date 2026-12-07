@@ -36,6 +36,24 @@ enum {
 
 enum { FONT_R, FONT_B };
 
+/* the small screen's metrics (DOS's 320x200): one font of 8x8 for both (no bold), FONT8 (the screen's own, the
+   characters 0 to 127, 8 bytes each) or font.h's 5x8 stand-in when NULL; shadows of one dot. Off: font.h's 6x13
+   and 7x13B, shadows of two dots */
+void draw_small(int on, const unsigned char *font8);
+int draw_is_small(void);
+/* the shadows' thickness and a scroll bar's width in this mode */
+int draw_bevel(void);
+int draw_sb(void);
+
+/* the 256 colours of a VGA picture: the GUI's own colours exactly, a 6x6x6 cube and a grey ramp */
+const uint32_t *pal_vga(void);
+unsigned char pal_index(uint32_t rgb);
+/* a colour's cell, 5 bits a channel, in pal_lut(): the table of the palette's index for each */
+#define PAL_CELL(v) (((v) >> 9 & 0x7c00) | ((v) >> 6 & 0x3e0) | ((v) >> 3 & 31))
+const unsigned char *pal_lut(void);
+/* every dot of C to its colour in pal_vga(), as the VGA screen shows it */
+void cv_quantize(Canvas *c);
+
 int font_w(int font);
 int font_h(int font);
 int text_width(const char *s, int n, int font);

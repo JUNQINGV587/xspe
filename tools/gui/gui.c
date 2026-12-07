@@ -32,9 +32,7 @@
 #include <mach-o/dyld.h>
 #endif
 
-#include <X11/Xlib.h>
-#include <X11/Xutil.h>
-#include <X11/keysym.h>
+#include "plat.h"
 
 #ifndef GUI_SRC
 #define GUI_SRC ""
@@ -159,11 +157,15 @@ typedef struct {
 	int enabled, armed;
 } Button;
 
-enum { SB = 16, MAXROWS = 12 };
+enum { MAXROWS = 12 };
+
+/* a scroll bar's width and the shadows' thickness: smaller on the 320x200 screen (draw_small) */
+#define SB draw_sb()
+#define BV draw_bevel()
 
 static int line_h(const Pane *p) { return font_h(FONT_R) + (p->list ? 4 : 1); }
-static Rect inner(const Pane *p) { return (Rect){p->r.x + 2, p->r.y + 2, p->r.w - 4 - SB, p->r.h - 4}; }
-static int visible(const Pane *p) { return (inner(p).h - 4) / line_h(p); }
+static Rect inner(const Pane *p) { return (Rect){p->r.x + BV, p->r.y + BV, p->r.w - 2 * BV - SB, p->r.h - 2 * BV}; }
+static int visible(const Pane *p) { return (inner(p).h - 2 * BV) / line_h(p); }
 
 static void row_add(Pane *p, int line, int off, int len)
 {
@@ -271,14 +273,14 @@ static void pane_text(Pane *p, const char *text)
 /* the scroll bar's parts: the arrows, the trough and the slider */
 static void sb_parts(const Pane *p, Rect *up, Rect *down, Rect *trough, Rect *slider)
 {
-	int x = p->r.x + p->r.w - 2 - SB, y = p->r.y + 2, h = p->r.h - 4;
+	int x = p->r.x + p->r.w - BV - SB, y = p->r.y + BV, h = p->r.h - 2 * BV;
 	*up = (Rect){x, y, SB, SB};
 	*down = (Rect){x, y + h - SB, SB, SB};
 	*trough = (Rect){x, y + SB, SB, h - 2 * SB};
 	int vis = visible(p), n = p->nrows;
 	int size = n <= vis ? trough->h : trough->h * vis / n;
-	if (size < 12)
-		size = 12;
+	if (size < SB * 3 / 4)
+		size = SB * 3 / 4;
 	if (size > trough->h)
 		size = trough->h;
 	int pos = n <= vis ? 0 : (trough->h - size) * p->top / (n - vis);
@@ -289,7 +291,7 @@ static void hl_text(Canvas *c, int x, int y, const char *line, int off, int n);
 
 static void draw_pane(Canvas *c, Pane *p, int enabled)
 {
-	cv_shadow(c, p->r, 2, 0);
+	cv_shadow(c, p->r, BV, 0);
 	Rect in = inner(p);
 	cv_fill(c, in.x, in.y, in.w, in.h, C_FIELD);
 	cv_clip(c, in);
@@ -320,7 +322,7 @@ static void draw_pane(Canvas *c, Pane *p, int enabled)
 	sb_parts(p, &up, &down, &trough, &slider);
 	cv_fill(c, trough.x, trough.y, trough.w, trough.h, C_TROUGH);
 	cv_fill(c, slider.x, slider.y, slider.w, slider.h, C_BG);
-	cv_shadow(c, slider, 2, 1);
+	cv_shadow(c, slider, BV, 1);
 	cv_arrow(c, up, 0, 0);
 	cv_arrow(c, down, 1, 0);
 }
@@ -331,10 +333,11 @@ static void draw_button(Canvas *c, Button *b, int def)
 	if (def) {
 		/* the default button's own sunken ring */
 		cv_shadow(c, r, 1, 0);
-		r = (Rect){r.x + 3, r.y + 3, r.w - 6, r.h - 6};
+		int d = BV + 1;
+		r = (Rect){r.x + d, r.y + d, r.w - 2 * d, r.h - 2 * d};
 	}
 	cv_fill(c, r.x, r.y, r.w, r.h, b->armed ? C_TROUGH : C_BG);
-	cv_shadow(c, r, 2, !b->armed);
+	cv_shadow(c, r, BV, !b->armed);
 	int tw = text_width(b->label, -1, FONT_B);
 	cv_text(c, r.x + (r.w - tw) / 2 + b->armed, r.y + (r.h - font_h(FONT_B)) / 2 + b->armed, b->label, -1, FONT_B,
 		b->enabled ? C_TEXT : C_GREY);
@@ -342,8 +345,8 @@ static void draw_button(Canvas *c, Button *b, int def)
 
 static void draw_field(Canvas *c, Field *f, int focus)
 {
-	cv_shadow(c, f->r, 2, 0);
-	Rect in = {f->r.x + 2, f->r.y + 2, f->r.w - 4, f->r.h - 4};
+	cv_shadow(c, f->r, BV, 0);
+	Rect in = {f->r.x + BV, f->r.y + BV, f->r.w - 2 * BV, f->r.h - 2 * BV};
 	cv_fill(c, in.x, in.y, in.w, in.h, C_FIELD);
 	int cw = font_w(FONT_R), ncols = (in.w - 8) / cw;
 	if (f->cur < f->scroll)
@@ -372,8 +375,8 @@ typedef struct {
 } Editor;
 
 static int ed_lh(void) { return font_h(FONT_R) + 1; }
-static Rect ed_inner(const Editor *e) { return (Rect){e->r.x + 2, e->r.y + 2, e->r.w - 4, e->r.h - 4}; }
-static int ed_rows(const Editor *e) { return (ed_inner(e).h - 4) / ed_lh(); }
+static Rect ed_inner(const Editor *e) { return (Rect){e->r.x + BV, e->r.y + BV, e->r.w - 2 * BV, e->r.h - 2 * BV}; }
+static int ed_rows(const Editor *e) { return (ed_inner(e).h - 2 * BV) / ed_lh(); }
 static int ed_cols(const Editor *e) { return (ed_inner(e).w - 8) / font_w(FONT_R); }
 
 static char *dupn(const char *s, size_t n)
@@ -468,30 +471,30 @@ static void ed_insert(Editor *e, const char *s, size_t n)
 	e->cx += (int)n;
 }
 
-static void ed_key(Editor *e, KeySym ks, const char *text, int n)
+static void ed_key(Editor *e, int ks, const char *text, int n)
 {
 	char *l = e->l[e->cy];
 	int len = (int)strlen(l);
 	switch (ks) {
-	case XK_Left:
+	case K_LEFT:
 		if (e->cx > 0)
 			e->cx--;
 		else if (e->cy > 0)
 			e->cy--, e->cx = (int)strlen(e->l[e->cy]);
 		break;
-	case XK_Right:
+	case K_RIGHT:
 		if (e->cx < len)
 			e->cx++;
 		else if (e->cy + 1 < e->n)
 			e->cy++, e->cx = 0;
 		break;
-	case XK_Up: e->cy--; break;
-	case XK_Down: e->cy++; break;
-	case XK_Prior: e->cy -= ed_rows(e); break;
-	case XK_Next: e->cy += ed_rows(e); break;
-	case XK_Home: e->cx = 0; break;
-	case XK_End: e->cx = len; break;
-	case XK_BackSpace:
+	case K_UP: e->cy--; break;
+	case K_DOWN: e->cy++; break;
+	case K_PGUP: e->cy -= ed_rows(e); break;
+	case K_PGDN: e->cy += ed_rows(e); break;
+	case K_HOME: e->cx = 0; break;
+	case K_END: e->cx = len; break;
+	case K_BACKSPACE:
 		if (e->cx > 0) {
 			memmove(l + e->cx - 1, l + e->cx, (size_t)(len - e->cx + 1));
 			e->cx--;
@@ -503,7 +506,7 @@ static void ed_key(Editor *e, KeySym ks, const char *text, int n)
 			ed_delline(e, e->cy + 1);
 		}
 		break;
-	case XK_Delete:
+	case K_DELETE:
 		if (e->cx < len) {
 			memmove(l + e->cx, l + e->cx + 1, (size_t)(len - e->cx));
 		} else if (e->cy + 1 < e->n) {
@@ -513,8 +516,7 @@ static void ed_key(Editor *e, KeySym ks, const char *text, int n)
 			ed_delline(e, e->cy + 1);
 		}
 		break;
-	case XK_Return:
-	case XK_KP_Enter: {
+	case K_RETURN: {
 		/* the new line takes the old one's indent */
 		int ind = 0;
 		while (l[ind] == ' ' || l[ind] == '\t')
@@ -533,7 +535,7 @@ static void ed_key(Editor *e, KeySym ks, const char *text, int n)
 		e->cx = ind;
 		break;
 	}
-	case XK_Tab: {
+	case K_TAB: {
 		static const char sp[] = "        ";
 		ed_insert(e, sp, (size_t)(8 - e->cx % 8));
 		break;
@@ -573,7 +575,7 @@ static void hl_text(Canvas *c, int x, int y, const char *line, int off, int n)
 
 static void draw_editor(Canvas *c, Editor *e, int focus)
 {
-	cv_shadow(c, e->r, 2, 0);
+	cv_shadow(c, e->r, BV, 0);
 	Rect in = ed_inner(e);
 	cv_fill(c, in.x, in.y, in.w, in.h, 0xe6e6e6);
 	cv_clip(c, in);
@@ -652,11 +654,104 @@ static void field_set(Field *f, const char *s)
 static Rect frame_inside(Rect f)
 {
 	int fb = font_h(FONT_B);
+	if (draw_is_small())
+		return (Rect){f.x + 3, f.y + fb + 1, f.w - 6, f.h - fb - 4};
 	return (Rect){f.x + 8, f.y + fb + 4, f.w - 16, f.h - fb - 12};
+}
+
+/* a mode's radio's words: shorter on the small screen */
+static const char *mode_text(int i)
+{
+	static const char *const short_name[3] = {"HLE", "MLE", "LLE"};
+	return draw_is_small() ? short_name[i] : mode_label[i];
+}
+static const char *vk_label(void) { return draw_is_small() ? "Vulkan:" : "Vulkan limits:"; }
+
+/* the same parts on DOS's 320x200 in 8x8 letters: margins of a few dots, shorter words, the Mode frame in two
+   rows */
+/* a button's width for its words on the small screen; DEF: the default one, with its ring */
+static int bw(const Button *b, int def) { return text_width(b->label, -1, FONT_B) + 8 + (def ? 2 * (BV + 1) : 0); }
+
+static void layout_small(App *a)
+{
+	int W = a->cv.w, H = a->cv.h, m = 2, bh = 12, fb = font_h(FONT_B), g = 3;
+	int tx = m + 2;
+	for (int i = 0; i < NTABS; i++) {
+		int w = text_width(tab_name[i], -1, FONT_B) + 8;
+		a->tabs[i] = (Rect){tx, m, w, bh};
+		tx += w + 1;
+	}
+	int by = H - m - bh;
+	a->b_quit.r = (Rect){W - m - bw(&a->b_quit, 0), by, bw(&a->b_quit, 0), bh};
+	a->page = (Rect){m, m + bh, W - 2 * m, by - 2 - (m + bh)};
+	Rect P = {a->page.x + g, a->page.y + g, a->page.w - 2 * g, a->page.h - 2 * g};
+
+	/* Welcome */
+	int vw = P.w * 9 / 20;
+	a->f_voy = (Rect){P.x, P.y, vw, P.h};
+	Rect vi = frame_inside(a->f_voy);
+	a->voy = (Rect){vi.x + 1, vi.y + 1, vi.w - 2, vi.h - 2};
+	int rx = P.x + vw + g, rw = P.x + P.w - rx;
+	int treeh = fb + 2 * (fb + bh + 3) + 3;
+	a->f_tree = (Rect){rx, P.y + P.h - treeh, rw, treeh};
+	a->wel.r = (Rect){rx, P.y, rw, P.h - treeh - g};
+	int fx = rx + 3, fw = rw - 6, fy = a->f_tree.y + fb + 1;
+	int rsw = bw(&a->b_rescan, 0);
+	a->src.r = (Rect){fx, fy + fb + 1, fw - rsw - 2, bh};
+	a->b_rescan.r = (Rect){fx + fw - rsw, fy + fb + 1, rsw, bh};
+	a->out.r = (Rect){fx, fy + 2 * fb + bh + 5, fw, bh};
+
+	/* Kit manager */
+	int kby = P.y + P.h - bh;
+	int x = P.x;
+	Button *row[3] = {&a->b_build, &a->b_stop, &a->b_clear};
+	for (int i = 0; i < 3; i++) {
+		int w = bw(row[i], i == 0);
+		row[i]->r = (Rect){x, kby, w, bh};
+		x += w + 2;
+	}
+	int logh = (kby - g - P.y) * 2 / 5;
+	a->f_log = (Rect){P.x, kby - g - logh, P.w, logh};
+	int mainh = a->f_log.y - g - P.y, cw = 112;
+	a->f_console = (Rect){P.x, P.y, cw, mainh};
+	int x0 = P.x + cw + g;
+	a->f_mode = (Rect){x0, P.y, P.x + P.w - x0, fb + 2 * bh + 3};
+	int rrx = x0 + 4, ry = P.y + fb;
+	for (int i = 0; i < 3; i++) {
+		a->radio[i] = (Rect){rrx, ry, 16 + text_width(mode_text(i), -1, FONT_R), bh};
+		rrx += a->radio[i].w + 6;
+	}
+	rrx = x0 + 4 + text_width(vk_label(), -1, FONT_B) + 6;
+	static const char *const vk[2] = {"spec", "device"};
+	for (int i = 0; i < 2; i++) {
+		a->vkradio[i] = (Rect){rrx, ry + bh, 16 + text_width(vk[i], -1, FONT_R), bh};
+		rrx += a->vkradio[i].w + 6;
+	}
+	int cy = a->f_mode.y + a->f_mode.h + g;
+	a->f_comp = (Rect){x0, cy, P.x + P.w - x0, a->f_log.y - g - cy};
+	a->list.r = frame_inside(a->f_console);
+	a->comp.r = frame_inside(a->f_comp);
+	a->log.r = frame_inside(a->f_log);
+
+	/* Compiler Explorer */
+	int ew = 96;
+	a->f_kits = (Rect){P.x, P.y, ew, P.h - bh - g};
+	a->kits.r = frame_inside(a->f_kits);
+	a->b_refresh.r = (Rect){P.x, P.y + P.h - bh, bw(&a->b_refresh, 0), bh};
+	a->b_translate.r = (Rect){P.x + ew + g, P.y + P.h - bh, bw(&a->b_translate, 1), bh};
+	int ix = P.x + ew + g, iw = P.x + P.w - ix, ih = (P.h - bh - 2 * g) * 2 / 5;
+	a->f_in = (Rect){ix, P.y, iw, ih};
+	a->f_xout = (Rect){ix, P.y + ih + g, iw, P.h - bh - 2 * g - ih - g};
+	a->ed.r = frame_inside(a->f_in);
+	a->xout.r = frame_inside(a->f_xout);
 }
 
 static void layout(App *a)
 {
+	if (draw_is_small()) {
+		layout_small(a);
+		goto panes;
+	}
 	int W = a->cv.w, H = a->cv.h, m = 8, bh = font_h(FONT_R) + 12, fb = font_h(FONT_B);
 	/* the notebook: its tabs, its page, and the row under it */
 	int tx = m + 4;
@@ -699,7 +794,7 @@ static void layout(App *a)
 	a->f_mode = (Rect){x0, ky, P.x + P.w - x0, fb + bh + 12};
 	int rrx = x0 + 14, ry = ky + fb + 4;
 	for (int i = 0; i < 3; i++) {
-		a->radio[i] = (Rect){rrx, ry, 30 + text_width(mode_label[i], -1, FONT_R), bh};
+		a->radio[i] = (Rect){rrx, ry, 30 + text_width(mode_text(i), -1, FONT_R), bh};
 		rrx += a->radio[i].w + 12;
 	}
 	rrx += text_width("Vulkan limits:", -1, FONT_B) + 24;
@@ -727,6 +822,7 @@ static void layout(App *a)
 	a->ed.r = frame_inside(a->f_in);
 	a->xout.r = frame_inside(a->f_xout);
 
+panes:;
 	Pane *pp[] = {&a->wel, &a->list, &a->comp, &a->log, &a->kits, &a->xout};
 	for (size_t i = 0; i < sizeof pp / sizeof *pp; i++) {
 		pane_rewrap(pp[i]);
@@ -738,8 +834,9 @@ static void layout(App *a)
 static void draw_radio(Canvas *c, Rect r, const char *label, int set, int enabled)
 {
 	int fh = font_h(FONT_R);
-	cv_diamond(c, r.x + 8, r.y + r.h / 2, 14, set, enabled);
-	cv_text(c, r.x + 22, r.y + (r.h - fh) / 2, label, -1, FONT_R, enabled ? C_TEXT : C_GREY);
+	int ds = draw_is_small() ? 8 : 14;
+	cv_diamond(c, r.x + ds / 2 + 1, r.y + r.h / 2, ds, set, enabled);
+	cv_text(c, r.x + ds + 8, r.y + (r.h - fh) / 2, label, -1, FONT_R, enabled ? C_TEXT : C_GREY);
 }
 
 /* the notebook's tabs: the chosen one raised and joined to the page, the others lower behind it */
@@ -747,7 +844,7 @@ static void draw_tabs(App *a)
 {
 	Canvas *c = &a->cv;
 	cv_fill(c, a->page.x, a->page.y, a->page.w, a->page.h, C_BG);
-	cv_shadow(c, a->page, 2, 1);
+	cv_shadow(c, a->page, BV, 1);
 	for (int i = 0; i < NTABS; i++) {
 		Rect t = a->tabs[i];
 		int on = i == a->tab;
@@ -767,14 +864,16 @@ static void draw_welcome(App *a)
 {
 	Canvas *c = &a->cv;
 	cv_frame(c, a->f_voy, "Voyager 1");
-	cv_shadow(c, (Rect){a->voy.x - 2, a->voy.y - 2, a->voy.w + 4, a->voy.h + 4}, 2, 0);
+	cv_shadow(c, (Rect){a->voy.x - BV, a->voy.y - BV, a->voy.w + 2 * BV, a->voy.h + 2 * BV}, BV, 0);
 	voyager_draw(c, a->voy, a->angle);
 	draw_pane(c, &a->wel, 1);
 	cv_frame(c, a->f_tree, "The tree");
 	int fb = font_h(FONT_B);
-	cv_text(c, a->src.r.x, a->src.r.y - fb - 2, "Source tree (xspe's sources, read for every build):", -1, FONT_B,
-		C_TEXT);
-	cv_text(c, a->out.r.x, a->out.r.y - fb - 2, "Build folder (where the kit is made):", -1, FONT_B, C_TEXT);
+	int small = draw_is_small(), d = small ? 1 : 2;
+	cv_text(c, a->src.r.x, a->src.r.y - fb - d,
+		small ? "Source tree:" : "Source tree (xspe's sources, read for every build):", -1, FONT_B, C_TEXT);
+	cv_text(c, a->out.r.x, a->out.r.y - fb - d, small ? "Build folder:" : "Build folder (where the kit is made):",
+		-1, FONT_B, C_TEXT);
 	draw_field(c, &a->src, a->focus == &a->src);
 	draw_field(c, &a->out, a->focus == &a->out);
 	a->b_rescan.enabled = a->pid == 0;
@@ -795,10 +894,10 @@ static void draw_kits(App *a)
 	draw_pane(c, &a->comp, 1);
 	draw_pane(c, &a->log, 1);
 	for (int i = 0; i < 3; i++)
-		draw_radio(c, a->radio[i], mode_label[i], a->mode == i, a->modes_ok[i] && a->pid == 0);
+		draw_radio(c, a->radio[i], mode_text(i), a->mode == i, a->modes_ok[i] && a->pid == 0);
 	Rect v = a->vkradio[0];
-	cv_text(c, v.x - text_width("Vulkan limits:", -1, FONT_B) - 10, v.y + (v.h - fb) / 2, "Vulkan limits:", -1,
-		FONT_B, C_TEXT);
+	cv_text(c, v.x - text_width(vk_label(), -1, FONT_B) - (draw_is_small() ? 6 : 10), v.y + (v.h - fb) / 2,
+		vk_label(), -1, FONT_B, C_TEXT);
 	draw_radio(c, a->vkradio[0], "spec", !a->vkdev, a->pid == 0);
 	draw_radio(c, a->vkradio[1], "device", a->vkdev, a->pid == 0);
 	a->b_build.enabled = a->pid == 0 && a->cur >= 0 && !a->machs[a->cur].refused[0] && a->modes_ok[a->mode];
@@ -807,8 +906,10 @@ static void draw_kits(App *a)
 	draw_button(c, &a->b_build, 1);
 	draw_button(c, &a->b_stop, 0);
 	draw_button(c, &a->b_clear, 0);
-	int sx = a->b_clear.r.x + a->b_clear.r.w + 16;
+	int sx = a->b_clear.r.x + a->b_clear.r.w + (draw_is_small() ? 4 : 16);
+	cv_clip(c, (Rect){sx, a->b_clear.r.y, a->page.x + a->page.w - 4 - sx, a->b_clear.r.h});
 	cv_text(c, sx, a->b_clear.r.y + (a->b_clear.r.h - fb) / 2, a->kit[0] ? a->kit : "", -1, FONT_B, C_TEXT);
+	cv_noclip(c);
 }
 
 static void draw_explore(App *a)
@@ -1583,9 +1684,9 @@ static void release(App *a, int x, int y)
 	}
 }
 
-static void key(App *a, KeySym ks, const char *text, int n)
+static void key(App *a, int ks, const char *text, int n)
 {
-	if (ks == XK_Escape) {
+	if (ks == K_ESCAPE) {
 		a->focus = NULL;
 		a->ed_focus = 0;
 		return;
@@ -1596,41 +1697,40 @@ static void key(App *a, KeySym ks, const char *text, int n)
 	}
 	Field *f = a->focus;
 	if (!f) {
-		if (a->tab == TAB_KITS && (ks == XK_Up || ks == XK_Down))
-			choose(a, a->cur + (ks == XK_Up ? -1 : 1));
-		else if (a->tab == TAB_EXPLORE && (ks == XK_Up || ks == XK_Down))
-			explore_choose(a, a->kitsel + (ks == XK_Up ? -1 : 1));
-		else if (a->tab == TAB_KITS && ks == XK_Return)
+		if (a->tab == TAB_KITS && (ks == K_UP || ks == K_DOWN))
+			choose(a, a->cur + (ks == K_UP ? -1 : 1));
+		else if (a->tab == TAB_EXPLORE && (ks == K_UP || ks == K_DOWN))
+			explore_choose(a, a->kitsel + (ks == K_UP ? -1 : 1));
+		else if (a->tab == TAB_KITS && ks == K_RETURN)
 			build_start(a);
-		else if (a->tab == TAB_EXPLORE && ks == XK_Return)
+		else if (a->tab == TAB_EXPLORE && ks == K_RETURN)
 			explore_start(a);
-		else if (a->tab == TAB_KITS && (ks == XK_Prior || ks == XK_Next)) {
-			a->log.top += (ks == XK_Prior ? -1 : 1) * visible(&a->log);
+		else if (a->tab == TAB_KITS && (ks == K_PGUP || ks == K_PGDN)) {
+			a->log.top += (ks == K_PGUP ? -1 : 1) * visible(&a->log);
 			a->log.follow = a->log.top >= a->log.nrows - visible(&a->log);
 			pane_clamp(&a->log);
 		}
 		return;
 	}
 	switch (ks) {
-	case XK_Left: f->cur -= f->cur > 0; return;
-	case XK_Right: f->cur += f->cur < f->len; return;
-	case XK_Home: f->cur = 0; return;
-	case XK_End: f->cur = f->len; return;
-	case XK_BackSpace:
+	case K_LEFT: f->cur -= f->cur > 0; return;
+	case K_RIGHT: f->cur += f->cur < f->len; return;
+	case K_HOME: f->cur = 0; return;
+	case K_END: f->cur = f->len; return;
+	case K_BACKSPACE:
 		if (f->cur > 0) {
 			memmove(f->buf + f->cur - 1, f->buf + f->cur, (size_t)(f->len - f->cur + 1));
 			f->cur--, f->len--;
 		}
 		break;
-	case XK_Delete:
+	case K_DELETE:
 		if (f->cur < f->len) {
 			memmove(f->buf + f->cur, f->buf + f->cur + 1, (size_t)(f->len - f->cur));
 			f->len--;
 		}
 		break;
-	case XK_Return:
-	case XK_KP_Enter:
-	case XK_Tab:
+	case K_RETURN:
+	case K_TAB:
 		a->focus = NULL;
 		if (f == &a->src && a->pid == 0) {
 			a->out_edited = 0;
@@ -1652,71 +1752,6 @@ static void key(App *a, KeySym ks, const char *text, int n)
 
 /* ---- X11 ---- */
 
-static int shift_of(unsigned long mask)
-{
-	int s = 0;
-	while (mask && !(mask & 1))
-		mask >>= 1, s++;
-	return s;
-}
-
-static int bits_of(unsigned long mask)
-{
-	int b = 0;
-	for (; mask; mask >>= 1)
-		b += (int)(mask & 1);
-	return b;
-}
-
-typedef struct {
-	Display *dpy;
-	Window win;
-	GC gc;
-	Visual *vis;
-	int depth;
-	XImage *img;
-} X;
-
-static void x_image(X *x, App *a)
-{
-	if (x->img)
-		XDestroyImage(x->img); /* frees its data */
-	int bpp = x->depth > 16 ? 32 : 16;
-	char *data = xmalloc((size_t)a->cv.w * (size_t)a->cv.h * (size_t)(bpp / 8));
-	x->img = XCreateImage(x->dpy, x->vis, (unsigned)x->depth, ZPixmap, 0, data, (unsigned)a->cv.w,
-			      (unsigned)a->cv.h, bpp, 0);
-}
-
-/* the picture's rectangle R to the window */
-static void x_put_rect(X *x, App *a, Rect r)
-{
-	XImage *im = x->img;
-	unsigned long rm = im->red_mask, gm = im->green_mask, bm = im->blue_mask;
-	int direct = im->bits_per_pixel == 32 && rm == 0xff0000 && gm == 0xff00 && bm == 0xff &&
-		     im->byte_order == (*(const unsigned char *)&(uint32_t){1} ? LSBFirst : MSBFirst);
-	int rs = shift_of(rm), gs = shift_of(gm), bs = shift_of(bm);
-	int rb = bits_of(rm), gb = bits_of(gm), bb = bits_of(bm);
-	for (int y = r.y; y < r.y + r.h; y++) {
-		const uint32_t *src = a->cv.px + (size_t)y * (size_t)a->cv.w;
-		if (direct) {
-			memcpy(im->data + (size_t)y * (size_t)im->bytes_per_line + (size_t)r.x * 4, src + r.x,
-			       (size_t)r.w * 4);
-			continue;
-		}
-		for (int i = r.x; i < r.x + r.w; i++) {
-			uint32_t p = src[i];
-			unsigned long v = ((unsigned long)(p >> 16 & 0xff) >> (8 - rb) << rs) |
-					  ((unsigned long)(p >> 8 & 0xff) >> (8 - gb) << gs) |
-					  ((unsigned long)(p & 0xff) >> (8 - bb) << bs);
-			XPutPixel(im, i, y, v);
-		}
-	}
-	XPutImage(x->dpy, x->win, x->gc, im, r.x, r.y, r.x, r.y, (unsigned)r.w, (unsigned)r.h);
-	XFlush(x->dpy);
-}
-
-static void x_put(X *x, App *a) { x_put_rect(x, a, (Rect){0, 0, a->cv.w, a->cv.h}); }
-
 static double now(void)
 {
 	struct timeval tv;
@@ -1733,124 +1768,72 @@ static int readable(int fd)
 	return select(fd + 1, &r, NULL, NULL, &tv) > 0;
 }
 
-static int run_x(App *a)
+/* one event of the screen's */
+static int on_event(App *a, const Ev *e)
 {
-	X x = {0};
-	x.dpy = XOpenDisplay(NULL);
-	if (!x.dpy) {
-		const char *d = getenv("DISPLAY");
-		fprintf(stderr,
-			"gui: no X display (DISPLAY=%s). Without one: gui --build MACHINE [MODE] [--src DIR] "
-			"(gui --help says more)\n",
-			d ? d : "");
+	switch (e->type) {
+	case EV_EXPOSE: return 1;
+	case EV_RESIZE:
+		if (e->w != a->cv.w || e->h != a->cv.h)
+			canvas_size(a, e->w, e->h);
 		return 1;
+	case EV_PRESS: press(a, e->x, e->y); return 1;
+	case EV_RELEASE: release(a, e->x, e->y); return 1;
+	case EV_WHEEL: wheel(a, e->x, e->y, e->dir); return 1;
+	case EV_MOTION:
+		if (a->drag) {
+			pane_drag(a, e->y);
+			return 1;
+		}
+		if (a->pressed) {
+			int in = inside(a->pressed->r, e->x, e->y);
+			if (in != a->pressed->armed) {
+				a->pressed->armed = in;
+				return 1;
+			}
+		}
+		return 0;
+	case EV_KEY: key(a, e->key, e->text, e->ntext); return 1;
+	case EV_QUIT: a->quit = 1; return 0;
 	}
-	int scr = DefaultScreen(x.dpy);
-	x.vis = DefaultVisual(x.dpy, scr);
-	x.depth = DefaultDepth(x.dpy, scr);
-	if (x.vis->class != TrueColor || x.depth < 15) {
-		fprintf(stderr, "gui: the display's default visual is not TrueColor of 15 bits or more\n");
-		return 1;
-	}
+	return 0;
+}
+
+/* the window, on X11 (xwin.c) or on DOS's VGA screen (vga.c) */
+static int run_window(App *a)
+{
 	int w = 1100, h = 760;
+	Plat *p = plat_open(&w, &h, "xspe kit builder");
+	if (!p)
+		return 1;
+	if (w <= 320)
+		draw_small(1, plat_font8(p));
 	canvas_size(a, w, h);
-	x.win = XCreateSimpleWindow(x.dpy, RootWindow(x.dpy, scr), 0, 0, (unsigned)w, (unsigned)h, 0, 0, C_BG);
-	XStoreName(x.dpy, x.win, "xspe kit builder");
-	XClassHint ch = {"xspe-gui", "XspeGui"};
-	XSetClassHint(x.dpy, x.win, &ch);
-	XSizeHints sh = {0};
-	sh.flags = PMinSize;
-	sh.min_width = 760, sh.min_height = 520;
-	XSetWMNormalHints(x.dpy, x.win, &sh);
-	Atom wm_delete = XInternAtom(x.dpy, "WM_DELETE_WINDOW", False);
-	XSetWMProtocols(x.dpy, x.win, &wm_delete, 1);
-	XSelectInput(x.dpy, x.win,
-		     ExposureMask | ButtonPressMask | ButtonReleaseMask | Button1MotionMask | KeyPressMask |
-			     StructureNotifyMask);
-	x.gc = XCreateGC(x.dpy, x.win, 0, NULL);
-	x_image(&x, a);
-	XMapWindow(x.dpy, x.win);
-	int xfd = ConnectionNumber(x.dpy), dirty = 1, mapped = 0;
 	/* the children (the build, the kits) do not keep the display's connection */
-	fcntl(xfd, F_SETFD, FD_CLOEXEC);
+	if (plat_fd(p) >= 0)
+		fcntl(plat_fd(p), F_SETFD, FD_CLOEXEC);
+	int dirty = 1;
 	double last = now();
+	Ev ev;
 	while (!a->quit) {
-		while (XPending(x.dpy)) {
-			XEvent e;
-			XNextEvent(x.dpy, &e);
-			switch (e.type) {
-			case Expose: dirty = 1; break;
-			case MapNotify: mapped = 1; break;
-			case UnmapNotify: mapped = 0; break;
-			case ConfigureNotify:
-				if (e.xconfigure.width != a->cv.w || e.xconfigure.height != a->cv.h) {
-					canvas_size(a, e.xconfigure.width, e.xconfigure.height);
-					x_image(&x, a);
-					dirty = 1;
-				}
-				break;
-			case ButtonPress:
-				if (e.xbutton.button == Button1)
-					press(a, e.xbutton.x, e.xbutton.y);
-				else if (e.xbutton.button == Button4 || e.xbutton.button == Button5)
-					wheel(a, e.xbutton.x, e.xbutton.y, e.xbutton.button == Button4 ? -1 : 1);
-				dirty = 1;
-				break;
-			case ButtonRelease:
-				if (e.xbutton.button == Button1)
-					release(a, e.xbutton.x, e.xbutton.y);
-				dirty = 1;
-				break;
-			case MotionNotify:
-				if (a->drag) {
-					while (XCheckTypedWindowEvent(x.dpy, x.win, MotionNotify, &e))
-						;
-					pane_drag(a, e.xmotion.y);
-					dirty = 1;
-				} else if (a->pressed) {
-					int in = inside(a->pressed->r, e.xmotion.x, e.xmotion.y);
-					if (in != a->pressed->armed)
-						a->pressed->armed = in, dirty = 1;
-				}
-				break;
-			case KeyPress: {
-				char t[32];
-				KeySym ks;
-				int n = XLookupString(&e.xkey, t, sizeof t, &ks, NULL);
-				key(a, ks, t, n);
-				dirty = 1;
-				break;
-			}
-			case ClientMessage:
-				if ((Atom)e.xclient.data.l[0] == wm_delete)
-					a->quit = 1;
-				break;
-			}
-		}
-		if (dirty) {
-			draw(a);
-			x_put(&x, a);
-			dirty = 0;
-		}
+		/* the events there are now, then one picture of them */
+		while (plat_wait(p, NULL, 0, 0, &ev, NULL) > 0)
+			dirty |= on_event(a, &ev);
 		if (a->quit)
 			break;
-		fd_set rd;
-		FD_ZERO(&rd);
-		FD_SET(xfd, &rd);
-		int nfd = xfd;
-		int fds[2] = {a->fd, a->xfd};
-		for (int i = 0; i < 2; i++)
-			if (fds[i] >= 0) {
-				FD_SET(fds[i], &rd);
-				if (fds[i] > nfd)
-					nfd = fds[i];
-			}
+		if (dirty) {
+			draw(a);
+			plat_present(p, &a->cv, (Rect){0, 0, a->cv.w, a->cv.h});
+			dirty = 0;
+		}
 		/* the Welcome tab turns the spacecraft: a picture every 40 ms while it shows */
-		int anim = a->tab == TAB_WELCOME && mapped;
-		struct timeval tv = {0, 40000};
-		int r = select(nfd + 1, &rd, NULL, NULL, anim ? &tv : NULL);
-		if (r < 0 && errno != EINTR)
+		int anim = a->tab == TAB_WELCOME && plat_visible(p);
+		int fds[2] = {a->fd, a->xfd}, ready[2] = {0, 0};
+		int r = plat_wait(p, fds, 2, anim ? 40 : -1, &ev, ready);
+		if (r < 0)
 			break;
+		if (r > 0)
+			dirty |= on_event(a, &ev);
 		if (anim) {
 			double t = now();
 			if (t - last >= 0.035) {
@@ -1858,22 +1841,20 @@ static int run_x(App *a)
 				last = t;
 				if (!dirty) {
 					voyager_draw(&a->cv, a->voy, a->angle);
-					x_put_rect(&x, a, a->voy);
+					plat_present(p, &a->cv, a->voy);
 				}
 			}
 		} else {
 			last = now();
 		}
-		if (r <= 0)
-			continue;
-		if (a->fd >= 0 && FD_ISSET(a->fd, &rd)) {
+		if (ready[0] && a->fd >= 0) {
 			/* all the output there is now, then one picture of it */
 			do
 				build_read(a);
 			while (a->fd >= 0 && readable(a->fd));
 			dirty = 1;
 		}
-		if (a->xfd >= 0 && FD_ISSET(a->xfd, &rd)) {
+		if (ready[1] && a->xfd >= 0) {
 			do
 				explore_read(a);
 			while (a->xfd >= 0 && readable(a->xfd));
@@ -1888,15 +1869,14 @@ static int run_x(App *a)
 		kill(-a->xpid, SIGTERM);
 		waitpid(a->xpid, NULL, 0);
 	}
-	XDestroyImage(x.img);
-	XFreeGC(x.dpy, x.gc);
-	XCloseDisplay(x.dpy);
+	plat_close(p);
 	return 0;
 }
 
 /* ---- without a window ---- */
 
-static int shot(App *a, const char *path, const char *logfile, int w, int h, int tab, double angle, int translate)
+static int shot(App *a, const char *path, const char *logfile, int w, int h, int tab, double angle, int translate,
+		int vga)
 {
 	a->tab = tab;
 	a->angle = angle;
@@ -1922,6 +1902,8 @@ static int shot(App *a, const char *path, const char *logfile, int w, int h, int
 		pane_clamp(&a->log);
 	}
 	draw(a);
+	if (vga)
+		cv_quantize(&a->cv);
 	if (cv_write_ppm(&a->cv, path)) {
 		perror(path);
 		return 1;
@@ -1939,7 +1921,8 @@ static void usage(FILE *f)
 		"       gui --describe MACHINE [MODE] [--src DIR]\n"
 		"       gui --shot FILE.ppm [--tab welcome|kits|explore] [--angle RAD] [--machine M] [--mode M]\n"
 		"           [--kit PATH] [--translate]          (the explorer's kit, and its Translate pressed)\n"
-		"           [--log FILE] [--size WxH] [--src DIR]  the window drawn into a PPM file, no display\n"
+		"           [--log FILE] [--size WxH] [--vga] [--src DIR]  the window drawn into a PPM file, no\n"
+		"           display (--vga: as DOS's 320x200 screen shows it)\n"
 		"       gui -P SCRIPT | -E COMMAND...          the build's own `cmake -P` and `cmake -E`\n"
 		"The source tree is --src, else the working folder or one above it that has src/sys, else the tree the\n"
 		"GUI was built in. The build folder is --out, else SRC/build-kit/MACHINE.MODE.\n");
@@ -1955,6 +1938,7 @@ int main(int argc, char **argv)
 		   *logp = NULL;
 	int jobs = 0, cfg = 0, list = 0, desc = 0, build = 0, w = 1100, h = 760, ndefs = 0, tab = 0, translate = 0;
 	double angle = 0.6;
+	int vga = 0;
 	const char *kitarg = NULL;
 	const char **defs = calloc((size_t)argc + 1, sizeof *defs);
 	for (int i = 1; i < argc; i++) {
@@ -2005,6 +1989,10 @@ int main(int argc, char **argv)
 			angle = atof(argv[++i]);
 		} else if (!strcmp(s, "--log") && more) {
 			logp = argv[++i];
+		} else if (!strcmp(s, "--vga")) {
+			/* DOS's screen: 320x200, the 8x8 letters (font.h's stand-in), the 256 colours */
+			vga = 1, w = 320, h = 200;
+			draw_small(1, NULL);
 		} else if (!strcmp(s, "--size") && more) {
 			if (sscanf(argv[++i], "%dx%d", &w, &h) != 2 || w < 400 || h < 300) {
 				fprintf(stderr, "gui: --size wants WxH, at least 400x300\n");
@@ -2086,7 +2074,7 @@ int main(int argc, char **argv)
 		if (strstr(a->kitpaths[i], kitarg))
 			explore_choose(a, i);
 	if (shotp)
-		return shot(a, shotp, logp, w, h, tab, angle, translate);
+		return shot(a, shotp, logp, w, h, tab, angle, translate, vga);
 	signal(SIGPIPE, SIG_IGN);
-	return run_x(a);
+	return run_window(a);
 }

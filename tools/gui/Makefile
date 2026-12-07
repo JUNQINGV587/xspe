@@ -3,11 +3,14 @@
 #   make            the program, ./gui
 #   make check      the tests (tests/: the regular expressions against cmake 3.31.12's answers)
 #   make fonts      font.h again from the misc-fixed PCF files (fontgen.c says which)
+#   make dos        gui.exe, the program for MS-DOS under a DPMI host, with DJGPP's cross compiler (vga.c)
 CC = cc
 CFLAGS = -std=c99 -O2 -g -Wall -Wextra -Wno-unused-parameter
 X11INC = -I/usr/local/include -I/usr/X11R6/include -I/opt/X11/include
 X11LIB = -L/usr/local/lib -L/usr/X11R6/lib -L/opt/X11/lib -lX11
-OBJS = gui.o build.o cmk.o draw.o mach.o rx.o voyager.o asmhl.o
+OBJS = gui.o build.o cmk.o draw.o mach.o rx.o voyager.o asmhl.o xwin.o
+SRCS = gui.c build.c cmk.c draw.c mach.c rx.c voyager.c asmhl.c
+DJGPP = i586-pc-msdosdjgpp-gcc
 FONTDIR = /usr/local/share/fonts/misc
 
 all: gui
@@ -15,8 +18,8 @@ all: gui
 gui: $(OBJS)
 	$(CC) $(CFLAGS) -o gui $(OBJS) $(X11LIB) -lm
 
-gui.o: gui.c port.h build.h cmk.h draw.h mach.h asmhl.h voyager.h
-	$(CC) $(CFLAGS) $(X11INC) -DGUI_SRC=\"`cd ../.. && pwd`\" -c gui.c
+gui.o: gui.c port.h build.h cmk.h draw.h mach.h asmhl.h voyager.h plat.h
+	$(CC) $(CFLAGS) -DGUI_SRC=\"`cd ../.. && pwd`\" -c gui.c
 build.o: build.c port.h build.h cmk.h mach.h
 	$(CC) $(CFLAGS) -DGUI_SRC=\"`cd ../.. && pwd`\" -c build.c
 cmk.o: cmk.c port.h cmk.h rx.h
@@ -31,6 +34,13 @@ asmhl.o: asmhl.c port.h asmhl.h
 	$(CC) $(CFLAGS) -c asmhl.c
 mach.o: mach.c port.h mach.h cmk.h
 	$(CC) $(CFLAGS) -c mach.c
+xwin.o: xwin.c port.h plat.h draw.h
+	$(CC) $(CFLAGS) $(X11INC) -c xwin.c
+
+dos: gui.exe
+
+gui.exe: $(SRCS) vga.c port.h plat.h build.h cmk.h draw.h font.h mach.h asmhl.h voyager.h rx.h
+	$(DJGPP) $(CFLAGS) -march=i486 -o gui.exe $(SRCS) vga.c -lm
 
 fontgen: fontgen.c
 	$(CC) $(CFLAGS) -o fontgen fontgen.c
@@ -38,11 +48,12 @@ fontgen: fontgen.c
 fonts: fontgen
 	gzip -dc $(FONTDIR)/7x13B-ISO8859-1.pcf.gz > fontgen.b.pcf
 	gzip -dc $(FONTDIR)/6x13-ISO8859-1.pcf.gz > fontgen.r.pcf
-	./fontgen bold fontgen.b.pcf regular fontgen.r.pcf > font.h
-	rm -f fontgen.b.pcf fontgen.r.pcf
+	gzip -dc $(FONTDIR)/5x8-ISO8859-1.pcf.gz > fontgen.s.pcf
+	./fontgen bold fontgen.b.pcf regular fontgen.r.pcf small fontgen.s.pcf > font.h
+	rm -f fontgen.b.pcf fontgen.r.pcf fontgen.s.pcf
 
 check: gui
 	./gui -P tests/regex.cmake 2>&1 | diff - tests/regex.txt && echo 'regex: the same as cmake'
 
 clean:
-	rm -f gui fontgen $(OBJS)
+	rm -f gui gui.exe fontgen $(OBJS)

@@ -2777,10 +2777,32 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   `TOTAL_PHYSICAL_MEMORY`, so CMakeLists.txt sets the ctil workers to 1
   there. The reader gives hw.physmem.
 - **[XMISCFIXED]** X.Org. font-misc-misc 1.1.3 (FreeBSD package
-  font-misc-misc-1.1.3), the misc-fixed fonts `6x13-ISO8859-1.pcf.gz` and
-  `7x13B-ISO8859-1.pcf.gz`. They are public domain ("Public domain font.
-  Share and enjoy."). The kit builder's letters (tools/gui/font.h, made by
-  tools/gui/fontgen.c).
+  font-misc-misc-1.1.3), the misc-fixed fonts `6x13-ISO8859-1.pcf.gz`,
+  `7x13B-ISO8859-1.pcf.gz` and `5x8-ISO8859-1.pcf.gz`. They are public
+  domain ("Public domain font. Share and enjoy."). The kit builder's
+  letters (tools/gui/font.h, made by tools/gui/fontgen.c). 5x8 stands in
+  for the VGA BIOS's 8x8 font in pictures of the DOS screen (`--shot
+  --vga`).
+- **[DOSVGA]** The PC's VGA BIOS, mouse driver and keyboard BIOS calls, and
+  DJGPP's library for them. All of it is from memory *(unverified)*: no
+  source or version was read. Check it against Ralf Brown's Interrupt
+  List and DJGPP 2.05's libc reference before relying on it. The kit
+  builder's DOS back end (tools/gui/vga.c) uses these facts:
+  - int 10h AH=0Fh gives the current mode in AL. AX=0013h sets mode 13h:
+    320x200 in 256 colours, one byte a dot, linear at A0000h.
+  - int 10h AX=1130h BH=03h gives ES:BP, the ROM's 8x8 font for the
+    characters 0 to 127, 8 bytes each.
+  - The DAC's ports: write the first index to 3C8h, then red, green and
+    blue to 3C9h, 6 bits each.
+  - int 33h: AX=0 resets the driver and gives AX=FFFFh when there is one.
+    AX=1 shows the cursor, AX=2 hides it. AX=3 gives the buttons in BX
+    (bit 0 the left) and the place in CX and DX; in mode 13h CX counts 0
+    to 639.
+  - int 16h: AH=11h sets ZF when no key waits. AH=10h reads one: AH the
+    scan code, AL the character, 0 or E0h for the cursor keys.
+  - DJGPP: `__dpmi_int()` with `__dpmi_regs` (`<dpmi.h>`), `dosmemget()`
+    and `dosmemput()` (`<sys/movedata.h>`), `outportb()` (`<pc.h>`),
+    `uclock()` and `UCLOCKS_PER_SEC` (`<time.h>`), `__dpmi_yield()`.
 
 ### Microsoft Xbox (src/sys/xbox, src/lib/xdvdfs.lisp)
 
