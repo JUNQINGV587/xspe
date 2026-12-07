@@ -279,6 +279,9 @@ endforeach()
 # XSPE_ENABLE_TESTING itself (cmake/testing.cmake): a new tree OFF, a tree given ON, a tree from before the option
 add_test(NAME cmake_enable_testing COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR}
          -DBIN=${CMAKE_CURRENT_BINARY_DIR}/enable_testing -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/enable_testing.cmake)
+# every machine naming XSPE_MACHINE_REC finds its recompiler pairs onto each CPU host (cmake/recpairs.cmake)
+add_test(NAME cmake_rec_pairs COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR}
+         -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/rec_pairs.cmake)
 set(xspe_test_areas)
 foreach(isa ${XSPE_ISAS})
     list(APPEND xspe_test_areas isa/${isa})

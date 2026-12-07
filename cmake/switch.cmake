@@ -123,18 +123,17 @@ xspe_switch(devices VAR XSPE_DEVICES HLE OFF MLE OFF LLE ON
 xspe_switch(boot-direct VAR XSPE_BOOT_DIRECT
     DOC "with devices: the run starts where a boot ROM the machine does not run leaves its payload (its place, registers, clocks)")
 # The machine's recompiler on the CPU host: XSPE_MACHINE_REC in its machine.cmake names the guests whose
-# recompiler runs its CPU, and each one with glue onto this host (src/rec/<guest><host>.lisp, docs/rec.md) is a pair
-# of it. A machine with such a pair runs it by default; one with none interprets, and is refused the switch off.
-set(XSPE_MACHINE_REC_PAIRS)
+# recompiler runs its CPU, and each one with a register map onto this host (src/rec/<guest><host>m.lisp, docs/rec.md)
+# is a pair of it (cmake/recpairs.cmake). A machine with such a pair runs it by default; one with none interprets, and
+# is refused the switch off.
+include(${CMAKE_CURRENT_LIST_DIR}/recpairs.cmake)
 foreach(guest ${XSPE_MACHINE_REC})
     if(NOT guest IN_LIST XSPE_GUESTS)
         message(FATAL_ERROR "XSPE_MACHINE_REC names ${guest}, which is not a guest of ${XSPE_MACHINE} "
             "(XSPE_GUESTS: ${XSPE_GUESTS}; src/sys/${XSPE_MACHINE}/machine.cmake)")
     endif()
-    if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/../src/rec/${guest}${XSPE_HOST}.lisp)
-        list(APPEND XSPE_MACHINE_REC_PAIRS ${guest}${XSPE_HOST})
-    endif()
 endforeach()
+xspe_rec_pairs(XSPE_MACHINE_REC_PAIRS ${CMAKE_CURRENT_LIST_DIR}/../src/rec ${XSPE_HOST} ${XSPE_MACHINE_REC})
 if(XSPE_MACHINE_REC_PAIRS)
     set(xspe_interp_default OFF)
 else()
@@ -145,7 +144,7 @@ xspe_switch(interp VAR XSPE_MACHINE_INTERP DEFAULT ${xspe_interp_default}
 if(NOT XSPE_MACHINE_INTERP AND NOT XSPE_MACHINE_REC_PAIRS)
     if(XSPE_MACHINE_REC)
         string(REPLACE ";" " " xspe_rec_names "${XSPE_MACHINE_REC}")
-        set(xspe_rec_why "none of its recompiled guests (${xspe_rec_names}) has glue onto it, src/rec/<guest>${XSPE_HOST}.lisp")
+        set(xspe_rec_why "none of its recompiled guests (${xspe_rec_names}) has a register map onto it, src/rec/<guest>${XSPE_HOST}m.lisp")
     else()
         set(xspe_rec_why "its machine.cmake names no guest with a recompiler (XSPE_MACHINE_REC)")
     endif()
