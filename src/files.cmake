@@ -78,7 +78,8 @@ set(XSPE_CORE ${XSPE_LISP})
 # the machine: XSPE_GUESTS (its guest ISAs, src/isa/<isa>),
 # XSPE_MACHINE_AREAS (its system, src/sys/<machine>/...), of which
 # XSPE_MACHINE_SERVICE_AREAS are the system's kernel and services answered by
-# xspe, XSPE_MACHINE_HLE_AREAS hooks of a game's functions and XSPE_MACHINE_DEVICE_AREAS
+# xspe, XSPE_MACHINE_HLE_AREAS hooks of a game's functions (XSPE_NN_HOOK_AREAS: the
+# machine's own hook bodies, which src/sys/horizon/nn loads before its dispatch), XSPE_MACHINE_DEVICE_AREAS
 # the modelled hardware (src/dev/<device>, or the machine's own bus),
 # XSPE_MACHINE_MODES, and the
 # switches it sets (cmake/switch.cmake). A second inclusion (the tests pin
@@ -89,6 +90,7 @@ foreach(s ${XSPE_SWITCHES})
 endforeach()
 set(XSPE_MACHINE_MODES)
 set(XSPE_MACHINE_HLE_AREAS)
+set(XSPE_NN_HOOK_AREAS)
 set(XSPE_MACHINE_SERVICE_AREAS)
 set(XSPE_MACHINE_DEVICE_AREAS)
 set(XSPE_MACHINE_BASE)
