@@ -1,0 +1,4 @@
+adreno: /dev/kgsl-3d0: No such file or directory (errno 2)
+kgsl open: 0
+adreno: no render node of the msm driver among /dev/dri/renderD128 to renderD191
+msm open: 0

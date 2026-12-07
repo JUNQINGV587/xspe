@@ -22,6 +22,7 @@ the cross-check for registers and packets; it has no shader ISA.
 | `gen/ir3.lisp` | ir3 (generated): 37 roots, 313 leaves (265 instructions across the generations, 48 cases of field sub-encodings), each flattened: fixed bits, don't-care bits, fields, generations, the mnemonics its display templates print, override cases |
 | `pm4.lisp` | the command processor's packet headers both ways: `adreno-pkt4` (register writes), `adreno-pkt7` (opcodes), their fields, `adreno-pkt-valid` (the parity bits), `adreno-op` / `adreno-op-name` by chip |
 | `host.lisp` | the a6xx as an abstract graphics host: `defa6xx` (a register's value as effects on the abstract graphics state, src/core/gfx.lisp), the reference command processor `a6xx-cp-run`, the planner `a6xx-plan` |
+| `kmd.lisp` | the kernel's devices: msm DRM and KGSL's argument structs, ioctl numbers and steps, over the adreno resolute (below) |
 | `ir3.lisp` | ir3's decoder for the model's generation (`ir3-decode`: core's decision tree over the leaves' fixed bits; `ir3-decode-type` for a field's sub-encoding), `ir3-say-op`, the encoder macro `ir3-encode` and `ir3-field` |
 
 ## Generating the tables
@@ -143,28 +144,56 @@ name (`*adreno-gfx-names*`), and a value the abstract state has no name for is c
    ir3 instruction (measured on the a610 and the a830).
 5. `XSPE_GPU=adreno`, once a machine's GPU can be lowered onto it, and the resolute below.
 
-## Next: the resolute on the kernel's devices (the next PR)
+## The kernel's devices: kmd.lisp and the adreno resolute
 
-A resolute `tools/ctil/resolute/adreno`, a derivative of the unix one, gives the description's host
-functions the GPU through the kernel's own interface, with no Vulkan driver in between: a buffer object
-for each command stream and each resource, a submission, a fence.
+The description reaches the GPU through the kernel's own interface, with no Vulkan driver between:
+the msm DRM's render node on Linux, KGSL's `/dev/kgsl-3d0` on Android. `kmd.lisp` holds everything about
+them, once for every platform: each ioctl's argument struct (its C layout, LP64), each ioctl number
+(Linux's `_IOC`), the constants, and the steps in the order Mesa's turnip takes them, with its flags
+(`tu_knl_drm_msm.cc`, `tu_knl_kgsl.cc`):
 
-| Step | msm DRM (Linux: freedreno's kernel driver) | KGSL (Android: Qualcomm's) |
+| Step | msm DRM (`msm_drm.h`) | KGSL (`msm_kgsl.h`) |
 |---|---|---|
-| uapi | `include/uapi/drm/msm_drm.h` (MIT; Mesa ships it as `include/drm-uapi/msm_drm.h`) | `include/uapi/linux/msm_kgsl.h` ([QCKGSL], GPL-2.0 WITH Linux-syscall-note: the ioctl numbers and structs are the interface, used as such) |
-| open | `/dev/dri/renderD128`, the driver named "msm" | `/dev/kgsl-3d0` |
-| which GPU | `DRM_IOCTL_MSM_GET_PARAM` with `MSM_PARAM_CHIP_ID`, `MSM_PARAM_GPU_ID`, `MSM_PARAM_GMEM_SIZE`: the model is checked against it, refused when it differs | `IOCTL_KGSL_DEVICE_GETPROPERTY` with `KGSL_PROP_DEVICE_INFO` (`struct kgsl_devinfo`: the chip id) |
-| a context | `DRM_IOCTL_MSM_SUBMITQUEUE_NEW` | `IOCTL_KGSL_DRAWCTXT_CREATE` |
-| memory | `DRM_IOCTL_MSM_GEM_NEW`, `DRM_IOCTL_MSM_GEM_INFO` (`MSM_INFO_GET_OFFSET` for mmap, `MSM_INFO_GET_IOVA` for the GPU address; `DRM_IOCTL_MSM_VM_BIND` where the kernel has it) | `IOCTL_KGSL_GPUOBJ_ALLOC`, `IOCTL_KGSL_GPUOBJ_INFO` (the GPU address), mmap of the object, `IOCTL_KGSL_GPUOBJ_SYNC`, `IOCTL_KGSL_GPUOBJ_FREE` |
-| submit | `DRM_IOCTL_MSM_GEM_SUBMIT`, a command of type `MSM_SUBMIT_CMD_BUF` (the stream's buffer and size) and the buffers it reads | `IOCTL_KGSL_GPU_COMMAND`, a `kgsl_command_object` flagged `KGSL_CMDLIST_IB` |
-| wait | `DRM_IOCTL_MSM_WAIT_FENCE` (or the fence fd) | `IOCTL_KGSL_DEVICE_WAITTIMESTAMP_CTXTID`, `IOCTL_KGSL_TIMESTAMP_EVENT` |
+| `kmd-open-msm`, `kmd-open-kgsl` | the first of `/dev/dri/renderD128` to `renderD191` whose driver (`DRM_IOCTL_VERSION`) is msm | `/dev/kgsl-3d0` |
+| `kmd-check-chip` | `DRM_IOCTL_MSM_GET_PARAM`, `MSM_PARAM_CHIP_ID` | `IOCTL_KGSL_DEVICE_GETPROPERTY`, `KGSL_PROP_DEVICE_INFO` |
+| `kmd-context` | `DRM_IOCTL_MSM_SUBMITQUEUE_NEW` | `IOCTL_KGSL_DRAWCTXT_CREATE` (SAVE_GMEM, NO_GMEM_ALLOC, PREAMBLE) |
+| `kmd-alloc` | `DRM_IOCTL_MSM_GEM_NEW` (WC), `DRM_IOCTL_MSM_GEM_INFO` (the iova, the mmap offset), mmap | `IOCTL_KGSL_GPUMEM_ALLOC_ID` (write-combined), mmap at the id's page |
+| `kmd-submit` | `DRM_IOCTL_MSM_GEM_SUBMIT`: one buffer, one `MSM_SUBMIT_CMD_BUF` | `IOCTL_KGSL_GPU_COMMAND`: one `kgsl_command_object`, `KGSL_CMDLIST_IB` |
+| `kmd-wait` | `DRM_IOCTL_MSM_WAIT_FENCE` (an absolute CLOCK_MONOTONIC time) | `IOCTL_KGSL_DEVICE_WAITTIMESTAMP_CTXTID` |
 
-The command streams the description writes are indirect buffers: the kernel's ring and its preamble
-(KGSL's `adreno_a6xx_ringbuffer.c`, msm's `a6xx_gpu.c`) stay the kernel's. The first device run is a
-command stream that writes a value to memory (`CP_MEM_WRITE`) and one that draws a triangle into a
-linear target, read back; on the Poco M3 (a610, KGSL) and the POCO F8 (a830, KGSL), each needing the
-maintainer's OK. A desktop Linux box with an Adreno (msm DRM) runs the same tests, and Mesa's drm-shim
-(`-Dtools=drm-shim`) lets CI submit without a GPU.
+The chip check compares the kernel's chip id with the model's (`:chip-id`), its patch byte aside (Mesa's
+`GPUId(610)` takes any patch level) and so the msm kernel's ffff above bit 31; a different GPU is
+refused, naming both ids. Each failure says what it tried and why (`adreno: /dev/kgsl-3d0: No such
+file or directory (errno 2)`).
+
+The resolute `tools/ctil/resolute/adreno` (a derivative of the unix one: its console, trap and `main`
+are unix's) gives the system calls and nothing else: open, close, ioctl on an argument block of 4 KiB it
+owns (the description writes the structs into it, `kmd-put`), the block's address for a struct's
+pointers, mmap and the mapped words, errno and its text, CLOCK_MONOTONIC. Off Linux every open says
+ENOSYS. Evaluated (`ctil --eval`), the defhosts' reference bodies play a kernel instead (none, msm or
+KGSL), print every ioctl with its struct, and answer with fixed handles and addresses: the steps run
+whole with no device.
+
+### Running on a device
+
+`tests/isa/adreno/devrun.lisp` is the first run: it opens the device, checks the chip, makes a context,
+allocates two buffers, writes `CP_MEM_WRITE` of C0FFEE to the second into the first, submits it, waits
+a second and reads the second back (`adreno: PASS`). It needs a phone and the maintainer's OK, so it is
+not a ctest. From a build tree (`build`) and Android's NDK r30 (`$NDK`), for the Poco M3 (Adreno 610):
+
+```sh
+cmake --build build --target adreno_devrun_a610
+R=tools/ctil/resolute
+$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android30-clang -std=c99 -O2 \
+  -DCTIL_PREFIX=kit '-DCTIL_ENV_PREFIX="KIT_"' -I$R/common -I$R/unix -I$R/adreno \
+  build/tests/adreno_devrun_a610.c $R/unix/unix.c $R/unix/media.c $R/adreno/adreno.c -lm -o build/adreno-devrun-a610
+adb -s 192.168.1.26:5555 push build/adreno-devrun-a610 /data/local/tmp/
+adb -s 192.168.1.26:5555 shell /data/local/tmp/adreno-devrun-a610
+```
+
+and for the POCO F8 (Adreno 830), the same with `a830` and `adb -s cf8a5797`. The build steps ran
+here (both binaries link for arm64 Android 30); the runs have not (no OK yet), so what a phone answers,
+its KGSL's permissions for the shell user included, is unchecked.
 
 ## The models
 
@@ -182,6 +211,9 @@ register lookups and the packet opcodes resolve for, and the ir3 generation the 
 |---|---|
 | `adreno_tables_a610`, `adreno_tables_a830` | the tables on each model: counts, the registers a command stream writes (offsets agree with KGSL's `a6xx_reg.h` and `gen8_reg.h`), array elements, the names cffdump gives offsets, enum values and opcodes by chip, ir3's leaves and the pairs one word matches (M-1, M-2), instructions encoded and read back |
 | `adreno_host_a610`, `adreno_host_a830` | a command stream (cull, depth, stencil, scissor, a draw, a packet not run, a bad header) through the reference command processor: the abstract state it leaves; plans for two states, equal to the values written by hand, run back to the same state |
+| `adreno_kmd_a610`, `adreno_kmd_a830` | every ioctl number and argument struct; the steps against the reference kernels: no device (each refusal), KGSL and msm (every ioctl with its struct, a `CP_MEM_WRITE` stream submitted and waited for) |
+| `lower_adreno_kmd` | the steps lowered with the adreno resolute on this host: KGSL's refusal (`/dev/kgsl-3d0: No such file or directory`), the msm scan's (this host's render node is amdgpu's) |
+| `adreno_kmd_layout` | REGEN mode: every struct's size and offsets and every ioctl number and constant against Mesa's `msm_drm.h` and its copy of KGSL's `msm_kgsl.h` (the same structs as Qualcomm's at [QCKGSL]'s commit) |
 | `adreno_refuse_field`, `_enum`, `_chip`, `_fit`, `_plan` | what the lookups and the planner refuse, each naming the value given and what the chip has |
 | `adreno_ir3_a610`, `adreno_ir3_a830` | every leaf of every type, 16 words each with random fields (a sub-encoding's field gets a word of its type), through the run-time decoder: named right, written back in its case; 20000 random words: each one named is that leaf's and writes itself back; the encoder macro on add.f r1.x, r2.x, r3.x (40100004_000C0008, as ir3-disasm reads it) |
 | `lower_adreno` | the decoder and the headers lowered to C, on an a640's words |

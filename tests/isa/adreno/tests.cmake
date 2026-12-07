@@ -9,10 +9,11 @@ foreach(m a610 a830)
     string(TOUPPER ${m} M)
     set(XSPE_ADRENO_${M} ${adreno_src}/package.lisp ${adreno_src}/model/${m}.lisp ${adreno_src}/defregs.lisp
         ${adreno_src}/gen/regs.lisp ${adreno_src}/defir3.lisp ${adreno_src}/gen/ir3.lisp ${adreno_src}/pm4.lisp
-        ${adreno_src}/ir3.lisp ${adreno_src}/host.lisp)
+        ${adreno_src}/ir3.lisp ${adreno_src}/host.lisp ${adreno_src}/kmd.lisp)
     xspe_eval_test(adreno_tables_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${adreno_t}/tables.lisp)
     xspe_eval_test(adreno_ir3_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${adreno_t}/ir3.lisp)
     xspe_eval_test(adreno_host_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${adreno_t}/host.lisp)
+    xspe_eval_test(adreno_kmd_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${adreno_t}/kmd.lisp)
 endforeach()
 # what the lookups refuse, each with the value given and what the chip has (a610)
 foreach(r field enum chip fit plan)
@@ -20,6 +21,23 @@ foreach(r field enum chip fit plan)
 endforeach()
 # the decoder and the headers lowered to C
 xspe_lower_test(adreno ${XSPE_CORE} ${XSPE_ADRENO_A610} ${adreno_t}/lower.lisp)
+# the kernel's steps lowered with the adreno resolute, on this host (no Adreno): the refusals (Linux only: elsewhere
+# every open says ENOSYS)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(adreno_rt ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/adreno)
+    xspe_lower_run(lower_adreno_kmd adreno_kmd NO_ECL ${XSPE_CORE} ${XSPE_ADRENO_A610} ${adreno_t}/lowerkmd.lisp
+        ${adreno_rt}/adreno.h ${adreno_rt}/adreno.c)
+endif()
+# the device run's program as C (not built: src/isa/adreno/README.md, "Running on a device", compiles it for a phone)
+foreach(m a610 a830)
+    string(TOUPPER ${m} M)
+    add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/adreno_devrun_${m}.c
+        COMMAND ctil --emit ${CMAKE_CURRENT_BINARY_DIR}/adreno_devrun_${m}.c --prefix ${XSPE_PREFIX} -R unix,adreno ${XSPE_CORE}
+            ${XSPE_ADRENO_${M}} ${adreno_t}/devrun.lisp
+        DEPENDS ctil ${XSPE_ADRENO_${M}} ${adreno_t}/devrun.lisp
+        COMMENT "the Adreno device run's C for the ${m} model")
+    add_custom_target(adreno_devrun_${m} DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/adreno_devrun_${m}.c)
+endforeach()
 if(XSPE_REGEN AND TARGET adrenogen)
     add_test(NAME adreno_regen
         COMMAND ${CMAKE_COMMAND} -DADRENOGEN=$<TARGET_FILE:adrenogen> "-DARGS=${XSPE_ADRENOGEN_ARGS}"
@@ -32,6 +50,11 @@ if(XSPE_REGEN AND TARGET adrenogen)
         ${adreno_ref}/dEQP-VK.ycbcr.plane_view.image_view.g8_b8_r8_3plane_420_unorm_plane_0-a840.log)
     add_executable(adreno_mesalog ${adreno_t}/mesalog.c)
     target_compile_options(adreno_mesalog PRIVATE -Wall -Wextra)
+    # kmd.lisp's structs and numbers against Mesa's msm_drm.h and its copy of KGSL's msm_kgsl.h
+    add_test(NAME adreno_kmd_layout
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${XSPE_CC_ARG} -DDRMINC=${XSPE_MESA_DIR}/include/drm-uapi
+            -DKGSLINC=${XSPE_MESA_DIR}/src/freedreno/vulkan "-DINPUT=${XSPE_CORE};${XSPE_ADRENO_A610};${adreno_t}/kmdlayout.lisp"
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/adreno_kmd_layout -P ${adreno_t}/kmdlayout.cmake)
     set(XSPE_MESA_IR3_DISASM "" CACHE FILEPATH
         "Mesa's ir3-disasm, built from the tarball cpmfile.json pins (src/isa/adreno/README.md), for adreno_disasm_*")
     set(adreno_chip_a610 0x06010000)

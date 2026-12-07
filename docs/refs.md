@@ -489,10 +489,13 @@ they belong to.
   match is refused), `ir3/ir3_shader.c` (isaspec's gpu id is the generation
   times 100), `rnn/rnndec.c` and `rnn/rnn.c` (how cffdump names an offset and
   prints a value: src/isa/adreno/defregs.lisp's ADRENO-FORMAT-REG),
-  `decode/cffdec.c` (its "*" for rows of zeros). The tests also run its
+  `decode/cffdec.c` (its "*" for rows of zeros), `include/drm-uapi/msm_drm.h`
+  and `drm.h` (the msm DRM's interface, MIT: src/isa/adreno/kmd.lisp),
+  `vulkan/tu_knl_drm_msm.cc` and `tu_knl_kgsl.cc` (the order turnip takes
+  the kernel's steps in, and their flags). The tests also run its
   `src/freedreno/tests/reference/*.log` (cffdump's decodes of streams
-  recorded on an a630, an a640 and an a840) and its ir3-disasm built from
-  the tarball (Meson, `-Dtools=freedreno`).
+  recorded on an a630, an a640 and an a840) and its ir3-disasm and cffdump
+  built from the tarball (Meson, `-Dtools=freedreno`).
 - **[QCKGSL]** Qualcomm. *KGSL*, the Adreno kernel driver of Android, as
   CodeLinaro publishes it, https://git.codelinaro.org/clo/la/platform/vendor/qcom/opensource/graphics-kernel,
   branch `gfx-kernel.lnx.16.0.r15-rel`, commit
@@ -508,9 +511,11 @@ they belong to.
   controller's DBGC_* differ, erratum M-5 in src/isa/adreno/README.md);
   `adreno-gpulist.h`: the a610's GMEM (SZ_128K + SZ_4K) and its highest bank
   bit (14, where [MESAFD]'s table says 13). Its uapi header
-  `include/uapi/linux/msm_kgsl.h` (GPL-2.0 WITH Linux-syscall-note), the
-  ioctl interface, is what the KGSL resolute will call
-  (src/isa/adreno/README.md, "Next: the resolute").
+  `include/uapi/linux/msm_kgsl.h` (GPL-2.0 WITH Linux-syscall-note) is the
+  interface src/isa/adreno/kmd.lisp calls; the structs it uses are the
+  same as in the copy [MESAFD] keeps (`src/freedreno/vulkan/msm_kgsl.h`),
+  against which tests/isa/adreno/kmdlayout.lisp checks every size, offset
+  and ioctl number.
 
 ### RISC-V (src/isa/rv64, the skeleton of docs/isa.md)
 

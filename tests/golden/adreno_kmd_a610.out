@@ -1,0 +1,82 @@
+model a610, chip id 06010000
+DRM_IOCTL_VERSION: C0406400
+DRM_IOCTL_GEM_CLOSE: 40086409
+DRM_IOCTL_MSM_GET_PARAM: C0186440
+DRM_IOCTL_MSM_GEM_NEW: C0106442
+DRM_IOCTL_MSM_GEM_INFO: C0186443
+DRM_IOCTL_MSM_GEM_SUBMIT: C0486446
+DRM_IOCTL_MSM_WAIT_FENCE: 40206447
+DRM_IOCTL_MSM_SUBMITQUEUE_NEW: C00C644A
+IOCTL_KGSL_DEVICE_GETPROPERTY: C0180902
+IOCTL_KGSL_DEVICE_WAITTIMESTAMP_CTXTID: 400C0907
+IOCTL_KGSL_DRAWCTXT_CREATE: C0080913
+IOCTL_KGSL_DRAWCTXT_DESTROY: 40040914
+IOCTL_KGSL_GPUMEM_ALLOC_ID: C0300934
+IOCTL_KGSL_GPUMEM_FREE_ID: C0080935
+IOCTL_KGSL_GPU_COMMAND: C040094A
+drm_version: 64 bytes version_major@0 version_minor@4 version_patchlevel@8 name_len@16 name@24 date_len@32 date@40 desc_len@48 desc@56
+drm_gem_close: 8 bytes handle@0 pad@4
+drm_msm_timespec: 16 bytes tv_sec@0 tv_nsec@8
+drm_msm_param: 24 bytes pipe@0 param@4 value@8 len@16 pad@20
+drm_msm_gem_new: 16 bytes size@0 flags@8 handle@12
+drm_msm_gem_info: 24 bytes handle@0 info@4 value@8 len@16 pad@20
+drm_msm_gem_submit_cmd: 32 bytes type@0 submit_idx@4 submit_offset@8 size@12 pad@16 nr_relocs@20 relocs@24
+drm_msm_gem_submit_bo: 16 bytes flags@0 handle@4 presumed@8
+drm_msm_gem_submit: 72 bytes flags@0 fence@4 nr_bos@8 nr_cmds@12 bos@16 cmds@24 fence_fd@32 queueid@36 in_syncobjs@40 out_syncobjs@48 nr_in_syncobjs@56 nr_out_syncobjs@60 syncobj_stride@64 pad@68
+drm_msm_wait_fence: 32 bytes fence@0 flags@4 timeout@8 queueid@24
+drm_msm_submitqueue: 12 bytes flags@0 prio@4 id@8
+kgsl_device_getproperty: 24 bytes type@0 value@8 sizebytes@16
+kgsl_devinfo: 40 bytes device_id@0 chip_id@4 mmu_enabled@8 gmem_gpubaseaddr@16 gpu_id@24 gmem_sizebytes@32
+kgsl_drawctxt_create: 8 bytes flags@0 drawctxt_id@4
+kgsl_drawctxt_destroy: 4 bytes drawctxt_id@0
+kgsl_gpumem_alloc_id: 48 bytes id@0 flags@4 size@8 mmapsize@16 gpuaddr@24 __pad@32
+kgsl_gpumem_free_id: 8 bytes id@0 __pad@4
+kgsl_command_object: 32 bytes offset@0 gpuaddr@8 size@16 flags@24 id@28
+kgsl_gpu_command: 64 bytes flags@0 cmdlist@8 cmdsize@16 numcmds@20 objlist@24 objsize@32 numobjs@36 synclist@40 syncsize@48 numsyncs@52 context_id@56 timestamp@60
+kgsl_device_waittimestamp_ctxtid: 12 bytes context_id@0 timestamp@4 timeout@8
+
+kernel none:
+adreno: /dev/kgsl-3d0: No such file or directory (errno 2)
+adreno: no render node of the msm driver among /dev/dri/renderD128 to renderD191
+msm: 0
+
+kernel kgsl:
+open: fd 3
+ioctl IOCTL_KGSL_DEVICE_GETPROPERTY (C0180902) on fd 3: type=1 value=7F0000000100 sizebytes=28
+ioctl IOCTL_KGSL_DRAWCTXT_CREATE (C0080913) on fd 3: flags=13 drawctxt_id=0
+chip 06010000, queue 3
+ioctl IOCTL_KGSL_GPUMEM_ALLOC_ID (C0300934) on fd 3: id=0 flags=0 size=1000 mmapsize=0 gpuaddr=0 __pad=0
+mmap at 1000, 4096 bytes
+ioctl IOCTL_KGSL_GPUMEM_ALLOC_ID (C0300934) on fd 3: id=0 flags=0 size=1000 mmapsize=0 gpuaddr=0 __pad=0
+mmap at 2000, 4096 bytes
+buffers 0 at 100100000, 1 at 100200000
+stream: 703D8003 00200000 00000001 00C0FFEE 70108000
+ioctl IOCTL_KGSL_GPU_COMMAND (C040094A) on fd 3: flags=4 cmdlist=7F0000000100 cmdsize=20 numcmds=1 objlist=0 objsize=0 numobjs=0 synclist=0 syncsize=0 numsyncs=0 context_id=3 timestamp=0
+  cmdlist[0]: offset=0 gpuaddr=100100000 size=14 flags=1 id=1
+submitted: fence 5
+ioctl IOCTL_KGSL_DEVICE_WAITTIMESTAMP_CTXTID (400C0907) on fd 3: context_id=3 timestamp=5 timeout=3E8
+wait: 1
+
+kernel msm:
+ioctl DRM_IOCTL_VERSION (C0406400) on fd 4: version_major=0 version_minor=0 version_patchlevel=0 name_len=40 name=7F0000000100 date_len=0 date=0 desc_len=0 desc=0
+open: fd 4
+ioctl DRM_IOCTL_MSM_GET_PARAM (C0186440) on fd 4: pipe=10 param=3 value=0 len=0 pad=0
+ioctl DRM_IOCTL_MSM_SUBMITQUEUE_NEW (C00C644A) on fd 4: flags=0 prio=0 id=0
+chip 06010000, queue 1
+ioctl DRM_IOCTL_MSM_GEM_NEW (C0106442) on fd 4: size=1000 flags=20000 handle=0
+ioctl DRM_IOCTL_MSM_GEM_INFO (C0186443) on fd 4: handle=1 info=1 value=0 len=0 pad=0
+ioctl DRM_IOCTL_MSM_GEM_INFO (C0186443) on fd 4: handle=1 info=0 value=0 len=0 pad=0
+mmap at 1000, 4096 bytes
+ioctl DRM_IOCTL_MSM_GEM_NEW (C0106442) on fd 4: size=1000 flags=20000 handle=0
+ioctl DRM_IOCTL_MSM_GEM_INFO (C0186443) on fd 4: handle=2 info=1 value=0 len=0 pad=0
+ioctl DRM_IOCTL_MSM_GEM_INFO (C0186443) on fd 4: handle=2 info=0 value=0 len=0 pad=0
+mmap at 2000, 4096 bytes
+buffers 0 at 100100000, 1 at 100200000
+stream: 703D8003 00200000 00000001 00C0FFEE 70108000
+ioctl DRM_IOCTL_MSM_GEM_SUBMIT (C0486446) on fd 4: flags=10 fence=0 nr_bos=1 nr_cmds=1 bos=7F0000000100 cmds=7F0000000200 fence_fd=0 queueid=1 in_syncobjs=0 out_syncobjs=0 nr_in_syncobjs=0 nr_out_syncobjs=0 syncobj_stride=0 pad=0
+  bos[0]: flags=1 handle=1 presumed=0
+  cmds[0]: type=1 submit_idx=0 submit_offset=0 size=14 pad=0 nr_relocs=0 relocs=0
+submitted: fence 7
+ioctl DRM_IOCTL_MSM_WAIT_FENCE (40206447) on fd 4: fence=7 flags=0 timeout=2 queueid=1
+wait: 1
+[exit 0]
