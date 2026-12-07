@@ -10,4 +10,4 @@ F000 4
 2FFF 8
 0000 -1
 SPU, every opcode: equal 8192, different 0
-SPU words that decode: 5056
+SPU words that decode: 5036
