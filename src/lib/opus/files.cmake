@@ -7,5 +7,9 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/ecdec.lisp
     ${CMAKE_CURRENT_LIST_DIR}/packet.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gen/silktab.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/silkres.lisp
     ${CMAKE_CURRENT_LIST_DIR}/silkdec.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/silkexc.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/silkexc.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/silkpar.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/silksyn.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/opusdec.lisp)

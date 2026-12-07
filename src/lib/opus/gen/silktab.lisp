@@ -333,12 +333,38 @@
 (defconstant silk-nlsf-delta-min-nb-mb-q15 16) ; silk_NLSF_DELTA_MIN_NB_MB_Q15, 11 values (tables_NLSF_CB_NB_MB.c)
 (defconstant silk-nlsf-delta-min-wb-q15 27) ; silk_NLSF_DELTA_MIN_WB_Q15, 17 values (tables_NLSF_CB_WB.c)
 (defconstant silk-ltpscales-table-q14 44) ; silk_LTPScales_table_Q14, 3 values (tables_other.c)
-(declaim (type (simple-array (signed-byte 16) (47)) *silk-s16*))
+(defconstant silk-lsfcostab-fix-q12 47) ; silk_LSFCosTab_FIX_Q12, 129 values (table_LSF_cos.c)
+(defconstant silk-resampler-up2-hq-0 176) ; silk_resampler_up2_hq_0, 3 values (resampler_rom.c)
+(defconstant silk-resampler-up2-hq-1 179) ; silk_resampler_up2_hq_1, 3 values (resampler_rom.c)
+(defconstant silk-resampler-3-4-coefs 182) ; silk_Resampler_3_4_COEFS, 29 values (resampler_rom.c)
+(defconstant silk-resampler-2-3-coefs 211) ; silk_Resampler_2_3_COEFS, 20 values (resampler_rom.c)
+(defconstant silk-resampler-1-2-coefs 231) ; silk_Resampler_1_2_COEFS, 14 values (resampler_rom.c)
+(defconstant silk-resampler-frac-fir-12 245) ; silk_resampler_frac_FIR_12, 48 values (resampler_rom.c)
+(declaim (type (simple-array (signed-byte 16) (293)) *silk-s16*))
 (defparameter *silk-s16*
-  (make-array 47 :element-type '(signed-byte 16) :initial-contents
+  (make-array 293 :element-type '(signed-byte 16) :initial-contents
    '(
     -13732 -10050 -8266 -7526 -6500 -5000 -2950 -820 820 2950 5000 6500 7526 8266 10050 13732
     250 3 6 3 3 3 4 3 3 3 461
     100 3 40 3 3 3 5 14 14 10 11 3 8 9 7 3
     347
-    15565 12288 8192)))
+    15565 12288 8192
+    8192 8190 8182 8170 8152 8130 8104 8072 8034 7994 7946 7896 7840 7778 7714 7644
+    7568 7490 7406 7318 7226 7128 7026 6922 6812 6698 6580 6458 6332 6204 6070 5934
+    5792 5648 5502 5352 5198 5040 4880 4718 4552 4382 4212 4038 3862 3684 3502 3320
+    3136 2948 2760 2570 2378 2186 1990 1794 1598 1400 1202 1002 802 602 402 202
+    0 -202 -402 -602 -802 -1002 -1202 -1400 -1598 -1794 -1990 -2186 -2378 -2570 -2760 -2948
+    -3136 -3320 -3502 -3684 -3862 -4038 -4212 -4382 -4552 -4718 -4880 -5040 -5198 -5352 -5502 -5648
+    -5792 -5934 -6070 -6204 -6332 -6458 -6580 -6698 -6812 -6922 -7026 -7128 -7226 -7318 -7406 -7490
+    -7568 -7644 -7714 -7778 -7840 -7896 -7946 -7994 -8034 -8072 -8104 -8130 -8152 -8170 -8182 -8190
+    -8192
+    1746 14986 -26453
+    6854 25769 -9994
+    -20694 -13867 -49 64 17 -157 353 -496 163 11047 22205 -39 6 91 -170 186
+    23 -896 6336 19928 -19 -36 102 -89 -24 328 -951 2568 15909
+    -14457 -14019 64 128 -122 36 310 -768 584 9267 17733 12 128 18 -142 288
+    -117 -865 4123 14459
+    616 -14323 -10 39 58 -46 -84 120 184 -315 -541 1284 5380 9024
+    189 -600 617 30567 117 -159 -1070 29704 52 221 -2392 28276 -4 529 -3350 26341
+    -48 758 -3956 23973 -80 905 -4235 21254 -99 972 -4222 18278 -107 967 -3957 15143
+    -103 896 -3487 11950 -91 773 -2865 8798 -71 611 -2143 5784 -46 425 -1375 2996)))

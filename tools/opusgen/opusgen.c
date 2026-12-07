@@ -87,6 +87,14 @@ static const struct table tables[] = {
 	{"tables_NLSF_CB_NB_MB.c", "silk_NLSF_DELTA_MIN_NB_MB_Q15", S16},
 	{"tables_NLSF_CB_WB.c", "silk_NLSF_DELTA_MIN_WB_Q15", S16},
 	{"tables_other.c", "silk_LTPScales_table_Q14", S16},
+	/* the parameters and the synthesis (NLSF2A.c), and the resampler (resampler_rom.c) */
+	{"table_LSF_cos.c", "silk_LSFCosTab_FIX_Q12", S16},
+	{"resampler_rom.c", "silk_resampler_up2_hq_0", S16},
+	{"resampler_rom.c", "silk_resampler_up2_hq_1", S16},
+	{"resampler_rom.c", "silk_Resampler_3_4_COEFS", S16},
+	{"resampler_rom.c", "silk_Resampler_2_3_COEFS", S16},
+	{"resampler_rom.c", "silk_Resampler_1_2_COEFS", S16},
+	{"resampler_rom.c", "silk_resampler_frac_FIR_12", S16},
 };
 #define NTABLES (sizeof tables / sizeof tables[0])
 
@@ -199,16 +207,33 @@ static size_t table_values(const char *s, const char *name, const char *file, in
 			if (--depth == 0)
 				return count;
 		} else if (*q == '-' || isdigit((unsigned char)*q)) {
-			char *end;
-			long x = strtol(q, &end, 10);
-			if (end == q)
-				die("%s: %s: a lone '-'", file, name);
+			/* a value is an integer, or a sum and difference of integers (39083 - 65536) */
+			long x = 0;
+			int sign = 1;
+			const char *end = q;
+			for (;;) {
+				char *e;
+				long t = strtol(end, &e, 10);
+				if (e == end)
+					die("%s: %s: a lone '-'", file, name);
+				while (*e == 'u' || *e == 'U' || *e == 'l' || *e == 'L')
+					e++;
+				if (isalpha((unsigned char)*e) || *e == '_' || *e == '.')
+					die("%s: %s: a value that is not an integer", file, name);
+				x += sign * t;
+				const char *n = e;
+				while (*n == ' ' || *n == '\t')
+					n++;
+				end = e;
+				if ((*n != '-' && *n != '+') || !(isdigit((unsigned char)n[1]) || n[1] == ' '))
+					break;
+				sign = *n == '-' ? -1 : 1;
+				end = n + 1;
+				while (*end == ' ' || *end == '\t')
+					end++;
+			}
 			if (x < type_lo[type] || x > type_hi[type])
 				die("%s: %s: %ld does not fit %s", file, name, x, type_lisp[type]);
-			while (*end == 'u' || *end == 'U' || *end == 'l' || *end == 'L')
-				end++;
-			if (isalpha((unsigned char)*end) || *end == '_' || *end == '.')
-				die("%s: %s: a value that is not an integer", file, name);
 			putf(v, "%s%ld", count % 16 ? " " : (count ? "\n    " : "    "), x);
 			count++;
 			q = end - 1;

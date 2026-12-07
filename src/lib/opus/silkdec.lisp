@@ -23,13 +23,21 @@
 ;;;; coded) codes its first gain and its pitch lag against the frame before.
 ;;;; The excitation follows (silkexc.lisp).
 ;;;;
-;;;; The reference is silk_Decode in silk/dec_API.c, silk_decoder_set_fs,
+;;;; SILK-DECODE is one call of silk_Decode: it reads a frame of each
+;;;; channel, makes its samples (silk_decode_frame: silkpar.lisp,
+;;;; silksyn.lisp), unmixes a stereo frame (4.2.8) and resamples each
+;;;; channel to the output rate (4.2.9, silkres.lisp).
+;;;;
+;;;; The reference is silk_Decode and silk_InitDecoder in silk/dec_API.c,
+;;;; silk_decode_frame (decode_frame.c), silk_decoder_set_fs,
 ;;;; silk_init_decoder, silk_decode_indices, silk_NLSF_unpack and
 ;;;; silk_stereo_decode_pred and silk_stereo_decode_mid_only of Appendix A,
-;;;; with RFC 8251's change of the stereo reset. The tables are in
-;;;; gen/silktab.lisp. This file reads the symbols. The parameters that the
-;;;; indices stand for, the synthesis and the resampling are the later parts
-;;;; of the area.
+;;;; with RFC 8251's change of the stereo reset (section 3: the side
+;;;; channel's past output and LPC state are cleared too, and the decoder's
+;;;; stereo state on a reset). The tables are in gen/silktab.lisp. With no
+;;;; lost packet, the reference's PLC and CNG (silk_PLC, silk_PLC_glue_frames,
+;;;; silk_CNG) do not change the output, only their own state, which is
+;;;; kept for a loss: they are not here (README.md).
 
 (in-package :lib.opus)
 
@@ -87,7 +95,51 @@
   (sums (make-array 21 :element-type '(signed-byte 32) :initial-element 0)
    :type (simple-array (signed-byte 32) (21)))
   (shifts (make-array 21 :element-type '(unsigned-byte 8) :initial-element 0)
-   :type (simple-array (unsigned-byte 8) (21))))
+   :type (simple-array (unsigned-byte 8) (21)))
+  ;; the state of the synthesis (silkpar.lisp, silksyn.lisp) and of the resampler (silkres.lisp)
+  (fs-api-hz 0 :type (unsigned-byte 32))
+  (ltp-mem-length 0 :type (unsigned-byte 16))
+  (prev-gain-q16 65536 :type (signed-byte 32))
+  (prev-nlsf-q15 (make-array 16 :element-type '(signed-byte 16) :initial-element 0)
+   :type (simple-array (signed-byte 16) (16)))
+  (exc-q14 (make-array 320 :element-type '(signed-byte 32) :initial-element 0)
+   :type (simple-array (signed-byte 32) (320)))
+  (slpc-q14-buf (make-array 16 :element-type '(signed-byte 32) :initial-element 0)
+   :type (simple-array (signed-byte 32) (16)))
+  (out-buf (make-array 480 :element-type '(signed-byte 16) :initial-element 0)   ; the past output, for the LTP
+   :type (simple-array (signed-byte 16) (480)))
+  (rs (make-silk-rs) :type silk-rs)
+  ;; the parameters of the frame last decoded (silk_decoder_control)
+  (gains-q16 (make-array 4 :element-type '(signed-byte 32) :initial-element 0)
+   :type (simple-array (signed-byte 32) (4)))
+  (pred-coef-q12 (make-array 32 :element-type '(signed-byte 16) :initial-element 0)  ; each half's 16 at most
+   :type (simple-array (signed-byte 16) (32)))
+  (pitch-l (make-array 4 :element-type '(signed-byte 32) :initial-element 0)
+   :type (simple-array (signed-byte 32) (4)))
+  (ltp-coef-q14 (make-array 20 :element-type '(signed-byte 16) :initial-element 0)
+   :type (simple-array (signed-byte 16) (20)))
+  (ltp-scale-q14 0 :type (signed-byte 32)))
+
+;;; ---- the work of a frame's synthesis, shared by the channels ----------------------------------
+
+(defstruct (silk-work (:conc-name sw-))
+  ;; silkpar.lisp: the NLSF vectors, the stage 2 residuals, the weights and predictors, and NLSF2A's values
+  (nlsf (make-array 16 :element-type '(signed-byte 16) :initial-element 0) :type (simple-array (signed-byte 16) (16)))
+  (nlsf0 (make-array 16 :element-type '(signed-byte 16) :initial-element 0) :type (simple-array (signed-byte 16) (16)))
+  (res-q10 (make-array 16 :element-type '(signed-byte 16) :initial-element 0) :type (simple-array (signed-byte 16) (16)))
+  (w-qw (make-array 16 :element-type '(signed-byte 16) :initial-element 0) :type (simple-array (signed-byte 16) (16)))
+  (pred-q8 (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0) :type (simple-array (unsigned-byte 8) (16)))
+  (cos (make-array 16 :element-type '(signed-byte 32) :initial-element 0) :type (simple-array (signed-byte 32) (16)))
+  (p (make-array 9 :element-type '(signed-byte 32) :initial-element 0) :type (simple-array (signed-byte 32) (9)))
+  (q (make-array 9 :element-type '(signed-byte 32) :initial-element 0) :type (simple-array (signed-byte 32) (9)))
+  (a32 (make-array 16 :element-type '(signed-byte 32) :initial-element 0) :type (simple-array (signed-byte 32) (16)))
+  (aqa (make-array 32 :element-type '(signed-byte 32) :initial-element 0) :type (simple-array (signed-byte 32) (32)))
+  ;; silksyn.lisp: the LPC state of a subframe, the whitened past output, the LTP state and the residual
+  (slpc (make-array 96 :element-type '(signed-byte 32) :initial-element 0) :type (simple-array (signed-byte 32) (96)))
+  (sltp (make-array 320 :element-type '(signed-byte 16) :initial-element 0) :type (simple-array (signed-byte 16) (320)))
+  (sltp-q15 (make-array 640 :element-type '(signed-byte 32) :initial-element 0)
+   :type (simple-array (signed-byte 32) (640)))
+  (res-q14 (make-array 80 :element-type '(signed-byte 32) :initial-element 0) :type (simple-array (signed-byte 32) (80))))
 
 ;;; ---- the decoder (silk_decoder) ---------------------------------------------------------------
 
@@ -99,7 +151,15 @@
   (prev-decode-only-middle 0 :type (unsigned-byte 1))
   (decode-only-middle 0 :type (unsigned-byte 1))  ; of the frame last read
   (ms-pred-q13 (make-array 2 :element-type '(signed-byte 32) :initial-element 0)
-   :type (simple-array (signed-byte 32) (2))))
+   :type (simple-array (signed-byte 32) (2)))
+  ;; the stereo state (stereo_dec_state)
+  (pred-prev-q13 (make-array 2 :element-type '(signed-byte 32) :initial-element 0)
+   :type (simple-array (signed-byte 32) (2)))
+  (s-mid (make-array 2 :element-type '(signed-byte 16) :initial-element 0) :type (simple-array (signed-byte 16) (2)))
+  (s-side (make-array 2 :element-type '(signed-byte 16) :initial-element 0) :type (simple-array (signed-byte 16) (2)))
+  (w (make-silk-work) :type silk-work)
+  (pcm (make-array silk-pcm-size :element-type '(signed-byte 16) :initial-element 0)   ; silkres.lisp
+   :type (simple-array (signed-byte 16) (1980))))
 
 (defun silk-chan (s n)
   "channel N (0 mid or mono, 1 side) of S"
@@ -107,10 +167,13 @@
   (if (= n 0) (silk-ch0 s) (silk-ch1 s)))
 
 (defun silk-ch-reset-frame (c)
-  "the reset of a side channel that returns, and part of a change of rate: the state of the frame before"
+  "the reset of a side channel that returns (RFC 8251 section 3), and part of a change of rate: the state of the
+   frame before"
   (declare (type silk-ch c))
   (setf (sch-first-frame-after-reset c) 1 (sch-lag-prev c) 100 (sch-last-gain-index c) 10
-        (sch-prev-signal-type c) type-no-voice))
+        (sch-prev-signal-type c) type-no-voice)
+  (dotimes (i 480) (setf (aref (sch-out-buf c) i) 0))
+  (dotimes (i 16) (setf (aref (sch-slpc-q14-buf c) i) 0)))
 
 (defun silk-ch-init (c)
   "silk_init_decoder: a channel's state cleared"
@@ -120,8 +183,12 @@
         (sch-ec-prev-signal-type c) 0 (sch-ec-prev-lag-index c) 0
         (sch-pitch-lag-low-bits-icdf c) 0 (sch-pitch-contour-icdf c) 0
         (sch-first-frame-after-reset c) 1 (sch-lag-prev c) 0 (sch-last-gain-index c) 0
-        (sch-prev-signal-type c) 0)
-  (dotimes (i 3) (setf (aref (sch-vad-flags c) i) 0 (aref (sch-lbrr-flags c) i) 0)))
+        (sch-prev-signal-type c) 0 (sch-fs-api-hz c) 0 (sch-ltp-mem-length c) 0 (sch-prev-gain-q16 c) 65536)
+  (dotimes (i 3) (setf (aref (sch-vad-flags c) i) 0 (aref (sch-lbrr-flags c) i) 0))
+  (dotimes (i 16) (setf (aref (sch-prev-nlsf-q15 c) i) 0 (aref (sch-slpc-q14-buf c) i) 0))
+  (dotimes (i 480) (setf (aref (sch-out-buf c) i) 0))
+  ;; the resampler is made again by the next silk-set-fs (the rate is 0 now)
+  (silk-resampler-init (sch-rs c) 8000 8000))
 
 (defun silk-init (s)
   "silk_InitDecoder: both channels cleared. The channel counts of the last call stay (a new decoder starts with 0)"
@@ -129,20 +196,27 @@
   (silk-ch-init (silk-ch0 s))
   (silk-ch-init (silk-ch1 s))
   (setf (silk-prev-decode-only-middle s) 0 (silk-decode-only-middle s) 0)
-  (dotimes (i 2) (setf (aref (silk-ms-pred-q13 s) i) 0)))
+  ;; RFC 8251 section 3: the stereo state too
+  (dotimes (i 2) (setf (aref (silk-ms-pred-q13 s) i) 0 (aref (silk-pred-prev-q13 s) i) 0
+                       (aref (silk-s-mid s) i) 0 (aref (silk-s-side s) i) 0)))
 
-(defun silk-set-fs (c fs-khz)
-  "silk_decoder_set_fs: the internal rate FS-KHZ and the frame length of NB-SUBFR subframes"
-  (declare (type silk-ch c) (type (integer 8 16) fs-khz))
+(defun silk-set-fs (c fs-khz fs-api)
+  "silk_decoder_set_fs: the internal rate FS-KHZ, the output rate FS-API (Hz) and the frame length of NB-SUBFR
+   subframes"
+  (declare (type silk-ch c) (type (integer 8 16) fs-khz) (type (unsigned-byte 32) fs-api))
   (let ((frame-length (* (sch-nb-subfr c) 5 fs-khz)))
     (setf (sch-subfr-length c) (* 5 fs-khz))
+    (when (or (/= (sch-fs-khz c) fs-khz) (/= (sch-fs-api-hz c) fs-api))
+      (silk-resampler-init (sch-rs c) (* 1000 fs-khz) fs-api)
+      (setf (sch-fs-api-hz c) fs-api))
     (when (or (/= (sch-fs-khz c) fs-khz) (/= frame-length (sch-frame-length c)))
       (setf (sch-pitch-contour-icdf c)
             (if (= fs-khz 8)
                 (if (= (sch-nb-subfr c) 4) silk-pitch-contour-nb-icdf silk-pitch-contour-10-ms-nb-icdf)
                 (if (= (sch-nb-subfr c) 4) silk-pitch-contour-icdf silk-pitch-contour-10-ms-icdf)))
       (when (/= (sch-fs-khz c) fs-khz)
-        (setf (sch-lpc-order c) (if (= fs-khz 16) 16 10)
+        (setf (sch-ltp-mem-length c) (* 20 fs-khz)        ; LTP_MEM_LENGTH_MS
+              (sch-lpc-order c) (if (= fs-khz 16) 16 10)
               (sch-pitch-lag-low-bits-icdf c)
               (case fs-khz (16 silk-uniform8-icdf) (12 silk-uniform6-icdf) (t silk-uniform4-icdf)))
         (silk-ch-reset-frame c))
@@ -261,49 +335,95 @@
                                    code-independently))
           (silk-decode-pulses c ec))))))
 
-(defun silk-read-frame (s ec first channels-api channels payload-ms fs-khz)
-  "one call of silk_Decode, its symbols: the header when FIRST (the Opus frame's first call), then one SILK frame
-   of each channel (into the channels' indices and pulses), for a PAYLOAD-MS ms Opus frame of CHANNELS at
-   FS-KHZ, for CHANNELS-API output channels"
+(defun silk-decode-frame (s c n cond ec)
+  "silk_decode_frame: the channel C's (N, 0 or 1) next frame, coded as COND, read and made into the samples at the
+   channel's region of the PCM work (after its two samples of the frame before); the state after it"
+  (declare (type silk s) (type silk-ch c) (type (integer 0 1) n) (type (integer 0 2) cond) (type ec ec))
+  (let* ((pcm (silk-pcm s)) (xq (+ pcm-out1 (* n pcm-out1-len) 2))
+         (fl (sch-frame-length c)) (mv (- (sch-ltp-mem-length c) fl)) (out-buf (sch-out-buf c)))
+    (silk-decode-indices c ec (sch-frames-decoded c) 0 cond)
+    (silk-decode-pulses c ec)
+    (silk-decode-parameters c (silk-w s) cond)
+    (silk-decode-core c (silk-w s) pcm xq)
+    ;; (the PLC and CNG states are kept for a loss, which this decoder does not conceal: README.md)
+    (setf (sch-prev-signal-type c) (sch-signal-type c) (sch-first-frame-after-reset c) 0)
+    (dotimes (i mv) (setf (aref out-buf i) (aref out-buf (+ fl i))))
+    (dotimes (i fl) (setf (aref out-buf (+ mv i)) (aref pcm (+ xq i))))
+    (setf (sch-lag-prev c) (aref (sch-pitch-l c) (- (sch-nb-subfr c) 1)))))
+
+(defun silk-decode (s ec first channels-api channels payload-ms fs-khz fs-api out out-at)
+  "one call of silk_Decode: the header when FIRST (the Opus frame's first call), then one SILK frame of each of
+   the CHANNELS of a PAYLOAD-MS ms Opus frame at FS-KHZ, decoded, unmixed and resampled to FS-API (Hz) into OUT
+   from OUT-AT, interleaved for CHANNELS-API -> the samples of each channel"
   (declare (type silk s) (type ec ec) (type (unsigned-byte 1) first) (type (integer 1 2) channels-api channels)
-           (type (integer 10 60) payload-ms) (type (integer 8 16) fs-khz))
-  (when (= first 1)
-    (dotimes (n channels) (setf (sch-frames-decoded (silk-chan s n)) 0)))
-  ;; a mono stream that turns stereo: the side channel starts cleared
-  (when (> channels (silk-channels-internal s)) (silk-ch-init (silk-ch1 s)))
-  (when (= (sch-frames-decoded (silk-ch0 s)) 0)
-    (dotimes (n channels)
-      (let ((c (silk-chan s n)))
-        (setf (sch-frames-per-packet c) (case payload-ms (40 2) (60 3) (t 1))
-              (sch-nb-subfr c) (if (= payload-ms 10) 2 4))
-        (silk-set-fs c fs-khz))))
-  (setf (silk-channels-api s) channels-api (silk-channels-internal s) channels)
-  (when (= (sch-frames-decoded (silk-ch0 s)) 0)
-    (setf (silk-decode-only-middle s) 0)
-    (silk-header s ec channels))
-  ;; 4.2.7.1 and 4.2.7.2: the stereo prediction and the mid-only flag of this frame
-  (let ((frame (sch-frames-decoded (silk-ch0 s))))
-    (if (= channels 2)
-        (progn (silk-stereo-pred ec (silk-ms-pred-q13 s))
-               (setf (silk-decode-only-middle s)
-                     (if (= (aref (sch-vad-flags (silk-ch1 s)) frame) 0)
-                         (icdf ec silk-stereo-only-code-mid-icdf)
-                         0)))
-        (setf (silk-decode-only-middle s) 0))
-    ;; RFC 8251 section 3: a side channel that returns after mid-only frames starts from a reset state
-    (when (and (= channels 2) (= (silk-decode-only-middle s) 0) (= (silk-prev-decode-only-middle s) 1))
-      (silk-ch-reset-frame (silk-ch1 s)))
-    (dotimes (n channels)
-      (let ((c (silk-chan s n)))
-        (when (or (= n 0) (= (silk-decode-only-middle s) 0))
-          ;; FrameIndex: the reference counts the mid channel's frame before the side's, so both see FRAME
-          (let ((index frame))
-            (silk-decode-indices c ec frame 0
-                                 (cond ((<= index 0) code-independently)
-                                       ((and (> n 0) (= (silk-prev-decode-only-middle s) 1))
-                                        code-independently-no-ltp-scaling)
-                                       (t code-conditionally)))
-            (silk-decode-pulses c ec)
-            (setf (sch-prev-signal-type c) (sch-signal-type c) (sch-first-frame-after-reset c) 0)))
-        (setf (sch-frames-decoded c) (+ (sch-frames-decoded c) 1)))))
-  (setf (silk-prev-decode-only-middle s) (silk-decode-only-middle s)))
+           (type (integer 10 60) payload-ms) (type (integer 8 16) fs-khz) (type (unsigned-byte 32) fs-api)
+           (type (simple-array (signed-byte 16) (5760)) out) (type (unsigned-byte 16) out-at))
+  (let ((pcm (silk-pcm s)) (ch0 (silk-ch0 s)) (ch1 (silk-ch1 s)) (n-dec 0) (n-out 0)
+        (stereo-to-mono (and (= channels 1) (= (silk-channels-internal s) 2) (= fs-khz (sch-fs-khz (silk-ch0 s))))))
+    (declare (type (unsigned-byte 16) n-dec n-out))
+    (when (= first 1)
+      (dotimes (n channels) (setf (sch-frames-decoded (silk-chan s n)) 0)))
+    ;; a mono stream that turns stereo: the side channel starts cleared
+    (when (> channels (silk-channels-internal s)) (silk-ch-init ch1))
+    (when (= (sch-frames-decoded ch0) 0)
+      (dotimes (n channels)
+        (let ((c (silk-chan s n)))
+          (setf (sch-frames-per-packet c) (case payload-ms (40 2) (60 3) (t 1))
+                (sch-nb-subfr c) (if (= payload-ms 10) 2 4))
+          (silk-set-fs c fs-khz fs-api))))
+    ;; a stereo output of a stream that turns stereo: the side starts from the mid's resampler
+    (when (and (= channels-api 2) (= channels 2)
+               (or (= (silk-channels-api s) 1) (= (silk-channels-internal s) 1)))
+      (dotimes (i 2) (setf (aref (silk-pred-prev-q13 s) i) 0 (aref (silk-s-side s) i) 0))
+      (rs-copy-state (sch-rs ch1) (sch-rs ch0)))
+    (setf (silk-channels-api s) channels-api (silk-channels-internal s) channels)
+    (when (= (sch-frames-decoded ch0) 0)
+      (setf (silk-decode-only-middle s) 0)
+      (silk-header s ec channels))
+    ;; 4.2.7.1 and 4.2.7.2: the stereo prediction and the mid-only flag of this frame
+    (let ((frame (sch-frames-decoded ch0)))
+      (if (= channels 2)
+          (progn (silk-stereo-pred ec (silk-ms-pred-q13 s))
+                 (setf (silk-decode-only-middle s)
+                       (if (= (aref (sch-vad-flags ch1) frame) 0)
+                           (icdf ec silk-stereo-only-code-mid-icdf)
+                           0)))
+          (setf (silk-decode-only-middle s) 0))
+      ;; RFC 8251 section 3: a side channel that returns after mid-only frames starts from a reset state
+      (when (and (= channels 2) (= (silk-decode-only-middle s) 0) (= (silk-prev-decode-only-middle s) 1))
+        (silk-ch-reset-frame ch1))
+      (dotimes (n channels)
+        (let ((c (silk-chan s n)))
+          (if (or (= n 0) (= (silk-decode-only-middle s) 0))
+              ;; FrameIndex: the reference counts the mid channel's frame before the side's, so both see FRAME
+              (progn
+                (silk-decode-frame s c n
+                                   (cond ((<= frame 0) code-independently)
+                                         ((and (> n 0) (= (silk-prev-decode-only-middle s) 1))
+                                          code-independently-no-ltp-scaling)
+                                         (t code-conditionally))
+                                   ec)
+                (setq n-dec (sch-frame-length c)))
+              (dotimes (i n-dec) (setf (aref pcm (+ pcm-out1 pcm-out1-len 2 i)) 0)))
+          (setf (sch-frames-decoded c) (+ (sch-frames-decoded c) 1)))))
+    ;; 4.2.8: mid and side to left and right, or the mono frame one sample late as well
+    (if (and (= channels-api 2) (= channels 2))
+        (silk-stereo-ms-to-lr s pcm (sch-fs-khz ch0) n-dec)
+        (dotimes (i 2)
+          (setf (aref pcm (+ pcm-out1 i)) (aref (silk-s-mid s) i))
+          (setf (aref (silk-s-mid s) i) (aref pcm (+ pcm-out1 n-dec i)))))
+    ;; 4.2.9: each channel resampled, from its second sample
+    (setq n-out (truncate (* n-dec fs-api) (* 1000 (sch-fs-khz ch0))))
+    (dotimes (n (min channels-api channels))
+      (silk-resampler (sch-rs (silk-chan s n)) pcm pcm-out2 (+ pcm-out1 (* n pcm-out1-len) 1) n-dec)
+      (dotimes (i n-out) (setf (aref out (+ out-at (* channels-api i) n)) (aref pcm (+ pcm-out2 i)))))
+    ;; a mono stream to a stereo output: the right channel is the left, or the side's resampler on the mid when the
+    ;; stream has just turned mono
+    (when (and (= channels-api 2) (= channels 1))
+      (if stereo-to-mono
+          (progn
+            (silk-resampler (sch-rs ch1) pcm pcm-out2 (+ pcm-out1 1) n-dec)
+            (dotimes (i n-out) (setf (aref out (+ out-at (* 2 i) 1)) (aref pcm (+ pcm-out2 i)))))
+          (dotimes (i n-out) (setf (aref out (+ out-at (* 2 i) 1)) (aref out (+ out-at (* 2 i)))))))
+    (setf (silk-prev-decode-only-middle s) (silk-decode-only-middle s))
+    n-out))

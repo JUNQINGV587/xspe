@@ -11,7 +11,8 @@ xspe_lower_run(opus_ecround opus_ecround ${opus_lisp} ${CMAKE_CURRENT_LIST_DIR}/
 # With XSPE_OPUS_VECTORS (cmake/opus.cmake): the vectors against the SHA-1s of RFC 8251 section 11, opus_compare.c
 # of RFC 6716 (the judge of section 6) built from the extracted source and checked on a vector against itself, and
 # the vectors' packets as the .bit reader of the decoder's tests reads them, and as OPUS-PARSE frames them, the
-# SILK symbols against the encoder's final range, and the generated tables against their generator.
+# SILK symbols against the encoder's final range, the vectors decoded and judged, and the generated tables against
+# their generator.
 if(XSPE_OPUS_VECTOR_DIR)
     set(opus_vec ${XSPE_OPUS_VECTOR_DIR}/testvector)
     add_test(NAME opus_vectors_sha1 COMMAND ${CMAKE_COMMAND} -DDIR=${XSPE_OPUS_VECTOR_DIR}
@@ -43,6 +44,16 @@ if(XSPE_OPUS_VECTOR_DIR)
         COMMAND ${CMAKE_COMMAND} ${args} "-DINPUT=${opus_range_silk}" "-DARGS=${opus_bits}" -DNAME=opus_range_silk
             -DEXPECTED=${XSPE_GOLDEN_DIR}/opus_range_silk.out ${xspe_golden_args} -P ${xspe_tests}/lowcmp.cmake)
     set_tests_properties(opus_range_silk PROPERTIES LABELS "golden;opus")
+    # the vectors decoded by OPUS-DECODE at each rate and channel count: the final ranges, the SHA-1 of the PCM
+    # (that of the fixed-point reference) and opus_compare's quality against the .dec files. The SILK-only vectors
+    # for now; the others wait for CELT
+    set(opus_decode ${opus_lisp} ${CMAKE_CURRENT_LIST_DIR}/bitfile.lisp ${CMAKE_CURRENT_LIST_DIR}/decode.lisp)
+    add_test(NAME opus_vectors
+        COMMAND ${CMAKE_COMMAND} ${args} "-DINPUT=${opus_decode}" -DNAME=opus_decode -DVEC=${XSPE_OPUS_VECTOR_DIR}
+            "-DVECTORS=02;03;04" -DCOMPARE=$<TARGET_FILE:opus_compare>
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/opus_vectors.out ${xspe_golden_args}
+            -P ${CMAKE_CURRENT_LIST_DIR}/vectors.cmake)
+    set_tests_properties(opus_vectors PROPERTIES LABELS "golden;opus")
     # the committed tables against a fresh run of tools/opusgen on the extracted source
     add_test(NAME opus_gen_regen
         COMMAND ${CMAKE_COMMAND} "-DCMD=$<TARGET_FILE:opusgen>;--out;@OUT@;${XSPE_OPUS_REF_DIR}"

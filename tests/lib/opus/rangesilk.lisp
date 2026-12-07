@@ -2,7 +2,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Each packet of each vector that the command line names goes through
-;;;; the SILK layer (src/lib/opus/silkdec.lisp, silkexc.lisp) as
+;;;; the SILK layer (SILK-DECODE, src/lib/opus/silkdec.lisp) as
 ;;;; opus_decode_frame of [RFC6716] Appendix A calls it: each frame with
 ;;;; its own range decoder, silk_Decode called until the frame's samples
 ;;;; are read, and the SILK state cleared after a CELT-only packet. The
@@ -20,8 +20,9 @@
 
 (defconstant pkt-base #x10000000)
 
-(declaim (type opkt *pk*) (type ec *ec*) (type silk *silk*))
+(declaim (type opkt *pk*) (type ec *ec*) (type silk *silk*) (type (simple-array (signed-byte 16) (5760)) *out*))
 (defparameter *pk* (make-opkt))
+(defparameter *out* (make-array 5760 :element-type '(signed-byte 16) :initial-element 0))
 (defparameter *ec* (make-ec))
 (defparameter *silk* (make-silk))
 
@@ -57,9 +58,8 @@
                   (let ((done 0))
                     (declare (type u32 done))
                     (loop
-                      (silk-read-frame *silk* *ec* (if (= done 0) 1 0) 2 (+ 1 (toc-stereo toc)) payload-ms
-                                       (silk-khz toc))
-                      (setq done (+ done (* 240 (sch-nb-subfr (silk-ch0 *silk*)))))
+                      (setq done (+ done (silk-decode *silk* *ec* (if (= done 0) 1 0) 2 (+ 1 (toc-stereo toc))
+                                                      payload-ms (silk-khz toc) 48000 *out* (* 2 done))))
                       (unless (< done fsamples) (return))))
                   ;; 4.5.1: a SILK-only frame with 17 bits left has a redundant CELT frame
                   (setq last-redundant

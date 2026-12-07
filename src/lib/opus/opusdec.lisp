@@ -1,0 +1,126 @@
+;;;; opusdec.lisp - the Opus decoder: a packet's frames to 16-bit PCM ([RFC6716] 4, 4.5).
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; A packet's TOC byte gives the mode, the bandwidth, the frame size and
+;;;; the channels of its frames (3.1). Each frame has its own range coder
+;;;; (4.1), and its samples follow those of the frame before. A SILK-only
+;;;; frame (4.2) is one call of the SILK layer for each 10 or 20 ms in it;
+;;;; the SILK layer runs at 8, 12 or 16 kHz from the bandwidth and resamples
+;;;; to the decoder's rate. The SILK state starts again after a CELT-only
+;;;; frame (4.5.2).
+;;;;
+;;;; This step decodes SILK-only frames. A hybrid or CELT-only frame, and a
+;;;; SILK-only frame with a redundant CELT frame (4.5.1), are refused with
+;;;; OPUS-E-UNIMPLEMENTED until the CELT layer is here.
+;;;;
+;;;; A frame of 0 or 1 byte (DTX, 4.5.1 of the reference's opus_decode_frame:
+;;;; the PLC of the frame before) gives silence for the frame's length here,
+;;;; as the README says: this decoder has no packet loss concealment.
+;;;;
+;;;; The reference is opus_decoder_init, opus_decode_native and
+;;;; opus_decode_frame of src/opus_decoder.c in Appendix A.
+
+(in-package :lib.opus)
+
+(defconstant opus-e-unimplemented -5)
+
+(defstruct (opus-dec (:conc-name od-))
+  (fs 48000 :type (unsigned-byte 32))          ; the output rate
+  (channels 1 :type (integer 1 2))             ; the output channels
+  (stream-channels 1 :type (integer 1 2))      ; the channels of the packet last read
+  (mode 0 :type (unsigned-byte 2))
+  (bandwidth 0 :type (unsigned-byte 3))
+  (frame-size 0 :type (unsigned-byte 16))      ; the samples of one of its frames, at FS
+  (prev-mode -1 :type (signed-byte 8))         ; the mode of the frame before; -1 at the start of a stream
+  (prev-redundancy 0 :type (unsigned-byte 1))
+  (range-final 0 :type (unsigned-byte 32))
+  (silk (make-silk) :type silk)
+  (pk (make-opkt) :type opkt)
+  (ec (make-ec) :type ec)
+  ;; a frame's SILK output, at FS, interleaved: 60 ms of stereo at 48 kHz
+  (pcm-silk (make-array 5760 :element-type '(signed-byte 16) :initial-element 0)
+   :type (simple-array (signed-byte 16) (5760))))
+
+(defun opus-reset (st)
+  "OPUS_RESET_STATE: the state at the start of a stream (4.5.2); the rate and the channels stay"
+  (declare (type opus-dec st))
+  (silk-init (od-silk st))
+  (setf (od-stream-channels st) (od-channels st) (od-mode st) 0 (od-bandwidth st) 0
+        (od-frame-size st) (truncate (od-fs st) 400) (od-prev-mode st) -1 (od-prev-redundancy st) 0
+        (od-range-final st) 0)
+  opus-ok)
+
+(defun opus-init (st rate channels)
+  "opus_decoder_init: ST prepared for RATE (8000, 12000, 16000, 24000 or 48000) and CHANNELS (1 or 2) -> OPUS-OK,
+   or OPUS-E-BAD-ARG"
+  (declare (type opus-dec st) (type (unsigned-byte 32) rate channels))
+  (if (or (not (case rate ((8000 12000 16000 24000 48000) t) (t nil))) (< channels 1) (> channels 2))
+      opus-e-bad-arg
+      (progn
+        (setf (od-fs st) rate (od-channels st) channels)
+        ;; a new SILK decoder: no channels before it
+        (setf (silk-channels-api (od-silk st)) 0 (silk-channels-internal (od-silk st)) 0)
+        (opus-reset st))))
+
+(defun opus-final-range (st)
+  "the range coder's final state after the last packet (4.1): the encoder's, for a conformant decoder (6)"
+  (declare (type opus-dec st))
+  (od-range-final st))
+
+(defun opus-put-pcm (out at v)
+  "the 16-bit sample V as sample AT of the output at OUT, little-endian"
+  (declare (type (unsigned-byte 64) out) (type (unsigned-byte 32) at) (type (signed-byte 16) v))
+  (wmem-write 16 (+ out (* 2 at)) (wrap 16 v)))
+
+(defun opus-decode-frame (st ea len out at frame-size)
+  "opus_decode_frame: the frame of LEN bytes at EA into the output at OUT from sample AT, room for FRAME-SIZE
+   samples a channel -> its samples a channel, or an error"
+  (declare (type opus-dec st) (type (unsigned-byte 64) ea out) (type (unsigned-byte 16) len)
+           (type (unsigned-byte 32) at frame-size))
+  (let* ((fs (od-fs st)) (ch (od-channels st)) (f2-5 (truncate fs 400))
+         (audiosize (od-frame-size st)) (mode (od-mode st)) (ec (od-ec st)) (pcm (od-pcm-silk st)))
+    (when (< frame-size f2-5) (return-from opus-decode-frame opus-e-buffer-too-small))
+    ;; DTX: silence for the frame's length (README.md)
+    (when (<= len 1)
+      (let ((n (min frame-size audiosize)))
+        (dotimes (i (* n ch)) (opus-put-pcm out (+ (* at ch) i) 0))
+        (setf (od-range-final st) 0)
+        (return-from opus-decode-frame n)))
+    (when (/= mode mode-silk) (return-from opus-decode-frame opus-e-unimplemented))
+    (when (> audiosize frame-size) (return-from opus-decode-frame opus-e-bad-arg))
+    (ec-init ec ea len)
+    ;; 4.2: the SILK layer, again from a cleared state after a CELT-only frame
+    (let ((silk (od-silk st))
+          (payload-ms (max 10 (truncate (* 1000 audiosize) fs)))
+          (fs-khz (case (od-bandwidth st) (0 8) (1 12) (t 16)))
+          (decoded 0))
+      (declare (type (unsigned-byte 32) decoded))
+      (when (= (od-prev-mode st) mode-celt) (silk-init silk))
+      (loop
+        (setq decoded (+ decoded (silk-decode silk ec (if (= decoded 0) 1 0) ch (od-stream-channels st)
+                                              payload-ms fs-khz fs pcm (* decoded ch))))
+        (unless (< decoded audiosize) (return))))
+    ;; 4.5.1: a SILK-only frame with 17 bits left has a redundant CELT frame
+    (when (<= (+ (ec-tell ec) 17) (* 8 len)) (return-from opus-decode-frame opus-e-unimplemented))
+    (dotimes (i (* audiosize ch)) (opus-put-pcm out (+ (* at ch) i) (aref pcm i)))
+    (setf (od-range-final st) (ec-rng ec) (od-prev-mode st) mode (od-prev-redundancy st) 0)
+    audiosize))
+
+(defun opus-decode (st ea len out max)
+  "opus_decode: the packet of LEN bytes at EA into interleaved 16-bit little-endian samples at OUT, room for MAX
+   samples a channel -> the samples a channel, or OPUS-E-INVALID-PACKET (a malformed packet, or one of length 0:
+   README.md), OPUS-E-BUFFER-TOO-SMALL or OPUS-E-UNIMPLEMENTED (a mode that this step does not decode)"
+  (declare (type opus-dec st) (type (unsigned-byte 64) ea out) (type (unsigned-byte 32) len max))
+  (when (= len 0) (return-from opus-decode opus-e-invalid-packet))
+  (let ((toc (wmem-read 8 ea)))
+    (setf (od-mode st) (toc-mode toc) (od-bandwidth st) (toc-bandwidth toc)
+          (od-frame-size st) (toc-frame-samples toc (od-fs st)) (od-stream-channels st) (+ 1 (toc-stereo toc))))
+  (let* ((pk (od-pk st)) (count (opus-parse pk ea (min len #x7FFFFFFF) 0)) (n 0))
+    (declare (type (unsigned-byte 32) n))
+    (when (< count 0) (return-from opus-decode count))
+    (when (> (* count (od-frame-size st)) max) (return-from opus-decode opus-e-buffer-too-small))
+    (dotimes (i count)
+      (let ((ret (opus-decode-frame st (+ ea (aref (opkt-off pk) i)) (aref (opkt-size pk) i) out n (- max n))))
+        (when (< ret 0) (return-from opus-decode ret))
+        (setq n (+ n ret))))
+    n))
