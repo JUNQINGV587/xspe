@@ -343,8 +343,13 @@
           ((= store 16) (rec-x86-ctx (rec-form mov.r/m16.r16) r off))
           (t (rec-host-case
                :x86-64 ((rec-x86-ctx (rec-form mov.r/m8.r8) r off))
-               ;; IA-32: ESI and EDI have no byte form, and no plan writes a byte slot there yet
-               :i386 ((error "rec-state-out: a slot of 8 bits or fewer on IA-32")))))
+               ;; IA-32: ESI, EDI and EBP have no byte form, so R goes through AL: EAX and R swapped
+               ;; around the store (XCHG keeps the flags), both as they were after it
+               :i386 ((if (rec-byte-reg-p r)
+                          (rec-x86-ctx (rec-form mov.r/m8.r8) r off)
+                          (progn (rec-x86 (rec-form xchg.r/m64.r64) 0 r 0 0)
+                                 (rec-x86-ctx (rec-form mov.r/m8.r8) 0 off)
+                                 (rec-x86 (rec-form xchg.r/m64.r64) 0 r 0 0)))))))
     (when (< width store)
       (rec-x86-ctx-imm (cond ((= store 32) (rec-form and.r/m32.imm32))
                              ((= store 16) (rec-form and.r/m16.imm16))
