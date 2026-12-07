@@ -18,6 +18,14 @@
 ;;;; config area (the partitions' bytes, which are host directories here) is
 ;;;; refused by name.
 ;;;;
+;;;; A partition opened itself ("\Device\Harddisk0\PartitionN", no name
+;;;; below it) is a volume: NtDeviceIoControlFile gives its geometry and its
+;;;; place on the disk (the table below). Its sectors are not described (its
+;;;; file system is the host directory, not FATX): a read gives zeros and a
+;;;; write is dropped, both said one time. The XAPI formats its cache
+;;;; partition so; the directory keeps its files *(a format empties it on the
+;;;; console)*.
+;;;;
 ;;;; A name relative to a RootDirectory handle is joined to that file's path.
 ;;;; At boot D: is "\Device\CdRom0", the directory of the running XBE
 ;;;; *(unverified: the kernel's own link for the launched title)*; the
@@ -76,7 +84,7 @@
 ;; the disk's config area: Partition0's bytes before the first partition [XBOXDEVWIKI-HDD]
 (defconstant +config-area+ #x80000)
 
-(declaim (type (simple-array u8 (256)) *f-used* *f-dev* *f-dir* *f-part* *f-delete* *f-mask-len*)
+(declaim (type (simple-array u8 (256)) *f-used* *f-dev* *f-dir* *f-part* *f-delete* *f-mask-len* *f-vol*)
          (type (simple-array u32 (256)) *f-lba* *f-size* *f-enum* *f-path-len*)
          (type (simple-array (signed-byte 32) (256)) *f-host*)
          (type (simple-array u64 (256)) *f-pos*)
@@ -88,6 +96,7 @@
 (defparameter *f-part* (make-array 256 :element-type 'u8 :initial-element 0))
 (defparameter *f-delete* (make-array 256 :element-type 'u8 :initial-element 0))
 (defparameter *f-mask-len* (make-array 256 :element-type 'u8 :initial-element 0))
+(defparameter *f-vol* (make-array 256 :element-type 'u8 :initial-element 0))     ; 1: a partition itself
 (defparameter *f-lba* (make-array 256 :element-type 'u32 :initial-element 0))
 (defparameter *f-size* (make-array 256 :element-type 'u32 :initial-element 0))
 (defparameter *f-enum* (make-array 256 :element-type 'u32 :initial-element 0))
@@ -102,7 +111,7 @@
 (defparameter *rest-len* 0)
 (defparameter *host-len* 0)       ; the host path in +HOST-BUF+
 (defparameter *io-info* 0)        ; the IO_STATUS_BLOCK's Information of an open
-(defparameter *io-said* 0)        ; bit 0: an APC routine; bit 1: a write to the disc; bit 2: past the config area
+(defparameter *io-said* 0)        ; bit 0: an APC routine; bit 1: a write to the disc; bit 2: past the config area; bit 3: a volume's sectors
 
 (defmacro fpath (i) `(+ +fpath-base+ (* 256 ,i)))
 
@@ -215,7 +224,7 @@
   (dotimes (i +files+ -1)
     (when (= (aref *f-used* i) 0)
       (setf (aref *f-used* i) 1 (aref *f-host* i) -1 (aref *f-pos* i) 0 (aref *f-enum* i) 0 (aref *f-delete* i) 0
-            (aref *f-mask-len* i) 0 (aref *f-dev* i) *path-dev* (aref *f-part* i) *path-part*
+            (aref *f-mask-len* i) 0 (aref *f-vol* i) 0 (aref *f-dev* i) *path-dev* (aref *f-part* i) *path-part*
             (aref *f-path-len* i) (min *path-len* +path-max+))
       (copy-bytes (fpath i) +path-buf2+ (aref *f-path-len* i))
       (return i))))
@@ -280,6 +289,7 @@
   (host-path)
   ;; Partition0 is the disk itself: no names below it *(unverified: the status)*
   (when (and (= *path-part* 0) (> *rest-len* 0)) (return-from open-hdd +status-object-path-not-found+))
+  (when (= *rest-len* 0) (setf (aref *f-vol* f) 1))
   (let* ((st (host-fs-stat +host-buf+ *host-len*)) (exists (/= st +fs-enoent+)) (dir (= st +fs-eisdir+)))
     (declare (type (signed-byte 64) st))
     (setf (aref *f-size* f) (if (>= st 0) st 0))
@@ -346,6 +356,17 @@
       (aref *f-pos* f)
       (rd64 offp)))
 
+(defun volume-sectors (f buf len write)
+  "a read (WRITE 0: zeros at BUF) or a write (dropped) of LEN bytes of partition F's sectors -> LEN; said
+   one time"
+  (declare (type u32 f buf len) (type u8 write))
+  (unless (logtest *io-said* 8)
+    (setq *io-said* (logior *io-said* 8))
+    (say 0 "kernel: the sectors of Partition" (udec (aref *f-part* f)) " are not described (its file system is "
+         "a host directory): reads give zeros, writes are dropped"))
+  (when (= write 0) (mem-zero buf len))
+  len)
+
 (defun past-config-p (f off len)
   "T when a read or write of LEN bytes at OFF on file record F goes past Partition0's config area: said
    one time; the partitions' bytes are host directories here, not a disk image"
@@ -364,7 +385,8 @@
     (if (< f 0)
         +status-invalid-handle+
         (let* ((off (io-offset f offp))
-               (n (cond ((= (aref *f-dir* f) 1) -1)
+               (n (cond ((and (= (aref *f-vol* f) 1) (= (aref *f-dir* f) 1)) (volume-sectors f buf len 0))
+                        ((= (aref *f-dir* f) 1) -1)
                         ((past-config-p f off len) -1)
                         ((= (aref *f-dev* f) +dev-cdrom+)
                          (if (>= off (aref *f-size* f)) 0 (xdvd-read (aref *f-lba* f) (aref *f-size* f) off len buf)))
@@ -383,15 +405,23 @@
     (if (< f 0)
         +status-invalid-handle+
         (prog1
-            (if (or (/= (aref *f-dev* f) +dev-hdd+) (< (aref *f-host* f) 0))
-                (iosb iosb-p +status-access-denied+ 0)
+            (cond
+              ((and (= (aref *f-vol* f) 1) (= (aref *f-dir* f) 1))
+               (let ((off (io-offset f offp)))
+                 (declare (type u64 off))
+                 (volume-sectors f buf len 1)
+                 (setf (aref *f-pos* f) (+ off len))
+                 (iosb iosb-p +ok+ len)))
+              ((or (/= (aref *f-dev* f) +dev-hdd+) (< (aref *f-host* f) 0))
+                (iosb iosb-p +status-access-denied+ 0))
+              (t
                 (let* ((off (io-offset f offp))
                        (n (if (or (past-config-p f off len) (< (host-fs-seek (aref *f-host* f) off 0) 0)) -1 (host-fs-write (aref *f-host* f) buf len))))
                   (declare (type u64 off) (type (signed-byte 64) n))
                   (if (< n 0)
                       (iosb iosb-p +status-unsuccessful+ 0)
                       (progn (setf (aref *f-pos* f) (+ off n) (aref *f-size* f) (max (aref *f-size* f) (+ off n)))
-                             (iosb iosb-p +ok+ n)))))
+                             (iosb iosb-p +ok+ n))))))
           (io-done event apc)))))
 
 (defkernel "NtFlushBuffersFile" (h iosb-p)
@@ -498,6 +528,69 @@
             (otherwise
              (host-write-string "kernel: NtQueryVolumeInformationFile: ") (say-class class)
              (iosb iosb-p +status-invalid-info-class+ 0)))))))
+
+;;; ---- a volume's controls -----------------------------------------------------------------------------------
+;;; The retail disk [XBOXDEVWIKI-HDD]: its partitions' bytes (the start, the length) by number; Partition0
+;;; is the whole disk, from 0 to the end of Partition1 (1DDD80000h bytes, 8 GB). The geometry is the disk's
+;;; sectors as cylinders of one track of one sector of 512 bytes *(unverified: the kernel's own values)*.
+
+(defconstant +disk-bytes+ #x1DDD80000)
+
+(defun part-start (n)
+  (declare (type u32 n))
+  (case n (1 #xABE80000) (2 #x8CA80000) (3 #x80000) (4 #x2EE80000) (5 #x5DC80000) (otherwise 0)))
+
+(defun part-length (n)
+  (declare (type u32 n))
+  (case n (1 #x131F00000) (2 #x1F400000) ((3 4 5) #x2EE00000) (otherwise +disk-bytes+)))
+
+(defconstant +ioctl-disk-get-drive-geometry+ #x70000)     ; [NXDK] xboxkrnl.h, CTL_CODE(7, 0, 0, 0)
+(defconstant +ioctl-disk-get-partition-info+ #x74004)     ; CTL_CODE(7, 1, 0, 1)
+(defconstant +fsctl-dismount-volume+ #x90020)             ; CTL_CODE(9, 8, 0, 0)
+
+;; NtDeviceIoControlFile(FileHandle, Event, ApcRoutine, ApcContext, IoStatusBlock*, IoControlCode, InputBuffer,
+;; InputBufferLength, OutputBuffer, OutputBufferLength): the disk's two controls on a partition opened
+;; itself; another control, or another file, is refused by name with STATUS_INVALID_DEVICE_REQUEST
+(defkernel "NtDeviceIoControlFile" (h event apc apc-ctx iosb-p code in in-len out out-len)
+  (let ((f (file-of h)))
+    (declare (type (signed-byte 32) f))
+    (cond
+      ((< f 0) +status-invalid-handle+)
+      ((/= (aref *f-vol* f) 1)
+       (say 0 "kernel: NtDeviceIoControlFile: control " (hex code 8) " on a file that is no partition is not described yet")
+       (iosb iosb-p +status-invalid-device-request+ 0))
+      ((= code +ioctl-disk-get-drive-geometry+)
+       (if (< out-len 24)
+           (iosb iosb-p +status-buffer-too-small+ 0)
+           ;; DISK_GEOMETRY: Cylinders, MediaType FixedMedia (12), TracksPerCylinder, SectorsPerTrack, BytesPerSector
+           (progn (wr64 out (floor +disk-bytes+ 512)) (wr32 (+ out 8) 12) (wr32 (+ out 12) 1) (wr32 (+ out 16) 1)
+                  (wr32 (+ out 20) 512)
+                  (prog1 (iosb iosb-p +ok+ 24) (io-done event apc)))))
+      ((= code +ioctl-disk-get-partition-info+)
+       (if (< out-len 32)
+           (iosb iosb-p +status-buffer-too-small+ 0)
+           ;; PARTITION_INFORMATION: StartingOffset, PartitionLength, HiddenSectors, PartitionNumber,
+           ;; PartitionType, BootIndicator, RecognizedPartition, RewritePartition *(unverified: the hidden
+           ;; sectors 0, the type 0)*
+           (let ((n (aref *f-part* f)))
+             (wr64 out (part-start n)) (wr64 (+ out 8) (part-length n)) (wr32 (+ out 16) 0) (wr32 (+ out 20) n)
+             (wr8 (+ out 24) 0) (wr8 (+ out 25) 0) (wr8 (+ out 26) 1) (wr8 (+ out 27) 0)
+             (prog1 (iosb iosb-p +ok+ 32) (io-done event apc)))))
+      (t (say 0 "kernel: NtDeviceIoControlFile: control " (hex code 8) " is not described yet")
+         (iosb iosb-p +status-invalid-device-request+ 0)))))
+
+;; NtFsControlFile(FileHandle, Event, ApcRoutine, ApcContext, IoStatusBlock*, FsControlCode, InputBuffer,
+;; InputBufferLength, OutputBuffer, OutputBufferLength): FSCTL_DISMOUNT_VOLUME on a partition: the host
+;; directory has no mount state, so it is done at once; another code is refused by name
+(defkernel "NtFsControlFile" (h event apc apc-ctx iosb-p code in in-len out out-len)
+  (let ((f (file-of h)))
+    (declare (type (signed-byte 32) f))
+    (cond
+      ((< f 0) +status-invalid-handle+)
+      ((and (= code +fsctl-dismount-volume+) (= (aref *f-vol* f) 1))
+       (prog1 (iosb iosb-p +ok+ 0) (io-done event apc)))
+      (t (say 0 "kernel: NtFsControlFile: control " (hex code 8) " is not described yet")
+         (iosb iosb-p +status-invalid-device-request+ 0)))))
 
 ;;; ---- directories -----------------------------------------------------------------------------------------
 

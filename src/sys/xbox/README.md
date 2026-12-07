@@ -11,9 +11,8 @@ checked against a source are marked *(unverified)* where they are used.
 
 - Boots: the XISO (`src/lib/xdvdfs.lisp`), `default.xbe` loaded (its sections, TLS, the kernel
   thunk table with the retail or the debug keys, its libraries' versions logged).
-- The kernel: 120 exports have a body or contents. Of the 112 that Mafia imports, 108 have;
-  the other 4 (`IofCompleteRequest`, `NtDeviceIoControlFile`, `NtFsControlFile`, `RtlUnwind`)
-  are refused by name when called: the run stops there and says so. An ordinal with no body is
+- The kernel: 122 exports have a body or contents. Of the 112 that Mafia imports, 110 have;
+  the other 2 (`IofCompleteRequest`, `RtlUnwind`) are refused by name when called: the run stops there and says so. An ordinal with no body is
   refused in the same way.
 - The CPU: `src/isa/i386`, model `i686` with MMX, FXSR and SSE, interpreted, on the machine's
   bus (`bus.lisp`, the `i386-bus` switch). Forms that it does not describe yet stop the guest,
@@ -24,9 +23,10 @@ checked against a source are marked *(unverified)* where they are used.
   write of DMA_PUT, PFIFO or PGRAPH and at each vblank, PCRTC's vblank, and the GPU's line on
   interrupt level 3 ([NXDK] pbkit.c), whose connected routine the kernel runs (`obj.lisp`). The
   presenter is not connected yet: clears, draws and flips are counted in the summary only.
-- Mafia: 9394 instructions and 138 kernel calls; it selects its cache partition (Partition5, the
-  table in the config area) and stops at `NtDeviceIoControlFile`, the first call of the
-  partition's format. Its XAPI reads the kernel's image header at 80010000h (the `INIT`
+- Mafia: 623371 instructions and 4464 kernel calls; it selects its cache partition (Partition5,
+  the table in the config area), formats it (the controls of the volume, its sectors dropped),
+  makes Z:, and stops in the CPU at `LAHF` (0013F3C2h), whose Operation `src/isa/i386` does not
+  read yet. Its XAPI reads the kernel's image header at 80010000h (the `INIT`
   section): that view is RAM again (no paging), physical 10000h holds the XBE, so the 3 reads
   past it reach nothing and the program goes on without the section.
 
@@ -56,7 +56,10 @@ checked against a source are marked *(unverified)* where they are used.
   the machine raises that level (`hle-interrupt`), before the queued DPCs.
 - `mm.lisp`: contiguous, system and virtual memory, the pool.
 - `io.lisp`: object names, the drive letters, D: on the disc, the hard disk's partitions 1 to 5 as
-  host directories `xbox/hdd/partitionN` below `--fs-root`; Partition0, the disk itself, as the host
+  host directories `xbox/hdd/partitionN` below `--fs-root` (a partition opened itself is a
+  volume: `NtDeviceIoControlFile` gives the disk's geometry and the partition's place,
+  `NtFsControlFile` dismounts it; its sectors are not described: reads give zeros, writes are
+  dropped, said one time); Partition0, the disk itself, as the host
   file `xbox/hdd/partition0`: its config area (80000h bytes [XBOXDEVWIKI-HDD]), where the XAPI keeps
   its cache partitions' table (sector 4). An access past the config area is refused by name.
 - `misc.lisp`: the video encoder, the settings (a European console), the HAL, Rtl, Xc SHA-1 and
@@ -72,7 +75,7 @@ Each kernel call is logged by name at `--log 3`; the summary counts the calls by
   (memory, files on D: and on the hard disk, a directory, a thread, an event, a critical
   section, a timer with a DPC, a sleep, the pool, a section loaded, a sector of the config area
   written and read, the NV2A's id and a push buffer of one word, the GPU's interrupt routine at a
-  vblank and its DPC) and ends with `HalReturnToFirmware`. No console's or game's file.
+  vblank and its DPC, a partition's controls as a volume) and ends with `HalReturnToFirmware`. No console's or game's file.
 - `lib_xdvdfs` (`tests/lib`): the XDVDFS reader on an image that the test makes.
 - `gamerun_mafia`: a target, not a test. It boots `XSPE_TEST_XBOX_ISO` (a local XISO) for 600
   frames and shows the end of its log.

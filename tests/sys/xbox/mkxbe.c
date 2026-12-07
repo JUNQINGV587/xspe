@@ -30,7 +30,10 @@
  *      KeConnectInterrupt), PCRTC's vblank interrupt enabled: at the vblank the routine runs (it stores
  *      its context, acknowledges the vblank, queues a DPC), the DPC sets the event the program waits
  *      on; then KeDisconnectInterrupt
- *  21  DbgPrint, KeQuerySystemTime, then HalReturnToFirmware(2): the run ends
+ *  21  NtOpenFile of \Device\Harddisk0\Partition3 (the volume), NtDeviceIoControlFile: the drive's
+ *      geometry (512-byte sectors), the partition's place (80000h, 2EE00000h bytes, number 3); a sector
+ *      written (dropped), NtFsControlFile FSCTL_DISMOUNT_VOLUME, NtClose
+ *  22  DbgPrint, KeQuerySystemTime, then HalReturnToFirmware(2): the run ends
  *
  * A step that fails calls KeBugCheck with its number. Usage: mkxbe OUTDIR -> OUTDIR/test.iso.
  */
@@ -61,10 +64,11 @@ enum { NtAllocateVirtualMemory, RtlInitAnsiString, NtOpenFile, NtReadFile, NtClo
        RtlEnterCriticalSection, RtlLeaveCriticalSection, NtQueryDirectoryFile, KeInitializeTimerEx, KeInitializeDpc,
        KeSetTimer, KeDelayExecutionThread, ExAllocatePoolWithTag, ExQueryPoolBlockSize, ExFreePool,
        MmAllocateContiguousMemory, NtQueryFullAttributesFile, HalGetInterruptVector, KeInitializeInterrupt,
-       KeConnectInterrupt, KeDisconnectInterrupt, KeInsertQueueDpc, IMPORTS };
+       KeConnectInterrupt, KeDisconnectInterrupt, KeInsertQueueDpc, NtDeviceIoControlFile, NtFsControlFile,
+       IMPORTS };
 static const uint32_t ordinal[IMPORTS] = { 184, 289, 202, 219, 187, 255, 159, 145, 233, 190, 236, 327, 8, 128, 49, 95,
                                            291, 277, 294, 207, 113, 107, 149, 99, 15, 23, 17, 165, 210,
-                                           44, 109, 98, 100, 119 };
+                                           44, 109, 98, 100, 119, 196, 200 };
 #define THUNK(i) (DATA + 4u * (i))
 
 /* the data: variables and strings */
@@ -102,6 +106,8 @@ static const uint32_t ordinal[IMPORTS] = { 184, 289, 202, 219, 187, 255, 159, 14
 #define V_EVENT2 (DATA + 0xAE0)
 #define V_FLAG3 (DATA + 0xAF0)
 #define V_IRQL (DATA + 0xAF4)
+#define S_P3 (DATA + 0xB00)
+#define V_GEO (DATA + 0xB40)
 #define NV2A 0xFD000000u
 #define SEC_HEADERS (BASE + 0x300)
 
@@ -119,7 +125,7 @@ static void cmp_eax(uint32_t v) { b(0x3D); d(v); }
 static void add_esp(uint32_t v) { b(0x83); b(0xC4); b(v); }
 static void mov_mem_imm(uint32_t a, uint32_t v) { b(0xC7); b(0x05); d(a); d(v); }   /* MOV r/m32, imm32 */
 
-#define STEPS 21
+#define STEPS 22
 static uint32_t fail_at[STEPS + 1];
 static uint32_t fixup[128], fixup_step[128];
 static int fixups;
@@ -280,7 +286,24 @@ static void program(void)
 	mov_eax_mem(V_FLAG3); check_eax(0x55, 20);
 	mov_mem_imm(NV2A + 0x000140, 0);
 	push_imm(V_KINT); call_thunk(KeDisconnectInterrupt); check_eax(1, 20);
-	/* 21 */
+	/* 21: a partition as a volume */
+	push_imm(S_P3); push_imm(V_STR); call_thunk(RtlInitAnsiString);
+	push_imm(0x10); push_imm(3); push_imm(V_IOSB); push_imm(V_OA); push_imm(0xC0100000u); push_imm(V_HANDLE);
+	call_thunk(NtOpenFile); check_eax(0, 21);
+	push_imm(0x18); push_imm(V_GEO); push_imm(0); push_imm(0); push_imm(0x70000); push_imm(V_IOSB);
+	push_imm(0); push_imm(0); push_imm(0); push_mem(V_HANDLE); call_thunk(NtDeviceIoControlFile); check_eax(0, 21);
+	mov_eax_mem(V_GEO + 20); check_eax(512, 21);                             /* BytesPerSector */
+	push_imm(0x20); push_imm(V_GEO); push_imm(0); push_imm(0); push_imm(0x74004); push_imm(V_IOSB);
+	push_imm(0); push_imm(0); push_imm(0); push_mem(V_HANDLE); call_thunk(NtDeviceIoControlFile); check_eax(0, 21);
+	mov_eax_mem(V_GEO); check_eax(0x80000, 21);                              /* StartingOffset */
+	mov_eax_mem(V_GEO + 8); check_eax(0x2EE00000, 21);                       /* PartitionLength */
+	mov_eax_mem(V_GEO + 20); check_eax(3, 21);                               /* PartitionNumber */
+	push_imm(V_OFF); push_imm(512); push_imm(V_SECT); push_imm(V_IOSB); push_imm(0); push_imm(0); push_imm(0);
+	push_mem(V_HANDLE); call_thunk(NtWriteFile); check_eax(0, 21);
+	push_imm(0); push_imm(0); push_imm(0); push_imm(0); push_imm(0x90020); push_imm(V_IOSB);
+	push_imm(0); push_imm(0); push_imm(0); push_mem(V_HANDLE); call_thunk(NtFsControlFile); check_eax(0, 21);
+	push_mem(V_HANDLE); call_thunk(NtClose); check_eax(0, 21);
+	/* 22 */
 	push_imm(S_DBG); call_thunk(DbgPrint); add_esp(4);
 	push_imm(V_BUF); call_thunk(KeQuerySystemTime);
 	push_imm(2); call_thunk(HalReturnToFirmware);
@@ -377,6 +400,7 @@ static void xbe_make(void)
 	strcpy((char *)at(S_XBE), "D:\\default.xbe");
 	strcpy((char *)at(S_P0), "\\Device\\Harddisk0\\Partition0");
 	put32(at(V_OFF), 0x800);
+	strcpy((char *)at(S_P3), "\\Device\\Harddisk0\\Partition3");
 	put32(at(V_DELAY), 0xFFFE7960u); put32(at(V_DELAY + 4), 0xFFFFFFFFu);    /* -100000: 10 ms */
 	put32(at(EXTRA), 0xC0DEF00Du);
 	/* the push buffer: one jump to the word after it */
