@@ -415,7 +415,7 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
     set(xspe_sm53rdna_vk -DGPURUN=${CMAKE_CURRENT_LIST_DIR}/gpurun.c -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB})
 endif()
 add_test(NAME isel_sm53rdna_gpu
-    COMMAND ${CMAKE_COMMAND} ${xspe_rocm_args} -DCTIL=$<TARGET_FILE:ctil> ${xspe_sm53rdna_vk}
+    COMMAND ${CMAKE_COMMAND} ${xspe_rocm_args} ${xspe_sm53rdna_vk}
         "-DINPUT=${sm53rdna_lisp};${PROJECT_SOURCE_DIR}/src/isel/rdnaxl.lisp;${CMAKE_CURRENT_LIST_DIR}/sm53xl.lisp;${CMAKE_CURRENT_LIST_DIR}/sm53rdnagpu.lisp"
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/sm53rdnagpu -P ${CMAKE_CURRENT_LIST_DIR}/rocmgpu.cmake)
 set_tests_properties(isel_sm53rdna_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE TIMEOUT 3600)

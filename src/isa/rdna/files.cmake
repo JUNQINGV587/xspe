@@ -4,7 +4,7 @@
 # families and opcode table (gen/fmt-<table>.lisp, gen/<table>.lisp, by
 # tools/gcngen --family gfx10 --xml from AMD's machine-readable
 # specification), the tails and the classifier (formats.lisp), the decoder (decode.lisp), the encoder
-# (encode.lisp) and the semantics
+# (encode.lisp), the code object a kernel's dwords are loaded from (elf.lisp) and the semantics
 # (sem.lisp; gen/sem-<table>.lisp, by tools/gcngen --family gfx10 --sem, where
 # the table has them: rdna2's).
 # XSPE_RDNA_MODEL: the RDNA model the build loads (model/<name>.lisp, a core
@@ -43,7 +43,7 @@ foreach(a ${xspe_rdna_add})
     list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/add/${a}.lisp)
 endforeach()
 list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/decode.lisp ${CMAKE_CURRENT_LIST_DIR}/encode.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/sem.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/elf.lisp ${CMAKE_CURRENT_LIST_DIR}/sem.lisp)
 # the table's semantics and what was not read of them (gen/sem-<table>.lisp, gen/unread-<table>.lisp)
 if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/gen/sem-${xspe_rdna_opcodes}.lisp)
     list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/gen/sem-${xspe_rdna_opcodes}.lisp

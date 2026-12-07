@@ -1,0 +1,32 @@
+2264 bytes: class 2, data 1, OS ABI 64, ABI version 4, type 3, machine 224, flags 36h
+segment 0: type 6 flags 4 offset 0040h address 0040h file 336 memory 336 align 8
+segment 1: type 1 flags 4 offset 0000h address 0000h file 1088 memory 1088 align 4096
+segment 2: type 1 flags 5 offset 0500h address 1500h file 8 memory 8 align 4096
+segment 3: type 1 flags 6 offset 0508h address 2508h file 96 memory 96 align 4096
+segment 4: type 2 flags 6 offset 0508h address 2508h file 96 memory 96 align 8
+segment 5: type 4 flags 4 offset 0190h address 0190h file 468 memory 468 align 4
+section 0 "": type 0 flags 0 address 0000h offset 0000h size 0 link 0 align 0
+section 1 ".note": type 7 flags 2 address 0190h offset 0190h size 468 link 0 align 4
+section 2 ".dynsym": type 11 flags 2 address 0368h offset 0368h size 72 link 4 align 8
+section 3 ".hash": type 5 flags 2 address 03B0h offset 03B0h size 24 link 2 align 4
+section 4 ".dynstr": type 3 flags 2 address 03C8h offset 03C8h size 24 link 0 align 1
+section 5 ".rodata": type 1 flags 2 address 0400h offset 0400h size 64 link 0 align 64
+section 6 ".text": type 1 flags 6 address 1500h offset 0500h size 8 link 0 align 256
+section 7 ".dynamic": type 6 flags 3 address 2508h offset 0508h size 96 link 4 align 8
+section 8 ".symtab": type 2 flags 0 address 0000h offset 0568h size 72 link 9 align 8
+section 9 ".strtab": type 3 flags 0 address 0000h offset 05B0h size 24 link 0 align 1
+section 10 ".shstrtab": type 3 flags 0 address 0000h offset 05C8h size 78 link 0 align 1
+.dynsym: "xspe_main" info 12h other 3 section 6 value 1500h size 8
+.dynsym: "xspe_main.kd" info 11h other 0 section 5 value 0400h size 64
+.symtab: "xspe_main" info 12h other 3 section 6 value 1500h size 8
+.symtab: "xspe_main.kd" info 11h other 0 section 5 value 0400h size 64
+descriptor: kernarg 24, entry +1100h (the code at 1500h: agrees), RSRC1 E0AC0000h, RSRC2 00000084h, properties 0408h
+note: owner "AMDGPU" (7 bytes), type 32, 447 bytes of metadata, a map of 2 with "amdhsa.kernels" first
+text: 4A020501 BF810000
+1 VGPRs for gfx1031: flags 37h, RSRC1's VGPR granules 0
+6 VGPRs for gfx1031: flags 37h, RSRC1's VGPR granules 0
+8 VGPRs for gfx1031: flags 37h, RSRC1's VGPR granules 0
+9 VGPRs for gfx1031: flags 37h, RSRC1's VGPR granules 1
+130 VGPRs for gfx1031: flags 37h, RSRC1's VGPR granules 16
+256 VGPRs for gfx1031: flags 37h, RSRC1's VGPR granules 31
+[exit 0]

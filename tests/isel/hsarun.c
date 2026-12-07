@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* hsarun: run code objects for AMD GPUs through ROCm's HSA runtime (ROCr), the ROCm host's runner.
  *
- *   hsarun RUNTIME --isa          the first GPU agent's processor ("gfx1031"), for the assembler's -mcpu
+ *   hsarun RUNTIME --isa          the first GPU agent's processor ("gfx1031"), which a code object is written for
  *   hsarun RUNTIME --smoke CO     CO's kernel on 128 invocations against the formula below
  *   hsarun RUNTIME DIR [EXT]      the differential cases of DIR/cases (gpurun.c's format and files), each
  *                                 DIR/NAME.co instead of NAME.spv; with EXT, each result buffer is written
@@ -14,7 +14,7 @@
  * NAME.u1). All three are in the agent's kernel-argument region: system memory the GPU reads and writes.
  *
  * --smoke checks, for invocation g with input word x = in[256 g] and the banks' words u0[0] and u1[1]:
- * word 128 = 3 x + u0[0] + g and word 129 = u1[1] ^ g (tests/isa/rdna/hsasmoke.s).
+ * word 128 = 3 x + u0[0] + g and word 129 = u1[1] ^ g (tests/isa/rdna/hsasmoke.lisp).
  *
  * A case compares words 128-255 of each invocation with NAME.want bit for bit (the cases' ABS is -1 and
  * COMPARE-MASK FFFFFFFF, as SM53's: tests/isel/sm53gpu.lisp); another ABS or mask is refused with its value.

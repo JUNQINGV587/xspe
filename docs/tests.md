@@ -137,8 +137,8 @@ cross-checks, with the label `oracle`:
 * **ROCm** (`rdna_hsa`, `rdna_sem_gpu`, `isel_sm53rdna_gpu`): the ROCm host's kernels run through ROCm's
   HSA runtime (`tests/isel/hsarun.c`, which opens it with `dlopen`) from `-DXSPE_ROCM_DIR=<prefix>` (with
   `lib/libhsa-runtime64.so.1` and `include/hsa/hsa.h`; AMD's `hsa-rocr` and `hsa-rocr-dev` packages hold
-  them), assembled by the build's clang for the agent's own processor and linked by `-DXSPE_LLD`. Without
-  them, `/dev/kfd` or a GPU agent they print `SKIP:` and what is missing (configure says it once). No
+  them), each a code object of our own for the agent's processor (`src/isa/rdna/elf.lisp`: no assembler,
+  no linker). Without it, `/dev/kfd` or a GPU agent they print `SKIP:` and what is missing (configure says it once). No
   `HSA_OVERRIDE_GFX_VERSION` is needed: the kernels are made for the processor the agent names (gfx1031
   for an RX 6700 XT).
 * **PS3 autotests** (`tests/sys/ps3/auto/`, `auto_<name>`, label `auto`) boot the prebuilt programs of a

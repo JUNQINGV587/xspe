@@ -5,15 +5,15 @@
 ;;;; cover, translated by the SPIR-V path (SM53XL, tests/isel/sm53xl.lisp,
 ;;;; src/isel/spvxl.lisp) into NAME.spv and by the ROCm host's translator
 ;;;; (src/isel/rdnaxl.lisp, the plans of :rdna-scalar written by ISA.RDNA's
-;;;; encoder) into NAME.s, and run on the interpreter (src/isa/sm53) for 64
+;;;; encoder) into NAME.co, and run on the interpreter (src/isa/sm53) for 64
 ;;;; invocations, as tests/isel/sm53gpu.lisp does: R0-R125, PR and CC in
 ;;;; words 0-127 (random; PR with PT set), what the interpreter leaves in them
 ;;;; in words 128-255 (NAME.want), banks 0 and 1 random (NAME.u0, NAME.u1).
 ;;;; tests/isel/rocmgpu.cmake runs the kernels through ROCm (hsarun.c) and
 ;;;; the modules on Vulkan (gpurun.c), each against the interpreter, and the
-;;;; two result buffers against each other. NAME.s is the kernel's dwords as
-;;;; .long data in a code object's text (its descriptor and metadata around
-;;;; them): the assembler packs them, it does not choose them.
+;;;; two result buffers against each other. NAME.co is the kernel's dwords
+;;;; in a code object of our own (src/isa/rdna/elf.lisp, for the processor
+;;;; the agent names): no assembler or linker is in the path.
 ;;;;
 ;;;; A program the RDNA translator refuses is printed with its reason and
 ;;;; not run; the test requires the ones listed in *RG-MUST*. SHL and SHR by
@@ -138,27 +138,6 @@
                        out))))
     (reverse out)))
 
-(defun rg-kernel (dwords)
-  "the code object's assembly: DWORDS as the kernel's text, its descriptor (the VGPRs and SGPRs it uses) and
-   metadata (hsasmoke.s's harness ABI)"
-  (with-output-to-string (o)
-    (format o "// the dwords of src/isel/rdnaxl.lisp (tests/isel/sm53rdnagpu.lisp)~%.text~%.globl xspe_main~%")
-    (format o ".p2align 8~%.type xspe_main,@function~%xspe_main:~%")
-    (loop for d in dwords do (format o "  .long 0x~8,'0X~%" d))
-    (format o ".Lend:~%.size xspe_main, .Lend-xspe_main~%~%.rodata~%.p2align 6~%.amdhsa_kernel xspe_main~%")
-    (format o "  .amdhsa_kernarg_size 24~%  .amdhsa_user_sgpr_kernarg_segment_ptr 1~%")
-    (format o "  .amdhsa_system_sgpr_workgroup_id_x 1~%  .amdhsa_next_free_vgpr ~D~%  .amdhsa_next_free_sgpr ~D~%"
-            (rdnaxl-vgprs *rg-rdna*) (rdnaxl-sgprs *rg-rdna*))
-    (format o "  .amdhsa_wavefront_size32 1~%.end_amdhsa_kernel~%~%.amdgpu_metadata~%---~%amdhsa.version: [ 1, 2 ]~%")
-    (format o "amdhsa.kernels:~%  - .name: xspe_main~%    .symbol: xspe_main.kd~%    .kernarg_segment_size: 24~%")
-    (format o "    .group_segment_fixed_size: 0~%    .private_segment_fixed_size: 0~%    .kernarg_segment_align: 8~%")
-    (format o "    .wavefront_size: 32~%    .sgpr_count: ~D~%    .vgpr_count: ~D~%    .max_flat_workgroup_size: 64~%"
-            (rdnaxl-sgprs *rg-rdna*) (rdnaxl-vgprs *rg-rdna*))
-    (format o "    .args:~%")
-    (dotimes (i 3)
-      (format o "      - { .size: 8, .offset: ~D, .value_kind: global_buffer, .address_space: global }~%" (* 8 i)))
-    (format o "...~%.end_amdgpu_metadata~%")))
-
 (defun rg-case (name items)
   "translate ITEMS' program both ways, run it on the interpreter, write the case; nil when RDNA refuses it"
   (let* ((words (xl-program items)) (dwords (rdnaxl-translate *rg-rdna* words)))
@@ -166,8 +145,11 @@
       (format t "~A: the RDNA translator refuses it: why ~D at word ~D (~(~A~))~%" name (rdnaxl-why *rg-rdna*)
               (rdnaxl-fail-pc *rg-rdna*) (rdnaxl-fail-op *rg-rdna*))
       (return-from rg-case nil))
-    (with-open-file (f (format nil "~A/~A.s" *rg-dir* name) :direction :output :if-exists :supersede)
-      (write-string (rg-kernel dwords) f))
+    (with-open-file (f (format nil "~A/~A.co" *rg-dir* name) :direction :output :element-type '(unsigned-byte 8)
+                                                           :if-exists :supersede)
+      (dolist (b (isa.rdna::rdna-code-object dwords :processor (symbol-value (find-symbol "*ROCMGPU-ISA*" :cl-user))
+                                             :vgprs (rdnaxl-vgprs *rg-rdna*) :sgprs (rdnaxl-sgprs *rg-rdna*)))
+        (write-byte b f)))
     (loop for word in words for i from 0 do (setf (aref (sm53xl-code *rg-spv*) i) word))
     (let ((m (sm53xl-translate *rg-spv* (length words) 0 1)))
       (when (= m 0) (error "~A: the SPIR-V translator refuses it: why ~D" name (sm53xl-why *rg-spv*)))

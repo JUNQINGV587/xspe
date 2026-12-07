@@ -26,6 +26,7 @@ its VALU opcodes are the tiles a guest's shader is covered with).
 | `add/atc.lisp` | S_ATC_PROBE and S_ATC_PROBE_BUFFER, which the specification leaves out of RDNA 2 and gfx1030 and xbsx add |
 | `decode.lisp` | `rdna-decode`, `rdna-insn-dwords`, `rdna-say-op`, made from the tables above |
 | `encode.lisp` | `rdna-encode`, `rdna-encode-vop3`: an instruction of the opcode table and its fields -> its dwords, from the same tables read the other way; `rdna-vgpr-operand`, `rdna-inline-operand` |
+| `elf.lisp` | `rdna-code-object`: a kernel's dwords as the shared object ROCm's HSA runtime loads (the ELF header for the agent's processor, the kernel descriptor, the metadata note, both symbol tables), with no assembler or linker |
 | `sem.lisp` | `defrdnasem` (one lane's semantics in the core vocabulary), the lane forms (`rdna-s`, `rdna-d`, `rdna-vcc` ...), the hand-written remainder, `rdna-int-valu` (the integer VALU view the ROCm host's tiles take) |
 | `gen/sem-rdna2.lisp`, `gen/unread-rdna2.lisp` | RDNA 2's ALU opcodes' semantics read from chapter 12's pseudo-code (152), and the ones not read with why (441) (generated: `tools/gcngen --family gfx10 --sem`) |
 
@@ -155,6 +156,22 @@ integer VALU opcode the semantics hold (58) on the device through ROCm
 with the body, bit for bit, on 1024 invocations of edge, small and random
 operands. It found R-4 and the end of G-14 below.
 
+## The code object
+
+`(rdna-code-object dwords :processor "gfx1031" :vgprs 6 :sgprs 13)`
+(`elf.lisp`) gives the bytes of the file `hsa_code_object_reader_create_from_memory`
+takes: an `ET_DYN` for `amdgcn-amd-amdhsa` as LLVM's AMDGPU documentation
+describes it [LLVMAMDGPU] ("Code Object V3 and above": the ELF header's
+OS ABI, ABI version and `EF_AMDGPU_MACH`; the `NT_AMDGPU_METADATA` note,
+a MessagePack map; the 64-byte kernel descriptor, `NAME.kd`). The device
+(ROCr 7.2.4, an RX 6700 XT) settled what the documentation leaves open:
+the loader looks a kernel up in the static symbol table, so `.symtab`
+and `.strtab` are written beside `.dynsym` (a file with the dynamic
+table alone loads and then has no symbol of that name). The kernel shape
+is the harness's one: wave32, global-buffer pointers as arguments behind
+`s[0:1]`, the workgroup's X in `s2`. RDNA 1 processors are refused until
+a device loads one (LLVM sets the XNACK flag with their machine).
+
 ## Errata
 
 | # | Where | The guide says | Meant | Found by |
@@ -175,8 +192,10 @@ operands. It found R-4 and the end of G-14 below.
 | `rdna_llvm_gfx1030`, `rdna_llvm_gfx1013` | REGEN mode and an `llvm-mc`: every instruction of the model, as words, through `llvm-mc --disassemble -mcpu=<gfx>`, which must give its name: 1137 of 1155 and 1133 of 1151 do with LLVM 23.1.6, the other 18 are the packed and subsampled image forms (`image_load_pck2`, `image_store_by4` ...), which the specification lists and LLVM has no instruction for (the test names them and fails on any other). It checks OP and the families' fixed bits, not their other fields |
 | `rdna_encode`, `rdna_encode_refuse` | the encoder's instructions (every integer VALU opcode's VOP3 form, one-dword forms, constants, a literal, the kernels' loads, stores and waits), and a value its field cannot hold refused with both named |
 | `rdna_encode_llvm` | the encoder's bytes through llvm-mc's disassembler for gfx1030: each must read back as its text (all 75 do, with LLVM 22 and 23; a field the instruction does not read is not compared, the two versions fill it differently) |
-| `rdna_hsa` | with `-DXSPE_ROCM_DIR` and `-DXSPE_LLD`: a kernel run through ROCm's HSA runtime against its formula (`tests/isel/hsarun.c`) |
-| `rdna_sem_gpu` | with `-DXSPE_ROCM_DIR` and `-DXSPE_LLD` (else SKIP, naming the option): the 32-bit integer VALU semantics against the device (above) |
+| `rdna_elf`, `rdna_elf_refuse` | the code object writer: a file's header, segments, sections, symbols, descriptor and note read back out of its bytes, the VGPR granules of 1 to 256 VGPRs (as LLVM's assembler writes them); a processor with no machine flag refused with its name |
+| `rdna_elf_llvm` | with an `llvm-readelf` beside the compiler (else SKIP): its reading of the same file, which must name gfx1030, both symbols in both tables and the metadata's values, and warn of nothing |
+| `rdna_hsa` | with `-DXSPE_ROCM_DIR` (else SKIP, naming the option): a kernel of the encoder's dwords in a code object of ours (`hsasmoke.lisp`), run through ROCm's HSA runtime against its formula (`tests/isel/hsarun.c`) |
+| `rdna_sem_gpu` | with `-DXSPE_ROCM_DIR`: the 32-bit integer VALU semantics against the device (above) |
 
 The tests load the `gfx1030` and `gfx1013` models whatever `XSPE_RDNA_MODEL` is.
 

@@ -1598,6 +1598,17 @@ they belong to.
   errata R-2 (VINTRP's VOP3 opcodes from 200h) and R-3 (DS's GDS and OP
   one bit higher than Table 94 says).
 
+- **[LLVMAMDGPU]** LLVM 23, *User Guide for AMDGPU Backend*
+  (`llvm/docs/AMDGPUUsage.rst`, https://llvm.org/docs/AMDGPUUsage.html),
+  "ELF Code Object" and "Code Object V3 and above": the header's OS ABI,
+  ABI version and `EF_AMDGPU_MACH` values, the `NT_AMDGPU_METADATA` note
+  and its MessagePack map's keys, the kernel descriptor's layout and the
+  bits of COMPUTE_PGM_RSRC1, COMPUTE_PGM_RSRC2 and the code properties,
+  for src/isa/rdna/elf.lisp. The values LLVM 23.1.6's assembler writes
+  for the same kernel (the descriptor, the note, the machine of each
+  gfx103x) were compared with ours once by hand; llvm-readelf reads our
+  file in the test rdna_elf_llvm.
+
 - **[XBSXHC]** Microsoft, *Xbox Series X SoC: A Next-Generation Gaming
   Console*, Hot Chips 32, August 2020 *(unverified: from memory, not
   read for this work)*: the Xbox Series X GPU is AMD RDNA 2 with

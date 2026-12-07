@@ -1,15 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# The ROCm host's GPU tests: code objects assembled by the build's clang for the GPU's own processor, linked by
-# ld.lld and run through ROCm's HSA runtime (tests/isel/hsarun.c).
-#   cmake -DCC=<clang> -DLLD=<ld.lld> -DROCM=<prefix> -DRUNNER=hsarun.c -DOUT=<dir>
-#         (-DSMOKE=<kernel.s> | -DCTIL=<ctil> "-DINPUT=<files>;<test.lisp>")
-#         [-DGPURUN=gpurun.c -DVKINC=<dir> -DVKLIB=<lib>] -P rocmgpu.cmake
-# SMOKE: that kernel against hsarun's formula (rdna_hsa). INPUT: ctil writes OUT/cases and each case's NAME.s, .in,
-# .want (.u0, .u1); every NAME.s becomes NAME.co and hsarun runs the cases against the interpreter (rdna_sem_gpu,
+# The ROCm host's GPU tests: code objects of our own (the encoder's dwords in src/isa/rdna/elf.lisp's file, for
+# the GPU's own processor) run through ROCm's HSA runtime (tests/isel/hsarun.c).
+#   cmake -DCC=<cc> -DROCM=<prefix> -DRUNNER=hsarun.c -DOUT=<dir> -DCTIL=<ctil> "-DINPUT=<files>;<test.lisp>"
+#         [-DSMOKE=ON] [-DGPURUN=gpurun.c -DVKINC=<dir> -DVKLIB=<lib>] -P rocmgpu.cmake
+# ctil runs the test with *ROCMGPU-DIR* (OUT) and *ROCMGPU-ISA* (the processor the agent names, "gfx1031").
+# SMOKE: it writes OUT/smoke.co, run against hsarun's formula (rdna_hsa). Else it writes OUT/cases and each case's
+# NAME.co, .in, .want (.u0, .u1), and hsarun runs the cases against the interpreter (rdna_sem_gpu,
 # isel_sm53rdna_gpu). With GPURUN the same cases' NAME.spv run on the Vulkan device too (gpurun.c), and the two
 # hosts' result buffers must be the same bytes: the SPIR-V path and the ROCm path agree with each other, not only
-# with the interpreter. Prints "SKIP: why" without ROCm (XSPE_ROCM_DIR), ld.lld (XSPE_LLD), an AMDGPU target in
-# CC, /dev/kfd or a GPU agent.
+# with the interpreter. Prints "SKIP: why" without ROCm (XSPE_ROCM_DIR), /dev/kfd or a GPU agent.
 if(NOT ROCM)
     message("SKIP: no ROCm runtime: configure with -DXSPE_ROCM_DIR=<a prefix with lib/libhsa-runtime64.so.1 and "
         "include/hsa/hsa.h>")
@@ -21,15 +20,6 @@ foreach(f lib/libhsa-runtime64.so.1 include/hsa/hsa.h)
         return()
     endif()
 endforeach()
-if(NOT LLD OR NOT EXISTS ${LLD})
-    message("SKIP: no ld.lld (XSPE_LLD=${LLD}): configure with -DXSPE_LLD=<ld.lld>")
-    return()
-endif()
-execute_process(COMMAND ${CC} -print-targets OUTPUT_VARIABLE targets ERROR_QUIET)
-if(NOT targets MATCHES "amdgcn")
-    message("SKIP: ${CC} has no AMDGPU target (its -print-targets names no amdgcn)")
-    return()
-endif()
 file(REMOVE_RECURSE ${OUT})
 file(MAKE_DIRECTORY ${OUT})
 set(runtime ${ROCM}/lib/libhsa-runtime64.so.1)
@@ -48,21 +38,20 @@ if(NOT rc EQUAL 0 OR NOT isa MATCHES "^gfx[0-9a-f]+$")
     message(FATAL_ERROR "hsarun --isa gave '${isa}' (${rc}): ${err}")
 endif()
 
-# NAME.s -> NAME.co for the agent's processor
-function(rocm_link s co)
-    execute_process(COMMAND ${CC} -x assembler -target amdgcn-amd-amdhsa -mcpu=${isa} -c ${s} -o ${co}.o
-        ERROR_VARIABLE err RESULT_VARIABLE rc)
-    if(NOT rc EQUAL 0)
-        message(FATAL_ERROR "assembling ${s} for ${isa} failed: ${err}")
-    endif()
-    execute_process(COMMAND ${LLD} -shared ${co}.o -o ${co} ERROR_VARIABLE err RESULT_VARIABLE rc)
-    if(NOT rc EQUAL 0)
-        message(FATAL_ERROR "linking ${co} failed: ${err}")
-    endif()
-endfunction()
-
+file(WRITE ${OUT}/dir.lisp
+    "(in-package :cl-user)\n(defvar *rocmgpu-dir* \"${OUT}\")\n(defvar *rocmgpu-isa* \"${isa}\")\n")
+list(POP_BACK INPUT test)
+execute_process(COMMAND ${CTIL} --eval ${INPUT} ${OUT}/dir.lisp ${test}
+    OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
+message("${out}")
+if(NOT rc EQUAL 0)
+    message(FATAL_ERROR "ctil failed (${rc}): ${err}")
+endif()
+file(GLOB objects ${OUT}/*.co)
+if(NOT objects)
+    message(FATAL_ERROR "ctil wrote no code object (${OUT}/*.co)")
+endif()
 if(SMOKE)
-    rocm_link(${SMOKE} ${OUT}/smoke.co)
     execute_process(COMMAND ${OUT}/hsarun ${runtime} --smoke ${OUT}/smoke.co OUTPUT_VARIABLE out ERROR_VARIABLE err
         RESULT_VARIABLE rc)
     message("${isa}: ${out}${err}")
@@ -71,23 +60,6 @@ if(SMOKE)
     endif()
     return()
 endif()
-
-file(WRITE ${OUT}/dir.lisp "(in-package :cl-user)\n(defvar *rocmgpu-dir* \"${OUT}\")\n")
-list(POP_BACK INPUT test)
-execute_process(COMMAND ${CTIL} --eval ${INPUT} ${OUT}/dir.lisp ${test}
-    OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
-message("${out}")
-if(NOT rc EQUAL 0)
-    message(FATAL_ERROR "ctil failed (${rc}): ${err}")
-endif()
-file(GLOB sources ${OUT}/*.s)
-if(NOT sources)
-    message(FATAL_ERROR "ctil wrote no kernel (${OUT}/*.s)")
-endif()
-foreach(s ${sources})
-    get_filename_component(name ${s} NAME_WE)
-    rocm_link(${s} ${OUT}/${name}.co)
-endforeach()
 execute_process(COMMAND ${OUT}/hsarun ${runtime} ${OUT} rocm OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
 message("ROCm (${isa}): ${out}${err}")
 if(NOT rc EQUAL 0)

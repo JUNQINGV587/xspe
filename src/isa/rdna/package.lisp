@@ -18,6 +18,8 @@
     #:defrdnavop3 #:defrdnatail #:rdna-vop3-forms #:rdna-tail
     ;; the run-time classifier (formats.lisp) and the decoder (decode.lisp)
     #:rdna-format-of #:rdna-format-dwords #:rdna-decode #:rdna-insn-dwords #:rdna-say-op
+    ;; the code object ROCm loads (elf.lisp)
+    #:rdna-code-object
     ;; semantics (sem.lisp, gen/sem-<table>.lisp)
     #:defrdnasem #:defrdnasem-hand #:find-rdna-sem #:rdna-sem-list #:rdnas-name #:rdnas-width #:rdnas-body
     #:rdnas-hand #:rdna-int-valu #:rdna-forms-named))
