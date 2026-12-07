@@ -2,7 +2,7 @@
 # The PlayStation 2: the Emotion Engine's R5900 core (MIPS, model r5900),
 # its vector units (src/isa/vu), the GS (src/isa/gs); the EE kernel and the
 # IOP's modules as HLE (src/sys/ps2/README.md). The binary interprets the
-# guests: there is no MIPS -> x86-64 recompiler yet.
+# guests: there is no R5900 recompiler yet (the MIPS ones are the VR4300's).
 set(XSPE_GUESTS mips gs vu)
 # high-level emulated only: the EE kernel and the IOP's modules are HLE, in
 # src/sys/ps2 itself for now (not yet an area of their own, so not in

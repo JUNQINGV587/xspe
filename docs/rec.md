@@ -17,6 +17,7 @@
 * [Speed](#speed)
 * [AArch32 (the PS Vita)](#aarch32-the-ps-vita)
 * [The VR4300 on IA-32 (the N64)](#the-vr4300-on-ia-32-the-n64)
+* [The VR4300 on x86-64 (the N64)](#the-vr4300-on-x86-64-the-n64)
 * [The PPU on IA-32 (the PS3 on MS-DOS)](#the-ppu-on-ia-32-the-ps3-on-ms-dos)
 * [Next](#next)
 
@@ -636,7 +637,7 @@ interpreter.
 ## The VR4300 on IA-32 (the N64)
 
 Status: not complete. The N64's build for an IA-32 host has this
-recompiler by default (on x86-64 it interprets: no MIPS pair onto it yet):
+recompiler by default (on x86-64: the next section):
 
 ```
 cmake -B build-n64r -DXSPE_MACHINE=n64 -DXSPE_HOST=i386 -DXSPE_I386_MODEL=i486 \
@@ -739,6 +740,50 @@ and how xspe describes them:
 | code tracking per 256-byte line | yes (`line_code`) | yes (`*code-lines*`) |
 | overflow traps, address errors | not modelled | modelled: those instructions stay in the interpreter |
 | x87 FPU | 53-bit control word | ctil's x87 lowering (one rounding); no FPU plans yet |
+
+## The VR4300 on x86-64 (the N64)
+
+Status: not complete. The N64's build for x86-64 has this recompiler by
+default (`XSPE_MACHINE_REC mips`); `--interp`, or a build with
+`-DXSPE_MACHINE_INTERP=ON`, interprets.
+
+The glue that both hosts share is `src/rec/mips.lisp`: the emitters made
+from the host's plans, blocks with a branch and its delay slot, the step
+entry, the N64's run loop, the code lines and the self-loop (the section
+above). Each host adds its own part, and its register map's file names the
+isel plans the shared glue takes (`*vr4300-plans*`).
+
+| Part | Where |
+|---|---|
+| the pair: a guest register is a host register, 64 bits; the cover finds a 32-bit operation's form and its `MOVSXD`, a condition's `SETcc` | `src/isel/mipsx86.lisp` |
+| r9 guest memory (RDRAM at its physical address), r10 the state, r11-r15 the hot registers, the scratch and the XMM registers as the PowerPC's | `src/rec/mipsx86m.lisp` |
+| loads from RDRAM: the address is a plan (64 bits); the block tests that it is a sign-extended 32-bit KSEG0 or KSEG1 address in RDRAM, aligned, reads `[membase + offset]` and `BSWAP`s; any other access through the interpreter | `rec-emit-load`, `src/rec/mipsx86.lisp` |
+
+**Coverage** (`isel_vr4300x86`, every plan proved by SAT): 35 of 39
+instructions with one GPR result: ADD ADDI ADDU ADDIU SUB SUBU AND OR XOR
+NOR ANDI ORI XORI LUI SRL SRLV SLT SLTU SLTI SLTIU DADD DADDU DADDI DADDIU
+DSUB DSUBU DSLL DSRL DSRA DSLL32 DSRL32 DSRA32 DSLLV DSRLV DSRAV. The
+emitters take the 29 without an overflow trap (no plan tests one yet). Not
+covered: SLL SRA SLLV SRAV. Also proved: the 16 branch conditions and the
+7 loads (LB LBU LH LHU LW LD LWU: the address and the value, 14 plans).
+Stores, COP0, COP1 and the multiplier call the interpreter.
+
+**Tests.** `rec_vr4300_x86`: the programs of `rec_vr4300_i486`, drawn from
+this pair's covered instructions, as x86-64 code: 81 of 81 end in the
+interpreter's state.
+
+**A run.** A 3D platform game, 1800 frames, `--deterministic --no-gpu
+--no-audio`, no input (its title and demo), one run of each on a shared
+machine: 36.49 frames a second against 16.97 with `--interp` (2.15x);
+497.1 G host instructions against 794.4 G, 213.1 G cycles against 402.3 G
+(`perf stat`). The recompiled code takes 2 % of the samples; the
+interpreter calls in blocks 17 %, the RDP and the RSP's vector unit as
+before. The frame hashes are `--interp`'s at 300 and 600 frames, and
+differ from 900 on: the RSP runs after a batch of blocks ("Deviations from
+the interpreter" above), so its interrupt and what it writes reach the CPU
+later. The same blocks with every instruction but the branches called in
+the interpreter give the recompiled run's hashes and RSP instruction count
+at every point: the native code computes what the interpreter does.
 
 ## The PPU on IA-32 (the PS3 on MS-DOS)
 

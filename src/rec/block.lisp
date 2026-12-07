@@ -4,7 +4,7 @@
 ;;;; A guest declared with define-rec-guest (guest.lisp: the PS3's PPU and
 ;;;; SPU) has a translator of its own, which writes a block and commits it
 ;;;; here (rec-commit-block); its lookup probes this table. A guest that gives
-;;;; the hooks below instead (its pair glue: a32x86.lisp, mipsi386.lisp) goes
+;;;; the hooks below instead (its pair glue: a32x86.lisp, mips.lisp) goes
 ;;;; through rec-lookup-key and rec-translate-key:
 ;;;; (rec-fetch addr) its instruction word at ADDR, (rec-insn-bytes insn) its
 ;;;; length, (rec-count-one insn) and (rec-emit-one at i insn) the first and

@@ -2,8 +2,8 @@
 # The PlayStation (PS1): the R3000A (src/isa/mips, model r3000a) and its
 # GTE, the GPU (src/isa/psxgpu); the hardware around them
 # (src/sys/ps1/files.cmake), the HLE BIOS (sys/ps1/bios). Its guests run
-# in their interpreters (the interp switch: no MIPS -> x86-64 recompiler
-# yet); every CPU access goes through the PS1's memory map (the mips-bus
+# in their interpreters (the interp switch: no R3000A recompiler yet; the
+# MIPS ones are the VR4300's); every CPU access goes through the PS1's memory map (the mips-bus
 # switch, src/isa/mips/bus.lisp); the presenter (src/present) draws its
 # GPU's primitives and shows its display area (present.lisp).
 set(XSPE_GUESTS mips psxgpu)

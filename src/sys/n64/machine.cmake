@@ -2,10 +2,10 @@
 # The Nintendo 64: the VR4300 (src/isa/mips, model vr4300), the RCP's
 # signal processor (the same ISA, model rsp) and display processor
 # (src/isa/rdp); the hardware around them (src/sys/n64/files.cmake,
-# README.md). The VR4300 runs in recompiled blocks on an IA-32 host
-# (XSPE_HOST=i386, src/rec/mipsi386.lisp), by default; on x86-64 there is no
-# MIPS recompiler yet, so it is interpreted there, as the RSP is everywhere
-# (the interp switch); every CPU access goes through the N64's
+# README.md). The VR4300 runs in recompiled blocks by default
+# (src/rec/mips.lisp, with mipsx86.lisp on x86-64 and mipsi386.lisp on
+# IA-32; --interp or the interp switch interprets it), the RSP in its
+# interpreter; every CPU access goes through the N64's
 # memory map with a physical address (the mips-bus switch,
 # src/isa/mips/bus.lisp); the presenter (src/present) shows the VI's
 # picture (present.lisp, show.lisp).

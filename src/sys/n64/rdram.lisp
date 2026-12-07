@@ -157,7 +157,7 @@
   nil)
 
 ;;; ---- code lines -----------------------------------------------------------------------------------
-;; A recompiler (src/rec/mipsi386.lisp) translates the CPU's code from
+;; A recompiler (src/rec/mips.lisp) translates the CPU's code from
 ;; RDRAM; what it translated must not change under it. It marks the 256-byte
 ;; lines it read code from (*CODE-LINES*); a write to RDRAM, by the CPU or a
 ;; DMA, into a marked line unmarks it and queues it (*CODE-DIRTY*), and the

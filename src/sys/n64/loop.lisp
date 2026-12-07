@@ -68,7 +68,7 @@
 
 ;; The instructions at the pc: at most (N64-BUDGET cpu CPI) of them, each
 ;; exception taken -> how many ran. The interpreter steps one; the recompiler
-;; (src/rec/mipsi386.lisp, loaded after this) redefines it to run a block,
+;; (src/rec/mips.lisp, loaded after this) redefines it to run a block,
 ;; which ends at the first exception.
 (defun cpu-steps (cpu cpi)
   (declare (type mips cpu) (type u32 cpi) (ignore cpi))

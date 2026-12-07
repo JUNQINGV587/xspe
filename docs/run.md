@@ -765,9 +765,9 @@ compared every 250 frames) (tests/sys/ps1/tests.cmake; docs/tests.md, "Game runs
 ## The N64
 
 A build with `-DXSPE_MACHINE=n64` makes the Nintendo 64's binary
-(src/sys/n64/README.md): the VR4300 and the RSP interpreted (two models
-of the MIPS description; on an IA-32 host the VR4300 is recompiled by
-default, src/rec/mipsi386.lisp), the RDP, the RCP's interfaces, the VI's picture
+(src/sys/n64/README.md): the VR4300 recompiled (docs/rec.md, "The VR4300
+on x86-64"; `--interp` interprets it) and the RSP interpreted (two models
+of the MIPS description), the RDP, the RCP's interfaces, the VI's picture
 through Vulkan. The modes are `hle` (the default) and `lle`
 (`-DXSPE_MODE=lle`, in its own build folder).
 

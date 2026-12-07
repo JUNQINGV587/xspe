@@ -154,7 +154,7 @@
   (say 0 "ok frame " (udec *frames*) " insns " (udec *insns*) " pc " (hex (mips-pc *cpu*) 8)
        " rsp " (udec *rsp-insns*) " mi " (hex *mi-intr* 2) "/" (hex *mi-mask* 2)))
 
-;; the recompiler's counts (src/rec/mipsi386.lisp, REC-SUMMARY), in a build that has it
+;; the recompiler's counts (src/rec/mips.lisp, REC-SUMMARY), in a build that has it
 (defmacro n64-rec-summary ()
   (let ((f (and (find-package :rec) (find-symbol "REC-SUMMARY" :rec))))
     (and f (fboundp f) `(,f))))
