@@ -499,9 +499,12 @@ vor hot r3->13 r5->14 r6->15: movdqu.xmm.xmm/m128[mem] movdqu.xmm.xmm/m128[mem] 
 vxor: movdqu.xmm.xmm/m128[mem] movdqu.xmm.xmm/m128[mem] pxor.xmm.xmm/m128(0,1) movdqu.xmm/m128.xmm[mem]
 vxor hot r4->11 r3->12: movdqu.xmm.xmm/m128[mem] movdqu.xmm.xmm/m128[mem] pxor.xmm.xmm/m128(0,1) movdqu.xmm/m128.xmm[mem]
 vxor hot r3->13 r5->14 r6->15: movdqu.xmm.xmm/m128[mem] movdqu.xmm.xmm/m128[mem] pxor.xmm.xmm/m128(0,1) movdqu.xmm/m128.xmm[mem]
-vsel: movdqu.xmm.xmm/m128[mem] movdqu.xmm.xmm/m128[mem] movdqa.xmm.xmm/m128(2,0) pandn.xmm.xmm/m128(2,1) movdqu.xmm.xmm/m128[mem] pand.xmm.xmm/m128(0,1) por.xmm.xmm/m128(2,0) movdqu.xmm/m128.xmm[mem]
-vsel hot r4->11 r3->12: movdqu.xmm.xmm/m128[mem] movdqu.xmm.xmm/m128[mem] movdqa.xmm.xmm/m128(2,0) pandn.xmm.xmm/m128(2,1) movdqu.xmm.xmm/m128[mem] pand.xmm.xmm/m128(0,1) por.xmm.xmm/m128(2,0) movdqu.xmm/m128.xmm[mem]
-vsel hot r3->13 r5->14 r6->15: movdqu.xmm.xmm/m128[mem] movdqu.xmm.xmm/m128[mem] movdqa.xmm.xmm/m128(2,0) pandn.xmm.xmm/m128(2,1) movdqu.xmm.xmm/m128[mem] pand.xmm.xmm/m128(0,1) por.xmm.xmm/m128(2,0) movdqu.xmm/m128.xmm[mem]
+vnor: movdqu.xmm.xmm/m128[mem] movdqu.xmm.xmm/m128[mem] vpternlogd.xmm.xmm.xmm/m128.imm8(0,1) movdqu.xmm/m128.xmm[mem]
+vnor hot r4->11 r3->12: movdqu.xmm.xmm/m128[mem] movdqu.xmm.xmm/m128[mem] vpternlogd.xmm.xmm.xmm/m128.imm8(0,1) movdqu.xmm/m128.xmm[mem]
+vnor hot r3->13 r5->14 r6->15: movdqu.xmm.xmm/m128[mem] movdqu.xmm.xmm/m128[mem] vpternlogd.xmm.xmm.xmm/m128.imm8(0,1) movdqu.xmm/m128.xmm[mem]
+vsel: movdqu.xmm.xmm/m128[mem] movdqu.xmm.xmm/m128[mem] movdqu.xmm.xmm/m128[mem] vpternlogd.xmm.xmm.xmm/m128.imm8(0,2) movdqu.xmm/m128.xmm[mem]
+vsel hot r4->11 r3->12: movdqu.xmm.xmm/m128[mem] movdqu.xmm.xmm/m128[mem] movdqu.xmm.xmm/m128[mem] vpternlogd.xmm.xmm.xmm/m128.imm8(0,2) movdqu.xmm/m128.xmm[mem]
+vsel hot r3->13 r5->14 r6->15: movdqu.xmm.xmm/m128[mem] movdqu.xmm.xmm/m128[mem] movdqu.xmm.xmm/m128[mem] vpternlogd.xmm.xmm.xmm/m128.imm8(0,2) movdqu.xmm/m128.xmm[mem]
 vslh: movdqu.xmm.xmm/m128[mem] movdqu.xmm.xmm/m128[mem] movdqu.xmm.xmm/m128[mem] pand.xmm.xmm/m128(1,2) vpsllvw.xmm.xmm.xmm/m128(2,1) movdqu.xmm/m128.xmm[mem]
 vslh hot r4->11 r3->12: movdqu.xmm.xmm/m128[mem] movdqu.xmm.xmm/m128[mem] movdqu.xmm.xmm/m128[mem] pand.xmm.xmm/m128(1,2) vpsllvw.xmm.xmm.xmm/m128(2,1) movdqu.xmm/m128.xmm[mem]
 vslh hot r3->13 r5->14 r6->15: movdqu.xmm.xmm/m128[mem] movdqu.xmm.xmm/m128[mem] movdqu.xmm.xmm/m128[mem] pand.xmm.xmm/m128(1,2) vpsllvw.xmm.xmm.xmm/m128(2,1) movdqu.xmm/m128.xmm[mem]
@@ -660,6 +663,6 @@ fallback: mov.r/m64.r64[mem] mov.r64.imm64(0,0) mov.r/m64.r64[mem] push.r64(0,9)
 end: mov.r64.imm64(0,0) mov.r/m64.r64[mem] mov.r64.imm64(0,0) mov.r/m64.r64[mem] mov.r32.imm32(0,0) pop.r64(0,12) ret(0,12)
 seed FPSCR[RN] = 0: test.r/m32.imm32[mem] jne.rel32(0,0)
 seed VSCR[NJ] = 1: test.r/m32.imm32[mem] je.rel32(0,0)
-215 emitters, 0 mismatches
+216 emitters, 0 mismatches
 the largest instruction's code: 572 bytes, under the bound of 2048
 [exit 0]
