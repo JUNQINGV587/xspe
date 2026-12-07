@@ -910,6 +910,10 @@
            (push `(wrap 128 ,expr) out))
          (when (and (member (car expr) '(logand logior logxor)) (= (length expr) 3))
            (push (list (car expr) (third expr) (second expr)) out))
+         ;; a complement of the register is an exclusive or with all ones (VMX's vnor)
+         (when (and (eq (car expr) 'wrap) (eql (second expr) 128) (consp (third expr))
+                    (eq (car (third expr)) 'lognot) (= (length (third expr)) 2))
+           (push `(logxor ,(second (third expr)) ,(1- (ash 1 128))) out))
          ;; lift static immediates inside a vmap into splatted 128-bit vector operands
          (when (and (eq (car expr) 'vmap) *field-widths*
                     (let ((p (vmap-parts expr)))

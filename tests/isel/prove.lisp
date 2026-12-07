@@ -138,6 +138,10 @@
                                 (logand (sext 64 (:reg a)) (1- (ash 1 (bit-field (:reg b) 0 7)))))
                             0))
                   '(b2i (/= (logand (:reg a) (- (wrap 64 (ash 1 (bit-field (:reg b) 0 6))) 1)) 0))))
+(show "a register's complement = its exclusive or with all ones"
+      (prove-same '(wrap 128 (lognot (logior x y))) `(logxor (logior x y) ,(1- (ash 1 128))) :fields '((x . 128) (y . 128))))
+(show "  with all ones but the top bit (false)"
+      (prove-same '(wrap 128 (lognot (logior x y))) `(logxor (logior x y) ,(1- (ash 1 127))) :fields '((x . 128) (y . 128))))
 (show "a word of a sum masked by -16 = the word of the sum, masked"
       (prove-same '(wrap 32 (logand (+ (:reg a) (:reg b)) (lognot 15)))
                   '(wrap 32 (logand (wrap 32 (+ (:reg a) (:reg b))) (lognot 15)))))
