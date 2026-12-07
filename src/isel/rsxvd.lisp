@@ -505,7 +505,7 @@
                    (return-from rd-vertex +rd-r-cmp+)))
                 (t (dotimes (k 4)
                      (setf (aref (sh-in sh) (+ (* 4 i) k)) (aref (rsx-regs rsx) (+ (ash #x1C00 -2) (* 4 i) k)))))))
-        (vp-run sh (rsx-program rsx) (ldb (byte 16 0) (gs program vertex)) 1000)
+        (vp-run sh (rsx-program rsx) (ldb (byte 16 0) (gs program (gfx-code shade-stage vertex) identity)) 1000)
         (when (= (sh-done sh) 0)
           (return-from rd-vertex +rd-r-vp-long+))
         (dotimes (k +rd-out-words+) (setf (aref *rd-vc* (+ base k)) (aref (sh-out sh) k)))
@@ -539,7 +539,7 @@
 (defun rd-fp-check (rsx)
   "the draw's fragment program: 0 the card draws it, else the reason it is refused"
   (declare (type rsx rsx))
-  (let* ((gfx (rsx-gfx rsx)) (address (wrap 32 (gs program fragment))))
+  (let* ((gfx (rsx-gfx rsx)) (address (wrap 32 (gs program (gfx-code shade-stage fragment) identity))))
     (declare (type u32 address))
     (cond ((= address 0) +rd-r-no-fp+)
           ((logtest (aref (rsx-regs rsx) (ash #x1D60 -2)) #x0E) +rd-r-fp-depth+)
