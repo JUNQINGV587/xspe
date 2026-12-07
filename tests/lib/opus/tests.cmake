@@ -1,11 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# The Opus decoder (src/lib/opus). Its fixed-point primitives against their meaning and the reference's hashes,
-# lowered (and in ECL under the oracle).
+# The Opus decoder (src/lib/opus), lowered (and in ECL under the oracle): its fixed-point primitives against their
+# meaning and the reference's hashes, the TOC byte and the framing of packets made for each rule of RFC 6716 3.4,
+# and the range decoder against the encoder of ecenc.lisp. The golden lines of the last two are those of
+# Appendix A's code on the same packets and symbols.
 set(opus_lisp ${XSPE_CORE} ${XSPE_LIB} ${XSPE_OPUS})
 xspe_lower_run(opus_fixq opus_fixq ${opus_lisp} ${CMAKE_CURRENT_LIST_DIR}/fixq.lisp)
+xspe_lower_run(opus_framing opus_framing ${opus_lisp} ${CMAKE_CURRENT_LIST_DIR}/framing.lisp)
+xspe_lower_run(opus_ecround opus_ecround ${opus_lisp} ${CMAKE_CURRENT_LIST_DIR}/ecenc.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/ecround.lisp)
 # With XSPE_OPUS_VECTORS (cmake/opus.cmake): the vectors against the SHA-1s of RFC 8251 section 11, opus_compare.c
 # of RFC 6716 (the judge of section 6) built from the extracted source and checked on a vector against itself, and
-# the vectors' packets as the .bit reader of the decoder's tests reads them.
+# the vectors' packets as the .bit reader of the decoder's tests reads them, and as OPUS-PARSE frames them.
 if(XSPE_OPUS_VECTOR_DIR)
     set(opus_vec ${XSPE_OPUS_VECTOR_DIR}/testvector)
     add_test(NAME opus_vectors_sha1 COMMAND ${CMAKE_COMMAND} -DDIR=${XSPE_OPUS_VECTOR_DIR}
@@ -26,4 +31,9 @@ if(XSPE_OPUS_VECTOR_DIR)
         COMMAND ${CMAKE_COMMAND} ${args} "-DINPUT=${opus_bitread}" "-DARGS=${opus_bits}" -DNAME=opus_bitread
             -DEXPECTED=${XSPE_GOLDEN_DIR}/opus_bitread.out ${xspe_golden_args} -P ${xspe_tests}/lowcmp.cmake)
     set_tests_properties(opus_bitread PROPERTIES LABELS "golden;opus")
+    set(opus_vecmodes ${opus_lisp} ${CMAKE_CURRENT_LIST_DIR}/bitfile.lisp ${CMAKE_CURRENT_LIST_DIR}/vecmodes.lisp)
+    add_test(NAME opus_vecmodes
+        COMMAND ${CMAKE_COMMAND} ${args} "-DINPUT=${opus_vecmodes}" "-DARGS=${opus_bits}" -DNAME=opus_vecmodes
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/opus_vecmodes.out ${xspe_golden_args} -P ${xspe_tests}/lowcmp.cmake)
+    set_tests_properties(opus_vecmodes PROPERTIES LABELS "golden;opus")
 endif()

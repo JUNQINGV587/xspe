@@ -1,0 +1,95 @@
+config 0: silk nb 480 at 48k, 80 at 8k, stereo 1
+config 1: silk nb 960 at 48k, 160 at 8k, stereo 1
+config 2: silk nb 1920 at 48k, 320 at 8k, stereo 1
+config 3: silk nb 2880 at 48k, 480 at 8k, stereo 1
+config 4: silk mb 480 at 48k, 80 at 8k, stereo 1
+config 5: silk mb 960 at 48k, 160 at 8k, stereo 1
+config 6: silk mb 1920 at 48k, 320 at 8k, stereo 1
+config 7: silk mb 2880 at 48k, 480 at 8k, stereo 1
+config 8: silk wb 480 at 48k, 80 at 8k, stereo 1
+config 9: silk wb 960 at 48k, 160 at 8k, stereo 1
+config 10: silk wb 1920 at 48k, 320 at 8k, stereo 1
+config 11: silk wb 2880 at 48k, 480 at 8k, stereo 1
+config 12: hybrid swb 480 at 48k, 80 at 8k, stereo 1
+config 13: hybrid swb 960 at 48k, 160 at 8k, stereo 1
+config 14: hybrid fb 480 at 48k, 80 at 8k, stereo 1
+config 15: hybrid fb 960 at 48k, 160 at 8k, stereo 1
+config 16: celt nb 120 at 48k, 20 at 8k, stereo 1
+config 17: celt nb 240 at 48k, 40 at 8k, stereo 1
+config 18: celt nb 480 at 48k, 80 at 8k, stereo 1
+config 19: celt nb 960 at 48k, 160 at 8k, stereo 1
+config 20: celt wb 120 at 48k, 20 at 8k, stereo 1
+config 21: celt wb 240 at 48k, 40 at 8k, stereo 1
+config 22: celt wb 480 at 48k, 80 at 8k, stereo 1
+config 23: celt wb 960 at 48k, 160 at 8k, stereo 1
+config 24: celt swb 120 at 48k, 20 at 8k, stereo 1
+config 25: celt swb 240 at 48k, 40 at 8k, stereo 1
+config 26: celt swb 480 at 48k, 80 at 8k, stereo 1
+config 27: celt swb 960 at 48k, 160 at 8k, stereo 1
+config 28: celt fb 120 at 48k, 20 at 8k, stereo 1
+config 29: celt fb 240 at 48k, 40 at 8k, stereo 1
+config 30: celt fb 480 at 48k, 80 at 8k, stereo 1
+config 31: celt fb 960 at 48k, 160 at 8k, stereo 1
+code 0: 1 frames: 9@1, end 10
+code 0, no frame bytes: 1 frames: 0@1, end 1
+code 0, 1275 bytes: 1 frames: 1275@1, end 1276
+code 0, 1276 bytes (R2): invalid
+code 1: 2 frames: 3@1 3@4, end 7
+code 1, no frame bytes: 2 frames: 0@1 0@1, end 1
+code 1, odd (R3): invalid
+code 1, 2 x 1275: 2 frames: 1275@1 1275@1276, end 2551
+code 1, 2 x 1276 (R2): invalid
+code 2: 2 frames: 3@2 4@5, end 9
+code 2, first empty: 2 frames: 0@2 3@2, end 5
+code 2, two-byte size: 2 frames: 256@3 41@259, end 300
+code 2, size 1275: 2 frames: 1275@3 2@1278, end 1280
+code 2, no size (R4): invalid
+code 2, half a size (R4): invalid
+code 2, size past the end (R4): invalid
+code 2, second 1277 (R2): invalid
+code 3, no count (R6): invalid
+code 3, count 0 (R5): invalid
+code 3 cbr, 12 x 10 ms: 12 frames: 2@2 2@4 2@6 2@8 2@10 2@12 2@14 2@16 2@18 2@20 2@22 2@24, end 26
+code 3 cbr, 13 x 10 ms (R5): invalid
+code 3 cbr, 48 x 2.5 ms: 48 frames: 1@2 1@3 1@4 1@5 1@6 1@7 1@8 1@9 1@10 1@11 1@12 1@13 1@14 1@15 1@16 1@17 1@18 1@19 1@20 1@21 1@22 1@23 1@24 1@25 1@26 1@27 1@28 1@29 1@30 1@31 1@32 1@33 1@34 1@35 1@36 1@37 1@38 1@39 1@40 1@41 1@42 1@43 1@44 1@45 1@46 1@47 1@48 1@49, end 50
+code 3 cbr, 49 x 2.5 ms (R5): invalid
+code 3 cbr, 2 x 60 ms: 2 frames: 4@2 4@6, end 10
+code 3 cbr, 3 x 60 ms (R5): invalid
+code 3 cbr: 3 frames: 3@2 3@5 3@8, end 11
+code 3 cbr, uneven (R6): invalid
+code 3 vbr: 3 frames: 2@4 3@6 4@9, end 13
+code 3 vbr, last empty: 3 frames: 2@4 3@6 0@9, end 9
+code 3 vbr, two-byte sizes: 3 frames: 260@6 265@266 369@531, end 900
+code 3 vbr, sizes past the end (R7): invalid
+code 3 vbr, a size past the end (R7): invalid
+code 3 padding: 1 frames: 7@3, end 10
+code 3 padding 0: 1 frames: 7@3, end 10
+code 3 padding 255 10: 2 frames: 16@4 16@20, end 36
+code 3 padding 255 255 0: 1 frames: 0@5, end 5
+code 3 padding, all: 1 frames: 0@3, end 3
+code 3 padding, past the end (R6): invalid
+code 3 padding, no length (R6): invalid
+code 3 padding, a run of 255 (R6, RFC 8251): invalid
+code 3 padding, 255 past the end (R6, RFC 8251): invalid
+code 3 vbr padding: 2 frames: 2@4 11@6, end 17
+self-delimited code 0: 1 frames: 5@2, end 7
+self-delimited code 0, past the end: invalid
+self-delimited code 0, no size: invalid
+self-delimited code 1: 2 frames: 4@2 4@6, end 10
+self-delimited code 1, past the end: invalid
+self-delimited code 2: 2 frames: 3@3 4@6, end 10
+self-delimited code 2, past the end: invalid
+self-delimited code 3 cbr: 3 frames: 2@3 2@5 2@7, end 9
+self-delimited code 3 vbr: 3 frames: 2@5 3@7 4@10, end 14
+self-delimited code 3 vbr, last past the rest: invalid
+self-delimited code 0, 1000 bytes: 1 frames: 1000@3, end 1003
+no bytes: 0
+silk 20 ms: 960
+silk 60 ms, code 1: 5760
+silk 60 ms, code 3 x 2: 5760
+silk 60 ms, code 3 x 3: 0
+celt 2.5 ms, code 3 x 48: 5760
+celt 2.5 ms, code 3 x 63: 0
+code 3, no count: 0
+code 3, count 0: 0
+hybrid 20 ms, code 2: 1920

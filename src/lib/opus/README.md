@@ -44,6 +44,8 @@ Limits, said here once:
 |---|---|---|---|
 | `package.lisp` | the package | | |
 | `fixq.lisp` | the fixed-point primitives, named and composed as the reference has them: SILK's `SMULWB`, `SMLAWB`, `SMULWW`, `RSHIFT_ROUND`, `DIV32_varQ`, `INVERSE32_varQ`, `lin2log`, `log2lin`; CELT's `MULT16_32_Q15`, `MULT32_32_Q31`, `PSHR32`, `celt_rcp`, `celt_sqrt`, `celt_rsqrt_norm`, `celt_log2`, `celt_exp2`, `celt_cos_norm`, `frac_div32`, `isqrt32`. `DB_SHIFT` is 10 and `SIG_SHIFT` 12 (`celt/arch.h`). | 1.1 | `silk/SigProc_FIX.h`, `silk/macros.h`, `silk/Inlines.h`, `celt/fixed_generic.h`, `celt/mathops.c` |
+| `ecdec.lisp` | the range decoder: `ec-init`, `ec-decode`, `ec-decode-bin`, `ec-dec-update`, `ec-dec-bit-logp`, `ec-dec-icdf` (a table is an offset into an array of `u8`), `ec-dec-uint`, `ec-dec-bits`, `ec-tell`, `ec-tell-frac`. It reads the frame from the wide space. | 4.1 | `celt/entdec.c`, `celt/entcode.c`, `celt/entcode.h`, `celt/mfrngcod.h` |
+| `packet.lisp` | the TOC byte (`toc-mode`, `toc-bandwidth`, `toc-frame-samples`, `toc-stereo`), the frames of a packet (`opus-parse`, with the self-delimited framing of Appendix B for multistream), `opus-samples`, and the result codes | 3.1, 3.2, 3.4, B | `opus_packet_parse_impl`, `parse_size`, `opus_packet_get_samples_per_frame`, `opus_packet_get_bandwidth`, `opus_decoder_get_nb_samples` in `src/opus_decoder.c` |
 
 ## Tests
 
@@ -53,8 +55,18 @@ Limits, said here once:
   random operands; each approximation over its whole domain or on random operands, with the error bound that the
   reference's comments give, and an FNV-1a hash of its results. The hashes are those of the same operands through
   the Appendix A code.
+- `opus_framing`: the mode, bandwidth and frame size of each of the 32 configurations, then packets made in the
+  wide space for each framing code and each rule of [RFC6716] 3.4 ([R1] to [R7]), with padding (also the
+  [RFC8251] section 4 cases) and self-delimited framing, and `opus-samples`. Its golden lines are those of
+  `opus_packet_parse_impl` and `opus_decoder_get_nb_samples` of Appendix A on the same packets.
+- `opus_ecround`: 20000 rounds of random symbols of each kind, coded by `tests/lib/opus/ecenc.lisp` (a port of
+  `celt/entenc.c`, for the tests only) into buffers of random size and decoded. Each symbol, `ec_tell` after it
+  and the final range must be the encoder's. The hash of the `ec_tell_frac` values and final ranges is that of the
+  same rounds through `entenc.c` and `entdec.c`.
 - With `-DXSPE_OPUS_VECTORS=ON` (`cmake/opus.cmake` fetches [RFC6716] and [OPUSVEC] into the package cache):
   - `opus_vectors_sha1`: the 36 vector files against the SHA-1s of [RFC8251] section 11.
   - `opus_compare_self`: `opus_compare.c`, built from the Appendix A source that the configure extracts as A.1 says,
     gives quality 100 for a vector against itself.
   - `opus_bitread`: the `.bit` reader of the tests (`bitfile.lisp`) on the twelve vectors.
+  - `opus_vecmodes`: each packet of the twelve vectors through `opus-parse`: the counts of modes, frame sizes,
+    codes and frames, and none refused. The samples at 48 kHz of each vector are the samples of its `.dec` file.

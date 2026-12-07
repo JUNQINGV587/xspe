@@ -1,0 +1,12 @@
+vector 1: 0 silk 0 hybrid 2147 celt; 1154 x 2.5 ms 549 x 5 ms 296 x 10 ms 148 x 20 ms 0 x 40 ms 0 x 60 ms; 0 code 0 106 code 1 358 code 2 1683 code 3 2147 stereo 5524 frames 0 refused; 1415040 samples
+vector 2: 1185 silk 0 hybrid 0 celt; 0 x 2.5 ms 0 x 5 ms 607 x 10 ms 314 x 20 ms 158 x 40 ms 106 x 60 ms; 1185 code 0 0 code 1 0 code 2 0 code 3 583 stereo 1185 frames 0 refused; 1201440 samples
+vector 3: 998 silk 0 hybrid 0 celt; 0 x 2.5 ms 0 x 5 ms 508 x 10 ms 266 x 20 ms 134 x 40 ms 90 x 60 ms; 998 code 0 0 code 1 0 code 2 0 code 3 488 stereo 998 frames 0 refused; 1015680 samples
+vector 4: 1265 silk 0 hybrid 0 celt; 0 x 2.5 ms 0 x 5 ms 651 x 10 ms 334 x 20 ms 168 x 40 ms 112 x 60 ms; 1265 code 0 0 code 1 0 code 2 0 code 3 625 stereo 1265 frames 0 refused; 1278240 samples
+vector 5: 0 silk 2037 hybrid 0 celt; 0 x 2.5 ms 0 x 5 ms 1357 x 10 ms 680 x 20 ms 0 x 40 ms 0 x 60 ms; 2037 code 0 0 code 1 0 code 2 0 code 3 1017 stereo 2037 frames 0 refused; 1304160 samples
+vector 6: 0 silk 1876 hybrid 0 celt; 0 x 2.5 ms 0 x 5 ms 1250 x 10 ms 626 x 20 ms 0 x 40 ms 0 x 60 ms; 1876 code 0 0 code 1 0 code 2 0 code 3 937 stereo 1876 frames 0 refused; 1200960 samples
+vector 7: 0 silk 0 hybrid 4186 celt; 2194 x 2.5 ms 1136 x 5 ms 568 x 10 ms 288 x 20 ms 0 x 40 ms 0 x 60 ms; 4186 code 0 0 code 1 0 code 2 0 code 3 2058 stereo 4186 frames 0 refused; 1085040 samples
+vector 8: 5 silk 0 hybrid 1242 celt; 174 x 2.5 ms 314 x 5 ms 173 x 10 ms 586 x 20 ms 0 x 40 ms 0 x 60 ms; 846 code 0 16 code 1 194 code 2 191 code 3 886 stereo 1839 frames 0 refused; 1310160 samples
+vector 9: 5 silk 0 hybrid 1332 celt; 274 x 2.5 ms 242 x 5 ms 192 x 10 ms 629 x 20 ms 0 x 40 ms 0 x 60 ms; 971 code 0 130 code 1 43 code 2 193 code 3 703 stereo 1896 frames 0 refused; 1323600 samples
+vector 10: 0 silk 314 hybrid 1598 celt; 778 x 2.5 ms 382 x 5 ms 412 x 10 ms 340 x 20 ms 0 x 40 ms 0 x 60 ms; 756 code 0 47 code 1 325 code 2 784 code 3 987 stereo 4606 frames 0 refused; 1536480 samples
+vector 11: 0 silk 0 hybrid 553 celt; 0 x 2.5 ms 0 x 5 ms 0 x 10 ms 553 x 20 ms 0 x 40 ms 0 x 60 ms; 204 code 0 21 code 1 79 code 2 249 code 3 553 stereo 1501 frames 0 refused; 1440960 samples
+vector 12: 1068 silk 264 hybrid 0 celt; 0 x 2.5 ms 0 x 5 ms 0 x 10 ms 1332 x 20 ms 0 x 40 ms 0 x 60 ms; 1332 code 0 0 code 1 0 code 2 0 code 3 0 stereo 1332 frames 0 refused; 1278720 samples

@@ -3,4 +3,4 @@
 
 (defpackage :lib.opus
   (:use :cl :core :lib)
-  (:export))
+  (:export #:opus-samples #:opus-ok #:opus-e-bad-arg #:opus-e-buffer-too-small #:opus-e-invalid-packet))
