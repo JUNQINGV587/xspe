@@ -137,5 +137,11 @@
 (fresh)
 (check "wbinvd runs" (run-to #x4800 #x480C '(#xC7 5 0 #x61 0 0 #x78 #x56 #x34 #x12 #x0F 9)) +i386-ok+)
 (check "wbinvd: [0x6100]" (mem-read 32 #x6100 :le) #x12345678)
+;; SFENCE (0F AE F8, the SSE models) is not CLFLUSH (0F AE /7, a memory operand only): sfence; nop
+(fresh)
+(let ((st (run-to #x4900 #x4904 '(#x0F #xAE #xF8 #x90))))
+  (if (member :sse (i386-model-features))
+      (check "sfence runs" st +i386-ok+)
+      (check "sfence before SSE: #UD" (list st (i386-fault *cpu*)) (list +i386-fault+ 7))))
 (format t "model ~(~A~): ~D checks, ~D failed~%" (i386-model) *checks* *failed*)
 (unless (= *failed* 0) (error "~D i386 step checks failed" *failed*))

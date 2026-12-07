@@ -681,12 +681,12 @@
   (:asm "CLDEMOTE m8") (:page "CLDEMOTE") (:opsize 32) (:cpuid :cldemote)
   (:unread "a statement: Cache_Line_Demote"))
 
-(defx86 m "NP 0F AE /7"
-  ()
-  (:asm "M") (:page "CLFLUSH") (:opsize 32)
+(defx86 clflush.m8 "NP 0F AE /7"
+  ((dest :rm mem 8 :w :mem 8))
+  (:asm "CLFLUSH m8") (:page "CLFLUSH") (:opsize 32)
   (:unread "a statement: Flush_Cache_Line"))
 
-(defx86 m~2 "NFx 66 0F AE /7"
+(defx86 m "NFx 66 0F AE /7"
   ()
   (:asm "M") (:page "CLFLUSHOPT") (:opsize 32)
   (:unread "a statement: Flush_Cache_Line_Optimized"))
@@ -1828,12 +1828,12 @@
   (:asm "FXCH") (:page "FXCH") (:opsize 32)
   (:unread "a condition in words: Number - of - operands ) is 1"))
 
-(defx86 m~3 "NP 0F AE /1"
+(defx86 m~2 "NP 0F AE /1"
   ()
   (:asm "M") (:page "FXRSTOR") (:opsize 32)
   (:unread "the name SRC"))
 
-(defx86 m~4 "NP 0F AE /0"
+(defx86 m~3 "NP 0F AE /0"
   ()
   (:asm "M") (:page "FXSAVE") (:opsize 32)
   (:unread "a condition in words: SaveLegacyFxsave ( x87 FPU"))
@@ -6218,12 +6218,12 @@
   (:asm "UD2") (:page "UD") (:opsize 32)
   (raise :illegal))
 
-(defx86 m~5 "0F 00 /4"
+(defx86 m~4 "0F 00 /4"
   ()
   (:asm "M") (:page "VERR/VERW") (:opsize 32)
   (:unread "a condition in words: SRC ( Offset ) > ( GDTR ( Limit"))
 
-(defx86 m~6 "0F 00 /5"
+(defx86 m~5 "0F 00 /5"
   ()
   (:asm "M") (:page "VERR/VERW") (:opsize 32)
   (:unread "a condition in words: SRC ( Offset ) > ( GDTR ( Limit"))

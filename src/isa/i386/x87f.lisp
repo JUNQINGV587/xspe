@@ -791,12 +791,12 @@
   (:asm "FNSAVE m94/108byte") (:page "FSAVE/FNSAVE") (:opsize 32)
   (x87-save cpu dest-ea))
 
-(defx86 m~4 "NP 0F AE /0"
+(defx86 m~3 "NP 0F AE /0"
   ((dest :rm mem 8 :w))
   (:asm "FXSAVE m512byte") (:page "FXSAVE") (:opsize 32)
   (x87-fxsave cpu dest-ea))
 
-(defx86 m~3 "NP 0F AE /1"
+(defx86 m~2 "NP 0F AE /1"
   ((src :rm mem 8 :r))
   (:asm "FXRSTOR m512byte") (:page "FXRSTOR") (:opsize 32)
   (x87-fxrstor cpu src-ea))
