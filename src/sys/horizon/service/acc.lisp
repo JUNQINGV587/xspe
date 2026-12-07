@@ -18,9 +18,10 @@
 ;;;;     no selector). A list is the users, then zeros to the buffer's end.
 ;;;;   * GetProfile and GetBaasAccountManager*: InvalidUserId for a uid no
 ;;;;     user has. The profile's user data (icon, colours) is zeros, the
-;;;;     default. The user has no picture: GetImageSize answers 0 and
-;;;;     LoadImage writes nothing, as ScarletNX when it cannot draw its own
-;;;;     (said once); its picture is a JPEG the kit does not encode.
+;;;;     default. The user's picture is ScarletNX's for a user with none of
+;;;;     its own, a JPEG of 256x256 (accpic.lisp): GetImageSize answers its
+;;;;     size, and LoadImage writes as much of it as the buffer holds and
+;;;;     answers its whole size.
 ;;;;   * The network service account: an id made from the uid as Eden makes
 ;;;;     it (the first half xor the second turned left by one bit), no id
 ;;;;     token (LoadIdTokenCache, 19.0.0+, 0x100 zeros at most; the
@@ -51,13 +52,12 @@
 (defconstant +acc-thumbnail-size+ #x24000)          ; a save's thumbnail: 256x144 RGBA
 (defconstant +acc-empty-token+ #x100)
 
-(declaim (type (unsigned-byte 8) *acc-context-stored* *acc-said*))
+(declaim (type (unsigned-byte 8) *acc-context-stored*))
 (defparameter *acc-context-stored* 0)
-(defparameter *acc-said* 0)                         ; bit 0: no picture said
 
 ;; acc's part of SERVICES-RESET (hooks.lisp)
 (defun acc-reset ()
-  (setq *acc-context-stored* 0 *acc-said* 0)
+  (setq *acc-context-stored* 0)
   nil)
 
 (defun acc-user-at-p (a)
@@ -158,17 +158,18 @@
   (store-save-data-thumbnail (acc-thumbnail uid image-size))
   (get-pin-code-length (setq length 0) rc-ok))
 
-(defun acc-no-picture ()
-  (when (= (logand *acc-said* 1) 0)
-    (setq *acc-said* (logior *acc-said* 1))
-    (ipc-say 1 "acc: the user has no picture (no JPEG here): games get none"))
-  0)
+(defun acc-load-picture (image image-size)
+  "the picture at IMAGE, as much as IMAGE-SIZE bytes hold -> its whole size"
+  (declare (type (unsigned-byte 64) image image-size))
+  (dotimes (i (min image-size acc-picture-size))
+    (ww8 (+ image i) (aref *acc-picture* i)))
+  acc-picture-size)
 
 (defservice accprof "nn::account::profile::IProfile"
   (get (dotimes (i (min user-data-size #x80)) (ww8 (+ user-data i) 0)) (acc-put-base base) rc-ok)
   (get-base (acc-put-base base) rc-ok)
-  (get-image-size (setq size (acc-no-picture)) rc-ok)
-  (load-image (setq size (acc-no-picture)) rc-ok))
+  (get-image-size (setq size acc-picture-size) rc-ok)
+  (load-image (setq size (acc-load-picture image image-size)) rc-ok))
 
 ;; the network service account, for the application and for the system
 (defservice accmgr "nn::account::baas::IManagerForApplication"

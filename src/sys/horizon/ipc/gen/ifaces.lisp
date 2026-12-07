@@ -4,7 +4,7 @@
 ;;;;
 ;;;; From ScarletNX's .swipc files ([SCARLETNX]), under its src/ (nx/...), and the
 ;;;; copies of them that xspe keeps, under xspe's src/ (sys/...):
-;;;;   nx/hle/services/types.swipc nx/hle/services/sm.swipc nx/hle/services/set.swipc sys/horizon/service/fs.swipc sys/horizon/service/time.swipc sys/horizon/service/pl.swipc sys/horizon/service/acc.swipc sys/horizon/service/vi.swipc sys/horizon/service/am.swipc sys/horizon/service/hid.swipc sys/horizon/service/nvdrv.swipc sys/horizon/service/native_video.swipc sys/horizon/service/gsv.swipc sys/horizon/service/bsd.swipc sys/horizon/service/misc.swipc sys/horizon/service/ldn.swipc sys/horizon/service/pctl.swipc
+;;;;   nx/hle/services/types.swipc nx/hle/services/sm.swipc nx/hle/services/set.swipc sys/horizon/service/fs.swipc sys/horizon/service/time.swipc sys/horizon/service/pl.swipc sys/horizon/service/acc.swipc sys/horizon/service/vi.swipc sys/horizon/service/am.swipc sys/horizon/service/hid.swipc sys/horizon/service/nvdrv.swipc sys/horizon/service/native_video.swipc sys/horizon/service/gsv.swipc sys/horizon/service/bsd.swipc sys/horizon/service/misc.swipc sys/horizon/service/ldn.swipc sys/horizon/service/pctl.swipc sys/horizon/service/audio.swipc sys/horizon/service/ngc.swipc
 ;;;; Made again with the target horizon_ipc_gen (XSPE_SCARLETNX_DIR); the test
 ;;;; horizon_ipc_regen (XSPE_REGEN) checks this file against a fresh run.
 ;;;; src/sys/horizon/ipc/iface.lisp reads the forms.
@@ -5781,3 +5781,486 @@
     :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
     :args (
      (event "event" :out :handle :move 0 :index 0)))))
+
+(defipc-interface "nn::audio::detail::INativeAudioManager"
+  :services (("aud:u" #x753A647561))
+  :fallback "stub_ok"
+  :commands
+  ((0 get-audio-in-manager "GetAudioInManager" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (manager "manager" :out :object :interface "nn::audio::detail::IAudioInManager" :index 0)))
+   (1 get-audio-out-manager "GetAudioOutManager" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (manager "manager" :out :object :interface "nn::audio::detail::IAudioOutManager" :index 0)))
+   (2 get-audio-renderer-manager "GetAudioRendererManager" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (manager "manager" :out :object :interface "nn::audio::detail::IAudioRendererManager" :index 0)))))
+
+(defipc-interface "nn::audio::detail::IAudioRendererManager"
+  :services (("audren:u" #x753A6E6572647561))
+  :fallback "stub_ok"
+  :commands
+  ((0 open-audio-renderer "OpenAudioRenderer" :stub 0 :unsorted 0
+    :pid 1 :na 0 :nb 0 :nx 0 :ncopy 2 :in-objs 0 :in-size 72 :tipc-in-size 72 :out-size 0
+    :args (
+     (params "params" :in :bytes :size 52 :align 4 :offset 0 :tipc-offset 0 :type "nn::audio::detail::AudioRendererParameterInternal")
+     (work-buffer-size "work_buffer_size" :in :int :size 8 :signed 0 :offset 56 :tipc-offset 56)
+     (aruid "aruid" :in :aruid :size 8 :offset 64 :tipc-offset 64)
+     (work-buffer "work_buffer" :in :handle :move 0 :index 0)
+     (process "process" :in :handle :move 0 :index 1)
+     (renderer "renderer" :out :object :interface "nn::audio::detail::IAudioRenderer" :index 0)))
+   (1 get-work-buffer-size "GetWorkBufferSize" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 52 :tipc-in-size 52 :out-size 8
+    :args (
+     (params "params" :in :bytes :size 52 :align 4 :offset 0 :tipc-offset 0 :type "nn::audio::detail::AudioRendererParameterInternal")
+     (size "size" :out :int :size 8 :signed 0 :offset 0)))
+   (2 get-audio-device-service "GetAudioDeviceService" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
+    :args (
+     (aruid "aruid" :in :int :size 8 :signed 0 :offset 0 :tipc-offset 0 :type "nn::applet::AppletResourceUserId")
+     (device "device" :out :object :interface "nn::audio::detail::IAudioDevice" :index 0)))
+   (3 open-audio-renderer-for-manual-execution "OpenAudioRendererForManualExecution" :stub 0 :unsorted 0
+    :pid 1 :na 0 :nb 0 :nx 0 :ncopy 1 :in-objs 0 :in-size 80 :tipc-in-size 80 :out-size 0
+    :args (
+     (params "params" :in :bytes :size 52 :align 4 :offset 0 :tipc-offset 0 :type "nn::audio::detail::AudioRendererParameterInternal")
+     (work-buffer-address "work_buffer_address" :in :int :size 8 :signed 0 :offset 56 :tipc-offset 56)
+     (process "process" :in :handle :move 0 :index 0)
+     (work-buffer-size "work_buffer_size" :in :int :size 8 :signed 0 :offset 64 :tipc-offset 64)
+     (aruid "aruid" :in :aruid :size 8 :offset 72 :tipc-offset 72)
+     (renderer "renderer" :out :object :interface "nn::audio::detail::IAudioRenderer" :index 0)))
+   (4 get-audio-device-service-with-revision-info "GetAudioDeviceServiceWithRevisionInfo" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 16 :out-size 0
+    :args (
+     (aruid "aruid" :in :int :size 8 :signed 0 :offset 8 :tipc-offset 8 :type "nn::applet::AppletResourceUserId")
+     (revision "revision" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (device "device" :out :object :interface "nn::audio::detail::IAudioDevice" :index 0)))))
+
+(defipc-interface "nn::audio::detail::IAudioRenderer"
+  :services ()
+  :fallback "stub_ok"
+  :commands
+  ((0 get-sample-rate "GetSampleRate" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (sample-rate "sample_rate" :out :int :size 4 :signed 0 :offset 0)))
+   (1 get-sample-count "GetSampleCount" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (sample-count "sample_count" :out :int :size 4 :signed 0 :offset 0)))
+   (2 get-mix-buffer-count "GetMixBufferCount" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (mix-buffer-count "mix_buffer_count" :out :int :size 4 :signed 0 :offset 0)))
+   (3 get-state "GetState" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (state "state" :out :int :size 4 :signed 0 :offset 0)))
+   (4 request-update "RequestUpdate" :stub 0 :unsorted 0
+    :pid 0 :na 1 :nb 2 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (input "input" :in :buffer :list :a :index 0 :attr #x5 :fixed-size #x0 :element 1)
+     (output "output" :in :buffer :list :b :index 0 :attr #x6 :fixed-size #x0 :element 1)
+     (performance "performance" :in :buffer :list :b :index 1 :attr #x6 :fixed-size #x0 :element 1)))
+   (5 start "Start" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (6 stop "Stop" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (7 query-system-event "QuerySystemEvent" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (event "event" :out :handle :move 0 :index 0)))
+   (8 set-rendering-time-limit "SetRenderingTimeLimit" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 0
+    :args (
+     (percent "percent" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)))
+   (9 get-rendering-time-limit "GetRenderingTimeLimit" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (percent "percent" :out :int :size 4 :signed 0 :offset 0)))
+   (10 request-update-auto "RequestUpdateAuto" :stub 0 :unsorted 0
+    :pid 0 :na 1 :nb 2 :nx 1 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (input "input" :in :buffer :list :auto-in :index 0 :index2 0 :attr #x21 :fixed-size #x0 :element 1)
+     (output "output" :in :buffer :list :auto-out :index 0 :index2 0 :attr #x22 :fixed-size #x0 :element 1)
+     (performance "performance" :in :buffer :list :auto-out :index 1 :index2 1 :attr #x22 :fixed-size #x0 :element 1)))
+   (11 execute-audio-renderer-rendering "ExecuteAudioRendererRendering" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (12 set-voice-drop-parameter "SetVoiceDropParameter" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 0
+    :args (
+     (parameter "parameter" :in :float :size 4 :signed 0 :offset 0 :tipc-offset 0)))
+   (13 get-voice-drop-parameter "GetVoiceDropParameter" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (parameter "parameter" :out :float :size 4 :signed 0 :offset 0)))))
+
+(defipc-interface "nn::audio::detail::IAudioDevice"
+  :services ()
+  :fallback "stub_ok"
+  :commands
+  ((0 list-audio-device-name "ListAudioDeviceName" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (names "names" :in :buffer :list :b :index 0 :attr #x6 :fixed-size #x0 :element 256)
+     (count "count" :out :int :size 4 :signed 1 :offset 0)))
+   (1 set-audio-device-output-volume "SetAudioDeviceOutputVolume" :stub 0 :unsorted 0
+    :pid 0 :na 1 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 0
+    :args (
+     (name "name" :in :buffer :list :a :index 0 :attr #x5 :fixed-size #x0 :element 256)
+     (volume "volume" :in :float :size 4 :signed 0 :offset 0 :tipc-offset 0)))
+   (2 get-audio-device-output-volume "GetAudioDeviceOutputVolume" :stub 0 :unsorted 0
+    :pid 0 :na 1 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (name "name" :in :buffer :list :a :index 0 :attr #x5 :fixed-size #x0 :element 256)
+     (volume "volume" :out :float :size 4 :signed 0 :offset 0)))
+   (3 get-active-audio-device-name "GetActiveAudioDeviceName" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (name "name" :in :buffer :list :b :index 0 :attr #x6 :fixed-size #x0 :element 256)))
+   (4 query-audio-device-system-event "QueryAudioDeviceSystemEvent" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (event "event" :out :handle :move 0 :index 0)))
+   (5 get-active-channel-count "GetActiveChannelCount" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (count "count" :out :int :size 4 :signed 0 :offset 0)))
+   (6 list-audio-device-name-auto "ListAudioDeviceNameAuto" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (names "names" :in :buffer :list :auto-out :index 0 :index2 0 :attr #x22 :fixed-size #x0 :element 256)
+     (count "count" :out :int :size 4 :signed 1 :offset 0)))
+   (7 set-audio-device-output-volume-auto "SetAudioDeviceOutputVolumeAuto" :stub 0 :unsorted 0
+    :pid 0 :na 1 :nb 0 :nx 1 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 0
+    :args (
+     (name "name" :in :buffer :list :auto-in :index 0 :index2 0 :attr #x21 :fixed-size #x0 :element 256)
+     (volume "volume" :in :float :size 4 :signed 0 :offset 0 :tipc-offset 0)))
+   (8 get-audio-device-output-volume-auto "GetAudioDeviceOutputVolumeAuto" :stub 0 :unsorted 0
+    :pid 0 :na 1 :nb 0 :nx 1 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (name "name" :in :buffer :list :auto-in :index 0 :index2 0 :attr #x21 :fixed-size #x0 :element 256)
+     (volume "volume" :out :float :size 4 :signed 0 :offset 0)))
+   (10 get-active-audio-device-name-auto "GetActiveAudioDeviceNameAuto" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (name "name" :in :buffer :list :auto-out :index 0 :index2 0 :attr #x22 :fixed-size #x0 :element 256)))
+   (11 query-audio-device-input-event "QueryAudioDeviceInputEvent" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (event "event" :out :handle :move 0 :index 0)))
+   (12 query-audio-device-output-event "QueryAudioDeviceOutputEvent" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (event "event" :out :handle :move 0 :index 0)))
+   (13 get-active-audio-output-device-name "GetActiveAudioOutputDeviceName" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (name "name" :in :buffer :list :b :index 0 :attr #x6 :fixed-size #x0 :element 256)))
+   (14 list-audio-output-device-name "ListAudioOutputDeviceName" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (names "names" :in :buffer :list :b :index 0 :attr #x6 :fixed-size #x0 :element 256)
+     (count "count" :out :int :size 4 :signed 1 :offset 0)))
+   (15 acquire-audio-input-device-notification "AcquireAudioInputDeviceNotification" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
+    :args (
+     (id "id" :in :int :size 8 :signed 0 :offset 0 :tipc-offset 0)
+     (event "event" :out :handle :move 0 :index 0)))
+   (16 release-audio-input-device-notification "ReleaseAudioInputDeviceNotification" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
+    :args (
+     (id "id" :in :int :size 8 :signed 0 :offset 0 :tipc-offset 0)))
+   (17 acquire-audio-output-device-notification "AcquireAudioOutputDeviceNotification" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
+    :args (
+     (id "id" :in :int :size 8 :signed 0 :offset 0 :tipc-offset 0)
+     (event "event" :out :handle :move 0 :index 0)))
+   (18 release-audio-output-device-notification "ReleaseAudioOutputDeviceNotification" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
+    :args (
+     (id "id" :in :int :size 8 :signed 0 :offset 0 :tipc-offset 0)))
+   (19 set-audio-device-output-volume-auto-tune-enabled "SetAudioDeviceOutputVolumeAutoTuneEnabled" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 1 :tipc-in-size 1 :out-size 0
+    :args (
+     (enabled "enabled" :in :bool :size 1 :signed 0 :offset 0 :tipc-offset 0)))
+   (20 is-audio-device-output-volume-auto-tune-enabled "IsAudioDeviceOutputVolumeAutoTuneEnabled" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (enabled "enabled" :out :bool :size 1 :signed 0 :offset 0)))))
+
+(defipc-interface "nn::audio::detail::IAudioOutManager"
+  :services ()
+  :fallback "stub_ok"
+  :commands
+  ())
+
+(defipc-interface "nn::audio::detail::IAudioInManager"
+  :services (("audin:u" #x753A6E69647561))
+  :fallback "stub_ok"
+  :commands
+  ((0 list-audio-ins "ListAudioIns" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (names "names" :in :buffer :list :b :index 0 :attr #x6 :fixed-size #x0 :element 256)
+     (count "count" :out :int :size 4 :signed 0 :offset 0)))
+   (1 open-audio-in "OpenAudioIn" :stub 0 :unsorted 0
+    :pid 1 :na 1 :nb 1 :nx 0 :ncopy 1 :in-objs 0 :in-size 16 :tipc-in-size 16 :out-size 16
+    :args (
+     (params "params" :in :bytes :size 8 :align 4 :offset 0 :tipc-offset 0 :type "nn::audio::AudioInParameter")
+     (aruid "aruid" :in :aruid :size 8 :offset 8 :tipc-offset 8)
+     (process "process" :in :handle :move 0 :index 0)
+     (name "name" :in :buffer :list :a :index 0 :attr #x5 :fixed-size #x0 :element 256)
+     (name-out "name_out" :in :buffer :list :b :index 0 :attr #x6 :fixed-size #x0 :element 256)
+     (sample-rate "sample_rate" :out :int :size 4 :signed 0 :offset 0)
+     (channel-count "channel_count" :out :int :size 4 :signed 0 :offset 4)
+     (sample-format "sample_format" :out :int :size 4 :signed 0 :offset 8)
+     (state "state" :out :int :size 4 :signed 0 :offset 12)
+     (in "in" :out :object :interface "nn::audio::detail::IAudioIn" :index 0)))
+   (2 list-audio-ins-auto "ListAudioInsAuto" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (names "names" :in :buffer :list :auto-out :index 0 :index2 0 :attr #x22 :fixed-size #x0 :element 256)
+     (count "count" :out :int :size 4 :signed 0 :offset 0)))
+   (3 open-audio-in-auto "OpenAudioInAuto" :stub 0 :unsorted 0
+    :pid 1 :na 1 :nb 1 :nx 1 :ncopy 1 :in-objs 0 :in-size 16 :tipc-in-size 16 :out-size 16
+    :args (
+     (params "params" :in :bytes :size 8 :align 4 :offset 0 :tipc-offset 0 :type "nn::audio::AudioInParameter")
+     (aruid "aruid" :in :aruid :size 8 :offset 8 :tipc-offset 8)
+     (process "process" :in :handle :move 0 :index 0)
+     (name "name" :in :buffer :list :auto-in :index 0 :index2 0 :attr #x21 :fixed-size #x0 :element 256)
+     (name-out "name_out" :in :buffer :list :auto-out :index 0 :index2 0 :attr #x22 :fixed-size #x0 :element 256)
+     (sample-rate "sample_rate" :out :int :size 4 :signed 0 :offset 0)
+     (channel-count "channel_count" :out :int :size 4 :signed 0 :offset 4)
+     (sample-format "sample_format" :out :int :size 4 :signed 0 :offset 8)
+     (state "state" :out :int :size 4 :signed 0 :offset 12)
+     (in "in" :out :object :interface "nn::audio::detail::IAudioIn" :index 0)))
+   (4 list-audio-ins-auto-filtered "ListAudioInsAutoFiltered" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (names "names" :in :buffer :list :auto-out :index 0 :index2 0 :attr #x22 :fixed-size #x0 :element 256)
+     (count "count" :out :int :size 4 :signed 0 :offset 0)))
+   (5 open-audio-in-protocol-specified "OpenAudioInProtocolSpecified" :stub 0 :unsorted 0
+    :pid 1 :na 1 :nb 1 :nx 1 :ncopy 1 :in-objs 0 :in-size 24 :tipc-in-size 24 :out-size 16
+    :args (
+     (protocol "protocol" :in :bytes :size 8 :align 4 :offset 0 :tipc-offset 0 :type "nn::audio::AudioInProtocol")
+     (params "params" :in :bytes :size 8 :align 4 :offset 8 :tipc-offset 8 :type "nn::audio::AudioInParameter")
+     (aruid "aruid" :in :aruid :size 8 :offset 16 :tipc-offset 16)
+     (process "process" :in :handle :move 0 :index 0)
+     (name "name" :in :buffer :list :auto-in :index 0 :index2 0 :attr #x21 :fixed-size #x0 :element 256)
+     (name-out "name_out" :in :buffer :list :auto-out :index 0 :index2 0 :attr #x22 :fixed-size #x0 :element 256)
+     (sample-rate "sample_rate" :out :int :size 4 :signed 0 :offset 0)
+     (channel-count "channel_count" :out :int :size 4 :signed 0 :offset 4)
+     (sample-format "sample_format" :out :int :size 4 :signed 0 :offset 8)
+     (state "state" :out :int :size 4 :signed 0 :offset 12)
+     (in "in" :out :object :interface "nn::audio::detail::IAudioIn" :index 0)))))
+
+(defipc-interface "nn::audio::detail::IAudioIn"
+  :services ()
+  :fallback "stub_ok"
+  :commands
+  ())
+
+(defipc-interface "nn::codec::detail::IHardwareOpusDecoderManager"
+  :services (("hwopus" #x7375706F7768))
+  :fallback "quiet_ok"
+  :commands
+  ((0 open-hardware-opus-decoder "OpenHardwareOpusDecoder" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 1 :in-objs 0 :in-size 12 :tipc-in-size 12 :out-size 0
+    :args (
+     (params "params" :in :bytes :size 8 :align 4 :offset 0 :tipc-offset 0 :type "nn::codec::detail::HardwareOpusDecoderParameterInternal")
+     (work-buffer-size "work_buffer_size" :in :int :size 4 :signed 0 :offset 8 :tipc-offset 8)
+     (work-buffer "work_buffer" :in :handle :move 0 :index 0)
+     (decoder "decoder" :out :object :interface "nn::codec::detail::IHardwareOpusDecoder" :index 0)))
+   (1 get-work-buffer-size "GetWorkBufferSize" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 4
+    :args (
+     (params "params" :in :bytes :size 8 :align 4 :offset 0 :tipc-offset 0 :type "nn::codec::detail::HardwareOpusDecoderParameterInternal")
+     (size "size" :out :int :size 4 :signed 0 :offset 0)))
+   (2 open-hardware-opus-decoder-for-multi-stream "OpenHardwareOpusDecoderForMultiStream" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 1 :ncopy 1 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 0
+    :args (
+     (params "params" :in :buffer :list :x :index 0 :attr #x19 :fixed-size #x110 :element 272)
+     (work-buffer-size "work_buffer_size" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (work-buffer "work_buffer" :in :handle :move 0 :index 0)
+     (decoder "decoder" :out :object :interface "nn::codec::detail::IHardwareOpusDecoder" :index 0)))
+   (3 get-work-buffer-size-for-multi-stream "GetWorkBufferSizeForMultiStream" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 1 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (params "params" :in :buffer :list :x :index 0 :attr #x19 :fixed-size #x110 :element 272)
+     (size "size" :out :int :size 4 :signed 0 :offset 0)))
+   (4 open-hardware-opus-decoder-ex "OpenHardwareOpusDecoderEx" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 1 :in-objs 0 :in-size 20 :tipc-in-size 20 :out-size 0
+    :args (
+     (params "params" :in :bytes :size 16 :align 4 :offset 0 :tipc-offset 0 :type "nn::codec::detail::HardwareOpusDecoderParameterInternalEx")
+     (work-buffer-size "work_buffer_size" :in :int :size 4 :signed 0 :offset 16 :tipc-offset 16)
+     (work-buffer "work_buffer" :in :handle :move 0 :index 0)
+     (decoder "decoder" :out :object :interface "nn::codec::detail::IHardwareOpusDecoder" :index 0)))
+   (5 get-work-buffer-size-ex "GetWorkBufferSizeEx" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 16 :out-size 4
+    :args (
+     (params "params" :in :bytes :size 16 :align 4 :offset 0 :tipc-offset 0 :type "nn::codec::detail::HardwareOpusDecoderParameterInternalEx")
+     (size "size" :out :int :size 4 :signed 0 :offset 0)))
+   (6 open-hardware-opus-decoder-for-multi-stream-ex "OpenHardwareOpusDecoderForMultiStreamEx" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 1 :ncopy 1 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 0
+    :args (
+     (params "params" :in :buffer :list :x :index 0 :attr #x19 :fixed-size #x118 :element 280)
+     (work-buffer-size "work_buffer_size" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (work-buffer "work_buffer" :in :handle :move 0 :index 0)
+     (decoder "decoder" :out :object :interface "nn::codec::detail::IHardwareOpusDecoder" :index 0)))
+   (7 get-work-buffer-size-for-multi-stream-ex "GetWorkBufferSizeForMultiStreamEx" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 1 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (params "params" :in :buffer :list :x :index 0 :attr #x19 :fixed-size #x118 :element 280)
+     (size "size" :out :int :size 4 :signed 0 :offset 0)))
+   (8 get-work-buffer-size-ex-ex "GetWorkBufferSizeExEx" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 16 :out-size 4
+    :args (
+     (params "params" :in :bytes :size 16 :align 4 :offset 0 :tipc-offset 0 :type "nn::codec::detail::HardwareOpusDecoderParameterInternalEx")
+     (size "size" :out :int :size 4 :signed 0 :offset 0)))
+   (9 get-work-buffer-size-for-multi-stream-ex-ex "GetWorkBufferSizeForMultiStreamExEx" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 1 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (params "params" :in :buffer :list :x :index 0 :attr #x19 :fixed-size #x118 :element 280)
+     (size "size" :out :int :size 4 :signed 0 :offset 0)))))
+
+(defipc-interface "nn::codec::detail::IHardwareOpusDecoder"
+  :services ()
+  :fallback "stub_ok"
+  :commands
+  ((0 decode-interleaved-old "DecodeInterleavedOld" :stub 0 :unsorted 0
+    :pid 0 :na 1 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 8
+    :args (
+     (input "input" :in :buffer :list :a :index 0 :attr #x5 :fixed-size #x0 :element 1)
+     (output "output" :in :buffer :list :b :index 0 :attr #x6 :fixed-size #x0 :element 2)
+     (consumed "consumed" :out :int :size 4 :signed 0 :offset 0)
+     (samples "samples" :out :int :size 4 :signed 0 :offset 4)))
+   (1 set-context "SetContext" :stub 1 :unsorted 0
+    :pid 0 :na 1 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (context "context" :in :buffer :list :a :index 0 :attr #x5 :fixed-size #x0 :element 1)))
+   (2 decode-interleaved-for-multi-stream-old "DecodeInterleavedForMultiStreamOld" :stub 0 :unsorted 0
+    :pid 0 :na 1 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 8
+    :args (
+     (input "input" :in :buffer :list :a :index 0 :attr #x5 :fixed-size #x0 :element 1)
+     (output "output" :in :buffer :list :b :index 0 :attr #x6 :fixed-size #x0 :element 2)
+     (consumed "consumed" :out :int :size 4 :signed 0 :offset 0)
+     (samples "samples" :out :int :size 4 :signed 0 :offset 4)))
+   (3 set-context-for-multi-stream "SetContextForMultiStream" :stub 1 :unsorted 0
+    :pid 0 :na 1 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (context "context" :in :buffer :list :a :index 0 :attr #x5 :fixed-size #x0 :element 1)))
+   (4 decode-interleaved-with-perf-old "DecodeInterleavedWithPerfOld" :stub 0 :unsorted 0
+    :pid 0 :na 1 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 16
+    :args (
+     (input "input" :in :buffer :list :a :index 0 :attr #x5 :fixed-size #x0 :element 1)
+     (output "output" :in :buffer :list :b :index 0 :attr #x46 :fixed-size #x0 :element 2)
+     (consumed "consumed" :out :int :size 4 :signed 0 :offset 0)
+     (samples "samples" :out :int :size 4 :signed 0 :offset 4)
+     (perf-us "perf_us" :out :int :size 8 :signed 0 :offset 8)))
+   (5 decode-interleaved-for-multi-stream-with-perf-old "DecodeInterleavedForMultiStreamWithPerfOld" :stub 0 :unsorted 0
+    :pid 0 :na 1 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 16
+    :args (
+     (input "input" :in :buffer :list :a :index 0 :attr #x5 :fixed-size #x0 :element 1)
+     (output "output" :in :buffer :list :b :index 0 :attr #x46 :fixed-size #x0 :element 2)
+     (consumed "consumed" :out :int :size 4 :signed 0 :offset 0)
+     (samples "samples" :out :int :size 4 :signed 0 :offset 4)
+     (perf-us "perf_us" :out :int :size 8 :signed 0 :offset 8)))
+   (6 decode-interleaved-with-perf-and-reset-old "DecodeInterleavedWithPerfAndResetOld" :stub 0 :unsorted 0
+    :pid 0 :na 1 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 1 :tipc-in-size 1 :out-size 16
+    :args (
+     (reset "reset" :in :bool :size 1 :signed 0 :offset 0 :tipc-offset 0)
+     (input "input" :in :buffer :list :a :index 0 :attr #x5 :fixed-size #x0 :element 1)
+     (output "output" :in :buffer :list :b :index 0 :attr #x46 :fixed-size #x0 :element 2)
+     (consumed "consumed" :out :int :size 4 :signed 0 :offset 0)
+     (samples "samples" :out :int :size 4 :signed 0 :offset 4)
+     (perf-us "perf_us" :out :int :size 8 :signed 0 :offset 8)))
+   (7 decode-interleaved-for-multi-stream-with-perf-and-reset-old "DecodeInterleavedForMultiStreamWithPerfAndResetOld" :stub 0 :unsorted 0
+    :pid 0 :na 1 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 1 :tipc-in-size 1 :out-size 16
+    :args (
+     (reset "reset" :in :bool :size 1 :signed 0 :offset 0 :tipc-offset 0)
+     (input "input" :in :buffer :list :a :index 0 :attr #x5 :fixed-size #x0 :element 1)
+     (output "output" :in :buffer :list :b :index 0 :attr #x46 :fixed-size #x0 :element 2)
+     (consumed "consumed" :out :int :size 4 :signed 0 :offset 0)
+     (samples "samples" :out :int :size 4 :signed 0 :offset 4)
+     (perf-us "perf_us" :out :int :size 8 :signed 0 :offset 8)))
+   (8 decode-interleaved "DecodeInterleaved" :stub 0 :unsorted 0
+    :pid 0 :na 1 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 1 :tipc-in-size 1 :out-size 16
+    :args (
+     (reset "reset" :in :bool :size 1 :signed 0 :offset 0 :tipc-offset 0)
+     (input "input" :in :buffer :list :a :index 0 :attr #x45 :fixed-size #x0 :element 1)
+     (output "output" :in :buffer :list :b :index 0 :attr #x46 :fixed-size #x0 :element 2)
+     (consumed "consumed" :out :int :size 4 :signed 0 :offset 0)
+     (samples "samples" :out :int :size 4 :signed 0 :offset 4)
+     (perf-us "perf_us" :out :int :size 8 :signed 0 :offset 8)))
+   (9 decode-interleaved-for-multi-stream "DecodeInterleavedForMultiStream" :stub 0 :unsorted 0
+    :pid 0 :na 1 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 1 :tipc-in-size 1 :out-size 16
+    :args (
+     (reset "reset" :in :bool :size 1 :signed 0 :offset 0 :tipc-offset 0)
+     (input "input" :in :buffer :list :a :index 0 :attr #x45 :fixed-size #x0 :element 1)
+     (output "output" :in :buffer :list :b :index 0 :attr #x46 :fixed-size #x0 :element 2)
+     (consumed "consumed" :out :int :size 4 :signed 0 :offset 0)
+     (samples "samples" :out :int :size 4 :signed 0 :offset 4)
+     (perf-us "perf_us" :out :int :size 8 :signed 0 :offset 8)))))
+
+(defipc-interface "nn::ngc::detail::IService"
+  :services (("ngc:u" #x753A63676E))
+  :fallback "stub_ok"
+  :commands
+  ((0 get-content-version "GetContentVersion" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (version "version" :out :int :size 4 :signed 0 :offset 0)))
+   (1 check "Check" :stub 0 :unsorted 0
+    :pid 0 :na 1 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 36 :tipc-in-size 36 :out-size 4
+    :args (
+     (languages "languages" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (option "option" :in :bytes :size 32 :align 4 :offset 4 :tipc-offset 4 :type "nn::ngc::detail::ProfanityFilterOption")
+     (text "text" :in :buffer :list :a :index 0 :attr #x5 :fixed-size #x0 :element 1)
+     (found "found" :out :int :size 4 :signed 0 :offset 0)))
+   (2 mask "Mask" :stub 0 :unsorted 0
+    :pid 0 :na 1 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 36 :tipc-in-size 36 :out-size 4
+    :args (
+     (languages "languages" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (option "option" :in :bytes :size 32 :align 4 :offset 4 :tipc-offset 4 :type "nn::ngc::detail::ProfanityFilterOption")
+     (text "text" :in :buffer :list :a :index 0 :attr #x5 :fixed-size #x0 :element 1)
+     (masked "masked" :in :buffer :list :b :index 0 :attr #x6 :fixed-size #x0 :element 1)
+     (count "count" :out :int :size 4 :signed 0 :offset 0)))
+   (3 reload "Reload" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (4 check2 "Check2" :stub 0 :unsorted 0
+    :pid 0 :na 1 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 36 :tipc-in-size 36 :out-size 4
+    :args (
+     (languages "languages" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (option "option" :in :bytes :size 32 :align 4 :offset 4 :tipc-offset 4 :type "nn::ngc::detail::ProfanityFilterOption")
+     (text "text" :in :buffer :list :a :index 0 :attr #x5 :fixed-size #x0 :element 1)
+     (found "found" :out :int :size 4 :signed 0 :offset 0)))
+   (5 mask2 "Mask2" :stub 0 :unsorted 0
+    :pid 0 :na 1 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 36 :tipc-in-size 36 :out-size 4
+    :args (
+     (languages "languages" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (option "option" :in :bytes :size 32 :align 4 :offset 4 :tipc-offset 4 :type "nn::ngc::detail::ProfanityFilterOption")
+     (text "text" :in :buffer :list :a :index 0 :attr #x5 :fixed-size #x0 :element 1)
+     (masked "masked" :in :buffer :list :b :index 0 :attr #x6 :fixed-size #x0 :element 1)
+     (count "count" :out :int :size 4 :signed 0 :offset 0)))))
+
+(defipc-interface "nn::ngct::detail::IService"
+  :services (("ngct:u" #x753A7463676E))
+  :fallback "stub_ok"
+  :commands
+  ((0 match "Match" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 1 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (text "text" :in :buffer :list :x :index 0 :attr #x9 :fixed-size #x0 :element 1)
+     (matched "matched" :out :bool :size 1 :signed 0 :offset 0)))
+   (1 filter "Filter" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 1 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (text "text" :in :buffer :list :x :index 0 :attr #x9 :fixed-size #x0 :element 1)
+     (filtered "filtered" :in :buffer :list :c :index 0 :attr #xA :fixed-size #x0 :element 1)))))

@@ -63,11 +63,20 @@
 (check "the user data: zeros, the default" (loop for i below #x80 always (= (wr8 (+ +buf+ i)) 0)) t)
 (request 4 10 '())
 (ask *profile* "IProfile GetImageSize" 1)
-(check "no picture" (out32 0) 0)
-(fill +buf+ 16 #xEE)
+(check "ScarletNX's default picture: 12227 bytes" (out32 0) 12227)
+(fill +buf+ 32 #xEE)
 (request 4 11 '() :b (list (list +buf+ 16)))
+(ask *profile* "IProfile LoadImage, 16 bytes" 1)
+(check "its whole size; a JPEG's SOI, cut at the buffer's end"
+       (list (out32 0) (wr8 +buf+) (wr8 (+ +buf+ 1)) (wr8 (+ +buf+ 16))) '(12227 #xFF #xD8 #xEE))
+(request 4 11 '() :b (list (list +buf+ #x4000)))
 (ask *profile* "IProfile LoadImage" 1)
-(check "nothing written" (list (out32 0) (wr8 +buf+)) '(0 #xEE))
+(check "a baseline JPEG of 256x256, three components, its EOI last"
+       (let ((f (loop for i below 12225 when (and (= (wr8 (+ +buf+ i)) #xFF) (= (wr8 (+ +buf+ i 1)) #xC0)) return i)))
+         (list (out32 0) (and f (+ (ash (wr8 (+ +buf+ f 5)) 8) (wr8 (+ +buf+ f 6))))
+               (and f (+ (ash (wr8 (+ +buf+ f 7)) 8) (wr8 (+ +buf+ f 8)))) (and f (wr8 (+ +buf+ f 9)))
+               (wr8 (+ +buf+ 12225)) (wr8 (+ +buf+ 12226))))
+       '(12227 256 256 3 #xFF #xD9))
 
 (format t "~%---- the network service account~%")
 (request 4 101 *none*)

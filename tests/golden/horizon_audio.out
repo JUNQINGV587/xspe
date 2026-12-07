@@ -1,0 +1,56 @@
+ConnectToNamedPort "sm:": 0, handle 8000
+
+---- the audio device
+sm GetServiceHandle audren:u: 0
+GetAudioDeviceService: 0 handles 18002
+ok: an IAudioDevice
+ListAudioDeviceName: 0 00000001
+ok: one device, the TV output
+ListAudioDeviceName, a buffer shorter than a name: 0 00000000
+ok: none listed
+ListAudioOutputDeviceName: 0 00000001
+ok: the same device
+GetActiveAudioDeviceName: 0
+ok: the TV output, zeros after it
+GetAudioDeviceOutputVolume: 0 3F800000
+ok: 1.0 at first
+SetAudioDeviceOutputVolume 0.5: 0
+GetAudioDeviceOutputVolume: 0 3F000000
+ok: 0.5 kept
+GetAudioDeviceOutputVolume, another name: 0 3F800000
+ok: another name: 1.0
+GetActiveChannelCount: 0 00000002
+ok: two channels
+QueryAudioDeviceSystemEvent: 0 handles 20003
+ok: an event
+QueryAudioDeviceOutputEvent: 0 handles 28004
+ok: an event
+AcquireAudioOutputDeviceNotification: 0 handles 30005
+ok: an event
+SetAudioDeviceOutputVolumeAutoTuneEnabled: 0
+IsAudioDeviceOutputVolumeAutoTuneEnabled: 0 00000001
+ok: the flag kept
+
+---- hwopus
+sm GetServiceHandle hwopus: 0
+GetWorkBufferSize 48 kHz stereo: 0 0000D474
+ok: the state, 0x600 and a frame of 40 ms
+GetWorkBufferSize 48 kHz mono: 0 0000A2E4
+ok: mono
+GetWorkBufferSizeEx 24 kHz stereo, 120 ms frames: 0 0000DBF4
+ok: a frame of 120 ms
+GetWorkBufferSizeExEx: 0 00001500
+ok: no decoder state
+GetWorkBufferSize 3 channels: 7D46F
+ok: three channels: InvalidOpusChannelCount
+GetWorkBufferSize 44.1 kHz: 7D26F
+ok: 44.1 kHz: InvalidOpusSampleRate
+GetWorkBufferSizeForMultiStream 6 channels, 4 streams, 2 stereo: 0 00025750
+ok: the multistream sizes
+GetWorkBufferSizeForMultiStream, 16 bytes: 3026F
+ok: parameters too short: OutOfOpusDecoders
+hwopus: no Opus decoder here, the open is refused
+OpenHardwareOpusDecoder: 3026F
+ok: an open: OutOfOpusDecoders, no decoder here
+requests with no body here: 0, to undeclared commands: 0
+[exit 0]

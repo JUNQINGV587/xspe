@@ -29,11 +29,12 @@ IProfile GetBase: 0 89ABCDEF 01234567 76543210 FEDCBA98 5C2AAD80 00000000 79616C
 ok: the uid, edited 2019-01-01, "Player"
 IProfile Get: 0
 ok: the user data: zeros, the default
-acc: the user has no picture (no JPEG here): games get none
-IProfile GetImageSize: 0 00000000
-ok: no picture
-IProfile LoadImage: 0 00000000
-ok: nothing written
+IProfile GetImageSize: 0 00002FC3
+ok: ScarletNX's default picture: 12227 bytes
+IProfile LoadImage, 16 bytes: 0 00002FC3
+ok: its whole size; a JPEG's SOI, cut at the buffer's end
+IProfile LoadImage: 0 00002FC3
+ok: a baseline JPEG of 256x256, three components, its EOI last
 
 ---- the network service account
 GetBaasAccountManagerForApplication, another: 287C

@@ -1,0 +1,30 @@
+ConnectToNamedPort "sm:": 0, handle 8000
+
+---- csrng and spl
+sm GetServiceHandle csrng: 0
+nx: the services' random bytes are a SplitMix64 sequence seeded with the virtual clock, 0 us (no console's generator to read)
+GenerateRandomBytes 37: 0
+ok: bytes written, to the buffer's end only
+GenerateRandomBytes 37 again: 0
+ok: other bytes
+sm GetServiceHandle spl:: 0
+spl: GenerateRandomBytes 32: 0
+ok: bytes written
+
+---- ngc
+sm GetServiceHandle ngc:u: 0
+GetContentVersion: 0 00000001
+ok: version 1
+Check: 0 00000000
+ok: no word found
+Mask: 0 00000000
+ok: nothing masked, the text back
+Mask2, an output of 3 bytes: 0 00000000
+ok: as much as the output holds
+sm GetServiceHandle ngct:u: 0
+Match: 0 00000000
+ok: nothing matched
+Filter: 0
+ok: the text back
+requests with no body here: 0, to undeclared commands: 0
+[exit 0]

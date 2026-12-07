@@ -25,7 +25,7 @@ ScarletNX's (`src/nx/hle/services/`, [SCARLETNX]).
 | `gsv.swipc`, `native_video.swipc` | the Switch 2's gsv and native video interfaces: copies of ScarletNX's at 6954af42 |
 | `gsv.lisp` | the Switch 2's graphics supervisor (am's GetGraphicsSupervisor, 2000): its UserSession (the native memories and images, CalculateNativeImageSize, the video memory pools), the camera context with no camera (each command but Initialize, Finalize and GetEvent answers DeviceNotDetected, 452-3), the frame, chat, sync, GPU and video sessions, vi2's limits |
 | `time.lisp` | `time:u`, `time:a`, `time:s`: the steady clock and the system clocks on the virtual clock (2026-01-01 at the boot of a deterministic run, the host's time in the host mode), their shared memory, the UTC zone and its calendar, the snapshots; time:u's writes refused (NoCapability); time's results |
-| `acc.lisp` | `acc:u0`, `acc:u1`, `acc:su`: one user (ScarletNX's first, "Player"), open since the launch; its profile with no picture; a network service account with no server (no token, no license, no online account); acc's results |
+| `acc.lisp` | `acc:u0`, `acc:u1`, `acc:su`: one user (ScarletNX's first, "Player"), open since the launch; its profile with ScarletNX's default picture (`accpic.lisp`: a JPEG of 256x256, 12227 bytes); a network service account with no server (no token, no license, no online account); acc's results |
 | `am.lisp` | `appletOE`, `appletAE`: the application proxy and its objects; the message queue (focus, performance mode, the start-up logo), focus and operation mode (*AM-DOCKED*), the self and window controllers, the lock accessors, the expected volumes, the launch parameter (the preselected user) in a storage, CreateStorage, the user channel (8 storages, copied at the unpop, the last first); am's results |
 | `apm.lisp` | `apm`, `apm:p`, `apm:am`: the performance mode as am's, each mode's configuration (Config7 at first, only nn::apm's sixteen kept), and am's SetCpuBoostMode |
 | `hidlay.lisp` | HID's shared memory layout: each size and offset of ScarletNX's `hid_layout.h`, under its name there, and their checks |
@@ -40,6 +40,11 @@ ScarletNX's (`src/nx/hle/services/`, [SCARLETNX]).
 | `ldn.lisp` | `ldn:u` for one console alone: the states and their event, the refusals out of state, a network created with this console as node 0 (127.0.0.N, the first free N), its info, latest update, security parameter and config, the advertise data; a scan finds nothing and a join fails (no LAN); ldn's results |
 | `misc.lisp` | `nfp:user`, `nfc:user` with no device (DeviceNotFound once initialized), `aoc:u` with no add-on content (the base id the SDK's default), the ec managers offline, `pctl` with no parental controls set |
 | `pctl.swipc` | a copy of the pctl part of ScarletNX's misc.swipc at 9d371eb8, before it answered nn::pctl natively; last in the table |
+| `audio.swipc`, `ngc.swipc` | audren:u, the audio device, audin:u and hwopus, and ngc:u and ngct:u: copies of ScarletNX's at 370c8620 and b1f75bf5, before it answered them natively |
+| `accpic.lisp` | the user's picture: ScarletNX's default JPEG of 256x256, as bytes |
+| `spl.lisp` | `csrng` and `spl:`: GenerateRandomBytes fills the buffer from `rand.lisp` |
+| `audio.lisp` | audren:u's audio device: the TV output "AudioTvOutput" with two channels, its volume and auto-tune flag, its five events; `hwopus`: the console's work buffer sizes, and each open refused (OutOfOpusDecoders: the kit has no Opus decoder); the renderer and audin:u answer as stubs, counted |
+| `ngc.lisp` | `ngc:u` and `ngct:u` with no word list: version 1, nothing found, the text given back |
 | `hooks.lisp` | the IPC area's hooks for the services: `services-reset` (each service's reset), `services-tick` (hid's samples, the GPU's waits, vi's frames and vsync), `obj-freed` (fsp-srv's slots, am's storages and lock accessors, bsd's descriptors, ldn's objects back when an object's last reference goes) |
 
 To add a service: add its `.swipc` file to `XSPE_SWIPCGEN_ARGS`
