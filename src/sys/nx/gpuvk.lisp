@@ -122,7 +122,10 @@
              isa.sm53::fadd-r isa.sm53::fadd-c isa.sm53::fmul-r isa.sm53::ffma-r isa.sm53::fmnmx-r
              isa.sm53::fsetp-r isa.sm53::fset-r isa.sm53::fcmp-r isa.sm53::rro-r isa.sm53::fchk-r isa.sm53::mufu
              isa.sm53::ald isa.sm53::ast isa.sm53::ipa
-             isa.sm53::texs isa.sm53::tlds isa.sm53::tld4s isa.sm53::tex isa.sm53::tld)))
+             isa.sm53::texs isa.sm53::tlds isa.sm53::tld4s isa.sm53::tex isa.sm53::tld
+             ;; FMUL and FSETP with a constant: refusals of step 9f's corpus that need no new feature (F2I and
+             ;; ISCADD with a constant have no plan yet: no gain)
+             isa.sm53::fmul-c isa.sm53::fsetp-c)))
 ;; in ISEL's package, as the translator's own functions are: DEFSTRUCT interns its constructor and accessors in
 ;; the package of its expansion
 (in-package :isel)
