@@ -61,6 +61,9 @@
 ;; the requests waiting for their replies (--log 2): a thread's TLS and its ASID in each, 0 free
 (declaim (type (simple-array (unsigned-byte 64) (32)) *ccplex-waiting*))
 (defparameter *ccplex-waiting* (make-array 32 :element-type '(unsigned-byte 64) :initial-element 0))
+;; --log 3: each thread in an SVC (TLS, ASID, the SVC's number + 1), its result said when it is back at EL0
+(declaim (type (simple-array (unsigned-byte 64) (96)) *ccplex-in-svc*))
+(defparameter *ccplex-in-svc* (make-array 96 :element-type '(unsigned-byte 64) :initial-element 0))
 
 ;;; ---- the bus ---------------------------------------------------------------------------------------
 
@@ -229,10 +232,29 @@
         (setq done 1))))
   nil)
 
+(defun ccplex-note-svc (c imm)
+  "--log 3: the thread on core C entered SVC IMM: its result is said at its return"
+  (declare (type a64 c) (type u32 imm))
+  (let ((done 0))
+    (dotimes (i 32)
+      (when (and (= done 0) (= (aref *ccplex-in-svc* (* 3 i)) 0))
+        (setf (aref *ccplex-in-svc* (* 3 i)) (a64-tpidrro c) (aref *ccplex-in-svc* (+ (* 3 i) 1)) (ccplex-asid c)
+              (aref *ccplex-in-svc* (+ (* 3 i) 2)) (+ imm 1))
+        (setq done 1))))
+  nil)
+
 (defun ccplex-note-return (n c)
   "core N (C) just went down to EL0: when its thread waits for a reply, the reply's raw words said (--log 2):
    a domain's reply has its object count, then SFCO; SFCO's word 2 the result"
   (declare (type u32 n) (type a64 c))
+  (when (>= *fmt-verbose* 3)
+    (dotimes (i 32)
+      (when (and (/= (aref *ccplex-in-svc* (* 3 i)) 0) (= (aref *ccplex-in-svc* (* 3 i)) (a64-tpidrro c))
+                 (= (aref *ccplex-in-svc* (+ (* 3 i) 1)) (ccplex-asid c)))
+        (say 3 "nx ccplex: core " (udec n) " asid " (hex (ccplex-asid c) 4) " svc "
+             (hex (- (aref *ccplex-in-svc* (+ (* 3 i) 2)) 1) 2) " returns x0 " (hex (aref (a64-x c) 0) 8)
+             " x1 " (hex (aref (a64-x c) 1) 16))
+        (setf (aref *ccplex-in-svc* (* 3 i)) 0))))
   (dotimes (i 16)
     (when (and (/= (aref *ccplex-waiting* (* 2 i)) 0) (= (aref *ccplex-waiting* (* 2 i)) (a64-tpidrro c))
                (= (aref *ccplex-waiting* (+ (* 2 i) 1)) (ccplex-asid c)))
@@ -270,6 +292,7 @@
            (let ((imm (logand (aref (a64-sr c) +sr-esr-el1+) #xFF)))
              (setf (aref *ccplex-svcs* imm) (+ (aref *ccplex-svcs* imm) 1))
              (when (and (= imm #x21) (>= *fmt-verbose* 2)) (ccplex-say-ipc n c) (ccplex-wait-reply c))
+             (when (>= *fmt-verbose* 3) (ccplex-note-svc c imm))
              (say 2 "nx ccplex: core " (udec n) " asid " (hex (ldb (byte 16 48) (aref (a64-sr c) +sr-ttbr0-el1+)) 4)
                   " svc " (hex imm 2) " at " (hex (aref (a64-sr c) +sr-elr-el1+) 10)
                   " x0 " (hex (aref (a64-x c) 0) 16) " x1 " (hex (aref (a64-x c) 1) 16)
@@ -289,7 +312,12 @@
            (say 2 "nx ccplex: core " (udec n) " asid " (hex (ldb (byte 16 48) (aref (a64-sr c) +sr-ttbr0-el1+)) 4)
                 " EL0 exception ESR " (hex (aref (a64-sr c) +sr-esr-el1+) 8) " at " (hex (aref (a64-sr c) +sr-elr-el1+) 10)
                 " FAR " (hex (aref (a64-sr c) +sr-far-el1+) 16)
-                " x0 " (hex (aref (a64-x c) 0) 16) " x27 " (hex (aref (a64-x c) 27) 16) " lr " (hex (aref (a64-x c) 30) 10)))
+                " x0 " (hex (aref (a64-x c) 0) 16) " x27 " (hex (aref (a64-x c) 27) 16) " lr " (hex (aref (a64-x c) 30) 10))
+           ;; at --log 3, every register of the thread and its TLS (TPIDRRO_EL0)
+           (when (>= *fmt-verbose* 3)
+             (dotimes (i 31)
+               (say 3 "nx ccplex:   x" (udec i) " " (hex (aref (a64-x c) i) 16)))
+             (say 3 "nx ccplex:   tpidrro " (hex (a64-tpidrro c) 16))))
           ((and (= now 3) (= (ash (aref (a64-sr c) +sr-esr-el3+) -26) #x17))
            (say 2 "nx ccplex: core " (udec n) " smc from EL" (udec el) " x0 " (hex (aref (a64-x c) 0) 8)
                 " x1 " (hex (aref (a64-x c) 1) 16) " x2 " (hex (aref (a64-x c) 2) 16)))))
