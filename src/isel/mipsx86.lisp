@@ -1,8 +1,9 @@
-;;;; mipsx86.lisp - the VR4300 and the R3000A on x86-64: their coverings, proved.
+;;;; mipsx86.lisp - the VR4300, the R3000A and the Allegrex on x86-64: their coverings, proved.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; The pairs of two models of src/isa/mips with the x86-64 host (x86.lisp):
-;;;; the VR4300 (an N64 build's) and the R3000A (a PS1 build's). For each
+;;;; The pairs of three models of src/isa/mips with the x86-64 host (x86.lisp):
+;;;; the VR4300 (an N64 build's), the R3000A (a PS1 build's) and the Allegrex
+;;;; (a PSP build's). For each
 ;;;; instruction with one GPR result, each conditional branch a block holds
 ;;;; and each load it runs from the machine's memory (guest-mips.lisp), the
 ;;;; guest side gives the value it writes, the generic matcher covers it
@@ -44,6 +45,10 @@
 ;;;;    instruction, src/rec/mips.lisp), all 64 bits of the slot: V
 ;;;;    zero-extended.
 ;;;;
+;;;; The Allegrex's terms are the R3000A's: its registers are 32 bits too
+;;;; (:xlen 32, zero-extended in the state), but it has no load delay, so a
+;;;; load's value goes to its register as an ALU result does.
+;;;;
 ;;;; A trap condition (ADD's overflow) is part of a plan, tested before it;
 ;;;; the recompiler leaves such an instruction to the interpreter (no plan
 ;;;; tests one yet), as on IA-32.
@@ -71,14 +76,29 @@
      register gets: its registers through the view, the value zero-extended"
     (mips-normal `(wrap 64 (wrap 32 ,(sublis (r3000a-x86-view insn) e :test #'equal))) insn 64))
 
+  ;; a model with 32-bit registers (the R3000A, the Allegrex) in the terms above
+  (defun mips-x86-32-value (insn dest e) (list (cons (list :gpr dest) (r3000a-x86-value insn e))))
+  (defun mips-x86-32-cond (insn c) (mips-normal `(b2i ,(sublis (r3000a-x86-view insn) c :test #'equal)) insn 64))
+  (defun mips-x86-32-address (insn va base)
+    (declare (ignore base))
+    (list (cons '(:keep 0) (r3000a-x86-value insn va))))
+  (defun mips-x86-32-view (insn loaded) (declare (ignore loaded)) (r3000a-x86-view insn))
+
   (define-mips-rec-host :x86 :r3000a
     :title (lambda () "x86-64")
     :note "a register in a host register's low half"
     :bits 64
-    :value (lambda (insn dest e) (list (cons (list :gpr dest) (r3000a-x86-value insn e))))
+    :value #'mips-x86-32-value
     :inflight (lambda (insn e) (list (cons (list :slot 'ldv 64) (r3000a-x86-value insn e))))
-    :cond (lambda (insn c) (mips-normal `(b2i ,(sublis (r3000a-x86-view insn) c :test #'equal)) insn 64))
-    :address (lambda (insn va base)
-               (declare (ignore base))
-               (list (cons '(:keep 0) (r3000a-x86-value insn va))))
-    :view (lambda (insn loaded) (declare (ignore loaded)) (r3000a-x86-view insn))))
+    :cond #'mips-x86-32-cond
+    :address #'mips-x86-32-address
+    :view #'mips-x86-32-view)
+
+  (define-mips-rec-host :x86 :allegrex
+    :title (lambda () "x86-64")
+    :note "a register in a host register's low half"
+    :bits 64
+    :value #'mips-x86-32-value
+    :cond #'mips-x86-32-cond
+    :address #'mips-x86-32-address
+    :view #'mips-x86-32-view))

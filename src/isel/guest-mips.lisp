@@ -115,7 +115,9 @@
   ;;    VR4300-TRANSLATE's;
   ;;  - the R3000A: V in flight (mips-ldv, and mips-ldr the field rt), V a
   ;;    value of one bus read (mips-bus-readN VA), its address error the
-  ;;    trap condition that VA is not aligned (MIPS-LOAD-TRAP-ALIGN-P).
+  ;;    trap condition that VA is not aligned (MIPS-LOAD-ALIGN-P);
+  ;;  - the Allegrex: rt as V (or as the VR4300's form), V and its address
+  ;;    error as the R3000A's.
   (defun mips-load-info (insn)
     "for a load that writes one register (or puts it in flight) from one
      memory read at its address: (:dest field :n bits :va expression :value
@@ -125,7 +127,7 @@
       (let* ((w (drop-place-reads w))
              (ldr (find '(:place (isa.mips:mips-ldr cpu)) w :key #'car :test #'equal))
              (ldv (find '(:place (isa.mips:mips-ldv cpu)) w :key #'car :test #'equal))
-             (rt nil) (ok (or ldr (null traps))))
+             (rt nil) (ok t))
         (dolist (x w)
           (let ((k (car x)))
             (cond ((or (eq x ldr) (eq x ldv)))
@@ -139,10 +141,11 @@
                   (t (setq ok nil)))))
         (when (and ok (or rt (and ldr ldv (symbolp (cdr ldr)))))
           (let ((reads nil)
-                ;; the value read: the VR4300's (if (= exc 0) V rt), the R3000A's V in flight
+                ;; the value read: the VR4300's (if (= exc 0) V rt), the R3000A's V in flight, the
+                ;; Allegrex's V
                 (v (if ldr
                        (cdr ldv)
-                       (let ((e (cdr rt))) (and (consp e) (eq (car e) 'if) (equal (fourth e) (car rt)) (third e))))))
+                       (let ((e (cdr rt))) (if (and (consp e) (eq (car e) 'if) (equal (fourth e) (car rt))) (third e) e)))))
             (when v
               (labels ((bus-bits (e)
                          ;; a read of the machine's bus (src/isa/mips/state.lisp's
@@ -166,8 +169,8 @@
                                     (string= (symbol-name (car (third a))) "VR4300-TRANSLATE"))
                                (destructuring-bind (va acc size fault) (cddr (third a))
                                  (and (eql acc 0) (eql (* 8 size) n) (equal va fault) va)))
-                              ;; the R3000A's address as it is
-                              (ldr a))))
+                              ;; the address as it is (a model that does not translate: the R3000A, the Allegrex)
+                              (t a))))
                     (when va
                       (list :dest (if ldr (cdr ldr) (second (car rt))) :n n :va va
                             :value (subst (if (= n 64) '(:reg 64) `(wrap ,n (:reg 64))) form v :test #'equal)
