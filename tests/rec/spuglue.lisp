@@ -48,4 +48,18 @@
     "the instructions with an emitter here, each with its variants"))
 
 
+;; the interpreter's step a variant's fallback calls (gen.lisp's SEEDED-EMIT: the FPSCR's rounding modes
+;; not the seed's): the word run as SPU-STEP runs it, 0 (it goes on to the next one)
+(define-entry spu-glue-step "spu_glue_step" (cpu insn)
+  (declare (type spu cpu) (type u32 insn))
+  (with-isa (spu)
+    (step-begin)
+    (spu-execute cpu insn)
+    (step-end))
+  0)
+
+(defun rec-step-address (insn)
+  (declare (type u32 insn) (ignore insn))
+  (entry-address spu-glue-step))
+
 (define-rec-emitters :spu :isa spu :prefix rec :decode spu-decode :plans *tilings*)

@@ -104,6 +104,23 @@ else()
     set_tests_properties(rec_spuvecf PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS}
         ENVIRONMENT CTIL_WORKERS=${XSPE_CTIL_WORKERS})
 endif()
+# the same on the double-precision instructions alone, in an hle build: each on every pair of edge doublewords,
+# to nearest natively and, the arithmetic, with the FPSCR's modes toward zero (the seed's test, the interpreter)
+set(rec_spud_search ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/../isa/spu/hlebuild.lisp ${XSPE_SPU} ${XSPE_X86_BUILD}
+    ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_SPUX86} ${rec_t}/spudouble.lisp)
+xspe_lower_run(rec_spuvecd rec_spuvecd ${rec_spud_search}
+    ${rec_core}/package.lisp ${rec_core}/regmap.lisp ${rec_t}/spuvecm.lisp ${rec_core}/hosts.lisp
+    ${rec_core}/emit.lisp ${rec_core}/vec.lisp ${rec_core}/space.lisp ${rec_core}/gen.lisp ${rec_core}/guest.lisp
+    ${rec_t}/spuglue.lisp ${rec_t}/spuvec.lisp)
+if(xspe_search_cache)
+    add_test(NAME rec_spuvecd_search COMMAND $<TARGET_FILE:ctil> --eval ${rec_spud_search})
+    set_tests_properties(rec_spuvecd_search PROPERTIES FIXTURES_SETUP rec_spuvecd_search
+        PROCESSORS ${XSPE_CTIL_WORKERS} ENVIRONMENT CTIL_WORKERS=${XSPE_CTIL_WORKERS})
+    set_tests_properties(rec_spuvecd PROPERTIES FIXTURES_REQUIRED rec_spuvecd_search)
+else()
+    set_tests_properties(rec_spuvecd PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS}
+        ENVIRONMENT CTIL_WORKERS=${XSPE_CTIL_WORKERS})
+endif()
 xspe_eval_test(rec_spuenc ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${rec_spu} ${rec_t}/spuenc.lisp)
 # a full constant pool stops the run with its counts
 xspe_eval_test(rec_poolfull ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${XSPE_ISEL_CORE} ${rec_core}/package.lisp

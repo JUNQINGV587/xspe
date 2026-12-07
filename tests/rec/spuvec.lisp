@@ -392,14 +392,84 @@
                                       (length *unfit*) *unfit*))
           (host-newline)))
 
+;;; ---- double precision on edge operands (the doubles run, spudouble.lisp) ---------------------
+
+(declaim (type (simple-array u64 (14)) *dedges*))
+(defparameter *dedges*
+  (make-array 14 :element-type '(unsigned-byte 64)
+                 :initial-contents '(#x0000000000000000 #x8000000000000000 #x0000000000000001 #x800FFFFFFFFFFFFF
+                                     #x0010000000000000 #x8010000000000001 #x3FF0000000000000 #xBFF0000000000000
+                                     #x7FEFFFFFFFFFFFFF #x7FF0000000000000 #xFFF0000000000000 #x7FF8000000000000
+                                     #x7FF0000000000001 #xFFF8000000000001))
+  "binary64 values at the format's edges: both zeros, the smallest and the largest denormal, the
+   smallest normals, 1 and -1, the largest finite, both infinities, a quiet and a signaling NaN, a
+   negative one with a payload")
+
+(defun check-double-edges (insn what fpscr)
+  "INSN (its operands among r4, r5 and r6) on every ordered pair of *dedges*' values in r4 and r5's
+   first doublewords (the pair swapped in the second), r6 moving through them too, from an FPSCR of
+   FPSCR (its rounding modes), recompiled against interpreted"
+  (declare (type u32 insn) (type (unsigned-byte 128) fpscr))
+  (let ((bad 0) (guarded 0))
+    (declare (type u32 bad guarded))
+    (dotimes (i 14)
+      (dotimes (j 14)
+        (let ((ra (logior (ash (aref *dedges* i) 64) (aref *dedges* j)))
+              (rb (logior (ash (aref *dedges* j) 64) (aref *dedges* i)))
+              (rc (logior (ash (aref *dedges* (mod (+ i j) 14)) 64) (aref *dedges* (mod (+ (* 3 i) j) 14)))))
+          (declare (type (unsigned-byte 128) ra rb rc))
+          (setf (aref *block* 0) insn)
+          (setq *block-n* 1)
+          (init *a* 33)
+          (init *b* 33)
+          (setf (aref (spu-gpr *a*) 4) ra (aref (spu-gpr *b*) 4) ra
+                (aref (spu-gpr *a*) 5) rb (aref (spu-gpr *b*) 5) rb
+                (aref (spu-gpr *a*) 6) rc (aref (spu-gpr *b*) 6) rc
+                (spu-fpscr *a*) fpscr (spu-fpscr *b*) fpscr)
+          (spu-step *a*)
+          (let ((ran (run-block *b*)))
+            (cond ((= ran 99) (setq guarded (+ guarded 1)))
+                  ((and (= ran 1) (same-p)))
+                  (t (when (< bad 4) (say-difference insn ran))
+                     (setq bad (+ bad 1))))))))
+    (host-write-string what) (host-write-string ", 196 pairs of edge doublewords: ")
+    (cond ((= guarded 196) (host-write-string "not native (a guard on its fields)"))
+          ((and (= bad 0) (= guarded 0)) (host-write-string "same"))
+          (t (host-write-dec bad) (host-write-string " runs DIFFERENT, ")
+             (host-write-dec guarded) (host-write-string " not native")))
+    (host-newline)
+    (unless (and (= bad 0) (= guarded 0)) (setq *fails* (+ *fails* 1)))))
+
+(defmacro check-doubles ()
+  "each double instruction with an emitter on the edge doublewords, rounding to nearest even (native),
+   and the arithmetic with both slices' modes toward zero (the seed's test sends it to the interpreter);
+   the fused forms' addend is rt, here r6"
+  `(progn
+     ,@(loop for name in '(isa.spu::dfa isa.spu::dfs isa.spu::dfm isa.spu::dfma isa.spu::dfms isa.spu::dfnms
+                           isa.spu::dfnma isa.spu::dfceq isa.spu::dfcgt isa.spu::dfcmeq isa.spu::dfcmgt
+                           isa.spu::dftsv isa.spu::fesd isa.spu::frds)
+             when (assoc name *tilings*)
+               append (let* ((fused (member name '(isa.spu::dfma isa.spu::dfms isa.spu::dfnms isa.spu::dfnma)))
+                             (arith (member name '(isa.spu::dfa isa.spu::dfs isa.spu::dfm isa.spu::dfma isa.spu::dfms
+                                                   isa.spu::dfnms isa.spu::dfnma)))
+                             (word (case name
+                                     (isa.spu::dftsv (isa-encode 'spu name :rt 3 :ra 4 :i7 #x7F))
+                                     ((isa.spu::fesd isa.spu::frds) (isa-encode 'spu name :rt 3 :ra 4))
+                                     (t (isa-encode 'spu name :rt (if fused 6 3) :ra 4 :rb 5))))
+                             (n (string-downcase (symbol-name name))))
+                        (cons `(check-double-edges ,word ,(format nil "~A, to nearest" n) 0)
+                              (and arith
+                                   (list `(check-double-edges ,word ,(format nil "~A, both modes toward zero" n)
+                                                              ,(ash 5 104)))))))))
+
 ;;; ---- the block's end: pc and npc at their width ------------------------------------------
 
 (defmacro end-width-word ()
   "the block's one instruction, one the run covers: ai, or fm in a run of
    the float instructions alone"
-  (if (assoc 'isa.spu::ai *tilings*)
-      `(spu-word ai :rt 7 :ra 7 :i10 1)
-      `(spu-word fm :rt 7 :ra 7 :rb 7)))
+  (cond ((assoc 'isa.spu::ai *tilings*) `(spu-word ai :rt 7 :ra 7 :i10 1))
+        ((assoc 'isa.spu::fm *tilings*) `(spu-word fm :rt 7 :ra 7 :rb 7))
+        (t `(spu-word dfceq :rt 7 :ra 7 :rb 7))))
 
 (defun check-end-width ()
   "a block of one instruction (END-WIDTH-WORD) from an FPSCR whose every
@@ -420,10 +490,13 @@
     (host-write-string (if (and (= ran 1) (same-p) (= (spu-npc *a*) (spu-npc *b*))) ", same" ", DIFFERENT"))
     (host-newline)
     (unless (and (= ran 1) (same-p) (= (spu-npc *a*) (spu-npc *b*))) (setq *fails* (+ *fails* 1)))))
-(defmacro all-or-floats (all floats)
+(defmacro all-or-floats (all floats &optional doubles)
   "ALL in the run of every covered instruction, FLOATS in the float run
-   (spufloat.lisp sets isel's tilings to the float instructions alone)"
-  (if (assoc 'isa.spu::shufb *tilings*) all floats))
+   (spufloat.lisp sets isel's tilings to the float instructions alone),
+   DOUBLES in the doubles run (spudouble.lisp: the double ones alone)"
+  (cond ((assoc 'isa.spu::shufb *tilings*) all)
+        ((assoc 'isa.spu::fm *tilings*) floats)
+        (t doubles)))
 
 (define-entry main "main" ()
   (host-code-reset)
@@ -438,7 +511,11 @@
    (progn
      (check-mutants ((isa.spu::fm isa.spu::fa) (isa.spu::fa isa.spu::fs) (isa.spu::fs isa.spu::fm)
                      (isa.spu::fma isa.spu::fms) (isa.spu::fms isa.spu::fnms) (isa.spu::fnms isa.spu::fma)))
-     (check-floats)))
+     (check-floats))
+   (progn
+     (check-mutants ((isa.spu::dfa isa.spu::dfs) (isa.spu::dfm isa.spu::dfa) (isa.spu::dfma isa.spu::dfnma)
+                     (isa.spu::dfceq isa.spu::dfcgt) (isa.spu::dfcgt isa.spu::dfcmgt)))
+     (check-doubles)))
   (say-unfit)
   (check-end-width)
   (host-write-string "failures: ") (host-write-dec *fails*) (host-newline)
