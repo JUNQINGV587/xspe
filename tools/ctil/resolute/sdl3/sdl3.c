@@ -396,7 +396,10 @@ void CTIL_N(sdl3_close)(void)
  * level, smoothed over AUDIO_SMOOTH blocks, and is 1 while the level is within a quarter of the target (SDL then
  * resamples nothing); past that it moves AUDIO_RATIO_PER_MS a millisecond, AUDIO_RATIO_MIN to AUDIO_RATIO_MAX.
  * The device starts with the first block: what it takes to begin reading is cushion enough, and any more would
- * pass the cap. A block is dropped only while over the caller's cap is queued. */
+ * pass the cap. A block is dropped only while over the caller's cap is queued.
+ * It is off by default ($KIT_AUDIO_QUEUE=adaptive turns it on): in a game that stops to load at a low frame rate
+ * it drained the opening's queue to its target, and the first stop found the queue short. Off, the device starts
+ * at once, the queue keeps what piled up while it opened, and a block over the cap is dropped. */
 #define AUDIO_CUSHION_MIN 40.0f
 #define AUDIO_CUSHION_MAX 160.0f
 #define AUDIO_CUSHION_MARGIN 10.0f
@@ -408,6 +411,7 @@ void CTIL_N(sdl3_close)(void)
 #define AUDIO_BLOCKS_A_SECOND 187.5f
 
 static SDL_AudioStream *audio;
+static int audio_adaptive;                         /* the cushion is on ($KIT_AUDIO_QUEUE=adaptive) */
 static SDL_AtomicInt audio_missed;                 /* bytes the device asked for and the queue did not have */
 static int audio_started;                          /* the device runs: a block was queued */
 static float audio_target = AUDIO_CUSHION_MIN;     /* ms */
@@ -458,7 +462,7 @@ static void audio_report(void)
 	fflush(stdout);
 }
 
-int CTIL_N(sdl3_audio_open)(void)
+int CTIL_N(sdl3_audio_open)(int adaptive)
 {
 	static int reported;
 	SDL_AudioSpec spec;
@@ -471,11 +475,17 @@ int CTIL_N(sdl3_audio_open)(void)
 	spec.format = SDL_AUDIO_S16LE;
 	spec.channels = 2;
 	spec.freq = 48000;
-	/* opened paused: sdl3_audio_push starts the device with the first block */
-	audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, audio_wanted, NULL);
+	/* adaptive, opened paused: sdl3_audio_push starts the device with the first block */
+	audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, adaptive ? audio_wanted : NULL, NULL);
 	if (!audio) {
 		SDL_Log(CTIL_NAME ": SDL_OpenAudioDeviceStream: %s", SDL_GetError());
 		return -1;
+	}
+	audio_adaptive = adaptive;
+	audio_ratio = 1.0f;
+	if (!adaptive) {
+		SDL_ResumeAudioStreamDevice(audio);
+		return 0;
 	}
 	SDL_SetAtomicInt(&audio_missed, 0);
 	audio_started = 0;
@@ -498,6 +508,11 @@ void CTIL_N(sdl3_audio_push)(const void *frames, uint32_t n, uint32_t max_ms)
 		return;
 	/* 48000 frames of 4 bytes a second: 192 bytes a millisecond */
 	queued = SDL_GetAudioStreamQueued(audio);
+	if (!audio_adaptive) {
+		if (queued <= (int)(max_ms * 192))
+			SDL_PutAudioStreamData(audio, frames, (int)n);
+		return;
+	}
 	missed = SDL_SetAtomicInt(&audio_missed, 0);
 	if (missed > 0) {
 		audio_underruns++;

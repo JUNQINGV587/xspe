@@ -339,8 +339,10 @@ src/sys/ps3/loader/iso.lisp); booted from a host file, it is a host directory
 folded in at -3 dB) at 48 kHz s16le and played through SDL3 (the sdl3
 resolute, a build with `CTIL_HAVE_SDL3`), or appended raw to
 `$KIT_AUDIO_OUT` when that is set, or dropped (`KIT_AUDIO=none`, or no
-SDL3). The SDL queue is a cushion whose target starts at 40 ms, goes up
-each time the device finds the queue short (160 ms at most) and comes down
+SDL3). The SDL queue keeps what piled up while the device opened and drops
+a block over 200 ms. With `KIT_AUDIO_QUEUE=adaptive` it is a cushion whose
+target starts at 40 ms, goes up each time the device finds the queue short
+(160 ms at most) and comes down
 2 ms a second otherwise; the device starts with the first block, and
 the stream's frequency ratio (0.97 to 1.05) brings the queue to the target,
 so what piles up while the device opens or after the emulator was held up

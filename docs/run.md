@@ -342,6 +342,7 @@ page ("Each machine's page").
 | `KIT_SHADE_DEBUG` |  | a number the machine's presenter reads for a debug view of its shaders (default 0: none) |
 | `KIT_AUDIO_OUT` |  | write the audio as raw 48 kHz stereo s16le to this file instead of playing it (default: played) |
 | `KIT_AUDIO` |  | `none`: no audio (default: played through SDL) |
+| `KIT_AUDIO_QUEUE` |  | `adaptive`: SDL's queue held at a target that the device's underruns raise, by the stream's rate (default: the queue as deep as it filled while the device opened, a block dropped over 200 ms) |
 | `KIT_INPUT` |  | `none`: no SDL input, pad 0 stays connected with nothing pressed (default: the keyboard and the first gamepad) |
 
 A setting is declared where its option would be: `(:setting "--option"

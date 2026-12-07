@@ -100,20 +100,25 @@ static FILE *setting_file(const char *setting, const char *path, const char *mod
 	return f;
 }
 
-/* A setting whose one word is none (VAR its variable, KIT_<SETTING>) -> 1 when it says none. Another word is
- * said once, with what the run does WITH it as it is */
-static int setting_none(const char *var, int *said, const char *with)
+/* A setting whose one word is WORD (VAR its variable, KIT_<SETTING>) -> 1 when it says WORD. Another word is said
+ * once, with what the run does WITH it as it is */
+static int setting_word(const char *var, const char *word, int *said, const char *with)
 {
 	const char *v = getenv(var);
 	if (!v || !*v)
 		return 0;
-	if (!strcmp(v, "none"))
+	if (!strcmp(v, word))
 		return 1;
 	if (!*said) {
 		*said = 1;
-		fprintf(stderr, CTIL_NAME ": %s=%s: the one value it takes is none: %s\n", var, v, with);
+		fprintf(stderr, CTIL_NAME ": %s=%s: the one value it takes is %s: %s\n", var, v, word, with);
 	}
 	return 0;
+}
+
+static int setting_none(const char *var, int *said, const char *with)
+{
+	return setting_word(var, "none", said, with);
 }
 
 /* what a save state's load adds to the host's monotonic clock, so the guest's clock goes on from the saved one
@@ -1360,8 +1365,12 @@ static void audio_open(void)
 		return;
 	}
 #ifdef CTIL_HAVE_SDL3
-	if (!none)
-		audio_sdl = CTIL_N(sdl3_audio_open)() == 0;
+	if (!none) {
+		static int said_queue;
+		int adaptive = setting_word(CTIL_ENV("AUDIO_QUEUE"), "adaptive", &said_queue,
+		                            "the queue stays as deep as it filled while the device opened");
+		audio_sdl = CTIL_N(sdl3_audio_open)(adaptive) == 0;
+	}
 #else
 	(void)none;
 #endif

@@ -17,11 +17,13 @@
 /* Audio (built with CTIL_HAVE_SDL3, the unix resolute's mixer calls these):
  * the guest's output as 48 kHz stereo signed 16-bit little-endian, to SDL's
  * default playback device. */
-/* open the device stream -> 0, or -1 (no audio device: frames are dropped) */
-int CTIL_N(sdl3_audio_open)(void);
-/* queue N bytes of frames; dropped while more than MAX_MS are queued. The device starts with the first block; the
- * stream's frequency ratio then holds the queue at its target, which each underrun of the device raises (sdl3.c,
- * "audio") */
+/* open the device stream -> 0, or -1 (no audio device: frames are dropped). ADAPTIVE 0, the default
+ * ($KIT_AUDIO_QUEUE unset): the device starts at once and the queue stays as deep as it filled while the device
+ * opened; 1 ($KIT_AUDIO_QUEUE=adaptive): the cushion of sdl3.c, "audio" */
+int CTIL_N(sdl3_audio_open)(int adaptive);
+/* queue N bytes of frames; dropped while more than MAX_MS are queued. Adaptive, the device starts with the first
+ * block; the stream's frequency ratio then holds the queue at its target, which each underrun of the device
+ * raises */
 void CTIL_N(sdl3_audio_push)(const void *frames, uint32_t n, uint32_t max_ms);
 /* the frequency ratio for a queue whose smoothed level is LEVEL ms and whose target is TARGET ms: 1 within a
  * quarter of the target, 0.97 to 1.05 */

@@ -1,4 +1,5 @@
-/* sdlaudio.c - the sdl3 resolute's audio out on SDL's dummy driver: the
+/* sdlaudio.c - the sdl3 resolute's audio out on SDL's dummy driver: by
+ * default a queue held by its cap alone; adaptive ($KIT_AUDIO_QUEUE), the
  * queue's cushion (the device starts with the first block, an underrun
  * raises its target), the stream's frequency ratio that brings the queue to
  * the target, and the blocks dropped beyond the cap.
@@ -24,12 +25,21 @@ int main(void)
 	static short frames[256 * 2];
 	int i;
 	SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
-	if (CTIL_N(sdl3_audio_open)() != 0) {
+	for (i = 0; i < 256; i++)
+		frames[2 * i] = frames[2 * i + 1] = (short)(i * 64);
+	/* the default: 2.1 s offered at once keep the stream at its own rate (the cap drops the rest) */
+	if (CTIL_N(sdl3_audio_open)(0) != 0) {
 		puts("audio open failed");
 		return 1;
 	}
-	for (i = 0; i < 256; i++)
-		frames[2 * i] = frames[2 * i + 1] = (short)(i * 64);
+	for (i = 0; i < 400; i++)
+		CTIL_N(sdl3_audio_push)(frames, sizeof frames, 200);
+	want("ratio with about 200 ms queued, not adaptive", CTIL_N(sdl3_audio_rate)(), 1.0f);
+	CTIL_N(sdl3_audio_close)();
+	if (CTIL_N(sdl3_audio_open)(1) != 0) {
+		puts("audio open (adaptive) failed");
+		return 1;
+	}
 	/* the ratio: 1 within a quarter of the target, then 0.0005 a millisecond, 0.97 to 1.05 */
 	want("ratio at 40 ms, target 40", CTIL_N(sdl3_audio_ratio)(40.0f, 40.0f), 1.0f);
 	want("ratio at 30 ms, target 40", CTIL_N(sdl3_audio_ratio)(30.0f, 40.0f), 1.0f);

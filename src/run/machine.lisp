@@ -119,6 +119,7 @@
       (:env "SHADE_DEBUG" "N" "the presenter's shader debug view, the machine's (default 0: none)")
       (:env "AUDIO_OUT" "FILE" "write the audio as raw 48 kHz stereo s16le to FILE instead of playing it")
       (:env "AUDIO" "none" "none: no audio (default: played through SDL)")
+      (:env "AUDIO_QUEUE" "adaptive" "adaptive: SDL's queue held at a target that the device's underruns raise, by the stream's rate (default: the queue as deep as it filled while the device opened, a block dropped over 200 ms)")
       (:env "INPUT" "none" "none: no SDL input, pad 0 connected with nothing pressed (default: the keyboard and the first gamepad)")
       (:env "PAD_LIVE" "FILE" "a pad script read as live input, merged over a scripted run's script as the keyboard and the gamepad are (the tests' hand; default: none)"))
     "the settings every machine's binary reads")
