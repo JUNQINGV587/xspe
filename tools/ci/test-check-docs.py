@@ -21,6 +21,9 @@ SHARED = '''(defparameter *shared-options*
 (defparameter *shared-settings*
   '((:env "AUDIO" "none" "none: no audio")))   ; a comment with (:flag "--not-an-option" x "y")
 (defun say-run-mode ()
+  (host-write-string "; cpu recompiled (--interp: interpreted)") (host-write-string "; cpu interpreted (--interp)")
+  (host-write-string "; cpu interpreted (-DXSPE_MACHINE_INTERP=ON)")
+  (host-write-string "; cpu interpreted (no recompiler for this machine on ") (host-write-string "x86)")
   (host-write-string "; time paced") (host-write-string "; time deterministic")
   (host-write-string "; guest threads on host threads")
   (host-write-string "; guest threads on the deterministic scheduler"))
@@ -35,8 +38,8 @@ const char *c = getenv(CTIL_ENV("AA_RECORD"));
 '''
 RUN = '''# Running
 
-A run says `run: machine aa, mode hle; time paced; guest threads on host threads`, or
-`time deterministic` and `guest threads on the deterministic scheduler`.
+A run says `run: machine aa, mode hle; cpu recompiled (--interp: interpreted); time paced; guest threads on host threads`, or
+`cpu interpreted (--interp)`, `cpu interpreted (-DXSPE_MACHINE_INTERP=ON)`, `cpu interpreted (no recompiler for this machine on x86)`, `time deterministic` and `guest threads on the deterministic scheduler`.
 
 <!-- options -->
 | Option | Default | |
