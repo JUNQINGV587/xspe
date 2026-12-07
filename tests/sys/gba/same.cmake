@@ -4,7 +4,8 @@
 # interpreted (--interp) and recompiled, with ARGS (by default each frame's hash and the state's hash at the end:
 # --frame-hashes --state-hash): every line the two runs say must be the same, but the first (which says what runs
 # the CPU), the recompiler's counts and the real time. A difference names the cartridge and the first lines that
-# differ.
+# differ. A kit that is not there, or a run that ends with any status but 0, fails it, naming the kit and the status:
+# two runs that fail alike are not the same run.
 foreach(v KIT ROMS FRAMES)
     if(NOT DEFINED ${v})
         message(FATAL_ERROR "same.cmake: -D${v}=... is required")
@@ -13,9 +14,25 @@ endforeach()
 if(NOT DEFINED ARGS)
     set(ARGS --frame-hashes --state-hash)
 endif()
+if(NOT EXISTS "${KIT}" OR IS_DIRECTORY "${KIT}")
+    message(FATAL_ERROR "same.cmake: the kit ${KIT} is not there")
+endif()
 function(run_kit out rom)
     execute_process(COMMAND ${KIT} --headless --no-gpu --deterministic --frames ${FRAMES} --log 1 ${ARGS}
         ${ARGN} ${rom} OUTPUT_VARIABLE text ERROR_VARIABLE text RESULT_VARIABLE rc)
+    if(NOT rc STREQUAL "0")
+        set(how recompiled)
+        if(ARGN)
+            set(how "interpreted (${ARGN})")
+        endif()
+        string(LENGTH "${text}" n)
+        if(n GREATER 1000)
+            math(EXPR from "${n} - 1000")
+            string(SUBSTRING "${text}" ${from} -1 text)
+            set(text "...${text}")
+        endif()
+        message(FATAL_ERROR "same.cmake: ${KIT} on ${rom}, ${how}, ended with ${rc}, not 0; it said:\n${text}")
+    endif()
     # the lines the two runs may differ in
     string(REGEX REPLACE "run: machine [^\n]*\n" "" text "${text}")
     string(REGEX REPLACE "run: blocks [^\n]*\n" "" text "${text}")

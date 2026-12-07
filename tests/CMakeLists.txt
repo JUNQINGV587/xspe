@@ -246,6 +246,10 @@ add_test(NAME cmake_threads_map COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_
 # the old names of renamed keys in a tree's cache: read as the new ones, a note once (cmake/renamed.cmake)
 add_test(NAME cmake_renamed_keys COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR}
     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/renamedkeys -P ${xspe_tests}/core/renamedkeys.cmake)
+# tests/sys/gba/same.cmake (the GBA's, DS's and GameCube's interpreted and recompiled runs): a kit not there or a run
+# that does not end with 0 fails it, named, even when both runs say the same
+add_test(NAME cmake_same_kit COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR}
+    -DOUT=${CMAKE_CURRENT_BINARY_DIR}/samekit -P ${xspe_tests}/sys/gba/samekit.cmake)
 # the weak-locks switch: on in hle with host threads, off in mle and lle, ON refused where it cannot be
 add_test(NAME cmake_weak_switch COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR}
     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/weakswitch -P ${xspe_tests}/core/weakswitch.cmake)
