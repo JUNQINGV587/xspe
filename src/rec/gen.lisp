@@ -155,6 +155,16 @@
     `(let* ((*operand-order* ,order) (isel::*walk-order* (and *operand-order* #'operand-order)))
        ,@body))
 
+  (defun byte-operands (ops mem)
+    "a bit per 8-bit general register operand of a form's OPS: 1 its :reg,
+     2 its :rm (not when MEM: the r/m is memory). On IA-32 such an operand
+     must be one of EAX ECX EDX EBX (emit.lisp, REC-X86-BYTE)"
+    (let ((b 0))
+      (dolist (o ops b)
+        (when (and (eq (third o) 'isa.x86::gpr) (eql (fourth o) 8))
+          (cond ((eq (second o) :reg) (setq b (logior b 1)))
+                ((and (eq (second o) :rm) (not mem)) (setq b (logior b 2))))))))
+
   (defun gen-plan (plan kind want &optional share path)
     "-> the forms emitting PLAN (a value of KIND), the variable holding its
      result register (nil for an effect), and the variables to bind (name .
@@ -236,7 +246,11 @@
                             (let ((i (or (position role ops :key #'second)
                                          (and (eq role :rm) (position :opreg ops :key #'second)))))
                               (if i (nth i vals) 0))))
-                     `(rec-x86 (rec-form-exact ,name) ,(role :reg) ,(role :rm) ,(role :vvvv) ,(role :imm)))))
+                     (let ((b8 (byte-operands ops nil)))
+                       (if (= b8 0)
+                           `(rec-x86 (rec-form-exact ,name) ,(role :reg) ,(role :rm) ,(role :vvvv) ,(role :imm))
+                           `(rec-x86-byte (rec-form-exact ,name) ,(role :reg) ,(role :rm) ,(role :vvvv) ,(role :imm)
+                                          ,b8 0 0))))))
                (cc-node (p want)
                  "a flags pair (:cc producer consumer): the producer (CMP, TEST,
                   BT) on the first two operands, then SETcc and MOVZX r32,
@@ -547,10 +561,17 @@
                                        ;; the r/m is the declared space at addr
                                        `(rec-x86-space (rec-form-exact ,name) ,(role :reg) ,addr
                                                        ,(role :vvvv) ,(role :imm)))
+                                      ((and mem (/= (byte-operands ops t) 0))
+                                       ;; an 8-bit register operand (STB's): REC-X86-BYTE
+                                       `(rec-x86-byte (rec-form-exact ,name) ,(role :reg) 0 ,(role :vvvv) ,(role :imm)
+                                                      ,(byte-operands ops t) 1 ,addr))
                                       (mem
                                        ;; the r/m is the memory operand [membase + addr]
                                        `(rec-x86-mem (rec-form-exact ,name) ,(role :reg) ,addr
                                                      ,(role :vvvv) ,(role :imm)))
+                                      ((/= (byte-operands ops nil) 0)
+                                       `(rec-x86-byte (rec-form-exact ,name) ,(role :reg) ,(role :rm)
+                                                      ,(role :vvvv) ,(role :imm) ,(byte-operands ops nil) 0 0))
                                       (t
                                        `(rec-x86 (rec-form-exact ,name) ,(role :reg) ,(role :rm)
                                                  ,(role :vvvv) ,(role :imm))))

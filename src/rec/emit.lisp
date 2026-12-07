@@ -187,6 +187,39 @@
   (rec-emit-r form reg rm vvvv imm)
   nil)
 
+(defun rec-byte-other (a b c d)
+  "a register with a byte form (EAX ECX EDX EBX) that is none of A B C D"
+  (declare (type u8 a b c d))
+  (let ((x 0))
+    (declare (type u8 x))
+    (loop (when (and (/= x a) (/= x b) (/= x c) (/= x d)) (return)) (setq x (+ x 1)))
+    x))
+
+(defun rec-x86-byte (form reg rm vvvv imm b8 mem addr)
+  "form FORM whose operands B8 names (bit 0: REG, bit 1: RM) are 8-bit
+   registers: on IA-32 a register without a byte form (ESI, EDI: their
+   number as a byte operand is DH's or BH's) is copied into one of EAX ECX
+   EDX EBX that no other operand names, kept on the stack around the form
+   (PUSH, MOV and POP keep the flags). MEM: 0 registers (rec-x86), 1 guest
+   memory at ADDR (rec-x86-mem; RM unused)"
+  (declare (type u32 form) (type u8 reg rm vvvv b8 mem addr) (type u64 imm))
+  (let ((xr reg) (xm rm) (sr 0) (sm 0))
+    (declare (type u8 xr xm sr sm))
+    (when (and (logbitp 0 b8) (not (rec-byte-reg-p reg)))
+      (setq xr (rec-byte-other rm vvvv addr reg) sr 1)
+      (rec-x86 (rec-form push.r64) 0 xr 0 0)
+      (rec-mov xr reg))
+    (when (and (logbitp 1 b8) (= mem 0) (not (rec-byte-reg-p rm)))
+      (setq xm (rec-byte-other xr reg vvvv rm) sm 1)
+      (rec-x86 (rec-form push.r64) 0 xm 0 0)
+      (rec-mov xm rm))
+    (if (= mem 0)
+        (rec-x86 form xr xm vvvv imm)
+        (rec-x86-mem form xr addr vvvv imm))
+    (when (= sm 1) (rec-x86 (rec-form pop.r64) 0 xm 0 0))
+    (when (= sr 1) (rec-x86 (rec-form pop.r64) 0 xr 0 0))
+    nil))
+
 (defun rec-x86-ctx (form reg disp)
   "form FORM with the memory operand [context + DISP]"
   (declare (type u32 form disp) (type u8 reg))

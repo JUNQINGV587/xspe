@@ -525,7 +525,8 @@
   (defun ppu-i386-choices (insn items)
     "ITEMS (the front's: (assume effects guards) ...) with each one-bit field that a write tests and
      the assumption does not give (CMP's L: a 64-bit or a 32-bit compare) given, 0 and 1: an item each,
-     its writes of one width (the pair's tiles have no choice of a field's value inside a write); and
+     its writes of one width (the pair's tiles have no choice of a field's value inside a write), the
+     value in the assumption (the proof's) and in a guard (the emitter's test); and
      each bit of a wider field a write tests (BC's BO: decrement CTR, test it, test a CR bit) the same
      way, as a guard of the variant (its assumption is of whole fields)"
     (let ((widths (guest-field-widths 'isa.ppc::ppu insn)))
@@ -569,7 +570,13 @@
                            (f (ppu-i386-choices
                                insn
                                (loop for v in '(0 1)
-                                     collect (list* (cons (cons f v) assume) (given effects f v) guards more))))
+                                     ;; the assumption is the proof's, the guard the emitter's test
+                                     collect (let ((g `(= ,f ,v)) (old guards))
+                                               (list* (cons (cons f v) assume) (given effects f v)
+                                                      (if (functionp old)
+                                                          (lambda () (append (funcall old) (list g)))
+                                                          (append old (list g)))
+                                                      more)))))
                            (b (ppu-i386-choices
                                insn
                                (loop for v in '(0 1)
