@@ -13,10 +13,13 @@
 ;;;;     field alone (the mbo fields' ones included). The pack does not mask a value, so this judges where
 ;;;;     a field starts;
 ;;;;   * each field but a bool unpacked by Mesa from dwords all ones (an int's own top bit 0): all ones of
-;;;;     the width here (an int: all but the top bit), which judges where it ends.
+;;;;     the width here (an int: all but the top bit), which judges where it ends. Where Mesa's --unpack
+;;;;     fails (gen70.xml, gen75.xml: a field of no name) packjudge.cmake leaves PACKJUDGE_UNPACK out and the
+;;;;     pack is judged alone.
 ;;;;
 ;;;; Not judged, and counted (the dwords they lie in are not compared): the fields in a group (arrays in Mesa's structs), a float or fixed-point
-;;;; field (converted by the pack), a struct-typed one (packed by the struct's own function), a field past
+;;;; field (converted by the pack), a struct-typed one (packed by the struct's own function), an address in
+;;;; a dword where a later address starts (Mesa's pack writes the last), a field past
 ;;;; the length (:outside: the pack writes the length only), one wider than 64 bits, an element with no
 ;;;; length.
 
@@ -49,12 +52,21 @@
 (defun on-gen-p (kind type)
   (find-if (lambda (f) (string= (first f) type)) (i915-forms-on kind)))
 
-(defun field-c-value (f)
+(defun address-hidden-p (spec f)
+  "whether F, an address, starts in a dword where a later address of SPEC starts too: gen_pack_header.py's
+   pack writes one address a dword, the last (collect_dwords), so F's is not packed (xe2.xml's
+   RENDER_SURFACE_STATE: Append Counter Address under Auxiliary Surface Base Address)"
+  (and (string= (fourth f) "address")
+       (find-if (lambda (g) (and (string= (fourth g) "address") (= (floor (second g) 32) (floor (second f) 32))))
+                (rest (member f (i915-spec-fields spec))))))
+
+(defun field-c-value (f &optional spec)
   "the C value of field F with all its bits, or nil (and why) when it is not judged"
   (destructuring-bind (name lo hi type &rest plist) f
     (declare (ignore name))
     (let ((w (1+ (- hi lo))) (place (- lo (* 32 (floor lo 32)))))
       (cond ((getf plist :outside) (skip "past the length") nil)
+            ((and spec (address-hidden-p spec f)) (skip "an address under a later one") nil)
             ((> w 64) (skip "wider than 64 bits") nil)
             ((member type '("mbo" "mbz") :test #'string=) nil)
             ((string= type "float") (skip "float") nil)
@@ -100,9 +112,9 @@
   (destructuring-bind (name lo hi type &rest plist) f
     (declare (ignore plist))
     (let ((w (1+ (- hi lo))) (int (string= type "int")))
-      (format t "	{ uint32_t dw[~D]; struct ~A v; memset(dw, 0xff, sizeof dw);~@[ dw[~D] &= ~~(1u << ~D);~]~%" len
+      (format t "#ifdef PACKJUDGE_UNPACK~%	{ uint32_t dw[~D]; struct ~A v; memset(dw, 0xff, sizeof dw);~@[ dw[~D] &= ~~(1u << ~D);~]~%" len
               (c-type-name (first spec)) (and int (floor hi 32)) (and int (mod hi 32)))
-      (format t "	  ~A_unpack(NULL, (const uint8_t *)dw, &v); ux(~S, (uint64_t)~:[~;(int64_t)~]v.~A, ~DULL); }~%"
+      (format t "	  ~A_unpack(NULL, (const uint8_t *)dw, &v); ux(~S, (uint64_t)~:[~;(int64_t)~]v.~A, ~DULL); }~%#endif~%"
               ;; gen_pack_header.py names an unpack function in upper case
               (string-upcase (c-type-name (first spec)))
               (format nil "~A.~A unpacked" (first spec) name) int (c-name name) (1- (ash 1 (if int (1- w) w)))))))
@@ -143,7 +155,7 @@
                (when (and (eq k :cmd) (some (lambda (f) (getf (cddddr f) :default)) (i915-spec-fields spec)))
                  (emit-check (format nil "~A's header" (first spec)) spec len (format nil "~A_header" c) nil t))
                (dolist (f (i915-spec-fields spec))
-                 (let ((v (field-c-value f)))
+                 (let ((v (field-c-value f spec)))
                    (when v
                      (incf fields)
                      (emit-check (format nil "~A.~A" (first spec) (first f)) spec len

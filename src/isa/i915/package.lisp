@@ -1,4 +1,4 @@
-;;;; package.lisp - the ISA.I915 package: Intel's integrated GPUs (gen 9 to 12.5): commands, MMIO registers, the EU's encodings.
+;;;; package.lisp - the ISA.I915 package: Intel's GPUs (gen 4 to Xe3P): commands, MMIO registers, the EU's encodings, the i915 and xe drivers.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (defpackage :isa.i915

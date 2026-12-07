@@ -60,16 +60,28 @@
   (format t "~5,'0X ~A (dwords ~D, fields ~D)~%" (getf (second r) :num) (first r) (getf (second r) :length)
           (length (i915-spec-fields r))))
 
-;;; 4. the run-time macros
+;;; 4. the run-time macros, on what the generation has
 
-(format t "3DSTATE_VF dword 0, indexed cut enabled: ~8,'0X~%" (i915-dword :cmd "3DSTATE_VF" 0 ("Indexed Draw Cut Index Enable" 1)))
-(format t "3DSTATE_VF dword 1, cut index 65535: ~8,'0X~%" (i915-dword :cmd "3DSTATE_VF" 1 ("Cut Index" 65535)))
-(let ((x 7))
-  (format t "3DSTATE_VF dword 0, the sub opcode from a form (7): ~8,'0X~%"
-          (i915-dword :cmd "3DSTATE_VF" 0 ("3D Command Sub Opcode" x))))
-(format t "MI_NOOP ~8,'0X, MI_BATCH_BUFFER_END ~8,'0X, PIPE_CONTROL ~8,'0X (~D dwords)~%" (i915-cmd-header "MI_NOOP")
-        (i915-cmd-header "MI_BATCH_BUFFER_END") (i915-cmd-header "PIPE_CONTROL") (i915-cmd-length "PIPE_CONTROL"))
-(format t "PIPE_CONTROL's header's DWord Length: ~D~%" (i915-field :cmd "PIPE_CONTROL" "DWord Length" (i915-cmd-header "PIPE_CONTROL")))
-(format t "TRILIST ~D, LEQUAL ~D~%" (i915-enum-value "3D_Prim_Topo_Type" "TRILIST")
-        (i915-enum-value "3D_Compare_Function" "LEQUAL"))
-(format t "CACHE_MODE_1 at ~4,'0X~%" (i915-reg "CACHE_MODE_1"))
+(defmacro if-on-gen (things &body body)
+  "BODY when every (kind name) of THINGS is on the generation, else a line saying which is not"
+  (let ((missing (find-if-not (lambda (x) (find (second x) (i915-forms-on (first x)) :key #'first :test #'string=))
+                              things)))
+    (if missing
+        `(format t "~A: not on gen ~D~%" ,(second missing) ,(i915-gen))
+        `(progn ,@body))))
+
+(if-on-gen ((:cmd "3DSTATE_VF"))
+  (format t "3DSTATE_VF dword 0, indexed cut enabled: ~8,'0X~%" (i915-dword :cmd "3DSTATE_VF" 0 ("Indexed Draw Cut Index Enable" 1)))
+  (format t "3DSTATE_VF dword 1, cut index 65535: ~8,'0X~%" (i915-dword :cmd "3DSTATE_VF" 1 ("Cut Index" 65535)))
+  (let ((x 7))
+    (format t "3DSTATE_VF dword 0, the sub opcode from a form (7): ~8,'0X~%"
+            (i915-dword :cmd "3DSTATE_VF" 0 ("3D Command Sub Opcode" x)))))
+(if-on-gen ((:cmd "MI_NOOP") (:cmd "MI_BATCH_BUFFER_END") (:cmd "PIPE_CONTROL"))
+  (format t "MI_NOOP ~8,'0X, MI_BATCH_BUFFER_END ~8,'0X, PIPE_CONTROL ~8,'0X (~D dwords)~%" (i915-cmd-header "MI_NOOP")
+          (i915-cmd-header "MI_BATCH_BUFFER_END") (i915-cmd-header "PIPE_CONTROL") (i915-cmd-length "PIPE_CONTROL"))
+  (format t "PIPE_CONTROL's header's DWord Length: ~D~%" (i915-field :cmd "PIPE_CONTROL" "DWord Length" (i915-cmd-header "PIPE_CONTROL"))))
+(if-on-gen ((:enum "3D_Prim_Topo_Type") (:enum "3D_Compare_Function"))
+  (format t "TRILIST ~D, LEQUAL ~D~%" (i915-enum-value "3D_Prim_Topo_Type" "TRILIST")
+          (i915-enum-value "3D_Compare_Function" "LEQUAL")))
+(if-on-gen ((:reg "CACHE_MODE_1"))
+  (format t "CACHE_MODE_1 at ~4,'0X~%" (i915-reg "CACHE_MODE_1")))

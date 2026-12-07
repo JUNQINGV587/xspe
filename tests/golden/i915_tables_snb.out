@@ -1,0 +1,47 @@
+model snb: gen 60, the Gen6 encoding, device 8086:0126
+enum: 8 forms
+struct: 19 forms
+cmd: 95 forms, 38 fields or groups past the length
+reg: 13 forms
+render: 68 commands, 68 read back by their header
+compute: 14 commands, 14 read back by their header
+video: 42 commands, 42 read back by their header
+blitter: 15 commands, 15 read back by their header
+MI_NOOP: header 00000000, opcode 00000000/FF800000, 1 dwords, bias 1, (render compute video blitter)
+MI_BATCH_BUFFER_START: header 18800000, opcode 18800000/FF800000, 2 dwords, bias 2, (render compute video blitter)
+MI_BATCH_BUFFER_END: header 05000000, opcode 05000000/FF800000, 1 dwords, bias 1, (render compute video blitter)
+MI_LOAD_REGISTER_IMM: header 11000001, opcode 11000000/FF800000, 3 dwords, bias 2, (render compute video blitter)
+MI_LOAD_REGISTER_REG: not on gen 60
+MI_STORE_REGISTER_MEM: header 12000001, opcode 12000000/FF800000, 3 dwords, bias 2, (render compute video blitter)
+MI_STORE_DATA_IMM: header 10000002, opcode 10000000/FF800000, 4 dwords, bias 2, (render compute video blitter)
+MI_MATH: not on gen 60
+PIPE_CONTROL: header 7A000003, opcode 7A000000/FFFF0000, 5 dwords, bias 2, (render)
+PIPELINE_SELECT: header 69040000, opcode 69040000/FFFF0000, 1 dwords, bias 1, (render)
+STATE_BASE_ADDRESS: header 61010008, opcode 61010000/FFFF0000, 10 dwords, bias 2, (render)
+3DSTATE_VF: not on gen 60
+3DPRIMITIVE: header 7B000004, opcode 7B000000/FFFF0000, 6 dwords, bias 2, (render)
+GPGPU_WALKER: not on gen 60
+COMPUTE_WALKER: not on gen 60
+MEDIA_VFE_STATE: header 70000006, opcode 70000000/FFFF0000, 8 dwords, bias 2, (render)
+CFE_STATE: not on gen 60
+MI_FLUSH_DW: header 13000002, opcode 13000000/FF800000, 4 dwords, bias 2, (video)
+XY_BLOCK_COPY_BLT: not on gen 60
+0203C RCS_RING_BUFFER_CTL (dwords 1, fields 5)
+0206C INSTDONE_1 (dwords 1, fields 31)
+0207C INSTDONE_2 (dwords 1, fields 32)
+020C0 INSTPM (dwords 1, fields 8)
+04094 RCS_FAULT_REG (dwords 1, fields 5)
+040A0 GFX_ARB_ERROR_RPT (dwords 1, fields 9)
+04194 VCS_FAULT_REG (dwords 1, fields 5)
+04294 BCS_FAULT_REG (dwords 1, fields 5)
+0A01C RPSTAT1 (dwords 1, fields 2)
+1203C VCS_RING_BUFFER_CTL (dwords 1, fields 6)
+1206C VCS_INSTDONE (dwords 1, fields 31)
+2203C BCS_RING_BUFFER_CTL (dwords 1, fields 6)
+2206C BCS_INSTDONE (dwords 1, fields 4)
+3DSTATE_VF: not on gen 60
+MI_NOOP 00000000, MI_BATCH_BUFFER_END 05000000, PIPE_CONTROL 7A000003 (5 dwords)
+PIPE_CONTROL's header's DWord Length: 3
+TRILIST 4, LEQUAL 4
+CACHE_MODE_1: not on gen 60
+[exit 0]

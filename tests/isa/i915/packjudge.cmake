@@ -1,15 +1,37 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The model's genxml tables against Mesa's pack functions: gen_pack_header.py writes pack.h from the generation's
 # genxml file, packjudge.lisp (run by ctil) writes the C program that packs every element and compares.
-# cmake -DCTIL=... -DCC=... -DPYTHON=... -DMESA=<Mesa's tree> -DXML=gen90.xml -DINPUT="files" -DOUT=dir -P packjudge.cmake
+# cmake -DCTIL=... -DCC=... -DPYTHON=... -DMESA=<Mesa's tree> -DXML=gen125.xml,gen125_rt.xml -DINPUT="files" -DOUT=dir
+#   -P packjudge.cmake
+# XML: the generation's file and its ray-tracing one where it has one, their headers one after the other (their own
+# include guards, no name in both)
 file(MAKE_DIRECTORY ${OUT})
-# no __pycache__ in Mesa's tree
-execute_process(COMMAND ${CMAKE_COMMAND} -E env PYTHONDONTWRITEBYTECODE=1 ${PYTHON} ${MESA}/src/intel/genxml/gen_pack_header.py ${MESA}/src/intel/genxml/${XML}
-        --engines=render,blitter,compute,video --pack --unpack
-    WORKING_DIRECTORY ${OUT} OUTPUT_FILE ${OUT}/pack.h ERROR_VARIABLE err RESULT_VARIABLE rc)
-if(NOT rc EQUAL 0)
-    message(FATAL_ERROR "gen_pack_header.py failed (${rc}): ${err}")
-endif()
+string(REPLACE "," ";" xmls "${XML}")
+set(packs "")
+set(unpack 1)
+foreach(x ${xmls})
+    # no __pycache__ in Mesa's tree. Mesa builds --pack alone (meson.build); --unpack (its OpenCL headers')
+    # fails on a file with a field of no name (gen70.xml, gen75.xml's mbo bits): there the pack is judged
+    # alone
+    execute_process(COMMAND ${CMAKE_COMMAND} -E env PYTHONDONTWRITEBYTECODE=1 ${PYTHON} ${MESA}/src/intel/genxml/gen_pack_header.py ${MESA}/src/intel/genxml/${x}
+            --engines=render,blitter,compute,video --pack --unpack
+        WORKING_DIRECTORY ${OUT} OUTPUT_VARIABLE one ERROR_VARIABLE err RESULT_VARIABLE rc)
+    if(NOT rc EQUAL 0)
+        set(unpack 0)
+        message(STATUS "gen_pack_header.py --unpack ${x} fails (${rc}): the pack judged alone")
+        execute_process(COMMAND ${CMAKE_COMMAND} -E env PYTHONDONTWRITEBYTECODE=1 ${PYTHON} ${MESA}/src/intel/genxml/gen_pack_header.py ${MESA}/src/intel/genxml/${x}
+                --engines=render,blitter,compute,video --pack
+            WORKING_DIRECTORY ${OUT} OUTPUT_VARIABLE one ERROR_VARIABLE err RESULT_VARIABLE rc)
+        if(NOT rc EQUAL 0)
+            message(FATAL_ERROR "gen_pack_header.py ${x} failed (${rc}): ${err}")
+        endif()
+    endif()
+    string(APPEND packs "${one}")
+endforeach()
+# its unpack of a named mbo or mbz field of more than one bit (gen110.xml's 3DSTATE_3D_MODE.Mask) calls an
+# unpack function of the type, which there is not, for a struct member there is not: the call left out
+string(REGEX REPLACE "[^\n]*_mb[oz]_unpack[^\n]*\n" "" packs "${packs}")
+file(WRITE ${OUT}/pack.h "${packs}")
 # its C unpack functions (Mesa compiles only the OpenCL ones) take FILE *fp first but call a struct field's
 # unpack without it: the calls get the fp they have
 file(READ ${OUT}/pack.h pack)
@@ -20,7 +42,10 @@ if(NOT rc EQUAL 0)
     message(FATAL_ERROR "ctil failed (${rc}): ${err}")
 endif()
 # NDEBUG: the pack's asserts (a nonzero field, a dont_use value) are not what is judged
-execute_process(COMMAND ${CC} -std=gnu11 -O0 -DNDEBUG -I${OUT} -I${MESA}/src -I${MESA}/include -I${MESA}/src/intel/genxml
+if(unpack)
+    set(unpack_def -DPACKJUDGE_UNPACK)
+endif()
+execute_process(COMMAND ${CC} -std=gnu11 -O0 -DNDEBUG ${unpack_def} -I${OUT} -I${MESA}/src -I${MESA}/include -I${MESA}/src/intel/genxml
         -I${MESA}/src/util ${OUT}/packjudge.c -lm -o ${OUT}/packjudge
     ERROR_VARIABLE err RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)

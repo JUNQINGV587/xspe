@@ -1,11 +1,27 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Intel's GPUs (src/isa/i915): the genxml tables, the EU's encodings and the kernel's interface on the cfl model
-# (gen 9.5) and on the tgl (gen 12), whatever XSPE_I915_MODEL the build loads. In REGEN mode (Mesa's tarball
+# Intel's GPUs (src/isa/i915): the genxml tables and the EU's encodings on every model (one a generation, gen 4 to
+# Xe3P), and the kernel's interface, whatever XSPE_I915_MODEL the build loads. In REGEN mode (Mesa's tarball
 # fetched): the committed gen/ against a fresh i915gen run, every command's, struct's and register's packing
 # against Mesa's own pack functions (gen_pack_header.py's), and kmd.lisp against Mesa's i915_drm.h.
 set(i915_t ${CMAKE_CURRENT_LIST_DIR})
 set(i915_src ${PROJECT_SOURCE_DIR}/src/isa/i915)
-foreach(m cfl tgl)
+# each model and its genxml files (the generation's, its ray-tracing one where it has one)
+set(i915_models i965 g4x ilk snb ivb hsw bdw cfl icl tgl mtl lnl ptl nvl)
+set(i915_xml_i965 gen40.xml)
+set(i915_xml_g4x gen45.xml)
+set(i915_xml_ilk gen50.xml)
+set(i915_xml_snb gen60.xml)
+set(i915_xml_ivb gen70.xml)
+set(i915_xml_hsw gen75.xml)
+set(i915_xml_bdw gen80.xml)
+set(i915_xml_cfl gen90.xml)
+set(i915_xml_icl gen110.xml)
+set(i915_xml_tgl gen120.xml)
+set(i915_xml_mtl gen125.xml gen125_rt.xml)
+set(i915_xml_lnl xe2.xml xe2_rt.xml)
+set(i915_xml_ptl xe3.xml xe3_rt.xml)
+set(i915_xml_nvl xe3p.xml xe3p_rt.xml)
+foreach(m ${i915_models})
     string(TOUPPER ${m} M)
     set(XSPE_I915_${M} ${i915_src}/package.lisp ${i915_src}/model/${m}.lisp ${i915_src}/genxml.lisp
         ${i915_src}/gen/structs.lisp ${i915_src}/gen/cmds.lisp ${i915_src}/gen/mmio.lisp ${i915_src}/defeu.lisp
@@ -17,6 +33,8 @@ endforeach()
 xspe_eval_test(i915_kmd ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_t}/kmd.lisp)
 # the freebsd-drm host's steps against the reference kernel: the smoke batch (MI_STORE_DATA_IMM) run and read back
 xspe_eval_test(i915_drm ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_t}/smoke.lisp ${i915_t}/drm.lisp)
+# the same on the xe driver (the model lnl, Xe2): DEVICE_QUERY, a VM, a queue, binds, syncobj waits
+xspe_eval_test(i915_drm_xe ${XSPE_CORE} ${XSPE_I915_LNL} ${i915_t}/smoke.lisp ${i915_t}/drmxe.lisp)
 # the presenter's fill (src/present/i9frame.lisp) against the reference kernel: its batches checked and run
 xspe_eval_test(i915_fill ${XSPE_CORE} ${XSPE_I915_CFL} ${PROJECT_SOURCE_DIR}/src/present/i9pkg.lisp
     ${PROJECT_SOURCE_DIR}/src/present/vdhosts.lisp ${PROJECT_SOURCE_DIR}/src/present/i9frame.lisp ${i915_t}/fill.lisp)
@@ -65,13 +83,12 @@ if(XSPE_REGEN AND TARGET i915gen)
     # Mesa's pack functions (gen_pack_header.py run on the generation's genxml)
     find_program(XSPE_PYTHON3 python3)
     if(XSPE_PYTHON3)
-        set(i915_xml_cfl gen90.xml)
-        set(i915_xml_tgl gen120.xml)
-        foreach(m cfl tgl)
+        foreach(m ${i915_models})
             string(TOUPPER ${m} M)
+            string(REPLACE ";" "," xml "${i915_xml_${m}}")
             add_test(NAME i915_pack_${m}
                 COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${XSPE_CC_ARG} -DPYTHON=${XSPE_PYTHON3}
-                    -DMESA=${XSPE_MESA_DIR} -DXML=${i915_xml_${m}}
+                    -DMESA=${XSPE_MESA_DIR} -DXML=${xml}
                     "-DINPUT=${XSPE_CORE};${XSPE_I915_${M}};${i915_t}/packjudge.lisp"
                     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/i915_pack_${m} -P ${i915_t}/packjudge.cmake)
         endforeach()

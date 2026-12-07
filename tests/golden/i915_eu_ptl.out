@@ -1,0 +1,190 @@
+model ptl: the Xe2 encoding
+
+fields (86):
+  SWSB 17..8
+  EXEC_SIZE 20..18
+  FLAG_SUBNR 21..21
+  FLAG_NR 23..22
+  CHAN_OFFSET 25..24
+  PRED_CONTROL 27..26
+  SRC0_VSTRIDE 86..84
+  SRC1_VSTRIDE 118..116
+  DST_OPERAND_EXTRA 33..33
+  SRC0_OPERAND_EXTRA 87..87
+  UNCOMP_CONTROL 95..92 34..34 32..31 28..18
+  UNCOMP_SUBREG 87..87 71..67 55..51 33..33
+  UNCOMP_SRC0 86..80 65..64 45..44
+  UNCOMP_SRC1 121..120 118..112 103..99 97..96
+  UNCOMP_3SRC_CONTROL 95..92 90..88 82..80 50..48 42..36 34..34 32..31 28..18
+  HW_OPCODE 6..0
+  PRED_INV 28..28
+  DEBUG_CONTROL 30..30
+  NO_MASK 31..31
+  ATOMIC_CONTROL 32..32
+  SATURATE 34..34
+  DST_ADDRESS_MODE 35..35
+  DST_TYPE 39..36
+  SRC0_TYPE 43..40
+  SRC0_ABS 44..44
+  SRC0_NEGATE 45..45
+  SRC0_IS_IMM 46..46
+  SRC1_IS_IMM 47..47
+  DST_HSTRIDE 49..48
+  DST_OPERAND 63..50
+  SRC0_HSTRIDE 65..64
+  SRC0_OPERAND 79..66
+  SRC0_ADDRESS_MODE 80..80
+  SRC0_WIDTH 83..81
+  SRC1_TYPE 91..88
+  COND_MODIFIER 95..92
+  SRC1_HSTRIDE 97..96
+  SRC1_OPERAND 111..98
+  SRC1_ADDRESS_MODE 112..112
+  SRC1_WIDTH 115..113
+  SRC1_ABS 120..120
+  SRC1_NEGATE 121..121
+  BRANCH_CONTROL 33..33
+  IMM_LO_32 127..96
+  IMM_HI_32 95..64
+  THREE_DST_TYPE 38..36
+  THREE_EXEC_DATA_TYPE 39..39
+  THREE_SRC0_TYPE 42..40
+  THREE_SRC0_VSTRIDE 43..43 35..35
+  THREE_SRC2_IS_IMM 47..47
+  THREE_DST_HSTRIDE 48..48
+  THREE_DST_OPERAND 63..50
+  THREE_SRC0_HSTRIDE 65..64
+  THREE_SRC0_OPERAND 79..66
+  THREE_SRC2_TYPE 82..80
+  THREE_SRC2_ABS 84..84
+  THREE_SRC2_NEGATE 85..85
+  THREE_SRC1_ABS 86..86
+  THREE_SRC1_NEGATE 87..87
+  THREE_SRC1_TYPE 90..88
+  THREE_SRC1_VSTRIDE 91..91 83..83
+  THREE_SRC1_HSTRIDE 97..96
+  THREE_SRC1_OPERAND 111..98
+  THREE_SRC2_HSTRIDE 113..112
+  THREE_SRC2_OPERAND 127..114
+  THREE_SRC0_IMM 79..64
+  THREE_SRC2_IMM 127..112
+  MATH_FC 95..92
+  SYNC_CTRL 95..92
+  BFN_COND_MODIFIER 45..44
+  BFN_FUNC_CONTROL 95..92 87..84
+  DPAS_RCOUNT 45..43
+  DPAS_SDEPTH 49..48
+  DPAS_SRC2_SUBBYTE 85..84
+  DPAS_SRC1_SUBBYTE 87..86
+  SEND_EOT 34..34
+  SEND_EX_BSO 39..39
+  SEND_DESC_IS_REG 48..48
+  SEND_EX_DESC_IS_REG 49..49
+  SEND_SFID 95..92
+  SEND_SRC0_SUB_NR 103..99
+  SEND_SRC1_LEN 103..99
+  UNCOMP_DATATYPE 98..98 91..88 66..66 50..46 43..35
+  UNCOMP_3SRC_CONTROL_125 95..92 90..88 82..80 50..48 42..36 34..31 28..16
+  UNCOMP_3SRC_SOURCE 114..112 98..96 91..91 87..83 66..64 47..43 35..35
+  UNCOMP_3SRC_SUBREG 119..115 103..99 71..67 55..51
+
+sub-fields (1):
+  REG_NR 13..6
+
+compact-fields (22):
+  DST_REG_NR 39..32
+  SRC0_INDEX 25..23
+  SUBREG_INDEX 51..48
+  DATATYPE_INDEX 31..30 28..26
+  CONTROL_INDEX 22..18
+  SWSB 17..8
+  3SRC_DST_REG_NR 39..32
+  3SRC_SOURCE_INDEX 25..22
+  3SRC_SUBREG_INDEX 31..30 28..26
+  3SRC_CONTROL_INDEX 21..18
+  3SRC_SWSB 17..8
+  SRC1_REG_NR 63..56
+  CMPT_CONTROL 29..29
+  DEBUG_CONTROL 7..7
+  HW_OPCODE 6..0
+  SRC0_REG_NR 47..40
+  SRC1_INDEX 55..52
+  3SRC_SRC2_REG_NR 55..48
+  3SRC_SRC1_REG_NR 63..56
+  3SRC_SRC0_REG_NR 47..40
+  3SRC_DEBUG_CONTROL 7..7
+  3SRC_CMPT_CONTROL 29..29
+
+opcodes (66):
+    0 illegal, ILLEGAL, 0 sources (no-dst)
+  119 bfrev, BASIC_ONE_SRC, 1 source
+   77 cbit, BASIC_ONE_SRC, 1 source
+   75 fbh, BASIC_ONE_SRC, 1 source
+   76 fbl, BASIC_ONE_SRC, 1 source
+   67 frc, BASIC_ONE_SRC, 1 source
+   74 lzd, BASIC_ONE_SRC, 1 source
+   97 mov, BASIC_ONE_SRC, 1 source
+  100 not, BASIC_ONE_SRC, 1 source
+   69 rndd, BASIC_ONE_SRC, 1 source
+   70 rnde, BASIC_ONE_SRC, 1 source
+   68 rndu, BASIC_ONE_SRC, 1 source
+   71 rndz, BASIC_ONE_SRC, 1 source
+    1 sync, BASIC_ONE_SRC, 1 source (no-dst)
+   48 wait, BASIC_ONE_SRC, 1 source
+   64 add, BASIC_TWO_SRC, 2 sources
+   78 addc, BASIC_TWO_SRC, 2 sources
+  101 and, BASIC_TWO_SRC, 2 sources
+  108 asr, BASIC_TWO_SRC, 2 sources
+   66 avg, BASIC_TWO_SRC, 2 sources
+  121 bfi1, BASIC_TWO_SRC, 2 sources
+  112 cmp, BASIC_TWO_SRC, 2 sources
+  113 cmpn, BASIC_TWO_SRC, 2 sources
+   72 mac, BASIC_TWO_SRC, 2 sources
+   73 mach, BASIC_TWO_SRC, 2 sources
+   83 macl, BASIC_TWO_SRC, 2 sources
+   56 math, BASIC_TWO_SRC, 2 sources
+   99 movi, BASIC_TWO_SRC, 2 sources
+   65 mul, BASIC_TWO_SRC, 2 sources
+  102 or, BASIC_TWO_SRC, 2 sources
+  111 rol, BASIC_TWO_SRC, 2 sources
+  110 ror, BASIC_TWO_SRC, 2 sources
+   98 sel, BASIC_TWO_SRC, 2 sources
+  105 shl, BASIC_TWO_SRC, 2 sources
+  104 shr, BASIC_TWO_SRC, 2 sources
+  106 smov, BASIC_TWO_SRC, 2 sources (no-dst)
+   84 srnd, BASIC_TWO_SRC, 2 sources
+   79 subb, BASIC_TWO_SRC, 2 sources
+  103 xor, BASIC_TWO_SRC, 2 sources
+   82 add3, BASIC_THREE_SRC, 3 sources
+  120 bfe, BASIC_THREE_SRC, 3 sources
+  122 bfi2, BASIC_THREE_SRC, 3 sources
+  107 bfn, BASIC_THREE_SRC, 3 sources
+  114 csel, BASIC_THREE_SRC, 3 sources
+   88 dp4a, BASIC_THREE_SRC, 3 sources
+   91 mad, BASIC_THREE_SRC, 3 sources
+   93 madm, BASIC_THREE_SRC, 3 sources
+   89 dpas, DPAS_THREE_SRC, 3 sources
+   49 send, SEND, 1 source
+   50 sendc, SEND, 1 source
+   33 brd, BRANCH_ONE_SRC, 1 source (branch-ctrl no-dst)
+   44 call, BRANCH_ONE_SRC, 1 source (branch-ctrl no-dst)
+   43 calla, BRANCH_ONE_SRC, 1 source (branch-ctrl no-dst)
+   37 endif, BRANCH_ONE_SRC, 1 source (has-jip branch-ctrl no-dst)
+   32 jmpi, BRANCH_ONE_SRC, 1 source (branch-ctrl no-dst)
+   47 join, BRANCH_ONE_SRC, 1 source (has-jip no-dst)
+   45 ret, BRANCH_ONE_SRC, 1 source (branch-ctrl no-dst)
+   39 while, BRANCH_ONE_SRC, 1 source (has-jip branch-ctrl no-dst)
+   35 brc, BRANCH_TWO_SRC, 2 sources (branch-ctrl no-dst)
+   40 break, BRANCH_TWO_SRC, 2 sources (has-jip has-uip branch-ctrl no-dst)
+   41 continue, BRANCH_TWO_SRC, 2 sources (has-jip has-uip branch-ctrl no-dst)
+   36 else, BRANCH_TWO_SRC, 2 sources (has-jip has-uip branch-ctrl no-dst)
+   46 goto, BRANCH_TWO_SRC, 2 sources (has-jip has-uip branch-ctrl no-dst)
+   42 halt, BRANCH_TWO_SRC, 2 sources (has-jip has-uip branch-ctrl no-dst)
+   34 if, BRANCH_TWO_SRC, 2 sources (has-jip has-uip branch-ctrl no-dst)
+   96 nop, NOP, 0 sources (no-dst)
+none in Xe2: dp2 dp3 dp4 dph line mullh pln lrp sendg sendgc sends sendsc dim f32to16 f16to32 iff do case msave mrest push fork pop sad2 sada2 nenop
+
+327 fields written and read back, 0 wrong
+UNCOMP_CONTROL = 1: lo 0000000000040000 hi 0000000000000000 (bit 18, the last range's lowest)
+add, DEBUG_CONTROL 1: lo 0000000040000040 hi 0000000000000000; its opcode read back 64 (add)
+[exit 0]

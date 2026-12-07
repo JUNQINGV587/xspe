@@ -4,7 +4,8 @@
 ;;;; 1. The encoding's fields of each kind, with their ranges.
 ;;;; 2. Every opcode the encoding has, its number, its format and sources; each number names one opcode
 ;;;;    (i915-op-of-hw), and the opcodes the encoding has none of.
-;;;; 3. Every field of every kind written with all its bits set, with a pattern, and read back
+;;;; 3. Every field of every kind written with all its bits set, with a pattern, and read back (a field
+;;;;    whose ranges share a bit, as Mesa's Xe3P table has one, named and not written)
 ;;;;    (i915-eu-put, i915-eu-get), the ranges' order (the first the most significant) seen on the
 ;;;;    fields of more than one range; the run-time macros on an add.
 
@@ -37,16 +38,23 @@
 
 ;;; 3. fields written and read back
 
+(defun shares-bits-p (ranges)
+  "whether two of RANGES hold a bit in common (gen/eu.lisp lists Mesa's fields that do)"
+  (loop for (a . more) on ranges
+        thereis (some (lambda (b) (and (<= (second a) (first b)) (<= (second b) (first a)))) more)))
+
 (let ((n 0) (bad 0))
   (dolist (k '(:fields :sub-fields :compact-fields))
     (dolist (f (getf (rest (i915-encoding-spec (i915-encoding))) k))
+      (if (shares-bits-p (rest f))
+          (format t "~A ~A: its ranges share bits in Mesa's table, not written and read back~%" k (first f))
       (let ((w (i915-eu-width (rest f))))
         (dolist (v (list (1- (ash 1 w)) (ldb (byte w 0) #x5A3C96E1F00F1234) 1))
           (destructuring-bind (lo hi) (i915-eu-put (list (list (first f) v)) k)
             (incf n)
             (unless (= (i915-eu-get (first f) lo hi k) v)
               (incf bad)
-              (format t "~A ~A: ~X read back as ~X~%" k (first f) v (i915-eu-get (first f) lo hi k))))))))
+              (format t "~A ~A: ~X read back as ~X~%" k (first f) v (i915-eu-get (first f) lo hi k)))))))))
   (format t "~%~D fields written and read back, ~D wrong~%" n bad))
 
 ;; a field of several ranges: its value's high bits in the first range
@@ -56,7 +64,14 @@
       (format t "~A = 1: lo ~16,'0X hi ~16,'0X (bit ~D, the last range's lowest)~%" (first f) lo hi
               (second (first (last (rest f))))))))
 
-(format t "add, DEBUG_CONTROL 1: lo ~16,'0X hi ~16,'0X; its opcode read back ~D (~A)~%"
-        (i915-eu-word :lo "add" ("DEBUG_CONTROL" 1)) (i915-eu-word :hi "add" ("DEBUG_CONTROL" 1))
-        (i915-eu-opcode (i915-eu-word :lo "add" ("DEBUG_CONTROL" 1)))
-        (i915-op-of-hw (i915-eu-opcode (i915-eu-word :lo "add" ("DEBUG_CONTROL" 1)))))
+(defmacro if-eu-field (name &body body)
+  "BODY when the encoding has the field NAME, else a line saying it has not"
+  (if (assoc name (getf (rest (i915-encoding-spec (i915-encoding))) :fields) :test #'string=)
+      `(progn ,@body)
+      `(format t "no ~A in the ~A encoding~%" ,name ,(i915-encoding))))
+
+(if-eu-field "DEBUG_CONTROL"
+  (format t "add, DEBUG_CONTROL 1: lo ~16,'0X hi ~16,'0X; its opcode read back ~D (~A)~%"
+          (i915-eu-word :lo "add" ("DEBUG_CONTROL" 1)) (i915-eu-word :hi "add" ("DEBUG_CONTROL" 1))
+          (i915-eu-opcode (i915-eu-word :lo "add" ("DEBUG_CONTROL" 1)))
+          (i915-op-of-hw (i915-eu-opcode (i915-eu-word :lo "add" ("DEBUG_CONTROL" 1))))))

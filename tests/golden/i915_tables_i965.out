@@ -1,0 +1,33 @@
+model i965: gen 40, the Gen4 encoding, device 8086:29A2
+enum: 8 forms
+struct: 15 forms
+cmd: 29 forms
+reg: 0 forms
+render: 29 commands, 29 read back by their header
+compute: 4 commands, 4 read back by their header
+video: 4 commands, 4 read back by their header
+blitter: 4 commands, 4 read back by their header
+MI_NOOP: not on gen 40
+MI_BATCH_BUFFER_START: not on gen 40
+MI_BATCH_BUFFER_END: not on gen 40
+MI_LOAD_REGISTER_IMM: header 11000001, opcode 11000000/FF800000, 3 dwords, bias 2, (render compute video blitter)
+MI_LOAD_REGISTER_REG: not on gen 40
+MI_STORE_REGISTER_MEM: header 12000001, opcode 12000000/FF800000, 3 dwords, bias 2, (render compute video blitter)
+MI_STORE_DATA_IMM: header 10000002, opcode 10000000/FF800000, 5 dwords, bias 2, (render compute video blitter)
+MI_MATH: not on gen 40
+PIPE_CONTROL: header 7A000002, opcode 7A000000/FFFF0000, 4 dwords, bias 2, (render)
+PIPELINE_SELECT: header 61040000, opcode 61040000/FFFF0000, 1 dwords, bias 1, (render)
+STATE_BASE_ADDRESS: header 61010004, opcode 61010000/FFFF0000, 6 dwords, bias 2, (render)
+3DSTATE_VF: not on gen 40
+3DPRIMITIVE: header 7B000004, opcode 7B000000/FFFF0000, 6 dwords, bias 2, (render)
+GPGPU_WALKER: not on gen 40
+COMPUTE_WALKER: not on gen 40
+MEDIA_VFE_STATE: not on gen 40
+CFE_STATE: not on gen 40
+MI_FLUSH_DW: not on gen 40
+XY_BLOCK_COPY_BLT: not on gen 40
+3DSTATE_VF: not on gen 40
+MI_NOOP: not on gen 40
+TRILIST 4, LEQUAL 4
+CACHE_MODE_1: not on gen 40
+[exit 0]
