@@ -59,6 +59,24 @@ ok elf: the executable's import is linked to the export
 ok elf: the export's OPD
 ok elf: the exported function, its data relocated
 ok elf: one PRX object
+ok not resident: module_start's SYS_PRX_RESIDENT, li r3, 0
+elf: load 00010200 size 00000100 flags 00000005
+elf: load 00020000 size 00001000 flags 00000006
+elf: sdk 00360001 prio 1000 stack 00010000 malloc page 00100000
+elf: library testPrxLib is not in the HLE
+elf: entry OPD 00020000 -> 00010200 toc 00028000
+elf: 4 imports from 2 libraries, 1 not in the HLE
+boot: main thread 01000000 stack D0000000+010000 r13 2E007030 pc 00010200
+ok not resident: boot
+prx: module testPrx, toc 00040080, module_start 00040008
+prx: /dev_hdd0/test.sprx is module 23000001 at 00030000
+prx: module 23000001 starts, 1 import slots linked to it
+prx: module 23000001's module_start returned 00000001: it does not stay resident, unloaded, 1 import slots given back
+hle: unknown NID ? 0x1234ABCD
+run: 66 instructions, stop 3 at pc 00010248 insn 04000286 lr 00010248
+ok not resident: the export's call is the unknown NID's, its slot as at boot
+ok not resident: sys_prx_start_module's result word is module_start's 1
+ok not resident: the module is unloaded
 elf: load 00010200 size 00000100 flags 00000005
 elf: load 00020000 size 00001000 flags 00000006
 elf: sdk 00360001 prio 1000 stack 00010000 malloc page 00100000

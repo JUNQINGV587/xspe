@@ -178,6 +178,20 @@
   (check (format nil "~(~A~): the exported function, its data relocated" form) (gpr 29) 42)
   (check (format nil "~(~A~): one PRX object" form) (sys.ps3.lv2::process-object-count #x23) 1))
 
+;; a module whose module_start does not stay resident: its export leaves the executable's slot, which
+;; is the unknown NID's entry again, and LV2 unloads it
+(let ((n (make-test-prx #x53000000)))
+  (check "not resident: module_start's SYS_PRX_RESIDENT, li r3, 0" (mem-read 32 (+ #x53000000 #x13C)) #x38600000)
+  (w32 (+ #x53000000 #x13C) #x38600001)
+  (put-prx-file "/dev_hdd0/test.sprx" #x53000000 n))
+(check "not resident: boot" (ldr-boot-literal *cpu* "/test/PRXGAME.ELF") 0)
+(let ((unbound (mem-read 32 #x20054)))
+  (ldr-run *cpu* 100000)
+  (check "not resident: the export's call is the unknown NID's, its slot as at boot"
+         (list *run-stop* (mem-read 32 #x20054)) (list run-hle-unknown unbound))
+  (check "not resident: sys_prx_start_module's result word is module_start's 1" (gpr 28) 1)
+  (check "not resident: the module is unloaded" (sys.ps3.lv2::process-object-count #x23) 0))
+
 ;; a module that is not there: sys_fs's error, the slot given back
 (sys.ps3.lv2::ref-fs-reset)
 (check "missing: boot" (ldr-boot-literal *cpu* "/test/PRXGAME.ELF") 0)

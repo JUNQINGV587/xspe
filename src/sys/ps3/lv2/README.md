@@ -196,7 +196,8 @@ one mapping of a memory object at a time), 324, 325 (memory containers:
 made and destroyed, nothing allocated from one yet), 348, 349, 352, 403,
 988 (the process's PPU exception handler: answered, never called);
 165, 170-173, 177, 178, 185, 186, 191, 192, 251, 252 (SPU thread groups); 480, 481, 484, 496 (PRX
-modules); 871 (the process's program authority ID);
+modules: one whose module_start does not stay resident is unloaded, its exports leaving the
+slots they took); 871 (the process's program authority ID);
 the scheduler; sysPrxForUser TLS, lwmutex, lwcond, spinlocks, thread
 create/exit/get_id/once/atexit, process exit, exitspawn (ends the
 process), system time, `_sys_memset/memcpy/strlen`, `sys_get_random_number`

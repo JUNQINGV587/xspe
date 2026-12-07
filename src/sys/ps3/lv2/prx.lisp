@@ -211,6 +211,73 @@
     (when (= (aref *prx-state* i) prx-started)
       (prx-link-exports i (aref *prx-imports* slot) (aref *prx-imports-end* slot)))))
 
+;;; ---- unlinking: a module that does not stay resident ------------------------------------------
+;;; Its exports leave the stub slots they took: a slot goes to the same function of another started
+;;; module, else back to the HLE's binding, the function or its unknown NID's entry, as the loader
+;;; binds an import (src/sys/ps3/loader/elf.lisp).
+
+(defconstant prx-unknown-library #xFFFF)   ; the module index an unknown library's NIDs are bound under
+
+(defun prx-find-export (name fnid except)
+  "the OPD address of function FNID of the library named at NAME that a started module other than
+   EXCEPT exports, or 0"
+  (declare (type (unsigned-byte 32) name fnid except))
+  (dotimes (i prx-max 0)
+    (when (and (/= i except) (= (aref *prx-state* i) prx-started))
+      (let ((p (aref *prx-exports* i)))
+        (declare (type (unsigned-byte 32) p))
+        (loop while (< p (aref *prx-exports-end* i)) do
+          (when (and (logbitp 0 (guest-ref prx-lib attributes p)) (prx-names-equal (guest-ref prx-lib name p) name))
+            (let ((nids (guest-ref prx-lib nids p)) (addrs (guest-ref prx-lib addrs p)))
+              (dotimes (k (guest-ref prx-lib num-func p))
+                (when (= (mem-read 32 (+ nids (* 4 k))) fnid)
+                  (return-from prx-find-export (mem-read 32 (+ addrs (* 4 k))))))))
+          (setq p (prx-lib-next p)))))))
+
+(defun prx-unlink-library (slot lib table end)
+  "give back the stub slots of the libstub table [TABLE, END) that hold an export of the library at
+   module SLOT's libent LIB -> the slots given back"
+  (declare (type (unsigned-byte 32) slot lib table end))
+  (let ((p table) (n 0)
+        (name (guest-ref prx-lib name lib)) (nids (guest-ref prx-lib nids lib))
+        (addrs (guest-ref prx-lib addrs lib)) (nfunc (guest-ref prx-lib num-func lib)))
+    (declare (type (unsigned-byte 32) p n))
+    (loop while (< p end) do
+      (when (prx-names-equal (guest-ref prx-lib name p) name)
+        (let ((fnids (guest-ref prx-lib nids p)) (fstubs (guest-ref prx-lib addrs p))
+              (module (hle-find-module name (lib:cstr-len name 128))))
+          (dotimes (j (guest-ref prx-lib num-func p))
+            (let ((fnid (mem-read 32 (+ fnids (* 4 j)))) (at (+ fstubs (* 4 j))))
+              (dotimes (k nfunc)
+                (when (and (= (mem-read 32 (+ nids (* 4 k))) fnid) (= (mem-read 32 at) (mem-read 32 (+ addrs (* 4 k)))))
+                  (let ((other (prx-find-export name fnid slot))
+                        (h (if (< module 0) -1 (hle-resolve module fnid))))
+                    (when (and (= other 0) (< h 0))
+                      (setq h (hle-bind-unknown (if (< module 0) prx-unknown-library module) fnid)))
+                    (cond ((/= other 0) (mem-write 32 at other))
+                          ((>= h 0) (mem-write 32 at (hle-opd-address h)))
+                          (t (lib:say 1 "prx: no room for one more unknown NID: the slot at " (hex at 8)
+                                      " keeps the export of module " (hex (prx-id slot) 8) ", which is unloaded"))))
+                  (setq n (+ n 1))
+                  (return nil)))))))
+      (setq p (prx-lib-next p)))
+    n))
+
+(defun prx-unlink-exports (slot)
+  "give back every stub slot module SLOT's exports took, in the executable's import table and every
+   other module's -> the slots given back"
+  (declare (type (unsigned-byte 32) slot))
+  (let ((p (aref *prx-exports* slot)) (n 0))
+    (declare (type (unsigned-byte 32) p n))
+    (loop while (< p (aref *prx-exports-end* slot)) do
+      (when (logbitp 0 (guest-ref prx-lib attributes p))
+        (setq n (+ n (prx-unlink-library slot p *prx-main-imports* *prx-main-imports-end*)))
+        (dotimes (i prx-max)
+          (when (and (/= i slot) (/= (aref *prx-state* i) prx-free))
+            (setq n (+ n (prx-unlink-library slot p (aref *prx-imports* i) (aref *prx-imports-end* i)))))))
+      (setq p (prx-lib-next p)))
+    n))
+
 ;;; ---- starting -------------------------------------------------------------------------------
 
 (defun prx-start-begin (slot)
@@ -230,14 +297,17 @@
          cell_ok)))
 
 (defun prx-start-end (slot res)
-  "command 2: module_start of SLOT returned RES -> CELL_OK, or RES when it does not stay resident"
+  "command 2: module_start of SLOT returned RES -> CELL_OK, or RES when it does not stay resident: then
+   its exports leave the slots they took and it is unloaded, as LV2 does ([RPCS3] sys_prx.cpp)"
   (declare (type (unsigned-byte 32) slot res))
   (if (= res sys_prx_resident)
       (progn (setf (aref *prx-state* slot) prx-started) cell_ok)
-      (progn (lib:say 1 "prx: module " (hex (prx-id slot) 8) "'s module_start returned " (hex res 8)
-                      ": it does not stay resident, stopped")
-             (setf (aref *prx-state* slot) prx-stopped)
-             res)))
+      (let ((n (progn (setf (aref *prx-state* slot) prx-stopped) (prx-unlink-exports slot))))
+        (declare (type (unsigned-byte 32) n))
+        (lib:say 1 "prx: module " (hex (prx-id slot) 8) "'s module_start returned " (hex res 8)
+                 ": it does not stay resident, unloaded, " (udec n) " import slots given back")
+        (prx-free-slot slot)
+        res)))
 
 ;;; ---- the syscalls -----------------------------------------------------------------------------
 
