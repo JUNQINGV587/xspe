@@ -525,7 +525,8 @@
                              (store (and mem (eq mem (first dest))))
                              (vec (eq rkind :v128))
                              (kreg (eq rkind :k64))
-                             (evex (= (isa.x86::x86e isa.x86::evex (isa.x86::x86f-enc form)) 1))
+                             (evex (and (> +rec-nvalias-extra+ 0) ; IA-32 builds have no EVEX field
+                                         (= (isa.x86::x86e isa.x86::evex (isa.x86::x86f-enc form)) 1)))
                              (bounce (and (> +rec-nvalias-extra+ 0) (not evex) (or vec (member :v128 okinds))))
                              (call-args (if bounce
                                             (loop for a in args for k in okinds
