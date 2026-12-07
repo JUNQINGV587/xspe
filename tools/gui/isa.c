@@ -967,7 +967,20 @@ int isa_load(const char *src, const char *name, Isa *isa)
 	if (ntab && k < sizeof isa->notes - 100)
 		snprintf(isa->notes + k, sizeof isa->notes - k, "Tables: %d encodings, %d with no definition here.", ntab,
 			 unused);
-	if (!isa->n)
+	const char *by = NULL;
+	for (int i = 0; i < lx.nf && !by; i++)
+		if (find_call(lx.f[i].form, "definsn"))
+			by = lx.f[i].name;
+	const Mac *named = NULL;
+	for (int i = 0; i < lx.nm && !named; i++)
+		if (lx.m[i].insn && lx.m[i].name_at < 0)
+			named = &lx.m[i];
+	if (!isa->n && named)
+		snprintf(isa->unread, sizeof isa->unread, "its definer %s reaches DEFINSN, but %s", named->name, named->why);
+	else if (!isa->n && by)
+		snprintf(isa->unread, sizeof isa->unread,
+			 "its DEFINSN forms are built by the function %s, which the GUI does not run", by);
+	else if (!isa->n)
 		snprintf(isa->unread, sizeof isa->unread,
 			 "no instruction is defined in its Lisp: no DEFINSN, and no definer whose macro reaches one");
 	else if (!isa->nread)
