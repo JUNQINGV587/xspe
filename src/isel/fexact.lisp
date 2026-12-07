@@ -479,9 +479,10 @@
                       ((and (fnonnan-p a) (fnonnan-p b)) (list `(b2i (,op ,(fkey a) ,(fkey b)))))
                       (t (list `(b2i (and ,@(fnot-nan-tests a b) (,op ,(fkey a) ,(fkey b))))))))))
         ;; equal keys: as 64-bit patterns (the sign extension no equality needs)
-        (feq (let ((a (third expr)) (b (fourth expr)))
+        (feq (let ((a (third expr)) (b (fourth expr)) (tests (fnot-nan-tests (third expr) (fourth expr))))
                (and (eq (second expr) :f64)
-                    (list `(b2i (and ,@(fnot-nan-tests a b) (= ,(third (fkey a)) ,(third (fkey b)))))))))
+                    (let ((same `(= ,(third (fkey a)) ,(third (fkey b)))))
+                      (list `(b2i ,(if tests `(and ,@tests ,same) same)))))))
         (t nil))))
 
   (defun fexact-spell-test (test)
