@@ -53,6 +53,7 @@
 (defconstant rc-out-of-range #xEE01)           ; 119
 (defconstant rc-invalid-enum-value #xF001)     ; 120
 (defconstant rc-not-found #xF201)              ; 121
+(defconstant rc-busy #xF401)                   ; 122
 (defconstant rc-session-closed #xF601)         ; 123
 (defconstant rc-invalid-state #xFA01)          ; 125
 (defconstant rc-message-too-large #x20801)     ; 260
@@ -84,6 +85,10 @@
 (defconstant wait-addr 4)        ; WaitForAddress on the word WOBJ
 (defconstant wait-sync 5)        ; WaitSynchronization: WARG0 the handles, WARG1 how many
 (defconstant wait-request 6)     ; an IPC request parked (request-park): WOBJ a word of its service's
+(defconstant wait-pause 7)       ; paused by SetThreadActivity at its SVC (host mode): the pc on the SVC, which runs
+                                 ; when the thread resumes
+(defconstant wait-settle 8)      ; SetThreadActivity or GetThreadContext3 until thread WOBJ pauses (host mode): WARG0
+                                 ; 1 for GetThreadContext3, WARG1 its context's address
 
 (declaim (type (simple-array a64 (64)) *k-cpu*)
          (type (simple-array (unsigned-byte 64) (64)) *k-entry* *k-arg* *k-stack* *k-tls* *k-id*)
@@ -92,7 +97,7 @@
          (type (simple-array (signed-byte 32) (64)) *k-ideal* *k-base-prio*)
          (type (simple-array (unsigned-byte 32) (64)) *k-lock-owner*)
          (type (simple-array (unsigned-byte 8) (64)) *k-closed* *k-main* *k-cancel*)
-         (type (simple-array (unsigned-byte 8) (64)) *k-late*)
+         (type (simple-array (unsigned-byte 8) (64)) *k-late* *k-suspended*)
          (type (unsigned-byte 8) *k-exit* *k-turn* *k-parked* *k-todo*))
 (defparameter *k-cpu* (let ((v (make-array 64))) (dotimes (i 64 v) (setf (aref v i) (make-a64)))))
 (defparameter *k-entry* (make-array 64 :element-type '(unsigned-byte 64) :initial-element 0))
@@ -116,6 +121,9 @@
 (defparameter *k-exit* 0)        ; 1: the process asked to end (ExitProcess)
 (defparameter *k-turn* 0)        ; the core the next pick looks at first
 (defparameter *k-late* (make-array 64 :element-type '(unsigned-byte 8) :initial-element 0)) ; 1: its parked request is late
+;; 1: SetThreadActivity paused the thread. The deterministic mode does not pick it; in the host mode it waits at its
+;; next SVC (wait-pause)
+(defparameter *k-suspended* (make-array 64 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *k-parked* 0)      ; 1: the SVC that runs now parked its request (request-park)
 (defparameter *k-todo* 0)        ; 1: the SVC that runs now has no answer for its arguments (info.lisp's GetInfo)
 
@@ -202,6 +210,7 @@
                       (aref *k-tls* slot) (+ +tls-base+ (* slot +tls-size+))
                       (aref *k-handle* slot) h (aref *k-ideal* slot) core
                       (aref *k-closed* slot) 0 (aref *k-main* slot) 0 (aref *k-cancel* slot) 0
+                      (aref *k-suspended* slot) 0
                       (aref *k-base-prio* slot) prio (aref *k-lock-owner* slot) thread-max
                       (aref *k-id* slot) *k-next-id*)
                 (setq *k-next-id* (+ *k-next-id* 1))
@@ -271,11 +280,13 @@
   (dotimes (i thread-max)
     (setf (aref *k-entry* i) 0 (aref *k-arg* i) 0 (aref *k-stack* i) 0 (aref *k-tls* i) 0
           (aref *k-handle* i) 0 (aref *k-ideal* i) 0 (aref *k-closed* i) 0 (aref *k-main* i) 0 (aref *k-late* i) 0
-          (aref *k-cancel* i) 0 (aref *k-id* i) 0 (aref *k-base-prio* i) 0 (aref *k-lock-owner* i) thread-max))
+          (aref *k-cancel* i) 0 (aref *k-id* i) 0 (aref *k-base-prio* i) 0 (aref *k-lock-owner* i) thread-max
+          (aref *k-suspended* i) 0))
   (event-reset)
   (vm-reset)
   (shm-reset)
   (tmem-reset)
+  (codemem-reset)
   (info-reset)
   (setq *h-next* 1 *k-exit* 0 *k-turn* 0 *k-parked* 0 *k-todo* 0 *k-next-id* #x50))
 
@@ -337,16 +348,23 @@
 (defun os-call (slot)
   "the SVC thread SLOT stopped on -> 0, or the SCHED-STOP- code that ends the run"
   (declare (type (unsigned-byte 32) slot))
-  (let* ((cpu (aref *k-cpu* slot)) (pc (a64-pc cpu)) (n (ldb (byte 16 5) (wr32 pc))))
-    (setf (a64-exc cpu) 0 (a64-pc cpu) (wrap 64 (+ pc 4)))
-    (setq *k-parked* 0 *k-todo* 0)
-    (let ((r (if (>= n +hook-trap+) (hook-trap cpu n) (svc-dispatch cpu n))))
-      ;; a parked request's mark ends with the SVC that answered it
-      (when (= *k-parked* 0) (setf (aref *k-late* slot) 0))
-      (cond ((= *k-exit* 1) sched-stop-exit)
-            ((or (= r 1) (= *k-todo* 1)) sched-stop-syscall-todo)
-            ((= r 2) sched-stop-syscall-unknown)
-            (t 0)))))
+  (if (= (aref *k-suspended* slot) 1)
+      ;; paused while it ran guest code (the host mode): it waits before its SVC, its pc on it, and the SVC runs
+      ;; when it resumes (ScarletNX's pause_point, before the SVC)
+      (progn (setf (a64-exc (aref *k-cpu* slot)) 0)
+             (sched-block slot wait-pause slot 0)
+             (thread-settled slot)
+             0)
+      (let* ((cpu (aref *k-cpu* slot)) (pc (a64-pc cpu)) (n (ldb (byte 16 5) (wr32 pc))))
+        (setf (a64-exc cpu) 0 (a64-pc cpu) (wrap 64 (+ pc 4)))
+        (setq *k-parked* 0 *k-todo* 0)
+        (let ((r (if (>= n +hook-trap+) (hook-trap cpu n) (svc-dispatch cpu n))))
+          ;; a parked request's mark ends with the SVC that answered it
+          (when (= *k-parked* 0) (setf (aref *k-late* slot) 0))
+          (cond ((= *k-exit* 1) sched-stop-exit)
+                ((or (= r 1) (= *k-todo* 1)) sched-stop-syscall-todo)
+                ((= r 2) sched-stop-syscall-unknown)
+                (t 0))))))
 
 (defun os-step (slot max)
   "run A64 code of SLOT up to an exception or MAX instructions -> how many"
@@ -395,6 +413,7 @@
         (declare (type (unsigned-byte 32) best))
         (dotimes (i thread-max)
           (when (and (= (aref *thr-state* i) thread-ready) (logbitp c (aref *thr-mask* i))
+                     (= (aref *k-suspended* i) 0)
                      (or (= best thread-max) (sched-runs-before i best)))
             (setq best i)))
         (when (and (= found thread-max) (< best thread-max))
@@ -499,6 +518,7 @@
           (setf (aref *h-used* i) 0)
           (cond ((or (= kind handle-event) (= kind handle-wevent)) (event-unref slot))
                 ((= kind handle-tmem) (tmem-unref slot))
+                ((= kind handle-codemem) (codemem-unref slot))
                 ((= kind handle-shmem) (shm-unref slot))
                 ((/= kind handle-thread) (handle-closed kind slot))
                 ((= (aref *thr-state* slot) thread-zombie) (setf (aref *thr-state* slot) thread-free))
@@ -525,6 +545,126 @@
 (defsvc flush-entire-data-cache nil)
 
 (defsvc flush-data-cache rc-ok)
+
+;; svcInvalidateProcessDataCache, svcStoreProcessDataCache and svcFlushProcessDataCache: the same, with no check of
+;; the handle or the range, as ScarletNX's
+(defsvc invalidate-process-data-cache rc-ok)
+
+(defsvc store-process-data-cache rc-ok)
+
+(defsvc flush-process-data-cache rc-ok)
+
+;; svcKernelDebug and svcChangeKernelTraceState: nothing, as ScarletNX's (a retail kernel does nothing either)
+(defsvc kernel-debug nil)
+
+(defsvc change-kernel-trace-state nil)
+
+;; svcSynchronizePreemptionState (ScarletNX's core_synchronize): the interrupt flag in the caller's TLS (0x102, a
+;; halfword), which the SDK found set, is 0 again
+(defconstant +tls-interrupt-flag+ #x102)
+(defsvc synchronize-preemption-state
+  (let ((tls (aref *k-tls* *thr-current*)))
+    (declare (type (unsigned-byte 64) tls))
+    (unless (= tls 0) (ww8 (+ tls +tls-interrupt-flag+) 0) (ww8 (+ tls +tls-interrupt-flag+ 1) 0))))
+
+;;; ---- the pause of a thread -------------------------------------------------------------------
+;;;
+;;; As ScarletNX's svc.c (set_thread_activity, pause_point, pause_settle_nl, get_thread_context): SetThreadActivity 1
+;;; pauses a thread, and returns once the thread runs no guest code; 0 lets it go on. In the deterministic mode a
+;;; thread that is not the caller runs no guest code: the pick does not take a paused one, which stays where its last
+;;; slice left it (ScarletNX's pause at a poll, or on the way out of its SVC). In the host mode a paused thread that
+;;; runs guest code goes on to its next SVC, and waits there before it (wait-pause); the caller waits for that
+;;; (wait-settle). A thread that waits inside an SVC is paused as it is.
+
+(defun thread-live-p (slot)
+  "SLOT has started and has not exited"
+  (declare (type (unsigned-byte 32) slot))
+  (or (= (aref *thr-state* slot) thread-ready) (= (aref *thr-state* slot) thread-waiting)))
+
+(defun thread-pause-done-p (slot)
+  "SLOT, paused, runs no guest code: it waits, or this is the deterministic mode"
+  (declare (type (unsigned-byte 32) slot))
+  (or (not (sched-host-mode-p)) (/= (aref *thr-state* slot) thread-ready)))
+
+(defconstant +context-size+ #x320)
+
+(defun thread-context (slot out)
+  "GetThreadContext3's ThreadContext of thread SLOT at OUT (x0-x28, fp, lr and sp at 0, pc at 0x100, pstate at
+   0x108, V0-V31 at 0x110, fpcr and fpsr at 0x310, tpidr at 0x318) -> the result: InvalidState unless SLOT is
+   paused or has exited. One that has exited is zeros. One that waits inside an SVC has its callee-saved registers
+   only (x19-x28, fp, lr, sp, V8-V15), and the SVC as its pc; one paused before its SVC has the SVC as its pc, and
+   one paused anywhere else its own pc"
+  (declare (type (unsigned-byte 32) slot) (type (unsigned-byte 64) out))
+  (let ((state (aref *thr-state* slot)))
+    (declare (type (unsigned-byte 8) state))
+    (if (and (/= state thread-zombie) (or (not (thread-live-p slot)) (= (aref *k-suspended* slot) 0)))
+        rc-invalid-state
+        (let* ((cpu (aref *k-cpu* slot)) (w (aref *thr-wait* slot))
+               (inside (and (= state thread-waiting) (/= w wait-pause))))
+          (declare (type (unsigned-byte 8) w))
+          (dotimes (i (ash +context-size+ -3)) (ww64 (+ out (* 8 i)) 0))
+          (unless (= state thread-zombie)
+            ;; started and not run yet: the registers it starts with
+            (when (= (aref *thr-fresh* slot) 1)
+              (setf (aref *thr-fresh* slot) 0)
+              (os-setup slot))
+            (dotimes (i 32)
+              (when (or (not inside) (>= i 19)) (ww64 (+ out (* 8 i)) (aref (a64-x cpu) i)))
+              (when (or (not inside) (and (>= i 8) (< i 16)))
+                (let ((v (aref (a64-v cpu) i)))
+                  (ww64 (+ out #x110 (* 16 i)) (ldb (byte 64 0) v))
+                  (ww64 (+ out #x118 (* 16 i)) (ldb (byte 64 64) v)))))
+            ;; os-call moved the pc past the SVC; a parked request's and a pause's is on it already
+            (ww64 (+ out #x100) (if (and inside (/= w wait-request)) (wrap 64 (- (a64-pc cpu) 4)) (a64-pc cpu)))
+            (ww32 (+ out #x108) (ash (a64-nzcv cpu) 28))
+            (ww32 (+ out #x310) (a64-fpcr cpu))
+            (ww32 (+ out #x314) (a64-fpsr cpu))
+            (ww64 (+ out #x318) (a64-tpidr cpu)))
+          rc-ok))))
+
+(defun thread-settled (slot)
+  "thread SLOT paused or resumed: each SetThreadActivity or GetThreadContext3 that waits for it has its answer"
+  (declare (type (unsigned-byte 32) slot))
+  (dotimes (i thread-max)
+    (when (and (= (aref *thr-state* i) thread-waiting) (= (aref *thr-wait* i) wait-settle)
+               (= (aref *thr-wobj* i) slot))
+      (sched-wake i (if (= (aref *thr-warg0* i) 1) (thread-context slot (aref *thr-warg1* i)) rc-ok))))
+  nil)
+
+;; svcSetThreadActivity: 0 lets a paused thread go on, 1 pauses it. Not the caller (Busy); InvalidState for a thread
+;; not started or exited, or one already so
+(defsvc set-thread-activity
+  (let ((slot (thread-handle thread-handle)))
+    (declare (type (unsigned-byte 32) slot))
+    (cond ((> thread-activity 1) rc-invalid-enum-value)
+          ((= slot thread-max) rc-invalid-handle)
+          ((= slot *thr-current*) rc-busy)
+          ((or (not (thread-live-p slot)) (= (aref *k-suspended* slot) thread-activity)) rc-invalid-state)
+          ((= thread-activity 0)
+           (setf (aref *k-suspended* slot) 0)
+           (when (and (= (aref *thr-state* slot) thread-waiting) (= (aref *thr-wait* slot) wait-pause))
+             (sched-resume slot))
+           (thread-settled slot)
+           (when (< (aref *thr-prio* slot) (aref *thr-prio* *thr-current*)) (setq *sched-switch* 1))
+           rc-ok)
+          (t
+           (setf (aref *k-suspended* slot) 1)
+           (unless (thread-pause-done-p slot) (sched-block *thr-current* wait-settle slot 0))
+           rc-ok))))
+
+;; svcGetThreadContext3: the context of a paused thread (thread-context), into 0x320 bytes that must be mapped
+;; (InvalidPointer); not the caller's (Busy). In the host mode a pause that has not taken hold yet is waited for
+(defsvc get-thread-context3
+  (let ((slot (thread-handle thread-handle)))
+    (declare (type (unsigned-byte 32) slot))
+    (cond ((= slot thread-max) rc-invalid-handle)
+          ((= slot *thr-current*) rc-busy)
+          ((not (vm-mapped out-context +context-size+)) rc-invalid-pointer)
+          ((and (= (aref *k-suspended* slot) 1) (thread-live-p slot) (not (thread-pause-done-p slot)))
+           (sched-block *thr-current* wait-settle slot 0)
+           (setf (aref *thr-warg0* *thr-current*) 1 (aref *thr-warg1* *thr-current*) out-context)
+           rc-ok)
+          (t (thread-context slot out-context)))))
 
 ;; svcGetSystemTick: CNTPCT_EL0, the system counter at 19.2 MHz (ScarletNX's guest_ticks)
 (defsvc get-system-tick

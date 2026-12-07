@@ -28,6 +28,12 @@
 ;;;;     0x100 bytes, served at once on the calling thread. A service may
 ;;;;     park it (the kernel's request-park): no reply is written, and the
 ;;;;     SVC runs again when the wait ends.
+;;;;   * SendSyncRequestWithUserBuffer (0x22): the request in the buffer
+;;;;     the program gives, all of it. The buffer: an address off a page,
+;;;;     InvalidAddress; a size of 0 or not of whole pages, InvalidSize; a
+;;;;     range out of the space, or blocks not all of one state that allows
+;;;;     IPC user buffers, RW, with no attribute, InvalidCurrentMemory
+;;;;     (ScarletNX's ipc.c, ipc_user_buffer). Then as SendSyncRequest.
 ;;;;   * CloseHandle closes a session (the kernel's, object.lisp).
 
 (in-package :sys.horizon.ipc)
@@ -142,3 +148,12 @@
 
 (defsvc send-sync-request
   (ipc-request session-handle (aref *k-tls* *thr-current*) +msg-size+))
+
+;; svcSendSyncRequestWithUserBuffer (ScarletNX's svc_SendSyncRequestWithUserBuffer): the buffer as the kernel locks
+;; it (the kernel's vm-ipc-user-buffer), then the request in it, of its size
+(defsvc send-sync-request-with-user-buffer
+  (let ((r (vm-ipc-user-buffer message-buffer message-buffer-size)))
+    (declare (type (unsigned-byte 32) r))
+    (if (/= r rc-ok)
+        r
+        (ipc-request session-handle message-buffer message-buffer-size))))

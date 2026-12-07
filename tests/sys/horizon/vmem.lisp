@@ -12,6 +12,9 @@
 ;;    InvalidCombination 116 = E801, LimitReached 132 = 10801), in svc_mem.c's order;
 ;;  - the account: svc_mem.c's used_memory (the module 0x8000, the stack 0x100000, the heap, the NPDM's
 ;;    16 MiB of system resource) against the 3285 MiB pool (pool_of).
+;; Then the SVCs of the physical memory, the GPU's attributes, an IPC user buffer, the views of the process's memory,
+;; code memory, a thread's pause and context, and the resource limit, each against svc.c's, svc_mem.c's, mem.c's
+;; and ipc.c's answer.
 ;; Each line: the call, its answer, and WRONG with the wanted answer when they differ.
 (in-package :sys.horizon.kernel)
 
@@ -176,6 +179,248 @@
 (check "the heap freed" (heap 0) (list 0 +h+))
 ;; UnmapTransferMemory: NotImplemented 33 = 4201, as ScarletNX's stub answers
 (check "UnmapTransferMemory" (call #'svc-unmap-transfer-memory 0 +h+ #x1000) #x4201)
+;; MapPhysicalMemory and UnmapPhysicalMemory ([SCARLETNX] svc_mem.c, check_physical; mem.c, mem_map_physical and
+;; mem_unmap_physical): in the alias region, with a system resource; the free pages become Normal RW and count in
+;; the account (used_memory); the heap and the physical pages share the budget (heap_budget, mem_heap_set);
+;; InvalidMemoryRegion 110 = DC01, InvalidState 125 = FA01
+(defconstant +t-alias+ #x100000000)
+(defun mib (n) (* n (ash 1 20)))
+(check "MapPhysicalMemory at an address off a page" (call #'svc-map-physical-memory (+ +t-alias+ 4) #x1000) #xCC01)
+(check "MapPhysicalMemory of size 0" (call #'svc-map-physical-memory +t-alias+ 0) #xCA01)
+(check "MapPhysicalMemory of a range that wraps" (call #'svc-map-physical-memory #xFFFFFFFFFFFFF000 #x2000) #xDC01)
+(check "MapPhysicalMemory in the heap region" (call #'svc-map-physical-memory +h+ #x1000) #xDC01)
+(setq *npdm-sysres* 0)
+(check "MapPhysicalMemory with no system resource" (call #'svc-map-physical-memory +t-alias+ #x1000) #xFA01)
+(setq *npdm-sysres* #x1000000)
+(check "MapPhysicalMemory of 2 MiB" (call #'svc-map-physical-memory +t-alias+ #x200000) 0)
+(check "  the pages: Normal RW" (query +t-alias+) (list 0 +t-alias+ #x200000 5 0 3))
+(check "  the memory used" (used) #x1308000)
+(check "the same 2 MiB again: nothing more to map" (call #'svc-map-physical-memory +t-alias+ #x200000) 0)
+(check "  the memory used" (used) #x1308000)
+(check "2 MiB from 1 MiB in: the free half mapped" (call #'svc-map-physical-memory (+ +t-alias+ #x100000) #x200000) 0)
+(check "  the memory used" (used) #x1408000)
+(check "3300 MiB more: past the budget" (call #'svc-map-physical-memory (+ +t-alias+ (mib 16)) (mib 3300)) #x10801)
+(check "a heap of 3266 MiB beside the 3 MiB mapped: past the budget" (heap (mib 3266)) '(#x10801 0))
+(ww32 (+ +t-alias+ #x1000) #x5A5A5A5A)
+(check "a page Uncached" (call #'svc-set-memory-attribute (+ +t-alias+ #x1000) #x1000 8 8) 0)
+(check "UnmapPhysicalMemory over the Uncached page" (call #'svc-unmap-physical-memory +t-alias+ #x300000) #xD401)
+(call #'svc-set-memory-attribute (+ +t-alias+ #x1000) #x1000 8 0)
+(check "UnmapPhysicalMemory of the 3 MiB and 1 MiB free after them"
+       (call #'svc-unmap-physical-memory +t-alias+ #x400000) 0)
+(check "  the pages read as zero" (wr32 (+ +t-alias+ #x1000)) 0)
+(check "  the memory used" (used) #x1108000)
+(check "  the pages free" (query +t-alias+) (list 0 #x08008000 (- (ash 1 39) #x08008000) 0 0 0))
+;; SetGpuMemoryAttribute (svc_mem.c, svc_set_gpu_mem_attr): only GpuSharable (0x20) and GpuShared (0x40)
+(check "a heap of 2 MiB" (heap #x200000) (list 0 +h+))
+(check "SetGpuMemoryAttribute GpuSharable" (call #'svc-set-gpu-memory-attribute +h+ #x1000 #x20 #x20) 0)
+(check "  the page" (query +h+) (list 0 +h+ #x1000 5 #x20 3))
+(check "SetGpuMemoryAttribute GpuShared, GpuSharable off" (call #'svc-set-gpu-memory-attribute +h+ #x1000 #x60 #x40) 0)
+(check "  the page" (query +h+) (list 0 +h+ #x1000 5 #x40 3))
+(check "SetGpuMemoryAttribute Uncached" (call #'svc-set-gpu-memory-attribute +h+ #x1000 8 8) #xE801)
+(check "SetGpuMemoryAttribute, an attribute out of the mask" (call #'svc-set-gpu-memory-attribute +h+ #x1000 #x20 #x40)
+       #xE801)
+(check "SetGpuMemoryAttribute on the text" (call #'svc-set-gpu-memory-attribute #x08000000 #x1000 #x20 #x20) #xD401)
+(check "SetGpuMemoryAttribute, both off" (progn (call #'svc-set-gpu-memory-attribute +h+ #x1000 #x60 0) (query +h+))
+       (list 0 +h+ #x200000 5 0 3))
+;; SendSyncRequestWithUserBuffer's buffer ([SCARLETNX] ipc.c, ipc_user_buffer): whole pages of one state that allows
+;; IPC user buffers (Normal does, Stack does not), RW, with no attribute
+(defun ubuf (a size) (call #'sys.horizon.ipc::svc-send-sync-request-with-user-buffer a size 0))
+(check "SendSyncRequestWithUserBuffer at an address off a page" (ubuf (+ +h+ 8) #x1000) #xCC01)
+(check "SendSyncRequestWithUserBuffer of 0x800 bytes" (ubuf +h+ #x800) #xCA01)
+(check "SendSyncRequestWithUserBuffer in the main stack" (ubuf #x07F00000 #x1000) #xD401)
+(call #'svc-set-memory-permission (+ +h+ #x1000) #x1000 1)
+(check "SendSyncRequestWithUserBuffer over a page made R" (ubuf +h+ #x2000) #xD401)
+(call #'svc-set-memory-permission (+ +h+ #x1000) #x1000 3)
+(check "the buffer of 2 heap pages: the check passes" (vm-ipc-user-buffer +h+ #x2000) 0)
+(check "  and the request on handle 0 is the session's refusal" (ubuf +h+ #x2000) #xE401)
+;; MapProcessMemory and UnmapProcessMemory (svc_mem.c, check_process_memory and svc_map_process_memory): a view of
+;; the process's own memory, SharedCode RW (type 0xF), the source as it was; the bytes written through the view go
+;; to the source at the unmap. The process is the pseudo-handle 0xFFFF8001; InvalidHandle 114 = E401
+(defconstant +t-view+ #x4000000000)
+(defconstant +t-self+ #xFFFF8001)
+(let ((word (wr32 #x08000000)))
+  (ww32 #x08000000 #x14000001)
+  (check "MapProcessMemory with a thread's pseudo-handle"
+         (call #'svc-map-process-memory +t-view+ #xFFFF8000 #x08000000 #x2000) #xE401)
+  (check "MapProcessMemory into the heap region" (call #'svc-map-process-memory +h+ +t-self+ #x08000000 #x2000) #xDC01)
+  (check "MapProcessMemory of free memory" (call #'svc-map-process-memory +t-view+ +t-self+ #x10000000 #x2000) #xD401)
+  (check "MapProcessMemory at an address off a page"
+         (call #'svc-map-process-memory (+ +t-view+ 4) +t-self+ #x08000000 #x2000) #xCC01)
+  (check "MapProcessMemory of the text" (call #'svc-map-process-memory +t-view+ +t-self+ #x08000000 #x2000) 0)
+  (check "  the view: SharedCode RW" (query +t-view+) (list 0 +t-view+ #x2000 #xF 0 3))
+  (check "  the text as it was" (query #x08000000) '(0 #x08000000 #x3000 3 0 5))
+  (check "  the view's first word, the text's" (wr32 +t-view+) #x14000001)
+  (check "MapProcessMemory to the view again" (call #'svc-map-process-memory +t-view+ +t-self+ #x08000000 #x2000)
+         #xD401)
+  (ww32 +t-view+ #xD503201F)
+  (check "UnmapProcessMemory of free memory"
+         (call #'svc-unmap-process-memory (+ +t-view+ #x10000) +t-self+ #x08000000 #x2000) #xD401)
+  (check "UnmapProcessMemory" (call #'svc-unmap-process-memory +t-view+ +t-self+ #x08000000 #x2000) 0)
+  (check "  the text's first word, written through the view" (wr32 #x08000000) #xD503201F)
+  (check "  the view's place free" (subseq (query +t-view+) 3) (list 0 0 0))
+  (ww32 #x08000000 word))
+;; MapProcessCodeMemory, SetProcessMemoryPermission and UnmapProcessCodeMemory (svc_mem.c,
+;; svc_map_process_code_memory, svc_set_process_mem_perm, svc_unmap_process_code_memory): the view AliasCode (8) with
+;; no permission, the source Locked with none; RW makes AliasCode AliasCodeData (9), which the call no longer takes;
+;; an unmap of a part of the view keeps the rest
+(ww32 +h+ #x11111111) (ww32 (+ +h+ #x2000) #x22222222)
+(check "MapProcessCodeMemory into the kernel's region"
+       (call #'svc-map-process-code-memory +t-self+ #x1380000000 +h+ #x4000) #xD401)
+(check "MapProcessCodeMemory into the heap region"
+       (call #'svc-map-process-code-memory +t-self+ (+ +h+ #x100000) +h+ #x4000) #xD401)
+(check "MapProcessCodeMemory with handle 0" (call #'svc-map-process-code-memory 0 +t-view+ +h+ #x4000) #xE401)
+(check "MapProcessCodeMemory of the text (not Normal)"
+       (call #'svc-map-process-code-memory +t-self+ +t-view+ #x08000000 #x2000) #xD401)
+(check "MapProcessCodeMemory of 4 heap pages" (call #'svc-map-process-code-memory +t-self+ +t-view+ +h+ #x4000) 0)
+(check "  the view: AliasCode, no permission" (query +t-view+) (list 0 +t-view+ #x4000 8 0 0))
+(check "  the source: Normal, Locked, no permission" (query +h+) (list 0 +h+ #x4000 5 1 0))
+(check "  the view's first word" (wr32 +t-view+) #x11111111)
+(check "MapProcessCodeMemory of the source again"
+       (call #'svc-map-process-code-memory +t-self+ (+ +t-view+ #x100000) +h+ #x4000) #xD401)
+(check "SetProcessMemoryPermission RX on the view" (call #'svc-set-process-memory-permission +t-self+ +t-view+ #x4000 5)
+       0)
+(check "  then" (query +t-view+) (list 0 +t-view+ #x4000 8 0 5))
+(check "SetProcessMemoryPermission W" (call #'svc-set-process-memory-permission +t-self+ +t-view+ #x1000 2) #xD801)
+(check "SetProcessMemoryPermission on the heap (no FlagCode)"
+       (call #'svc-set-process-memory-permission +t-self+ (+ +h+ #x10000) #x1000 1) #xD401)
+(check "SetProcessMemoryPermission with handle 0" (call #'svc-set-process-memory-permission 0 +t-view+ #x1000 1)
+       #xE401)
+(check "SetProcessMemoryPermission RW on the view's first page"
+       (call #'svc-set-process-memory-permission +t-self+ +t-view+ #x1000 3) 0)
+(check "  then: AliasCodeData RW" (query +t-view+) (list 0 +t-view+ #x1000 9 0 3))
+(check "  RX on it again" (call #'svc-set-process-memory-permission +t-self+ +t-view+ #x1000 5) #xD401)
+(check "UnmapProcessCodeMemory of the view's second page"
+       (call #'svc-unmap-process-code-memory +t-self+ (+ +t-view+ #x1000) (+ +h+ #x1000) #x1000) 0)
+(check "  its place free" (subseq (query (+ +t-view+ #x1000)) 3) (list 0 0 0))
+(check "  its source: Normal RW" (query (+ +h+ #x1000)) (list 0 (+ +h+ #x1000) #x1000 5 0 3))
+(check "UnmapProcessCodeMemory of the third page with the fourth's source"
+       (call #'svc-unmap-process-code-memory +t-self+ (+ +t-view+ #x2000) (+ +h+ #x3000) #x1000) #xDC01)
+(check "UnmapProcessCodeMemory of the freed page"
+       (call #'svc-unmap-process-code-memory +t-self+ (+ +t-view+ #x1000) (+ +h+ #x1000) #x1000) #xD401)
+(ww32 (+ +t-view+ #x2000) #x33333333)
+(check "UnmapProcessCodeMemory of the last two pages"
+       (call #'svc-unmap-process-code-memory +t-self+ (+ +t-view+ #x2000) (+ +h+ #x2000) #x2000) 0)
+(check "  the word written through the view, in the source" (wr32 (+ +h+ #x2000)) #x33333333)
+(check "UnmapProcessCodeMemory of the first page"
+       (call #'svc-unmap-process-code-memory +t-self+ +t-view+ +h+ #x1000) 0)
+(check "  the heap one block again" (query +h+) (list 0 +h+ #x200000 5 0 3))
+(check "  the table of code views empty" (loop for i below cv-max always (= (aref *cv-size* i) 0)) t)
+;; CreateCodeMemory and ControlCodeMemory (svc_mem.c, svc_codemem_new_impl and svc_codemem_control): the source
+;; Locked with no permission; the owner GeneratedCode (0x14) RW, the slave CodeOut (0x15) R or RX; the owner's bytes
+;; go back to the source at its unmap; the last handle's close frees both and the source
+(defconstant +t-owner+ #x4000000000)
+(defconstant +t-slave+ #x4000100000)
+(ww32 +h+ #x44444444)
+(check "CreateCodeMemory at an address off a page" (call #'svc-create-code-memory 0 (+ +h+ 4) #x2000) #xCC01)
+(check "CreateCodeMemory of free memory" (call #'svc-create-code-memory 0 (+ +h+ #x400000) #x2000) #xD401)
+(check "CreateCodeMemory of 2 heap pages" (call #'svc-create-code-memory 0 +h+ #x2000) 0)
+(let ((h (x 1)))
+  (flet ((ctl (op a size perm) (call #'svc-control-code-memory h op a size perm)))
+    (check "  the source: Normal, Locked, no permission" (query +h+) (list 0 +h+ #x2000 5 1 0))
+    (check "  another of the same pages" (call #'svc-create-code-memory 0 +h+ #x2000) #xD401)
+    (check "ControlCodeMemory with handle 0" (call #'svc-control-code-memory 0 0 +t-owner+ #x2000 3) #xE401)
+    (check "MapOwner with R" (ctl 0 +t-owner+ #x2000 1) #xD801)
+    (check "MapSlave with RW" (ctl 1 +t-slave+ #x2000 3) #xD801)
+    (check "operation 4" (ctl 4 +t-owner+ #x2000 3) #xF001)
+    (check "MapOwner into the heap region" (ctl 0 (+ +h+ #x100000) #x2000 3) #xDC01)
+    (check "MapOwner of another size" (ctl 0 +t-owner+ #x1000 3) #xCA01)
+    (check "MapOwner" (ctl 0 +t-owner+ #x2000 3) 0)
+    (check "  the owner: GeneratedCode RW" (query +t-owner+) (list 0 +t-owner+ #x2000 #x14 0 3))
+    (check "  its first word" (wr32 +t-owner+) #x44444444)
+    (check "MapOwner again" (ctl 0 (+ +t-owner+ #x10000) #x2000 3) #xFA01)
+    (ww32 +t-owner+ #x55555555)
+    (check "MapSlave RX" (ctl 1 +t-slave+ #x2000 5) 0)
+    (check "  the slave: CodeOut RX" (query +t-slave+) (list 0 +t-slave+ #x2000 #x15 0 5))
+    (check "  its first word, the owner's" (wr32 +t-slave+) #x55555555)
+    (check "UnmapOwner at another address" (ctl 2 (+ +t-owner+ #x10000) #x2000 0) #xD401)
+    (check "UnmapOwner" (ctl 2 +t-owner+ #x2000 0) 0)
+    (check "  the source's first word, written through the owner" (wr32 +h+) #x55555555)
+    (check "  the owner's place free" (subseq (query +t-owner+) 3) (list 0 0 0))
+    (check "the handle closed" (handle-close h) 0)
+    (check "  the slave's place free" (subseq (query +t-slave+) 3) (list 0 0 0))
+    (check "  the heap one block again" (query +h+) (list 0 +h+ #x200000 5 0 3))))
+(check "the heap freed" (heap 0) (list 0 +h+))
+;; the process's data cache, KernelDebug and ChangeKernelTraceState: Success or nothing, as ScarletNX's
+(check "FlushProcessDataCache" (call #'svc-flush-process-data-cache +t-self+ +h+ #x1000) 0)
+(check "StoreProcessDataCache" (call #'svc-store-process-data-cache 0 0 0) 0)
+(check "InvalidateProcessDataCache" (call #'svc-invalidate-process-data-cache 0 0 0) 0)
+(check "KernelDebug: X0 as it was" (call #'svc-kernel-debug 7 1 2 3) 7)
+(check "ChangeKernelTraceState: X0 as it was" (call #'svc-change-kernel-trace-state 1) 1)
+;; SetThreadActivity and GetThreadContext3 ([SCARLETNX] svc.c, set_thread_activity and get_thread_context) in the
+;; deterministic mode: a paused thread is not picked; its context at 0x320 bytes, x0-x30 and sp at 0, pc at 0x100,
+;; pstate at 0x108, V0-V31 at 0x110, fpcr and fpsr at 0x310, tpidr at 0x318; one that waits inside an SVC has only
+;; x19-x30, sp and V8-V15, and the SVC as its pc. Busy 122 = F401, InvalidEnumValue 120 = F001
+(defconstant +t-ctx+ #x07FF0000)     ; in the main stack
+(defun ctx (off) (wr64 (+ +t-ctx+ off)))
+(defun gtc (h) (call #'svc-get-thread-context3 +t-ctx+ h))
+(defun sta (h a) (call #'svc-set-thread-activity h a))
+(let* ((me (thread-new 0 0 0 44 0)) (it (thread-new #x08000000 7 #x07F00000 44 1)) (h (aref *k-handle* it)))
+  (thread-start me)
+  (setq *thr-current* me)
+  (check "the caller in slot 0, the other in slot 1" (list me it) '(0 1))
+  (check "SetThreadActivity of a thread not started" (sta h 1) #xFA01)
+  (thread-start it)
+  (check "SetThreadActivity 2" (sta h 2) #xF001)
+  (check "SetThreadActivity of the caller" (sta #xFFFF8000 1) #xF401)
+  (check "SetThreadActivity of handle 0" (sta 0 1) #xE401)
+  (check "SetThreadActivity 0 of a thread not paused" (sta h 0) #xFA01)
+  (check "GetThreadContext3 of a thread not paused" (gtc h) #xFA01)
+  (check "GetThreadContext3 of the caller" (gtc #xFFFF8000) #xF401)
+  (check "GetThreadContext3 into free memory" (call #'svc-get-thread-context3 #x10000000 h) #xE601)
+  (check "SetThreadActivity 1" (sta h 1) 0)
+  (check "  again" (sta h 1) #xFA01)
+  (setf (aref *thr-state* me) thread-waiting)
+  (check "  the pick, with the caller waiting: none" (os-pick) thread-max)
+  (setf (aref *thr-state* me) thread-ready)
+  (check "GetThreadContext3 of the paused thread, not run yet" (gtc h) 0)
+  (check "  x0, its argument; x1; sp; pc, its entry" (list (ctx 0) (ctx 8) (ctx #xF8) (ctx #x100))
+         '(7 0 #x07F00000 #x08000000))
+  ;; the thread as if it ran to an SVC and waits inside it (os-call moved its pc past the SVC)
+  (let ((c (aref *k-cpu* it)))
+    (setf (aref (a64-x c) 0) #xAAAA (aref (a64-x c) 19) #x1919 (aref (a64-x c) 30) #x3030
+          (aref (a64-v c) 0) 9 (aref (a64-v c) 8) (+ (ash 5 64) 6)
+          (a64-pc c) #x08000104 (a64-nzcv c) #b1010 (a64-fpcr c) #x03000000 (a64-fpsr c) #x10 (a64-tpidr c) #x7777))
+  (sched-block it wait-addr #x07FFE000 0)
+  (check "GetThreadContext3 of the thread inside an SVC" (gtc h) 0)
+  (check "  x0 (not kept), x19, lr" (list (ctx 0) (ctx #x98) (ctx #xF0)) '(0 #x1919 #x3030))
+  (check "  pc, the SVC; pstate" (list (ctx #x100) (wr32 (+ +t-ctx+ #x108))) '(#x08000100 #xA0000000))
+  (check "  V0 (not kept), V8's two halves" (list (ctx #x110) (ctx #x190) (ctx #x198)) '(0 6 5))
+  (check "  fpcr, fpsr, tpidr" (list (wr32 (+ +t-ctx+ #x310)) (wr32 (+ +t-ctx+ #x314)) (ctx #x318))
+         '(#x03000000 #x10 #x7777))
+  (sched-wake it #x1234)
+  (check "GetThreadContext3 after its SVC returned" (gtc h) 0)
+  (check "  x0 (the SVC's result), V0, pc past the SVC" (list (ctx 0) (ctx #x110) (ctx #x100)) '(#x1234 9 #x08000104))
+  (check "SetThreadActivity 0" (sta h 0) 0)
+  (setf (aref *thr-state* me) thread-waiting)
+  (check "  the pick, with the caller waiting: the thread" (os-pick) it)
+  (setf (aref *thr-state* me) thread-ready)
+  (check "GetThreadContext3, the thread not paused" (gtc h) #xFA01)
+  (thread-exit it)
+  (check "SetThreadActivity of a thread that exited" (sta h 1) #xFA01)
+  (ww64 +t-ctx+ #xFFFF)
+  (check "GetThreadContext3 of a thread that exited: zeros" (list (gtc h) (ctx 0) (ctx #x100)) '(0 0 0))
+  ;; SynchronizePreemptionState (thread.c, core_synchronize): the halfword at 0x102 of the caller's TLS
+  (ww32 (+ (aref *k-tls* me) #x100) #x12340101)
+  (call #'svc-synchronize-preemption-state)
+  (check "SynchronizePreemptionState: the TLS's flag at 0x102 cleared" (wr32 (+ (aref *k-tls* me) #x100)) #x101)
+  ;; GetResourceLimit{Limit,Current,Peak}Value (svc.c, resource_limit) on GetInfo 9's handle
+  (setf (aref (a64-x (cpu0)) 1) 9 (aref (a64-x (cpu0)) 2) 0 (aref (a64-x (cpu0)) 3) 0)
+  (svc-get-info (cpu0))
+  (let ((rh (x 1)))
+    (flet ((lim (fn which) (list (call fn 0 rh which) (x 1))))
+      (check "the limits: memory, threads, events, transfer memories, sessions"
+             (loop for w below 5 collect (second (lim #'svc-get-resource-limit-limit-value w)))
+             (list (mib 3285) 96 800 256 64))
+      (check "the limit of resource 5" (first (lim #'svc-get-resource-limit-limit-value 5)) #xF001)
+      (check "the limit on a thread's handle" (call #'svc-get-resource-limit-limit-value 0 h 0) #xE401)
+      (check "the limit on the process's pseudo-handle" (call #'svc-get-resource-limit-limit-value 0 +t-self+ 0)
+             #xE401)
+      (check "the current values: memory, threads (the caller), events"
+             (loop for w below 3 collect (second (lim #'svc-get-resource-limit-current-value w)))
+             (list #x1108000 1 0))
+      (check "the peak values, the same"
+             (loop for w below 3 collect (second (lim #'svc-get-resource-limit-peak-value w)))
+             (list #x1108000 1 0)))))
 ;; GetSystemTick: the system counter, which does not go back
 (let* ((a (call #'svc-get-system-tick)) (b (call #'svc-get-system-tick)))
   (check "GetSystemTick twice: the second not less" (>= b a) t))

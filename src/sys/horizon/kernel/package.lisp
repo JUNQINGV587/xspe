@@ -27,6 +27,8 @@
     #:event-signaled-p #:event-unref
     #:handle-shmem #:shm-max #:shm-new #:shm-new-handle #:shm-at #:shm-unref
     #:handle-tmem #:tmem-max #:tmem-unref
+    ;; the memory map (vmem.lisp): the check of an IPC user buffer
+    #:vm-ipc-user-buffer
     ;; the SVCs (svc.lisp, dispatch.lisp)
     #:defsvc #:svc-dispatch
     ;; what the nn hooks (src/sys/horizon/nn) describe their functions with: the trap, the threads' handles,

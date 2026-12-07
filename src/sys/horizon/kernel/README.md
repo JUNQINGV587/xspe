@@ -17,7 +17,8 @@ on it (`boot.lisp`).
 | `thread.lisp` | the results, the threads beside the machinery's table (A64 registers, entry, stack, TLS, handle), the handles and their kinds (a thread, an IPC session), the policy hooks, the thread SVCs, a request that waits in the kernel (`request-park`: its SVC runs again when the wait ends, its reply written then); an SVC of 0x8000 or above goes to the nn hooks' trap (`hook-trap`, src/sys/horizon/nn) |
 | `sync.lisp` | mutexes and condition variables in guest memory, address arbitration, WaitSynchronization (on threads and events) |
 | `event.lisp` | events that the services keep and signal (kind `handle-event`), and the events of CreateEvent with their writable end (kind `handle-wevent`); SignalEvent, ClearEvent, ResetSignal. The machine's parameters fix the table (`+event-max+`, src/sys/horizon/params.lisp): each device's events at fixed slots from the boot on, then one slot for each handle and each service object, for the events a request makes |
-| `vmem.lisp` | the process's memory map: blocks of state, permission and attribute, from the boot's modules, main stack and TLS blocks; the account of the memory it uses (GetInfo 7 and 22); SetHeapSize, SetMemoryPermission, SetMemoryAttribute, QueryMemory; MapMemory and UnmapMemory (a copy); transfer memory (kind `handle-tmem`); OutputDebugString, of the bytes the map lets the program read. The map is a record only: the wide space has no permissions. It has 256 blocks at most, a limit of xspe, not of the console: a change past it answers OutOfResource, and the log names the limit and the change |
+| `vmem.lisp` | the process's memory map: blocks of state, permission and attribute, from the boot's modules, main stack and TLS blocks; the account of the memory it uses (GetInfo 7 and 22); SetHeapSize, SetMemoryPermission, SetMemoryAttribute, SetGpuMemoryAttribute, QueryMemory; MapMemory and UnmapMemory (a copy); MapPhysicalMemory and UnmapPhysicalMemory, in the alias region, in the account; the check of an IPC user buffer; transfer memory (kind `handle-tmem`); OutputDebugString, of the bytes the map lets the program read. The map is a record only: the wide space has no permissions. It has 256 blocks at most, a limit of xspe, not of the console: a change past it answers OutOfResource, and the log names the limit and the change |
+| `codemem.lisp` | the views of the process's own memory: MapProcessMemory and UnmapProcessMemory (SharedCode), MapProcessCodeMemory and UnmapProcessCodeMemory (AliasCode, with the table of code views that a part unmap cuts), SetProcessMemoryPermission; code memory (kind `handle-codemem`): CreateCodeMemory and ControlCodeMemory (the owner and the slave). Each view is a copy, written back at the unmap, as ScarletNX's without its alias pool |
 | `shmem.lisp` | shared memory that the services write and the program maps (kind `handle-shmem`), its bytes in a backing block (`+shm-base+`); MapSharedMemory, UnmapSharedMemory: mle copies the block to the mapping and back, hle makes the mapping a second view of the block (the `shm-alias` switch, core's `host-wmem-alias`, `src/core/mem.lisp`) |
 | `info.lisp` | GetInfo: each id and subtype that ScarletNX's `svc_mem.c` and `svc.c` answer, with the same values: the core and priority masks, the alias, heap, stack and ASLR regions, the total and the used memory, the NPDM's system resource size, its use and program id, the local region, the free thread count, the page size, the random entropy (11), the resource limit (9) and the current process (0xF0000001) as handles (kinds `handle-reslimit` and `handle-process`), the tick counts and IsSvcPermitted, from the machine's parameters (`params.lisp`: the Switch's or the Switch 2's); another id is InvalidEnumValue, said |
 | `dispatch.lisp` | the SVC dispatch, made from the `defsvc` forms |
@@ -26,19 +27,28 @@ on it (`boot.lisp`).
 The SVCs: CreateThread, StartThread, ExitThread, SleepThread (a sleep, or
 the three yields), GetThreadPriority, SetThreadPriority, GetCurrentProcessorNumber, GetSystemTick, GetThreadId (the ids from 0x50, the main thread first),
 GetProcessId (0x51), GetThreadCoreMask,
-SetThreadCoreMask, CloseHandle (of a thread or a session), ExitProcess, Break, ReturnFromException, ArbitrateLock,
+SetThreadCoreMask, SetThreadActivity and GetThreadContext3 (a pause:
+the deterministic mode does not pick a paused thread; in the host mode it
+waits at its next SVC, and the caller waits for that), SynchronizePreemptionState (the TLS's
+interrupt flag cleared), CloseHandle (of a thread or a session), ExitProcess, Break, ReturnFromException, ArbitrateLock,
 ArbitrateUnlock, WaitProcessWideKeyAtomic, SignalProcessWideKey,
 WaitForAddress, SignalToAddress, WaitSynchronization (on threads and
 events), CancelSynchronization, CreateEvent, SignalEvent, ClearEvent, ResetSignal, MapSharedMemory, UnmapSharedMemory,
-GetInfo (each id that ScarletNX answers), SetHeapSize,
-SetMemoryPermission, SetMemoryAttribute, QueryMemory, MapMemory, UnmapMemory,
-CreateTransferMemory, UnmapTransferMemory (NotImplemented, as ScarletNX), FlushEntireDataCache and FlushDataCache
-(nothing to do: guest memory is the host's), OutputDebugString (the
+GetInfo (each id that ScarletNX answers), GetResourceLimitLimitValue,
+GetResourceLimitCurrentValue and GetResourceLimitPeakValue (`info.lisp`), SetHeapSize,
+SetMemoryPermission, SetMemoryAttribute, SetGpuMemoryAttribute, QueryMemory, MapMemory, UnmapMemory,
+MapPhysicalMemory, UnmapPhysicalMemory, MapProcessMemory, UnmapProcessMemory,
+SetProcessMemoryPermission, MapProcessCodeMemory, UnmapProcessCodeMemory,
+CreateCodeMemory, ControlCodeMemory,
+CreateTransferMemory, UnmapTransferMemory (NotImplemented, as ScarletNX), FlushEntireDataCache, FlushDataCache,
+InvalidateProcessDataCache, StoreProcessDataCache and FlushProcessDataCache
+(nothing to do: guest memory is the host's), KernelDebug and ChangeKernelTraceState (nothing), OutputDebugString (the
 text in the log, through the staging area). Their
 checks, results and their order are ScarletNX's (`svc.c`, `sync.c`, ported
 from Eden), with the process's defaults before an NPDM says: cores 0-3,
 priorities 4-63. IPC (src/sys/horizon/ipc, with the services of src/sys/horizon/service,
-loaded inside this area before `dispatch.lisp`) adds ConnectToNamedPort and SendSyncRequest; its sessions
+loaded inside this area before `dispatch.lisp`) adds ConnectToNamedPort, SendSyncRequest and
+SendSyncRequestWithUserBuffer; its sessions
 are handles of the kind `handle-session`, and CloseHandle frees one
 (`handle-closed`, which the IPC area defines again).
 
@@ -72,7 +82,9 @@ moves to an idle core of its mask, and a mutex's owner runs at its waiter's
 priority, then at its own after the handover.
 `horizon_vmem` calls the memory SVCs and OutputDebugString on a thread's
 registers, on a map with a module, the main stack and the TLS blocks, each
-answer against ScarletNX's. `horizon_kobj` calls the SVCs of events and shared memory on a thread's
+answer against ScarletNX's; then the physical memory, the GPU's attributes,
+an IPC user buffer, the views of the process's memory and code memory, the
+pause and the context of a second thread, and the resource limit's values. `horizon_kobj` calls the SVCs of events and shared memory on a thread's
 registers: the waits, the clears, the maps and their refusals; then the
 event table's size, a device's event that an unref does not free, and a
 handle table full of events with slots still free. `horizon_kobj_hle` runs

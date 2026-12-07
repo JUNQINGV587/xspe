@@ -88,13 +88,33 @@
 ;;;;     permission and is Locked while the object lives, and its last
 ;;;;     handle's close makes it RW with no attribute again (tmem_destroy).
 ;;;;
-;;;; A shared memory that the program maps is Shared memory with its
-;;;; permission until the unmap (shmem.lisp).
+;;;;   * MapPhysicalMemory (0x2C) and UnmapPhysicalMemory (0x2D), as
+;;;;     svc_mem.c's check_physical and mem.c's mem_map_physical and
+;;;;     mem_unmap_physical: an address off a page, InvalidAddress; a size
+;;;;     of 0 or not of whole pages, InvalidSize; a range that wraps,
+;;;;     InvalidMemoryRegion; an NPDM with no system resource, InvalidState;
+;;;;     a range not in the alias region, InvalidMemoryRegion. The map: a
+;;;;     block of the range that is neither free nor Normal,
+;;;;     InvalidCurrentMemory; more free pages than the account leaves
+;;;;     beside the heap and the pages mapped before, LimitReached; then
+;;;;     the free pages are Normal RW, and the account has them. The unmap:
+;;;;     a block that is neither free nor Normal with no attribute,
+;;;;     InvalidCurrentMemory; then the range is free and reads as zero, and
+;;;;     the account has its pages no more.
+;;;;   * SetGpuMemoryAttribute (0x80, svc_set_gpu_mem_attr): the range's
+;;;;     checks; a MASK that does not hold ATTR, or names more than
+;;;;     GpuSharable and GpuShared, InvalidCombination; a range out of the
+;;;;     space, or a block in it whose state may not change its attribute or
+;;;;     that has another attribute than those and SetMemoryAttribute's,
+;;;;     InvalidCurrentMemory. The attributes of MASK then become ATTR's.
 ;;;;
-;;;; Not done yet: the physical memory SVCs, MapTransferMemory, code
-;;;; memory, the IPC and device references, the region
-;;;; checks of shared memory, and xspe's own blocks in the space (the nn
-;;;; hooks', the shared memories' backing), which the map says are free.
+;;;; A shared memory that the program maps is Shared memory with its
+;;;; permission until the unmap (shmem.lisp). Code memory and the views of
+;;;; the process's memory are codemem.lisp's.
+;;;;
+;;;; Not done yet: MapTransferMemory, the IPC and device references, the
+;;;; region checks of shared memory, and xspe's own blocks in the space (the
+;;;; nn hooks', the shared memories' backing), which the map says are free.
 
 (in-package :sys.horizon.kernel)
 
@@ -121,6 +141,7 @@
 (defconstant ma-locked 1)
 (defconstant ma-set-mask #x18)                ; Uncached and PermissionLocked: what SetMemoryAttribute sets
 (defconstant ma-gpu-sharable #x20)
+(defconstant ma-gpu-shared #x40)
 (defconstant ma-all #xFF)
 
 (defconstant rc-out-of-memory #xD001)          ; 104
@@ -142,7 +163,7 @@
          (type (simple-array (unsigned-byte 32) (256)) *vm-state*)
          (type (simple-array (unsigned-byte 8) (256)) *vm-perm* *vm-attr*)
          (type (unsigned-byte 32) *vm-count* *vm-said-full*)
-         (type (unsigned-byte 64) *vm-code* *vm-stack* *vm-heap*))
+         (type (unsigned-byte 64) *vm-code* *vm-stack* *vm-heap* *vm-phys*))
 (defparameter *vm-addr* (make-array 256 :element-type '(unsigned-byte 64) :initial-element 0))
 (defparameter *vm-state* (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *vm-perm* (make-array 256 :element-type '(unsigned-byte 8) :initial-element 0))
@@ -152,11 +173,12 @@
 (defparameter *vm-code* 0)       ; the account: the modules' bytes
 (defparameter *vm-stack* 0)      ; the main thread's stack
 (defparameter *vm-heap* 0)       ; the heap's size (SetHeapSize)
+(defparameter *vm-phys* 0)       ; the pages MapPhysicalMemory mapped (mem.c's g_phys_mapped)
 
 (defun vm-reset ()
   "the whole space one free block, the account empty"
   (setf (aref *vm-addr* 0) 0 (aref *vm-state* 0) ms-free (aref *vm-perm* 0) perm-none (aref *vm-attr* 0) 0)
-  (setq *vm-count* 1 *vm-code* 0 *vm-stack* 0 *vm-heap* 0 *vm-said-full* 0)
+  (setq *vm-count* 1 *vm-code* 0 *vm-stack* 0 *vm-heap* 0 *vm-phys* 0 *vm-said-full* 0)
   nil)
 
 (defun vm-end (i)
@@ -262,6 +284,17 @@
          (= ok 1))))
 
 ;; the bytes of [A, A + N) that the program can read, from A on: mapped, with R
+(defun vm-mapped (a size)
+  "[A, A + SIZE) is in the space and mapped, whatever its permission (mem.c's mem_user_mapped)"
+  (declare (type (unsigned-byte 64) a size))
+  (and (vm-in-space a size)
+       (let ((i (vm-index a)) (end (+ a size)) (ok 1))
+         (declare (type (unsigned-byte 32) i ok) (type (unsigned-byte 64) end))
+         (loop while (and (= ok 1) (< i *vm-count*) (< (aref *vm-addr* i) end)) do
+           (when (or (= (aref *vm-state* i) ms-free) (= (aref *vm-state* i) ms-inaccessible)) (setq ok 0))
+           (setq i (+ i 1)))
+         (= ok 1))))
+
 (defun vm-readable-len (a n)
   (declare (type (unsigned-byte 64) a n))
   (if (or (>= a +as-end+) (= n 0))
@@ -306,8 +339,8 @@
   nil)
 
 (defun vm-used ()
-  "the memory the process uses: its modules, its main stack, its heap, its system resource"
-  (+ *vm-code* *vm-stack* *vm-heap* *npdm-sysres*))
+  "the memory the process uses: its modules, its main stack, its heap, its physical memory, its system resource"
+  (+ *vm-code* *vm-stack* *vm-heap* *vm-phys* *npdm-sysres*))
 
 (defun vm-total ()
   "the total memory: the application pool, at most the heap region (info.lisp's GetInfo 6)"
@@ -315,17 +348,22 @@
 
 ;;; ---- the heap ----------------------------------------------------------------------------------
 
+(defun vm-budget ()
+  "what the heap and the physical memory may use between them (svc_mem.c's heap_budget)"
+  (let ((fixed (+ *vm-code* *vm-stack* *npdm-sysres*)) (total (vm-total)))
+    (declare (type (unsigned-byte 64) fixed total))
+    (if (< fixed total) (- total fixed) 0)))
+
 (defun vm-heap-set (size)
   "the heap SIZE bytes from the heap region's base (mem_heap_set) -> the result"
   (declare (type (unsigned-byte 64) size))
-  (let* ((cur *vm-heap*) (fixed (+ *vm-code* *vm-stack* *npdm-sysres*)) (total (vm-total))
-         (budget (if (< fixed total) (- total fixed) 0)))
-    (declare (type (unsigned-byte 64) cur fixed total budget))
+  (let ((cur *vm-heap*) (budget (vm-budget)))
+    (declare (type (unsigned-byte 64) cur budget))
     (cond ((= size cur) rc-ok)
           ((> size cur)
            (let ((a (+ +heap-region-base+ cur)) (grow (- size cur)))
              (declare (type (unsigned-byte 64) a grow))
-             (cond ((> size budget) rc-limit-reached)
+             (cond ((or (> size budget) (> *vm-phys* (- budget size))) rc-limit-reached)
                    ((not (vm-range-ok a grow ms-free 0 perm-any 0 0)) rc-invalid-current-memory)
                    ((= (vm-change a grow 7 ms-normal perm-rw ma-all 0) 0) rc-out-of-resource)
                    (t (setq *vm-heap* size) rc-ok))))
@@ -452,6 +490,143 @@
            (vm-change src-address size 6 0 perm-none ma-locked ma-locked)
            rc-out-of-resource)
           (t (vm-copy dst-address src-address size) (host-wmem-zero dst-address size) rc-ok))))
+
+;; a view of [SRC, SRC + SIZE) at DST, which must be free: the state STATE and the permission PERM, its bytes a copy
+;; of SRC's, as ScarletNX's mem.c (mem_alias_map) makes it without its alias pool -> the result
+(defun vm-view (dst src size state perm)
+  (declare (type (unsigned-byte 64) dst src size) (type (unsigned-byte 32) state perm))
+  (cond ((not (vm-range-ok dst size ms-free 0 perm-any 0 0)) rc-invalid-current-memory)
+        ((= (vm-change dst size 7 state perm ma-all 0) 0) rc-out-of-resource)
+        (t (vm-copy src dst size) rc-ok)))
+
+;; the view at [DST, DST + SIZE) goes: its bytes to BACK first (0: nowhere), then DST is free and reads as zero
+;; (mem.c's mem_alias_unmap) -> the result
+(defun vm-unview (dst size back)
+  (declare (type (unsigned-byte 64) dst size back))
+  (if (= (vm-change dst size 7 ms-free perm-none ma-all 0) 0)
+      rc-out-of-resource
+      (progn (when (/= back 0) (vm-copy dst back size))
+             (host-wmem-zero dst size)
+             rc-ok)))
+
+;;; ---- physical memory ---------------------------------------------------------------------------
+
+(defun vm-physical-check (a size)
+  "MapPhysicalMemory's and UnmapPhysicalMemory's checks (svc_mem.c's check_physical) -> the result"
+  (declare (type (unsigned-byte 64) a size))
+  (cond ((/= (logand a +page-mask+) 0) rc-invalid-address)
+        ((or (= size 0) (/= (logand size +page-mask+) 0)) rc-invalid-size)
+        ((<= (wrap 64 (+ a size)) a) rc-invalid-memory-region)
+        ((= *npdm-sysres* 0) rc-invalid-state)
+        ((not (vm-in-region a size +alias-region-base+ +alias-region-size+)) rc-invalid-memory-region)
+        (t rc-ok)))
+
+(defun vm-physical-fill (a end)
+  "each free block of [A, END) Normal RW, its pages in the account -> the result: OutOfResource when the table
+   is full (the blocks before it stay mapped, and counted)"
+  (declare (type (unsigned-byte 64) a end))
+  (let ((at a) (r rc-ok))
+    (declare (type (unsigned-byte 64) at) (type (unsigned-byte 32) r))
+    (loop while (and (< at end) (= r rc-ok)) do
+      (let* ((i (vm-index at)) (hi (min end (vm-end i))))
+        (declare (type (unsigned-byte 32) i) (type (unsigned-byte 64) hi))
+        (when (= (aref *vm-state* i) ms-free)
+          (if (= (vm-change at (- hi at) 7 ms-normal perm-rw ma-all 0) 0)
+              (setq r rc-out-of-resource)
+              (setq *vm-phys* (+ *vm-phys* (- hi at)))))
+        (setq at hi)))
+    r))
+
+;; svcMapPhysicalMemory (mem.c's mem_map_physical): the free pages of the range become Normal RW, charged once; a
+;; page already Normal stays as it is
+(defsvc map-physical-memory
+  (let ((r (vm-physical-check address size)))
+    (declare (type (unsigned-byte 32) r))
+    (if (/= r rc-ok)
+        r
+        (let ((i (vm-index address)) (end (+ address size)) (add 0) (budget (vm-budget)))
+          (declare (type (unsigned-byte 32) i) (type (unsigned-byte 64) end add budget))
+          (loop while (and (= r rc-ok) (< i *vm-count*) (< (aref *vm-addr* i) end)) do
+            (let ((lo (max address (aref *vm-addr* i))) (hi (min end (vm-end i))))
+              (declare (type (unsigned-byte 64) lo hi))
+              (cond ((= (aref *vm-state* i) ms-free) (setq add (+ add (- hi lo))))
+                    ((/= (aref *vm-state* i) ms-normal) (setq r rc-invalid-current-memory))))
+            (setq i (+ i 1)))
+          (cond ((/= r rc-ok) r)
+                ((= add 0) rc-ok)
+                ((or (> add budget) (> *vm-heap* (- budget add)) (> *vm-phys* (- budget add *vm-heap*)))
+                 rc-limit-reached)
+                (t (vm-physical-fill address end)))))))
+
+;; svcUnmapPhysicalMemory (mem.c's mem_unmap_physical): each mapped page of the range Normal with no attribute (its
+;; permission may have changed), free pages allowed; nothing changes when one is not
+(defsvc unmap-physical-memory
+  (let ((r (vm-physical-check address size)))
+    (declare (type (unsigned-byte 32) r))
+    (if (/= r rc-ok)
+        r
+        (let ((i (vm-index address)) (end (+ address size)) (freed 0))
+          (declare (type (unsigned-byte 32) i) (type (unsigned-byte 64) end freed))
+          (loop while (and (= r rc-ok) (< i *vm-count*) (< (aref *vm-addr* i) end)) do
+            (let ((lo (max address (aref *vm-addr* i))) (hi (min end (vm-end i))))
+              (declare (type (unsigned-byte 64) lo hi))
+              (unless (= (aref *vm-state* i) ms-free)
+                (if (or (/= (aref *vm-state* i) ms-normal) (/= (aref *vm-attr* i) 0))
+                    (setq r rc-invalid-current-memory)
+                    (setq freed (+ freed (- hi lo))))))
+            (setq i (+ i 1)))
+          (cond ((/= r rc-ok) r)
+                (t
+                 ;; the mapped pages read as zero once they go; the free ones do already
+                 (let ((at address))
+                   (declare (type (unsigned-byte 64) at))
+                   (loop while (< at end) do
+                     (let* ((k (vm-index at)) (hi (min end (vm-end k))))
+                       (declare (type (unsigned-byte 32) k) (type (unsigned-byte 64) hi))
+                       (unless (= (aref *vm-state* k) ms-free) (host-wmem-zero at (- hi at)))
+                       (setq at hi))))
+                 (if (= (vm-change address size 7 ms-free perm-none ma-all 0) 0)
+                     rc-out-of-resource
+                     (progn (setq *vm-phys* (if (< freed *vm-phys*) (- *vm-phys* freed) 0))
+                            rc-ok))))))))
+
+;;; ---- the GPU's attributes ----------------------------------------------------------------------
+
+;; svcSetGpuMemoryAttribute (svc_mem.c's svc_set_gpu_mem_attr): GpuSharable and GpuShared on memory that is mapped,
+;; apart from SetMemoryAttribute's two
+(defsvc set-gpu-memory-attribute
+  (let ((r (shm-check-range address size)) (gpu (logior ma-gpu-sharable ma-gpu-shared)))
+    (declare (type (unsigned-byte 32) r gpu))
+    (cond ((/= r rc-ok) r)
+          ((or (/= (logior mask attr) mask) (/= (logior mask gpu) gpu)) rc-invalid-combination)
+          ((or (not (vm-in-space address size))
+               (not (vm-range-ok address size 0 msf-can-change-attr perm-any
+                                 (logand (lognot (logior ma-set-mask gpu)) ma-all) 0)))
+           rc-invalid-current-memory)
+          ((= (vm-change address size vm-set-attr 0 0 mask attr) 0) rc-out-of-resource)
+          (t rc-ok))))
+
+;;; ---- IPC's user buffers ------------------------------------------------------------------------
+
+(defconstant msf-can-ipc-user-buffer #x200000)
+
+(defun vm-ipc-user-buffer (a size)
+  "SendSyncRequestWithUserBuffer's buffer, as ScarletNX's ipc.c (ipc_user_buffer) checks it -> the result: an
+   address off a page, InvalidAddress; a size of 0 or not of whole pages, InvalidSize; a range out of the space,
+   or blocks that are not all of the first one's state and permission, with no attribute, of a state that allows
+   IPC user buffers, RW, InvalidCurrentMemory"
+  (declare (type (unsigned-byte 64) a size))
+  (cond ((/= (logand a +page-mask+) 0) rc-invalid-address)
+        ((or (= size 0) (/= (logand size +page-mask+) 0)) rc-invalid-size)
+        ((not (vm-in-space a size)) rc-invalid-current-memory)
+        (t (let* ((i (vm-index a)) (state (aref *vm-state* i)) (perm (aref *vm-perm* i)) (end (+ a size)) (ok 1))
+             (declare (type (unsigned-byte 32) i state perm ok) (type (unsigned-byte 64) end))
+             (loop while (and (= ok 1) (< i *vm-count*) (< (aref *vm-addr* i) end)) do
+               (when (or (/= (aref *vm-state* i) state) (/= (aref *vm-perm* i) perm) (/= (aref *vm-attr* i) 0)
+                         (= (logand state msf-can-ipc-user-buffer) 0) (/= perm perm-rw))
+                 (setq ok 0))
+               (setq i (+ i 1)))
+             (if (= ok 1) rc-ok rc-invalid-current-memory)))))
 
 ;;; ---- transfer memory ---------------------------------------------------------------------------
 

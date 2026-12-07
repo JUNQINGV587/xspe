@@ -215,3 +215,44 @@
   (if (or (info-process-handle-p process-handle) (/= (thread-handle process-handle) thread-max))
       (progn (setq out-process-id #x51) rc-ok)
       rc-invalid-handle))
+
+;;; The resource limit's values (GetResourceLimitLimitValue 0x30, GetResourceLimitCurrentValue 0x31,
+;;; GetResourceLimitPeakValue 0x37), as [SCARLETNX] svc.c (resource_limit) answers them: a resource past 4
+;;; (Session) is InvalidEnumValue, then a handle that GetInfo 9 did not give is InvalidHandle. The
+;;; limits: the total memory (GetInfo 6), 96 threads, 800 events, 256 transfer memories, 64 sessions. The current
+;;; and the peak values are the same: the memory the process uses (GetInfo 7), the live threads, and 0 for the
+;;; counts that are not kept.
+
+(defun reslimit-check (h which)
+  (declare (type (unsigned-byte 32) h which))
+  (cond ((> which 4) rc-invalid-enum-value)
+        ((= (handle-object h handle-reslimit) handle-none) rc-invalid-handle)
+        (t rc-ok)))
+
+(defun reslimit-value (which limit)
+  "the value of resource WHICH (0 to 4): its limit when LIMIT is 1, else its use"
+  (declare (type (unsigned-byte 32) which limit))
+  (if (= limit 1)
+      (case which (0 (vm-total)) (1 +thread-limit+) (2 800) (3 256) (t 64))
+      (case which (0 (vm-used)) (1 (info-live-threads)) (t 0))))
+
+;; svcGetResourceLimitLimitValue
+(defsvc get-resource-limit-limit-value
+  (let ((r (reslimit-check resource-limit-handle which)))
+    (declare (type (unsigned-byte 32) r))
+    (when (= r rc-ok) (setq out-limit-value (sext 64 (reslimit-value which 1))))
+    r))
+
+;; svcGetResourceLimitCurrentValue
+(defsvc get-resource-limit-current-value
+  (let ((r (reslimit-check resource-limit-handle which)))
+    (declare (type (unsigned-byte 32) r))
+    (when (= r rc-ok) (setq out-current-value (sext 64 (reslimit-value which 0))))
+    r))
+
+;; svcGetResourceLimitPeakValue
+(defsvc get-resource-limit-peak-value
+  (let ((r (reslimit-check resource-limit-handle which)))
+    (declare (type (unsigned-byte 32) r))
+    (when (= r rc-ok) (setq out-peak-value (sext 64 (reslimit-value which 0))))
+    r))
