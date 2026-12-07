@@ -39,10 +39,20 @@
 ;;;; registers as halves (PROVE-PPU-I386), so a wrong identity here is
 ;;;; refuted, not emitted.
 ;;;;
-;;;; Not covered this round (the interpreter runs them, called from the
-;;;; block): the FPU and VMX (no FPR or VR file in the pair), a write of a
-;;;; 64-bit slot's high word (mtlr, mtctr, branches), 64-bit products and
-;;;; quotients, carries of 64-bit sums (XER[CA]) and overflow (OE = 1).
+;;;; Covered: the branches (b, bc with CTR's decrement, bclr, bcctr, the
+;;;; link forms: npc, LR and CTR are 32-bit, below), the record forms (CR0
+;;;; from the result and XER[SO]), the carries of 32-bit sums (XER[CA]:
+;;;; addc, adde, addic, addic., subfc, subfe, subfic, addze, addme, subfze,
+;;;; subfme) and srawi's, mullw, mulhw and mulhwu (IMUL's and MUL's EDX:
+;;;; i386.lisp's (:out form EDX)), slw and srw (a count of 0 to 63 in CL),
+;;;; mfspr and mtspr of LR and CTR.
+;;;;
+;;;; Not covered (the interpreter runs them, called from the block): the
+;;;; FPU and VMX (no FPR or VR file in the pair); 64-bit products,
+;;;; quotients and shifts (mulld, mulhd, divw, sld, srd, srad, sradi), whose
+;;;; high half no plan describes yet; sraw (its count and carry); mfspr and
+;;;; mtspr of XER (XER's high word is no plan's); mfcr and mtcrf (mfocrf,
+;;;; mtocrf: no variant splits); addic. needs 7 temporaries, the map has 6.
 
 (in-package :isel)
 
@@ -56,6 +66,18 @@
 
   (defun ppu-i386-slot-width (s)
     (or (cdr (find s *ppu-i386-slots* :key #'car :test #'core::same-name-p)) 64))
+
+  ;; THE PS3'S CODE ADDRESSES ARE 32 BITS. The PS3's effective addresses (its HLE's: lv2 maps a
+  ;; process's memory below 4 GiB, src/sys/ps3) are 32 bits, so the slots that hold a code address,
+  ;; npc, LR and CTR (a branch's target, bcctr's), have a high word of 0 on this pair: their plans write
+  ;; and read the low word only, and the proofs take the high word as 0. A fact of the PS3 pair, not of
+  ;; the recompiler (the x86-64 pair, ppcx86.lisp, keeps the 64 bits). CTR as a loop count (bc's
+  ;; decrement) is the low word's: a count below 2^32, as the PS3's 32-bit code keeps it.
+  (defparameter *ppu-i386-addr-slots* '("NPC" "LR" "CTR")
+    "the 64-bit slots whose high word this pair takes as 0 (above)")
+
+  (defun ppu-i386-addr-slot-p (s)
+    (member (symbol-name s) *ppu-i386-addr-slots* :test #'string=))
 
   (defun ppu-i386-hi-slot (s)
     "the leaf of the high word of the 64-bit slot S: a place no emitter loads (the plans may not read it)"
@@ -89,6 +111,8 @@
                              (ash (logand ,(second x) (- (ash 1 ,n) 1)) ,p))))
                  ((and (eq (car x) '+) (> (length x) 3))
                   (ppu-i386-bits `(+ (+ ,(second x) ,(third x)) ,@(cdddr x))))
+                 ((and (eq (car x) '-) (> (length x) 3))
+                  (ppu-i386-bits `(- (- ,(second x) ,(third x)) ,@(cdddr x))))
                  ;; a halfword's bytes swapped, of a 32-bit half: the word's, shifted down (BSWAP, SHR
                  ;; 16): its high halfword is the low one's bytes swapped
                  ((and (eq (car x) 'bswap) (eql (second x) 16)
@@ -242,7 +266,7 @@
                  ((and (consp x) (eq (car x) :reg))
                   (list `(wrap 32 ,x) `(wrap 32 (:reg (+ 32 ,(second x))))))
                  ((and (consp x) (eq (car x) :slot))
-                  (if (<= (ppu-i386-slot-width (second x)) 32)
+                  (if (or (<= (ppu-i386-slot-width (second x)) 32) (ppu-i386-addr-slot-p (second x)))
                       (list x 0)
                       (list `(wrap 32 ,x) (ppu-i386-hi-slot (second x)))))
                  ((static-p x)
@@ -283,11 +307,46 @@
                     (when (and a b)
                       (list (w `(- ,(w (first a)) ,(w (first b))))
                             (w `(- ,(w (second a)) ,(w (second b)) (b2i (< ,(w (first a)) ,(w (first b))))))))))
-                 ;; a product: its low half is the halves' low product; its high half is not described
-                 ;; on this host yet (MUL's EDX is no tile of i386.lisp)
+                 ;; a product: its low half is the halves' low product; of two values of 32 bits both
+                 ;; signed or both unsigned, its high half is the high half of the 32 x 32 product
+                 ;; (IMUL's or MUL's EDX: i386.lisp's (:out form EDX)); else no plan's
                  ((and (eq (car x) '*) (= (length x) 3))
-                  (let ((a (split (second x))) (b (split (third x))))
-                    (and a b (list (w `(* ,(w (first a)) ,(w (first b)))) '(:none)))))
+                  (let ((a (split (second x))) (b (split (third x)))
+                        (na (narrow (second x))) (nb (narrow (third x))))
+                    (and a b
+                         (let ((lo (w `(* ,(w (first a)) ,(w (first b))))))
+                           (list lo
+                                 (cond ((and (member na '(:sext :both)) (member nb '(:sext :both))
+                                             (or (eq na :sext) (eq nb :sext)))
+                                        (w `(ash (wrap 64 (* (sext 32 ,(w (first a))) (sext 32 ,(w (first b))))) -32)))
+                                       ((and (member na '(:zext :both)) (member nb '(:zext :both)))
+                                        (w `(ash (* ,(w (first a)) ,(w (first b))) -32)))
+                                       (t '(:none))))))))
+                 ;; a 32-bit value shifted by a count in a register (SLW, SRW: 0 to 63): SHL or SHR by
+                 ;; CL, which takes the count's low 5 bits, and 0 for a count of 32 or more (the mask of
+                 ;; the count's bit 5); its high half is no plan's (the guests' writes take the low)
+                 ((and (eq (car x) 'ash) (not (static-p (third x)))
+                       (let ((wy (uwidth (second x)))) (and wy (<= wy 32)))
+                       (let ((n (if (and (consp (third x)) (eq (car (third x)) '-) (= (length (third x)) 2))
+                                    (second (third x)) (third x))))
+                         (multiple-value-bind (lo hi) (const-range n) (and lo (>= lo 0) (< hi 64)))))
+                  (let* ((right (and (consp (third x)) (eq (car (third x)) '-) (= (length (third x)) 2)))
+                         (n (if right (second (third x)) (third x)))
+                         (a (split (second x))) (c (split n)))
+                    (when (and a c)
+                      (let ((cnt `(logand ,(w (first c)) 31)))
+                        (list (w `(logand ,(w `(ash ,(w (first a)) ,(if right `(- ,cnt) cnt)))
+                                          ,(w `(- 0 (b2i (< ,(w (first c)) 32))))))
+                              (if right 0 '(:none)))))))
+                 ;; a 32-bit signed value shifted right by 0 to 31: SAR of its low half, the high half
+                 ;; its sign (SRAWI)
+                 ((and (eq (car x) 'ash) (static-p (third x)) (consp (second x)) (eq (car (second x)) 'sext)
+                       (integerp (second (second x))) (<= (second (second x)) 32)
+                       (multiple-value-bind (lo hi) (const-range (third x)) (and lo (>= lo -31) (<= hi 0))))
+                  (let ((a (split (second x))))
+                    (when a
+                      (let ((lo (w `(ash (sext 32 ,(w (first a))) ,(third x)))))
+                        (list lo (w `(ash (sext 32 ,lo) -31)))))))
                  ((and (eq (car x) 'ash) (static-p (third x)))
                   (let* ((k (third x)) (y (second x))
                          (signed (and (consp y) (eq (car y) 'sext)))
@@ -312,6 +371,20 @@
                                          (w `(logior (ash ,al ,k) (ash ,ah (+ 32 ,k)))) (w `(ash ,h (+ 32 ,k))))
                                   (case4 (w `(logior (ash ,ah ,k) (ash ,al (- ,k 32)))) (w `(ash ,al (- ,k 32)))
                                          (w `(ash ,h ,k)) (w `(ash ,h -32))))))))))
+                 ;; a carry out of an n-bit sum (XER[CA]): the unsigned compare of the sum with an
+                 ;; addend [HD13] 2-16, and with a carry in (0 or 1) the carry of either of the two
+                 ;; sums (they cannot both carry); a signed overflow: the sign of (a ^ s) & (b ^ s)
+                 ;; [HD13] 2-13
+                 ((and (eq (car x) 'carry-out) (member (second x) '(32 64)))
+                  (destructuring-bind (n a b &optional (c 0)) (cdr x)
+                    (let* ((a1 `(wrap ,n ,a)) (s1 `(wrap ,n (+ ,a1 (wrap ,n ,b)))))
+                      (split (if (eql c 0)
+                                 `(b2i (< ,s1 ,a1))
+                                 `(logior (b2i (< ,s1 ,a1)) (b2i (< (wrap ,n (+ ,s1 ,c)) ,s1))))))))
+                 ((and (eq (car x) 'add-overflow) (member (second x) '(32 64)))
+                  (destructuring-bind (n a b &optional (c 0)) (cdr x)
+                    (let ((s `(wrap ,n (+ ,a ,b ,c))))
+                      (split `(bit-at (logand (logxor (wrap ,n ,a) ,s) (logxor (wrap ,n ,b) ,s)) ,(- n 1))))))
                  ((eq (car x) 'b2i)
                   (let ((c (bool (second x)))) (and c (list c 0))))
                  ((and (eq (car x) 'if) (= (length x) 4))
@@ -391,7 +464,8 @@
              (setq halves (ppu-i386-split v))
              (unless (and halves (not (ppu-i386-none-p (first halves)))) (return nil))
              ;; a slot of 64 bits: native where its high word is what it was
-             (unless (or (<= (third target) 32)
+             ;; (a code address's slot: its low word only, the PS3's 32-bit addresses, above)
+             (unless (or (<= (third target) 32) (ppu-i386-addr-slot-p (second target))
                          (equal (second halves) (ppu-i386-hi-slot (second target))))
                (return nil))
              (push (cons target (ppu-i386-normal `(wrap 32 ,(first halves)) insn)) out))
@@ -418,9 +492,32 @@
     "X with its tests of constants decided and the choices they make taken"
     (cond ((atom x) x)
           ((eq (car x) 'quote) x)
+          ((and (member (car x) '(1- 1+)) (= (length x) 2))
+           (ppu-i386-fold `(,(if (eq (car x) '1-) '- '+) ,(second x) 1)))
+          ;; a nonnegative static value shifted right past its bits: 0 (SRAWI's mask of the high word)
+          ((and (eq (car x) 'ash) (integerp (third x)) (< (third x) 0) (static-p (second x))
+                (multiple-value-bind (lo hi) (const-range (ppu-i386-fold (second x)))
+                  (and lo (>= lo 0) (< hi (ash 1 (- (third x)))))))
+           0)
+          ;; a static value its range gives exactly
+          ((and (static-p x) (not (eq (car x) 'quote))
+                (multiple-value-bind (lo hi) (const-range x) (and lo (= lo hi))))
+           (const-range x))
           (t (let ((x (cons (car x) (mapcar #'ppu-i386-fold (cdr x)))))
                (cond ((and (eq (car x) '=) (= (length x) 3) (integerp (second x)) (integerp (third x)))
                       (= (second x) (third x)))
+                     ;; a comparison of a field with a constant its range decides (SRAWI's SH >= 64)
+                     ((and (member (car x) '(< <= > >=)) (= (length x) 3) (static-p (second x)) (static-p (third x))
+                           (const-range (second x)) (const-range (third x)))
+                      (multiple-value-bind (l1 h1) (const-range (second x))
+                        (multiple-value-bind (l2 h2) (const-range (third x))
+                          (cond ((and (funcall (car x) l1 l2) (funcall (car x) l1 h2)
+                                      (funcall (car x) h1 l2) (funcall (car x) h1 h2))
+                                 t)
+                                ((not (or (funcall (car x) l1 l2) (funcall (car x) l1 h2)
+                                          (funcall (car x) h1 l2) (funcall (car x) h1 h2)))
+                                 nil)
+                                (t x)))))
                      ((and (eq (car x) 'if) (= (length x) 4) (member (second x) '(t nil)))
                       (if (second x) (third x) (fourth x)))
                      (t x))))))
@@ -428,26 +525,71 @@
   (defun ppu-i386-choices (insn items)
     "ITEMS (the front's: (assume effects guards) ...) with each one-bit field that a write tests and
      the assumption does not give (CMP's L: a 64-bit or a 32-bit compare) given, 0 and 1: an item each,
-     its writes of one width (the pair's tiles have no choice of a field's value inside a write)"
+     its writes of one width (the pair's tiles have no choice of a field's value inside a write); and
+     each bit of a wider field a write tests (BC's BO: decrement CTR, test it, test a CR bit) the same
+     way, as a guard of the variant (its assumption is of whole fields)"
     (let ((widths (guest-field-widths 'isa.ppc::ppu insn)))
       (labels ((tested (x acc)
                  (cond ((atom x) acc)
                        ((and (eq (car x) '=) (= (length x) 3) (symbolp (second x))
                              (eql (cdr (assoc (second x) widths)) 1) (integerp (third x)))
                         (adjoin (second x) acc))
-                       (t (tested (cdr x) (tested (car x) acc))))))
-        (loop for item in items
-              append (destructuring-bind (assume effects &rest more) item
-                       (let ((f (find-if-not (lambda (f) (assoc f assume)) (tested effects nil))))
-                         (if (null f)
-                             (list item)
-                             (ppu-i386-choices
-                              insn
-                              (loop for v in '(0 1)
-                                    collect (list* (cons (cons f v) assume)
-                                                  (mapcar (lambda (e) (cons (car e) (ppu-i386-fold (subst v f (cdr e)))))
-                                                          effects)
-                                                  more))))))))))
+                       (t (tested (cdr x) (tested (car x) acc)))))
+               (bit-tested (x)
+                 ;; a (bit-at F k) of a field F wider than a bit, K a constant
+                 (cond ((atom x) nil)
+                       ((and (eq (car x) 'bit-at) (symbolp (second x))
+                             (let ((w (cdr (assoc (second x) widths)))) (and w (> w 1)))
+                             (integerp (simp (third x))))
+                        x)
+                       (t (or (bit-tested (car x)) (bit-tested (cdr x))))))
+               (if-tested (x)
+                 ;; the test of a static choice that names a field (MFSPR's SPR), not the pc
+                 (cond ((atom x) nil)
+                       ((and (eq (car x) 'if) (= (length x) 4) (consp (second x)) (static-p (second x))
+                             (not (member 'pc (flatten-leaves (second x)) :test #'core::same-name-p))
+                             (intersection (flatten-leaves (second x)) (mapcar #'car widths)))
+                        (second x))
+                       (t (or (if-tested (car x)) (if-tested (cdr x))))))
+               (flatten-leaves (x)
+                 (cond ((symbolp x) (list x)) ((atom x) nil)
+                       (t (append (flatten-leaves (car x)) (flatten-leaves (cdr x))))))
+               (given (effects test v)
+                 (mapcar (lambda (e) (cons (car e) (ppu-i386-fold (subst v test (cdr e) :test #'equal))))
+                         effects)))
+        (loop for item0 in items
+              for item = (list* (first item0)
+                                (mapcar (lambda (e) (cons (car e) (ppu-i386-fold (cdr e)))) (second item0))
+                                (cddr item0))
+              append (destructuring-bind (assume effects &optional guards &rest more) item
+                       (let* ((f (find-if-not (lambda (f) (assoc f assume)) (tested effects nil)))
+                              (b (and (null f) (bit-tested effects)))
+                              (q (and (null f) (null b) (if-tested effects))))
+                         (cond
+                           (f (ppu-i386-choices
+                               insn
+                               (loop for v in '(0 1)
+                                     collect (list* (cons (cons f v) assume) (given effects f v) guards more))))
+                           (b (ppu-i386-choices
+                               insn
+                               (loop for v in '(0 1)
+                                     collect (let ((g `(= (logand (ash ,(second b) ,(- (simp (third b)))) 1) ,v))
+                                                   (old guards))
+                                               (list* assume (given effects b v)
+                                                      (if (functionp old)
+                                                          (lambda () (append (funcall old) (list g)))
+                                                          (append old (list g)))
+                                                      more)))))
+                           (q (ppu-i386-choices
+                               insn
+                               (loop for v in '(t nil)
+                                     collect (let ((g (if v q `(not ,q))) (old guards))
+                                               (list* assume (given effects q v)
+                                                      (if (functionp old)
+                                                          (lambda () (append (funcall old) (list g)))
+                                                          (append old (list g)))
+                                                      more)))))
+                           (t (list item)))))))))
 
   (defun ppu-i386-search (&optional names)
     "(name variant ...) of each PPU instruction (of NAMES, or all) with a variant the build model's
@@ -502,7 +644,9 @@
      (loop for (s . width) in *ppu-i386-slots*
            when (> width 32)
              collect (cons (list :slot s)
-                           `(logior (wrap 32 (:slot ,s)) (ash (wrap 32 (:slot ,(ppu-i386-hi-name s))) 32))))))
+                           (if (ppu-i386-addr-slot-p s)
+                               `(wrap 32 (:slot ,s)) ; its high word 0: the PS3's 32-bit addresses
+                               `(logior (wrap 32 (:slot ,s)) (ash (wrap 32 (:slot ,(ppu-i386-hi-name s))) 32)))))))
 
   (defun ppu-i386-hi-name (s) (intern (format nil "~A-HI" (symbol-name s)) :isel))
 
@@ -516,7 +660,7 @@
      expression, in the host's memory model, under the variant's assumptions), the registers and 64-bit
      slots as halves"
     (destructuring-bind (cost guards writes assume) variant
-      (declare (ignore cost guards))
+      (declare (ignore cost))
       (let* ((host (isel-host :i386))
              (insn (find-insn 'isa.ppc::ppu name))
              (fields (guest-field-widths 'isa.ppc::ppu insn))
@@ -525,7 +669,8 @@
              (slots (ppu-i386-proof-slots))
              (effects (guest-effects 'isa.ppc::ppu insn assume :host host :slots *ppu-i386-slots* :files nil
                                      :extra-readers *ppu-extra-readers* :fpr-compat t))
-             (pin `(and ,@(mapcar (lambda (a) `(= ,(car a) ,(cdr a))) assume)))
+             ;; the variant's guards too: a bit of a field it was searched for (PPU-I386-CHOICES)
+             (pin `(and ,@(mapcar (lambda (a) `(= ,(car a) ,(cdr a))) assume) ,@guards))
              (halves (ppu-i386-halves insn)))
         (if (eq effects :fail)
             (list :unsupported "symexec gives no writes")
@@ -558,7 +703,8 @@
                       unless (eq (car r) :proved) return (append r (list target)))
                 ;; a 64-bit slot written: its high word stays
                 (loop for (target) in writes
-                      when (and (eq (car target) :slot) (> (third target) 32))
+                      when (and (eq (car target) :slot) (> (third target) 32)
+                                 (not (ppu-i386-addr-slot-p (second target))))
                         do (let* ((e (cdr (assoc target effects :test #'equal)))
                                   (s (second target))
                                   (r (prove-same `(wrap 32 (ash (wrap 64 ,(sublis halves e :test #'equal)) -32))

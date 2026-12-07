@@ -26,10 +26,11 @@
 ;;;;    (x86-smem w a space) and (x86-sstore w a v space), the :smem tiles
 ;;;;    (host-x86.lisp, X86-SMEM-TILE), as on x86-64.
 ;;;;
-;;;; Not done (docs/isa.md's host checklist): the carry pairs and the
-;;;; results in implicit registers (x86.lisp's search tiles: ADC, MUL's
-;;;; EDX), the register map, the emitters and the recompiler (src/rec for an
-;;;; IA-32 host).
+;;;;  - a result in an implicit register: MUL's and IMUL's (r/m32) EDX, the
+;;;;    high half of the product, as x86.lisp's (:out form result).
+;;;;
+;;;; Not done (docs/isa.md's host checklist): the carry pairs (x86.lisp's
+;;;; (:cf ...) tiles: ADC, SBB).
 
 (in-package :isel)
 
@@ -175,11 +176,47 @@
                                 :body body)
                           out))))))))))
 
+  ;; ---- a result in an implicit register (x86.lisp's (:out form result)) --------------
+
+  (defun i386-out-tiles ()
+    "(:out form EDX) tiles: the high half of a one-operand MUL's or IMUL's
+     product (EDX:EAX <- EAX * r/m32), its operands the register operand and
+     EAX, from the form's body; the recompiler emits them (gen.lisp,
+     emit.lisp's REC-MUL-HIGH)"
+    (let ((out nil))
+      (dolist (f (isa.i386::i386-form-list) (nreverse out))
+        (let ((ops (isa.x86:x86f-operands f)))
+          (when (and (null (isa.x86:x86f-unread f)) (isa.x86:x86f-body f) (not (isa.x86:x86f-float f))
+                     (i386-form-usable-p f)
+                     (member (symbol-name (isa.x86:x86f-name f)) '("MUL.R/M32" "IMUL.R/M32") :test #'string=)
+                     (= (length ops) 1) (eq (i386-operand-kind (first ops)) :i64) (eql (fourth (first ops)) 32))
+            (let* ((syms (let ((acc nil))
+                           (labels ((walk (y) (cond ((symbolp y) (pushnew y acc)) ((consp y) (walk (car y)) (walk (cdr y))))))
+                             (walk (isa.x86:x86f-body f)))
+                           acc))
+                   (eax (find "EAX" syms :key #'symbol-name :test #'string=))
+                   (edx (find "EDX" syms :key #'symbol-name :test #'string=)))
+              (when (and eax edx)
+                (multiple-value-bind (w env)
+                    (symexec (isa.x86:x86f-body f) (list (cons (first (first ops)) (first (first ops))) (cons eax eax)))
+                  (declare (ignore env))
+                  ;; an implicit register is among the body's writes
+                  (let ((e (cdr (assoc edx w))))
+                    (when (and e (not (eq e :unknown)) (not (mentions-p e '(:unknown))) (not (free-flags-p e)))
+                      (let ((*uwidth-leaf* (lambda (x) (and (member x (list eax (first (first ops)))) 32))))
+                        (push (list :op (list :out (isa.x86:x86f-name f) edx)
+                                    :rkind :i64
+                                    :params (list (first (first ops)) eax)
+                                    :okinds '(:i64 :i64)
+                                    :body (simp `(wrap 32 ,e)))
+                              out))))))))))))
+
   (defvar *i386-tiles* nil "the tiles of the build's model, made once per process")
 
   (defun i386-tiles ()
     (or *i386-tiles*
-        (setq *i386-tiles* (append (mapcan #'i386-tile (isa.i386::i386-form-list)) (i386-cc-tiles)))))
+        (setq *i386-tiles* (append (mapcan #'i386-tile (isa.i386::i386-form-list)) (i386-cc-tiles)
+                                   (i386-out-tiles)))))
 
   (defun i386-tile-of (op)
     "the tile named OP (a form name, (:mem name), (:cc producer consumer))"
