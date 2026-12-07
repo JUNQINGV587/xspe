@@ -209,10 +209,10 @@
        (setq ,out-len (if (< ,v 0) 0 ,len))
        (bsd-reply ,v ,ret ,err))))
 
-(defun bsd-tick ()
-  "the host's sockets polled (NET-TICK, on --net lan and host): when one's events changed, each parked call
-   comes again"
-  (when (net-tick)
+(defun bsd-tick (changed)
+  "after the services' tick polled the host's sockets (NET-TICK, on --net lan and host): when one's events
+   changed (CHANGED), each parked call comes again"
+  (when changed
     (setq *bsd-changes* *net-changes*)
     (do-parked-requests (slot w)
       (when (= w bsd-park-word) (request-resume slot))))

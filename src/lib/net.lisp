@@ -205,6 +205,11 @@
 (defparameter *net-opt-value* 0)           ; a get's u32
 (declaim (type u64 *net-opt-usec*))
 (defparameter *net-opt-usec* 0)            ; a timeout's microseconds, of NET-TIMEVAL and a get
+;; the address that a bind of an IPv4 socket to 0.0.0.0 takes instead, 0 for none: a machine's local play that
+;; gives the console an address of its own sets it (Horizon's ldn on --net lan and host, ScarletNX's
+;; bsd_set_bind_address), so that two consoles on one host keep their ports apart. A reset clears it
+(declaim (type u32 *net-bind-a4*))
+(defparameter *net-bind-a4* 0)
 
 ;; the call's address. *NET-SUB* is a sub-port under the port (0: none): a system whose sockets have one (the
 ;; Vita's P2P sockets, their virtual port) sets it after NET-ADDR-V4 or -V6. A socket's bind key is its port
@@ -373,7 +378,7 @@
     (when (and (= (aref *net-used* i) 1) (net-host-p i))
       (net-host-drop i))
     (setf (aref *net-used* i) 0))
-  (setq *net-error* 0 *net-changes* 0 *net-said* 0 *net-raw-lost* 0)
+  (setq *net-error* 0 *net-changes* 0 *net-said* 0 *net-raw-lost* 0 *net-bind-a4* 0)
   (net-addr-none)
   nil)
 
@@ -443,9 +448,11 @@
   (= *net-family* (aref *net-domain* id)))
 
 (defun net-bind (id)
-  "socket ID at the call's address (port 0: the next free one) -> 0. EAFNOSUPPORT for another family,
-   EADDRNOTAVAIL for an address the backend has not; the backend's refusals (EINVAL when bound, EADDRINUSE)"
+  "socket ID at the call's address (port 0: the next free one; 0.0.0.0 of an IPv4 socket: *NET-BIND-A4* when
+   it is set) -> 0. EAFNOSUPPORT for another family, EADDRNOTAVAIL for an address the backend has not; the
+   backend's refusals (EINVAL when bound, EADDRINUSE)"
   (declare (type u32 id))
+  (when (and (/= *net-bind-a4* 0) (= *net-family* +net-inet+) (= *net-a4* 0)) (setq *net-a4* *net-bind-a4*))
   (cond ((not (net-socket-p id)) (net-fail +e-badf+))
         ((not (net-family-ok-p id)) (net-fail +e-afnosupport+))
         ((net-host-p id) (net-host-bind id))

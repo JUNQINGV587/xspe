@@ -25,6 +25,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/vi.lisp
     ${CMAKE_CURRENT_LIST_DIR}/bsd.lisp
     ${CMAKE_CURRENT_LIST_DIR}/mii.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/ldnlan.lisp
     ${CMAKE_CURRENT_LIST_DIR}/ldn.lisp
     ${CMAKE_CURRENT_LIST_DIR}/misc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/nifm.lisp

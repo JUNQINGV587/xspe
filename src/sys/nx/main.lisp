@@ -46,6 +46,8 @@
 (declaim (type u32 *opt-title-keys* *opt-update*))
 (defparameter *opt-title-keys* arg-none)
 (defparameter *opt-update* arg-none)
+(declaim (type u64 *opt-ldn-addr*))
+(defparameter *opt-ldn-addr* 0)               ; 0 iface, 1 loop
 
 (build-case
   (:boot-direct
@@ -56,7 +58,14 @@
   (t (define-machine-options "IMAGE: a Switch program: an NRO, an NSP or XCI (read in place, with the keys), or an ExeFS folder (main.npdm, main, subsdk*)"
        (:path "--keys" *opt-keys* "FILE" "prod.keys, read in place (default: ScarletNX's, in its data folder, else ~/.switch's)")
        (:path "--title-keys" *opt-title-keys* "FILE" "title.keys, for an NCA whose ticket the dump lacks (default: found as prod.keys is)")
-       (:path "--update" *opt-update* "FILE" "an update's NSP or XCI, laid over the game's (default: the one IMAGE holds, if any)"))))
+       (:path "--update" *opt-update* "FILE" "an update's NSP or XCI, laid over the game's (default: the one IMAGE holds, if any)")
+       (:word "--ldn-addr" *opt-ldn-addr* "WHERE" "the address of local play (ldn) on --net lan and host: iface, the host's interface's (127.0.0.N when it has none); loop, 127.0.0.N, the first N that no other console on this host has, for several consoles on one host (default iface)" ("iface" "loop") :setting "LDN_ADDR"))))
+
+;; ldn's address to the services (src/sys/horizon/service/ldn.lisp), in a build with them: ldn's variable is
+;; found when this expands, not named where a build without them reads it
+(defmacro nx-apply-ldn ()
+  (when (build-has :services)
+    `(setq ,(find-symbol "*LDN-ADDR-LOOP*" "SYS.HORIZON.SERVICE") (if (= *opt-ldn-addr* 1) 1 0))))
 
 ;; the save state: with the kernel, the thread machinery's too (sched's define-machine-state); sched is loaded
 ;; with the kernel only, so its macro is found when this expands, not named where a build without it reads it
@@ -73,6 +82,7 @@
 
 (defun apply-options ()
   (setq *fmt-verbose* (min *opt-log* 3) *horizon-trace* (if (>= *opt-log* 4) 1 0))
+  (nx-apply-ldn)
   ;; the kernel's threads on host threads, unless the run is to be the same every time (--deterministic)
   (build-case (:services (horizon-threads *opt-deterministic*)) (t nil)))
 

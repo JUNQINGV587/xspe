@@ -1,0 +1,106 @@
+ConnectToNamedPort "sm:": 0, handle 8000
+sm GetServiceHandle ldn:u: 0
+CreateUserLocalCommunicationService: 0 handles 18002
+CreateUserLocalCommunicationService: 0 handles 20003
+
+---- the addresses
+ldn: this console is 127.0.0.1, the game's sockets bind there
+InitializeWithVersion: 0
+ldn: this console is 127.0.0.2, the game's sockets bind there
+InitializeWithVersion: 0
+GetIpv4Address: 0 7F000001 FF000000
+GetIpv4Address: 0 7F000002 FF000000
+ok: the host 127.0.0.1/255.0.0.0, the station 127.0.0.2: its first address's port is the host's
+ok: a socket bound to 0.0.0.0 is at the last console's address
+
+---- a scan
+OpenAccessPoint: 0
+nx: the services' random bytes are a SplitMix64 sequence seeded with the virtual clock, 0 us (no console's generator to read)
+CreateNetwork: 0
+OpenStation: 0
+ok: Scan waits a second
+Scan, its second over: 0 00000001
+ok: the host's network found
+ok: its BSSID 02:00:7F:00:00:01, one node of 4
+ok: node 0: 127.0.0.1, amberlith
+ok: Scan waits a second
+Scan, its second over: 0 00000000
+ok: a filter on another local id: none
+
+---- the connect
+AttachStateChangeEvent: 0 handles 28004
+ldn: connecting to the host at 127.0.0.1
+ok: Connect waits 4 seconds for the host
+ok: the host answered: the request comes again
+Connect, answered: 0
+ok: the station joins
+GetState: 0 00000005
+ok: StationConnected
+GetNetworkInfo: 0
+ok: the host: 2 nodes; node 1 127.0.0.2, its MAC, id 1, connected, station, version 3
+ok: the host's event signaled
+GetNetworkInfoLatestUpdate: 0
+ok: the host's updates: node 0 and node 1 connected
+GetNetworkInfo: 0
+GetNetworkInfo: 0
+ok: the station has the host's network
+GetNetworkInfoLatestUpdate: 0
+ok: the station's updates: node 0 and node 1 connected
+
+---- the advertise data
+SetAdvertiseData, 16: 0
+GetNetworkInfo: 0
+ok: synced to the station
+
+---- a disconnect
+Disconnect: 0
+GetState: 0 00000004
+GetDisconnectReason: 0 00000001
+ok: StationOpened, DisconnectedByUser
+GetNetworkInfo: 0
+ok: the host: 1 node, node 1 free
+GetNetworkInfoLatestUpdate: 0
+ok: the host's updates: node 1 disconnected
+
+---- the host goes away
+ldn: connecting to the host at 127.0.0.1
+ok: Connect waits 4 seconds for the host
+ok: the host answered: the request comes again
+Connect, answered: 0
+ok: the station joins again
+DestroyNetwork: 0
+ldn: the host went away
+GetState: 0 00000004
+GetDisconnectReason: 0 00000003
+ok: the station: StationOpened, DestroyedByUser
+
+---- a host with no network
+ldn: connecting to the host at 127.0.0.1
+ok: Connect waits 4 seconds for the host
+ok: the host answered: the request comes again
+ldn: the host closed the connection: ConnectFailure
+Connect, answered: 80CB
+ok: the host closes the stream: ConnectFailure
+GetState: 0 00000004
+ok: StationOpened
+
+---- a host that does not answer
+ldn: connecting to the host at 127.0.0.6
+ok: still waiting
+ldn: the host did not answer in 4 seconds: ConnectionTimeout
+Connect, late: 84CB
+ok: its 4 seconds over: ConnectionTimeout
+ldn: no connection to the host (errno 111): ConnectFailure
+Connect to 127.0.0.5: 80CB
+ok: nothing at the address: ConnectFailure at once
+
+---- the end
+Finalize: 0
+Finalize: 0
+ok: the bind address let go
+ldn: this console is 127.0.0.1, the game's sockets bind there
+InitializeWithVersion: 0
+GetIpv4Address: 0 7F000001 FF000000
+ok: 127.0.0.1 is free again
+Finalize: 0
+[exit 0]

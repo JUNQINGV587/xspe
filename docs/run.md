@@ -499,6 +499,11 @@ On `lan` and `host`, each socket of the console is a host socket (`src/lib/netho
   query out of the LAN. The console's own servers, and others that refuse an emulated console (ScarletNX's list),
   are EAI_AGAIN on each mode, said once. IPv4 alone, and a service is a port number: a service name is
   EAI_SERVICE, said once.
+- Local play (the Switch's ldn, `src/sys/horizon/service/ldnlan.lisp`) speaks ldn_mitm's protocol, as ScarletNX
+  does, on port 11452: a console on `lan` or `host` finds the networks of the others on the LAN and joins them.
+  Its address is the host's interface's, or 127.0.0.N with the first N that no other console on this host has
+  (the Switch's `--ldn-addr loop`, for several consoles on one host). A bind of the game's socket to 0.0.0.0 then
+  binds that address. On `loop` and `off` a scan finds nothing.
 
 ## Scripted input
 

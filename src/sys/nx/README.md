@@ -207,8 +207,8 @@ the machine's own.
 <!-- modes -->
 Modes: `hle`, `mle`, `lle` (the first is the default; `-DXSPE_MODE`).
 
-In `hle` and `mle` a build takes `--keys`, `--title-keys` and `--update`, for a dump; `--sd`, `--emmc` and an `lle`
-`--keys` are an `lle` build's.
+In `hle` and `mle` a build takes `--keys`, `--title-keys` and `--update`, for a dump, and `--ldn-addr`; `--sd`,
+`--emmc` and an `lle` `--keys` are an `lle` build's.
 
 <!-- options -->
 | Option | Default | |
@@ -218,3 +218,11 @@ In `hle` and `mle` a build takes `--keys`, `--title-keys` and `--update`, for a 
 | `--update FILE` | the update the dump holds, if any | only in `hle` and `mle`: an update's NSP or XCI, laid over IMAGE's game |
 | `--sd FILE` | no card | only in an `lle` build: the SD card's backing image, raw or Android sparse (`img2simg`), in SDMMC1's slot; what the guest writes lasts for the run |
 | `--emmc FILE\|@SECTOR` | no eMMC | only in an `lle` build: the eMMC in SDMMC4; a file laid out as an emuMMC (BOOT0, BOOT1, the user area; its writes refused), or `@SECTOR` (decimal, or hex after `0x`): the SD card's image from that sector, its writes the card's |
+| `--ldn-addr WHERE` | iface | only in an `hle` or `mle` build: the address of local play (ldn) on `--net lan` and `host`: `iface`, the host's interface's (127.0.0.N when it has none); `loop`, 127.0.0.N with the first N that no other console on this host has, for several consoles on one host (`src/sys/horizon/service/ldnlan.lisp`) |
+
+Its own settings (environment variables; the Option cell has the option that sets one):
+
+<!-- settings -->
+| Variable | Option | |
+|---|---|---|
+| `KIT_LDN_ADDR` | `--ldn-addr` | the address of local play on `--net lan` and `host`: `iface` or `loop` (default iface) |

@@ -17,26 +17,46 @@
 ;;;;     its state is InvalidState; a step that changes the state signals the
 ;;;;     object's state change event (AttachStateChangeEvent), Initialize and
 ;;;;     Finalize do not.
-;;;;   * The console's address: ScarletNX takes the host's interface, or
-;;;;     127.0.0.N with the first free ldn port. The kit has no LAN: an
+;;;;   * The console's address. On `--net loop' and `off' (no LAN): an
 ;;;;     object at Initialize takes the first 127.0.0.N that no other
-;;;;     initialized object has, mask 255.0.0.0; its MAC and the network's
-;;;;     BSSID are 02:00 and the address's octets.
+;;;;     initialized object has, mask 255.0.0.0. On `lan' and `host' it has
+;;;;     a transport (ldnlan.lisp) at the host's interface's address
+;;;;     (--ldn-addr iface, the default; *LDN-ADDR-LOOP* 0), or at 127.0.0.N
+;;;;     with the first N whose ldn port no other console on this host has
+;;;;     (--ldn-addr loop, and on a host with no interface), as ScarletNX's
+;;;;     ldn_open; no address is NoIpAddress. A bind of the game's socket
+;;;;     to 0.0.0.0 then binds that address (the state's *NET-BIND-A4*,
+;;;;     ScarletNX's bsd_set_bind_address): two consoles on one host keep
+;;;;     their ports apart. Its MAC and the network's BSSID are 02:00 and the
+;;;;     address's octets.
 ;;;;   * CreateNetwork: the network of the config, this console as node 0
 ;;;;     (connected, its name and version), a random session id and an SSID
 ;;;;     of 32 hex digits (the services' sequence, rand.lisp), channel 6 when
 ;;;;     the config leaves it to the service, link level 3, type Ldn (2),
 ;;;;     the advertise data set before. GetNetworkInfo, the latest update
-;;;;     (node 0 connected, read once), the security parameter and the config
-;;;;     read it back while it is there.
-;;;;   * Scan finds no network and Connect joins none: the kit has no other
-;;;;     console. A network with no node is InvalidNodeCount, as ScarletNX;
-;;;;     another is ConnectFailure (said once), where ScarletNX waits for the
-;;;;     host on the LAN.
+;;;;     (each node's connect and disconnect, read once), the security
+;;;;     parameter and the config read it back while it is there. On the LAN
+;;;;     the other consoles find it and join it (ldnlan.lisp).
+;;;;   * Scan: on the LAN, the request waits a second (ScarletNX's
+;;;;     LDN_SCAN_MS, with no end at the first reply) for the hosts'
+;;;;     answers, then gives the networks that the filter takes (16 at
+;;;;     most). With no LAN it finds none at once.
+;;;;   * Connect: on the LAN, the request waits until the host syncs its
+;;;;     network (StationConnected), refuses this station (ConnectFailure),
+;;;;     or 4 seconds pass (ConnectionTimeout, ScarletNX's LDN_CONNECT_MS).
+;;;;     A network with no node is InvalidNodeCount. With no LAN it joins
+;;;;     none: ConnectFailure, said once. A station whose host goes away
+;;;;     is StationOpened again, its reason DestroyedByUser (3);
+;;;;     Disconnect's is DisconnectedByUser (1).
+;;;;   * The services' tick moves the transports when the state says that a
+;;;;     socket changed (LDN-TICK, after bsd's in hooks.lisp), and signals
+;;;;     an object's event when its network changed.
 ;;;;
-;;;; Not ported: the transport (net_ldn.c: ldn_mitm's protocol on the LAN, an
-;;;; Eden room), the ldn and airplane_mode settings (Initialize is never
-;;;; refused here), the address of the game's sockets (bsd).
+;;;; Not ported: an Eden room (ScarletNX's ldn=room), the ldn and
+;;;; airplane_mode settings (Initialize is never refused here), the
+;;;; broadcast companion of a game's datagram socket whose bind the address
+;;;; moved (bsd.c's bcast_companion: such a socket does not hear a broadcast
+;;;; to the subnet).
 ;;;;
 ;;;; Results: Switchbrew "Error codes", module 203.
 
@@ -48,6 +68,7 @@
 (defconstant rc-ldn-no-ip-address #x42CB)          ; 203-33 NoIpAddress
 (defconstant rc-ldn-invalid-buffer-count #x64CB)   ; 203-50 InvalidBufferCount
 (defconstant rc-ldn-connect-failure #x80CB)        ; 203-64 ConnectFailure
+(defconstant rc-ldn-connection-timeout #x84CB)     ; 203-66 ConnectionTimeout
 (defconstant rc-ldn-invalid-argument #xC0CB)       ; 203-96 InvalidArgument
 
 (defconstant ldn-none 0)
@@ -57,59 +78,54 @@
 (defconstant ldn-station-opened 4)
 (defconstant ldn-station-connected 5)
 
-(defconstant ldn-max 4)                            ; the objects at once
-(defconstant ldn-info 1152)                        ; nn::ldn::NetworkInfo's bytes
-(defconstant ldn-nodes 8)
-(defconstant ldn-advertise-max 384)
-(defconstant ldn-user-name 33)
-;; NetworkInfo's fields (net_ldn.h's SnxLdnNetworkInfo)
-(defconstant ldn-i-session #x10)
-(defconstant ldn-i-bssid #x20)
-(defconstant ldn-i-ssid-length #x26)
-(defconstant ldn-i-ssid #x27)
-(defconstant ldn-i-channel #x48)
-(defconstant ldn-i-link-level #x4A)
-(defconstant ldn-i-network-type #x4B)
-(defconstant ldn-i-security #x50)
-(defconstant ldn-i-security-mode #x60)
-(defconstant ldn-i-node-count-max #x66)
-(defconstant ldn-i-node-count #x67)
-(defconstant ldn-i-nodes #x68)                     ; 8 nodes of 0x40: ipv4, mac, id, connected, name, version
-(defconstant ldn-i-advertise-size #x26A)
-(defconstant ldn-i-advertise #x26C)
 ;; the configs the program sends (Eden's ldn_types.h)
 (defconstant ldn-c-user #x44)                      ; CreateNetworkConfig: SecurityConfig, UserConfig, the network
 (defconstant ldn-c-network #x78)
 (defconstant ldn-p-user #x64)                      ; CreateNetworkConfigPrivate
 (defconstant ldn-p-network #x98)
 
-(declaim (type (simple-array (unsigned-byte 8) (4)) *ldn-used* *ldn-state* *ldn-host* *ldn-ip*)
+(defconstant ldn-park-tag 4)                       ; the top byte of a parked request's word (nvdrv 1, vi 2, bsd 3)
+(defconstant ldn-scan-us 1000000)                  ; ScarletNX's LDN_SCAN_MS
+(defconstant ldn-connect-us 4000000)               ; ScarletNX's LDN_CONNECT_MS (Ryujinx's FailureTimeout)
+(defconstant ldn-reason-by-user 1)
+(defconstant ldn-reason-destroyed 3)
+
+(declaim (type (simple-array (unsigned-byte 8) (4)) *ldn-used* *ldn-state* *ldn-host* *ldn-connecting*)
          (type (simple-array (unsigned-byte 32) (4)) *ldn-ev* *ldn-adv-size*)
          (type (simple-array (unsigned-byte 16) (4)) *ldn-reason*)
-         (type (simple-array (unsigned-byte 8) (4608)) *ldn-net*)
          (type (simple-array (unsigned-byte 8) (1536)) *ldn-adv*)
-         (type (simple-array (unsigned-byte 8) (32)) *ldn-upd*)
-         (type (unsigned-byte 8) *ldn-said-connect*))
+         (type (unsigned-byte 8) *ldn-said-connect* *ldn-addr-loop*)
+         (type (unsigned-byte 32) *ldn-found*))
 (defparameter *ldn-used* (make-array 4 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *ldn-state* (make-array 4 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *ldn-host* (make-array 4 :element-type '(unsigned-byte 8) :initial-element 0)) ; 1: its network is up
-(defparameter *ldn-ip* (make-array 4 :element-type '(unsigned-byte 8) :initial-element 1))  ; N of 127.0.0.N
+(defparameter *ldn-connecting* (make-array 4 :element-type '(unsigned-byte 8) :initial-element 0)) ; 1: Connect waits
 (defparameter *ldn-ev* (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *ldn-adv-size* (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *ldn-reason* (make-array 4 :element-type '(unsigned-byte 16) :initial-element 0))
-(defparameter *ldn-net* (make-array 4608 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *ldn-adv* (make-array 1536 :element-type '(unsigned-byte 8) :initial-element 0))
-(defparameter *ldn-upd* (make-array 32 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *ldn-said-connect* 0)
+(defparameter *ldn-addr-loop* 0)       ; the run's --ldn-addr: 0 iface, 1 loop (src/sys/nx/main.lisp)
+(defparameter *ldn-found* 0)           ; the networks the last Scan gave
 
-;; ldn's part of SERVICES-RESET (hooks.lisp)
+;; ldn's part of SERVICES-RESET (hooks.lisp), after bsd's: the state's reset closed the transports' sockets
 (defun ldn-reset ()
   (dotimes (s ldn-max)
-    (setf (aref *ldn-used* s) 0 (aref *ldn-state* s) ldn-none (aref *ldn-host* s) 0))
+    (ldn-forget s)
+    (setf (aref *ldn-used* s) 0 (aref *ldn-state* s) ldn-none (aref *ldn-host* s) 0 (aref *ldn-connecting* s) 0))
   (setq *ldn-said-connect* 0)
   nil)
 
-;; the last reference to object O went: an ldn:u object's slot and its event
+(defun ldn-teardown (s)
+  "slot S's transport closed, the bind address let go when it was S's"
+  (declare (type (unsigned-byte 32) s))
+  (when (= (aref *ldn-lan* s) 1)
+    (when (= *net-bind-a4* (aref *ldn-a4* s)) (setq *net-bind-a4* 0))
+    (ldn-lan-close s))
+  (setf (aref *ldn-state* s) ldn-none (aref *ldn-host* s) 0 (aref *ldn-connecting* s) 0)
+  nil)
+
+;; the last reference to object O went: an ldn:u object's slot, its transport and its event
 (defun ldn-obj-freed (o)
   (declare (type (unsigned-byte 32) o))
   (when (= (aref *obj-iface* o) (iface-of "nn::ldn::detail::IUserLocalCommunicationService"))
@@ -117,7 +133,8 @@
       (declare (type (unsigned-byte 32) s))
       (when (< s ldn-max)
         (event-unref (aref *ldn-ev* s))
-        (setf (aref *ldn-used* s) 0 (aref *ldn-state* s) ldn-none (aref *ldn-host* s) 0))))
+        (ldn-teardown s)
+        (setf (aref *ldn-used* s) 0))))
   nil)
 
 (defun ldn-set-state (s state)
@@ -126,42 +143,67 @@
   (event-signal (aref *ldn-ev* s))
   nil)
 
-(defun ldn-net-put (s off n v)
-  "N bytes of V, little-endian, at OFF of slot S's network"
-  (declare (type (unsigned-byte 32) s off n) (type (unsigned-byte 64) v))
-  (dotimes (i n) (setf (aref *ldn-net* (+ (* s ldn-info) off i)) (ldb (byte 8 (* 8 i)) v)))
+(defun ldn-say-address (s)
+  (declare (type (unsigned-byte 32) s))
+  (ipc-say 1 "ldn: this console is " (udec (ldn-ip-octet s 0)) "." (udec (ldn-ip-octet s 1)) "."
+           (udec (ldn-ip-octet s 2)) "." (udec (ldn-ip-octet s 3)) ", the game's sockets bind there")
   nil)
 
-(defun ldn-net-get (s off)
-  (declare (type (unsigned-byte 32) s off))
-  (aref *ldn-net* (+ (* s ldn-info) off)))
-
-(defun ldn-ip-octet (s i)
-  "octet I (0 first, as written) of slot S's address, 127.0.0.N"
-  (declare (type (unsigned-byte 32) s i))
-  (case i (0 127) (3 (aref *ldn-ip* s)) (t 0)))
+(defun ldn-lan-init (s)
+  "slot S's transport: at the interface's address (--ldn-addr iface, when the host has one), else at 127.0.0.N
+   with the first N that no other console on this host has -> 0, or the error of the last address tried"
+  (declare (type (unsigned-byte 32) s))
+  (let ((a4 0) (mask 0) (r 0))
+    (declare (type (unsigned-byte 32) a4 mask r))
+    (when (and (= *ldn-addr-loop* 0) (/= (net-iface) +net-fail+))
+      (dotimes (i 4)
+        (setq a4 (logior (ash a4 8) (aref *net-iface* i)) mask (logior (ash mask 8) (aref *net-iface* (+ 4 i))))))
+    (if (/= a4 0)
+        (setq r (ldn-lan-open s a4 mask 0))
+        (let ((n 1))
+          (declare (type (unsigned-byte 32) n))
+          (loop (setq r (ldn-lan-open s (+ #x7F000000 n) #xFF000000 1))
+                (if (and (= r ldn-eaddrinuse) (< n 254)) (setq n (+ n 1)) (return)))))
+    r))
 
 (defun ldn-init (s)
-  "Initialize of slot S: from None, the first 127.0.0.N that no other initialized object has, as ScarletNX
-   takes the first free ldn port"
+  "Initialize of slot S: from None, its address (the header). Without a LAN, the first 127.0.0.N that no other
+   initialized object has, as ScarletNX takes the first free ldn port"
   (declare (type (unsigned-byte 32) s))
-  (when (= (aref *ldn-state* s) ldn-none)
-    (let ((n 1))
-      (declare (type (unsigned-byte 32) n))
-      (loop (let ((taken nil))
-              (dotimes (k ldn-max)
-                (when (and (/= k s) (= (aref *ldn-used* k) 1) (/= (aref *ldn-state* k) ldn-none)
-                           (= (aref *ldn-ip* k) n))
-                  (setq taken t)))
-              (if taken (setq n (+ n 1)) (return))))
-      (setf (aref *ldn-ip* s) n (aref *ldn-state* s) ldn-initialized (aref *ldn-reason* s) 0)))
-  rc-ok)
+  (cond
+    ((/= (aref *ldn-state* s) ldn-none) rc-ok)
+    ((>= *net-mode* +net-mode-lan+)
+     (let ((r (ldn-lan-init s)))
+       (declare (type (unsigned-byte 32) r))
+       (if (/= r 0)
+           (progn (ipc-say 1 "ldn: no address for this console: " (if (= r ldn-eaddrinuse)
+                                                                       "each loopback address has a console on port 11452"
+                                                                       "the ldn sockets could not be opened")
+                           " (errno " (udec r) ")")
+                  rc-ldn-no-ip-address)
+           (progn (setq *net-bind-a4* (aref *ldn-a4* s))
+                  (ldn-say-address s)
+                  (setf (aref *ldn-state* s) ldn-initialized (aref *ldn-reason* s) 0)
+                  rc-ok))))
+    (t
+      (let ((n 1))
+        (declare (type (unsigned-byte 32) n))
+        (loop (let ((taken nil))
+                (dotimes (k ldn-max)
+                  (when (and (/= k s) (= (aref *ldn-used* k) 1) (/= (aref *ldn-state* k) ldn-none)
+                             (= (aref *ldn-a4* k) (+ #x7F000000 n)))
+                    (setq taken t)))
+                (if taken (setq n (+ n 1)) (return))))
+        (setf (aref *ldn-a4* s) (+ #x7F000000 n) (aref *ldn-mask* s) #xFF000000 (aref *ldn-state* s) ldn-initialized
+              (aref *ldn-reason* s) 0))
+      rc-ok)))
 
 (defun ldn-current-p (s)
-  "1 when slot S has a network to read: AccessPointCreated with its network up"
+  "T when slot S has a network to read: AccessPointCreated with its network up, or StationConnected with the
+   host's"
   (declare (type (unsigned-byte 32) s))
-  (and (or (= (aref *ldn-state* s) ldn-ap-created) (= (aref *ldn-state* s) ldn-station-connected))
-       (= (aref *ldn-host* s) 1)))
+  (or (and (= (aref *ldn-state* s) ldn-ap-created) (= (aref *ldn-host* s) 1))
+      (and (= (aref *ldn-state* s) ldn-station-connected) (= (aref *ldn-connected* s) 1))))
 
 (defun ldn-create (s config user network)
   "slot S's network from the config at the request's address CONFIG (its user name at USER, its network at
@@ -189,21 +231,22 @@
     (ldn-net-put s (+ ldn-i-security-mode 1) 1 (wr8 (+ config 1)))
     (ldn-net-put s ldn-i-node-count-max 1 (wr8 (+ n #x12)))
     (ldn-net-put s ldn-i-node-count 1 1)
-    (dotimes (i ldn-nodes) (ldn-net-put s (+ ldn-i-nodes (* i #x40) #xA) 1 i))
+    (dotimes (i ldn-nodes) (ldn-net-put s (+ ldn-i-nodes (* i ldn-node) ldn-n-id) 1 i))
     ;; node 0: the address in host order (the last octet first), the MAC, connected, the name, the version
     (dotimes (i 4) (ldn-net-put s (+ ldn-i-nodes i) 1 (ldn-ip-octet s (- 3 i))))
     (dotimes (i 6) (ldn-net-put s (+ ldn-i-nodes 4 i) 1 (aref *ldn-net* (+ base ldn-i-bssid i))))
-    (ldn-net-put s (+ ldn-i-nodes #xB) 1 1)
-    (dotimes (i (- ldn-user-name 1)) (ldn-net-put s (+ ldn-i-nodes #xC i) 1 (wr8 (+ config user i))))
-    (ldn-net-put s (+ ldn-i-nodes #x2E) 1 (wr8 (+ n #x14)))
-    (ldn-net-put s (+ ldn-i-nodes #x2F) 1 (wr8 (+ n #x15)))
+    (ldn-net-put s (+ ldn-i-nodes ldn-n-connected) 1 1)
+    (dotimes (i (- ldn-user-name 1)) (ldn-net-put s (+ ldn-i-nodes ldn-n-name i) 1 (wr8 (+ config user i))))
+    (ldn-net-put s (+ ldn-i-nodes ldn-n-version) 1 (wr8 (+ n #x14)))
+    (ldn-net-put s (+ ldn-i-nodes ldn-n-version 1) 1 (wr8 (+ n #x15)))
     ;; the advertise data set before, and node 0's connection to read
     (dotimes (i ldn-advertise-max)
       (setf (aref *ldn-net* (+ base ldn-i-advertise i)) (aref *ldn-adv* (+ (* s ldn-advertise-max) i))))
     (ldn-net-put s ldn-i-advertise-size 2 (aref *ldn-adv-size* s))
     (dotimes (i ldn-nodes) (setf (aref *ldn-upd* (+ (* s ldn-nodes) i)) 0))
-    (setf (aref *ldn-upd* (* s ldn-nodes)) 1)
-    (setf (aref *ldn-host* s) 1))
+    (setf (aref *ldn-upd* (* s ldn-nodes)) ldn-upd-connect)
+    (setf (aref *ldn-host* s) 1)
+    (ldn-lan-host s))
   rc-ok)
 
 (defun ldn-create-step (s config user network)
@@ -212,11 +255,139 @@
       rc-ldn-invalid-state
       (progn (ldn-create s config user network) (ldn-set-state s ldn-ap-created) rc-ok)))
 
-(defun ldn-scan (s networks-size)
-  (declare (type (unsigned-byte 32) s) (type (unsigned-byte 64) networks-size))
+(defun ldn-unhost (s)
+  "slot S's network down: its stations' streams closed"
+  (declare (type (unsigned-byte 32) s))
+  (setf (aref *ldn-host* s) 0)
+  (ldn-lan-unhost s)
+  nil)
+
+(defun ldn-park-word (s kind)
+  "the word a request of slot S waits on: KIND 0 a Connect, 1 a Scan"
+  (declare (type (unsigned-byte 32) s kind))
+  (logior (ash ldn-park-tag 56) (ash kind 8) s))
+
+(defun ldn-filter-p (s i filter)
+  "T when network I that the scan of slot S kept passes the ScanFilter at guest address FILTER (its flags at
+   0x5C: 1 the local id, 2 the session, 4 the network type, 0x10 the SSID, 0x20 the scene)"
+  (declare (type (unsigned-byte 32) s i) (type (unsigned-byte 64) filter))
+  (let ((flag (wr32 (+ filter #x5C))) (at (* (+ (* s ldn-scan-most) i) ldn-info)) (ok t))
+    (declare (type (unsigned-byte 32) flag at))
+    (when (logbitp 0 flag)
+      (dotimes (b 8) (unless (= (wr8 (+ filter b)) (aref *ldn-scan* (+ at b))) (setq ok nil))))
+    (when (logbitp 1 flag)
+      (dotimes (b 16) (unless (= (wr8 (+ filter #x10 b)) (aref *ldn-scan* (+ at ldn-i-session b))) (setq ok nil))))
+    (when (and (logbitp 2 flag) (/= (wr32 (+ filter #x20)) (aref *ldn-scan* (+ at ldn-i-network-type))))
+      (setq ok nil))
+    (when (logbitp 4 flag)
+      (let ((len (wr8 (+ filter #x2A))))
+        (declare (type (unsigned-byte 32) len))
+        (if (or (/= len (aref *ldn-scan* (+ at ldn-i-ssid-length))) (> len 33))
+            (setq ok nil)
+            (dotimes (b len) (unless (= (wr8 (+ filter #x2B b)) (aref *ldn-scan* (+ at ldn-i-ssid b))) (setq ok nil))))))
+    (when (and (logbitp 5 flag)
+               (or (/= (wr8 (+ filter ldn-i-scene)) (aref *ldn-scan* (+ at ldn-i-scene)))
+                   (/= (wr8 (+ filter ldn-i-scene 1)) (aref *ldn-scan* (+ at ldn-i-scene 1)))))
+      (setq ok nil))
+    ok))
+
+(defun ldn-scan-cmd (s filter networks networks-size)
+  "a Scan of slot S into NETWORKS -> the result, the count in *LDN-FOUND*. On the LAN the request waits a
+   second for the answers, and gives the kept networks that FILTER takes and whose node 0 has a name"
+  (declare (type (unsigned-byte 32) s) (type (unsigned-byte 64) filter networks networks-size))
+  (setq *ldn-found* 0)
   (cond ((< networks-size ldn-info) rc-ldn-invalid-argument)
         ((= (aref *ldn-state* s) ldn-none) rc-ldn-invalid-state)
-        (t rc-ok)))                                ; no other console: nothing found
+        ((= (aref *ldn-lan* s) 0) rc-ok)               ; no LAN: nothing found
+        ((= (aref *ldn-scanning* s) 0)
+         (setf (aref *ldn-scanning* s) 1 (aref *ldn-nscan* s) 0)
+         (setf (aref *ldn-pay* 0) 0)
+         (let ((n (ldn-frame ldn-f-scan 0)) (u (aref *ldn-uu* s)))
+           (declare (type (unsigned-byte 32) n u))
+           (if (= (aref *ldn-sweep* s) 1)
+               (dotimes (m ldn-loop-most)
+                 (unless (= (+ #x7F000001 m) (aref *ldn-a4* s))
+                   (net-addr-v4 (+ #x7F000001 m) ldn-port)
+                   (ldn-send u n 1)))
+               (progn (net-addr-v4 (logior (aref *ldn-a4* s) (logxor (aref *ldn-mask* s) #xFFFFFFFF)) ldn-port)
+                      (ldn-send u n 1))))
+         (request-park (ldn-park-word s 1) ldn-scan-us)
+         rc-ok)
+        (t
+          ;; the request again, its second over
+          (let ((most (min (floor networks-size ldn-info) ldn-scan-most)) (n 0))
+            (declare (type (unsigned-byte 32) most n))
+            (setf (aref *ldn-scanning* s) 0)
+            (dotimes (i (aref *ldn-nscan* s))
+              (when (and (< n most) (ldn-filter-p s i filter)
+                         (/= (aref *ldn-scan* (+ (* (+ (* s ldn-scan-most) i) ldn-info) ldn-i-nodes ldn-n-name)) 0))
+                (dotimes (b ldn-info)
+                  (ww8 (+ networks (* n ldn-info) b) (aref *ldn-scan* (+ (* (+ (* s ldn-scan-most) i) ldn-info) b))))
+                (setq n (+ n 1))))
+            (setq *ldn-found* n)
+            (ipc-say 2 "ldn: the scan found " (udec n) " network" (if (= n 1) "" "s"))
+            rc-ok))))
+
+(defun ldn-connect-cmd (s data info)
+  "a Connect of station slot S to the network at guest address INFO, as the user and version of the
+   ConnectNetworkData at DATA. On the LAN the request waits for the host's answer"
+  (declare (type (unsigned-byte 32) s) (type (unsigned-byte 64) data info))
+  (cond
+    ((= (aref *ldn-connecting* s) 1)
+     ;; the request again: the host synced, refused, or the time ran out
+     (cond ((= (aref *ldn-connected* s) 1)
+            (setf (aref *ldn-connecting* s) 0)
+            (when (= (aref *ldn-state* s) ldn-station-opened) (ldn-set-state s ldn-station-connected))
+            rc-ok)
+           ((/= (aref *ldn-role* s) ldn-role-station)
+            (setf (aref *ldn-connecting* s) 0)
+            (ipc-say 1 "ldn: the host closed the connection: ConnectFailure")
+            rc-ldn-connect-failure)
+           ((request-late-p)
+            (setf (aref *ldn-connecting* s) 0)
+            (ldn-lan-disconnect s)
+            (ipc-say 1 "ldn: the host did not answer in 4 seconds: ConnectionTimeout")
+            rc-ldn-connection-timeout)
+           (t (request-park (ldn-park-word s 0) ldn-connect-us) rc-ok)))
+    ((/= (aref *ldn-state* s) ldn-station-opened) rc-ldn-invalid-state)
+    ((= (wr8 (+ info ldn-i-node-count)) 0) rc-ldn-invalid-node-count)
+    ((= (aref *ldn-lan* s) 0)
+     (when (= *ldn-said-connect* 0)
+       (setq *ldn-said-connect* 1)
+       (ipc-say 1 "ldn: the program joins a network, and the kit has no other console: ConnectFailure"))
+     rc-ldn-connect-failure)
+    (t
+      (let ((e (ldn-lan-connect s info (+ data ldn-c-user) (wr32 (+ data #x74)))))
+        (declare (type (unsigned-byte 32) e))
+        (if (/= e 0)
+            (progn (ipc-say 1 "ldn: no connection to the host (errno " (udec e) "): ConnectFailure")
+                   rc-ldn-connect-failure)
+            (progn (setf (aref *ldn-connecting* s) 1)
+                   (ipc-say 1 "ldn: connecting to the host at " (udec (wr8 (+ info ldn-i-nodes 3))) "."
+                            (udec (wr8 (+ info ldn-i-nodes 2))) "." (udec (wr8 (+ info ldn-i-nodes 1))) "."
+                            (udec (wr8 (+ info ldn-i-nodes))))
+                   (request-park (ldn-park-word s 0) ldn-connect-us)
+                   rc-ok))))))
+
+(defun ldn-tick (changed)
+  "the services' tick: when the state says that a socket changed (CHANGED), each transport takes what came. A
+   network that changed signals its object's event; a station whose host went away is StationOpened again;
+   a Connect that waits comes again when the host answered"
+  (when changed
+    (dotimes (s ldn-max)
+      (when (and (= (aref *ldn-used* s) 1) (= (aref *ldn-lan* s) 1))
+        (let ((bits (ldn-lan-poll s)))
+          (declare (type (unsigned-byte 32) bits))
+          (cond ((and (logbitp 2 bits) (= (aref *ldn-state* s) ldn-station-connected))
+                 (ipc-say 1 "ldn: the host went away")
+                 (setf (aref *ldn-reason* s) ldn-reason-destroyed)
+                 (ldn-set-state s ldn-station-opened))
+                ((logbitp 0 bits) (event-signal (aref *ldn-ev* s))))
+          (when (and (= (aref *ldn-connecting* s) 1)
+                     (or (= (aref *ldn-connected* s) 1) (/= (aref *ldn-role* s) ldn-role-station)))
+            (do-parked-requests (slot w)
+              (when (= w (ldn-park-word s 0)) (request-resume slot))))))))
+  nil)
 
 (defservice ldncreator "nn::ldn::detail::IUserServiceCreator"
   (create-user-local-communication-service
@@ -256,7 +427,7 @@
      (declare (type (unsigned-byte 32) s))
      (if (= (aref *ldn-state* s) ldn-none)
          rc-ldn-no-ip-address
-         (progn (setq address (logior #x7F000000 (aref *ldn-ip* s)) subnet-mask #xFF000000) rc-ok))))
+         (progn (setq address (aref *ldn-a4* s) subnet-mask (aref *ldn-mask* s)) rc-ok))))
   (get-disconnect-reason (setq reason (sext 16 (aref *ldn-reason* (aref *obj-data* self)))) rc-ok)
   ;; the network's security parameter (its 16 bytes, zeros here) and its session id
   (get-security-parameter
@@ -284,7 +455,7 @@
   (attach-state-change-event
    (progn (setq event (event-new-handle (aref *ldn-ev* (aref *obj-data* self))))
           (if (= event 0) rc-out-of-handles rc-ok)))
-  ;; the network and each node's changes since the last read (1 connected), which the read clears
+  ;; the network and each node's changes since the last read (1 connected, 2 disconnected), which the read clears
   (get-network-info-latest-update
    (let ((s (aref *obj-data* self)) (count (ash updates-size -3)))
      (declare (type (unsigned-byte 32) s) (type (unsigned-byte 64) count))
@@ -297,8 +468,9 @@
                 (ww64 (+ updates (* 8 i)) (aref *ldn-upd* (+ (* s ldn-nodes) i))))
               (dotimes (i ldn-nodes) (setf (aref *ldn-upd* (+ (* s ldn-nodes) i)) 0))
               rc-ok))))
-  (scan (setq count 0) (ldn-scan (aref *obj-data* self) networks-size))
-  (scan-private (setq count 0) (ldn-scan (aref *obj-data* self) networks-size))
+  (scan (let ((rc (ldn-scan-cmd (aref *obj-data* self) filter networks networks-size))) (setq count *ldn-found*) rc))
+  (scan-private
+   (let ((rc (ldn-scan-cmd (aref *obj-data* self) filter networks networks-size))) (setq count *ldn-found*) rc))
   (open-access-point
    (let ((s (aref *obj-data* self)))
      (declare (type (unsigned-byte 32) s))
@@ -310,7 +482,7 @@
      (declare (type (unsigned-byte 32) s))
      (if (and (/= (aref *ldn-state* s) ldn-ap-opened) (/= (aref *ldn-state* s) ldn-ap-created))
          rc-ldn-invalid-state
-         (progn (setf (aref *ldn-host* s) 0) (ldn-set-state s ldn-initialized) rc-ok))))
+         (progn (ldn-unhost s) (ldn-set-state s ldn-initialized) rc-ok))))
   (create-network (ldn-create-step (aref *obj-data* self) config ldn-c-user ldn-c-network))
   ;; the private form carries the same pieces further in, and addresses that the kit has no use for
   (create-network-private (ldn-create-step (aref *obj-data* self) config ldn-p-user ldn-p-network))
@@ -319,7 +491,7 @@
      (declare (type (unsigned-byte 32) s))
      (if (/= (aref *ldn-state* s) ldn-ap-created)
          rc-ldn-invalid-state
-         (progn (setf (aref *ldn-host* s) 0) (ldn-set-state s ldn-ap-opened) rc-ok))))
+         (progn (ldn-unhost s) (ldn-set-state s ldn-ap-opened) rc-ok))))
   (set-advertise-data
    (let ((s (aref *obj-data* self)))
      (declare (type (unsigned-byte 32) s))
@@ -332,7 +504,8 @@
               (when (= (aref *ldn-host* s) 1)
                 (dotimes (i ldn-advertise-max)
                   (ldn-net-put s (+ ldn-i-advertise i) 1 (aref *ldn-adv* (+ (* s ldn-advertise-max) i))))
-                (ldn-net-put s ldn-i-advertise-size 2 data-size))
+                (ldn-net-put s ldn-i-advertise-size 2 data-size)
+                (ldn-lan-sync s))
               rc-ok))))
   (open-station
    (let ((s (aref *obj-data* self)))
@@ -345,23 +518,24 @@
      (declare (type (unsigned-byte 32) s))
      (if (and (/= (aref *ldn-state* s) ldn-station-opened) (/= (aref *ldn-state* s) ldn-station-connected))
          rc-ldn-invalid-state
-         (progn (ldn-set-state s ldn-initialized) rc-ok))))
+         (progn (ldn-lan-disconnect s) (ldn-set-state s ldn-initialized) rc-ok))))
   (connect
+   (if (and (= (aref *ldn-connecting* (aref *obj-data* self)) 0) (or (= info 0) (< info-size ldn-info)))
+       rc-ldn-invalid-argument
+       (ldn-connect-cmd (aref *obj-data* self) data info)))
+  (disconnect
    (let ((s (aref *obj-data* self)))
      (declare (type (unsigned-byte 32) s))
-     (cond ((or (= info 0) (< info-size ldn-info)) rc-ldn-invalid-argument)
-           ((/= (aref *ldn-state* s) ldn-station-opened) rc-ldn-invalid-state)
-           ((= (wr8 (+ info ldn-i-node-count)) 0) rc-ldn-invalid-node-count)
-           (t (when (= *ldn-said-connect* 0)
-                (setq *ldn-said-connect* 1)
-                (ipc-say 1 "ldn: the program joins a network, and the kit has no other console: ConnectFailure"))
-              rc-ldn-connect-failure))))
-  (disconnect
-   (if (/= (aref *ldn-state* (aref *obj-data* self)) ldn-station-connected) rc-ldn-invalid-state rc-ok))
+     (if (/= (aref *ldn-state* s) ldn-station-connected)
+         rc-ldn-invalid-state
+         (progn (ldn-lan-disconnect s)
+                (setf (aref *ldn-reason* s) ldn-reason-by-user)
+                (ldn-set-state s ldn-station-opened)
+                rc-ok))))
   (initialize (ldn-init (aref *obj-data* self)))
   (initialize-with-version (ldn-init (aref *obj-data* self)))
   (finalize
    (let ((s (aref *obj-data* self)))
      (declare (type (unsigned-byte 32) s))
-     (setf (aref *ldn-state* s) ldn-none (aref *ldn-host* s) 0)
+     (ldn-teardown s)
      rc-ok)))

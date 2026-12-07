@@ -178,6 +178,7 @@ Modes: `hle`, `mle` (the first is the default; `-DXSPE_MODE`).
 | `--title-keys FILE` | title.keys found as prod.keys is | lines `<rights ID> = <title key>`, for an NCA whose ticket the dump lacks |
 | `--update FILE` | the update the dump holds, if any | an update's NSP or XCI, laid over IMAGE's game |
 | `--tv-resolution R` | 1080 | the picture am tells the game the TV in the dock shows: `1080` (1920x1080) or `2160` (3840x2160); in the handheld mode, 1280x720 |
+| `--ldn-addr WHERE` | iface | the address of local play (ldn) on `--net lan` and `host`: `iface`, the host's interface's (127.0.0.N when it has none); `loop`, 127.0.0.N with the first N that no other console on this host has, as the Switch's ([its page](../nx/README.md#the-command-line)) |
 
 Its own settings (environment variables; the Option cell has the option that sets one):
 
@@ -185,3 +186,4 @@ Its own settings (environment variables; the Option cell has the option that set
 | Variable | Option | |
 |---|---|---|
 | `KIT_TV_RESOLUTION` | `--tv-resolution` | the TV's picture in the dock: `1080` or `2160` (default 1080) |
+| `KIT_LDN_ADDR` | `--ldn-addr` | the address of local play on `--net lan` and `host`: `iface` or `loop` (default iface) |
