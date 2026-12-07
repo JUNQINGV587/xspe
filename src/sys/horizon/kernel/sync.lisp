@@ -73,10 +73,11 @@
            (when (= (word ,g) ,old) (ww32 ,g ,new) t)))))
 
 (defun check-word (a)
-  "a word's address: 4-aligned, in the space -> 0, or the result"
+  "a word's address: in the space, then 4-aligned -> 0, or the result. The space first, as ScarletNX's
+   check_word (sync.c): a misaligned address past the space is InvalidCurrentMemory"
   (declare (type (unsigned-byte 64) a))
-  (cond ((/= (logand a 3) 0) rc-invalid-address)
-        ((> a (- (ash 1 +aspace-bits+) 4)) rc-invalid-current-memory)
+  (cond ((> a (- (ash 1 +aspace-bits+) 4)) rc-invalid-current-memory)
+        ((/= (logand a 3) 0) rc-invalid-address)
         (t rc-ok)))
 
 ;;; ---- priority inheritance -----------------------------------------------------------------------
@@ -215,7 +216,10 @@
 
 (defsvc wait-for-address
   (let ((r (if (= arb-type 3)
-               (if (/= (logand address 7) 0) rc-invalid-address rc-ok)
+               ;; a doubleword: in the space, then 8-aligned (ScarletNX's svc_wait_addr)
+               (cond ((> address (- (ash 1 +aspace-bits+) 8)) rc-invalid-current-memory)
+                     ((/= (logand address 7) 0) rc-invalid-address)
+                     (t rc-ok))
                (check-word address)))
         (unmet t) (me *thr-current*))
     (declare (type (unsigned-byte 32) r me))

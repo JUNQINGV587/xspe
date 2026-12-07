@@ -33,6 +33,11 @@
 ;;;; new that finds no room runs its own code, which throws as the game's
 ;;;; build does.
 ;;;;
+;;;; The window's pages up to the bump pointer are Normal RW in the process's
+;;;; memory map (vm-alloc-map), as ScarletNX's extent_alloc maps them: a
+;;;; game hands blocks of malloc's to the kernel (CreateTransferMemory,
+;;;; SetMemoryAttribute), which refuses free pages with InvalidCurrentMemory.
+;;;;
 ;;;; Not ported yet: operator new (its declarations have a check of the
 ;;;; module's code, alloc_new_shape, which the kit does not make yet),
 ;;;; std::vector's destructor (a pattern and a check), and TlsHeapCache's
@@ -52,13 +57,15 @@
          (type (unsigned-byte 32) *alloc-foreign* *alloc-twice* *alloc-said*)
          (type (simple-array (unsigned-byte 64) (40)) *alloc-free*))
 (defparameter *alloc-top* +alloc-lo+)          ; the bump pointer
+(declaim (type (unsigned-byte 64) *alloc-mapped*))
+(defparameter *alloc-mapped* +alloc-lo+)       ; the end of the pages in the memory map (vm-alloc-map)
 (defparameter *alloc-free* (make-array 40 :element-type '(unsigned-byte 64) :initial-element 0)) ; by class
 (defparameter *alloc-foreign* 0)               ; pointers in the window that are no live block
 (defparameter *alloc-twice* 0)                 ; blocks freed again
 (defparameter *alloc-said* 0)
 
 (defun alloc-reset ()
-  (setq *alloc-top* +alloc-lo+ *alloc-foreign* 0 *alloc-twice* 0 *alloc-said* 0)
+  (setq *alloc-top* +alloc-lo+ *alloc-mapped* +alloc-lo+ *alloc-foreign* 0 *alloc-twice* 0 *alloc-said* 0)
   (dotimes (i 40) (setf (aref *alloc-free* i) 0))
   nil)
 
@@ -71,6 +78,15 @@
   (declare (type (unsigned-byte 64) x a))
   (logand (+ x (- a 1)) (lognot (- a 1))))
 
+(defun alloc-map ()
+  "the pages up to the bump pointer Normal RW in the process's memory map, as ScarletNX maps them
+   (vm-alloc-map). With no room in the map's table they stay free there, and the next block tries again"
+  (let ((end (align-up *alloc-top* +alloc-page+)))
+    (declare (type (unsigned-byte 64) end))
+    (when (and (> end *alloc-mapped*) (= (vm-alloc-map *alloc-mapped* (- end *alloc-mapped*)) 1))
+      (setq *alloc-mapped* end)))
+  nil)
+
 (defun alloc-block (c)
   "a block of class C -> its start, or 0 when the window is full"
   (declare (type (unsigned-byte 32) c))
@@ -82,7 +98,9 @@
           (declare (type (unsigned-byte 64) at))
           (if (> (+ at (ash 1 c)) +alloc-hi+)
               0
-              (progn (setq *alloc-top* (+ at (ash 1 c))) at))))))
+              (progn (setq *alloc-top* (+ at (ash 1 c)))
+                     (alloc-map)
+                     at))))))
 
 (defun alloc-take (size align zero)
   "SIZE bytes (1 at least) at ALIGN (16 at least, a power of two; a page

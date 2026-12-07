@@ -114,7 +114,9 @@
 ;;;;
 ;;;; Not done yet: MapTransferMemory, the IPC and device references, the
 ;;;; region checks of shared memory, and xspe's own blocks in the space (the
-;;;; nn hooks', the shared memories' backing), which the map says are free.
+;;;; nn hooks' trampolines, the shared memories' backing), which the map says
+;;;; are free. The pages of the nn hooks' allocator are Normal RW
+;;;; (vm-alloc-map), as ScarletNX maps its allocator's window.
 
 (in-package :sys.horizon.kernel)
 
@@ -411,6 +413,15 @@
            rc-invalid-current-memory)
           ((= (vm-change address size vm-set-attr 0 0 mask attr) 0) rc-out-of-resource)
           (t rc-ok))))
+
+;;; ---- the nn allocator's pages ----------------------------------------------------------------
+
+;; the pages [A, A + SIZE) of the nn hooks' allocator (src/sys/horizon/nn/alloc.lisp): Normal RW, as ScarletNX's
+;; extent_alloc (src/nx/nn/alloc.c) maps its window's extents (mem_map). A game hands such blocks to the kernel
+;; (CreateTransferMemory, SetMemoryAttribute) -> 1, or 0 when the table has no room
+(defun vm-alloc-map (a size)
+  (declare (type (unsigned-byte 64) a size))
+  (vm-change a size 7 ms-normal perm-rw ma-all 0))
 
 ;;; ---- QueryMemory -------------------------------------------------------------------------------
 

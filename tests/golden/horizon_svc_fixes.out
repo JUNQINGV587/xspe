@@ -1,0 +1,16 @@
+ArbitrateLock, 2 bytes before the end of the space: D401
+ArbitrateLock, off 4 bytes in the space: CC01
+ArbitrateUnlock, 2 bytes before the end: D401
+SignalToAddress, 2 bytes before the end: D401
+WaitForAddress type 0, 2 bytes before the end: D401
+WaitForAddress type 3, 4 bytes before the end: D401
+WaitForAddress type 3, at the end: D401
+WaitForAddress type 3, off 8 bytes in the space: CC01
+WaitForAddress type 3, a doubleword that differs: InvalidState: FA01
+malloc of 0x2000 at a page: in the window, on a page: 1 0
+QueryMemory of it: Normal, no attribute, RW: 0 5 0 3
+CreateTransferMemory of it, R: 0
+QueryMemory of it: Locked, R: 0 5 1 1
+QueryMemory past the window's pages: free: 0 0 0 0
+all as ScarletNX
+[exit 0]

@@ -18,7 +18,7 @@
     #:rc-out-of-range #:rc-invalid-enum-value #:rc-invalid-state #:rc-out-of-handles #:rc-not-found
     #:rc-session-closed #:rc-message-too-large #:rc-invalid-size #:rc-invalid-new-memory-permission
     ;; the threads (thread.lisp)
-    #:*k-cpu* #:*k-tls* #:*k-id* #:kernel-reset #:kernel-boot #:kernel-run #:*k-exit* #:thread-handle
+    #:*k-cpu* #:*k-tls* #:*k-id* #:vm-alloc-map #:kernel-reset #:kernel-boot #:kernel-run #:*k-exit* #:thread-handle
     ;; the handles (thread.lisp): the kinds, and what another kind's area uses
     #:handle-max #:handle-none #:handle-thread #:handle-session #:handle-new-kind #:handle-object #:handle-close
     #:handle-closed
