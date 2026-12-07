@@ -803,6 +803,11 @@ function (`src/isa/gxm/host.lisp`); without a Vita the reference SGX answers
 it (`ref.lisp`: the USSE interpreter and a rasterizer on a device memory of
 its own, `src/isa/usse/dev.lisp`).
 
+Qualcomm's Adreno (`src/isa/adreno`) is described below its API: the command processor's register
+writes are the instructions (`defa6xx`: a value's effects on the abstract graphics state), the shader
+ISA ir3 is generated from Mesa's description, and a resolute is to hand the streams to the kernel's
+devices (msm DRM, KGSL) with no Vulkan in between (its README.md).
+
 ## Model variants
 
 What a specification leaves to the implementation, or what differs between

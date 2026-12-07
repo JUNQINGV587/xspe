@@ -282,9 +282,13 @@
 
 (defmacro adreno-reg-value (reg &rest fields)
   "register REG's word with FIELDS (:name value ...) set and the rest 0; for an array member, REG is
-   (\"ARRAY\" \"MEMBER\")"
-  (let* ((spec (if (consp reg) (adreno-member-spec (first reg) (second reg)) (adreno-reg-spec reg)))
-         (name (if (consp reg) (format nil "~A.~A" (first reg) (second reg)) reg))
+   (\"ARRAY\" \"MEMBER\"); for a dword of a packet's payload, (:packet \"CP_DRAW_INDX_OFFSET\" \"0\")"
+  (let* ((spec (cond ((and (consp reg) (eq (first reg) :packet)) (adreno-reg-spec (third reg) (second reg)))
+                     ((consp reg) (adreno-member-spec (first reg) (second reg)))
+                     (t (adreno-reg-spec reg))))
+         (name (cond ((and (consp reg) (eq (first reg) :packet)) (format nil "~A.~A" (second reg) (third reg)))
+                     ((consp reg) (format nil "~A.~A" (first reg) (second reg)))
+                     (t reg)))
          (const 0) (terms nil))
     (loop for (k v) on fields by #'cddr
           do (let* ((f (adreno-field-spec spec (symbol-name k)))
@@ -300,6 +304,11 @@
   "field FIELD of register REG's WORD"
   (let ((f (adreno-field-spec (if (consp reg) (adreno-member-spec (first reg) (second reg)) (adreno-reg-spec reg))
                               field)))
+    `(bit-field ,word ,(second f) ,(1+ (- (third f) (second f))))))
+
+(defmacro adreno-packet-field (domain reg field word)
+  "field FIELD of dword REG of packet DOMAIN's payload: (adreno-packet-field \"CP_DRAW_INDX_OFFSET\" \"0\" \"PRIM_TYPE\" w)"
+  (let ((f (adreno-field-spec (adreno-reg-spec reg domain) field)))
     `(bit-field ,word ,(second f) ,(1+ (- (third f) (second f))))))
 
 (defmacro adreno-enum-value (enum value)

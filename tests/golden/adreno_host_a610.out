@@ -1,0 +1,10 @@
+model a610: 5 registers described
+codes: back 2, clockwise 1, less-or-equal 3, greater 4, always 7, replace 2, invert 5, triangle-list 3
+18 dwords
+cull-mode 2, front-face 1; depth test 1 write 1 compare 3; stencil test 1, front compare 7 fail 0 pass 2 depth-fail 5, back compare 7 fail 0 pass 2 depth-fail 5; scissor 0: 16 8 240 x 120; topology 3
+draws 1 (last 3 indices), packets not run 1, bad 1, values with no name 0
+plan GRAS_SU_CNTL for ((RASTER CULL-MODE) . 2), ((RASTER FRONT-FACE) . 1): 00000006; run back: the same state
+  by hand: 00000006
+plan RB_DEPTH_CNTL for ((DEPTH TEST) . 1), ((DEPTH WRITE) . 0), ((DEPTH COMPARE) . 4): 00000011; run back: the same state
+  by hand: 00000011
+[exit 0]

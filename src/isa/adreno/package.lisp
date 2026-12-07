@@ -19,5 +19,5 @@
     #:ir3-leaves #:ir3-leaf #:ir3-leaf-name #:ir3-leaf-fields #:ir3-type-leaves
     #:ir3-decode #:ir3-say-op #:ir3-encode #:ir3-field #:ir3-encode-ct #:ir3-fields-ct
     ;; the graphics host (host.lisp)
-    #:a6xx #:make-a6xx #:a6xx-regs #:a6xx-gfx #:a6xx-draws #:a6xx-unknown #:a6xx-bad
-    #:a6xx-cp-run #:a6xx-derive))
+    #:a6xx #:make-a6xx #:a6xx-regs #:a6xx-gfx #:a6xx-draws #:a6xx-indices #:a6xx-unknown #:a6xx-bad
+    #:defa6xx #:a6xx-apply #:a6xx-cp-run #:a6xx-plan #:adreno->gfx #:adreno-packet-field))

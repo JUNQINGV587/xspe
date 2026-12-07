@@ -9,12 +9,13 @@ foreach(m a610 a830)
     string(TOUPPER ${m} M)
     set(XSPE_ADRENO_${M} ${adreno_src}/package.lisp ${adreno_src}/model/${m}.lisp ${adreno_src}/defregs.lisp
         ${adreno_src}/gen/regs.lisp ${adreno_src}/defir3.lisp ${adreno_src}/gen/ir3.lisp ${adreno_src}/pm4.lisp
-        ${adreno_src}/ir3.lisp)
+        ${adreno_src}/ir3.lisp ${adreno_src}/host.lisp)
     xspe_eval_test(adreno_tables_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${adreno_t}/tables.lisp)
     xspe_eval_test(adreno_ir3_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${adreno_t}/ir3.lisp)
+    xspe_eval_test(adreno_host_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${adreno_t}/host.lisp)
 endforeach()
 # what the lookups refuse, each with the value given and what the chip has (a610)
-foreach(r field enum chip fit)
+foreach(r field enum chip fit plan)
     xspe_eval_test(adreno_refuse_${r} ${XSPE_CORE} ${XSPE_ADRENO_A610} ${adreno_t}/refuse-${r}.lisp)
 endforeach()
 # the decoder and the headers lowered to C

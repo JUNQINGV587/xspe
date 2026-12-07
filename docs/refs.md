@@ -497,7 +497,10 @@ they belong to.
   (`cp_type4_packet`, `cp_type7_packet`, `pkt_is_type4`, `pkt_is_type7`,
   checked against src/isa/adreno/pm4.lisp); `a6xx_reg.h`, `gen8_reg.h`:
   register offsets (A6XX_CP_RB_BASE 0x800, A6XX_CP_RB_CNTL 0x802,
-  A6XX_RBBM_STATUS 0x210, checked in tests/isa/adreno/tables.lisp);
+  A6XX_RBBM_STATUS 0x210, checked in tests/isa/adreno/tables.lisp; every
+  name both have, `a6xx_reg.h`, `gen7_reg.h` and `gen8_reg.h` against
+  chips 6, 7 and 8: 322 of 327, 255 of 265 and 435 of 435 agree, the debug
+  controller's DBGC_* differ, erratum M-5 in src/isa/adreno/README.md);
   `adreno-gpulist.h`: the a610's GMEM (SZ_128K + SZ_4K) and its highest bank
   bit (14, where [MESAFD]'s table says 13). Its uapi header
   `include/uapi/linux/msm_kgsl.h` (GPL-2.0 WITH Linux-syscall-note), the
