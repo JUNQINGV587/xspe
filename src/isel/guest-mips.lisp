@@ -4,10 +4,11 @@
 ;;;; The guest side that every pair of src/isa/mips shares (mipsmips.lisp,
 ;;;; mipsi386.lisp, mipsx86.lisp): an instruction's one result (a GPR, or a
 ;;;; store), its trap conditions, and a load's value in flight on the R3000A
-;;;; (its load delay: mipsmips.lisp's header); the VR4300's branches and
-;;;; loads a block holds; and the VR4300's searches, proofs and listings,
-;;;; the same for every host of the x86 family. A pair puts the result in
-;;;; its host's terms (DEFINE-VR4300-HOST, the end of this file); this file
+;;;; (its load delay: mipsmips.lisp's header); the branches and loads a
+;;;; block holds, and the RSP's loads and stores in its DMEM, a window of 4
+;;;; KiB ("Windows" below); and their searches, proofs and listings, the
+;;;; same for every host of the x86 family. A pair puts the result in its
+;;;; host's terms (DEFINE-MIPS-REC-HOST, the end of this file); this file
 ;;;; names no host. files.cmake loads it before each pair of a MIPS guest
 ;;;; (guest-<isa>.lisp, an ISA's guest side).
 
@@ -186,6 +187,95 @@
            (static-p (third x))
            (second (second x))))))
 
+;; Windows. The RSP's loads and stores reach its DMEM, 4 KiB of guest memory
+;; at 0400_0000h, each byte's address cut to 12 bits (src/isa/mips/rsp.lisp,
+;; RSP-DMEM-READ and -WRITE): symexec gives such an access as its B bytes,
+;; (mem-read 8 (+ BASE (wrap W (+ A k)))) for k from 0 to B - 1, put
+;; together big-endian ((logior (ash byte_k 8(B-1-k)) ...)), or each
+;; written as (wrap 8 (ash X -8(B-1-k))). Where A + B is at most 2^W (no
+;; byte wraps) they are the B bytes at BASE + A, one host access; a block
+;; tests that, and leaves the access to the interpreter where it does not
+;; hold (src/rec/mips.lisp). A pair's plans give A, (:keep 0), and a load's
+;; value with those bytes as the loaded bits (:reg 64), or the register X a
+;; store takes its bytes from, (:keep 1).
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (export '(window-load-info window-store-info))
+
+  (defun window-byte (addr)
+    "(BASE W A k) of a byte's address (+ BASE (wrap W (+ A k))), BASE a
+     number or a constant's name, else nil"
+    (and (consp addr) (eq (car addr) '+) (= (length addr) 3)
+         (let ((base (second addr)) (w (third addr)))
+           (and (or (integerp base) (and (symbolp base) (boundp base) (integerp (symbol-value base))))
+                (consp w) (eq (car w) 'wrap) (integerp (second w)) (consp (third w)) (eq (car (third w)) '+)
+                (= (length (third w)) 3) (integerp (third (third w))) (>= (third (third w)) 0)
+                (list base (second w) (second (third w)) (third (third w)))))))
+
+  (defun window-read (e)
+    "(:n bits :va A :base BASE :wrap W) when E is the value of the bytes at
+     window offsets A, A + 1, ... put together big-endian (above), else nil"
+    (when (and (consp e) (eq (car e) 'logior))
+      (let* ((terms (cdr e)) (b (length terms)) (first nil) (shifts nil))
+        (dolist (term terms (and first (= (length (remove-duplicates shifts)) b)
+                                 (list :n (* 8 b) :va (third first) :base (first first) :wrap (second first))))
+          (let ((x (and (consp term) (eq (car term) 'ash) (= (length term) 3) (integerp (third term))
+                        (consp (second term)) (eq (car (second term)) 'mem-read) (eql (second (second term)) 8)
+                        (window-byte (third (second term))))))
+            ;; byte k (its address's) is the one shifted by 8(B-1-k): distinct shifts, distinct bytes
+            (unless (and x (= (third term) (* 8 (- b 1 (fourth x))))
+                         (or (null first) (equal (subseq x 0 3) (subseq first 0 3))))
+              (return nil))
+            (unless first (setq first x))
+            (push (third term) shifts))))))
+
+  (defun window-load-info (insn)
+    "for a load that writes one register from a window (above): (:dest
+     field :n bits :va A :base BASE :wrap W :value V), V with the bytes as
+     the loaded bits (:reg 64); nil for another instruction"
+    (multiple-value-bind (w traps) (mips-writes insn)
+      (let ((w (drop-place-reads w)))
+        (when (and (null traps) (= (length w) 1) (consp (car (first w))) (eq (car (car (first w))) :reg)
+                   (symbolp (second (car (first w)))) (not (eq (cdr (first w)) :unknown)))
+          (let ((v (cdr (first w))) (found nil) (others 0))
+            (labels ((walk (e)
+                       (cond ((atom e))
+                             ((window-read e) (push e found))
+                             (t (when (eq (car e) 'mem-read) (incf others))
+                                (mapc #'walk (cdr e))))))
+              (walk v))
+            (when (and (= (length found) 1) (= others 0))
+              (let ((r (window-read (first found))))
+                (list* :dest (second (car (first w)))
+                       :value (subst (if (= (getf r :n) 64) '(:reg 64) `(wrap ,(getf r :n) (:reg 64)))
+                                     (first found) v :test #'equal)
+                       r))))))))
+
+  (defun window-store-info (insn)
+    "for a store of a register's bytes to a window (above): (:n bits :va A
+     :base BASE :wrap W :value X), X the value whose low N bits it writes
+     big-endian; nil for another instruction"
+    (multiple-value-bind (w traps) (mips-writes insn)
+      (let ((w (drop-place-reads w)) (first nil) (x nil) (ks nil))
+        (when (and (null traps) w (every (lambda (p) (equal (car p) '(:effect mem-write))) w))
+          (let ((b (length w)))
+            (dolist (p w (and first (= (length (remove-duplicates ks)) b)
+                              (list :n (* 8 b) :va (third first) :base (first first) :wrap (second first)
+                                    :value x)))
+              ;; (mem-write 8 ADDR (wrap 8 (ash X s)))
+              (let* ((e (cdr p))
+                     (a (and (consp e) (eq (car e) 'mem-write) (eql (second e) 8) (= (length e) 4)
+                             (window-byte (third e))))
+                     (val (and a (fourth e))))
+                (unless (and a (< (fourth a) b) (consp val) (eq (car val) 'wrap) (eql (second val) 8)
+                             (consp (third val)) (eq (car (third val)) 'ash) (= (length (third val)) 3)
+                             (eql (third (third val)) (- (* 8 (- b 1 (fourth a)))))
+                             (or (null first) (equal (subseq a 0 3) (subseq first 0 3)))
+                             (or (null x) (equal x (second (third val)))))
+                  (return nil))
+                (unless first (setq first a))
+                (setq x (second (third val)))
+                (push (fourth a) ks)))))))))
+
 ;; ---- a MIPS model's pairs onto the x86 family ----------------------------------------------
 ;; A pair of a MIPS model with x86-64 (mipsx86.lisp) or IA-32 (mipsi386.lisp)
 ;; differs from another only in how a host register holds a guest one: the
@@ -196,8 +286,9 @@
 ;; plans by the host's key and the model.
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(define-mips-rec-host mips-rec-variants mips-rec-branch-variants mips-rec-load-variants
-            mips-branch-info mips-load-info mips-inflight-p
-            print-mips-rec print-mips-rec-branches print-mips-rec-loads mips-uwidth mips-normal mips-field-widths))
+            mips-rec-window-variants mips-branch-info mips-load-info mips-inflight-p
+            print-mips-rec print-mips-rec-branches print-mips-rec-loads print-mips-rec-windows mips-uwidth mips-normal
+            mips-field-widths))
 
   (defun mips-uwidth (insn bits)
     "the leaves' widths in a host's terms: a register BITS, a field its own"
@@ -235,8 +326,11 @@
                  (absent: the model has no load delay)
        :cond     (insn c) -> (b2i C) in the host's terms, nil when none
        :address  (insn va base) -> the writes of a load's address VA, BASE
-                 its base register field, nil when none; (:keep 0) holds the
-                 address the block tests and reads
+                 its base register field (nil for a window's: the RSP's),
+                 nil when none; (:keep 0) holds the address the block tests
+                 and reads
+       :stored   (insn x) -> the writes of the register X a window's store
+                 takes its bytes from, to (:keep 1) (absent: no store)
        :view     (insn loaded) -> ((leaf . expression) ...): the proof's view
                  of each guest register of INSN, and of the loaded bits (:reg
                  64) when LOADED, in the host's registers (nil: as they are)
@@ -384,6 +478,28 @@
                           (mips-rec-search key insn addr) (mips-rec-search key insn value))
                     out)))))))
 
+  (defun mips-rec-window-variants (key guest)
+    "(name kind bits address-variants value-variants) of each load (KIND
+     :load) and store (:store) of GUEST to a window (the Windows above)
+     whose plans host KEY's tiles cover: the window offset into (:keep 0),
+     and the loaded value into the register (the loaded bits (:reg 64)), or
+     the stored register into (:keep 1)"
+    (let ((out nil))
+      (dolist (insn (isa-insn-list guest) (nreverse out))
+        (with-mips-rec-leaves (key insn)
+          (let* ((ld (window-load-info insn))
+                 (st (and (null ld) (mips-rec-host key guest :stored) (window-store-info insn)))
+                 (info (or ld st)))
+            (when info
+              (let ((addr (funcall (mips-rec-host key guest :address) insn (getf info :va) nil))
+                    (value (if ld
+                               (funcall (mips-rec-host key guest :value) insn (getf ld :dest) (getf ld :value))
+                               (funcall (mips-rec-host key guest :stored) insn (getf st :value)))))
+                (when (and addr value)
+                  (push (list (insn-name insn) (if ld :load :store) (getf info :n)
+                              (mips-rec-search key insn addr) (mips-rec-search key insn value))
+                        out)))))))))
+
   ;; ---- proofs -------------------------------------------------------------------------
 
   (defun mips-rec-prove-writes (key guest insn writes want &optional dest v)
@@ -501,6 +617,36 @@
                                                            (mips-rec-value-want key guest dest v) dest v))
                            (list (format nil "~(~A~) value" name) r us)))))
 
+  (defun prove-mips-rec-windows (key guest rows)
+    "((name status microseconds) ...): each window access's plans proved
+     (the Windows above), in host KEY's registers (its view) and the loaded
+     bits (:reg 64): its window offset against A, a load's value against V,
+     a store's register against X"
+    (loop for (name kind nil avs vvs) in rows
+          for insn = (find-insn guest name)
+          for info = (if (eq kind :load) (window-load-info insn) (window-store-info insn))
+          for view = (mips-rec-view key insn (eq kind :load))
+          for bits = (mips-rec-host key guest :bits)
+          for va = (let ((*field-widths* (mips-field-widths insn))) (sublis view (getf info :va) :test #'equal))
+          for v = (let ((*field-widths* (mips-field-widths insn))) (sublis view (getf info :value) :test #'equal))
+          when (and avs vvs)
+            append (list (multiple-value-bind (r us)
+                             (timed (mips-rec-prove-writes key guest insn (third (first avs))
+                                                           (lambda (target)
+                                                             (declare (ignore target))
+                                                             `(wrap ,bits ,va))))
+                           (list (format nil "~(~A~) address" name) r us))
+                         (multiple-value-bind (r us)
+                             (timed (if (eq kind :load)
+                                        (mips-rec-prove-writes key guest insn (third (first vvs))
+                                                               (mips-rec-value-want key guest (getf info :dest) v)
+                                                               (getf info :dest) v)
+                                        (mips-rec-prove-writes key guest insn (third (first vvs))
+                                                               (lambda (target)
+                                                                 (declare (ignore target))
+                                                                 `(wrap ,bits ,v)))))
+                           (list (format nil "~(~A~) ~:[register~;value~]" name (eq kind :load)) r us)))))
+
   ;; ---- listings -----------------------------------------------------------------------
 
   (defun mips-rec-title (key guest) (funcall (mips-rec-host key guest :title)))
@@ -559,4 +705,21 @@
           (dolist (v (list (first avs) (first vvs)))
             (when v (print-mips-rec-writes (third v))))))
       (prove-report (format nil "~(~A~) -> ~A, loads" guest (mips-rec-title key guest))
-                    (prove-mips-rec-loads key guest rows)))))
+                    (prove-mips-rec-loads key guest rows))))
+
+  (defun print-mips-rec-windows (key guest)
+    "the loads and stores a block runs natively in a window (the Windows
+     above): the window, and their offset and value plans on host KEY, proved"
+    (let ((rows (mips-rec-window-variants key guest)) (*print-pretty* nil))
+      (dolist (x rows)
+        (destructuring-bind (name kind n avs vvs) x
+          (let ((info (if (eq kind :load)
+                          (window-load-info (find-insn guest name))
+                          (window-store-info (find-insn guest name)))))
+            (format t "~(~A~) (~(~A~), ~D bits, window ~X + ~D bits)~:[ not covered~;~]~%" name kind n
+                    (let ((b (getf info :base))) (if (symbolp b) (symbol-value b) b)) (getf info :wrap)
+                    (and avs vvs)))
+          (dolist (v (list (first avs) (first vvs)))
+            (when v (print-mips-rec-writes (third v))))))
+      (prove-report (format nil "~(~A~) -> ~A, window loads and stores" guest (mips-rec-title key guest))
+                    (prove-mips-rec-windows key guest rows)))))

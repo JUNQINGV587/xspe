@@ -71,12 +71,14 @@
     "the cover's kind of a write to TARGET: the host table's :write-kind's
      (SPIR-V's view, spv.lisp), else :effect for memory, :fpr for a
      register of the guest's :fpr file (host.lisp), :v128 for a 128-bit
-     target (when *PROVE-ISA* or the target declares width 128), else :i64"
+     target (when *PROVE-ISA* or the target declares width 128), else :i64
+     (a value a recompiler keeps in a host register, (:keep n), one)"
     (cond ((and *isel-host* (host-entry *isel-host* :write-kind nil))
            (funcall (host-entry *isel-host* :write-kind) target))
           ((eq (car target) :call) :call)
           ((eq (car target) :call-arg) :i64)
           ((member (car target) '(:store :sstore)) :effect)
+          ((eq (car target) :keep) :i64)
           ((and (eq (car target) :rf) *prove-isa* (eq (second target) (fpr-file-name *prove-isa*))) :fpr)
           ((and (eq (car target) :slot) (eql (third target) 128)) :v128)
           ((and *prove-isa* (eql (target-width *prove-isa* target) 128)) :v128)

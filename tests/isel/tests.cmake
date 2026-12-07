@@ -281,6 +281,12 @@ xspe_eval_test(isel_r3000ax86 ${XSPE_CORE} ${isel_r3k} ${XSPE_X86}
 xspe_mips_files(isel_alxbus allegrex ON)
 xspe_eval_test(isel_allegrexx86 ${XSPE_CORE} ${isel_alxbus} ${XSPE_X86}
     ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_MIPSX86} ${CMAKE_CURRENT_LIST_DIR}/allegrexx86.lisp)
+# The N64's RSP -> x86-64 (mipsx86.lisp's :rsp: a 32-bit register in a host register's low half, as the
+# R3000A's): each instruction with one GPR result, the conditions of the branches a block holds, the loads and
+# stores of DMEM (a window, guest-mips.lisp); every plan proved. Both of the N64's models, as its build has them
+xspe_mips_files(isel_rsp "vr4300;rsp" OFF)
+xspe_eval_test(isel_rspx86 ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/tests/isa/mips/vrhle.lisp ${isel_rsp} ${XSPE_X86}
+    ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_MIPSX86} ${CMAKE_CURRENT_LIST_DIR}/rspx86.lisp)
 # The Allegrex (the PSP's CPU, a 32-bit MIPS with no load delay) -> IA-32 (i686), the R3000A's pair on its
 # description alone (allegrex, the flat memory): every covering sampled and proved, then the count of the
 # instructions the pair covers, per instruction set (mipssets.lisp)
