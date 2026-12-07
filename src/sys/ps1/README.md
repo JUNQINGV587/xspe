@@ -151,9 +151,14 @@ along the ribbon with its obstacles while the CD-DA track plays (the game
 reads the music through the SPU's capture buffers to build the level;
 [XPS1EMU] stops at that point, "LOADING").
 
-Speed (interpreted, the host's one core): 40-110 M instructions a
+Speed (the host's one core): interpreted, 40-110 M instructions a
 second; a frame runs about 560 000 of them (an instruction a cycle from the
-cache), so 70-250 frames a second (PAL needs 50).
+cache), so 70-250 frames a second (PAL needs 50). Recompiled on x86-64
+(docs/rec.md, "The R3000A on x86-64"), a game from boot for 3000 frames
+(`--no-gpu --deterministic`, 3 rounds of each, the machine to itself):
+222 frames a second interpreted, 411 recompiled (57 and 107 M instructions
+a second), 1.83 to 2.28 times as fast in each scene after the boot (a
+logo, a movie, a title screen).
 
 Missing or approximate: the write queue's stalls, the GPU's drawing
 time and texture cache, timers' synchronisation modes but two, the
