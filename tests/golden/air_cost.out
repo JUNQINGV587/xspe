@@ -1,0 +1,41 @@
+model air-generic-gpu: generic GPU AIR shader cost model (median of GP108, GA104, Vangogh, AD102, Apple M5): issue cost per AIR op relative to fadd
+air-generic-gpu add i32: iadd ucas, cost 1.02 lat 5 median-5 units 1025
+air-generic-gpu add v4i32: iadd ucas, cost 4.08 lat 5 median-5 units 4085
+air-generic-gpu udiv u32: idiv ucas, cost 27.49 lat NIL median-5 units 27490
+air-generic-gpu udiv u32 (:const t): idivk ucas, cost 5.42 lat NIL median-5 units 5420
+air-generic-gpu fadd f32: fadd ucas, cost 1 lat 4.5 median-5 units 1004
+air-generic-gpu fadd f16: fadd ucas, cost 1 lat 4.5 median-5 units 1004
+air-generic-gpu fadd f64: fadd ucas, cost 32.375 lat 4.5 median-5 units 32379
+air-generic-gpu fmul v4f32: fmul ucas, cost 4 lat 4.5 median-5 units 4004
+air-generic-gpu air.fma f16: fmul ucas, cost 1 lat 4.5 median-5 units 1004
+air-generic-gpu air.sqrt f32: fsqrt ucas, cost 4 lat 15.1 median-5 units 4015
+air-generic-gpu air.exp2 f32: ftrans ucas, cost 4 lat 16.1 median-5 units 4016
+air-generic-gpu air.pow f32: fpow ucas, cost 8 lat 26.35 median-5 units 8026
+air-generic-gpu fcmp.olt i1: cmp ucas, cost 1.3 lat NIL median-5 units 1300
+air-generic-gpu air.sample_texture_2d v4f32: tex-sample ucas, cost 86.5 lat NIL median-4 units 86500
+air-generic-gpu air.read_texture_2d v4f32: tex-fetch ucas, cost 128.79 lat NIL median-4 units 128790
+air-generic-gpu air.dfdx v4f32: sg-deriv ucas, cost 13.0 lat NIL median-4 units 13000
+air-generic-gpu air.wg.barrier void: barrier ucas, cost 8.05 lat NIL median-5 units 8050
+air-generic-gpu air.simdgroup.barrier void: simdgroup-barrier ucas, cost 8.05 lat NIL derived units 8050
+air-generic-gpu coverage: 107/107 ops priced, 107/107 with semantics
+model air-apple-m5: Apple M5 (applegpu_g17g, 10-core GPU, simdgroup 32) measured natively through Metal/AIR (ucas#653): issue cost per AIR op relative to fadd
+air-apple-m5 add i32: iadd ucas, cost 1.02 lat 2 measured units 1022
+air-apple-m5 add v4i32: iadd ucas, cost 4.08 lat 2 measured units 4082
+air-apple-m5 udiv u32: idiv ucas, cost 25.89 lat NIL measured units 25890
+air-apple-m5 udiv u32 (:const t): idivk ucas, cost 3.59 lat NIL measured units 3590
+air-apple-m5 fadd f32: fadd ucas, cost 1 lat 2 measured units 1002
+air-apple-m5 fadd f16: hadd ucas, cost 0.51 lat 2 measured units 512
+air-apple-m5 fadd f64: fadd ucas, cost 32.375 lat 2 measured units 32377
+air-apple-m5 fmul v4f32: fmul ucas, cost 4 lat 2 measured units 4002
+air-apple-m5 air.fma f16: hfma ucas, cost 0.55 lat 2 measured units 552
+air-apple-m5 air.sqrt f32: fsqrt ucas, cost 2 lat 9 measured units 2009
+air-apple-m5 air.exp2 f32: ftrans ucas, cost 2 lat 7 measured units 2007
+air-apple-m5 air.pow f32: fpow ucas, cost 4.13 lat NIL measured units 4130
+air-apple-m5 fcmp.olt i1: cmp ucas, cost 0.11 lat NIL measured units 110
+air-apple-m5 air.sample_texture_2d v4f32: tex-sample ucas, cost 86.5 lat NIL derived units 86500
+air-apple-m5 air.read_texture_2d v4f32: tex-fetch ucas, cost 128.79 lat NIL derived units 128790
+air-apple-m5 air.dfdx v4f32: sg-deriv ucas, cost 13.0 lat NIL derived units 13000
+air-apple-m5 air.wg.barrier void: barrier ucas, cost 6.97 lat NIL measured units 6970
+air-apple-m5 air.simdgroup.barrier void: simdgroup-barrier ucas, cost 8.36 lat NIL measured units 8360
+air-apple-m5 coverage: 107/107 ops priced, 107/107 with semantics
+[exit 0]

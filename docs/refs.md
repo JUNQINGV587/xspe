@@ -6,6 +6,7 @@
   * [Guest: PowerPC and Cell](#guest-powerpc-and-cell)
   * [Host: x86-64, SPIR-V, Vulkan](#host-x86-64-spir-v-vulkan)
   * [Host: Metal (src/isa/mtl)](#host-metal-srcisamtl)
+  * [Host: Metal IR (src/isa/air)](#host-metal-ir-srcisaair)
   * [Host: Direct3D 12 (src/isa/dx12)](#host-direct3d-12-srcisadx12)
   * [GPU: AMD GCN (src/isa/gcn)](#gpu-amd-gcn-srcisagcn)
   * [RISC-V (src/isa/rv64, the skeleton of docs/isa.md)](#risc-v-srcisarv64-the-skeleton-of-docsisamd)
@@ -359,6 +360,42 @@ they belong to.
   `MTLCaptureDestinationGPUTraceDocument` for programmatic `.gputrace`
   capture via `KIT_MTL_CAPTURE` (`tools/ctil/resolute/metal/present.m`,
   `tests/isa/mtl/resolute.cmake`).
+
+### Host: Metal IR (src/isa/air)
+
+- **[AIRSPEC]** Apple Inc. *Metal Shading Language Specification*,
+  Version 4.0 (2025/2026,
+  https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf)
+  and Apple Metal Toolchain `27.2.47.0` (`Apple metal version 32023.922
+  (metalfe-32023.922.4)`, target `air64_v29-apple-macosx27.2.0`, AIR `2.9`,
+  `MTLB` metallib container `1.2.9`, inspected with `xcrun metal-readobj`
+  and `llvm-dis` from Homebrew LLVM `23.1.6`): address spaces (`0`
+  thread, `1` device, `2` constant, `3` threadgroup), `air.*` intrinsics
+  (math, bitops, texture `sample`/`read`/`gather`, quad/SIMD derivatives
+  `air.dfdx`/`air.dfdy`, `air.wg.barrier`/`air.simdgroup.barrier`), stage
+  metadata (`!air.vertex`, `!air.fragment`, `!air.kernel`,
+  `!air.position` with `air.invariant`, `!air.render_target` for
+  `[[color(n)]]` programmable blending, `!air.compile_options`
+  `air.compile.fast_math_disable`, `air.compile.denorms_disable`,
+  `air.compile.framebuffer_fetch_enable`), and the `MTLB` section tags
+  (`NAME`, `TYPE`, `HASH`, `MDSZ`, `OFFT`, `VERS`, `ENDT`) with SHA-256
+  over the `0x0B17C0DE`-wrapped bitcode module. Measured on Apple M5
+  (`applegpu_g17g`, macOS `27.2.1`) under `-fno-fast-math
+  -ffp-contract=off` (`air.compile.fast_math_disable`, FMF `0`): `f32`
+  preserves NaNs, infinities, signed zeros, and non-contracted
+  `a * b + c`, while `f32` subnormals flush to zero even when
+  `air.compile.denorms_disable` is omitted and `f16` subnormals are
+  preserved (`src/isa/air/`).
+- **[LLVMBC]** LLVM Project. *LLVM Bitcode File Format*
+  (https://llvm.org/docs/BitCodeFormat.html, cross-checked against
+  Homebrew LLVM `23.1.6` `llvm-bcanalyzer` and Apple `metalfe-32023.922.4`
+  AIR `2.9` output): bitstream primitives (fixed-width, VBR, 32-bit
+  alignment, `BLOCKINFO`, `DEFINE_ABBREV`), bitcode wrapper header
+  (`0x0B17C0DE`, 20 bytes), block IDs (`IDENTIFICATION=13`, `MODULE=8`,
+  `PARAMATTR=9`, `PARAMATTR_GROUP=10`, `CONSTANTS=11`, `FUNCTION=12`,
+  `VALUE_SYMTAB=14`, `METADATA=15`, `METADATA_ATTACHMENT=16`, `TYPE=17`,
+  `METADATA_KIND=22`, `STRTAB=23`, `SYMTAB=25`), record codes, fast-math
+  flags, and `icmp`/`fcmp` predicates (`src/isa/air/{schema,emit}.lisp`).
 
 ### Host: Direct3D 12 (src/isa/dx12)
 

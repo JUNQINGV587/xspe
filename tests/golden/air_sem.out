@@ -1,0 +1,63 @@
+(LAMBDA (A B) (DECLARE (TYPE (UNSIGNED-BYTE 128) A) (TYPE (UNSIGNED-BYTE 128) B) (IGNORABLE A B)) (VMAP 32 (LAMBDA (A B) (WRAP 32 (+ A B))) A B))
+(FADD :F32 :RNE A B)
+(VMAP 32 (LAMBDA (A B) (FADD :F32 :RNE A B)) A B)
+(FFMA :F32 :RNE A B C)
+(FLT :F32 A B)
+add-v4i32 3000000000000000780000000
+sub-i32 FFFFFFF1
+mul-v4u32 14000000210000003000000041
+udiv-ub 0 UB
+sdiv FFFFFFF8
+sdiv-ub 0 UB
+srem FFFFFFFF
+shl-undef 0 undef
+ashr F8000000
+clz 8
+ctz 14
+popcnt 10
+revbits 1E6A2C48
+mulhi-u FFFFFFFE
+mulhi-s FFFFFFFF
+abs-s 63
+clamp-s FFFFFFF6
+icmp-slt D
+select-v4 3F800000C000000040400000C0800000
+zext FF
+sext FFFFFFFF
+bitcast 3F800000
+fadd-ieee 40700000BFC000003F80000040D00000
+fadd-f32-ftz 0
+fadd-f32-pres 3
+fadd-f16-pres 3
+fadd-fast-nan 0 undef
+fdiv-posinf 7F800000
+fdiv-neginf FF800000
+fdiv-nan 7FC00000
+fcmp-olt-nan 0
+fcmp-uno-nan 1
+fcmp-oeq-zero 1
+fma-exact 28800000
+fmin-nan 40600000
+fmax-nan C0200000
+saturate 3F800000
+saturate-nan 0
+floor C0000000
+ceil BF800000
+trunc BF800000
+fract 3E800000
+sqrt 40400000
+exp2 41000000
+log2 40400000
+isnan 1
+isinf 1
+dot4 428C0000
+fptosi FFFFFFF9
+sitofp C0E00000
+fptrunc 3E00
+fpext 3FC00000
+sample2d 0
+read2d 0
+gather2d 0
+wg-barrier 0
+sg-barrier 0
+[exit 0]
