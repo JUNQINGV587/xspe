@@ -8,4 +8,46 @@ file hash 9F7628349A4B272D
 fs write 0000000000001388
 fs read 0000000000001388
 fs same 0000000000000001
+fs mkdir 0
+fs stat 100
+fs stat 10
+fs entry Report.jsonl
+fs entry report.jsonl
+fs rename 0
+fs stat -1
+fs entry a renamed file.txt
+fs entry report.jsonl
+fs cut 0
+fs size 40
+fs grow 0
+fs size 9000
+fs kept 1
+fs zeros 1
+fs time 1
+fs rmdir -9
+fs unlink 0
+fs unlink 0
+fs rmdir 0
+fs stat -1
+fs deep 0
+fs deep 0
+fs deep 0
+fs deep 0
+fs deep 0
+fs deep 0
+fs deep 0
+fs deep 0
+fs deep write 3000
+fs deep stat 3000
+fs entry the-file
+fs entry folder-number-4 d
+fs deep unlink 0
+fs deep rmdir 0
+fs deep rmdir 0
+fs deep rmdir 0
+fs deep rmdir 0
+fs deep rmdir 0
+fs deep rmdir 0
+fs deep rmdir 0
+fs deep rmdir 0
 clock 0000000000000001

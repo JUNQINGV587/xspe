@@ -7,7 +7,8 @@
  *   - host threads (XSPE_THREADS_HOST: a DOS build has the deterministic scheduler only)
  *   - save states (host_state_save, _load), audio out, the media layer (no FFmpeg), pads
  *     and the pad script, the PS3's disc key and licences, RSX dumps
- *   - the guest file system's unlink, rmdir, rename, directory entries, times, ftruncate
+ *   - the guest file system's directories moved to another directory, a file's time set to the
+ *     guest's (its times are the DOS clock's)
  * Memory: guest memory is a region of zeros at DOS_MEM_BASE (CTIL_MEM_WINDOW bytes, paged in
  * when touched), or with CTIL_MEM_REGIONS one such region for each 256 MiB of offsets the mask
  * holds, at the offset itself (dos.h); the wide space at DOS_WMEM_BASE (not beside
@@ -557,6 +558,7 @@ static int fs_found(int32_t r, struct fs_find *f)
 
 /* the first entry PATTERN names, directories, hidden and system files too -> 1, or 0 for none */
 static int fs_first(const char *pattern, struct fs_find *f) { return fs_found(dos_call(0x4E00, 0, 0x16, pattern, NULL), f); }
+static int fs_next(struct fs_find *f) { return fs_found(dos_call(0x4F00, 0, 0, NULL, NULL), f); }
 
 static int fs_isdir(const struct fs_find *f) { return (f->attr & 0x10) != 0; }
 
@@ -589,6 +591,14 @@ static struct {
 	char text[LST_SIZE];
 } lst[LST_SLOTS];
 static uint32_t lst_clock;
+
+/* a directory renamed or removed: the kept lists forgotten */
+static void lst_forget(void)
+{
+	unsigned s;
+	for (s = 0; s < LST_SLOTS; s++)
+		lst[s].dir[0] = 0;
+}
 
 static unsigned lst_load(const char *dir)
 {
@@ -938,6 +948,140 @@ static int fs_record(const struct fs_name *n)
 	return lst_save(s);
 }
 
+/* N's line taken out of its directory's list (when it has one) */
+static void fs_unrecord(const struct fs_name *n)
+{
+	unsigned s;
+	int32_t at;
+	const char *t, *e;
+	if (!n->recorded)
+		return;
+	s = lst_load(n->dir);
+	at = lst_find(s, 0, n->alias, NULL);
+	if (at < 0)
+		return;
+	t = lst[s].text + at;
+	e = memchr(t, '\n', lst[s].n - (uint32_t)at);
+	e = e ? e + 1 : lst[s].text + lst[s].n;
+	memmove(lst[s].text + at, e, (size_t)(lst[s].text + lst[s].n - e));
+	lst[s].n -= (uint32_t)(e - t);
+	lst_save(s);
+}
+
+/* ---- directory entries: the last directory listed is kept until a change ---- */
+
+#define LS_MAX 256
+static struct {
+	char dir[FS_PATH]; /* "": none kept */
+	uint32_t n, used;
+	uint16_t at[LS_MAX];
+	uint8_t isdir[LS_MAX];
+	char pool[16384];
+} ls;
+
+static void fs_changed(void) { ls.dir[0] = 0; }
+
+/* the real name of the line at AT of slot S in REAL (256 bytes) */
+static void lst_real(unsigned s, int32_t at, char *real)
+{
+	const char *t = lst[s].text + at, *end = lst[s].text + lst[s].n, *sp = memchr(t, ' ', (size_t)(end - t)), *e = sp;
+	size_t k;
+	while (e < end && *e != '\r' && *e != '\n')
+		e++;
+	k = (size_t)(e - sp - 1);
+	memcpy(real, sp + 1, k < 255 ? k : 255);
+	real[k < 255 ? k : 255] = 0;
+}
+
+static int ls_add(const char *real, int isdir)
+{
+	size_t k = strlen(real);
+	if (ls.n == LS_MAX || ls.used + k + 1 > sizeof ls.pool) {
+		REFUSE("a directory of more than 256 entries or 16 KiB of names: the rest is not listed");
+		return -1;
+	}
+	memcpy(ls.pool + ls.used, real, k + 1);
+	ls.at[ls.n] = (uint16_t)ls.used;
+	ls.isdir[ls.n] = (uint8_t)isdir;
+	ls.used += (uint32_t)(k + 1);
+	ls.n++;
+	return 0;
+}
+
+/* the DOS directory DIR's entries, by their guest names in byte order, kept in ls: what is in
+ * it (not the list, nor the root's ~FAR) and its far directories */
+static void ls_build(const char *dir)
+{
+	char p[FS_PATH], real[256];
+	struct fs_find f;
+	unsigned s = lst_load(dir);
+	uint32_t i, j;
+	int ok, root = !strcmp(dir, fs_root());
+	int32_t at;
+	ls.n = ls.used = 0;
+	strcpy(ls.dir, dir);
+	if (fs_join(p, dir, "*.*") < 0)
+		return;
+	for (ok = fs_first(p, &f); ok; ok = fs_next(&f)) {
+		if (!strcmp(f.name, ".") || !strcmp(f.name, "..") || !strcmp(f.name, FS_LST) ||
+		    (root && !strcmp(f.name, "~FAR")))
+			continue;
+		at = lst_find(s, 0, f.name, NULL);
+		if (at >= 0)
+			lst_real(s, at, real);
+		else
+			strcpy(real, f.name);
+		if (ls_add(real, fs_isdir(&f)) < 0)
+			break;
+	}
+	for (at = 0; at < (int32_t)lst[s].n;) {
+		const char *e = memchr(lst[s].text + at, '\n', lst[s].n - (uint32_t)at);
+		if (lst[s].text[at] == '*') {
+			lst_real(s, at, real);
+			if (ls_add(real, 1) < 0)
+				break;
+		}
+		at = e ? (int32_t)(e - lst[s].text) + 1 : (int32_t)lst[s].n;
+	}
+	/* by name (an insertion sort: a directory is small) */
+	for (i = 1; i < ls.n; i++) {
+		uint16_t a = ls.at[i];
+		uint8_t d = ls.isdir[i];
+		for (j = i; j > 0 && strcmp(ls.pool + ls.at[j - 1], ls.pool + a) > 0; j--) {
+			ls.at[j] = ls.at[j - 1];
+			ls.isdir[j] = ls.isdir[j - 1];
+		}
+		ls.at[j] = a;
+		ls.isdir[j] = d;
+	}
+}
+
+/* the DOS directory P empty (no entry, no far directory), but for its list (which goes) -> 1 */
+static int fs_dir_empty(const char *p)
+{
+	char q[FS_PATH];
+	struct fs_find f;
+	int lst_there = 0, ok;
+	if (fs_join(q, p, "*.*") < 0)
+		return 0;
+	for (ok = fs_first(q, &f); ok; ok = fs_next(&f)) {
+		if (!strcmp(f.name, FS_LST))
+			lst_there = 1;
+		else if (strcmp(f.name, ".") && strcmp(f.name, ".."))
+			return 0;
+	}
+	if (lst_there) {
+		unsigned s = lst_load(p);
+		uint32_t i;
+		for (i = 0; i < lst[s].n; i++)
+			if (lst[s].text[i] == '*' && (i == 0 || lst[s].text[i - 1] == '\n'))
+				return 0;
+		lst[s].n = 0;
+		lst_save(s);
+	}
+	return 1;
+}
+
 /* ---- the calls ---- */
 
 #define FS_MAX 16
@@ -945,7 +1089,7 @@ static int32_t fs_fd[FS_MAX];
 static uint32_t fs_flags[FS_MAX];
 static uint8_t fs_used[FS_MAX];
 static char fs_hpath[FS_MAX][FS_PATH]; /* the DOS path each was opened by */
-static struct fs_name fs_a;
+static struct fs_name fs_a, fs_b;
 
 static int32_t fs_handle(uint32_t h) { return h < FS_MAX && fs_used[h] ? fs_fd[h] : -1; }
 
@@ -976,7 +1120,8 @@ int32_t CTIL_N(host_fs_open)(uint32_t path, uint32_t len, uint32_t flags)
 	if (fd < 0)
 		return FS_ENOENT;
 	if (!had) {
-			if (fs_record(n) < 0) {
+		fs_changed();
+		if (fs_record(n) < 0) {
 			dos_sys(DOS_SYS_CLOSE, (uint32_t)fd, 0, 0, 0);
 			dos_call(0x4100, 0, 0, n->path, NULL);
 			return FS_EIO;
@@ -1073,6 +1218,7 @@ int32_t CTIL_N(host_fs_mkdir)(uint32_t path, uint32_t len)
 		return FS_EINVAL;
 	if (fs_first(n->path, &f))
 		return FS_EEXIST;
+	fs_changed();
 	switch (fs_mkdir_name(n)) {
 	case 0: return 0;
 	case -1: return FS_ENOENT;
@@ -1082,43 +1228,165 @@ int32_t CTIL_N(host_fs_mkdir)(uint32_t path, uint32_t len)
 
 int32_t CTIL_N(host_fs_unlink)(uint32_t path, uint32_t len)
 {
-	(void)path, (void)len;
-	REFUSE("unlink in the guest file system");
-	return FS_EIO;
+	struct fs_name *n = &fs_a;
+	struct fs_find f;
+	if (fs_resolve(path, len, n) < 0)
+		return FS_EINVAL;
+	if (!fs_first(n->path, &f))
+		return FS_ENOENT;
+	if (fs_isdir(&f))
+		return FS_EISDIR;
+	if (dos_call(0x4100, 0, 0, n->path, NULL) < 0)
+		return FS_EIO;
+	fs_changed();
+	fs_unrecord(n);
+	return 0;
 }
 
 int32_t CTIL_N(host_fs_rmdir)(uint32_t path, uint32_t len)
 {
-	(void)path, (void)len;
-	REFUSE("rmdir in the guest file system");
-	return FS_EIO;
+	struct fs_name *n = &fs_a;
+	struct fs_find f;
+	if (fs_resolve(path, len, n) < 0)
+		return FS_EINVAL;
+	if (!fs_first(n->path, &f))
+		return FS_ENOENT;
+	if (!fs_isdir(&f))
+		return FS_ENOTDIR;
+	if (!fs_dir_empty(n->path))
+		return FS_ENOTEMPTY;
+	if (dos_call(0x3A00, 0, 0, n->path, NULL) < 0)
+		return FS_EIO;
+	fs_changed();
+	lst_forget();
+	fs_unrecord(n);
+	return 0;
 }
 
 int32_t CTIL_N(host_fs_rename)(uint32_t from, uint32_t flen, uint32_t to, uint32_t tlen)
 {
-	(void)from, (void)flen, (void)to, (void)tlen;
-	REFUSE("rename in the guest file system");
-	return FS_EIO;
+	struct fs_name *a = &fs_a, *b = &fs_b;
+	struct fs_find f, t;
+	if (fs_resolve(from, flen, a) < 0 || fs_resolve(to, tlen, b) < 0)
+		return FS_EINVAL;
+	if (!fs_first(a->path, &f))
+		return FS_ENOENT;
+	if (!strcmp(a->path, b->path))
+		return 0;
+	/* int 21h 56h does not replace *(unverified)*: the target goes first (a file a file, an empty directory a directory) */
+	if (fs_first(b->path, &t)) {
+		if (fs_isdir(&f) && !fs_isdir(&t))
+			return FS_ENOTDIR;
+		if (!fs_isdir(&f) && fs_isdir(&t))
+			return FS_EISDIR;
+		if (fs_isdir(&t) ? !fs_dir_empty(b->path) || dos_call(0x3A00, 0, 0, b->path, NULL) < 0
+				 : dos_call(0x4100, 0, 0, b->path, NULL) < 0)
+			return FS_ENOTEMPTY;
+		fs_changed();
+		fs_unrecord(b);
+		if (fs_resolve(to, tlen, b) < 0)
+			return FS_EIO;
+	}
+	fs_changed();
+	if (a->alias[0] == '*') {
+		/* a far directory: its lines move, its entries stay */
+		fs_unrecord(a);
+		strcpy(b->alias, a->alias);
+		b->record = 1;
+		return fs_record(b) < 0 ? FS_EIO : 0;
+	}
+	if (dos_call(0x5600, 0, 0, a->path, b->path) < 0) {
+		/* MS-DOS renames a directory in its own parent only (int 21h 56h) *(unverified)* */
+		if (fs_isdir(&f))
+			REFUSE("a directory moved to another directory (int 21h 56h)");
+		return fs_isdir(&f) ? FS_EIO : FS_ENOENT;
+	}
+	if (fs_isdir(&f))
+		lst_forget();
+	fs_unrecord(a);
+	return fs_record(b) < 0 ? FS_EIO : 0;
 }
 
 int32_t CTIL_N(host_fs_dirent)(uint32_t path, uint32_t len, uint32_t index, uint32_t name, uint32_t max)
 {
-	(void)path, (void)len, (void)index, (void)name, (void)max;
-	REFUSE("directory entries in the guest file system");
-	return FS_ENOENT;
+	struct fs_find f;
+	uint32_t k, i;
+	const char *e;
+	if (fs_resolve(path, len, &fs_a) < 0)
+		return FS_EINVAL;
+	if (!ls.dir[0] || strcmp(ls.dir, fs_a.path)) {
+		if (!fs_first(fs_a.path, &f))
+			return FS_ENOENT;
+		if (!fs_isdir(&f))
+			return FS_ENOTDIR;
+		ls_build(fs_a.path);
+	}
+	if (index >= ls.n)
+		return FS_ENOENT;
+	e = ls.pool + ls.at[index];
+	k = (uint32_t)strlen(e);
+	if (k > max)
+		k = max;
+	for (i = 0; i < k; i++)
+		*CTIL_N(mem_at)((uint32_t)(name + i)) = (uint8_t)e[i];
+	return (int32_t)k + (ls.isdir[index] ? 0x10000 : 0);
+}
+
+/* a DOS date and time (local, taken as UTC) in seconds since the Unix epoch: the days by
+ * H. Hinnant's days_from_civil ("chrono-Compatible Low-Level Date Algorithms") *(unverified)* */
+static int64_t fs_dos_time(uint16_t date, uint16_t time)
+{
+	int32_t y = 1980 + (date >> 9), m = date >> 5 & 15, d = date & 31, era, yoe, doy, doe, days;
+	if (m < 1 || m > 12)
+		m = 1;
+	if (d < 1)
+		d = 1;
+	y -= m <= 2;
+	era = y / 400;
+	yoe = y - era * 400;
+	doy = (153 * (m > 2 ? m - 3 : m + 9) + 2) / 5 + d - 1;
+	doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+	days = era * 146097 + doe - 719468;
+	return (int64_t)days * 86400 + (time >> 11) * 3600 + (time >> 5 & 63) * 60 + (time & 31) * 2;
 }
 
 int64_t CTIL_N(host_fs_mtime)(uint32_t path, uint32_t len)
 {
-	(void)path, (void)len;
-	return 0;
+	struct fs_find f;
+	if (fs_resolve(path, len, &fs_a) < 0)
+		return FS_EINVAL;
+	if (!fs_first(fs_a.path, &f))
+		return FS_ENOENT;
+	return fs_dos_time(f.date, f.time);
 }
 
+/* to SIZE: a write of 0 bytes at SIZE cuts the file there (int 21h 40h, CX 0 *(unverified)*);
+ * longer, zeros are written; the position stays */
 int32_t CTIL_N(host_fs_ftruncate)(uint32_t h, uint64_t size)
 {
-	(void)h, (void)size;
-	REFUSE("ftruncate in the guest file system");
-	return FS_EIO;
+	static const uint8_t zeros[4096];
+	int32_t fd = fs_handle(h), here, end, k, r = 0;
+	if (fd < 0 || (fs_flags[h] & 3) == 0)
+		return FS_EBADF;
+	if (size > 0x7FFFFFFFu)
+		return FS_EINVAL;
+	here = dos_sys(DOS_SYS_LSEEK, (uint32_t)fd, 0, 1, 0);
+	end = dos_sys(DOS_SYS_LSEEK, (uint32_t)fd, 0, 2, 0);
+	if (here < 0 || end < 0)
+		return FS_EIO;
+	if ((uint64_t)end < size)
+		for (; (uint64_t)end < size; end += k) {
+			uint32_t step = size - (uint64_t)end > sizeof zeros ? sizeof zeros : (uint32_t)(size - (uint64_t)end);
+			k = dos_sys(DOS_SYS_WRITE, (uint32_t)fd, (uint32_t)(uintptr_t)zeros, step, 0);
+			if (k != (int32_t)step) {
+				r = FS_EIO;
+				break;
+			}
+		}
+	else if (dos_sys(DOS_SYS_LSEEK, (uint32_t)fd, (uint32_t)size, 0, 0) < 0 || dos_call(0x4000, (uint32_t)fd, 0, NULL, NULL) < 0)
+		r = FS_EIO;
+	dos_sys(DOS_SYS_LSEEK, (uint32_t)fd, (uint32_t)here, 0, 0);
+	return r;
 }
 
 void CTIL_N(host_fs_guest_time)(int64_t seconds) { (void)seconds; }
