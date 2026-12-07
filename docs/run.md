@@ -610,6 +610,34 @@ pad already), the rest as usual.
   instruction count and its other output are the same at `--log 3`. The
   last lines before an abort name the answer that the program got last.
 
+  The same `--log 4` traces the SVCs, the exceptions and the imports:
+
+  ```
+  svc: [trace] thread 0, SetMemoryPermission at 0008000100, lr 0008000204, address 0010000010, size 0000001000, perm 00000001 -> 0x0CC01
+  svc: [trace] thread 0, WaitSynchronization at 0010000100, lr 0010000200, its wait ends -> 0x0EA01
+  nx: [trace] import unbound: main, missing_fn, slot 0008004000
+  nx: [trace] thread 0, exception at 0000000000, lr 0008000124 (main+0x124), sp 0007FFFF00
+  nx: [trace]   x00 0000000000000000 x01 0000000000001111 x02 0000000000002222 x03 0000000000003333
+  nx: [trace] import 0: main, missing_fn, slot 0008004000
+  ```
+
+  An SVC that returns a result other than Success has an `svc: [trace]`
+  line: the thread's id, the SVC's name, its address, x30, each argument
+  that it takes in (by the names of ScarletNX's `hos.svc`, a 64-bit one
+  in 10 digits or more, a 32-bit one in 8, a signed one as its bits) and
+  the result. A wait that ends with a result other than Success (a
+  timeout, a cancel) has a line with `its wait ends`: its arguments are
+  not in its registers any more. Success and the SVCs that return no
+  result have no line. At the boot, each import that no module defines
+  has an `import unbound` line: the module, the symbol's name, the
+  address of the word that rtld writes (the slot), and `weak` for a weak
+  import, which rtld binds to 0. An exception has `nx: [trace]` lines
+  after its `nx: exception` line: the thread, the pc, x30 with its module
+  and offset (a jump to 0 through `blr` leaves its caller there), sp,
+  then x0 to x29, 4 to a line. An exception at address 0 then has an
+  `import 0` line for each import whose slot holds 0. The test
+  `horizon_svc_trace` holds the lines. These lines also only read.
+
 ## Each machine's page
 
 This document has what every machine's binary shares. What is a machine's

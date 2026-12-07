@@ -18,6 +18,12 @@
 ;;;;
 ;;;; A body that blocks its thread (sched-block) returns any result: whoever
 ;;;; ends the wait writes the real one (os-set-result, thread.lisp).
+;;;;
+;;;; With the trace on (*HORIZON-TRACE*, --log 4), an SVC that returns a
+;;;; Result other than Success writes one line: the thread, the SVC's name,
+;;;; its address, x30, each argument it takes in, and the result
+;;;; (svc-trace-head and svc-trace-result, thread.lisp). A wait that ends
+;;;; with a result other than Success writes its line in os-set-result.
 
 (in-package :sys.horizon.kernel)
 
@@ -82,5 +88,16 @@
                                `(setf (aref (a64-x cpu) ,(first (fourth a)))
                                       ,(multiple-value-bind (bits) (svc-type-bits (second a))
                                          `(wrap ,bits ,(svc-var a)))))
-                             outs))
+                             outs)
+                   ,@(when (string= (getf plist :ret) "Result")
+                       ;; the trace (*HORIZON-TRACE*, --log 4): a result other than Success, with the arguments in
+                       `((when (and (= *horizon-trace* 1) (/= ,result 0))
+                           (svc-trace-head cpu ,number)
+                           ,@(mapcar (lambda (a)
+                                       (let ((bits (svc-type-bits (second a))))
+                                         `(progn (host-write-string ,(format nil ", ~(~A~) " (first a)))
+                                                 (host-write-hex (wrap ,bits ,(svc-var a))
+                                                                 ,(if (= bits 64) 10 (ceiling bits 4))))))
+                                     ins)
+                           (svc-trace-result ,result)))))
                  nil))))))

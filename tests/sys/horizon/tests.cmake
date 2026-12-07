@@ -178,6 +178,10 @@ xspe_eval_test(horizon_ipc ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_sv
 # with the bytes at its info
 xspe_eval_test(horizon_ipc_trace ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}
     ${hz_t}/ipcmsg.lisp ${hz_t}/iptrace.lisp)
+# the trace at --log 4 of the SVCs that fail, of a wait that ends with a failure, of an exception (x30's module and
+# the registers) and of the imports that no module defines or whose slot holds 0
+xspe_eval_test(horizon_svc_trace ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}
+    ${hz_t}/svctrace.lisp)
 # the kernel's events and shared memory (src/sys/horizon/kernel/event.lisp, shmem.lisp), which the
 # services keep and hand out: their handles, the waits and the maps, with the refusals
 xspe_eval_test(horizon_kobj ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}

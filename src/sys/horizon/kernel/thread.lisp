@@ -384,7 +384,8 @@
   "a wait ends with RESULT: in W0, unless the SVC returns nothing (SleepThread)"
   (declare (type (unsigned-byte 32) slot result))
   (unless (= (aref *thr-wait* slot) wait-sleep)
-    (setf (aref (a64-x (aref *k-cpu* slot)) 0) result))
+    (setf (aref (a64-x (aref *k-cpu* slot)) 0) result)
+    (when (and (= *horizon-trace* 1) (/= result 0)) (svc-trace-late slot result)))
   nil)
 
 (defun os-timeout (slot)
@@ -422,6 +423,46 @@
     found))
 
 (defun os-exit-p () (= *k-exit* 1))
+
+;;; ---- the trace of the SVCs (*HORIZON-TRACE*, --log 4) ----------------------------------------
+
+;; the start of an SVC's line (DEFSVC, svc.lisp): the thread, the SVC's name, its address (os-call moved the pc
+;; past it) and x30; DEFSVC writes each argument in after it, then svc-trace-result
+(defun svc-trace-head (cpu n)
+  (declare (type a64 cpu) (type (unsigned-byte 32) n))
+  (host-write-string "svc: [trace] thread ")
+  (host-write-udec (aref *k-id* *thr-current*))
+  (host-write-string ", ")
+  (svc-say-name n)
+  (host-write-string " at ")
+  (host-write-hex (wrap 64 (- (a64-pc cpu) 4)) 10)
+  (host-write-string ", lr ")
+  (host-write-hex (aref (a64-x cpu) 30) 10)
+  nil)
+
+(defun svc-trace-result (result)
+  (declare (type (unsigned-byte 32) result))
+  (say 0 " -> 0x" (hex result 5))
+  nil)
+
+;; a wait that ends with a result other than Success (os-set-result): the thread, the SVC that waited, its
+;; address and x30. Its arguments are not in its registers any more
+(defun svc-trace-late (slot result)
+  (declare (type (unsigned-byte 32) slot result))
+  (let* ((cpu (aref *k-cpu* slot)) (pc (wrap 64 (- (a64-pc cpu) 4))) (n (ldb (byte 16 5) (wr32 pc))))
+    (declare (type (unsigned-byte 64) pc) (type (unsigned-byte 32) n))
+    (when (and (< n +hook-trap+) (= (svc-known-p n) 1))
+      (host-write-string "svc: [trace] thread ")
+      (host-write-udec (aref *k-id* slot))
+      (host-write-string ", ")
+      (svc-say-name n)
+      (host-write-string " at ")
+      (host-write-hex pc 10)
+      (host-write-string ", lr ")
+      (host-write-hex (aref (a64-x cpu) 30) 10)
+      (host-write-string ", its wait ends")
+      (svc-trace-result result)))
+  nil)
 
 ;;; ---- the thread SVCs -------------------------------------------------------------------------
 

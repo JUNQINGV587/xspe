@@ -147,3 +147,88 @@
     (when (/= (aref *mod-pltrelsz* m) 0)
       (relocate-table m (aref *mod-jmprel* m) (aref *mod-pltrelsz* m)
                       (if (= (aref *mod-pltrel* m) dt-rel) 0 1)))))
+
+;;; ---- the trace of the imports (*HORIZON-TRACE*, --log 4) --------------------------------------
+;;;
+;;; The program's rtld binds the imports, not the loader (program.lisp). The
+;;; trace names the imports that it can find wrong, from the modules'
+;;; relocation tables (RELA, REL, the jump slots) and symbol tables:
+;;;
+;;;   * at the boot (IMPORT-TRACE 0): each symbol relocation (ABS64,
+;;;     GLOB_DAT, JUMP_SLOT) whose symbol is undefined in its module and
+;;;     defined global or weak in no module (SYMBOL-FIND): rtld cannot bind
+;;;     it. "weak" when the import is weak, which rtld binds to 0.
+;;;   * at an exception at address 0 (IMPORT-TRACE 1): each symbol
+;;;     relocation whose word holds 0 at that time.
+;;;
+;;; Each line gives the module, the symbol's name and the address of the
+;;; word (the slot). The trace only reads guest memory.
+
+(defun say-module-at (a)
+  "write \" (MODULE+0xOFFSET)\" of address A, or \" (no module)\""
+  (declare (type u64 a))
+  (let ((m *mod-count*))
+    (declare (type u32 m))
+    (dotimes (i *mod-count*)
+      (when (and (= m *mod-count*) (>= a (aref *mod-base* i)) (< (- a (aref *mod-base* i)) (aref *mod-size* i)))
+        (setq m i)))
+    (if (= m *mod-count*)
+        (host-write-string " (no module)")
+        (progn (host-write-string " (")
+               (host-write-bytes (aref *mod-name* m) (aref *mod-namelen* m))
+               (host-write-string "+0x")
+               (host-write-hex (- a (aref *mod-base* m)) 1)
+               (host-write-string ")"))))
+  nil)
+
+(defun say-wide-name (a)
+  "write the NUL-terminated name at wide A, 128 bytes at most (staged, then written)"
+  (declare (type u64 a))
+  (let ((top *stage-top*) (n 0))
+    (declare (type u64 top n))
+    (loop while (and (< n 128) (/= (wr8 (+ a n)) 0)) do (setq n (+ n 1)))
+    (let ((buf (stage-alloc (wrap 32 (max n 1)))))
+      (declare (type u64 buf))
+      (when (/= buf 0)
+        (dotimes (i n) (mem-write 8 (+ buf i) (wr8 (+ a i))))
+        (host-write-bytes buf (wrap 32 n))))
+    (setq *stage-top* top))
+  nil)
+
+(defun import-trace-table (m table size rela zero)
+  "the lines of module M's relocations at TABLE (SIZE bytes, RELA 1 for Elf64_Rela) for IMPORT-TRACE"
+  (declare (type u32 m) (type u64 table size) (type u8 rela zero))
+  (let ((base (aref *mod-base* m)) (entry (if (= rela 1) 24 16)))
+    (declare (type u64 base entry))
+    (dotimes (i (floor size entry))
+      (let* ((r (+ base table (* i entry))) (offset (wr64 r)) (info (wr64 (+ r 8)))
+             (type (ldb (byte 32 0) info)) (index (ash info -32)))
+        (declare (type u64 r offset info type index))
+        (when (and (/= index 0) (or (= type +r-abs64+) (= type +r-glob-dat+) (= type +r-jump-slot+)))
+          (let* ((s (+ base (aref *mod-symtab* m) (* index +sym-size+)))
+                 (name (+ base (aref *mod-strtab* m) (wr32 s)))
+                 (shndx (ash (wr32 (+ s 4)) -16)) (bind (ash (wr8 (+ s 4)) -4)))
+            (declare (type u64 s name shndx bind))
+            (when (if (= zero 1)
+                      (= (wr64 (+ base offset)) 0)
+                      (and (= shndx 0) (= (symbol-find name) 0)))
+              (host-write-string (if (= zero 1) "nx: [trace] import 0: " "nx: [trace] import unbound: "))
+              (host-write-bytes (aref *mod-name* m) (aref *mod-namelen* m))
+              (host-write-string ", ")
+              (say-wide-name name)
+              (host-write-string ", slot ")
+              (host-write-hex (+ base offset) 10)
+              (when (= bind 2) (host-write-string ", weak"))
+              (host-newline)))))))
+  nil)
+
+(defun import-trace (zero)
+  "a line for each import that no module defines (ZERO 0), or whose slot holds 0 (ZERO 1)"
+  (declare (type u8 zero))
+  (dotimes (m *mod-count*)
+    (when (/= (aref *mod-relasz* m) 0) (import-trace-table m (aref *mod-rela* m) (aref *mod-relasz* m) 1 zero))
+    (when (/= (aref *mod-relsz* m) 0) (import-trace-table m (aref *mod-rel* m) (aref *mod-relsz* m) 0 zero))
+    (when (/= (aref *mod-pltrelsz* m) 0)
+      (import-trace-table m (aref *mod-jmprel* m) (aref *mod-pltrelsz* m)
+                          (if (= (aref *mod-pltrel* m) dt-rel) 0 1) zero)))
+  nil)

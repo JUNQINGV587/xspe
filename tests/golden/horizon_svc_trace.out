@@ -1,0 +1,42 @@
+SetMemoryPermission off a page, the trace off: CC01
+svc: [trace] thread 0, SetMemoryPermission at 0008000100, lr 0008000204, address 0010000010, size 0000001000, perm 00000001 -> 0x0CC01
+SetMemoryPermission off a page: CC01
+svc: [trace] thread 0, SetMemoryPermission at 0008000100, lr 0008000204, address 0020000000, size 0000001000, perm 00000001 -> 0x0D401
+SetMemoryPermission of free pages: D401
+SetMemoryPermission of normal pages: Success, no line: 0
+svc: [trace] thread 0, WaitForAddress at 0008000100, lr 0008000204, address 0010000000, arb-type 00000009, value FFFFFFFF, timeout-ns FFFFFFFFFFFFFFFF -> 0x0F001
+WaitForAddress of type 9: the value and the timeout -1: F001
+WaitSynchronization's wait ends with TimedOut
+svc: [trace] thread 0, WaitSynchronization at 0010000100, lr 0010000200, its wait ends -> 0x0EA01
+the same wait ends with Success: no line
+SleepThread's wait ends: no line
+the imports at the boot: those no module defines
+nx: [trace] import unbound: main, missing_fn, slot 0008004018
+nx: [trace] import unbound: main, missing_fn, slot 0008004000
+nx: [trace] import unbound: main, weak_fn, slot 0008004008, weak
+an exception at 0: x30, the registers, the slots that hold 0
+nx: [trace] thread 0, exception at 0000000000, lr 0008000124 (main+0x124), sp 0007FFFF00
+nx: [trace]   x00 0000000000000000 x01 0000000000001111 x02 0000000000002222 x03 0000000000003333
+nx: [trace]   x04 0000000000004444 x05 0000000000005555 x06 0000000000006666 x07 0000000000007777
+nx: [trace]   x08 0000000000008888 x09 0000000000009999 x10 000000000000AAAA x11 000000000000BBBB
+nx: [trace]   x12 000000000000CCCC x13 000000000000DDDD x14 000000000000EEEE x15 000000000000FFFF
+nx: [trace]   x16 0000000000011110 x17 0000000000012221 x18 0000000000013332 x19 0000000000014443
+nx: [trace]   x20 0000000000015554 x21 0000000000016665 x22 0000000000017776 x23 0000000000018887
+nx: [trace]   x24 0000000000019998 x25 000000000001AAA9 x26 000000000001BBBA x27 000000000001CCCB
+nx: [trace]   x28 000000000001DDDC x29 000000000001EEED
+nx: [trace] import 0: main, missing_fn, slot 0008004018
+nx: [trace] import 0: main, missing_fn, slot 0008004000
+nx: [trace] import 0: main, weak_fn, slot 0008004008, weak
+an exception at another address, x30 in no module: no import lines
+nx: [trace] thread 0, exception at 0010000000, lr 0020000000 (no module), sp 0007FFFF00
+nx: [trace]   x00 0000000000000000 x01 0000000000001111 x02 0000000000002222 x03 0000000000003333
+nx: [trace]   x04 0000000000004444 x05 0000000000005555 x06 0000000000006666 x07 0000000000007777
+nx: [trace]   x08 0000000000008888 x09 0000000000009999 x10 000000000000AAAA x11 000000000000BBBB
+nx: [trace]   x12 000000000000CCCC x13 000000000000DDDD x14 000000000000EEEE x15 000000000000FFFF
+nx: [trace]   x16 0000000000011110 x17 0000000000012221 x18 0000000000013332 x19 0000000000014443
+nx: [trace]   x20 0000000000015554 x21 0000000000016665 x22 0000000000017776 x23 0000000000018887
+nx: [trace]   x24 0000000000019998 x25 000000000001AAA9 x26 000000000001BBBA x27 000000000001CCCB
+nx: [trace]   x28 000000000001DDDC x29 000000000001EEED
+the trace off: an SVC that fails writes no line
+SetMemoryPermission off a page: CC01
+[exit 0]

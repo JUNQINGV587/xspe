@@ -32,6 +32,8 @@
     ;; relocations (loader/relocate.lisp)
     #:relocate-all #:symbol-find #:*rel-relative* #:*rel-abs* #:*rel-glob* #:*rel-jump* #:*rel-relr*
     #:*rel-unresolved* #:*rel-unknown* #:+r-relative+ #:+r-abs64+ #:+r-glob-dat+ #:+r-jump-slot+
+    ;; the trace of the imports and the module of an address (relocate.lisp)
+    #:import-trace #:say-module-at
     ;; programs (loader/program.lisp)
     #:program-load-nro #:program-load-exefs #:*program-entry*
     ;; the SVC table (svcdef.lisp, <build>/gen/svc.lisp, svc.lisp)
