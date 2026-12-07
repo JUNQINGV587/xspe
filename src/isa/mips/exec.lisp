@@ -158,6 +158,61 @@
                      ((mips-body-has body 'nullify) 2)
                      (t 1))))))
 
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun mips-step-run (m exec exec-w)
+    "the forms of model M's step around one instruction, after its fetch
+     and its decoding: EXEC runs it (EXEC-W, for a model with a load delay
+     or a delay-slot record, runs it and sets W to what it wrote: M-EXECUTE-W)"
+    (let ((delay (model-has-all m '(:load-delay)))
+          (slot (model-has-all m '(:slot-bd)))
+          (pc64 (model-has-all m '(:pc64))))
+      `(,@(when delay
+            '((setf (mips-lfr cpu) r (mips-lfv cpu) (mips-ldv cpu) (mips-ldr cpu) 0)))
+        (step-begin)
+        ,@(when pc64
+            ;; LLE: the 64-bit pc's x words (state.lisp VR-PC64): nnpc's
+            ;; follows npc's, a branch sets its target's (JUMP-TARGET)
+            '((build-case (:hle nil)
+                          (t (setf (mips-nnpcx cpu) (vr-seq-x (mips-npc cpu) (mips-npcx cpu)))))))
+        ,(if (or delay slot) exec-w exec)
+        ,@(when pc64
+            ;; LLE: a likely branch not taken skipped its slot (NULLIFY):
+            ;; npc took nnpc's place, and nnpc is 4 past it
+            '((build-case (:hle nil)
+                          (t (when (and (= w 2) (= (mips-jmp cpu) 0))
+                               (setf (mips-npcx cpu) (mips-nnpcx cpu)
+                                     (mips-nnpcx cpu) (vr-seq-x (mips-npc cpu) (mips-npcx cpu))))))))
+        ,@(when delay
+            ;; the load in flight lands unless the instruction wrote its register
+            '((when (and (/= r 0) (or (/= (mips-exc cpu) 0) (/= (wrap 5 w) r)))
+                (setf (aref (mips-gpr cpu) r) (mips-lfv cpu)))
+              (setf (mips-lfr cpu) 0)))
+        ,@(mips-hook m "STEP-POST")
+        (when (= (mips-exc cpu) 0)
+          (step-end)
+          ,@(when pc64
+              '((build-case (:hle nil)
+                            (t (setf (mips-pcx cpu) (mips-npcx cpu)
+                                     (mips-npcx cpu) (mips-nnpcx cpu))))))
+          ,(cond (delay '(setf (mips-bd cpu) (bit-at w 5) (mips-bt cpu) (mips-jmp cpu)))
+                 (slot '(setf (mips-bd cpu) (logior (logand w 1) (mips-jmp cpu))))
+                 (t '(setf (mips-bd cpu) (mips-jmp cpu)))))))))
+
+;; one instruction of model M (a keyword) as M's step runs it, its fetch
+;; and its decoding done: FORM runs it (a recompiler's interpreter call,
+;; the word decoded when it translated: src/rec/mipsx86.lisp). Only for a
+;; model whose step keeps no record of what the instruction wrote (no load
+;; delay, no delay-slot record, no 64-bit pc: the RSP); its body runs
+;; when no stop or exception is pending, as the step's
+(defmacro mips-insn-step (m form)
+  (when (or (model-has-all m '(:load-delay)) (model-has-all m '(:slot-bd)) (model-has-all m '(:pc64)))
+    (error "mips-insn-step: the model ~S's step records what an instruction wrote (a load delay, a delay slot's, ~
+            the 64-bit pc's): only its own step runs one" m))
+  `(with-isa (,(mips-model-isa m))
+     (when (= (mips-exc cpu) 0)
+       ,@(mips-step-run m form nil))
+     nil))
+
 (defmacro define-mips-cpu (m)
   (let ((isa (mips-model-isa m))
         (execute (mips-sym m "EXECUTE")) (decode (mips-sym m "DECODE"))
@@ -165,7 +220,6 @@
         (illegal (mips-sym m "ILLEGAL")) (step (mips-sym m "STEP")) (run (mips-sym m "RUN"))
         (delay (model-has-all m '(:load-delay)))
         (slot (model-has-all m '(:slot-bd)))
-        (pc64 (model-has-all m '(:pc64)))
         (fetch (car (mips-hook m "FETCH"))))
     `(progn
        (defun ,illegal (cpu insn)
@@ -184,40 +238,7 @@
          (declare (type mips cpu))
          (with-isa (,isa)
            ,@(mips-hook m "STEP-PRE")
-           ,(let ((run
-                    `(,@(when delay
-                          '((setf (mips-lfr cpu) r (mips-lfv cpu) (mips-ldv cpu) (mips-ldr cpu) 0)))
-                      (step-begin)
-                      ,@(when pc64
-                          ;; LLE: the 64-bit pc's x words (state.lisp VR-PC64): nnpc's
-                          ;; follows npc's, a branch sets its target's (JUMP-TARGET)
-                          '((build-case (:hle nil)
-                                        (t (setf (mips-nnpcx cpu) (vr-seq-x (mips-npc cpu) (mips-npcx cpu)))))))
-                      ,(if (or delay slot)
-                           `(setq w (,execute-w cpu insn))
-                           `(,execute cpu insn))
-                      ,@(when pc64
-                          ;; LLE: a likely branch not taken skipped its slot (NULLIFY):
-                          ;; npc took nnpc's place, and nnpc is 4 past it
-                          '((build-case (:hle nil)
-                                        (t (when (and (= w 2) (= (mips-jmp cpu) 0))
-                                             (setf (mips-npcx cpu) (mips-nnpcx cpu)
-                                                   (mips-nnpcx cpu) (vr-seq-x (mips-npc cpu) (mips-npcx cpu))))))))
-                      ,@(when delay
-                          ;; the load in flight lands unless the instruction wrote its register
-                          '((when (and (/= r 0) (or (/= (mips-exc cpu) 0) (/= (wrap 5 w) r)))
-                              (setf (aref (mips-gpr cpu) r) (mips-lfv cpu)))
-                            (setf (mips-lfr cpu) 0)))
-                      ,@(mips-hook m "STEP-POST")
-                      (when (= (mips-exc cpu) 0)
-                        (step-end)
-                        ,@(when pc64
-                            '((build-case (:hle nil)
-                                          (t (setf (mips-pcx cpu) (mips-npcx cpu)
-                                                   (mips-npcx cpu) (mips-nnpcx cpu))))))
-                        ,(cond (delay '(setf (mips-bd cpu) (bit-at w 5) (mips-bt cpu) (mips-jmp cpu)))
-                               (slot '(setf (mips-bd cpu) (logior (logand w 1) (mips-jmp cpu))))
-                               (t '(setf (mips-bd cpu) (mips-jmp cpu))))))))
+           ,(let ((run (mips-step-run m `(,execute cpu insn) `(setq w (,execute-w cpu insn)))))
               (if fetch
                   `(let ((insn ,fetch)
                          ,@(cond (delay '((r (mips-ldr cpu)) (w 0)))
