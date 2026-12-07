@@ -159,6 +159,18 @@ address; the registers are the machine's (Lisp variables).
   boot (HLE: the state IPL1/IPL2 leave, then the cartridge's IPL3 runs from
   DMEM), VI's picture through the presenter and frame hashes, audio out
   through the platform, `main.lisp`.
+- The RSP on a host thread of its own (`rspthr.lisp`, the `threads-host`
+  switch, on except on MS-DOS): a unit of `src/sched`, given the PClocks
+  the CPU ran at each edge (16384 PClocks apart) and running them while the
+  CPU runs the next window. The CPU waits for the RSP's window before it
+  touches the SP, DP or MI registers or DMEM and IMEM, and takes at the
+  edge what the RSP left it: MI lines, the RDRAM lines its DMA wrote, the
+  graphics HLE's take of a task. The RDP runs where DPC_END is written, on
+  the RSP's thread for an LLE microcode's lists. `--deterministic` keeps
+  the RSP in step on the CPU's thread (every test's way; save states need
+  it); a run on its own thread is the same each time unless the game has
+  the CPU and the RSP race on RDRAM inside a window. An RSP interrupt
+  reaches the CPU up to two windows after the RSP raised it.
 
 ### `src/sys/n64/gfx` (the graphics microcode in HLE, an HLE area)
 

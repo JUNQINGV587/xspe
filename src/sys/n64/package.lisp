@@ -25,4 +25,6 @@
     #:*rsp-hle* #:rsp-hle-start #:rsp-hle-booted #:rsp-hle-finish #:rsp-break
     #:*sp-status* #:*sp-mem-addr* #:*sp-dram-addr* #:*sp-rd-len* #:*sp-wr-len*
     #:*dpc-start* #:*dpc-end* #:*dpc-current* #:*dpc-status* #:*dp-capture* #:dp-capture
-    #:sched-in #:ev-sp-task #:mi-update #:sp-dma-written))
+    #:sched-in #:ev-sp-task #:mi-update #:sp-dma-written #:rsp-hle-event
+    ;; the RSP on its own thread (rspthr.lisp)
+    #:*rsp-thread* #:*rsp-windows* #:+rsp-window+ #:rsp-thread-start #:rsp-threaded-p))

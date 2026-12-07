@@ -247,7 +247,8 @@
                  0)
                (progn
                  (setq *gfx-pending* (wrap 32 uc) *rsp-hle* 1 *gfx-phase* 0)
-                 (sched-in ev-sp-task 1)
+                 ;; on the RSP's own thread, the event waits for the CPU at the edge (rspthr.lisp)
+                 (rsp-hle-event)
                  1))))))
 
 ;; the task's time on the RSP, in PClocks (the RSP does two instructions

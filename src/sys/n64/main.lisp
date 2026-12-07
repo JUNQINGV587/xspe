@@ -66,14 +66,23 @@
      (n64-options (:path "--pif" *opt-pif* "FILE" "a PIF ROM image (1984 bytes), run instead of the HLE boot"))))
 
 ;; the machine's state, for save states: the processors, the devices,
-;; RDRAM, the SP's memories, the cartridge and the saves in guest memory
-(define-state :packages (:sys.n64))
+;; RDRAM, the SP's memories, the cartridge and the saves in guest memory;
+;; not whether this run's RSP has a thread of its own (a state needs it in
+;; step: rspthr.lisp)
+(define-state :packages (:sys.n64) :except (*rsp-thread*))
 
 (defun apply-options ()
   "the options that set the machine's globals (again after a state is loaded)"
   (setq *fmt-verbose* (min *opt-log* 3) *hash-every* *opt-hash* *cpi* *opt-cpi*
         *present-every* *opt-every* *audio-on* (if (= *opt-quiet-audio* 1) 0 1)
-        *trace-left* *opt-trace* *trace-at* *opt-trace-at*))
+        *trace-left* *opt-trace* *trace-at* *opt-trace-at*)
+  ;; the RSP on a host thread of its own unless --deterministic (rspthr.lisp)
+  (build-case (:threads-host (setq sched:*sched-host* (if (= *opt-deterministic* 1) 0 1))) (t nil)))
+
+(defun machine-deterministic-p ()
+  "the RSP in step on the CPU's thread (rspthr.lisp): --deterministic, a build without host threads, or a host
+   that started no thread for it"
+  (or (= *opt-deterministic* 1) (not (build-has :threads-host)) (= *rsp-thread* 2)))
 
 (defun virtual-usec ()
   "the machine's time in microseconds (93.75 PClocks each)"
@@ -130,7 +139,8 @@
                  (if (= p 0)
                      (say 1 "boot: the PIF ROM from the reset vector")
                      (progn (say 0 "run: cannot read the PIF ROM image (" (dec p) ")") (setq r p)))))))
-      (when (= *opt-saves* 1) (n64-saves-open)))
+      (when (= *opt-saves* 1) (n64-saves-open))
+      (when (= r 0) (rsp-thread-start)))
     r))
 
 
@@ -175,6 +185,8 @@
     (n64-rec-summary)
     (n64-gfx-summary)
     (n64-pair-summary)
+    (when (rsp-threaded-p)
+      (say 1 "run: the RSP on its own thread, " (udec *rsp-windows*) " windows of " (udec +rsp-window+) " PClocks"))
     (say 2 "run: mi " (hex *mi-intr* 2) "/" (hex *mi-mask* 2) " sr " (hex (aref (mips-cop0 *cpu*) 12) 8)
          " cause " (hex (aref (mips-cop0 *cpu*) 13) 8))))
 

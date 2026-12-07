@@ -149,9 +149,9 @@ configured, with the reason.
 (`--deterministic`). See "Time".
 
 **The guest threads** are the run's too. A build with host threads
-(`XSPE_THREADS_HOST=ON`: the PS3's and the Switch's default) says `guest
-threads on host threads`: each guest thread runs on a host thread, in
-parallel. With `--deterministic`, and in every build without host threads,
+(`XSPE_THREADS_HOST=ON`: the PS3's, the Switch's and the N64's default) says
+`guest threads on host threads`: each guest thread runs on a host thread, in
+parallel (on the N64, the RSP beside the CPU). With `--deterministic`, and in every build without host threads,
 the line says `guest threads on the deterministic scheduler`: the guest
 threads run in turn on one host thread, the same way every time. Save
 states and the PS3's `--watch` need the deterministic scheduler, and are
@@ -767,8 +767,9 @@ compared every 250 frames) (tests/sys/ps1/tests.cmake; docs/tests.md, "Game runs
 A build with `-DXSPE_MACHINE=n64` makes the Nintendo 64's binary
 (src/sys/n64/README.md): the VR4300 recompiled (docs/rec.md, "The VR4300
 on x86-64"; `--interp` interprets it) and the RSP interpreted (two models
-of the MIPS description), the RDP, the RCP's interfaces, the VI's picture
-through Vulkan. The modes are `hle` (the default) and `lle`
+of the MIPS description) on a host thread of its own (`--deterministic`: in
+step on the CPU's), the RDP, the RCP's interfaces, the VI's picture through
+Vulkan. The modes are `hle` (the default) and `lle`
 (`-DXSPE_MODE=lle`, in its own build folder).
 
 ```sh

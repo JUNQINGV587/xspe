@@ -42,15 +42,21 @@
   (vr4300-set-ip *cpu* 2 (if (/= (logand *mi-intr* *mi-mask*) 0) 1 0))
   nil)
 
+;; from the RSP's thread (rspthr.lisp) a line's change waits for the CPU at the edge: the CPU's
+;; thread alone writes the lines and the CPU's Cause
 (defun mi-raise (line)
   (declare (type u8 line))
-  (setq *mi-intr* (logior *mi-intr* (ash 1 line)))
-  (mi-update))
+  (if (rsp-side-p)
+      (rsp-mi-change line 1)
+      (progn (setq *mi-intr* (logior *mi-intr* (ash 1 line)))
+             (mi-update))))
 
 (defun mi-clear (line)
   (declare (type u8 line))
-  (setq *mi-intr* (logand *mi-intr* (lognot (ash 1 line)) #x3F))
-  (mi-update))
+  (if (rsp-side-p)
+      (rsp-mi-change line 2)
+      (progn (setq *mi-intr* (logand *mi-intr* (lognot (ash 1 line)) #x3F))
+             (mi-update))))
 
 (defun mi-reset ()
   (setq *mi-mode* 0 *mi-intr* 0 *mi-mask* 0)

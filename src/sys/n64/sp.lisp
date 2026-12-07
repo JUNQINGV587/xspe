@@ -30,7 +30,8 @@
 ;;;; The RSP (src/isa/mips, model rsp) runs at the RCP's clock, 2/3 of the
 ;;;; CPU's: after each CPU step of N PClocks it gets 2N/3 RCP cycles, one
 ;;;; instruction a cycle (its pipeline's stalls are not described), so the
-;;;; two processors run in step. Its own accesses to these registers (its
+;;;; two processors run in step; on a host thread of its own (rspthr.lisp)
+;;;; it gets them a window of PClocks at a time. Its own accesses to these registers (its
 ;;;; COP0, RSP-COP0-READ and -WRITE) and its DMEM and IMEM are the same
 ;;;; state the CPU sees. A BREAK (+exc-break+ in mips-exc) halts it, sets
 ;;;; BROKE and, with interrupt on break, raises the SP interrupt; an MTC0 of
@@ -161,7 +162,7 @@
           (if (= to-rdram 1)
               (when (< d *rdram-size*)
                 (mem-write 64 d (mem-read 64 m))
-                (code-write d)
+                (rsp-code-write d)
                 (build-case (:n64-gfx-check (sp-dma-written d (mem-read 64 m))) (t nil)))
               (mem-write 64 m (if (< d *rdram-size*) (mem-read 64 d) 0)))))
       (setq mem (logand (+ mem length 1) #xFFF) dram (+ dram length 1 skip)))

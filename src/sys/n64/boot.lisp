@@ -69,8 +69,9 @@
   "the machine reset: the CPU at the reset vector, every device in its reset state. RDRAM keeps
    what it holds, as across the console's reset button (games read osResetType and keep data in
    RDRAM over it; [AETHER64] n64_reset clears it, which the console does not)"
+  (rsp-sync)
   (sched-reset)
-  (setq *now* 0 *insns* 0 *frames* 0 *n64-stop* 0)
+  (setq *now* 0 *insns* 0 *frames* 0 *n64-stop* 0 *rsp-given* 0 *rsp-edge* +rsp-window+)
   (rdram-reset-chips 0)
   (vr4300-reset *cpu*)
   (setf (rdp-rdram-size *rdp*) *rdram-size*)

@@ -83,6 +83,8 @@
 
 (defun n64-vblank ()
   "a field ended: the pads, the saves, the picture shown and hashed"
+  ;; the RSP's thread and the RDP on it at rest while the picture is read (rspthr.lisp)
+  (rsp-sync)
   (pad-update)
   (n64-saves-flush)
   (rdp-flush *rdp*)                     ; what the RDP still holds, drawn before the VI reads it
