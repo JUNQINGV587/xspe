@@ -155,6 +155,15 @@ target_include_directories(ctil_fuse_known_test PRIVATE ${PROJECT_SOURCE_DIR}/to
 target_compile_options(ctil_fuse_known_test PRIVATE -Wall -Wextra -Wno-unused-parameter)
 target_link_libraries(ctil_fuse_known_test PRIVATE m)
 add_test(NAME ctil_fuse_known_test COMMAND $<TARGET_FILE:ctil_fuse_known_test>)
+# disjoint-region and non-alias queries (region.c + region.lisp), for the load and store fusion of #329
+xspe_eval_test(isel_region ${XSPE_CORE} ${XSPE_PPC} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/region.lisp)
+add_executable(ctil_region_test
+    ${PROJECT_SOURCE_DIR}/tests/ctil/region_test.c
+    ${PROJECT_SOURCE_DIR}/tools/ctil/src/region.c)
+target_compile_definitions(ctil_region_test PRIVATE CTIL_REGION_STANDALONE)
+target_include_directories(ctil_region_test PRIVATE ${PROJECT_SOURCE_DIR}/tools/ctil/src)
+target_compile_options(ctil_region_test PRIVATE -Wall -Wextra -Wno-unused-parameter)
+add_test(NAME ctil_region_test COMMAND $<TARGET_FILE:ctil_region_test>)
 add_executable(ctil_stoke_test
     ${PROJECT_SOURCE_DIR}/tests/ctil/stoke_test.c
     ${PROJECT_SOURCE_DIR}/tools/ctil/src/stoke.c

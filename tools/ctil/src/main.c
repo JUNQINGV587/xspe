@@ -133,6 +133,7 @@ int main(int argc, char **argv)
 		fuse_init();
 		rules_init();
 		poly_init();
+		region_init();
 		holes_init();
 		stoke_init();
 		worker_init();
@@ -188,6 +189,7 @@ int main(int argc, char **argv)
 		fuse_init();
 		rules_init();
 		poly_init();
+		region_init();
 		holes_init();
 		stoke_init();
 		worker_init();

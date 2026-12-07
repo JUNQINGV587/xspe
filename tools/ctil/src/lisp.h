@@ -478,6 +478,7 @@ void feg_init(void); /* feg.c: the flat-array C e-graph primitives */
 void fuse_init(void); /* fuse.c: DAG fusion cover, ranges, and demanded bits */
 void rules_init(void); /* rules.c: Ruler-style rule inference primitives */
 void poly_init(void); /* poly.c: exact modular polynomial identity prover mod 2^w */
+void region_init(void); /* region.c: disjoint-region and non-alias queries */
 void holes_init(void); /* holes.c: constant-hole templates, GF(2) affine, snippet DB */
 void stoke_init(void); /* stoke.c: STOKE MCMC superoptimizer (CPU + Vulkan GPU) */
 void worker_init(void); /* worker.c: worker processes for a search on all cores */

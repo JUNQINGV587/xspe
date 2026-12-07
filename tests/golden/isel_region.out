@@ -1,0 +1,40 @@
+parity: 1600 of 1600 pairs
+affine (+ (:REG ISA.PPC::RA) (ASH (:REG ISA.PPC::RB) 3) 16): (((:REG ISA.PPC::RA) . 1) ((:REG ISA.PPC::RB) . 8)) + 16
+affine (- (LOGNOT (:REG ISA.PPC::RA)) (* 4 (:REG ISA.PPC::RB))): (((:REG ISA.PPC::RA) . 4294967295) ((:REG ISA.PPC::RB) . 4294967292)) + 4294967295
+affine (WRAP 32 (+ (WRAP 64 (:REG ISA.PPC::RA)) -4)): (((:REG ISA.PPC::RA) . 1)) + 4294967292
+affine (+ (WRAP 16 (:REG ISA.PPC::RA)) 2): (((WRAP 16 (:REG ISA.PPC::RA)) . 1)) + 2
+base-adjacent: disjoint base delta=4 adjacent=T contains=NIL sat=proved
+base-overlap: overlap base delta=2 adjacent=NIL contains=NIL sat=proved
+base-wrap: disjoint base delta=8 adjacent=T contains=NIL sat=proved
+base-before: disjoint base delta=4294967292 adjacent=NIL contains=NIL sat=proved
+lognot-base: disjoint base delta=4 adjacent=T contains=NIL sat=proved
+coeff-differs: unknown nil delta=NIL adjacent=NIL contains=NIL sat=none
+base-inside: overlap base delta=4 adjacent=NIL contains=T sat=proved
+poly-base: disjoint base delta=8 adjacent=T contains=NIL sat=proved
+align: disjoint align delta=NIL adjacent=NIL contains=NIL sat=proved
+range: disjoint range delta=NIL adjacent=NIL contains=NIL sat=proved
+leaf-known: disjoint align delta=NIL adjacent=NIL contains=NIL sat=proved
+leaf-range: disjoint range delta=NIL adjacent=NIL contains=NIL sat=proved
+unknown: unknown nil delta=NIL adjacent=NIL contains=NIL sat=none
+sat-assume: (T :SAT)
+sat-no-assume: (NIL NIL)
+all-disjoint: (T) test=T
+one-meets: (NIL 1 3)
+access MEM-WRITE: (4 32 :FLAT 4)
+access MEM-READ: (2 32 :FLAT 0)
+access WMEM-WRITE: (8 64 :WIDE 0)
+access WMEM-READ: (1 64 :WIDE 0)
+access SMEM-WRITE: (4 18 18 0)
+access SMEM-READ: (16 18 18 0)
+access X86-SMEM: (4 64 :WIDE 0)
+access X86-SSTORE: (8 64 16 0)
+access %PLAN-NODE: (1 32 :FLAT 0)
+access MEM-WRITE: NIL
+access +: NIL
+spaces: (:UNKNOWN NIL)
+mutant start-one-back: light=overlap sat=refuted
+mutant size-one-more: light=overlap sat=refuted
+mutant wrap-one-short: light=overlap sat=refuted
+mutant align-one-off: light=overlap sat=refuted
+stats: (10 8 1 1)
+[exit 0]

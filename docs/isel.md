@@ -210,6 +210,20 @@ one front-end per pair:
 * `ppcx86.lisp` (PowerPC -> x86-64): below;
 * `x86vec.lisp` (the x86 host layer's lanes: a lane map covered lane by lane): below;
 * `prove.lisp`: every covering proved by SAT (below);
+* `region.lisp`: the questions a load and store fusion asks of two
+  accesses (#329): disjoint, overlapping for every input, or unknown
+  (`region-alias`, `region-disjoint-p`); the constant distance between two
+  starts (`region-delta`, `region-adjacent-p`); one access inside another
+  (`region-contains-p`); and "disjoint" as a test for the `:assume` of
+  `prove-store-same` (`region-disjoint-test`, `region-given-test`). The
+  light tests are in C (`tools/ctil/src/region.c`, `%REGION-ALIAS`): the
+  same affine base (the offsets decide, also when `poly.lisp` shows that
+  two bases differ by a constant), two constant starts, the arcs of the
+  starts from their ranges and known bits (`fuse-block-contracts`), and
+  the known low bits of both starts. SAT gets only what they leave, and
+  only when the caller asks (`:prove t`). `isel_region` checks each light
+  answer by SAT, and `ctil_region_test` checks the C against every input
+  that the facts allow, in spaces of 2^3 to 2^6 bytes;
 * `verify.lisp`: what every pair checks its plans with: `prove-writes`,
   each write of a plan proved against the guest's at the width its place
   declares (DEFREGS, DEFCONTROL), the plan seen through its host's operand
