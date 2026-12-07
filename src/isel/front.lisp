@@ -441,7 +441,9 @@
   ;; the traps split out (SYMEXEC-TRAPS); the next pc's value, the end
   ;; register's (:role :end) and the control stack's pushes and pops
   ;; (PUSH-TOKEN, POP-TOKEN: effects a test may guard, symexec.lisp) are each
-  ;; a tree of tests over the case where the effect is done. The body reads
+  ;; a tree of tests over the case where the effect is done. The discard
+  ;; register's (:role :discard: the fragment is discarded) is the value it
+  ;; gets, as the end register's is. The body reads
   ;; its exception place and its end register as 0: a step starts with no
   ;; exception, and a lane that ended runs no more.
 
@@ -464,7 +466,8 @@
     "-> INSN's control summary, a plist: :flow nil for an instruction that
      only falls through; else :branch (cond target) the next pc where COND
      (a value, 1 or 0) is 1, :push (cond kind target), :pop (cond kind), :end
-     cond, :traps the static tests under which the body raises, or :fail
+     cond, :discard the value of the register of :role :discard, :traps
+     the static tests under which the body raises, or :fail
      why (a string) for a control effect that is not one of these. Each
      expression is over INSN's fields, PC and the state's leaves
      (GUEST-STATE-VIEW)"
@@ -475,6 +478,8 @@
            (exc-place (and exc (core::exct-place exc)))
            (end-file (find :end (core::find-regs isa nil) :key #'core::rf-role))
            (end-place (and end-file `(,(core::rf-slot end-file) cpu)))
+           (disc-file (find :discard (core::find-regs isa nil) :key #'core::rf-role))
+           (disc-place (and disc-file `(,(core::rf-slot disc-file) cpu)))
            (zeros (remove nil (list (and exc-place (cons exc-place 0)) (and end-place (cons end-place 0))
                                     (and end-file (cons `(:rf ,(core::rf-name end-file)) 0)))))
            (*assume* nil)
@@ -484,7 +489,7 @@
            (*field-widths* (guest-field-widths isa insn))
            (slots (guest-slots isa))
            (view (lambda (e) (simp (guest-state-view isa (sublis zeros e :test #'equal) :slots slots))))
-           (npc nil) (end nil) (push nil) (pop nil) (data nil))
+           (npc nil) (end nil) (discard nil) (push nil) (pop nil) (data nil))
       (unless (and npc-place def-npc) (return-from guest-flow '(:fail "no next pc (DEFCONTROL)")))
       (multiple-value-bind (w traps) (symexec-traps (cons `(setf ,npc-place ,def-npc) (insn-canon insn)))
         (let ((seen nil))
@@ -499,6 +504,9 @@
                       ((and end-file (or (equal place `(:place ,end-place))
                                          (equal place `(:place (:rf ,(core::rf-name end-file))))))
                        (setq end v))
+                      ((and disc-file (or (equal place `(:place ,disc-place))
+                                          (equal place `(:place (:rf ,(core::rf-name disc-file))))))
+                       (setq discard v))
                       ((and (consp place) (eq (car place) :effect) (string= (symbol-name (second place)) "PUSH-TOKEN"))
                        (setq push v))
                       ((and (consp place) (eq (car place) :effect) (string= (symbol-name (second place)) "POP-TOKEN"))
@@ -515,7 +523,7 @@
           (when (> (length targets) 1) (return-from guest-flow '(:fail "two targets")))
           (when (and push (> (length (funcall calls push)) 1)) (return-from guest-flow '(:fail "two pushes")))
           (when (and pop (> (length (funcall calls pop)) 1)) (return-from guest-flow '(:fail "two pops")))
-          (cond ((not (or targets end push pop)) '(:flow nil))
+          (cond ((not (or targets end discard push pop)) '(:flow nil))
                 (data '(:fail "a control effect with other writes"))
                 (t
                  (let ((pc (and push (first (funcall calls push)))) (oc (and pop (first (funcall calls pop)))))
@@ -528,7 +536,8 @@
                                              (eval (second pc)) (funcall view (third pc))))
                          :pop (and oc (list (funcall view (flow-done-value pop (lambda (e) (equal e oc))))
                                             (eval (second oc))))
-                         :end (and end (funcall view end))))))))))
+                         :end (and end (funcall view end))
+                         :discard (and discard (funcall view discard))))))))))
 
   ;; ---- lazy :role :flags liveness & dead-flag elision ----------------------------
 

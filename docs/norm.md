@@ -135,7 +135,7 @@ count width alias join doc)`:
 | `:zero n` | register `n` is hard-wired to 0 and writes to it are dropped (RV64 x0, MIPS r0): its slot stays 0, so a read is a plain read and only `set-reg` tests `n` |
 | `:zero-reads n` | register `n` reads as 0 whatever its slot holds (VU vi0: the slot may be written by a move but reads give 0); reads test `n` |
 | `:slot` | the state accessor of the file (a function of the state); default `<conc-name><name>`, e.g. `ppu-gpr` |
-| `:role` | `:gpr`: the integer file isel reads as the operand `(:reg n)`; `:flags`: a flags register (topic 2) |
+| `:role` | `:gpr`: the integer file isel reads as the operand `(:reg n)`; `:flags`: a flags register (topic 2); `:end`: 1 when the lane ends (SM53's EXIT); `:discard`: 1 when the fragment is discarded (SM53's KIL), which a GPU translator's control summary reads (`src/isel/front.lisp`, `guest-flow`) |
 | `:scratch t` | the register holds nothing between instructions, only what one instruction writes and reads itself (the PPU's `fpx`, the flags of the last floating-point operation): its writes are no instruction's result, and isel drops them |
 | `:fields` | named fields at their architectural positions (topic 2) |
 | `:uniform t` | one file for a group of states that run together, as a warp's uniform registers (SM86's `ugpr` and `upr`): each state of the group reads the same values, and a write is the group's. Its slot is the group's (a slot macro). isel's front names these files (`guest-uniform-files`), and a value that reads only them, fields and constants is the same in each state (`guest-uniform-value-p`): the cover can keep it once for the group or once in each state (the Switch 2 plan's H2) |

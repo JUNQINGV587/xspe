@@ -26,7 +26,9 @@
 ;;;; DenormPreserve (step 9's G9); SM53XLA under hle's (:any-nan), for MUFU
 ;;;; and FFMA, which :exact refuses with no OpFmaKHR; SM53XLF on the fused
 ;;;; hosts (:exact with OpFmaKHR, [SPVFMA]), for a device that has
-;;;; shaderFmaFloat32.
+;;;; shaderFmaFloat32. SM53XL also takes KIL (XLK-PROGRAMS): its KILLED
+;;;; register (:role :discard) is a slot of the harness, and a fragment
+;;;; stage discards at the end.
 
 (in-package :isel)
 
@@ -357,6 +359,27 @@
              (ret :pred 0)
              (iadd32i :rd 7 :ra 7 :imm32 100)
              (ret)))))
+
+  ;; KIL's programs (XLK-PROGRAMS): the fragment is discarded and the lane ends. In the harness the lane
+  ;; writes its registers and KILLED (the register of :role :discard) out, as the interpreter leaves them; as
+  ;; a fragment stage the end discards the fragment (OpKill); as a vertex stage KIL is refused (flow). One KIL
+  ;; under a predicate that the lanes' inputs set, and one that always runs, on a branch's path
+  (defun xlk-programs ()
+    (list
+     (cons "kil"
+           '((isetp-r :pred-d 0 :pred-dn 7 :ra 1 :rb 2 :cmp 1 :pred-s 7)
+             (iadd32i :rd 3 :ra 1 :imm32 1)
+             (kil :pred 0)
+             (iadd32i :rd 4 :ra 2 :imm32 2)
+             (exit)))
+     (cons "kil-branch"
+           '((isetp-r :pred-d 1 :pred-dn 7 :ra 2 :rb 1 :cmp 2 :pred-s 7)
+             (bra :target (:to :k) :pred 1)
+             (iadd32i :rd 5 :ra 1 :imm32 3)
+             (exit)
+             :k
+             (iadd32i :rd 6 :ra 2 :imm32 4)
+             (kil)))))
 
   ;; SM53XLA's program: MUFU at its special values (on the device: exact,
   ;; the GLSL.std.450 functions' special values [GLSL450R17] under
