@@ -37,6 +37,7 @@
   * [The GameCube DSP (src/isa/gcdsp)](#the-gamecube-dsp-srcisagcdsp)
   * [The GBSM83 (src/isa/gbsm83: the Game Boy's CPU)](#the-gbsm83-srcisagbsm83-the-game-boys-cpu)
   * [USB host controllers (src/dev/ehci, src/dev/xhci)](#usb-host-controllers-srcdevehci-srcdevxhci)
+  * [Storage controllers (src/dev/ata)](#storage-controllers-srcdevata)
   * [File formats and algorithms](#file-formats-and-algorithms)
   * [Microsoft Xbox (src/sys/xbox, src/lib/xdvdfs.lisp)](#microsoft-xbox-srcsysxbox-srclibxdvdfslisp)
 * [Papers (methods)](#papers-methods)
@@ -825,7 +826,13 @@ they belong to.
   (its code tables, against which the file's rows, written from ISO/IEC
   13818-2 Annex B, were checked). Where the file differs (IPU_TOP read
   as [PS2TEK] has it, IDEC's quantiser step as [PLAY] takes it) it says
-  so.
+  so. For the ATA channel (src/dev/ata), of the same commit:
+  `pcsx2/DEV9/DEV9.h` (SHA-256
+  `358312265c8b52e0d0a4cd2bbb278d61e6a798fa4a9692b5cd93d40f42422409`):
+  the PS2 hard disk's task file on the SPEED chip, at its register base +
+  40h, a register every 2 bytes, Alternate Status and Device Control at +
+  5Ch, and the SPEED's own DMA registers (the reason src/dev/ata gives
+  another DMA engine the device's data phase).
 - **[GSUM]** Sony Computer Entertainment Inc. *GS User's Manual*
   (PlayStation 2 developer documentation): the GS's registers, local
   memory, drawing and transfers. *Version not pinned (not on the
@@ -2500,7 +2507,56 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   capabilities' words, the USB 3 ports first; a port's PORTSC with no
   device, PR and WPR doing nothing there; CSS and CRS; the event ring
   full; Address Device for a port with no device: USB Transaction Error,
-  before any context is written).
+  before any context is written); `hw/ide/core.c` (SHA-256
+  `d247ef250d0cd08bfac38d6b66ad3163d546b7eb3fa80ccf6c62de00f4d5e199`:
+  an ATA disk's Status at rest READY_STAT | SEEK_STAT, 50h; a register
+  of a channel with no device reads 0) and `hw/ide/atapi.c`
+  (`5d968e8c62877d8f0263a53bdcd8557e4ce1cd799a3f7bb95b1e1b3e0720d62e`:
+  the packet commands a unit attention lets through; a medium change
+  reported as UNIT ATTENTION 28h), for src/dev/ata.
+
+### Storage controllers (src/dev/ata)
+
+- **[ATA6]** T13. *Information Technology - AT Attachment with Packet
+  Interface - 6 (ATA/ATAPI-6)*, working draft T13/1410D revision 3a, 14
+  December 2001 (the standard is ANSI INCITS 361-2002), SHA-256
+  `a39075eee5434a28fdf69be200696e8abcb451aefe98fa8a33ee08170b588a5c`,
+  as course reading lists keep it
+  (https://pdos.csail.mit.edu/6.828/2018/readings/hardware/ATA-d1410r3a.pdf).
+  src/dev/ata: the registers and how both devices take a write (7.1-7.15,
+  tables 14-18), interrupts (6.3), the 48-bit feature set (6.20), the
+  commands (clause 8), IDENTIFY DEVICE and IDENTIFY PACKET DEVICE (8.15,
+  8.16), PACKET (8.23), the protocols and resets (9.1-9.12), a single
+  device's answers for the absent one (9.16); the sections are cited in
+  the files and in their tests (tests/dev/ata).
+- **[BMIDE]** B. Hosler, Intel Corporation. *Programming Interface for Bus
+  Master IDE Controller*, revision 1.0, 16 May 1994, SHA-256
+  `64b75a969ee24e5f9ad1727c99f0ba9f48a2e5d97ec38ca54422147e41b772c0`
+  (https://pdos.csail.mit.edu/6.828/2005/readings/hardware/IDE-BusMaster.pdf):
+  the interface SFF-8038i took up (the SFF committee's own copy is not
+  public): the PRD table, the command, status and table registers, the
+  status bits after a transfer, the errors (src/dev/ata/bmdma.lisp).
+- **[MMC5]** T10. *SCSI Multi-Media Commands - 5 (MMC-5)*, working draft
+  T10/1675-D revision 4, 24 October 2006, SHA-256
+  `cbf10837b80b3264ab4269a882157b28ba0a10ca1bfd6871bab20ba05563531c`
+  (https://www.13thmonkey.org/documentation/SCSI/mmc5r04.pdf): a drive's
+  resets and unit attentions (4.1.5, 4.1.6), the commands a DVD-ROM
+  drive answers (clause 6: INQUIRY's data for ATAPI, READ (10) and (12),
+  READ CAPACITY, READ TOC/PMA/ATIP's formats fabricated for a DVD, START
+  STOP UNIT, PREVENT ALLOW MEDIUM REMOVAL), the LBA to MSF translation
+  (table 641), the sense codes (annex F) (src/dev/ata/atapi.lisp).
+- **[FBSDATA]** FreeBSD 16.0-CURRENT (main-n290673-9d48e88e0236),
+  `/usr/include/sys/ata.h` (SHA-256
+  `550dc5a6d83806a7d0546618b5b86da1cfcf836539ba748b771c4c5679b05c39`),
+  BSD-2-Clause: struct ata_params, IDENTIFY DEVICE's and IDENTIFY PACKET
+  DEVICE's words and bits, against which src/dev/ata's were checked.
+  Read for facts, nothing copied.
+- **[FBSDCAM]** The same FreeBSD, `/usr/include/cam/scsi/scsi_all.h`
+  (SHA-256 `e63ff6e26b62a0eead6c936f2d10895070cbaa4d136ab7dd8ffdb92bbd50e10f`),
+  BSD-2-Clause: struct scsi_inquiry_data (the version values, RMB) and
+  struct scsi_sense_data_fixed (the fixed sense format 70h, the sense
+  keys), which stand for SPC-3 (not on the server) in
+  src/dev/ata/atapi.lisp. Read for facts, nothing copied.
 
 ### File formats and algorithms
 

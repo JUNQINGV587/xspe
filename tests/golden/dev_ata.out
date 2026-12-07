@@ -1,0 +1,193 @@
+ok the disk's image opens: 01
+ok the drive's disc opens: 01
+ok 9.12 reset: Device 0's signature 01 01 00 00, Device 00h: 101000000
+ok 9.12 reset: Device 0's Error the diagnostic code 01h, Status 50h, INTRQ down: 15000
+ok 9.12 reset: Device 1 (the drive): the PACKET signature 01 01 14 EB: 10114EB
+ok 9.2 reset: the drive's Error 01h, Status 00h (DRDY clear): 100
+ok 8.15 IDENTIFY DEVICE: DRQ (58h), INTRQ up: 5801
+ok [BMIDE] 2.2: INTRQ's rising edge sets the bus master's Interrupt, not Active: 04
+ok 7.15.4 a Status read: 58h, the interrupt pending cleared: 5800
+ok 9.5 the last word read: Status 50h, no interrupt at a PIO data-in command's end: 5000
+ok 8.15 word 0: an ATA device, fixed: 00
+ok 8.15 words 1, 3, 6: no CHS translation: 00
+ok 8.15 word 10: the serial number's first characters, 'X' in bits 15:8: 5853
+ok 8.15 word 27: the model's first characters, 'x' 's': 7873
+ok 8.15 word 47: 80h, 16 sectors a DRQ block at most: 8010
+ok 8.15 words 49, 50: IORDY, LBA, DMA; bit 14: B004000
+ok 8.15 word 53: words 64-70 and 88 valid; 59: multiple off: 60000
+ok 6.2.1 words 61:60: 128 sectors: 80
+ok 8.15 words 63, 64: Multiword DMA 0-2, PIO 3-4, none selected: 70003
+ok 8.15 words 80, 81: ATA-3 to ATA/ATAPI-6, T13 1410D revision 3a: 780019
+ok 8.15 words 82-84: NOP, Power Management; FLUSH CACHE (EXT), 48-bit: 400874004000
+ok 8.15 word 88: Ultra DMA 0-5 supported, none selected: 3F
+ok 8.15.49 word 93: 80-conductor cable, Device 0 passed, Device 1's PDIAG- and DASP- seen: 603B
+ok 6.20 words 103:100: 128 sectors: 80
+ok 8.15.61 word 255: signature A5h: A5
+ok 8.15.61 the 512 bytes sum to 0: 00
+ok 8.34 READ SECTOR(S) LBA 5, 2 sectors: INTRQ, DRQ (58h): 158
+ok 9.5 the second DRQ block: its interrupt: 158
+ok 9.5 the end: Status 50h, no interrupt: 5000
+ok the 1024 bytes are the image's from 2800h: 00
+ok 6.20 HOB set: LBA Low's previous content: 11
+ok 7.8.6 a command block write clears HOB: LBA Low's last content: 22
+ok 6.20 READ SECTOR(S) EXT: the previous contents, Sector Count 00h then LBA (31:24), (39:32), (47:40): 00
+ok 8.35 READ SECTOR(S) EXT LBA 100: the image's sector: 00
+ok 8.30.8 READ MULTIPLE with the multiple count off: ABRT, ERR: 451
+ok 8.49.6 SET MULTIPLE MODE 3: a block size not supported, aborted: 451
+ok 8.49 SET MULTIPLE MODE 4: done: 50
+ok 8.15 word 59: the multiple setting valid, 4: 104
+ok 8.30 READ MULTIPLE 6 sectors: the first block's interrupt: 158
+ok 8.30.8 the partial last block (2 sectors): its interrupt: 158
+ok 8.30 the end: 50h, no interrupt: 5000
+ok the 3072 bytes are the image's from 1400h: 00
+ok 9.6 WRITE SECTOR(S) LBA 7, 2 sectors: DRQ, no interrupt for the first block: 5800
+ok 9.6 the second block: its interrupt: 158
+ok 9.6 the end: 50h with the interrupt: 5001
+ok the overlay holds 2 written sectors: 02
+ok sectors 7 and 8 read back as written: 00
+ok sector 9, not written, is still the image's: 00
+ok 6.2.2 READ SECTOR(S) of the last sector (127): read: 00
+ok 6.2.2 READ SECTOR(S) LBA 127, 2 sectors: past the disk, IDNF, ERR, the interrupt: 105101
+ok 7.15.4 a Status read clears it: 5100
+ok 6.2.2 READ SECTOR(S) EXT LBA 128: IDNF: 1051
+ata: the disk's command 2Fh is not described: aborted (ABRT); later ones counted
+ok 7.9 a command not described (2Fh): ABRT, ERR: 451
+ok 7.9 another (51h): ABRT, ERR, not said again: 451
+ok 8.22 NOP: always aborted: 451
+ok 8.16.6 IDENTIFY PACKET DEVICE to the disk: aborted, as a device with no PACKET set answers: 451
+ok 7.15.6.7 the next command clears ERR: 50
+ata: a command with CHS addressing (the Device register's LBA bit clear) is aborted: CHS translation is obsolete ([ATA6] 6.2) and not described
+ok 6.2 CHS addressing (the LBA bit clear): aborted: 451
+ok INITIALIZE DEVICE PARAMETERS (CHS): aborted: 451
+ata: a command (ECh) written while the device is busy or has DRQ set is dropped ([ATA6] 7.4.3)
+ata: a write of register 3 while the selected device is busy or has DRQ set is dropped ([ATA6] table 16: a malfunction of the host)
+ok 7.4.3, table 16: a command and LBA Low written with DRQ set are dropped: 5803
+ok the sector still the one asked for (3): 00
+ata: a read of the Data register with no data to the host (DRQ clear): it reads 0
+ok a read of the Data register with DRQ clear reads 0: 00
+ata: an 8-bit access of the Data register is refused: it reads 0, a write is dropped
+ok an 8-bit read of the Data register is refused, 0: 00
+ata: a register access of 2 bytes at offset 2 is refused (registers 1-8 take 8-bit accesses; offset 9, the Device Address register, is obsolete): it reads 0, a write is dropped
+ok a 16-bit read of Sector Count is refused, 0: 00
+ok 8.46.11 Ultra DMA mode 5 selected: 50
+ok 8.15 word 88: Ultra DMA 5 selected: 203F
+ok 8.15 word 63: Multiword DMA 2 selected: 407
+ok 8.46.11 and word 88's selection cleared: 3F
+ok 8.46.6 Ultra DMA mode 6: not supported, aborted: 451
+ata: SET FEATURES subcommand 02h is not implemented: aborted (only 03h, the transfer mode, is)
+ok 8.46.6 enable write cache (02h): not implemented, aborted: 451
+ok 8.7 STANDBY IMMEDIATE then CHECK POWER MODE: 00h, Standby: 00
+ok 8.7 IDLE IMMEDIATE: 80h, Idle: 80
+ok 8.36 READ VERIFY SECTOR(S): done with the interrupt: 150
+ok 8.7 after a read: FFh, Active: FF
+ata: the Standby timer (5) is kept and never expires: the device's time is not described
+ok 8.17 IDLE with the Standby timer 5: done, the timer said to never expire: 50
+ok 7.8.6 nIEN set: the interrupt pending, INTRQ released: 00
+ok 7.8.6 nIEN cleared: INTRQ asserted: 01
+ok 9.7 READ DMA LBA 20, 2 sectors: DRQ, no interrupt, 1024 bytes for the engine: 58001400
+ok [BMIDE] 3.1 the table of the transfer's size: Interrupt, not Active; INTRQ, Status 50h: 40150
+ok the regions hold sectors 20 and 21: 00
+ok 2.2 Interrupt cleared while INTRQ stays asserted: no rising edge, it stays clear: 100
+ok 2.2 Start: Active: 01
+ok 8.26 READ DMA EXT LBA 22 then: moved, Interrupt, not Active: 450
+ok the regions hold sectors 22 and 23: 00
+bmdma: a region across a 64 KiB boundary (00002000h, 65536 bytes) is moved as one region of memory
+ok 3.1 a table larger than the transfer: Interrupt and Active: 05
+ok 3.1 a smaller table: neither Interrupt nor Active; the device keeps DRQ and 256 bytes: 580100
+ok a Start again with a new table: the rest moved, Interrupt: 450
+ok the two regions hold sector 25's halves: 00
+ok ATA-DMA-IN asked for 600 bytes of a 512-byte phase: 512 moved, the command complete: 2000150
+ok the bytes are sector 27's: 00
+ok ATA-DMA-IN with no DMA phase: 0 moved: 00
+ok 8.55 WRITE DMA LBA 40: Interrupt, not Active; Status 50h: 450
+ok sector 40 reads back as written: 00
+bmdma: Read or Write Control (command bit 3) is not the device's direction: nothing moves
+ok 2.1 Read or Write Control the device's opposite: nothing moves, Active kept: 10200
+ok Start again the right way: moved: 450
+ok 4.0 a region past the memory: Error, not Active, no Interrupt; 256 bytes moved, the device keeps DRQ: 2580100
+ok the bytes before the end of memory moved: 00
+ok 9.2 SRST set: BSY; a register read gives Status: 8080
+ok table 16: while busy the Device register reads Status; a write of it is dropped: 80
+ok 9.2 SRST cleared: Device 0's signature, Status 50h, Device 0 selected: 10100005000
+ok 9.2 the drive: its signature, Status 00h: 10114EB00
+ok 8.15.5.2 IDENTIFY DEVICE to the drive: aborted, its signature: 441010114EB
+ok 8.11 EXECUTE DEVICE DIAGNOSTIC: Device 0 selected, its interrupt, Error 01h, Status 50h: 10150
+ok 8.11 the drive: Error 01h, Status 00h: 100
+ok 8.16 IDENTIFY PACKET DEVICE word 0: ATAPI, CD-ROM type, removable, DRQ in 50 us, 12 bytes: 85C0
+ok 9.5 its end: Status 40h: 40
+ok 8.16 words 49, 82: IORDY, bit 9, DMA; NOP, DEVICE RESET, PACKET, Power Management: B004218
+ok 8.16 word 93: Device 1's result: 6B00
+ok 8.16 word 125: 0: 00
+ok 8.16.53 the 512 bytes sum to 0: 00
+ok [MMC5] 4.1.6.1 TEST UNIT READY after a reset: CHECK CONDITION, UNIT ATTENTION; 41h, 60h, reason 03h: 41600301
+ok 8.23 REQUEST SENSE: DRQ, data to the host (02h), 18 bytes, INTRQ: 4802001201
+ok REQUEST SENSE: 70h, the key 06h, 10 more bytes, ASC 29h: 7000060A29
+ok 9.8 the end: 40h, reason 03h, INTRQ: 40000301
+ok TEST UNIT READY: GOOD: 40000301
+ok [MMC5] table 320 INQUIRY: 05h, removable, version 05h, format 2, 31 more bytes: 58005021F
+ok INQUIRY: the vendor 'xspe': 78737065
+ok 8.23.5.2 a limit of 16: a block of 16 bytes: 4802001001
+ok the next block of 16: 4802001001
+ok the last block: 3 bytes, odd: 4802000301
+ok its first word: bytes 32 and 33 ('1' '.'): 2E31
+ok its last word: byte 34 ('0') and a pad of 0: 30
+ok the end: 40000301
+ok 8.23.5.2 an odd limit (17) with more data: blocks of 16, an even count: 4802001001
+ok the next block of 16: 4802001001
+ok the last block: the 4 bytes left: 4802000401
+ok the end: 40000301
+ok 6.19 READ CAPACITY: the last block 10, 2048 bytes: A00000800
+ok 6.15 READ (10) LBA 2, 2 blocks, a limit of 2048: a block of 2048: 4802080001
+ok the second block: 4802080001
+ok the end: 40000301
+ok blocks 2 and 3 of the ISO: 00
+ok 8.23.4 READ (12) with the limit FFFFh: taken as FFFEh, the block's 2048 bytes: 4802080001
+ok the ISO's last block: 1000 bytes, then zeros: 00
+ok 6.15.2.4 READ (10) past the disc: CHECK CONDITION, ILLEGAL REQUEST with ABRT (54h): 41540301
+ok its sense: 05h, LOGICAL BLOCK ADDRESS OUT OF RANGE (21h): 521
+ok 8.16.46 a limit of 0 with data: aborted at the ATA level (04h): 41040301
+atapi: the packet command 5Ah is not described: ILLEGAL REQUEST, INVALID COMMAND OPERATION CODE; later ones counted
+ok MODE SENSE (10), not described: ILLEGAL REQUEST (54h): 41540301
+ok its sense: INVALID COMMAND OPERATION CODE (20h): 20
+ok [MMC5] table 482 TOC format 0: 0012h, tracks 1 to 1, track 1 at LBA 0: 12010100140100
+ok table 482: the lead-out (AAh) at LBA 11: 14AA00
+ok the lead-out's address: 0B
+ok table 641 MSF: track 1 at 00:00:02:00, the lead-out at 00:00:02:0B: 2000000020B
+ok track AAh: the lead-out alone, 000Ah: A01010014AA00
+ok table 487 format 1: 000Ah, sessions 1 to 1, track 1: A010100140100
+ok table 487: track 1 at LBA 0: 00
+ok table 477 track 2 (past the last): ILLEGAL REQUEST: 41540301
+ok 6.14 PREVENT: GOOD: 40000301
+ok 6.40 an eject while prevented: ILLEGAL REQUEST (MEDIUM REMOVAL PREVENTED): 41540301
+ok 6.40 allowed, the eject: GOOD: 40000301
+ok TEST UNIT READY, the tray open: NOT READY (20h): 41200301
+ok its sense: MEDIUM NOT PRESENT (3Ah), tray open (02h): 3A02
+ok INQUIRY with the tray open: data: 4802002401
+ok 6.40 the load: GOOD: 40000301
+ok TEST UNIT READY: GOOD: 40000301
+atapi: START STOP UNIT with a power condition (2h) is refused: the drive's power states are not described (INVALID FIELD IN CDB)
+ok START STOP UNIT with a power condition: refused, INVALID FIELD IN CDB: 41540301
+ok 8.23 READ (10) by DMA: moved, the end (40h, 03h), Interrupt, not Active: 440000301
+ok the region holds block 3: 00
+ok F.1 a new disc: UNIT ATTENTION: 41600301
+ok 4.1.6.1 the unit attention fails one packet only: TEST UNIT READY again, GOOD: 40000301
+ok REQUEST SENSE after a GOOD packet: NO SENSE: 00
+ok its sense: 28h (NOT READY TO READY CHANGE): 28
+atapi: an overlapped PACKET command (Features bit 1, OVL) is aborted: overlap is not described
+ok 8.23.4 OVL: overlap not described, aborted: 441
+ok 6.4.2 READ DMA, prohibited for the drive: aborted: 441
+ata: the drive's ATA command 2Fh is not described: aborted (ABRT); later ones counted
+ok a drive's command not described (2Fh): aborted: 441
+ok 8.7 CHECK POWER MODE: FFh: 40FF
+ok 8.23.5.1 PACKET: DRQ, the packet expected (reason 01h), no interrupt: 480100
+ok 8.9 DEVICE RESET with DRQ set: the signature, DEV kept, Error 01h, Status 00h, no interrupt: 10114EB10010000
+ata: a command (E5h) to a device in Sleep is dropped: a reset wakes it ([ATA6] 6.11.1)
+ok 6.11.1 SLEEP: the next command dropped: 40
+ok DEVICE RESET wakes the drive: 00
+ok 9.16.1 Device 1 absent: Device 0 answers, Status 00h, Sector Count its, Device with DEV set: 33F0
+ok 9.16.1 a command to Device 1 is dropped: 00
+ok 9.16.1 but EXECUTE DEVICE DIAGNOSTIC: Device 0 selected, its interrupt, Status 50h: 150
+ok no device: every register reads 0, INTRQ down: 00
+ok commands refused as not described: 04
+failures: 0
+[exit 0]
