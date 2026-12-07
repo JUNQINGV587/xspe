@@ -39,10 +39,13 @@
 ;; (ADD-OVERFLOW); the translator's formula ignores the carry in. Neither is
 ;; checked against the hardware.
 (defmacro int-add (a-form b-form avg x cc)
-  (let ((a (gensym "A")) (b (gensym "B")) (cin (gensym "CIN")) (s0 (gensym "S0")) (s (gensym "S")))
+  (let ((a (gensym "A")) (b (gensym "B")) (cin (gensym "CIN")) (s0 (gensym "S0")) (s (gensym "S")) (xc (gensym "XC")))
     `(let* ((,a (if (= ,avg 2) (not32 ,a-form) ,a-form))
             (,b (if (= ,avg 1) (not32 ,b-form) ,b-form))
-            (,cin (+ (b2i (/= ,avg 0)) (if (= ,x 1) (reg-field cc cf) 0)))
+            ;; the carry in as a choice on avg, so that each path's carry in
+            ;; is a constant where x is 0 (a search splits on an IF's test)
+            (,xc (if (= ,x 1) (reg-field cc cf) 0))
+            (,cin (if (= ,avg 0) ,xc (+ 1 ,xc)))
             (,s0 (wrap 32 (+ ,a ,b)))
             (,s (wrap 32 (+ ,s0 ,cin))))
        (when (= ,cc 1)

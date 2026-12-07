@@ -240,6 +240,16 @@
              (isetp-c :pred-d 0 :pred-dn 7 :ra 1 :cbuf-bank 0 :cbuf-offset 12 :cmp 1 :pred-s 7)
              (sel-c :rd 7 :ra 2 :cbuf-bank 1 :cbuf-offset 16 :pred-s 0)
              (exit)))
+     ;; the condition codes of the adds: IADD.CC and ISCADD.CC with no negation
+     ;; (avg 0, a carry in of 0), IADD.X that adds the carry, and IADD.CC
+     ;; with b negated (avg 1, a carry in of 1). CC is a slot of the harness.
+     (cons "cc"
+           '((iadd-r :rd 4 :ra 1 :rb 2 :cc 1)
+             (iadd-r :rd 5 :ra 2 :rb 3 :x 1)
+             (iscadd-c :rd 6 :ra 1 :cbuf-bank 1 :cbuf-offset 8 :shift 2 :cc 1)
+             (iadd-r :rd 7 :ra 1 :rb 2 :avg 1 :cc 1)
+             (iadd-r :rd 8 :ra 3 :rb 1 :x 1)
+             (exit)))
      ;; floats (step 9e) under DenormPreserve: FADD in the four roundings (the
      ;; directed ones as TwoSum's step), FTZ, .SAT and a modifier; FMUL;
      ;; FMNMX; FSETP, FSET, FCMP; RRO; FCHK; a constant buffer's word
