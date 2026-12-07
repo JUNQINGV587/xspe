@@ -1,0 +1,23 @@
+blend defaults: target, funcs, equations: 0 AAAAAAAA00000002 AAAAAAAA00000001 AAAAAAAA00000002 AAAAAAAA00000001 AAAAAAAA00000001 AAAAAAAA00000001
+blend set: target 5, funcs 5 6 61 13, equations 3 5: 5 5 6 61 13 3 5
+color defaults: logic op, alpha test, blend 0: 3 8 0
+color set: logic op 6, alpha test 5, blend 2 3 7 -1 8: 6 5 0 1 0 0 0
+channel mask 2 (1 0 1 0), each a byte: AAAAAAAAAAAAAA01 AAAAAAAAAAAAAA00 AAAAAAAAAAAAAA01 AAAAAAAAAAAAAA00
+channel mask 1, the default (1 1 1 1): 1 1 1 1
+channel mask 9: 0 0 0 0: 0 0 0 0
+depth stencil defaults: test, write, func, stencil test, funcs front back: 0 1 2 0 8 8
+depth stencil set: 1 0 7 1, funcs front 3, back 6, both faces (3: the front's) 3: 1 0 7 1 3 6 3
+stencil ops front 2 3 4, back 5 7 8, each 4 bytes: AAAAAAAA00000002 AAAAAAAA00000003 AAAAAAAA00000004 AAAAAAAA00000005 AAAAAAAA00000007 AAAAAAAA00000008
+polygon defaults: cull, front, mode, offsets: 0 1 2 0
+polygon set: 3 0 1 5: 3 0 1 5
+multisample defaults: enable, samples, alpha to coverage: 1 1 0
+multisample set: 0 4 1: 0 4 1
+vertex attrib: format 2A (4 bytes), offset 1234 (8 bytes), stream 13 (D): AAAAAAAA0000002A 1234 D
+vertex stream: stride 40 (28), divisor 3: 28 3
+debug domain IDs: 0 1 2
+after nvn-reset: 0
+lookups: 65 names, 0 give 0
+trap: nvnColorStateGetBlendEnable 4, 5, -1 (all ones in w1): 1 0 0
+trap: nvnDepthStencilStateGetStencilOp back 5 7 8: AAAAAAAA00000005 AAAAAAAA00000007 AAAAAAAA00000008
+trap: nvnDeviceGenerateDebugDomainId, nvnCommandBufferInsertCheckpointStatic, nvnTextureGetDebugID: 1 1 0
+[exit 0]

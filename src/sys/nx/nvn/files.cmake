@@ -14,4 +14,6 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/draw.lisp
     ${CMAKE_CURRENT_LIST_DIR}/copy.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sync.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/stateget.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/debug.lisp
     ${CMAKE_CURRENT_LIST_DIR}/hooks.lisp)

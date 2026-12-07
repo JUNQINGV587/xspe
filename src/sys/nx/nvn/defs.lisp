@@ -291,6 +291,8 @@
 (defparameter *nvn-submits* 0)
 (defparameter *nvn-said* 0)
 (defparameter *nvn-now* 0)
+(declaim (type (unsigned-byte 32) *nvn-debug-domain*))
+(defparameter *nvn-debug-domain* 0)   ; the next ID of nvnDeviceGenerateDebugDomainId (debug.lisp)
 
 (defun nvn-say-once (bit)
   (declare (type (unsigned-byte 8) bit))
@@ -323,7 +325,8 @@
 (defun nvn-reset ()
   "reset NVN HLE state (for tests and machine boot)"
   (setq *nvn-gva-next* +nvn-gva-base+ *nvn-scratch-next* 0 *nvn-scratch-mapped* 0
-        *nvn-refused* 0 *nvn-words-written* 0 *nvn-submits* 0 *nvn-said* 0 *nvn-now* 0)
+        *nvn-refused* 0 *nvn-words-written* 0 *nvn-submits* 0 *nvn-said* 0 *nvn-now* 0
+        *nvn-debug-domain* 0)
   nil)
 
 ;;; ---- NVN format -> Maxwell color/depth/vertex format codes (nvn_tic_format.inc, [SCARLETNX]) ---------------

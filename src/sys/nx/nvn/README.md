@@ -26,4 +26,6 @@ and perform all draws, clears, copies, blits and sync.
 | `draw.lisp` | `DrawArrays`, `DrawElements` (base vertex and instanced), `ClearColor`, `ClearDepthStencil` and `DispatchCompute` (QMD 1.7 / 3.0) |
 | `copy.lisp` | `CopyBufferToBuffer`, `CopyBufferToTexture`, `CopyTextureToBuffer` (DMA engine), `CopyTextureToTexture` (2D engine) and `UpdateUniformBuffer` (3D `LOAD_CONSTANT_BUFFER`) |
 | `sync.lisp` | `NVNsync` (`QueueFenceSync`/`WaitSync`, `CommandBufferFenceSync`/`WaitSync`, `SyncWait` over puller syncpoints) and `NVNevent` (`SignalEvent`/`WaitEvent` over puller semaphores) |
+| `stateget.lisp` | The state objects' getters, which read back the fields that `state.lisp` packs |
+| `debug.lisp` | The calls for NVIDIA's debug tools (labels, markers, groups, checkpoints, the debugger): no effect, with ScarletNX's results |
 | `hooks.lisp` | `nvnBootstrapLoader`, `nvnDeviceGetProcAddress` (FNV-1a 64 lookup at transpile time) and `nvn-trap` (A64 SVC stub dispatch) |
