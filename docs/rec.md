@@ -770,7 +770,12 @@ DSUB DSUBU DSLL DSRL DSRA DSLL32 DSRL32 DSRA32 DSLLV DSRLV DSRAV. The
 emitters take the 29 without an overflow trap (no plan tests one yet). Not
 covered: SLL SRA SLLV SRAV. Also proved: the 16 branch conditions and the
 7 loads (LB LBU LH LHU LW LD LWU: the address and the value, 14 plans).
-Stores, COP0, COP1 and the multiplier call the interpreter.
+Stores, COP0, COP1 and the multiplier call the interpreter. On both hosts an
+instruction whose one result goes to r0 and that cannot trap takes no code
+when symexec with that field 0 finds it writes nothing (the description's r0
+keeps 0): NOP (SLL r0, r0, 0) is native, as are the covered instructions'
+forms to r0 (isel's `vr4300-r0-noop`); in the 3D platform game's 1800
+frames 73% of the delay slots are native, 20% before.
 
 **Tests.** `rec_vr4300_x86`: the programs of `rec_vr4300_i486`, drawn from
 this pair's covered instructions, as x86-64 code: 81 of 81 end in the

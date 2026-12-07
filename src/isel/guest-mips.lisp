@@ -245,17 +245,45 @@
           (when (and writes (every #'identity ts))
             (values writes e ts))))))
 
+  ;; An instruction whose one result goes to r0 (its field 0) and that
+  ;; cannot trap writes nothing: the description's r0 keeps 0 (DEFREGS
+  ;; :zero), so symexec under that field gives no write at all. Its code is
+  ;; none, a variant of its own (no writes, the guard (= f 0)), after the
+  ;; covers' (whose guard is (/= f 0)); an instruction the tiles do not
+  ;; cover has it alone, so its form with r0 (SLL r0, r0, 0: NOP) is native.
+  (defun vr4300-r0-noop (insn dest)
+    "the variant with no writes of INSN, its one result to GPR field DEST,
+     when DEST is 0: (cost guards writes assume), or nil when it writes
+     something there or may trap (symexec under DEST = 0)"
+    (let ((alt (cons (cons dest 0) (remove dest (guest-assumptions insn) :key #'car))))
+      (multiple-value-bind (w traps) (mips-writes insn alt)
+        (and (null traps) (null (drop-place-reads w))
+             (list 0 (list `(= ,dest 0)) nil alt)))))
+
+  (defun vr4300-noop-variant-p (v)
+    "is variant V the r0 one (VR4300-R0-NOOP)? A cover always writes"
+    (null (third v)))
+
   (defun vr4300-variants (key guest)
     "for each instruction of the VR4300 model GUEST with one GPR result:
      (name variants traps), VARIANTS ((cost guards writes assume) ...) of
-     host KEY's tiles (nil when they cover none)"
+     host KEY's tiles, then the r0 one where it writes nothing there (nil
+     when there is none)"
     (let ((out nil))
       (dolist (insn (isa-insn-list guest) (nreverse out))
         (with-vr4300-leaves (key insn)
           (multiple-value-bind (writes v traps) (vr4300-writes key insn)
             (declare (ignore v))
             (when writes
-              (push (list (insn-name insn) (vr4300-search key insn writes (if traps :all :safe)) traps) out)))))))
+              (let ((noop (and (null traps) (vr4300-r0-noop insn (mips-guest-raw insn)))))
+                (push (list (insn-name insn)
+                            (append (vr4300-search key insn writes (if traps :all :safe)) (and noop (list noop)))
+                            traps)
+                      out))))))))
+
+  (defun vr4300-covered-p (row)
+    "does ROW (VR4300-VARIANTS) have a cover of the tiles, not the r0 variant alone?"
+    (some (lambda (v) (not (vr4300-noop-variant-p v))) (second row)))
 
   (defun vr4300-branch-writes (key insn)
     "the write of a conditional branch's condition in host KEY's terms:
@@ -342,10 +370,10 @@
           for insn = (find-insn guest name)
           for (dest e) = (multiple-value-list (mips-guest-raw insn))
           for v = (sublis (vr4300-view key insn) e :test #'equal)
-          when variants
+          for cover = (find-if-not #'vr4300-noop-variant-p variants)
+          when cover
             collect (multiple-value-bind (r us)
-                        (timed (vr4300-prove-writes key guest insn (third (first variants))
-                                                    (vr4300-value-want key dest v) dest v))
+                        (timed (vr4300-prove-writes key guest insn (third cover) (vr4300-value-want key dest v) dest v))
                       (list name r us))))
 
   (defun prove-vr4300-branches (key guest rows)
@@ -408,14 +436,17 @@
       (format t "~(~A~) -> ~A, cost model ~(~A~)~@[, ~A~]~%" guest (vr4300-title key) *cost-cpu*
               (vr4300-host key :note))
       (dolist (x rows)
-        (let ((v (first (second x))))
+        (let ((v (find-if-not #'vr4300-noop-variant-p (second x))))
           (when v
             (format t "~(~A~) [~D]~@[ when~{ ~(~A~)~}~]~@[ unless~{ ~(~A~)~}~]~%" (first x) (first v) (second v)
                     (mapcar (lambda (tr) (if (and (consp tr) (eq (car tr) 'b2i)) (second tr) tr)) (third x)))
             (print-vr4300-writes (third v)))))
       (format t "~(~A~): ~D instructions with one GPR result, ~D covered~%"
-              guest (length rows) (count-if #'second rows))
-      (format t "not covered:~{ ~(~A~)~}~%" (mapcar #'first (remove-if #'second rows)))
+              guest (length rows) (count-if #'vr4300-covered-p rows))
+      (format t "not covered:~{ ~(~A~)~}~%" (mapcar #'first (remove-if #'vr4300-covered-p rows)))
+      ;; symexec with the result's field 0 wrote nothing: those forms take no code
+      (format t "to r0, nothing written (no code):~{ ~(~A~)~}~%"
+              (mapcar #'first (remove-if-not (lambda (x) (some #'vr4300-noop-variant-p (second x))) rows)))
       (prove-report (format nil "~(~A~) -> ~A" guest (vr4300-title key)) (prove-vr4300 key guest rows))))
 
   (defun print-vr4300-branches (key guest)

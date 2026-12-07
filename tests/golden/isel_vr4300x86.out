@@ -71,6 +71,7 @@ dsrav [502] when (/= rd 0)
   (gpr rd): (%1 sarx.r64a.r/m64.r64b (reg rt) (reg rs))
 vr4300: 39 instructions with one GPR result, 35 covered
 not covered: sll sra sllv srav
+to r0, nothing written (no code): addu addiu subu and or xor nor andi ori xori lui sll srl sra sllv srlv srav slt sltu slti sltiu daddu daddiu dsubu dsll dsrl dsra dsll32 dsrl32 dsra32 dsllv dsrlv dsrav
 add: proved
 addi: proved
 addu: proved

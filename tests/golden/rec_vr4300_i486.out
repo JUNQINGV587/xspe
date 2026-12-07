@@ -79,4 +79,4 @@ prog 38 budget 1000: state 8F7360B2AF8DE2CB same
 prog 38 budget 6: state 8F7360B2AF8DE2CB same
 prog 39 budget 1000: state D1DE8574A0065B3B same
 prog 39 budget 7: state D1DE8574A0065B3B same
-blocks 1105, run 589; instructions native 2410, interpreted 28734; branches 691 (native slots 262)
+blocks 1105, run 589; instructions native 28919, interpreted 2225; branches 691 (native slots 306)

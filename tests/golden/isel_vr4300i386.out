@@ -58,6 +58,7 @@ dsra32 [4004] when (/= rd 0)
   (gpr-then (+ 32 rd)): (%1 sar.r/m32.imm8 (reg rd) 31)
 vr4300: 28 instructions with one GPR result, 19 covered
 not covered: sra slti daddu daddiu dsubu dsll dsrl dsra dsrl32
+to r0, nothing written (no code): addu addiu subu and or xor nor andi ori xori lui sll srl sra slt sltu slti sltiu daddu daddiu dsubu dsll dsrl dsra dsll32 dsrl32 dsra32
 addu: proved
 addiu: proved
 sub: proved

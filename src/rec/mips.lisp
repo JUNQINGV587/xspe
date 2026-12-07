@@ -179,7 +179,8 @@
             (unless (member (insn-index insn) outside)
               (push (gen-emitter fn insn variants) defs)
               (push `(,(insn-index insn) (,fn insn emit)) cases)
-              (push name names))))))
+              ;; covered by the tiles, not only in its r0 form (isel's VR4300-R0-NOOP)
+              (when (some #'third variants) (push name names)))))))
     `(progn
        ,@(nreverse defs)
        (defun rec-native (insn emit)
