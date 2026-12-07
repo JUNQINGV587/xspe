@@ -23,4 +23,12 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
     # the constructors' table, in the order a start calls them
     xcc_program(ctor ctor.c XCC_ONLY)
     add_custom_target(xcc_kitc_images ALL DEPENDS ${cc_images})
+    # this tree's kit.c, every function lowered (kitc_check.cmake)
+    if(TARGET ${XSPE_PREFIX} AND XSPE_PLATFORM STREQUAL "unix")
+        add_test(NAME xcc_kitc
+            COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DKITC=${PROJECT_BINARY_DIR}/${XSPE_PREFIX}.c
+                "-DINC=$<JOIN:$<TARGET_PROPERTY:${XSPE_PREFIX},INCLUDE_DIRECTORIES>,|>" -DLIMIT=600
+                -P ${cc_t}/kitc_check.cmake)
+        set_tests_properties(xcc_kitc PROPERTIES TIMEOUT 900)
+    endif()
 endif()
