@@ -4,7 +4,7 @@
 ;;;;
 ;;;; From ScarletNX's .swipc files ([SCARLETNX]), under its src/ (nx/...), and the
 ;;;; copies of them that xspe keeps, under xspe's src/ (sys/...):
-;;;;   nx/hle/services/types.swipc nx/hle/services/sm.swipc nx/hle/services/set.swipc sys/horizon/service/fs.swipc sys/horizon/service/time.swipc sys/horizon/service/pl.swipc sys/horizon/service/acc.swipc sys/horizon/service/vi.swipc sys/horizon/service/am.swipc sys/horizon/service/hid.swipc sys/horizon/service/nvdrv.swipc sys/horizon/service/native_video.swipc sys/horizon/service/gsv.swipc sys/horizon/service/bsd.swipc sys/horizon/service/misc.swipc sys/horizon/service/ldn.swipc sys/horizon/service/pctl.swipc sys/horizon/service/audio.swipc sys/horizon/service/ngc.swipc
+;;;;   nx/hle/services/types.swipc nx/hle/services/sm.swipc nx/hle/services/set.swipc sys/horizon/service/fs.swipc sys/horizon/service/time.swipc sys/horizon/service/pl.swipc sys/horizon/service/acc.swipc sys/horizon/service/vi.swipc sys/horizon/service/am.swipc sys/horizon/service/hid.swipc sys/horizon/service/nvdrv.swipc sys/horizon/service/native_video.swipc sys/horizon/service/gsv.swipc sys/horizon/service/bsd.swipc sys/horizon/service/misc.swipc sys/horizon/service/ldn.swipc sys/horizon/service/pctl.swipc sys/horizon/service/audio.swipc sys/horizon/service/ngc.swipc sys/horizon/service/nifm.swipc sys/horizon/service/dns.swipc
 ;;;; Made again with the target horizon_ipc_gen (XSPE_SCARLETNX_DIR); the test
 ;;;; horizon_ipc_regen (XSPE_REGEN) checks this file against a fresh run.
 ;;;; src/sys/horizon/ipc/iface.lisp reads the forms.
@@ -6264,3 +6264,258 @@
     :args (
      (text "text" :in :buffer :list :x :index 0 :attr #x9 :fixed-size #x0 :element 1)
      (filtered "filtered" :in :buffer :list :c :index 0 :attr #xA :fixed-size #x0 :element 1)))))
+
+(defipc-interface "nn::nifm::detail::IStaticService"
+  :services (("nifm:u" #x753A6D66696E) ("nifm:a" #x613A6D66696E) ("nifm:s" #x733A6D66696E))
+  :fallback "quiet_ok"
+  :commands
+  ((4 create-general-service-old "CreateGeneralServiceOld" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (service "service" :out :object :interface "nn::nifm::detail::IGeneralService" :index 0)))
+   (5 create-general-service "CreateGeneralService" :stub 0 :unsorted 0
+    :pid 1 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 0 :out-size 0
+    :args (
+     (pid "pid" :in :pid :size 8 :offset 0)
+     (service "service" :out :object :interface "nn::nifm::detail::IGeneralService" :index 0)))))
+
+(defipc-interface "nn::nifm::detail::IGeneralService"
+  :services ()
+  :fallback "stub_ok"
+  :commands
+  ((1 get-client-id "GetClientId" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (client-id "client_id" :in :buffer :list :c :index 0 :attr #x1A :fixed-size #x4 :element 4)))
+   (2 create-scan-request "CreateScanRequest" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (request "request" :out :object :interface "nn::nifm::detail::IScanRequest" :index 0)))
+   (4 create-request "CreateRequest" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 0
+    :args (
+     (requirement-preset "requirement_preset" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (request "request" :out :object :interface "nn::nifm::detail::IRequest" :index 0)))
+   (5 get-current-network-profile "GetCurrentNetworkProfile" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (profile "profile" :in :buffer :list :c :index 0 :attr #x1A :fixed-size #x17C :element 380)))
+   (12 get-current-ip-address "GetCurrentIpAddress" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (address "address" :out :bytes :size 4 :align 1 :offset 0 :type "nn::nifm::IpV4Address")))
+   (15 get-current-ip-config-info "GetCurrentIpConfigInfo" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 24
+    :args (
+     (ip-setting "ip_setting" :out :bytes :size 13 :align 1 :offset 0 :type "nn::nifm::IpAddressSetting")
+     (dns-setting "dns_setting" :out :bytes :size 9 :align 1 :offset 13 :type "nn::nifm::DnsSetting")))
+   (16 set-wireless-communication-enabled "SetWirelessCommunicationEnabled" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 1 :tipc-in-size 1 :out-size 0
+    :args (
+     (enabled "enabled" :in :bool :size 1 :signed 0 :offset 0 :tipc-offset 0)))
+   (17 is-wireless-communication-enabled "IsWirelessCommunicationEnabled" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (enabled "enabled" :out :bool :size 1 :signed 0 :offset 0)))
+   (18 get-internet-connection-status "GetInternetConnectionStatus" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (interface-type "interface_type" :out :int :size 1 :signed 0 :offset 0)
+     (wifi-strength "wifi_strength" :out :int :size 1 :signed 0 :offset 1)
+     (status "status" :out :int :size 1 :signed 0 :offset 2)))
+   (19 set-ethernet-communication-enabled "SetEthernetCommunicationEnabled" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 1 :tipc-in-size 1 :out-size 0
+    :args (
+     (enabled "enabled" :in :bool :size 1 :signed 0 :offset 0 :tipc-offset 0)))
+   (20 is-ethernet-communication-enabled "IsEthernetCommunicationEnabled" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (enabled "enabled" :out :bool :size 1 :signed 0 :offset 0)))
+   (21 is-any-internet-request-accepted "IsAnyInternetRequestAccepted" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 1 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (client-id "client_id" :in :buffer :list :x :index 0 :attr #x19 :fixed-size #x4 :element 4)
+     (accepted "accepted" :out :bool :size 1 :signed 0 :offset 0)))
+   (22 is-any-foreground-request-accepted "IsAnyForegroundRequestAccepted" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (accepted "accepted" :out :bool :size 1 :signed 0 :offset 0)))
+   (33 confirm-system-availability "ConfirmSystemAvailability" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (34 set-background-request-enabled "SetBackgroundRequestEnabled" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 1 :tipc-in-size 1 :out-size 0
+    :args (
+     (enabled "enabled" :in :bool :size 1 :signed 0 :offset 0 :tipc-offset 0)))))
+
+(defipc-interface "nn::nifm::detail::IScanRequest"
+  :services ()
+  :fallback "stub_ok"
+  :commands
+  ((0 submit "Submit" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (1 is-processing "IsProcessing" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (processing "processing" :out :bool :size 1 :signed 0 :offset 0)))
+   (2 get-result "GetResult" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (3 get-system-event-readable-handle "GetSystemEventReadableHandle" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (event "event" :out :handle :move 0 :index 0)))))
+
+(defipc-interface "nn::nifm::detail::IRequest"
+  :services ()
+  :fallback "stub_ok"
+  :commands
+  ((0 get-request-state "GetRequestState" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (state "state" :out :int :size 4 :signed 1 :offset 0)))
+   (1 get-result "GetResult" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (2 get-system-event-readable-handles "GetSystemEventReadableHandles" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (state-event "state_event" :out :handle :move 0 :index 0)
+     (other-event "other_event" :out :handle :move 0 :index 0)))
+   (3 cancel "Cancel" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (4 submit "Submit" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (5 set-requirement "SetRequirement" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 36 :tipc-in-size 36 :out-size 0
+    :args (
+     (requirement "requirement" :in :bytes :size 36 :align 4 :offset 0 :tipc-offset 0 :type "nn::nifm::Requirement")))
+   (6 set-requirement-preset "SetRequirementPreset" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 0
+    :args (
+     (preset "preset" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)))
+   (11 set-connection-confirmation-option "SetConnectionConfirmationOption" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 1 :tipc-in-size 1 :out-size 0
+    :args (
+     (option "option" :in :int :size 1 :signed 1 :offset 0 :tipc-offset 0)))
+   (21 get-applet-info "GetAppletInfo" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 12
+    :args (
+     (theme-color "theme_color" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (data "data" :in :buffer :list :b :index 0 :attr #x6 :fixed-size #x0 :element 1)
+     (applet-id "applet_id" :out :int :size 4 :signed 0 :offset 0)
+     (library-applet-mode "library_applet_mode" :out :int :size 4 :signed 0 :offset 4)
+     (size "size" :out :int :size 4 :signed 0 :offset 8)))))
+
+(defipc-interface "nn::socket::resolver::IResolver"
+  :services (("sfdnsres" #x736572736E646673))
+  :fallback "stub_ok"
+  :commands
+  ((2 get-host-by-name-request "GetHostByNameRequest" :stub 0 :unsorted 0
+    :pid 1 :na 1 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 8 :out-size 12
+    :args (
+     (use-nsd-resolve "use_nsd_resolve" :in :bool :size 1 :signed 0 :offset 0 :tipc-offset 0)
+     (cancel-handle "cancel_handle" :in :int :size 4 :signed 0 :offset 4 :tipc-offset 4)
+     (pid "pid" :in :pid :size 8 :offset 8)
+     (name "name" :in :buffer :list :a :index 0 :attr #x5 :fixed-size #x0 :element 1)
+     (hostent "hostent" :in :buffer :list :b :index 0 :attr #x6 :fixed-size #x0 :element 1)
+     (netdb-error "netdb_error" :out :int :size 4 :signed 0 :offset 0)
+     (bsd-errno "bsd_errno" :out :int :size 4 :signed 0 :offset 4)
+     (size "size" :out :int :size 4 :signed 0 :offset 8)))
+   (3 get-host-by-addr-request "GetHostByAddrRequest" :stub 0 :unsorted 0
+    :pid 1 :na 1 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 24 :tipc-in-size 12 :out-size 12
+    :args (
+     (addr-len "addr_len" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (type "type" :in :int :size 4 :signed 0 :offset 4 :tipc-offset 4)
+     (cancel-handle "cancel_handle" :in :int :size 4 :signed 0 :offset 8 :tipc-offset 8)
+     (pid "pid" :in :pid :size 8 :offset 16)
+     (addr "addr" :in :buffer :list :a :index 0 :attr #x5 :fixed-size #x0 :element 1)
+     (hostent "hostent" :in :buffer :list :b :index 0 :attr #x6 :fixed-size #x0 :element 1)
+     (netdb-error "netdb_error" :out :int :size 4 :signed 0 :offset 0)
+     (bsd-errno "bsd_errno" :out :int :size 4 :signed 0 :offset 4)
+     (size "size" :out :int :size 4 :signed 0 :offset 8)))
+   (4 get-host-string-error-request "GetHostStringErrorRequest" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 0
+    :args (
+     (error "error" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (text "text" :in :buffer :list :b :index 0 :attr #x6 :fixed-size #x0 :element 1)))
+   (5 get-gai-string-error-request "GetGaiStringErrorRequest" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 0
+    :args (
+     (error "error" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (text "text" :in :buffer :list :b :index 0 :attr #x6 :fixed-size #x0 :element 1)))
+   (6 get-addr-info-request "GetAddrInfoRequest" :stub 0 :unsorted 0
+    :pid 1 :na 3 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 8 :out-size 12
+    :args (
+     (use-nsd-resolve "use_nsd_resolve" :in :bool :size 1 :signed 0 :offset 0 :tipc-offset 0)
+     (cancel-handle "cancel_handle" :in :int :size 4 :signed 0 :offset 4 :tipc-offset 4)
+     (pid "pid" :in :pid :size 8 :offset 8)
+     (host "host" :in :buffer :list :a :index 0 :attr #x5 :fixed-size #x0 :element 1)
+     (service "service" :in :buffer :list :a :index 1 :attr #x5 :fixed-size #x0 :element 1)
+     (hints "hints" :in :buffer :list :a :index 2 :attr #x5 :fixed-size #x0 :element 1)
+     (response "response" :in :buffer :list :b :index 0 :attr #x6 :fixed-size #x0 :element 1)
+     (bsd-errno "bsd_errno" :out :int :size 4 :signed 0 :offset 0)
+     (gai-error "gai_error" :out :int :size 4 :signed 1 :offset 4)
+     (size "size" :out :int :size 4 :signed 0 :offset 8)))
+   (8 get-cancel-handle-request "GetCancelHandleRequest" :stub 0 :unsorted 0
+    :pid 1 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 0 :out-size 4
+    :args (
+     (pid "pid" :in :pid :size 8 :offset 0)
+     (cancel-handle "cancel_handle" :out :int :size 4 :signed 0 :offset 0)))
+   (9 cancel-request "CancelRequest" :stub 1 :unsorted 0
+    :pid 1 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 4 :out-size 0
+    :args (
+     (cancel-handle "cancel_handle" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (pid "pid" :in :pid :size 8 :offset 8)))
+   (10 get-host-by-name-request-with-options "GetHostByNameRequestWithOptions" :stub 0 :unsorted 0
+    :pid 1 :na 2 :nb 1 :nx 2 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 8 :out-size 12
+    :args (
+     (use-nsd-resolve "use_nsd_resolve" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (cancel-handle "cancel_handle" :in :int :size 4 :signed 0 :offset 4 :tipc-offset 4)
+     (pid "pid" :in :pid :size 8 :offset 8)
+     (name "name" :in :buffer :list :auto-in :index 0 :index2 0 :attr #x21 :fixed-size #x0 :element 1)
+     (hostent "hostent" :in :buffer :list :auto-out :index 0 :index2 0 :attr #x22 :fixed-size #x0 :element 1)
+     (options "options" :in :buffer :list :auto-in :index 1 :index2 1 :attr #x21 :fixed-size #x0 :element 1)
+     (size "size" :out :int :size 4 :signed 0 :offset 0)
+     (netdb-error "netdb_error" :out :int :size 4 :signed 0 :offset 4)
+     (bsd-errno "bsd_errno" :out :int :size 4 :signed 0 :offset 8)))
+   (11 get-host-by-addr-request-with-options "GetHostByAddrRequestWithOptions" :stub 0 :unsorted 0
+    :pid 1 :na 2 :nb 1 :nx 2 :ncopy 0 :in-objs 0 :in-size 24 :tipc-in-size 16 :out-size 12
+    :args (
+     (addr-len "addr_len" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (type "type" :in :int :size 4 :signed 0 :offset 4 :tipc-offset 4)
+     (unknown "unknown" :in :int :size 4 :signed 0 :offset 8 :tipc-offset 8)
+     (cancel-handle "cancel_handle" :in :int :size 4 :signed 0 :offset 12 :tipc-offset 12)
+     (pid "pid" :in :pid :size 8 :offset 16)
+     (addr "addr" :in :buffer :list :auto-in :index 0 :index2 0 :attr #x21 :fixed-size #x0 :element 1)
+     (hostent "hostent" :in :buffer :list :auto-out :index 0 :index2 0 :attr #x22 :fixed-size #x0 :element 1)
+     (options "options" :in :buffer :list :auto-in :index 1 :index2 1 :attr #x21 :fixed-size #x0 :element 1)
+     (size "size" :out :int :size 4 :signed 0 :offset 0)
+     (netdb-error "netdb_error" :out :int :size 4 :signed 0 :offset 4)
+     (bsd-errno "bsd_errno" :out :int :size 4 :signed 0 :offset 8)))
+   (12 get-addr-info-request-with-options "GetAddrInfoRequestWithOptions" :stub 0 :unsorted 0
+    :pid 1 :na 4 :nb 1 :nx 1 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 8 :out-size 16
+    :args (
+     (use-nsd-resolve "use_nsd_resolve" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (cancel-handle "cancel_handle" :in :int :size 4 :signed 0 :offset 4 :tipc-offset 4)
+     (pid "pid" :in :pid :size 8 :offset 8)
+     (host "host" :in :buffer :list :a :index 0 :attr #x5 :fixed-size #x0 :element 1)
+     (service "service" :in :buffer :list :a :index 1 :attr #x5 :fixed-size #x0 :element 1)
+     (hints "hints" :in :buffer :list :a :index 2 :attr #x5 :fixed-size #x0 :element 1)
+     (options "options" :in :buffer :list :auto-in :index 3 :index2 0 :attr #x21 :fixed-size #x0 :element 1)
+     (response "response" :in :buffer :list :auto-out :index 0 :index2 0 :attr #x22 :fixed-size #x0 :element 1)
+     (size "size" :out :int :size 4 :signed 0 :offset 0)
+     (gai-error "gai_error" :out :int :size 4 :signed 1 :offset 4)
+     (netdb-error "netdb_error" :out :int :size 4 :signed 0 :offset 8)
+     (bsd-errno "bsd_errno" :out :int :size 4 :signed 0 :offset 12)))
+   (14 resolver-set-option-request "ResolverSetOptionRequest" :stub 1 :unsorted 0
+    :pid 1 :na 1 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 4 :out-size 8
+    :args (
+     (unknown "unknown" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (pid "pid" :in :pid :size 8 :offset 8)
+     (options "options" :in :buffer :list :a :index 0 :attr #x5 :fixed-size #x0 :element 1)
+     (ret "ret" :out :int :size 4 :signed 1 :offset 0)
+     (bsd-errno "bsd_errno" :out :int :size 4 :signed 0 :offset 4)))))

@@ -1,0 +1,75 @@
+ConnectToNamedPort "sm:": 0, handle 8000
+
+---- nifm
+sm GetServiceHandle nifm:u: 0
+CreateGeneralService: 0 handles 18002
+CreateRequest: 0 handles 20003
+GetRequestState: 0 00000001
+ok: Invalid: not accepted
+GetSystemEventReadableHandles: 0 handles 28004 30005
+ok: the state event is signaled, the other is not
+Submit: 0
+GetRequestState: 0 00000001
+ok: still Invalid: refused
+GetResult: 2586E
+ok: GetResult: NoInternetConnection
+GetAppletInfo: 0 0000000F 00000000 00000004
+ok: the network connection applet, an empty list
+GetCurrentIpAddress: 2586E
+ok: GetCurrentIpAddress: NoInternetConnection
+GetCurrentIpConfigInfo: 2586E
+ok: GetCurrentIpConfigInfo: NoInternetConnection
+GetInternetConnectionStatus: 2586E
+ok: GetInternetConnectionStatus: NoInternetConnection
+GetCurrentNetworkProfile: 2586E
+ok: GetCurrentNetworkProfile: NoInternetConnection
+IsWirelessCommunicationEnabled: 0 00000000
+ok: off
+IsAnyForegroundRequestAccepted: 0 00000000
+ok: none
+CreateScanRequest: 0 handles 38006
+IScanRequest GetSystemEventReadableHandle: 0 handles 40007
+ok: the scan is over
+
+---- sfdnsres
+sm GetServiceHandle sfdnsres: 0
+GetHostByNameRequest "example.com": 0 00000002 00000000 00000000
+ok: a name: TRY_AGAIN, no errno, nothing written
+GetHostByNameRequest "10.0.0.1": 0 00000000 00000000 00000019
+ok: an IPv4 number: one address
+ok: its hostent
+GetHostByNameRequest "LocalHost": 0 00000000 00000000 0000001A
+ok: localhost, in any case
+GetHostByNameRequest "10.0.0.01": 0 00000002 00000000 00000000
+ok: a leading zero is no number
+GetHostByNameRequest "": 0 00000001 00000000 00000000
+ok: no name: HOST_NOT_FOUND
+GetAddrInfoRequest "example.com" "80": 0 00000000 00000002 00000000
+ok: a name: EAI_AGAIN
+GetAddrInfoRequest "127.0.0.1" "80": 0 00000000 00000000 0000002D
+ok: a number, TCP, port 80: one entry and the end
+ok: the entry: libnx's layout, the port and address reversed
+GetAddrInfoRequest "127.0.0.1" "": 0 00000000 00000000 0000007F
+ok: no type: TCP, raw, then UDP, with no service
+ok: their types
+GetAddrInfoRequest "127.0.0.1" "http": 0 00000016 00000009 00000000
+ok: a named service: EAI_SERVICE, errno EINVAL
+GetAddrInfoRequest "localhost" "": 0 00000000 00000008 00000000
+ok: AI_NUMERICHOST and localhost: EAI_NONAME
+GetAddrInfoRequest "" "7": 0 00000000 00000000 0000002D
+ok: AI_PASSIVE, no host: any
+GetAddrInfoRequest "" "": 0 00000000 00000008 00000000
+ok: neither host nor service: EAI_NONAME
+GetAddrInfoRequest "127.0.0.1" "80": 0 00000000 00000000 0000000A
+ok: a buffer too small: its size, the fields that fit
+GetHostByAddrRequest 127.0.0.1: 0 00000000 00000000 0000001A
+ok: localhost
+GetHostByAddrRequest 10.0.0.1: 0 00000001 00000000 00000000
+ok: HOST_NOT_FOUND
+GetGaiStringErrorRequest 2: 0
+ok: EAI_AGAIN's text
+GetHostStringErrorRequest 2, 8 bytes: 0
+ok: TRY_AGAIN's text, cut
+GetCancelHandleRequest: 0 00000001
+ok: 1
+[exit 0]
