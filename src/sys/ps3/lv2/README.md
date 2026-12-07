@@ -253,7 +253,7 @@ TODO: interrupt threads,
 gcm-service / gcm-vblank / gcm-next-handler, pad pressure/sensors from the
 host, everything registered with `-todo`.
 
-## Libraries for GTA San Andreas (and host interfaces in the unix resolute)
+## Libraries for BLES02219 (and host interfaces in the unix resolute)
 
 | File | Module(s) | Implemented | TODO (`defhle-todo`) |
 |---|---|---|---|

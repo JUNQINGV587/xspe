@@ -108,7 +108,7 @@ a register holds, and each repack is code generated for its format pair.
   side. A DXT texture without `LN` is **packed**: its pitch register is
   ignored (the abstract state's pitch is 0), so each level's rows are as
   long as its blocks, and cube faces are aligned to 128 bytes [RPCS3].
-  GTA San Andreas's DXT textures are all packed with a pitch register of
+  BLES02219's DXT textures are all packed with a pitch register of
   the level 0 row: reading the smaller levels at that pitch made them
   noise (its roads and trees in the distance).
 * **Swizzled** (Morton, Z order): x, y (and z) bits interleaved from bit 0,
@@ -153,7 +153,7 @@ anisotropy, compare, border colour (custom where the device has it).
 ## The texture cache (`src/isel/rsxvktx.lisp`)
 
 * **Images**: per guest address and shape (format, size, levels, kind,
-  layout, pitch, border); 1024 entries (a GTA San Andreas frame samples
+  layout, pitch, border); 1024 entries (a BLES02219 frame samples
   about 400), a round-robin slot not used in the frame is replaced. When
   an entry is used in a frame its guest bytes are hashed once (all of them
   up to 64 KiB, else 256 bytes of every 4 KiB) and a change re-uploads it.

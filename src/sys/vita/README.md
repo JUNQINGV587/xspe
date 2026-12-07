@@ -105,7 +105,7 @@ The game run `gamerun_vita_game` (a build target, registered when
 `XSPE_TEST_VITA_GAME` is given) runs that game and checks the loader's
 counts and image hash.
 
-## Where LittleBigPlanet gets to
+## Where PCSA00017 gets to
 
 With its update (1.22), headless on the GT 1030 (the presenter, the USSE
 translation): the epilepsy warning, "Sony Computer Entertainment
@@ -137,7 +137,7 @@ not known yet.
     block, where the Arm ARM makes them UNPREDICTABLE.
   - A recompiled run of a game (`gamerun_vita_game_gxm`, the default
     build) now passes: 634 draws, 6 modules, 139
-    frames shown in 9054 M instructions (LittleBigPlanet, PCSA00017 1.22,
+    frames shown in 9054 M instructions (PCSA00017 1.22,
     GT 1030). Before the fix of mov-r-a1's plans (ASR and ROR were
     covered as RRX) it made 0 draws and showed 1 frame. Not yet checked:
     that the recompiled run's state is the interpreter's at the same

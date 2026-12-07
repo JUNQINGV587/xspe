@@ -296,7 +296,7 @@ instruction went elsewhere than the next one): the block then returns with
 that instruction counted. Otherwise the aliases are reloaded, since the
 interpreter may have written any guest register. A direct call per
 instruction is one the host predicts: going through `ppu-step`'s decoding
-switch (an indirect jump) made GTA SA 1.5 times slower (118 against 178 M
+switch (an indirect jump) made BLES02219 1.5 times slower (118 against 178 M
 instructions/s).
 
 Struct offsets and the addresses of the step entries are host facts only the lowered C
@@ -581,7 +581,7 @@ native whichever way its test takes.
 | `rec_poolfull` | the constant pool filled past its end: the run stops and says the counts |
 | `rec_poolreads` | one pool value read more often than a block may: the same |
 | `rec_spuenc` | the same emitters' bytes decoded and compared with their plans' forms, a mutant the comparison rejects, the pool's bytes and displacement, the store's hook sequence |
-| `gamerun_rec_disc` (a game run, a build target) | GTA San Andreas booted in the compiled program and run with the scheduler, interpreted and recompiled: both stop at the first HLE function without a body after 1214665 instructions, and reach the same state after 200 M instructions past the stubs (11 threads) |
+| `gamerun_rec_disc` (a game run, a build target) | BLES02219 booted in the compiled program and run with the scheduler, interpreted and recompiled: both stop at the first HLE function without a body after 1214665 instructions, and reach the same state after 200 M instructions past the stubs (11 threads) |
 | `rec_bench` | times the interpreter and the recompiler (prints) |
 | `rec_lcode` | the table of code in a guest's own memory on SPU local stores (golden output): jobs over each other, writes told and not told, `rec-reset` |
 | `rec_recplans` | the plans `src/isel/recplans.lisp` keeps before the recompiler: each pair's variable holds them, and the recompiler's call gives that same list, with no second search (golden output) |
@@ -594,8 +594,8 @@ cost model), the interpreter being the lowered `ppu-step`:
 
 | Run | Before (45 instructions) | Now (93) |
 |---|---|---|
-| GTA SA, 300 flips, `--no-gpu --deterministic` | 7.0 s, 42.8 fps real | 5.5 s, 55 fps real |
-| instructions run in blocks natively (GTA SA) | 40.9% | 62.7% |
+| BLES02219, 300 flips, `--no-gpu --deterministic` | 7.0 s, 42.8 fps real | 5.5 s, 55 fps real |
+| instructions run in blocks natively (BLES02219) | 40.9% | 62.7% |
 | `rec_bench` alu (47 M covered instructions) | x4.28 | x4.15 |
 | `rec_bench` sum (1.3 M, loads, a compare and a branch) | x1.68 | x1.51 |
 

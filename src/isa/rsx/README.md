@@ -250,7 +250,7 @@ need the RSX call it (`SetFlip`, `GetFlipStatus`, the callback, the
 report reads). **The PPU scheduler must call it** whenever a thread
 yields, sleeps (`sys_timer_usleep`, `sys_ppu_thread_yield`, lwmutex and
 event waits) and when every thread waits: games wait for the RSX by
-polling REF or a label between sleeps (GTA does: see below).
+polling REF or a label between sleeps (BLES02219 does: see below).
 
 `(gcm-vblank)` is a vertical blank: the platform's timer should call it
 60 times a second (the scheduler, until there is a timer). It counts
@@ -264,7 +264,7 @@ continue.
 
 `*gcm-trace*` 1 prints each call that configures the RSX.
 
-### GTA San Andreas (BLES02219)
+### BLES02219
 
 With `XSPE_CONTINUE=2` and `gcm-service` after every 200000 instructions:
 `_cellGcmInitBody(ctx, cmdSize #x100000, ioSize #x400000, ioAddress
@@ -275,7 +275,7 @@ local #x6C0000 and #xA44000 (1280 x 720, pitch 5120), another 1 MiB at IO
 the RSX runs 59 commands (a call into the second mapped region and back,
 then colour mask, blend, depth test less, smooth shading, back-face
 culling, DMA objects, the surface: A8R8G8B8 + Z24S8 at local #x6C0000 /
-#x300000, pitch 5120) and the first flip, to buffer 0. Then GTA sets its
+#x300000, pitch 5120) and the first flip, to buffer 0. Then BLES02219 sets its
 vblank and flip handlers, calls a dozen functions of libraries the HLE
 does not have yet, and loops on `sys_timer_usleep` (syscall 141, the
 scheduler's, not in this branch) with PUT = GET: no clear or draw is sent

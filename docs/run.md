@@ -440,7 +440,7 @@ files hold it as 32 hex digits). The loader asks the host for it
    `/tank/ps3/<title>.iso`, that is `/tank/ps3/keys/<title>.dkey`.
 
 A key is only ever read, never printed or logged. An image that is
-decrypted already (GTA San Andreas's) needs no key.
+decrypted already (BLES02219's) needs no key.
 
 ## Window, pad and audio
 
@@ -634,7 +634,7 @@ globals for the platform
 (`<prefix>_state[]`: C name, address, size), which writes them with the
 platform's share of the machine (pad 0, the guest's open files, by the guest's
 paths, and their positions) and guest memory (the resident pages that are not all
-zero; about 150 MB for GTA San Andreas in play). Not in it: the presenter
+zero; about 150 MB for BLES02219 in play). Not in it: the presenter
 (host objects: surfaces and textures are made again from the RSX state and
 guest memory, so a texture rendered before the save and sampled after it
 is black until drawn again), the recompiler (it starts empty) and the
@@ -844,7 +844,7 @@ summary, 2 every syscall and RPC call. Its own options are in its page,
 
 ```sh
 cmake -S . -B build-ps2 -G Ninja -DXSPE_MACHINE=ps2 && ninja -C build-ps2 kit
-build-ps2/kit.ps2.r5900.hle --headless --deterministic --frames 1800 --dump-frames /tmp/frames "Vib-Ripple (Japan).bin"
+build-ps2/kit.ps2.r5900.hle --headless --deterministic --frames 1800 --dump-frames /tmp/frames SCPS-11032.bin
 ```
 
 The summary: instructions, vertical blanks, pictures, threads, syscalls;
@@ -1261,8 +1261,8 @@ the USSE translation merges, programs are a stub's flat colours (positions
 taken as clip coordinates, a sampled texture when the program has a sampler).
 
 ```sh
-# LittleBigPlanet with its update, 5 million instructions
-build-vita/kit.vita.a9.hle --no-gpu --deterministic --insns 5M /tank/vita/LittleBigPlanet/app/PCSA00017
+# PCSA00017 with its update, 5 million instructions
+build-vita/kit.vita.a9.hle --no-gpu --deterministic --insns 5M app/PCSA00017
 ```
 
 The summary: instructions, vblanks, frame buffers set and shown, HLE

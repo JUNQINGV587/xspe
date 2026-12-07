@@ -279,12 +279,12 @@ The translator is generated from SM53's description (`define-spv-translator`,
 
 | Test | What |
 |---|---|
-| `rsx_vp`, `rsx_fp` | decoders on every operation, listings of GTA SA's programs (`tests/isa/rsx/gta`), the interpreters (branches, loops, aliasing) |
+| `rsx_vp`, `rsx_fp` | decoders on every operation, listings of BLES02219's programs (`tests/isa/rsx/gta`), the interpreters (branches, loops, aliasing) |
 | `isel_rsxspv` | the plans, each tile's normal form against the SPIR-V semantics, each covering against the RSX semantics |
 | `isel_rsxspvlane` | the lane functions' covers: every choice covered, each against its lane function on special and random lanes, and against the precision functions they replaced |
 | `isel_rsxspvvec` | the vector functions' covers: the shuffle and the select against SPIR-V's semantics on every selector and mask, each cover against its function on every choice and on special and random vectors |
-| `isel_rsxspv_val` | 112 modules (every operation, control flow, precisions, texture kinds, state variants, GTA's programs) through `spirv-val` |
-| `lower_rsxspv` | the translator lowered to C on GTA's programs |
+| `isel_rsxspv_val` | 112 modules (every operation, control flow, precisions, texture kinds, state variants, BLES02219's programs) through `spirv-val` |
+| `lower_rsxspv` | the translator lowered to C on BLES02219's programs |
 | `isel_rsxspv_gpu` | 52 random and structured programs, the interpreters against the device (compute harness, `tests/isel/gpurun.c`) |
 | `present_gpu`, `present_texgpu` | frames drawn with translated programs on the device |
 | `lower_recurse`, `lower_condmod` | the ctil fixes the translator needed |

@@ -111,9 +111,9 @@ LOADFILE's versions become those their modules carry in the image
 | `#x80000400` MCSERV | with --cards, the cards' files (`mcfs.lisp`): GetInfo (type, free clusters, formatted), open, mkdir, close, seek, read, write, flush, getdir with MCMAN's wildcards, delete, format, unformat, MCMAN's results on the image; its other functions answer -1, said once. Without --cards no card, as the PS1's kit has none then: MCMAN's -11 for an empty slot, GetInfo's type 0, said once with the option |
 | `#x80000100` ... PADMAN | the pad areas, written at each vertical blank from the platform's pad (`--pad-script`) |
 | MSIFRPC | binds and calls answered (the network modules are not HLE) |
-| any other | answered at once, the answer's first word 0 (a game's own IRX, as Vib-Ripple's ISND) |
+| any other | answered at once, the answer's first word 0 (a game's own IRX, as SCPS-11032's ISND) |
 
-## Vib-Ripple (SCPS-11032)
+## SCPS-11032
 
 A CD image (`MODE2/2352`), BOOT2 `cdrom0:\SCPS_110.32;1`. With
 `--frames 1800` (30 s virtual) the game loads its modules, reads

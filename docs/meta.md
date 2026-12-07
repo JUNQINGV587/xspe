@@ -38,10 +38,10 @@ interpreter that ctil also lowers is the fallback and the reference.
 ## A general recompiler
 
 **The build never looks at a game.** The generated recompiler is a "PS3
-recompiler", not a "GTA San Andreas recompiler". Its rules (single
+recompiler", not a "BLES02219 recompiler". Its rules (single
 instructions, fused sequences, region optimisations) come from the
 descriptions alone: the guest's semantics, the host's semantics, the host
-cost model and the building CPU's features. Games and test programs (GTA
+cost model and the building CPU's features. Games and test programs (BLES02219
 SA, the autotests, `rec_bench`) **measure** the effect of a rule set. They
 never select rules. Fusion candidates in particular are chosen from the
 semantics ("Sequences" below), not from a profile.
@@ -525,8 +525,8 @@ Baselines (main 966f111 and the native branch 94f4458, i5-9400, `-O2`):
 
 | Measure | Now |
 |---|---|
-| GTA SA, 300 flips, real fps | 42.8 (main); 49.4 (native branch) |
-| native share of block instructions (GTA SA) | 40.9% (main); 47.3% (native) |
+| BLES02219, 300 flips, real fps | 42.8 (main); 49.4 (native branch) |
+| native share of block instructions (BLES02219) | 40.9% (main); 47.3% (native) |
 | `rec_bench` alu / sum / disc speed-up over the interpreter | x4.1 / x1.3 / x1.24 |
 | integer coverings proved | 78 of 78 (sampled before) |
 
@@ -536,7 +536,7 @@ Baselines (main 966f111 and the native branch 94f4458, i5-9400, `-O2`):
 | P1 (started: "Where it stands") | e-graph + tiling over classes; CEGIS with SAT holes; rules for single instructions | today's coverings rediscovered at equal or lower cost; new coverings for the rotate/mask, shift, high-multiply, count-leading-zeros and halfword-load families; synthesis under 60 s per pair, cached |
 | P2 | sequences: generic fusion candidates, rules proved | compare → branch, carry chains (`subfc`+`subfe` → `SUB`+`SBB`), `addis`+`addi` → one constant, load → op; count of proved sequence rules |
 | P3 | RVSDG on straight-line blocks: dead-state elimination, CSE, folding, fusion | flag writes eliminated (share of CR0/XER writes dead); `rec_bench` alu ≥ x6, disc ≥ x2; < 1 µs per guest instruction |
-| P4 | superblocks and traces, γ/θ regions, load-time discovery, persistent cache | GTA SA fps; native dynamic share ≥ 90%; time to a translated executable |
+| P4 | superblocks and traces, γ/θ regions, load-time discovery, persistent cache | BLES02219 fps; native dynamic share ≥ 90%; time to a translated executable |
 | P5 | floats: derivation-based rules, then `fpsat`-style circuits | FPU/VMX rules proved, counted apart from sampled ones |
 
 ## Prior work
