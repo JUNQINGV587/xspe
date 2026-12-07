@@ -4,7 +4,7 @@
 ;;;;
 ;;;; From ScarletNX's .swipc files ([SCARLETNX]), under its src/ (nx/...), and the
 ;;;; copies of them that xspe keeps, under xspe's src/ (sys/...):
-;;;;   nx/hle/services/types.swipc nx/hle/services/sm.swipc nx/hle/services/set.swipc sys/horizon/service/fs.swipc sys/horizon/service/time.swipc sys/horizon/service/pl.swipc sys/horizon/service/acc.swipc sys/horizon/service/vi.swipc sys/horizon/service/am.swipc sys/horizon/service/hid.swipc sys/horizon/service/nvdrv.swipc sys/horizon/service/native_video.swipc sys/horizon/service/gsv.swipc sys/horizon/service/bsd.swipc
+;;;;   nx/hle/services/types.swipc nx/hle/services/sm.swipc nx/hle/services/set.swipc sys/horizon/service/fs.swipc sys/horizon/service/time.swipc sys/horizon/service/pl.swipc sys/horizon/service/acc.swipc sys/horizon/service/vi.swipc sys/horizon/service/am.swipc sys/horizon/service/hid.swipc sys/horizon/service/nvdrv.swipc sys/horizon/service/native_video.swipc sys/horizon/service/gsv.swipc sys/horizon/service/bsd.swipc sys/horizon/service/misc.swipc sys/horizon/service/ldn.swipc
 ;;;; Made again with the target horizon_ipc_gen (XSPE_SCARLETNX_DIR); the test
 ;;;; horizon_ipc_regen (XSPE_REGEN) checks this file against a fresh run.
 ;;;; src/sys/horizon/ipc/iface.lisp reads the forms.
@@ -4268,3 +4268,1433 @@
   :fallback "stub_ok"
   :commands
   ())
+
+(defipc-interface "nn::apm::IManager"
+  :services (("apm" #x6D7061) ("apm:p" #x703A6D7061) ("apm:am" #x6D613A6D7061))
+  :fallback "stub_ok"
+  :commands
+  ((0 open-session "OpenSession" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (session "session" :out :object :interface "nn::apm::ISession" :index 0)))
+   (1 get-performance-mode "GetPerformanceMode" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (mode "mode" :out :int :size 4 :signed 1 :offset 0 :type "nn::apm::PerformanceMode")))
+   (6 is-cpu-overclock-enabled "IsCpuOverclockEnabled" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (enabled "enabled" :out :bool :size 1 :signed 0 :offset 0)))))
+
+(defipc-interface "nn::apm::ISession"
+  :services ()
+  :fallback "quiet_ok"
+  :commands
+  ((0 set-performance-configuration "SetPerformanceConfiguration" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
+    :args (
+     (mode "mode" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0 :type "nn::apm::PerformanceMode")
+     (config "config" :in :int :size 4 :signed 0 :offset 4 :tipc-offset 4 :type "nn::apm::PerformanceConfiguration")))
+   (1 get-performance-configuration "GetPerformanceConfiguration" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 4
+    :args (
+     (mode "mode" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0 :type "nn::apm::PerformanceMode")
+     (config "config" :out :int :size 4 :signed 0 :offset 0 :type "nn::apm::PerformanceConfiguration")))))
+
+(defipc-interface "nn::lm::ILogService"
+  :services (("lm" #x6D6C))
+  :fallback "quiet_ok"
+  :commands
+  ((0 open-logger "OpenLogger" :stub 0 :unsorted 0
+    :pid 1 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 0 :out-size 0
+    :args (
+     (pid "pid" :in :pid :size 8 :offset 0)
+     (logger "logger" :out :object :interface "nn::lm::ILogger" :index 0)))))
+
+(defipc-interface "nn::lm::ILogger"
+  :services ()
+  :fallback "quiet_ok"
+  :commands
+  ((0 log "Log" :stub 0 :unsorted 0
+    :pid 0 :na 1 :nb 0 :nx 1 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (message "message" :in :buffer :list :auto-in :index 0 :index2 0 :attr #x21 :fixed-size #x0 :element 1)))))
+
+(defipc-interface "nn::chat::IUserService"
+  :services (("chat:u" #x753A74616863))
+  :fallback "stub_ok"
+  :commands
+  ((0 open-user-shim "OpenUserShim" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (shim "shim" :out :object :interface "nn::chat::IUserShimScopedObject" :index 0)))))
+
+(defipc-interface "nn::chat::IUserShimScopedObject"
+  :services ()
+  :fallback "stub_ok"
+  :commands
+  ((1 get-chatting-event "GetChattingEvent" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (event "event" :out :handle :move 0 :index 0)))))
+
+(defipc-interface "nn::ntc::detail::service::IStaticService"
+  :services (("ntc" #x63746E))
+  :fallback "stub_ok"
+  :commands
+  ((0 open-ensure-network-clock-availability-service "OpenEnsureNetworkClockAvailabilityService" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
+    :args (
+     (event-clear-mode "event_clear_mode" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (mode "mode" :in :int :size 4 :signed 0 :offset 4 :tipc-offset 4)
+     (service "service" :out :object :interface "nn::ntc::detail::service::IEnsureNetworkClockAvailabilityService" :index 0)))
+   (100 suspend-autonomic-time-correction "SuspendAutonomicTimeCorrection" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (101 resume-autonomic-time-correction "ResumeAutonomicTimeCorrection" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())))
+
+(defipc-interface "nn::ntc::detail::service::IEnsureNetworkClockAvailabilityService"
+  :services ()
+  :fallback "stub_ok"
+  :commands
+  ((0 start-task "StartTask" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (1 get-finish-notification-event "GetFinishNotificationEvent" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (event "event" :out :handle :move 0 :index 0)))
+   (2 get-result "GetResult" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (3 cancel "Cancel" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (4 is-processing "IsProcessing" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (processing "processing" :out :bool :size 1 :signed 0 :offset 0)))
+   (5 get-server-time "GetServerTime" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 8
+    :args (
+     (time "time" :out :int :size 8 :signed 1 :offset 0)))))
+
+(defipc-interface "nn::streamplay::IUserService"
+  :services (("stpl:u" #x753A6C707473))
+  :fallback "stub_ok"
+  :commands
+  ((0 open-user-shim "OpenUserShim" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 0
+    :args (
+     (version "version" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (shim "shim" :out :object :interface "nn::streamplay::IUserShimScopedObject" :index 0)))))
+
+(defipc-interface "nn::streamplay::IUserShimScopedObject"
+  :services ()
+  :fallback "stub_ok"
+  :commands
+  ((1 get-required-memory-size "GetRequiredMemorySize" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 4
+    :args (
+     (type "type" :in :int :size 1 :signed 0 :offset 0 :tipc-offset 0)
+     (mode "mode" :in :int :size 1 :signed 0 :offset 1 :tipc-offset 1)
+     (guests "guests" :in :int :size 4 :signed 1 :offset 4 :tipc-offset 4)
+     (size "size" :out :int :size 4 :signed 0 :offset 0)))
+   (9 get-work-buffer-sizes "GetWorkBufferSizes" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 2 :tipc-in-size 2 :out-size 32
+    :args (
+     (type "type" :in :int :size 1 :signed 0 :offset 0 :tipc-offset 0)
+     (mode "mode" :in :int :size 1 :signed 0 :offset 1 :tipc-offset 1)
+     (common "common" :out :int :size 8 :signed 0 :offset 0)
+     (first "first" :out :int :size 8 :signed 0 :offset 8)
+     (second "second" :out :int :size 8 :signed 0 :offset 16)
+     (third "third" :out :int :size 8 :signed 0 :offset 24)))
+   (300 get-hid-shared-memory "GetHidSharedMemory" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 16
+    :args (
+     (config "config" :out :bytes :size 16 :align 8 :offset 0 :type "nn::streamplay::HidSharedMemoryConfig")
+     (memory "memory" :out :handle :move 0 :index 0)))))
+
+(defipc-interface "nn::friends::detail::ipc::IServiceCreator"
+  :services (("friend:u" #x753A646E65697266) ("friend:v" #x763A646E65697266) ("friend:a" #x613A646E65697266))
+  :fallback "stub_ok"
+  :commands
+  ((0 create-friend-service "CreateFriendService" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (service "service" :out :object :interface "nn::friends::detail::ipc::IFriendService" :index 0)))
+   (1 create-notification-service "CreateNotificationService" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 16 :out-size 0
+    :args (
+     (uid "uid" :in :bytes :size 16 :align 8 :offset 0 :tipc-offset 0 :type "nn::account::Uid")
+     (service "service" :out :object :interface "nn::friends::detail::ipc::INotificationService" :index 0)))
+   (2 create-daemon-suspend-session-service "CreateDaemonSuspendSessionService" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (service "service" :out :object :interface "nn::friends::detail::ipc::IDaemonSuspendSessionService" :index 0)))))
+
+(defipc-interface "nn::friends::detail::ipc::IFriendService"
+  :services ()
+  :fallback "stub_ok"
+  :commands
+  ((0 get-completion-event "GetCompletionEvent" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (event "event" :out :handle :move 0 :index 0)))
+   (10100 get-friend-list-ids "GetFriendListIds" :stub 1 :unsorted 0
+    :pid 1 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 48 :tipc-in-size 40 :out-size 4
+    :args (
+     (offset "offset" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (uid "uid" :in :bytes :size 16 :align 8 :offset 8 :tipc-offset 8 :type "nn::account::Uid")
+     (filter "filter" :in :bytes :size 16 :align 8 :offset 24 :tipc-offset 24 :type "nn::friends::detail::ipc::SizedFriendFilter")
+     (pid "pid" :in :pid :size 8 :offset 40)
+     (ids "ids" :in :buffer :list :c :index 0 :attr #xA :fixed-size #x0 :element 8)
+     (count "count" :out :int :size 4 :signed 1 :offset 0)))
+   (10101 get-friend-list "GetFriendList" :stub 1 :unsorted 0
+    :pid 1 :na 0 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 48 :tipc-in-size 40 :out-size 4
+    :args (
+     (offset "offset" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (uid "uid" :in :bytes :size 16 :align 8 :offset 8 :tipc-offset 8 :type "nn::account::Uid")
+     (filter "filter" :in :bytes :size 16 :align 8 :offset 24 :tipc-offset 24 :type "nn::friends::detail::ipc::SizedFriendFilter")
+     (pid "pid" :in :pid :size 8 :offset 40)
+     (friends "friends" :in :buffer :list :b :index 0 :attr #x6 :fixed-size #x0 :element 512)
+     (count "count" :out :int :size 4 :signed 1 :offset 0)))
+   (10102 update-friend-info "UpdateFriendInfo" :stub 1 :unsorted 0
+    :pid 1 :na 0 :nb 1 :nx 1 :ncopy 0 :in-objs 0 :in-size 24 :tipc-in-size 16 :out-size 0
+    :args (
+     (uid "uid" :in :bytes :size 16 :align 8 :offset 0 :tipc-offset 0 :type "nn::account::Uid")
+     (pid "pid" :in :pid :size 8 :offset 16)
+     (ids "ids" :in :buffer :list :x :index 0 :attr #x9 :fixed-size #x0 :element 8)
+     (friends "friends" :in :buffer :list :b :index 0 :attr #x6 :fixed-size #x0 :element 512)))
+   (10120 check-friend-list-availability "CheckFriendListAvailability" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 16 :out-size 4
+    :args (
+     (uid "uid" :in :bytes :size 16 :align 8 :offset 0 :tipc-offset 0 :type "nn::account::Uid")
+     (available "available" :out :bool :size 1 :signed 0 :offset 0)))
+   (10400 get-blocked-user-list-ids "GetBlockedUserListIds" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 24 :tipc-in-size 24 :out-size 4
+    :args (
+     (offset "offset" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (uid "uid" :in :bytes :size 16 :align 8 :offset 8 :tipc-offset 8 :type "nn::account::Uid")
+     (ids "ids" :in :buffer :list :c :index 0 :attr #xA :fixed-size #x0 :element 8)
+     (count "count" :out :int :size 4 :signed 1 :offset 0)))
+   (10600 declare-open-online-play-session "DeclareOpenOnlinePlaySession" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 16 :out-size 0
+    :args (
+     (uid "uid" :in :bytes :size 16 :align 8 :offset 0 :tipc-offset 0 :type "nn::account::Uid")))
+   (10601 declare-close-online-play-session "DeclareCloseOnlinePlaySession" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 16 :out-size 0
+    :args (
+     (uid "uid" :in :bytes :size 16 :align 8 :offset 0 :tipc-offset 0 :type "nn::account::Uid")))
+   (10700 get-play-history-registration-key "GetPlayHistoryRegistrationKey" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 24 :tipc-in-size 24 :out-size 0
+    :args (
+     (include-local "include_local" :in :bool :size 1 :signed 0 :offset 0 :tipc-offset 0)
+     (uid "uid" :in :bytes :size 16 :align 8 :offset 8 :tipc-offset 8 :type "nn::account::Uid")
+     (key "key" :in :buffer :list :c :index 0 :attr #x1A :fixed-size #x40 :element 64)))))
+
+(defipc-interface "nn::friends::detail::ipc::INotificationService"
+  :services ()
+  :fallback "stub_ok"
+  :commands
+  ((0 get-event "GetEvent" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (event "event" :out :handle :move 0 :index 0)))
+   (2 pop "Pop" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 16
+    :args (
+     (info "info" :out :bytes :size 16 :align 8 :offset 0 :type "nn::friends::detail::ipc::SizedNotificationInfo")))))
+
+(defipc-interface "nn::friends::detail::ipc::IDaemonSuspendSessionService"
+  :services ()
+  :fallback "stub_ok"
+  :commands
+  ())
+
+(defipc-interface "nn::ns::detail::IServiceGetterInterface"
+  :services (("ns:am2" #x326D613A736E) ("ns:ec" #x63653A736E) ("ns:rid" #x6469723A736E) ("ns:rt" #x74723A736E) ("ns:web" #x6265773A736E) ("ns:ro" #x6F723A736E))
+  :fallback "stub_ok"
+  :commands
+  ((7988 get-dynamic-rights-interface "GetDynamicRightsInterface" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (iface "iface" :out :object :interface "nn::ns::detail::IDynamicRightsInterface" :index 0)))
+   (7989 get-read-only-application-control-data-interface "GetReadOnlyApplicationControlDataInterface" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (iface "iface" :out :object :interface "nn::ns::detail::IReadOnlyApplicationControlDataInterface" :index 0)))
+   (7991 get-read-only-application-record-interface "GetReadOnlyApplicationRecordInterface" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (iface "iface" :out :object :interface "nn::ns::detail::IReadOnlyApplicationRecordInterface" :index 0)))
+   (7992 get-e-commerce-interface "GetECommerceInterface" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (iface "iface" :out :object :interface "nn::ns::detail::IECommerceInterface" :index 0)))
+   (7993 get-application-version-interface "GetApplicationVersionInterface" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (iface "iface" :out :object :interface "nn::ns::detail::IApplicationVersionInterface" :index 0)))
+   (7994 get-factory-reset-interface "GetFactoryResetInterface" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (iface "iface" :out :object :interface "nn::ns::detail::IFactoryResetInterface" :index 0)))
+   (7995 get-account-proxy-interface "GetAccountProxyInterface" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (iface "iface" :out :object :interface "nn::ns::detail::IAccountProxyInterface" :index 0)))
+   (7996 get-application-manager-interface "GetApplicationManagerInterface" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (iface "iface" :out :object :interface "nn::ns::detail::IApplicationManagerInterface" :index 0)))
+   (7997 get-download-task-interface "GetDownloadTaskInterface" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (iface "iface" :out :object :interface "nn::ns::detail::IDownloadTaskInterface" :index 0)))
+   (7998 get-content-management-interface "GetContentManagementInterface" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (iface "iface" :out :object :interface "nn::ns::detail::IContentManagementInterface" :index 0)))
+   (7999 get-document-interface "GetDocumentInterface" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (iface "iface" :out :object :interface "nn::ns::detail::IDocumentInterface" :index 0)))))
+
+(defipc-interface "nn::ns::detail::IDynamicRightsInterface"
+  :services ()
+  :fallback "quiet_ok"
+  :commands
+  ())
+
+(defipc-interface "nn::ns::detail::IReadOnlyApplicationControlDataInterface"
+  :services ()
+  :fallback "quiet_ok"
+  :commands
+  ())
+
+(defipc-interface "nn::ns::detail::IReadOnlyApplicationRecordInterface"
+  :services ()
+  :fallback "quiet_ok"
+  :commands
+  ())
+
+(defipc-interface "nn::ns::detail::IECommerceInterface"
+  :services ()
+  :fallback "quiet_ok"
+  :commands
+  ())
+
+(defipc-interface "nn::ns::detail::IApplicationVersionInterface"
+  :services ()
+  :fallback "quiet_ok"
+  :commands
+  ())
+
+(defipc-interface "nn::ns::detail::IFactoryResetInterface"
+  :services ()
+  :fallback "quiet_ok"
+  :commands
+  ())
+
+(defipc-interface "nn::ns::detail::IAccountProxyInterface"
+  :services ()
+  :fallback "quiet_ok"
+  :commands
+  ())
+
+(defipc-interface "nn::ns::detail::IApplicationManagerInterface"
+  :services ()
+  :fallback "quiet_ok"
+  :commands
+  ())
+
+(defipc-interface "nn::ns::detail::IDownloadTaskInterface"
+  :services ()
+  :fallback "quiet_ok"
+  :commands
+  ())
+
+(defipc-interface "nn::ns::detail::IContentManagementInterface"
+  :services ()
+  :fallback "quiet_ok"
+  :commands
+  ())
+
+(defipc-interface "nn::ns::detail::IDocumentInterface"
+  :services ()
+  :fallback "quiet_ok"
+  :commands
+  ())
+
+(defipc-interface "nn::capsrv::sf::IAlbumApplicationService"
+  :services (("caps:u" #x753A73706163) ("caps:a" #x613A73706163) ("caps:ss" #x73733A73706163))
+  :fallback "stub_ok"
+  :commands
+  ())
+
+(defipc-interface "nn::capsrv::sf::IScreenShotApplicationService"
+  :services (("caps:su" #x75733A73706163))
+  :fallback "stub_ok"
+  :commands
+  ((32 set-shim-library-version "SetShimLibraryVersion" :stub 1 :unsorted 0
+    :pid 1 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 16 :out-size 0
+    :args (
+     (version "version" :in :int :size 8 :signed 0 :offset 0 :tipc-offset 0)
+     (aruid "aruid" :in :aruid :size 8 :offset 8 :tipc-offset 8)))
+   (203 save-screen-shot-ex0 "SaveScreenShotEx0" :stub 0 :unsorted 0
+    :pid 1 :na 1 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 80 :tipc-in-size 80 :out-size 32
+    :args (
+     (attribute "attribute" :in :bytes :size 64 :align 4 :offset 0 :tipc-offset 0 :type "nn::capsrv::ScreenShotAttribute")
+     (report-option "report_option" :in :int :size 4 :signed 0 :offset 64 :tipc-offset 64)
+     (aruid "aruid" :in :aruid :size 8 :offset 72 :tipc-offset 72)
+     (image "image" :in :buffer :list :a :index 0 :attr #x45 :fixed-size #x0 :element 1)
+     (entry "entry" :out :bytes :size 32 :align 8 :offset 0 :type "nn::capsrv::ApplicationAlbumEntry")))
+   (205 save-screen-shot-ex1 "SaveScreenShotEx1" :stub 0 :unsorted 0
+    :pid 1 :na 2 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 80 :tipc-in-size 80 :out-size 32
+    :args (
+     (attribute "attribute" :in :bytes :size 64 :align 4 :offset 0 :tipc-offset 0 :type "nn::capsrv::ScreenShotAttribute")
+     (report-option "report_option" :in :int :size 4 :signed 0 :offset 64 :tipc-offset 64)
+     (aruid "aruid" :in :aruid :size 8 :offset 72 :tipc-offset 72)
+     (data "data" :in :buffer :list :a :index 0 :attr #x15 :fixed-size #x404 :element 1028)
+     (image "image" :in :buffer :list :a :index 1 :attr #x45 :fixed-size #x0 :element 1)
+     (entry "entry" :out :bytes :size 32 :align 8 :offset 0 :type "nn::capsrv::ApplicationAlbumEntry")))
+   (210 save-screen-shot-ex2 "SaveScreenShotEx2" :stub 0 :unsorted 0
+    :pid 0 :na 2 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 80 :tipc-in-size 80 :out-size 32
+    :args (
+     (attribute "attribute" :in :bytes :size 64 :align 4 :offset 0 :tipc-offset 0 :type "nn::capsrv::ScreenShotAttribute")
+     (report-option "report_option" :in :int :size 4 :signed 0 :offset 64 :tipc-offset 64)
+     (applet-resource-user-id "applet_resource_user_id" :in :int :size 8 :signed 0 :offset 72 :tipc-offset 72)
+     (users "users" :in :buffer :list :a :index 0 :attr #x15 :fixed-size #x88 :element 136)
+     (image "image" :in :buffer :list :a :index 1 :attr #x45 :fixed-size #x0 :element 1)
+     (entry "entry" :out :bytes :size 32 :align 8 :offset 0 :type "nn::capsrv::ApplicationAlbumEntry")))))
+
+(defipc-interface "nn::err::context::IWriterForApplication"
+  :services (("ectx:aw" #x77613A78746365))
+  :fallback "stub_ok"
+  :commands
+  ((0 create-context-registrar "CreateContextRegistrar" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (registrar "registrar" :out :object :interface "nn::err::context::IContextRegistrar" :index 0)))))
+
+(defipc-interface "nn::err::context::IContextRegistrar"
+  :services ()
+  :fallback "quiet_ok"
+  :commands
+  ())
+
+(defipc-interface "nn::psm::IPsmServer"
+  :services (("psm" #x6D7370))
+  :fallback "stub_ok"
+  :commands
+  ((0 get-battery-charge-percentage "GetBatteryChargePercentage" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (percentage "percentage" :out :int :size 4 :signed 0 :offset 0)))
+   (1 get-charger-type "GetChargerType" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (charger-type "charger_type" :out :int :size 4 :signed 0 :offset 0 :type "nn::psm::ChargerType")))
+   (4 is-battery-charging-enabled "IsBatteryChargingEnabled" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (enabled "enabled" :out :bool :size 1 :signed 0 :offset 0)))
+   (5 acquire-controller-power-supply "AcquireControllerPowerSupply" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (7 open-session "OpenSession" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (session "session" :out :object :interface "nn::psm::IPsmSession" :index 0)))))
+
+(defipc-interface "nn::psm::IPsmSession"
+  :services ()
+  :fallback "stub_ok"
+  :commands
+  ((0 bind-state-change-event "BindStateChangeEvent" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (event "event" :out :handle :move 0 :index 0)))))
+
+(defipc-interface "nn::fatalsrv::IService"
+  :services (("fatal:u" #x753A6C61746166))
+  :fallback "stub_ok"
+  :commands
+  ((0 throw-fatal "ThrowFatal" :stub 0 :unsorted 0
+    :pid 1 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 4 :out-size 0
+    :args (
+     (result "result" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (pid "pid" :in :pid :size 8 :offset 8)))
+   (1 throw-fatal-with-policy "ThrowFatalWithPolicy" :stub 0 :unsorted 0
+    :pid 1 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 8 :out-size 0
+    :args (
+     (result "result" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (policy "policy" :in :int :size 4 :signed 0 :offset 4 :tipc-offset 4)
+     (pid "pid" :in :pid :size 8 :offset 8)))
+   (2 throw-fatal-with-cpu-context "ThrowFatalWithCpuContext" :stub 0 :unsorted 0
+    :pid 1 :na 1 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 8 :out-size 0
+    :args (
+     (result "result" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (policy "policy" :in :int :size 4 :signed 0 :offset 4 :tipc-offset 4)
+     (pid "pid" :in :pid :size 8 :offset 8)
+     (context "context" :in :buffer :list :a :index 0 :attr #x15 :fixed-size #x248 :element 584)))))
+
+(defipc-interface "nn::spl::detail::IRandomInterface"
+  :services (("csrng" #x676E727363))
+  :fallback "stub_ok"
+  :commands
+  ((0 generate-random-bytes "GenerateRandomBytes" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (data "data" :in :buffer :list :b :index 0 :attr #x6 :fixed-size #x0 :element 1)))))
+
+(defipc-interface "nn::spl::detail::IGeneralInterface"
+  :services (("spl:" #x3A6C7073) ("spl:mig" #x67696D3A6C7073))
+  :fallback "stub_ok"
+  :commands
+  ((0 get-config "GetConfig" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 8
+    :args (
+     (config-item "config_item" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (value "value" :out :int :size 8 :signed 0 :offset 0)))
+   (7 generate-random-bytes "GenerateRandomBytes" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (data "data" :in :buffer :list :c :index 0 :attr #xA :fixed-size #x0 :element 1)))))
+
+(defipc-interface "nn::mmnv::IRequest"
+  :services (("mm:u" #x753A6D6D))
+  :fallback "stub_ok"
+  :commands
+  ((0 initialize-old "InitializeOld" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 12 :tipc-in-size 12 :out-size 0
+    :args (
+     (module "module" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0 :type "nn::mmnv::Module")
+     (priority "priority" :in :int :size 4 :signed 0 :offset 4 :tipc-offset 4 :type "nn::mmnv::Priority")
+     (event-clear-mode "event_clear_mode" :in :int :size 4 :signed 0 :offset 8 :tipc-offset 8)))
+   (1 finalize-old "FinalizeOld" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 0
+    :args (
+     (module "module" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0 :type "nn::mmnv::Module")))
+   (2 set-and-wait-old "SetAndWaitOld" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 12 :tipc-in-size 12 :out-size 0
+    :args (
+     (module "module" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0 :type "nn::mmnv::Module")
+     (min "min" :in :int :size 4 :signed 0 :offset 4 :tipc-offset 4 :type "nn::mmnv::Setting")
+     (max "max" :in :int :size 4 :signed 0 :offset 8 :tipc-offset 8 :type "nn::mmnv::Setting")))
+   (3 get-old "GetOld" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 4
+    :args (
+     (module "module" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0 :type "nn::mmnv::Module")
+     (current "current" :out :int :size 4 :signed 0 :offset 0 :type "nn::mmnv::Setting")))
+   (4 initialize "Initialize" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 12 :tipc-in-size 12 :out-size 4
+    :args (
+     (module "module" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0 :type "nn::mmnv::Module")
+     (priority "priority" :in :int :size 4 :signed 0 :offset 4 :tipc-offset 4 :type "nn::mmnv::Priority")
+     (event-clear-mode "event_clear_mode" :in :int :size 4 :signed 0 :offset 8 :tipc-offset 8)
+     (request-id "request_id" :out :int :size 4 :signed 0 :offset 0)))
+   (5 finalize "Finalize" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 0
+    :args (
+     (request-id "request_id" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)))
+   (6 set-and-wait "SetAndWait" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 12 :tipc-in-size 12 :out-size 0
+    :args (
+     (request-id "request_id" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (min "min" :in :int :size 4 :signed 0 :offset 4 :tipc-offset 4 :type "nn::mmnv::Setting")
+     (max "max" :in :int :size 4 :signed 0 :offset 8 :tipc-offset 8 :type "nn::mmnv::Setting")))
+   (7 get "Get" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 4
+    :args (
+     (request-id "request_id" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (current "current" :out :int :size 4 :signed 0 :offset 0 :type "nn::mmnv::Setting")))))
+
+(defipc-interface "nn::nfp::detail::IUserManager"
+  :services (("nfp:user" #x726573753A70666E))
+  :fallback "quiet_ok"
+  :commands
+  ((0 create-user-interface "CreateUserInterface" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (user "user" :out :object :interface "nn::nfp::detail::IUser" :index 0)))))
+
+(defipc-interface "nn::nfc::detail::IUserManager"
+  :services (("nfc:user" #x726573753A63666E))
+  :fallback "quiet_ok"
+  :commands
+  ((0 create-user-interface "CreateUserInterface" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (user "user" :out :object :interface "nn::nfc::detail::IUser" :index 0)))))
+
+(defipc-interface "nn::nfp::detail::IUser"
+  :services ()
+  :fallback "stub_ok"
+  :commands
+  ((0 initialize "Initialize" :stub 0 :unsorted 0
+    :pid 1 :na 1 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 8 :out-size 0
+    :args (
+     (applet-resource-user-id "applet_resource_user_id" :in :int :size 8 :signed 0 :offset 0 :tipc-offset 0)
+     (pid "pid" :in :pid :size 8 :offset 8)
+     (mcu-version-data "mcu_version_data" :in :buffer :list :a :index 0 :attr #x5 :fixed-size #x0 :element 1)))
+   (1 finalize "Finalize" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (2 list-devices "ListDevices" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (devices "devices" :in :buffer :list :c :index 0 :attr #xA :fixed-size #x0 :element 8)
+     (count "count" :out :int :size 4 :signed 1 :offset 0)))
+   (3 start-detection "StartDetection" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
+    :args (
+     (device-handle "device_handle" :in :bytes :size 8 :align 4 :offset 0 :tipc-offset 0 :type "nn::nfc::DeviceHandle")))
+   (4 stop-detection "StopDetection" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
+    :args (
+     (device-handle "device_handle" :in :bytes :size 8 :align 4 :offset 0 :tipc-offset 0 :type "nn::nfc::DeviceHandle")))
+   (5 mount "Mount" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 16 :out-size 0
+    :args (
+     (device-handle "device_handle" :in :bytes :size 8 :align 4 :offset 0 :tipc-offset 0 :type "nn::nfc::DeviceHandle")
+     (model-type "model_type" :in :int :size 4 :signed 0 :offset 8 :tipc-offset 8)
+     (mount-target "mount_target" :in :int :size 4 :signed 0 :offset 12 :tipc-offset 12)))
+   (6 unmount "Unmount" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
+    :args (
+     (device-handle "device_handle" :in :bytes :size 8 :align 4 :offset 0 :tipc-offset 0 :type "nn::nfc::DeviceHandle")))
+   (7 open-application-area "OpenApplicationArea" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 12 :tipc-in-size 12 :out-size 0
+    :args (
+     (device-handle "device_handle" :in :bytes :size 8 :align 4 :offset 0 :tipc-offset 0 :type "nn::nfc::DeviceHandle")
+     (access-id "access_id" :in :int :size 4 :signed 0 :offset 8 :tipc-offset 8)))
+   (8 get-application-area "GetApplicationArea" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 4
+    :args (
+     (device-handle "device_handle" :in :bytes :size 8 :align 4 :offset 0 :tipc-offset 0 :type "nn::nfc::DeviceHandle")
+     (data "data" :in :buffer :list :b :index 0 :attr #x6 :fixed-size #x0 :element 1)
+     (size "size" :out :int :size 4 :signed 0 :offset 0)))
+   (9 set-application-area "SetApplicationArea" :stub 0 :unsorted 0
+    :pid 0 :na 1 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
+    :args (
+     (device-handle "device_handle" :in :bytes :size 8 :align 4 :offset 0 :tipc-offset 0 :type "nn::nfc::DeviceHandle")
+     (data "data" :in :buffer :list :a :index 0 :attr #x5 :fixed-size #x0 :element 1)))
+   (10 flush "Flush" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
+    :args (
+     (device-handle "device_handle" :in :bytes :size 8 :align 4 :offset 0 :tipc-offset 0 :type "nn::nfc::DeviceHandle")))
+   (11 restore "Restore" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
+    :args (
+     (device-handle "device_handle" :in :bytes :size 8 :align 4 :offset 0 :tipc-offset 0 :type "nn::nfc::DeviceHandle")))
+   (12 create-application-area "CreateApplicationArea" :stub 0 :unsorted 0
+    :pid 0 :na 1 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 12 :tipc-in-size 12 :out-size 0
+    :args (
+     (device-handle "device_handle" :in :bytes :size 8 :align 4 :offset 0 :tipc-offset 0 :type "nn::nfc::DeviceHandle")
+     (access-id "access_id" :in :int :size 4 :signed 0 :offset 8 :tipc-offset 8)
+     (data "data" :in :buffer :list :a :index 0 :attr #x5 :fixed-size #x0 :element 1)))
+   (13 get-tag-info "GetTagInfo" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
+    :args (
+     (device-handle "device_handle" :in :bytes :size 8 :align 4 :offset 0 :tipc-offset 0 :type "nn::nfc::DeviceHandle")
+     (info "info" :in :buffer :list :c :index 0 :attr #x1A :fixed-size #x58 :element 88)))
+   (14 get-register-info "GetRegisterInfo" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
+    :args (
+     (device-handle "device_handle" :in :bytes :size 8 :align 4 :offset 0 :tipc-offset 0 :type "nn::nfc::DeviceHandle")
+     (info "info" :in :buffer :list :c :index 0 :attr #x1A :fixed-size #x100 :element 256)))
+   (15 get-common-info "GetCommonInfo" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
+    :args (
+     (device-handle "device_handle" :in :bytes :size 8 :align 4 :offset 0 :tipc-offset 0 :type "nn::nfc::DeviceHandle")
+     (info "info" :in :buffer :list :c :index 0 :attr #x1A :fixed-size #x40 :element 64)))
+   (16 get-model-info "GetModelInfo" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
+    :args (
+     (device-handle "device_handle" :in :bytes :size 8 :align 4 :offset 0 :tipc-offset 0 :type "nn::nfc::DeviceHandle")
+     (info "info" :in :buffer :list :c :index 0 :attr #x1A :fixed-size #x40 :element 64)))
+   (17 attach-activate-event "AttachActivateEvent" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
+    :args (
+     (device-handle "device_handle" :in :bytes :size 8 :align 4 :offset 0 :tipc-offset 0 :type "nn::nfc::DeviceHandle")
+     (event "event" :out :handle :move 0 :index 0)))
+   (18 attach-deactivate-event "AttachDeactivateEvent" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
+    :args (
+     (device-handle "device_handle" :in :bytes :size 8 :align 4 :offset 0 :tipc-offset 0 :type "nn::nfc::DeviceHandle")
+     (event "event" :out :handle :move 0 :index 0)))
+   (19 get-state "GetState" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (state "state" :out :int :size 4 :signed 0 :offset 0)))
+   (20 get-device-state "GetDeviceState" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 4
+    :args (
+     (device-handle "device_handle" :in :bytes :size 8 :align 4 :offset 0 :tipc-offset 0 :type "nn::nfc::DeviceHandle")
+     (state "state" :out :int :size 4 :signed 0 :offset 0)))
+   (21 get-npad-id "GetNpadId" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 4
+    :args (
+     (device-handle "device_handle" :in :bytes :size 8 :align 4 :offset 0 :tipc-offset 0 :type "nn::nfc::DeviceHandle")
+     (npad-id "npad_id" :out :int :size 4 :signed 0 :offset 0)))
+   (22 get-application-area-size "GetApplicationAreaSize" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 4
+    :args (
+     (device-handle "device_handle" :in :bytes :size 8 :align 4 :offset 0 :tipc-offset 0 :type "nn::nfc::DeviceHandle")
+     (size "size" :out :int :size 4 :signed 0 :offset 0)))
+   (23 attach-availability-change-event "AttachAvailabilityChangeEvent" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (event "event" :out :handle :move 0 :index 0)))
+   (24 recreate-application-area "RecreateApplicationArea" :stub 0 :unsorted 0
+    :pid 0 :na 1 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 12 :tipc-in-size 12 :out-size 0
+    :args (
+     (device-handle "device_handle" :in :bytes :size 8 :align 4 :offset 0 :tipc-offset 0 :type "nn::nfc::DeviceHandle")
+     (access-id "access_id" :in :int :size 4 :signed 0 :offset 8 :tipc-offset 8)
+     (data "data" :in :buffer :list :a :index 0 :attr #x5 :fixed-size #x0 :element 1)))
+   (25 start-detection-with-filter "StartDetectionWithFilter" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
+    :args (
+     (device-handle "device_handle" :in :bytes :size 8 :align 4 :offset 0 :tipc-offset 0 :type "nn::nfc::DeviceHandle")))))
+
+(defipc-interface "nn::nfc::detail::IUser"
+  :services ()
+  :fallback "stub_ok"
+  :commands
+  ((0 initialize-old "InitializeOld" :stub 0 :unsorted 0
+    :pid 1 :na 1 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 8 :out-size 0
+    :args (
+     (applet-resource-user-id "applet_resource_user_id" :in :int :size 8 :signed 0 :offset 0 :tipc-offset 0)
+     (pid "pid" :in :pid :size 8 :offset 8)
+     (mcu-version-data "mcu_version_data" :in :buffer :list :a :index 0 :attr #x5 :fixed-size #x0 :element 1)))
+   (1 finalize-old "FinalizeOld" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (2 get-state-old "GetStateOld" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (state "state" :out :int :size 4 :signed 0 :offset 0)))
+   (3 is-nfc-enabled-old "IsNfcEnabledOld" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (enabled "enabled" :out :bool :size 1 :signed 0 :offset 0)))
+   (400 initialize "Initialize" :stub 0 :unsorted 0
+    :pid 1 :na 1 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 8 :out-size 0
+    :args (
+     (applet-resource-user-id "applet_resource_user_id" :in :int :size 8 :signed 0 :offset 0 :tipc-offset 0)
+     (pid "pid" :in :pid :size 8 :offset 8)
+     (mcu-version-data "mcu_version_data" :in :buffer :list :a :index 0 :attr #x5 :fixed-size #x0 :element 1)))
+   (401 finalize "Finalize" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (402 get-state "GetState" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (state "state" :out :int :size 4 :signed 0 :offset 0)))
+   (403 is-nfc-enabled "IsNfcEnabled" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (enabled "enabled" :out :bool :size 1 :signed 0 :offset 0)))
+   (404 list-devices "ListDevices" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (devices "devices" :in :buffer :list :c :index 0 :attr #xA :fixed-size #x0 :element 8)
+     (count "count" :out :int :size 4 :signed 1 :offset 0)))
+   (405 get-device-state "GetDeviceState" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 4
+    :args (
+     (device-handle "device_handle" :in :bytes :size 8 :align 4 :offset 0 :tipc-offset 0 :type "nn::nfc::DeviceHandle")
+     (state "state" :out :int :size 4 :signed 0 :offset 0)))
+   (406 get-npad-id "GetNpadId" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 4
+    :args (
+     (device-handle "device_handle" :in :bytes :size 8 :align 4 :offset 0 :tipc-offset 0 :type "nn::nfc::DeviceHandle")
+     (npad-id "npad_id" :out :int :size 4 :signed 0 :offset 0)))
+   (407 attach-availability-change-event "AttachAvailabilityChangeEvent" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (event "event" :out :handle :move 0 :index 0)))
+   (408 start-detection "StartDetection" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 12 :tipc-in-size 12 :out-size 0
+    :args (
+     (device-handle "device_handle" :in :bytes :size 8 :align 4 :offset 0 :tipc-offset 0 :type "nn::nfc::DeviceHandle")
+     (protocol "protocol" :in :int :size 4 :signed 0 :offset 8 :tipc-offset 8)))
+   (409 stop-detection "StopDetection" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
+    :args (
+     (device-handle "device_handle" :in :bytes :size 8 :align 4 :offset 0 :tipc-offset 0 :type "nn::nfc::DeviceHandle")))
+   (410 get-tag-info "GetTagInfo" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
+    :args (
+     (device-handle "device_handle" :in :bytes :size 8 :align 4 :offset 0 :tipc-offset 0 :type "nn::nfc::DeviceHandle")
+     (info "info" :in :buffer :list :c :index 0 :attr #x1A :fixed-size #x58 :element 88)))
+   (411 attach-activate-event "AttachActivateEvent" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
+    :args (
+     (device-handle "device_handle" :in :bytes :size 8 :align 4 :offset 0 :tipc-offset 0 :type "nn::nfc::DeviceHandle")
+     (event "event" :out :handle :move 0 :index 0)))
+   (412 attach-deactivate-event "AttachDeactivateEvent" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
+    :args (
+     (device-handle "device_handle" :in :bytes :size 8 :align 4 :offset 0 :tipc-offset 0 :type "nn::nfc::DeviceHandle")
+     (event "event" :out :handle :move 0 :index 0)))))
+
+(defipc-interface "nn::bcat::detail::ipc::IServiceCreator"
+  :services (("bcat:u" #x753A74616362) ("bcat:a" #x613A74616362))
+  :fallback "stub_ok"
+  :commands
+  ((0 create-bcat-service "CreateBcatService" :stub 0 :unsorted 0
+    :pid 1 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 0 :out-size 0
+    :args (
+     (pid "pid" :in :pid :size 8 :offset 0)
+     (service "service" :out :object :interface "nn::bcat::detail::ipc::IBcatService" :index 0)))
+   (1 create-delivery-cache-storage-service "CreateDeliveryCacheStorageService" :stub 0 :unsorted 0
+    :pid 1 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 0 :out-size 0
+    :args (
+     (pid "pid" :in :pid :size 8 :offset 0)
+     (service "service" :out :object :interface "nn::bcat::detail::ipc::IDeliveryCacheStorageService" :index 0)))
+   (2 create-delivery-cache-storage-service-with-application-id "CreateDeliveryCacheStorageServiceWithApplicationId" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
+    :args (
+     (application-id "application_id" :in :int :size 8 :signed 0 :offset 0 :tipc-offset 0 :type "nn::ApplicationId")
+     (service "service" :out :object :interface "nn::bcat::detail::ipc::IDeliveryCacheStorageService" :index 0)))))
+
+(defipc-interface "nn::bcat::detail::ipc::IBcatService"
+  :services ()
+  :fallback "stub_ok"
+  :commands
+  ((10100 request-sync-delivery-cache "RequestSyncDeliveryCache" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (progress "progress" :out :object :interface "nn::bcat::detail::ipc::IDeliveryCacheProgressService" :index 0)))
+   (10101 request-sync-delivery-cache-with-directory-name "RequestSyncDeliveryCacheWithDirectoryName" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 32 :tipc-in-size 32 :out-size 0
+    :args (
+     (directory-name "directory_name" :in :bytes :size 32 :align 1 :offset 0 :tipc-offset 0 :type "nn::bcat::DirectoryName")
+     (progress "progress" :out :object :interface "nn::bcat::detail::ipc::IDeliveryCacheProgressService" :index 0)))
+   (20100 request-sync-delivery-cache-with-application-id "RequestSyncDeliveryCacheWithApplicationId" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 16 :out-size 0
+    :args (
+     (application-id "application_id" :in :int :size 8 :signed 0 :offset 8 :tipc-offset 8 :type "nn::ApplicationId")
+     (unknown "unknown" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (progress "progress" :out :object :interface "nn::bcat::detail::ipc::IDeliveryCacheProgressService" :index 0)))
+   (20101 request-sync-delivery-cache-with-application-id-and-directory-name "RequestSyncDeliveryCacheWithApplicationIdAndDirectoryName" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 48 :tipc-in-size 48 :out-size 0
+    :args (
+     (application-id "application_id" :in :int :size 8 :signed 0 :offset 40 :tipc-offset 40 :type "nn::ApplicationId")
+     (unknown "unknown" :in :int :size 4 :signed 0 :offset 32 :tipc-offset 32)
+     (directory-name "directory_name" :in :bytes :size 32 :align 1 :offset 0 :tipc-offset 0 :type "nn::bcat::DirectoryName")
+     (progress "progress" :out :object :interface "nn::bcat::detail::ipc::IDeliveryCacheProgressService" :index 0)))
+   (20300 get-delivery-cache-storage-update-notifier "GetDeliveryCacheStorageUpdateNotifier" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
+    :args (
+     (application-id "application_id" :in :int :size 8 :signed 0 :offset 0 :tipc-offset 0 :type "nn::ApplicationId")
+     (notifier "notifier" :out :object :interface "nn::bcat::detail::ipc::INotifierService" :index 0)))
+   (20301 request-suspend-delivery-task "RequestSuspendDeliveryTask" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
+    :args (
+     (application-id "application_id" :in :int :size 8 :signed 0 :offset 0 :tipc-offset 0 :type "nn::ApplicationId")
+     (suspension "suspension" :out :object :interface "nn::bcat::detail::ipc::IDeliveryTaskSuspensionService" :index 0)))))
+
+(defipc-interface "nn::bcat::detail::ipc::IDeliveryCacheProgressService"
+  :services ()
+  :fallback "stub_ok"
+  :commands
+  ((0 get-event "GetEvent" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (event "event" :out :handle :move 0 :index 0)))
+   (1 get-impl "GetImpl" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (impl "impl" :in :buffer :list :c :index 0 :attr #x1A :fixed-size #x200 :element 512)))))
+
+(defipc-interface "nn::bcat::detail::ipc::IDeliveryCacheStorageService"
+  :services ()
+  :fallback "stub_ok"
+  :commands
+  ((0 create-file-service "CreateFileService" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (file "file" :out :object :interface "nn::bcat::detail::ipc::IDeliveryCacheFileService" :index 0)))
+   (1 create-directory-service "CreateDirectoryService" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (directory "directory" :out :object :interface "nn::bcat::detail::ipc::IDeliveryCacheDirectoryService" :index 0)))
+   (10 enumerate-delivery-cache-directory "EnumerateDeliveryCacheDirectory" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (directories "directories" :in :buffer :list :b :index 0 :attr #x6 :fixed-size #x0 :element 32)
+     (count "count" :out :int :size 4 :signed 1 :offset 0)))))
+
+(defipc-interface "nn::bcat::detail::ipc::IDeliveryCacheFileService"
+  :services ()
+  :fallback "stub_ok"
+  :commands
+  ((0 open "Open" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 64 :tipc-in-size 64 :out-size 0
+    :args (
+     (directory-name "directory_name" :in :bytes :size 32 :align 1 :offset 0 :tipc-offset 0 :type "nn::bcat::DirectoryName")
+     (file-name "file_name" :in :bytes :size 32 :align 1 :offset 32 :tipc-offset 32 :type "nn::bcat::FileName")))
+   (1 read "Read" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 8
+    :args (
+     (offset "offset" :in :int :size 8 :signed 1 :offset 0 :tipc-offset 0)
+     (data "data" :in :buffer :list :b :index 0 :attr #x6 :fixed-size #x0 :element 1)
+     (size "size" :out :int :size 8 :signed 0 :offset 0)))
+   (2 get-size "GetSize" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 8
+    :args (
+     (size "size" :out :int :size 8 :signed 1 :offset 0)))
+   (3 get-digest "GetDigest" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 16
+    :args (
+     (digest "digest" :out :bytes :size 16 :align 1 :offset 0 :type "nn::bcat::Digest")))))
+
+(defipc-interface "nn::bcat::detail::ipc::IDeliveryCacheDirectoryService"
+  :services ()
+  :fallback "stub_ok"
+  :commands
+  ((0 open "Open" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 32 :tipc-in-size 32 :out-size 0
+    :args (
+     (directory-name "directory_name" :in :bytes :size 32 :align 1 :offset 0 :tipc-offset 0 :type "nn::bcat::DirectoryName")))
+   (1 read "Read" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (entries "entries" :in :buffer :list :b :index 0 :attr #x6 :fixed-size #x0 :element 56)
+     (count "count" :out :int :size 4 :signed 1 :offset 0)))
+   (2 get-count "GetCount" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (count "count" :out :int :size 4 :signed 1 :offset 0)))))
+
+(defipc-interface "nn::bcat::detail::ipc::INotifierService"
+  :services ()
+  :fallback "stub_ok"
+  :commands
+  ((0 get-event "GetEvent" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (event "event" :out :handle :move 0 :index 0)))))
+
+(defipc-interface "nn::bcat::detail::ipc::IDeliveryTaskSuspensionService"
+  :services ()
+  :fallback "stub_ok"
+  :commands
+  ())
+
+(defipc-interface "nn::nim::detail::IShopServiceAccessServerInterface"
+  :services (("nim:eca" #x6163653A6D696E))
+  :fallback "stub_ok"
+  :commands
+  ((0 create-server-interface "CreateServerInterface" :stub 0 :unsorted 0
+    :pid 1 :na 0 :nb 0 :nx 0 :ncopy 1 :in-objs 0 :in-size 16 :tipc-in-size 8 :out-size 0
+    :args (
+     (pid "pid" :in :pid :size 8 :offset 0)
+     (size "size" :in :int :size 8 :signed 0 :offset 8 :tipc-offset 0)
+     (transfer-memory "transfer_memory" :in :handle :move 0 :index 0)
+     (server "server" :out :object :interface "nn::nim::detail::IShopServiceAccessServer" :index 0)))
+   (4 is-large-resource-available "IsLargeResourceAvailable" :stub 1 :unsorted 0
+    :pid 1 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 0 :out-size 4
+    :args (
+     (pid "pid" :in :pid :size 8 :offset 0)
+     (available "available" :out :bool :size 1 :signed 0 :offset 0)))
+   (5 create-server-interface2 "CreateServerInterface2" :stub 0 :unsorted 0
+    :pid 1 :na 0 :nb 0 :nx 0 :ncopy 1 :in-objs 0 :in-size 16 :tipc-in-size 8 :out-size 0
+    :args (
+     (pid "pid" :in :pid :size 8 :offset 0)
+     (size "size" :in :int :size 8 :signed 0 :offset 8 :tipc-offset 0)
+     (transfer-memory "transfer_memory" :in :handle :move 0 :index 0)
+     (server "server" :out :object :interface "nn::nim::detail::IShopServiceAccessServer" :index 0)))))
+
+(defipc-interface "nn::nim::detail::IShopServiceAccessServer"
+  :services ()
+  :fallback "stub_ok"
+  :commands
+  ((0 create-accessor-interface "CreateAccessorInterface" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 1 :tipc-in-size 1 :out-size 0
+    :args (
+     (type "type" :in :int :size 1 :signed 0 :offset 0 :tipc-offset 0)
+     (accessor "accessor" :out :object :interface "nn::nim::detail::IShopServiceAccessor" :index 0)))))
+
+(defipc-interface "nn::nim::detail::IShopServiceAccessor"
+  :services ()
+  :fallback "stub_ok"
+  :commands
+  ())
+
+(defipc-interface "nn::aocsrv::detail::IAddOnContentManager"
+  :services (("aoc:u" #x753A636F61))
+  :fallback "stub_ok"
+  :commands
+  ((0 count-add-on-content-by-application-id "CountAddOnContentByApplicationId" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 4
+    :args (
+     (application-id "application_id" :in :int :size 8 :signed 0 :offset 0 :tipc-offset 0 :type "nn::ncm::ApplicationId")
+     (count "count" :out :int :size 4 :signed 1 :offset 0)))
+   (1 list-add-on-content-by-application-id "ListAddOnContentByApplicationId" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 16 :out-size 4
+    :args (
+     (offset "offset" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (count "count" :in :int :size 4 :signed 1 :offset 4 :tipc-offset 4)
+     (application-id "application_id" :in :int :size 8 :signed 0 :offset 8 :tipc-offset 8 :type "nn::ncm::ApplicationId")
+     (indices "indices" :in :buffer :list :b :index 0 :attr #x6 :fixed-size #x0 :element 4)
+     (out-count "out_count" :out :int :size 4 :signed 1 :offset 0)))
+   (2 count-add-on-content "CountAddOnContent" :stub 0 :unsorted 0
+    :pid 1 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 0 :out-size 4
+    :args (
+     (pid "pid" :in :pid :size 8 :offset 0)
+     (count "count" :out :int :size 4 :signed 1 :offset 0)))
+   (3 list-add-on-content "ListAddOnContent" :stub 0 :unsorted 0
+    :pid 1 :na 0 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 8 :out-size 4
+    :args (
+     (offset "offset" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (count "count" :in :int :size 4 :signed 1 :offset 4 :tipc-offset 4)
+     (pid "pid" :in :pid :size 8 :offset 8)
+     (indices "indices" :in :buffer :list :b :index 0 :attr #x6 :fixed-size #x0 :element 4)
+     (out-count "out_count" :out :int :size 4 :signed 1 :offset 0)))
+   (4 get-add-on-content-base-id-by-application-id "GetAddOnContentBaseIdByApplicationId" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 8
+    :args (
+     (application-id "application_id" :in :int :size 8 :signed 0 :offset 0 :tipc-offset 0 :type "nn::ncm::ApplicationId")
+     (base-id "base_id" :out :int :size 8 :signed 0 :offset 0)))
+   (5 get-add-on-content-base-id "GetAddOnContentBaseId" :stub 0 :unsorted 0
+    :pid 1 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 0 :out-size 8
+    :args (
+     (pid "pid" :in :pid :size 8 :offset 0)
+     (base-id "base_id" :out :int :size 8 :signed 0 :offset 0)))
+   (6 prepare-add-on-content-by-application-id "PrepareAddOnContentByApplicationId" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 16 :out-size 0
+    :args (
+     (index "index" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (application-id "application_id" :in :int :size 8 :signed 0 :offset 8 :tipc-offset 8 :type "nn::ncm::ApplicationId")))
+   (7 prepare-add-on-content "PrepareAddOnContent" :stub 0 :unsorted 0
+    :pid 1 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 4 :out-size 0
+    :args (
+     (index "index" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (pid "pid" :in :pid :size 8 :offset 8)))
+   (8 get-add-on-content-list-changed-event "GetAddOnContentListChangedEvent" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (event "event" :out :handle :move 0 :index 0)))
+   (9 get-add-on-content-lost-error-code "GetAddOnContentLostErrorCode" :stub 1 :unsorted 0
+    :pid 1 :na 1 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 0 :out-size 8
+    :args (
+     (indices "indices" :in :buffer :list :a :index 0 :attr #x5 :fixed-size #x0 :element 4)
+     (pid "pid" :in :pid :size 8 :offset 0)
+     (error-code "error_code" :out :bytes :size 8 :align 4 :offset 0)))
+   (10 get-add-on-content-list-changed-event-with-process-id "GetAddOnContentListChangedEventWithProcessId" :stub 0 :unsorted 0
+    :pid 1 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 0 :out-size 0
+    :args (
+     (pid "pid" :in :pid :size 8 :offset 0)
+     (event "event" :out :handle :move 0 :index 0)))
+   (11 notify-mount-add-on-content "NotifyMountAddOnContent" :stub 1 :unsorted 0
+    :pid 1 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 8 :out-size 0
+    :args (
+     (data-id "data_id" :in :int :size 8 :signed 0 :offset 0 :tipc-offset 0 :type "nn::ncm::DataId")
+     (pid "pid" :in :pid :size 8 :offset 8)))
+   (12 notify-unmount-add-on-content "NotifyUnmountAddOnContent" :stub 1 :unsorted 0
+    :pid 1 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 8 :out-size 0
+    :args (
+     (data-id "data_id" :in :int :size 8 :signed 0 :offset 0 :tipc-offset 0 :type "nn::ncm::DataId")
+     (pid "pid" :in :pid :size 8 :offset 8)))
+   (13 is-add-on-content-mounted-for-debug "IsAddOnContentMountedForDebug" :stub 1 :unsorted 0
+    :pid 1 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 8 :out-size 4
+    :args (
+     (data-id "data_id" :in :int :size 8 :signed 0 :offset 0 :tipc-offset 0 :type "nn::ncm::DataId")
+     (pid "pid" :in :pid :size 8 :offset 8)
+     (mounted "mounted" :out :bool :size 1 :signed 0 :offset 0)))
+   (50 check-add-on-content-mount-status "CheckAddOnContentMountStatus" :stub 1 :unsorted 0
+    :pid 1 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 0 :out-size 0
+    :args (
+     (pid "pid" :in :pid :size 8 :offset 0)))
+   (100 create-ec-purchased-event-manager "CreateEcPurchasedEventManager" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (manager "manager" :out :object :interface "nn::ec::IPurchaseEventManager" :index 0)))
+   (101 create-permanent-ec-purchased-event-manager "CreatePermanentEcPurchasedEventManager" :stub 0 :unsorted 0
+    :pid 1 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 0 :out-size 0
+    :args (
+     (pid "pid" :in :pid :size 8 :offset 0)
+     (manager "manager" :out :object :interface "nn::ec::IPurchaseEventManager" :index 0)))
+   (110 create-contents-service-manager "CreateContentsServiceManager" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (manager "manager" :out :object :interface "nn::ec::IContentsServiceManager" :index 0)))
+   (200 set-required-add-on-contents-on-contents-availability-transition "SetRequiredAddOnContentsOnContentsAvailabilityTransition" :stub 1 :unsorted 0
+    :pid 1 :na 1 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 0 :out-size 0
+    :args (
+     (indices "indices" :in :buffer :list :a :index 0 :attr #x5 :fixed-size #x0 :element 4)
+     (pid "pid" :in :pid :size 8 :offset 0)))))
+
+(defipc-interface "nn::ec::IContentsServiceManager"
+  :services ()
+  :fallback "stub_ok"
+  :commands
+  ((0 request-contents-authorization-token "RequestContentsAuthorizationToken" :stub 0 :unsorted 0
+    :pid 1 :na 1 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 80 :tipc-in-size 65 :out-size 0
+    :args (
+     (nonce "nonce" :in :bytes :size 65 :align 1 :offset 0 :tipc-offset 0)
+     (pid "pid" :in :pid :size 8 :offset 72)
+     (data "data" :in :buffer :list :a :index 0 :attr #x5 :fixed-size #x0 :element 1)
+     (event "event" :out :handle :move 0 :index 0)
+     (async "async" :out :object :interface "nn::ec::detail::IAsyncData" :index 0)))))
+
+(defipc-interface "nn::ec::detail::IAsyncData"
+  :services ()
+  :fallback "stub_ok"
+  :commands
+  ())
+
+(defipc-interface "nn::ec::IPurchaseEventManager"
+  :services ()
+  :fallback "stub_ok"
+  :commands
+  ((0 set-default-delivery-target "SetDefaultDeliveryTarget" :stub 1 :unsorted 0
+    :pid 1 :na 1 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 0 :out-size 0
+    :args (
+     (indices "indices" :in :buffer :list :a :index 0 :attr #x5 :fixed-size #x0 :element 4)
+     (pid "pid" :in :pid :size 8 :offset 0)))
+   (1 set-delivery-target "SetDeliveryTarget" :stub 1 :unsorted 0
+    :pid 0 :na 1 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
+    :args (
+     (unknown "unknown" :in :int :size 8 :signed 0 :offset 0 :tipc-offset 0)
+     (indices "indices" :in :buffer :list :a :index 0 :attr #x5 :fixed-size #x0 :element 4)))
+   (2 get-purchased-event-readable-handle "GetPurchasedEventReadableHandle" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (event "event" :out :handle :move 0 :index 0)))
+   (3 pop-purchased-product-info "PopPurchasedProductInfo" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 128
+    :args (
+     (info "info" :out :bytes :size 128 :align 8 :offset 0 :type "nn::ec::srv::detail::PurchasedProductInfo")))
+   (4 pop-purchased-product-info-with-uid "PopPurchasedProductInfoWithUid" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 16 :out-size 128
+    :args (
+     (uid "uid" :in :bytes :size 16 :align 8 :offset 0 :tipc-offset 0 :type "nn::account::Uid")
+     (info "info" :out :bytes :size 128 :align 8 :offset 0 :type "nn::ec::srv::detail::PurchasedProductInfo")))))
+
+(defipc-interface "nn::irsensor::IIrSensorServer"
+  :services (("irs" #x737269))
+  :fallback "stub_ok"
+  :commands
+  ((303 deactivate-irsensor "DeactivateIrsensor" :stub 1 :unsorted 0
+    :pid 1 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
+    :args (
+     (aruid "aruid" :in :aruid :size 8 :offset 0 :tipc-offset 0)))
+   (304 get-irsensor-shared-memory-handle "GetIrsensorSharedMemoryHandle" :stub 0 :unsorted 0
+    :pid 1 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 0
+    :args (
+     (aruid "aruid" :in :aruid :size 8 :offset 0 :tipc-offset 0)
+     (shared-memory "shared_memory" :out :handle :move 0 :index 0)))
+   (311 get-npad-ir-camera-handle "GetNpadIrCameraHandle" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 4
+    :args (
+     (npad-id "npad_id" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (handle "handle" :out :bytes :size 4 :align 1 :offset 0 :type "nn::irsensor::IrCameraHandle")))))
+
+(defipc-interface "nn::mii::detail::IStaticService"
+  :services (("mii:e" #x653A69696D) ("mii:u" #x753A69696D))
+  :fallback "quiet_ok"
+  :commands
+  ((0 get-database-service "GetDatabaseService" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 0
+    :args (
+     (key-code "key_code" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (database "database" :out :object :interface "nn::mii::detail::IDatabaseService" :index 0)))))
+
+(defipc-interface "nn::mii::detail::IDatabaseService"
+  :services ()
+  :fallback "stub_ok"
+  :commands
+  ((0 is-updated "IsUpdated" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 4
+    :args (
+     (source-flag "source_flag" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (updated "updated" :out :bool :size 1 :signed 0 :offset 0)))
+   (1 is-full-database "IsFullDatabase" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (full "full" :out :bool :size 1 :signed 0 :offset 0)))
+   (2 get-count "GetCount" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 4
+    :args (
+     (source-flag "source_flag" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (count "count" :out :int :size 4 :signed 1 :offset 0)))
+   (3 get "Get" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 4
+    :args (
+     (source-flag "source_flag" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (elements "elements" :in :buffer :list :b :index 0 :attr #x6 :fixed-size #x0 :element 92)
+     (count "count" :out :int :size 4 :signed 1 :offset 0)))
+   (4 get1 "Get1" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 4
+    :args (
+     (source-flag "source_flag" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (infos "infos" :in :buffer :list :b :index 0 :attr #x6 :fixed-size #x0 :element 88)
+     (count "count" :out :int :size 4 :signed 1 :offset 0)))
+   (5 update-latest "UpdateLatest" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 92 :tipc-in-size 92 :out-size 88
+    :args (
+     (info "info" :in :bytes :size 88 :align 4 :offset 0 :tipc-offset 0 :type "nn::mii::CharInfo")
+     (source-flag "source_flag" :in :int :size 4 :signed 1 :offset 88 :tipc-offset 88)
+     (latest "latest" :out :bytes :size 88 :align 4 :offset 0 :type "nn::mii::CharInfo")))
+   (6 build-random "BuildRandom" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 12 :tipc-in-size 12 :out-size 88
+    :args (
+     (age "age" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (gender "gender" :in :int :size 4 :signed 0 :offset 4 :tipc-offset 4)
+     (race "race" :in :int :size 4 :signed 0 :offset 8 :tipc-offset 8)
+     (info "info" :out :bytes :size 88 :align 4 :offset 0 :type "nn::mii::CharInfo")))
+   (7 build-default "BuildDefault" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 88
+    :args (
+     (index "index" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (info "info" :out :bytes :size 88 :align 4 :offset 0 :type "nn::mii::CharInfo")))
+   (8 get2 "Get2" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 4
+    :args (
+     (source-flag "source_flag" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (elements "elements" :in :buffer :list :b :index 0 :attr #x6 :fixed-size #x0 :element 72)
+     (count "count" :out :int :size 4 :signed 1 :offset 0)))
+   (9 get3 "Get3" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 4
+    :args (
+     (source-flag "source_flag" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (infos "infos" :in :buffer :list :b :index 0 :attr #x6 :fixed-size #x0 :element 68)
+     (count "count" :out :int :size 4 :signed 1 :offset 0)))
+   (21 get-index "GetIndex" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 88 :tipc-in-size 88 :out-size 4
+    :args (
+     (info "info" :in :bytes :size 88 :align 4 :offset 0 :tipc-offset 0 :type "nn::mii::CharInfo")
+     (index "index" :out :int :size 4 :signed 1 :offset 0)))
+   (22 set-interface-version "SetInterfaceVersion" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 0
+    :args (
+     (version "version" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)))))
+
+(defipc-interface "nn::btm::IBtmUser"
+  :services (("btm:u" #x753A6D7462))
+  :fallback "stub_ok"
+  :commands
+  ((0 get-core "GetCore" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (core "core" :out :object :interface "nn::btm::IBtmUserCore" :index 0)))))
+
+(defipc-interface "nn::btm::IBtmUserCore"
+  :services ()
+  :fallback "stub_ok"
+  :commands
+  ((0 acquire-ble-scan-event "AcquireBleScanEvent" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (success "success" :out :bool :size 1 :signed 0 :offset 0)
+     (event "event" :out :handle :move 0 :index 0)))
+   (17 acquire-ble-connection-event "AcquireBleConnectionEvent" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (success "success" :out :bool :size 1 :signed 0 :offset 0)
+     (event "event" :out :handle :move 0 :index 0)))
+   (21 acquire-ble-pairing-event "AcquireBlePairingEvent" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (success "success" :out :bool :size 1 :signed 0 :offset 0)
+     (event "event" :out :handle :move 0 :index 0)))
+   (26 acquire-ble-service-discovery-event "AcquireBleServiceDiscoveryEvent" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (success "success" :out :bool :size 1 :signed 0 :offset 0)
+     (event "event" :out :handle :move 0 :index 0)))
+   (33 acquire-ble-mtu-config-event "AcquireBleMtuConfigEvent" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (success "success" :out :bool :size 1 :signed 0 :offset 0)
+     (event "event" :out :handle :move 0 :index 0)))))
+
+(defipc-interface "nn::olsc::srv::IOlscServiceForApplication"
+  :services (("olsc:u" #x753A63736C6F))
+  :fallback "stub_ok"
+  :commands
+  ((0 initialize "Initialize" :stub 0 :unsorted 0
+    :pid 1 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 0 :out-size 0
+    :args (
+     (pid "pid" :in :pid :size 8 :offset 0)))
+   (10 verify-save-data-backup-license-async "VerifySaveDataBackupLicenseAsync" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 16 :out-size 0
+    :args (
+     (uid "uid" :in :bytes :size 16 :align 8 :offset 0 :tipc-offset 0 :type "nn::account::Uid")
+     (result "result" :out :object :interface "nn::olsc::srv::IAsyncResult" :index 0)))
+   (13 get-save-data-backup-setting "GetSaveDataBackupSetting" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 16 :out-size 4
+    :args (
+     (uid "uid" :in :bytes :size 16 :align 8 :offset 0 :tipc-offset 0 :type "nn::account::Uid")
+     (setting "setting" :out :int :size 1 :signed 0 :offset 0 :type "nn::olsc::SaveDataBackupSetting")))
+   (14 set-save-data-backup-setting-enabled "SetSaveDataBackupSettingEnabled" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 24 :tipc-in-size 24 :out-size 0
+    :args (
+     (uid "uid" :in :bytes :size 16 :align 8 :offset 8 :tipc-offset 8 :type "nn::account::Uid")
+     (enabled "enabled" :in :bool :size 1 :signed 0 :offset 0 :tipc-offset 0)))))
+
+(defipc-interface "nn::olsc::srv::IAsyncResult"
+  :services ()
+  :fallback "stub_ok"
+  :commands
+  ((0 get-result "GetResult" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (1 cancel "Cancel" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (2 is-available "IsAvailable" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (available "available" :out :bool :size 1 :signed 0 :offset 0)))
+   (3 get-system-event "GetSystemEvent" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (event "event" :out :handle :move 0 :index 0)))))
+
+(defipc-interface "nn::ldn::detail::IUserServiceCreator"
+  :services (("ldn:u" #x753A6E646C))
+  :fallback "stub_ok"
+  :commands
+  ((0 create-user-local-communication-service "CreateUserLocalCommunicationService" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (service "service" :out :object :interface "nn::ldn::detail::IUserLocalCommunicationService" :index 0)))
+   (1 create-client-process-monitor "CreateClientProcessMonitor" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (monitor "monitor" :out :object :interface "nn::ldn::detail::IClientProcessMonitor" :index 0)))))
+
+(defipc-interface "nn::ldn::detail::IClientProcessMonitor"
+  :services ()
+  :fallback "stub_ok"
+  :commands
+  ((0 register-client "RegisterClient" :stub 1 :unsorted 0
+    :pid 1 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 0 :out-size 0
+    :args (
+     (pid "pid" :in :pid :size 8 :offset 0)))))
+
+(defipc-interface "nn::ldn::detail::IUserLocalCommunicationService"
+  :services ()
+  :fallback "stub_ok"
+  :commands
+  ((0 get-state "GetState" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (state "state" :out :int :size 4 :signed 0 :offset 0 :type "nn::ldn::State")))
+   (1 get-network-info "GetNetworkInfo" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (info "info" :in :buffer :list :c :index 0 :attr #x1A :fixed-size #x480 :element 1152)))
+   (2 get-ipv4-address "GetIpv4Address" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 8
+    :args (
+     (address "address" :out :int :size 4 :signed 0 :offset 0 :type "nn::ldn::Ipv4Address")
+     (subnet-mask "subnet_mask" :out :int :size 4 :signed 0 :offset 4 :type "nn::ldn::Ipv4Address")))
+   (3 get-disconnect-reason "GetDisconnectReason" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 4
+    :args (
+     (reason "reason" :out :int :size 2 :signed 1 :offset 0 :type "nn::ldn::DisconnectReason")))
+   (4 get-security-parameter "GetSecurityParameter" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 32
+    :args (
+     (parameter "parameter" :out :bytes :size 32 :align 8 :offset 0 :type "nn::ldn::SecurityParameter")))
+   (5 get-network-config "GetNetworkConfig" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 32
+    :args (
+     (config "config" :out :bytes :size 32 :align 8 :offset 0 :type "nn::ldn::NetworkConfig")))
+   (100 attach-state-change-event "AttachStateChangeEvent" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (event "event" :out :handle :move 0 :index 0)))
+   (101 get-network-info-latest-update "GetNetworkInfoLatestUpdate" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (info "info" :in :buffer :list :c :index 0 :attr #x1A :fixed-size #x480 :element 1152)
+     (updates "updates" :in :buffer :list :c :index 1 :attr #xA :fixed-size #x0 :element 8)))
+   (102 scan "Scan" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 104 :tipc-in-size 104 :out-size 4
+    :args (
+     (channel "channel" :in :int :size 2 :signed 1 :offset 0 :tipc-offset 0 :type "nn::ldn::WifiChannel")
+     (filter "filter" :in :bytes :size 96 :align 8 :offset 8 :tipc-offset 8 :type "nn::ldn::ScanFilter")
+     (networks "networks" :in :buffer :list :auto-out :index 0 :index2 0 :attr #x22 :fixed-size #x0 :element 1152)
+     (count "count" :out :int :size 2 :signed 1 :offset 0)))
+   (103 scan-private "ScanPrivate" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 104 :tipc-in-size 104 :out-size 4
+    :args (
+     (channel "channel" :in :int :size 2 :signed 1 :offset 0 :tipc-offset 0 :type "nn::ldn::WifiChannel")
+     (filter "filter" :in :bytes :size 96 :align 8 :offset 8 :tipc-offset 8 :type "nn::ldn::ScanFilter")
+     (networks "networks" :in :buffer :list :auto-out :index 0 :index2 0 :attr #x22 :fixed-size #x0 :element 1152)
+     (count "count" :out :int :size 2 :signed 1 :offset 0)))
+   (104 set-wireless-controller-restriction "SetWirelessControllerRestriction" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 0
+    :args (
+     (restriction "restriction" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)))
+   (106 set-protocol "SetProtocol" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 0
+    :args (
+     (protocol "protocol" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)))
+   (200 open-access-point "OpenAccessPoint" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (201 close-access-point "CloseAccessPoint" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (202 create-network "CreateNetwork" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 152 :tipc-in-size 152 :out-size 0
+    :args (
+     (config "config" :in :bytes :size 152 :align 8 :offset 0 :tipc-offset 0 :type "nn::ldn::CreateNetworkConfig")))
+   (203 create-network-private "CreateNetworkPrivate" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 1 :ncopy 0 :in-objs 0 :in-size 184 :tipc-in-size 184 :out-size 0
+    :args (
+     (config "config" :in :bytes :size 184 :align 8 :offset 0 :tipc-offset 0 :type "nn::ldn::CreateNetworkConfigPrivate")
+     (addresses "addresses" :in :buffer :list :x :index 0 :attr #x9 :fixed-size #x0 :element 12)))
+   (204 destroy-network "DestroyNetwork" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (206 set-advertise-data "SetAdvertiseData" :stub 0 :unsorted 0
+    :pid 0 :na 1 :nb 0 :nx 1 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args (
+     (data "data" :in :buffer :list :auto-in :index 0 :index2 0 :attr #x21 :fixed-size #x0 :element 1)))
+   (207 set-station-accept-policy "SetStationAcceptPolicy" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 1 :tipc-in-size 1 :out-size 0
+    :args (
+     (policy "policy" :in :int :size 1 :signed 0 :offset 0 :tipc-offset 0)))
+   (208 add-accept-filter-entry "AddAcceptFilterEntry" :stub 1 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 6 :tipc-in-size 6 :out-size 0
+    :args (
+     (mac "mac" :in :bytes :size 6 :align 1 :offset 0 :tipc-offset 0 :type "nn::ldn::MacAddress")))
+   (300 open-station "OpenStation" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (301 close-station "CloseStation" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (302 connect "Connect" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 1 :ncopy 0 :in-objs 0 :in-size 124 :tipc-in-size 124 :out-size 0
+    :args (
+     (data "data" :in :bytes :size 124 :align 4 :offset 0 :tipc-offset 0 :type "nn::ldn::ConnectNetworkData")
+     (info "info" :in :buffer :list :x :index 0 :attr #x19 :fixed-size #x480 :element 1152)))
+   (304 disconnect "Disconnect" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (400 initialize "Initialize" :stub 0 :unsorted 0
+    :pid 1 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 0 :out-size 0
+    :args (
+     (pid "pid" :in :pid :size 8 :offset 0)))
+   (401 finalize "Finalize" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 0
+    :args ())
+   (402 initialize-with-version "InitializeWithVersion" :stub 0 :unsorted 0
+    :pid 1 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 4 :out-size 0
+    :args (
+     (version "version" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (pid "pid" :in :pid :size 8 :offset 8)))))

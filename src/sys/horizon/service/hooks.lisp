@@ -19,6 +19,8 @@
   (gsv-reset)
   (vi-reset)
   (bsd-reset)
+  (rand-reset)
+  (ldn-reset)
   nil)
 
 (defun services-tick (now)
@@ -34,4 +36,5 @@
   (fsp-obj-freed o)
   (am-obj-freed o)
   (bsd-obj-freed o)
+  (ldn-obj-freed o)
   nil)

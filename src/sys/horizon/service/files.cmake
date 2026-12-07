@@ -21,4 +21,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/gsv.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vi.lisp
     ${CMAKE_CURRENT_LIST_DIR}/bsd.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/rand.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/mii.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/ldn.lisp
     ${CMAKE_CURRENT_LIST_DIR}/hooks.lisp)

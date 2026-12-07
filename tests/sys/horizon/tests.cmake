@@ -201,8 +201,8 @@ xspe_eval_test(horizon_fs_big ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area
     ${hz_t}/fsbig.lisp)
 # the services a program opens at its boot (src/sys/horizon/service): time, acc, am and hid through
 # sm, each answer checked against ScarletNX's (svcmsg.lisp's CHECK lines); bsd's sockets on a machine with no
-# network
-foreach(svc time acc am hid bsd)
+# network; ldn and mii as Amberlith asks them
+foreach(svc time acc am hid bsd ldn mii)
     xspe_eval_test(horizon_${svc} ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}
         ${hz_t}/ipcmsg.lisp ${hz_t}/svcmsg.lisp ${hz_t}/${svc}svc.lisp)
 endforeach()

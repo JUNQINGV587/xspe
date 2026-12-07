@@ -1,0 +1,130 @@
+ConnectToNamedPort "sm:": 0, handle 8000
+sm GetServiceHandle ldn:u: 0
+
+---- the monitor
+CreateClientProcessMonitor: 0 handles 18002
+ok: a monitor
+RegisterClient: 0
+ok: RegisterClient takes this process
+
+---- the states
+CreateUserLocalCommunicationService: 0 handles 20003
+GetState: 0 00000000
+InitializeWithVersion: 0
+GetState: 0 00000001
+OpenAccessPoint: 0
+GetState: 0 00000002
+nx: the services' random bytes are a SplitMix64 sequence seeded with the virtual clock, 0 us (no console's generator to read)
+CreateNetwork: 0
+GetState: 0 00000003
+DestroyNetwork: 0
+GetState: 0 00000002
+CloseAccessPoint: 0
+GetState: 0 00000001
+OpenStation: 0
+GetState: 0 00000004
+CloseStation: 0
+GetState: 0 00000001
+Finalize: 0
+GetState: 0 00000000
+ok: None, Initialized, AP opened, created, opened, Initialized, StationOpened, Initialized, None
+
+---- the state change event
+CreateUserLocalCommunicationService: 0 handles 28003
+AttachStateChangeEvent: 0 handles 30004
+InitializeWithVersion: 0
+OpenAccessPoint: 0
+CreateNetwork: 0
+DestroyNetwork: 0
+CloseAccessPoint: 0
+ok: signaled by each step but Initialize
+Finalize: 0
+
+---- out of state: InvalidState (40CB)
+CreateUserLocalCommunicationService: 0 handles 38003
+a step before Initialize: 40CB
+a step before Initialize: 40CB
+a step before Initialize: 40CB
+a step before Initialize: 40CB
+GetNetworkInfo: 40CB
+InitializeWithVersion: 0
+CreateNetwork: 40CB
+GetNetworkInfo: 40CB
+GetSecurityParameter: 40CB
+GetNetworkConfig: 40CB
+GetNetworkInfoLatestUpdate: 40CB
+OpenAccessPoint: 0
+GetNetworkInfo: 40CB
+CloseAccessPoint: 0
+OpenStation: 0
+CreateNetwork: 40CB
+GetNetworkInfo: 40CB
+ok: each refused
+Finalize: 0
+
+---- the network
+CreateUserLocalCommunicationService: 0 handles 40003
+InitializeWithVersion: 0
+OpenAccessPoint: 0
+CreateNetwork: 0
+GetNetworkInfo: 0
+ok: the intent, scene 0x5A
+ok: a session id
+ok: the BSSID 02:00:7F:00:00:01
+ok: an SSID of 32 hex digits
+ok: channel 6, link level 3, type Ldn, Product security
+ok: a room of 4, one node
+ok: node 0: 127.0.0.1 in host order, its MAC, connected, amberlith, version 3
+ok: the other nodes free, numbered
+
+---- the latest update
+LatestUpdate, nine: 64CB
+ok: nine entries: InvalidBufferCount
+LatestUpdate, none: C0CB
+ok: none: InvalidArgument
+LatestUpdate: 0
+ok: node 0 connected, alone
+LatestUpdate, again: 0
+ok: read once
+
+---- the address, the security parameter, the config
+GetIpv4Address: 0 7F000001 FF000000
+ok: 127.0.0.1/255.0.0.0
+GetNetworkInfo: 0
+GetSecurityParameter: 0 00000000 00000000 00000000 00000000 41C98AC3 3EE57890 368CB0A6 F3B8488C
+ok: the network's random (zeros) and session id
+GetNetworkConfig: 0 000ED000 01000000 005A0000 00000000 00040006 00000003 00000000 00000000
+ok: the intent, channel 6, room 4, version 3
+GetDisconnectReason: 0 00000000
+ok: no reason
+
+---- the advertise data
+SetAdvertiseData, 384: 0
+ok: 384 bytes
+GetNetworkInfo: 0
+ok: carried
+SetAdvertiseData, 385: 14CB
+ok: 385: AdvertiseDataTooLarge
+GetNetworkInfo: 0
+ok: the 384 kept
+SetAdvertiseData, none: 0
+ok: none
+GetNetworkInfo: 0
+ok: nothing carried
+Finalize: 0
+
+---- a station
+CreateUserLocalCommunicationService: 0 handles 48003
+InitializeWithVersion: 0
+OpenStation: 0
+Scan: 0 00000000
+ok: no network
+Scan into no room: C0CB
+ok: no room: InvalidArgument
+Connect: 3CCB
+ok: a network with no node: InvalidNodeCount
+GetState: 0 00000004
+ok: still StationOpened
+CloseStation: 0
+Finalize: 0
+[exit 0]

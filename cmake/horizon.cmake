@@ -27,8 +27,8 @@ if(XSPE_REGEN AND XSPE_SCARLETNX_DIR)
     # its last commit before the removal had it: fs.swipc, time.swipc, pl.swipc; and copies of the files of the
     # services that xspe ports, at the commit docs/refs.md [SCARLETNX] names: acc.swipc, vi.swipc (am.swipc
     # names its IHOSBinderDriver), am.swipc, hid.swipc, nvdrv.swipc; the Switch 2's native_video.swipc, whose
-    # types gsv.swipc's commands take, and gsv.swipc; bsd.swipc, last, so that the interfaces before it keep their
-    # numbers)
+    # types gsv.swipc's commands take, and gsv.swipc; bsd.swipc; misc.swipc (the small services: mii's bodies
+    # here, the others stubs) and ldn.swipc, last, so that the interfaces before them keep their numbers)
     if(NOT TARGET swipcgen)
         add_subdirectory(${PROJECT_SOURCE_DIR}/tools/swipcgen)
     endif()
@@ -38,7 +38,7 @@ if(XSPE_REGEN AND XSPE_SCARLETNX_DIR)
         sys/horizon/service/pl.swipc sys/horizon/service/acc.swipc
         sys/horizon/service/vi.swipc sys/horizon/service/am.swipc sys/horizon/service/hid.swipc
         sys/horizon/service/nvdrv.swipc sys/horizon/service/native_video.swipc sys/horizon/service/gsv.swipc
-        sys/horizon/service/bsd.swipc
+        sys/horizon/service/bsd.swipc sys/horizon/service/misc.swipc sys/horizon/service/ldn.swipc
         CACHE INTERNAL "")
     # the nn hooks (tools/hookgen) from ScarletNX's hooks.hook, pl.hook (nn::pl) and audio.hook (nn::audio's outs,
     # ins and device)

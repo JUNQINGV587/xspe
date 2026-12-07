@@ -1,0 +1,53 @@
+ConnectToNamedPort "sm:": 0, handle 8000
+sm GetServiceHandle mii:u: 0
+GetDatabaseService: 0 handles 18002
+
+---- the counts
+GetCount 1: 0 0000000B
+ok: source 1
+GetCount 2: 0 00000006
+ok: source 2
+GetCount 3: 0 00000011
+ok: source 3
+
+---- the database
+Get Database: 0 0000000B
+ok: eleven, the user's first
+ok: Baguette's create id
+ok: Baguette's hair 112, colour 34 (the Switch's, as given)
+ok: Alex's hair colour 1 in the Switch's numbering
+
+---- the defaults
+nx: the services' random bytes are a SplitMix64 sequence seeded with the virtual clock, 0 us (no console's generator to read)
+Get Default: 0 00000006
+ok: six, of source Default
+ok: no name
+ok: the first's hair 68, black as 8
+ok: a version 4 create id
+BuildDefault 0: 0
+BuildDefault 1: 0
+BuildDefault 2: 0
+BuildDefault 3: 0
+BuildDefault 4: 0
+BuildDefault 5: 0
+ok: each the one BuildDefault builds, past the create id
+BuildDefault 6: 27E
+ok: BuildDefault 6: Invalid
+Get Default into five: 47E
+ok: no room for the sixth: BufferTooSmall
+
+---- the state
+IsUpdated: 0 00000000
+ok: not updated
+IsFullDatabase: 0 00000000
+ok: not full
+
+---- a Mii found again
+Get1 Database: 0 0000000B
+GetIndex of the second: 0 00000001
+ok: at 1
+UpdateLatest: 67E
+ok: UpdateLatest of the database's own: NotUpdated
+GetIndex of another: 87E
+ok: GetIndex of another: NotFound
+[exit 0]
