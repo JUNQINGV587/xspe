@@ -293,6 +293,11 @@
     (let ((f (find :end (core::find-regs isa nil) :key #'core::rf-role)))
       (and f (guest-slot-sym (core::rf-name f)))))
 
+  (defun gpuxl-discard-slot (isa)
+    "the name of ISA's register of :role :discard (the fragment is discarded), or nil"
+    (let ((f (find :discard (core::find-regs isa nil) :key #'core::rf-role)))
+      (and f (guest-slot-sym (core::rf-name f)))))
+
   (defun gpuxl-io-count (isa f)
     "the registers of ISA's file F (an interface file), 1 without one"
     (if f

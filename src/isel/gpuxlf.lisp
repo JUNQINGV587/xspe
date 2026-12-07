@@ -9,14 +9,17 @@
 ;;;; (front.lisp, GUEST-FLOW): an instruction that only falls through is
 ;;;; data, and goes through its variants (gpuxl.lisp); one that branches,
 ;;;; pushes or pops a token of the control stack (core/flow.lisp, DEFSTACK)
-;;;; or ends the lane is flow. For a flow instruction:
+;;;; or ends the lane is flow, and one that writes the register of :role
+;;;; :discard (the fragment is discarded: SM53's KIL). For a flow instruction:
 ;;;;
 ;;;;   NAME-INFO          its effects' conditions as the fields decide them
 ;;;;                      (1, 0, -1 read at run time, -2 no plan), the
 ;;;;                      kinds and targets of its push and pop, the
-;;;;                      register its branch target reads, its traps
+;;;;                      register its branch target reads, its traps, and
+;;;;                      the discard register's new value (FL-DC: 1, 0, -1)
 ;;;;   NAME-TARGET        its branch target for a register value
-;;;;   NAME-COND-EMIT     an effect's condition read at run time, written
+;;;;   NAME-COND-EMIT     an effect's condition read at run time (for
+;;;;                      +XLE-DISCARD+ the discard register's value), written
 ;;;;                      by the host (the cover's plan, as a variant's
 ;;;;                      writes are: the host's leaves and operations)
 ;;;;
@@ -65,6 +68,7 @@
 (defconstant +xle-push+ 1)
 (defconstant +xle-pop+ 2)
 (defconstant +xle-end+ 3)
+(defconstant +xle-discard+ 4)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun xlf-rename (name form)
@@ -140,7 +144,7 @@
            (vars (mapcar #'first fields))
            (s (lambda (suffix) (gpuxl-sym name suffix)))
            (bind (lambda (body) `(let (,@fields) (declare (ignorable ,@vars)) ,@body))))
-      (destructuring-bind (&key traps branch push pop end &allow-other-keys) summary
+      (destructuring-bind (&key traps branch push pop end discard &allow-other-keys) summary
         (let ((emits nil) (info nil) (target nil))
           (flet ((cond-of (e eff)
                    (multiple-value-bind (st em) (xlf-value name isa host insn e arrays)
@@ -167,7 +171,9 @@
               (push `(,(funcall s "FL-OC") x) info) (push (cond-of (first pop) +xle-pop+) info)
               (push `(,(funcall s "FL-OK") x) info) (push (second pop) info))
             (when end
-              (push `(,(funcall s "FL-EC") x) info) (push (cond-of end +xle-end+) info)))
+              (push `(,(funcall s "FL-EC") x) info) (push (cond-of end +xle-end+) info))
+            (when discard
+              (push `(,(funcall s "FL-DC") x) info) (push (cond-of discard +xle-discard+) info)))
           (list `(,k ,(funcall bind
                                `((setf (,(funcall s "FL-KIND") x) 1
                                        (,(funcall s "FL-TRAP") x)
@@ -225,7 +231,7 @@
         ;; the instruction's summary (NAME-INFO)
         (fl-kind 0 :type u8) (fl-trap 0 :type u8) (fl-bc 0 :type s8) (fl-treg 0 :type s32)
         (fl-pc 0 :type s8) (fl-pk 0 :type u32) (fl-pt 0 :type u32) (fl-oc 0 :type s8) (fl-ok 0 :type u32)
-        (fl-ec 0 :type s8))))
+        (fl-ec 0 :type s8) (fl-dc 0 :type s8))))
 
   (defun gpuxlf-forms (name isa host tilings arrays skip decode bytes gzero)
     "-> (values forms flow): the functions of the translator NAME that read its flow (the summaries, the
@@ -254,7 +260,7 @@
             "INDEX's summary into the FL- slots: FL-KIND 0 data, 1 flow, 2 flow that is refused"
             (declare (type xl-xl x) (type s32 index) (type (unsigned-byte 64) word) (type u64 pc) (ignorable word pc))
             (setf (xl-fl-kind x) 0 (xl-fl-trap x) 0 (xl-fl-bc x) 0 (xl-fl-treg x) -1 (xl-fl-pc x) 0 (xl-fl-pk x) 0
-                  (xl-fl-pt x) 0 (xl-fl-oc x) 0 (xl-fl-ok x) 0 (xl-fl-ec x) 0)
+                  (xl-fl-pt x) 0 (xl-fl-oc x) 0 (xl-fl-ok x) 0 (xl-fl-ec x) 0 (xl-fl-dc x) 0)
             (case index
               ,@(reverse info)
               ,@(and refused `((,refused (setf (xl-fl-kind x) 2))))
@@ -400,14 +406,16 @@
             (declare (type xl-xl x) (type u32 i s n) (type s32 index) (type (unsigned-byte 64) word) (type u64 pc))
             (let* ((g (xl-guard-static word))
                    (pc-c (xl-combine g (xl-fl-pc x))) (oc (xl-combine g (xl-fl-oc x)))
-                   (bc (xl-combine g (xl-fl-bc x))) (ec (xl-combine g (xl-fl-ec x)))
+                   (bc (xl-combine g (xl-fl-bc x))) (ec (xl-combine g (xl-fl-ec x))) (dc (xl-combine g (xl-fl-dc x)))
                    (dyn (xl-dynamic x)) (cur s) (falls 1))
-              (declare (type s64 g pc-c oc bc ec) (type u8 dyn) (type u32 cur) (type u1 falls))
+              (declare (type s64 g pc-c oc bc ec dc) (type u8 dyn) (type u32 cur) (type u1 falls))
               (setf (xl-cur x) s)
               (cond ((= g -2) (xl-fail x ,+gpuxl-why-plan+) 0)
                     ((= g 0) 1)
                     ((= (xl-fl-trap x) 1) (xl-fail x ,+gpuxl-why-trap+) 0)
-                    ((or (= pc-c -2) (= oc -2) (= bc -2) (= ec -2)) (xl-fail x ,+gpuxl-why-plan+) 0)
+                    ((or (= pc-c -2) (= oc -2) (= bc -2) (= ec -2) (= dc -2)) (xl-fail x ,+gpuxl-why-plan+) 0)
+                    ;; a discard is written where its instruction ends the lane (the host's end of the block)
+                    ((and (/= dc 0) (= ec 0)) (xl-fail x ,+gpuxl-why-flow+) 0)
                     (t
                      ;; a push: a token on the stack, or (dynamic) its target a block
                      (unless (= pc-c 0)

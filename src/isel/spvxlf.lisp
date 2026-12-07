@@ -100,7 +100,9 @@
     "-> (values forms flow): the flow functions of the translator NAME (the walk's and the blocks', GPUXLF-FORMS;
      then the structure's and the fallback's), and the indexes of its flow instructions (see the header)"
     (let* ((stack (core::find-stack isa nil))
-           (size (if stack (eval (getf stack :size)) 0)))
+           (size (if stack (eval (getf stack :size)) 0))
+           (disc (gpuxl-discard-slot isa))
+           (disc-k (and disc (gpuxl-slot-index name disc))))
       (multiple-value-bind (shared flow) (gpuxlf-forms name isa host tilings arrays skip decode bytes gzero)
         (values
          (append
@@ -157,6 +159,25 @@
                     ((/= gb 0) gb)
                     ((/= cb 0) cb)
                     (t (isa.spirv::sps-const sh 4 1)))))
+
+          (defun xl-discard (x index word pc)
+            "INDEX's discard (FL-DC): the register of :role :discard set to 1 where INDEX's guard and its
+             value (not 0) hold, as the lane ends there; the fragment stage discards the fragment at the
+             end (NAME-OUTPUTS), the harness writes the register out as a slot. A stage other than the
+             fragment's has no discard: refused (+SPVXL-WHY-FLOW+)"
+            (declare (type xl-xl x) (type s32 index) (type (unsigned-byte 64) word) (type u64 pc))
+            (let ((sh (xl-sh x)) (c (xl-combine (xl-guard-static word) (xl-fl-dc x))))
+              (declare (type s64 c) (ignorable sh c))
+              ,(if disc-k
+                   `(cond ((= c 0) nil)
+                          ((and (= (isa.spirv::sps-harness sh) 0) (/= (xl-stage x) (gfx-code shade-stage fragment)))
+                           (xl-fail x ,+spvxl-why-flow+))
+                          ((= c 1) (xl-slot-store x ,disc-k (isa.spirv::sps-u32 sh 1)))
+                          (t (xl-slot-store x ,disc-k
+                                            (xl-select x (xl-cond-id x index word pc ,+xle-discard+ (xl-fl-dc x))
+                                                       (isa.spirv::sps-u32 sh 1) (xl-slot-load x ,disc-k)))))
+                   `(xl-fail x ,+spvxl-why-flow+))
+              nil))
 
           (defun xl-select (x c a b)
             "the uint id C ? A : B"
@@ -274,6 +295,7 @@
                         (index (aref (xl-i-op x) e)))
                     (declare (type u8 tm) (type u64 pc) (type (unsigned-byte 64) word) (type s32 index))
                     (unless (= tm ,+xlt-none+) (xl-info x index word pc))
+                    (when (and (/= tm ,+xlt-none+) (/= (xl-fl-dc x) 0)) (xl-discard x index word pc))
                     (let ((raw (case (aref (xl-i-eff x) e)
                                  (,+xle-branch+ (xl-fl-bc x)) (,+xle-pop+ (xl-fl-oc x)) (otherwise (xl-fl-ec x)))))
                       (declare (type s64 raw))

@@ -6,8 +6,8 @@
 ;;;; each program of RX-PROGRAMS (tests/isel/sm53rx.lisp) is translated by
 ;;;; SM53RX, its dwords written by RDNA-CO-WRITE for the processor the
 ;;;; agent names, loaded (HOST-HSA-LOAD) and dispatched on 64 invocations
-;;;; whose words are in a system-memory buffer (registers R0-R125, PR with
-;;;; PT, CC: random) with the constant banks 0 and 1 in two more (random);
+;;;; whose words are in a system-memory buffer (registers R0-R124, PR with
+;;;; PT, CC: random; KILLED 0) with the constant banks 0 and 1 in two more (random);
 ;;;; the same program runs on the SM53 interpreter for the same 64 lanes,
 ;;;; and every result word must be the interpreter's. A program the
 ;;;; translator refuses is said with its reason. Prints "SKIP: " when no GPU
@@ -50,12 +50,13 @@
     r))
 
 (defun kit-inputs ()
-  "each invocation's R0-R125 (a third of them small), PR with PT, CC; the banks' words"
+  "each invocation's R0-R124 (a third of them small), PR with PT, CC, KILLED 0; the banks' words"
   (dotimes (g +kit-n+)
-    (dotimes (r 126)
+    (dotimes (r 125)
       (setf (aref *kit-in* (+ (* g 128) r)) (if (< (ldb (byte 2 0) (kit-rnd)) 1) (ldb (byte 6 0) (kit-rnd)) (kit-rnd))))
-    (setf (aref *kit-in* (+ (* g 128) 126)) (logior #x80 (ldb (byte 7 0) (kit-rnd)))
-          (aref *kit-in* (+ (* g 128) 127)) (ldb (byte 4 0) (kit-rnd))))
+    (setf (aref *kit-in* (+ (* g 128) 125)) (logior #x80 (ldb (byte 7 0) (kit-rnd)))
+          (aref *kit-in* (+ (* g 128) 126)) (ldb (byte 4 0) (kit-rnd))
+          (aref *kit-in* (+ (* g 128) 127)) 0))
   (dotimes (bank 2)
     (dotimes (i +kit-bank-words+)
       (setf (aref isa.sm53:*sm53-cb* (+ (* bank 16384) i)) (kit-rnd))))
@@ -71,9 +72,9 @@
       (dotimes (lane 32)
         (let ((cpu (aref (isa.sm53::sm53-warp-lanes w) lane)) (g (+ (* 32 half) lane)))
           (dotimes (r 256)
-            (setf (aref (isa.sm53::sm53-r cpu) r) (if (< r 126) (aref *kit-in* (+ (* g 128) r)) 0)))
-          (setf (isa.sm53::sm53-pr cpu) (ldb (byte 8 0) (aref *kit-in* (+ (* g 128) 126)))
-                (isa.sm53::sm53-cc cpu) (ldb (byte 4 0) (aref *kit-in* (+ (* g 128) 127))))))
+            (setf (aref (isa.sm53::sm53-r cpu) r) (if (< r 125) (aref *kit-in* (+ (* g 128) r)) 0)))
+          (setf (isa.sm53::sm53-pr cpu) (ldb (byte 8 0) (aref *kit-in* (+ (* g 128) 125)))
+                (isa.sm53::sm53-cc cpu) (ldb (byte 4 0) (aref *kit-in* (+ (* g 128) 126))))))
       (isa.sm53::sm53-warp-start w #xFFFFFFFF +kit-code+ 0)
       (isa.sm53::sm53-warp-run w 10000)
       (dotimes (lane 32)
@@ -87,9 +88,10 @@
               (host-write-string " not done")
               (host-newline))
             (setq good 0))
-          (dotimes (r 126) (setf (aref *kit-want* (+ (* g 128) r)) (aref (isa.sm53::sm53-r cpu) r)))
-          (setf (aref *kit-want* (+ (* g 128) 126)) (isa.sm53::sm53-pr cpu)
-                (aref *kit-want* (+ (* g 128) 127)) (isa.sm53::sm53-cc cpu)))))
+          (dotimes (r 125) (setf (aref *kit-want* (+ (* g 128) r)) (aref (isa.sm53::sm53-r cpu) r)))
+          (setf (aref *kit-want* (+ (* g 128) 125)) (isa.sm53::sm53-pr cpu)
+                (aref *kit-want* (+ (* g 128) 126)) (isa.sm53::sm53-cc cpu)
+                (aref *kit-want* (+ (* g 128) 127)) (isa.sm53::sm53-killed cpu)))))
     good))
 
 (defun kit-dispatch (name m bytes)

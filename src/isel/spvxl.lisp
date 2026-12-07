@@ -73,7 +73,8 @@
 ;;;; The targets: (:gpr f) and (:slot s w) are stores of their variables. A
 ;;;; store to memory is refused (step 9h). An instruction that branches,
 ;;;; pushes or pops the control stack, or writes the register of :role :end
-;;;; (SM53's DONE, at EXIT) is control flow: spvxlf.lisp makes its
+;;;; (SM53's DONE, at EXIT) or of :role :discard (KILLED, at KIL) is
+;;;; control flow: spvxlf.lisp makes its
 ;;;; functions from its summary, and the walk there writes the program as
 ;;;; blocks in structured constructs (step 9d).
 ;;;;
@@ -92,7 +93,9 @@
 ;;;; The reasons a translation is refused (NAME-WHY): +SPVXL-WHY-ENCODING+
 ;;;; a word no encoding matches; +SPVXL-WHY-PLAN+ no plan for the
 ;;;; instruction or for its fields; +SPVXL-WHY-FLOW+ control flow that is
-;;;; not described (no summary: KIL, JMP) or a target outside the program;
+;;;; not described (no summary: JMP), a target outside the program, or a
+;;;; discard (the register of :role :discard, SM53's KIL) in a stage other
+;;;; than the fragment's or with no end of the lane;
 ;;;; +SPVXL-WHY-END+ a read of the end register; +SPVXL-WHY-MEMORY+ a store
 ;;;; or a window access; +SPVXL-WHY-RANGE+ an array word past the uniform
 ;;;; range; +SPVXL-WHY-OPEN+ control that runs on past word N - 1;
@@ -285,6 +288,8 @@
          (*gpuxl-slots* (remove-if (lambda (s) (or (eq (car s) 'npc) (and end (eq (car s) end))))
                                    (guest-slots isa)))
          (nslots (length *gpuxl-slots*))
+         (disc (gpuxl-discard-slot isa))
+         (disc-k (and disc (gpuxl-slot-index name disc)))
          (hregs (- 128 nslots))
          (ctrl (find-control isa nil))
          (bytes (getf ctrl :insn-bytes))
@@ -515,6 +520,27 @@
                  (isa.spirv::sps-output sh slot (isa.spirv:spv-op m OpCompositeConstruct (isa.spirv::sps-t-v4f32 sh) :new
                                                                   (aref c 0) (aref c 1) (aref c 2) (aref c 3)))))
              nil))
+
+         (defun ,(s "DISCARD-END") (x)
+           "at the end of a fragment stage whose program discards (the register of :role :discard): where
+            it is not 0, OpKill, before the outputs are written"
+           (declare (type ,(s "XL") x))
+           ,(if disc-k
+                `(let ((sh (,(s "SH") x)) (v (aref (,(s "SLOTS") x) ,disc-k)))
+                   (declare (type u32 v))
+                   (unless (= v 0)
+                     (let* ((m (isa.spirv::sps-m sh))
+                            (b (isa.spirv:spv-op m OpINotEqual (isa.spirv::sps-t-bool sh) :new
+                                                 (isa.spirv:spv-op m OpLoad (isa.spirv::sps-t-u32 sh) :new v)
+                                                 (isa.spirv::sps-u32 sh 0)))
+                            (kill (isa.spirv::spv-id m)) (kept (isa.spirv::spv-id m)))
+                       (declare (type u32 b kill kept))
+                       (isa.spirv::sps-if sh b kill kept kept)
+                       (isa.spirv::sps-label sh kill)
+                       (isa.spirv::sps-kill sh)
+                       (isa.spirv::sps-label sh kept))))
+                nil)
+           nil)
 
          (defun ,(s "ARRAY-LOAD") (x a i)
            "word I of declared array A: its bank's Uniform block, the word's component of a uvec4"
@@ -831,7 +857,7 @@
                (isa.spirv::sps-begin-function sh init)
                (when (= harness 1) (,(s "HARNESS-IO") x 0))
                (isa.spirv::sps-begin-function sh fini)
-               (if (= harness 1) (,(s "HARNESS-IO") x 1) (,(s "OUTPUTS") x)))
+               (if (= harness 1) (,(s "HARNESS-IO") x 1) (progn (,(s "DISCARD-END") x) (,(s "OUTPUTS") x))))
              (when (= (,(s "FLOATS") x) 0)
                (setf (isa.spirv::sps-nan-preserve sh) 0 (isa.spirv::sps-denorm sh) 0 (isa.spirv::sps-fma sh) 0
                      (,(s "MODES-MISSING") x) 0))

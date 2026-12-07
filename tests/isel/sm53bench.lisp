@@ -12,7 +12,7 @@
 ;;;; back: the ROCm host's sweep against SPIR-V's structured loop). Each is
 ;;;; translated by the SPIR-V path (SM53XL) into NAME.spv and by the ROCm
 ;;;; host's (SM53RX)
-;;;; into NAME.co, and run on the interpreter for 64 invocations (R0-R125,
+;;;; into NAME.co, and run on the interpreter for 64 invocations (R0-R124,
 ;;;; PR with PT and CC random; the banks 0 and 1 random): NAME.in, NAME.want,
 ;;;; NAME.u0, NAME.u1, as tests/isel/sm53rdnagpu.lisp writes them. The runners'
 ;;;; --bench (hsarun.c, gpurun.c) repeat those 64 invocations up to the
@@ -95,10 +95,10 @@
     (map nil (lambda (w) (dotimes (b 4) (write-byte (ldb (byte 8 (* 8 b)) w) f))) words)))
 
 (defun rb-inputs ()
-  "64 invocations' input words: R0-R125 random (a third small), PR with PT, CC"
+  "64 invocations' input words: R0-R124 random (a third small), PR with PT, CC, KILLED 0"
   (loop repeat 64
-        collect (append (loop for r below 126 collect (if (= (rb-pick 3) 0) (rb-rnd 6) (rb-rnd 32)))
-                        (list (logior #x80 (rb-rnd 7)) (rb-rnd 4)))))
+        collect (append (loop for r below 125 collect (if (= (rb-pick 3) 0) (rb-rnd 6) (rb-rnd 32)))
+                        (list (logior #x80 (rb-rnd 7)) (rb-rnd 4) 0))))
 
 (defun rb-run (words inputs)
   "WORDS on the interpreter for each of INPUTS -> the 128 words each leaves"
@@ -108,8 +108,8 @@
     (loop for base from 0 below 64 by 32
           do (dotimes (lane 32)
                (let ((cpu (aref (isa.sm53::sm53-warp-lanes w) lane)) (in (nth (+ base lane) inputs)))
-                 (dotimes (r 256) (setf (aref (isa.sm53::sm53-r cpu) r) (if (< r 126) (nth r in) 0)))
-                 (setf (isa.sm53::sm53-pr cpu) (nth 126 in) (isa.sm53::sm53-cc cpu) (nth 127 in))))
+                 (dotimes (r 256) (setf (aref (isa.sm53::sm53-r cpu) r) (if (< r 125) (nth r in) 0)))
+                 (setf (isa.sm53::sm53-pr cpu) (nth 125 in) (isa.sm53::sm53-cc cpu) (nth 126 in))))
              (isa.sm53::sm53-warp-start w #xFFFFFFFF code 0)
              (isa.sm53::sm53-warp-run w 100000000)
              (dotimes (lane 32)
@@ -117,8 +117,8 @@
                  (unless (and (= (isa.sm53::sm53-warp-exc w) 0) (= (isa.sm53::sm53-done cpu) 1))
                    (error "the interpreter stopped: exc ~D, lane ~D done ~D" (isa.sm53::sm53-warp-exc w) lane
                           (isa.sm53::sm53-done cpu)))
-                 (push (append (loop for r below 126 collect (aref (isa.sm53::sm53-r cpu) r))
-                               (list (isa.sm53::sm53-pr cpu) (isa.sm53::sm53-cc cpu)))
+                 (push (append (loop for r below 125 collect (aref (isa.sm53::sm53-r cpu) r))
+                               (list (isa.sm53::sm53-pr cpu) (isa.sm53::sm53-cc cpu) (isa.sm53::sm53-killed cpu)))
                        out))))
     (reverse out)))
 

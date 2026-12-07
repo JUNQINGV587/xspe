@@ -140,6 +140,8 @@
   (cc :width 4 :role :flags :slot sm53-cc :fields ((zf 0) (sf 1) (cf 2) (of 3)))
   ;; 1 after EXIT or KIL: the lane runs no more (a translator stops there)
   (done :width 1 :role :end :slot sm53-done)
+  ;; 1 after KIL: the fragment is discarded (a translator's stage discards it at the end)
+  (killed :width 1 :role :discard :slot sm53-killed)
   ;; the attribute spaces (io.lisp): word a/4 of each, so that a front reads ALD, AST and IPA as
   ;; reads and writes of a file (a translator maps the words onto its stage's interface)
   (ain :count 256 :width 32 :slot sm53-ain)

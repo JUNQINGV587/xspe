@@ -8,12 +8,13 @@
 ;;;; runs on past the last word and no EXIT before the last word (open), a
 ;;;; constant word past the uniform range, an instruction with no plan for
 ;;;; its fields, a float instruction with no plan under mle's policy (MUFU,
-;;;; an approximation; FFMA in a directed rounding, step 9's Q3), KIL and
-;;;; JMP (flow: not described), a BRX whose register comes from the inputs
+;;;; an approximation; FFMA in a directed rounding, step 9's Q3), JMP
+;;;; (flow: not described), a BRX whose register comes from the inputs
 ;;;; (brx), a SYNC with no token and a push past the stack's size (crs), a
 ;;;; target from a constant buffer (trap), and a word that no encoding
-;;;; matches. Then SM53XLA's programs (hle's policy), and SM53XLF's (the
-;;;; fused hosts: FFMA as OpFmaKHR). Prints each module's
+;;;; matches. Then KIL's programs in the harness, as a vertex stage (refused:
+;;;; flow) and as a fragment stage (HARNESS 4), SM53XLA's programs (hle's
+;;;; policy), and SM53XLF's (the fused hosts: FFMA as OpFmaKHR). Prints each module's
 ;;;; word count, why it failed (0: it did not) and at which word, the float
 ;;;; environment it took (ENV, its place in the host list), if it has float
 ;;;; instructions (FLOATS), how many instructions it relaxed (RELAXED),
@@ -25,8 +26,8 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun low-xl-programs ()
-    "(name harness . items): the tests' programs, then the refused ones, then SM53XLA's (harness 2), then
-     SM53XLF's (harness 3)"
+    "(name harness . items): the tests' programs, then the refused ones, then KIL's (in the harness, as a
+     vertex stage and as a fragment stage: harness 4), then SM53XLA's (harness 2), then SM53XLF's (harness 3)"
     (append (mapcar (lambda (p) (list* (car p) 1 (cdr p))) (xl-programs))
             (mapcar (lambda (p) (list* (concatenate 'string (car p) "-stage") 0 (cdr p))) (xl-programs))
             (list (list* "flow" 1 '((mov32i :rd 1 :imm32 1) (bra :target 8) (exit)))
@@ -36,12 +37,15 @@
                   (list* "plan" 1 '((iadd-r :rd 1 :ra 2 :rb 3 :x 1) (exit)))
                   (list* "mufu-exact" 1 '((mufu :rd 1 :ra 2 :fn 3) (exit)))
                   (list* "ffma-rz" 1 '((ffma-r :rd 1 :ra 2 :rb 3 :rc 4 :rnd 3) (exit)))
-                  (list* "kil" 1 '((kil) (exit)))
                   (list* "jmp" 1 '((jmp :addr 0) (exit)))
                   (list* "brx-unknown" 1 '(:s (brx :ra 9 :target (:to :s)) (exit)))
                   (list* "crs" 1 '((sync) (exit)))
                   (list* "crs-deep" 1 (append (loop repeat 17 collect '(ssy :target (:to :e))) '(:e (exit))))
                   (list* "trap" 1 '((bra :target 0 :cbuf-form 1) (exit))))
+            (loop for p in (xlk-programs)
+                  collect (list* (car p) 1 (cdr p))
+                  collect (list* (concatenate 'string (car p) "-stage") 0 (cdr p))
+                  collect (list* (concatenate 'string (car p) "-fragment") 4 (cdr p)))
             (mapcar (lambda (p) (list* (car p) 2 (cdr p))) (xla-programs))
             (mapcar (lambda (p) (list* (car p) 3 (cdr p))) (xlf-programs))))
   (defun low-xl-words ()
@@ -93,7 +97,8 @@
 
 (defun low-xl-run (name at n harness)
   "the program of N words from word AT of *LOW-XL-WORDS*, translated: by SM53XL in the harness
-   (HARNESS 1) or as a stage (0), by SM53XLA in the harness (2), by SM53XLF in the harness (3)"
+   (HARNESS 1) or as a stage (0, a vertex stage; 4, a fragment stage), by SM53XLA in the harness (2), by
+   SM53XLF in the harness (3)"
   (declare (type u32 at n harness))
   (cond
     ((= harness 2)
@@ -111,7 +116,9 @@
     (t
       (let ((x *low-xl*))
         (dotimes (i n) (setf (aref (sm53xl-code x) i) (aref *low-xl-words* (+ at i))))
-        (let ((m (sm53xl-translate x n 0 harness)))
+        (setf (sm53xl-stage x) (if (= harness 4) (gfx-code shade-stage fragment) (gfx-code shade-stage vertex)))
+        (let ((m (sm53xl-translate x n 0 (if (= harness 1) 1 0))))
+          (setf (sm53xl-stage x) (gfx-code shade-stage vertex))
           (low-xl-report name m (sm53xl-words x) (sm53xl-why x) (sm53xl-fail-pc x) (sm53xl-env x)
                          (sm53xl-floats x) (sm53xl-relaxed x) (sm53xl-fallback x)))))))
 

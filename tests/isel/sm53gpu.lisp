@@ -4,9 +4,10 @@
 ;;;; The programs of sm53xl.lisp, each translated by the generated
 ;;;; translator (src/isel/spvxl.lisp) in the harness mode (a compute shader
 ;;;; on a storage buffer) and run on the interpreter (src/isa/sm53, two warps
-;;;; of 32 lanes) for 64 invocations. Each invocation has 256 words: R0-R125,
-;;;; PR and CC in words 0-127 (random; PR with PT set, as the hardware keeps
-;;;; it), what the interpreter leaves in them in words 128-255.
+;;;; of 32 lanes) for 64 invocations. Each invocation has 256 words: R0-R124,
+;;;; PR, CC and KILLED in words 0-127 (random; PR with PT set, as the
+;;;; hardware keeps it; KILLED 0, as a lane starts), what the interpreter
+;;;; leaves in them in words 128-255.
 ;;;; tests/isel/gpurun.c (rsxgpu.cmake's runner) runs the modules on the
 ;;;; device and compares the words bit for bit (ABS -1). The constant banks 0
 ;;;; and 1 are random, their first 16 KiB in NAME.u0 and NAME.u1 (set 1,
@@ -17,7 +18,9 @@
 ;;;; (hle's float policy) run the same way: MUFU at its special values, where
 ;;;; the device's GLSL.std.450 functions are exact [GLSL450R17] (LG2(0) =
 ;;;; -inf), and FFMA as the rounded product, then the rounded sum, on
-;;;; products that are exact. SM53XLF's programs (the fused hosts) are FFMA
+;;;; products that are exact. KIL's programs (XLK-PROGRAMS) end some lanes
+;;;; with KILLED set, which the harness writes out; for spirv-val their
+;;;; stage is a fragment stage, whose end discards (OpKill). SM53XLF's programs (the fused hosts) are FFMA
 ;;;; as OpFmaKHR on the random inputs, bit for bit; gpurun runs them where
 ;;;; the device has shaderFmaFloat32 [SPVFMA]. The control flow programs diverge: each lane takes its branches
 ;;;; from its own random inputs, as the lanes of a warp do in the interpreter.
@@ -49,10 +52,11 @@
     (map nil (lambda (w) (dotimes (b 4) (write-byte (ldb (byte 8 (* 8 b)) w) f))) words)))
 
 (defun xg-inputs ()
-  "64 invocations' input words: R0-R125 random (a few small, for the shifts and compares), PR with PT, CC"
+  "64 invocations' input words: R0-R124 random (a few small, for the shifts and compares), PR with PT, CC,
+   KILLED 0"
   (loop for g below +xg-n+
-        collect (append (loop for r below 126 collect (if (< (xg-rnd 3) 2) (xg-rnd 6) (xg-rnd 32)))
-                        (list (logior #x80 (xg-rnd 7)) (xg-rnd 4)))))
+        collect (append (loop for r below 125 collect (if (< (xg-rnd 3) 2) (xg-rnd 6) (xg-rnd 32)))
+                        (list (logior #x80 (xg-rnd 7)) (xg-rnd 4) 0))))
 
 (defun xg-run (words inputs)
   "WORDS on the interpreter for each of INPUTS -> the 128 words each leaves"
@@ -62,8 +66,8 @@
     (loop for base from 0 below +xg-n+ by 32
           do (dotimes (lane 32)
                (let ((cpu (aref (isa.sm53::sm53-warp-lanes w) lane)) (in (nth (+ base lane) inputs)))
-                 (dotimes (r 256) (setf (aref (isa.sm53::sm53-r cpu) r) (if (< r 126) (nth r in) 0)))
-                 (setf (isa.sm53::sm53-pr cpu) (nth 126 in) (isa.sm53::sm53-cc cpu) (nth 127 in))))
+                 (dotimes (r 256) (setf (aref (isa.sm53::sm53-r cpu) r) (if (< r 125) (nth r in) 0)))
+                 (setf (isa.sm53::sm53-pr cpu) (nth 125 in) (isa.sm53::sm53-cc cpu) (nth 126 in))))
              (isa.sm53::sm53-warp-start w #xFFFFFFFF code 0)
              (isa.sm53::sm53-warp-run w 10000)
              (dotimes (lane 32)
@@ -71,8 +75,8 @@
                  (unless (and (= (isa.sm53::sm53-warp-exc w) 0) (= (isa.sm53::sm53-done cpu) 1))
                    (error "the interpreter stopped: exc ~D, lane ~D done ~D" (isa.sm53::sm53-warp-exc w) lane
                           (isa.sm53::sm53-done cpu)))
-                 (push (append (loop for r below 126 collect (aref (isa.sm53::sm53-r cpu) r))
-                               (list (isa.sm53::sm53-pr cpu) (isa.sm53::sm53-cc cpu)))
+                 (push (append (loop for r below 125 collect (aref (isa.sm53::sm53-r cpu) r))
+                               (list (isa.sm53::sm53-pr cpu) (isa.sm53::sm53-cc cpu) (isa.sm53::sm53-killed cpu)))
                        out))))
     (reverse out)))
 
@@ -103,10 +107,11 @@
     (:fma (setf (sm53xlf-reconverge *xg-xf*) on))
     (t (setf (sm53xla-reconverge *xg-xa*) on))))
 
-(defun xg-case (name items &optional any)
-  "translate ITEMS' program from word 0 in the harness (by SM53XLA when ANY, by SM53XLF when ANY is :fma),
-   run it on the interpreter, write the case"
-  (let ((words (xl-program items)))
+(defun xg-case (name items &optional kind)
+  "translate ITEMS' program from word 0 in the harness (by SM53XLA when KIND is t, by SM53XLF when it is :fma,
+   by SM53XL else; :kil a KIL program, whose stage for spirv-val is a fragment stage), run it on the
+   interpreter, write the case"
+  (let ((words (xl-program items)) (any (if (eq kind :kil) nil kind)))
     (loop for word in words for i from 0
           do (setf (aref (case any ((nil) (sm53xl-code *xg-x*)) (:fma (sm53xlf-code *xg-xf*)) (t (sm53xla-code *xg-xa*)))
                          i)
@@ -117,6 +122,7 @@
       (format t "~A: ~D words~%" name (length out)))
     ;; for spirv-val, the module of the stage with no harness too
     (when (boundp '*usseval-dir*)
+      (when (eq kind :kil) (setf (sm53xl-stage *xg-x*) (gfx-code shade-stage fragment)))
       (multiple-value-bind (out why) (xg-translate any (length words) 0)
         (unless out (error "~A: not translated as a stage: why ~D" name why))
         (xg-write (concatenate 'string name "-stage") "spv" out))
@@ -124,7 +130,8 @@
       (multiple-value-bind (out why) (xg-translate any (length words) 0)
         (xg-reconverge any 0)
         (unless out (error "~A: not translated with reconvergence: why ~D" name why))
-        (xg-write (concatenate 'string name "-reconverge") "spv" out)))
+        (xg-write (concatenate 'string name "-reconverge") "spv" out))
+      (setf (sm53xl-stage *xg-x*) (gfx-code shade-stage vertex)))
     ;; banks 0 and 1: random words, the same in the interpreter's banks and the uniform buffers
     (dotimes (bank 2)
       (dotimes (i +xg-bank-words+) (setf (aref isa.sm53:*sm53-cb* (+ (* bank 16384) i)) (xg-rnd 32)))
@@ -136,6 +143,7 @@
     (push (format nil "~A ~D ~8,'0X -1 0" name +xg-n+ #xFFFFFFFF) *xg-cases*)))
 
 (dolist (p (xl-programs)) (xg-case (car p) (cdr p)))
+(dolist (p (xlk-programs)) (xg-case (car p) (cdr p) :kil))
 (dolist (p (xla-programs)) (xg-case (car p) (cdr p) t))
 (dolist (p (xlf-programs)) (xg-case (car p) (cdr p) :fma))
 

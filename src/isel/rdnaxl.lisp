@@ -611,6 +611,8 @@
                (setf (,(s "VNEXT") x) (,(s "VBASE") x) (,(s "SNEXT") x) ,+rdnaxl-stemp0+
                      (,(s "PC") x) e (,(s "OP") x) index)
                (unless (= tm ,+xlt-none+) (,(s "INFO") x index word pc))
+               ;; a discard (the register of :role :discard, SM53's KIL): this host writes none yet
+               (when (and (/= tm ,+xlt-none+) (/= (,(s "FL-DC") x) 0)) (,(s "FAIL") x ,+gpuxl-why-flow+))
                (let ((raw (case (aref (,(s "I-EFF") x) e)
                             (,+xle-branch+ (,(s "FL-BC") x)) (,+xle-pop+ (,(s "FL-OC") x)) (otherwise (,(s "FL-EC") x)))))
                  (declare (type s64 raw))
