@@ -19,7 +19,7 @@ if(TARGET ${XSPE_PREFIX} AND XSPE_MACHINE STREQUAL "ps3")
         COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> -P ${hle_tests}/watchcli.cmake)
     # the scheduler a run picks: host threads, or with --deterministic the deterministic one
     add_test(NAME kit_threads
-        COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> -DHOST=${XSPE_THREADS_HOST}
+        COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> -DHOST=${XSPE_THREADS_HOST} -DMODE=${XSPE_MODE}
             -P ${hle_tests}/threadsopt.cmake)
 endif()
 

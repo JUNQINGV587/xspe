@@ -6,11 +6,14 @@
 # either way. On host threads --watch and --load-state, which need the
 # deterministic scheduler, are refused naming the option (exit 2); with
 # --deterministic, or in a build without host threads, they are not.
-# cmake -DKIT=<kit> -DHOST=ON|OFF -P threadsopt.cmake
+# cmake -DKIT=<kit> -DHOST=ON|OFF -DMODE=<the build's XSPE_MODE> -P threadsopt.cmake
 # (the line's CPU part, between the mode and the time, is kitopts.cmake's)
-set(said_host "^run: machine ps3, mode hle; cpu [^;]+; time paced; guest threads on host threads\n")
-set(said_det "^run: machine ps3, mode hle; cpu [^;]+; time deterministic; guest threads on the deterministic scheduler\n")
-set(said_none "^run: machine ps3, mode hle; cpu [^;]+; time paced; guest threads on the deterministic scheduler\n")
+if(NOT MODE MATCHES "^(hle|mle|lle)$")
+    message(FATAL_ERROR "threadsopt.cmake: MODE '${MODE}' is none of hle, mle and lle: give the build's XSPE_MODE")
+endif()
+set(said_host "^run: machine ps3, mode ${MODE}; cpu [^;]+; time paced; guest threads on host threads\n")
+set(said_det "^run: machine ps3, mode ${MODE}; cpu [^;]+; time deterministic; guest threads on the deterministic scheduler\n")
+set(said_none "^run: machine ps3, mode ${MODE}; cpu [^;]+; time paced; guest threads on the deterministic scheduler\n")
 foreach(case "none" "--deterministic")
     if(case STREQUAL "none")
         set(args "")
