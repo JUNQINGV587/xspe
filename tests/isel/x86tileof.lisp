@@ -28,3 +28,16 @@
     (format t "a list made again with a second tile of one operation: a new table: ~:[no~;yes~], the first tile found: ~:[no~;yes~]~%"
             (progn (x86-tile-of vop) (not (eq old (cdr *x86-tiles-by-op*))))
             (eq (x86-tile-of vop) (search-tile vop)))))
+;; a float tile's operands are those its body reads, as its lane tiles read them: a plan made through the lane
+;; tiles has one operand each, and the emitter finds each of the form's operands by its place among them (an EVEX
+;; form writes its lanes into its write-only destination one by one, which is no read of it)
+(format t "float tiles whose operands are not those their body and lane tiles read: ~S~%"
+        (loop for tl in (x86-float-tiles)
+              for form = (find (getf tl :op) (isa.x86:x86-form-list) :key #'isa.x86:x86f-name)
+              ;; the compare tiles take their predicate as an immediate, the lane tiles' third operand
+              when (and form (every (lambda (k) (eq k :v128)) (getf tl :okinds))
+                        (not (and (equal (getf tl :params)
+                                         (loop for o in (isa.x86:x86f-operands form)
+                                               when (mentions-p (getf tl :body) (list (first o))) collect (first o)))
+                                  (equal (getf tl :params) (second (first (getf tl :lanes)))))))
+                collect (getf tl :op)))

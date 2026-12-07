@@ -2,4 +2,5 @@
 an operation no tile has: NIL
 the same list again, the same table: yes
 a list made again with a second tile of one operation: a new table: yes, the first tile found: yes
+float tiles whose operands are not those their body and lane tiles read: NIL
 [exit 0]

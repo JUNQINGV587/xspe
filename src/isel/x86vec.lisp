@@ -475,15 +475,21 @@
                                                                   params)))))
                         (when lanes
                           (let* ((dest (find-if (lambda (o) (member (fifth o) '(:w :rw))) ops))
-                                 (env (catch 'not-lanes (x86-dag-run forms (mapcar (lambda (o) (cons (first o) (first o))) ops))))
-                                 (params (remove-if-not (lambda (o) (and (x86-vec-operand-p o) (mentions-p (cdr (assoc (first dest) env)) (list (first o))))) ops)))
+                                 ;; a write-only operand holds nothing the form reads: 0, so that a result
+                                 ;; written lane by lane into it (an EVEX form's) names none of it
+                                 (env (catch 'not-lanes
+                                        (x86-dag-run forms (mapcar (lambda (o) (cons (first o) (if (eq (fifth o) :w) 0 (first o))))
+                                                                   ops))))
+                                 ;; a lane map of a sum, difference, product or quotient: each lane x86's
+                                 ;; exact value, NaNs included, which a plan through its lane tiles is
+                                 (body (and env (x86-exact-v128-body lanes (cdr (assoc (first dest) env)))))
+                                 ;; the operands the body reads, which a plan through the lane tiles passes
+                                 (params (remove-if-not (lambda (o) (and (x86-vec-operand-p o) (mentions-p body (list (first o)))))
+                                                        ops)))
                             (when env
                               (push (list :op (isa.x86:x86f-name f) :rkind :v128
                                           :params (mapcar #'first params) :okinds (mapcar (constantly :v128) params)
-                                          ;; a lane map of a sum, difference, product or quotient: each lane x86's
-                                          ;; exact value, NaNs included, which a plan through its lane tiles is
-                                          :body (x86-exact-v128-body lanes (cdr (assoc (first dest) env)))
-                                          :lanes lanes :finite t)
+                                          :body body :lanes lanes :finite t)
                                     out))))))))))))
 
   ;; ---- scalar float tiles ---------------------------------------------------------
