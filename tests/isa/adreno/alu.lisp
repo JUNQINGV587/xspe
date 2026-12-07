@@ -6,8 +6,8 @@
 ;;;; through the instructions emit_alu writes (alumap.lisp):
 ;;;;   values arithmetic fixes: the modifiers as ir3_evaluate_src_mods has them, (sat), the compares, the
 ;;;;   shifts' amounts, the conversions' rounding, (undefined w) where NIR has poison;
-;;;;   Mesa's two ways of writing an operation (the instruction, and what emit_alu writes for a shared
-;;;;   destination) give one value;
+;;;;   every way Mesa writes an operation on a chip like the model (the instruction, what emit_alu writes for
+;;;;   a shared destination, the dot products with dp4acc and with dp2acc) gives one value;
 ;;;;   ir3_nir_imul.py's 32-bit product from madsh.m16 and mull.u is the product; emit_alu's 32-bit bit
 ;;;;   count and its find_lsb are the count and the lowest bit's index.
 ;;;; NIR's constant folding judges the rest (alujudge.lisp, REGEN mode).
@@ -97,6 +97,10 @@
 (at-value "imadsh_mix16" 32 #x00010003 #x00050007 #x00000001) ; (3 * 5 << 16) + 1
 (at-value "shrm_ir3" 32 #x12345678 8 #x0000FFFF)
 (at-value "shlg_ir3" 16 #x1234 4 #x000F)
+(at-value "udot_4x8_uadd" 32 #x01020304 #x05060708 1)   ; 4*8 + 3*7 + 2*6 + 1*5 + 1
+(at-value "sudot_4x8_iadd" 32 #x000000FF #x000000FF 0)  ; -1 * 255
+(at-value "udot_4x8_uadd_sat" 32 #xFFFFFFFF #xFFFFFFFF #xFFFFFFFF)
+(at-value "sudot_4x8_iadd_sat" 32 #x80808080 #xFFFFFFFF #x80000000)
 (format t "conversions~%")
 (at-value "f2f16_rtne" 32 #x3EFFFFFF)            ; just under 0.5: to nearest 0.5
 (at-value "f2f16_rtz" 32 #x3EFFFFFF)             ; toward zero: the half under 0.5
@@ -151,20 +155,33 @@
         (at-next)
         (logior (logand (at-next) #x807FFFFF) (ash (+ 120 (mod (ash r -27) 16)) 23)))))
 
-(dolist (op '("fmad" "iadd3" "imad24_ir3" "imadsh_mix16"))
-  (let ((same 0) (n 0))
-    (dolist (w (if (member op '("fmad" "iadd3") :test #'string=) '(32 16) '(32)))
-      (dotimes (i 2000)
-        (let* ((mask (1- (ash 1 w)))
-               (srcs (if (string= op "fmad")
-                         (if (= w 32) (list (at-float32) (at-float32) (at-float32))
-                             (list (logand (at-next) mask) (logand (at-next) mask) (logand (at-next) mask)))
-                         (list (logand (at-next) mask) (logand (at-next) mask) (logand (at-next) mask))))
-               (a (apply (alu-function op w) srcs))
-               (b (apply (alu-function op w *alu-map-shared*) srcs)))
-          (incf n)
-          (if (= a b) (incf same) (format t "~A at ~D bits of~{ ~X~}: ~X as the instruction, ~X as the scalar ALU's~%" op w srcs a b)))))
-    (format t "~A: the instruction and the scalar ALU's expansion give one value on ~D of ~D operands~%" op same n)))
+(defun at-int32 ()
+  "a 32-bit pattern: one time in four within 2^17 of 0, 2^31 or 2^32, where sums saturate"
+  (let ((r (at-next)))
+    (if (= (logand r 3) 0)
+        (ldb (byte 32 0) (+ (nth (logand (ash r -2) 3) '(0 #x7FFFFFFF #x80000000 #xFFFFFFFF))
+                            (- (logand (ash r -4) #x3FFFF) #x20000)))
+        (at-next))))
+
+;; every operation more than one way writes: each way's value on the same operands
+(let ((ops nil))
+  (dolist (way (alu-ways))
+    (dolist (e (second way)) (pushnew (first e) ops :test #'string=)))
+  (dolist (op (sort ops #'string<))
+    (let ((ways (alu-ways-of op)) (same 0) (n 0))
+      (when (cdr ways)
+        (dolist (w (if (member op '("fmad" "iadd3") :test #'string=) '(32 16) '(32)))
+          (dotimes (i 2000)
+            (let* ((mask (1- (ash 1 w)))
+                   (srcs (if (and (string= op "fmad") (= w 32))
+                             (list (at-float32) (at-float32) (at-float32))
+                             (list (logand (at-int32) mask) (logand (at-int32) mask) (logand (at-int32) mask))))
+                   (vs (mapcar (lambda (way) (apply (alu-function op w (second way)) srcs)) ways)))
+              (incf n)
+              (if (every (lambda (v) (= v (first vs))) vs)
+                  (incf same)
+                  (format t "~A at ~D bits of~{ ~X~}:~{ ~X~}~%" op w srcs vs)))))
+        (format t "~A, ~{~A~^; ~}: one value on ~D of ~D operands~%" op (mapcar #'first ways) same n)))))
 
 (let ((imul 0) (count 0) (lsb 0) (n 4000))
   (dotimes (i n)

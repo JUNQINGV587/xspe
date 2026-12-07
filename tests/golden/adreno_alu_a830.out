@@ -87,6 +87,8 @@ model a830, 16-bit denormals kept
   shlg at 16 bits, sources' modifiers -, -, -: shlg_ir3
   andg at 32 bits, sources' modifiers -, -, -: andg_ir3
   andg at 16 bits, sources' modifiers -, -, -: andg_ir3
+  dp4acc at 32 bits, sources' modifiers -, -, -: udot_4x8_uadd, sudot_4x8_iadd, sdot_4x8_iadd, and with (sat) their _sat
+  dp2acc at 32 bits, sources' modifiers -, -, -: udot_4x8_uadd and sudot_4x8_iadd as two dp2acc, .low then .high
   rcp at 32 bits, sources' modifiers -: frcp
   rcp at 16 bits, sources' modifiers -: frcp
   rsq at 32 bits, sources' modifiers -: frsq
@@ -101,7 +103,7 @@ model a830, 16-bit denormals kept
   sin at 16 bits, sources' modifiers -: fsin at 16 bits
   cos at 32 bits, sources' modifiers -: fcos
   cos at 16 bits, sources' modifiers -: fcos at 16 bits
-102 semantics of 61 instructions; not on this model's generation: none
+104 semantics of 63 instructions; not on this model's generation: dp2acc
   cov f32 to f16: f2f16_rtne, f2f16_rtz
   cov f16 to f32: f2f32
   cov f16 to u16: f2u16
@@ -158,10 +160,9 @@ model a830, 16-bit denormals kept
   no semantics, mad.f32.mul2: Mesa's compiler never emits it: no fact to write it from
   no semantics, mad.f16.div2: Mesa's compiler never emits it: no fact to write it from
   no semantics, mad.f32.div2: Mesa's compiler never emits it: no fact to write it from
-  no semantics, dp4acc: the 8-bit dot products: emit_alu's reading (signedness, packing, the unsigned (sat) that does not work) is still to write
   no semantics, wmm: Mesa's compiler never emits it: no fact to write it from
   no semantics, wmm.accu: Mesa's compiler never emits it: no fact to write it from
-28 cat2, cat3 and cat4 instructions of the model without one
+27 cat2, cat3 and cat4 instructions of the model without one
 floats
   fsub at 32 bits of 3F800000 40000000: BF800000
   fsub at 16 bits of 3C00 4000: BC00
@@ -217,6 +218,10 @@ integers
   imadsh_mix16 at 32 bits of 10003 50007 1: F0001
   shrm_ir3 at 32 bits of 12345678 8 FFFF: 3456
   shlg_ir3 at 16 bits of 1234 4 F: 234F
+  udot_4x8_uadd at 32 bits of 1020304 5060708 1: 47
+  sudot_4x8_iadd at 32 bits of FF FF 0: FFFFFF01
+  udot_4x8_uadd_sat at 32 bits of FFFFFFFF FFFFFFFF FFFFFFFF: FFFFFFFF
+  sudot_4x8_iadd_sat at 32 bits of 80808080 FFFFFFFF 80000000: 80000000
 conversions
   f2f16_rtne at 32 bits of 3EFFFFFF: 3800
   f2f16_rtz at 32 bits of 3EFFFFFF: 37FF
@@ -248,9 +253,9 @@ modifiers
   bnot of FF at 16 bits: FF00
   bnot of 0 at 32 bits: FFFFFFFF
   fabs and fneg of 3F800000: BF800000; sabs and sneg of 5: FFFFFFFB
-fmad: the instruction and the scalar ALU's expansion give one value on 4000 of 4000 operands
-iadd3: the instruction and the scalar ALU's expansion give one value on 4000 of 4000 operands
-imad24_ir3: the instruction and the scalar ALU's expansion give one value on 2000 of 2000 operands
-imadsh_mix16: the instruction and the scalar ALU's expansion give one value on 2000 of 2000 operands
+fmad, as emit_alu writes it; for a shared destination: one value on 4000 of 4000 operands
+iadd3, as emit_alu writes it; for a shared destination: one value on 4000 of 4000 operands
+imad24_ir3, as emit_alu writes it; for a shared destination: one value on 2000 of 2000 operands
+imadsh_mix16, as emit_alu writes it; for a shared destination: one value on 2000 of 2000 operands
 ir3_nir_imul.py's product (madsh.m16, madsh.m16, mull.u) is a * b modulo 2^32 on 4000 of 4000; emit_alu's 32-bit bit count is the count on 4000, its find_lsb the lowest bit's index on 4000
 [exit 0]

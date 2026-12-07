@@ -12,6 +12,7 @@
 ;;;;   (ir3-sat)        the (sat) flag, 0 or 1
 ;;;;   (ir3-cond)       a compare's condition, the #cond enum's value (lt le gt ge eq ne: 0 to 5)
 ;;;;   (ir3-round)      a conversion's rounding, the #round enum's value
+;;;;   (ir3-sign), (ir3-pack)   a dot product's SRC_SIGN (#signedness) and SRC_PACK (#8bitvec2pack), 0 or 1
 ;;;;
 ;;;; Qualcomm documents none of this. The facts are Mesa's ([MESAFD], MIT): its ir3 compiler turns each NIR
 ;;;; operation into the instruction that computes it (ir3_compiler_nir.c's emit_alu and create_cov), so an
@@ -148,15 +149,16 @@
                      (t (cons (walk (car x)) (walk (cdr x)))))))
       (walk body)))
 
-  (defun ir3-sem-form (sem &key (srcs '(s0 s1 s2)) mods (sat 0) (cond 0) (round 0))
-    "SEM's value as a form: (ir3-s i) is the i-th of SRCS under the i-th of MODS, (ir3-sat), (ir3-cond) and
-     (ir3-round) the forms given"
+  (defun ir3-sem-form (sem &key (srcs '(s0 s1 s2)) mods (sat 0) (cond 0) (round 0) (sign 0) (pack 0))
+    "SEM's value as a form: (ir3-s i) is the i-th of SRCS under the i-th of MODS, (ir3-sat), (ir3-cond),
+     (ir3-round), (ir3-sign) and (ir3-pack) the forms given"
     (ir3-subst-state
      (ir3s-body sem)
      (append (loop for allowed in (ir3s-mods sem) for i from 0
                    collect (cons `(ir3-s ,i)
                                  (ir3-apply-mods (ir3s-name sem) (ir3s-width sem) allowed (nth i mods) (nth i srcs))))
-             `(((ir3-sat) . ,sat) ((ir3-cond) . ,cond) ((ir3-round) . ,round)))))
+             `(((ir3-sat) . ,sat) ((ir3-cond) . ,cond) ((ir3-round) . ,round) ((ir3-sign) . ,sign)
+               ((ir3-pack) . ,pack)))))
 
   (defparameter *ir3-types*
     '(("f16" 16 :float) ("f32" 32 :float) ("u16" 16 :unsigned) ("u32" 32 :unsigned) ("s16" 16 :signed)
@@ -410,6 +412,43 @@
 (defir3sem "andg" (32 16) :none "andg_ir3"
   (logior (logand (ir3-s 0) (ir3-s 1)) (ir3-s 2)))
 
+;;; The 8-bit dot products (emit_alu_dot_4x8_as_dp4acc, _as_dp2acc): the first two sources are four bytes
+;;; each, the third the sum they are added to. SRC_SIGN says how the first source's bytes are read ("the LHS
+;;; signedness attribute": .unsigned, or .mixed for signed); the second's are unsigned.
+
+(defmacro ir3-dot8 (a b from count a-signed b-signed)
+  "the sum of the products of bytes FROM to FROM + COUNT - 1 of A and B, each read signed where its flag is 1"
+  (let ((x (gensym "X")) (y (gensym "Y")))
+    `(let ((,x ,a) (,y ,b))
+       (+ ,@(loop for k from from below (+ from count)
+                  collect `(* (if (= ,a-signed 1) (sext 8 (ash ,x ,(* -8 k))) (wrap 8 (ash ,x ,(* -8 k))))
+                              (if (= ,b-signed 1) (sext 8 (ash ,y ,(* -8 k))) (wrap 8 (ash ,y ,(* -8 k))))))))))
+
+;; dp4acc on a chip Mesa calls compliant (has_compliant_dp4acc, the a7xx gen 3 on): SRC_PACK is there "the
+;; RHS signedness attribute" (.high: the second source's bytes signed, OpSDot), and (sat) clamps the sum,
+;; to the unsigned range for unsigned bytes. On the others Mesa writes neither: "for some reason (sat)
+;; doesn't work in unsigned case", and no signed second source. What Mesa never writes is (undefined 32).
+(defmacro ir3-dp4-result (sign pack sat dot acc)
+  (let ((d (gensym "D")) (c (gensym "C")))
+    `(let ((,d ,dot) (,c ,acc))
+       (cond ,@(if (model-prop (adreno-model) :dp4acc-compliant)
+                   `(((and (= ,sign 0) (= ,pack 1)) (undefined 32)))
+                   `(((= ,pack 1) (undefined 32))
+                     ((and (= ,sign 0) (= ,sat 1)) (undefined 32))))
+             ((= ,sat 0) (wrap 32 (+ ,d ,c)))
+             ((= ,sign 0) (satu 32 (+ ,d ,c)))
+             (t (wrap 32 (sats 32 (+ ,d (sext 32 ,c)))))))))
+
+(defir3sem "dp4acc" (32) :none "udot_4x8_uadd, sudot_4x8_iadd, sdot_4x8_iadd, and with (sat) their _sat"
+  (ir3-dp4-result (ir3-sign) (ir3-pack) (ir3-sat) (ir3-dot8 (ir3-s 0) (ir3-s 1) 0 4 (ir3-sign) (ir3-pack)) (ir3-s 2)))
+;; two of the four products: SRC_PACK .low the low two bytes', .high the high two; emit_alu writes one of
+;; each, the second adding to the first, and never (sat)
+(defir3sem "dp2acc" (32) :none "udot_4x8_uadd and sudot_4x8_iadd as two dp2acc, .low then .high"
+  (wrap 32 (+ (if (= (ir3-pack) 0)
+                  (ir3-dot8 (ir3-s 0) (ir3-s 1) 0 2 (ir3-sign) 0)
+                  (ir3-dot8 (ir3-s 0) (ir3-s 1) 2 2 (ir3-sign) 0))
+              (ir3-s 2))))
+
 ;;; ---- cat4 ------------------------------------------------------------------------------------------------
 ;;; The functions. Mesa states no precision; turnip passes Vulkan's conformance with them, so Vulkan's bounds
 ;;; ([VKSPEC], "Precision of individual operations") hold where it states one: 2.5 ULP for the reciprocal, 2 ULP
@@ -450,8 +489,6 @@
   "cmpv.f" "cmpv.u" "cmpv.s" "rndaz.f" "setrm" "shb" "msad" "mul.f.mul2" "add.f.mul2" "mul.f.div2" "add.f.div2"
   "mad.u16" "madsh.u16" "mad.s16" "mad.u24" "sel.s16" "sel.s32" "sel.f16" "sel.f32" "mad.f16.mul2"
   "mad.f32.mul2" "mad.f16.div2" "mad.f32.div2" "wmm" "wmm.accu")
-(defir3none "the 8-bit dot products: emit_alu's reading (signedness, packing, the unsigned (sat) that does not work) is still to write"
-  "dp2acc" "dp4acc")
 
 ;;; ---- cat1: the conversions -------------------------------------------------------------------------------
 ;;; A mov whose SRC_TYPE and DST_TYPE differ (Mesa prints cov). ROUND: 0 is Mesa's ROUND_ZERO, what

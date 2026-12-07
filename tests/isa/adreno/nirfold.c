@@ -58,6 +58,10 @@ static const struct op ops[] = {
 	{"imadsh_mix16", {32, 0}, {I32, I32, I32}}, {"bcsel", {32, 16}, {B, I, I}}, {"icsel_eqz", {32, 16}, {I, I, I}},
 	{"shrm_ir3", {32, 16}, {I, SH, I}}, {"shlm_ir3", {32, 16}, {I, SH, I}}, {"shrg_ir3", {32, 16}, {I, SH, I}},
 	{"shlg_ir3", {32, 16}, {I, SH, I}}, {"andg_ir3", {32, 16}, {I, I, I}},
+	/* the 8-bit dot products (emit_alu_dot_4x8_as_dp4acc, _as_dp2acc) */
+	{"udot_4x8_uadd", {32, 0}, {I32, I32, I32}}, {"udot_4x8_uadd_sat", {32, 0}, {I32, I32, I32}},
+	{"sudot_4x8_iadd", {32, 0}, {I32, I32, I32}}, {"sudot_4x8_iadd_sat", {32, 0}, {I32, I32, I32}},
+	{"sdot_4x8_iadd", {32, 0}, {I32, I32, I32}}, {"sdot_4x8_iadd_sat", {32, 0}, {I32, I32, I32}},
 	/* conversions (create_cov): WIDTH is the source's */
 	{"f2f32", {16, 0}, {F}}, {"f2f16_rtne", {32, 0}, {F}}, {"f2f16_rtz", {32, 0}, {F}},
 	{"f2i32", {32, 16}, {F}}, {"f2u32", {32, 16}, {F}}, {"f2i16", {32, 16}, {F}}, {"f2u16", {32, 16}, {F}},

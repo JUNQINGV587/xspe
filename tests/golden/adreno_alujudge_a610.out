@@ -1,5 +1,6 @@
-model a610 (16-bit denormals flushed): 117686 folds of 92 NIR operations judged: 110941 the same bits, 2812 a NaN for a NaN, 2606 values of functions the same or within two units in the last place, 594 poison and undefined here; 0 disagree
-imadsh_mix16: 733 folds where NIR gives its third operand alone and madsh.m16 here the value of emit_alu's scalar expansion (shr.b, mull.u, shl.b, add.u): 733 of them
+model a610 (16-bit denormals flushed): 124460 folds of 98 NIR operations, 134413 values judged (as emit_alu writes it 117686; for a shared destination 7695; with dp4acc 4516; with dp2acc 4516): 126216 the same bits, 3477 a NaN for a NaN, 2606 values of functions the same or within two units in the last place, 648 poison and undefined here; 0 disagree
+imadsh_mix16: 1466 values where NIR gives its third operand alone and madsh.m16 (and the scalar ALU's shr.b, mull.u, shl.b, add.u) the low half of the first times the high half of the second, shifted up 16, plus the third
 fquantize2f16: 0 folds where the half is a denormal the model keeps, so the two conversions give it back where NIR gives zero
-operations of the map NIR's folds did not reach: none
+folds of operations no way writes on a chip like the model: sdot_4x8_iadd 1129 sdot_4x8_iadd_sat 1129
+operations of the maps NIR's folds did not reach: none
 [exit 0]

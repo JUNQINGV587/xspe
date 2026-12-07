@@ -4,7 +4,8 @@
 ;;;; *ALU-MAP* is ir3_compiler_nir.c's emit_alu and create_cov ([MESAFD]) as data: (NIR-OPERATION KIND
 ;;;; EXPRESSION), the expression over the operation's operands s0, s1, s2:
 ;;;;
-;;;;   (i "add.f" A B [:sat] [:cond C])   the instruction at the operation's width (i16, i32: at that width);
+;;;;   (i "add.f" A B [:sat] [:cond C] [:sign S] [:pack P])
+;;;;                                      the instruction at the operation's width (i16, i32: at that width);
 ;;;;                                      an operand (:fneg A), (:fabs A), (:sneg A), (:sabs A), (:bnot A)
 ;;;;                                      carries that modifier
 ;;;;   (cov "f32" "f16" A [:round R])     a conversion (the #type names; ROUND the #round value)
@@ -14,7 +15,9 @@
 ;;;; boolean's: 1). KIND says how its result is compared with another's (tests/isa/adreno/alujudge.lisp):
 ;;;; :int (the bits), :f32, :f16 or :f (a float of that width or of the operation's: a NaN is any NaN),
 ;;;; :fn32, :fn16, :fn (a function: within two units in the last place).
-;;;; (ALU-FUNCTION op width) is the function of (s0 s1 s2) the expression makes from alu.lisp's forms.
+;;;; Mesa writes some operations in more than one way (a shared destination, whose scalar ALU has no mad,
+;;;; sad or madsh; the dot products by what the chip has): (ALU-WAYS) is every way of the model, each a map.
+;;;; (ALU-FUNCTION op width map) is the function of (s0 s1 s2) the expression makes from alu.lisp's forms.
 
 (in-package :isa.adreno)
 
@@ -129,6 +132,50 @@
     ("imad24_ir3" :int (i "add.u" (i "mul.s24" s0 s1) s2))
     ("imadsh_mix16" :int (i "add.u" (i "shl.b" (i "mull.u" s0 (i "shr.b" s1 16)) 16) s2))))
 
+;; the 8-bit dot products, emit_alu_dot_4x8_as_dp4acc: on a chip with a compliant dp4acc, and on the others
+;; (the unsigned sum saturated by an add.u, "for some reason (sat) doesn't work in unsigned case"; no sdot)
+(defparameter *alu-map-dp4-compliant*
+  '(("udot_4x8_uadd" :int (i "dp4acc" s0 s1 s2))
+    ("udot_4x8_uadd_sat" :int (i "dp4acc" s0 s1 s2 :sat))
+    ("sudot_4x8_iadd" :int (i "dp4acc" s0 s1 s2 :sign 1))
+    ("sudot_4x8_iadd_sat" :int (i "dp4acc" s0 s1 s2 :sign 1 :sat))
+    ("sdot_4x8_iadd" :int (i "dp4acc" s0 s1 s2 :sign 1 :pack 1))
+    ("sdot_4x8_iadd_sat" :int (i "dp4acc" s0 s1 s2 :sign 1 :pack 1 :sat))))
+(defparameter *alu-map-dp4*
+  '(("udot_4x8_uadd" :int (i "dp4acc" s0 s1 s2))
+    ("udot_4x8_uadd_sat" :int (i "add.u" (i "dp4acc" s0 s1 0) s2 :sat))
+    ("sudot_4x8_iadd" :int (i "dp4acc" s0 s1 s2 :sign 1))
+    ("sudot_4x8_iadd_sat" :int (i "dp4acc" s0 s1 s2 :sign 1 :sat))))
+;; emit_alu_dot_4x8_as_dp2acc: the low two bytes' products, then the high two's added to them
+(defparameter *alu-map-dp2*
+  '(("udot_4x8_uadd" :int (i "dp2acc" s0 s1 (i "dp2acc" s0 s1 s2) :pack 1))
+    ("udot_4x8_uadd_sat" :int (i "add.u" (i "dp2acc" s0 s1 (i "dp2acc" s0 s1 0) :pack 1) s2 :sat))
+    ("sudot_4x8_iadd" :int (i "dp2acc" s0 s1 (i "dp2acc" s0 s1 s2 :sign 1) :sign 1 :pack 1))
+    ("sudot_4x8_iadd_sat" :int (i "add.s" (i "dp2acc" s0 s1 (i "dp2acc" s0 s1 0 :sign 1) :sign 1 :pack 1) s2 :sat))))
+
+(defvar *alu-ways* nil "ALU-WAYS' answer, made once")
+(defvar *alu-ways-of* (make-hash-table :test 'equal) "operation -> the ways that write it")
+
+(defun alu-ways ()
+  "((name map) ...): each way Mesa writes the operations on a chip like the model"
+  (or *alu-ways*
+      (setq *alu-ways*
+            (append (list (list "as emit_alu writes it" *alu-map*)
+                          (list "for a shared destination" *alu-map-shared*))
+                    (if (model-prop (adreno-model) :dp4acc-compliant)
+                        (list (list "with a compliant dp4acc" *alu-map-dp4-compliant*))
+                        (list (list "with dp4acc" *alu-map-dp4*)))
+                    ;; dp2acc is no a8xx instruction
+                    (when (ir3-leaf-exists-p "dp2acc") (list (list "with dp2acc" *alu-map-dp2*)))))))
+
+(defun alu-ways-of (op)
+  "the ways that write OP"
+  (multiple-value-bind (ways found) (gethash op *alu-ways-of*)
+    (if found
+        ways
+        (setf (gethash op *alu-ways-of*)
+              (remove-if-not (lambda (way) (alu-entry op (second way))) (alu-ways))))))
+
 (defun alu-form (expr w)
   "the value form of EXPR at width W over the variables s0, s1, s2"
   (cond ((atom expr) expr)
@@ -144,12 +191,14 @@
                 (name (second expr))
                 (sem (or (find-ir3-sem name iw)
                          (error "alu-form: ~A has no semantics at ~D bits (src/isa/adreno/alu.lisp)" name iw)))
-                (sat 0) (cond 0) (args nil) (mods nil))
+                (sat 0) (cond 0) (sign 0) (pack 0) (args nil) (mods nil))
            (loop with rest = (cddr expr)
                  while rest
                  do (let ((a (pop rest)))
                       (cond ((eq a :sat) (setq sat 1))
                             ((eq a :cond) (setq cond (pop rest)))
+                            ((eq a :sign) (setq sign (pop rest)))
+                            ((eq a :pack) (setq pack (pop rest)))
                             (t (let ((m nil))
                                  (loop while (and (consp a) (keywordp (car a)))
                                        do (push (car a) m) (setq a (second a)))
@@ -161,7 +210,7 @@
            (let ((vars (loop for a in args collect (gensym "A"))))
              `(let ,(mapcar #'list vars args)
                 (declare (ignorable ,@vars))
-                ,(ir3-sem-form sem :srcs vars :mods mods :sat sat :cond cond)))))
+                ,(ir3-sem-form sem :srcs vars :mods mods :sat sat :cond cond :sign sign :pack pack)))))
         (t (error "alu-form: ~S is no expression" expr))))
 
 (defvar *alu-functions* (make-hash-table :test 'equal))
@@ -169,11 +218,13 @@
 (defun alu-entry (op &optional (map *alu-map*))
   (assoc op map :test #'string=))
 
-(defun alu-function (op w &optional (map *alu-map*))
-  "the function of (s0 s1 s2) that computes NIR operation OP at width W as MAP writes it, made once"
-  (let ((key (list op w (eq map *alu-map*))))
+(defun alu-function (op w &optional (map (second (first (alu-ways-of op)))))
+  "the function of (s0 s1 s2) that computes NIR operation OP at width W as MAP writes it (the first way that
+   writes it, when none is named), made once"
+  (let ((key (list op w (position map (alu-ways) :key #'second))))
     (or (gethash key *alu-functions*)
-        (let ((e (or (alu-entry op map) (error "alu-function: ~A is not in the map" op))))
+        (let ((e (or (and map (alu-entry op map))
+                     (error "alu-function: no map writes ~A on the model ~(~A~)" op (adreno-model)))))
           (setf (gethash key *alu-functions*)
                 (eval `(lambda (s0 s1 s2)
                          (declare (ignorable s0 s1 s2))
