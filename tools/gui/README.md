@@ -64,6 +64,49 @@ Under it are three sub-tabs:
     (docs/run.md).
   - The Vulkan limits: `spec` (the specification's minimums) or `device`
     (`vulkaninfo` on this machine, `cmake/vklimits.cmake`).
+  - The **GPU back end** (`XSPE_GPU`): its `STRINGS`, and the values the
+    CMake files test beside them (`cmake/kit.cmake`'s `mtl`). The GUI
+    configures the tree once with each value. A value the CMake files refuse
+    for this console or this host is greyed, and its tooltip is the error,
+    for example `src/files.cmake:121: ... the machine nx is described for
+    vk;vk-cuda;...`.
+  - **CMake options**: every cache entry the tree's CMake files define, as
+    `cmake -LH` lists them. That is `option()`, `set(... CACHE TYPE DOC)`,
+    and the `find_*` results, each with the `STRINGS` of
+    `set_property(CACHE ...)` and the advanced flag of `mark_as_advanced`.
+    They are grouped by the file that defines them, and a group opens and
+    closes. **Filter** keeps the names or docs that have its words.
+    **Advanced** also shows the advanced and INTERNAL entries. Each entry
+    has a control:
+    - BOOL: a check box;
+    - an entry with STRINGS: a menu;
+    - a number, when the default is a whole number and the doc says it
+      counts (an index, workers, MiB, bytes): `-` and `+`;
+    - other entries: a text field (Return keeps it), with `...` for PATH
+      and FILEPATH, a menu of the folders and files to browse.
+
+    The tooltip is the DOC string, the type, the default (what the CMake
+    files give this console and mode) and the file. A changed entry has a
+    red `*` and its name in bold. The values are kept when the console
+    changes.
+
+    The GUI reads them with `gui --options MACHINE MODE --format panel` in
+    a child, each time the console or the mode changes. It configures in a
+    folder of its own under `$TMPDIR` without the changed values, so the
+    defaults are CMake's. Build passes each changed value as
+    `-D NAME=VALUE`, which the build's configure takes as `cmake -D` would.
+    The log then lists the effective options (`*` for the ones given).
+
+    Some entries are greyed with the reason in their tooltip. Console, Mode
+    and Vulkan limits set `XSPE_MACHINE`, `XSPE_MODE` and `XSPE_VK_LIMITS`.
+    The GUI's build does not honour `XSPE_WITH_FFMPEG` and
+    `XSPE_ENABLE_TESTING`: it sets them OFF itself (`kit_unhonoured` in
+    `build.c`), and the log says so at each build.
+
+  On the small screen, Config is one list instead. Its first rows are Mode,
+  Vulkan limits, GPU, Filter and Advanced, and the groups follow. Each row
+  shows `NAME=VALUE`. The chosen row's control is under the list, one at a
+  time.
 - **Info** (the description). Quick facts come first: the kit, the main
   CPU, the processors and the number of parts (how many of them this
   mode models). The text under them is read when the program runs, and
@@ -101,8 +144,16 @@ the whole machine. The parts come from the same reading as Info
 (`mach.c`, `MachParts`):
 
 - **The chip.** It holds the processors: the main CPU (`XSPE_MACHINE_CPU`,
-  its outline doubled) and the guests' other models (`XSPE_<ISA>_MODELS`,
-  or the guest's name).
+  its outline doubled) and the guests' other models (`XSPE_<ISA>_MODELS`).
+  A guest with no models, such as the N64's RDP, is drawn by its ISA's
+  name. Each part has a role, read from the first line of its Lisp file,
+  or for a modelless guest from its ISA's README heading. The roles are the
+  memory controller ("memory controller", "external memory", "RDRAM
+  interface"), the GPU ("GPU", "RDP", "graphics", "shader", "3D", ...),
+  display ("display", "panel", "video", "scan", ...) and the CPU. The chip
+  is laid out by role: the memory controller in a strip on the side the
+  RAM is on, the display blocks in a strip along the bottom, the CPUs at
+  the top left, the GPU at the top right, and the rest under them.
 - **The devices on the chip**, under the processors. They are the Lisp
   files of the machine's own device areas (`sys/<machine>/...`) and of
   the `dev/<x>` area that those files' first lines name. For the Switch
@@ -131,6 +182,57 @@ The Viewer shows a Lisp file of the console, highlighted: comments,
 strings, keywords, numbers, and each def-form's head and name. **File** is
 an option menu of the parts' files. A part chosen on the Board adds its
 file to the list.
+
+**Form** is a menu of the file's top-level forms (`sexp.c` reads the file
+as data). The first click in the text chooses a form and tints it.
+**Text/Graph** switches the chosen form to a graph (`lgraph.c`): a tree
+drawn from the left, a node for each atom or form.
+
+- Arithmetic, comparisons and logic whose arguments are atoms are written
+  as one infix node: `(+ 5 1)` is `5 + 1`, and `(logand x #xff)` is
+  `x & #xff`.
+- Each kind of node has its own shape and colour, shown in the legend:
+  numbers (hexagon), symbols (box), keywords (cut corners), strings (bars
+  at the ends), special forms and macros (a doubled outline, bold; the
+  tree's own macros too), calls (a blue band), infix (a capsule), and
+  data such as lambda lists and bindings (brackets).
+- A node's `-` closes its subtree and `+N` opens it again (N nodes
+  hidden). A big form opens with its deep subtrees closed, so that what
+  shows can be read, and is never drawn smaller.
+- Dragging, the wheel and the arrow keys pan it.
+- Choosing a symbol, in the graph or in the chosen form's text, opens its
+  `def...` in the tree (the same file first, then the same folder).
+  **Back** returns.
+
+### ISA
+
+**ISA** is a menu of `src/isa/*`, and **Contents** is the ISA's
+instructions, grouped by file and by `;;; ----` section. The list is made
+from the files its `files.cmake` loads (`isa.c`).
+
+An instruction's encoding is read the way its definer's macro builds the
+`DEFINSN` call:
+
+- an encoding string passed through;
+- an encoding looked up by name in a table that another definer fills;
+- a definer that expands to other definers;
+- A64's `defa64x` and `defa64w` recipes.
+
+Choosing one shows:
+
+- the encoding as a bit diagram, MSB first, 32 bits a row: fixed bits by
+  their value, free bits blank, and each field as one box with its name
+  and bit numbers (the tooltip gives its bits);
+- the definer, the file and line, the `:doc` and the models;
+- its definition as a graph (the Viewer's, with the options closed) or as
+  text.
+
+The tool never guesses an encoding. When a definer computes it (`rsx`'s
+`(fp-encoding ...)`), or no `DEFINSN` is reached (x86, the API ISAs), the
+entry or the whole ISA is shown as **unread**, with the reason. `gui
+--isa-list all` prints the counts. Up and Down step through the entries.
+On the small screen **Ins** is a menu of the entries, and the button cycles
+through the encoding, the graph and the text.
 
 ### Compiler Explorer
 
@@ -196,8 +298,12 @@ gui --build MACHINE [MODE] [--src DIR] [--out DIR] [--jobs N] [--vk-limits spec|
     [--configure-only] [-D NAME=VALUE]...
 gui --list [--src DIR]                      the consoles and their modes
 gui --describe MACHINE [MODE] [--src DIR]   the Components pane as text
-gui --shot FILE.ppm [--tab welcome|kits|board|explore|view] [--angle RAD] [--machine M] [--mode M]
+gui --options MACHINE [MODE] [--format lh|gui|panel] [-D NAME=VALUE]...
+                                            the CMake files' cache entries (lh: as cmake -LH)
+gui --isa-list ISA|all                      the ISA tab's reading of src/isa
+gui --shot FILE.ppm [--tab welcome|kits|board|explore|view|isa] [--angle RAD] [--machine M] [--mode M]
     [--kit PATH] [--translate] [--log FILE] [--size WxH] [--vga] [--popup] [--sub config|info|log] [--open FILE] [--tip X,Y]
+    [--form NAME|LINE] [--graph] [--click X,Y]... [--isa NAME] [--insn NAME] [--imode N] [-D NAME=VALUE]...
 gui -P SCRIPT | -E COMMAND...               the build's own `cmake -P` and `cmake -E`
 ```
 
@@ -219,6 +325,14 @@ drawing code as the window. It has these options:
   manager's sub-tab, `--open FILE` shows a file under `src/` in the
   Viewer, and `--tip X,Y` shows the tooltip for that point. The letters are misc-fixed's 5x8 in 8x8 cells,
   as a stand-in for the BIOS font that DOS uses.
+- `--form NAME|LINE` chooses the Viewer's form by its name or its first line, and `--graph` shows it as a graph.
+- `--click X,Y` presses and releases there, up to 8 times, before the
+  picture.
+- `--isa`, `--insn` and `--imode` choose the ISA tab's ISA, entry and view.
+- With `--sub config`, `--popup` opens the GPU back end's menu, and `-D`
+  gives values as if changed in Config. The options are read to the end
+  first, which takes a few seconds because each GPU back end is configured
+  once.
 
 Convert the result with `pnmtopng`. `--configure-only` runs the CMake files
 and prints what they decided: the Lisp files in their order, the kit's C
@@ -370,7 +484,10 @@ libraries, and custom commands and targets.
 | `mach.c`, `mach.h` | The consoles and their components, read from the tree; the board's parts; the kit's name |
 | `cmk.c`, `cmk.h` | The CMake reader and `-P`/`-E` ([CMAKE]); SHA-512 for `file(SHA512)` ([FIPS180]) |
 | `rx.c`, `rx.h` | CMake's regular expressions, with CMake's matching: the first alternative that matches wins, not the longest as in POSIX |
-| `tests/` | `make check`: `regex.cmake` run by the GUI against `regex.txt`, which is what cmake 3.31.12 prints |
+| `sexp.c`, `sexp.h` | Lisp read as data, for the Viewer and the ISA tab; the index of the tree's `def...` lines |
+| `lgraph.c`, `lgraph.h` | The graph of a Lisp form: coalescing, kinds, layout, drawing, the legend ([CLHS]) |
+| `isa.c`, `isa.h` | The ISA tab's reading of `src/isa/<isa>`: the definers, the encodings, the contents |
+| `tests/` | `make check`: `regex.cmake` run by the GUI against `regex.txt`, which is what cmake 3.31.12 prints; `options/`, the cache entries `cmake -LH` gives for nx, ps3 and n64 (`golden.sh` makes them), compared with `gui --options` |
 | `build.c`, `build.h` | The configure, the build graph and its jobs |
 | `modules/` | The one CMake module the build includes (`CheckCCompilerFlag`), written for the reader |
 | `fontgen.c` | Makes `font.h` from the misc-fixed PCF files |

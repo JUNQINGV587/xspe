@@ -2800,10 +2800,29 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
     `(\([^)]*\)|[^ ]+)` shows.
   - In MATCHALL and REPLACE, `^` matches again at the start of each search.
   - tools/gui/tests/regex.txt is cmake's output for 965 such cases.
+  - tools/gui/tests/options/{nx,ps3,n64}.lh are `cmake -LH`'s cache entries
+    (names, types, docs; values left out, they are the host's) for those
+    machines, made by tools/gui/tests/options/golden.sh; `gui --options`
+    gives the same.
 
   One difference comes from cmake. On FreeBSD it gives 0 for
   `TOTAL_PHYSICAL_MEMORY`, so CMakeLists.txt sets the ctil workers to 1
   there. The reader gives hw.physmem.
+- **[CLHS]** The Common Lisp syntax and operators, as the kit builder's
+  Lisp reader and graph use them (tools/gui/sexp.c, tools/gui/lgraph.c),
+  from memory of the ANSI standard (X3.226-1994) and the Common Lisp
+  HyperSpec *(unverified against their text: neither was read)*. Checked
+  against ECL 26.5.5 (FreeBSD package ecl-26.5.5) instead:
+  - the 25 names lgraph.c draws as special operators (`block` to
+    `unwind-protect`) are each `special-operator-p`;
+  - the standard macros it draws as forms (`and`, `when`, `loop`, `setf`,
+    `destructuring-bind`, ... `declaim`) each have a `macro-function`.
+    `declare` is neither (a declaration, drawn as a form by choice) and
+    `proclaim` is a function.
+  The reader's syntax (lists, vectors `#(`, strings, characters `#\`,
+  numbers, keywords, `'`, `` ` ``, `,`, `,@`, `#'`, `;` and `#| |#`
+  comments) was checked only on the tree's own files: it reads each of the
+  1691 src/**/*.lisp files to its end, nothing left over (2026-12-07).
 - **[XMISCFIXED]** X.Org. font-misc-misc 1.1.3 (FreeBSD package
   font-misc-misc-1.1.3), the misc-fixed fonts `6x13-ISO8859-1.pcf.gz`,
   `7x13B-ISO8859-1.pcf.gz` and `5x8-ISO8859-1.pcf.gz`. They are public
