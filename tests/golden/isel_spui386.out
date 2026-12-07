@@ -1,325 +1,325 @@
 spu -> i386 (i686, cost model p6), registers as four 32-bit words
-a [2004]
+a [2008]
   (gpr-then (* 4 rt)): (%1 add.r/m32.r32 (reg (* 4 ra)) (reg (* 4 rb)))
   (gpr-then (+ (* 4 rt) 1)): (%1 add.r/m32.r32 (reg (+ (* 4 ra) 1)) (reg (+ (* 4 rb) 1)))
   (gpr-then (+ (* 4 rt) 2)): (%1 add.r/m32.r32 (reg (+ (* 4 ra) 2)) (reg (+ (* 4 rb) 2)))
   (gpr-then (+ (* 4 rt) 3)): (%1 add.r/m32.r32 (reg (+ (* 4 ra) 3)) (reg (+ (* 4 rb) 3)))
-ah [22032]
+ah [16052]
   (gpr-then (* 4 rt)): (%1 add.r/m32.r32 (reg (* 4 ra)) (reg (* 4 rb))) (%2 movzx.r32.r/m16 %1) (%3 shr.r/m32.imm8 (reg (* 4 ra)) 16) (%4 shr.r/m32.imm8 (reg (* 4 rb)) 16) (%5 add.r/m32.r32 %3 %4) (%6 movzx.r32.r/m16 %5) (%7 sal.r/m32.imm8 %6 16) (%8 or.r/m32.r32 %2 %7)
   (gpr-then (+ (* 4 rt) 1)): (%1 add.r/m32.r32 (reg (+ (* 4 ra) 1)) (reg (+ (* 4 rb) 1))) (%2 movzx.r32.r/m16 %1) (%3 shr.r/m32.imm8 (reg (+ (* 4 ra) 1)) 16) (%4 shr.r/m32.imm8 (reg (+ (* 4 rb) 1)) 16) (%5 add.r/m32.r32 %3 %4) (%6 movzx.r32.r/m16 %5) (%7 sal.r/m32.imm8 %6 16) (%8 or.r/m32.r32 %2 %7)
   (gpr-then (+ (* 4 rt) 2)): (%1 add.r/m32.r32 (reg (+ (* 4 ra) 2)) (reg (+ (* 4 rb) 2))) (%2 movzx.r32.r/m16 %1) (%3 shr.r/m32.imm8 (reg (+ (* 4 ra) 2)) 16) (%4 shr.r/m32.imm8 (reg (+ (* 4 rb) 2)) 16) (%5 add.r/m32.r32 %3 %4) (%6 movzx.r32.r/m16 %5) (%7 sal.r/m32.imm8 %6 16) (%8 or.r/m32.r32 %2 %7)
   (gpr-then (+ (* 4 rt) 3)): (%1 add.r/m32.r32 (reg (+ (* 4 ra) 3)) (reg (+ (* 4 rb) 3))) (%2 movzx.r32.r/m16 %1) (%3 shr.r/m32.imm8 (reg (+ (* 4 ra) 3)) 16) (%4 shr.r/m32.imm8 (reg (+ (* 4 rb) 3)) 16) (%5 add.r/m32.r32 %3 %4) (%6 movzx.r32.r/m16 %5) (%7 sal.r/m32.imm8 %6 16) (%8 or.r/m32.r32 %2 %7)
-ai [2004]
+ai [2008]
   (gpr-then (* 4 rt)): (%1 add.r/m32.imm32 (reg (* 4 ra)) (wrap 32 (sext 10 i10)))
   (gpr-then (+ (* 4 rt) 1)): (%1 add.r/m32.imm32 (reg (+ (* 4 ra) 1)) (wrap 32 (sext 10 i10)))
   (gpr-then (+ (* 4 rt) 2)): (%1 add.r/m32.imm32 (reg (+ (* 4 ra) 2)) (wrap 32 (sext 10 i10)))
   (gpr-then (+ (* 4 rt) 3)): (%1 add.r/m32.imm32 (reg (+ (* 4 ra) 3)) (wrap 32 (sext 10 i10)))
-ahi [18028]
+ahi [14048]
   (gpr-then (* 4 rt)): (%1 add.r/m32.imm32 (reg (* 4 ra)) (wrap 32 (sext 10 i10))) (%2 movzx.r32.r/m16 %1) (%3 shr.r/m32.imm8 (reg (* 4 ra)) 16) (%4 add.r/m32.imm32 %3 (wrap 32 (sext 10 i10))) (%5 movzx.r32.r/m16 %4) (%6 sal.r/m32.imm8 %5 16) (%7 or.r/m32.r32 %2 %6)
   (gpr-then (+ (* 4 rt) 1)): (%1 add.r/m32.imm32 (reg (+ (* 4 ra) 1)) (wrap 32 (sext 10 i10))) (%2 movzx.r32.r/m16 %1) (%3 shr.r/m32.imm8 (reg (+ (* 4 ra) 1)) 16) (%4 add.r/m32.imm32 %3 (wrap 32 (sext 10 i10))) (%5 movzx.r32.r/m16 %4) (%6 sal.r/m32.imm8 %5 16) (%7 or.r/m32.r32 %2 %6)
   (gpr-then (+ (* 4 rt) 2)): (%1 add.r/m32.imm32 (reg (+ (* 4 ra) 2)) (wrap 32 (sext 10 i10))) (%2 movzx.r32.r/m16 %1) (%3 shr.r/m32.imm8 (reg (+ (* 4 ra) 2)) 16) (%4 add.r/m32.imm32 %3 (wrap 32 (sext 10 i10))) (%5 movzx.r32.r/m16 %4) (%6 sal.r/m32.imm8 %5 16) (%7 or.r/m32.r32 %2 %6)
   (gpr-then (+ (* 4 rt) 3)): (%1 add.r/m32.imm32 (reg (+ (* 4 ra) 3)) (wrap 32 (sext 10 i10))) (%2 movzx.r32.r/m16 %1) (%3 shr.r/m32.imm8 (reg (+ (* 4 ra) 3)) 16) (%4 add.r/m32.imm32 %3 (wrap 32 (sext 10 i10))) (%5 movzx.r32.r/m16 %4) (%6 sal.r/m32.imm8 %5 16) (%7 or.r/m32.r32 %2 %6)
-sf [2004]
+sf [2008]
   (gpr-then (* 4 rt)): (%1 sub.r/m32.r32 (reg (* 4 rb)) (reg (* 4 ra)))
   (gpr-then (+ (* 4 rt) 1)): (%1 sub.r/m32.r32 (reg (+ (* 4 rb) 1)) (reg (+ (* 4 ra) 1)))
   (gpr-then (+ (* 4 rt) 2)): (%1 sub.r/m32.r32 (reg (+ (* 4 rb) 2)) (reg (+ (* 4 ra) 2)))
   (gpr-then (+ (* 4 rt) 3)): (%1 sub.r/m32.r32 (reg (+ (* 4 rb) 3)) (reg (+ (* 4 ra) 3)))
-sfh [22032]
+sfh [16052]
   (gpr-then (* 4 rt)): (%1 sub.r/m32.r32 (reg (* 4 rb)) (reg (* 4 ra))) (%2 movzx.r32.r/m16 %1) (%3 shr.r/m32.imm8 (reg (* 4 rb)) 16) (%4 shr.r/m32.imm8 (reg (* 4 ra)) 16) (%5 sub.r/m32.r32 %3 %4) (%6 movzx.r32.r/m16 %5) (%7 sal.r/m32.imm8 %6 16) (%8 or.r/m32.r32 %2 %7)
   (gpr-then (+ (* 4 rt) 1)): (%1 sub.r/m32.r32 (reg (+ (* 4 rb) 1)) (reg (+ (* 4 ra) 1))) (%2 movzx.r32.r/m16 %1) (%3 shr.r/m32.imm8 (reg (+ (* 4 rb) 1)) 16) (%4 shr.r/m32.imm8 (reg (+ (* 4 ra) 1)) 16) (%5 sub.r/m32.r32 %3 %4) (%6 movzx.r32.r/m16 %5) (%7 sal.r/m32.imm8 %6 16) (%8 or.r/m32.r32 %2 %7)
   (gpr-then (+ (* 4 rt) 2)): (%1 sub.r/m32.r32 (reg (+ (* 4 rb) 2)) (reg (+ (* 4 ra) 2))) (%2 movzx.r32.r/m16 %1) (%3 shr.r/m32.imm8 (reg (+ (* 4 rb) 2)) 16) (%4 shr.r/m32.imm8 (reg (+ (* 4 ra) 2)) 16) (%5 sub.r/m32.r32 %3 %4) (%6 movzx.r32.r/m16 %5) (%7 sal.r/m32.imm8 %6 16) (%8 or.r/m32.r32 %2 %7)
   (gpr-then (+ (* 4 rt) 3)): (%1 sub.r/m32.r32 (reg (+ (* 4 rb) 3)) (reg (+ (* 4 ra) 3))) (%2 movzx.r32.r/m16 %1) (%3 shr.r/m32.imm8 (reg (+ (* 4 rb) 3)) 16) (%4 shr.r/m32.imm8 (reg (+ (* 4 ra) 3)) 16) (%5 sub.r/m32.r32 %3 %4) (%6 movzx.r32.r/m16 %5) (%7 sal.r/m32.imm8 %6 16) (%8 or.r/m32.r32 %2 %7)
-sfi [2505]
+sfi [2513]
   (gpr-then (* 4 rt)): (%1 sub.r/m32.r32 (wrap 32 (sext 10 i10)) (reg (* 4 ra)))
   (gpr-then (+ (* 4 rt) 1)): (%1 sub.r/m32.r32 (wrap 32 (sext 10 i10)) (reg (+ (* 4 ra) 1)))
   (gpr-then (+ (* 4 rt) 2)): (%1 sub.r/m32.r32 (wrap 32 (sext 10 i10)) (reg (+ (* 4 ra) 2)))
   (gpr-then (+ (* 4 rt) 3)): (%1 sub.r/m32.r32 (wrap 32 (sext 10 i10)) (reg (+ (* 4 ra) 3)))
-sfhi [18529]
+sfhi [14549]
   (gpr-then (* 4 rt)): (%1 sub.r/m32.r32 (wrap 32 (sext 10 i10)) (reg (* 4 ra))) (%2 movzx.r32.r/m16 %1) (%3 shr.r/m32.imm8 (reg (* 4 ra)) 16) (%4 sub.r/m32.r32 (wrap 32 (sext 10 i10)) %3) (%5 movzx.r32.r/m16 %4) (%6 sal.r/m32.imm8 %5 16) (%7 or.r/m32.r32 %2 %6)
   (gpr-then (+ (* 4 rt) 1)): (%1 sub.r/m32.r32 (wrap 32 (sext 10 i10)) (reg (+ (* 4 ra) 1))) (%2 movzx.r32.r/m16 %1) (%3 shr.r/m32.imm8 (reg (+ (* 4 ra) 1)) 16) (%4 sub.r/m32.r32 (wrap 32 (sext 10 i10)) %3) (%5 movzx.r32.r/m16 %4) (%6 sal.r/m32.imm8 %5 16) (%7 or.r/m32.r32 %2 %6)
   (gpr-then (+ (* 4 rt) 2)): (%1 sub.r/m32.r32 (wrap 32 (sext 10 i10)) (reg (+ (* 4 ra) 2))) (%2 movzx.r32.r/m16 %1) (%3 shr.r/m32.imm8 (reg (+ (* 4 ra) 2)) 16) (%4 sub.r/m32.r32 (wrap 32 (sext 10 i10)) %3) (%5 movzx.r32.r/m16 %4) (%6 sal.r/m32.imm8 %5 16) (%7 or.r/m32.r32 %2 %6)
   (gpr-then (+ (* 4 rt) 3)): (%1 sub.r/m32.r32 (wrap 32 (sext 10 i10)) (reg (+ (* 4 ra) 3))) (%2 movzx.r32.r/m16 %1) (%3 shr.r/m32.imm8 (reg (+ (* 4 ra) 3)) 16) (%4 sub.r/m32.r32 (wrap 32 (sext 10 i10)) %3) (%5 movzx.r32.r/m16 %4) (%6 sal.r/m32.imm8 %5 16) (%7 or.r/m32.r32 %2 %6)
-cg [8016]
+cg [8032]
   (gpr-then (* 4 rt)): (%1 add.r/m32.r32 (reg (* 4 ra)) (reg (* 4 rb))) (%2 (cc cmp.r/m32.r32 setb.r/m8) %1 (reg (* 4 ra)))
   (gpr-then (+ (* 4 rt) 1)): (%1 add.r/m32.r32 (reg (+ (* 4 ra) 1)) (reg (+ (* 4 rb) 1))) (%2 (cc cmp.r/m32.r32 setb.r/m8) %1 (reg (+ (* 4 ra) 1)))
   (gpr-then (+ (* 4 rt) 2)): (%1 add.r/m32.r32 (reg (+ (* 4 ra) 2)) (reg (+ (* 4 rb) 2))) (%2 (cc cmp.r/m32.r32 setb.r/m8) %1 (reg (+ (* 4 ra) 2)))
   (gpr-then (+ (* 4 rt) 3)): (%1 add.r/m32.r32 (reg (+ (* 4 ra) 3)) (reg (+ (* 4 rb) 3))) (%2 (cc cmp.r/m32.r32 setb.r/m8) %1 (reg (+ (* 4 ra) 3)))
-bg [6012]
+bg [6024]
   (gpr-then (* 4 rt)): (%1 (cc cmp.r/m32.r32 setae.r/m8) (reg (* 4 rb)) (reg (* 4 ra)))
   (gpr-then (+ (* 4 rt) 1)): (%1 (cc cmp.r/m32.r32 setae.r/m8) (reg (+ (* 4 rb) 1)) (reg (+ (* 4 ra) 1)))
   (gpr-then (+ (* 4 rt) 2)): (%1 (cc cmp.r/m32.r32 setae.r/m8) (reg (+ (* 4 rb) 2)) (reg (+ (* 4 ra) 2)))
   (gpr-then (+ (* 4 rt) 3)): (%1 (cc cmp.r/m32.r32 setae.r/m8) (reg (+ (* 4 rb) 3)) (reg (+ (* 4 ra) 3)))
-addx [10020]
+addx [10036]
   (gpr-then (* 4 rt)): (%1 add.r/m32.r32 (reg (* 4 ra)) (reg (* 4 rb))) (%2 (cc bt.r/m32.imm8 setb.r/m8) (reg (* 4 rt)) 0) (%3 add.r/m32.r32 %1 %2)
   (gpr-then (+ (* 4 rt) 1)): (%1 add.r/m32.r32 (reg (+ (* 4 ra) 1)) (reg (+ (* 4 rb) 1))) (%2 (cc bt.r/m32.imm8 setb.r/m8) (reg (+ (* 4 rt) 1)) 0) (%3 add.r/m32.r32 %1 %2)
   (gpr-then (+ (* 4 rt) 2)): (%1 add.r/m32.r32 (reg (+ (* 4 ra) 2)) (reg (+ (* 4 rb) 2))) (%2 (cc bt.r/m32.imm8 setb.r/m8) (reg (+ (* 4 rt) 2)) 0) (%3 add.r/m32.r32 %1 %2)
   (gpr-then (+ (* 4 rt) 3)): (%1 add.r/m32.r32 (reg (+ (* 4 ra) 3)) (reg (+ (* 4 rb) 3))) (%2 (cc bt.r/m32.imm8 setb.r/m8) (reg (+ (* 4 rt) 3)) 0) (%3 add.r/m32.r32 %1 %2)
-mpy [8024]
+mpy [6032]
   (gpr-then (* 4 rt)): (%1 movsx.r32.r/m16 (reg (* 4 ra))) (%2 movsx.r32.r/m16 (reg (* 4 rb))) (%3 imul.r32.r/m32 %1 %2)
   (gpr-then (+ (* 4 rt) 1)): (%1 movsx.r32.r/m16 (reg (+ (* 4 ra) 1))) (%2 movsx.r32.r/m16 (reg (+ (* 4 rb) 1))) (%3 imul.r32.r/m32 %1 %2)
   (gpr-then (+ (* 4 rt) 2)): (%1 movsx.r32.r/m16 (reg (+ (* 4 ra) 2))) (%2 movsx.r32.r/m16 (reg (+ (* 4 rb) 2))) (%3 imul.r32.r/m32 %1 %2)
   (gpr-then (+ (* 4 rt) 3)): (%1 movsx.r32.r/m16 (reg (+ (* 4 ra) 3))) (%2 movsx.r32.r/m16 (reg (+ (* 4 rb) 3))) (%3 imul.r32.r/m32 %1 %2)
-mpyu [8024]
+mpyu [6032]
   (gpr-then (* 4 rt)): (%1 and.r/m32.imm32 (reg (* 4 ra)) 65535) (%2 and.r/m32.imm32 (reg (* 4 rb)) 65535) (%3 imul.r32.r/m32 %1 %2)
   (gpr-then (+ (* 4 rt) 1)): (%1 and.r/m32.imm32 (reg (+ (* 4 ra) 1)) 65535) (%2 and.r/m32.imm32 (reg (+ (* 4 rb) 1)) 65535) (%3 imul.r32.r/m32 %1 %2)
   (gpr-then (+ (* 4 rt) 2)): (%1 and.r/m32.imm32 (reg (+ (* 4 ra) 2)) 65535) (%2 and.r/m32.imm32 (reg (+ (* 4 rb) 2)) 65535) (%3 imul.r32.r/m32 %1 %2)
   (gpr-then (+ (* 4 rt) 3)): (%1 and.r/m32.imm32 (reg (+ (* 4 ra) 3)) 65535) (%2 and.r/m32.imm32 (reg (+ (* 4 rb) 3)) 65535) (%3 imul.r32.r/m32 %1 %2)
-mpyi [6020]
+mpyi [4028]
   (gpr-then (* 4 rt)): (%1 movsx.r32.r/m16 (reg (* 4 ra))) (%2 imul.r32.r/m32.imm32 %1 (wrap 32 (sext 10 i10)))
   (gpr-then (+ (* 4 rt) 1)): (%1 movsx.r32.r/m16 (reg (+ (* 4 ra) 1))) (%2 imul.r32.r/m32.imm32 %1 (wrap 32 (sext 10 i10)))
   (gpr-then (+ (* 4 rt) 2)): (%1 movsx.r32.r/m16 (reg (+ (* 4 ra) 2))) (%2 imul.r32.r/m32.imm32 %1 (wrap 32 (sext 10 i10)))
   (gpr-then (+ (* 4 rt) 3)): (%1 movsx.r32.r/m16 (reg (+ (* 4 ra) 3))) (%2 imul.r32.r/m32.imm32 %1 (wrap 32 (sext 10 i10)))
-mpyui [6020]
+mpyui [4028]
   (gpr-then (* 4 rt)): (%1 and.r/m32.imm32 (reg (* 4 ra)) 65535) (%2 imul.r32.r/m32.imm32 %1 (wrap 16 (sext 10 i10)))
   (gpr-then (+ (* 4 rt) 1)): (%1 and.r/m32.imm32 (reg (+ (* 4 ra) 1)) 65535) (%2 imul.r32.r/m32.imm32 %1 (wrap 16 (sext 10 i10)))
   (gpr-then (+ (* 4 rt) 2)): (%1 and.r/m32.imm32 (reg (+ (* 4 ra) 2)) 65535) (%2 imul.r32.r/m32.imm32 %1 (wrap 16 (sext 10 i10)))
   (gpr-then (+ (* 4 rt) 3)): (%1 and.r/m32.imm32 (reg (+ (* 4 ra) 3)) 65535) (%2 imul.r32.r/m32.imm32 %1 (wrap 16 (sext 10 i10)))
-mpya [10028]
+mpya [8040]
   (gpr-then (* 4 rt)): (%1 movsx.r32.r/m16 (reg (* 4 ra))) (%2 movsx.r32.r/m16 (reg (* 4 rb))) (%3 imul.r32.r/m32 %1 %2) (%4 add.r/m32.r32 %3 (reg (* 4 rc)))
   (gpr-then (+ (* 4 rt) 1)): (%1 movsx.r32.r/m16 (reg (+ (* 4 ra) 1))) (%2 movsx.r32.r/m16 (reg (+ (* 4 rb) 1))) (%3 imul.r32.r/m32 %1 %2) (%4 add.r/m32.r32 %3 (reg (+ (* 4 rc) 1)))
   (gpr-then (+ (* 4 rt) 2)): (%1 movsx.r32.r/m16 (reg (+ (* 4 ra) 2))) (%2 movsx.r32.r/m16 (reg (+ (* 4 rb) 2))) (%3 imul.r32.r/m32 %1 %2) (%4 add.r/m32.r32 %3 (reg (+ (* 4 rc) 2)))
   (gpr-then (+ (* 4 rt) 3)): (%1 movsx.r32.r/m16 (reg (+ (* 4 ra) 3))) (%2 movsx.r32.r/m16 (reg (+ (* 4 rb) 3))) (%3 imul.r32.r/m32 %1 %2) (%4 add.r/m32.r32 %3 (reg (+ (* 4 rc) 3)))
-mpyhh [16032]
+mpyhh [12044]
   (gpr-then (* 4 rt)): (%1 shr.r/m32.imm8 (reg (* 4 ra)) 16) (%2 movsx.r32.r/m16 %1) (%3 shr.r/m32.imm8 (reg (* 4 rb)) 16) (%4 movsx.r32.r/m16 %3) (%5 imul.r32.r/m32 %2 %4)
   (gpr-then (+ (* 4 rt) 1)): (%1 shr.r/m32.imm8 (reg (+ (* 4 ra) 1)) 16) (%2 movsx.r32.r/m16 %1) (%3 shr.r/m32.imm8 (reg (+ (* 4 rb) 1)) 16) (%4 movsx.r32.r/m16 %3) (%5 imul.r32.r/m32 %2 %4)
   (gpr-then (+ (* 4 rt) 2)): (%1 shr.r/m32.imm8 (reg (+ (* 4 ra) 2)) 16) (%2 movsx.r32.r/m16 %1) (%3 shr.r/m32.imm8 (reg (+ (* 4 rb) 2)) 16) (%4 movsx.r32.r/m16 %3) (%5 imul.r32.r/m32 %2 %4)
   (gpr-then (+ (* 4 rt) 3)): (%1 shr.r/m32.imm8 (reg (+ (* 4 ra) 3)) 16) (%2 movsx.r32.r/m16 %1) (%3 shr.r/m32.imm8 (reg (+ (* 4 rb) 3)) 16) (%4 movsx.r32.r/m16 %3) (%5 imul.r32.r/m32 %2 %4)
-mpyhha [18036]
+mpyhha [12052]
   (gpr-then (* 4 rt)): (%1 shr.r/m32.imm8 (reg (* 4 ra)) 16) (%2 movsx.r32.r/m16 %1) (%3 shr.r/m32.imm8 (reg (* 4 rb)) 16) (%4 movsx.r32.r/m16 %3) (%5 imul.r32.r/m32 %2 %4) (%6 add.r/m32.r32 %5 (reg (* 4 rt)))
   (gpr-then (+ (* 4 rt) 1)): (%1 shr.r/m32.imm8 (reg (+ (* 4 ra) 1)) 16) (%2 movsx.r32.r/m16 %1) (%3 shr.r/m32.imm8 (reg (+ (* 4 rb) 1)) 16) (%4 movsx.r32.r/m16 %3) (%5 imul.r32.r/m32 %2 %4) (%6 add.r/m32.r32 %5 (reg (+ (* 4 rt) 1)))
   (gpr-then (+ (* 4 rt) 2)): (%1 shr.r/m32.imm8 (reg (+ (* 4 ra) 2)) 16) (%2 movsx.r32.r/m16 %1) (%3 shr.r/m32.imm8 (reg (+ (* 4 rb) 2)) 16) (%4 movsx.r32.r/m16 %3) (%5 imul.r32.r/m32 %2 %4) (%6 add.r/m32.r32 %5 (reg (+ (* 4 rt) 2)))
   (gpr-then (+ (* 4 rt) 3)): (%1 shr.r/m32.imm8 (reg (+ (* 4 ra) 3)) 16) (%2 movsx.r32.r/m16 %1) (%3 shr.r/m32.imm8 (reg (+ (* 4 rb) 3)) 16) (%4 movsx.r32.r/m16 %3) (%5 imul.r32.r/m32 %2 %4) (%6 add.r/m32.r32 %5 (reg (+ (* 4 rt) 3)))
-mpyhhu [12024]
+mpyhhu [12032]
   (gpr-then (* 4 rt)): (%1 shr.r/m32.imm8 (reg (* 4 ra)) 16) (%2 shr.r/m32.imm8 (reg (* 4 rb)) 16) (%3 imul.r32.r/m32 %1 %2)
   (gpr-then (+ (* 4 rt) 1)): (%1 shr.r/m32.imm8 (reg (+ (* 4 ra) 1)) 16) (%2 shr.r/m32.imm8 (reg (+ (* 4 rb) 1)) 16) (%3 imul.r32.r/m32 %1 %2)
   (gpr-then (+ (* 4 rt) 2)): (%1 shr.r/m32.imm8 (reg (+ (* 4 ra) 2)) 16) (%2 shr.r/m32.imm8 (reg (+ (* 4 rb) 2)) 16) (%3 imul.r32.r/m32 %1 %2)
   (gpr-then (+ (* 4 rt) 3)): (%1 shr.r/m32.imm8 (reg (+ (* 4 ra) 3)) 16) (%2 shr.r/m32.imm8 (reg (+ (* 4 rb) 3)) 16) (%3 imul.r32.r/m32 %1 %2)
-mpyhhau [14028]
+mpyhhau [12040]
   (gpr-then (* 4 rt)): (%1 shr.r/m32.imm8 (reg (* 4 ra)) 16) (%2 shr.r/m32.imm8 (reg (* 4 rb)) 16) (%3 imul.r32.r/m32 %1 %2) (%4 add.r/m32.r32 %3 (reg (* 4 rt)))
   (gpr-then (+ (* 4 rt) 1)): (%1 shr.r/m32.imm8 (reg (+ (* 4 ra) 1)) 16) (%2 shr.r/m32.imm8 (reg (+ (* 4 rb) 1)) 16) (%3 imul.r32.r/m32 %1 %2) (%4 add.r/m32.r32 %3 (reg (+ (* 4 rt) 1)))
   (gpr-then (+ (* 4 rt) 2)): (%1 shr.r/m32.imm8 (reg (+ (* 4 ra) 2)) 16) (%2 shr.r/m32.imm8 (reg (+ (* 4 rb) 2)) 16) (%3 imul.r32.r/m32 %1 %2) (%4 add.r/m32.r32 %3 (reg (+ (* 4 rt) 2)))
   (gpr-then (+ (* 4 rt) 3)): (%1 shr.r/m32.imm8 (reg (+ (* 4 ra) 3)) 16) (%2 shr.r/m32.imm8 (reg (+ (* 4 rb) 3)) 16) (%3 imul.r32.r/m32 %1 %2) (%4 add.r/m32.r32 %3 (reg (+ (* 4 rt) 3)))
-xsbh [18028]
+xsbh [14048]
   (gpr-then (* 4 rt)): (%1 movsx.r32.r/m8 (reg (* 4 ra))) (%2 movzx.r32.r/m16 %1) (%3 shr.r/m32.imm8 (reg (* 4 ra)) 16) (%4 movsx.r32.r/m8 %3) (%5 movzx.r32.r/m16 %4) (%6 sal.r/m32.imm8 %5 16) (%7 or.r/m32.r32 %2 %6)
   (gpr-then (+ (* 4 rt) 1)): (%1 movsx.r32.r/m8 (reg (+ (* 4 ra) 1))) (%2 movzx.r32.r/m16 %1) (%3 shr.r/m32.imm8 (reg (+ (* 4 ra) 1)) 16) (%4 movsx.r32.r/m8 %3) (%5 movzx.r32.r/m16 %4) (%6 sal.r/m32.imm8 %5 16) (%7 or.r/m32.r32 %2 %6)
   (gpr-then (+ (* 4 rt) 2)): (%1 movsx.r32.r/m8 (reg (+ (* 4 ra) 2))) (%2 movzx.r32.r/m16 %1) (%3 shr.r/m32.imm8 (reg (+ (* 4 ra) 2)) 16) (%4 movsx.r32.r/m8 %3) (%5 movzx.r32.r/m16 %4) (%6 sal.r/m32.imm8 %5 16) (%7 or.r/m32.r32 %2 %6)
   (gpr-then (+ (* 4 rt) 3)): (%1 movsx.r32.r/m8 (reg (+ (* 4 ra) 3))) (%2 movzx.r32.r/m16 %1) (%3 shr.r/m32.imm8 (reg (+ (* 4 ra) 3)) 16) (%4 movsx.r32.r/m8 %3) (%5 movzx.r32.r/m16 %4) (%6 sal.r/m32.imm8 %5 16) (%7 or.r/m32.r32 %2 %6)
-xshw [2004]
+xshw [2008]
   (gpr-then (* 4 rt)): (%1 movsx.r32.r/m16 (reg (* 4 ra)))
   (gpr-then (+ (* 4 rt) 1)): (%1 movsx.r32.r/m16 (reg (+ (* 4 ra) 1)))
   (gpr-then (+ (* 4 rt) 2)): (%1 movsx.r32.r/m16 (reg (+ (* 4 ra) 2)))
   (gpr-then (+ (* 4 rt) 3)): (%1 movsx.r32.r/m16 (reg (+ (* 4 ra) 3)))
-and [2004]
+and [2008]
   (gpr-then (* 4 rt)): (%1 and.r/m32.r32 (reg (* 4 ra)) (reg (* 4 rb)))
   (gpr-then (+ (* 4 rt) 1)): (%1 and.r/m32.r32 (reg (+ (* 4 ra) 1)) (reg (+ (* 4 rb) 1)))
   (gpr-then (+ (* 4 rt) 2)): (%1 and.r/m32.r32 (reg (+ (* 4 ra) 2)) (reg (+ (* 4 rb) 2)))
   (gpr-then (+ (* 4 rt) 3)): (%1 and.r/m32.r32 (reg (+ (* 4 ra) 3)) (reg (+ (* 4 rb) 3)))
-or [2004]
+or [2008]
   (gpr-then (* 4 rt)): (%1 or.r/m32.r32 (reg (* 4 ra)) (reg (* 4 rb)))
   (gpr-then (+ (* 4 rt) 1)): (%1 or.r/m32.r32 (reg (+ (* 4 ra) 1)) (reg (+ (* 4 rb) 1)))
   (gpr-then (+ (* 4 rt) 2)): (%1 or.r/m32.r32 (reg (+ (* 4 ra) 2)) (reg (+ (* 4 rb) 2)))
   (gpr-then (+ (* 4 rt) 3)): (%1 or.r/m32.r32 (reg (+ (* 4 ra) 3)) (reg (+ (* 4 rb) 3)))
-xor [2004]
+xor [2008]
   (gpr-then (* 4 rt)): (%1 xor.r/m32.r32 (reg (* 4 ra)) (reg (* 4 rb)))
   (gpr-then (+ (* 4 rt) 1)): (%1 xor.r/m32.r32 (reg (+ (* 4 ra) 1)) (reg (+ (* 4 rb) 1)))
   (gpr-then (+ (* 4 rt) 2)): (%1 xor.r/m32.r32 (reg (+ (* 4 ra) 2)) (reg (+ (* 4 rb) 2)))
   (gpr-then (+ (* 4 rt) 3)): (%1 xor.r/m32.r32 (reg (+ (* 4 ra) 3)) (reg (+ (* 4 rb) 3)))
-andc [4008]
+andc [4016]
   (gpr-then (* 4 rt)): (%1 not.r/m32 (reg (* 4 rb))) (%2 and.r/m32.r32 (reg (* 4 ra)) %1)
   (gpr-then (+ (* 4 rt) 1)): (%1 not.r/m32 (reg (+ (* 4 rb) 1))) (%2 and.r/m32.r32 (reg (+ (* 4 ra) 1)) %1)
   (gpr-then (+ (* 4 rt) 2)): (%1 not.r/m32 (reg (+ (* 4 rb) 2))) (%2 and.r/m32.r32 (reg (+ (* 4 ra) 2)) %1)
   (gpr-then (+ (* 4 rt) 3)): (%1 not.r/m32 (reg (+ (* 4 rb) 3))) (%2 and.r/m32.r32 (reg (+ (* 4 ra) 3)) %1)
-orc [4008]
+orc [4016]
   (gpr-then (* 4 rt)): (%1 not.r/m32 (reg (* 4 rb))) (%2 or.r/m32.r32 (reg (* 4 ra)) %1)
   (gpr-then (+ (* 4 rt) 1)): (%1 not.r/m32 (reg (+ (* 4 rb) 1))) (%2 or.r/m32.r32 (reg (+ (* 4 ra) 1)) %1)
   (gpr-then (+ (* 4 rt) 2)): (%1 not.r/m32 (reg (+ (* 4 rb) 2))) (%2 or.r/m32.r32 (reg (+ (* 4 ra) 2)) %1)
   (gpr-then (+ (* 4 rt) 3)): (%1 not.r/m32 (reg (+ (* 4 rb) 3))) (%2 or.r/m32.r32 (reg (+ (* 4 ra) 3)) %1)
-nand [4008]
+nand [4016]
   (gpr-then (* 4 rt)): (%1 and.r/m32.r32 (reg (* 4 ra)) (reg (* 4 rb))) (%2 not.r/m32 %1)
   (gpr-then (+ (* 4 rt) 1)): (%1 and.r/m32.r32 (reg (+ (* 4 ra) 1)) (reg (+ (* 4 rb) 1))) (%2 not.r/m32 %1)
   (gpr-then (+ (* 4 rt) 2)): (%1 and.r/m32.r32 (reg (+ (* 4 ra) 2)) (reg (+ (* 4 rb) 2))) (%2 not.r/m32 %1)
   (gpr-then (+ (* 4 rt) 3)): (%1 and.r/m32.r32 (reg (+ (* 4 ra) 3)) (reg (+ (* 4 rb) 3))) (%2 not.r/m32 %1)
-nor [4008]
+nor [4016]
   (gpr-then (* 4 rt)): (%1 or.r/m32.r32 (reg (* 4 ra)) (reg (* 4 rb))) (%2 not.r/m32 %1)
   (gpr-then (+ (* 4 rt) 1)): (%1 or.r/m32.r32 (reg (+ (* 4 ra) 1)) (reg (+ (* 4 rb) 1))) (%2 not.r/m32 %1)
   (gpr-then (+ (* 4 rt) 2)): (%1 or.r/m32.r32 (reg (+ (* 4 ra) 2)) (reg (+ (* 4 rb) 2))) (%2 not.r/m32 %1)
   (gpr-then (+ (* 4 rt) 3)): (%1 or.r/m32.r32 (reg (+ (* 4 ra) 3)) (reg (+ (* 4 rb) 3))) (%2 not.r/m32 %1)
-eqv [4008]
+eqv [4016]
   (gpr-then (* 4 rt)): (%1 xor.r/m32.r32 (reg (* 4 ra)) (reg (* 4 rb))) (%2 not.r/m32 %1)
   (gpr-then (+ (* 4 rt) 1)): (%1 xor.r/m32.r32 (reg (+ (* 4 ra) 1)) (reg (+ (* 4 rb) 1))) (%2 not.r/m32 %1)
   (gpr-then (+ (* 4 rt) 2)): (%1 xor.r/m32.r32 (reg (+ (* 4 ra) 2)) (reg (+ (* 4 rb) 2))) (%2 not.r/m32 %1)
   (gpr-then (+ (* 4 rt) 3)): (%1 xor.r/m32.r32 (reg (+ (* 4 ra) 3)) (reg (+ (* 4 rb) 3))) (%2 not.r/m32 %1)
-andi [2004]
+andi [2008]
   (gpr-then (* 4 rt)): (%1 and.r/m32.imm32 (reg (* 4 ra)) (wrap 32 (sext 10 i10)))
   (gpr-then (+ (* 4 rt) 1)): (%1 and.r/m32.imm32 (reg (+ (* 4 ra) 1)) (wrap 32 (sext 10 i10)))
   (gpr-then (+ (* 4 rt) 2)): (%1 and.r/m32.imm32 (reg (+ (* 4 ra) 2)) (wrap 32 (sext 10 i10)))
   (gpr-then (+ (* 4 rt) 3)): (%1 and.r/m32.imm32 (reg (+ (* 4 ra) 3)) (wrap 32 (sext 10 i10)))
-andhi [2004]
+andhi [2008]
   (gpr-then (* 4 rt)): (%1 and.r/m32.imm32 (reg (* 4 ra)) (logior (wrap 16 (sext 10 i10)) (ash (wrap 16 (sext 10 i10)) 16)))
   (gpr-then (+ (* 4 rt) 1)): (%1 and.r/m32.imm32 (reg (+ (* 4 ra) 1)) (logior (wrap 16 (sext 10 i10)) (ash (wrap 16 (sext 10 i10)) 16)))
   (gpr-then (+ (* 4 rt) 2)): (%1 and.r/m32.imm32 (reg (+ (* 4 ra) 2)) (logior (wrap 16 (sext 10 i10)) (ash (wrap 16 (sext 10 i10)) 16)))
   (gpr-then (+ (* 4 rt) 3)): (%1 and.r/m32.imm32 (reg (+ (* 4 ra) 3)) (logior (wrap 16 (sext 10 i10)) (ash (wrap 16 (sext 10 i10)) 16)))
-andbi [2004]
+andbi [2008]
   (gpr-then (* 4 rt)): (%1 and.r/m32.imm32 (reg (* 4 ra)) (logior (wrap 8 i10) (ash (wrap 8 i10) 8) (ash (wrap 8 i10) 16) (ash (wrap 8 i10) 24)))
   (gpr-then (+ (* 4 rt) 1)): (%1 and.r/m32.imm32 (reg (+ (* 4 ra) 1)) (logior (wrap 8 i10) (ash (wrap 8 i10) 8) (ash (wrap 8 i10) 16) (ash (wrap 8 i10) 24)))
   (gpr-then (+ (* 4 rt) 2)): (%1 and.r/m32.imm32 (reg (+ (* 4 ra) 2)) (logior (wrap 8 i10) (ash (wrap 8 i10) 8) (ash (wrap 8 i10) 16) (ash (wrap 8 i10) 24)))
   (gpr-then (+ (* 4 rt) 3)): (%1 and.r/m32.imm32 (reg (+ (* 4 ra) 3)) (logior (wrap 8 i10) (ash (wrap 8 i10) 8) (ash (wrap 8 i10) 16) (ash (wrap 8 i10) 24)))
-ori [2004]
+ori [2008]
   (gpr-then (* 4 rt)): (%1 or.r/m32.imm32 (reg (* 4 ra)) (wrap 32 (sext 10 i10)))
   (gpr-then (+ (* 4 rt) 1)): (%1 or.r/m32.imm32 (reg (+ (* 4 ra) 1)) (wrap 32 (sext 10 i10)))
   (gpr-then (+ (* 4 rt) 2)): (%1 or.r/m32.imm32 (reg (+ (* 4 ra) 2)) (wrap 32 (sext 10 i10)))
   (gpr-then (+ (* 4 rt) 3)): (%1 or.r/m32.imm32 (reg (+ (* 4 ra) 3)) (wrap 32 (sext 10 i10)))
-orhi [2004]
+orhi [2008]
   (gpr-then (* 4 rt)): (%1 or.r/m32.imm32 (reg (* 4 ra)) (logior (wrap 16 (sext 10 i10)) (ash (wrap 16 (sext 10 i10)) 16)))
   (gpr-then (+ (* 4 rt) 1)): (%1 or.r/m32.imm32 (reg (+ (* 4 ra) 1)) (logior (wrap 16 (sext 10 i10)) (ash (wrap 16 (sext 10 i10)) 16)))
   (gpr-then (+ (* 4 rt) 2)): (%1 or.r/m32.imm32 (reg (+ (* 4 ra) 2)) (logior (wrap 16 (sext 10 i10)) (ash (wrap 16 (sext 10 i10)) 16)))
   (gpr-then (+ (* 4 rt) 3)): (%1 or.r/m32.imm32 (reg (+ (* 4 ra) 3)) (logior (wrap 16 (sext 10 i10)) (ash (wrap 16 (sext 10 i10)) 16)))
-orbi [2004]
+orbi [2008]
   (gpr-then (* 4 rt)): (%1 or.r/m32.imm32 (reg (* 4 ra)) (logior (wrap 8 i10) (ash (wrap 8 i10) 8) (ash (wrap 8 i10) 16) (ash (wrap 8 i10) 24)))
   (gpr-then (+ (* 4 rt) 1)): (%1 or.r/m32.imm32 (reg (+ (* 4 ra) 1)) (logior (wrap 8 i10) (ash (wrap 8 i10) 8) (ash (wrap 8 i10) 16) (ash (wrap 8 i10) 24)))
   (gpr-then (+ (* 4 rt) 2)): (%1 or.r/m32.imm32 (reg (+ (* 4 ra) 2)) (logior (wrap 8 i10) (ash (wrap 8 i10) 8) (ash (wrap 8 i10) 16) (ash (wrap 8 i10) 24)))
   (gpr-then (+ (* 4 rt) 3)): (%1 or.r/m32.imm32 (reg (+ (* 4 ra) 3)) (logior (wrap 8 i10) (ash (wrap 8 i10) 8) (ash (wrap 8 i10) 16) (ash (wrap 8 i10) 24)))
-xori [2004]
+xori [2008]
   (gpr-then (* 4 rt)): (%1 xor.r/m32.imm32 (reg (* 4 ra)) (wrap 32 (sext 10 i10)))
   (gpr-then (+ (* 4 rt) 1)): (%1 xor.r/m32.imm32 (reg (+ (* 4 ra) 1)) (wrap 32 (sext 10 i10)))
   (gpr-then (+ (* 4 rt) 2)): (%1 xor.r/m32.imm32 (reg (+ (* 4 ra) 2)) (wrap 32 (sext 10 i10)))
   (gpr-then (+ (* 4 rt) 3)): (%1 xor.r/m32.imm32 (reg (+ (* 4 ra) 3)) (wrap 32 (sext 10 i10)))
-xorhi [2004]
+xorhi [2008]
   (gpr-then (* 4 rt)): (%1 xor.r/m32.imm32 (reg (* 4 ra)) (logior (wrap 16 (sext 10 i10)) (ash (wrap 16 (sext 10 i10)) 16)))
   (gpr-then (+ (* 4 rt) 1)): (%1 xor.r/m32.imm32 (reg (+ (* 4 ra) 1)) (logior (wrap 16 (sext 10 i10)) (ash (wrap 16 (sext 10 i10)) 16)))
   (gpr-then (+ (* 4 rt) 2)): (%1 xor.r/m32.imm32 (reg (+ (* 4 ra) 2)) (logior (wrap 16 (sext 10 i10)) (ash (wrap 16 (sext 10 i10)) 16)))
   (gpr-then (+ (* 4 rt) 3)): (%1 xor.r/m32.imm32 (reg (+ (* 4 ra) 3)) (logior (wrap 16 (sext 10 i10)) (ash (wrap 16 (sext 10 i10)) 16)))
-xorbi [2004]
+xorbi [2008]
   (gpr-then (* 4 rt)): (%1 xor.r/m32.imm32 (reg (* 4 ra)) (logior (wrap 8 i10) (ash (wrap 8 i10) 8) (ash (wrap 8 i10) 16) (ash (wrap 8 i10) 24)))
   (gpr-then (+ (* 4 rt) 1)): (%1 xor.r/m32.imm32 (reg (+ (* 4 ra) 1)) (logior (wrap 8 i10) (ash (wrap 8 i10) 8) (ash (wrap 8 i10) 16) (ash (wrap 8 i10) 24)))
   (gpr-then (+ (* 4 rt) 2)): (%1 xor.r/m32.imm32 (reg (+ (* 4 ra) 2)) (logior (wrap 8 i10) (ash (wrap 8 i10) 8) (ash (wrap 8 i10) 16) (ash (wrap 8 i10) 24)))
   (gpr-then (+ (* 4 rt) 3)): (%1 xor.r/m32.imm32 (reg (+ (* 4 ra) 3)) (logior (wrap 8 i10) (ash (wrap 8 i10) 8) (ash (wrap 8 i10) 16) (ash (wrap 8 i10) 24)))
-orx [2004] when (/= rt ra)
+orx [2010] when (/= rt ra)
   (gpr-then (* 4 rt)):
   (gpr-then (+ (* 4 rt) 1)):
   (gpr-then (+ (* 4 rt) 2)):
   (gpr-then (+ (* 4 rt) 3)): (%1 or.r/m32.r32 (reg (+ (* 4 ra) 3)) (reg (+ (* 4 ra) 2))) (%2 or.r/m32.r32 %1 (reg (+ (* 4 ra) 1))) (%3 or.r/m32.r32 %2 (reg (* 4 ra)))
-il [501]
+il [505]
   (gpr-then (* 4 rt)):
   (gpr-then (+ (* 4 rt) 1)):
   (gpr-then (+ (* 4 rt) 2)):
   (gpr-then (+ (* 4 rt) 3)):
-ilh [501]
+ilh [505]
   (gpr-then (* 4 rt)):
   (gpr-then (+ (* 4 rt) 1)):
   (gpr-then (+ (* 4 rt) 2)):
   (gpr-then (+ (* 4 rt) 3)):
-ilhu [501]
+ilhu [505]
   (gpr-then (* 4 rt)):
   (gpr-then (+ (* 4 rt) 1)):
   (gpr-then (+ (* 4 rt) 2)):
   (gpr-then (+ (* 4 rt) 3)):
-ila [501]
+ila [505]
   (gpr-then (* 4 rt)):
   (gpr-then (+ (* 4 rt) 1)):
   (gpr-then (+ (* 4 rt) 2)):
   (gpr-then (+ (* 4 rt) 3)):
-iohl [2004]
+iohl [2008]
   (gpr-then (* 4 rt)): (%1 or.r/m32.imm32 (reg (* 4 rt)) i16)
   (gpr-then (+ (* 4 rt) 1)): (%1 or.r/m32.imm32 (reg (+ (* 4 rt) 1)) i16)
   (gpr-then (+ (* 4 rt) 2)): (%1 or.r/m32.imm32 (reg (+ (* 4 rt) 2)) i16)
   (gpr-then (+ (* 4 rt) 3)): (%1 or.r/m32.imm32 (reg (+ (* 4 rt) 3)) i16)
-fsmbi [2004]
+fsmbi [2008]
   (gpr-then (* 4 rt)):
   (gpr-then (+ (* 4 rt) 1)):
   (gpr-then (+ (* 4 rt) 2)):
   (gpr-then (+ (* 4 rt) 3)):
-selb [8016]
+selb [8028]
   (gpr-then (* 4 rt)): (%1 and.r/m32.r32 (reg (* 4 rc)) (reg (* 4 rb))) (%2 not.r/m32 (reg (* 4 rc))) (%3 and.r/m32.r32 (reg (* 4 ra)) %2) (%4 or.r/m32.r32 %1 %3)
   (gpr-then (+ (* 4 rt) 1)): (%1 and.r/m32.r32 (reg (+ (* 4 rc) 1)) (reg (+ (* 4 rb) 1))) (%2 not.r/m32 (reg (+ (* 4 rc) 1))) (%3 and.r/m32.r32 (reg (+ (* 4 ra) 1)) %2) (%4 or.r/m32.r32 %1 %3)
   (gpr-then (+ (* 4 rt) 2)): (%1 and.r/m32.r32 (reg (+ (* 4 rc) 2)) (reg (+ (* 4 rb) 2))) (%2 not.r/m32 (reg (+ (* 4 rc) 2))) (%3 and.r/m32.r32 (reg (+ (* 4 ra) 2)) %2) (%4 or.r/m32.r32 %1 %3)
   (gpr-then (+ (* 4 rt) 3)): (%1 and.r/m32.r32 (reg (+ (* 4 rc) 3)) (reg (+ (* 4 rb) 3))) (%2 not.r/m32 (reg (+ (* 4 rc) 3))) (%3 and.r/m32.r32 (reg (+ (* 4 ra) 3)) %2) (%4 or.r/m32.r32 %1 %3)
-shlh [40052]
+shlh [28080]
   (gpr-then (* 4 rt)): (%1 and.r/m32.imm32 (reg (* 4 rb)) 65535) (%2 shr.r/m32.imm8 %1 0) (%3 and.r/m32.imm32 %2 31) (%4 sal.r/m32.cl (reg (* 4 ra)) %3) (%5 movzx.r32.r/m16 %4) (%6 shr.r/m32.imm8 (reg (* 4 ra)) 16) (%7 shr.r/m32.imm8 (reg (* 4 rb)) 16) (%8 shr.r/m32.imm8 %7 0) (%9 and.r/m32.imm32 %8 31) (%10 sal.r/m32.cl %6 %9) (%11 movzx.r32.r/m16 %10) (%12 sal.r/m32.imm8 %11 16) (%13 or.r/m32.r32 %5 %12)
   (gpr-then (+ (* 4 rt) 1)): (%1 and.r/m32.imm32 (reg (+ (* 4 rb) 1)) 65535) (%2 shr.r/m32.imm8 %1 0) (%3 and.r/m32.imm32 %2 31) (%4 sal.r/m32.cl (reg (+ (* 4 ra) 1)) %3) (%5 movzx.r32.r/m16 %4) (%6 shr.r/m32.imm8 (reg (+ (* 4 ra) 1)) 16) (%7 shr.r/m32.imm8 (reg (+ (* 4 rb) 1)) 16) (%8 shr.r/m32.imm8 %7 0) (%9 and.r/m32.imm32 %8 31) (%10 sal.r/m32.cl %6 %9) (%11 movzx.r32.r/m16 %10) (%12 sal.r/m32.imm8 %11 16) (%13 or.r/m32.r32 %5 %12)
   (gpr-then (+ (* 4 rt) 2)): (%1 and.r/m32.imm32 (reg (+ (* 4 rb) 2)) 65535) (%2 shr.r/m32.imm8 %1 0) (%3 and.r/m32.imm32 %2 31) (%4 sal.r/m32.cl (reg (+ (* 4 ra) 2)) %3) (%5 movzx.r32.r/m16 %4) (%6 shr.r/m32.imm8 (reg (+ (* 4 ra) 2)) 16) (%7 shr.r/m32.imm8 (reg (+ (* 4 rb) 2)) 16) (%8 shr.r/m32.imm8 %7 0) (%9 and.r/m32.imm32 %8 31) (%10 sal.r/m32.cl %6 %9) (%11 movzx.r32.r/m16 %10) (%12 sal.r/m32.imm8 %11 16) (%13 or.r/m32.r32 %5 %12)
   (gpr-then (+ (* 4 rt) 3)): (%1 and.r/m32.imm32 (reg (+ (* 4 rb) 3)) 65535) (%2 shr.r/m32.imm8 %1 0) (%3 and.r/m32.imm32 %2 31) (%4 sal.r/m32.cl (reg (+ (* 4 ra) 3)) %3) (%5 movzx.r32.r/m16 %4) (%6 shr.r/m32.imm8 (reg (+ (* 4 ra) 3)) 16) (%7 shr.r/m32.imm8 (reg (+ (* 4 rb) 3)) 16) (%8 shr.r/m32.imm8 %7 0) (%9 and.r/m32.imm32 %8 31) (%10 sal.r/m32.cl %6 %9) (%11 movzx.r32.r/m16 %10) (%12 sal.r/m32.imm8 %11 16) (%13 or.r/m32.r32 %5 %12)
-shlhi [22028]
+shlhi [16048]
   (gpr-then (* 4 rt)): (%1 sal.r/m32.imm8 (reg (* 4 ra)) (bit-field i7 0 5)) (%2 movzx.r32.r/m16 %1) (%3 shr.r/m32.imm8 (reg (* 4 ra)) 16) (%4 sal.r/m32.imm8 %3 (bit-field i7 0 5)) (%5 movzx.r32.r/m16 %4) (%6 sal.r/m32.imm8 %5 16) (%7 or.r/m32.r32 %2 %6)
   (gpr-then (+ (* 4 rt) 1)): (%1 sal.r/m32.imm8 (reg (+ (* 4 ra) 1)) (bit-field i7 0 5)) (%2 movzx.r32.r/m16 %1) (%3 shr.r/m32.imm8 (reg (+ (* 4 ra) 1)) 16) (%4 sal.r/m32.imm8 %3 (bit-field i7 0 5)) (%5 movzx.r32.r/m16 %4) (%6 sal.r/m32.imm8 %5 16) (%7 or.r/m32.r32 %2 %6)
   (gpr-then (+ (* 4 rt) 2)): (%1 sal.r/m32.imm8 (reg (+ (* 4 ra) 2)) (bit-field i7 0 5)) (%2 movzx.r32.r/m16 %1) (%3 shr.r/m32.imm8 (reg (+ (* 4 ra) 2)) 16) (%4 sal.r/m32.imm8 %3 (bit-field i7 0 5)) (%5 movzx.r32.r/m16 %4) (%6 sal.r/m32.imm8 %5 16) (%7 or.r/m32.r32 %2 %6)
   (gpr-then (+ (* 4 rt) 3)): (%1 sal.r/m32.imm8 (reg (+ (* 4 ra) 3)) (bit-field i7 0 5)) (%2 movzx.r32.r/m16 %1) (%3 shr.r/m32.imm8 (reg (+ (* 4 ra) 3)) 16) (%4 sal.r/m32.imm8 %3 (bit-field i7 0 5)) (%5 movzx.r32.r/m16 %4) (%6 sal.r/m32.imm8 %5 16) (%7 or.r/m32.r32 %2 %6)
-rot [4004]
+rot [4008]
   (gpr-then (* 4 rt)): (%1 rol.r/m32.cl (reg (* 4 ra)) (reg (* 4 rb)))
   (gpr-then (+ (* 4 rt) 1)): (%1 rol.r/m32.cl (reg (+ (* 4 ra) 1)) (reg (+ (* 4 rb) 1)))
   (gpr-then (+ (* 4 rt) 2)): (%1 rol.r/m32.cl (reg (+ (* 4 ra) 2)) (reg (+ (* 4 rb) 2)))
   (gpr-then (+ (* 4 rt) 3)): (%1 rol.r/m32.cl (reg (+ (* 4 ra) 3)) (reg (+ (* 4 rb) 3)))
-roti [4004]
+roti [4008]
   (gpr-then (* 4 rt)): (%1 rol.r/m32.imm8 (reg (* 4 ra)) (bit-field i7 0 5))
   (gpr-then (+ (* 4 rt) 1)): (%1 rol.r/m32.imm8 (reg (+ (* 4 ra) 1)) (bit-field i7 0 5))
   (gpr-then (+ (* 4 rt) 2)): (%1 rol.r/m32.imm8 (reg (+ (* 4 ra) 2)) (bit-field i7 0 5))
   (gpr-then (+ (* 4 rt) 3)): (%1 rol.r/m32.imm8 (reg (+ (* 4 ra) 3)) (bit-field i7 0 5))
-rothm [28036]
+rothm [20056]
   (gpr-then (* 4 rt)): (%1 and.r/m32.imm32 (reg (* 4 ra)) 65535) (%2 neg.r/m32 (reg (* 4 rb))) (%3 shr.r/m32.cl %1 %2) (%4 shr.r/m32.imm8 (reg (* 4 ra)) 16) (%5 shr.r/m32.imm8 (reg (* 4 rb)) 16) (%6 neg.r/m32 %5) (%7 shr.r/m32.cl %4 %6) (%8 sal.r/m32.imm8 %7 16) (%9 or.r/m32.r32 %3 %8)
   (gpr-then (+ (* 4 rt) 1)): (%1 and.r/m32.imm32 (reg (+ (* 4 ra) 1)) 65535) (%2 neg.r/m32 (reg (+ (* 4 rb) 1))) (%3 shr.r/m32.cl %1 %2) (%4 shr.r/m32.imm8 (reg (+ (* 4 ra) 1)) 16) (%5 shr.r/m32.imm8 (reg (+ (* 4 rb) 1)) 16) (%6 neg.r/m32 %5) (%7 shr.r/m32.cl %4 %6) (%8 sal.r/m32.imm8 %7 16) (%9 or.r/m32.r32 %3 %8)
   (gpr-then (+ (* 4 rt) 2)): (%1 and.r/m32.imm32 (reg (+ (* 4 ra) 2)) 65535) (%2 neg.r/m32 (reg (+ (* 4 rb) 2))) (%3 shr.r/m32.cl %1 %2) (%4 shr.r/m32.imm8 (reg (+ (* 4 ra) 2)) 16) (%5 shr.r/m32.imm8 (reg (+ (* 4 rb) 2)) 16) (%6 neg.r/m32 %5) (%7 shr.r/m32.cl %4 %6) (%8 sal.r/m32.imm8 %7 16) (%9 or.r/m32.r32 %3 %8)
   (gpr-then (+ (* 4 rt) 3)): (%1 and.r/m32.imm32 (reg (+ (* 4 ra) 3)) 65535) (%2 neg.r/m32 (reg (+ (* 4 rb) 3))) (%3 shr.r/m32.cl %1 %2) (%4 shr.r/m32.imm8 (reg (+ (* 4 ra) 3)) 16) (%5 shr.r/m32.imm8 (reg (+ (* 4 rb) 3)) 16) (%6 neg.r/m32 %5) (%7 shr.r/m32.cl %4 %6) (%8 sal.r/m32.imm8 %7 16) (%9 or.r/m32.r32 %3 %8)
-rothmi [20024]
+rothmi [16040]
   (gpr-then (* 4 rt)): (%1 and.r/m32.imm32 (reg (* 4 ra)) 65535) (%2 shr.r/m32.imm8 %1 (wrap 5 (- i7))) (%3 shr.r/m32.imm8 (reg (* 4 ra)) 16) (%4 shr.r/m32.imm8 %3 (wrap 5 (- i7))) (%5 sal.r/m32.imm8 %4 16) (%6 or.r/m32.r32 %2 %5)
   (gpr-then (+ (* 4 rt) 1)): (%1 and.r/m32.imm32 (reg (+ (* 4 ra) 1)) 65535) (%2 shr.r/m32.imm8 %1 (wrap 5 (- i7))) (%3 shr.r/m32.imm8 (reg (+ (* 4 ra) 1)) 16) (%4 shr.r/m32.imm8 %3 (wrap 5 (- i7))) (%5 sal.r/m32.imm8 %4 16) (%6 or.r/m32.r32 %2 %5)
   (gpr-then (+ (* 4 rt) 2)): (%1 and.r/m32.imm32 (reg (+ (* 4 ra) 2)) 65535) (%2 shr.r/m32.imm8 %1 (wrap 5 (- i7))) (%3 shr.r/m32.imm8 (reg (+ (* 4 ra) 2)) 16) (%4 shr.r/m32.imm8 %3 (wrap 5 (- i7))) (%5 sal.r/m32.imm8 %4 16) (%6 or.r/m32.r32 %2 %5)
   (gpr-then (+ (* 4 rt) 3)): (%1 and.r/m32.imm32 (reg (+ (* 4 ra) 3)) 65535) (%2 shr.r/m32.imm8 %1 (wrap 5 (- i7))) (%3 shr.r/m32.imm8 (reg (+ (* 4 ra) 3)) 16) (%4 shr.r/m32.imm8 %3 (wrap 5 (- i7))) (%5 sal.r/m32.imm8 %4 16) (%6 or.r/m32.r32 %2 %5)
-ceq [7014]
+ceq [7026]
   (gpr-then (* 4 rt)): (%1 (cc cmp.r/m32.r32 cmove.r32.r/m32) (reg (* 4 ra)) (reg (* 4 rb)) 4294967295 0)
   (gpr-then (+ (* 4 rt) 1)): (%1 (cc cmp.r/m32.r32 cmove.r32.r/m32) (reg (+ (* 4 ra) 1)) (reg (+ (* 4 rb) 1)) 4294967295 0)
   (gpr-then (+ (* 4 rt) 2)): (%1 (cc cmp.r/m32.r32 cmove.r32.r/m32) (reg (+ (* 4 ra) 2)) (reg (+ (* 4 rb) 2)) 4294967295 0)
   (gpr-then (+ (* 4 rt) 3)): (%1 (cc cmp.r/m32.r32 cmove.r32.r/m32) (reg (+ (* 4 ra) 3)) (reg (+ (* 4 rb) 3)) 4294967295 0)
-ceqh [27042]
+ceqh [21066]
   (gpr-then (* 4 rt)): (%1 (cc cmp.r/m16.r16 cmove.r32.r/m32) (reg (* 4 ra)) (reg (* 4 rb)) 65535 0) (%2 shr.r/m32.imm8 (reg (* 4 ra)) 16) (%3 shr.r/m32.imm8 (reg (* 4 rb)) 16) (%4 (cc cmp.r/m16.r16 cmove.r32.r/m32) %2 %3 65535 0) (%5 sal.r/m32.imm8 %4 16) (%6 or.r/m32.r32 %1 %5)
   (gpr-then (+ (* 4 rt) 1)): (%1 (cc cmp.r/m16.r16 cmove.r32.r/m32) (reg (+ (* 4 ra) 1)) (reg (+ (* 4 rb) 1)) 65535 0) (%2 shr.r/m32.imm8 (reg (+ (* 4 ra) 1)) 16) (%3 shr.r/m32.imm8 (reg (+ (* 4 rb) 1)) 16) (%4 (cc cmp.r/m16.r16 cmove.r32.r/m32) %2 %3 65535 0) (%5 sal.r/m32.imm8 %4 16) (%6 or.r/m32.r32 %1 %5)
   (gpr-then (+ (* 4 rt) 2)): (%1 (cc cmp.r/m16.r16 cmove.r32.r/m32) (reg (+ (* 4 ra) 2)) (reg (+ (* 4 rb) 2)) 65535 0) (%2 shr.r/m32.imm8 (reg (+ (* 4 ra) 2)) 16) (%3 shr.r/m32.imm8 (reg (+ (* 4 rb) 2)) 16) (%4 (cc cmp.r/m16.r16 cmove.r32.r/m32) %2 %3 65535 0) (%5 sal.r/m32.imm8 %4 16) (%6 or.r/m32.r32 %1 %5)
   (gpr-then (+ (* 4 rt) 3)): (%1 (cc cmp.r/m16.r16 cmove.r32.r/m32) (reg (+ (* 4 ra) 3)) (reg (+ (* 4 rb) 3)) 65535 0) (%2 shr.r/m32.imm8 (reg (+ (* 4 ra) 3)) 16) (%3 shr.r/m32.imm8 (reg (+ (* 4 rb) 3)) 16) (%4 (cc cmp.r/m16.r16 cmove.r32.r/m32) %2 %3 65535 0) (%5 sal.r/m32.imm8 %4 16) (%6 or.r/m32.r32 %1 %5)
-ceqi [7014]
+ceqi [7026]
   (gpr-then (* 4 rt)): (%1 (cc cmp.r/m32.imm32 cmove.r32.r/m32) (reg (* 4 ra)) (wrap 32 (sext 10 i10)) 4294967295 0)
   (gpr-then (+ (* 4 rt) 1)): (%1 (cc cmp.r/m32.imm32 cmove.r32.r/m32) (reg (+ (* 4 ra) 1)) (wrap 32 (sext 10 i10)) 4294967295 0)
   (gpr-then (+ (* 4 rt) 2)): (%1 (cc cmp.r/m32.imm32 cmove.r32.r/m32) (reg (+ (* 4 ra) 2)) (wrap 32 (sext 10 i10)) 4294967295 0)
   (gpr-then (+ (* 4 rt) 3)): (%1 (cc cmp.r/m32.imm32 cmove.r32.r/m32) (reg (+ (* 4 ra) 3)) (wrap 32 (sext 10 i10)) 4294967295 0)
-ceqhi [23038]
+ceqhi [19062]
   (gpr-then (* 4 rt)): (%1 (cc cmp.r/m16.imm16 cmove.r32.r/m32) (reg (* 4 ra)) (wrap 16 (sext 10 i10)) 65535 0) (%2 shr.r/m32.imm8 (reg (* 4 ra)) 16) (%3 (cc cmp.r/m16.imm16 cmove.r32.r/m32) %2 (wrap 16 (sext 10 i10)) 65535 0) (%4 sal.r/m32.imm8 %3 16) (%5 or.r/m32.r32 %1 %4)
   (gpr-then (+ (* 4 rt) 1)): (%1 (cc cmp.r/m16.imm16 cmove.r32.r/m32) (reg (+ (* 4 ra) 1)) (wrap 16 (sext 10 i10)) 65535 0) (%2 shr.r/m32.imm8 (reg (+ (* 4 ra) 1)) 16) (%3 (cc cmp.r/m16.imm16 cmove.r32.r/m32) %2 (wrap 16 (sext 10 i10)) 65535 0) (%4 sal.r/m32.imm8 %3 16) (%5 or.r/m32.r32 %1 %4)
   (gpr-then (+ (* 4 rt) 2)): (%1 (cc cmp.r/m16.imm16 cmove.r32.r/m32) (reg (+ (* 4 ra) 2)) (wrap 16 (sext 10 i10)) 65535 0) (%2 shr.r/m32.imm8 (reg (+ (* 4 ra) 2)) 16) (%3 (cc cmp.r/m16.imm16 cmove.r32.r/m32) %2 (wrap 16 (sext 10 i10)) 65535 0) (%4 sal.r/m32.imm8 %3 16) (%5 or.r/m32.r32 %1 %4)
   (gpr-then (+ (* 4 rt) 3)): (%1 (cc cmp.r/m16.imm16 cmove.r32.r/m32) (reg (+ (* 4 ra) 3)) (wrap 16 (sext 10 i10)) 65535 0) (%2 shr.r/m32.imm8 (reg (+ (* 4 ra) 3)) 16) (%3 (cc cmp.r/m16.imm16 cmove.r32.r/m32) %2 (wrap 16 (sext 10 i10)) 65535 0) (%4 sal.r/m32.imm8 %3 16) (%5 or.r/m32.r32 %1 %4)
-cgt [7014]
+cgt [7026]
   (gpr-then (* 4 rt)): (%1 (cc cmp.r/m32.r32 cmovg.r32.r/m32) (reg (* 4 ra)) (reg (* 4 rb)) 4294967295 0)
   (gpr-then (+ (* 4 rt) 1)): (%1 (cc cmp.r/m32.r32 cmovg.r32.r/m32) (reg (+ (* 4 ra) 1)) (reg (+ (* 4 rb) 1)) 4294967295 0)
   (gpr-then (+ (* 4 rt) 2)): (%1 (cc cmp.r/m32.r32 cmovg.r32.r/m32) (reg (+ (* 4 ra) 2)) (reg (+ (* 4 rb) 2)) 4294967295 0)
   (gpr-then (+ (* 4 rt) 3)): (%1 (cc cmp.r/m32.r32 cmovg.r32.r/m32) (reg (+ (* 4 ra) 3)) (reg (+ (* 4 rb) 3)) 4294967295 0)
-cgth [27042]
+cgth [21066]
   (gpr-then (* 4 rt)): (%1 (cc cmp.r/m16.r16 cmovg.r32.r/m32) (reg (* 4 ra)) (reg (* 4 rb)) 65535 0) (%2 shr.r/m32.imm8 (reg (* 4 ra)) 16) (%3 shr.r/m32.imm8 (reg (* 4 rb)) 16) (%4 (cc cmp.r/m16.r16 cmovg.r32.r/m32) %2 %3 65535 0) (%5 sal.r/m32.imm8 %4 16) (%6 or.r/m32.r32 %1 %5)
   (gpr-then (+ (* 4 rt) 1)): (%1 (cc cmp.r/m16.r16 cmovg.r32.r/m32) (reg (+ (* 4 ra) 1)) (reg (+ (* 4 rb) 1)) 65535 0) (%2 shr.r/m32.imm8 (reg (+ (* 4 ra) 1)) 16) (%3 shr.r/m32.imm8 (reg (+ (* 4 rb) 1)) 16) (%4 (cc cmp.r/m16.r16 cmovg.r32.r/m32) %2 %3 65535 0) (%5 sal.r/m32.imm8 %4 16) (%6 or.r/m32.r32 %1 %5)
   (gpr-then (+ (* 4 rt) 2)): (%1 (cc cmp.r/m16.r16 cmovg.r32.r/m32) (reg (+ (* 4 ra) 2)) (reg (+ (* 4 rb) 2)) 65535 0) (%2 shr.r/m32.imm8 (reg (+ (* 4 ra) 2)) 16) (%3 shr.r/m32.imm8 (reg (+ (* 4 rb) 2)) 16) (%4 (cc cmp.r/m16.r16 cmovg.r32.r/m32) %2 %3 65535 0) (%5 sal.r/m32.imm8 %4 16) (%6 or.r/m32.r32 %1 %5)
   (gpr-then (+ (* 4 rt) 3)): (%1 (cc cmp.r/m16.r16 cmovg.r32.r/m32) (reg (+ (* 4 ra) 3)) (reg (+ (* 4 rb) 3)) 65535 0) (%2 shr.r/m32.imm8 (reg (+ (* 4 ra) 3)) 16) (%3 shr.r/m32.imm8 (reg (+ (* 4 rb) 3)) 16) (%4 (cc cmp.r/m16.r16 cmovg.r32.r/m32) %2 %3 65535 0) (%5 sal.r/m32.imm8 %4 16) (%6 or.r/m32.r32 %1 %5)
-cgti [7014]
+cgti [7026]
   (gpr-then (* 4 rt)): (%1 (cc cmp.r/m32.imm32 cmovg.r32.r/m32) (reg (* 4 ra)) (wrap 32 (sext 10 i10)) 4294967295 0)
   (gpr-then (+ (* 4 rt) 1)): (%1 (cc cmp.r/m32.imm32 cmovg.r32.r/m32) (reg (+ (* 4 ra) 1)) (wrap 32 (sext 10 i10)) 4294967295 0)
   (gpr-then (+ (* 4 rt) 2)): (%1 (cc cmp.r/m32.imm32 cmovg.r32.r/m32) (reg (+ (* 4 ra) 2)) (wrap 32 (sext 10 i10)) 4294967295 0)
   (gpr-then (+ (* 4 rt) 3)): (%1 (cc cmp.r/m32.imm32 cmovg.r32.r/m32) (reg (+ (* 4 ra) 3)) (wrap 32 (sext 10 i10)) 4294967295 0)
-cgthi [23038]
+cgthi [19062]
   (gpr-then (* 4 rt)): (%1 (cc cmp.r/m16.imm16 cmovg.r32.r/m32) (reg (* 4 ra)) (wrap 16 (sext 10 i10)) 65535 0) (%2 shr.r/m32.imm8 (reg (* 4 ra)) 16) (%3 (cc cmp.r/m16.imm16 cmovg.r32.r/m32) %2 (wrap 16 (sext 10 i10)) 65535 0) (%4 sal.r/m32.imm8 %3 16) (%5 or.r/m32.r32 %1 %4)
   (gpr-then (+ (* 4 rt) 1)): (%1 (cc cmp.r/m16.imm16 cmovg.r32.r/m32) (reg (+ (* 4 ra) 1)) (wrap 16 (sext 10 i10)) 65535 0) (%2 shr.r/m32.imm8 (reg (+ (* 4 ra) 1)) 16) (%3 (cc cmp.r/m16.imm16 cmovg.r32.r/m32) %2 (wrap 16 (sext 10 i10)) 65535 0) (%4 sal.r/m32.imm8 %3 16) (%5 or.r/m32.r32 %1 %4)
   (gpr-then (+ (* 4 rt) 2)): (%1 (cc cmp.r/m16.imm16 cmovg.r32.r/m32) (reg (+ (* 4 ra) 2)) (wrap 16 (sext 10 i10)) 65535 0) (%2 shr.r/m32.imm8 (reg (+ (* 4 ra) 2)) 16) (%3 (cc cmp.r/m16.imm16 cmovg.r32.r/m32) %2 (wrap 16 (sext 10 i10)) 65535 0) (%4 sal.r/m32.imm8 %3 16) (%5 or.r/m32.r32 %1 %4)
   (gpr-then (+ (* 4 rt) 3)): (%1 (cc cmp.r/m16.imm16 cmovg.r32.r/m32) (reg (+ (* 4 ra) 3)) (wrap 16 (sext 10 i10)) 65535 0) (%2 shr.r/m32.imm8 (reg (+ (* 4 ra) 3)) 16) (%3 (cc cmp.r/m16.imm16 cmovg.r32.r/m32) %2 (wrap 16 (sext 10 i10)) 65535 0) (%4 sal.r/m32.imm8 %3 16) (%5 or.r/m32.r32 %1 %4)
-clgt [7014]
+clgt [7026]
   (gpr-then (* 4 rt)): (%1 (cc cmp.r/m32.r32 cmova.r32.r/m32) (reg (* 4 ra)) (reg (* 4 rb)) 4294967295 0)
   (gpr-then (+ (* 4 rt) 1)): (%1 (cc cmp.r/m32.r32 cmova.r32.r/m32) (reg (+ (* 4 ra) 1)) (reg (+ (* 4 rb) 1)) 4294967295 0)
   (gpr-then (+ (* 4 rt) 2)): (%1 (cc cmp.r/m32.r32 cmova.r32.r/m32) (reg (+ (* 4 ra) 2)) (reg (+ (* 4 rb) 2)) 4294967295 0)
   (gpr-then (+ (* 4 rt) 3)): (%1 (cc cmp.r/m32.r32 cmova.r32.r/m32) (reg (+ (* 4 ra) 3)) (reg (+ (* 4 rb) 3)) 4294967295 0)
-clgth [27042]
+clgth [21066]
   (gpr-then (* 4 rt)): (%1 (cc cmp.r/m16.r16 cmova.r32.r/m32) (reg (* 4 ra)) (reg (* 4 rb)) 65535 0) (%2 shr.r/m32.imm8 (reg (* 4 ra)) 16) (%3 shr.r/m32.imm8 (reg (* 4 rb)) 16) (%4 (cc cmp.r/m16.r16 cmova.r32.r/m32) %2 %3 65535 0) (%5 sal.r/m32.imm8 %4 16) (%6 or.r/m32.r32 %1 %5)
   (gpr-then (+ (* 4 rt) 1)): (%1 (cc cmp.r/m16.r16 cmova.r32.r/m32) (reg (+ (* 4 ra) 1)) (reg (+ (* 4 rb) 1)) 65535 0) (%2 shr.r/m32.imm8 (reg (+ (* 4 ra) 1)) 16) (%3 shr.r/m32.imm8 (reg (+ (* 4 rb) 1)) 16) (%4 (cc cmp.r/m16.r16 cmova.r32.r/m32) %2 %3 65535 0) (%5 sal.r/m32.imm8 %4 16) (%6 or.r/m32.r32 %1 %5)
   (gpr-then (+ (* 4 rt) 2)): (%1 (cc cmp.r/m16.r16 cmova.r32.r/m32) (reg (+ (* 4 ra) 2)) (reg (+ (* 4 rb) 2)) 65535 0) (%2 shr.r/m32.imm8 (reg (+ (* 4 ra) 2)) 16) (%3 shr.r/m32.imm8 (reg (+ (* 4 rb) 2)) 16) (%4 (cc cmp.r/m16.r16 cmova.r32.r/m32) %2 %3 65535 0) (%5 sal.r/m32.imm8 %4 16) (%6 or.r/m32.r32 %1 %5)
   (gpr-then (+ (* 4 rt) 3)): (%1 (cc cmp.r/m16.r16 cmova.r32.r/m32) (reg (+ (* 4 ra) 3)) (reg (+ (* 4 rb) 3)) 65535 0) (%2 shr.r/m32.imm8 (reg (+ (* 4 ra) 3)) 16) (%3 shr.r/m32.imm8 (reg (+ (* 4 rb) 3)) 16) (%4 (cc cmp.r/m16.r16 cmova.r32.r/m32) %2 %3 65535 0) (%5 sal.r/m32.imm8 %4 16) (%6 or.r/m32.r32 %1 %5)
-clgti [7014]
+clgti [7026]
   (gpr-then (* 4 rt)): (%1 (cc cmp.r/m32.imm32 cmova.r32.r/m32) (reg (* 4 ra)) (wrap 32 (sext 10 i10)) 4294967295 0)
   (gpr-then (+ (* 4 rt) 1)): (%1 (cc cmp.r/m32.imm32 cmova.r32.r/m32) (reg (+ (* 4 ra) 1)) (wrap 32 (sext 10 i10)) 4294967295 0)
   (gpr-then (+ (* 4 rt) 2)): (%1 (cc cmp.r/m32.imm32 cmova.r32.r/m32) (reg (+ (* 4 ra) 2)) (wrap 32 (sext 10 i10)) 4294967295 0)
   (gpr-then (+ (* 4 rt) 3)): (%1 (cc cmp.r/m32.imm32 cmova.r32.r/m32) (reg (+ (* 4 ra) 3)) (wrap 32 (sext 10 i10)) 4294967295 0)
-clgthi [23038]
+clgthi [19062]
   (gpr-then (* 4 rt)): (%1 (cc cmp.r/m16.imm16 cmova.r32.r/m32) (reg (* 4 ra)) (wrap 16 (sext 10 i10)) 65535 0) (%2 shr.r/m32.imm8 (reg (* 4 ra)) 16) (%3 (cc cmp.r/m16.imm16 cmova.r32.r/m32) %2 (wrap 16 (sext 10 i10)) 65535 0) (%4 sal.r/m32.imm8 %3 16) (%5 or.r/m32.r32 %1 %4)
   (gpr-then (+ (* 4 rt) 1)): (%1 (cc cmp.r/m16.imm16 cmova.r32.r/m32) (reg (+ (* 4 ra) 1)) (wrap 16 (sext 10 i10)) 65535 0) (%2 shr.r/m32.imm8 (reg (+ (* 4 ra) 1)) 16) (%3 (cc cmp.r/m16.imm16 cmova.r32.r/m32) %2 (wrap 16 (sext 10 i10)) 65535 0) (%4 sal.r/m32.imm8 %3 16) (%5 or.r/m32.r32 %1 %4)
   (gpr-then (+ (* 4 rt) 2)): (%1 (cc cmp.r/m16.imm16 cmova.r32.r/m32) (reg (+ (* 4 ra) 2)) (wrap 16 (sext 10 i10)) 65535 0) (%2 shr.r/m32.imm8 (reg (+ (* 4 ra) 2)) 16) (%3 (cc cmp.r/m16.imm16 cmova.r32.r/m32) %2 (wrap 16 (sext 10 i10)) 65535 0) (%4 sal.r/m32.imm8 %3 16) (%5 or.r/m32.r32 %1 %4)
@@ -329,69 +329,69 @@ fi [0]
   (gpr-then (+ (* 4 rt) 1)):
   (gpr-then (+ (* 4 rt) 2)):
   (gpr-then (+ (* 4 rt) 3)):
-lqd [8521]
+lqd [4540]
   (gpr-then (* 4 rt)): (%1 add.r/m32.imm32 (reg (+ (* 4 ra) 3)) (wrap 32 (ash (sext 10 i10) 4))) (%2 and.r/m32.imm32 %1 +spu-qmask+) (%3 add.r/m32.imm32 %2 12) (%4 (smem mov.r32.r/m32) %3 18) (%5 bswap.r32 %4)
   (gpr-then (+ (* 4 rt) 1)): (%1 add.r/m32.imm32 (reg (+ (* 4 ra) 3)) (wrap 32 (ash (sext 10 i10) 4))) (%2 and.r/m32.imm32 %1 +spu-qmask+) (%3 add.r/m32.imm32 %2 8) (%4 (smem mov.r32.r/m32) %3 18) (%5 bswap.r32 %4)
   (gpr-then (+ (* 4 rt) 2)): (%1 add.r/m32.imm32 (reg (+ (* 4 ra) 3)) (wrap 32 (ash (sext 10 i10) 4))) (%2 and.r/m32.imm32 %1 +spu-qmask+) (%3 add.r/m32.imm32 %2 4) (%4 (smem mov.r32.r/m32) %3 18) (%5 bswap.r32 %4)
   (gpr-then (+ (* 4 rt) 3)): (%1 add.r/m32.imm32 (reg (+ (* 4 ra) 3)) (wrap 32 (ash (sext 10 i10) 4))) (%2 and.r/m32.imm32 %1 +spu-qmask+) (%3 (smem mov.r32.r/m32) %2 18) (%4 bswap.r32 %3)
-lqx [8521]
+lqx [4540]
   (gpr-then (* 4 rt)): (%1 add.r/m32.r32 (reg (+ (* 4 ra) 3)) (reg (+ (* 4 rb) 3))) (%2 and.r/m32.imm32 %1 +spu-qmask+) (%3 add.r/m32.imm32 %2 12) (%4 (smem mov.r32.r/m32) %3 18) (%5 bswap.r32 %4)
   (gpr-then (+ (* 4 rt) 1)): (%1 add.r/m32.r32 (reg (+ (* 4 ra) 3)) (reg (+ (* 4 rb) 3))) (%2 and.r/m32.imm32 %1 +spu-qmask+) (%3 add.r/m32.imm32 %2 8) (%4 (smem mov.r32.r/m32) %3 18) (%5 bswap.r32 %4)
   (gpr-then (+ (* 4 rt) 2)): (%1 add.r/m32.r32 (reg (+ (* 4 ra) 3)) (reg (+ (* 4 rb) 3))) (%2 and.r/m32.imm32 %1 +spu-qmask+) (%3 add.r/m32.imm32 %2 4) (%4 (smem mov.r32.r/m32) %3 18) (%5 bswap.r32 %4)
   (gpr-then (+ (* 4 rt) 3)): (%1 add.r/m32.r32 (reg (+ (* 4 ra) 3)) (reg (+ (* 4 rb) 3))) (%2 and.r/m32.imm32 %1 +spu-qmask+) (%3 (smem mov.r32.r/m32) %2 18) (%4 bswap.r32 %3)
-lqa [8020]
+lqa [4032]
   (gpr-then (* 4 rt)): (%1 (smem mov.r32.r/m32) (+ (logand (ash (sext 16 i16) 2) +spu-qmask+) 12) 18) (%2 bswap.r32 %1)
   (gpr-then (+ (* 4 rt) 1)): (%1 (smem mov.r32.r/m32) (+ (logand (ash (sext 16 i16) 2) +spu-qmask+) 8) 18) (%2 bswap.r32 %1)
   (gpr-then (+ (* 4 rt) 2)): (%1 (smem mov.r32.r/m32) (+ (logand (ash (sext 16 i16) 2) +spu-qmask+) 4) 18) (%2 bswap.r32 %1)
   (gpr-then (+ (* 4 rt) 3)): (%1 (smem mov.r32.r/m32) (logand (ash (sext 16 i16) 2) +spu-qmask+) 18) (%2 bswap.r32 %1)
-lqr [8020]
+lqr [4032]
   (gpr-then (* 4 rt)): (%1 (smem mov.r32.r/m32) (+ (logand (+ pc (ash (sext 16 i16) 2)) +spu-qmask+) 12) 18) (%2 bswap.r32 %1)
   (gpr-then (+ (* 4 rt) 1)): (%1 (smem mov.r32.r/m32) (+ (logand (+ pc (ash (sext 16 i16) 2)) +spu-qmask+) 8) 18) (%2 bswap.r32 %1)
   (gpr-then (+ (* 4 rt) 2)): (%1 (smem mov.r32.r/m32) (+ (logand (+ pc (ash (sext 16 i16) 2)) +spu-qmask+) 4) 18) (%2 bswap.r32 %1)
   (gpr-then (+ (* 4 rt) 3)): (%1 (smem mov.r32.r/m32) (logand (+ pc (ash (sext 16 i16) 2)) +spu-qmask+) 18) (%2 bswap.r32 %1)
-br [501]
+br [502]
   (slot npc 32):
-bra [501]
+bra [502]
   (slot npc 32):
-brsl [1503]
+brsl [1508]
   (gpr-then (* 4 rt)):
   (gpr-then (+ (* 4 rt) 1)):
   (gpr-then (+ (* 4 rt) 2)):
   (gpr-then (+ (* 4 rt) 3)):
   (slot npc 32):
-brasl [1503]
+brasl [1508]
   (gpr-then (* 4 rt)):
   (gpr-then (+ (* 4 rt) 1)):
   (gpr-then (+ (* 4 rt) 2)):
   (gpr-then (+ (* 4 rt) 3)):
   (slot npc 32):
-brz [2505]
+brz [2508]
   (slot npc 32): (%1 (cc cmp.r/m32.imm32 cmove.r32.r/m32) (reg (+ (* 4 rt) 3)) 0 (wrap 18 (logandc2 (+ pc (ash (sext 16 i16) 2)) 3)) (wrap 18 (+ pc 4)))
-brnz [2505]
+brnz [2508]
   (slot npc 32): (%1 (cc cmp.r/m32.imm32 cmovne.r32.r/m32) (reg (+ (* 4 rt) 3)) 0 (wrap 18 (logandc2 (+ pc (ash (sext 16 i16) 2)) 3)) (wrap 18 (+ pc 4)))
-brhz [2505]
+brhz [2508]
   (slot npc 32): (%1 (cc cmp.r/m16.imm16 cmove.r32.r/m32) (reg (+ (* 4 rt) 3)) 0 (wrap 18 (logandc2 (+ pc (ash (sext 16 i16) 2)) 3)) (wrap 18 (+ pc 4)))
-brhnz [2505]
+brhnz [2508]
   (slot npc 32): (%1 (cc cmp.r/m16.imm16 cmovne.r32.r/m32) (reg (+ (* 4 rt) 3)) 0 (wrap 18 (logandc2 (+ pc (ash (sext 16 i16) 2)) 3)) (wrap 18 (+ pc 4)))
-bi [501] when (not (/= (logand rb 48) 0))
+bi [502] when (not (/= (logand rb 48) 0))
   (slot npc 32): (%1 and.r/m32.imm32 (reg (+ (* 4 ra) 3)) 262140)
-bisl [1503] when (not (/= (logand rb 48) 0))
+bisl [1508] when (not (/= (logand rb 48) 0))
   (gpr-then (* 4 rt)):
   (gpr-then (+ (* 4 rt) 1)):
   (gpr-then (+ (* 4 rt) 2)):
   (gpr-then (+ (* 4 rt) 3)):
   (slot npc 32): (%1 and.r/m32.imm32 (reg (+ (* 4 ra) 3)) 262140)
-iret [501] when (not (/= (logand rb 48) 0))
+iret [502] when (not (/= (logand rb 48) 0))
   (slot npc 32): (%1 and.r/m32.imm32 (slot srr0) 262140)
-biz [2505] when (not (/= (logand rb 48) 0))
+biz [2508] when (not (/= (logand rb 48) 0))
   (slot npc 32): (%1 and.r/m32.imm32 (reg (+ (* 4 ra) 3)) 262140) (%2 (cc cmp.r/m32.imm32 cmove.r32.r/m32) (reg (+ (* 4 rt) 3)) 0 %1 (wrap 18 (+ pc 4)))
-binz [2505] when (not (/= (logand rb 48) 0))
+binz [2508] when (not (/= (logand rb 48) 0))
   (slot npc 32): (%1 and.r/m32.imm32 (reg (+ (* 4 ra) 3)) 262140) (%2 (cc cmp.r/m32.imm32 cmovne.r32.r/m32) (reg (+ (* 4 rt) 3)) 0 %1 (wrap 18 (+ pc 4)))
-bihz [2505] when (not (/= (logand rb 48) 0))
+bihz [2508] when (not (/= (logand rb 48) 0))
   (slot npc 32): (%1 and.r/m32.imm32 (reg (+ (* 4 ra) 3)) 262140) (%2 (cc cmp.r/m16.imm16 cmove.r32.r/m32) (reg (+ (* 4 rt) 3)) 0 %1 (wrap 18 (+ pc 4)))
-bihnz [2505] when (not (/= (logand rb 48) 0))
+bihnz [2508] when (not (/= (logand rb 48) 0))
   (slot npc 32): (%1 and.r/m32.imm32 (reg (+ (* 4 ra) 3)) 262140) (%2 (cc cmp.r/m16.imm16 cmovne.r32.r/m32) (reg (+ (* 4 rt) 3)) 0 %1 (wrap 18 (+ pc 4)))
-mfspr [501]
+mfspr [505]
   (gpr-then (* 4 rt)):
   (gpr-then (+ (* 4 rt) 1)):
   (gpr-then (+ (* 4 rt) 2)):

@@ -114,7 +114,10 @@ the model's `-march`). Its parts:
   pairable form has the reciprocal throughput 0.5): the cost machinery has
   no pairs of slots. The P5 and the P6 give their machine ([AGNERMA]: the
   P5's U and V pipes and x87 unit, the P6's five ports, its reorder buffer
-  and reservation station) for a simulated block of their forms.
+  and reservation station), so isel prices a plan as the simulated block of
+  its forms there (src/isel/i386.lisp, `i386-plan-cost`): the x87, MMX and
+  the integer pipes are resources of their own; the i486 sums the forms'
+  prices.
 * the host map of guest addresses (core's `host-ea`, `XSPE_HOST_MAP`,
   docs/design.md "Guest addresses on a 32-bit host"); `r4o28` by default.
 * the guest memory (`XSPE_HOST_MEM`): `window` (default, 1 GiB, a check

@@ -35,7 +35,8 @@
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(i386-tiles i386-tile-of i386-plan-forms i386-cost))
+  (export '(i386-tiles i386-tile-of i386-plan-forms i386-cost i386-plan-cost i386-plan-mca i386-model-mca
+            *i386-mca-enabled*))
 
   (defparameter *i386-implicit-gprs* '("EAX" "ECX" "EDX" "EBX" "ESP" "EBP" "ESI" "EDI")
     "the registers a form may read or write without naming them as operands")
@@ -336,8 +337,112 @@
           ((and (consp expr) (member (car expr) '(:reg :slot))) 0)
           (t (i386-class-units :alu))))
 
+  ;; ---- a plan as a block of the model's machine ------------------------------------
+  ;; A model whose props give its machine (:dispatch, :rob, :sched and its :ports: the P5's
+  ;; U and V pipes and its x87 unit, the P6's five ports) prices a plan as the simulated
+  ;; block of its forms (mca.lisp, as x86.lisp's X86-PLAN-COST): each form's latency,
+  ;; throughput, uops and ports, and what it waits for. The x87 and the integer units are
+  ;; then resources of their own, and a block that uses both overlaps them. A model with
+  ;; none (the i486's) sums the forms' prices.
+
+  (defvar *i386-mca-enabled* t "nil: every model sums the forms' prices (I386-PLAN-SCALAR-COST)")
+
+  (defun i386-model-mca (&optional (model *cost-cpu*))
+    "-> (width rob sched nport port-names) of MODEL's machine, or nil when its props give none"
+    (let* ((props (costm-props (find-cost-model model)))
+           (w (getf props :dispatch)) (rob (getf props :rob)) (sched (getf props :sched))
+           (ports (getf props :ports)))
+      (and *i386-mca-enabled* (integerp w) (> w 0) (integerp rob) (> rob 0) (integerp sched) (> sched 0)
+           (consp ports) (<= (length ports) +mca-maxport+)
+           (list w rob sched (length ports) ports))))
+
+  (defun i386-mca-entry (class um)
+    "the simulated block's (lat rtp uops port-mask) of an operation of CLASS, from the model's
+     row (:libm's for a class it has not); an error naming a row with no port of the machine UM"
+    (let* ((e (or (cost-class-entry *cost-cpu* class :x) (cost-class-entry *cost-cpu* :libm :x)))
+           (mask (mca-ports-mask (cost-ports e) (fifth um))))
+      (unless (and mask (numberp (cost-lat e)) (numberp (cost-rtp e)) (integerp (cost-uops e)))
+        (error "the cost model ~A's row ~S (lat ~S rtp ~S uops ~S ports ~S) has no port of its machine ~S"
+               *cost-cpu* class (cost-lat e) (cost-rtp e) (cost-uops e) (cost-ports e) (fifth um)))
+      (list (cost-lat e) (cost-rtp e) (cost-uops e) mask)))
+
+  (defun i386-plan-insns (plan kind um)
+    "PLAN (of KIND) as the simulated block's instructions, in order: ((lat rtp uops mask d0 d1 d2) ...)"
+    (let ((insns nil) (n 0))
+      (labels ((emit (class deps)
+                 (let ((e (i386-mca-entry class um)) (ds (remove-if-not (lambda (d) (and d (>= d 0))) deps)))
+                   (when (> (length ds) 3) (setq ds (last ds 3)))
+                   (push (append e (list (or (first ds) -1) (or (second ds) -1) (or (third ds) -1))) insns)
+                   (prog1 n (incf n))))
+               (form-class (name) (isa.i386::i386-form-class (isa.i386::i386-form name)))
+               (lower (p k)
+                 (cond ((null p) -1)
+                       ((eq (car p) :leaf)
+                        (if (and (eq k :i64) (not (and (consp (second p)) (member (car (second p)) '(:reg :slot)))))
+                            (emit :alu nil)   ; MOV r32, imm32
+                            -1))
+                       ((eq (car p) :static)
+                        ;; the dearer branch, as the cover prices a static choice
+                        (let ((a (third p)) (b (fourth p)))
+                          (cond ((null a) (lower b k)) ((null b) (lower a k))
+                                ((>= (i386-plan-cost a k) (i386-plan-cost b k)) (lower a k))
+                                (t (lower b k)))))
+                       (t
+                        (let* ((op (second p))
+                               (deps (loop for c in (cddddr p) for ck in (fourth p) collect (lower c ck))))
+                          (cond ((and (consp op) (eq (car op) :cc))
+                                 (let* ((prod (emit (form-class (second op)) (list (first deps) (second deps))))
+                                        (ci (emit (form-class (third op)) (cons prod (cddr deps)))))
+                                   (if (eq (form-class (third op)) :setcc) (emit :alu (list ci)) ci)))
+                                ((and (consp op) (eq (car op) :out)) (emit (form-class (second op)) deps))
+                                ((and (consp op) (member (car op) '(:mem :smem)))
+                                 (let* ((name (second op)) (class (form-class name))
+                                        (f (isa.i386::i386-form name))
+                                        (memonly (some (lambda (o) (eq (third o) 'isa.x86::mem))
+                                                       (isa.x86:x86f-operands f))))
+                                   (cond ((member class '(:load :store)) (emit class deps))
+                                         ((eq (third p) :effect) (emit :store deps))
+                                         (memonly (emit class deps))
+                                         ;; the r/m read first, then the form on it and the other operands
+                                         (t (let ((ld (emit :load (last deps))))
+                                              (emit class (append (butlast deps) (list ld))))))))
+                                (t (emit (form-class op) deps))))))))
+        (lower plan kind)
+        (nreverse insns))))
+
+  (defun i386-plan-scalar-cost (plan kind)
+    "PLAN's price as the cover sums it: its forms' prices (I386-COST) and its leaves'
+     (I386-LEAF-COST); a static choice its dearer branch"
+    (cond ((null plan) 0)
+          ((eq (car plan) :leaf) (i386-leaf-cost (second plan) kind))
+          ((eq (car plan) :static) (max (i386-plan-scalar-cost (third plan) kind)
+                                        (i386-plan-scalar-cost (fourth plan) kind)))
+          (t (+ (i386-cost (second plan) kind)
+                (loop for c in (cddddr plan) for ck in (fourth plan) sum (i386-plan-scalar-cost c ck))))))
+
+  (defun i386-plan-cost (plan &optional (kind :i64))
+    "PLAN's price on the build's model: the simulated block of its forms on a model with a
+     machine (I386-MODEL-MCA), in matcher units (MCA-COST-UNITS); else the sum of their prices"
+    (let ((um (i386-model-mca)))
+      (if (null um)
+          (i386-plan-scalar-cost plan kind)
+          (let ((insns (i386-plan-insns plan kind um)))
+            (if (null insns)
+                (i386-plan-scalar-cost plan kind)
+                (let ((r (mca-dag-cost (first um) (second um) (third um) (fourth um) insns)))
+                  (mca-cost-units (first r) (second r) (fifth r))))))))
+
+  (defun i386-plan-mca (plan &optional (kind :i64))
+    "PLAN's simulated block on the build's model: (cycles lat port fe uops busiest limit
+     pressure) of MCA-RUN and its instruction count, or nil on a model with no machine"
+    (let ((um (i386-model-mca)))
+      (when um
+        (let ((insns (i386-plan-insns plan kind um)))
+          (values (and insns (mca-run (first um) (second um) (third um) (fourth um) insns nil))
+                  (length insns))))))
+
   ;; the host table (tile.lisp): what a pair onto IA-32 binds with
   (define-isel-host :i386
-    :tiles i386-tiles :leaf-p i386-leaf-p :cost i386-cost :leaf-cost i386-leaf-cost
+    :tiles i386-tiles :leaf-p i386-leaf-p :cost i386-cost :leaf-cost i386-leaf-cost :plan-cost i386-plan-cost
     :unify-hook x86-unify-hook :bind-target i386-bind-target :operand i386-operand-value
     :memory (:order :le :read le-mem :write le-store :address-width 32 :space-read x86-smem :space-write x86-sstore)))
