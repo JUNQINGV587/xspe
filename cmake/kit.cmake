@@ -2,10 +2,32 @@
 # The emulator binary (docs/run.md): ctil lowers the build's machine, the
 # recompiler, the presenter and the machine's entry (XSPE_MAIN) to one C
 # file, compiled with the unix and vulkan resolutes (and sdl3 when SDL 3 is
-# installed: the window, input, audio). The target and the binary are
-# named after the C prefix (XSPE_PREFIX, default kit).
+# installed: the window, input, audio). The target is named after the C
+# prefix (XSPE_PREFIX, default kit); the binary is XSPE_KIT_NAME below.
 include(${PROJECT_SOURCE_DIR}/src/files.cmake)
 string(TOUPPER ${XSPE_PREFIX} xspe_env_prefix)
+# The binary's name (docs/run.md, "The binary's name"): <prefix>.<console>.<model>.<mode> in lower case,
+# kit.ps3.cell.hle. The console is XSPE_MACHINE and the mode XSPE_MODE. The model is the machine's main CPU,
+# XSPE_MACHINE_CPU in its machine.cmake (the model its window's title gives); a machine that names none takes
+# the first model of its first guest's XSPE_<ISA>_MODELS (the 2600's mos6507, the JVM's se21), and a guest
+# without models gives its ISA's name (the PS4's x86). Several builds then sit in one folder without a clash.
+# The target stays ${XSPE_PREFIX}: ninja's target, $<TARGET_FILE:kit> in the tests and the custom targets keep
+# their names. On MS-DOS the binary has the same name and no suffix: DOS sees its 8.3 part, KIT.PS3.
+set(xspe_kit_model ${XSPE_MACHINE_CPU})
+if(NOT xspe_kit_model AND XSPE_GUESTS)
+    list(GET XSPE_GUESTS 0 xspe_kit_guest)
+    string(TOUPPER ${xspe_kit_guest} xspe_kit_isa)
+    if(XSPE_${xspe_kit_isa}_MODELS)
+        list(GET XSPE_${xspe_kit_isa}_MODELS 0 xspe_kit_model)
+    else()
+        set(xspe_kit_model ${xspe_kit_guest})
+    endif()
+endif()
+if(NOT xspe_kit_model)
+    message(FATAL_ERROR "the binary's name has no model: src/sys/${XSPE_MACHINE}/machine.cmake sets no "
+        "XSPE_MACHINE_CPU and no XSPE_GUESTS")
+endif()
+string(TOLOWER "${XSPE_PREFIX}.${XSPE_MACHINE}.${xspe_kit_model}.${XSPE_MODE}" XSPE_KIT_NAME)
 set(xspe_rt ${PROJECT_SOURCE_DIR}/tools/ctil/resolute)
 
 find_path(XSPE_VULKAN_INCLUDE vulkan/vulkan.h HINTS "$ENV{VULKAN_SDK}/Include")
@@ -231,6 +253,7 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         set(xspe_os_rt ${xspe_rt}/unix/unix.c ${xspe_rt}/unix/media.c ${xspe_rt}/unix/net.c)
     endif()
     add_executable(${XSPE_PREFIX} ${kit_c} ${xspe_os_rt} ${xspe_gpu_rt})
+    set_target_properties(${XSPE_PREFIX} PROPERTIES OUTPUT_NAME ${XSPE_KIT_NAME})
     # Through ccache (cmake/ccache.cmake), kit.c's compile names no path outside the build tree: the resolutes'
     # headers by a link in the tree, so that the object is the same compilation in every tree whose kit.c
     # and headers hold the same bytes, and a tree takes the one another tree compiled

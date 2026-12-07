@@ -3,7 +3,7 @@
 # cmake/kit.cmake in place of the unix binary. The machine is lowered with the dos resolute
 # (tools/ctil/resolute/dos: ctil -R dos,vulkan, the vulkan declarations kept for the presenter's
 # calls, which nogpu.c answers), compiled freestanding for XSPE_I386_MARCH and linked by ld.lld to
-# a static i386 ELF at 0x80400000: <build>/<prefix>.elf, which the loader XSPE.COM runs
+# a static i386 ELF at 0x80400000: <build>/<prefix>.<console>.<model>.<mode> (cmake/kit.cmake), which the loader XSPE.COM runs
 # (tools/dosload/README.md). Guest memory is one window (XSPE_HOST_MEM=window, at most 1 GiB, at
 # 0x40000000), or the 256 MiB regions of XSPE_HOST_MEM_REGIONS each at its own address, guest = host
 # (XSPE_HOST_MEM=regions; not regions 8 to 11 and 15, the loader's and the resolute's: dos.h). No SDL 3,
@@ -34,7 +34,8 @@ set(XSPE_DOS_LIBDIR /usr/lib32 CACHE PATH "the 32-bit libcompiler_rt.a a DOS bin
 function(dos_kit_target kit_c)
     set(rt ${PROJECT_SOURCE_DIR}/tools/ctil/resolute)
     add_executable(${XSPE_PREFIX} ${kit_c} ${rt}/dos/dos.c ${rt}/dos/dosrt.c ${rt}/dos/vdpci.c ${rt}/nogpu/nogpu.c)
-    set_target_properties(${XSPE_PREFIX} PROPERTIES SUFFIX .elf)
+    # the same name as on unix, kit.n64.vr4300.hle (cmake/kit.cmake), with no .elf: DOS sees its 8.3 part
+    set_target_properties(${XSPE_PREFIX} PROPERTIES OUTPUT_NAME ${XSPE_KIT_NAME})
     set_source_files_properties(${kit_c} PROPERTIES COMPILE_OPTIONS
         "-Wno-unused-variable;-Wno-unused-label;-Wno-unused-parameter;-Wno-unused-function;-Wno-unused-but-set-variable")
     # (after the native flags of add_compile_options: the last -march is the one the compiler takes)
