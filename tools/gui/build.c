@@ -529,7 +529,9 @@ static Node *target_node(Graph *g, Target *t)
 /* ---- up to date ---- */
 
 /* the newest of a compiler's -MD list; -1 when it cannot be read */
-static int depfile_newest(const char *path, struct timespec *newest, struct timespec than, int *missing)
+/* the newest time of the files PATH's dependency list names; a relative name is from DIR, where the compiler ran
+   (ccache under CCACHE_BASEDIR writes the names relative to it) */
+static int depfile_newest(const char *path, const char *dir, struct timespec *newest, int *missing)
 {
 	char *t = readall(path);
 	if (!t)
@@ -560,12 +562,16 @@ static int depfile_newest(const char *path, struct timespec *newest, struct time
 		if (!k)
 			continue;
 		struct timespec m;
-		if (mtime(tok, &m))
+		char full[PATH_MAX * 2];
+		if (tok[0] != '/' && dir && *dir)
+			snprintf(full, sizeof full, "%s/%s", dir, tok);
+		else
+			snprintf(full, sizeof full, "%s", tok);
+		if (mtime(full, &m))
 			*missing = 1;
 		else if (newer(m, *newest))
 			*newest = m;
 	}
-	(void)than;
 	free(t);
 	return 0;
 }
@@ -651,7 +657,7 @@ static int up_to_date(Graph *g, Node *n)
 	if (n->kind == N_COMPILE) {
 		if (mtime(n->out, &m) || mtime(n->src, &newest))
 			return 0;
-		if (depfile_newest(n->depfile, &newest, made, &missing) || missing)
+		if (depfile_newest(n->depfile, n->ncmds ? n->dirs[0] : NULL, &newest, &missing) || missing)
 			return 0;
 		return !newer(newest, made) && !newer(newest, m);
 	}
