@@ -14,17 +14,18 @@ add_test(NAME present_bans
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/present -P ${present_t}/bans.cmake)
 # a picture's place for the console's mode: the largest of its aspect, centred; told to the device layer once
 xspe_eval_test(present_fit ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_VK} ${XSPE_PRESENT} ${present_t}/fit.lisp)
-# the RSX frame tests load the PS3 machine's areas (XSPE_PS3): in a PS3 build only
+# the RSX frame tests load the PS3 machine's areas (XSPE_PS3): in a PS3 build only; src/lib before them, whose SAY-ON
+# says the status line of src/sys/ps3/present.lisp
 if(XSPE_MACHINE STREQUAL "ps3")
     set(present_rsx ON)
 else()
     set(present_rsx OFF)
 endif()
-set(present_lisp ${XSPE_CORE} ${XSPE_RSX} ${XSPE_SPIRV} ${XSPE_VK} ${XSPE_PRESENT} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_RSXSPV}
-    ${XSPE_ISEL_RSXVK} ${XSPE_PS3})
+set(present_lisp ${XSPE_CORE} ${XSPE_LIB} ${XSPE_RSX} ${XSPE_SPIRV} ${XSPE_VK} ${XSPE_PRESENT} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV}
+    ${XSPE_ISEL_RSXSPV} ${XSPE_ISEL_RSXVK} ${XSPE_PS3})
 if(present_rsx)
-    set(present_lisp_pinned ${XSPE_CORE} ${XSPE_RSX} ${XSPE_SPIRV} ${XSPE_VK_PINNED} ${XSPE_PRESENT} ${XSPE_ISEL_CORE}
-        ${XSPE_ISEL_SPV} ${XSPE_ISEL_RSXSPV} ${XSPE_ISEL_RSXVK} ${XSPE_PS3})
+    set(present_lisp_pinned ${XSPE_CORE} ${XSPE_LIB} ${XSPE_RSX} ${XSPE_SPIRV} ${XSPE_VK_PINNED} ${XSPE_PRESENT}
+        ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_RSXSPV} ${XSPE_ISEL_RSXVK} ${XSPE_PS3})
     xspe_eval_test(present_trace ${present_lisp_pinned} ${present_t}/frame.lisp ${present_t}/trace.lisp)
     # frame.lisp's arrays interleaved: each array to the upload buffer in one call (interleave.lisp)
     xspe_eval_test(present_interleave ${present_lisp_pinned} ${present_t}/interleave.lisp ${present_t}/trace.lisp)
