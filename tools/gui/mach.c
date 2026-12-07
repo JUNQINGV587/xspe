@@ -396,11 +396,14 @@ static int names(const char *text, const char *word)
 /* the run's own files in a machine's folder, not its hardware (the layout every machine has, docs/design.md) */
 static int run_file(const char *stem)
 {
-	static const char *const own[] = {"package", "main", "loop", "sched", "boot", "save", "present", "show"};
+	static const char *const own[] = {"package", "main", "loop", "sched", "boot", "save", "present", "show", "bus"};
 	for (size_t i = 0; i < sizeof own / sizeof *own; i++)
 		if (!strncmp(stem, own[i], strlen(own[i])))
 			return 1;
-	return 0;
+	/* a model's host thread (n64's rspthr.lisp) is the run's too */
+	const char *dot = strchr(stem, '.');
+	size_t l = dot ? (size_t)(dot - stem) : strlen(stem);
+	return l > 3 && !strncmp(stem + l - 3, "thr", 3);
 }
 
 /* the hardware files of the folder SRC/src/AREA as parts of KIND (memories as PART_MEM) */
@@ -480,10 +483,9 @@ static void board_parts(Cmk *m, const char *src, const char *machine, MachParts 
 		snprintf(var, sizeof var, "XSPE_%s_MODELS", guests.v[i]);
 		for (char *q = var; *q; q++)
 			*q = (char)(*q >= 'a' && *q <= 'z' ? *q - 32 : *q);
+		/* processors by their models only: a guest without models is an ISA (A64, MME, SM53), not a part */
 		Strs models = {0};
 		list_split(cmk_get(m, var), &models);
-		if (!models.n)
-			strs_push(&models, guests.v[i]);
 		for (size_t k = 0; k < models.n; k++) {
 			MachPart *q = part_add(p, models.v[k], strlen(models.v[k]), PART_COPRO, 1);
 			if (q->file[0])
@@ -515,6 +517,11 @@ static void board_parts(Cmk *m, const char *src, const char *machine, MachParts 
 		int chip = !strncmp(a, own, strlen(own)) || (!strncmp(a, "dev/", 4) && names(about, last));
 		if (chip && strncmp(a, own, strlen(own)) && !p->chip[0])
 			snprintf(p->chip, sizeof p->chip, "%s", last);
+		/* the machine's own areas (sys/<machine>/...: soc, ccplex, bpmp) are xspe's glue: they name the chip but are
+		   not parts; a dev/dev area is the devices' framework */
+		if (!strncmp(a, own, strlen(own)) || (last != a && !strncmp(a, last, (size_t)(last - a - 1)) &&
+						      strlen(last) == (size_t)(last - a - 1)))
+			continue;
 		if (chip) {
 			parts_in(p, src, a, PART_CHIP, D, 1);
 		} else {

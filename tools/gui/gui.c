@@ -747,7 +747,13 @@ static void layout_kits(App *a, Rect P, int bh, int g)
 	a->comp.r = (Rect){S.x, a->facts.y + a->facts.h + g, S.w, S.y + S.h - (a->facts.y + a->facts.h + g)};
 	a->log.r = S;
 	Button *row[3] = {&a->b_build, &a->b_stop, &a->b_clear};
+	a->b_stop.r = (Rect){0, 0, 0, 0};
 	for (int i = 0; i < 3; i++) {
+#ifdef __DJGPP__
+		/* DOS: no Stop, as the window waits while spawnvp runs a command (spawn.c) */
+		if (row[i] == &a->b_stop)
+			continue;
+#endif
 		int w = bw(row[i], i == 0) + (small ? 0 : 16);
 		row[i]->r = (Rect){x, kby, w, bh};
 		x += w + (small ? 2 : 8);
@@ -1048,7 +1054,8 @@ static void draw_kits(App *a)
 	a->b_stop.enabled = a->pid != 0;
 	a->b_clear.enabled = 1;
 	draw_button(c, &a->b_build, 1);
-	draw_button(c, &a->b_stop, 0);
+	if (a->b_stop.r.w)
+		draw_button(c, &a->b_stop, 0);
 	draw_button(c, &a->b_clear, 0);
 	int sx = a->b_clear.r.x + a->b_clear.r.w + (small ? 4 : 12);
 	cv_clip(c, (Rect){sx, a->b_clear.r.y, a->page.x + a->page.w - 4 - sx, a->b_clear.r.h});
