@@ -297,9 +297,13 @@ struct Cmk {
 	char *err;
 	int depth;
 	const Cmd *at; /* the command running, for messages */
+	CmkOpt *opts;  /* the cache entries the files defined (cmk.h) */
+	size_t nopts;
 };
 
 enum { ST_OK, ST_BREAK, ST_CONTINUE, ST_RETURN, ST_FATAL };
+
+static CmkOpt *opt_rec(Cmk *m, const char *name, const char *type, const char *doc, const char *def);
 
 static int fail(Cmk *m, const char *fmt, ...)
 {
@@ -1676,6 +1680,12 @@ static int cm_set(Cmk *m, Strs *a)
 			strs_push(&v, a->v[i]);
 		char *val = list_join(&v, ";");
 		strs_free(&v);
+		CmkOpt *o = opt_rec(m, name, a->v[at_cache + 1], at_cache + 2 < n && !(force && at_cache + 2 == n - 1)
+								   ? a->v[at_cache + 2] : "", val);
+		if (force) {
+			free(o->type);
+			o->type = xstrdup(a->v[at_cache + 1]);
+		}
 		if (force || !strcmp(a->v[at_cache + 1], "INTERNAL") || !lookup_cache(m, name))
 			map_put(&m->cache, name, val);
 		free(val);
@@ -1727,10 +1737,59 @@ static int cm_unset(Cmk *m, Strs *a)
 	return ST_OK;
 }
 
+/* the record of cache entry NAME, made on its first definition */
+static CmkOpt *opt_rec(Cmk *m, const char *name, const char *type, const char *doc, const char *def)
+{
+	for (size_t i = 0; i < m->nopts; i++)
+		if (!strcmp(m->opts[i].name, name))
+			return &m->opts[i];
+	m->opts = xrealloc(m->opts, (m->nopts + 1) * sizeof *m->opts);
+	CmkOpt *o = &m->opts[m->nopts++];
+	memset(o, 0, sizeof *o);
+	o->name = xstrdup(name);
+	o->type = xstrdup(type);
+	o->doc = xstrdup(doc ? doc : "");
+	o->def = xstrdup(def ? def : "");
+	const char *f = lookup(m, "CMAKE_CURRENT_LIST_FILE");
+	o->file = xstrdup(f ? f : "");
+	o->line = m->at ? m->at->line : 0;
+	return o;
+}
+
+size_t cmk_nopts(Cmk *m) { return m->nopts; }
+const CmkOpt *cmk_opt(Cmk *m, size_t i) { return i < m->nopts ? &m->opts[i] : NULL; }
+
+/* whether NAME is a normal variable of a scope (not the cache) */
+static int scope_has(Cmk *m, const char *name)
+{
+	for (Scope *s = m->cur; s; s = s->up)
+		if (map_find(&s->vars, name))
+			return 1;
+	return 0;
+}
+
+static int cm_mark_as_advanced(Cmk *m, Strs *a)
+{
+	int clear = a->n && !strcmp(a->v[0], "CLEAR");
+	for (size_t i = 0; i < a->n; i++) {
+		if (!strcmp(a->v[i], "CLEAR") || !strcmp(a->v[i], "FORCE"))
+			continue;
+		for (size_t k = 0; k < m->nopts; k++)
+			if (!strcmp(m->opts[k].name, a->v[i]))
+				m->opts[k].advanced = !clear;
+	}
+	return ST_OK;
+}
+
 static int cm_option(Cmk *m, Strs *a)
 {
 	if (need(m, a, 2))
 		return ST_FATAL;
+	/* CMP0077 (the tree's cmake_minimum_required is past 3.13): a normal variable of the name makes option() do
+	   nothing; an entry already in the cache (-D) keeps its value and takes the type and the doc */
+	if (scope_has(m, a->v[0]))
+		return ST_OK;
+	opt_rec(m, a->v[0], "BOOL", a->v[1], a->n > 2 ? a->v[2] : "OFF");
 	if (lookup(m, a->v[0]))
 		return ST_OK;
 	map_put(&m->cache, a->v[0], a->n > 2 ? a->v[2] : "OFF");
@@ -2984,7 +3043,23 @@ static int cm_property(Cmk *m, Strs *a, int get)
 			}
 		strs_free(&ts);
 	}
-	/* CACHE (the menu of a cache entry), SOURCE, DIRECTORY: nothing the build needs */
+	/* CACHE: the menu of a cache entry (STRINGS), kept for the Config panel; SOURCE, DIRECTORY: nothing the build
+	   needs */
+	if (!strcmp(a->v[0], "CACHE")) {
+		size_t i = 1;
+		Strs names = {0};
+		while (i < a->n && strcmp(a->v[i], "PROPERTY"))
+			strs_push(&names, a->v[i++]);
+		if (i + 1 < a->n && !strcmp(a->v[i + 1], "STRINGS"))
+			for (size_t k = 0; k < names.n; k++)
+				for (size_t o = 0; o < m->nopts; o++)
+					if (!strcmp(m->opts[o].name, names.v[k])) {
+						strs_free(&m->opts[o].strings);
+						for (size_t j = i + 2; j < a->n; j++)
+							strs_push(&m->opts[o].strings, a->v[j]);
+					}
+		strs_free(&names);
+	}
 	return ST_OK;
 }
 
@@ -3103,6 +3178,15 @@ static int cm_find(Cmk *m, Strs *a, int kind)
 			strs_push(&dirs, "/usr/lib64");
 			strs_push(&dirs, "/usr/lib/x86_64-linux-gnu");
 		}
+	}
+	{
+		/* the entry it makes, with CMake's words for it (cmFindProgramCommand and the others), or DOC's */
+		const char *cmd = m->at ? m->at->name : "";
+		const char *doc = kind == 0 ? "Path to a program." : kind == 2 ? "Path to a library." : "Path to a file.";
+		for (size_t i = 1; i + 1 < a->n; i++)
+			if (!strcmp(a->v[i], "DOC"))
+				doc = a->v[i + 1];
+		opt_rec(m, var, !strcasecmp(cmd, "find_path") ? "PATH" : "FILEPATH", doc, "");
 	}
 	char *found = NULL;
 	for (size_t i = 0; i < names.n && !found; i++) {
@@ -3670,7 +3754,7 @@ static const struct {
 	{"add_test", cm_nothing},
 	{"set_tests_properties", cm_nothing},
 	{"install", cm_nothing},
-	{"mark_as_advanced", cm_nothing},
+	{"mark_as_advanced", cm_mark_as_advanced},
 	{"set_directory_properties", cm_nothing},
 	{"cmake_host_system_information", cm_host_info},
 };
@@ -3987,6 +4071,12 @@ void cmk_free(Cmk *m)
 	free(m->top);
 	map_free(&m->cache);
 	map_free(&m->props);
+	for (size_t i = 0; i < m->nopts; i++) {
+		CmkOpt *o = &m->opts[i];
+		free(o->name), free(o->type), free(o->doc), free(o->def), free(o->file);
+		strs_free(&o->strings);
+	}
+	free(m->opts);
 	map_free(&m->guards);
 	map_free(&m->srcopts);
 	map_free(&m->regex);

@@ -75,6 +75,19 @@ const char *cmk_source_opts(Cmk *m, const char *path);
 /* run `cmake [-D NAME=VALUE]... -P SCRIPT` or `cmake -E ...` as the CMake binary would: the exit status */
 int cmk_main(int argc, char **argv, const char *self);
 
+/* a cache entry the CMake files defined, as `cmake -LH` lists them: option() (BOOL), set(... CACHE TYPE DOC),
+   and find_program/find_library/find_path/find_file (FILEPATH or PATH, CMake's own words for their doc unless
+   DOC gives them); set_property(CACHE ... PROPERTY STRINGS) gives its choices, mark_as_advanced its advanced
+   flag. FILE is the list file that defined it first, LINE its line. Its value is cmk_get's at the end */
+typedef struct {
+	char *name, *type, *doc, *def, *file;
+	Strs strings;
+	int advanced, line;
+} CmkOpt;
+
+size_t cmk_nopts(Cmk *m);
+const CmkOpt *cmk_opt(Cmk *m, size_t i);
+
 /* the list helpers the build shares */
 void list_split(const char *s, Strs *out);
 char *list_join(const Strs *s, const char *sep);
