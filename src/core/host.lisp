@@ -26,6 +26,23 @@
                                 (remove ',name *ctil-entries* :key #'car)))
      (defun ,name ,lambda-list ,@body)))
 
+(defvar *ctil-engines* nil
+  "ctil's own parts written in the static subset: ((engine (lisp-name . c-name) ...) ...).")
+
+;; (define-engine-entry engine name c-name lambda-list body...): an entry of
+;; ENGINE, a part of ctil written in the static subset (docs/ctil.md,
+;; "Engines"). ctil --emit --engine ENGINE lowers ENGINE's entries in place of
+;; the kit's, and a ctil built with that C runs them instead of their Lisp.
+;; Their own list keeps them out of every kit that loads the engine's file.
+(defmacro define-engine-entry (engine name c-name lambda-list &body body)
+  `(progn
+     (let ((e (assoc ',engine *ctil-engines*)))
+       (unless e
+         (setq e (list ',engine))
+         (setq *ctil-engines* (cons e *ctil-engines*)))
+       (setf (cdr e) (cons (cons ',name ,c-name) (remove ',name (cdr e) :key #'car))))
+     (defun ,name ,lambda-list ,@body)))
+
 (defvar *ctil-state* nil
   "The machine's state, for save states: package names (strings) and symbols.")
 (defvar *ctil-state-except* nil
