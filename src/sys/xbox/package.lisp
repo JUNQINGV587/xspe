@@ -20,7 +20,7 @@
     #:*al-pages* #:*al-kind* #:*pages-used* #:*al-count* #:rd8 #:rd16 #:rd32 #:rd64 #:wr8 #:wr16 #:wr32 #:wr64
     #:phys-of #:mem-zero #:mem-realias #:mem-reset #:pages-free-p #:phys-alloc #:al-add #:al-find #:al-free
     ;; the bus (bus.lisp)
-    #:bus-say-summary #:*gpu* #:+gpu-irq-level+ #:hle-interrupt #:gpu-line #:gpu-run #:gpu-vblank #:gpu-reset
+    #:bus-say-summary #:ports-say-summary #:ports-reset #:*gpu* #:+gpu-irq-level+ #:hle-interrupt #:gpu-line #:gpu-run #:gpu-vblank #:gpu-reset
     ;; the loader (xbe.lisp)
     #:*xbe-base* #:*xbe-image-size* #:*xbe-entry* #:*xbe-thunk* #:*xbe-stack* #:*xbe-lba* #:*xbe-file-size*
     #:*xbe-sections* #:*xbe-sec-headers* #:*xbe-cert* #:*xbe-title-id* #:*xbe-tls-start* #:*xbe-tls-end*

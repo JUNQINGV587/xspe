@@ -2324,7 +2324,8 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   header's fields, the XOR keys of the entry point and of the kernel thunk table's address (retail,
   debug), the library version table, the TLS table (src/sys/xbox/xbe.lisp). "Memory": the retail
   memory map: 64 MiB of RAM, the NV2A's registers at FD000000h, the APU's at FE800000h, the flash at
-  FF000000h (src/sys/xbox/params.lisp). "Boot Process": the kernel's page directory maps RAM at
+  FF000000h (src/sys/xbox/params.lisp); its I/O port map: the ACPI block ("LPC PM") at 8000h-80FFh,
+  the SMBus at C000h, the PCI configuration ports CF8h-CFFh (src/sys/xbox/ports.lisp). "Boot Process": the kernel's page directory maps RAM at
   80000000h as well as at 0 (the contiguous memory's addresses).
 - **[XDVDFS]** xdvdfs, https://github.com/antangelo/xdvdfs, MIT, commit
   `6b05af7fba79d567ef8c9698c8702b8d782248b8`: xdvdfs-core/src/layout (dirent_node.rs, disk_data.rs,

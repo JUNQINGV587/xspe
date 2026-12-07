@@ -26,6 +26,7 @@ foreach(want "xbe: title 58540001, debug keys 0, base 00010000, image 00004000, 
              "kernel: 2 threads made, 1 live"
              "2 DPCs run, 1 interrupt routines run"
              "run: NV2A push buffer words 1,"
+             "run: ports: GPIO reads 1, writes 1; refusals 0"
              "kernel calls 64")
     string(FIND "${log}" "${want}" at)
     if(at LESS 0)

@@ -112,6 +112,7 @@
        ;; the kernel's own traps (thread.lisp)
        (512 (host-write-string "(a thread's routine returned)"))
        (513 (host-write-string "(a DPC's routine returned)"))
+       (514 (host-write-string "(an interrupt routine returned)"))
        (otherwise (host-write-string "(no export)")))
      nil))
 (define-say-export)

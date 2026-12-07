@@ -35,7 +35,9 @@
  *  21  NtOpenFile of \Device\Harddisk0\Partition3 (the volume), NtDeviceIoControlFile: the drive's
  *      geometry (512-byte sectors), the partition's place (80000h, 2EE00000h bytes, number 3); a sector
  *      written (dropped), NtFsControlFile FSCTL_DISMOUNT_VOLUME, NtClose
- *  22  DbgPrint, KeQuerySystemTime, then HalReturnToFirmware(2): the run ends
+ *  22  the I/O ports: OUT DX, AL of 5Ah to 80C1h (a GPIO register of the ACPI block), then IN AL, DX
+ *      reads it back
+ *  23  DbgPrint, KeQuerySystemTime, then HalReturnToFirmware(2): the run ends
  *
  * A step that fails calls KeBugCheck with its number. Usage: mkxbe OUTDIR -> OUTDIR/test.iso.
  */
@@ -127,7 +129,7 @@ static void cmp_eax(uint32_t v) { b(0x3D); d(v); }
 static void add_esp(uint32_t v) { b(0x83); b(0xC4); b(v); }
 static void mov_mem_imm(uint32_t a, uint32_t v) { b(0xC7); b(0x05); d(a); d(v); }   /* MOV r/m32, imm32 */
 
-#define STEPS 22
+#define STEPS 23
 static uint32_t fail_at[STEPS + 1];
 static uint32_t fixup[128], fixup_step[128];
 static int fixups;
@@ -305,7 +307,14 @@ static void program(void)
 	push_imm(0); push_imm(0); push_imm(0); push_imm(0); push_imm(0x90020); push_imm(V_IOSB);
 	push_imm(0); push_imm(0); push_imm(0); push_mem(V_HANDLE); call_thunk(NtFsControlFile); check_eax(0, 21);
 	push_mem(V_HANDLE); call_thunk(NtClose); check_eax(0, 21);
-	/* 22 */
+	/* 22: a GPIO register */
+	b(0x66); b(0xBA); b(0xC1); b(0x80);                                      /* MOV DX, 80C1h */
+	b(0xB0); b(0x5A);                                                        /* MOV AL, 5Ah */
+	b(0xEE);                                                                 /* OUT DX, AL */
+	b(0x31); b(0xC0);                                                        /* XOR EAX, EAX */
+	b(0xEC);                                                                 /* IN AL, DX */
+	check_eax(0x5A, 22);
+	/* 23 */
 	push_imm(S_DBG); call_thunk(DbgPrint); add_esp(4);
 	push_imm(V_BUF); call_thunk(KeQuerySystemTime);
 	push_imm(2); call_thunk(HalReturnToFirmware);

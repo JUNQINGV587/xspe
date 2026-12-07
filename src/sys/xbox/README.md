@@ -42,6 +42,7 @@ checked against a source are marked *(unverified)* where they are used.
 | `mem.lisp` | RAM's pages and allocations (no paging), the 80000000h mirror |
 | `bus.lisp` | the bus: RAM, the NV2A (`*GPU*`) and its hooks, the pusher's runs, the GPU's interrupt level, the APU stub, the accesses of nothing |
 | `cpu.lisp` | the guest threads' CPU states, the run loop, the traps, the stops by name, the kernel's hooks |
+| `ports.lisp` | the I/O ports (IN, OUT): the ACPI block's GPIO registers at 80C0h; the others (SMBus, PCI configuration, ...) refused by name |
 | `xbe.lisp` | the XBE loader and the boot |
 | `main.lisp` | the binary's entry: options, the run, the summary |
 | `kernel/` | the kernel's exports (a service area, below) |

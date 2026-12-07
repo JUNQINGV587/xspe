@@ -173,5 +173,6 @@
         *kcalls* 0)
   (i386-cache-flush)
   (gpu-reset)
+  (ports-reset)
   (hle-boot)
   nil)

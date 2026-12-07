@@ -66,6 +66,7 @@
   (when (>= *fmt-verbose* 2) (say-trail))
   (hle-say-summary)
   (bus-say-summary)
+  (ports-say-summary)
   (say 0 "run: instructions " (udec *cpu-insns*) ", kernel calls " (udec *kcalls*) ", vblanks " (udec *vblanks*)
        ", virtual " (udec (floor *ticks* (floor +cpu-hz+ 1000))) " ms, real " (udec (floor real-us 1000)) " ms")
   (when (= *opt-state-hash* 1)
