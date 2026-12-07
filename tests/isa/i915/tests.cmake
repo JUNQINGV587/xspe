@@ -9,12 +9,28 @@ foreach(m cfl tgl)
     string(TOUPPER ${m} M)
     set(XSPE_I915_${M} ${i915_src}/package.lisp ${i915_src}/model/${m}.lisp ${i915_src}/genxml.lisp
         ${i915_src}/gen/structs.lisp ${i915_src}/gen/cmds.lisp ${i915_src}/gen/mmio.lisp ${i915_src}/defeu.lisp
-        ${i915_src}/gen/eu.lisp ${i915_src}/kmd.lisp)
+        ${i915_src}/gen/eu.lisp ${i915_src}/kmd.lisp ${i915_src}/drm.lisp)
     xspe_eval_test(i915_tables_${m} ${XSPE_CORE} ${XSPE_I915_${M}} ${i915_t}/tables.lisp)
     xspe_eval_test(i915_eu_${m} ${XSPE_CORE} ${XSPE_I915_${M}} ${i915_t}/eu.lisp)
 endforeach()
 # the kernel's interface does not depend on the model
 xspe_eval_test(i915_kmd ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_t}/kmd.lisp)
+# the freebsd-drm host's steps against the reference kernel: the smoke batch (MI_STORE_DATA_IMM) run and read back
+xspe_eval_test(i915_drm ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_t}/smoke.lisp ${i915_t}/drm.lisp)
+# the same program as C with the unix resolute, for the device (not a ctest: src/isa/i915/README.md, "The
+# freebsd-drm host", runs it): build the target i915_smoke, run build/tests/i915_smoke
+add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/i915_smoke.c
+    COMMAND ctil --emit ${CMAKE_CURRENT_BINARY_DIR}/i915_smoke.c --prefix ${XSPE_PREFIX} -R unix ${XSPE_CORE}
+        ${XSPE_I915_CFL} ${i915_t}/smoke.lisp
+    DEPENDS ctil ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_t}/smoke.lisp
+    COMMENT "the i915 smoke run's C")
+set(i915_rt ${PROJECT_SOURCE_DIR}/tools/ctil/resolute)
+add_executable(i915_smoke EXCLUDE_FROM_ALL ${CMAKE_CURRENT_BINARY_DIR}/i915_smoke.c ${i915_rt}/unix/unix.c
+    ${i915_rt}/unix/media.c)
+target_include_directories(i915_smoke PRIVATE ${i915_rt}/common ${i915_rt}/unix)
+target_compile_definitions(i915_smoke PRIVATE CTIL_PREFIX=${XSPE_PREFIX})
+target_compile_options(i915_smoke PRIVATE -w)
+target_link_libraries(i915_smoke PRIVATE m pthread)
 # what the lookups refuse, each with the value given and what the generation has (cfl)
 foreach(r cmd field fit enum op)
     xspe_eval_test(i915_refuse_${r} ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_t}/refuse-${r}.lisp)

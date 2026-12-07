@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Intel's integrated GPUs (src/isa/i915/README.md): the commands, structs, enums and MMIO registers of genxml and
 # the EU's instruction encodings and opcodes, generated from Mesa (gen/, tools/i915gen), their lookups
-# (genxml.lisp, defeu.lisp), and the kernel's i915 driver's interface (kmd.lisp).
+# (genxml.lisp, defeu.lisp), and the kernel's i915 driver's interface (kmd.lisp)
+# and the freebsd-drm host's steps over it (drm.lisp).
 # XSPE_I915_MODEL: the GPU the build describes (model/<name>.lisp, a core defmodel of role :gpu): cfl (Coffee
 # Lake GT2, gen 9.5, the UHD Graphics 630) by default, tgl (Tiger Lake GT2, gen 12).
 file(GLOB xspe_i915_models RELATIVE ${CMAKE_CURRENT_LIST_DIR}/model ${CMAKE_CURRENT_LIST_DIR}/model/*.lisp)
@@ -20,4 +21,5 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/gen/mmio.lisp
     ${CMAKE_CURRENT_LIST_DIR}/defeu.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gen/eu.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/kmd.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/kmd.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/drm.lisp)

@@ -23,7 +23,8 @@ compiler. `tools/i915gen` reads them and writes `gen/`.
 | `gen/mmio.lisp` | the MMIO registers (generated): 119 forms |
 | `defeu.lisp` | `defi915-encoding`, `defi915-op`, the lookups (`i915-encoding-spec`, `i915-eu-field-spec`, `i915-op-hw`, `i915-op-of-hw`), `i915-eu-put` / `i915-eu-get` (fields to and from the 128-bit word as two 64-bit halves); the run-time macros `i915-eu-word`, `i915-eu-opcode` |
 | `gen/eu.lisp` | the EU (generated): 5 encodings (Pre_Xe, Xe, Xe2, Xe3P, Xe3P_64bit) with their fields, sub-fields and compact fields, 78 opcodes with each encoding's number, format, sources and properties |
-| `kmd.lisp` | the kernel's i915 driver: 23 argument structs, 20 request numbers (Linux and FreeBSD), the constants; over core's `defkmd-struct` and `kmd-ioc` (src/core/kmd.lisp) |
+| `kmd.lisp` | the kernel's i915 driver: 21 argument structs (drm.h's two are core's), 20 request numbers (Linux and FreeBSD), the constants; over core's `defkmd-struct` and `kmd-ioc` (src/core/kmd.lisp) |
+| `drm.lisp` | the freebsd-drm host: the driver's steps (open the render node, check the device, a context, buffers mapped write-combined and pinned, a batch, a wait) over core's `host-dev-*` primitives (the unix resolute's open, ioctl and mmap); FreeBSD's request numbers; a reference kernel for `ctil --eval` that runs MI_STORE_DATA_IMM |
 
 Each generated form carries `:gens`, the generations on which it reads the same. The forms per generation:
 
@@ -72,6 +73,24 @@ Regenerate: `cmake -S . -B build -DXSPE_REGEN=ON && cmake --build build --target
 | `i915_regen` (REGEN) | `gen/` regenerated is identical |
 | `i915_kmd_layout` (REGEN) | `kmd.lisp` against Mesa's `i915_drm.h` and `drm.h`: sizes, offsets, request numbers (the OS the test runs on), constants |
 | `i915_pack_cfl`, `_tgl` (REGEN) | the tables against Mesa's own pack and unpack functions (`gen_pack_header.py` on the same genxml file): lengths, biases, offsets, each command's header, each field packed alone (where it starts) and unpacked from all ones (where it ends) |
+
+## The freebsd-drm host
+
+`drm.lisp` talks to the kernel's i915 driver (FreeBSD's drm-kmod `i915kms`) with no Mesa and no Vulkan
+between, through core's device primitives (`src/core/kmd.lisp`: `host-dev-open`, `-ioctl`, `-map` ...,
+which the unix resolute gives on every POSIX host). It is not a resolute of its own: the steps are Lisp,
+the request numbers FreeBSD's.
+
+The smoke run (`tests/isa/i915/smoke.lisp`) writes a batch of MI_STORE_DATA_IMM (C0FFEE15 to a second
+buffer) and MI_BATCH_BUFFER_END, runs it on the render engine and reads the value back. The test
+`i915_drm` runs it against the reference kernel. On the device:
+
+```sh
+cmake --build build --target i915_smoke && build/tests/i915_smoke    # "i915: PASS"
+```
+
+The render node (`/dev/dri/renderD128`) is `root:video 0660`: the user that runs it must be in the
+group `video`.
 
 ## Not yet described
 

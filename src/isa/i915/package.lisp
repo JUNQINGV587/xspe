@@ -17,4 +17,7 @@
     #:i915-eu-field-spec #:i915-op-spec #:i915-op-hw #:i915-op-of-hw #:i915-eu-put #:i915-eu-get
     #:i915-eu-word #:i915-eu-opcode
     ;; the kernel's devices (kmd.lisp)
-    #:*i915-ioctls* #:*i915-kmd-constants* #:i915-ioctl-number #:i915-ioctl #:i915-kmd-const))
+    #:*i915-ioctls* #:*i915-kmd-constants* #:i915-ioctl-number #:i915-ioctl #:i915-kmd-const
+    ;; the freebsd-drm host (drm.lisp)
+    #:i915-drm #:make-i915-drm #:i915-drm-open #:i915-drm-check-chip #:i915-drm-context #:i915-drm-alloc
+    #:i915-drm-exec #:i915-drm-wait #:i915-drm-close #:drm-map #:drm-gpu #:drm-handle #:drm-nbos #:drm-fd #:drm-ctx #:drm-chip))

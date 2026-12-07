@@ -1,0 +1,20 @@
+open /dev/dri/renderD128: fd 3
+ioctl DRM_IOCTL_VERSION (C0406400) on fd 3: version_major=0 version_minor=0 version_patchlevel=0 name_len=40 name=7F0000000100 date_len=0 date=0 desc_len=0 desc=0
+ioctl DRM_IOCTL_I915_GETPARAM (C0106446) on fd 3: param=4 value=7F0000000100
+ioctl DRM_IOCTL_I915_GEM_CONTEXT_CREATE_EXT (C010646D) on fd 3: ctx_id=0 flags=0 extensions=0
+ioctl DRM_IOCTL_I915_GEM_CREATE (C010645B) on fd 3: size=1000 handle=0 pad=0
+ioctl DRM_IOCTL_I915_GEM_MMAP_OFFSET (C0206464) on fd 3: handle=1 pad=0 offset=0 flags=1 extensions=0
+ioctl DRM_IOCTL_I915_GEM_CREATE (C010645B) on fd 3: size=1000 handle=0 pad=0
+ioctl DRM_IOCTL_I915_GEM_MMAP_OFFSET (C0206464) on fd 3: handle=2 pad=0 offset=0 flags=1 extensions=0
+i915: device 3E98, context 1
+ioctl DRM_IOCTL_I915_GEM_EXECBUFFER2 (80406469) on fd 3: buffers_ptr=7F0000000100 buffer_count=2 batch_start_offset=0 batch_len=18 dr1=0 dr4=0 num_cliprects=0 cliprects_ptr=0 flags=40801 rsvd1=1 rsvd2=0
+  object 0: handle=1 relocation_count=0 relocs_ptr=0 alignment=0 offset=1000000 flags=10 rsvd1=0 rsvd2=0
+  object 1: handle=2 relocation_count=0 relocs_ptr=0 alignment=0 offset=2000000 flags=14 rsvd1=0 rsvd2=0
+  MI_STORE_DATA_IMM 2000010 <- C0FFEE15
+  MI_BATCH_BUFFER_END
+ioctl DRM_IOCTL_I915_GEM_WAIT (C010646C) on fd 3: bo_handle=1 flags=0 timeout_ns=3B9ACA00
+i915: the target holds C0FFEE15
+i915: PASS
+ioctl DRM_IOCTL_GEM_CLOSE (80086409) on fd 3: handle=1 pad=0
+ioctl DRM_IOCTL_GEM_CLOSE (80086409) on fd 3: handle=2 pad=0
+[exit 0]
