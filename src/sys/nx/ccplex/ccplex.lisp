@@ -276,12 +276,19 @@
                   " x2 " (hex (aref (a64-x c) 2) 16) " x3 " (hex (aref (a64-x c) 3) 16))
              (when (and (= imm #x1F) (>= *fmt-verbose* 2))
                (say 2 "nx ccplex: the port's name " (hex (ccplex-user-word c (aref (a64-x c) 1)) 8)
-                    (hex (ccplex-user-word c (+ (aref (a64-x c) 1) 4)) 8) " (little-endian words)"))))
+                    (hex (ccplex-user-word c (+ (aref (a64-x c) 1) 4)) 8) " (little-endian words)"))
+             (when (and (= imm #x79) (>= *fmt-verbose* 2))
+               ;; CreateProcess: x1 the parameter, its name (12 bytes) at 0, its program id at 10h
+               (let ((p (aref (a64-x c) 1)))
+                 (say 2 "nx ccplex: CreateProcess name " (hex (ccplex-user-word c p) 8) (hex (ccplex-user-word c (+ p 4)) 8)
+                      (hex (ccplex-user-word c (+ p 8)) 8) " (little-endian words) program "
+                      (hex (ccplex-user-word c (+ p #x14)) 8) (hex (ccplex-user-word c (+ p #x10)) 8))))))
           ((and (= el 0) (= now 1) sync (/= (ash (aref (a64-sr c) +sr-esr-el1+) -26) #x15))
            ;; a synchronous exception from EL0 that is no SVC: an abort, say;
            ;; Atmosphère's aborts store to a magic address with the Result in x0 ([AMS] diag_assertion_impl.cpp)
            (say 2 "nx ccplex: core " (udec n) " asid " (hex (ldb (byte 16 48) (aref (a64-sr c) +sr-ttbr0-el1+)) 4)
                 " EL0 exception ESR " (hex (aref (a64-sr c) +sr-esr-el1+) 8) " at " (hex (aref (a64-sr c) +sr-elr-el1+) 10)
+                " FAR " (hex (aref (a64-sr c) +sr-far-el1+) 16)
                 " x0 " (hex (aref (a64-x c) 0) 16) " x27 " (hex (aref (a64-x c) 27) 16) " lr " (hex (aref (a64-x c) 30) 10)))
           ((and (= now 3) (= (ash (aref (a64-sr c) +sr-esr-el3+) -26) #x17))
            (say 2 "nx ccplex: core " (udec n) " smc from EL" (udec el) " x0 " (hex (aref (a64-x c) 0) 8)
