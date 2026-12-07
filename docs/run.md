@@ -638,6 +638,25 @@ pad already), the rest as usual.
   `import 0` line for each import whose slot holds 0. The test
   `horizon_svc_trace` holds the lines. These lines also only read.
 
+  On the Switch in hle, the same `--log 4` traces the NVN lookups:
+
+  ```
+  nvn: [trace] thread 0, nvnDeviceGetProcAddress nvnQueuePresentTexture -> 0, lr 0008000204 (main+0x204): its hook has no body
+  nvn: [trace] lookups: 3 gave a function, 5 gave 0
+  ```
+
+  Each call of `nvnBootstrapLoader` or `nvnDeviceGetProcAddress` that
+  gives 0 has a line: the thread, the loader, the name (`(no name)` at
+  address 0), x30 with its module and offset (the caller of the lookup),
+  and why: `the name's address is 0`, `no hook has the name` (the name
+  is not in ScarletNX's `nvn.hook`), `its hook has no body` (the kit
+  declares it but does not answer it) or `no hook site is free`. A game
+  that calls the 0 it got jumps to address 0. A lookup that gives a
+  function has no line. The counts of the two kinds come one time, at
+  the first frame shown, or at the exit when no frame was shown, and
+  only when a lookup was made. The test `nx_nvn_trace` holds the lines.
+  These lines also only read.
+
 ## Each machine's page
 
 This document has what every machine's binary shares. What is a machine's

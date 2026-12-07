@@ -368,19 +368,57 @@
                    (setq *hook-sites* (+ site 1))
                    stub))))))
 
+(declaim (type (unsigned-byte 8) *hook-resolve-why*))
+(defparameter *hook-resolve-why* 0)  ; why HOOK-RESOLVE-STUB's last call gave 0 (HOOK-LOOKUP-TRACE)
+
 (defun hook-resolve-stub (name-addr)
-  "guest address of a stub site for the described hook named by the NUL-terminated string at NAME-ADDR, or 0"
+  "guest address of a stub site for the described hook named by the NUL-terminated string at NAME-ADDR, or 0.
+   Why it gave 0 in *HOOK-RESOLVE-WHY*: 1 no name (address 0), 2 no hook has the name, 3 its hook has no body,
+   4 no site is free"
   (declare (type (unsigned-byte 64) name-addr))
   (if (= name-addr 0)
-      0
+      (progn (setq *hook-resolve-why* 1) 0)
       (let* ((h (hook-name-hash name-addr))
              (first (hook-find h *label-part*)))
         (declare (type (unsigned-byte 64) h) (type (signed-byte 32) first))
         (if (< first 0)
-            0
+            (progn (setq *hook-resolve-why* 2) 0)
             (let ((k (hook-select-any first)))
               (declare (type (signed-byte 32) k))
-              (if (< k 0) 0 (hook-stub-for-entry k)))))))
+              (if (< k 0)
+                  (progn (setq *hook-resolve-why* 3) 0)
+                  (let ((stub (hook-stub-for-entry k)))
+                    (declare (type (unsigned-byte 64) stub))
+                    (setq *hook-resolve-why* (if (= stub 0) 4 0))
+                    stub)))))))
+
+;; the trace of a lookup (*HORIZON-TRACE*, --log 4), after HOOK-RESOLVE-STUB gave STUB for the name at NAME-ADDR:
+;; a lookup that gave a function is counted (*NVN-FOUND*); one that gave 0 is counted (*NVN-ZERO*) and has a
+;; line: the thread, the loader (LOADER 0 nvnBootstrapLoader, 1 nvnDeviceGetProcAddress), the name, x30 with
+;; its module and offset (the hook's caller: the trap leaves x30 as the call set it), and why. The trace only
+;; reads the guest -> STUB
+(defun hook-lookup-trace (loader name-addr stub)
+  (declare (type (unsigned-byte 8) loader) (type (unsigned-byte 64) name-addr stub))
+  (when (= *horizon-trace* 1)
+    (if (/= stub 0)
+        (setq *nvn-found* (wrap 64 (+ *nvn-found* 1)))
+        (let ((lr (aref (a64-x (aref *k-cpu* *thr-current*)) 30)))
+          (declare (type (unsigned-byte 64) lr))
+          (setq *nvn-zero* (wrap 64 (+ *nvn-zero* 1)))
+          (host-write-string "nvn: [trace] thread ")
+          (host-write-udec (aref *k-id* *thr-current*))
+          (host-write-string (if (= loader 0) ", nvnBootstrapLoader " ", nvnDeviceGetProcAddress "))
+          (if (= name-addr 0) (host-write-string "(no name)") (say-wide-name name-addr))
+          (host-write-string " -> 0, lr ")
+          (host-write-hex lr 10)
+          (say-module-at lr)
+          (host-write-string (case *hook-resolve-why*
+                               (1 ": the name's address is 0")
+                               (2 ": no hook has the name")
+                               (3 ": its hook has no body")
+                               (t ": no hook site is free")))
+          (host-newline))))
+  stub)
 
 (defun hook-install ()
   "hook every described function the program's modules export -> the sites made"

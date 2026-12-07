@@ -40,3 +40,7 @@ foreach(t dev que st draw copy sync)
     xspe_eval_test(nx_nvn_${t} ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${XSPE_MME} ${XSPE_SM53_GM20B}
         ${nx_nvn_hz} ${nx_nvn_kern} ${nx_nvn_nn} ${CMAKE_CURRENT_LIST_DIR}/nvnhelp.lisp ${CMAKE_CURRENT_LIST_DIR}/nvn${t}.lisp)
 endforeach()
+# the trace at --log 4 of the NVN lookups (nvnBootstrapLoader, nvnDeviceGetProcAddress): a line for each one
+# that gives 0, with its name, x30 and why, and the counts one time
+xspe_eval_test(nx_nvn_trace ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${XSPE_MME} ${XSPE_SM53_GM20B}
+    ${nx_nvn_hz} ${nx_nvn_kern} ${nx_nvn_nn} ${CMAKE_CURRENT_LIST_DIR}/nvntrace.lisp)

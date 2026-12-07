@@ -1,0 +1,29 @@
+the trace off: nvnDeviceGetProcAddress: 7FE0000020
+the trace off: nvnDeviceGetTextureHandle: 7FE0000040
+the trace off: nvnNonExistentFunc: 0
+the trace off: nvnQueuePresentTexture: 0
+the trace off: counted found: 0
+the trace off: counted 0: 0
+nvnBootstrapLoader nvnDeviceGetProcAddress, no line: 7FE0000020
+the same address as with the trace off: 1
+nvnDeviceGetTextureHandle, the same address: 1
+nvnNonExistentFunc from main+0x204: no hook has the name
+nvn: [trace] thread 0, nvnDeviceGetProcAddress nvnNonExistentFunc -> 0, lr 0008000204 (main+0x204): no hook has the name
+nvnNonExistentFunc: 0
+nvnQueuePresentTexture from main+0x204: declared, no body
+nvn: [trace] thread 0, nvnDeviceGetProcAddress nvnQueuePresentTexture -> 0, lr 0008000204 (main+0x204): its hook has no body
+nvnQueuePresentTexture: 0
+nvnBootstrapLoader of the name at 0, x30 in no module
+nvn: [trace] thread 0, nvnBootstrapLoader (no name) -> 0, lr 0020000000 (no module): the name's address is 0
+no name: 0
+nvnBootstrapLoader nvnNonExistentFunc, x30 in no module
+nvn: [trace] thread 0, nvnBootstrapLoader nvnNonExistentFunc -> 0, lr 0020000000 (no module): no hook has the name
+nvnNonExistentFunc: 0
+nvnDeviceGetImageHandle with each site taken: no hook site is free
+nvn: [trace] thread 0, nvnDeviceGetProcAddress nvnDeviceGetImageHandle -> 0, lr 0020000000 (no module): no hook site is free
+nvnDeviceGetImageHandle: 0
+the counts, one time
+nvn: [trace] lookups: 3 gave a function, 5 gave 0
+counted found: 3
+counted 0: 5
+[exit 0]

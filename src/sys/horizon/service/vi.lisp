@@ -321,6 +321,7 @@
     (when (and (= (aref *vi-state* k) slot-queued) (vi-fences-reached-p k))
       (when (= (floor k vi-slots) vi-shown)
         (setq *vi-shown* (+ *vi-shown* 1))
+        (nvn-lookups-say)                                 ; the NVN lookups' counts at --log 4, one time
         (when (ipc-say-once #x56490004)
           (ipc-say 1 "vi: a frame of " (udec (gb32 k 4)) "x" (udec (gb32 k 8))
                    " is done; nothing shows it yet (the presenter shows no target of this GPU)")))

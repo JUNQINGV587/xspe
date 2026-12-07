@@ -26,14 +26,15 @@
   :key :any :lo #x000000 :hi #xFFFFFFFF :layouts () :pure 0 :check nil :pattern 0 :a32 0 :line 19)
 
 (defun nvn-bootstrap-loader (name-addr)
-  "resolve NAME-ADDR through sys.horizon.nn's hook table -> stub guest address, or 0"
+  "resolve NAME-ADDR through sys.horizon.nn's hook table -> stub guest address, or 0 (traced at --log 4)"
   (declare (type (unsigned-byte 64) name-addr))
-  (hook-resolve-stub name-addr))
+  (hook-lookup-trace 0 name-addr (hook-resolve-stub name-addr)))
 
 (defun nvn-device-get-proc-address (dev name-addr)
-  "resolve NAME-ADDR for NVNdevice DEV through sys.horizon.nn's hook table -> stub guest address, or 0"
+  "resolve NAME-ADDR for NVNdevice DEV through sys.horizon.nn's hook table -> stub guest address, or 0 (traced
+   at --log 4)"
   (declare (type (unsigned-byte 64) dev name-addr) (ignore dev))
-  (hook-resolve-stub name-addr))
+  (hook-lookup-trace 1 name-addr (hook-resolve-stub name-addr)))
 
 (defhook nvn-bootstrap-loader (name) (nvn-bootstrap-loader name))
 (defhook nvn-device-get-proc-address (dev name) (nvn-device-get-proc-address dev name))

@@ -37,3 +37,17 @@
 ;; the run is the same with it on or off
 (declaim (type (unsigned-byte 8) *horizon-trace*))
 (defparameter *horizon-trace* 0)
+
+;; the NVN lookups at --log 4 (sys/horizon/nn's HOOK-LOOKUP-TRACE): those that gave a function, those that gave
+;; 0. NVN-LOOKUPS-SAY writes the two counts one time, at the first frame shown (vi) or at the exit
+(declaim (type (unsigned-byte 64) *nvn-found* *nvn-zero*) (type (unsigned-byte 8) *nvn-said*))
+(defparameter *nvn-found* 0)
+(defparameter *nvn-zero* 0)
+(defparameter *nvn-said* 0)
+
+(defun nvn-lookups-say ()
+  "the line of the NVN lookups' counts, one time, when the trace is on and a lookup was made"
+  (when (and (= *horizon-trace* 1) (= *nvn-said* 0) (/= (+ *nvn-found* *nvn-zero*) 0))
+    (setq *nvn-said* 1)
+    (say 0 "nvn: [trace] lookups: " (udec *nvn-found*) " gave a function, " (udec *nvn-zero*) " gave 0"))
+  nil)

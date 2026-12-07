@@ -33,11 +33,12 @@
     #:relocate-all #:symbol-find #:*rel-relative* #:*rel-abs* #:*rel-glob* #:*rel-jump* #:*rel-relr*
     #:*rel-unresolved* #:*rel-unknown* #:+r-relative+ #:+r-abs64+ #:+r-glob-dat+ #:+r-jump-slot+
     ;; the trace of the imports and the module of an address (relocate.lisp)
-    #:import-trace #:say-module-at
+    #:import-trace #:say-module-at #:say-wide-name
     ;; programs (loader/program.lisp)
     #:program-load-nro #:program-load-exefs #:*program-entry*
     ;; the SVC table (svcdef.lisp, <build>/gen/svc.lisp, svc.lisp)
     #:defsvc-types #:defsvc-decl #:*svc-types* #:*svc-decls* #:svc-decl #:svc-decl-by-name #:svc-arg
     #:svc-say-name #:svc-known-p #:svc-stub-p #:+svc-count+ #:*horizon-trace*
+    #:*nvn-found* #:*nvn-zero* #:*nvn-said* #:nvn-lookups-say
     ;; a binary's launch on the kernel and its run, in a build with the kernel (kernel/boot.lisp)
     #:horizon-boot #:horizon-run #:horizon-clock #:horizon-threads #:*horizon-ran*))
