@@ -44,6 +44,21 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
             "-DINPUT=${rec_vr_x86_lisp};${CMAKE_CURRENT_LIST_DIR}/vrdiff.lisp" -DNAME=rec_vr4300_x86
             -DEXPECTED=${XSPE_GOLDEN_DIR}/rec_vr4300_x86.out -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
     set_tests_properties(rec_vr4300_x86 PROPERTIES LABELS golden)
+# The N64's RSP recompiled onto x86-64 (src/rec/n64x86.lisp, its map n64x86m.lisp, the CPU's glue first: mips.lisp,
+# whose macros it takes, and n64.lisp) against its interpreter (rspdiff.lisp): both MIPS models, its code in IMEM
+# kept by content (lcode.lisp)
+    xspe_mips_files(rec_rsp "vr4300;rsp" ON)
+    set(rec_rsp_x86_lisp ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/vrbuild.lisp ${rec_rsp} ${CMAKE_CURRENT_LIST_DIR}/vrn64.lisp
+        ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_MIPSX86})
+    foreach(f package regmap mipsx86m n64x86m hosts emit vec space gen block lcode mips n64 n64x86)
+        list(APPEND rec_rsp_x86_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
+    endforeach()
+    add_test(NAME rec_rsp_x86
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
+            "-DINPUT=${rec_rsp_x86_lisp};${CMAKE_CURRENT_LIST_DIR}/rspdiff.lisp" -DNAME=rec_rsp_x86
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/rec_rsp_x86.out -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
+    set_tests_properties(rec_rsp_x86 PROPERTIES LABELS golden)
 endif()
 # The PS1's R3000A recompiled onto x86-64 (src/rec/mips.lisp, ps1.lisp, mipsx86m.lisp) against its interpreter on
 # the PS1 machine itself (its files, src/sys/ps1), in a PS1 build on an x86-64 machine: random programs run by the

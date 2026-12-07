@@ -6,7 +6,10 @@
 # <guest>.lisp when the guest has glue its hosts share: mips.lisp, the
 # MIPS models' glue, so no mips<host>.lisp follows it), then the machine's
 # part of it when the machine has one (<machine>.lisp: the N64's, the
-# PS1's: where code and memory are in its map, the step entry, its run loop).
+# PS1's: where code and memory are in its map, the step entry, its run loop),
+# and a guest of the machine's own that only this host recompiles
+# (<machine><host>m.lisp, its map, with the others; <machine><host>.lisp,
+# its glue, last: the N64's RSP on x86-64).
 # (none in a build whose guests run in their interpreters only, XSPE_MACHINE_INTERP)
 set(xspe_rec_pairs)
 if(NOT XSPE_MACHINE_INTERP)
@@ -19,6 +22,10 @@ if(xspe_rec_pairs)
     foreach(p ${xspe_rec_pairs})
         list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/${p}m.lisp)
     endforeach()
+    # the machine's own guest on this host alone (the N64's RSP on x86-64): its map, before the emitter
+    if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/${XSPE_MACHINE}${XSPE_HOST}m.lisp)
+        list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/${XSPE_MACHINE}${XSPE_HOST}m.lisp)
+    endif()
     list(APPEND XSPE_LISP
         ${CMAKE_CURRENT_LIST_DIR}/hosts.lisp
         ${CMAKE_CURRENT_LIST_DIR}/emit.lisp
@@ -40,5 +47,9 @@ if(xspe_rec_pairs)
     endforeach()
     if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/${XSPE_MACHINE}.lisp)
         list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/${XSPE_MACHINE}.lisp)
+    endif()
+    # and its glue, last
+    if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/${XSPE_MACHINE}${XSPE_HOST}.lisp)
+        list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/${XSPE_MACHINE}${XSPE_HOST}.lisp)
     endif()
 endif()

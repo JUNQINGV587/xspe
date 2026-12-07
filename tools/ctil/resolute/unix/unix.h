@@ -135,6 +135,7 @@ uint32_t CTIL_N(host_code_run)(uint32_t entry, void *cpu);
 /* the host address of guest memory, 32 bits (an IA-32 host's blocks) */
 uint32_t CTIL_N(host_mem_base)(void);
 uint32_t CTIL_N(host_code_run_spu)(uint32_t entry, void *cpu);
+uint32_t CTIL_N(host_code_run_rsp)(uint32_t entry, void *cpu);
 uint64_t CTIL_N(host_code_link_at)(uint32_t cell);
 void CTIL_N(host_code_link)(uint32_t cell, uint32_t entry, uint64_t pc, uint32_t len);
 uint32_t CTIL_N(host_code_run_chain)(uint32_t entry, void *cpu, uint32_t left);

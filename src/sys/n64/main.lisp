@@ -164,10 +164,12 @@
   (say 0 "ok frame " (udec *frames*) " insns " (udec *insns*) " pc " (hex (mips-pc *cpu*) 8)
        " rsp " (udec *rsp-insns*) " mi " (hex *mi-intr* 2) "/" (hex *mi-mask* 2)))
 
-;; the recompiler's counts (src/rec/mips.lisp, REC-SUMMARY), in a build that has it
+;; the recompiler's counts (src/rec/n64.lisp, REC-SUMMARY; the RSP's, n64x86.lisp's RSP-REC-SUMMARY), in a
+;; build that has them
 (defmacro n64-rec-summary ()
-  (let ((f (and (find-package :rec) (find-symbol "REC-SUMMARY" :rec))))
-    (and f (fboundp f) `(,f))))
+  `(progn ,@(loop for name in '("REC-SUMMARY" "RSP-REC-SUMMARY")
+                  for f = (and (find-package :rec) (find-symbol name :rec))
+                  when (and f (fboundp f)) collect `(,f))))
 
 ;; the graphics HLE's counts (src/sys/n64/gfx/task.lisp, GFX-SUMMARY), in a build that has it
 (defmacro n64-gfx-summary ()

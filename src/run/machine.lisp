@@ -176,9 +176,14 @@
           (t `(host-write-string "; cpu interpreted (no recompiler in this build)")))))
 
 (defmacro rec-set-enabled ()
-  "--interp to the recompiler: off for the run, the machine's CPU interpreted (nothing in a build without it)"
+  "--interp to the recompiler: off for the run, the machine's CPU interpreted, and a second guest it recompiles (the
+   N64's RSP: *RSP-REC-ENABLED*, src/rec/n64x86.lisp) too (nothing in a build without it)"
   (when (cpu-recompiled-p)
-    `(setq ,(find-symbol "*REC-ENABLED*" :rec) (if (= *opt-interp* 1) 0 1))))
+    `(progn
+       (setq ,(find-symbol "*REC-ENABLED*" :rec) (if (= *opt-interp* 1) 0 1))
+       ,@(let ((rsp (find-symbol "*RSP-REC-ENABLED*" :rec)))
+           (when (and rsp (boundp rsp))
+             `((setq ,rsp (if (= *opt-interp* 1) 0 1))))))))
 
 (defmacro build-words ()
   "\"machine M, mode MODE\" of this build, at build time (a binary with no build model: a test's)"

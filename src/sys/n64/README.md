@@ -152,7 +152,8 @@ address; the registers are the machine's (Lisp variables).
 
 - `machine.cmake`: guests `mips` (models `vr4300` and `rsp`) and `rdp`,
   modes `hle lle`, the switch `mips-bus`, and `XSPE_MACHINE_REC mips`: the
-  VR4300 recompiled by default (docs/rec.md), `--interp` for a run.
+  VR4300 recompiled by default, and on x86-64 the RSP's scalar unit too
+  (docs/rec.md), `--interp` for a run.
 - The bus (`mips-bus-*`, physical), RDRAM, the RCP's interfaces, the PIF,
   the cartridge (ROM images .z64, .n64 and .v64 to big-endian; the header;
   the CIC from the IPL3's checksum), the saves, the clock and events, the

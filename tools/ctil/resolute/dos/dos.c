@@ -1576,6 +1576,8 @@ uint32_t CTIL_N(host_code_run)(uint32_t entry, void *cpu)
 
 /* the SPU's blocks (src/rec/spui386.lisp): a block as host_code_run's */
 uint32_t CTIL_N(host_code_run_spu)(uint32_t entry, void *cpu) { return CTIL_N(host_code_run)(entry, cpu); }
+/* the N64 RSP's blocks (src/rec/n64x86.lisp; no IA-32 map of it yet): a block as host_code_run's */
+uint32_t CTIL_N(host_code_run_rsp)(uint32_t entry, void *cpu) { return CTIL_N(host_code_run)(entry, cpu); }
 
 /* ---- links between blocks (src/rec/hosts.lisp, emit.lisp's rec-emit-link): a block's normal
  * exit jumps through its cell straight to the next block's entry when the cell names it, the

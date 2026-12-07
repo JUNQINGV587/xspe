@@ -48,6 +48,13 @@
 ;;;; the HLE area; here they do nothing. SP-DMA-WRITTEN tells the HLE's
 ;;;; check build of each word a DMA writes to RDRAM.
 ;;;;
+;;;; A build that recompiles the RSP (src/rec/n64x86.lisp, on x86-64)
+;;;; defines RSP-BLOCK-STEPS again: the run takes its blocks,
+;;;; each no longer than what is left of the budget, so that they run the
+;;;; same instructions in the same cycles as steps; and RSP-IMEM-WRITTEN,
+;;;; which every write into IMEM calls (a DMA, the CPU's stores, the boot),
+;;;; so that its blocks, kept by their words, are compared again.
+;;;;
 ;;;; LLE only: nothing.
 
 (in-package :sys.n64)
@@ -86,11 +93,19 @@
 (defun sp-dma-written (a v)              ; the graphics HLE's check: a DMA wrote V at RDRAM A
   (declare (type u32 a) (type u64 v) (ignore a v))
   nil)
+(declaim (notinline rsp-block-steps rsp-imem-written))
+(defun rsp-block-steps (cpu max)         ; defined again by the RSP's recompiler (header): instructions run, 0 none
+  (declare (type mips cpu) (type u32 max) (ignore cpu max))
+  0)
+(defun rsp-imem-written (addr nbytes)    ; NBYTES written at IMEM offset ADDR (wrapping); defined again (header)
+  (declare (type u32 addr nbytes) (ignore addr nbytes))
+  nil)
 
 (defun sp-reset ()
   (setq *sp-mem-addr* 0 *sp-dram-addr* 0 *sp-rd-len* 0 *sp-wr-len* 0 *sp-status* sp-halt *sp-semaphore* 0
         *rsp-budget* 0 *rsp-insns* 0 *rsp-hle* 0)
   (dotimes (i 1024) (mem-write 64 (+ +dmem+ (* 8 i)) 0))
+  (rsp-imem-written 0 #x1000)
   (rsp-set-pc *rsp* 0)
   nil)
 
@@ -110,10 +125,14 @@
       (progn
         (setq *rsp-budget* (+ *rsp-budget* (* cycles 2)))
         (loop while (>= *rsp-budget* 3) do
-          (setq *rsp-budget* (- *rsp-budget* 3) *rsp-insns* (+ *rsp-insns* 1))
-          (let ((pc (mips-pc *rsp*)))
-            (declare (type u32 pc) (ignorable pc))
-            (rsp-step *rsp*)
+          (let* ((pc (mips-pc *rsp*))
+                 ;; recompiled blocks, unless the HLE watches each step (rspboot)
+                 (n (if (build-case (:n64-gfx (= *rsp-hle* 2)) (t nil)) 0 (rsp-block-steps *rsp* (floor *rsp-budget* 3)))))
+            (declare (type u32 pc n) (ignorable pc))
+            (if (= n 0)
+                (progn (setq *rsp-budget* (- *rsp-budget* 3) *rsp-insns* (+ *rsp-insns* 1))
+                       (rsp-step *rsp*))
+                (setq *rsp-budget* (- *rsp-budget* (* 3 n)) *rsp-insns* (+ *rsp-insns* n)))
             ;; a stop request: BREAK, or its own MTC0 that halted it (+rsp-halt+, rsp-cop0-write)
             (let ((e (mips-exc *rsp*)))
               (when (/= e 0)
@@ -143,6 +162,7 @@
   (declare (type u32 p v mask))
   (let ((a (+ +dmem+ (logand p #x1FFC))))
     (mem-write 32 a (logior (logand (mem-read 32 a) (lognot mask)) (logand v mask))))
+  (when (logbitp 12 p) (rsp-imem-written (logand p #xFFC) 4))
   nil)
 
 (defun sp-dma (len-reg to-rdram)
@@ -155,6 +175,9 @@
          (mem (logand *sp-mem-addr* #xFF8))
          (dram (logand *sp-dram-addr* #x00FFFFF8)))
     (declare (type u32 length count skip bank mem dram))
+    ;; into IMEM: its recompiled blocks are compared again (header)
+    (when (and (= to-rdram 0) (/= (logand *sp-mem-addr* #x1000) 0))
+      (rsp-imem-written mem (* count (+ length 1))))
     (dotimes (row count)
       ;; 8 bytes at a time: both sides are 8-aligned and a row is a multiple of 8
       (dotimes (k (ash (+ length 1) -3))

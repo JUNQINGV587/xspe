@@ -20,6 +20,7 @@
 * [The VR4300 on x86-64 (the N64)](#the-vr4300-on-x86-64-the-n64)
 * [The R3000A on x86-64 (the PS1)](#the-r3000a-on-x86-64-the-ps1)
 * [The Allegrex on x86-64 (the PSP)](#the-allegrex-on-x86-64-the-psp)
+* [The RSP on x86-64 (the N64)](#the-rsp-on-x86-64-the-n64)
 * [The PPU on IA-32 (the PS3 on MS-DOS)](#the-ppu-on-ia-32-the-ps3-on-ms-dos)
 * [A64 (the Switch and the Switch 2)](#a64-the-switch-and-the-switch-2)
 * [Next](#next)
@@ -927,6 +928,61 @@ machine's `cpu-steps`, and a loop that rewrites its own code: the
 recompiled machine ends in the interpreted machine's state (slotk, slota
 and fcch included). The pspautotests programs (`psp_auto_*`) run
 recompiled.
+
+## The RSP on x86-64 (the N64)
+
+Status: not complete. The N64's build for x86-64 recompiles its second
+MIPS, the RSP's scalar unit (the model `rsp`), beside the VR4300 (`--interp`
+interprets both); IA-32 has no register map of it, and runs it in the
+interpreter.
+
+The RSP is the machine's second MIPS guest on x86-64: its map is
+`src/rec/n64x86m.lisp`'s `:rsp`, its glue `src/rec/n64x86.lisp` (a
+machine's own guest on one host: `src/rec/files.cmake`). Its emitters and
+its branches with their delay slots come from the macros the CPU's glue
+is made of (`src/rec/mips.lisp`: `define-mips-emitters`,
+`define-mips-block-glue`, each guest's functions named from its prefix);
+its plans from the shared MIPS searches (`src/isel/guest-mips.lisp`) on
+its own pair, `(define-mips-rec-host :x86 :rsp ...)`.
+
+| Part | Where |
+|---|---|
+| the pair: a 32-bit register in a host register's low half, as the R3000A's: every plan reads its registers as their low 32 bits and writes its result zero-extended, proved on the host register's 64 bits | `src/isel/mipsx86.lisp` |
+| loads and stores of DMEM: symexec gives them as byte accesses at 0400_0000h + ((A + k) AND FFFh); the window offset A and the value (or the stored register) are plans. A block tests that the bytes do not wrap at DMEM's end, then makes one access at guest memory + 0400_0000h + A and swaps its bytes; one that wraps goes to the interpreter | "Windows" in `guest-mips.lisp`, `rsp-rec-emit-window` |
+| its code is IMEM, which DMA and the CPU rewrite: blocks are kept by their words (`lcode.lisp`, one instance of 4 KiB), and every write into IMEM is told to the table (a DMA, the CPU's stores, the reset, the boot) | `rsp-imem-written` (`src/sys/n64/sp.lisp`), `rsp-rec-translate` |
+| a 12-bit pc: targets, links and npc cut to FFCh, as the step's `rsp-step-post` cuts them; a block may wrap past IMEM's end | `*rec-pc-mask*` (`emit.lisp`), `define-mips-block-glue`'s `:mask` |
+| COP0 (the SP's and DP's registers), BREAK and the vector unit run in a block through the interpreter, each instruction its own entry, its word decoded when the block was translated; the entry leaves the block on a stop request (BREAK, a halt), on a jump or a branch begun, or on a write that reached a block's code | `rsp-rec-step/NAME`, `mips-insn-step` (`src/isa/mips/exec.lisp`) |
+| the run: blocks one after another while one starts at the pc (remembered where none does), outside a delay slot, and fits in what is left of the RSP's budget (one RCP cycle an instruction), so blocks run the same instructions in the same cycles as steps; else one step. Not while the graphics HLE watches the boot | `rsp-rec-steps`, `rsp-block-steps` (`sp.lisp`, `rsp-run-cycles`) |
+
+**Coverage** (`isel_rspx86`, every plan proved by SAT): 23 of 24
+instructions with one GPR result: ADD ADDI ADDU ADDIU SUB SUBU AND OR XOR
+NOR ANDI ORI XORI LUI SLL SRL SRA SLLV SRLV SLT SLTU SLTI SLTIU (not
+SRAV); the 8 conditions of BEQ BNE BLEZ BGTZ BLTZ BGEZ BLTZAL BGEZAL (J and
+JAL always taken); the 9 DMEM accesses LB LBU LH LHU LW LWU SB SH SW (their
+offset and value, 18 plans). JR and JALR, whose target is a register,
+are stepped with their delay slots. The vector unit (COP2, LWC2, SWC2)
+and COP0 call the interpreter.
+
+**Tests.** `rec_rsp_x86`: 32 random programs of 48 instructions in IMEM
+(the covered instructions, the DMEM accesses at offsets that often wrap,
+forward branches, and interpreter calls: SRAV, MFC0, MTC0 and the vector
+unit's VADD, VMUDH, MTC2, MFC2, LQV, SQV), half of them wrapping past
+IMEM's end, each run whole and then with small budgets, twice over, each
+program written over the last (its blocks then found by their words), as
+x86-64 code: 128 of 128 end in the interpreter's state (the registers, pc,
+npc, nnpc, the vector unit's registers, COP0 and DMEM); 691 blocks, 1365
+found again by their words, 9606 instructions native and 1055 interpreter
+calls, 247 of 588 delay slots native.
+
+**A run.** The 3D platform game of the VR4300's section, 1800 frames,
+`--deterministic --no-gpu --no-audio`, in the order interpreted RSP,
+recompiled, recompiled, interpreted, on a shared machine: 79.07 frames a
+second against 71.55 (+10.5%), 118.9 G host cycles against 131.4 G
+(-9.5%), 473.7 G host instructions against 479.6 G (-1.2%). The frame
+hashes at every 300 frames and the CPU's and the RSP's instruction counts
+are the interpreted RSP's in every run. 867.7 M of the RSP's 951.3 M
+instructions ran in 94.7 M blocks, 348.8 M of them natively; the rest of a
+block is the vector unit's, through the interpreter.
 
 ## The PPU on IA-32 (the PS3 on MS-DOS)
 

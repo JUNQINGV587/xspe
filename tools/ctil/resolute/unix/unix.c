@@ -2001,6 +2001,12 @@ uint32_t CTIL_N(host_code_run_wide)(uint32_t entry, void *cpu)
 	return fn(cpu, base);
 }
 
+/* the N64 RSP's blocks (src/rec/n64x86.lisp): its Lisp reference is its own, its blocks as any */
+uint32_t CTIL_N(host_code_run_rsp)(uint32_t entry, void *cpu)
+{
+	return CTIL_N(host_code_run)(entry, cpu);
+}
+
 /* ---- links between blocks (src/rec/hosts.lisp): a block's normal exit jumps through its cell
  * straight to the next block's entry when the cell names it, the guest's pc is the cell's and
  * what is left of the budget covers the block; the chain record keeps the instructions run so

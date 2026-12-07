@@ -104,18 +104,21 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defvar *lcode-mem-type* nil "the type of the build's local code memory (define-local-code's :mem-type)"))
 
-(defmacro define-local-code (isa &key instances machine fetch mem-type (fast-bits 10) (slot-bits 16) (pool-bits 20))
+(defmacro define-local-code (isa &key instances machine fetch mem-type space (fast-bits 10) (slot-bits 16)
+                                     (pool-bits 20))
   "the block table of the guest ISA whose code is in memories of its own:
    INSTANCES of them (else its DEFMEM's :instances), each MEM-TYPE, read by
    (FETCH mem addr) -> the instruction word at ADDR. The memory's size is
-   2^ its DEFMEM's :space bits (else DEFCONTROL's :addr-width), its words
+   2^ SPACE bits, else its DEFMEM's :space bits (else DEFCONTROL's
+   :addr-width): SPACE for a memory smaller than what the ISA addresses
+   (the N64's RSP, a MIPS whose code is its 4 KiB IMEM), its words
    DEFCONTROL's :insn-bytes wide. MACHINE, the instances the machine runs
    (a count known at build time: the HLE's pool), is refused when the table
    has fewer"
   (let* ((c (find-control isa))
          (m (find-mem isa nil))
          (machine (and machine (eval machine)))
-         (aw (or (getf m :space) (getf c :addr-width)))
+         (aw (or space (getf m :space) (getf c :addr-width)))
          (ib (getf c :insn-bytes))
          (from (if instances ":instances" "DEFMEM's :instances"))
          (instances (or instances (getf m :instances)
