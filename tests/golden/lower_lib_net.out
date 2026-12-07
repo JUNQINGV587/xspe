@@ -1,0 +1,143 @@
+sockets 00000020
+the mode, loop 00000001
+open AF_UNIX FFFFFFFF error 61
+open type 5 (seqpacket) FFFFFFFF error 5E
+net: the loop backend has no raw sockets (ESOCKTNOSUPPORT)
+open raw FFFFFFFF error 5E
+open raw again (said once) FFFFFFFF error 5E
+open a stream with UDP FFFFFFFF error 5D
+open datagrams with TCP FFFFFFFF error 5D
+stream server 00000000
+stream client 00000001
+bind an IPv6 address on an inet socket FFFFFFFF error 61
+bind 10.0.0.1, which the loop backend has not FFFFFFFF error 63
+bind 127.0.0.1:0 00000000
+name 00000000
+its address family 02 port C000 a4 7F000001 a6 0000000000000000:0000000000000000
+SO_ACCEPTCONN before listen 00000000
+listen 00000000
+SO_ACCEPTCONN 00000001
+events of the listener before a connect 00000000
+accept before a connect FFFFFFFF error 0B
+connect to 10.0.0.1 FFFFFFFF error 65
+connect 00000000
+events of the listener 00000001
+accept 00000002
+the peer, as accept gives it family 02 port C001 a4 7F000001 a6 0000000000000000:0000000000000000
+its domain 00000002
+its type 00000001
+its protocol 00000006
+recv before a send FFFFFFFF error 0B
+send 5 00000005
+pending 00000005
+peek 3 00000003
+recv 16 00000005
+the bytes 00000001
+send back 5 00000005
+the client's recv 00000005
+the bytes back 00000001
+peer name 00000000
+the client's peer family 02 port C000 a4 7F000001 a6 0000000000000000:0000000000000000
+shutdown the client's sending 00000000
+the client's send FFFFFFFF error 20
+events of the server's end 00000005
+the server's recv at the end 00000000
+shutdown with how 3 FFFFFFFF error 16
+close the client 00000000
+close it again FFFFFFFF error 09
+events of a closed socket 00000020
+events of the server's end 00000005
+bind an IPv4 address on an inet6 socket FFFFFFFF error 61
+bind 2001:db8::1 FFFFFFFF error 63
+bind [::1]:0 00000000
+listen 00000000
+its address family 0A port C002 a4 00000000 a6 0000000000000000:0000000000000001
+connect to 2001:db8::1 FFFFFFFF error 65
+connect to ::ffff:127.0.0.1 00000000
+accept 00000002
+the peer family 0A port C003 a4 00000000 a6 0000000000000000:0000000000000001
+send 4 00000004
+recv 00000004
+the bytes 00000001
+bind a 00000000
+recv before a send FFFFFFFF error 0B
+send 6 to a 00000006
+send 9 to a 00000009
+pending: the first datagram 00000006
+events of a 00000005
+recv 16 00000006
+from family 02 port C005 a4 7F000001 a6 0000000000000000:0000000000000000
+recv 4 of the 9 00000004
+the bytes 00000001
+recv when none waits FFFFFFFF error 0B
+send to 192.168.0.1 FFFFFFFF error 65
+send to an IPv6 address from an inet socket FFFFFFFF error 61
+send with no address, not connected FFFFFFFF error 59
+SO_TYPE 00000001
+SO_PROTOCOL 00000006
+SO_DOMAIN of the inet6 socket 0000000A
+SO_PROTOCOL of the datagrams 00000011
+SO_RCVBUF 00010000
+SO_REUSEADDR 00000000
+set SO_REUSEADDR 1 00000000
+SO_REUSEADDR 00000001
+TCP_NODELAY 00000000
+set TCP_NODELAY 1 00000000
+TCP_NODELAY 00000001
+the other socket's SO_REUSEADDR 00000000
+set SO_TYPE FFFFFFFF error 5C
+set an option the state does not know FFFFFFFF error 5C
+get an option the state does not know FFFFFFFF error 5C
+SO_ERROR 00000000
+set SO_NOSIGPIPE 00000000
+IP_ADD_MEMBERSHIP 224.0.0.1 00000000
+IP_ADD_MEMBERSHIP 10.0.0.1 FFFFFFFF error 16
+get IP_ADD_MEMBERSHIP FFFFFFFF error 5C
+set SO_LINGER 1, 5 s 00000000
+SO_LINGER's on 00000001
+its seconds 00000005
+the timeval of 8 bytes where it has 16 FFFFFFFF error 16
+a negative tv_sec FFFFFFFF error 21
+a tv_usec of 1000000 FFFFFFFF error 21
+a negative tv_usec FFFFFFFF error 21
+1.5 s 00000000
+set SO_RCVTIMEO 00000000
+get SO_RCVTIMEO 00000000
+its microseconds 0016E360
+SO_SNDTIMEO stays 0 00000000
+non-blocking at the open 00000000
+set non-blocking 00000000
+non-blocking 00000001
+poll before the connect 00000002
+the listener 00000000
+the client 00000014
+a socket that is not open 00000020
+poll after the connect 00000003
+the listener 00000001
+the client 00000004
+poll the server's end, nothing sent 00000000
+poll after a send 00000001
+the server's end 00000001
+poll after the close 00000001
+the server's end 00000001
+0.0.0.0 00000001
+127.0.0.2 00000002
+224.0.0.251 00000004
+255.255.255.255 00000008
+10.1.2.3 00000010
+172.31.0.1 00000010
+172.32.0.1 00000000
+192.168.1.1 00000010
+169.254.0.1 00000010
+8.8.8.8 00000000
+:: 00000001
+::1 00000002
+ff02::1 00000004
+fe80::1 00000010
+fd00::1 00000010
+2001:db8::1 00000000
+::ffff:192.168.0.1 00000010
+sockets opened 00000020
+one more FFFFFFFF error 18
+changes counted 0000001A
+open after the reset 00000000

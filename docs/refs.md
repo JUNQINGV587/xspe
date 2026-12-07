@@ -3560,3 +3560,23 @@ code is never translated or copied. Cite the file and the commit.
   vblanks `sys_time_get_current_time` and the C library's clocks agree
   with `mftb` within 0.9 parts in a million; `nanosleep` of 1, 5 and 20 ms
   (`sys_timer_usleep`) ends 9 to 16 us late by `mftb`, never early.
+- **[LINUXERRNO]** The Linux kernel's user-space headers, linux-api-headers
+  7.1 (Arch Linux package `1:7.1-1`), `asm-generic/errno-base.h` and
+  `asm-generic/errno.h`, GPL-2.0 WITH Linux-syscall-note: the error numbers
+  of the network state (`src/lib/net.lisp`) and of loopnet, which are
+  Linux's, as ScarletNX's `abi/errno.inc` [SCARLETNX] has them.
+- **[LINUXSOCK]** Measured on Linux 7.3.7 (x86-64), 2026-12-07, with C
+  programs of ours. The initial values of `getsockopt` on a new socket:
+  SO_RCVLOWAT and SO_SNDLOWAT 1, IP_TTL 64, IP_MULTICAST_TTL 1,
+  IP_MULTICAST_LOOP 1, IPV6_UNICAST_HOPS 64, IPV6_MULTICAST_HOPS 1,
+  IPV6_MULTICAST_LOOP 1, IPV6_V6ONLY 0, IPV6_MULTICAST_IF 0, TCP_KEEPINTVL
+  75, TCP_KEEPCNT 9, TCP_MAXSEG 536 (before a connect); TCP_KEEPIDLE is the
+  sysctl `net.ipv4.tcp_keepalive_time`, 120 on that host, and the kernel's
+  own default is 7200 *(unverified)*. Over TCP on 127.0.0.1 (`poll` with
+  no wait): a new or bound stream is OUT and HUP, a listening one with
+  nothing to accept has no bit, new datagrams are OUT; a connected
+  end with nothing to read is OUT; after the other end's
+  `shutdown(SHUT_WR)` it is IN, OUT and RDHUP (no HUP); after its own
+  `shutdown(SHUT_WR)` too it is IN, OUT, RDHUP and HUP; after the other
+  end's `close` it is IN, OUT and RDHUP. `src/lib/net.lisp` (`net-events`)
+  gives these bits on the loop backend.

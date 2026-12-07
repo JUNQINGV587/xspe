@@ -348,6 +348,14 @@ else()
     set(xspe_mem_regions 0xFFFF)
 endif()
 string(REPLACE "0x" "#x" xspe_mem_regions_lisp ${xspe_mem_regions})
+# :net-sockets, the number of sockets of the network state (src/lib/net.lisp): the machine's, from its
+# machine.cmake (XSPE_MACHINE_NET_SOCKETS), else 32
+if(NOT XSPE_MACHINE_NET_SOCKETS)
+    set(XSPE_MACHINE_NET_SOCKETS 32)
+endif()
+if(NOT XSPE_MACHINE_NET_SOCKETS MATCHES "^[1-9][0-9]*$")
+    message(FATAL_ERROR "XSPE_MACHINE_NET_SOCKETS=${XSPE_MACHINE_NET_SOCKETS}: a count of sockets")
+endif()
 if(XSPE_HOST_MAP MATCHES "^(flat|r4o28)$")
     set(xspe_host_map_lisp ":${XSPE_HOST_MAP}")
 elseif(XSPE_HOST_MAP MATCHES "^xor:([0-9A-Fa-f]+)$")
@@ -490,6 +498,7 @@ string(CONCAT xspe_build_text
     "(defmodel build :family build :role :build :machine :${XSPE_MACHINE}${xspe_cpu_lisp} :mode :${XSPE_MODE} :modes (${xspe_modes_lisp})\n"
     "  :rec (${xspe_rec_lisp}) :rec-host :${XSPE_HOST}\n"
     "  :host \"${xspe_host_words}\" :host-map ${xspe_host_map_lisp} :mem-size ${xspe_mem_size} :mem-regions ${xspe_mem_regions_lisp}\n"
+    "  :net-sockets ${XSPE_MACHINE_NET_SOCKETS}\n"
     "  :pt-forms (${xspe_pt_forms_lisp})${xspe_cntfrq_lisp}${xspe_pac_lisp}\n"
     "  :features (${xspe_on}))\n")
 # rewritten only when it changes, so that a reconfigure does not retranspile

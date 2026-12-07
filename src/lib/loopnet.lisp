@@ -7,11 +7,14 @@
 ;;;; soc:U, src/sys/ctr/service/soc.lisp) lays its own call, address and
 ;;;; error numbers over it and decides what a call that would block does.
 ;;;;
-;;;; 32 sockets, numbered 0 to 31, each a stream (1) or datagrams (2), with
-;;;; a receive ring of 64 KiB in the staging area, taken at the first socket
-;;;; after each LOOPNET-RESET: a machine resets its staging area before its
-;;;; services (the PS3's boot), so rings kept from a run before would be
-;;;; handed out again (ENOBUFS when the area is full).
+;;;; It is the `loop' backend of the network state (net.lisp), and takes its
+;;;; constants from it: +NET-SOCKETS+ sockets (32 when the machine names no
+;;;; number), numbered from 0, each a stream (1) or datagrams (2), with a
+;;;; receive ring of 64 KiB in the staging area, taken at the first open of
+;;;; its number after each LOOPNET-RESET: a machine resets its staging area
+;;;; before its services (the PS3's boot), so rings kept from a run before
+;;;; would be handed out again (ENOBUFS when the area is full). A machine
+;;;; that opens few sockets takes few rings.
 ;;;; Addresses are IPv4 in the host's order; one the console does not have
 ;;;; (anything outside 127.0.0.0/8 and 0.0.0.0) cannot be bound
 ;;;; (EADDRNOTAVAIL) nor reached (ENETUNREACH). A port of 0 takes the next
@@ -32,49 +35,34 @@
 ;;;; for a call that would block: the machine waits or says so). An address
 ;;;; a call gives back is in *LOOPNET-ADDR* and *LOOPNET-PORT*. Every change
 ;;;; another socket's call could be waiting for (bytes, a connection, a close)
-;;;; counts in *LOOPNET-CHANGES*.
+;;;; counts in *LOOPNET-CHANGES*, and in the state's *NET-CHANGES*.
 
 (in-package :lib)
 
-(defconstant +loopnet-sockets+ 32)
+(defconstant +loopnet-sockets+ +net-sockets+)
 (defconstant +loopnet-ring+ #x10000)
 (defconstant +loopnet-dgram-most+ 65507)
 (defconstant +loopnet-backlog-most+ 16)
 (defconstant +loopnet-stream+ 1)
 (defconstant +loopnet-dgram+ 2)
-(defconstant +loopnet-fail+ #xFFFFFFFF)
+(defconstant +loopnet-fail+ +net-fail+)
 (defconstant +loopnet-loopback+ #x7F000001)
-
-(defconstant +e-badf+ 9)
-(defconstant +e-again+ 11)
-(defconstant +e-inval+ 22)
-(defconstant +e-mfile+ 24)
-(defconstant +e-pipe+ 32)
-(defconstant +e-destaddrreq+ 89)
-(defconstant +e-msgsize+ 90)
-(defconstant +e-opnotsupp+ 95)
-(defconstant +e-addrinuse+ 98)
-(defconstant +e-addrnotavail+ 99)
-(defconstant +e-netunreach+ 101)
-(defconstant +e-connreset+ 104)
-(defconstant +e-nobufs+ 105)
-(defconstant +e-isconn+ 106)
-(defconstant +e-notconn+ 107)
-(defconstant +e-connrefused+ 111)
+;; the error numbers are the network state's (net.lisp)
 
 ;; each socket's: used; type; state (0 open, 1 listening, 2 connected, 3 waiting in a backlog); bound, its
-;; address and port; the other end (a stream's socket, 32 for none) and its address and port; the ring's
+;; address and port; the other end (a stream's socket, +LOOPNET-SOCKETS+ for none) and its address and port; the ring's
 ;; first byte and bytes held; the listener a waiting end belongs to and when it came; the backlog's room;
-;; the other end gone or done sending (EOF), reset, and this end's reading and sending shut
+;; the other end gone or done sending (EOF), reset, and this end's reading and sending shut; its ring's
+;; first byte in the staging area (0 until the first open of its number)
 (defmacro define-loopnet-table (&rest names)
-  `(progn (declaim (type (simple-array u32 (32)) ,@names))
-          ,@(mapcar (lambda (n) `(defparameter ,n (make-array 32 :element-type 'u32 :initial-element 0))) names)))
+  `(progn (declaim (type (simple-array u32 (,+loopnet-sockets+)) ,@names))
+          ,@(mapcar (lambda (n) `(defparameter ,n (make-array ,+loopnet-sockets+ :element-type 'u32 :initial-element 0)))
+                    names)))
 (define-loopnet-table *ln-used* *ln-type* *ln-state* *ln-bound* *ln-addr* *ln-port* *ln-peer* *ln-paddr*
   *ln-pport* *ln-head* *ln-count* *ln-listener* *ln-seq* *ln-backlog* *ln-eof* *ln-reset* *ln-shut-rd*
-  *ln-shut-wr*)
-(declaim (type u32 *ln-base* *ln-next-port* *ln-next-seq* *loopnet-error* *loopnet-addr* *loopnet-port*
+  *ln-shut-wr* *ln-ring*)
+(declaim (type u32 *ln-next-port* *ln-next-seq* *loopnet-error* *loopnet-addr* *loopnet-port*
                *loopnet-changes*))
-(defparameter *ln-base* 0)             ; the rings, socket I's at *LN-BASE* + I * +LOOPNET-RING+
 (defparameter *ln-next-port* 0)
 (defparameter *ln-next-seq* 0)
 (defparameter *loopnet-error* 0)
@@ -84,8 +72,8 @@
 
 (defun loopnet-reset ()
   "every socket closed; the rings let go, taken again at the next socket"
-  (dotimes (i +loopnet-sockets+) (setf (aref *ln-used* i) 0))
-  (setq *ln-base* 0 *ln-next-port* 0 *ln-next-seq* 0 *loopnet-error* 0 *loopnet-changes* 0)
+  (dotimes (i +loopnet-sockets+) (setf (aref *ln-used* i) 0 (aref *ln-ring* i) 0))
+  (setq *ln-next-port* 0 *ln-next-seq* 0 *loopnet-error* 0 *loopnet-changes* 0)
   nil)
 
 (defun ln-fail (e)
@@ -93,7 +81,7 @@
   (setq *loopnet-error* e)
   +loopnet-fail+)
 
-(defun ln-changed () (setq *loopnet-changes* (wrap 32 (+ *loopnet-changes* 1))) nil)
+(defun ln-changed () (setq *loopnet-changes* (wrap 32 (+ *loopnet-changes* 1))) (net-changed) nil)
 
 (defun loopnet-socket-p (s)
   "T when S is an open socket"
@@ -109,7 +97,7 @@
 
 ;;; ---- the rings -----------------------------------------------------------------------------------
 
-(defun ln-ring (s) (declare (type u32 s)) (+ *ln-base* (* s +loopnet-ring+)))
+(defun ln-ring (s) (declare (type u32 s)) (aref *ln-ring* s))
 (defun ln-room (s) (declare (type u32 s)) (- +loopnet-ring+ (aref *ln-count* s)))
 
 (defun ln-put (s src n)
@@ -151,29 +139,35 @@
 ;;; ---- sockets -------------------------------------------------------------------------------------
 
 (defun ln-new (type)
-  "a fresh socket of TYPE -> its number, 32 when none is left"
+  "a fresh socket of TYPE -> its number, +LOOPNET-SOCKETS+ when none is left"
   (declare (type u32 type))
-  (let ((s 32))
+  (let ((s +loopnet-sockets+))
     (declare (type u32 s))
-    (dotimes (i +loopnet-sockets+) (when (and (= s 32) (= (aref *ln-used* i) 0)) (setq s i)))
-    (unless (= s 32)
+    (dotimes (i +loopnet-sockets+) (when (and (= s +loopnet-sockets+) (= (aref *ln-used* i) 0)) (setq s i)))
+    (unless (= s +loopnet-sockets+)
       (setf (aref *ln-used* s) 1 (aref *ln-type* s) type (aref *ln-state* s) 0 (aref *ln-bound* s) 0
-            (aref *ln-addr* s) 0 (aref *ln-port* s) 0 (aref *ln-peer* s) 32 (aref *ln-paddr* s) 0
-            (aref *ln-pport* s) 0 (aref *ln-head* s) 0 (aref *ln-count* s) 0 (aref *ln-listener* s) 32
+            (aref *ln-addr* s) 0 (aref *ln-port* s) 0 (aref *ln-peer* s) +loopnet-sockets+ (aref *ln-paddr* s) 0
+            (aref *ln-pport* s) 0 (aref *ln-head* s) 0 (aref *ln-count* s) 0 (aref *ln-listener* s) +loopnet-sockets+
             (aref *ln-seq* s) 0 (aref *ln-backlog* s) 0 (aref *ln-eof* s) 0 (aref *ln-reset* s) 0
             (aref *ln-shut-rd* s) 0 (aref *ln-shut-wr* s) 0))
     s))
 
+(defun ln-ring-take (s)
+  "T when fresh socket S has its ring, taken from the staging area at the first open of its number; NIL
+   and S let go when the area has no room"
+  (declare (type u32 s))
+  (when (= (aref *ln-ring* s) 0) (setf (aref *ln-ring* s) (stage-alloc +loopnet-ring+)))
+  (if (= (aref *ln-ring* s) 0) (progn (setf (aref *ln-used* s) 0) nil) t))
+
 (defun loopnet-open (type)
-  "a socket of TYPE (+LOOPNET-STREAM+ or +LOOPNET-DGRAM+) -> its number; EMFILE when 32 are open, ENOBUFS
-   when the staging area has no room for the rings"
+  "a socket of TYPE (+LOOPNET-STREAM+ or +LOOPNET-DGRAM+) -> its number; EMFILE when +LOOPNET-SOCKETS+ are
+   open, ENOBUFS when the staging area has no room for its ring"
   (declare (type u32 type))
-  (when (= *ln-base* 0) (setq *ln-base* (stage-alloc (* +loopnet-sockets+ +loopnet-ring+))))
-  (if (= *ln-base* 0)
-      (ln-fail +e-nobufs+)
-      (let ((s (ln-new type)))
-        (declare (type u32 s))
-        (if (= s 32) (ln-fail +e-mfile+) s))))
+  (let ((s (ln-new type)))
+    (declare (type u32 s))
+    (cond ((= s +loopnet-sockets+) (ln-fail +e-mfile+))
+          ((not (ln-ring-take s)) (ln-fail +e-nobufs+))
+          (t s))))
 
 (defun ln-port-taken-p (type port)
   (declare (type u32 type port))
@@ -195,7 +189,7 @@
   "socket S bound at the loopback address and the next free port, unless it is bound"
   (declare (type u32 s))
   (when (= (aref *ln-bound* s) 0)
-    ;; at most 32 ports are taken, so the search ends
+    ;; at most +LOOPNET-SOCKETS+ ports are taken, so the search ends
     (let ((port (ln-next-port)))
       (declare (type u32 port))
       (loop while (ln-port-taken-p (aref *ln-type* s) port) do (setq port (ln-next-port)))
@@ -236,12 +230,12 @@
            0)))
 
 (defun ln-listener-at (port)
-  "the stream socket listening at PORT, or 32"
+  "the stream socket listening at PORT, or +LOOPNET-SOCKETS+"
   (declare (type u32 port))
-  (let ((r 32))
+  (let ((r +loopnet-sockets+))
     (declare (type u32 r))
     (dotimes (i +loopnet-sockets+)
-      (when (and (= r 32) (= (aref *ln-used* i) 1) (= (aref *ln-type* i) +loopnet-stream+) (= (aref *ln-state* i) 1)
+      (when (and (= r +loopnet-sockets+) (= (aref *ln-used* i) 1) (= (aref *ln-type* i) +loopnet-stream+) (= (aref *ln-state* i) 1)
                  (= (aref *ln-port* i) port))
         (setq r i)))
     r))
@@ -271,11 +265,11 @@
         ((= (aref *ln-state* s) 1) (ln-fail +e-inval+))
         (t (let ((l (ln-listener-at port)))
              (declare (type u32 l))
-             (if (or (= l 32) (>= (ln-waiting l) (aref *ln-backlog* l)))
+             (if (or (= l +loopnet-sockets+) (>= (ln-waiting l) (aref *ln-backlog* l)))
                  (ln-fail +e-connrefused+)
                  (let ((e (ln-new +loopnet-stream+)))
                    (declare (type u32 e))
-                   (if (= e 32)
+                   (if (or (= e +loopnet-sockets+) (not (ln-ring-take e)))
                        (ln-fail +e-nobufs+)
                        (progn
                          (ln-bind-any s)
@@ -295,25 +289,25 @@
   (declare (type u32 s))
   (if (/= (aref *ln-state* s) 1)
       (ln-fail +e-inval+)
-      (let ((e 32))
+      (let ((e +loopnet-sockets+))
         (declare (type u32 e))
         (dotimes (i +loopnet-sockets+)
           (when (and (= (aref *ln-used* i) 1) (= (aref *ln-state* i) 3) (= (aref *ln-listener* i) s)
-                     (or (= e 32) (< (aref *ln-seq* i) (aref *ln-seq* e))))
+                     (or (= e +loopnet-sockets+) (< (aref *ln-seq* i) (aref *ln-seq* e))))
             (setq e i)))
-        (if (= e 32)
+        (if (= e +loopnet-sockets+)
             (ln-fail +e-again+)
-            (progn (setf (aref *ln-state* e) 2 (aref *ln-listener* e) 32)
+            (progn (setf (aref *ln-state* e) 2 (aref *ln-listener* e) +loopnet-sockets+)
                    (setq *loopnet-addr* (aref *ln-paddr* e) *loopnet-port* (aref *ln-pport* e))
                    e)))))
 
 (defun ln-dgram-at (addr port)
-  "the datagram socket bound at PORT that takes ADDR's, or 32"
+  "the datagram socket bound at PORT that takes ADDR's, or +LOOPNET-SOCKETS+"
   (declare (type u32 addr port))
-  (let ((r 32))
+  (let ((r +loopnet-sockets+))
     (declare (type u32 r))
     (dotimes (i +loopnet-sockets+)
-      (when (and (= r 32) (= (aref *ln-used* i) 1) (= (aref *ln-type* i) +loopnet-dgram+) (= (aref *ln-bound* i) 1)
+      (when (and (= r +loopnet-sockets+) (= (aref *ln-used* i) 1) (= (aref *ln-type* i) +loopnet-dgram+) (= (aref *ln-bound* i) 1)
                  (= (aref *ln-port* i) port) (or (= (aref *ln-addr* i) 0) (= (aref *ln-addr* i) addr)
                                                  (= addr 0)))
         (setq r i)))
@@ -329,7 +323,7 @@
       (let ((p (aref *ln-peer* s)))
         (declare (type u32 p))
         (cond ((/= (aref *ln-state* s) 2) (ln-fail +e-notconn+))
-              ((or (= (aref *ln-shut-wr* s) 1) (= p 32)) (ln-fail +e-pipe+))
+              ((or (= (aref *ln-shut-wr* s) 1) (= p +loopnet-sockets+)) (ln-fail +e-pipe+))
               ((= n 0) 0)
               ((= (ln-room p) 0) (ln-fail +e-again+))
               (t (let ((m (min n (ln-room p))))
@@ -346,11 +340,11 @@
                  (let ((d (ln-dgram-at a pt)) (size (+ 12 (* 4 (ceiling n 4)))))
                    (declare (type u32 d size))
                    ;; a connected receiver takes its peer's alone
-                   (when (and (< d 32) (= (aref *ln-state* d) 2)
+                   (when (and (< d +loopnet-sockets+) (= (aref *ln-state* d) 2)
                               (or (/= (aref *ln-pport* d) (aref *ln-port* s))
                                   (/= (aref *ln-paddr* d) +loopnet-loopback+)))
-                     (setq d 32))
-                   (when (and (< d 32) (<= size (ln-room d)))
+                     (setq d +loopnet-sockets+))
+                   (when (and (< d +loopnet-sockets+) (<= size (ln-room d)))
                      (ln-word-put d n)
                      (ln-word-put d +loopnet-loopback+)
                      (ln-word-put d (aref *ln-port* s))
@@ -397,7 +391,7 @@
         (t (unless (= how 1) (setf (aref *ln-shut-rd* s) 1))
            (unless (= how 0)
              (setf (aref *ln-shut-wr* s) 1)
-             (let ((p (aref *ln-peer* s))) (declare (type u32 p)) (when (< p 32) (setf (aref *ln-eof* p) 1))))
+             (let ((p (aref *ln-peer* s))) (declare (type u32 p)) (when (< p +loopnet-sockets+) (setf (aref *ln-eof* p) 1))))
            (ln-changed)
            0)))
 
@@ -407,18 +401,25 @@
   (declare (type u32 s))
   (let ((p (aref *ln-peer* s)))
     (declare (type u32 p))
-    (when (and (= (aref *ln-type* s) +loopnet-stream+) (< p 32) (= (aref *ln-used* p) 1))
-      (setf (aref *ln-eof* p) 1 (aref *ln-peer* p) 32))
+    (when (and (= (aref *ln-type* s) +loopnet-stream+) (< p +loopnet-sockets+) (= (aref *ln-used* p) 1))
+      (setf (aref *ln-eof* p) 1 (aref *ln-peer* p) +loopnet-sockets+))
     (when (= (aref *ln-state* s) 1)
       (dotimes (i +loopnet-sockets+)
         (when (and (= (aref *ln-used* i) 1) (= (aref *ln-state* i) 3) (= (aref *ln-listener* i) s))
           (let ((c (aref *ln-peer* i)))
             (declare (type u32 c))
-            (when (< c 32) (setf (aref *ln-reset* c) 1 (aref *ln-eof* c) 1 (aref *ln-peer* c) 32)))
+            (when (< c +loopnet-sockets+) (setf (aref *ln-reset* c) 1 (aref *ln-eof* c) 1 (aref *ln-peer* c) +loopnet-sockets+)))
           (setf (aref *ln-used* i) 0))))
     (setf (aref *ln-used* s) 0)
     (ln-changed))
   0)
+
+(defun loopnet-pending (s)
+  "the bytes a recv of socket S would read now: a stream's held bytes, the size of the first datagram"
+  (declare (type u32 s))
+  (cond ((= (aref *ln-count* s) 0) 0)
+        ((= (aref *ln-type* s) +loopnet-dgram+) (ln-word s 0))
+        (t (aref *ln-count* s))))
 
 (defun loopnet-poll (s)
   "what socket S could do now, as bits: 1 read (bytes, a datagram, a connection to accept, or the end),
@@ -433,6 +434,6 @@
           (2 (when (or (> (aref *ln-count* s) 0) (= (aref *ln-eof* s) 1) (= (aref *ln-shut-rd* s) 1)
                        (= (aref *ln-reset* s) 1))
                (setq r (logior r 1)))
-             (when (and (< p 32) (= (aref *ln-shut-wr* s) 0) (> (ln-room p) 0)) (setq r (logior r 2)))
+             (when (and (< p +loopnet-sockets+) (= (aref *ln-shut-wr* s) 0) (> (ln-room p) 0)) (setq r (logior r 2)))
              (when (or (= (aref *ln-eof* s) 1) (= (aref *ln-reset* s) 1)) (setq r (logior r 4))))))
     r))

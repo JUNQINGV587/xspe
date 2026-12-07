@@ -54,12 +54,29 @@
     #:jclass-f-desc #:jclass-f-const #:jclass-method-size #:jclass-m-access #:jclass-m-name #:jclass-m-desc
     #:jclass-m-hascode #:jclass-m-maxstack #:jclass-m-maxlocals #:jclass-m-codelen #:jclass-m-code #:jclass-m-nxtab
     #:jclass-m-xtab #:jclass-m-smt #:jclass-m-smtlen
-    ;; the loopback network (loopnet.lisp)
+    ;; the network state (net.lisp)
+    #:+net-sockets+ #:+net-fail+ #:+net-mode-off+ #:+net-mode-loop+ #:+net-off+ #:+net-loop+ #:+net-inet+
+    #:+net-inet6+ #:+net-stream+ #:+net-dgram+ #:+net-raw+ #:+net-sol-socket+ #:+net-sol-ip+ #:+net-sol-tcp+
+    #:+net-sol-ipv6+ #:+net-msg-peek+ #:+net-pollin+ #:+net-pollpri+ #:+net-pollout+ #:+net-pollerr+
+    #:+net-pollhup+ #:+net-pollnval+ #:+net-opt-unknown+ #:+net-opt-int+ #:+net-opt-linger+ #:+net-opt-addr4+
+    #:+net-opt-mreq+ #:+net-opt-mreq6+ #:+net-opt-rcvtimeo+ #:+net-opt-sndtimeo+ #:+net-opt-type+
+    #:+net-opt-protocol+ #:+net-opt-domain+ #:+net-opt-acceptconn+ #:+net-opt-error+ #:+net-opt-noop+
+    #:+net-poll-most+ #:*net-mode* #:*net-error* #:*net-changes* #:*net-opt-value* #:*net-opt-usec*
+    #:*net-family* #:*net-port* #:*net-a4* #:*net-a6-hi* #:*net-a6-lo* #:*net-flow* #:*net-scope*
+    #:*net-poll-id* #:*net-poll-want* #:*net-poll-got* #:*net-poll-count*
+    #:net-changed #:net-socket-p #:net-domain #:net-type #:net-proto #:net-nonblock #:net-set-nonblock
+    #:net-rcvtimeo #:net-sndtimeo #:net-addr-none #:net-addr-v4 #:net-addr-v6 #:net-v4-mapped-p #:net-v4
+    #:net-addr-any-p #:net-addr-loopback-p #:net-addr-multicast-p #:net-addr-broadcast-p #:net-addr-lan-p
+    #:net-reset #:net-open #:net-close #:net-bind #:net-connect #:net-listen #:net-accept #:net-send #:net-recv
+    #:net-shutdown #:net-name #:net-peer-name #:net-pending #:net-events #:net-opt-kind #:net-timeval
+    #:net-setopt #:net-set-linger #:net-linger-secs #:net-set-timeo #:net-getopt #:net-poll-clear
+    #:net-poll-add #:net-poll
+    ;; the loopback network (loopnet.lisp), the state's loop backend
     #:+loopnet-sockets+ #:+loopnet-stream+ #:+loopnet-dgram+ #:+loopnet-fail+ #:+loopnet-loopback+
     #:*loopnet-error* #:*loopnet-addr* #:*loopnet-port* #:*loopnet-changes* #:loopnet-reset #:loopnet-socket-p
     #:loopnet-type #:loopnet-open #:loopnet-bind #:loopnet-name #:loopnet-peer-name #:loopnet-listen
     #:loopnet-connect #:loopnet-accept #:loopnet-send #:loopnet-recv #:loopnet-shutdown #:loopnet-close
-    #:loopnet-poll
+    #:loopnet-poll #:loopnet-pending
     ;; ISO 9660 (iso.lisp)
     #:iso-sector #:*iso-raw-size* #:*iso-raw-skip* #:*iso-handle* #:*iso-sectors* #:*iso-buf* #:*iso-root-lba* #:*iso-root-size*
     #:*iso-joliet-wanted* #:*iso-joliet*

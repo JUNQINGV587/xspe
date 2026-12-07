@@ -1,0 +1,19 @@
+open a stream FFFFFFFF error 64
+open datagrams FFFFFFFF error 64
+open an inet6 stream FFFFFFFF error 64
+open AF_UNIX FFFFFFFF error 64
+bind id 0 FFFFFFFF error 09
+connect id 0 FFFFFFFF error 09
+listen id 0 FFFFFFFF error 09
+accept id 0 FFFFFFFF error 09
+send id 0 FFFFFFFF error 09
+recv id 0 FFFFFFFF error 09
+shutdown id 0 FFFFFFFF error 09
+name id 0 FFFFFFFF error 09
+setopt id 0 FFFFFFFF error 09
+getopt id 0 FFFFFFFF error 09
+close id 0 FFFFFFFF error 09
+events of id 0 00000020
+changes 00000000
+open on loop again 00000000
+[exit 0]

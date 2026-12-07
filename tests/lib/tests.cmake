@@ -22,3 +22,10 @@ xspe_lower_run(lower_lib_loopnet lib_loopnet ${lib_loopnet})
 xspe_eval_test(lib_xdvdfs ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/xdvdfs.lisp)
 # the Opus decoder's own (src/lib/opus)
 include(${CMAKE_CURRENT_LIST_DIR}/opus/tests.cmake)
+# The network state (src/lib/net.lisp) on its loop backend: the refusals of an open, streams on 127.0.0.1 and ::1,
+# datagrams with their sender, the options and their kinds, the timeval checks, the poll set, the address classes,
+# every id taken; evaluated and lowered (both print the same). On `off': each open is ENETDOWN.
+set(lib_net ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/net.lisp)
+xspe_eval_test(lib_net ${lib_net} ${CMAKE_CURRENT_LIST_DIR}/run.lisp)
+xspe_lower_run(lower_lib_net lib_net ${lib_net})
+xspe_eval_test(lib_net_off ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/netoff.lisp ${CMAKE_CURRENT_LIST_DIR}/run.lisp)
