@@ -954,10 +954,10 @@ its own pair, `(define-mips-rec-host :x86 :rsp ...)`.
 | COP0 (the SP's and DP's registers), BREAK and the vector unit run in a block through the interpreter, each instruction its own entry, its word decoded when the block was translated; the entry leaves the block on a stop request (BREAK, a halt), on a jump or a branch begun, or on a write that reached a block's code | `rsp-rec-step/NAME`, `mips-insn-step` (`src/isa/mips/exec.lisp`) |
 | the run: blocks one after another while one starts at the pc (remembered where none does), outside a delay slot, and fits in what is left of the RSP's budget (one RCP cycle an instruction), so blocks run the same instructions in the same cycles as steps; else one step. Not while the graphics HLE watches the boot | `rsp-rec-steps`, `rsp-block-steps` (`sp.lisp`, `rsp-run-cycles`) |
 
-**Coverage** (`isel_rspx86`, every plan proved by SAT): 23 of 24
+**Coverage** (`isel_rspx86`, every plan proved by SAT): the 24
 instructions with one GPR result: ADD ADDI ADDU ADDIU SUB SUBU AND OR XOR
-NOR ANDI ORI XORI LUI SLL SRL SRA SLLV SRLV SLT SLTU SLTI SLTIU (not
-SRAV); the 8 conditions of BEQ BNE BLEZ BGTZ BLTZ BGEZ BLTZAL BGEZAL (J and
+NOR ANDI ORI XORI LUI SLL SRL SRA SLLV SRLV SRAV SLT SLTU SLTI SLTIU (SRAV
+through SARX, a BMI2 host's); the 8 conditions of BEQ BNE BLEZ BGTZ BLTZ BGEZ BLTZAL BGEZAL (J and
 JAL always taken); the 9 DMEM accesses LB LBU LH LHU LW LWU SB SH SW (their
 offset and value, 18 plans). JR and JALR, whose target is a register,
 are stepped with their delay slots. The vector unit (COP2, LWC2, SWC2)
@@ -981,9 +981,9 @@ unit's VADD, VMUDH, MTC2, MFC2, LQV, SQV), half of them wrapping past
 IMEM's end, each run whole and then with small budgets, twice over, each
 program written over the last (its blocks then found by their words), as
 x86-64 code: 128 of 128 end in the interpreter's state (the registers, pc,
-npc, nnpc, the vector unit's registers, COP0 and DMEM); 691 blocks, 1365
-found again by their words, 9729 instructions native and 932 interpreter
-calls, 247 of 588 delay slots native. `lower_n64_rsprec`: an RSP program
+npc, nnpc, the vector unit's registers, COP0 and DMEM); 749 blocks, 1361
+found again by their words, 8813 instructions native and 868 interpreter
+calls, 408 of 680 delay slots native. `lower_n64_rsprec`: an RSP program
 (a loop, a store, a DMA, an RDP list, BREAK) beside a VR4300 loop from
 RDRAM, both recompiled, the code region cut to 2 KiB so that the two drop
 each other's blocks: the RSP interpreted in step, its blocks in step and
