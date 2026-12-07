@@ -1,0 +1,8 @@
+# WBINVD—Write Back and Invalidate Cache -- override
+# 32-bit mode (sdmgen --mode 32): the page's Operation is WriteBack(InternalCaches); Flush(InternalCaches);
+# SignalWriteBack(ExternalCaches); SignalFlush(ExternalCaches); Continue. The i386 guest has no caches: each store
+# is in memory at once, where the machine's devices read it (src/isa/i386/bus.lisp), so the write back is done
+# already and the flush changes nothing visible. The Operation is then the statement that goes on. The #GP(0) at
+# CPL > 0 (the page's Protected Mode Exceptions) is not modelled: the guest keeps no CPL (IN.sdm).
+@operation
+Continue; (* Continue execution *)

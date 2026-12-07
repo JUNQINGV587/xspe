@@ -6238,8 +6238,7 @@
 
 (defx86 wbinvd "0F 09"
   ()
-  (:asm "WBINVD") (:page "WBINVD") (:opsize 32)
-  (:unread "a statement: WriteBack"))
+  (:asm "WBINVD") (:page "WBINVD") (:opsize 32))
 
 (defx86 wbnoinvd "F3 0F 09"
   ()
@@ -6581,4 +6580,4 @@
   (:asm "PREFETCHWT1 m8") (:page "PREFETCHWT1") (:opsize 32) (:cpuid :prefetchwt1)
   (:unread "a statement: PREFETCH ( mem , Level , State ) Prefetches a byte memory location pointed by ' mem ' into the cache level specified by ' Level '"))
 
-;;; 744 forms: 591 with semantics, 153 unread
+;;; 744 forms: 592 with semantics, 152 unread

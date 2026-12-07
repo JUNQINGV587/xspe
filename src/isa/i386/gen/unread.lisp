@@ -194,7 +194,6 @@
     (sysexit "the name CR4.FRED")
     (m~5 "a condition in words: SRC ( Offset ) > ( GDTR ( Limit")
     (m~6 "a condition in words: SRC ( Offset ) > ( GDTR ( Limit")
-    (wbinvd "a statement: WriteBack")
     (wbnoinvd "a statement: WriteBack")
     (wrmsr "the name MSR")
     (wrmsrns "a condition in words: implicit form")

@@ -132,5 +132,10 @@
 (check "out: port, width, value" (reverse *port-out*) (list (list #x80C0 8 #x5A) (list #x20 32 #x11223344)))
 (check "in ax, dx: the low half" (gpr 3) #x112280D0)
 (check "in eax, 0xc0" (gpr 0) #xE0)
+;; WBINVD (every model from the i486): no caches, so the store before it is in memory and stays:
+;;   mov dword ptr [0x6100], 0x12345678 (C7 05 00 61 00 00 78 56 34 12); wbinvd (0F 09)
+(fresh)
+(check "wbinvd runs" (run-to #x4800 #x480C '(#xC7 5 0 #x61 0 0 #x78 #x56 #x34 #x12 #x0F 9)) +i386-ok+)
+(check "wbinvd: [0x6100]" (mem-read 32 #x6100 :le) #x12345678)
 (format t "model ~(~A~): ~D checks, ~D failed~%" (i386-model) *checks* *failed*)
 (unless (= *failed* 0) (error "~D i386 step checks failed" *failed*))

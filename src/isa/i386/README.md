@@ -57,7 +57,8 @@ permission bits and their #GP(0) are not modelled). Their port (DX or an
 imm8) is defx86's `port` class: `i386-port-in` and `i386-port-out`
 (state.lisp), which a machine defines again; without one the port is
 refused by name (`*i386-port-refused*`, the stop `+i386-port+`). INS and
-OUTS stay unread. The 16-bit near branches and
+OUTS stay unread. WBINVD: the guest has no caches, so its Operation is the
+`Continue` that goes on. The 16-bit near branches and
 PUSHF/POPF (66H) stay unread. Regenerate with
 `cmake --build build --target i386-regen` (`-DXSPE_REGEN=ON`); the test
 `i386_regen` requires identical files.
