@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The ROCm host's GPU tests: code objects of our own (the encoder's dwords in src/isa/rdna/elf.lisp's file, for
-# the GPU's own processor) run through ROCm's HSA runtime (tests/isel/hsarun.c).
-#   cmake -DCC=<cc> -DROCM=<prefix> -DRUNNER=hsarun.c -DOUT=<dir> -DCTIL=<ctil> "-DINPUT=<files>;<test.lisp>"
-#         [-DSMOKE=ON] [-DGPURUN=gpurun.c -DVKINC=<dir> -DVKLIB=<lib>] -P rocmgpu.cmake
+# the GPU's own processor) run through ROCm's HSA runtime (tests/isel/hsarun.c, on the hsa resolute of RT).
+#   cmake -DCC=<cc> -DROCM=<prefix> -DRT=<resolute dir> -DRUNNER=hsarun.c -DOUT=<dir> -DCTIL=<ctil>
+#         "-DINPUT=<files>;<test.lisp>" [-DSMOKE=ON] [-DGPURUN=gpurun.c -DVKINC=<dir> -DVKLIB=<lib>] -P rocmgpu.cmake
 # ctil runs the test with *ROCMGPU-DIR* (OUT) and *ROCMGPU-ISA* (the processor the agent names, "gfx1031").
 # SMOKE: it writes OUT/smoke.co, run against hsarun's formula (rdna_hsa). Else it writes OUT/cases and each case's
 # NAME.co, .in, .want (.u0, .u1), and hsarun runs the cases against the interpreter (rdna_sem_gpu,
@@ -23,7 +23,8 @@ endforeach()
 file(REMOVE_RECURSE ${OUT})
 file(MAKE_DIRECTORY ${OUT})
 set(runtime ${ROCM}/lib/libhsa-runtime64.so.1)
-execute_process(COMMAND ${CC} -std=c11 -O2 -Wall -Wextra -Werror -I${ROCM}/include ${RUNNER} -ldl -o ${OUT}/hsarun
+execute_process(COMMAND ${CC} -std=c99 -O2 -Wall -Wextra -Werror -I${ROCM}/include -I${RT}/common -I${RT}/hsa
+        ${RUNNER} ${RT}/hsa/hsa.c -ldl -o ${OUT}/hsarun
     ERROR_VARIABLE err RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "compiling hsarun failed: ${err}")

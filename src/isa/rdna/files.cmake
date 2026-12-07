@@ -4,9 +4,9 @@
 # families and opcode table (gen/fmt-<table>.lisp, gen/<table>.lisp, by
 # tools/gcngen --family gfx10 --xml from AMD's machine-readable
 # specification), the tails and the classifier (formats.lisp), the decoder (decode.lisp), the encoder
-# (encode.lisp), the code object a kernel's dwords are loaded from (elf.lisp) and the semantics
+# (encode.lisp), the code object a kernel's dwords are loaded from (elf.lisp), the semantics
 # (sem.lisp; gen/sem-<table>.lisp, by tools/gcngen --family gfx10 --sem, where
-# the table has them: rdna2's).
+# the table has them: rdna2's) and, where RDNA is the GPU host's, the HSA runtime's calls (host.lisp).
 # XSPE_RDNA_MODEL: the RDNA model the build loads (model/<name>.lisp, a core
 # defmodel: what differs between gfx10 GPUs; the families are shared).
 # gfx1013 (the PS5's, after AnyPS5) by default where RDNA is a guest, gfx1030 (the RDNA 2 guide; the default
@@ -69,3 +69,7 @@ endif()
 list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/cost.lisp ${CMAKE_CURRENT_LIST_DIR}/cost/${XSPE_RDNA_COST}.lisp)
 # the ROCm host's combinations (rop.lisp: XSPE_GPU=vk-rocm, rocm)
 list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/rop.lisp)
+# where RDNA is the GPU host's: the HSA runtime's calls a kit dispatches with (host.lisp; resolute hsa)
+if("rdna" IN_LIST XSPE_GPU_ISAS)
+    list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/host.lisp)
+endif()

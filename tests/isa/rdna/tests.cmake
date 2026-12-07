@@ -55,13 +55,12 @@ endif()
 # lib/libhsa-runtime64.so.1 and include/hsa/hsa.h), kernels written by the encoder into code objects of our own
 # (elf.lisp) for the agent's processor. rdna_hsa: a kernel against its formula (hsasmoke.lisp); rdna_sem_gpu: every
 # 32-bit integer VALU semantics on the device against the semantics (semgpu.lisp). Without the runtime, /dev/kfd
-# or a GPU they print SKIP and the option or the device that is missing.
-set(XSPE_ROCM_DIR "" CACHE PATH "a ROCm prefix with lib/libhsa-runtime64.so.1 and include/hsa/hsa.h (the ROCm host's GPU tests)")
+# or a GPU they print SKIP and the option or the device that is missing (XSPE_ROCM_DIR: src/files.cmake).
 if(NOT XSPE_ROCM_DIR)
     message(STATUS "the ROCm host's GPU tests (rdna_hsa, rdna_sem_gpu, isel_sm53rdna_gpu) will SKIP: XSPE_ROCM_DIR is not set")
 endif()
 set(xspe_rocm_args -DCC=${CMAKE_C_COMPILER} -DROCM=${XSPE_ROCM_DIR} -DCTIL=$<TARGET_FILE:ctil>
-    -DRUNNER=${PROJECT_SOURCE_DIR}/tests/isel/hsarun.c)
+    -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DRUNNER=${PROJECT_SOURCE_DIR}/tests/isel/hsarun.c)
 add_test(NAME rdna_hsa
     COMMAND ${CMAKE_COMMAND} ${xspe_rocm_args} -DSMOKE=ON "-DINPUT=${XSPE_CORE};${XSPE_RDNA_GFX1030};${rdna_t}/hsasmoke.lisp"
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/rdna_hsa -P ${PROJECT_SOURCE_DIR}/tests/isel/rocmgpu.cmake)

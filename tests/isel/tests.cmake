@@ -458,6 +458,14 @@ add_test(NAME isel_sm53rdna_gpu
         "-DINPUT=${sm53rx_lisp};${CMAKE_CURRENT_LIST_DIR}/sm53xl.lisp;${CMAKE_CURRENT_LIST_DIR}/sm53rdnagpu.lisp"
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/sm53rdnagpu -P ${CMAKE_CURRENT_LIST_DIR}/rocmgpu.cmake)
 set_tests_properties(isel_sm53rdna_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE TIMEOUT 3600)
+# what a kit with the ROCm host does, lowered whole with the hsa resolute (sm53rxkit.lisp, rocmkit.cmake): the
+# translator, the code object writer and the dispatch in C, each program against the interpreter (lowered too)
+add_test(NAME rdna_kit_gpu
+    COMMAND ${CMAKE_COMMAND} -DCC=${CMAKE_C_COMPILER} -DROCM=${XSPE_ROCM_DIR} -DCTIL=$<TARGET_FILE:ctil>
+        -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DPREFIX=${XSPE_PREFIX}
+        "-DINPUT=${sm53rx_lisp};${PROJECT_SOURCE_DIR}/src/isa/rdna/host.lisp;${CMAKE_CURRENT_LIST_DIR}/sm53rxkit.lisp"
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/rdna_kit_gpu -P ${CMAKE_CURRENT_LIST_DIR}/rocmkit.cmake)
+set_tests_properties(rdna_kit_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE TIMEOUT 1800)
 # SM86's writes that are the same in each lane of a warp (the Switch 2 plan's H2): the generic front's
 # guest-uniform-value-p on the effects of the uniform datapath's forms, from the description alone
 xspe_eval_test(isel_sm86uni ${XSPE_CORE} ${XSPE_SM86} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/sm86uni.lisp)

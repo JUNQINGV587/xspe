@@ -57,6 +57,17 @@ else()
     set(xspe_gpu_resolutes vulkan)
     set(xspe_dos_gpu_resolutes ,vulkan)
 endif()
+# The ROCm host (XSPE_GPU=vk-rocm, rocm): the hsa resolute beside the others (src/isa/rdna/host.lisp's calls: ROCm's
+# HSA runtime by dlopen, compiled against the headers of XSPE_ROCM_DIR)
+set(xspe_rocm_rt OFF)
+if(XSPE_GPU STREQUAL "vk-rocm" OR XSPE_GPU STREQUAL "rocm")
+    if(NOT EXISTS "${XSPE_ROCM_DIR}/include/hsa/hsa.h")
+        message(FATAL_ERROR "XSPE_GPU=${XSPE_GPU}: the kit's hsa resolute needs ROCm's headers, and XSPE_ROCM_DIR="
+            "'${XSPE_ROCM_DIR}' has no include/hsa/hsa.h (give -DXSPE_ROCM_DIR=<a ROCm prefix>)")
+    endif()
+    set(xspe_rocm_rt ON)
+    string(APPEND xspe_gpu_resolutes ,hsa)
+endif()
 if(XSPE_PLATFORM STREQUAL "dos")
     include(${PROJECT_SOURCE_DIR}/cmake/dosplat.cmake)
     set(xspe_resolutes dos${xspe_dos_gpu_resolutes})
@@ -211,6 +222,9 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
     if(XSPE_VOODOO_GPU AND NOT XSPE_GPU STREQUAL "voodoo")
         list(APPEND xspe_gpu_rt ${xspe_rt}/voodoo/voodoo.c)
     endif()
+    if(xspe_rocm_rt)
+        list(APPEND xspe_gpu_rt ${xspe_rt}/hsa/hsa.c)
+    endif()
     if(WIN32 AND XSPE_GPU STREQUAL "dx12")
         set(xspe_os_rt ${xspe_rt}/win32/win32.c ${xspe_rt}/unix/media.c ${xspe_rt}/win32/net.c)
     else()
@@ -243,7 +257,11 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         "CTIL_ENV_PREFIX=\"${xspe_env_prefix}_\"")
     target_include_directories(${XSPE_PREFIX} PRIVATE ${xspe_rt_inc}/common ${xspe_rt_inc}/unix ${xspe_rt_inc}/win32
         ${xspe_rt_inc}/vulkan ${xspe_rt_inc}/dx12 ${xspe_rt_inc}/metal ${xspe_rt_inc}/voodoo ${xspe_rt_inc}/screen
-        ${xspe_rt_inc}/pica ${XSPE_GEN_DIR})
+        ${xspe_rt_inc}/pica ${xspe_rt_inc}/hsa ${XSPE_GEN_DIR})
+    if(xspe_rocm_rt)
+        target_include_directories(${XSPE_PREFIX} PRIVATE ${XSPE_ROCM_DIR}/include)
+        target_link_libraries(${XSPE_PREFIX} PRIVATE ${CMAKE_DL_LIBS})
+    endif()
     # the checkout's commit for the window's title, looked up at each build (cmake/commit.cmake)
     add_custom_target(${XSPE_PREFIX}_commit
         COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR} -DOUT=${XSPE_GEN_DIR}/xspe_commit.h

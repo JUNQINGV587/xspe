@@ -28,7 +28,8 @@ its VALU opcodes are the tiles a guest's shader is covered with).
 | `encode.lisp` | `rdna-encode`, `rdna-encode-vop3`: an instruction of the opcode table and its fields -> its dwords, from the same tables read the other way; `rdna-vgpr-operand`, `rdna-inline-operand` |
 | `cost.lisp`, `cost/amd/rdna2/navi22.lisp` | `defrdnacost`, `*rdna-cost*`, `rdna-op-cost-units`: a chip's prices by opcode, for the ROCm host's tiles; the RX 6700 XT's model `navi22-rdna` (generated: `tools/costgen --rdna`, each opcode at the price of its ucas class, the class read off its semantics; docs/cost.md) |
 | `rop.lisp` | the ROCm host's two combinations (`*rocm-combinations*`: Vulkan + SPIR-V + RDNA, RDNA alone) and `rocm-rop-plan`: who runs the pixel output in each, and why |
-| `elf.lisp` | `rdna-code-object`: a kernel's dwords as the shared object ROCm's HSA runtime loads (the ELF header for the agent's processor, the kernel descriptor, the metadata note, both symbol tables), with no assembler or linker |
+| `elf.lisp` | `rdna-co-write` (in the subset ctil lowers: a kit writes it at run time) and `rdna-code-object` (the same, evaluated, behind checks that name what they refuse): a kernel's dwords as the shared object ROCm's HSA runtime loads (the ELF header for the agent's processor, the kernel descriptor, the metadata note, both symbol tables), with no assembler or linker |
+| `host.lisp` | where RDNA is the GPU host's: the HSA runtime's calls a kit dispatches with (`host-hsa-open`, `-load`, `-alloc`, `-dispatch` ...; the hsa resolute, `tools/ctil/resolute/hsa`) |
 | `sem.lisp` | `defrdnasem` (one lane's semantics in the core vocabulary), the lane forms (`rdna-s`, `rdna-d`, `rdna-vcc` ...), the hand-written remainder, `rdna-int-valu` (the integer VALU view the ROCm host's tiles take) |
 | `gen/sem-rdna2.lisp`, `gen/unread-rdna2.lisp` | RDNA 2's ALU opcodes' semantics read from chapter 12's pseudo-code (152), and the ones not read with why (441) (generated: `tools/gcngen --family gfx10 --sem`) |
 
@@ -180,9 +181,17 @@ PS5's), and the kit loads the host layer and the generated translator
 is RDNA (the PS5) is refused with either mode: a build holds one RDNA
 model.
 
-What the modes do not do yet: no machine instantiates the translator or
-dispatches through the HSA runtime (the tests' harness does), and the
-emulated ROPs have no kernels. Their semantics exist once, in
+A kit of either mode is compiled with the hsa resolute
+(`tools/ctil/resolute/hsa`, against the headers of `-DXSPE_ROCM_DIR`, which
+configure asks for): ROCm's HSA runtime opened with `dlopen` when the kit
+first calls `host-hsa-open` (`KIT_HSA_RUNTIME` names another than
+`libhsa-runtime64.so.1`), code objects loaded, buffers in system memory or
+the GPU's, a kernel dispatched and waited for, its time on the GPU
+(`host.lisp`). `rdna_kit_gpu` lowers the whole path (the translator, the
+code object writer, the dispatch) with that resolute and runs it on the
+device. What the modes do not do yet: no machine instantiates the
+translator or dispatches a guest's shader, and the emulated ROPs have no
+kernels. Their semantics exist once, in
 `src/isa/cuda/rop.lisp` (`cuda-rop-depth-test` ...: core's canonical
 enumerants, nothing of CUDA's); where both hosts take them from is open
 (core, which every build loads; or a file the two ISAs share).
@@ -190,7 +199,10 @@ enumerants, nothing of CUDA's); where both hosts take them from is open
 ## The code object
 
 `(rdna-code-object dwords :processor "gfx1031" :vgprs 6 :sgprs 13)`
-(`elf.lisp`) gives the bytes of the file `hsa_code_object_reader_create_from_memory`
+(`elf.lisp`), or in a kit `(rdna-co-write co dwords n mach args vgprs sgprs
+max-workgroup)` (the same writer, lowered: the bytes in a fixed buffer, the
+processor's `EF_AMDGPU_MACH` from `rdna-elf-mach-of`, a value it cannot write
+refused with a reason), gives the bytes of the file `hsa_code_object_reader_create_from_memory`
 takes: an `ET_DYN` for `amdgcn-amd-amdhsa` as LLVM's AMDGPU documentation
 describes it [LLVMAMDGPU] ("Code Object V3 and above": the ELF header's
 OS ABI, ABI version and `EF_AMDGPU_MACH`; the `NT_AMDGPU_METADATA` note,
@@ -227,7 +239,8 @@ a device loads one (LLVM sets the XNACK flag with their machine).
 | `rdna_encode_llvm` | the encoder's bytes through llvm-mc's disassembler for gfx1030: each must read back as its text (all 75 do, with LLVM 22 and 23; a field the instruction does not read is not compared, the two versions fill it differently) |
 | `rdna_elf`, `rdna_elf_refuse` | the code object writer: a file's header, segments, sections, symbols, descriptor and note read back out of its bytes, the VGPR granules of 1 to 256 VGPRs (as LLVM's assembler writes them); a processor with no machine flag refused with its name |
 | `rdna_elf_llvm` | with an `llvm-readelf` beside the compiler (else SKIP): its reading of the same file, which must name gfx1030, both symbols in both tables and the metadata's values, and warn of nothing |
-| `rdna_hsa` | with `-DXSPE_ROCM_DIR` (else SKIP, naming the option): a kernel of the encoder's dwords in a code object of ours (`hsasmoke.lisp`), run through ROCm's HSA runtime against its formula (`tests/isel/hsarun.c`) |
+| `lower_rdna_elf` | the writer lowered to C (`elflow.lisp`): five kernels' files (two names, five processors, 1 to 15 arguments, 2 to 16384 dwords), each its size and hash, and seven values it refuses with their reason; evaluated, the same file prints the same |
+| `rdna_hsa` | with `-DXSPE_ROCM_DIR` (else SKIP, naming the option): a kernel of the encoder's dwords in a code object of ours (`hsasmoke.lisp`), run through ROCm's HSA runtime against its formula (`tests/isel/hsarun.c`, on the hsa resolute) |
 | `rdna_sem_gpu` | with `-DXSPE_ROCM_DIR`: the 32-bit integer VALU semantics against the device (above) |
 
 The tests load the `gfx1030` and `gfx1013` models whatever `XSPE_RDNA_MODEL` is.

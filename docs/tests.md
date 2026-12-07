@@ -138,8 +138,9 @@ cross-checks, with the label `oracle`:
   skipped at run time for a missing input.
 * **Vulkan** (`vk_layout`, `vk_resolute`, `present_gpu`, `present_sdl3`)
   run where the headers, the library or a device are found.
-* **ROCm** (`rdna_hsa`, `rdna_sem_gpu`, `isel_sm53rdna_gpu`): the ROCm host's kernels run through ROCm's
-  HSA runtime (`tests/isel/hsarun.c`, which opens it with `dlopen`) from `-DXSPE_ROCM_DIR=<prefix>` (with
+* **ROCm** (`rdna_hsa`, `rdna_sem_gpu`, `isel_sm53rdna_gpu`, `rdna_kit_gpu`): the ROCm host's kernels run through
+  ROCm's HSA runtime (the hsa resolute, `tools/ctil/resolute/hsa`, which opens it with `dlopen`: under
+  `tests/isel/hsarun.c`, and under a lowered kit in `rdna_kit_gpu`) from `-DXSPE_ROCM_DIR=<prefix>` (with
   `lib/libhsa-runtime64.so.1` and `include/hsa/hsa.h`; AMD's `hsa-rocr` and `hsa-rocr-dev` packages hold
   them), each a code object of our own for the agent's processor (`src/isa/rdna/elf.lisp`: no assembler,
   no linker). Without it, `/dev/kfd` or a GPU agent they print `SKIP:` and what is missing (configure says it once). No

@@ -46,6 +46,9 @@ elseif(XSPE_GPU STREQUAL "dx12")
 else()
     message(FATAL_ERROR "XSPE_GPU=${XSPE_GPU}: vk, vk-cuda, cuda, vk-cuda-rop, vk-rocm, rocm, voodoo, sgx, pica or dx12")
 endif()
+# ROCm's prefix: a kit with the ROCm host (vk-rocm, rocm) compiles the hsa resolute against its headers
+# (cmake/kit.cmake); the ROCm host's GPU tests run with its runtime (tests/isa/rdna/tests.cmake)
+set(XSPE_ROCM_DIR "" CACHE PATH "a ROCm prefix with lib/libhsa-runtime64.so.1 and include/hsa/hsa.h (the ROCm host's kit and GPU tests)")
 
 set(XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/core/package.lisp
