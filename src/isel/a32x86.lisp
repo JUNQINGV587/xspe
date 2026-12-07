@@ -234,10 +234,10 @@
                           ((eq (car place) :reg) (list :gpr (second place)))
                           ((equal place '(:effect mem-write)) '(:store))
                           ((eq (car place) :effect) :fail)
-                          ;; a field written its own value (Thumb's MOVS, ANDS: C unchanged) is not written,
-                          ;; nor read: the flags' liveness in a block (src/rec/a32x86.lisp) sees it so
-                          ((and (eq (car place) :place) (a32-field-of (second place))
-                                (equal (simp (a32-state-view v)) (a32-state-view (second place))))
+                          ;; a field written its own value (Thumb's MOVS, ANDS: C unchanged, the place's read
+                          ;; itself) is not written, nor read: the flags' liveness in a block
+                          ;; (src/rec/a32x86.lisp) sees it so
+                          ((and (eq (car place) :place) (a32-field-of (second place)) (equal v (second place)))
                            :drop)
                           ((and (eq (car place) :place) (a32-field-of (second place)))
                            (multiple-value-bind (slot width pos) (a32-field-of (second place))
