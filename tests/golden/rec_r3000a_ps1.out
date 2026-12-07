@@ -1,0 +1,26 @@
+prog 0: state 178B486C7D7C0531, pc 80010010, insns 6226, now 14540: same, 1314 blocks run
+prog 1: state D056F3B49746F12C, pc 80010090, insns 6753, now 14537: same, 950 blocks run
+prog 2: state D8EEB801F9461ED5, pc A0010000, insns 6216, now 36062: same, 1203 blocks run
+prog 3: state A375233E31C3AA5B, pc 80010008, insns 6062, now 12385: same, 1097 blocks run
+prog 4: state BB6B19A1D4BA8EDC, pc 80010008, insns 6032, now 15075: same, 929 blocks run
+prog 5: state B85A2DE31EACD313, pc A0010038, insns 6088, now 48984: same, 782 blocks run
+prog 6: state 8AB71A776879CB7D, pc 80010034, insns 6397, now 12380: same, 1576 blocks run
+prog 7: state 737D57AE910196E6, pc 80010064, insns 6126, now 10765: same, 983 blocks run
+prog 8: state E657AF898654ECBB, pc A00100BC, insns 6049, now 40371: same, 964 blocks run
+prog 9: state E1149427C02CFFF0, pc 800100B8, insns 6706, now 12386: same, 923 blocks run
+prog 10: state 5C6AFA12D7D52645, pc 80010028, insns 6548, now 14534: same, 1236 blocks run
+prog 11: state E16F09A2CE50421C, pc A0010048, insns 6182, now 48980: same, 1101 blocks run
+prog 12: state 6274A9C619058731, pc 80010064, insns 6168, now 12380: same, 1044 blocks run
+prog 13: state 7926595B1ECB59EA, pc 800100AC, insns 6051, now 12380: same, 1225 blocks run
+prog 14: state E925C0A502B740CC, pc A00100B0, insns 6161, now 46828: same, 1214 blocks run
+prog 15: state 10ED48D23DB67DF3, pc 80010058, insns 6067, now 15072: same, 1570 blocks run
+prog 16: state 24EAA65088147305, pc 80010080, insns 6455, now 10228: same, 1066 blocks run
+prog 17: state 5AB545C82EF7D443, pc A00100A8, insns 6103, now 48979: same, 586 blocks run
+prog 18: state DF3E9D61A489FEE5, pc 80010044, insns 6187, now 15076: same, 1422 blocks run
+prog 19: state C79105F701D42239, pc 80010060, insns 6376, now 16718: same, 1077 blocks run
+prog 20: state 0DFA4DE4AB774EFE, pc A0010008, insns 6157, now 44679: same, 1298 blocks run
+prog 21: state 2BB787603667B49C, pc 80010040, insns 6658, now 14536: same, 990 blocks run
+prog 22: state 166114F195E3B246, pc 80010024, insns 6240, now 14537: same, 1214 blocks run
+prog 23: state C27A7B697337F4AF, pc A0010034, insns 6161, now 46831: same, 960 blocks run
+self-modifying loop: state BFFBEBBE034E9589, pc 80012020, insns 6441, now 6459: same, 1815 blocks run
+blocks 2636; instructions native 11195, interpreted 2570; branches 2596 (native slots 2270); device exits 135, lines dropped 956, stepped for an event 4037

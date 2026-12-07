@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The PlayStation (PS1): the R3000A (src/isa/mips, model r3000a) and its
 # GTE, the GPU (src/isa/psxgpu); the hardware around them
-# (src/sys/ps1/files.cmake), the HLE BIOS (sys/ps1/bios). Its guests run
-# in their interpreters (the interp switch: no R3000A recompiler yet; the
-# MIPS ones are the VR4300's); every CPU access goes through the PS1's memory map (the mips-bus
+# (src/sys/ps1/files.cmake), the HLE BIOS (sys/ps1/bios). The R3000A runs
+# in recompiled blocks on x86-64 by default (src/rec/mips.lisp and
+# ps1.lisp, mipsx86m.lisp's map; --interp or the interp switch interprets
+# it; IA-32 has no map for it: interpreted), the GPU in its interpreter;
+# every CPU access goes through the PS1's memory map (the mips-bus
 # switch, src/isa/mips/bus.lisp); the presenter (src/present) draws its
 # GPU's primitives and shows its display area (present.lisp).
 set(XSPE_GUESTS mips psxgpu)
+# the guest whose recompiler runs the R3000A (cmake/switch.cmake, cmake/recpairs.cmake)
+set(XSPE_MACHINE_REC mips)
 # high-level emulated only: its BIOS is HLE (cmake/switch.cmake)
 set(XSPE_MACHINE_MODES hle)
 # the main CPU's model, which a window's title names after the machine (cmake/switch.cmake): the R3000A

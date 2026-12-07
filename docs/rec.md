@@ -18,6 +18,7 @@
 * [AArch32 (the PS Vita)](#aarch32-the-ps-vita)
 * [The VR4300 on IA-32 (the N64)](#the-vr4300-on-ia-32-the-n64)
 * [The VR4300 on x86-64 (the N64)](#the-vr4300-on-x86-64-the-n64)
+* [The R3000A on x86-64 (the PS1)](#the-r3000a-on-x86-64-the-ps1)
 * [The PPU on IA-32 (the PS3 on MS-DOS)](#the-ppu-on-ia-32-the-ps3-on-ms-dos)
 * [Next](#next)
 
@@ -795,6 +796,50 @@ the interpreter" above), so its interrupt and what it writes reach the CPU
 later. The same blocks with every instruction but the branches called in
 the interpreter give the recompiled run's hashes and RSP instruction count
 at every point: the native code computes what the interpreter does.
+
+## The R3000A on x86-64 (the PS1)
+
+Status: not complete. The PS1's build for x86-64 has this recompiler by
+default (`XSPE_MACHINE_REC mips`, the CPU `r3000a`); `--interp`, or a build
+with `-DXSPE_MACHINE_INTERP=ON`, interprets. On IA-32 the PS1 interprets:
+the MIPS map there holds the VR4300's registers only
+(`cmake/recpairs.cmake`, `XSPE_REC_PAIR_MODELS_mipsi386`).
+
+The glue is the VR4300's, `src/rec/mips.lisp`, for the build's CPU model
+(its `:cpu`, `XSPE_MACHINE_CPU`), and the PS1's own part,
+`src/rec/ps1.lisp`. A recompiled run is the interpreter's run instruction
+for instruction, its time included.
+
+| Part | Where |
+|---|---|
+| the pair: a guest register (32 bits) in a host register's low half, read as `(wrap 32 (:reg f))` (an alias may hold anything above, the state's slot keeps it zero-extended and the map loads and stores its low word: `:gpr-bits 32`); a result zero-extended | `src/isel/mipsx86.lisp` (`r3000a-x86-view`), `src/rec/mipsx86m.lisp` |
+| branches as the VR4300's: the condition into nnpc, the target from the branch's own pc; a delay slot the interpreter runs gets bd 1 and Cause.BT (`bt`) the condition | `mips-branch-info`, `rec-emit-branch`, `rec-emit-one` |
+| the load delay: a load's value goes into flight (`ldv` and `ldr`, as the R3000A's load writes them); after the next instruction, native, the block lands it unless that instruction wrote the register (`rec-writes-gpr`, the step's own reading of what an instruction writes); an interpreted next one lands it itself. MFC0 and MFC2 put values in flight too | `rec-land`, `rec-inflight-rt`, `*rec-ld*` |
+| loads from RAM: the address a plan, then the test that it is RAM (below C0000000h, the physical address below 800000h: any mirror), aligned (its address error proved to be that test: `mips-rec-load-align-proof`); a load from guest memory at the address AND 1FFFFFh, the host's byte order; the scratchpad and the rest through the interpreter | `mips-load-info`, `rec-emit-load`, ps1.lisp's `rec-mem-read` |
+| a device's access (a port, the ROM, an expansion region, KSEG2) leaves the block before the instruction; the loop steps it | `rec-io-p`, `*rec-unrun*` |
+| time: each instruction costs what the interpreter's step charges (its fetch through the instruction cache, a RAM load's 6, the multiplier's and GTE's waits); a block's native instructions are charged after they ran, in order, before each instruction the interpreter runs in the block and at its end, so the time is exact wherever it is read | `rec-account`, `rec-step`, sys.ps1's `ps1-cpu-charge` |
+| events: a block runs when the most its instructions but the last may cost (7 a fetch, 6 a load, 45 a wait) ends before the next event, so every event falls between two blocks as between the same two steps | `rec-worst`, `rec-run-block` |
+| a block starts with no interrupt pending, no DMA burst running, the cache not isolated, no load in flight and no delay slot; an interpreted instruction that makes an interrupt pending (MTC0, RFE) leaves it | `rec-may-run-p`, `rec-step` |
+| code written in RAM (the CPU, DMA, the HLE BIOS: every `ram-write`) drops the blocks that can hold it, per 256-byte line; a block's store into one leaves it | `src/sys/ps1/sched.lisp` (`code-write`), `rec-code-check` |
+
+**Coverage** (`isel_r3000ax86`, every plan proved by SAT): 23 of 24
+instructions with one GPR result: ADD ADDI ADDU ADDIU SUB SUBU AND OR XOR
+NOR ANDI ORI XORI LUI SLL SRL SRA SLLV SRLV SLT SLTU SLTI SLTIU; not
+covered: SRAV. The emitters take the 20 without an overflow trap, and the
+21 that cannot trap (SRAV too) take no code in their forms to r0
+(`mips-r0-noop`, as the VR4300's: NOP is native). Also proved: the 8 branch conditions (J and JAL
+need none) and 5 loads (LB LBU LH LHU LW: the address, the value in
+flight and the address error). Natively, 35 of the 58 instructions of the
+CPU; stores, LWL and LWR, JR and JALR (outside a block), SYSCALL and
+BREAK, the multiplier, COP0 and the GTE call the interpreter.
+
+**Tests.** `rec_r3000a_ps1` (a PS1 build): random programs of 48
+instructions (the covered ones, loads from RAM and the scratchpad, I_STAT,
+stores, LWL and LWR, the multiplier, overflows and address errors into an
+exception handler, forward branches), each run for 6000 instructions on
+the machine with its events, cached and uncached, and a loop that rewrites
+its own code: the recompiled machine ends in the interpreted machine's
+state, time and cache tags.
 
 ## The PPU on IA-32 (the PS3 on MS-DOS)
 

@@ -53,7 +53,9 @@
 
 ;; the machine's state, for save states: the R3000A and the HLE BIOS, the
 ;; devices and the GPU (VRAM in it), RAM in guest memory
-(define-state :packages (:sys.ps1 :sys.ps1.bios))
+(define-state :packages (:sys.ps1 :sys.ps1.bios)
+              ;; the recompiler's code lines (sched.lisp), not the machine's
+              :except (sys.ps1::*code-lines* sys.ps1::*code-dirty* sys.ps1::*code-ndirty* sys.ps1::*code-overflow*))
 
 (defun apply-options ()
   "the options that set the machine's globals (again after a state is loaded)"
@@ -130,8 +132,10 @@
   (if (= *ps1-stop* 2) +run-exit+ +run-go+))
 
 (defun machine-loaded ()
-  "a state was loaded: the options again; the presenter's VRAM from the machine's, the mode told to it again"
+  "a state was loaded: the options again; the presenter's VRAM from the machine's, the mode told to it again; the
+   recompiler's blocks dropped"
   (apply-options)
+  (rec-reset-if-any)
   (setq sys.ps1::*video-told* 0)
   (when (= sys.ps1::*vk-raster* 1)
     (sys.ps1::raster-upload 0 0 1024 512))
@@ -140,6 +144,11 @@
 (defun machine-status ()
   (say 0 "ok frame " (udec *frames*) " insns " (udec *insns*) " pc " (hex (mips-pc *cpu*) 8)
        " draws " (udec (gpu-draws *gpu*)) " bios calls " (udec *bios-calls*)))
+
+;; the recompiler's counts (src/rec/ps1.lisp, REC-SUMMARY), in a build that has it
+(defmacro ps1-rec-summary ()
+  (let ((f (and (find-package :rec) (find-symbol "REC-SUMMARY" :rec))))
+    (and f (fboundp f) `(,f))))
 
 (defun machine-summary (real-us)
   (declare (type u64 real-us))
@@ -150,6 +159,8 @@
          ", pc " (hex (mips-pc *cpu*) 8))
     (exception-summary)
     (say-run-times virtual real-us *frames* *insns*)
+    (rec-say-summary)
+    (ps1-rec-summary)
     (say 2 "run: regs " (hex (wrap 32 (aref (mips-gpr *cpu*) 2)) 8) " " (hex (wrap 32 (aref (mips-gpr *cpu*) 4)) 8)
          " ra " (hex (wrap 32 (aref (mips-gpr *cpu*) 31)) 8) " sr " (hex (aref (mips-cop0 *cpu*) 12) 8)
          " istat " (hex *i-stat* 4) " imask " (hex *i-mask* 4))))

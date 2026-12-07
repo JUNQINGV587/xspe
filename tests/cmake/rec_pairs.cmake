@@ -4,7 +4,8 @@
 # says; each pair found has its isel side (src/isel/<pair>.lisp). A machine that names XSPE_MACHINE_REC and is not in
 # the table is refused, named: its pairs go in the table with it. A pair lost (a file the finding leans on moved
 # away, as when the VR4300's glue left src/rec/mips<host>.lisp) fails here instead of turning the recompiler off.
-# The machine's CPU (XSPE_MACHINE_CPU in its machine.cmake) is the model a pair's map must hold.
+# The machine's CPU (XSPE_MACHINE_CPU in its machine.cmake) is the model a pair's map must hold (the PS1's R3000A
+# has a MIPS map onto x86-64, none onto IA-32).
 include(${ROOT}/cmake/recpairs.cmake)
 set(want_n64_x86 mipsx86)
 set(want_n64_i386 mipsi386)
@@ -14,6 +15,8 @@ set(want_ctr_x86 a32x86)
 set(want_ctr_i386 "")
 set(want_vita_x86 a32x86)
 set(want_vita_i386 "")
+set(want_ps1_x86 mipsx86)
+set(want_ps1_i386 "")
 set(fails 0)
 file(GLOB machines RELATIVE ${ROOT}/src/sys ${ROOT}/src/sys/*/machine.cmake)
 foreach(m ${machines})

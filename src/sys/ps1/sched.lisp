@@ -55,14 +55,49 @@
 (defparameter *insn-limit* 0)          ; 0: none
 (defparameter *ps1-stop* 0)            ; 1: the run ends (a limit; 2 the program halted; 3 a fault)
 
+;;; ---- code lines (the recompiler) -------------------------------------------------------------
+;; A recompiler (src/rec/ps1.lisp) translates the CPU's code from RAM; what it translated must not change under
+;; it. It marks the 256-byte lines of the 2 MiB it read code from (*CODE-LINES*); a write to RAM into a marked line
+;; (every RAM-WRITE below: the CPU's stores, DMA, the HLE BIOS) unmarks it and queues it (*CODE-DIRTY*), and the
+;; recompiler drops the blocks that may hold its code before it runs another (all of them when more lines were
+;; written than the queue holds: *CODE-OVERFLOW*), as the N64's (src/sys/n64/rdram.lisp). They are the
+;; recompiler's, not the machine's state (main.lisp's DEFINE-STATE leaves them out). A build whose CPU runs in its
+;; interpreter only (the interp switch) has none of this.
+
+(defconstant +code-queue+ 64)
+(declaim (type (simple-array u8 (8192)) *code-lines*) (type (simple-array u32 (64)) *code-dirty*)
+         (type u8 *code-ndirty* *code-overflow*))
+(defparameter *code-lines* (make-array 8192 :element-type '(unsigned-byte 8) :initial-element 0)
+  "1 for each 256-byte line of RAM (2 MiB) a recompiled block holds code of")
+(defparameter *code-dirty* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0)
+  "the marked lines written since the recompiler last looked")
+(defparameter *code-ndirty* 0)
+(defparameter *code-overflow* 0 "1: more lines were written than *CODE-DIRTY* holds")
+
+(defun code-line-check (p)
+  "RAM at physical P (below 2 MiB; anything else holds no block) is written"
+  (declare (type u32 p))
+  (let ((ln (ash p -8)))
+    (when (and (< ln 8192) (/= (aref *code-lines* ln) 0))
+      (setf (aref *code-lines* ln) 0)
+      (if (< *code-ndirty* +code-queue+)
+          (progn (setf (aref *code-dirty* *code-ndirty*) ln)
+                 (setq *code-ndirty* (+ *code-ndirty* 1)))
+          (setq *code-overflow* 1))))
+  nil)
+
+(defmacro code-write (p)
+  "RAM at physical P is written (above)"
+  `(build-case (:interp nil) (t (code-line-check ,p))))
+
 ;;; ---- RAM (the core's flat memory at the physical address, bus.lisp) --------------------------------------------------------------------------------------
 
 (defmacro ram-read32 (p) `(bswap 32 (mem-read 32 ,p)))
 (defmacro ram-read16 (p) `(bswap 16 (mem-read 16 ,p)))
 (defmacro ram-read8 (p) `(mem-read 8 ,p))
-(defmacro ram-write32 (p v) `(mem-write 32 ,p (bswap 32 ,v)))
-(defmacro ram-write16 (p v) `(mem-write 16 ,p (bswap 16 ,v)))
-(defmacro ram-write8 (p v) `(mem-write 8 ,p ,v))
+(defmacro ram-write32 (p v) (let ((a (gensym "P"))) `(let ((,a ,p)) (code-write ,a) (mem-write 32 ,a (bswap 32 ,v)))))
+(defmacro ram-write16 (p v) (let ((a (gensym "P"))) `(let ((,a ,p)) (code-write ,a) (mem-write 16 ,a (bswap 16 ,v)))))
+(defmacro ram-write8 (p v) (let ((a (gensym "P"))) `(let ((,a ,p)) (code-write ,a) (mem-write 8 ,a ,v))))
 
 ;;; ---- interrupts ------------------------------------------------------------------------------
 
@@ -270,11 +305,10 @@
     (when (= *ps1-stop* 0) (setq *ps1-stop* 1)))
   nil)
 
-(defun ps1-cpu-step (cpu)
-  "an instruction of CPU (or the interrupt it takes) and the cycles it costs"
+(defun ps1-cpu-charge (cpu)
+  "the cycles the instruction just run by CPU costs (its word *FETCH-WORD*, its fetch's *FETCH-CYCLES*, its loads'
+   *DATA-CYCLES*), on *NOW*"
   (declare (type mips cpu))
-  (setq *fetch-cycles* 1 *data-cycles* 0 *fetch-word* 0)
-  (r3000a-sys-step cpu)
   (if (= *cpi* 0)
       ;; the instruction runs once its fetch is in, T; MFHI or MFLO, a GTE read or command, first waits for its
       ;; unit, and a multiply, a divide or a command keeps its unit busy from the cycle after its own
@@ -288,8 +322,24 @@
         (unless (= g 0) (setq *gte-free* (+ at wait 1 g)))
         (setq *now* (+ *now* *fetch-cycles* *data-cycles* wait)))
       (setq *now* (+ *now* *cpi*)))
+  nil)
+
+(defun ps1-cpu-step (cpu)
+  "an instruction of CPU (or the interrupt it takes) and the cycles it costs"
+  (declare (type mips cpu))
+  (setq *fetch-cycles* 1 *data-cycles* 0 *fetch-word* 0)
+  (r3000a-sys-step cpu)
+  (ps1-cpu-charge cpu)
   (setq *insns* (+ *insns* 1))
   nil)
+
+;; The instructions at the pc, their cycles on *NOW* and their count on *INSNS*: the interpreter steps one; the
+;; recompiler (src/rec/ps1.lisp, loaded after this) redefines it to run a block when one may run, which ends
+;; before anything the CPU would see happens (an event, an interrupt, a device access).
+(declaim (notinline ps1-cpu-run))
+(defun ps1-cpu-run (cpu)
+  (declare (type mips cpu))
+  (ps1-cpu-step cpu))
 
 (defun ps1-run ()
   "run the machine until a limit (*FRAME-LIMIT*, *INSN-LIMIT*) or the end:
@@ -305,5 +355,5 @@
             (let ((r (the u8 (ps1-hle-trap))))
               (cond ((= r 1) (ps1-idle) (ps1-limits))
                     ((= r 2) (setq *ps1-stop* 2))))
-            (ps1-cpu-step cpu)))))
+            (ps1-cpu-run cpu)))))
   nil)

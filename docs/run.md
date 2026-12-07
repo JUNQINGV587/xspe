@@ -132,9 +132,10 @@ holds their system's services, which are `mle`'s by these definitions
 
 **The CPU** is the build's and the run's. A machine whose
 `machine.cmake` names the guests its recompiler runs (`XSPE_MACHINE_REC`:
-the PS3's PPU and SPUs, the Vita's and the 3DS's A32, the N64's VR4300) and
-whose recompiler has a register map onto the CPU host (`src/rec/<guest><host>m.lisp`,
-docs/rec.md) runs it by default: `cpu recompiled (--interp: interpreted)`.
+the PS3's PPU and SPUs, the Vita's and the 3DS's A32, the N64's VR4300, the
+PS1's R3000A) and whose recompiler has a register map onto the CPU host for
+its CPU (`src/rec/<guest><host>m.lisp`, `cmake/recpairs.cmake`, docs/rec.md)
+runs it by default: `cpu recompiled (--interp: interpreted)`.
 An instruction with no plan still runs through its interpreter inside a
 block, so this changes the speed, never the result. The line says how the
 CPU is interpreted otherwise: `cpu interpreted (--interp)` for this run;
@@ -677,7 +678,8 @@ line, 3 for an exception or a deadlock.
 ## The PS1
 
 A build with `-DXSPE_MACHINE=ps1` makes the PlayStation's binary
-(src/sys/ps1/README.md): the R3000A interpreted, the HLE BIOS, the GPU's
+(src/sys/ps1/README.md): the R3000A recompiled on x86-64 (docs/rec.md, "The
+R3000A on x86-64"; `--interp` interprets it), the HLE BIOS, the GPU's
 picture through Vulkan.
 
 ```sh
