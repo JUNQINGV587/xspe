@@ -323,4 +323,35 @@ exit status call 8001000F
 exit status FFFFFFFF
 destroy the group 00000000
 destroy the queue 00000000
+the local store of a stopped thread: the receive 00000000, stop 6
+read the word at 0x10 00000000
+  it 00003FFF
+read the word at 0x14 00000000
+  the stop 0x102 00000102
+write 8 bytes at 0x40 00000000
+read them 00000000
+  them 11223344
+read the byte at 0x45 00000000
+  it 00000022
+read the two bytes at 0x46 00000000
+  them 00003344
+write a byte at 0x48 00000000
+read the word there 00000000
+  it 5A000000
+read at 0x40000 80010002
+read 3 bytes 80010002
+read a word at 0x42 80010002
+write 16 bytes 80010002
+read from no thread 80010005
+write to no thread 80010005
+read to address 0 8001000D
+  the refused reads left EEEEEEEEEEEEEEEE
+read once the group ended 8001000F
+  it left EEEEEEEEEEEEEEEE
+write once the group ended 8001000F
+lv2: sys_spu_thread_read_ls: thread 00000200 of a running group holds no SPU (it ended), and its local store is kept only on one: CELL_ESTAT
+lv2: sys_spu_thread_write_ls: thread 00000200 of a running group holds no SPU (it ended), and its local store is kept only on one: CELL_ESTAT
+lv2: sys_spu_thread_read_ls: thread 01000200 of a running group holds no SPU (it waits for one), and its local store is kept only on one: CELL_ESTAT
+lv2: sys_spu_thread_write_ls: thread 01000200 of a running group holds no SPU (it waits for one), and its local store is kept only on one: CELL_ESTAT
+read from a thread that ended 8001000F, write 8001000F; from one waiting for an SPU 8001000F, write 8001000F
 [exit 0]

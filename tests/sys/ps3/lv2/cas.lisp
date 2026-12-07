@@ -81,3 +81,17 @@
   (let ((r (run-program-x *cpu* (second x) 10000000)))
     (format t "~A: the receive ~8,'0X, stop ~D~%" (first x) r *sched-stop*)
     (show-program-x)))
+;; the PPU on the local store of a thread stopped by stop 0x3fff: read, written, and each refusal
+(let ((r (run-program-x *cpu* #x00003FFF 10000000)))
+  (format t "the local store of a stopped thread: the receive ~8,'0X, stop ~D~%" r *sched-stop*)
+  (show-program-x-ls))
+;; a thread of a running group that holds no SPU (it ended, or it waits for one) has no local store here: ESTAT, said
+(setf (aref *spug-state* 1) spug-running (aref *spug-num* 1) 2
+      (aref *spt-state* 6) spt-ended (aref *spt-slot* 6) spu-max
+      (aref *spt-state* 7) spt-ready (aref *spt-slot* 7) spu-max)
+(format t "read from a thread that ended ~8,'0X, write ~8,'0X; from one waiting for an SPU ~8,'0X, write ~8,'0X~%"
+        (call-lv2 "sys_spu_thread_read_ls" *cpu* (spt-id 6) #x40 (+ spus-data #x1D0) 4)
+        (call-lv2 "sys_spu_thread_write_ls" *cpu* (spt-id 6) #x40 0 4)
+        (call-lv2 "sys_spu_thread_read_ls" *cpu* (spt-id 7) #x40 (+ spus-data #x1D0) 4)
+        (call-lv2 "sys_spu_thread_write_ls" *cpu* (spt-id 7) #x40 0 4))
+(setf (aref *spug-state* 1) spug-free (aref *spug-num* 1) 0 (aref *spt-state* 6) spt-none (aref *spt-state* 7) spt-none)

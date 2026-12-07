@@ -32,7 +32,14 @@
 ;;      stops it (run-program-x puts the word in the ELF), its group's
 ;;      EXCEPTION event connected to a queue; the PPU thread receives the
 ;;      event, terminates the group with 0x99, joins it, asks the thread's
-;;      exit status, destroys the group and the queue.
+;;      exit status, destroys the group and the queue. While the thread
+;;      is stopped on its SPU, and again once the group ended, it reads and
+;;      writes the thread's local store (sys_spu_thread_read_ls, _write_ls):
+;;      the word that stopped it and the one after, 8 bytes written and
+;;      read back whole, as a byte and as two, a byte written into a word;
+;;      refused: an address past the LS, a size that is none of 1, 2, 4 and
+;;      8, an address the size does not divide, a thread that is not there,
+;;      nowhere to read to, and a group that is not running.
 (in-package :sys.ps3.lv2)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
@@ -234,8 +241,26 @@
       (lwz 3 #x30 30) ,@(syscall 173) (stw 3 #x108 30)
       (lwz 3 #x10 30) (li 4 0) (lis 5 1) ,@(syscall 130) (stw 3 #x10C 30)       ; 65536 us at most
       (std 4 #x110 30) (std 5 #x118 30) (std 6 #x120 30) (std 7 #x128 30)
+      ;; the stopped thread's local store (show-program-x-ls): each call's result at 0x144 on, what was read at 0x1A0 on
+      (lwz 3 #x50 30) (li 4 #x10) (addi 5 30 #x1A0) (li 6 4) ,@(syscall 182) (stw 3 #x144 30)
+      (lwz 3 #x50 30) (li 4 #x14) (addi 5 30 #x1A8) (li 6 4) ,@(syscall 182) (stw 3 #x148 30)
+      (lwz 3 #x50 30) (li 4 #x40) (lis 5 #x1122) (ori 5 5 #x3344) (li 6 8) ,@(syscall 181) (stw 3 #x14C 30)
+      (lwz 3 #x50 30) (li 4 #x40) (addi 5 30 #x1B0) (li 6 8) ,@(syscall 182) (stw 3 #x150 30)
+      (lwz 3 #x50 30) (li 4 #x45) (addi 5 30 #x1B8) (li 6 1) ,@(syscall 182) (stw 3 #x154 30)
+      (lwz 3 #x50 30) (li 4 #x46) (addi 5 30 #x1C0) (li 6 2) ,@(syscall 182) (stw 3 #x158 30)
+      (lwz 3 #x50 30) (li 4 #x48) (li 5 #x5A) (li 6 1) ,@(syscall 181) (stw 3 #x15C 30)
+      (lwz 3 #x50 30) (li 4 #x48) (addi 5 30 #x1C8) (li 6 4) ,@(syscall 182) (stw 3 #x160 30)
+      (lwz 3 #x50 30) (lis 4 4) (addi 5 30 #x1D0) (li 6 4) ,@(syscall 182) (stw 3 #x164 30)      ; past the LS
+      (lwz 3 #x50 30) (li 4 #x40) (addi 5 30 #x1D0) (li 6 3) ,@(syscall 182) (stw 3 #x168 30)    ; no size
+      (lwz 3 #x50 30) (li 4 #x42) (addi 5 30 #x1D0) (li 6 4) ,@(syscall 182) (stw 3 #x16C 30)    ; not aligned
+      (lwz 3 #x50 30) (li 4 #x40) (li 5 0) (li 6 16) ,@(syscall 181) (stw 3 #x170 30)            ; no size
+      (li 3 #x7777) (li 4 #x40) (addi 5 30 #x1D0) (li 6 4) ,@(syscall 182) (stw 3 #x174 30)      ; no thread
+      (li 3 #x7777) (li 4 #x40) (li 5 0) (li 6 4) ,@(syscall 181) (stw 3 #x178 30)
+      (lwz 3 #x50 30) (li 4 #x40) (li 5 0) (li 6 4) ,@(syscall 182) (stw 3 #x17C 30)             ; nowhere to read to
       (lwz 3 #x30 30) (li 4 #x99) ,@(syscall 177) (stw 3 #x130 30)
       (lwz 3 #x30 30) (addi 4 30 #xD0) (addi 5 30 #xD4) ,@(syscall 178) (stw 3 #x134 30)
+      (lwz 3 #x50 30) (li 4 #x40) (addi 5 30 #x1D8) (li 6 4) ,@(syscall 182) (stw 3 #x180 30)    ; the group not running
+      (lwz 3 #x50 30) (li 4 #x40) (li 5 0) (li 6 4) ,@(syscall 181) (stw 3 #x184 30)
       (lwz 3 #x50 30) (addi 4 30 #xD8) ,@(syscall 165) (stw 3 #x138 30)
       (lwz 3 #x30 30) ,@(syscall 171) (stw 3 #x13C 30)
       (lwz 3 #x10 30) (li 4 0) ,@(syscall 129) (stw 3 #x140 30)
@@ -398,8 +423,37 @@
   (mem-write 32 (+ spus-data #x1C) sys_ppu_queue)
   (dotimes (i 4) (mem-write 64 (+ spus-data #x80 (* 8 i)) 0))
   (mem-write 32 (+ spus-data #xD8) #xFFFFFFFF)       ; what the exit status call leaves when it writes nothing
+  (dotimes (i 8) (mem-write 64 (+ spus-data #x1A0 (* 8 i)) #xEEEEEEEEEEEEEEEE))   ; what a refused read leaves
   (sched-run cpu max)
   (mem-read 32 (+ spus-data #x10C)))
+
+(defun show-program-x-ls ()
+  "X's calls on its stopped thread's local store: sys_spu_thread_read_ls and _write_ls"
+  (show-word "read the word at 0x10" (mem-read 32 (+ spus-data #x144)))
+  (show-word "  it" (mem-read 64 (+ spus-data #x1A0)))
+  (show-word "read the word at 0x14" (mem-read 32 (+ spus-data #x148)))
+  (show-word "  the stop 0x102" (mem-read 64 (+ spus-data #x1A8)))
+  (show-word "write 8 bytes at 0x40" (mem-read 32 (+ spus-data #x14C)))
+  (show-word "read them" (mem-read 32 (+ spus-data #x150)))
+  (show-word "  them" (mem-read 64 (+ spus-data #x1B0)))
+  (show-word "read the byte at 0x45" (mem-read 32 (+ spus-data #x154)))
+  (show-word "  it" (mem-read 64 (+ spus-data #x1B8)))
+  (show-word "read the two bytes at 0x46" (mem-read 32 (+ spus-data #x158)))
+  (show-word "  them" (mem-read 64 (+ spus-data #x1C0)))
+  (show-word "write a byte at 0x48" (mem-read 32 (+ spus-data #x15C)))
+  (show-word "read the word there" (mem-read 32 (+ spus-data #x160)))
+  (show-word "  it" (mem-read 64 (+ spus-data #x1C8)))
+  (show-word "read at 0x40000" (mem-read 32 (+ spus-data #x164)))
+  (show-word "read 3 bytes" (mem-read 32 (+ spus-data #x168)))
+  (show-word "read a word at 0x42" (mem-read 32 (+ spus-data #x16C)))
+  (show-word "write 16 bytes" (mem-read 32 (+ spus-data #x170)))
+  (show-word "read from no thread" (mem-read 32 (+ spus-data #x174)))
+  (show-word "write to no thread" (mem-read 32 (+ spus-data #x178)))
+  (show-word "read to address 0" (mem-read 32 (+ spus-data #x17C)))
+  (show-word "  the refused reads left" (mem-read 64 (+ spus-data #x1D0)))
+  (show-word "read once the group ended" (mem-read 32 (+ spus-data #x180)))
+  (show-word "  it left" (mem-read 64 (+ spus-data #x1D8)))
+  (show-word "write once the group ended" (mem-read 32 (+ spus-data #x184))))
 
 (defun show-program-x ()
   (show-word "import" (mem-read 32 (+ spus-data #x100)))

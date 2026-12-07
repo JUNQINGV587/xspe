@@ -48,6 +48,8 @@
 ;;;; at once, except while its code runs on its host thread (the host mode) or before its group
 ;;;; starts: then they wait for the end of that turn, or for the start, kept as the SPU would keep
 ;;;; them. What a thread's SPU holds unread when its group ends is not kept to its next start.
+;;;; The PPU reads and writes a running group's thread's local store (sys_spu_thread_read_ls, _write_ls)
+;;;; while the thread is on its SPU, running or stopped there; one that holds no SPU has none here.
 ;;;; A group that ends is initialized again (it may start again) and its joiner
 ;;;; gets the cause and the status. The RUN event goes to its queue when the
 ;;;; group starts. Not modelled, each refused or logged with its value: the
@@ -766,12 +768,60 @@
           ((= value 0) cell_efault)
           (t (mem-write 64 value (aref *spt-snr-cfg* t1)) cell_ok))))
 
+;; A thread's local store from the PPU ([RPCS3] lv2/sys_spu.cpp, facts only): TYPE is the value's size, 1, 2, 4 or
+;; 8 bytes, at an LS address that is a multiple of it; the group has to be running. A thread of a running group that
+;; holds no SPU (it waits for one, or it ended) has no local store here: said, and CELL_ESTAT.
+(defun spt-ls-check (write id lsa type)
+  "what sys_spu_thread_write_ls (WRITE 1) and _read_ls (0) refuse -> the error, or CELL_OK with the thread on an SPU"
+  (declare (type (unsigned-byte 32) write id lsa type))
+  (let ((t1 (spt-find id)))
+    (cond ((or (>= lsa spu-ls-size) (not (or (= type 1) (= type 2) (= type 4) (= type 8)))
+               (/= (logand lsa (- type 1)) 0))
+           cell_einval)
+          ((= t1 spt-max) cell_esrch)
+          ((/= (aref *spug-state* (floor t1 spug-thr-max)) spug-running) cell_estat)
+          ((>= (aref *spt-slot* t1) spu-max)
+           (let ((ended (= (aref *spt-state* t1) spt-ended)))
+             (cond ((and (= write 1) ended)
+                    (lib:say 0 "lv2: sys_spu_thread_write_ls: thread " (hex id 8) " of a running group holds no SPU"
+                             " (it ended), and its local store is kept only on one: CELL_ESTAT"))
+                   ((= write 1)
+                    (lib:say 0 "lv2: sys_spu_thread_write_ls: thread " (hex id 8) " of a running group holds no SPU"
+                             " (it waits for one), and its local store is kept only on one: CELL_ESTAT"))
+                   (ended
+                    (lib:say 0 "lv2: sys_spu_thread_read_ls: thread " (hex id 8) " of a running group holds no SPU"
+                             " (it ended), and its local store is kept only on one: CELL_ESTAT"))
+                   (t
+                    (lib:say 0 "lv2: sys_spu_thread_read_ls: thread " (hex id 8) " of a running group holds no SPU"
+                             " (it waits for one), and its local store is kept only on one: CELL_ESTAT"))))
+           cell_estat)
+          (t cell_ok))))
+
+(deflv2 181 "sys_spu_thread_write_ls" ((id u32) (lsa u32) (value u64) (type u32))
+  (let ((e (spt-ls-check 1 id lsa type)))
+    (if (= e cell_ok)
+        (let ((slot (aref *spt-slot* (spt-find id))))
+          ;; the host mode: a store under a turn of the SPU's own host thread would change code that thread
+          ;; runs; the call is made again once the turn is over, as what the PPU sends a thread waits for it
+          (if (= (aref *unit-running* slot) 1)
+              (hle-retry cpu id)
+              (progn (isa.spu:spu-ls-store (spu-cpu slot) lsa type value)
+                     (spu-ls-changed slot lsa type)
+                     cell_ok)))
+        e)))
+
+(deflv2 182 "sys_spu_thread_read_ls" ((id u32) (lsa u32) (value u32) (type u32))
+  (let ((e (spt-ls-check 0 id lsa type)))
+    (cond ((/= e cell_ok) e)
+          ((= value 0) cell_efault)
+          (t (mem-write 64 value (ldb (byte 64 0) (isa.spu:spu-ls-load (spu-cpu (aref *spt-slot* (spt-find id))) lsa type)))
+             cell_ok))))
+
 (deflv2-todo
   (156 "sys_spu_image_open") (166 "sys_spu_thread_set_argument")
   (174 "sys_spu_thread_group_suspend") (175 "sys_spu_thread_group_resume") (176 "sys_spu_thread_group_yield")
   (179 "sys_spu_thread_group_set_priority") (180 "sys_spu_thread_group_get_priority")
-  (181 "sys_spu_thread_write_ls") (182 "sys_spu_thread_read_ls") (193 "sys_spu_thread_bind_queue")
-  (194 "sys_spu_thread_unbind_queue"))
+  (193 "sys_spu_thread_bind_queue") (194 "sys_spu_thread_unbind_queue"))
 
 ;; One SPU port of every thread of a group at once ([RPCS3] lv2/sys_spu.cpp, facts only): 251 connects
 ;; event queue EQ to the first port of the mask REQ that no thread of the group has connected, and
