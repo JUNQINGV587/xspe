@@ -9,7 +9,9 @@
 # the checkout lives; and the line number after a <src> file in a message
 # (ctil's "<src>/src/core/mem.lisp:237:") becomes <line>, so that an edit
 # above that line does not change the golden file. A mismatch leaves what
-# came out in <expected>.got under the build directory's tests/golden.
+# came out in <expected>.got under the build directory's tests/golden, or,
+# with -DGOT=<name>, in <name>.got there: a test that shares another's
+# golden file names its own, or the other's pass removes what it left.
 function(golden_check text expected)
     if(BIN)
         string(REPLACE "${BIN}" "<bin>" text "${text}")
@@ -24,6 +26,9 @@ function(golden_check text expected)
         return()
     endif()
     get_filename_component(gname "${expected}" NAME)
+    if(GOT)
+        set(gname "${GOT}")
+    endif()
     if(BIN)
         set(got "${BIN}/tests/golden/${gname}.got")
     else()
