@@ -576,6 +576,24 @@
     (check "gm20b: DEVICE_INFO: GR (type 0) and CE2 (type 3): engine, runlist, intr, reset"
            (reverse engines) '((0 0 0 12 12) (3 1 0 -1 21))))
   (check "gm20b: PBDMA_MAP(0): runlist 0" (tgm20b-read #x2390) 1)
+  (tgm20b-write #x10A040 #xBAD +all+)
+  (tgm20b-write #x10A104 #x10000 +all+)
+  (tgm20b-write #x10A100 2 +all+)
+  (check "gm20b: the PMU's STARTCPU halts it at once with MAILBOX0 0 (HLE)"
+         (list (tgm20b-read #x10A100) (tgm20b-read #x10A040)) '(#x10 0))
+  (tgm20b-write #x409840 #xFFFFFFFF +all+)
+  (tgm20b-write #x409130 2 +all+)
+  (let ((init (tgm20b-read #x409800)))
+    (tgm20b-write #x409840 #xFFFFFFFF +all+)
+    (tgm20b-write #x409500 0 +all+)
+    (tgm20b-write #x409504 #x10 +all+)
+    (let ((golden (tgm20b-read #x409800)))
+      (tgm20b-write #x409804 0 +all+)
+      (tgm20b-write #x409504 #x39 +all+)
+      (tgm20b-write #x409A10 7 +all+)
+      (check "gm20b: FECS (HLE): InitComplete, a golden size, start_ctxsw's pass, the arbiter done"
+             (list init (/= golden 0) (tgm20b-read #x409804) (tgm20b-read #x409A10))
+             '(1 t 1 0))))
   ;; BAR1 through the GMMU (the SMMU off): an instance block at 8010_0000h, its directory at 8010_1000h with
   ;; 128 KiB big pages; offset 1_0000h in a small page at 8020_0000h, 4_0004h in a big page at 8040_0000h
   (let ((m (make-tegra-mc)))

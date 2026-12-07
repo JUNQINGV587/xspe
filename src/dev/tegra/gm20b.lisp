@@ -89,8 +89,33 @@
 ;;;; video memory. A BAR1 block not virtual (MODE 0) is refused (said
 ;;;; once) and reads 0.
 ;;;;
-;;;; Not described: every engine, the Falcons (PMU, FECS, GPCCS), the
-;;;; memory interface.
+;;;; The PMU Falcon (10_A000h; [NVGPU] hw_falcon_gm20b.h, falcon_gk20a.c,
+;;;; acr_gm20b.c): the host loads its code through IMEMC/IMEMD (180h/184h),
+;;;; sets BOOTVEC (104h) and writes CPUCTL (100h) STARTCPU (bit 1); for the
+;;;; ACR's high-secure code it then waits for CPUCTL HALT_INTR (bit 4) and
+;;;; reads MAILBOX0 (40h, 0 when the ACR succeeded) and MAILBOX1 (44h, its
+;;;; capabilities). The firmware is not run: it is answered in HLE (the
+;;;; maintainer's decision, 2026-12-07): STARTCPU leaves the Falcon halted
+;;;; at once (CPUCTL 10h) with MAILBOX0 0 and MAILBOX1 as the host left it.
+;;;; What the ACR would do besides (the WPR region, the light-secure Falcons'
+;;;; images) is not done.
+;;;;
+;;;; FECS (40_9000h; [NVGPU] hw_gr_gm20b.h, gr_gk20a.c): its firmware is
+;;;; answered in HLE too. Started (CPUCTL 100h or CPUCTL_ALIAS 130h
+;;;; STARTCPU), it says InitComplete (1) in its ctxsw MAILBOX(0) (800h);
+;;;; MAILBOX_CLEAR(i) (840h + 4i) and MAILBOX_SET(i) (8C0h + 4i) clear and
+;;;; set bits of MAILBOX(i). A method (METHOD_PUSH 504h, its number 11:0;
+;;;; METHOD_DATA 500h) is answered at once as nvgpu waits for it: the
+;;;; discover methods (10h golden, 16h zcull, 25h pm, 30h reglist image
+;;;; sizes) put a size in MAILBOX(0) (the sizes are *unverified*, the
+;;;; model's choice), bind_pointer (3) sets its bit 4, halt_pipeline (4),
+;;;; stop_ctxsw (38h) and start_ctxsw (39h) put pass (1) in MAILBOX(1),
+;;;; set_watchdog_timeout (21h) answers nothing, any other puts pass in
+;;;; MAILBOX(0). ARB_CTX_CMD (A10h) reads its command (4:0) done (0).
+;;;; GPCCS (41_A000h) is started and left: nothing of it is observed.
+;;;; Nothing of the context images is written.
+;;;;
+;;;; Not described: every engine, the memory interface.
 
 (in-package :dev.tegra)
 
@@ -133,7 +158,19 @@
           ((or (= off #x70000) (= off #x70004) (= off #x7000C) (= off #x70010)) (logand v (lognot 3)))
           ((= off #x100CD0) (logand v (lognot 4)))
           ((= off #x100C80) (logior (logand v (lognot #xFF8000)) #x88000))
+          ;; FECS's ARB_CTX_CMD: the arbiter's command (4:0) done at once
+          ((= off #x409A10) (logand v (lognot #x1F)))
           (t v))))
+
+;;; ---- FECS's firmware (HLE) ----------------------------------------------------------------------
+;; the sizes of the context images FECS's discover methods answer: *unverified*, the model's choice (no
+;; source gives the GM20B firmware's); each is a whole number of pages
+(defconstant +gm20b-golden-size+ #x20000)
+(defconstant +gm20b-zcull-size+ #x1000)
+(defconstant +gm20b-pm-size+ #x10000)
+(defconstant +gm20b-reglist-size+ #x1000)
+
+(defmacro tgm20b-set (off v) `(dev-dma-write32 (+ +gm20b-bar0+ ,off) ,v))
 
 ;;; ---- BAR1 ----------------------------------------------------------------------------------------
 
@@ -201,4 +238,35 @@
   (unless (or (= off 0) (tgm20b-ptop-p off))
     (let ((pa (+ +gm20b-bar0+ off)))
       (dev-dma-write32 pa (dev-merge (dev-dma-read32 pa) v mask))))
+  (cond
+    ;; the PMU Falcon's STARTCPU: its firmware in HLE (the header): halted at once, MAILBOX0 0 (success)
+    ((and (= off #x10A100) (logbitp 1 (logand v mask)))
+     (say 2 "tegra gm20b: the PMU Falcon started at " (hex (tgm20b-word #x10A104) 5)
+          ": its firmware answered in HLE (halted, MAILBOX0 0)")
+     (tgm20b-set #x10A100 #x10)
+     (tgm20b-set #x10A040 0))
+    ;; FECS: MAILBOX_CLEAR(i), MAILBOX_SET(i) clear and set bits of MAILBOX(i)
+    ((and (>= off #x409840) (< off #x409880))
+     (tgm20b-set (- off #x40) (logand (tgm20b-word (- off #x40)) (lognot (logand v mask)))))
+    ((and (>= off #x4098C0) (< off #x409900))
+     (tgm20b-set (- off #xC0) (logior (tgm20b-word (- off #xC0)) (logand v mask))))
+    ;; FECS started (CPUCTL or CPUCTL_ALIAS STARTCPU): its firmware's handshake, InitComplete in MAILBOX(0)
+    ((and (or (= off #x409100) (= off #x409130)) (logbitp 1 (logand v mask)))
+     (say 2 "tegra gm20b: FECS started: its firmware answered in HLE")
+     (tgm20b-set #x409800 1))
+    ((= off #x409504) (tgm20b-fecs-method (logand (tgm20b-word #x409504) #xFFF))))
   nil)
+
+(defun tgm20b-fecs-method (adr)
+  "FECS's firmware's answer (HLE) to the method ADR pushed (METHOD_PUSH, its data in METHOD_DATA)"
+  (declare (type u32 adr))
+  (cond ((= adr #x03) (tgm20b-set #x409800 (logior (tgm20b-word #x409800) #x10)))   ; bind_pointer: bit 4
+        ((= adr #x10) (tgm20b-set #x409800 +gm20b-golden-size+))                    ; discover_image_size
+        ((= adr #x16) (tgm20b-set #x409800 +gm20b-zcull-size+))                     ; discover_zcull_image_size
+        ((= adr #x25) (tgm20b-set #x409800 +gm20b-pm-size+))                        ; discover_pm_image_size
+        ((= adr #x30) (tgm20b-set #x409800 +gm20b-reglist-size+))                   ; discover_reglist_image_size
+        ((= adr #x21) nil)                                                          ; set_watchdog_timeout
+        ((or (= adr #x04) (= adr #x38) (= adr #x39)) (tgm20b-set #x409804 1))       ; halt, stop, start: pass
+        (t (unless (or (= adr #x09) (= adr #x15) (= adr #x31) (= adr #x32))   ; golden save/restore, reglist
+             (say 2 "tegra gm20b: FECS method " (hex adr 3) " answered pass in MAILBOX(0) (HLE)"))
+           (tgm20b-set #x409800 1))))
