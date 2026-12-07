@@ -10,6 +10,7 @@
 * [The reference implementation](#the-reference-implementation)
 * [Lowering (ctil)](#lowering-ctil)
 * [Exact cases for instruction selection](#exact-cases-for-instruction-selection)
+* [Elementary functions](#elementary-functions)
 * [Tests](#tests)
 * [The ISAs](#the-isas)
 * [Changes to the shared contract](#changes-to-the-shared-contract)
@@ -62,8 +63,8 @@ prover) compares their rules, and the primitive means the same everywhere.
   15-bit exponent, a stored integer bit, 127 fraction bits): 144 bits, so
   its values and their exact intermediates are of ctil's 256-bit class. It
   is no ISA's register: an ISA computes in it what its manual gives only an
-  accuracy for, then rounds once to its own format. Every primitive but
-  `ffma` takes it.
+  accuracy for, then rounds once to its own format (below, "Elementary
+  functions"). Every primitive but `ffma` takes it.
 * `rm`, the rounding mode, is a keyword or an expression of the state giving
   its code:
 
@@ -330,6 +331,22 @@ operands of 53 bits, a quotient past the largest finite value: each a
 difference when spelled by hand), and its bound: the rule moved to bit 22
 is caught by one pair of singles, built so that the quotient lies less than
 half a unit under a 30-bit value.
+
+## Elementary functions
+
+`src/core/fwide.lisp` computes sine, cosine, tangent and cotangent of a
+reduced operand, the angle of a point (atan2), 2^x - 1 and the base-2
+logarithms (log2 x, log2(1 + x)) on `:ext144`, to about 2^-120: each a
+series in Horner's form over the operand reduced to where its terms fall
+fast, its coefficients (1/n!, 1/(2k+1)) rounded at expansion from their
+integers, pi and ln 2 from their digits [MPFR]. The last operation of a
+value is rounded to odd [BOLDO08], so the ISA's one rounding to 64 bits or
+fewer, in any mode, is that of the exact value but where the exact value is
+within about 2^-120 of a boundary; a tail far below the value (the sine of a
+small operand is the operand less a little) keeps its sign when underflow
+loses it. The x87's FSIN ... FYL2XP1 are their users
+(`src/isa/x86/x87.lisp`); the reduction of the operand, the special
+operands and the flags are the ISA's.
 
 ## Tests
 

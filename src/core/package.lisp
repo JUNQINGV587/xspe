@@ -119,6 +119,10 @@
     #:with-dec-convert #:dec-round-sig #:dec-round-shift #:dec-shr-sticky #:dec-mul-shr #:dec-mul-floor #:dec-div-shl
     #:dec-bits #:dec-we #:dec-wf #:dec-bias #:dec-precision #:dec-emax
     #:+dec-ok+ #:+dec-overflow+ #:+dec-underflow+
+    ;; the elementary functions on :ext144 (fwide.lisp, docs/float.md)
+    #:wide #:wadd #:wsub #:wmul #:wdiv #:wsqrt #:wide-odd #:wide-const #:wide-ratio #:+wide-pi+ #:+wide-ln2+
+    #:+wide-one+ #:wide-tail #:wide-lead-exp #:wide-scale #:wide-sin #:wide-cos #:wide-tan #:wide-cot
+    #:wide-atan2 #:wide-exp2m1 #:wide-log2 #:wide-log2p1
     ;; host facts for code that writes machine code (native.lisp)
     #:slot-offset #:entry-address
     ;; declared call effects and side-effect metadata (call.lisp)
