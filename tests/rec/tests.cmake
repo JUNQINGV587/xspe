@@ -8,6 +8,9 @@
 # The VR4300 recompiled onto IA-32 (src/rec/mipsi386*.lisp) against its interpreter, in any build: lowered
 # to C with -m32 -march=i486 where the compiler can (XSPE_HAVE_I486, tests/CMakeLists.txt), so the blocks
 # are i486 code; the machine's part is tests/rec/vrn64.lisp's
+if(NOT DEFINED XSPE_HAVE_I486)
+    message(FATAL_ERROR "XSPE_HAVE_I486 is not defined: its check (tests/CMakeLists.txt, check_c_source_runs) must run before the i486 tests read it")
+endif()
 if(XSPE_HAVE_I486)
     xspe_mips_files(rec_vr vr4300 ON)
     i386_files(rec_vr_i386 i486 ${PROJECT_SOURCE_DIR}/tests/isa/i386/feat0.lisp)
