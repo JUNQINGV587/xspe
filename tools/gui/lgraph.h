@@ -40,6 +40,10 @@ typedef struct {
 	int w, h; /* the laid-out picture's size */
 } Graph;
 
+/* the test of a head symbol (lower case) for a macro of the tree, beside the standard ones lgraph.c knows: the
+   Viewer's (sexp.h's index of the tree's definitions); NULL: none */
+void graph_macro_test(int (*is_macro)(const char *name));
+
 /* the graph of FORM; subtrees closed from the depth at which more than ROWS rows of leaves would show (ROWS <= 0:
    none closed) */
 void graph_build(Graph *g, const Sx *form, int rows);

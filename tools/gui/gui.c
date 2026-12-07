@@ -13,6 +13,7 @@
 #include "board.h"
 #include "sexp.h"
 #include "lgraph.h"
+#include "isa.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -687,7 +688,20 @@ typedef struct {
 		int form, graph;
 	} hist[32];
 	int nhist;
-	/* the ISA tab (isa.c): the graph of the behaviour of the entry chosen */
+	/* the ISA tab (isa.c): the ISAs of src/isa (their option menu b_isa, its list isalist), the one read (isa),
+	   its contents (toc: files, sections, entries; tocmap: a line's entry or -1; on the small screen the option
+	   menu b_entry), the entry chosen (ientry): its encoding drawn in encr, its behaviour as a graph (igraph) or
+	   as text (itext), imode choosing (the small screen: 0 the encoding, 1 the graph, 2 the text) */
+	char (*isanames)[32];
+	int nisas, isacur, ientry, imode, *tocmap;
+	Isa isa;
+	Pane isalist, toc, itext;
+	Button b_isa, b_entry, b_imode;
+	char isa_label[128], entry_label[128], isatip[1400];
+	Rect f_toc, f_enc, encr, infor, ibox, ilegend;
+	Rect fhit[160];
+	EncPart fpart[160];
+	int nfhit;
 	Graph igraph;
 	int ipanx, ipany;
 	Rect iview;
@@ -813,6 +827,8 @@ static void layout_board_view(App *a, Rect P, int bh, int g)
 /* a button's width for its words on the small screen; DEF: the default one, with its ring */
 static int bw(const Button *b, int def) { return text_width(b->label, -1, FONT_B) + 8 + (def ? 2 * (BV + 1) : 0); }
 
+static void isa_geometry(App *a, Rect P, int bh, int g);
+
 static void layout_small(App *a)
 {
 	int W = a->cv.w, H = a->cv.h, m = 2, bh = 12, fb = font_h(FONT_B), g = 3;
@@ -844,6 +860,7 @@ static void layout_small(App *a)
 
 	layout_kits(a, P, bh, g);
 	layout_board_view(a, P, bh, g);
+	isa_geometry(a, P, bh, g);
 	int y, lw;
 
 	/* Compiler Explorer: the kit an option menu as the console is; the guest's assembly above, the host's under
@@ -896,6 +913,7 @@ static void layout(App *a)
 
 	layout_kits(a, P, bh, 8);
 	layout_board_view(a, P, bh, 8);
+	isa_geometry(a, P, bh, 8);
 
 	/* Compiler Explorer: the kits on the left; on the right the guest's assembly, the host's under it */
 	int ew = P.w / 4 < 300 ? P.w / 4 : 300;
@@ -911,7 +929,7 @@ static void layout(App *a)
 	a->xout.r = frame_inside(a->f_xout);
 
 panes:;
-	Pane *pp[] = {&a->wel, &a->list, &a->comp, &a->log, &a->kits, &a->xout, &a->vfiles, &a->vtext};
+	Pane *pp[] = {&a->wel, &a->list, &a->comp, &a->log, &a->kits, &a->xout, &a->vfiles, &a->vtext, &a->vforms, &a->isalist, &a->toc, &a->itext};
 	for (size_t i = 0; i < sizeof pp / sizeof *pp; i++) {
 		pane_rewrap(pp[i]);
 		pane_clamp(pp[i]);
@@ -1125,6 +1143,8 @@ static void draw_graph_box(Canvas *c, Rect r, Rect view, Rect leg, const Graph *
 	graph_legend(c, leg);
 }
 
+static void draw_isa(App *a);
+
 static void draw_view(App *a)
 {
 	Canvas *c = &a->cv;
@@ -1165,6 +1185,8 @@ static void draw_explore(App *a)
 	draw_button(c, &a->b_refresh, 0);
 	draw_button(c, &a->b_translate, 1);
 }
+
+static const IsaEntry *cur_entry(const App *a);
 
 /* a graph node's tooltip: its kind, and what choosing it does */
 static const char *node_tip(App *a, const Graph *g, Rect view, int panx, int pany, int x, int y)
@@ -1221,6 +1243,39 @@ static const char *hit_tip(App *a, int x, int y)
 		if (draw_is_small())
 			bs[n++] = &a->b_kit;
 	}
+	if (a->tab == TAB_ISA) {
+		int small = draw_is_small(), graph = small ? a->imode == 1 : a->imode == 0;
+		bs[n++] = &a->b_isa, bs[n++] = &a->b_imode;
+		if (small)
+			bs[n++] = &a->b_entry;
+		if (!small || a->imode == 0)
+			for (int i = 0; i < a->nfhit; i++)
+				if (inside(a->fhit[i], x, y)) {
+					const EncPart *p = &a->fpart[i];
+					if (p->name[0])
+						snprintf(a->tipbuf, sizeof a->tipbuf, "field %s: bits %d..%d (%d bits)", p->name, p->hi, p->lo,
+							 p->hi - p->lo + 1);
+					else
+						snprintf(a->tipbuf, sizeof a->tipbuf, "fixed bits %d..%d: %s ('.' and '-' free)", p->hi, p->lo,
+							 p->bits);
+					return a->tipbuf;
+				}
+		if (graph && cur_entry(a) && inside(a->iview, x, y) && !(small && a->imode == 0)) {
+			const char *t = node_tip(a, &a->igraph, a->iview, a->ipanx, a->ipany, x, y);
+			if (t)
+				return t;
+		}
+		if (!small && inside(inner(&a->toc), x, y)) {
+			int row = a->toc.top + (y - inner(&a->toc).y - 2) / line_h(&a->toc);
+			if (row >= 0 && row < a->toc.nrows) {
+				int e = a->tocmap[a->toc.rows[row].line];
+				if (e >= 0 && !a->isa.v[e].enc[0])
+					return a->isa.v[e].unread;
+				if (e >= 0 && a->isa.v[e].doc[0])
+					return a->isa.v[e].doc;
+			}
+		}
+	}
 	if (a->tab == TAB_VIEW) {
 		bs[n++] = &a->b_file, bs[n++] = &a->b_form, bs[n++] = &a->b_vmode, bs[n++] = &a->b_back;
 		if (a->vgraph && a->vform >= 0 && inside(a->gview, x, y)) {
@@ -1271,6 +1326,8 @@ static void draw(App *a)
 		draw_board(a);
 	else if (a->tab == TAB_VIEW)
 		draw_view(a);
+	else if (a->tab == TAB_ISA)
+		draw_isa(a);
 	else
 		draw_explore(a);
 	if (a->popup)
@@ -1519,6 +1576,357 @@ static void describe(App *a)
 		snprintf(a->status, sizeof a->status, "%s is a skeleton: it has no kit yet", mi->name);
 	else
 		snprintf(a->status, sizeof a->status, "Ready to build %s", a->kit);
+}
+
+/* ---- the ISA tab: src/isa/<isa> as isa.c reads it ---- */
+
+static const uint32_t field_col[6] = {0xccccff, 0xccffcc, 0xffcc99, 0xffccff, 0x99ffff, 0xffff99};
+
+/* an encoding's rows: 32 bits a row (one row for a narrower ISA), each this high */
+static int enc_rows(int w) { return w <= 0 ? 1 : (w + 31) / 32; }
+static int enc_row_h(void) { return draw_is_small() ? font_h(FONT_R) + 5 : 2 * font_h(FONT_R) + 12; }
+
+static const IsaEntry *cur_entry(const App *a)
+{
+	return a->ientry >= 0 && a->ientry < a->isa.n ? &a->isa.v[a->ientry] : NULL;
+}
+
+/* the bit diagram of ENC in R, MSB first: a fixed bit by its value, a free one blank, a field one box with its
+   name; on the large screen each part's bit numbers over it. The boxes into fhit for the tooltips */
+static void enc_draw(App *a, Canvas *c, Rect r, const char *enc)
+{
+	EncPart parts[160];
+	int np, w = enc_parse(enc, parts, 160, &np);
+	a->nfhit = 0;
+	if (w <= 0)
+		return;
+	int per = w < 32 ? w : 32, small = draw_is_small(), fh = font_h(FONT_R);
+	int cw = (r.w - 2) / per;
+	if (cw > (small ? 12 : 32))
+		cw = small ? 12 : 32;
+	int x0 = r.x + (r.w - cw * per) / 2, rh = enc_row_h();
+	for (int row = 0; row < enc_rows(w); row++) {
+		int top = w - 1 - row * 32, bot = top - per + 1 < 0 ? 0 : top - per + 1;
+		int y = r.y + row * rh, by = y + (small ? 1 : fh + 3), bh = small ? fh + 3 : fh + 8;
+		for (int i = 0; i < np; i++) {
+			const EncPart *p = &parts[i];
+			int hi = p->hi < top ? p->hi : top, lo = p->lo > bot ? p->lo : bot;
+			if (hi < lo)
+				continue;
+			int px = x0 + (top - hi) * cw, pw = (hi - lo + 1) * cw;
+			if (p->name[0]) {
+				cv_fill(c, px, by, pw, bh, field_col[i % 6]);
+				cv_rect(c, (Rect){px, by, pw - 1, bh - 1}, C_TEXT);
+				int n = (int)strlen(p->name), room = (pw - 2) / font_w(FONT_R);
+				if (n > room)
+					n = room;
+				cv_text(c, px + (pw - text_width(p->name, n, FONT_R)) / 2, by + (bh - fh) / 2, p->name, n, FONT_R,
+					C_TEXT);
+			} else {
+				for (int b = hi; b >= lo; b--) {
+					char ch = p->bits[p->hi - b];
+					int bx = x0 + (top - b) * cw, fixed = ch == '0' || ch == '1';
+					cv_fill(c, bx, by, cw, bh, fixed ? 0xe6e6e6 : 0xffffff);
+					cv_rect(c, (Rect){bx, by, cw - 1, bh - 1}, 0x7c7c7c);
+					if (fixed)
+						cv_text(c, bx + (cw - font_w(FONT_B)) / 2, by + (bh - font_h(FONT_B)) / 2, &ch, 1, FONT_B,
+							C_TEXT);
+				}
+			}
+			if (!small) {
+				char t[8];
+				snprintf(t, sizeof t, "%d", hi);
+				cv_text(c, px + 1, y, t, -1, FONT_R, C_GREY);
+				if (lo == bot && bot == 0) { /* the lowest bit's number at the right end */
+					snprintf(t, sizeof t, "%d", lo);
+					cv_text(c, px + pw - text_width(t, -1, FONT_R) - 1, y, t, -1, FONT_R, C_GREY);
+				}
+			}
+			if (a->nfhit < 160) {
+				a->fhit[a->nfhit] = (Rect){px, by, pw, bh};
+				a->fpart[a->nfhit] = *p;
+				a->fpart[a->nfhit].hi = hi, a->fpart[a->nfhit].lo = lo;
+				a->nfhit++;
+			}
+		}
+	}
+}
+
+/* the ISA tab's places, after its entry changed (an encoding's rows) or the window's size */
+static void isa_geometry(App *a, Rect P, int bh, int g)
+{
+	int small = draw_is_small(), fb = font_h(FONT_B), fh = font_h(FONT_R);
+	int lw = text_width("ISA:", -1, FONT_B) + 6;
+	const IsaEntry *e = cur_entry(a);
+	EncPart tmp[1];
+	int np, w = e && e->enc[0] ? enc_parse(e->enc, tmp, 0, &np) : 32;
+	int ench = enc_rows(w) * enc_row_h() + 2;
+	int mw = text_width("Encoding", -1, FONT_B) + 8 + (small ? 0 : 16);
+	if (small) {
+		int ew = text_width("Ins:", -1, FONT_B) + 6;
+		a->b_isa.r = (Rect){P.x + ew, P.y, P.w - ew, bh};
+		a->isalist.r = (Rect){P.x + ew + BV, P.y + bh, P.w - ew - 2 * BV, P.h - bh - BV};
+		int y2 = P.y + bh + 2;
+		a->b_imode.r = (Rect){P.x + P.w - mw, y2, mw, bh};
+		a->b_entry.r = (Rect){P.x + ew, y2, a->b_imode.r.x - 2 - P.x - ew, bh};
+		a->toc.r = (Rect){P.x + ew + BV, y2 + bh, P.w - ew - 2 * BV, P.y + P.h - y2 - bh - BV};
+		int y3 = y2 + bh + g;
+		a->f_enc = (Rect){P.x, y3, P.w, ench};
+		a->encr = a->f_enc;
+		a->infor = (Rect){P.x, y3 + ench + 2, P.w, P.y + P.h - y3 - ench - 2};
+		a->ibox = (Rect){P.x, y3, P.w, P.y + P.h - y3};
+	} else {
+		a->b_isa.r = (Rect){P.x + lw, P.y, P.w / 2 - lw, bh};
+		a->isalist.r = (Rect){P.x + lw + BV, P.y + bh, P.w / 2 - lw - 2 * BV, P.h - bh - BV};
+		a->b_imode.r = (Rect){P.x + P.w - mw, P.y, mw, bh};
+		int y1 = P.y + bh + g, tw = P.w * 2 / 7 < 330 ? P.w * 2 / 7 : 330;
+		a->f_toc = (Rect){P.x, y1, tw, P.y + P.h - y1};
+		a->toc.r = frame_inside(a->f_toc);
+		int rx = P.x + tw + g, rw = P.x + P.w - rx;
+		a->f_enc = (Rect){rx, y1, rw, fb + ench + 16};
+		a->encr = frame_inside(a->f_enc);
+		a->encr.y += 2;
+		a->infor = (Rect){rx, a->f_enc.y + a->f_enc.h + 4, rw, 3 * (fh + 2)};
+		int by = a->infor.y + a->infor.h + g;
+		a->ibox = (Rect){rx, by, rw, P.y + P.h - by};
+	}
+	a->itext.r = a->ibox;
+	int lh = graph_legend_height(a->ibox.w - 2 * BV - 8);
+	a->iview = (Rect){a->ibox.x + BV, a->ibox.y + BV, a->ibox.w - 2 * BV, a->ibox.h - 2 * BV - lh - (small ? 3 : 8)};
+	a->ilegend = (Rect){a->ibox.x + BV + 4, a->iview.y + a->iview.h + (small ? 2 : 4), a->ibox.w - 2 * BV - 8, lh};
+	pane_rewrap(&a->toc);
+	pane_clamp(&a->toc);
+	pane_rewrap(&a->itext);
+	pane_clamp(&a->itext);
+}
+
+static void isa_relayout(App *a)
+{
+	int small = draw_is_small(), bh = small ? 12 : font_h(FONT_R) + 12, g = small ? 3 : 8;
+	Rect P = small ? (Rect){a->page.x + 3, a->page.y + 3, a->page.w - 6, a->page.h - 6}
+		       : (Rect){a->page.x + 10, a->page.y + 10, a->page.w - 20, a->page.h - 20};
+	isa_geometry(a, P, bh, g);
+}
+
+/* entry I of the ISA chosen: its encoding, its behaviour's graph (the definition, its options closed) and text */
+static void isa_entry(App *a, int i)
+{
+	if (i < 0 || i >= a->isa.n)
+		i = -1;
+	a->ientry = i;
+	a->toc.sel = -1;
+	for (int k = 0; k < a->toc.n; k++)
+		if (a->tocmap[k] == i && i >= 0)
+			a->toc.sel = k;
+	pane_clear(&a->itext);
+	a->itext.hl = 2;
+	const IsaEntry *e = cur_entry(a);
+	if (!e) {
+		snprintf(a->entry_label, sizeof a->entry_label, "(none)");
+		a->igraph.n = 0;
+		isa_relayout(a);
+		return;
+	}
+	snprintf(a->entry_label, sizeof a->entry_label, "%s%s", e->name, e->enc[0] ? "" : " (unread)");
+	const char *t = sx_text(a->isa.sx[e->file]);
+	int b = e->form->off;
+	while (b > 0 && t[b - 1] != '\n')
+		b--;
+	char line[4096];
+	int k = 0;
+	for (int p = b; p <= e->form->end; p++) {
+		if (p == e->form->end || t[p] == '\n' || k == (int)sizeof line - 1) {
+			line[k] = 0;
+			pane_add(&a->itext, line, C_TEXT, FONT_R);
+			k = 0;
+			if (p == e->form->end)
+				break;
+			continue;
+		}
+		line[k++] = t[p] == '\t' ? ' ' : t[p];
+	}
+	a->itext.top = 0;
+	isa_relayout(a);
+	graph_for(&a->igraph, e->form, a->iview, &a->ipanx, &a->ipany);
+	/* the options and the arguments before the behaviour closed: the body is what it does */
+	if (a->igraph.n) {
+		const GNode *r = &a->igraph.v[0];
+		for (int c = 0; c < r->nkids && c + 1 < e->body; c++) {
+			GNode *q = &a->igraph.v[r->kid0 + c];
+			if (q->nkids)
+				q->closed = 1;
+			if (q->kind == G_CALL && c > 0) /* (w) of (defa64w base (w) ...): the definer's argument, data */
+				q->kind = G_LIST;
+		}
+		graph_layout(&a->igraph);
+		a->ipany = a->igraph.v[0].y - a->iview.h / 3;
+		pan_clamp(&a->igraph, a->iview, &a->ipanx, &a->ipany);
+	}
+}
+
+/* ISA I of src/isa read, its contents listed */
+static void isa_choose(App *a, int i)
+{
+	if (i < 0 || i >= a->nisas)
+		return;
+	isa_free(&a->isa);
+	a->isacur = a->isalist.sel = i;
+	isa_load(a->src.buf, a->isanames[i], &a->isa);
+	Isa *s = &a->isa;
+	snprintf(a->isa_label, sizeof a->isa_label, "%s - %s", s->name, s->title);
+	snprintf(a->isatip, sizeof a->isatip, "%s: %d entries, %d encodings read%s%s. %s", s->title, s->n, s->nread,
+		 s->unread[0] ? "; unread: " : "", s->unread, s->notes);
+	pane_clear(&a->toc);
+	free(a->tocmap);
+	a->tocmap = xmalloc((size_t)(3 * s->n + 4) * sizeof *a->tocmap);
+	int lastf = -1;
+	char lasts[96] = "";
+	if (!s->n) {
+		a->tocmap[a->toc.n] = -1;
+		pane_add(&a->toc, "(unread)", C_ERROR, FONT_B);
+		a->tocmap[a->toc.n] = -1;
+		pane_add(&a->toc, s->unread, C_GREY, FONT_R);
+	}
+	int first = -1;
+	for (int k = 0; k < s->n; k++) {
+		const IsaEntry *e = &s->v[k];
+		if (e->file != lastf) {
+			a->tocmap[a->toc.n] = -1;
+			pane_add(&a->toc, s->files[e->file] + 4, C_TEXT, FONT_B); /* the path under isa/ */
+			lastf = e->file;
+			lasts[0] = 0;
+		}
+		if (e->section[0] && strcmp(e->section, lasts)) {
+			char l[128];
+			snprintf(l, sizeof l, " %s", e->section);
+			a->tocmap[a->toc.n] = -1;
+			pane_add(&a->toc, l, C_STATUS, FONT_R);
+			snprintf(lasts, sizeof lasts, "%s", e->section);
+		}
+		char l[128];
+		snprintf(l, sizeof l, "   %s%s", e->name, e->enc[0] ? "" : "  (unread)");
+		a->tocmap[a->toc.n] = k;
+		pane_add(&a->toc, l, e->enc[0] ? C_TEXT : C_GREY, FONT_R);
+		if (first < 0 && e->enc[0])
+			first = k;
+	}
+	a->toc.top = 0;
+	isa_entry(a, first >= 0 ? first : s->n ? 0 : -1);
+}
+
+static char macro_src[PATH_MAX];
+static int tree_macro(const char *name) { return sx_is_macro(macro_src, name); }
+
+static void isa_init(App *a)
+{
+	snprintf(macro_src, sizeof macro_src, "%s", a->src.buf);
+	graph_macro_test(tree_macro);
+	free(a->isanames);
+	a->nisas = isa_names(a->src.buf, &a->isanames);
+	pane_clear(&a->isalist);
+	for (int i = 0; i < a->nisas; i++)
+		pane_add(&a->isalist, a->isanames[i], C_TEXT, FONT_R);
+	a->isacur = -1;
+	snprintf(a->isa_label, sizeof a->isa_label, "(no ISAs)");
+}
+
+/* the ISA's entry for NAME, or the first; the ISA NAME read when it is not */
+static void isa_show(App *a, const char *isa, const char *insn)
+{
+	for (int i = 0; isa && i < a->nisas; i++)
+		if (!strcmp(a->isanames[i], isa))
+			isa_choose(a, i);
+	if (a->isacur < 0 && a->nisas)
+		isa_choose(a, 0);
+	for (int k = 0; insn && k < a->isa.n; k++)
+		if (!strcasecmp(a->isa.v[k].name, insn)) {
+			isa_entry(a, k);
+			int r = 0;
+			while (r < a->toc.nrows && a->toc.rows[r].line < a->toc.sel)
+				r++;
+			a->toc.top = r - visible(&a->toc) / 3;
+			pane_clamp(&a->toc);
+			break;
+		}
+}
+
+static void draw_isa(App *a)
+{
+	Canvas *c = &a->cv;
+	int small = draw_is_small(), fh = font_h(FONT_R);
+	if (a->isacur < 0 && a->nisas)
+		isa_choose(a, 0);
+	a->b_isa.enabled = a->nisas > 0;
+	draw_label(c, a->b_isa.r, small ? "Ins:" : "ISA:");
+	if (small)
+		cv_text(c, a->b_isa.r.x - text_width("Ins:", -1, FONT_B) - 4, a->b_isa.r.y + 2, "ISA:", -1, FONT_B, C_TEXT);
+	draw_option(c, &a->b_isa);
+	const IsaEntry *e = cur_entry(a);
+	a->b_imode.enabled = e != NULL;
+	a->b_imode.label = small ? (a->imode == 0 ? "Graph" : a->imode == 1 ? "Text" : "Bits")
+				 : (a->imode == 0 ? "Text" : "Graph");
+	draw_button(c, &a->b_imode, 0);
+	if (!small) {
+		char n[160];
+		snprintf(n, sizeof n, "%d entries, %d read", a->isa.n, a->isa.nread);
+		int x = a->b_isa.r.x + a->b_isa.r.w + 12;
+		cv_clip(c, (Rect){x, a->b_isa.r.y, a->b_imode.r.x - 8 - x, a->b_isa.r.h});
+		cv_text(c, x, a->b_isa.r.y + (a->b_isa.r.h - fh) / 2, n, -1, FONT_R, a->isa.nread ? C_TEXT : C_ERROR);
+		cv_noclip(c);
+		cv_frame(c, a->f_toc, "Contents");
+		draw_pane(c, &a->toc, 1);
+		cv_frame(c, a->f_enc, "Encoding");
+	} else {
+		a->b_entry.enabled = a->isa.n > 0;
+		cv_text(c, a->b_isa.r.x - text_width("Ins:", -1, FONT_B) - 4, a->b_entry.r.y + 2, "Ins:", -1, FONT_B, C_TEXT);
+		draw_option(c, &a->b_entry);
+	}
+	int show_enc = !small || a->imode == 0;
+	if (show_enc) {
+		if (e && e->enc[0])
+			enc_draw(a, c, a->encr, e->enc);
+		else {
+			a->nfhit = 0;
+			const char *why = e ? e->unread : a->isa.unread;
+			cv_clip(c, a->encr);
+			cv_text(c, a->encr.x + 4, a->encr.y + 2, "unread:", -1, FONT_B, C_ERROR);
+			cv_text(c, a->encr.x + 4 + text_width("unread: ", -1, FONT_B), a->encr.y + 2, why, -1, FONT_R, C_ERROR);
+			cv_noclip(c);
+		}
+		/* what it is: its definer and its place, its doc, its models or why it is unread */
+		Rect r = a->infor;
+		cv_clip(c, r);
+		if (e) {
+			char l1[512], l2[512];
+			snprintf(l1, sizeof l1, "%s (%s) src/%s:%d", e->name, e->definer, a->isa.files[e->file], e->line);
+			snprintf(l2, sizeof l2, "%s%s%s", e->doc, e->doc[0] && e->models[0] ? "  " : "", e->models[0] ? e->models : "");
+			int y = r.y;
+			cv_text(c, r.x, y, l1, -1, FONT_B, C_TEXT);
+			y += fh + 2;
+			if (l2[0])
+				cv_text(c, r.x, y, l2, -1, FONT_R, C_TEXT), y += fh + 2;
+			if (e->nenc > 1) {
+				char l3[96];
+				snprintf(l3, sizeof l3, "the table has %d encodings of this name (by model): the last one shown",
+					 e->nenc);
+				cv_text(c, r.x, y, l3, -1, FONT_R, C_GREY);
+			} else if (!e->enc[0]) {
+				cv_text(c, r.x, y, e->unread, -1, FONT_R, C_ERROR);
+			}
+		} else {
+			cv_text(c, r.x, r.y, a->isa.notes, -1, FONT_R, C_TEXT);
+		}
+		cv_noclip(c);
+	}
+	if (!e)
+		return;
+	int graph = small ? a->imode == 1 : a->imode == 0;
+	if (small && a->imode == 0)
+		return;
+	if (graph)
+		draw_graph_box(c, a->ibox, a->iview, a->ilegend, &a->igraph, a->ipanx, a->ipany);
+	else
+		draw_pane(c, &a->itext, 1);
 }
 
 /* ---- the kits already built: kit.* in SRC/build-kit/<console>.<mode>, kit and kit.* in CMake's SRC/build* ---- */
@@ -2058,6 +2466,13 @@ static void app_init(App *a, const char *self, const char *src, const char *mach
 	a->b_form.label = a->form_label;
 	a->b_form.tip = "The form chosen: one of the file's top-level forms (also: choose a line of the text)";
 	a->b_vmode.tip = "Show the chosen form as text, or as a graph (choose a symbol to go to its definition)";
+	a->isalist.list = a->toc.list = 1;
+	a->ientry = a->isacur = -1;
+	a->b_isa.label = a->isa_label;
+	a->b_isa.tip = a->isatip;
+	a->b_entry.label = a->entry_label;
+	a->b_entry.tip = "The entry: one of the ISA's instructions, from its contents";
+	a->b_imode.tip = "Show the entry's behaviour as a graph or as its text (on the small screen: its encoding too)";
 	a->b_back.label = "Back";
 	a->b_back.tip = "Back to where the last definition was followed from";
 	a->b_build.label = "Build";
@@ -2096,6 +2511,7 @@ static void app_init(App *a, const char *self, const char *src, const char *mach
 				describe(a);
 			}
 	}
+	isa_init(a);
 	ed_set(&a->ed, a->kitsel >= 0 ? sample_for(a->kitmach[a->kitsel]) : sample_for(""));
 	explore_choose(a, a->kitsel);
 	if (a->kitsel < 0)
@@ -2159,6 +2575,12 @@ static int pane_press(App *a, Pane *p, int x, int y)
 				viewer_open(a, a->vpaths[p->rows[row].line]);
 			else if (p == &a->vforms)
 				viewer_form(a, p->rows[row].line);
+			else if (p == &a->isalist)
+				isa_choose(a, p->rows[row].line);
+			else if (p == &a->toc) {
+				if (a->tocmap[p->rows[row].line] >= 0)
+					isa_entry(a, a->tocmap[p->rows[row].line]);
+			}
 			else
 				explore_choose(a, p->rows[row].line);
 		}
@@ -2187,7 +2609,8 @@ static int shown(const App *a, const Pane *p)
 {
 	if (a->popup)
 		return p == a->popup;
-	if (p == &a->list || p == &a->vfiles || p == &a->vforms || (p == &a->kits && draw_is_small()))
+	if (p == &a->list || p == &a->vfiles || p == &a->vforms || p == &a->isalist ||
+	    ((p == &a->kits || p == &a->toc) && draw_is_small()))
 		return 0;
 	return p == &a->comp ? a->view == SUB_DESC : p == &a->log ? a->view == SUB_LOG : 1;
 }
@@ -2202,6 +2625,19 @@ static void wheel(App *a, int x, int y, int d)
 			pp[i]->follow = pp[i] == &a->log && pp[i]->top >= pp[i]->nrows - visible(pp[i]);
 			pane_clamp(pp[i]);
 		}
+	if (a->tab == TAB_ISA && !a->popup) {
+		int small = draw_is_small(), graph = small ? a->imode == 1 : a->imode == 0;
+		if (!small && inside(a->toc.r, x, y)) {
+			a->toc.top += d * 3;
+			pane_clamp(&a->toc);
+		} else if (graph && inside(a->iview, x, y)) {
+			a->ipany += d * 3 * (font_h(FONT_R) + 8);
+			pan_clamp(&a->igraph, a->iview, &a->ipanx, &a->ipany);
+		} else if (inside(a->itext.r, x, y)) {
+			a->itext.top += d * 3;
+			pane_clamp(&a->itext);
+		}
+	}
 	if (a->tab == TAB_VIEW && a->vgraph && !a->popup && inside(a->gview, x, y)) {
 		a->pany += d * 3 * (font_h(FONT_R) + 8);
 		pan_clamp(&a->graph, a->gview, &a->panx, &a->pany);
@@ -2356,6 +2792,18 @@ static void press(App *a, int x, int y)
 				viewer_open(a, a->parts.v[i].file);
 				return;
 			}
+	} else if (a->tab == TAB_ISA) {
+		int small = draw_is_small();
+		if (button_press(a, &a->b_isa, x, y) || button_press(a, &a->b_imode, x, y) ||
+		    (small && button_press(a, &a->b_entry, x, y)))
+			return;
+		if (!small && pane_press(a, &a->toc, x, y))
+			return;
+		int graph = small ? a->imode == 1 : a->imode == 0, text = small ? a->imode == 2 : a->imode == 1;
+		if (graph && cur_entry(a) && inside(a->iview, x, y))
+			graph_press(a, &a->igraph, a->iview, &a->ipanx, &a->ipany, x, y);
+		else if (text && cur_entry(a))
+			pane_press(a, &a->itext, x, y);
 	} else if (a->tab == TAB_VIEW) {
 		if (button_press(a, &a->b_file, x, y) || button_press(a, &a->b_form, x, y) ||
 		    button_press(a, &a->b_vmode, x, y) || button_press(a, &a->b_back, x, y))
@@ -2419,9 +2867,17 @@ static void release(App *a, int x, int y)
 		a->vgraph = !a->vgraph && a->vform >= 0;
 	} else if (b == &a->b_back) {
 		viewer_back(a);
-	} else if (b == &a->b_console || b == &a->b_kit || b == &a->b_file || b == &a->b_form) {
+	} else if (b == &a->b_imode) {
+		a->imode = (a->imode + 1) % (draw_is_small() ? 3 : 2);
+	} else if (b == &a->b_console || b == &a->b_kit || b == &a->b_file || b == &a->b_form || b == &a->b_isa ||
+		   b == &a->b_entry) {
 		/* the list pops up with the choice in sight */
-		Pane *p = b == &a->b_console ? &a->list : b == &a->b_kit ? &a->kits : b == &a->b_file ? &a->vfiles : &a->vforms;
+		Pane *p = b == &a->b_console ? &a->list
+			: b == &a->b_kit     ? &a->kits
+			: b == &a->b_file    ? &a->vfiles
+			: b == &a->b_form    ? &a->vforms
+			: b == &a->b_isa     ? &a->isalist
+					     : &a->toc;
 		a->popup = p;
 		p->top = p->sel - visible(p) / 2;
 		pane_clamp(p);
@@ -2446,7 +2902,19 @@ static void key(App *a, int ks, const char *text, int n)
 			choose(a, a->cur + (ks == K_UP ? -1 : 1));
 		else if (a->tab == TAB_EXPLORE && (ks == K_UP || ks == K_DOWN))
 			explore_choose(a, a->kitsel + (ks == K_UP ? -1 : 1));
-		else if (a->tab == TAB_VIEW && a->vgraph && (ks == K_UP || ks == K_DOWN || ks == K_LEFT || ks == K_RIGHT ||
+		else if (a->tab == TAB_ISA && (ks == K_UP || ks == K_DOWN) && a->isa.n) {
+			/* the next or the last entry */
+			int i = a->ientry + (ks == K_UP ? -1 : 1);
+			if (i >= 0 && i < a->isa.n) {
+				isa_entry(a, i);
+				int r = 0;
+				while (r < a->toc.nrows && a->toc.rows[r].line < a->toc.sel)
+					r++;
+				if (r < a->toc.top || r >= a->toc.top + visible(&a->toc))
+					a->toc.top = r - visible(&a->toc) / 2;
+				pane_clamp(&a->toc);
+			}
+		} else if (a->tab == TAB_VIEW && a->vgraph && (ks == K_UP || ks == K_DOWN || ks == K_LEFT || ks == K_RIGHT ||
 							     ks == K_PGUP || ks == K_PGDN)) {
 			int st = font_h(FONT_R) * 3;
 			a->panx += ks == K_LEFT ? -st : ks == K_RIGHT ? st : 0;
@@ -2686,7 +3154,7 @@ static int shot(App *a, const char *path, const char *logfile, int w, int h, int
 	}
 	if (popup && tab != TAB_WELCOME && tab != TAB_BOARD) {
 		/* the option menu pressed: the list it pops up */
-		Button *b = tab == TAB_KITS ? &a->b_console : tab == TAB_VIEW ? &a->b_file : &a->b_kit;
+		Button *b = tab == TAB_KITS ? &a->b_console : tab == TAB_VIEW ? &a->b_file : tab == TAB_ISA ? &a->b_isa : &a->b_kit;
 		a->pressed = b;
 		release(a, b->r.x, b->r.y);
 	}
@@ -2732,7 +3200,8 @@ int main(int argc, char **argv)
 	int jobs = 0, cfg = 0, list = 0, desc = 0, build = 0, w = 1100, h = 760, ndefs = 0, tab = 0, translate = 0;
 	double angle = 0.6;
 	int vga = 0, popup = 0, sub = -1, tipx = -1, tipy = -1;
-	const char *openp = NULL, *formp = NULL;
+	const char *openp = NULL, *formp = NULL, *isalist = NULL, *isap = NULL, *insnp = NULL;
+	int imode = -1;
 	int graph = 0, nclick = 0, clicks[16];
 	const char *kitarg = NULL;
 	const char **defs = calloc((size_t)argc + 1, sizeof *defs);
@@ -2761,6 +3230,8 @@ int main(int argc, char **argv)
 			cfg = 1;
 		} else if (!strcmp(s, "--list")) {
 			list = 1;
+		} else if (!strcmp(s, "--isa-list") && more) {
+			isalist = argv[++i];
 		} else if ((!strcmp(s, "--build") || !strcmp(s, "--describe")) && more) {
 			*(s[2] == 'b' ? &build : &desc) = 1;
 			machine = argv[++i];
@@ -2777,7 +3248,8 @@ int main(int argc, char **argv)
 			tab = !strcmp(t, "kits") ? TAB_KITS
 			    : !strcmp(t, "board") ? TAB_BOARD
 			    : !strcmp(t, "explore") ? TAB_EXPLORE
-			    : !strcmp(t, "view") ? TAB_VIEW : TAB_WELCOME;
+			    : !strcmp(t, "view") ? TAB_VIEW
+			    : !strcmp(t, "isa") ? TAB_ISA : TAB_WELCOME;
 		} else if (!strcmp(s, "--translate")) {
 			translate = 1;
 		} else if (!strcmp(s, "--kit") && more) {
@@ -2793,6 +3265,12 @@ int main(int argc, char **argv)
 			sub = !strcmp(t, "config") ? SUB_CONF : !strcmp(t, "log") ? SUB_LOG : SUB_DESC;
 		} else if (!strcmp(s, "--open") && more) {
 			openp = argv[++i];
+		} else if (!strcmp(s, "--isa") && more) {
+			isap = argv[++i];
+		} else if (!strcmp(s, "--insn") && more) {
+			insnp = argv[++i];
+		} else if (!strcmp(s, "--imode") && more) {
+			imode = atoi(argv[++i]);
 		} else if (!strcmp(s, "--form") && more) {
 			formp = argv[++i];
 		} else if (!strcmp(s, "--click") && more) {
@@ -2835,6 +3313,27 @@ int main(int argc, char **argv)
 				srcbuf);
 			return 1;
 		}
+	}
+	if (isalist) {
+		/* the ISA tab's reading, as text: each ISA, its entries and how many are read; or one ISA's entries */
+		char(*names)[32];
+		int n = isa_names(srcbuf, &names);
+		for (int i = 0; i < n; i++) {
+			if (strcmp(isalist, "all") && strcmp(isalist, names[i]))
+				continue;
+			Isa isa;
+			isa_load(srcbuf, names[i], &isa);
+			printf("%-8s %5d entries %5d read  %s\n", names[i], isa.n, isa.nread, isa.unread);
+			if (strcmp(isalist, "all")) {
+				printf("  %s\n", isa.notes);
+				for (int k = 0; k < isa.n; k++)
+					printf("  %s %s:%d [%s] %s%s\n", isa.v[k].name, isa.files[isa.v[k].file], isa.v[k].line,
+					       isa.v[k].section, isa.v[k].enc[0] ? isa.v[k].enc : "UNREAD: ", isa.v[k].unread);
+			}
+			isa_free(&isa);
+		}
+		free(names);
+		return 0;
 	}
 	if (list) {
 		MachInfo *ms;
@@ -2891,8 +3390,12 @@ int main(int argc, char **argv)
 			explore_choose(a, i);
 	if (sub >= 0)
 		a->view = sub;
-	if (openp || formp || graph)
+	if (openp || formp || graph || isap || insnp || tab == TAB_ISA)
 		canvas_size(a, w, h); /* the Viewer's graph is made for its room */
+	if (isap || insnp || tab == TAB_ISA)
+		isa_show(a, isap, insnp);
+	if (imode >= 0)
+		a->imode = imode;
 	if (openp)
 		viewer_open(a, openp);
 	if (formp) {

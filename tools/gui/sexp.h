@@ -54,4 +54,7 @@ void sx_name(const Sx *x, char *buf, size_t size);
    src/, or NULL), else in NEAR's folder, else the first. 0 when there is none */
 int sx_find_def(const char *src, const char *name, const char *near, char *file, size_t fsize, int *line);
 
+/* whether NAME is defined by a DEFMACRO (or a DEFINE-...-MACRO) in the tree (the same index) */
+int sx_is_macro(const char *src, const char *name);
+
 #endif

@@ -44,8 +44,14 @@ static const char *const specials[] = {
 	"destructuring-bind", "declare", "assert", "check-type", "handler-case", "handler-bind", "ignore-errors",
 	"in-package", "rotatef", "shiftf", "nth-value", "time", "trace", "step", "declaim", "proclaim", NULL};
 
+static int (*macro_test)(const char *name);
+
+void graph_macro_test(int (*is_macro)(const char *name)) { macro_test = is_macro; }
+
 static int is_special(const char *h)
 {
+	if (macro_test && macro_test(h))
+		return 1;
 	if (!strncmp(h, "def", 3) || !strncmp(h, "with-", 5))
 		return 1;
 	for (int i = 0; specials[i]; i++)

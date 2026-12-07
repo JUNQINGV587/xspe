@@ -437,6 +437,7 @@ typedef struct {
 	char *name; /* lower case, no package */
 	int file;   /* in files */
 	int line;
+	int macro;  /* defined by defmacro (or define-modify-macro, define-symbol-macro...) */
 } Def;
 
 static struct {
@@ -448,7 +449,7 @@ static struct {
 	int done;
 } defs;
 
-static void def_add(const char *name, size_t n, int file, int line)
+static void def_add(const char *name, size_t n, int file, int line, int macro)
 {
 	if (defs.n == defs.cap) {
 		defs.cap = defs.cap ? 2 * defs.cap : 4096;
@@ -458,7 +459,7 @@ static void def_add(const char *name, size_t n, int file, int line)
 	for (size_t i = 0; i < n; i++)
 		s[i] = (char)tolower((unsigned char)name[i]);
 	s[n] = 0;
-	defs.v[defs.n++] = (Def){s, file, line};
+	defs.v[defs.n++] = (Def){s, file, line, macro};
 }
 
 static void def_scan_file(const char *path, const char *rel)
@@ -481,9 +482,12 @@ static void def_scan_file(const char *path, const char *rel)
 			s++;
 		if (s[0] != '(' || strncasecmp(s + 1, "def", 3))
 			continue;
+		const char *dh = s + 1;
 		s += 4;
 		while (*s && !isspace((unsigned char)*s) && *s != '(' && *s != ')')
 			s++;
+		int macro = (s - dh == 8 && !strncasecmp(dh, "defmacro", 8)) ||
+			    (s - dh > 12 && !strncasecmp(s - 5, "macro", 5) && !strncasecmp(dh, "define-", 7));
 		while (*s == ' ' || *s == '\t')
 			s++;
 		if (*s == '(') /* (defun (setf foo) ...), (defstruct (foo ...)) */
@@ -500,7 +504,7 @@ static void def_scan_file(const char *path, const char *rel)
 		if (c)
 			b = c + 1;
 		if (s > b)
-			def_add(b, (size_t)(s - b), fi, ln);
+			def_add(b, (size_t)(s - b), fi, ln, macro);
 	}
 	fclose(f);
 }
@@ -527,7 +531,7 @@ static void def_scan_dir(const char *dir, const char *rel)
 	closedir(d);
 }
 
-int sx_find_def(const char *src, const char *name, const char *near, char *file, size_t fsize, int *line)
+static void def_index(const char *src)
 {
 	if (!defs.done || strcmp(defs.src, src)) {
 		for (int i = 0; i < defs.n; i++)
@@ -541,6 +545,25 @@ int sx_find_def(const char *src, const char *name, const char *near, char *file,
 		def_scan_dir(dir, "");
 		defs.done = 1;
 	}
+}
+
+int sx_is_macro(const char *src, const char *name)
+{
+	def_index(src);
+	char want[256];
+	const char *c = strrchr(name, ':');
+	snprintf(want, sizeof want, "%s", c ? c + 1 : name);
+	for (char *q = want; *q; q++)
+		*q = (char)tolower((unsigned char)*q);
+	for (int i = 0; i < defs.n; i++)
+		if (defs.v[i].macro && !strcmp(defs.v[i].name, want))
+			return 1;
+	return 0;
+}
+
+int sx_find_def(const char *src, const char *name, const char *near, char *file, size_t fsize, int *line)
+{
+	def_index(src);
 	char want[256];
 	const char *c = strrchr(name, ':');
 	snprintf(want, sizeof want, "%s", c ? c + 1 : name);

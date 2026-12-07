@@ -8,8 +8,8 @@ CC = cc
 CFLAGS = -std=c99 -O2 -g -Wall -Wextra -Wno-unused-parameter
 X11INC = -I/usr/local/include -I/usr/X11R6/include -I/opt/X11/include
 X11LIB = -L/usr/local/lib -L/usr/X11R6/lib -L/opt/X11/lib -lX11
-OBJS = gui.o build.o cmk.o draw.o mach.o rx.o voyager.o asmhl.o board.o sexp.o lgraph.o xwin.o
-SRCS = gui.c build.c cmk.c draw.c mach.c rx.c voyager.c asmhl.c board.c sexp.c lgraph.c
+OBJS = gui.o build.o cmk.o draw.o mach.o rx.o voyager.o asmhl.o board.o sexp.o lgraph.o isa.o xwin.o
+SRCS = gui.c build.c cmk.c draw.c mach.c rx.c voyager.c asmhl.c board.c sexp.c lgraph.c isa.c
 DOSSRCS = $(SRCS) vga.c spawn.c
 DJGPP = i586-pc-msdosdjgpp-gcc
 FONTDIR = /usr/local/share/fonts/misc
@@ -19,7 +19,7 @@ all: gui
 gui: $(OBJS)
 	$(CC) $(CFLAGS) -o gui $(OBJS) $(X11LIB) -lm
 
-gui.o: gui.c port.h build.h cmk.h draw.h mach.h asmhl.h voyager.h plat.h board.h sexp.h lgraph.h
+gui.o: gui.c port.h build.h cmk.h draw.h mach.h asmhl.h voyager.h plat.h board.h sexp.h lgraph.h isa.h
 	$(CC) $(CFLAGS) -DGUI_SRC=\"`cd ../.. && pwd`\" -c gui.c
 build.o: build.c port.h build.h cmk.h mach.h
 	$(CC) $(CFLAGS) -DGUI_SRC=\"`cd ../.. && pwd`\" -c build.c
@@ -39,6 +39,8 @@ board.o: board.c port.h board.h draw.h mach.h
 	$(CC) $(CFLAGS) -c board.c
 sexp.o: sexp.c port.h sexp.h cmk.h
 	$(CC) $(CFLAGS) -c sexp.c
+isa.o: isa.c port.h isa.h sexp.h cmk.h
+	$(CC) $(CFLAGS) -c isa.c
 lgraph.o: lgraph.c port.h lgraph.h sexp.h draw.h cmk.h
 	$(CC) $(CFLAGS) -c lgraph.c
 xwin.o: xwin.c port.h plat.h draw.h
@@ -46,7 +48,7 @@ xwin.o: xwin.c port.h plat.h draw.h
 
 dos: gui.exe
 
-gui.exe: $(DOSSRCS) spawn.h port.h plat.h build.h cmk.h draw.h font.h mach.h asmhl.h voyager.h rx.h board.h sexp.h lgraph.h
+gui.exe: $(DOSSRCS) spawn.h port.h plat.h build.h cmk.h draw.h font.h mach.h asmhl.h voyager.h rx.h board.h sexp.h lgraph.h isa.h
 	$(DJGPP) $(CFLAGS) -march=i486 -o gui.exe $(DOSSRCS) -lm
 
 fontgen: fontgen.c
