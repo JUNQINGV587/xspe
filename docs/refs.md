@@ -597,14 +597,33 @@ they belong to.
   `gen60.xml` (`4127ddbb1f8058d5c6f53970b43ceb98717692307b0340bda4d599e1bd02cb14`),
   `gen50.xml` (`f7b1c545de67614c4618c0c57dd0e6719c143791cecc28bf5664149daca11792`),
   `gen45.xml` (`e7e975c492d8f3361067fbcfecc4622dce32ea9f6a080df0f85537d2ee4846a3`),
-  `gen40.xml` (`e88bd89eece2329a62ed7084688c0c666189b9619654c776d51654d73d06490c`):
+  `gen40.xml` (`e88bd89eece2329a62ed7084688c0c666189b9619654c776d51654d73d06490c`),
+  each a generation of its own too, and `xe2.xml`
+  (`c5de8470028ea9ff9c2aed14e1478968a34d99dba70729d9b140b9426e84949d`),
+  `xe3.xml` (`2df89e27f6faea50d1100b059cf8d0203eb9a6b42a4a06e2914062052a7e4282`),
+  `xe3p.xml` (`707cba63f310648047bd669f41111a9c38b9554477f7f5bad34e32c52c4f3b84`)
+  with the ray-tracing files `gen125_rt.xml`
+  (`448070796f6800b8e519cbfb005b69a5ecaa3aca6f85edfbac7bf7b86cae643a`),
+  `xe2_rt.xml` (`a01f8bb6781eda4148f1eb80c59083cbd479390e79068614724a0b077d8f0960`),
+  `xe3_rt.xml` (`3b9caa4e61a95775f055c997ee505cc5cb15a4e8ea74840ab16b20fcba02a586`),
+  `xe3p_rt.xml` (`db4dcfe07815ada9c72383c930c954076484e769204b378efa9b5eda5884a618`):
+  every generation `genxml/meson.build` lists, gen 4 to Xe3P;
   the command streamer's commands, the MMIO registers, the enums and
   structs (gen/structs.lisp, gen/cmds.lisp, gen/mmio.lisp);
   `src/intel/compiler/gen/pre_xe.json` (`e74631fcd6764dde4e00a85784181066a0889da661280d431b6f200cc8b33e7e`)
   and `xe.json` (`ef42a05098abc24c08645c53b809f4766b64a10a819f280f4c1fd21379631d9b`),
   the EU instruction encodings, and `gen_opcodes.py`
   (`b3038ac290cbcbe442a2764781153e2fb65a22346cce4747778578b8297f7df5`),
-  the EU opcodes (gen/eu.lisp). Read for facts, MIT:
+  the EU opcodes (gen/eu.lisp); for gens 4 to 8, the elk compiler's
+  `src/intel/compiler/elk/elk_inst.h`
+  (`e7faba57779229e2cfe4fe797214ab0df69adf59a29f1fc63151fd59a79fb2f2`: each
+  field's bits per generation, the F, F8, FF, FC, FJ and ELK_IA*_ADDR_IMM
+  macro calls) and `elk_eu.c`
+  (`5cfbe4364196e5acb3a18178a6d06d746d30b39cbf96575c404b562080b921f4`:
+  `opcode_descs`, each opcode's number and generations), with
+  `src/intel/compiler/intel_gfx_ver_enum.h`
+  (`6e1537076afdf9775dc23d0121357d749d431b762134b3d80a6d05411b96b0fe`:
+  the generations' bits, GFX_LT, GFX_GE, GFX_LE). Read for facts, MIT:
   `genxml/intel_genxml.py` (`871ae67b17be04cb02097d4c383c599a1780239872356fb0d44a6711ec9206d5`:
   how an import merges, what `exclude` drops), `genxml/gen_pack_header.py`
   (`d5779e280803d57be23be2aa9f3fd1905ef0f15f25acdb814da839561fb77d28`) and
@@ -620,15 +639,24 @@ they belong to.
   encoding each graphics version takes, the first range the most
   significant), `dev/intel_device_info.c`
   (`c956caa42c2d04d226bc6b4a5c5229d80a6b8041fb9e228c9f179dbcbf7c349e`: CFL
-  GT2's and TGL GT2's properties, src/isa/i915/model/),
+  GT2's and TGL GT2's properties; every model's .ver and .verx10; the PAT
+  index of a write-combined buffer, `.writecombining`, of TGL, MTL, LNL, PTL
+  and NVL-P: src/isa/i915/model/),
   `include/pci_ids/iris_pci_ids.h`
   (`669679146f55bd9143d7334bd310f21cf222967d7a76082825dfe48cfd13db2d`:
   `CHIPSET(0x3e98, cfl_gt2, "CFL GT2", "Intel(R) UHD Graphics 630")`,
-  `CHIPSET(0x9a49, tgl_gt2, "TGL GT2", "Intel(R) Iris(R) Xe Graphics")`),
+  `CHIPSET(0x9a49, tgl_gt2, "TGL GT2", "Intel(R) Iris(R) Xe Graphics")`,
+  and the models' ids from gen 8 on: 0x1616 bdw_gt2, 0x8a52 icl_gt2, 0x7d40
+  mtl_u, 0x64a0 lnl, 0xb080 ptl, 0xd750 nvl_p, the last FORCE_PROBE) and
+  `include/pci_ids/crocus_pci_ids.h`
+  (`403b0aba8533e423b6ec2beb6c65a593db1ea4f31f16b4dcd1f543a8df0e95ff`: the
+  models' ids of gens 4 to 7.5, 0x29a2 i965, 0x2e22 g4x, 0x0042 ilk, 0x0126
+  snb_gt2, 0x0162 ivb_gt2, 0x0412 hsw_gt2),
   `include/drm-uapi/i915_drm.h`
   (`318982ea3189b54886d3f67de0c07742cd39297c3c1d0497f0a40f446b5f4aa4`) and
-  `drm.h` (`1617ef3ed0c0ceb7c1d37f828d529306478313c4363c0d6d597e11503e025f07`):
-  the i915 driver's interface, src/isa/i915/kmd.lisp, against which
+  `drm.h` (`1617ef3ed0c0ceb7c1d37f828d529306478313c4363c0d6d597e11503e025f07`)
+  and `xe_drm.h` (`21478fad4b2465c2c6f208336adde8efdaa104763c41c7bcf1cd426e72c2e7b8`):
+  the i915 and xe drivers' interfaces, src/isa/i915/kmd.lisp, against which
   tests/isa/i915/kmdlayout.lisp checks every size, offset, request number
   and constant.
 - **[LINUXIOC]** Linux 6.12, `include/uapi/asm-generic/ioctl.h` (tag `v6.12`,
