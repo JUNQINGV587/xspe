@@ -27,7 +27,7 @@
     #:+x87-c0+ #:+x87-c1+ #:+x87-c2+ #:+x87-c3+ #:+x87-b+ #:+x87-indefinite+ #:+x87-indefinite64+
     #:+x87-indefinite32+
     ;; the operand classes of a form (defx86.lisp)
-    #:gpr #:vec #:imm #:rel #:mem #:one #:sreg #:fpr #:mm)
+    #:gpr #:vec #:imm #:rel #:mem #:one #:sreg #:port #:fpr #:mm)
   (:export
     ;; the state (state.lisp)
     #:i386 #:make-i386 #:i386-gprs #:i386-xmm #:i386-eflags #:i386-mxcsr #:i386-fcw #:i386-fsw #:i386-ftw
@@ -47,4 +47,7 @@
     #:i386-bus-write8 #:i386-bus-write16 #:i386-bus-write32 #:i386-bus-write64 #:i386-bus-write128
     ;; the guest role (guest.lisp)
     #:i386-step #:i386-say-form #:i386-cache-flush #:*i386-last-form*
-    #:+i386-ok+ #:+i386-fault+ #:+i386-undecoded+ #:+i386-unread+ #:+i386-hireg+ #:+i386-absent+))
+    #:+i386-ok+ #:+i386-fault+ #:+i386-undecoded+ #:+i386-unread+ #:+i386-hireg+ #:+i386-absent+
+    #:+i386-port+
+    ;; the I/O address space (state.lisp): the hooks a machine defines again
+    #:i386-port-in #:i386-port-out #:*i386-port-refused*))

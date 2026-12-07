@@ -51,7 +51,13 @@ whose override is the 64-bit part: CALL, RET, JMP, PUSHF, POPF, MOVS, STOS,
 LODS, SCAS, CMPS (the 32-bit near branches, the 32-bit pushes and pops, the
 string instructions at ESI and EDI). Two pages have an override only here:
 LAHF and SAHF, whose 32-bit case names the flags in words
-(`EFLAGS(SF:ZF:0:AF:0:PF:1:CF)`), written as their bits. The 16-bit near branches and
+(`EFLAGS(SF:ZF:0:AF:0:PF:1:CF)`), written as their bits; IN and OUT, their
+case at CPL <= IOPL (the guest keeps no CPL, IOPL or TSS, so the I/O
+permission bits and their #GP(0) are not modelled). Their port (DX or an
+imm8) is defx86's `port` class: `i386-port-in` and `i386-port-out`
+(state.lisp), which a machine defines again; without one the port is
+refused by name (`*i386-port-refused*`, the stop `+i386-port+`). INS and
+OUTS stay unread. The 16-bit near branches and
 PUSHF/POPF (66H) stay unread. Regenerate with
 `cmake --build build --target i386-regen` (`-DXSPE_REGEN=ON`); the test
 `i386_regen` requires identical files.

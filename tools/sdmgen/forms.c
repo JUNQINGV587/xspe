@@ -212,6 +212,13 @@ static int operand(Form* f, const char* s, Opnd* o, const char** why) {
     char* end;
     memset(o, 0, sizeof *o);
     snprintf(o->text, sizeof o->text, "%s", s);
+    /* IN and OUT's port (Vol. 2A, IN; Vol. 2B, OUT): DX or a byte immediate, a number in the I/O address space
+       (Vol. 1, 20.3), which the machine's port space answers (defx86's port class); its width the access's, the
+       other operand's (forms below). 64-bit mode's are not modelled */
+    if (sd_mode == 32 && (!strcmp(f->mnem, "IN") || !strcmp(f->mnem, "OUT"))) {
+        if (!strcmp(s, "DX")) return o->cls = CL_PORT, o->role = R_FIXED, o->fixed = 2, o->regonly = 1, 1;
+        if (!strcmp(s, "imm8")) return o->cls = CL_PORT, o->role = R_IMM, 1;
+    }
     for (k = 0; f64[k]; ++k) {
         int w = !strcmp(s, f64[k]) ? 64 : !strcmp(s, f32[k]) ? 32 : !strcmp(s, f16[k]) ? 16 : !strcmp(s, f8[k]) ? 8 : 0;
         if (w) {
@@ -536,7 +543,7 @@ static void forms_of(const Page* p, Forms* out) {
             Opnd* o = &f.op[k];
             if (enc) {
                 int role = role_of(enc->op[k + skipcol], &o->read, &o->write);
-                if (o->role != R_FIXED && o->role != R_MOFFS) o->role = role;
+                if (o->role != R_FIXED && o->role != R_MOFFS && o->cls != CL_PORT) o->role = role;
                 /* L-49: a register the column names with no access, first ('I | AL/AX/EAX/RAX | imm8/16/32' of
                    ADD, AND, SUB, ...): the destination, read and written (CMP and TEST only read it, and their
                    Operation doesn't assign it) */
@@ -564,10 +571,19 @@ static void forms_of(const Page* p, Forms* out) {
                     o->role = other_memory || !regs_before ? R_REG : R_RM;
             }
         }
+        /* IN and OUT: the port read (IN) or written (OUT), the register the other way; the port's width the
+           register's, the size of the access (the opcode's for 8 bits, else the operand size) */
+        for (k = 0; k < n; ++k) {
+            Opnd* o = &f.op[k];
+            if (o->cls != CL_PORT) continue;
+            o->read = !strcmp(f.mnem, "IN"), o->write = !o->read;
+            o->width = f.op[1 - k].width;
+            f.op[1 - k].read = o->write, f.op[1 - k].write = o->read;
+        }
         /* roles against the operands */
         for (k = 0; k < n && !why; ++k) {
             Opnd* o = &f.op[k];
-            if (o->role == R_FIXED && o->cls != CL_ONE && !(o->cls == CL_GPR || o->cls == CL_VEC))
+            if (o->role == R_FIXED && o->cls != CL_ONE && !(o->cls == CL_GPR || o->cls == CL_VEC || o->cls == CL_PORT))
                 why = "an operand of the encoding table it can't place";
             if (o->role == R_RM && f.modrm < 0 && !f.plus_r) f.modrm = 0; /* SETcc's rows (E-16) */
             if ((o->role == R_REG && f.modrm != 8) || (o->role == R_VVVV && !f.vex) ||

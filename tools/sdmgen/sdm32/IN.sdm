@@ -1,0 +1,7 @@
+# IN—Input From Port -- override
+# 32-bit mode (sdmgen --mode 32): the Operation's ELSE case, 'Real Mode or Protected Mode with CPL ≤ IOPL'. The
+# i386 guest keeps no CPL, IOPL, VM or TSS (state.lisp), so the THEN case (CPL > IOPL: the TSS's I/O permission
+# bits, #GP(0)) is not modelled: the program is taken to run at CPL ≤ IOPL (the Xbox's code runs at CPL 0). The
+# port is the machine's (I386-PORT-IN, state.lisp).
+@operation
+DEST := SRC; (* Read from selected I/O port *)

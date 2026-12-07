@@ -87,6 +87,25 @@
 ;; the segment registers (ES CS SS DS FS GS: 0..5) as MOV r/m16, Sreg and MOV Sreg, r/m16 see them: a flat
 ;; program's selectors are not modelled (a selector reads 0, a load changes nothing); a machine defines
 ;; them again when its software reads real selectors
+;; the I/O address space ([SDM] Vol. 1, 20.3: 65536 8-bit ports; IN and OUT's port, DX or an imm8):
+;; W bits (8, 16, 32) at PORT, from and to the machine's devices. A machine defines I386-PORT-IN and
+;; I386-PORT-OUT again; these refuse the port by its name: the access is noted in *I386-PORT-REFUSED*
+;; (1 + the port + W << 16 + 1 << 24 for OUT), and the step stops with +I386-PORT+ before the
+;; instruction's end (guest.lisp)
+(declaim (type u32 *i386-port-refused*))
+(defparameter *i386-port-refused* 0)
+(declaim (notinline i386-port-in i386-port-out))
+(defun i386-port-in (cpu w port)
+  (declare (type i386 cpu) (type u8 w) (type u32 port) (ignorable cpu))
+  (setq *i386-port-refused* (+ 1 port (ash w 16)))
+  0)
+(defun i386-port-out (cpu w port v)
+  (declare (type i386 cpu) (type u8 w) (type u32 port v) (ignorable cpu v))
+  (setq *i386-port-refused* (+ 1 port (ash w 16) (ash 1 24)))
+  nil)
+(defmacro x86-port-in (cpu w port) `(i386-port-in ,cpu ,w ,port))
+(defmacro x86-port-out (cpu w port v) `(i386-port-out ,cpu ,w ,port ,v))
+
 (declaim (notinline x86-sreg x86-set-sreg))
 (defun x86-sreg (cpu n)
   (declare (type i386 cpu) (type u8 n) (ignorable cpu n))

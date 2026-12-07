@@ -2025,19 +2025,34 @@
     (setq pf (undefined 1) af (undefined 1) zf (undefined 1) sf (undefined 1))))
 
 (defx86 in.al.imm8 "E4 ib"
-  ((dest :fixed gpr 8 :r :fixed 0) (src :imm imm 8 :r))
+  ((dest :fixed gpr 8 :w :fixed 0) (src :imm port 8 :r))
   (:asm "IN AL, imm8") (:page "IN") (:opsize 8)
-  (:unread "a condition in words: Any I / O Permission Bit for I / O port being accessed = 1"))
+  (setq dest src))
 
 (defx86 in.ax.imm8 "E5 ib"
-  ((dest :fixed gpr 16 :r :fixed 0) (src :imm imm 8 :r :sext 16))
+  ((dest :fixed gpr 16 :w :fixed 0) (src :imm port 16 :r))
   (:asm "IN AX, imm8") (:page "IN") (:opsize 16)
-  (:unread "a condition in words: Any I / O Permission Bit for I / O port being accessed = 1"))
+  (setq dest src))
 
 (defx86 in.eax.imm8 "E5 ib"
-  ((dest :fixed gpr 32 :r :fixed 0) (src :imm imm 8 :r :sext 32))
+  ((dest :fixed gpr 32 :w :fixed 0) (src :imm port 32 :r))
   (:asm "IN EAX, imm8") (:page "IN") (:opsize 32)
-  (:unread "a condition in words: Any I / O Permission Bit for I / O port being accessed = 1"))
+  (setq dest src))
+
+(defx86 in.al.dx "EC"
+  ((dest :fixed gpr 8 :w :fixed 0) (src :fixed port 8 :r :fixed 2))
+  (:asm "IN AL,DX") (:page "IN") (:opsize 8)
+  (setq dest src))
+
+(defx86 in.ax.dx "ED"
+  ((dest :fixed gpr 16 :w :fixed 0) (src :fixed port 16 :r :fixed 2))
+  (:asm "IN AX,DX") (:page "IN") (:opsize 16)
+  (setq dest src))
+
+(defx86 in.eax.dx "ED"
+  ((dest :fixed gpr 32 :w :fixed 0) (src :fixed port 32 :r :fixed 2))
+  (:asm "IN EAX,DX") (:page "IN") (:opsize 32)
+  (setq dest src))
 
 (defx86 inc.r/m8 "FE /0"
   ((dest :rm gpr 8 :rw :mem 8))
@@ -3530,19 +3545,34 @@
   (setq af (undefined 1)))
 
 (defx86 out.imm8.al "E6 ib"
-  ((dest :imm imm 8 :r) (src :fixed gpr 8 :r :fixed 0))
+  ((dest :imm port 8 :w) (src :fixed gpr 8 :r :fixed 0))
   (:asm "OUT imm8, AL") (:page "OUT") (:opsize 8)
-  (:unread "a condition in words: Any I / O Permission Bit for I / O port being accessed = 1"))
+  (setq dest src))
 
 (defx86 out.imm8.ax "E7 ib"
-  ((dest :imm imm 8 :r :sext 16) (src :fixed gpr 16 :r :fixed 0))
+  ((dest :imm port 16 :w) (src :fixed gpr 16 :r :fixed 0))
   (:asm "OUT imm8, AX") (:page "OUT") (:opsize 16)
-  (:unread "a condition in words: Any I / O Permission Bit for I / O port being accessed = 1"))
+  (setq dest src))
 
 (defx86 out.imm8.eax "E7 ib"
-  ((dest :imm imm 8 :r :sext 32) (src :fixed gpr 32 :r :fixed 0))
+  ((dest :imm port 32 :w) (src :fixed gpr 32 :r :fixed 0))
   (:asm "OUT imm8, EAX") (:page "OUT") (:opsize 32)
-  (:unread "a condition in words: Any I / O Permission Bit for I / O port being accessed = 1"))
+  (setq dest src))
+
+(defx86 out.dx.al "EE"
+  ((dest :fixed port 8 :w :fixed 2) (src :fixed gpr 8 :r :fixed 0))
+  (:asm "OUT DX, AL") (:page "OUT") (:opsize 8)
+  (setq dest src))
+
+(defx86 out.dx.ax "EF"
+  ((dest :fixed port 16 :w :fixed 2) (src :fixed gpr 16 :r :fixed 0))
+  (:asm "OUT DX, AX") (:page "OUT") (:opsize 16)
+  (setq dest src))
+
+(defx86 out.dx.eax "EF"
+  ((dest :fixed port 32 :w :fixed 2) (src :fixed gpr 32 :r :fixed 0))
+  (:asm "OUT DX, EAX") (:page "OUT") (:opsize 32)
+  (setq dest src))
 
 (defx86 outsb "6E"
   ()
@@ -6551,4 +6581,4 @@
   (:asm "PREFETCHWT1 m8") (:page "PREFETCHWT1") (:opsize 32) (:cpuid :prefetchwt1)
   (:unread "a statement: PREFETCH ( mem , Level , State ) Prefetches a byte memory location pointed by ' mem ' into the cache level specified by ' Level '"))
 
-;;; 738 forms: 579 with semantics, 159 unread
+;;; 744 forms: 591 with semantics, 153 unread

@@ -38,7 +38,7 @@ static void lstr(Buf* b, const char* s) {
 }
 
 static const char* const k_role[] = {"none", ":reg", ":rm", ":vvvv", ":imm", ":opreg", ":fixed", ":is4", ":moffs"};
-static const char* const k_cls[] = {"nil", "gpr", "vec", "imm", "rel", "mem", "one", "sreg"};
+static const char* const k_cls[] = {"nil", "gpr", "vec", "imm", "rel", "mem", "one", "sreg", "port"};
 
 /* (:cpuid :avx2) from "AVX2", "AVX GFNI", "BMI1": the words of capitals, digits and '_' */
 static void features(Buf* b, const char* s) {

@@ -296,6 +296,10 @@
           (gpr `(wrap ,width (reg gpr ,n)))
           (vec `(,(x86-mode-sym mode "X86-VREG") cpu ,n ,width))
           (sreg `(,(x86-mode-sym mode "X86-SREG") cpu ,n))
+          ;; IN's port: WIDTH bits from the machine's port space at DX or the immediate (OUT's is not read)
+          (port (if (eq access :w)
+                    0
+                    `(,(x86-mode-sym mode "X86-PORT-IN") cpu ,width ,(if (eq role :fixed) `(wrap 16 (reg gpr ,n)) n))))
           (mem `(,(x86-mode-sym mode "X86-MEM") cpu ,width))
           (fpr n)
           (mm `(,(x86-mode-sym mode "X86-MMREG") cpu ,n))
@@ -319,6 +323,7 @@
           (gpr `(set-reg-ext gpr ,n ,width ,name ,(if (>= width 32) :zero :keep)))
           (vec `(,(x86-mode-sym mode "X86-SET-VREG") cpu ,n ,width ,name ,vex))
           (sreg `(,(x86-mode-sym mode "X86-SET-SREG") cpu ,n ,name))
+          (port `(,(x86-mode-sym mode "X86-PORT-OUT") cpu ,width ,(if (eq role :fixed) `(wrap 16 (reg gpr ,n)) n) ,name))
           (mem `(,(x86-mode-sym mode "X86-SET-MEM") cpu ,width ,name))
           (mm `(,(x86-mode-sym mode "X86-SET-MMREG") cpu ,n ,name))
           ((imm rel one fpr) (error "a write to the immediate or x87 register number ~S" name))))))))

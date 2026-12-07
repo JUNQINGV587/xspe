@@ -1,2 +1,3 @@
-model i686: 26 checks, 0 failed
+  stopped 6 at 4600 on in.al.imm8
+model i686: 32 checks, 0 failed
 [exit 0]

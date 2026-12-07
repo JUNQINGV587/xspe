@@ -23,7 +23,8 @@
 ;;;; kind; #UD for a form the model hasn't), +I386-UNDECODED+ (no form has the
 ;;;; bytes), +I386-UNREAD+ (the form's Operation isn't read: *I386-LAST-FORM*
 ;;;; says which), +I386-HIREG+ (AH..BH and the same register otherwise in one
-;;;; instruction), +I386-ABSENT+ is not returned (#UD is a fault).
+;;;; instruction), +I386-ABSENT+ is not returned (#UD is a fault), +I386-PORT+
+;;;; (IN or OUT at a port the machine refuses: *I386-PORT-REFUSED*, state.lisp).
 
 (in-package :isa.i386)
 
@@ -33,6 +34,7 @@
 (defconstant +i386-unread+ 3)
 (defconstant +i386-hireg+ 4)
 (defconstant +i386-absent+ 5)
+(defconstant +i386-port+ 6)
 
 (declaim (type (signed-byte 32) *i386-last-form*))
 (defparameter *i386-last-form* -1)
@@ -315,6 +317,7 @@
                    ;; a form the model hasn't: #UD, as the processor raises it
                    ((= st 2) (setf (i386-fault cpu) 7) +i386-fault+)
                    ((/= (i386-fault cpu) 0) +i386-fault+)
+                   ((/= *i386-port-refused* 0) +i386-port+)
                    (t (setf (i386-eip cpu) (i386-neip cpu)) +i386-ok+)))))))
 
 ;; (i386-say-form form): print form FORM's name (for a stop's report)
