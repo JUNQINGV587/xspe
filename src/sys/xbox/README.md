@@ -23,12 +23,16 @@ checked against a source are marked *(unverified)* where they are used.
   write of DMA_PUT, PFIFO or PGRAPH and at each vblank, PCRTC's vblank, and the GPU's line on
   interrupt level 3 ([NXDK] pbkit.c), whose connected routine the kernel runs (`obj.lisp`). The
   presenter is not connected yet: clears, draws and flips are counted in the summary only.
-- Mafia: 623371 instructions and 4464 kernel calls; it selects its cache partition (Partition5,
+- Mafia: 3925576 instructions and 4778 kernel calls; it selects its cache partition (Partition5,
   the table in the config area), formats it (the controls of the volume, its sectors dropped),
-  makes Z:, and stops in the CPU at `LAHF` (0013F3C2h), whose Operation `src/isa/i386` does not
-  read yet. Its XAPI reads the kernel's image header at 80010000h (the `INIT`
-  section): that view is RAM again (no paging), physical 10000h holds the XBE, so the 3 reads
-  past it reach nothing and the program goes on without the section.
+  makes Z:, starts its second thread (its TLS below its stack's base, `thread.lisp`), touches the
+  NV2A's PRMCIO and PVIDEO (not described, counted), and stops in the CPU at `OUT DX, AL`
+  (00288730h, D3D, port 80C0h: the ACPI block's GPIO, [XEMU] `hw/xbox/acpi_xbox.c`): the
+  i386 description refuses a port in DX ("an I/O port", `tools/sdmgen/forms.c`). It asks for
+  the non-volatile setting FFh (XC_MAX_OS, [NXDK] `xboxkrnl.h`), which is not described.
+  Its XAPI reads the kernel's image header at 80010000h (the `INIT` section): that view is RAM
+  again (no paging), physical 10000h holds the XBE, so the read past it reaches nothing and the
+  program goes on without the section.
 
 ## Files
 
@@ -82,8 +86,9 @@ Each kernel call is logged by name at `--log 3`; the summary counts the calls by
 
 ## What remains, in order
 
-1. In `src/isa/i386` (not this area): the forms that Mafia meets (the x87's transcendentals
-   are refused by name).
+1. In `src/isa/i386` (not this area): the forms that Mafia meets: now port I/O (IN/OUT with
+   a port in DX, and a machine hook for the port space; the x87's transcendentals are refused
+   by name).
 2. The NV2A's events (clears, draws, flips) to the presenter (`src/present`).
 3. The kernel calls that Mafia still refuses, in the order it calls them; APCs; shared interrupt levels.
 4. The APU, the USB pads (XInput through XAPI's hooks or the OHCI), the EEPROM settings as a file.

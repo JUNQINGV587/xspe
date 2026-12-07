@@ -2525,7 +2525,8 @@ code is never translated or copied. Cite the file and the commit.
   Read for facts only, for src/isa/nv2a: the MMIO blocks and their registers, the DMA pusher's
   header forms and errors, RAMHT's hash and entries, the DMA objects in RAMIN, the Kelvin
   methods' effects, the transform program's field layout, the register combiners' input
-  mappings, output mappings and final combiner.
+  mappings, output mappings and final combiner. `hw/xbox/acpi_xbox.c` (GPL-2.0-or-later, facts
+  only): the ACPI block's GPIO registers at C0h of its I/O base (26 of them), for src/sys/xbox.
 - **[NV2AVSH]** nv2a_vsh_cpu, https://github.com/xemu-project/nv2a_vsh_cpu, commit
   `1115255708c10c4841b65dcd2223262e7a316598` (2025-03-03), public domain (the Unlicense):
   `src/nv2a_vsh_cpu.c` (each MAC and ILU operation as the hardware computes it: products that
