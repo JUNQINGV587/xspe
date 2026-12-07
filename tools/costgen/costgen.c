@@ -464,6 +464,18 @@ static const struct {
 	{"mpsad", {XC_VMPSAD}},
 };
 
+/*
+ * Classes a kind prices without their entries in its median: one only some
+ * of the cores' tables carry (VTERNLOG is AVX-512's, in five of the eight),
+ * which would move the price of the kind every core has.
+ */
+static const struct {
+	const char *kind;
+	int cls;
+} cpu_kinds_also[] = {
+	{"valu", XC_VTERNLOG},				/* three-input logic */
+};
+
 /* the cores the generic model is the median of: ucas's, not its x86-64-vN
  * levels (each the worst of three of these, so not data of its own) */
 static const int generic_cores[] = {
@@ -519,6 +531,11 @@ write_generic_cpu(const char *dir)
 			fputc(' ', f);
 			lkey(f, xc_enum[cpu_kinds[k].cls[j]]);
 		}
+		for (j = 0; j < (int)(sizeof cpu_kinds_also / sizeof cpu_kinds_also[0]); j++)
+			if (!strcmp(cpu_kinds_also[j].kind, cpu_kinds[k].kind)) {
+				fputc(' ', f);
+				lkey(f, xc_enum[cpu_kinds_also[j].cls]);
+			}
 		fputc(')', f);
 	}
 	fprintf(f, "))\n  :rows\n  (");
