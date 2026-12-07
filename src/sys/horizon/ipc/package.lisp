@@ -23,7 +23,7 @@
     #:*ipc-todo* #:*ipc-unknown*
     ;; a request (hipc.lisp, cmif.lisp): what a service's body reads and writes
     #:ipc-request #:+msg-size+ #:+process-id+ #:*rq-tipc* #:*rq-raw* #:*rq-raw-size* #:*rq-ncopy* #:*rq-nbuf*
-    #:buf-a #:buf-b #:buf-w #:buf-x #:buf-c #:raw-read #:out-put #:ipc-say-once #:ipc-bad-request
+    #:buf-a #:buf-b #:buf-w #:buf-x #:buf-c #:raw-read #:out-put #:*rp-size* #:ipc-say-once #:ipc-bad-request
     ;; the interfaces (iface.lisp, gen/ifaces.lisp, dispatch.lisp)
     #:defipc-interface #:defservice #:iface-of #:service-iface #:iface-say-name #:+iface-count+
     ;; a service's other names and the fallbacks of its interfaces (iface.lisp, cmif.lisp)

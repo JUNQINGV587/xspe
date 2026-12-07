@@ -1,0 +1,114 @@
+ConnectToNamedPort "sm:": 0, handle 8000
+sm GetServiceHandle bsd:u: 0
+
+---- the registration
+RegisterClient: 0 00000000
+ok: errno 0
+RegisterClientOunce: 0 00000000
+ok: errno 0
+
+---- the sockets
+Socket(AF_INET, SOCK_STREAM): 0 00000000 00000000 00000000
+ok: descriptor 0, the lowest free
+Socket(AF_INET, SOCK_RAW, TCP): 0 FFFFFFFF 00000016 00000006
+ok: bsd:u has no raw TCP sockets: EINVAL
+Socket(AF_INET, SOCK_RAW, 0): 0 FFFFFFFF 00000016 00000000
+ok: nor raw sockets of protocol 0 (Amberlith's bsd-local): EINVAL
+Socket(AF_INET, SOCK_SEQPACKET): 0 FFFFFFFF 00000016 00000000
+ok: nor seqpacket sockets: EINVAL
+Socket(AF_INET, SOCK_RAW, ICMP): 0 00000001 00000000 00000001
+ok: raw ICMP is allowed (Eden)
+Socket(AF_UNIX, SOCK_STREAM): 0 FFFFFFFF 00000061 00000000
+ok: an unknown family: EAFNOSUPPORT
+Socket(AF_INET, SOCK_STREAM, UDP): 0 FFFFFFFF 0000005D 00000011
+ok: UDP on a stream: EPROTONOSUPPORT
+Socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK): 0 00000002 00000000 00000000
+ok: after the others
+Fcntl F_GETFL: 0 00000800 00000000 00000000
+ok: Fcntl F_GETFL: O_NONBLOCK as the SDK reads it
+Fcntl F_SETFL: 0 00000000 00000000 00000000
+Fcntl F_GETFL: 0 00000000 00000000 00000000
+ok: Fcntl F_SETFL 0, then F_GETFL
+Fcntl 99: 0 FFFFFFFF 00000016 00000000
+ok: Fcntl of another command: EINVAL
+
+---- bind and the names
+Bind: 0 00000000 00000000 0000000D
+ok: Bind to 127.0.0.1, port 0
+Bind again: 0 FFFFFFFF 00000016 0000000D
+ok: a second Bind: EINVAL
+GetSockName: 0 00000000 00000000 00000010
+ok: GetSockName: 16 bytes
+ok: the length 16
+ok: 16, AF_INET, a port of the kit's (49152), 127.0.0.1
+GetSockName, 8 bytes: 0 00000000 00000000 00000008
+ok: GetSockName into 8 bytes
+ok: the address cut, and the length cut: 8, the byte after it as it was
+GetPeerName: 0 FFFFFFFF 0000006B 00000000
+ok: GetPeerName with no peer: ENOTCONN
+Bind 8.8.8.8: 0 FFFFFFFF 00000063 0000000D
+ok: Bind to an address the console does not have: EADDRNOTAVAIL
+Bind, 4 bytes: 0 FFFFFFFF 00000016 0000000D
+ok: Bind with 4 bytes: EINVAL
+Listen: 0 00000000 00000000 DEADBEEF
+ok: Listen
+GetSockOpt SO_ACCEPTCONN: 0 00000000 00000000 00000004
+ok: SO_ACCEPTCONN reads 1
+Accept: 0 FFFFFFFF 0000000B 00000000
+ok: Accept: no client comes, EAGAIN
+
+---- the timeouts and the options
+Socket(AF_INET, SOCK_DGRAM): 0 00000003 00000000 00000000
+SetSockOpt SO_RCVTIMEO: 0 00000000 00000000 00000015
+ok: SO_RCVTIMEO {0, 250000}
+GetSockOpt SO_RCVTIMEO: 0 00000000 00000000 00000010
+ok: read back, a timeval of 16 bytes
+SetSockOpt SO_RCVTIMEO {0, 1000000}: 0 FFFFFFFF 00000021 00000015
+ok: a tv_usec of a second: EDOM, as a BSD stack answers
+SetSockOpt SO_SNDTIMEO {-1, 0}: 0 FFFFFFFF 00000021 00000015
+ok: a tv_sec before zero: EDOM
+SetSockOpt SO_RCVTIMEO, 4 bytes: 0 FFFFFFFF 00000016 00000015
+ok: a timeout shorter than a timeval: EINVAL
+SetSockOpt SO_REUSEADDR: 0 00000000 00000000 00000015
+ok: SO_REUSEADDR
+SetSockOpt SO_NN_SHUTDOWN_EXEMPT: 0 00000000 00000000 00000015
+ok: Horizon's SO_NN_SHUTDOWN_EXEMPT: accepted
+SetSockOpt SO_BROADCAST, 2 bytes: 0 FFFFFFFF 00000016 00000015
+ok: an int option of 2 bytes: EINVAL
+GetSockOpt SO_TYPE: 0 00000000 00000000 00000004
+ok: SO_TYPE: SOCK_DGRAM
+GetSockOpt SO_ERROR: 0 00000000 00000000 00000004
+ok: SO_ERROR: 0
+GetSockOpt 0x7777: 0 FFFFFFFF 0000005C 00000000
+ok: an option Horizon does not have: ENOPROTOOPT
+
+---- what goes out and comes in
+Send: 0 FFFFFFFF 00000059 0000000A
+ok: Send with no peer: EDESTADDRREQ
+SendTo 8.8.8.8: 0 FFFFFFFF 00000065 06101100
+ok: SendTo off the console: ENETUNREACH
+SendTo 127.0.0.1: 0 00000001 00000000 06101100
+ok: SendTo loopback: sent
+Recv: 0 FFFFFFFF 0000000B 00000008
+ok: Recv: nothing comes, EAGAIN
+Connect 8.8.8.8: 0 FFFFFFFF 00000065 0000000E
+ok: Connect a stream off the console: ENETUNREACH
+Recv, stream: 0 FFFFFFFF 0000006B 00000008
+ok: Recv on a stream not connected: ENOTCONN
+Close: 0 00000000 00000000 DEADBEEF
+ok: Close
+Close again: 0 FFFFFFFF 00000009 DEADBEEF
+ok: Close again: EBADF
+DuplicateSocket: 0 FFFFFFFF 00000016 00000000
+ok: DuplicateSocket on bsd:u: EINVAL
+bsd: [not implemented] cmd 99 -> EOPNOTSUPP
+command 99: 0 FFFFFFFF 0000005F DEADBEEF
+ok: a command bsd does not have: -1, EOPNOTSUPP
+
+---- bsd:s
+sm GetServiceHandle bsd:s: 0
+Socket(AF_INET, SOCK_RAW, 0): 0 00000000 00000000 00000000
+ok: a raw socket of protocol 0
+DuplicateSocket: 0 00000001 00000000 00000000
+ok: its descriptors are its own: 0 again, and DuplicateSocket gives 1
+[exit 0]

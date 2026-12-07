@@ -18,6 +18,7 @@
   (nvdrv-reset)
   (gsv-reset)
   (vi-reset)
+  (bsd-reset)
   nil)
 
 (defun services-tick (now)
@@ -32,4 +33,5 @@
   (declare (type u32 o))
   (fsp-obj-freed o)
   (am-obj-freed o)
+  (bsd-obj-freed o)
   nil)

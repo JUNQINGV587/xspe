@@ -4,7 +4,7 @@
 ;;;;
 ;;;; From ScarletNX's .swipc files ([SCARLETNX]), under its src/ (nx/...), and the
 ;;;; copies of them that xspe keeps, under xspe's src/ (sys/...):
-;;;;   nx/hle/services/types.swipc nx/hle/services/sm.swipc nx/hle/services/set.swipc sys/horizon/service/fs.swipc sys/horizon/service/time.swipc sys/horizon/service/pl.swipc sys/horizon/service/acc.swipc sys/horizon/service/vi.swipc sys/horizon/service/am.swipc sys/horizon/service/hid.swipc sys/horizon/service/nvdrv.swipc sys/horizon/service/native_video.swipc sys/horizon/service/gsv.swipc
+;;;;   nx/hle/services/types.swipc nx/hle/services/sm.swipc nx/hle/services/set.swipc sys/horizon/service/fs.swipc sys/horizon/service/time.swipc sys/horizon/service/pl.swipc sys/horizon/service/acc.swipc sys/horizon/service/vi.swipc sys/horizon/service/am.swipc sys/horizon/service/hid.swipc sys/horizon/service/nvdrv.swipc sys/horizon/service/native_video.swipc sys/horizon/service/gsv.swipc sys/horizon/service/bsd.swipc
 ;;;; Made again with the target horizon_ipc_gen (XSPE_SCARLETNX_DIR); the test
 ;;;; horizon_ipc_regen (XSPE_REGEN) checks this file against a fresh run.
 ;;;; src/sys/horizon/ipc/iface.lisp reads the forms.
@@ -4001,3 +4001,270 @@
     :args (
      (request "request" :in :bytes :size 8 :align 1 :offset 0 :tipc-offset 0)
      (rate "rate" :out :int :size 8 :signed 0 :offset 0)))))
+
+(defipc-interface "nn::socket::sf::IClient"
+  :services (("bsd:u" #x753A647362) ("bsd:a" #x613A647362) ("bsd:s" #x733A647362))
+  :fallback "bsd_unknown"
+  :commands
+  ((0 register-client "RegisterClient" :stub 0 :unsorted 0
+    :pid 1 :na 0 :nb 0 :nx 0 :ncopy 1 :in-objs 0 :in-size 48 :tipc-in-size 40 :out-size 4
+    :args (
+     (config "config" :in :bytes :size 32 :align 4 :offset 0 :tipc-offset 0 :type "nn::socket::sf::LibraryConfigData")
+     (pid "pid" :in :pid :size 8 :offset 32)
+     (transfer-memory-size "transfer_memory_size" :in :int :size 8 :signed 0 :offset 40 :tipc-offset 32)
+     (transfer-memory "transfer_memory" :in :handle :move 0 :index 0)
+     (bsd-errno "bsd_errno" :out :int :size 4 :signed 0 :offset 0)))
+   (1 start-monitoring "StartMonitoring" :stub 1 :unsorted 0
+    :pid 1 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 0 :out-size 0
+    :args (
+     (pid "pid" :in :pid :size 8 :offset 0)))
+   (2 socket "Socket" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 12 :tipc-in-size 12 :out-size 8
+    :args (
+     (domain "domain" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (type "type" :in :int :size 4 :signed 1 :offset 4 :tipc-offset 4)
+     (protocol "protocol" :in :int :size 4 :signed 1 :offset 8 :tipc-offset 8)
+     (ret "ret" :out :int :size 4 :signed 1 :offset 0)
+     (bsd-errno "bsd_errno" :out :int :size 4 :signed 0 :offset 4)))
+   (3 socket-exempt "SocketExempt" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 12 :tipc-in-size 12 :out-size 8
+    :args (
+     (domain "domain" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (type "type" :in :int :size 4 :signed 1 :offset 4 :tipc-offset 4)
+     (protocol "protocol" :in :int :size 4 :signed 1 :offset 8 :tipc-offset 8)
+     (ret "ret" :out :int :size 4 :signed 1 :offset 0)
+     (bsd-errno "bsd_errno" :out :int :size 4 :signed 0 :offset 4)))
+   (4 open "Open" :stub 0 :unsorted 0
+    :pid 0 :na 1 :nb 0 :nx 1 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 8
+    :args (
+     (flags "flags" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (path "path" :in :buffer :list :auto-in :index 0 :index2 0 :attr #x21 :fixed-size #x0 :element 1)
+     (ret "ret" :out :int :size 4 :signed 1 :offset 0)
+     (bsd-errno "bsd_errno" :out :int :size 4 :signed 0 :offset 4)))
+   (5 select "Select" :stub 0 :unsorted 0
+    :pid 0 :na 3 :nb 3 :nx 3 :ncopy 0 :in-objs 0 :in-size 32 :tipc-in-size 32 :out-size 8
+    :args (
+     (nfds "nfds" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (timeout "timeout" :in :bytes :size 24 :align 8 :offset 8 :tipc-offset 8 :type "nn::socket::sf::SelectTimeval")
+     (readfds-in "readfds_in" :in :buffer :list :auto-in :index 0 :index2 0 :attr #x21 :fixed-size #x0 :element 1)
+     (writefds-in "writefds_in" :in :buffer :list :auto-in :index 1 :index2 1 :attr #x21 :fixed-size #x0 :element 1)
+     (errorfds-in "errorfds_in" :in :buffer :list :auto-in :index 2 :index2 2 :attr #x21 :fixed-size #x0 :element 1)
+     (readfds-out "readfds_out" :in :buffer :list :auto-out :index 0 :index2 0 :attr #x22 :fixed-size #x0 :element 1)
+     (writefds-out "writefds_out" :in :buffer :list :auto-out :index 1 :index2 1 :attr #x22 :fixed-size #x0 :element 1)
+     (errorfds-out "errorfds_out" :in :buffer :list :auto-out :index 2 :index2 2 :attr #x22 :fixed-size #x0 :element 1)
+     (ret "ret" :out :int :size 4 :signed 1 :offset 0)
+     (bsd-errno "bsd_errno" :out :int :size 4 :signed 0 :offset 4)))
+   (6 poll "Poll" :stub 0 :unsorted 0
+    :pid 0 :na 1 :nb 1 :nx 1 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 8
+    :args (
+     (nfds "nfds" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (timeout "timeout" :in :int :size 4 :signed 1 :offset 4 :tipc-offset 4)
+     (fds-in "fds_in" :in :buffer :list :auto-in :index 0 :index2 0 :attr #x21 :fixed-size #x0 :element 1)
+     (fds-out "fds_out" :in :buffer :list :auto-out :index 0 :index2 0 :attr #x22 :fixed-size #x0 :element 1)
+     (ret "ret" :out :int :size 4 :signed 1 :offset 0)
+     (bsd-errno "bsd_errno" :out :int :size 4 :signed 0 :offset 4)))
+   (7 sysctl "Sysctl" :stub 0 :unsorted 0
+    :pid 0 :na 2 :nb 1 :nx 2 :ncopy 0 :in-objs 0 :in-size 0 :tipc-in-size 0 :out-size 12
+    :args (
+     (name "name" :in :buffer :list :auto-in :index 0 :index2 0 :attr #x21 :fixed-size #x0 :element 1)
+     (old-value "old_value" :in :buffer :list :auto-out :index 0 :index2 0 :attr #x22 :fixed-size #x0 :element 1)
+     (new-value "new_value" :in :buffer :list :auto-in :index 1 :index2 1 :attr #x21 :fixed-size #x0 :element 1)
+     (ret "ret" :out :int :size 4 :signed 1 :offset 0)
+     (bsd-errno "bsd_errno" :out :int :size 4 :signed 0 :offset 4)
+     (old-length "old_length" :out :int :size 4 :signed 0 :offset 8)))
+   (8 recv "Recv" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 8
+    :args (
+     (fd "fd" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (flags "flags" :in :int :size 4 :signed 1 :offset 4 :tipc-offset 4)
+     (message "message" :in :buffer :list :auto-out :index 0 :index2 0 :attr #x22 :fixed-size #x0 :element 1)
+     (ret "ret" :out :int :size 4 :signed 1 :offset 0)
+     (bsd-errno "bsd_errno" :out :int :size 4 :signed 0 :offset 4)))
+   (9 recv-from "RecvFrom" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 2 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 12
+    :args (
+     (fd "fd" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (flags "flags" :in :int :size 4 :signed 1 :offset 4 :tipc-offset 4)
+     (message "message" :in :buffer :list :auto-out :index 0 :index2 0 :attr #x22 :fixed-size #x0 :element 1)
+     (addr "addr" :in :buffer :list :auto-out :index 1 :index2 1 :attr #x22 :fixed-size #x0 :element 1)
+     (ret "ret" :out :int :size 4 :signed 1 :offset 0)
+     (bsd-errno "bsd_errno" :out :int :size 4 :signed 0 :offset 4)
+     (addrlen "addrlen" :out :int :size 4 :signed 0 :offset 8)))
+   (10 send "Send" :stub 0 :unsorted 0
+    :pid 0 :na 1 :nb 0 :nx 1 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 8
+    :args (
+     (fd "fd" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (flags "flags" :in :int :size 4 :signed 1 :offset 4 :tipc-offset 4)
+     (message "message" :in :buffer :list :auto-in :index 0 :index2 0 :attr #x21 :fixed-size #x0 :element 1)
+     (ret "ret" :out :int :size 4 :signed 1 :offset 0)
+     (bsd-errno "bsd_errno" :out :int :size 4 :signed 0 :offset 4)))
+   (11 send-to "SendTo" :stub 0 :unsorted 0
+    :pid 0 :na 2 :nb 0 :nx 2 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 8
+    :args (
+     (fd "fd" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (flags "flags" :in :int :size 4 :signed 1 :offset 4 :tipc-offset 4)
+     (message "message" :in :buffer :list :auto-in :index 0 :index2 0 :attr #x21 :fixed-size #x0 :element 1)
+     (addr "addr" :in :buffer :list :auto-in :index 1 :index2 1 :attr #x21 :fixed-size #x0 :element 1)
+     (ret "ret" :out :int :size 4 :signed 1 :offset 0)
+     (bsd-errno "bsd_errno" :out :int :size 4 :signed 0 :offset 4)))
+   (12 accept "Accept" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 12
+    :args (
+     (fd "fd" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (addr "addr" :in :buffer :list :auto-out :index 0 :index2 0 :attr #x22 :fixed-size #x0 :element 1)
+     (ret "ret" :out :int :size 4 :signed 1 :offset 0)
+     (bsd-errno "bsd_errno" :out :int :size 4 :signed 0 :offset 4)
+     (addrlen "addrlen" :out :int :size 4 :signed 0 :offset 8)))
+   (13 bind "Bind" :stub 0 :unsorted 0
+    :pid 0 :na 1 :nb 0 :nx 1 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 8
+    :args (
+     (fd "fd" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (addr "addr" :in :buffer :list :auto-in :index 0 :index2 0 :attr #x21 :fixed-size #x0 :element 1)
+     (ret "ret" :out :int :size 4 :signed 1 :offset 0)
+     (bsd-errno "bsd_errno" :out :int :size 4 :signed 0 :offset 4)))
+   (14 connect "Connect" :stub 0 :unsorted 0
+    :pid 0 :na 1 :nb 0 :nx 1 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 8
+    :args (
+     (fd "fd" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (addr "addr" :in :buffer :list :auto-in :index 0 :index2 0 :attr #x21 :fixed-size #x0 :element 1)
+     (ret "ret" :out :int :size 4 :signed 1 :offset 0)
+     (bsd-errno "bsd_errno" :out :int :size 4 :signed 0 :offset 4)))
+   (15 get-peer-name "GetPeerName" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 12
+    :args (
+     (fd "fd" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (addr "addr" :in :buffer :list :auto-out :index 0 :index2 0 :attr #x22 :fixed-size #x0 :element 1)
+     (ret "ret" :out :int :size 4 :signed 1 :offset 0)
+     (bsd-errno "bsd_errno" :out :int :size 4 :signed 0 :offset 4)
+     (addrlen "addrlen" :out :int :size 4 :signed 0 :offset 8)))
+   (16 get-sock-name "GetSockName" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 12
+    :args (
+     (fd "fd" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (addr "addr" :in :buffer :list :auto-out :index 0 :index2 0 :attr #x22 :fixed-size #x0 :element 1)
+     (ret "ret" :out :int :size 4 :signed 1 :offset 0)
+     (bsd-errno "bsd_errno" :out :int :size 4 :signed 0 :offset 4)
+     (addrlen "addrlen" :out :int :size 4 :signed 0 :offset 8)))
+   (17 get-sock-opt "GetSockOpt" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 12 :tipc-in-size 12 :out-size 12
+    :args (
+     (fd "fd" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (level "level" :in :int :size 4 :signed 1 :offset 4 :tipc-offset 4)
+     (option-name "option_name" :in :int :size 4 :signed 1 :offset 8 :tipc-offset 8)
+     (option-value "option_value" :in :buffer :list :auto-out :index 0 :index2 0 :attr #x22 :fixed-size #x0 :element 1)
+     (ret "ret" :out :int :size 4 :signed 1 :offset 0)
+     (bsd-errno "bsd_errno" :out :int :size 4 :signed 0 :offset 4)
+     (option-len "option_len" :out :int :size 4 :signed 0 :offset 8)))
+   (18 listen "Listen" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 8
+    :args (
+     (fd "fd" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (backlog "backlog" :in :int :size 4 :signed 1 :offset 4 :tipc-offset 4)
+     (ret "ret" :out :int :size 4 :signed 1 :offset 0)
+     (bsd-errno "bsd_errno" :out :int :size 4 :signed 0 :offset 4)))
+   (19 ioctl "Ioctl" :stub 0 :unsorted 0
+    :pid 0 :na 4 :nb 4 :nx 4 :ncopy 0 :in-objs 0 :in-size 12 :tipc-in-size 12 :out-size 8
+    :args (
+     (fd "fd" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (request "request" :in :int :size 4 :signed 0 :offset 4 :tipc-offset 4)
+     (bufcount "bufcount" :in :int :size 4 :signed 1 :offset 8 :tipc-offset 8)
+     (in0 "in0" :in :buffer :list :auto-in :index 0 :index2 0 :attr #x21 :fixed-size #x0 :element 1)
+     (in1 "in1" :in :buffer :list :auto-in :index 1 :index2 1 :attr #x21 :fixed-size #x0 :element 1)
+     (in2 "in2" :in :buffer :list :auto-in :index 2 :index2 2 :attr #x21 :fixed-size #x0 :element 1)
+     (in3 "in3" :in :buffer :list :auto-in :index 3 :index2 3 :attr #x21 :fixed-size #x0 :element 1)
+     (out0 "out0" :in :buffer :list :auto-out :index 0 :index2 0 :attr #x22 :fixed-size #x0 :element 1)
+     (out1 "out1" :in :buffer :list :auto-out :index 1 :index2 1 :attr #x22 :fixed-size #x0 :element 1)
+     (out2 "out2" :in :buffer :list :auto-out :index 2 :index2 2 :attr #x22 :fixed-size #x0 :element 1)
+     (out3 "out3" :in :buffer :list :auto-out :index 3 :index2 3 :attr #x22 :fixed-size #x0 :element 1)
+     (ret "ret" :out :int :size 4 :signed 1 :offset 0)
+     (bsd-errno "bsd_errno" :out :int :size 4 :signed 0 :offset 4)))
+   (20 fcntl "Fcntl" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 12 :tipc-in-size 12 :out-size 8
+    :args (
+     (fd "fd" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (cmd "cmd" :in :int :size 4 :signed 1 :offset 4 :tipc-offset 4)
+     (arg "arg" :in :int :size 4 :signed 1 :offset 8 :tipc-offset 8)
+     (ret "ret" :out :int :size 4 :signed 1 :offset 0)
+     (bsd-errno "bsd_errno" :out :int :size 4 :signed 0 :offset 4)))
+   (21 set-sock-opt "SetSockOpt" :stub 0 :unsorted 0
+    :pid 0 :na 1 :nb 0 :nx 1 :ncopy 0 :in-objs 0 :in-size 12 :tipc-in-size 12 :out-size 8
+    :args (
+     (fd "fd" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (level "level" :in :int :size 4 :signed 1 :offset 4 :tipc-offset 4)
+     (option-name "option_name" :in :int :size 4 :signed 1 :offset 8 :tipc-offset 8)
+     (option-value "option_value" :in :buffer :list :auto-in :index 0 :index2 0 :attr #x21 :fixed-size #x0 :element 1)
+     (ret "ret" :out :int :size 4 :signed 1 :offset 0)
+     (bsd-errno "bsd_errno" :out :int :size 4 :signed 0 :offset 4)))
+   (22 shutdown "Shutdown" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 8 :out-size 8
+    :args (
+     (fd "fd" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (how "how" :in :int :size 4 :signed 1 :offset 4 :tipc-offset 4)
+     (ret "ret" :out :int :size 4 :signed 1 :offset 0)
+     (bsd-errno "bsd_errno" :out :int :size 4 :signed 0 :offset 4)))
+   (23 shutdown-all-sockets "ShutdownAllSockets" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 8
+    :args (
+     (how "how" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (ret "ret" :out :int :size 4 :signed 1 :offset 0)
+     (bsd-errno "bsd_errno" :out :int :size 4 :signed 0 :offset 4)))
+   (24 write "Write" :stub 0 :unsorted 0
+    :pid 0 :na 1 :nb 0 :nx 1 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 8
+    :args (
+     (fd "fd" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (message "message" :in :buffer :list :auto-in :index 0 :index2 0 :attr #x21 :fixed-size #x0 :element 1)
+     (ret "ret" :out :int :size 4 :signed 1 :offset 0)
+     (bsd-errno "bsd_errno" :out :int :size 4 :signed 0 :offset 4)))
+   (25 read "Read" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 1 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 8
+    :args (
+     (fd "fd" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (message "message" :in :buffer :list :auto-out :index 0 :index2 0 :attr #x22 :fixed-size #x0 :element 1)
+     (ret "ret" :out :int :size 4 :signed 1 :offset 0)
+     (bsd-errno "bsd_errno" :out :int :size 4 :signed 0 :offset 4)))
+   (26 close "Close" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 4 :tipc-in-size 4 :out-size 8
+    :args (
+     (fd "fd" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (ret "ret" :out :int :size 4 :signed 1 :offset 0)
+     (bsd-errno "bsd_errno" :out :int :size 4 :signed 0 :offset 4)))
+   (27 duplicate-socket "DuplicateSocket" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 16 :out-size 8
+    :args (
+     (fd "fd" :in :int :size 4 :signed 1 :offset 0 :tipc-offset 0)
+     (reserved "reserved" :in :int :size 8 :signed 0 :offset 8 :tipc-offset 8)
+     (ret "ret" :out :int :size 4 :signed 1 :offset 0)
+     (bsd-errno "bsd_errno" :out :int :size 4 :signed 0 :offset 4)))
+   (31 event-fd "EventFd" :stub 0 :unsorted 0
+    :pid 0 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 16 :out-size 8
+    :args (
+     (initval "initval" :in :int :size 8 :signed 0 :offset 8 :tipc-offset 8)
+     (flags "flags" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (ret "ret" :out :int :size 4 :signed 1 :offset 0)
+     (bsd-errno "bsd_errno" :out :int :size 4 :signed 0 :offset 4)))
+   (32 register-resource-statistics-name "RegisterResourceStatisticsName" :stub 1 :unsorted 0
+    :pid 1 :na 1 :nb 0 :nx 1 :ncopy 0 :in-objs 0 :in-size 8 :tipc-in-size 0 :out-size 8
+    :args (
+     (name "name" :in :buffer :list :auto-in :index 0 :index2 0 :attr #x21 :fixed-size #x0 :element 1)
+     (pid "pid" :in :pid :size 8 :offset 0)
+     (ret "ret" :out :int :size 4 :signed 1 :offset 0)
+     (bsd-errno "bsd_errno" :out :int :size 4 :signed 0 :offset 4)))
+   (33 register-client-shared "RegisterClientShared" :stub 0 :unsorted 0
+    :pid 1 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 48 :tipc-in-size 40 :out-size 4
+    :args (
+     (config "config" :in :bytes :size 32 :align 4 :offset 0 :tipc-offset 0 :type "nn::socket::sf::LibraryConfigData")
+     (pid "pid" :in :pid :size 8 :offset 32)
+     (work-buffer-size "work_buffer_size" :in :int :size 8 :signed 0 :offset 40 :tipc-offset 32)
+     (bsd-errno "bsd_errno" :out :int :size 4 :signed 0 :offset 0)))
+   (36 register-client-ounce "RegisterClientOunce" :stub 0 :unsorted 0
+    :pid 1 :na 0 :nb 0 :nx 0 :ncopy 0 :in-objs 0 :in-size 16 :tipc-in-size 4 :out-size 4
+    :args (
+     (pid "pid" :in :pid :size 8 :offset 8)
+     (version "version" :in :int :size 4 :signed 0 :offset 0 :tipc-offset 0)
+     (bsd-errno "bsd_errno" :out :int :size 4 :signed 0 :offset 0)))))
+
+(defipc-interface "nn::bsdsocket::cfg::ServerInterface"
+  :services (("bsdcfg" #x676663647362))
+  :fallback "stub_ok"
+  :commands
+  ())
