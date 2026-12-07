@@ -5,13 +5,19 @@
  *   ctil --eval [--cache DIR [--cache-max MIB]] [-P PRELUDE] FILE...
  *                                    load the CL prelude, then evaluate the
  *                                    files (evaluator tests: golden output)
- *   ctil --emit OUT.c [--cache DIR [--cache-max MIB]] [-P PRELUDE] [-R RESOLUTES] [--prefix NAME] FILE...
+ *   ctil --emit OUT.c [--cache DIR [--cache-max MIB]] [-P PRELUDE] [-R RESOLUTES] [--prefix NAME]
+ *              [--engine ENGINE] FILE...
  *                                    evaluate the files, then lower every
  *                                    function reachable from the entries
  *                                    (define-entry) to C99; RESOLUTES is a
- *                                    comma-separated list (default unix);
+ *                                    comma-separated list (default unix,
+ *                                    none with --engine);
  *                                    NAME_ starts every C name the code
- *                                    shares with the resolutes (default kit)
+ *                                    shares with the resolutes (default kit);
+ *                                    ENGINE: the entries of that engine
+ *                                    instead (define-engine-entry), with
+ *                                    their table for ctil's evaluator
+ *                                    (engine.h, docs/ctil.md "Engines")
  *
  * --cache DIR: a run with the same inputs as one DIR keeps takes its output from there and evaluates
  * nothing; another is kept there when it ends well (runcache.c). --cache-max MIB: the most DIR's results
@@ -32,7 +38,8 @@ static void usage(void)
 {
 	fputs("usage: ctil --read FILE...\n"
 	      "       ctil --eval [--cache DIR [--cache-max MIB]] [-P PRELUDE] FILE...\n"
-	      "       ctil --emit OUT.c [--cache DIR [--cache-max MIB]] [-P PRELUDE] [-R RESOLUTES] [--prefix NAME] FILE...\n",
+	      "       ctil --emit OUT.c [--cache DIR [--cache-max MIB]] [-P PRELUDE] [-R RESOLUTES] [--prefix NAME]\n"
+	      "                         [--engine ENGINE] FILE...\n",
 	      stderr);
 	exit(2);
 }
@@ -136,6 +143,7 @@ int main(int argc, char **argv)
 		region_init();
 		holes_init();
 		stoke_init();
+		engine_init();
 		worker_init();
 		eval_prims_init();
 		lower_init();
@@ -149,7 +157,7 @@ int main(int argc, char **argv)
 		return 0;
 	}
 	if (!strcmp(argv[1], "--emit") && argc >= 3) {
-		const char *prelude = ctil_lisp_paths[0], *res = "unix", *outp = argv[2], *cache = NULL;
+		const char *prelude = ctil_lisp_paths[0], *res = NULL, *outp = argv[2], *cache = NULL, *engine = NULL;
 		long cache_max = 0;
 		FILE *out;
 		i = 3;
@@ -175,11 +183,21 @@ int main(int argc, char **argv)
 						usage();
 				ctil_prefix = argv[i + 1];
 				i += 2;
+			} else if (i + 1 < argc && !strcmp(argv[i], "--engine")) {
+				engine = argv[i + 1];
+				i += 2;
 			} else
 				break;
 		}
-		if (run_taken(cache, cache_max, "emit", outp, res, ctil_prefix, prelude, argc - i, argv + i))
-			return 0;
+		if (!res)
+			res = engine ? "" : "unix"; /* an engine runs inside ctil: no resolute */
+		{
+			/* the engine lowered is part of the run's key: the same files give another C for another */
+			char mode[96];
+			snprintf(mode, sizeof mode, "emit%s%.80s", engine ? " --engine " : "", engine ? engine : "");
+			if (run_taken(cache, cache_max, mode, outp, res, ctil_prefix, prelude, argc - i, argv + i))
+				return 0;
+		}
 		eval_init();
 		builtins_init();
 		digest_init();
@@ -192,6 +210,7 @@ int main(int argc, char **argv)
 		region_init();
 		holes_init();
 		stoke_init();
+		engine_init();
 		worker_init();
 		eval_prims_init();
 		lower_init();
@@ -206,7 +225,7 @@ int main(int argc, char **argv)
 			fprintf(stderr, "ctil: cannot write %s\n", outp);
 			return 1;
 		}
-		lower_program(out, res);
+		lower_program(out, res, engine);
 		if (fclose(out) != 0) {
 			fprintf(stderr, "ctil: cannot write %s\n", outp);
 			return 1;

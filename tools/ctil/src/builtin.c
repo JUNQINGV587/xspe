@@ -936,8 +936,14 @@ static int natives_on = 1;
 native_fn native_of(L fn, int *values)
 {
 	size_t i;
+	native_fn nf;
 	if (!natives_on)
 		return NULL;
+	nf = engine_native(fn); /* an engine's entry run as its C (engine.c) */
+	if (nf) {
+		*values = 0;
+		return nf;
+	}
 	for (i = 0; i < sizeof natives / sizeof natives[0]; i++)
 		if (natives[i].def == fn) {
 			*values = natives[i].values;
