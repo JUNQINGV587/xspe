@@ -963,6 +963,17 @@ offset and value, 18 plans). JR and JALR, whose target is a register,
 are stepped with their delay slots. The vector unit (COP2, LWC2, SWC2)
 and COP0 call the interpreter.
 
+**On the RSP's thread.** In a run on host threads the RSP's blocks are
+translated and run on its own thread (`src/sys/n64/rspthr.lisp`) while
+the CPU's thread does the VR4300's, in one code region: a translation of
+either takes the translation lock, and every block is dropped only while
+the RSP's thread is out of its window (the N64's `rec-stop-world` is
+`rsp-sync`). A block that does not fit on the RSP's thread drops nothing
+there: it asks the CPU's thread (`*rec-room-wanted*`), which drops them at
+its next step, and the RSP steps until then. Its fetch reads IMEM where
+it is, never through the CPU's bus, whose `rsp-sync` would wait for the
+RSP's own window.
+
 **Tests.** `rec_rsp_x86`: 32 random programs of 48 instructions in IMEM
 (the covered instructions, the DMEM accesses at offsets that often wrap,
 forward branches, and interpreter calls: SRAV, MFC0, MTC0 and the vector
@@ -971,18 +982,26 @@ IMEM's end, each run whole and then with small budgets, twice over, each
 program written over the last (its blocks then found by their words), as
 x86-64 code: 128 of 128 end in the interpreter's state (the registers, pc,
 npc, nnpc, the vector unit's registers, COP0 and DMEM); 691 blocks, 1365
-found again by their words, 9606 instructions native and 1055 interpreter
-calls, 247 of 588 delay slots native.
+found again by their words, 9729 instructions native and 932 interpreter
+calls, 247 of 588 delay slots native. `lower_n64_rsprec`: an RSP program
+(a loop, a store, a DMA, an RDP list, BREAK) beside a VR4300 loop from
+RDRAM, both recompiled, the code region cut to 2 KiB so that the two drop
+each other's blocks: the RSP interpreted in step, its blocks in step and
+its blocks on its thread a hundred times end in the same state, the
+blocks run there and every block is dropped on the way.
 
 **A run.** The 3D platform game of the VR4300's section, 1800 frames,
-`--deterministic --no-gpu --no-audio`, in the order interpreted RSP,
-recompiled, recompiled, interpreted, on a shared machine: 79.07 frames a
-second against 71.55 (+10.5%), 118.9 G host cycles against 131.4 G
-(-9.5%), 473.7 G host instructions against 479.6 G (-1.2%). The frame
-hashes at every 300 frames and the CPU's and the RSP's instruction counts
-are the interpreted RSP's in every run. 867.7 M of the RSP's 951.3 M
-instructions ran in 94.7 M blocks, 348.8 M of them natively; the rest of a
-block is the vector unit's, through the interpreter.
+`--deterministic --no-gpu --no-audio`: the frame hashes at every 300
+frames and the CPU's and the RSP's instruction counts are the interpreted
+RSP's; 867.7 M of the RSP's 951.3 M instructions run in 94.7 M blocks,
+348.8 M of them natively; the rest of a block is the vector unit's,
+through the interpreter. Without `--deterministic` (the RSP on its own
+thread, its blocks there) the run ends as well, 361.2 M of the RSP's
+instructions native. Its speed, measured before the RSP's thread and in
+the order interpreted RSP, recompiled, recompiled, interpreted, on a
+shared machine: 79.07 frames a second against 71.55 (+10.5%), 118.9 G
+host cycles against 131.4 G (-9.5%), 473.7 G host instructions against
+479.6 G (-1.2%).
 
 ## The PPU on IA-32 (the PS3 on MS-DOS)
 
