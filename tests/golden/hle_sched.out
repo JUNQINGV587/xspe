@@ -43,6 +43,13 @@ ok signalled waits for the mutex
 ok back with its count
 ok cond timeout waits for the mutex
 ok cond timeout result
+ok 113, no such lwcond: CELL_ESRCH
+ok 113, no such lwmutex: CELL_ESRCH
+ok 113 waits and lets the lwmutex go: the next lock takes it at once
+ok the lock after it
+ok 113 hands the lwmutex to its first waiter
+ok an lwcond with raw waiters: CELL_EBUSY
+ok 113 timed out: CELL_ETIMEDOUT, the waiter locks the lwmutex itself
 ok sema bad initial
 ok sema trywait empty
 ok sema post 0

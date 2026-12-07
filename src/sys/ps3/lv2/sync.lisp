@@ -270,15 +270,20 @@
              (setf (aref *thr-warg2* *thr-current*) cell_ok)
              cell_ok))))
 
+(defun lwmutex-unlock-kernel (s)
+  "the kernel lwmutex S is let go: its first waiter gets it, or the next
+   _sys_lwmutex_lock takes it at once"
+  (declare (type (unsigned-byte 32) s))
+  (let ((w (sched-waiter wait-lwmutex s (aref *obj-proto* s))))
+    (if (< w ppu-thread-max)
+        (lwmutex-grant w (ldb (byte 32 0) (lwm-control s)))
+        (setf (lwm-signaled s) 1))))
+
 (deflv2 98 "_sys_lwmutex_unlock" ((lwmutex-id u32))
   (let ((s (obj-find lwmutex-id obj-lwmutex)))
     (if (= s obj-max)
         cell_esrch
-        (let ((w (sched-waiter wait-lwmutex s (aref *obj-proto* s))))
-          (if (< w ppu-thread-max)
-              (lwmutex-grant w (ldb (byte 32 0) (lwm-control s)))
-              (setf (lwm-signaled s) 1))
-          cell_ok))))
+        (progn (lwmutex-unlock-kernel s) cell_ok))))
 
 (deflv2 99 "_sys_lwmutex_trylock" ((lwmutex-id u32))
   (let ((s (obj-find lwmutex-id obj-lwmutex)))
@@ -291,7 +296,18 @@
 ;;; ---- lwcond -------------------------------------------------------------------------------------
 ;;;; sys_lwcond_t {lwmutex, lwcond_queue} in guest memory; the kernel words:
 ;;;; A = the lwmutex's guest address, C = the control struct. A waiter
-;;;; waits for WAIT-LWCOND with WARG1 = the recursive count to restore.
+;;;; waits for WAIT-LWCOND: with WARG0 1 and WARG1 the recursive count to
+;;;; restore when it came from sysPrxForUser's sys_lwcond_wait (prx4user.lisp),
+;;;; with WARG0 0 when it called _sys_lwcond_queue_wait itself.
+;;;;
+;;;; The raw syscalls are the firmware liblv2's side of an lwcond (an mle
+;;;; build runs it), whose user code keeps the lwmutex's owner and waiter
+;;;; words ([RPCS3] lv2/sys_lwcond.cpp and Modules/sys_lwcond_.cpp, facts
+;;;; only). A waiter sets the owner to lwmutex-reserved, then
+;;;; _sys_lwcond_queue_wait lets the kernel lwmutex go and sleeps. A
+;;;; waiter whose deadline passes on the lwcond wakes with CELL_ETIMEDOUT and
+;;;; locks it itself. One lwmutex and its lwconds are driven by one of
+;;;; the two sides, sysPrxForUser's or liblv2's, never both.
 
 (define-guest-struct sys-lwcond (lwmutex u32) (lwcond-queue u32))
 
@@ -312,8 +328,17 @@
           ((> (sched-waiters wait-lwcond s) 0) cell_ebusy)
           (t (obj-delete s) cell_ok))))
 
+(deflv2 113 "_sys_lwcond_queue_wait" ((lwcond-id u32) (lwmutex-id u32) (timeout u64))
+  (let ((s (obj-find lwcond-id obj-lwcond)) (m (obj-find lwmutex-id obj-lwmutex)))
+    (if (or (= s obj-max) (= m obj-max))
+        cell_esrch
+        (progn
+          (sched-block *thr-current* wait-lwcond s timeout)
+          (setf (aref *thr-warg2* *thr-current*) cell_ok)
+          (lwmutex-unlock-kernel m)
+          cell_ok))))
+
 (deflv2-todo
-  (113 "_sys_lwcond_queue_wait")
   (115 "_sys_lwcond_signal")
   (116 "_sys_lwcond_signal_all"))
 
@@ -338,8 +363,9 @@
 
 (defun lwcond-timeout (w)
   (declare (type (unsigned-byte 32) w))
-  (setf (aref *thr-warg2* w) cell_etimedout)
-  (lwcond-requeue w))
+  (if (= (aref *thr-warg0* w) 1)
+      (progn (setf (aref *thr-warg2* w) cell_etimedout) (lwcond-requeue w))
+      (sched-wake w cell_etimedout)))
 
 ;;; ---- mutex ----------------------------------------------------------------------------------------
 ;;;; A = the owner's thread id (0 free), B = its lock count, C = the conds on it.

@@ -114,6 +114,37 @@
       (sc (as 2) 104 m)
       (check "cond timeout result" (list (waiting 1) (r3of 1)) (list nil cell_etimedout)))))
 
+;;; the raw lwcond wait (113) as the firmware's liblv2 makes it: its user code keeps
+;;; the lwmutex's owner and waiter words, the kernel only queues and wakes (sync.lisp, "lwcond").
+;;; Threads by priority: 1 (500), 0 (1000), 2 (2000).
+(three-threads)
+(let ((mid (data #x140)) (cid (data #x144)))
+  (sc (as 0) 95 mid sys_sync_priority (data #x200) #x80000001 0)
+  (let ((m (mem-read 32 mid)))
+    (sc (as 0) 111 cid m (data #x220) 0)
+    (let ((c (mem-read 32 cid)) (ms (- (ldb (byte 24 0) m) 1)))
+      (sc (as 1) 113 m m 0)
+      (check "113, no such lwcond: CELL_ESRCH" (list (r3 (as 1)) (waiting 1)) (list cell_esrch nil))
+      (sc (as 1) 113 c c 0)
+      (check "113, no such lwmutex: CELL_ESRCH" (list (r3 (as 1)) (waiting 1)) (list cell_esrch nil))
+      (sc (as 1) 113 c m 0)
+      (check "113 waits and lets the lwmutex go: the next lock takes it at once"
+             (list (waiting 1) (aref *thr-wait* 1) (lwm-signaled ms)) (list t wait-lwcond 1))
+      (sc (as 2) 97 m 0)
+      (check "the lock after it" (list (waiting 2) (r3 (as 2)) (lwm-signaled ms)) (list nil cell_ok 0))
+      (sc (as 0) 97 m 0)
+      (sc (as 2) 113 c m 0)
+      (check "113 hands the lwmutex to its first waiter"
+             (list (waiting 2) (waiting 0) (r3of 0) (lwm-signaled ms)) (list t nil cell_ok 0))
+      (sc (as 0) 112 c)
+      (check "an lwcond with raw waiters: CELL_EBUSY" (r3 (as 0)) cell_ebusy)
+      (sc (as 0) 113 c m 10)
+      (clock-advance-to (+ (clock-now) 10))
+      (sched-expire (clock-now))
+      (check "113 timed out: CELL_ETIMEDOUT, the waiter locks the lwmutex itself"
+             (list (waiting 0) (r3of 0) (lwm-signaled ms)) (list nil cell_etimedout 1))
+      (sc (as 0) 97 m 0))))
+
 ;;; semaphore
 (three-threads)
 (let ((attr (data #x100)) (id (data #x140)))
