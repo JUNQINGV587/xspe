@@ -28,6 +28,7 @@ checks that it does). Replace both when the machine's first area is written.
 | Nintendo Entertainment System (NTSC) | `nes` | `src/sys/nes` |
 | Nintendo 3DS | `ctr` | `src/sys/ctr` |
 | Atari 2600 | `a2600` | `src/sys/a2600` |
+| Sega Mega Drive / Genesis | `md` | `src/sys/md` |
 | Microsoft Xbox (the machine, the XBE loader and the kernel's exports, mle; the guest stops at IA-32 forms not described yet; NV2A not connected) | `xbox` | `src/sys/xbox` |
 | Java (JVM) | `jvm` | `src/sys/jvm` |
 

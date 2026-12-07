@@ -28,6 +28,7 @@
 * [The N64](#the-n64)
 * [The GameCube](#the-gamecube)
 * [The Atari 2600](#the-atari-2600)
+* [The Mega Drive](#the-mega-drive)
 * [MS-DOS](#ms-dos)
   * [The PS3 on MS-DOS](#the-ps3-on-ms-dos)
 * [The Vita](#the-vita)
@@ -1091,6 +1092,34 @@ right, cross, circle, select, start; docs/run.md, "Scripted input").
 A save state holds the whole machine: the CPU, the RIOT's RAM and
 registers, the TIA's latches, the cartridge and the counters (the console
 has no other state).
+
+## The Mega Drive
+
+A build with `-DXSPE_MACHINE=md` makes the Sega Mega Drive / Genesis
+binary ([src/sys/md/README.md](../src/sys/md/README.md)): the 68000
+interpreted (`m68000` model of `src/isa/m68k`, with `m68k-bus`), the
+315-5313 VDP reference renderer through Vulkan, a 3-button pad on port 1,
+and the YM2612's status register and timers (no sound yet; the Z80 is not
+described). The one mode is `hle`.
+
+```sh
+cmake -S . -B build-md -G Ninja -DXSPE_MACHINE=md && cmake --build build-md --target kit
+build-md/kit [options] IMAGE
+```
+
+`IMAGE` is a cartridge ROM image as the 68000 sees it (`.md` or `.bin`,
+up to 4 MiB). The console's region is chosen from the header (`--region`
+overrides it: `auto`, `us`, `eu`, `jp`). Frames are vertical blanks
+(60 a second in NTSC, 50 in PAL), shown at 4:3. Its own options are in
+its page, [src/sys/md/README.md](../src/sys/md/README.md#options).
+
+The pad on port 1 is a 3-button controller: Square is A, Cross is B,
+Circle is C, Start is Start, and the d-pad is the directions.
+
+Its tests (in an md build): `md_dev` (the hardware on hand-made cases),
+and with a ROM image (`XSPE_TEST_MD_GAME`) the game run `gamerun_md_game`
+(1800 frames, frame hashes against `tests/golden/md_game.out`)
+(`tests/sys/md/tests.cmake`).
 
 ## MS-DOS
 

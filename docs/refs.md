@@ -40,6 +40,7 @@
   * [Storage controllers (src/dev/ata)](#storage-controllers-srcdevata)
   * [File formats and algorithms](#file-formats-and-algorithms)
   * [Microsoft Xbox (src/sys/xbox, src/lib/xdvdfs.lisp)](#microsoft-xbox-srcsysxbox-srclibxdvdfslisp)
+  * [Sega Mega Drive / Genesis (src/sys/md)](#sega-mega-drive--genesis-srcsysmd)
 * [Papers (methods)](#papers-methods)
 * [Projects read as facts references](#projects-read-as-facts-references)
 * [Measurements](#measurements)
@@ -2912,6 +2913,27 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   the device object \Device\Harddisk0\Partition0, before the cache partitions 3, 4 and 5 and the
   partitions 2 and 1 (src/sys/xbox/kernel/io.lisp: Partition0 as the config area).
 
+### Sega Mega Drive / Genesis (src/sys/md)
+
+- **[GENSOFT]** Sega of America. *Genesis Software Manual* (1992). System
+  clocks, 68000 memory map, ROM header, VDP registers and interrupts,
+  I/O ports and controller protocol, YM2612 registers and timer periods.
+  *(unverified: read from memory, not from a copy at hand.)*
+- **[MDVDP]** Charles MacDonald. *Sega Genesis VDP documentation*,
+  gen-vdp.txt (revision 1.5f, 2003). VDP mode 5 registers, control/data
+  port command words, DMA (68000 transfer, fill, copy) and bandwidth,
+  HV counter tables, H/V interrupt counter behaviour, patterns, name
+  tables, scroll modes, window, sprite limits and masking, priority and
+  shadow/highlight. *(unverified: read from memory.)*
+- **[PLUTIEDEV]** Sik (Plutiedev). *Mega Drive Documentation*,
+  https://plutiedev.com/. ROM header fields, memory map, VDP port
+  decoding and DMA notes, 3-button controller TH protocol. *(Not pinned;
+  read from memory.)*
+- **[SPRITESMIND]** SpritesMind forums / Sega Genesis hardware notes,
+  https://gendev.spritesmind.net/. VDP timing, HV counter, sprite
+  masking and shadow/highlight clarifications. *(Not pinned; read from
+  memory.)*
+
 ## Papers (methods)
 
 - **[RAMSEY22]** N. Ramsey. Beyond Relooper: recursive translation of
@@ -3949,6 +3971,13 @@ code is never translated or copied. Cite the file and the commit.
   `SDL_Metal_CreateView`, `SDL_Metal_GetLayer`, `SDL_Metal_DestroyView`
   before `SDL_DestroyWindow`, `CAMetalLayer`) used by
   `tools/ctil/resolute/sdl3/sdl3.c` and `tools/ctil/resolute/metal/present.m`.
+
+- **[GPGX]** Eke-Eke. *Genesis Plus GX*,
+  https://github.com/ekeeke/Genesis-Plus-GX, custom non-commercial
+  licence (facts reference only, never translated). Read for hardware
+  facts: odd-address VRAM word byte-swap behaviour and 68000 word access
+  to the Z80 window (src/sys/md/vdp.lisp, mem.lisp). *(unverified: read
+  from memory.)*
 
 ## Measurements
 
