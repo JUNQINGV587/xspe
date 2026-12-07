@@ -466,6 +466,26 @@ add_test(NAME rdna_kit_gpu
         "-DINPUT=${sm53rx_lisp};${PROJECT_SOURCE_DIR}/src/isa/rdna/host.lisp;${CMAKE_CURRENT_LIST_DIR}/sm53rxkit.lisp"
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/rdna_kit_gpu -P ${CMAKE_CURRENT_LIST_DIR}/rocmkit.cmake)
 set_tests_properties(rdna_kit_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE TIMEOUT 1800)
+# the same SM53 programs timed through ROCm and through Vulkan (sm53bench.lisp, rocmbench.cmake): a target, not a
+# test (`ninja rocm_bench`; -DXSPE_ROCM_BENCH_ARGS="-DINVOCATIONS=...;-DLENGTH=...;-DITERS=...;-DROUNDS=...;-DPASSES=..."),
+# as a time decides nothing here; isel_sm53rdna_bench runs it small, so the bench keeps working and every
+# timed run keeps agreeing with the interpreter
+set(xspe_rocm_bench_args -DCC=${CMAKE_C_COMPILER} -DROCM=${XSPE_ROCM_DIR} -DCTIL=$<TARGET_FILE:ctil>
+    -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DRUNNER=${CMAKE_CURRENT_LIST_DIR}/hsarun.c)
+set(xspe_rocm_bench_input "${sm53rx_lisp};${CMAKE_CURRENT_LIST_DIR}/sm53xl.lisp;${CMAKE_CURRENT_LIST_DIR}/sm53bench.lisp")
+if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
+    list(APPEND xspe_rocm_bench_args -DGPURUN=${CMAKE_CURRENT_LIST_DIR}/gpurun.c -DVKINC=${XSPE_VULKAN_INCLUDE}
+        -DVKLIB=${XSPE_VULKAN_LIB})
+endif()
+set(XSPE_ROCM_BENCH_ARGS "" CACHE STRING "rocm_bench's sizes: -DINVOCATIONS=, -DLENGTH=, -DITERS=, -DROUNDS=, -DPASSES= (tests/isel/rocmbench.cmake)")
+add_custom_target(rocm_bench
+    COMMAND ${CMAKE_COMMAND} ${xspe_rocm_bench_args} "-DINPUT=${xspe_rocm_bench_input}" ${XSPE_ROCM_BENCH_ARGS}
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/rocmbench -P ${CMAKE_CURRENT_LIST_DIR}/rocmbench.cmake
+    DEPENDS ctil VERBATIM USES_TERMINAL)
+add_test(NAME isel_sm53rdna_bench
+    COMMAND ${CMAKE_COMMAND} ${xspe_rocm_bench_args} "-DINPUT=${xspe_rocm_bench_input}" -DINVOCATIONS=128 -DLENGTH=64
+        -DITERS=4 -DROUNDS=2 -DPASSES=2 -DOUT=${CMAKE_CURRENT_BINARY_DIR}/rocmbench_small -P ${CMAKE_CURRENT_LIST_DIR}/rocmbench.cmake)
+set_tests_properties(isel_sm53rdna_bench PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE TIMEOUT 1800)
 # SM86's writes that are the same in each lane of a warp (the Switch 2 plan's H2): the generic front's
 # guest-uniform-value-p on the effects of the uniform datapath's forms, from the description alone
 xspe_eval_test(isel_sm86uni ${XSPE_CORE} ${XSPE_SM86} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/sm86uni.lisp)

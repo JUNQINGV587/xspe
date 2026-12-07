@@ -132,6 +132,11 @@ cross-checks, with the label `oracle`:
 * `rec_bench` is a build target, not a test (`ninja rec_bench`): it prints the recompiler's speed against
   the interpreter's and fails when a loop recompiled ends in another state than interpreted ("DIFFER"),
   the check `rec_diff` makes on more programs; `rec_bench_differ` holds the target to that failure.
+* `rocm_bench` is a build target too (`ninja rocm_bench`, its sizes in `-DXSPE_ROCM_BENCH_ARGS`): the same SM53
+  programs (`tests/isel/sm53bench.lisp`) timed through ROCm (the RDNA translator's code objects) and through Vulkan
+  (the SPIR-V translator's modules) on one AMD GPU, each runtime's own clock and the time to the end of the wait,
+  in passes that alternate which runs first; every timed run's results must be the interpreter's. It writes every
+  round to `bench.csv` and prints each program's p50 and p99 for both. `isel_sm53rdna_bench` runs it small.
 * **Inputs git never holds** (a disc, a ROM, a suite's checkout) are named by a variable
   (`tests/input.cmake`): empty, what needs it is left out and configure says so; a path
   that does not exist stops configure, naming the variable and its value. Nothing is

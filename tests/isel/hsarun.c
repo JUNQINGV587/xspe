@@ -7,12 +7,21 @@
  *   hsarun RUNTIME DIR [EXT]      the differential cases of DIR/cases (gpurun.c's format and files), each
  *                                 DIR/NAME.co instead of NAME.spv; with EXT, each result buffer is written
  *                                 to DIR/NAME.EXT, to compare with another host's
+ *   hsarun RUNTIME --bench DIR ROUNDS
+ *                                 each case of DIR/cases timed (tests/isel/rocmbench.cmake, beside gpurun's):
+ *                                 the case's files hold a block of invocations repeated up to its
+ *                                 INVOCATIONS, its storage buffer is in the GPU's own memory (filled from
+ *                                 system memory before each round, outside the time), one dispatch warms,
+ *                                 then ROUNDS dispatches each print "NAME rocm ROUND GPU-NS WALL-NS": its
+ *                                 time on the GPU (the runtime's profiling, from the dispatch's start to its
+ *                                 end) and from before the packet is written to the end of the wait; the
+ *                                 last round's results must be the reference
  *
  * RUNTIME is libhsa-runtime64.so.1's path, given to the resolute as KIT_HSA_RUNTIME. Every kernel is
  * "xspe_main" (its descriptor "xspe_main.kd"), one dimension, 64 invocations a workgroup, and takes three
  * pointers as its arguments: the storage buffer of 256 words an invocation (inputs in words 0-127, results
- * in words 128-255) and the two banks (NAME.u0, NAME.u1). All three are system memory the GPU reads and
- * writes.
+ * in words 128-255) and the two banks (NAME.u0, NAME.u1). Outside --bench all three are system memory the
+ * GPU reads and writes.
  *
  * --smoke checks, for invocation g with input word x = in[256 g] and the banks' words u0[0] and u1[1]:
  * word 128 = 3 x + u0[0] + g and word 129 = u1[1] ^ g (tests/isa/rdna/hsasmoke.lisp).
@@ -21,12 +30,13 @@
  * COMPARE-MASK FFFFFFFF, as SM53's: tests/isel/sm53gpu.lisp); another ABS or mask is refused with its value.
  * Prints one line a case. Exit status: 0 when everything agrees or the runner prints "SKIP: why" (no runtime,
  * no /dev/kfd, no GPU agent), 1 on a difference, 2 when a case cannot run. */
-#define _POSIX_C_SOURCE 200809L /* setenv */
+#define _POSIX_C_SOURCE 200809L /* clock_gettime, setenv */
 #include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "ctilrt.h"
 #include "hsa.h"
@@ -210,15 +220,104 @@ static int run_case(const char *dir, const char *name, uint32_t invocations, uin
 	return 0;
 }
 
+static uint64_t now_ns(void)
+{
+	struct timespec t;
+	clock_gettime(CLOCK_MONOTONIC, &t);
+	return (uint64_t)t.tv_sec * 1000000000u + (uint64_t)t.tv_nsec;
+}
+
+/* the block of BYTES at P (whole invocations of 256 words) repeated up to COUNT invocations: a new buffer; NULL
+ * (said) when COUNT is no multiple of the block's invocations */
+static uint32_t *tile(const char *name, const uint32_t *p, size_t bytes, uint32_t count)
+{
+	size_t per = bytes / (WORDS * 4), i;
+	uint32_t *out;
+	if (per == 0 || bytes % (WORDS * 4) != 0 || count % per != 0) {
+		printf("%s: %zu bytes hold no whole block of invocations that %u invocations repeat\n", name, bytes, count);
+		return NULL;
+	}
+	out = malloc((size_t)count * WORDS * 4);
+	if (!out) {
+		fprintf(stderr, "hsarun: no memory for %u invocations\n", count);
+		exit(2);
+	}
+	for (i = 0; i < count / per; i++)
+		memcpy((char *)out + i * bytes, p, bytes);
+	return out;
+}
+
+/* one case timed (the header's --bench): 0 when the last round agrees, 1 when it differs, 2 when it cannot run */
+static int bench_case(const char *dir, const char *name, uint32_t invocations, double abs_tol, uint32_t rounds)
+{
+	char path[1024];
+	size_t n_in, n_want, n_u0, n_u1, bytes = (size_t)invocations * WORDS * 4;
+	uint32_t *in_block, *want_block, *in, *want, *u0f, *u1f;
+	uint32_t bstage, bio, bu0, bu1, k, r, bad;
+	struct files c = {0};
+	if (abs_tol >= 0) {
+		printf("%s: ABS %g: --bench compares integer cases bit for bit only (ABS -1)\n", name, abs_tol);
+		return 2;
+	}
+	snprintf(path, sizeof path, "%s/%s.in", dir, name);
+	in_block = read_file(path, &n_in, 1);
+	snprintf(path, sizeof path, "%s/%s.want", dir, name);
+	want_block = read_file(path, &n_want, 1);
+	snprintf(path, sizeof path, "%s/%s.u0", dir, name);
+	u0f = read_file(path, &n_u0, 0);
+	snprintf(path, sizeof path, "%s/%s.u1", dir, name);
+	u1f = read_file(path, &n_u1, 0);
+	if (n_want != n_in || !(in = tile(name, in_block, n_in, invocations)) ||
+	    !(want = tile(name, want_block, n_want, invocations)))
+		return 2;
+	c.u0 = u0f, c.n_u0 = n_u0, c.u1 = u1f, c.n_u1 = n_u1;
+	bstage = sys_buffer(bytes);
+	memcpy(at(bstage), in, bytes);
+	if (!(bio = CTIL_N(host_hsa_alloc)((uint32_t)bytes, 1)))
+		return 2;
+	banks(&c, &bu0, &bu1);
+	snprintf(path, sizeof path, "%s/%s.co", dir, name);
+	if (!(k = load(path)))
+		return 2;
+	for (r = 0; r <= rounds; r++) {
+		uint64_t t0, t1;
+		if (CTIL_N(host_hsa_copy)(bio, bstage, (uint32_t)bytes) != 0)
+			return 2;
+		t0 = now_ns();
+		if (CTIL_N(host_hsa_dispatch)(k, invocations, GROUP, bio, bu0, bu1) != 0)
+			return 2;
+		t1 = now_ns();
+		/* round 0 warms the caches and the code; it is not printed */
+		if (r > 0)
+			printf("%s rocm %u %llu %llu\n", name, r, (unsigned long long)CTIL_N(host_hsa_dispatch_ns)(),
+			       (unsigned long long)(t1 - t0));
+	}
+	if (CTIL_N(host_hsa_copy)(bstage, bio, (uint32_t)bytes) != 0)
+		return 2;
+	bad = compare(name, at(bstage), want, invocations);
+	CTIL_N(host_hsa_unload)(k);
+	CTIL_N(host_hsa_free)(bstage);
+	CTIL_N(host_hsa_free)(bio);
+	CTIL_N(host_hsa_free)(bu0);
+	CTIL_N(host_hsa_free)(bu1);
+	free(in_block), free(want_block), free(in), free(want), free(u0f), free(u1f);
+	if (bad) {
+		printf("%s: the timed run's results differ from the interpreter's in %u words\n", name, bad);
+		return 1;
+	}
+	return 0;
+}
+
 int main(int argc, char **argv)
 {
 	char path[1024], name[256];
 	unsigned inv, mask;
 	double a, r;
-	int fails = 0, cases = 0;
+	int fails = 0, cases = 0, bench;
+	uint32_t rounds = 0;
 	FILE *f;
 	if (argc < 3) {
-		fprintf(stderr, "usage: hsarun RUNTIME --isa | --smoke CO | DIR [EXT]\n");
+		fprintf(stderr, "usage: hsarun RUNTIME --isa | --smoke CO | DIR [EXT] | --bench DIR ROUNDS\n");
 		return 2;
 	}
 	if (setenv(CTIL_ENV("HSA_RUNTIME"), argv[1], 1) != 0) {
@@ -240,14 +339,24 @@ int main(int argc, char **argv)
 		}
 		return smoke(argv[3]);
 	}
-	snprintf(path, sizeof path, "%s/cases", argv[2]);
+	bench = strcmp(argv[2], "--bench") == 0;
+	if (bench) {
+		char *end = NULL;
+		if (argc != 5 || (rounds = (uint32_t)strtoul(argv[4], &end, 10)) == 0 || *end) {
+			fprintf(stderr, "usage: hsarun RUNTIME --bench DIR ROUNDS (ROUNDS from 1; '%s' given)\n",
+				argc > 4 ? argv[4] : "");
+			return 2;
+		}
+	}
+	snprintf(path, sizeof path, "%s/cases", argv[bench ? 3 : 2]);
 	f = fopen(path, "r");
 	if (!f) {
 		fprintf(stderr, "hsarun: cannot open %s: %s\n", path, strerror(errno));
 		return 2;
 	}
 	while (fscanf(f, "%255s %u %x %lf %lf", name, &inv, &mask, &a, &r) == 5) {
-		int rc = run_case(argv[2], name, inv, mask, a, argc > 3 ? argv[3] : NULL);
+		int rc = bench ? bench_case(argv[3], name, inv, a, rounds)
+			       : run_case(argv[2], name, inv, mask, a, argc > 3 ? argv[3] : NULL);
 		cases++;
 		if (rc == 2) {
 			fclose(f);
