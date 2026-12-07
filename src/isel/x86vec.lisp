@@ -1111,7 +1111,8 @@
        sign bits flipped, (< x y) likewise;
        (sext k x) of a lane is x shifted left by w - k, then arithmetically
        right by as much;
-       (rotl w x n) is (logior (ash x n) (ash x (- n w))) cut to the lane"
+       (rotl w x n) is (logior (ash x n) (ash x (- n w))) cut to the lane;
+       a rounded average is the sum and 1 halved, or the or less half the exclusive or"
     (when (and (x86-lane-kind-width kind) (consp expr))
       (let* ((w (x86-lane-kind-width kind)) (top (ash 1 (1- w)))
              ;; the float exact cases (fexact.lisp)
@@ -1176,6 +1177,17 @@
                      (flip (v) `(sext ,w (logxor ,v ,top))))
                 (when (and (lane-p a) (lane-p b))
                   (push `(if (,op ,(flip a) ,(flip b)) ,(third expr) ,(fourth expr)) out)))))
+          ;; a rounded average of two lanes (the core's avgr): their sum and 1 halved, and at any width
+          ;; their or less half their exclusive or, which never carries out of the lane; a signed one is
+          ;; the unsigned average of the operands with their sign bits flipped, flipped back
+          (let ((av (if (and (eq (car expr) 'wrap) (eql (second expr) w)) (third expr) expr)))
+            (when (and (consp av) (eq (car av) 'avgr) (eql (second av) w) (member (length av) '(4 5))
+                       (fits (third av)) (fits (fourth av)))
+              (let ((x (third av)) (y (fourth av)))
+                (if (eq (fifth av) :signed)
+                    (push `(logxor (wrap ,w (avgr ,w (logxor ,x ,top) (logxor ,y ,top))) ,top) out)
+                    (progn (push `(wrap ,w (ash (+ ,x ,y 1) -1)) out)
+                           (push `(wrap ,w (- (logior ,x ,y) (ash (logxor ,x ,y) -1))) out))))))
           ;; a negation: a difference from 0
           (when (and (eq (car expr) '-) (= (length expr) 2))
             (push `(- 0 ,(second expr)) out))

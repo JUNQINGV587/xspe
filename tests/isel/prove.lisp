@@ -131,6 +131,24 @@
       (prove-same '(logand (sext 32 (:reg a)) (1- (ash 1 k))) '(logand (:reg a) (1- (ash 1 k))) :fields '((k . 5))))
 (show "  masked by up to 2^63 (false: the mask reads the extension)"
       (prove-same '(logand (sext 32 (:reg a)) (1- (ash 1 k))) '(logand (:reg a) (1- (ash 1 k))) :fields '((k . 6))))
+;; the rounded average of two lanes (x86vec.lisp, X86-LANE-ALTERNATIVES: PAVGB and PAVGW, and the words'
+;; average with no carry out of the lane), and a signed one through the sign bits flipped
+(show "an average of two bytes = their sum and 1 halved"
+      (prove-same '(wrap 8 (avgr 8 (wrap 8 (:reg a)) (wrap 8 (:reg b))))
+                  '(wrap 8 (ash (+ (wrap 8 (:reg a)) (wrap 8 (:reg b)) 1) -1))))
+(show "  their sum halved (false: the rounding)"
+      (prove-same '(wrap 8 (avgr 8 (wrap 8 (:reg a)) (wrap 8 (:reg b))))
+                  '(wrap 8 (ash (+ (wrap 8 (:reg a)) (wrap 8 (:reg b))) -1))))
+(show "an average of two words = their or less half their exclusive or"
+      (prove-same '(wrap 32 (avgr 32 (wrap 32 (:reg a)) (wrap 32 (:reg b))))
+                  '(wrap 32 (- (logior (wrap 32 (:reg a)) (wrap 32 (:reg b)))
+                               (ash (logxor (wrap 32 (:reg a)) (wrap 32 (:reg b))) -1)))))
+(show "a signed average of two halfwords = the unsigned one of the sign bits flipped, flipped back"
+      (prove-same '(wrap 16 (avgr 16 (wrap 16 (:reg a)) (wrap 16 (:reg b)) :signed))
+                  '(logxor (wrap 16 (avgr 16 (logxor (wrap 16 (:reg a)) 32768) (logxor (wrap 16 (:reg b)) 32768))) 32768)))
+(show "  not flipped back (false)"
+      (prove-same '(wrap 16 (avgr 16 (wrap 16 (:reg a)) (wrap 16 (:reg b)) :signed))
+                  '(wrap 16 (avgr 16 (logxor (wrap 16 (:reg a)) 32768) (logxor (wrap 16 (:reg b)) 32768)))))
 ;; sums and products in any grouping and order are one circuit: proved
 ;; without a search (a budget of one conflict)
 (let ((*prove-budget* 1))
