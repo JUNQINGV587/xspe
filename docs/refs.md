@@ -328,6 +328,14 @@ they belong to.
   (NAVI21), CHIP_NAVY_FLOUNDER (NAVI22), CHIP_DIMGREY_CAVEFISH (NAVI23),
   CHIP_BEIGE_GOBY (NAVI24), CHIP_YELLOW_CARP (REMBRANDT): src/isa/vk/gpus.lisp's
   RDNA2 rows. Where pci.ids names 0x73e2 otherwise, this table wins.
+- **[LNXAMDGPU-UAPI]** Linux 7.1 (`linux-api-headers 1:7.1-1`, MIT),
+  `/usr/include/drm/amdgpu_drm.h` (SHA-256
+  `182c9b617c40b5c86a8cb7fb6f053929b6d547cafc6376e15cc08c68162aa1bd`) and
+  `/usr/include/drm/drm.h` (SHA-256
+  `f9eadbfa0f9e1aeacc27f5c931ca3bd7b46974dbad817cd02fe601ccb5cdf08d`): the DRM
+  and amdgpu ioctl numbers, argument struct layouts, memory domains, VM flags,
+  CS chunks and syncobj waits of `src/isa/rdna/kmd.lisp`, checked against both
+  headers by `rdna_kmd_layout`.
 - **[MESADEV]** Mesa 26.2.6 (tag `mesa-26.2.6`): `src/amd/common/amd_family.h`
   (SHA-256 `96a987f4c6f38e3c413070884b0ba0617233eaff7216e9ec8da51dac7bef287a`),
   the AMD chips by graphics level, GFX9 (VEGA10 to RENOIR) and RDNA 1 to 4,

@@ -10,7 +10,14 @@ set(XSPE_RDNA_GFX1030 ${rdna_src}/package.lisp ${rdna_src}/model/gfx1030.lisp ${
     ${rdna_src}/defrdna.lisp ${rdna_src}/gen/fmt-rdna2.lisp ${rdna_src}/formats.lisp ${rdna_src}/gen/rdna2.lisp
     ${rdna_src}/add/atc.lisp ${rdna_src}/decode.lisp
     ${rdna_src}/encode.lisp ${rdna_src}/elf.lisp ${rdna_src}/sem.lisp ${rdna_src}/gen/sem-rdna2.lisp ${rdna_src}/gen/unread-rdna2.lisp
-    ${rdna_src}/cost.lisp ${rdna_src}/cost/amd/rdna2/navi22.lisp ${rdna_src}/rop.lisp)
+    ${rdna_src}/cost.lisp ${rdna_src}/cost/amd/rdna2/navi22.lisp ${rdna_src}/rop.lisp
+    ${rdna_src}/kmd.lisp ${rdna_src}/pm4.lisp)
+set(XSPE_RDNA_GFX1033 ${rdna_src}/package.lisp ${rdna_src}/model/gfx1033.lisp ${rdna_src}/state.lisp
+    ${rdna_src}/defrdna.lisp ${rdna_src}/gen/fmt-rdna2.lisp ${rdna_src}/formats.lisp ${rdna_src}/gen/rdna2.lisp
+    ${rdna_src}/add/atc.lisp ${rdna_src}/decode.lisp
+    ${rdna_src}/encode.lisp ${rdna_src}/elf.lisp ${rdna_src}/sem.lisp ${rdna_src}/gen/sem-rdna2.lisp ${rdna_src}/gen/unread-rdna2.lisp
+    ${rdna_src}/cost.lisp ${rdna_src}/cost/amd/rdna2/navi22.lisp ${rdna_src}/rop.lisp
+    ${rdna_src}/kmd.lisp ${rdna_src}/pm4.lisp)
 set(XSPE_RDNA_GFX1013 ${rdna_src}/package.lisp ${rdna_src}/model/gfx1013.lisp ${rdna_src}/state.lisp
     ${rdna_src}/defrdna.lisp ${rdna_src}/gen/fmt-rdna1.lisp ${rdna_src}/formats.lisp ${rdna_src}/gen/rdna1.lisp
     ${rdna_src}/add/bvh.lisp
@@ -82,3 +89,17 @@ add_test(NAME rdna_elf_llvm
         "-DINPUT=${XSPE_CORE};${XSPE_RDNA_GFX1030};${rdna_t}/elf.lisp" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/rdna_elf_llvm
         -P ${rdna_t}/elf.cmake)
 set_tests_properties(rdna_elf_llvm PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: ")
+# the Linux amdgpu DRM kernel interface (kmd.lisp, pm4.lisp; resolute amdgpu): reference-kernel trace,
+# struct/ioctl layout verification against <drm/amdgpu_drm.h>, and C target for real hardware runs (deckrun.lisp)
+xspe_eval_test(rdna_kmd ${XSPE_CORE} ${XSPE_RDNA_GFX1033} ${rdna_t}/kmd.lisp)
+add_test(NAME rdna_kmd_layout
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${XSPE_CC_ARG}
+        "-DINPUT=${XSPE_CORE};${XSPE_RDNA_GFX1033};${rdna_t}/kmdlayout.lisp"
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/rdna_kmd_layout -P ${rdna_t}/kmdlayout.cmake)
+set_tests_properties(rdna_kmd_layout PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: ")
+add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/rdna_deckrun.c
+    COMMAND ctil --emit ${CMAKE_CURRENT_BINARY_DIR}/rdna_deckrun.c --prefix ${XSPE_PREFIX} -R unix,amdgpu
+        ${XSPE_CORE} ${XSPE_RDNA_GFX1033} ${rdna_t}/deckrun.lisp
+    DEPENDS ctil ${XSPE_RDNA_GFX1033} ${rdna_t}/deckrun.lisp
+    COMMENT "the direct amdgpu DRM hardware test C for gfx1033")
+add_custom_target(rdna_deckrun DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/rdna_deckrun.c)

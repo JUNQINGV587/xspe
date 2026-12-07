@@ -1,0 +1,58 @@
+DRM_IOCTL_VERSION: C0406400
+DRM_IOCTL_GEM_CLOSE: 40086409
+DRM_IOCTL_SYNCOBJ_CREATE: C00864BF
+DRM_IOCTL_SYNCOBJ_DESTROY: C00864C0
+DRM_IOCTL_SYNCOBJ_WAIT: C02864C3
+DRM_IOCTL_AMDGPU_GEM_CREATE: C0206440
+DRM_IOCTL_AMDGPU_GEM_MMAP: C0086441
+DRM_IOCTL_AMDGPU_CTX: C0106442
+DRM_IOCTL_AMDGPU_BO_LIST: C0186443
+DRM_IOCTL_AMDGPU_CS: C0186444
+DRM_IOCTL_AMDGPU_INFO: 40206445
+DRM_IOCTL_AMDGPU_GEM_VA: 40406448
+DRM_IOCTL_AMDGPU_WAIT_CS: C0206449
+
+mode none:
+amdgpu: no render node of the amdgpu driver among /dev/dri/renderD128 to renderD191
+
+mode amdgpu:
+ioctl DRM_IOCTL_VERSION (C0406400) on fd 4: version_major=0 version_minor=0 version_patchlevel=0 name_len=40 name=7F0000000100 date_len=0 date=0 desc_len=0 desc=0
+open: fd 4
+ioctl DRM_IOCTL_AMDGPU_INFO (40206445) on fd 4: return_pointer=7F0000000100 return_size=1C0 query=16 arg0=0 arg1=0 arg2=0 arg3=0
+ioctl DRM_IOCTL_AMDGPU_INFO (40206445) on fd 4: return_pointer=7F0000000100 return_size=28 query=2 arg0=1 arg1=0 arg2=0 arg3=0
+ioctl DRM_IOCTL_AMDGPU_CTX (C0106442) on fd 4: op=1 flags=0 ctx_id=0 priority=0
+ioctl DRM_IOCTL_SYNCOBJ_CREATE (C00864BF) on fd 4: handle=0 flags=0
+device 1435 family 144 CUs 8 GC 10.3 wave 32
+ioctl DRM_IOCTL_AMDGPU_GEM_CREATE (C0206440) on fd 4: bo_size=1000 alignment=1000 domains=2 domain_flags=1
+ioctl DRM_IOCTL_AMDGPU_GEM_MMAP (C0086441) on fd 4: handle=1 _pad=0
+mmap at 10000, 4096 bytes
+ioctl DRM_IOCTL_AMDGPU_GEM_VA (40406448) on fd 4: handle=1 _pad=0 operation=1 flags=E va_address=10000000 offset_in_bo=0 map_size=1000 vm_timeline_point=0 vm_timeline_syncobj_out=0 num_syncobj_handles=0 input_fence_syncobj_handles=0
+ioctl DRM_IOCTL_AMDGPU_GEM_CREATE (C0206440) on fd 4: bo_size=1000 alignment=1000 domains=2 domain_flags=1
+ioctl DRM_IOCTL_AMDGPU_GEM_MMAP (C0086441) on fd 4: handle=2 _pad=0
+mmap at 20000, 4096 bytes
+ioctl DRM_IOCTL_AMDGPU_GEM_VA (40406448) on fd 4: handle=2 _pad=0 operation=1 flags=E va_address=10010000 offset_in_bo=0 map_size=1000 vm_timeline_point=0 vm_timeline_syncobj_out=0 num_syncobj_handles=0 input_fence_syncobj_handles=0
+ioctl DRM_IOCTL_AMDGPU_GEM_CREATE (C0206440) on fd 4: bo_size=1000 alignment=1000 domains=2 domain_flags=1
+ioctl DRM_IOCTL_AMDGPU_GEM_MMAP (C0086441) on fd 4: handle=3 _pad=0
+mmap at 30000, 4096 bytes
+ioctl DRM_IOCTL_AMDGPU_GEM_VA (40406448) on fd 4: handle=3 _pad=0 operation=1 flags=E va_address=10020000 offset_in_bo=0 map_size=1000 vm_timeline_point=0 vm_timeline_syncobj_out=0 num_syncobj_handles=0 input_fence_syncobj_handles=0
+ioctl DRM_IOCTL_AMDGPU_GEM_CREATE (C0206440) on fd 4: bo_size=1000 alignment=1000 domains=2 domain_flags=1
+ioctl DRM_IOCTL_AMDGPU_GEM_MMAP (C0086441) on fd 4: handle=4 _pad=0
+mmap at 40000, 4096 bytes
+ioctl DRM_IOCTL_AMDGPU_GEM_VA (40406448) on fd 4: handle=4 _pad=0 operation=1 flags=E va_address=10030000 offset_in_bo=0 map_size=1000 vm_timeline_point=0 vm_timeline_syncobj_out=0 num_syncobj_handles=0 input_fence_syncobj_handles=0
+BOs: ib=0 (10000000) sh=1 (10010000) ka=2 (10020000) io=3 (10030000)
+IB dwords: 48
+ioctl DRM_IOCTL_AMDGPU_CS (C0186444) on fd 4: ctx_id=1 bo_list_handle=0 num_chunks=3 flags=0 chunks=7F0000000040
+ioctl DRM_IOCTL_AMDGPU_WAIT_CS (C0206449) on fd 4: handle=1 timeout=77359400 ip_type=1 ip_instance=0 ring=0 ctx_id=1
+ioctl DRM_IOCTL_SYNCOBJ_WAIT (C02864C3) on fd 4: handles=7F0000000100 timeout_nsec=77359400 count_handles=1 flags=1 first_signaled=0 pad=0 deadline_nsec=0
+submitted seq=1 wait_cs=1 wait_syncobj=1
+ioctl DRM_IOCTL_AMDGPU_GEM_VA (40406448) on fd 4: handle=1 _pad=0 operation=2 flags=0 va_address=10000000 offset_in_bo=0 map_size=1000 vm_timeline_point=0 vm_timeline_syncobj_out=0 num_syncobj_handles=0 input_fence_syncobj_handles=0
+ioctl DRM_IOCTL_GEM_CLOSE (40086409) on fd 4: handle=1 pad=0
+ioctl DRM_IOCTL_AMDGPU_GEM_VA (40406448) on fd 4: handle=2 _pad=0 operation=2 flags=0 va_address=10010000 offset_in_bo=0 map_size=1000 vm_timeline_point=0 vm_timeline_syncobj_out=0 num_syncobj_handles=0 input_fence_syncobj_handles=0
+ioctl DRM_IOCTL_GEM_CLOSE (40086409) on fd 4: handle=2 pad=0
+ioctl DRM_IOCTL_AMDGPU_GEM_VA (40406448) on fd 4: handle=3 _pad=0 operation=2 flags=0 va_address=10020000 offset_in_bo=0 map_size=1000 vm_timeline_point=0 vm_timeline_syncobj_out=0 num_syncobj_handles=0 input_fence_syncobj_handles=0
+ioctl DRM_IOCTL_GEM_CLOSE (40086409) on fd 4: handle=3 pad=0
+ioctl DRM_IOCTL_AMDGPU_GEM_VA (40406448) on fd 4: handle=4 _pad=0 operation=2 flags=0 va_address=10030000 offset_in_bo=0 map_size=1000 vm_timeline_point=0 vm_timeline_syncobj_out=0 num_syncobj_handles=0 input_fence_syncobj_handles=0
+ioctl DRM_IOCTL_GEM_CLOSE (40086409) on fd 4: handle=4 pad=0
+ioctl DRM_IOCTL_SYNCOBJ_DESTROY (C00864C0) on fd 4: handle=1 pad=0
+ioctl DRM_IOCTL_AMDGPU_CTX (C0106442) on fd 4: op=2 flags=0 ctx_id=1 priority=0
+[exit 0]

@@ -26,4 +26,16 @@
     #:rdna-code-object
     ;; semantics (sem.lisp, gen/sem-<table>.lisp)
     #:defrdnasem #:defrdnasem-hand #:find-rdna-sem #:rdna-sem-list #:rdnas-name #:rdnas-width #:rdnas-body
-    #:rdnas-hand #:rdna-int-valu #:rdna-forms-named))
+    #:rdnas-hand #:rdna-int-valu #:rdna-forms-named
+    ;; amdgpu DRM kernel interface (kmd.lisp) and GFX10 compute PM4 builder (pm4.lisp)
+    #:amdgpu #:make-amdgpu #:amdgpu-open #:amdgpu-query-info #:amdgpu-ctx-create #:amdgpu-ctx-destroy
+    #:amdgpu-syncobj-create #:amdgpu-syncobj-destroy #:amdgpu-bo-alloc #:amdgpu-bo-free
+    #:amdgpu-submit #:amdgpu-wait-cs #:amdgpu-wait-syncobj #:amdgpu-close
+    #:amdgpu-fd #:amdgpu-ctx #:amdgpu-device-id #:amdgpu-family #:amdgpu-cu-count
+    #:amdgpu-gpu-counter-freq #:amdgpu-wave-size #:amdgpu-gc-major #:amdgpu-gc-minor
+    #:amdgpu-ib-size-align #:amdgpu-compute-rings #:amdgpu-seq
+    #:amdgpu-bo-va #:amdgpu-bo-map #:amdgpu-bo-handle #:amdgpu-bo-bytes
+    #:host-amdgpu-map-write32 #:host-amdgpu-map-write64 #:host-amdgpu-map-read32 #:host-amdgpu-map-read64
+    #:host-amdgpu-now-ns
+    #:rdna-ib #:make-rdna-ib #:rdna-ib-pos #:rdna-ib-reset #:rdna-ib-emit #:rdna-ib-write-data32
+    #:rdna-ib-cs-flush #:rdna-ib-release-ts #:rdna-ib-pad #:rdna-ib-dispatch-w32))
