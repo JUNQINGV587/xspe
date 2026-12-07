@@ -36,7 +36,7 @@ set(XSPE_MACHINE_HLE_AREAS sys/nds/bios sys/nds/arm7)
 # the binary only: the entry
 # the GPU hosts it is described for: Vulkan, and the Voodoo (its pictures and draws through
 # the presenter's planner, src/present/vd*.lisp)
-set(XSPE_MACHINE_GPUS vk mtl dx12 voodoo)
+set(XSPE_MACHINE_GPUS vk mtl voodoo)
 # the area the DS shares with the GBA (src/sys/gbads), before the machine's own files, with the DS's
 # parameters of it; its run interface's functions after the machine's entry
 set(XSPE_MACHINE_BASE sys/gbads)

@@ -24,11 +24,11 @@ set(XSPE_MIPS_BUS ON)
 # USB host controller (src/dev/ohci, on the baseline device src/dev/dev)
 set(XSPE_MACHINE_BASE dev/rcnt dev/spu dev/spu2 dev/dev dev/ohci)
 # the binary only: the picture shown through the presenter, the entry
-set(XSPE_MACHINE_GPUS vk mtl dx12)
+set(XSPE_MACHINE_GPUS vk mtl)
 if(XSPE_GPU STREQUAL "vk" OR XSPE_GPU STREQUAL "vk-cuda" OR XSPE_GPU STREQUAL "cuda" OR XSPE_GPU STREQUAL "vk-cuda-rop"
    OR XSPE_GPU STREQUAL "vk-rocm" OR XSPE_GPU STREQUAL "rocm")
     set(xspe_ps2_show ${CMAKE_CURRENT_LIST_DIR}/show.lisp)
 else()
     set(xspe_ps2_show ${CMAKE_CURRENT_LIST_DIR}/showgen.lisp)
 endif()
-set(XSPE_MACHINE_MAIN ${xspe_ps2_show} ${CMAKE_CURRENT_LIST_DIR}/main.lisp)
+set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/video.lisp ${xspe_ps2_show} ${CMAKE_CURRENT_LIST_DIR}/main.lisp)

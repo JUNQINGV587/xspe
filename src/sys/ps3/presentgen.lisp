@@ -1,9 +1,9 @@
-;;;; presentgen.lisp - backend-neutral PS3 RSX events to the presenter (Metal, DX12, future WebGPU).
+;;;; presentgen.lisp - backend-neutral PS3 RSX events to the presenter (Metal, future WebGPU).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Loaded in builds whose GPU host uses the backend-neutral presenter
 ;;;; interface without a dedicated RSX shader/command pair (such as
-;;;; XSPE_GPU=mtl or dx12 before pair lowering lands in #184). Clears are
+;;;; XSPE_GPU=mtl before pair lowering lands in #184). Clears are
 ;;;; forwarded directly to PRESENT-CLEAR, CPU-written display buffers are
 ;;;; shown via PRESENT-PICTURE / PRESENT-SHOW, and unlowered RSX draws are
 ;;;; counted as skipped (reason 0).

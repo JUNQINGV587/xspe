@@ -1,4 +1,4 @@
-;;;; showgen.lisp - backend-neutral PS2 picture display through the presenter (Metal, DX12, future WebGPU).
+;;;; showgen.lisp - backend-neutral PS2 picture display through the presenter (Metal, future WebGPU).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Loaded by the binary only (XSPE_MACHINE_MAIN) when XSPE_GPU is not
@@ -16,6 +16,8 @@
 (defparameter *gs-checks* 0)
 (defparameter *gs-check-words* 0)
 (defparameter *gs-check-pictures* 0)
+
+(defun gs-loaded () nil)
 
 (defun gs-open ()
   -4)
@@ -42,22 +44,6 @@
 
 (defun gs-want-all () nil)
 (defun gs-pull () nil)
-
-(declaim (type (unsigned-byte 16) *video-told*))
-(defparameter *video-told* 0)
-
-(defun ps2-video-mode ()
-  (let* ((m *video-mode*) (key (logior m (ash *osd-screen* 8) #x8000)))
-    (unless (= key *video-told*)
-      (setq *video-told* key)
-      (let* ((h (cond ((video-pal-mode-p m) 576) ((= m #x53) 576) ((= m #x52) 720) ((or (= m #x51) (= m #x54)) 1080)
-                      ((and (>= m #x2A) (<= m #x2E)) 600) ((and (>= m #x3B) (<= m #x3E)) 768)
-                      ((or (= m #x4A) (= m #x4B)) 1024) (t 480)))
-             (vesa (and (>= m #x1A) (<= m #x4B)))
-             (wide (or (= h 720) (= h 1080) (and (not vesa) (/= *osd-screen* 0))))
-             (aw (cond (wide 16) ((= h 1024) 5) (t 4))) (ah (cond (wide 9) ((= h 1024) 4) (t 3))))
-        (present:present-video-mode (floor (+ (* h aw) (floor ah 2)) ah) h aw ah))))
-  nil)
 
 (defun ps2-show ()
   "Show the CPU-rendered GS picture through the backend-neutral presenter"

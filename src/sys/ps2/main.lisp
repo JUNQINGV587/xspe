@@ -57,9 +57,7 @@
   (apply-options)
   (rec-reset-if-any)
   (setq sys.ps2::*video-told* 0)
-  (unless (= sys.ps2::*gs-mode* 0)
-    (dotimes (p 512) (setf (aref sys.ps2::*gs-newer* p) 1 (aref sys.ps2::*gs-older* p) 0))
-    (setq sys.ps2::*gs-any-newer* 1))
+  (sys.ps2::gs-loaded)
   nil)
 
 (defun machine-before-save ()
