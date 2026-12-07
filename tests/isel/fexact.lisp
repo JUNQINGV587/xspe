@@ -113,6 +113,15 @@
     (format t "  of signed doubles (the condition broken): ~D alternatives; the patterns' order differs on ~D of 300~%"
             (length (fexact-alternatives '(flt :f64 d e)))
             (count-differences-n '(flt :f64 d e) '(b2i (< d e)) ds '(d e g)))
+    ;; with no fact, the keys behind tests that neither is a NaN: on doubles with NaNs and
+    ;; infinities among them (an exponent of all ones, a fraction or none, either sign)
+    (let ((nds (loop repeat 300
+                     collect (list (if (= (rnd 2) 0) (logior #x7FF0000000000000 (ash (rbit) 63) (if (= (rbit) 0) 0 (rnd 52))) (sample-double))
+                                   (if (= (rnd 2) 0) (logior #x7FF0000000000000 (ash (rbit) 63) (if (= (rbit) 0) 0 (rnd 52))) (sample-double))
+                                   0))))
+      (dolist (op '(flt fle feq))
+        (format t "  ~(~A~) of doubles, NaNs and infinities among them, by keys behind NaN tests: ~D of 300 differ~%" op
+                (count-differences-n `(,op :f64 d e) (first (fexact-alternatives `(,op :f64 d e))) nds '(d e g)))))
     ;; any two patterns that are no NaN, by their order keys: the signed widened singles
     ;; (the facts allow it), and the rule itself on signed doubles and zeros of both signs
     (dolist (op '(flt fle feq))
@@ -318,9 +327,13 @@
 ;; Equal there, the counterexample was the model's and the answer is unknown, with that
 ;; reason; different, it is a refutation with both values. (What the solver chose is left out
 ;; of these lines: the values are checked against the primitives instead.)
+;; The free order is binary32's: a binary64 order now has a spelling by its bits whatever its
+;; operands (part 3), so it is no free function any more.
 (let ((*print-pretty* nil) (doubles '((d . 64) (e . 64)))
       (finite '(and (/= (bit-field d 52 11) 2047) (/= (bit-field e 52 11) 2047)))
-      (keys `(b2i (< ,(fkey 'd) ,(fkey 'e)))))
+      (finite32 '(and (/= (bit-field d 23 8) 255) (/= (bit-field e 23 8) 255)))
+      (keys (flet ((key32 (x) `(sext 32 (wrap 32 (if (logbitp 31 ,x) (- 0 (logand ,x #x7FFFFFFF)) (logand ,x #x7FFFFFFF))))))
+              `(b2i (< ,(key32 '(wrap 32 d)) ,(key32 '(wrap 32 e)))))))
   (labels ((at (r name) (cdr (assoc name (second r))))
            (head (r) (second (status-shown r)))
            (values-of (r) (getf (cddr r) :values))
@@ -351,12 +364,12 @@
       (let ((*prove-build-mode* mode))
         (format t "as an ~(~A~) build:~%" mode)
         ;; the model's: an order left a free function on one side, compared by keys on the other
-        ;; (equal on finite doubles: part 3 samples it)
-        (show "  an order of two doubles against their keys' order"
-              (prove-same '(flt :f64 d e) keys :fields doubles :assume finite) nil)
+        ;; (equal on finite singles, as on finite doubles: part 3 samples those)
+        (show "  an order of two singles against their keys' order"
+              (prove-same '(flt :f32 (wrap 32 d) (wrap 32 e)) keys :fields doubles :assume finite32) nil)
         ;; the same under an assumption the model holds by a free value and the run does not
         (show "  the keys' order against 1, the order assumed"
-              (prove-same keys 1 :fields doubles :assume `(and ,finite (= (flt :f64 d e) 1))) nil)
+              (prove-same keys 1 :fields doubles :assume `(and ,finite32 (= (flt :f32 (wrap 32 d) (wrap 32 e)) 1))) nil)
         ;; truly wrong, and the model's counterexample sits where the sides agree: a sampled
         ;; input refutes in hle; unknown in lle; proved in neither
         (show "  a difference against the sum (wrong)"
@@ -381,12 +394,13 @@
     ;; the reason says which applied
     (let ((why (lambda (mode)
                  (let* ((*prove-build-mode* mode)
-                        (r (prove-same '(flt :f64 d e) keys :fields doubles :assume finite)))
+                        (r (prove-same '(flt :f32 (wrap 32 d) (wrap 32 e)) keys :fields doubles :assume finite32)))
                    (subseq (second r) (+ 2 (or (search "; an hle build" (second r))
                                                (search "; an lle build" (second r)))))))))
       (format t "the reason's end, hle: ~A~%the reason's end, lle: ~A~%" (funcall why :hle) (funcall why :lle)))
     ;; what cannot be run keeps its refutation, and says the applications with no pair
-    (let ((r (prove-same '(flt :f64 d e) `(logxor ,keys (logand (undefined 64) 0)) :fields doubles :assume finite)))
+    (let ((r (prove-same '(flt :f32 (wrap 32 d) (wrap 32 e)) `(logxor ,keys (logand (undefined 64) 0)) :fields doubles
+                         :assume finite32)))
       (show "an order against its keys' order beside an undefined value" r nil)
       (format t "  unpaired ~S~%" (getf (cddr r) :unpaired)))
     (show "a product against its operands swapped"
