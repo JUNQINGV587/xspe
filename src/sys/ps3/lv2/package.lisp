@@ -20,7 +20,7 @@
     ;; the run loop and the loader: audio periods, the game's PARAM.SFO
     #:audio-update #:audio-say-forgotten #:hle-set-game-sfo #:hle-set-game-dir #:*process-sdk-version* #:*process-authid*
     ;; PRX modules (prx.lisp): the table the loader fills (src/sys/ps3/loader/prx.lisp)
-    #:prx-load-image #:prx-arena-place #:*prx-arena* #:*prx-seg* #:prx-seg-max #:*prx-toc*
+    #:prx-load-image #:prx-arena-place #:prx-arena-end #:*prx-arena* #:*prx-seg* #:prx-seg-max #:*prx-toc*
     #:*prx-exports* #:*prx-exports-end* #:*prx-imports* #:*prx-imports-end* #:*prx-start* #:*prx-stop* #:*prx-info*
     #:*prx-main-imports* #:*prx-main-imports-end* #:prx-lib-next #:prx-link-started-into #:prx-boot-liblv2 #:prx-mle-p
     #:prx-attr-management #:prx-nid-module-start #:prx-nid-module-stop

@@ -44,6 +44,8 @@ ok exit
 ok strlen result
 ok tls image
 ok tls copy
+ok the PRX arena's floor: the data's end, both segments under 0x10000000
+ok the PRX arena's floor: the text's end, the data at 0x10000000
 ok an installed game's executable
 ok from the root
 ok another executable of its USRDIR

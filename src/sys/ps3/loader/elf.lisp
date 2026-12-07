@@ -170,6 +170,20 @@
                (setq prx (+ elf off))
                (say 1 "elf: bad PRX parameter magic"))))))))
 
+(defun elf-high-below (elf limit)
+  "the last byte of the executable's loaded segments that start below LIMIT (0 for none): the PRX
+   arena goes from above it to LIMIT, so a program whose data lies at LIMIT and above (PSL1GHT puts
+   its data at 0x10000000) keeps the room between its text and LIMIT for its modules"
+  (declare (type u32 elf limit))
+  (let ((high 0))
+    (declare (type u32 high))
+    (dotimes (i (guest-ref elf64-ehdr phnum elf) high)
+      (let* ((ph (elf-phdr elf i))
+             (vaddr (guest-ref elf64-phdr vaddr ph))
+             (memsz (guest-ref elf64-phdr memsz ph)))
+        (when (and (= (guest-ref elf64-phdr type ph) pt-load) (/= memsz 0) (< vaddr limit))
+          (setq high (max high (wrap 32 (+ vaddr memsz -1)))))))))
+
 (defun ldr-load-elf (elf size)
   "load the executable of SIZE bytes at ELF and bind its imports -> 0 or an error"
   (declare (type u32 elf size))
@@ -181,7 +195,7 @@
     (return-from ldr-load-elf ldr-e-unsupported))
   (let ((r (elf-load-segments elf size)))
     (when (< r 0) (return-from ldr-load-elf r)))
-  (prx-arena-place *elf-high*)                ; the PRX modules go above the executable
+  (prx-arena-place (elf-high-below elf prx-arena-end))   ; the PRX modules go above the executable's text
   (setq *elf-entry* (wrap 32 (guest-ref elf64-ehdr entry elf)))
   (let ((prx (elf-read-params elf size)))
     (when (/= prx 0)

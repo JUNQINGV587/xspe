@@ -53,6 +53,16 @@
 (check "tls image" (gpr 30) (mem-read 32 #x20110))
 (check "tls copy" (gpr 29) (mem-read 64 #x20110))
 
+;; the PRX arena's floor (src/sys/ps3/loader/elf.lisp, ELF-HIGH-BELOW): the end of the segments under
+;; 0x10000000, so a program whose data lies at 0x10000000, as PSL1GHT links it, keeps the room above its text
+(let ((n (make-test-elf #x51000000)))
+  (declare (ignorable n))
+  (check "the PRX arena's floor: the data's end, both segments under 0x10000000"
+         (elf-high-below #x51000000 #x10000000) #x20FFF)
+  (w64 (+ #x51000000 #x78 16) #x10000000) (w64 (+ #x51000000 #x78 24) #x10000000)
+  (check "the PRX arena's floor: the text's end, the data at 0x10000000"
+         (elf-high-below #x51000000 #x10000000) #x102FF))
+
 ;; the executable of a game installed on the HDD, by its host path
 (defun game-dir-of (path)
   "the directory LDR-FIND-GAME-DIR finds in the host PATH, or NIL"
