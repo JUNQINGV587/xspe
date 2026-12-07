@@ -300,6 +300,14 @@ xspe_eval_test(isel_alxi386 ${XSPE_CORE} ${isel_alx} ${isel_alx_i386}
     ${PROJECT_SOURCE_DIR}/src/isa/i386/cost/p6.lisp ${PROJECT_SOURCE_DIR}/src/isa/i386/cost.lisp
     ${XSPE_ISEL_CORE} ${XSPE_ISEL_I386} ${XSPE_ISEL_MIPSI386} ${CMAKE_CURRENT_LIST_DIR}/mipssets.lisp
     ${CMAKE_CURRENT_LIST_DIR}/alxi386.lisp)
+# The IA-32 host's MMX register class on a Pentium MMX (p5) and a Pentium III (p6): the MMX tiles (search
+# tiles), each kind's storage from the description's views, 64-bit values covered, proved and priced as blocks
+i386_files(isel_mmx_p5 i586 ${PROJECT_SOURCE_DIR}/tests/isa/i386/featmmx.lisp)
+xspe_eval_test(isel_i386mmx_p5 ${XSPE_CORE} ${isel_mmx_p5} ${PROJECT_SOURCE_DIR}/src/isa/i386/cost/p5.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/i386/cost.lisp ${XSPE_ISEL_CORE} ${XSPE_ISEL_I386} ${CMAKE_CURRENT_LIST_DIR}/i386mmx.lisp)
+i386_files(isel_mmx_p6 i686 ${PROJECT_SOURCE_DIR}/tests/isa/i386/featsse.lisp)
+xspe_eval_test(isel_i386mmx_p6 ${XSPE_CORE} ${isel_mmx_p6} ${PROJECT_SOURCE_DIR}/src/isa/i386/cost/p6.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/i386/cost.lisp ${XSPE_ISEL_CORE} ${XSPE_ISEL_I386} ${CMAKE_CURRENT_LIST_DIR}/i386mmx.lisp)
 # SPU -> IA-32 (i686), the PS3 on MS-DOS: a 128-bit register as four words of 32 bits (spui386.lisp);
 # every word's plan proved
 i386_files(isel_spu_i386 i686 ${PROJECT_SOURCE_DIR}/tests/isa/i386/feat0.lisp)

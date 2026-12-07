@@ -27,7 +27,18 @@
 ;;;;    (host-x86.lisp, X86-SMEM-TILE), as on x86-64.
 ;;;;
 ;;;;  - a result in an implicit register: MUL's and IMUL's (r/m32) EDX, the
-;;;;    high half of the product, as x86.lisp's (:out form result).
+;;;;    high half of the product, as x86.lisp's (:out form result);
+;;;;
+;;;;  - MMX (a model with :mmx): an mm operand is of the kind :mm64, 64 bits
+;;;;    in a register that is the low half of an x87 register (the
+;;;;    description's view MM of ST: I386-KIND-STORAGE gives each kind's
+;;;;    storage, so the x87's and MMX's values are known to be one place).
+;;;;    The MMX forms' tiles are search tiles (:search-tiles, I386-ALL-TILES):
+;;;;    the recompiler emits no MMX yet, so no plan it takes holds one. An MMX
+;;;;    form's own effects on the x87's state (#MF when an exception is
+;;;;    pending, TOP 0 and every tag valid: src/isa/i386/mmx.lisp) are the
+;;;;    switch to MMX of that one storage, not its result: the tile is its
+;;;;    result, and :storage (st) says what it holds.
 ;;;;
 ;;;; Not done (docs/isa.md's host checklist): the carry pairs (x86.lisp's
 ;;;; (:cf ...) tiles: ADC, SBB).
@@ -35,8 +46,8 @@
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(i386-tiles i386-tile-of i386-plan-forms i386-cost i386-plan-cost i386-plan-mca i386-model-mca
-            *i386-mca-enabled*))
+  (export '(i386-tiles i386-all-tiles i386-tile-of i386-plan-forms i386-cost i386-plan-cost i386-plan-mca
+            i386-model-mca *i386-mca-enabled* i386-kind-storage i386-plan-storage))
 
   (defparameter *i386-implicit-gprs* '("EAX" "ECX" "EDX" "EBX" "ESP" "EBP" "ESI" "EDI")
     "the registers a form may read or write without naming them as operands")
@@ -47,11 +58,12 @@
   (defun i386-operand-kind (o)
     "o = (name role class width access . options): :i64 for a register (an
      8- or 16-bit one reads the low bits of its 32-bit register; a :fixed
-     one, CL, too), (:imm width :sext/:zext) for an immediate, nil for
-     anything else"
+     one, CL, too), :mm64 for an MMX register, (:imm width :sext/:zext) for
+     an immediate, nil for anything else"
     (destructuring-bind (name role class width access &rest opts) o
       (declare (ignore name access))
       (cond ((and (eq class 'isa.x86::gpr) (member width '(8 16 32)) (member role '(:reg :rm :opreg :fixed))) :i64)
+            ((and (eq class 'isa.x86::mm) (eql width 64) (member role '(:reg :rm))) :mm64)
             ((and (eq class 'isa.x86::imm) (<= width 32))
              (list :imm width (if (member :sext opts) :sext :zext)))
             (t nil))))
@@ -59,6 +71,46 @@
   (defun i386-form-usable-p (f)
     "is form F one the build's model runs and its cost model prices?"
     (and (isa.i386::i386-form-in-model-p f) (isa.i386::i386-form-class f) t))
+
+  (defparameter *i386-kind-files* '((:i64 . "GPR") (:mm64 . "MM"))
+    "the register file of src/isa/i386's state (DEFREGS) a value of each register kind is held in")
+
+  (defun i386-kind-storage (kind)
+    "the names of the register files with storage that a value of KIND is held in: a view's
+     are the files it names (CORE:RF-STORAGE-BITS), so :mm64's is the x87's ST"
+    (let ((name (cdr (assoc kind *i386-kind-files*))))
+      (unless name (error "~S is no register kind of the IA-32 host (~S)" kind (mapcar #'car *i386-kind-files*)))
+      (let ((f (regs-file 'isa.i386::i386 (intern name :isa.i386))))
+        (remove-duplicates (mapcar (lambda (b) (rf-name (first b))) (rf-storage-bits 'isa.i386::i386 f))))))
+
+  (defun i386-plan-storage (plan)
+    "the register files with storage PLAN's values are held in (I386-KIND-STORAGE of each
+     form's result and operand kinds)"
+    (let ((out nil))
+      (labels ((walk (p kind)
+                 (when (and p (assoc kind *i386-kind-files*))
+                   (dolist (n (i386-kind-storage kind)) (pushnew n out)))
+                 (cond ((or (null p) (eq (car p) :leaf)))
+                       ((eq (car p) :static) (walk (third p) kind) (walk (fourth p) kind))
+                       (t (loop for c in (cddddr p) for k in (fourth p) do (walk c k))))))
+        (walk plan (if (eq (car plan) :op) (third plan) :i64)))
+      (sort out #'string< :key #'symbol-name)))
+
+  (defun i386-lane-normal (x)
+    "X with core's BIT-FIELD as the LDB it is and a shift by 0 dropped: the spellings SIMP reads (the
+     MMX forms' lanes, (ash (wrap w (+ (bit-field d 0 w) ...)) 0), as a guest's (wrap w (+ d ...)))"
+    (cond ((atom x) x)
+          ((eq (car x) 'quote) x)
+          ((and (eq (car x) 'bit-field) (= (length x) 4))
+           `(ldb (byte ,(i386-lane-normal (fourth x)) ,(i386-lane-normal (third x))) ,(i386-lane-normal (second x))))
+          ((and (eq (car x) 'ash) (= (length x) 3) (eql (third x) 0)) (i386-lane-normal (second x)))
+          (t (mapcar #'i386-lane-normal x))))
+
+  (defun i386-form-body (f)
+    "form F's semantics as isel reads them (CANON, src/isa/i386 in scope): the description's own macros
+     expanded (the MMX forms' MMX-LANES, MMX-ENTER), the core vocabulary kept, in SIMP's spellings
+     (I386-LANE-NORMAL)"
+    (let ((*isa-context* 'isa.i386::i386)) (mapcar (lambda (x) (i386-lane-normal (canon x))) (isa.x86:x86f-body f))))
 
   (defun i386-tile-variant (f mem)
     "the tile of form F, its operand MEM (or nil) being memory (x86.lisp's
@@ -73,11 +125,12 @@
                  (i386-form-usable-p f)
                  (if store
                      (eq (fifth dest) :w)
-                     (and (eq (i386-operand-kind dest) :i64) (eql (fourth dest) 32) (not (eq (second dest) :fixed))))
+                     (or (and (eq (i386-operand-kind dest) :i64) (eql (fourth dest) 32) (not (eq (second dest) :fixed)))
+                         (eq (i386-operand-kind dest) :mm64)))
                  (every #'i386-operand-kind regs)
                  (or mem (notany (lambda (o) (eq (third o) 'isa.x86::mem)) ops)))
         (multiple-value-bind (w env)
-            (symexec (isa.x86:x86f-body f)
+            (symexec (i386-form-body f)
                      (append
                       (mapcar (lambda (o)
                                 (cons (first o)
@@ -98,18 +151,18 @@
                               e))
               (let ((*uwidth-leaf* (lambda (x)
                                      (let ((o (and (symbolp x) (find x ops :key #'first))))
-                                       (and o (eq (third o) 'isa.x86::gpr) 32)))))
+                                       (and o (case (i386-operand-kind o) (:i64 32) (:mm64 64)))))))
                 (setq e (if store
                             (let ((width (x86-mem-width mem)))
                               `(le-store ,width addr ,(simp `(wrap ,width ,e))))
-                            (simp `(wrap 32 ,e))))
+                            (simp `(wrap ,(if (eq (i386-operand-kind dest) :mm64) 64 32) ,e))))
                 (setq e (simp (narrow-masks (strip-operand-wraps e (mapcar #'first ops)))))))
             (when (and e (not (eq e :unknown)) (not (mentions-p e '(:unknown)))
                        (not (free-flags-p e))
                        (not (and store (mentions-p e (list (first mem))))))
               (let ((params (remove-if-not (lambda (o) (mentions-p e (list (first o)))) regs)))
                 (list :op (if mem (list :mem (isa.x86:x86f-name f)) (isa.x86:x86f-name f))
-                      :rkind (if store :effect :i64)
+                      :rkind (if store :effect (i386-operand-kind dest))
                       :params (append (mapcar #'first params) (and mem '(addr)))
                       :okinds (append (mapcar #'i386-operand-kind params) (and mem '(:i64)))
                       :fixed (loop for o in params
@@ -212,16 +265,25 @@
                                     :body (simp `(wrap 32 ,e)))
                               out))))))))))))
 
-  (defvar *i386-tiles* nil "the tiles of the build's model, made once per process")
+  (defvar *i386-all-tiles* nil "every tile of the build's model, made once per process")
+  (defvar *i386-tiles* nil "the tiles of the build's model the recompiler emits")
+
+  (defun i386-tile-kinds (tl) (cons (getf tl :rkind) (getf tl :okinds)))
+
+  (defun i386-all-tiles ()
+    "every tile of the build's model: the search's and the prover's (:search-tiles)"
+    (or *i386-all-tiles*
+        (setq *i386-all-tiles* (append (mapcan #'i386-tile (isa.i386::i386-form-list)) (i386-cc-tiles)
+                                       (i386-out-tiles)))))
 
   (defun i386-tiles ()
+    "the tiles the recompiler emits: those with no MMX operand or result (src/rec emits no MMX yet)"
     (or *i386-tiles*
-        (setq *i386-tiles* (append (mapcan #'i386-tile (isa.i386::i386-form-list)) (i386-cc-tiles)
-                                   (i386-out-tiles)))))
+        (setq *i386-tiles* (remove-if (lambda (tl) (member :mm64 (i386-tile-kinds tl))) (i386-all-tiles)))))
 
   (defun i386-tile-of (op)
-    "the tile named OP (a form name, (:mem name), (:cc producer consumer))"
-    (find op (i386-tiles) :key (lambda (x) (getf x :op)) :test #'equal))
+    "the tile named OP (a form name, (:mem name), (:cc producer consumer)), of every tile"
+    (find op (i386-all-tiles) :key (lambda (x) (getf x :op)) :test #'equal))
 
   (defun i386-plan-forms (plan &optional (kind :i64))
     "the names of the forms PLAN's code holds (a value of KIND): a SETcc's
@@ -244,9 +306,11 @@
   ;; ---- operands ------------------------------------------------------------------
 
   (defun i386-operand-value (kind x)
-    "operand X as an IA-32 form sees it: a register its 32 bits, an immediate
-     of w bits its low w bits, sign-extended for a :sext operand"
+    "operand X as an IA-32 form sees it: a register its 32 bits, an MMX
+     register its 64, an immediate of w bits its low w bits, sign-extended
+     for a :sext operand"
     (cond ((eq kind :i64) `(wrap 32 ,x))
+          ((eq kind :mm64) `(wrap 64 ,x))
           ;; a declared space's operand: its name, as x86.lisp's
           ((eq kind :space) x)
           ((and (consp kind) (eq (car kind) :imm))
@@ -261,6 +325,9 @@
      MOV r32, imm32); an immediate: a constant that fits it"
     (declare (ignore leaves))
     (cond ((eq kind :space) (or (eq expr :wide) (integerp expr)))
+          ;; an MMX operand: a slot of the guest's state of 64 bits or less (MOVQ mm, m64)
+          ((eq kind :mm64)
+           (and (consp expr) (eq (car expr) :slot) (let ((w (uwidth expr))) (and w (<= w 64)))))
           ((eq kind :i64)
            (or (and (consp expr) (member (car expr) '(:reg :slot)))
                (and (static-p expr)
@@ -280,6 +347,10 @@
      32-bit value or the tile uses the operand only modulo 2^32 or as a
      signed 32-bit value (x86.lisp's X86-BIND-TARGET at 32 bits)"
     (cond ((eq kind :space) sub)
+          ((eq kind :mm64)
+           (cond ((let ((w (uwidth sub))) (and w (<= w 64))) sub)
+                 ((let ((m (modular-width var (getf tile :body)))) (and m (<= m 64))) (simp `(wrap 64 ,sub)))
+                 (t :reject)))
           ((consp kind)
            (let ((m (modular-width var (getf tile :body))) (w (second kind)))
              (cond ((and m (<= m w) (not (i386-leaf-p sub kind nil)))
@@ -333,7 +404,8 @@
   (defun i386-leaf-cost (expr kind)
     "a constant as a register operand is loaded first (MOV r32, imm32);
      guest registers and immediates are free"
-    (cond ((not (eq kind :i64)) 0)
+    (cond ((eq kind :mm64) (i386-class-units :load))   ; MOVQ mm, m64 of the slot
+          ((not (eq kind :i64)) 0)
           ((and (consp expr) (member (car expr) '(:reg :slot))) 0)
           (t (i386-class-units :alu))))
 
@@ -378,9 +450,10 @@
                (lower (p k)
                  (cond ((null p) -1)
                        ((eq (car p) :leaf)
-                        (if (and (eq k :i64) (not (and (consp (second p)) (member (car (second p)) '(:reg :slot)))))
-                            (emit :alu nil)   ; MOV r32, imm32
-                            -1))
+                        (cond ((eq k :mm64) (emit :load nil))    ; MOVQ mm, m64
+                              ((and (eq k :i64) (not (and (consp (second p)) (member (car (second p)) '(:reg :slot)))))
+                               (emit :alu nil))                  ; MOV r32, imm32
+                              (t -1)))
                        ((eq (car p) :static)
                         ;; the dearer branch, as the cover prices a static choice
                         (let ((a (third p)) (b (fourth p)))
@@ -443,6 +516,6 @@
 
   ;; the host table (tile.lisp): what a pair onto IA-32 binds with
   (define-isel-host :i386
-    :tiles i386-tiles :leaf-p i386-leaf-p :cost i386-cost :leaf-cost i386-leaf-cost :plan-cost i386-plan-cost
+    :tiles i386-tiles :search-tiles i386-all-tiles :leaf-p i386-leaf-p :cost i386-cost :leaf-cost i386-leaf-cost :plan-cost i386-plan-cost
     :unify-hook x86-unify-hook :bind-target i386-bind-target :operand i386-operand-value
     :memory (:order :le :read le-mem :write le-store :address-width 32 :space-read x86-smem :space-write x86-sstore)))
