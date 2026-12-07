@@ -18,11 +18,12 @@
                        files' order (DEFADRENO-ENUM, -BITSET, -DOMAIN, -REG, -ARRAY: src/isa/adreno/defregs.lisp)
      OUTDIR/ir3.lisp   ir3's enumerations, named expressions, roots and every leaf bitset flattened: its fixed
                        bits and their values, its don't-care bits, its fields (its ancestors' with its own), the
-                       generations it exists in, and its override cases (DEFIR3-ENUM, -EXPR, -ROOT, -LEAF:
+                       generations it exists in, the mnemonics its display templates print, and its override
+                       cases (DEFIR3-ENUM, -EXPR, -ROOT, -LEAF:
                        src/isa/adreno/defir3.lisp)
 
-   Data only: names, numbers, bit positions and the source's own type names. Mesa's display templates and
-   encoder maps (C written for its compiler) are not read. The output depends only on the input: a rerun gives
+   Data only: names, numbers, bit positions and the source's own type names; of Mesa's display templates
+   only the mnemonic each prints. Its encoder maps (C written for its compiler) are not read. The output depends only on the input: a rerun gives
    identical bytes.
 
    Every element and attribute the two formats have is known here; one the generator does not know stops it
@@ -783,7 +784,8 @@ typedef struct {
 } Assert;
 
 typedef struct {
-	char *expr; /* NULL: the default case */
+	char *display; /* the case's display template, NULL when it has none */
+	char *expr;    /* NULL: the default case */
 	Field *f;
 	size_t nf;
 	Derived *d;
@@ -846,7 +848,11 @@ static void read_case(Case *c, const X *x, Bitset *b, int dflt)
 	size_t i;
 	for (i = 0; i < x->nkid; i++) {
 		const X *k = x->kid[i];
-		if (!k->tag || is(k, "doc") || is(k, "display") || is(k, "encode") || is(k, "gen") ||
+		if (is(k, "display")) {
+			c->display = squeeze(own_text(k));
+			continue;
+		}
+		if (!k->tag || is(k, "doc") || is(k, "encode") || is(k, "gen") ||
 		    (dflt && (is(k, "override") || is(k, "pattern"))) || (!dflt && is(k, "expr")))
 			continue;
 		if (is(k, "field")) {
@@ -1232,6 +1238,46 @@ static void put_asserts(const Assert *a, size_t na)
 	fputc(')', out);
 }
 
+/* the mnemonic a display template prints: the template's text after its leading {FIELD} groups (the
+   flags: {SY}{SS}{JP}{REPEAT}{UL}), up to a {, a space or its end, without a trailing '.'; {NAME} is the
+   leaf's name. NULL when the template starts with no text */
+static char *stem_of(const char *display, const char *name)
+{
+	const char *p = display, *e;
+	char *r;
+	while (*p == '{') {
+		const char *close = strchr(p, '}');
+		if (!close)
+			return NULL;
+		if (close - p == 5 && !strncmp(p, "{NAME}", 6))
+			return xstrdup(name);
+		p = close + 1;
+	}
+	e = p;
+	while (*e && *e != '{' && *e != ' ')
+		e++;
+	while (e > p && e[-1] == '.')
+		e--;
+	if (e == p)
+		return NULL;
+	r = xmalloc((size_t)(e - p) + 1);
+	memcpy(r, p, (size_t)(e - p));
+	r[e - p] = 0;
+	return r;
+}
+
+static void put_stem(char ***stems, size_t *n, char *s)
+{
+	size_t i;
+	if (!s)
+		return;
+	for (i = 0; i < *n; i++)
+		if (!strcmp((*stems)[i], s))
+			return;
+	*stems = xrealloc(*stems, (*n + 1) * sizeof **stems);
+	(*stems)[(*n)++] = s;
+}
+
 /* sort fields by their low bit, highest first (as an encoding is read) */
 static int field_cmp(const void *a, const void *b)
 {
@@ -1297,6 +1343,29 @@ static void write_leaf(Bitset *leaf)
 			fprintf(out, "%lld)", gmax);
 		else
 			fputs("nil)", out);
+	}
+	{
+		/* the mnemonics its display templates print: the nearest default display, and every override's */
+		char **stems = NULL;
+		size_t nstems = 0;
+		int dflt = 0;
+		for (b = leaf; b; b = parent(b)) {
+			if (!dflt && b->c[b->nc - 1].display) {
+				put_stem(&stems, &nstems, stem_of(b->c[b->nc - 1].display, leaf->name));
+				dflt = 1;
+			}
+			for (i = 0; i + 1 < b->nc; i++)
+				if (b->c[i].display)
+					put_stem(&stems, &nstems, stem_of(b->c[i].display, leaf->name));
+		}
+		if (nstems) {
+			fprintf(out, " :mnemonics (");
+			for (i = 0; i < nstems; i++) {
+				fputs(i ? " " : "", out);
+				str(stems[i]);
+			}
+			fputc(')', out);
+		}
 	}
 	fprintf(out, "\n  :chain (");
 	for (b = leaf; b; b = parent(b)) {
@@ -1395,9 +1464,9 @@ static void write_ir3(const char *mesa)
 	}
 	fprintf(out, ";;;; Data only: bit positions, the fixed bits and their values, field names and types, the "
 		     "generations\n;;;; (isaspec's gpu id: 100 times the chip's generation, 600 for every a6xx), the "
-		     "expressions' text.\n;;;; Mesa's display templates and encoder maps are not read. :fixed are the "
-		     "bits a word must\n;;;; have as :match has them; :dontcare the pattern's x bits; :chain the leaf "
-		     "and its ancestors.\n");
+		     "expressions' text,\n;;;; the mnemonics the display templates print (:mnemonics; the rest of "
+		     "the templates and the encoder\n;;;; maps are not read). :fixed are the bits a word must have as "
+		     ":match has them; :dontcare the\n;;;; pattern's x bits; :chain the leaf and its ancestors.\n");
 	fprintf(out, ";;;; Regenerate: cmake -DXSPE_REGEN=ON, target adreno-regen (src/isa/adreno/README.md).\n\n");
 	fprintf(out, "(in-package :isa.adreno)\n\n;;; enumerations\n\n");
 	for (i = 0; i < nenums; i++) {
