@@ -31,6 +31,7 @@ checks that it does). Replace both when the machine's first area is written.
 | Sega Mega Drive / Genesis | `md` | `src/sys/md` |
 | Microsoft Xbox (the machine, the XBE loader and the kernel's exports, mle; the guest stops at IA-32 forms not described yet; NV2A not connected) | `xbox` | `src/sys/xbox` |
 | Java (JVM) | `jvm` | `src/sys/jvm` |
+| Adobe Flash Player (AVM1 and AVM2) | `flash` | `src/sys/flash` |
 
 ## Skeletons
 

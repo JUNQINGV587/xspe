@@ -1,0 +1,8 @@
+arith: exc=00 halt=1 ret=[3:000000000000004A]
+bit: exc=00 halt=1 ret=[3:00000000000000C1]
+loop: exc=00 halt=1 ret=[3:000000000000000F]
+switch: exc=00 halt=1 ret=[3:0000000000000014]
+coerce: exc=00 halt=1 ret=[5:41F0000000000000]
+slot: exc=00 halt=1 ret=[3:000000000000004D]
+arr: exc=00 halt=1 ret=[6:00000000001001E0]
+[exit 0]

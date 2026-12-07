@@ -296,6 +296,8 @@ src/isa/vax       the DEC VAX: the VAX-11/780, MicroVAX II, VAX 8600 and NVAX as
                   (gen/ from binutils, tools/vaxgen); a guest ISA, the CPU only, no machine yet
 src/isa/jvm       the Java Virtual Machine: the editions of the specification (JDK 1.0.2 to SE 21) as models of
                   one description, its stack effects in the opcode table; a guest, its runtime in src/sys/jvm
+src/isa/avm1      ActionScript 1/2 (AVM1): SWF 3..8+ ActionRecord bytecode, tagged stack, registers, heap objects
+src/isa/avm2      ActionScript 3 (AVM2): ABC v46.16 bytecode, tagged frame/scope stacks, multiname boundary
 src/isa/psxgpu    the PS1's GPU: GP0/GP1 commands on the abstract graphics state and VRAM, its reference rasterizer
 src/isa/gs        the PS2's GS: its registers as an ISA, local memory layouts, GIF packets, a reference rasterizer
 src/isa/rdp       the N64's RDP: its commands as an ISA, TMEM, the rasteriser and pixel pipeline drawing into RDRAM
@@ -355,6 +357,8 @@ src/sys/ps5       the PlayStation 5, a stub: x86-64 as a guest, what differs fro
 src/sys/jvm       the Java Virtual Machine as a machine: one class file loaded and linked around the
                   instructions of src/isa/jvm, resolution, the run loop; main.lisp
 src/sys/jvm/hle   its HLE: the few classes and natives of the Java SE library (System.out.println)
+src/sys/flash     Flash Player: SWF loader (FWS/CWS), ABC v46.16 linker, AVM1 and AVM2 runtime; main.lisp
+src/sys/flash/hle its HLE: core ActionScript builtins (trace, Math)
 src/sys/gc        the Nintendo GameCube: the Gekko's memory map behind its BATs, PI, VI, EXI, SI, the DSP's
                   interface and ARAM, AI, DI, the DOL boot, the XFB's picture; main.lisp
 src/sys/nes       the NES: the 2A03 (m6502's rp2a03) on its bus, twelve master clocks a cycle moving the 2C02's

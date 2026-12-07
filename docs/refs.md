@@ -33,6 +33,7 @@
   * [DEC Alpha AXP (src/isa/alpha: the 21064 to the 21264)](#dec-alpha-axp-srcisaalpha-the-21064-to-the-21264)
   * [DEC VAX (src/isa/vax: the VAX-11/780, MicroVAX II, VAX 8600, NVAX)](#dec-vax-srcisavax-the-vax-11780-microvax-ii-vax-8600-nvax)
   * [The Java Virtual Machine (src/isa/jvm, src/lib/jclass.lisp)](#the-java-virtual-machine-srcisajvm-srclibjclasslisp)
+  * [Flash (src/isa/avm1, src/isa/avm2, src/lib/swf.lisp, src/lib/abc.lisp)](#flash-srcisaavm1-srcisaavm2-srclibswflisp-srclibabclisp)
   * [The R700 family's shader ISA (src/isa/r700)](#the-r700-familys-shader-isa-srcisar700)
   * [The GameCube DSP (src/isa/gcdsp)](#the-gamecube-dsp-srcisagcdsp)
   * [The GBSM83 (src/isa/gbsm83: the Game Boy's CPU)](#the-gbsm83-srcisagbsm83-the-game-boys-cpu)
@@ -2475,6 +2476,15 @@ effects, rules) and short quotes, never their text as a whole.
   remainder (15.17.2, 15.17.3: % of floats is not IEEE's remainder), the
   shifts (15.19), the narrowing conversions (5.1.3).
 
+### Flash (src/isa/avm1, src/isa/avm2, src/lib/swf.lisp, src/lib/abc.lisp)
+
+- **[SWF19]** Adobe Systems Incorporated. *SWF File Format Specification Version 19*,
+  2012. SWF container header (`FWS`, `CWS`, `ZWS`), `RECT` bit-packing, tag headers,
+  and AVM1 ActionRecord opcodes (`src/lib/swf.lisp`, `src/isa/avm1`).
+- **[AVM2]** Adobe Systems Incorporated. *ActionScript Virtual Machine 2 (AVM2) Overview*,
+  May 2007. ABC v46.16 binary format (`src/lib/abc.lisp`) and AVM2 instruction set
+  (`src/isa/avm2`).
+
 ### The R700 family's shader ISA (src/isa/r700)
 
 - **[R700ISA]** AMD. *R700-Family Instruction Set Architecture*, Reference Guide, Revision 1.0a
@@ -3237,6 +3247,10 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   bytes of `sys_get_random_number` (src/sys/ps3/lv2/prx4user.lisp).
 
 ## Projects read as facts references
+
+- **[RUFFLE]** Ruffle (`ruffle-rs/ruffle`), https://github.com/ruffle-rs/ruffle,
+  MIT / Apache-2.0, `master` (checked 2026-12-06): read as a facts reference for
+  AVM2 `TypeName` (`0x1D`) multiname parsing and SWF/AVM1/AVM2 runtime behaviour.
 
 These are read for facts only (encodings, numbers, observed behaviour); their
 code is never translated or copied. Cite the file and the commit.
