@@ -626,8 +626,16 @@
      the kit's emitters do not search again)")
 
   (defun ppu-i386-tilings ()
-    "PPU-I386-SEARCH's result, from the build's file when there is one"
-    (or *ppu-i386-tilings* (pair-search "PPU -> i386" #'ppu-i386-search)))
+    "PPU-I386-SEARCH's result, from the build's file when there is one; without the instructions the
+     environment's KIT_PPU_I386_SKIP names (lower case, spaces between: a bisect of the recompiled
+     instructions; remove kit.c first, ninja does not see the environment)"
+    (let ((ts (or *ppu-i386-tilings* (pair-search "PPU -> i386" #'ppu-i386-search)))
+          (skip (%getenv-safe "KIT_PPU_I386_SKIP")))
+      (if (and skip (> (length skip) 0))
+          (remove-if (lambda (e) (search (concatenate 'string " " (string-downcase (symbol-name (car e))) " ")
+                                         (concatenate 'string " " skip " ")))
+                     ts)
+          ts)))
 
   (defun dump-ppu-i386-tilings ()
     "print the plans as a file that sets *ppu-i386-tilings* (every symbol with its package)"
