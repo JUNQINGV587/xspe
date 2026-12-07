@@ -190,6 +190,29 @@ ok: E1: the capture on again
 ok: E1: frames 5 and 6
 ok: E1: the capture ring at the end
 ok: E1: the aux send ring at the end
+ok: renderer E1 closed
+OpenAudioRenderer: 0 handles 8800E
+ok: OpenAudioRenderer
+Start: 0
+RequestUpdate, E2: the first update: 0
+ok: E2: the first update
+ok: E2: frames 1 and 2
+RequestUpdate, E2: the biquad updating, the limiter in mode 0: 0
+ok: E2: the biquad updating, the limiter in mode 0
+ok: E2: frames 3 and 4
+RequestUpdate, E2: a longer look-ahead: 0
+ok: E2: a longer look-ahead
+ok: E2: frames 5 and 6
+ok: renderer E2 closed
+OpenAudioRenderer: 0 handles 9000E
+ok: OpenAudioRenderer
+Start: 0
+RequestUpdate, E3: the first update: 0
+ok: E3: the first update
+ok: E3: frames 1 and 2
+RequestUpdate, E3: the biquad updating: 0
+ok: E3: the biquad updating
+ok: E3: frames 3 and 4
 
 ---- hwopus
 sm GetServiceHandle hwopus: 0

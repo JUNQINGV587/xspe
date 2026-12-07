@@ -6,13 +6,15 @@
 ;;;; voice_channel, end_wave, decode_pcm, decode_adpcm, make_lut, resample,
 ;;;; the voice biquads, play_voice, send_ramp, update_splitters, sort_mixes,
 ;;;; mix_to_splitter, sink_frame, audren_frame, update_stateful, mix_effects,
-;;;; aux_ring, effect_aux, capture_write and effect_capture), which is ported
-;;;; from Eden
+;;;; aux_ring, effect_aux, capture_write, effect_capture, effect_mix, q14,
+;;;; effect_biquad, recip_estimate and effect_limiter), which is ported from
+;;;; Eden
 ;;;; (src/audio_core/renderer/voice/voice_info.cpp,
 ;;;; renderer/behavior/info_updater.cpp,
 ;;;; renderer/command/data_source/decode.cpp,
 ;;;; renderer/command/resample/resample.cpp,
 ;;;; renderer/command/effect/biquad_filter.cpp, aux_.cpp, capture.cpp,
+;;;; light_limiter.cpp,
 ;;;; renderer/effect/, renderer/command/mix/,
 ;;;; renderer/command/sink/, renderer/mix/mix_context.cpp,
 ;;;; renderer/splitter/, renderer/sink/):
@@ -72,8 +74,14 @@
 ;;;;     it goes to its destination. An aux effect writes its inputs to its
 ;;;;     send ring and reads its outputs from its return ring, a capture writes
 ;;;;     its inputs to its ring, each in guest memory with the DSP's offsets
-;;;;     beside it. The other effects are not rendered yet: their buffers stay
-;;;;     as they are (said one time for each type).
+;;;;     beside it. A buffer mixer adds its inputs to its outputs at their
+;;;;     volumes. A biquad filter copies its inputs to its outputs and filters
+;;;;     them there, as the voices' biquads do. A light limiter takes a gain
+;;;;     from a detector of each channel's level, applied to the samples of a
+;;;;     look-ahead line. Its lines come from one pool of 0x100000 samples that
+;;;;     the renderers share. A limiter that does not fit passes its input
+;;;;     (said one time). The other effects are not rendered yet: their
+;;;;     buffers stay as they are (said one time for each type).
 ;;;;   * The first device sink of a renderer at 48 kHz goes to the host
 ;;;;     (lib's AUDIO-PUT), all such renderers summed. A renderer at another
 ;;;;     rate is not played (said one time).
@@ -115,6 +123,8 @@
 (defconstant ard-param-initialized 0)    ; an effect's parameter state: the program sets it, a frame makes it updated
 (defconstant ard-param-updating 1)
 (defconstant ard-param-updated 2)
+(defconstant ard-fx-bq #x4000)           ; the first biquad state of the effects, past the voice channels' (#x2000 * 2)
+(defconstant ard-look-max #x100000)      ; the light limiters' look-ahead samples, all renderers together
 
 (defmacro ard-r16 (a) `(wmem-read 16 (ldb (byte +aspace-bits+ 0) ,a)))
 (defmacro ard-s32 (a) `(sext 32 (wr32 ,a)))
@@ -160,8 +170,9 @@
 (ard-table u16 8192 *ac-adpcm-header*)
 (ard-table s16 8192 *ac-yn0* *ac-yn1*)
 (ard-table s16 65536 *ac-history*)
-(ard-table double-float 16384 *ac-bq-x1* *ac-bq-x2* *ac-bq-y1* *ac-bq-y2*)
-(ard-table s64 16384 *ac-bq-s0* *ac-bq-s1*)
+;; then the biquad filter effects' states, from ARD-FX-BQ by effect * 6 + channel
+(ard-table double-float 28672 *ac-bq-x1* *ac-bq-x2* *ac-bq-y1* *ac-bq-y2*)
+(ard-table s64 28672 *ac-bq-s0* *ac-bq-s1*)
 ;; each mix, by slot * 0x101 + its id: in use, volume, buffers, destination mix and splitter, its distance from
 ;; the final mix this frame (-1: not mixed), its first buffer, and its matrix (by mix * 576 + buffer * 24 + out)
 (ard-table u8 2056 *am-in-use*)
@@ -179,6 +190,12 @@
 (ard-table u8 2048 *ae-type* *ae-on* *ae-fresh*)
 (ard-table u32 2048 *ae-mix* *ae-order*)
 (ard-table u8 327680 *ae-p*)
+;; the first sample of an effect's lines in their pool, their samples (0: none) and a channel's; and the light
+;; limiter's detector and gain (by effect * 6 + channel), and where each channel's look-ahead line is
+(ard-table u32 2048 *ae-line* *ae-line-n* *ae-each*)
+(ard-table single-float 12288 *ae-avg* *ae-gain*)
+(ard-table u32 12288 *ae-look-pos*)
+(ard-table single-float 1048576 *ard-look*)
 ;; the pools of splitters (their first destination, -1 for none, and their count) and of destinations (send
 ;; volumes and the last frame's, by destination * 24; the mix; the next of its splitter, -1 at the end; in use; a
 ;; voice sent through it this frame)
@@ -282,8 +299,20 @@
 (defun ard-effect-zero (e)
   "effect E (an index) as a new renderer has it: no type, its state zero"
   (declare (type u32 e))
-  (setf (aref *ae-type* e) 0 (aref *ae-on* e) 0 (aref *ae-fresh* e) 0 (aref *ae-mix* e) 0 (aref *ae-order* e) 0)
+  (setf (aref *ae-type* e) 0 (aref *ae-on* e) 0 (aref *ae-fresh* e) 0 (aref *ae-mix* e) 0 (aref *ae-order* e) 0
+        (aref *ae-line* e) 0 (aref *ae-line-n* e) 0 (aref *ae-each* e) 0)
   (dotimes (j ard-fx-p) (setf (aref *ae-p* (+ (* e ard-fx-p) j)) 0))
+  (ard-fx-bq-zero e)
+  nil)
+
+(defun ard-fx-bq-zero (e)
+  "the biquad states of effect E zero"
+  (declare (type u32 e))
+  (dotimes (ch ard-chans)
+    (let ((b (+ ard-fx-bq (* e ard-chans) ch)))
+      (declare (type u32 b))
+      (setf (aref *ac-bq-x1* b) 0d0 (aref *ac-bq-x2* b) 0d0 (aref *ac-bq-y1* b) 0d0 (aref *ac-bq-y2* b) 0d0
+            (aref *ac-bq-s0* b) 0 (aref *ac-bq-s1* b) 0)))
   nil)
 
 (defun ard-close (k)
@@ -586,7 +615,8 @@
       (declare (type u32 e type at))
       (when (/= (aref *ae-type* e) type)
         (dotimes (j ard-fx-p) (setf (ard-fx e j) 0))
-        (setf (aref *ae-on* e) 0 (aref *ae-mix* e) ard-unused-mix))
+        (setf (aref *ae-on* e) 0 (aref *ae-mix* e) ard-unused-mix (aref *ae-line-n* e) 0 (aref *ae-each* e) 0)
+        (ard-fx-bq-zero e))
       (when (or (/= (wr8 (+ ei 1)) 0) (/= (aref *ae-type* e) type)) (setf (aref *ae-fresh* e) 1))
       (setf (aref *ae-type* e) type)
       (cond ((/= at 0) (ard-effect-stateful e ei at))
@@ -939,14 +969,11 @@
           (dotimes (j taps) (setf (aref *ac-history* (+ (* c ard-history) j)) (aref *ard-temp* (+ need j)))))))
   nil)
 
-(defun ard-biquad (out n v f b float-processing)
-  "the N samples at OUT through biquad F of voice V, with the state B: in doubles from revision 7, else in Q14
-   rounded at bit 14 (Eden's BiquadFilterCommand)"
-  (declare (type u32 out n v f b float-processing))
-  (let ((b0 (aref *av-bq-b* (+ (* v 6) (* f 3)))) (b1 (aref *av-bq-b* (+ (* v 6) (* f 3) 1)))
-        (b2 (aref *av-bq-b* (+ (* v 6) (* f 3) 2)))
-        (a0 (aref *av-bq-a* (+ (* v 4) (* f 2)))) (a1 (aref *av-bq-a* (+ (* v 4) (* f 2) 1))))
-    (declare (type single-float b0 b1 b2 a0 a1))
+(defun ard-biquad (out n b0 b1 b2 a0 a1 b float-processing)
+  "the N samples at OUT through a biquad of coefficients B0 B1 B2 A0 A1, with the state B: in doubles from revision
+   7, else in Q14 rounded at bit 14 (Eden's BiquadFilterCommand)"
+  (declare (type u32 out n b float-processing) (type single-float b0 b1 b2 a0 a1))
+  (progn
     (if (= float-processing 1)
         (let ((db0 (float b0 1d0)) (db1 (float b1 1d0)) (db2 (float b2 1d0)) (da0 (float a0 1d0))
               (da1 (float a1 1d0)))
@@ -1054,7 +1081,10 @@
                   (when (= (aref *av-bq-was-on* (+ (* v 2) f)) 0)
                     (setf (aref *ac-bq-x1* b) 0d0 (aref *ac-bq-x2* b) 0d0 (aref *ac-bq-y1* b) 0d0
                           (aref *ac-bq-y2* b) 0d0 (aref *ac-bq-s0* b) 0 (aref *ac-bq-s1* b) 0))
-                  (ard-biquad tmp n v f b (if (>= (ard-rev-number (aref *ard-rev* k)) 7) 1 0)))))
+                  (ard-biquad tmp n (aref *av-bq-b* (+ (* v 6) (* f 3))) (aref *av-bq-b* (+ (* v 6) (* f 3) 1))
+                              (aref *av-bq-b* (+ (* v 6) (* f 3) 2)) (aref *av-bq-a* (+ (* v 4) (* f 2)))
+                              (aref *av-bq-a* (+ (* v 4) (* f 2) 1)) b
+                              (if (>= (ard-rev-number (aref *ard-rev* k)) 7) 1 0)))))
             (let* ((vol (aref *av-prev-volume* v)) (dv (/ (- (aref *av-volume* v) vol) (float n 1.0))))
               (declare (type single-float vol dv))
               (dotimes (i n)
@@ -1181,6 +1211,159 @@
                                (if (= (+ ch 1) count) (* count n) 0))))))
   nil)
 
+(defun ard-fx-mixer (k m e)
+  "buffer mixer E on mix M of slot K: inputs 0, outputs 0x18, volumes 0x30, count 0x90. Each input is added to its
+   output at its volume"
+  (declare (type u32 k m e))
+  (let ((n (aref *ard-frame* k)))
+    (declare (type u32 n))
+    (when (/= (aref *ae-on* e) 0)
+      (dotimes (i (min ard-outs (ard-fx32 e #x90)))
+        (let ((vol (bits-f32 (ard-fx32 e (+ #x30 (* i 4))))) (in (ard-mixbuf m (ard-fx e i)))
+              (out (ard-mixbuf m (ard-fx e (+ #x18 i)))))
+          (declare (type single-float vol) (type s32 in out))
+          (when (and (>= in 0) (>= out 0) (/= vol 0.0))
+            (dotimes (j n)
+              (setf (aref *ard-buf* (+ (* out n) j))
+                    (+ (aref *ard-buf* (+ (* out n) j)) (* (aref *ard-buf* (+ (* in n) j)) vol)))))))))
+  nil)
+
+(defun ard-q14 (v)
+  "a float coefficient in Q14, clamped and truncated (Eden's ToQ14Clamped)"
+  (declare (type single-float v))
+  (let ((x (* v 16384.0)))
+    (declare (type single-float x))
+    (truncate (cond ((>= x 32767.0) 32767.0) ((<= x -32768.0) -32768.0) (t x)))))
+
+(defun ard-biquad-state-at (k)
+  "where a biquad filter effect keeps its parameter state in slot K's revision"
+  (declare (type u32 k))
+  (if (>= (ard-rev-number (aref *ard-rev* k)) 9) #x25 #x17))
+
+(defun ard-fx-biquad (k m e)
+  "biquad filter effect E on mix M of slot K (Eden's BiquadFilterInfo): inputs 0, outputs 6, from revision 9 float
+   coefficients b at 0x10 and a at 0x1C taken to Q14, channels 0x24 and the state 0x25; before, Q14 coefficients b
+   at 0xC and a at 0x12, channels 0x16 and the state 0x17. Each input is copied to its output, filtered there when
+   the effect is on. An initialized state starts the filter again, and before revision 6 an updating one does too"
+  (declare (type u32 k m e))
+  (let* ((revn (ard-rev-number (aref *ard-rev* k))) (v2 (>= revn 9)) (n (aref *ard-frame* k))
+         (channels (sext 8 (ard-fx e (if v2 #x24 #x16)))) (state (ard-fx e (ard-biquad-state-at k))))
+    (declare (type u32 revn n state) (type s32 channels))
+    (macrolet ((coef (o1 o2)
+                 `(/ (float (if v2 (ard-q14 (bits-f32 (ard-fx32 e ,o1))) (sext 16 (ard-fx16 e ,o2))) 1.0) 16384.0)))
+      (let ((b0 (coef #x10 #xC)) (b1 (coef #x14 #xE)) (b2 (coef #x18 #x10)) (a0 (coef #x1C #x12))
+            (a1 (coef #x20 #x14))
+            (clear (or (= state ard-param-initialized) (and (= state ard-param-updating) (< revn 6)))))
+        (declare (type single-float b0 b1 b2 a0 a1))
+        (when (and (> channels 0) (<= state ard-param-updated))
+          (dotimes (ch (min channels ard-chans))
+            (let ((in (ard-mixbuf m (ard-fx e ch))) (out (ard-mixbuf m (ard-fx e (+ 6 ch))))
+                  (b (+ ard-fx-bq (* e ard-chans) ch)))
+              (declare (type s32 in out) (type u32 b))
+              (when (and (>= in 0) (>= out 0))
+                (when (/= in out)
+                  (dotimes (i n) (setf (aref *ard-buf* (+ (* out n) i)) (aref *ard-buf* (+ (* in n) i)))))
+                (when (/= (aref *ae-on* e) 0)
+                  (when clear
+                    (setf (aref *ac-bq-x1* b) 0d0 (aref *ac-bq-x2* b) 0d0 (aref *ac-bq-y1* b) 0d0
+                          (aref *ac-bq-y2* b) 0d0 (aref *ac-bq-s0* b) 0 (aref *ac-bq-s1* b) 0))
+                  (ard-biquad (* out n) n b0 b1 b2 a0 a1 b (if (>= revn 7) 1 0))))))))))
+  nil)
+
+(defun ard-line-pool (type)
+  "the pool of the lines of an effect of TYPE: 0 the light limiters' samples, 1 none yet"
+  (declare (type u32 type))
+  (if (= type ard-fx-limiter) 0 1))
+
+(defun ard-line-at (pool n)
+  "the first index of N free samples in POOL -> it, or the pool's size when they do not fit. The lines held are
+   those of the effects of the open renderers"
+  (declare (type u32 pool n))
+  (let* ((cap ard-look-max) (at cap) (all (* ard-slots ard-effects)))
+    (declare (type u32 cap at all))
+    (macrolet ((held (x) `(and (/= (aref *ae-line-n* ,x) 0) (/= (aref *ard-on* (floor ,x ard-effects)) 0)
+                               (= (ard-line-pool (aref *ae-type* ,x)) pool))))
+      (dotimes (j (+ all 1))                       ; the candidates: 0, and the end of each line held
+        (when (or (= j all) (held j))
+          (let ((c (if (= j all) 0 (+ (aref *ae-line* j) (aref *ae-line-n* j)))) (free t))
+            (declare (type u32 c))
+            (when (> (+ c n) cap) (setq free nil))
+            (dotimes (o all)
+              (when (and free (held o))
+                (let ((b (aref *ae-line* o)) (len (aref *ae-line-n* o)))
+                  (declare (type u32 b len))
+                  (when (and (< c (+ b len)) (< b (+ c n))) (setq free nil)))))
+            (when (and free (< c at)) (setq at c))))))
+    at))
+
+(defun ard-recip-estimate (a)
+  "Eden's reciprocal estimate: A in 1/512ths rounded down, its reciprocal from the middle of that step in 1/256ths"
+  (declare (type double-float a))
+  (let* ((q (truncate (* a 512d0))) (r (/ 1d0 (/ (+ (float q 1d0) 0.5d0) 512d0))))
+    (declare (type s64 q) (type double-float r))
+    (/ (float (truncate (+ (* 256d0 r) 0.5d0)) 1d0) 256d0)))
+
+(defun ard-fx-limiter (k m e)
+  "light limiter E on mix M of slot K (Eden's LightLimiterCommand): inputs 0, outputs 6, channels 0xE, attack 0x24,
+   release 0x28, threshold 0x2C, input gain 0x30, output gain 0x34, look-ahead 0x38 and its maximum 0x3C, mode 0x43.
+   A detector averages |x| with the attack or the release coefficient, a gain follows threshold over the detector
+   while it is above the threshold, applied to the samples delayed by the look-ahead. Mode 1 takes the detector's
+   reciprocal estimate, another mode an exact reciprocal. New, or with another maximum, its lines start again"
+  (declare (type u32 k m e))
+  (let* ((channels (min ard-chans (ard-fx16 e #xE))) (n (aref *ard-frame* k))
+         (la-max (max 1 (min 4800 (sext 32 (ard-fx32 e #x3C)))))
+         (la-min (min la-max (max 1 (sext 32 (ard-fx32 e #x38))))))
+    (declare (type u32 channels n) (type s32 la-max la-min))
+    (when (or (/= (aref *ae-fresh* e) 0) (/= (aref *ae-each* e) la-max))
+      (setf (aref *ae-line-n* e) 0 (aref *ae-each* e) 0)
+      (let ((at (ard-line-at 0 (* la-max ard-chans))))
+        (declare (type u32 at))
+        (if (= at ard-look-max)
+            (when (ipc-say-once #x41520008)
+              (ipc-say 1 "audren: no room for a light limiter's look-ahead of " (udec la-max)
+                       " samples: it passes its input"))
+            (progn
+              (dotimes (j (* la-max ard-chans)) (setf (aref *ard-look* (+ at j)) 0.0))
+              (setf (aref *ae-line* e) at (aref *ae-line-n* e) (* la-max ard-chans) (aref *ae-each* e) la-max))))
+      (dotimes (c ard-chans)
+        (setf (aref *ae-avg* (+ (* e ard-chans) c)) 0.0 (aref *ae-gain* (+ (* e ard-chans) c)) 1.0
+              (aref *ae-look-pos* (+ (* e ard-chans) c)) 0)))
+    (setf (aref *ae-fresh* e) 0)
+    (let ((attack (bits-f32 (ard-fx32 e #x24))) (release (bits-f32 (ard-fx32 e #x28)))
+          (threshold (bits-f32 (ard-fx32 e #x2C))) (in-gain (bits-f32 (ard-fx32 e #x30)))
+          (out-gain (bits-f32 (ard-fx32 e #x34))) (mode1 (= (ard-fx e #x43) 1)))
+      (declare (type single-float attack release threshold in-gain out-gain))
+      (dotimes (ch channels)
+        (let ((in (ard-mixbuf m (ard-fx e ch))) (out (ard-mixbuf m (ard-fx e (+ 6 ch)))) (x (+ (* e ard-chans) ch)))
+          (declare (type s32 in out) (type u32 x))
+          (when (and (>= in 0) (>= out 0))
+            (if (or (= (aref *ae-on* e) 0) (= (aref *ae-each* e) 0))
+                (when (/= in out)
+                  (dotimes (i n) (setf (aref *ard-buf* (+ (* out n) i)) (aref *ard-buf* (+ (* in n) i)))))
+                (let ((look (+ (aref *ae-line* e) (* ch (aref *ae-each* e)))))
+                  (declare (type u32 look))
+                  (dotimes (i n)
+                    (let* ((s (* (/ (aref *ard-buf* (+ (* in n) i)) 32768.0) in-gain)) (as (abs s)) (att 1.0))
+                      (declare (type single-float s as att))
+                      (setf (aref *ae-avg* x)
+                            (+ (aref *ae-avg* x)
+                               (* (- as (aref *ae-avg* x)) (if (> as (aref *ae-avg* x)) attack release))))
+                      (when (> (aref *ae-avg* x) threshold)
+                        (setq att (* threshold (float (if mode1
+                                                          (ard-recip-estimate (float (aref *ae-avg* x) 1d0))
+                                                          (/ 1d0 (float (aref *ae-avg* x) 1d0)))
+                                                      1.0))))
+                      (setf (aref *ae-gain* x)
+                            (+ (aref *ae-gain* x)
+                               (* (- att (aref *ae-gain* x)) (if (< att (aref *ae-gain* x)) attack release))))
+                      (let ((delayed (aref *ard-look* (+ look (aref *ae-look-pos* x)))))
+                        (declare (type single-float delayed))
+                        (setf (aref *ard-look* (+ look (aref *ae-look-pos* x))) s
+                              (aref *ae-look-pos* x) (mod (+ (aref *ae-look-pos* x) 1) la-min)
+                              (aref *ard-buf* (+ (* out n) i))
+                              (* (* (* delayed (aref *ae-gain* x)) out-gain) 32768.0))))))))))))
+  nil)
+
 (defun ard-mix-effects (k id)
   "the effects of mix ID of slot K in their process order (ScarletNX's mix_effects)"
   (declare (type u32 k id))
@@ -1201,6 +1384,11 @@
               (declare (type u32 type))
               (cond ((= type ard-fx-aux) (ard-aux k m next))
                     ((= type ard-fx-capture) (ard-capture k m next))
+                    ((= type ard-fx-mix) (ard-fx-mixer k m next))
+                    ((= type ard-fx-limiter) (ard-fx-limiter k m next))
+                    ((= type ard-fx-biquad)
+                     (ard-fx-biquad k m next)
+                     (setf (ard-fx next (ard-biquad-state-at k)) ard-param-updated))
                     (t (ard-effect-said type)))
               ;; past the last order, the order wraps: no more
               (setq done (wrap 32 (+ (aref *ae-order* next) 1)))

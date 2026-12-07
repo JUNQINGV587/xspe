@@ -882,12 +882,13 @@ they belong to.
   sort_mixes and tsort, mix_to_splitter, sink_frame (the device sink's
   downmix and the circular buffer sink), audren_frame, and of the
   effects, the effect update (update_stateful), mix_effects, aux_ring,
-  effect_aux, capture_write and effect_capture (ported from
+  effect_aux, capture_write, effect_capture, effect_mix, q14,
+  effect_biquad, recip_estimate and effect_limiter (ported from
   Eden's `src/audio_core/renderer/voice/voice_info.cpp`,
   `renderer/command/data_source/decode.cpp`,
   `renderer/command/resample/resample.cpp`,
   `renderer/command/effect/biquad_filter.cpp`, `aux_.cpp`, `capture.cpp`,
-  `renderer/effect/`,
+  `light_limiter.cpp`, `renderer/effect/`,
   `renderer/command/mix/`, `renderer/command/sink/`,
   `renderer/mix/mix_context.cpp`, `renderer/splitter/` and
   `renderer/sink/`, copyright 2025-2026 Eden Emulator Project, 2019-2022
