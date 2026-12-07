@@ -42,12 +42,13 @@
   (val 0 :type (unsigned-byte 32))
   (ext 0 :type (unsigned-byte 32))
   (rem 0 :type (unsigned-byte 8))
-  (error 0 :type (unsigned-byte 1)))
+  (error 0 :type (unsigned-byte 1))
+  (fill 0 :type (unsigned-byte 1)))     ; 1: each byte is #xFF, not read (the silence frame of opusdec.lisp)
 
 (defun ec-read-byte (ec)
   (declare (type ec ec))
   (if (< (ec-offs ec) (ec-storage ec))
-      (let ((b (wmem-read 8 (+ (ec-buf ec) (ec-offs ec)))))
+      (let ((b (if (= (ec-fill ec) 1) #xFF (wmem-read 8 (+ (ec-buf ec) (ec-offs ec))))))
         (setf (ec-offs ec) (+ (ec-offs ec) 1))
         b)
       0))
@@ -56,7 +57,7 @@
   (declare (type ec ec))
   (if (< (ec-end-offs ec) (ec-storage ec))
       (progn (setf (ec-end-offs ec) (+ (ec-end-offs ec) 1))
-             (wmem-read 8 (+ (ec-buf ec) (- (ec-storage ec) (ec-end-offs ec)))))
+             (if (= (ec-fill ec) 1) #xFF (wmem-read 8 (+ (ec-buf ec) (- (ec-storage ec) (ec-end-offs ec))))))
       0))
 
 (defun ec-normalize (ec)
@@ -73,7 +74,13 @@
 (defun ec-init (ec buf storage)
   "4.1.1: start decoding the STORAGE bytes at BUF (the wide space)"
   (declare (type ec ec) (type (unsigned-byte 64) buf) (type (unsigned-byte 32) storage))
-  (setf (ec-buf ec) buf (ec-storage ec) storage (ec-end-offs ec) 0 (ec-end-window ec) 0 (ec-nend-bits ec) 0
+  (ec-init-fill ec buf storage 0))
+
+(defun ec-init-fill (ec buf storage fill)
+  "ec-init, with each byte #xFF and none read when FILL is 1"
+  (declare (type ec ec) (type (unsigned-byte 64) buf) (type (unsigned-byte 32) storage) (type bit fill))
+  (setf (ec-buf ec) buf (ec-storage ec) storage (ec-fill ec) fill
+        (ec-end-offs ec) 0 (ec-end-window ec) 0 (ec-nend-bits ec) 0
         (ec-nbits-total ec) (- (+ 32 1) (* (floor (- 32 ec-code-extra) 8) 8))
         (ec-offs ec) 0 (ec-rng ec) (ash 1 ec-code-extra) (ec-ext ec) 0 (ec-error ec) 0)
   (setf (ec-rem ec) (ec-read-byte ec))

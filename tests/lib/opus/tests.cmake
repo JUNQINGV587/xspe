@@ -46,15 +46,25 @@ if(XSPE_OPUS_VECTOR_DIR)
             -DEXPECTED=${XSPE_GOLDEN_DIR}/opus_range.out ${xspe_golden_args} -P ${xspe_tests}/lowcmp.cmake)
     set_tests_properties(opus_range PROPERTIES LABELS "golden;opus")
     # the vectors decoded by OPUS-DECODE at each rate and channel count: the final ranges, the SHA-1 of the PCM
-    # (that of the fixed-point reference) and opus_compare's quality against the .dec files. The SILK-only and the
-    # CELT-only vectors for now; the others wait for the hybrid frames, the redundancy and the transitions
+    # (that of the fixed-point reference) and opus_compare's quality against the .dec files
     set(opus_decode ${opus_lisp} ${CMAKE_CURRENT_LIST_DIR}/bitfile.lisp ${CMAKE_CURRENT_LIST_DIR}/decode.lisp)
     add_test(NAME opus_vectors
         COMMAND ${CMAKE_COMMAND} ${args} "-DINPUT=${opus_decode}" -DNAME=opus_decode -DVEC=${XSPE_OPUS_VECTOR_DIR}
-            "-DVECTORS=01;02;03;04;07;11" -DCOMPARE=$<TARGET_FILE:opus_compare>
+            "-DVECTORS=01;02;03;04;05;06;07;08;09;10;11;12" -DCOMPARE=$<TARGET_FILE:opus_compare>
             -DEXPECTED=${XSPE_GOLDEN_DIR}/opus_vectors.out ${xspe_golden_args}
             -P ${CMAKE_CURRENT_LIST_DIR}/vectors.cmake)
     set_tests_properties(opus_vectors PROPERTIES LABELS "golden;opus")
+    # the changes between CELT-only and SILK or hybrid with no redundant frame, which conceal the frame before
+    # (celt_decode_lost, the SILK PLC): no vector has one, so these streams join packets of two vectors. Vectors 1
+    # and 7 are CELT-only (7 from packet 996 and 1 from packet 993 in frames of 2.5 ms), 2 is SILK-only, 5 and 12
+    # are hybrid. The SHA-1s are those of opus_demo of the fixed-point reference on the same joined streams
+    add_test(NAME opus_transitions
+        COMMAND ${CMAKE_COMMAND} ${args} "-DINPUT=${opus_decode}" -DNAME=opus_decode_tr -DVEC=${XSPE_OPUS_VECTOR_DIR}
+            "-DVECTORS=" -DCOMPARE=$<TARGET_FILE:opus_compare>
+            "-DSPLICES=joined20=01:0:200,02:0:100,01:200:100,05:0:100,01:300:100,02:100:50,05:100:50,01:400:50,07:0:100,12:0:40,07:100:40;joined2_5=02:0:100,07:996:50,05:0:100,07:1046:50,02:100:50,01:993:20,05:100:50,01:1013:20"
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/opus_transitions.out ${xspe_golden_args}
+            -P ${CMAKE_CURRENT_LIST_DIR}/vectors.cmake)
+    set_tests_properties(opus_transitions PROPERTIES LABELS "golden;opus")
     # the committed tables against a fresh run of tools/opusgen on the extracted source
     add_test(NAME opus_gen_regen
         COMMAND ${CMAKE_COMMAND} "-DCMD=$<TARGET_FILE:opusgen>;--out;@OUT@;${XSPE_OPUS_REF_DIR}"

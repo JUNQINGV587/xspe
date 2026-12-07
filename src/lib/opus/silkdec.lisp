@@ -34,10 +34,10 @@
 ;;;; silk_stereo_decode_pred and silk_stereo_decode_mid_only of Appendix A,
 ;;;; with RFC 8251's change of the stereo reset (section 3: the side
 ;;;; channel's past output and LPC state are cleared too, and the decoder's
-;;;; stereo state on a reset). The tables are in gen/silktab.lisp. With no
-;;;; lost packet, the reference's PLC and CNG (silk_PLC, silk_PLC_glue_frames,
-;;;; silk_CNG) do not change the output, only their own state, which is
-;;;; kept for a loss: they are not here (README.md).
+;;;; stereo state on a reset). The tables are in gen/silktab.lisp. Each frame
+;;;; keeps the state of the concealment and of the comfort noise
+;;;; (silkplc.lisp); a concealed frame (LOST 1) reads nothing. It is only
+;;;; for a change to CELT-only with no redundant frame (opusdec.lisp).
 
 (in-package :lib.opus)
 
@@ -118,7 +118,35 @@
    :type (simple-array (signed-byte 32) (4)))
   (ltp-coef-q14 (make-array 20 :element-type '(signed-byte 16) :initial-element 0)
    :type (simple-array (signed-byte 16) (20)))
-  (ltp-scale-q14 0 :type (signed-byte 32)))
+  (ltp-scale-q14 0 :type (signed-byte 32))
+  ;; the concealment's state (silk_PLC_struct, silkplc.lisp), and the frames concealed since the last good one
+  (loss-cnt 0 :type (signed-byte 32))
+  (plc-pitch-l-q8 0 :type (signed-byte 32))
+  (plc-ltp-coef-q14 (make-array 5 :element-type '(signed-byte 16) :initial-element 0)
+   :type (simple-array (signed-byte 16) (5)))
+  (plc-prev-lpc-q12 (make-array 32 :element-type '(signed-byte 16) :initial-element 0)   ; 16 used
+   :type (simple-array (signed-byte 16) (32)))
+  (plc-last-frame-lost 0 :type (unsigned-byte 1))
+  (plc-rand-seed 0 :type (signed-byte 32))
+  (plc-rand-scale-q14 0 :type (signed-byte 16))
+  (plc-conc-energy 0 :type (signed-byte 32))
+  (plc-conc-energy-shift 0 :type (integer 0 62))
+  (plc-prev-ltp-scale-q14 0 :type (signed-byte 16))
+  (plc-prev-gain-q16 (make-array 2 :element-type '(signed-byte 32) :initial-element 0)
+   :type (simple-array (signed-byte 32) (2)))
+  (plc-fs-khz 0 :type (unsigned-byte 8))
+  (plc-nb-subfr 0 :type (unsigned-byte 8))
+  (plc-subfr-length 0 :type (unsigned-byte 8))
+  ;; the comfort noise's state (silk_CNG_struct)
+  (cng-exc-buf-q14 (make-array 320 :element-type '(signed-byte 32) :initial-element 0)
+   :type (simple-array (signed-byte 32) (320)))
+  (cng-smth-nlsf-q15 (make-array 16 :element-type '(signed-byte 16) :initial-element 0)
+   :type (simple-array (signed-byte 16) (16)))
+  (cng-synth-state (make-array 16 :element-type '(signed-byte 32) :initial-element 0)
+   :type (simple-array (signed-byte 32) (16)))
+  (cng-smth-gain-q16 0 :type (signed-byte 32))
+  (cng-rand-seed 0 :type (signed-byte 32))
+  (cng-fs-khz 0 :type (unsigned-byte 8)))
 
 ;;; ---- the work of a frame's synthesis, shared by the channels ----------------------------------
 
@@ -139,7 +167,11 @@
   (sltp (make-array 320 :element-type '(signed-byte 16) :initial-element 0) :type (simple-array (signed-byte 16) (320)))
   (sltp-q15 (make-array 640 :element-type '(signed-byte 32) :initial-element 0)
    :type (simple-array (signed-byte 32) (640)))
-  (res-q14 (make-array 80 :element-type '(signed-byte 32) :initial-element 0) :type (simple-array (signed-byte 32) (80))))
+  (res-q14 (make-array 80 :element-type '(signed-byte 32) :initial-element 0) :type (simple-array (signed-byte 32) (80)))
+  ;; silkplc.lisp: the filter of a concealed frame or of the comfort noise, and an energy with its shift
+  (plc-a (make-array 32 :element-type '(signed-byte 16) :initial-element 0) :type (simple-array (signed-byte 16) (32)))
+  (nrg 0 :type (signed-byte 32))
+  (nrg-shift 0 :type (integer 0 62)))
 
 ;;; ---- the decoder (silk_decoder) ---------------------------------------------------------------
 
@@ -187,6 +219,16 @@
   (dotimes (i 3) (setf (aref (sch-vad-flags c) i) 0 (aref (sch-lbrr-flags c) i) 0))
   (dotimes (i 16) (setf (aref (sch-prev-nlsf-q15 c) i) 0 (aref (sch-slpc-q14-buf c) i) 0))
   (dotimes (i 480) (setf (aref (sch-out-buf c) i) 0))
+  ;; the concealment and the comfort noise from a cleared state (silk_init_decoder clears the whole struct)
+  (setf (sch-loss-cnt c) 0 (sch-plc-last-frame-lost c) 0 (sch-plc-rand-seed c) 0 (sch-plc-rand-scale-q14 c) 0
+        (sch-plc-conc-energy c) 0 (sch-plc-conc-energy-shift c) 0 (sch-plc-prev-ltp-scale-q14 c) 0
+        (sch-plc-fs-khz c) 0 (sch-cng-fs-khz c) 0)
+  (dotimes (i 5) (setf (aref (sch-plc-ltp-coef-q14 c) i) 0))
+  (dotimes (i 32) (setf (aref (sch-plc-prev-lpc-q12 c) i) 0))
+  (dotimes (i 320) (setf (aref (sch-cng-exc-buf-q14 c) i) 0))
+  (dotimes (i 16) (setf (aref (sch-cng-smth-nlsf-q15 c) i) 0 (aref (sch-cng-synth-state c) i) 0))
+  (silk-cng-reset c)
+  (silk-plc-reset c)
   ;; the resampler is made again by the next silk-set-fs (the rate is 0 now)
   (silk-resampler-init (sch-rs c) 8000 8000))
 
@@ -335,27 +377,35 @@
                                    code-independently))
           (silk-decode-pulses c ec))))))
 
-(defun silk-decode-frame (s c n cond ec)
+(defun silk-decode-frame (s c n cond ec lost)
   "silk_decode_frame: the channel C's (N, 0 or 1) next frame, coded as COND, read and made into the samples at the
-   channel's region of the PCM work (after its two samples of the frame before); the state after it"
-  (declare (type silk s) (type silk-ch c) (type (integer 0 1) n) (type (integer 0 2) cond) (type ec ec))
+   channel's region of the PCM work (after its two samples of the frame before), or concealed when LOST is 1; the
+   state after it"
+  (declare (type silk s) (type silk-ch c) (type (integer 0 1) n) (type (integer 0 2) cond) (type ec ec)
+           (type (unsigned-byte 1) lost))
   (let* ((pcm (silk-pcm s)) (xq (+ pcm-out1 (* n pcm-out1-len) 2))
          (fl (sch-frame-length c)) (mv (- (sch-ltp-mem-length c) fl)) (out-buf (sch-out-buf c)))
-    (silk-decode-indices c ec (sch-frames-decoded c) 0 cond)
-    (silk-decode-pulses c ec)
-    (silk-decode-parameters c (silk-w s) cond)
-    (silk-decode-core c (silk-w s) pcm xq)
-    ;; (the PLC and CNG states are kept for a loss, which this decoder does not conceal: README.md)
-    (setf (sch-prev-signal-type c) (sch-signal-type c) (sch-first-frame-after-reset c) 0)
+    (if (= lost 0)
+        (progn
+          (silk-decode-indices c ec (sch-frames-decoded c) 0 cond)
+          (silk-decode-pulses c ec)
+          (silk-decode-parameters c (silk-w s) cond)
+          (silk-decode-core c (silk-w s) pcm xq)
+          (silk-plc c (silk-w s) pcm xq 0)
+          (setf (sch-loss-cnt c) 0 (sch-prev-signal-type c) (sch-signal-type c) (sch-first-frame-after-reset c) 0))
+        (silk-plc c (silk-w s) pcm xq 1))
     (dotimes (i mv) (setf (aref out-buf i) (aref out-buf (+ fl i))))
     (dotimes (i fl) (setf (aref out-buf (+ mv i)) (aref pcm (+ xq i))))
+    (silk-plc-glue-frames c (silk-w s) pcm xq fl)
+    (silk-cng c (silk-w s) pcm xq fl)
     (setf (sch-lag-prev c) (aref (sch-pitch-l c) (- (sch-nb-subfr c) 1)))))
 
-(defun silk-decode (s ec first channels-api channels payload-ms fs-khz fs-api out out-at)
+(defun silk-decode (s ec first channels-api channels payload-ms fs-khz fs-api out out-at lost)
   "one call of silk_Decode: the header when FIRST (the Opus frame's first call), then one SILK frame of each of
    the CHANNELS of a PAYLOAD-MS ms Opus frame at FS-KHZ, decoded, unmixed and resampled to FS-API (Hz) into OUT
-   from OUT-AT, interleaved for CHANNELS-API -> the samples of each channel"
-  (declare (type silk s) (type ec ec) (type (unsigned-byte 1) first) (type (integer 1 2) channels-api channels)
+   from OUT-AT, interleaved for CHANNELS-API -> the samples of each channel. When LOST is 1, nothing is read: each
+   channel's frame is concealed (10 ms), with the stereo weights of the frame before"
+  (declare (type silk s) (type ec ec) (type (unsigned-byte 1) first lost) (type (integer 1 2) channels-api channels)
            (type (integer 10 60) payload-ms) (type (integer 8 16) fs-khz) (type (unsigned-byte 32) fs-api)
            (type (simple-array (signed-byte 16) (5760)) out) (type (unsigned-byte 16) out-at))
   (let ((pcm (silk-pcm s)) (ch0 (silk-ch0 s)) (ch1 (silk-ch1 s)) (n-dec 0) (n-out 0)
@@ -377,24 +427,24 @@
       (dotimes (i 2) (setf (aref (silk-pred-prev-q13 s) i) 0 (aref (silk-s-side s) i) 0))
       (rs-copy-state (sch-rs ch1) (sch-rs ch0)))
     (setf (silk-channels-api s) channels-api (silk-channels-internal s) channels)
-    (when (= (sch-frames-decoded ch0) 0)
-      (setf (silk-decode-only-middle s) 0)
+    (setf (silk-decode-only-middle s) 0)
+    (when (and (= lost 0) (= (sch-frames-decoded ch0) 0))
       (silk-header s ec channels))
     ;; 4.2.7.1 and 4.2.7.2: the stereo prediction and the mid-only flag of this frame
     (let ((frame (sch-frames-decoded ch0)))
-      (if (= channels 2)
-          (progn (silk-stereo-pred ec (silk-ms-pred-q13 s))
-                 (setf (silk-decode-only-middle s)
-                       (if (= (aref (sch-vad-flags ch1) frame) 0)
-                           (icdf ec silk-stereo-only-code-mid-icdf)
-                           0)))
-          (setf (silk-decode-only-middle s) 0))
+      (setf (silk-decode-only-middle s) 0)
+      (when (= channels 2)
+        (if (= lost 0)
+            (progn (silk-stereo-pred ec (silk-ms-pred-q13 s))
+                   (when (= (aref (sch-vad-flags ch1) frame) 0)
+                     (setf (silk-decode-only-middle s) (icdf ec silk-stereo-only-code-mid-icdf))))
+            (dotimes (i 2) (setf (aref (silk-ms-pred-q13 s) i) (aref (silk-pred-prev-q13 s) i)))))
       ;; RFC 8251 section 3: a side channel that returns after mid-only frames starts from a reset state
       (when (and (= channels 2) (= (silk-decode-only-middle s) 0) (= (silk-prev-decode-only-middle s) 1))
         (silk-ch-reset-frame ch1))
       (dotimes (n channels)
         (let ((c (silk-chan s n)))
-          (if (or (= n 0) (= (silk-decode-only-middle s) 0))
+          (if (or (= n 0) (= (if (= lost 0) (silk-decode-only-middle s) (silk-prev-decode-only-middle s)) 0))
               ;; FrameIndex: the reference counts the mid channel's frame before the side's, so both see FRAME
               (progn
                 (silk-decode-frame s c n
@@ -402,7 +452,7 @@
                                          ((and (> n 0) (= (silk-prev-decode-only-middle s) 1))
                                           code-independently-no-ltp-scaling)
                                          (t code-conditionally))
-                                   ec)
+                                   ec lost)
                 (setq n-dec (sch-frame-length c)))
               (dotimes (i n-dec) (setf (aref pcm (+ pcm-out1 pcm-out1-len 2 i)) 0)))
           (setf (sch-frames-decoded c) (+ (sch-frames-decoded c) 1)))))
@@ -425,5 +475,8 @@
             (silk-resampler (sch-rs ch1) pcm pcm-out2 (+ pcm-out1 1) n-dec)
             (dotimes (i n-out) (setf (aref out (+ out-at (* 2 i) 1)) (aref pcm (+ pcm-out2 i)))))
           (dotimes (i n-out) (setf (aref out (+ out-at (* 2 i) 1)) (aref out (+ out-at (* 2 i)))))))
-    (setf (silk-prev-decode-only-middle s) (silk-decode-only-middle s))
+    ;; after a concealed frame, the first gain of the next is not held near the last (LastGainIndex 10)
+    (if (= lost 0)
+        (setf (silk-prev-decode-only-middle s) (silk-decode-only-middle s))
+        (dotimes (n channels) (setf (sch-last-gain-index (silk-chan s n)) 10)))
     n-out))

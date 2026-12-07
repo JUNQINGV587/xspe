@@ -78,10 +78,11 @@
                 (setq renormalize 1)))
             (when (= renormalize 1) (celt-renormalise cl x (ash n0 lm) 32767))))))))
 
-(defun celt-log2-amp (cl start end c)
-  "log2Amp: the amplitude of each band (Q14 in a 32-bit word) from its log energy and its mean, into BAND-E"
-  (declare (type celt cl) (type (integer 0 21) start end) (type (integer 1 2) c))
-  (let ((old (cl-old-band-e cl)) (band-e (cl-band-e cl)))
+(defun celt-log2-amp (cl start end c bg)
+  "log2Amp: the amplitude of each band (Q14 in a 32-bit word) from its log energy (of the background when BG is 1)
+   and its mean, into BAND-E"
+  (declare (type celt cl) (type (integer 0 21) start end) (type (integer 1 2) c) (type (unsigned-byte 1) bg))
+  (let ((old (if (= bg 1) (cl-background-log-e cl) (cl-old-band-e cl))) (band-e (cl-band-e cl)))
     (dotimes (ch c)
       (dotimes (i celt-nb-ebands)
         (let ((k (+ (* ch celt-nb-ebands) i)))
@@ -413,7 +414,7 @@
          (freq (cl-freq cl)) (mem (cl-decode-mem cl)))
     (declare (type (signed-byte 32) m))
     (when (= (cl-anti-collapse-on cl) 1) (celt-anti-collapse cl c lm n start end (cl-rng cl)))
-    (celt-log2-amp cl start end c)
+    (celt-log2-amp cl start end c 0)
     (when (= (cl-silence cl) 1)
       (dotimes (i (* c celt-nb-ebands))
         (setf (aref (cl-band-e cl) i) 0 (aref (cl-old-band-e cl) i) (* -28 1024))))

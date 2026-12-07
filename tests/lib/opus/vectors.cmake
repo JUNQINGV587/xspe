@@ -7,7 +7,7 @@
 # the two qualities. The SHA-1s are those of the output of opus_demo of the fixed-point build of Appendix A with the
 # RFC 8251 changes, on the same vectors (a check made once by hand, outside the repository).
 # cmake -DCTIL=... -DCC=... -DRT=<resolute dir> -DOUT=<dir> -DNAME=... -DINPUT="a;b" -DVEC=<vector dir>
-#       -DVECTORS="02;03" -DCOMPARE=<opus_compare> -DEXPECTED=<golden> [-DSRC=...] [-DBIN=...] [-DACCEPT=ON]
+#       -DVECTORS="02;03" [-DSPLICES="name=VEC:FIRST:COUNT,..."] -DCOMPARE=<opus_compare> -DEXPECTED=<golden> [-DSRC=...] [-DBIN=...] [-DACCEPT=ON]
 #       -P vectors.cmake
 include(${CMAKE_CURRENT_LIST_DIR}/../../prefix.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../../goldcmp.cmake)
@@ -35,14 +35,14 @@ foreach(v ${VECTORS})
                 set(what mono)
                 set(s)
             endif()
-            execute_process(COMMAND ${OUT}/${NAME} ${bit} range ${rate} ${ch}
+            execute_process(COMMAND ${OUT}/${NAME} range ${rate} ${ch} ${bit} 0 0
                 OUTPUT_VARIABLE counts ERROR_VARIABLE err RESULT_VARIABLE rc)
             if(NOT rc EQUAL 0)
                 message(FATAL_ERROR "testvector${v} at ${rate} Hz, ${what}: the decoder failed (${rc}): ${err}")
             endif()
             string(STRIP "${counts}" counts)
             set(pcm ${OUT}/testvector${v}-${rate}-${ch}.pcm)
-            execute_process(COMMAND ${OUT}/${NAME} ${bit} pcm ${rate} ${ch}
+            execute_process(COMMAND ${OUT}/${NAME} pcm ${rate} ${ch} ${bit} 0 0
                 OUTPUT_FILE ${pcm} ERROR_VARIABLE err RESULT_VARIABLE rc)
             if(NOT rc EQUAL 0)
                 message(FATAL_ERROR "testvector${v} at ${rate} Hz, ${what}: the decoder failed (${rc}): ${err}")
@@ -64,6 +64,45 @@ foreach(v ${VECTORS})
             endforeach()
             list(JOIN quality ", " quality)
             string(APPEND text "testvector${v} at ${rate} Hz, ${what}: ${counts}; PCM SHA-1 ${sha1}; quality ${quality}\n")
+            file(REMOVE ${pcm})
+        endforeach()
+    endforeach()
+endforeach()
+# SPLICES: streams joined from segments of the vectors (NAME=VEC:FIRST:COUNT,...), for the changes of mode that no
+# vector has; one line of each at each rate and channel count, with no .dec file to judge it
+foreach(sp ${SPLICES})
+    string(REGEX MATCH "^([^=]+)=(.*)$" m "${sp}")
+    set(sname ${CMAKE_MATCH_1})
+    string(REPLACE "," ";" segs "${CMAKE_MATCH_2}")
+    set(segargs)
+    foreach(seg ${segs})
+        string(REPLACE ":" ";" seg "${seg}")
+        list(GET seg 0 sv)
+        list(GET seg 1 sf)
+        list(GET seg 2 sc)
+        list(APPEND segargs ${VEC}/testvector${sv}.bit ${sf} ${sc})
+    endforeach()
+    foreach(rate 8000 12000 16000 24000 48000)
+        foreach(ch 1 2)
+            if(ch EQUAL 2)
+                set(what stereo)
+            else()
+                set(what mono)
+            endif()
+            execute_process(COMMAND ${OUT}/${NAME} range ${rate} ${ch} ${segargs}
+                OUTPUT_VARIABLE counts ERROR_VARIABLE err RESULT_VARIABLE rc)
+            if(NOT rc EQUAL 0)
+                message(FATAL_ERROR "${sname} at ${rate} Hz, ${what}: the decoder failed (${rc}): ${err}")
+            endif()
+            string(STRIP "${counts}" counts)
+            set(pcm ${OUT}/${sname}-${rate}-${ch}.pcm)
+            execute_process(COMMAND ${OUT}/${NAME} pcm ${rate} ${ch} ${segargs}
+                OUTPUT_FILE ${pcm} ERROR_VARIABLE err RESULT_VARIABLE rc)
+            if(NOT rc EQUAL 0)
+                message(FATAL_ERROR "${sname} at ${rate} Hz, ${what}: the decoder failed (${rc}): ${err}")
+            endif()
+            file(SHA1 ${pcm} sha1)
+            string(APPEND text "${sname} at ${rate} Hz, ${what}: ${counts}; PCM SHA-1 ${sha1}\n")
             file(REMOVE ${pcm})
         endforeach()
     endforeach()

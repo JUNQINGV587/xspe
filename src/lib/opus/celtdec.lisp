@@ -75,6 +75,12 @@
   (pf-gain-old 0 :type (signed-byte 16))
   (pf-tapset 0 :type (integer 0 2))
   (pf-tapset-old 0 :type (integer 0 2))
+  ;; the concealment (celtplc.lisp): the frames concealed since the last decoded one, the pitch found, and the LPC
+  ;; filter of each channel (24 taps), then the 4 taps of the pitch search's whitening
+  (loss-count 0 :type (signed-byte 32))
+  (last-pitch-index 0 :type (signed-byte 32))
+  (lpc (make-array 52 :element-type '(signed-byte 16) :initial-element 0)
+   :type (simple-array (signed-byte 16) (52)))
   ;; the log energies (Q10) of each band of each channel, and their history
   (old-band-e (make-array 42 :element-type '(signed-byte 16) :initial-element 0)
    :type (simple-array (signed-byte 16) (42)))
@@ -127,6 +133,9 @@
    :type (simple-array (signed-byte 32) (176)))
   (u (make-array 130 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (130)))
+  ;; the two best lags of the pitch search (celtplc.lisp)
+  (pitch-best (make-array 2 :element-type '(signed-byte 32) :initial-element 0)
+   :type (simple-array (signed-byte 32) (2)))
   ;; the synthesis (celtpvq.lisp, celtsyn.lisp): the normalized vectors and their work, the collapse mask of
   ;; each band of each channel, the amplitudes of the bands, the bins of each channel (Q12)
   (nrm (make-array 3872 :element-type '(signed-byte 16) :initial-element 0)
@@ -156,7 +165,8 @@
   (declare (type celt cl))
   (setf (cl-rng cl) 0 (cl-error cl) 0
         (cl-pf-period cl) 0 (cl-pf-period-old cl) 0 (cl-pf-gain cl) 0 (cl-pf-gain-old cl) 0
-        (cl-pf-tapset cl) 0 (cl-pf-tapset-old cl) 0)
+        (cl-pf-tapset cl) 0 (cl-pf-tapset-old cl) 0 (cl-loss-count cl) 0 (cl-last-pitch-index cl) 0)
+  (dotimes (i 52) (setf (aref (cl-lpc cl) i) 0))
   (dotimes (i 42)
     (setf (aref (cl-old-band-e cl) i) 0 (aref (cl-background-log-e cl) i) 0
           (aref (cl-old-log-e cl) i) (* -28 1024) (aref (cl-old-log-e2 cl) i) (* -28 1024)))
@@ -297,7 +307,7 @@
             (when (or (< i start) (>= i end))
               (let ((k (+ (* ch celt-nb-ebands) i)))
                 (setf (aref old k) 0 (aref log-e k) (* -28 1024) (aref log-e2 k) (* -28 1024)))))))
-      (setf (cl-rng cl) (ec-rng ec))
+      (setf (cl-rng cl) (ec-rng ec) (cl-loss-count cl) 0)
       ;; 4.3.7.2: the de-emphasis, to the output rate
       (celt-deemphasis cl n (cl-channels cl) pcm at)
       (when (= (ec-error ec) 1) (setf (cl-error cl) 1))
