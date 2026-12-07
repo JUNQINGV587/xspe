@@ -121,7 +121,7 @@
 (defmacro mul-elt (op)
   `(vsized (1 2)
      (with-elt esize
-       (vmap esize ((x rn) (z rd))
+       (a64-vmap esize ((x rn) (z rd))
          ,(ecase op (:mul '(* x sc)) (:add '(+ z (* x sc))) (:sub '(- z (* x sc))))))))
 (defa64 mul-advsimd-elt (:doc "mul (by element)") (mul-elt :mul))
 (defa64 mla-advsimd-elt (:doc "mla (by element)") (mul-elt :add))
@@ -159,7 +159,7 @@
 
 ;; _element_mul_high: SQDMULH, SQRDMULH (by element)
 (defmacro qdmulh-elt-v (round)
-  `(vsized (1 2) (with-elt esize (vmap esize ((x rn)) (qdmulh esize (sext esize x) (sext esize sc) ,round)))))
+  `(vsized (1 2) (with-elt esize (a64-vmap esize ((x rn)) (qdmulh esize (sext esize x) (sext esize sc) ,round)))))
 (defmacro qdmulh-elt-s (round)
   `(ssized (1 2)
      (with-elt esize (set-v rd esize (qdmulh esize (sext esize (el esize (vreg rn) 0)) (sext esize sc) ,round)))))
@@ -173,7 +173,7 @@
 (defmacro qrdmlah-elt-v (sub)
   `(vsized (1 2)
      (with-elt esize
-       (vmap esize ((x rn) (z rd)) (qrdmlah esize (sext esize x) (sext esize sc) (sext esize z) ,sub)))))
+       (a64-vmap esize ((x rn) (z rd)) (qrdmlah esize (sext esize x) (sext esize sc) (sext esize z) ,sub)))))
 (defmacro qrdmlah-elt-s (sub)
   `(ssized (1 2)
      (with-elt esize
@@ -188,6 +188,6 @@
 ;; :dotprod): vint.lisp's DOT4 with the 32-bit element H:L of Vm (M:Rm) for
 ;; every element of Vn. Size 10 only
 (defmacro dot-elt (u)
-  `(vsized (2) (with-elt esize (vmap esize ((x rn) (z rd)) (dot4 ,u x sc z)))))
+  `(vsized (2) (with-elt esize (a64-vmap esize ((x rn) (z rd)) (dot4 ,u x sc z)))))
 (defa64 sdot-advsimd-elt (:doc "sdot (by element)") (:feature :dotprod) (dot-elt 0))
 (defa64 udot-advsimd-elt (:doc "udot (by element)") (:feature :dotprod) (dot-elt 1))

@@ -50,10 +50,10 @@
      (0 ,@(sublis '((fmt . :f32) (esize . 32)) body))
      (t ,@(sublis '((fmt . :f64) (esize . 64)) body))))
 
-;; (vmap esize (bindings...) expr): V[d] at the datasize, its element e
+;; (a64-vmap esize (bindings...) expr): V[d] at the datasize, its element e
 ;; (the variable E) EXPR. A binding (X REG) binds X to element e of the
 ;; register REG's value, (X REG :raw) to the value
-(defmacro vmap (esize (&rest bindings) expr)
+(defmacro a64-vmap (esize (&rest bindings) expr)
   (let* ((n (floor 64 esize)) (h (gensym "H")) (r (gensym "R")) (i (gensym "I"))
          (gs (mapcar (lambda (b) (declare (ignore b)) (gensym "V")) bindings)))
     `(let (,@(mapcar (lambda (g b) `(,g (vreg ,(second b)))) gs bindings) (,r 0))
@@ -146,6 +146,6 @@
           (imm (adv-simd-expand-imm op cmode imm8)))
      (cond ((and (= op 1) (= cmode 15) (= q 0)) (raise :illegal))
            ((and (= (bit-at cmode 0) 1) (< cmode 12))
-            (vmap 64 ((z rd)) (if (= op 0) (logior z imm) (logand z (lognot imm)))))
-           ((and (= op 1) (< cmode 14)) (vmap 64 () (lognot imm)))
-           (t (vmap 64 () imm)))))
+            (a64-vmap 64 ((z rd)) (if (= op 0) (logior z imm) (logand z (lognot imm)))))
+           ((and (= op 1) (< cmode 14)) (a64-vmap 64 () (lognot imm)))
+           (t (a64-vmap 64 () imm)))))

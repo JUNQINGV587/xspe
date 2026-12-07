@@ -12,10 +12,10 @@
 (in-package :isa.a64)
 
 ;; the forms on Vn, Vm and Vd: X, Y, Z their elements
-(defmacro v3 (sizes expr) `(vsized ,sizes (vmap esize ((x rn) (y rm) (z rd)) ,expr)))
+(defmacro v3 (sizes expr) `(vsized ,sizes (a64-vmap esize ((x rn) (y rm) (z rd)) ,expr)))
 (defmacro s3 (sizes expr) `(ssized ,sizes (smap esize ((x rn) (y rm) (z rd)) ,expr)))
 ;; the forms on Vn and Vd
-(defmacro v2 (sizes expr) `(vsized ,sizes (vmap esize ((x rn) (z rd)) ,expr)))
+(defmacro v2 (sizes expr) `(vsized ,sizes (a64-vmap esize ((x rn) (z rd)) ,expr)))
 (defmacro s2 (sizes expr) `(ssized ,sizes (smap esize ((x rn) (z rd)) ,expr)))
 
 ;;; ---- add, subtract, halving -------------------------------------------------------------
@@ -143,7 +143,7 @@
 ;; (vpair esize (x y) expr): element e of Vd EXPR of the pair X, Y: elements
 ;; 2e and 2e + 1 of Vm:Vn
 (defmacro vpair (esize (x y) expr)
-  `(vmap ,esize ((a rn :raw) (b rm :raw))
+  `(a64-vmap ,esize ((a rn :raw) (b rm :raw))
      (let ((,x (concat-el ,esize a b (* 2 e))) (,y (concat-el ,esize a b (+ (* 2 e) 1))))
        (declare (ignorable ,x ,y))
        ,expr)))
@@ -161,7 +161,7 @@
 ;; 2 esize bits the sum of elements 2e and 2e + 1 (plus Vd's element)
 (defmacro addlp (u acc)
   `(vsized (0 1 2)
-     (vmap esize2 ((a rn :raw) (z rd))
+     (a64-vmap esize2 ((a rn :raw) (z rd))
        (+ ,(if acc 'z 0) (int-of esize (el esize a (* 2 e)) ,u) (int-of esize (el esize a (+ (* 2 e) 1)) ,u)))))
 (defa64 saddlp-advsimd (:doc "saddlp") (addlp 0 nil))
 (defa64 uaddlp-advsimd (:doc "uaddlp") (addlp 1 nil))
@@ -204,24 +204,24 @@
 (defa64 cls-advsimd (:doc "cls (vector)") (v2 (0 1 2) (cls esize x)))
 (defa64 clz-advsimd (:doc "clz (vector)") (v2 (0 1 2) (clz esize x)))
 (defa64 cnt-advsimd (:doc "cnt") (v2 (0) (popcnt 8 x)))
-(defa64 not-advsimd (:doc "not") (vmap 8 ((x rn)) (lognot x)))
-(defa64 rbit-advsimd (:doc "rbit (vector)") (vmap 8 ((x rn)) (bitrev 8 x)))
+(defa64 not-advsimd (:doc "not") (a64-vmap 8 ((x rn)) (lognot x)))
+(defa64 rbit-advsimd (:doc "rbit (vector)") (a64-vmap 8 ((x rn)) (bitrev 8 x)))
 
 ;; _unary_rev: REV16, REV32, REV64: the elements of each container of C bits
 ;; in reverse order: element e from element e XOR (C / esize - 1)
 (defmacro rev-body (c sizes)
-  `(vsized ,sizes (vmap esize ((a rn :raw)) (el esize a (logxor e (- (floor ,c esize) 1))))))
+  `(vsized ,sizes (a64-vmap esize ((a rn :raw)) (el esize a (logxor e (- (floor ,c esize) 1))))))
 (defa64 rev16-advsimd (:doc "rev16 (vector)") (rev-body 16 (0)))
 (defa64 rev32-advsimd (:doc "rev32 (vector)") (rev-body 32 (0 1)))
 (defa64 rev64-advsimd (:doc "rev64") (rev-body 64 (0 1 2)))
 
 ;; _unary_special_recip_int, _sqrt_est_int: URECPE, URSQRTE, sz 0 only
-(defa64 urecpe-advsimd (:doc "urecpe") (if (= sz 0) (vmap 32 ((x rn)) (urecpe x)) (raise :illegal)))
-(defa64 ursqrte-advsimd (:doc "ursqrte") (if (= sz 0) (vmap 32 ((x rn)) (ursqrte x)) (raise :illegal)))
+(defa64 urecpe-advsimd (:doc "urecpe") (if (= sz 0) (a64-vmap 32 ((x rn)) (urecpe x)) (raise :illegal)))
+(defa64 ursqrte-advsimd (:doc "ursqrte") (if (= sz 0) (a64-vmap 32 ((x rn)) (ursqrte x)) (raise :illegal)))
 
 ;;; ---- logic --------------------------------------------------------------------------------------
 ;; _logical_and_orr, _logical_bsl_eor: on the whole datasize
-(defmacro vlogic (expr) `(vmap 64 ((x rn) (y rm) (z rd)) ,expr))
+(defmacro vlogic (expr) `(a64-vmap 64 ((x rn) (y rm) (z rd)) ,expr))
 (defa64 and-advsimd (:doc "and (vector)") (vlogic (logand x y)))
 (defa64 bic-advsimd-reg (:doc "bic (vector, register)") (vlogic (logand x (lognot y))))
 (defa64 orr-advsimd-reg (:doc "orr (vector, register)") (vlogic (logior x y)))

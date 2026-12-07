@@ -12,9 +12,9 @@
 (in-package :isa.a64)
 
 ;; the forms on Vn, Vm and Vd: X, Y, Z their elements, C FPCR
-(defmacro fv3 (expr) `(fsized (let ((c (reg fpcr))) (vmap esize ((x rn) (y rm) (z rd)) ,expr))))
+(defmacro fv3 (expr) `(fsized (let ((c (reg fpcr))) (a64-vmap esize ((x rn) (y rm) (z rd)) ,expr))))
 (defmacro fs3 (expr) `(fsized-s (let ((c (reg fpcr))) (smap esize ((x rn) (y rm) (z rd)) ,expr))))
-(defmacro fv2 (expr) `(fsized (let ((c (reg fpcr))) (vmap esize ((x rn)) ,expr))))
+(defmacro fv2 (expr) `(fsized (let ((c (reg fpcr))) (a64-vmap esize ((x rn)) ,expr))))
 (defmacro fs2 (expr) `(fsized-s (let ((c (reg fpcr))) (smap esize ((x rn)) ,expr))))
 (defmacro deffv (sname vname expr &key (two nil))
   (let ((s (if two 'fs2 'fs3)) (v (if two 'fv2 'fv3)))
@@ -96,7 +96,7 @@
 ;; FEAT_FP16's), fbits 2 esize - immh:immb
 (defmacro fix-body (vector expr)
   (flet ((at (fmt) (let ((es (if (eq fmt :f32) 32 64)))
-                     `(,(if vector 'vmap 'smap) ,es ((x rn)) ,(sublis (list (cons 'fmt fmt) (cons 'esize es)) expr)))))
+                     `(,(if vector 'a64-vmap 'smap) ,es ((x rn)) ,(sublis (list (cons 'fmt fmt) (cons 'esize es)) expr)))))
     `(by-immh ,(if vector :vector :scalar) (32 64)
        (let ((c (reg fpcr)) (fbits (rshift esize)))
          (if (= esize 32) ,(at :f32) ,(at :f64))))))
@@ -171,7 +171,7 @@
          (let* ((c (reg fpcr))
                 (sc (el esize (vreg (logior (ash m 4) rm)) (if (= esize 32) (logior (ash h 1) l) h))))
            ,(if vector
-                `(vmap esize ((x rn) (z rd)) ,expr)
+                `(a64-vmap esize ((x rn) (z rd)) ,expr)
                 `(smap esize ((x rn) (z rd)) ,expr))))))
 (defmacro deffelt (sname vname expr)
   `(progn (defa64 ,sname (:doc ,(format nil "~(~A~) (scalar, by element)" sname)) (with-felt nil ,expr))
