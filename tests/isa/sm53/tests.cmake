@@ -40,6 +40,9 @@ xspe_eval_test(maxwell_puller ${XSPE_CORE} ${sm53_gm20b} ${sm53_t}/puller.lisp)
 # the same in an hle build (hlebuild.lisp, right after core): the GPU's page tables in the sparse form
 xspe_eval_test(maxwell_puller_hle ${XSPE_CORE} ${sm53_t}/hlebuild.lisp ${sm53_gm20b} ${sm53_t}/puller.lisp)
 xspe_eval_test(maxwell_engines ${XSPE_CORE} ${sm53_gm20b} ${sm53_t}/engines.lisp)
+# the report semaphore of the 3D engine and compute (report.lisp): releases, reports, an acquire that waits, what is
+# not done; SET_ZPASS_PIXEL_COUNT only stores
+xspe_eval_test(maxwell_report ${XSPE_CORE} ${sm53_gm20b} ${sm53_t}/report.lisp)
 # the GPU's page tables (mmu.lisp on src/core/pt.lisp, gen/gmmu.lisp): the fine form with no build model, its PDE
 # and PTE words against nouveau's; the sparse form in an hle build
 xspe_eval_test(maxwell_gmmu ${XSPE_CORE} ${sm53_gm20b} ${sm53_t}/gmmu.lisp)

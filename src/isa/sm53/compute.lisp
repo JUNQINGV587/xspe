@@ -30,8 +30,8 @@
 ;;;;   SAMPLER_INDEX (a handle's own sampler, or the texture's); the constant
 ;;;;   buffer that bound textures' handles come from (SET_BINDLESS_TEXTURE).
 ;;;;   ScarletNX reads CTA_RASTER_WIDTH as 31 bits and the pools' address
-;;;;   and limit words whole; here each is the header's field. Not done yet:
-;;;;   the report semaphore (0x6C3).
+;;;;   and limit words whole; here each is the header's field. The report
+;;;;   semaphore (0x6C0 to 0x6C3) is the 3D engine's (report.lisp).
 ;;;; * The GA10F's compute (0xC7C0, AMPERE_COMPUTE_B, model/ga10f.lisp): its
 ;;;;   QMD is version 3.0 ([OPENGPUDOC] clc7c0qmd.h, gen/qmd3.lisp), with the
 ;;;;   program at its own address (PROGRAM_ADDRESS_LOWER/UPPER: the class has
@@ -59,7 +59,9 @@
                  (reg-comp ch offset-out) (reg-comp ch pitch-out) v))
 (defmethod-mx :compute load-inline-data (ch v i last)
   (mx-i2m-data ch v))
-(define-mx-unrun :compute set-report-semaphore-d)
+(defmethod-mx :compute set-report-semaphore-d (ch v i last)
+  (mx-report-semaphore ch (reg-comp ch set-report-semaphore-a) (reg-comp ch set-report-semaphore-b)
+                       (reg-comp ch set-report-semaphore-c) v))
 
 ;;; ---- the launch ---------------------------------------------------------------------------------------------------
 

@@ -167,6 +167,7 @@ its characteristics, and opens the TSG device under `:tsg`.
 | `m3d.lisp` | the 3D engine: the macro upload and calls (the parameters; the run is the model's macro unit's), the shadow RAM, the constant buffer upload, SYNC_INFO, and the registers a channel starts from (`mx-3d-reset`, ScarletNX's `reset_3d`) |
 | `cbuf.lisp` | the constant buffer bindings: `BIND_GROUP_CONSTANT_BUFFER` of the 5 groups binds the selected buffer to a slot (18 a group) or frees it; the abstract state's `constant-buffer` 18 s + k at each draw |
 | `draw.lisp` | the 3D draws and clears: the abstract graphics state (`src/core/gfx.lisp`) derived from a channel's registers at each one, then `gfx-draw` or `gfx-clear-masked` and the event `mx-event` (ScarletNX's `draw_state.c`); the render enable |
+| `report.lisp` | the report semaphore of the 3D engine and compute (0x6C0 to 0x6C3): a release of one or four words, an acquire that waits, a report of the payload; the counters it does not count, said once; `SET_ZPASS_PIXEL_COUNT` only stores (ScarletNX's `query_get`) |
 | `blit.lisp` | the 2D engine's blit from memory, in guest memory: pitch and block linear surfaces, nearest sampled in exact 32.32 fixed point, the bytes copied, or each pixel converted through its canonical value by loads and stores declared at build time from the texel formats (ScarletNX's `fermi2d.c` and `fermi2d_ref.c`) |
 | `compute.lisp` | compute, the I2M class and the 2D engine: their uploads and what they do not do yet |
 | `dma.lisp` | the copy engine: pitch and block linear operands, one line through a block linear PTE kind, the remap, the completion semaphore |
@@ -287,15 +288,17 @@ with no known class is counted (`*mx-noclass*`).
 
 ### Not done yet (GPU host / engines)
 
-* 3D: the reports, the inline indices of a draw (the methods are
+* 3D: the counters of the reports (CLEAR_REPORT_VALUE is counted; a
+  report of a counter writes nothing, `*mx-reports-uncounted*`), a
+  report semaphore's reduction and trap (`*mx-skipped*`), the inline
+  indices of a draw (the methods are
   counted; their END draws the vertex range), program slots 0, 2, 3 and
   4, vertex attributes 16 to 31, the textures, samplers and constant
   buffers of a draw, a viewport swizzle other than the identity and -y,
   a clear of a layer past 0 (each counted in `*mx-undrawn*` and said
-  once). A macro that would wait for a method that parks (none parks
-  yet) runs to its end.
-* Compute: the report semaphore (0x6C3); the program of a launch is
-  not run.
+  once). A macro that sends a report acquire runs to its end, and the
+  wait starts after it (said once).
+* Compute: the program of a launch is not run.
 * 2D: a blit from or to a format with no texel format (AY8, Y1_8X8;
   `*mx-blits-unconverted*`, nothing written), the bilinear
   filter (the nearest pixel is taken), operations other than SRC_COPY

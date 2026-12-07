@@ -1,0 +1,95 @@
+;;;; report.lisp - the report semaphore of the 3D engine and compute (0x6C0 to 0x6C3), and the samples-passed enable.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;; Copyright 2026 the ScarletNX contributors
+;;;; Ported from ScarletNX's src/nx/gpu/maxwell/engines.c (query_get, report_queue, report_run, counter_report)
+;;;; and maxwell_3d_regs.h ([SCARLETNX] commit c2057750a376efca3f983cdadb2c5ad6b060ab1f), which are ported from
+;;;; Eden (src/video_core/engines/maxwell_3d.cpp, ProcessQueryGet and StampQueryResult):
+;;;; SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
+;;;; SPDX-FileCopyrightText: Copyright 2018 yuzu Emulator Project
+;;;; (Eden's code is GPL-2.0-or-later.)
+;;;;
+;;;; The fields are the class header's ([OPENGPUDOC] clb197.h, clb1c0.h; gen/methods.lisp):
+;;;; SET_REPORT_SEMAPHORE_A and _B hold the address (bits 39:32, 31:0), _C the payload, and a write of _D runs
+;;;; its OPERATION on them:
+;;;;
+;;;;   RELEASE      the payload is written: one word with STRUCTURE_SIZE ONE_WORD, else four (the payload as
+;;;;                64 bits, then the GPU's timestamp *MAXWELL-TICKS* as 64 bits), as the puller's release
+;;;;   ACQUIRE      the channel waits until the word at the address is the payload (COMPARISON EQ), or reaches
+;;;;                it in a wrapping compare (GE): the puller's wait (puller.lisp, MX-PARK)
+;;;;   REPORT_ONLY  REPORT NONE writes the payload as RELEASE does (the hardware does, Eden finds). Another
+;;;;                REPORT is a counter of the pipeline (samples passed, invocations, primitives), which the kit
+;;;;                does not count: nothing is written, counted (*MX-REPORTS-UNCOUNTED*) and said once.
+;;;;                ScarletNX writes made-up counts there, and samples passed from its renderer
+;;;;   TRAP         an interrupt to the host: nothing is done, counted (*MX-SKIPPED*) and said once
+;;;;
+;;;; REDUCTION_ENABLE (an atomic operation on the word in place of the write) is not done: the payload is
+;;;; written as it is, counted (*MX-SKIPPED*) and said once, as in ScarletNX. RELEASE's and ACQUIRE's timing
+;;;; bits and FLUSH_DISABLE order the GPU's work: each method here is done before the next, so they change
+;;;; nothing. The compute class's _D has the same fields; its header names RELEASE and TRAP only, and the
+;;;; other two are run as the 3D engine's, as ScarletNX does.
+;;;;
+;;;; An ACQUIRE that a macro sends waits from the end of the macro: the kit runs each macro to its end,
+;;;; where ScarletNX stops it at the wait. Said once.
+;;;;
+;;;; SET_ZPASS_PIXEL_COUNT (0x545) enables the count of samples passed, which a REPORT_ONLY of ZPASS_PIXEL_CNT
+;;;; reads. The kit keeps no count, so the method only stores its value; the report says what is not done.
+
+(in-package :isa.sm53)
+
+(declaim (type (unsigned-byte 64) *mx-reports* *mx-reports-uncounted*))
+(defparameter *mx-reports* 0)              ; report semaphore operations done
+(defparameter *mx-reports-uncounted* 0)    ; reports of a counter the kit does not count: nothing written
+
+(defun mx-report-reset ()
+  "the counts as at power on"
+  (setq *mx-reports* 0 *mx-reports-uncounted* 0)
+  nil)
+
+(defun mx-report-write (a payload one)
+  "the payload at A: one word when ONE is 1, else the payload as 64 bits and the timestamp"
+  (declare (type (unsigned-byte 64) a) (type (unsigned-byte 32) payload) (type (unsigned-byte 8) one))
+  (mx-write32 a payload)
+  (when (= one 0)
+    (mx-write32 (+ a 4) 0)
+    (mx-write32 (+ a 8) (ldb (byte 32 0) *maxwell-ticks*))
+    (mx-write32 (+ a 12) (ldb (byte 32 32) *maxwell-ticks*)))
+  nil)
+
+(defun mx-report-semaphore (ch hi lo payload v)
+  "SET_REPORT_SEMAPHORE_D's value V on channel CH: the operation on the address HI:LO with PAYLOAD"
+  (declare (type (unsigned-byte 32) ch hi lo payload v))
+  (let ((a (logior (ash (logand hi #xFF) 32) lo))
+        (one (if (mx-is :3d set-report-semaphore-d structure-size one-word v) 1 0))
+        (op (mxf :3d set-report-semaphore-d operation v)))
+    (declare (type (unsigned-byte 64) a) (type (unsigned-byte 8) one) (type (unsigned-byte 32) op))
+    (when (and (mx-is :3d set-report-semaphore-d reduction-enable true v)
+               (/= op (mxv :3d set-report-semaphore-d operation acquire)))
+      (setq *mx-skipped* (+ *mx-skipped* 1))
+      (when (mx-say-once 24)
+        (say 0 "maxwell: report semaphore reduction " (udec (mxf :3d set-report-semaphore-d reduction-op v))
+             " is not done: the payload is written as it is")))
+    (mx-value-case :3d set-report-semaphore-d operation op
+      ((release) (setq *mx-reports* (+ *mx-reports* 1)) (mx-report-write a payload one))
+      ((acquire)
+       (setq *mx-reports* (+ *mx-reports* 1))
+       (when (and (= *mx-in-macro* 1) (mx-say-once 25))
+         (say 0 "maxwell: a report semaphore acquire in a macro waits from the end of the macro"))
+       (mx-park ch +park-semaphore+ a payload
+                (if (mx-is :3d set-report-semaphore-d comparison ge v) 1 0) *mx-now*))
+      ((report-only)
+       (if (mx-is :3d set-report-semaphore-d report none v)
+           (progn (setq *mx-reports* (+ *mx-reports* 1)) (mx-report-write a payload one))
+           (progn
+             (setq *mx-reports-uncounted* (+ *mx-reports-uncounted* 1))
+             (when (mx-say-once 26)
+               (say 0 "maxwell: report " (udec (mxf :3d set-report-semaphore-d report v))
+                    " is a counter the kit does not count: nothing is written")))))
+      ((trap)
+       (setq *mx-skipped* (+ *mx-skipped* 1))
+       (when (mx-say-once 27)
+         (say 0 "maxwell: report semaphore trap 0x" (hex v 8) " is not done: nothing is written")))))
+  nil)
+
+(defmethod-mx :3d set-report-semaphore-d (ch v i last)
+  (mx-report-semaphore ch (reg-3d ch set-report-semaphore-a) (reg-3d ch set-report-semaphore-b)
+                       (reg-3d ch set-report-semaphore-c) v))

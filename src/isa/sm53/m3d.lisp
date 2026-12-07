@@ -40,13 +40,13 @@
 ;;;; The barriers and cache invalidations (0x44, 0x87, 0x369, 0x378, 0x3DD,
 ;;;; 0x3DF, 0x4A2, 0x509, 0x50A) order the GPU's work: every method call
 ;;;; here is done before the next, so they only store their value. The
-;;;; methods that draw, clear, report or bind (DEFINE-MX-UNRUN below) come
-;;;; with the 3D state.
+;;;; methods that draw, clear or bind (DEFINE-MX-UNRUN below) come with the
+;;;; 3D state; the report semaphore is report.lisp's.
 ;;;;
 ;;;; A channel starts from the register defaults of MX-3D-RESET (below).
-;;;; A macro that a method stops (a report
-;;;; acquire that waits) goes on from there in ScarletNX; no method here
-;;;; waits yet, so each macro runs to its end.
+;;;; A macro that a method stops (a report acquire that waits) goes on
+;;;; from there in ScarletNX; here each macro runs to its end, and the wait
+;;;; starts after it (report.lisp, said once).
 
 (in-package :isa.sm53)
 
@@ -56,8 +56,9 @@
 ;;; or macro-mme2.lisp (the GA10F's, src/isa/mme2) defines MX-MACRO-RUN, MX-MACRO-CHANNEL-RESET and
 ;;; MX-MACRO-COUNTS-RESET. This file collects a call's parameters, the same for both.
 
-(declaim (type (unsigned-byte 64) *mx-macros*))
+(declaim (type (unsigned-byte 64) *mx-macros*) (type (unsigned-byte 8) *mx-in-macro*))
 (defparameter *mx-macros* 0)            ; the calls run
+(defparameter *mx-in-macro* 0)          ; 1 while a call runs: a method that waits says so (report.lisp)
 
 ;;; ---- the methods ------------------------------------------------------------------------------------------------
 
@@ -109,7 +110,9 @@
                (say 0 "maxwell: a macro call's parameters past " (udec +mme-params+) " are dropped"))))
   (when (= last 1)
     (setf (aref *mx-mme-collecting* ch) 0)
-    (mx-macro-run ch (aref *mx-mme-index* ch) (aref *mx-mme-np* ch))))
+    (setq *mx-in-macro* 1)
+    (mx-macro-run ch (aref *mx-mme-index* ch) (aref *mx-mme-np* ch))
+    (setq *mx-in-macro* 0)))
 
 ;; Methods that MAXWELL_B's header leaves as holes, which Eden's Maxwell3D::Regs and ScarletNX's
 ;; maxwell_3d_regs.h ([SCARLETNX]) name: DRAW_TEXTURE's 12 registers (the destination's x, y, width and height
@@ -129,8 +132,7 @@
   (set-stream-out-buffer-load-write-pointer 1 0) (set-stream-out-buffer-load-write-pointer 1 1)
   (set-stream-out-buffer-load-write-pointer 1 2) (set-stream-out-buffer-load-write-pointer 1 3)
   draw-texture-src-y0 draw-inline-index4x8
-  set-zpass-pixel-count clear-report-value draw-inline-index draw-inline-index2x16
-  set-report-semaphore-d)
+  clear-report-value draw-inline-index draw-inline-index2x16)
 
 ;;; ---- the shadow RAM in front of the dispatch ----------------------------------------------------------------------
 

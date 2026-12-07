@@ -81,6 +81,7 @@ foreach(m ${xspe_sm53_models})
         ${CMAKE_CURRENT_LIST_DIR}/macro-${xspe_mx_macro}.lisp
         ${CMAKE_CURRENT_LIST_DIR}/cbuf.lisp
         ${CMAKE_CURRENT_LIST_DIR}/draw.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/report.lisp
         ${CMAKE_CURRENT_LIST_DIR}/tic.lisp
         ${CMAKE_CURRENT_LIST_DIR}/sph.lisp
         ${CMAKE_CURRENT_LIST_DIR}/blit.lisp

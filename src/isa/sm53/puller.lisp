@@ -80,7 +80,7 @@
          (type (unsigned-byte 64) *mx-said*)
          (type (unsigned-byte 8) *mx-running* *mx-again*)
          (type (unsigned-byte 64) *maxwell-ticks* *mx-methods* *mx-unrun* *mx-jobs* *mx-unmapped* *mx-timeouts*
-               *mx-skipped* *mx-words*))
+               *mx-skipped* *mx-words* *mx-now*))
 (defparameter *mx-pb-mode* (make-array 128 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *mx-pb-sub* (make-array 128 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *mx-pb-method* (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0))
@@ -118,6 +118,7 @@
 (defparameter *mx-timeouts* 0)          ; waits that nothing ended
 (defparameter *mx-skipped* 0)           ; semaphore operations not done, old-mode headers
 (defparameter *mx-words* 0)             ; words the streams read
+(defparameter *mx-now* 0)               ; the NOW of the run (maxwell-run): an engine's method that waits reads it
 
 (defmacro mx-sub-class (ch sub) `(aref *mx-sub* (+ (* ,ch 8) ,sub)))
 (defmacro mx-puller (ch m) `(aref *mx-puller* (+ (* ,ch 64) ,m)))
@@ -126,7 +127,7 @@
 (defun mx-say-once (bit)
   "T the first time message BIT comes. The bits: 1 to 8 the puller's, 9 and 10 m3d.lisp's, 11 dma.lisp's, 12 to 16
    the refusals (MX-REFUSE-ONCE), 17 the GMMU's refused access, 18 and 19 compute.lisp's (the GA10F's), 20 to 23
-   macro-mme2.lisp's, 32 to 41, 47 and 61 draw.lisp's, 42 to 44 blit.lisp's,
+   macro-mme2.lisp's, 24 to 27 report.lisp's, 32 to 41, 47 and 61 draw.lisp's, 42 to 44 blit.lisp's,
    45 compute.lisp's, 46 and 56 to 60 src/sys/nx/gpuvk.lisp's, 48 to 55 tic.lisp's"
   (declare (type (unsigned-byte 8) bit))
   (if (logbitp bit *mx-said*) nil (progn (setq *mx-said* (logior *mx-said* (ash 1 bit))) t)))
@@ -207,6 +208,7 @@
         *mx-unrun* 0 *mx-jobs* 0 *mx-unmapped* 0 *mx-timeouts* 0 *mx-skipped* 0 *mx-words* 0)
   (mx-counts-reset)
   (mx-draw-reset)
+  (mx-report-reset)
   (mx-blit-reset)
   (mx-launch-reset)
   nil)
@@ -410,7 +412,7 @@
   (if (= *mx-running* 1)
       (setq *mx-again* 1)
       (progn
-        (setq *mx-running* 1)
+        (setq *mx-running* 1 *mx-now* now)
         (loop
           (let ((words *mx-words*) (jobs *mx-njobs*) (k 0))
             (declare (type (unsigned-byte 64) words) (type (unsigned-byte 32) jobs k))

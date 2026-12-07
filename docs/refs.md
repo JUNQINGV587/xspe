@@ -763,7 +763,15 @@ they belong to.
   GPL-3.0-or-later. (Texture format and BCn/ASTC decode facts also checked at
   commit `c2057750a376efca3f983cdadb2c5ad6b060ab1f`: `src/nx/gpu/vk/format.c`,
   `src/nx/gpu/texture/texconv.glsl`, `tests/support/astc.c`,
-  `docs/layers/gpu/bcn.md`, `docs/layers/gpu/astc.md`.) The Sail and the decode files that `tools/sailscaf`
+  `docs/layers/gpu/bcn.md`, `docs/layers/gpu/astc.md`. At the same commit:
+  `vk_zt_format` in `src/nx/gpu/vk/format.c` and `stencil_alone` and
+  `flush_aspect` in `src/nx/gpu/vk/surface.c`, the depth targets' formats:
+  D24_UNORM_S8_UINT where the device attaches it, else D32_SFLOAT_S8_UINT,
+  S8 too, whose texels keep their one byte and copy through the stencil
+  aspect: src/isa/vk/format.lisp's VK-DEPTH-PLAN; `query_get`,
+  `report_queue`, `report_run` and `counter_report` in
+  `src/nx/gpu/maxwell/engines.c` with `maxwell_3d_regs.h`, the report
+  semaphore, ported to src/isa/sm53/report.lisp.) The Sail and the decode files that `tools/sailscaf`
   reads (docs/a64-from-sail.md): `src/common/cpu/aarch64/sail/a64.sail`
   (an extract of [SAILARM]), `nx.sail` (its EL0 fixups) and `a64.roots`;
   `src/nx/gpu/shader/sail/*.sail` with `sm53.roots` and `sm86.roots`;
