@@ -31,8 +31,9 @@
 ;;;;                       SPU_WrOutMbox (sys_spu_thread_get_exit_status); the
 ;;;;                       last one to end ends the group, cause ALL_THREADS_EXIT
 ;;;; What the PPU sends a thread (sys_spu_thread_write_spu_mb, sys_spu_thread_write_snr): a word for
-;;;; its SPU_RdInMbox, four at most unread (a fifth is refused with CELL_EBUSY, as Amberlith's spu
-;;;; suite expects; RPCS3 puts it in the fourth's place instead, and no console has said which), and
+;;;; its SPU_RdInMbox, four at most unread (a word that finds four takes the newest's place and
+;;;; the call returns CELL_OK, as a console answered Amberlith's spu suite and as a write to
+;;;; SPU_In_Mbox does), and
 ;;;; a value for signal notification register 1 or 2, overwriting it or, with the bit of
 ;;;; sys_spu_thread_set_spu_cfg's value for that register, or'd into it. They go into the thread's SPU
 ;;;; at once, except while its code runs on its host thread (the host mode) or before its group
@@ -86,16 +87,15 @@
 (defconstant spu-ls-size #x40000)
 (defconstant spu-segment-size #x18)
 
-(declaim (type (simple-array (unsigned-byte 8) (96)) *spt-mb-count* *spt-mb-seen* *spt-snr-set* *spt-snr-cfg*)
-         (type (simple-array (unsigned-byte 32) (384)) *spt-mb*)
+(declaim (type (simple-array (unsigned-byte 8) (96)) *spt-mb-count* *spt-snr-set* *spt-snr-cfg*)
+         (type (simple-array (unsigned-byte 32) (480)) *spt-mb*)
          (type (simple-array (unsigned-byte 32) (192)) *spt-snr*))
 ;; what the PPU sent thread T for its SPU, not in it yet (the head of this file): the words for its
-;; SPU_RdInMbox at (+ (* T 4) i), their count; the values for its signal registers at (+ (* T 2) k),
+;; SPU_RdInMbox at (+ (* T 5) i), their count, the first four in order and at 4 the newest of those
+;; past them, which is all a full mailbox keeps of them; the values for its signal registers at (+ (* T 2) k),
 ;; which are set (bit k); sys_spu_thread_set_spu_cfg's value (bit k: register k + 1 in OR mode)
-(defparameter *spt-mb* (make-array 384 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *spt-mb* (make-array 480 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *spt-mb-count* (make-array 96 :element-type '(unsigned-byte 8) :initial-element 0))
-;; the words in thread T's SPU_RdInMbox when its SPU's last turn began
-(defparameter *spt-mb-seen* (make-array 96 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *spt-snr* (make-array 192 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *spt-snr-set* (make-array 96 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *spt-snr-cfg* (make-array 96 :element-type '(unsigned-byte 8) :initial-element 0))
@@ -174,23 +174,16 @@
 (defun spt-sent-clear (t1)
   "nothing kept for thread T1's SPU, its signal registers in overwrite mode"
   (declare (type (unsigned-byte 32) t1))
-  (setf (aref *spt-mb-count* t1) 0 (aref *spt-mb-seen* t1) 0 (aref *spt-snr-set* t1) 0 (aref *spt-snr-cfg* t1) 0)
+  (setf (aref *spt-mb-count* t1) 0 (aref *spt-snr-set* t1) 0 (aref *spt-snr-cfg* t1) 0)
   nil)
 
-(defun spt-mb-held (t1)
-  "the words thread T1 holds unread: those kept for it and those in its SPU's SPU_RdInMbox, as many
-   as when the turn its code runs now began (it may only have read some since)"
-  (declare (type (unsigned-byte 32) t1))
-  (let ((slot (aref *spt-slot* t1)) (n (aref *spt-mb-count* t1)))
-    (cond ((or (/= (aref *spt-state* t1) spt-running) (>= slot spu-max)) n)
-          ((= (aref *unit-running* slot) 1) (+ n (aref *spt-mb-seen* t1)))
-          (t (+ n (isa.spu:spu-in-mbox-count (spu-cpu slot)))))))
-
 (defun spt-mb-keep (t1 v)
-  "word V kept for thread T1's SPU_RdInMbox (it holds fewer than four: SPT-MB-HELD)"
+  "word V kept for thread T1's SPU_RdInMbox, after those kept already: a fifth and each one after it
+   in the fifth's place, since four words fill the mailbox and each word after them takes the newest's
+   place (SPT-SENT-PUT)"
   (declare (type (unsigned-byte 32) t1 v))
   (let ((n (aref *spt-mb-count* t1)))
-    (setf (aref *spt-mb* (+ (* t1 4) n)) v (aref *spt-mb-count* t1) (+ n 1))
+    (setf (aref *spt-mb* (+ (* t1 5) (min n 4))) v (aref *spt-mb-count* t1) (min 5 (+ n 1)))
     nil))
 
 (defun spt-snr-keep (t1 k v)
@@ -212,8 +205,10 @@
     (when (and (= (aref *spt-state* t1) spt-running) (< slot spu-max) (= (aref *unit-running* slot) 0)
                (or (/= (aref *spt-mb-count* t1) 0) (/= (aref *spt-snr-set* t1) 0)))
       (let ((cpu (spu-cpu slot)))
+        ;; in the order they were sent; a word that finds SPU_RdInMbox full takes its newest word's place
         (dotimes (i (aref *spt-mb-count* t1))
-          (isa.spu:spu-write-in-mbox cpu (aref *spt-mb* (+ (* t1 4) i))))
+          (unless (isa.spu:spu-write-in-mbox cpu (aref *spt-mb* (+ (* t1 5) i)))
+            (setf (aref (isa.spu:spu-in-mbox cpu) 3) (aref *spt-mb* (+ (* t1 5) i)))))
         (dotimes (k 2)
           (when (logbitp k (aref *spt-snr-set* t1))
             (if (logbitp k (aref *spt-snr-cfg* t1))
@@ -514,7 +509,6 @@
   "what the SPU of a thread asked through SPU_WrOutIntrMbox (the head of this file)"
   (declare (type (unsigned-byte 32) slot))
   (spt-sent-put (aref *spu-tag* slot))           ; what the PPU sent while the SPU's code ran
-  (setf (aref *spt-mb-seen* (aref *spu-tag* slot)) (isa.spu:spu-in-mbox-count (spu-cpu slot)))
   (let ((cpu (spu-cpu slot)))
     (when (and (= (isa.spu:spu-out-intr-mbox-count cpu) 1) (= (aref *spt-state* (aref *spu-tag* slot)) spt-running))
       (let* ((t1 (aref *spu-tag* slot)) (v (isa.spu:spu-out-intr-mbox cpu)) (code (ash v -24))
@@ -713,7 +707,6 @@
 (deflv2 190 "sys_spu_thread_write_spu_mb" ((id u32) (value u32))
   (let ((t1 (spt-find id)))
     (cond ((= t1 spt-max) cell_esrch)
-          ((>= (spt-mb-held t1) 4) cell_ebusy)
           (t (spt-mb-keep t1 value) (spt-sent-put t1) cell_ok))))
 
 (deflv2 184 "sys_spu_thread_write_snr" ((id u32) (number u32) (value u32))

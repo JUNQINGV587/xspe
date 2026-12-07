@@ -57,8 +57,8 @@
   (format t "the group's events ~D, stop ~D~%" n *sched-stop*)
   (show-program-s))
 ;; what a PPU thread sends an SPU thread (sputhrprg.lisp, M): sent back signal 1 0x222, signal 2 0x30
-;; (OR), the words 1 to 4 (the fifth sent before the start refused, EBUSY), 6 to 9, then signal 1
-;; 0x333; the exit status their sum, 0x28
+;; (OR), the words 1, 2, 3 and 5 (the fifth sent before the start takes the fourth's place, as on a
+;; console), 6 to 9, then signal 1 0x333; the exit status their sum, 0x29
 (let ((n (run-program-m *cpu* 10000000)))
   (format t "the events sent back ~D, stop ~D~%" n *sched-stop*)
   (show-program-m))

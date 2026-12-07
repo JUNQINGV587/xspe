@@ -13,9 +13,10 @@
 ;;   M  what a PPU thread sends one SPU thread: before the start, two values
 ;;      for signal notification register 1 (overwrite: the second stays),
 ;;      two for register 2 in OR mode (sys_spu_thread_set_spu_cfg 2: their
-;;      OR) and five words for its inbound mailbox (the fifth refused, EBUSY:
-;;      four wait unread); after it, four more words, each when the last came
-;;      back, and a value for register 1. The SPU sends back (throws on SPU
+;;      OR) and five words for its inbound mailbox (the fifth takes the
+;;      fourth's place: four wait unread); after it, four more words, each
+;;      when the last came back, and a value for register 1. The SPU sends
+;;      back (throws on SPU
 ;;      port 1) the two signals, each word and the last signal, and exits
 ;;      with the sum of the words. It polls the mailbox and register 1
 ;;      rather than waiting on them, so that in the host mode the PPU's
@@ -277,7 +278,7 @@
   (put-spum-elf (+ spus-data #x200))
   (mem-write 32 (+ spus-data #x18) sys_sync_fifo)
   (mem-write 32 (+ spus-data #x1C) sys_ppu_queue)
-  ;; the thread reads 8 words: the four taken of the five sent before the start, then four more
+  ;; the thread reads 8 words: the four left of the five sent before the start, then four more
   (mem-write 64 (+ spus-data #x80) 8)
   (sched-run cpu max)
   (mem-read 32 (+ spus-data #x1EC)))
