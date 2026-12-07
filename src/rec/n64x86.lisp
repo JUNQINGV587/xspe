@@ -124,9 +124,13 @@
 
 (defun rsp-rec-fetch (mem addr)
   "the RSP's instruction word at IMEM offset ADDR (guest memory at 0400_1000h,
-   big-endian; MEM, the table's memory, names none: IMEM is guest memory)"
+   big-endian; MEM, the table's memory, names none: IMEM is guest memory).
+   Read where it is, as the RSP's own fetch reads it (rsp.lisp, RSP-FETCH),
+   never through the CPU's bus: there IMEM is the RSP's to share, and on
+   the RSP's thread its wait for the RSP's window (sys.n64's RSP-SYNC)
+   would wait for itself"
   (declare (type u32 mem addr) (ignore mem))
-  (isa.mips::mips-bus-read32 (+ isa.mips:+rsp-imem+ (logand addr #xFFC))))
+  (mem-read 32 (+ isa.mips:+rsp-imem+ (logand addr #xFFC))))
 
 ;; one RSP: one instance; IMEM's 1024 words fill a fast table
 (define-local-code isa.mips::rsp :instances 1 :space 12 :fetch rsp-rec-fetch :mem-type u32
