@@ -301,10 +301,13 @@ compared with an operand.
 A covering is **proved** by SAT (`src/isel/prove.lisp`, the pair files
 `*p.lisp`; [meta.md](meta.md), "Proofs"), and the tests print each pair's
 count (`isel_prove`, `isel_prove_a32`, `isel_prove_rv64`): 29 of 29 SPU
-coverings onto SPIR-V, 303 of the 304 PPU coverings onto x86-64 (vmsummbm's
-proof ends unknown, past the solver's budget), 101
-of 101 AArch32 ones and their 14 conditions, 9 of 9 RV64 ones. The sampling
-below stays as a secondary check.
+coverings onto SPIR-V, 303 of the 304 PPU coverings onto x86-64, 101
+of 101 AArch32 ones and their 14 conditions, 9 of 9 RV64 ones. A plan runs
+natively when its proof succeeds, or when the proof ends unknown (the
+solver's budget ran out) and every sample passes: unknown is not
+refuted. vmsummbm is the one such plan of the PPU:
+its proof is unknown and its samples pass 8 of 8 (`isel_ppu`). The sampling
+below is the check of those plans, and a secondary check of the proved ones.
 Every covering is also **verified** on samples. `tests/isel/tile.lisp` runs the SPU
 instruction and the SPIR-V plan (through the SPIR-V semantics) on
 pseudo-random registers and immediates, half of them with equal operands,
