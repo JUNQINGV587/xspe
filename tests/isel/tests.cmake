@@ -78,6 +78,15 @@ xspe_eval_test(isel_synth ${isel_ppcx86_lisp} ${CMAKE_CURRENT_LIST_DIR}/synth.li
 xspe_eval_test(isel_synthnative ${isel_ppcx86_lisp} ${CMAKE_CURRENT_LIST_DIR}/synthnative.lisp)
 # the evaluator's C versions of the e-graph's functions (ctil's src/egraph.c) against the Lisp
 xspe_eval_test(isel_egnative ${XSPE_CORE} ${XSPE_PPC} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/egnative.lisp)
+# the store's failures named, each with its value: a width it cannot keep, a capacity reached
+add_test(NAME isel_egwidth COMMAND $<TARGET_FILE:ctil> --eval ${XSPE_CORE} ${XSPE_ISEL_CORE}
+    ${CMAKE_CURRENT_LIST_DIR}/egwidth.lisp)
+set_tests_properties(isel_egwidth PROPERTIES
+    PASS_REGULAR_EXPRESSION "e-graph: class [0-9]+ got a width bound of 1099511627784 bits; the store keeps 0 to 2\\^31 - 2")
+add_test(NAME isel_egfull COMMAND $<TARGET_FILE:ctil> --eval ${XSPE_CORE} ${XSPE_ISEL_CORE}
+    ${CMAKE_CURRENT_LIST_DIR}/egfull.lisp)
+set_tests_properties(isel_egfull PROPERTIES
+    PASS_REGULAR_EXPRESSION "e-graph: the store holds 65536 merges of a round at most \\(\\+EG-TODO\\+, egcore.lisp\\)")
 # the evaluator's C versions of the prover's gates and bit vectors (ctil's src/blast.c) against the Lisp
 xspe_eval_test(isel_blastnative ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/blastnative.lisp)
 # x86 block/DAG MCA cost model (ctil's src/mca.c, src/isel/mca.lisp, src/isel/x86.lisp)

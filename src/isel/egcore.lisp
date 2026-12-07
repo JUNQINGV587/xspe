@@ -45,9 +45,11 @@
 (defconstant +eg-patterns+ 262144 "pattern nodes, and their operands")
 (defconstant +eg-program+ 131072 "instructions of the terms to add")
 (defconstant +eg-arena+ 262144 "bindings and lists of bindings of one match")
-(defconstant +egk-todo+ 65536 "what a round found to merge")
+(defconstant +eg-todo+ 65536 "what a round found to merge")
 (defconstant +eg-values+ 262144 "the classes those bind")
-(defconstant +eg-stack+ 4096)
+(defconstant +eg-stack+ 32768
+  "the classes a pass copies to go over (EGC-MATCH-AXIOM, a rebuild), a term's operands, a group's hits:
+   twice +EG-CLASSES+")
 (defconstant +eg-hooks+ 64 "unify hook answers within one tile's match")
 
 (defconstant +eg-done+ 0)
@@ -55,7 +57,7 @@
 (defconstant +eg-ask-fold+ 2 "node EGC-ASK-X of class EGC-ASK-CLASS has constant operands -> EGC-TELL-CONST, or nothing")
 (defconstant +eg-ask-hook+ 3 "pattern EGC-ASK-X against class EGC-ASK-CLASS under binding EGC-ASK-BINDING -> EGC-TELL-HOOK")
 (defconstant +eg-full+ 4 "the capacity whose +FULL-...+ code is EGC-WHAT is reached")
-(defconstant +egk-odd-width+ 5 "class EGC-ASK-CLASS got a width bound of EGC-ODD-WIDTH bits: 2^31 - 1 or more")
+(defconstant +eg-odd-width+ 5 "class EGC-ASK-CLASS got a width bound of EGC-ODD-WIDTH bits: 2^31 - 1 or more")
 
 ;; which capacity is reached (EGC-WHAT): egraph.lisp names it, with its +EG-...+ value
 (defconstant +full-classes+ 1)
@@ -176,7 +178,7 @@
   (found) (found-class +eg-classes+)    ; the classes a search goes over
   ;; a round's merges: class TODO-CLASS with the program TODO-FROM..TODO-TO run on its values
   (todo-next) (value-next) (round-ins)
-  (todo-class +egk-todo+) (todo-from +egk-todo+) (todo-to +egk-todo+) (todo-values +egk-todo+)
+  (todo-class +eg-todo+) (todo-from +eg-todo+) (todo-to +eg-todo+) (todo-values +eg-todo+)
   (values +eg-values+)
   ;; the job that runs
   (job) (pc) (pc-end) (frame) (sp) (stack +eg-stack+)
@@ -342,7 +344,7 @@
   "class C got a width bound of W bits, too wide to keep: every entry answers +EG-ODD-WIDTH+ from now on"
   (declare (type u32 c) (type s64 w))
   (when (= (egs failed) 0)
-    (setf (egs failed) +egk-odd-width+ (egs ask-class) c (egs odd-width) w))
+    (setf (egs failed) +eg-odd-width+ (egs ask-class) c (egs odd-width) w))
   0)
 
 (defun egk-node-width (c n)
@@ -819,7 +821,7 @@
   (declare (type u32 c from to values))
   (let ((i (egs todo-next)))
     (declare (type u32 i))
-    (if (>= i +egk-todo+)
+    (if (>= i +eg-todo+)
         (egk-fail +full-todo+)
         (progn (setf (egs todo-next) (+ i 1) (egs todo-class i) c (egs todo-from i) from (egs todo-to i) to
                      (egs todo-values i) values)
