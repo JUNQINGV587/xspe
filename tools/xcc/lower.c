@@ -72,7 +72,8 @@ static const struct {
 #define R_T 16			/* the first expression register */
 #define MAXD 60			/* the deepest expression value */
 #define R_OBJ 80			/* the first register of an object */
-#define R_OBJ_END 253		/* one past the last */
+#define R_OBJ_END 252		/* one past the last */
+#define R_TP 252		/* the thread pointer: the host sets it per thread */
 #define MAXARG 8
 #define NOOFF 0xffffffffu
 
@@ -125,6 +126,14 @@ static struct {
 	uint32_t *fregs;		/* a function's first entry in regsym */
 	uint8_t *data;
 	uint32_t ndata, cdata;
+	/* thread storage: each thread's block holds the objects with an
+	 * initialiser (their values, tls, ntinit bytes, are the image's copy),
+	 * then the others; a symbol's symoff is its place in the block */
+	uint8_t *tls;
+	uint32_t ntinit, ntls, tlsalign;
+	int in_tls;			/* init_data writes to tls */
+	uint32_t tls_const;		/* a thread-local whose address was asked
+					 * for as a constant (lvalue_addr) */
 	/* the constructors, in the order they run (ctor_order), and the place
 	 * of their table __xcc_ctors in the data, + 1 */
 	uint32_t *ctor_unit, *ctor_sym, nctor;
@@ -685,6 +694,57 @@ ctor_order(void)
 	}
 }
 
+/* each thread-local object a unit defines, its place in a thread's block:
+ * those with an initialiser first (their values are the image's copy, which
+ * each thread starts from), then the others, which start at zero */
+static void
+tls_layout(void)
+{
+	uint32_t k, i, n, pass;
+	uint8_t **init = xcalloc(L.nunit, sizeof *init);
+
+	L.tlsalign = 1;
+	for (k = 0; k < L.nunit; k++) {
+		struct cf_unit *u = L.units[k].u;
+
+		init[k] = xcalloc(u->S.n + 1, 1);
+		for (n = 1; n < u->A.n; n++)
+			if ((u->A.kind[n] == CA_DECL || u->A.kind[n] == CA_GDECL) &&
+			    u->A.a[n] && u->S.tls[u->A.iv[n]])
+				init[k][u->A.iv[n]] = 1;
+	}
+	for (pass = 0; pass < 2; pass++) {
+		for (k = 0; k < L.nunit; k++) {
+			enter(k);
+			for (i = 1; i < S_.n; i++) {
+				uint32_t dk = L.units[k].def[i], t = S_.ty[i], size, al;
+
+				if (!S_.tls[i] || S_.kind[i] != CS_GLOBAL || init[k][i] != (pass == 0))
+					continue;
+				if (S_.stclass[i] == 's' ? 0 : dk == 0 || L.defs[dk].unit != k ||
+				    L.defs[dk].sym != i)
+					continue;	/* another unit's, or none's */
+				L.fname = sym_str(S_.name[i]);
+				size = objsize(t, "a thread-local object");
+				al = CT.align[ct_unqual(t)];
+				if (al > 64)
+					refuse("aligned to %u bytes, above the 64 of a thread's block", al);
+				if (al > L.tlsalign)
+					L.tlsalign = al;
+				L.symoff[i] = (L.ntls + al - 1) / al * al;
+				L.ntls = L.symoff[i] + size;
+			}
+		}
+		if (pass == 0)
+			L.ntinit = L.ntls;
+	}
+	L.fname = NULL;
+	L.tls = xcalloc(L.ntinit + 1, 1);
+	for (k = 0; k < L.nunit; k++)
+		free(init[k]);
+	free(init);
+}
+
 static uint64_t
 data_addr(uint32_t s)
 {
@@ -700,6 +760,9 @@ data_addr(uint32_t s)
 		enter(cur);
 		return a;
 	}
+	if (S_.tls[s])
+		refuse("the thread-local %s's address taken as a constant: each thread has its own",
+		    sym_str(S_.name[s]));
 	if (dk == 0 && S_.stclass[s] != 's') {
 		if (strcmp(sym_str(S_.name[s]), "__xcc_ctors") == 0)
 			return L.base + 8ull * L.codewords + ctors_off();
@@ -711,6 +774,31 @@ data_addr(uint32_t s)
 	if (L.symoff[s] == NOOFF)
 		L.symoff[s] = data_alloc(s);
 	return L.base + 8ull * L.codewords + L.symoff[s];
+}
+
+/* the place of the thread-local s in each thread's block (laid out by
+ * tls_layout before the code), its unit's or the one of the unit that
+ * defines it; 0 for a name no unit defines, with -k */
+static uint32_t
+tls_off(uint32_t s)
+{
+	uint32_t dk = L.units[L.cur].def[s];
+
+	if (dk && (L.defs[dk].unit != L.cur || L.defs[dk].sym != s)) {
+		uint32_t cur = L.cur, off;
+
+		enter(L.defs[dk].unit);
+		off = tls_off(L.defs[dk].sym);
+		enter(cur);
+		return off;
+	}
+	if (L.symoff[s] == NOOFF) {
+		if (!L.keep_going)
+			refuse("the thread-local object %s, which no file defines", sym_str(S_.name[s]));
+		undefined(S_.name[s]);
+		return 0;
+	}
+	return L.symoff[s];
 }
 
 /* the label of the function s, its unit's or the one of the unit that
@@ -739,6 +827,10 @@ lvalue_addr(uint32_t n, uint64_t *v)
 	switch (A_.kind[n]) {
 	case CA_ID:
 		s = (uint32_t)A_.iv[n];
+		if (S_.kind[s] == CS_GLOBAL && S_.tls[s]) {
+			L.tls_const = s;	/* each thread's own: not a constant */
+			return 0;
+		}
 		if (S_.kind[s] == CS_GLOBAL) {
 			*v = data_addr(s);
 			return 1;
@@ -960,7 +1052,7 @@ init_data(uint32_t t, uint32_t n, uint32_t off)
 		uint32_t len;
 		const char *s = string_init(t, n, &len);
 
-		memcpy(L.data + off, s, len);
+		memcpy((L.in_tls ? L.tls : L.data) + off, s, len);
 		return;
 	}
 	if (CT.kind[t] == CT_ARRAY || isagg(t))
@@ -975,13 +1067,19 @@ init_data(uint32_t t, uint32_t n, uint32_t off)
 	} else if (!cf_const_int(L.u, n, &v)) {
 		uint64_t a;
 
-		if ((!isptr(t) && tw(t, NULL) != wcode(L.tg->size_ptr)) || !const_addr(n, &a))
+		L.tls_const = 0;
+		if ((!isptr(t) && tw(t, NULL) != wcode(L.tg->size_ptr)) || !const_addr(n, &a)) {
+			if (L.tls_const)
+				refuse("an initialiser of a static object with the address of the "
+				    "thread-local %s, which each thread has its own of",
+				    sym_str(S_.name[L.tls_const]));
 			refuse("an initialiser of a static object that is neither an integer "
 			    "constant nor an address constant");
+		}
 		v = (int64_t)a;
 	}
 	for (i = 0; i < CT.size[t]; i++)
-		L.data[off + i] = (uint8_t)((uint64_t)v >> (8 * i));
+		(L.in_tls ? L.tls : L.data)[off + i] = (uint8_t)((uint64_t)v >> (8 * i));
 }
 
 /* ---- objects in registers ----
@@ -1267,6 +1365,17 @@ addr(uint32_t n, int d)
 				mem(O_ADDI, 0, R(d), R_SP, local_off(s));
 			return;
 		case CS_GLOBAL:
+			if (S_.tls[s]) {
+				int64_t off = tls_off(s);
+
+				if (off <= 32767) {
+					mem(O_ADDI, 0, R(d), R_TP, off);
+				} else {
+					konst(R(d), (uint64_t)off);
+					word(O_ADD, wcode(L.tg->size_ptr), R(d), R(d), R_TP);
+				}
+				return;
+			}
 			address(R(d), data_addr(s));
 			return;
 		case CS_FUNC:
@@ -2266,15 +2375,34 @@ compound(uint32_t n, int d)
 	mem(O_ADDI, 0, R(d), R_SP, off);
 }
 
+/* an object of static or thread storage s of type t: its place, and its
+ * initialiser init (0: none) in the data or, thread-local, in the block's
+ * initial values */
+static void
+static_init(uint32_t s, uint32_t t, uint32_t init)
+{
+	if (S_.tls[s]) {
+		uint32_t off = tls_off(s);
+
+		if (init) {
+			L.in_tls = 1;
+			init_data(t, init, off);
+			L.in_tls = 0;
+		}
+		return;
+	}
+	(void)data_addr(s);
+	if (init)
+		init_data(t, init, L.symoff[s]);
+}
+
 static void
 decl(uint32_t n)
 {
 	uint32_t s = (uint32_t)A_.iv[n], t = S_.ty[s], init = A_.a[n];
 
 	if (S_.kind[s] == CS_GLOBAL) {		/* static storage in a block */
-		(void)data_addr(s);
-		if (init)
-			init_data(t, init, L.symoff[s]);
+		static_init(s, t, init);
 		return;
 	}
 	if (S_.kind[s] != CS_LOCAL)
@@ -2615,9 +2743,7 @@ global(uint32_t n)
 
 	if (S_.kind[s] != CS_GLOBAL || (S_.stclass[s] == 'e' && A_.a[n] == 0))
 		return;
-	(void)data_addr(s);
-	if (A_.a[n])
-		init_data(S_.ty[s], A_.a[n], L.symoff[s]);
+	static_init(s, S_.ty[s], A_.a[n]);
 }
 
 /* fn(n) with -k: a refusal is said, the words of n go, the next item is
@@ -2810,6 +2936,7 @@ cc_lower(struct cf_unit **units, uint32_t nunit, const struct cc_target *tg,
 	L.fregs = xcalloc(nfn + 2, sizeof *L.fregs);
 	if (setjmp(L.jb))
 		return 0;
+	tls_layout();
 	ctor_order();
 	if (flags & CC_LOWER_REGS)
 		each_top(3);
@@ -2856,7 +2983,9 @@ cc_lower(struct cf_unit **units, uint32_t nunit, const struct cc_target *tg,
 		struct cf_syms *S = &units[k]->S;
 
 		for (i = 1; i < S->n; i++) {
-			if (S->stclass[i] == 's' || L.units[k].def[i] == 0 ||
+			/* a thread-local object has no address but its
+			 * place in each thread's block */
+			if (S->stclass[i] == 's' || S->tls[i] || L.units[k].def[i] == 0 ||
 			    L.defs[L.units[k].def[i]].unit != k ||
 			    L.defs[L.units[k].def[i]].sym != i)
 				continue;
@@ -2876,12 +3005,20 @@ cc_lower(struct cf_unit **units, uint32_t nunit, const struct cc_target *tg,
 		img->sym[img->nsym].name = "__xcc_ctors";
 		img->sym[img->nsym++].addr = base + 8ull * L.codewords + L.ctoroff - 1;
 	}
+	/* the code, the data, then the thread-local objects' initial values */
 	img->ncode = L.nw;
-	img->nword = L.nw + (L.ndata + 7) / 8;
+	img->nword = L.nw + (L.ndata + 7) / 8 + (L.ntinit + 7) / 8;
 	img->word = xcalloc(img->nword + 1, sizeof *img->word);
 	memcpy(img->word, L.w, L.nw * sizeof *L.w);
 	for (i = 0; i < L.ndata; i++)
 		img->word[L.nw + i / 8] |= (uint64_t)L.data[i] << (8 * (i % 8));
+	j = L.nw + (L.ndata + 7) / 8;
+	for (i = 0; i < L.ntinit; i++)
+		img->word[j + i / 8] |= (uint64_t)L.tls[i] << (8 * (i % 8));
+	img->tls_init = L.ntinit ? base + 8ull * j : 0;
+	img->tls_init_size = L.ntinit;
+	img->tls_size = (L.ntls + L.tlsalign - 1) / L.tlsalign * L.tlsalign;
+	img->tls_align = L.tlsalign;
 	img->base = base;
 	return 1;
 }

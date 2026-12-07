@@ -15,7 +15,8 @@
  * Accepted and ignored: __extension__, inline, __inline, _Noreturn,
  * register, auto, __restrict, and the attributes that change nothing a
  * correct program computes (attr_kept); constructor is kept on its function
- * (S.ctor). Not accepted: any other attribute, K&R definitions, bit-fields'
+ * (S.ctor), and _Thread_local, thread_local and __thread on their objects
+ * (S.tls). Not accepted: any other attribute, K&R definitions, bit-fields'
  * layout (parsed; the struct is opaque to the lowering), _Complex, VLAs
  * (parsed as arrays of unknown size), asm other than an empty template
  * with no operands (which is no instruction).
@@ -707,6 +708,7 @@ sym_new(uint32_t name, uint32_t ty, int kind)
 		S->kind = xrealloc(S->kind, S->cap);
 		S->stclass = xrealloc(S->stclass, S->cap);
 		S->addr_taken = xrealloc(S->addr_taken, S->cap);
+		S->tls = xrealloc(S->tls, S->cap);
 		S->ctor = xrealloc(S->ctor, S->cap * sizeof *S->ctor);
 		S->assigned = xrealloc(S->assigned, S->cap);
 		S->val = xrealloc(S->val, S->cap * sizeof *S->val);
@@ -720,6 +722,7 @@ sym_new(uint32_t name, uint32_t ty, int kind)
 	S->stclass[i] = 0;
 	S->addr_taken[i] = 0;
 	S->assigned[i] = 0;
+	S->tls[i] = 0;
 	S->ctor[i] = 0;
 	S->val[i] = 0;
 	S->decl[i] = 0;
@@ -780,7 +783,7 @@ static const char *const tyspec_words[] = {
 	"restrict", "__restrict", "__restrict__", "typedef", "extern",
 	"static", "auto", "register", "inline", "__inline", "__inline__",
 	"_Noreturn", "__attribute__", "__extension__", "_Complex",
-	"_BitInt", "_Alignas", "_Thread_local", "__typeof__", "__typeof",
+	"_BitInt", "_Alignas", "_Thread_local", "__thread", "__typeof__", "__typeof",
 	"__int128", NULL
 };
 
@@ -1814,6 +1817,7 @@ expr(void)
 struct dspec {
 	uint32_t ty;
 	int stc;	/* 't' typedef, 's' static, 'e' extern */
+	int tls;	/* _Thread_local, thread_local, __thread */
 	int inl;
 	int cexpr;	/* constexpr */
 	uint32_t align;	/* alignas: 0 none */
@@ -1840,7 +1844,9 @@ decl_spec(struct dspec *d)
 		skip_attribute();
 		if (accept("__extension__"))
 			continue;
-		if (accept("_Thread_local") || accept23("thread_local")) {
+		if (accept("_Thread_local") || accept23("thread_local") ||
+		    accept("__thread")) {
+			d->tls = 1;
 			any = 1;
 			continue;
 		}
@@ -2628,6 +2634,8 @@ declaration(int top)
 			continue;
 		}
 		if (CT.kind[ty] == CT_FUNC) {
+			if (d.tls)
+				perr("a function, %s, declared thread-local", sym_str(name));
 			prev = sc_find(name, 0);
 			if (prev != CC_NONE && U->S.kind[prev] == CS_FUNC)
 				s = prev;
@@ -2680,6 +2688,8 @@ declaration(int top)
 			perr("a variable of type void");
 		if (PS.ctor)
 			perr("the attribute constructor on %s, which is not a function", sym_str(name));
+		if (d.tls && !top && d.stc != 's' && d.stc != 'e')
+			perr("the thread-local %s in a block is not static or extern", sym_str(name));
 		prev = top ? sc_find(name, 0) : CC_NONE;
 		if (prev != CC_NONE && U->S.kind[prev] == CS_GLOBAL)
 			s = prev;
@@ -2690,6 +2700,9 @@ declaration(int top)
 			sc_bind(name, s, 0);
 		}
 		U->S.stclass[s] = linkage(s == prev, U->S.stclass[s], d.stc);
+		if (s == prev && U->S.tls[s] != d.tls)
+			perr("%s is declared thread-local and not", sym_str(name));
+		U->S.tls[s] = (uint8_t)d.tls;
 		dn = node(CA_DECL, dt0);
 		A_.iv[dn] = s;
 		U->S.decl[s] = dn;
@@ -3007,6 +3020,7 @@ cf_unit_free(struct cf_unit *u)
 	free(S->name); free(S->ty); free(S->scope); free(S->kind);
 	free(S->stclass); free(S->addr_taken); free(S->assigned); free(S->val);
 	free(S->decl);
+	free(S->tls);
 	free(S->ctor);
 	free(u->fns);
 	free(u->includes.p);
