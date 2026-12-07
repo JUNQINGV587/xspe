@@ -7,13 +7,13 @@
 (format t "one-operand IMUL r/m64 as a tile: ~S~%"
         (and (find 'isa.x86::imul.r/m64 (x86-tiles) :key (lambda (tl) (getf tl :op))) t))
 ;; the state view reaches a register read in a lane map's LET bindings (vperm's vC), and state the pair names
-;; no leaf for is found there too (VSCR, which it leaves out)
+;; no leaf for is found there too (FPSCR, which it leaves out)
 (let ((*print-pretty* nil)
       (body '(vmap 8 (lambda (i) (let ((k (lane-le 8 (:rf isa.ppc::vr isa.ppc::vc) i))) k)) 0))
-      (vscr '(vmap 32 (lambda (x) (let ((nj (:rf isa.ppc::vscr))) (logand x nj))) (:rf vr isa.ppc::va))))
+      (fpscr '(vmap 32 (lambda (x) (let ((rn (:rf isa.ppc::fpscr))) (logand x rn))) (:rf vr isa.ppc::va))))
   (format t "a VR read in a LET binding, viewed: ~S~%"
           (guest-state-view 'isa.ppc::ppu body :slots *ppu-slots* :files '(fpr vr) :fpr-compat t))
-  (format t "VSCR read in a LET binding: unnamed state ~S~%" (and (guest-unnamed-state-p vscr *ppu-slots* '(fpr vr)) t)))
+  (format t "FPSCR read in a LET binding: unnamed state ~S~%" (and (guest-unnamed-state-p fpscr *ppu-slots* '(fpr vr)) t)))
 ;; a quadword's bytes reversed and shifted down (the Cell's lvrx): the bytes shifted out of the top read as 0
 (format t "a reversed quadword shifted down 3 bytes, as a byte gather: ~S~%"
         (x86-gather-map '(ash (bswap 128 (:rf isa.ppc::vr isa.ppc::va)) -24)))
