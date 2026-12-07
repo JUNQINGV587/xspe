@@ -7,6 +7,8 @@
 # cmake -DCCACHE=<ccache> "-DCC=<compiler and flags>" -DMODULE=<cmake/ccache.cmake> -DOUT=<dir> -P ccache.cmake
 cmake_minimum_required(VERSION 3.28)
 include(${MODULE})
+# the build passes the compiler and its flags with each ";" escaped (XSPE_CC_ARG): a list here
+set(cc ${CC})
 file(REMOVE_RECURSE ${OUT})
 foreach(t a b)
     file(MAKE_DIRECTORY ${OUT}/src-${t}/rt ${OUT}/tree-${t}/gen)
@@ -35,10 +37,10 @@ function(compile t rt)
     set(tree ${OUT}/tree-${t})
     xspe_ccache_launcher(launcher ${CCACHE} ${tree})
     hits(before)
-    execute_process(COMMAND ${launcher} ${CC} -I${rt} -I${tree}/gen -MD -MT kit.c.o -MF kit.c.o.d -o kit.c.o -c ${tree}/kit.c
+    execute_process(COMMAND ${launcher} ${cc} -I${rt} -I${tree}/gen -MD -MT kit.c.o -MF kit.c.o.d -o kit.c.o -c ${tree}/kit.c
         WORKING_DIRECTORY ${tree} OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
     if(NOT rc EQUAL 0)
-        message(FATAL_ERROR "${launcher} ${CC} in ${tree}: exit ${rc}, '${out}${err}'")
+        message(FATAL_ERROR "${launcher} ${cc} in ${tree}: exit ${rc}, '${out}${err}'")
     endif()
     hits(after)
     if(after GREATER before)
