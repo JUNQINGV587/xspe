@@ -158,6 +158,7 @@
 (defconstant +mpb-memory+ 8)
 (defconstant +mpb-size+ 16)
 (defconstant +mpb-flags+ 24)
+(defconstant +mpb-native+ 28)  ; u32: SetNativeHandleNVX's NvRm handle (pool.lisp), 0 for none
 
 ;; NVNmemoryPool (fits 0x100)
 (defconstant +mp-magic+ 0)

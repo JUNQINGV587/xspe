@@ -25,6 +25,7 @@
   (declare (type (unsigned-byte 64) b memory size))
   (nw64 (+ b +mpb-memory+) memory)
   (nw64 (+ b +mpb-size+) size)
+  (nw32 (+ b +mpb-native+) 0)          ; storage, not a native image (pool.lisp)
   nil)
 
 (defun nvn-memory-pool-builder-set-flags (b flags)
@@ -42,7 +43,10 @@
     (if (= size 0)
         (progn
           (when (nvn-refuse 5)
-            (say 0 "nvn: memory pool initialize refused: size 0 given, need at least " (udec +gmmu-page+)))
+            (if (/= (nr32 (+ builder +mpb-native+)) 0)
+                (say 0 "nvn: memory pool initialize refused: it is over NvRm native image handle "
+                     (udec (nr32 (+ builder +mpb-native+))) ", and xspe has no native images")
+                (say 0 "nvn: memory pool initialize refused: size 0 given, need at least " (udec +gmmu-page+))))
           0)
         (let* ((aligned (logand (+ size (- +gmmu-page+ 1)) (lognot (- +gmmu-page+ 1))))
                (gva *nvn-gva-next*))

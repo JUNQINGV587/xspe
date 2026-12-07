@@ -1,0 +1,75 @@
+;;;; pool.lisp - the rest of NVNmemoryPoolBuilder, NVNmemoryPool, NVNbufferBuilder and NVNbuffer.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;; Copyright 2026 the ScarletNX contributors
+;;;; After ScarletNX's src/nx/gpu/nvn/nvn_object.c ([SCARLETNX]).
+;;;;
+;;;; The getters read what mem.lisp's setters keep. The CPU and the GPU
+;;;; share guest memory here, and the GPU's writes land there before the
+;;;; CPU reads them: a pool's or a buffer's mapped range has nothing to
+;;;; flush or to drop. A virtual pool (flags #x200, no storage) reserves
+;;;; its GPU range at Initialize; MapVirtual maps the pages of other pools'
+;;;; storage into that range, or unmaps them, in Maxwell's GMMU.
+
+(in-package :sys.nx.nvn)
+
+;; NVNmappingRequest, 40 bytes: the physical pool, its offset, the virtual pool's offset, the size, the storage class
+(defconstant +mapreq-physical+ 0)
+(defconstant +mapreq-physical-offset+ 8)
+(defconstant +mapreq-virtual-offset+ 16)
+(defconstant +mapreq-size+ 24)
+(defconstant +mapreq-bytes+ 40)
+
+(defun nvn-memory-pool-map-virtual (p n requests)
+  "apply the N mapping requests at REQUESTS to virtual pool P, in order: each maps SIZE bytes of a physical pool's
+   storage from its offset at the virtual pool's offset, or unmaps them (no physical pool). A request past the pool,
+   or of a pool with no storage, stops the list (the requests before it stay) and gives 0 (said once); else 1"
+  (declare (type (unsigned-byte 64) p requests) (type (signed-byte 32) n))
+  (let ((gpu (nr64 (+ p +mp-gpu+)))
+        (psize (nr64 (+ p +mp-size+)))
+        (ok 1))
+    (declare (type (unsigned-byte 64) gpu psize) (type (unsigned-byte 32) ok))
+    (dotimes (i (max n 0))
+      (when (= ok 1)
+        (let* ((r (+ requests (* i +mapreq-bytes+)))
+               (physical (nr64 (+ r +mapreq-physical+)))
+               (voff (nr64 (+ r +mapreq-virtual-offset+)))
+               (size (nr64 (+ r +mapreq-size+)))
+               (phys (if (= physical 0) 0 (nr64 (+ physical +mp-memory+)))))
+          (declare (type (unsigned-byte 64) r physical voff size phys))
+          (cond ((or (logbitp 63 voff) (> (+ voff size) psize))
+                 (when (nvn-say-once 27)
+                   (say 0 "nvn: a virtual pool's mapping request at " (hex voff 8) " of " (hex size 8)
+                        " bytes, past its " (hex psize 8) " (the first; the others are not said)"))
+                 (setq ok 0))
+                ((= physical 0) (gmmu-unmap (+ gpu voff) size 0 0))
+                ((= phys 0)
+                 (when (nvn-say-once 28)
+                   (say 0 "nvn: a virtual pool's mapping request of a pool with no storage (the first; the others"
+                        " are not said)"))
+                 (setq ok 0))
+                (t (gmmu-map (+ gpu voff) (wrap 64 (+ phys (nr64 (+ r +mapreq-physical-offset+)))) size
+                             +gmmu-kind-pitch+))))))
+    ok))
+
+;;; ---- the hooks ---------------------------------------------------------------------------------------------
+
+(defhook nvn-memory-pool-builder-get-device (b) (nr64 (+ b +mpb-device+)))
+(defhook nvn-memory-pool-builder-get-memory (b) (nr64 (+ b +mpb-memory+)))
+(defhook nvn-memory-pool-builder-get-size (b) (nr64 (+ b +mpb-size+)))
+(defhook nvn-memory-pool-builder-get-flags (b) (nr32 (+ b +mpb-flags+)))
+;; a pool over an NvRm native image (the SDK's nvnNativeImageInitialize): the storage is none, as the driver
+;; clears it (SetStorage clears the handle)
+(defhook nvn-memory-pool-builder-set-native-handle-nvx (b handle)
+  (nw64 (+ b +mpb-memory+) 0) (nw64 (+ b +mpb-size+) 0) (nw32 (+ b +mpb-native+) (wrap 32 handle)) 0)
+(defhook nvn-memory-pool-flush-mapped-range (p offset size) 0)
+(defhook nvn-memory-pool-invalidate-mapped-range (p offset size) 0)
+(defhook nvn-memory-pool-map-virtual (p n requests) (nvn-memory-pool-map-virtual p n requests))
+
+(defhook nvn-buffer-builder-get-device (b) (nr64 (+ b +bufb-device+)))
+(defhook nvn-buffer-builder-get-memory-pool (b) (nr64 (+ b +bufb-pool+)))
+(defhook nvn-buffer-builder-get-memory-offset (b) (nr64 (+ b +bufb-offset+)))
+(defhook nvn-buffer-builder-get-size (b) (nr64 (+ b +bufb-size+)))
+(defhook nvn-buffer-get-memory-pool (buf) (nr64 (+ buf +buf-pool+)))
+(defhook nvn-buffer-get-memory-offset (buf) (nr64 (+ buf +buf-offset+)))
+(defhook nvn-buffer-flush-mapped-range (buf offset size) 0)
+(defhook nvn-buffer-invalidate-mapped-range (buf offset size) 0)
