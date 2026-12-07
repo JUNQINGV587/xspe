@@ -19,7 +19,7 @@ on it (`boot.lisp`).
 | `event.lisp` | events that the services keep and signal (kind `handle-event`), and the events of CreateEvent with their writable end (kind `handle-wevent`); SignalEvent, ClearEvent, ResetSignal. The machine's parameters fix the table (`+event-max+`, src/sys/horizon/params.lisp): each device's events at fixed slots from the boot on, then one slot for each handle and each service object, for the events a request makes |
 | `vmem.lisp` | the process's memory map: blocks of state, permission and attribute, from the boot's modules, main stack and TLS blocks; the account of the memory it uses (GetInfo 7 and 22); SetHeapSize, SetMemoryPermission, SetMemoryAttribute, QueryMemory; MapMemory and UnmapMemory (a copy); transfer memory (kind `handle-tmem`); OutputDebugString, of the bytes the map lets the program read. The map is a record only: the wide space has no permissions. It has 256 blocks at most, a limit of xspe, not of the console: a change past it answers OutOfResource, and the log names the limit and the change |
 | `shmem.lisp` | shared memory that the services write and the program maps (kind `handle-shmem`), its bytes in a backing block (`+shm-base+`); MapSharedMemory, UnmapSharedMemory: mle copies the block to the mapping and back, hle makes the mapping a second view of the block (the `shm-alias` switch, core's `host-wmem-alias`, `src/core/mem.lisp`) |
-| `info.lisp` | GetInfo: the alias, heap, stack and ASLR regions, the total and the used memory, the NPDM's system resource size and program id, and the random entropy (11), from the machine's parameters (`params.lisp`: the Switch's or the Switch 2's); an id with no answer here stops the run as an SVC with no body does (`*k-todo*`) |
+| `info.lisp` | GetInfo: each id and subtype that ScarletNX's `svc_mem.c` and `svc.c` answer, with the same values: the core and priority masks, the alias, heap, stack and ASLR regions, the total and the used memory, the NPDM's system resource size, its use and program id, the local region, the free thread count, the page size, the random entropy (11), the resource limit (9) and the current process (0xF0000001) as handles (kinds `handle-reslimit` and `handle-process`), the tick counts and IsSvcPermitted, from the machine's parameters (`params.lisp`: the Switch's or the Switch 2's); another id is InvalidEnumValue, said |
 | `dispatch.lisp` | the SVC dispatch, made from the `defsvc` forms |
 | `boot.lisp` | a binary's launch on the kernel (`horizon-boot`: the kernel, IPC and the services reset, the file system's launch, the nn hooks' install, the main thread) and its run (`horizon-run`; a stop is said, and a deadlock names each thread that waits, its wait kind and the word or address it waits on: `horizon-say-waits`), loaded after every area |
 
@@ -30,7 +30,7 @@ SetThreadCoreMask, CloseHandle (of a thread or a session), ExitProcess, Break, R
 ArbitrateUnlock, WaitProcessWideKeyAtomic, SignalProcessWideKey,
 WaitForAddress, SignalToAddress, WaitSynchronization (on threads and
 events), CancelSynchronization, CreateEvent, SignalEvent, ClearEvent, ResetSignal, MapSharedMemory, UnmapSharedMemory,
-GetInfo (the ids of the regions, the memory and the entropy), SetHeapSize,
+GetInfo (each id that ScarletNX answers), SetHeapSize,
 SetMemoryPermission, SetMemoryAttribute, QueryMemory, MapMemory, UnmapMemory,
 CreateTransferMemory, UnmapTransferMemory (NotImplemented, as ScarletNX), FlushEntireDataCache and FlushDataCache
 (nothing to do: guest memory is the host's), OutputDebugString (the

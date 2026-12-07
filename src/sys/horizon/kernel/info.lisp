@@ -2,13 +2,18 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; GetInfo (Switchbrew "SVC", InfoType) answers what a program asks of its
-;;;; process. The answers here are the machine's constants (params.lisp,
-;;;; XSPE_HORIZON_PARAMS), with the checks and their order of [SCARLETNX]
-;;;; src/nx/hle/svc/svc_mem.c (svc_get_info, after Eden's svc_info.cpp): a
-;;;; subtype other than 0 is InvalidEnumValue, then a handle other than the
-;;;; current process's pseudo-handle is InvalidHandle (no other process
-;;;; handle exists here).
+;;;; process and of the system. The ids, their checks and their order and the
+;;;; values are those of [SCARLETNX] src/nx/hle/svc/svc_mem.c (svc_get_info,
+;;;; process_info, after Eden's svc_info.cpp) and svc.c (get_info: 9 and
+;;;; 0xF0000001), with the machine's constants (params.lisp,
+;;;; XSPE_HORIZON_PARAMS).
 ;;;;
+;;;; The ids that ask of the process: a subtype other than 0 is
+;;;; InvalidEnumValue, then a handle other than the process's (its
+;;;; pseudo-handle, or a handle that 0xF0000001 gave) is InvalidHandle.
+;;;;
+;;;;   0, 1    the core mask 0xF and the priority mask (4 to 63), the
+;;;;           process's defaults before an NPDM says (thread.lisp)
 ;;;;   2, 3    the alias region's address and size
 ;;;;   4, 5    the heap region's address and size
 ;;;;   6       the total memory: the application pool, at most the heap
@@ -19,28 +24,74 @@
 ;;;;   12, 13  the ASLR region's address and size: what the program may map in
 ;;;;   14, 15  the stack region's address and size
 ;;;;   16      the system resource size of the NPDM
+;;;;   17      the system resource used: the page tables that the memory
+;;;;           past it would take (a 512th, in 64 KiB), at most 16
 ;;;;   18      the program id of the NPDM's ACI
+;;;;   20      the process's local region: a page of its own (Locked, RW,
+;;;;           as the TLS blocks), past the TLS blocks, mapped at the first ask
 ;;;;   21      6 less the system resource size
 ;;;;   22      7 less the system resource size
 ;;;;   23      IsApplication: 1
+;;;;   24      the threads the process may still make: 96 less the live ones
 ;;;;   28      the alias region's extra size: 0
+;;;;   29-32   the remote region and its allocations: 0, none here
+;;;;   33      the page size: 0x1000
+;;;;   36      the address space's size: 13's
+;;;;   37, 38  the shadow stack region: 0, the NPDM enables none
 ;;;;
-;;;; And one id that asks of the system, not of the process: 11, the
-;;;; random entropy (below).
+;;;; The ids that ask of the system or a thread:
 ;;;;
-;;;; The kernel does not keep the core and priority masks of the NPDM's
-;;;; capabilities: any other id (0 and 1, the masks, among them) stops the
-;;;; run as an SVC with no body does, with the id said (*K-TODO*), so that
-;;;; no program reads a wrong answer.
+;;;;   8       DebuggerAttached: 0
+;;;;   9       ResourceLimit: a handle to the process's resource limit
+;;;;           (kind handle-reslimit) for no handle and subtype 0
+;;;;   10      IdleTickCount: 0, for a core (0 to 3) or -1, no handle
+;;;;   11      RandomEntropy (below)
+;;;;   19      InitialProcessIdRange: 1 (subtype 0) and 0x50 (subtype 1)
+;;;;   25, 0xF0000002  ThreadTickCount: the system tick, for the thread that
+;;;;           the handle names (0xFFFF8000 too) and a core or -1; no
+;;;;           thread's CPU time is kept, as ScarletNX
+;;;;   26      IsSvcPermitted: 1, for subtype 0x36 (SynchronizePreemptionState)
+;;;;   0xF0000001  the current process: a handle to it (kind handle-process),
+;;;;           for no handle and subtype 0
+;;;;
+;;;; Another id is InvalidEnumValue, as ScarletNX answers it (said, 16
+;;;; times at most).
 
 (in-package :sys.horizon.kernel)
 
 (defconstant +pseudo-process+ #xFFFF8001)       ; the calling process
 
+(defconstant handle-process 6)   ; the handle kind: the process (GetInfo 0xF0000001)
+(defconstant handle-reslimit 7)  ; the handle kind: the process's resource limit (GetInfo 9)
+(defconstant +local-region+ (+ +tls-base+ #x8000)) ; GetInfo 20's page: past the 64 TLS blocks
+(defconstant +thread-limit+ 96)  ; the threads a process may have ([SCARLETNX] kernel_int.h, THREAD_MAX)
+
+(declaim (type (unsigned-byte 8) *info-local-made*) (type (unsigned-byte 32) *info-said*))
+(defparameter *info-local-made* 0)
+(defparameter *info-said* 0)
+
 (defun info-known-p (id)
-  "1 when the kernel answers the process's GetInfo ID, else 0"
+  "1 when ID asks of the process (a subtype 0 and the process's handle), else 0"
   (declare (type (unsigned-byte 32) id))
-  (case id ((2 3 4 5 6 7 12 13 14 15 16 18 21 22 23 28) 1) (t 0)))
+  (case id ((0 1 2 3 4 5 6 7 12 13 14 15 16 17 18 20 21 22 23 24 28 29 30 31 32 33 36 37 38) 1) (t 0)))
+
+(defun info-process-handle-p (h)
+  "T when H names the process: its pseudo-handle or a handle that GetInfo 0xF0000001 gave"
+  (declare (type (unsigned-byte 32) h))
+  (or (= h +pseudo-process+) (/= (handle-object h handle-process) handle-none)))
+
+(defun info-local-region ()
+  "GetInfo 20: the process's local region, mapped at the first ask"
+  (when (= *info-local-made* 0)
+    (vm-change +local-region+ #x1000 7 ms-tls perm-rw ma-all 0)
+    (setq *info-local-made* 1))
+  +local-region+)
+
+(defun info-live-threads ()
+  (let ((n 0))
+    (declare (type (unsigned-byte 32) n))
+    (dotimes (i thread-max n)
+      (unless (or (= (aref *thr-state* i) thread-free) (= (aref *thr-state* i) thread-zombie)) (setq n (+ n 1))))))
 
 (defun info-of-process (id)
   "the answer to the process's GetInfo ID, one INFO-KNOWN-P answers"
@@ -63,6 +114,15 @@
       (21 (- total (min total *npdm-sysres*)))
       (22 (- (vm-used) *npdm-sysres*))
       (23 1)
+      (0 +core-mask+)
+      (1 +prio-mask+)
+      (17 (let ((used (ash (- (vm-used) (min (vm-used) *npdm-sysres*)) -9)))
+            (declare (type (unsigned-byte 64) used))
+            (min (logand (+ used #xFFFF) (lognot #xFFFF)) *npdm-sysres*)))
+      (20 (info-local-region))
+      (24 (let ((live (info-live-threads))) (if (< live +thread-limit+) (- +thread-limit+ live) 0)))
+      (33 #x1000)
+      (36 (- +aslr-region-end+ +aslr-region-base+))
       (t 0))))
 
 ;;; RandomEntropy (11): four words of the system's entropy, the subtype
@@ -79,7 +139,7 @@
 (defparameter *info-entropy* (make-array 4 :element-type '(unsigned-byte 64) :initial-element 0))
 (defparameter *info-entropy-made* 0)
 
-(defun info-reset () (setq *info-entropy-made* 0) nil)
+(defun info-reset () (setq *info-entropy-made* 0 *info-local-made* 0 *info-said* 0) nil)
 
 (defun info-entropy (i)
   "the entropy's word I, 0 to 3"
@@ -99,24 +159,59 @@
     (setq *info-entropy-made* 1))
   (aref *info-entropy* i))
 
+;; a core's subtype: 0 to 3, or -1 for all of them
+(defun info-core-ok (sub)
+  (declare (type (unsigned-byte 64) sub))
+  (or (= sub #xFFFFFFFFFFFFFFFF) (< sub +cores+)))
+
 ;; svcGetInfo
 (defsvc get-info
-  (cond ((= info-type +info-entropy+)
+  (cond ((= (info-known-p info-type) 1)
+         (cond ((/= info-subtype 0) rc-invalid-enum-value)
+               ((not (info-process-handle-p handle)) rc-invalid-handle)
+               (t (setq out (info-of-process info-type)) rc-ok)))
+        ((= info-type +info-entropy+)
          (cond ((/= handle 0) rc-invalid-handle)
                ((>= info-subtype 4) rc-invalid-combination)
                (t (setq out (info-entropy info-subtype)) rc-ok)))
-        ((= (info-known-p info-type) 0)
-         (say 0 "nx: GetInfo " (udec info-type) " (subtype " (hex info-subtype 16) ") has no answer here")
-         (setq *k-todo* 1)
-         rc-invalid-enum-value)
-        ((/= info-subtype 0) rc-invalid-enum-value)
-        ((/= handle +pseudo-process+) rc-invalid-handle)
-        (t (setq out (info-of-process info-type)) rc-ok)))
+        ((= info-type 8) (setq out 0) rc-ok)
+        ((= info-type 9)
+         (cond ((/= handle 0) rc-invalid-handle)
+               ((/= info-subtype 0) rc-invalid-combination)
+               (t (let ((h (handle-new-kind handle-reslimit 0)))
+                    (declare (type (unsigned-byte 32) h))
+                    (if (= h 0) rc-out-of-handles (progn (setq out h) rc-ok))))))
+        ((= info-type 10)
+         (cond ((not (info-core-ok info-subtype)) rc-invalid-combination)
+               ((/= handle 0) rc-invalid-handle)
+               (t (setq out 0) rc-ok)))
+        ((= info-type 19)
+         (cond ((/= handle 0) rc-invalid-handle)
+               ((> info-subtype 1) rc-invalid-combination)
+               (t (setq out (if (= info-subtype 1) #x50 1)) rc-ok)))
+        ((or (= info-type 25) (= info-type #xF0000002))
+         (cond ((not (info-core-ok info-subtype)) rc-invalid-combination)
+               ((= (thread-handle handle) thread-max) rc-invalid-handle)
+               (t (setq out (a64-counter cpu)) rc-ok)))
+        ((= info-type 26)
+         (cond ((/= handle 0) rc-invalid-handle)
+               ((/= info-subtype #x36) rc-invalid-combination)
+               (t (setq out 1) rc-ok)))
+        ((= info-type #xF0000001)
+         (cond ((/= handle 0) rc-invalid-handle)
+               ((/= info-subtype 0) rc-invalid-combination)
+               (t (let ((h (handle-new-kind handle-process 0)))
+                    (declare (type (unsigned-byte 32) h))
+                    (if (= h 0) rc-out-of-handles (progn (setq out h) rc-ok))))))
+        (t (when (< *info-said* 16)
+             (setq *info-said* (+ *info-said* 1))
+             (say 0 "nx: GetInfo " (hex info-type 8) " (subtype " (hex info-subtype 16) "): unknown, InvalidEnumValue"))
+           rc-invalid-enum-value)))
 
 ;; svcGetProcessId (ScarletNX's get_process_id): the process's id, 0x51, for a handle to the process (the
-;; pseudo-handle 0xFFFF8001) or to one of its threads (the pseudo-handle 0xFFFF8000 too); another handle is
-;; InvalidHandle
+;; pseudo-handle 0xFFFF8001, or a handle that GetInfo 0xF0000001 gave) or to one of its threads (the
+;; pseudo-handle 0xFFFF8000 too); another handle is InvalidHandle
 (defsvc get-process-id
-  (if (or (= process-handle +pseudo-process+) (/= (thread-handle process-handle) thread-max))
+  (if (or (info-process-handle-p process-handle) (/= (thread-handle process-handle) thread-max))
       (progn (setq out-process-id #x51) rc-ok)
       rc-invalid-handle))
