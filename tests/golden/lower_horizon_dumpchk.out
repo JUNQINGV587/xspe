@@ -1,1 +1,1 @@
-dumpchk: arguments: DUMP EXTRACTION [PROD.KEYS]
+dumpchk: arguments: DUMP EXTRACTION [PROD.KEYS|- [UPDATE]]

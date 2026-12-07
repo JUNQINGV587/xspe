@@ -1,6 +1,7 @@
 ;; A real dump read in place against its extraction (the target gamerun_nx_dump, dumpchk.cmake: never a test, it
 ;; needs the user's keys and dump). Lowered to C on the unix resolute. Arguments: the NSP or XCI, the folder its
-;; extraction left (ScarletNX's -x: exefs/, romfs/), and a prod.keys (else where ScarletNX keeps it). The dump is
+;; extraction left (ScarletNX's -x: exefs/, romfs/), a prod.keys (else, or "-", where ScarletNX keeps it), and an
+;; update's NSP or XCI laid over the dump (the extraction then ScarletNX's -x with --update). The dump is
 ;; opened as the binary opens it (src/sys/horizon/loader/dump.lisp); each ExeFS file is decrypted from its NCA and
 ;; compared byte for byte with exefs/'s, then the RomFS's tables are walked as they read from the NCA and each
 ;; file's data is compared with romfs/'s at its path. Each file is said with its size and whether it is the same
@@ -118,15 +119,19 @@
   (stage-reset)
   (let* ((p (stage-alloc chk-path-max)) (n (host-arg 0 p chk-path-max))
          (d (stage-alloc chk-path-max)) (dn (host-arg 1 d chk-path-max))
-         (k (stage-alloc chk-path-max)) (kn (host-arg 2 k chk-path-max)))
-    (declare (type (signed-byte 32) n dn kn))
+         (k (stage-alloc chk-path-max)) (kn (host-arg 2 k chk-path-max))
+         (u (stage-alloc chk-path-max)) (un (host-arg 3 u chk-path-max)))
+    (declare (type (signed-byte 32) n dn kn un))
+    ;; "-" for PROD.KEYS or UPDATE: none given
+    (when (and (= kn 1) (= (mem-read 8 k) 45)) (setq kn 0))
+    (when (and (= un 1) (= (mem-read 8 u) 45)) (setq un 0))
     (if (or (<= n 0) (<= dn 0))
-        (say 0 "dumpchk: arguments: DUMP EXTRACTION [PROD.KEYS]")
+        (say 0 "dumpchk: arguments: DUMP EXTRACTION [PROD.KEYS|- [UPDATE]]")
         (progn
           (setq *chk-dir* d *chk-dir-len* (wrap 32 dn) *chk-path* (stage-alloc chk-path-max)
                 *chk-a* (stage-alloc chk-chunk) *chk-b* (stage-alloc chk-chunk))
           (guest-move *chk-path* d (wrap 32 dn))
-          (dump-options 0 0 k (wrap 32 (max kn 0)) 0 0)
+          (dump-options u (wrap 32 (max un 0)) k (wrap 32 (max kn 0)) 0 0)
           (let ((r (dump-load p (wrap 32 n))))
             (declare (type (signed-byte 32) r))
             (if (/= r fmt-ok)

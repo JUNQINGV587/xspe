@@ -93,6 +93,7 @@ xspe_test_input(XSPE_TEST_NX_DUMP FILEPATH "a game's NSP or XCI, which gamerun_n
 xspe_test_input(XSPE_TEST_NX_EXTRACT PATH
     "that dump's extraction (ScarletNX's -x: exefs/, romfs/), which gamerun_nx_dump compares it with" gamerun_nx_dump)
 set(XSPE_TEST_NX_KEYS "" CACHE FILEPATH "the prod.keys gamerun_nx_dump reads (empty: where ScarletNX keeps it)")
+set(XSPE_TEST_NX_UPDATE "" CACHE FILEPATH "an update's NSP or XCI that gamerun_nx_dump lays over the dump (empty: none)")
 # ... and its program lowered and run with no dump in every build, so that it keeps building where no dump is
 xspe_lower_run(lower_horizon_dumpchk horizon_dumpchk ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc}
     ${hz_t}/dumpchk.lisp NO_ECL)
@@ -100,7 +101,7 @@ if(XSPE_TEST_NX_DUMP_GIVEN AND XSPE_TEST_NX_EXTRACT_GIVEN)
     add_custom_target(gamerun_nx_dump
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/dumpchk
-            "-DDUMP=${XSPE_TEST_NX_DUMP}" "-DEXTRACT=${XSPE_TEST_NX_EXTRACT}" "-DKEYS=${XSPE_TEST_NX_KEYS}"
+            "-DDUMP=${XSPE_TEST_NX_DUMP}" "-DEXTRACT=${XSPE_TEST_NX_EXTRACT}" "-DKEYS=${XSPE_TEST_NX_KEYS}" "-DUPDATE=${XSPE_TEST_NX_UPDATE}"
             "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_A64_EL0};${hz_area_svc};${hz_t}/dumpchk.lisp"
             -P ${hz_t}/dumpchk.cmake
         DEPENDS ctil USES_TERMINAL VERBATIM)

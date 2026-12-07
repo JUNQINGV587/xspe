@@ -229,7 +229,8 @@ alone. The game runs stay for real games. Each is a build target, `gamerun_<name
   draws and frames of a run with the GPU (`tests/sys/vita/game.cmake`).
 * `gamerun_nx_dump` (`XSPE_TEST_NX_DUMP`, a Switch game's NSP or XCI; `XSPE_TEST_NX_EXTRACT`,
   its extraction by ScarletNX's `-x`; `XSPE_TEST_NX_KEYS`, else the prod.keys where ScarletNX
-  keeps it): each ExeFS and RomFS file read in place from the dump, byte for byte against the
+  keeps it; `XSPE_TEST_NX_UPDATE`, an update laid over the dump, the extraction then `-x` with
+  `--update`): each ExeFS and RomFS file read in place from the dump, byte for byte against the
   extraction's (`tests/sys/horizon/dumpchk.lisp`), in any build.
 
 * **Another machine's build** (`-DXSPE_MACHINE=ps1`) runs its own tests
