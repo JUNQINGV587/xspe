@@ -243,7 +243,10 @@ one front-end per pair:
   `verify-mips` and `verify-rv64` call it with what their pair holds);
 * `egraph.lisp`: equality saturation over the core primitives and tiling
   over its classes; `ppcx86e.lisp` searches the PPU plans that way and
-  compares them with the tree cover's (`isel_egraph`);
+  compares them with the tree cover's (`isel_egraph`). Its classes, nodes,
+  congruence and matching are `egcore.lisp`, a store in the static subset
+  that ctil lowers into itself and runs as C ([ctil.md](ctil.md#engines);
+  `isel_egnative` compares that C with the store's Lisp);
 * `synth.lisp`: CEGIS over a pair's tiles, for what the covers leave to
   the interpreter; `ppcx86s.lisp` is the PPU's (`isel_synth`). Both are
   the meta work's search ([meta.md](meta.md), "The search"). The x86 layer
