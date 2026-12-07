@@ -29,11 +29,10 @@
     (mod (ash *seed* -24) n))
   (defun lcg64 () (logior (ash (lcg (ash 1 32)) 32) (lcg (ash 1 32))))
 
-  ;; interpreted in the blocks (no plan yet): integer forms of each group, loads and stores
+  ;; interpreted in the blocks (no plan yet): integers, loads and stores
   (defparameter *other-names*
-    '("ADD-ADDSUB-SHIFT-64" "SUB-ADDSUB-IMM-64" "SUBS-ADDSUB-IMM-64" "ADDS-ADDSUB-IMM-32" "EOR-LOG-SHIFT-64"
-      "AND-LOG-SHIFT-32" "MADD-64" "UDIV-64" "LSLV-64" "UBFM-64" "SBFM-32" "CSINC-64" "CCMP-IMM-64" "MOVN-64"
-      "CLZ-INT-64" "LDR-32-UIMM" "LDRH-UIMM" "STRH-UIMM" "STR-64-UNSCALED"))
+    '("CCMP-REG-64" "SUBS-ADDSUB-EXT-64" "MADD-64" "SMULH" "UBFM-64" "SBFM-32" "REV-32"
+      "LDR-32-UIMM" "LDRH-UIMM" "STRH-UIMM" "STR-64-UNSCALED"))
 
   (defun a64-names ()
     "the instructions of straight code: those that branch or raise (A64-ENDS-BLOCK-P) only as the
@@ -61,6 +60,7 @@
             ((member n '("IMM6" "IMMR" "IMMS") :test #'string=) (lcg (if (search "-64" name) 64 32)))
             ((string= n "N") (if (search "-64" name) 1 0))
             ((string= n "HW") (lcg (if (search "-64" name) 4 2)))
+            ((string= n "IMM3") (lcg 5))
             (t (lcg (ash 1 w))))))
 
   (defun random-insn ()

@@ -1008,6 +1008,18 @@ the groups whose search ends and proves.
 | Group | Instructions |
 |---|---|
 | sample (isel_a64x86's before the recompiler) | LDR (64, unsigned offset and post-indexed), LDRB, LDRSW, STR (64 and 32), STRB, ADD (immediate, 64), ORR (shifted register, 64), MOVZ and MOVK (64), ANDS (shifted register, 64), CBZ (64), TBZ, B, B.cond, CSEL (64): 17 instructions, 37 variants |
+| integer | ADD, ADDS, SUB, SUBS (immediate; shifted register; extended register, but ADDS-32 and SUBS), AND, ANDS-32, ORR-32, EOR, BIC, BICS, ORN, EON (shifted register), MOVZ-32, MOVN, MOVK-32, BFM-32, EXTR, SDIV, UDIV, LSLV, LSRV, ASRV, RORV, ADC, ADCS, SBC, SBCS, CLS, CLZ, RBIT, REV-64, REV16, REV32, CSEL-32, CSINC, CSINV, CSNEG, ADR, ADRP: 80 instructions; the 64-bit sums of a shifted register proved at 20 times the prover's budget |
+
+Not yet, each searched alone: the products (MADD, MSUB, SMADDL ...
+UMULH: their general variant is unknown to the prover at its budget, and
+SMULH's proof at 20 times it runs out of memory), the logical immediates
+and UBFM-32,
+SBFM-32 (a variant the prover does not support), UBFM-64, SBFM-64, BFM-64
+and REV-32 (no covering), ADDS-32 and SUBS of an extended register (their
+search fills ctil's cons container), CCMP and CCMN (the front's effect
+keeps NZCV where the condition holds, so their plans, proved against it,
+fail the samples, which run the semantics; `isel_a64x86` names every
+variant that fails one).
 
 **Tests.** `rec_a64_x86`: 40 random programs of 48 instructions with
 forward branches, each run whole, again through the cells its first run

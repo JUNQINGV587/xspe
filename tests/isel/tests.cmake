@@ -376,8 +376,11 @@ set(xspe_x86_zen3 ${XSPE_X86})
 list(TRANSFORM xspe_x86_zen3 REPLACE "src/isa/x86/hostall\\.lisp$" "tests/isel/hostzen3.lisp")
 xspe_eval_test(isel_spux86_avx2 ${XSPE_CORE} ${XSPE_SPU} ${xspe_x86_zen3} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86}
     ${XSPE_ISEL_SPUX86} ${CMAKE_CURRENT_LIST_DIR}/spux86q.lisp)
+# the A64 plans the recompiler takes (*a64-x86-groups*): searched in XSPE_CTIL_WORKERS workers, each test taking as
+# many of ctest's jobs, then each checked on samples and proved
 xspe_eval_test(isel_a64x86 ${XSPE_CORE} ${XSPE_A64_EL0} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_A64X86}
     ${CMAKE_CURRENT_LIST_DIR}/a64x86.lisp)
+set_tests_properties(isel_a64x86 PROPERTIES ENVIRONMENT CTIL_WORKERS=${XSPE_CTIL_WORKERS} PROCESSORS ${XSPE_CTIL_WORKERS})
 # the structurizer (src/isel/struct.lisp, Ramsey's placement, for any guest): named graphs, lowered to C
 # (structc.lisp, lower_struct) and evaluated, then random graphs walked through the graph and through
 # the tokens, and structured exactly when they are reducible (struct.lisp, isel_struct)

@@ -29,7 +29,21 @@
 (setq *a64-x86-tilings*
       (pair-search "A64 -> x86-64, isel_a64x86's instructions" (lambda () (a64-x86-search (a64-x86-names)))))
 (print-a64-x86 8)
-(print-a64-x86-proofs)
+;; the 64-bit shifted-register sums' general variant (a static choice of the shift over a shift amount
+;; that is a field) is unknown at the prover's budget and proved at 20 times it
+(let ((*prove-budget* (* 20 *prove-budget*)))
+  (print-a64-x86-proofs))
+;; a plan proved against effects that are not the instruction's fails its samples, which run the
+;; semantics: every variant the recompiler takes holds on each of 32
+(let ((n 0) (bad 0))
+  (dolist (x *a64-x86-tilings*)
+    (dolist (v (cdr x))
+      (incf n)
+      (multiple-value-bind (ok k) (verify-a64-x86 (car x) v 32)
+        (unless (= ok k)
+          (incf bad)
+          (format t "~(~A~) fails ~D of ~D samples~%" (car x) (- k ok) k)))))
+  (format t "a64 -> x86-64: ~D variants, ~D fail a sample~%" n bad))
 
 ;; 3. NZCV stays lazy: a variant with its flags dead keeps only its other
 ;;    writes, and a block's liveness says where they are dead.

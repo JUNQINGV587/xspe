@@ -111,7 +111,9 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
             "-DINPUT=${rec_a64_x86_lisp};${CMAKE_CURRENT_LIST_DIR}/a64diff.lisp" -DNAME=rec_a64_x86
             -DEXPECTED=${XSPE_GOLDEN_DIR}/rec_a64_x86.out -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
-    set_tests_properties(rec_a64_x86 PROPERTIES LABELS golden)
+    # its plans' search (*a64-x86-groups*) in XSPE_CTIL_WORKERS workers
+    set_tests_properties(rec_a64_x86 PROPERTIES LABELS golden ENVIRONMENT CTIL_WORKERS=${XSPE_CTIL_WORKERS}
+        PROCESSORS ${XSPE_CTIL_WORKERS})
 endif()
 
 if(NOT XSPE_REC OR NOT "ppc" IN_LIST XSPE_GUESTS)
