@@ -121,5 +121,150 @@ fnstenv 12
 fldenv 12
 fnsave 12
 frstor 12
-1476 cases, 0 differ
+paddb mm1, mm2 12
+paddb mm3, m64 12
+paddw mm1, mm2 12
+paddw mm3, m64 12
+paddd mm1, mm2 12
+paddd mm3, m64 12
+psubb mm1, mm2 12
+psubb mm3, m64 12
+psubw mm1, mm2 12
+psubw mm3, m64 12
+psubd mm1, mm2 12
+psubd mm3, m64 12
+paddsb mm1, mm2 12
+paddsb mm3, m64 12
+paddsw mm1, mm2 12
+paddsw mm3, m64 12
+paddusb mm1, mm2 12
+paddusb mm3, m64 12
+paddusw mm1, mm2 12
+paddusw mm3, m64 12
+psubsb mm1, mm2 12
+psubsb mm3, m64 12
+psubsw mm1, mm2 12
+psubsw mm3, m64 12
+psubusb mm1, mm2 12
+psubusb mm3, m64 12
+psubusw mm1, mm2 12
+psubusw mm3, m64 12
+pmullw mm1, mm2 12
+pmullw mm3, m64 12
+pmulhw mm1, mm2 12
+pmulhw mm3, m64 12
+pmulhuw mm1, mm2 12
+pmulhuw mm3, m64 12
+pmaddwd mm1, mm2 12
+pmaddwd mm3, m64 12
+pand mm1, mm2 12
+pand mm3, m64 12
+pandn mm1, mm2 12
+pandn mm3, m64 12
+por mm1, mm2 12
+por mm3, m64 12
+pxor mm1, mm2 12
+pxor mm3, m64 12
+pcmpeqb mm1, mm2 12
+pcmpeqb mm3, m64 12
+pcmpeqw mm1, mm2 12
+pcmpeqw mm3, m64 12
+pcmpeqd mm1, mm2 12
+pcmpeqd mm3, m64 12
+pcmpgtb mm1, mm2 12
+pcmpgtb mm3, m64 12
+pcmpgtw mm1, mm2 12
+pcmpgtw mm3, m64 12
+pcmpgtd mm1, mm2 12
+pcmpgtd mm3, m64 12
+packsswb mm1, mm2 12
+packsswb mm3, m64 12
+packssdw mm1, mm2 12
+packssdw mm3, m64 12
+packuswb mm1, mm2 12
+packuswb mm3, m64 12
+punpcklbw mm1, mm2 12
+punpcklbw mm3, m32 12
+punpcklwd mm1, mm2 12
+punpcklwd mm3, m32 12
+punpckldq mm1, mm2 12
+punpckldq mm3, m32 12
+punpckhbw mm1, mm2 12
+punpckhbw mm3, m64 12
+punpckhwd mm1, mm2 12
+punpckhwd mm3, m64 12
+punpckhdq mm1, mm2 12
+punpckhdq mm3, m64 12
+psrlw mm1, mm2 12
+psrlw mm3, m64 12
+psrlw mm2, imm8 12
+psrlw mm5, imm8 12
+psrlw mm6, big imm8 12
+psrld mm1, mm2 12
+psrld mm3, m64 12
+psrld mm2, imm8 12
+psrld mm5, imm8 12
+psrld mm6, big imm8 12
+psrlq mm1, mm2 12
+psrlq mm3, m64 12
+psrlq mm2, imm8 12
+psrlq mm5, imm8 12
+psrlq mm6, big imm8 12
+psraw mm1, mm2 12
+psraw mm3, m64 12
+psraw mm2, imm8 12
+psraw mm5, imm8 12
+psraw mm6, big imm8 12
+psrad mm1, mm2 12
+psrad mm3, m64 12
+psrad mm2, imm8 12
+psrad mm5, imm8 12
+psrad mm6, big imm8 12
+psllw mm1, mm2 12
+psllw mm3, m64 12
+psllw mm2, imm8 12
+psllw mm5, imm8 12
+psllw mm6, big imm8 12
+pslld mm1, mm2 12
+pslld mm3, m64 12
+pslld mm2, imm8 12
+pslld mm5, imm8 12
+pslld mm6, big imm8 12
+psllq mm1, mm2 12
+psllq mm3, m64 12
+psllq mm2, imm8 12
+psllq mm5, imm8 12
+psllq mm6, big imm8 12
+pavgb mm1, mm2 12
+pavgb mm3, m64 12
+pavgw mm1, mm2 12
+pavgw mm3, m64 12
+pmaxsw mm1, mm2 12
+pmaxsw mm3, m64 12
+pmaxub mm1, mm2 12
+pmaxub mm3, m64 12
+pminsw mm1, mm2 12
+pminsw mm3, m64 12
+pminub mm1, mm2 12
+pminub mm3, m64 12
+psadbw mm1, mm2 12
+psadbw mm3, m64 12
+pshufw mm1, mm2, imm8 12
+pshufw mm3, m64, imm8 12
+pextrw ecx, mm2, imm8 12
+pinsrw mm1, ecx, imm8 12
+pinsrw mm1, m16, imm8 12
+pmovmskb ecx, mm2 12
+movntq m64, mm3 12
+maskmovq mm1, mm2 12
+movd mm1, ecx 12
+movd mm2, m32 12
+movd ecx, mm3 12
+movd m32, mm4 12
+movq mm1, mm2 12
+movq mm7, m64 12
+movq mm2, mm1 (7F) 12
+movq m64, mm5 12
+emms 12
+3216 cases, 0 differ
 [exit 0]

@@ -21,7 +21,7 @@ model i686: (:fpu :i486 :cpuid :cx8 :tsc :msr :cmov :pmc :i686 :mmx :sep :fxsr :
   i686: 3 present, 0 absent
   invpcid: 0 present, 1 absent
   lzcnt: 0 present, 2 absent
-  mmx: 1 present, 0 absent
+  mmx: 57 present, 0 absent
   monitor: 0 present, 2 absent
   movbe: 0 present, 4 absent
   movdiri: 0 present, 1 absent
@@ -43,8 +43,8 @@ model i686: (:fpu :i486 :cpuid :cx8 :tsc :msr :cmov :pmc :i686 :mmx :sep :fxsr :
   serialize: 0 present, 1 absent
   sha: 0 present, 7 absent
   smap: 0 present, 2 absent
-  sse: 59 present, 0 absent
-  sse2: 0 present, 138 absent
+  sse: 71 present, 0 absent
+  sse2: 0 present, 141 absent
   sse3: 0 present, 13 absent
   sse4-1: 0 present, 47 absent
   sse4-2: 0 present, 4 absent
@@ -57,5 +57,5 @@ model i686: (:fpu :i486 :cpuid :cx8 :tsc :msr :cmov :pmc :i686 :mmx :sep :fxsr :
   xsavec: 0 present, 1 absent
   xsaveopt: 0 present, 1 absent
   xss: 0 present, 2 absent
-809 forms present, 290 absent, 0 failures
+877 forms present, 293 absent, 0 failures
 [exit 0]

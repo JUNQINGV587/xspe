@@ -15,8 +15,8 @@
  * against a golden file (src/isa/i386/x87.lisp's rules are the SDM's; the
  * CPU is the reference where the SDM leaves a choice).
  *
- * A case: (x87-case "NAME" (bytes...) fcw eflags n (eight values) (memory
- * words before) -> fcw fsw ftw (ST(0)..ST(7)) eflags (memory words after)
+ * A case: (x87-case "NAME" (bytes...) fcw eflags ecx n (eight values) (memory
+ * words before) -> fcw fsw ftw (ST(0)..ST(7)) eflags ecx (memory words after)
  * fsw-mask mem-mask): the eight values are loaded into R7..R0 and FNINIT
  * empties them, then the first N are pushed again (so every register's
  * contents are known): the memory is 128 bytes as 16 64-bit
@@ -48,7 +48,7 @@ enum { NONE, F32, F64, F80, I16, I32, I64, CW, ENV, SAVE, OUT };
 
 struct insn {
 	const char *name;
-	unsigned char bytes[4];
+	unsigned char bytes[5];
 	int len, mem, cc; /* cc: 1 if C0, C2, C3 are defined */
 };
 
@@ -111,6 +111,153 @@ static const struct insn table[] = {
 	{"fninit", {0xDB, 0xE3}, 2, NONE, ALL_CC},
 	{"fnstenv", {0xD9, 0x30}, 2, OUT, ALL_CC}, {"fldenv", {0xD9, 0x20}, 2, ENV, ALL_CC},
 	{"fnsave", {0xDD, 0x30}, 2, OUT, ALL_CC}, {"frstor", {0xDD, 0x20}, 2, SAVE, ALL_CC},
+	/* MMX, and SSE's forms on MMX registers (src/isa/i386/mmx.lisp; tables from its generator): MMn the
+	   physical registers, ECX the general register, [EAX] the memory, EDI = EAX (MASKMOVQ) */
+	{"paddb mm1, mm2", {0x0F, 0xFC, 0xCA}, 3, NONE, UNDEF_CC},
+	{"paddb mm3, m64", {0x0F, 0xFC, 0x18}, 3, NONE, UNDEF_CC},
+	{"paddw mm1, mm2", {0x0F, 0xFD, 0xCA}, 3, NONE, UNDEF_CC},
+	{"paddw mm3, m64", {0x0F, 0xFD, 0x18}, 3, NONE, UNDEF_CC},
+	{"paddd mm1, mm2", {0x0F, 0xFE, 0xCA}, 3, NONE, UNDEF_CC},
+	{"paddd mm3, m64", {0x0F, 0xFE, 0x18}, 3, NONE, UNDEF_CC},
+	{"psubb mm1, mm2", {0x0F, 0xF8, 0xCA}, 3, NONE, UNDEF_CC},
+	{"psubb mm3, m64", {0x0F, 0xF8, 0x18}, 3, NONE, UNDEF_CC},
+	{"psubw mm1, mm2", {0x0F, 0xF9, 0xCA}, 3, NONE, UNDEF_CC},
+	{"psubw mm3, m64", {0x0F, 0xF9, 0x18}, 3, NONE, UNDEF_CC},
+	{"psubd mm1, mm2", {0x0F, 0xFA, 0xCA}, 3, NONE, UNDEF_CC},
+	{"psubd mm3, m64", {0x0F, 0xFA, 0x18}, 3, NONE, UNDEF_CC},
+	{"paddsb mm1, mm2", {0x0F, 0xEC, 0xCA}, 3, NONE, UNDEF_CC},
+	{"paddsb mm3, m64", {0x0F, 0xEC, 0x18}, 3, NONE, UNDEF_CC},
+	{"paddsw mm1, mm2", {0x0F, 0xED, 0xCA}, 3, NONE, UNDEF_CC},
+	{"paddsw mm3, m64", {0x0F, 0xED, 0x18}, 3, NONE, UNDEF_CC},
+	{"paddusb mm1, mm2", {0x0F, 0xDC, 0xCA}, 3, NONE, UNDEF_CC},
+	{"paddusb mm3, m64", {0x0F, 0xDC, 0x18}, 3, NONE, UNDEF_CC},
+	{"paddusw mm1, mm2", {0x0F, 0xDD, 0xCA}, 3, NONE, UNDEF_CC},
+	{"paddusw mm3, m64", {0x0F, 0xDD, 0x18}, 3, NONE, UNDEF_CC},
+	{"psubsb mm1, mm2", {0x0F, 0xE8, 0xCA}, 3, NONE, UNDEF_CC},
+	{"psubsb mm3, m64", {0x0F, 0xE8, 0x18}, 3, NONE, UNDEF_CC},
+	{"psubsw mm1, mm2", {0x0F, 0xE9, 0xCA}, 3, NONE, UNDEF_CC},
+	{"psubsw mm3, m64", {0x0F, 0xE9, 0x18}, 3, NONE, UNDEF_CC},
+	{"psubusb mm1, mm2", {0x0F, 0xD8, 0xCA}, 3, NONE, UNDEF_CC},
+	{"psubusb mm3, m64", {0x0F, 0xD8, 0x18}, 3, NONE, UNDEF_CC},
+	{"psubusw mm1, mm2", {0x0F, 0xD9, 0xCA}, 3, NONE, UNDEF_CC},
+	{"psubusw mm3, m64", {0x0F, 0xD9, 0x18}, 3, NONE, UNDEF_CC},
+	{"pmullw mm1, mm2", {0x0F, 0xD5, 0xCA}, 3, NONE, UNDEF_CC},
+	{"pmullw mm3, m64", {0x0F, 0xD5, 0x18}, 3, NONE, UNDEF_CC},
+	{"pmulhw mm1, mm2", {0x0F, 0xE5, 0xCA}, 3, NONE, UNDEF_CC},
+	{"pmulhw mm3, m64", {0x0F, 0xE5, 0x18}, 3, NONE, UNDEF_CC},
+	{"pmulhuw mm1, mm2", {0x0F, 0xE4, 0xCA}, 3, NONE, UNDEF_CC},
+	{"pmulhuw mm3, m64", {0x0F, 0xE4, 0x18}, 3, NONE, UNDEF_CC},
+	{"pmaddwd mm1, mm2", {0x0F, 0xF5, 0xCA}, 3, NONE, UNDEF_CC},
+	{"pmaddwd mm3, m64", {0x0F, 0xF5, 0x18}, 3, NONE, UNDEF_CC},
+	{"pand mm1, mm2", {0x0F, 0xDB, 0xCA}, 3, NONE, UNDEF_CC},
+	{"pand mm3, m64", {0x0F, 0xDB, 0x18}, 3, NONE, UNDEF_CC},
+	{"pandn mm1, mm2", {0x0F, 0xDF, 0xCA}, 3, NONE, UNDEF_CC},
+	{"pandn mm3, m64", {0x0F, 0xDF, 0x18}, 3, NONE, UNDEF_CC},
+	{"por mm1, mm2", {0x0F, 0xEB, 0xCA}, 3, NONE, UNDEF_CC},
+	{"por mm3, m64", {0x0F, 0xEB, 0x18}, 3, NONE, UNDEF_CC},
+	{"pxor mm1, mm2", {0x0F, 0xEF, 0xCA}, 3, NONE, UNDEF_CC},
+	{"pxor mm3, m64", {0x0F, 0xEF, 0x18}, 3, NONE, UNDEF_CC},
+	{"pcmpeqb mm1, mm2", {0x0F, 0x74, 0xCA}, 3, NONE, UNDEF_CC},
+	{"pcmpeqb mm3, m64", {0x0F, 0x74, 0x18}, 3, NONE, UNDEF_CC},
+	{"pcmpeqw mm1, mm2", {0x0F, 0x75, 0xCA}, 3, NONE, UNDEF_CC},
+	{"pcmpeqw mm3, m64", {0x0F, 0x75, 0x18}, 3, NONE, UNDEF_CC},
+	{"pcmpeqd mm1, mm2", {0x0F, 0x76, 0xCA}, 3, NONE, UNDEF_CC},
+	{"pcmpeqd mm3, m64", {0x0F, 0x76, 0x18}, 3, NONE, UNDEF_CC},
+	{"pcmpgtb mm1, mm2", {0x0F, 0x64, 0xCA}, 3, NONE, UNDEF_CC},
+	{"pcmpgtb mm3, m64", {0x0F, 0x64, 0x18}, 3, NONE, UNDEF_CC},
+	{"pcmpgtw mm1, mm2", {0x0F, 0x65, 0xCA}, 3, NONE, UNDEF_CC},
+	{"pcmpgtw mm3, m64", {0x0F, 0x65, 0x18}, 3, NONE, UNDEF_CC},
+	{"pcmpgtd mm1, mm2", {0x0F, 0x66, 0xCA}, 3, NONE, UNDEF_CC},
+	{"pcmpgtd mm3, m64", {0x0F, 0x66, 0x18}, 3, NONE, UNDEF_CC},
+	{"packsswb mm1, mm2", {0x0F, 0x63, 0xCA}, 3, NONE, UNDEF_CC},
+	{"packsswb mm3, m64", {0x0F, 0x63, 0x18}, 3, NONE, UNDEF_CC},
+	{"packssdw mm1, mm2", {0x0F, 0x6B, 0xCA}, 3, NONE, UNDEF_CC},
+	{"packssdw mm3, m64", {0x0F, 0x6B, 0x18}, 3, NONE, UNDEF_CC},
+	{"packuswb mm1, mm2", {0x0F, 0x67, 0xCA}, 3, NONE, UNDEF_CC},
+	{"packuswb mm3, m64", {0x0F, 0x67, 0x18}, 3, NONE, UNDEF_CC},
+	{"punpcklbw mm1, mm2", {0x0F, 0x60, 0xCA}, 3, NONE, UNDEF_CC},
+	{"punpcklbw mm3, m32", {0x0F, 0x60, 0x18}, 3, NONE, UNDEF_CC},
+	{"punpcklwd mm1, mm2", {0x0F, 0x61, 0xCA}, 3, NONE, UNDEF_CC},
+	{"punpcklwd mm3, m32", {0x0F, 0x61, 0x18}, 3, NONE, UNDEF_CC},
+	{"punpckldq mm1, mm2", {0x0F, 0x62, 0xCA}, 3, NONE, UNDEF_CC},
+	{"punpckldq mm3, m32", {0x0F, 0x62, 0x18}, 3, NONE, UNDEF_CC},
+	{"punpckhbw mm1, mm2", {0x0F, 0x68, 0xCA}, 3, NONE, UNDEF_CC},
+	{"punpckhbw mm3, m64", {0x0F, 0x68, 0x18}, 3, NONE, UNDEF_CC},
+	{"punpckhwd mm1, mm2", {0x0F, 0x69, 0xCA}, 3, NONE, UNDEF_CC},
+	{"punpckhwd mm3, m64", {0x0F, 0x69, 0x18}, 3, NONE, UNDEF_CC},
+	{"punpckhdq mm1, mm2", {0x0F, 0x6A, 0xCA}, 3, NONE, UNDEF_CC},
+	{"punpckhdq mm3, m64", {0x0F, 0x6A, 0x18}, 3, NONE, UNDEF_CC},
+	{"psrlw mm1, mm2", {0x0F, 0xD1, 0xCA}, 3, NONE, UNDEF_CC},
+	{"psrlw mm3, m64", {0x0F, 0xD1, 0x18}, 3, NONE, UNDEF_CC},
+	{"psrlw mm2, imm8", {0x0F, 0x71, 0xD2, 0x00}, 4, NONE, UNDEF_CC},
+	{"psrlw mm5, imm8", {0x0F, 0x71, 0xD5, 0x0B}, 4, NONE, UNDEF_CC},
+	{"psrlw mm6, big imm8", {0x0F, 0x71, 0xD6, 0x13}, 4, NONE, UNDEF_CC},
+	{"psrld mm1, mm2", {0x0F, 0xD2, 0xCA}, 3, NONE, UNDEF_CC},
+	{"psrld mm3, m64", {0x0F, 0xD2, 0x18}, 3, NONE, UNDEF_CC},
+	{"psrld mm2, imm8", {0x0F, 0x72, 0xD2, 0x00}, 4, NONE, UNDEF_CC},
+	{"psrld mm5, imm8", {0x0F, 0x72, 0xD5, 0x05}, 4, NONE, UNDEF_CC},
+	{"psrld mm6, big imm8", {0x0F, 0x72, 0xD6, 0x23}, 4, NONE, UNDEF_CC},
+	{"psrlq mm1, mm2", {0x0F, 0xD3, 0xCA}, 3, NONE, UNDEF_CC},
+	{"psrlq mm3, m64", {0x0F, 0xD3, 0x18}, 3, NONE, UNDEF_CC},
+	{"psrlq mm2, imm8", {0x0F, 0x73, 0xD2, 0x00}, 4, NONE, UNDEF_CC},
+	{"psrlq mm5, imm8", {0x0F, 0x73, 0xD5, 0x05}, 4, NONE, UNDEF_CC},
+	{"psrlq mm6, big imm8", {0x0F, 0x73, 0xD6, 0x43}, 4, NONE, UNDEF_CC},
+	{"psraw mm1, mm2", {0x0F, 0xE1, 0xCA}, 3, NONE, UNDEF_CC},
+	{"psraw mm3, m64", {0x0F, 0xE1, 0x18}, 3, NONE, UNDEF_CC},
+	{"psraw mm2, imm8", {0x0F, 0x71, 0xE2, 0x00}, 4, NONE, UNDEF_CC},
+	{"psraw mm5, imm8", {0x0F, 0x71, 0xE5, 0x0B}, 4, NONE, UNDEF_CC},
+	{"psraw mm6, big imm8", {0x0F, 0x71, 0xE6, 0x13}, 4, NONE, UNDEF_CC},
+	{"psrad mm1, mm2", {0x0F, 0xE2, 0xCA}, 3, NONE, UNDEF_CC},
+	{"psrad mm3, m64", {0x0F, 0xE2, 0x18}, 3, NONE, UNDEF_CC},
+	{"psrad mm2, imm8", {0x0F, 0x72, 0xE2, 0x00}, 4, NONE, UNDEF_CC},
+	{"psrad mm5, imm8", {0x0F, 0x72, 0xE5, 0x05}, 4, NONE, UNDEF_CC},
+	{"psrad mm6, big imm8", {0x0F, 0x72, 0xE6, 0x23}, 4, NONE, UNDEF_CC},
+	{"psllw mm1, mm2", {0x0F, 0xF1, 0xCA}, 3, NONE, UNDEF_CC},
+	{"psllw mm3, m64", {0x0F, 0xF1, 0x18}, 3, NONE, UNDEF_CC},
+	{"psllw mm2, imm8", {0x0F, 0x71, 0xF2, 0x00}, 4, NONE, UNDEF_CC},
+	{"psllw mm5, imm8", {0x0F, 0x71, 0xF5, 0x0B}, 4, NONE, UNDEF_CC},
+	{"psllw mm6, big imm8", {0x0F, 0x71, 0xF6, 0x13}, 4, NONE, UNDEF_CC},
+	{"pslld mm1, mm2", {0x0F, 0xF2, 0xCA}, 3, NONE, UNDEF_CC},
+	{"pslld mm3, m64", {0x0F, 0xF2, 0x18}, 3, NONE, UNDEF_CC},
+	{"pslld mm2, imm8", {0x0F, 0x72, 0xF2, 0x00}, 4, NONE, UNDEF_CC},
+	{"pslld mm5, imm8", {0x0F, 0x72, 0xF5, 0x05}, 4, NONE, UNDEF_CC},
+	{"pslld mm6, big imm8", {0x0F, 0x72, 0xF6, 0x23}, 4, NONE, UNDEF_CC},
+	{"psllq mm1, mm2", {0x0F, 0xF3, 0xCA}, 3, NONE, UNDEF_CC},
+	{"psllq mm3, m64", {0x0F, 0xF3, 0x18}, 3, NONE, UNDEF_CC},
+	{"psllq mm2, imm8", {0x0F, 0x73, 0xF2, 0x00}, 4, NONE, UNDEF_CC},
+	{"psllq mm5, imm8", {0x0F, 0x73, 0xF5, 0x05}, 4, NONE, UNDEF_CC},
+	{"psllq mm6, big imm8", {0x0F, 0x73, 0xF6, 0x43}, 4, NONE, UNDEF_CC},
+	{"pavgb mm1, mm2", {0x0F, 0xE0, 0xCA}, 3, NONE, UNDEF_CC},
+	{"pavgb mm3, m64", {0x0F, 0xE0, 0x18}, 3, NONE, UNDEF_CC},
+	{"pavgw mm1, mm2", {0x0F, 0xE3, 0xCA}, 3, NONE, UNDEF_CC},
+	{"pavgw mm3, m64", {0x0F, 0xE3, 0x18}, 3, NONE, UNDEF_CC},
+	{"pmaxsw mm1, mm2", {0x0F, 0xEE, 0xCA}, 3, NONE, UNDEF_CC},
+	{"pmaxsw mm3, m64", {0x0F, 0xEE, 0x18}, 3, NONE, UNDEF_CC},
+	{"pmaxub mm1, mm2", {0x0F, 0xDE, 0xCA}, 3, NONE, UNDEF_CC},
+	{"pmaxub mm3, m64", {0x0F, 0xDE, 0x18}, 3, NONE, UNDEF_CC},
+	{"pminsw mm1, mm2", {0x0F, 0xEA, 0xCA}, 3, NONE, UNDEF_CC},
+	{"pminsw mm3, m64", {0x0F, 0xEA, 0x18}, 3, NONE, UNDEF_CC},
+	{"pminub mm1, mm2", {0x0F, 0xDA, 0xCA}, 3, NONE, UNDEF_CC},
+	{"pminub mm3, m64", {0x0F, 0xDA, 0x18}, 3, NONE, UNDEF_CC},
+	{"psadbw mm1, mm2", {0x0F, 0xF6, 0xCA}, 3, NONE, UNDEF_CC},
+	{"psadbw mm3, m64", {0x0F, 0xF6, 0x18}, 3, NONE, UNDEF_CC},
+	{"pshufw mm1, mm2, imm8", {0x0F, 0x70, 0xCA, 0x1B}, 4, NONE, UNDEF_CC},
+	{"pshufw mm3, m64, imm8", {0x0F, 0x70, 0x18, 0xE4}, 4, NONE, UNDEF_CC},
+	{"pextrw ecx, mm2, imm8", {0x0F, 0xC5, 0xCA, 0x06}, 4, NONE, UNDEF_CC},
+	{"pinsrw mm1, ecx, imm8", {0x0F, 0xC4, 0xC9, 0x05}, 4, NONE, UNDEF_CC},
+	{"pinsrw mm1, m16, imm8", {0x0F, 0xC4, 0x08, 0x02}, 4, NONE, UNDEF_CC},
+	{"pmovmskb ecx, mm2", {0x0F, 0xD7, 0xCA}, 3, NONE, UNDEF_CC},
+	{"movntq m64, mm3", {0x0F, 0xE7, 0x18}, 3, NONE, UNDEF_CC},
+	{"maskmovq mm1, mm2", {0x0F, 0xF7, 0xCA}, 3, NONE, UNDEF_CC},
+	{"movd mm1, ecx", {0x0F, 0x6E, 0xC9}, 3, NONE, UNDEF_CC},
+	{"movd mm2, m32", {0x0F, 0x6E, 0x10}, 3, NONE, UNDEF_CC},
+	{"movd ecx, mm3", {0x0F, 0x7E, 0xD9}, 3, NONE, UNDEF_CC},
+	{"movd m32, mm4", {0x0F, 0x7E, 0x20}, 3, NONE, UNDEF_CC},
+	{"movq mm1, mm2", {0x0F, 0x6F, 0xCA}, 3, NONE, UNDEF_CC},
+	{"movq mm7, m64", {0x0F, 0x6F, 0x38}, 3, NONE, UNDEF_CC},
+	{"movq mm2, mm1 (7F)", {0x0F, 0x7F, 0xCA}, 3, NONE, UNDEF_CC},
+	{"movq m64, mm5", {0x0F, 0x7F, 0x28}, 3, NONE, UNDEF_CC},
+	{"emms", {0x0F, 0x77}, 2, NONE, UNDEF_CC},
 };
 #define NINSN (sizeof table / sizeof table[0])
 
@@ -164,10 +311,13 @@ struct blk {
 	uint8_t pad1[4];
 	uint64_t flags_in;      /* 336 */
 	uint64_t flags_out;     /* 344 */
+	uint64_t ecx_in;        /* 352 */
+	uint64_t ecx_out;       /* 360 */
 };
 
 _Static_assert(offsetof(struct blk, mem) == 96 && offsetof(struct blk, save) == 224
-	&& offsetof(struct blk, flags_in) == 336, "the offsets the code uses");
+	&& offsetof(struct blk, flags_in) == 336 && offsetof(struct blk, ecx_in) == 352,
+	"the offsets the code uses");
 
 typedef void (*fn)(struct blk *);
 
@@ -216,6 +366,7 @@ int main(int argc, char **argv)
 				break;
 			}
 			b.flags_in = 0x202 | (rnd() & 0x8D5);
+			b.ecx_in = rnd() & 0xFFFFFFFF;
 			unsigned char *p = code;
 			*p++ = 0xDB, *p++ = 0xE3;                                 /* fninit */
 			/* the eight registers hold the eight values (R7 the first), then empty but NV pushed again */
@@ -227,7 +378,12 @@ int main(int argc, char **argv)
 			*p++ = 0x9D;                                              /* popfq */
 			*p++ = 0x48, *p++ = 0x8D, *p++ = 0x47, *p++ = 0x60;       /* lea rax, [rdi+96] */
 			*p++ = 0xDB, *p++ = 0xE2;                                 /* fnclex */
+			*p++ = 0x8B, *p++ = 0x8F, *p++ = 0x60, *p++ = 0x01, *p++ = 0, *p++ = 0;  /* mov ecx, [rdi+352] */
+			*p++ = 0x57;                                              /* push rdi */
+			*p++ = 0x48, *p++ = 0x89, *p++ = 0xC7;                    /* mov rdi, rax */
 			memcpy(p, in->bytes, (size_t)in->len), p += in->len;
+			*p++ = 0x5F;                                              /* pop rdi */
+			*p++ = 0x48, *p++ = 0x89, *p++ = 0x8F, *p++ = 0x68, *p++ = 0x01, *p++ = 0, *p++ = 0;  /* mov [rdi+360], rcx */
 			*p++ = 0x9C;                                              /* pushfq */
 			*p++ = 0x8F, *p++ = 0x87, *p++ = 0x58, *p++ = 0x01, *p++ = 0, *p++ = 0;  /* pop [rdi+344] */
 			*p++ = 0xDD, *p++ = 0xB7, *p++ = 0xE0, *p++ = 0, *p++ = 0, *p++ = 0;     /* fnsave [rdi+224] */
@@ -246,7 +402,7 @@ int main(int argc, char **argv)
 				mm[0] &= ~((uint64_t)0xFFFF << 12) & ~((uint64_t)0xFFF << 16);
 			printf(" (\"%s\" (", in->name);
 			for (int i = 0; i < in->len; i++) printf(" #x%02X", in->bytes[i]);
-			printf(") #x%X #x%llX %d (", b.fcw, (unsigned long long)b.flags_in, nv);
+			printf(") #x%X #x%llX #x%llX %d (", b.fcw, (unsigned long long)b.flags_in, (unsigned long long)b.ecx_in, nv);
 			for (int v = 0; v < 8; v++) {
 				uint64_t lo; uint16_t hi;
 				memcpy(&lo, b.vals + 10 * v, 8), memcpy(&hi, b.vals + 10 * v + 8, 2);
@@ -260,7 +416,7 @@ int main(int argc, char **argv)
 				memcpy(&lo, b.save + 28 + 10 * r, 8), memcpy(&hi, b.save + 28 + 10 * r + 8, 2);
 				printf(" #x%04X%016llX", hi, (unsigned long long)lo);
 			}
-			printf(") #x%llX\n   (", (unsigned long long)b.flags_out);
+			printf(") #x%llX #x%llX\n   (", (unsigned long long)b.flags_out, (unsigned long long)(b.ecx_out & 0xFFFFFFFF));
 			for (int i = 0; i < 16; i++) { memcpy(&w, b.mem + 8 * i, 8); printf(" #x%llX", (unsigned long long)w); }
 			printf(") #x%X #x%llX%016llX)\n", in->cc ? 0xFFFF : 0xFFFF & ~0x4500,
 			       (unsigned long long)mm[1], (unsigned long long)mm[0]);

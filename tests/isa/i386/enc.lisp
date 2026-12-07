@@ -3,8 +3,9 @@
 ;;;;
 ;;;; The expected bytes are LLVM's (llvm-mc 19 -triple=i386 -x86-asm-syntax=intel -show-encoding) for the
 ;;;; instruction in each comment; the displacement-only forms are checked by disassembling them with
-;;;; llvm-mc -disassemble -triple=i386 (LLVM assembles 'mov [4096], eax' as the moffs form A3, which the
-;;;; description doesn't read). Then every form of the model is emitted, decoded and emitted again from
+;;;; llvm-mc -disassemble -triple=i386 (LLVM assembles 'mov [4096], eax' as the moffs form A3, a form of
+;;;; its own). The model is the i686 with MMX, FXSR and SSE (the Pentium III's, featsse.lisp). Then every
+;;;; form of the model is emitted, decoded and emitted again from
 ;;;; what the decoder read: the same encoding word takes the bytes both ways, with 32-bit mode's rules
 ;;;; (no REX: 40H-4FH are INC and DEC; mod 00 r/m 101 a displacement alone).
 
@@ -67,6 +68,14 @@
 (emits "mov dword ptr [0xFD000000], eax" mov.moffs32.eax 0 0 #xFD000000 #xA3 #x00 #x00 #x00 #xFD)
 (emits "mov byte ptr [0x10], al" mov.moffs8.al 0 0 #x10 #xA2 #x10 #x00 #x00 #x00)
 (emits "mov word ptr [0x1234], ax" mov.moffs16.ax 0 0 #x1234 #x66 #xA3 #x34 #x12 #x00 #x00)
+;; MMX forms (mmx.lisp): llvm-mc19
+(emits "paddusb mm1, mm2" paddusb.mm.mm/m64 1 2 0 #x0F #xDC #xCA)
+(emits "psrlq mm5, 3" psrlq.mm.imm8 0 5 3 #x0F #x73 #xD5 #x03)
+(emits "movd mm1, ecx" movd.mm.r/m32 1 1 0 #x0F #x6E #xC9)
+(emits "pshufw mm1, mm2, 0x1b" rmi 1 2 #x1B #x0F #x70 #xCA #x1B)
+(emits "pextrw ecx, mm2, 6" pextrw.r32.mm.imm8 1 2 6 #x0F #xC5 #xCA #x06)
+(emits "maskmovq mm1, mm2" rm~6 1 2 0 #x0F #xF7 #xCA)
+(emits "emms" emms 0 0 0 #x0F #x77)
 ;; the x87 forms (x87f.lisp): ST(i) in the second byte, the memory operands' widths (llvm-mc19, Intel
 ;; syntax; its AT&T listing swaps FSUB/FSUBR and FDIV/FDIVR of ST(i), ST(0), the Intel input does not)
 (emits "fadd st, st(3)" fadd.st0.sti 0 3 0 #xD8 #xC3)

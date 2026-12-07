@@ -1,4 +1,4 @@
-0 of 57 checks against LLVM failed
-0 of 1104 round trips failed
-the model i686: 745 of 1099 forms
+0 of 64 checks against LLVM failed
+0 of 1331 round trips failed
+the model i686: 877 of 1170 forms
 [exit 0]

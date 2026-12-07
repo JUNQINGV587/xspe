@@ -15,7 +15,7 @@
 (defvar *x87-shown* 0)
 (defvar *x87-seen* nil)
 
-(defun x87-case (name bytes fcw eflags n vals mem fcw2 fsw2 ftw2 sts eflags2 mem2 fswmask memmask)
+(defun x87-case (name bytes fcw eflags ecx n vals mem fcw2 fsw2 ftw2 sts eflags2 ecx2 mem2 fswmask memmask)
   (let ((cpu (make-i386)) (code #x10000) (data #x20000))
     (i386-cache-flush)
     (loop for b in bytes for a from code do (mem-write 8 a b :le))
@@ -26,7 +26,8 @@
         (setq ftw (dpb (x87-tag (nth j vals)) (byte 2 (* 2 (- 7 j))) ftw)))
       (setf (i386-fcw cpu) fcw (i386-fsw cpu) (ash top 11) (i386-ftw cpu) ftw
             (i386-eflags cpu) (logand eflags #xFFF)))
-    (setf (aref (i386-gprs cpu) 0) data (i386-eip cpu) code)
+    (setf (aref (i386-gprs cpu) 0) data (aref (i386-gprs cpu) 7) data (aref (i386-gprs cpu) 1) ecx
+          (i386-eip cpu) code)
     (let* ((st (i386-step cpu))
            (top (ldb (byte 3 11) (i386-fsw cpu)))
            (got-sts (loop for i below 8 collect (ldb (byte 80 0) (aref (i386-st cpu) (mod (+ top i) 8)))))
@@ -41,6 +42,7 @@
                     (= (i386-ftw cpu) ftw2)
                     (equal got-sts sts)
                     (= (logand (i386-eflags cpu) #x8D5) (logand eflags2 #x8D5))
+                    (= (aref (i386-gprs cpu) 1) ecx2)
                     memok)))
       (let ((e (assoc name *x87-seen* :test #'string=)))
         (if e (incf (cdr e)) (push (cons name 1) *x87-seen*)))
@@ -51,7 +53,8 @@
           (format t "~A [~:[~;stop ~]~:[~;fcw ~]~:[~;fsw ~]~:[~;ftw ~]~:[~;st ~]~:[~;eflags ~]~:[~;mem~]]~%"
                   name (/= st +i386-ok+) (/= (i386-fcw cpu) fcw2)
                   (/= (logand (i386-fsw cpu) fswmask) (logand fsw2 fswmask)) (/= (i386-ftw cpu) ftw2)
-                  (not (equal got-sts sts)) (/= (logand (i386-eflags cpu) #x8D5) (logand eflags2 #x8D5))
+                  (not (equal got-sts sts))
+                  (or (/= (logand (i386-eflags cpu) #x8D5) (logand eflags2 #x8D5)) (/= (aref (i386-gprs cpu) 1) ecx2))
                   (not memok))
           (format t "  fcw ~X n ~D vals~{ ~20,'0X~}~%  mem ~16,'0X~%" fcw n vals (first mem))
           (format t "  stop ~D fcw ~X fsw ~X ftw ~X eflags ~X mem ~16,'0X ~16,'0X~%  st~{ ~20,'0X~}~%"
