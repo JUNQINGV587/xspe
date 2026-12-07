@@ -14,11 +14,12 @@
 ;;;;     :decode isa.sm53::sm53-decode :guard isa.sm53::sm53-guard
 ;;;;     :skip isa.sm53::sm53-sched-p
 ;;;;     :arrays ((isa.sm53:*sm53-cb* :bank-words 16384 :set 1))
-;;;;     :names (...))
+;;;;     :names (...) :combine 2)
 ;;;;
 ;;;; At build time the macro takes, for each instruction of NAMES, the
 ;;;; variants that the generic front and the cover give on the host table
-;;;; (front.lisp, GUEST-SEARCH; spv.lisp, :spv-scalar), and the plan of the
+;;;; (front.lisp, GUEST-SEARCH; spv.lisp, :spv-scalar), with up to COMBINE
+;;;; modifiers set at once (1, the default: one at a time), and the plan of the
 ;;;; ISA's guard (GUARD, a macro of the instruction word: 1 where the word
 ;;;; runs), covered the same way. It makes, named from NAME:
 ;;;;
@@ -312,13 +313,14 @@
 (defmacro define-spv-translator (name &key isa (host :spv-scalar) hosts
                                            (device-modes '(:nan-preserve :denorm-preserve :denorm-flush))
                                            names decode guard skip arrays io
-                                           (code-words 4096) (uniform-range 16384))
-  "the run-time translator NAME of ISA's programs onto SPIR-V (see the header)"
+                                           (code-words 4096) (uniform-range 16384) (combine 1))
+  "the run-time translator NAME of ISA's programs onto SPIR-V (see the header); COMBINE, the most
+   modifiers one variant sets at once (GUEST-FRONT)"
   (let* ((entries (spvxl-entries (or hosts (list host)) device-modes))
          (host-table (second (first entries)))
          ;; each host with a tile for each declared array (gpuxl.lisp): a word at an index read at run time
          (all-tilings (mapcar (lambda (e) (guest-search isa (gpuxl-array-host (second e) arrays #'spvxl-array-cost)
-                                                        :names names))
+                                                        :names names :combine combine))
                               entries))
          (gfile (gpuxl-gpr-file isa))
          (gcount (core::rf-count gfile))
