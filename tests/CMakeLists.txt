@@ -498,6 +498,21 @@ if(XSPE_MPFR_INCLUDE AND XSPE_MPFR_LIB AND XSPE_GMP_LIB)
     set_tests_properties(core_extdiff lower_extdiff PROPERTIES FIXTURES_REQUIRED ext_cases)
 endif()
 
+# The primitives on :ext144 (the x87's layout with a 128-bit significand, values of the 256-bit class) and
+# its rounding to :ext80, :ext80/p53 and :ext80/p24 against GNU MPFR: tests/core/x144diff.c writes the
+# cases, checked evaluated and lowered. Skipped where MPFR is not installed.
+if(XSPE_MPFR_INCLUDE AND XSPE_MPFR_LIB AND XSPE_GMP_LIB)
+    set(x144_cases ${CMAKE_CURRENT_BINARY_DIR}/core/x144cases.lisp)
+    add_test(NAME core_x144diff_cases
+        COMMAND ${CMAKE_COMMAND} -DCC=${CMAKE_C_COMPILER} -DFLAGS=-I${XSPE_MPFR_INCLUDE}
+            "-DLIBS=${XSPE_MPFR_LIB};${XSPE_GMP_LIB}" -DSRC=${xspe_tests}/core/x144diff.c "-DARGS=40;1"
+            -DOUT=${x144_cases} -P ${xspe_tests}/core/fltcases.cmake)
+    set_tests_properties(core_x144diff_cases PROPERTIES FIXTURES_SETUP x144_cases)
+    xspe_eval_test(core_x144diff ${XSPE_CORE} ${x144_cases} ${xspe_tests}/core/x144diff.lisp ${xspe_tests}/core/run.lisp)
+    xspe_lower_test(x144diff ${XSPE_CORE} ${x144_cases} ${xspe_tests}/core/x144diff.lisp)
+    set_tests_properties(core_x144diff lower_x144diff PROPERTIES FIXTURES_REQUIRED x144_cases)
+endif()
+
 # The primitives on the x87's double extended format (:ext80, :ext80/p24, :ext80/p53) against the host's own
 # x87 (an x86 host only): tests/core/x80diff.c runs each case through the FPU, checked evaluated and lowered.
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(amd64|AMD64|x86_64|i[3-6]86)$")

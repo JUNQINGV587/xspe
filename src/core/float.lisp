@@ -115,6 +115,14 @@
 ;;; unnormals and pseudo-NaNs, which the x87 refuses as operands, are the
 ;;; ISA's rule (src/isa/x86/x87.lisp).
 ;;;
+;;; :ext144 is :ext80's layout with a 128-bit significand: a sign, a 15-bit
+;;; exponent with IEEE's rules (exponent 0 holds the denormals), a stored
+;;; integer bit and 127 fraction bits, 144 bits in all, so its values and
+;;; its intermediate results are of the kit's 256-bit class. It is the
+;;; register of no ISA: an ISA computes in it what its manual gives only an
+;;; accuracy for, to well within that bound, then rounds once to its own
+;;; format (the x87's transcendental instructions, src/isa/x86/x87.lisp).
+;;;
 ;;; The reference functions take the format as one integer (FLOAT-DESC), a
 ;;; constant wherever a primitive is written, so ctil specialises each
 ;;; function per format and folds the fields. A rounding mode is 0..4.
@@ -123,7 +131,8 @@
   (defparameter *float-formats*
     '((:f16 5 10) (:bf16 8 7) (:f32 8 23) (:f64 11 52)
       (:ext68k 15 63) (:ext68k/24 15 63) (:ext68k/53 15 63) (:ext68k/sgl 15 63)
-      (:ext68k/p53 15 63) (:ext80 15 63) (:ext80/p24 15 63) (:ext80/p53 15 63) (:f11 5 6) (:f10 5 5))
+      (:ext68k/p53 15 63) (:ext80 15 63) (:ext80/p24 15 63) (:ext80/p53 15 63) (:ext144 15 127)
+      (:f11 5 6) (:f10 5 5))
     "each format keyword with its exponent and fraction widths (the fraction
      without a stored integer bit). :f11 and :f10 are the magnitudes of the
      unsigned small floats of the texel formats (B10G11R11_UFLOAT's fields,
@@ -133,7 +142,7 @@
     '((:ext68k :explicit t) (:ext68k/24 :explicit t :round :f32) (:ext68k/53 :explicit t :round :f64)
       (:ext68k/sgl :explicit t :precision 24) (:ext68k/p53 :explicit t :precision 53)
       (:ext80 :explicit :ieee) (:ext80/p24 :explicit :ieee :precision 24)
-      (:ext80/p53 :explicit :ieee :precision 53))
+      (:ext80/p53 :explicit :ieee :precision 53) (:ext144 :explicit :ieee))
     "the rules of the formats that are not interchange formats: :explicit,
      the integer bit is stored, with the 680x0's rules (t) or with IEEE's
      exponents, the x87's (:ieee); :round, the
@@ -157,26 +166,70 @@
   (defun float-desc (fmt)
     "FMT as the integer the reference functions take: WE in bits 0-4, WM in
      5-11, 1 in bit 12 for a stored integer bit, the rounding precision in
-     13-19, the exponent width of the rounding range in 20-24, 1 in bit 25
-     for IEEE's exponents with a stored integer bit (:explicit :ieee)"
+     13-19 (0 for 128, a wide format's: IEEE-P/W), the exponent width of the
+     rounding range in 20-24, 1 in bit 25 for IEEE's exponents with a stored
+     integer bit (:explicit :ieee)"
     (destructuring-bind (we wm) (float-format fmt)
       (destructuring-bind (rwe rwm)
           (let ((r (float-rule fmt :round)) (p (float-rule fmt :precision)))
             (cond (r (float-format r)) (p (list we (1- p))) (t (list we wm))))
-        (logior we (ash wm 5) (ash (if (float-rule fmt :explicit) 1 0) 12) (ash (1+ rwm) 13) (ash rwe 20)
+        (logior we (ash wm 5) (ash (if (float-rule fmt :explicit) 1 0) 12) (ash (mod (1+ rwm) 128) 13) (ash rwe 20)
                 (ash (if (eq (float-rule fmt :explicit) :ieee) 1 0) 25)))))
   (defun rounding-form (rm)
     "the code of the rounding mode keyword RM, or RM itself: an expression giving 0..4"
     (if (keywordp rm)
         (or (position rm *rounding-modes*) (error "~S is not a rounding mode" rm))
-        rm)))
+        rm))
+  (defun float-wide-p (fmt)
+    "a format whose values pass 128 bits (:ext144), whose primitives are the wide twins of the reference"
+    (> (float-sign-bit fmt) 127))
+  ;; The reference functions come in two families (DEFIEEE): each as written, for the formats of at
+  ;; most 128 bits, and its wide twin NAME/W, for :ext144, whose values and intermediates are of the
+  ;; 256-bit class. A function ctil keeps generic (past its constant specialisations) would otherwise
+  ;; give every format the 256-bit class of the one wide format; so a narrow format's code is the
+  ;; same with :ext144 as without it.
+  (defparameter *ieee-family*
+    '(ieee-nan-p ieee-snan-p ieee-inf-p ieee-zero-p ieee-subnormal-p ieee-dnan ieee-inf ieee-zero ieee-sig
+      ieee-exp ieee-snan-flags ieee-canon ieee-tiny-after ieee-encode ieee-round ieee-add-parts ieee-add
+      ieee-sub ieee-mul ieee-div ieee-sqrt ieee-fma ieee-rem ieee-round-int ieee-cvt ieee-from-int ieee-to-int
+      ieee-order ieee-cmp ieee-minmax)
+    "the reference functions DEFIEEE defines with a wide twin")
+  (defun ieee-wide-name (name)
+    "the wide twin of the reference function NAME"
+    (intern (concatenate 'string (symbol-name name) "/W") (symbol-package name)))
+  (defun ieee-ref (wide name)
+    "the reference function NAME of the narrow family, or its wide twin when WIDE"
+    (if wide (ieee-wide-name name) name))
+  (defun ieee-resolve (form wide)
+    "FORM, a body of DEFIEEE, for the wide family (WIDE t) or the narrow one: (IEEE-PICK wide narrow)
+     its family's form, (IEEE-W x) and (IEEE-SHL x n) of that class, and in the wide family IEEE-P as
+     IEEE-P/W and a call of the family its twin's"
+    (cond ((atom form) form)
+          ((eq (car form) 'ieee-pick) (ieee-resolve (if wide (second form) (third form)) wide))
+          ((and wide (eq (car form) 'ieee-p)) (cons 'ieee-p/w (mapcar (lambda (f) (ieee-resolve f wide)) (cdr form))))
+          ((eq (car form) 'ieee-w)
+           (let ((x (ieee-resolve (second form) wide))) (if wide (list 'the '(unsigned-byte 256) x) x)))
+          ((eq (car form) 'ieee-shl)
+           (let ((x (ieee-resolve (second form) wide)) (n (ieee-resolve (third form) wide)))
+             (if wide (list 'ash (list 'wrap 256 x) n) (list 'ash x n))))
+          ((consp (car form))                     ; a binding list, a COND clause
+           (cons (ieee-resolve (car form) wide) (mapcar (lambda (f) (ieee-resolve f wide)) (cdr form))))
+          (t (cons (if (and wide (member (car form) *ieee-family*)) (ieee-wide-name (car form)) (car form))
+                   (mapcar (lambda (f) (ieee-resolve f wide)) (cdr form)))))))
+
+(defmacro defieee (name params &body body)
+  "the reference function NAME and its wide twin NAME/W (*ieee-family*)"
+  `(progn (defun ,name ,params ,@(ieee-resolve body nil))
+          (defun ,(ieee-wide-name name) ,params ,@(ieee-resolve body t))))
 
 ;;; ---- the reference: fields, classes, constants ------------------------------------------
 
 (defmacro ieee-we (f) `(ldb (byte 5 0) ,f))
 (defmacro ieee-wm (f) `(ldb (byte 7 5) ,f))
 (defmacro ieee-fx (f) "1 if the integer bit is stored" `(ldb (byte 1 12) ,f))
-(defmacro ieee-p (f) "the rounding precision" `(ldb (byte 7 13) ,f))
+(defmacro ieee-p (f) "the rounding precision (of at most 127 bits: IEEE-P/W in the wide family)" `(ldb (byte 7 13) ,f))
+(defmacro ieee-p/w (f) "the rounding precision, of up to 128 bits (stored as 0)"
+  (let ((p (gensym "P"))) `(let ((,p (ldb (byte 7 13) ,f))) (if (= ,p 0) 128 ,p))))
 (defmacro ieee-rwe (f) "the exponent width of the rounding range" `(ldb (byte 5 20) ,f))
 (defmacro ieee-xi (f) "1 if the integer bit is stored with IEEE's exponents (the x87's)" `(ldb (byte 1 25) ,f))
 (defmacro ieee-fx68 (f) "1 if exponent 0 is 2^-bias (the 680x0's stored integer bit)"
@@ -188,39 +241,47 @@
 (defmacro ieee-bias (f) `(- (ash 1 (- (ieee-we ,f) 1)) 1))
 (defmacro ieee-maxb (f) "the biased exponent of the infinities and NaNs" `(- (ash 1 (ieee-we ,f)) 1))
 (defmacro ieee-magnitude (f x) `(bit-field ,x 0 (ieee-signpos ,f)))
+;; In a DEFIEEE body, resolved by its family before it expands (IEEE-RESOLVE): (IEEE-PICK wide narrow)
+;; the form of the family; (IEEE-W form), FORM of the 256-bit class in the wide family (its values and
+;; exact intermediates are); (IEEE-SHL x n), X (0 or more) shifted left N bits there in that class (a
+;; field of the encoding past bit 127: a sign, an exponent). Nowhere else.
+(defmacro ieee-pick (wide narrow) (declare (ignore wide narrow)) (error "IEEE-PICK outside a DEFIEEE body"))
+(defmacro ieee-w (form) (declare (ignore form)) (error "IEEE-W outside a DEFIEEE body"))
+(defmacro ieee-shl (x n) (declare (ignore x n)) (error "IEEE-SHL outside a DEFIEEE body"))
 
-(defun ieee-nan-p (f x)
+(defieee ieee-nan-p (f x)
   (and (= (ieee-biased f x) (ieee-maxb f)) (/= (ieee-frac f x) 0)))
-(defun ieee-snan-p (f x)
+(defieee ieee-snan-p (f x)
   (and (ieee-nan-p f x) (= (bit-at x (- (ieee-wm f) 1)) 0)))
-(defun ieee-inf-p (f x)
+(defieee ieee-inf-p (f x)
   (and (= (ieee-biased f x) (ieee-maxb f)) (= (ieee-frac f x) 0)))
-(defun ieee-zero-p (f x)
+(defieee ieee-zero-p (f x)
   "a zero; with a stored integer bit, also an unnormal zero (a nonzero
    exponent, a zero significand)"
   (if (= (ieee-fx f) 0)
       (= (ieee-magnitude f x) 0)
       (and (/= (ieee-biased f x) (ieee-maxb f)) (= (bit-field x 0 (+ (ieee-wm f) 1)) 0))))
-(defun ieee-subnormal-p (f x)
+(defieee ieee-subnormal-p (f x)
   (and (= (ieee-biased f x) 0) (/= (ieee-frac f x) 0)
        (or (= (ieee-fx f) 0) (= (bit-at x (ieee-wm f)) 0))))
 
 ;; the kit's default NaN: sign 0, the quiet bit only (and the integer bit
 ;; where it is stored)
-(defun ieee-dnan (f)
-  (logior (ash (ieee-maxb f) (+ (ieee-wm f) (ieee-fx f))) (ash (ieee-fx f) (ieee-wm f))
+(defieee ieee-dnan (f)
+  (logior (ieee-shl (ieee-maxb f) (+ (ieee-wm f) (ieee-fx f))) (ash (ieee-fx f) (ieee-wm f))
           (ash 1 (- (ieee-wm f) 1))))
 ;; an infinity's integer bit is 0 in the 680x0's format, 1 in the x87's
-(defun ieee-inf (f sign) (logior (ash sign (ieee-signpos f)) (ash (ieee-maxb f) (+ (ieee-wm f) (ieee-fx f)))
-                                 (ash (ieee-xi f) (ieee-wm f))))
-(defun ieee-zero (f sign) (ash sign (ieee-signpos f)))
+(defieee ieee-inf (f sign)
+  (logior (ieee-shl sign (ieee-signpos f)) (ieee-shl (ieee-maxb f) (+ (ieee-wm f) (ieee-fx f)))
+          (ash (ieee-xi f) (ieee-wm f))))
+(defieee ieee-zero (f sign) (ieee-shl sign (ieee-signpos f)))
 
 ;; a finite value is (-1)^sign * sig * 2^exp
-(defun ieee-sig (f x)
+(defieee ieee-sig (f x)
   (cond ((= (ieee-fx f) 1) (bit-field x 0 (+ (ieee-wm f) 1)))
         ((= (ieee-biased f x) 0) (ieee-frac f x))
         (t (logior (ieee-frac f x) (ash 1 (ieee-wm f))))))
-(defun ieee-exp (f x)
+(defieee ieee-exp (f x)
   (- (if (= (ieee-fx68 f) 1) (ieee-biased f x) (max (ieee-biased f x) 1)) (ieee-bias f) (ieee-wm f)))
 
 ;; the exception flags, as a mask
@@ -237,10 +298,10 @@
   `(if (= ,out 0) (ldb (byte (+ (ieee-signpos ,f) 1) 0) ,bits) ,flags))
 
 ;; the invalid flag if A or B (if given) is a signaling NaN
-(defun ieee-snan-flags (f a b)
+(defieee ieee-snan-flags (f a b)
   (if (or (ieee-snan-p f a) (ieee-snan-p f b)) +fflag-invalid+ 0))
 
-(defun ieee-canon (f x)
+(defieee ieee-canon (f x)
   "X, exact, with its integer bit set where the exponent allows it: an
    unnormal (a stored integer bit of 0 above the least exponent)
    normalized, an unnormal zero a zero. Other formats: X."
@@ -252,11 +313,12 @@
                ;; IEEE's exponents: exponent 0 is exponent 1; a value that stays below 2^63 units
                ;; of the least exponent is a denormal (exponent 0)
                (let* ((b1 (max b 1)) (n (min (- b1 1) (- (+ wm 1) (integer-length m)))) (m2 (ash m n)))
-                 (logior (ash (ieee-sign f x) (ieee-signpos f))
-                         (ash (if (logbitp wm m2) (- b1 n) 0) (+ wm 1)) m2)))
+                 (logior (ieee-shl (ieee-sign f x) (ieee-signpos f))
+                         (ieee-shl (if (logbitp wm m2) (- b1 n) 0) (+ wm 1)) m2)))
               (t
                (let ((n (min b (- (+ wm 1) (integer-length m)))))
-                 (logior (ash (ieee-sign f x) (ieee-signpos f)) (ash (- b n) (+ wm 1)) (ash m n))))))))
+                 (logior (ieee-shl (ieee-sign f x) (ieee-signpos f)) (ieee-shl (- b n) (+ wm 1))
+                         (ash m n))))))))
 
 ;;; ---- rounding ---------------------------------------------------------------------------
 
@@ -271,7 +333,7 @@
     (3 (logand (logior rbit sticky) (- 1 sign)))
     (t (logand (logior rbit sticky) sign))))
 
-(defun ieee-tiny-after (p rm sign e emin sig)
+(defieee ieee-tiny-after (p rm sign e emin sig)
   "for a value of leading bit 2^E below 2^EMIN: 1 if it stays below 2^EMIN
    when rounded to the precision P with an unbounded exponent"
   (if (< e (- emin 1))
@@ -282,24 +344,24 @@
             (let* ((q (ash sig (- s)))
                    (rbit (bit-at sig (- s 1)))
                    (sticky (b2i (/= (bit-field sig 0 (- s 1)) 0)))
-                   (q2 (+ q (ieee-inc rm sign (bit-at q 0) rbit sticky))))
-              (b2i (< q2 (ash 1 p))))))))
+                   (q2 (ieee-w (+ q (ieee-inc rm sign (bit-at q 0) rbit sticky)))))
+              (b2i (< q2 (ieee-shl 1 p))))))))
 
-(defun ieee-encode (f sign u q)
+(defieee ieee-encode (f sign u q)
   "the bits of (-1)^SIGN * Q * 2^U (Q > 0), a value the format's encoding
    holds exactly"
   (let* ((wm (ieee-wm f)) (fx (ieee-fx f)) (bias (ieee-bias f))
          ;; the exponent of the leading bit, or the least normal one (a subnormal)
          (ee (max (+ u (integer-length q) -1) (- 1 (ieee-fx68 f) bias)))
          (m (ash q (- u (- ee wm)))))
-    (logior (ash sign (ieee-signpos f))
+    (logior (ieee-shl sign (ieee-signpos f))
             (if (= fx 1)
                 ;; IEEE's exponents: a denormal (integer bit 0) has exponent 0
-                (logior (ash (if (and (= (ieee-xi f) 1) (not (logbitp wm m))) 0 (+ ee bias)) (+ wm 1)) m)
+                (logior (ieee-shl (if (and (= (ieee-xi f) 1) (not (logbitp wm m))) 0 (+ ee bias)) (+ wm 1)) m)
                 ;; a normal m carries its leading bit into the exponent field
                 (+ (ash (+ ee bias -1) wm) m)))))
 
-(defun ieee-round (f rm sign exp sig out)
+(defieee ieee-round (f rm sign exp sig out)
   "the value (-1)^SIGN * SIG * 2^EXP rounded to the format's precision and
    exponent range in the mode RM: its bits, or its flags (OUT). Bit 0 of an
    inexact SIG may stand for all the bits below it (a sticky bit) when SIG
@@ -318,7 +380,7 @@
          (rbit (if (> s 0) (bit-at sig (- s 1)) 0))
          (sticky (if (> s 1) (b2i (/= (bit-field sig 0 (- s 1)) 0)) 0))
          (inexact (logior rbit sticky))
-         (q2 (+ q (ieee-inc rm sign (bit-at q 0) rbit sticky)))
+         (q2 (ieee-w (+ q (ieee-inc rm sign (bit-at q 0) rbit sticky))))
          ;; the result is q2 * 2^u: a tiny one in units of the least
          ;; subnormal of the precision (also when even its round bit is
          ;; below the value: keep -1)
@@ -328,7 +390,7 @@
         (ieee-result f out
                      (if (= (ieee-inc rm sign 0 1 1) 1)
                          (ieee-inf f sign)
-                         (ieee-encode f sign (- emax p -1) (- (ash 1 p) 1)))
+                         (ieee-encode f sign (- emax p -1) (- (ieee-shl 1 p) 1)))
                      (logior +fflag-overflow+ +fflag-inexact+))
         (ieee-result f out
                      (if (= q2 0) (ieee-zero f sign) (ieee-encode f sign u q2))
@@ -341,7 +403,7 @@
 
 ;;; ---- arithmetic -------------------------------------------------------------------------
 
-(defun ieee-add-parts (f rm sa ea ma sb eb mb out)
+(defieee ieee-add-parts (f rm sa ea ma sb eb mb out)
   "(-1)^SA * MA * 2^EA + (-1)^SB * MB * 2^EB rounded (MA and MB may be 0 and
    have up to 2p bits: an exact product, for the fused multiply-add; up to
    p bits in a format of more than 60)"
@@ -355,11 +417,11 @@
      ;; both normalized to w bits (2p, or p in a format of more than 60);
      ;; aligned exactly when the exponents differ by at most lim, else the
      ;; smaller is kept truncated below the larger's precision with a sticky
-     ;; bit: never more than 128 bits
+     ;; bit: never more than 128 bits, or 256 in a wide format
      (let* ((w (let ((w2 (* 2 (+ (ieee-wm f) 1)))) (if (> w2 120) (+ (ieee-wm f) 1) w2)))
-            (lim (- 126 w))
+            (lim (- (ieee-pick 254 126) w))
             (na (- w (integer-length ma))) (nb (- w (integer-length mb)))
-            (xa (ash ma na)) (xb (ash mb nb)) (ya (- ea na)) (yb (- eb nb)))
+            (xa (ieee-w (ash ma na))) (xb (ieee-w (ash mb nb))) (ya (- ea na)) (yb (- eb nb)))
        (when (< ya yb)                                  ; a: the larger exponent
          (rotatef xa xb) (rotatef ya yb) (rotatef sa sb))
        (let ((d (- ya yb)) (big 0) (small 0) (e 0))
@@ -377,7 +439,7 @@
                    ((< big small) (ieee-round f rm sb e (- small big) out))
                    (t (ieee-result f out (ieee-zero f (b2i (= rm 4))) 0)))))))))
 
-(defun ieee-add (f rm a b out)
+(defieee ieee-add (f rm a b out)
   "A + B"
   (cond ((or (ieee-nan-p f a) (ieee-nan-p f b))
          (ieee-result f out (ieee-dnan f) (ieee-snan-flags f a b)))
@@ -389,11 +451,11 @@
         (t (ieee-add-parts f rm (ieee-sign f a) (ieee-exp f a) (ieee-sig f a)
                            (ieee-sign f b) (ieee-exp f b) (ieee-sig f b) out))))
 
-(defun ieee-sub (f rm a b out)
+(defieee ieee-sub (f rm a b out)
   "A - B: A + (-B), but a NaN B stays as it is"
-  (ieee-add f rm a (if (ieee-nan-p f b) b (logxor b (ash 1 (ieee-signpos f)))) out))
+  (ieee-add f rm a (if (ieee-nan-p f b) b (logxor b (ieee-shl 1 (ieee-signpos f)))) out))
 
-(defun ieee-mul (f rm a b out)
+(defieee ieee-mul (f rm a b out)
   "A * B"
   (let ((s (logxor (ieee-sign f a) (ieee-sign f b))))
     (cond ((or (ieee-nan-p f a) (ieee-nan-p f b))
@@ -405,7 +467,7 @@
           ((or (ieee-zero-p f a) (ieee-zero-p f b))
            (ieee-result f out (ieee-zero f s) 0))
           (t (ieee-round f rm s (+ (ieee-exp f a) (ieee-exp f b))
-                         (* (ieee-sig f a) (ieee-sig f b)) out)))))
+                         (ieee-w (* (ieee-sig f a) (ieee-sig f b))) out)))))
 
 (defun ieee-quotient (x y n)
   "floor(X * 2^N / Y) * 2, plus 1 if the division leaves a remainder: long
@@ -417,7 +479,18 @@
                (setq q (+ (ash q k) qq) r (- z (* qq y)) d (- d k))))
     (logior (ash q 1) (b2i (/= r 0)))))
 
-(defun ieee-div (f rm a b out)
+(defun ieee-quotient-wide (x y n)
+  "floor(X * 2^N / Y) * 2, plus 1 if the division leaves a remainder: one
+   bit a step, for X and Y of the same length, below 2^128 (the quotient of
+   a format of more than 64 bits)"
+  (let ((q (if (>= x y) 1 0)) (r (if (>= x y) (- x y) x)))
+    (declare (type (unsigned-byte 192) q) (type (unsigned-byte 129) r))   ; q: p+8 bits, r below Y
+    (dotimes (i n)
+      (setq r (* 2 r) q (* 2 q))
+      (when (>= r y) (setq r (- r y) q (+ q 1))))
+    (logior (ash q 1) (b2i (/= r 0)))))
+
+(defieee ieee-div (f rm a b out)
   "A / B"
   (let ((s (logxor (ieee-sign f a) (ieee-sign f b))))
     (cond ((or (ieee-nan-p f a) (ieee-nan-p f b))
@@ -434,31 +507,37 @@
            ;; further up gives a quotient of p+7 or p+8 bits, then a sticky bit
            (let* ((p (+ (ieee-wm f) 1)) (ma (ieee-sig f a)) (mb (ieee-sig f b))
                   (na (- p (integer-length ma))) (nb (- p (integer-length mb)))
-                  (qs (if (> p 56)
-                          (ieee-quotient (ash ma na) (ash mb nb) (+ p 7))
-                          (let* ((x (ash ma (+ na p 7))) (y (ash mb nb))
-                                 (q (floor x y)) (r (- x (* q y))))
-                            (logior (ash q 1) (b2i (/= r 0)))))))
+                  (qs (ieee-pick
+                                 (ieee-quotient-wide (ash ma na) (ash mb nb) (+ p 7))
+                                 (if (> p 56)
+                                     (ieee-quotient (ash ma na) (ash mb nb) (+ p 7))
+                                     (let* ((x (ash ma (+ na p 7))) (y (ash mb nb))
+                                            (q (floor x y)) (r (- x (* q y))))
+                                       (logior (ash q 1) (b2i (/= r 0))))))))
              (ieee-round f rm s
                          (- (+ (ieee-exp f a) (- na) (- p) -7 -1) (- (ieee-exp f b) nb))
                          qs out))))))
 
-(defun ieee-root (m sh)
-  "isqrt(M * 2^SH) * 2, plus 1 if the root is inexact: two bits of the
-   radicand a step, for a radicand wider than 128 bits"
-  (let ((root 0) (rem 0) (i (ash (+ (integer-length m) sh 1) -1)))
-    (declare (type (unsigned-byte 96) root rem))   ; the root p+4 bits, rem at most 2 root
-    (loop while (> i 0)
-          do (setq i (- i 1))
-             (let* ((j (- (* 2 i) sh))
-                    (r4 (logior (ash rem 2) (if (>= j -1) (ldb (byte 2 0) (ash m (- j))) 0)))
-                    (trial (logior (ash root 2) 1)))
-               (if (>= r4 trial)
-                   (setq rem (- r4 trial) root (logior (ash root 1) 1))
-                   (setq rem r4 root (ash root 1)))))
-    (logior (ash root 1) (b2i (/= rem 0)))))
+(defmacro define-ieee-root (name bits)
+  "NAME, the root of a radicand wider than 128 bits, its root and remainder of BITS bits"
+  `(defun ,name (m sh)
+     "isqrt(M * 2^SH) * 2, plus 1 if the root is inexact: two bits of the
+      radicand a step, for a radicand wider than 128 bits"
+     (let ((root 0) (rem 0) (i (ash (+ (integer-length m) sh 1) -1)))
+       (declare (type (unsigned-byte ,bits) root rem))   ; the root p+4 bits, rem at most 2 root
+       (loop while (> i 0)
+             do (setq i (- i 1))
+                (let* ((j (- (* 2 i) sh))
+                       (r4 (logior (ash rem 2) (if (>= j -1) (ldb (byte 2 0) (ash m (- j))) 0)))
+                       (trial (logior (ash root 2) 1)))
+                  (if (>= r4 trial)
+                      (setq rem (- r4 trial) root (logior (ash root 1) 1))
+                      (setq rem r4 root (ash root 1)))))
+       (logior (ash root 1) (b2i (/= rem 0))))))
+(define-ieee-root ieee-root 96)          ; p up to 64
+(define-ieee-root ieee-root-wide 160)    ; :ext144's 128 bits
 
-(defun ieee-sqrt (f rm a out)
+(defieee ieee-sqrt (f rm a out)
   "the square root of A"
   (cond ((ieee-nan-p f a) (ieee-result f out (ieee-dnan f) (ieee-snan-flags f a a)))
         ((ieee-zero-p f a) (ieee-result f out (ieee-zero f (ieee-sign f a)) 0))
@@ -471,13 +550,15 @@
                 (sh (- (* 2 (+ (ieee-wm f) 1)) -6 (integer-length m))))
            (when (oddp (- e sh)) (setq sh (+ sh 1)))
            (ieee-round f rm 0 (- (floor (- e sh) 2) 1)
-                       (if (> (ieee-wm f) 56)
-                           (ieee-root m sh)
-                           (let* ((x (ash m sh)) (r (isqrt x)) (rem (- x (* r r))))
-                             (logior (ash r 1) (b2i (/= rem 0)))))
+                       (ieee-pick
+                                  (ieee-root-wide m sh)
+                                  (if (> (ieee-wm f) 56)
+                                      (ieee-root m sh)
+                                      (let* ((x (ash m sh)) (r (isqrt x)) (rem (- x (* r r))))
+                                        (logior (ash r 1) (b2i (/= rem 0))))))
                        out)))))
 
-(defun ieee-fma (f rm a b c out)
+(defieee ieee-fma (f rm a b c out)
   "A * B + C with one rounding. Infinity times zero plus a quiet NaN does
    not signal invalid (IEEE 754-2019, 7.2 c, leaves it to the
    implementation; x86 does not)"
@@ -497,7 +578,7 @@
                              (* (ieee-sig f a) (ieee-sig f b))
                              (ieee-sign f c) (ieee-exp f c) (ieee-sig f c) out)))))
 
-(defun ieee-rem (f a b out)
+(defieee ieee-rem (f a b out)
   "the IEEE remainder A - n*B, n the integer nearest A/B (ties to even): exact"
   (cond ((or (ieee-nan-p f a) (ieee-nan-p f b))
          (ieee-result f out (ieee-dnan f) (ieee-snan-flags f a b)))
@@ -513,9 +594,9 @@
                ;; A and B as integers in units of 2^e0 (B then has at most
                ;; p+1 bits); A mod B reduced up to 64 bits at a time; q0 the
                ;; last partial quotient (its bit 0 is n's)
-               (let* ((e0 (min ea eb)) (bb (ash mb (- eb e0))) (r ma) (d (- ea e0)) (q0 0))
+               (let* ((e0 (min ea eb)) (bb (ieee-w (ash mb (- eb e0)))) (r (ieee-w ma)) (d (- ea e0)) (q0 0))
                  (loop while (> d 0)
-                       do (let* ((k (min d 64 (- 124 (ieee-wm f)))) (x (ash r k)))
+                       do (let* ((k (min d 64 (- (ieee-pick 252 124) (ieee-wm f)))) (x (ieee-w (ash r k))))
                             (setq q0 (floor x bb) r (- x (* q0 bb)) d (- d k))))
                  (when (= (- ea e0) 0)
                    (setq q0 (floor r bb) r (- r (* q0 bb))))
@@ -525,7 +606,7 @@
                          ((= neg 0) (ieee-round f 0 sa e0 r out))
                          (t (ieee-round f 0 (- 1 sa) e0 (- bb r) out))))))))))
 
-(defun ieee-round-int (f rm a out)
+(defieee ieee-round-int (f rm a out)
   "A rounded to an integral value in the mode RM (roundToIntegral; the flags
    are roundToIntegralExact's: inexact when the value changed). In a format
    that rounds to a lesser precision, the integer is then rounded to it."
@@ -540,7 +621,7 @@
                 (q (if (> k (+ wm 2)) 0 (ash m (- k))))
                 (rbit (if (> k (+ wm 2)) 0 (bit-at m (- k 1))))
                 (sticky (if (> k (+ wm 2)) 1 (b2i (/= (bit-field m 0 (- k 1)) 0))))
-                (q2 (+ q (ieee-inc rm sign (bit-at q 0) rbit sticky)))
+                (q2 (ieee-w (+ q (ieee-inc rm sign (bit-at q 0) rbit sticky))))
                 (flags (if (= (logior rbit sticky) 0) 0 +fflag-inexact+)))
            (cond ((= q2 0) (ieee-result f out (ieee-zero f sign) flags))
                  ((= out 0) (ieee-round f rm sign 0 q2 0))
@@ -548,20 +629,20 @@
 
 ;;; ---- conversions ------------------------------------------------------------------------
 
-(defun ieee-cvt (f g rm a out)
+(defieee ieee-cvt (f g rm a out)
   "A, of the format G, in the format F"
   (cond ((ieee-nan-p g a) (ieee-result f out (ieee-dnan f) (ieee-snan-flags g a a)))
         ((ieee-inf-p g a) (ieee-result f out (ieee-inf f (ieee-sign g a)) 0))
         ((ieee-zero-p g a) (ieee-result f out (ieee-zero f (ieee-sign g a)) 0))
         (t (ieee-round f rm (ieee-sign g a) (ieee-exp g a) (ieee-sig g a) out))))
 
-(defun ieee-from-int (f rm i out)
+(defieee ieee-from-int (f rm i out)
   "the integer I (signed as its type says) in the format"
   (if (= i 0)
       (ieee-result f out 0 0)
       (ieee-round f rm (b2i (< i 0)) 0 (abs i) out)))
 
-(defun ieee-to-int (f rm a lo hi out)
+(defieee ieee-to-int (f rm a lo hi out)
   "A rounded to an integer in the mode RM and saturated to [LO, HI]; 0 for a
    NaN. The flags: invalid for a NaN, an infinity or a value outside
    [LO, HI], else inexact if A was not an integer. |LO|, |HI| < 2^126."
@@ -579,7 +660,7 @@
                            (rbit (if (> k (+ wm 2)) 0 (bit-at m (- k 1))))
                            (sticky (if (> k (+ wm 2)) 1 (b2i (/= (bit-field m 0 (- k 1)) 0)))))
                       (setq inexact (logior rbit sticky)
-                            mag (+ q (ieee-inc rm sign (bit-at q 0) rbit sticky))))))
+                            mag (ieee-w (+ q (ieee-inc rm sign (bit-at q 0) rbit sticky)))))))
            (let ((v (if (= sign 1) (- mag) mag)))
              (cond ((< v lo) (if (= out 0) lo +fflag-invalid+))
                    ((> v hi) (if (= out 0) hi +fflag-invalid+))
@@ -587,12 +668,12 @@
 
 ;;; ---- comparisons, minimum and maximum ---------------------------------------------------
 
-(defun ieee-order (f x)
+(defieee ieee-order (f x)
   "an integer in the order of the non-NaN values X, -0 below +0"
   (let ((c (ieee-canon f x)))
     (if (= (ieee-sign f c) 1) (- -1 (ieee-magnitude f c)) (ieee-magnitude f c))))
 
-(defun ieee-cmp (f a b pred)
+(defieee ieee-cmp (f a b pred)
   "1 if A PRED B (0 =, 1 <, 2 <=, 3 unordered), else 0"
   (if (or (ieee-nan-p f a) (ieee-nan-p f b))
       (b2i (= pred 3))
@@ -604,7 +685,7 @@
           (2 (b2i (<= x y)))
           (t 0)))))
 
-(defun ieee-minmax (f a b max num out)
+(defieee ieee-minmax (f a b max num out)
   "IEEE 754-2019 minimum (MAX 0) or maximum (MAX 1), NaN-propagating
    (NUM 0), or IEEE 754-2008 minNum/maxNum (NUM 1): a quiet NaN gives the
    other operand, a signaling one a NaN. -0 is below +0 in both."
@@ -628,7 +709,8 @@
    call of the reference function REF on (FLOAT-DESC FMT) [RM] REF-ARGS (OUT 0)"
   `(defmacro ,name ,args
      ,doc
-     (list* ',ref (float-desc fmt) ,@(if (member 'rm args) '((rounding-form rm))) (list ,@ref-args 0))))
+     (list* (ieee-ref (float-wide-p fmt) ',ref) (float-desc fmt) ,@(if (member 'rm args) '((rounding-form rm)))
+            (list ,@ref-args 0))))
 
 (define-ieee-primitive fadd (fmt rm a b) "A + B, correctly rounded" ieee-add a b)
 (define-ieee-primitive fsub (fmt rm a b) "A - B, correctly rounded" ieee-sub a b)
@@ -657,24 +739,25 @@
    bits of precision has none (its exact product is wider than the sum keeps)"
   (when (> (second (float-format fmt)) 59)
     (error "ffma of ~S is not described: the exact product needs 2p bits" fmt))
-  `(ieee-fma ,(float-desc fmt) ,(rounding-form rm) ,a ,b ,c 0))
+  `(,(ieee-ref (float-wide-p fmt) 'ieee-fma) ,(float-desc fmt) ,(rounding-form rm) ,a ,b ,c 0))
 
 (defmacro fcvt (to-fmt from-fmt rm a)
   "A, a FROM-FMT value, converted to TO-FMT in RM"
-  `(ieee-cvt ,(float-desc to-fmt) ,(float-desc from-fmt) ,(rounding-form rm) ,a 0))
+  `(,(ieee-ref (or (float-wide-p to-fmt) (float-wide-p from-fmt)) 'ieee-cvt)
+    ,(float-desc to-fmt) ,(float-desc from-fmt) ,(rounding-form rm) ,a 0))
 
 ;; the quiet comparisons: 1 or 0
-(defmacro feq (fmt a b) "1 if A = B" `(ieee-cmp ,(float-desc fmt) ,a ,b 0))
-(defmacro flt (fmt a b) "1 if A < B" `(ieee-cmp ,(float-desc fmt) ,a ,b 1))
-(defmacro fle (fmt a b) "1 if A <= B" `(ieee-cmp ,(float-desc fmt) ,a ,b 2))
-(defmacro funord (fmt a b) "1 if A or B is a NaN" `(ieee-cmp ,(float-desc fmt) ,a ,b 3))
+(defmacro feq (fmt a b) "1 if A = B" `(,(ieee-ref (float-wide-p fmt) 'ieee-cmp) ,(float-desc fmt) ,a ,b 0))
+(defmacro flt (fmt a b) "1 if A < B" `(,(ieee-ref (float-wide-p fmt) 'ieee-cmp) ,(float-desc fmt) ,a ,b 1))
+(defmacro fle (fmt a b) "1 if A <= B" `(,(ieee-ref (float-wide-p fmt) 'ieee-cmp) ,(float-desc fmt) ,a ,b 2))
+(defmacro funord (fmt a b) "1 if A or B is a NaN" `(,(ieee-ref (float-wide-p fmt) 'ieee-cmp) ,(float-desc fmt) ,a ,b 3))
 
 (defmacro fcmp-signals (fmt pred a b)
   "1 if the signaling form of the comparison PRED (:eq :lt :le :unord) raises
    invalid on A and B: when either is a NaN"
   (unless (member pred '(:eq :lt :le :unord)) (error "~S is not a comparison" pred))
   (let ((f (float-desc fmt)))
-    `(b2i (or (ieee-nan-p ,f ,a) (ieee-nan-p ,f ,b)))))
+    `(b2i (or (,(ieee-ref (float-wide-p fmt) 'ieee-nan-p) ,f ,a) (,(ieee-ref (float-wide-p fmt) 'ieee-nan-p) ,f ,b)))))
 
 ;; sign-bit operations: exact, no exceptions, NaNs included. They expand to
 ;; the core bit vocabulary with the format's sign mask (a constant), so isel's
@@ -690,27 +773,29 @@
   `(logior (logand ,a ,(float-magnitude-mask fmt)) (logand ,b ,(float-sign-mask fmt))))
 
 ;; classification: booleans, and the sign bit
-(defmacro fnan-p (fmt a) `(ieee-nan-p ,(float-desc fmt) ,a))
-(defmacro fsnan-p (fmt a) `(ieee-snan-p ,(float-desc fmt) ,a))
-(defmacro finf-p (fmt a) `(ieee-inf-p ,(float-desc fmt) ,a))
-(defmacro fzero-p (fmt a) `(ieee-zero-p ,(float-desc fmt) ,a))
-(defmacro fsubnormal-p (fmt a) `(ieee-subnormal-p ,(float-desc fmt) ,a))
+(defmacro fnan-p (fmt a) `(,(ieee-ref (float-wide-p fmt) 'ieee-nan-p) ,(float-desc fmt) ,a))
+(defmacro fsnan-p (fmt a) `(,(ieee-ref (float-wide-p fmt) 'ieee-snan-p) ,(float-desc fmt) ,a))
+(defmacro finf-p (fmt a) `(,(ieee-ref (float-wide-p fmt) 'ieee-inf-p) ,(float-desc fmt) ,a))
+(defmacro fzero-p (fmt a) `(,(ieee-ref (float-wide-p fmt) 'ieee-zero-p) ,(float-desc fmt) ,a))
+(defmacro fsubnormal-p (fmt a) `(,(ieee-ref (float-wide-p fmt) 'ieee-subnormal-p) ,(float-desc fmt) ,a))
 (defmacro fsign (fmt a) `(bit-at ,a ,(float-sign-bit fmt)))  ; core's bit-at
 
 ;; the parts of a finite value: (-1)^sign * (fsig fmt a) * 2^(funit-exp fmt a),
 ;; and the value with its integer bit set where the exponent allows
-(defmacro fsig (fmt a) "the significand of the finite A, an integer" `(ieee-sig ,(float-desc fmt) ,a))
-(defmacro funit-exp (fmt a) "the exponent of the unit of A's significand (not shade.lisp's FEXP, e^A)" `(ieee-exp ,(float-desc fmt) ,a))
+(defmacro fsig (fmt a) "the significand of the finite A, an integer"
+  `(,(ieee-ref (float-wide-p fmt) 'ieee-sig) ,(float-desc fmt) ,a))
+(defmacro funit-exp (fmt a) "the exponent of the unit of A's significand (not shade.lisp's FEXP, e^A)"
+  `(,(ieee-ref (float-wide-p fmt) 'ieee-exp) ,(float-desc fmt) ,a))
 (defmacro fcanon (fmt a)
   "A, exact, normalized where its integer bit is stored (an unnormal); else A"
-  `(ieee-canon ,(float-desc fmt) ,a))
+  `(,(ieee-ref (float-wide-p fmt) 'ieee-canon) ,(float-desc fmt) ,a))
 
 (defmacro fquiet (fmt a) "the NaN A with its quiet bit set (payload kept)"
   `(logior ,a ,(ash 1 (1- (second (float-format fmt))))))
 (defmacro fdefault-nan (fmt) "the kit's quiet NaN: sign 0, the quiet bit only"
   (ieee-dnan (float-desc fmt)))
 (defmacro finfinity (fmt sign) "the infinity of the sign SIGN (0 or 1)"
-  `(ieee-inf ,(float-desc fmt) ,sign))
+  `(,(ieee-ref (float-wide-p fmt) 'ieee-inf) ,(float-desc fmt) ,sign))
 
 ;; flush to zero, the non-IEEE rules some ISAs apply: a subnormal input read
 ;; as a zero of its sign (DAZ), a subnormal result written as one (FTZ)
@@ -733,7 +818,8 @@
          (form (macroexpand-1 (cons op args))))
     (case op
       ((feq flt fle funord)
-       `(ieee-snan-flags ,(float-desc (first args)) ,(second args) ,(third args)))
+       `(,(ieee-ref (float-wide-p (first args)) 'ieee-snan-flags) ,(float-desc (first args)) ,(second args)
+         ,(third args)))
       ((fmin fmax fminnum fmaxnum fadd fsub fmul fdiv fsqrt ffma frem fround-int fcvt int-to-f fcvt-to-int
         fround-parts)
        (append (butlast form) (list out)))

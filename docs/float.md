@@ -58,6 +58,12 @@ prover) compares their rules, and the primitive means the same everywhere.
   and 53 bits in the extended exponent range, as the x87's precision
   control does. The unnormals and pseudo-NaNs, which the x87 refuses as
   operands, are the ISA's rule (`src/isa/x86/x87.lisp`).
+  `:ext144` is `:ext80`'s layout with a 128-bit significand (a sign, the
+  15-bit exponent, a stored integer bit, 127 fraction bits): 144 bits, so
+  its values and their exact intermediates are of ctil's 256-bit class. It
+  is no ISA's register: an ISA computes in it what its manual gives only an
+  accuracy for, then rounds once to its own format. Every primitive but
+  `ffma` takes it.
 * `rm`, the rounding mode, is a keyword or an expression of the state giving
   its code:
 
@@ -173,6 +179,17 @@ the flags with either tininess rule. The algorithms are those of the
 PowerPC soft float this replaces (`src/isa/ppc/sfp.lisp`), generalised to
 every format. ECL and `ctil --eval` run the reference, so they agree by
 construction.
+
+The reference functions come in two families (`defieee`): each as
+written, for the formats of at most 128 bits, and its wide twin
+(`ieee-add/w` ...), for `:ext144`, whose values and exact intermediates
+(the aligned sum at most 256 bits, the quotient and the root a bit at a
+time) are of ctil's 256-bit class. A primitive calls the family of its
+format. A function ctil keeps generic, past its constant specialisations,
+would otherwise give every format the 256-bit class of the one wide
+format: so the C of a narrow format is the same as before `:ext144` (the
+f32 and f64 program of `lower_fltdiff`, byte for byte but the line numbers
+of its checks).
 
 ## Lowering (ctil)
 
@@ -345,6 +362,14 @@ half a unit under a 30-bit value.
   conversions to and from f64 and f32, and from a 64-bit integer. Results
   and flags (tininess after rounding) must be equal; a NaN result is
   checked to be a NaN.
+
+* `core_x144diff` and `lower_x144diff`: `tests/core/x144diff.c` writes
+  random `:ext144` cases with GNU MPFR [MPFR] (denormals, pseudo-denormals,
+  unnormals, near overflow and underflow, cancellations, past 2^64), in four
+  modes: add, sub, mul, div, sqrt, rem, round to integer, the conversion
+  from `:ext80` and to `:ext80`, `:ext80/p53` and `:ext80/p24`, from a
+  64-bit integer and to a 32-bit one, the comparison; checked evaluated and
+  lowered (the 256-bit class).
 
 * `core_extdiff` and `lower_extdiff`: `tests/core/extdiff.c`, built with
   GNU MPFR [MPFR] where it is installed, writes random `:ext68k` cases
