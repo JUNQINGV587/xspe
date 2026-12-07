@@ -121,6 +121,7 @@
 ;;;                                   fails (HOST-DEV-ERRNO says why)
 ;;;   (host-dev-unmap map) (host-dev-map-write32 map off v) (host-dev-map-read32 map off)
 ;;;   (host-dev-map-addr map off n)   the address of N bytes of the map at OFF
+;;;   (host-dev-map-to-guest map off ea n)  N bytes of the map at OFF copied to guest memory at EA
 ;;;   (host-dev-errno) (host-dev-say-errno e)   the last error, its text (strerror) printed
 ;;;
 ;;; Evaluated (ctil --eval), the bodies below answer as a kernel would: DEV-REF-IOCTL, which a driver's host
@@ -179,6 +180,8 @@
 (defhost host-dev-map-addr ((map u32) (off u64) (n u64)) u64
   (declare (ignore n))
   (+ (ash map 32) off))
+(defhost host-dev-map-to-guest ((map u32) (off u64) (ea u32) (n u32)) nil
+  (let ((b (dev-ref-map-bytes map))) (dotimes (i n) (mem-write 8 (wrap 32 (+ ea i)) (aref b (+ off i))))) nil)
 (defhost host-dev-errno () s32 *dev-errno*)
 (defhost host-dev-say-errno ((e s32)) nil
   (format t "~A" (case e (2 "No such file or directory") (13 "Permission denied") (t "error"))) nil)

@@ -3566,3 +3566,12 @@ uint64_t CTIL_N(host_dev_map_addr)(uint32_t map, uint64_t off, uint64_t n)
 {
     return (uint64_t)(uintptr_t)dev_map_at(map, off, n);
 }
+
+void CTIL_N(host_dev_map_to_guest)(uint32_t map, uint64_t off, uint32_t ea, uint32_t n)
+{
+    if ((uint64_t)ea + n - 1 > (uint64_t)CTIL_MEM_TOP && n > 0) {
+        CTIL_N(trap)("a copy to guest memory past its top", "dev");
+        return;
+    }
+    memcpy(CTIL_MEM_PTR(ea), dev_map_at(map, off, n), n);
+}
