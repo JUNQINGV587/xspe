@@ -1648,7 +1648,12 @@
                         `(vmap 8 (lambda (i s) (wrap 8 (- i s))) ,iota (vsplat 8 ,n)))
                   ;; shift right by n bytes: ctrl[k] = wrap8(0x70 + k + n) (bit 7 set when k + n >= 16)
                   (cons (lambda (k v) (logand (+ #x70 k v) 255))
-                        `(vmap 8 (lambda (i s) (wrap 8 (+ i s))) ,iota70 (vsplat 8 ,n)))))
+                        `(vmap 8 (lambda (i s) (wrap 8 (+ i s))) ,iota70 (vsplat 8 ,n)))
+                  ;; the bytes reversed, then shifted left by n (a big-endian quadword at a byte offset, the
+                  ;; Cell's lvlx): ctrl[k] = wrap8(0x7F - k + n) (bit 7 set when k < n)
+                  (cons (lambda (k v) (logand (+ (- #x7F k) v) 255))
+                        `(vmap 8 (lambda (i s) (wrap 8 (+ i s))) ,(loop for k below 16 sum (ash (- #x7F k) (* 8 k)))
+                               (vsplat 8 ,n)))))
                (best nil) (best-plan nil))
           (dolist (gt (x86-gather-tiles) (values best best-plan))
             (dolist (cand candidates)
