@@ -316,10 +316,13 @@
         (setq *rec-held* (+ *rec-held* 1) *rec-blocks* (+ *rec-blocks* 1))
         slot)))
 
-(defun rec-translate-key (pc key)
+(defun rec-translate-key (pc key &optional (drop 1))
   "translate the block at guest address PC, in the guest's mode KEY (its
-   instruction set, its static state: rec-block-begin) -> its slot"
-  (declare (type u64 pc key))
+   instruction set, its static state: rec-block-begin) -> its slot. A block
+   that does not fit: with DROP 1 (one thread) every block is dropped and
+   it goes in; with 0 -> +rec-no-room+, for the caller to drop them under no
+   lock (rec-room: another thread may run blocks) and translate again"
+  (declare (type u64 pc key) (type u8 drop))
   (let ((n 0) (end nil) (at pc))
     (declare (type u32 n) (type u64 at))
     ;; pass 1: the block's extent and its register uses
@@ -370,7 +373,7 @@
       (rec-emit-end at n (rec-block-end-pc at))
       ;; one thread: a block that does not fit drops the others, and goes in
       (let ((slot (rec-commit-block key n entry mask)))
-        (if (= slot +rec-no-room+)
+        (if (and (= slot +rec-no-room+) (= drop 1))
             (progn (rec-reset-for (rec-full-cause *rec-pos* 0))
                    (rec-commit-block key n entry mask))
             slot)))))

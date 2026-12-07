@@ -34,6 +34,10 @@
   (declare (type mips cpu) (type u32 cpi) (ignore cpu cpi))
   *budget*)
 
+;; the RSP's thread (rspthr.lisp): none here, the RSP in step
+(defmacro rsp-sync () nil)
+(defmacro rsp-side-p () nil)
+
 (defun cpu-steps (cpu cpi)
   (declare (type mips cpu) (type u32 cpi) (ignore cpi))
   (vr4300-step cpu)

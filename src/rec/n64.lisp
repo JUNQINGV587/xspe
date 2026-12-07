@@ -155,7 +155,12 @@
    far before a written line, through its end, in KSEG0 and KSEG1; every
    block when the queue overflowed"
   (when (/= sys.n64::*code-overflow* 0)
+    ;; the RSP's thread out of its window (REC-STOP-WORLD, below)
+    (rec-stop-world)
+    (rec-lock)
     (rec-reset)
+    (host-rec-unlock)
+    (rec-resume-world)
     (dotimes (i 32768) (setf (aref sys.n64::*code-lines* i) 0))
     (setq sys.n64::*code-overflow* 0 sys.n64::*code-ndirty* 0 *rec-resets* (+ *rec-resets* 1)))
   (dotimes (k sys.n64::*code-ndirty*)
@@ -205,6 +210,8 @@
 ;; and fits in the budget, else one step
 (defun sys.n64::cpu-steps (cpu cpi)
   (declare (type isa.mips::mips cpu) (type u32 cpi))
+  ;; the drop the RSP's thread wanted, before anything else (REC-ROOM-WANTED)
+  (unless (= *rec-room-wanted* 0) (rec-room-wanted))
   (let ((pc (isa.mips::mips-pc cpu)))
     (progn
       (cond ((or (= *rec-enabled* 0) (/= (isa.mips::mips-bd cpu) 0) (= (rec-phys pc) #xFFFFFFFF)
@@ -230,6 +237,49 @@
                                   (+ n 2)))))))))
             (t (rec-run-blocks cpu (sys.n64::n64-budget cpu cpi)))))))
 
+;; The RSP's thread (src/sys/n64/rspthr.lisp, a run on host threads)
+;; translates and runs blocks of its own (n64x86.lisp) while this thread runs
+;; the VR4300's, in the same code region. A translation of either takes the
+;; translation lock (N64-REC-LOOKUP here, the RSP's lookup there), and every
+;; block is dropped only while the RSP's thread is out of its window:
+;; REC-STOP-WORLD is RSP-SYNC, which waits for the window's end, and a block
+;; the RSP's thread cannot fit drops nothing there: it asks this thread
+;; (*REC-ROOM-WANTED*), which drops them at its next step (CPU-STEPS). In step
+;; (--deterministic, a build without host threads) there is one thread and
+;; RSP-SYNC does nothing.
+(defun rec-stop-world () (sys.n64::rsp-sync) nil)
+(defun rec-resume-world () nil)
+
+(declaim (type u8 *rec-room-wanted*) (type u32 *rec-room-gen*))
+(defparameter *rec-room-wanted* 0 "why the RSP's thread wanted every block dropped (rec-full-cause), 0: it did not")
+(defparameter *rec-room-gen* 0 "the table's generation it found full")
+
+(defun rec-room-wanted ()
+  "the drop the RSP's thread wanted (above), on this thread: its window over first"
+  (let ((cause *rec-room-wanted*) (gen *rec-room-gen*))
+    (declare (type u8 cause) (type u32 gen))
+    (setq *rec-room-wanted* 0)
+    (rec-room gen cause))
+  nil)
+
+(defun n64-rec-lookup (pc)
+  "the slot of the VR4300's block at PC, translated if need be under the
+   translation lock; one that does not fit drops every block (rec-room,
+   the RSP's thread out of its window) and is translated again"
+  (declare (type u64 pc))
+  (let ((slot (rec-slot pc)) (key (wrap 64 (+ pc 1))))
+    (declare (type u32 slot) (type u64 key))
+    (if (= (host-rec-tag *rec-tag* slot) key)
+        slot
+        (loop
+          (rec-lock)
+          (let* ((s (rec-slot pc))
+                 (r (if (= (host-rec-tag *rec-tag* s) key) s (rec-translate-key pc pc 0)))
+                 (gen *rec-gen*) (cause *rec-room-cause*))
+            (declare (type u32 s r gen) (type u8 cause))
+            (host-rec-unlock)
+            (if (= r +rec-no-room+) (rec-room gen cause) (return r)))))))
+
 ;; Blocks one after the other, in one step of the run loop: as long as the
 ;; next block fits in what is left of BUDGET (nothing the CPU would see
 ;; happens before its end: N64-BUDGET) and the last one left nothing for
@@ -248,7 +298,7 @@
       (unless go (return))
       (setq go nil)
       (rec-code-check)
-      (let* ((pc (isa.mips::mips-pc cpu)) (slot (rec-lookup pc)) (len (aref *rec-len* slot)))
+      (let* ((pc (isa.mips::mips-pc cpu)) (slot (n64-rec-lookup pc)) (len (aref *rec-len* slot)))
         (when (and (> len 0) (<= len (- budget total)))
           (let ((n (progn (setq *rec-entered* (+ *rec-entered* 1))
                           (host-code-run (aref *rec-entry* slot) cpu))))
