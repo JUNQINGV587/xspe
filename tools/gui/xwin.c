@@ -84,7 +84,7 @@ Plat *plat_open(int *w, int *h, const char *title)
 	XSetClassHint(p->dpy, p->win, &ch);
 	XSizeHints sh = {0};
 	sh.flags = PMinSize;
-	sh.min_width = 760, sh.min_height = 520;
+	sh.min_width = 320, sh.min_height = 200; /* below 760x520 the small UI (gui.c) */
 	XSetWMNormalHints(p->dpy, p->win, &sh);
 	p->wm_delete = XInternAtom(p->dpy, "WM_DELETE_WINDOW", False);
 	XSetWMProtocols(p->dpy, p->win, &p->wm_delete, 1);

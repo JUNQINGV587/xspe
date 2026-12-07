@@ -145,7 +145,7 @@ gui --build MACHINE [MODE] [--src DIR] [--out DIR] [--jobs N] [--vk-limits spec|
 gui --list [--src DIR]                      the consoles and their modes
 gui --describe MACHINE [MODE] [--src DIR]   the Components pane as text
 gui --shot FILE.ppm [--tab welcome|kits|explore] [--angle RAD] [--machine M] [--mode M]
-    [--kit PATH] [--translate] [--log FILE] [--size WxH] [--vga]
+    [--kit PATH] [--translate] [--log FILE] [--size WxH] [--vga] [--popup]
 gui -P SCRIPT | -E COMMAND...               the build's own `cmake -P` and `cmake -E`
 ```
 
@@ -162,7 +162,8 @@ drawing code as the window. It has these options:
 - `--translate` presses Translate (on the kit given with `--kit`) and waits
   for the kit's answer.
 - `--vga` draws the DOS screen instead: 320x200, 8x8 letters, and the 256
-  colours the VGA shows. The letters are misc-fixed's 5x8 in 8x8 cells,
+  colours the VGA shows. `--popup` opens the tab's option menu (the small
+  UI's). The letters are misc-fixed's 5x8 in 8x8 cells,
   as a stand-in for the BIOS font that DOS uses.
 
 Convert the result with `pnmtopng`. `--configure-only` runs the CMake files
@@ -187,15 +188,24 @@ reads the input.
 
   The facts are in [DOSVGA] and are not checked yet.
 
-On the 320x200 screen the GUI uses a small layout:
+A screen smaller than 760x520 gets the small UI. That is DOS's 320x200,
+or an X11 window made that small: the choice follows the size, not the
+system. The small UI has the same three tabs, arranged in a different way:
 
+- Kit manager:
+  - The console is a Motif option menu. Pressing it pops its list up
+    over the page, and choosing a row (or pressing elsewhere, or Escape)
+    closes it.
+  - The modes and the Vulkan limits ("VK: spec / dev") share one row.
+  - Components and Log share one pane, and a switch above it chooses
+    which shows. Build switches to Log.
+  - Build, Stop and Clear log sit under the pane.
+- Compiler Explorer: the kit is an option menu too. The guest's assembly
+  and the host's run the page's full width, one above the other.
+- Welcome: the spacecraft beside the words, and the two folders under
+  them.
 - There is one font, 8x8, with no bold: the BIOS font as it is.
-- Shadows are 1 dot wide and scroll bars 9 dots.
-- Margins are a few dots.
-- The words are shorter (HLE, MLE, LLE; "Vulkan:").
-- The Mode frame has two rows.
-- Buttons are as wide as their labels.
-- Frame titles are cut at the frame's width.
+- Shadows are 1 dot wide and scroll bars 9 dots; margins are a few dots.
 
 The look is still Motif's. The palette holds these colours:
 
