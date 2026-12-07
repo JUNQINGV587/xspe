@@ -1186,13 +1186,17 @@ the groups whose search ends and proves.
 |---|---|
 | sample (isel_a64x86's before the recompiler) | LDR (64, unsigned offset and post-indexed), LDRB, LDRSW, STR (64 and 32), STRB, ADD (immediate, 64), ORR (shifted register, 64), MOVZ and MOVK (64), ANDS (shifted register, 64), CBZ (64), TBZ, B, B.cond, CSEL (64): 17 instructions, 37 variants |
 | integer | ADD, ADDS, SUB, SUBS (immediate; shifted register; extended register, but ADDS-32 and SUBS), AND, ANDS-32, ORR-32, EOR, BIC, BICS, ORN, EON (shifted register), MOVZ-32, MOVN, MOVK-32, BFM-32, EXTR, SDIV, UDIV, LSLV, LSRV, ASRV, RORV, ADC, ADCS, SBC, SBCS, CLS, CLZ, RBIT, REV-64, REV16, REV32, CSEL-32, CSINC, CSINV, CSNEG, CCMP, CCMN (register and immediate), ADR, ADRP: 88 instructions; the 64-bit sums of a shifted register proved at 20 times the prover's budget |
+| loads and stores | LDR, LDRB, LDRH, LDRSB, LDRSH, LDRSW in every addressing form (unsigned, unscaled and register offsets, pre and post-indexed, the literal), STR, STRB, STRH but of a register's offset, LDP, LDPSW, LDNP, PRFM: 71 instructions |
+| branches | BR, BLR, RET, BL, CBZ-32, CBNZ, TBNZ: 8 instructions |
 
 Not yet, each searched alone: the products (MADD, MSUB, SMADDL ...
 UMULH: their general variant is unknown to the prover at its budget, and
 MADD-64's and SMULH's proofs at 20 times it run out of memory), the
 logical immediates and UBFM-32, SBFM-32 (a variant the prover does not
 support), UBFM-64, SBFM-64, BFM-64 and REV-32 (no covering), ADDS-32 and SUBS of an extended register (their
-search fills ctil's cons container). A plan proved against an effect
+search fills ctil's cons container), the stores of a register's offset
+(no covering), STP and STNP (two stores: the front refuses an instruction
+whose second store would hide the first). A plan proved against an effect
 that is not the instruction's fails its samples, which run the semantics:
 `isel_a64x86` names every variant that fails one.
 
@@ -1201,7 +1205,9 @@ forward branches, each run whole, again through the cells its first run
 filled, and with small budgets, as x86-64 code: every run ends in the
 interpreter's state with as many instructions counted, a whole run's all
 in blocks; a thread's return to 0 stops `os-run` there, recompiled and
-interpreted; eight shifted sums and a BRK are one block.
+interpreted; eight shifted sums and a BRK are one block; calls and
+returns through registers (BLR, BL, RET, BR) end as the interpreter's,
+whole, linked and one instruction at a time.
 
 ## Next
 

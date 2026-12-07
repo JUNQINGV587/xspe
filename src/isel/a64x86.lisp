@@ -49,7 +49,34 @@
        isa.a64::csel-32 isa.a64::csinc-32 isa.a64::csinc-64 isa.a64::csinv-32 isa.a64::csinv-64 isa.a64::csneg-32
        isa.a64::csneg-64 isa.a64::ccmp-reg-32 isa.a64::ccmp-reg-64 isa.a64::ccmn-reg-32 isa.a64::ccmn-reg-64
        isa.a64::ccmp-imm-32 isa.a64::ccmp-imm-64 isa.a64::ccmn-imm-32 isa.a64::ccmn-imm-64
-       isa.a64::adr isa.a64::adrp))
+       isa.a64::adr isa.a64::adrp)
+      ;; the integer loads and stores: every size, sign and addressing form (unsigned and unscaled offsets,
+      ;; pre and post-indexed, a register's offset, the literal), the loading pairs and the prefetches; not
+      ;; yet the stores of a register's offset (no covering) and the storing pairs (two stores: the front
+      ;; refuses them)
+      (:loads-stores isa.a64::ldr-32-post isa.a64::ldr-32-pre isa.a64::ldr-32-uimm isa.a64::ldr-32-unscaled
+       isa.a64::ldr-32-reg isa.a64::ldr-64-pre isa.a64::ldr-64-unscaled isa.a64::ldr-64-reg
+       isa.a64::str-32-post isa.a64::str-32-pre isa.a64::str-32-unscaled isa.a64::str-64-post isa.a64::str-64-pre
+       isa.a64::str-64-unscaled
+       isa.a64::ldrb-post isa.a64::ldrb-pre isa.a64::ldrb-unscaled isa.a64::ldrb-reg isa.a64::ldrh-post
+       isa.a64::ldrh-pre isa.a64::ldrh-uimm isa.a64::ldrh-unscaled isa.a64::ldrh-reg
+       isa.a64::strb-post isa.a64::strb-pre isa.a64::strb-unscaled isa.a64::strh-post isa.a64::strh-pre
+       isa.a64::strh-uimm isa.a64::strh-unscaled
+       isa.a64::ldrsb-64-post isa.a64::ldrsb-64-pre isa.a64::ldrsb-64-uimm isa.a64::ldrsb-64-unscaled
+       isa.a64::ldrsb-64-reg isa.a64::ldrsb-32-post isa.a64::ldrsb-32-pre isa.a64::ldrsb-32-uimm
+       isa.a64::ldrsb-32-unscaled isa.a64::ldrsb-32-reg
+       isa.a64::ldrsh-64-post isa.a64::ldrsh-64-pre isa.a64::ldrsh-64-uimm isa.a64::ldrsh-64-unscaled
+       isa.a64::ldrsh-64-reg isa.a64::ldrsh-32-post isa.a64::ldrsh-32-pre isa.a64::ldrsh-32-uimm
+       isa.a64::ldrsh-32-unscaled isa.a64::ldrsh-32-reg
+       isa.a64::ldrsw-post isa.a64::ldrsw-pre isa.a64::ldrsw-unscaled isa.a64::ldrsw-reg
+       isa.a64::ldr-lit-32 isa.a64::ldr-lit-64 isa.a64::ldrsw-lit
+       isa.a64::ldp-32-post isa.a64::ldp-32-pre isa.a64::ldp-32-off isa.a64::ldp-64-post isa.a64::ldp-64-pre
+       isa.a64::ldp-64-off isa.a64::ldpsw-post isa.a64::ldpsw-pre isa.a64::ldpsw-off isa.a64::ldnp-32 isa.a64::ldnp-64
+       isa.a64::prfm-imm isa.a64::prfm-reg isa.a64::prfm-lit)
+      ;; the branches: to a register (BR, BLR, RET), the call (BL), and the tests of a register the sample
+      ;; has not (CBZ-32, CBNZ, TBNZ)
+      (:branches isa.a64::br isa.a64::blr isa.a64::ret isa.a64::bl isa.a64::cbz-32 isa.a64::cbnz-32
+       isa.a64::cbnz-64 isa.a64::tbnz))
     "(group name ...) ...: the A64 instructions the recompiler takes plans for")
 
   (defun a64-x86-names ()

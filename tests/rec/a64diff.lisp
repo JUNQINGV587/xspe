@@ -6,17 +6,24 @@
 ;;
 ;; The programs: the instructions with plans (REC-COVERED-NAMES), forward
 ;; branches of 1 to 4 words (B, B.cond, BL, CBZ, CBNZ, TBZ, TBNZ), and others
-;; the blocks call the interpreter for; the loads and stores at X28 (unsigned
-;; offsets) or X27 (post-indexed), which hold the data's address and which no
-;; instruction writes but the post-indexed X27; random register fields (31,
+;; the blocks call the interpreter for; the loads and stores at X28 (unsigned,
+;; unscaled, signed offsets; X25, a small index no instruction writes, as a
+;; register's offset) or X27 (pre and post-indexed, by small amounts upward),
+;; which hold the data's address and which no instruction writes but those
+;; that write X27 back, so every store stays in the data; the literal loads
+;; read the code around the program; random register fields (31,
 ;; the zero register or the SP, among them, and equal fields), random
 ;; immediates, random flags. Each program ends with a BRK, which stops both
 ;; runs with the pc on it. Each runs whole, again through the cells its
 ;; first run filled (linked blocks), and with a budget that cuts blocks.
 (in-package :rec)
 
-(defconstant +org+ #x8000000 "the code's address")
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defconstant +org+ #x8000000 "the code's address"))
 (defconstant +data+ #x9000000 "the data's address (X28, X27)")
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defconstant +index+ 25 "the register a register's offset is in: a small one no instruction writes"))
+(defconstant +data-words+ 4096 "the data's words: 16 KiB, past the most X27 moves up in a program")
 (defconstant +nrandom+ 40)
 (defconstant +rlen+ 48)
 (defconstant +none+ #xFFFFFFFFFFFFFFFF "no stop address")
@@ -32,7 +39,7 @@
   ;; interpreted in the blocks (no plan yet): integers, loads and stores
   (defparameter *other-names*
     '("ADDS-ADDSUB-EXT-32" "SUBS-ADDSUB-EXT-64" "MADD-64" "SMULH" "UBFM-64" "SBFM-32" "REV-32"
-      "LDR-32-UIMM" "LDRH-UIMM" "STRH-UIMM" "STR-64-UNSCALED"))
+      "STR-64-REG" "STRB-REG" "STP-64-OFF" "STP-32-PRE"))
 
   (defun a64-names ()
     "the instructions of straight code: those that branch or raise (A64-ENDS-BLOCK-P) only as the
@@ -40,18 +47,22 @@
     (remove-if (lambda (n) (a64-ends-block-p (find-insn 'isa.a64::a64 (intern n :isa.a64))))
                (append (mapcar #'symbol-name (rec-covered-names)) *other-names*)))
 
-  (defparameter *dest-regs* '(0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 29 30 31)
-    "the registers an instruction may write: all but X27 and X28, the data's bases")
+  (defparameter *dest-regs* '(0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 26 29 30 31)
+    "the registers an instruction may write: all but X27 and X28, the data's bases, and X25, an index")
 
   (defun field-value (insn n w)
     "a random value of field N (W bits) of INSN"
     (let* ((name (symbol-name (insn-name insn)))
-           (post (search "-POST" name))
-           (mem (or post (search "-UIMM" name) (search "-UNSCALED" name))))
-      (cond ((and mem (string= n "RN")) (if post 27 28))
+           (back (or (search "-POST" name) (search "-PRE" name)))
+           (mem (or back (search "-UIMM" name) (search "-UNSCALED" name) (search "-REG" name) (search "-OFF" name)
+                    (search "LDNP" name) (search "STNP" name))))
+      (cond ((and mem (string= n "RN")) (if back 27 28))
+            ((and mem (string= n "RM")) +index+)
+            ((and mem (string= n "OPTION")) (nth (lcg 4) '(2 3 6 7)))
             ((and mem (string= n "IMM12")) (lcg 64))
             ((and mem (string= n "IMM9")) (lcg 32))
-            ((member n '("RD" "RT") :test #'string=) (nth (lcg (length *dest-regs*)) *dest-regs*))
+            ((and mem (string= n "IMM7")) (lcg 16))
+            ((member n '("RD" "RT" "RT2") :test #'string=) (nth (lcg (length *dest-regs*)) *dest-regs*))
             ((member n '("RN" "RM" "RA") :test #'string=) (if (= (lcg 6) 0) 31 (lcg 31)))
             ;; no encoding a decode makes undefined (int.lisp, move.lisp): no ROR of an arithmetic
             ;; shift, no shift of 32 or more in a 32-bit form, no bitfield of the other width, no
@@ -70,7 +81,7 @@
              (loop for (f nil w) in (insn-fields insn)
                    append (list (intern (symbol-name f) :keyword) (field-value insn (symbol-name f) w))))))
 
-  (defparameter *branch-names* '("B-UNCOND" "B-COND" "BL" "CBZ-64" "CBNZ-64" "TBZ" "TBNZ"))
+  (defparameter *branch-names* '("B-UNCOND" "B-COND" "BL" "CBZ-64" "CBZ-32" "CBNZ-64" "CBNZ-32" "TBZ" "TBNZ"))
 
   (defun random-branch ()
     "a forward branch 1 to 4 words past the next one"
@@ -127,11 +138,12 @@
   "the state program K starts from, and its data"
   (declare (type isa.a64::a64 cpu) (type u32 k))
   (dotimes (i 32) (setf (aref (isa.a64::a64-x cpu) i) (aref *init* (+ (* 33 k) i))))
+  (setf (aref (isa.a64::a64-x cpu) +index+) (* 8 (logand (aref *init* (+ (* 33 k) +index+)) 31)))
   (setf (aref (isa.a64::a64-x cpu) 27) +data+ (aref (isa.a64::a64-x cpu) 28) +data+
         (isa.a64::a64-nzcv cpu) (logand (aref *init* (+ (* 33 k) 32)) 15)
         (isa.a64::a64-pc cpu) +org+ (isa.a64::a64-npc cpu) +org+ (isa.a64::a64-exc cpu) 0
         (isa.a64::a64-excl-on cpu) 0)
-  (dotimes (i 1024) (host-wmem-write32 (+ +data+ (* 4 i)) (wrap 32 (* (+ i 1) #x9E3779B9)))))
+  (dotimes (i +data-words+) (host-wmem-write32 (+ +data+ (* 4 i)) (wrap 32 (* (+ i 1) #x9E3779B9)))))
 
 (defun mix (h x)
   (declare (type u64 h x))
@@ -147,7 +159,7 @@
     (setq h (mix h (isa.a64::a64-npc cpu)))
     (setq h (mix h (isa.a64::a64-exc cpu)))
     (setq h (mix h (isa.a64::a64-excl-on cpu)))
-    (dotimes (i 1024) (setq h (mix h (host-wmem-read32 (+ +data+ (* 4 i))))))
+    (dotimes (i +data-words+) (setq h (mix h (host-wmem-read32 (+ +data+ (* 4 i))))))
     h))
 
 (defun same-p (a b)
@@ -234,11 +246,65 @@
     (host-write-udec (- (rec-entered) entered)) (host-write-string " time(s)")
     (host-newline)))
 
+;; Calls and returns through registers: BLR to a routine that sets X2 and returns, BL to one that adds 1
+;; and returns, BR to the end's BRK; twelve instructions with X2 8 at the end, interpreted and recompiled
+;; (whole, again through linked blocks, and one instruction at a time)
+(defmacro define-calls ()
+  (let ((org +org+))
+    (flet ((w (name &rest fields) (apply #'isa-encode 'isa.a64::a64 name fields)))
+      `(progn
+         (declaim (type (simple-array u32 (14)) *calls*))
+         (defparameter *calls*
+           (make-array 14 :element-type '(unsigned-byte 32)
+                       :initial-contents
+                       ',(list (w 'isa.a64::movz-64 :rd 1 :imm16 (ldb (byte 16 0) (+ org #x24)) :hw 0)
+                               (w 'isa.a64::movk-64 :rd 1 :imm16 (ldb (byte 16 16) (+ org #x24)) :hw 1)
+                               (w 'isa.a64::blr :rn 1)
+                               (w 'isa.a64::bl :imm26 8)
+                               (w 'isa.a64::movz-64 :rd 3 :imm16 (ldb (byte 16 0) (+ org #x34)) :hw 0)
+                               (w 'isa.a64::movk-64 :rd 3 :imm16 (ldb (byte 16 16) (+ org #x34)) :hw 1)
+                               (w 'isa.a64::br :rn 3)
+                               (w 'isa.a64::brk :imm16 1)
+                               (w 'isa.a64::brk :imm16 2)
+                               (w 'isa.a64::movz-64 :rd 2 :imm16 7 :hw 0)
+                               (w 'isa.a64::ret :rn 30)
+                               (w 'isa.a64::add-addsub-imm-64 :rd 2 :rn 2 :imm12 1 :sh 0)
+                               (w 'isa.a64::ret :rn 30)
+                               (w 'isa.a64::brk :imm16 0))))))))
+
+(define-calls)
+
+(defun calls-one (budget)
+  (declare (type u32 budget))
+  (let ((na 0) (nb 0))
+    (declare (type u32 na nb))
+    (init *a* 0)
+    (setq na (a64-run *a* +none+ 100))
+    (init *b* 0)
+    (loop
+      (when (or (/= (isa.a64::a64-exc *b*) 0) (>= nb 100)) (return))
+      (setq nb (+ nb (rec-run *b* +none+ budget))))
+    (host-write-string "calls and returns, budget ") (host-write-dec budget) (host-write-string ": ")
+    (host-write-dec na) (host-write-string " run, x2 ") (host-write-dec (aref (isa.a64::a64-x *a*) 2))
+    (host-write-string ", stops at word ") (host-write-dec (floor (- (isa.a64::a64-pc *a*) +org+) 4))
+    (if (and (= na nb) (same-p *a* *b*))
+        (host-write-string " same")
+        (progn (host-write-string " DIFFER: rec ") (host-write-dec nb) (host-write-string " run")))
+    (host-newline)))
+
+(defun calls ()
+  (rec-reset)
+  (dotimes (i 14) (host-wmem-write32 (+ +org+ (* 4 i)) (aref *calls* i)))
+  (calls-one 100)
+  (calls-one 100)
+  (calls-one 1))
+
 (define-entry main "main" ()
   (host-wmem-reserve 39)
   (ret0-one 0)
   (ret0-one 1)
   (one-block)
+  (calls)
   (dotimes (k +nprogs+)
     (rec-reset)
     (load-program k)
