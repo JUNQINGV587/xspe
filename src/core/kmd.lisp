@@ -96,3 +96,89 @@
 
 (defmacro kmd-sizeof (struct) (second (kmd-struct struct)))
 (defmacro kmd-off (struct field) (first (kmd-field struct field)))
+
+;;; ---- drm.h: the structs of every DRM driver ([MESAFD], [MESAINTEL]: include/drm-uapi/drm.h, MIT) ------
+
+;; the driver's name (to find a driver's node among /dev/dri/renderD*), a buffer's end
+(defkmd-struct drm_version (version_major :int) (version_minor :int) (version_patchlevel :int) (name_len :size)
+  (name :ptr) (date_len :size) (date :ptr) (desc_len :size) (desc :ptr))
+(defkmd-struct drm_gem_close (handle :u32) (pad :u32))
+
+;;; ---- a device node's driver: the unix resolute's primitives -------------------------------------------
+;;;
+;;; A GPU host with no library between (src/isa/i915/drm.lisp) reaches the kernel's driver through these and
+;;; no more: open, ioctl and mmap, over a block of bytes the resolute owns, the argument block
+;;; (tools/ctil/resolute/unix/unix.c):
+;;;
+;;;   (host-dev-open path n)          open PATH (PATH and N in decimal when N >= 0): an fd, or -errno
+;;;   (host-dev-close fd)
+;;;   (host-dev-ioctl fd request)     ioctl(FD, REQUEST, the block): 0, or -errno
+;;;   (host-dev-arg-clear) (host-dev-arg-set32 off v) (host-dev-arg-set64 off v)
+;;;   (host-dev-arg-get32 off) (host-dev-arg-get64 off)
+;;;   (host-dev-arg-addr off)         the block's address plus OFF (a pointer an argument struct holds)
+;;;   (host-dev-arg-is off text)      1 when the bytes at OFF are TEXT's and a 0
+;;;   (host-dev-map fd offset size)   mmap(FD, OFFSET, SIZE) read-write shared: a map number from 1, 0 when it
+;;;                                   fails (HOST-DEV-ERRNO says why)
+;;;   (host-dev-unmap map) (host-dev-map-write32 map off v) (host-dev-map-read32 map off)
+;;;   (host-dev-map-addr map off n)   the address of N bytes of the map at OFF
+;;;   (host-dev-errno) (host-dev-say-errno e)   the last error, its text (strerror) printed
+;;;
+;;; Evaluated (ctil --eval), the bodies below answer as a kernel would: DEV-REF-IOCTL, which a driver's host
+;;; defines again (the kernel it describes), answers each ioctl on the block *KMD-ARG*; a map is a byte
+;;; array of *KMD-MAPS*. With no driver's kernel defined, every open answers ENOENT (2).
+
+(defvar *dev-arg* (make-array 4096 :element-type '(unsigned-byte 8) :initial-element 0)
+  "the reference argument block")
+(defvar *dev-errno* 0)
+(defvar *dev-maps* nil "the reference's maps, the last made first: ((number offset . byte-array) ...)")
+(defparameter +dev-arg-base+ #x7f0000000000 "the reference block's address")
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun dev-ref-get (off bytes)
+    "the reference block's little-endian value of BYTES at OFF"
+    (let ((v 0)) (dotimes (i bytes v) (setq v (logior v (ash (aref *dev-arg* (+ off i)) (* 8 i)))))))
+  (defun dev-ref-set (off bytes v)
+    (dotimes (i bytes) (setf (aref *dev-arg* (+ off i)) (ldb (byte 8 (* 8 i)) v))))
+  (defun dev-ref-map-bytes (map)
+    (or (cddr (assoc map *dev-maps*)) (error "the reference has no map ~D" map))))
+
+(defun dev-ref-open (path n)
+  "the reference kernel's open: an fd, or -errno (no driver's kernel: ENOENT)"
+  (declare (ignore path n))
+  (setq *dev-errno* 2)
+  -2)
+
+(defun dev-ref-ioctl (fd request)
+  "the reference kernel's ioctl: no driver's kernel here"
+  (error "the reference kernel has no driver for ioctl ~8,'0X on fd ~D" request fd))
+
+(defhost host-dev-open ((path string) (n s32)) s32 (dev-ref-open path n))
+(defhost host-dev-close ((fd s32)) nil (declare (ignore fd)) nil)
+(defhost host-dev-ioctl ((fd s32) (request u64)) s32 (dev-ref-ioctl fd request))
+(defhost host-dev-arg-clear () nil (fill *dev-arg* 0) nil)
+(defhost host-dev-arg-set32 ((off u32) (v u32)) nil (dev-ref-set off 4 v) nil)
+(defhost host-dev-arg-set64 ((off u32) (v u64)) nil (dev-ref-set off 8 v) nil)
+(defhost host-dev-arg-get32 ((off u32)) u32 (dev-ref-get off 4))
+(defhost host-dev-arg-get64 ((off u32)) u64 (dev-ref-get off 8))
+(defhost host-dev-arg-addr ((off u32)) u64 (+ +dev-arg-base+ off))
+(defhost host-dev-arg-is ((off u32) (text string)) u32
+  (if (and (every (lambda (c k) (= (char-code c) (aref *dev-arg* (+ off k)))) text
+                  (loop for k below (length text) collect k))
+           (= (aref *dev-arg* (+ off (length text))) 0))
+      1 0))
+(defhost host-dev-map ((fd s32) (offset u64) (size u64)) u32
+  (declare (ignore fd))
+  (let ((n (1+ (length *dev-maps*))))
+    (push (list* n offset (make-array size :element-type '(unsigned-byte 8) :initial-element 0)) *dev-maps*)
+    n))
+(defhost host-dev-unmap ((map u32)) nil (declare (ignore map)) nil)
+(defhost host-dev-map-write32 ((map u32) (off u64) (v u32)) nil
+  (let ((b (dev-ref-map-bytes map))) (dotimes (i 4) (setf (aref b (+ off i)) (ldb (byte 8 (* 8 i)) v)))) nil)
+(defhost host-dev-map-read32 ((map u32) (off u64)) u32
+  (let ((b (dev-ref-map-bytes map)) (v 0)) (dotimes (i 4 v) (setq v (logior v (ash (aref b (+ off i)) (* 8 i)))))))
+(defhost host-dev-map-addr ((map u32) (off u64) (n u64)) u64
+  (declare (ignore n))
+  (+ (ash map 32) off))
+(defhost host-dev-errno () s32 *dev-errno*)
+(defhost host-dev-say-errno ((e s32)) nil
+  (format t "~A" (case e (2 "No such file or directory") (13 "Permission denied") (t "error"))) nil)

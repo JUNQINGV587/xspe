@@ -126,6 +126,12 @@
     ;; a kernel driver's ioctl argument structs and request numbers (kmd.lisp)
     #:defkmd-struct #:*kmd-structs* #:kmd-struct #:kmd-field #:kmd-layout #:kmd-type-size #:kmd-type-align #:kmd-ioc
     #:kmd-sizeof #:kmd-off
+    ;; a device node's driver: the unix resolute's primitives, the reference kernel's block (kmd.lisp)
+    #:host-dev-open #:host-dev-close #:host-dev-ioctl #:host-dev-arg-clear #:host-dev-arg-set32 #:host-dev-arg-set64
+    #:host-dev-arg-get32 #:host-dev-arg-get64 #:host-dev-arg-addr #:host-dev-arg-is #:host-dev-map #:host-dev-unmap
+    #:host-dev-map-write32 #:host-dev-map-read32 #:host-dev-map-addr #:host-dev-errno #:host-dev-say-errno
+    #:*dev-arg* #:*dev-errno* #:*dev-maps* #:+dev-arg-base+ #:dev-ref-get #:dev-ref-set #:dev-ref-map-bytes
+    #:dev-ref-open #:dev-ref-ioctl
     ;; host facts for code that writes machine code (native.lisp)
     #:slot-offset #:entry-address
     ;; declared call effects and side-effect metadata (call.lisp)

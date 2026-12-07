@@ -22,11 +22,7 @@
 
 ;;; ---- argument structs -------------------------------------------------------------------------------
 
-;; drm.h: the driver's name (to find i915's node among /dev/dri/renderD*), a buffer's end. The same two
-;; structs as src/isa/adreno/kmd.lisp's: the registry keeps one of each name.
-(defkmd-struct drm_version (version_major :int) (version_minor :int) (version_patchlevel :int) (name_len :size)
-  (name :ptr) (date_len :size) (date :ptr) (desc_len :size) (desc :ptr))
-(defkmd-struct drm_gem_close (handle :u32) (pad :u32))
+;; drm.h's drm_version and drm_gem_close are core's (src/core/kmd.lisp), shared with src/isa/adreno.
 
 ;; i915_drm.h
 (defkmd-struct drm_i915_getparam (param :s32) (value :ptr))

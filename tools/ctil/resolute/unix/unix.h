@@ -924,4 +924,31 @@ CTIL_RMW_FN(64, uint64_t, int64_t, CTIL_WMEM_LE64)
 /* the 16 bytes at EA, 16-aligned, the low doubleword first: a compare-and-swap, -> what they held (unix.c) */
 CTIL_N(u128) CTIL_N(host_wmem_cmpxchg128)(uint64_t ea, CTIL_N(u128) v, CTIL_N(u128) c);
 
+/* a device node's driver (src/core/kmd.lisp's defhosts): open, ioctl and mmap, over an argument block this file
+ * owns, so that a GPU host talks to the kernel's driver with no library between (src/isa/i915/drm.lisp) */
+/* open PATH (followed by N in decimal when N >= 0) read-write, close-on-exec: an fd, or -errno */
+int32_t CTIL_N(host_dev_open)(const char *path, int32_t n);
+void CTIL_N(host_dev_close)(int32_t fd);
+/* ioctl(FD, REQUEST, the argument block): 0, or -errno (EINTR and EAGAIN retried) */
+int32_t CTIL_N(host_dev_ioctl)(int32_t fd, uint64_t request);
+/* the argument block (4 KiB): cleared, written, read little-endian at a byte offset; its address plus OFF */
+void CTIL_N(host_dev_arg_clear)(void);
+void CTIL_N(host_dev_arg_set32)(uint32_t off, uint32_t v);
+void CTIL_N(host_dev_arg_set64)(uint32_t off, uint64_t v);
+uint32_t CTIL_N(host_dev_arg_get32)(uint32_t off);
+uint64_t CTIL_N(host_dev_arg_get64)(uint32_t off);
+uint64_t CTIL_N(host_dev_arg_addr)(uint32_t off);
+/* 1 when the block holds TEXT and a 0 at OFF */
+uint32_t CTIL_N(host_dev_arg_is)(uint32_t off, const char *text);
+/* mmap(FD, OFFSET, SIZE), read-write, shared: a map number from 1, 0 when it fails (see _errno) */
+uint32_t CTIL_N(host_dev_map)(int32_t fd, uint64_t offset, uint64_t size);
+void CTIL_N(host_dev_unmap)(uint32_t map);
+void CTIL_N(host_dev_map_write32)(uint32_t map, uint64_t off, uint32_t v);
+uint32_t CTIL_N(host_dev_map_read32)(uint32_t map, uint64_t off);
+/* the map's address plus OFF, N bytes on from it inside the map (a picture read in place), else a trap */
+uint64_t CTIL_N(host_dev_map_addr)(uint32_t map, uint64_t off, uint64_t n);
+/* the last failure's errno, and an errno's text printed (strerror) */
+int32_t CTIL_N(host_dev_errno)(void);
+void CTIL_N(host_dev_say_errno)(int32_t e);
+
 #endif

@@ -32,10 +32,7 @@
 
 ;;; ---- argument structs (core's DEFKMD-STRUCT, src/core/kmd.lisp) ------------------------------------
 
-;; msm DRM (include/drm-uapi/msm_drm.h, drm.h)
-(defkmd-struct drm_version (version_major :int) (version_minor :int) (version_patchlevel :int) (name_len :size)
-  (name :ptr) (date_len :size) (date :ptr) (desc_len :size) (desc :ptr))
-(defkmd-struct drm_gem_close (handle :u32) (pad :u32))
+;; msm DRM (include/drm-uapi/msm_drm.h; drm.h's drm_version and drm_gem_close are core's, src/core/kmd.lisp)
 (defkmd-struct drm_msm_timespec (tv_sec :s64) (tv_nsec :s64))
 (defkmd-struct drm_msm_param (pipe :u32) (param :u32) (value :u64) (len :u32) (pad :u32))
 (defkmd-struct drm_msm_gem_new (size :u64) (flags :u32) (handle :u32))

@@ -24,6 +24,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #if defined(__linux__)
@@ -3424,4 +3425,144 @@ void CTIL_N(host_wait_run)(uint64_t ns, uint8_t way, uint32_t mhz)
 	(void)late;
 	sleep_ns(ns);
 #endif
+}
+
+/* ---- a device node's driver: open, ioctl, mmap over the argument block (unix.h) ------------------------- */
+
+#define DEV_ARG_BYTES 4096
+#define DEV_MAPS 32
+
+/* aligned for every struct an ioctl takes (their widest member is 8 bytes) */
+static union {
+    unsigned char b[DEV_ARG_BYTES];
+    uint64_t align;
+} dev_block;
+static int dev_last_errno;
+static struct {
+    void *p;
+    uint64_t size;
+} dev_maps[DEV_MAPS];
+
+static unsigned char *dev_arg_at(uint32_t off, uint32_t bytes)
+{
+    if (off > DEV_ARG_BYTES || bytes > DEV_ARG_BYTES - off) {
+        CTIL_N(trap)("an argument block access past its 4096 bytes", "dev");
+        return dev_block.b;
+    }
+    return dev_block.b + off;
+}
+
+void CTIL_N(host_dev_arg_clear)(void) { memset(dev_block.b, 0, DEV_ARG_BYTES); }
+void CTIL_N(host_dev_arg_set32)(uint32_t off, uint32_t v) { memcpy(dev_arg_at(off, 4), &v, 4); }
+void CTIL_N(host_dev_arg_set64)(uint32_t off, uint64_t v) { memcpy(dev_arg_at(off, 8), &v, 8); }
+
+uint32_t CTIL_N(host_dev_arg_get32)(uint32_t off)
+{
+    uint32_t v;
+    memcpy(&v, dev_arg_at(off, 4), 4);
+    return v;
+}
+
+uint64_t CTIL_N(host_dev_arg_get64)(uint32_t off)
+{
+    uint64_t v;
+    memcpy(&v, dev_arg_at(off, 8), 8);
+    return v;
+}
+
+uint64_t CTIL_N(host_dev_arg_addr)(uint32_t off) { return (uint64_t)(uintptr_t)dev_arg_at(off, 0); }
+
+uint32_t CTIL_N(host_dev_arg_is)(uint32_t off, const char *text)
+{
+    size_t n = strlen(text);
+    unsigned char *p = dev_arg_at(off, (uint32_t)n + 1);
+    return memcmp(p, text, n) == 0 && p[n] == 0;
+}
+
+int32_t CTIL_N(host_dev_errno)(void) { return dev_last_errno; }
+void CTIL_N(host_dev_say_errno)(int32_t e) { CTIL_N(host_write_string)(strerror(e)); }
+
+int32_t CTIL_N(host_dev_open)(const char *path, int32_t n)
+{
+    char name[256];
+    int fd;
+    if (n >= 0)
+        snprintf(name, sizeof name, "%s%d", path, (int)n);
+    else
+        snprintf(name, sizeof name, "%s", path);
+    fd = open(name, O_RDWR);
+    if (fd < 0) {
+        dev_last_errno = errno;
+        return -errno;
+    }
+    fcntl(fd, F_SETFD, FD_CLOEXEC);
+    return fd;
+}
+
+void CTIL_N(host_dev_close)(int32_t fd) { close(fd); }
+
+int32_t CTIL_N(host_dev_ioctl)(int32_t fd, uint64_t request)
+{
+    int rc;
+    do
+        rc = ioctl(fd, (unsigned long)request, dev_block.b);
+    while (rc == -1 && (errno == EINTR || errno == EAGAIN));
+    if (rc == -1) {
+        dev_last_errno = errno;
+        return -errno;
+    }
+    return 0;
+}
+
+uint32_t CTIL_N(host_dev_map)(int32_t fd, uint64_t offset, uint64_t size)
+{
+    for (uint32_t i = 0; i < DEV_MAPS; i++)
+        if (!dev_maps[i].p) {
+            void *p = mmap(NULL, (size_t)size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, (off_t)offset);
+            if (p == MAP_FAILED) {
+                dev_last_errno = errno;
+                return 0;
+            }
+            dev_maps[i].p = p;
+            dev_maps[i].size = size;
+            return i + 1;
+        }
+    dev_last_errno = ENOMEM;
+    return 0;
+}
+
+static unsigned char *dev_map_at(uint32_t map, uint64_t off, uint64_t n)
+{
+    static uint64_t none[2];
+    if (map < 1 || map > DEV_MAPS || !dev_maps[map - 1].p || off > dev_maps[map - 1].size ||
+        dev_maps[map - 1].size - off < n) {
+        CTIL_N(trap)("a map access outside its mapping", "dev");
+        return (unsigned char *)none;
+    }
+    return (unsigned char *)dev_maps[map - 1].p + off;
+}
+
+void CTIL_N(host_dev_unmap)(uint32_t map)
+{
+    if (map >= 1 && map <= DEV_MAPS && dev_maps[map - 1].p) {
+        munmap(dev_maps[map - 1].p, (size_t)dev_maps[map - 1].size);
+        dev_maps[map - 1].p = NULL;
+    }
+}
+
+void CTIL_N(host_dev_map_write32)(uint32_t map, uint64_t off, uint32_t v)
+{
+    CTIL_CHECK(off % 4 == 0, "a map access not 4-aligned", "dev");
+    *(volatile uint32_t *)dev_map_at(map, off, 4) = v;
+}
+
+uint32_t CTIL_N(host_dev_map_read32)(uint32_t map, uint64_t off)
+{
+    CTIL_CHECK(off % 4 == 0, "a map access not 4-aligned", "dev");
+    return *(volatile uint32_t *)dev_map_at(map, off, 4);
+}
+
+uint64_t CTIL_N(host_dev_map_addr)(uint32_t map, uint64_t off, uint64_t n)
+{
+    return (uint64_t)(uintptr_t)dev_map_at(map, off, n);
 }
