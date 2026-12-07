@@ -11,7 +11,7 @@
 ;;;; halves and the updated register) takes them, a block that needs four
 ;;;; keeps two guest halves in them (emit.lisp, rec-choose-hot). SETcc
 ;;;; writes only EAX ECX EDX EBX, which have a byte form (emit.lisp,
-;;;; rec-temp-byte). EAX ECX EDX are what a cdecl call may clobber. The
+;;;; rec-setcc). EAX ECX EDX are what a cdecl call may clobber. The
 ;;;; SPU's map (spui386m.lisp) shares the temporaries.
 ;;;;
 ;;;; There is no membase: guest memory is one displacement, the host
