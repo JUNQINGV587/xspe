@@ -914,6 +914,65 @@
          (when (and (eq (car expr) 'wrap) (eql (second expr) 128) (consp (third expr))
                     (eq (car (third expr)) 'lognot) (= (length (third expr)) 2))
            (push `(logxor ,(second (third expr)) ,(1- (ash 1 128))) out))
+         ;; a lane map that only moves whole lanes (each lane a register's lane at an index its own index
+         ;; computes, chosen by tests of that index: VMX's merges) moves bytes: byte j of element l (the
+         ;; index vector numbers elements from the top, as big-endian lanes) is byte j of the lane it
+         ;; reads, that lane's little-endian byte n - 1 - j, so the map at 8 bits is a byte gather (PSHUFB).
+         ;; A lane may be the low bits of a wider lane (VMX's packs modulo), the lane of the map's width at
+         ;; the index scaled; that index is read modulo the wider lanes' count, so that it stays in the
+         ;; register in the lanes the other branch takes (it is in range where it is read)
+         (let ((p (vmap-parts expr)))
+           (when (and p (member (first p) '(8 16 32 64)) (= (length (second p)) 1) (= (length (fourth p)) 1)
+                      (eql (first (fourth p)) (let ((k (floor 128 (first p))))
+                                                (loop for i below k sum (ash (- k 1 i) (* (first p) i))))))
+             (let* ((w (first p)) (n (floor w 8)) (l (first (second p)))
+                    (lane (if (= n 1) l `(ash ,l ,(- (1- (integer-length n)))))) (ok t) (wider nil))
+               (labels ((leaf (x)
+                          ;; (wrap w (lane-le W R E)), W a multiple of w; (lane-le w R E) too
+                          (let ((y (if (and (consp x) (eq (car x) 'wrap) (eql (second x) w)) (third x) x)))
+                            (and (consp y) (eq (car y) 'lane-le) (integerp (second y)) (= (length y) 4)
+                                 (= (mod (second y) w) 0) (or (eql (second y) w) (not (eq y x)))
+                                 (not (mentions-p (third y) (list l))) y)))
+                        (walk (x)
+                          (cond ((leaf x)
+                                 (let* ((y (leaf x)) (big (second y)) (e (subst lane l (fourth y)))
+                                        (ew (if (= big w) e
+                                                (progn (setq wider t)
+                                                       `(* ,(floor big w) (logand ,e ,(1- (floor 128 big))))))))
+                                   `(wrap 8 (lane-le 8 ,(third y)
+                                                     ,(if (= n 1) ew `(+ (* ,n ,ew) (- ,(1- n) (logand ,l ,(1- n)))))))))
+                                ((and (consp x) (eq (car x) 'if) (= (length x) 4))
+                                 (list 'if (subst lane l (second x)) (walk (third x)) (walk (fourth x))))
+                                (t (setq ok nil) x))))
+                 (let ((body (walk (third p))))
+                   ;; a map of bytes that reads only bytes is already that gather
+                   (when (and ok (or (> w 8) wider))
+                     (push (simp `(vmap 8 (lambda (,l) ,body) ,(loop for i below 16 sum (ash (- 15 i) (* 8 i)))))
+                           out)))))))
+         ;; a lane map of narrower lanes sign-extended (VMX's unpacks) is the map of bytes that puts each
+         ;; narrow lane at the top of its lane, then each lane shifted down arithmetically by the difference
+         ;; (PSHUFB, then PSRAW or PSRAD): byte j < nv of element l (big-endian numbering, as the index
+         ;; vector's) is the narrow element's byte j, its lane's little-endian byte nv - 1 - j; the rest 0
+         ;; (the index read modulo nv there, so that it stays in the register in every lane)
+         (let ((p (vmap-parts expr)))
+           (when (and p (member (first p) '(16 32)) (= (length (second p)) 1) (= (length (fourth p)) 1)
+                      (eql (first (fourth p)) (let ((k (floor 128 (first p))))
+                                                (loop for i below k sum (ash (- k 1 i) (* (first p) i))))))
+             (let* ((w (first p)) (l (first (second p))) (body (third p))
+                    (inner (if (and (consp body) (eq (car body) 'wrap) (eql (second body) w)) (third body) body)))
+               (when (and (consp inner) (eq (car inner) 'sext) (integerp (second inner)) (< (second inner) w)
+                          (member (second inner) '(8 16))
+                          (consp (third inner)) (eq (car (third inner)) 'lane-le)
+                          (eql (second (third inner)) (second inner)) (= (length (third inner)) 4)
+                          (not (mentions-p (third (third inner)) (list l))))
+                 (let* ((v (second inner)) (r (third (third inner))) (e (fourth (third inner)))
+                        (n (floor w 8)) (nv (floor v 8))
+                        (elem `(ash ,l ,(- (1- (integer-length n))))) (j `(logand ,l ,(1- n)))
+                        (bytes `(vmap 8 (lambda (,l) (if (< ,j ,nv)
+                                                         (wrap 8 (lane-le 8 ,r (+ (* ,nv ,(subst elem l e)) (- ,(1- nv) (logand ,j ,(1- nv))))))
+                                                         0))
+                                      ,(loop for i below 16 sum (ash (- 15 i) (* 8 i))))))
+                   (push (simp `(vmap ,w (lambda (,l) (wrap ,w (ash (sext ,w ,l) ,(- (- w v))))) ,bytes)) out))))))
          ;; lift static immediates inside a vmap into splatted 128-bit vector operands
          (when (and (eq (car expr) 'vmap) *field-widths*
                     (let ((p (vmap-parts expr)))

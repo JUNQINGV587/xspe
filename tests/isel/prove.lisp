@@ -138,6 +138,32 @@
                                 (logand (sext 64 (:reg a)) (1- (ash 1 (bit-field (:reg b) 0 7)))))
                             0))
                   '(b2i (/= (logand (:reg a) (- (wrap 64 (ash 1 (bit-field (:reg b) 0 6))) 1)) 0))))
+;; a map of whole lanes as the map of their bytes (tile.lisp, VOCABULARY-ALTERNATIVES): VMX's halfword merge
+(let* ((idx16 (loop for i below 8 sum (ash (- 7 i) (* 16 i))))
+       (merge (lambda (hi) `(vmap 16 (lambda (l) (if (evenp l) (wrap 16 (lane-le 16 x (- ,hi (ash l -1))))
+                                                     (wrap 16 (lane-le 16 y (- ,hi (ash l -1))))))
+                                  ,idx16)))
+       (bytes (find-if (lambda (a) (and (consp a) (eq (car a) 'vmap) (eql (second a) 8)))
+                       (vocabulary-alternatives (funcall merge 7) :v128))))
+  (show "a merge of halfwords = the merge of their bytes"
+        (prove-same (funcall merge 7) bytes :fields '((x . 128) (y . 128))))
+  (show "  the low halves' merge (false)"
+        (prove-same (funcall merge 3) bytes :fields '((x . 128) (y . 128)))))
+;; VMX's pack modulo (the low halves of the halfwords), and its unpack of the high bytes sign-extended, as bytes
+(let* ((idx8 (loop for i below 16 sum (ash (- 15 i) (* 8 i))))
+       (idx16 (loop for i below 8 sum (ash (- 7 i) (* 16 i))))
+       (pack `(vmap 8 (lambda (l) (if (< l 8) (wrap 8 (lane-le 16 x (- 7 l))) (wrap 8 (lane-le 16 y (- 7 (- l 8))))))
+                    ,idx8))
+       (unpack `(vmap 16 (lambda (l) (wrap 16 (sext 8 (lane-le 8 x (- 15 l))))) ,idx16))
+       (alt (lambda (e w) (find-if (lambda (a) (and (consp a) (eq (car a) 'vmap) (eql (second a) w)))
+                                   (vocabulary-alternatives e :v128)))))
+  (show "a pack of halfwords' low bytes = the gather of those bytes"
+        (prove-same pack (funcall alt pack 8) :fields '((x . 128) (y . 128))))
+  (show "an unpack of high bytes sign-extended = their bytes at each halfword's top, shifted down"
+        (prove-same unpack (funcall alt unpack 16) :fields '((x . 128))))
+  (show "  zero-extended (false)"
+        (prove-same `(vmap 16 (lambda (l) (wrap 16 (lane-le 8 x (- 15 l)))) ,idx16) (funcall alt unpack 16)
+                    :fields '((x . 128)))))
 (show "a register's complement = its exclusive or with all ones"
       (prove-same '(wrap 128 (lognot (logior x y))) `(logxor (logior x y) ,(1- (ash 1 128))) :fields '((x . 128) (y . 128))))
 (show "  with all ones but the top bit (false)"
