@@ -381,6 +381,8 @@ bisl [1503] when (not (/= (logand rb 48) 0))
   (gpr-then (+ (* 4 rt) 2)):
   (gpr-then (+ (* 4 rt) 3)):
   (slot npc 32): (%1 and.r/m32.imm32 (reg (+ (* 4 ra) 3)) 262140)
+iret [501] when (not (/= (logand rb 48) 0))
+  (slot npc 32): (%1 and.r/m32.imm32 (slot srr0) 262140)
 biz [2505] when (not (/= (logand rb 48) 0))
   (slot npc 32): (%1 and.r/m32.imm32 (reg (+ (* 4 ra) 3)) 262140) (%2 (cc cmp.r/m32.imm32 cmove.r32.r/m32) (reg (+ (* 4 rt) 3)) 0 %1 (wrap 18 (+ pc 4)))
 binz [2505] when (not (/= (logand rb 48) 0))
@@ -394,8 +396,8 @@ mfspr [501]
   (gpr-then (+ (* 4 rt) 1)):
   (gpr-then (+ (* 4 rt) 2)):
   (gpr-then (+ (* 4 rt) 3)):
-spu: 120 instructions whose writes split, 85 covered
-not covered: sfx cgx bgx mpyh mpys clz cntb xswd absdb avgb shl shli roth rothi rotm rotmi rotma rotmah rotmai rotmahi ceqb ceqbi cgtb cgtbi clgtb clgtbi fceq fcgt fcmeq fcmgt cflts cfltu dftsv fesd iret
+spu: 123 instructions whose writes split, 86 covered
+not covered: sfx cgx bgx mpyh mpys clz cntb xswd absdb avgb gb gbh gbb shl shli roth rothi rotm rotmi rotma rotmah rotmai rotmahi ceqb ceqbi cgtb cgtbi clgtb clgtbi fceq fcgt fcmeq fcmgt cflts cfltu dftsv fesd
 a: proved
 ah: proved
 ai: proved
@@ -476,10 +478,12 @@ brhz: proved
 brhnz: proved
 bi: proved
 bisl: proved
+iret: unsupported "a state slot of unknown width: (:SLOT SRR0)"
 biz: proved
 binz: proved
 bihz: proved
 bihnz: proved
 mfspr: proved
-spu -> i386 (i686), words: 85 coverings, 84 proved, 0 refuted, 1 unknown, 0 unsupported
+spu -> i386 (i686), words: 86 coverings, 84 proved, 0 refuted, 1 unknown, 1 unsupported
 forms of the plans: add.r/m32.imm32 add.r/m32.r32 and.r/m32.imm32 and.r/m32.r32 bswap.r32 bt.r/m32.imm8 cmova.r32.r/m32 cmove.r32.r/m32 cmovg.r32.r/m32 cmovne.r32.r/m32 cmp.r/m16.imm16 cmp.r/m16.r16 cmp.r/m32.imm32 cmp.r/m32.r32 imul.r32.r/m32 imul.r32.r/m32.imm32 mov.r32.imm32 mov.r32.r/m32 movsx.r32.r/m16 movsx.r32.r/m8 movzx.r32.r/m16 movzx.r32.r/m8 neg.r/m32 not.r/m32 or.r/m32.imm32 or.r/m32.r32 rol.r/m32.cl rol.r/m32.imm8 sal.r/m32.cl sal.r/m32.imm8 setae.r/m8 setb.r/m8 shr.r/m32.cl shr.r/m32.imm8 sub.r/m32.r32 xor.r/m32.imm32 xor.r/m32.r32
+[exit 0]
