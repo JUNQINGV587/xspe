@@ -1485,11 +1485,16 @@ binary(int64_t op, uint32_t ta, uint32_t tb, int d, uint32_t ra, uint32_t rb)
 	return tu;
 }
 
-/* the bytes a value of type t takes in the area of variable arguments: a
- * multiple of 8 */
+static uint32_t argpromote(uint32_t t);
+
+/* the bytes an argument of type t takes in the area of variable arguments,
+ * after the default promotions (an array or a string literal is its
+ * address): a multiple of 8 */
 static uint32_t
 va_slot(uint32_t t)
 {
+	if (!isagg(t))
+		t = argpromote(t);
 	return (objsize(t, "a variable argument") + 7) / 8 * 8;
 }
 

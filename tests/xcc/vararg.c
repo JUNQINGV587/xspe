@@ -4,6 +4,7 @@
  * parameters. check(k) is one answer each (tests/xcc/run.lisp, driver.c). */
 #include <stdarg.h>
 #include <stdint.h>
+#include <string.h>
 
 struct pair {
 	int32_t x, y;
@@ -93,7 +94,25 @@ eleven(struct pair a, int b, int c, int d, int e, int f, int g, int h, int i,
 	return r;
 }
 
-const int ncheck = 12;
+/* a string literal and an array as variable arguments: each one address,
+ * one slot, whatever its size */
+static int64_t
+after_strings(int n, ...)
+{
+	va_list ap;
+	const char *s;
+	const int32_t *a;
+	int64_t r;
+
+	va_start(ap, n);
+	s = va_arg(ap, const char *);
+	a = va_arg(ap, const int32_t *);
+	r = (int64_t)strlen(s) * 1000 + a[2] * 10 + va_arg(ap, int);
+	va_end(ap);
+	return r;
+}
+
+const int ncheck = 13;
 
 uint64_t
 check(int k)
@@ -114,6 +133,7 @@ check(int k)
 	case 9: { struct pair r = eleven(p, 1, 2, 3, 4, 5, 6, 7, 8, q, 10); return (uint64_t)(r.x * 1000 + r.y); }
 	case 10: eleven(p, 1, 2, 3, 4, 5, 6, 7, 8, q, 10); return (uint64_t)(q.x * 10 + p.x);
 	case 11: return (uint64_t)(sum(2, sum(2, 5, 6), sum(1, 7)) + ten(1, 1, 1, 1, 1, 1, 1, 1, 1, sum(1, 2)));
+	case 12: { int32_t arr[5] = {1, 2, 3, 4, 5}; return (uint64_t)after_strings(0, "a string longer than eight", arr, 7); }
 	}
 	return 0;
 }
