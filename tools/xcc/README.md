@@ -64,8 +64,10 @@ GCC 15.2 for those targets on the same file. Those of `aarch64-aapcs` and
 `xcc --bitcode FILE.c` prints the words, one a line, with its address and
 its mnemonic, then the data and the names that are not `static`.
 `xcc --lisp -o OUT FILE.c` writes the same words as a Lisp file for the
-tests of `src/isa/cbc`. `--base` gives the address of the first word
-(`0x10000`). The image is the code, then the data.
+tests of `src/isa/cbc`; with `--image BIN` the words go to the file BIN, 8
+bytes each, little-endian, and the Lisp file names it (a large program:
+`tests/xcc/runfile.lisp` reads it at run time). `--base` gives the address
+of the first word (`0x10000`). The image is the code, then the data.
 
 The convention is `lower.c`'s. The ISA knows only `r254`.
 

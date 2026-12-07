@@ -59,31 +59,41 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
     # the same files built by the C compiler of the build with driver.c, on
     # an x86-64 build machine (whose ABI is the target's)
     # a file named libc/F is xcc's C library's tools/xcc/libc/F, lowered with
-    # the program; the native build takes the host's C library instead
+    # the program; the native build takes the host's C library instead.
+    # XCC_ONLY: no native build (the program calls the bitcode's own sys)
     macro(xcc_program name)
         set(cc_srcs)
         set(cc_lib)
+        set(cc_native ON)
         foreach(f ${ARGN})
-            if(f MATCHES "^libc/")
+            if(f STREQUAL "XCC_ONLY")
+                set(cc_native OFF)
+            elseif(f MATCHES "^libc/")
                 list(APPEND cc_lib ${PROJECT_SOURCE_DIR}/tools/xcc/${f})
             else()
                 list(APPEND cc_srcs ${cc_t}/${f})
             endif()
         endforeach()
         set(cc_image ${CMAKE_CURRENT_BINARY_DIR}/xcc_${name}.lisp)
-        add_custom_command(OUTPUT ${cc_image}
-            COMMAND xcc --lisp -o ${cc_image} ${cc_srcs} ${cc_lib}
+        add_custom_command(OUTPUT ${cc_image} ${CMAKE_CURRENT_BINARY_DIR}/xcc_${name}.bin
+            COMMAND xcc --lisp -o ${cc_image} --image ${CMAKE_CURRENT_BINARY_DIR}/xcc_${name}.bin
+                ${cc_srcs} ${cc_lib}
             DEPENDS xcc ${cc_srcs} ${cc_lib}
             COMMENT "xcc: tests/xcc ${ARGN} as bitcode"
             VERBATIM)
         list(APPEND cc_images ${cc_image})
-        xspe_eval_test(xcc_${name} ${XSPE_CORE} ${XSPE_CBC} ${cc_image} ${cc_t}/run.lisp)
-        if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
+        # lowered to C by ctil and run, the words read from their file: the
+        # evaluator runs the bitcode at some 20,000 instructions a second,
+        # which the library's tests outgrow
+        xspe_lower_run(xcc_${name} xcc_${name} ${XSPE_CORE} ${XSPE_CBC}
+            ${PROJECT_SOURCE_DIR}/src/lib/package.lisp ${PROJECT_SOURCE_DIR}/src/lib/hosts.lisp
+            ${cc_image} ${cc_t}/runfile.lisp NO_ECL)
+        if(cc_native AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
             add_executable(xcc_${name}_cc ${cc_t}/driver.c ${cc_srcs})
             target_compile_options(xcc_${name}_cc PRIVATE -w)
             add_test(NAME xcc_${name}_cc
-                COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:xcc_${name}_cc> -DMODE= -DINPUT=
-                    -DEXPECTED=${XSPE_GOLDEN_DIR}/xcc_${name}.out -P ${PROJECT_SOURCE_DIR}/tests/golden.cmake)
+                COMMAND ${CMAKE_COMMAND} -DPROG=$<TARGET_FILE:xcc_${name}_cc>
+                    -DEXPECTED=${XSPE_GOLDEN_DIR}/xcc_${name}.out -P ${cc_t}/native.cmake)
             set_tests_properties(xcc_${name}_cc PROPERTIES LABELS golden)
         endif()
     endmacro()

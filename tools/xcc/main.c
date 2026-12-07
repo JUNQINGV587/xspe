@@ -7,7 +7,9 @@
  *                                   the bitcode, a word a line, then the data
  *   xcc [-t TARGET] [--base ADDRESS] --lisp [-o OUT] FILE.c...
  *                                   the same words as a Lisp file for the
- *                                   tests of src/isa/cbc
+ *                                   tests of src/isa/cbc; with --image BIN
+ *                                   the words go to BIN, which the Lisp file
+ *                                   names
  *                                   --frame with either: each object in the
  *                                   frame, none in a register
  *                                   -k with either: every function and object
@@ -158,6 +160,27 @@ static int frame_only;
 /* -k: every refusal, no words */
 static int keep_going;
 
+/* --image FILE: the words in FILE, 8 bytes each, little-endian; the Lisp
+ * file then names FILE instead of holding them */
+static const char *image_file;
+
+static int
+write_image(const struct cc_image *img)
+{
+	FILE *fp = fopen(image_file, "wb");
+	uint32_t i;
+	int k, ok = fp != NULL;
+
+	for (i = 0; ok && i < img->nword; i++)
+		for (k = 0; ok && k < 8; k++)
+			ok = putc((int)(img->word[i] >> (8 * k) & 0xFF), fp) != EOF;
+	if (fp == NULL || fclose(fp) == EOF || !ok) {
+		fprintf(stderr, "xcc: cannot write %s\n", image_file);
+		return 0;
+	}
+	return 1;
+}
+
 static int
 code(struct cf_unit **u, uint32_t nu, const struct cc_target *tg, uint64_t base,
     int lisp, const char *to)
@@ -174,7 +197,23 @@ code(struct cf_unit **u, uint32_t nu, const struct cc_target *tg, uint64_t base,
 		fprintf(stderr, "%s\n", sb_str(&err));
 		return !i;
 	}
-	if (lisp) {
+	if (lisp && image_file) {
+		const char *c;
+
+		if (!write_image(&img))
+			return 1;
+		/* the path as bytes stored by a macro: no string at run time */
+		sb_printf(&out, ";;;; made by xcc --lisp --image from %s: do not edit\n"
+		    "(in-package :isa.cbc)\n(defconstant +cc-base+ #x%llX)\n"
+		    "(defconstant +cc-words+ %u)\n"
+		    "(defmacro cc-store-image-path (at)\n"
+		    "  \"the image file's path stored at AT, its bytes -> its length\"\n"
+		    "  `(progn\n", file, (unsigned long long)base, img.nword);
+		for (c = image_file; *c; c++)
+			sb_printf(&out, "     (cbc-store 8 (+ ,at %d) %d)\n", (int)(c - image_file),
+			    (unsigned char)*c);
+		sb_printf(&out, "     %d))\n", (int)strlen(image_file));
+	} else if (lisp) {
 		sb_printf(&out, ";;;; made by xcc --lisp from %s: do not edit\n"
 		    "(in-package :isa.cbc)\n(defconstant +cc-base+ #x%llX)\n"
 		    "(defconstant +cc-words+ %u)\n(defparameter *cc-image*\n"
@@ -186,6 +225,8 @@ code(struct cf_unit **u, uint32_t nu, const struct cc_target *tg, uint64_t base,
 		sb_printf(&out, ")\n           +cc-base+)\n          'vector))\n"
 		    "(declaim (type (simple-array (unsigned-byte 64) (%u)) *cc-image*))\n",
 		    img.nword);
+	}
+	if (lisp) {
 		for (i = 0; i < img.nsym; i++) {
 			sb_puts(&out, "(defconstant ");
 			lisp_name(&out, img.sym[i].name);
@@ -217,7 +258,7 @@ usage(void)
 {
 	fprintf(stderr, "usage: xcc [-t TARGET] [-D NAME[=VALUE]] [-I DIR] --tree FILE.c\n"
 	    "       xcc [-t TARGET] [-D NAME[=VALUE]] [-I DIR] [--base ADDRESS] [--frame] [-k]\n"
-	    "           --bitcode|--lisp [-o OUT] FILE.c...\n"
+	    "           --bitcode|--lisp [-o OUT] [--image BIN] FILE.c...\n"
 	    "       xcc --targets\n");
 	return 2;
 }
@@ -268,6 +309,8 @@ main(int argc, char **argv)
 			keep_going = 1;
 		} else if (strcmp(argv[a], "--lisp") == 0) {
 			want_code = 2;
+		} else if (strcmp(argv[a], "--image") == 0 && a + 1 < argc) {
+			image_file = argv[++a];
 		} else if (strcmp(argv[a], "-o") == 0 && a + 1 < argc) {
 			to = argv[++a];
 		} else if (strcmp(argv[a], "--base") == 0 && a + 1 < argc) {
