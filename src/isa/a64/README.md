@@ -154,7 +154,7 @@ steps them in turn and sets their inputs:
 | `a64-irq`, `a64-fiq`, `a64-serror`, `a64-virq`, `a64-vfiq` | the inputs, levels (1 asserted), routed by SCR_EL3 and HCR_EL2 |
 | `a64-wait`, `a64-event` | 1 in WFI, 2 in WFE (a step does nothing until an interrupt pends, or for WFE the event register); the event register, which another core's SEV sets |
 | `a64-send-event` | notinline: SEV's message to the other cores (nothing by default) |
-| `a64-counter` | notinline: the system counter (CNTPCT_EL0), the machine's |
+| `a64-counter` | notinline: the system counter (CNTPCT_EL0), the machine's (Horizon's kernel: the virtual clock's) |
 | `a64-timer-lines` | the timers' outputs: bit 0 CNTPS (PPI 29), 1 CNTP (30), 2 CNTV (27), 3 CNTHP (26) |
 | `a64-bus-read8`..`64` (pa ns), `a64-bus-write8`..`64` (pa ns v) | notinline: every physical access, fetches and table walks too, with its NS attribute (0 Secure) |
 | `a64-excl-global` (cpu pa ns size store) | notinline: the global exclusive monitor; 1 (pass) by default |

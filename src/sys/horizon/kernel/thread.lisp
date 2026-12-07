@@ -707,6 +707,15 @@
            rc-ok)
           (t (thread-context slot out-context)))))
 
+;; CNTPCT_EL0 and CNTVCT_EL0: the virtual clock at the counter's rate. On the
+;; deterministic scheduler a sleep jumps that clock to its deadline, and the
+;; host's counter does not move, so a count of a sleep must come from it. On
+;; host threads the virtual clock is the host's, and so is the counter
+(defun a64-counter (cpu)
+  "the system counter: the host's on host threads, else the virtual clock's"
+  (declare (type a64 cpu) (ignore cpu))
+  (if (sched-host-mode-p) (host-a64-counter +a64-cntfrq+) (clock-ticks +a64-cntfrq+)))
+
 ;; svcGetSystemTick: CNTPCT_EL0, the system counter at 19.2 MHz (ScarletNX's guest_ticks)
 (defsvc get-system-tick
   (a64-counter cpu))

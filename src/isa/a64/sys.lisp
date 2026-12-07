@@ -49,10 +49,10 @@
 (defhost host-a64-counter ((hz (unsigned-byte 32))) (unsigned-byte 64)
   (setq *reference-a64-counter* (wrap 64 (+ *reference-a64-counter* 1))))
 
-(when-a64-has (:el3) (declaim (notinline a64-counter)))
+(declaim (notinline a64-counter))
 (defun a64-counter (cpu)
-  "CNTPCT_EL0 for CPU: the host's counter; a machine may redefine it (in the a57 model it is
-   declared notinline: the machine's, at its system counter's rate)"
+  "CNTPCT_EL0 for CPU: the host's counter. Declared notinline: a machine may redefine it (the
+   a57 model's machine, at its system counter's rate; Horizon's kernel, on its virtual clock)"
   (declare (type a64 cpu) (ignore cpu))
   (host-a64-counter +a64-cntfrq+))
 
