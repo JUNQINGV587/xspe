@@ -1957,7 +1957,9 @@ they belong to.
 - **[MPFR]** The GNU MPFR library, version 4.2.2 (`/usr/local`, FreeBSD
   package), https://www.mpfr.org: correctly rounded arbitrary precision.
   tests/core/extdiff.c takes the 680x0 extended format's reference values
-  from it.
+  from it; tests/core/x144diff.c those of :ext144, and
+  tests/isa/i386/x87trans.c those of the x87's transcendental instructions
+  (MPFR 4.2.2 on Gentoo Linux as well).
 - **[QEMU-M68K]** QEMU, version 11.1.90, commit
   `6883fb508cb7a93e2e7b44c0582bfd9fc2196d4d` (~/QEMU): `target/m68k`
   (cpu.c sets `floatx80_pseudo_denormal_valid` and
@@ -3688,6 +3690,25 @@ code is never translated or copied. Cite the file and the commit.
   Linux 6.18.60, Ryzen 5 7500F) by `tools/vkcost`, 2026-12-05, five runs:
   the navi22 cost model's Vulkan rows (`tools/vkcost/results/amd/rdna2/navi22/73df-c5/radv/v1`,
   its `report.md`).
+- **[X87HOST]** The x87's transcendental instructions (FSIN, FCOS, FSINCOS,
+  FPTAN, FPATAN, F2XM1, FYL2X, FYL2XP1) measured against MPFR [MPFR] on an
+  Intel Core i3-7020U (Gentoo Linux), 2026-12-07, 300 random operands per
+  instruction, rounding control and precision control: the precision
+  control changes no result; 94% to 99% of the results are the correctly
+  rounded value of the operand reduced by the nearest multiple of pi/2 of
+  the 66-bit Pi C90FDAA22168C234CH * 2^-66 (two operands of a dump
+  matched it within 0.23 and 0.19 ulp where the true pi is 1785 and 5984
+  ulps away), the rest one unit in the last place from it; the 3624 cases
+  of i386_x87diff made on it (seed 7) all agree with the description, the
+  transcendental results within one unit. On the core: every computed
+  result sets PE, also an exact one (log2 8 = 3, F2XM1 of 1); a special
+  result (a zero, an infinity, FYL2X's log2 1) does not;
+  F2XM1 of a finite |x| > 1 gives x with PE, of -infinity -1 and of
+  +infinity +infinity, both without PE; FYL2XP1 of x <= -1 gives x with
+  PE, of -infinity the indefinite with IE, of any other x out of its range
+  y log2(1 + x); FSIN, FCOS and FPATAN of an operand under about 2^-64
+  give the operand (or 1) with PE in every rounding control, not its
+  neighbour toward zero.
 - **[PS3CON]** Measured on a PS3 console, system software 4.92 with
   PS3HEN, 2026-12-04, by homebrew built with PSL1GHT (ps3dev's nightly of
   2026-11-16), each launched from the home menu. The main thread's stack

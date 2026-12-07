@@ -92,9 +92,21 @@ emitter of that build can write it (tests `i386_model_*`, `i386_refuse`).
   (`x87.lisp`, `x87f.lisp`, written from the FPU pages; sdmgen still reads
   these rows as "MMX and x87 are not modelled"), FBLD and FBSTP among them.
   Test `i386_x87diff` runs each against the host's x87. FSIN, FCOS, FSINCOS,
-  FPTAN, FPATAN, F2XM1, FYL2X and FYL2XP1 are refused by name (`:unread`):
-  their accuracy is Vol. 1's, which needs a float of about 128 bits that
-  core has not. Open: FNSTENV's instruction and data pointers read 0;
+  FPTAN, FPATAN, F2XM1, FYL2X and FYL2XP1, whose pages give a result only
+  within an accuracy, are computed in core's `:ext144` (a 128-bit
+  significand, `src/core/fwide.lisp`, to about 2^-120) and rounded once in
+  RC: the correctly rounded result of the x87's own reduction (the 66-bit
+  Pi), which `i386_x87trans` checks against GNU MPFR, evaluated and as C.
+  `i386_x87diff` takes their results within one unit in the last place of
+  the host's (an Intel core's are not correctly rounded in 1% to 6% of
+  them, [X87HOST]) and never draws an operand whose result the page leaves
+  undefined; what the pages are silent on is an Intel core's
+  ([X87HOST], `i386_x87edge`): F2XM1 of |x| > 1 gives x, FYL2XP1 of
+  x <= -1 gives x, every computed result is inexact. Only a console can say
+  whether a Pentium III does the same, and which of the reduction's
+  quadrants or octants it rounds by near a multiple of pi/4 (the two agree
+  but in the last bit there, and the Intel core follows neither in all
+  cases). Open: FNSTENV's instruction and data pointers read 0;
   FISTTP is SSE3's (absent on the Pentium III); MXCSR_MASK of FXSAVE is not
   checked against a Pentium III.
 * MMX: `mmx.lisp`, MMn on the x87's registers (state.lisp's view `mm`,

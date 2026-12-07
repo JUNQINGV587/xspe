@@ -458,3 +458,201 @@
                    (declare (type (unsigned-byte 128) qq r))
                    (x87-pack (if (= r 0) (ash sa 79) (fround-parts :ext80 :rne sa (- ea n) r))
                              (logior de +x87-c2+))))))))))
+
+;;; ---- the transcendental instructions -----------------------------------------------------
+;;;
+;;; FSIN, FCOS, FSINCOS, FPTAN, FPATAN, F2XM1, FYL2X and FYL2XP1 ([SDM]: their Operation, results tables
+;;; and exceptions). The pages give each result only as an approximation; Vol. 1's bound is less than
+;;; 1 ulp to nearest *(unverified: the kit pins Vol. 2)*. The function is computed in :ext144 (core's
+;;; fwide.lisp, to about 2^-120) and rounded once to 64 bits in RC: the result an exact computation
+;;; would give, within that bound. The precision control does not apply ([X87HOST]: every PC gives the
+;;; same, as for each instruction but FADD, FSUB, FMUL, FDIV, FSQRT). What an Intel core does where the
+;;; pages are silent ([X87HOST]), taken as the Pentium III's *(unverified: only a console can say)*:
+;;; * the trigonometric operand is reduced by multiples of pi/2 with the 66-bit Pi of the constants
+;;;   (C90FDAA22168C234CH * 2^-66, X87-CONSTANT's): the remainder exact, then the functions of it with
+;;;   pi exact, so a result near a zero of the function carries the error the pages warn about;
+;;; * every result the instructions compute is inexact (PE), also one that is exact (log2 8 = 3); a
+;;;   special result (a zero, an infinity, FYL2X's log2 1) is not;
+;;; * F2XM1 of a finite |x| > 1 ("undefined") gives x, PE; FYL2XP1 of x <= -1 gives x, PE, and of any
+;;;   other x out of its range y log2(1 + x).
+;;; A result is the same integer as an arithmetic one (value, flags); C2 (bit 10 of the flags) is the
+;;; trigonometric operand out of range (|x| >= 2^63), whose result is the operand.
+
+;; the 66-bit Pi as an integer: Pi = +x87-pi66+ * 2^-66, pi/2 = +x87-pi66+ * 2^-67
+(defconstant +x87-pi66+ #xC90FDAA22168C234C)
+
+(defun x87-wide (x)
+  "the finite :ext80 X as :ext144, exact"
+  (declare (type (unsigned-byte 80) x))
+  (fcvt :ext144 :ext80 :rne x))
+
+(defun x87-from-parts (fcw s e sig)
+  "the value (-1)^S SIG 2^E (SIG > 0, of at least 66 bits: rounded to odd at 128 bits, or exact)
+   rounded once to :ext80 in the FCW's RC: the result, PE (every computed result), UE for a tiny one
+   (a denormal or a zero result, inexact as every one), C1 when rounded up; an unmasked overflow or
+   underflow gives the result with the bias adjustment (as X87-ARITH)"
+  (declare (type u16 fcw) (type u1 s) (type (signed-byte 32) e) (type (unsigned-byte 256) sig))
+  (let* ((rm (x87-rm fcw))
+         (r (x87-rounded (fround-parts :ext80 rm s e sig) (fround-parts :ext80 :rtz s e sig)))
+         (f (x87-flags r))
+         (tiny (= (x87-exp (x87-val r)) 0)))
+    (cond ((and (/= (logand f +x87-oe+) 0) (= (bit-at fcw 3) 0))
+           (let ((u (x87-rounded (fround-parts :ext80 rm s (- e +x87-bias-adjust+) sig)
+                                 (fround-parts :ext80 :rtz s (- e +x87-bias-adjust+) sig))))
+             (setq r u f (logior (logand (x87-flags u) +x87-c1+) +x87-oe+))))
+          ((and tiny (= (bit-at fcw 4) 0))
+           (let ((u (x87-rounded (fround-parts :ext80 rm s (+ e +x87-bias-adjust+) sig)
+                                 (fround-parts :ext80 :rtz s (+ e +x87-bias-adjust+) sig))))
+             (setq r u f (logior (logand (x87-flags u) +x87-c1+) +x87-ue+))))
+          (tiny (setq f (logior f +x87-ue+))))
+    (x87-pack (x87-val r) (logior f +x87-pe+))))
+
+(defun x87-from-wide (fcw v)
+  "the :ext144 value V (rounded to odd, not zero) rounded once, as X87-FROM-PARTS"
+  (declare (type u16 fcw) (type wide v))
+  (x87-from-parts fcw (fsign :ext144 v) (funit-exp :ext144 v) (fsig :ext144 v)))
+
+(defun x87-wide-const (fcw v sign)
+  "the :ext144 constant V (an angle: pi, pi/2...) with the sign SIGN, rounded as a computed result"
+  (declare (type u16 fcw) (type wide v) (type u1 sign))
+  (x87-from-wide fcw (logior v (ash (wrap 256 sign) 143))))
+
+(defun x87-reduce (x)
+  "the finite X, |X| < 2^63, as R + k pi/2 with the 66-bit Pi ([SDM] FSIN: \"the finite approximation of
+   pi used internally for argument reduction\"): R = |X| - k Pi/2 exact, k the nearest integer to
+   |X| / (Pi/2) (no tie: an odd multiple of Pi/4 has 66 significant bits); R as :ext144 in bits 143-0,
+   k mod 4 in bits 145-144"
+  (declare (type (unsigned-byte 80) x))
+  (if (= (flt :ext80 (fabs :ext80 x) #x3FFEC90FDAA22168C235) 1)
+      ;; |X| < Pi/4: X itself, k 0 (the bound: Pi/4 rounded up to 64 bits)
+      (x87-wide (fabs :ext80 x))
+      (let* ((sig (fsig :ext80 x)) (ue (funit-exp :ext80 x))
+             ;; |X| 2^67, an integer: |X| >= Pi/4 has its unit's exponent above -67
+             (n (the (unsigned-byte 256) (ash sig (+ ue 67))))
+             (k (floor (+ (* 2 n) +x87-pi66+) (* 2 +x87-pi66+)))
+             (kp (* (wrap 256 k) +x87-pi66+))
+             ;; R's sign and magnitude (below 2^67)
+             (neg (< n kp))
+             (rr (if neg (- kp n) (- n kp))))
+        (declare (type (unsigned-byte 64) k))
+        (the (unsigned-byte 146)
+             (logior (ash (wrap 256 (wrap 2 k)) 144)
+                     (fround-parts :ext144 :rne (b2i neg) -67 rr))))))
+
+(defun x87-trig-value (op x)
+  "sin (OP 0), cos (1) or tan (2) of the finite nonzero X, |X| < 2^63, in :ext144 rounded to odd"
+  (declare (type u8 op) (type (unsigned-byte 80) x))
+  (let* ((red (x87-reduce x)) (r (wrap 144 red)) (q (bit-field red 144 2)) (sx (bit-at x 79))
+         ;; the function of |X| from R by its quadrant, then of X by its parity
+         (v (case op
+              (0 (case q (0 (wide-sin r)) (1 (wide-cos r)) (2 (fneg :ext144 (wide-sin r))) (t (fneg :ext144 (wide-cos r)))))
+              (1 (case q (0 (wide-cos r)) (1 (fneg :ext144 (wide-sin r))) (2 (fneg :ext144 (wide-cos r))) (t (wide-sin r))))
+              (t (if (= (bit-at q 0) 0) (wide-tan r) (fneg :ext144 (wide-cot r)))))))
+    (if (and (= sx 1) (/= op 1)) (fneg :ext144 v) v)))
+
+(defun x87-trig (op fcw x)
+  "FSIN (OP 0), FCOS (1), FPTAN's tangent (2) of X under the FCW: the result and its flags ([SDM] FSIN,
+   FCOS, FPTAN: results tables); X itself and C2 for |X| >= 2^63"
+  (declare (type u8 op) (type u16 fcw) (type (unsigned-byte 80) x))
+  (cond ((or (x87-unsupported-p x) (finf-p :ext80 x)) (x87-pack +x87-indefinite+ +x87-ie+))
+        ((x87-nan-p x) (x87-nan2 x x))
+        ((fzero-p :ext80 x) (x87-pack (if (= op 1) #x3FFF8000000000000000 x) 0))
+        ((>= (x87-lead-exp x) 63) (x87-pack x +x87-c2+))
+        (t (let ((r (x87-from-wide fcw (x87-trig-value op x))))
+             (x87-pack (x87-val r) (logior (x87-flags r) (if (x87-denormal-p x) +x87-de+ 0)))))))
+
+(defun x87-atan-special (fcw y x)
+  "FPATAN of a zero or an infinity Y or X, neither a NaN ([SDM] FPATAN, Table 3-32: the angle of the
+   point (X, Y) in the limit, as C's atan2)"
+  (declare (type u16 fcw) (type (unsigned-byte 80) y x))
+  (let ((sy (bit-at y 79)) (sx (bit-at x 79)))
+    (cond ((fzero-p :ext80 y)
+           (if (= sx 0) (x87-pack (ash sy 79) 0) (x87-wide-const fcw +wide-pi+ sy)))
+          ((finf-p :ext80 y)
+           (cond ((not (finf-p :ext80 x)) (x87-wide-const fcw (wide-scale +wide-pi+ -1) sy))
+                 ((= sx 0) (x87-wide-const fcw (wide-scale +wide-pi+ -2) sy))
+                 (t (x87-wide-const fcw (wmul +wide-pi+ (wide-const 3 4)) sy))))
+          ((fzero-p :ext80 x) (x87-wide-const fcw (wide-scale +wide-pi+ -1) sy))
+          ((= sx 0) (x87-pack (ash sy 79) 0))
+          (t (x87-wide-const fcw +wide-pi+ sy)))))
+
+(defun x87-atan (fcw y x)
+  "FPATAN: the angle of the point (X, Y), arctan(Y/X) in the quadrant of the signs, under the FCW"
+  (declare (type u16 fcw) (type (unsigned-byte 80) y x))
+  (let ((de (if (or (x87-denormal-p y) (x87-denormal-p x)) +x87-de+ 0)))
+    (cond ((or (x87-unsupported-p y) (x87-unsupported-p x)) (x87-pack +x87-indefinite+ +x87-ie+))
+          ((or (x87-nan-p y) (x87-nan-p x)) (x87-nan2 x y))
+          ((or (fzero-p :ext80 y) (fzero-p :ext80 x) (finf-p :ext80 y) (finf-p :ext80 x))
+           (let ((r (x87-atan-special fcw y x))) (x87-pack (x87-val r) (logior (x87-flags r) de))))
+          (t (let ((r (x87-from-wide fcw (wide-atan2 (x87-wide y) (x87-wide x)))))
+               (x87-pack (x87-val r) (logior (x87-flags r) de)))))))
+
+(defun x87-exp2m1 (fcw x)
+  "F2XM1: 2^X - 1 under the FCW ([SDM] F2XM1, Table 3-18); a finite |X| > 1 (\"the result is
+   undefined\") gives X with PE, an infinity its limit (an Intel core, [X87HOST])"
+  (declare (type u16 fcw) (type (unsigned-byte 80) x))
+  (let ((de (if (x87-denormal-p x) +x87-de+ 0)))
+    (cond ((x87-unsupported-p x) (x87-pack +x87-indefinite+ +x87-ie+))
+          ((x87-nan-p x) (x87-nan2 x x))
+          ((fzero-p :ext80 x) (x87-pack x 0))
+          ((finf-p :ext80 x) (x87-pack (if (= (bit-at x 79) 0) x #xBFFF8000000000000000) 0))
+          ((= (flt :ext80 #x3FFF8000000000000000 (fabs :ext80 x)) 1) (x87-pack x +x87-pe+))
+          ;; 2^1 - 1 and 2^-1 - 1 are exact, the only ones: 1 and -0.5, PE as every computed result
+          ((= (fabs :ext80 x) #x3FFF8000000000000000)
+           (x87-pack (if (= (bit-at x 79) 0) #x3FFF8000000000000000 #xBFFE8000000000000000) +x87-pe+))
+          (t (let ((r (x87-from-wide fcw (wide-exp2m1 (x87-wide x)))))
+               (x87-pack (x87-val r) (logior (x87-flags r) de)))))))
+
+(defun x87-ylog (fcw y l)
+  "Y (finite, not zero) times the :ext144 logarithm L (rounded to odd, not zero): the exact product
+   rounded once, its range the product's own"
+  (declare (type u16 fcw) (type (unsigned-byte 80) y) (type wide l))
+  (x87-from-parts fcw (logxor (bit-at y 79) (fsign :ext144 l)) (+ (funit-exp :ext80 y) (funit-exp :ext144 l))
+                  (wrap 256 (* (fsig :ext80 y) (fsig :ext144 l)))))
+
+(defun x87-log2 (fcw y x)
+  "FYL2X: Y log2(X) under the FCW ([SDM] FYL2X, Table 3-50: as the product of Y and log2 X, whose
+   log2 0 is -infinity, with ZE where Y is finite and not zero, and a negative X invalid)"
+  (declare (type u16 fcw) (type (unsigned-byte 80) y x))
+  (let ((de (if (or (x87-denormal-p y) (x87-denormal-p x)) +x87-de+ 0))
+        (sy (bit-at y 79)) (one #x3FFF8000000000000000))
+    (cond ((or (x87-unsupported-p y) (x87-unsupported-p x)) (x87-pack +x87-indefinite+ +x87-ie+))
+          ((or (x87-nan-p y) (x87-nan-p x)) (x87-nan2 x y))
+          ((and (= (bit-at x 79) 1) (not (fzero-p :ext80 x))) (x87-pack +x87-indefinite+ +x87-ie+))
+          ((fzero-p :ext80 x)
+           (cond ((fzero-p :ext80 y) (x87-pack +x87-indefinite+ +x87-ie+))
+                 ((finf-p :ext80 y) (x87-pack (finfinity :ext80 (- 1 sy)) 0))
+                 (t (x87-pack (finfinity :ext80 (- 1 sy)) (logior +x87-ze+ de)))))
+          ((finf-p :ext80 x)
+           (if (fzero-p :ext80 y) (x87-pack +x87-indefinite+ +x87-ie+) (x87-pack (finfinity :ext80 sy) de)))
+          ((= x one)
+           (if (finf-p :ext80 y) (x87-pack +x87-indefinite+ +x87-ie+) (x87-pack (ash sy 79) de)))
+          ;; log2 X is finite and not zero: its sign, below or above 1
+          ((fzero-p :ext80 y) (x87-pack (ash (logxor sy (flt :ext80 x one)) 79) de))
+          ((finf-p :ext80 y) (x87-pack (finfinity :ext80 (logxor sy (flt :ext80 x one))) de))
+          (t (let ((r (x87-ylog fcw y (wide-log2 (x87-wide x)))))
+               (x87-pack (x87-val r) (logior (x87-flags r) de)))))))
+
+(defun x87-log2p1 (fcw y x)
+  "FYL2XP1: Y log2(X + 1) under the FCW ([SDM] FYL2XP1, Table 3-51); X out of its range
+   (\"undefined\"): X <= -1 gives X with PE, -infinity is invalid, any other X Y log2(X + 1) (an
+   Intel core, [X87HOST])"
+  (declare (type u16 fcw) (type (unsigned-byte 80) y x))
+  (let ((de (if (or (x87-denormal-p y) (x87-denormal-p x)) +x87-de+ 0))
+        (sy (bit-at y 79)) (sx (bit-at x 79)))
+    (cond ((or (x87-unsupported-p y) (x87-unsupported-p x)) (x87-pack +x87-indefinite+ +x87-ie+))
+          ((or (x87-nan-p y) (x87-nan-p x)) (x87-nan2 x y))
+          ((finf-p :ext80 x)
+           (if (or (= sx 1) (fzero-p :ext80 y)) (x87-pack +x87-indefinite+ +x87-ie+) (x87-pack (finfinity :ext80 sy) de)))
+          ((= (fle :ext80 x #xBFFF8000000000000000) 1) (x87-pack x (logior +x87-pe+ de)))
+          ((fzero-p :ext80 x)
+           (if (finf-p :ext80 y) (x87-pack +x87-indefinite+ +x87-ie+) (x87-pack (ash (logxor sy sx) 79) de)))
+          ((fzero-p :ext80 y) (x87-pack (ash (logxor sy sx) 79) de))
+          ((finf-p :ext80 y) (x87-pack (finfinity :ext80 (logxor sy sx)) de))
+          (t (let* ((w (x87-wide x))
+                    ;; in range: |X| <= 1 - sqrt(2)/2 (below 0.2929); else log2 of X + 1, exact there
+                    (l (if (= (flt :ext80 (fabs :ext80 x) #x3FFD95F619980C4336F7) 1)
+                           (wide-log2p1 w)
+                           (wide-log2 (wadd +wide-one+ w))))
+                    (r (x87-ylog fcw y l)))
+               (x87-pack (x87-val r) (logior (x87-flags r) de)))))))

@@ -7,6 +7,10 @@
 ;;;; operand at EAX), its bytes run by I386-STEP (the decoder and the form),
 ;;;; and the FCW, the FSW (the bits the page defines), the tag word, ST(0) to
 ;;;; ST(7), EFLAGS' status flags and the memory compared with the CPU's.
+;;;; The transcendental instructions' pages give each result within an
+;;;; accuracy only (src/isa/x86/x87.lisp): a finite register of theirs may be
+;;;; one unit in the last place from the CPU's (an Intel and an AMD core differ
+;;;; from the correctly rounded result there, at times by one).
 ;;;; Prints the cases per instruction and the differences (at most 30).
 
 (in-package :isa.i386)
@@ -14,6 +18,20 @@
 (defvar *x87-bad* 0)
 (defvar *x87-shown* 0)
 (defvar *x87-seen* nil)
+
+(defparameter *x87-approximate*
+  '("fsin" "fcos" "fsincos" "fptan" "fpatan" "f2xm1" "fyl2x" "fyl2xp1"))
+
+(defun x87-ordinal (x)
+  "the finite 80-bit X's magnitude as an integer in its order (a denormal below the least normal)"
+  (logior (ash (ldb (byte 15 64) x) 63) (ldb (byte 63 0) x)))
+
+(defun x87-near-p (a b)
+  "A and B the same, or finite, of one sign and one unit in the last place apart"
+  (or (= a b)
+      (and (= (ldb (byte 1 79) a) (ldb (byte 1 79) b))
+           (/= (ldb (byte 15 64) a) #x7FFF) (/= (ldb (byte 15 64) b) #x7FFF)
+           (<= (abs (- (x87-ordinal a) (x87-ordinal b))) 1))))
 
 (defun x87-case (name bytes fcw eflags ecx n vals mem fcw2 fsw2 ftw2 sts eflags2 ecx2 mem2 fswmask memmask)
   (let ((cpu (make-i386)) (code #x10000) (data #x20000))
@@ -40,7 +58,9 @@
                     (= (i386-fcw cpu) fcw2)
                     (= (logand (i386-fsw cpu) fswmask) (logand fsw2 fswmask))
                     (= (i386-ftw cpu) ftw2)
-                    (equal got-sts sts)
+                    (if (member name *x87-approximate* :test #'string=)
+                        (every #'x87-near-p got-sts sts)
+                        (equal got-sts sts))
                     (= (logand (i386-eflags cpu) #x8D5) (logand eflags2 #x8D5))
                     (= (aref (i386-gprs cpu) 1) ecx2)
                     memok)))
@@ -53,7 +73,9 @@
           (format t "~A [~:[~;stop ~]~:[~;fcw ~]~:[~;fsw ~]~:[~;ftw ~]~:[~;st ~]~:[~;eflags ~]~:[~;mem~]]~%"
                   name (/= st +i386-ok+) (/= (i386-fcw cpu) fcw2)
                   (/= (logand (i386-fsw cpu) fswmask) (logand fsw2 fswmask)) (/= (i386-ftw cpu) ftw2)
-                  (not (equal got-sts sts))
+                  (not (if (member name *x87-approximate* :test #'string=)
+                           (every #'x87-near-p got-sts sts)
+                           (equal got-sts sts)))
                   (or (/= (logand (i386-eflags cpu) #x8D5) (logand eflags2 #x8D5)) (/= (aref (i386-gprs cpu) 1) ecx2))
                   (not memok))
           (format t "  fcw ~X n ~D vals~{ ~20,'0X~}~%  mem ~16,'0X~%" fcw n vals (first mem))

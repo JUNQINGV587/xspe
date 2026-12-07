@@ -825,25 +825,52 @@
   (x87-wait)
   (x87-store cpu 3 80 dest-ea 1))
 
-;; The transcendentals are refused by name. Their pages (Vol. 2) give the result's accuracy only by
-;; reference: "the sections titled 'Approximation of Pi' and 'Transcendental Instruction Accuracy' in
-;; Chapter 8" of Vol. 1, which the kit does not pin *(unverified: from memory, within 1 ulp, the
-;; operand reduced with a 66-bit pi)*. A description to that bound needs a float of about 128 bits of
-;; significand with its operations, and pi to more bits than that, which core has not yet; the check
-;; then is the host's x87 within 1 ulp (i386_x87diff)
-(defx86 fsin "D9 FE" () (:asm "FSIN") (:page "FSIN") (:opsize 32)
-  (:unread "a transcendental: needs a 128-bit float core has not (x87f.lisp)"))
-(defx86 fcos "D9 FF" () (:asm "FCOS") (:page "FCOS") (:opsize 32)
-  (:unread "a transcendental: needs a 128-bit float core has not (x87f.lisp)"))
-(defx86 fsincos "D9 FB" () (:asm "FSINCOS") (:page "FSINCOS") (:opsize 32)
-  (:unread "a transcendental: needs a 128-bit float core has not (x87f.lisp)"))
-(defx86 fptan "D9 F2" () (:asm "FPTAN") (:page "FPTAN") (:opsize 32)
-  (:unread "a transcendental: needs a 128-bit float core has not (x87f.lisp)"))
-(defx86 fpatan "D9 F3" () (:asm "FPATAN") (:page "FPATAN") (:opsize 32)
-  (:unread "a transcendental: needs a 128-bit float core has not (x87f.lisp)"))
-(defx86 f2xm1 "D9 F0" () (:asm "F2XM1") (:page "F2XM1") (:opsize 32)
-  (:unread "a transcendental: needs a 128-bit float core has not (x87f.lisp)"))
-(defx86 fyl2x "D9 F1" () (:asm "FYL2X") (:page "FYL2X") (:opsize 32)
-  (:unread "a transcendental: needs a 128-bit float core has not (x87f.lisp)"))
-(defx86 fyl2xp1 "D9 F9" () (:asm "FYL2XP1") (:page "FYL2XP1") (:opsize 32)
-  (:unread "a transcendental: needs a 128-bit float core has not (x87f.lisp)"))
+;; The transcendental instructions: their values are src/isa/x86/x87.lisp's (computed in core's
+;; :ext144, rounded once), their stack and C2 src/isa/i386/x87.lisp's
+(defx86 fsin "D9 FE"
+  ()
+  (:asm "FSIN") (:page "FSIN") (:opsize 32)
+  (x87-wait)
+  (x87-trans1 cpu 0))
+
+(defx86 fcos "D9 FF"
+  ()
+  (:asm "FCOS") (:page "FCOS") (:opsize 32)
+  (x87-wait)
+  (x87-trans1 cpu 1))
+
+(defx86 fsincos "D9 FB"
+  ()
+  (:asm "FSINCOS") (:page "FSINCOS") (:opsize 32)
+  (x87-wait)
+  (x87-trans-push cpu 1))
+
+(defx86 fptan "D9 F2"
+  ()
+  (:asm "FPTAN") (:page "FPTAN") (:opsize 32)
+  (x87-wait)
+  (x87-trans-push cpu 0))
+
+(defx86 fpatan "D9 F3"
+  ()
+  (:asm "FPATAN") (:page "FPATAN") (:opsize 32)
+  (x87-wait)
+  (x87-trans-pop cpu 0))
+
+(defx86 f2xm1 "D9 F0"
+  ()
+  (:asm "F2XM1") (:page "F2XM1") (:opsize 32)
+  (x87-wait)
+  (x87-trans1 cpu 2))
+
+(defx86 fyl2x "D9 F1"
+  ()
+  (:asm "FYL2X") (:page "FYL2X") (:opsize 32)
+  (x87-wait)
+  (x87-trans-pop cpu 1))
+
+(defx86 fyl2xp1 "D9 F9"
+  ()
+  (:asm "FYL2XP1") (:page "FYL2XP1") (:opsize 32)
+  (x87-wait)
+  (x87-trans-pop cpu 2))

@@ -25,6 +25,15 @@
  * to compare (the instruction and data pointers of FNSTENV and FNSAVE
  * images are not kept).
  *
+ * The transcendental instructions (FSIN ... FYL2XP1): their pages give each
+ * result within an accuracy only, so C1 (rounded up) is not compared and
+ * x87diff.lisp takes a result one unit in the last place from the CPU's;
+ * their operand is in the range the page defines in most cases (F2XM1:
+ * |ST(0)| <= 1, FYL2XP1: |ST(0)| <= 1 - sqrt(2)/2, FYL2X: ST(0) > 0), and
+ * never past it where the page says the result is undefined (F2XM1 and
+ * FYL2XP1 of a finite operand out of range: a CPU's own choice, checked
+ * apart, tests/isa/i386/x87edge.lisp).
+ *
  * usage: x87diff CASES-PER-INSTRUCTION SEED
  */
 #include <stddef.h>
@@ -49,11 +58,15 @@ enum { NONE, F32, F64, F80, I16, I32, I64, CW, ENV, SAVE, OUT, BCD };
 struct insn {
 	const char *name;
 	unsigned char bytes[5];
-	int len, mem, cc; /* cc: 1 if C0, C2, C3 are defined */
+	int len, mem, cc; /* cc: 1 if C0, C2, C3 are defined; 2 a trigonometric instruction, 3 another
+			     transcendental one (C1 not compared, C2 only for the trigonometric ones) */
+	int range;        /* the transcendental's operand: 1 F2XM1's, 2 FYL2XP1's, 3 FYL2X's */
 };
 
 #define UNDEF_CC 0
 #define ALL_CC 1
+#define TRIG_CC 2
+#define TRANS_CC 3
 static const struct insn table[] = {
 	/* the arithmetic, memory forms: ModRM 00 /n 000, [EAX] */
 #define AR(N, D)                                                                            \
@@ -112,6 +125,11 @@ static const struct insn table[] = {
 	{"fnstenv", {0xD9, 0x30}, 2, OUT, ALL_CC}, {"fldenv", {0xD9, 0x20}, 2, ENV, ALL_CC},
 	{"fnsave", {0xDD, 0x30}, 2, OUT, ALL_CC}, {"frstor", {0xDD, 0x20}, 2, SAVE, ALL_CC},
 	{"fbld", {0xDF, 0x20}, 2, BCD, UNDEF_CC}, {"fbstp", {0xDF, 0x30}, 2, OUT, UNDEF_CC},
+	/* the transcendental instructions */
+	{"fsin", {0xD9, 0xFE}, 2, NONE, TRIG_CC}, {"fcos", {0xD9, 0xFF}, 2, NONE, TRIG_CC},
+	{"fsincos", {0xD9, 0xFB}, 2, NONE, TRIG_CC}, {"fptan", {0xD9, 0xF2}, 2, NONE, TRIG_CC},
+	{"fpatan", {0xD9, 0xF3}, 2, NONE, TRANS_CC}, {"f2xm1", {0xD9, 0xF0}, 2, NONE, TRANS_CC, 1},
+	{"fyl2x", {0xD9, 0xF1}, 2, NONE, TRANS_CC, 3}, {"fyl2xp1", {0xD9, 0xF9}, 2, NONE, TRANS_CC, 2},
 	/* MMX, and SSE's forms on MMX registers (src/isa/i386/mmx.lisp; tables from its generator): MMn the
 	   physical registers, ECX the general register, [EAX] the memory, EDI = EAX (MASKMOVQ) */
 	{"paddb mm1, mm2", {0x0F, 0xFC, 0xCA}, 3, NONE, UNDEF_CC},
@@ -288,6 +306,39 @@ static struct x80 gen80(void)
 	return (struct x80){m, (uint16_t)(sign << 15 | e)};
 }
 
+/* a finite operand of a transcendental instruction inside the range KIND its page gives: 1 |x| <= 1
+   (F2XM1), 2 |x| <= 1 - sqrt(2)/2 (FYL2XP1), 3 x > 0 (FYL2X, a negative one at times) */
+static struct x80 in_range(int kind)
+{
+	uint64_t sign = rnd() & 1, m = rnd() | (uint64_t)1 << 63, e, k = rnd() % 8;
+	if (kind == 3) {
+		sign = rnd() % 8 == 0;
+		if (k == 0) e = 0x3FFF, m = (uint64_t)1 << 63;                        /* 1 */
+		else if (k == 1) e = 0x3FFF + rnd() % 40, m = (uint64_t)1 << 63;      /* a power of 2 */
+		else if (k == 2) e = 0x3FFF, m = (uint64_t)1 << 63 | rnd() >> (20 + rnd() % 40); /* near 1 */
+		else if (k == 3) e = 1 + rnd() % 0x7FFD;
+		else e = 0x3FFF - 8 + rnd() % 16;
+		return (struct x80){m, (uint16_t)(sign << 15 | e)};
+	}
+	if (k == 0) e = 1 + rnd() % 100;                                          /* tiny */
+	else if (k == 1) e = 0x3FFF - 64 - rnd() % 64;                            /* small */
+	else if (kind == 1 && k == 2) e = 0x3FFF, m = (uint64_t)1 << 63;          /* +-1 */
+	else if (kind == 1) e = 0x3FFE - rnd() % 16;
+	else if (k == 2) e = 0x3FFD, m = 0x8000000000000000ull | (rnd() & 0x0FFFFFFFFFFFFFFFull); /* near the bound */
+	else e = 0x3FFC - rnd() % 16;
+	return (struct x80){m, (uint16_t)(sign << 15 | e)};
+}
+
+/* a finite operand past the range of KIND (1, 2) whose result the page leaves undefined */
+static int out_of_range(int kind, struct x80 x)
+{
+	uint64_t e = x.hi & 0x7FFF;
+	if (e == 0x7FFF || e == 0 || !(x.lo >> 63)) return 0;                     /* not finite, denormal, unnormal */
+	if (kind == 1) return e > 0x3FFF || (e == 0x3FFF && x.lo != (uint64_t)1 << 63);
+	if (kind == 2) return e > 0x3FFD || (e == 0x3FFD && x.lo > 0x95F619980C4336F6ull);
+	return 0;
+}
+
 static uint64_t gen_ieee(int we, int wm)
 {
 	uint64_t emax = ((uint64_t)1 << we) - 1, bias = emax >> 1, sign = rnd() & 1;
@@ -332,7 +383,8 @@ int main(int argc, char **argv)
 	printf("(in-package :isa.i386)\n(defparameter *x87-cases* (quote (\n");
 	for (unsigned k = 0; k < NINSN; k++) {
 		const struct insn *in = &table[k];
-		for (int c = 0; c < n; c++) {
+		/* the transcendental instructions four times as many: their operands' classes and ranges */
+		for (int c = 0; c < (in->cc >= TRIG_CC ? 4 * n : n); c++) {
 			struct blk b;
 			memset(&b, 0, sizeof b);
 			int pc = (int)(rnd() % 4), rc = (int)(rnd() % 4);
@@ -342,6 +394,10 @@ int main(int argc, char **argv)
 			if (nv > 8) nv = 2;
 			for (int v = 0; v < 8; v++) {
 				struct x80 x = gen80();
+				/* ST(0) of a transcendental instruction: in its range in most cases, never past it
+				   where the result is undefined */
+				if (in->range && v == nv - 1 && (rnd() % 4 != 0 || out_of_range(in->range, x)))
+					x = in_range(in->range);
 				memcpy(b.vals + 10 * v, &x.lo, 8);
 				memcpy(b.vals + 10 * v + 8, &x.hi, 2);
 			}
@@ -426,7 +482,9 @@ int main(int argc, char **argv)
 			}
 			printf(") #x%llX #x%llX\n   (", (unsigned long long)b.flags_out, (unsigned long long)(b.ecx_out & 0xFFFFFFFF));
 			for (int i = 0; i < 16; i++) { memcpy(&w, b.mem + 8 * i, 8); printf(" #x%llX", (unsigned long long)w); }
-			printf(") #x%X #x%llX%016llX)\n", in->cc ? 0xFFFF : 0xFFFF & ~0x4500,
+			printf(") #x%X #x%llX%016llX)\n",
+			       in->cc == ALL_CC ? 0xFFFF : in->cc == TRIG_CC ? 0xFFFF & ~0x4300
+			       : in->cc == TRANS_CC ? 0xFFFF & ~0x4700 : 0xFFFF & ~0x4500,
 			       (unsigned long long)mm[1], (unsigned long long)mm[0]);
 		}
 	}

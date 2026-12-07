@@ -59,3 +59,25 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(amd64|AMD64|x86_64)$")
     xspe_eval_test(i386_x87diff ${XSPE_CORE} ${files_p3} ${i386_src}/guest.lisp ${x87_cases} ${i386_t}/x87diff.lisp)
     set_tests_properties(i386_x87diff PROPERTIES FIXTURES_REQUIRED x87_cases)
 endif()
+
+# the transcendental instructions' results (src/isa/x86/x87.lisp) against GNU MPFR: x87trans.c writes the
+# correctly rounded results of the x87's own reduction, checked evaluated and lowered (their :ext144
+# values of the 256-bit class, in C); and, where the pages leave a result undefined, against what an
+# Intel core gave (x87edge.lisp)
+xspe_eval_test(i386_x87edge ${XSPE_CORE} ${files_p3} ${i386_t}/x87edge.lisp)
+# MPFR as tests/CMakeLists.txt finds it for core_extdiff (its areas' files come before that)
+find_path(XSPE_MPFR_INCLUDE mpfr.h)
+find_library(XSPE_MPFR_LIB mpfr)
+find_library(XSPE_GMP_LIB gmp)
+if(XSPE_MPFR_INCLUDE AND XSPE_MPFR_LIB AND XSPE_GMP_LIB)
+    set(x87t_cases ${CMAKE_CURRENT_BINARY_DIR}/isa/i386/x87tcases.lisp)
+    add_test(NAME i386_x87trans_cases
+        COMMAND ${CMAKE_COMMAND} -DCC=${CMAKE_C_COMPILER} -DFLAGS=-I${XSPE_MPFR_INCLUDE}
+            "-DLIBS=${XSPE_MPFR_LIB};${XSPE_GMP_LIB}" -DSRC=${i386_t}/x87trans.c "-DARGS=30;1"
+            -DOUT=${x87t_cases} -P ${PROJECT_SOURCE_DIR}/tests/core/fltcases.cmake)
+    set_tests_properties(i386_x87trans_cases PROPERTIES FIXTURES_SETUP x87t_cases)
+    xspe_eval_test(i386_x87trans ${XSPE_CORE} ${files_p3} ${x87t_cases} ${i386_t}/x87trans.lisp
+        ${i386_t}/run.lisp)
+    xspe_lower_test(i386_x87trans ${XSPE_CORE} ${files_p3} ${x87t_cases} ${i386_t}/x87trans.lisp)
+    set_tests_properties(i386_x87trans lower_i386_x87trans PROPERTIES FIXTURES_REQUIRED x87t_cases)
+endif()

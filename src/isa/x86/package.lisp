@@ -29,6 +29,9 @@
     #:x87-lead-exp #:x87-from-bcd #:x87-to-bcd #:+x87-bcd-indefinite+ #:x87-scale-exact #:+x87-bias-adjust+ #:+x87-ie+ #:+x87-de+ #:+x87-ze+ #:+x87-oe+ #:+x87-ue+ #:+x87-pe+ #:+x87-sf+ #:+x87-es+
     #:+x87-c0+ #:+x87-c1+ #:+x87-c2+ #:+x87-c3+ #:+x87-b+ #:+x87-indefinite+ #:+x87-indefinite64+
     #:+x87-indefinite32+
+    ;; the transcendental instructions on their values (x87.lisp)
+    #:x87-trig #:x87-atan #:x87-exp2m1 #:x87-log2 #:x87-log2p1 #:x87-from-parts #:x87-from-wide #:x87-wide
+    #:x87-reduce #:x87-trig-value #:+x87-pi66+
     ;; the emitter and decoder
     #:x86-form-index #:x86-emit #:x86-emit-mem #:x86-decode #:x86-insn #:make-x86-insn
     #:x86i-form #:x86i-reg #:x86i-rm #:x86i-vvvv #:x86i-mem #:x86i-base #:x86i-index #:x86i-scale

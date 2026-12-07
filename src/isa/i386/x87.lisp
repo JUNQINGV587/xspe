@@ -520,3 +520,74 @@
     (dotimes (k 8) (set-reg xmm k (x87-mem 128 (wrap 32 (+ ea 160 (* 16 k)))))))
   (x87-status cpu 0 0)
   nil)
+
+;;; ---- the transcendental instructions -----------------------------------------------------
+;;; Their values are src/isa/x86/x87.lisp's (X87-TRIG ...). C2 of FSIN, FCOS, FSINCOS and FPTAN is 1 when
+;;; the operand is out of range (|ST(0)| >= 2^63: nothing changes, no exception), else 0; C0 and C3 are
+;;; undefined, and C2 of the others.
+
+(defun x87-set-c2 (cpu c2)
+  (declare (type i386 cpu) (type u1 c2))
+  (with-isa (i386) (set-reg fsw (dpb c2 (byte 1 10) (reg fsw))))
+  nil)
+
+(defun x87-trans1 (cpu op)
+  "FSIN (OP 0), FCOS (1), F2XM1 (2): ST(0) := the function of ST(0)"
+  (declare (type i386 cpu) (type u8 op))
+  (if (x87-empty-p cpu 0)
+      (x87-underflow cpu 0 0)
+      (let* ((x (x87-get cpu 0))
+             (r (if (= op 2) (x87-exp2m1 (i386-fcw cpu) x) (x87-trig op (i386-fcw cpu) x)))
+             (out (/= (logand (x87-flags r) +x87-c2+) 0)))
+        (if out
+            (x87-status cpu 0 1)
+            (x87-result cpu 0 r 0))
+        (when (/= op 2) (x87-set-c2 cpu (if out 1 0)))))
+  nil)
+
+(defun x87-trans-push (cpu op)
+  "FPTAN (OP 0): ST(0) := tan ST(0), then 1.0 pushed (a NaN tangent pushed again); FSINCOS (1):
+   ST(0) := sin ST(0), then its cosine pushed. An empty ST(0) or a full ST(7) as FXTRACT's"
+  (declare (type i386 cpu) (type u8 op))
+  (cond ((x87-empty-p cpu 0)
+         (let ((masked (not (x87-blocks-p cpu +x87-underflow+))))
+           (x87-status cpu +x87-underflow+ 1)
+           (when masked
+             (x87-put cpu 0 +x87-indefinite+)
+             (x87-push cpu +x87-indefinite+))))
+        ((not (x87-empty-p cpu 7))
+         (let ((masked (not (x87-blocks-p cpu +x87-overflow+))))
+           (x87-status cpu +x87-overflow+ 1)
+           (when masked
+             (x87-put cpu 0 +x87-indefinite+)
+             (x87-set-top cpu (x87-phys cpu 7))
+             (x87-put cpu 0 +x87-indefinite+))))
+        (t
+         (let* ((x (x87-get cpu 0)) (fcw (i386-fcw cpu))
+                (r1 (x87-trig (if (= op 0) 2 0) fcw x))
+                ;; FPTAN pushes 1.0, or the NaN its tangent is (an invalid operand's indefinite): an Intel core
+                (r2 (cond ((= op 1) (x87-trig 1 fcw x))
+                          ((x87-nan-p (x87-val r1)) (x87-pack (x87-val r1) 0))
+                          (t (x87-pack #x3FFF8000000000000000 0))))
+                ;; C1 is the first result's (an Intel core: [X87HOST])
+                (f (logior (logand (x87-flags r1) (lognot +x87-c2+))
+                           (logand (x87-flags r2) (lognot (logior +x87-c1+ +x87-c2+))))))
+           (if (/= (logand (x87-flags r1) +x87-c2+) 0)
+               (progn (x87-status cpu 0 1) (x87-set-c2 cpu 1))
+               (progn
+                 (unless (x87-blocks-p cpu f)
+                   (x87-put cpu 0 (x87-val r1))
+                   (x87-set-top cpu (x87-phys cpu 7))
+                   (x87-put cpu 0 (x87-val r2)))
+                 (x87-status cpu f 1)
+                 (x87-set-c2 cpu 0))))))
+  nil)
+
+(defun x87-trans-pop (cpu op)
+  "FPATAN (OP 0), FYL2X (1), FYL2XP1 (2): ST(1) := the function of ST(1) and ST(0), then
+   PopRegisterStack"
+  (declare (type i386 cpu) (type u8 op))
+  (if (or (x87-empty-p cpu 0) (x87-empty-p cpu 1))
+      (x87-underflow cpu 1 1)
+      (let ((y (x87-get cpu 1)) (x (x87-get cpu 0)) (fcw (i386-fcw cpu)))
+        (x87-result cpu 1 (case op (0 (x87-atan fcw y x)) (1 (x87-log2 fcw y x)) (t (x87-log2p1 fcw y x))) 1))))

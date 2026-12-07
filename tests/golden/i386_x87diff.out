@@ -123,6 +123,14 @@ fnsave 12
 frstor 12
 fbld 12
 fbstp 12
+fsin 48
+fcos 48
+fsincos 48
+fptan 48
+fpatan 48
+f2xm1 48
+fyl2x 48
+fyl2xp1 48
 paddb mm1, mm2 12
 paddb mm3, m64 12
 paddw mm1, mm2 12
@@ -268,5 +276,5 @@ movq mm7, m64 12
 movq mm2, mm1 (7F) 12
 movq m64, mm5 12
 emms 12
-3240 cases, 0 differ
+3624 cases, 0 differ
 [exit 0]
