@@ -1529,6 +1529,10 @@ cast_expr(void)
 			/* a compound literal */
 			n = node(CA_COMPOUND, t0);
 			a = initializer(ty);
+			/* (int[]){1, 2}: as many elements as the list gives */
+			if (CT.kind[ct_unqual(ty)] == CT_ARRAY && CT.count[ct_unqual(ty)] < 0 &&
+			    A_.kind[a] == CA_INIT)
+				ty = ct_array(CT.base[ct_unqual(ty)], A_.c[a]);
 			A_.a[n] = a;
 			A_.ty[n] = ty;
 			A_.t1[n] = PS.i - 1;

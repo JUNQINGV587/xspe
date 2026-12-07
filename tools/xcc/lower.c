@@ -59,6 +59,8 @@ static const struct {
 
 #define R_LR 254
 #define R_SP 255
+#define R_RES 8			/* where a struct or union result goes */
+#define R_VA 9			/* the area of the variable arguments */
 #define R_T 16			/* the first expression register */
 #define MAXD 60			/* the deepest expression value */
 #define R_OBJ 80			/* the first register of an object */
@@ -118,6 +120,7 @@ static struct {
 	/* the function being lowered */
 	uint32_t fi, floc, fsave, *locs, *saves, cfn;
 	uint32_t fty, retlab;
+	uint32_t fres, fva;		/* the frame slots of R_RES and R_VA */
 	uint32_t *gname, *glab, ngoto, cgoto;	/* the function's labels */
 	uint32_t brk[64], cnt[64];
 	int nbrk, ncnt;
@@ -377,6 +380,15 @@ isbool(uint32_t t)
 	return CT.kind[ct_unqual(t)] == CT_BOOL;
 }
 
+/* a struct or a union: its value is the address of its bytes */
+static int
+isagg(uint32_t t)
+{
+	int k = CT.kind[ct_unqual(t)];
+
+	return k == CT_STRUCT || k == CT_UNION;
+}
+
 static uint32_t
 objsize(uint32_t t, const char *what)
 {
@@ -396,6 +408,8 @@ conv(uint32_t r, uint32_t from, uint32_t to, uint32_t s)
 
 	if (CT.kind[ct_unqual(to)] == CT_VOID || CT.kind[ct_unqual(from)] == CT_VOID)
 		return;
+	if (isagg(from) && isagg(to) && ct_unqual(from) == ct_unqual(to))
+		return;			/* the same bytes */
 	fw = need(from, &fs, "a conversion from a value");
 	tw_ = need(to, &ts, "a conversion to a value");
 	if (isbool(to)) {
@@ -432,6 +446,21 @@ static int64_t
 local_off(uint32_t s)
 {
 	return 8 + 8ll * (L.pass == 2 ? L.saves[L.fi] : 0) + L.symoff[s];
+}
+
+/* the frame offset, from r255, of an object placed at frame_alloc's at */
+static int64_t
+frame_off(uint32_t at)
+{
+	return 8 + 8ll * (L.pass == 2 ? L.saves[L.fi] : 0) + at;
+}
+
+/* a struct or union parameter is the address of the caller's copy, in its
+ * slot */
+static int
+byref(uint32_t s)
+{
+	return S_.kind[s] == CS_PARAM && isagg(S_.ty[s]);
 }
 
 static uint32_t
@@ -553,7 +582,6 @@ fnlabel(uint32_t s)
 	}
 	return L.fnlab[s];
 }
-
 
 static int const_addr(uint32_t n, uint64_t *v);
 
@@ -734,8 +762,9 @@ init_data(uint32_t t, uint32_t n, uint32_t off)
 		memcpy(L.data + off, s, len);
 		return;
 	}
-	if (tw(t, NULL) < 0 || CT.kind[t] == CT_ARRAY)
+	if (CT.kind[t] == CT_ARRAY || isagg(t))
 		refuse("an initialiser of an aggregate without braces");
+	need(t, NULL, "an initialiser of a static object");
 	if (!cf_const_int(L.u, n, &v)) {
 		uint64_t a;
 
@@ -1001,6 +1030,8 @@ keep(uint32_t n, int op)
 
 static void gen(uint32_t n, int d);
 static void stmt(uint32_t n);
+static void compound(uint32_t n, int d);
+static void init_local(uint32_t t, uint32_t n, int64_t off, int d);
 
 #define R(d) ((uint32_t)(R_T + (d)))
 
@@ -1023,7 +1054,10 @@ addr(uint32_t n, int d)
 		s = (uint32_t)A_.iv[n];
 		switch (S_.kind[s]) {
 		case CS_LOCAL: case CS_PARAM:
-			mem(O_ADDI, 0, R(d), R_SP, local_off(s));
+			if (byref(s))
+				mem(O_LD, wcode(L.tg->size_ptr), R(d), R_SP, local_off(s));
+			else
+				mem(O_ADDI, 0, R(d), R_SP, local_off(s));
 			return;
 		case CS_GLOBAL:
 			address(R(d), data_addr(s));
@@ -1077,6 +1111,15 @@ addr(uint32_t n, int d)
 			return;
 		}
 		break;
+	case CA_COMPOUND:
+		compound(n, d);
+		return;
+	}
+	/* a struct or union that is not an object (a call's result, a?b:c, an
+	 * assignment): its value is the address of its bytes */
+	if (isagg(A_.ty[n])) {
+		gen(n, d);
+		return;
 	}
 	refuse("the address of this kind of expression (%d)", A_.kind[n]);
 }
@@ -1093,6 +1136,45 @@ load(uint32_t t, int d)
 	mem(O_LD, need(t, NULL, "a value"), R(d), R(d), 0);
 }
 
+/* SIZE bytes from the address in src to the address in dst, in the widest
+ * accesses ALIGN allows; dst and src are read only, R(d) to R(d + 4) are
+ * free. A copy above 128 bytes is a loop. */
+static void
+copy(uint32_t dst, uint32_t src, uint32_t size, uint32_t align, int d)
+{
+	int w = align >= 8 ? 3 : align >= 4 ? 2 : align >= 2 ? 1 : 0;
+	uint32_t step = 1u << w, at = 0, n = size >> w;
+
+	deep(d + 5);
+	if (size > 128) {
+		uint32_t top = newlab();
+
+		move(R(d + 2), dst);
+		move(R(d + 3), src);
+		konst(R(d + 1), n);
+		imm32(O_LI, R(d + 4), 1);
+		setlab(top);
+		mem(O_LD, w, R(d), R(d + 3), 0);
+		mem(O_ST, w, R(d), R(d + 2), 0);
+		mem(O_ADDI, 0, R(d + 2), R(d + 2), step);
+		mem(O_ADDI, 0, R(d + 3), R(d + 3), step);
+		word(O_SUB, 3, R(d + 1), R(d + 1), R(d + 4));
+		branch(O_BNZ, R(d + 1), top);
+		at = n << w;
+		dst = R(d + 2);
+		src = R(d + 3);
+		size -= at;
+		at = 0;
+	}
+	while (at < size) {
+		while ((1u << w) > size - at)
+			w--;
+		mem(O_LD, w, R(d), src, at);
+		mem(O_ST, w, R(d), dst, at);
+		at += 1u << w;
+	}
+}
+
 /* whether conv() writes an instruction for this pair of types */
 static int
 converts(uint32_t from, uint32_t to)
@@ -1100,6 +1182,8 @@ converts(uint32_t from, uint32_t to)
 	int fs, fw, tw_;
 
 	if (CT.kind[ct_unqual(to)] == CT_VOID || CT.kind[ct_unqual(from)] == CT_VOID)
+		return 0;
+	if (isagg(from) && isagg(to) && ct_unqual(from) == ct_unqual(to))
 		return 0;
 	fw = need(from, &fs, "a conversion from a value");
 	tw_ = need(to, NULL, "a conversion to a value");
@@ -1232,49 +1316,139 @@ binary(int64_t op, uint32_t ta, uint32_t tb, int d, uint32_t ra, uint32_t rb)
 	return tu;
 }
 
+/* the bytes a value of type t takes in the area of variable arguments: a
+ * multiple of 8 */
+static uint32_t
+va_slot(uint32_t t)
+{
+	return (objsize(t, "a variable argument") + 7) / 8 * 8;
+}
+
+/* a call of __xcc_va_area(), what <stdarg.h>'s va_start reads: the address
+ * of the current function's variable arguments, from its slot */
+static int
+va_area(uint32_t n, int d)
+{
+	uint32_t callee = A_.a[n];
+
+	if (A_.kind[callee] != CA_ID || S_.kind[A_.iv[callee]] != CS_FUNC ||
+	    strcmp(sym_str(S_.name[A_.iv[callee]]), "__xcc_va_area") != 0 ||
+	    L.units[L.cur].def[A_.iv[callee]] != 0)
+		return 0;
+	if (!CT.variadic[L.fty])
+		refuse("va_start in a function without variable arguments");
+	mem(O_LD, 3, R(d), R_SP, frame_off(L.fva));
+	return 1;
+}
+
+/* the named argument i of the call n of a function of type ft, as its
+ * parameter's type has it, to R(d); a struct or union is the address of a
+ * copy the callee owns (a call's result or a compound literal is one
+ * already) */
+static void
+argument(uint32_t n, uint32_t ft, uint32_t i, int d)
+{
+	uint32_t a = A_.lst[A_.b[n] + i];
+	uint32_t pt = i < CT.nf[ft] ? CT.fty[CT.fst[ft] + i] :
+	    isptr(A_.ty[a]) ? ptrint() : ct_promote(A_.ty[a]);
+
+	if (isagg(pt)) {
+		uint32_t t = ct_unqual(pt);
+
+		gen(a, d);
+		if (A_.kind[a] != CA_CALL && A_.kind[a] != CA_COMPOUND) {
+			int64_t off = frame_off(frame_alloc(CT.size[t], CT.align[t]));
+
+			mem(O_ADDI, 0, R(d + 1), R_SP, off);
+			copy(R(d + 1), R(d), CT.size[t], CT.align[t], d + 2);
+			move(R(d), R(d + 1));
+		}
+		return;
+	}
+	need(pt, NULL, "an argument");
+	gen(a, d);
+	conv(R(d), A_.ty[a], pt, R(d + 1));
+}
+
 static void
 call(uint32_t n, int d)
 {
 	uint32_t callee = A_.a[n], ft = ct_unqual(A_.ty[callee]), na = A_.c[n], i;
-	uint32_t direct = 0;
-	int j;
+	uint32_t direct = 0, named, nreg, area = 0, at, rt, res = 0;
+	int j, direct_call;
 
+	if (va_area(n, d))
+		return;
 	if (CT.kind[ft] == CT_PTR)
 		ft = ct_unqual(CT.base[ft]);
 	if (CT.kind[ft] != CT_FUNC)
 		refuse("a call of what is not a function");
-	if (CT.variadic[ft])
-		refuse("a call of a function with variable arguments");
-	if (na > MAXARG)
-		refuse("a call with more than %d arguments", MAXARG);
-	if (CT.kind[ct_unqual(CT.base[ft])] != CT_VOID)
-		need(CT.base[ft], NULL, "a function's result");
-	deep(d + (int)na + 1);
-	for (i = 0; i < na; i++) {
-		uint32_t a = A_.lst[A_.b[n] + i];
-		uint32_t pt = i < CT.nf[ft] ? CT.fty[CT.fst[ft] + i] :
-		    isptr(A_.ty[a]) ? ptrint() : ct_promote(A_.ty[a]);
+	rt = CT.base[ft];
+	/* the first MAXARG named arguments in registers; the other named
+	 * ones, then the variable ones, in an area of the frame whose address
+	 * is in R_VA */
+	named = CT.variadic[ft] && CT.nf[ft] < na ? CT.nf[ft] : na;
+	nreg = named > MAXARG ? MAXARG : named;
+	if (CT.kind[ct_unqual(rt)] != CT_VOID && !isagg(rt))
+		need(rt, NULL, "a function's result");
+	deep(d + (int)nreg + 1);
+	for (i = 0; i < nreg; i++)
+		argument(n, ft, i, d + (int)i);
+	if (nreg < na) {
+		uint32_t size = 8 * (named - nreg);
 
-		need(pt, NULL, "an argument");
-		gen(a, d + (int)i);
-		conv(R(d + (int)i), A_.ty[a], pt, R(d + (int)i + 1));
+		for (i = named; i < na; i++)
+			size += va_slot(A_.ty[A_.lst[A_.b[n] + i]]);
+		area = frame_alloc(size, 8);
+		at = area;
+		for (i = nreg; i < named; i++) {
+			argument(n, ft, i, d + (int)nreg);
+			mem(O_ST, 3, R(d + (int)nreg), R_SP, frame_off(at));
+			at += 8;
+		}
+		for (i = named; i < na; i++) {
+			uint32_t a = A_.lst[A_.b[n] + i], t = A_.ty[a];
+			int dv = d + (int)nreg;
+
+			if (isagg(t)) {
+				gen(a, dv);
+				mem(O_ADDI, 0, R(dv + 1), R_SP, frame_off(at));
+				copy(R(dv + 1), R(dv), CT.size[ct_unqual(t)],
+				    CT.align[ct_unqual(t)], dv + 2);
+			} else {
+				uint32_t pt = isptr(t) ? ptrint() : ct_promote(t);
+
+				need(pt, NULL, "a variable argument");
+				gen(a, dv);
+				conv(R(dv), t, pt, R(dv + 1));
+				mem(O_ST, 3, R(dv), R_SP, frame_off(at));
+			}
+			at += va_slot(t);
+		}
 	}
-	if (A_.kind[callee] == CA_ID && S_.kind[A_.iv[callee]] == CS_FUNC)
+	direct_call = A_.kind[callee] == CA_ID && S_.kind[A_.iv[callee]] == CS_FUNC;
+	if (direct_call)
 		direct = fnlabel((uint32_t)A_.iv[callee]);
 	else
-		gen(callee, d + (int)na);
+		gen(callee, d + (int)nreg);
+	if (isagg(rt))
+		res = frame_alloc(CT.size[ct_unqual(rt)], CT.align[ct_unqual(rt)]);
 	/* the values below d are in use: the callee has the same registers */
 	for (j = 0; j < d; j++)
 		mem(O_ST, 3, R(j), R_SP, 8 + 8 * j);
 	if ((uint32_t)d > L.fsave)
 		L.fsave = (uint32_t)d;
 	keep(n, O_ST);
-	for (i = 0; i < na; i++)
+	for (i = 0; i < nreg; i++)
 		move(i, R(d + (int)i));
-	if (A_.kind[callee] == CA_ID && S_.kind[A_.iv[callee]] == CS_FUNC)
+	if (nreg < na)
+		mem(O_ADDI, 0, R_VA, R_SP, frame_off(area));
+	if (isagg(rt))
+		mem(O_ADDI, 0, R_RES, R_SP, frame_off(res));
+	if (direct_call)
 		branch(O_CALL, 0, direct);
 	else
-		word(O_CALLR, 0, 0, R(d + (int)na), 0);
+		word(O_CALLR, 0, 0, R(d + (int)nreg), 0);
 	move(R(d), 0);
 	keep(n, O_LD);
 	for (j = 0; j < d; j++)
@@ -1404,6 +1578,14 @@ gen(uint32_t n, int d)
 		gen(b, d);
 		return;
 	case CA_ASSIGN:
+		if (isagg(A_.ty[a])) {
+			uint32_t ta = ct_unqual(A_.ty[a]);
+
+			addr(a, d);
+			gen(b, d + 1);
+			copy(R(d), R(d + 1), CT.size[ta], CT.align[ta], d + 2);
+			return;
+		}
 		w = need(A_.ty[a], NULL, "an assignment to an object");
 		if (A_.kind[a] == CA_ID && L.symreg[A_.iv[a]]) {
 			uint32_t r = L.symreg[A_.iv[a]];
@@ -1465,6 +1647,10 @@ gen(uint32_t n, int d)
 	case CA_STR:
 		addr(n, d);
 		return;
+	case CA_COMPOUND:
+		compound(n, d);
+		load(t, d);
+		return;
 	case CA_FNUM:
 		refuse("a floating constant");
 	}
@@ -1473,9 +1659,43 @@ gen(uint32_t n, int d)
 
 /* ---- statements ---- */
 
-/* an initialiser of a local object at frame offset off */
+/* SIZE zero bytes at frame offset off, in the widest accesses ALIGN allows;
+ * R(d) to R(d + 3) are free. Above 128 bytes, a loop. */
 static void
-init_local(uint32_t t, uint32_t n, int64_t off)
+zero_fill(int64_t off, uint32_t size, uint32_t align, int d)
+{
+	int w = align >= 8 ? 3 : align >= 4 ? 2 : align >= 2 ? 1 : 0;
+	uint32_t at = 0, n = size >> w;
+	uint32_t base = R_SP;
+
+	deep(d + 4);
+	imm32(O_LI, R(d), 0);
+	if (size > 128) {
+		uint32_t top = newlab();
+
+		mem(O_ADDI, 0, R(d + 1), R_SP, off);
+		konst(R(d + 2), n);
+		imm32(O_LI, R(d + 3), 1);
+		setlab(top);
+		mem(O_ST, w, R(d), R(d + 1), 0);
+		mem(O_ADDI, 0, R(d + 1), R(d + 1), 1u << w);
+		word(O_SUB, 3, R(d + 2), R(d + 2), R(d + 3));
+		branch(O_BNZ, R(d + 2), top);
+		base = R(d + 1);
+		off = 0;
+		size -= n << w;
+	}
+	while (at < size) {
+		while ((1u << w) > size - at)
+			w--;
+		mem(O_ST, w, R(d), base, off + at);
+		at += 1u << w;
+	}
+}
+
+/* an initialiser of a local object at frame offset off; R(d) up are free */
+static void
+init_local(uint32_t t, uint32_t n, int64_t off, int d)
 {
 	uint32_t i;
 
@@ -1487,7 +1707,7 @@ init_local(uint32_t t, uint32_t n, int64_t off)
 			uint32_t e = A_.lst[A_.a[n] + i];
 
 			et = element(t, e, &pos, &eo);
-			init_local(et, e, off + eo);
+			init_local(et, e, off + eo, d);
 		}
 		return;
 	}
@@ -1496,16 +1716,38 @@ init_local(uint32_t t, uint32_t n, int64_t off)
 		const char *s = string_init(t, n, &len);
 
 		for (i = 0; i < len; i++) {
-			imm32(O_LI, R(0), (unsigned char)s[i]);
-			mem(O_ST, 0, R(0), R_SP, off + i);
+			imm32(O_LI, R(d), (unsigned char)s[i]);
+			mem(O_ST, 0, R(d), R_SP, off + i);
 		}
 		return;
 	}
-	if (CT.kind[t] == CT_ARRAY || tw(t, NULL) < 0)
+	if (isagg(t) && isagg(A_.ty[n]) && ct_unqual(A_.ty[n]) == t) {
+		/* a struct or union from an expression of its type */
+		gen(n, d);
+		mem(O_ADDI, 0, R(d + 1), R_SP, off);
+		copy(R(d + 1), R(d), CT.size[t], CT.align[t], d + 2);
+		return;
+	}
+	if (CT.kind[t] == CT_ARRAY || isagg(t))
 		refuse("an initialiser of an aggregate without braces");
-	gen(n, 0);
-	conv(R(0), A_.ty[n], t, R(1));
-	mem(O_ST, tw(t, NULL), R(0), R_SP, off);
+	need(t, NULL, "an initialiser of an object");
+	gen(n, d);
+	conv(R(d), A_.ty[n], t, R(d + 1));
+	mem(O_ST, tw(t, NULL), R(d), R_SP, off);
+}
+
+/* a compound literal: an object of its own in the frame, its address to
+ * R(d) */
+static void
+compound(uint32_t n, int d)
+{
+	uint32_t t = ct_unqual(A_.ty[n]), init = A_.a[n];
+	int64_t off = frame_off(frame_alloc(objsize(t, "a compound literal"), CT.align[t]));
+
+	if (A_.kind[init] == CA_INIT || A_.kind[init] == CA_STR)
+		zero_fill(off, CT.size[t], CT.align[t], d);
+	init_local(t, init, off, d);
+	mem(O_ADDI, 0, R(d), R_SP, off);
 }
 
 static void
@@ -1530,21 +1772,10 @@ decl(uint32_t n)
 		move(L.symreg[s], R(0));
 		return;
 	}
-	if (A_.kind[init] == CA_INIT || A_.kind[init] == CA_STR) {
-		/* the members with no initialiser are zero */
-		uint32_t size = CT.size[ct_unqual(t)], at = 0;
-
-		imm32(O_LI, R(0), 0);
-		while (at < size) {
-			int w = size - at >= 8 && CT.align[ct_unqual(t)] >= 8 ? 3 :
-			    size - at >= 4 && CT.align[ct_unqual(t)] >= 4 ? 2 :
-			    size - at >= 2 && CT.align[ct_unqual(t)] >= 2 ? 1 : 0;
-
-			mem(O_ST, w, R(0), R_SP, local_off(s) + at);
-			at += 1u << w;
-		}
-	}
-	init_local(t, init, local_off(s));
+	/* the members with no initialiser are zero */
+	if (A_.kind[init] == CA_INIT || A_.kind[init] == CA_STR)
+		zero_fill(local_off(s), CT.size[ct_unqual(t)], CT.align[ct_unqual(t)], 0);
+	init_local(t, init, local_off(s), 0);
 }
 
 /* a label for each case and default of the switch whose body is n */
@@ -1725,10 +1956,19 @@ stmt(uint32_t n)
 		if (a) {
 			uint32_t rt = CT.base[L.fty];
 
-			if (CT.kind[ct_unqual(rt)] != CT_VOID)
-				move(0, cv(val(a, 0), R(0), A_.ty[a], rt, R(1)));
-			else
+			if (isagg(rt)) {
+				/* to where the caller's R_RES said, whose
+				 * address is the result */
 				gen(a, 0);
+				mem(O_LD, 3, R(1), R_SP, frame_off(L.fres));
+				copy(R(1), R(0), CT.size[ct_unqual(rt)],
+				    CT.align[ct_unqual(rt)], 2);
+				move(0, R(1));
+			} else if (CT.kind[ct_unqual(rt)] != CT_VOID) {
+				move(0, cv(val(a, 0), R(0), A_.ty[a], rt, R(1)));
+			} else {
+				gen(a, 0);
+			}
 		}
 		branch(O_BR, 0, L.retlab);
 		return;
@@ -1791,11 +2031,7 @@ function(uint32_t fn)
 	L.floc = 0;
 	L.fsave = 0;
 	L.nbrk = L.ncnt = 0;
-	if (CT.variadic[L.fty])
-		refuse("a function with variable arguments");
-	if (np > MAXARG)
-		refuse("more than %d parameters", MAXARG);
-	if (CT.kind[ct_unqual(CT.base[L.fty])] != CT_VOID)
+	if (CT.kind[ct_unqual(CT.base[L.fty])] != CT_VOID && !isagg(CT.base[L.fty]))
 		need(CT.base[L.fty], NULL, "a function's result");
 	setlab(L.fnlab[s]);
 	L.retlab = newlab();
@@ -1810,13 +2046,32 @@ function(uint32_t fn)
 	mem(O_ST, 3, R_LR, R_SP, 0);
 	for (i = 0; i < np; i++) {
 		uint32_t ps = A_.lst[A_.c[fn] + i], pt = S_.ty[ps];
-		int w = need(pt, NULL, "a parameter");
+		int w = byref(ps) ? wcode(L.tg->size_ptr) : need(pt, NULL, "a parameter");
 
 		L.symoff[ps] = frame_alloc(1u << w, 1u << w);
-		if (L.symreg[ps])
+		if (i >= MAXARG) {
+			/* from the caller's area, a slot of 8 bytes each */
+			mem(O_LD, w, R(0), R_VA, 8 * (int64_t)(i - MAXARG));
+			if (L.symreg[ps])
+				move(L.symreg[ps], R(0));
+			else
+				mem(O_ST, w, R(0), R_SP, local_off(ps));
+		} else if (L.symreg[ps]) {
 			move(L.symreg[ps], i);
-		else
+		} else {
 			mem(O_ST, w, i, R_SP, local_off(ps));
+		}
+	}
+	if (isagg(CT.base[L.fty])) {
+		L.fres = frame_alloc(8, 8);
+		mem(O_ST, 3, R_RES, R_SP, frame_off(L.fres));
+	}
+	if (CT.variadic[L.fty]) {
+		/* the variable arguments follow the named ones past MAXARG */
+		L.fva = frame_alloc(8, 8);
+		if (np > MAXARG)
+			mem(O_ADDI, 0, R_VA, R_VA, 8 * (int64_t)(np - MAXARG));
+		mem(O_ST, 3, R_VA, R_SP, frame_off(L.fva));
 	}
 	stmt(A_.a[fn]);
 	setlab(L.retlab);

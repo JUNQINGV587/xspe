@@ -71,7 +71,9 @@ The convention is `lower.c`'s. The ISA knows only `r254`.
 
 | Register | Use |
 | --- | --- |
-| `r0` to `r7` | The arguments. `r0` also holds the result. Each is zero-extended from the width of its C type. |
+| `r0` to `r7` | The first eight named arguments. `r0` also holds the result. Each is zero-extended from the width of its C type. |
+| `r8` | Where the caller wants a struct or union result: the callee copies it there and returns this address in `r0`. |
+| `r9` | The address of the arguments that are not in registers: the named ones after the eighth, then the variable ones, in an area of the caller's frame. |
 | `r16` to `r79` | The values of the expression that is worked out: the value at depth d is in r(16 + d). A call keeps the values below its depth in the frame. |
 | `r254` | The return address |
 | `r255` | The stack pointer. A frame is a multiple of 16 bytes: the return address, the kept values, then each parameter and local object. |
@@ -100,6 +102,19 @@ expressions still copy the value to an expression register first.
 A conversion is `zext` (to a narrower type) or `sext` (from a signed type to
 a wider one). A value of type `bool` is 0 or 1 in 8 bits.
 
+A struct or union is a value by its address. An argument of such a type is
+the address of a copy that the callee owns (the caller makes it, unless the
+argument is a call's result or a compound literal, which are copies
+already), and the parameter's slot holds that address. A copy above 128
+bytes is a loop, below it the widest loads and stores that the type's
+alignment allows.
+
+In the area that `r9` points to, each named argument after the eighth takes
+8 bytes, as its register would; each variable argument takes its size
+rounded up to 8 bytes, a struct or union its bytes. `<stdarg.h>`'s `va_list`
+is a `char *` into that area, and `va_arg(ap, T)` reads a `T` and steps past
+its slot.
+
 An initialiser of a static object is an integer constant or an address
 constant: of a string, an object, a member, an element or a function, plus or
 minus a constant.
@@ -109,11 +124,9 @@ and the next ones follow it; each element has the type of what it
 initialises.
 
 `lower.c` refuses, with a message that names the function and the reason:
-floating types, a struct or union as a value (assigned, passed or returned),
-bit-fields, a string literal with a prefix (`L""`), variable arguments,
-more than 8 arguments, braces left out of a nested initialiser, a function
-or object that no file defines, a frame above 32752 bytes, and a big-endian
-target.
+floating types, bit-fields, a string literal with a prefix (`L""`), braces
+left out of a nested initialiser, a function or object that no file
+defines, a frame above 32752 bytes, and a big-endian target.
 
 ## Not done
 

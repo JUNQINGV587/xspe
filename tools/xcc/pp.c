@@ -1437,14 +1437,14 @@ static const struct {
 	    "int sigsetjmp(sigjmp_buf e, int m); "
 	    "_Noreturn void siglongjmp(sigjmp_buf e, int v);\n"},
 	{"stdarg.h",
-	    "typedef struct __cf_va_list { unsigned __gp, __fp; void *__o, *__r; "
-	    "} va_list[1]; "
-	    "void __cf_va_start(va_list a); void *__cf_va_arg(va_list a); "
-	    "void __cf_va_end(va_list a); void __cf_va_copy(va_list d, va_list s);\n"
-	    "#define va_start(a, last) __cf_va_start(a)\n"
-	    "#define va_arg(a, t) (*(t *)__cf_va_arg(a))\n"
-	    "#define va_end(a) __cf_va_end(a)\n"
-	    "#define va_copy(d, s) __cf_va_copy(d, s)\n"},
+	    /* xcc's convention (lower.c): the variable arguments are in an
+	     * area of the caller's frame, each in a multiple of 8 bytes */
+	    "typedef char *va_list; char *__xcc_va_area(void);\n"
+	    "#define __xcc_va_slot(t) ((sizeof(t) + 7) / 8 * 8)\n"
+	    "#define va_start(a, ...) ((void)((a) = __xcc_va_area()))\n"
+	    "#define va_arg(a, t) (*(t *)(((a) += __xcc_va_slot(t)) - __xcc_va_slot(t)))\n"
+	    "#define va_end(a) ((void)(a))\n"
+	    "#define va_copy(d, s) ((void)((d) = (s)))\n"},
 	{"strings.h",
 	    "#include <stddef.h>\n"
 	    "int strcasecmp(const char *a, const char *b); "
