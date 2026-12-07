@@ -1134,6 +1134,15 @@
         ;; and in a choice's test as well
         (let ((read (fexact-single-read expr)))
           (when read (push read out)))
+        ;; a clamp to a range of k bits (SATS, SATU) is core/bits.lisp's SATURATE of that range's bounds, as the
+        ;; x86 saturating forms write it
+        (when (and (eq (car expr) 'wrap) (eql (second expr) w) (consp (third expr))
+                   (member (car (third expr)) '(sats satu)) (= (length (third expr)) 3) (integerp (second (third expr))))
+          (destructuring-bind (op k x) (third expr)
+            (push (if (eq op 'satu)
+                      `(wrap ,w (saturate 0 ,(1- (ash 1 k)) ,x))
+                      `(wrap ,w (saturate ,(- (ash 1 (1- k))) ,(1- (ash 1 (1- k))) ,x)))
+                  out)))
         (when (and (eq (car expr) 'if) (= (length expr) 4))
           (let ((test (fexact-single-read-test (second expr))))
             (when test (push `(if ,test ,(third expr) ,(fourth expr)) out))))
