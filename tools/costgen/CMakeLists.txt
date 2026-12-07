@@ -4,7 +4,7 @@
 # src/core/cost/generic.lisp.
 # Built only with -DXSPE_REGEN=ON -DXSPE_UCAS_DIR=<a ucas checkout>: it compiles ucas's
 # src/x86data.c in and reads src/parse.c, src/model.c and
-# tests/{gt1030,ga104,vangogh,rtx4090,apple-m5}/results (docs/cost.md), and xspe's own
+# tests/{gt1030,gp107,ga104,gfx902,gfx90c,vangogh,rtx4090,mali-g715,apple-m5}/results (docs/cost.md), and xspe's own
 # tools/vkcost/results for the Vulkan command prices of a GPU model.
 set(XSPE_UCAS_SRC ${XSPE_UCAS_DIR}/src)
 foreach(f x86data.c x86.h ucas.h parse.c model.c)

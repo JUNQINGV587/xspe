@@ -26,7 +26,9 @@
  *   the prelude's gt1030; ad102, the RTX 4090's fitted block on the prelude's sm86, as ucas's
  *   tests/rtx4090/README.md says it goes in; ga104 and vangogh, the
  *   prelude's measured blocks on its sm86 and rdna2; navi22, a card ucas
- *   did not measure, on vangogh's block), the class names, dot groups
+ *   did not measure, on vangogh's block; gp107, raven, renoir and g715, the
+ *   prelude's measured gp107, gfx902, gfx90c and mali_g715; sm75, its
+ *   estimate for Turing, which no run measured), the class names, dot groups
  *   and parameter names out of src/model.c (the enum comes from ucas.h,
  *   compiled in), applies ucas's rules for inheritance and for what a model
  *   does not list (model_new() and parse.c's parse_model()), and writes
@@ -658,7 +660,7 @@ struct gpu_model {
 	const char *file;	/* the block's file in ucas; NULL: the prelude */
 	const char *block;	/* the block's name there */
 	const char *parent;	/* a prelude model it goes in on; NULL: its own `: P`, if any */
-	const char *results;	/* the report: "## Every test", "lat" */
+	const char *results;	/* the report: "## Every test", "lat"; NULL: no run measured the model */
 	const char *what;	/* the file's title */
 	const char *doc;
 	const char *vk;		/* its Vulkan command prices: --vkcost DIR/<vk>/fits.csv; NULL: none */
@@ -712,6 +714,38 @@ static const struct gpu_model gpu_models[] = {
 	    "Apple M5 (applegpu_g17g, 10-core GPU, simdgroup 32) through SPIR-V, "
 	    "measured on the device (MoltenVK 1.4.2, macOS 27.2.1) by ucas's tests/gt1030 corpus "
 	    "(tests/apple-m5): issue cost per SPIR-V operation relative to fadd", NULL, 0},
+	/* the prelude's measured-only blocks: no parent, a class the run did not
+	 * measure is not listed */
+	{"gp107", "nvidia/pascal", NULL, "gp107", NULL, "tests/gp107/results/2026-11-16/2026-11-16.md",
+	    "SPIR-V cost model gp107, NVIDIA GP107 (GeForce GTX 1050 3 GB)",
+	    "NVIDIA GeForce GTX 1050 3 GB (GP107, sm_61, 6 SMs, warp 32) through SPIR-V, measured on "
+	    "the card (PCI 10de:1c91, SM clock 1949 MHz) by ucas's tests/gt1030 corpus (tests/gp107): "
+	    "issue cost per SPIR-V operation relative to fadd", NULL, 0},
+	{"raven", "amd/gcn5", NULL, "gfx902", NULL, "tests/gfx902/results/2026-11-16/2026-11-16.md",
+	    "SPIR-V cost model raven, AMD Radeon Vega 8 of a Ryzen 5 3550H",
+	    "AMD Radeon Vega 8 of a Ryzen 5 3550H (Picasso, which Mesa names RAVEN; gfx902, GCN5, "
+	    "8 CUs, wave 64) through SPIR-V, measured on the device (PCI 1002:15d8) by ucas's "
+	    "tests/gt1030 corpus (tests/gfx902): issue cost per SPIR-V operation relative to fadd",
+	    NULL, 0},
+	{"renoir", "amd/gcn5", NULL, "gfx90c", NULL, "tests/gfx90c/results/2026-11-16/2026-11-16.md",
+	    "SPIR-V cost model renoir, AMD Radeon Vega 8 of a Ryzen 7 5825U",
+	    "AMD Radeon Vega 8 of a Ryzen 7 5825U (Barcelo, which Mesa names RENOIR; gfx90c, GCN5.1, "
+	    "8 CUs, wave 64) through SPIR-V, measured on the device (PCI 1002:15e7, RADV) by ucas's "
+	    "tests/gt1030 corpus (tests/gfx90c): issue cost per SPIR-V operation relative to fadd",
+	    NULL, 0},
+	{"g715", "arm/valhall", NULL, "mali_g715", NULL, "tests/mali-g715/results/2026-11-11.md",
+	    "SPIR-V cost model g715, ARM Mali-G715",
+	    "ARM Mali-G715 (Pixel 9, Tensor G4, Valhall, subgroups of 16 lanes) through SPIR-V, "
+	    "measured on the phone (driver v1.r54p3, over adb) by ucas's tests/gt1030 corpus "
+	    "(tests/mali-g715): issue cost per SPIR-V operation relative to fadd", NULL, 0},
+	/* the prelude's estimate: no run, so no report and no latencies */
+	{"sm75", "nvidia/turing", NULL, "sm75", NULL, NULL,
+	    "SPIR-V cost model sm75, NVIDIA Turing (an estimate)",
+	    "NVIDIA Turing (sm_75) through SPIR-V, an ESTIMATE that no card measured: the classes "
+	    "of the CUDA C++ Programming Guide's table of arithmetic throughput as its ratios to an "
+	    "fp32 add, the rest (division, select, memory, branches, barriers, atomics, subgroups) "
+	    "the GT 1030's measurements, as ucas's prelude carries them over: issue cost per SPIR-V "
+	    "operation relative to fadd", NULL, 0},
 };
 
 /*
@@ -915,8 +949,14 @@ read_block(char *text, const char *file, const char *name, const char *parent)
 		if (!*l || *l == '#')
 			continue;
 		if (!strncmp(l, "fuse ", 5)) {
-			if (nfuse < 32)
-				fuse[nfuse++] = trim(l + 5);
+			/* a comma after it separates it from the next entry
+			 * (parse.c's parse_model() skips those) */
+			size_t fl = strlen(l);
+			if (l[fl - 1] == ',')
+				l[fl - 1] = 0;
+			if (nfuse == 32)
+				die("%s: model %s: more than 32 fusions", file, name);
+			fuse[nfuse++] = trim(l + 5);
 			continue;
 		}
 		if (!strncmp(l, "nofuse", 6))
@@ -969,11 +1009,15 @@ read_block(char *text, const char *file, const char *name, const char *parent)
 static void
 read_latencies(const char *results)
 {
-	char *res = read_file(ucas_dir, results), *line, *rest, *p;
+	char *res, *line, *rest, *p;
 	int k;
 
 	for (k = 0; k < C_NCLASS; k++)
 		clat[k] = NAN;
+	if (!results)
+		return;
+	res = read_file(ucas_dir, results);
+
 	if (!(line = strstr(res, "## Every test")))
 		die("%s: no '## Every test'", results);
 	for (rest = line; (line = split(&rest, '\n'));) {
@@ -1236,7 +1280,16 @@ write_gpu_model(const char *dir, const struct gpu_model *g)
 	f = open_out(dir, path);
 	parent = read_gpu_model(g);
 	header(f, file, g->what);
-	if (!g->file && parent)
+	if (!g->file && parent && !g->results)
+		fprintf(f, ";;;; Generated by tools/costgen/costgen.c from ucas %s, transliterated from\n"
+		    ";;;; ucas-language text: the prelude's `model %s : %s { ... }` (a C string in\n"
+		    ";;;; src/parse.c) on its parent chain, with the class names, dot groups and\n"
+		    ";;;; parameter names of src/model.c and the class enum of src/ucas.h;\n"
+		    ";;;; inheritance and what the model does not list follow ucas's rules (model.c\n"
+		    ";;;; model_new(), parse.c's model parser). No latencies: no calibration run\n"
+		    ";;;; measured this model, an estimate.\n",
+		    commit, g->block, parent);
+	else if (!g->file && parent)
 		fprintf(f, ";;;; Generated by tools/costgen/costgen.c from ucas %s, transliterated from\n"
 		    ";;;; ucas-language text: the prelude's `model %s : %s { ... }` (a C string in\n"
 		    ";;;; src/parse.c) on its parent chain, with the class names, dot groups and\n"
