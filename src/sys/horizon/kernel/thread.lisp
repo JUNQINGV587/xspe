@@ -86,7 +86,8 @@
 (defconstant wait-request 6)     ; an IPC request parked (request-park): WOBJ a word of its service's
 
 (declaim (type (simple-array a64 (64)) *k-cpu*)
-         (type (simple-array (unsigned-byte 64) (64)) *k-entry* *k-arg* *k-stack* *k-tls*)
+         (type (simple-array (unsigned-byte 64) (64)) *k-entry* *k-arg* *k-stack* *k-tls* *k-id*)
+         (type (unsigned-byte 64) *k-next-id*)
          (type (simple-array (unsigned-byte 32) (64)) *k-handle*)
          (type (simple-array (signed-byte 32) (64)) *k-ideal*)
          (type (simple-array (unsigned-byte 8) (64)) *k-closed* *k-main* *k-cancel*)
@@ -98,6 +99,10 @@
 (defparameter *k-stack* (make-array 64 :element-type '(unsigned-byte 64) :initial-element 0))
 (defparameter *k-tls* (make-array 64 :element-type '(unsigned-byte 64) :initial-element 0))
 (defparameter *k-handle* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0))
+;; a thread's id (GetThreadId): the process's threads count from 0x50, the main thread first, as ScarletNX's
+;; kernel numbers them (hle.c, thread.c); an id is not used again
+(defparameter *k-id* (make-array 64 :element-type '(unsigned-byte 64) :initial-element 0))
+(defparameter *k-next-id* #x50)
 (defparameter *k-ideal* (make-array 64 :element-type '(signed-byte 32) :initial-element 0))
 (defparameter *k-closed* (make-array 64 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *k-main* (make-array 64 :element-type '(unsigned-byte 8) :initial-element 0))
@@ -190,7 +195,9 @@
                       (aref *k-entry* slot) entry (aref *k-arg* slot) arg (aref *k-stack* slot) stack
                       (aref *k-tls* slot) (+ +tls-base+ (* slot +tls-size+))
                       (aref *k-handle* slot) h (aref *k-ideal* slot) core
-                      (aref *k-closed* slot) 0 (aref *k-main* slot) 0 (aref *k-cancel* slot) 0)
+                      (aref *k-closed* slot) 0 (aref *k-main* slot) 0 (aref *k-cancel* slot) 0
+                      (aref *k-id* slot) *k-next-id*)
+                (setq *k-next-id* (+ *k-next-id* 1))
                 slot))))))
 
 (defun thread-start (slot)
@@ -257,13 +264,13 @@
   (dotimes (i thread-max)
     (setf (aref *k-entry* i) 0 (aref *k-arg* i) 0 (aref *k-stack* i) 0 (aref *k-tls* i) 0
           (aref *k-handle* i) 0 (aref *k-ideal* i) 0 (aref *k-closed* i) 0 (aref *k-main* i) 0 (aref *k-late* i) 0
-          (aref *k-cancel* i) 0))
+          (aref *k-cancel* i) 0 (aref *k-id* i) 0))
   (event-reset)
   (vm-reset)
   (shm-reset)
   (tmem-reset)
   (info-reset)
-  (setq *h-next* 1 *k-exit* 0 *k-turn* 0 *k-parked* 0 *k-todo* 0))
+  (setq *h-next* 1 *k-exit* 0 *k-turn* 0 *k-parked* 0 *k-todo* 0 *k-next-id* #x50))
 
 (defun kernel-boot (entry arg stack prio core)
   "the process's main thread, ready at ENTRY with ARG in X0, its handle in
@@ -493,6 +500,19 @@
 (defsvc exit-process
   (setq *k-exit* 1)
   (sched-kill-all))
+
+;; svcGetThreadId (ScarletNX's svc_GetThreadId): the id of the thread that the handle names, the pseudo-handle
+;; 0xFFFF8000 the caller; another handle is InvalidHandle
+(defsvc get-thread-id
+  (let ((slot (thread-handle thread-handle)))
+    (if (= slot thread-max)
+        rc-invalid-handle
+        (progn (setq out-thread-id (aref *k-id* slot)) rc-ok))))
+
+;; svcFlushEntireDataCache and svcFlushDataCache: guest memory is the host's, coherent, as ScarletNX's answer
+(defsvc flush-entire-data-cache nil)
+
+(defsvc flush-data-cache rc-ok)
 
 ;; svcGetSystemTick: CNTPCT_EL0, the system counter at 19.2 MHz (ScarletNX's guest_ticks)
 (defsvc get-system-tick

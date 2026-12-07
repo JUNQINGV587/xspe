@@ -126,3 +126,21 @@
 (format t "Map with a size of more pages (mapped as its own): ~X~%" (call #'svc-map-shared-memory *sh* +map+ #x4000 1))
 (format t "references: ~D; the handle closed: ~X, ~D~%" (aref *shm-refs* *s*) (handle-close *sh*) (aref *shm-refs* *s*))
 (format t "a shared memory too large: ~D~%" (shm-new (+ #x100000 1) 1))
+
+(format t "~%---- thread and process ids~%")
+;; GetThreadId ([SCARLETNX] svc.c, svc_GetThreadId): the ids count from 0x50 in the order the threads come, the
+;; pseudo-handle 0xFFFF8000 the caller; GetProcessId (get_process_id): 0x51 for the process or one of its threads
+(let* ((a (thread-new 0 0 0 44 0)) (b (thread-new 0 0 0 44 0)) (was *thr-current*) (ev (event-give 0)))
+  (format t "GetThreadId of two new threads: ~X ~X, ~X ~X~%" (call #'svc-get-thread-id 0 (aref *k-handle* a)) (x 1)
+          (call #'svc-get-thread-id 0 (aref *k-handle* b)) (x 1))
+  (setq *thr-current* b)
+  (format t "GetThreadId of the caller (the second): ~X ~X~%" (call #'svc-get-thread-id 0 #xFFFF8000) (x 1))
+  (setq *thr-current* was)
+  (format t "GetThreadId of an event's handle: ~X; of no handle: ~X~%" (call #'svc-get-thread-id 0 ev)
+          (call #'svc-get-thread-id 0 #x1234))
+  (format t "GetProcessId of the process: ~X ~X; of the caller: ~X ~X; of a thread's handle: ~X ~X~%"
+          (call #'svc-get-process-id 0 #xFFFF8001) (x 1) (call #'svc-get-process-id 0 #xFFFF8000) (x 1)
+          (call #'svc-get-process-id 0 (aref *k-handle* a)) (x 1))
+  (format t "GetProcessId of an event's handle: ~X; of no handle: ~X~%" (call #'svc-get-process-id 0 ev)
+          (call #'svc-get-process-id 0 #x1234)))
+(format t "FlushDataCache: ~X~%" (call #'svc-flush-data-cache #x10000000 #x1000))

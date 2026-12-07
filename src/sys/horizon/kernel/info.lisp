@@ -112,3 +112,11 @@
         ((/= info-subtype 0) rc-invalid-enum-value)
         ((/= handle +pseudo-process+) rc-invalid-handle)
         (t (setq out (info-of-process info-type)) rc-ok)))
+
+;; svcGetProcessId (ScarletNX's get_process_id): the process's id, 0x51, for a handle to the process (the
+;; pseudo-handle 0xFFFF8001) or to one of its threads (the pseudo-handle 0xFFFF8000 too); another handle is
+;; InvalidHandle
+(defsvc get-process-id
+  (if (or (= process-handle +pseudo-process+) (/= (thread-handle process-handle) thread-max))
+      (progn (setq out-process-id #x51) rc-ok)
+      rc-invalid-handle))

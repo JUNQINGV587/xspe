@@ -54,4 +54,12 @@ kernel: the program maps a shared memory of 00002000 bytes as 00004000: its own 
 Map with a size of more pages (mapped as its own): 0
 references: 3; the handle closed: 0, 2
 a shared memory too large: 8
+
+---- thread and process ids
+GetThreadId of two new threads: 0 50, 0 51
+GetThreadId of the caller (the second): 0 51
+GetThreadId of an event's handle: E401; of no handle: E401
+GetProcessId of the process: 0 51; of the caller: 0 51; of a thread's handle: 0 51
+GetProcessId of an event's handle: E401; of no handle: E401
+FlushDataCache: 0
 [exit 0]
