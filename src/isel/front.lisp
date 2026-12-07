@@ -330,7 +330,10 @@
            (body (if (and npc-place def-npc)
                      (cons `(setf ,npc-place ,def-npc) (insn-canon insn))
                      (insn-canon insn)))
-           (w (merge-field-writes isa (symexec body)))
+           ;; a register written whole in one branch and by fields in the other is one value
+           ;; (symexec.lisp, SX-FOLD-REGISTERS)
+           (w (merge-field-writes isa (let ((*sx-field-position* (lambda (place) (field-position isa place))))
+                                        (symexec body))))
            (call-entries (remove-if-not (lambda (p)
                                           (and (consp (car p)) (eq (caar p) :effect)
                                                (core:find-call (second (car p)))))

@@ -28,7 +28,14 @@
 ;;;;  - a block is its body while no return-from in it is reached, (the
 ;;;;    type x) is x; any other special operator (loops, a return-from
 ;;;;    reached, flet ...) makes the whole program unsupported: every write
-;;;;    and variable is :unknown.
+;;;;    and variable is :unknown;
+;;;;  - a register written whole, (:rf F), and by fields, (:flag F f), is two
+;;;;    places that hold one value: where a test's branches write it so (A64's
+;;;;    CCMP sets NZCV's four flags where the condition holds and the whole of
+;;;;    it where not), each branch's writes of it are first made one whole
+;;;;    write, from its value at the test, when the front gives the fields'
+;;;;    positions (*SX-FIELD-POSITION*), so that a branch that writes no field
+;;;;    keeps the field's value there, not the one the instruction began with.
 ;;;;
 ;;;; The result is the alist of writes and the final variable values.
 
@@ -37,6 +44,11 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
 
   (defvar *assume* nil "alist: field -> value assumed when folding tests")
+
+  (defvar *sx-field-position* nil
+    "nil, or a function of a place (:flag F f [i]) -> its width and position in F (FIELD-POSITION of
+     the front's ISA), nil for none: a test whose branches write F both whole and by fields then merges
+     one whole write of F (SX-FOLD-REGISTERS)")
 
   (defconstant +sx-unroll+ 16 "the most passes of a DOTIMES that SYMEXEC unrolls")
 
@@ -192,8 +204,9 @@
                     (loop for cell in env for x in after-a
                           unless (equal (car (cdr cell)) (cdr x))
                             do (setf (car (cdr cell)) (sx-choose tv (cdr x) (car (cdr cell)))))
-                    (values (if (equal a b) a (sx-choose tv a b))
-                            (merge-writes tv wa wb w1))))))))))
+                    (multiple-value-bind (wa wb) (sx-fold-registers wa wb w1)
+                      (values (if (equal a b) a (sx-choose tv a b))
+                              (merge-writes tv wa wb w1)))))))))))
       ((eq (car form) 'lambda)
        (values (list* 'lambda (second form)
                       (mapcar (lambda (x) (sublis (mapcar (lambda (b) (cons (car b) (car (cdr b))))
@@ -383,6 +396,54 @@
 
   (defun host-function-p (f)
     (member f core::*ctil-hosts* :key #'car))
+
+  (defun sx-register-place (p)
+    "the register a write P is of, whole ((:place (:rf F))) or by a field ((:place (:flag F f ...))):
+     (values F :whole or :field), nil for another write"
+    (let ((x (and (consp (car p)) (eq (car (car p)) :place) (consp (second (car p))) (second (car p)))))
+      (cond ((and x (eq (car x) :rf) (= (length x) 2)) (values (second x) :whole))
+            ((and x (eq (car x) :flag) *sx-field-position* (funcall *sx-field-position* x))
+             (values (second x) :field))
+            (t nil))))
+
+  (defun sx-register-value (f writes start)
+    "register F after WRITES (oldest first) of it from START: a whole write replaces, a field write
+     puts its bits in"
+    (let ((v start))
+      (dolist (p writes v)
+        (multiple-value-bind (r kind) (sx-register-place p)
+          (when (equal r f)
+            (if (eq kind :whole)
+                (setq v (cdr p))
+                (multiple-value-bind (width pos) (funcall *sx-field-position* (second (car p)))
+                  (setq v `(dpb ,(cdr p) (byte ,width ,pos) ,v)))))))))
+
+  (defun sx-new-writes (w base)
+    "the writes of W before its tail BASE (a branch's own, newest first)"
+    (loop for tail on w until (eq tail base) collect (car tail)))
+
+  (defun sx-fold-registers (wa wb base)
+    "WA and WB, the writes after a test's two branches (each its own, newest first, before BASE),
+     with each register a branch writes by fields, and either writes whole, made one whole write in
+     each branch: its value at the test (BASE's writes of it) with the branch's writes of it in order"
+    (if (null *sx-field-position*)
+        (values wa wb)
+        (let* ((na (sx-new-writes wa base)) (nb (sx-new-writes wb base)) (regs nil))
+          (dolist (p (append na nb))
+            (multiple-value-bind (f kind) (sx-register-place p)
+              (when (and (eq kind :field)
+                         (some (lambda (q) (multiple-value-bind (g k) (sx-register-place q)
+                                             (and (equal g f) (eq k :whole))))
+                               (append na nb base)))
+                (pushnew f regs :test #'equal))))
+          (dolist (f regs (values wa wb))
+            (let ((at (sx-register-value f (reverse base) (list :rf f)))
+                  (mine (lambda (p) (equal (sx-register-place p) f))))
+              (flet ((fold (n)
+                       (append (list (cons (list :place (list :rf f)) (sx-register-value f (reverse n) at)))
+                               (remove-if mine n)
+                               base)))
+                (setq wa (fold (sx-new-writes wa base)) wb (fold (sx-new-writes wb base)))))))))
 
   (defun merge-writes (test wa wb base)
     "the writes after two branches: a place written differently is (if TEST a
