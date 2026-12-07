@@ -32,8 +32,10 @@ xspe_eval_test(x86_costmemo ${XSPE_CORE} ${XSPE_X86} ${x86_t}/costmemo.lisp)
 if(XSPE_REGEN AND TARGET costgen)
     add_test(NAME cost_regen
         COMMAND ${CMAKE_COMMAND} -DCOSTGEN=$<TARGET_FILE:costgen> "-DARGS=${XSPE_COSTGEN_ARGS}"
+            "-DRDNA_ARGS=${XSPE_COSTGEN_RDNA_ARGS}"
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cost_regen -DX86=${PROJECT_SOURCE_DIR}/src/isa/x86/cost
             -DSPIRV=${PROJECT_SOURCE_DIR}/src/isa/spirv/cost -DCORE=${PROJECT_SOURCE_DIR}/src/core/cost
+            -DRDNA=${PROJECT_SOURCE_DIR}/src/isa/rdna/cost
             -P ${x86_t}/costgen.cmake)
 endif()
 

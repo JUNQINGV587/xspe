@@ -401,10 +401,9 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
 endif()
 # SM53's integer instructions on the ROCm host's RDNA tiles (src/isel/rdna.lisp, :rdna-scalar: the VALU opcodes of
 # src/isa/rdna's semantics) through the generic front, as isel_sm53spv onto SPIR-V: each plan checked on samples
-# and proved, the others counted by reason. Priced by the RX 6700 XT's model (navi22, RDNA 2), the host's own, the
+# and proved, the others counted by reason. Priced by the RX 6700 XT's RDNA model (navi22-rdna, src/isa/rdna/cost), the host's own, the
 # same in every build
 set(sm53rdna_lisp ${sm53spv_lisp} ${XSPE_RDNA_GFX1030} ${PROJECT_SOURCE_DIR}/src/isel/rdna.lisp)
-list(TRANSFORM sm53rdna_lisp REPLACE "/cost/nvidia/pascal/gp108\\.lisp$" "/cost/amd/rdna2/navi22.lisp")
 xspe_eval_test(isel_sm53rdna ${sm53rdna_lisp} ${CMAKE_CURRENT_LIST_DIR}/sm53rdna.lisp)
 # the ROCm host's generated translator (src/isel/rdnaxl.lisp, DEFINE-RDNA-TRANSLATOR on the core it shares with
 # SPIR-V's, gpuxl.lisp) lowered to C: its kernels' sizes and hashes and what it refuses (sm53rx.lisp, sm53rxlow.lisp)

@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # costgen: ucas's cost models -> src/isa/x86/cost/*.lisp, src/isa/spirv/cost/<vendor>/<family>/<chip>.lisp,
+# src/isa/rdna/cost/<vendor>/<family>/<chip>.lisp (a model's class prices by RDNA opcode),
 # src/core/cost/generic.lisp.
 # Built only with -DXSPE_REGEN=ON -DXSPE_UCAS_DIR=<a ucas checkout>: it compiles ucas's
 # src/x86data.c in and reads src/parse.c, src/model.c and
@@ -29,8 +30,14 @@ target_link_libraries(costgen PRIVATE m)
 set(XSPE_COSTGEN_ARGS -u ${XSPE_UCAS_DIR} -c ${XSPE_UCAS_COMMIT} --vkcost ${PROJECT_SOURCE_DIR}/tools/vkcost/results
     CACHE INTERNAL "")
 
+# --rdna-table, --rdna-sem: the RDNA opcode table and semantics an RDNA model's opcodes are classed from
+set(XSPE_COSTGEN_RDNA_ARGS --rdna-table ${PROJECT_SOURCE_DIR}/src/isa/rdna/gen/rdna2.lisp
+    --rdna-sem ${PROJECT_SOURCE_DIR}/src/isa/rdna/gen/sem-rdna2.lisp --rdna-sem ${PROJECT_SOURCE_DIR}/src/isa/rdna/sem.lisp
+    CACHE INTERNAL "")
+
 # rewrite the committed files (then review and commit them)
 add_custom_target(cost_gen
     COMMAND costgen ${XSPE_COSTGEN_ARGS} --x86 ${PROJECT_SOURCE_DIR}/src/isa/x86/cost
         --spirv ${PROJECT_SOURCE_DIR}/src/isa/spirv/cost --core ${PROJECT_SOURCE_DIR}/src/core/cost
+        --rdna ${PROJECT_SOURCE_DIR}/src/isa/rdna/cost ${XSPE_COSTGEN_RDNA_ARGS}
     COMMENT "Regenerating the cost models from ucas ${XSPE_UCAS_COMMIT}")

@@ -2,6 +2,7 @@
 
 ## Index
 
+* [RDNA opcodes](#rdna-opcodes)
 * [The generic models](#the-generic-models)
 * [The build CPU](#the-build-cpu)
 * [Where the numbers come from](#where-the-numbers-come-from)
@@ -137,6 +138,39 @@ kinds, the subgroup operations and the fusions (the GT 1030's measurements).
 Those rows say `:inherited`. `ga104` and `vangogh` are ucas's prelude blocks
 of the same kind (24 and 21 classes fitted), on `sm86` and on `rdna2`
 (AMD's published RDNA2 rates, estimates) respectively.
+
+## RDNA opcodes
+
+The ROCm host's tiles are RDNA opcodes (`src/isel/rdna.lisp`), and ucas
+prices classes of operation, not opcodes. `costgen --rdna` writes a GPU
+model's class prices by opcode, `src/isa/rdna/cost/<vendor>/<family>/<chip>.lisp`
+(`amd/rdna2/navi22.lisp`: the model `navi22-rdna`, the RX 6700 XT's, on the
+SPIR-V model `navi22`'s rows): one row for each opcode whose semantics are
+read (`src/isa/rdna/gen/sem-rdna2.lisp`, and `sem.lisp`'s hand-written ones),
+`(opcode (:x latency cost nil nil class))`, the class read off what the
+opcode's D computes, the dearest datapath first, as one instruction is one
+issue:
+
+| Class | The opcode |
+|---|---|
+| `cmp` | is of the family VOPC or SOPC (the opcode table): its D is a compare's bit |
+| `fmul` | multiplies (no factor a constant) factors that are all 24 bits of a source: the float multiplier's, which the guide gives as "as efficient as basic single-precision opcodes" |
+| `imul` | multiplies otherwise |
+| `shift` | shifts by a count that reads a source |
+| `select` | chooses on VCC or SCC |
+| `minmax` | chooses on a comparison of its sources |
+| `iadd` | adds or subtracts two or more terms |
+| `logic` | does what is left: bitwise operations, a move |
+
+An opcode whose semantics hold an operator the reader does not class (the
+float ones) has no row and is named at the end of the file; the host prices
+it out. The model is `:isa :rdna`, role `:gpu`, but it does not become
+`*cost-gpu*`: that one prices the build's SPIR-V, which a build with both
+hosts still writes; the ROCm host reads `isa.rdna:*rdna-cost*`
+(`-DXSPE_RDNA_COST=<vendor>/<family>/<chip>`, `amd/rdna2/navi22` by
+default). Against the table by name this replaced, one price moved:
+`v_bfi_b32` is `logic` (1000 units), not a shift (1005), as its D is three
+bitwise operations.
 
 ## The generic models
 

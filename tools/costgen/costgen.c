@@ -3,6 +3,7 @@
  * costgen: ucas's cost models -> xspe's Lisp cost tables.
  *
  *   costgen -u UCAS_DIR -c COMMIT --x86 DIR --spirv DIR [--vkcost DIR]
+ *           [--rdna DIR --rdna-table FILE --rdna-sem FILE ...]
  *
  * ucas (the same author's programmer CAS, GPL-3.0-or-later) prices host
  * instructions for its own code generators.  Two of its models seed
@@ -41,6 +42,10 @@
  *   README.md): --vkcost DIR/<vk>/fits.csv, the fit cost = A + B1*C1 + ...
  *   of each command and group, for the GPU time and the CPU time
  *   (write_vk_costs()).  One DEFVKCOST form for each command and group.
+ *
+ * RDNA: the ROCm host's tiles are RDNA opcodes; --rdna DIR writes a GPU
+ *   model's class prices by opcode, each opcode's class read off its
+ *   semantics (write_rdna_model(), "RDNA" below).
  *
  * The rest of ucas is not linked: the few functions x86data.c refers to
  * for its own commands (reports, the string buffer, the parser) are stubs
@@ -1331,6 +1336,404 @@ write_gpu_model(const char *dir, const struct gpu_model *g)
 		}
 }
 
+/* ---- RDNA: a model's class prices by opcode, each opcode's class from its semantics ---- */
+
+/*
+ * The ROCm host's tiles are RDNA opcodes (src/isel/rdna.lisp), and ucas
+ * prices classes of operation, not opcodes.  --rdna DIR writes, for a GPU
+ * model that is an RDNA chip's (rdna_models[]), DIR/<dir>/<name>.lisp (the
+ * model <name>-rdna: core keeps one model of a name, and <name> is SPIR-V's): one
+ * row for each opcode of the semantics files (--rdna-sem FILE, each
+ * `(defrdnasem NAME 32 (rdna-d VALUE) ...)` and `(defrdnasem-hand NAME 32
+ * "why" (rdna-d VALUE) ...)` of src/isa/rdna) with the latency and cost of
+ * its class under that model.  The class is read off what VALUE computes,
+ * the dearest datapath first, as one instruction is one issue:
+ *
+ *   cmp     the opcode's family is VOPC or SOPC (--rdna-table FILE, the
+ *           `(defrdnaenc NAME FAMILY N)` lines of the opcode table): its D
+ *           is a compare's bit, whatever the test (v_cmp_f's is constant)
+ *   fmul    a product (no factor a constant) whose factors are all 24 bits
+ *           of a source: the float multiplier's ([RDNA2ISA]: "as efficient
+ *           as basic single-precision opcodes")
+ *   imul    any other product with no constant factor
+ *   shift   an ASH whose count reads a source
+ *   select  a choice on VCC or SCC
+ *   minmax  a choice on a comparison of its sources
+ *   iadd    a sum or a difference of two or more terms
+ *   logic   what is left: bitwise operations, a move
+ *
+ * An opcode whose VALUE holds an operator this reader does not know has
+ * no row, and is named in the file: priced out rather than guessed.
+ */
+struct sx {
+	char *atom;		/* an atom's text; NULL: a list */
+	struct sx **kid;
+	int n;
+};
+
+static struct sx *
+sx_read(char **pp)
+{
+	char *p = *pp;
+	struct sx *x;
+
+	for (;;) {
+		while (isspace((unsigned char)*p) || *p == '\'')
+			p++;
+		if (*p != ';')
+			break;
+		while (*p && *p != '\n')
+			p++;
+	}
+	if (!*p || *p == ')')
+		return NULL;
+	if (!(x = calloc(1, sizeof *x)))
+		die("out of memory");
+	if (*p == '(') {
+		struct sx *k;
+
+		p++;
+		while ((k = sx_read(&p))) {
+			if (!(x->kid = realloc(x->kid, (size_t)(x->n + 1) * sizeof *x->kid)))
+				die("out of memory");
+			x->kid[x->n++] = k;
+		}
+		if (*p != ')')
+			die("a semantics form ends before its `)'");
+		p++;
+	} else if (*p == '"') {
+		char *e = p + 1;
+
+		while (*e && *e != '"')
+			e += *e == '\\' && e[1] ? 2 : 1;
+		if (!*e)
+			die("a semantics string has no end");
+		x->atom = strndup(p, (size_t)(e + 1 - p));
+		p = e + 1;
+	} else {
+		char *e = p;
+
+		while (*e && !isspace((unsigned char)*e) && *e != '(' && *e != ')')
+			e++;
+		x->atom = strndup(p, (size_t)(e - p));
+		p = e;
+	}
+	*pp = p;
+	return x;
+}
+
+static int
+sx_head(const struct sx *x, const char *name)
+{
+	return x && !x->atom && x->n && x->kid[0]->atom && !strcmp(x->kid[0]->atom, name);
+}
+
+static int
+sx_int(const struct sx *x)
+{
+	const char *s = x && x->atom ? x->atom : "";
+
+	if (*s == '-' || *s == '+')
+		s++;
+	if (!isdigit((unsigned char)*s))
+		return 0;
+	for (; *s; s++)
+		if (!isdigit((unsigned char)*s))
+			return 0;
+	return 1;
+}
+
+/* the LET variables of the opcode being read whose values read a source */
+static const char *sx_vars[32];
+static int sx_nvars;
+
+/* does X read a source, VCC or SCC (itself, or through a LET variable)? */
+static int
+sx_reads(const struct sx *x)
+{
+	int i;
+
+	if (!x)
+		return 0;
+	if (x->atom) {
+		for (i = 0; i < sx_nvars; i++)
+			if (!strcmp(sx_vars[i], x->atom))
+				return 1;
+		return 0;
+	}
+	if (sx_head(x, "rdna-s") || sx_head(x, "rdna-vcc") || sx_head(x, "rdna-scc"))
+		return 1;
+	for (i = 0; i < x->n; i++)
+		if (sx_reads(x->kid[i]))
+			return 1;
+	return 0;
+}
+
+/* X under its sign extensions: is it (ldb (byte 24 0) ...)? */
+static int
+sx_24(const struct sx *x)
+{
+	while (sx_head(x, "sext") && x->n == 3)
+		x = x->kid[2];
+	return sx_head(x, "ldb") && x->n == 3 && sx_head(x->kid[1], "byte") && x->kid[1]->n == 3 &&
+	    !strcmp(x->kid[1]->kid[1]->atom ? x->kid[1]->kid[1]->atom : "", "24") &&
+	    !strcmp(x->kid[1]->kid[2]->atom ? x->kid[1]->kid[2]->atom : "", "0");
+}
+
+struct rdna_what {
+	int mul, mul_wide, shift, vcc, choice, compare_choice, add;
+	const char *unknown;	/* an operator the reader does not know */
+};
+
+static int
+is_compare(const char *op)
+{
+	static const char *const k[] = {"<", ">", "<=", ">=", "=", "/=", NULL};
+	int i;
+
+	for (i = 0; k[i]; i++)
+		if (!strcmp(op, k[i]))
+			return 1;
+	return 0;
+}
+
+static int
+sx_has_compare(const struct sx *x)
+{
+	int i;
+
+	if (!x || x->atom)
+		return 0;
+	if (x->n && x->kid[0]->atom && is_compare(x->kid[0]->atom) && sx_reads(x))
+		return 1;
+	for (i = 0; i < x->n; i++)
+		if (sx_has_compare(x->kid[i]))
+			return 1;
+	return 0;
+}
+
+static void
+rdna_walk(const struct sx *x, struct rdna_what *w)
+{
+	static const char *const known[] = {"wrap", "sext", "ldb", "byte", "ash", "logand", "logior", "logxor",
+	    "lognot", "+", "-", "*", "if", "let", "let*", "b2i", "rdna-s", "rdna-vcc", "rdna-scc", NULL};
+	const char *op;
+	int i, k;
+
+	if (!x || x->atom)
+		return;
+	if (!x->n)
+		return;
+	if (!x->kid[0]->atom) {
+		if (!w->unknown)
+			w->unknown = "a form with a list for its operator";
+		return;
+	}
+	op = x->kid[0]->atom;
+	/* (let ((name value) ...) body ...): each value, then the body */
+	if ((!strcmp(op, "let") || !strcmp(op, "let*")) && x->n >= 3 && !x->kid[1]->atom) {
+		for (i = 0; i < x->kid[1]->n; i++) {
+			const struct sx *b = x->kid[1]->kid[i];
+
+			if (b->atom || b->n != 2 || !b->kid[0]->atom)
+				continue;
+			rdna_walk(b->kid[1], w);
+			if (sx_reads(b->kid[1])) {
+				if (sx_nvars == 32)
+					die("more than 32 LET variables in one opcode's semantics");
+				sx_vars[sx_nvars++] = b->kid[0]->atom;
+			}
+		}
+		for (i = 2; i < x->n; i++)
+			rdna_walk(x->kid[i], w);
+		return;
+	}
+	for (k = 0; known[k] && strcmp(known[k], op); k++)
+		;
+	if (!known[k] && !is_compare(op) && !w->unknown)
+		w->unknown = op;
+	if (!strcmp(op, "*")) {
+		int constant = 0, all24 = 1;
+
+		for (i = 1; i < x->n; i++) {
+			constant |= sx_int(x->kid[i]);
+			all24 &= sx_24(x->kid[i]);
+		}
+		if (!constant) {
+			w->mul = 1;
+			w->mul_wide |= !all24;
+		}
+	} else if (!strcmp(op, "ash") && x->n == 3 && sx_reads(x->kid[2]))
+		w->shift = 1;
+	else if (!strcmp(op, "if") && x->n >= 3) {
+		w->choice = 1;
+		w->compare_choice |= sx_has_compare(x->kid[1]);
+	} else if ((!strcmp(op, "+") || !strcmp(op, "-")) && x->n >= 3)
+		w->add = 1;
+	else if (!strcmp(op, "rdna-vcc") || !strcmp(op, "rdna-scc"))
+		w->vcc = 1;
+	for (i = 1; i < x->n; i++)
+		rdna_walk(x->kid[i], w);
+}
+
+/* the class of an opcode of FAMILY whose D is VALUE (the rule above); NULL with *unknown set */
+static const char *
+rdna_class(const char *family, const struct sx *value, const char **unknown)
+{
+	struct rdna_what w;
+
+	memset(&w, 0, sizeof w);
+	sx_nvars = 0;
+	rdna_walk(value, &w);
+	*unknown = w.unknown;
+	if (w.unknown)
+		return NULL;
+	if (!strcmp(family, "vopc") || !strcmp(family, "sopc"))
+		return "cmp";
+	if (w.mul)
+		return w.mul_wide ? "imul" : "fmul";
+	if (w.shift)
+		return "shift";
+	if (w.choice && w.vcc)
+		return "select";
+	if (w.choice && w.compare_choice)
+		return "minmax";
+	if (w.choice)
+		return "select";
+	if (w.add)
+		return "iadd";
+	return "logic";
+}
+
+/* a file by its own path (the semantics and the opcode table are xspe's, not under ucas_dir) */
+static char *
+read_path(const char *path)
+{
+	return path[0] == '/' ? read_file("", path + 1) : read_file(".", path);
+}
+
+/* the models written for RDNA: a gpu_models[] name, and what the file says of it */
+static const struct {
+	const char *name, *doc;
+} rdna_models[] = {
+	{"navi22", "AMD Radeon RX 6700 XT (NAVI22, gfx10.3 / RDNA2) through ROCm: each RDNA opcode at the price "
+	    "of its class under the SPIR-V model navi22 (ucas's vangogh, the RDNA2 chip it measured: issue "
+	    "cost relative to fadd), the class read off the opcode's semantics"},
+};
+
+static void
+write_rdna_model(const char *dir, const struct gpu_model *g, const char *doc, const char *table, char **sems,
+    int nsems)
+{
+	char file[256], path[512], *tab, *parent, fam[4096][2][48];
+	static char unknown[1 << 14];
+	FILE *f;
+	int nfam = 0, i, rows = 0, skipped = 0;
+	char *p;
+
+	/* the families: (defrdnaenc NAME FAMILY N) */
+	tab = read_path(table);
+	for (p = tab; (p = strstr(p, "(defrdnaenc ")); p++) {
+		if (nfam == 4096)
+			die("%s: more than 4096 instructions", table);
+		if (sscanf(p, "(defrdnaenc %47s %47s", fam[nfam][0], fam[nfam][1]) == 2)
+			nfam++;
+	}
+	if (!nfam)
+		die("%s: no (defrdnaenc NAME FAMILY N) line", table);
+	snprintf(file, sizeof file, "%s.lisp", g->name);
+	snprintf(path, sizeof path, "%s/%s", g->dir, file);
+	f = open_out(dir, path);
+	parent = read_gpu_model(g);
+	snprintf(path, sizeof path, "RDNA cost model %s, the opcodes of the ROCm host's tiles", g->name);
+	header(f, file, path);
+	fprintf(f, ";;;; Generated by tools/costgen/costgen.c from ucas %s: the class prices of the\n"
+	    ";;;; SPIR-V model %s (src/isa/spirv/cost/%s/%s.lisp: ucas's `model %s%s%s`, its\n"
+	    ";;;; latencies from %s),\n"
+	    ";;;; given to each RDNA opcode by the class its semantics are of (src/isa/rdna/gen/\n"
+	    ";;;; sem-<table>.lisp and sem.lisp's hand-written ones; the family from the opcode\n"
+	    ";;;; table). ucas prices classes of operation, not RDNA opcodes: the class is read\n"
+	    ";;;; off what the opcode's D computes, the dearest datapath first (costgen.c,\n"
+	    ";;;; \"RDNA\": cmp for a VOPC or SOPC opcode, fmul for a product of 24-bit factors,\n"
+	    ";;;; imul, shift for a count that reads a source, select on VCC or SCC, minmax for\n"
+	    ";;;; a choice on a comparison, iadd, logic).\n",
+	    commit, g->name, g->dir, g->name, g->block, parent ? " : " : "", parent ? parent : "", g->results);
+	footer_regen(f);
+	fprintf(f, ";;;;\n"
+	    ";;;; A row: (opcode (:x latency cost nil nil class)), the unit ucas's (issue cost\n"
+	    ";;;; per instruction relative to an fadd). An opcode with no semantics read, or one\n"
+	    ";;;; whose semantics hold an operator the reader does not class (listed at the\n"
+	    ";;;; end), has no row: the ROCm host prices it out.\n");
+	fprintf(f, "\n(in-package :isa.rdna)\n\n(defrdnacost %s-rdna :unit :fadd\n  :doc ", g->name);
+	lstr(f, doc);
+	fprintf(f, "\n  :props (:ucas ");
+	lstr(f, g->block);
+	fprintf(f, " :spirv ");
+	lstr(f, g->name);
+	fprintf(f, ")\n  :rows\n  (");
+	unknown[0] = 0;
+	for (i = 0; i < nsems; i++) {
+		char *text = read_path(sems[i]), *q = text;
+
+		while ((q = strstr(q, "(defrdnasem"))) {
+			char *start = q;
+			struct sx *form;
+			const char *name, *family = NULL, *cls, *why;
+			const struct sx *d;
+			int k, at;
+
+			if (q != text && q[-1] != '\n') {	/* in a comment or a macro's body */
+				q++;
+				continue;
+			}
+			form = sx_read(&q);
+			if (!form || form->n < 4 || !form->kid[1]->atom) {
+				q = start + 1;
+				continue;
+			}
+			if (!sx_head(form, "defrdnasem") && !sx_head(form, "defrdnasem-hand")) {
+				q = start + 1;
+				continue;
+			}
+			name = form->kid[1]->atom;
+			at = sx_head(form, "defrdnasem-hand") ? 4 : 3;	/* after the hand one's "why" */
+			d = form->n > at ? form->kid[at] : NULL;
+			if (strcmp(form->kid[2]->atom ? form->kid[2]->atom : "", "32") || !sx_head(d, "rdna-d") || d->n != 2) {
+				skipped++;
+				continue;
+			}
+			for (k = 0; k < nfam; k++)
+				if (!strcmp(fam[k][0], name))
+					family = fam[k][1];
+			if (!family)
+				die("%s: %s is not in the opcode table %s", sems[i], name, table);
+			cls = rdna_class(family, d->kid[1], &why);
+			if (!cls) {
+				snprintf(unknown + strlen(unknown), sizeof unknown - strlen(unknown),
+				    ";;; %s: no class for (%s ...)\n", name, why);
+				continue;
+			}
+			k = class_find(cls);
+			if (k < 0 || isinf(cval[k]) || isnan(cval[k]))
+				die("%s: the model %s has no class %s", name, g->name, cls);
+			fprintf(f, "%s(:%s (:x ", rows++ ? "\n   " : "", name);
+			if (isnan(clat[k]))
+				fputs("nil", f);
+			else
+				lnum(f, clat[k]);
+			fputc(' ', f);
+			lnum(f, cval[k]);
+			fprintf(f, " nil nil :%s))", cls);
+		}
+		free(text);
+	}
+	fprintf(f, "))\n\n;;; %d opcodes priced; %d not of one 32-bit D\n%s", rows, skipped, unknown);
+	fclose(f);
+	free(tab);
+	if (!rows)
+		die("--rdna: no opcode priced from the semantics files");
+}
+
 static int
 dbl_cmp(const void *a, const void *b)
 {
@@ -1467,11 +1870,15 @@ write_generic_gpu(const char *dir)
 	fclose(f);
 }
 
+#define USAGE "usage: costgen -u UCAS_DIR -c COMMIT [--x86 DIR] [--spirv DIR] [--core DIR] [--vkcost DIR] " \
+	"[--rdna DIR --rdna-table FILE --rdna-sem FILE ...]"
+
 int
 main(int argc, char **argv)
 {
-	const char *x86 = NULL, *spirv = NULL, *core = NULL;
-	int i, ua;
+	const char *x86 = NULL, *spirv = NULL, *core = NULL, *rdna = NULL, *rdna_table = NULL;
+	char *rdna_sems[8];
+	int i, ua, nsems = 0;
 
 	for (i = 1; i < argc; i++) {
 		if (!strcmp(argv[i], "-u") && i + 1 < argc)
@@ -1486,11 +1893,20 @@ main(int argc, char **argv)
 			core = argv[++i];
 		else if (!strcmp(argv[i], "--vkcost") && i + 1 < argc)
 			vkcost_dir = argv[++i];
+		else if (!strcmp(argv[i], "--rdna") && i + 1 < argc)
+			rdna = argv[++i];
+		else if (!strcmp(argv[i], "--rdna-table") && i + 1 < argc)
+			rdna_table = argv[++i];
+		else if (!strcmp(argv[i], "--rdna-sem") && i + 1 < argc && nsems < 8)
+			rdna_sems[nsems++] = argv[++i];
 		else
-			die("usage: costgen -u UCAS_DIR -c COMMIT [--x86 DIR] [--spirv DIR] [--core DIR] [--vkcost DIR]");
+			die(USAGE);
 	}
 	if (!ucas_dir || !commit)
-		die("usage: costgen -u UCAS_DIR -c COMMIT [--x86 DIR] [--spirv DIR] [--core DIR] [--vkcost DIR]");
+		die(USAGE);
+	if (rdna && (!rdna_table || !nsems))
+		die("--rdna %s needs the opcode table (--rdna-table FILE) and the semantics (--rdna-sem FILE ...): "
+		    "given %s and %d", rdna, rdna_table ? rdna_table : "none", nsems);
 	if (x86) {
 		x86_init();
 		write_xclass(x86);
@@ -1505,6 +1921,18 @@ main(int argc, char **argv)
 		for (i = 0; i < (int)(sizeof gpu_models / sizeof gpu_models[0]); i++)
 			write_gpu_model(spirv, &gpu_models[i]);
 		write_generic_gpu(spirv);
+	}
+	if (rdna) {
+		int j;
+
+		for (j = 0; j < (int)(sizeof rdna_models / sizeof rdna_models[0]); j++) {
+			for (i = 0; i < (int)(sizeof gpu_models / sizeof gpu_models[0]); i++)
+				if (!strcmp(gpu_models[i].name, rdna_models[j].name))
+					break;
+			if (i == (int)(sizeof gpu_models / sizeof gpu_models[0]))
+				die("--rdna: no GPU model %s", rdna_models[j].name);
+			write_rdna_model(rdna, &gpu_models[i], rdna_models[j].doc, rdna_table, rdna_sems, nsems);
+		}
 	}
 	return 0;
 }
