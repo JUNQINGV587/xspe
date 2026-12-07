@@ -135,7 +135,8 @@
 
 (defun machine-start (pc k)
   "the machine reset, the handler, the data and the scratchpad written, the CPU at PC with program K's registers
-   (K -1: zero), kernel mode, interrupts off, the instruction cache on"
+   (K -1: zero), HI, LO, the load in flight, COP0's BadVAddr, Cause and EPC and the last step's charge zero,
+   kernel mode, interrupts off, the instruction cache on"
   (declare (type u32 pc) (type s32 k))
   (let ((cpu sys.ps1::*cpu*))
     (sys.ps1::ps1-reset)
@@ -145,7 +146,12 @@
     (dotimes (i 256) (isa.mips::mips-bus-write32 (+ #x80000000 +data+ (* 4 i)) (wrap 32 (* (+ i 1) #x9E3779B9))))
     (dotimes (i 256) (isa.mips::mips-bus-write32 (+ #x1F800000 (* 4 i)) (wrap 32 (* (+ i 7) #x7F4A7C15))))
     (isa.mips::mips-reset cpu pc)
-    (setf (aref (isa.mips::mips-cop0 cpu) 12) 0)
+    ;; what neither reset sets: each arm starts from the same state, not the one the run before it left
+    (setf (aref (isa.mips::mips-cop0 cpu) 12) 0
+          (aref (isa.mips::mips-cop0 cpu) 8) 0 (aref (isa.mips::mips-cop0 cpu) 13) 0 (aref (isa.mips::mips-cop0 cpu) 14) 0
+          (isa.mips::mips-hi cpu) 0 (isa.mips::mips-lo cpu) 0 (isa.mips::mips-ldv cpu) 0 (isa.mips::mips-lfv cpu) 0)
+    ;; the last step's charge, which each step sets anew (sched.lisp PS1-CPU-STEP): as a step leaves it
+    (setq sys.ps1::*fetch-cycles* 1 sys.ps1::*data-cycles* 0 sys.ps1::*fetch-word* 0)
     (dotimes (i 32)
       (setf (aref (isa.mips::mips-gpr cpu) i) (if (< k 0) 0 (aref *init* (+ (* 32 k) i)))))
     (setf (aref (isa.mips::mips-gpr cpu) 0) 0
@@ -175,6 +181,10 @@
 (declaim (type (simple-array u64 (59)) *got* *was*))
 (defparameter *got* (make-array 59 :element-type '(unsigned-byte 64) :initial-element 0))
 (defparameter *was* (make-array 59 :element-type '(unsigned-byte 64) :initial-element 0))
+;; each arm's state as it starts, which must be the same: what an arm leaves must not reach the next
+(declaim (type (simple-array u64 (59)) *start-was* *start-got*))
+(defparameter *start-was* (make-array 59 :element-type '(unsigned-byte 64) :initial-element 0))
+(defparameter *start-got* (make-array 59 :element-type '(unsigned-byte 64) :initial-element 0))
 
 (defun state-parts ()
   "*GOT* = the state, a part a value: 0-31 the GPRs, then hi lo pc npc nnpc ldr ldv lfr lfv bd bt jmp exc, COP0's 8
@@ -231,6 +241,8 @@
   (declare (type u32 pc from n on) (type s32 k))
   (machine-start pc k)
   (put-program pc from n)
+  (state-parts)
+  (dotimes (i +parts+) (setf (aref (if (= on 0) *start-was* *start-got*) i) (aref *got* i)))
   (setq *rec-enabled* on)
   (machine-run +steps+)
   (setq *rec-enabled* 1)
@@ -238,7 +250,7 @@
 
 (defun compare (pc from n k)
   "the program (ARM's) interpreted, then recompiled: the state's hash, and whether they agree, else each part that
-   differs, interpreted then recompiled"
+   differs, interpreted then recompiled; first each part they started with that differs (START DIFFERS)"
   (declare (type u32 pc from n) (type s32 k))
   (arm pc from n k 0)
   (dotimes (i +parts+) (setf (aref *was* i) (aref *got* i)))
@@ -246,6 +258,11 @@
     (declare (type u64 e0))
     (arm pc from n k 1)
     (dotimes (i +parts+) (unless (= (aref *was* i) (aref *got* i)) (setq same nil)))
+    (dotimes (i +parts+)
+      (unless (= (aref *start-was* i) (aref *start-got* i))
+        (setq same nil)
+        (host-write-string ": START DIFFERS ") (say-part i) (host-write-string " ")
+        (host-write-hex (aref *start-was* i) 8) (host-write-string "/") (host-write-hex (aref *start-got* i) 8)))
     (host-write-string ": state ")
     (host-write-hex (parts-hash *was*) 16)
     (host-write-string ", pc ") (host-write-hex (aref *was* 34) 8)
