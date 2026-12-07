@@ -12,6 +12,10 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
     set_tests_properties(xcc_lines PROPERTIES TIMEOUT 60)
     # attributes: kept, constructor, or refused with the name
     xspe_cc_test(xcc_attr_bad --tree attr_bad.c)
+    # the atomic built-ins and thread-local objects, a word a line, and what
+    # they refuse
+    xspe_cc_test(xcc_atomic --bitcode atomic.c)
+    xspe_cc_test(xcc_atomic_bad "-k --bitcode" atomic_bad.c)
     # programs as tests.cmake's xcc_program runs them, with images of their own
     set(cc_images)
     # the quiet comparisons and the byte swaps

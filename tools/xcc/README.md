@@ -149,6 +149,24 @@ their usual arithmetic conversions, then the floating comparisons, which
 raise nothing; an integer pair is refused. `__builtin_bswap16`, `32` and `64`
 swap ever wider halves with shifts and masks (the bitcode has no byte swap).
 
+GCC's `__atomic` built-ins are the bitcode's atomic instructions
+(`src/isa/cbc`), on an integer or a pointer of 1 to 8 bytes, the memory
+order a constant that the operation takes (`__ATOMIC_RELAXED` 0 to
+`__ATOMIC_SEQ_CST` 5):
+
+| Built-in | Words |
+| --- | --- |
+| `__atomic_load_n`, `__atomic_load` | `ld` when relaxed, else `lda` |
+| `__atomic_store_n`, `__atomic_store` | `st` when relaxed, `stl` when release, `stl` then `fence` when seq_cst |
+| `__atomic_exchange_n`, `__atomic_exchange` | `amoxchg` |
+| `__atomic_fetch_OP`, `__atomic_OP_fetch` | `amoadd`, `amoand`, `amoor`, `amoxor`; sub the `amoadd` of the negation; nand a `cas` loop |
+| `__atomic_compare_exchange_n`, `__atomic_compare_exchange` | the expected value loaded, `cas`, stored back when it failed; a weak one is the strong one |
+| `__atomic_thread_fence`, `__atomic_signal_fence` | `fence` above relaxed, nothing for relaxed |
+| `__atomic_test_and_set`, `__atomic_clear` | `amoxchg8` with 1; a store of 0 |
+| `__atomic_always_lock_free`, `__atomic_is_lock_free` | 1 for 1, 2, 4 or 8 bytes |
+
+The `amo*` and `cas` are sequentially consistent whatever order is asked.
+
 An object declared `_Thread_local`, `thread_local` or `__thread` is each
 thread's own: its address is `r252` plus its place in the thread's block.
 The block holds the objects with an initialiser, then the others; the image

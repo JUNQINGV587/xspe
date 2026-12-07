@@ -1413,6 +1413,36 @@ find_field(uint32_t st, uint32_t name, uint32_t *ty)
 
 /* the postfix operators after n, which starts at token t0 (a primary
  * expression or a compound literal) */
+/* the type of the call m, declared ty: GCC's atomics that give a value of
+ * the type their first argument points to (__atomic_load_n, exchange_n,
+ * fetch_add, add_fetch ...) give that type, unqualified */
+static uint32_t
+generic_type(uint32_t m, uint32_t ty)
+{
+	static const char *const ops[] = {"add", "sub", "and", "or", "xor", "nand"};
+	uint32_t callee = A_.a[m], p;
+	const char *name;
+	size_t l;
+	int k;
+
+	if (A_.kind[callee] != CA_ID || A_.c[m] == 0 || U->S.kind[A_.iv[callee]] != CS_FUNC)
+		return ty;
+	name = sym_str(U->S.name[A_.iv[callee]]);
+	if (strncmp(name, "__atomic_", 9) != 0)
+		return ty;
+	name += 9;
+	for (k = 0; k < 6; k++) {
+		l = strlen(ops[k]);
+		if ((!strncmp(name, "fetch_", 6) && !strcmp(name + 6, ops[k])) ||
+		    (!strncmp(name, ops[k], l) && !strcmp(name + l, "_fetch")))
+			break;
+	}
+	if (k == 6 && strcmp(name, "load_n") != 0 && strcmp(name, "exchange_n") != 0)
+		return ty;
+	p = rty(A_.lst[A_.b[m]]);
+	return CT.kind[p] == CT_PTR ? ct_unqual(CT.base[p]) : ty;
+}
+
 static uint32_t
 postfix_ops(uint32_t t0, uint32_t n)
 {
@@ -1471,7 +1501,7 @@ postfix_ops(uint32_t t0, uint32_t n)
 			A_.a[m] = n;
 			A_.b[m] = lfinish(mk, &cnt);
 			A_.c[m] = cnt;
-			A_.ty[m] = CT.base[ft];
+			A_.ty[m] = generic_type(m, CT.base[ft]);
 			n = m;
 		} else if (is(".") || is("->")) {
 			int arrow = is("->");

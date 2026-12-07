@@ -34,13 +34,14 @@ enum {
 	O_XOR, O_SHL, O_SHRU, O_SHRS,
 	O_EQ = 0x10, O_NE, O_LTU, O_LTS, O_LEU, O_LES,
 	O_ZEXT = 0x18, O_SEXT, O_LI, O_LIH, O_ADDI,
-	O_LD = 0x20, O_ST,
+	O_LD = 0x20, O_ST, O_LDA, O_STL, O_CAS, O_AMOADD, O_AMOAND, O_AMOOR, O_AMOXOR,
+	O_AMOXCHG, O_FENCE,
 	O_BR = 0x30, O_BNZ, O_BZ, O_CALL, O_CALLR, O_JR,
 	O_SYS = 0x36, O_HALT = 0x3F,
 	O_FADD = 0x40, O_FSUB, O_FMUL, O_FDIV, O_FSQRT,
 	O_FEQ = 0x48, O_FNE, O_FLT, O_FLE, O_FCVT, O_ITOF, O_UTOF, O_FTOI, O_FTOU
 };
-enum { SH_DAB, SH_DA, SH_DAI, SH_IAB, SH_DI, SH_AI, SH_I, SH_A, SH_K };
+enum { SH_DAB, SH_DA, SH_DAI, SH_IAB, SH_DI, SH_AI, SH_I, SH_A, SH_K, SH_AB, SH_NONE };
 static const struct {
 	uint8_t op, shape, wide;
 	const char *name;
@@ -55,6 +56,10 @@ static const struct {
 	{O_ZEXT, SH_DA, 1, "zext"}, {O_SEXT, SH_DA, 1, "sext"},
 	{O_LI, SH_DI, 0, "li"}, {O_LIH, SH_DI, 0, "lih"}, {O_ADDI, SH_DAI, 0, "addi"},
 	{O_LD, SH_DAI, 1, "ld"}, {O_ST, SH_IAB, 1, "st"},
+	{O_LDA, SH_DA, 1, "lda"}, {O_STL, SH_AB, 1, "stl"}, {O_CAS, SH_DAB, 1, "cas"},
+	{O_AMOADD, SH_DAB, 1, "amoadd"}, {O_AMOAND, SH_DAB, 1, "amoand"},
+	{O_AMOOR, SH_DAB, 1, "amoor"}, {O_AMOXOR, SH_DAB, 1, "amoxor"},
+	{O_AMOXCHG, SH_DAB, 1, "amoxchg"}, {O_FENCE, SH_NONE, 0, "fence"},
 	{O_BR, SH_I, 0, "br"}, {O_BNZ, SH_AI, 0, "bnz"}, {O_BZ, SH_AI, 0, "bz"},
 	{O_CALL, SH_I, 0, "call"}, {O_CALLR, SH_A, 0, "callr"}, {O_JR, SH_A, 0, "jr"},
 	{O_SYS, SH_K, 0, "sys"},
@@ -254,6 +259,8 @@ word(int op, int w, uint32_t d, uint32_t a, uint32_t b)
 				break;
 			case SH_A: sb_printf(L.lst, " r%u", a); break;
 			case SH_K: sb_printf(L.lst, " %d", imm); break;
+			case SH_AB: sb_printf(L.lst, " r%u, r%u", b, a); break;
+			case SH_NONE: break;
 			}
 			sb_putc(L.lst, '\n');
 		}
@@ -1986,6 +1993,249 @@ bswap_call(uint32_t n, int d)
 	return 1;
 }
 
+/* GCC's memory orders (__ATOMIC_RELAXED ... __ATOMIC_SEQ_CST), a bit each
+ * in an operation's set of those it takes */
+enum { MO_RELAXED, MO_CONSUME, MO_ACQUIRE, MO_RELEASE, MO_ACQ_REL, MO_SEQ_CST };
+#define MO_ANY 0x3fu
+#define MO_LOAD (1u << MO_RELAXED | 1u << MO_CONSUME | 1u << MO_ACQUIRE | 1u << MO_SEQ_CST)
+#define MO_STORE (1u << MO_RELAXED | 1u << MO_RELEASE | 1u << MO_SEQ_CST)
+static const char *const mo_name[] = {
+	"__ATOMIC_RELAXED", "__ATOMIC_CONSUME", "__ATOMIC_ACQUIRE", "__ATOMIC_RELEASE",
+	"__ATOMIC_ACQ_REL", "__ATOMIC_SEQ_CST"
+};
+
+/* the argument i of the call n, a memory order: a constant of the set ok */
+static int
+mo_arg(uint32_t n, uint32_t i, const char *name, unsigned ok)
+{
+	int64_t v;
+
+	if (!cf_const_int(L.u, A_.lst[A_.b[n] + i], &v))
+		refuse("%s's memory order (argument %u) is not a constant", name, i + 1);
+	if (v < MO_RELAXED || v > MO_SEQ_CST)
+		refuse("%s's memory order is %lld, not one of 0 (__ATOMIC_RELAXED) to 5 (__ATOMIC_SEQ_CST)",
+		    name, (long long)v);
+	if (!(ok >> v & 1))
+		refuse("%s takes no %s", name, mo_name[v]);
+	return (int)v;
+}
+
+/* the type that the call n's first argument points to, for the atomic
+ * operation name: an integer or a pointer, 1, 2, 4 or 8 bytes */
+static uint32_t
+atomic_type(uint32_t n, const char *name, int *w)
+{
+	uint32_t t = ct_unqual(A_.ty[A_.lst[A_.b[n]]]), b;
+
+	if (CT.kind[t] != CT_PTR && CT.kind[t] != CT_ARRAY)
+		refuse("%s's first argument is not a pointer", name);
+	b = ct_unqual(CT.base[t]);
+	*w = tw(b, NULL);
+	if (*w < 0 || isflt(b)) {
+		struct sbuf sb = {0};
+
+		ct_str(&sb, b, "");
+		refuse("%s on a %s: it takes an integer or a pointer of 1, 2, 4 or 8 bytes", name,
+		    sb_str(&sb));
+	}
+	return b;
+}
+
+/* the call n's argument i as a value of type t in R(d) (s free); by its
+ * address, a value of type t read from there */
+static void
+atomic_value(uint32_t n, uint32_t i, uint32_t t, int w, int d, int byref)
+{
+	uint32_t a = A_.lst[A_.b[n] + i];
+
+	gen(a, d);
+	if (byref)
+		mem(O_LD, w, R(d), R(d), 0);
+	else
+		conv(R(d), A_.ty[a], t, R(d + 1));
+}
+
+/*
+ * A call of one of GCC's __atomic built-ins, which no file defines: on the
+ * bitcode's atomic instructions (src/isa/cbc). A load is ld when relaxed,
+ * else lda; a store st when relaxed, stl when release, stl then fence when
+ * seq_cst; an exchange, a fetch-and-op and a compare-and-exchange are
+ * amo* and cas, sequentially consistent whatever the order asks; nand and
+ * sub, which have no amo, are a cas loop and the add of the negation; a
+ * thread fence is fence above relaxed. The order is a constant, one the
+ * operation takes; the value is an integer or a pointer of 1 to 8 bytes.
+ */
+static int
+atomic_call(uint32_t n, int d)
+{
+	static const char *const rmw[] = {"add", "sub", "and", "or", "xor", "nand"};
+	static const int amo[] = {O_AMOADD, O_AMOADD, O_AMOAND, O_AMOOR, O_AMOXOR, 0};
+	static const int alu[] = {O_ADD, O_SUB, O_AND, O_OR, O_XOR, O_AND};
+	const char *name = builtin_name(n), *op;
+	uint32_t na = A_.c[n], t, P = R(d), V = R(d + 1), X = R(d + 2), Y = R(d + 3), Z = R(d + 4);
+	int w, k, mo, fetch_first = 0, byref;
+
+	if (name == NULL || strncmp(name, "__atomic_", 9) != 0)
+		return 0;
+	op = name + 9;
+	deep(d + 6);
+#define NARGS(k_) do { if (na != (k_)) refuse("%s with %u arguments: it takes %d", name, na, (k_)); } while (0)
+	if (!strcmp(op, "thread_fence") || !strcmp(op, "signal_fence")) {
+		NARGS(1);
+		if (mo_arg(n, 0, name, MO_ANY) != MO_RELAXED)
+			word(O_FENCE, 0, 0, 0, 0);
+		return 1;
+	}
+	if (!strcmp(op, "always_lock_free") || !strcmp(op, "is_lock_free")) {
+		int64_t size;
+
+		NARGS(2);
+		if (!cf_const_int(L.u, A_.lst[A_.b[n]], &size))
+			refuse("%s's size is not a constant", name);
+		imm32(O_LI, R(d), size == 1 || size == 2 || size == 4 || size == 8);
+		return 1;
+	}
+	if (!strcmp(op, "test_and_set") || !strcmp(op, "clear")) {
+		int clear = op[0] == 'c';
+
+		NARGS(2);
+		mo = mo_arg(n, 1, name, clear ? MO_STORE : MO_ANY);
+		gen(A_.lst[A_.b[n]], d);
+		imm32(O_LI, V, !clear);
+		if (clear) {
+			word(mo == MO_RELAXED ? O_ST : O_STL, 0, 0, P, V);
+			if (mo == MO_SEQ_CST)
+				word(O_FENCE, 0, 0, 0, 0);
+			return 1;
+		}
+		word(O_AMOXCHG, 0, X, P, V);
+		imm32(O_LI, V, 0);
+		word(O_NE, 0, R(d), X, V);
+		return 1;
+	}
+	t = atomic_type(n, name, &w);
+	if (!strcmp(op, "load_n") || !strcmp(op, "load")) {
+		byref = op[4] == 0;
+		NARGS(byref ? 3 : 2);
+		mo = mo_arg(n, byref ? 2 : 1, name, MO_LOAD);
+		gen(A_.lst[A_.b[n]], d);
+		if (mo == MO_RELAXED)
+			mem(O_LD, w, X, P, 0);
+		else
+			word(O_LDA, w, X, P, 0);
+		if (byref) {			/* where it goes, above X */
+			gen(A_.lst[A_.b[n] + 1], d + 3);
+			mem(O_ST, w, X, Y, 0);
+		} else {
+			move(R(d), X);
+		}
+		return 1;
+	}
+	if (!strcmp(op, "store_n") || !strcmp(op, "store")) {
+		byref = op[5] == 0;
+		NARGS(3);
+		mo = mo_arg(n, 2, name, MO_STORE);
+		gen(A_.lst[A_.b[n]], d);
+		atomic_value(n, 1, t, w, d + 1, byref);
+		if (mo == MO_RELAXED) {
+			mem(O_ST, w, V, P, 0);
+		} else {
+			word(O_STL, w, 0, P, V);
+			if (mo == MO_SEQ_CST)
+				word(O_FENCE, 0, 0, 0, 0);
+		}
+		return 1;
+	}
+	if (!strcmp(op, "exchange_n") || !strcmp(op, "exchange")) {
+		byref = op[8] == 0;
+		NARGS(byref ? 4 : 3);
+		(void)mo_arg(n, byref ? 3 : 2, name, MO_ANY);
+		gen(A_.lst[A_.b[n]], d);
+		atomic_value(n, 1, t, w, d + 1, byref);
+		word(O_AMOXCHG, w, X, P, V);
+		if (byref) {
+			gen(A_.lst[A_.b[n] + 2], d + 3);
+			mem(O_ST, w, X, Y, 0);
+		} else {
+			move(R(d), X);
+		}
+		return 1;
+	}
+	if (!strcmp(op, "compare_exchange_n") || !strcmp(op, "compare_exchange")) {
+		uint32_t done = newlab();
+		int64_t weak;
+
+		byref = op[16] == 0;
+		NARGS(6);
+		/* a weak one may fail for no reason: the strong one is one */
+		if (!cf_const_int(L.u, A_.lst[A_.b[n] + 3], &weak))
+			refuse("%s's weak (argument 4) is not a constant", name);
+		mo = mo_arg(n, 4, name, MO_ANY);
+		(void)mo_arg(n, 5, name, MO_LOAD);
+		(void)mo;
+		/* P the object, V where the expected value is, X the desired;
+		 * Y the value expected, then the one found; Z the expected */
+		gen(A_.lst[A_.b[n]], d);
+		gen(A_.lst[A_.b[n] + 1], d + 1);
+		atomic_value(n, 2, t, w, d + 2, byref);
+		mem(O_LD, w, Y, V, 0);
+		move(Z, Y);
+		word(O_CAS, w, Y, P, X);
+		word(O_EQ, w, R(d), Y, Z);
+		branch(O_BNZ, R(d), done);
+		mem(O_ST, w, Y, V, 0);
+		setlab(done);
+		return 1;
+	}
+	for (k = 0; k < 6; k++) {
+		size_t l = strlen(rmw[k]);
+
+		if (!strncmp(op, "fetch_", 6) && !strcmp(op + 6, rmw[k])) {
+			fetch_first = 1;
+			break;
+		}
+		if (!strncmp(op, rmw[k], l) && !strcmp(op + l, "_fetch"))
+			break;
+	}
+	if (k == 6)
+		return 0;			/* another name: no file defines it */
+	NARGS(3);
+	(void)mo_arg(n, 2, name, MO_ANY);
+	gen(A_.lst[A_.b[n]], d);
+	atomic_value(n, 1, t, w, d + 1, 0);
+	if (amo[k]) {
+		if (k == 1) {			/* sub: the add of the negation */
+			imm32(O_LI, Y, 0);
+			word(O_SUB, w, Y, Y, V);
+			word(O_AMOADD, w, X, P, Y);
+		} else {
+			word(amo[k], w, X, P, V);
+		}
+		if (fetch_first)
+			move(R(d), X);
+		else
+			word(alu[k], w, R(d), X, V);
+		return 1;
+	}
+	/* nand: X the value seen, Y ~(X & V), until the cas finds X there */
+	{
+		uint32_t again = newlab();
+
+		mem(O_LD, w, X, P, 0);
+		setlab(again);
+		word(O_AND, w, Y, X, V);
+		konst(Z, ~0ull);
+		word(O_XOR, w, Y, Y, Z);
+		move(Z, X);
+		word(O_CAS, w, X, P, Y);
+		word(O_EQ, w, Z, X, Z);
+		branch(O_BZ, Z, again);
+		move(R(d), fetch_first ? X : Y);
+	}
+	return 1;
+#undef NARGS
+}
+
 static void
 call(uint32_t n, int d)
 {
@@ -1994,7 +2244,7 @@ call(uint32_t n, int d)
 	int j, direct_call;
 
 	if (va_area(n, d) || sys_call(n, d) || jmp_call(n, d) || sqrt_call(n, d) ||
-	    fcmp_call(n, d) || bswap_call(n, d))
+	    fcmp_call(n, d) || bswap_call(n, d) || atomic_call(n, d))
 		return;
 	if (CT.kind[ft] == CT_PTR)
 		ft = ct_unqual(CT.base[ft]);
