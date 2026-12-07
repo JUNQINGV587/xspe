@@ -238,4 +238,9 @@ two lanes shifted left together: their concatenation's high half: proved
 two lanes shifted right together: their concatenation's low half: proved
   the halves the other way round (wrong): refuted
 the range of a 3-bit lane variable: 0 to 7
+vpmovb2m :k64 [1004]: (:OP ISA.X86::VPMOVB2M.K.XMM :K64 (:V128) (:LEAF (:REG A))) (proved)
+vpmovm2b [2008]: (:OP ISA.X86::VPMOVM2B.XMM.K :V128 (:K64) (:OP ISA.X86::KMOVW.K.R32 :K64 (:I64) (:LEAF (:REG G)))) (proved)
+b2m+kandw+m2b [3011]: (:OP ISA.X86::VPMOVM2B.XMM.K :V128 (:K64) (:OP ISA.X86::KANDW.K.K.K :K64 (:K64 :K64) (:OP ISA.X86::VPMOVB2M.K.XMM :K64 (:V128) (:LEAF (:REG B))) (:OP ISA.X86::VPMOVB2M.K.XMM :K64 (:V128) (:LEAF (:REG A))))) (proved)
+  against logior (wrong): refuted
+without :avx512bw, b2m=NIL, exp=1264
 [exit 0]
