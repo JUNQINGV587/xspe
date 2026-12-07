@@ -287,14 +287,25 @@
 
 (defun gcm-next-handler ()
   "The next handler call the RSX owes the PPU -> the OPD of the handler (0
-   for none); its argument is then *GCM-HANDLER-ARG*. Flip handlers first,
-   then user handlers (the cause of each user command, in order), then
-   vblank handlers. The scheduler runs it as an interrupt thread would:
+   for none); its argument is then *GCM-HANDLER-ARG*. Queue handlers first
+   (a queue method comes before its flip; the argument is the head), flip
+   handlers, then user handlers (the cause of each user command, in order),
+   then vblank handlers. The scheduler runs it as an interrupt thread would:
    handler(arg), on a stack of its own."
-  (let ((r *gcm-rsx*))
+  (let ((r *gcm-rsx*) (q (rsx-queue-handlers *gcm-rsx*)))
     (when (and (> (rsx-user-count r) 0) (= *gcm-user-handler* 0))
       (loop while (> (rsx-user-count r) 0) do (rsx-take-user-cause r)))   ; nobody to tell
-    (cond ((and (> (rsx-flip-handlers r) 0) (/= *gcm-flip-handler* 0))
+    (when (= *gcm-queue-handler* 0)
+      (setf (aref q 0) 0 (aref q 1) 0))                                     ; nobody to tell
+    (cond ((> (aref q 0) 0)
+           (setf (aref q 0) (- (aref q 0) 1))
+           (setq *gcm-handler-arg* 0)
+           *gcm-queue-handler*)
+          ((> (aref q 1) 0)
+           (setf (aref q 1) (- (aref q 1) 1))
+           (setq *gcm-handler-arg* 1)
+           *gcm-queue-handler*)
+          ((and (> (rsx-flip-handlers r) 0) (/= *gcm-flip-handler* 0))
            (setf (rsx-flip-handlers r) (- (rsx-flip-handlers r) 1))
            (setq *gcm-handler-arg* 1)            ; the head
            *gcm-flip-handler*)
@@ -692,6 +703,7 @@
 
 (defhle "cellGcmSys" "cellGcmSetQueueHandler" ((handler u32))
   (:returns void)
+  (gcm-trace "cellGcmSetQueueHandler" handler)
   (setq *gcm-queue-handler* handler))
 
 (defhle "cellGcmSys" "cellGcmSetGraphicsHandler" ((handler u32))

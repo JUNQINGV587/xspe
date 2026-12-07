@@ -18,7 +18,7 @@
     #:rsx-program #:rsx-constants #:rsx-program-words #:rsx-constant-words #:rsx-program-uploads
     #:rsx-io-map #:rsx-io-mapped #:rsx-map-io #:rsx-unmap-io
     #:rsx-display-offset #:rsx-display-pitch #:rsx-display-width #:rsx-display-height #:rsx-display-count
-    #:rsx-flip-status #:rsx-flip-handlers #:rsx-flip #:rsx-flip-sync #:rsx-flip-wait #:rsx-vblank #:rsx-reset
+    #:rsx-flip-status #:rsx-flip-handlers #:rsx-queue-handlers #:rsx-flip #:rsx-flip-sync #:rsx-flip-wait #:rsx-vblank #:rsx-reset
     #:rsx-user-count #:rsx-take-user-cause
     #:rsx-vertex-component-bytes #:rsx-vertex-element-bytes
     ;; formats (format.lisp) and textures (texture.lisp)

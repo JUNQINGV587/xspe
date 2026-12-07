@@ -232,6 +232,16 @@
        (list (mapcar (lambda (b) (gcm "cellGcmSetPrepareFlip" (ctx) b)) '(0 1 0 1 0 1 0))
              (gcm "cellGcmSetPrepareFlip" (ctx) 1))
        (list '(4 5 6 7 0 1 2) cell_gcm_error_failure))
+;;; the queue interrupt: each queue method the RSX runs owes the queue handler a call, its argument the head (1);
+;;; with no queue handler the calls owed are dropped (the first flush above)
+(gcm "cellGcmSetQueueHandler" #x5A5A0)
+(mem-write 32 *gcm-control* (- (ctx-field 2) *io*))         ; the game's flush
+(gcm-service)
+(check "a queue handler call of head 1 for each of the 9 queue methods since the last flush"
+       (list (gcm-next-handler) *gcm-handler-arg*
+             (count #x5A5A0 (mapcar (lambda (i) (gcm-next-handler)) '(2 3 4 5 6 7 8 9 10 11))))
+       (list #x5A5A0 1 8))
+(gcm "cellGcmSetQueueHandler" 0)
 ;;; in VSYNC mode cellGcmSetFlipImmediate waits for the next vblank
 (gcm "cellGcmSetFlipMode" cell_gcm_display_vsync)
 (gcm "cellGcmResetFlipStatus")

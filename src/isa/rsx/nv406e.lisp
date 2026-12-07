@@ -108,10 +108,14 @@
 
 (defmethod-rsx GCM_DRIVER_QUEUE (#xE940 8 4) (value i)
   "queue display buffer VALUE for a flip of head I: the head's flip flags get
-   bit 30 (queued) and bit VALUE (none for VALUE >= 32), as a PS3 shows"
+   bit 30 (queued) and bit VALUE (none for VALUE >= 32), as a PS3 shows; the
+   queue handler is owed a call for head 0 or 1, the two whose queue
+   interrupt the system library answers"
   (unless (= (rsx-driver-info rsx) 0)
     (let ((a (+ (rsx-driver-info rsx) rsx-driver-head-flags (* rsx-driver-head-size i))))
-      (mem-write 32 a (logior (mem-read 32 a) #x40000000 (if (< value 32) (ash 1 value) 0))))))
+      (mem-write 32 a (logior (mem-read 32 a) #x40000000 (if (< value 32) (ash 1 value) 0)))))
+  (when (< i 2)
+    (setf (aref (rsx-queue-handlers rsx) i) (wrap 32 (+ (aref (rsx-queue-handlers rsx) i) 1)))))
 
 (defun rsx-flip-synced (rsx buffer)
   "a flip method of display buffer BUFFER: at once, or with FLIP-SYNC 1 once

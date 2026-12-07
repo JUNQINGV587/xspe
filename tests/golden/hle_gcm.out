@@ -80,6 +80,7 @@ ok buffers by flip index
 ok flip index 3 takes index 2 too
 gcm: cellGcmSetPrepareFlip: the flip queue is full (7 buffers not flipped yet, under the flip indices after 3 up to 2): display buffer 1 is not queued: CELL_GCM_ERROR_FAILURE
 ok 7 queued, then full (said)
+ok a queue handler call of head 1 for each of the 9 queue methods since the last flush
 ok flip immediate VSYNC: waits
 ok flip immediate VSYNC: shown at vblank
 ok a handler call runs

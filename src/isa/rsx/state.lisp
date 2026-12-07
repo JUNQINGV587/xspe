@@ -106,6 +106,9 @@
   (flip-buffer 0 :type u32)
   (flip-status 0 :type u8)              ; 0 done, 1 waiting (cellGcmResetFlipStatus)
   (flip-handlers 0 :type u32)           ; flip handler calls owed to the PPU
+  ;; queue handler calls owed to the PPU, by head: a queue method of head 0 or 1 raises that head's queue interrupt
+  (queue-handlers (make-array 2 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (2)))
   (flip-sync 0 :type u1)                ; 1: a flip waits for the display's next vblank (the HLE's VSYNC mode)
   (flip-wait 0 :type u8)                ; 0 none; 1 the FIFO waits at a flip for the vblank; 2 the vblank came
   ;; user interrupts (GCM_SET_USER_COMMAND) owed to the PPU: their causes,
@@ -157,6 +160,7 @@
      (rsx-fill (rsx-display-width rsx) 8 0)
      (rsx-fill (rsx-display-height rsx) 8 0)
      (rsx-fill (rsx-user-causes rsx) 16 0)
+     (rsx-fill (rsx-queue-handlers rsx) 2 0)
      (rsx-fill (rsx-display-hash rsx) 8 0)
      (rsx-fill (rsx-display-written rsx) 8 0)
      (rsx-fill (rsx-immediate rsx) 65536 0)

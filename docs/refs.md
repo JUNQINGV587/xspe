@@ -3264,9 +3264,11 @@ code is never translated or copied. Cite the file and the commit.
 - **[PS3GCMSYS]** The PS3 system software's `libgcm_sys.sprx` (`dev_flash/sys/external`,
   system software 4.93, SHA-256 `4c05433837296eea947414d26634c5a4ad25d3c27420fc88d77370dd7684c5c7`),
   decrypted with RPCS3's `--decrypt` ([RPCS3]) and its machine code read for facts
-  only, no code taken (src/sys/ps3/lv2/gcmsys.lisp): its interrupt thread takes the
-  RSX's events one `sys_event_queue_receive` at a time and calls the vblank handler
-  for each event with bit 0; `cellGcmSetPrepareFlip` queues the buffer in a ring of 8
+  only, no code taken (src/sys/ps3/lv2/gcmsys.lisp, src/isa/rsx/nv406e.lisp): its
+  interrupt thread takes the RSX's events one `sys_event_queue_receive` at a time and
+  calls, for each event, the handlers its bits name, heads 0 and 1 apart and the head
+  as the argument (the vblank handler for bits 0 and 1, the queue handler of
+  `cellGcmSetQueueHandler` for bits 5 and 6); `cellGcmSetPrepareFlip` queues the buffer in a ring of 8
   flip indices (the one after the last given, full when that is the last taken),
   writes the queue method `0xE940 + 4 x head` of head 1 with the buffer and no flip,
   and returns the index; `cellGcmSetFlip` writes the queue method, then label 1's
