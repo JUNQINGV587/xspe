@@ -1048,6 +1048,7 @@
            (values (fdir-sum32 (fourth x) (fifth x) (third x)) *fexact-fdir32-case*))
           ((and (eq (car x) 'fsub) (= (length x) 5))
            (values `(fadd ,(second x) ,(third x) ,(fourth x) (fneg ,(second x) ,(fifth x))) nil))
+          ((fexact-f32-compare x) (values (fexact-f32-compare x) *fexact-f32-compare-case*))
           (t (let ((alt (first (fexact-alternatives x))))
                (and alt (values alt (case (car x)
                                       (fmul "exact product") (fadd "TwoSum step")

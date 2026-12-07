@@ -124,7 +124,7 @@
 ;; the VMX float instructions: their VSCR reads (NJ, bit 16) under its seed (1, denormals flushed, as lv2
 ;; starts every thread), and whether the pair has a plan for them
 (let ((*print-pretty* nil) (*package* (find-package :isa.ppc)))
-  (dolist (n '(vaddfp vsubfp vmaddfp vnmsubfp vmaxfp vminfp vcmpgtfp))
+  (dolist (n '(vaddfp vsubfp vmaddfp vnmsubfp vmaxfp vminfp vcmpgtfp vcmpeqfp vcmpgefp))
     (let* ((insn (find-insn 'isa.ppc::ppu (intern (symbol-name n) :isa.ppc)))
            (assume (first (guest-variant-assumptions insn)))
            (*field-widths* (ppu-field-widths insn)))

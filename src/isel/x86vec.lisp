@@ -429,14 +429,14 @@
                                       :exact t))))))
 
   (defun x86-lane-cmp-alternatives (expr w)
-    "a guest's binary32 lane mask of (flt X Y) as each comparison tile's lane body (X86-CMP-FLOAT-TILES) of
-     X, Y and the predicate whose truth is the guest's, written as that body is so the tile's unify binds its
-     immediate. Only flt: the prover takes flt, fle and feq for unrelated functions, so a plan of fle or feq
-     through the table, which reads flt and feq both, is no proof yet"
+    "a guest's binary32 lane mask of (flt X Y), (fle X Y) or (feq X Y) as each comparison tile's lane body
+     (X86-CMP-FLOAT-TILES) of X, Y and the predicate whose truth is the guest's, written as that body is so
+     the tile's unify binds its immediate. The table reads flt and feq both; the prover relates them to fle
+     by the singles' bits (fexact.lisp, FEXACT-F32-COMPARE)"
     (when (and (= w 32) (eq (car expr) 'if) (= (length expr) 4) (eql (fourth expr) 0)
                (member (third expr) (list #xFFFFFFFF '(wrap 32 (ones 32))) :test #'equal)
                (consp (second expr)) (eq (car (second expr)) '=) (eql (third (second expr)) 1)
-               (consp (second (second expr))) (eq (car (second (second expr))) 'flt)
+               (consp (second (second expr))) (member (car (second (second expr))) '(flt fle feq))
                (eq (second (second (second expr))) :f32))
       (destructuring-bind (op fmt x y) (second (second expr))
         (declare (ignore fmt))

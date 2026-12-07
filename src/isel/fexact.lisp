@@ -732,6 +732,21 @@
   (defparameter *fexact-fdir32-case* "Fast2Sum step of a single"
     "the case the prover cites for FDIR-SUM32's spelling (prove.lisp, *PROVE-FDIR32*)")
   (defparameter *fexact-inexact-case* "inexact as two directed results")
+  (defparameter *fexact-f32-compare-case* "a single's comparison by its bits"
+    "the case the prover cites for FEXACT-F32-COMPARE's spelling (prove.lisp, FLOAT-EXACT-SPELLING)")
+
+  (defun fexact-f32-compare (expr)
+    "(flt :f32 A B), (fle ...) or (feq ...) of binary32 patterns by their bits: false where either is a
+     NaN (IEEE 754-2019 5.11: an unordered pair satisfies no ordering and no equality), else their order
+     keys compared (the magnitude, negated when the sign is set, so -0 and +0 are one key); nil for
+     another form. The prover reads a single's comparisons so, which relates them to each other: a
+     host's predicate table reads flt and feq where the guest asks fle (VMX's vcmpgefp)"
+    (when (and (consp expr) (member (car expr) '(flt fle feq)) (= (length expr) 4) (eq (second expr) :f32))
+      (flet ((key (x) `(sext 32 (wrap 32 (if (logbitp 31 ,x) (- 0 (logand ,x #x7FFFFFFF)) (logand ,x #x7FFFFFFF)))))
+             (ordered (x) `(not (> (logand ,x #x7FFFFFFF) #x7F800000))))
+        (let ((a (third expr)) (b (fourth expr)))
+          `(b2i (and ,(ordered a) ,(ordered b)
+                     (,(ecase (car expr) (flt '<) (fle '<=) (feq '=)) ,(key a) ,(key b))))))))
 
   (defun fexact-mode-position (expr)
     "where an operation's rounding mode is in EXPR: 2 in (op fmt rm . args) of
@@ -930,6 +945,14 @@
                  (cons *fexact-fdir32-case*
                        (fexact-differences (loop for rm in '(:rtz :rup :rdn)
                                                  collect (list `(fadd :f32 ,rm x y) (fdir-sum32 'x 'y rm)))))
+                 ;; a single's comparisons by their bits, on singles of every class (a NaN, an
+                 ;; infinity, zeros of both signs, denormals) and on a value against itself and its
+                 ;; negation
+                 (cons *fexact-f32-compare-case*
+                       (fexact-differences
+                        (loop for op in '(flt fle feq)
+                              append (loop for (u v) in '((x y) (y x) (x x) (x (logxor x #x80000000)))
+                                           collect (let ((e `(,op :f32 ,u ,v))) (list e (fexact-f32-compare e)))))))
                  (cons "exact integer conversion"
                        (fexact-differences (loop for v in '((sext 32 x) (wrap 32 x))
                                                  collect (let ((e `(int-to-f :f64 :rne ,v))) (list e (funcall spell e))))))

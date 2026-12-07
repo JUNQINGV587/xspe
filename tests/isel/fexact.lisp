@@ -251,7 +251,14 @@
           (prove-same '(feq :f64 d d) '(b2i (not (fnan-p :f64 d))) :fields doubles))
     (show "  always (wrong)" (prove-same '(feq :f64 d d) 1 :fields doubles))
     (show "  equal to another value of the same bits but one (wrong)"
-          (prove-same '(feq :f64 d (logxor d 1)) '(b2i (not (fnan-p :f64 d))) :fields doubles))))
+          (prove-same '(feq :f64 d (logxor d 1)) '(b2i (not (fnan-p :f64 d))) :fields doubles))
+    ;; a single's comparisons by their bits (FEXACT-F32-COMPARE): related to each other, as a host's
+    ;; predicate table reads them (VMX's vcmpgefp is fle, the table's GE reads flt and feq)
+    (show "a single's <= = its < or its ="
+          (prove-same '(fle :f32 x y) '(logior (flt :f32 x y) (feq :f32 x y)) :fields singles))
+    (show "  its < alone (wrong)" (prove-same '(fle :f32 x y) '(flt :f32 x y) :fields singles))
+    (show "a single's < = not >= and ordered"
+          (prove-same '(flt :f32 x y) '(b2i (and (= (fle :f32 y x) 0) (= (funord :f32 x y) 0))) :fields singles))))
 
 ;; the fact the prover takes of the directed roundings (prove.lisp, FLOAT-DIRECTED-FACTS), against the
 ;; reference primitives on the edges (the infinities, the largest finite values, 1, the zeros, 2^1023, the
@@ -371,13 +378,11 @@
 ;; Equal there, the counterexample was the model's and the answer is unknown, with that
 ;; reason; different, it is a refutation with both values. (What the solver chose is left out
 ;; of these lines: the values are checked against the primitives instead.)
-;; The free order is binary32's: a binary64 order now has a spelling by its bits whatever its
-;; operands (part 3), so it is no free function any more.
+;; The free functions are a product and a sum: the orders of binary64 and of binary32 values have
+;; spellings by their bits (part 3, FEXACT-F32-COMPARE), so they are no free functions any more.
 (let ((*print-pretty* nil) (doubles '((d . 64) (e . 64)))
       (finite '(and (/= (bit-field d 52 11) 2047) (/= (bit-field e 52 11) 2047)))
-      (finite32 '(and (/= (bit-field d 23 8) 255) (/= (bit-field e 23 8) 255)))
-      (keys (flet ((key32 (x) `(sext 32 (wrap 32 (if (logbitp 31 ,x) (- 0 (logand ,x #x7FFFFFFF)) (logand ,x #x7FFFFFFF))))))
-              `(b2i (< ,(key32 '(wrap 32 d)) ,(key32 '(wrap 32 e)))))))
+      (one #x3FF0000000000000) (two #x4000000000000000))
   (labels ((at (r name) (cdr (assoc name (second r))))
            (head (r) (second (status-shown r)))
            (values-of (r) (getf (cddr r) :values))
@@ -407,13 +412,14 @@
     (dolist (mode '(:hle :lle))
       (let ((*prove-build-mode* mode))
         (format t "as an ~(~A~) build:~%" mode)
-        ;; the model's: an order left a free function on one side, compared by keys on the other
-        ;; (equal on finite singles, as on finite doubles: part 3 samples those)
-        (show "  an order of two singles against their keys' order"
-              (prove-same '(flt :f32 (wrap 32 d) (wrap 32 e)) keys :fields doubles :assume finite32) nil)
-        ;; the same under an assumption the model holds by a free value and the run does not
-        (show "  the keys' order against 1, the order assumed"
-              (prove-same keys 1 :fields doubles :assume `(and ,finite32 (= (flt :f32 (wrap 32 d) (wrap 32 e)) 1))) nil)
+        ;; the model's: a doubling as a product on one side and as a sum on the other, two free
+        ;; functions the prover does not relate (equal on finite doubles: 2d is exact in both). A
+        ;; single's order is no longer such a function: the prover reads it by its bits
+        (show "  a double times 2 against its sum with itself"
+              (prove-same `(fmul :f64 :rne d ,two) '(fadd :f64 :rne d d) :fields doubles :assume finite) nil)
+        ;; an assumption the model holds by a free value and the run does not
+        (show "  a double against 1, its product by 2 assumed 2"
+              (prove-same 'd one :fields doubles :assume `(and ,finite (= (fmul :f64 :rne d ,two) ,two))) nil)
         ;; truly wrong, and the model's counterexample sits where the sides agree: a sampled
         ;; input refutes in hle; unknown in lle; proved in neither
         (show "  a difference against the sum (wrong)"
@@ -438,14 +444,14 @@
     ;; the reason says which applied
     (let ((why (lambda (mode)
                  (let* ((*prove-build-mode* mode)
-                        (r (prove-same '(flt :f32 (wrap 32 d) (wrap 32 e)) keys :fields doubles :assume finite32)))
+                        (r (prove-same `(fmul :f64 :rne d ,two) '(fadd :f64 :rne d d) :fields doubles :assume finite)))
                    (subseq (second r) (+ 2 (or (search "; an hle build" (second r))
                                                (search "; an lle build" (second r)))))))))
       (format t "the reason's end, hle: ~A~%the reason's end, lle: ~A~%" (funcall why :hle) (funcall why :lle)))
     ;; what cannot be run keeps its refutation, and says the applications with no pair
-    (let ((r (prove-same '(flt :f32 (wrap 32 d) (wrap 32 e)) `(logxor ,keys (logand (undefined 64) 0)) :fields doubles
-                         :assume finite32)))
-      (show "an order against its keys' order beside an undefined value" r nil)
+    (let ((r (prove-same `(fmul :f64 :rne d ,two) '(logxor (fadd :f64 :rne d d) (logand (undefined 64) 0)) :fields doubles
+                         :assume finite)))
+      (show "a doubling against the sum beside an undefined value" r nil)
       (format t "  unpaired ~S~%" (getf (cddr r) :unpaired)))
     (show "a product against its operands swapped"
           (prove-same '(fmul :f64 :rne d e) '(fmul :f64 :rne e d) :fields doubles :assume finite) nil)
