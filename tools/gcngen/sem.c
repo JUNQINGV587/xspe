@@ -10,7 +10,11 @@
    destination, (gcn-scc), (gcn-vcc) this lane's VCC bit, (gcn-simm16), (gcn-k) the literal; written by
    (gcn-d x), (gcn-set-scc x), (gcn-set-vcc x). A description this cannot read is listed in unread.lisp with why
    (the hand-written remainder, src/isa/gcn/README.md); a description the guide gets wrong is mended first
-   (k_sem_errata, "Errata" G-7..). */
+   (k_sem_errata, "Errata" G-7..).
+   With sem_family("rdna") it reads AMD's '"RDNA 2" Instruction Set Architecture Reference Guide', 30 November
+   2020 [RDNA2ISA], chapter 12's pseudo-code (gfx10.c gives it), which spells the types with their widths
+   (.u32 .i32 .b32 .f32, .u24 and .i24 for the low 24 bits) and a compare's result as D[threadId]; the bodies
+   are the same forms named rdna- (src/isa/rdna/sem.lisp), (defrdnasem v_add_nc_u32 32 (rdna-d ...)). */
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -36,6 +40,13 @@ static const SemErratum k_sem_errata[] = {
     {"v_trunc_f32", "D.f = trunc(S0.f).", "G-12: printed with prose after; trunc"},
     {NULL, NULL, NULL}};
 
+/* the RDNA 2 guide's errata (src/isa/rdna/README.md, "Errata"), each found by tests/isa/rdna/semgpu.lisp on the
+   device */
+static const SemErratum k_sem_errata_rdna[] = {
+    {"v_alignbyte_b32", "D.u = ({S0,S1} >> (8*S2.u[1:0])) & 0xffffffff.",
+     "R-4: printed 8*S2.u[4:0]; the device shifts by S2's low two bits' bytes (rdna_sem_gpu)"},
+    {NULL, NULL, NULL}};
+
 /* the compare family's U: the guide prints D.u = (!isNaN(S0) || !isNaN(S1)), O's negation is meant */
 const char* sem_mend_compare(const char* op, const char* desc) {
     if (!strcmp(op, "U")) return "D.u = (isNaN(S0) || isNaN(S1))";
@@ -54,6 +65,9 @@ typedef struct Node {
     int hi, lo;    /* operand bits [hi:lo], -1 none */
     struct Node *a, *b, *c;
 } Node;
+
+static int rdna;    /* sem_family("rdna"): the RDNA guide's spelling, the rdna- forms */
+void sem_family(const char* f) { rdna = !strcmp(f, "rdna"); }
 
 static Node pool[4096];
 static int npool;
@@ -92,7 +106,28 @@ static int eat(const char* t) {
 
 static Node* expr(void);
 
+static int width24;    /* the last suffix was .u24 or .i24: the operand's low 24 bits */
+
 static int suffix(void) {
+    width24 = 0;
+    if (rdna && *src == '.' && strchr("uibf", src[1])) {
+        /* the RDNA guide's widths: .u32 .i32 .b32 .f32; .u24 .i24 (a multiply's 24-bit operands); a 64- or
+           16-bit or a byte operand is not read (f64, the halves and the packed bytes are not modelled) */
+        int w = 0, len = 2;
+        while (isdigit((unsigned char)src[len])) w = w * 10 + (src[len++] - '0');
+        if (len > 2 && !isalnum((unsigned char)src[len])) {
+            int t = src[1] == 'u' || src[1] == 'b' ? T_U : src[1] == 'i' ? T_I : T_F;
+            if (w == 32 || (w == 24 && t != T_F)) {
+                src += len;
+                width24 = w == 24;
+                return t;
+            }
+            if (w == 64) return src += len, T_D;
+            fail(w == 16 ? "a 16-bit operand: the halves are not modelled" : "an operand of another width");
+            src += len;
+            return T_U;
+        }
+    }
     if (!strncmp(src, ".f16", 4)) return src += 4, T_U;    /* a half's bits, in the low 16 */
     if (*src == '.' && strchr("uifd", src[1]) && !isalnum((unsigned char)src[2])) {
         int t = src[1] == 'u' ? T_U : src[1] == 'i' ? T_I : src[1] == 'f' ? T_F : T_D;
@@ -176,6 +211,7 @@ static Node* primary(void) {
             n = mk('o');
             snprintf(n->op, sizeof n->op, "%s", name);
             n->type = suffix();
+            if (width24) n->hi = 23, n->lo = 0;
             if (*src == '[' && isdigit((unsigned char)src[1])) {
                 int hi, lo, used;
                 if (sscanf(src, "[%d:%d]%n", &hi, &lo, &used) == 2) {
@@ -188,6 +224,9 @@ static Node* primary(void) {
             } else if (!strncmp(src, "[i]", 3))
                 src += 3, n->num = 1;
             if (!strcmp(name, "SCC") || !strcmp(name, "VCC")) n->type = T_U;
+            /* RDNA's SIMM16[15:0] next to a .u32 operand is the field's bits, as the opcode's type reads them
+               (S_CMPK_GT_U32: SCC = (S0.u32 > SIMM16[15:0]), unsigned); a signed one is written signext(...) */
+            if (n->type < 0 && rdna && n->hi >= 0) n->type = nametype >= 0 ? nametype : T_U;
             if (n->type < 0) n->type = (!strcmp(name, "SIMM16")) ? T_I : (nametype >= 0 ? nametype : dtype);
             if (n->type == T_D) fail("a double (.d) operand: f64 is not modelled");
             return n;
@@ -289,7 +328,6 @@ static Node* expr(void) {
 
 /* ---- Lisp ------------------------------------------------------------------------------------------- */
 
-static FILE* out;
 static char obuf[8192];
 static size_t olen;
 static void put(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
@@ -392,8 +430,11 @@ static void lisp(Node* n, int want) {
         put("(if (/= "), lisp(n->a, T_U), put(" 0) "), lisp(n->b, n->type), put(" "), lisp(n->c, n->type), put(")");
         return;
     case '{':
-        put("(logior (ash (ldb (byte 16 0) "), lisp(n->a, T_U), put(") 16) (ldb (byte 16 0) "), lisp(n->b, T_U),
-            put("))");
+        if (rdna) /* RDNA's {S0, S1}: the 64-bit value, S0 its high word (V_ALIGNBIT_B32) */
+            put("(logior (ash "), lisp(n->a, T_U), put(" 32) "), lisp(n->b, T_U), put(")");
+        else
+            put("(logior (ash (ldb (byte 16 0) "), lisp(n->a, T_U), put(") 16) (ldb (byte 16 0) "), lisp(n->b, T_U),
+                put("))");
         return;
     case 'f': {
         const char* f = n->op;
@@ -530,6 +571,21 @@ static int type_of_name(const char* name) {
     return -1;
 }
 
+/* the definition of NAME's body (obuf): the GCN forms' names, or with sem_family("rdna") the RDNA ones */
+static void emit_def(FILE* o, const char* name, int width) {
+    const char* p;
+    if (!rdna) {
+        fprintf(o, "(defgcnsem %s %d\n  %s)\n", name, width, obuf);
+        return;
+    }
+    fprintf(o, "(defrdnasem %s %d\n  ", name, width);
+    for (p = obuf; *p; ++p) {
+        if (!strncmp(p, "(gcn-", 5)) fputs("(rdna-", o), p += 4;
+        else fputc(*p, o);
+    }
+    fputs(")\n", o);
+}
+
 /* NAME's description DESC -> 1 with its body written to OUT, or 0 with why (sem_why) */
 static char why_out[300];
 const char* sem_why(void) { return why_out; }
@@ -538,13 +594,14 @@ int sem_read(FILE* o, const char* name, const char* fmt, const char* desc_in) {
     char desc[512], *p;
     const char* d = desc_in;
     int k, width = 32;
-    out = o;
     olen = 0;
     obuf[0] = 0;
     why = NULL;
     npool = 0;
-    for (k = 0; k_sem_errata[k].name; ++k)
+    for (k = 0; !rdna && k_sem_errata[k].name; ++k)
         if (!strcmp(k_sem_errata[k].name, name)) d = k_sem_errata[k].desc;
+    for (k = 0; rdna && k_sem_errata_rdna[k].name; ++k)
+        if (!strcmp(k_sem_errata_rdna[k].name, name)) d = k_sem_errata_rdna[k].desc;
     while (*d == ' ' || *d == '=') ++d;
     snprintf(desc, sizeof desc, "%s", d);
     /* what the guide adds after a description: a page footer, prose */
@@ -553,6 +610,11 @@ int sem_read(FILE* o, const char* name, const char* fmt, const char* desc_in) {
     if (ends_with(name, "_f64") || ends_with(name, "_i64") || ends_with(name, "_u64") || strstr(name, "_f64_") ||
         strstr(name, "_x2")) {
         snprintf(why_out, sizeof why_out, "64-bit operands (f64, i64, u64): not modelled in the lanes yet");
+        return 0;
+    }
+    if (rdna && (ends_with(name, "_i16") || ends_with(name, "_u16") || ends_with(name, "_b16") ||
+                 ends_with(name, "_f16") || strstr(name, "_16_") || ends_with(name, "_u8") || ends_with(name, "_i8"))) {
+        snprintf(why_out, sizeof why_out, "16-bit or byte operands: the halves and the bytes are not modelled");
         return 0;
     }
     if (ends_with(name, "_b64")) width = 64;
@@ -590,7 +652,7 @@ int sem_read(FILE* o, const char* name, const char* fmt, const char* desc_in) {
             snprintf(why_out, sizeof why_out, "%s", why);
             return 0;
         }
-        fprintf(o, "(defgcnsem %s %d\n  %s)\n", name, width, obuf);
+        emit_def(o, name, width);
         return 1;
     }
     /* if (SCC) D.t = expr; else NOP: s_cmov, s_cmovk */
@@ -614,7 +676,7 @@ int sem_read(FILE* o, const char* name, const char* fmt, const char* desc_in) {
             snprintf(why_out, sizeof why_out, "%s", why);
             return 0;
         }
-        fprintf(o, "(defgcnsem %s %d\n  %s)\n", name, width, obuf);
+        emit_def(o, name, width);
         return 1;
     }
     /* the destination: D.t, or D for a packed result */
@@ -623,6 +685,8 @@ int sem_read(FILE* o, const char* name, const char* fmt, const char* desc_in) {
         return 0;
     }
     ++src;
+    /* RDNA's compares: D[threadId], this lane's bit of the destination mask (VCC, or VOP3's SDST) */
+    if (rdna && !strncmp(src, "[threadId]", 10)) src += 10;
     dtype = suffix();
     if (dtype < 0) dtype = nametype >= 0 ? nametype : T_U;
     if (dtype == T_D) {
@@ -683,6 +747,9 @@ int sem_read(FILE* o, const char* name, const char* fmt, const char* desc_in) {
                        !strncmp(rest, "SCC = 1 if result non-zero", 26)) {
                 put(" (gcn-set-scc (b2i (/= %s 0)))", dexpr);
                 rest = strstr(rest, "zero") + 4;
+            } else if (rdna && !strncmp(rest, "SCC = (D != 0)", 14)) {
+                put(" (gcn-set-scc (b2i (/= %s 0)))", dexpr); /* RDNA's spelling of the GCN sentence above */
+                rest += 14;
             } else if (!strncmp(rest, "SCC = 1 if S0 is min", 20) || !strncmp(rest, "SCC = 1 if S0 is max", 20)) {
                 put(" (gcn-set-scc (b2i (= %s (gcn-s 0))))", dexpr);
                 rest += 20;
@@ -710,6 +777,12 @@ int sem_read(FILE* o, const char* name, const char* fmt, const char* desc_in) {
                 char w[sizeof whybuf];
                 snprintf(w, sizeof w, "a sentence: %.60s", rest);
                 fail(w);
+            } else if (rdna) {
+                /* RDNA's pseudo-code has no prose left in it (gfx10.c keeps only the code): a statement after
+                   the result is the rest of the opcode's body, which a body of one result cannot hold */
+                char w[sizeof whybuf];
+                snprintf(w, sizeof w, "a statement after the result: %.60s", rest);
+                fail(w);
             } else
                 break;    /* prose: K is a 32-bit inline constant; (i = threadID); bitfield insert */
         }
@@ -721,6 +794,6 @@ int sem_read(FILE* o, const char* name, const char* fmt, const char* desc_in) {
         return 0;
     }
     (void)fmt;
-    fprintf(o, "(defgcnsem %s %d\n  %s)\n", name, width, obuf);
+    emit_def(o, name, width);
     return 1;
 }

@@ -120,6 +120,7 @@ static int is_noise(const char* l) {
 
 int main(int argc, char** argv) {
     const char *text = NULL, *sha = NULL, *dir = NULL, *family = "gfx7", *model = "rdna2";
+    int sem = 0;
     FILE* in;
     static char line[4096];
     int i, in_chapter = 0, in_op = 0;
@@ -132,12 +133,21 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--family") && i + 1 < argc) family = argv[++i];
         else if (!strcmp(argv[i], "-o") && i + 1 < argc) dir = argv[++i];
         else if (!strcmp(argv[i], "--model") && i + 1 < argc) model = argv[++i];
+        else if (!strcmp(argv[i], "--sem")) sem = 1;
+        else {
+            fprintf(stderr, "gcngen: unknown option %s\n", argv[i]);
+            return 2;
+        }
     }
-    if (!strcmp(family, "gfx10") && text && sha && dir) return gfx10_main(text, sha, dir, model);
+    if (sem && strcmp(family, "gfx10")) {
+        fprintf(stderr, "gcngen: --sem is gfx10's (gfx7 reads its semantics always), not --family %s's\n", family);
+        return 2;
+    }
+    if (!strcmp(family, "gfx10") && text && sha && dir) return gfx10_main(text, sha, dir, model, sem);
     for (i = 0; k_families[i].family; ++i)
         if (!strcmp(k_families[i].family, family)) fam = &k_families[i];
     if (!text || !sha || !dir || !fam) {
-        fprintf(stderr, "usage: gcngen --text ISA.TXT --sha256 HEX --family gfx7|gfx10 [--model M] -o DIR\n");
+        fprintf(stderr, "usage: gcngen --text ISA.TXT --sha256 HEX --family gfx7|gfx10 [--model M] [--sem] -o DIR\n");
         return 2;
     }
     in = fopen(text, "r");

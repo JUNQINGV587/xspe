@@ -2,8 +2,9 @@
 # AMD RDNA (gfx10), the shader ISA of the PS5's and the Xbox Series' GPUs
 # (src/isa/rdna/README.md). The state of a wave, the encoding families of
 # RDNA 2's guide (formats.lisp), the model's opcode table (gen/<table>.lisp,
-# by tools/gcngen --family gfx10) and the decoder (decode.lisp); no
-# semantics yet.
+# by tools/gcngen --family gfx10), the decoder (decode.lisp) and the semantics
+# (sem.lisp; gen/sem-<table>.lisp, by tools/gcngen --family gfx10 --sem, where
+# the table has them: rdna2's).
 # XSPE_RDNA_MODEL: the RDNA model the build loads (model/<name>.lisp, a core
 # defmodel: what differs between gfx10 GPUs; the families are shared).
 # gfx1013 (the PS5's, after AnyPS5) by default, gfx1030 (the RDNA 2 guide),
@@ -35,4 +36,9 @@ separate_arguments(xspe_rdna_add)
 foreach(a ${xspe_rdna_add})
     list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/add/${a}.lisp)
 endforeach()
-list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/decode.lisp)
+list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/decode.lisp ${CMAKE_CURRENT_LIST_DIR}/sem.lisp)
+# the table's semantics and what was not read of them (gen/sem-<table>.lisp, gen/unread-<table>.lisp)
+if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/gen/sem-${xspe_rdna_opcodes}.lisp)
+    list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/gen/sem-${xspe_rdna_opcodes}.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/gen/unread-${xspe_rdna_opcodes}.lisp)
+endif()

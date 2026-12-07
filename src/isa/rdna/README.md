@@ -7,8 +7,10 @@ Architecture Reference Guide*, 30 November 2020 [RDNA2ISA], and *"RDNA
 1.0" Instruction Set Architecture Reference Guide*, 25 September 2020
 [RDNA1ISA] (docs/refs.md; pinned in `cpmfile.json` as `amd-rdna2-isa`,
 `amd-rdna1-isa`). So far: **encodings, the RDNA 1 and RDNA 2 opcode
-tables and a decoder; no semantics**. It is a guest of
-`-DXSPE_MACHINE=ps5`, whose binary loads it but runs no shader yet.
+tables, a decoder, and RDNA 2's ALU semantics read from the guide's
+pseudo-code**. It is a guest of `-DXSPE_MACHINE=ps5`, whose binary loads
+it but runs no shader yet, and the ROCm host's ISA (`src/isel/rdna.lisp`:
+its VALU opcodes are the tiles a guest's shader is covered with).
 
 | File | What |
 |---|---|
@@ -20,6 +22,8 @@ tables and a decoder; no semantics**. It is a guest of
 | `gen/rdna1.lisp`, `gen/rdna2.lisp` | RDNA 1's opcode table (1106 instructions) and RDNA 2's (1120) (generated: `tools/gcngen --family gfx10`) |
 | `add/bvh.lisp` | RDNA 2's two BVH instructions, which gfx1013 adds to RDNA 1's table (`:opcodes-add`) |
 | `decode.lisp` | `rdna-decode`, `rdna-insn-dwords`, `rdna-say-op`, made from the tables above |
+| `sem.lisp` | `defrdnasem` (one lane's semantics in the core vocabulary), the lane forms (`rdna-s`, `rdna-d`, `rdna-vcc` ...), the hand-written remainder, `rdna-int-valu` (the integer VALU view the ROCm host's tiles take) |
+| `gen/sem-rdna2.lisp`, `gen/unread-rdna2.lisp` | RDNA 2's ALU opcodes' semantics read from chapter 12's pseudo-code (152), and the ones not read with why (441) (generated: `tools/gcngen --family gfx10 --sem`) |
 
 ## The families
 
@@ -80,6 +84,31 @@ Regenerate: `cmake -S . -B build -DXSPE_REGEN=ON && cmake --build build
 --target rdna-regen`; the test `rdna_regen` (REGEN mode) requires an
 identical file.
 
+## The semantics
+
+`tools/gcngen --family gfx10 --model rdna2 --sem` (`gfx10.c`'s reader,
+`sem.c`'s expressions, as GCN's) reads chapter 12, "Instructions", of
+[RDNA2ISA] (30 November 2020): the ALU sections 12.1-12.4 (SOP2, SOPK,
+SOP1, SOPC), 12.7-12.9 (VOP2, VOP1, VOPC) and 12.12 (VOP3A and VOP3B).
+An opcode's pseudo-code is its lines that start with a statement (`D.`,
+`D[`, `SCC`, `VCC`, `if` ...) and the lines indented under them; the
+types carry their widths (`.u32 .i32 .b32 .f32`, `.u24 .i24` the low 24
+bits), a compare writes `D[threadId]`, `{S0,S1}` is the 64-bit value. A
+body is one result and the SCC or VCC sentences after it; an opcode with
+anything else (a loop, an `if` on floats, a 16-bit or 64-bit operand, a
+function of the guide's) is listed in `gen/unread-rdna2.lisp` with why.
+
+```lisp
+(defrdnasem v_add_nc_u32 32 (rdna-d (wrap 32 (+ (rdna-s 0) (rdna-s 1)))))
+(defrdnasem v_cmp_lt_i32 32 (rdna-d (b2i (< (sext 32 (rdna-s 0)) (sext 32 (rdna-s 1))))))
+```
+
+The test `rdna_sem_gpu` (`tests/isa/rdna/semgpu.lisp`) runs every 32-bit
+integer VALU opcode the semantics hold (58) on the device through ROCm
+(`tests/isel/rocmgpu.cmake`, `-DXSPE_ROCM_DIR`) and compares each result
+with the body, bit for bit, on 1024 invocations of edge, small and random
+operands. It found R-4 and the end of G-14 below.
+
 ## Errata
 
 | # | Where | The guide says | Meant | Found by |
@@ -87,6 +116,8 @@ identical file.
 | R-1 | 12.8.1, 12.9.1 (both guides) | "The VOP3 opcode is: VOP2 opcode + 0x180" (VOP1), "+ 0x000" (VOPC) | the VOP1 (VOPC) opcode | the sense; LLVM's v_mov_b32_e64 is 181h |
 | R-2 | 12.11.1 (both guides) | VINTRP's VOP3 opcode is "VOP2 opcode + 0x270" | + 200h: v_interp_p1_f32_e64 is 200h, v_interp_mov_f32_e64 202h | llvm-mc [LLVMMC-AMDGPU]; 270h-272h are no instruction's in Table 83 |
 | R-3 | Table 94 (DS; RDNA 1's Table 91) | GDS [16], OP [24:17] | GDS [17], OP [25:18], as GCN's DS | `rdna_llvm`: every DS opcode disassembled as another; `ds_add_u32 v1, v2 gds` is D8020000h |
+| R-4 | 12.12, V_ALIGNBYTE_B32 | `D.u = ({S0,S1} >> (8*S2.u[4:0])) & 0xffffffff` | `8*S2.u[1:0]`: the byte position is S2's low two bits | `rdna_sem_gpu` (S2 6 shifts by 16 bits on the device); `tools/gcngen/sem.c`'s `k_sem_errata_rdna` |
+| G-14 | 12.12, V_BFE_I32 | the field not sign-extended (as GCN's guide) | sign-extended; a field past bit 31 (offset + width > 32) is bits 31..offset, sign-extended from bit 31 | LLVM's BFE_I32; the device (`rdna_sem_gpu`: S0 80000001h, offset 24, width 22 gives FFFFFF80h); hand-written in `sem.lisp` |
 
 ## Tests
 
@@ -96,6 +127,7 @@ identical file.
 | `lower_rdna` | the decoder lowered to C (ctil `--emit`): a stream of llvm-mc's instructions walked by `rdna-insn-dwords` |
 | `rdna_regen` | REGEN mode: `gen/rdna1.lisp` and `gen/rdna2.lisp` against a fresh gcngen run |
 | `rdna_llvm_gfx1030`, `rdna_llvm_gfx1013` | REGEN mode and an `llvm-mc`: every instruction of the model, as words, through `llvm-mc --disassemble -mcpu=<gfx>`, which must give its name (all 1121 and 1109 do). It checks OP and the families' fixed bits, not the other fields of the hand-written families (DS's were wrong: R-3) |
+| `rdna_sem_gpu` | with `-DXSPE_ROCM_DIR` and `-DXSPE_LLD` (else SKIP, naming the option): the 32-bit integer VALU semantics against the device (above) |
 
 The tests load the `gfx1030` and `gfx1013` models whatever `XSPE_RDNA_MODEL` is.
 
@@ -121,11 +153,10 @@ lists none of them until a source says so.
 
 ## Not done
 
-* Semantics: the wave's lanes under EXEC, in the core's lane vocabulary,
-  read from chapter 12's pseudo-code as `tools/gcngen/sem.c` reads GCN's.
-  This is the work that is left for the GPU hosts: from the semantics,
-  ctil and the matcher derive the SPIR-V (and a later Metal) code. A pair
-  declares only what is its own; it is not a hand-written translator.
+* The rest of the semantics (`gen/unread-rdna2.lisp`): the float bodies
+  with IEEE_MODE branches, the loops (V_BCNT, V_FFBH), the 16-bit and
+  64-bit operands, the carries into VCC, the scalar opcodes on 64-bit
+  masks, RDNA 1's (gfx1013's) table.
 * A step function that consumes the literal, DPP/SDWA and NSA dwords; an
   assembler.
 * A machine for the Xbox Series.

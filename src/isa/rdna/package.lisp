@@ -1,4 +1,4 @@
-;;;; package.lisp - the ISA.RDNA package: AMD's RDNA shader ISA (gfx10: encodings and a decoder).
+;;;; package.lisp - the ISA.RDNA package: AMD's RDNA shader ISA (gfx10: encodings, a decoder, semantics).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (defpackage :isa.rdna
@@ -17,4 +17,7 @@
     #:rdna-encoding #:rdna-encodings #:rdna-field #:define-rdna-classifier
     #:defrdnavop3 #:defrdnatail #:rdna-vop3-forms #:rdna-tail
     ;; the run-time classifier (formats.lisp) and the decoder (decode.lisp)
-    #:rdna-format-of #:rdna-format-dwords #:rdna-decode #:rdna-insn-dwords #:rdna-say-op))
+    #:rdna-format-of #:rdna-format-dwords #:rdna-decode #:rdna-insn-dwords #:rdna-say-op
+    ;; semantics (sem.lisp, gen/sem-<table>.lisp)
+    #:defrdnasem #:defrdnasem-hand #:find-rdna-sem #:rdna-sem-list #:rdnas-name #:rdnas-width #:rdnas-body
+    #:rdnas-hand #:rdna-int-valu #:rdna-forms-named))
