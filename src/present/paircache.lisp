@@ -220,6 +220,15 @@
         (setf (aref (pc-tex-image c) slot) 0)))
     slot))
 
+;; a texture whose bytes may have changed under it this frame: checked against them at its next use
+(defun pair-texture-recheck (c start end)
+  "every texture at an address from START up to END to be checked against its bytes at its next use"
+  (declare (type pair-cache c) (type u32 start end))
+  (dotimes (i (pc-tex-count c))
+    (when (and (>= (aref (pc-tex-address c) i) start) (< (aref (pc-tex-address c) i) end))
+      (setf (aref (pc-tex-checked c) i) 0)))
+  nil)
+
 ;;; ---- depth texels ---------------------------------------------------------------------------------
 ;;; A depth image's texel as a copy to or from a buffer holds it: 2 bytes for D16, 4 for the
 ;;; 24-bit formats (the depth in the low 24 bits) and D32_SFLOAT (its float's bits)

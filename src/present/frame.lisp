@@ -531,6 +531,33 @@
               (aref (pr-target-image p) slot) image)))
     image))
 
+(defun present-target-forget (p address)
+  "the targets at ADDRESS freed (the device frees them once the frame's commands are done), their
+   slots given to the others; a pair forgets its views of them first (PAIR-FORGET-VIEWS)"
+  (declare (type present p) (type u64 address))
+  (let ((i 0))
+    (declare (type u32 i))
+    (loop
+      (when (>= i (pr-target-count p)) (return))
+      (if (/= (aref (pr-target-address p) i) address)
+          (setq i (+ i 1))
+          (let ((image (aref (pr-target-image p) i)) (last (- (pr-target-count p) 1)))
+            (declare (type u32 image last))
+            (present-end-pass p)
+            (dotimes (k 4) (when (= (aref (pr-pass-color p) k) image) (setf (aref (pr-pass-color p) k) 0)))
+            (when (= (pr-pass-depth p) image) (setf (pr-pass-depth p) 0))
+            (when (< image (present-max-images)) (setf (aref (pr-sampled p) image) 0))
+            (unless (= image 0) (host-vkp-image-free image))
+            (setf (aref (pr-target-address p) i) (aref (pr-target-address p) last)
+                  (aref (pr-target-format p) i) (aref (pr-target-format p) last)
+                  (aref (pr-target-width p) i) (aref (pr-target-width p) last)
+                  (aref (pr-target-height p) i) (aref (pr-target-height p) last)
+                  (aref (pr-target-image p) i) (aref (pr-target-image p) last)
+                  (aref (pr-target-image p) last) 0 (aref (pr-target-address p) last) 0
+                  (pr-target-count p) last)
+            (when (>= (pr-target-next p) (max 1 last)) (setf (pr-target-next p) 0))))))
+  nil)
+
 (defun present-pass (p g)
   "the rendering to the colour and depth targets of the state G, open -> 1, or 0 when there is
    nothing to render to"

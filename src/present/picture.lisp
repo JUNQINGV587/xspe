@@ -12,7 +12,8 @@
 ;;;;     (dotimes (i (* w h)) (present-picture-put i rgba))   ; #xAABBGGRR
 ;;;;     (present-show))
 ;;;;
-;;;; or PRESENT-PICTURE-GUEST for pixels already in guest memory as bytes.
+;;;; or PRESENT-PICTURE-GUEST for pixels already in guest memory as bytes, or
+;;;; PRESENT-SHOW-IMAGE for a picture the GPU drew into an image of its own.
 
 (in-package :present)
 
@@ -54,6 +55,17 @@
     (host-vkp-texture-copy (pr-pic-image p) 0 0 (pr-pic-width p) (pr-pic-height p) 1 0)
     (host-vkp-image-use (pr-pic-image p) 1)
     (present-frame-end p (pr-pic-image p)))
+  nil)
+
+(defun present-show-image (image)
+  "end the frame showing IMAGE, an RGBA8 image the GPU drew (its whole extent is the picture)"
+  (declare (type u32 image))
+  (let ((p *present*))
+    (when (= (pr-open p) 1)
+      (present-end-pass p)
+      (host-vkp-image-use image 1)
+      (when (< image (present-max-images)) (setf (aref (pr-sampled p) image) 1))
+      (present-frame-end p image)))
   nil)
 
 (defun present-show-black ()

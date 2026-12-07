@@ -8,16 +8,17 @@
     #:present #:*present* #:*present-arena* #:*present-gfx* #:present-open #:present-close #:present-poll
     #:present-frame #:present-frame-end #:present-end-pass #:present-pass #:present-clear #:present-pipeline #:present-pipeline-key
     #:present-copy-gfx #:present-align #:present-skip #:present-mix #:present-surface-vk-format
-    #:present-image-attach #:present-max-images #:present-gpu-open #:present-gpu-close
+    #:present-image-attach #:present-max-images #:present-gpu-open #:present-gpu-close #:present-target-forget
     #:present-video-mode #:present-fit-rect #:pr-aspect-w #:pr-aspect-h
     ;; the texture-environment stages as shaders (envshade.lisp)
-    #:present-env-key #:present-env-module #:present-gx-key #:present-gx-module
+    #:present-env-key #:present-env-module #:present-gx-key #:present-gx-module #:present-gx-copy-key
+    #:present-gx-copy-module
     ;; a pair's caches (paircache.lisp)
     #:pair-cache #:make-pair-cache #:pair-cache-open #:pair-cache-close #:pair-module-find #:pair-module-store
     #:pair-module-at #:define-pair-module #:pair-sampler #:pair-view #:pair-forget-views #:pair-dummy #:pair-texture-find
     #:pair-texture-check #:pair-texture-new #:pair-bind-textures #:pc-mod-count #:pc-tex-hash #:pc-tex-image
     #:pc-tex-address #:pc-tex-key #:pc-tex-checked #:pc-views #:pc-samplers #:pc-layouts #:present-target
-    #:pair-depth-texel #:pair-depth-to-bits #:pair-depth-from-bits
+    #:pair-texture-recheck #:pair-depth-texel #:pair-depth-to-bits #:pair-depth-from-bits
     #:pr-open #:pr-quit #:pr-device #:pr-layout #:pr-cb #:pr-upload #:pr-upload-buffer #:pr-upload-size
     #:present-upload-buffer-of #:present-upload-local #:present-upload-room
     #:pr-pass-color #:pr-pass-read #:pr-want-read #:pr-pass-depth #:pr-pass-width #:pr-pass-height #:pr-pipeline #:pr-sampled
@@ -25,6 +26,7 @@
     #:pr-target-image #:pr-frames #:pr-uploads #:pr-draws #:pr-clears #:pr-skipped #:pr-skip-why
     ;; pictures a machine makes itself (picture.lisp)
     #:present-picture #:present-picture-put #:present-picture-guest #:present-show #:present-show-black
+    #:present-show-image
     #:present-shot
     ;; a rasterizer's primitives drawn exactly by compute shaders (raster.lisp, sx.lisp)
     #:present-flush #:present-raster-open #:present-raster-draw #:present-raster-upload-begin
