@@ -117,6 +117,8 @@ tegra tsec: the Falcon is not described (no ISA, signed firmware): it halts at o
 ok tsec STARTCPU: refused, halted, the mailboxes unchanged
 tegra tsec: HLE: STARTCPU answered as a keygen firmware succeeds (MAILBOX1 B0B0B0B0h), the firmware not run (an open issue)
 ok tsec STARTCPU answered (HLE): halted, MAILBOX1 B0B0B0B0h, counted
+ok gm20b: NV_PMC_BOOT_0 reads 12B000A1h, whatever the window holds
+ok gm20b: NV_PMC_BOOT_0 is read only, other registers kept
 ok dfll: disabled: the monitor says no rate, no sample ended
 ok dfll: disabled: no output sent
 ok dfll: closed in sample 1: sample 1 ended, the old rate

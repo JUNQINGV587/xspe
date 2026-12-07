@@ -1346,6 +1346,13 @@ they belong to.
   maintainer. Cited by section. The Switch's T210 as src/sys/nx/soc and
   src/dev/tegra model it: CAR (chapter 5), the DFLL (CL-DVFS), the display
   controller and host1x.
+- **[NXDMESG]** fluxcoil wiki. *software:dmesg:aarch64_nintendo_switch*, a
+  Nintendo Switch's Linux boot log,
+  https://fluxcoil.net/wiki/software/dmesg/aarch64_nintendo_switch (read
+  2026-12-07; the page has no version). Its line `nouveau 57000000.gpu:
+  NVIDIA GM20B (12b000a1)`: the GM20B's NV_PMC_BOOT_0 (src/dev/tegra/gm20b.lisp).
+  The same value in a Jetson Nano's log,
+  https://linux-hardware.org/?log=dmesg&probe=1ccd6eee0e (read 2026-12-07).
 
 - **[PTXISA]** NVIDIA. *Parallel Thread Execution ISA*, version 9.5,
   https://docs.nvidia.com/cuda/parallel-thread-execution/index.html (the

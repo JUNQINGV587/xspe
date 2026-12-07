@@ -25,4 +25,6 @@
     ;; host1x (host1x.lisp)
     #:tegra-host1x #:make-tegra-host1x #:th1x-reset #:th1x-incr #:th1x-read #:th1x-write
     ;; DFLL (dfll.lisp)
-    #:tegra-dfll #:make-tegra-dfll #:tdfll-reset #:tdfll-read #:tdfll-write))
+    #:tegra-dfll #:make-tegra-dfll #:tdfll-reset #:tdfll-read #:tdfll-write
+    ;; GM20B (gm20b.lisp)
+    #:+gm20b-boot0+ #:tgm20b-read #:tgm20b-writable-p))

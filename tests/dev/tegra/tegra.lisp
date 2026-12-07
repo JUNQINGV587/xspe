@@ -530,6 +530,11 @@
     (check "tsec STARTCPU answered (HLE): halted, MAILBOX1 B0B0B0B0h, counted"
            (list (ttsec-read ts #x1100) (ttsec-read ts #x1044) (ttsec-answered ts)) '(#x10 #xB0B0B0B0 1))))
 
+(defun test-gm20b ()
+  (check "gm20b: NV_PMC_BOOT_0 reads 12B000A1h, whatever the window holds" (tgm20b-read 0 0) #x12B000A1)
+  (check "gm20b: NV_PMC_BOOT_0 is read only, other registers kept"
+         (list (tgm20b-writable-p 0) (tgm20b-writable-p #x200) (tgm20b-read #x200 #x55)) (list nil t #x55)))
+
 (defun test-dfll ()
   ;; DIV 128: a sample each 32 x 128 / 51 = 80.3 us
   (let ((d (make-tegra-dfll)))
@@ -553,7 +558,7 @@
 
 (defun tegra-main ()
   (host-wmem-reserve 39)
-  (test-i2c) (test-gpio) (test-mc) (test-sdmmc) (test-sparse) (test-emmc) (test-smmu) (test-dc) (test-dsi) (test-se) (test-tsec) (test-dfll)
+  (test-i2c) (test-gpio) (test-mc) (test-sdmmc) (test-sparse) (test-emmc) (test-smmu) (test-dc) (test-dsi) (test-se) (test-tsec) (test-gm20b) (test-dfll)
   nil)
 
 (tegra-main)

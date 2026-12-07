@@ -14,4 +14,5 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/se.lisp
     ${CMAKE_CURRENT_LIST_DIR}/tsec.lisp
     ${CMAKE_CURRENT_LIST_DIR}/host1x.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/dfll.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/dfll.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/gm20b.lisp)
