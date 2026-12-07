@@ -103,6 +103,12 @@ one front-end per pair:
   that write one register, or memory, as tiles (`insn-tiles`), the operand
   kinds and how a tile sees them (`insn-operand-value`), the cost while it
   has no cost model, one normal form by register width (`width-normal`);
+* `adreno.lisp`: the a6xx host layer (src/isa/adreno): a state group's
+  registers solved together by SAT (`a6xx-solve-group`): each wanted place
+  of the abstract graphics state a constraint over the registers' fields
+  (`defa6xx`'s clauses, a place another register writes replaced by its
+  expression), a satisfying assignment read from `prove-same`'s
+  counterexample, the answer run back through the registers' semantics;
 * `spv.lisp`: the SPIR-V host layer: a tile is one SPIR-V operation
   instance on a four-lane vector (uvec4, vec4, bvec4), its lane body from
   the operation's semantics (`spv-tile`); the integer set

@@ -3,8 +3,11 @@ codes: back 2, clockwise 1, less-or-equal 3, greater 4, always 7, replace 2, inv
 18 dwords
 cull-mode 2, front-face 1; depth test 1 write 1 compare 3; stencil test 1, front compare 7 fail 0 pass 2 depth-fail 5, back compare 7 fail 0 pass 2 depth-fail 5; scissor 0: 16 8 240 x 120; topology 3
 draws 1 (last 3 indices), packets not run 1, bad 1, values with no name 0
-plan GRAS_SU_CNTL for ((RASTER CULL-MODE) . 2), ((RASTER FRONT-FACE) . 1): 00000006; run back: the same state
-  by hand: 00000006
-plan RB_DEPTH_CNTL for ((DEPTH TEST) . 1), ((DEPTH WRITE) . 0), ((DEPTH COMPARE) . 4): 00000011; run back: the same state
-  by hand: 00000011
+raster for ((RASTER CULL-MODE) . 2), ((RASTER FRONT-FACE) . 1): GRAS_SU_CNTL = 00000006; run back: the same state
+  by hand: GRAS_SU_CNTL = 00000006
+depth for ((DEPTH TEST) . 1), ((DEPTH WRITE) . 0), ((DEPTH COMPARE) . 4): RB_DEPTH_CNTL = 00000011; run back: the same state
+  by hand: RB_DEPTH_CNTL = 00000011
+scissor for ((SCISSOR 0 X) . 16), ((SCISSOR 0 Y) . 8), ((SCISSOR 0 WIDTH) . 240), ((SCISSOR 0 HEIGHT) . 120): GRAS_SC_SCREEN_SCISSOR[0].TL = 00080010 GRAS_SC_SCREEN_SCISSOR[0].BR = 007F00FF; run back: the same state
+  by hand: TL = 00080010, BR = 007F00FF
+stencil-face for ((STENCIL-FACE 0 COMPARE) . 7), ((STENCIL-FACE 1 COMPARE) . 0), ((STENCIL-FACE 0 PASS-OP) . 2), ((STENCIL-FACE 1 PASS-OP) . 5): RB_STENCIL_CNTL = 14008702; run back: the same state
 [exit 0]

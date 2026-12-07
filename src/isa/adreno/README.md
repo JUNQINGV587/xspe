@@ -21,7 +21,7 @@ the cross-check for registers and packets; it has no shader ISA.
 | `defir3.lisp` | `defir3-enum`, `-expr`, `-root`, `-leaf`, their registry, the model's leaves (`ir3-type-leaves`), `ir3-overlaps`, `ir3-encode-ct`, `ir3-fields-ct` |
 | `gen/ir3.lisp` | ir3 (generated): 37 roots, 313 leaves (265 instructions across the generations, 48 cases of field sub-encodings), each flattened: fixed bits, don't-care bits, fields, generations, the mnemonics its display templates print, override cases |
 | `pm4.lisp` | the command processor's packet headers both ways: `adreno-pkt4` (register writes), `adreno-pkt7` (opcodes), their fields, `adreno-pkt-valid` (the parity bits), `adreno-op` / `adreno-op-name` by chip |
-| `host.lisp` | the a6xx as an abstract graphics host: `defa6xx` (a register's value as effects on the abstract graphics state, src/core/gfx.lisp), the reference command processor `a6xx-cp-run`, the planner `a6xx-plan` |
+| `host.lisp` | the a6xx as an abstract graphics host: `defa6xx` (a register's value as effects on the abstract graphics state, src/core/gfx.lisp), the reference command processor `a6xx-cp-run`; isel's search over its state groups is `src/isel/adreno.lisp` |
 | `kmd.lisp` | the kernel's devices: msm DRM and KGSL's argument structs, ioctl numbers and steps, over the adreno resolute (below) |
 | `ir3.lisp` | ir3's decoder for the model's generation (`ir3-decode`: core's decision tree over the leaves' fixed bits; `ir3-decode-type` for a field's sub-encoding), `ir3-say-op`, the encoder macro `ir3-encode` and `ir3-field` |
 
@@ -108,9 +108,13 @@ reading what they left (the shape of src/isa/vk, mtl and dx12, one level lower: 
 
 ```lisp
 (defa6xx "GRAS_SU_CNTL" (cull_front cull_back front_cw)
-  (setf (gs raster cull-mode) (logior cull_front (ash cull_back 1))
-        (gs raster front-face) (if (= front_cw 1) (gfx-code front-face clockwise) (gfx-code front-face counter-clockwise))))
+  ((raster cull-mode) (logior cull_front (ash cull_back 1)))
+  ((raster front-face) (if (= front_cw 1) (gfx-code front-face clockwise) (gfx-code front-face counter-clockwise))))
 ```
+
+Each clause is a place of the state and its new value, an expression over the register's fields
+(integers, the core's arithmetic and logic, `if`, `(state PLACE)`: a place's value before the write);
+declarative, so both directions read the same text.
 
 The fields named are checked against the database on the model's chip (the a8xx has GRAS_SU_CNTL at
 8209h, the a6xx at 8090h: one description serves both). The same description runs both ways:
@@ -118,9 +122,16 @@ The fields named are checked against the database on the model's chip (the a8xx 
 * **guest to state**: `a6xx-cp-run` runs a command stream (PKT4 writes through `a6xx-apply`,
   `CP_DRAW_INDX_OFFSET`, `CP_NOP`; any other packet counted, a header that is no packet stopping the run)
   and leaves the abstract state, as src/isa/pm4 does for the PS4's GPU;
-* **state to host**, what isel needs: `a6xx-plan` gives the register value whose effects put the state's
-  places at the values a plan wants, by trying the fields' values (the search, not a hand-written
-  inverse); `adreno_host_*` runs each plan back through the command processor.
+* **state to host**, what isel needs: `a6xx-solve-group` (`src/isel/adreno.lisp`) finds the values of
+  every register that writes a state group at once, by SAT (`prove-same`: the group's constraints
+  bit-blasted, a satisfying assignment of the registers' fields read from its counterexample), a
+  `(state PLACE)` replaced by the expression of the group's register that writes it, so registers that
+  read each other's places are solved together (the scissor's corner GRAS_SC_SCREEN_SCISSOR[0].TL and
+  its extent, BR); the answer is run back through `a6xx-apply` and refused if it does not give the state.
+  Liz's call (07/12): the search over a whole group, not one register at a time. The values are then
+  judged by Mesa's cffdump: the planned stream (`planstream.lisp`) is written as an `.rd` file
+  (`mkrd.c`), decoded, and every value must read, field by field, as the database says
+  (`adreno_plan_*`: `RB_DEPTH_CNTL: { Z_TEST_ENABLE | Z_WRITE_ENABLE | ZFUNC = FUNC_LEQUAL }`).
 
 Described so far: cull mode and front face (GRAS_SU_CNTL), depth test, write and compare (RB_DEPTH_CNTL),
 the stencil test and both faces' compare and operations (RB_STENCIL_CNTL), scissor 0
@@ -210,11 +221,12 @@ register lookups and the packet opcodes resolve for, and the ir3 generation the 
 | Test | What |
 |---|---|
 | `adreno_tables_a610`, `adreno_tables_a830` | the tables on each model: counts, the registers a command stream writes (offsets agree with KGSL's `a6xx_reg.h` and `gen8_reg.h`), array elements, the names cffdump gives offsets, enum values and opcodes by chip, ir3's leaves and the pairs one word matches (M-1, M-2), instructions encoded and read back |
-| `adreno_host_a610`, `adreno_host_a830` | a command stream (cull, depth, stencil, scissor, a draw, a packet not run, a bad header) through the reference command processor: the abstract state it leaves; plans for two states, equal to the values written by hand, run back to the same state |
+| `adreno_host_a610`, `adreno_host_a830` | a command stream (cull, depth, stencil, scissor, a draw, a packet not run, a bad header) through the reference command processor: the abstract state it leaves; isel's group search for the raster, depth, scissor (two registers at once) and stencil-face groups, equal to the values written by hand, run back to the same state |
+| `adreno_plan_a610`, `adreno_plan_a830` | REGEN mode with `XSPE_MESA_CFFDUMP`: isel's search for four state groups (raster, depth, both stencil faces, scissor 0), the planned stream decoded by cffdump and judged as the reference decodes are |
 | `adreno_kmd_a610`, `adreno_kmd_a830` | every ioctl number and argument struct; the steps against the reference kernels: no device (each refusal), KGSL and msm (every ioctl with its struct, a `CP_MEM_WRITE` stream submitted and waited for) |
 | `lower_adreno_kmd` | the steps lowered with the adreno resolute on this host: KGSL's refusal (`/dev/kgsl-3d0: No such file or directory`), the msm scan's (this host's render node is amdgpu's) |
 | `adreno_kmd_layout` | REGEN mode: every struct's size and offsets and every ioctl number and constant against Mesa's `msm_drm.h` and its copy of KGSL's `msm_kgsl.h` (the same structs as Qualcomm's at [QCKGSL]'s commit) |
-| `adreno_refuse_field`, `_enum`, `_chip`, `_fit`, `_plan` | what the lookups and the planner refuse, each naming the value given and what the chip has |
+| `adreno_refuse_field`, `_enum`, `_chip`, `_fit`, `_plan` | what the lookups and the group search refuse, each naming the value given and what the chip or the group has |
 | `adreno_ir3_a610`, `adreno_ir3_a830` | every leaf of every type, 16 words each with random fields (a sub-encoding's field gets a word of its type), through the run-time decoder: named right, written back in its case; 20000 random words: each one named is that leaf's and writes itself back; the encoder macro on add.f r1.x, r2.x, r3.x (40100004_000C0008, as ir3-disasm reads it) |
 | `lower_adreno` | the decoder and the headers lowered to C, on an a640's words |
 | `adreno_regen` | REGEN mode: `gen/` against a fresh adrenogen run |

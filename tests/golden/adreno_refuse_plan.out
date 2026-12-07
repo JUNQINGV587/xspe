@@ -1,3 +1,3 @@
-GRAS_SU_CNTL for a front face of code 7 (the abstract state has 0 and 1):
-ctil: <src>/src/isa/adreno/host.lisp:<line>: no value of GRAS_SU_CNTL's fields CULL_FRONT CULL_BACK FRONT_CW gives ((RASTER FRONT-FACE) . 7): (ERROR "no value of ~A's fields ~{~A~^ ~} gives ~{~S~^, ~}" REG (MAPCAR #'FIRST FIELDS) TARGETS)
+the raster group with a front face of code 7 (the abstract state has 0 and 1):
+ctil: <src>/src/isel/adreno.lisp:<line>: no values of GRAS_SU_CNTL give ((RASTER FRONT-FACE) . 7): (ERROR "no values of ~{~A~^, ~} give ~{~S~^, ~}" (MAPCAR #'SECOND ISEL::REGS) ISEL::TARGETS)
 [exit 1]

@@ -1,32 +1,28 @@
-;;;; host.lisp - an a6xx as an abstract graphics host: register writes as effects on the graphics state, the command processor, the planner.
+;;;; host.lisp - an a6xx as an abstract graphics host: register writes as effects on the graphics state, and the command processor.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; As src/isa/vk describes a Vulkan command by what it does to the abstract graphics state
 ;;;; (src/core/gfx.lisp, docs/gfx.md), here a register's value does it: the command processor's PKT4
 ;;;; writes are the host's instructions, and a draw packet reads what they left. One description serves
-;;;; both ways:
+;;;; both ways (DEFA6XX below):
 ;;;;
-;;;;   (defa6xx "GRAS_SU_CNTL" (CULL_FRONT CULL_BACK FRONT_CW)
-;;;;     (setf (gs raster cull-mode) (logior cull_front (ash cull_back 1)) ...))
+;;;;   (defa6xx "GRAS_SU_CNTL" (cull_front cull_back front_cw)
+;;;;     ((raster cull-mode) (logior cull_front (ash cull_back 1))) ...)
 ;;;;
-;;;; names the register's fields the body reads (each checked against the database on the model's chip)
-;;;; and writes the state GFX from them. It defines A6XX/<NAME> (gfx value), which the reference command
-;;;; processor below calls on each write (A6XX-APPLY dispatches on the offset), and records the fields
-;;;; for A6XX-PLAN, the other way: the value of a register whose effects give the state a plan wants,
-;;;; found by trying its fields' values (the search, not a second description; docs/isel.md).
+;;;; names the register's fields the clauses read (each checked against the database on the model's
+;;;; chip) and gives each place of the state it writes as an expression over them. Run, it is
+;;;; A6XX/<NAME>, which the reference command processor below calls on each write (A6XX-APPLY dispatches
+;;;; on the offset); read, it is what isel's search solves (src/isel/adreno.lisp, A6XX-SOLVE-GROUP): the
+;;;; values of every register that writes a state group, found together by SAT for the state a plan wants.
 ;;;;
 ;;;;   (a6xx-cp-run m code n)  runs N dwords of CODE on M (an A6XX: 64 Ki registers, the state GFX,
 ;;;;                           counters): PKT4 writes, CP_DRAW_INDX_OFFSET (the topology and the index
 ;;;;                           count of a draw), CP_NOP; any other packet is counted in A6XX-UNKNOWN and
 ;;;;                           skipped by its count; a header that is no packet, a write past the
 ;;;;                           registers or a packet past the code counts in A6XX-BAD and stops the run
-;;;;   (a6xx-plan "RB_DEPTH_CNTL" '(((depth test) . 1) ((depth compare) . 4)))   a value, at compile time
 ;;;;
 ;;;; Done here: cull mode and front face, depth test, write and compare, stencil test and both faces'
-;;;; operations and compare, scissor 0, the draw's topology. The rest is the next PR's
-;;;; (README.md, "Next"): viewports (floats), blend, the render targets and their formats, the
-;;;; vertex input, the shader programs (ir3 from the guest's, SP_*_OBJ_START, CP_LOAD_STATE6), GMEM
-;;;; and its bins, the events that flush the caches, and the host role's cost model.
+;;;; operations and compare, scissor 0, the draw's topology. The rest is README.md's "Next".
 ;;;;
 ;;;; The enums' codes: the database's compare functions and stencil operations are Vulkan's order,
 ;;;; so the abstract state's; its primitive types map by name (ADRENO->GFX), and a type the abstract
@@ -80,18 +76,44 @@
   (bad 0 :type (unsigned-byte 32)))       ; headers that are no packet, writes past the registers
 
 ;;; ---- register semantics ---------------------------------------------------------------------------
+;;;
+;;; (defa6xx REG (FIELD ...) (PLACE EXPR) ...): what writing REG does, each clause a place of the abstract
+;;; state ((group field) or (group index field), as GS takes it) and its new value, an expression over
+;;; the FIELDs' values: integers, + - * logand logior logxor ash, wrap, if, =, and, or, (gfx-code kind
+;;; name), (adreno->gfx kind x) (the canonical code of a database value, -1 when the state has none) and
+;;; (state PLACE), the place's value before the write. Declarative, so one description runs both ways:
+;;; A6XX/<REG> applies it (a -1 is counted in *A6XX-UNKNOWN-VALUES*, never stored), and isel's search
+;;; (src/isel/adreno.lisp) reads the clauses of every register that writes a state group at once.
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defvar *a6xx-sems* nil "((offset name fields fn) ...): the registers DEFA6XX describes, the last first; a field (name low width)")
+  (defvar *a6xx-sems* nil "((offset name fields clauses fn) ...): the registers DEFA6XX describes, the last first;
+     a field (name low width), a clause (place expr) with its macros expanded")
 
   (defun a6xx-sem-name (name)
     "A6XX/GRAS-SU-CNTL, A6XX/GRAS-SC-SCREEN-SCISSOR-0-TL"
     (intern (concatenate 'string "A6XX/" (substitute-if #\- (lambda (c) (find c "_.[")) (remove #\] name)))
-            :isa.adreno)))
+            :isa.adreno))
 
-(defmacro defa6xx (reg fields &body body)
-  "REG: \"NAME\", or (\"ARRAY\" index \"MEMBER\") for an element. FIELDS: the register's fields BODY reads,
-   bound by name to their values; BODY writes the state GFX"
+  (defun a6xx-expand (x)
+    "X with GFX-CODE and ADRENO->GFX expanded (into constants and IFs), so the search reads plain integers"
+    (cond ((atom x) x)
+          ((eq (car x) 'gfx-code) (gfx-enum-code (second x) (symbol-name (third x))))
+          ((eq (car x) 'adreno->gfx)
+           (let ((v (a6xx-expand (third x))) (m (adreno-gfx-map (second x))))
+             (if (every (lambda (p) (= (car p) (cdr p))) m)
+                 (if (= (length m) (ash 1 (integer-length (1- (length m))))) v `(if (< ,v ,(length m)) ,v -1))
+                 (reduce (lambda (p rest) `(if (= ,v ,(car p)) ,(cdr p) ,rest)) m :from-end t :initial-value -1))))
+          ((eq (car x) 'state) x)
+          (t (cons (car x) (mapcar #'a6xx-expand (cdr x))))))
+
+  (defun a6xx-runtime (x)
+    "X as run: (state PLACE) is the place in GFX"
+    (cond ((atom x) x)
+          ((eq (car x) 'state) `(gs ,@(second x)))
+          (t (cons (car x) (mapcar #'a6xx-runtime (cdr x)))))))
+
+(defmacro defa6xx (reg fields &body clauses)
+  "REG: \"NAME\", or (\"ARRAY\" index \"MEMBER\") for an element; FIELDS: the fields the clauses read"
   (let* ((spec (if (consp reg) (adreno-member-spec (first reg) (third reg)) (adreno-reg-spec reg)))
          (offset (if (consp reg) (+ (third (adreno-array-spec (first reg))) (* (second reg) (fourth (adreno-array-spec (first reg))))
                                     (third spec))
@@ -100,62 +122,73 @@
          (fs (mapcar (lambda (f) (let ((d (adreno-field-spec spec (symbol-name f))))
                                    (list (symbol-name f) (second d) (1+ (- (third d) (second d))))))
                      fields))
+         (expanded (mapcar (lambda (c) (list (first c) (a6xx-expand (second c)))) clauses))
          (fn (a6xx-sem-name name)))
     `(progn
        (eval-when (:compile-toplevel :load-toplevel :execute)
-         (setq *a6xx-sems* (cons (list ,offset ,name ',fs ',fn) (remove ,offset *a6xx-sems* :key #'first))))
+         (setq *a6xx-sems* (cons (list ,offset ,name ',fs ',expanded ',fn)
+                                 (remove ,offset *a6xx-sems* :key #'first))))
        (defun ,fn (gfx value)
          (declare (type gfx gfx) (type (unsigned-byte 32) value) (ignorable gfx value))
          (let ,(mapcar (lambda (f d) `(,f (bit-field value ,(second d) ,(third d)))) fields fs)
            (declare (ignorable ,@fields))
-           ,@body)
+           ;; every clause's value first (a clause reads the state before the write), then the stores
+           (let ,(loop for c in expanded for i from 0 collect `(,(a6xx-clause-var i) ,(a6xx-runtime (second c))))
+             ,@(loop for c in expanded for i from 0
+                     collect `(if (< ,(a6xx-clause-var i) 0)
+                                  (incf *a6xx-unknown-values*)
+                                  (setf (gs ,@(first c)) ,(a6xx-clause-var i))))))
          nil))))
 
-(defmacro adreno-set-code (place code)
-  "PLACE <- CODE, a canonical code; CODE -1 (no name in the abstract state) leaves PLACE and is counted"
-  `(let ((c ,code)) (if (< c 0) (incf *a6xx-unknown-values*) (setf ,place c))))
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun a6xx-clause-var (i) (intern (format nil "A6XX-CLAUSE-~D" i) :isa.adreno)))
 
 (defvar *a6xx-unknown-values* 0 "database values a register wrote that the abstract state has no name for")
 (declaim (type (unsigned-byte 32) *a6xx-unknown-values*))
 
+(defun a6xx-sems ()
+  "((offset name fields clauses fn) ...): every register DEFA6XX describes, in the order they were described"
+  (reverse *a6xx-sems*))
+
+;; cull-mode is bit 0 front, bit 1 back (gfx.lisp)
 (defa6xx "GRAS_SU_CNTL" (cull_front cull_back front_cw)
-  ;; cull-mode is bit 0 front, bit 1 back (gfx.lisp)
-  (setf (gs raster cull-mode) (logior cull_front (ash cull_back 1))
-        (gs raster front-face) (if (= front_cw 1) (gfx-code front-face clockwise) (gfx-code front-face counter-clockwise))))
+  ((raster cull-mode) (logior cull_front (ash cull_back 1)))
+  ((raster front-face) (if (= front_cw 1) (gfx-code front-face clockwise) (gfx-code front-face counter-clockwise))))
 
 (defa6xx "RB_DEPTH_CNTL" (z_test_enable z_write_enable zfunc)
-  (setf (gs depth test) z_test_enable
-        (gs depth write) z_write_enable)
-  (adreno-set-code (gs depth compare) (adreno->gfx compare-op zfunc)))
+  ((depth test) z_test_enable)
+  ((depth write) z_write_enable)
+  ((depth compare) (adreno->gfx compare-op zfunc)))
 
+;; one test for both faces in the abstract state; STENCIL_ENABLE_BF gives the back face its own
+;; operations, else it takes the front's
 (defa6xx "RB_STENCIL_CNTL" (stencil_enable stencil_enable_bf func fail zpass zfail func_bf fail_bf zpass_bf zfail_bf)
-  ;; one test for both faces in the abstract state; STENCIL_ENABLE_BF gives the back face its own
-  ;; operations, else it takes the front's
-  (setf (gs stencil test) stencil_enable)
-  (adreno-set-code (gs stencil-face 0 compare) (adreno->gfx compare-op func))
-  (adreno-set-code (gs stencil-face 0 fail-op) (adreno->gfx stencil-op fail))
-  (adreno-set-code (gs stencil-face 0 pass-op) (adreno->gfx stencil-op zpass))
-  (adreno-set-code (gs stencil-face 0 depth-fail-op) (adreno->gfx stencil-op zfail))
-  (let ((bf (= stencil_enable_bf 1)))
-    (adreno-set-code (gs stencil-face 1 compare) (adreno->gfx compare-op (if bf func_bf func)))
-    (adreno-set-code (gs stencil-face 1 fail-op) (adreno->gfx stencil-op (if bf fail_bf fail)))
-    (adreno-set-code (gs stencil-face 1 pass-op) (adreno->gfx stencil-op (if bf zpass_bf zpass)))
-    (adreno-set-code (gs stencil-face 1 depth-fail-op) (adreno->gfx stencil-op (if bf zfail_bf zfail)))))
+  ((stencil test) stencil_enable)
+  ((stencil-face 0 compare) (adreno->gfx compare-op func))
+  ((stencil-face 0 fail-op) (adreno->gfx stencil-op fail))
+  ((stencil-face 0 pass-op) (adreno->gfx stencil-op zpass))
+  ((stencil-face 0 depth-fail-op) (adreno->gfx stencil-op zfail))
+  ((stencil-face 1 compare) (adreno->gfx compare-op (if (= stencil_enable_bf 1) func_bf func)))
+  ((stencil-face 1 fail-op) (adreno->gfx stencil-op (if (= stencil_enable_bf 1) fail_bf fail)))
+  ((stencil-face 1 pass-op) (adreno->gfx stencil-op (if (= stencil_enable_bf 1) zpass_bf zpass)))
+  ((stencil-face 1 depth-fail-op) (adreno->gfx stencil-op (if (= stencil_enable_bf 1) zfail_bf zfail))))
 
-;; scissor 0: TL the first pixel in, BR the last (inclusive, as Mesa's tu6_emit_scissor writes them)
+;; scissor 0: TL the first pixel in, BR the last (inclusive, as Mesa's tu6_emit_scissor writes them); BR's
+;; extent reads TL's corner, so the two are searched together
 (defa6xx ("GRAS_SC_SCREEN_SCISSOR" 0 "TL") (x y)
-  (setf (gs scissor 0 x) x (gs scissor 0 y) y))
+  ((scissor 0 x) x)
+  ((scissor 0 y) y))
 
 (defa6xx ("GRAS_SC_SCREEN_SCISSOR" 0 "BR") (x y)
-  (setf (gs scissor 0 width) (wrap 32 (- (+ x 1) (gs scissor 0 x)))
-        (gs scissor 0 height) (wrap 32 (- (+ y 1) (gs scissor 0 y)))))
+  ((scissor 0 width) (wrap 32 (- (+ x 1) (state (scissor 0 x)))))
+  ((scissor 0 height) (wrap 32 (- (+ y 1) (state (scissor 0 y))))))
 
 (defmacro define-a6xx-apply ()
   `(defun a6xx-apply (gfx reg value)
      "the effects of writing VALUE to register REG on the state GFX (none for a register not described)"
      (declare (type gfx gfx) (type (unsigned-byte 32) reg value) (ignorable gfx value))
      (case reg
-       ,@(mapcar (lambda (s) `(,(first s) (,(fourth s) gfx value))) (reverse *a6xx-sems*))
+       ,@(mapcar (lambda (s) `(,(first s) (,(fifth s) gfx value))) (a6xx-sems))
        (otherwise nil))))
 
 (define-a6xx-apply)
@@ -201,32 +234,9 @@
                                     (t (incf (a6xx-unknown m))))
                               (setq pc (+ pc 1 cnt)))))))))))
 
-;;; ---- the planner: a register value for a wanted state ----------------------------------------------
-
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun a6xx-state-value (gfx place)
     "the value at PLACE, (group [index] field), of the state GFX"
     (let* ((group (first place)) (field (car (last place))) (index (if (cddr place) (second place)))
            (v (funcall (symbol-function (gfx-sym 'gfx (gfx-sym group field))) gfx)))
-      (if index (aref v index) v)))
-
-  (defun a6xx-plan (reg targets)
-    "the value of register REG (its name as DEFA6XX gave it) whose effects put the state's places at TARGETS,
-     ((place . value) ...): its fields' values tried in counting order, the first that gives every target"
-    (let* ((s (or (find reg *a6xx-sems* :key #'second :test #'string=)
-                  (error "no DEFA6XX describes the register ~A (those that do: ~{~A~^ ~})" reg
-                         (mapcar #'second (reverse *a6xx-sems*)))))
-           (fields (third s))
-           (bits (reduce #'+ (mapcar #'third fields))))
-      (when (> bits 16)
-        (error "planning ~A means trying 2^~D values of its fields ~{~A~^ ~}: more than 2^16" reg bits
-               (mapcar #'first fields)))
-      (dotimes (k (ash 1 bits)
-                  (error "no value of ~A's fields ~{~A~^ ~} gives ~{~S~^, ~}" reg (mapcar #'first fields) targets))
-        (let ((value 0) (at 0) (gfx (make-gfx)))
-          (dolist (f fields)
-            (setq value (dpb (ldb (byte (third f) at) k) (byte (third f) (second f)) value))
-            (incf at (third f)))
-          (funcall (fourth s) gfx value)
-          (when (every (lambda (tg) (eql (a6xx-state-value gfx (car tg)) (cdr tg))) targets)
-            (return value)))))))
+      (if index (aref v index) v))))

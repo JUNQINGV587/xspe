@@ -12,13 +12,16 @@ foreach(m a610 a830)
         ${adreno_src}/ir3.lisp ${adreno_src}/host.lisp ${adreno_src}/kmd.lisp)
     xspe_eval_test(adreno_tables_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${adreno_t}/tables.lisp)
     xspe_eval_test(adreno_ir3_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${adreno_t}/ir3.lisp)
-    xspe_eval_test(adreno_host_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${adreno_t}/host.lisp)
+    xspe_eval_test(adreno_host_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${XSPE_ISEL_CORE} ${XSPE_ISEL_ADRENO}
+        ${adreno_t}/host.lisp)
     xspe_eval_test(adreno_kmd_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${adreno_t}/kmd.lisp)
 endforeach()
 # what the lookups refuse, each with the value given and what the chip has (a610)
-foreach(r field enum chip fit plan)
+foreach(r field enum chip fit)
     xspe_eval_test(adreno_refuse_${r} ${XSPE_CORE} ${XSPE_ADRENO_A610} ${adreno_t}/refuse-${r}.lisp)
 endforeach()
+xspe_eval_test(adreno_refuse_plan ${XSPE_CORE} ${XSPE_ADRENO_A610} ${XSPE_ISEL_CORE} ${XSPE_ISEL_ADRENO}
+    ${adreno_t}/refuse-plan.lisp)
 # the decoder and the headers lowered to C
 xspe_lower_test(adreno ${XSPE_CORE} ${XSPE_ADRENO_A610} ${adreno_t}/lower.lisp)
 # the kernel's steps lowered with the adreno resolute, on this host (no Adreno): the refusals (Linux only: elsewhere
@@ -55,6 +58,10 @@ if(XSPE_REGEN AND TARGET adrenogen)
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${XSPE_CC_ARG} -DDRMINC=${XSPE_MESA_DIR}/include/drm-uapi
             -DKGSLINC=${XSPE_MESA_DIR}/src/freedreno/vulkan "-DINPUT=${XSPE_CORE};${XSPE_ADRENO_A610};${adreno_t}/kmdlayout.lisp"
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/adreno_kmd_layout -P ${adreno_t}/kmdlayout.cmake)
+    add_executable(adreno_mkrd ${adreno_t}/mkrd.c)
+    target_compile_options(adreno_mkrd PRIVATE -Wall -Wextra)
+    set(XSPE_MESA_CFFDUMP "" CACHE FILEPATH
+        "Mesa's cffdump, built from the tarball cpmfile.json pins (src/isa/adreno/README.md), for adreno_plan_*")
     set(XSPE_MESA_IR3_DISASM "" CACHE FILEPATH
         "Mesa's ir3-disasm, built from the tarball cpmfile.json pins (src/isa/adreno/README.md), for adreno_disasm_*")
     set(adreno_chip_a610 0x06010000)
@@ -67,6 +74,19 @@ if(XSPE_REGEN AND TARGET adrenogen)
         add_custom_target(adreno_mesa_${m}_data ALL DEPENDS ${data})
         xspe_eval_test(adreno_mesa_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${adreno_t}/mesa.lisp ${data}
             ${adreno_t}/mesa-end.lisp)
+        if(XSPE_MESA_CFFDUMP)
+            # isel's search's stream decoded by cffdump, judged as the reference decodes are
+            set(plan ${CMAKE_CURRENT_BINARY_DIR}/adreno_plan_${m}.lisp)
+            add_test(NAME adreno_plan_stream_${m}
+                COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil>
+                    "-DINPUT=${XSPE_CORE};${XSPE_ADRENO_${M}};${XSPE_ISEL_CORE};${XSPE_ISEL_ADRENO};${adreno_t}/planstream.lisp"
+                    -DMKRD=$<TARGET_FILE:adreno_mkrd> -DCFFDUMP=${XSPE_MESA_CFFDUMP} -DMESALOG=$<TARGET_FILE:adreno_mesalog>
+                    -DOUT=${plan} -P ${adreno_t}/plan.cmake)
+            set_tests_properties(adreno_plan_stream_${m} PROPERTIES FIXTURES_SETUP adreno_plan_${m})
+            xspe_eval_test(adreno_plan_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${adreno_t}/mesa.lisp ${plan}
+                ${adreno_t}/mesa-end.lisp)
+            set_tests_properties(adreno_plan_${m} PROPERTIES FIXTURES_REQUIRED adreno_plan_${m})
+        endif()
         if(XSPE_MESA_IR3_DISASM)
             set(words ${CMAKE_CURRENT_BINARY_DIR}/adreno_disasm_${m}.lisp)
             add_test(NAME adreno_disasm_words_${m}

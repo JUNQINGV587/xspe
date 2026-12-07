@@ -5,9 +5,10 @@
 ;;;;    (ADRENO-REG-VALUE): cull, depth, stencil and scissor 0 set, a triangle-list draw of 3 indices, a
 ;;;;    packet this description does not run, then a header with its parity wrong. The reference command
 ;;;;    processor leaves the abstract state the writes describe, and stops at the bad header.
-;;;; 2. The planner, the other way: for states a recompiled guest would want, the register value whose
-;;;;    effects give them (found by search over the fields), the same value ADRENO-REG-VALUE writes by
-;;;;    hand, and run back through the command processor to that state. A state no value gives is
+;;;; 2. Isel's search, the other way (src/isel/adreno.lisp): for states a recompiled guest would want, the
+;;;;    values of every register of the state group, found together by SAT, the same values
+;;;;    ADRENO-REG-VALUE writes by hand, run back through the command processor to that state. The
+;;;;    scissor's corner and extent are two registers one search solves; a state no values give is
 ;;;;    refused (adreno_refuse_plan).
 
 (in-package :isa.adreno)
@@ -58,18 +59,30 @@
   (a6xx-cp-run m code (length code))
   (show m))
 
-(defun plan (reg targets)
-  (let ((v (a6xx-plan reg targets)) (m (make-a6xx)))
-    (a6xx-cp-run m (stream (adreno-pkt4 (first (find reg *a6xx-sems* :key #'second :test #'string=)) 1) v) 2)
-    (format t "plan ~A for ~{~S~^, ~}: ~8,'0X; run back: ~:[differs~;the same state~]~%" reg targets v
+;; the group search (src/isel/adreno.lisp): every register of a group solved at once, then run back
+;; through the command processor; the search checks its own answer through A6XX-APPLY too
+(defun solve (group targets)
+  (let* ((values (isel::a6xx-solve-group group targets))
+         (code (apply #'stream (loop for (name off v) in values append (list (adreno-pkt4 off 1) v))))
+         (m (make-a6xx)))
+    (a6xx-cp-run m code (length code))
+    (format t "~(~A~) for ~{~S~^, ~}:~{ ~{~A = ~8,'0X~}~}; run back: ~:[differs~;the same state~]~%" group targets
+            (mapcar (lambda (v) (list (first v) (third v))) values)
             (every (lambda (tg) (eql (a6xx-state-value (a6xx-gfx m) (car tg)) (cdr tg))) targets))
-    v))
+    values))
 
-(let ((v (plan "GRAS_SU_CNTL" (list (cons '(raster cull-mode) (gfx-code cull-mode back))
-                                    (cons '(raster front-face) (gfx-code front-face clockwise))))))
-  (format t "  by hand: ~8,'0X~%" (adreno-reg-value "GRAS_SU_CNTL" :cull_back 1 :front_cw 1))
-  v)
-(let ((v (plan "RB_DEPTH_CNTL" (list (cons '(depth test) 1) (cons '(depth write) 0)
-                                     (cons '(depth compare) (gfx-code compare-op greater))))))
-  (format t "  by hand: ~8,'0X~%" (adreno-reg-value "RB_DEPTH_CNTL" :z_test_enable 1 :zfunc "FUNC_GREATER"))
-  v)
+(solve 'raster (list (cons '(raster cull-mode) (gfx-code cull-mode back))
+                     (cons '(raster front-face) (gfx-code front-face clockwise))))
+(format t "  by hand: GRAS_SU_CNTL = ~8,'0X~%" (adreno-reg-value "GRAS_SU_CNTL" :cull_back 1 :front_cw 1))
+(solve 'depth (list (cons '(depth test) 1) (cons '(depth write) 0) (cons '(depth compare) (gfx-code compare-op greater))))
+(format t "  by hand: RB_DEPTH_CNTL = ~8,'0X~%" (adreno-reg-value "RB_DEPTH_CNTL" :z_test_enable 1 :zfunc "FUNC_GREATER"))
+;; the scissor's extent reads its corner: TL and BR are found together
+(solve 'scissor (list (cons '(scissor 0 x) 16) (cons '(scissor 0 y) 8) (cons '(scissor 0 width) 240)
+                      (cons '(scissor 0 height) 120)))
+(format t "  by hand: TL = ~8,'0X, BR = ~8,'0X~%" (adreno-reg-value ("GRAS_SC_SCREEN_SCISSOR" "TL") :x 16 :y 8)
+        (adreno-reg-value ("GRAS_SC_SCREEN_SCISSOR" "BR") :x 255 :y 127))
+;; a back face of its own: STENCIL_ENABLE_BF found, as no other value gives different faces
+(solve 'stencil-face (list (cons '(stencil-face 0 compare) (gfx-code compare-op always))
+                           (cons '(stencil-face 1 compare) (gfx-code compare-op never))
+                           (cons '(stencil-face 0 pass-op) (gfx-code stencil-op replace))
+                           (cons '(stencil-face 1 pass-op) (gfx-code stencil-op invert))))
