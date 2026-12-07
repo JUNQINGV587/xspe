@@ -358,6 +358,8 @@ static MachPart *part_add(MachParts *p, const char *name, size_t n, int kind, in
 	q->name[n] = 0;
 	q->kind = kind, q->on = on;
 	q->file[0] = 0;
+	q->about[0] = 0;
+	q->role = ROLE_IO;
 	return q;
 }
 
@@ -470,6 +472,130 @@ static void own_heads(const Strs *dev, const char *src, const char *own, Text *t
 	}
 }
 
+/* the words of the first line of SRC/src/REL after its " - " (";;;; dc.lisp - Tegra's display controller..."), or
+   of a README's first heading after its ": " */
+static void heading(const char *src, const char *rel, char *out, size_t size)
+{
+	char path[4096], line[512] = "";
+	out[0] = 0;
+	snprintf(path, sizeof path, "%s/src/%s", src, rel);
+	FILE *f = fopen(path, "r");
+	if (!f)
+		return;
+	if (!fgets(line, sizeof line, f))
+		line[0] = 0;
+	fclose(f);
+	line[strcspn(line, "\r\n")] = 0;
+	const char *s = strstr(line, " - ");
+	s = s ? s + 3 : line[0] == '#' && strstr(line, ": ") ? strstr(line, ": ") + 2 : line[0] == '#' ? line + 2 : "";
+	snprintf(out, size, "%s", s);
+}
+
+/* whether TEXT has one of the words (case ignored, a word's start) */
+static int says(const char *text, const char *const *words)
+{
+	for (int i = 0; words[i]; i++) {
+		size_t n = strlen(words[i]);
+		for (const char *s = text; *s; s++)
+			if (!strncasecmp(s, words[i], n) && (s == text || !isalnum((unsigned char)s[-1])))
+				return 1;
+	}
+	return 0;
+}
+
+/* a part's role (mach.h) from its file's first line; a processor's from its model's file, else its ISA's README */
+static void part_role(const char *src, MachPart *q)
+{
+	static const char *const memc[] = {"memory controller", "external memory", "RDRAM interface", NULL};
+	static const char *const gpu[] = {"GPU", "RDP", "graphics", "shader", "3D", "rasteri", NULL};
+	static const char *const disp[] = {"display", "panel", "video", "scan", "DSI", "HDMI", NULL};
+	static const char *const cpu[] = {"CPU", "processor", "core", NULL};
+	if (q->file[0])
+		heading(src, q->file, q->about, sizeof q->about);
+	char words[1024];
+	snprintf(words, sizeof words, "%s", q->about);
+	if (q->kind == PART_COPRO && !strstr(q->file, "/model/")) {
+		/* a unit drawn by its ISA's name: the ISA's README (its heading and first paragraph) says what it is */
+		char rd[4200], isa[64];
+		snprintf(isa, sizeof isa, "%s", q->file + 4);
+		isa[strcspn(isa, "/")] = 0;
+		snprintf(rd, sizeof rd, "%s/src/isa/%s/README.md", src, isa);
+		Text para = {0};
+		readme(rd, q->about, sizeof q->about, &para);
+		const char *colon = strstr(q->about, ": ");
+		if (!strncmp(q->about, "src/isa/", 8) && colon)
+			memmove(q->about, colon + 2, strlen(colon + 2) + 1);
+		snprintf(words, sizeof words, "%s %s", q->about, para.p ? para.p : "");
+		free(para.p);
+	}
+	const char *t = words;
+	if (q->kind == PART_CPU)
+		q->role = ROLE_CPU;
+	else if (q->kind == PART_MEM)
+		q->role = ROLE_MEMC;
+	else
+		q->role = says(t, memc)	  ? ROLE_MEMC
+			  : says(t, gpu)  ? ROLE_GPU
+			  : says(t, disp) ? ROLE_DISPLAY
+			  : says(t, cpu) || q->kind == PART_COPRO ? ROLE_CPU
+								      : ROLE_IO;
+}
+
+/* the guests that have no models (XSPE_<ISA>_MODELS empty), after the other parts: such a guest is drawn by its
+   ISA's name (the N64's RDP), unless the tree shows it is a part drawn already or inside one:
+   - a file isa/<guest>/model/<part>.lisp of a part drawn (sm53's gm20b.lisp: the Switch's GM20B; a64's a57.lisp:
+     the CPU);
+   - another guest's file named after it (isa/sm53/macro-mme.lisp: MME is the SM53 GPU's macro unit). */
+static void units_without_models(Cmk *m, const char *src, MachParts *p)
+{
+	char path[4096], var[96];
+	Strs guests = {0};
+	list_split(cmk_get(m, "XSPE_GUESTS"), &guests);
+	for (size_t i = 0; i < guests.n; i++) {
+		const char *g = guests.v[i];
+		snprintf(var, sizeof var, "XSPE_%s_MODELS", g);
+		for (char *q = var; *q; q++)
+			*q = (char)toupper((unsigned char)*q);
+		const char *ms = cmk_get(m, var);
+		if (ms && *ms)
+			continue;
+		int drawn = 0;
+		struct stat st;
+		for (int k = 0; k < p->n && !drawn; k++) {
+			char low[24];
+			size_t l = strlen(p->v[k].name);
+			for (size_t c = 0; c <= l; c++)
+				low[c] = (char)tolower((unsigned char)p->v[k].name[c]);
+			snprintf(path, sizeof path, "%s/src/isa/%s/model/%s.lisp", src, g, low);
+			drawn = !stat(path, &st);
+		}
+		for (size_t h = 0; h < guests.n && !drawn; h++) {
+			if (h == i)
+				continue;
+			snprintf(path, sizeof path, "%s/src/isa/%s", src, guests.v[h]);
+			DIR *d = opendir(path);
+			struct dirent *e;
+			size_t gl = strlen(g);
+			while (d && (e = readdir(d)) && !drawn) {
+				const char *s = e->d_name;
+				for (const char *x = strstr(s, g); x && !drawn; x = strstr(x + 1, g))
+					drawn = (x == s || !isalnum((unsigned char)x[-1])) && !isalnum((unsigned char)x[gl]) &&
+						strstr(s, ".lisp");
+			}
+			if (d)
+				closedir(d);
+		}
+		if (drawn)
+			continue;
+		MachPart *q = part_add(p, g, strlen(g), PART_COPRO, 1);
+		if (!q->file[0]) {
+			snprintf(var, sizeof var, "isa/%s", g);
+			first_lisp(src, var, q->file, sizeof q->file);
+		}
+	}
+	strs_free(&guests);
+}
+
 static void board_parts(Cmk *m, const char *src, const char *machine, MachParts *p)
 {
 	char path[4096], var[96];
@@ -536,6 +662,9 @@ static void board_parts(Cmk *m, const char *src, const char *machine, MachParts 
 	}
 	strs_free(&dev);
 	free(heads.p);
+	units_without_models(m, src, p);
+	for (int i = 0; i < p->n; i++)
+		part_role(src, &p->v[i]);
 	for (char *q = p->chip; *q; q++)
 		*q = (char)(*q >= 'a' && *q <= 'z' ? *q - 32 : *q);
 }

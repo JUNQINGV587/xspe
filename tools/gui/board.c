@@ -109,6 +109,9 @@ static Rect cell(Rect r, int n, int i, int gap)
 	return (Rect){r.x + (i % cols) * cw + gap / 2, r.y + (i / cols) * ch + gap / 2, cw - gap, ch - gap};
 }
 
+/* the parts drawn on the chip: the processors and the devices on it */
+static int on_chip(const MachPart *q) { return q->kind == PART_CPU || q->kind == PART_COPRO || q->kind == PART_CHIP; }
+
 static int count(const MachParts *p, int kind)
 {
 	int n = 0;
@@ -140,35 +143,58 @@ void board_draw(Canvas *c, Rect r, const MachParts *p, Rect *hit)
 	if (!p || !p->n)
 		return;
 
-	/* the chip: its lid, its maker's name, then the processors in a row and the devices on it under them */
+	/* the chip: its lid, its maker's name, and its floor plan by the parts' roles (mach.h, read from their files'
+	   first lines): the memory controller on the side the memories are (the right in every shape), the display
+	   blocks together along the bottom, the CPU cluster at the top left and the GPU beside it, the other blocks
+	   under them. A role with no parts gives its room to the others */
 	Rect z = zone(b, s->chip);
 	outline(c, z, 1, 1);
 	int fh = font_h(FONT_R), top = p->chip[0] ? fh + 2 : 0;
 	if (p->chip[0])
 		label(c, (Rect){z.x, z.y + 2, z.w, fh + 1}, p->chip, INK);
 	Rect die = {z.x + gap, z.y + gap + top, z.w - 2 * gap, z.h - 2 * gap - top};
-	int nproc = count(p, PART_CPU) + count(p, PART_COPRO), ndev = count(p, PART_CHIP);
-	int ph = ndev ? die.h * nproc / (nproc + ndev) : die.h;
-	if (ndev && ph > die.h / 2)
-		ph = die.h / 2;
-	if (ph < fh + 4 && ndev)
-		ph = fh + 4;
-	Rect procs = {die.x, die.y, die.w, ph};
-	Rect devs = {die.x, die.y + ph + gap / 2, die.w, die.h - ph - gap / 2};
-	int k = 0, d = 0;
+	int n[5] = {0}, cg = small ? 1 : 3;
+	for (int i = 0; i < p->n; i++)
+		if (on_chip(&p->v[i]))
+			n[p->v[i].role]++;
+	Rect g[5];
+	Rect R = die;
+	if (n[ROLE_MEMC]) {
+		int w = R.w / 6, lw = text_width("MMMM", -1, FONT_R) + 6;
+		if (w < lw)
+			w = lw;
+		g[ROLE_MEMC] = (Rect){R.x + R.w - w, R.y, w, R.h};
+		R.w -= w + gap / 2;
+	}
+	if (n[ROLE_DISPLAY]) {
+		int h = R.h / 4 > fh + 6 ? R.h / 4 : fh + 6;
+		g[ROLE_DISPLAY] = (Rect){R.x, R.y + R.h - h, R.w, h};
+		R.h -= h + gap / 2;
+	}
+	int ncg = n[ROLE_CPU] + n[ROLE_GPU];
+	int th = !n[ROLE_IO] ? R.h : !ncg ? 0 : R.h * 11 / 20;
+	if (n[ROLE_IO] && ncg && th < fh + 6)
+		th = fh + 6;
+	Rect T = {R.x, R.y, R.w, th};
+	g[ROLE_IO] = (Rect){R.x, R.y + th + (th ? gap / 2 : 0), R.w, R.h - th - (th ? gap / 2 : 0)};
+	int cw = !n[ROLE_GPU] ? T.w : !n[ROLE_CPU] ? 0 : T.w * n[ROLE_CPU] / ncg;
+	if (n[ROLE_CPU] && n[ROLE_GPU]) {
+		if (cw < T.w * 7 / 20)
+			cw = T.w * 7 / 20;
+		if (cw > T.w * 13 / 20)
+			cw = T.w * 13 / 20;
+	}
+	g[ROLE_CPU] = (Rect){T.x, T.y, cw, T.h};
+	g[ROLE_GPU] = (Rect){T.x + cw + (cw ? gap / 2 : 0), T.y, T.w - cw - (cw ? gap / 2 : 0), T.h};
+	int k[5] = {0};
 	for (int i = 0; i < p->n; i++) {
 		const MachPart *q = &p->v[i];
-		if (q->kind == PART_CPU || q->kind == PART_COPRO) {
-			Rect pr = cell(procs, nproc, k++, small ? 1 : 3);
-			chip(c, pr, q->name, q->kind == PART_CPU, 1);
-			if (hit)
-				hit[i] = pr;
-		} else if (q->kind == PART_CHIP) {
-			Rect dr = cell(devs, ndev, d++, small ? 1 : 3);
-			chip(c, dr, q->name, 0, q->on);
-			if (hit)
-				hit[i] = dr;
-		}
+		if (!on_chip(q))
+			continue;
+		Rect pr = cell(g[q->role], n[q->role], k[q->role]++, cg);
+		chip(c, pr, q->name, q->kind == PART_CPU, q->on);
+		if (hit)
+			hit[i] = pr;
 	}
 
 	/* the memories beside the chip: the machine's own, else one with no name of its own */
@@ -184,13 +210,14 @@ void board_draw(Canvas *c, Rect r, const MachParts *p, Rect *hit)
 				hit[i] = mr;
 		}
 
-	/* the controllers in the board's other room, the zones filled in turn */
+	/* the controllers in the board's other room, the zones filled in turn, those of one role side by side */
 	int nctl = count(p, PART_CTRL);
 	if (!nctl)
 		return;
 	int per = (nctl + s->nctrl - 1) / s->nctrl;
-	for (int i = 0, j = 0; i < p->n; i++) {
-		if (p->v[i].kind != PART_CTRL)
+	for (int r = 0, j = 0; r <= ROLE_IO; r++)
+	for (int i = 0; i < p->n; i++) {
+		if (p->v[i].kind != PART_CTRL || p->v[i].role != r)
 			continue;
 		int zi = j / per, in = j % per, here = zi == s->nctrl - 1 ? nctl - zi * per : per;
 		Rect cr = cell(zone(b, s->ctrl[zi]), here, in, gap);

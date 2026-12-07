@@ -1139,8 +1139,8 @@ static const char *hit_tip(App *a, int x, int y)
 		for (int i = 0; i < a->parts.n && i < 256; i++)
 			if (a->hits[i].w && inside(a->hits[i], x, y)) {
 				const MachPart *q = &a->parts.v[i];
-				snprintf(a->tipbuf, sizeof a->tipbuf, "%s%s: %s", q->name, q->on ? "" : " (not in this mode)",
-					 q->file[0] ? q->file : "no Lisp file");
+				snprintf(a->tipbuf, sizeof a->tipbuf, "%s%s: %s%s%s", q->name, q->on ? "" : " (not in this mode)",
+					 q->about[0] ? q->about : "", q->about[0] ? " - " : "", q->file[0] ? q->file : "no Lisp file");
 				return a->tipbuf;
 			}
 	if (a->tab == TAB_EXPLORE) {

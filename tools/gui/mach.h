@@ -24,9 +24,18 @@ typedef struct {
    areas, else the machine folder's own Lisp files that are not the run's (main, loop, sched, show...) */
 enum { PART_CPU, PART_COPRO, PART_CHIP, PART_MEM, PART_CTRL };
 
+/* where a part sits on the chip (board.c's floor plan), read from the words of its file's first line (for a
+   processor its model's file, or its ISA's README heading): ROLE_MEMC a memory controller ("memory controller",
+   "RDRAM interface"), ROLE_GPU ("GPU", "RDP", "graphics", "shader"), ROLE_DISPLAY ("display", "panel",
+   "video", "scan"), ROLE_CPU ("CPU", "processor", "core"), ROLE_IO the rest; the first that matches in that
+   order */
+enum { ROLE_CPU, ROLE_GPU, ROLE_MEMC, ROLE_DISPLAY, ROLE_IO };
+
 typedef struct {
 	char name[24]; /* upper case: the model, the file's name, the area's last part */
 	int kind;
+	int role;
+	char about[112]; /* the words of its file's first line after " - " (the tooltip), or "" */
 	int on; /* 0: a device this mode does not model (device areas outside lle) */
 	char file[160]; /* its Lisp under src/ (dev/tegra/mc.lisp, isa/mips/model/vr4300.lisp), or "" */
 } MachPart;
