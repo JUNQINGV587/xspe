@@ -49,7 +49,7 @@ licence allows it, and writes Lisp forms the ISA's own macros read
 | `tools/pdp11gen` | GNU binutils' `opcodes/pdp11-opc.c` | `src/isa/pdp11/gen` | [src/isa/pdp11/README.md](../src/isa/pdp11/README.md) |
 | `tools/vaxgen` | GNU binutils' `include/opcode/vax.h` | `src/isa/vax/gen` | [src/isa/vax/README.md](../src/isa/vax/README.md) |
 | `tools/alphagen` | GNU binutils' `opcodes/alpha-opc.c` | `src/isa/alpha/gen` | [src/isa/alpha/README.md](../src/isa/alpha/README.md) |
-| `tools/sm83gen` | gbdev's gb-opcodes (`Opcodes.json`) | `src/isa/sm83/gen` | [src/isa/sm83/README.md](../src/isa/sm83/README.md) |
+| `tools/gbsm83gen` | gbdev's gb-opcodes (`Opcodes.json`) | `src/isa/gbsm83/gen` | [src/isa/gbsm83/README.md](../src/isa/gbsm83/README.md) |
 | `tools/gcdspgen` | the LaTeX source of the GameCube DSP's user's manual, for its facts | `src/isa/gcdsp/gen` | [src/isa/gcdsp/README.md](../src/isa/gcdsp/README.md) |
 | `tools/spvgen` | SPIRV-Headers' JSON grammar | `src/isa/spirv/gen` | [src/isa/spirv/README.md](../src/isa/spirv/README.md) |
 | `tools/vkgen` | the Vulkan registry, `vk.xml` | `src/isa/vk/gen` | [src/isa/vk/README.md](../src/isa/vk/README.md), [texfmt.md](texfmt.md) |
@@ -58,6 +58,7 @@ licence allows it, and writes Lisp forms the ISA's own macros read
 | `tools/gcngen` | AMD's ISA reference guides, as `pdftotext -layout` gives them, and the machine-readable RDNA specification | `src/isa/gcn/gen`, `src/isa/rdna/gen` | [src/isa/gcn/README.md](../src/isa/gcn/README.md), [src/isa/rdna/README.md](../src/isa/rdna/README.md) |
 | `tools/r7gen` | AMD's R700-family ISA guide | `src/isa/r700/gen` | [src/isa/r700/README.md](../src/isa/r700/README.md) |
 | `tools/adrenogen` | Mesa's freedreno XML: the register database and the shader ISA ir3 | `src/isa/adreno/gen` | [src/isa/adreno/README.md](../src/isa/adreno/README.md) |
+| `tools/i915gen` | Mesa's genxml and its EU encodings (`src/intel/genxml`, `src/intel/compiler/gen`) | `src/isa/i915/gen` | [src/isa/i915/README.md](../src/isa/i915/README.md) |
 | `tools/mxgen` | NVIDIA's open-gpu-doc class headers | `src/isa/sm53/gen` (the class methods, the formats, the GMMU, the compute launch descriptor) | [src/isa/sm53/README.md](../src/isa/sm53/README.md) |
 | `tools/mme2gen` | Mesa's description of the Turing macro unit | `src/isa/mme2/gen` | [src/isa/mme2/README.md](../src/isa/mme2/README.md) |
 | `tools/vdgen` | 3dfx's specifications of the Voodoo Graphics and the Voodoo2 | `src/isa/voodoo/gen` | [src/isa/voodoo/README.md](../src/isa/voodoo/README.md) |
