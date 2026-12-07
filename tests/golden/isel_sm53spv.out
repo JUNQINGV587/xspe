@@ -11,17 +11,21 @@ window OpStore :effect: (LE-STORE 32 (LOGAND (WRAP 32 ADDR) 4294967292) (WRAP 32
 the load's body is its composed meaning: proved
 the store's: proved
 a load at the byte address, not its word (false): refuted
-iadd-r [4012] (:GPR ISA.SM53::RD): 15 steps when 3 guards verified 8/8
-iadd-r [55102] (:SLOT CC 4): 72 steps (:GPR ISA.SM53::RD): 15 steps when 5 guards verified 4/4
+iadd-r [4012] (:GPR ISA.SM53::RD): 20 steps when 3 guards verified 8/8
+iadd-r [55102] (:SLOT CC 4): 129 steps (:GPR ISA.SM53::RD): 20 steps when 5 guards verified 8/8
+iadd-r [5018] (:GPR ISA.SM53::RD): 12 steps when 7 guards verified 4/4
 iadd-r [0] when 1 guards verified 8/8
-iadd-c [4012] (:GPR ISA.SM53::RD): 15 steps when 3 guards verified 8/8
-iadd-c [55102] (:SLOT CC 4): 72 steps (:GPR ISA.SM53::RD): 15 steps when 5 guards verified 2/2
+iadd-c [4012] (:GPR ISA.SM53::RD): 20 steps when 3 guards verified 8/8
+iadd-c [55102] (:SLOT CC 4): 129 steps (:GPR ISA.SM53::RD): 20 steps when 5 guards verified 4/4
+iadd-c [5018] (:GPR ISA.SM53::RD): 12 steps when 7 guards verified 2/2
 iadd-c [0] when 1 guards verified 8/8
-iadd-i [3012] (:GPR ISA.SM53::RD): 13 steps when 3 guards verified 8/8
-iadd-i [49102] (:SLOT CC 4): 62 steps (:GPR ISA.SM53::RD): 13 steps when 5 guards verified 8/8
+iadd-i [3012] (:GPR ISA.SM53::RD): 18 steps when 3 guards verified 8/8
+iadd-i [49102] (:SLOT CC 4): 119 steps (:GPR ISA.SM53::RD): 18 steps when 5 guards verified 8/8
+iadd-i [5018] (:GPR ISA.SM53::RD): 12 steps when 7 guards verified 8/8
 iadd-i [0] when 1 guards verified 8/8
-iadd32i [3012] (:GPR ISA.SM53::RD): 13 steps when 3 guards verified 8/8
-iadd32i [49102] (:SLOT CC 4): 62 steps (:GPR ISA.SM53::RD): 13 steps when 5 guards verified 2/2
+iadd32i [3012] (:GPR ISA.SM53::RD): 18 steps when 3 guards verified 8/8
+iadd32i [5018] (:GPR ISA.SM53::RD): 12 steps when 7 guards verified 2/2
+iadd32i [49102] (:SLOT CC 4): 119 steps (:GPR ISA.SM53::RD): 18 steps when 5 guards verified 4/4
 iadd32i [0] when 1 guards verified 8/8
 iadd3-r [6018] (:GPR ISA.SM53::RD): 70 steps when 21 guards verified 8/8
 iadd3-r [9030] (:GPR ISA.SM53::RD): 94 steps when 21 guards verified 8/8
@@ -129,7 +133,7 @@ shr-i [0] when 1 guards verified 8/8
 bfe-r [0] when 2 guards verified 8/8
 bfe-c [0] when 2 guards verified 8/8
 bfe-i [2006] (:GPR ISA.SM53::RD): 4 steps when 6 guards verified 8/8
-bfe-i [0] (:GPR ISA.SM53::RD): 1 steps when 5 guards verified 4/4
+bfe-i [0] (:GPR ISA.SM53::RD): 1 steps when 5 guards verified 2/2
 bfe-i [18036] (:SLOT CC 4): 38 steps (:GPR ISA.SM53::RD): 4 steps when 6 guards verified 8/8
 bfe-i [5006] (:GPR ISA.SM53::RD): 5 steps when 6 guards verified 8/8
 bfe-i [0] when 2 guards verified 8/8
@@ -139,14 +143,14 @@ bfi-cr [0] when 2 guards verified 8/8
 bfi-i [0] (:GPR ISA.SM53::RD): 1 steps when 3 guards verified 8/8
 bfi-i [10018] (:SLOT CC 4): 6 steps (:GPR ISA.SM53::RD): 1 steps when 4 guards verified 8/8
 bfi-i [0] when 2 guards verified 8/8
-iscadd-r [6018] (:GPR ISA.SM53::RD): 19 steps when 2 guards verified 8/8
-iscadd-r [75162] (:SLOT CC 4): 90 steps (:GPR ISA.SM53::RD): 19 steps when 4 guards verified 8/8
+iscadd-r [6018] (:GPR ISA.SM53::RD): 26 steps when 2 guards verified 8/8
+iscadd-r [75162] (:SLOT CC 4): 165 steps (:GPR ISA.SM53::RD): 26 steps when 4 guards verified 8/8
 iscadd-r [0] when 1 guards verified 8/8
-iscadd-c [6018] (:GPR ISA.SM53::RD): 19 steps when 2 guards verified 8/8
-iscadd-c [75162] (:SLOT CC 4): 90 steps (:GPR ISA.SM53::RD): 19 steps when 4 guards verified 8/8
+iscadd-c [6018] (:GPR ISA.SM53::RD): 26 steps when 2 guards verified 8/8
+iscadd-c [75162] (:SLOT CC 4): 165 steps (:GPR ISA.SM53::RD): 26 steps when 4 guards verified 8/8
 iscadd-c [0] when 1 guards verified 8/8
-iscadd-i [5018] (:GPR ISA.SM53::RD): 17 steps when 2 guards verified 8/8
-iscadd-i [69162] (:SLOT CC 4): 80 steps (:GPR ISA.SM53::RD): 17 steps when 4 guards verified 2/2
+iscadd-i [5018] (:GPR ISA.SM53::RD): 24 steps when 2 guards verified 8/8
+iscadd-i [69162] (:SLOT CC 4): 155 steps (:GPR ISA.SM53::RD): 24 steps when 4 guards verified 4/4
 iscadd-i [0] when 1 guards verified 8/8
 iscadd32i [3012] (:GPR ISA.SM53::RD): 2 steps when 2 guards verified 8/8
 iscadd32i [56144] (:SLOT CC 4): 32 steps (:GPR ISA.SM53::RD): 2 steps when 2 guards verified 8/8
@@ -296,15 +300,19 @@ r2p-i [5006] (:SLOT CC 4): 4 steps when 1 guards verified 8/8
 iadd-r: proved
 iadd-r/2: proved
 iadd-r/3: proved
+iadd-r/4: proved
 iadd-c: proved
 iadd-c/2: proved
 iadd-c/3: proved
+iadd-c/4: proved
 iadd-i: proved
 iadd-i/2: proved
 iadd-i/3: proved
+iadd-i/4: proved
 iadd32i: proved
 iadd32i/2: proved
 iadd32i/3: proved
+iadd32i/4: proved
 iadd3-r: proved
 iadd3-r/2: proved
 iadd3-r/3: proved
@@ -575,7 +583,7 @@ p2r-c: proved
 p2r-i: proved
 r2p-i: proved
 r2p-i/2: proved
-sm53 on spv: 282 coverings, unsupported 2, unknown 9, proved 271
+sm53 on spv: 286 coverings, unsupported 2, unknown 9, proved 275
 covered: 76 bfe-i bfi-i cset csetp flo-i i2i-c i2i-i i2i-r iadd-c iadd-i iadd-r iadd3-c iadd3-i iadd3-r iadd32i icmp-cr icmp-i icmp-r icmp-rc imad-cr imad-i imad-r imad-rc imad32i imnmx-c imnmx-i imnmx-r imul-c imul-i imul-r imul32i iscadd-c iscadd-i iscadd-r iscadd32i iset-c iset-i iset-r isetp-c isetp-i isetp-r ldg lea-hc lea-hr lea-lc lea-li lea-lr lop-c lop-i lop-r lop3-c lop3-i lop3-r lop32i mov-c mov-i mov-r mov32i popc-c popc-i popc-r pset psetp r2p-i sel-c sel-i sel-r shf-li shf-ri shf-rr shl-i shr-i xmad-cr xmad-i xmad-r xmad-rc
 no-write: 20 bfe-c bfe-r bfi-cr bfi-r bfi-rc flo-c flo-r p2r-c p2r-i p2r-r prmt-cr prmt-i prmt-r prmt-rc shf-lr shl-c shl-r shr-c shr-r stg
 front-fails: 0
@@ -619,10 +627,10 @@ dadd-r: 0 plans, verified 0/0
 :spv-float-flush proofs: proved 29, unsupported 6, not proved 4
 :spv-float-flush no plan: dadd-r ffma-r fmnmx-r mufu
 == :spv-float-any
-fadd-r: 8 plans, verified 63/64
-fadd-c: 8 plans, verified 63/64
+fadd-r: 8 plans, verified 64/64
+fadd-c: 8 plans, verified 64/64
 fadd-i: 8 plans, verified 63/64
-fadd32i: 7 plans, verified 56/56
+fadd32i: 7 plans, verified 55/56
 fmul-r: 4 plans, verified 14/14
 fmul32i: 3 plans, verified 24/24
 ffma-r: 5 plans, verified 39/40
