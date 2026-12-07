@@ -142,6 +142,12 @@ address of the code after it, the values a call keeps kept in the frame;
 `longjmp(b, v)` puts the stack pointer back and goes there with `v` (1 for
 0). Objects in registers come back as they were at the `setjmp`.
 
+`<math.h>`'s `isgreater` ... `isunordered` are `__builtin_isgreater` ...
+`__builtin_isunordered`: each operand worked out once, both in the type of
+their usual arithmetic conversions, then the floating comparisons, which
+raise nothing; an integer pair is refused. `__builtin_bswap16`, `32` and `64`
+swap ever wider halves with shifts and masks (the bitcode has no byte swap).
+
 In the area that `r9` points to, each named argument after the eighth takes
 8 bytes, as its register would; each variable argument takes its size
 rounded up to 8 bytes, a struct or union its bytes. `<stdarg.h>`'s `va_list`

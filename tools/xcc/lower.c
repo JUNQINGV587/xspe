@@ -1676,6 +1676,126 @@ sqrt_call(uint32_t n, int d)
 	return 1;
 }
 
+/* the name of the call n's callee when it is a function that no file
+ * defines (a built-in the lowering knows); NULL otherwise */
+static const char *
+builtin_name(uint32_t n)
+{
+	uint32_t callee = A_.a[n];
+
+	if (A_.kind[callee] != CA_ID || S_.kind[A_.iv[callee]] != CS_FUNC ||
+	    L.units[L.cur].def[A_.iv[callee]] != 0)
+		return NULL;
+	return sym_str(S_.name[A_.iv[callee]]);
+}
+
+/* a call of __builtin_isgreater ... __builtin_isunordered, what <math.h>'s
+ * isgreater ... isunordered are ([C23] 7.12.17): each operand worked out
+ * once, both in the type of their usual arithmetic conversions, then the
+ * bitcode's floating comparisons, which raise nothing */
+static int
+fcmp_call(uint32_t n, int d)
+{
+	static const char *const names[] = {
+		"__builtin_isgreater", "__builtin_isgreaterequal", "__builtin_isless",
+		"__builtin_islessequal", "__builtin_islessgreater", "__builtin_isunordered"
+	};
+	const char *name = builtin_name(n);
+	uint32_t a, b, ta, tb, tu;
+	int k, w;
+
+	if (name == NULL)
+		return 0;
+	for (k = 0; k < 6 && strcmp(name, names[k]) != 0; k++)
+		;
+	if (k == 6)
+		return 0;
+	if (A_.c[n] != 2)
+		refuse("%s with %u arguments: it takes two", name, A_.c[n]);
+	a = A_.lst[A_.b[n]];
+	b = A_.lst[A_.b[n] + 1];
+	ta = A_.ty[a];
+	tb = A_.ty[b];
+	tu = ct_is_arith(ta) && ct_is_arith(tb) ? ct_usual(ta, tb) : CC_NONE;
+	if (tu == CC_NONE || !isflt(tu)) {
+		struct sbuf sa = {0}, sb = {0};
+
+		ct_str(&sa, ta, "");
+		ct_str(&sb, tb, "");
+		refuse("%s of a %s and a %s: it compares real floating values", name,
+		    sb_str(&sa), sb_str(&sb));
+	}
+	w = need(tu, NULL, "a comparison");
+	deep(d + 3);
+	gen(a, d);
+	conv(R(d), ta, tu, R(d + 1));
+	gen(b, d + 1);
+	conv(R(d + 1), tb, tu, R(d + 2));
+	switch (k) {
+	case 0: word(O_FLT, w, R(d), R(d + 1), R(d)); break;
+	case 1: word(O_FLE, w, R(d), R(d + 1), R(d)); break;
+	case 2: word(O_FLT, w, R(d), R(d), R(d + 1)); break;
+	case 3: word(O_FLE, w, R(d), R(d), R(d + 1)); break;
+	case 4:
+		word(O_FLT, w, R(d + 2), R(d), R(d + 1));
+		word(O_FLT, w, R(d), R(d + 1), R(d));
+		word(O_OR, 3, R(d), R(d), R(d + 2));
+		break;
+	default:
+		word(O_FNE, w, R(d), R(d), R(d));
+		word(O_FNE, w, R(d + 1), R(d + 1), R(d + 1));
+		word(O_OR, 3, R(d), R(d), R(d + 1));
+		break;
+	}
+	return 1;
+}
+
+/* a call of __builtin_bswap16, 32 or 64, which no file defines: its
+ * argument's bytes in the other order, by shifts and masks that swap ever
+ * wider halves (the bitcode has no byte swap; the host's pair may find one) */
+static int
+bswap_call(uint32_t n, int d)
+{
+	const char *name = builtin_name(n);
+	uint32_t x = R(d), t = R(d + 1), m = R(d + 2), sh = R(d + 3);
+	uint32_t ft = ct_unqual(A_.ty[A_.a[n]]);
+	uint64_t mask;
+	unsigned bits, s;
+
+	if (name == NULL)
+		return 0;
+	if (strcmp(name, "__builtin_bswap16") == 0)
+		bits = 16;
+	else if (strcmp(name, "__builtin_bswap32") == 0)
+		bits = 32;
+	else if (strcmp(name, "__builtin_bswap64") == 0)
+		bits = 64;
+	else
+		return 0;
+	if (A_.c[n] != 1)
+		refuse("%s with %u arguments: it takes one", name, A_.c[n]);
+	if (CT.kind[ft] == CT_PTR)
+		ft = ct_unqual(CT.base[ft]);
+	deep(d + 4);
+	argument(n, ft, 0, d);
+	/* step s: x = (x >> s & M) | (x & M) << s, M every other s bits */
+	for (s = 8; s < bits; s *= 2) {
+		unsigned i;
+
+		mask = 0;
+		for (i = 0; i < bits; i += 2 * s)
+			mask |= ((1ull << s) - 1) << i;
+		konst(m, mask);
+		konst(sh, s);
+		word(O_SHRU, 3, t, x, sh);
+		word(O_AND, 3, t, t, m);
+		word(O_AND, 3, x, x, m);
+		word(O_SHL, 3, x, x, sh);
+		word(O_OR, 3, x, x, t);
+	}
+	return 1;
+}
+
 static void
 call(uint32_t n, int d)
 {
@@ -1683,7 +1803,8 @@ call(uint32_t n, int d)
 	uint32_t direct = 0, named, nreg, area = 0, at, rt, res = 0;
 	int j, direct_call;
 
-	if (va_area(n, d) || sys_call(n, d) || jmp_call(n, d) || sqrt_call(n, d))
+	if (va_area(n, d) || sys_call(n, d) || jmp_call(n, d) || sqrt_call(n, d) ||
+	    fcmp_call(n, d) || bswap_call(n, d))
 		return;
 	if (CT.kind[ft] == CT_PTR)
 		ft = ct_unqual(CT.base[ft]);

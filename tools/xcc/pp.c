@@ -1454,7 +1454,15 @@ static const struct {
 	    "#define isinf(x) ((x) == INFINITY || (x) == -INFINITY)\n"
 	    "#define isfinite(x) (!isnan(x) && !isinf(x))\n"
 	    "#define signbit(x) __cf_signbit((double)(x))\n"
-	    "int __cf_signbit(double x);\n"},
+	    "int __cf_signbit(double x);\n"
+	    /* the quiet comparisons (C23 7.12.17), each operand worked out
+	     * once: lower.c's floating comparisons, which raise nothing */
+	    "#define isgreater(x, y) __builtin_isgreater(x, y)\n"
+	    "#define isgreaterequal(x, y) __builtin_isgreaterequal(x, y)\n"
+	    "#define isless(x, y) __builtin_isless(x, y)\n"
+	    "#define islessequal(x, y) __builtin_islessequal(x, y)\n"
+	    "#define islessgreater(x, y) __builtin_islessgreater(x, y)\n"
+	    "#define isunordered(x, y) __builtin_isunordered(x, y)\n"},
 	{"assert.h", "#define assert(e) ((void)0)\n"
 	    "#ifndef static_assert\n#define static_assert _Static_assert\n"
 	    "#endif\n"},
@@ -1669,9 +1677,12 @@ static const char builtins_text[] =
     "int __builtin_ffs(int x); int __builtin_ffsll(long long x); "
     "unsigned short __builtin_bswap16(unsigned short x); "
     "unsigned __builtin_bswap32(unsigned x); "
-    "unsigned long __builtin_bswap64(unsigned long x); "
+    "unsigned long long __builtin_bswap64(unsigned long long x); "
     "_Bool __builtin_add_overflow(); _Bool __builtin_sub_overflow(); "
     "_Bool __builtin_mul_overflow(); void __builtin_prefetch(const void *p, ...); "
+    "int __builtin_isgreater(); int __builtin_isgreaterequal(); "
+    "int __builtin_isless(); int __builtin_islessequal(); "
+    "int __builtin_islessgreater(); int __builtin_isunordered(); "
     "typedef __int128 __int128_t; "
     "typedef unsigned __int128 __uint128_t;\n"
     "#define __builtin_expect(e, c) (e)\n";
