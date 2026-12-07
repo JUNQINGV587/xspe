@@ -1,9 +1,11 @@
-;; bsd:u and bsd:s (src/sys/horizon/service/bsd.lisp) through sm, on a
-;; machine with no network: the registration, the sockets and their
-;; refusals, bind and the names, the timeouts, the options, fcntl, and the
-;; commands that send and receive. Each "ok" line checks a value against the
-;; one ScarletNX's tests/bsd_service.c (at 6954af42) takes from its bsd, or
-;; against what ScarletNX answers with its network option off.
+;; bsd:u and bsd:s (src/sys/horizon/service/bsd.lisp) through sm, on the
+;; network state's loop backend: the registration, the sockets and their
+;; refusals, bind and the names, the timeouts, the options, fcntl and ioctl,
+;; the commands that send and receive, a stream on the loopback, Poll and
+;; Select, and the waits. Each "ok" line checks a value against the one
+;; ScarletNX's tests/bsd_service.c (at 6954af42) takes from its bsd, or
+;; against what ScarletNX answers with its network option off, or against
+;; Linux's answer to the same calls (docs/refs.md [LINUXSOCK]).
 (in-package :sys.horizon.ipc)
 
 (defun bsd (h what cmd raw &rest keys)
@@ -72,6 +74,19 @@
 (check "Listen" (bsd *bsd* "Listen" 18 (list *l* 4)) '(0 0))
 (check "SO_ACCEPTCONN reads 1"
        (progn (bsd *bsd* "GetSockOpt SO_ACCEPTCONN" 17 (list *l* #xFFFF 2) :b (list (list +out+ 4))) (wr32 +out+)) 1)
+(defun ioctl (what fd req in out)
+  "Ioctl REQ on FD, the first in buffer IN and the first out buffer OUT ((address size) or nil): the four of
+   each that the interface declares"
+  (bsd *bsd* what 19 (list fd req 1)
+       :a (cons (or in (list 0 0)) (loop repeat 3 collect (list 0 0)))
+       :x (loop for i below 4 collect (list 0 0 i))
+       :b (cons (or out (list 0 0)) (loop repeat 3 collect (list 0 0)))))
+(ww32 +in+ 1)
+(check "Ioctl FIONBIO 1: the listener does not block"
+       (ioctl "Ioctl FIONBIO" *l* #x8004667E (list +in+ 4) nil) '(0 0))
+(check "Ioctl FIONBIO with 2 bytes: EFAULT"
+       (ioctl "Ioctl FIONBIO, 2 bytes" *l* #x8004667E (list +in+ 2) nil) '(-1 14))
+(check "Ioctl of another request: EINVAL" (ioctl "Ioctl 0x1234" *l* #x1234 nil nil) '(-1 22))
 (check "Accept: no client comes, EAGAIN" (bsd *bsd* "Accept" 12 (list *l*) :b (list (list +out+ 16))) '(-1 11))
 
 (format t "~%---- the timeouts and the options~%")
@@ -112,7 +127,8 @@
 (sockaddr (+ +in+ #x100) 2 1234 127 0 0 1)
 (check "SendTo loopback: sent" (bsd *bsd* "SendTo 127.0.0.1" 11 (list *u* 0) :a (list (list +in+ 1) (list (+ +in+ #x100) 16)) :x (list (list 0 0 0) (list 0 0 1)))
        '(1 0))
-(check "Recv: nothing comes, EAGAIN" (bsd *bsd* "Recv" 8 (list *u* 0) :b (list (list +out+ 16))) '(-1 11))
+(check "Recv with MSG_DONTWAIT: nothing came to its port, EAGAIN"
+       (bsd *bsd* "Recv, MSG_DONTWAIT" 8 (list *u* #x80) :b (list (list +out+ 16))) '(-1 11))
 (check "Connect a stream off the console: ENETUNREACH"
        (progn (sockaddr +in+ 2 1234 8 8 8 8) (bsd *bsd* "Connect 8.8.8.8" 14 (list *c*) :a (list (list +in+ 16)) :x (list (list 0 0 0)))) '(-1 101))
 (check "Recv on a stream not connected: ENOTCONN" (bsd *bsd* "Recv, stream" 8 (list *c* 0) :b (list (list +out+ 16)))
@@ -121,6 +137,104 @@
 (check "Close again: EBADF" (bsd *bsd* "Close again" 26 (list *c*)) '(-1 9))
 (check "DuplicateSocket on bsd:u: EINVAL" (bsd *bsd* "DuplicateSocket" 27 (list *u* 0 0 0)) '(-1 22))
 (check "a command bsd does not have: -1, EOPNOTSUPP" (bsd *bsd* "command 99" 99 '()) '(-1 95))
+
+(format t "~%---- a stream on the loopback~%")
+(sockaddr +in+ 2 0 127 0 0 1)
+(bsd *bsd* "GetSockName of the listener" 16 (list *l*) :b (list (list +out+ 16)))
+(defparameter *port* (logior (ash (wr8 (+ +out+ 2)) 8) (wr8 (+ +out+ 3))))
+(defparameter *k* (first (bsd *bsd* "Socket(AF_INET, SOCK_STREAM)" 2 '(2 1 0))))
+(sockaddr +in+ 2 *port* 127 0 0 1)
+(check "Connect to the listener" (bsd *bsd* "Connect" 14 (list *k*) :a (list (list +in+ 16)) :x (list (list 0 0 0))) '(0 0))
+(fill +out+ 32 #xEE)
+(defparameter *a* (bsd *bsd* "Accept" 12 (list *l*) :b (list (list +out+ 16))))
+(check "Accept: a new descriptor, the peer's address of 16 bytes, 127.0.0.1"
+       (list (> (first *a*) *k*) (second *a*) (out32 2) (wr8 (+ +out+ 1)) (wr8 (+ +out+ 4))) '(t 0 16 2 127))
+(setq *a* (first *a*))
+(check "the accepted socket takes the listener's O_NONBLOCK (FreeBSD)"
+       (logand (first (bsd *bsd* "Fcntl F_GETFL" 20 (list *a* 3 0))) #x800) #x800)
+(dotimes (i 5) (ww8 (+ +in+ i) (char-code (char "hello" i))))
+(check "Send 5 bytes" (bsd *bsd* "Send" 10 (list *k* 0) :a (list (list +in+ 5)) :x (list (list 0 0 0))) '(5 0))
+(check "Ioctl FIONREAD: 5" (progn (ioctl "Ioctl FIONREAD" *a* #x4004667F nil (list +out+ 4))
+                                  (wr32 +out+))
+       5)
+;; pollfds: fd, events, revents
+(defun pollfd (a fd events) (ww32 a (ldb (byte 32 0) fd)) (ww32 (+ a 4) events))
+(pollfd +in+ *a* #x41) (pollfd (+ +in+ 8) *k* #x4) (pollfd (+ +in+ 16) 77 1) (pollfd (+ +in+ 24) -1 1)
+(fill +out+ 32 #xEE)
+(check "Poll: IN on the accepted end, OUT on the other, NVAL for 77 (counted), none for -1"
+       (list (bsd *bsd* "Poll" 6 (list 4 0) :a (list (list +in+ 32)) :x (list (list 0 0 0)) :b (list (list +out+ 32)))
+             (loop for i below 4 collect (ldb (byte 16 16) (wr32 (+ +out+ (* 8 i) 4)))))
+       '((3 0) (#x41 4 #x20 0)))
+(check "Poll of no entries: -1, errno 0 (Eden)" (bsd *bsd* "Poll, none" 6 (list 0 0) :a (list (list 0 0)) :x (list (list 0 0 0)) :b (list (list 0 0))) '(-1 0))
+(fill +in+ 32 0) (fill +out+ 32 #xEE)
+(ww8 +in+ (ash 1 *a*)) (ww8 (+ +in+ 8) (ash 1 *k*))
+(defun select-raw (nfds sec usec null) (list nfds 0 (lo sec) (hi sec) (lo usec) (hi usec) null 0))
+(check "Select: the accepted end readable, the other writable, 2 bits"
+       (list (bsd *bsd* "Select" 5 (select-raw 8 0 0 0)
+                  :a (list (list +in+ 1) (list (+ +in+ 8) 1) (list 0 0)) :x (list (list 0 0 0) (list 0 0 1) (list 0 0 2))
+                  :b (list (list +out+ 1) (list (+ +out+ 8) 1) (list (+ +out+ 16) 1)))
+             (wr8 +out+) (wr8 (+ +out+ 8)) (wr8 (+ +out+ 16)))
+       (list '(2 0) (ash 1 *a*) (ash 1 *k*) 0))
+(ww8 +in+ (ash 1 77))
+(check "Select of a descriptor not open: EBADF"
+       (bsd *bsd* "Select, 77" 5 (select-raw 78 0 0 0) :a (list (list +in+ 10) (list 0 0) (list 0 0))
+            :x (list (list 0 0 0) (list 0 0 1) (list 0 0 2)) :b (list (list 0 0) (list 0 0) (list 0 0))) '(-1 9))
+(fill +out+ 16 0)
+(check "Recv: the 5 bytes" (list (bsd *bsd* "Recv" 8 (list *a* 0) :b (list (list +out+ 16)))
+                                 (map 'string #'code-char (loop for i below 5 collect (wr8 (+ +out+ i)))))
+       '((5 0) "hello"))
+
+(format t "~%---- the waits~%")
+(defun cpu0 () (aref sys.horizon.kernel:*k-cpu* 0))
+(defun send-park (cmd raw &rest keys)
+  "the request sent as thread 0's SVC, its reply not read -> the result word of the message"
+  (apply #'request 4 cmd raw keys)
+  (setf (isa.a64:a64-pc (cpu0)) #x10004)
+  (ipc-request *bsd* +msg+ +msg-size+))
+(defun parked () (list (= (aref sched::*thr-state* 0) sched::thread-waiting)
+                       (= (aref sched::*thr-wait* 0) sys.horizon.kernel:wait-request)
+                       (isa.a64:a64-pc (cpu0))))
+(defun deadline ()
+  (let ((d (aref sched::*thr-deadline* 0))) (if (= d sched::no-deadline) :none (- d (sched::clock-now)))))
+(send-park 8 (list *k* 0) :b (list (list +out+ 16)))
+(check "Recv on a blocking stream with nothing there: the request parks with no deadline, the pc on the SVC"
+       (list (parked) (deadline) sys.horizon.service::*bsd-parked*) '((t t #x10000) :none 1))
+(setq *thr-current* 1)
+(ww8 +in+ 33)
+(check "another thread sends 1 byte: thread 0 runs again"
+       (list (bsd *bsd* "Send from thread 1" 10 (list *a* 0) :a (list (list +in+ 1)) :x (list (list 0 0 0)))
+             (aref sched::*thr-state* 0) (isa.a64:a64-pc (cpu0)))
+       (list '(1 0) sched::thread-ready #x10000))
+(setq *thr-current* 0)
+(check "the Recv again: the byte" (list (bsd *bsd* "Recv again" 8 (list *k* 0) :b (list (list +out+ 16))) (wr8 +out+))
+       '((1 0) 33))
+(timeval +in+ 0 1000)
+(bsd *bsd* "SetSockOpt SO_RCVTIMEO {0, 1000}" 21 (list *k* #xFFFF #x1006) :a (list (list +in+ 16)) :x (list (list 0 0 0)))
+(send-park 8 (list *k* 0) :b (list (list +out+ 16)))
+(check "with SO_RCVTIMEO of 1 ms: parked for 1000 us" (list (parked) (deadline)) '((t t #x10000) 1000))
+(sched::sched-expire (+ (sched::clock-now) 1000))
+(check "its deadline passes: thread 0 runs again, late"
+       (list (aref sched::*thr-state* 0) (aref sys.horizon.kernel:*k-late* 0)) (list sched::thread-ready 1))
+(check "the Recv again: EAGAIN, counted" (list (bsd *bsd* "Recv, late" 8 (list *k* 0) :b (list (list +out+ 16)))
+                                               sys.horizon.service::*bsd-late*)
+       '((-1 11) 1))
+(setf (aref sys.horizon.kernel:*k-late* 0) 0)        ; os-call clears the mark when the SVC ends
+(check "MSG_DONTWAIT on the blocking stream: EAGAIN, no park"
+       (list (bsd *bsd* "Recv, MSG_DONTWAIT" 8 (list *k* #x80) :b (list (list +out+ 16))) sys.horizon.service::*bsd-parked*)
+       '((-1 11) 2))
+(pollfd +in+ *k* 1)
+(send-park 6 (list 1 5) :a (list (list +in+ 8)) :x (list (list 0 0 0)) :b (list (list +out+ 8)))
+(check "Poll with nothing ready and 5 ms: parked for 5000 us" (list (parked) (deadline)) '((t t #x10000) 5000))
+(sched::sched-expire (+ (sched::clock-now) 5000))
+(check "the Poll again, late: 0" (bsd *bsd* "Poll, late" 6 (list 1 5) :a (list (list +in+ 8)) :x (list (list 0 0 0))
+                                      :b (list (list +out+ 8)))
+       '(0 0))
+(setf (aref sys.horizon.kernel:*k-late* 0) 0)
+(check "Shutdown of the sending end, and the other end reads its end: 0"
+       (list (bsd *bsd* "Shutdown SHUT_WR" 22 (list *a* 1)) (bsd *bsd* "Recv, the end" 8 (list *k* 0) :b (list (list +out+ 16))))
+       '((0 0) (0 0)))
+(check "Close the three" (list (bsd *bsd* "Close" 26 (list *a*)) (bsd *bsd* "Close" 26 (list *k*)) (bsd *bsd* "Close" 26 (list *l*)))
+       '((0 0) (0 0) (0 0)))
 
 (format t "~%---- bsd:s~%")
 (defparameter *bsds* (open-service "bsd:s"))

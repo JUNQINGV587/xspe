@@ -1,4 +1,4 @@
-;;;; bsd.lisp - bsd:u, bsd:a and bsd:s: Horizon's BSD sockets, on a machine with no network.
+;;;; bsd.lisp - bsd:u, bsd:a and bsd:s: Horizon's BSD sockets, on the network state.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;; Copyright 2026 the ScarletNX contributors
 ;;;; Ported from ScarletNX's src/nx/hle/services/network/bsd.c, its tables in
@@ -14,68 +14,68 @@
 ;;;; which Horizon's bsd reports) in the reply. A command that the interface
 ;;;; does not declare answers -1 and EOPNOTSUPP (bsd_unknown).
 ;;;;
-;;;; ScarletNX puts its sockets on the host's network stack. The kit has no
-;;;; network: each session keeps a table of its descriptors (0 to 127, the
-;;;; lowest free one first), with what the program set, and nothing goes out
-;;;; or comes in. ScarletNX's answers with the network option off are the
-;;;; model: only loopback is reachable.
+;;;; The sockets are the network state's (src/lib/net.lisp): on the run's
+;;;; backend (--net, loop by default: the console's loopback alone, as
+;;;; ScarletNX with its network option off). This file keeps the guest's
+;;;; rules: each session's descriptors (0 to 127, the lowest free one first)
+;;;; and the state's socket each one names, FreeBSD's sockaddrs, option
+;;;; numbers, poll bits and MSG flags, and the waits.
 ;;;;
 ;;;;   * RegisterClient, RegisterClientShared, RegisterClientOunce: errno 0.
 ;;;;     The transfer memory is the console's buffer space: none is needed.
 ;;;;   * Socket and SocketExempt: IPv4 (2) and IPv6 (28), else EAFNOSUPPORT.
 ;;;;     bsd:u refuses raw and seqpacket sockets with EINVAL, except raw
 ;;;;     ICMP (Eden). SOCK_NONBLOCK and SOCK_CLOEXEC come off the type.
-;;;;   * Bind: a sockaddr of 8 bytes at least (family 0 is AF_INET, as
-;;;;     FreeBSD's bind reads old code), the socket's own family, the any or
-;;;;     loopback address (another: EADDRNOTAVAIL), port 0 a port of the kit's
-;;;;     own from 49152. A second bind: EINVAL.
-;;;;   * GetSockName and GetPeerName: the address, cut to the buffer, and the
-;;;;     length written (a BSD stack's answer). An unbound socket's name is
-;;;;     its family with zeros. No peer: ENOTCONN.
-;;;;   * SetSockOpt: Horizon's levels and options (abi/bsd_sockopt.inc); an
-;;;;     option Horizon does not have is accepted and not set. SO_RCVTIMEO
-;;;;     and SO_SNDTIMEO: a value shorter than a timeval is EINVAL, a tv_sec
-;;;;     before zero or a tv_usec out of 0 to 999999 is EDOM (FreeBSD's
-;;;;     sosetopt), else kept. Another option shorter than an int: EINVAL.
-;;;;   * GetSockOpt: the timeouts kept, SO_TYPE, SO_PROTOCOL, SO_ACCEPTCONN,
-;;;;     SO_ERROR (0); another of Horizon's options reads as an int 0; one it
-;;;;     does not have is ENOPROTOOPT.
-;;;;   * Listen: a stream socket (bound to a port of the kit's when it is
-;;;;     not), else EOPNOTSUPP. Accept: EINVAL when it does not listen, else
-;;;;     EAGAIN: no client comes.
-;;;;   * Connect: a datagram socket keeps its peer; a stream socket's
-;;;;     loopback peer refuses (ECONNREFUSED); another address is
-;;;;     ENETUNREACH. Send, SendTo and Write: a datagram's bytes to loopback
-;;;;     are sent (and lost); ENETUNREACH elsewhere, EDESTADDRREQ with no
-;;;;     peer, ENOTCONN on a stream that is not connected. Recv, RecvFrom
-;;;;     and Read: EAGAIN, nothing comes (ENOTCONN on such a stream).
+;;;;   * A sockaddr: 8 bytes at least (family 0 is AF_INET, as FreeBSD's bind
+;;;;     reads old code), 24 for AF_INET6; the port and the addresses in the
+;;;;     network's order, an IPv6 scope in the console's. One written back is
+;;;;     cut to the buffer, and its length written (a BSD stack's answer).
+;;;;   * SetSockOpt and GetSockOpt: Horizon's levels and options
+;;;;     (abi/bsd_sockopt.inc) as the state's. An option Horizon does not
+;;;;     have is accepted and not set (said once), and a get of it is
+;;;;     ENOPROTOOPT; one Horizon ignores is accepted, and reads as 0. The
+;;;;     timeouts are timevals of 16 bytes (the state's checks: EINVAL, EDOM).
+;;;;     Another option shorter than its value: EINVAL.
 ;;;;   * Fcntl: F_GETFL and F_SETFL (O_NONBLOCK, as the SDK sends it, 0x800,
-;;;;     or FreeBSD's 0x4), F_GETFD and F_SETFD; another EINVAL.
-;;;;   * Shutdown: ENOTCONN with no peer. Close: EBADF for a descriptor not
-;;;;     open. DuplicateSocket: bsd:s only (Eden), else EINVAL.
+;;;;     or FreeBSD's 0x4), F_GETFD and F_SETFD; another EINVAL. Ioctl:
+;;;;     FIONBIO and FIONREAD, another EINVAL (said once), as ScarletNX.
+;;;;   * Accept: the new socket takes the listener's O_NONBLOCK (FreeBSD's,
+;;;;     as ScarletNX's comment says).
+;;;;   * A call that would block (EAGAIN) on a blocking socket, and not with
+;;;;     MSG_DONTWAIT (0x80), waits: the request parks in the kernel
+;;;;     (request-park) on bsd's word, for SO_RCVTIMEO (Recv, RecvFrom, Read,
+;;;;     Accept) or SO_SNDTIMEO (Send, SendTo, Write) when one is set. Each
+;;;;     bsd command that moves the state's changes (*NET-CHANGES*) lets the
+;;;;     other parked requests come again, and each tries once more. A
+;;;;     request whose time ran out answers EAGAIN.
+;;;;   * Poll and Select: the state's poll set (FreeBSD's bits mapped, a
+;;;;     descriptor not open NVAL in Poll, EBADF in Select), as ScarletNX
+;;;;     answers them. With nothing ready and a timeout that is not 0, the
+;;;;     request parks as above for the timeout; when its time ran out, the
+;;;;     count of what is ready then (0). Poll of no entries is -1 with errno
+;;;;     0 (Eden).
+;;;;   * Close closes the state's socket when no other descriptor names it.
+;;;;     DuplicateSocket (bsd:s only, Eden; else EINVAL) gives a second
+;;;;     descriptor of the same socket.
 ;;;;
-;;;; Not ported: Select, Poll, Sysctl, Ioctl and EventFd (answered with
-;;;; success and zeros, counted and said once, *IPC-TODO*); Open (no
-;;;; devices: ENOENT); the host's network and Eden's rooms.
+;;;; Not ported: Sysctl and EventFd (answered with success and zeros,
+;;;; counted and said once, *IPC-TODO*); Open (no devices: ENOENT); MSG_OOB
+;;;; and MSG_WAITALL (a recv answers with what came; MSG_WAITALL said once);
+;;;; Eden's rooms and the broadcast companions of ScarletNX.
 
 (in-package :sys.horizon.service)
 
-;; errno, Linux's numbering (ScarletNX's src/common/network/abi/errno.inc)
+;; errno, Linux's numbering (ScarletNX's src/common/network/abi/errno.inc), as the state's
 (defconstant bsd-enoent 2)
 (defconstant bsd-ebadf 9)
 (defconstant bsd-eagain 11)
+(defconstant bsd-enobufs 105)
+(defconstant bsd-efault 14)
 (defconstant bsd-einval 22)
 (defconstant bsd-emfile 24)
-(defconstant bsd-edom 33)
-(defconstant bsd-edestaddrreq 89)
-(defconstant bsd-eprotonosupport 93)
 (defconstant bsd-esocktnosupport 94)
 (defconstant bsd-eopnotsupp 95)
 (defconstant bsd-eafnosupport 97)
-(defconstant bsd-eaddrnotavail 99)
-(defconstant bsd-enetunreach 101)
-(defconstant bsd-enotconn 107)
-(defconstant bsd-econnrefused 111)
 (defconstant bsd-enoprotoopt 92)
 
 (defconstant bsd-af-inet 2)
@@ -85,67 +85,64 @@
 (defconstant bsd-sock-raw 3)
 (defconstant bsd-sock-seqpacket 5)
 (defconstant bsd-sock-flags #x30000000)            ; SOCK_NONBLOCK | SOCK_CLOEXEC
-(defconstant bsd-sock-nonblock #x20000000)
 (defconstant bsd-o-nonblock-nx #x800)              ; what the SDK and libnx send (Eden's NONBLOCK_NX)
 (defconstant bsd-o-nonblock #x4)                   ; FreeBSD's
 (defconstant bsd-sol-socket #xFFFF)
+(defconstant bsd-msg-peek #x2)                     ; abi/bsd_msgflag.inc
+(defconstant bsd-msg-waitall #x40)
+(defconstant bsd-msg-dontwait #x80)
+(defconstant bsd-fionbio #x8004667E)
+(defconstant bsd-fionread #x4004667F)
 (defconstant bsd-name-bsd-s #x733A647362)          ; "bsd:s", as sm reads it
 (defconstant bsd-max-fd 128)                       ; a session's descriptors (ScarletNX's BSD_MAX_FD)
 (defconstant bsd-slots 256)                        ; the descriptors of all sessions
-(defconstant bsd-first-port 49152)
+(defconstant bsd-chunk #x10000)                    ; the most bytes a call moves through the staging area
+(defconstant bsd-park-tag 3)                       ; the top byte of a parked call's word (nvdrv's 1, vi's 2)
+(defconstant bsd-park-word (ash bsd-park-tag 56))
+;; an option's answer of BSD-OPTION that is not the state's level and name
+(defconstant bsd-opt-none #xFFFFFFFF)              ; Horizon has no such option
+(defconstant bsd-opt-ignored #xFFFFFFFE)           ; Horizon takes it and does nothing
 
-;; a descriptor's slot: its session's object + 1 (0: free), its number, its socket
-(declaim (type (simple-array (unsigned-byte 32) (256)) *bsd-owner* *bsd-fd* *bsd-type* *bsd-proto* *bsd-port*
-               *bsd-peer-port* *bsd-addr4* *bsd-peer-addr4*)
-         (type (simple-array (unsigned-byte 8) (256)) *bsd-domain* *bsd-nonblock* *bsd-bound* *bsd-listen*
-               *bsd-peer*)
-         (type (simple-array (unsigned-byte 64) (256)) *bsd-addr6-lo* *bsd-addr6-hi* *bsd-peer6-lo*
-               *bsd-peer6-hi*)
-         (type (simple-array (unsigned-byte 64) (1024)) *bsd-timeo*)
-         (type (unsigned-byte 32) *bsd-next-port*))
+;; a descriptor's slot: its session's object + 1 (0: free), its number, the state's socket it names
+(declaim (type (simple-array (unsigned-byte 32) (256)) *bsd-owner* *bsd-fd* *bsd-sock*)
+         (type (unsigned-byte 32) *bsd-changes* *bsd-said*)
+         (type (unsigned-byte 64) *bsd-parked* *bsd-late*))
 (defparameter *bsd-owner* (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *bsd-fd* (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *bsd-type* (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *bsd-proto* (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *bsd-domain* (make-array 256 :element-type '(unsigned-byte 8) :initial-element 0))
-(defparameter *bsd-nonblock* (make-array 256 :element-type '(unsigned-byte 8) :initial-element 0))
-(defparameter *bsd-bound* (make-array 256 :element-type '(unsigned-byte 8) :initial-element 0))
-(defparameter *bsd-listen* (make-array 256 :element-type '(unsigned-byte 8) :initial-element 0))
-(defparameter *bsd-peer* (make-array 256 :element-type '(unsigned-byte 8) :initial-element 0))
-;; the ports as their two bytes come in the sockaddr (network order), the IPv4 addresses as their 4 bytes,
-;; little-endian, the IPv6 ones as 16 bytes in two words
-(defparameter *bsd-port* (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *bsd-peer-port* (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *bsd-addr4* (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *bsd-peer-addr4* (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *bsd-addr6-lo* (make-array 256 :element-type '(unsigned-byte 64) :initial-element 0))
-(defparameter *bsd-addr6-hi* (make-array 256 :element-type '(unsigned-byte 64) :initial-element 0))
-(defparameter *bsd-peer6-lo* (make-array 256 :element-type '(unsigned-byte 64) :initial-element 0))
-(defparameter *bsd-peer6-hi* (make-array 256 :element-type '(unsigned-byte 64) :initial-element 0))
-;; each slot's SO_RCVTIMEO (sec, usec) then SO_SNDTIMEO (sec, usec)
-(defparameter *bsd-timeo* (make-array 1024 :element-type '(unsigned-byte 64) :initial-element 0))
-(defparameter *bsd-next-port* bsd-first-port)
+(defparameter *bsd-sock* (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *bsd-changes* 0)         ; the state's changes when bsd last let its parked calls come again
+(defparameter *bsd-said* 0)
+(defparameter *bsd-parked* 0)          ; the calls that parked
+(defparameter *bsd-late* 0)            ; the parked calls whose time ran out
 
-;; the address that the last BSD-ADDR-IN read: its family, port, IPv4 address, IPv6 halves
-(declaim (type (unsigned-byte 32) *bsd-in-family* *bsd-in-port* *bsd-in-addr4*)
-         (type (unsigned-byte 64) *bsd-in-lo* *bsd-in-hi*))
-(defparameter *bsd-in-family* 0)
-(defparameter *bsd-in-port* 0)
-(defparameter *bsd-in-addr4* 0)
-(defparameter *bsd-in-lo* 0)
-(defparameter *bsd-in-hi* 0)
+(defun bsd-say-once (bit)
+  (declare (type (unsigned-byte 32) bit))
+  (if (logbitp bit *bsd-said*) nil (progn (setq *bsd-said* (logior *bsd-said* (ash 1 bit))) t)))
 
-;; bsd's part of SERVICES-RESET (hooks.lisp)
+;; bsd's part of SERVICES-RESET (hooks.lisp): the state's sockets closed, loopnet's rings let go
 (defun bsd-reset ()
   (dotimes (i bsd-slots) (setf (aref *bsd-owner* i) 0))
-  (setq *bsd-next-port* bsd-first-port)
+  (net-reset)
+  (loopnet-reset)
+  (setq *bsd-changes* 0 *bsd-said* 0 *bsd-parked* 0 *bsd-late* 0)
+  nil)
+
+(defun bsd-release (s)
+  "slot S let go; its socket closed when no other slot names it"
+  (declare (type (unsigned-byte 32) s))
+  (setf (aref *bsd-owner* s) 0)
+  (let ((shared nil))
+    (dotimes (i bsd-slots)
+      (when (and (/= (aref *bsd-owner* i) 0) (= (aref *bsd-sock* i) (aref *bsd-sock* s))) (setq shared t)))
+    (unless shared (net-close (aref *bsd-sock* s))))
   nil)
 
 ;; bsd's part of OBJ-FREED (hooks.lisp): a session's descriptors close with it
 (defun bsd-obj-freed (o)
   (declare (type (unsigned-byte 32) o))
   (dotimes (i bsd-slots)
-    (when (= (aref *bsd-owner* i) (+ o 1)) (setf (aref *bsd-owner* i) 0)))
+    (when (= (aref *bsd-owner* i) (+ o 1)) (bsd-release i)))
+  (bsd-wake)
   nil)
 
 ;;; ---- the descriptors ------------------------------------------------------------------------------
@@ -164,29 +161,44 @@
   (dotimes (fd bsd-max-fd bsd-max-fd)
     (when (= (bsd-slot self fd) bsd-slots) (return fd))))
 
-(defun bsd-new (self domain type proto nonblock)
-  "a socket in a new slot of session SELF -> its descriptor, or -EMFILE"
-  (declare (type (unsigned-byte 32) self domain type proto nonblock))
+(defun bsd-new (self id)
+  "the state's socket ID in a new descriptor of session SELF -> the descriptor, or -EMFILE (ID closed when no
+   other descriptor names it)"
+  (declare (type (unsigned-byte 32) self id))
   (let ((fd (bsd-free-fd self)) (s bsd-slots))
     (declare (type (unsigned-byte 32) fd s))
     (dotimes (i bsd-slots)
       (when (and (= s bsd-slots) (= (aref *bsd-owner* i) 0)) (setq s i)))
     (if (or (= fd bsd-max-fd) (= s bsd-slots))
-        (progn (ipc-say 1 "bsd: no free descriptor") (- bsd-emfile))
-        (progn (setf (aref *bsd-owner* s) (+ self 1) (aref *bsd-fd* s) fd (aref *bsd-domain* s) domain
-                     (aref *bsd-type* s) type (aref *bsd-proto* s) proto (aref *bsd-nonblock* s) nonblock
-                     (aref *bsd-bound* s) 0 (aref *bsd-listen* s) 0 (aref *bsd-peer* s) 0
-                     (aref *bsd-port* s) 0 (aref *bsd-addr4* s) 0 (aref *bsd-addr6-lo* s) 0
-                     (aref *bsd-addr6-hi* s) 0)
-               (dotimes (k 4) (setf (aref *bsd-timeo* (+ (* 4 s) k)) 0))
+        (let ((shared nil))
+          (dotimes (i bsd-slots) (when (and (/= (aref *bsd-owner* i) 0) (= (aref *bsd-sock* i) id)) (setq shared t)))
+          (unless shared (net-close id))
+          (ipc-say 1 "bsd: no free descriptor")
+          (- bsd-emfile))
+        (progn (setf (aref *bsd-owner* s) (+ self 1) (aref *bsd-fd* s) fd (aref *bsd-sock* s) id)
                fd))))
 
-;; a socket command's answer: R (a count, or -errno) into RET and BSD-ERRNO -> success
+(defun bsd-net (v)
+  "the state's answer V as bsd's: the count, or -errno"
+  (declare (type (unsigned-byte 32) v))
+  (if (= v +net-fail+) (- *net-error*) (min v #x7FFFFFFF)))
+
+(defun bsd-wake ()
+  "when the state changed since the last time: the parked calls of the other threads come again"
+  (unless (= *net-changes* *bsd-changes*)
+    (setq *bsd-changes* *net-changes*)
+    (do-parked-requests (slot w)
+      (when (and (= w bsd-park-word) (/= slot *thr-current*)) (request-resume slot))))
+  nil)
+
+;; a socket command's answer: R (a count, or -errno) into RET and BSD-ERRNO -> success; the parked calls woken
+;; when the state changed
 (defmacro bsd-reply (r ret err)
   (let ((v (gensym "R")))
     `(let ((,v ,r))
        (declare (type (signed-byte 32) ,v))
        (setq ,ret (if (< ,v 0) -1 ,v) ,err (if (< ,v 0) (- ,v) 0))
+       (bsd-wake)
        rc-ok)))
 
 ;; the same with a length: LEN into OUT-LEN with success, 0 with an error
@@ -197,110 +209,209 @@
        (setq ,out-len (if (< ,v 0) 0 ,len))
        (bsd-reply ,v ,ret ,err))))
 
+(defun bsd-wait (r id dontwait timeout)
+  "R, a call's answer on socket ID: when it would block (-EAGAIN) a blocking socket, and DONTWAIT is not set,
+   the request parks for TIMEOUT microseconds (0: no deadline) and comes again; once its time ran out, R"
+  (declare (type (signed-byte 32) r) (type (unsigned-byte 32) id) (type (unsigned-byte 64) timeout)
+           (type boolean dontwait))
+  (cond ((or (/= r (- bsd-eagain)) (= (net-nonblock id) 1) dontwait) r)
+        ((request-late-p) (setq *bsd-late* (+ *bsd-late* 1)) r)
+        (t (setq *bsd-parked* (+ *bsd-parked* 1))
+           (request-park bsd-park-word timeout)
+           r)))
+
 ;;; ---- addresses ------------------------------------------------------------------------------------
 
+(defun bsd-be (a n)
+  "the N bytes at A as a number in the network's order"
+  (declare (type (unsigned-byte 64) a) (type (unsigned-byte 32) n))
+  (let ((v 0))
+    (declare (type (unsigned-byte 64) v))
+    (dotimes (i n) (setq v (logior (ash v 8) (wr8 (+ a i)))))
+    v))
+
+(defun bsd-put-be (a n v)
+  "V as N bytes at A, in the network's order"
+  (declare (type (unsigned-byte 64) a v) (type (unsigned-byte 32) n))
+  (dotimes (i n) (ww8 (+ a i) (ldb (byte 8 (* 8 (- n 1 i))) v)))
+  nil)
+
 (defun bsd-addr-in (a n)
-  "the guest's sockaddr at A of N bytes into *BSD-IN-...* -> 0, or -errno"
+  "the guest's sockaddr at A of N bytes as the state's call's address -> 0, or -errno"
   (declare (type (unsigned-byte 64) a n))
-  (setq *bsd-in-family* 0 *bsd-in-port* 0 *bsd-in-addr4* 0 *bsd-in-lo* 0 *bsd-in-hi* 0)
+  (net-addr-none)
   (if (or (= a 0) (< n 8))
       (- bsd-einval)
-      (let ((fam (wr8 (+ a 1))))
-        (declare (type (unsigned-byte 32) fam))
-        (when (= fam 0) (setq fam bsd-af-inet))
-        (setq *bsd-in-port* (logior (wr8 (+ a 2)) (ash (wr8 (+ a 3)) 8)))
-        (cond ((= fam bsd-af-inet)
-               (setq *bsd-in-family* bsd-af-inet *bsd-in-addr4* (wr32 (+ a 4)))
-               0)
+      (let ((fam (wr8 (+ a 1))) (port (bsd-be (+ a 2) 2)))
+        (declare (type (unsigned-byte 32) fam port))
+        (cond ((or (= fam 0) (= fam bsd-af-inet)) (net-addr-v4 (bsd-be (+ a 4) 4) port) 0)
               ((and (= fam bsd-af-inet6) (>= n 24))
-               (setq *bsd-in-family* bsd-af-inet6 *bsd-in-lo* (wr64 (+ a 8)) *bsd-in-hi* (wr64 (+ a 16)))
+               (net-addr-v6 (bsd-be (+ a 8) 8) (bsd-be (+ a 16) 8) port (bsd-be (+ a 4) 4)
+                            (if (>= n 28) (wr32 (+ a 24)) 0))
                0)
               (t (- bsd-eafnosupport))))))
 
-(defun bsd-in-loopback-p ()
-  "the address read is loopback: 127.x.x.x or ::1"
-  (if (= *bsd-in-family* bsd-af-inet)
-      (= (logand *bsd-in-addr4* #xFF) 127)
-      (and (= *bsd-in-lo* 0) (= *bsd-in-hi* #x0100000000000000))))
-
-(defun bsd-in-any-p ()
-  (if (= *bsd-in-family* bsd-af-inet)
-      (= *bsd-in-addr4* 0)
-      (and (= *bsd-in-lo* 0) (= *bsd-in-hi* 0))))
-
-(defun bsd-addr-out (s peer dst cap)
-  "slot S's address (its peer's when PEER is 1) as the guest's sockaddr, what fits of it into DST of CAP
-   bytes -> the length written"
-  (declare (type (unsigned-byte 32) s peer) (type (unsigned-byte 64) dst cap))
-  (let* ((v6 (= (aref *bsd-domain* s) bsd-af-inet6))
-         (n (if v6 28 16))
-         (port (if (= peer 1) (aref *bsd-peer-port* s) (aref *bsd-port* s)))
-         (a4 (if (= peer 1) (aref *bsd-peer-addr4* s) (aref *bsd-addr4* s)))
-         (lo (if (= peer 1) (aref *bsd-peer6-lo* s) (aref *bsd-addr6-lo* s)))
-         (hi (if (= peer 1) (aref *bsd-peer6-hi* s) (aref *bsd-addr6-hi* s))))
-    (declare (type (unsigned-byte 32) n port a4) (type (unsigned-byte 64) lo hi))
-    (when (< cap n) (setq n cap))
-    (when (= dst 0) (setq n 0))
-    (dotimes (i n)
-      (ww8 (+ dst i)
-           (cond ((= i 0) (if v6 28 16))
-                 ((= i 1) (aref *bsd-domain* s))
-                 ((< i 4) (ldb (byte 8 (* 8 (- i 2))) port))
-                 (v6 (cond ((< i 8) 0)                                    ; the flow info
-                           ((< i 16) (ldb (byte 8 (* 8 (- i 8))) lo))
-                           ((< i 24) (ldb (byte 8 (* 8 (- i 16))) hi))
-                           (t 0)))                                        ; the scope
-                 ((< i 8) (ldb (byte 8 (* 8 (- i 4))) a4))
-                 (t 0))))
+(defun bsd-addr-out (dst cap)
+  "the state's call's address as the guest's sockaddr, what fits of it into DST of CAP bytes -> the length
+   written"
+  (declare (type (unsigned-byte 64) dst cap))
+  (let* ((v6 (= *net-family* +net-inet6+)) (full (if v6 28 16)) (n (if (= dst 0) 0 (min full cap))))
+    (declare (type (unsigned-byte 64) full n))
+    (when (> n 0)
+      (let* ((top *stage-top*) (b (stage-alloc 28)))
+        (declare (type (unsigned-byte 32) top b))
+        (dotimes (i 28) (mem-write 8 (+ b i) 0))
+        (mem-write 8 b full)
+        (mem-write 8 (+ b 1) (if v6 bsd-af-inet6 bsd-af-inet))
+        (mem-write 8 (+ b 2) (ldb (byte 8 8) *net-port*))
+        (mem-write 8 (+ b 3) (ldb (byte 8 0) *net-port*))
+        (if v6
+            (progn (dotimes (i 4) (mem-write 8 (+ b 4 i) (ldb (byte 8 (* 8 (- 3 i))) *net-flow*)))
+                   (dotimes (i 8) (mem-write 8 (+ b 8 i) (ldb (byte 8 (* 8 (- 7 i))) *net-a6-hi*)))
+                   (dotimes (i 8) (mem-write 8 (+ b 16 i) (ldb (byte 8 (* 8 (- 7 i))) *net-a6-lo*)))
+                   (dotimes (i 4) (mem-write 8 (+ b 24 i) (ldb (byte 8 (* 8 i)) *net-scope*))))
+            (dotimes (i 4) (mem-write 8 (+ b 4 i) (ldb (byte 8 (* 8 (- 3 i))) *net-a4*))))
+        (dotimes (i n) (ww8 (+ dst i) (mem-read 8 (+ b i))))
+        (setq *stage-top* top)))
     n))
 
-(defun bsd-port-word (p)
-  "the port P as its two bytes come in a sockaddr, read little-endian"
-  (declare (type (unsigned-byte 32) p))
-  (logior (ldb (byte 8 8) p) (ash (ldb (byte 8 0) p) 8)))
+;;; ---- the bytes: the guest's buffers are in the wide space, the state's in the staging area ---------
 
-(defun bsd-own-port ()
-  "a port of the kit's own, from 49152 -> its word"
-  (let ((p *bsd-next-port*))
-    (declare (type (unsigned-byte 32) p))
-    (setq *bsd-next-port* (if (>= p 65535) bsd-first-port (+ p 1)))
-    (bsd-port-word p)))
+(defun bsd-to-flat (flat a n)
+  "N bytes of the guest at A to the staging area at FLAT"
+  (declare (type (unsigned-byte 32) flat n) (type (unsigned-byte 64) a))
+  (let ((i 0))
+    (declare (type (unsigned-byte 32) i))
+    (loop while (<= (+ i 8) n) do (mem-write 64 (+ flat i) (wr64 (+ a i)) :le) (setq i (+ i 8)))
+    (loop while (< i n) do (mem-write 8 (+ flat i) (wr8 (+ a i))) (setq i (+ i 1))))
+  nil)
+
+(defun bsd-from-flat (a flat n)
+  "N bytes of the staging area at FLAT to the guest at A"
+  (declare (type (unsigned-byte 32) flat n) (type (unsigned-byte 64) a))
+  (let ((i 0))
+    (declare (type (unsigned-byte 32) i))
+    (loop while (<= (+ i 8) n) do (ww64 (+ a i) (mem-read 64 (+ flat i) :le)) (setq i (+ i 8)))
+    (loop while (< i n) do (ww8 (+ a i) (mem-read 8 (+ flat i))) (setq i (+ i 1))))
+  nil)
+
+(declaim (type (unsigned-byte 64) *bsd-addr-len*))
+(defparameter *bsd-addr-len* 0)        ; the length of the address a RecvFrom or an Accept wrote
+
+(defun bsd-send (s msg size flags a n)
+  "Send (A 0), SendTo or Write of the SIZE bytes at MSG on slot S -> the count, or -errno; a send that would
+   block a blocking socket waits (SO_SNDTIMEO)"
+  (declare (type (unsigned-byte 32) s flags) (type (unsigned-byte 64) msg size a n))
+  (let ((id (aref *bsd-sock* s)) (r (if (= a 0) 0 (bsd-addr-in a n))))
+    (declare (type (unsigned-byte 32) id) (type (signed-byte 32) r))
+    (when (= r 0)
+      (let* ((top *stage-top*) (m (wrap 32 (min size bsd-chunk))) (flat (stage-alloc bsd-chunk)))
+        (declare (type (unsigned-byte 32) top m flat))
+        (if (= flat 0)
+            (setq r (- bsd-enobufs))
+            (progn
+              (bsd-to-flat flat msg m)
+              ;; a datagram longer than the chunk keeps its size: the state refuses it (EMSGSIZE, past 65507
+              ;; bytes) before a byte moves
+              (setq r (bsd-net (net-send id flat (if (= (net-type id) +net-stream+) m (wrap 32 (min size #xFFFFFFFF)))
+                                         0 (if (= a 0) 0 1))))))
+        (setq *stage-top* top)))
+    (bsd-wait r id (logbitp 7 flags) (net-sndtimeo id))))
+
+(defun bsd-recv (s msg size flags a cap)
+  "Recv, RecvFrom (the sender to A of CAP bytes, A 0: none) or Read into the SIZE bytes at MSG on slot S -> the
+   count, or -errno; one that would block a blocking socket waits (SO_RCVTIMEO). *BSD-ADDR-LEN* the sender's
+   length"
+  (declare (type (unsigned-byte 32) s flags) (type (unsigned-byte 64) msg size a cap))
+  (setq *bsd-addr-len* 0)
+  (when (and (logbitp 6 flags) (bsd-say-once 0))
+    (ipc-say 1 "bsd: MSG_WAITALL: a recv answers with what came"))
+  (let* ((id (aref *bsd-sock* s)) (top *stage-top*) (m (wrap 32 (min size bsd-chunk))) (flat (stage-alloc bsd-chunk))
+         (v (if (= flat 0) +net-fail+ (net-recv id flat m (if (logbitp 1 flags) +net-msg-peek+ 0))))
+         (r (if (= flat 0) (- bsd-enobufs) (bsd-net v))))
+    (declare (type (unsigned-byte 32) id top m flat v) (type (signed-byte 32) r))
+    (when (>= r 0)
+      (bsd-from-flat msg flat (wrap 32 r))
+      (unless (or (= a 0) (= (net-type id) +net-stream+)) (setq *bsd-addr-len* (bsd-addr-out a cap))))
+    (setq *stage-top* top)
+    (bsd-wait r id (logbitp 7 flags) (net-rcvtimeo id))))
 
 ;;; ---- the options ----------------------------------------------------------------------------------
 
-;; V is one of the constants KS
-(defmacro bsd-one-of (v &rest ks)
-  `(or ,@(mapcar (lambda (k) `(= ,v ,k)) ks)))
+;; (bsd-opt-table (level slevel) (name sname)... ...): Horizon's levels and options (ScarletNX's
+;; abi/bsd_sockopt.inc) to the state's (Linux's), :ignored for one it takes and does nothing with
+(defmacro bsd-opt-table (&rest levels)
+  `(cond
+     ,@(mapcar (lambda (l)
+                 `((= level ,(first (first l)))
+                   (cond ,@(mapcar (lambda (o)
+                                     `((= name ,(first o))
+                                       ,(if (eq (second o) :ignored)
+                                            'bsd-opt-ignored
+                                            (logior (ash (second (first l)) 16) (second o)))))
+                                   (rest l))
+                         (t bsd-opt-none))))
+               levels)
+     (t bsd-opt-none)))
 
 (defun bsd-option (level name)
-  "Horizon's option NAME of LEVEL (abi/bsd_sockopt.inc): 1 one the stack sets, 2 one it accepts and
-   ignores, 0 one Horizon does not have"
+  "Horizon's option NAME of LEVEL as the state's: its level (high half) and name, BSD-OPT-IGNORED or
+   BSD-OPT-NONE"
   (declare (type (unsigned-byte 32) level name))
-  (cond ((= level bsd-sol-socket)
-         (cond ((bsd-one-of name #x1 #x2 #x4 #x8 #x10 #x20 #x80 #x100 #x200 #x800 #x1001 #x1002 #x1003
-                            #x1004 #x1005 #x1006 #x1007 #x1008 #x1016)
-                1)
-               ((bsd-one-of name #x40 #x400 #x1000 #x4000 #x8000 #x10000 #x10001) 2)
-               (t 0)))
-        ((= level 0) (if (bsd-one-of name 2 3 4 9 10 11 12 13) 1 0))                  ; IP
-        ((= level 6) (cond ((bsd-one-of name #x1 #x2 #x100 #x200 #x400) 1)            ; TCP
-                           ((bsd-one-of name #x4 #x8) 2)
-                           (t 0)))
-        ((= level 41) (if (bsd-one-of name 4 9 10 11 12 13 27) 1 0))                   ; IPV6
-        (t 0)))
+  (bsd-opt-table
+   ((#xFFFF 1) (#x1 1) (#x2 30) (#x4 2) (#x8 9) (#x10 5) (#x20 6) (#x80 13) (#x100 10) (#x200 15) (#x800 #x7F00)
+    (#x1001 7) (#x1002 8) (#x1003 19) (#x1004 18) (#x1005 21) (#x1006 20) (#x1007 4) (#x1008 3) (#x1016 38)
+    (#x40 :ignored) (#x400 :ignored) (#x1000 :ignored) (#x4000 :ignored) (#x8000 :ignored) (#x10000 :ignored)
+    (#x10001 :ignored))
+   ((0 0) (2 3) (3 1) (4 2) (9 32) (10 33) (11 34) (12 35) (13 36))
+   ((6 6) (#x1 1) (#x2 2) (#x100 4) (#x200 5) (#x400 6) (#x4 :ignored) (#x8 :ignored))
+   ((41 41) (4 16) (9 17) (10 18) (11 19) (12 20) (13 21) (27 26))))
 
-(defun bsd-set-timeout (s at a n)
-  "SO_RCVTIMEO (AT 0) or SO_SNDTIMEO (AT 2) of slot S from the guest's timeval at A of N bytes -> 0, or
-   -errno"
-  (declare (type (unsigned-byte 32) s at) (type (unsigned-byte 64) a n))
-  (let ((sec (if (and (/= a 0) (>= n 8)) (wr64 a) 0))
-        (usec (if (and (/= a 0) (>= n 16)) (wr64 (+ a 8)) 0)))
-    (declare (type (unsigned-byte 64) sec usec))
-    (cond ((and (>= n 16) (logbitp 63 sec)) (- bsd-edom))   ; bsd.c: FreeBSD's sosetopt, a time before zero
-          ((< n 16) (- bsd-einval))                         ; net.c: shorter than a timeval
-          ((>= usec 1000000) (- bsd-edom))                  ; net.c: a tv_usec out of range (negative too)
-          (t (setf (aref *bsd-timeo* (+ (* 4 s) at)) sec (aref *bsd-timeo* (+ (* 4 s) at 1)) usec)
-             0))))
+(defun bsd-set-option (s level name a n)
+  "SetSockOpt of slot S -> 0, or -errno"
+  (declare (type (unsigned-byte 32) s level name) (type (unsigned-byte 64) a n))
+  (let* ((id (aref *bsd-sock* s)) (o (bsd-option level name)) (l (ash o -16)) (nm (logand o #xFFFF))
+         (k (if (>= o bsd-opt-ignored) +net-opt-unknown+ (net-opt-kind l nm))))
+    (declare (type (unsigned-byte 32) id o l nm k))
+    (cond ((= o bsd-opt-none)
+           (when (ipc-say-once (logior #xB5D00000 (logand name #xFFFF)))
+             (ipc-say 1 "bsd: SetSockOpt of an option Horizon does not have, level 0x" (hex level 8) " name 0x"
+                      (hex name 8) ": not set, and the program is told it is"))
+           0)
+          ((= o bsd-opt-ignored) 0)
+          ((or (= k +net-opt-rcvtimeo+) (= k +net-opt-sndtimeo+))
+           (let ((r (net-timeval (wrap 32 (min n 16)) 16 (if (>= n 8) (sext 64 (wr64 a)) 0)
+                                 (if (>= n 16) (sext 64 (wr64 (+ a 8))) 0))))
+             (declare (type (unsigned-byte 32) r))
+             (bsd-net (if (= r +net-fail+) r (net-set-timeo id nm *net-opt-usec*)))))
+          ((= k +net-opt-linger+)
+           (if (< n 8) (- bsd-einval) (bsd-net (net-set-linger id (wr32 a) (wr32 (+ a 4))))))
+          ((= k +net-opt-mreq+) (if (< n 8) (- bsd-einval) (bsd-net (net-setopt id l nm (bsd-be a 4)))))
+          ((= k +net-opt-mreq6+) (if (< n 20) (- bsd-einval) (bsd-net (net-setopt id l nm 0))))
+          ((< n 4) (- bsd-einval))
+          ((= k +net-opt-addr4+) (bsd-net (net-setopt id l nm (bsd-be a 4))))
+          (t (bsd-net (net-setopt id l nm (wr32 a)))))))
+
+(defun bsd-get-option (s level name dst cap)
+  "GetSockOpt of slot S into DST of CAP bytes -> the length, or -errno"
+  (declare (type (unsigned-byte 32) s level name) (type (unsigned-byte 64) dst cap))
+  (let* ((id (aref *bsd-sock* s)) (o (bsd-option level name)) (l (ash o -16)) (nm (logand o #xFFFF))
+         (k (if (>= o bsd-opt-ignored) +net-opt-int+ (net-opt-kind l nm)))
+         (r (if (>= o bsd-opt-ignored) (progn (setq *net-opt-value* 0) 0) (net-getopt id l nm)))
+         (len (cond ((or (= k +net-opt-rcvtimeo+) (= k +net-opt-sndtimeo+)) 16) ((= k +net-opt-linger+) 8) (t 4))))
+    (declare (type (unsigned-byte 32) id o l nm k r len))
+    (cond ((= o bsd-opt-none) (- bsd-enoprotoopt))
+          ((= r +net-fail+) (bsd-net r))
+          (t (when (/= dst 0)
+               (dotimes (i (min len cap))
+                 (ww8 (+ dst i)
+                      (cond ((= len 16)
+                             (ldb (byte 8 (* 8 (mod i 8)))
+                                  (if (< i 8) (floor *net-opt-usec* 1000000) (mod *net-opt-usec* 1000000))))
+                            ((= len 8) (ldb (byte 8 (* 8 (mod i 4))) (if (< i 4) *net-opt-value* (net-linger-secs id))))
+                            ((= k +net-opt-addr4+) (ldb (byte 8 (* 8 (- 3 i))) *net-opt-value*))
+                            (t (ldb (byte 8 (* 8 i)) *net-opt-value*))))))
+             len))))
 
 ;;; ---- the commands ---------------------------------------------------------------------------------
 
@@ -318,110 +429,178 @@
            (- bsd-einval))
           ((or (= ty 4) (= ty bsd-sock-seqpacket)) (- bsd-esocktnosupport))
           ((or (< ty bsd-sock-stream) (> ty bsd-sock-raw)) (- bsd-einval))
-          ((and (= ty bsd-sock-stream) (/= proto 0) (/= proto 6)) (- bsd-eprotonosupport))
-          ((and (= ty bsd-sock-dgram) (/= proto 0) (/= proto 17)) (- bsd-eprotonosupport))
-          (t (bsd-new self (wrap 32 domain) ty (wrap 32 proto)
-                      (if (logbitp 29 (wrap 32 type)) 1 0))))))
+          (t (let ((id (net-open (if (= domain bsd-af-inet6) +net-inet6+ +net-inet+) ty (wrap 32 proto))))
+               (declare (type (unsigned-byte 32) id))
+               (if (= id +net-fail+)
+                   (bsd-net id)
+                   (progn (net-set-nonblock id (if (logbitp 29 (wrap 32 type)) 1 0))
+                          (bsd-new self id))))))))
 
-(defun bsd-bind (s a n)
-  "Bind of slot S to the sockaddr at A of N bytes -> 0, or -errno"
-  (declare (type (unsigned-byte 32) s) (type (unsigned-byte 64) a n))
-  (let ((r (bsd-addr-in a n)))
-    (declare (type (signed-byte 32) r))
-    (cond ((< r 0) r)
-          ((/= *bsd-in-family* (aref *bsd-domain* s)) (- bsd-eafnosupport))
-          ((= (aref *bsd-bound* s) 1) (- bsd-einval))
-          ((not (or (bsd-in-any-p) (bsd-in-loopback-p))) (- bsd-eaddrnotavail))
-          (t (setf (aref *bsd-bound* s) 1
-                   (aref *bsd-port* s) (if (= *bsd-in-port* 0) (bsd-own-port) *bsd-in-port*)
-                   (aref *bsd-addr4* s) *bsd-in-addr4* (aref *bsd-addr6-lo* s) *bsd-in-lo*
-                   (aref *bsd-addr6-hi* s) *bsd-in-hi*)
-             0))))
-
-(defun bsd-connect (s a n)
-  "Connect of slot S to the sockaddr at A of N bytes -> 0, or -errno"
-  (declare (type (unsigned-byte 32) s) (type (unsigned-byte 64) a n))
-  (let ((r (bsd-addr-in a n)))
-    (declare (type (signed-byte 32) r))
-    (cond ((< r 0) r)
-          ((/= *bsd-in-family* (aref *bsd-domain* s)) (- bsd-eafnosupport))
-          ((not (bsd-in-loopback-p)) (- bsd-enetunreach))     ; offline: only loopback is reachable
-          ((/= (aref *bsd-type* s) bsd-sock-dgram) (- bsd-econnrefused))
-          (t (when (= (aref *bsd-bound* s) 0)
-               (setf (aref *bsd-bound* s) 1 (aref *bsd-port* s) (bsd-own-port)))
-             (setf (aref *bsd-peer* s) 1 (aref *bsd-peer-port* s) *bsd-in-port*
-                   (aref *bsd-peer-addr4* s) *bsd-in-addr4* (aref *bsd-peer6-lo* s) *bsd-in-lo*
-                   (aref *bsd-peer6-hi* s) *bsd-in-hi*)
-             0))))
-
-(defun bsd-send (s size a n)
-  "Send (A 0), SendTo or Write of SIZE bytes on slot S -> the count, or -errno"
-  (declare (type (unsigned-byte 32) s) (type (unsigned-byte 64) size a n))
-  (cond ((/= (aref *bsd-type* s) bsd-sock-dgram)
-         (if (= (aref *bsd-peer* s) 0) (- bsd-enotconn) (- bsd-econnrefused)))
-        ((/= a 0)
-         (let ((r (bsd-addr-in a n)))
-           (declare (type (signed-byte 32) r))
-           (cond ((< r 0) r)
-                 ((bsd-in-loopback-p) (min size #x7FFFFFFF))
-                 (t (- bsd-enetunreach)))))
-        ((= (aref *bsd-peer* s) 0) (- bsd-edestaddrreq))
-        (t (min size #x7FFFFFFF))))
-
-(defun bsd-recv (s)
-  "Recv, RecvFrom or Read on slot S: nothing comes -> -errno"
-  (declare (type (unsigned-byte 32) s))
-  (if (and (= (aref *bsd-type* s) bsd-sock-stream) (= (aref *bsd-peer* s) 0))
-      (- bsd-enotconn)
-      (- bsd-eagain)))
-
-(defun bsd-set-option (s level name a n)
-  "SetSockOpt of slot S -> 0, or -errno"
-  (declare (type (unsigned-byte 32) s level name) (type (unsigned-byte 64) a n))
-  (let ((k (bsd-option level name)))
-    (declare (type (unsigned-byte 32) k))
-    (cond ((= k 0)
-           (when (ipc-say-once (logior #xB5D00000 (logand name #xFFFF)))
-             (ipc-say 1 "bsd: SetSockOpt of an option Horizon does not have, level 0x" (hex level 8) " name 0x"
-                      (hex name 8) ": not set, and the program is told it is"))
-           0)
-          ((= k 2) 0)
-          ((and (= level bsd-sol-socket) (= name #x1006)) (bsd-set-timeout s 0 a n))
-          ((and (= level bsd-sol-socket) (= name #x1005)) (bsd-set-timeout s 2 a n))
-          ((< n 4) (- bsd-einval))
-          (t 0))))
-
-(defun bsd-get-option (s level name dst cap)
-  "GetSockOpt of slot S into DST of CAP bytes -> the length, or -errno"
-  (declare (type (unsigned-byte 32) s level name) (type (unsigned-byte 64) dst cap))
-  (let ((k (bsd-option level name)) (len 4) (v 0))
-    (declare (type (unsigned-byte 32) k len) (type (unsigned-byte 64) v))
-    (if (= k 0)
-        (- bsd-enoprotoopt)
-        (progn
-          (when (= level bsd-sol-socket)
-            (cond ((or (= name #x1006) (= name #x1005)) (setq len 16))
-                  ((= name #x1008) (setq v (aref *bsd-type* s)))
-                  ((= name #x1016) (setq v (aref *bsd-proto* s)))
-                  ((= name #x2) (setq v (aref *bsd-listen* s)))))
-          (when (/= dst 0)
-            (dotimes (i (min len cap))
-              (ww8 (+ dst i)
-                   (if (= len 16)
-                       (ldb (byte 8 (* 8 (mod i 8)))
-                            (aref *bsd-timeo* (+ (* 4 s) (if (= name #x1006) 0 2) (floor i 8))))
-                       (ldb (byte 8 (* 8 i)) v)))))
-          len))))
+(defun bsd-accept (self s dst cap)
+  "Accept on slot S, the peer to DST of CAP bytes -> the new descriptor, or -errno; one that would block a
+   blocking listener waits (SO_RCVTIMEO)"
+  (declare (type (unsigned-byte 32) self s) (type (unsigned-byte 64) dst cap))
+  (setq *bsd-addr-len* 0)
+  (let* ((id (aref *bsd-sock* s)) (e (net-accept id)))
+    (declare (type (unsigned-byte 32) id e))
+    (if (= e +net-fail+)
+        (bsd-wait (bsd-net e) id nil (net-rcvtimeo id))
+        (let ((fd (progn (net-set-nonblock e (net-nonblock id))       ; FreeBSD's: O_NONBLOCK taken
+                         (setq *bsd-addr-len* (bsd-addr-out dst cap))
+                         (bsd-new self e))))
+          (declare (type (signed-byte 32) fd))
+          (when (< fd 0) (setq *bsd-addr-len* 0))
+          fd))))
 
 (defun bsd-fcntl (s cmd arg)
   "Fcntl of slot S -> its value, or -errno"
   (declare (type (unsigned-byte 32) s) (type (signed-byte 32) cmd arg))
-  (cond ((= cmd 3) (if (= (aref *bsd-nonblock* s) 1) bsd-o-nonblock-nx 0))                     ; F_GETFL
-        ((= cmd 4) (setf (aref *bsd-nonblock* s)                                                ; F_SETFL
-                         (if (/= (logand (wrap 32 arg) (logior bsd-o-nonblock-nx bsd-o-nonblock)) 0) 1 0))
-         0)
-        ((or (= cmd 1) (= cmd 2)) 0)                                                           ; F_GETFD, F_SETFD
-        (t (- bsd-einval))))
+  (let ((id (aref *bsd-sock* s)))
+    (declare (type (unsigned-byte 32) id))
+    (cond ((= cmd 3) (if (= (net-nonblock id) 1) bsd-o-nonblock-nx 0))                         ; F_GETFL
+          ((= cmd 4) (net-set-nonblock id (if (/= (logand (wrap 32 arg) (logior bsd-o-nonblock-nx bsd-o-nonblock)) 0)
+                                              1 0)))                                          ; F_SETFL
+          ((or (= cmd 1) (= cmd 2)) 0)                                                         ; F_GETFD, F_SETFD
+          (t (- bsd-einval)))))
+
+(defun bsd-ioctl (s request ia is oa os)
+  "Ioctl of slot S: FIONBIO from the first in buffer (or out), FIONREAD to the first out buffer (or in) -> 0, or
+   -errno"
+  (declare (type (unsigned-byte 32) s request) (type (unsigned-byte 64) ia is oa os))
+  (let ((id (aref *bsd-sock* s)))
+    (declare (type (unsigned-byte 32) id))
+    (cond ((= request bsd-fionbio)
+           (let ((src (if (/= ia 0) ia oa)) (size (if (/= ia 0) is os)))
+             (declare (type (unsigned-byte 64) src size))
+             (if (and (/= src 0) (>= size 4)) (net-set-nonblock id (if (= (wr32 src) 0) 0 1)) (- bsd-efault))))
+          ((= request bsd-fionread)
+           (let ((v (net-pending id)))
+             (declare (type (unsigned-byte 32) v))
+             (cond ((= v +net-fail+) (bsd-net v))
+                   ((and (/= oa 0) (>= os 4)) (ww32 oa v) 0)
+                   ((and (/= ia 0) (>= is 4)) (ww32 ia v) 0)          ; an inout buffer
+                   (t 0))))
+          (t (when (ipc-say-once (logior #xB5E00000 (logand request #xFFFF)))
+               (ipc-say 1 "bsd: Ioctl 0x" (hex request 8) " is not implemented: EINVAL"))
+             (- bsd-einval)))))
+
+;;; ---- Poll and Select ------------------------------------------------------------------------------
+
+(defun bsd-poll-in (e)
+  "FreeBSD's poll bits E (abi/bsd_poll.inc) as the state's: IN with RDNORM, PRI with RDBAND"
+  (declare (type (unsigned-byte 32) e))
+  (logior (if (/= (logand e #x41) 0) +net-pollin+ 0) (if (/= (logand e #x82) 0) +net-pollpri+ 0)
+          (if (/= (logand e #x104) 0) +net-pollout+ 0)))
+
+(defun bsd-poll-out (got want)
+  "the state's bits GOT as FreeBSD's, for an entry that asked for WANT"
+  (declare (type (unsigned-byte 32) got want))
+  (logior (if (logbitp 0 got) (logand want #x41) 0) (if (logbitp 1 got) (logand want #x82) 0)
+          (if (logbitp 2 got) (logand want #x104) 0)
+          (logand got (logior +net-pollerr+ +net-pollhup+ +net-pollnval+))))
+
+(defun bsd-poll-wait (n timeout)
+  "a Poll or Select with N ready: when none is, and TIMEOUT (microseconds; #xFFFFFFFFFFFFFFFF: none) is not 0,
+   the request parks for it -> N"
+  (declare (type (signed-byte 32) n) (type (unsigned-byte 64) timeout))
+  (cond ((or (/= n 0) (= timeout 0)) n)
+        ((request-late-p) (setq *bsd-late* (+ *bsd-late* 1)) n)
+        (t (setq *bsd-parked* (+ *bsd-parked* 1))
+           (request-park bsd-park-word (if (= timeout #xFFFFFFFFFFFFFFFF) 0 timeout))
+           n)))
+
+(defun bsd-poll (self nfds timeout ia is oa os)
+  "Poll of NFDS pollfds (8 bytes each: fd, events, revents) at IA into OA, TIMEOUT ms (negative: none) -> the
+   count with events, or -errno. A negative fd is left out (POSIX); one not open is NVAL, and the call does
+   not wait"
+  (declare (type (unsigned-byte 32) self) (type (signed-byte 32) nfds timeout) (type (unsigned-byte 64) ia is oa os))
+  (if (or (< nfds 0) (> nfds +net-poll-most+) (= ia 0) (< is (* 8 nfds)) (and (/= oa 0) (< os (* 8 nfds))))
+      (- bsd-einval)
+      (let ((n 0) (bad 0))
+        (declare (type (signed-byte 32) n bad))
+        (net-poll-clear)
+        (dotimes (i nfds)
+          (let* ((fd (sext 32 (wr32 (+ ia (* 8 i))))) (s (bsd-slot self fd)))
+            (declare (type (signed-byte 32) fd) (type (unsigned-byte 32) s))
+            (net-poll-add (if (= s bsd-slots) +net-sockets+ (aref *bsd-sock* s))
+                          (bsd-poll-in (logand (wr32 (+ ia (* 8 i) 4)) #xFFFF)))))
+        (net-poll)
+        (dotimes (i nfds)
+          (let* ((fd (sext 32 (wr32 (+ ia (* 8 i))))) (want (logand (wr32 (+ ia (* 8 i) 4)) #xFFFF))
+                 (rev (cond ((< fd 0) 0)
+                            ((= (aref *net-poll-id* i) +net-sockets+) (setq bad 1) +net-pollnval+)
+                            (t (bsd-poll-out (aref *net-poll-got* i) want)))))
+            (declare (type (signed-byte 32) fd) (type (unsigned-byte 32) want rev))
+            (unless (= rev 0) (setq n (+ n 1)))
+            (when (/= oa 0)
+              (ww32 (+ oa (* 8 i)) (wrap 32 fd))
+              (ww32 (+ oa (* 8 i) 4) (logior want (ash rev 16))))))
+        (bsd-poll-wait n (cond ((/= bad 0) 0) ((< timeout 0) #xFFFFFFFFFFFFFFFF) (t (* 1000 timeout)))))))
+
+(defun bsd-select (self nfds tv ins outs)
+  "Select of NFDS descriptors: the three sets in at INS (read, write, error: address and size, 6 words), out at
+   OUTS, the timeval at TV (sec, usec, is_null) -> the count of bits set, or -errno"
+  (declare (type (unsigned-byte 32) self) (type (signed-byte 32) nfds) (type (unsigned-byte 64) tv)
+           (type (simple-array (unsigned-byte 64) (6)) ins outs))
+  (if (or (< nfds 0) (> nfds bsd-max-fd))
+      (- bsd-einval)
+      (let ((r 0))
+        (declare (type (signed-byte 32) r))
+        (net-poll-clear)
+        (dotimes (fd nfds)
+          (let ((ev 0))
+            (declare (type (unsigned-byte 32) ev))
+            (dotimes (k 3)
+              (let ((a (aref ins (* 2 k))) (size (aref ins (+ 1 (* 2 k)))))
+                (declare (type (unsigned-byte 64) a size))
+                (when (and (/= a 0) (< (ash fd -3) size) (logbitp (logand fd 7) (wr8 (+ a (ash fd -3)))))
+                  (setq ev (logior ev (cond ((= k 0) +net-pollin+) ((= k 1) +net-pollout+) (t +net-pollpri+)))))))
+            (unless (= ev 0)
+              (let ((s (bsd-slot self fd)))
+                (declare (type (unsigned-byte 32) s))
+                (if (= s bsd-slots)
+                    (setq r (- bsd-ebadf))
+                    (net-poll-add (aref *bsd-sock* s) ev))))))
+        (if (< r 0)
+            r
+            (let ((n 0) (k 0))
+              (declare (type (signed-byte 32) n) (type (unsigned-byte 32) k))
+              (net-poll)
+              (dotimes (j 3)
+                (let ((a (aref outs (* 2 j))) (size (aref outs (+ 1 (* 2 j)))))
+                  (declare (type (unsigned-byte 64) a size))
+                  (when (/= a 0) (dotimes (i size) (ww8 (+ a i) 0)))))
+              ;; the entries were added in descriptor order: walk the descriptors again to name them
+              (dotimes (fd nfds)
+                (let ((ev 0))
+                  (declare (type (unsigned-byte 32) ev))
+                  (dotimes (j 3)
+                    (let ((a (aref ins (* 2 j))) (size (aref ins (+ 1 (* 2 j)))))
+                      (declare (type (unsigned-byte 64) a size))
+                      (when (and (/= a 0) (< (ash fd -3) size) (logbitp (logand fd 7) (wr8 (+ a (ash fd -3)))))
+                        (setq ev (logior ev (ash 1 j))))))
+                  (unless (= ev 0)
+                    (let ((got (aref *net-poll-got* k)))
+                      (declare (type (unsigned-byte 32) got))
+                      (dotimes (j 3)
+                        (when (and (logbitp j ev)
+                                   (/= (logand got (cond ((= j 0) (logior +net-pollin+ +net-pollhup+ +net-pollerr+))
+                                                            ((= j 1) (logior +net-pollout+ +net-pollhup+ +net-pollerr+))
+                                                            (t +net-pollpri+)))
+                                       0))
+                          (setq n (+ n 1))
+                          (let ((a (aref outs (* 2 j))) (size (aref outs (+ 1 (* 2 j)))))
+                            (declare (type (unsigned-byte 64) a size))
+                            (when (and (/= a 0) (< (ash fd -3) size))
+                              (ww8 (+ a (ash fd -3)) (logior (wr8 (+ a (ash fd -3))) (ash 1 (logand fd 7)))))))))
+                    (setq k (+ k 1)))))
+              (bsd-poll-wait n (if (/= (wr8 (+ tv 16)) 0)
+                                   #xFFFFFFFFFFFFFFFF
+                                   (+ (* 1000000 (wr64 tv)) (wr64 (+ tv 8))))))))))
+
+(declaim (type (simple-array (unsigned-byte 64) (6)) *bsd-sel-in* *bsd-sel-out*))
+(defparameter *bsd-sel-in* (make-array 6 :element-type '(unsigned-byte 64) :initial-element 0))
+(defparameter *bsd-sel-out* (make-array 6 :element-type '(unsigned-byte 64) :initial-element 0))
 
 ;; the slot of descriptor FD into S, else -EBADF in the reply
 (defmacro bsd-with ((s fd) ret err &body body)
@@ -441,54 +620,78 @@
   (socket (bsd-reply (bsd-socket self domain type protocol) ret bsd-errno))
   (socket-exempt (bsd-reply (bsd-socket self domain type protocol) ret bsd-errno))
   (open (bsd-reply (- bsd-enoent) ret bsd-errno))                          ; no devices
-  (recv (bsd-with (s fd) ret bsd-errno (bsd-reply (bsd-recv s) ret bsd-errno)))
-  (recv-from (bsd-with-len (s fd) ret bsd-errno addrlen (bsd-reply-len (bsd-recv s) 0 ret bsd-errno addrlen)))
-  (send (bsd-with (s fd) ret bsd-errno (bsd-reply (bsd-send s message-size 0 0) ret bsd-errno)))
-  (send-to (bsd-with (s fd) ret bsd-errno (bsd-reply (bsd-send s message-size addr addr-size) ret bsd-errno)))
+  (select
+   (progn (setf (aref *bsd-sel-in* 0) readfds-in (aref *bsd-sel-in* 1) readfds-in-size
+                (aref *bsd-sel-in* 2) writefds-in (aref *bsd-sel-in* 3) writefds-in-size
+                (aref *bsd-sel-in* 4) errorfds-in (aref *bsd-sel-in* 5) errorfds-in-size
+                (aref *bsd-sel-out* 0) readfds-out (aref *bsd-sel-out* 1) readfds-out-size
+                (aref *bsd-sel-out* 2) writefds-out (aref *bsd-sel-out* 3) writefds-out-size
+                (aref *bsd-sel-out* 4) errorfds-out (aref *bsd-sel-out* 5) errorfds-out-size)
+          (bsd-reply (bsd-select self nfds timeout *bsd-sel-in* *bsd-sel-out*) ret bsd-errno)))
+  (poll
+   (if (= nfds 0)
+       (progn (setq ret -1 bsd-errno 0) rc-ok)                              ; Eden: no entries, -1 and errno 0
+       (bsd-reply (bsd-poll self nfds timeout fds-in fds-in-size fds-out fds-out-size) ret bsd-errno)))
+  (recv (bsd-with (s fd) ret bsd-errno
+          (bsd-reply (bsd-recv s message message-size (wrap 32 flags) 0 0) ret bsd-errno)))
+  (recv-from (bsd-with-len (s fd) ret bsd-errno addrlen
+               (let ((r (bsd-recv s message message-size (wrap 32 flags) addr addr-size)))
+                 (declare (type (signed-byte 32) r))
+                 (bsd-reply-len r *bsd-addr-len* ret bsd-errno addrlen))))
+  (send (bsd-with (s fd) ret bsd-errno
+          (bsd-reply (bsd-send s message message-size (wrap 32 flags) 0 0) ret bsd-errno)))
+  (send-to (bsd-with (s fd) ret bsd-errno
+             (bsd-reply (bsd-send s message message-size (wrap 32 flags) addr addr-size) ret bsd-errno)))
   (accept (bsd-with-len (s fd) ret bsd-errno addrlen
-            (bsd-reply-len (if (= (aref *bsd-listen* s) 0) (- bsd-einval) (- bsd-eagain)) 0 ret bsd-errno addrlen)))
-  (bind (bsd-with (s fd) ret bsd-errno (bsd-reply (bsd-bind s addr addr-size) ret bsd-errno)))
-  (connect (bsd-with (s fd) ret bsd-errno (bsd-reply (bsd-connect s addr addr-size) ret bsd-errno)))
+            (let ((r (bsd-accept self s addr addr-size)))
+              (declare (type (signed-byte 32) r))
+              (bsd-reply-len r *bsd-addr-len* ret bsd-errno addrlen))))
+  (bind (bsd-with (s fd) ret bsd-errno
+          (bsd-reply (let ((r (bsd-addr-in addr addr-size)))
+                       (declare (type (signed-byte 32) r))
+                       (if (< r 0) r (bsd-net (net-bind (aref *bsd-sock* s)))))
+                     ret bsd-errno)))
+  (connect (bsd-with (s fd) ret bsd-errno
+             (bsd-reply (let ((r (bsd-addr-in addr addr-size)))
+                          (declare (type (signed-byte 32) r))
+                          (if (< r 0) r (bsd-net (net-connect (aref *bsd-sock* s)))))
+                        ret bsd-errno)))
   (get-peer-name
    (bsd-with-len (s fd) ret bsd-errno addrlen
-     (if (= (aref *bsd-peer* s) 0)
-         (bsd-reply-len (- bsd-enotconn) 0 ret bsd-errno addrlen)
-         (bsd-reply-len 0 (bsd-addr-out s 1 addr addr-size) ret bsd-errno addrlen))))
+     (let ((r (bsd-net (net-peer-name (aref *bsd-sock* s)))))
+       (declare (type (signed-byte 32) r))
+       (bsd-reply-len r (if (< r 0) 0 (bsd-addr-out addr addr-size)) ret bsd-errno addrlen))))
   (get-sock-name
-   (bsd-with-len (s fd) ret bsd-errno addrlen (bsd-reply-len 0 (bsd-addr-out s 0 addr addr-size) ret bsd-errno addrlen)))
+   (bsd-with-len (s fd) ret bsd-errno addrlen
+     (let ((r (bsd-net (net-name (aref *bsd-sock* s)))))
+       (declare (type (signed-byte 32) r))
+       (bsd-reply-len r (if (< r 0) 0 (bsd-addr-out addr addr-size)) ret bsd-errno addrlen))))
   (get-sock-opt
    (bsd-with-len (s fd) ret bsd-errno option-len
      (let ((r (bsd-get-option s (wrap 32 level) (wrap 32 option-name) option-value option-value-size)))
        (declare (type (signed-byte 32) r))
        (bsd-reply-len (if (< r 0) r 0) (if (< r 0) 0 r) ret bsd-errno option-len))))
-  (listen
-   (bsd-with (s fd) ret bsd-errno
-     (if (/= (aref *bsd-type* s) bsd-sock-stream)
-         (bsd-reply (- bsd-eopnotsupp) ret bsd-errno)
-         (progn (when (= (aref *bsd-bound* s) 0)
-                  (setf (aref *bsd-bound* s) 1 (aref *bsd-port* s) (bsd-own-port)))
-                (setf (aref *bsd-listen* s) 1)
-                (bsd-reply 0 ret bsd-errno)))))
+  (listen (bsd-with (s fd) ret bsd-errno
+            (bsd-reply (bsd-net (net-listen (aref *bsd-sock* s) (if (< backlog 0) 0 (wrap 32 backlog)))) ret bsd-errno)))
+  (ioctl (bsd-with (s fd) ret bsd-errno
+           (bsd-reply (bsd-ioctl s request in0 in0-size out0 out0-size) ret bsd-errno)))
   (fcntl (bsd-with (s fd) ret bsd-errno (bsd-reply (bsd-fcntl s cmd arg) ret bsd-errno)))
   (set-sock-opt
    (bsd-with (s fd) ret bsd-errno
      (bsd-reply (bsd-set-option s (wrap 32 level) (wrap 32 option-name) option-value option-value-size)
                 ret bsd-errno)))
-  (shutdown
-   (bsd-with (s fd) ret bsd-errno (bsd-reply (if (= (aref *bsd-peer* s) 0) (- bsd-enotconn) 0) ret bsd-errno)))
+  (shutdown (bsd-with (s fd) ret bsd-errno
+              (bsd-reply (bsd-net (net-shutdown (aref *bsd-sock* s) (wrap 32 how))) ret bsd-errno)))
   (shutdown-all-sockets (bsd-reply 0 ret bsd-errno))
-  (write (bsd-with (s fd) ret bsd-errno (bsd-reply (bsd-send s message-size 0 0) ret bsd-errno)))
-  (read (bsd-with (s fd) ret bsd-errno (bsd-reply (bsd-recv s) ret bsd-errno)))
-  (close (bsd-with (s fd) ret bsd-errno (setf (aref *bsd-owner* s) 0) (bsd-reply 0 ret bsd-errno)))
-  ;; bsd:s only (Eden)
+  (write (bsd-with (s fd) ret bsd-errno (bsd-reply (bsd-send s message message-size 0 0 0) ret bsd-errno)))
+  (read (bsd-with (s fd) ret bsd-errno (bsd-reply (bsd-recv s message message-size 0 0 0) ret bsd-errno)))
+  (close (bsd-with (s fd) ret bsd-errno (bsd-release s) (bsd-reply 0 ret bsd-errno)))
+  ;; bsd:s only (Eden): a second descriptor of the same socket
   (duplicate-socket
    (if (/= (aref *obj-name* self) bsd-name-bsd-s)
        (bsd-reply (- bsd-einval) ret bsd-errno)
        (bsd-with (s fd) ret bsd-errno
-         (let ((d (bsd-new self (aref *bsd-domain* s) (aref *bsd-type* s) (aref *bsd-proto* s)
-                           (aref *bsd-nonblock* s))))
-           (declare (type (signed-byte 32) d))
-           (bsd-reply d ret bsd-errno))))))
+         (bsd-reply (bsd-new self (aref *bsd-sock* s)) ret bsd-errno)))))
 
 (defun bsd-unknown (o)
   "a command bsd does not have: -1 and EOPNOTSUPP, in the result a socket command starts with"

@@ -70,7 +70,7 @@
     #:net-reset #:net-open #:net-close #:net-bind #:net-connect #:net-listen #:net-accept #:net-send #:net-recv
     #:net-shutdown #:net-name #:net-peer-name #:net-pending #:net-events #:net-opt-kind #:net-timeval
     #:net-setopt #:net-set-linger #:net-linger-secs #:net-set-timeo #:net-getopt #:net-poll-clear
-    #:net-poll-add #:net-poll
+    #:net-poll-add #:net-poll #:*net-raw-lost* #:net-raw-p
     ;; the loopback network (loopnet.lisp), the state's loop backend
     #:+loopnet-sockets+ #:+loopnet-stream+ #:+loopnet-dgram+ #:+loopnet-fail+ #:+loopnet-loopback+
     #:*loopnet-error* #:*loopnet-addr* #:*loopnet-port* #:*loopnet-changes* #:loopnet-reset #:loopnet-socket-p

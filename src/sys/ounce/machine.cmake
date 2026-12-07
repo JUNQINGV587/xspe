@@ -49,6 +49,8 @@ set(XSPE_MACHINE_MODES hle mle)
 # the main CPU's model, which a window's title names after the machine
 # (cmake/switch.cmake): the Cortex-A78C (above)
 set(XSPE_MACHINE_CPU a78c)
+# the network state's sockets (src/lib/net.lisp): bsd's descriptors of all sessions, 256
+set(XSPE_MACHINE_NET_SOCKETS 256)
 # the system counter (CNTFRQ_EL0 and CNTPCT_EL0, src/isa/a64/sys.lisp): 31.25
 # MHz. The SDK's nn::os::GetSystemTickFrequency returns 31,250,000 as a
 # constant and never reads CNTFRQ_EL0 ([SCARLETNX] docs/platforms/nx/

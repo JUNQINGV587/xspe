@@ -322,15 +322,40 @@
   (declare (type u32 v))
   (if (= v +loopnet-fail+) (net-fail *loopnet-error*) v))
 
+;;; ---- raw sockets on the loop backend -----------------------------------------------------------
+;;; loopnet has streams and datagrams alone. A raw socket (ICMP's, as a console's ping) is the state's own
+;;; on the loop backend: it binds and connects to the console's own addresses, what it sends to loopback is
+;;; lost (counted in *NET-RAW-LOST*, said once: no echo comes back), and nothing comes in.
+
+(declaim (type u32 *net-raw-lost*))
+(defparameter *net-raw-lost* 0)
+
+(defun net-raw-p (id)
+  (declare (type u32 id))
+  (= (aref *net-type* id) +net-raw+))
+
+(defun net-raw-send (id n to)
+  "a raw socket's send of N bytes -> N, lost; ENETUNREACH off the console, EDESTADDRREQ with no peer"
+  (declare (type u32 id n to))
+  (let ((a (net-loop-a4)))
+    (declare (type u32 a))
+    (cond ((and (= to 0) (/= (aref *net-state* id) +net-st-connected+)) (net-fail +e-destaddrreq+))
+          ((and (= to 1) (not (net-family-ok-p id))) (net-fail +e-afnosupport+))
+          ((and (= to 1) (or (= a #xFFFFFFFF) (/= (ash a -24) 127))) (net-fail +e-netunreach+))
+          (t (setq *net-raw-lost* (wrap 32 (+ *net-raw-lost* 1)))
+             (when (net-say-once 1)
+               (say 1 "net: a raw socket's datagram to loopback is lost on the loop backend: no answer comes"))
+             n))))
+
 ;;; ---- the calls ---------------------------------------------------------------------------------
 
 (defun net-reset ()
   "each socket closed through its backend, the state cleared; the mode stays"
   (dotimes (i +net-sockets+)
-    (when (and (= (aref *net-used* i) 1) (= (aref *net-backend* i) +net-loop+))
+    (when (and (= (aref *net-used* i) 1) (= (aref *net-backend* i) +net-loop+) (not (net-raw-p i)))
       (loopnet-close (aref *net-handle* i)))
     (setf (aref *net-used* i) 0))
-  (setq *net-error* 0 *net-changes* 0 *net-said* 0)
+  (setq *net-error* 0 *net-changes* 0 *net-said* 0 *net-raw-lost* 0)
   (net-addr-none)
   nil)
 
@@ -351,7 +376,7 @@
 
 (defun net-open (domain type proto)
   "a socket of DOMAIN (2 inet, 10 inet6), TYPE (1 stream, 2 dgram, 3 raw) and PROTO (0 the type's own, 6 TCP,
-   17 UDP) on the run's backend -> its id. ENETDOWN on `off'; EAFNOSUPPORT for another domain,
+   17 UDP; a raw socket's is the machine's to check) on the run's backend -> its id. ENETDOWN on `off'; EAFNOSUPPORT for another domain,
    ESOCKTNOSUPPORT for another type, EPROTONOSUPPORT for a protocol the type has not; EMFILE when every id
    is taken"
   (declare (type u32 domain type proto))
@@ -363,8 +388,10 @@
           ((not (or (= domain +net-inet+) (= domain +net-inet6+))) (net-fail +e-afnosupport+))
           ((not (or (= type +net-stream+) (= type +net-dgram+) (= type +net-raw+))) (net-fail +e-socktnosupport+))
           ((= type +net-raw+)
-           (when (net-say-once 0) (say 1 "net: the loop backend has no raw sockets (ESOCKTNOSUPPORT)"))
-           (net-fail +e-socktnosupport+))
+           ;; no loopnet socket: see NET-RAW-P
+           (let ((id (net-new domain type proto +net-loop+ +loopnet-sockets+)))
+             (declare (type u32 id))
+             (if (= id +net-sockets+) (net-fail +e-mfile+) id)))
           ((= p 0) (net-fail +e-protonosupport+))
           (t (let ((id (net-new domain type p +net-loop+ 0)))
                (declare (type u32 id))
@@ -381,7 +408,7 @@
   (declare (type u32 id))
   (if (not (net-socket-p id))
       (net-fail +e-badf+)
-      (progn (loopnet-close (aref *net-handle* id))
+      (progn (unless (net-raw-p id) (loopnet-close (aref *net-handle* id)))
              (setf (aref *net-used* id) 0)
              0)))
 
@@ -398,12 +425,14 @@
         ((not (net-family-ok-p id)) (net-fail +e-afnosupport+))
         (t (let ((a (net-loop-a4)))
              (declare (type u32 a))
-             (if (= a #xFFFFFFFF)
-                 (net-fail +e-addrnotavail+)
+             (cond
+               ((or (= a #xFFFFFFFF) (and (net-raw-p id) (/= a 0) (/= (ash a -24) 127))) (net-fail +e-addrnotavail+))
+               ((net-raw-p id) (setf (aref *net-state* id) +net-st-bound+) 0)
+               (t
                  (let ((v (net-loop-answer (loopnet-bind (aref *net-handle* id) a *net-port*))))
                    (declare (type u32 v))
                    (unless (= v +net-fail+) (setf (aref *net-state* id) +net-st-bound+))
-                   v))))))
+                   v)))))))
 
 (defun net-connect (id)
   "socket ID connected to the call's address -> 0. EAFNOSUPPORT for another family, ENETUNREACH for an
@@ -413,30 +442,36 @@
         ((not (net-family-ok-p id)) (net-fail +e-afnosupport+))
         (t (let ((a (net-loop-a4)))
              (declare (type u32 a))
-             (if (= a #xFFFFFFFF)
-                 (net-fail +e-netunreach+)
+             (cond
+               ((or (= a #xFFFFFFFF) (and (net-raw-p id) (/= a 0) (/= (ash a -24) 127))) (net-fail +e-netunreach+))
+               ((net-raw-p id) (setf (aref *net-state* id) +net-st-connected+) 0)
+               (t
                  (let ((v (net-loop-answer (loopnet-connect (aref *net-handle* id) a *net-port*))))
                    (declare (type u32 v))
                    (unless (= v +net-fail+) (setf (aref *net-state* id) +net-st-connected+))
-                   v))))))
+                   v)))))))
 
 (defun net-listen (id backlog)
   "stream socket ID takes connections, BACKLOG waiting -> 0; EOPNOTSUPP for datagrams"
   (declare (type u32 id backlog))
-  (if (not (net-socket-p id))
-      (net-fail +e-badf+)
+  (cond
+    ((not (net-socket-p id)) (net-fail +e-badf+))
+    ((net-raw-p id) (net-fail +e-opnotsupp+))
+    (t
       (let ((v (net-loop-answer (loopnet-listen (aref *net-handle* id) backlog))))
         (declare (type u32 v))
         (unless (= v +net-fail+) (setf (aref *net-state* id) +net-st-listening+))
-        v)))
+        v))))
 
 (defun net-accept (id)
   "the connection that waited longest at listener ID -> its new socket, the peer in the call's address;
    EINVAL when ID does not listen, EAGAIN when none waits, EMFILE when every id is taken (the connection
    then dropped, its client reset)"
   (declare (type u32 id))
-  (if (not (net-socket-p id))
-      (net-fail +e-badf+)
+  (cond
+    ((not (net-socket-p id)) (net-fail +e-badf+))
+    ((net-raw-p id) (net-fail +e-opnotsupp+))
+    (t
       (let ((e (net-loop-answer (loopnet-accept (aref *net-handle* id)))))
         (declare (type u32 e))
         (if (= e +net-fail+)
@@ -447,13 +482,14 @@
                   (progn (loopnet-close e) (net-fail +e-mfile+))
                   (progn (setf (aref *net-state* n) +net-st-connected+)
                          (net-addr-from-loop (aref *net-domain* id) *loopnet-addr* *loopnet-port*)
-                         n)))))))
+                         n))))))))
 
 (defun net-send (id src n flags to)
   "N bytes at guest address SRC from socket ID -> the bytes sent; to the call's address when TO is 1 (a
    datagram's). FLAGS are Linux's MSG flags; none changes what a backend does, which never blocks"
   (declare (type u32 id src n flags to))
   (cond ((not (net-socket-p id)) (net-fail +e-badf+))
+        ((net-raw-p id) (net-raw-send id n to))
         ((and (= to 1) (= (aref *net-type* id) +net-dgram+) (not (net-family-ok-p id))) (net-fail +e-afnosupport+))
         (t (let ((a (if (and (= to 1) (= (aref *net-type* id) +net-dgram+)) (net-loop-a4) 0)))
              (declare (type u32 a))
@@ -466,13 +502,15 @@
   "at most N bytes for socket ID into guest address DST -> the bytes read, the sender in the call's
    address; left there with MSG_PEEK in FLAGS. 0 at a stream's end; EAGAIN when nothing came"
   (declare (type u32 id dst n flags))
-  (if (not (net-socket-p id))
-      (net-fail +e-badf+)
+  (cond
+    ((not (net-socket-p id)) (net-fail +e-badf+))
+    ((net-raw-p id) (net-fail +e-again+))
+    (t
       (let ((v (net-loop-answer (loopnet-recv (aref *net-handle* id) dst n
                                               (if (= (logand flags +net-msg-peek+) 0) 0 1)))))
         (declare (type u32 v))
         (unless (= v +net-fail+) (net-addr-from-loop (aref *net-domain* id) *loopnet-addr* *loopnet-port*))
-        v)))
+        v))))
 
 (defun net-shutdown (id how)
   "socket ID's reading (HOW 0), sending (1) or both (2) shut -> 0; ENOTCONN when it is not connected,
@@ -480,7 +518,10 @@
   (declare (type u32 id how))
   (if (not (net-socket-p id))
       (net-fail +e-badf+)
-      (let ((v (net-loop-answer (loopnet-shutdown (aref *net-handle* id) how))))
+      (let ((v (cond ((not (net-raw-p id)) (net-loop-answer (loopnet-shutdown (aref *net-handle* id) how)))
+                     ((> how 2) (net-fail +e-inval+))
+                     ((/= (aref *net-state* id) +net-st-connected+) (net-fail +e-notconn+))
+                     (t 0))))
         (declare (type u32 v))
         (unless (= v +net-fail+)
           (unless (= how 1) (setf (aref *net-shut-rd* id) 1))
@@ -492,7 +533,9 @@
   (declare (type u32 id))
   (if (not (net-socket-p id))
       (net-fail +e-badf+)
-      (progn (loopnet-name (aref *net-handle* id))
+      (progn (if (net-raw-p id)
+                 (setq *loopnet-addr* 0 *loopnet-port* 0)
+                 (loopnet-name (aref *net-handle* id)))
              (net-addr-from-loop (aref *net-domain* id) *loopnet-addr* *loopnet-port*)
              0)))
 
@@ -501,7 +544,11 @@
   (declare (type u32 id))
   (if (not (net-socket-p id))
       (net-fail +e-badf+)
-      (let ((v (net-loop-answer (loopnet-peer-name (aref *net-handle* id)))))
+      (let ((v (cond ((not (net-raw-p id)) (net-loop-answer (loopnet-peer-name (aref *net-handle* id))))
+                     ((= (aref *net-state* id) +net-st-connected+)
+                      (setq *loopnet-addr* +loopnet-loopback+ *loopnet-port* 0)
+                      0)
+                     (t (net-fail +e-notconn+)))))
         (declare (type u32 v))
         (unless (= v +net-fail+) (net-addr-from-loop (aref *net-domain* id) *loopnet-addr* *loopnet-port*))
         v)))
@@ -509,7 +556,9 @@
 (defun net-pending (id)
   "the bytes a recv of socket ID would read now (FIONREAD): a stream's held bytes, the next datagram's size"
   (declare (type u32 id))
-  (if (not (net-socket-p id)) (net-fail +e-badf+) (loopnet-pending (aref *net-handle* id))))
+  (cond ((not (net-socket-p id)) (net-fail +e-badf+))
+        ((net-raw-p id) 0)
+        (t (loopnet-pending (aref *net-handle* id)))))
 
 (defun net-events (id)
   "the poll bits of socket ID now: IN, OUT, ERR (a pending error), HUP; NVAL when it is not open. As Linux
@@ -519,6 +568,7 @@
   (declare (type u32 id))
   (cond
     ((not (net-socket-p id)) +net-pollnval+)
+    ((net-raw-p id) (logior +net-pollout+ (if (= (aref *net-err* id) 0) 0 +net-pollerr+)))
     ((and (= (aref *net-type* id) +net-stream+) (<= (aref *net-state* id) +net-st-bound+))
      (logior +net-pollout+ +net-pollhup+ (if (= (aref *net-err* id) 0) 0 +net-pollerr+)))
     (t

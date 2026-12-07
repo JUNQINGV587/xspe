@@ -54,6 +54,13 @@ Listen: 0 00000000 00000000 DEADBEEF
 ok: Listen
 GetSockOpt SO_ACCEPTCONN: 0 00000000 00000000 00000004
 ok: SO_ACCEPTCONN reads 1
+Ioctl FIONBIO: 0 00000000 00000000 00000004
+ok: Ioctl FIONBIO 1: the listener does not block
+Ioctl FIONBIO, 2 bytes: 0 FFFFFFFF 0000000E 00000002
+ok: Ioctl FIONBIO with 2 bytes: EFAULT
+bsd: Ioctl 0x00001234 is not implemented: EINVAL
+Ioctl 0x1234: 0 FFFFFFFF 00000016 00000000
+ok: Ioctl of another request: EINVAL
 Accept: 0 FFFFFFFF 0000000B 00000000
 ok: Accept: no client comes, EAGAIN
 
@@ -89,8 +96,8 @@ SendTo 8.8.8.8: 0 FFFFFFFF 00000065 06101100
 ok: SendTo off the console: ENETUNREACH
 SendTo 127.0.0.1: 0 00000001 00000000 06101100
 ok: SendTo loopback: sent
-Recv: 0 FFFFFFFF 0000000B 00000008
-ok: Recv: nothing comes, EAGAIN
+Recv, MSG_DONTWAIT: 0 FFFFFFFF 0000000B 00000008
+ok: Recv with MSG_DONTWAIT: nothing came to its port, EAGAIN
 Connect 8.8.8.8: 0 FFFFFFFF 00000065 0000000E
 ok: Connect a stream off the console: ENETUNREACH
 Recv, stream: 0 FFFFFFFF 0000006B 00000008
@@ -104,6 +111,54 @@ ok: DuplicateSocket on bsd:u: EINVAL
 bsd: [not implemented] cmd 99 -> EOPNOTSUPP
 command 99: 0 FFFFFFFF 0000005F DEADBEEF
 ok: a command bsd does not have: -1, EOPNOTSUPP
+
+---- a stream on the loopback
+GetSockName of the listener: 0 00000000 00000000 00000010
+Socket(AF_INET, SOCK_STREAM): 0 00000002 00000000 00000000
+Connect: 0 00000000 00000000 0000000E
+ok: Connect to the listener
+Accept: 0 00000004 00000000 00000010
+ok: Accept: a new descriptor, the peer's address of 16 bytes, 127.0.0.1
+Fcntl F_GETFL: 0 00000800 00000000 00000000
+ok: the accepted socket takes the listener's O_NONBLOCK (FreeBSD)
+Send: 0 00000005 00000000 0000000A
+ok: Send 5 bytes
+Ioctl FIONREAD: 0 00000000 00000000 00000000
+ok: Ioctl FIONREAD: 5
+Poll: 0 00000003 00000000 00000000
+ok: Poll: IN on the accepted end, OUT on the other, NVAL for 77 (counted), none for -1
+Poll, none: 0 FFFFFFFF 00000000 00000000
+ok: Poll of no entries: -1, errno 0 (Eden)
+Select: 0 00000002 00000000 00000000
+ok: Select: the accepted end readable, the other writable, 2 bits
+Select, 77: 0 FFFFFFFF 00000009 00000000
+ok: Select of a descriptor not open: EBADF
+Recv: 0 00000005 00000000 00000008
+ok: Recv: the 5 bytes
+
+---- the waits
+ok: Recv on a blocking stream with nothing there: the request parks with no deadline, the pc on the SVC
+Send from thread 1: 0 00000001 00000000 0000000A
+ok: another thread sends 1 byte: thread 0 runs again
+Recv again: 0 00000001 00000000 00000008
+ok: the Recv again: the byte
+SetSockOpt SO_RCVTIMEO {0, 1000}: 0 00000000 00000000 00000015
+ok: with SO_RCVTIMEO of 1 ms: parked for 1000 us
+ok: its deadline passes: thread 0 runs again, late
+Recv, late: 0 FFFFFFFF 0000000B 00000008
+ok: the Recv again: EAGAIN, counted
+Recv, MSG_DONTWAIT: 0 FFFFFFFF 0000000B 00000008
+ok: MSG_DONTWAIT on the blocking stream: EAGAIN, no park
+ok: Poll with nothing ready and 5 ms: parked for 5000 us
+Poll, late: 0 00000000 00000000 00000000
+ok: the Poll again, late: 0
+Shutdown SHUT_WR: 0 00000000 00000000 DEADBEEF
+Recv, the end: 0 00000000 00000000 00000008
+ok: Shutdown of the sending end, and the other end reads its end: 0
+Close: 0 00000000 00000000 DEADBEEF
+Close: 0 00000000 00000000 DEADBEEF
+Close: 0 00000000 00000000 DEADBEEF
+ok: Close the three
 
 ---- bsd:s
 sm GetServiceHandle bsd:s: 0

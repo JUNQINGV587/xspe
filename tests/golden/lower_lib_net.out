@@ -2,9 +2,20 @@ sockets 00000020
 the mode, loop 00000001
 open AF_UNIX FFFFFFFF error 61
 open type 5 (seqpacket) FFFFFFFF error 5E
-net: the loop backend has no raw sockets (ESOCKTNOSUPPORT)
-open raw FFFFFFFF error 5E
-open raw again (said once) FFFFFFFF error 5E
+open raw ICMP 00000000
+bind it to 10.0.0.1 FFFFFFFF error 63
+bind it to 127.0.0.1 00000000
+send with no address, not connected FFFFFFFF error 59
+send to 8.8.8.8 FFFFFFFF error 65
+net: a raw socket's datagram to loopback is lost on the loop backend: no answer comes
+send to 127.0.0.1, lost (said once) 00000008
+again 00000008
+lost 00000002
+recv FFFFFFFF error 0B
+listen FFFFFFFF error 5F
+events 00000004
+peer name, not connected FFFFFFFF error 6B
+close 00000000
 open a stream with UDP FFFFFFFF error 5D
 open datagrams with TCP FFFFFFFF error 5D
 stream server 00000000

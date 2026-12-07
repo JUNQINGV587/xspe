@@ -19,6 +19,8 @@ set(XSPE_MACHINE_BASE sys/horizon)
 set(XSPE_MACHINE_MODES hle mle lle)
 # the main CPU's model, which a window's title names after the machine (cmake/switch.cmake): the Cortex-A57, whichever model of it the mode loads
 set(XSPE_MACHINE_CPU a57)
+# the network state's sockets (src/lib/net.lisp): bsd's descriptors of all sessions, 256
+set(XSPE_MACHINE_NET_SOCKETS 256)
 # mle and hle: the kernel's threads and their synchronization, on the thread
 # machinery (src/sys/horizon/kernel, with the SVC table only), IPC, the
 # services and the file system: the binary boots the program on them
