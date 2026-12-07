@@ -307,10 +307,16 @@
   nil)
 
 (defun rec-state-in (off width)
-  "a temporary loaded with the WIDTH-bit (32 or 64) state slot at OFF"
+  "a temporary loaded with the WIDTH-bit state slot at OFF, zero-extended: a slot of 8 bits or fewer is
+   a byte of the state, one of 16 or fewer a halfword (an A64 NZCV of 4 bits is a uint8_t), one of 32
+   or fewer a word"
   (declare (type u32 off) (type u8 width))
   (let ((r (rec-temp)))
-    (rec-x86-ctx (if (= width 64) (rec-form mov.r64.r/m64) (rec-form mov.r32.r/m32)) r off)
+    (rec-x86-ctx (cond ((> width 32) (rec-form mov.r64.r/m64))
+                       ((> width 16) (rec-form mov.r32.r/m32))
+                       ((> width 8) (rec-form movzx.r32.r/m16))
+                       (t (rec-form movzx.r32.r/m8)))
+                 r off)
     r))
 
 (declaim (type u8 *rec-npc-set* *rec-writes-npc*) (type u64 *rec-insn-pc*))
@@ -325,9 +331,25 @@
 (defparameter *rec-insn-pc* 0 "the guest address of the instruction being translated")
 
 (defun rec-state-out (off width r)
-  "the WIDTH-bit (32 or 64) state slot at OFF = register R"
+  "the WIDTH-bit state slot at OFF = register R. A slot narrower than its storage (rec-state-in's byte,
+   halfword or word) gets R's low WIDTH bits and 0 above them, as the interpreter keeps it (a plan is
+   proved on the slot's bits only): the storage is written, then its bits above WIDTH cleared in place,
+   so R, which may be a guest register's alias, is left as it is and no temporary is taken"
   (declare (type u32 off) (type u8 width r))
-  (rec-x86-ctx (if (= width 64) (rec-form mov.r/m64.r64) (rec-form mov.r/m32.r32)) r off)
+  (let ((store (cond ((> width 32) 64) ((> width 16) 32) ((> width 8) 16) (t 8))))
+    (declare (type u8 store))
+    (cond ((= store 64) (rec-x86-ctx (rec-form mov.r/m64.r64) r off))
+          ((= store 32) (rec-x86-ctx (rec-form mov.r/m32.r32) r off))
+          ((= store 16) (rec-x86-ctx (rec-form mov.r/m16.r16) r off))
+          (t (rec-host-case
+               :x86-64 ((rec-x86-ctx (rec-form mov.r/m8.r8) r off))
+               ;; IA-32: ESI and EDI have no byte form, and no plan writes a byte slot there yet
+               :i386 ((error "rec-state-out: a slot of 8 bits or fewer on IA-32")))))
+    (when (< width store)
+      (rec-x86-ctx-imm (cond ((= store 32) (rec-form and.r/m32.imm32))
+                             ((= store 16) (rec-form and.r/m16.imm16))
+                             (t (rec-form and.r/m8.imm8)))
+                       off (- (ash 1 width) 1))))
   (when (= off (rec-npc-off)) (setq *rec-npc-set* 1))
   nil)
 
