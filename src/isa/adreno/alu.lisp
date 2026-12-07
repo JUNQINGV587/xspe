@@ -1,0 +1,524 @@
+;;;; alu.lisp - ir3's ALU semantics: what the conversions (cat1) and the cat2, cat3 and cat4 instructions compute.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;;   (defir3sem "add.f" (32 16) :float "fadd"
+;;;;     (ir3-fres ir3-fmt (ir3-sat) (fadd ir3-fmt :rne (ir3-fin ir3-fmt (ir3-s 0)) (ir3-fin ir3-fmt (ir3-s 1)))))
+;;;;
+;;;; One instruction's value at each width it runs at (32: full registers; 16: half registers), in the core
+;;;; vocabulary (docs/norm.md; the IEEE primitives of docs/float.md on bit patterns) and these forms:
+;;;;
+;;;;   ir3-w, ir3-fmt   the width (32 or 16) and its float format (:f32 or :f16), constants once registered
+;;;;   (ir3-s i)        source i as the instruction reads it: a pattern of the width, its modifier applied
+;;;;   (ir3-sat)        the (sat) flag, 0 or 1
+;;;;   (ir3-cond)       a compare's condition, the #cond enum's value (lt le gt ge eq ne: 0 to 5)
+;;;;   (ir3-round)      a conversion's rounding, the #round enum's value
+;;;;
+;;;; Qualcomm documents none of this. The facts are Mesa's ([MESAFD], MIT): its ir3 compiler turns each NIR
+;;;; operation into the instruction that computes it (ir3_compiler_nir.c's emit_alu and create_cov), so an
+;;;; instruction's value on those operands is the NIR operation's, and the fourth argument of DEFIR3SEM names
+;;;; that operation (or the other fact the body is written from). The widths are checked against the
+;;;; encoding (the leaf's FULL: a bit of the word, or fixed by the leaf). What Mesa states about the instruction
+;;;; itself is kept with it: which sources take which modifier (ir3.c's ir3_cat2_absneg and ir3_cat3_absneg),
+;;;; what a modifier does and in which order (ir3_shader.c's ir3_evaluate_src_mods), which instructions take
+;;;; (sat) (instr-a3xx.h's is_sat_compatible), the widths (ir3.h's cat3_half_opc and cat4_half_opc; ir3_cf.c:
+;;;; "mul.s24/u24 always return 32b result", "mad.x24 doesn't work with 16-bit in/out"), denormals
+;;;; (ir3_shader.c: "float ALU input and outputs flush", the modifiers do not; tu_device.cc: 32-bit ones
+;;;; always, 16-bit ones up to the a7xx). An instruction Mesa's compiler never emits has no fact to be
+;;;; written from: IR3-ALU-NOT-DESCRIBED lists each with why.
+;;;;
+;;;; The judge is NIR's constant folding (tests/isa/adreno/alujudge.lisp, REGEN mode), run on Mesa's own libnir.
+;;;; What it cannot judge is written as what it is: a value NIR calls poison (a float out of the integer's
+;;;; range) is (undefined w); a result within a bound is FAPPROX; and README.md lists what only a device
+;;;; settles (which NaN a NaN result is, the rounding of a conversion that names none).
+;;;;
+;;;;   (find-ir3-sem "add.f" 32)        the semantics (an IR3-SEM) of the instruction at that width, or nil
+;;;;   (ir3-sem-list)                   every one, by name and width
+;;;;   (ir3-sem-form sem &key srcs mods sat cond round)   its value form, the state forms replaced: SRCS the
+;;;;                                    sources' forms, MODS each source's modifiers ((:fneg) (:fabs :fneg) ...)
+;;;;   (find-ir3-cov "f32" "f16")       a conversion's (cat1 mov with SRC_TYPE and DST_TYPE, the #type names)
+;;;;   (ir3-alu-not-described)          ((name why) ...): the model's cat2, cat3 and cat4 instructions with no
+;;;;                                    semantics here
+
+(in-package :isa.adreno)
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defstruct (ir3-sem (:conc-name ir3s-)) name width class mods fact body)
+  (defvar *ir3-sems* (make-hash-table :test 'equal) "\"name/width\" -> IR3-SEM")
+  (defvar *ir3-sem-order* nil "the keys of *IR3-SEMS*, the last defined first")
+  (defvar *ir3-covs* nil "((src dst fact body) ...), the last defined first")
+  (defvar *ir3-alu-none* nil "((name why) ...), the last defined first")
+
+  (defun ir3-f16-flushes-p ()
+    "whether the model's 16-bit float instructions flush denormals (tu_device.cc: up to the a7xx)"
+    (let ((v (model-prop (adreno-model) :f16-denormals)))
+      (ecase v (:flush t) (:keep nil))))
+
+  (defun ir3-class-mods (class nsrc)
+    "the modifiers each of NSRC sources may carry, by the instruction's class (ir3_cat2_absneg,
+     ir3_cat3_absneg): a list of lists"
+    (if (consp class)
+        class
+        (make-list nsrc :initial-element
+                   (ecase class
+                     (:float '(:fabs :fneg))  ; cat2's float instructions
+                     (:fneg '(:fneg))         ; cat3's float instructions
+                     (:sint '(:sabs :sneg))   ; absneg.s
+                     (:bit '(:bnot))          ; cat2's bitwise instructions
+                     (:none nil)))))
+
+  (defun ir3-count-srcs (body)
+    "one more than the highest i of an (ir3-s i) in BODY"
+    (let ((n 0))
+      (labels ((walk (x)
+                 (when (consp x)
+                   (if (and (eq (car x) 'ir3-s) (integerp (second x)))
+                       (setq n (max n (1+ (second x))))
+                       (progn (walk (car x)) (walk (cdr x)))))))
+        (walk body))
+      n))
+
+  (defun ir3-encoded-widths (name)
+    "the widths instruction NAME's encoding has: both where FULL is a field of the word (cat2, cat4, cat3's
+     shrm and its kin), one where the leaf fixes it (cat3's pairs: mad.f32 and mad.f16); and whether (sat) is
+     a field of it"
+    (let ((ls (remove-if-not (lambda (l) (and (string= (ir3-leaf-name l) name) (string= (ir3-leaf-root l) "#instruction")))
+                             *ir3-all-leaves*))
+          (widths nil) (sat nil))
+      (unless ls (error "defir3sem ~A: no ir3 instruction of that name (gen/ir3.lisp)" name))
+      (dolist (l ls (values (sort widths #'>) sat))
+        (when (find "SAT" (ir3-leaf-fields l) :key #'first :test #'string=) (setq sat t))
+        (let ((d (find "FULL" (ir3-leaf-prop l :derived) :key #'first :test #'string=)))
+          (cond ((find "FULL" (ir3-leaf-fields l) :key #'first :test #'string=) (pushnew 32 widths) (pushnew 16 widths))
+                ((and d (string= (second d) "#true")) (pushnew 32 widths))
+                ((and d (string= (second d) "#false")) (pushnew 16 widths))
+                (t (error "defir3sem ~A: its leaf has no FULL, field or derived (gen/ir3.lisp)" name)))))))
+
+  (defun ir3-reads-p (body form)
+    (labels ((walk (x) (and (consp x) (or (equal x form) (walk (car x)) (walk (cdr x))))))
+      (walk body)))
+
+  (defun register-ir3-sem (name widths class fact body)
+    (multiple-value-bind (encoded sat) (ir3-encoded-widths name)
+      (when (and (ir3-reads-p body '(ir3-sat)) (not sat))
+        (error "defir3sem ~A reads (ir3-sat), and the instruction's word has no SAT field" name))
+      (dolist (w widths name)
+        (unless (member w encoded)
+          (error "defir3sem ~A: width ~S given, and its encoding has ~{~D~^ and ~} bits (the leaf's FULL)" name w encoded))
+        (let* ((b (sublis `((ir3-w . ,w) (ir3-fmt . ,(if (= w 32) :f32 :f16))) body))
+               (key (format nil "~A/~D" name w)))
+          (unless (gethash key *ir3-sems*) (push key *ir3-sem-order*))
+          (setf (gethash key *ir3-sems*)
+                (make-ir3-sem :name name :width w :class class :mods (ir3-class-mods class (ir3-count-srcs b))
+                              :fact fact :body b))))))
+
+  (defun find-ir3-sem (name width)
+    "the semantics of instruction NAME at WIDTH (32 or 16), or nil"
+    (gethash (format nil "~A/~D" name width) *ir3-sems*))
+
+  (defun ir3-sem-list ()
+    "every semantics, in the order written"
+    (mapcar (lambda (k) (gethash k *ir3-sems*)) (reverse *ir3-sem-order*)))
+
+  (defun ir3-mod-form (mod w x)
+    "the form of X (a W-bit pattern) under the source modifier MOD, as ir3_evaluate_src_mods has it: the
+     float ones touch the sign bit alone (no flush, a NaN kept), the integer ones wrap to the width"
+    (let ((sign (ash 1 (1- w))))
+      (ecase mod
+        (:fabs `(logand ,x ,(1- sign)))
+        (:fneg `(logxor ,x ,sign))
+        (:sabs `(wrap ,w (abs (sext ,w ,x))))
+        (:sneg `(wrap ,w (- ,x)))
+        (:bnot `(wrap ,w (lognot ,x))))))
+
+  (defun ir3-apply-mods (name w allowed mods x)
+    "X under MODS, applied in ir3_evaluate_src_mods's order (abs before neg); a modifier the source does not
+     take is refused, naming it and those it takes"
+    (dolist (m mods)
+      (unless (member m allowed)
+        (error "~A at ~D bits: a source that takes ~:[no modifier~;~:*~{~(~S~)~^, ~}~] was given ~(~S~)" name w
+               allowed m)))
+    (dolist (m '(:sabs :fabs :sneg :fneg :bnot) x)
+      (when (member m mods) (setq x (ir3-mod-form m w x)))))
+
+  (defun ir3-subst-state (body alist)
+    "BODY with each state form ((ir3-s 0), (ir3-sat) ...) replaced by its form in ALIST"
+    (labels ((walk (x)
+               (cond ((atom x) x)
+                     ((assoc x alist :test #'equal) (cdr (assoc x alist :test #'equal)))
+                     (t (cons (walk (car x)) (walk (cdr x)))))))
+      (walk body)))
+
+  (defun ir3-sem-form (sem &key (srcs '(s0 s1 s2)) mods (sat 0) (cond 0) (round 0))
+    "SEM's value as a form: (ir3-s i) is the i-th of SRCS under the i-th of MODS, (ir3-sat), (ir3-cond) and
+     (ir3-round) the forms given"
+    (ir3-subst-state
+     (ir3s-body sem)
+     (append (loop for allowed in (ir3s-mods sem) for i from 0
+                   collect (cons `(ir3-s ,i)
+                                 (ir3-apply-mods (ir3s-name sem) (ir3s-width sem) allowed (nth i mods) (nth i srcs))))
+             `(((ir3-sat) . ,sat) ((ir3-cond) . ,cond) ((ir3-round) . ,round)))))
+
+  (defparameter *ir3-types*
+    '(("f16" 16 :float) ("f32" 32 :float) ("u16" 16 :unsigned) ("u32" 32 :unsigned) ("s16" 16 :signed)
+      ("s32" 32 :signed))
+    "the #type names a conversion is described for: width and kind (the 8-bit types are not: README.md)")
+
+  (defun ir3-type (name)
+    (or (assoc name *ir3-types* :test #'string=)
+        (error "the ir3 type ~A has no conversion described (those that have: ~{~A~^ ~})" name
+               (mapcar #'first *ir3-types*))))
+
+  (defun find-ir3-cov (src dst)
+    "the conversion from type SRC to type DST: (src dst fact body), BODY over (ir3-s 0) and (ir3-round); nil
+     when the pair has none (the same type is a move)"
+    (ir3-type src)
+    (ir3-type dst)
+    (find-if (lambda (c) (and (string= (first c) src) (string= (second c) dst))) *ir3-covs*))
+
+  (defun ir3-cov-form (cov &key (src 's0) (round 0))
+    (ir3-subst-state (fourth cov) `(((ir3-s 0) . ,src) ((ir3-round) . ,round))))
+
+  (defun ir3-alu-not-described ()
+    "((name why) ...): the model's cat2, cat3 and cat4 instructions this file gives no semantics, and those
+     it gives one at one width only, in gen/ir3.lisp's order"
+    (let ((out nil))
+      (dolist (l (ir3-leaves) (nreverse out))
+        (let ((name (ir3-leaf-name l)))
+          (when (intersection '("#instruction-cat2" "#instruction-cat3-base" "#instruction-cat4")
+                              (ir3-leaf-prop l :chain) :test #'string=)
+            (let ((why (second (assoc name *ir3-alu-none* :test #'string=)))
+                  (has (or (find-ir3-sem name 32) (find-ir3-sem name 16))))
+              (cond ((and why has) (error "~A has a semantics and a reason for none (~A)" name why))
+                    (why (push (list name why) out))
+                    ((not has) (error "the ir3 instruction ~A has neither a semantics nor a reason for none ~
+                                       (src/isa/adreno/alu.lisp)" name))))))))))
+
+(defmacro defir3sem (name widths class fact &body body)
+  "the value of instruction NAME at each of WIDTHS; CLASS says which modifiers its sources take (:float :fneg
+   :sint :bit :none, or a list of each source's); FACT names what the body is written from"
+  (unless (= (length body) 1) (error "defir3sem ~A: one value form, not ~D" name (length body)))
+  `(eval-when (:compile-toplevel :load-toplevel :execute)
+     (register-ir3-sem ,name ',widths ',class ,fact ',(first body))))
+
+(defmacro defir3cov (src dst fact &body body)
+  "the conversion from type SRC to type DST (a cat1 mov whose types differ: Mesa's cov)"
+  `(eval-when (:compile-toplevel :load-toplevel :execute)
+     (ir3-type ,src)
+     (ir3-type ,dst)
+     (push (list ,src ,dst ,fact ',(first body)) *ir3-covs*)
+     ,dst))
+
+(defmacro defir3none (why &rest names)
+  "instructions with no semantics here, and why"
+  `(eval-when (:compile-toplevel :load-toplevel :execute)
+     (dolist (n ',names) (push (list n ,why) *ir3-alu-none*))))
+
+;;; ---- floats: denormals, (sat), the minimum and maximum ------------------------------------------------
+;;; "Float ALU input and outputs flush" (ir3_shader.c): a denormal operand is read as a zero of its sign and
+;;; a denormal result written as one; 32-bit ones on every chip, 16-bit ones where the model says so.
+
+(defmacro ir3-fin (fmt x)
+  "the float operand X as a float instruction reads it"
+  (if (or (eq fmt :f32) (ir3-f16-flushes-p)) `(fdaz ,fmt ,x) x))
+
+(defmacro ir3-fout (fmt x)
+  "the float result X as a float instruction writes it"
+  (if (or (eq fmt :f32) (ir3-f16-flushes-p)) `(fftz ,fmt ,x) x))
+
+;; (sat) on a float result clamps it to [0, 1]: emit_alu writes NIR's fsat as (sat) on the instruction that
+;; made the value, or as max.f x, x with (sat). fsat is min(max(x, 0), 1) with a NaN giving the other
+;; operand: a NaN and -0 give +0.
+(defmacro ir3-fsat (fmt x)
+  (let ((v (gensym "V")) (one (ecase fmt (:f32 #x3F800000) (:f16 #x3C00))))
+    `(let ((,v ,x))
+       (cond ((fnan-p ,fmt ,v) 0)
+             ((= (fle ,fmt ,v 0) 1) 0)
+             ((= (fle ,fmt ,one ,v) 1) ,one)
+             (t ,v)))))
+
+(defmacro ir3-fres (fmt sat x)
+  "the float result X written: flushed, and clamped to [0, 1] when SAT is 1"
+  (let ((r (gensym "R")))
+    `(let ((,r (ir3-fout ,fmt ,x)))
+       (if (= ,sat 1) (ir3-fsat ,fmt ,r) ,r))))
+
+;; NIR's fmin and fmax (util_min_num, util_max_num): a NaN gives the other operand, quiet or signaling; two
+;; NaNs a NaN; -0 is below +0.
+(defmacro ir3-fmin (fmt a b)
+  (let ((x (gensym "X")) (y (gensym "Y")))
+    `(let ((,x ,a) (,y ,b))
+       (cond ((fnan-p ,fmt ,x) ,y) ((fnan-p ,fmt ,y) ,x) (t (fmin ,fmt ,x ,y))))))
+(defmacro ir3-fmax (fmt a b)
+  (let ((x (gensym "X")) (y (gensym "Y")))
+    `(let ((,x ,a) (,y ,b))
+       (cond ((fnan-p ,fmt ,x) ,y) ((fnan-p ,fmt ,y) ,x) (t (fmax ,fmt ,x ,y))))))
+
+;; a compare's condition on the order of two values: X < Y, X = Y and "neither is a NaN" as 0 or 1. With a
+;; NaN lt, le, gt, ge and eq are 0 and ne is 1 (NIR's flt, fge, feq and fneu, the four emit_alu uses; le and
+;; gt are read the same way from their names).
+(defmacro ir3-cond-value (cond lt eq ordered)
+  (let ((l (gensym "L")) (e (gensym "E")) (o (gensym "O")))
+    `(let ((,l ,lt) (,e ,eq) (,o ,ordered))
+       (case ,cond
+         (0 ,l)
+         (1 (logior ,l ,e))
+         (2 (logand ,o (logxor 1 (logior ,l ,e))))
+         (3 (logand ,o (logxor 1 ,l)))
+         (4 ,e)
+         (5 (logxor 1 ,e))
+         (t (undefined 1))))))
+
+;;; ---- cat2: floats ----------------------------------------------------------------------------------------
+
+(defir3sem "add.f" (32 16) :float "fadd; fsub with (neg) on the second source"
+  (ir3-fres ir3-fmt (ir3-sat) (fadd ir3-fmt :rne (ir3-fin ir3-fmt (ir3-s 0)) (ir3-fin ir3-fmt (ir3-s 1)))))
+(defir3sem "mul.f" (32 16) :float "fmul"
+  (ir3-fres ir3-fmt (ir3-sat) (fmul ir3-fmt :rne (ir3-fin ir3-fmt (ir3-s 0)) (ir3-fin ir3-fmt (ir3-s 1)))))
+(defir3sem "min.f" (32 16) :float "fmin"
+  (ir3-fres ir3-fmt (ir3-sat) (ir3-fmin ir3-fmt (ir3-fin ir3-fmt (ir3-s 0)) (ir3-fin ir3-fmt (ir3-s 1)))))
+(defir3sem "max.f" (32 16) :float "fmax; fsat as max.f x, x with (sat)"
+  (ir3-fres ir3-fmt (ir3-sat) (ir3-fmax ir3-fmt (ir3-fin ir3-fmt (ir3-s 0)) (ir3-fin ir3-fmt (ir3-s 1)))))
+;; fsign: a NaN gives +0, a zero itself, any other value 1 with its sign
+(defir3sem "sign.f" (32 16) :float "fsign"
+  (ir3-fres ir3-fmt (ir3-sat)
+            (let ((x (ir3-fin ir3-fmt (ir3-s 0))))
+              (cond ((fnan-p ir3-fmt x) 0)
+                    ((fzero-p ir3-fmt x) x)
+                    (t (fcopysign ir3-fmt (int-to-f ir3-fmt :rne 1) x))))))
+;; the compare's 1 or 0 is an integer of the width (NIR's booleans, kept as 0 and 1 in a register)
+(defir3sem "cmps.f" (32 16) :float "flt, fge, feq, fneu (COND lt, ge, eq, ne)"
+  (let ((x (ir3-fin ir3-fmt (ir3-s 0))) (y (ir3-fin ir3-fmt (ir3-s 1))))
+    (ir3-cond-value (ir3-cond) (flt ir3-fmt x y) (feq ir3-fmt x y) (logxor 1 (funord ir3-fmt x y)))))
+(defir3sem "absneg.f" (32 16) :float "fneg and fabs: the source's (neg) and (abs)"
+  (ir3-fres ir3-fmt (ir3-sat) (ir3-fin ir3-fmt (ir3-s 0))))
+(defir3sem "floor.f" (32 16) :float "ffloor"
+  (ir3-fres ir3-fmt (ir3-sat) (fround-int ir3-fmt :rdn (ir3-fin ir3-fmt (ir3-s 0)))))
+(defir3sem "ceil.f" (32 16) :float "fceil"
+  (ir3-fres ir3-fmt (ir3-sat) (fround-int ir3-fmt :rup (ir3-fin ir3-fmt (ir3-s 0)))))
+(defir3sem "rndne.f" (32 16) :float "fround_even"
+  (ir3-fres ir3-fmt (ir3-sat) (fround-int ir3-fmt :rne (ir3-fin ir3-fmt (ir3-s 0)))))
+(defir3sem "trunc.f" (32 16) :float "ftrunc"
+  (ir3-fres ir3-fmt (ir3-sat) (fround-int ir3-fmt :rtz (ir3-fin ir3-fmt (ir3-s 0)))))
+
+;;; ---- cat2: integers --------------------------------------------------------------------------------------
+;;; add.u and add.s, sub.u and sub.s differ under (sat) alone: the unsigned or the signed range.
+
+(defir3sem "add.u" (32 16) :none "iadd; uadd_sat with (sat)"
+  (if (= (ir3-sat) 1)
+      (satu ir3-w (+ (ir3-s 0) (ir3-s 1)))
+      (wrap ir3-w (+ (ir3-s 0) (ir3-s 1)))))
+(defir3sem "add.s" (32 16) :none "iadd_sat with (sat); without, the wrapped sum (add.u's, ir3_try_swap_signedness)"
+  (if (= (ir3-sat) 1)
+      (wrap ir3-w (sats ir3-w (+ (sext ir3-w (ir3-s 0)) (sext ir3-w (ir3-s 1)))))
+      (wrap ir3-w (+ (ir3-s 0) (ir3-s 1)))))
+(defir3sem "sub.u" (32 16) :none "isub; usub_sat with (sat)"
+  (if (= (ir3-sat) 1)
+      (satu ir3-w (- (ir3-s 0) (ir3-s 1)))
+      (wrap ir3-w (- (ir3-s 0) (ir3-s 1)))))
+(defir3sem "sub.s" (32 16) :none "isub_sat with (sat); without, the wrapped difference (sub.u's)"
+  (if (= (ir3-sat) 1)
+      (wrap ir3-w (sats ir3-w (- (sext ir3-w (ir3-s 0)) (sext ir3-w (ir3-s 1)))))
+      (wrap ir3-w (- (ir3-s 0) (ir3-s 1)))))
+(defir3sem "cmps.u" (32 16) :none "ult, uge (COND lt, ge)"
+  (ir3-cond-value (ir3-cond) (b2i (< (ir3-s 0) (ir3-s 1))) (b2i (= (ir3-s 0) (ir3-s 1))) 1))
+(defir3sem "cmps.s" (32 16) :none "ilt, ige, ieq, ine (COND lt, ge, eq, ne)"
+  (ir3-cond-value (ir3-cond) (b2i (< (sext ir3-w (ir3-s 0)) (sext ir3-w (ir3-s 1)))) (b2i (= (ir3-s 0) (ir3-s 1))) 1))
+(defir3sem "min.u" (32 16) :none "umin" (min (ir3-s 0) (ir3-s 1)))
+(defir3sem "max.u" (32 16) :none "umax" (max (ir3-s 0) (ir3-s 1)))
+(defir3sem "min.s" (32 16) :none "imin"
+  (wrap ir3-w (min (sext ir3-w (ir3-s 0)) (sext ir3-w (ir3-s 1)))))
+(defir3sem "max.s" (32 16) :none "imax"
+  (wrap ir3-w (max (sext ir3-w (ir3-s 0)) (sext ir3-w (ir3-s 1)))))
+(defir3sem "absneg.s" (32 16) :sint "ineg and iabs: the source's (neg) and (abs)" (ir3-s 0))
+(defir3sem "and.b" (32 16) :bit "iand" (logand (ir3-s 0) (ir3-s 1)))
+(defir3sem "or.b" (32 16) :bit "ior" (logior (ir3-s 0) (ir3-s 1)))
+(defir3sem "xor.b" (32 16) :bit "ixor" (logxor (ir3-s 0) (ir3-s 1)))
+(defir3sem "not.b" (32 16) :bit "inot" (wrap ir3-w (lognot (ir3-s 0))))
+;; the 24-bit multiplies give 32 bits whatever their sources' size (ir3_cf.c); emit_alu uses mul.s24 for a
+;; 16-bit imul too, whose 16 bits are the product's low ones
+(defir3sem "mul.u24" (32) :none "umul24"
+  (wrap 32 (* (wrap 24 (ir3-s 0)) (wrap 24 (ir3-s 1)))))
+(defir3sem "mul.s24" (32) :none "imul24"
+  (wrap 32 (* (sext 24 (ir3-s 0)) (sext 24 (ir3-s 1)))))
+(defir3sem "mul.s24" (16) :none "imul at 16 bits (the low 16 bits of the 32 the instruction gives)"
+  (wrap 16 (* (ir3-s 0) (ir3-s 1))))
+(defir3sem "mull.u" (32) :none "umul_16x16"
+  (* (wrap 16 (ir3-s 0)) (wrap 16 (ir3-s 1))))
+(defir3sem "bfrev.b" (32 16) :bit "bitfield_reverse" (bitrev ir3-w (ir3-s 0)))
+;; no bit set gives -1 (ufind_msb_rev: nir_opt_algebraic's ufind_msb and emit_alu's find_lsb, clz.b of
+;; bfrev.b, both rest on it)
+(defir3sem "clz.b" (32) :bit "ufind_msb_rev; find_lsb as clz.b of bfrev.b"
+  (if (= (ir3-s 0) 0) #xFFFFFFFF (clz 32 (ir3-s 0))))
+;; the first bit from the top that differs from the sign bit; 0 and -1 have none: -1
+(defir3sem "clz.s" (32) :none "ifind_msb_rev"
+  (if (or (= (ir3-s 0) 0) (= (ir3-s 0) #xFFFFFFFF)) #xFFFFFFFF (+ 1 (cls 32 (ir3-s 0)))))
+;; a shift's amount is the second source's low bits, as many as index the width ("what the hardware does for
+;; a half operand", resize_shift_amount)
+(defir3sem "shl.b" (32 16) :bit "ishl"
+  (wrap ir3-w (ash (ir3-s 0) (logand (ir3-s 1) (- ir3-w 1)))))
+(defir3sem "shr.b" (32 16) :bit "ushr"
+  (ash (ir3-s 0) (- (logand (ir3-s 1) (- ir3-w 1)))))
+(defir3sem "ashr.b" (32 16) :bit "ishr"
+  (wrap ir3-w (ash (sext ir3-w (ir3-s 0)) (- (logand (ir3-s 1) (- ir3-w 1))))))
+(defir3sem "mgen.b" (32) :bit "bfm: a mask of (source 0's low 5 bits) ones at (source 1's low 5 bits)"
+  (wrap 32 (ash (- (ash 1 (logand (ir3-s 0) 31)) 1) (logand (ir3-s 1) 31))))
+(defir3sem "getbit.b" (32 16) :bit "bitnz; bitz with (not) on the first source"
+  (logand 1 (ash (ir3-s 0) (- (logand (ir3-s 1) (- ir3-w 1))))))
+;; emit_alu counts a 32-bit value's bits 16 at a time from the a5xx on: only the 16-bit form is a fact
+(defir3sem "cbits.b" (16) :bit "bit_count, 16 bits at a time" (logcount (ir3-s 0)))
+
+;;; ---- cat3 ------------------------------------------------------------------------------------------------
+;;; The 16-bit forms are instructions of their own (cat3_half_opc): mad.f16, sel.b16, sad.s16.
+
+;; "at least on a6xx+ mad is unfused" (emit_alu): the product rounded and flushed, then the sum
+(defir3sem "mad.f32" (32) :fneg "fmad"
+  (ir3-fres :f32 (ir3-sat)
+            (fadd :f32 :rne (ir3-fout :f32 (fmul :f32 :rne (ir3-fin :f32 (ir3-s 0)) (ir3-fin :f32 (ir3-s 1))))
+                  (ir3-fin :f32 (ir3-s 2)))))
+(defir3sem "mad.f16" (16) :fneg "fmad at 16 bits"
+  (ir3-fres :f16 (ir3-sat)
+            (fadd :f16 :rne (ir3-fout :f16 (fmul :f16 :rne (ir3-fin :f16 (ir3-s 0)) (ir3-fin :f16 (ir3-s 1))))
+                  (ir3-fin :f16 (ir3-s 2)))))
+(defir3sem "mad.s24" (32) :none "imad24_ir3"
+  (wrap 32 (+ (* (sext 24 (ir3-s 0)) (sext 24 (ir3-s 1))) (ir3-s 2))))
+;; the low half of source 0 times the high half of source 1, shifted up 16, plus source 2: emit_alu's own
+;; expansion for the scalar ALU (shr.b, mull.u, shl.b, add.u), and the middle terms of ir3_nir_imul.py's
+;; 32-bit product. NIR's folding of imadsh_mix16 gives source 2 alone (README.md's erratum M-6).
+(defir3sem "madsh.m16" (32) :none "imadsh_mix16, as emit_alu expands it for the scalar ALU"
+  (wrap 32 (+ (ash (* (wrap 16 (ir3-s 0)) (ash (ir3-s 1) -16)) 16) (ir3-s 2))))
+;; the second source chooses: the first when it is not zero, else the third. No flush: "source modifiers
+;; don't flush for mov and sel". (neg) on a source where the model has it (has_sel_b_fneg: the a6xx gen 4 on).
+(defir3sem "sel.b32" (32) :none "bcsel; icsel_eqz with the first and third sources exchanged"
+  (if (/= (ir3-s 1) 0) (ir3-s 0) (ir3-s 2)))
+(defir3sem "sel.b16" (16) :none "bcsel at 16 bits"
+  (if (/= (ir3-s 1) 0) (ir3-s 0) (ir3-s 2)))
+;; the sum of three; (neg) on the second alone. Mesa emits it where the chip has_sad (the a6xx gen 4 on).
+(defir3sem "sad.s32" (32) (nil (:sneg) nil) "iadd3"
+  (wrap 32 (+ (ir3-s 0) (ir3-s 1) (ir3-s 2))))
+(defir3sem "sad.s16" (16) (nil (:sneg) nil) "iadd3 at 16 bits"
+  (wrap 16 (+ (ir3-s 0) (ir3-s 1) (ir3-s 2))))
+;; a shift and a logic operation in one: the first source is the amount (its low bits, as a shift's), the
+;; second the value, the third the mask or the bits merged
+(defir3sem "shrm" (32 16) :none "shrm_ir3 (value, amount, mask as sources 1, 0, 2)"
+  (logand (ash (ir3-s 1) (- (logand (ir3-s 0) (- ir3-w 1)))) (ir3-s 2)))
+(defir3sem "shlm" (32 16) :none "shlm_ir3"
+  (logand (wrap ir3-w (ash (ir3-s 1) (logand (ir3-s 0) (- ir3-w 1)))) (ir3-s 2)))
+(defir3sem "shrg" (32 16) :none "shrg_ir3"
+  (logior (ash (ir3-s 1) (- (logand (ir3-s 0) (- ir3-w 1)))) (ir3-s 2)))
+(defir3sem "shlg" (32 16) :none "shlg_ir3"
+  (logior (wrap ir3-w (ash (ir3-s 1) (logand (ir3-s 0) (- ir3-w 1)))) (ir3-s 2)))
+(defir3sem "andg" (32 16) :none "andg_ir3"
+  (logior (logand (ir3-s 0) (ir3-s 1)) (ir3-s 2)))
+
+;;; ---- cat4 ------------------------------------------------------------------------------------------------
+;;; The functions. Mesa states no precision; turnip passes Vulkan's conformance with them, so Vulkan's bounds
+;;; ([VKSPEC], "Precision of individual operations") hold where it states one: 2.5 ULP for the reciprocal, 2 ULP
+;;; for the inverse square root; the others' bounds depend on the operand (FAPPROX's :none). The special
+;;; values are the exact function's. (sat) "doesn't work on cat4" on the a6xx (is_sat_compatible): not read.
+;;; The 16-bit forms of rsq, log2 and exp2 are hrsq, hlog2 and hexp2 (cat4_half_opc).
+
+(defir3sem "rcp" (32 16) :none "frcp"
+  (ir3-fout ir3-fmt (fapprox ir3-fmt :ulp 25 (fdiv ir3-fmt :rne (int-to-f ir3-fmt :rne 1) (ir3-fin ir3-fmt (ir3-s 0))))))
+(defir3sem "rsq" (32) :none "frsq"
+  (ir3-fout :f32 (fapprox :f32 :ulp 20 (fdiv :f32 :rne (int-to-f :f32 :rne 1) (fsqrt :f32 :rne (ir3-fin :f32 (ir3-s 0)))))))
+(defir3sem "hrsq" (16) :none "frsq at 16 bits"
+  (ir3-fout :f16 (fapprox :f16 :ulp 20 (fdiv :f16 :rne (int-to-f :f16 :rne 1) (fsqrt :f16 :rne (ir3-fin :f16 (ir3-s 0)))))))
+(defir3sem "sqrt" (32 16) :none "fsqrt"
+  (ir3-fout ir3-fmt (fapprox ir3-fmt :none 0 (fsqrt ir3-fmt :rne (ir3-fin ir3-fmt (ir3-s 0))))))
+;; the core's local helpers work on 32 and 64 bits: a 16-bit operand is widened (exact) and the result rounded
+(defir3sem "log2" (32) :none "flog2"
+  (ir3-fout :f32 (fapprox :f32 :none 0 (flog2 :f32 (ir3-fin :f32 (ir3-s 0))))))
+(defir3sem "hlog2" (16) :none "flog2 at 16 bits"
+  (ir3-fout :f16 (fapprox :f16 :none 0 (fcvt :f16 :f32 :rne (flog2 :f32 (fcvt :f32 :f16 :rne (ir3-fin :f16 (ir3-s 0))))))))
+(defir3sem "exp2" (32) :none "fexp2"
+  (ir3-fout :f32 (fapprox :f32 :none 0 (fexp2 :f32 (ir3-fin :f32 (ir3-s 0))))))
+(defir3sem "hexp2" (16) :none "fexp2 at 16 bits"
+  (ir3-fout :f16 (fapprox :f16 :none 0 (fcvt :f16 :f32 :rne (fexp2 :f32 (fcvt :f32 :f16 :rne (ir3-fin :f16 (ir3-s 0))))))))
+(defir3sem "sin" (32) :none "fsin"
+  (ir3-fout :f32 (fapprox :f32 :none 0 (fsin :f32 (ir3-fin :f32 (ir3-s 0))))))
+(defir3sem "sin" (16) :none "fsin at 16 bits"
+  (ir3-fout :f16 (fapprox :f16 :none 0 (fcvt :f16 :f32 :rne (fsin :f32 (fcvt :f32 :f16 :rne (ir3-fin :f16 (ir3-s 0))))))))
+(defir3sem "cos" (32) :none "fcos"
+  (ir3-fout :f32 (fapprox :f32 :none 0 (fcos :f32 (ir3-fin :f32 (ir3-s 0))))))
+(defir3sem "cos" (16) :none "fcos at 16 bits"
+  (ir3-fout :f16 (fapprox :f16 :none 0 (fcvt :f16 :f32 :rne (fcos :f32 (fcvt :f32 :f16 :rne (ir3-fin :f16 (ir3-s 0))))))))
+
+;;; ---- no semantics, and why -------------------------------------------------------------------------------
+
+(defir3none "interpolation, not arithmetic: the varyings' part of the programs" "bary.f" "flat.b")
+(defir3none "Mesa's compiler never emits it: no fact to write it from"
+  "cmpv.f" "cmpv.u" "cmpv.s" "rndaz.f" "setrm" "shb" "msad" "mul.f.mul2" "add.f.mul2" "mul.f.div2" "add.f.div2"
+  "mad.u16" "madsh.u16" "mad.s16" "mad.u24" "sel.s16" "sel.s32" "sel.f16" "sel.f32" "mad.f16.mul2"
+  "mad.f32.mul2" "mad.f16.div2" "mad.f32.div2" "wmm" "wmm.accu")
+(defir3none "the 8-bit dot products: emit_alu's reading (signedness, packing, the unsigned (sat) that does not work) is still to write"
+  "dp2acc" "dp4acc")
+
+;;; ---- cat1: the conversions -------------------------------------------------------------------------------
+;;; A mov whose SRC_TYPE and DST_TYPE differ (Mesa prints cov). ROUND: 0 is Mesa's ROUND_ZERO, what
+;;; create_cov leaves for f2f16_rtz; 1 (even) what it sets for f2f16_rtne and for a conversion to float
+;;; under SPIR-V's RTE; 2 and 3 by the enum's names.
+
+(defmacro ir3-round-mode (round)
+  "the core's rounding mode code of the #round value ROUND"
+  `(case ,round (0 2) (1 0) (2 3) (t 4)))
+
+(defir3cov "f32" "f16" "f2f16_rtne, f2f16_rtz"
+  (ir3-fout :f16 (fcvt :f16 :f32 (ir3-round-mode (ir3-round)) (ir3-fin :f32 (ir3-s 0)))))
+(defir3cov "f16" "f32" "f2f32" (ir3-fout :f32 (fcvt :f32 :f16 :rne (ir3-fin :f16 (ir3-s 0)))))
+;; a float to an integer: toward zero. NIR's rule is SPIR-V's: a NaN, a value that truncates outside the
+;; integer's range and, for an unsigned integer, any value below zero are poison; Mesa says nothing of what
+;; the GPU gives there: (undefined w)
+(defmacro ir3-f2i (fmt w signed x)
+  (let ((lo (if signed (- (ash 1 (1- w))) 0)) (hi (if signed (1- (ash 1 (1- w))) (1- (ash 1 w)))) (v (gensym "V")))
+    `(let ((,v ,x))
+       (if (and (= (logand (fflags fcvt-to-int ,fmt :rtz ,v ,lo ,hi) 1) 0)
+                ,@(unless signed `((= (flt ,fmt ,v 0) 0))))
+           (wrap ,w (fcvt-to-int ,fmt :rtz ,v ,lo ,hi))
+           (undefined ,w)))))
+
+(defmacro define-ir3-covs ()
+  "the conversions between a float and an integer type, and between integer types, from *IR3-TYPES*"
+  (let ((forms nil))
+    (dolist (s *ir3-types*)
+      (dolist (d *ir3-types*)
+        (destructuring-bind (sn sw sk) s
+          (destructuring-bind (dn dw dk) d
+            (let ((sf (if (= sw 32) :f32 :f16)) (df (if (= dw 32) :f32 :f16)))
+              (cond ((string= sn dn))
+                    ((and (eq sk :float) (eq dk :float)))  ; written above
+                    ((eq sk :float)
+                     (push `(defir3cov ,sn ,dn ,(format nil "f2~:[u~;i~]~D" (eq dk :signed) dw)
+                              (ir3-f2i ,sf ,dw ,(eq dk :signed) (ir3-fin ,sf (ir3-s 0))))
+                           forms))
+                    ((eq dk :float)
+                     (push `(defir3cov ,sn ,dn
+                                ,(format nil "~:[u~;i~]2f~D under RTE~:[~;; b2f~D from the booleans' type~]"
+                                         (eq sk :signed) dw (string= sn "u16") dw)
+                              (ir3-fout ,df (int-to-f ,df (ir3-round-mode (ir3-round))
+                                                      ,(if (eq sk :signed) `(sext ,sw (ir3-s 0)) '(ir3-s 0)))))
+                           forms))
+                    ((< dw sw)
+                     (push `(defir3cov ,sn ,dn
+                                ,(cond ((and (eq sk :signed) (eq dk :signed)) "i2i16: the low bits")
+                                       ((and (eq sk :unsigned) (eq dk :unsigned)) "u2u16: the low bits")
+                                       (t "the low bits: \"mismatches on the signedness don't matter when narrowing\" (ir3_cf.c); not judged"))
+                              (wrap ,dw (ir3-s 0)))
+                           forms))
+                    ((= dw sw)
+                     (push `(defir3cov ,sn ,dn
+                                ,(if (and (string= sn "u16") (string= dn "s16"))
+                                     "b2i16 from the booleans' type: the same bits"
+                                     "the same bits; not judged")
+                              (ir3-s 0))
+                           forms))
+                    (t
+                     (push `(defir3cov ,sn ,dn
+                                ,(cond ((and (eq sk :signed) (eq dk :signed)) "i2i32: the sign extended")
+                                       ((eq sk :signed) "the sign extended, by the source's type as i2i32; not judged")
+                                       ((eq dk :unsigned) "u2u32: zeros above")
+                                       (t "b2i32 from the booleans' type: zeros above"))
+                              ,(if (eq sk :signed) `(wrap ,dw (sext ,sw (ir3-s 0))) '(ir3-s 0)))
+                           forms))))))))
+    `(progn ,@(nreverse forms))))
+
+(define-ir3-covs)

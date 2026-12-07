@@ -18,6 +18,11 @@
     #:defir3-enum #:defir3-expr #:defir3-root #:defir3-leaf
     #:ir3-leaves #:ir3-leaf #:ir3-leaf-name #:ir3-leaf-fields #:ir3-type-leaves
     #:ir3-decode #:ir3-say-op #:ir3-encode #:ir3-field #:ir3-encode-ct #:ir3-fields-ct
+    ;; ir3's ALU semantics (alu.lisp)
+    #:defir3sem #:defir3cov #:defir3none #:ir3-sem #:ir3s-name #:ir3s-width #:ir3s-class #:ir3s-mods #:ir3s-fact
+    #:ir3s-body #:find-ir3-sem #:ir3-sem-list #:ir3-sem-form #:find-ir3-cov #:ir3-cov-form #:ir3-alu-not-described
+    #:ir3-s #:ir3-sat #:ir3-cond #:ir3-round #:ir3-w #:ir3-fmt #:ir3-fin #:ir3-fout #:ir3-fres #:ir3-fsat
+    #:ir3-fmin #:ir3-fmax #:ir3-cond-value #:ir3-f2i #:ir3-round-mode #:ir3-mod-form #:ir3-f16-flushes-p
     ;; the formats (format.lisp)
     #:adreno-format #:adreno-vertex-format #:adreno-format-rows #:adreno-formats-not-described
     #:adreno-format-parse #:adreno-swap-channels

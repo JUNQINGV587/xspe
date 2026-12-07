@@ -499,7 +499,18 @@ they belong to.
   the linear exceptions, the view swizzles: src/isa/adreno/format.lisp and
   its judge), `util/format/u_format.yaml` (where each Gallium format's
   channels lie), `vulkan/tu_image.cc` (the 32-bit depth with stencil kept
-  as two planes). The tests also run its
+  as two planes), and for ir3's ALU semantics (src/isa/adreno/alu.lisp):
+  `ir3/ir3_compiler_nir.c` (emit_alu and create_cov: the instruction each NIR
+  operation becomes), `ir3/ir3.c` and `ir3.h` (which sources take which
+  modifier, the half-width opcodes), `ir3/ir3_shader.c` (what a modifier
+  does; which instructions flush denormals), `ir3/instr-a3xx.h` (which take
+  (sat), the rounding enum), `ir3/ir3_cf.c` (the 24-bit multiplies' widths),
+  `ir3/ir3_nir_imul.py`, `ir3/ir3_compiler.c` (the booleans' type),
+  `vulkan/tu_device.cc` (the float controls turnip declares),
+  `compiler/nir/nir_opcodes.py` (each operation's definition; its
+  imadsh_mix16 is erratum M-6). The tests also link its libnir
+  (`nir_eval_const_opcode`, NIR's constant folding, the judge of those
+  semantics: tests/isa/adreno/nirfold.c) and run its
   `src/freedreno/tests/reference/*.log` (cffdump's decodes of streams
   recorded on an a630, an a640 and an a840) and its ir3-disasm and cffdump
   built from the tarball (Meson, `-Dtools=freedreno`).

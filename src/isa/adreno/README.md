@@ -24,6 +24,7 @@ the cross-check for registers and packets; it has no shader ISA.
 | `format.lisp` | the colour, texture and vertex formats: every `a6xx_format` value read from its name (the components' widths from bit 0 up and their kind; the codecs named as Vulkan's classes), under each `a3xx_color_swap`, as src/core/texfmt.lisp host formats, codes `#x1A000` + 1024 scaled + 256 swap + format; `adreno-format`, `adreno-vertex-format` (a register's fields to a code), `adreno-formats-not-described` (each value it leaves out, with why) |
 | `host.lisp` | the a6xx as an abstract graphics host: `defa6xx` (a register's value as effects on the abstract graphics state, src/core/gfx.lisp), the reference command processor `a6xx-cp-run`; isel's search over its state groups is `src/isel/adreno.lisp` |
 | `kmd.lisp` | the kernel's devices: msm DRM and KGSL's argument structs, ioctl numbers and steps, over the adreno resolute (below) |
+| `alu.lisp` | ir3's ALU semantics: `defir3sem` (the value of a cat2, cat3 or cat4 instruction at each width, in the core vocabulary), `defir3cov` (the conversions, cat1), the source modifiers, `ir3-sem-form`, `ir3-alu-not-described` |
 | `ir3.lisp` | ir3's decoder for the model's generation (`ir3-decode`: core's decision tree over the leaves' fixed bits; `ir3-decode-type` for a field's sub-encoding), `ir3-say-op`, the encoder macro `ir3-encode` and `ir3-field` |
 
 ## Generating the tables
@@ -62,6 +63,7 @@ What Mesa's XML says that a reader must not take as it stands, each found by a c
 | M-3 | `adreno_pm4.xml` | `INDEX_SIZE_INVALID` (`pc_di_index_size`) has no value: `rnn.c` keeps it without one, `gen_header.py` gives it 0 | `nil`; `adreno-enum-value-of` refuses it (`adreno_refuse_enum`) |
 | M-4 | `a6xx.xml` | fields typed `a3xx_regid`, which no file defines | a builtin type, as `gen_header.py` has it |
 | M-5 | `a6xx.xml` | the debug controller's DBGC_* registers (for every chip up to a7xx) are at 635h-665h; Qualcomm's KGSL puts them at 640h-69Eh (`a6xx_reg.h`, `gen7_reg.h`): 5 differ on a6xx, 10 on a7xx | kept as Mesa has them (no description here uses them); which is right is a device's read |
+| M-6 | `nir_opcodes.py` | `imadsh_mix16`'s constant expression multiplies two values each shifted up 16 bits in 32-bit arithmetic: the product is always 0 there, and the fold gives the third operand alone (733 of the judge's 1129 folds differ from the instruction) | `madsh.m16` is what `emit_alu` writes in its place for the scalar ALU: the low half of the first source times the high half of the second, shifted up 16, plus the third (`ir3_nir_imul.py`'s 32-bit product is then the product, `adreno_alu_*`) |
 
 Qualcomm's KGSL ([QCKGSL]) checks the register offsets wherever both name a register (its
 `A6XX_`, `GEN7_` and `GEN8_` defines against the database on chips 6, 7 and 8; the script and its
@@ -180,6 +182,96 @@ and for the RGB formats each of r g b a reads the same bits. 465 uses judged on 
 and counted (linear A1R5G5B5 and A1B5G5R5 sampled as 1_5_5_5, X24S8 under XYZW, the 5_5_5_1 colour
 targets of tiled memory only).
 
+## The ALU
+
+`alu.lisp` says what an instruction computes, one `defir3sem` for each width it runs at (32: full
+registers; 16: half registers):
+
+```lisp
+(defir3sem "add.f" (32 16) :float "fadd; fsub with (neg) on the second source"
+  (ir3-fres ir3-fmt (ir3-sat) (fadd ir3-fmt :rne (ir3-fin ir3-fmt (ir3-s 0)) (ir3-fin ir3-fmt (ir3-s 1)))))
+```
+
+The body is the core vocabulary (docs/norm.md, docs/float.md's primitives on bit patterns) over the
+instruction's own state: `(ir3-s i)`, a source as the instruction reads it, its modifier applied;
+`(ir3-sat)`, the `(sat)` flag; `(ir3-cond)`, a compare's condition; `(ir3-round)`, a conversion's rounding.
+`ir3-sem-form` gives the value form with those replaced, for a cover or a test.
+
+Qualcomm documents none of it. The facts are Mesa's ir3 compiler's ([MESAFD]): `emit_alu` and `create_cov`
+(`ir3_compiler_nir.c`) turn each NIR operation into the instruction that computes it, so the instruction's
+value on those operands is the operation's; the string of each `defir3sem` names it. With them:
+
+| Fact | From | Here |
+|---|---|---|
+| which sources take which modifier | `ir3_cat2_absneg`, `ir3_cat3_absneg` (`ir3.c`) | a cat2 float instruction's sources `(abs)` and `(neg)` as floats; `absneg.s`'s as integers; a bitwise one's `(not)`; the integer adds, compares, minima and multiplies none; cat3's `mad.f` `(neg)`; `sad`'s second source `(neg)` as an integer. A modifier a source does not take is refused (`adreno_refuse_mod`) |
+| what a modifier does | `ir3_evaluate_src_mods` (`ir3_shader.c`) | abs before neg; the float ones change the sign bit alone ("source modifiers don't flush", a NaN keeps its bits); the integer ones wrap at the width |
+| the width | the leaf's `FULL` (gen/ir3.lisp); `cat3_half_opc`, `cat4_half_opc` (`ir3.h`) | a bit of the word for cat2, cat4 and `shrm` and its kin; fixed by the leaf for cat3's pairs (`mad.f32` and `mad.f16`, `sel.b32` and `sel.b16`, `sad.s32` and `sad.s16`); `rsq`, `log2` and `exp2` at 16 bits are `hrsq`, `hlog2`, `hexp2`. A semantics at a width the encoding has not is refused (`adreno_refuse_width`) |
+| denormals | `ir3_shader.c` ("float ALU input and outputs flush"), `tu_device.cc` | `ir3-fin`, `ir3-fout`: a float instruction reads a denormal as a zero of its sign and writes one as such; 32-bit ones on every chip, 16-bit ones by the model's `:f16-denormals` (flushed up to the a7xx, kept from the a8xx on). A select and a modifier do not flush |
+| `(sat)` | `is_sat_compatible` (`instr-a3xx.h`); `emit_alu`'s fsat, uadd_sat, iadd_sat | on a cat2 or cat3 float result, the clamp to [0, 1] (a NaN and -0 give +0); on `add.u`, `sub.u` the unsigned range and on `add.s`, `sub.s` the signed one, the only thing the pairs differ in; "doesn't work on cat4" |
+| multiply-add is not fused | `emit_alu` ("at least on a6xx+ mad is unfused") | `mad.f32`, `mad.f16`: the product rounded and flushed, then the sum |
+| 24-bit multiplies | `ir3_cf.c` ("always return 32b result regardless of its sources size", "mad.x24 doesn't work with 16-bit in/out") | `mul.s24`, `mul.u24`, `mad.s24` at 32 bits; `mul.s24` at 16 only as `emit_alu` uses it, the product's low 16 bits |
+| shift amounts | `resize_shift_amount` | the second source's low bits, as many as index the width |
+| a count of no bit | `nir_opt_algebraic.py`'s ufind_msb, `emit_alu`'s find_lsb | `clz.b` of 0 is -1 |
+| the bit count | `emit_alu` ("16b at a time on a5xx+a6xx") | `cbits.b` at 16 bits only |
+| a conversion's rounding | `create_cov` (`ROUND_ZERO` left for f2f16_rtz, `ROUND_EVEN` set for f2f16_rtne and under SPIR-V's RTE) | `(ir3-round)` 0 toward zero, 1 to nearest even; 2 and 3 by the enum's names |
+| the booleans | `ir3_compiler.c` (`bool_type` u16 from the a5xx on) | a compare gives 1 or 0; b2f and b2i are conversions from u16 |
+
+61 instructions have a semantics, 102 with their widths, and 30 conversions between f16, f32, u16, u32,
+s16 and s32. The model's other cat2, cat3 and cat4 instructions are named with why they have none
+(`ir3-alu-not-described`: 21 on the a610, 28 on the a830): the ones Mesa's compiler never emits (`cmpv.*`,
+`rndaz.f`, `setrm`, `shb`, `msad`, the unsigned and 16-bit integer multiply-adds, `sel.s*` and `sel.f*`,
+`wmm`, the a7xx's `mul2` and `div2` forms) have no fact to be written from; `bary.f` and `flat.b` are the
+varyings'; the 8-bit dot products `dp2acc` and `dp4acc` are still to write. The 8-bit types' conversions
+(`create_cov`'s masks and double conversions) are not described either (`adreno_refuse_cov`).
+
+**The judge is NIR's constant folding** (`adreno_alujudge_*`, REGEN mode with `-DXSPE_MESA_NIR_BUILD=`).
+`tests/isa/adreno/nirfold.c` links Mesa's own libnir and folds each of the 92 NIR operations `emit_alu` and
+`create_cov` take, at each width, on every pair of a fixed set of edge values and on random ones, as
+turnip's shaders are folded (32-bit denormals flushed, 16-bit ones as the model has them): 117686 folds.
+Each is computed through the instructions Mesa writes for the operation (`alumap.lisp`: `fsub` is `add.f`
+with `(neg)`, `find_lsb` is `clz.b` of `bfrev.b`, a 32-bit `bit_count` is two `cbits.b` of 16 bits, a
+16-bit shift takes its amount through a conversion) and must give NIR's bits; a NaN where NIR has a NaN;
+for the functions, NIR's value (the C library's) or one within two units in the last place of it.
+
+| | a610 | a830 |
+|---|---|---|
+| folds judged | 117686, none disagree | 117686, none disagree |
+| poison in NIR, `(undefined w)` here | 594 | 604 |
+| `imadsh_mix16`, where NIR's fold gives its third operand (M-6) and the value here is the scalar expansion's | 733 | 733 |
+| `fquantize2f16` where the half is a denormal the model keeps (the two conversions give it back, NIR gives zero) | 0 | 7 |
+
+Fourteen wrong semantics tried by hand against it (a count off by one, a fused multiply-add, an amount
+of 5 bits at 16, a rounding exchanged, a NaN that wins a minimum, the signed range for an unsigned
+conversion ...) were each caught.
+
+What NIR cannot judge is written as what it is, and waits for a device:
+
+* **A NaN result's bits.** The primitives give the kit's quiet NaN; NIR's are the building machine's.
+* **A float converted outside the integer's range** (and a NaN, and a negative value to an unsigned
+  integer): poison to NIR, by SPIR-V's rule; `(undefined w)` here, which as a host never covers a defined value.
+* **The functions' precision.** `rcp` and `rsq` carry Vulkan's bounds as `fapprox` (2.5 and 2 ULP,
+  [VKSPEC]: turnip passes its conformance with them); `sqrt`, `log2`, `exp2`, `sin` and `cos` carry none
+  (Vulkan's depend on the operand). The value is the exact function's.
+* **A conversion to float at ROUND 0** from an integer: toward zero by the field's name and by what
+  `create_cov` leaves for f2f16_rtz; NIR judges the integer ones under RTE only.
+* **`fquantize2f16` on the a8xx**: with 16-bit denormals kept, Mesa's two conversions do not give the zero
+  SPIR-V's OpQuantizeToF16 asks for a value below the smallest normal half; whether a conversion flushes
+  there is a device's read.
+* **`mul.s24` of 16-bit sources as 32 bits**, `sel.b`'s `(neg)` (the chips with `has_sel_b_fneg`), the
+  `le` and `gt` conditions (read from their names: `emit_alu` uses lt, ge, eq and ne).
+
+The Mesa build the judge links (`XSPE_MESA_NIR_BUILD`): the pinned tarball, Meson, with turnip on so that
+libnir is the real one (the tools build's is a stub):
+
+```sh
+meson setup $B mesa-26.3.1 --wrap-mode=nodownload -Dbuildtype=release -Dgallium-drivers= \
+  -Dvulkan-drivers=freedreno -Dplatforms= -Dglx=disabled -Degl=disabled -Dgbm=disabled -Dopengl=false \
+  -Dgles1=disabled -Dgles2=disabled -Dllvm=disabled -Dvalgrind=disabled -Dlibunwind=disabled \
+  -Dfreedreno-kmds=kgsl -Dbuild-tests=false -Dzstd=disabled -Dexpat=disabled
+ninja -C $B src/compiler/nir/libnir.a src/util/libmesa_util.a src/util/blake3/libblake3.a \
+  src/util/libmesa_util_simd.a src/compiler/libcompiler.a
+```
+
 ### Next: what isel needs beyond this PR
 
 1. The rest of the draw state as `defa6xx`: the viewports (GRAS_CL_VIEWPORT: offset and scale are
@@ -189,9 +281,11 @@ targets of tiled memory only).
    Which uses each format has on the GPU (vertex fetch, sampling, a colour target: the columns of
    Mesa's fd6_format_table.c) is the next part of the formats, for the plans that lower a guest's
    formats onto these (as src/isa/vk/format.lisp does onto Vulkan's).
-2. The programs: a guest shader translated into ir3 words (isel's SAT search over ir3's semantics, as
-   #569 does for RDNA) and loaded with `CP_LOAD_STATE6`; ir3's semantics, written from Mesa's ir3
-   compiler's reading of each instruction (facts) and checked on the device; `ir3-case-of` at run time.
+2. The programs: a guest shader translated into ir3 words (isel's SAT search over `alu.lisp`'s semantics,
+   as #569 does for RDNA) and loaded with `CP_LOAD_STATE6`. Still to write: a word's reading as its
+   semantics (the sources' registers, immediates and constants, `DST_CONV`, `ir3-case-of` at run time), the
+   8-bit dot products, the varyings, textures, memory and flow; and the device's answers to what "The ALU"
+   leaves open (a run of each instruction on the a610 and the a830 against these values).
 3. The plan as a stream: the planner's register values grouped into PKT4 runs (`CP_SET_DRAW_STATE`
    groups for the state that changes per draw), the events and waits Mesa's turnip emits between passes
    (CCU flushes, `CP_WAIT_FOR_IDLE`), GMEM and its bins (sysmem rendering first).
@@ -278,7 +372,9 @@ register lookups and the packet opcodes resolve for, and the ir3 generation the 
 | `adreno_kmd_a610`, `adreno_kmd_a830` | every ioctl number and argument struct; the steps against the reference kernels: no device (each refusal), KGSL and msm (every ioctl with its struct, a `CP_MEM_WRITE` stream submitted and waited for) |
 | `lower_adreno_kmd` | the steps lowered with the adreno resolute on this host: KGSL's refusal (`/dev/kgsl-3d0: No such file or directory`), the msm scan's (this host's render node is amdgpu's) |
 | `adreno_kmd_layout` | REGEN mode: every struct's size and offsets and every ioctl number and constant against Mesa's `msm_drm.h` and its copy of KGSL's `msm_kgsl.h` (the same structs as Qualcomm's at [QCKGSL]'s commit) |
-| `adreno_refuse_field`, `_enum`, `_chip`, `_fit`, `_plan`, `_rate` | what the lookups and the group search refuse, each naming the value given and what the chip or the group has |
+| `adreno_refuse_field`, `_enum`, `_chip`, `_fit`, `_plan`, `_rate`, `_mod`, `_cov`, `_width` | what the lookups, the group search and the ALU's semantics refuse, each naming the value given and what the chip, the group, the source or the encoding has |
+| `adreno_alu_a610`, `adreno_alu_a830` | every instruction and conversion with a semantics (width, the modifiers its sources take, the fact it is written from) and every one without, with why; through the instructions `emit_alu` writes (`alumap.lisp`): values arithmetic fixes (the modifiers, `(sat)`, the compares, shift amounts, each rounding of a conversion, `(undefined w)` where NIR has poison); Mesa's two ways of writing fmad, iadd3, imad24 and imadsh_mix16 (the instruction, the scalar ALU's expansion) giving one value on 12000 operands; `ir3_nir_imul.py`'s 32-bit product, the 32-bit bit count and find_lsb against exact arithmetic |
+| `adreno_alujudge_a610`, `adreno_alujudge_a830` | REGEN mode with `XSPE_MESA_NIR_BUILD`: the semantics against NIR's constant folding, 117686 folds of 92 operations (`nirfold.c` links Mesa's libnir; `alujudge.lisp` judges) |
 | `adreno_ir3_a610`, `adreno_ir3_a830` | every leaf of every type, 16 words each with random fields (a sub-encoding's field gets a word of its type), through the run-time decoder: named right, written back in its case; 20000 random words: each one named is that leaf's and writes itself back; the encoder macro on add.f r1.x, r2.x, r3.x (40100004_000C0008, as ir3-disasm reads it) |
 | `lower_adreno` | the decoder and the headers lowered to C, on an a640's words |
 | `adreno_regen` | REGEN mode: `gen/` against a fresh adrenogen run |

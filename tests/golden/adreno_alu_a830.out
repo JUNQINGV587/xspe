@@ -1,0 +1,256 @@
+model a830, 16-bit denormals kept
+  add.f at 32 bits, sources' modifiers fabs fneg, fabs fneg: fadd; fsub with (neg) on the second source
+  add.f at 16 bits, sources' modifiers fabs fneg, fabs fneg: fadd; fsub with (neg) on the second source
+  mul.f at 32 bits, sources' modifiers fabs fneg, fabs fneg: fmul
+  mul.f at 16 bits, sources' modifiers fabs fneg, fabs fneg: fmul
+  min.f at 32 bits, sources' modifiers fabs fneg, fabs fneg: fmin
+  min.f at 16 bits, sources' modifiers fabs fneg, fabs fneg: fmin
+  max.f at 32 bits, sources' modifiers fabs fneg, fabs fneg: fmax; fsat as max.f x, x with (sat)
+  max.f at 16 bits, sources' modifiers fabs fneg, fabs fneg: fmax; fsat as max.f x, x with (sat)
+  sign.f at 32 bits, sources' modifiers fabs fneg: fsign
+  sign.f at 16 bits, sources' modifiers fabs fneg: fsign
+  cmps.f at 32 bits, sources' modifiers fabs fneg, fabs fneg: flt, fge, feq, fneu (COND lt, ge, eq, ne)
+  cmps.f at 16 bits, sources' modifiers fabs fneg, fabs fneg: flt, fge, feq, fneu (COND lt, ge, eq, ne)
+  absneg.f at 32 bits, sources' modifiers fabs fneg: fneg and fabs: the source's (neg) and (abs)
+  absneg.f at 16 bits, sources' modifiers fabs fneg: fneg and fabs: the source's (neg) and (abs)
+  floor.f at 32 bits, sources' modifiers fabs fneg: ffloor
+  floor.f at 16 bits, sources' modifiers fabs fneg: ffloor
+  ceil.f at 32 bits, sources' modifiers fabs fneg: fceil
+  ceil.f at 16 bits, sources' modifiers fabs fneg: fceil
+  rndne.f at 32 bits, sources' modifiers fabs fneg: fround_even
+  rndne.f at 16 bits, sources' modifiers fabs fneg: fround_even
+  trunc.f at 32 bits, sources' modifiers fabs fneg: ftrunc
+  trunc.f at 16 bits, sources' modifiers fabs fneg: ftrunc
+  add.u at 32 bits, sources' modifiers -, -: iadd; uadd_sat with (sat)
+  add.u at 16 bits, sources' modifiers -, -: iadd; uadd_sat with (sat)
+  add.s at 32 bits, sources' modifiers -, -: iadd_sat with (sat); without, the wrapped sum (add.u's, ir3_try_swap_signedness)
+  add.s at 16 bits, sources' modifiers -, -: iadd_sat with (sat); without, the wrapped sum (add.u's, ir3_try_swap_signedness)
+  sub.u at 32 bits, sources' modifiers -, -: isub; usub_sat with (sat)
+  sub.u at 16 bits, sources' modifiers -, -: isub; usub_sat with (sat)
+  sub.s at 32 bits, sources' modifiers -, -: isub_sat with (sat); without, the wrapped difference (sub.u's)
+  sub.s at 16 bits, sources' modifiers -, -: isub_sat with (sat); without, the wrapped difference (sub.u's)
+  cmps.u at 32 bits, sources' modifiers -, -: ult, uge (COND lt, ge)
+  cmps.u at 16 bits, sources' modifiers -, -: ult, uge (COND lt, ge)
+  cmps.s at 32 bits, sources' modifiers -, -: ilt, ige, ieq, ine (COND lt, ge, eq, ne)
+  cmps.s at 16 bits, sources' modifiers -, -: ilt, ige, ieq, ine (COND lt, ge, eq, ne)
+  min.u at 32 bits, sources' modifiers -, -: umin
+  min.u at 16 bits, sources' modifiers -, -: umin
+  max.u at 32 bits, sources' modifiers -, -: umax
+  max.u at 16 bits, sources' modifiers -, -: umax
+  min.s at 32 bits, sources' modifiers -, -: imin
+  min.s at 16 bits, sources' modifiers -, -: imin
+  max.s at 32 bits, sources' modifiers -, -: imax
+  max.s at 16 bits, sources' modifiers -, -: imax
+  absneg.s at 32 bits, sources' modifiers sabs sneg: ineg and iabs: the source's (neg) and (abs)
+  absneg.s at 16 bits, sources' modifiers sabs sneg: ineg and iabs: the source's (neg) and (abs)
+  and.b at 32 bits, sources' modifiers bnot, bnot: iand
+  and.b at 16 bits, sources' modifiers bnot, bnot: iand
+  or.b at 32 bits, sources' modifiers bnot, bnot: ior
+  or.b at 16 bits, sources' modifiers bnot, bnot: ior
+  xor.b at 32 bits, sources' modifiers bnot, bnot: ixor
+  xor.b at 16 bits, sources' modifiers bnot, bnot: ixor
+  not.b at 32 bits, sources' modifiers bnot: inot
+  not.b at 16 bits, sources' modifiers bnot: inot
+  mul.u24 at 32 bits, sources' modifiers -, -: umul24
+  mul.s24 at 32 bits, sources' modifiers -, -: imul24
+  mul.s24 at 16 bits, sources' modifiers -, -: imul at 16 bits (the low 16 bits of the 32 the instruction gives)
+  mull.u at 32 bits, sources' modifiers -, -: umul_16x16
+  bfrev.b at 32 bits, sources' modifiers bnot: bitfield_reverse
+  bfrev.b at 16 bits, sources' modifiers bnot: bitfield_reverse
+  clz.b at 32 bits, sources' modifiers bnot: ufind_msb_rev; find_lsb as clz.b of bfrev.b
+  clz.s at 32 bits, sources' modifiers -: ifind_msb_rev
+  shl.b at 32 bits, sources' modifiers bnot, bnot: ishl
+  shl.b at 16 bits, sources' modifiers bnot, bnot: ishl
+  shr.b at 32 bits, sources' modifiers bnot, bnot: ushr
+  shr.b at 16 bits, sources' modifiers bnot, bnot: ushr
+  ashr.b at 32 bits, sources' modifiers bnot, bnot: ishr
+  ashr.b at 16 bits, sources' modifiers bnot, bnot: ishr
+  mgen.b at 32 bits, sources' modifiers bnot, bnot: bfm: a mask of (source 0's low 5 bits) ones at (source 1's low 5 bits)
+  getbit.b at 32 bits, sources' modifiers bnot, bnot: bitnz; bitz with (not) on the first source
+  getbit.b at 16 bits, sources' modifiers bnot, bnot: bitnz; bitz with (not) on the first source
+  cbits.b at 16 bits, sources' modifiers bnot: bit_count, 16 bits at a time
+  mad.f32 at 32 bits, sources' modifiers fneg, fneg, fneg: fmad
+  mad.f16 at 16 bits, sources' modifiers fneg, fneg, fneg: fmad at 16 bits
+  mad.s24 at 32 bits, sources' modifiers -, -, -: imad24_ir3
+  madsh.m16 at 32 bits, sources' modifiers -, -, -: imadsh_mix16, as emit_alu expands it for the scalar ALU
+  sel.b32 at 32 bits, sources' modifiers -, -, -: bcsel; icsel_eqz with the first and third sources exchanged
+  sel.b16 at 16 bits, sources' modifiers -, -, -: bcsel at 16 bits
+  sad.s32 at 32 bits, sources' modifiers -, sneg, -: iadd3
+  sad.s16 at 16 bits, sources' modifiers -, sneg, -: iadd3 at 16 bits
+  shrm at 32 bits, sources' modifiers -, -, -: shrm_ir3 (value, amount, mask as sources 1, 0, 2)
+  shrm at 16 bits, sources' modifiers -, -, -: shrm_ir3 (value, amount, mask as sources 1, 0, 2)
+  shlm at 32 bits, sources' modifiers -, -, -: shlm_ir3
+  shlm at 16 bits, sources' modifiers -, -, -: shlm_ir3
+  shrg at 32 bits, sources' modifiers -, -, -: shrg_ir3
+  shrg at 16 bits, sources' modifiers -, -, -: shrg_ir3
+  shlg at 32 bits, sources' modifiers -, -, -: shlg_ir3
+  shlg at 16 bits, sources' modifiers -, -, -: shlg_ir3
+  andg at 32 bits, sources' modifiers -, -, -: andg_ir3
+  andg at 16 bits, sources' modifiers -, -, -: andg_ir3
+  rcp at 32 bits, sources' modifiers -: frcp
+  rcp at 16 bits, sources' modifiers -: frcp
+  rsq at 32 bits, sources' modifiers -: frsq
+  hrsq at 16 bits, sources' modifiers -: frsq at 16 bits
+  sqrt at 32 bits, sources' modifiers -: fsqrt
+  sqrt at 16 bits, sources' modifiers -: fsqrt
+  log2 at 32 bits, sources' modifiers -: flog2
+  hlog2 at 16 bits, sources' modifiers -: flog2 at 16 bits
+  exp2 at 32 bits, sources' modifiers -: fexp2
+  hexp2 at 16 bits, sources' modifiers -: fexp2 at 16 bits
+  sin at 32 bits, sources' modifiers -: fsin
+  sin at 16 bits, sources' modifiers -: fsin at 16 bits
+  cos at 32 bits, sources' modifiers -: fcos
+  cos at 16 bits, sources' modifiers -: fcos at 16 bits
+102 semantics of 61 instructions; not on this model's generation: none
+  cov f32 to f16: f2f16_rtne, f2f16_rtz
+  cov f16 to f32: f2f32
+  cov f16 to u16: f2u16
+  cov f16 to u32: f2u32
+  cov f16 to s16: f2i16
+  cov f16 to s32: f2i32
+  cov f32 to u16: f2u16
+  cov f32 to u32: f2u32
+  cov f32 to s16: f2i16
+  cov f32 to s32: f2i32
+  cov u16 to f16: u2f16 under RTE; b2f16 from the booleans' type
+  cov u16 to f32: u2f32 under RTE; b2f32 from the booleans' type
+  cov u16 to u32: u2u32: zeros above
+  cov u16 to s16: b2i16 from the booleans' type: the same bits
+  cov u16 to s32: b2i32 from the booleans' type: zeros above
+  cov u32 to f16: u2f16 under RTE
+  cov u32 to f32: u2f32 under RTE
+  cov u32 to u16: u2u16: the low bits
+  cov u32 to s16: the low bits: "mismatches on the signedness don't matter when narrowing" (ir3_cf.c); not judged
+  cov u32 to s32: the same bits; not judged
+  cov s16 to f16: i2f16 under RTE
+  cov s16 to f32: i2f32 under RTE
+  cov s16 to u16: the same bits; not judged
+  cov s16 to u32: the sign extended, by the source's type as i2i32; not judged
+  cov s16 to s32: i2i32: the sign extended
+  cov s32 to f16: i2f16 under RTE
+  cov s32 to f32: i2f32 under RTE
+  cov s32 to u16: the low bits: "mismatches on the signedness don't matter when narrowing" (ir3_cf.c); not judged
+  cov s32 to u32: the same bits; not judged
+  cov s32 to s16: i2i16: the low bits
+30 conversions
+  no semantics, bary.f: interpolation, not arithmetic: the varyings' part of the programs
+  no semantics, flat.b: interpolation, not arithmetic: the varyings' part of the programs
+  no semantics, cmpv.f: Mesa's compiler never emits it: no fact to write it from
+  no semantics, rndaz.f: Mesa's compiler never emits it: no fact to write it from
+  no semantics, cmpv.u: Mesa's compiler never emits it: no fact to write it from
+  no semantics, cmpv.s: Mesa's compiler never emits it: no fact to write it from
+  no semantics, mul.f.mul2: Mesa's compiler never emits it: no fact to write it from
+  no semantics, add.f.mul2: Mesa's compiler never emits it: no fact to write it from
+  no semantics, mul.f.div2: Mesa's compiler never emits it: no fact to write it from
+  no semantics, add.f.div2: Mesa's compiler never emits it: no fact to write it from
+  no semantics, setrm: Mesa's compiler never emits it: no fact to write it from
+  no semantics, shb: Mesa's compiler never emits it: no fact to write it from
+  no semantics, msad: Mesa's compiler never emits it: no fact to write it from
+  no semantics, mad.u16: Mesa's compiler never emits it: no fact to write it from
+  no semantics, madsh.u16: Mesa's compiler never emits it: no fact to write it from
+  no semantics, mad.s16: Mesa's compiler never emits it: no fact to write it from
+  no semantics, mad.u24: Mesa's compiler never emits it: no fact to write it from
+  no semantics, sel.s16: Mesa's compiler never emits it: no fact to write it from
+  no semantics, sel.s32: Mesa's compiler never emits it: no fact to write it from
+  no semantics, sel.f16: Mesa's compiler never emits it: no fact to write it from
+  no semantics, sel.f32: Mesa's compiler never emits it: no fact to write it from
+  no semantics, mad.f16.mul2: Mesa's compiler never emits it: no fact to write it from
+  no semantics, mad.f32.mul2: Mesa's compiler never emits it: no fact to write it from
+  no semantics, mad.f16.div2: Mesa's compiler never emits it: no fact to write it from
+  no semantics, mad.f32.div2: Mesa's compiler never emits it: no fact to write it from
+  no semantics, dp4acc: the 8-bit dot products: emit_alu's reading (signedness, packing, the unsigned (sat) that does not work) is still to write
+  no semantics, wmm: Mesa's compiler never emits it: no fact to write it from
+  no semantics, wmm.accu: Mesa's compiler never emits it: no fact to write it from
+28 cat2, cat3 and cat4 instructions of the model without one
+floats
+  fsub at 32 bits of 3F800000 40000000: BF800000
+  fsub at 16 bits of 3C00 4000: BC00
+  fneg at 32 bits of 1: 80000000
+  fabs at 16 bits of 8001: 1
+  fsat at 32 bits of 40400000: 3F800000
+  fsat at 32 bits of 7FC00000: 0
+  fsat at 32 bits of 80000000: 0
+  fmin at 32 bits of 7FC00000 3F800000: 3F800000
+  fmax at 32 bits of 80000000 0: 0
+  fsign at 32 bits of C0400000: BF800000
+  fsign at 32 bits of 80000000: 80000000
+  flt at 32 bits of 3F800000 7FC00000: 0
+  fneu at 32 bits of 3F800000 7FC00000: 1
+  fge at 32 bits of 40000000 40000000: 1
+  ffloor at 32 bits of BFC00000: C0000000
+  fceil at 32 bits of BFC00000: BF800000
+  fround_even at 32 bits of 40200000: 40000000
+  ftrunc at 16 bits of C380: C200
+  fmad at 32 bits of 40000000 40400000 3F800000: 40E00000
+  frcp at 32 bits of 40000000: 3F000000
+  frsq at 32 bits of 40800000: 3F000000
+  fsqrt at 32 bits of 80000000: 80000000
+  flog2 at 32 bits of 0: FF800000
+  fexp2 at 32 bits of 40400000: 41000000
+integers
+  iabs at 16 bits of 8000: 8000
+  ineg at 16 bits of 1: FFFF
+  inot at 32 bits of F0F0F0F: F0F0F0F0
+  uadd_sat at 32 bits of FFFFFFFF 2: FFFFFFFF
+  iadd_sat at 32 bits of 7FFFFFFF 2: 7FFFFFFF
+  usub_sat at 16 bits of 1 2: 0
+  isub_sat at 16 bits of 8000 1: 8000
+  ilt at 32 bits of FFFFFFFF 1: 1
+  ult at 32 bits of FFFFFFFF 1: 0
+  ishl at 32 bits of 1 21: 2
+  ishl at 16 bits of 1 11: 2
+  ishr at 32 bits of 80000000 4: F8000000
+  ushr at 32 bits of 80000000 4: 8000000
+  bitz at 32 bits of 4 2: 0
+  bitnz at 32 bits of 4 2: 1
+  umul_16x16 at 32 bits of 1FFFF 2FFFF: FFFE0001
+  imul24 at 32 bits of FFFFFF 2: FFFFFFFE
+  umul24 at 32 bits of 1FFFFFF 2: 1FFFFFE
+  bfm at 32 bits of 4 8: F00
+  ufind_msb_rev at 32 bits of 0: FFFFFFFF
+  ufind_msb_rev at 32 bits of 10000: F
+  ifind_msb_rev at 32 bits of FFFF0000: 10
+  find_lsb at 32 bits of 10000: 10
+  bit_count at 32 bits of F0F0F0F1: 11
+  bcsel at 32 bits of 1 11111111 22222222: 11111111
+  icsel_eqz at 32 bits of 0 11111111 22222222: 11111111
+  imadsh_mix16 at 32 bits of 10003 50007 1: F0001
+  shrm_ir3 at 32 bits of 12345678 8 FFFF: 3456
+  shlg_ir3 at 16 bits of 1234 4 F: 234F
+conversions
+  f2f16_rtne at 32 bits of 3EFFFFFF: 3800
+  f2f16_rtz at 32 bits of 3EFFFFFF: 37FF
+  f2f32 at 16 bits of 1: 33800000
+  f2i32 at 32 bits of BFC00000: FFFFFFFF
+  f2i32 at 32 bits of 4F000000: 0 (undefined)
+  f2u32 at 32 bits of BF000000: 0 (undefined)
+  f2u16 at 32 bits of 477FE000: FFE0
+  f2i16 at 32 bits of 477FE000: 0 (undefined)
+  i2f32 at 32 bits of 1000003: 4B800002
+  u2f32 at 32 bits of FFFFFFFF: 4F800000
+  i2f16 at 32 bits of 7FFFFFFF: 7C00
+  i2i32 at 16 bits of 8000: FFFF8000
+  u2u32 at 16 bits of 8000: 8000
+  b2f32 at 1 bits of 1: 3F800000
+  fquantize2f16 at 32 bits of 33800000: 33800000
+  cov s32 to f32 of 1000003, ROUND 0 4B800001, (even) 4B800002, (pos_infinity) 4B800002, (neg_infinity) 4B800001
+  cov s32 to f16 of 7FFFFFFF, ROUND 0 7BFF, (even) 7C00
+modifiers
+  fabs of BF800000 at 32 bits: 3F800000
+  fneg of 3F800000 at 32 bits: BF800000
+  fabs of FF800001 at 32 bits: 7F800001
+  fneg of 1 at 32 bits: 80000001
+  fneg of 3C00 at 16 bits: BC00
+  sabs of 80000000 at 32 bits: 80000000
+  sabs of 8001 at 16 bits: 7FFF
+  sneg of 1 at 16 bits: FFFF
+  sneg of 80000000 at 32 bits: 80000000
+  bnot of FF at 16 bits: FF00
+  bnot of 0 at 32 bits: FFFFFFFF
+  fabs and fneg of 3F800000: BF800000; sabs and sneg of 5: FFFFFFFB
+fmad: the instruction and the scalar ALU's expansion give one value on 4000 of 4000 operands
+iadd3: the instruction and the scalar ALU's expansion give one value on 4000 of 4000 operands
+imad24_ir3: the instruction and the scalar ALU's expansion give one value on 2000 of 2000 operands
+imadsh_mix16: the instruction and the scalar ALU's expansion give one value on 2000 of 2000 operands
+ir3_nir_imul.py's product (madsh.m16, madsh.m16, mull.u) is a * b modulo 2^32 on 4000 of 4000; emit_alu's 32-bit bit count is the count on 4000, its find_lsb the lowest bit's index on 4000
+[exit 0]

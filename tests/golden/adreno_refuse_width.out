@@ -1,0 +1,3 @@
+mad.f32 at 16 bits:
+ctil: <src>/src/isa/adreno/alu.lisp:<line>: defir3sem mad.f32: width 16 given, and its encoding has 32 bits (the leaf's FULL): (ERROR "defir3sem ~A: width ~S given, and its encoding has ~{~D~^ and ~} bits (the leaf's FULL)" NAME W ENCODED)
+[exit 1]

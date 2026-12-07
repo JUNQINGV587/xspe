@@ -1,0 +1,3 @@
+add.u r0.x, (neg)r0.y:
+ctil: <src>/src/isa/adreno/alu.lisp:<line>: add.u at 32 bits: a source that takes no modifier was given :fneg: (ERROR "~A at ~D bits: a source that takes ~:[no modifier~;~:*~{~(~S~)~^, ~}~] was given ~(~S~)" NAME W ALLOWED M)
+[exit 1]

@@ -805,7 +805,8 @@ its own, `src/isa/usse/dev.lisp`).
 
 Qualcomm's Adreno (`src/isa/adreno`) is described below its API: the command processor's register
 writes are the instructions (`defa6xx`: a value's effects on the abstract graphics state), the shader
-ISA ir3 is generated from Mesa's description, and a resolute is to hand the streams to the kernel's
+ISA ir3 is generated from Mesa's description, its ALU semantics written from Mesa's ir3 compiler and
+judged by NIR's constant folding (`alu.lisp`), and a resolute is to hand the streams to the kernel's
 devices (msm DRM, KGSL) with no Vulkan in between (its README.md).
 
 ## Model variants
