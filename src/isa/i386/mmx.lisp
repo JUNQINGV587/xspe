@@ -54,18 +54,25 @@
 (defmacro mmx-empty (cpu)
   `(progn (x87-wait) (x87-set-top ,cpu 0) (with-isa (i386) (set-reg ftw #xFFFF))))
 
+;; bits POS .. POS+W-1 of X, and V at bit POS: spelled as isel's normal forms are (a lane at 0 a WRAP, no
+;; shift by 0), so the cover matches a guest's lane with an MMX form's
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun mmx-bits (x pos w) (if (= pos 0) `(wrap ,w ,x) `(wrap ,w (ash ,x ,(- pos)))))
+  (defun mmx-at (v pos) (if (= pos 0) v `(ash ,v ,pos)))
+  (defun mmx-or (parts) (if (cdr parts) `(logior ,@parts) (car parts))))
+
 ;; the lanes of W bits of 64: EXPR for each lane I, its variables (VAR SOURCE ...) bound to the lane of
 ;; their source (sign extended when SIGNED), the result the lanes' low W bits
 (defmacro mmx-lanes (w signed pairs expr)
-  `(logior ,@(loop for i below (floor 64 w)
-                   collect `(ash (wrap ,w (let ((i ,i)
+  (mmx-or (loop for i below (floor 64 w)
+                collect (mmx-at `(wrap ,w (let ((i ,i)
                                                 ,@(loop for (v s) on pairs by #'cddr
                                                         collect `(,v ,(if signed
-                                                                          `(sext ,w (bit-field ,s ,(* i w) ,w))
-                                                                          `(bit-field ,s ,(* i w) ,w)))))
+                                                                          `(sext ,w ,(mmx-bits s (* i w) w))
+                                                                          (mmx-bits s (* i w) w)))))
                                             (declare (ignorable i))
                                             ,expr))
-                                 ,(* i w)))))
+                                (* i w)))))
 
 ;; V saturated to W bits, signed or not (Vol. 1, 4.6.1, Table 4-6)
 (defmacro mmx-sat (w signed v)
@@ -75,17 +82,17 @@
 ;; PACKSSWB, PACKSSDW (SIGNED t), PACKUSWB: DEST's then SRC's signed lanes of W bits, saturated to W/2
 (defmacro mmx-pack (w signed dest src)
   (let ((n (floor 64 w)) (h (floor w 2)))
-    `(logior ,@(loop for k below (* 2 n)
-                     collect `(ash (wrap ,h (mmx-sat ,h ,signed (sext ,w (bit-field ,(if (< k n) dest src)
-                                                                                     ,(* (mod k n) w) ,w))))
-                                   ,(* k h))))))
+    (mmx-or (loop for k below (* 2 n)
+                  collect (mmx-at `(wrap ,h (mmx-sat ,h ,signed
+                                                     (sext ,w ,(mmx-bits (if (< k n) dest src) (* (mod k n) w) w))))
+                                  (* k h))))))
 
 ;; PUNPCKL* (HI 0) and PUNPCKH* (HI 1): DEST's and SRC's low (high) lanes of W bits, interleaved
 (defmacro mmx-unpack (w hi dest src)
   (let* ((n (floor 64 w)) (base (* hi (floor n 2))))
-    `(logior ,@(loop for k below (floor n 2)
-                     collect `(ash (bit-field ,dest ,(* (+ base k) w) ,w) ,(* 2 k w))
-                     collect `(ash (bit-field ,src ,(* (+ base k) w) ,w) ,(* (1+ (* 2 k)) w))))))
+    (mmx-or (loop for k below (floor n 2)
+                  collect (mmx-at (mmx-bits dest (* (+ base k) w) w) (* 2 k w))
+                  collect (mmx-at (mmx-bits src (* (+ base k) w) w) (* (1+ (* 2 k)) w))))))
 
 ;; PSRL* (KIND 0), PSRA* (1), PSLL* (2) of the lanes of W bits by COUNT (64 bits): a count past W - 1
 ;; clears the lane, or fills it with its sign

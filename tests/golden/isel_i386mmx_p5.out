@@ -1,0 +1,34 @@
+i386 i586 +mmx (cost model p5): 397 tiles, 245 the recompiler's, 152 with an MMX register
+every MMX tile out of the recompiler's: yes
+storage: :i64 (ISA.X86::GPR), :mm64 (ISA.I386::ST)
+paddd.mm.mm/m64: :mm64 (:mm64 :mm64) <- (isa.i386::dest isa.i386::src)
+  (LOGIOR (WRAP 32 (+ ISA.I386::DEST ISA.I386::SRC)) (ASH (WRAP 32 (+ (ASH ISA.I386::DEST -32) (ASH ISA.I386::SRC -32))) 32))
+pmaddwd.mm.mm/m64: :mm64 (:mm64 :mm64) <- (isa.i386::dest isa.i386::src)
+  (LOGIOR (WRAP 32 (+ (* (SEXT 16 ISA.I386::DEST) (SEXT 16 ISA.I386::SRC)) (* (SEXT 16 (BIT-FIELD (WRAP 32 ISA.I386::DEST) 16 16)) (SEXT 16 (BIT-FIELD (WRAP 32 ISA.I386::SRC) 16 16))))) (ASH (WRAP 32 (+ (* (SEXT 16 (ASH ISA.I386::DEST -32)) (SEXT 16 (ASH ISA.I386::SRC -32))) (* (SEXT 16 (BIT-FIELD (ASH ISA.I386::DEST -32) 16 16)) (SEXT 16 (BIT-FIELD (ASH ISA.I386::SRC -32) 16 16))))) 32))
+psllq.mm.imm8: :mm64 (:mm64 (:imm 8 :zext)) <- (isa.i386::dest count)
+  (IF (> COUNT 63) 0 (WRAP 64 (ASH ISA.I386::DEST COUNT)))
+movd.mm.r/m32: :mm64 (:i64) <- (isa.i386::src)
+  ISA.I386::SRC
+movd.r/m32.mm: :i64 (:mm64) <- (isa.i386::src)
+  (WRAP 32 ISA.I386::SRC)
+punpckldq.mm.mm/m32: :mm64 (:mm64 :mm64) <- (isa.i386::dest isa.i386::src)
+  (LOGIOR (WRAP 32 ISA.I386::DEST) (ASH (WRAP 32 ISA.I386::SRC) 32))
+pand.mm.mm/m64: :mm64 (:mm64 :mm64) <- (isa.i386::dest isa.i386::src)
+  (LOGAND ISA.I386::DEST ISA.I386::SRC)
+(LOGAND (:SLOT A) (:SLOT B)):
+  [2005] (%1 pand.mm.mm/m64 (slot a) (slot b))
+  forms pand.mm.mm/m64; storage (ISA.I386::ST); proved proved
+  block: 3 instructions, 2.00 cycles, limit latency
+(LOGIOR (:SLOT A) (:SLOT B)):
+  [2005] (%1 por.mm.mm/m64 (slot a) (slot b))
+  forms por.mm.mm/m64; storage (ISA.I386::ST); proved proved
+  block: 3 instructions, 2.00 cycles, limit latency
+(LOGXOR (:SLOT A) (LOGNOT (:SLOT B))):
+  [NIL]
+(WRAP 64 (ASH (:SLOT A) 8)):
+  [NIL]
+(LOGIOR (WRAP 32 (+ (WRAP 32 (:SLOT A)) (WRAP 32 (:SLOT B)))) (ASH (WRAP 32 (+ (WRAP 32 (ASH (:SLOT A) -32)) (WRAP 32 (ASH (:SLOT B) -32)))) 32)):
+  [2005] (%1 paddd.mm.mm/m64 (slot a) (slot b))
+  forms paddd.mm.mm/m64; storage (ISA.I386::ST); proved proved
+  block: 3 instructions, 2.00 cycles, limit latency
+[exit 0]

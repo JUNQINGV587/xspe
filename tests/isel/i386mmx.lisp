@@ -36,7 +36,7 @@
                    (wrap 64 (ash (:slot a) 8))
                    (logior (wrap 32 (+ (wrap 32 (:slot a)) (wrap 32 (:slot b))))
                            (ash (wrap 32 (+ (wrap 32 (ash (:slot a) -32)) (wrap 32 (ash (:slot b) -32)))) 32))))
-        (multiple-value-bind (cost plan) (cover e :mm64 nil (make-hash-table :test 'equal))
+        (multiple-value-bind (cost plan) (cover (simp (width-tidy (simp e))) :mm64 nil (make-hash-table :test 'equal))
           (format t "~S:~%  [~A]~{ ~(~A~)~}~%" e cost (and plan (plan-ssa plan)))
           (when plan
             (format t "  forms~{ ~(~A~)~}; storage ~S; proved ~(~A~)~%" (i386-plan-forms plan :mm64)

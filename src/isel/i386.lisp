@@ -96,21 +96,10 @@
         (walk plan (if (eq (car plan) :op) (third plan) :i64)))
       (sort out #'string< :key #'symbol-name)))
 
-  (defun i386-lane-normal (x)
-    "X with core's BIT-FIELD as the LDB it is and a shift by 0 dropped: the spellings SIMP reads (the
-     MMX forms' lanes, (ash (wrap w (+ (bit-field d 0 w) ...)) 0), as a guest's (wrap w (+ d ...)))"
-    (cond ((atom x) x)
-          ((eq (car x) 'quote) x)
-          ((and (eq (car x) 'bit-field) (= (length x) 4))
-           `(ldb (byte ,(i386-lane-normal (fourth x)) ,(i386-lane-normal (third x))) ,(i386-lane-normal (second x))))
-          ((and (eq (car x) 'ash) (= (length x) 3) (eql (third x) 0)) (i386-lane-normal (second x)))
-          (t (mapcar #'i386-lane-normal x))))
-
   (defun i386-form-body (f)
     "form F's semantics as isel reads them (CANON, src/isa/i386 in scope): the description's own macros
-     expanded (the MMX forms' MMX-LANES, MMX-ENTER), the core vocabulary kept, in SIMP's spellings
-     (I386-LANE-NORMAL)"
-    (let ((*isa-context* 'isa.i386::i386)) (mapcar (lambda (x) (i386-lane-normal (canon x))) (isa.x86:x86f-body f))))
+     expanded (the MMX forms' MMX-LANES, MMX-ENTER), the core vocabulary kept"
+    (let ((*isa-context* 'isa.i386::i386)) (mapcar #'canon (isa.x86:x86f-body f))))
 
   (defun i386-tile-variant (f mem)
     "the tile of form F, its operand MEM (or nil) being memory (x86.lisp's
