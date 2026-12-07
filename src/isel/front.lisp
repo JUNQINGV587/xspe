@@ -348,6 +348,13 @@
                  (not (and (consp call-form) (eq (car call-form) (core:call-name call-info))
                            (= (length (cdr call-form)) (1+ (length (core:call-params call-info)))))))
         (return-from guest-effects (values :fail nil)))
+      ;; two stores (A64's STP): their places are one, so the first would be dropped as a place seen, and
+      ;; the plans proved against the second alone; no variant stores twice (src/rec/gen.lisp)
+      (when (> (count-if (lambda (p) (and (consp (car p)) (eq (car (car p)) :effect)
+                                          (member (second (car p)) '(mem-write wmem-write smem-write))))
+                         w)
+               1)
+        (return-from guest-effects (values :fail nil)))
       (dolist (p w)
         (let ((place (car p)) (v (cdr p)))
           (unless (member place seen :test #'equal)
