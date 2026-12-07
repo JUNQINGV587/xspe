@@ -58,15 +58,22 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
     # golden file: check(k) in the C bitcode's interpreter (run.lisp), and
     # the same files built by the C compiler of the build with driver.c, on
     # an x86-64 build machine (whose ABI is the target's)
+    # a file named libc/F is xcc's C library's tools/xcc/libc/F, lowered with
+    # the program; the native build takes the host's C library instead
     macro(xcc_program name)
         set(cc_srcs)
+        set(cc_lib)
         foreach(f ${ARGN})
-            list(APPEND cc_srcs ${cc_t}/${f})
+            if(f MATCHES "^libc/")
+                list(APPEND cc_lib ${PROJECT_SOURCE_DIR}/tools/xcc/${f})
+            else()
+                list(APPEND cc_srcs ${cc_t}/${f})
+            endif()
         endforeach()
         set(cc_image ${CMAKE_CURRENT_BINARY_DIR}/xcc_${name}.lisp)
         add_custom_command(OUTPUT ${cc_image}
-            COMMAND xcc --lisp -o ${cc_image} ${cc_srcs}
-            DEPENDS xcc ${cc_srcs}
+            COMMAND xcc --lisp -o ${cc_image} ${cc_srcs} ${cc_lib}
+            DEPENDS xcc ${cc_srcs} ${cc_lib}
             COMMENT "xcc: tests/xcc ${ARGN} as bitcode"
             VERBATIM)
         list(APPEND cc_images ${cc_image})
@@ -85,5 +92,7 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
     xcc_program(vararg vararg.c)
     xcc_program(statics statics.c)
     xcc_program(link link_a.c link_b.c)
+    xcc_program(libc libc.c libc/string.c libc/ctype.c libc/stdlib.c)
+    xcc_program(malloc malloc.c libc/malloc.c libc/string.c libc/ctype.c libc/stdlib.c)
     add_custom_target(xcc_run_images ALL DEPENDS ${cc_images})
 endif()

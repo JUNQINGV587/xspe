@@ -2955,6 +2955,11 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
 
 ## Papers (methods)
 
+- **[SYMMERGE]** P.-S. Kim, A. Kutzner. Stable Minimum Storage Merging by
+  Symmetric Comparisons. *Algorithms - ESA 2004*, LNCS 3221, Springer,
+  pp. 714-723 (cited from memory, not read again). The merge of two sorted
+  runs in place by rotations: tools/xcc/libc/stdlib.c's `qsort` (Go's
+  `sort.Stable` merges the same way).
 - **[RAMSEY22]** N. Ramsey. Beyond Relooper: recursive translation of
   unstructured control flow to structured control flow (functional pearl).
   *Proc. ACM Program. Lang.* 6(ICFP), 2022, pp. 1–22. doi:10.1145/3547621
