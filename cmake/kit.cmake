@@ -229,6 +229,11 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
     if(TARGET ctr_shared_font)
         add_dependencies(${XSPE_PREFIX} ctr_shared_font)
     endif()
+    # Horizon's shared fonts (cmake/plfont.cmake): their bytes, which the unix resolute copies (unix.h)
+    if(XSPE_PL_FONTS_C)
+        target_sources(${XSPE_PREFIX} PRIVATE ${XSPE_PL_FONTS_C})
+        target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_PL_FONTS)
+    endif()
     target_compile_options(${XSPE_PREFIX} PRIVATE ${XSPE_HOST_C_FLAGS})
     target_link_options(${XSPE_PREFIX} PRIVATE ${XSPE_HOST_LINK_FLAGS})
     # the generated C: functions and variables it does not use are normal

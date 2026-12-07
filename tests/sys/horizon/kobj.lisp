@@ -125,7 +125,9 @@
         (wr32 (+ +map+ #x18)))
 (format t "Map with a size of more pages (mapped as its own): ~X~%" (call #'svc-map-shared-memory *sh* +map+ #x4000 1))
 (format t "references: ~D; the handle closed: ~X, ~D~%" (aref *shm-refs* *s*) (handle-close *sh*) (aref *shm-refs* *s*))
-(format t "a shared memory too large: ~D~%" (shm-new (+ #x100000 1) 1))
+(format t "a shared memory larger than a small slot, in the large slot: ~D~%" (shm-new (+ #x100000 1) 1))
+(format t "another, the large slot taken: ~D; one larger than the large slot: ~D~%" (shm-new (+ #x100000 1) 1)
+        (shm-new (+ #x1100000 1) 1))
 
 (format t "~%---- thread and process ids~%")
 ;; GetThreadId ([SCARLETNX] svc.c, svc_GetThreadId): the ids count from 0x50 in the order the threads come, the

@@ -23,6 +23,7 @@
   (rand-reset)
   (ldn-reset)
   (audio-reset)
+  (pl-reset)
   nil)
 
 (defun services-tick (now)

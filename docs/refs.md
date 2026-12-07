@@ -2490,6 +2490,23 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   cmake/ps3.cmake into the package cache, never into git. Which firmware
   file is of which script is [RPCS3]'s (`Modules/cellFont.cpp`,
   `cellFontOpenFontset`; `rpcs3/Emu/RSX/Overlays/overlay_fonts.cpp`).
+- **[NXFONTS]** The stand-ins of the Switch's shared fonts, as [SCARLETNX]
+  compiles them in (`cmake/shared_fonts.cmake`, `cpmfile.json`): *Noto Sans
+  JP, SC, TC and KR Subsets*, `dist/fonts/NotoSans{JP,SC,TC,KR}-Subset.ttf`
+  of ScarletNX at commit `777f377013806bc4cdbbc0306eca6e7e9c835df2`, made by
+  its `tools/subset_fonts.py` from Google Fonts at commit
+  `e7db6ca603fd4862010383ff17ffd6cc4ffac1c0`, each subset to its script's
+  standard character set (JIS X 0208, GB 2312, Big5, KS X 1001) and ASCII
+  (The Noto Project Authors, SIL Open Font License 1.1); and yuzu's
+  controller button glyphs, FontNintendoExtended,
+  `src/core/file_sys/system_archive/data/font_nintendo_extended.cpp` of
+  Eden's mirror (https://github.com/eden-emulator/mirror) at commit
+  `2b87305d319f0bd04da36fb96314934f37b12637` (copyright 2019 yuzu Emulator
+  Project, GPL-2.0-or-later). cmake/plfont.cmake reads them from
+  `XSPE_PL_FONT_DIR` or ScarletNX's package cache, never from git, and
+  tools/plfont (ScarletNX's `src/nx/nn/pl_font.c` at 6954af42, ported) gives
+  each cmap U+E000 to U+E1FF and writes their bytes for the binary: pl:u's
+  shared fonts (src/sys/horizon/service/pl.lisp).
 - **[3DBREW]** 3DBrew, the Nintendo 3DS wiki, https://www.3dbrew.org/, as
   [SCARLETNX]'s 3DS sources cite it (not read directly for xspe): "CIA", "Title metadata", "Certificates", "NCSD", "NCCH",
   "NCCH/Extended Header", "ExeFS", "RomFS", "SMDH", "3DSX Format",

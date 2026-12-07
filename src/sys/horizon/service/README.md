@@ -18,7 +18,7 @@ ScarletNX's (`src/nx/hle/services/`, [SCARLETNX]).
 | `sm.lisp` | `sm:`: GetServiceHandle (a stand-in for a service the kit does not have), RegisterService, UnregisterService, their TIPC forms; sm's results |
 | `set.lisp` | `set` and `set:sys`: the 18 languages, the region, the nickname, the firmware version 12.1.0, the settings of the run (`set-reset`); the settings result |
 | `fs.swipc` | fsp-srv's interfaces: a copy of ScarletNX's at 3e55ae45, which it no longer has (it answers `nn::fs` natively) |
-| `time.swipc`, `pl.swipc` | the interfaces of time:a and time:s, and of pl:u and pl:s: copies of ScarletNX's at 8faabf08 and d0e7cedb, before it answered them natively; pl has no bodies here yet, so each of its commands answers as a stub, counted |
+| `time.swipc`, `pl.swipc` | the interfaces of time:a and time:s, and of pl:u and pl:s: copies of ScarletNX's at 8faabf08 and d0e7cedb, before it answered them natively |
 | `fsp.lisp` | `fsp-srv`: the RomFS as an IStorage, the saves and the SD card as IFileSystems, their IFiles and IDirectories, on the storage of src/sys/horizon/fs (README.md there) |
 | `acc.swipc`, `vi.swipc`, `am.swipc`, `hid.swipc`, `nvdrv.swipc` | copies of ScarletNX's at 6954af42 |
 | `misc.swipc`, `ldn.swipc` | copies of ScarletNX's at 6954af42: the small services (apm, lm, friend, ns, psm, fatal, csrng, nfp, caps, bcat, nim, aoc, irs, mii, ectx, spl, btm, audin, olsc) and ldn:u; each command with no body here answers as a stub, counted |
@@ -42,6 +42,7 @@ ScarletNX's (`src/nx/hle/services/`, [SCARLETNX]).
 | `pctl.swipc` | a copy of the pctl part of ScarletNX's misc.swipc at 9d371eb8, before it answered nn::pctl natively; last in the table |
 | `audio.swipc`, `ngc.swipc` | audren:u, the audio device, audin:u and hwopus, and ngc:u and ngct:u: copies of ScarletNX's at 370c8620 and b1f75bf5, before it answered them natively |
 | `accpic.lisp` | the user's picture: ScarletNX's default JPEG of 256x256, as bytes |
+| `pl.lisp` | `pl:u`, `pl:s`: the six shared fonts in the kernel's large shared memory (0x1100000 bytes), each behind its header, all loaded; the stand-ins the build compiles in (cmake/plfont.cmake: Noto Sans JP, SC, TC, KR and yuzu's button glyphs, by HOST-PL-FONT-SIZE and HOST-PL-FONT-COPY), none in a build without the files, said once; the fonts in order of priority, the built-in font commands |
 | `spl.lisp` | `csrng` and `spl:`: GenerateRandomBytes fills the buffer from `rand.lisp` |
 | `audio.lisp` | audren:u's audio device: the TV output "AudioTvOutput" with two channels, its volume and auto-tune flag, its five events; `hwopus`: the console's work buffer sizes, and 24 decoders (single and multistream) over one pool of 64 stream decoders of `src/lib/opus`, the 25th open or one with too few stream decoders left refused with OutOfOpusDecoders; the renderer and audin:u answer as stubs, counted |
 | `ngc.lisp` | `ngc:u` and `ngct:u` with no word list: version 1, nothing found, the text given back |

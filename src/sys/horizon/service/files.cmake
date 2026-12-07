@@ -28,6 +28,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/ldn.lisp
     ${CMAKE_CURRENT_LIST_DIR}/misc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/spl.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/pl.lisp
     ${CMAKE_CURRENT_LIST_DIR}/audio.lisp
     ${CMAKE_CURRENT_LIST_DIR}/ngc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/net.lisp

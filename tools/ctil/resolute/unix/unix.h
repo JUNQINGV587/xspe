@@ -679,6 +679,47 @@ static inline void CTIL_N(host_wmem_write128)(uint64_t ea, CTIL_N(u128) v)
 	CTIL_N(host_wmem_write64)(ea + 8, v.hi);
 }
 
+/* Horizon's shared fonts (src/sys/horizon/service/pl.lisp): the stand-in of each type that a build with
+ * CTIL_PL_FONTS compiles in, from the file tools/plfont writes (cmake/plfont.cmake), and no font in another build
+ * (the lowered tests, the dos resolute, a kit built with no font files). host_pl_font_size gives the bytes of
+ * TYPE's font (0 to 5), 0 for none; host_pl_font_copy writes them at TO in the wide space */
+#ifdef CTIL_PL_FONTS
+extern const unsigned char *const xspe_pl_font[6];
+extern const uint32_t xspe_pl_font_size[6];
+#endif
+static inline uint32_t CTIL_N(host_pl_font_size)(uint32_t type)
+{
+#ifdef CTIL_PL_FONTS
+	return type < 6 ? xspe_pl_font_size[type] : 0;
+#else
+	(void)type;
+	return 0;
+#endif
+}
+static inline void CTIL_N(host_pl_font_copy)(uint32_t type, uint64_t to)
+{
+#ifdef CTIL_PL_FONTS
+	uint32_t at = 0, size = CTIL_N(host_pl_font_size)(type);
+	while (at < size) {
+		uint32_t n = 4096u - (uint32_t)((to + at) & 4095u);
+		uint8_t *p;
+		if (n > size - at)
+			n = size - at;
+		p = CTIL_N(wmem_span)(to + at, n);
+		if (p) {
+			memcpy(p, xspe_pl_font[type] + at, n);
+		} else {
+			uint32_t i;
+			for (i = 0; i < n; i++)
+				CTIL_N(host_wmem_write8)(to + at + i, xspe_pl_font[type][at + i]);
+		}
+		at += n;
+	}
+#else
+	(void)type, (void)to;
+#endif
+}
+
 /* compare-and-swap (src/core/mem.lisp, MEM-CAS and WMEM-CAS): 1 when the
  * word held OLD and now holds NEW, else 0. The guest's exclusives and
  * reservations in a build whose guest threads are host threads

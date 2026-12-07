@@ -4,8 +4,8 @@
 ;; machine's parameters of the build of the test: ListAudioIns names the
 ;; built-in "Microphone" on the Switch 2 (ScarletNX's nnaudio_list_ins at
 ;; 6954af42) and none on the Switch; the opens of an audio in fail with
-;; audio's NotFound (153-1); the built-in fonts give none, as the kit has no
-;; shared fonts.
+;; audio's NotFound (153-1); the built-in fonts give none, as the hooks do
+;; not map pl:u's shared fonts yet.
 (in-package :sys.horizon.nn)
 
 (defconstant +infos+ #x06100000)

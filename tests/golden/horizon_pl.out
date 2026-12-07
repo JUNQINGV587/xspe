@@ -1,0 +1,73 @@
+ConnectToNamedPort "sm:": 0, handle 8000
+sm GetServiceHandle pl:u: 0
+
+---- the shared memory
+GetSharedMemoryNativeHandle: 0 handles 18002
+ok: a handle
+ok: the kernel's large slot, of the console's size, read only
+
+---- the fonts one by one
+RequestLoad 0: 0
+GetLoadState 0: 0 00000001
+ok: loaded
+GetSize 0: 0 0000000A
+GetSharedMemoryAddressOffset 0: 0 00000008
+RequestLoad 1: 0
+GetLoadState 1: 0 00000001
+ok: loaded
+GetSize 1: 0 0000000B
+GetSharedMemoryAddressOffset 1: 0 0000001C
+RequestLoad 2: 0
+GetLoadState 2: 0 00000001
+ok: loaded
+GetSize 2: 0 0000000B
+GetSharedMemoryAddressOffset 2: 0 0000001C
+RequestLoad 3: 0
+GetLoadState 3: 0 00000001
+ok: loaded
+GetSize 3: 0 0000000D
+GetSharedMemoryAddressOffset 3: 0 00000030
+RequestLoad 4: 0
+GetLoadState 4: 0 00000001
+ok: loaded
+GetSize 4: 0 0000000E
+GetSharedMemoryAddressOffset 4: 0 00000048
+RequestLoad 5: 0
+GetLoadState 5: 0 00000001
+ok: loaded
+GetSize 5: 0 0000000F
+GetSharedMemoryAddressOffset 5: 0 00000060
+RequestLoad 6: 0
+GetLoadState 6: 0 00000001
+ok: loaded
+GetSize 6: 0 00000000
+GetSharedMemoryAddressOffset 6: 0 00000000
+ok: the sizes: the stand-ins', type 2 type 1's, none past the six
+ok: the offsets: each past its header, after the one before padded to words
+ok: font 0: the header's magic, its padded size, a TrueType file's first word
+ok: font 1: the header's magic, its padded size, a TrueType file's first word
+ok: font 2: the header's magic, its padded size, a TrueType file's first word
+ok: font 3: the header's magic, its padded size, a TrueType file's first word
+ok: font 4: the header's magic, its padded size, a TrueType file's first word
+ok: font 5: the header's magic, its padded size, a TrueType file's first word
+ok: zeros to the next word
+
+---- in order of priority
+GetSharedFontInOrderOfPriority: 0 00000001 00000006
+ok: every type in order, with its offset and size
+GetSharedFontInOrderOfPriorityForSystem, a buffer of 4: 0 00000001 00000004
+ok: as many as the smallest buffer holds
+
+---- the built-in fonts
+GetBuiltInFontSharedMemory: 0 01100000 handles 20003
+ok: the memory's size and a handle
+GetBuiltInFontData 3: 0 00000001 00000001 00000030 0000000D
+ok: found: 1, 0, the offset, the size
+GetBuiltInFontData 6: 0 00000000 00000000 00000000 00000000
+ok: a type past the six: not found
+
+---- the map
+MapSharedMemory: 0
+ok: the first font's header and bytes at the mapping
+requests with no body here: 0, to undeclared commands: 0
+[exit 0]

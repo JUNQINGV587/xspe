@@ -9,8 +9,13 @@
 ;;;; the table here: its size, the permission the program may map it with,
 ;;;; its references and where the program mapped it. Its bytes are in a
 ;;;; backing block of the wide space that no program region uses
-;;;; (+SHM-BASE+, params.lisp), one block of +SHM-SLOT+ bytes for each
-;;;; slot. One mapping at a time, which is what a program makes. The mode
+;;;; (+SHM-BASE+, params.lisp): one block of +SHM-SLOT+ bytes for each of
+;;;; the SHM-SMALL slots, then one large block of +SHM-LARGE+ bytes, the
+;;;; size of the console's shared fonts (pl's, src/sys/horizon/service/
+;;;; pl.lisp; the maintainer's answer B of #609: a larger slot for pl
+;;;; only). A shared memory of more than +SHM-SLOT+ bytes takes the large
+;;;; slot, and pl's is the only one that size. One mapping at a time, which
+;;;; is what a program makes. The mode
 ;;;; decides how the mapping gets the bytes (the shm-alias switch, the
 ;;;; maintainer's answer to question A2):
 ;;;;
@@ -24,7 +29,8 @@
 ;;;;     zero. (shm-at s) is always the backing block.
 ;;;;
 ;;;;   * (shm-new size perm) a shared memory of SIZE bytes (at most
-;;;;     +SHM-SLOT+), zeroed, that the caller keeps -> its slot, or SHM-MAX
+;;;;     +SHM-SLOT+, or +SHM-LARGE+ in the large slot), zeroed, that the
+;;;;     caller keeps -> its slot, or SHM-MAX
 ;;;;   * (shm-new-handle s) a handle to it -> the handle, or 0
 ;;;;   * (shm-at s) where a service reads and writes its bytes now
 ;;;;
@@ -51,18 +57,20 @@
 
 ;;; ---- the shared memories ----------------------------------------------------------------------------------------
 
-(defconstant shm-max 8)
+(defconstant shm-small 8)        ; the slots of +SHM-SLOT+ bytes, 0 to 7
+(defconstant shm-max 9)          ; every slot: the small ones, then the large one (8); also "no slot"
 (defconstant handle-shmem 3)     ; the handle kind: shared memory INDEX
 (defconstant +shm-slot+ #x100000)
+(defconstant +shm-large+ #x1100000) ; the large slot: the console's shared fonts, 17 MiB ([SCARLETNX] pl.c, PL_SHM_SIZE)
 
-(declaim (type (simple-array (unsigned-byte 32) (8)) *shm-refs* *shm-size*)
-         (type (simple-array (unsigned-byte 8) (8)) *shm-perm*)
-         (type (simple-array (unsigned-byte 64) (8)) *shm-addr*)
+(declaim (type (simple-array (unsigned-byte 32) (9)) *shm-refs* *shm-size*)
+         (type (simple-array (unsigned-byte 8) (9)) *shm-perm*)
+         (type (simple-array (unsigned-byte 64) (9)) *shm-addr*)
          (type (unsigned-byte 8) *shm-said*))
-(defparameter *shm-refs* (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *shm-size* (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *shm-perm* (make-array 8 :element-type '(unsigned-byte 8) :initial-element 0))
-(defparameter *shm-addr* (make-array 8 :element-type '(unsigned-byte 64) :initial-element 0)) ; 0: not mapped
+(defparameter *shm-refs* (make-array 9 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *shm-size* (make-array 9 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *shm-perm* (make-array 9 :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *shm-addr* (make-array 9 :element-type '(unsigned-byte 64) :initial-element 0)) ; 0: not mapped
 (defparameter *shm-said* 0)
 
 (defun shm-reset ()
@@ -71,6 +79,7 @@
   nil)
 
 (defun shm-backing (s)
+  "where slot S's bytes are: the small slots one after the other, the large slot after them"
   (declare (type (unsigned-byte 32) s))
   (+ +shm-base+ (* s +shm-slot+)))
 
@@ -92,16 +101,26 @@
   (dotimes (i (ash n -3)) (ww64 (+ to (* 8 i)) (wr64 (+ from (* 8 i)))))
   nil)
 
+(defun shm-take (i size perm)
+  "slot I, free, for a shared memory of SIZE bytes, zeroed -> I. mle gives the pages back as zeros (HOST-WMEM-ZERO);
+   hle writes the zeros, since a backing block that an alias showed stays the memory the next alias maps (the unix
+   resolute keeps it)"
+  (declare (type (unsigned-byte 32) i size perm))
+  (setf (aref *shm-refs* i) 1 (aref *shm-size* i) size (aref *shm-perm* i) perm (aref *shm-addr* i) 0)
+  (build-case (:shm-alias (dotimes (k (ash (shm-pages i) -3)) (ww64 (+ (shm-backing i) (* 8 k)) 0)))
+              (t (host-wmem-zero (shm-backing i) (shm-pages i))))
+  i)
+
 (defun shm-new (size perm)
-  "a shared memory of SIZE bytes, zeroed, that the program may map with PERM -> its slot, or SHM-MAX"
+  "a shared memory of SIZE bytes, zeroed, that the program may map with PERM -> its slot, or SHM-MAX: a free
+   small slot, or the large slot for more than +SHM-SLOT+ bytes"
   (declare (type (unsigned-byte 32) size perm))
-  (if (or (= size 0) (> size +shm-slot+))
-      shm-max
-      (dotimes (i shm-max shm-max)
-        (when (= (aref *shm-refs* i) 0)
-          (setf (aref *shm-refs* i) 1 (aref *shm-size* i) size (aref *shm-perm* i) perm (aref *shm-addr* i) 0)
-          (dotimes (k (ash (shm-pages i) -3)) (ww64 (+ (shm-backing i) (* 8 k)) 0))
-          (return i)))))
+  (cond ((or (= size 0) (> size +shm-large+)) shm-max)
+        ((> size +shm-slot+)
+         (if (= (aref *shm-refs* shm-small) 0) (shm-take shm-small size perm) shm-max))
+        (t (dotimes (i shm-small shm-max)
+             (when (= (aref *shm-refs* i) 0)
+               (return (shm-take i size perm)))))))
 
 (defun shm-unref (s)
   (declare (type (unsigned-byte 32) s))

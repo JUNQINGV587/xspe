@@ -9,6 +9,7 @@
 * [What the command line refuses](#what-the-command-line-refuses)
 * [Time](#time)
 * [Settings: options and environment variables](#settings-options-and-environment-variables)
+* [The Switch's shared fonts](#the-switchs-shared-fonts)
 * [The firmware's flash](#the-firmwares-flash)
 * [Keys](#keys)
 * [Window, pad and audio](#window-pad-and-audio)
@@ -347,6 +348,19 @@ A setting is declared where its option would be: `(:setting "--option"
 "NAME" ...)`, or `(:env "NAME" ...)` for one with no option, in
 `src/run/machine.lisp` or the machine's `main.lisp`. One the resolutes read
 (`CTIL_ENV("NAME")`) and no declaration names fails the test `docs_check`.
+
+## The Switch's shared fonts
+
+No system data is needed. pl:u gives the six shared fonts in a shared memory
+of the console's size, 0x1100000 bytes (src/sys/horizon/service/pl.lisp). The
+fonts are the stand-ins that ScarletNX compiles in: Noto Sans JP, SC, TC and
+KR subsets, and yuzu's button glyphs (docs/refs.md [NXFONTS]). The build
+compiles them into the binary (cmake/plfont.cmake, tools/plfont). It reads
+them from the folder `XSPE_PL_FONT_DIR`, or from ScarletNX's package cache
+(`<XSPE_SCARLETNX_DIR>/.cache/cpm`) when that option is empty. A file that is
+not there is a warning at configure time, and the configure goes on. The kit
+then gives those fonts a size of 0, and says so the first time a program asks
+pl:u.
 
 ## The firmware's flash
 
