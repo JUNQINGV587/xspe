@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The Nintendo GameCube: the Gekko (src/isa/ppc, model gekko: a 32-bit PowerPC 750 with paired
-# singles) and the hardware around it (src/sys/gc/files.cmake, README.md). Its CPU runs in its
-# interpreter (the interp switch: the ppcx86 pair is the PS3's 64-bit PPU's so far); every
-# access goes through the GameCube's memory map behind the 750's BATs (the ppc-bus switch,
-# src/isa/ppc/bus.lisp); the presenter shows the VI's picture (present.lisp, show.lisp).
+# singles) and the hardware around it (src/sys/gc/files.cmake, README.md). Its CPU is recompiled
+# (src/sys/gc/loop.lisp; the interp switch or --interp interprets it); every access goes through the
+# GameCube's memory map behind the 750's BATs (the ppc-bus switch, src/isa/ppc/bus.lisp); the
+# presenter shows the VI's picture (present.lisp, show.lisp).
 # the Gekko, and GX (src/isa/gx): the graphics processor's command stream and reference rasterizer
 set(XSPE_GUESTS ppc gx)
+# the guest whose recompiler runs the Gekko (cmake/switch.cmake): the PowerPC's (src/rec/ppc<host>.lisp), its
+# plans searched for the build's model
+set(XSPE_MACHINE_REC ppc)
 # the CPU model, unless the user's -DXSPE_PPC_MODEL says otherwise
 if(NOT DEFINED CACHE{XSPE_PPC_MODEL})
     set(XSPE_PPC_MODEL gekko CACHE STRING "PowerPC CPU model: src/isa/ppc/model/<model>.lisp")

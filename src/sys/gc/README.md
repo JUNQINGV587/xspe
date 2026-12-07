@@ -22,7 +22,7 @@ PowerPC manual's ([PPC32PEM]); each file says which it takes and what it leaves 
 
 | File | What |
 |---|---|
-| `machine.cmake` | the build: the guest `ppc` (model `gekko`), interpreted, its accesses through the memory map (`ppc-bus`), the mode `hle` |
+| `machine.cmake` | the build: the guest `ppc` (model `gekko`), recompiled to x86-64 by default (the pair ppcx86 searched for the model; `--interp` interprets), its accesses through the memory map (`ppc-bus`), the mode `hle` |
 | `sched.lisp` | the clock (core cycles, `--cpi`), the devices' event slots (`src/lib/sched.lisp`), the time base (cycles / 12) and the decrementer's exception, the report of what no device describes |
 | `pi.lisp` | the processor interface: the interrupt causes and mask, the CPU's FIFO registers, the Flipper's revision |
 | `vi.lisp` | the video interface: its registers, the half-lines of each field, DI0-DI3, the beam's position, the XFB's address, width, stride and weave |

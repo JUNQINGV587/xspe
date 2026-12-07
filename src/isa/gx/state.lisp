@@ -204,10 +204,16 @@
 ;;; what the console's copy would have left. With no copy kept every page counts 0, and the check
 ;;; costs a load and a compare an access.
 
-(declaim (notinline gx-host-write-back))
+(declaim (notinline gx-host-write-back gx-copied))
 
 (defun gx-host-write-back (g pa bytes)
   "the copies the host keeps that overlap BYTES of memory at PA written there and forgotten"
+  (declare (type flipper g) (type u32 pa bytes) (ignorable g pa bytes))
+  nil)
+
+(defun gx-copied (g pa bytes)
+  "a copy wrote BYTES of memory from PA, or a host keeps it for them (GX-COPY): the machine's to know, as
+   the GameCube's recompiler drops its blocks of code there (src/sys/gc/bus.lisp)"
   (declare (type flipper g) (type u32 pa bytes) (ignorable g pa bytes))
   nil)
 

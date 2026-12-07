@@ -10,6 +10,17 @@
 ;;;; run (RUN-EVENTS), each with *NOW* at its own deadline. The run stops at
 ;;;; a limit (frames: present.lisp; instructions here) or a fault said by
 ;;;; whoever found it (*GC-STOP* 3).
+;;;;
+;;;; In a build with the recompiler (src/rec/ppcx86.lisp, the machine's
+;;;; XSPE_MACHINE_REC) the instructions at the pc run a block at a time
+;;;; (GC-STEPS, CPU-BLOCK): native instructions and interpreted loads, up to
+;;;; an interpreted instruction that may change what the loop looks at (a
+;;;; store's interrupt or event, a write of the MSR or of an SPR). A block runs
+;;;; only when no event comes due before its last instruction (CPU-BLOCK-FITS),
+;;;; and after an interpreted load only while none does and no interrupt is
+;;;; to be taken (CPU-LOOP-ACTS-P); its instructions' cycles are counted in
+;;;; order, before each interpreted one, which reads *NOW* as the step would
+;;;; have left it. A run is the same recompiled and interpreted (--interp).
 
 (in-package :sys.gc)
 
@@ -73,17 +84,69 @@
          (hex (wrap 32 (ppu-lr cpu)) 8) ", r3 " (hex (wrap 32 (aref (ppu-gpr cpu) 3)) 8)))
   nil)
 
+(defun cpu-exception (cpu)
+  "after the Gekko ran: an exception it raised said and delivered"
+  (declare (type ppu cpu))
+  (unless (= (ppu-exc cpu) 0) (say-exception cpu) (ppc-take-exception cpu))
+  nil)
+
+(defun gc-step-one (cpu cpi)
+  "the instruction at the pc interpreted, its CPI cycles passed"
+  (declare (type ppu cpu) (type u32 cpi))
+  (ppu-step cpu)
+  (cpu-exception cpu)
+  (setq *insns* (+ *insns* 1) *now* (+ *now* cpi))
+  nil)
+
+(declaim (notinline cpu-block cpu-block-say))
+(defun cpu-block-say ()
+  "at a run's end: the recompiler's counts of the machine's own (src/rec/ppcx86.lisp)"
+  nil)
+(defun cpu-block (cpu)
+  "the recompiler's block at the pc run, its instructions counted and their cycles passed -> how many ran, 0 when
+   none did (src/rec/ppcx86.lisp defines it again)"
+  (declare (type ppu cpu) (ignore cpu))
+  0)
+
+(defun gc-steps (cpu cpi)
+  "the instructions at the pc: a block of them where the recompiler runs one (CPU-BLOCK), else one interpreted"
+  (declare (type ppu cpu) (type u32 cpi))
+  (build-case (:interp (gc-step-one cpu cpi))
+              (t (when (= (cpu-block cpu) 0) (gc-step-one cpu cpi))))
+  nil)
+
+;; The recompiler's blocks: the board's side of running one. Its native instructions take no step of their own,
+;; so their cycles are passed before the next interpreted one runs (CPU-BLOCK-CLOCK) and after the block
+(defun cpu-block-fits (n)
+  "may a block of N instructions run: its last one before the run's instruction limit, and no event due after any
+   instruction but the last (the loop runs the events due after each)?"
+  (declare (type u32 n))
+  (and (or (= *insn-limit* 0) (<= (+ *insns* n) *insn-limit*))
+       (< (+ *now* (* (- n 1) *cpi*)) *next-event*)))
+
+(defun cpu-block-clock (n)
+  "N instructions of a block ran: their count and cycles"
+  (declare (type u32 n))
+  (setq *insns* (+ *insns* n) *now* (+ *now* (* n *cpi*)))
+  nil)
+
+(defun cpu-loop-acts-p (cpu left)
+  "after an interpreted load of a block, LEFT instructions of it to run: would the loop do something before
+   one of them? An interrupt to take, a stop, an event due after one of them but the last"
+  (declare (type ppu cpu) (type u32 left))
+  (or (/= *gc-stop* 0)
+      (and (= (ldb (byte 1 15) (ppu-msr cpu)) 1) (or (pi-pending-p) (= *dec-pending* 1)))
+      (>= (+ *now* (* left *cpi*)) *next-event*)))
+
 (defun gc-run ()
   "run the machine until *GC-STOP* says why it stopped"
   (let ((cpu *cpu*) (cpi *cpi*))
     (declare (type u32 cpi))
     (loop
       (when (/= *gc-stop* 0) (return))
-      (when (= (take-interrupt cpu) 0)
-        (ppu-step cpu)
-        (unless (= (ppu-exc cpu) 0) (say-exception cpu) (ppc-take-exception cpu))
-        (setq *insns* (+ *insns* 1)))
-      (setq *now* (+ *now* cpi))
+      (if (= (take-interrupt cpu) 0)
+          (gc-steps cpu cpi)
+          (setq *now* (+ *now* cpi)))
       (when (>= *now* *next-event*) (run-events))
       (when (and (/= *insn-limit* 0) (>= *insns* *insn-limit*) (= *gc-stop* 0))
         (setq *gc-stop* 1))))

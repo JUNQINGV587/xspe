@@ -50,21 +50,23 @@
 (defmacro ppu-step-body (fn)
   "one PPU instruction (its function FN) as ppu-step runs it, the decoding
    done: true when the block must be left (an exception, or the instruction
-   went elsewhere than the next one)"
+   went elsewhere than the next one; on the GameCube, ppc.lisp's)"
   `(with-isa (ppu)
      (let ((pc (ppu-pc cpu)))
+       (gc-step-before cpu)
        (step-begin)
        (,fn cpu insn)
        (when (= (ppu-exc cpu) 0)
          (step-end))
-       (or (/= (ppu-exc cpu) 0) (/= (ppu-pc cpu) (wrap 64 (+ pc 4)))))))
+       (or (/= (ppu-exc cpu) 0) (/= (ppu-pc cpu) (wrap 64 (+ pc 4))) (gc-step-leave-p cpu ,fn)))))
 
 
 ;;; ---- the state and the step entry ----------------------------------------------------
 
 (defun rec-fetch (addr)
+  "the instruction word at ADDR (ppc.lisp, REC-CODE-READ)"
   (declare (type u64 addr))
-  (mem-read 32 addr))
+  (rec-code-read addr))
 
 ;; a GPR half (ppci386m.lisp): 0-31 a register's low word, 32-63 its high word, in the state's
 ;; 64-bit element (little-endian on the host: the low word first)
@@ -86,10 +88,8 @@
     (or (/= (ppu-exc cpu) 0) (/= (ppu-pc cpu) (wrap 64 (+ pc 4))))))
 
 ;; The PPU as a guest of the recompiler (guest.lisp), as on x86-64
-;; (ppcx86.lisp), its plans the IA-32 ones, its blocks linked.
-(define-rec-guest :ppu :isa ppu :prefix rec :decode ppu-decode :fetch rec-fetch
-  :plans (ppu-i386-tilings) :ends-block-p ppu-ends-block-p :hook-p ppu-hook-p
-  :step ppu-step-body :step-default rec-step :chain t)
+;; (ppcx86.lisp), its plans the IA-32 ones (ppc.lisp, REC-PPU-GUEST).
+(rec-ppu-guest (ppu-i386-tilings))
 
 ;; a block of PPU code: uint32_t (*)(ppu *cpu) -> the instructions run. A
 ;; Lisp runs no machine code: the reference interprets the guest
@@ -223,3 +223,7 @@
                n))))))
 
 (define-sched-step)
+
+;;; ---- the GameCube (ppc.lisp) ---------------------------------------------------------
+
+(define-gc-block)

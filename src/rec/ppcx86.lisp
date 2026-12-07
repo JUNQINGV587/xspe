@@ -13,6 +13,9 @@
 ;;;; runs recompiled blocks where that keeps the contract (STOP is not inside
 ;;;; the block, the block fits in what is left of MAX) and steps the
 ;;;; interpreter otherwise.
+;;;;
+;;;; The GameCube's Gekko runs its blocks through ppc.lisp's CPU-BLOCK, on
+;;;; this host as on IA-32.
 
 (in-package :rec)
 
@@ -46,20 +49,23 @@
 (defmacro ppu-step-body (fn)
   "one PPU instruction (its function FN) as ppu-step runs it, the decoding
    done: true when the block must be left (an exception, or the instruction
-   went elsewhere than the next one)"
+   went elsewhere than the next one; on the GameCube, an instruction that
+   does more than load, or one after which the loop would act)"
   `(with-isa (ppu)
      (let ((pc (ppu-pc cpu)))
+       (gc-step-before cpu)
        (step-begin)
        (,fn cpu insn)
        (when (= (ppu-exc cpu) 0)
          (step-end))
-       (or (/= (ppu-exc cpu) 0) (/= (ppu-pc cpu) (wrap 64 (+ pc 4)))))))
+       (or (/= (ppu-exc cpu) 0) (/= (ppu-pc cpu) (wrap 64 (+ pc 4))) (gc-step-leave-p cpu ,fn)))))
 
 ;;; ---- the state and the step entry ----------------------------------------------------
 
 (defun rec-fetch (addr)
+  "the instruction word at ADDR: guest memory's, or on the GameCube its bus's (CODE-READ)"
   (declare (type u64 addr))
-  (mem-read 32 addr))
+  (rec-code-read addr))
 
 ;; the interpreter for one instruction, called from recompiled code: one
 ;; step at (ppu-pc cpu); true when the block must be left (an exception,
@@ -77,10 +83,9 @@
 ;; block's call to one is a direct call that the host predicts, where
 ;; rec-step's decoding switch was an indirect jump it mostly did not), its
 ;; translator and lookup. The prefix rec keeps the names the tests and the
-;; machine use (rec-native, rec-translate, rec_step_<index>).
-(define-rec-guest :ppu :isa ppu :prefix rec :decode ppu-decode :fetch rec-fetch
-  :plans (ppu-x86-tilings) :ends-block-p ppu-ends-block-p :hook-p ppu-hook-p
-  :step ppu-step-body :step-default rec-step :chain t)
+;; machine use (rec-native, rec-translate, rec_step_<index>); on the GameCube
+;; unlinked, ending before code no block may hold (ppc.lisp, REC-PPU-GUEST).
+(rec-ppu-guest (ppu-x86-tilings))
 
 
 ;; a block of PPU code: uint32_t (*)(ppu *cpu, uint8_t *mem) -> the
@@ -220,3 +225,8 @@
                n))))))
 
 (define-sched-step)
+
+;;; ---- the GameCube ---------------------------------------------------------------------------
+;;; Its runner, CPU-BLOCK, is ppc.lisp's, as on IA-32.
+
+(define-gc-block)

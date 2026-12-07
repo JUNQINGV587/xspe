@@ -1,23 +1,29 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# cmake -DKIT=<kit> "-DROMS=<rom>;..." -DFRAMES=<n> -P same.cmake: each cartridge (the GBA's, or the DS's cards
-# nds_rec_same gives) run headless and deterministic, interpreted (--interp) and recompiled, with each frame's hash
-# and the state's hash at the end: every line the two runs say must be the same, but the first (which says what
-# runs the CPU), the recompiler's counts and the real time. A difference names the cartridge and the first lines
-# that differ.
+# cmake -DKIT=<kit> "-DROMS=<rom>;..." -DFRAMES=<n> ["-DARGS=<option>;..."] -P same.cmake: each cartridge (the
+# GBA's, the DS's cards nds_rec_same gives, the GameCube's DOL gc_rec_same gives) run headless and deterministic,
+# interpreted (--interp) and recompiled, with ARGS (by default each frame's hash and the state's hash at the end:
+# --frame-hashes --state-hash): every line the two runs say must be the same, but the first (which says what runs
+# the CPU), the recompiler's counts and the real time. A difference names the cartridge and the first lines that
+# differ.
 foreach(v KIT ROMS FRAMES)
     if(NOT DEFINED ${v})
         message(FATAL_ERROR "same.cmake: -D${v}=... is required")
     endif()
 endforeach()
+if(NOT DEFINED ARGS)
+    set(ARGS --frame-hashes --state-hash)
+endif()
 function(run_kit out rom)
-    execute_process(COMMAND ${KIT} --headless --no-gpu --deterministic --frames ${FRAMES} --log 1 --frame-hashes
-        --state-hash ${ARGN} ${rom} OUTPUT_VARIABLE text ERROR_VARIABLE text RESULT_VARIABLE rc)
+    execute_process(COMMAND ${KIT} --headless --no-gpu --deterministic --frames ${FRAMES} --log 1 ${ARGS}
+        ${ARGN} ${rom} OUTPUT_VARIABLE text ERROR_VARIABLE text RESULT_VARIABLE rc)
     # the lines the two runs may differ in
     string(REGEX REPLACE "run: machine [^\n]*\n" "" text "${text}")
     string(REGEX REPLACE "run: blocks [^\n]*\n" "" text "${text}")
     string(REGEX REPLACE "run: instructions in blocks [^\n]*\n" "" text "${text}")
     string(REGEX REPLACE "run: code lines [^\n]*\n" "" text "${text}")
-    string(REGEX REPLACE "real [0-9]+ ms" "real" text "${text}")
+    string(REGEX REPLACE "run: gx vertices [^\n]*\n" "" text "${text}")
+    string(REGEX REPLACE "real [0-9.]+( ms| s)?" "real" text "${text}")
+    string(REGEX REPLACE "[0-9]+ M instructions/s" "M instructions/s" text "${text}")
     set(${out} "exit ${rc}\n${text}" PARENT_SCOPE)
 endfunction()
 set(fails 0)
@@ -27,7 +33,7 @@ foreach(rom ${ROMS})
     run_kit(rec ${rom})
     if(interp STREQUAL rec)
         string(REGEX MATCH "state hash [0-9A-F]+" hash "${rec}")
-        message("${name}: the same, ${hash}")
+        message("${name}: the same ${hash}")
     else()
         string(REPLACE "\n" ";" a "${interp}")
         string(REPLACE "\n" ";" b "${rec}")

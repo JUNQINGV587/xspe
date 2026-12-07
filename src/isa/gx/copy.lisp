@@ -250,8 +250,25 @@
             (when z-on (setf (aref (fl-depth g) i) z)))))))
   nil)
 
+(defun copy-span (g ctl w h dest stride)
+  "the bytes from DEST a copy of control word CTL of W x H pixels writes, through its last texel's (a display
+   copy's last pair of pixels), as COPY-XFB and COPY-TEXTURE lay them; 0 for one with no pixel"
+  (declare (type flipper g) (type u32 ctl w h dest stride))
+  (if (logbitp 14 ctl)
+      (if (< w 2) 0 (+ (* (- h 1) stride 32) (* 2 (logand w #xFFFFFFFE))))
+      (let* ((half (ldb (byte 1 9) ctl))
+             (ow (if (= half 1) (ash w -1) w)) (oh (if (= half 1) (ash h -1) h))
+             (bits (copy-bits (logior (ldb (byte 3 4) ctl) (logand ctl 8)) (if (= (bpf g #x43 0 3) 3) 1 0))))
+        (declare (type u32 half ow oh) (type (unsigned-byte 6) bits))
+        ;; the last texel is the one farthest on; a 32-bit one's green and blue sit 32 bytes past it
+        (if (or (= ow 0) (= oh 0))
+            0
+            (+ (- (copy-texel-at bits dest stride (- ow 1) (- oh 1)) dest)
+               (case bits (4 1) (8 1) (16 2) (t 34)))))))
+
 (defun gx-copy (g)
-  "the copy BP 52h asks for: the host's when it takes it, else here"
+  "the copy BP 52h asks for: the host's when it takes it, else here; the memory it covers told to the machine
+   (GX-COPIED)"
   (declare (type flipper g))
   (let* ((ctl (bp g #x52))
          (x0 (bpf g #x49 0 10)) (y0 (bpf g #x49 10 10))
@@ -260,6 +277,7 @@
     (declare (type u32 ctl x0 y0 w h dest stride))
     (setf (fl-copies g) (wrap 64 (+ (fl-copies g) 1)))
     (copy-gaps g ctl)
+    (gx-copied g dest (copy-span g ctl w h dest stride))
     (when (= (gx-host-copy g) 0)
       (gx-host-sync g)
       (when (and (not (logbitp 14 ctl)) (= (bpf g #x43 0 3) 3)) (gx-host-sync-depth g))

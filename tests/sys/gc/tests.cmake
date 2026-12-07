@@ -10,3 +10,34 @@ if(XSPE_MACHINE STREQUAL "gc")
     xspe_eval_test(gc_low ${gc_lisp} ${gc_t}/low.lisp ${gc_t}/run.lisp)
     xspe_lower_test(gc_low ${gc_lisp} ${gc_t}/low.lisp)
 endif()
+# - gc_rec: rec.s as a DOL (mkdol.cmake: llvm-mc and llvm-objcopy), code the recompiler runs a block at a time
+#   (the file's header lists what it checks): a function in MEM1 changed by a store between its runs, a loop of
+#   native instructions, the time base read across blocks, a load in the middle of a block.
+# - gc_rec_same (a build whose Gekko is recompiled): that DOL run interpreted and recompiled, its picture's hash every
+#   frame (tests/sys/gba/same.cmake): the same lines.
+# - gc_code (the same builds): the lines of code a store or a GX copy reaches, and a copy's span (code.lisp).
+if(XSPE_MACHINE STREQUAL "gc" AND XSPE_MACHINE_REC_PAIRS AND NOT XSPE_MACHINE_INTERP)
+    xspe_eval_test(gc_code ${gc_lisp} ${gc_t}/code.lisp)
+endif()
+if(XSPE_MACHINE STREQUAL "gc" AND TARGET ${XSPE_PREFIX})
+    find_program(XSPE_LLVM_MC llvm-mc)
+    find_program(XSPE_LLVM_OBJCOPY llvm-objcopy)
+    if(NOT XSPE_LLVM_MC OR NOT XSPE_LLVM_OBJCOPY)
+        message(STATUS "gc_rec, gc_rec_same: not registered, they need llvm-mc and llvm-objcopy")
+    else()
+        set(gc_out ${CMAKE_CURRENT_BINARY_DIR}/gc)
+        add_test(NAME gc_dol COMMAND ${CMAKE_COMMAND} -DMC=${XSPE_LLVM_MC} -DOBJCOPY=${XSPE_LLVM_OBJCOPY}
+            -DSRC=${CMAKE_CURRENT_LIST_DIR} -DOUT=${gc_out} -P ${CMAKE_CURRENT_LIST_DIR}/mkdol.cmake)
+        set_tests_properties(gc_dol PROPERTIES FIXTURES_SETUP gc_dol)
+        add_test(NAME gc_rec COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 5
+            --peek 0x00200000 ${gc_out}/rec.dol)
+        set_tests_properties(gc_rec PROPERTIES FIXTURES_REQUIRED gc_dol
+            PASS_REGULAR_EXPRESSION "peek 00200000 00000001\npeek 00200004 00000002\npeek 00200008 0000012C\npeek 0020000C [0-9A-F]+\npeek 00200010 01020305\npeek 00200014 600D600D")
+        if(XSPE_MACHINE_REC_PAIRS AND NOT XSPE_MACHINE_INTERP)
+            add_test(NAME gc_rec_same COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>
+                -DROMS=${gc_out}/rec.dol -DFRAMES=5 "-DARGS=--frame-hash;1"
+                -P ${PROJECT_SOURCE_DIR}/tests/sys/gba/same.cmake)
+            set_tests_properties(gc_rec_same PROPERTIES FIXTURES_REQUIRED gc_dol)
+        endif()
+    endif()
+endif()

@@ -21,6 +21,7 @@
 * [The R3000A on x86-64 (the PS1)](#the-r3000a-on-x86-64-the-ps1)
 * [The Allegrex on x86-64 (the PSP)](#the-allegrex-on-x86-64-the-psp)
 * [The RSP on x86-64 (the N64)](#the-rsp-on-x86-64-the-n64)
+* [The Gekko (the GameCube)](#the-gekko-the-gamecube)
 * [The PPU on IA-32 (the PS3 on MS-DOS)](#the-ppu-on-ia-32-the-ps3-on-ms-dos)
 * [A64 (the Switch and the Switch 2)](#a64-the-switch-and-the-switch-2)
 * [Next](#next)
@@ -1002,6 +1003,32 @@ the order interpreted RSP, recompiled, recompiled, interpreted, on a
 shared machine: 79.07 frames a second against 71.55 (+10.5%), 118.9 G
 host cycles against 131.4 G (-9.5%), 473.7 G host instructions against
 479.6 G (-1.2%).
+
+## The Gekko (the GameCube)
+
+The GameCube's default build has the PowerPC's recompiler, the pair
+`ppcx86` with its plans searched for the build's model, `gekko` (a 32-bit
+PowerPC 750: no load or store has a plan, every access going through the
+machine's bus behind the BATs, and no floating-point instruction, which
+writes the paired singles too). Its loop (`src/sys/gc/loop.lisp`) counts
+time a fixed number of cycles an instruction (`--cpi`) and runs its events
+and takes its interrupts between instructions, so it runs a block
+(`cpu-block`, `src/rec/ppc.lisp`, on x86-64 and IA-32 alike) only when no
+event comes due before its last
+instruction; the cycles of the instructions before an interpreted one are
+passed before it runs (it may read the time base, or a device whose state
+follows the clock), the rest after the block. An interpreted load lets the
+block go on only while no event comes due and no interrupt is to be taken;
+any other interpreted instruction leaves the block after it, and the blocks
+do not link. A block holds code only where the fetch is translated as the
+IPL leaves the BATs (MEM1 at 80000000h and C0000000h: an effective
+address whose physical one is its low 30 bits), so a block keyed by its
+effective address holds the same code under any BATs that map it so; it
+ends at a 128 KiB boundary (`:stop-p`, `guest.lisp`). A store to a line of
+MEM1 a block was read from drops the blocks at both its effective addresses
+before the next one runs, and so does a GX copy over it (`gx-copied`), the
+one a GPU host keeps in its images too. A run is the same recompiled and
+interpreted (`gc_rec_same`).
 
 ## The PPU on IA-32 (the PS3 on MS-DOS)
 

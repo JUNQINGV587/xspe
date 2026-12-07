@@ -54,7 +54,8 @@
 ;;; ---- the run interface's hooks (src/run/machine.lisp) ----------------------------------------
 
 (defun machine-size () (+ 640 (* 65536 480)))
-(define-machine-counters :frames *frames* :insns *insns* :clock (virtual-usec) :loaded ((apply-options)))
+(define-machine-counters :frames *frames* :insns *insns* :clock (virtual-usec)
+                         :loaded ((apply-options) (rec-reset-if-any)))
 (defun machine-peek (address) (declare (type u32 address)) (gc-read32 (logand address #x01FFFFFC)))
 ;; GX's copies kept on the GPU: into memory before a state is saved, forgotten before one loads over it
 (defun machine-before-save () (gxvk:present-gx-write-back-all *gx*) nil)
@@ -87,6 +88,8 @@
     (say 0 "run: instructions " (udec *insns*) ", frames " (udec *frames*) ", pc " (hex (wrap 32 (ppu-pc *cpu*)) 8)
          ", unmapped accesses " (udec *gc-unmapped*) ", UART bytes " (udec *uart-bytes*))
     (say-run-times virtual real-us *frames* *insns*)
+    (rec-say-summary)
+    (cpu-block-say)
     ;; GX: what the transform of its vertices cost the host, a frame (the CPU's side: src/isa/gx/vtx.lisp)
     (let ((g *gx*))
       (say 0 "run: gx vertices " (udec (isa.gx:fl-vertices g)) ", transformed in " (udec (isa.gx:fl-xform-usec g))

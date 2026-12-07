@@ -960,8 +960,9 @@ image (`XSPE_TEST_N64_ROM`) the game run `gamerun_n64_rom` (60 frames)
 ## The GameCube
 
 A build with `-DXSPE_MACHINE=gc` makes the Nintendo GameCube's binary
-(src/sys/gc/README.md): the Gekko interpreted (the `gekko` model of the
-PowerPC description, 32-bit, with paired singles), its accesses through
+(src/sys/gc/README.md): the Gekko recompiled to x86-64 (the `gekko` model
+of the PowerPC description, 32-bit, with paired singles; `--interp`
+interprets it), its accesses through
 the memory map behind its BATs, the VI's picture through Vulkan. The only
 mode is `hle`: the IPL is not run.
 

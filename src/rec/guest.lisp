@@ -30,6 +30,8 @@
 ;;;;                          address: code that does not change once run),
 ;;;;                          FETCH reading its words
 ;;;;
+;;;; With :stop-p F (a function of a guest address), a block ends before
+;;;; an address where F is true (the GameCube's: code no block may hold).
 ;;;; With :chain t its blocks' normal exits link (hosts.lisp): each block
 ;;;; gets a cell, and its run loop runs them with host-code-run-chain and
 ;;;; fills the cells. A local table's block gets a cell per instance, each
@@ -154,7 +156,7 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun rec-guest-translator (table chain begin translate lookup fetch hook native ends step-address ib
-                               &optional (guard -1) call-hook call-hook-if)
+                               &optional (guard -1) call-hook call-hook-if stop-p)
     "a guest's translator and lookup: in block.lisp's table (TABLE :address,
      PC a guest address), or in its local code table (:local, lcode.lisp:
      INST its instance, MEM its memory, PC an address in it, wrapping); with
@@ -193,7 +195,9 @@
                       (setq *rec-insn-pc* ,(funcall at 'n))
                       (,native insn nil)
                       (setq end (,ends insn))
-                      (setq n (+ n 1))))))
+                      (setq n (+ n 1))
+                      ;; STOP-P (a guest's, of an address): no block holds the code there
+                      ,@(when stop-p `((when (,stop-p ,(funcall at 'n)) (setq end t))))))))
             (rec-choose-hot)
             ;; pass 2: the code, ending the block before an instruction
             ;; that might not fit (rec-room-p)
@@ -257,7 +261,7 @@
                           (if (= r +rec-no-room+) (rec-room gen cause) (return r))))))))))))
 
 (defmacro define-rec-guest (guest &key isa prefix decode fetch plans ends-block-p hook-p step step-default
-                                       (table :address) chain chain-guard call-hook call-hook-if)
+                                       (table :address) chain chain-guard call-hook call-hook-if stop-p)
   "GUEST's interface for the recompiler (the file's header)"
   (unless (member table '(:address :local))
     (error "define-rec-guest: ~S's :table is ~S, not :address or :local" guest table))
@@ -307,4 +311,4 @@
          ,@(rec-guest-translator table chain begin translate lookup fetch hook native ends step-address ib
                                  ;; a byte of the state that must be 0 for an exit to follow its link
                                  (if chain-guard `(slot-offset ,state ,chain-guard) -1)
-                                 call-hook call-hook-if)))))
+                                 call-hook call-hook-if stop-p)))))
