@@ -114,8 +114,10 @@
             (length (fexact-alternatives '(flt :f64 d e)))
             (count-differences-n '(flt :f64 d e) '(b2i (< d e)) ds '(d e g)))
     ;; with no fact, the keys behind tests that neither is a NaN: on doubles with NaNs and
-    ;; infinities among them (an exponent of all ones, a fraction or none, either sign)
-    (let ((nds (loop repeat 300
+    ;; infinities among them (an exponent of all ones, a fraction or none, either sign), drawn
+    ;; from a generator of their own so the samples after them are the ones they were
+    (let* ((*seed* 20261207)
+           (nds (loop repeat 300
                      collect (list (if (= (rnd 2) 0) (logior #x7FF0000000000000 (ash (rbit) 63) (if (= (rbit) 0) 0 (rnd 52))) (sample-double))
                                    (if (= (rnd 2) 0) (logior #x7FF0000000000000 (ash (rbit) 63) (if (= (rbit) 0) 0 (rnd 52))) (sample-double))
                                    0))))
