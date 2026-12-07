@@ -3488,6 +3488,18 @@ code is never translated or copied. Cite the file and the commit.
   (2023-10-26), MIT licence: `rnndb/graph/nv20_3d.xml` and `nv_3ddefs.xml` (the Kelvin
   class's method names and addresses).
 
+- **[NOUVEAU]** nouveau, the NVIDIA driver of Linux, at tag v6.12,
+  `drivers/gpu/drm/nouveau/nvkm/subdev/clk/`: `gk20a.h` (SHA-256
+  34a061868fdc8921f66f056263f8fbdfaee655fecb587b4507014d04dd1e8494),
+  `gk20a.c` (81b4396c452a89f1d786b2faf2f5fe34743ad4dd71d9d6283607b1c07c4b6109),
+  `gm20b.c` (e347f08bd04cf4fa21cc1fa106efccc4d1b01643bbfdd48b678b8225bed58fec),
+  MIT licence ("Copyright (c) 2014-2016, NVIDIA CORPORATION"). Read as
+  facts, nothing ported: the GM20B's GPC PLL registers (13_7000h
+  GPCPLL_CFG and its LOCK bit 17, 13_7014h GPCPLL_DVFS1 and DFS_CAL_DONE
+  bit 31, 13_701Ch NDIV_SLOWDOWN, 13_28A0h GPC_BCAST_NDIV_SLOWDOWN_DEBUG
+  and DYNRAMP_DONE_SYNCED bit 24) and what the driver waits for
+  (src/dev/tegra/gm20b.lisp).
+
 - **[NOUVEAU-VMM]** nouveau, the NVIDIA driver of Linux, at tag v6.12,
   `drivers/gpu/drm/nouveau/nvkm/subdev/mmu/`: `vmmgf100.c`
   (gf100_vmm_valid, gf100_vmm_pgt_pte, gf100_vmm_pgd_pde, gf100_vmm_aper),

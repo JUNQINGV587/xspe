@@ -531,9 +531,25 @@
            (list (ttsec-read ts #x1100) (ttsec-read ts #x1044) (ttsec-answered ts)) '(#x10 #xB0B0B0B0 1))))
 
 (defun test-gm20b ()
-  (check "gm20b: NV_PMC_BOOT_0 reads 12B000A1h, whatever the window holds" (tgm20b-read 0 0) #x12B000A1)
-  (check "gm20b: NV_PMC_BOOT_0 is read only, other registers kept"
-         (list (tgm20b-writable-p 0) (tgm20b-writable-p #x200) (tgm20b-read #x200 #x55)) (list nil t #x55)))
+  (tgm20b-write 0 #x55 +all+)
+  (tgm20b-write #x200 #x55 +all+)
+  (check "gm20b: NV_PMC_BOOT_0 reads 12B000A1h, read only; other registers kept"
+         (list (tgm20b-read 0) (tgm20b-read #x200)) (list #x12B000A1 #x55))
+  ;; the GPC PLL, as nouveau's gk20a_pllg_enable drives it
+  (tgm20b-write #x137000 #x12 +all+)                      ; IDDQ, LOCK_DET_OFF
+  (check "gm20b: GPCPLL_CFG: in IDDQ, no lock" (logbitp 17 (tgm20b-read #x137000)) nil)
+  (tgm20b-write #x137000 #x11 +all+)                      ; ENABLE, lock detection still off
+  (check "gm20b: GPCPLL_CFG: enabled, lock detection off: no lock" (logbitp 17 (tgm20b-read #x137000)) nil)
+  (tgm20b-write #x137000 #x1 +all+)
+  (check "gm20b: GPCPLL_CFG: enabled, lock detected" (tgm20b-read #x137000) #x20001)
+  (tgm20b-write #x137014 #x20000000 +all+)
+  (check "gm20b: GPCPLL_DVFS1: no calibration asked, not done" (tgm20b-read #x137014) #x20000000)
+  (tgm20b-write #x137014 #x60000000 +all+)
+  (check "gm20b: GPCPLL_DVFS1: EN_DFS_CAL, DFS_CAL_DONE" (tgm20b-read #x137014) #xE0000000)
+  (tgm20b-write #x13701C (ash 1 31) +all+)
+  (check "gm20b: NDIV_SLOWDOWN EN_DYNRAMP: the ramp done (DYNRAMP_DONE_SYNCED)" (tgm20b-read #x1328A0) (ash 1 24))
+  (tgm20b-write #x13701C 0 +all+)
+  (check "gm20b: no ramp: not done" (tgm20b-read #x1328A0) 0))
 
 (defun test-dfll ()
   ;; DIV 128: a sample each 32 x 128 / 51 = 80.3 us

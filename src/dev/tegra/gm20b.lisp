@@ -1,33 +1,61 @@
-;;;; gm20b.lisp - Tegra X1's GPU, the GM20B: its register window (BAR0) as far as its identity.
+;;;; gm20b.lisp - Tegra X1's GPU, the GM20B: its register window (BAR0): its identity and its GPC PLL.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The GPU's MMIO is 5700_0000h-5FFF_FFFFh ([T210TRM] 2.1, the GART
 ;;;; region and its note 1); Horizon's nvservices maps two 16 MiB windows of
 ;;;; it, 5700_0000h (the registers, BAR0) and 5800_0000h (BAR1), seen as
 ;;;; its QueryIoMapping SVCs. The TRM does not describe the GPU's registers.
+;;;; Every register of BAR0 holds what is written to it (kept in the wide
+;;;; space at its physical address, as a block of the SoC that is not
+;;;; described, sys/nx/soc), except these, by byte offset in BAR0:
 ;;;;
-;;;; Described: NV_PMC_BOOT_0 (BAR0 0h), the GPU's identity, read only:
-;;;; 12B000A1h, the architecture 12h (28:24), the implementation Bh (23:20),
-;;;; the revision A1h (7:0), as a Switch's GM20B reports itself to Linux's
-;;;; nouveau ([NXDMESG]: "57000000.gpu: NVIDIA GM20B (12b000a1)"); the field
-;;;; layout as nouveau decodes it *(unverified: not read in nouveau's
-;;;; source here)*. Horizon's nvservices reads it first, and with 0 there
-;;;; finds no GPU and faults on a null pointer.
+;;;;   0h       NV_PMC_BOOT_0, read only: 12B000A1h, the GM20B's identity
+;;;;            as a Switch's reports itself to Linux's nouveau ([NXDMESG]:
+;;;;            "57000000.gpu: NVIDIA GM20B (12b000a1)"). Horizon's
+;;;;            nvservices reads it first, and with 0 there finds no GPU.
+;;;;   13_7000h GPCPLL_CFG: LOCK (17) reads 1 while ENABLE (0) is set, IDDQ
+;;;;            (1) clear and lock detection on (LOCK_DET_OFF, 4, clear)
+;;;;   13_7014h GPCPLL_DVFS1: DFS_CAL_DONE (31) reads as EN_DFS_CAL (30)
+;;;;   13_28A0h GPC_BCAST_NDIV_SLOWDOWN_DEBUG: PLL_DYNRAMP_DONE_SYNCED (24)
+;;;;            reads as GPCPLL_NDIV_SLOWDOWN's (13_701Ch) EN_DYNRAMP (31)
 ;;;;
-;;;; Every other register of both windows holds what is written to it, as
-;;;; a block of the SoC that is not described (sys/nx/soc): no engine, no
-;;;; Falcon (PMU, FECS, GPCCS) and no memory interface yet.
+;;;; The GPC PLL's registers and bits are as [NOUVEAU] drives them
+;;;; (nvkm/subdev/clk/gk20a.h, gk20a.c gk20a_pllg_enable, gm20b.c
+;;;; gm20b_clk_init_dvfs and gm20b_pllg_slide), which wait up to 300 us for
+;;;; the lock, 10 us for the calibration ("spec < 2us") and 500 us for the
+;;;; ramp: here each is done at once, a model's choice. The VCO, its
+;;;; coefficients and the calibration's ADC reading (GPCPLL_CFG3's
+;;;; DFS_TESTOUT) are not described: they read as written. Pcv (the
+;;;; process that serves clkrst) drives this PLL to set the GPU's clock.
+;;;;
+;;;; Not described: every engine, the Falcons (PMU, FECS, GPCCS), the
+;;;; memory interface and BAR1.
 
 (in-package :dev.tegra)
 
+(defconstant +gm20b-bar0+ #x57000000)
 (defconstant +gm20b-boot0+ #x12B000A1)
 
-(defun tgm20b-read (off plain)
-  "the word at byte offset OFF of BAR0 (24 bits), PLAIN what the window holds there"
-  (declare (type u32 off plain))
-  (if (= off 0) +gm20b-boot0+ plain))
+(defmacro tgm20b-word (off) `(dev-dma-read32 (+ +gm20b-bar0+ ,off)))
 
-(defun tgm20b-writable-p (off)
-  "whether a write to byte offset OFF of BAR0 is kept (NV_PMC_BOOT_0 is read only)"
+(defun tgm20b-read (off)
+  "the word at byte offset OFF of BAR0 (24 bits, aligned)"
   (declare (type u32 off))
-  (/= off 0))
+  (let ((v (tgm20b-word off)))
+    (cond ((= off 0) +gm20b-boot0+)
+          ((= off #x137000)
+           (let ((lock (and (logbitp 0 v) (not (logbitp 1 v)) (not (logbitp 4 v)))))
+             (logior (logand v (lognot (ash 1 17))) (if lock (ash 1 17) 0))))
+          ((= off #x137014)
+           (logior (logand v #x7FFFFFFF) (ash (ldb (byte 1 30) v) 31)))
+          ((= off #x1328A0)
+           (logior (logand v (lognot (ash 1 24))) (ash (ldb (byte 1 31) (tgm20b-word #x13701C)) 24)))
+          (t v))))
+
+(defun tgm20b-write (off v mask)
+  "the lanes MASK selects of V to byte offset OFF of BAR0 (NV_PMC_BOOT_0 read only)"
+  (declare (type u32 off v mask))
+  (unless (= off 0)
+    (let ((pa (+ +gm20b-bar0+ off)))
+      (dev-dma-write32 pa (dev-merge (dev-dma-read32 pa) v mask))))
+  nil)

@@ -27,4 +27,4 @@
     ;; DFLL (dfll.lisp)
     #:tegra-dfll #:make-tegra-dfll #:tdfll-reset #:tdfll-read #:tdfll-write
     ;; GM20B (gm20b.lisp)
-    #:+gm20b-boot0+ #:tgm20b-read #:tgm20b-writable-p))
+    #:+gm20b-bar0+ #:+gm20b-boot0+ #:tgm20b-read #:tgm20b-write))
