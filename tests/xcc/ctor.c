@@ -1,10 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* __attribute__((constructor)): xcc's table __xcc_ctors, the constructors in
  * the order a program's start calls them (a lower priority first, those
- * without one last, in the order of their definitions), then 0. Run lowered
- * only: check(0) calls them as the start would; a native build has no
- * table. check(k) is one answer each (tests/xcc/runfile.lisp). The empty
- * asm, which kit.c's initialiser opens with, is no instruction. */
+ * without one last, in the order of their definitions), then 0. Run by xcc
+ * only (a native build has no table): as a program on the kit, the start
+ * (libc/start.c) has called them before main; run lowered, check(0) calls
+ * them as the start would. check(k) is one answer each (tests/xcc/runfile.lisp,
+ * driver.c). The empty asm, which kit.c's initialiser opens with, is no
+ * instruction. */
 #include <stdint.h>
 
 extern void (*const __xcc_ctors[])(void);
@@ -56,8 +58,9 @@ check(int k)
 
 	switch (k) {
 	case 0:
-		for (p = __xcc_ctors; *p; p++)
-			(*p)();
+		if (ran == 0)
+			for (p = __xcc_ctors; *p; p++)
+				(*p)();
 		return order;
 	case 1:
 		for (p = __xcc_ctors; *p; p++)
