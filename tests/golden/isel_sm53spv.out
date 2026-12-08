@@ -648,4 +648,14 @@ fadd-r's plan: proved
 fadd-r's plan with rm for rp: not proved
 rro-r's plan: proved
 rro-r's plan for |b|: refuted
+array tiles: (:array isa.sm53:*sm53-cb*)
+ldc [463340] the array's tile verified 8/8
+ldc [479392] the array's tile verified 8/8
+ldc [232173] the array's tile verified 8/8
+ldc: refuted at rd 254
+ldc/2: refuted at rd 254
+ldc/3: proved
+the tile's word at an unknown index: proved
+at the index wrapped to 14 bits (false): refuted
+at the next word (false): refuted
 [exit 0]
