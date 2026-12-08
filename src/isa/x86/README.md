@@ -279,6 +279,7 @@ L-*n* found here.
 | L-70 | VPSRAVW, VPSRAVD, VPSRAVQ | EVEX truncates shift-count slices (`[i+3:i]`, `[i+4:i]`, `[i+5:i]`); VEX `VPSRAVD` omits `COUNT > 31` saturation | full element-width count slices; `COUNT > 31 -> 32` saturation | `VPSRAVW_VPSRAVD_VPSRAVQ.sdm` |
 | L-71 | VPSRLVW, VPSRLVD, VPSRLVQ | EVEX `VPSRLVW/D/Q` omit `COUNT < 16/32/64` zeroing | `COUNT < W` bounds checks | `VPSRLVW_VPSRLVD_VPSRLVQ.sdm` |
 | L-72 | PTEST, VPTEST | each version ends with prose (`DEST (unmodified)`) and clears four flags in one chained assignment; its IFs have no FI; `SRC[127:0] BITWISE AND DEST[127:0] = 0` leaves the AND's precedence to the reader | the AND in parentheses, each flag on its own | `PTEST.sdm` |
+| L-73 | VTESTPS, VTESTPD | prose (`DEST (unmodified)`); the sign bits compared in a chain (`TEMP[31] = TEMP[63] = ... = 0`); VTESTPS's VEX.256 version names `TEMP[160]` and `TEMP[224]`; OF, AF, PF and SF cleared only in Flags Affected | the sign bits ORed, `TEMP[159]` and `TEMP[223]`, the four flags cleared | `VTESTPD_VTESTPS.sdm` |
 | L-19 | COMISD, COMISS, UCOMISD, UCOMISS | `RESULT := OrderedCompare(DEST[63:0] <> SRC[63:0]) { CASE (RESULT) OF UNORDERED: ZF,PF,CF := 111; ... }` | the compare of two operands, then each flag | the four `.sdm` |
 
 Floating-point pages (a title that says `Floating-Point`, a precision, or

@@ -1,0 +1,60 @@
+# VTESTPD/VTESTPS—Packed Bit Test -- override
+# Erratum L-73: each version ends with 'DEST (unmodified)', prose; its IFs have no FI; the sign bits are compared in
+# a chain ('TEMP[31] = TEMP[63] = TEMP[95] = TEMP[127] = 0'), meaning that each is 0; VTESTPS's VEX.256 version
+# names TEMP[160] and TEMP[224] for the fifth and seventh elements' sign bits, which are TEMP[159] and TEMP[223]
+# (each element's bit 31); and the flags OF, AF, PF and SF, cleared by the page's Flags Affected, are not in its
+# Operation. The same per form: the sign bits ORed and compared with 0, those two bits mended, the AND NOT in
+# parentheses and the four flags cleared, under 'FORM <its Lisp name>'.
+@operation
+FORM vtestps.xmm.xmm/m128
+TEMP[127:0] := SRC[127:0] AND DEST[127:0];
+IF ((TEMP[31] OR TEMP[63] OR TEMP[95] OR TEMP[127]) = 0)
+    THEN ZF := 1;
+    ELSE ZF := 0; FI;
+TEMP[127:0] := SRC[127:0] AND (NOT DEST[127:0]);
+IF ((TEMP[31] OR TEMP[63] OR TEMP[95] OR TEMP[127]) = 0)
+    THEN CF := 1;
+    ELSE CF := 0; FI;
+AF := 0;
+OF := 0;
+PF := 0;
+SF := 0;
+FORM vtestps.ymm.ymm/m256
+TEMP[255:0] := SRC[255:0] AND DEST[255:0];
+IF ((TEMP[31] OR TEMP[63] OR TEMP[95] OR TEMP[127] OR TEMP[159] OR TEMP[191] OR TEMP[223] OR TEMP[255]) = 0)
+    THEN ZF := 1;
+    ELSE ZF := 0; FI;
+TEMP[255:0] := SRC[255:0] AND (NOT DEST[255:0]);
+IF ((TEMP[31] OR TEMP[63] OR TEMP[95] OR TEMP[127] OR TEMP[159] OR TEMP[191] OR TEMP[223] OR TEMP[255]) = 0)
+    THEN CF := 1;
+    ELSE CF := 0; FI;
+AF := 0;
+OF := 0;
+PF := 0;
+SF := 0;
+FORM vtestpd.xmm.xmm/m128
+TEMP[127:0] := SRC[127:0] AND DEST[127:0];
+IF ((TEMP[63] OR TEMP[127]) = 0)
+    THEN ZF := 1;
+    ELSE ZF := 0; FI;
+TEMP[127:0] := SRC[127:0] AND (NOT DEST[127:0]);
+IF ((TEMP[63] OR TEMP[127]) = 0)
+    THEN CF := 1;
+    ELSE CF := 0; FI;
+AF := 0;
+OF := 0;
+PF := 0;
+SF := 0;
+FORM vtestpd.ymm.ymm/m256
+TEMP[255:0] := SRC[255:0] AND DEST[255:0];
+IF ((TEMP[63] OR TEMP[127] OR TEMP[191] OR TEMP[255]) = 0)
+    THEN ZF := 1;
+    ELSE ZF := 0; FI;
+TEMP[255:0] := SRC[255:0] AND (NOT DEST[255:0]);
+IF ((TEMP[63] OR TEMP[127] OR TEMP[191] OR TEMP[255]) = 0)
+    THEN CF := 1;
+    ELSE CF := 0; FI;
+AF := 0;
+OF := 0;
+PF := 0;
+SF := 0;
