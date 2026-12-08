@@ -227,6 +227,10 @@ set(hz_kernel_ipc ${XSPE_MME} ${XSPE_SM53_GM20B} ${XSPE_LISP})
 set(XSPE_LISP ${XSPE_LISP_SAVED})
 xspe_eval_test(horizon_ipc ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}
     ${hz_t}/ipcmsg.lisp ${hz_t}/ipc.lisp)
+# the services sm has no service for (src/sys/horizon/service/sm.lisp): a stand-in answers their commands, and
+# the end of the run names them, once each, in the order the program asked for them
+xspe_eval_test(horizon_nothere ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}
+    ${hz_t}/ipcmsg.lisp ${hz_t}/svcmsg.lisp ${hz_t}/nothere.lisp)
 # the trace at --log 4 (*horizon-trace*): a line for each IPC request and its reply, and for each svcBreak
 # with the bytes at its info
 xspe_eval_test(horizon_ipc_trace ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}
