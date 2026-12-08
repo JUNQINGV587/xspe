@@ -339,7 +339,11 @@ package `CORE` (or `CL-USER`).
   slots are embedded, so they cannot be replaced at run time. A struct with
   `:include` embeds its parent as the first member `base`.
 * Globals (`defvar`/`defparameter`) become C data initialised from their
-  compile-time values (trailing zeros left implicit).
+  compile-time values (trailing zeros left implicit). A global of 65536
+  leaves or more whose nonzero leaves come to at most 4096 stores has no
+  initialiser: it is zero storage, and a constructor stores those leaves,
+  a run of 64 or more equal ones in an array as one loop. A table filled
+  with one value is a loop, not one initialiser per element.
 * The types of `let` variables and `block` results grow to a fixpoint. A
   variable that keeps growing is widened to 64 (or 128) bits and frozen.
   Expansions are memoised per form, so each pass sees the same forms.
