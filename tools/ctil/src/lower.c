@@ -5607,7 +5607,8 @@ static long leaves_of(lt *t, long limit)
 }
 
 /* the stores of the nonzero leaves of value V of type T at LHS into B; -> their count, or -1
- * for a value this does not take (wide integers, more than GZERO_MAX) */
+ * for a value this does not take (wide integers, a vector of another length than T's, more
+ * than GZERO_MAX) */
 static long gzero_stores(sbuf *b, const char *lhs, L v, lt *t, L sname, long count, L form)
 {
 	switch (t->k) {
@@ -5673,6 +5674,9 @@ static long gzero_stores(sbuf *b, const char *lhs, L v, lt *t, L sname, long cou
 	case LT_ARRAY: {
 		long i, n;
 		if (KIND(v) == K_STR) {
+			/* another length is emit_init's to refuse */
+			if ((long)STR_N(v) != t->n)
+				return -1;
 			for (i = 0; i < (long)STR_N(v); i++) {
 				if (STR_P(v)[i] == 0)
 					continue;
@@ -5683,7 +5687,7 @@ static long gzero_stores(sbuf *b, const char *lhs, L v, lt *t, L sname, long cou
 			}
 			return count;
 		}
-		if (KIND(v) != K_VEC)
+		if (KIND(v) != K_VEC || (long)VEC_N(v) != t->n)
 			return -1;
 		n = (long)VEC_N(v);
 		for (i = 0; i < n; i++) {
