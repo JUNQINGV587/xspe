@@ -222,6 +222,53 @@
 
 ;; the services' timed work (hid's samples) at virtual time NOW, microseconds, which the kernel's run
 ;; calls between its slices: the service area defines it again
+;;; ---- the services that sm has no service for -------------------------------------------------
+
+;; SM gives a program a stand-in for a service that the kit does not have
+;; (src/sys/horizon/service/sm.lisp), and the stand-in answers each command
+;; with success: the program runs on as if it had the service, and the fault
+;; that comes is far from the ask (a run of a retail program ended at pc 0
+;; with the one line about the service far up the log). SM records each name
+;; here, once, in the order the program asked for it, and the end of the run
+;; names them again (NOT-SERVED-SAY, called from the kernel's horizon-run).
+(defconstant not-served-max 8)                   ; names the end of a run lists
+(declaim (type (simple-array (unsigned-byte 64) (8)) *ipc-not-served*)
+         (type (unsigned-byte 32) *ipc-nns*))
+(defparameter *ipc-not-served* (make-array 8 :element-type '(unsigned-byte 64) :initial-element 0))
+(defparameter *ipc-nns* 0)
+
+(defun ipc-not-served-record (w)
+  "record W, the name of a service that no service here serves, once, among the first NOT-SERVED-MAX"
+  (declare (type (unsigned-byte 64) w))
+  (let ((seen nil))
+    (dotimes (i *ipc-nns*)
+      (when (= (aref *ipc-not-served* i) w) (setq seen t)))
+    (when (and (not seen) (< *ipc-nns* not-served-max))
+      (setf (aref *ipc-not-served* *ipc-nns*) w)
+      (setq *ipc-nns* (+ *ipc-nns* 1)))
+    nil))
+
+(defun not-served-say-name (w)
+  "W's bytes as characters to the first NUL: a name as the program wrote it"
+  (declare (type (unsigned-byte 64) w))
+  (dotimes (i 8)
+    (let ((c (ldb (byte 8 (* 8 i)) w)))
+      (when (/= c 0) (host-write-char c))))
+  nil)
+
+(defun not-served-say ()
+  "the end of a run: name the services the program asked for that the kit does not serve, if it asked for one"
+  (when (and (> *ipc-nns* 0) (>= *fmt-verbose* 1))
+    (host-write-string "nx: the kit does not serve ")
+    (cond ((= *ipc-nns* 1) (host-write-string "this service the program asked for: "))
+          (t (host-write-udec *ipc-nns*)
+             (host-write-string " of the services the program asked for: ")))
+    (dotimes (i *ipc-nns*)
+      (when (> i 0) (host-write-string ", "))
+      (not-served-say-name (aref *ipc-not-served* i)))
+    (host-newline))
+  nil)
+
 (declaim (notinline services-tick))
 (defun services-tick (now)
   (declare (type (unsigned-byte 64) now) (ignorable now))
@@ -234,6 +281,6 @@
   (dotimes (i obj-max) (setf (aref *obj-refs* i) 0 (aref *obj-iface* i) 0 (aref *obj-name* i) 0 (aref *obj-data* i) 0))
   (dotimes (d dom-max) (setf (aref *dom-refs* d) 0 (aref *dom-n* d) 0))
   (dotimes (i ses-max) (setf (aref *ses-used* i) 0 (aref *ses-dom* i) 0 (aref *ses-closed* i) 0 (aref *ses-obj* i) 0))
-  (setq *ipc-todo* 0 *ipc-unknown* 0)
+  (setq *ipc-todo* 0 *ipc-unknown* 0 *ipc-nns* 0)
   (ipc-said-reset)
   (services-reset))

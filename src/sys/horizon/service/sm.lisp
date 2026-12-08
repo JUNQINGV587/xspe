@@ -84,6 +84,7 @@
          (let ((iface (service-iface w)))
            (when (and (= iface 0) (ipc-say-once (logand w #xFFFFFFFF)))
              (ipc-say 1 "sm: the service " (sm-say-name w) " is not here: a stand-in answers its commands"))
+           (when (= iface 0) (ipc-not-served-record w))
            (let ((o (obj-new iface w)))
              (if (= o obj-max)
                  (progn (ipc-say 1 "sm: all " (udec obj-max) " service objects are in use") rc-out-of-handles)

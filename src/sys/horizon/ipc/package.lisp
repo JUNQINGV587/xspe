@@ -20,7 +20,7 @@
     ;; objects, domains and sessions (object.lisp)
     #:ipc-reset #:services-reset #:services-tick #:ipc-say #:obj-new #:obj-ref #:obj-unref #:obj-freed #:obj-max #:session-new
     #:*obj-iface* #:*obj-data* #:*obj-refs* #:*obj-name*
-    #:*ipc-todo* #:*ipc-unknown*
+    #:*ipc-todo* #:*ipc-unknown* #:ipc-not-served-record #:not-served-say #:*ipc-nns*
     ;; a request (hipc.lisp, cmif.lisp): what a service's body reads and writes
     #:ipc-request #:+msg-size+ #:+process-id+ #:*rq-tipc* #:*rq-raw* #:*rq-raw-size* #:*rq-ncopy* #:*rq-nbuf*
     #:buf-a #:buf-b #:buf-w #:buf-x #:buf-c #:raw-read #:out-put #:*rp-size* #:ipc-say-once #:ipc-bad-request

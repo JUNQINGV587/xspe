@@ -15,7 +15,7 @@ ScarletNX's (`src/nx/hle/services/`, [SCARLETNX]).
 | File | What |
 |---|---|
 | `package.lisp` | `SYS.HORIZON.SERVICE` |
-| `sm.lisp` | `sm:`: GetServiceHandle (a stand-in for a service the kit does not have), RegisterService, UnregisterService, their TIPC forms; sm's results |
+| `sm.lisp` | `sm:`: GetServiceHandle (a stand-in for a service the kit does not have; its name goes to the IPC area, which lists it when the run ends), RegisterService, UnregisterService, their TIPC forms; sm's results |
 | `set.lisp` | `set` and `set:sys`: the 18 languages, the region, the nickname, the firmware version 12.1.0, the settings of the run (`set-reset`); the settings result |
 | `fs.swipc` | fsp-srv's interfaces: a copy of ScarletNX's at 3e55ae45, which it no longer has (it answers `nn::fs` natively) |
 | `time.swipc`, `pl.swipc` | the interfaces of time:a and time:s, and of pl:u and pl:s: copies of ScarletNX's at 8faabf08 and d0e7cedb, before it answered them natively |
