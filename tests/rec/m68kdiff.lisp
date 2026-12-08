@@ -208,7 +208,11 @@
     (host-write-string " programs, ") (host-write-udec *diff-fails*)
     (host-write-string " failures, wram resets ") (host-write-udec *rec-code-resets*)
     (host-newline)
-    (when (or (/= *diff-fails* 0) (= total-native 0) (= total-blocks 0) (= *rec-code-resets* 0))
+    ;; the blocks link (src/rec/md.lisp): runs from the run loop, and those that went on through a link
+    (host-write-string "m68kdiff: blocks entered ") (host-write-udec (rec-entered))
+    (host-write-string " times, ") (host-write-udec (rec-linked)) (host-write-string " through links")
+    (host-newline)
+    (when (or (/= *diff-fails* 0) (= total-native 0) (= total-blocks 0) (= *rec-code-resets* 0) (= (rec-linked) 0))
       (host-write-string "FAIL") (host-newline)
       (return-from main 1))
     0))

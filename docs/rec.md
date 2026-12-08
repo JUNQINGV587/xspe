@@ -534,7 +534,7 @@ is still not seen (no invalidation, as above): links change nothing there.
 ### A guest through block.lisp's hooks
 
 A guest whose glue gives block.lisp's hooks (the MIPS CPUs: the PS1's, the
-PS2's, the PSP's, the N64's VR4300) links its blocks when its machine's file
+PS2's, the PSP's, the N64's VR4300; the Mega Drive's 68000) links its blocks when its machine's file
 redefines `rec-links-p` to true: `rec-translate-key` gives each block a
 cell, the run loop runs it with `host-code-run-chain` within what is left of
 its budget and fills the cell its run returned from with the next block
