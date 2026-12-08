@@ -3,4 +3,5 @@ avm2 ok
 3
 42
 avm2: returned
+flash: stopped: an LZMA-compressed SWF (ZWS), not read yet; arg: its version (arg=0000000D)
 [exit 0]

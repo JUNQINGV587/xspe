@@ -269,6 +269,7 @@
            (11 (host-write-string "pending exception"))
            (12 (host-write-string "out of heap"))
            (13 (host-write-string "instruction budget"))
+           (14 (host-write-string "an LZMA-compressed SWF (ZWS), not read yet; arg: its version"))
            (t (host-write-string "unknown")))
          (when (> *rt-name-len* 0)
            (host-write-string " [")
