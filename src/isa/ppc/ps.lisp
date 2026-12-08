@@ -274,7 +274,7 @@
 
 ;;; quantized loads and stores
 
-(defconstant +spr-gqr0+ 912)
+;; +SPR-GQR0+ (912) is oea.lisp's: the 750 family loads it before this file
 (defmacro gqr (i) `(aref (ppu-spr cpu) (+ +spr-gqr0+ ,i)))
 
 ;; 2^n for an integer n of -63 to 63, as a double (exact)
