@@ -749,7 +749,8 @@ def answer(a):
             base, base_note, left = make_base(head, rng, declared)
         for k in left:
             bv, hv = base.cache.get(k, ('', None))[1], head.cache.get(k, ('', None))[1]
-            if bv != hv:
+            # a path into each tree's own source or build folder is the same value
+            if (bv is None) != (hv is None) or (bv is not None and base.tree.norm(bv) != head.tree.norm(hv)):
                 notes.append('%s is %s in the tree and %s in the base tree, which takes its own default (the range '
                              'changes a file that declares it): the tests that differ by it count'
                              % (k, hv, bv if bv is not None else 'not set'))

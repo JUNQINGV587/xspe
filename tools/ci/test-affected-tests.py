@@ -33,6 +33,7 @@ add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/runme
     DEPENDS ${CMAKE_SOURCE_DIR}/runme.in)
 add_custom_target(make_runme ALL DEPENDS ${CMAKE_BINARY_DIR}/runme)
 option(FAKE_X "the test t_x" OFF)
+set(FAKE_GOLDEN ${CMAKE_SOURCE_DIR}/golden CACHE PATH "a folder of the source tree, each tree its own")
 include(tests.cmake)
 ''',
     'tests.cmake': '''# two Lisp files and a golden; a file the build makes (a fixture's setup); one Lisp file (it
@@ -227,11 +228,12 @@ with tempfile.TemporaryDirectory() as tmp:
     mb = sh('git', '-C', repo, 'rev-parse', 'HEAD~1').strip()
     got = tool('--build', build, 'HEAD~1..HEAD')
     case('configure: base tree made', got,
-         has=["-R '^(t_py|t_tool|t_use|t_x)$'", '  t_use: the configure step (CMakeLists.txt, tests.cmake): its command line '
-              'changed', '  t_x: the configure step (CMakeLists.txt, tests.cmake): new',
+         has=["-R '^(t_py|t_tool|t_use|t_x)$'",
+              '  t_use: the configure step (CMakeLists.txt, tests.cmake): its command line changed',
+              '  t_x: the configure step (CMakeLists.txt, tests.cmake): new',
               'base tree configured in %s' % os.path.realpath(os.path.join(build, 'affected-base', 'build')),
               'note: FAKE_X is ON in the tree and OFF in the base tree, which takes its own default'],
-         hasnot=['t_lisp:', 't_gen:'])
+         hasnot=['t_lisp:', 't_gen:', 'FAKE_GOLDEN'])
     at = subprocess.run(['git', '-C', os.path.join(build, 'affected-base', 'src'), 'rev-parse', 'HEAD'],
                         capture_output=True, text=True).stdout.strip()
     if at != mb:
