@@ -1018,51 +1018,127 @@ const_flt(uint32_t n, double *v)
 	return 1;
 }
 
-/* the subobject that the element e of a braced list for an object of type t
- * initialises ([C23] 6.7.11): its type, and its offset in *off. *pos is
- * the place of the next element in t, which a designator moves. */
+/* the subobject k of an object of type t (C23 6.7.11): its type, and its
+ * offset in *off; CC_NONE past the last. A union has one subobject in order,
+ * its first member, and each by its designator; a scalar is its own only. */
 static uint32_t
-element(uint32_t t, uint32_t e, uint32_t *pos, uint32_t *off)
+subobject(uint32_t t, uint32_t k, uint32_t *off, int designated)
 {
-	uint32_t dn = A_.d[e], i, f;
+	uint32_t f;
 
 	t = ct_unqual(t);
 	*off = 0;
-	if (dn) {
-		*pos = (uint32_t)A_.iv[dn] + 1;
-		for (; dn; dn = A_.a[dn]) {
-			if (A_.c[dn] == '[') {
-				*off += (uint32_t)A_.iv[dn] * objsize(CT.base[t], "an element");
-				t = ct_unqual(CT.base[t]);
-			} else {
-				f = CT.fst[t] + (uint32_t)A_.iv[dn];
-				if (CT.fbits[f])
-					refuse("a bit-field");
-				*off += CT.foff[f];
-				t = ct_unqual(CT.fty[f]);
-			}
-		}
-		return t;
-	}
-	i = (*pos)++;
 	if (CT.kind[t] == CT_ARRAY) {
-		if (CT.count[t] >= 0 && (int64_t)i >= CT.count[t])
-			refuse("more initialisers than elements");
-		*off = i * objsize(CT.base[t], "an element");
-		return CT.base[t];
+		if (CT.count[t] >= 0 && (int64_t)k >= CT.count[t])
+			return CC_NONE;
+		*off = k * objsize(CT.base[t], "an element");
+		return ct_unqual(CT.base[t]);
 	}
-	if (CT.kind[t] == CT_STRUCT || CT.kind[t] == CT_UNION) {
-		if (i >= CT.nf[t] || (CT.kind[t] == CT_UNION && i > 0))
-			refuse("more initialisers than members");
-		f = CT.fst[t] + i;
+	if (isagg(t)) {
+		if (k >= CT.nf[t] || (CT.kind[t] == CT_UNION && k > 0 && !designated))
+			return CC_NONE;
+		f = CT.fst[t] + k;
 		if (CT.fbits[f])
 			refuse("a bit-field");
 		*off = CT.foff[f];
-		return CT.fty[f];
+		return ct_unqual(CT.fty[f]);
 	}
-	if (i > 0)
-		refuse("more than one initialiser of a scalar");
-	return t;
+	return k == 0 ? t : CC_NONE;
+}
+
+/* whether the element e initialises a subobject of type t whole: braces, a
+ * string for an array, a struct or union of t's own type, or any scalar;
+ * else it initialises t's first scalar, and the elements after it the next
+ * ones (braces left out) */
+static int
+whole(uint32_t t, uint32_t e)
+{
+	t = ct_unqual(t);
+	if (A_.kind[e] == CA_INIT)
+		return 1;
+	if (CT.kind[t] == CT_ARRAY)
+		return A_.kind[e] == CA_STR;
+	if (isagg(t))
+		return isagg(A_.ty[e]) && ct_unqual(A_.ty[e]) == t;
+	return 1;
+}
+
+static void init_data(uint32_t t, uint32_t n, uint32_t off);
+static void init_local(uint32_t t, uint32_t n, int64_t off, int d);
+
+/*
+ * The braced list n for an object of type t at off: each element to the
+ * subobject it initialises (C23 6.7.11), by init_data (local 0) or
+ * init_local (local 1, d its depth). The place of the next element is a
+ * stack of the aggregates entered, each with its next subobject: an element
+ * without braces for an aggregate enters it, and the ones after it go on
+ * there; an aggregate whose subobjects are all given is left; a designator
+ * enters from the top, and the next element follows the one it names.
+ */
+static void
+init_list(uint32_t t, uint32_t n, uint32_t off, int local, int d)
+{
+	enum { DEEP = 64 };
+	uint32_t ty[DEEP], next[DEEP], at[DEEP], i, st = CC_NONE, so, to = 0;
+	int depth = 1;
+
+	ty[0] = ct_unqual(t);
+	next[0] = 0;
+	at[0] = off;
+	for (i = 0; i < A_.b[n]; i++) {
+		uint32_t e = A_.lst[A_.a[n] + i], dn = A_.d[e];
+
+		if (dn) {
+			depth = 1;
+			for (; dn; dn = A_.a[dn]) {
+				uint32_t k = (uint32_t)A_.iv[dn], pt = ty[depth - 1];
+
+				if ((A_.c[dn] == '[') != (CT.kind[pt] == CT_ARRAY) ||
+				    (st = subobject(pt, k, &so, 1)) == CC_NONE)
+					refuse("a designator past the end of what it names, or of the wrong kind");
+				next[depth - 1] = k + 1;
+				to = at[depth - 1] + so;
+				if (A_.a[dn]) {
+					if (depth == DEEP)
+						refuse("designators %d deep", DEEP);
+					ty[depth] = st;
+					next[depth] = 0;
+					at[depth] = to;
+					depth++;
+				}
+			}
+		} else {
+			for (;;) {
+				if (depth == 0) {
+					int k = CT.kind[ty[0]];
+
+					refuse(k == CT_ARRAY ? "more initialisers than elements" : isagg(ty[0]) ?
+					    "more initialisers than members" : "more than one initialiser of a scalar");
+				}
+				st = subobject(ty[depth - 1], next[depth - 1], &so, 0);
+				if (st != CC_NONE)
+					break;
+				depth--;
+			}
+			next[depth - 1]++;
+			to = at[depth - 1] + so;
+		}
+		while (!whole(st, e)) {
+			if (depth == DEEP)
+				refuse("braces left out %d deep", DEEP);
+			ty[depth] = st;
+			next[depth] = 1;
+			at[depth] = to;
+			depth++;
+			if ((st = subobject(ty[depth - 1], 0, &so, 0)) == CC_NONE)
+				refuse("an element for an aggregate with nothing in it");
+			to += so;
+		}
+		if (local)
+			init_local(st, e, to, d);
+		else
+			init_data(st, e, to);
+	}
 }
 
 /* an initialiser of an object with static storage: constants, by position */
@@ -1074,14 +1150,7 @@ init_data(uint32_t t, uint32_t n, uint32_t off)
 
 	t = ct_unqual(t);
 	if (A_.kind[n] == CA_INIT) {
-		uint32_t pos = 0, eo, et;
-
-		for (i = 0; i < A_.b[n]; i++) {
-			uint32_t e = A_.lst[A_.a[n] + i];
-
-			et = element(t, e, &pos, &eo);
-			init_data(et, e, off + eo);
-		}
+		init_list(t, n, off, 0, 0);
 		return;
 	}
 	if (CT.kind[t] == CT_ARRAY && A_.kind[n] == CA_STR) {
@@ -1092,7 +1161,7 @@ init_data(uint32_t t, uint32_t n, uint32_t off)
 		return;
 	}
 	if (CT.kind[t] == CT_ARRAY || isagg(t))
-		refuse("an initialiser of an aggregate without braces");
+		refuse("a struct or union of static storage from an expression, which is no constant");
 	need(t, NULL, "an initialiser of a static object");
 	if (isflt(t)) {
 		double f;
@@ -2709,14 +2778,7 @@ init_local(uint32_t t, uint32_t n, int64_t off, int d)
 
 	t = ct_unqual(t);
 	if (A_.kind[n] == CA_INIT) {
-		uint32_t pos = 0, eo, et;
-
-		for (i = 0; i < A_.b[n]; i++) {
-			uint32_t e = A_.lst[A_.a[n] + i];
-
-			et = element(t, e, &pos, &eo);
-			init_local(et, e, off + eo, d);
-		}
+		init_list(t, n, (uint32_t)off, 1, d);
 		return;
 	}
 	if (CT.kind[t] == CT_ARRAY && A_.kind[n] == CA_STR) {

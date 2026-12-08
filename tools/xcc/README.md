@@ -199,12 +199,14 @@ minus a constant.
 
 A designator (`.member`, `[index]`, nested) places the element it starts,
 and the next ones follow it; each element has the type of what it
-initialises.
+initialises. An element without braces for an array, struct or union (`= {0}`
+for a struct whose first member is an array) initialises its first scalar,
+and the elements after it the next ones, leaving the aggregate once all of
+it is given (braces left out, [C23] 6.7.11).
 
 `lower.c` refuses, with a message that names the function and the reason:
-`long double`, bit-fields, a string literal with a prefix (`L""`), braces
-left out of a nested initialiser, a function or object that no file
-defines, an offset past 16 bits from a register other than the stack
+`long double`, bit-fields, a string literal with a prefix (`L""`), a
+function or object that no file defines, an offset past 16 bits from a register other than the stack
 pointer, and a big-endian target.
 
 ## Not done
