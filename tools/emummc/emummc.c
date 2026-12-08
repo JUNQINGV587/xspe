@@ -478,7 +478,21 @@ int main(int argc, char **argv)
     if (bis0) {
         xts128 x;
         xts128_init(&x, bis0);
-        cal0_make(pri + parts[0].off);
+        /* the eTicket device key, with the file's eticket_rsa_kek (cal0.c) */
+        const uint8_t *ekek = keys_get(&k, "eticket_rsa_kek", 16);
+        rsa2048 rk;
+        cal0_es es = {&rk, {0}, {0}, 0};
+        if (ekek) {
+            uint8_t h[32];
+            rsa2048_make(&rk, CAL0_ES_SEED, strlen(CAL0_ES_SEED));
+            sha256(CAL0_ES_SEED, strlen(CAL0_ES_SEED), h);
+            memcpy(es.kek, ekek, 16);
+            memcpy(es.iv, h, 16);
+        }
+        cal0_make(pri + parts[0].off, ekek ? &es : NULL);
+        printf("emummc: PRODINFO's eTicket device key %s\n",
+               ekek ? "made (RSA-2048 from the fixed seed, encrypted with eticket_rsa_kek)"
+                    : "left zeros: the keys file has no eticket_rsa_kek");
         xts128_enc(&x, 0, 0x4000, pri + parts[0].off, CAL0_SIZE);
         uint8_t *calf = malloc(CALF_META);
         calf_make(calf, (uint32_t)parts[1].size);
