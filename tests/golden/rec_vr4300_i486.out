@@ -79,7 +79,7 @@ prog 38 budget 1000: state 8F7360B2AF8DE2CB same
 prog 38 budget 6: state 8F7360B2AF8DE2CB same
 prog 39 budget 1000: state D1DE8574A0065B3B same
 prog 39 budget 7: state D1DE8574A0065B3B same
-blocks 1105, run 589; instructions native 29093, interpreted 2051; branches 691 (native slots 306)
+blocks 1105, run 560 (went on through links 27); instructions native 29093, interpreted 2051; branches 691 (native slots 306)
 native loads: lb lbu lh lhu lw ld lwu
 byte slots: ldv FFFFFFFF0107F008, r1-r4 A5A5A5A5 0000002F 12345678 9ABCDEF0 same
 linked block left at an interpreted instruction: ran 1, natives 3 same
