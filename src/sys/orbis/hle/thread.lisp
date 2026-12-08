@@ -421,6 +421,12 @@
 (defhle "libkernel" "pthread_create" (out attr entry arg) (thread-create out attr entry arg 0))
 (defhle "libkernel" "scePthreadExit" (v) (thread-exit v))
 (defhle "libkernel" "pthread_exit" (v) (thread-exit v))
+;; libc's start hands the kernel its thread-exit hooks (the TLS destructors' runner, the atexit
+;; count and report functions; the names [KYTYPS5]'s libkernel lists): a thread's end runs no
+;; hooks here, as the program's atexit handlers never run (libc.lisp)
+(defhle "libkernel" "_sceKernelSetThreadDtors" (fn) 0)
+(defhle "libkernel" "_sceKernelSetThreadAtexitCount" (fn) 0)
+(defhle "libkernel" "_sceKernelSetThreadAtexitReport" (fn) 0)
 (defhle "libkernel" "scePthreadSelf" () (thread-handle *cur-thread*))
 (defhle "libkernel" "pthread_self" () (thread-handle *cur-thread*))
 (defhle "libkernel" "scePthreadGetthreadid" () (+ *cur-thread* 1))

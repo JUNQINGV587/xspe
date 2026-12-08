@@ -115,6 +115,17 @@
 (defhle "libSceSystemService" "sceSystemServiceReceiveEvent" (event)
   (if (= event 0) #x80A10003 #x80A10004))   ; SCE_SYSTEM_SERVICE_ERROR_PARAMETER, _NO_EVENT
 (defhle "libSceSystemService" "sceSystemServiceHideSplashScreen" () 0)
+
+;; (device *request size blocking): a notification the system shows over the program, here said on
+;; the log. The request's message is a C string at offset #x2D of the request (of #xC30 bytes) and the
+;; result 0 *unverified*: neither reference declares the function; the layout is the homebrew SDKs'
+;; OrbisNotificationRequest as remembered, and a PS5 test program writes its text at #x2D with a size
+;; of #xC30
+(defhle "libkernel" "sceKernelSendNotificationRequest" (device req size blocking)
+  (when (and (/= req 0) (> size #x2D))
+    (let ((msg (wrap 32 (+ req #x2D))))
+      (say 0 "notification: " (text msg (cstr-len msg (wrap 32 (min 1023 (- size #x2E))))))))
+  0)
 (defhle "libSceSystemService" "sceSystemServiceDisableMusicPlayer" () 0)
 (defhle "libSceSystemService" "sceSystemServiceReenableMusicPlayer" () 0)
 ;; parameters (OrbisSystemServiceParamId): language 1 (English, United States), date format 0, time
