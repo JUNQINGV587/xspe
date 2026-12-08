@@ -343,8 +343,9 @@
                                  ;; a byte of the state that must be 0 for an exit to follow its link
                                  (if chain-guard `(slot-offset ,state ,chain-guard) -1)
                                  call-hook call-hook-if stop-p)
-         ;; --explore (explore.lisp): the same translator on the explorer's words
-         ,@(when (and (eq table :address) (member :explore (core::build-features)))
+         ;; --explore (explore.lisp): the same translator on the explorer's words, in a build with the switch
+         ;; that loads explore.lisp (a test of the recompiler alone does not)
+         ,@(when (and (eq table :address) (member :explore (core::build-features)) (boundp '*rec-explore-guest*))
              `(,@(rec-guest-translator table chain begin 'rec-explore-translate nil fetch hook native ends step-address
                                        ib (if chain-guard `(slot-offset ,state ,chain-guard) -1)
                                        call-hook call-hook-if stop-p t)
