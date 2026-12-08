@@ -1077,44 +1077,69 @@
                         pin)))))))
 
   (defun prove-guest-tilings (isa host tilings &key slots files extra-readers fpr-compat)
-    "-> (values rows pinned-count) for every variant of TILINGS"
-    (let ((pinned 0))
-      (funcall (host-entry host :tiles)) ; build host tiles once outside timings
-      (values
-       (loop for (name . variants) in tilings
-             append (loop for v in variants
-                          for k from 1
-                          collect (multiple-value-bind (r us)
-                                      (timed (multiple-value-bind (r pin)
-                                                 (prove-guest-variant isa host name v
-                                                                      :slots slots :files files
-                                                                      :extra-readers extra-readers
-                                                                      :fpr-compat fpr-compat)
-                                               (when (and pin (eq (car r) :proved)) (incf pinned))
-                                               r))
-                                    (list (if (= k 1) name (format nil "~(~A~)/~D" name k)) r us))))
-       pinned)))
+    "-> (values rows pinned-count) for every variant of TILINGS, the instructions in WORKER-COUNT
+     workers at once (WORKER-MAP), each proof alone"
+    (funcall (host-entry host :tiles)) ; build host tiles once outside timings
+    (let* ((each (worker-map (lambda (x)
+                               (destructuring-bind (name . variants) x
+                                 (let ((pinned 0))
+                                   (list (loop for v in variants
+                                               for k from 1
+                                               collect (multiple-value-bind (r us)
+                                                           (timed (multiple-value-bind (r pin)
+                                                                      (prove-guest-variant isa host name v
+                                                                                           :slots slots :files files
+                                                                                           :extra-readers extra-readers
+                                                                                           :fpr-compat fpr-compat)
+                                                                    (when (and pin (eq (car r) :proved)) (incf pinned))
+                                                                    r))
+                                                         (list (if (= k 1) name (format nil "~(~A~)/~D" name k)) r us)))
+                                         pinned))))
+                             tilings :what (format nil "the ~(~A~) plans' proofs" (core::isa-key isa))
+                             :name #'first))
+           (rows (loop for e in each append (first e))))
+      ;; a proof in a worker sampled the exact cases it cites there (FEXACT-CHECK); PROVE-REPORT reads
+      ;; those samples here, the same with the generator's seed kept
+      (when (some (lambda (r) (and (eq (car (second r)) :proved) (getf (cdr (second r)) :exact))) rows)
+        (fexact-check))
+      (values rows (reduce #'+ each :key #'second))))
+
+  (defun guest-sample-seed (name)
+    "RND's seed for the samples that check instruction NAME's plans: from its name alone, so that they
+     do not depend on the instructions checked before it, nor on how many workers check them (as
+     X86-CC-SEED)"
+    (let ((s 12345) (n (symbol-name name)))
+      (dotimes (i (length n) s)
+        (setq s (mod (+ (* s 31) (char-code (char n i))) 2147483648)))))
 
   (defun print-guest-tilings (isa host tilings &key (samples 0) slots files extra-readers)
+    "each instruction's plans, with SAMPLES checks of each (VERIFY-GUEST-VARIANT) where SAMPLES is
+     not 0: the instructions then in WORKER-COUNT workers at once (WORKER-MAP), their lines in order"
     (let ((*print-pretty* nil))
       (format t "x86 tiles: ~D (cost model ~(~A~))~%" (length (guest-tiles isa (host-entry host :tiles) :slots (or slots (guest-slots isa))
                                                  :files (if files files (guest-files isa)))) *cost-cpu*)
-      (dolist (x tilings)
-        (dolist (v (cdr x))
-          (destructuring-bind (cost guards writes assume) v
-            (declare (ignore assume))
-            (format t "~(~A~) [~D]" (first x) cost)
-            (loop with *prove-isa* = isa
-                  for w in writes for steps in (writes-ssa writes #'write-kind)
-                  do (format t " ~S:~{ ~S~}" (car w)
-                             (or steps (list (list :leaf (if (eq (car (cdr w)) :leaf) (second (cdr w)) :shared))))))
-            (when guards (format t " when~{ ~S~}" guards))
-            (when (> samples 0)
-              (multiple-value-bind (ok n)
-                  (verify-guest-variant isa host (first x) v samples :slots slots :files files
-                                        :extra-readers extra-readers)
-                (format t " verified ~D/~D" ok n)))
-            (terpri))))
+      (flet ((show (x)
+               (let ((*seed* (guest-sample-seed (first x))))
+                 (dolist (v (cdr x))
+                   (destructuring-bind (cost guards writes assume) v
+                     (declare (ignore assume))
+                     (format t "~(~A~) [~D]" (first x) cost)
+                     (loop with *prove-isa* = isa
+                           for w in writes for steps in (writes-ssa writes #'write-kind)
+                           do (format t " ~S:~{ ~S~}" (car w)
+                                      (or steps (list (list :leaf (if (eq (car (cdr w)) :leaf) (second (cdr w)) :shared))))))
+                     (when guards (format t " when~{ ~S~}" guards))
+                     (when (> samples 0)
+                       (multiple-value-bind (ok n)
+                           (verify-guest-variant isa host (first x) v samples :slots slots :files files
+                                                 :extra-readers extra-readers)
+                         (format t " verified ~D/~D" ok n)))
+                     (terpri))))
+               nil))
+        (if (> samples 0)
+            (worker-map #'show tilings :what (format nil "the ~(~A~) plans' samples" (core::isa-key isa))
+                        :name #'first)
+            (mapc #'show tilings)))
       (format t "~(~A~): ~D instructions, ~D with native code~%"
               (core::isa-key isa) (length tilings) (count-if #'cdr tilings))
       (format t "not native:~{ ~(~A~)~}~%" (mapcar #'first (remove-if #'cdr tilings)))))

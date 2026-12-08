@@ -588,8 +588,8 @@ xspe_eval_test(isel_spux86f ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/../isa/spu/ps
 # each, whatever a run's global --timeout
 set_tests_properties(isel_spux86 isel_spux86l isel_spux86f PROPERTIES TIMEOUT 3600)
 # ... in XSPE_CTIL_WORKERS workers, each test taking as many of ctest's jobs (the plans are the same with any
-# count: isel_workers). isel_spux86f's float proofs run in ctil itself, one of them up to two minutes:
-# labelled slow
+# count: isel_workers), and so are their proofs and samples, an instruction a worker. One of isel_spux86f's
+# float proofs takes up to two minutes: labelled slow
 set_tests_properties(isel_spux86 isel_spux86l isel_spux86f PROPERTIES ENVIRONMENT CTIL_WORKERS=${XSPE_CTIL_WORKERS}
     PROCESSORS ${XSPE_CTIL_WORKERS})
 set_property(TEST isel_spux86f APPEND PROPERTY LABELS slow)
@@ -608,6 +608,10 @@ xspe_eval_test(isel_covermem ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST
 xspe_eval_test(isel_workers ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_SPUX86}
     ${CMAKE_CURRENT_LIST_DIR}/workers.lisp)
 set_tests_properties(isel_workers PROPERTIES ENVIRONMENT CTIL_WORKERS=4)
+# ... and the checks on samples and the proofs of their plans the same in 4 workers as in one process
+xspe_eval_test(isel_proofworkers ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86}
+    ${XSPE_ISEL_SPUX86} ${CMAKE_CURRENT_LIST_DIR}/proofworkers.lisp)
+set_tests_properties(isel_proofworkers PROPERTIES ENVIRONMENT CTIL_WORKERS=4 PROCESSORS 4)
 # SPIR-V <-> CUDA/PTX: SAT-matched instruction selection and PTX/SPIR-V module translation
 xspe_eval_test(isel_spvcuda ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_CUDA} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV}
     ${XSPE_ISEL_CUDA} ${XSPE_ISEL_SPVCUDA} ${CMAKE_CURRENT_LIST_DIR}/spvcuda.lisp)
