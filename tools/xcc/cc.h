@@ -269,6 +269,7 @@ struct cc_image {
 		const char *name;
 		uint64_t addr;
 		int func;
+		const char *sig;	/* a function's in the host table's letters, "" for none */
 	} *sym;				/* what is not static */
 	uint32_t nsym;
 	/* thread storage: each thread's block is tls_size bytes, aligned to
