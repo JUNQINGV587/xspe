@@ -400,6 +400,26 @@
                    ((= (vm-change a n 7 ms-free perm-none ma-all 0) 0) rc-out-of-resource)
                    (t (host-wmem-zero a n) (setq *vm-heap* size) rc-ok)))))))
 
+;; The end of a run: the heap the program set, and what lies beside it. An
+;; SDK program sets its heap to nearly all that GetInfo tells it (VM-TOTAL,
+;; less its images and the main stack), once as it starts: a heap at that
+;; total is how each such program starts, and it does not mean memory that
+;; ran out. So the line gives the heap and the total apart, and the room the
+;; tree leaves for the physical memory, and not one sum of what is "used"
+;; (USED-MEMORY counts the whole heap as used the moment it is set).
+(defun vm-say-heap ()
+  "the end of a run: the heap the program set, of the total it was told, then what is left for its physical memory, when it set one"
+  (when (and (> *vm-heap* 0) (>= *fmt-verbose* 1))
+    (host-write-string "nx: the heap the program set: ")
+    (host-write-udec (ash *vm-heap* -20))
+    (host-write-string " MiB of the ")
+    (host-write-udec (ash (vm-total) -20))
+    (host-write-string " MiB it was told; ")
+    (host-write-udec (ash (max 0 (- (vm-budget) *vm-heap* *vm-phys*)) -20))
+    (host-write-string " MiB of that total left for its physical memory")
+    (host-newline))
+  nil)
+
 ;; svcSetHeapSize
 (defsvc set-heap-size
   (let ((fixed (+ *vm-code* *vm-stack*)))

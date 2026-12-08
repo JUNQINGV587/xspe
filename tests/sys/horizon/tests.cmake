@@ -237,6 +237,10 @@ xspe_eval_test(horizon_ipc ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_sv
 # the end of the run names them, once each, in the order the program asked for them
 xspe_eval_test(horizon_nothere ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}
     ${hz_t}/ipcmsg.lisp ${hz_t}/svcmsg.lisp ${hz_t}/nothere.lisp)
+# the heap a program sets, and the line the end of a run gives it (src/sys/horizon/kernel/vmem.lisp, VM-SAY-HEAP):
+# the heap apart from the total it was told, and nothing printed for a launch that set none
+xspe_eval_test(horizon_heap ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}
+    ${hz_t}/ipcmsg.lisp ${hz_t}/svcmsg.lisp ${hz_t}/heap.lisp)
 # the trace at --log 4 (*horizon-trace*): a line for each IPC request and its reply, and for each svcBreak
 # with the bytes at its info
 xspe_eval_test(horizon_ipc_trace ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}
