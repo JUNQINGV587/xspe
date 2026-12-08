@@ -274,6 +274,12 @@ extern uint8_t *CTIL_N(mem);
 #ifndef CTIL_FORCE_SOFT_ALIAS
 #define CTIL_FORCE_SOFT_ALIAS 0
 #endif
+/* CTIL_WMEM_NATIVE 1: the wide space is the host's own memory whole, at base 0, so that a guest address is a
+ * host pointer: the C bitcode's native memory mode (XSPE_CBC_NATIVE, src/isa/cbc/state.lisp), which an
+ * ahead-of-time program's runtime is built with (tools/cbcaot). Its system calls take host pointers too */
+#ifndef CTIL_WMEM_NATIVE
+#define CTIL_WMEM_NATIVE 0
+#endif
 #ifndef CTIL_SOFT_ALIAS
 #if CTIL_FORCE_SOFT_ALIAS || !(defined(__x86_64__) || defined(__i386__))
 #define CTIL_SOFT_ALIAS 1
@@ -376,7 +382,49 @@ static inline void CTIL_N(mem_copy_to)(uint32_t ea, const uint8_t *src, uint32_t
 static inline uint64_t CTIL_N(mem_room)(uint32_t ea) { return ea > CTIL_MEM_TOP ? 0 : CTIL_MEM_SIZE - ea; }
 
 /* ---- what every resolute's answer to the C bitcode's sys shares (host_cbc_sys, src/isa/cbc/sys.lisp) ----
- * A pointer is a guest address, taken mod 2^32 as the bitcode's memory takes it. */
+ * A pointer is a guest address, taken mod 2^32 as the bitcode's memory takes it; in the native memory mode
+ * (CTIL_WMEM_NATIVE) a host pointer. */
+#if CTIL_WMEM_NATIVE
+/* the N bytes at EA, of which one host read or write takes at most 1 GiB -> their count, the span in *P */
+static inline uint32_t CTIL_N(cbc_span)(uint64_t ea, uint64_t n, uint8_t **p)
+{
+	*p = (uint8_t *)(uintptr_t)ea;
+	return n > 0x40000000u ? 0x40000000u : (uint32_t)n;
+}
+
+/* the string at EA, its zero byte included, into BUF of SIZE bytes -> 1, or 0 when it is longer */
+static inline int CTIL_N(cbc_path)(uint64_t ea, char *buf, size_t size)
+{
+	const char *s = (const char *)(uintptr_t)ea;
+	size_t i;
+
+	for (i = 0; i < size; i++)
+		if ((buf[i] = s[i]) == 0)
+			return 1;
+	return 0;
+}
+
+/* map: N bytes of fresh pages, 64 KiB aligned, in order from a reservation of 64 GiB -> their address, or 0
+ * when they do not fit (unix.c) */
+uint64_t CTIL_N(cbc_map)(uint64_t n);
+
+/* N bytes from SRC to EA -> 1 */
+static inline int CTIL_N(cbc_put)(uint64_t ea, const void *src, uint32_t n)
+{
+	memcpy((void *)(uintptr_t)ea, src, n);
+	return 1;
+}
+
+/* arg and env: V's bytes and a zero at EA when they fit MAX -> V's length */
+static inline int64_t CTIL_N(cbc_string_out)(const char *v, uint64_t ea, uint64_t max)
+{
+	size_t len = strlen(v);
+
+	if (len + 1 <= max)
+		memcpy((void *)(uintptr_t)ea, v, len + 1);
+	return (int64_t)len;
+}
+#else
 
 /* the host span of the first bytes of the N at guest EA that one host read or write may take: no more than
  * reach the memory's top (mem_room) or 1 GiB, and within one backing block where pages are aliased
@@ -430,6 +478,16 @@ static inline int64_t CTIL_N(cbc_string_out)(const char *v, uint64_t ea, uint64_
 		CTIL_N(mem_copy_to)((uint32_t)ea, (const uint8_t *)v, (uint32_t)(len + 1));
 	return (int64_t)len;
 }
+
+/* N bytes from SRC to guest EA -> 1, or 0 when they run past the memory's top */
+static inline int CTIL_N(cbc_put)(uint64_t ea, const void *src, uint32_t n)
+{
+	if (CTIL_N(mem_room)((uint32_t)ea) < n)
+		return 0;
+	CTIL_N(mem_copy_to)((uint32_t)ea, (const uint8_t *)src, n);
+	return 1;
+}
+#endif
 
 /* a 64-bit hash of guest memory, eight bytes a step (src/core/mem.lisp) */
 uint64_t CTIL_N(host_mem_hash)(uint32_t ea, uint32_t bytes);
@@ -622,6 +680,14 @@ void CTIL_N(host_wmem_unalias)(uint64_t to, uint64_t size);
  * written. No page of the range is the to of an alias */
 void CTIL_N(host_wmem_zero)(uint64_t to, uint64_t size);
 
+#if CTIL_WMEM_NATIVE
+static inline uint8_t *CTIL_N(wmem_at)(uint64_t ea) { return (uint8_t *)(uintptr_t)ea; }
+static inline uint8_t *CTIL_N(wmem_span)(uint64_t ea, uint32_t n)
+{
+	(void)n;
+	return (uint8_t *)(uintptr_t)ea;
+}
+#else
 static inline uint8_t *CTIL_N(wmem_at)(uint64_t ea)
 {
 #if CTIL_SOFT_ALIAS
@@ -664,6 +730,7 @@ static inline uint8_t *CTIL_N(wmem_span)(uint64_t ea, uint32_t n)
 #endif
 	return CTIL_N(wmem) + ea;
 }
+#endif
 
 #if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
 #define CTIL_WMEM_LE16(v) __builtin_bswap16(v)
