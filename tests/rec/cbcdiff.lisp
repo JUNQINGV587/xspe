@@ -50,7 +50,8 @@
   (defun field-value (insn n w)
     "a random value of field N (W bits) of INSN"
     (let* ((name (symbol-name (insn-name insn)))
-           (mem (or (eql (search "LD" name) 0) (eql (search "ST" name) 0))))
+           ;; the loads, stores, compare-and-swaps and read-modify-writes: at the data's base
+           (mem (some (lambda (p) (eql (search p name) 0)) '("LD" "ST" "CAS" "AMO"))))
       (cond ((and mem (string= n "RA")) +base+)
             ((and mem (string= n "IMM")) (lcg 4096))
             ((string= n "RD") (random-reg t))

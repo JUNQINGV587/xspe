@@ -17,9 +17,12 @@ without a toolchain for that CPU.
   instruction of width W reads the low W bits of its sources and writes a
   result below 2^W.
 * Memory is little-endian.
-* `r254` takes the return address of a call. All other uses of registers are
-  the convention of `tools/xcc`: `r255` the stack pointer, `r253` the frame
-  pointer, arguments from `r0`, the result in `r0`.
+* `r254` takes the return address of a call. `r252` is the thread pointer:
+  the host sets it for each thread to the thread's TLS block (the image's,
+  `src/sys/cbc`), and no instruction writes it. All other uses of registers
+  are the convention of `tools/xcc`: `r255` the stack pointer, `r253` the
+  scratch of a frame offset past 16 bits, arguments from `r0`, the result in
+  `r0`.
 
 ## The encoding
 
@@ -39,10 +42,12 @@ their low 8 bits, with the high 8 bits zero, or an immediate:
 | `:da` | rd | ra | 0 | `zext`, `sext` |
 | `:dai` | rd | ra | signed 16 | `addi`, `ld` |
 | `:iab` | signed 16 | ra | rb | `st` |
+| `:ab` | 0 | ra | rb | `stl` |
 | `:di` | rd | signed 32 in a and b | | `li`, `lih` |
 | `:ai` | ra | signed 32 in a and b | | `bnz`, `bz` |
 | `:i` | 0 | signed 32 in a and b | | `br`, `call` |
 | `:a` | 0 | ra | 0 | `callr`, `jr` |
+| `:none` | 0 | 0 | 0 | `halt`, `fence` |
 
 A word that is no instruction raises `:illegal`. A register field with a bit
 set in its high 8 bits is such a word.
@@ -60,6 +65,10 @@ set in its high 8 bits is such a word.
 | `1A` `1B` | `li` `lih` | a signed 32-bit constant; the high 32 bits, the low 32 kept |
 | `1C` | `addi` | 64 bits, a signed 16-bit constant |
 | `20` `21` | `ld` `st` | W bits at `ra` + a signed 16-bit offset |
+| `22` `23` | `lda` `stl` | W bits at `ra`: acquire, release (`atomic.lisp` below) |
+| `24` | `cas` | `[ra]` becomes `rb` when it holds `rd`; `rd` the old W bits: seq_cst |
+| `25` to `29` | `amoadd` `amoand` `amoor` `amoxor` `amoxchg` | `rd` the old W bits, `[ra]` the sum, AND, OR, XOR with `rb`, or `rb`: seq_cst |
+| `2A` | `fence` | a full barrier: seq_cst |
 | `30` to `32` | `br` `bnz` `bz` | to the instruction's address + a signed 32-bit offset in bytes |
 | `33` `34` | `call` `callr` | the address of the next instruction to `r254`, then the branch |
 | `35` | `jr` | a jump through a register: a return, a `switch` |
@@ -121,3 +130,14 @@ meaning, so that the interpreter and each recompiler agree:
 * Constants are two instructions (`li`, `lih`), not a second word (the
   maintainer chose this): a word
   that is data would make the instructions of two lengths.
+
+## The atomics
+
+C11's atomics are instructions of their own (`atomic.lisp`, the maintainer's
+choice on #214), each with its memory order declared in `+cbc-orders+`, so a
+pair keeps what the order asks and no more. Their address is a register,
+with no offset. The interpreter runs the values one guest thread sees, which
+is what `src/sys/cbc` runs. On x86-64's total store order `lda` and `stl`
+are moves, and a seq_cst one needs a `lock`-prefixed instruction, `xchg`, or
+`mfence`: the plans of the cbcx86 pair (one guest thread, the JIT) carry no
+prefix yet; the ahead-of-time output, whose programs run threads, adds it.

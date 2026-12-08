@@ -1,0 +1,68 @@
+lda8                               0000000000000087
+stl8 memory                        F0E1D2C3B4A596EF
+cas8 equal: rd                     0000000000000087
+cas8 equal: memory                 F0E1D2C3B4A596EF
+cas8 unequal: rd                   0000000000000087
+cas8 unequal: memory               F0E1D2C3B4A59687
+amoadd8: rd                        0000000000000087
+amoadd8: memory                    F0E1D2C3B4A59676
+amoand8: rd                        0000000000000087
+amoand8: memory                    F0E1D2C3B4A59687
+amoor8: rd                         0000000000000087
+amoor8: memory                     F0E1D2C3B4A596EF
+amoxor8: rd                        0000000000000087
+amoxor8: memory                    F0E1D2C3B4A59668
+amoxchg8: rd                       0000000000000087
+amoxchg8: memory                   F0E1D2C3B4A596EF
+lda16                              0000000000009687
+stl16 memory                       F0E1D2C3B4A5CDEF
+cas16 equal: rd                    0000000000009687
+cas16 equal: memory                F0E1D2C3B4A5CDEF
+cas16 unequal: rd                  0000000000009687
+cas16 unequal: memory              F0E1D2C3B4A59687
+amoadd16: rd                       0000000000009687
+amoadd16: memory                   F0E1D2C3B4A56476
+amoand16: rd                       0000000000009687
+amoand16: memory                   F0E1D2C3B4A58487
+amoor16: rd                        0000000000009687
+amoor16: memory                    F0E1D2C3B4A5DFEF
+amoxor16: rd                       0000000000009687
+amoxor16: memory                   F0E1D2C3B4A55B68
+amoxchg16: rd                      0000000000009687
+amoxchg16: memory                  F0E1D2C3B4A5CDEF
+lda32                              00000000B4A59687
+stl32 memory                       F0E1D2C389ABCDEF
+cas32 equal: rd                    00000000B4A59687
+cas32 equal: memory                F0E1D2C389ABCDEF
+cas32 unequal: rd                  00000000B4A59687
+cas32 unequal: memory              F0E1D2C3B4A59687
+amoadd32: rd                       00000000B4A59687
+amoadd32: memory                   F0E1D2C33E516476
+amoand32: rd                       00000000B4A59687
+amoand32: memory                   F0E1D2C380A18487
+amoor32: rd                        00000000B4A59687
+amoor32: memory                    F0E1D2C3BDAFDFEF
+amoxor32: rd                       00000000B4A59687
+amoxor32: memory                   F0E1D2C33D0E5B68
+amoxchg32: rd                      00000000B4A59687
+amoxchg32: memory                  F0E1D2C389ABCDEF
+lda64                              F0E1D2C3B4A59687
+stl64 memory                       0123456789ABCDEF
+cas64 equal: rd                    F0E1D2C3B4A59687
+cas64 equal: memory                0123456789ABCDEF
+cas64 unequal: rd                  F0E1D2C3B4A59687
+cas64 unequal: memory              F0E1D2C3B4A59687
+amoadd64: rd                       F0E1D2C3B4A59687
+amoadd64: memory                   F205182B3E516476
+amoand64: rd                       F0E1D2C3B4A59687
+amoand64: memory                   0021404380A18487
+amoor64: rd                        F0E1D2C3B4A59687
+amoor64: memory                    F1E3D7E7BDAFDFEF
+amoxor64: rd                       F0E1D2C3B4A59687
+amoxor64: memory                   F1C297A43D0E5B68
+amoxchg64: rd                      F0E1D2C3B4A59687
+amoxchg64: memory                  0123456789ABCDEF
+fence: no exception                0000000000000000
+orders: lda ACQUIRE, stl RELEASE, cas SEQ-CST, amoadd SEQ-CST, amoand SEQ-CST, amoor SEQ-CST, amoxor SEQ-CST, amoxchg SEQ-CST, fence SEQ-CST
+0 failed
+[exit 0]

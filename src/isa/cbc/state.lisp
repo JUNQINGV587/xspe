@@ -12,8 +12,9 @@
 ;;;; a result below 2^W. One register has a use the instructions know
 ;;;; (flow.lisp): r254 takes the return address of a call. r252 is the thread
 ;;;; pointer: the host sets it for each thread to the thread's TLS block (the
-;;;; image's, src/sys/cbc), and no instruction writes it. The stack and frame
-;;;; pointers (r255, r253) are tools/xcc's convention only.
+;;;; image's, src/sys/cbc), and no instruction writes it. The stack pointer
+;;;; (r255) and r253, the scratch of a frame offset past 16 bits, are
+;;;; tools/xcc's convention only.
 ;;;;
 ;;;; An instruction is one 64-bit little-endian word, MSB first:
 ;;;;
@@ -76,6 +77,7 @@
           (:da  "00000000 rd:8 00000000 ra:8 0000000000000000")  ; rd <- op ra
           (:dai "00000000 rd:8 00000000 ra:8 imm:16")            ; rd <- ra op imm, a load
           (:iab "imm:16 00000000 ra:8 00000000 rb:8")            ; a store
+          (:ab  "0000000000000000 00000000 ra:8 00000000 rb:8")  ; a store with no offset (stl)
           (:di  "00000000 rd:8 imm:32")                          ; rd <- imm
           (:ai  "00000000 ra:8 imm:32")                          ; a branch on ra
           (:i   "0000000000000000 imm:32")                       ; a branch, a call

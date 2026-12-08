@@ -12,4 +12,6 @@
     #:cbc-execute #:cbc-decode #:cbc-step #:cbc-run #:cbc-fetch
     #:cbc-assemble #:cbc-load-program
     ;; code outside an instruction (loaders: src/sys/cbc), and where a program's arguments are (sys.lisp)
-    #:cbc-load #:cbc-store #:*cbc-arg-name* #:*cbc-arg-rest*))
+    #:cbc-load #:cbc-store #:*cbc-arg-name* #:*cbc-arg-rest*
+    ;; each atomic instruction's memory order (atomic.lisp)
+    #:+cbc-orders+))
