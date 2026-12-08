@@ -1466,28 +1466,12 @@
 (defx86 vpminud.xmm.xmm.xmm/m128~2 "EVEX.128.66.0F38.W0 3B /r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
   (:asm "VPMINUD xmm1, xmm2, xmm3/m128") (:page "PMINUD/PMINUQ") (:vlen 128) (:cpuid :avx512vl :avx512f)
-  (if (< (wrap 32 src1) (wrap 32 src2))
-      (setq dest (dpb (wrap 32 src1) (byte 32 0) dest))
-      (setq dest (dpb (wrap 32 src2) (byte 32 0) dest)))
-  (if (< (bit-field src1 32 32) (bit-field src2 32 32))
-      (setq dest (dpb (bit-field src1 32 32) (byte 32 32) dest))
-      (setq dest (dpb (bit-field src2 32 32) (byte 32 32) dest)))
-  (if (< (bit-field src1 64 32) (bit-field src2 64 32))
-      (setq dest (dpb (bit-field src1 64 32) (byte 32 64) dest))
-      (setq dest (dpb (bit-field src2 64 32) (byte 32 64) dest)))
-  (if (< (bit-field src1 96 32) (bit-field src2 96 32))
-      (setq dest (dpb (bit-field src1 96 32) (byte 32 96) dest))
-      (setq dest (dpb (bit-field src2 96 32) (byte 32 96) dest))))
+  (setq dest (vmap 32 (lambda (a b) (if (< a b) a b)) src1 src2)))
 
 (defx86 vpminuq.xmm.xmm.xmm/m128 "EVEX.128.66.0F38.W1 3B /r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
   (:asm "VPMINUQ xmm1, xmm2, xmm3/m128") (:page "PMINUD/PMINUQ") (:vlen 128) (:cpuid :avx512vl :avx512f)
-  (if (< (wrap 64 src1) (wrap 64 src2))
-      (setq dest (dpb (wrap 64 src1) (byte 64 0) dest))
-      (setq dest (dpb (wrap 64 src2) (byte 64 0) dest)))
-  (if (< (bit-field src1 64 64) (bit-field src2 64 64))
-      (setq dest (dpb (bit-field src1 64 64) (byte 64 64) dest))
-      (setq dest (dpb (bit-field src2 64 64) (byte 64 64) dest))))
+  (setq dest (vmap 64 (lambda (a b) (if (< a b) a b)) src1 src2)))
 
 (defx86 vpmovsxbw.xmm.xmm/m64~2 "EVEX.128.66.0F38.WIG 20 /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 64))
