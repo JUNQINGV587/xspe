@@ -99,6 +99,7 @@
 ;; ran. The interpreter steps one; the recompiler (src/rec, loaded after
 ;; this) redefines it to run a block of recompiled code. Blocks never hold
 ;; an HLE thunk or sc, so the slice still dispatches each of those itself.
+(declaim (notinline sched-step))
 (defun sched-step (cpu max)
   (declare (type ppu cpu) (type (unsigned-byte 64) max) (ignore max))
   (ppu-step cpu)

@@ -124,6 +124,7 @@
 ;;; ---- running ---------------------------------------------------------------------------------------
 
 ;; at most MAX (> 0) instructions at the pc -> how many ran (the recompiler, when built, redefines it)
+(declaim (notinline cpu-steps))
 (defun cpu-steps (c max)
   (declare (type arm c) (type u64 max) (ignore max))
   (arm-step c)

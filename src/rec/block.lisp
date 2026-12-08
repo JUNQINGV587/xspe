@@ -170,6 +170,7 @@
        (defun rec-stop-world () ,(if stop `(,stop) nil) nil)
        (defun rec-resume-world () ,(if resume `(,resume) nil) nil))))
 
+(declaim (notinline rec-stop-world rec-resume-world)) ; a machine's glue defines them again (n64.lisp)
 (define-rec-world)
 
 ;; the other tables of blocks in the region (lcode.lisp's) drop theirs with
@@ -445,6 +446,7 @@
         slot
         (rec-translate-key pc key))))
 
+(declaim (notinline rec-lookup)) ; a define-rec-guest guest makes its own (ppcx86.lisp)
 (defun rec-lookup (pc)
   "the slot of the block at PC (a guest of one mode through the hooks: the
    key is the address; a define-rec-guest guest named rec makes its own)"

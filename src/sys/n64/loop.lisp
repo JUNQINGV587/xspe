@@ -150,6 +150,7 @@
 ;; exception taken -> how many ran. The interpreter steps one; the recompiler
 ;; (src/rec/mips.lisp, loaded after this) redefines it to run a block,
 ;; which ends at the first exception.
+(declaim (notinline cpu-steps))
 (defun cpu-steps (cpu cpi)
   (declare (type mips cpu) (type u32 cpi) (ignore cpi))
   (vr4300-step cpu)

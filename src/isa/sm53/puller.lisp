@@ -160,6 +160,7 @@
   (declare (type (unsigned-byte 64) gva))
   (pt-read gmmu 32 gva))
 
+(declaim (notinline mx-wrote))
 (defun mx-wrote (gva bytes)
   "BYTES bytes from GPU address GVA were written by an engine. Here nothing: a consumer of the GPU's writes (the
    presenter's texture cache, src/sys/nx/gpuvk.lisp) defines it again"

@@ -167,6 +167,7 @@
 ;; Nothing here: a recompiler that keeps blocks of LS code redefines it to
 ;; see the writes that change them (src/rec, lcode.lisp). The SPU's own
 ;; writes reach it through the local store's write hook (defmem spu).
+(declaim (notinline spu-ls-changed))
 (defun spu-ls-changed (slot addr nbytes)
   (declare (type (unsigned-byte 32) slot addr nbytes) (ignore slot addr nbytes))
   nil)
@@ -314,6 +315,7 @@
 
 ;; SLOT's SPU for at most BUDGET instructions -> how many ran: the
 ;; interpreter here; a recompiler of SPU code redefines it (src/rec)
+(declaim (notinline spu-exec-slice))
 (defun spu-exec-slice (slot cpu budget)
   (declare (type (unsigned-byte 32) slot) (type isa.spu:spu cpu) (type (unsigned-byte 64) budget)
            (ignore slot))

@@ -20,6 +20,7 @@
     (md-cycles (max +bus-clocks+ (- *next-event* *now*))))
   nil)
 
+(declaim (notinline md-step-block))
 (defun md-step-block (cpu)
   "one step (redefined by src/rec/md.lisp to run a recompiled block)"
   (declare (type m68k cpu))

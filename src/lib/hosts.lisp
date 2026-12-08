@@ -217,6 +217,7 @@
 ;; interleaved big-endian f32 samples at guest EA, to be scaled by LEVEL
 ;; (the bits of an f32) and mixed into the period's output (unix:
 ;; KIT_AUDIO_OUT, raw 48 kHz stereo s16le, else SDL 3)
+(declaim (notinline host-audio-block host-audio-period)) ; a machine may give its own reference (gba/apu.lisp)
 (defhost host-audio-block ((port u32) (ea u32) (channels u32) (level u32)) nil
   (setq *ref-audio-blocks* (+ *ref-audio-blocks* 1))
   (dotimes (i (* 256 channels))
