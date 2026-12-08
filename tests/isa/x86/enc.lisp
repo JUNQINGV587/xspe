@@ -145,28 +145,53 @@
       (check (format nil "no form for ~A" (car c)) (list (if (< form 0) 'none (x86f-name (nth form (x86-form-list)))))
              '(none)))))
 
-;;; every form: emitted (registers 9, 10, 3 and an immediate; memory for a
-;;; memory-only r/m), decoded, emitted again from the decoder's fields. For an
+;;; every form: emitted (registers 9, 10, 3 where the operand's class has them, 1, 2, 3 for an
+;;; opmask, MMX, x87 or segment register, 0 for a role the form has not; an immediate where it has one;
+;;; memory for a memory-only r/m), decoded, emitted again from the decoder's fields (those of the
+;;; roles the decoded form has: the decoder gives a /digit form's digit as its reg). For an
 ;;; EVEX form with a memory operand, x86-emit-mem emits uncompressed disp32
 ;;; (mod=2) rather than compressed disp8*N ([SDM] Vol. 2A, 2.7.5). Verify
 ;;; that memory round-trip as well.
+(defun role-op (f role)
+  "F's operand of ROLE (:reg, :rm, :vvvv; a +r opcode's register is the :rm), or nil"
+  (or (find-if (lambda (o) (eq (second o) role)) (x86f-operands f))
+      (and (eq role :rm) (find-if (lambda (o) (eq (second o) :opreg)) (x86f-operands f)))))
+
+(defun reg-for (f role wide narrow)
+  "a register for F's ROLE: WIDE for a GPR or a vector register, NARROW for the classes of 8 or fewer, 0 where F
+   has no register there"
+  (let ((o (role-op f role)))
+    (cond ((null o) 0)
+          ((member (third o) '(gpr vec)) wide)
+          ((member (third o) '(kreg mm fpr sreg)) narrow)
+          (t 0))))
+
+(defun imm-for (f)
+  (if (> (x86e imm (aref *x86-enc* (x86f-index f))) 0) #x7F 0))
+
+(defun emit-decoded (insn)
+  "the decoded instruction INSN emitted again, with the fields of the roles its form has"
+  (let* ((form (x86i-form insn)) (f (nth form (x86-form-list))))
+    (if (= (x86i-mem insn) 1)
+        (x86-emit-mem *buf* 0 form (if (role-op f :reg) (x86i-reg insn) 0) (x86i-base insn) (x86i-index insn)
+                      (x86i-scale insn) (x86i-disp insn) (if (role-op f :vvvv) (x86i-vvvv insn) 0) (x86i-imm insn))
+        (x86-emit *buf* 0 form (if (role-op f :reg) (x86i-reg insn) 0) (if (role-op f :rm) (x86i-rm insn) 0)
+                  (if (role-op f :vvvv) (x86i-vvvv insn) 0) (x86i-imm insn)))))
+
 (let ((insn (make-x86-insn)) (round 0) (bad 0))
   (dolist (f (x86-form-list))
     (let* ((i (x86f-index f))
            (e (aref *x86-enc* i))
            (mem (= (x86e rmmem e) 1))
            (end (if mem
-                    (x86-emit-mem *buf* 0 i 9 10 16 1 #x40 3 #x7F)
-                    (x86-emit *buf* 0 i 9 10 3 #x7F)))
+                    (x86-emit-mem *buf* 0 i (reg-for f :reg 9 1) 10 16 1 #x40 (reg-for f :vvvv 3 3) (imm-for f))
+                    (x86-emit *buf* 0 i (reg-for f :reg 9 1) (reg-for f :rm 10 2) (reg-for f :vvvv 3 3) (imm-for f))))
            (want (bytes-of end))
            (form (x86-decode *buf* 0 insn)))
       (setq round (+ round 1))
       (if (< form 0)
           (progn (setq bad (+ bad 1)) (format t "FAIL decode ~A: ~{~2,'0X~^ ~}~%" (x86f-name f) want))
-          (let ((end2 (if (= (x86i-mem insn) 1)
-                          (x86-emit-mem *buf* 0 form (x86i-reg insn) (x86i-base insn) (x86i-index insn)
-                                        (x86i-scale insn) (x86i-disp insn) (x86i-vvvv insn) (x86i-imm insn))
-                          (x86-emit *buf* 0 form (x86i-reg insn) (x86i-rm insn) (x86i-vvvv insn) (x86i-imm insn)))))
+          (let ((end2 (emit-decoded insn)))
             (unless (and (= end2 end) (= (x86i-len insn) end) (equal (bytes-of end2) want))
               (setq bad (+ bad 1))
               (format t "FAIL round trip ~A as ~A: ~{~2,'0X~^ ~} -> ~{~2,'0X~^ ~}~%"
@@ -179,29 +204,26 @@
              (reg-op (find-if (lambda (o) (eq (second o) :reg)) ops))
              (rm-op (find-if (lambda (o) (eq (second o) :rm)) ops))
              (vv-op (find-if (lambda (o) (eq (second o) :vvvv)) ops))
-             (hreg (if (and reg-op (eq (third reg-op) 'vec)) 25 9))
-             (hrm (if (and rm-op (eq (third rm-op) 'vec)) 19 10))
-             (hvv (if (and vv-op (eq (third vv-op) 'vec)) 18 3))
+             (hreg (if (and reg-op (eq (third reg-op) 'vec)) 25 (reg-for f :reg 9 1)))
+             (hrm (if (and rm-op (eq (third rm-op) 'vec)) 19 (reg-for f :rm 10 2)))
+             (hvv (if (and vv-op (eq (third vv-op) 'vec)) 18 (reg-for f :vvvv 3 3)))
              (mem (= (x86e rmmem e) 1))
              (end (if mem
-                      (x86-emit-mem *buf* 0 i hreg 10 16 1 #x40 hvv #x7F)
-                      (x86-emit *buf* 0 i hreg hrm hvv #x7F)))
+                      (x86-emit-mem *buf* 0 i hreg 10 16 1 #x40 hvv (imm-for f))
+                      (x86-emit *buf* 0 i hreg hrm hvv (imm-for f))))
              (want (bytes-of end))
              (form (x86-decode *buf* 0 insn)))
         (setq round (+ round 1))
         (if (< form 0)
             (progn (setq bad (+ bad 1)) (format t "FAIL evex high decode ~A: ~{~2,'0X~^ ~}~%" (x86f-name f) want))
-            (let ((end2 (if (= (x86i-mem insn) 1)
-                            (x86-emit-mem *buf* 0 form (x86i-reg insn) (x86i-base insn) (x86i-index insn)
-                                          (x86i-scale insn) (x86i-disp insn) (x86i-vvvv insn) (x86i-imm insn))
-                            (x86-emit *buf* 0 form (x86i-reg insn) (x86i-rm insn) (x86i-vvvv insn) (x86i-imm insn)))))
+            (let ((end2 (emit-decoded insn)))
               (unless (and (= end2 end) (= (x86i-len insn) end) (equal (bytes-of end2) want))
                 (setq bad (+ bad 1))
                 (format t "FAIL evex high round trip ~A as ~A: ~{~2,'0X~^ ~} -> ~{~2,'0X~^ ~}~%"
                         (x86f-name f) (x86f-name (nth form (x86-form-list))) want (bytes-of end2)))))))
     (when (and (= (x86e evex (aref *x86-enc* (x86f-index f))) 1) (x86-mem-operand (x86f-operands f)))
       (let* ((i (x86f-index f))
-             (end (x86-emit-mem *buf* 0 i 9 10 16 1 #x40 3 #x7F))
+             (end (x86-emit-mem *buf* 0 i (reg-for f :reg 9 1) 10 16 1 #x40 (reg-for f :vvvv 3 3) (imm-for f)))
              (want (bytes-of end))
              (form (x86-decode *buf* 0 insn)))
         (setq round (+ round 1))
@@ -212,8 +234,7 @@
                (setq bad (+ bad 1))
                (format t "FAIL evex mem fields ~A: mem=~D disp=~D~%"
                        (x86f-name f) (x86i-mem insn) (x86i-disp insn)))
-              (t (let ((end2 (x86-emit-mem *buf* 0 form (x86i-reg insn) (x86i-base insn) (x86i-index insn)
-                                           (x86i-scale insn) (x86i-disp insn) (x86i-vvvv insn) (x86i-imm insn))))
+              (t (let ((end2 (emit-decoded insn)))
                    (unless (and (= end2 end) (= (x86i-len insn) end) (equal (bytes-of end2) want))
                      (setq bad (+ bad 1))
                      (format t "FAIL evex mem round trip ~A as ~A: ~{~2,'0X~^ ~} -> ~{~2,'0X~^ ~}~%"

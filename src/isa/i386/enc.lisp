@@ -15,7 +15,9 @@
 ;;;;
 ;;;; FORM is (i386-form-index name), a constant that only a form of the
 ;;;; build's model has (defi386.lisp). EMIT-MEM's BASE 0-7, or 8 for none (a
-;;;; displacement alone); INDEX 0-7 but 4, or 8 for none.
+;;;; displacement alone); INDEX 0-7 but 4, or 8 for none. A value the form's
+;;;; encoding cannot hold is refused as x86-64's emitter refuses it
+;;;; (src/isa/x86/encfit.lisp, X86-UNFIT-P), with 32-bit mode's room: registers 0-7.
 
 (in-package :isa.i386)
 
@@ -24,13 +26,7 @@
     `(ldb (byte ,width ,pos) ,word)))
 
 (defmacro define-i386-tables ()
-  (let ((forms (i386-form-list)))
-    `(progn
-       (declaim (type (simple-array (unsigned-byte 64) (,(length forms))) *i386-enc*))
-       (defparameter *i386-enc*
-         (make-array ,(length forms) :element-type '(unsigned-byte 64)
-                                     :initial-contents ',(mapcar #'x86f-enc forms)))
-       (defconstant +i386-forms+ ,(length forms)))))
+  '(isa.x86::define-x86-mode-tables i386-form-list *i386-enc* *i386-names* *i386-name-at* +i386-forms+))
 
 (defstruct (i386-insn (:conc-name i386i-))
   (form 0 :type (signed-byte 32))
@@ -74,9 +70,39 @@
     (declare (type u32 p))
     (i386-put buf p (i386e imm2 e) (ash imm -32))))
 
+(defun i386-check (who form reg rm imm base index scale)
+  "i386-emit's and i386-emit-mem's values (WHO 2 or 3, isa.x86's X86-UNFIT-P) for FORM: the run stops on one the
+   form cannot hold, said"
+  (declare (type u8 who reg rm base index scale) (type u32 form) (type u64 imm))
+  (if (>= form +i386-forms+)
+      (progn (isa.x86::x86-say-who who) (host-write-string "form ") (host-write-udec form)
+             (host-write-string " is no form (0 to ") (host-write-udec (- +i386-forms+ 1)) (host-write-string ")")
+             (host-newline)
+             (isa.x86::x86-unfit-stop))
+      (when (isa.x86::x86-unfit-p who (aref *i386-enc* form) reg rm 0 imm base index scale)
+        (isa.x86::x86-say-name *i386-names* *i386-name-at* form)
+        (host-newline)
+        (isa.x86::x86-unfit-stop)))
+  nil)
+
+(defun i386-no-vvvv (form vvvv)
+  "a recompiler's vvvv for FORM, which 32-bit mode's forms have not (rec-emit-r, rec-emit-m): the run stops on one
+   that is not 0, said"
+  (declare (type u32 form) (type u8 vvvv))
+  (unless (= vvvv 0)
+    (isa.x86::x86-say-who 2) (host-write-string "register ") (host-write-udec vvvv)
+    (host-write-string " given for vvvv, an operand 32-bit mode's forms have not: ")
+    (if (< form +i386-forms+)
+        (isa.x86::x86-say-name *i386-names* *i386-name-at* form)
+        (progn (host-write-string "form ") (host-write-udec form)))
+    (host-newline)
+    (isa.x86::x86-unfit-stop))
+  nil)
+
 (defun i386-emit (buf pos form reg rm imm)
   "form FORM with a register r/m: the position after its bytes"
-  (declare (type u32 pos form) (type u3 reg rm) (type u64 imm))
+  (declare (type u32 pos form) (type u8 reg rm) (type u64 imm))
+  (i386-check 2 form reg rm imm 0 8 1)
   (let* ((e (aref *i386-enc* form))
          (p (i386-emit-head buf pos e)))
     (declare (type u32 p))
@@ -93,8 +119,9 @@
 
 (defun i386-emit-mem (buf pos form reg base index scale disp imm)
   "form FORM with a memory r/m [base + index * scale + disp]: the position after"
-  (declare (type u32 pos form) (type u3 reg) (type u4 base index scale) (type (signed-byte 32) disp)
+  (declare (type u32 pos form) (type u8 reg base index scale) (type (signed-byte 32) disp)
            (type u64 imm))
+  (i386-check 3 form reg 0 imm base index scale)
   (let* ((e (aref *i386-enc* form))
          (p (i386-emit-head buf pos e))
          (r (i386-modrm-reg e reg))

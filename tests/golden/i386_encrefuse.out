@@ -1,0 +1,20 @@
+i386-emit: r8 cannot be encoded in 32-bit mode (3 bits: r0 to r7) as ModRM.reg: ADD.R/M32.R32
+i386-emit: r9 cannot be encoded in 32-bit mode (3 bits: r0 to r7) as ModRM.r/m: ADD.R/M32.R32
+i386-emit: xmm8 cannot be encoded in 32-bit mode (3 bits: xmm0 to xmm7) as ModRM.reg: ADDPS.XMM.XMM/M128
+i386-emit: mm8 cannot be encoded in 32-bit mode (3 bits: mm0 to mm7) as ModRM.r/m: PADDB.MM.MM/M64
+i386-emit: register 1 given for ModRM.reg, an operand the form has not: ADD.R/M32.IMM8
+i386-emit: register 1 given for ModRM.r/m, an operand the form has not: RET
+i386-emit: the immediate 0x1FF cannot be encoded in 1 byte (-128 to 255): ADD.R/M32.IMM8
+i386-emit: the immediate 0x100000000 cannot be encoded in 4 bytes (-2147483648 to 4294967295): MOV.R/M32.IMM32
+i386-emit: the immediate 0x1 given, which the form has not: ADD.R/M32.R32
+i386-emit-mem: base 9 cannot be encoded (r0 to r7, or 8 for none): ADD.R/M32.R32
+i386-emit-mem: index 4 cannot be encoded: SIB's index holds r0 to r7 but r4 (100b is no index), or 8 for none: ADD.R/M32.R32
+i386-emit-mem: index 9 cannot be encoded: SIB's index holds r0 to r7 but r4 (100b is no index), or 8 for none: ADD.R/M32.R32
+i386-emit-mem: scale 5 cannot be encoded in SIB.scale (1, 2, 4 or 8): ADD.R/M32.R32
+i386-emit-mem: the r/m is a register only, which i386-emit writes: MOVHLPS.XMM.XMM
+i386-emit-mem: the form has no ModRM r/m for memory, i386-emit writes it: RET
+i386-emit: the r/m is memory only, which i386-emit-mem writes: LEA.R32.M
+refused 16, taken 7, wrong 0
+i386-emit: r8 cannot be encoded in 32-bit mode (3 bits: r0 to r7) as ModRM.reg: ADD.R/M32.R32
+ctil: <src>/tools/ctil/lisp/prelude.lisp:<line>: index 1 out of range: (%SET-SVREF COMMON-LISP::A (CAR COMMON-LISP::SUBS) COMMON-LISP::V)
+[exit 1]

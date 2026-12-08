@@ -147,8 +147,11 @@
   (show "store rt 5 at ra 6" (decoded 0 end)))
 
 ;; a block with >20 hot vector GPRs exercises xmm16..xmm31 via EVEX when
-;; AVX-512VL is present, non-EVEX bounce via rec-vlow (ceq), and falls
-;; back to <=16 aliases without AVX-512VL
+;; AVX-512VL is present, a form without EVEX (ceq's VPCMPEQD) whose operands
+;; and result are such aliases (rec-vlow, rec-vlow-want), and falls back to
+;; <=16 aliases without AVX-512VL. A form without EVEX given xmm16 and up is
+;; x86-emit's refusal, which stops the run (src/isa/x86/enc.lisp): its bytes
+;; could not show it, as VEX keeps the low four bits of a register's number
 (let ((blk (nconc (loop for g from 1 to 22
                         collect (isa-encode 'spu 'isa.spu::a :rt g :ra g :rb g))
                   (loop for g from 1 to 22
@@ -170,22 +173,19 @@
          (x (make-x86-insn))
          (p 0)
          (bad 0)
-         (high-evex 0)
-         (illegal-nonevex 0))
+         (high-evex 0))
     (loop while (< p end)
           do (let ((f (x86-decode *rec-code* p x)))
                (if (< f 0)
                    (progn (incf bad) (return))
-                   (let* ((e (aref isa.x86::*x86-enc* f))
-                          (evex (= (isa.x86::x86e isa.x86::evex e) 1))
-                          (hi (or (>= (x86i-reg x) 16)
-                                  (and (= (x86i-mem x) 0) (>= (x86i-rm x) 16))
-                                  (>= (x86i-vvvv x) 16))))
-                     (when hi
-                       (if evex (incf high-evex) (incf illegal-nonevex)))
+                   (progn
+                     (when (or (>= (x86i-reg x) 16)
+                               (and (= (x86i-mem x) 0) (>= (x86i-rm x) 16))
+                               (>= (x86i-vvvv x) 16))
+                       (incf high-evex))
                      (setq p (+ p (x86i-len x)))))))
-    (unless (and (= bad 0) (= illegal-nonevex 0))
-      (error "32-reg block failed: bad=~D illegal-nonevex=~D" bad illegal-nonevex))
+    (unless (= bad 0)
+      (error "32-reg block failed: bad=~D" bad))
     (if (> +rec-nvalias-extra+ 0)
         (unless (and (>= *rec-valias-n* 20) (> high-evex 0))
           (error "expected >=20 EVEX aliases and high-reg encodings, got aliases=~D high-evex=~D"
@@ -193,7 +193,6 @@
         (unless (and (<= *rec-valias-n* 16) (= high-evex 0))
           (error "expected <=16 aliases without EVEX, got aliases=~D high-evex=~D"
                  *rec-valias-n* high-evex)))
-    (format t "hot 22-reg block: aliases ~D, high-evex ~D, illegal-nonevex ~D, bad ~D~%"
-            *rec-valias-n* high-evex illegal-nonevex bad)))
+    (format t "hot 22-reg block: aliases ~D, high-evex ~D, bad ~D~%" *rec-valias-n* high-evex bad)))
 
 (format t "~D emitters, ~D mismatches~%" (1- (length *tilings*)) *fails*)

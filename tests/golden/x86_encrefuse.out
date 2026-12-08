@@ -1,0 +1,34 @@
+x86-emit: xmm17 cannot be encoded in VEX (4 bits: xmm0 to xmm15) as ModRM.reg: VPCMPEQD.XMM.XMM.XMM/M128
+x86-emit: xmm19 cannot be encoded in VEX (4 bits: xmm0 to xmm15) as ModRM.r/m: VPCMPEQD.XMM.XMM.XMM/M128
+x86-emit: xmm18 cannot be encoded in VEX (4 bits: xmm0 to xmm15) as vvvv: VPCMPEQD.XMM.XMM.XMM/M128
+x86-emit: ymm16 cannot be encoded in VEX (4 bits: ymm0 to ymm15) as ModRM.reg: VPADDD.YMM.YMM.YMM/M256
+x86-emit: xmm16 cannot be encoded in legacy (4 bits: xmm0 to xmm15) as ModRM.reg: PADDB.XMM.XMM/M128
+x86-emit: xmm32 cannot be encoded in EVEX (5 bits: xmm0 to xmm31) as ModRM.reg: VPADDD.XMM.XMM.XMM/M128~2
+x86-emit: r16 cannot be encoded in legacy (4 bits: r0 to r15) as ModRM.reg: ADD.R/M64.R64
+x86-emit: r16 cannot be encoded in legacy (4 bits: r0 to r15) as the opcode's register (+r): BSWAP.R64
+x86-emit: k8 cannot be encoded in VEX (3 bits: k0 to k7) as ModRM.reg: KMOVW.K.K/M16
+x86-emit: st8 cannot be encoded in legacy (3 bits: st0 to st7) as ModRM.r/m: FADD.ST0.STI
+x86-emit: sreg6 cannot be encoded in legacy (3 bits: sreg0 to sreg5) as ModRM.reg: MOV.SREG.R/M64
+x86-emit: register 3 given for vvvv, an operand the form has not: VMOVDQU.XMM.XMM/M128
+x86-emit: register 3 given for vvvv, an operand the form has not: PADDB.XMM.XMM/M128
+x86-emit: register 5 given for ModRM.reg, an operand the form has not: ADD.R/M64.IMM8
+x86-emit: register 1 given for ModRM.r/m, an operand the form has not: RET
+x86-emit: the immediate 0x1FF cannot be encoded in 1 byte (-128 to 255): ADD.R/M64.IMM8
+x86-emit: the immediate 0xFFFFFFFFFFFFFF7F cannot be encoded in 1 byte (-128 to 255): ADD.R/M64.IMM8
+x86-emit: the immediate 0x100000000 cannot be encoded in 4 bytes (-2147483648 to 4294967295): MOV.R/M64.IMM32
+x86-emit: the immediate 0x1 given, which the form has not: ADD.R/M64.R64
+x86-emit: the second immediate (bits 32 and up) 0x100 cannot be encoded in 1 byte (-128 to 255): ENTER.IMM16.IMM8
+x86-emit: the immediate 0x10000 cannot be encoded in 2 bytes (-32768 to 65535): ENTER.IMM16.IMM8
+x86-emit: xmm16 cannot be encoded in imm8[7:4] (4 bits: xmm0 to xmm15): VPBLENDVB.XMM.XMM.XMM/M128.XMM
+x86-emit-mem: base 17 cannot be encoded (r0 to r15, or 16 for rip): ADD.R/M64.R64
+x86-emit-mem: index 4 cannot be encoded: SIB's index holds r0 to r15 but r4 (100b is no index), or 16 for none: ADD.R/M64.R64
+x86-emit-mem: index 17 cannot be encoded: SIB's index holds r0 to r15 but r4 (100b is no index), or 16 for none: ADD.R/M64.R64
+x86-emit-mem: scale 3 cannot be encoded in SIB.scale (1, 2, 4 or 8): ADD.R/M64.R64
+x86-emit-mem: the r/m is a register only, which x86-emit writes: MOVHLPS.XMM.XMM
+x86-emit-mem: the form has no ModRM r/m for memory, x86-emit writes it: RET
+x86-emit: the r/m is memory only, which x86-emit-mem writes: LEA.R64.M
+i386-emit: 32-bit mode has no VEX or EVEX form: VPCMPEQD.XMM.XMM.XMM/M128
+refused 30, taken 14, wrong 0
+x86-emit: xmm17 cannot be encoded in VEX (4 bits: xmm0 to xmm15) as ModRM.reg: VPCMPEQD.XMM.XMM.XMM/M128
+ctil: <src>/tools/ctil/lisp/prelude.lisp:<line>: index 1 out of range: (%SET-SVREF COMMON-LISP::A (CAR COMMON-LISP::SUBS) COMMON-LISP::V)
+[exit 1]

@@ -86,13 +86,15 @@
 
 (defmacro rec-emit-r (form reg rm vvvv imm)
   (if (rec-i386-p)
-      `(progn ,vvvv (setq *rec-pos* (,(i386-sym "I386-EMIT") *rec-code* *rec-pos* ,form ,reg ,rm ,imm)))
+      `(progn (,(i386-sym "I386-NO-VVVV") ,form ,vvvv)
+              (setq *rec-pos* (,(i386-sym "I386-EMIT") *rec-code* *rec-pos* ,form ,reg ,rm ,imm)))
       `(setq *rec-pos* (x86-emit *rec-code* *rec-pos* ,form ,reg ,rm ,vvvv ,imm))))
 
 (defmacro rec-emit-m (form reg base index scale disp vvvv imm)
   (if (rec-i386-p)
-      `(progn ,vvvv (setq *rec-pos* (,(i386-sym "I386-EMIT-MEM") *rec-code* *rec-pos* ,form ,reg ,base ,index ,scale
-                                                                 ,disp ,imm)))
+      `(progn (,(i386-sym "I386-NO-VVVV") ,form ,vvvv)
+              (setq *rec-pos* (,(i386-sym "I386-EMIT-MEM") *rec-code* *rec-pos* ,form ,reg ,base ,index ,scale
+                                                           ,disp ,imm)))
       `(setq *rec-pos* (x86-emit-mem *rec-code* *rec-pos* ,form ,reg ,base ,index ,scale ,disp ,vvvv ,imm))))
 
 (defmacro define-rec-context ()

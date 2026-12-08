@@ -44,7 +44,7 @@
     ;; the forms (defi386.lisp)
     #:defx86 #:i386-form #:i386-form-list #:i386-form-index #:*x86-unread*
     ;; the emitter and decoder (enc.lisp)
-    #:i386-emit #:i386-emit-mem #:i386-decode #:i386-insn #:make-i386-insn
+    #:i386-emit #:i386-emit-mem #:i386-no-vvvv #:i386-decode #:i386-insn #:make-i386-insn
     #:i386i-form #:i386i-reg #:i386i-rm #:i386i-mem #:i386i-base #:i386i-index #:i386i-scale
     #:i386i-disp #:i386i-imm #:i386i-len
     ;; a machine's memory map (bus.lisp, XSPE_I386_BUS): the accesses it defines again

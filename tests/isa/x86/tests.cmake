@@ -4,10 +4,17 @@ set(x86_t ${CMAKE_CURRENT_LIST_DIR})
 xspe_eval_test(x86_sem ${XSPE_CORE} ${XSPE_X86} ${x86_t}/sem.lisp)
 xspe_eval_test(x86_vec ${XSPE_CORE} ${XSPE_X86} ${x86_t}/vec.lisp)
 xspe_eval_test(x86_enc ${XSPE_CORE} ${XSPE_X86} ${x86_t}/enc.lisp)
+# values a form's encoding cannot hold: refused, said, the run stopped (encfit.lisp, X86-UNFIT-P)
+xspe_eval_test(x86_encrefuse ${XSPE_CORE} ${XSPE_X86} ${x86_t}/encrefuse.lisp)
 xspe_eval_test(x86_semall ${XSPE_CORE} ${XSPE_X86} ${x86_t}/semall.lisp)
 
 # the emitter and decoder lowered to C (as the recompiler uses them)
 xspe_lower_test(x86 ${XSPE_CORE} ${XSPE_X86} ${x86_t}/lower.lisp)
+# ... and given a register its form cannot encode, lowered and run: said as encrefuse's, the run stopped
+add_test(NAME x86_encrefuse_lower
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+        -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/encrefuse
+        "-DINPUT=${XSPE_CORE};${XSPE_X86};${x86_t}/encrefusel.lisp" -P ${x86_t}/encrefuse.cmake)
 # forms whose temporaries are wider than 64 bits, lowered and run (lowerwide.lisp)
 xspe_lower_test(x86wide ${XSPE_CORE} ${XSPE_X86} ${x86_t}/lowerwide.lisp)
 

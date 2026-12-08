@@ -300,6 +300,18 @@ A host writes instruction words at run time, from the same encodings:
   fields MSB first. Each is a constant OR'ed with shifted fields.
   `(rv64-emit32 code pos word)` stores the word little-endian.
 
+An emitter refuses a value the form's encoding cannot hold: it never masks
+one into its field. x86's and IA-32's (`x86-unfit-p`, `src/isa/x86/encfit.lisp`)
+check each register against what its role's field holds in that encoding
+(VEX's 4 bits stop at xmm15, EVEX's 5 at xmm31, a GPR at r15, or r7 in 32-bit
+mode, an opmask, MMX or x87 register at 7, a segment register at 5), a
+register given for a role the form has not, each immediate against its bytes
+(signed or not), SIB's base, index and scale, and a memory r/m against a form
+whose r/m is a register (or none), and the other way round. The refusal says
+the value, the field and the form (`x86-emit: xmm17 cannot be encoded in VEX
+(4 bits: xmm0 to xmm15) as ModRM.reg: VPCMPEQD.XMM.XMM.XMM/M128`), then stops
+the run (`x86_encrefuse`, `x86_encrefuse_lower`, `i386_encrefuse`).
+
 Emitters and decoders are static-subset functions, because a recompiler
 lowered to C calls them. Test them against an independent assembler.
 `tests/isa/rv64/enc.lisp` compares with `llvm-mc --triple=riscv64

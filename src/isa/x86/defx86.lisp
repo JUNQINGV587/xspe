@@ -86,10 +86,27 @@
   ;; the encoding word's fields: (name width position). An EVEX form (AVX-512, [SDM] Vol. 2A, 2.7) has
   ;; EVEX set and VEX not; its pp, map, W, LIG (EVEX's LLIG) are VEX's fields; EVEXB its EVEX.b and RC the
   ;; EVEX.RC (EVEX.L'L) of its embedded rounding: 0 RN, 1 RD, 2 RU, 3 RZ (Table 2-38)
+  ;; REGCLS, RMCLS and VVVVCLS the class of the register each of those roles takes (a +r opcode's is RMCLS),
+  ;; 0 for none: what the emitter checks a register number against (enc.lisp, X86-FITS)
   (defparameter *x86-enc-fields*
     '((opc 8 0) (map 2 8) (p66 1 10) (rep 2 11) (rexw 1 13) (vex 1 14) (vexl 1 15) (pp 2 16)
       (vexw 1 18) (modrm 4 19) (plusr 1 23) (imm 4 24) (imm2 4 28) (extra 9 32) (byte 1 41)
-      (rmmem 1 42) (rmreg 1 43) (lig 1 44) (wig 1 45) (is4 1 46) (evex 1 47) (evexb 1 48) (rc 2 49)))
+      (rmmem 1 42) (rmreg 1 43) (lig 1 44) (wig 1 45) (is4 1 46) (evex 1 47) (evexb 1 48) (rc 2 49)
+      (regcls 3 51) (rmcls 3 54) (vvvvcls 3 57)))
+
+  ;; the register classes of an operand, as the encoding word keeps them
+  (defconstant +x86-cls-gpr+ 1)
+  (defconstant +x86-cls-vec+ 2)
+  (defconstant +x86-cls-kreg+ 3)
+  (defconstant +x86-cls-mm+ 4)
+  (defconstant +x86-cls-sreg+ 5)
+  (defconstant +x86-cls-fpr+ 6)
+
+  (defun x86-class-code (class)
+    "the code of register CLASS in the encoding word, 0 for an operand that is no register"
+    (case class
+      (gpr +x86-cls-gpr+) (vec +x86-cls-vec+) (kreg +x86-cls-kreg+) (mm +x86-cls-mm+) (sreg +x86-cls-sreg+)
+      (fpr +x86-cls-fpr+) (t 0)))
 
   (defun x86-enc-field (name)
     (or (cdr (assoc name *x86-enc-fields*)) (error "no encoding field ~S" name)))
@@ -192,6 +209,10 @@
           (destructuring-bind (name role class width access &rest opts) o
             (declare (ignore name access))
             (when (and (eq class 'gpr) (= width 8) (member role '(:reg :rm :opreg))) (put 'byte 1))
+            (case role
+              (:reg (put 'regcls (x86-class-code class)))
+              ((:rm :opreg) (put 'rmcls (x86-class-code class)))
+              (:vvvv (put 'vvvvcls (x86-class-code class))))
             (when (eq role :rm)
               (when (eq class 'mem) (put 'rmmem 1))
               (unless (or (eq class 'mem) (getf opts :mem)) (put 'rmreg 1))
