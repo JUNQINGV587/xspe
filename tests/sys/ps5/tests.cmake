@@ -22,3 +22,15 @@ endif()
 if(XSPE_MACHINE STREQUAL "ps5" AND XSPE_MODE STREQUAL "hle")
     xspe_lower_run(ps5_kstate kstate NO_ECL ${XSPE_LISP} ${CMAKE_CURRENT_LIST_DIR}/kstate.lisp)
 endif()
+# a game's file found whatever the case of its name (appfold.lisp), in a folder made here
+if(XSPE_MACHINE STREQUAL "ps5" AND XSPE_MODE STREQUAL "hle")
+    set(ps5_fold ${CMAKE_CURRENT_BINARY_DIR}/appfold)
+    file(MAKE_DIRECTORY ${ps5_fold}/Media/Modules)
+    file(WRITE ${ps5_fold}/Media/Modules/Il2cppUser.prx "x")
+    add_test(NAME ps5_appfold
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
+            "-DINPUT=${XSPE_LISP};${CMAKE_CURRENT_LIST_DIR}/appfold.lisp" -DNAME=appfold -DARGS=${ps5_fold}
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/ps5_appfold.out ${xspe_golden_args} -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
+    set_tests_properties(ps5_appfold PROPERTIES LABELS golden)
+endif()

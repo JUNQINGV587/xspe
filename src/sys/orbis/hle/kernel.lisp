@@ -333,7 +333,52 @@
     (guest-move buf (wrap 32 *game-dir*) *game-dir-len*)
     (guest-move (+ buf *game-dir-len*) (wrap 32 (+ path skip)) (- n skip))
     (setq *app-path-len* (+ *game-dir-len* (- n skip)))
+    (app-path-fold buf *app-path-len*)
     buf))
+
+(defun host-exists (buf len)
+  "1 when the host has a file or directory named by the LEN bytes at BUF"
+  (declare (type u32 buf len))
+  (let ((h (host-file-open buf len)))
+    (if (< h 0) 0 (progn (host-file-close h) 1))))
+
+(defun byte-fold (b) (declare (type u32 b)) (if (and (>= b 65) (<= b 90)) (+ b 32) b))
+
+;;; The game's files are found whatever the case of the name a game asks for: a PS5 game's
+;;; Il2CppUserAssemblies.prx is Il2cppUserAssemblies.prx in its folder. The host path's
+;;; components past the game's directory that are not there as given are matched to their
+;;; directory's entries with ASCII case folded, and rewritten in place (their lengths are the same).
+;;; [KYTYPS5] src/kernel/fileSystem.cpp resolves guest paths so (ResolvePathIgnoringCase).
+(defun app-path-fold (buf len)
+  (declare (type u32 buf len))
+  (when (= (host-exists buf len) 0)
+    (let ((start (+ *game-dir-len* 1)) (name (stage-alloc 256)) (more 1))
+      (declare (type u32 start more))
+      (loop while (and (= more 1) (< start len))
+            do (let ((end start))
+                 (declare (type u32 end))
+                 (loop while (and (< end len) (/= (mem-read 8 (+ buf end)) 47)) do (setq end (+ end 1)))
+                 (when (= (host-exists buf end) 0)
+                   (let ((k 0) (found 0) (cl (- end start)))
+                     (declare (type u32 k found cl))
+                     (loop while (and (= found 0) (< k 65536))
+                           do (let ((r (host-file-dirent buf (- start 1) k name 255)))
+                                (if (<= r 0)
+                                    (setq k 65536)
+                                    (progn
+                                      (when (= (logand r #xFFFF) cl)
+                                        (let ((same 1))
+                                          (declare (type u32 same))
+                                          (dotimes (i cl)
+                                            (when (/= (byte-fold (mem-read 8 (+ name i)))
+                                                      (byte-fold (mem-read 8 (+ buf start i))))
+                                              (setq same 0)))
+                                          (when (= same 1)
+                                            (guest-move (+ buf start) name cl)
+                                            (setq found 1))))
+                                      (setq k (+ k 1))))))
+                     (when (= found 0) (setq more 0))))
+                 (setq start (+ end 1)))))))
 
 (defun fs-path (path m)
   "the host-fs path of guest path PATH under mount M in the staging area -> its address;
