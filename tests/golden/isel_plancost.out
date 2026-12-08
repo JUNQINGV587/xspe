@@ -10,4 +10,5 @@ add over cpuid, 8 levels: price 3205880 the tree copy's (T), fallbacks the same 
 1100 plans priced in one scope, the first again: priced 0 times
 a new plan over their subplan of 6 forms: the penalty walks 1 of its 7
 the next scope, the first plan again: priced 1 times
+vpsubd's VEX and EVEX over one subplan: prices 32011 and 32010, each the one it gets alone (T); lowered 1 times for both
 [exit 0]

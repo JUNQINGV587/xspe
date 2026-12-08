@@ -27,7 +27,7 @@
   "PLAN and its tree copy: the same instructions for MCA, fallbacks and price, and the forms each walks"
   (let ((tree (copy-tree plan)))
     (flet ((lowered (p)
-             (setq *x86-plan-costs* nil)
+             (setq *x86-plan-costs* nil *x86-plan-blocks* nil)
              (x86-mca-reset-fallback)
              (multiple-value-bind (r emitted) (pc-count 'x86-pack-deps (lambda () (x86-plan-lower-mca p kind)))
                (list r emitted (x86-mca-fallback-list))))
@@ -37,7 +37,7 @@
              (multiple-value-bind (r walked) (pc-count 'x86-vec-encoding-penalty (lambda () (x86-plan-evex-penalty p)))
                (list (first r) walked)))
            (price (p)
-             (setq *x86-plan-costs* nil)
+             (setq *x86-plan-costs* nil *x86-plan-blocks* nil)
              (x86-mca-reset-fallback)
              (list (x86-plan-cost p kind) (x86-mca-fallback-list))))
       (let ((ld (lowered plan)) (lt (lowered tree)) (pd (penalty plan)) (pt (penalty tree))
@@ -83,3 +83,17 @@
   (let ((*plan-cost-scope* (list 'two)))
     (format t "the next scope, the first plan again: priced ~D times~%"
             (nth-value 1 (pc-count 'x86-plan-cost-1 (lambda () (x86-plan-cost (first plans) :v128)))))))
+;; 5. an instruction's VEX and EVEX encodings, which the model prices alike, over one subplan: the second
+;;    price takes the first's simulated block (X86-PLAN-BLOCK-UNITS), each price the one it gets alone
+(let* ((sub (pc-chain 6 (lambda (p) (list :op 'isa.x86::vpaddd.xmm.xmm.xmm/m128 :v128 '(:v128 :v128) p p))
+                      '(:leaf (:reg ra))))
+       (vex (list :op 'isa.x86::vpsubd.xmm.xmm.xmm/m128 :v128 '(:v128 :v128) sub sub))
+       (evex (list :op 'isa.x86::vpsubd.xmm.xmm.xmm/m128~2 :v128 '(:v128 :v128) sub sub)))
+  (flet ((alone (p) (setq *x86-plan-costs* nil *x86-plan-blocks* nil) (x86-plan-cost p :v128)))
+    (let ((alone-vex (alone vex)) (alone-evex (alone evex)))
+      (setq *x86-plan-costs* nil *x86-plan-blocks* nil)
+      (multiple-value-bind (r lowered)
+          (pc-count 'x86-plan-lower-mca (lambda () (list (x86-plan-cost vex :v128) (x86-plan-cost evex :v128))))
+        (let ((both (first r)))
+          (format t "vpsubd's VEX and EVEX over one subplan: prices ~D and ~D, each the one it gets alone (~A); lowered ~D times for both~%"
+                  (first both) (second both) (and (= (first both) alone-vex) (= (second both) alone-evex)) lowered))))))

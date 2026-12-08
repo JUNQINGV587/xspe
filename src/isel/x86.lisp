@@ -1326,9 +1326,9 @@
      6970 plans; fm's search: 18659 prices, 13579 of a plan priced before)")
 
   (defconstant +x86-plan-memo-entries+ 65536
-    "the most entries a plan memo of one scope holds (*X86-PLAN-COSTS*, *X86-PLAN-NODE-SUMS*): an
-     instruction's search keeps all its candidates (fm's 5080 plans), and pricing outside any scope
-     stays bounded")
+    "the most entries a plan memo of one scope holds (*X86-PLAN-COSTS*, *X86-PLAN-BLOCKS*,
+     *X86-PLAN-NODE-SUMS*): an instruction's search keeps all its candidates (fm's 5080 plans), and
+     pricing outside any scope stays bounded")
 
   (defun x86-plan-cost (plan &optional (kind :i64) (model *cost-cpu*))
     "Whole-plan cost in matcher units under MODEL using block/DAG MCA.
@@ -1401,13 +1401,62 @@
 
   (defun x86-plan-cost-1 (plan kind model)
     (let ((*cost-cpu* model))
-      (multiple-value-bind (insns extra) (x86-plan-lower-mca plan kind model)
-        (if (null insns)
+      (multiple-value-bind (units extra) (x86-plan-block-units plan kind model)
+        (if (null units)
             extra
-            (let* ((um (x86-model-mca model))
-                   (r (mca-dag-cost (first um) (second um) (third um) (fourth um) insns *x86-plan-registers*)))
-              (+ (mca-cost-units (first r) (second r) (fifth r)) extra (x86-plan-bypass plan)
-                 (x86-plan-evex-penalty plan)))))))
+            (+ units extra (x86-plan-bypass plan) (x86-plan-evex-penalty plan))))))
+
+  (defvar *x86-plan-blocks* nil
+    "(form-list cost-memo table scope): X86-PLAN-BLOCK-UNITS' answers by X86-PLAN-BLOCK-KEY in one
+     *PLAN-COST-SCOPE*, each with the fallbacks its lowering noted (fm's search: 18659 prices, 1978 blocks)")
+
+  (defun x86-plan-block-key (plan)
+    "PLAN as its lowering for MCA reads it: a form by what the simulated block takes of it (its MCA entry,
+     the class of what it writes, whether it reads its destination), so that forms the model prices alike
+     (an instruction's VEX and EVEX encodings, which the cover tries one after the other) give one key; a
+     form MCA cannot price (its name is noted), a static choice (its branch is chosen by the whole price)
+     and what is no form, as they are"
+    (let ((memo (make-hash-table :test 'eq)))
+      (labels ((key (p)
+                 (cond ((or (atom p) (member (car p) '(:leaf :call :static))) p)
+                       (t (multiple-value-bind (hit found) (gethash p memo)
+                            (if found
+                                hit
+                                (setf (gethash p memo)
+                                      (let* ((op (second p))
+                                             (e (and (symbolp op) (x86-mca-form-entry op))))
+                                        (list* :op (if e (list :block e (x86-mca-result-class op) (x86-vec-rw-p op)) op)
+                                               (third p) (fourth p) (mapcar #'key (cddddr p)))))))))))
+        (key plan))))
+
+  (defun x86-plan-block-units (plan kind model)
+    "-> the MCA units of PLAN's simulated block, nil when it has no instruction, and the scalar cost of the
+     forms MCA cannot price; the same for each plan of one X86-PLAN-BLOCK-KEY, its fallbacks noted again"
+    (let ((memo *x86-plan-blocks*) (cm (isa.x86::x86-cost-memo)))
+      (unless (and memo (eq (first memo) isa.x86::*x86-form-list*) (eq (second memo) cm)
+                   (eq (fourth memo) *plan-cost-scope*))
+        (setq memo (setq *x86-plan-blocks* (list isa.x86::*x86-form-list* cm (make-hash-table :test 'equal)
+                                                 *plan-cost-scope*))))
+      (let* ((tab (third memo))
+             (key (list (x86-plan-block-key plan) kind (find-cost-model model) *x86-plan-registers*)))
+        (multiple-value-bind (hit found) (gethash key tab)
+          (if found
+              (destructuring-bind (units extra . notes) hit
+                (dolist (note notes) (x86-mca-note-fallback (first note) (second note) (cddr note)))
+                (values units extra))
+              (let ((cell (list nil)) (units nil) (extra 0))
+                (let ((*x86-mca-noting* (cons cell *x86-mca-noting*)))
+                  (multiple-value-bind (insns ex) (x86-plan-lower-mca plan kind model)
+                    (setq extra ex)
+                    (when insns
+                      (let* ((um (x86-model-mca model))
+                             (r (mca-dag-cost (first um) (second um) (third um) (fourth um) insns
+                                              *x86-plan-registers*)))
+                        (setq units (mca-cost-units (first r) (second r) (fifth r)))))))
+                (when (>= (hash-table-count tab) +x86-plan-memo-entries+)
+                  (setq tab (setf (car (cddr memo)) (make-hash-table :test 'equal))))
+                (setf (gethash key tab) (list* units extra (reverse (car cell))))
+                (values units extra)))))))
 
   (defun x86-plan-bypass (plan)
     "the bypass cycles X86-COST-OF charges PLAN's float-domain forms among
