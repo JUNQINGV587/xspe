@@ -52,22 +52,28 @@
 
 ;; (a64-vmap esize (bindings...) expr): V[d] at the datasize, its element e
 ;; (the variable E) EXPR. A binding (X REG) binds X to element e of the
-;; register REG's value, (X REG :raw) to the value
+;; register REG's value, (X REG :raw) to the value. The elements are one
+;; VLANES-LE of the arrangement's own count, so that instruction selection
+;; reads the 128-bit arrangement as a lane map (src/isel/match.lisp); the
+;; 64-bit one has half of them, and EXPR (which may set FPSR.QC) runs for no
+;; element the arrangement does not have. Only the registers EXPR names are
+;; read.
 (defmacro a64-vmap (esize (&rest bindings) expr)
-  (let* ((n (floor 64 esize)) (h (gensym "H")) (r (gensym "R")) (i (gensym "I"))
-         (gs (mapcar (lambda (b) (declare (ignore b)) (gensym "V")) bindings)))
-    `(let (,@(mapcar (lambda (g b) `(,g (vreg ,(second b)))) gs bindings) (,r 0))
-       (declare (type (unsigned-byte 128) ,r))
-       (dotimes (,h (+ q 1))
-         (setq ,r (set-lane-le 64 ,r ,h
-                               (vlanes-le ,esize ,n (,i)
-                                 (let* ((e (+ ,i (* ,h ,n)))
-                                        ,@(mapcar (lambda (g b)
-                                                    `(,(first b) ,(if (eq (third b) :raw) g `(el ,esize ,g e))))
-                                                  gs bindings))
-                                   (declare (ignorable e ,@(mapcar #'first bindings)))
-                                   ,expr)))))
-       (set-reg vreg rd ,r))))
+  (labels ((names-p (name form)
+             (cond ((eq form name) t)
+                   ((consp form) (or (names-p name (car form)) (names-p name (cdr form))))
+                   (t nil))))
+    (let* ((n (floor 64 esize))
+           (used (remove-if-not (lambda (b) (names-p (first b) expr)) bindings))
+           (gs (mapcar (lambda (b) (declare (ignore b)) (gensym "V")) used))
+           (elements (lambda (count)
+                       `(vlanes-le ,esize ,count (e)
+                          (let* (,@(mapcar (lambda (g b)
+                                             `(,(first b) ,(if (eq (third b) :raw) g `(el ,esize ,g e))))
+                                           gs used))
+                            ,expr)))))
+      `(let (,@(mapcar (lambda (g b) `(,g (vreg ,(second b)))) gs used))
+         (set-reg vreg rd (if (= q 1) ,(funcall elements (* 2 n)) ,(funcall elements n)))))))
 
 ;; (smap esize (bindings...) expr): the scalar form: element 0 of each
 ;; register in BINDINGS ((X REG)), V[d] at ESIZE bits EXPR
