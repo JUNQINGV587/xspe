@@ -392,6 +392,7 @@ page ("Each machine's page").
 | `KIT_DX12_DEBUG_INFO` |  | a build with the dx12 resolute: the debug layer's information messages are printed too (default: errors and warnings alone) |
 | `KIT_DXIL_DLL` |  | a build with the dx12 resolute: the `dxil.dll` that signs shaders (default: the newest under the Windows Kits' `bin`) |
 | `KIT_HSA_RUNTIME` |  | a build with the hsa resolute: ROCm's HSA runtime library (default: `libhsa-runtime64.so.1`) |
+| `KIT_AMDGPU_DEVICE` |  | a build with the amdgpu resolute: the amdgpu render node it opens (default: the first of `/dev/dri/renderD128` to `renderD191` whose driver is amdgpu); a node that does not open, or whose driver is not amdgpu, falls back to that search, and nothing says so yet |
 | `KIT_SHADE_DEBUG` |  | a number the machine's presenter reads for a debug view of its shaders (default 0: none) |
 | `KIT_AUDIO_OUT` |  | write the audio as raw 48 kHz stereo s16le to this file instead of playing it (default: played) |
 | `KIT_AUDIO` |  | `none`: no audio (default: played through SDL) |

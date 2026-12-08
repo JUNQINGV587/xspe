@@ -124,6 +124,7 @@
       (:env "DX12_DEBUG_INFO" "1" "a dx12 build: the debug layer's information messages too (default: errors and warnings)")
       (:env "DXIL_DLL" "FILE" "a dx12 build: the dxil.dll that signs shaders (default: the newest under the Windows Kits' bin)")
       (:env "HSA_RUNTIME" "FILE" "a build with the hsa resolute: ROCm's HSA runtime library (default: libhsa-runtime64.so.1)")
+      (:env "AMDGPU_DEVICE" "FILE" "a build with the amdgpu resolute: the amdgpu render node opened (default: the first of /dev/dri/renderD128 to renderD191 whose driver is amdgpu)")
       (:env "SHADE_DEBUG" "N" "the presenter's shader debug view, the machine's (default 0: none)")
       (:env "AUDIO_OUT" "FILE" "write the audio as raw 48 kHz stereo s16le to FILE instead of playing it")
       (:env "AUDIO" "none" "none: no audio (default: played through SDL)")
