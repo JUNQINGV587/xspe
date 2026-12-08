@@ -6,7 +6,8 @@
   "the form nodes of PLAN, one for each read"
   (if (and (consp plan) (eq (car plan) :op)) (cons plan (mapcan #'double-plan-nodes (cddddr plan))) nil))
 
-;; 1. What the flags of a slice need from the cover, each expression covered as dfa's writes are:
+;; 1. What the flags of a slice need from the cover, each expression covered as dfa's writes are: both
+;;    slices' flags side by side (FPSCR words 1 and 2, a 64-bit value at bit 64 beside one below it),
 ;;    a denormal operand (its bits' test an AND), an overflow of a sum of flushed operands (the flush a
 ;;    value of its operand's width), and an invalid operation (its operands' classes, tests under OR, of
 ;;    one test for a conversion); and a flushed constant left in a lane's body
@@ -23,7 +24,9 @@
            (insn (find-insn isa 'isa.spu::dfa)) (*field-widths* (guest-field-widths isa insn))
            (*uwidth-memo* (make-hash-table :test 'equal)) (*synth-cache* (make-hash-table :test 'equal))
            (*static-memo* (make-hash-table :test 'eq)))
-      (dolist (c (list (list "a denormal operand" :i64 `(if (fsubnormal-p :f64 ,hi) #x100 0))
+      (dolist (c (list (list "two slices' flags into words 1 and 2" :v128
+                             `(logior (ash (logand ,hi 255) 64) (ash (logand ,lo 255) 32)))
+                       (list "a denormal operand" :i64 `(if (fsubnormal-p :f64 ,hi) #x100 0))
                        (list "an overflow of flushed operands" :i64
                              `(if (/= (logand (fflags fadd :f64 :rne (fdaz :f64 ,hi) (fdaz :f64 ,lo) :tiny :before) 4) 0)
                                   #x2000 0))

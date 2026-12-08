@@ -1,3 +1,4 @@
+two slices' flags into words 1 and 2: vpunpcklqdq.xmm.xmm.xmm/m128, 6 forms
 a denormal operand: (cc test.r/m64.r64 cmovbe.r64.r/m64), 7 forms
 an overflow of flushed operands: (cc cmp.r/m64.r64 cmove.r64.r/m64), 16 forms
 an invalid operation: (cc cmp.r/m64.r64 cmova.r64.r/m64), 18 forms
