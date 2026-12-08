@@ -25,8 +25,12 @@
      empty Contents/placehld; no save data: Atmosphère's ncm builds the content meta database from the registered
      contents when its save is missing or empty ([AMS] ncm_content_manager_impl.cpp,
      IsNeedRebuildSystemContentMetaDatabase).
-   - Not made, each a named gap: PRODINFO and PRODINFOF (the console's calibration, unique to it), SAFE (64 MiB holds
-     too few clusters of 16 KiB for FAT32), BCPKG2-5/-6 (repair), the keyblobs.
+   - PRODINFO: a synthetic calibration binary (CAL0) of a console of its own, its header's CRC-16 and body hash and
+     every block's CRC-16 or SHA-256 valid, the values in cal0.c (serial number XAW00000000000, region USA, product
+     model Nx; no key, certificate or signature: those blocks are zeros); PRODINFOF: an empty FAT12. Both are AES-XTS
+     with BIS key 0 (bis0_key()), 4000h-byte sectors; only their first 8000h bytes are written, the rest stays zeros.
+   - Not made, each a named gap: SAFE (64 MiB holds too few clusters of 16 KiB for FAT32), BCPKG2-5/-6 (repair), the
+     keyblobs.
 
    The BIS key is the one the console xspe models derives (bis_key()): fusee makes the device key from the TSEC key
    and the SBK in the SE's key slot 14 ([AMS] fusee_key_derivation.cpp, DeriveKeysErista: keyblob key = AES-D(SBK,
@@ -38,6 +42,7 @@
    file without the sources gives bis_key_02 and bis_key_03 as they are.
 
    The firmware, the keys and the output are a console's content: they stay on this machine (CLAUDE.md). */
+#include "cal0.h"
 #include "crypt.h"
 #include "fat32.h"
 #include "image.h"
@@ -53,14 +58,16 @@
 #define USER_SIZE 0x747C00000ull /* the 32 GB eMMC's user area: its backup GPT header at 747BFFE00h */
 
 static const char *const usage =
-    "usage: emummc --fw DIR --keys FILE -o OUT.simg [--sd SD.img] [--mariko] [--exfat]\n"
+    "usage: emummc --fw DIR --keys FILE -o OUT.simg [--sd SD.img] [--mariko] [--exfat] [--fuse-patched]\n"
     "  DIR     a firmware's NCAs (a system update's files, \"stripped firmware\")\n"
     "  FILE    a keys file (name = hex): header_key, key_area_key_system_NN; tsec_key, [secure_boot_key] and the\n"
     "          BIS key sources (keyblob_key_source_00, per_console_key_source, aes_kek_generation_source,\n"
     "          aes_key_generation_source, bis_kek_source, bis_key_source_02), or bis_key_02 and bis_key_03\n"
     "  --sd    an SD card image (MBR, FAT32 first partition) to put the emuMMC after, with emummc/emummc.ini\n"
     "  --mariko  package1 and the BCT for Mariko (a/), not Erista (nx/)\n"
-    "  --exfat   the exFAT BootImagePackages (081B, 081C)\n";
+    "  --exfat   the exFAT BootImagePackages (081B, 081C)\n"
+    "  --fuse-patched  BIS key 0 (PRODINFO's) as Exosphère makes it on fuses of patch version 7Fh or later, from\n"
+    "          retail_specific_aes_key_source and bis_key_source_00; without it, as on xspe's console (no such fuse)\n";
 
 /* AES-128 ECB decryption of N bytes (whole blocks) of IN with KEY into OUT */
 static void ecb_dec(const uint8_t key[16], const uint8_t *in, uint8_t *out, size_t n)
@@ -73,9 +80,9 @@ static void ecb_dec(const uint8_t key[16], const uint8_t *in, uint8_t *out, size
     }
 }
 
-/* the BIS key of SYSTEM and USER as the modelled console derives it (the header's comment) into OUT -> 2 with the
-   file's secure_boot_key, 1 with a zero SBK, 0 when the file lacks tsec_key or a source */
-static int bis_key(const keyset *k, uint8_t out[32])
+/* the BIS key of SYSTEM and USER as the modelled console derives it (the header's comment) into OUT, the device key
+   into DK -> 2 with the file's secure_boot_key, 1 with a zero SBK, 0 when the file lacks tsec_key or a source */
+static int bis_key(const keyset *k, uint8_t out[32], uint8_t dk[16])
 {
     static const uint8_t zero[16];
     const uint8_t *tsec = keys_get(k, "tsec_key", 16), *sbk = keys_get(k, "secure_boot_key", 16),
@@ -84,7 +91,7 @@ static int bis_key(const keyset *k, uint8_t out[32])
                   *bks = keys_get(k, "bis_kek_source", 16), *bs2 = keys_get(k, "bis_key_source_02", 32);
     if (!tsec || !kbs || !pcs || !kgs || !ygs || !bks || !bs2)
         return 0;
-    uint8_t t[16], kb[16], dk[16], kek[16], kg[16];
+    uint8_t t[16], kb[16], kek[16], kg[16];
     ecb_dec(tsec, kbs, t, 16);
     ecb_dec(sbk ? sbk : zero, t, kb, 16);
     ecb_dec(kb, pcs, dk, 16);
@@ -93,6 +100,36 @@ static int bis_key(const keyset *k, uint8_t out[32])
     ecb_dec(kek, ygs, kg, 16);
     ecb_dec(kg, bs2, out, 32);
     return sbk ? 2 : 1;
+}
+
+/* BIS key 0, PRODINFO's and PRODINFOF's, from the device key DK into OUT: FS asks spl's GenerateSpecificAesKey for
+   each half, and Exosphère answers by the fuses' patch version ([AMS] secmon_smc_aes.cpp, GenerateSpecificAesKeyImpl;
+   fuse_api.cpp, GetPatchVersion: FUSE_SOC_SPEEDO_1_CALIB, fuse 138h). Below Odnx02A2 (7Fh), as xspe's console reads
+   it (0, src/sys/nx/soc/soc.lisp sets no such fuse), each half is the secure data of the calibration: AES-CTR with
+   the device key over 16 zero bytes from the counter below, i.e. AES-E(DK, counter), the second half XORed with the
+   tweak below; the key sources are not used. From Odnx02A2 (FUSED != NULL: the file's
+   retail_specific_aes_key_source then bis_key_source_00), each half is AES-D(AES-D(DK, retail_specific_aes_key_source),
+   its half of bis_key_source_00); a console's keys file (Lockpick_RCM's) gives its bis_key_00 that way, checked
+   2026-12-08 on one Erista's file. */
+static void bis0_key(const uint8_t dk[16], const uint8_t *rsks, const uint8_t *bks0, uint8_t out[32])
+{
+    if (rsks && bks0) {
+        uint8_t kek[16];
+        ecb_dec(dk, rsks, kek, 16);
+        ecb_dec(kek, bks0, out, 32);
+        return;
+    }
+    /* [AMS] secmon_smc_aes.cpp: SecureDataCounters and SecureDataTweaks, SecureData_Calibration */
+    static const uint8_t counter[16] = {0x3C, 0xD5, 0x92, 0xEC, 0x68, 0x31, 0x4A, 0x06,
+                                        0xD4, 0x1B, 0x0C, 0xD9, 0xF6, 0x2E, 0xD9, 0xE9},
+                         tweak[16] = {0xAC, 0xCA, 0x9A, 0xCA, 0xFF, 0x2E, 0xB9, 0x22,
+                                      0xCC, 0x1F, 0x4F, 0xAD, 0xDD, 0x77, 0x21, 0x1E};
+    aes128 a;
+    aes128_init(&a, dk);
+    memcpy(out, counter, 16);
+    aes128_enc(&a, out);
+    for (int i = 0; i < 16; i++)
+        out[16 + i] = out[i] ^ tweak[i];
 }
 
 static void die(const char *fmt, const char *a)
@@ -285,7 +322,7 @@ static uint64_t up4k(uint64_t n) { return (n + 4095) & ~4095ull; }
 int main(int argc, char **argv)
 {
     const char *fw = NULL, *keysf = NULL, *out = NULL, *sd = NULL;
-    int mariko = 0, exfat = 0;
+    int mariko = 0, exfat = 0, fused = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--fw") && i + 1 < argc)
             fw = argv[++i];
@@ -299,6 +336,8 @@ int main(int argc, char **argv)
             mariko = 1;
         else if (!strcmp(argv[i], "--exfat"))
             exfat = 1;
+        else if (!strcmp(argv[i], "--fuse-patched"))
+            fused = 1;
         else {
             fputs(usage, stderr);
             return 2;
@@ -311,22 +350,34 @@ int main(int argc, char **argv)
     keyset k;
     if (keys_load(&k, keysf))
         die("cannot read the keys file %s", keysf);
-    uint8_t bisd[32];
-    const uint8_t *bis2, *bis3;
-    switch (bis_key(&k, bisd)) {
+    uint8_t bisd[32], dk[16], bis0d[32];
+    const uint8_t *bis2, *bis3, *bis0 = bis0d;
+    const uint8_t *rsks = keys_get(&k, "retail_specific_aes_key_source", 16),
+                  *bks0 = keys_get(&k, "bis_key_source_00", 32);
+    if (fused && (!rsks || !bks0))
+        die("--fuse-patched: %s lacks retail_specific_aes_key_source or bis_key_source_00", keysf);
+    switch (bis_key(&k, bisd, dk)) {
     case 2:
         printf("emummc: the BIS key derived from secure_boot_key and tsec_key (the console's own)\n");
         bis2 = bis3 = bisd;
+        bis0_key(dk, fused ? rsks : NULL, fused ? bks0 : NULL, bis0d);
         break;
     case 1:
         printf("emummc: the BIS key derived from tsec_key with no secure_boot_key (zeros): a console of its own\n");
         bis2 = bis3 = bisd;
+        bis0_key(dk, fused ? rsks : NULL, fused ? bks0 : NULL, bis0d);
         break;
     default:
         bis2 = keys_get(&k, "bis_key_02", 32), bis3 = keys_get(&k, "bis_key_03", 32);
+        bis0 = keys_get(&k, "bis_key_00", 32);
         if (!bis2 || !bis3)
             die("%s has neither the BIS key sources nor bis_key_02 and bis_key_03 (32 bytes each)", keysf);
+        if (!bis0)
+            printf("emummc: no bis_key_00 in %s: PRODINFO and PRODINFOF are not made\n", keysf);
     }
+    printf("emummc: BIS key 0 %s\n", bis0 != bis0d ? "the file's bis_key_00"
+                                     : fused ? "from bis_key_source_00 (fuses of patch version 7Fh or later)"
+                                             : "the calibration's secure data (fuses below patch version 7Fh)");
 
     /* the firmware's contents */
     DIR *d = opendir(fw);
@@ -419,9 +470,22 @@ int main(int argc, char **argv)
     img_mem(&img, E + 4 * MiB, spk1, 0x80000, NULL, 0);
 
     /* the GPT; BCPKG2-1 to -4 */
-    uint8_t *pri = calloc(1, 0x5000), *bak = calloc(1, 0x5000);
+    /* the GPT's 34 sectors, then PRODINFO's first 8000h bytes (the calibration binary, AES-XTS with BIS key 0, its
+       4000h-byte sectors numbered from the partition's start) to the next 4 KiB */
+    const uint64_t npri = up4k(parts[0].off + CAL0_SIZE);
+    uint8_t *pri = calloc(1, npri), *bak = calloc(1, 0x5000);
     make_gpt(pri, bak + 0x5000 - 33 * 512);
-    img_mem(&img, U, pri, 0x5000, NULL, 0);
+    if (bis0) {
+        xts128 x;
+        xts128_init(&x, bis0);
+        cal0_make(pri + parts[0].off);
+        xts128_enc(&x, 0, 0x4000, pri + parts[0].off, CAL0_SIZE);
+        uint8_t *calf = malloc(CALF_META);
+        calf_make(calf, (uint32_t)parts[1].size);
+        xts128_enc(&x, 0, 0x4000, calf, CALF_META);
+        img_mem(&img, U + parts[1].off, calf, CALF_META, NULL, 0);
+    }
+    img_mem(&img, U, pri, npri, NULL, 0);
     img_mem(&img, U + USER_SIZE - 0x5000, bak, 0x5000, NULL, 0);
     for (int i = 0; i < 4; i++) {
         const bootpkg *b = i < 2 ? &bn : &bs;
@@ -477,6 +541,9 @@ int main(int argc, char **argv)
         printf("emummc: emummc/emummc.ini written on the SD card's FAT32\n");
     else
         printf("emummc: put it at a sector S of a card, then emummc/emummc.ini:\n%s", ini);
-    printf("emummc: not made: PRODINFO, PRODINFOF (console-unique), SAFE, BCPKG2-5/-6, the keyblobs\n");
+    if (bis0)
+        printf("emummc: PRODINFO a synthetic calibration (CAL0, serial number XAW00000000000, region USA), PRODINFOF "
+               "an empty FAT12\n");
+    printf("emummc: not made: %sSAFE, BCPKG2-5/-6, the keyblobs\n", bis0 ? "" : "PRODINFO, PRODINFOF, ");
     return 0;
 }
