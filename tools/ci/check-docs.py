@@ -39,7 +39,8 @@ so a new machine is held from the commit that adds it.
   each such row names a folder that is there
 
 With --kit, a built binary's --help is held to the two pages too (test kit_help_docs): each option and
-setting it lists has its row in docs/run.md's tables or the machine's page's, and each shared row is in it.
+setting it lists has its row in docs/run.md's tables or the machine's page's, and each shared row is in it, or is
+an option the build left out ((:refuse "--name" "why"), src/run/cli.lisp) that the binary refuses with its why.
 
     tools/ci/check-docs.py [--root DIR] [--index] [--kit BINARY --machine NAME]
 
@@ -111,6 +112,8 @@ OPTION_FORM = re.compile(r'\(:(flag|number|setting|path|word|rest)\s+"(--[a-z0-9
 # VIDEO_ASPECT (src/run/machine.lisp's define-machine-options)
 VIDEO_ASPECT_FORM = re.compile(r'\(:video-aspect\s+\(')
 ENV_FORM = re.compile(r'\(:env\s+"([A-Z0-9_]+)"')
+# (:refuse "--name" "why"): an option a build may leave out, refused there with WHY (src/run/cli.lisp)
+REFUSE_FORM = re.compile(r'\(:refuse\s+"(--[a-z0-9-]+)"\s+"((?:[^"\\]|\\.)*)"')
 ENV_READ = re.compile(r'CTIL_ENV\("([A-Z0-9_]+)"\)')
 OPTION_WORD = re.compile(r'(?<![\w-])--[a-z][a-z0-9-]*')
 MARKER = re.compile(r'^<!--\s*(options|settings|modes)\s*-->\s*$')
@@ -428,10 +431,11 @@ def form_text(code, at):
 
 
 class Declared:
-    """what a Lisp file declares: options[name] = line, settings[NAME] = (line, the option that sets it or '')"""
+    """what a Lisp file declares: options[name] = line, settings[NAME] = (line, the option that sets it or ''),
+    refused[name] = the words a build that leaves the option out refuses it with"""
 
     def __init__(self, path):
-        self.options, self.settings, self.described = {}, {}, set()
+        self.options, self.settings, self.described, self.refused = {}, {}, set(), {}
         if not path.is_file():
             return
         code = lisp_code(path.read_text(encoding='utf-8'))
@@ -453,6 +457,8 @@ class Declared:
             self.described.add('VIDEO_ASPECT')
         for m in ENV_FORM.finditer(code):
             self.settings.setdefault(m.group(1), (code.count('\n', 0, m.start()) + 1, ''))
+        for m in REFUSE_FORM.finditer(code):
+            self.refused.setdefault(m.group(1), re.sub(r'\\(.)', r'\1', m.group(2)))
 
 
 def declarations(root):
@@ -780,8 +786,9 @@ def check_processors(root, failures):
 
 
 # ---- a built binary's --help ----
-def check_kit(root, kit, machine, owner, pages, failures):
-    """owner: the folder of the main.lisp the machine runs (machines()), whose page holds its options"""
+def check_kit(root, kit, machine, owner, pages, refused, failures):
+    """owner: the folder of the main.lisp the machine runs (machines()), whose page holds its options; refused: the
+    shared options a build may leave out, with the words it refuses each with (Declared.refused)"""
     try:
         done = subprocess.run([kit, '--help'], capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.TimeoutExpired) as e:
@@ -798,7 +805,24 @@ def check_kit(root, kit, machine, owner, pages, failures):
     for n in sorted(listed - pages['shared'][0] - pages[owner][0]):
         failures.add(kit, 0, f'--help lists {n}, which has no row under <!-- options --> in {where}')
     for n in sorted(pages['shared'][0] - listed):
-        failures.add(RUN_DOC, 0, f'{n} is in the shared table and {kit} --help does not list it')
+        if n not in refused:
+            failures.add(RUN_DOC, 0, f'{n} is in the shared table and {kit} --help does not list it')
+            continue
+        # a build without the option: the binary refuses it with the declaration's words
+        try:
+            said = subprocess.run([kit, n], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+            rc, err = said.returncode, said.stderr.strip()
+        except (OSError, subprocess.TimeoutExpired) as e:
+            rc, err = None, str(e)
+        if rc != 0 and refused[n] in err:
+            continue
+        failures.add(
+            RUN_DOC,
+            0,
+            f'{n} is in the shared table, {kit} --help does not list it, and {kit} {n} does not refuse it with '
+            f'"{refused[n]}" (the build leaving it out): it ended with status {rc}, '
+            + (f'saying "{err.splitlines()[-1]}"' if err else 'saying nothing on its error output'),
+        )
     for s in sorted(variables - pages['shared'][1] - pages[owner][1]):
         failures.add(kit, 0, f'--help lists KIT_{s}, which has no row under <!-- settings --> in {where}')
     if not re.search(rf'^this build: machine {re.escape(machine)}, mode (hle|mle|lle) ', done.stdout, re.M):
@@ -826,7 +850,7 @@ def main():
                 'names (XSPE_MACHINE_MAIN)'
             )
         kit_failures = Failures()
-        check_kit(root, args.kit, args.machine, runs[args.machine], pages, kit_failures)
+        check_kit(root, args.kit, args.machine, runs[args.machine], pages, decl['shared'].refused, kit_failures)
         failures = kit_failures  # the checkout's own failures are docs_check's
     else:
         check_settings_read(root, decl, failures)
