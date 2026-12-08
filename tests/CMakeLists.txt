@@ -672,6 +672,7 @@ xspe_lower_test(wideconst ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/widecon
 xspe_lower_test(wide256 ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/wide256.lisp)
 # a field wider than 64 bits reaching past bit 256, against ctil's evaluator (lw_modw's LDB, #763)
 xspe_lower_test(wideldb ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/wideldb.lisp)
+xspe_lower_test(growdpb ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/growdpb.lisp)
 xspe_lower_test(wideabs ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/wideabs.lisp)
 # ASH of negative values by run-time counts; one whose result needs more
 # than 128 bits must still trap

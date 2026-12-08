@@ -468,7 +468,8 @@ typedef struct tstore {
 	L key;
 	L var;
 	lt *t;
-	int nchg; /* times the type grew: widen after a few (loop counters) */
+	int nchg; /* passes in which the type grew: widen after a few (loop counters) */
+	int lastit;   /* the spec's pass of the last growth (growths in one pass count once) */
 	int frozen;   /* widened: later growth is checked at the assignment */
 	int assigned; /* the variable is assigned (no constant propagation) */
 	struct tstore *next;
@@ -704,7 +705,14 @@ static void store_join(fctx *c, L key, L v, lt *t)
 			if (s->frozen && j->k == LT_INT && s->t->k == LT_INT && j->sgn == s->t->sgn)
 				return;
 			if (!lt_same(j, s->t)) {
-				if (++s->nchg > 2 && j->k == LT_INT) {
+				/* a loop counter grows once a pass, unbounded; straight-line code (fields
+				 * deposited one after another higher up) grows many times in one pass, to a
+				 * bound: one pass's growths count once, so that code gets its full width */
+				if (s->lastit != c->sp->iters) {
+					s->lastit = c->sp->iters;
+					s->nchg++;
+				}
+				if (s->nchg > 2 && j->k == LT_INT) {
 					j = lt_int(j->sgn, j->sgn || j->bits <= 64 ? 64 : j->bits <= 128 ? 128 : 256);
 					s->frozen = 1;
 				}
@@ -718,6 +726,7 @@ static void store_join(fctx *c, L key, L v, lt *t)
 	s->var = v;
 	s->t = t;
 	s->nchg = 0;
+	s->lastit = c->sp->iters;
 	s->frozen = 0;
 	s->assigned = 0;
 	s->next = c->sp->store;
