@@ -92,6 +92,7 @@ The convention is `lower.c`'s. The ISA knows only `r254`.
 | `r9` | The address of the arguments that are not in registers: the named ones after the eighth, then the variable ones, in an area of the caller's frame. |
 | `r16` to `r79` | The values of the expression that is worked out: the value at depth d is in r(16 + d). A call keeps the values below its depth in the frame. |
 | `r252` | The thread pointer: the host sets it in each thread, and no instruction writes it |
+| `r253` | In a frame above 32752 bytes, each place's offset, added to `r255` (a big frame's words are the same in every pass of the lowering: the offset in `li` and `lih`, then `add`) |
 | `r254` | The return address |
 | `r255` | The stack pointer. A frame is a multiple of 16 bytes: the return address, the kept values, then each parameter and local object. |
 
@@ -202,7 +203,8 @@ initialises.
 `lower.c` refuses, with a message that names the function and the reason:
 `long double`, bit-fields, a string literal with a prefix (`L""`), braces
 left out of a nested initialiser, a function or object that no file
-defines, a frame above 32752 bytes, and a big-endian target.
+defines, an offset past 16 bits from a register other than the stack
+pointer, and a big-endian target.
 
 ## Not done
 
