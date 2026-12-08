@@ -54,4 +54,5 @@ mtlp: "release" 350845143085
 mtlp: "release" 721554505728
 mtlp: "close"
 ds-retire-ok=1
+ds-held: released at rotation 3 of 3 frames in flight
 [exit 0]
