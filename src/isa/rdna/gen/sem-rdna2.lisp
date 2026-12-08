@@ -10,7 +10,25 @@
 
 (in-package :isa.rdna)
 
+(defrdnasem s_sub_u32 32
+  (rdna-d (wrap 32 (- (rdna-s 0) (rdna-s 1)))) (rdna-set-scc (if (/= (b2i (> (rdna-s 1) (rdna-s 0))) 0) 1 0)))
+(defrdnasem s_add_i32 32
+  (rdna-d (wrap 32 (+ (rdna-s 0) (rdna-s 1)))) (rdna-set-scc (logand (b2i (= (ldb (byte 1 31) (rdna-s 0)) (ldb (byte 1 31) (rdna-s 1)))) (b2i (/= (ldb (byte 1 31) (rdna-s 0)) (ldb (byte 1 31) (wrap 32 (+ (rdna-s 0) (rdna-s 1)))))))))
+(defrdnasem s_sub_i32 32
+  (rdna-d (wrap 32 (- (rdna-s 0) (rdna-s 1)))) (rdna-set-scc (logand (b2i (/= (ldb (byte 1 31) (rdna-s 0)) (ldb (byte 1 31) (rdna-s 1)))) (b2i (/= (ldb (byte 1 31) (rdna-s 0)) (ldb (byte 1 31) (wrap 32 (- (rdna-s 0) (rdna-s 1)))))))))
+(defrdnasem s_subb_u32 32
+  (rdna-d (wrap 32 (- (wrap 32 (- (rdna-s 0) (rdna-s 1))) (rdna-scc)))) (rdna-set-scc (if (/= (b2i (> (wrap 32 (+ (rdna-s 1) (rdna-scc))) (rdna-s 0))) 0) 1 0)))
+(defrdnasem s_min_i32 32
+  (rdna-d (if (/= (b2i (< (sext 32 (rdna-s 0)) (sext 32 (rdna-s 1)))) 0) (rdna-s 0) (rdna-s 1))) (rdna-set-scc (b2i (< (sext 32 (rdna-s 0)) (sext 32 (rdna-s 1))))))
+(defrdnasem s_min_u32 32
+  (rdna-d (if (/= (b2i (< (rdna-s 0) (rdna-s 1))) 0) (rdna-s 0) (rdna-s 1))) (rdna-set-scc (b2i (< (rdna-s 0) (rdna-s 1)))))
+(defrdnasem s_max_i32 32
+  (rdna-d (if (/= (b2i (> (sext 32 (rdna-s 0)) (sext 32 (rdna-s 1)))) 0) (rdna-s 0) (rdna-s 1))) (rdna-set-scc (b2i (> (sext 32 (rdna-s 0)) (sext 32 (rdna-s 1))))))
+(defrdnasem s_max_u32 32
+  (rdna-d (if (/= (b2i (> (rdna-s 0) (rdna-s 1))) 0) (rdna-s 0) (rdna-s 1))) (rdna-set-scc (b2i (> (rdna-s 0) (rdna-s 1)))))
 (defrdnasem s_cselect_b32 32
+  (rdna-d (if (/= (rdna-scc) 0) (rdna-s 0) (rdna-s 1))))
+(defrdnasem s_cselect_b64 64
   (rdna-d (if (/= (rdna-scc) 0) (rdna-s 0) (rdna-s 1))))
 (defrdnasem s_and_b32 32
   (rdna-d (logand (rdna-s 0) (rdna-s 1))) (rdna-set-scc (b2i (/= (logand (rdna-s 0) (rdna-s 1)) 0))))
@@ -27,27 +45,39 @@
 (defrdnasem s_andn2_b32 32
   (rdna-d (logand (rdna-s 0) (wrap 32 (lognot (rdna-s 1))))) (rdna-set-scc (b2i (/= (logand (rdna-s 0) (wrap 32 (lognot (rdna-s 1)))) 0))))
 (defrdnasem s_andn2_b64 64
-  (rdna-d (logand (rdna-s 0) (wrap 32 (lognot (rdna-s 1))))) (rdna-set-scc (b2i (/= (logand (rdna-s 0) (wrap 32 (lognot (rdna-s 1)))) 0))))
+  (rdna-d (logand (rdna-s 0) (wrap 64 (lognot (rdna-s 1))))) (rdna-set-scc (b2i (/= (logand (rdna-s 0) (wrap 64 (lognot (rdna-s 1)))) 0))))
 (defrdnasem s_orn2_b32 32
   (rdna-d (logior (rdna-s 0) (wrap 32 (lognot (rdna-s 1))))) (rdna-set-scc (b2i (/= (logior (rdna-s 0) (wrap 32 (lognot (rdna-s 1)))) 0))))
 (defrdnasem s_orn2_b64 64
-  (rdna-d (logior (rdna-s 0) (wrap 32 (lognot (rdna-s 1))))) (rdna-set-scc (b2i (/= (logior (rdna-s 0) (wrap 32 (lognot (rdna-s 1)))) 0))))
+  (rdna-d (logior (rdna-s 0) (wrap 64 (lognot (rdna-s 1))))) (rdna-set-scc (b2i (/= (logior (rdna-s 0) (wrap 64 (lognot (rdna-s 1)))) 0))))
 (defrdnasem s_nand_b32 32
   (rdna-d (wrap 32 (lognot (logand (rdna-s 0) (rdna-s 1))))) (rdna-set-scc (b2i (/= (wrap 32 (lognot (logand (rdna-s 0) (rdna-s 1)))) 0))))
 (defrdnasem s_nand_b64 64
-  (rdna-d (wrap 32 (lognot (logand (rdna-s 0) (rdna-s 1))))) (rdna-set-scc (b2i (/= (wrap 32 (lognot (logand (rdna-s 0) (rdna-s 1)))) 0))))
+  (rdna-d (wrap 64 (lognot (logand (rdna-s 0) (rdna-s 1))))) (rdna-set-scc (b2i (/= (wrap 64 (lognot (logand (rdna-s 0) (rdna-s 1)))) 0))))
 (defrdnasem s_nor_b32 32
   (rdna-d (wrap 32 (lognot (logior (rdna-s 0) (rdna-s 1))))) (rdna-set-scc (b2i (/= (wrap 32 (lognot (logior (rdna-s 0) (rdna-s 1)))) 0))))
 (defrdnasem s_nor_b64 64
-  (rdna-d (wrap 32 (lognot (logior (rdna-s 0) (rdna-s 1))))) (rdna-set-scc (b2i (/= (wrap 32 (lognot (logior (rdna-s 0) (rdna-s 1)))) 0))))
+  (rdna-d (wrap 64 (lognot (logior (rdna-s 0) (rdna-s 1))))) (rdna-set-scc (b2i (/= (wrap 64 (lognot (logior (rdna-s 0) (rdna-s 1)))) 0))))
 (defrdnasem s_xnor_b32 32
   (rdna-d (wrap 32 (lognot (logxor (rdna-s 0) (rdna-s 1))))) (rdna-set-scc (b2i (/= (wrap 32 (lognot (logxor (rdna-s 0) (rdna-s 1)))) 0))))
 (defrdnasem s_xnor_b64 64
-  (rdna-d (wrap 32 (lognot (logxor (rdna-s 0) (rdna-s 1))))) (rdna-set-scc (b2i (/= (wrap 32 (lognot (logxor (rdna-s 0) (rdna-s 1)))) 0))))
+  (rdna-d (wrap 64 (lognot (logxor (rdna-s 0) (rdna-s 1))))) (rdna-set-scc (b2i (/= (wrap 64 (lognot (logxor (rdna-s 0) (rdna-s 1)))) 0))))
+(defrdnasem s_lshl_b32 32
+  (rdna-d (wrap 32 (ash (rdna-s 0) (ldb (byte 5 0) (rdna-s 1))))) (rdna-set-scc (b2i (/= (wrap 32 (ash (rdna-s 0) (ldb (byte 5 0) (rdna-s 1)))) 0))))
+(defrdnasem s_lshl_b64 64
+  (rdna-d (wrap 64 (ash (rdna-s 0) (ldb (byte 6 0) (rdna-s 1))))) (rdna-set-scc (b2i (/= (wrap 64 (ash (rdna-s 0) (ldb (byte 6 0) (rdna-s 1)))) 0))))
+(defrdnasem s_lshr_b32 32
+  (rdna-d (ash (rdna-s 0) (- (ldb (byte 5 0) (rdna-s 1))))) (rdna-set-scc (b2i (/= (ash (rdna-s 0) (- (ldb (byte 5 0) (rdna-s 1)))) 0))))
+(defrdnasem s_lshr_b64 64
+  (rdna-d (ash (rdna-s 0) (- (ldb (byte 6 0) (rdna-s 1))))) (rdna-set-scc (b2i (/= (ash (rdna-s 0) (- (ldb (byte 6 0) (rdna-s 1)))) 0))))
 (defrdnasem s_bfm_b32 32
   (rdna-d (wrap 32 (ash (wrap 32 (- (wrap 32 (ash 1 (ldb (byte 5 0) (rdna-s 0)))) 1)) (ldb (byte 5 0) (rdna-s 1))))))
 (defrdnasem s_mul_i32 32
   (rdna-d (wrap 32 (* (sext 32 (rdna-s 0)) (sext 32 (rdna-s 1))))))
+(defrdnasem s_bfe_u32 32
+  (rdna-d (logand (ash (rdna-s 0) (- (ldb (byte 5 0) (rdna-s 1)))) (wrap 32 (- (wrap 32 (ash 1 (ldb (byte 7 16) (rdna-s 1)))) 1)))) (rdna-set-scc (b2i (/= (logand (ash (rdna-s 0) (- (ldb (byte 5 0) (rdna-s 1)))) (wrap 32 (- (wrap 32 (ash 1 (ldb (byte 7 16) (rdna-s 1)))) 1))) 0))))
+(defrdnasem s_bfe_u64 64
+  (rdna-d (logand (ash (rdna-s 0) (- (ldb (byte 6 0) (rdna-s 1)))) (wrap 64 (- (wrap 64 (ash 1 (ldb (byte 7 16) (rdna-s 1)))) 1)))) (rdna-set-scc (b2i (/= (logand (ash (rdna-s 0) (- (ldb (byte 6 0) (rdna-s 1)))) (wrap 64 (- (wrap 64 (ash 1 (ldb (byte 7 16) (rdna-s 1)))) 1))) 0))))
 (defrdnasem s_mul_hi_u32 32
   (rdna-d (ash (* (rdna-s 0) (rdna-s 1)) (- 32))))
 (defrdnasem s_mul_hi_i32 32
@@ -84,10 +114,32 @@
   (rdna-d (wrap 32 (* (sext 32 (rdna-d)) (sext 32 (wrap 32 (sext 16 (rdna-simm16))))))))
 (defrdnasem s_mov_b32 32
   (rdna-d (rdna-s 0)))
+(defrdnasem s_mov_b64 64
+  (rdna-d (rdna-s 0)))
 (defrdnasem s_not_b32 32
   (rdna-d (wrap 32 (lognot (rdna-s 0)))) (rdna-set-scc (b2i (/= (wrap 32 (lognot (rdna-s 0))) 0))))
 (defrdnasem s_not_b64 64
-  (rdna-d (wrap 32 (lognot (rdna-s 0)))) (rdna-set-scc (b2i (/= (wrap 32 (lognot (rdna-s 0))) 0))))
+  (rdna-d (wrap 64 (lognot (rdna-s 0)))) (rdna-set-scc (b2i (/= (wrap 64 (lognot (rdna-s 0))) 0))))
+(defrdnasem s_and_saveexec_b64 64
+  (rdna-d (rdna-exec)) (rdna-set-exec (logand (rdna-s 0) (rdna-exec))) (rdna-set-scc (b2i (/= (rdna-exec) 0))))
+(defrdnasem s_or_saveexec_b64 64
+  (rdna-d (rdna-exec)) (rdna-set-exec (logior (rdna-s 0) (rdna-exec))) (rdna-set-scc (b2i (/= (rdna-exec) 0))))
+(defrdnasem s_xor_saveexec_b64 64
+  (rdna-d (rdna-exec)) (rdna-set-exec (logxor (rdna-s 0) (rdna-exec))) (rdna-set-scc (b2i (/= (rdna-exec) 0))))
+(defrdnasem s_andn2_saveexec_b64 64
+  (rdna-d (rdna-exec)) (rdna-set-exec (logand (rdna-s 0) (wrap 64 (lognot (rdna-exec))))) (rdna-set-scc (b2i (/= (rdna-exec) 0))))
+(defrdnasem s_orn2_saveexec_b64 64
+  (rdna-d (rdna-exec)) (rdna-set-exec (logior (rdna-s 0) (wrap 64 (lognot (rdna-exec))))) (rdna-set-scc (b2i (/= (rdna-exec) 0))))
+(defrdnasem s_nand_saveexec_b64 64
+  (rdna-d (rdna-exec)) (rdna-set-exec (wrap 64 (lognot (logand (rdna-s 0) (rdna-exec))))) (rdna-set-scc (b2i (/= (rdna-exec) 0))))
+(defrdnasem s_nor_saveexec_b64 64
+  (rdna-d (rdna-exec)) (rdna-set-exec (wrap 64 (lognot (logior (rdna-s 0) (rdna-exec))))) (rdna-set-scc (b2i (/= (rdna-exec) 0))))
+(defrdnasem s_xnor_saveexec_b64 64
+  (rdna-d (rdna-exec)) (rdna-set-exec (wrap 64 (lognot (logxor (rdna-s 0) (rdna-exec))))) (rdna-set-scc (b2i (/= (rdna-exec) 0))))
+(defrdnasem s_andn1_saveexec_b64 64
+  (rdna-d (rdna-exec)) (rdna-set-exec (logand (wrap 64 (lognot (rdna-s 0))) (rdna-exec))) (rdna-set-scc (b2i (/= (rdna-exec) 0))))
+(defrdnasem s_orn1_saveexec_b64 64
+  (rdna-d (rdna-exec)) (rdna-set-exec (logior (wrap 64 (lognot (rdna-s 0))) (rdna-exec))) (rdna-set-scc (b2i (/= (rdna-exec) 0))))
 (defrdnasem s_cmp_eq_i32 32
   (rdna-set-scc (b2i (= (rdna-s 0) (rdna-s 1)))))
 (defrdnasem s_cmp_lg_i32 32
@@ -112,6 +164,10 @@
   (rdna-set-scc (b2i (< (rdna-s 0) (rdna-s 1)))))
 (defrdnasem s_cmp_le_u32 32
   (rdna-set-scc (b2i (<= (rdna-s 0) (rdna-s 1)))))
+(defrdnasem s_cmp_eq_u64 64
+  (rdna-set-scc (b2i (= (rdna-s 0) (rdna-s 1)))))
+(defrdnasem s_cmp_lg_u64 64
+  (rdna-set-scc (b2i (/= (rdna-s 0) (rdna-s 1)))))
 (defrdnasem v_cndmask_b32 32
   (rdna-d (if (/= (rdna-vcc) 0) (rdna-s 1) (rdna-s 0))))
 (defrdnasem v_add_f32 32
@@ -315,4 +371,4 @@
 (defrdnasem v_add_nc_i32 32
   (rdna-d (wrap 32 (+ (rdna-s 0) (rdna-s 1)))))
 
-;;; 152 opcodes' semantics read, 441 not (unread-rdna2.lisp)
+;;; 180 opcodes' semantics read, 413 not (unread-rdna2.lisp)

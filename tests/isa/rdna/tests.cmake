@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # RDNA (src/isa/rdna): the decoder on the RDNA 2 table (the gfx1030 model's) and on RDNA 1's with the BVH
 # instructions (gfx1013's), whatever XSPE_RDNA_MODEL the build loads, against itself and against llvm-mc's words;
-# the committed gen/ against a fresh gcngen run (the families and opcodes from AMD's XML, RDNA 2's semantics from
-# the guide), and every instruction of each model against llvm-mc's
+# the committed gen/ against a fresh gcngen run (the families and opcodes from AMD's XML, RDNA 1's and RDNA 2's
+# semantics from their guides), and every instruction of each model against llvm-mc's
 # disassembler for that gfx (REGEN mode only).
 set(rdna_t ${CMAKE_CURRENT_LIST_DIR})
 set(rdna_src ${PROJECT_SOURCE_DIR}/src/isa/rdna)
@@ -21,16 +21,19 @@ set(XSPE_RDNA_GFX1033 ${rdna_src}/package.lisp ${rdna_src}/model/gfx1033.lisp ${
 set(XSPE_RDNA_GFX1013 ${rdna_src}/package.lisp ${rdna_src}/model/gfx1013.lisp ${rdna_src}/state.lisp
     ${rdna_src}/defrdna.lisp ${rdna_src}/gen/fmt-rdna1.lisp ${rdna_src}/formats.lisp ${rdna_src}/gen/rdna1.lisp
     ${rdna_src}/add/bvh.lisp
-    ${rdna_src}/decode.lisp ${rdna_src}/encode.lisp ${rdna_src}/sem.lisp)
+    ${rdna_src}/decode.lisp ${rdna_src}/encode.lisp ${rdna_src}/sem.lisp ${rdna_src}/gen/sem-rdna1.lisp
+    ${rdna_src}/gen/unread-rdna1.lisp)
 xspe_eval_test(rdna_decode ${XSPE_CORE} ${XSPE_RDNA_GFX1030} ${rdna_t}/decode.lisp)
+# RDNA 1's semantics (the PS5's) on sample values worked out from the guide's rows (sem.lisp)
+xspe_eval_test(rdna_sem ${XSPE_CORE} ${XSPE_RDNA_GFX1013} ${rdna_t}/sem.lisp)
 xspe_eval_test(rdna_decode_gfx1013 ${XSPE_CORE} ${XSPE_RDNA_GFX1013} ${rdna_t}/decode.lisp)
 # the decoder lowered to C, with the build's machine's RDNA model replaced by gfx1030
 xspe_lower_test(rdna ${XSPE_CORE} ${XSPE_RDNA_GFX1030} ${rdna_t}/lower.lisp)
-if(XSPE_REGEN AND TARGET gcngen AND XSPE_RDNA2_TEXT AND XSPE_MRISA_RDNA1_XML AND XSPE_MRISA_RDNA2_XML)
+if(XSPE_REGEN AND TARGET gcngen AND XSPE_RDNA1_TEXT AND XSPE_RDNA2_TEXT AND XSPE_MRISA_RDNA1_XML AND XSPE_MRISA_RDNA2_XML)
     add_test(NAME rdna_regen
         COMMAND ${CMAKE_COMMAND} -DGCNGEN=$<TARGET_FILE:gcngen> -DXML1=${XSPE_MRISA_RDNA1_XML}
             -DXSHA1=${XSPE_MRISA_RDNA1_SHA256} -DXML2=${XSPE_MRISA_RDNA2_XML} -DXSHA2=${XSPE_MRISA_RDNA2_SHA256}
-            -DTEXT2=${XSPE_RDNA2_TEXT} -DSHA2=${XSPE_RDNA2_SHA256}
+            -DTEXT1=${XSPE_RDNA1_TEXT} -DSHA1=${XSPE_RDNA1_SHA256} -DTEXT2=${XSPE_RDNA2_TEXT} -DSHA2=${XSPE_RDNA2_SHA256}
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/rdna_regen -DREF=${rdna_src}/gen -P ${rdna_t}/regen.cmake)
 endif()
 # the ROCm host's combinations (rop.lisp): both modes' roles and who runs the pixel output, a set that is none refused

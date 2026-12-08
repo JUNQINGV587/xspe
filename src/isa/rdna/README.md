@@ -8,7 +8,7 @@ Architecture Reference Guide*, 30 November 2020 [RDNA2ISA], and *"RDNA
 [RDNA1ISA], and its *Machine-Readable GPU ISA Specification* [AMDMRISA]
 (docs/refs.md; pinned in `cpmfile.json` as `amd-rdna2-isa`,
 `amd-rdna1-isa`, `amd-mr-isa`). So far: **encodings, the RDNA 1 and RDNA 2 opcode
-tables, a decoder, and RDNA 2's ALU semantics read from the guide's
+tables, a decoder, and RDNA 1's and RDNA 2's ALU semantics read from the guides'
 pseudo-code**. It is a guest of `-DXSPE_MACHINE=ps5`, whose binary loads
 it but runs no shader yet, and the ROCm host's ISA (`src/isel/rdna.lisp`:
 its VALU opcodes are the tiles a guest's shader is covered with).
@@ -32,7 +32,7 @@ its VALU opcodes are the tiles a guest's shader is covered with).
 | `elf.lisp` | `rdna-co-write` (in the subset ctil lowers: a kit writes it at run time) and `rdna-code-object` (the same, evaluated, behind checks that name what they refuse): a kernel's dwords as the shared object ROCm's HSA runtime loads (the ELF header for the agent's processor, the kernel descriptor, the metadata note, both symbol tables), with no assembler or linker |
 | `host.lisp` | where RDNA is the GPU host's: the HSA runtime's calls a kit dispatches with (`host-hsa-open`, `-load`, `-alloc`, `-dispatch` ...; the hsa resolute, `tools/ctil/resolute/hsa`) |
 | `sem.lisp` | `defrdnasem` (one lane's semantics in the core vocabulary), the lane forms (`rdna-s`, `rdna-d`, `rdna-vcc` ...), the hand-written remainder, `rdna-int-valu` (the integer VALU view the ROCm host's tiles take) |
-| `gen/sem-rdna2.lisp`, `gen/unread-rdna2.lisp` | RDNA 2's ALU opcodes' semantics read from chapter 12's pseudo-code (152), and the ones not read with why (441) (generated: `tools/gcngen --family gfx10 --sem`) |
+| `gen/sem-rdna1.lisp`, `gen/unread-rdna1.lisp`, `gen/sem-rdna2.lisp`, `gen/unread-rdna2.lisp` | RDNA 1's ALU opcodes' semantics read from chapter 12's pseudo-code of its guide (183, 412 not read with why) and RDNA 2's (180, 413) (generated: `tools/gcngen --family gfx10 --sem`); the scalar unit's 64-bit opcodes as 64-bit values |
 
 ## The families
 

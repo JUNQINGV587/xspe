@@ -14,7 +14,10 @@
    With sem_family("rdna") it reads AMD's '"RDNA 2" Instruction Set Architecture Reference Guide', 30 November
    2020 [RDNA2ISA], chapter 12's pseudo-code (gfx10.c gives it), which spells the types with their widths
    (.u32 .i32 .b32 .f32, .u24 and .i24 for the low 24 bits) and a compare's result as D[threadId]; the bodies
-   are the same forms named rdna- (src/isa/rdna/sem.lisp), (defrdnasem v_add_nc_u32 32 (rdna-d ...)). */
+   are the same forms named rdna- (src/isa/rdna/sem.lisp), (defrdnasem v_add_nc_u32 32 (rdna-d ...)). The "RDNA 1.0"
+   guide, 25 September 2020 [RDNA1ISA], is read the same way (its spelling is GCN's: .u .i .f, .u64 for the scalar
+   unit's 64-bit operands). An RDNA scalar opcode of 64-bit operands reads each as one 64-bit value and wraps its
+   results at 64 bits; a sentence after the result that reads D (SCC = (D.u != 0)) reads the result. */
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -67,8 +70,15 @@ typedef struct Node {
 } Node;
 
 static int rdna;    /* sem_family("rdna"): the RDNA guide's spelling, the rdna- forms */
+/* an RDNA scalar opcode of 64-bit operands (_b64, _u64, _i64): its .u64 .b64 .i64 operands are read as one
+   64-bit value each and its integer results wrap at 64 bits (the scalar unit's values: what the translator's walk
+   evaluates, src/isel/rdnaspv.lisp) */
+static int wide;
+/* a sentence after the result that reads D: D is the result's form (SCC = (D.u != 0)) */
+static int dsubst;
 void sem_family(const char* f) { rdna = !strcmp(f, "rdna"); }
 
+static char dexpr[4096];    /* the result's form: what 'result' in a sentence reads (reads are of the values before) */
 static Node pool[4096];
 static int npool;
 static const char *src, *why;
@@ -122,6 +132,7 @@ static int suffix(void) {
                 width24 = w == 24;
                 return t;
             }
+            if (w == 64 && wide && t != T_F) return src += len, t;
             if (w == 64) return src += len, T_D;
             fail(w == 16 ? "a 16-bit operand: the halves are not modelled" : "an operand of another width");
             src += len;
@@ -390,8 +401,9 @@ static void lisp(Node* n, int want) {
         put("(fconst :f32 %.17g%s)", n->real, n->real == (long long)n->real ? ".0" : "");
         return;
     case 'o': {
-        char base[32];
-        if (!strcmp(n->op, "D")) snprintf(base, sizeof base, "(gcn-d)");
+        char base[sizeof dexpr];
+        if (!strcmp(n->op, "D") && dsubst) snprintf(base, sizeof base, "%s", dexpr);
+        else if (!strcmp(n->op, "D")) snprintf(base, sizeof base, "(gcn-d)");
         else if (n->op[0] == 'S' && n->op[1] != 'C' && n->op[1] != 'I') snprintf(base, sizeof base, "(gcn-s %c)", n->op[1]);
         else if (!strcmp(n->op, "SCC")) snprintf(base, sizeof base, "(gcn-scc)");
         else if (!strcmp(n->op, "VCC")) snprintf(base, sizeof base, "(gcn-vcc)");
@@ -555,7 +567,6 @@ static void lisp(Node* n, int want) {
 
 /* the operands of the D expression's top addition or subtraction, for 'carry out' and 'overflow' */
 static Node* top;
-static char dexpr[4096];    /* the result's form: what 'result' in a sentence reads (reads are of the values before) */
 
 /* ---- one description --------------------------------------------------------------------------------- */
 
@@ -604,11 +615,14 @@ int sem_read(FILE* o, const char* name, const char* fmt, const char* desc_in) {
         if (!strcmp(k_sem_errata_rdna[k].name, name)) d = k_sem_errata_rdna[k].desc;
     while (*d == ' ' || *d == '=') ++d;
     snprintf(desc, sizeof desc, "%s", d);
+    wide = rdna && (!strcmp(fmt, "sop1") || !strcmp(fmt, "sop2") || !strcmp(fmt, "sopc") || !strcmp(fmt, "sopk")) &&
+           (ends_with(name, "_b64") || ends_with(name, "_u64") || ends_with(name, "_i64"));
+    dsubst = 0;
     /* what the guide adds after a description: a page footer, prose */
     if ((p = strstr(desc, "Vector ALU instructions"))) *p = 0;
     if ((p = strstr(desc, "Scalar ALU"))) *p = 0;
-    if (ends_with(name, "_f64") || ends_with(name, "_i64") || ends_with(name, "_u64") || strstr(name, "_f64_") ||
-        strstr(name, "_x2")) {
+    if (!wide && (ends_with(name, "_f64") || ends_with(name, "_i64") || ends_with(name, "_u64") ||
+                  strstr(name, "_f64_") || strstr(name, "_x2"))) {
         snprintf(why_out, sizeof why_out, "64-bit operands (f64, i64, u64): not modelled in the lanes yet");
         return 0;
     }
@@ -617,7 +631,7 @@ int sem_read(FILE* o, const char* name, const char* fmt, const char* desc_in) {
         snprintf(why_out, sizeof why_out, "16-bit or byte operands: the halves and the bytes are not modelled");
         return 0;
     }
-    if (ends_with(name, "_b64")) width = 64;
+    if (ends_with(name, "_b64") || wide) width = 64;
     nametype = type_of_name(name);
     /* the hand-written (src/isa/gcn/sem.lisp): where the guide's formula is not the hardware's */
     if (!strcmp(name, "v_bfe_i32") || !strcmp(name, "s_bfe_i32") || !strcmp(name, "s_bfe_i64")) {
@@ -750,6 +764,18 @@ int sem_read(FILE* o, const char* name, const char* fmt, const char* desc_in) {
             } else if (rdna && !strncmp(rest, "SCC = (D != 0)", 14)) {
                 put(" (gcn-set-scc (b2i (/= %s 0)))", dexpr); /* RDNA's spelling of the GCN sentence above */
                 rest += 14;
+            } else if (rdna && !strncmp(rest, "SCC = (", 7)) {
+                /* RDNA's SCC of the result, written over D: SCC = (D.u != 0), SCC = (S0.u[31] != S1.u[31] &&
+                   S0.u[31] != D.u[31]); D there is the result's form */
+                Node* e2;
+                src = rest + 6;
+                dsubst = 1;
+                e2 = expr();
+                put(" (gcn-set-scc ");
+                lisp(e2, T_U);
+                put(")");
+                dsubst = 0;
+                rest = src;
             } else if (!strncmp(rest, "SCC = 1 if S0 is min", 20) || !strncmp(rest, "SCC = 1 if S0 is max", 20)) {
                 put(" (gcn-set-scc (b2i (= %s (gcn-s 0))))", dexpr);
                 rest += 20;
@@ -794,6 +820,11 @@ int sem_read(FILE* o, const char* name, const char* fmt, const char* desc_in) {
         return 0;
     }
     (void)fmt;
+    if (wide) {
+        /* a 64-bit scalar opcode's integer results wrap at 64 bits */
+        char* q;
+        while ((q = strstr(obuf, "(wrap 32 "))) q[6] = '6', q[7] = '4';
+    }
     emit_def(o, name, width);
     return 1;
 }

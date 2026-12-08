@@ -13,15 +13,22 @@
 ;;;;   (rdna-scc)       SCC, 0 or 1 (with no argument: not the state's accessor (rdna-scc wave))
 ;;;;   (rdna-vcc)       this lane's bit of VCC (VOP3's v_cndmask: of S2)
 ;;;;   (rdna-simm16)    SOPK's immediate
+;;;;   (rdna-k)         the literal of V_MADAK/V_MADMK (VOP2's 32 bits after the instruction)
+;;;;   (rdna-exec)      EXEC; (rdna-set-exec x) its write (the saveexec opcodes)
 ;;;;   (rdna-d x) (rdna-set-scc x) (rdna-set-vcc x)   the writes
+;;;;
+;;;; A scalar opcode of 64-bit operands (_b64, _u64, _i64; width 64) reads each
+;;;; source as one 64-bit value and writes a 64-bit D: its integer results
+;;;; wrap at 64 bits (gcngen's wide reading).
 ;;;;
 ;;;; Every read is of the values before the instruction. For a compare (VOPC,
 ;;;; VOP3's compares) D is the lane's bit of the destination mask: VCC, or
 ;;;; VOP3's SDST.
 ;;;;
-;;;; gen/sem-rdna2.lisp is generated (tools/gcngen --family gfx10 --sem, from
-;;;; chapter 12's pseudo-code of the RDNA 2 guide [RDNA2ISA]); what it could not
-;;;; read is in gen/unread-rdna2.lisp as (:sem name why). The hand-written
+;;;; gen/sem-rdna1.lisp and gen/sem-rdna2.lisp are generated (tools/gcngen
+;;;; --family gfx10 --sem, from chapter 12's pseudo-code of the RDNA 1 guide
+;;;; [RDNA1ISA] and the RDNA 2 guide [RDNA2ISA]); what it could not read is in
+;;;; gen/unread-<table>.lisp as (:sem name why). The hand-written
 ;;;; remainder is below, each with its source. tests/isa/rdna/semgpu.lisp runs
 ;;;; every 32-bit integer VALU semantics here on the GPU (rdna_sem_gpu).
 
@@ -74,6 +81,50 @@
   (rdna-d (fsin :f32 (fmul :f32 :rne (rdna-s 0) (fconst :f32 6.2831855)))))
 (defrdnasem-hand v_cos_f32 32 "[RDNA2ISA] 12.8 V_COS_F32: cos(S0.f * 2 * PI)"
   (rdna-d (fcos :f32 (fmul :f32 :rne (rdna-s 0) (fconst :f32 6.2831855)))))
+
+;; What the RDNA 1 guide [RDNA1ISA] (the PS5's table, gen/sem-rdna1.lisp) prints in a form gcngen does not read,
+;; each from its section of chapter 12 (the RDNA 2 guide [RDNA2ISA] prints the same rows):
+;;   V_MED3_F32 (12.12, VOP3 343): if any source is NaN, V_MIN3_F32 of them; else, where V_MAX3_F32 of the
+;;     three is S0, V_MAX_F32(S1, S2), where it is S1, V_MAX_F32(S0, S2), else V_MAX_F32(S0, S1).
+(defrdnasem-hand v_med3_f32 32 "[RDNA1ISA] 12.12 V_MED3_F32: an if/else chain, no 'D = ' form"
+  (rdna-d (if (/= (logior (funord :f32 (rdna-s 0) (rdna-s 0)) (funord :f32 (rdna-s 1) (rdna-s 1))
+                          (funord :f32 (rdna-s 2) (rdna-s 2)))
+                  0)
+              (fminnum :f32 (fminnum :f32 (rdna-s 0) (rdna-s 1)) (rdna-s 2))
+              (if (/= (feq :f32 (fmaxnum :f32 (fmaxnum :f32 (rdna-s 0) (rdna-s 1)) (rdna-s 2)) (rdna-s 0)) 0)
+                  (fmaxnum :f32 (rdna-s 1) (rdna-s 2))
+                  (if (/= (feq :f32 (fmaxnum :f32 (fmaxnum :f32 (rdna-s 0) (rdna-s 1)) (rdna-s 2)) (rdna-s 1)) 0)
+                      (fmaxnum :f32 (rdna-s 0) (rdna-s 2))
+                      (fmaxnum :f32 (rdna-s 0) (rdna-s 1)))))))
+;;   V_RNDNE_F32 (12.8, VOP1 35): "round-to-nearest-even semantics" (floor(S0 + 0.5), less 1 where
+;;     floor(S0) is even and the fraction is one half: ties to even).
+(defrdnasem-hand v_rndne_f32 32 "[RDNA1ISA] 12.8 V_RNDNE_F32: a statement after the result"
+  (rdna-d (fround-int :f32 :rne (rdna-s 0))))
+;;   V_CVT_PKRTZ_F16_F32 (12.7, VOP2 47): D.f16_lo = f32_to_f16(S0.f32), D.f16_hi = f32_to_f16(S1.f32),
+;;     rounding toward zero.
+(defrdnasem-hand v_cvt_pkrtz_f16_f32 32 "[RDNA1ISA] 12.7 V_CVT_PKRTZ_F16_F32: two halves, no 'D = ' form"
+  (rdna-d (logior (ash (ldb (byte 16 0) (fcvt :f16 :f32 :rtz (rdna-s 1))) 16)
+                  (ldb (byte 16 0) (fcvt :f16 :f32 :rtz (rdna-s 0))))))
+;;   S_WQM_B64 (12.3, SOP1 10): D[i] = (S0[(i & ~3):(i | 3)] != 0), each quad of lanes all set when any
+;;     lane of it is; SCC = (D != 0). (GCN's hand form, src/isa/gcn/sem.lisp, on the 64-bit value.)
+(defrdnasem-hand s_wqm_b64 64 "[RDNA1ISA] 12.3 S_WQM_B64: a loop over the bits"
+  (rdna-d (let ((q (logand (logior (rdna-s 0) (ash (rdna-s 0) (- 1)) (ash (rdna-s 0) (- 2)) (ash (rdna-s 0) (- 3)))
+                           #x1111111111111111)))
+            (logior q (ash q 1) (ash q 2) (ash q 3))))
+  (rdna-set-scc (b2i (/= (logand (logior (rdna-s 0) (ash (rdna-s 0) (- 1)) (ash (rdna-s 0) (- 2)) (ash (rdna-s 0) (- 3)))
+                                 #x1111111111111111)
+                         0))))
+;;   S_LSHL1_ADD_U32 .. S_LSHL4_ADD_U32 (12.1, SOP2 46-49): D.u = (S0.u << N) + S1.u, N the opcode's 1..4;
+;;     SCC = ((S0.u << N) + S1.u >= 0x100000000): the sum's carry out of 32 bits, S0's bits shifted out
+;;     counted.
+(defmacro def-rdna-lshl-add (name n)
+  `(defrdnasem-hand ,name 32 ,(format nil "[RDNA1ISA] 12.1 ~:@(~A~): the name N (~D)" name n)
+     (rdna-d (wrap 32 (+ (wrap 32 (ash (rdna-s 0) ,n)) (rdna-s 1))))
+     (rdna-set-scc (b2i (>= (+ (ash (rdna-s 0) ,n) (rdna-s 1)) #x100000000)))))
+(def-rdna-lshl-add s_lshl1_add_u32 1)
+(def-rdna-lshl-add s_lshl2_add_u32 2)
+(def-rdna-lshl-add s_lshl3_add_u32 3)
+(def-rdna-lshl-add s_lshl4_add_u32 4)
 
 ;;; ---- the integer VALU view (the ROCm host's tiles, src/isel/rdna.lisp; rdna_sem_gpu) -------------------
 

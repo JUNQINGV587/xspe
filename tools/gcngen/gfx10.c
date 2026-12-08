@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* gcngen --family gfx10 --sem: RDNA 2's ALU semantics from AMD's RDNA 2 guide.
-     gcngen --text ISA.TXT --sha256 HEX --family gfx10 --model rdna2 --sem -o DIR
+/* gcngen --family gfx10 --sem: RDNA's ALU semantics from AMD's RDNA 1 and RDNA 2 guides.
+     gcngen --text ISA.TXT --sha256 HEX --family gfx10 --model rdna1|rdna2 --sem -o DIR
    ISA.TXT is `pdftotext -layout` of the guide k_guides names for MODEL: AMD's '"RDNA 1.0" Instruction Set
    Architecture Reference Guide', 25 September 2020 [RDNA1ISA], or '"RDNA 2" Instruction Set Architecture Reference
    Guide', 30 November 2020 [RDNA2ISA]. The families and the opcode tables are not read from it: they come from
