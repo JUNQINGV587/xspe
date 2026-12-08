@@ -208,6 +208,8 @@ xspe_eval_test(rec_vmoves ${rec_lisp} ${rec_t}/vmoves.lisp)
 # priced whole at a job chain's parallelism (place.lisp), in the
 # pinned selection: the prices are the same on any building CPU
 xspe_eval_test(rec_place ${rec_lisp} ${rec_t}/place.lisp)
+# the SPU plan search these three share (src/rec/spux86.lisp's define-rec-guest, in the pinned selection)
+xspe_search_fixture(rec_search_pinned TESTS rec_enc rec_vmoves rec_place INPUT ${rec_lisp})
 # the tests below run the recompiled code: the build's own x86 selection
 # (its cost model, the building CPU's features; tests/CMakeLists.txt), and
 # so the kit's plans, searched once per build (cmake/kit.cmake), when the
@@ -239,6 +241,8 @@ set(rec_spu ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_SPUX86} ${rec_core}/p
     ${rec_t}/spuvecm.lisp ${rec_core}/hosts.lisp ${rec_core}/emit.lisp ${rec_core}/vec.lisp ${rec_core}/space.lisp
     ${rec_core}/gen.lisp ${rec_core}/guest.lisp ${rec_t}/spuglue.lisp)
 xspe_lower_run(rec_spuvec rec_spuvec ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86_BUILD} ${rec_spu} ${rec_t}/spuvec.lisp)
+# its SPU plan search (spuglue.lisp's, in the build's selection)
+xspe_search_fixture(rec_spuvec_search TESTS rec_spuvec INPUT ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86_BUILD} ${rec_spu})
 # the same emitters' bytes decoded and compared with their plans' forms
 # the same on the single-precision instructions alone, in an hle build (no FPSCR flags): fm, fa and fs
 # and fma on random states and on every pair of edge lanes, with squares and a result over an operand
@@ -248,18 +252,8 @@ xspe_lower_run(rec_spuvecf rec_spuvecf ${rec_spuf_search}
     ${rec_core}/package.lisp ${rec_core}/regmap.lisp ${rec_t}/spuvecm.lisp ${rec_core}/hosts.lisp
     ${rec_core}/emit.lisp ${rec_core}/vec.lisp ${rec_core}/space.lisp ${rec_core}/gen.lisp ${rec_core}/guest.lisp
     ${rec_t}/spuglue.lisp ${rec_t}/spuvec.lisp)
-# its search (spufloat.lisp, PAIR-SEARCH) in XSPE_CTIL_WORKERS workers: the fixture rec_spuvecf_search reads the
-# same files up to it and keeps the plans in the build's search cache, where the test reads them; with no cache
-# the test searches in the workers itself
-if(xspe_search_cache)
-    add_test(NAME rec_spuvecf_search COMMAND $<TARGET_FILE:ctil> --eval ${rec_spuf_search})
-    set_tests_properties(rec_spuvecf_search PROPERTIES FIXTURES_SETUP rec_spuvecf_search
-        PROCESSORS ${XSPE_CTIL_WORKERS} ENVIRONMENT CTIL_WORKERS=${XSPE_CTIL_WORKERS})
-    set_tests_properties(rec_spuvecf PROPERTIES FIXTURES_REQUIRED rec_spuvecf_search)
-else()
-    set_tests_properties(rec_spuvecf PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS}
-        ENVIRONMENT CTIL_WORKERS=${XSPE_CTIL_WORKERS})
-endif()
+# its search (spufloat.lisp, PAIR-SEARCH)
+xspe_search_fixture(rec_spuvecf_search TESTS rec_spuvecf INPUT ${rec_spuf_search})
 # the same on the double-precision instructions alone, in an hle build: each on every pair of edge doublewords,
 # to nearest natively and, the arithmetic, with the FPSCR's modes toward zero (the seed's test, the interpreter); the
 # model with the optional compares and dftsv (pxc8i), so that theirs are proved too
@@ -269,16 +263,10 @@ xspe_lower_run(rec_spuvecd rec_spuvecd ${rec_spud_search}
     ${rec_core}/package.lisp ${rec_core}/regmap.lisp ${rec_t}/spuvecm.lisp ${rec_core}/hosts.lisp
     ${rec_core}/emit.lisp ${rec_core}/vec.lisp ${rec_core}/space.lisp ${rec_core}/gen.lisp ${rec_core}/guest.lisp
     ${rec_t}/spuglue.lisp ${rec_t}/spuvec.lisp)
-if(xspe_search_cache)
-    add_test(NAME rec_spuvecd_search COMMAND $<TARGET_FILE:ctil> --eval ${rec_spud_search})
-    set_tests_properties(rec_spuvecd_search PROPERTIES FIXTURES_SETUP rec_spuvecd_search
-        PROCESSORS ${XSPE_CTIL_WORKERS} ENVIRONMENT CTIL_WORKERS=${XSPE_CTIL_WORKERS})
-    set_tests_properties(rec_spuvecd PROPERTIES FIXTURES_REQUIRED rec_spuvecd_search)
-else()
-    set_tests_properties(rec_spuvecd PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS}
-        ENVIRONMENT CTIL_WORKERS=${XSPE_CTIL_WORKERS})
-endif()
+xspe_search_fixture(rec_spuvecd_search TESTS rec_spuvecd INPUT ${rec_spud_search})
 xspe_eval_test(rec_spuenc ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${rec_spu} ${rec_t}/spuenc.lisp)
+# its SPU plan search (spuglue.lisp's, in the pinned selection)
+xspe_search_fixture(rec_spuenc_search TESTS rec_spuenc INPUT ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${rec_spu})
 # SPU channel call lowering (rdch, wrch, rchcnt) through spux86.lisp: decode, block formation,
 # stall/resume, outbound mbox, MFC DMA, halt, and lockstep checks against the interpreter
 set(rec_spu_full ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86}
@@ -288,6 +276,8 @@ set(rec_spu_full ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86}
     ${rec_core}/gen.lisp ${rec_core}/block.lisp ${rec_core}/lcode.lisp
     ${rec_core}/guest.lisp ${rec_core}/place.lisp ${rec_core}/spux86.lisp)
 xspe_eval_test(rec_spuchan ${rec_spu_full} ${rec_t}/spuchan.lisp)
+# its SPU plan search (src/rec/spux86.lisp's define-rec-guest)
+xspe_search_fixture(rec_spuchan_search TESTS rec_spuchan INPUT ${rec_spu_full})
 # a full constant pool stops the run with its counts
 xspe_eval_test(rec_poolfull ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${XSPE_ISEL_CORE} ${rec_core}/package.lisp
     ${rec_core}/regmap.lisp ${rec_t}/spuvecm.lisp ${rec_core}/hosts.lisp ${rec_core}/emit.lisp ${rec_core}/vec.lisp
@@ -361,18 +351,11 @@ xspe_lower_run(rec_spupagelinks rec_spupagelinks ${rec_lisp} ${rec_t}/spupagelin
 xspe_lower_run(rec_sputhreads rec_sputhreads ${rec_lisp} ${rec_t}/sputhreads.lisp ${rec_t}/threads.h ${rec_t}/threads.c)
 
 # the SPU plan search these tests share (src/isel/recplans.lisp's, or src/rec/spux86.lisp's define-rec-guest
-# in a build without it), once a run: searched in XSPE_CTIL_WORKERS workers and kept in the build's search
-# cache (docs/isel.md, "The search cache"), where each test's own search reads it. With no cache each test
-# searches by itself
-if(xspe_search_cache)
-    if(XSPE_ISEL_RECPLANS)
-        add_test(NAME rec_search COMMAND $<TARGET_FILE:ctil> --eval ${rec_isel})
-        set_tests_properties(rec_recplans PROPERTIES FIXTURES_REQUIRED rec_search)
-    else()
-        add_test(NAME rec_search COMMAND $<TARGET_FILE:ctil> --eval ${rec_lisp})
-    endif()
-    set_tests_properties(rec_search PROPERTIES FIXTURES_SETUP rec_search PROCESSORS ${XSPE_CTIL_WORKERS}
-        ENVIRONMENT CTIL_WORKERS=${XSPE_CTIL_WORKERS})
-    set_tests_properties(rec_diff rec_threads rec_regmapmix rec_regmapvec rec_lcode rec_lcode_threads
-        rec_lcodemach rec_place rec_spudiff rec_spupagelinks rec_sputhreads PROPERTIES FIXTURES_REQUIRED rec_search)
+# in a build without it; docs/isel.md, "The search cache")
+set(rec_search_tests rec_diff rec_threads rec_regmapmix rec_regmapvec rec_lcode rec_lcode_threads rec_lcodemach
+    rec_spudiff rec_spupagelinks rec_sputhreads)
+if(XSPE_ISEL_RECPLANS)
+    xspe_search_fixture(rec_search TESTS rec_recplans ${rec_search_tests} INPUT ${rec_isel})
+else()
+    xspe_search_fixture(rec_search TESTS ${rec_search_tests} INPUT ${rec_lisp})
 endif()

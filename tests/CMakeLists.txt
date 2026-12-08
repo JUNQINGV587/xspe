@@ -38,6 +38,9 @@ function(ctil_golden name mode expected)
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DMODE=${mode}" "-DINPUT=${ARGN}"
             -DEXPECTED=${expected} -DGOT=${name}.out ${xspe_golden_args} -P ${xspe_tests}/golden.cmake)
     set_tests_properties(${name} PROPERTIES LABELS golden)
+    # the files it evaluates, in order: what a search fixture it requires must read first (xspe_search_fixture);
+    # kept at configure time only, not written into the test's properties
+    set_property(GLOBAL PROPERTY xspe_input_${name} "${ARGN}")
 endfunction()
 set(xspe_tests ${CMAKE_CURRENT_SOURCE_DIR})
 # the SPU's description under the model with SPU ISA 1.2's optional double-precision instructions (pxc8i), whatever
@@ -280,6 +283,7 @@ function(xspe_lower_run test name)
         COMMAND ${CMAKE_COMMAND} ${args} "-DINPUT=${run_UNPARSED_ARGUMENTS}" -DNAME=${name}
             -DEXPECTED=${XSPE_GOLDEN_DIR}/${test}.out ${xspe_golden_args} -P ${xspe_tests}/lowcmp.cmake)
     set_tests_properties(${test} PROPERTIES LABELS golden)
+    set_property(GLOBAL PROPERTY xspe_input_${test} "${run_UNPARSED_ARGUMENTS}")
     if(XSPE_ECL_ORACLE AND NOT run_NO_ECL)
         add_test(NAME ${test}_ecl
             COMMAND ${CMAKE_COMMAND} ${args} "-DINPUT=${run_UNPARSED_ARGUMENTS}" -DNAME=${name}_ecl -DECL=${XSPE_ECL}
@@ -289,6 +293,49 @@ function(xspe_lower_run test name)
 endfunction()
 function(xspe_lower_test name)
     xspe_lower_run(lower_${name} ${name} ${ARGN})
+endfunction()
+# A plan search that tests share (PAIR-SEARCH: the same files read up to it, so the same entry of the build's
+# search cache): xspe_search_fixture(fixture TESTS tests... INPUT files...) searches once a run, in
+# XSPE_CTIL_WORKERS workers, as the fixture's setup, which evaluates INPUT (the files the tests load up to the
+# search, in their order) and keeps the plans where each test reads them. With no cache, each test searches in
+# the workers itself. A test whose own files do not start with INPUT would search again under another digest,
+# so the configure stops there, the first file that differs named
+function(xspe_search_fixture fixture)
+    cmake_parse_arguments(PARSE_ARGV 1 fx "" "" "TESTS;INPUT")
+    if(NOT fx_TESTS OR NOT fx_INPUT)
+        message(FATAL_ERROR "xspe_search_fixture(${fixture}) needs tests and files: TESTS is '${fx_TESTS}', INPUT is '${fx_INPUT}'")
+    endif()
+    list(LENGTH fx_INPUT n)
+    foreach(t ${fx_TESTS})
+        get_property(in GLOBAL PROPERTY xspe_input_${t})
+        if(NOT in)
+            message(FATAL_ERROR "xspe_search_fixture(${fixture}): ${t} names no files it evaluates (the global "
+                "property xspe_input_${t}, which ctil_golden and xspe_lower_run set)")
+        endif()
+        set(i 0)
+        foreach(f ${fx_INPUT})
+            list(LENGTH in m)
+            if(i LESS m)
+                list(GET in ${i} g)
+            else()
+                set(g "(its files end there)")
+            endif()
+            if(NOT f STREQUAL g)
+                message(FATAL_ERROR "xspe_search_fixture(${fixture}): ${t} does not read the fixture's files first: "
+                    "file ${i} of ${n} is ${f} for the fixture and ${g} for ${t}, so its search is another")
+            endif()
+            math(EXPR i "${i} + 1")
+        endforeach()
+    endforeach()
+    if(xspe_search_cache)
+        add_test(NAME ${fixture} COMMAND $<TARGET_FILE:ctil> --eval ${fx_INPUT})
+        set_tests_properties(${fixture} PROPERTIES FIXTURES_SETUP ${fixture} PROCESSORS ${XSPE_CTIL_WORKERS}
+            ENVIRONMENT CTIL_WORKERS=${XSPE_CTIL_WORKERS})
+        set_property(TEST ${fx_TESTS} APPEND PROPERTY FIXTURES_REQUIRED ${fixture})
+    else()
+        set_property(TEST ${fx_TESTS} PROPERTY PROCESSORS ${XSPE_CTIL_WORKERS})
+        set_property(TEST ${fx_TESTS} APPEND PROPERTY ENVIRONMENT CTIL_WORKERS=${XSPE_CTIL_WORKERS})
+    endif()
 endfunction()
 
 # Lowering rejections: programs ctil must refuse to lower, each with the

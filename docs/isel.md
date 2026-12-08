@@ -524,16 +524,21 @@ for CPM's sources:
 Nothing is removed from the folder: delete it to empty it. The build's
 `kit.c` and the tests take the folder from the configure (an empty
 `XSPE_SEARCH_CACHE` when it is `OFF`), never from the environment they run
-in. The rec tests that load the same descriptions share one search a run:
-the fixture `rec_search` searches in `XSPE_CTIL_WORKERS` workers first, and
-their own searches read it (`isel_searchcache` tests the cache). `rec_spuvecf`
-searches the single-precision instructions alone, through PAIR-SEARCH too:
-its fixture `rec_spuvecf_search` does that search first, in the same workers.
-`isel_a32` and `isel_prove_a32` share the search of the instructions
-`tests/isel/a32names.lisp` lists the same way (the fixture `isel_a32_search`),
-and `isel_a64x86` keeps its own. A test that reads an entry checks the same
-plans a fresh search gives: a change to the search or to anything it reads
-misses, and the search runs.
+in. Tests that load the same descriptions share one search a run:
+a fixture searches in `XSPE_CTIL_WORKERS` workers first, and their own
+searches read it (`isel_searchcache` tests the cache).
+`xspe_search_fixture` (`tests/CMakeLists.txt`) makes each fixture from the
+files its tests read up to the search, and stops the configure when one of
+the tests does not read them first (its search would be another entry):
+`rec_search` (the rec tests in the build's selection), `rec_search_pinned`
+(rec_enc, rec_vmoves, rec_place: the pinned selection), `rec_spuenc_search`,
+`rec_spuvec_search`, `rec_spuchan_search`, `rec_spuvecf_search` and
+`rec_spuvecd_search` (the single and the double precision instructions
+alone), and `isel_a32_search` (`isel_a32` and `isel_prove_a32`, the
+instructions `tests/isel/a32names.lisp` lists); `isel_a64x86` keeps its own.
+With no cache, each of those tests searches in the workers itself. A test
+that reads an entry checks the same plans a fresh search gives: a change to
+the search or to anything it reads misses, and the search runs.
 
 A kit gets the plans its recompiler takes right after isel:
 `recplans.lisp`, the last file of isel in a build with pairs onto the CPU

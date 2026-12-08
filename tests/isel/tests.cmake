@@ -420,15 +420,8 @@ xspe_eval_test(isel_a32_all ${isel_a32x86_all_lisp} ${CMAKE_CURRENT_LIST_DIR}/a3
 set_tests_properties(isel_a32_all PROPERTIES TIMEOUT 3600 ENVIRONMENT CTIL_WORKERS=${XSPE_CTIL_WORKERS}
     PROCESSORS ${XSPE_CTIL_WORKERS})
 set_property(TEST isel_a32_all APPEND PROPERTY LABELS slow)
-# isel_a32's and isel_prove_a32's search (a32names.lisp, PAIR-SEARCH) once for both, in XSPE_CTIL_WORKERS
-# workers: the fixture isel_a32_search reads the same files and keeps the plans in the build's search cache,
-# where both tests read them; with no cache each test searches by itself
-if(xspe_search_cache)
-    add_test(NAME isel_a32_search COMMAND $<TARGET_FILE:ctil> --eval ${isel_a32x86_lisp})
-    set_tests_properties(isel_a32_search PROPERTIES FIXTURES_SETUP isel_a32_search
-        PROCESSORS ${XSPE_CTIL_WORKERS} ENVIRONMENT CTIL_WORKERS=${XSPE_CTIL_WORKERS})
-    set_tests_properties(isel_a32 isel_prove_a32 PROPERTIES FIXTURES_REQUIRED isel_a32_search)
-endif()
+# isel_a32's and isel_prove_a32's search (a32names.lisp, PAIR-SEARCH) once for both
+xspe_search_fixture(isel_a32_search TESTS isel_a32 isel_prove_a32 INPUT ${isel_a32x86_lisp})
 # the generic front's (src/isel/front.lisp) other clients on the x86-64 table: the SPU (128-bit
 # registers, the local store as a declared space) and A64 (the wide space, register 31, NZCV),
 # every covering checked on samples and proved
