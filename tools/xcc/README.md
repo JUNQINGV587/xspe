@@ -84,13 +84,17 @@ that start as zeros, the host table's address and its number of entries
 (`--native`, "Calls of the host"), the number of code words, the place in the
 file of the symbol table and its number of entries, then the words, then the
 symbol table, which is not loaded: for each name that is not static its
-value, its flags (bit 0 a function), its length and its bytes to a multiple
-of 8 (what an ahead-of-time object exports). An object with static storage that nothing
+value, its flags (bit 0 a function), its length, its signature's length (a
+function's, in the host table's letters, 0 for one they cannot say), then
+its bytes and the signature's, each to a multiple of 8 (what an ahead-of-time
+object exports, with a thunk by the signature). An object with static storage that nothing
 initialises has its place in those zeroed bytes, from a 64-byte boundary after
 the words: the image holds their size, not their zeros (an object aligned to
 more than 64 bytes there is refused). The entry is `__xcc_start` (`libc/start.c`, which calls
 `main` and `exit`), so the files must hold it; without it the program is
-refused. `--exe` takes no `--tree`, `--lisp`, `--image` or `-o`.
+refused, but with `--native`, where the entry is then 0: an image the host
+enters through its functions ("Ahead of time"). `--exe` takes no `--tree`,
+`--lisp`, `--image` or `-o`.
 
 The convention is `lower.c`'s. The ISA knows only `r254`.
 

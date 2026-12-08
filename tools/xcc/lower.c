@@ -916,28 +916,46 @@ host_class(uint32_t t, int result)
 	return 0;
 }
 
+/* the signature of the function type ft in the host table's letters into sig (2 + 2 + MAXARG bytes) -> 0, or
+ * why it has none: 1 variable arguments, 2 more than MAXARG, 3 its result, 4 + i its argument i */
+static uint32_t
+fn_sig(uint32_t ft, char *sig)
+{
+	uint32_t i, k = 0;
+
+	if (CT.variadic[ft])
+		return 1;
+	if (CT.nf[ft] > MAXARG)
+		return 2;
+	if (!(sig[k++] = host_class(CT.base[ft], 1)))
+		return 3;
+	sig[k++] = ':';
+	for (i = 0; i < CT.nf[ft]; i++)
+		if (!(sig[k++] = host_class(CT.fty[CT.fst[ft] + i], 0)))
+			return 4 + i;
+	sig[k] = 0;
+	return 0;
+}
+
 /* the host table's entry of the function s of type ft, made at its first call */
 static uint32_t
 host_index(uint32_t s, uint32_t ft)
 {
 	char sig[2 + 2 + MAXARG];
-	uint32_t i, k = 0, name = S_.name[s];
+	uint32_t i, name = S_.name[s], why = fn_sig(ft, sig);
 
-	if (CT.variadic[ft])
+	if (why == 1)
 		refuse("a call of the host function %s, which takes variable arguments: their classes are not in "
 		    "its type", sym_str(name));
-	if (CT.nf[ft] > MAXARG)
+	if (why == 2)
 		refuse("a call of the host function %s with %u arguments: a host call takes %d", sym_str(name),
 		    CT.nf[ft], MAXARG);
-	if (!(sig[k++] = host_class(CT.base[ft], 1)))
+	if (why == 3)
 		refuse("a call of the host function %s, whose result is no integer, pointer or floating value",
 		    sym_str(name));
-	sig[k++] = ':';
-	for (i = 0; i < CT.nf[ft]; i++)
-		if (!(sig[k++] = host_class(CT.fty[CT.fst[ft] + i], 0)))
-			refuse("a call of the host function %s, whose argument %u is no integer, pointer or floating "
-			    "value", sym_str(name), i + 1);
-	sig[k] = 0;
+	if (why >= 4)
+		refuse("a call of the host function %s, whose argument %u is no integer, pointer or floating "
+		    "value", sym_str(name), why - 3);
 	for (i = 0; i < L.nhost; i++)
 		if (L.hostname[i] == name) {
 			if (strcmp(L.hostsig[i], sig) != 0)
@@ -3845,7 +3863,13 @@ cc_lower(struct cf_unit **units, uint32_t nunit, const struct cc_target *tg,
 			    L.defs[L.units[k].def[i]].sym != i)
 				continue;
 			img->sym[img->nsym].name = sym_str(S->name[i]);
+			img->sym[img->nsym].sig = "";
 			if (S->kind[i] == CS_FUNC) {
+				char sig[2 + 2 + MAXARG];
+
+				enter(k);
+				if (fn_sig(ct_unqual(S->ty[i]), sig) == 0)
+					img->sym[img->nsym].sig = xstrdup(sig);
 				img->sym[img->nsym].addr = base + 8ull *
 				    L.lab[L.units[k].fnlab[i]];
 				img->sym[img->nsym++].func = 1;
@@ -3858,6 +3882,7 @@ cc_lower(struct cf_unit **units, uint32_t nunit, const struct cc_target *tg,
 	}
 	if (L.ctoroff) {
 		img->sym[img->nsym].name = "__xcc_ctors";
+		img->sym[img->nsym].sig = "";
 		img->sym[img->nsym++].addr = base + 8ull * L.codewords + L.ctoroff - 1;
 	}
 	if (L.nhost)

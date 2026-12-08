@@ -171,7 +171,11 @@ static const char *image_file;
  * entries, the number of code words, the place in the file of the symbol
  * table and its number of entries), then the words, then the symbol table,
  * which is not loaded: for each name that is not static its value, its
- * flags (bit 0 a function), its length and its bytes to a multiple of 8.
+ * flags (bit 0 a function), its length, its signature's length (a
+ * function's in the host table's letters, 0 for none), then its bytes and
+ * the signature's, each to a multiple of 8. With --native and no
+ * __xcc_start the entry is 0: an image the host enters through its
+ * functions (an ahead-of-time object's thunks).
  * Flags bit 0 (--native): the native memory mode of an ahead-of-time image,
  * C's own, not the bitcode's (mod 2^32), which the machine refuses it for;
  * 0 unless asked */
@@ -195,8 +199,9 @@ write_exe(const struct cc_image *img)
 	for (i = 0; i < img->nsym; i++)
 		if (img->sym[i].func && strcmp(img->sym[i].name, "__xcc_start") == 0)
 			head[2] = img->sym[i].addr;
-	if (head[2] == 0) {
-		fprintf(stderr, "xcc: --exe needs the start __xcc_start (tools/xcc/libc/start.c) among the files\n");
+	if (head[2] == 0 && !native_memory) {
+		fprintf(stderr, "xcc: --exe needs the start __xcc_start (tools/xcc/libc/start.c) among the files, or "
+		    "--native for an image the host enters through its functions\n");
 		return 0;
 	}
 	fp = fopen(exe_file, "wb");
@@ -208,13 +213,16 @@ write_exe(const struct cc_image *img)
 		for (k = 0; ok && k < 8; k++)
 			ok = putc((int)(img->word[i] >> (8 * k) & 0xFF), fp) != EOF;
 	for (i = 0; ok && i < img->nsym; i++) {
-		uint64_t w[3] = {img->sym[i].addr, img->sym[i].func ? 1u : 0u, strlen(img->sym[i].name)};
+		uint64_t w[4] = {img->sym[i].addr, img->sym[i].func ? 1u : 0u, strlen(img->sym[i].name),
+		    strlen(img->sym[i].sig)};
 		size_t j;
 
-		for (j = 0; ok && j < 24; j++)
+		for (j = 0; ok && j < 32; j++)
 			ok = putc((int)(w[j / 8] >> (8 * (j % 8)) & 0xFF), fp) != EOF;
 		for (j = 0; ok && j < (w[2] + 7) / 8 * 8; j++)
 			ok = putc(j < w[2] ? (unsigned char)img->sym[i].name[j] : 0, fp) != EOF;
+		for (j = 0; ok && j < (w[3] + 7) / 8 * 8; j++)
+			ok = putc(j < w[3] ? (unsigned char)img->sym[i].sig[j] : 0, fp) != EOF;
 	}
 	if (fp == NULL || fclose(fp) == EOF || !ok) {
 		fprintf(stderr, "xcc: cannot write %s\n", exe_file);
