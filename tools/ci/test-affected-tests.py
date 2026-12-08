@@ -254,6 +254,24 @@ with tempfile.TemporaryDirectory() as tmp:
     case('tool folder registered here', tool('--build', build, 'HEAD~1..HEAD'),
          has=['read only by the 2 tests that read the whole tree: tools/faketool/notes.txt: no other test of this tree '
               'reads it, nor its configure step'], hasnot=['another configuration', 't_tool:'])
+    # a CONFIGURE_DEPENDS glob: ninja re-checks it on every run and its dry run always re-runs CMake; the tree is
+    # taken while its globs and the files its configure step read are as they were
+    lists_glob = lists.replace('include(tests.cmake)', 'file(GLOB sdms CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/sdm/*.sdm)'
+                                                       '\ninclude(tests.cmake)')
+    commit(repo, 'glob', CMakeLists_dot_txt=lists_glob, sdm__a_dot_sdm='a\n')
+    configure(repo, build)
+    case('glob tree taken', tool('--build', build, 'HEAD~1..HEAD'),
+         has=['configure: CMakeLists.txt changed', 'reached: '], hasnot=['needs its configure step again'])
+    write(repo, 'sdm/b.sdm', 'b\n')
+    case('glob changed', tool('--build', build, 'HEAD~1..HEAD'), rc=2,
+         has=['needs its configure step again (a CONFIGURE_DEPENDS glob changed: +$S/sdm/b.sdm)'])
+    os.remove(os.path.join(repo, 'sdm', 'b.sdm'))
+    commit(repo, 'tests', tests_dot_cmake=tests + '# a comment\n')
+    case('glob tree, a CMake file after it', tool('--build', build, 'HEAD~1..HEAD'), rc=2,
+         has=["needs its configure step again (tests.cmake changed after it ("])
+    configure(repo, build)
+    case('glob tree configured again', tool('--build', build, 'HEAD~1..HEAD'),
+         has=['comments only: tests.cmake'], hasnot=['needs its configure step again'])
     sh('git', '-C', repo, 'worktree', 'remove', '--force', os.path.join(build, 'affected-base', 'src'))
 
 print('OK' if bad == 0 else '%d failed' % bad)

@@ -28,7 +28,7 @@ configure step does not read is said, with the tests that run its folder's targe
 Prints the ctest command, each test with the changed files that reach it, how many tests reach none, and each
 changed file that reaches no test, with why. Exit 0; 1 when git, cmake, ctest or ninja fails (its words); 2 on
 an argument refused (named, with the value given and the one in effect)."""
-import argparse, hashlib, importlib.util, json, os, re, subprocess, sys, time
+import argparse, hashlib, importlib.util, json, os, re, subprocess, sys, tempfile, time
 
 sys.dont_write_bytecode = True  # the source tree stays as it is
 _spec = importlib.util.spec_from_file_location(
@@ -202,9 +202,63 @@ class Reads:
         # -n: a tool run keeps the logs of a build that may be running in the tree as they are
         return run([self.ninja_exe, '-n', '-C', self.build] + list(args))
 
-    def configured(self):
-        """is the tree's configure step as new as the files it read (ninja's own answer, nothing run)"""
-        return 'no work to do' in self.ninja('build.ninja')
+    def stale(self):
+        """why the tree's configure step is older than what it read, or None: ninja's own answer, nothing run.
+        A tree with a CONFIGURE_DEPENDS glob re-checks its globs on every run, so its dry run always says it would
+        re-run CMake: there the files the configure step read are held to build.ninja's time here, and the globs
+        are run again apart, the stamp file they touch on a change left alone"""
+        out = self.ninja('build.ninja')
+        if 'no work to do' in out:
+            return None
+        steps = {re.sub(r'^\[\d+/\d+\]\s*', '', x).strip() for x in out.splitlines() if re.match(r'^\[\d+/\d+\]', x)}
+        _, newest = self.configure_inputs()
+        when = time.strftime('%H:%M:%S', time.localtime(newest[0])) if newest[1] else 'no time'
+        plain = 'ninja would re-run CMake; the newest file it read is %s, from %s' % (newest[1], when)
+        if 'Re-checking globbed directories...' not in steps or steps - {'Re-checking globbed directories...',
+                                                                         'Re-running CMake...'}:
+            return plain
+        built = os.path.getmtime(os.path.join(self.build, 'build.ninja'))
+        for line in self.ninja('-t', 'query', 'build.ninja').splitlines()[1:]:
+            p = line.strip()
+            if p == 'outputs:':
+                break
+            p = p.lstrip('|').strip()
+            if not p or p.startswith('input:'):
+                continue
+            q = p if os.path.isabs(p) else os.path.join(self.build, p)
+            if os.path.isfile(q) and os.path.getmtime(q) > built:
+                return '%s changed after it (%s against build.ninja\'s %s)' % (
+                    self.tree.rel(q) or os.path.relpath(q, self.build),
+                    time.strftime('%H:%M:%S', time.localtime(os.path.getmtime(q))),
+                    time.strftime('%H:%M:%S', time.localtime(built)))
+        return self._globs_changed()
+
+    def _globs_changed(self):
+        """CMake's own glob check (CMakeFiles/VerifyGlobs.cmake) run apart, with the touch of its stamp turned into
+        an error: what it added or removed, or None"""
+        path = os.path.join(self.build, 'CMakeFiles', 'VerifyGlobs.cmake')
+        text = open(path, encoding='utf-8', errors='replace').read() if os.path.isfile(path) else ''
+        check, n = re.subn(r'file\(TOUCH_NOCREATE "[^"]*"\)', 'message(FATAL_ERROR "affected-tests: a glob changed")',
+                           text)
+        if not n:
+            return ('ninja re-checks its globs on every run, and %s has no touch of its stamp this script can turn '
+                    'into an answer' % path)
+        cmake = self.cache.get('CMAKE_COMMAND', ('', 'cmake'))[1]
+        fd, tmp = tempfile.mkstemp(suffix='.cmake')
+        try:
+            with os.fdopen(fd, 'w') as f:
+                f.write(check)
+            r = subprocess.run([cmake, '-P', tmp], capture_output=True, text=True)
+        finally:
+            os.remove(tmp)
+        said = r.stdout + r.stderr
+        if r.returncode == 0:
+            return None
+        if 'GLOB mismatch' not in said:
+            raise Failed('%s -P (a copy of %s) failed (%d): %s' % (cmake, path, r.returncode, said.strip()[-400:]))
+        moved = [x.strip() for x in said.splitlines() if re.match(r'^\s+[+-]/', x)]
+        return 'a CONFIGURE_DEPENDS glob changed: %s' % (' '.join(self.tree.norm(m) for m in moved[:6]) +
+                                                          (' ...' if len(moved) > 6 else '') or 'its list differs')
 
     def configure_inputs(self):
         """the files the configure step read, as source paths, and the newest one's (mtime, path)"""
@@ -580,7 +634,7 @@ def make_base(head, rng, declared):
     stamp = os.path.join(build, 'affected-base.key')
     fresh = not (os.path.isfile(stamp) and open(stamp).read().strip() == key)
     if not fresh:
-        fresh = not Reads(build).configured()
+        fresh = Reads(build).stale() is not None
     if fresh:
         gen = head.cache.get('CMAKE_GENERATOR', ('', 'Ninja'))[1]
         cmake = head.cache.get('CMAKE_COMMAND', ('', 'cmake'))[1]
@@ -700,11 +754,10 @@ def answer(a):
         raise Refused('%s is configured from %s, whose HEAD is %s; the range ends at %s (%s): configure a tree of '
                       'it, or give the range that ends at %s' % (a.build, head.src, at[:12], rng.b[:12], rng.b_name,
                                                                  at[:12]))
-    configure, newest = head.configure_inputs()
-    if not head.configured():
-        raise Refused('%s needs its configure step again (ninja would re-run CMake; the newest file it read is %s, '
-                      'from %s): run cmake on it first' % (a.build, newest[1],
-                                                            time.strftime('%H:%M:%S', time.localtime(newest[0]))))
+    configure, _ = head.configure_inputs()
+    why = head.stale()
+    if why:
+        raise Refused('%s needs its configure step again (%s): run cmake on it first' % (a.build, why))
     head.load()
     names = sorted(head.tests)
     reach = {n: [] for n in names}  # test -> [changed files it reads]

@@ -286,7 +286,8 @@ Tests that fail for an open issue are left out by name (`KNOWN_FAILURES` in the 
 so that a change runs those and not the whole suite. RANGE is `A..B` or `A...B` (what B changed since its merge
 base with A), or `B` alone (since its merge base with `origin/main`); DIR is a tree configured from B. A tree
 whose source is at another commit, or whose configure step is older than a file it read (ninja would run CMake
-again), is refused, with both values. A test reaches a changed file when it reads it:
+again; in a tree with a `CONFIGURE_DEPENDS` glob, which ninja re-checks on every run, the files' times and CMake's
+own glob check, run apart, decide), is refused, with both values. A test reaches a changed file when it reads it:
 
 * a file or folder its command line names (and its `ENVIRONMENT` and `WORKING_DIRECTORY`): its golden file,
   its Lisp files (ctil loads only the files it is given), a `cmake -P` script and what that script includes or
