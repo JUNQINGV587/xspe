@@ -413,21 +413,28 @@
     "for each instruction of the MIPS model GUEST with one GPR result:
      (name variants traps), VARIANTS ((cost guards writes assume) ...) of
      host KEY's tiles, then the r0 one where it writes nothing there (nil
-     when there is none); kept (MIPS-REC-KEPT)"
+     when there is none); the instructions searched in WORKER-COUNT workers at once (WORKER-MAP), kept
+     (MIPS-REC-KEPT)"
     (mips-rec-kept
      "variants" key guest
      (lambda ()
-       (let ((out nil))
-         (dolist (insn (isa-insn-list guest) (nreverse out))
-           (with-mips-rec-leaves (key insn)
-             (multiple-value-bind (writes v traps) (mips-rec-writes key insn)
-               (declare (ignore v))
-               (when writes
-                 (let ((noop (and (null traps) (mips-r0-noop insn (mips-guest-raw insn)))))
-                   (push (list (insn-name insn)
-                               (append (mips-rec-search key insn writes (if traps :all :safe)) (and noop (list noop)))
-                               traps)
-                         out))))))))))
+       (let ((host (isel-host key)))
+         (when (> (worker-count) 1)
+           (with-isel-host (host) (funcall (host-entry host :tiles)))) ; the tiles made once before the workers start
+         (remove nil
+                 (worker-map (lambda (insn)
+                               (with-mips-rec-leaves (key insn)
+                                 (multiple-value-bind (writes v traps) (mips-rec-writes key insn)
+                                   (declare (ignore v))
+                                   (when writes
+                                     (let ((noop (and (null traps) (mips-r0-noop insn (mips-guest-raw insn)))))
+                                       (list (insn-name insn)
+                                             (append (mips-rec-search key insn writes (if traps :all :safe))
+                                                     (and noop (list noop)))
+                                             traps))))))
+                             (isa-insn-list guest)
+                             :what (format nil "the MIPS ~(~A~) -> ~(~A~) search" (mips-model-key guest) key)
+                             :name #'insn-name))))))
 
   (defun mips-rec-covered-p (row)
     "does ROW (MIPS-REC-VARIANTS) have a cover of the tiles, not the r0 variant alone?"
