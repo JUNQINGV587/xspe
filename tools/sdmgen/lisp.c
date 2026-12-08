@@ -3530,6 +3530,17 @@ const char* sd_semantics(Form* f, Buf* out, Buf* attrs) {
         }
     if (any) {
         buf_str(out, ")");
+        /* a temporary wider than 64 bits at its width: ctil grows a local's type with each assignment and,
+           past a few, freezes it at its storage class (a loop counter's), so TEMP built by DPBs of 16 bits
+           at a time froze at 64 and the DPB at bit 64 trapped at run time */
+        any = 0;
+        for (k = 0; k < c->nloc; ++k)
+            if (c->loc[k].declared && c->loc[k].k == K_BITS && c->loc[k].w > 64) {
+                if (!any) buf_str(out, "\n    (declare");
+                buf_fmt(out, " (type (unsigned-byte %d) %s)", c->loc[k].w, c->loc[k].lisp);
+                any = 1;
+            }
+        if (any) buf_str(out, ")");
         buf_str(out, body.s ? body.s : "");
         buf_str(out, ")");
     } else if (body.s) {

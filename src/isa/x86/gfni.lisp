@@ -17,6 +17,9 @@
                                        ,(xor-tree (subseq terms mid)))))))
                `(defx86 ,name ,opcode ,operands ,@options
                   (let ((tx ,x) (tm ,mat) (ti ,imm) (out 0) (xb 0) (p 0) (res 0))
+                    ;; OUT at its width: a local's type, grown at each of its sixteen DPBs, would freeze
+                    ;; at 64 bits (ctil's loop-counter widening) and the seventeenth trap
+                    (declare (type (unsigned-byte 128) out))
                     ,@(loop for b below 16
                             for q = (floor b 8)
                             for xoff = (* 8 b)

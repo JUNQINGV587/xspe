@@ -1988,6 +1988,7 @@
   ((dest :rm mem 128 :rw :mem 128))
   (:asm "CMPXCHG16B m128") (:page "CMPXCHG8B/CMPXCHG16B") (:opsize 64)
   (let ((temp128 0))
+    (declare (type (unsigned-byte 128) temp128))
     (setq temp128 dest)
     (if (= (logior (ash rdx 64) rax) temp128)
         (progn
