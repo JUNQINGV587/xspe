@@ -10,7 +10,9 @@
   ;; 1. widths with no path: a bit field, a sum of one, a count of leading zeros, a choice, a
   ;; shift down by a count that is never negative; a difference that may be negative has none
   (dolist (x (list e `(+ ,e 896) `(- 897 ,e) '(clz 64 (bit-field s 0 23)) '(- (clz 64 (bit-field s 0 23)) 11)
-                   `(if (= ,e 0) 0 2047) `(ash (bit-field d 0 52) (- (wrap 5 n))) '(fsign :f64 d)))
+                   `(if (= ,e 0) 0 2047) `(ash (bit-field d 0 52) (- (wrap 5 n))) '(fsign :f64 d)
+                   ;; a flush of a denormal is as wide as its operand: of a known one, and of one of no width
+                   '(fdaz :f64 (wrap 64 d)) '(fftz :f32 (wrap 32 d)) '(fdaz :f64 d)))
     (format t "width of ~(~S~): ~S, range ~S~%" x (uwidth x) (multiple-value-list (const-range x))))
   ;; 2. what a test says of what it compares, true and false, through and/or as symexec writes them
   (dolist (c (list (list `(> ,e 896) nil) (list `(> (- 897 ,e) 24) nil) (list `(< ,e 255) t) (list `(= ,e 0) t)

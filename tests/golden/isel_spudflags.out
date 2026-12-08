@@ -1,3 +1,6 @@
 a denormal operand: (cc test.r/m64.r64 cmovbe.r64.r/m64), 7 forms
+an overflow of flushed operands: (cc cmp.r/m64.r64 cmove.r64.r/m64), 16 forms
 an invalid operation: (cc cmp.r/m64.r64 cmova.r64.r/m64), 18 forms
+an invalid conversion to a single: (cc cmp.r/m64.r64 cmova.r64.r/m64), 9 forms
+a flushed constant in a lane's body, lifted out of it: nil
 [exit 0]

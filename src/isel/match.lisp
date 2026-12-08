@@ -391,6 +391,8 @@
                                   fneg fabs fdefault-nan fapprox fmin fmax fexp2 flog2 fsin fcos))
                 (member (second x) '(:f32 :f64)))
            (if (eq (second x) :f64) 64 32))
+          ;; a flush of a denormal is its operand, or that operand with the bits below the sign cleared
+          ((and (member (car x) '(fdaz fftz)) (= (length x) 3)) (uwidth (third x)))
           ((eq (car x) 'logand)
            (let ((ws (remove nil (mapcar #'uwidth (cdr x))))) (and ws (reduce #'min ws))))
           ((member (car x) '(logior logxor))

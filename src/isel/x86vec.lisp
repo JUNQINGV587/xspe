@@ -1951,7 +1951,9 @@
                    (or (equal x y) (and (consp x) (not (eq (car x) 'quote)) (some (lambda (e) (holds-p e y)) (cdr x)))))
                  (walk (x)
                    (cond ((or (atom x) (eq (car x) 'quote)) x)
-                         ((and (not (mentions-p x params)) (not (static-p x))
+                         ;; a value that reads nothing (a constant a float form writes, whose format keyword
+                         ;; STATIC-P does not count) is no scalar of the registers: it stays in the lanes
+                         ((and (not (mentions-p x params)) (not (static-p x)) (free-symbols-p x)
                                (not (mentions-p x *x86-whole-leaves*))
                                (let ((u (uwidth x))) (and u (<= u w))))
                           (or (cdr (assoc x lifted :test #'equal))
