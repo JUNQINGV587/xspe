@@ -295,3 +295,56 @@ uint32_t crc32(const void *data, size_t n)
         c = tab[(c ^ p[i]) & 0xFF] ^ (c >> 8);
     return c ^ 0xFFFFFFFFu;
 }
+
+/* GHASH's multiplication in GF(2^128) ([SP800-38D] algorithm 1: bits numbered from the first byte's top bit, R =
+   E1h followed by zeros) */
+static void gf128_mul(uint8_t x[16], const uint8_t h[16])
+{
+    uint8_t z[16] = {0}, v[16];
+    memcpy(v, h, 16);
+    for (int i = 0; i < 128; i++) {
+        if (x[i / 8] >> (7 - i % 8) & 1)
+            for (int j = 0; j < 16; j++)
+                z[j] ^= v[j];
+        int lsb = v[15] & 1;
+        for (int j = 15; j > 0; j--)
+            v[j] = (uint8_t)(v[j] >> 1 | v[j - 1] << 7);
+        v[0] >>= 1;
+        if (lsb)
+            v[0] ^= 0xE1;
+    }
+    memcpy(x, z, 16);
+}
+
+/* X = GHASH over N bytes of P, zero-padded to blocks */
+static void ghash_blocks(uint8_t x[16], const uint8_t h[16], const uint8_t *p, size_t n)
+{
+    for (size_t off = 0; off < n; off += 16) {
+        for (size_t i = 0; i < 16 && off + i < n; i++)
+            x[i] ^= p[off + i];
+        gf128_mul(x, h);
+    }
+}
+
+static void ghash_lengths(uint8_t x[16], const uint8_t h[16], uint64_t abits, uint64_t cbits)
+{
+    uint8_t l[16];
+    for (int i = 0; i < 8; i++) {
+        l[7 - i] = (uint8_t)(abits >> (8 * i));
+        l[15 - i] = (uint8_t)(cbits >> (8 * i));
+    }
+    ghash_blocks(x, h, l, 16);
+}
+
+void aes128_gmac(const aes128 *a, const uint8_t iv[16], const void *aad, size_t n, uint8_t tag[16])
+{
+    uint8_t h[16] = {0}, j0[16] = {0}, s[16] = {0};
+    aes128_enc(a, h);
+    ghash_blocks(j0, h, iv, 16); /* an IV of 16 bytes: J0 = GHASH(IV, 0^64 || [128]64) */
+    ghash_lengths(j0, h, 0, 128);
+    ghash_blocks(s, h, aad, n);
+    ghash_lengths(s, h, 8 * (uint64_t)n, 0);
+    aes128_enc(a, j0);
+    for (int i = 0; i < 16; i++)
+        tag[i] = s[i] ^ j0[i];
+}
