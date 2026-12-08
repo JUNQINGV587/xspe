@@ -232,7 +232,11 @@ the caller extends it: `b` and `B` a signed and unsigned byte, `h` and `H`
 two bytes, `w` and `W` four (`int host_put(const char *, int)` is `w:ii`). An ahead-of-time object calls the function by the SysV
 convention from it. A function called with two signatures is refused by name,
 with both; so are a variable argument list, more than 8 arguments, and a
-struct in or out. The machine of `src/sys/cbc` calls no host function: it
+struct in or out. An object that no file defines is the host's too: its entry's
+signature is `*` and its third word its address, which an ahead-of-time
+object's link fills; the code reads the address there. A thread-local one is
+refused by name (each host thread has its own), and so is a static object's
+initialiser that takes one's address. The machine of `src/sys/cbc` calls no host function: it
 refuses an image with a host table. Without `--native` such a call is refused
 as a name no file defines.
 
