@@ -75,13 +75,17 @@ bytes each, little-endian, and the Lisp file names it (a large program:
 of the first word (`0x10000`). The image is the code, then the data.
 
 `xcc --exe OUT FILE.c...` writes a program for the C bitcode's machine
-(`src/sys/cbc`, `kit [options] OUT [-- ARGS]`): eleven 64-bit little-endian
-words, the magic `CBCEXE03`, the base, the entry, the number of words, the
+(`src/sys/cbc`, `kit [options] OUT [-- ARGS]`): fourteen 64-bit little-endian
+words, the magic `CBCEXE04`, the base, the entry, the number of words, the
 flags (bit 0, `--native`: the native memory mode of an ahead-of-time image,
 C's own, not the bitcode's; 0 unless asked), the size of the TLS block and
 the address and size of its initial values (below), the bytes after the words
-that start as zeros, the host table's address and its number of entries (0 and
-0 so far), then the words. An object with static storage that nothing
+that start as zeros, the host table's address and its number of entries
+(`--native`, "Calls of the host"), the number of code words, the place in the
+file of the symbol table and its number of entries, then the words, then the
+symbol table, which is not loaded: for each name that is not static its
+value, its flags (bit 0 a function), its length and its bytes to a multiple
+of 8 (what an ahead-of-time object exports). An object with static storage that nothing
 initialises has its place in those zeroed bytes, from a 64-byte boundary after
 the words: the image holds their size, not their zeros (an object aligned to
 more than 64 bytes there is refused). The entry is `__xcc_start` (`libc/start.c`, which calls
