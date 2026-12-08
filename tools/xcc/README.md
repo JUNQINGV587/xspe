@@ -236,6 +236,23 @@ struct in or out. The machine of `src/sys/cbc` calls no host function: it
 refuses an image with a host table. Without `--native` such a call is refused
 as a name no file defines.
 
+## Ahead of time
+
+`tools/cbcaot` (built with `-DXSPE_BUILD_XCC=ON`, on x86-64 with the unix
+resolute) runs an `--native --exe` image as a binary of its own: `cbcaot
+IMAGE > OBJECT` translates every block of the image with the recompiler's
+cbc pair (`src/rec/aot.lisp`) into an ELF object, and the object links with
+the runtime, `libcbcaot_rt.a`, by the system's C compiler (`cc OBJECT
+libcbcaot_rt.a -lm -pthread`). A block starts at the entry, at each function
+the symbol table names, at each direct branch's or call's target and return,
+and at each address of a code word that a `li` or a data word holds; the
+runtime interprets one instruction where no block starts. The image's words
+are mapped at their base, an address being the host's own (the native
+memory mode); the stack, the TLS block and the pages `map` gives come from
+the host. The instructions without a plan (division, the floating ones, sys)
+call the interpreter's step; an `hcall` calls its host function by SysV.
+`xcc_<name>_aot` runs each test program this way.
+
 ## Not done
 
 - Each item that the lowering refuses. Liveness is by position in the text,

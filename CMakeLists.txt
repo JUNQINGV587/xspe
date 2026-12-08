@@ -141,6 +141,8 @@ endif()
 option(XSPE_BUILD_XCC "build tools/xcc, the C compiler to the C bitcode of src/isa/cbc" OFF)
 if(XSPE_BUILD_XCC)
     add_subdirectory(tools/xcc)
+    # a C bitcode program ahead of time (tools/cbcaot), with xcc's images
+    add_subdirectory(tools/cbcaot)
 endif()
 # the price of Vulkan commands on this machine's GPU (tools/vkcost/README.md): not built by default
 option(XSPE_BUILD_VKCOST "build tools/vkcost, the Vulkan command cost harness" OFF)

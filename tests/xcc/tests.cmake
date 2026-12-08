@@ -122,6 +122,27 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
                     -DEXPECTED=${XSPE_GOLDEN_DIR}/xcc_${name}.out -P ${cc_t}/kit.cmake)
             set_tests_properties(xcc_${name}_kit PROPERTIES LABELS golden TIMEOUT 600)
         endif()
+        # ahead of time (tools/cbcaot): the kit's program made with --native, its blocks an object that
+        # links with the runtime, run as a binary of its own
+        if(cc_kit AND TARGET cbcaot)
+            set(cc_aot_lib ${cc_lib})
+            foreach(f start.c stdio.c sys.c malloc.c string.c ctype.c stdlib.c)
+                list(APPEND cc_aot_lib ${PROJECT_SOURCE_DIR}/tools/xcc/libc/${f})
+            endforeach()
+            list(REMOVE_DUPLICATES cc_aot_lib)
+            set(cc_aot ${CMAKE_CURRENT_BINARY_DIR}/xcc_${name}_aot.exe)
+            add_custom_command(OUTPUT ${cc_aot}
+                COMMAND xcc --native --exe ${cc_aot} ${cc_t}/driver.c ${cc_srcs} ${cc_aot_lib}
+                DEPENDS xcc ${cc_t}/driver.c ${cc_srcs} ${cc_aot_lib}
+                COMMENT "xcc: tests/xcc ${ARGN} with driver.c as a native program for cbcaot"
+                VERBATIM)
+            list(APPEND cc_images ${cc_aot})
+            add_test(NAME xcc_${name}_aot
+                COMMAND ${CMAKE_COMMAND} -DCBCAOT=$<TARGET_FILE:cbcaot> -DRT=$<TARGET_FILE:cbcaot_rt>
+                    -DCC=${CMAKE_C_COMPILER} -DIMAGE=${cc_aot} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_${name}_aot
+                    -DEXPECTED=${XSPE_GOLDEN_DIR}/xcc_${name}.out -P ${cc_t}/aot.cmake)
+            set_tests_properties(xcc_${name}_aot PROPERTIES LABELS golden TIMEOUT 300)
+        endif()
     endmacro()
     xcc_program(agg agg.c)
     xcc_program(flt flt.c)

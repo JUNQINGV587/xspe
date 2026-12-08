@@ -1,0 +1,6 @@
+;; cbcaot's build model (configured by tools/cbcaot/CMakeLists.txt): the native memory mode, so that the
+;; plans are the wide space's (src/isa/cbc/state.lisp), and the generated code's prefix, which the
+;; runtime's entries take (aot.lisp)
+(in-package :core)
+
+(defmodel build :family build :role :build :features (:cbc-native) :prefix "@XSPE_PREFIX@")
