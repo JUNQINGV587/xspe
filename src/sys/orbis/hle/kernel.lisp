@@ -18,6 +18,8 @@
 (in-package :sys.orbis)
 
 (defconstant +hle-data+ (+ +kdata-base+ #x30000))   ; the threads' blocks (thread.lisp)
+(defconstant +fd-paths+ (+ +kdata-base+ #x20000))   ; a directory descriptor's host path, +fd-path-max+ bytes each
+(defconstant +fd-path-max+ 512)
 (defconstant +max-fds+ 64)
 (defconstant +fd-first+ 3)
 
@@ -113,8 +115,9 @@
 ;;; ("/savedata0" .. "/savedata15": savedata.lisp mounts them; "/data", always there) is a directory
 ;;; of the platform's file system on the host (the host-fs functions, below KIT_FS_ROOT, as the PS3's
 ;;; lv2 uses them), read and written in place. A descriptor keeps its kind, its host handle (+1, 0 when free), its
-;;; position and (an /app0 file's) size. Flags and errno values FreeBSD's (sys/fcntl.h,
-;;; sys/errno.h).
+;;; position and (an /app0 file's) size. A directory of a writable mount opened with no write flag is
+;;; a descriptor of its own (+fd-dirent+), its host path kept at +fd-paths+ for getdents, its position
+;;; the next entry. Flags and errno values FreeBSD's (sys/fcntl.h, sys/errno.h).
 
 ;; the platform's guest file system (unix: below KIT_FS_ROOT; the PS3's src/sys/ps3/lv2/hosts.lisp
 ;; and fsdir.lisp declare them with their reference implementations, declared again here)
@@ -138,6 +141,7 @@
 (defparameter *fd-kind* (make-array 64 :element-type 'u64 :initial-element 0))
 (defconstant +fd-app+ 0)
 (defconstant +fd-fs+ 1)
+(defconstant +fd-dirent+ 3)              ; a directory of a writable mount (getdents)
 (defconstant +fd-sock+ 2)                ; a socket (net.lisp): the network state's id + 1
 
 ;; the writable mounts: "/savedataN" is the host-fs directory kept at *mount-path* + 256 N (its
@@ -241,11 +245,19 @@
               (h (host-fs-open p *app-path-len* (wrap 32 hf))))
          (say 2 "kernel: open " (text (wrap 32 path) (cstr-len (wrap 32 path) 1024)) " flags " (hex flags 1)
               " -> " (dec h))
-         (if (< h 0)
-             (setq r (fs-errno h))
-             (progn (setf (aref *fd-host* fd) (+ h 1) (aref *fd-pos* fd) 0 (aref *fd-size* fd) 0
-                          (aref *fd-kind* fd) +fd-fs+)
-                    (setq r fd)))))
+         (cond ((and (= h +host-fs-isdir+) (= (logand flags 3) 0))
+                ;; a directory, to list: its host path kept, its position the next entry
+                (if (> *app-path-len* +fd-path-max+)
+                    (setq r -63)                                    ; ENAMETOOLONG
+                    (let ((at (+ +fd-paths+ (* fd +fd-path-max+))))
+                      (dotimes (i *app-path-len*) (mem-write 8 (+ at i) (mem-read 8 (+ p i))))
+                      (setf (aref *fd-host* fd) 1 (aref *fd-pos* fd) 0 (aref *fd-size* fd) *app-path-len*
+                            (aref *fd-kind* fd) +fd-dirent+)
+                      (setq r fd))))
+               ((< h 0) (setq r (fs-errno h)))
+               (t (setf (aref *fd-host* fd) (+ h 1) (aref *fd-pos* fd) 0 (aref *fd-size* fd) 0
+                        (aref *fd-kind* fd) +fd-fs+)
+                  (setq r fd)))))
       (t
        (let* ((p (app-path path)) (h (host-file-open p *app-path-len*)))
          (say 2 "kernel: open " (text (wrap 32 path) (cstr-len (wrap 32 path) 1024)) " -> " (dec h))
@@ -261,13 +273,16 @@
 
 (defun fd-size (fd)
   (declare (type u64 fd))
-  (if (= (aref *fd-kind* fd) +fd-fs+) (max 0 (host-fs-size (fd-h fd))) (aref *fd-size* fd)))
+  (cond ((= (aref *fd-kind* fd) +fd-fs+) (max 0 (host-fs-size (fd-h fd))))
+        ((= (aref *fd-kind* fd) +fd-dirent+) 512)  ; a directory's size as UFS gives its first block
+        (t (aref *fd-size* fd))))
 
 (defun fd-dir (fd)
-  "1 when FD is an /app0 directory (reading it fails), 2 when it is a socket, else 0"
+  "1 when FD is a directory (an /app0 one, whose reading fails, or a mount's), 2 when it is a socket, else 0"
   (declare (type u64 fd))
   (let* ((top *stage-top*) (b (stage-alloc 16))
          (r (cond ((= (aref *fd-kind* fd) +fd-sock+) 2)
+                  ((= (aref *fd-kind* fd) +fd-dirent+) 1)
                   ((and (= (aref *fd-kind* fd) +fd-app+) (< (host-file-read (fd-h fd) 0 (wrap 32 b) 1) 0)) 1)
                   (t 0))))
     (setq *stage-top* top)
@@ -293,6 +308,7 @@
   (declare (type u64 fd))
   (if (fd-ok fd)
       (progn (cond ((= (aref *fd-kind* fd) +fd-fs+) (host-fs-close (fd-h fd)))
+                   ((= (aref *fd-kind* fd) +fd-dirent+))
                    ((= (aref *fd-kind* fd) +fd-sock+) (net-close (fd-h fd)) (onet-woken))
                    (t (host-file-close (fd-h fd))))
              (setf (aref *fd-host* fd) 0)
@@ -302,11 +318,50 @@
 (defun fd-read-at (fd buf n)
   "read N bytes into BUF at FD's position, which moves -> the bytes read, or a kernel error"
   (declare (type u64 fd buf n))
-  (if (fd-ok fd)
-      (let ((r (if (= (aref *fd-kind* fd) +fd-sock+) (sock-read fd buf n) (file-read fd buf n (aref *fd-pos* fd)))))
-        (setf (aref *fd-pos* fd) (+ (aref *fd-pos* fd) r))
-        r)
-      (kerr -9)))
+  (cond ((not (fd-ok fd)) (kerr -9))
+        ((= (aref *fd-kind* fd) +fd-dirent+) (kerr -21))           ; EISDIR: getdents lists it
+        (t (let ((r (if (= (aref *fd-kind* fd) +fd-sock+) (sock-read fd buf n) (file-read fd buf n (aref *fd-pos* fd)))))
+             (setf (aref *fd-pos* fd) (+ (aref *fd-pos* fd) r))
+             r))))
+
+(defun fd-getdents (fd buf n)
+  "getdents(2): FD's next entries, from its position, as FreeBSD 9's records (d_fileno u32, d_reclen u16,
+   d_type u8: 4 a directory, 8 a file; d_namlen u8; the name, a NUL, zeros to a multiple of 4) in the N
+   bytes at BUF, \".\" and \"..\" first, then the host directory's entries by name -> the bytes written, 0
+   past the last, or a kernel error: EBADF for no descriptor, EINVAL for one that is no directory or a
+   buffer too small for the next record"
+  (declare (type u64 fd buf n))
+  (if (not (fd-ok fd))
+      (kerr -9)
+      (if (/= (aref *fd-kind* fd) +fd-dirent+)
+          (kerr -22)
+          (let* ((top *stage-top*) (name (stage-alloc 256)) (path (+ +fd-paths+ (* fd +fd-path-max+)))
+                 (used 0) (more 1) (full 0))
+            (declare (type u64 used more full))
+            (loop while (and (= more 1) (= full 0))
+                  do (let* ((i (aref *fd-pos* fd))
+                            (e (cond ((< i 2)
+                                      (mem-write 8 name 46) (mem-write 8 (+ name 1) 46)
+                                      (+ i 1 +host-fs-dirent-dir+))
+                                     (t (host-fs-dirent (wrap 32 path) (wrap 32 (aref *fd-size* fd)) (wrap 32 (- i 2))
+                                                        (wrap 32 name) 255)))))
+                       (declare (type (signed-byte 64) e))
+                       (if (< e 0)
+                           (setq more 0)
+                           (let* ((k (logand e #xFFFF)) (rec (logand (+ 8 k 1 3) (lognot 3))) (at (+ buf used)))
+                             (if (> (+ used rec) n)
+                                 (setq full 1)
+                                 (progn
+                                   (guest-zero (wrap 32 at) (wrap 32 rec))
+                                   (mem-write 32 at (+ i 1) :le)
+                                   (mem-write 16 (+ at 4) rec :le)
+                                   (mem-write 8 (+ at 6) (if (/= (logand e +host-fs-dirent-dir+) 0) 4 8))
+                                   (mem-write 8 (+ at 7) k)
+                                   (dotimes (j k) (mem-write 8 (+ at 8 j) (mem-read 8 (+ name j))))
+                                   (setq used (+ used rec))
+                                   (setf (aref *fd-pos* fd) (+ i 1))))))))
+            (setq *stage-top* top)
+            (if (and (= used 0) (= full 1)) (kerr -22) used)))))
 
 (defun fd-write (fd buf n)
   "write N bytes of BUF at FD's position (the console on 1 and 2) -> the bytes written, or an error"
