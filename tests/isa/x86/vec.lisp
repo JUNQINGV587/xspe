@@ -235,8 +235,8 @@
   (check "vgf2p8affineqb q1=id ^ 0x63 on 0x53" (ldb (byte 8 64) (xmm 0)) (logxor #x53 #x63))
   (check "vgf2p8affineqb clears upper ymmh" (aref (x86-ymmh *cpu*) 0) 0))
 
-;;; the forms tools/sdmgen/sdm's override pages read (PTEST), each value worked out from the SDM's Operation by
-;;; hand
+;;; the forms tools/sdmgen/sdm's override pages read (PTEST, VTESTPD/VTESTPS), each value worked out from the
+;;; SDM's Operation by hand
 (defun flags-on ()
   "PF, AF, SF and OF set, by an ADD that overflows, so that a form that clears them shows it"
   (setf (aref (x86-gprs *cpu*) 0) #x7FFFFFFFFFFFFFFF (aref (x86-gprs *cpu*) 1) 1)
@@ -260,6 +260,23 @@
 (fresh 0 (ash 1 200) (ash 1 201))
 (x86-run vptest.ymm.ymm/m256 1 2)
 (check "vptest ymm: bits 200 and 201" (zc) '(1 0))
+(fresh 0 (lanes 32 #x80000000) (lanes 32 #x80000000 #x7FFFFFFF))
+(flags-on)
+(x86-run vtestps.xmm.xmm/m128 1 2)
+(check "vtestps xmm: sign bits alone" (zc) '(0 1))
+(check "vtestps clears PF AF SF OF" (pasO) '(0 0 0 0))
+(fresh 0 (lanes 32 0 0 0 0 #x80000000) (lanes 32 0 0 0 0 #x80000000))
+(x86-run vtestps.ymm.ymm/m256 1 2)
+(check "vtestps ymm: the fifth element's sign, bit 159" (zc) '(0 1))
+(fresh 0 (lanes 32 0 0 0 0 0 1) (lanes 32 0 0 0 0 0 1))
+(x86-run vtestps.ymm.ymm/m256 1 2)
+(check "vtestps ymm: bit 160 is no sign bit" (zc) '(1 1))
+(fresh 0 (lanes 64 (ash 1 63) 1) (lanes 64 (ash 1 63) 2))
+(x86-run vtestpd.xmm.xmm/m128 1 2)
+(check "vtestpd xmm" (zc) '(0 1))
+(fresh 0 0 0 0 (lanes 64 1 1 1 (ash 1 63)) (lanes 64 1 1 1 (ash 1 63)))
+(x86-run vtestpd.ymm.ymm/m256 4 5)
+(check "vtestpd ymm: the fourth element's sign" (zc) '(0 1))
 
 (format t "~D checks, ~D failed~%" *checks* *failed*)
 (unless (= *failed* 0) (error "~D x86 vector checks failed" *failed*))
