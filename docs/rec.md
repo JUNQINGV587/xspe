@@ -722,6 +722,18 @@ instructions, cycles and state are the same recompiled and interpreted
 the bus whose effects are declared; until then its block is as long as the
 code between stores and branches.
 
+The blocks link (block.lisp's `rec-links-p`): a block's normal exit calls
+the board (`rec-board-link`) before it goes on through its cell, which
+counts the fetches of the block that ended, as the loop would after it,
+then lets the run go on only when the loop would do nothing before the
+next block (no event or the other CPU's turn due, no interrupt to take, no
+halt, stop or frame whole, no store to code), the cell names a block of
+the CPU's key (its address and set) and that block's first run of native
+instructions starts before the next thing the loop does (`cpu-block-fits`).
+A run that returns counts its last block when it left early. A block
+dropped for a store to its code empties the cells that name it
+(`rec-unlink-dropped`).
+
 The DS's board is the same loop with its own map and clock: its ARM9 runs
 two instructions a cycle (the board's `fetch-cycles` and `fetch-take` count
 instructions there, not fetches), a block holds code from the first mirror

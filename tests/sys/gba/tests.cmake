@@ -35,6 +35,8 @@
 #   each (same.cmake): the same lines, frame hashes and state hash.
 # - gba_rec_lines (the same builds): recdata.s, stores to the word after a function in IWRAM between its calls: one
 #   line of code stored to (the function's own), none for the 60 stores beside it.
+# - gba_rec_links (the same builds): recdata.s's loop goes on from block to block through links, and the store over
+#   the function empties the cells that named its block.
 # Without llvm-mc or llvm-objcopy they are not added.
 include(${PROJECT_SOURCE_DIR}/tests/input.cmake)
 if(XSPE_MACHINE STREQUAL "gba")
@@ -113,4 +115,8 @@ if(XSPE_MACHINE_REC_PAIRS AND NOT XSPE_MACHINE_INTERP)
         --log 1 --peek 0x03000000 ${gba_out}/recdata.gba)
     set_tests_properties(gba_rec_lines PROPERTIES FIXTURES_REQUIRED gba_rom
         PASS_REGULAR_EXPRESSION "code lines stored to with blocks 1,.*peek 03000000 0000003C\npeek 03000004 00000002\npeek 03000008 0000003C\npeek 0300000C 600D600D")
+    add_test(NAME gba_rec_links COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 5
+        --log 1 --peek 0x03000000 ${gba_out}/recdata.gba)
+    set_tests_properties(gba_rec_links PROPERTIES FIXTURES_REQUIRED gba_rom
+        PASS_REGULAR_EXPRESSION "runs that went on through links [1-9][0-9]*, cells emptied for a dropped block [1-9].*peek 03000000 0000003C\npeek 03000004 00000002")
 endif()

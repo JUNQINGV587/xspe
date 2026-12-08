@@ -60,6 +60,11 @@ if(XSPE_MACHINE STREQUAL "nds" AND TARGET ${XSPE_PREFIX})
         set_tests_properties(nds_rec PROPERTIES FIXTURES_REQUIRED nds_card
             PASS_REGULAR_EXPRESSION "peek 02300000 A000001F\npeek 02300004 0000001F\npeek 02300008 00000001\npeek 0230000C 00000002\npeek 02300010 00000001\npeek 02300014 00000003\npeek 02300018 00000001\npeek 0230001C 00000002\npeek 02300020 00000096\npeek 02300024 600D600D")
         if(XSPE_MACHINE_REC_PAIRS AND NOT XSPE_MACHINE_INTERP)
+            # nds_rec_links: rec.nds's ARM9 runs go on from block to block through links
+            add_test(NAME nds_rec_links COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic
+                --frames 10 --log 1 --peek 0x02300000 ${nds_out}/rec.nds)
+            set_tests_properties(nds_rec_links PROPERTIES FIXTURES_REQUIRED nds_card
+                PASS_REGULAR_EXPRESSION "runs that went on through links [1-9][0-9]*,.*peek 02300024 600D600D")
             add_test(NAME nds_rec_same COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>
                 "-DROMS=${nds_out}/arm7.nds;${nds_out}/rec.nds" -DFRAMES=60
                 -P ${PROJECT_SOURCE_DIR}/tests/sys/gba/same.cmake)
