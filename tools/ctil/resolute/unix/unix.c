@@ -2282,6 +2282,12 @@ uint32_t CTIL_N(host_code_run_chain_spu)(uint32_t entry, void *cpu, uint32_t lef
 	return CTIL_N(host_code_run_chain)(entry, cpu, left);
 }
 
+/* the N64 RSP's linked runs (src/rec/n64x86.lisp): its Lisp reference is its own, its chain as any */
+uint32_t CTIL_N(host_code_run_chain_rsp)(uint32_t entry, void *cpu, uint32_t left)
+{
+	return CTIL_N(host_code_run_chain)(entry, cpu, left);
+}
+
 /* of the instructions the last run ran, those its blocks ran natively */
 uint32_t CTIL_N(host_code_chain_native)(void) { return code_chain.native; }
 

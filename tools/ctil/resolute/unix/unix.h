@@ -153,6 +153,7 @@ uint32_t CTIL_N(host_code_last_cell)(void);
 void CTIL_N(host_code_chain_ctx)(uint32_t inst, const uint64_t *stamps);
 void CTIL_N(host_code_link_own)(uint32_t cell, uint32_t entry, uint64_t pc, uint32_t len, uint64_t epoch, uint32_t pages);
 uint32_t CTIL_N(host_code_run_chain_spu)(uint32_t entry, void *cpu, uint32_t left);
+uint32_t CTIL_N(host_code_run_chain_rsp)(uint32_t entry, void *cpu, uint32_t left);
 /* a block of a guest whose memory is the wide space (src/rec/space.lisp, define-rec-wide-space): its membase
  * argument is the wide space's base, not the flat memory's; alone, or with the blocks its exits link to */
 uint32_t CTIL_N(host_code_run_wide)(uint32_t entry, void *cpu);

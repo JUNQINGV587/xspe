@@ -35,7 +35,13 @@
 ;;;; and the block fits in what is left of its budget (sp.lisp,
 ;;;; RSP-RUN-CYCLES: one RCP cycle an instruction), so that it runs the same
 ;;;; instructions in the same cycles as the steps it stands for; else the
-;;;; run steps one.
+;;;; run steps one. Its blocks link (hosts.lisp, the local table's way: a
+;;;; cell per instance, which holds while its target's IMEM pages were not
+;;;; written since it was filled): a block's normal end goes on into the next
+;;;; within what is left of the budget, as RSP-REC-STEPS would run it, since
+;;;; a normal end leaves what it asks: no delay slot, no exception, no write
+;;;; over code (an interpreted instruction that makes one leaves), a block
+;;;; that starts at its pc (the cell's).
 
 (in-package :rec)
 
@@ -232,7 +238,7 @@
   (let ((n 0) (end nil) (at pc))
     (declare (type u32 n at))
     (dotimes (g *rec-gprs-held*) (setf (aref *rec-uses* g) 0))
-    (setq *rec-temps-max* 0 *rec-chain* 0 *rec-step-pos* 0)
+    (setq *rec-temps-max* 0 *rec-chain* 1 *rec-cell-per-inst* 1 *rec-chain-guard* -1 *rec-step-pos* 0)
     (rec-vbegin-block)
     (rsp-rec-block-begin 0)
     (loop
@@ -253,19 +259,22 @@
            (setq at (logand (+ at 4) #xFFC) n (+ n 1))))))
     (rec-choose-hot)
     (rsp-rec-block-begin 0)
-    (let ((entry (rec-emit-prologue)) (mask 0))
-      (declare (type u64 mask))
+    (let ((entry (rec-emit-prologue)) (mask 0) (cell 0))
+      (declare (type u64 mask) (type u32 cell))
       (setq at pc)
       (dotimes (i n)
         (let ((insn (rsp-rec-fetch mem at)))
           (rec-begin-insn)
-          (setq *rec-insn-pc* at *rec-insn-index* i)
+          (setq *rec-insn-pc* at *rec-insn-index* i *rec-native-before* (logcount mask))
           (if (rsp-rec-emit-one at i insn)
               (setq *rsp-rec-native* (+ *rsp-rec-native* 1) mask (logior mask (ash 1 i)))
               (setq *rsp-rec-fallback* (+ *rsp-rec-fallback* 1)))
           (setq at (logand (+ at 4) #xFFC))))
+      ;; a cell per instance (one RSP), its normal end's
+      (setq cell (rec-new-cells +lcode-instances+))
+      (setq *rec-cell-now* cell *rec-native-before* (logcount mask))
       (rec-emit-end at n (rsp-rec-block-end-pc at))
-      (lcode-commit inst mem pc n entry mask))))
+      (lcode-commit inst mem pc n entry mask cell))))
 
 (defun rsp-rec-lookup (inst mem pc)
   "the slot of the RSP's block at PC, translated if need be under the
@@ -293,20 +302,59 @@
 
 ;;; ---- running -------------------------------------------------------------------------------------
 
-;; a block of RSP code: uint32_t (*)(mips *cpu, uint8_t *mem) -> the
-;; instructions run. A Lisp runs no machine code: the reference interprets
-;; the instructions the block was made from, with its exit rules
-(defhost host-code-run-rsp ((entry u32) (cpu isa.mips::mips)) u32
-  (rsp-rec-reference-run entry cpu))
+;; a block of RSP code: uint32_t (*)(mips *cpu, uint8_t *mem, chain *c) ->
+;; the instructions run, its own and those of the blocks its normal end went
+;; on into through the cells of the instance the run named
+;; (host-code-chain-ctx; the header). A Lisp runs no machine code: the
+;; reference interprets the instructions the blocks were made from, with
+;; their exit rules
+(defhost host-code-run-chain-rsp ((entry u32) (cpu isa.mips::mips) (left u32)) u32
+  (rsp-rec-reference-chain entry cpu left))
 
-(defun rsp-rec-reference-run (entry cpu)
-  (let* ((pc (isa.mips::mips-pc cpu)) (slot (lcode-find 0 0 pc)) (len (aref *lcode-len* slot)) (n 0))
+(defun rsp-rec-reference-chain (entry cpu left)
+  (declare (type u32 entry left) (type isa.mips::mips cpu))
+  (setq *ref-chain-total* 0 *ref-chain-left* left *ref-chain-last* +code-full+ *ref-chain-native* 0)
+  (let ((slot (lcode-find 0 0 (isa.mips::mips-pc cpu))))
+    (declare (type u32 slot))
     (unless (= (aref *lcode-entry* slot) entry)
-      (error "no RSP block at ~X has entry ~D" pc entry))
+      (error "no RSP block at ~X has entry ~D" (isa.mips::mips-pc cpu) entry))
     (loop
-      (when (>= n len) (return n))
-      (setq n (+ n 1))
-      (when (rsp-rec-step cpu 0) (return n)))))
+      (let ((len (aref *lcode-len* slot)) (mask (aref *lcode-mask* slot)) (k 0) (early nil))
+        (declare (type u32 len k) (type u64 mask))
+        (loop
+          (when (or early (>= k len)) (return))
+          (let ((leave (rsp-rec-step cpu 0)))
+            (setq k (+ k 1))
+            (when (and leave (or (< k len) (not (logbitp (- k 1) mask)))) (setq early t))))
+        (when early
+          (setq *ref-chain-native* (+ *ref-chain-native* (logcount (logand mask (- (ash 1 (- k 1)) 1)))))
+          (return (+ *ref-chain-total* k)))
+        (setq *ref-chain-native* (+ *ref-chain-native* (logcount (if (>= k 64) mask (logand mask (- (ash 1 k) 1)))))
+              *ref-chain-total* (+ *ref-chain-total* k) *ref-chain-left* (- *ref-chain-left* k))
+        (let* ((cell (aref *lcode-cell* slot)) (e (aref *ref-link-entry* cell)) (pc (isa.mips::mips-pc cpu))
+               (next (lcode-find 0 0 pc)))
+          (declare (type u32 cell e next))
+          (if (and (/= e 0) (= (aref *ref-link-pc* cell) pc) (<= (aref *ref-link-len* cell) *ref-chain-left*)
+                   (/= next +lcode-none+))
+              (setq slot next)
+              (progn (setq *ref-chain-last* cell)
+                     (return *ref-chain-total*))))))))
+
+(defun rsp-rec-link-pending (pc slot)
+  "the run at PC (its block in SLOT) follows the exit the last run returned from: that exit's cell, the
+   instance's own, names this block with the instance's epoch now and the block's pages, unless every block
+   was dropped in between (host-rec-pending-cell, this host thread's)"
+  (declare (type u32 pc slot))
+  (let ((cell (host-rec-pending-cell)))
+    (when (and (/= cell +code-full+) (= pc (host-rec-pending-pc)) (= (host-rec-pending-gen) *rec-gen*))
+      (let* ((len (aref *lcode-len* slot))
+             (end (+ pc (- (* +lcode-insn-bytes+ len) 1)))
+             (p0 (ash (logand pc +lcode-addr-mask+) (- +lcode-page-shift+)))
+             (p1 (ash (logand end +lcode-addr-mask+) (- +lcode-page-shift+))))
+        (declare (type u32 len end p0 p1))
+        (host-code-link-own cell (aref *lcode-entry* slot) pc len (aref *lcode-epoch* 0) (logior p0 (ash p1 8))))))
+  (host-rec-pending-set +code-full+ 0 0)
+  nil)
 
 (defun rsp-rec-block-at (pc)
   "the slot of the RSP's block at PC, translated if need be, or +lcode-none+
@@ -328,9 +376,11 @@
    the run does between two steps changes then (a stop or a halt is a stop
    request: sp.lisp's RSP-RUN-CYCLES), so this is as many steps"
   (declare (type isa.mips::mips cpu) (type u32 max))
-  (let ((ran 0) (entered 0) (native 0) (go (= *rsp-rec-enabled* 1)))
-    (declare (type u32 ran entered native))
+  (let ((ran 0) (entered 0) (native 0) (linked 0) (go (= *rsp-rec-enabled* 1)))
+    (declare (type u32 ran entered native linked))
     (host-lcode-leave-set 0)
+    ;; a cell is filled by the run that follows its exit, in this call: none carries over from another
+    (host-rec-pending-set +code-full+ 0 0)
     (loop
       (unless go (return))
       (setq go nil)
@@ -339,17 +389,25 @@
           (let ((slot (rsp-rec-block-at pc)))
             (when (/= slot +lcode-none+)
               (let ((len (aref *lcode-len* slot)))
+                (rsp-rec-link-pending pc slot)
                 (when (<= len (- max ran))
-                  (let ((n (host-code-run-rsp (aref *lcode-entry* slot) cpu)) (mask (aref *lcode-mask* slot)))
-                    (declare (type u32 n) (type u64 mask))
-                    (setq ran (+ ran n) entered (+ entered 1)
-                          native (+ native (logcount (if (>= n 64) mask (logand mask (- (ash 1 n) 1)))))
-                          go (and (= n len) (= (isa.mips::mips-exc cpu) 0) (= (host-lcode-leave) 0)))))))))))
+                  (host-code-chain-ctx 0 *lcode-stamp*)
+                  (let ((n (host-code-run-chain-rsp (aref *lcode-entry* slot) cpu (- max ran))))
+                    (declare (type u32 n))
+                    (setq ran (+ ran n) entered (+ entered 1) native (+ native (host-code-chain-native))
+                          linked (+ linked (if (> n len) 1 0)))
+                    ;; a normal end that did not go on (its cell recorded) leaves the run to the next block, whose
+                    ;; run fills that cell; an early one ends it
+                    (host-rec-pending-set (host-code-last-cell) (isa.mips::mips-pc cpu) *rec-gen*)
+                    (setq go (and (/= (host-code-last-cell) +code-full+) (= (isa.mips::mips-exc cpu) 0)
+                                  (= (host-lcode-leave) 0)))))))))))
     (host-lcode-leave-set 0)
+    (host-rec-pending-set +code-full+ 0 0)
     (unless (= entered 0)
       (host-rec-count-add +lcode-count-entered+ entered)
       (host-rec-count-add +lcode-count-ran+ ran)
-      (host-rec-count-add +lcode-count-ran-native+ native))
+      (host-rec-count-add +lcode-count-ran-native+ native)
+      (host-rec-count-add +lcode-count-linked+ linked))
     ran))
 
 (defun sys.n64::rsp-block-steps (cpu max)
