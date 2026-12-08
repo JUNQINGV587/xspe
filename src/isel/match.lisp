@@ -78,6 +78,22 @@
             (n (list :rf file (canon n)))
             (t (list :rf file)))))
 
+  (defvar *canon-place-bits* nil
+    "the width of the register file whose register takes the value CANON reads, or nil outside one")
+
+  (defun lane-body-pure-p (x)
+    "does the canonical lane body X write no state, raise nothing and read no memory? Run for a lane
+     its instruction does not have, it then computes a value and nothing else"
+    (cond ((atom x) t)
+          ((eq (car x) 'quote) t)
+          ((and (symbolp (car x))
+                (or (member (symbol-name (car x))
+                            '("SETF" "SETQ" "INCF" "DECF" "RAISE" "NULLIFY" "END-BLOCK" "SET-REG-LOAD")
+                            :test #'string=)
+                    (search "MEM" (symbol-name (car x)))))
+           nil)
+          (t (every #'lane-body-pure-p x))))
+
   (defun canon-norm (form)
     "FORM, one of the core's normalized forms, as isel reads it; or :none"
     (let ((op (and (consp form) (symbolp (car form))
@@ -96,8 +112,10 @@
         ((string= op "SET-REG")
          (let* ((file (second form)) (one (null (cdddr form)))
                 (n (if one nil (canon (third form))))
-                (v (canon (if one (third form) (fourth form))))
                 (f (canon-file file))
+                (v (let ((*canon-place-bits* (and f (let ((bits (core::static-value (core::rf-width f) nil)))
+                                                      (and (integerp bits) bits)))))
+                     (canon (if one (third form) (fourth form)))))
                 (w (list 'setf (canon-reg file n) v)))
            (if (and f (rf-zero f) n)
                (list 'unless (list '= n (rf-zero f)) w)
@@ -137,6 +155,19 @@
          (let* ((w (second form)) (iota 0))
            (dotimes (k (third form)) (setq iota (logior iota (ash k (* w k)))))
            (list 'vmap w (list 'lambda (fourth form) (canon (fifth form))) iota)))
+        ;; fewer lanes than the 128-bit register they are written to holds (A64's
+        ;; 64-bit arrangements): the low bits of the whole map, as the body
+        ;; only computes a value (LANE-BODY-PURE-P), which the WRAP drops for
+        ;; the lanes past the last; the cover then has a lane map to take
+        ((and (string= op "VLANES-LE") (eql *canon-place-bits* 128)
+              (integerp (second form)) (integerp (third form))
+              (zerop (mod 128 (second form))) (< 0 (* (second form) (third form)) 128)
+              (consp (fourth form)) (= (length (fourth form)) 1)
+              (core-vocabulary-p (canon (fifth form))) (lane-body-pure-p (canon (fifth form))))
+         (let* ((w (second form)) (iota 0))
+           (dotimes (k (floor 128 w)) (setq iota (logior iota (ash k (* w k)))))
+           (list 'wrap (* w (third form))
+                 (list 'vmap w (list 'lambda (fourth form) (canon (fifth form))) iota))))
         ((string= op "SET-LANE-BE")
          (destructuring-bind (w v i x &optional (total 128)) (cdr form)
            (let ((top (1- (floor total w))) (i (canon i)))
