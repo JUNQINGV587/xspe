@@ -1,0 +1,56 @@
+# PSHUFB—Packed Shuffle Bytes -- override
+# Erratum L-88: the VEX.256 section loops 'FOR lane := 0 to 1' over 'FOR lanepos := 0 TO 15', a 'to' the notation
+# (Vol. 2A, 3.1.1.9) writes 'TO', and no loop of the page is closed by ROF. Here each form's section as the page has
+# it, the VEX.256 one as two loops, one a lane (srcpos 16 more in the upper lane), each closed; the EVEX.128 form,
+# whose mask is not modelled, as the VEX.128 one; the MMX form isn't read.
+@operation
+FORM pshufb.xmm.xmm/m128
+TEMP := DEST;
+FOR destpos := 0 TO 15
+   shufbyte := SRC.byte[destpos];
+   IF shufbyte & 80H = 80H
+        THEN DEST.byte[destpos] := 0;
+        ELSE
+            srcpos := shufbyte & 0FH;
+            DEST.byte[destpos] := TEMP.byte[srcpos];
+   FI;
+ROF
+FORM vpshufb.xmm.xmm.xmm/m128
+FOR destpos := 0 TO 15
+   shufbyte := SRC2.byte[destpos];
+   IF shufbyte & 80H = 80H
+        THEN DEST.byte[destpos] := 0;
+        ELSE
+            srcpos := shufbyte & 0FH;
+            DEST.byte[destpos] := SRC1.byte[srcpos];
+   FI;
+ROF
+FORM vpshufb.ymm.ymm.ymm/m256
+FOR destpos := 0 TO 15
+   shufbyte := SRC2.byte[destpos];
+   IF shufbyte & 80H = 80H
+        THEN DEST.byte[destpos] := 0;
+        ELSE
+            srcpos := shufbyte & 0FH;
+            DEST.byte[destpos] := SRC1.byte[srcpos];
+   FI;
+ROF
+FOR destpos := 16 TO 31
+   shufbyte := SRC2.byte[destpos];
+   IF shufbyte & 80H = 80H
+        THEN DEST.byte[destpos] := 0;
+        ELSE
+            srcpos := 16 + (shufbyte & 0FH);
+            DEST.byte[destpos] := SRC1.byte[srcpos];
+   FI;
+ROF
+FORM vpshufb.xmm.xmm.xmm/m128~2
+FOR destpos := 0 TO 15
+   shufbyte := SRC2.byte[destpos];
+   IF shufbyte & 80H = 80H
+        THEN DEST.byte[destpos] := 0;
+        ELSE
+            srcpos := shufbyte & 0FH;
+            DEST.byte[destpos] := SRC1.byte[srcpos];
+   FI;
+ROF

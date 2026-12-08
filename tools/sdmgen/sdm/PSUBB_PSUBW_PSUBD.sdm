@@ -1,0 +1,53 @@
+# PSUBB/PSUBW/PSUBD—Subtract Packed Integers -- override
+# Erratum L-92: the VPSUBW VEX.256 section's 'DEST[207:192] := SRC1207:192]-SRC2[207:192]', a bracket lost, and the
+# sections write each lane out. Here each form's section as a FOR over its lanes (the differences wrap), under
+# 'FORM <its Lisp name>'; the EVEX.128 forms, whose masks are not modelled, too; the MMX forms aren't read.
+@operation
+FORM psubb.xmm.xmm/m128
+FOR i := 0 TO 15
+    DEST[i*8+7:i*8] := DEST[i*8+7:i*8] - SRC[i*8+7:i*8];
+ROF
+FORM vpsubb.xmm.xmm.xmm/m128
+FOR i := 0 TO 15
+    DEST[i*8+7:i*8] := SRC1[i*8+7:i*8] - SRC2[i*8+7:i*8];
+ROF
+FORM vpsubb.ymm.ymm.ymm/m256
+FOR i := 0 TO 31
+    DEST[i*8+7:i*8] := SRC1[i*8+7:i*8] - SRC2[i*8+7:i*8];
+ROF
+FORM vpsubb.xmm.xmm.xmm/m128~2
+FOR i := 0 TO 15
+    DEST[i*8+7:i*8] := SRC1[i*8+7:i*8] - SRC2[i*8+7:i*8];
+ROF
+FORM psubw.xmm.xmm/m128
+FOR i := 0 TO 7
+    DEST[i*16+15:i*16] := DEST[i*16+15:i*16] - SRC[i*16+15:i*16];
+ROF
+FORM vpsubw.xmm.xmm.xmm/m128
+FOR i := 0 TO 7
+    DEST[i*16+15:i*16] := SRC1[i*16+15:i*16] - SRC2[i*16+15:i*16];
+ROF
+FORM vpsubw.ymm.ymm.ymm/m256
+FOR i := 0 TO 15
+    DEST[i*16+15:i*16] := SRC1[i*16+15:i*16] - SRC2[i*16+15:i*16];
+ROF
+FORM vpsubw.xmm.xmm.xmm/m128~2
+FOR i := 0 TO 7
+    DEST[i*16+15:i*16] := SRC1[i*16+15:i*16] - SRC2[i*16+15:i*16];
+ROF
+FORM psubd.xmm.xmm/m128
+FOR i := 0 TO 3
+    DEST[i*32+31:i*32] := DEST[i*32+31:i*32] - SRC[i*32+31:i*32];
+ROF
+FORM vpsubd.xmm.xmm.xmm/m128
+FOR i := 0 TO 3
+    DEST[i*32+31:i*32] := SRC1[i*32+31:i*32] - SRC2[i*32+31:i*32];
+ROF
+FORM vpsubd.ymm.ymm.ymm/m256
+FOR i := 0 TO 7
+    DEST[i*32+31:i*32] := SRC1[i*32+31:i*32] - SRC2[i*32+31:i*32];
+ROF
+FORM vpsubd.xmm.xmm.xmm/m128~2
+FOR i := 0 TO 3
+    DEST[i*32+31:i*32] := SRC1[i*32+31:i*32] - SRC2[i*32+31:i*32];
+ROF

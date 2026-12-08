@@ -860,6 +860,12 @@ static V call(Cx* c, const char* fn, unsigned args) {
     for (k = 0; k < c->nprocs; ++k)
         if (!strcmp(c->procs[k].name, fn)) return inline_proc(c, &c->procs[k], a, n);
     if (global_proc(fn)) return inline_proc(c, global_proc(fn), a, n);
+    /* ZeroExtend64(x), SignExtend64(x) (PMULUDQ's and PMULDQ's VEX sections): the extension to 64 bits */
+    if ((!strcmp(fn, "ZeroExtend64") || !strcmp(fn, "SignExtend64")) && n == 1) {
+        if (a[0].k != K_BITS) return a[0];
+        if (fn[0] == 'Z') return vbits(64, a[0].s);
+        return vbits(64, fmt("(wrap 64 (sext %d %s))", a[0].w, a[0].s));
+    }
     if ((ieq(fn, "ZeroExtend") || ieq(fn, "ZERO_EXTEND") || ieq(fn, "ZERO_EXTEND_TO_512")) && n >= 1) {
         int w = c->lane_on ? c->lane_w : c->assign_w ? c->assign_w : c->f->opsize ? c->f->opsize : c->f->vlen;
         if (n == 2 && const_of(a[1], &k)) w = (int)k;
@@ -884,6 +890,11 @@ static V call(Cx* c, const char* fn, unsigned args) {
     if (!strcmp(fn, "IsZero") && n == 1) return vbool(fmt("(= %s 0)", as_int(a[0])));
     if ((!strcmp(fn, "BitCount") || !strcmp(fn, "POPCNT")) && n == 1 && a[0].k == K_BITS)
         return vbits(cwidth(a[0].w), fmt("(popcnt %d %s)", a[0].w, a[0].s));
+    /* CPUID's leaves and XGETBV's extended control registers (the overrides CPUID.sdm, XGETBV.sdm): the machine's
+       (x86-cpuid, x86-xcr, hooks state.lisp declares) */
+    if (!strcmp(fn, "CPUID_INFO") && n == 3)
+        return vbits(32, fmt("(x86-cpuid cpu %s %s %s)", as_int(a[0]), as_int(a[1]), as_int(a[2])));
+    if (!strcmp(fn, "XCR") && n == 1) return vbits(64, fmt("(x86-xcr cpu %s)", as_int(a[0])));
     if (!strcmp(fn, "TruncateToOperandSize") && n == 1 && c->f->opsize)
         return vbits(c->f->opsize, as_bits(a[0], c->f->opsize));
     if (!strcmp(fn, "BitwiseXNOR") && n == 1) return vbits(1, fmt("(even-parity 8 %s)", as_int(a[0])));

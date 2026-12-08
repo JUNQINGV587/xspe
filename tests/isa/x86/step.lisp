@@ -49,5 +49,31 @@
 (check "clflushopt: next instruction" (x86-rip *cpu*) #x1034)
 (check "clflush: memory kept" (mem-read 8 #x2000) #x5A)
 
+;;; CPUID (0F A2) and XGETBV (0F 01 D0): the machine's answers through the hooks (state.lisp's own
+;;; here: no leaf, XCR0 = 3); the registers' high halves cleared (CPUID's footnote 1)
+(fresh #xFFFFFFFF00000001 #xFFFFFFFF00000000 #xFFFFFFFF00000000 #xFFFFFFFF00000000)
+(check "cpuid steps" (step-bytes #x1040 #x0F #xA2) +x86-ok+)
+(check "cpuid: the hook's registers" (list (gpr 0) (gpr 3) (gpr 1) (gpr 2)) (list 0 0 0 0))
+(fresh #xFFFFFFFF00000000 0 #xFFFFFFFF00000000)
+(check "xgetbv steps" (step-bytes #x1050 #x0F #x01 #xD0) +x86-ok+)
+(check "xgetbv: XCR0 in EDX:EAX" (list (gpr 0) (gpr 2)) (list 3 0))
+
+;;; AVX2 forms read since L-84 .. L-92, on ymm registers: VPCMPEQD ymm1, ymm1, ymm1 (C5 F5 76 C9: all
+;;; ones), VPAND ymm0, ymm1, ymm2 (C5 F5 DB C2), VPSHUFB ymm0, ymm1, ymm2 (C4 E2 75 00 C2: byte 0 of
+;;; each lane, the upper lane's from the upper lane)
+(fresh)
+(check "vpcmpeqd ymm steps" (step-bytes #x1060 #xC5 #xF5 #x76 #xC9) +x86-ok+)
+(check "vpcmpeqd ymm: all ones" (x86-vreg *cpu* 1 256) (- (expt 2 256) 1))
+(x86-set-vreg *cpu* 2 256 (+ (ash #x0F 128) #xF0F0) t)
+(check "vpand ymm steps" (step-bytes #x1070 #xC5 #xF5 #xDB #xC2) +x86-ok+)
+(check "vpand ymm" (x86-vreg *cpu* 0 256) (+ (ash #x0F 128) #xF0F0))
+(x86-set-vreg *cpu* 1 256 (+ (ash #x99 128) #x11) t)
+(x86-set-vreg *cpu* 2 256 (ash #x80 8) t)
+(check "vpshufb ymm steps" (step-bytes #x1080 #xC4 #xE2 #x75 #x00 #xC2) +x86-ok+)
+(check "vpshufb ymm: lane bytes, a set top bit zero"
+       (x86-vreg *cpu* 0 256)
+       (+ (* #x99 (loop for i from 16 below 32 sum (ash 1 (* 8 i))))
+          (* #x11 (loop for i from 0 below 16 unless (= i 1) sum (ash 1 (* 8 i))))))
+
 (format t "~D checks, ~D failed~%" *checks* *failed*)
 (unless (= *failed* 0) (error "~D x86 step checks failed" *failed*))

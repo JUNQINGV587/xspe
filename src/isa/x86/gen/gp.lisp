@@ -2001,7 +2001,13 @@
 (defx86 cpuid "0F A2"
   ()
   (:asm "CPUID") (:page "CPUID") (:opsize 32)
-  (:unread "a condition in words: Update with installed microcode revision number"))
+  (let ((leaf 0) (subleaf 0))
+    (setq leaf (wrap 32 rax))
+    (setq subleaf (wrap 32 rcx))
+    (setq rax (x86-cpuid cpu leaf subleaf 0))
+    (setq rbx (x86-cpuid cpu leaf subleaf 1))
+    (setq rcx (x86-cpuid cpu leaf subleaf 2))
+    (setq rdx (x86-cpuid cpu leaf subleaf 3))))
 
 (defx86 crc32.r32.r/m8 "F2 0F 38 F0 /r"
   ((dest :reg gpr 32 :rw) (src :rm gpr 8 :r :mem 8))
@@ -7805,7 +7811,7 @@
 (defx86 xgetbv "NP 0F 01 D0"
   ()
   (:asm "XGETBV") (:page "XGETBV") (:opsize 32)
-  (:unread "the name XCR"))
+  (psetq rax (wrap 32 (x86-xcr cpu (wrap 32 rcx))) rdx (wrap 32 (ash (x86-xcr cpu (wrap 32 rcx)) -32))))
 
 (defx86 xlatb "D7"
   ()
@@ -8073,4 +8079,4 @@
   (:asm "PREFETCHWT1 m8") (:page "PREFETCHWT1") (:opsize 32) (:cpuid :prefetchwt1)
   (:unread "a statement: PREFETCH ( mem , Level , State ) Prefetches a byte memory location pointed by ' mem ' into the cache level specified by ' Level '"))
 
-;;; 876 forms: 703 with semantics, 173 unread
+;;; 876 forms: 705 with semantics, 171 unread

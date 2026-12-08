@@ -1536,7 +1536,8 @@
 (defx86 vpmuldq.xmm.xmm.xmm/m128~2 "EVEX.128.66.0F38.W1 28 /r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
   (:asm "VPMULDQ xmm1, xmm2, xmm3/m128") (:page "PMULDQ") (:vlen 128) (:cpuid :avx512vl :avx512f)
-  (:unread "the function SignExtend64"))
+  (setq dest (dpb (* (sext 32 (wrap 32 src1)) (sext 32 (wrap 32 src2))) (byte 64 0) dest))
+  (setq dest (dpb (* (sext 32 (bit-field src1 64 32)) (sext 32 (bit-field src2 64 32))) (byte 64 64) dest)))
 
 (defx86 vpmulhrsw.xmm.xmm.xmm/m128~2 "EVEX.128.66.0F38.WIG 0B /r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
@@ -1583,7 +1584,8 @@
 (defx86 vpmuludq.xmm.xmm.xmm/m128~2 "EVEX.128.66.0F.W1 F4 /r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
   (:asm "VPMULUDQ xmm1, xmm2, xmm3/m128") (:page "PMULUDQ") (:vlen 128) (:cpuid :avx512vl :avx512f)
-  (:unread "the function ZeroExtend64"))
+  (setq dest (dpb (* (wrap 32 src1) (wrap 32 src2)) (byte 64 0) dest))
+  (setq dest (dpb (* (bit-field src1 64 32) (bit-field src2 64 32)) (byte 64 64) dest)))
 
 (defx86 vpord.xmm.xmm.xmm/m128 "EVEX.128.66.0F.W0 EB /r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
@@ -1626,7 +1628,119 @@
 (defx86 vpshufb.xmm.xmm.xmm/m128~2 "EVEX.128.66.0F38.WIG 00 /r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
   (:asm "VPSHUFB xmm1, xmm2, xmm3/m128") (:page "PSHUFB") (:vlen 128) (:cpuid :avx512vl :avx512bw)
-  (:unread "a statement: FOR"))
+  (let ((shufbyte 0) (srcpos 0))
+    (setq shufbyte (wrap 8 src2))
+    (if (= (logand shufbyte 128) 128)
+        (progn
+          (setq dest (dpb 0 (byte 8 0) dest)))
+        (progn
+          (setq srcpos (logand shufbyte 15))
+          (setq dest (dpb (ldb (byte 8 (* 8 srcpos)) src1) (byte 8 0) dest))))
+    (setq shufbyte (bit-field src2 8 8))
+    (if (= (logand shufbyte 128) 128)
+        (progn
+          (setq dest (dpb 0 (byte 8 8) dest)))
+        (progn
+          (setq srcpos (logand shufbyte 15))
+          (setq dest (dpb (ldb (byte 8 (* 8 srcpos)) src1) (byte 8 8) dest))))
+    (setq shufbyte (bit-field src2 16 8))
+    (if (= (logand shufbyte 128) 128)
+        (progn
+          (setq dest (dpb 0 (byte 8 16) dest)))
+        (progn
+          (setq srcpos (logand shufbyte 15))
+          (setq dest (dpb (ldb (byte 8 (* 8 srcpos)) src1) (byte 8 16) dest))))
+    (setq shufbyte (bit-field src2 24 8))
+    (if (= (logand shufbyte 128) 128)
+        (progn
+          (setq dest (dpb 0 (byte 8 24) dest)))
+        (progn
+          (setq srcpos (logand shufbyte 15))
+          (setq dest (dpb (ldb (byte 8 (* 8 srcpos)) src1) (byte 8 24) dest))))
+    (setq shufbyte (bit-field src2 32 8))
+    (if (= (logand shufbyte 128) 128)
+        (progn
+          (setq dest (dpb 0 (byte 8 32) dest)))
+        (progn
+          (setq srcpos (logand shufbyte 15))
+          (setq dest (dpb (ldb (byte 8 (* 8 srcpos)) src1) (byte 8 32) dest))))
+    (setq shufbyte (bit-field src2 40 8))
+    (if (= (logand shufbyte 128) 128)
+        (progn
+          (setq dest (dpb 0 (byte 8 40) dest)))
+        (progn
+          (setq srcpos (logand shufbyte 15))
+          (setq dest (dpb (ldb (byte 8 (* 8 srcpos)) src1) (byte 8 40) dest))))
+    (setq shufbyte (bit-field src2 48 8))
+    (if (= (logand shufbyte 128) 128)
+        (progn
+          (setq dest (dpb 0 (byte 8 48) dest)))
+        (progn
+          (setq srcpos (logand shufbyte 15))
+          (setq dest (dpb (ldb (byte 8 (* 8 srcpos)) src1) (byte 8 48) dest))))
+    (setq shufbyte (bit-field src2 56 8))
+    (if (= (logand shufbyte 128) 128)
+        (progn
+          (setq dest (dpb 0 (byte 8 56) dest)))
+        (progn
+          (setq srcpos (logand shufbyte 15))
+          (setq dest (dpb (ldb (byte 8 (* 8 srcpos)) src1) (byte 8 56) dest))))
+    (setq shufbyte (bit-field src2 64 8))
+    (if (= (logand shufbyte 128) 128)
+        (progn
+          (setq dest (dpb 0 (byte 8 64) dest)))
+        (progn
+          (setq srcpos (logand shufbyte 15))
+          (setq dest (dpb (ldb (byte 8 (* 8 srcpos)) src1) (byte 8 64) dest))))
+    (setq shufbyte (bit-field src2 72 8))
+    (if (= (logand shufbyte 128) 128)
+        (progn
+          (setq dest (dpb 0 (byte 8 72) dest)))
+        (progn
+          (setq srcpos (logand shufbyte 15))
+          (setq dest (dpb (ldb (byte 8 (* 8 srcpos)) src1) (byte 8 72) dest))))
+    (setq shufbyte (bit-field src2 80 8))
+    (if (= (logand shufbyte 128) 128)
+        (progn
+          (setq dest (dpb 0 (byte 8 80) dest)))
+        (progn
+          (setq srcpos (logand shufbyte 15))
+          (setq dest (dpb (ldb (byte 8 (* 8 srcpos)) src1) (byte 8 80) dest))))
+    (setq shufbyte (bit-field src2 88 8))
+    (if (= (logand shufbyte 128) 128)
+        (progn
+          (setq dest (dpb 0 (byte 8 88) dest)))
+        (progn
+          (setq srcpos (logand shufbyte 15))
+          (setq dest (dpb (ldb (byte 8 (* 8 srcpos)) src1) (byte 8 88) dest))))
+    (setq shufbyte (bit-field src2 96 8))
+    (if (= (logand shufbyte 128) 128)
+        (progn
+          (setq dest (dpb 0 (byte 8 96) dest)))
+        (progn
+          (setq srcpos (logand shufbyte 15))
+          (setq dest (dpb (ldb (byte 8 (* 8 srcpos)) src1) (byte 8 96) dest))))
+    (setq shufbyte (bit-field src2 104 8))
+    (if (= (logand shufbyte 128) 128)
+        (progn
+          (setq dest (dpb 0 (byte 8 104) dest)))
+        (progn
+          (setq srcpos (logand shufbyte 15))
+          (setq dest (dpb (ldb (byte 8 (* 8 srcpos)) src1) (byte 8 104) dest))))
+    (setq shufbyte (bit-field src2 112 8))
+    (if (= (logand shufbyte 128) 128)
+        (progn
+          (setq dest (dpb 0 (byte 8 112) dest)))
+        (progn
+          (setq srcpos (logand shufbyte 15))
+          (setq dest (dpb (ldb (byte 8 (* 8 srcpos)) src1) (byte 8 112) dest))))
+    (setq shufbyte (bit-field src2 120 8))
+    (if (= (logand shufbyte 128) 128)
+        (progn
+          (setq dest (dpb 0 (byte 8 120) dest)))
+        (progn
+          (setq srcpos (logand shufbyte 15))
+          (setq dest (dpb (ldb (byte 8 (* 8 srcpos)) src1) (byte 8 120) dest))))))
 
 (defx86 vpshufd.xmm.xmm/m128.imm8~2 "EVEX.128.66.0F.W0 70 /r ib"
   ((dest :reg vec 128 :w) (src1 :rm vec 128 :r :mem 128) (src2 :imm imm 8 :r))
@@ -4811,4 +4925,4 @@
   (setq dest (dpb (logxor (bit-field src1 64 32) (bit-field src2 64 32)) (byte 32 64) dest))
   (setq dest (dpb (logxor (bit-field src1 96 32) (bit-field src2 96 32)) (byte 32 96) dest)))
 
-;;; 580 forms: 348 with semantics, 232 unread
+;;; 580 forms: 351 with semantics, 229 unread

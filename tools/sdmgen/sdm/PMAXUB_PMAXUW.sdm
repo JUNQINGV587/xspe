@@ -1,0 +1,53 @@
+# PMAXUB/PMAXUW—Maximum of Packed Unsigned Integers -- override
+# Erratum L-91: the VEX.256 sections show the first and the last byte with the others in a comment ('(* Repeat
+# operation for 2nd through 31st bytes ... *)'), and write 'DEST[15:0] := SRC2[7:0]' (a byte into a word) and 'DEST[MAXVL-1:128] := 0'. Here each form's section as a FOR over its lanes,
+# under 'FORM <its Lisp name>'; the EVEX.128 forms, whose masks are not modelled, too.
+@operation
+FORM pmaxub.xmm.xmm/m128
+FOR i := 0 TO 15
+    IF DEST[i*8+7:i*8] > SRC[i*8+7:i*8]
+        THEN DEST[i*8+7:i*8] := DEST[i*8+7:i*8];
+        ELSE DEST[i*8+7:i*8] := SRC[i*8+7:i*8]; FI;
+ROF
+FORM vpmaxub.xmm.xmm.xmm/m128
+FOR i := 0 TO 15
+    IF SRC1[i*8+7:i*8] > SRC2[i*8+7:i*8]
+        THEN DEST[i*8+7:i*8] := SRC1[i*8+7:i*8];
+        ELSE DEST[i*8+7:i*8] := SRC2[i*8+7:i*8]; FI;
+ROF
+FORM vpmaxub.ymm.ymm.ymm/m256
+FOR i := 0 TO 31
+    IF SRC1[i*8+7:i*8] > SRC2[i*8+7:i*8]
+        THEN DEST[i*8+7:i*8] := SRC1[i*8+7:i*8];
+        ELSE DEST[i*8+7:i*8] := SRC2[i*8+7:i*8]; FI;
+ROF
+FORM vpmaxub.xmm.xmm.xmm/m128~2
+FOR i := 0 TO 15
+    IF SRC1[i*8+7:i*8] > SRC2[i*8+7:i*8]
+        THEN DEST[i*8+7:i*8] := SRC1[i*8+7:i*8];
+        ELSE DEST[i*8+7:i*8] := SRC2[i*8+7:i*8]; FI;
+ROF
+FORM pmaxuw.xmm.xmm/m128
+FOR i := 0 TO 7
+    IF DEST[i*16+15:i*16] > SRC[i*16+15:i*16]
+        THEN DEST[i*16+15:i*16] := DEST[i*16+15:i*16];
+        ELSE DEST[i*16+15:i*16] := SRC[i*16+15:i*16]; FI;
+ROF
+FORM vpmaxuw.xmm.xmm.xmm/m128
+FOR i := 0 TO 7
+    IF SRC1[i*16+15:i*16] > SRC2[i*16+15:i*16]
+        THEN DEST[i*16+15:i*16] := SRC1[i*16+15:i*16];
+        ELSE DEST[i*16+15:i*16] := SRC2[i*16+15:i*16]; FI;
+ROF
+FORM vpmaxuw.ymm.ymm.ymm/m256
+FOR i := 0 TO 15
+    IF SRC1[i*16+15:i*16] > SRC2[i*16+15:i*16]
+        THEN DEST[i*16+15:i*16] := SRC1[i*16+15:i*16];
+        ELSE DEST[i*16+15:i*16] := SRC2[i*16+15:i*16]; FI;
+ROF
+FORM vpmaxuw.xmm.xmm.xmm/m128~2
+FOR i := 0 TO 7
+    IF SRC1[i*16+15:i*16] > SRC2[i*16+15:i*16]
+        THEN DEST[i*16+15:i*16] := SRC1[i*16+15:i*16];
+        ELSE DEST[i*16+15:i*16] := SRC2[i*16+15:i*16]; FI;
+ROF

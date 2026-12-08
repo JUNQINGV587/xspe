@@ -109,6 +109,21 @@
   (declare (type x86 cpu) (ignorable cpu))
   0)
 
+;; CPUID's answer ([SDM] Vol. 2A, CPUID; tools/sdmgen/sdm/CPUID.sdm): register REG (0 EAX, 1 EBX,
+;; 2 ECX, 3 EDX) of leaf LEAF, subleaf SUB, the machine's processor (a machine defines it again);
+;; here a processor with no leaf: 0 for each
+(declaim (notinline x86-cpuid x86-xcr))
+(defun x86-cpuid (cpu leaf sub reg)
+  (declare (type x86 cpu) (type u64 leaf sub reg) (ignorable cpu leaf sub reg))
+  0)
+
+;; XGETBV's extended control register N ([SDM] Vol. 2D, XGETBV; tools/sdmgen/sdm/XGETBV.sdm): the
+;; machine's operating system sets them (a machine defines it again); XCR0 here says the x87 and
+;; SSE states enabled (bits 0 and 1, [SDM] Vol. 1, 13.3), the others read 0
+(defun x86-xcr (cpu n)
+  (declare (type x86 cpu) (type u64 n) (ignorable cpu))
+  (if (= n 0) 3 0))
+
 ;; the segment registers (ES CS SS DS FS GS: 0..5), as MOV r/m16, Sreg and MOV Sreg, r/m16 see them:
 ;; 64-bit mode's segments are flat, their bases 0 but FS's and GS's (Vol. 3A, 3.4.4), which the guest
 ;; role keeps apart (fsbase, gsbase); a selector reads 0 and a load changes nothing. A machine

@@ -1,0 +1,14 @@
+# CPUID—CPU Identification -- override
+# Erratum L-82: the Operation writes the microcode revision to IA32_BIOS_SIGN_ID in words, then the four registers at
+# once, '(EAX, EBX, ECX, EDX) := CPUID_INFO(EAX, ECX)', a tuple the notation (Vol. 2A, 3.1.1.9) has no assignment of,
+# from a function defined in Volume 1, chapter 21: what each leaf reports is the processor's. Its footnote 1: in 64-bit
+# mode CPUID clears the registers' high halves. Read here as one register at a time from the leaf and subleaf the
+# instruction began with, CPUID_INFO's third argument naming the register (0 EAX, 1 EBX, 2 ECX, 3 EDX); the values
+# are the machine's (lisp.c: x86-cpuid, a hook state.lisp declares). The MSR write is not modelled.
+@operation
+LEAF := EAX;
+SUBLEAF := ECX;
+RAX := ZeroExtend(CPUID_INFO(LEAF, SUBLEAF, 0), 64);
+RBX := ZeroExtend(CPUID_INFO(LEAF, SUBLEAF, 1), 64);
+RCX := ZeroExtend(CPUID_INFO(LEAF, SUBLEAF, 2), 64);
+RDX := ZeroExtend(CPUID_INFO(LEAF, SUBLEAF, 3), 64);

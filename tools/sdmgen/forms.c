@@ -517,6 +517,15 @@ static void forms_of(const Page* p, Forms* out) {
                     memmove(d, d + 1, strlen(d + 1) + 1);
                 }
             }
+            /* L-84: (pdftotext) a space before a register operand's memory alternative ('VPCMPEQD ymm1, ymm2,
+               ymm3 /m256' of PCMPEQB/W/D/Q's and PSADBW's VEX.256 rows): one operand, 'ymm3/m256' */
+            {
+                char* m;
+                while ((m = strstr(ins, " /m")) != NULL && m > ins && m[-1] >= '0' && m[-1] <= '9')
+                    memmove(m, m + 1, strlen(m + 1) + 1);
+                /* L-85: VPAND's VEX.256 row 'ymm3/.m256', a stray period */
+                while ((m = strstr(ins, "/.m")) != NULL) memmove(m + 1, m + 2, strlen(m + 2) + 1);
+            }
             snprintf(f.text, sizeof f.text, "%s", ins);
             q = sp ? sp + 1 : NULL;
             while (q && n < 6) {
@@ -535,7 +544,18 @@ static void forms_of(const Page* p, Forms* out) {
             skip(out, p, row, "more than five operands");
             continue;
         }
-        why = parse_opcode(&f, row->c[0]);
+        {
+            /* L-86: VFMADD231PS's VEX.256 row 'VEX.256.66.0F38.0 B8 /r', the W field's letter lost: W0, as its
+               VEX.128 row and the other VEX.256 rows of the page have it */
+            char opc[256];
+            char* w;
+            snprintf(opc, sizeof opc, "%s", row->c[0]);
+            if ((w = strstr(opc, ".0F38.0 ")) != NULL && strlen(opc) + 2 < sizeof opc) {
+                memmove(w + 7, w + 6, strlen(w + 6) + 1);
+                w[6] = 'W';
+            }
+            why = parse_opcode(&f, opc);
+        }
         /* 32-bit mode has no REX prefix (Vol. 2A, 2.2.1); its VEX forms (AVX) no model of i386 has */
         if (!why && sd_mode == 32 && f.rex_w) why = "REX.W: 64-bit mode only";
         if (!why && sd_mode == 32 && f.vex) why = "VEX (AVX): no i386 model has it";

@@ -1,0 +1,6 @@
+# XGETBV—Get Value of Extended Control Register -- override
+# Erratum L-83: the Operation 'EDX:EAX := XCR[ECX];' indexes the extended control registers, which the model does not
+# keep as state: the operating system sets them, a user program only reads them. Read as a function of the register's
+# number whose values are the machine's (lisp.c: x86-xcr, a hook state.lisp declares).
+@operation
+EDX:EAX := XCR(ECX);

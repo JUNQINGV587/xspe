@@ -293,6 +293,16 @@ L-*n* found here.
 | L-79 | VPMAXUQ | the register case compares `SRC1[i+31:i] > SRC2[i+31:i]`, the low dword of each quadword it moves whole | `SRC1[i+63:i] > SRC2[i+63:i]`, as its broadcast case and VPMINUQ compare | `PMAXUD_PMAXUQ.sdm` |
 | L-80 | VMASKMOVPS, VMASKMOVPD | the rows of L-9; VMASKMOVPS's 128-bit fourth element to `DEST[127:97]`, VMASKMOVPD's 128-bit second from `Load_64(mem + 16)`, its 256-bit third and fourth to `DEST[195:128]` and `DEST[255:196]`; the stores as assignments to slices of the memory destination, which read and write all of it | L-9's rows; each element's own bits and `mem + i/8`; each store an element's own (`MEM[mem + i/8] := SRC2[...]`): an element whose mask bit is 0 is neither read nor written | `VMASKMOV.sdm` |
 | L-81 | VPMASKMOVD, VPMASKMOVQ | VPMASKMOVD's 128-bit fourth element to `DEST[127:97]`, VPMASKMOVQ's 256-bit third and fourth to `DEST[195:128]` and `DEST[255:196]`; the stores as in L-80 | as L-80 | `VPMASKMOV.sdm` |
+| L-82 | CPUID | the microcode MSR written in words; `(EAX, EBX, ECX, EDX) := CPUID_INFO(EAX, ECX)`, a tuple assignment from a function of Volume 1 | each register from the leaf and subleaf the instruction began with, zero-extended (its footnote 1); the values the machine's (`x86-cpuid`, a hook of `state.lisp`) | `CPUID.sdm`, `lisp.c` |
+| L-83 | XGETBV | `XCR[ECX]`, registers the model does not keep | a function of the register's number, the machine's (`x86-xcr`) | `XGETBV.sdm`, `lisp.c` |
+| L-84 | PCMPEQB/W/D/Q, PSADBW | (pdftotext) the VEX.256 rows' `ymm3 /m256`, a space before the memory alternative: the rows skipped | one operand, `ymm3/m256`; the PCMPEQ overrides' lanes for them | `forms.c`, `PCMPEQB_PCMPEQW_PCMPEQD.sdm`, `PCMPEQQ.sdm` |
+| L-85 | PAND | VPAND's VEX.256 row `ymm3/.m256`, a stray period: the row skipped | `ymm3/m256` | `forms.c` |
+| L-86 | VFMADD231PS | the VEX.256 row's opcode `VEX.256.66.0F38.0 B8 /r`, the W field's letter lost: the row skipped | `W0`, as the page's other rows | `forms.c` |
+| L-87 | PMULUDQ | the VEX.256 section's `SRC2[95:64`, a bracket never closed | a FOR over the quadword lanes per form | `PMULUDQ.sdm` |
+| L-88 | PSHUFB | the VEX.256 section's `FOR lane := 0 to 1` (`to`), no loop of the page closed by ROF | the page's sections, the VEX.256 one as a loop a lane, closed | `PSHUFB.sdm` |
+| L-89 | PBLENDVB | the VEX.256 section's `DEST[[143:136]`, a bracket doubled | a FOR over the byte lanes per form | `PBLENDVB.sdm` |
+| L-90, L-91 | PMINUB/PMINUW, PMAXUB/PMAXUW | the VEX.256 sections' first and last bytes only (`Repeat ...`), `DEST[15:0] := SRC2[7:0]`, VPMAXUB's `DEST[MAXVL-1:128] := 0` | a FOR over the lanes per form | `PMINUB_PMINUW.sdm`, `PMAXUB_PMAXUW.sdm` |
+| L-92 | PSUBB/PSUBW/PSUBD | VPSUBW VEX.256's `SRC1207:192]`, a bracket lost | a FOR over the lanes per form | `PSUBB_PSUBW_PSUBD.sdm` |
 | L-19 | COMISD, COMISS, UCOMISD, UCOMISS | `RESULT := OrderedCompare(DEST[63:0] <> SRC[63:0]) { CASE (RESULT) OF UNORDERED: ZF,PF,CF := 111; ... }` | the compare of two operands, then each flag | the four `.sdm` |
 
 Floating-point pages (a title that says `Floating-Point`, a precision, or
@@ -385,7 +395,8 @@ the string instructions, `X.byte[i]`, `ORDER`, `BITWISE AND`, the no-effect
 statements (PAUSE, fences, prefetches, the cache-line flushes and
 write-backs of CLFLUSH, CLFLUSHOPT, CLWB and CLDEMOTE: no caches are
 modelled), RDTSC's `TimeStampCounter`
-(`x86-tsc`, the machine's), the guest's mode (PE 1, VM 0, CPL 3, IOPL 0),
+(`x86-tsc`, the machine's), PMULDQ's and PMULUDQ's `SignExtend64` and
+`ZeroExtend64`, the guest's mode (PE 1, VM 0, CPL 3, IOPL 0),
 section qualifiers ('When Destination Operand is ...', an opcode in
 parentheses), `FORM <name>` sections in overrides, and the masked moves'
 per-element memory: `Load_32(mem + 4)` (N bits at an address; `mem` the

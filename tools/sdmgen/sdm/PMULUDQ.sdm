@@ -1,0 +1,21 @@
+# PMULUDQ—Multiply Packed Unsigned Doubleword Integers -- override
+# Erratum L-87: the VEX.256 section's 'DEST[127:64] := SRC1[95:64] * SRC2[95:64', a bracket never closed. Here each
+# form's products as a FOR over its quadword lanes (the page's sections, lane by lane), under 'FORM <its Lisp name>';
+# the EVEX.128 form, whose mask is not modelled, too; the MMX form isn't read.
+@operation
+FORM pmuludq.xmm.xmm/m128
+FOR i := 0 TO 1
+    DEST[i*64+63:i*64] := DEST[i*64+31:i*64] * SRC[i*64+31:i*64];
+ROF
+FORM vpmuludq.xmm.xmm.xmm/m128
+FOR i := 0 TO 1
+    DEST[i*64+63:i*64] := SRC1[i*64+31:i*64] * SRC2[i*64+31:i*64];
+ROF
+FORM vpmuludq.ymm.ymm.ymm/m256
+FOR i := 0 TO 3
+    DEST[i*64+63:i*64] := SRC1[i*64+31:i*64] * SRC2[i*64+31:i*64];
+ROF
+FORM vpmuludq.xmm.xmm.xmm/m128~2
+FOR i := 0 TO 1
+    DEST[i*64+63:i*64] := SRC1[i*64+31:i*64] * SRC2[i*64+31:i*64];
+ROF

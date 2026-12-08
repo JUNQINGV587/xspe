@@ -1,0 +1,28 @@
+# PBLENDVB—Variable Blend Packed Bytes -- override
+# Erratum L-89: the VEX.256 section's 'DEST[[143:136] := SRC1[143:136]', a bracket doubled, and the sections write
+# each of the 16 or 32 bytes out. Here each form's section as a FOR over its byte lanes, the mask byte's top bit
+# choosing (the page's rule), under 'FORM <its Lisp name>'.
+@operation
+FORM pblendvb.xmm.xmm/m128.xmm0
+MASK := XMM0;
+FOR i := 0 TO 15
+    IF MASK[i*8+7] = 1
+        THEN DEST[i*8+7:i*8] := SRC[i*8+7:i*8];
+    FI;
+ROF
+FORM vpblendvb.xmm.xmm.xmm/m128.xmm
+MASK := SRC3;
+FOR i := 0 TO 15
+    IF MASK[i*8+7] = 1
+        THEN DEST[i*8+7:i*8] := SRC2[i*8+7:i*8];
+        ELSE DEST[i*8+7:i*8] := SRC1[i*8+7:i*8];
+    FI;
+ROF
+FORM vpblendvb.ymm.ymm.ymm/m256.ymm
+MASK := SRC3;
+FOR i := 0 TO 31
+    IF MASK[i*8+7] = 1
+        THEN DEST[i*8+7:i*8] := SRC2[i*8+7:i*8];
+        ELSE DEST[i*8+7:i*8] := SRC1[i*8+7:i*8];
+    FI;
+ROF

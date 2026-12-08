@@ -2,7 +2,8 @@
 # Erratum L-29: the Operation defines COMPARE_BYTES_EQUAL(SRC1, SRC2) and its kin with a space before the
 # parameters and elides the middle lanes ('(* Continue comparison of 2nd through 15th bytes in SRC1 and SRC2 *)').
 # Here each form's comparison of every lane, as a FOR over the lanes the elision stands for (the page's first and
-# last lanes as written), under 'FORM <the form's Lisp name>'; the VEX.256 forms run as two halves (guest.lisp).
+# last lanes as written), under 'FORM <the form's Lisp name>'; the VEX.256 form over its 4 lanes (its row read
+# since L-84).
 @operation
 FORM pcmpeqq.xmm.xmm/m128
 FOR i := 0 TO 1
@@ -12,6 +13,12 @@ FOR i := 0 TO 1
 ROF
 FORM vpcmpeqq.xmm.xmm.xmm/m128
 FOR i := 0 TO 1
+    IF SRC1[i*64+63:i*64] = SRC2[i*64+63:i*64]
+        THEN DEST[i*64+63:i*64] := FFFFFFFFFFFFFFFFH;
+        ELSE DEST[i*64+63:i*64] := 0; FI;
+ROF
+FORM vpcmpeqq.ymm.ymm.ymm/m256
+FOR i := 0 TO 3
     IF SRC1[i*64+63:i*64] = SRC2[i*64+63:i*64]
         THEN DEST[i*64+63:i*64] := FFFFFFFFFFFFFFFFH;
         ELSE DEST[i*64+63:i*64] := 0; FI;
