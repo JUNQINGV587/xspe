@@ -663,6 +663,11 @@
 ;;; fetches of the native ones after its last interpreted one are counted when it returns. Before a block is looked
 ;;; up, the blocks that may hold code a store reached since are dropped (the machine's CODE-DIRTY-NEXT,
 ;;; REC-CODE-DROPS).
+;;;
+;;; Its blocks link (block.lisp's REC-LINKS-P): a block's normal exit calls the board (REC-BOARD-LINK, from the
+;;; code REC-EMIT-LINK-GUARD writes) before it goes on to the block its cell names, so that the fetches of the
+;;; block that ended are counted there, and the next one starts only where the loop would have let it, with nothing
+;;; for the loop to do first; else the run returns to the loop, its last block counted.
 
 (defmacro define-board-block ()
   (when (rec-board "CPU-BLOCK")
@@ -693,10 +698,63 @@
                                 below (+ a (ash 1 ,(g "+CODE-LINE-SHIFT+"))) by 2
                               do (rec-drop (logior k #x100000000))
                                  (when (= (logand k 3) 0) (rec-drop k)))))))
-             (when (= all 1)
-               (rec-reset)
-               (setq *rec-it-keys* 0 *rec-code-resets* (+ *rec-code-resets* 1))))
+             (if (= all 1)
+                 (progn (rec-reset)
+                        (setq *rec-it-keys* 0 *rec-code-resets* (+ *rec-code-resets* 1)))
+                 (rec-unlink-dropped)))
            nil)
+
+         ;; the block the board's loop runs, as REC-BOARD-BEFORE and REC-BOARD-AFTER read it, and what its links took
+         (declaim (type u32 *rec-board-bytes* *rec-chain-insns*) (type u8 *rec-board-done*))
+         (defparameter *rec-board-bytes* 4 "the bytes of its instructions (2: Thumb)")
+         (defparameter *rec-board-done* 0 "1: its fetches and count were taken at its normal exit (REC-BOARD-LINK)")
+         (defparameter *rec-chain-insns* 0 "the instructions of the blocks a run went through, counted at their exits")
+
+         (defun rec-board-set (pc n mask bytes)
+           "the block at PC of N instructions (MASK its native ones, BYTES bytes each) about to run"
+           (declare (type u32 pc n bytes) (type u64 mask))
+           (setq *rec-board-pc* pc *rec-board-n* n *rec-board-mask* mask *rec-board-charged* 0
+                 *rec-board-bytes* bytes *rec-board-done* 0)
+           nil)
+
+         (defun rec-board-took (own)
+           "the running block ran its first OWN instructions: the fetches of its native ones not counted yet, and its
+            count and trail, as their steps would have taken them"
+           (declare (type u32 own))
+           (let ((bytes *rec-board-bytes*))
+             (,(g "FETCH-TAKE") (wrap 32 (+ *rec-board-pc* (* *rec-board-charged* bytes))) (- own *rec-board-charged*)
+              bytes)
+             (,(g "CPU-BLOCK-RAN") *rec-board-pc* own bytes))
+           (setq *rec-board-charged* own)
+           nil)
+
+         (define-entry rec-board-link "rec_board_link" (cpu cell)
+           "the running block ended at its normal exit, whose cell is CELL: counted (REC-BOARD-TOOK); then true when
+            the run must return to the loop rather than go on to the block CELL names: the loop would act first
+            (CPU-LOOP-ACTS-P, CPU-DUE), the cell names no block or one of another key than CPU's (the set, the pc),
+            or that block's first run of native instructions would not start where the loop lets it (CPU-BLOCK-FITS)"
+           (declare (type arm cpu) (type u32 cell))
+           (rec-board-took *rec-board-n*)
+           (setq *rec-chain-insns* (+ *rec-chain-insns* *rec-board-n*) *rec-board-done* 1)
+           (if (or (,(g "CPU-LOOP-ACTS-P")) (>= ,(g "*CYCLES*") (,(g "CPU-DUE"))))
+               t
+               (let ((to (aref *rec-cell-to* cell)))
+                 (declare (type u32 to))
+                 (if (or (= to 0) (/= (aref *rec-tag* (- to 1)) (wrap 64 (+ (rec-key cpu) 1))))
+                     t
+                     (let* ((slot (- to 1)) (n (aref *rec-len* slot)) (mask (aref *rec-mask* slot))
+                            (pc (arm-pc cpu)) (bytes (if (= (ldb (byte 1 5) (arm-cpsr cpu)) 1) 2 4))
+                            (k (min n (ctz 64 (lognot mask)))))
+                       (declare (type u32 slot n pc bytes k) (type u64 mask))
+                       (if (,(g "CPU-BLOCK-FITS") pc (if (< k n) k (- k 1)) bytes n)
+                           (progn (rec-board-set pc n mask bytes) nil)
+                           t))))))
+
+         (defun rec-board-left ()
+           "the instructions a run may take through links: what is left of the run's limit (none: all)"
+           (if (= ,(g "*INSN-LIMIT*") 0)
+               #xFFFFFFFF
+               (wrap 32 (min #xFFFFFFFF (- ,(g "*INSN-LIMIT*") ,(g "*INSNS*"))))))
 
          (defun ,(g "CPU-BLOCK") (c pc)
            (declare (type arm c) (type u32 pc))
@@ -714,23 +772,26 @@
                      (setq k (min n (ctz 64 (lognot mask))))
                      (if (and (> n 0) (,(g "CPU-BLOCK-FITS") pc (if (< k n) k (- k 1)) bytes n))
                          (progn
-                           (setq *rec-board-pc* pc *rec-board-n* n *rec-board-mask* mask *rec-board-charged* 0
-                                 *rec-entered* (+ *rec-entered* 1))
-                           (let ((ran (host-code-run (aref *rec-entry* slot) c)))
+                           ;; the exit the last run returned from goes on to this block next time
+                           (rec-link-after key slot n)
+                           (rec-board-set pc n mask bytes)
+                           (setq *rec-chain-insns* 0)
+                           (let ((ran (host-code-run-chain (aref *rec-entry* slot) c (rec-board-left))))
                              (declare (type u32 ran))
-                             (,(g "FETCH-TAKE") (wrap 32 (+ pc (* *rec-board-charged* bytes)))
-                              (- ran *rec-board-charged*) bytes)
-                             (,(g "CPU-BLOCK-RAN") pc ran bytes)
-                             (rec-count-run slot ran)
+                             ;; a run that left in a block (an interpreted instruction left it): that block's share
+                             (when (= *rec-board-done* 0) (rec-board-took (- ran *rec-chain-insns*)))
+                             (rec-count-chain n ran (rec-key c))
                              (,(g "CPU-EXCEPTION") c)
                              ran))
-                         0))))))
+                         (progn (rec-link-forget) 0)))))))
 
          (defun ,(g "CPU-BLOCK-SAY") ()
            (when (>= ,(find-symbol "*FMT-VERBOSE*" :lib) 1)
              (host-write-string "run: code lines stored to with blocks ") (host-write-udec *rec-lines-dropped*)
              (host-write-string ", every block dropped for a store ") (host-write-udec *rec-code-resets*)
-             (host-write-string " times") (host-newline)
+             (host-write-string " times; runs that went on through links ") (host-write-udec (rec-linked))
+             (host-write-string ", cells emptied for a dropped block ") (host-write-udec *rec-unlinked*)
+             (host-newline)
              (host-write-string "run: flag commits made ") (host-write-udec *rec-field-commits*)
              (host-write-string ", left out (overwritten later in their block) ") (host-write-udec *rec-field-dead*)
              (host-newline)
@@ -739,3 +800,70 @@
            nil)))))
 
 (define-board-block)
+
+;; the board's links: on, the code of an exit's call of REC-BOARD-LINK, and the run through them
+(defmacro define-board-links ()
+  (when (rec-board "CPU-BLOCK")
+    `(progn
+       (defun rec-links-p () t)
+
+       (defun rec-emit-link-guard ()
+         ;; the exit's call of REC-BOARD-LINK with the state and its cell's index, RCX (the chain record) and RDX
+         ;; (the cell's address) kept, as the state and memory registers: true goes back to the run loop
+         (rec-x86 (rec-form push.r64) 0 (rec-reg :membase) 0 0)
+         (rec-x86 (rec-form push.r64) 0 (rec-reg :context) 0 0)
+         (rec-x86 (rec-form push.r64) 0 1 0 0)
+         (rec-x86 (rec-form push.r64) 0 2 0 0)
+         (rec-mov 6 2)                                                            ; rsi: the cell's address
+         (rec-x86 (rec-form mov.r64.imm64) 0 0 0 (host-code-link-at 0))
+         (rec-x86 (rec-form sub.r64.r/m64) 6 0 0 0)                               ; less the first cell's
+         (rec-x86 (rec-form shr.r/m64.imm8) 0 6 0 5)                              ; its index, 32 bytes each
+         (rec-mov 7 (rec-reg :context))                                           ; rdi: the state
+         (rec-x86 (rec-form mov.r64.imm64) 0 0 0 (entry-address rec-board-link))
+         (rec-x86 (rec-form call.r/m64) 0 0 0 0)
+         (rec-x86 (rec-form pop.r64) 0 2 0 0)
+         (rec-x86 (rec-form pop.r64) 0 1 0 0)
+         (rec-x86 (rec-form pop.r64) 0 (rec-reg :context) 0 0)
+         (rec-x86 (rec-form pop.r64) 0 (rec-reg :membase) 0 0)
+         (rec-x86 (rec-form test.r/m8.r8) 0 0 0 0)
+         (rec-x86 (rec-form jne.rel32) 0 0 0 0)
+         *rec-pos*)
+
+       ;; the block at ENTRY and those its normal exits link to, within LEFT instructions; the reference follows the
+       ;; cells as the exits' code does, the board asked first (REC-BOARD-LINK)
+       (defhost host-code-run-chain ((entry u32) (cpu arm) (left u32)) u32
+         (rec-reference-board-links entry cpu left))
+
+       (defun rec-reference-board-links (entry cpu left)
+         (declare (type u32 entry left) (type arm cpu))
+         (setq *ref-chain-total* 0 *ref-chain-left* left *ref-chain-last* +code-full+ *ref-chain-native* 0)
+         (let ((slot (rec-slot (rec-key cpu))))
+           (declare (type u32 slot))
+           (unless (= (aref *rec-entry* slot) entry)
+             (error "no block at ~X has entry ~D" (arm-pc cpu) entry))
+           (loop
+             (let ((len (aref *rec-len* slot)) (mask (aref *rec-mask* slot)) (k 0) (early nil))
+               (declare (type u32 len k) (type u64 mask))
+               (loop
+                 (when (or early (>= k len)) (return))
+                 (let ((leave (rec-step cpu 0)))
+                   (setq k (+ k 1))
+                   (when (and leave (or (< k len) (not (logbitp (- k 1) mask))))
+                     (setq early t))))
+               (if early
+                   (progn (setq *ref-chain-native* (+ *ref-chain-native*
+                                                      (logcount (logand mask (- (ash 1 (- k 1)) 1)))))
+                          (return (+ *ref-chain-total* k)))
+                   (setq *ref-chain-native* (+ *ref-chain-native*
+                                               (logcount (if (>= k 64) mask (logand mask (- (ash 1 k) 1)))))
+                         *ref-chain-total* (+ *ref-chain-total* k) *ref-chain-left* (- *ref-chain-left* k)))
+               (let* ((cell (aref *rec-cell* slot)) (e (aref *ref-link-entry* cell)))
+                 (declare (type u32 cell e))
+                 (if (and (not (rec-board-link cpu cell)) (/= e 0) (= (aref *ref-link-pc* cell) (rec-key cpu))
+                          (<= (aref *ref-link-len* cell) *ref-chain-left*))
+                     (setq slot (rec-slot (rec-key cpu)))
+                     (progn (setq *ref-chain-last* cell)
+                            (return *ref-chain-total*))))))))
+       nil)))
+
+(define-board-links)
