@@ -896,6 +896,12 @@ host_class(uint32_t t, int result)
 		return 'v';
 	if (isflt(t))
 		return CT.size[u] == 4 ? 'f' : CT.size[u] == 8 ? 'd' : 0;
+	/* SysV leaves the bits of rax above a narrower result unset: the caller extends it by its class */
+	if (result && ct_is_int(u) && CT.size[u] < 8) {
+		int sg = ct_is_signed(u);
+
+		return CT.size[u] == 1 ? (sg ? 'b' : 'B') : CT.size[u] == 2 ? (sg ? 'h' : 'H') : (sg ? 'w' : 'W');
+	}
 	if ((CT.kind[u] == CT_PTR || ct_is_int(u)) && CT.size[u] <= 8)
 		return 'i';
 	return 0;
