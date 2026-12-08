@@ -1,4 +1,7 @@
 rec ppu fnmadds: covered by isel, no variant fits the map's 8 general scratch registers (needs 10): interpreted
 rec ppu fnmsubs: covered by isel, no variant fits the map's 8 general scratch registers (needs 11): interpreted
+rec spu fma: covered by isel, no variant fits an instruction's 96 pool reads (needs 118): interpreted
+rec spu fms: covered by isel, no variant fits an instruction's 96 pool reads (needs 120): interpreted
+rec spu fnms: covered by isel, no variant fits an instruction's 96 pool reads (needs 120): interpreted
 ctil: <src>/src/rec/lcode.lisp:<line>: define-local-code: ISA.SPU:SPU runs 8 instances (the machine's), its table has 6 (:instances): (ERROR "define-local-code: ~S runs ~D instances (the machine's), its table has ~D (~A)" ISA MACHINE INSTANCES FROM)
 [exit 1]
