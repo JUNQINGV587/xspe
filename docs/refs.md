@@ -37,6 +37,7 @@
   * [The GameCube DSP (src/isa/gcdsp)](#the-gamecube-dsp-srcisagcdsp)
   * [The GBSM83 (src/isa/gbsm83: the Game Boy's CPU)](#the-gbsm83-srcisagbsm83-the-game-boys-cpu)
   * [USB host controllers (src/dev/ehci, src/dev/xhci)](#usb-host-controllers-srcdevehci-srcdevxhci)
+  * [PCI functions (src/dev/pci)](#pci-functions-srcdevpci)
   * [Storage controllers (src/dev/ata)](#storage-controllers-srcdevata)
   * [File formats and algorithms](#file-formats-and-algorithms)
   * [Microsoft Xbox (src/sys/xbox, src/lib/xdvdfs.lisp)](#microsoft-xbox-srcsysxbox-srclibxdvdfslisp)
@@ -2553,7 +2554,40 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   of a channel with no device reads 0) and `hw/ide/atapi.c`
   (`5d968e8c62877d8f0263a53bdcd8557e4ce1cd799a3f7bb95b1e1b3e0720d62e`:
   the packet commands a unit attention lets through; a medium change
-  reported as UNIT ATTENTION 28h), for src/dev/ata.
+  reported as UNIT ATTENTION 28h), for src/dev/ata; `hw/pci/msi.c`
+  (`ffb228f697a54f7534d57c872a5f6013e5a50779a912df20f377805565dee57f`: a
+  vector's data with its low MME bits the vector; an MME past MMC clamped;
+  a masked vector's message pending, the pending bits read only, those of
+  unmasked vectors sent when MSI is enabled) and `hw/pci/msix.c`
+  (`81859a764122f149a02a06d96e310010f0256db3e1cef17ad5e9925302334712`: a
+  vector masked by the function or its entry, the entries masked at
+  reset, a pending bit sent when unmasked and left set when its event
+  ends), for src/dev/pci.
+
+### PCI functions (src/dev/pci)
+
+- **[NVME14]** NVM Express, Inc. *NVM Express Base Specification*,
+  revision 1.4, 10 June 2019 (ratified), SHA-256
+  `71bb15e4749c1dd6ae582a17ffe964b3318221cbaaa17a1ddc8261a88f101e91`
+  (https://nvmexpress.org/wp-content/uploads/NVM-Express-1_4-2019.06.10-Ratified.pdf).
+  Its section 2 gives the PCI configuration space of an NVMe function,
+  which src/dev/pci takes for any function: the MSI capability's 64-bit
+  layout with per-vector masking (2.3), the MSI-X capability (2.4), D3hot
+  blocking interrupts (2.2.3); and the interrupt behaviours, MSI on a
+  status bit's rise (7.5.1), MSI-X's masking and pending bits (7.5.2).
+- **[PCIREGS]** Linux's `include/uapi/linux/pci_regs.h` as QEMU carries it,
+  `include/standard-headers/linux/pci_regs.h` at [QEMU]'s commit (SHA-256
+  `51d2a1344da2a56e913e9d69b3b5d90eaaf4fb0bf96e672a5674ea819182c69b`),
+  GPL-2.0 WITH Linux-syscall-note: the MSI and MSI-X capabilities' register
+  offsets and bits, and the MSI-X table entry's layout (16 bytes: the
+  message address, its upper half, the data, the vector control), which
+  the PCI specifications (not public) define, for src/dev/pci. Read for
+  facts, nothing copied.
+- **[FBSDPCI]** FreeBSD 16.0-CURRENT (main-n290673-9d48e88e0236),
+  `/usr/include/dev/pci/pcireg.h` (SHA-256
+  `726a86cbda3d280135977337c7b19ecbaefc7b5da61d27b774b99cf756d2bc24`),
+  BSD-2-Clause: the same capabilities' bits and a table entry's Mask bit,
+  against which src/dev/pci's were checked. Read for facts, nothing copied.
 
 ### Storage controllers (src/dev/ata)
 

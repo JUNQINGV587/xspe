@@ -1,0 +1,62 @@
+ok 2.4.1, 2.4.2 MXID 11h, next 60h, MXC: TS 3 (4 entries), off: 36011
+ok 2.4.3, 2.4.4 MTAB, MPBA: the device's: 20003000
+ok 2.3.1, 2.3.2 MID 05h, next 70h, MC: PVM, C64, MMC 2 (4 vectors), off: 1847005
+ok the MSI-X entries masked at reset: 11
+ok no PBA bit, no MSI mask or pending bit: 00
+ok past the table: 0: 00
+pci: requester 0000 asked for 40 MSI-X entries and 3 MSI vectors: it has 32 and 2 (32 entries at most, MSI vectors a power of 2 to 32)
+ok a setup past what is described: 32 entries, 2 MSI vectors: 1F00110001
+ok 7.5.1 MSI and MSI-X off: INTA# from the levels' bit 0, STS.IS: 11
+ok 2.1.2 CMD.ID: INTA# down, STS.IS still set: 01
+ok 2.2.3 D3hot: INTA# down: 01
+ok D0 again: up: 11
+ok vector 1 alone: INTA# is bit 0's, down: 00
+ok INTx sends no message: 00
+ok the entry: Message Address dword aligned, of Vector Control the Mask alone: FEE000001
+ok 2.4.2 MXE: 80036011
+ok 7.5.2 MSI-X on: the level's rise sends vector 0's message: 01
+ok its address: FEE00000
+ok its source and data: 800000040
+ok no INTA#, no STS.IS with MSI-X: 00
+ok 7.5.2 vector 1 masked by its entry: its PBA bit, no message: 200
+ok unmasked: the message, the PBA bit cleared: 01
+ok its upper address, data: 1FEE0100041
+ok 2.4.2 the Function Mask: vector 0 pending: 100
+ok the function unmasked: sent: 01
+ok 2.1.2 bus mastering off: the message waits: 100
+ok BME set: sent: 01
+ok 2.2.3 D3hot: the message waits: 100
+ok D0: sent: 01
+pci: requester 0008 signalled MSI-X vector 4 past its table of 4 entries: no message
+ok a vector past the table: refused, no message: 100
+ok the levels: bit 1 rises, its message alone: 141
+ok the same levels again: nothing rises: 01
+ok bit 1 falls and rises: its message again: 02
+ok 2.3.3, 2.3.5 MA dword aligned, MD 16 bits: FEE000001234
+ok 2.3.2 MSIE, MME 3 (8 vectors); MMC 3, C64, PVM: 1B70005
+ok vector 5: the data's low 3 bits 5: FEE000001235
+ok its source: 10
+ok vector 9 of 8 allocated: vector 1's message: 1231
+ok 2.3.6 the mask bits of the 8 vectors capable: FF
+ok 2.3.7 vector 2 masked: its pending bit, no message: 400
+ok the pending bits read only: 04
+ok unmasked: sent: 01
+ok its data: 1232
+pci: requester 0008's MSI MME written 5, past its MMC 2: it takes 2
+pci: requester 0008 has MSI and MSI-X both enabled: MSI is used
+ok MME 5 past MMC 2: refused, MME 2: 102
+ok 2.4.2 MSI and MSI-X both on: refused, MSI used: 101
+ok the message is MSI's: FEE020000051
+ok MSI off: MSI-X again: 01
+ok two functions: three messages in one queue: 03
+ok in order, each with its source and data: 812330040
+ok the second's source: 10
+ok the third: 800000041
+ok one consumed: the next is the second: 1000001233
+pci: 256 messages wait for the machine already: one of requester 0008 (00000040 to 00000000FEE00000) is dropped
+ok the queue full: 256 kept, the rest dropped (said once): 100
+ok MSI-X off: INTA# back from the levels: 11
+ok a reset: masked entries, nothing on, no level: 100
+ok the refusals: A's MME, both on, a vector past its table; B none: E00
+failures: 0
+[exit 0]
