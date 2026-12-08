@@ -383,7 +383,11 @@ the string instructions, `X.byte[i]`, `ORDER`, `BITWISE AND`, the no-effect
 statements (PAUSE, fences, prefetches), RDTSC's `TimeStampCounter`
 (`x86-tsc`, the machine's), the guest's mode (PE 1, VM 0, CPL 3, IOPL 0),
 section qualifiers ('When Destination Operand is ...', an opcode in
-parentheses), `FORM <name>` sections in overrides.
+parentheses), `FORM <name>` sections in overrides, and the masked moves'
+per-element memory: `Load_32(mem + 4)` (N bits at an address; `mem` the
+memory operand's, `<operand>-ea`) and `MEM[address] := value` (the scatter
+pages' store, of the value's width), so that an element its mask leaves out
+touches no memory.
 
 VEX.256 forms run as the SDM says, on 256-bit values (ctil's `<prefix>_u256`,
 docs/ctil.md): a ymm register is its `xmm` and `ymmh` halves (`x86-vreg`), a

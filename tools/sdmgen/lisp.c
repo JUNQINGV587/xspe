@@ -445,6 +445,13 @@ static V read_name(Cx* c, const char* n) {
         return vint(l->lisp);
     }
     if (string_operand(c, n)) return vbits(c->f->opsize, fmt("(mem %d %s)", c->f->opsize, string_operand(c, n)));
+    if (!strcmp(n, "mem")) {
+        /* VMASKMOV's 'Load_32(mem)': the address of the form's memory operand, which defx86's memory form
+           binds as <operand>-ea (the operand itself is not read: only the loads and stores the body makes) */
+        for (k = 0; k < c->f->nops; ++k)
+            if (c->f->op[k].cls == CL_MEM) return vbits(sd_mode, fmt("%s-ea", c->f->op[k].name));
+        return unreadable(c, "mem in a form with no memory operand"), vnone();
+    }
     k = operand_of(c, n);
     if (k >= 0) {
         const Opnd* o = &c->f->op[k];
@@ -782,6 +789,17 @@ static V call(Cx* c, const char* fn, unsigned args) {
             return vbits(tw, fmt("(wrap %d (saturate %lld %lld %s))", tw, -(1ll << (tw - 1)), (1ll << (tw - 1)) - 1,
                                  as_int(v)));
         return vbits(tw, fmt("(saturate 0 %lld %s)", (1ll << tw) - 1, as_int(v)));
+    }
+    if (!strncmp(fn, "Load_", 5) && args && !c->code->nodes[args].next) {
+        /* VMASKMOV's and VPMASKMOV's 'Load_32(mem + 4)': N bits at the address, read only where the
+           statement runs (a lane its mask leaves out touches no memory) */
+        int w = atoi(fn + 5);
+        V ad;
+        if (w != 8 && w != 16 && w != 32 && w != 64 && w != 128 && w != 256)
+            return unreadable(c, "a load of %s bits", fn + 5), vnone();
+        ad = eval(c, args);
+        if (ad.k == K_NONE) return ad;
+        return vbits(w, fmt("(mem %d %s)", w, as_int(ad)));
     }
     if (!strcmp(fn, "EffectiveAddress") && args && c->code->nodes[args].kind == X_NAME) {
         /* LEA's: the address of its memory operand, which defx86's memory form binds as <operand>-ea */
@@ -1782,6 +1800,18 @@ static void assign(Cx* c, Buf* out, int ind, unsigned s) {
     }
     if (t->kind == X_NAME && (!strcmp(t->text, "DF") || !strcmp(t->text, "EFLAGS.DF") || !strcmp(t->text, "RFLAGS.DF"))) {
         emit(out, ind, fmt("(set-reg-field %s df %s)", sd_mode == 64 ? "rflags" : "eflags", as_bits(v, 1)));
+        return;
+    }
+    if (t->kind == X_INDEX && c->code->nodes[t->a].kind == X_NAME && !strcmp(c->code->nodes[t->a].text, "MEM")) {
+        /* VPSCATTERDD's and the masked stores' 'MEM[address] := SRC[i+31:i]': a store of the value's width at
+           the address, nothing else of the operand touched */
+        V ad = eval(c, t->b);
+        if (ad.k == K_NONE) return;
+        if (v.k != K_BITS) {
+            unreadable(c, "a MEM store of a value with no width");
+            return;
+        }
+        emit(out, ind, fmt("(set-mem %d %s %s)", v.w, as_int(ad), v.s));
         return;
     }
     if (t->kind == X_INDEX && c->code->nodes[t->a].kind == X_NAME && !strcmp(c->code->nodes[t->a].text, "Memory")) {
