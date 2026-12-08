@@ -1196,11 +1196,14 @@
              (rec-x86 (rec-form call.r/m64) 0 0 0 0)))
   nil)
 
-(defconstant +rec-aot-hcall-op+ #x37 "the C bitcode's hcall (src/isa/cbc/sys.lisp), which an object calls itself")
+;; the instructions an ahead-of-time block writes itself, instead of a plan or the interpreter (aot.lisp
+;; redefines both: the C bitcode's hcall, a host function by SysV, and its atomics, which threads share):
+;; none in a build without it
+(defun rec-aot-own-p (insn)
+  (declare (type u64 insn) (ignore insn))
+  nil)
 
-;; the ahead-of-time object's call of a host function for an hcall (aot.lisp redefines it): nothing in a
-;; build without it
-(defun rec-aot-hcall (pc i insn)
+(defun rec-aot-own (pc i insn)
   (declare (type u64 pc insn) (type u32 i) (ignore pc i insn))
   nil)
 
@@ -1210,8 +1213,8 @@
    INSN (at STEP; a guest through block.lisp's hooks: its rec-step-address's) runs it; a nonzero result (it branched or raised an
    exception) leaves the block with I + 1 run"
   (declare (type u64 pc step insn) (type u32 i))
-  (when (and (= *rec-aot* 1) (= (ldb (byte 8 56) insn) +rec-aot-hcall-op+))
-    (return-from rec-emit-fallback (rec-aot-hcall pc i insn)))
+  (when (and (= *rec-aot* 1) (rec-aot-own-p insn))
+    (return-from rec-emit-fallback (rec-aot-own pc i insn)))
   (rec-flush-dirty)
   (rec-store-pc (rec-pc-off) pc)
   (if (= *rec-no-sync* 1)
