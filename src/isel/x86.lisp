@@ -190,35 +190,46 @@
               (let ((v (second (assoc (first dest) env))))
                 (and (consp v) (eq (car v) 'if) (= (length v) 4) (second v)))))))))
 
+  (defun x86-cc-producer-tiles (p consumers)
+    "the producer/consumer tiles of producer form P, one for each of CONSUMERS ((form . condition) ...) whose
+     condition P's flags give, in CONSUMERS' order"
+    (let* ((ops (isa.x86:x86f-operands p))
+           (rename (list (cons (first (first ops)) 'pa) (cons (first (second ops)) 'pb)))
+           (out nil))
+      (dolist (c consumers (nreverse out))
+        (let ((canon (let ((*seed* (x86-cc-seed p (car c)))) (x86-cc-canon p (cdr c)))))
+          (when canon
+            (let* ((cond (sublis rename canon))
+                   (cops (isa.x86:x86f-operands (car c)))
+                   (setcc (= (length cops) 1))
+                   (*uwidth-leaf* (lambda (v) (and (member v '(pa pb src dest)) 64)))
+                   (body (simp (if setcc `(b2i ,cond) `(wrap 64 (if ,cond src dest)))))
+                   (pkinds (mapcar #'x86-operand-kind ops)))
+              (push (list :op (list :cc (isa.x86:x86f-name p) (isa.x86:x86f-name (car c)))
+                          :rkind :i64
+                          :params (if setcc '(pa pb) '(pa pb src dest))
+                          :okinds (if setcc pkinds (append pkinds '(:i64 :i64)))
+                          :body body)
+                    out)))))))
+
   (defun x86-cc-tiles ()
-    "the producer/consumer tiles"
+    "the producer/consumer tiles: each producer's in WORKER-COUNT workers at once (WORKER-MAP), every
+     producer with every consumer being most of the time a kit spends making its tiles"
     (let ((producers (remove-if-not #'x86-only-flags-p (isa.x86:x86-form-list)))
           (consumers (loop for f in (isa.x86:x86-form-list)
                            for c = (x86-cc-condition f)
                            when c collect (cons f c)))
           (out nil))
-      (dolist (p producers (nreverse out))
-        (let* ((ops (isa.x86:x86f-operands p))
-               (rename (list (cons (first (first ops)) 'pa) (cons (first (second ops)) 'pb))))
-          (dolist (c consumers)
-            (let ((canon (let ((*seed* (x86-cc-seed p (car c)))) (x86-cc-canon p (cdr c)))))
-              (when canon
-                (let* ((cond (sublis rename canon))
-                       (cops (isa.x86:x86f-operands (car c)))
-                       (setcc (= (length cops) 1))
-                       (*uwidth-leaf* (lambda (v) (and (member v '(pa pb src dest)) 64)))
-                       (body (simp (if setcc `(b2i ,cond) `(wrap 64 (if ,cond src dest)))))
-                       (pkinds (mapcar #'x86-operand-kind ops)))
-                  ;; one tile per meaning (SETE and SETZ are one form twice)
-                  (unless (find-if (lambda (tl) (and (eq (second (getf tl :op)) (isa.x86:x86f-name p))
-                                                     (equal (getf tl :body) body)))
-                                   out)
-                  (push (list :op (list :cc (isa.x86:x86f-name p) (isa.x86:x86f-name (car c)))
-                              :rkind :i64
-                              :params (if setcc '(pa pb) '(pa pb src dest))
-                              :okinds (if setcc pkinds (append pkinds '(:i64 :i64)))
-                              :body body)
-                        out))))))))))
+      (loop for p in producers
+            for tiles in (worker-map (lambda (p) (x86-cc-producer-tiles p consumers)) producers
+                                     :what "the x86-64 flag pairs' tiles" :name #'isa.x86:x86f-name)
+            do (dolist (tl tiles)
+                 ;; one tile per meaning (SETE and SETZ are one form twice)
+                 (unless (find-if (lambda (o) (and (eq (second (getf o :op)) (isa.x86:x86f-name p))
+                                                   (equal (getf o :body) (getf tl :body))))
+                                  out)
+                   (push tl out))))
+      (nreverse out)))
 
   (defun x86-vector-form-p (f)
     (some (lambda (o) (eq (third o) 'isa.x86::vec)) (isa.x86:x86f-operands f)))
