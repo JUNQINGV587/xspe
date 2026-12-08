@@ -1,0 +1,8 @@
+# CPUID—CPU Identification -- override
+# 32-bit mode (sdmgen --mode 32): the page's own Operation, which stays unread. sdm/CPUID.sdm (L-82) reads the
+# values from x86-cpuid, a hook of x86-64's state (src/isa/x86/state.lisp) that IA-32's description does not have,
+# and writes RAX..RDX, which 32-bit mode has no names for: read with it, the form called a function IA-32's code
+# does not define. IA-32's CPUID is a model's table, still to come (src/isa/i386/README.md).
+@operation
+IA32_BIOS_SIGN_ID MSR := Update with installed microcode revision number;
+(EAX, EBX, ECX, EDX) := CPUID_INFO(EAX, ECX)
