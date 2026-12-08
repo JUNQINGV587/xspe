@@ -142,6 +142,11 @@
     (let* ((opc (x86-byte p)) (modrm (x86-byte (+ p 1))) (key (+ (* (wrap 2 map) 256) opc)) (rep-of 0))
       (declare (type u8 rep-of))
       (setq form (if (> map 3) -1 (x86-find-form key vex p66 rep w l pp map opc modrm)))
+      ;; REX.W takes precedence over 66 ([SDM] Vol. 2A, 2.2.1.2): beside REX.W an operand-size prefix is
+      ;; padding when the opcode has a REX.W form without it (the linker's TLS sequence 66 66 66 64 48 8B
+      ;; 04 25, MOV RAX, FS:[0]); a mandatory 66 whose form ignores W (66 REX.W 0F 6F) finds none here
+      (when (and (< form 0) (= vex 0) (= w 1) (= p66 1))
+        (setq form (x86-find-form key vex 0 rep w l pp map opc modrm)))
       ;; a prefix no form of the opcode names: REX.W (JMP r/m64's), the repeat prefixes (a string
       ;; instruction's, REP RET's), both
       (when (and (< form 0) (= vex 0) (= w 1))
