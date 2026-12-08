@@ -42,7 +42,7 @@
           isa.sm53::sel-r isa.sm53::sel-c
           isa.sm53::isetp-r isa.sm53::isetp-c isa.sm53::isetp-i isa.sm53::iset-r isa.sm53::imnmx-r
           isa.sm53::shl-i isa.sm53::shr-i isa.sm53::shl-r
-          isa.sm53::iscadd-r isa.sm53::iscadd32i isa.sm53::popc-r
+          isa.sm53::iscadd-r isa.sm53::iscadd-c isa.sm53::iscadd32i isa.sm53::popc-r
           isa.sm53::imul-r isa.sm53::imad-r isa.sm53::xmad-r isa.sm53::lea-lr isa.sm53::shf-lr
           isa.sm53::icmp-r isa.sm53::i2i-r
           isa.sm53::pset isa.sm53::psetp isa.sm53::r2p-i
