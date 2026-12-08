@@ -43,7 +43,9 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
             "-DINPUT=${rec_vr_x86_lisp};${CMAKE_CURRENT_LIST_DIR}/vrdiff.lisp" -DNAME=rec_vr4300_x86
             -DEXPECTED=${XSPE_GOLDEN_DIR}/rec_vr4300_x86.out -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
-    set_tests_properties(rec_vr4300_x86 PROPERTIES LABELS golden)
+    # its emitters' search in 4 workers (src/isel/guest-mips.lisp, MIPS-REC-VARIANTS), as a kit's: the same plans
+    # as the other MIPS rec tests' one process
+    set_tests_properties(rec_vr4300_x86 PROPERTIES LABELS golden ENVIRONMENT CTIL_WORKERS=4 PROCESSORS 4)
 # The N64's RSP recompiled onto x86-64 (src/rec/n64x86.lisp, its map n64x86m.lisp, the CPU's glue first: mips.lisp,
 # whose macros it takes, and n64.lisp) against its interpreter (rspdiff.lisp): both MIPS models, its code in IMEM
 # kept by content (lcode.lisp)
