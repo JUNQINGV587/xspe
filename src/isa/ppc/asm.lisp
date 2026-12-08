@@ -26,6 +26,7 @@
 
   (defvar *ppu-asm-table* nil "mnemonic string -> (insn-name spec preset-plist)")
   (defvar *ppu-aliases* (make-hash-table :test 'equal) "mnemonic -> function of the operands")
+  (defvar *ppu-alias-lists* (make-hash-table :test 'equal) "mnemonic -> its operands' lambda list")
 
   (defun ppu-spec-fields (spec)
     "the field names an :asm operand spec mentions"
@@ -136,6 +137,7 @@
 
 (defmacro def-ppu-alias (name lambda-list &body body)
   `(eval-when (:compile-toplevel :load-toplevel :execute)
+     (setf (gethash ,(string-downcase (symbol-name name)) *ppu-alias-lists*) ',lambda-list)
      (setf (gethash ,(string-downcase (symbol-name name)) *ppu-aliases*)
            (lambda ,lambda-list ,@body))))
 
@@ -203,3 +205,85 @@
 ;; mftb rt [tbr]: the TBR defaults to 268 (TB)
 (def-ppu-alias mftb (rt &optional (tbr 268))
   (isa-encode 'ppu 'mftb :rt rt :tbr (logior (ash (logand tbr 31) 5) (ash tbr -5))))
+
+;;; ---- the kit's --explore: this assembler as the explorer's entries ------------------------------
+;;; src/rec/explore.lisp makes tables of them (the PPU's glue, src/rec/ppc.lisp, gives them as :asm):
+;;; (mnemonic base-word operand...), each operand (REL-P ALIGN FN), FN the word bits a value of it sets
+;;; (PPU-OPERAND-FIELDS through ISA-ENCODE), ALIGN the low bits that must be 0 (a branch's displacement,
+;;; a DS offset), REL-P for a branch target a label gives relative to the instruction (AA = 0).
+;;; An extended mnemonic is taken where its expansion only places its operands: it is expanded with
+;;; two sets of probe values, and an argument is an operand where it is a probe, a constant where both
+;;; expansions have it; one computed from an operand (subi's negation, slwi's 31 - n) leaves the
+;;; alias at that count of operands out.
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun ppu-explore-operand (name spec preset base plist)
+    "the explorer's operand for SPEC of instruction NAME, its other fields PLIST and word BASE: (REL-P ALIGN FN)"
+    (list (and (consp spec) (eq (car spec) 'rel) (not (eql (getf preset :aa) 1)))
+          (if (and (consp spec) (member (car spec) '(rel ds))) 2 0)
+          (lambda (x)
+            (logxor base (apply #'isa-encode 'ppu name (append (ppu-operand-fields spec x 0 preset nil) plist))))))
+
+  (defun ppu-explore-const-p (s) (and (consp s) (eq (car s) 'const)))
+
+  (defun ppu-explore-base-plist (spec preset)
+    (let ((plist (copy-list preset)))
+      (dolist (s spec plist)
+        (when (ppu-explore-const-p s)
+          (setq plist (append (list (intern (symbol-name (cadr s)) :keyword) (caddr s)) plist))))))
+
+  (defun ppu-explore-alias (mn fn count)
+    "alias MN (FN) with COUNT operands as an entry, or nil"
+    (let* ((p1 (loop for k below count collect (+ 100001 k)))
+           (p2 (loop for k below count collect (+ 200001 k)))
+           (r1 (apply fn p1)) (r2 (apply fn p2)))
+      (when (and (consp r1) (consp r2) (symbolp (car r1)) (eq (car r1) (car r2))
+                 (= (length r1) (length r2)))
+        (let* ((tmn (string-downcase (symbol-name (car r1))))
+               (e (and (not (gethash tmn *ppu-aliases*)) (ppu-asm-entry tmn))))
+          (when e
+            (destructuring-bind (name spec preset) e
+              (let ((ops (remove-if #'ppu-explore-const-p spec))
+                    (plist (ppu-explore-base-plist spec preset))
+                    (per (make-array count :initial-element nil)))
+                (when (= (length ops) (length (cdr r1)))
+                  (loop for s in ops for a1 in (cdr r1) for a2 in (cdr r2)
+                        do (let ((k (position a1 p1)))
+                             (cond ((and k (eql a2 (nth k p2))) (setf (aref per k) (cons s (aref per k))))
+                                   ((and (integerp a1) (eql a1 a2))
+                                    (setq plist (append (ppu-operand-fields s a1 0 preset nil) plist)))
+                                   (t (return-from ppu-explore-alias nil)))))
+                  (when (every #'identity per)
+                    (let ((base (apply #'isa-encode 'ppu name plist)))
+                      (list* mn base
+                             (loop for specs across per
+                                   collect (let ((parts (mapcar (lambda (s) (ppu-explore-operand name s preset base plist))
+                                                                specs)))
+                                             (list (some #'first parts) (reduce #'max (mapcar #'second parts))
+                                                   (lambda (x) (reduce #'logior (mapcar (lambda (p) (funcall (third p) x))
+                                                                                        parts)))))))))))))))))
+
+  (defun ppu-explore-asm-entries ()
+    "the explorer's entries: every mnemonic of the table (with its suffix variants), then the aliases"
+    (ppu-asm-entry "add")
+    (let ((out nil))
+      (maphash (lambda (mn e)
+                 (destructuring-bind (name spec preset) e
+                   (let* ((plist (ppu-explore-base-plist spec preset))
+                          (base (apply #'isa-encode 'ppu name plist)))
+                     (push (list* mn base (loop for s in spec unless (ppu-explore-const-p s)
+                                                collect (ppu-explore-operand name s preset base plist)))
+                           out))))
+               *ppu-asm-table*)
+      (maphash (lambda (mn args)
+                 (let* ((req (or (position-if (lambda (x) (member x '(&optional &rest))) args) (length args)))
+                        (most (cond ((member '&rest args) (+ req 3))
+                                    ((member '&optional args) (- (length args) 1))
+                                    (t req))))
+                   ;; a &rest alias takes one operand at least (its expansion reads the first)
+                   (loop for count from (if (member '&rest args) (max req 1) req) to most
+                         do (let ((e (ppu-explore-alias mn (gethash mn *ppu-aliases*) count)))
+                              (when e (push e out))))))
+               *ppu-alias-lists*)
+      out)))
+

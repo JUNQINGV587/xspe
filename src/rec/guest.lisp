@@ -168,11 +168,16 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun rec-guest-translator (table chain begin translate lookup fetch hook native ends step-address ib
-                               &optional (guard -1) call-hook call-hook-if stop-p)
+                               &optional (guard -1) call-hook call-hook-if stop-p explore)
     "a guest's translator and lookup: in block.lisp's table (TABLE :address,
      PC a guest address), or in its local code table (:local, lcode.lisp:
      INST its instance, MEM its memory, PC an address in it, wrapping); with
-     CHAIN, each block of the address table gets a link cell (hosts.lisp)"
+     CHAIN, each block of the address table gets a link cell (hosts.lisp).
+     With EXPLORE (explore.lisp, an address table's): the translator alone, its
+     words the explorer's (REC-EXPLORE-FETCH, to REC-EXPLORE-STOP-P), each
+     instruction's start marked, the block written and not committed"
+    (when explore
+      (setq fetch 'rec-explore-fetch stop-p 'rec-explore-stop-p))
     (let* ((local (eq table :local))
            (args (if local '(inst mem pc) '(pc)))
            (decl (if local `(declare (type u32 inst pc) (type ,*lcode-mem-type* mem)) '(declare (type u64 pc))))
@@ -218,6 +223,7 @@
               (loop
                 (when (or (>= i n) (and (> i 0) (not (rec-room-p)))) (return))
                 (let* ((at ,(funcall at 'i)) (insn ,(funcall word 'at)))
+                  ,@(when explore '((rec-explore-mark i)))
                   (rec-begin-insn)
                   (setq *rec-insn-pc* at *rec-insn-index* i *rec-insn-word* insn)
                   (setq *rec-native-before* (logcount mask))
@@ -231,7 +237,14 @@
                              ,@(unless local '((setq *rec-fallback* (+ *rec-fallback* 1)))))))
                 (setq i (+ i 1)))
               (setq n i)
-              ,@(if local
+              ,@(if explore
+                    `((rec-explore-mark n)
+                      (let ((cell ,(if chain '(rec-new-cell) 0)) (npool *rec-npool*))
+                        (declare (type u32 cell npool))
+                        (setq *rec-cell-now* cell *rec-native-before* (logcount mask))
+                        (rec-emit-end ,(funcall at 'n) n nil)
+                        (rec-explore-block n entry mask npool)))
+                  (if local
                     `((let ((cell ,(if chain '(rec-new-cells +lcode-instances+) 0)))
                         (setq *rec-cell-now* cell *rec-native-before* (logcount mask))
                         (rec-emit-end ,(funcall at 'n) n nil)
@@ -239,9 +252,11 @@
                     `((let ((cell ,(if chain '(rec-new-cell) 0)))
                         (setq *rec-cell-now* cell *rec-native-before* (logcount mask))
                         (rec-emit-end ,(funcall at 'n) n nil)
-                        (rec-commit-block pc n entry mask cell)))))))
-        ,(if local
-             `(defun ,lookup (inst mem pc)
+                        (rec-commit-block pc n entry mask cell))))))))
+        ,@(cond
+           (explore nil)
+           (local
+             `((defun ,lookup (inst mem pc)
                 "the slot of INST's block at PC of its memory MEM, translated if
                  need be: by one thread at a time, which looks again first"
                 (declare (type u32 inst pc) (type ,*lcode-mem-type* mem))
@@ -255,8 +270,9 @@
                           (declare (type u32 s r gen) (type u8 cause))
                           (host-rec-unlock)
                           (if (= r +rec-no-room+) (rec-room gen cause) (return r))))
-                      slot)))
-             `(defun ,lookup (pc)
+                      slot)))))
+           (t
+             `((defun ,lookup (pc)
                 "the slot of the block at PC, translated if need be: by one thread
                  at a time, which looks again first (block.lisp)"
                 (declare (type u64 pc))
@@ -270,11 +286,13 @@
                                (gen *rec-gen*) (cause *rec-room-cause*))
                           (declare (type u32 s r gen) (type u8 cause))
                           (host-rec-unlock)
-                          (if (= r +rec-no-room+) (rec-room gen cause) (return r))))))))))))
+                          (if (= r +rec-no-room+) (rec-room gen cause) (return r))))))))))))))
 
 (defmacro define-rec-guest (guest &key isa prefix decode fetch plans ends-block-p hook-p step step-default
-                                       (table :address) chain chain-guard call-hook call-hook-if stop-p)
-  "GUEST's interface for the recompiler (the file's header)"
+                                       (table :address) chain chain-guard call-hook call-hook-if stop-p asm)
+  "GUEST's interface for the recompiler (the file's header). In a build with the explore switch, the guest of
+   block.lisp's table gets the explorer's translator and tables too (explore.lisp): ASM, a form evaluated at
+   build time, gives its assembler's entries (nil: it has none in the kit)"
   (unless (member table '(:address :local))
     (error "define-rec-guest: ~S's :table is ~S, not :address or :local" guest table))
   (when (eq table :address)
@@ -324,4 +342,10 @@
          ,@(rec-guest-translator table chain begin translate lookup fetch hook native ends step-address ib
                                  ;; a byte of the state that must be 0 for an exit to follow its link
                                  (if chain-guard `(slot-offset ,state ,chain-guard) -1)
-                                 call-hook call-hook-if stop-p))))))
+                                 call-hook call-hook-if stop-p)
+         ;; --explore (explore.lisp): the same translator on the explorer's words
+         ,@(when (and (eq table :address) (member :explore (core::build-features)))
+             `(,@(rec-guest-translator table chain begin 'rec-explore-translate nil fetch hook native ends step-address
+                                       ib (if chain-guard `(slot-offset ,state ,chain-guard) -1)
+                                       call-hook call-hook-if stop-p t)
+               (define-rec-explore ,guest :isa ,isa :decode ,decode :asm ,asm))))))))

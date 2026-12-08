@@ -85,7 +85,9 @@
   `(define-rec-guest :ppu :isa ppu :prefix rec :decode ppu-decode :fetch rec-fetch
      :plans ,plans :ends-block-p ppu-ends-block-p :hook-p ppu-hook-p
      :step ppu-step-body :step-default rec-step :chain ,(not (rec-gc "CPU-BLOCK"))
-     :stop-p ,(and (rec-gc "CPU-BLOCK") 'rec-stop-p)))
+     :stop-p ,(and (rec-gc "CPU-BLOCK") 'rec-stop-p)
+     ;; --explore's assembler (src/rec/explore.lisp): the PPU's own (src/isa/ppc/asm.lisp)
+     :asm (isa.ppc::ppu-explore-asm-entries)))
 
 ;; the GameCube's runner (above), expanded at the end of the host's glue, where its blocks' table and run are
 (defmacro define-gc-block ()

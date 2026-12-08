@@ -36,6 +36,11 @@ if(xspe_rec_pairs)
         ${CMAKE_CURRENT_LIST_DIR}/lcode.lisp
         ${CMAKE_CURRENT_LIST_DIR}/guest.lisp
         ${CMAKE_CURRENT_LIST_DIR}/place.lisp)
+    # --explore's share (explore.lisp), before the glue whose DEFINE-REC-GUEST expands it: a build with the
+    # explore switch (cmake/switch.cmake)
+    if(XSPE_WITH_EXPLORE)
+        list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/explore.lisp)
+    endif()
     foreach(p ${xspe_rec_pairs})
         string(REGEX REPLACE "${XSPE_HOST}$" "" guest ${p})
         if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/${guest}.lisp)
