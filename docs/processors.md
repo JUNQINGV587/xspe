@@ -123,7 +123,7 @@ whose licence allows it (binutils, open-gpu-doc, a CC0 or MIT file).
 | `saturn` | the SCSP's DSP | effects DSP (microprogram) | **no** | Sega's *SCSP User's Manual* (ST-077-R2) *(unverified)*; MAME's `scspdsp.cpp` (BSD-3-Clause, facts); hand |
 | `saturn` | VDP1 | GPU commands (command tables) | no | Sega's *VDP1 User's Manual* (ST-013-R3) *(unverified)*; hand |
 | `neogeo` | 68000 | CPU | yes: `m68k`, model `m68000` | |
-| `neogeo` | Z80 | sound CPU | **no** | Zilog's *Z80 CPU User Manual* (UM0080; zilog.com now redirects, mirrors only); SingleStepTests/z80 (MIT) as test vectors; MAME's `z80` (BSD-3-Clause, facts); hand |
+| `neogeo` | Z80 | sound CPU | yes: `z80` | |
 | `pce` | HuC6280 (a 65C02 with block moves, an MMU, ST0-ST2) | CPU | model: `m6502` has no HuC6280 model | MAME's `h6280` (BSD-3-Clause, facts); hand (a model) |
 | `pcfx` | V810 | CPU | **no** | NEC's *V810 Family 32-bit Microprocessor User's Manual* (U10082EJ1V0UM00, 1995), at virtual-boy.com *(unverified)*; MAME's `v810` (BSD-3-Clause, facts); hand |
 | `jaguar` | 68000 | CPU | yes: `m68k`, model `m68000` | |
