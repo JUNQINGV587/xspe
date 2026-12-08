@@ -58,3 +58,10 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB AND XSPE_PRESENT)
             -DEXPECTED=${ps4_t}/cs.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cs -P ${PROJECT_SOURCE_DIR}/tests/present/gpu.cmake)
     set_tests_properties(ps4_cs PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
 endif()
+
+# the Orbis HLE's writable files lowered with the unix resolute, in a build of the PS4 with its HLE: "/data" below
+# the fs root (orbisfs.lisp)
+if(XSPE_MACHINE STREQUAL "ps4" AND XSPE_MODE STREQUAL "hle")
+    xspe_lower_run(ps4_orbisfs orbisfs NO_ECL ${XSPE_LISP} ${ps4_t}/orbisfs.lisp)
+    set_tests_properties(ps4_orbisfs PROPERTIES ENVIRONMENT "${XSPE_ENV_PREFIX}_FS_ROOT=${CMAKE_CURRENT_BINARY_DIR}/orbisfs")
+endif()

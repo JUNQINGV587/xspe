@@ -9,7 +9,8 @@
 ;;;; at 1.6 GHz (the Jaguar's clock), so a run is the same each time.
 ;;;; Files: "/app0/..." is the game's directory, read-only, by the host's
 ;;;; file interface (lib/hosts.lisp); the save data mounts ("/savedataN")
-;;;; are host directories, written in place ("files" below). Threads and their sleeps are
+;;;; and "/data", the user's folder a homebrew program writes, are host
+;;;; directories, written in place ("files" below). Threads and their sleeps are
 ;;;; thread.lisp's. Names and NIDs as shadPS4's
 ;;;; src/core/libraries/kernel declares them [SHADPS4]; the errno values are
 ;;;; FreeBSD's (sys/errno.h), the clocks POSIX's.
@@ -105,9 +106,9 @@
 ;;; ---- files ----------------------------------------------------------------------------------
 ;;; Two kinds of descriptor. The game's directory ("/app0/...") is read-only, through the host's
 ;;; file interface (lib/hosts.lisp: each file read whole into the host's memory). A writable mount
-;;; ("/savedata0" .. "/savedata15": savedata.lisp mounts them) is a directory of the platform's file
-;;; system on the host (the host-fs functions, below KIT_FS_ROOT, as the PS3's lv2 uses them), read
-;;; and written in place. A descriptor keeps its kind, its host handle (+1, 0 when free), its
+;;; ("/savedata0" .. "/savedata15": savedata.lisp mounts them; "/data", always there) is a directory
+;;; of the platform's file system on the host (the host-fs functions, below KIT_FS_ROOT, as the PS3's
+;;; lv2 uses them), read and written in place. A descriptor keeps its kind, its host handle (+1, 0 when free), its
 ;;; position and (an /app0 file's) size. Flags and errno values FreeBSD's (sys/fcntl.h,
 ;;; sys/errno.h).
 
@@ -135,8 +136,12 @@
 (defconstant +fd-fs+ 1)
 
 ;; the writable mounts: "/savedataN" is the host-fs directory kept at *mount-path* + 256 N (its
-;; length in *mount-len*, 0 when not mounted)
+;; length in *mount-len*, 0 when not mounted); "/data" is mount +data-mount+, past them, the host-fs
+;; directory "/ps4/data", made the first time a path names it
 (defconstant +max-mounts+ 16)
+(defconstant +data-mount+ 16)
+(declaim (type u32 *data-made*))
+(defparameter *data-made* 0)
 (declaim (type (simple-array u32 (16)) *mount-len*) (type (simple-array u8 (4096)) *mount-path*)
          (type u32 *app-path-len*))
 (defparameter *mount-len* (make-array 16 :element-type 'u32 :initial-element 0))
@@ -150,11 +155,24 @@
   (setf (aref *mount-len* n) (min len 255))
   nil)
 
+(defun data-make ()
+  "the host-fs directory of \"/data\", made once"
+  (when (= *data-made* 0)
+    (let* ((top *stage-top*) (buf (stage-alloc 16)) (n (put-literal buf "/ps4")))
+      (host-fs-mkdir (wrap 32 buf) n)
+      (host-fs-mkdir (wrap 32 buf) (+ n (put-literal (+ buf n) "/data")))
+      (setq *stage-top* top *data-made* 1)))
+  nil)
+
 (defun mount-of (path)
-  "the mount guest path PATH names (\"/savedataN\" then the end or a slash) -> its number, or -1"
+  "the mount guest path PATH names (\"/savedataN\" or \"/data\", then the end or a slash) -> its
+   number, or -1"
   (declare (type u64 path))
   (let ((r -1))
     (declare (type (signed-byte 32) r))
+    (when (and (bytes= path "/data") (or (= (mem-read 8 (+ path 5)) 0) (= (mem-read 8 (+ path 5)) 47)))
+      (data-make)
+      (setq r +data-mount+))
     (when (bytes= path "/savedata")
       (let* ((d0 (mem-read 8 (+ path 9))) (d1 (mem-read 8 (+ path 10)))
              (two (and (>= d1 48) (<= d1 57))) (n (if two (+ (* 10 (- d0 48)) (- d1 48)) (- d0 48)))
@@ -180,10 +198,12 @@
   "the host-fs path of guest path PATH under mount M in the staging area -> its address;
    *APP-PATH-LEN* its length"
   (declare (type u64 path) (type u32 m))
-  (let* ((n (cstr-len (wrap 32 path) 1024)) (buf (stage-alloc 2048)) (len (aref *mount-len* m))
-         (skip (if (>= m 10) 11 10)))
+  (let* ((n (cstr-len (wrap 32 path) 1024)) (buf (stage-alloc 2048)) (data (= m +data-mount+))
+         (len (if data 9 (aref *mount-len* m))) (skip (cond (data 5) ((>= m 10) 11) (t 10))))
     (declare (type u32 n len skip))
-    (dotimes (i len) (mem-write 8 (+ buf i) (aref *mount-path* (+ (* 256 m) i))))
+    (if data
+        (put-literal buf "/ps4/data")
+        (dotimes (i len) (mem-write 8 (+ buf i) (aref *mount-path* (+ (* 256 m) i)))))
     (guest-move (+ buf len) (wrap 32 (+ path skip)) (- n skip))
     (setq *app-path-len* (+ len (- n skip)))
     buf))

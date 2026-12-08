@@ -1,0 +1,15 @@
+mount of /data/orbisfs 10
+mount of /data 10
+mount of /datax FFFFFFFFFFFFFFFF
+mkdir, made or there 0
+open for writing 3
+write 5
+close 0
+stat 0
+size 5
+the host's ps4/data/orbisfs/f.txt 5
+read 5
+hello
+unmount /data 809F0004
+unlink 0
+stat after 80020002
