@@ -1,0 +1,106 @@
+# VPMASKMOV—Conditional SIMD Integer Packed Loads and Stores -- override
+# Erratum L-81: the Operation writes VPMASKMOVD's 128-bit fourth element to DEST[127:97] and VPMASKMOVQ's 256-bit
+# third and fourth to DEST[195:128] and DEST[255:196]; the stores assign slices of the memory destination, which would
+# read it whole and write it whole. As VMASKMOV.sdm (L-80): each element's DEST[i+w-1:i] and mem + i/8, each store an
+# element's own MEM[mem + i/8], so that an element whose mask bit is 0 is neither read nor written.
+@operation
+FORM vpmaskmovd.xmm.xmm.m128
+IF SRC1[31] = 1
+    THEN DEST[31:0] := Load_32(mem);
+    ELSE DEST[31:0] := 0; FI;
+IF SRC1[63] = 1
+    THEN DEST[63:32] := Load_32(mem + 4);
+    ELSE DEST[63:32] := 0; FI;
+IF SRC1[95] = 1
+    THEN DEST[95:64] := Load_32(mem + 8);
+    ELSE DEST[95:64] := 0; FI;
+IF SRC1[127] = 1
+    THEN DEST[127:96] := Load_32(mem + 12);
+    ELSE DEST[127:96] := 0; FI;
+DEST[MAXVL-1:128] := 0
+FORM vpmaskmovd.ymm.ymm.m256
+IF SRC1[31] = 1
+    THEN DEST[31:0] := Load_32(mem);
+    ELSE DEST[31:0] := 0; FI;
+IF SRC1[63] = 1
+    THEN DEST[63:32] := Load_32(mem + 4);
+    ELSE DEST[63:32] := 0; FI;
+IF SRC1[95] = 1
+    THEN DEST[95:64] := Load_32(mem + 8);
+    ELSE DEST[95:64] := 0; FI;
+IF SRC1[127] = 1
+    THEN DEST[127:96] := Load_32(mem + 12);
+    ELSE DEST[127:96] := 0; FI;
+IF SRC1[159] = 1
+    THEN DEST[159:128] := Load_32(mem + 16);
+    ELSE DEST[159:128] := 0; FI;
+IF SRC1[191] = 1
+    THEN DEST[191:160] := Load_32(mem + 20);
+    ELSE DEST[191:160] := 0; FI;
+IF SRC1[223] = 1
+    THEN DEST[223:192] := Load_32(mem + 24);
+    ELSE DEST[223:192] := 0; FI;
+IF SRC1[255] = 1
+    THEN DEST[255:224] := Load_32(mem + 28);
+    ELSE DEST[255:224] := 0; FI;
+FORM vpmaskmovq.xmm.xmm.m128
+IF SRC1[63] = 1
+    THEN DEST[63:0] := Load_64(mem);
+    ELSE DEST[63:0] := 0; FI;
+IF SRC1[127] = 1
+    THEN DEST[127:64] := Load_64(mem + 8);
+    ELSE DEST[127:64] := 0; FI;
+DEST[MAXVL-1:128] := 0
+FORM vpmaskmovq.ymm.ymm.m256
+IF SRC1[63] = 1
+    THEN DEST[63:0] := Load_64(mem);
+    ELSE DEST[63:0] := 0; FI;
+IF SRC1[127] = 1
+    THEN DEST[127:64] := Load_64(mem + 8);
+    ELSE DEST[127:64] := 0; FI;
+IF SRC1[191] = 1
+    THEN DEST[191:128] := Load_64(mem + 16);
+    ELSE DEST[191:128] := 0; FI;
+IF SRC1[255] = 1
+    THEN DEST[255:192] := Load_64(mem + 24);
+    ELSE DEST[255:192] := 0; FI;
+FORM vpmaskmovd.m128.xmm.xmm
+IF SRC1[31] = 1
+    THEN MEM[mem] := SRC2[31:0]; FI;
+IF SRC1[63] = 1
+    THEN MEM[mem + 4] := SRC2[63:32]; FI;
+IF SRC1[95] = 1
+    THEN MEM[mem + 8] := SRC2[95:64]; FI;
+IF SRC1[127] = 1
+    THEN MEM[mem + 12] := SRC2[127:96]; FI;
+FORM vpmaskmovd.m256.ymm.ymm
+IF SRC1[31] = 1
+    THEN MEM[mem] := SRC2[31:0]; FI;
+IF SRC1[63] = 1
+    THEN MEM[mem + 4] := SRC2[63:32]; FI;
+IF SRC1[95] = 1
+    THEN MEM[mem + 8] := SRC2[95:64]; FI;
+IF SRC1[127] = 1
+    THEN MEM[mem + 12] := SRC2[127:96]; FI;
+IF SRC1[159] = 1
+    THEN MEM[mem + 16] := SRC2[159:128]; FI;
+IF SRC1[191] = 1
+    THEN MEM[mem + 20] := SRC2[191:160]; FI;
+IF SRC1[223] = 1
+    THEN MEM[mem + 24] := SRC2[223:192]; FI;
+IF SRC1[255] = 1
+    THEN MEM[mem + 28] := SRC2[255:224]; FI;
+FORM vpmaskmovq.m128.xmm.xmm
+IF SRC1[63] = 1
+    THEN MEM[mem] := SRC2[63:0]; FI;
+IF SRC1[127] = 1
+    THEN MEM[mem + 8] := SRC2[127:64]; FI;
+FORM vpmaskmovq.m256.ymm.ymm
+IF SRC1[63] = 1
+    THEN MEM[mem] := SRC2[63:0]; FI;
+IF SRC1[127] = 1
+    THEN MEM[mem + 8] := SRC2[127:64]; FI;
+IF SRC1[191] = 1
+    THEN MEM[mem + 16] := SRC2[191:128]; FI;
+IF SRC1[255] = 1
+    THEN MEM[mem + 24] := SRC2[255:192]; FI;

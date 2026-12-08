@@ -1,0 +1,4 @@
+9 checks, 0 failed
+a load whose third element, on the page that is not mapped, has its mask bit 1:
+ctil: <src>/tests/isa/x86/map-pages.lisp:<line>: guest address 30000 is on the page at 30000, which is not mapped: (ERROR "guest address ~X is on the page at 30000, which is not mapped" EA)
+[exit 1]
