@@ -93,7 +93,7 @@ kit is organised by what things are, not by the PS3:
   may use (ELF, ISO 9660, AES, inflate, SHA-1); `src/dev` the devices
   machines share, each described once and instantiated by each machine
   (`src/dev/rcnt`, the root counters of the PS1 and of the PS2's IOP; `src/dev/ohci`, a USB host
-  controller, the PS2's IOP's; `src/dev/ehci`, a USB 2.0 one; `src/dev/xhci`, an xHCI one; `src/dev/ata`, an ATA channel with its disk, ATAPI drive and bus master DMA; `src/dev/blk`, the block medium over a host image that the SD card and the ATA devices read; `src/dev/psg`, the sound channels of the Game Boy and the GBA). The PS3 is the first; the
+  controller, the PS2's IOP's; `src/dev/ehci`, a USB 2.0 one; `src/dev/xhci`, an xHCI one; `src/dev/ata`, an ATA channel with its disk, ATAPI drive and bus master DMA; `src/dev/pci`, a PCI function's interrupts (MSI, MSI-X, INTx) and the messages they send; `src/dev/blk`, the block medium over a host image that the SD card and the ATA devices read; `src/dev/psg`, the sound channels of the Game Boy and the GBA). The PS3 is the first; the
   PS1 (`-DXSPE_MACHINE=ps1`, src/sys/ps1/README.md) the second: its
   `machine.cmake` routes the R3000A's memory accesses through its memory
   map (the `mips-bus` switch) and runs its guests interpreted (`interp`),
@@ -387,6 +387,16 @@ src/dev/blk       a block medium over a host image, raw or Android sparse, under
 src/dev/ata       an ATA channel on the baseline device: its task file, an ATA disk over an image
                   file, an ATAPI DVD-ROM drive over an ISO, the PCI IDE bus master DMA; mapped by no
                   machine yet (the Xbox's IDE and the PS2's DEV9 disk would), as src/dev/ehci
+src/dev/pci       a PCI function's interrupts, described once for every PCI device: a device keeps a
+                  PCI-IRQ in its struct and hands it its MSI and MSI-X capability words, its MSI-X
+                  table and PBA (BAR offsets of its choosing), its CMD (BME, Interrupt Disable) and
+                  power state. It signals by levels (its interrupt status, a bit a vector: INTA# from
+                  bit 0 when MSI and MSI-X are off, a message for each bit that rises when either is
+                  on) or by pulses (one event of a vector: a message with MSI or MSI-X on). MSI wins
+                  over MSI-X; masked vectors, bus mastering off and D3hot hold a message as a pending
+                  bit until they end. A message sent joins one queue for every function, with its
+                  requester ID, address and data, which the machine drains and routes to its
+                  interrupt controller (PCI-MSG-*); INTA# is the device's baseline line 0
 src/present       the presenter: the abstract graphics state as Vulkan commands, shown
 src/isel          instruction selection: the generic matcher, pair front-ends
 src/rec           the recompiler (x86-64 host): the core, pair glue
