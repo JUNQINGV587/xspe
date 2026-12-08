@@ -27,6 +27,7 @@ if(XSPE_MACHINE STREQUAL "ps5" AND XSPE_MODE STREQUAL "hle")
     set(ps5_fold ${CMAKE_CURRENT_BINARY_DIR}/appfold)
     file(MAKE_DIRECTORY ${ps5_fold}/Media/Modules)
     file(WRITE ${ps5_fold}/Media/Modules/Il2cppUser.prx "x")
+    file(WRITE ${ps5_fold}/Media/data.bin "0123456789abcdef")
     add_test(NAME ps5_appfold
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
@@ -37,4 +38,14 @@ endif()
 # the C++ library's operators new and delete on the one heap (cxxnew.lisp)
 if(XSPE_MACHINE STREQUAL "ps5" AND XSPE_MODE STREQUAL "hle")
     xspe_lower_run(ps5_cxxnew cxxnew NO_ECL ${XSPE_LISP} ${CMAKE_CURRENT_LIST_DIR}/cxxnew.lisp)
+endif()
+# a game's file reads through libSceAmpr's command buffers and the kernel's APR (ampr.lisp), in the
+# folder above
+if(XSPE_MACHINE STREQUAL "ps5" AND XSPE_MODE STREQUAL "hle")
+    add_test(NAME ps5_ampr
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
+            "-DINPUT=${XSPE_LISP};${CMAKE_CURRENT_LIST_DIR}/ampr.lisp" -DNAME=ampr -DARGS=${ps5_fold}
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/ps5_ampr.out ${xspe_golden_args} -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
+    set_tests_properties(ps5_ampr PROPERTIES LABELS golden)
 endif()

@@ -1,0 +1,17 @@
+sceKernelAprResolveFilepathsToIdsAndFileSizes 2 paths 0
+  ids 1 1 sizes 16 16
+sceKernelAprResolveFilepathsToIds, the second missing FFFFFFFFFFFFFFFF
+  error index 1 id FFFFFFFF errno 2
+sceAmprCommandBufferConstructor 0
+sceAmprAprCommandBufferConstructor 0
+sceAmprAprCommandBufferReadFile before a buffer 80020001
+sceAmprCommandBufferSetBuffer 0x100 0
+sceAmprCommandBufferSetBuffer again 80020010
+sceAmprAprCommandBufferReadFile 8 at 4 0
+sceAmprAprCommandBufferReadFile 4 at 0 0
+  offset 28 commands 2
+sceKernelAprSubmitCommandBufferAndGetResult 0
+sceKernelAprWaitCommandBuffer 0
+  read '456789ab0123' result 0 submission 1
+sceAmprCommandBufferReset 0
+  offset 0 commands 0

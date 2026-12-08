@@ -32,8 +32,10 @@ PS5's, as an ELF and in SELFs with the PS4's and the PS5's magic (test
 | `machine.cmake`, `files.cmake` | the guests (`x86`, `rdna`), interpreted; the Orbis area first (`XSPE_MACHINE_BASE sys/orbis`) with this machine's `params.lisp` (`XSPE_ORBIS_PARAMS`); the HLE areas `sys/orbis/hle` and `sys/ps5/hle` |
 | `params.lisp` | the PS5's constants of the shared area (in `SYS.ORBIS`): the SELF magics (`*self-magics*`, the PS5's and the PS4's) and version, the address layout |
 | `package.lisp` | `SYS.PS5` |
+| `cpu.lisp` | CPUID and XGETBV as the guest's x86 reads them: AVX2, FMA, BMI1/2 set, F16C and AES clear; the vendor and signature *unverified* (test `ps5_kstate`) |
 | `display.lisp` | `display-show`, the shared display's hook: the PS5's pixel formats by their 64-bit codes (8-bit sRGB RGBA and BGRA, 10-10-10-2, 16-bit float), the buffer detiled, to the presenter |
 | `hle/videoout.lisp` | `sceVideoOutSetBufferAttribute2`, `sceVideoOutRegisterBuffers2` ([KYTYPS5]'s layouts and checks) |
+| `hle/ampr.lisp` | the file reads by command buffer: libSceAmpr's `sceAmprCommandBuffer*`, `sceAmprAprCommandBufferReadFile`, the kernel's `sceKernelApr*` (file ids, submissions run at once); the commands kept host-side as [KYTYPS5] keeps them (in `SYS.ORBIS`; test `ps5_ampr`) |
 | `hle/agc.lisp` | `sceAgcInit`: a TODO, `ORBIS_KERNEL_ERROR_ENOSYS` |
 | `hle/dispatch.lisp` | the NID dispatch of every HLE function of the build (`define-orbis-dispatch`) |
 | `main.lisp` | the binary's entry: the shared loader's `orbis-load-game`, then the interpreter, the HLE's tick and the display's |
