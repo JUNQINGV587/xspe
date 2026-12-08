@@ -17,8 +17,16 @@
     "precomputed cbc -> x86-64 plans when generated at build time")
 
   (defun cbc-x86-search (&optional names (strategy :cover))
-    "cbc -> x86-64 variants via the generic DEFINSN front (GUEST-SEARCH): every instruction, or NAMES"
-    (guest-search 'isa.cbc::cbc (isel-host :x86) :names names :strategy strategy))
+    "cbc -> x86-64 variants via the generic DEFINSN front (GUEST-SEARCH): every instruction but hcall, or
+     NAMES. hcall has no plan: the JIT runs it in the interpreter (no host function there), and an
+     ahead-of-time object writes the host call itself; a search would sample the host's answer"
+    (if names
+        (guest-search 'isa.cbc::cbc (isel-host :x86) :names names :strategy strategy)
+        (append (guest-search 'isa.cbc::cbc (isel-host :x86)
+                              :names (remove "HCALL" (mapcar #'insn-name (isa-insn-list 'isa.cbc::cbc))
+                                             :key #'symbol-name :test #'string=)
+                              :strategy strategy)
+                (list (list 'isa.cbc::hcall)))))
 
   (defun cbc-x86-proved (tilings)
     "TILINGS with every variant the prover did not prove taken out; an instruction left with none (its name

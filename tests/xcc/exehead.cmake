@@ -3,7 +3,7 @@
 # unless --native asks for bit 0, and the thread-local block of exe.c (4
 # bytes of initial values, then 8 zero, 16 in all); the library's buffers in
 # the zeroed bytes after the words, and no host table (its address and count
-# 0); --native without --exe is refused, saying so.
+# 0); --native with neither --exe nor --bitcode is refused, saying so.
 # cmake -DXCC=... -DSRC=<the source tree> -DOUT=DIR -P exehead.cmake
 set(lib)
 foreach(f start.c stdio.c sys.c malloc.c string.c ctype.c stdlib.c)
@@ -60,10 +60,10 @@ endif()
 if(NOT hosts STREQUAL "0000000000000000" OR NOT nhosts STREQUAL "0000000000000000")
     string(APPEND bad "a host table at ${hosts}, ${nhosts} entries (little-endian), in a program that calls no host\n")
 endif()
-execute_process(COMMAND ${XCC} --native --bitcode ${SRC}/tests/xcc/exe.c
+execute_process(COMMAND ${XCC} --native --tree ${SRC}/tests/xcc/exe.c
     OUTPUT_VARIABLE o ERROR_VARIABLE e RESULT_VARIABLE rc)
-if(rc EQUAL 0 OR NOT e MATCHES "--native marks an --exe program, and no --exe was given")
-    string(APPEND bad "--native without --exe gave ${rc}:\n${o}${e}\n")
+if(rc EQUAL 0 OR NOT e MATCHES "--native marks an --exe program or a --bitcode listing, and was given with neither")
+    string(APPEND bad "--native with --tree gave ${rc}:\n${o}${e}\n")
 endif()
 if(bad)
     message(FATAL_ERROR "${bad}")

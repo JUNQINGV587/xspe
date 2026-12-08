@@ -651,6 +651,14 @@ int64_t CTIL_N(host_cbc_sys)(uint32_t k, uint64_t a0, uint64_t a1, uint64_t a2, 
 	return -38;
 }
 
+int64_t CTIL_N(host_cbc_hcall)(uint32_t k)
+{
+	dos_puts(CTIL_NAME ": cbc hcall ");
+	CTIL_N(host_write_udec)(k);
+	dos_puts(": this machine calls no host function (an ahead-of-time object does): -ENOSYS\n");
+	return -38;
+}
+
 /* a find's entry (the DTA of int 21h 4Eh and 4Fh: the attribute at 21, the time at 22, the date
  * at 24, the size at 26, the name at 30) *(unverified: the layout from memory of Ralf Brown's
  * Interrupt List; FreeDOS keeps the search's state in the DTA's first 21 bytes, so a copy of

@@ -37,7 +37,7 @@ enum {
 	O_LD = 0x20, O_ST, O_LDA, O_STL, O_CAS, O_AMOADD, O_AMOAND, O_AMOOR, O_AMOXOR,
 	O_AMOXCHG, O_FENCE,
 	O_BR = 0x30, O_BNZ, O_BZ, O_CALL, O_CALLR, O_JR,
-	O_SYS = 0x36, O_HALT = 0x3F,
+	O_SYS = 0x36, O_HCALL, O_HALT = 0x3F,
 	O_FADD = 0x40, O_FSUB, O_FMUL, O_FDIV, O_FSQRT,
 	O_FEQ = 0x48, O_FNE, O_FLT, O_FLE, O_FCVT, O_ITOF, O_UTOF, O_FTOI, O_FTOU
 };
@@ -62,7 +62,7 @@ static const struct {
 	{O_AMOXCHG, SH_DAB, 1, "amoxchg"}, {O_FENCE, SH_NONE, 0, "fence"},
 	{O_BR, SH_I, 0, "br"}, {O_BNZ, SH_AI, 0, "bnz"}, {O_BZ, SH_AI, 0, "bz"},
 	{O_CALL, SH_I, 0, "call"}, {O_CALLR, SH_A, 0, "callr"}, {O_JR, SH_A, 0, "jr"},
-	{O_SYS, SH_K, 0, "sys"},
+	{O_SYS, SH_K, 0, "sys"}, {O_HCALL, SH_K, 0, "hcall"},
 	{O_FADD, SH_DAB, 1, "fadd"}, {O_FSUB, SH_DAB, 1, "fsub"}, {O_FMUL, SH_DAB, 1, "fmul"},
 	{O_FDIV, SH_DAB, 1, "fdiv"}, {O_FSQRT, SH_DA, 1, "fsqrt"},
 	{O_FEQ, SH_DAB, 1, "feq"}, {O_FNE, SH_DAB, 1, "fne"}, {O_FLT, SH_DAB, 1, "flt"},
@@ -118,6 +118,13 @@ static struct {
 	/* -k: a refused function or object is reported, left out, and the
 	 * next one lowered; the names no unit defines are listed */
 	int keep_going;
+	/* CC_LOWER_HOST: the host table, each function no unit defines that a
+	 * call names, in the order of the first call: its name (interned) and
+	 * its signature ("r:aa...", host_sig); hostoff its place in the data
+	 * (laid out at the end of the first pass), NOOFF before */
+	int host;
+	uint32_t *hostname, nhost, chost, hostoff;
+	char **hostsig;
 	uint32_t nrefused, nrefused_fn;
 	uint32_t *undef, nundef, cundef;
 	uint64_t base;
@@ -872,6 +879,107 @@ tls_off(uint32_t s)
 		return 0;
 	}
 	return L.symoff[s];
+}
+
+/* ---- calls of the host (CC_LOWER_HOST, --native) ----
+ * A function no unit defines is the host's: a call of it is hcall K, K its
+ * entry in the image's host table, which says its name and its signature,
+ * "r:aa...": the result's class then each argument's, i an integer or a
+ * pointer, f a float, d a double, v no result (tools/xcc/README.md). An
+ * ahead-of-time object calls it by the SysV convention from that. */
+static char
+host_class(uint32_t t, int result)
+{
+	uint32_t u = ct_unqual(t);
+
+	if (result && CT.kind[u] == CT_VOID)
+		return 'v';
+	if (isflt(t))
+		return CT.size[u] == 4 ? 'f' : CT.size[u] == 8 ? 'd' : 0;
+	if ((CT.kind[u] == CT_PTR || ct_is_int(u)) && CT.size[u] <= 8)
+		return 'i';
+	return 0;
+}
+
+/* the host table's entry of the function s of type ft, made at its first call */
+static uint32_t
+host_index(uint32_t s, uint32_t ft)
+{
+	char sig[2 + 2 + MAXARG];
+	uint32_t i, k = 0, name = S_.name[s];
+
+	if (CT.variadic[ft])
+		refuse("a call of the host function %s, which takes variable arguments: their classes are not in "
+		    "its type", sym_str(name));
+	if (CT.nf[ft] > MAXARG)
+		refuse("a call of the host function %s with %u arguments: a host call takes %d", sym_str(name),
+		    CT.nf[ft], MAXARG);
+	if (!(sig[k++] = host_class(CT.base[ft], 1)))
+		refuse("a call of the host function %s, whose result is no integer, pointer or floating value",
+		    sym_str(name));
+	sig[k++] = ':';
+	for (i = 0; i < CT.nf[ft]; i++)
+		if (!(sig[k++] = host_class(CT.fty[CT.fst[ft] + i], 0)))
+			refuse("a call of the host function %s, whose argument %u is no integer, pointer or floating "
+			    "value", sym_str(name), i + 1);
+	sig[k] = 0;
+	for (i = 0; i < L.nhost; i++)
+		if (L.hostname[i] == name) {
+			if (strcmp(L.hostsig[i], sig) != 0)
+				refuse("the host function %s is called as %s here and as %s before: one host "
+				    "function, one signature", sym_str(name), sig, L.hostsig[i]);
+			return i;
+		}
+	if (L.hostoff != NOOFF)
+		refuse("the host function %s, first called in the second pass", sym_str(name));
+	if (L.nhost == L.chost) {
+		L.chost = newcap(L.chost, L.nhost + 1);
+		L.hostname = xrealloc(L.hostname, L.chost * sizeof *L.hostname);
+		L.hostsig = xrealloc(L.hostsig, L.chost * sizeof *L.hostsig);
+	}
+	L.hostname[L.nhost] = name;
+	L.hostsig[L.nhost] = xstrdup(sig);
+	return L.nhost++;
+}
+
+/* the host table in the data, at the end of the first pass: the entries,
+ * then each name's and signature's bytes, which the entries point at once
+ * the code's size is known (host_fill) */
+static void
+host_layout(void)
+{
+	uint32_t i;
+
+	L.hostoff = data_room(24 * L.nhost, 8);
+	for (i = 0; i < L.nhost; i++) {
+		const char *n = sym_str(L.hostname[i]);
+		uint32_t a = data_room((uint32_t)strlen(n) + 1, 1), b;
+
+		memcpy(L.data + a, n, strlen(n) + 1);
+		b = data_room((uint32_t)strlen(L.hostsig[i]) + 1, 1);
+		memcpy(L.data + b, L.hostsig[i], strlen(L.hostsig[i]) + 1);
+		/* the strings' offsets, kept in the entries until host_fill */
+		memcpy(L.data + L.hostoff + 24 * i, &a, 4);
+		memcpy(L.data + L.hostoff + 24 * i + 8, &b, 4);
+	}
+}
+
+static void
+host_fill(void)
+{
+	uint64_t at = L.base + 8ull * L.codewords;
+	uint32_t i, k, a, b;
+
+	for (i = 0; i < L.nhost; i++) {
+		uint8_t *e = L.data + L.hostoff + 24 * i;
+		uint64_t v[3];
+
+		memcpy(&a, e, 4);
+		memcpy(&b, e + 8, 4);
+		v[0] = at + a, v[1] = at + b, v[2] = 0;
+		for (k = 0; k < 24; k++)
+			e[k] = (uint8_t)(v[k / 8] >> (8 * (k % 8)));
+	}
 }
 
 /* the label of the function s, its unit's or the one of the unit that
@@ -2479,8 +2587,8 @@ static void
 call(uint32_t n, int d)
 {
 	uint32_t callee = A_.a[n], ft = ct_unqual(A_.ty[callee]), na = A_.c[n], i;
-	uint32_t direct = 0, named, nreg, area = 0, at, rt, res = 0;
-	int j, direct_call;
+	uint32_t direct = 0, named, nreg, area = 0, at, rt, res = 0, hk = 0;
+	int j, direct_call, host_call;
 
 	if (va_area(n, d) || sys_call(n, d) || jmp_call(n, d) || sqrt_call(n, d) ||
 	    fcmp_call(n, d) || bswap_call(n, d) || atomic_call(n, d))
@@ -2533,7 +2641,12 @@ call(uint32_t n, int d)
 		}
 	}
 	direct_call = A_.kind[callee] == CA_ID && S_.kind[A_.iv[callee]] == CS_FUNC;
-	if (direct_call)
+	host_call = direct_call && L.host && L.fnlab[A_.iv[callee]] == 0;
+	if (host_call) {
+		if (isagg(rt))
+			refuse("a call of the host function %s, which returns a struct", sym_str(S_.name[A_.iv[callee]]));
+		hk = host_index((uint32_t)A_.iv[callee], ft);
+	} else if (direct_call)
 		direct = fnlabel((uint32_t)A_.iv[callee]);
 	else
 		gen(callee, d + (int)nreg);
@@ -2551,7 +2664,9 @@ call(uint32_t n, int d)
 		mem(O_ADDI, 0, R_VA, R_SP, frame_off(area));
 	if (isagg(rt))
 		mem(O_ADDI, 0, R_RES, R_SP, frame_off(res));
-	if (direct_call)
+	if (host_call)
+		imm32(O_HCALL, 0, (int64_t)hk);
+	else if (direct_call)
 		branch(O_CALL, 0, direct);
 	else
 		word(O_CALLR, 0, 0, R(d + (int)nreg), 0);
@@ -3417,6 +3532,8 @@ cc_lower(struct cf_unit **units, uint32_t nunit, const struct cc_target *tg,
 	L.lst = listing;
 	L.err = err;
 	L.keep_going = (flags & CC_LOWER_KEEP_GOING) != 0;
+	L.host = (flags & CC_LOWER_HOST) != 0;
+	L.hostoff = NOOFF;
 	if (tg->big_endian) {
 		sb_printf(L.err, "%s: not lowered: a big-endian target", units[0]->path);
 		return 0;
@@ -3497,6 +3614,8 @@ cc_lower(struct cf_unit **units, uint32_t nunit, const struct cc_target *tg,
 		if (L.nctor)
 			(void)ctors_off();
 		ctors_fill();
+		if (L.nhost && L.hostoff == NOOFF && !L.big_new)
+			host_layout();
 		if (L.pass == 1 && L.big_new) {
 			/* pass 1 again, the big frames' words long from the start */
 			L.big_new = 0;
@@ -3550,6 +3669,8 @@ cc_lower(struct cf_unit **units, uint32_t nunit, const struct cc_target *tg,
 		img->sym[img->nsym].name = "__xcc_ctors";
 		img->sym[img->nsym++].addr = base + 8ull * L.codewords + L.ctoroff - 1;
 	}
+	if (L.nhost)
+		host_fill();
 	/* the code, the data, then the thread-local objects' initial values */
 	img->ncode = L.nw;
 	img->nword = L.nw + (L.ndata + 7) / 8 + (L.ntinit + 7) / 8;
@@ -3565,6 +3686,14 @@ cc_lower(struct cf_unit **units, uint32_t nunit, const struct cc_target *tg,
 	img->tls_size = (L.ntls + L.tlsalign - 1) / L.tlsalign * L.tlsalign;
 	img->tls_align = L.tlsalign;
 	img->bss = L.nbss ? bss_base() + L.nbss - (base + 8ull * img->nword) : 0;
+	img->hosts = L.nhost ? base + 8ull * L.codewords + L.hostoff : 0;
+	img->nhosts = L.nhost;
+	img->host_name = xcalloc(L.nhost + 1, sizeof *img->host_name);
+	img->host_sig = xcalloc(L.nhost + 1, sizeof *img->host_sig);
+	for (i = 0; i < L.nhost; i++) {
+		img->host_name[i] = sym_str(L.hostname[i]);
+		img->host_sig[i] = L.hostsig[i];
+	}
 	img->base = base;
 	return 1;
 }

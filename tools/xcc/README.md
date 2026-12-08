@@ -213,6 +213,23 @@ it is given (braces left out, [C23] 6.7.11).
 function or object that no file defines, an offset past 16 bits from a register other than the stack
 pointer, and a big-endian target.
 
+## Calls of the host
+
+With `--native` (an ahead-of-time image, or a `--bitcode` listing of what it
+would hold), a call of a function that no file defines is the bitcode's
+`hcall K` (`src/isa/cbc/sys.lisp`): K is the function's entry in the image's
+host table, in the order of the first calls. The header gives the table's
+address and its number of entries; each entry is three words, the address of
+the name, the address of the signature and 0. The signature is the result's
+class, a colon, then each argument's: `i` an integer or a pointer of up to 8
+bytes, `f` a float, `d` a double, `v` no result (`host_put(const char *,
+int)` is `i:ii`). An ahead-of-time object calls the function by the SysV
+convention from it. A function called with two signatures is refused by name,
+with both; so are a variable argument list, more than 8 arguments, and a
+struct in or out. The machine of `src/sys/cbc` calls no host function: it
+refuses an image with a host table. Without `--native` such a call is refused
+as a name no file defines.
+
 ## Not done
 
 - Each item that the lowering refuses. Liveness is by position in the text,

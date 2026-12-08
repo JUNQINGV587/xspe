@@ -115,3 +115,27 @@
   (if (= (sext 32 imm) +sys-exit+)
       (raise :breakpoint)
       (set-reg gpr 0 (cbc-sys cpu (wrap 32 imm)))))
+
+;;; ---- hcall K: a host function of the image's host table -----------------------------------------
+;;; The maintainer's C2 (a) on #214: K indexes the image's host table (each entry a name and a
+;;; signature, tools/xcc/README.md), r0 to r7 its arguments, r0 its result. An ahead-of-time object
+;;; calls the function itself, by the SysV convention; the interpreter and the JIT have no host
+;;; function, and the resolute says so and answers -ENOSYS (src/sys/cbc refuses an image with a
+;;; host table before it runs).
+
+(defhost host-cbc-hcall ((k (unsigned-byte 32))) (signed-byte 64)
+  (format t "cbc hcall ~D: this machine calls no host function (an ahead-of-time object does): -ENOSYS~%" k)
+  (- +sys-enosys+))
+
+(defcall cbc-hcall (cpu cbc) ((k u32)) u64
+  (:memory (:read (:mem) :write (:mem))
+   :channels nil
+   :blocking nil
+   :registers (:read (gpr) :write (gpr))
+   :flags nil
+   :end-block t
+   :doc "Host function K of the image's host table: an ahead-of-time object calls it")
+  (wrap 64 (+ (host-cbc-hcall k) (* 0 (aref (cbc-r cpu) 0)))))
+
+(defcbc hcall #x37 :i (:asm "hcall" (simm imm)) (:doc "Host function K of the image's host table: r0 to r7 its arguments, r0 its result")
+  (set-reg gpr 0 (cbc-hcall cpu (wrap 32 imm))))

@@ -26,4 +26,8 @@
   (format t "open in the reference -> ~D~%" (sext 64 (aref (cbc-r cpu) 0)))
   (setf (aref (cbc-r cpu) 0) 7)
   (run-sys cpu 0)
-  (format t "exit 7: exception ~D, r0 ~D, pc ~X~%" (cbc-exc cpu) (aref (cbc-r cpu) 0) (cbc-pc cpu)))
+  (format t "exit 7: exception ~D, r0 ~D, pc ~X~%" (cbc-exc cpu) (aref (cbc-r cpu) 0) (cbc-pc cpu))
+  ;; hcall: no host function in the reference, said, -ENOSYS in r0, the block left
+  (setf (cbc-exc cpu) 0 (cbc-pc cpu) #x1000 (cbc-npc cpu) #x1008)
+  (cbc-execute cpu (isa-encode 'cbc 'hcall :imm 3))
+  (format t "hcall 3 -> ~D, exception ~D~%" (sext 64 (aref (cbc-r cpu) 0)) (cbc-exc cpu)))

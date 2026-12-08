@@ -73,6 +73,7 @@ set in its high 8 bits is such a word.
 | `33` `34` | `call` `callr` | the address of the next instruction to `r254`, then the branch |
 | `35` | `jr` | a jump through a register: a return, a `switch` |
 | `36` | `sys` | system call K (the immediate): `sys.lisp` below |
+| `37` | `hcall` | host function K of the image's host table, `r0` to `r7` its arguments, `r0` its result: only an ahead-of-time object calls one (`sys.lisp`) |
 | `3F` | `halt` | the program is done: raises `:breakpoint` |
 | `40` to `43` | `fadd` `fsub` `fmul` `fdiv` | binary32 or binary64, rounded to nearest, ties to even |
 | `44` | `fsqrt` | the square root, rounded so |
