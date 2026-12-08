@@ -1765,6 +1765,11 @@ uint32_t CTIL_N(host_code_run_chain_spu)(uint32_t entry, void *cpu, uint32_t lef
 	return CTIL_N(host_code_run_chain)(entry, cpu, left);
 }
 
+uint32_t CTIL_N(host_code_run_chain_rsp)(uint32_t entry, void *cpu, uint32_t left)
+{
+	return CTIL_N(host_code_run_chain)(entry, cpu, left);
+}
+
 uint32_t CTIL_N(host_code_chain_native)(void)
 {
 	return code_chain.native;

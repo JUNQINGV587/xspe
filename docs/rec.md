@@ -1013,6 +1013,7 @@ its own pair, `(define-mips-rec-host :x86 :rsp ...)`.
 | a 12-bit pc: targets, links and npc cut to FFCh, as the step's `rsp-step-post` cuts them; a block may wrap past IMEM's end | `*rec-pc-mask*` (`emit.lisp`), `define-mips-block-glue`'s `:mask` |
 | COP0 (the SP's and DP's registers), BREAK and the vector unit run in a block through the interpreter, each instruction its own entry, its word decoded when the block was translated; the entry leaves the block on a stop request (BREAK, a halt), on a jump or a branch begun, or on a write that reached a block's code | `rsp-rec-step/NAME`, `mips-insn-step` (`src/isa/mips/exec.lisp`) |
 | the run: blocks one after another while one starts at the pc (remembered where none does), outside a delay slot, and fits in what is left of the RSP's budget (one RCP cycle an instruction), so blocks run the same instructions in the same cycles as steps; else one step. Not while the graphics HLE watches the boot | `rsp-rec-steps`, `rsp-block-steps` (`sp.lisp`, `rsp-run-cycles`) |
+| blocks link, the local table's way (the SPU's: a cell per instance, holding while its target's IMEM pages were not written since it was filled): a normal end goes on into the next within the budget, as the run would run it (no delay slot, no exception, no write over code: an instruction that would leaves) | `rsp-rec-link-pending`, `host-code-run-chain-rsp` |
 
 **Coverage** (`isel_rspx86`, every plan proved by SAT): the 24
 instructions with one GPR result: ADD ADDI ADDU ADDIU SUB SUBU AND OR XOR
