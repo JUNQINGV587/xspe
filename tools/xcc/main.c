@@ -175,7 +175,8 @@ static const char *exe_file;
 static int
 write_exe(const struct cc_image *img)
 {
-	uint64_t head[EXE_HEAD] = {EXE_MAGIC, img->base, 0, img->nword, 0, 0, 0, 0};
+	uint64_t head[EXE_HEAD] = {EXE_MAGIC, img->base, 0, img->nword, 0,
+	    img->tls_size, img->tls_init, img->tls_init_size};
 	FILE *fp;
 	uint32_t i;
 	int k, ok;
