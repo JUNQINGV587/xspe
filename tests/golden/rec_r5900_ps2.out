@@ -1,28 +1,29 @@
-prog 0: state 5FFE8CD1BC65B95C, pc 00900068, ran 6000, exc 0: same, 975 blocks run
-prog 1: state 78E5A9706E36F3BD, pc 00900048, ran 6000, exc 0: same, 955 blocks run
-prog 2: state C4FF65C122DED432, pc 809000A8, ran 6000, exc 0: same, 857 blocks run
-prog 3: state 0C90960286CA24F2, pc 00900044, ran 6000, exc 0: same, 667 blocks run
-prog 4: state 1B7E7A5103FFAD17, pc 00900060, ran 6000, exc 0: same, 973 blocks run
-prog 5: state CEAFC4EBAFEACC36, pc 80900018, ran 7, exc 5: same, 1 blocks run
-prog 6: state F97ECA5DA98DEB60, pc 009000A8, ran 6000, exc 0: same, 1384 blocks run
-prog 7: state 4FE5978FDB614115, pc 009000A8, ran 6000, exc 0: same, 923 blocks run
-prog 8: state 9093CDEE00249BC7, pc 80900000, ran 1, exc 4: same, 1 blocks run
-prog 9: state 34A158C08E48146E, pc 009000A8, ran 6000, exc 0: same, 1282 blocks run
-prog 10: state 65D62F2FB3A3DC99, pc 00900018, ran 6000, exc 0: same, 1296 blocks run
-prog 11: state 77D1EDF77491C142, pc 80900030, ran 10, exc 4: same, 3 blocks run
-prog 12: state A168ADFB48E9AEA7, pc 00900060, ran 23, exc 6: same, 3 blocks run
-prog 13: state F49A77D023A9A30B, pc 00900058, ran 6000, exc 0: same, 973 blocks run
-prog 14: state 4F58636A7A98D29A, pc 8090003C, ran 6000, exc 0: same, 933 blocks run
-prog 15: state C6DA3E097EE05BCF, pc 0090005C, ran 6000, exc 0: same, 974 blocks run
-prog 16: state 928B310F21C4A511, pc 0090009C, ran 6000, exc 0: same, 855 blocks run
-prog 17: state 8D910E02E0101D53, pc 809000A8, ran 6000, exc 0: same, 857 blocks run
-prog 18: state F0AACFC1212A37D3, pc 00900014, ran 6000, exc 0: same, 1296 blocks run
-prog 19: state 1BA7C3C4415FECF3, pc 009000A4, ran 6000, exc 0: same, 1383 blocks run
-prog 20: state 881DB2DAE75BDF31, pc 80900030, ran 6000, exc 0: same, 1024 blocks run
-prog 21: state 5DD6D71FF31664DD, pc 00900018, ran 44, exc 4: same, 12 blocks run
-prog 22: state C565558E69868DE7, pc 00900000, ran 6000, exc 0: same, 1200 blocks run
-prog 23: state EEC25B0AD38E9531, pc 80900054, ran 6000, exc 0: same, 1041 blocks run
-self-modifying loop: state E2BCEAEA86A98CB8, pc 00902020, ran 6000, exc 0: same, 1709 blocks run
-address error in the slot of a branch not taken: state 55256A02FE7A18C8, pc 00903008, ran 3, exc 5: same, 1 blocks run
-address error in the slot of a branch taken: state AC17AE00F3048766, pc 00903108, ran 3, exc 5: same, 1 blocks run
-blocks 2185; instructions native 9431, interpreted 2231; branches 2185 (native slots 1893), lines dropped 880
+prog 0: state 5FFE8CD1BC65B95C, pc 00900068, ran 6000, exc 0: same, entered 566 times, 138 through links
+prog 1: state 78E5A9706E36F3BD, pc 00900048, ran 6000, exc 0: same, entered 153 times, 139 through links
+prog 2: state C4FF65C122DED432, pc 809000A8, ran 6000, exc 0: same, entered 296 times, 142 through links
+prog 3: state 0C90960286CA24F2, pc 00900044, ran 6000, exc 0: same, entered 407 times, 260 through links
+prog 4: state 1B7E7A5103FFAD17, pc 00900060, ran 6000, exc 0: same, entered 151 times, 138 through links
+prog 5: state CEAFC4EBAFEACC36, pc 80900018, ran 7, exc 5: same, entered 1 times, 0 through links
+prog 6: state F97ECA5DA98DEB60, pc 009000A8, ran 6000, exc 0: same, entered 474 times, 307 through links
+prog 7: state 4FE5978FDB614115, pc 009000A8, ran 6000, exc 0: same, entered 473 times, 153 through links
+prog 8: state 9093CDEE00249BC7, pc 80900000, ran 1, exc 4: same, entered 1 times, 0 through links
+prog 9: state 34A158C08E48146E, pc 009000A8, ran 6000, exc 0: same, entered 439 times, 423 through links
+prog 10: state 65D62F2FB3A3DC99, pc 00900018, ran 6000, exc 0: same, entered 497 times, 322 through links
+prog 11: state 77D1EDF77491C142, pc 80900030, ran 10, exc 4: same, entered 3 times, 0 through links
+prog 12: state A168ADFB48E9AEA7, pc 00900060, ran 23, exc 6: same, entered 3 times, 0 through links
+prog 13: state F49A77D023A9A30B, pc 00900058, ran 6000, exc 0: same, entered 564 times, 138 through links
+prog 14: state 4F58636A7A98D29A, pc 8090003C, ran 6000, exc 0: same, entered 278 times, 134 through links
+prog 15: state C6DA3E097EE05BCF, pc 0090005C, ran 6000, exc 0: same, entered 292 times, 142 through links
+prog 16: state 928B310F21C4A511, pc 0090009C, ran 6000, exc 0: same, entered 437 times, 141 through links
+prog 17: state 8D910E02E0101D53, pc 809000A8, ran 6000, exc 0: same, entered 437 times, 280 through links
+prog 18: state F0AACFC1212A37D3, pc 00900014, ran 6000, exc 0: same, entered 980 times, 316 through links
+prog 19: state 1BA7C3C4415FECF3, pc 009000A4, ran 6000, exc 0: same, entered 624 times, 304 through links
+prog 20: state 881DB2DAE75BDF31, pc 80900030, ran 6000, exc 0: same, entered 308 times, 289 through links
+prog 21: state 5DD6D71FF31664DD, pc 00900018, ran 44, exc 4: same, entered 12 times, 0 through links
+prog 22: state C565558E69868DE7, pc 00900000, ran 6000, exc 0: same, entered 909 times, 291 through links
+prog 23: state EEC25B0AD38E9531, pc 80900054, ran 6000, exc 0: same, entered 273 times, 259 through links
+self-modifying loop: state E2BCEAEA86A98CB8, pc 00902020, ran 6000, exc 0: same, entered 1709 times, 0 through links
+address error in the slot of a branch not taken: state 55256A02FE7A18C8, pc 00903008, ran 3, exc 5: same, entered 1 times, 0 through links
+address error in the slot of a branch taken: state AC17AE00F3048766, pc 00903108, ran 3, exc 5: same, entered 1 times, 0 through links
+a loop rewritten from another line: state 59689E0722580196, pc 00904108, ran 6000, exc 0: same, entered 1798 times, 0 through links
+blocks 2789; instructions native 11850, interpreted 2234; branches 2789 (native slots 2497), lines dropped 1479, cells emptied for a dropped block 1452
