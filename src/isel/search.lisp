@@ -80,7 +80,8 @@
      contract (*WRITE-CONTRACT*), which joins the variant's guards. A case
      with writes under a contract is first a variant without any of them,
      under all their contracts (CASE-VARIANTS)"
-    (let ((variants nil) (*static-memo* (make-hash-table :test 'eq)) (*uwidth-memo* (make-hash-table :test 'eq)))
+    (let ((variants nil) (*static-memo* (make-hash-table :test 'eq)) (*uwidth-memo* (make-hash-table :test 'eq))
+          (*plan-cost-scope* (list (insn-name insn))))
       (dolist (item (funcall front insn) (nreverse variants))
         (destructuring-bind (assume effects guards &optional seed-guards) item
           (let* ((planned nil) (ok t) (known :unset)

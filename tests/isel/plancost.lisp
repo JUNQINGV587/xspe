@@ -32,6 +32,8 @@
              (multiple-value-bind (r emitted) (pc-count 'x86-pack-deps (lambda () (x86-plan-lower-mca p kind)))
                (list r emitted (x86-mca-fallback-list))))
            (penalty (p)
+             ;; each walk from nothing: the sums kept from other plans (X86-PLAN-NODE-SUMS) would hide its length
+             (setq *x86-plan-node-sums* nil)
              (multiple-value-bind (r walked) (pc-count 'x86-vec-encoding-penalty (lambda () (x86-plan-evex-penalty p)))
                (list (first r) walked)))
            (price (p)
@@ -65,3 +67,19 @@
           (pc-chain 8 (lambda (p) (list :op 'isa.x86::add.r/m64.r64 :i64 '(:i64 :i64) p p))
                     '(:op isa.x86::add.r/m64.r64 :i64 (:i64 :i64) (:op isa.x86::cpuid :i64 ()) (:leaf (:reg ra))))
           :i64)
+;; 4. one instruction's search (SEARCH-VARIANTS' *PLAN-COST-SCOPE*) prices its candidates many times over: its
+;;    scope keeps every plan it priced (more than the 1024 the memo once held, past which it started again), the
+;;    EVEX penalty walks a subplan once for all the plans that hold it, and the next scope starts again
+(let* ((sub (pc-chain 6 (lambda (p) (list :op 'isa.x86::vpaddd.xmm.xmm.xmm/m128 :v128 '(:v128 :v128) p p))
+                      '(:leaf (:reg ra))))
+       (top (lambda (i) (list :op 'isa.x86::vpsubd.xmm.xmm.xmm/m128 :v128 '(:v128 :v128) sub (list :leaf (list :reg i)))))
+       (plans (loop for i below 1100 collect (funcall top i))))
+  (let ((*plan-cost-scope* (list 'one)))
+    (dolist (p plans) (x86-plan-cost p :v128))
+    (format t "1100 plans priced in one scope, the first again: priced ~D times~%"
+            (nth-value 1 (pc-count 'x86-plan-cost-1 (lambda () (x86-plan-cost (first plans) :v128)))))
+    (format t "a new plan over their subplan of 6 forms: the penalty walks ~D of its 7~%"
+            (nth-value 1 (pc-count 'x86-vec-encoding-penalty (lambda () (x86-plan-evex-penalty (funcall top 5000)))))))
+  (let ((*plan-cost-scope* (list 'two)))
+    (format t "the next scope, the first plan again: priced ~D times~%"
+            (nth-value 1 (pc-count 'x86-plan-cost-1 (lambda () (x86-plan-cost (first plans) :v128)))))))

@@ -7,4 +7,7 @@ vpaddd under a static choice, 6 levels: price 15882 the tree copy's (T), fallbac
 add over cpuid, 8 levels: 767 nodes as a tree; 511 instructions, the tree copy's (T), fallbacks the same (T)
 add over cpuid, 8 levels: forms lowered 9 (the tree copy 511), penalty 0 the tree's (T) walking 10 forms (the tree copy 767)
 add over cpuid, 8 levels: price 3205880 the tree copy's (T), fallbacks the same (T)
+1100 plans priced in one scope, the first again: priced 0 times
+a new plan over their subplan of 6 forms: the penalty walks 1 of its 7
+the next scope, the first plan again: priced 1 times
 [exit 0]

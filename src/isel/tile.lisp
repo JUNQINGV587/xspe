@@ -43,6 +43,11 @@
     "nil, or a function (plan) -> integer cost of a whole host plan (block MCA):
      replaces additive tile+child sums in COVER and EG-COVER when bound")
 
+  (defvar *plan-cost-scope* nil
+    "what a host's memos of whole-plan prices (*PLAN-COST*'s) hold their prices for: SEARCH-VARIANTS makes
+     a new one for each instruction, so those memos keep every candidate of one instruction's search, priced
+     many times over, and let them go at the next; nil outside a search")
+
   (defvar *rewrites* nil "((name pattern-vars pattern replacement) ...)")
 
   (defmacro defrewrite (name vars pattern replacement)
