@@ -1,5 +1,130 @@
 # PABSB/PABSW/PABSD/PABSQ—Packed Absolute Value -- override
 # Erratum L-5: the Operation's notation has no types, and this page's lanes are signed integers (its title, its
-# Description): its comparisons, products and shifts of vector slices are of their signed values. Nothing of the text
-# is changed.
+# Description): its comparisons, products and shifts of vector slices are of their signed values.
+# Erratum L-76: the 128- and 256-bit versions assign to 'Unsigned DEST[15:0]' (the absolute value of the signed
+# element, which -2^(n-1) gives as 2^(n-1), an unsigned element), and show the first and the last element with the
+# others in a line ('Repeat operation for 2nd through 7th 16-bit words'). The same per form with every element,
+# under 'FORM <its Lisp name>'; the element written is the result's low n bits, as an unsigned one is.
 @signed
+@operation
+FORM pabsb.xmm.xmm/m128
+DEST[7:0] := ABS(SRC[7:0]);
+DEST[15:8] := ABS(SRC[15:8]);
+DEST[23:16] := ABS(SRC[23:16]);
+DEST[31:24] := ABS(SRC[31:24]);
+DEST[39:32] := ABS(SRC[39:32]);
+DEST[47:40] := ABS(SRC[47:40]);
+DEST[55:48] := ABS(SRC[55:48]);
+DEST[63:56] := ABS(SRC[63:56]);
+DEST[71:64] := ABS(SRC[71:64]);
+DEST[79:72] := ABS(SRC[79:72]);
+DEST[87:80] := ABS(SRC[87:80]);
+DEST[95:88] := ABS(SRC[95:88]);
+DEST[103:96] := ABS(SRC[103:96]);
+DEST[111:104] := ABS(SRC[111:104]);
+DEST[119:112] := ABS(SRC[119:112]);
+DEST[127:120] := ABS(SRC[127:120]);
+FORM vpabsb.xmm.xmm/m128
+DEST[7:0] := ABS(SRC[7:0]);
+DEST[15:8] := ABS(SRC[15:8]);
+DEST[23:16] := ABS(SRC[23:16]);
+DEST[31:24] := ABS(SRC[31:24]);
+DEST[39:32] := ABS(SRC[39:32]);
+DEST[47:40] := ABS(SRC[47:40]);
+DEST[55:48] := ABS(SRC[55:48]);
+DEST[63:56] := ABS(SRC[63:56]);
+DEST[71:64] := ABS(SRC[71:64]);
+DEST[79:72] := ABS(SRC[79:72]);
+DEST[87:80] := ABS(SRC[87:80]);
+DEST[95:88] := ABS(SRC[95:88]);
+DEST[103:96] := ABS(SRC[103:96]);
+DEST[111:104] := ABS(SRC[111:104]);
+DEST[119:112] := ABS(SRC[119:112]);
+DEST[127:120] := ABS(SRC[127:120]);
+FORM vpabsb.ymm.ymm/m256
+DEST[7:0] := ABS(SRC[7:0]);
+DEST[15:8] := ABS(SRC[15:8]);
+DEST[23:16] := ABS(SRC[23:16]);
+DEST[31:24] := ABS(SRC[31:24]);
+DEST[39:32] := ABS(SRC[39:32]);
+DEST[47:40] := ABS(SRC[47:40]);
+DEST[55:48] := ABS(SRC[55:48]);
+DEST[63:56] := ABS(SRC[63:56]);
+DEST[71:64] := ABS(SRC[71:64]);
+DEST[79:72] := ABS(SRC[79:72]);
+DEST[87:80] := ABS(SRC[87:80]);
+DEST[95:88] := ABS(SRC[95:88]);
+DEST[103:96] := ABS(SRC[103:96]);
+DEST[111:104] := ABS(SRC[111:104]);
+DEST[119:112] := ABS(SRC[119:112]);
+DEST[127:120] := ABS(SRC[127:120]);
+DEST[135:128] := ABS(SRC[135:128]);
+DEST[143:136] := ABS(SRC[143:136]);
+DEST[151:144] := ABS(SRC[151:144]);
+DEST[159:152] := ABS(SRC[159:152]);
+DEST[167:160] := ABS(SRC[167:160]);
+DEST[175:168] := ABS(SRC[175:168]);
+DEST[183:176] := ABS(SRC[183:176]);
+DEST[191:184] := ABS(SRC[191:184]);
+DEST[199:192] := ABS(SRC[199:192]);
+DEST[207:200] := ABS(SRC[207:200]);
+DEST[215:208] := ABS(SRC[215:208]);
+DEST[223:216] := ABS(SRC[223:216]);
+DEST[231:224] := ABS(SRC[231:224]);
+DEST[239:232] := ABS(SRC[239:232]);
+DEST[247:240] := ABS(SRC[247:240]);
+DEST[255:248] := ABS(SRC[255:248]);
+FORM pabsw.xmm.xmm/m128
+DEST[15:0] := ABS(SRC[15:0]);
+DEST[31:16] := ABS(SRC[31:16]);
+DEST[47:32] := ABS(SRC[47:32]);
+DEST[63:48] := ABS(SRC[63:48]);
+DEST[79:64] := ABS(SRC[79:64]);
+DEST[95:80] := ABS(SRC[95:80]);
+DEST[111:96] := ABS(SRC[111:96]);
+DEST[127:112] := ABS(SRC[127:112]);
+FORM vpabsw.xmm.xmm/m128
+DEST[15:0] := ABS(SRC[15:0]);
+DEST[31:16] := ABS(SRC[31:16]);
+DEST[47:32] := ABS(SRC[47:32]);
+DEST[63:48] := ABS(SRC[63:48]);
+DEST[79:64] := ABS(SRC[79:64]);
+DEST[95:80] := ABS(SRC[95:80]);
+DEST[111:96] := ABS(SRC[111:96]);
+DEST[127:112] := ABS(SRC[127:112]);
+FORM vpabsw.ymm.ymm/m256
+DEST[15:0] := ABS(SRC[15:0]);
+DEST[31:16] := ABS(SRC[31:16]);
+DEST[47:32] := ABS(SRC[47:32]);
+DEST[63:48] := ABS(SRC[63:48]);
+DEST[79:64] := ABS(SRC[79:64]);
+DEST[95:80] := ABS(SRC[95:80]);
+DEST[111:96] := ABS(SRC[111:96]);
+DEST[127:112] := ABS(SRC[127:112]);
+DEST[143:128] := ABS(SRC[143:128]);
+DEST[159:144] := ABS(SRC[159:144]);
+DEST[175:160] := ABS(SRC[175:160]);
+DEST[191:176] := ABS(SRC[191:176]);
+DEST[207:192] := ABS(SRC[207:192]);
+DEST[223:208] := ABS(SRC[223:208]);
+DEST[239:224] := ABS(SRC[239:224]);
+DEST[255:240] := ABS(SRC[255:240]);
+FORM pabsd.xmm.xmm/m128
+DEST[31:0] := ABS(SRC[31:0]);
+DEST[63:32] := ABS(SRC[63:32]);
+DEST[95:64] := ABS(SRC[95:64]);
+DEST[127:96] := ABS(SRC[127:96]);
+FORM vpabsd.xmm.xmm/m128
+DEST[31:0] := ABS(SRC[31:0]);
+DEST[63:32] := ABS(SRC[63:32]);
+DEST[95:64] := ABS(SRC[95:64]);
+DEST[127:96] := ABS(SRC[127:96]);
+FORM vpabsd.ymm.ymm/m256
+DEST[31:0] := ABS(SRC[31:0]);
+DEST[63:32] := ABS(SRC[63:32]);
+DEST[95:64] := ABS(SRC[95:64]);
+DEST[127:96] := ABS(SRC[127:96]);
+DEST[159:128] := ABS(SRC[159:128]);
+DEST[191:160] := ABS(SRC[191:160]);
+DEST[223:192] := ABS(SRC[223:192]);
+DEST[255:224] := ABS(SRC[255:224]);

@@ -776,22 +776,22 @@
 (defx86 vpabsb.xmm.xmm/m128~2 "EVEX.128.66.0F38.WIG 1C /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 128))
   (:asm "VPABSB xmm1, xmm2/m128") (:page "PABSB/PABSW/PABSD/PABSQ") (:vlen 128) (:cpuid :avx512vl :avx512bw)
-  (:unread "an assignment to Unsigned DEST [ i + 7 : i ]"))
+  (:unread "no FORM section of the override for this form"))
 
 (defx86 vpabsw.xmm.xmm/m128~2 "EVEX.128.66.0F38.WIG 1D /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 128))
   (:asm "VPABSW xmm1, xmm2/m128") (:page "PABSB/PABSW/PABSD/PABSQ") (:vlen 128) (:cpuid :avx512vl :avx512bw)
-  (:unread "an assignment to Unsigned DEST [ i + 15 : i ]"))
+  (:unread "no FORM section of the override for this form"))
 
 (defx86 vpabsd.xmm.xmm/m128~2 "EVEX.128.66.0F38.W0 1E /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 128))
   (:asm "VPABSD xmm1, xmm2/m128") (:page "PABSB/PABSW/PABSD/PABSQ") (:vlen 128) (:cpuid :avx512vl :avx512f)
-  (:unread "an assignment to Unsigned DEST [ i + 31 : i ]"))
+  (:unread "no FORM section of the override for this form"))
 
 (defx86 vpabsq.xmm.xmm/m128 "EVEX.128.66.0F38.W1 1F /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 128))
   (:asm "VPABSQ xmm1, xmm2/m128") (:page "PABSB/PABSW/PABSD/PABSQ") (:vlen 128) (:cpuid :avx512vl :avx512f)
-  (:unread "an assignment to Unsigned DEST [ i + 63 : i ]"))
+  (:unread "no FORM section of the override for this form"))
 
 (defx86 vpacksswb.xmm.xmm.xmm/m128~2 "EVEX.128.66.0F.WIG 63 /r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))

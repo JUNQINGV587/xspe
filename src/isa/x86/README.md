@@ -282,6 +282,7 @@ L-*n* found here.
 | L-73 | VTESTPS, VTESTPD | prose (`DEST (unmodified)`); the sign bits compared in a chain (`TEMP[31] = TEMP[63] = ... = 0`); VTESTPS's VEX.256 version names `TEMP[160]` and `TEMP[224]`; OF, AF, PF and SF cleared only in Flags Affected | the sign bits ORed, `TEMP[159]` and `TEMP[223]`, the four flags cleared | `VTESTPD_VTESTPS.sdm` |
 | L-74 | SHUFPD | the immediate named `IMM0`; the legacy version's operands `SRC1` and `SRC2` | `imm8`; `DEST` and `SRC` | `SHUFPD.sdm` |
 | L-75 | PMINUD | the legacy and VEX sections begin with a line read as a heading of their own (`PMINUD instruction for 128-bit operands:`), which leaves each empty; the middle dwords in a comment | every dword per form, the EVEX.128 forms too | `PMINUD_PMINUQ.sdm` |
+| L-76 | PABSB, PABSW, PABSD | each element assigned to `Unsigned DEST[..]`, the middle ones in a line of prose (`Repeat operation for 2nd through 7th 16-bit words`) | every element per form, its low bits written | `PABSB_PABSW_PABSD_PABSQ.sdm` |
 | L-19 | COMISD, COMISS, UCOMISD, UCOMISS | `RESULT := OrderedCompare(DEST[63:0] <> SRC[63:0]) { CASE (RESULT) OF UNORDERED: ZF,PF,CF := 111; ... }` | the compare of two operands, then each flag | the four `.sdm` |
 
 Floating-point pages (a title that says `Floating-Point`, a precision, or
