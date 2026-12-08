@@ -18,13 +18,16 @@ if(NOT rc EQUAL 0 OR NOT err STREQUAL "")
     string(APPEND failed "\n  --explore ${PROGRAM}: exit ${rc} (wanted 0), stderr [${err}]")
 endif()
 # a host address: the 64-bit immediate of a mov (the interpreter's entry a
-# block calls, a link cell), 6 hexadecimal digits or more (a guest address
-# of the program is 5), its bytes and its text; and a constant of the pool
-# twice: a match takes the newline after it, which the next line's match starts with
+# block calls, a link cell), 6 to 12 hexadecimal digits (a guest address of
+# the program is 5, a guest constant such as 0xFFFFFFFFDFFFFFFF 16), its bytes
+# and its text; a mask of low ones (0x7FFFFFFFFF) is kept. Twice: a match
+# takes the newline after it, which the next line's match starts with
+string(REGEX REPLACE "(, 0x[137]?FFFFF+)\n" "\\1<ones>\n" out "${out}")
 foreach(pass 1 2)
-    string(REGEX REPLACE "\n([0-9A-F]+): (4[89] B[89A-F])( [0-9A-F][0-9A-F])+ +mov ([a-z0-9]+), 0x[0-9A-F][0-9A-F][0-9A-F][0-9A-F][0-9A-F][0-9A-F]+\n"
+    string(REGEX REPLACE "\n([0-9A-F]+): (4[89] B[89A-F])( [0-9A-F][0-9A-F])+ +mov ([a-z0-9]+), 0x[0-9A-F][0-9A-F][0-9A-F][0-9A-F][0-9A-F][0-9A-F][0-9A-F]?[0-9A-F]?[0-9A-F]?[0-9A-F]?[0-9A-F]?[0-9A-F]?\n"
         "\n\\1: \\2 <imm64>  mov \\4, <addr>\n" out "${out}")
 endforeach()
+string(REPLACE "<ones>" "" out "${out}")
 string(REGEX REPLACE "\\.quad 0x[0-9A-F]+" ".quad <quad>" out "${out}")
 
 # a line it does not take: FILE:LINE on stderr, exit 1, nothing on stdout

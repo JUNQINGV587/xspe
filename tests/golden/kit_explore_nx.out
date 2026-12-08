@@ -30,7 +30,7 @@
 ; 00010008: F9400424  [ldr-64-uimm, native]
 004C: 4C 89 D8                       mov rax, r11
 004F: 48 81 C0 08 00 00 00           add rax, 0x8
-0056: 48 B9 <imm64>  mov rcx, <addr>
+0056: 48 B9 FF FF FF FF 7F 00 00 00  mov rcx, 0x7FFFFFFFFF
 0060: 48 21 C8                       and rax, rcx
 0063: C4 C1 7B 10 04 01              vmovsd xmm0, qword ptr [r9 + rax*1]
 0069: C4 E1 F9 7E C0                 vmovq rax, xmm0

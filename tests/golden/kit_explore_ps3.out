@@ -1,0 +1,165 @@
+; ppu on x86-64: 7 guest instructions from 0x00010000, through the kit's recompiler
+; block at 0x00010000: 6 instructions, 6 native, 0 interpreted; 470 bytes
+; the exit (the block leaves through it)
+0000: 48 8B 0C 24                    mov rcx, qword ptr [rsp]
+0004: 03 01                          add eax, dword ptr [rcx]
+0006: 48 83 C4 10                    add rsp, 0x10
+000A: 48 83 C4 08                    add rsp, 0x8
+000E: 41 5E                          pop r14
+0010: 41 5D                          pop r13
+0012: 41 5C                          pop r12
+0014: 5B                             pop rbx
+0015: C3                             ret
+; the entry
+0016: 53                             push rbx
+0017: 41 54                          push r12
+0019: 41 55                          push r13
+001B: 41 56                          push r14
+001D: 48 83 EC 08                    sub rsp, 0x8
+0021: 48 83 EC 10                    sub rsp, 0x10
+0025: 48 89 14 24                    mov qword ptr [rsp], rdx
+0029: 49 89 FA                       mov r10, rdi
+002C: 49 89 F1                       mov r9, rsi
+002F: 4D 8B 5A 18                    mov r11, qword ptr [r10 + 0x18]
+0033: 4D 8B 6A 20                    mov r13, qword ptr [r10 + 0x20]
+0037: 4D 8B 62 28                    mov r12, qword ptr [r10 + 0x28]
+003B: 4D 8B 72 30                    mov r14, qword ptr [r10 + 0x30]
+; 00010000: 38600000  li r3, 0  [addi, native]
+003F: 48 B8 00 00 00 00 00 00 00 00  mov rax, 0x0
+0049: 49 89 C3                       mov r11, rax
+; 00010004: 80850000  lwz r4, 0(r5)  [lwz, native]
+004C: 4C 89 E0                       mov rax, r12
+004F: 81 C0 00 00 00 00              add eax, 0x0
+0055: 45 0F 38 F0 2C 01              movbe r13d, dword ptr [r9 + rax*1]
+; 00010008: 7C632214  add r3, r3, r4  [add, native]
+005B: 4D 01 EB                       add r11, r13
+; 0001000C: 38A50004  addi r5, r5, 4  [addi, native]
+005E: 49 81 C4 04 00 00 00           add r12, 0x4
+; 00010010: 34C6FFFF  addic. r6, r6, -1  [addic., native]
+0065: 49 8B 82 18 04 00 00           mov rax, qword ptr [r10 + 0x418]
+006C: 48 B9 FF FF FF DF FF FF FF FF  mov rcx, 0xFFFFFFFFDFFFFFFF
+0076: 48 89 C2                       mov rdx, rax
+0079: 48 21 CA                       and rdx, rcx
+007C: 48 B9 FF FF FF FF FF FF FF FF  mov rcx, 0xFFFFFFFFFFFFFFFF
+0086: 4C 89 F6                       mov rsi, r14
+0089: 48 01 CE                       add rsi, rcx
+008C: 40 0F 92 C7                    setb dil
+0090: 40 0F B6 FF                    movzx edi, dil
+0094: 48 C1 E7 1D                    sal rdi, 0x1D
+0098: 48 09 FA                       or rdx, rdi
+009B: 4C 89 F6                       mov rsi, r14
+009E: 48 01 CE                       add rsi, rcx
+00A1: 41 8B 8A 00 04 00 00           mov ecx, dword ptr [r10 + 0x400]
+00A8: 48 BF FF FF FF 0F FF FF FF FF  mov rdi, 0xFFFFFFFF0FFFFFFF
+00B2: 48 21 F9                       and rcx, rdi
+00B5: 48 81 FE 00 00 00 00           cmp rsi, 0x0
+00BC: 40 0F 9C C7                    setl dil
+00C0: 40 0F B6 FF                    movzx edi, dil
+00C4: 48 C1 E7 03                    sal rdi, 0x3
+00C8: 48 81 FE 00 00 00 00           cmp rsi, 0x0
+00CF: 41 0F 9F C0                    setg r8b
+00D3: 45 0F B6 C0                    movzx r8d, r8b
+00D7: 49 C1 E0 02                    sal r8, 0x2
+00DB: 44 09 C7                       or edi, r8d
+00DE: 48 81 FE 00 00 00 00           cmp rsi, 0x0
+00E5: 41 0F 94 C0                    sete r8b
+00E9: 45 0F B6 C0                    movzx r8d, r8b
+00ED: 49 C1 E0 01                    sal r8, 0x1
+00F1: 44 09 C7                       or edi, r8d
+00F4: 48 0F BA E0 1F                 bt rax, 0x1F
+00F9: 0F 92 C0                       setb al
+00FC: 0F B6 C0                       movzx eax, al
+00FF: 09 C7                          or edi, eax
+0101: 48 C1 E7 1C                    sal rdi, 0x1C
+0105: 09 F9                          or ecx, edi
+0107: 49 89 92 18 04 00 00           mov qword ptr [r10 + 0x418], rdx
+010E: 49 89 F6                       mov r14, rsi
+0111: 41 89 8A 00 04 00 00           mov dword ptr [r10 + 0x400], ecx
+; 00010014: 4082FFF0  bne loop  [bc, native]
+0118: 41 8B 82 00 04 00 00           mov eax, dword ptr [r10 + 0x400]
+011F: 48 B9 04 00 01 00 00 00 00 00  mov rcx, 0x10004
+0129: 48 BA 18 00 01 00 00 00 00 00  mov rdx, 0x10018
+0133: 0F BA E0 1D                    bt eax, 0x1D
+0137: 48 0F 43 D1                    cmovae rdx, rcx
+013B: 49 89 92 30 04 00 00           mov qword ptr [r10 + 0x430], rdx
+; the end: the guest's pc and the count stored, the next block
+0142: 4D 89 5A 18                    mov qword ptr [r10 + 0x18], r11
+0146: 4D 89 6A 20                    mov qword ptr [r10 + 0x20], r13
+014A: 4D 89 62 28                    mov qword ptr [r10 + 0x28], r12
+014E: 4D 89 72 30                    mov qword ptr [r10 + 0x30], r14
+0152: 49 8B 82 30 04 00 00           mov rax, qword ptr [r10 + 0x430]
+0159: 49 89 82 28 04 00 00           mov qword ptr [r10 + 0x428], rax
+0160: 48 8B 0C 24                    mov rcx, qword ptr [rsp]
+0164: 81 01 06 00 00 00              add dword ptr [rcx], 0x6
+016A: 81 69 04 06 00 00 00           sub dword ptr [rcx + 0x4], 0x6
+0171: 81 41 10 06 00 00 00           add dword ptr [rcx + 0x10], 0x6
+0178: 48 BA <imm64>  mov rdx, <addr>
+0182: 48 8B 02                       mov rax, qword ptr [rdx]
+0185: 48 85 C0                       test rax, rax
+0188: 0F 84 3A 00 00 00              je 0x01C8
+018E: 44 8B 42 10                    mov r8d, dword ptr [rdx + 0x10]
+0192: 44 39 41 04                    cmp dword ptr [rcx + 0x4], r8d
+0196: 0F 82 2C 00 00 00              jb 0x01C8
+019C: 4C 8B 42 08                    mov r8, qword ptr [rdx + 0x8]
+01A0: 4D 3B 82 28 04 00 00           cmp r8, qword ptr [r10 + 0x428]
+01A7: 0F 85 1B 00 00 00              jne 0x01C8
+01AD: 4C 89 D7                       mov rdi, r10
+01B0: 4C 89 CE                       mov rsi, r9
+01B3: 48 8B 14 24                    mov rdx, qword ptr [rsp]
+01B7: 48 83 C4 10                    add rsp, 0x10
+01BB: 48 83 C4 08                    add rsp, 0x8
+01BF: 41 5E                          pop r14
+01C1: 41 5D                          pop r13
+01C3: 41 5C                          pop r12
+01C5: 5B                             pop rbx
+01C6: FF E0                          jmp rax
+01C8: 48 89 51 08                    mov qword ptr [rcx + 0x8], rdx
+01CC: B8 00 00 00 00                 mov eax, 0x0
+01D1: E9 2A FE FF FF                 jmp 0x0000
+; block at 0x00010018: 1 instruction, 1 native, 0 interpreted; 185 bytes
+; the exit (the block leaves through it)
+0000: 48 8B 0C 24                    mov rcx, qword ptr [rsp]
+0004: 03 01                          add eax, dword ptr [rcx]
+0006: 48 83 C4 10                    add rsp, 0x10
+000A: 48 83 C4 08                    add rsp, 0x8
+000E: C3                             ret
+; the entry
+000F: 48 83 EC 08                    sub rsp, 0x8
+0013: 48 83 EC 10                    sub rsp, 0x10
+0017: 48 89 14 24                    mov qword ptr [rsp], rdx
+001B: 49 89 FA                       mov r10, rdi
+001E: 49 89 F1                       mov r9, rsi
+; 00010018: 4E800020  blr  [bclr, native]
+0021: 49 8B 82 08 04 00 00           mov rax, qword ptr [r10 + 0x408]
+0028: 48 B9 FC FF FF FF FF FF FF FF  mov rcx, 0xFFFFFFFFFFFFFFFC
+0032: 48 21 C8                       and rax, rcx
+0035: 49 89 82 30 04 00 00           mov qword ptr [r10 + 0x430], rax
+; the end: the guest's pc and the count stored, the next block
+003C: 49 8B 82 30 04 00 00           mov rax, qword ptr [r10 + 0x430]
+0043: 49 89 82 28 04 00 00           mov qword ptr [r10 + 0x428], rax
+004A: 48 8B 0C 24                    mov rcx, qword ptr [rsp]
+004E: 81 01 01 00 00 00              add dword ptr [rcx], 0x1
+0054: 81 69 04 01 00 00 00           sub dword ptr [rcx + 0x4], 0x1
+005B: 81 41 10 01 00 00 00           add dword ptr [rcx + 0x10], 0x1
+0062: 48 BA <imm64>  mov rdx, <addr>
+006C: 48 8B 02                       mov rax, qword ptr [rdx]
+006F: 48 85 C0                       test rax, rax
+0072: 0F 84 33 00 00 00              je 0x00AB
+0078: 44 8B 42 10                    mov r8d, dword ptr [rdx + 0x10]
+007C: 44 39 41 04                    cmp dword ptr [rcx + 0x4], r8d
+0080: 0F 82 25 00 00 00              jb 0x00AB
+0086: 4C 8B 42 08                    mov r8, qword ptr [rdx + 0x8]
+008A: 4D 3B 82 28 04 00 00           cmp r8, qword ptr [r10 + 0x428]
+0091: 0F 85 14 00 00 00              jne 0x00AB
+0097: 4C 89 D7                       mov rdi, r10
+009A: 4C 89 CE                       mov rsi, r9
+009D: 48 8B 14 24                    mov rdx, qword ptr [rsp]
+00A1: 48 83 C4 10                    add rsp, 0x10
+00A5: 48 83 C4 08                    add rsp, 0x8
+00A9: FF E0                          jmp rax
+00AB: 48 89 51 08                    mov qword ptr [rcx + 0x8], rdx
+00AF: B8 00 00 00 00                 mov eax, 0x0
+00B4: E9 47 FF FF FF                 jmp 0x0000
+; refused:
+kit: <out>/bad.s:2: unknown mnemonic nosuchmnemonic
+kit: <out>/no-such.s: cannot be read
