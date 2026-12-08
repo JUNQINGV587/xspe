@@ -977,10 +977,23 @@
         (rec-emit-jmp *rec-exit*))))
   nil)
 
+;; the ahead-of-time output's state (aot.lisp, rec-aot-note below)
+(declaim (type u8 *rec-aot*) (type u32 *rec-aot-nrel*)
+         (type (simple-array u32 (256)) *rec-aot-rel-pos*) (type (simple-array u64 (256)) *rec-aot-rel-addr*)
+         (type (simple-array u8 (256)) *rec-aot-rel-kind*))
+(defparameter *rec-aot* 0 "1: blocks go to the ahead-of-time object (aot.lisp)")
+(defparameter *rec-aot-nrel* 0 "the entry addresses the block being written holds")
+(defparameter *rec-aot-rel-pos* (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0)
+  "each one's place in *rec-code*")
+(defparameter *rec-aot-rel-addr* (make-array 256 :element-type '(unsigned-byte 64) :initial-element 0)
+  "the entry it is (its address in this program: aot.lisp names it)")
+(defparameter *rec-aot-rel-kind* (make-array 256 :element-type '(unsigned-byte 8) :initial-element 0)
+  "0 the interpreter's step for an instruction, 1 a call effect's entry (rec-emit-call)")
+
 (defun rec-emit-prologue ()
   "-> the entry offset. The exit sequence comes first, so that early exits
    jump back to a known place"
-  (setq *rec-pos* 0 *rec-dirty* 0 *rec-exit* 0 *rec-npc-set* 0)
+  (setq *rec-pos* 0 *rec-dirty* 0 *rec-exit* 0 *rec-npc-set* 0 *rec-aot-nrel* 0)
   (rec-choose-saved)
   (rec-emit-epilogue)
   (let ((entry *rec-pos*) (pad (rec-stack-pad)))
@@ -1118,8 +1131,7 @@
       (dotimes (k nargs)
         (rec-x86 (rec-form pop.r64) 0 (rec-sysv-arg-reg k) 0 0))
       (rec-x86-at (rec-form mov.r64.r/m64) 7 4 0 0)
-      (rec-x86 (rec-form mov.r64.imm64) 0 0 0 addr)
-      (rec-x86 (rec-form call.r/m64) 0 0 0 0)
+      (rec-emit-entry-call addr 1)
       (rec-x86 (rec-form pop.r64) 0 (rec-reg :context) 0 0)
       (rec-x86 (rec-form pop.r64) 0 (rec-reg :membase) 0 0))
     :i386 ((error "rec-emit-call: no native defcall lowering on IA-32 yet")))
@@ -1157,12 +1169,49 @@
       (rec-x86 (rec-form mov.r64.imm64) 0 6 0 insn)
       (rec-x86 (rec-form mov.r32.imm32) 0 6 0 (ldb (byte 32 0) insn))))
 
+;;; ---- the ahead-of-time output (aot.lisp) --------------------------------------------------------------
+;;; With *rec-aot* 1 a block's code goes to an object file instead of the code region (rec-commit-block):
+;;; a runtime entry it calls is a call rel32 whose place the object's relocation fills (PLT32, which a
+;;; position-independent binary takes), noted here with its place in *rec-code*.
+
+(defun rec-aot-note (addr kind)
+  "the 4 bytes before *rec-pos* are a call's rel32 to ADDR, of KIND (*rec-aot-rel-kind*)"
+  (declare (type u64 addr) (type u8 kind))
+  (if (>= *rec-aot-nrel* 256)
+      (setq *rec-aot-nrel* 257)         ; aot.lisp refuses the block, saying so
+      (progn (setf (aref *rec-aot-rel-pos* *rec-aot-nrel*) (- *rec-pos* 4)
+                   (aref *rec-aot-rel-addr* *rec-aot-nrel*) addr
+                   (aref *rec-aot-rel-kind* *rec-aot-nrel*) kind)
+             (setq *rec-aot-nrel* (+ *rec-aot-nrel* 1))))
+  nil)
+
+(defun rec-emit-entry-call (addr kind)
+  "call the runtime entry at ADDR: mov rax, imm64 and call rax, or in an ahead-of-time block a call rel32
+   noted as KIND (rec-aot-note)"
+  (declare (type u64 addr) (type u8 kind))
+  (if (= *rec-aot* 1)
+      (progn (rec-x86 (rec-form call.rel32) 0 0 0 0)
+             (rec-aot-note addr kind))
+      (progn (rec-x86 (rec-form mov.r64.imm64) 0 0 0 addr)
+             (rec-x86 (rec-form call.r/m64) 0 0 0 0)))
+  nil)
+
+(defconstant +rec-aot-hcall-op+ #x37 "the C bitcode's hcall (src/isa/cbc/sys.lisp), which an object calls itself")
+
+;; the ahead-of-time object's call of a host function for an hcall (aot.lisp redefines it): nothing in a
+;; build without it
+(defun rec-aot-hcall (pc i insn)
+  (declare (type u64 pc insn) (type u32 i) (ignore pc i insn))
+  nil)
+
 (defun rec-emit-fallback (pc i insn &optional (step (rec-step-address (ldb (byte 32 0) insn))))
   "guest instruction I of the block (at PC, the word INSN) through the
    interpreter: the state is made exact, then the guest's step entry for
    INSN (at STEP; a guest through block.lisp's hooks: its rec-step-address's) runs it; a nonzero result (it branched or raised an
    exception) leaves the block with I + 1 run"
   (declare (type u64 pc step insn) (type u32 i))
+  (when (and (= *rec-aot* 1) (= (ldb (byte 8 56) insn) +rec-aot-hcall-op+))
+    (return-from rec-emit-fallback (rec-aot-hcall pc i insn)))
   (rec-flush-dirty)
   (rec-store-pc (rec-pc-off) pc)
   (if (= *rec-no-sync* 1)
@@ -1174,8 +1223,7 @@
              (rec-x86 (rec-form push.r64) 0 (rec-reg :context) 0 0)
              (rec-mov 7 (rec-reg :context))                                  ; rdi: the state
              (rec-insn-arg insn)                                             ; rsi: the instruction word
-             (rec-x86 (rec-form mov.r64.imm64) 0 0 0 step)
-             (rec-x86 (rec-form call.r/m64) 0 0 0 0)
+             (rec-emit-entry-call step 0)
              (rec-x86 (rec-form pop.r64) 0 (rec-reg :context) 0 0)
              (rec-x86 (rec-form pop.r64) 0 (rec-reg :membase) 0 0))
     ;; cdecl: the arguments pushed right to left, popped by the caller;

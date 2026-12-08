@@ -21,6 +21,14 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (use-package :isa.cbc :rec))
 
+;; in the native memory mode (XSPE_CBC_NATIVE, src/isa/cbc/state.lisp) the memory is the wide space whole at
+;; base 0: a plan's access is [membase + addr], and an ahead-of-time object's runtime gives membase 0
+;; (tools/cbcaot)
+(defmacro define-cbc-rec-space ()
+  (when (member :cbc-native (core::build-features))
+    '(define-rec-wide-space isa.cbc::cbc)))
+(define-cbc-rec-space)
+
 ;;; ---- the emitters, from (cbc-x86-tilings) ----------------------------------------------
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
@@ -62,9 +70,7 @@
 ;; decodes: one step at (cbc-pc cpu), which raises :illegal; true when the block must be left
 (define-entry rec-step "rec_step" (cpu insn)
   (declare (type cbc cpu) (type u64 insn) (ignore insn))
-  (let ((pc (cbc-pc cpu)))
-    (cbc-step cpu)
-    (or (/= (cbc-exc cpu) 0) (/= (cbc-pc cpu) (wrap 64 (+ pc 8))))))
+  (cbc-step-leaves cpu))
 
 ;; cbc as a guest of the recompiler (guest.lisp): its emitters from (cbc-x86-tilings), its block
 ;; ends, an interpreter entry per instruction, its translator and lookup, its blocks linked

@@ -309,6 +309,18 @@
    table, its tag last -> its slot, or +rec-no-room+ when the region or the
    table is full (the translation lock held)"
   (declare (type u64 key mask) (type u32 n entry cell))
+  (if (= *rec-aot* 1)
+      (rec-aot-commit key n entry mask)
+      (rec-commit-region key n entry mask cell)))
+
+;; the ahead-of-time object's commit (aot.lisp redefines it): no object in a build without it
+(defun rec-aot-commit (key n entry mask)
+  (declare (type u64 key mask) (type u32 n entry) (ignore key n entry mask))
+  +rec-no-room+)
+
+(defun rec-commit-region (key n entry mask cell)
+  "rec-commit-block's work in the code region"
+  (declare (type u64 key mask) (type u32 n entry cell))
   (if (rec-no-room-p *rec-pos* 0)
       +rec-no-room+
       (let ((at (rec-code-commit +rec-by-address+)) (slot (rec-slot key)))
