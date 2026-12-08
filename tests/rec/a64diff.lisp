@@ -13,9 +13,13 @@
 ;; that write X27 back, so every store stays in the data; the literal loads
 ;; read the code around the program; random register fields (31,
 ;; the zero register or the SP, among them, and equal fields), random
-;; immediates, random flags. Each program ends with a BRK, which stops both
-;; runs with the pc on it. Each runs whole, again through the cells its
-;; first run filled (linked blocks), and with a budget that cuts blocks.
+;; immediates, random flags. An Advanced SIMD form's fields are drawn until
+;; a variant of its plan takes them (an arrangement the instruction has not
+;; is undefined, and would end the program there); V0-V31 start with random
+;; halves and are part of the state compared, as FPSR is. Each program ends
+;; with a BRK, which stops both runs with the pc on it. Each runs whole,
+;; again through the cells its first run filled (linked blocks), and with a
+;; budget that cuts blocks.
 (in-package :rec)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
@@ -54,8 +58,10 @@
     "a random value of field N (W bits) of INSN"
     (let* ((name (symbol-name (insn-name insn)))
            (back (or (search "-POST" name) (search "-PRE" name)))
-           (mem (or back (search "-UIMM" name) (search "-UNSCALED" name) (search "-REG" name) (search "-OFF" name)
-                    (search "LDNP" name) (search "STNP" name))))
+           ;; (an Advanced SIMD name's -REG is its form of two registers, not a register's offset)
+           (mem (and (not (search "ADVSIMD" name))
+                     (or back (search "-UIMM" name) (search "-UNSCALED" name) (search "-REG" name)
+                         (search "-OFF" name) (search "LDNP" name) (search "STNP" name)))))
       (cond ((and mem (string= n "RN")) (if back 27 28))
             ((and mem (string= n "RM")) +index+)
             ((and mem (string= n "OPTION")) (nth (lcg 4) '(2 3 6 7)))
@@ -74,12 +80,32 @@
             ((string= n "IMM3") (lcg 5))
             (t (lcg (ash 1 w))))))
 
+  (defun plan-guards (insn)
+    "the guards of each variant of INSN's plan, ((guard ...) ...), of the plans the recompiler took
+     (A64-X86-TILINGS, searched once in a run of ctil)"
+    (mapcar #'second (cdr (assoc (insn-name insn) (a64-x86-tilings)))))
+
+  (defun guards-hold-p (guards fields)
+    "do GUARDS, a variant's forms over its instruction's fields, hold for FIELDS, (:field value ...)?"
+    (let ((vars (loop for (k v) on fields by #'cddr collect (list (intern (symbol-name k) :isa.a64) v))))
+      (eval `(let ,vars (declare (ignorable ,@(mapcar #'first vars))) (and ,@guards)))))
+
+  (defun random-fields (insn)
+    (loop for (f nil w) in (insn-fields insn)
+          append (list (intern (symbol-name f) :keyword) (field-value insn (symbol-name f) w))))
+
   (defun random-insn ()
     (let* ((names (a64-names))
-           (insn (find-insn 'isa.a64::a64 (intern (nth (lcg (length names)) names) :isa.a64))))
+           (insn (find-insn 'isa.a64::a64 (intern (nth (lcg (length names)) names) :isa.a64)))
+           ;; an Advanced SIMD form's arrangement (size, Q) is drawn until a variant takes it
+           (guards (and (search "ADVSIMD" (symbol-name (insn-name insn))) (plan-guards insn))))
       (apply #'isa-encode 'isa.a64::a64 (insn-name insn)
-             (loop for (f nil w) in (insn-fields insn)
-                   append (list (intern (symbol-name f) :keyword) (field-value insn (symbol-name f) w))))))
+             (dotimes (k 1024 (error "a64diff: none of 1024 draws of ~(~A~)'s fields holds a variant's guards"
+                                     (insn-name insn)))
+               (declare (ignorable k))
+               (let ((fields (random-fields insn)))
+                 (when (or (null guards) (some (lambda (g) (guards-hold-p g fields)) guards))
+                   (return fields)))))))
 
   (defparameter *branch-names* '("B-UNCOND" "B-COND" "BL" "CBZ-64" "CBZ-32" "CBNZ-64" "CBNZ-32" "TBZ" "TBNZ"))
 
@@ -121,6 +147,20 @@
                                                          (case (lcg 4)
                                                            (0 (logand v #xFFFFFFFF))
                                                            (1 (logand v #xFF))
+                                                           (t v))))))
+       ;; per program: V0-V31, each its low half then its high half; a half is at times small, zero,
+       ;; all ones or sign bits alone, so that lanes compare equal and sums carry
+       (declaim (type (simple-array u64 (,(* 64 (length progs)))) *vinit*))
+       (defparameter *vinit*
+         (make-array ,(* 64 (length progs)) :element-type '(unsigned-byte 64)
+                     :initial-contents ',(loop repeat (* 64 (length progs))
+                                               collect (let ((v (lcg64)))
+                                                         (case (lcg 8)
+                                                           (0 (logand v #xFFFFFFFF))
+                                                           (1 (logand v #xFF))
+                                                           (2 0)
+                                                           (3 #xFFFFFFFFFFFFFFFF)
+                                                           (4 (logand v #x8080808080808080))
                                                            (t v)))))))))
 
 (define-programs)
@@ -139,8 +179,12 @@
   (declare (type isa.a64::a64 cpu) (type u32 k))
   (dotimes (i 32) (setf (aref (isa.a64::a64-x cpu) i) (aref *init* (+ (* 33 k) i))))
   (setf (aref (isa.a64::a64-x cpu) +index+) (* 8 (logand (aref *init* (+ (* 33 k) +index+)) 31)))
+  (dotimes (i 32)
+    (setf (aref (isa.a64::a64-v cpu) i)
+          (logior (ash (aref *vinit* (+ (* 64 k) (* 2 i) 1)) 64) (aref *vinit* (+ (* 64 k) (* 2 i))))))
   (setf (aref (isa.a64::a64-x cpu) 27) +data+ (aref (isa.a64::a64-x cpu) 28) +data+
         (isa.a64::a64-nzcv cpu) (logand (aref *init* (+ (* 33 k) 32)) 15)
+        (isa.a64::a64-fpcr cpu) 0 (isa.a64::a64-fpsr cpu) 0
         (isa.a64::a64-pc cpu) +org+ (isa.a64::a64-npc cpu) +org+ (isa.a64::a64-exc cpu) 0
         (isa.a64::a64-excl-on cpu) 0)
   (dotimes (i +data-words+) (host-wmem-write32 (+ +data+ (* 4 i)) (wrap 32 (* (+ i 1) #x9E3779B9)))))
@@ -154,6 +198,10 @@
   (let ((h 0))
     (declare (type u64 h))
     (dotimes (i 32) (setq h (mix h (aref (isa.a64::a64-x cpu) i))))
+    (dotimes (i 32)
+      (setq h (mix h (ldb (byte 64 0) (aref (isa.a64::a64-v cpu) i))))
+      (setq h (mix h (ldb (byte 64 64) (aref (isa.a64::a64-v cpu) i)))))
+    (setq h (mix h (isa.a64::a64-fpsr cpu)))
     (setq h (mix h (isa.a64::a64-nzcv cpu)))
     (setq h (mix h (isa.a64::a64-pc cpu)))
     (setq h (mix h (isa.a64::a64-npc cpu)))
@@ -172,10 +220,22 @@
         (host-write-string " x") (host-write-dec i) (host-write-string " ")
         (host-write-hex (aref (isa.a64::a64-x a) i) 16) (host-write-string "/")
         (host-write-hex (aref (isa.a64::a64-x b) i) 16)))
+    (dotimes (i 32)
+      (unless (= (aref (isa.a64::a64-v a) i) (aref (isa.a64::a64-v b) i))
+        (setq ok nil)
+        (host-write-string " v") (host-write-dec i) (host-write-string " ")
+        (host-write-hex (ldb (byte 64 64) (aref (isa.a64::a64-v a) i)) 16)
+        (host-write-hex (ldb (byte 64 0) (aref (isa.a64::a64-v a) i)) 16) (host-write-string "/")
+        (host-write-hex (ldb (byte 64 64) (aref (isa.a64::a64-v b) i)) 16)
+        (host-write-hex (ldb (byte 64 0) (aref (isa.a64::a64-v b) i)) 16)))
     (unless (= (isa.a64::a64-nzcv a) (isa.a64::a64-nzcv b))
       (setq ok nil)
       (host-write-string " nzcv ") (host-write-hex (isa.a64::a64-nzcv a) 1) (host-write-string "/")
       (host-write-hex (isa.a64::a64-nzcv b) 1))
+    (unless (= (isa.a64::a64-fpsr a) (isa.a64::a64-fpsr b))
+      (setq ok nil)
+      (host-write-string " fpsr ") (host-write-hex (isa.a64::a64-fpsr a) 8) (host-write-string "/")
+      (host-write-hex (isa.a64::a64-fpsr b) 8))
     (unless (and (= (isa.a64::a64-pc a) (isa.a64::a64-pc b)) (= (isa.a64::a64-npc a) (isa.a64::a64-npc b)))
       (setq ok nil)
       (host-write-string " pc ") (host-write-hex (isa.a64::a64-pc a) 10) (host-write-string "/")
