@@ -144,6 +144,22 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
             set_tests_properties(xcc_${name}_aot PROPERTIES LABELS golden TIMEOUT 300)
         endif()
     endmacro()
+    # an image the host enters through its thunks (tools/cbcaot): aotlib.c with aothost.c, a resolute whose
+    # main calls the image's kit_main, as a kit's C would be
+    if(TARGET cbcaot)
+        add_library(xcc_aot_resolute STATIC ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix/unix.c
+            ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix/media.c)
+        target_compile_definitions(xcc_aot_resolute PRIVATE CTIL_PREFIX=${XSPE_PREFIX}
+            "CTIL_ENV_PREFIX=\"${xspe_env_prefix}_\"")
+        target_include_directories(xcc_aot_resolute PRIVATE ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/common
+            ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix ${XSPE_GEN_DIR})
+        add_test(NAME xcc_aotlib
+            COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT=$<TARGET_FILE:cbcaot>
+                -DLIB=$<TARGET_FILE:cbcaot_lib> -DRESOLUTE=$<TARGET_FILE:xcc_aot_resolute> -DCC=${CMAKE_C_COMPILER}
+                -DSRC=${cc_t} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_aotlib
+                -DEXPECTED=${XSPE_GOLDEN_DIR}/xcc_aotlib.out -P ${cc_t}/aotlib.cmake)
+        set_tests_properties(xcc_aotlib PROPERTIES LABELS golden TIMEOUT 300)
+    endif()
     xcc_program(agg agg.c)
     xcc_program(flt flt.c)
     xcc_program(vararg vararg.c libc/string.c)

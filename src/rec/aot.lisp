@@ -170,6 +170,12 @@
     (mem-write 8 (+ +aot-mark+ (floor (- addr *aot-base*) 8)) 1))
   nil)
 
+(defun aot-sym-next (at)
+  "the symbol table's entry after the one at AT: its value, flags, name length, signature length, then the
+   name and the signature, each to a multiple of 8 (tools/xcc/main.c)"
+  (declare (type u64 at))
+  (+ at 32 (* 8 (ceiling (aot-word (+ at 16)) 8)) (* 8 (ceiling (aot-word (+ at 24)) 8))))
+
 (defun aot-mark-all ()
   "every code word a block starts at (the comment at the top)"
   (dotimes (i *aot-ncode*) (mem-write 8 (+ +aot-mark+ i) 0))
@@ -177,9 +183,8 @@
   (let ((at +aot-syms+))
     (declare (type u64 at))
     (dotimes (k *aot-nsyms*)
-      (let ((value (aot-word at)) (flags (aot-word (+ at 8))) (len (aot-word (+ at 16))))
-        (when (= (logand flags 1) 1) (aot-mark value))
-        (setq at (+ at 24 (* 8 (ceiling len 8)))))))
+      (when (= (logand (aot-word (+ at 8)) 1) 1) (aot-mark (aot-word at)))
+      (setq at (aot-sym-next at))))
   (dotimes (i *aot-words*)
     (let* ((pc (+ *aot-base* (* 8 i))) (w (aot-word (+ +aot-load+ (* 8 i)))) (op (ldb (byte 8 56) w))
            (imm (wrap 64 (sext 32 (ldb (byte 32 0) w)))))
@@ -190,7 +195,12 @@
                  (when (= op #x33) (aot-mark (+ pc 8))))
                 ((= op #x34) (aot-mark (+ pc 8)))  ; callr: its return
                 ((= op #x37) (aot-mark (+ pc 8)))  ; hcall ends its block
-                ((= op #x1A) (aot-mark imm)))      ; li of an address in the code
+                ((= op #x1A) (aot-mark imm))       ; li of an address in the code
+                ((and (= op #x36) (= *aot-entry* 0))
+                 ;; the host's resolute answers sys in the bitcode's own memory, a host program's flat one
+                 (aot-refuse-start) (host-write-string "the image has no entry and calls the bitcode's sys at ")
+                 (host-write-hex pc 8)
+                 (host-write-string ": an image the host enters calls the host's functions instead") (host-newline)))
           (aot-mark w))))
   nil)
 
@@ -275,6 +285,11 @@
     (let* ((e (aot-image-at (+ *aot-hosts* (* 24 k)))) (sig (aot-image-at (aot-word (+ e 8))))
            (nsig (aot-strlen sig)) (ni 0) (nf 0) (a 2))
       (declare (type u8 ni nf) (type u32 a))
+      (when (= (mem-read 8 sig) (aot-ch #\*))
+        (aot-refuse-start) (host-write-string "hcall ") (host-write-udec k) (host-write-string " at ")
+        (host-write-hex pc 8) (host-write-string ": entry ") (host-write-udec k)
+        (host-write-string " of the host table is an object") (host-newline)
+        (return-from rec-aot-hcall nil))
       (rec-flush-dirty)
       (rec-x86 (rec-form push.r64) 0 (rec-reg :membase) 0 0)
       (rec-x86 (rec-form push.r64) 0 (rec-reg :context) 0 0)
@@ -305,6 +320,86 @@
       (rec-load-hot)
       nil)))
 
+;;; ---- the host's objects and the thunks -------------------------------------------------------------
+
+(defun aot-host-objects (image)
+  "each host object's word in the image's copy in .data (IMAGE its place there): an absolute relocation to
+   its name, which the link fills with the object's address (tools/xcc/README.md, Calls of the host)"
+  (declare (type u32 image))
+  (dotimes (k *aot-nhosts*)
+    (let* ((e (aot-image-at (+ *aot-hosts* (* 24 k)))) (name (aot-image-at (aot-word e)))
+           (sig (aot-image-at (aot-word (+ e 8)))))
+      (when (= (mem-read 8 sig) (aot-ch #\*))
+        (elfout:elf-reloc elfout:+elf-data+ (+ image (- (+ *aot-hosts* (* 24 k) 16) *aot-base*))
+                          (elfout:elf-symbol name (aot-strlen name) elfout:+elf-undef+ 0 0 elfout:+elf-object+ 1)
+                          elfout:+r-x86-64-64+ 0))))
+  nil)
+
+(defmacro aot-text (&rest bs)
+  `(progn ,@(mapcar (lambda (b) `(elfout:elf-text-byte ,b)) bs) nil))
+
+;; A thunk, for each function of an image without an entry that the symbol table gives a signature: the
+;; SysV registers saved below rsp (rdi to r9, then xmm0 to xmm7), then cbc_aot_call (runtime.c) with the
+;; function's descriptor (its address, then its signature, in .data) and their address, which runs it on
+;; the thread's state; r0 back in rax and in xmm0. 106 bytes:
+;;   sub rsp, 120; mov [rsp+8k], rdi .. r9; movsd [rsp+48+8k], xmm0 .. xmm7; lea rdi, [rip+desc];
+;;   mov rsi, rsp; call cbc_aot_call; movq xmm0, rax; add rsp, 120; ret
+(defun aot-thunk (at name nlen sig nsig data call)
+  "the thunk of the function at AT (its name at NAME, NLEN bytes, its signature at SIG, NSIG bytes), DATA
+   and CALL the symbols of .data and cbc_aot_call; a function whose arguments SysV passes on the stack has
+   none, which is said"
+  (declare (type u64 at name sig) (type u32 nlen nsig data call))
+  (let ((ni 0))
+    (declare (type u32 ni))
+    (dotimes (j nsig) (when (= (mem-read 8 (+ sig j)) (aot-ch #\i)) (setq ni (+ ni 1))))
+    ;; the result's class counts if it is i: one fewer argument
+    (when (= (mem-read 8 sig) (aot-ch #\i)) (setq ni (- ni 1)))
+    (when (> ni 6)
+      (host-write-string "cbcaot: no thunk for ")
+      (dotimes (j nlen) (run:host-write-char (mem-read 8 (+ name j))))
+      (host-write-string ": its ") (host-write-udec ni)
+      (host-write-string " integer arguments pass the sixth on the stack") (host-newline)
+      (return-from aot-thunk nil)))
+  (loop while (/= (logand elfout:*elf-ndata* 7) 0) do (elfout:elf-data-byte 0))
+  (let ((desc elfout:*elf-ndata*))
+    (declare (type u32 desc))
+    (aot-data-word at)
+    (dotimes (j nsig) (elfout:elf-data-byte (mem-read 8 (+ sig j))))
+    (elfout:elf-data-byte 0)
+    (loop while (/= (logand elfout:*elf-ntext* 15) 0) do (elfout:elf-text-byte #xCC))
+    (let ((stub elfout:*elf-ntext*))
+      (declare (type u32 stub))
+      (aot-text #x48 #x83 #xEC #x78
+                #x48 #x89 #x3C #x24  #x48 #x89 #x74 #x24 #x08  #x48 #x89 #x54 #x24 #x10
+                #x48 #x89 #x4C #x24 #x18  #x4C #x89 #x44 #x24 #x20  #x4C #x89 #x4C #x24 #x28
+                #xF2 #x0F #x11 #x44 #x24 #x30  #xF2 #x0F #x11 #x4C #x24 #x38  #xF2 #x0F #x11 #x54 #x24 #x40
+                #xF2 #x0F #x11 #x5C #x24 #x48  #xF2 #x0F #x11 #x64 #x24 #x50  #xF2 #x0F #x11 #x6C #x24 #x58
+                #xF2 #x0F #x11 #x74 #x24 #x60  #xF2 #x0F #x11 #x7C #x24 #x68
+                #x48 #x8D #x3D 0 0 0 0
+                #x48 #x89 #xE6
+                #xE8 0 0 0 0
+                #x66 #x48 #x0F #x6E #xC0
+                #x48 #x83 #xC4 #x78
+                #xC3)
+      (elfout:elf-reloc elfout:+elf-text+ (+ stub 84) data elfout:+r-x86-64-pc32+ (ldb (byte 64 0) (- desc 4)))
+      (elfout:elf-reloc elfout:+elf-text+ (+ stub 92) call elfout:+r-x86-64-plt32+ (ldb (byte 64 0) -4))
+      (elfout:elf-symbol name nlen elfout:+elf-text+ stub 106 elfout:+elf-func+ 1)))
+  nil)
+
+(defun aot-thunks ()
+  "a thunk for each function the symbol table gives a signature"
+  (let ((data (aot-symbol "cbc_aot_data" elfout:+elf-data+ 0 0 elfout:+elf-object+ 0))
+        (call (aot-symbol "cbc_aot_call" elfout:+elf-undef+ 0 0 elfout:+elf-func+ 1))
+        (at +aot-syms+))
+    (declare (type u32 data call) (type u64 at))
+    (dotimes (k *aot-nsyms*)
+      (let ((nlen (wrap 32 (aot-word (+ at 16)))) (nsig (wrap 32 (aot-word (+ at 24)))))
+        (declare (type u32 nlen nsig))
+        (when (and (= (logand (aot-word (+ at 8)) 1) 1) (> nsig 0))
+          (aot-thunk (aot-word at) (+ at 32) nlen (+ at 32 (* 8 (ceiling nlen 8))) nsig data call)))
+      (setq at (aot-sym-next at))))
+  nil)
+
 ;;; ---- the object --------------------------------------------------------------------------------
 
 (defun aot-data-word (w)
@@ -332,13 +427,16 @@
       (aot-symbol "cbc_aot_table" elfout:+elf-data+ 0 (* 4 *aot-ncode*) elfout:+elf-object+ 1)
       (aot-symbol "cbc_aot_image" elfout:+elf-data+ image (* 8 *aot-words*) elfout:+elf-object+ 1)
       (aot-symbol "cbc_aot_desc" elfout:+elf-data+ desc 64 elfout:+elf-object+ 1)
-      (aot-symbol "cbc_aot_text" elfout:+elf-text+ 0 0 elfout:+elf-func+ 1)))
+      (aot-symbol "cbc_aot_text" elfout:+elf-text+ 0 0 elfout:+elf-func+ 1)
+      (aot-host-objects image)))
   (aot-mark-all)
   (setq *rec-aot* 1 *rec-chain* 0)
   (dotimes (i *aot-ncode*)
     (when (= (mem-read 8 (+ +aot-mark+ i)) 1)
       (rec-translate (+ *aot-base* (* 8 i)))))
   (setq *rec-aot* 0)
+  (when (= *aot-entry* 0)
+    (aot-thunks))
   (if (= *aot-bad* 1)
       2
       (let ((size (elfout:elf-write +aot-out+)))

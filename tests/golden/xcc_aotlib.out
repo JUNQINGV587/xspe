@@ -1,0 +1,7 @@
+twice 42
+scale x1000 5000
+callback 49
+counter 13
+tls 6
+thread tls 6 7
+tls again 7

@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include "ctilrt.h"
 
-/* the image's words at their base and the zeroed bytes after them -> 0, or -1 after saying why */
+/* the image's words at their base and the zeroed bytes after them, once -> 0, or -1 after saying why */
 int32_t CTIL_N(host_aot_load)(void);
 /* word I of the image's descriptor: base, entry, words, code words, zeroed bytes, TLS size, init, init size */
 uint64_t CTIL_N(host_aot_desc)(uint32_t i);
@@ -13,4 +13,8 @@ uint64_t CTIL_N(host_aot_desc)(uint32_t i);
 uint32_t CTIL_N(host_aot_block)(uint64_t pc);
 /* the block at OFF run on the state CPU -> the instructions it ran */
 uint32_t CTIL_N(host_aot_run)(uint32_t off, void *cpu);
+/* N bytes of fresh pages, which the system gives memory when touched -> their address, or 0 */
+uint64_t CTIL_N(host_aot_map)(uint64_t n);
+/* this host thread's slot, a state of runtime.lisp's, given at its first ask (CBC_AOT_THREADS of them) */
+uint32_t CTIL_N(host_aot_slot)(void);
 #endif
