@@ -9,7 +9,9 @@
 ;; dependencies, DMA with a channel stall and its resume, a store into the
 ;; program's own next block, a cached block rewritten with the check off by a
 ;; store and by a DMA get, a block rewritten under it (the block that
-;; stores leaves), an atomic update (its putllc's call run once, the block
+;; stores leaves), a compare whose result its block reads again (on a host
+;; with AVX-512VL in a register only EVEX names, which the compare's form
+;; has no encoding of), an atomic update (its putllc's call run once, the block
 ;; checked up to it), native instructions then a stop (its resume address),
 ;; a block across the local store's end, two jobs loaded in
 ;; turn at one address in two SPUs, and budgets that end inside a block;
@@ -148,6 +150,14 @@
   (ai 10 10 2) (ceqi 14 10 4) (brnz 14 loop)
   (stop #x33))
 (defprogram *newbody* 0 (ai 4 4 100) (nop) (nop) (nop))
+
+;; a compare whose result the block reads again: r3, r10 and r5 are each named twice in the first block, so each
+;; gets a vector alias (vec.lisp), from xmm16 up on a host with AVX-512VL. ceq's plan is VPCMPEQD, whose xmm
+;; result has a VEX form alone: it is made below xmm16 and moved into r5's alias (gen.lisp). The words are
+;; equal: no branch, stop 34h
+(defprogram *cmpreuse* 0
+  (il 3 2) (il 10 2) (ceq 5 3 10) (brz 5 bad) (stop #x34)
+  bad (stop #x35))
 
 (defmacro stqd-path ()
   "the path a stqd takes in this build: its plan's, or the interpreter's"
@@ -300,6 +310,9 @@
   (host-write-string "a block rewriting itself:") (fresh 0) (program 0 *self*) (run-both 0 0 1000)
   (host-write-string "  r4 ") (host-write-udec (ldb (byte 32 96) (aref (isa.spu:spu-gpr (aref *rec* 0)) 4)))
   (host-write-string ", stop ") (host-write-hex (isa.spu:spu-stop-code (aref *rec* 0)) 4) (host-newline)
+  (host-write-string "a compare's result read again in its block:") (fresh 0) (program 0 *cmpreuse*)
+  (run-both 0 0 100)
+  (host-write-string "  stop ") (host-write-hex (isa.spu:spu-stop-code (aref *rec* 0)) 4) (host-newline)
   (host-write-string "a link, then DMA over the block it leads to:") (fresh 0) (program 0 *stalelink*)
   (dotimes (i 4) (mem-write 32 (+ #x30000 (* 4 i)) (aref *newbody* i)))
   (let ((linked (lcode-linked))) (run-both 0 0 1000)

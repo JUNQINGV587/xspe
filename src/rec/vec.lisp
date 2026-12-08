@@ -8,8 +8,10 @@
 ;;;;     XMM temporary (rec-vec-in: MOVDQU from the state) and a write stores
 ;;;;     the result there (rec-vec-out). The temporaries are the register
 ;;;;     map's :vec-scratch, dead at the end of each guest instruction, as
-;;;;     the general scratch registers are; no guest register is kept in an
-;;;;     XMM register across instructions yet (the map's :vec-alias).
+;;;;     the general scratch registers are; a register the block names twice
+;;;;     or more is kept in a vector alias (the map's :vec-alias: the SPU's
+;;;;     xmm16..xmm31 on a host with AVX-512VL, which only an EVEX form names:
+;;;;     rec-vlow, rec-vlow-want).
 ;;;;   - A static 128-bit value (an immediate splatted over the lanes) is
 ;;;;     data of the block: rec-vconst-in loads it rip-relative from a pool
 ;;;;     that rec-pool-flush writes after the block's last instruction, where
@@ -237,6 +239,12 @@
       (let ((low (rec-vtemp)))
         (rec-vmov low r)
         low)))
+
+(defun rec-vlow-want (want)
+  "where a form with no EVEX encoding may make the result REC-VDEST is asked to put in WANT: WANT when it
+   is below xmm16, else +no-reg+ (a temporary)"
+  (declare (type u8 want))
+  (if (< want 16) want +no-reg+))
 
 (defun rec-kpin (r)
   (declare (type u8 r))

@@ -178,7 +178,8 @@ emitters are generated that is said, once an instruction, with the numbers
 (`rec-say-unfit`): `rec spu fms: covered by isel, no variant fits the
 map's 8 scratch XMM (needs 15): interpreted`. The SPU's float plans need up
 to 15 XMM temporaries; a map gives all 16 as `:vec-scratch` while no guest
-register is kept in one (`:vec-alias` empty).
+register is kept in one (`:vec-alias` empty, or the sixteen above them:
+below).
 
 **128-bit operands** (`vec.lisp`). An operand of isel's kind `:v128` is in
 an XMM register, the result of a form of that kind too; each class has its
@@ -195,8 +196,16 @@ own temporaries (`plan-temps` counts them apart, the XMM ones are the map's
 | 128-bit target | `(rec-vec-out g r)`, `(rec-vstate-out off r)`, `(rec-vstate-out (rec-file-off vr n) r)`: MOVDQU to the state |
 
 A 128-bit guest register is read from the state and written back by each
-instruction: none is kept in an XMM register across instructions yet (the
-map's `:vec-alias`). The pool is data of the block: `rec-emit-end` writes
+instruction, unless its block keeps it in a vector alias (the map's
+`:vec-alias`): on a host with AVX-512F and VL the SPU's are xmm16 to
+xmm31 (`spux86m.lisp`), given to the registers a block names twice or
+more (`rec-choose-vhot`), loaded at its entry and stored at its end. Only
+an EVEX form names those sixteen (a VEX or legacy encoding keeps the low
+four bits of the number, and writes xmm0 to xmm15): a form without one
+(VPCMPEQD with an XMM result) has its operands there copied below xmm16
+(`rec-vlow`) and makes its result below, which the commit moves into the
+alias (`rec-vlow-want`, `rec-vec-out`; `rec_spudiff`'s compare read again
+in its block). The pool is data of the block: `rec-emit-end` writes
 it after the last instruction (`rec-pool-flush`: 16 bytes a value at a
 16-byte boundary, a value used twice there once) and sets each load's
 displacement. A form that reads 128 bits of its r/m, with no immediate
