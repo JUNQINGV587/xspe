@@ -264,6 +264,16 @@ xspe_lower_run(rec_spuvecd rec_spuvecd ${rec_spud_search}
     ${rec_core}/emit.lisp ${rec_core}/vec.lisp ${rec_core}/space.lisp ${rec_core}/gen.lisp ${rec_core}/guest.lisp
     ${rec_t}/spuglue.lisp ${rec_t}/spuvec.lisp)
 xspe_search_fixture(rec_spuvecd_search TESTS rec_spuvecd INPUT ${rec_spud_search})
+# the doubles again with no build model (the FPSCR's flags kept, as an lle build keeps them): the same edge
+# doublewords, the FPSCR compared with the registers; the flags' plans read the two directed results, EVEX forms
+# with embedded rounding, so a build CPU without AVX-512F has no emitter for the arithmetic and says so
+set(rec_spudl_search ${XSPE_CORE} ${XSPE_SPU_PXC8I} ${XSPE_X86_BUILD}
+    ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_SPUX86} ${rec_t}/spudouble.lisp)
+xspe_lower_run(rec_spuvecdl rec_spuvecdl ${rec_spudl_search}
+    ${rec_core}/package.lisp ${rec_core}/regmap.lisp ${rec_t}/spuvecm.lisp ${rec_core}/hosts.lisp
+    ${rec_core}/emit.lisp ${rec_core}/vec.lisp ${rec_core}/space.lisp ${rec_core}/gen.lisp ${rec_core}/guest.lisp
+    ${rec_t}/spuglue.lisp ${rec_t}/spuvec.lisp)
+xspe_search_fixture(rec_spuvecdl_search TESTS rec_spuvecdl INPUT ${rec_spudl_search})
 xspe_eval_test(rec_spuenc ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${rec_spu} ${rec_t}/spuenc.lisp)
 # its SPU plan search (spuglue.lisp's, in the pinned selection)
 xspe_search_fixture(rec_spuenc_search TESTS rec_spuenc INPUT ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${rec_spu})

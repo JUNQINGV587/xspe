@@ -584,7 +584,8 @@ xspe_eval_test(isel_ranges ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_D
 xspe_eval_test(isel_spux86f ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/../isa/spu/ps3build.lisp ${XSPE_SPU}
     ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_SPUX86} ${CMAKE_CURRENT_LIST_DIR}/x86model.lisp
     ${CMAKE_CURRENT_LIST_DIR}/spux86f.lisp)
-# the SPU's double-precision arithmetic with the FPSCR's flags kept (no build model): the covers the flags need
+# the SPU's double-precision arithmetic with the FPSCR's flags kept (no build model): the covers the flags
+# need, the plans with samples and proofs, mutants refuted; the same plans as isel_spux86's, searched alone
 xspe_eval_test(isel_spudflags ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_SPUX86}
     ${CMAKE_CURRENT_LIST_DIR}/spudflags.lisp)
 set_tests_properties(isel_spudflags PROPERTIES ENVIRONMENT CTIL_WORKERS=${XSPE_CTIL_WORKERS}

@@ -1,0 +1,18 @@
+dfceq: 3 of 3 same
+dfcgt: 3 of 3 same
+dfcmeq: 3 of 3 same
+dfcmgt: 3 of 3 same
+dftsv: 3 of 3 same
+dfa recompiled against dfs interpreted: differs
+dfm recompiled against dfa interpreted: differs
+dfma recompiled against dfnma interpreted: differs
+dfceq recompiled against dfcgt interpreted: differs
+dfcgt recompiled against dfcmgt interpreted: differs
+dfceq, to nearest, 196 pairs of edge doublewords: same
+dfcgt, to nearest, 196 pairs of edge doublewords: same
+dfcmeq, to nearest, 196 pairs of edge doublewords: same
+dfcmgt, to nearest, 196 pairs of edge doublewords: same
+dftsv, to nearest, 196 pairs of edge doublewords: same
+covered by isel, no variant fits the scratch registers: 7 dfa dfs dfm dfma dfms dfnms dfnma
+block end, FPSCR all ones: ran 1, pc 00104, npc 00104, FPSCR low word FFFFFFFF, same
+failures: 0

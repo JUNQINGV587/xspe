@@ -1,5 +1,7 @@
 ;; The SPU's double-precision arithmetic on x86-64 with the FPSCR's flags kept (no build model, as an lle
-;; build keeps them; src/isa/spu/float.lisp's SPU-DP-WRITE): the covers the flags need.
+;; build keeps them; src/isa/spu/float.lisp's SPU-DP-WRITE): the covers the flags need, then each
+;; instruction's plans with 8 samples of the whole state and each write proved, and plans the proofs
+;; must refute. isel_spux86 covers the same instructions within the whole table.
 (in-package :isel)
 
 (defun double-plan-nodes (plan)
@@ -47,3 +49,17 @@
               (second (multiple-value-list
                        (x86-lift-scalars (list 32 '(%l) '(fdiv :f32 :rne (fdaz :f32 1065353216) (fdaz :f32 %l))
                                                (list '(:reg isa.spu::ra))))))))))
+
+;; 2. the instructions: plans, 8 samples, each write proved; fesd and frds, whose values have no cover in an
+;;    hle build either, after them
+(defparameter *double-names* (list 'isa.spu::dfa 'isa.spu::dfs 'isa.spu::dfm 'isa.spu::dfma 'isa.spu::dfms
+                                    'isa.spu::dfnms 'isa.spu::dfnma 'isa.spu::fesd 'isa.spu::frds))
+(defparameter *double-tilings* (spu-x86-tilings-of *double-names*))
+(print-spu-x86 8 *double-names*)
+(print-spu-x86-proofs *double-names*)
+
+;; 3. one instruction's plan against another's meaning: each must be refuted
+(dolist (m '((isa.spu::dfa . isa.spu::dfm) (isa.spu::dfm . isa.spu::dfa) (isa.spu::dfma . isa.spu::dfnma)
+             (isa.spu::dfms . isa.spu::dfnms)))
+  (let ((v (second (assoc (car m) *double-tilings*))))
+    (format t "~(~A~)'s plan as ~(~A~): ~(~A~)~%" (car m) (cdr m) (and v (car (prove-spu-variant (cdr m) v))))))
