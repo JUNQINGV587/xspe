@@ -215,6 +215,7 @@
                                 (:setting (usage-line (second o) (fourth o)
                                                       (format nil "~A [KIT_~A]" (fifth o) (third o))))
                                 (:path (usage-line (second o) (fourth o) (fifth o)))
+                                (:rest (usage-line (second o) (fourth o) (fifth o)))
                                 ;; "IMAGE: what it is" in a declaration: the name is the line's start already
                                 (:arg (let* ((what (fourth o)) (name (format nil "~A: " (third o)))
                                              (at (mismatch name what)))
@@ -300,6 +301,14 @@
                                                               (second o) (fourth o))))
                                 (return -1))
                               (setq ,(third o) (+ ,i 1) ,i (+ ,i 2))))
+                           ;; (:rest "--" VAR "ARGS" "what"): the arguments after it are the program's, the first
+                           ;; one's index in VAR (arg-none when it gave none); the kit reads no option past it
+                           (:rest
+                            `((arg-is ,i ,(second o))
+                              (setq ,i (+ ,i 1))
+                              (unless (= (host-arg-byte ,i 0) -2)
+                                (setq ,(third o) ,i))
+                              (loop (when (= (host-arg-byte ,i 0) -2) (return)) (setq ,i (+ ,i 1)))))
                            (:setting
                             `((arg-is ,i ,(second o))
                               (when (/= (host-arg-setting ,(third o) (+ ,i 1)) 0)

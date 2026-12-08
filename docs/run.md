@@ -797,14 +797,20 @@ A machine's `main.lisp` declares only its own options and settings
 the run calls (`machine-options-check`, `machine-boot`, `machine-run`,
 `machine-frames`, `machine-clock`, `machine-insns`, `machine-status`,
 `machine-trace`, `machine-loaded`, `machine-summary`, `machine-peek`,
-`machine-size`, `machine-open`, `machine-deterministic-p`), the counters
+`machine-size`, `machine-open`, `machine-deterministic-p`,
+`machine-exit-status`), the counters
 and the state's reload most machines write as one form
 (`define-machine-counters :frames :insns :clock :loaded`), then
 `(define-machine-entry)`. Pads and the audio sink
 are the platform's host interfaces, declared once (`src/lib/hosts.lisp`).
 Frames are the machine's: flips (PS3), vblanks (PS1, PS2). The exit
-status: 0 at a limit or the program's end, 1 when the image did not boot
-(or a state did not load), 2 for a refused command line, 3 for a fault.
+status: 0 at a limit, the program's end its `machine-exit-status` (0 but
+where the program gives one: the C bitcode's exit), 1 when the image did
+not boot (or a state did not load), 2 for a refused command line, 3 for a
+fault. A machine whose program takes arguments declares `(:rest "--" VAR
+"ARGS" "what")` among its options: the arguments after `--` are the
+program's, the first one's index in VAR, and the kit reads no option past
+it.
 
 Save states work for the three machines: the PS1's state is its
 packages' globals (`sys.ps1`, `sys.ps1.bios`: the CPU, the devices, the

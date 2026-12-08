@@ -386,7 +386,7 @@
 (declaim (notinline machine-boot machine-open machine-frames machine-clock machine-insns machine-run
                     machine-status machine-trace machine-loaded machine-summary machine-peek machine-size machine-stall-dump
                     machine-before-load machine-before-save machine-state-check machine-deterministic-p
-                    machine-options-check machine-title-id))
+                    machine-options-check machine-title-id machine-exit-status))
 
 (defun machine-boot () -1)
 (defun machine-open () 0)
@@ -407,6 +407,7 @@
 (defun machine-before-save () nil)
 (defun machine-state-check (r) (declare (type (signed-byte 32) r)) r)
 (defun machine-summary (real-us) (declare (type u64 real-us) (ignorable real-us)) nil)
+(defun machine-exit-status () "the kit's exit status when the program ended (+run-exit+): its own, 0 here" 0)
 (defun machine-peek (address) (declare (type u32 address) (ignorable address)) 0)
 (defun machine-size () "the presenter's default width + 65536 * height" (+ 640 (* 65536 480)))
 (defun machine-title-id () "the game's ID to the window's title being written -> T, or NIL when it has none" nil)
@@ -671,6 +672,7 @@
     (present:present-close)
     (cond ((= stop +run-fault+) 3)
           ((= stop +run-stopped+) (+ 128 (host-stop-requested)))   ; as the signal's default would
+          ((= stop +run-exit+) (machine-exit-status))
           (t 0))))
 
 (defun shot-or-say (prefix)
