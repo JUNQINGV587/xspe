@@ -1484,6 +1484,11 @@ they belong to.
   PRODINFOF with BIS key 0), "SPL services" and "Secure Monitor"
   (GenerateSpecificAesKey's arguments). Checked against [AMS]: the block
   sizes Atmosphère checks are the distance from a field to the next one.
+  "Settings services", read 2026-12-08: set:cal 21 GetEticketDeviceKey
+  (the extended 240h-byte key, else the 220h one; from calibration
+  version 9 a key generation after it), 15 GetEticketDeviceCertificate
+  (Rsa2048DeviceCertificate, 240h), the device id read at C6h of a device
+  certificate.
 - **[T210TRM]** NVIDIA. *Tegra X1 Mobile Processor Technical Reference
   Manual*, DP-07225-001_v1.3p (version 1.3p), PDF, SHA-256
   d92d9f41be6318234be21d2abc02e0539abc0224dbb7eabd4f8e3d74667aac78.
@@ -2783,6 +2788,14 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   vectors of tests/dev/tegra, for Tegra's SE datapath
   (src/dev/tegra/se.lisp); checked against OpenSSL 3's aes-128-cbc and
   aes-128-ctr.
+- **[SP800-38D]** M. Dworkin. *Recommendation for Block Cipher Modes of
+  Operation: Galois/Counter Mode (GCM) and GMAC*. NIST Special Publication
+  800-38D, November 2007, https://doi.org/10.6028/NIST.SP.800-38D
+  *(not read for this work: the algorithm written from memory)*. GHASH's
+  multiplication (algorithm 1), J0 from an IV that is not 96 bits, the
+  tag over additional data alone: tools/emummc's aes128_gmac (crypt.c),
+  checked by tests/emummc against pyca/cryptography 50.0.1's AES-GCM
+  with a 16-byte IV.
 - **[IEEE1619]** IEEE. *IEEE Standard for Cryptographic Protection of Data
   on Block-Oriented Storage Devices*, IEEE Std 1619-2007. XTS-AES: the tweak
   (the data unit's number encrypted with the second key), multiplied by x in
@@ -2855,7 +2868,11 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   each cmap U+E000 to U+E1FF and writes their bytes for the binary: pl:u's
   shared fonts (src/sys/horizon/service/pl.lisp).
 - **[3DBREW]** 3DBrew, the Nintendo 3DS wiki, https://www.3dbrew.org/, as
-  [SCARLETNX]'s 3DS sources cite it (not read directly for xspe): "CIA", "Title metadata", "Certificates", "NCSD", "NCCH",
+  [SCARLETNX]'s 3DS sources cite it (not read directly for xspe; but
+  "Certificates" read 2026-12-08, raw wiki text, for tools/emummc's
+  eTicket certificate: the signature type, signature and padding, issuer
+  40h, key type (1 RSA-2048), name 40h, expiry, the RSA-2048 public key:
+  modulus 100h, exponent, 34h of padding): "CIA", "Title metadata", "Certificates", "NCSD", "NCCH",
   "NCCH/Extended Header", "ExeFS", "RomFS", "SMDH", "3DSX Format",
   "Memory layout", "Configuration Memory", "SVC", "IPC", "HID Shared
   Memory", "Filesystem services". The layouts of src/sys/ctr's loader and
@@ -3150,6 +3167,18 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   odd at two or more extra bits makes a second rounding exact: the PowerPC
   single-precision instructions on double operands (src/isa/ppc/fpu.lisp
   `fp-round-op`) and vrsqrtefp (vmx.lisp).
+- **[MONTGOMERY85]** P. L. Montgomery. "Modular multiplication without
+  trial division", *Mathematics of Computation* 44(170), 1985, pp.
+  519-521, https://doi.org/10.1090/S0025-5718-1985-0777282-X (DOI checked
+  2026-12-08; the paper not read: the method written from memory).
+  tools/emummc/rsa.c's multiplication modulo an odd number, word by word;
+  checked by tests/emummc against Python's pow on 2048-bit numbers.
+- **[RABIN80]** M. O. Rabin. "Probabilistic algorithm for testing
+  primality", *Journal of Number Theory* 12(1), 1980, pp. 128-138,
+  https://doi.org/10.1016/0022-314X(80)90084-0 (DOI checked 2026-12-08;
+  not read: the test written from memory). tools/emummc/rsa.c's primes
+  (24 rounds with the first primes as bases); the primes of the key
+  tools/emummc makes were checked apart (Python, n factored from e and d).
 - **[BLINN95]** J. Blinn. "Three Wrongs Make a Right", *IEEE Computer
   Graphics and Applications* 15(6), November 1995, pp. 90-93,
   https://doi.org/10.1109/38.469523. The exact 8-bit product x y / 255
@@ -3487,6 +3516,24 @@ code is never translated or copied. Cite the file and the commit.
   138h of the fuses, with the SoC type at bit 12; Odnx02A2 Erista 7Fh).
   The patched path was checked against a console's keys file: it gives
   the file's bis_key_00, the secure data does not.
+  For the eTicket device key, the same commit read 2026-12-08:
+  libraries/libstratosphere/include/stratosphere/spl/impl/spl_es_interface.hpp,
+  spl_crypto_interface.hpp and spl_general_interface.hpp (spl:es commands
+  2 GenerateAesKek, 3 LoadAesKey, 11 IsDevelopment, 17 LoadEsDeviceKey),
+  source/spl/impl/spl_api_impl.cpp (LoadEsDeviceKey's mode
+  DecryptAndStoreEsDeviceKey) and exosphere/program/source/smc:
+  secmon_smc_aes.cpp (GenerateAesKekImpl: the static source, KeyTypeSources
+  XOR SealKeyMasks, under the master or device master key of the
+  generation, then the kek source, sealed with the per-boot key;
+  ValidateDeviceUniqueDataSize, 130h to 240h; DecryptDeviceUniqueDataImpl:
+  the import of d at 0 and n at 100h) and secmon_smc_device_unique_data.cpp
+  and .hpp (the IV, AES-CTR, 8 padding bytes and the big-endian device id,
+  the GMAC of the plain bytes; the device id's low 56 bits against the
+  fuses), with libexosphere fuse_api.cpp GetDeviceId and CompressLotCode.
+  The data key, D(D(D(master_key_00, KeyType Default XOR the
+  ImportEsDeviceKey mask), eticket_rsa_kekek_source),
+  eticket_rsa_kek_source), was checked equal to a console's keys file's
+  eticket_rsa_kek, and that file's eticket_rsa_keypair is d, n, e (210h).
 
 - **[HEKATE]** CTCaer and contributors. hekate, the Nintendo Switch
   bootloader, and its BDK, https://github.com/CTCaer/hekate, GPL-2.0-only,

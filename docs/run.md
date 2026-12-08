@@ -1351,9 +1351,14 @@ its content database from them). PRODINFO holds a synthetic calibration
 binary (CAL0) for a console of its own, as the zero secure boot key makes
 its keys its own: a valid header (its CRC-16 and the body's SHA-256), every
 block's CRC-16 or SHA-256, serial number `XAW00000000000` (Atmosphère's
-blank one), region USA, product model Nx, and no key, certificate or
-signature (those blocks are zeros); settings reads its region code from
-it, erpt its serial number. PRODINFOF is an empty FAT12. Both are
+blank one), region USA, product model Nx; settings reads its region code
+from it, erpt its serial number. With the keys file's `eticket_rsa_kek` it
+holds an eTicket device key, which es has Exosphère import at boot: an
+RSA-2048 key pair made from a fixed seed (the same in every image),
+encrypted and MACed as Exosphère checks it, for device id 0 (xspe's fuses),
+and its public part in the eTicket certificate, unsigned. The other keys
+and certificates are zeros, no signature is made. PRODINFOF is an empty
+FAT12. Both are
 encrypted with BIS key 0 as Exosphère makes it on xspe's console, whose
 fuses read below patch version 7Fh (the calibration's secure data from the
 device key); `--fuse-patched` makes it from `bis_key_source_00` as on a
