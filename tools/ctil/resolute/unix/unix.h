@@ -371,6 +371,62 @@ static inline void CTIL_N(mem_copy_to)(uint32_t ea, const uint8_t *src, uint32_t
 /* the bytes from offset EA to the top of the memory (0 past it) */
 static inline uint64_t CTIL_N(mem_room)(uint32_t ea) { return ea > CTIL_MEM_TOP ? 0 : CTIL_MEM_SIZE - ea; }
 
+/* ---- what every resolute's answer to the C bitcode's sys shares (host_cbc_sys, src/isa/cbc/sys.lisp) ----
+ * A pointer is a guest address, taken mod 2^32 as the bitcode's memory takes it. */
+
+/* the host span of the first bytes of the N at guest EA that one host read or write may take: no more than
+ * reach the memory's top (mem_room) or 1 GiB, and within one backing block where pages are aliased
+ * (mem_span) -> their count, the span in *P; a read or write of fewer is the bitcode's to go on with */
+static inline uint32_t CTIL_N(cbc_span)(uint64_t ea, uint64_t n, uint8_t **p)
+{
+	uint32_t at = (uint32_t)ea, m;
+	uint64_t room = CTIL_N(mem_room)(at);
+
+	if (n > room)
+		n = room;
+	m = n > 0x40000000u ? 0x40000000u : (uint32_t)n;
+	*p = CTIL_N(mem_span)(at, m);
+	if (*p == NULL) {
+		m = m < 4096u - (at & 4095u) ? m : 4096u - (at & 4095u);
+		*p = CTIL_N(mem_at)(at);
+	}
+	return m;
+}
+
+/* the guest string at EA, its zero byte included, into BUF of SIZE bytes -> 1, or 0 when it is longer */
+static inline int CTIL_N(cbc_path)(uint64_t ea, char *buf, size_t size)
+{
+	size_t i;
+
+	for (i = 0; i < size; i++)
+		if ((buf[i] = (char)*CTIL_N(mem_at)((uint32_t)(ea + i))) == 0)
+			return 1;
+	return 0;
+}
+
+/* map: N bytes of fresh pages, 64 KiB aligned, from 1 GiB up to 0xF0000000 as the reference gives them
+ * (sys.lisp); the flat memory reads as zeros where never written -> their address, or 0 when they do not fit */
+static inline uint64_t CTIL_N(cbc_map)(uint64_t n)
+{
+	static uint64_t next = 0x40000000u;
+	uint64_t at = next, size = (n + 0xFFFFu) & ~(uint64_t)0xFFFFu;
+
+	if (size < n || at + size > 0xF0000000u || at + size - 1 > CTIL_MEM_TOP)
+		return 0;
+	next = at + size;
+	return at;
+}
+
+/* arg and env: V's bytes and a zero at guest EA when they fit MAX -> V's length */
+static inline int64_t CTIL_N(cbc_string_out)(const char *v, uint64_t ea, uint64_t max)
+{
+	size_t len = strlen(v);
+
+	if (len + 1 <= max && len + 1 <= CTIL_N(mem_room)((uint32_t)ea))
+		CTIL_N(mem_copy_to)((uint32_t)ea, (const uint8_t *)v, (uint32_t)(len + 1));
+	return (int64_t)len;
+}
+
 /* a 64-bit hash of guest memory, eight bytes a step (src/core/mem.lisp) */
 uint64_t CTIL_N(host_mem_hash)(uint32_t ea, uint32_t bytes);
 /* BYTES of guest memory at EA become zero (src/core/mem.lisp) */

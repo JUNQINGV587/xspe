@@ -203,7 +203,7 @@ static int64_t cbc_err(int e)
 #else
 	static const struct { int host, cbc; } t[] = {
 		{ENOENT, 2}, {EINTR, 4}, {EIO, 5}, {EBADF, 9}, {EAGAIN, 11}, {ENOMEM, 12}, {EACCES, 13},
-		{EEXIST, 17}, {ENOTDIR, 20}, {EISDIR, 21}, {EINVAL, 22}, {EMFILE, 24}, {ENOSPC, 28},
+		{EFAULT, 14}, {EEXIST, 17}, {ENOTDIR, 20}, {EISDIR, 21}, {EINVAL, 22}, {EMFILE, 24}, {ENOSPC, 28},
 		{ESPIPE, 29}, {EROFS, 30}, {EPIPE, 32}, {EDOM, 33}, {ERANGE, 34}, {ENAMETOOLONG, 36},
 		{ENOSYS, 38},
 	};
@@ -217,24 +217,12 @@ static int64_t cbc_err(int e)
 #endif
 }
 
-/* a guest string ending in a zero byte, at most size - 1 bytes */
-static int cbc_path(uint64_t ea, char *buf, size_t size)
-{
-	size_t i;
-
-	for (i = 0; i + 1 < size; i++)
-		if ((buf[i] = (char)*CTIL_N(mem_at)((uint32_t)(ea + i))) == 0)
-			return 1;
-	return 0;
-}
-
-/* the guest pages map gives, from 1 GiB up, as the reference's (sys.lisp) */
-static uint64_t cbc_map_next = 0x40000000u;
-
 int64_t CTIL_N(host_cbc_sys)(uint32_t k, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4,
                              uint64_t a5)
 {
 	char p0[4096], p1[4096];
+	uint8_t *p;
+	uint32_t m;
 	int flags;
 	ssize_t n;
 	off_t off;
@@ -245,17 +233,19 @@ int64_t CTIL_N(host_cbc_sys)(uint32_t k, uint64_t a0, uint64_t a1, uint64_t a2, 
 	(void)a5;
 	switch (k) {
 	case 1: /* read */
-		n = read((int)a0, CTIL_N(mem_at)((uint32_t)a1), (size_t)a2);
+		m = CTIL_N(cbc_span)(a1, a2, &p);
+		n = read((int)a0, p, m);
 		return n < 0 ? cbc_err(errno) : n;
 	case 2: /* write: what the resolute's own streams hold on fd 1 and 2 first, in order */
 		if (a0 == 1)
 			fflush(stdout);
 		else if (a0 == 2)
 			fflush(stderr);
-		n = write((int)a0, CTIL_N(mem_at)((uint32_t)a1), (size_t)a2);
+		m = CTIL_N(cbc_span)(a1, a2, &p);
+		n = write((int)a0, p, m);
 		return n < 0 ? cbc_err(errno) : n;
 	case 3: /* open: the bitcode's flags are Linux's */
-		if (!cbc_path(a0, p0, sizeof p0))
+		if (!CTIL_N(cbc_path)(a0, p0, sizeof p0))
 			return cbc_err(ENAMETOOLONG);
 		flags = (a1 & 3) == 0 ? O_RDONLY : (a1 & 3) == 1 ? O_WRONLY : O_RDWR;
 		flags |= (a1 & 0x40 ? O_CREAT : 0) | (a1 & 0x200 ? O_TRUNC : 0) | (a1 & 0x400 ? O_APPEND : 0);
@@ -267,50 +257,46 @@ int64_t CTIL_N(host_cbc_sys)(uint32_t k, uint64_t a0, uint64_t a1, uint64_t a2, 
 		off = lseek((int)a0, (off_t)(int64_t)a1, a2 == 0 ? SEEK_SET : a2 == 1 ? SEEK_CUR : SEEK_END);
 		return off < 0 ? cbc_err(errno) : (int64_t)off;
 	case 6: /* unlink */
-		if (!cbc_path(a0, p0, sizeof p0))
+		if (!CTIL_N(cbc_path)(a0, p0, sizeof p0))
 			return cbc_err(ENAMETOOLONG);
 		return unlink(p0) < 0 ? cbc_err(errno) : 0;
 	case 7: /* rename */
-		if (!cbc_path(a0, p0, sizeof p0) || !cbc_path(a1, p1, sizeof p1))
+		if (!CTIL_N(cbc_path)(a0, p0, sizeof p0) || !CTIL_N(cbc_path)(a1, p1, sizeof p1))
 			return cbc_err(ENAMETOOLONG);
 		return rename(p0, p1) < 0 ? cbc_err(errno) : 0;
 	case 8: /* clock: two 64-bit words, seconds then nanoseconds */
 		if (clock_gettime(a0 == 0 ? CLOCK_REALTIME : CLOCK_MONOTONIC, &ts) < 0)
 			return cbc_err(errno);
-		memcpy(CTIL_N(mem_at)((uint32_t)a1), &(uint64_t){(uint64_t)ts.tv_sec}, 8);
-		memcpy(CTIL_N(mem_at)((uint32_t)(a1 + 8)), &(uint64_t){(uint64_t)ts.tv_nsec}, 8);
+		{
+			uint64_t two[2] = {(uint64_t)ts.tv_sec, (uint64_t)ts.tv_nsec};
+
+			if (CTIL_N(mem_room)((uint32_t)a1) < 16)
+				return cbc_err(EFAULT);
+			CTIL_N(mem_copy_to)((uint32_t)a1, (const uint8_t *)two, 16);
+		}
 		return 0;
 	case 9: /* getpid */
 		return (int64_t)getpid();
-	case 10: { /* map: fresh pages of the flat memory, which reads as zeros where never written */
-		uint64_t at = cbc_map_next, size = (a0 + 0xFFFFu) & ~(uint64_t)0xFFFFu;
+	case 10: { /* map */
+		uint64_t at = CTIL_N(cbc_map)(a0);
 
-		if (size < a0 || at + size > 0xF0000000u)
-			return cbc_err(ENOMEM);
-		cbc_map_next = at + size;
-		return (int64_t)at;
+		return at ? (int64_t)at : cbc_err(ENOMEM);
 	}
 	case 11: /* unmap: map never gives the pages again, so they stay as they are */
 		return 0;
-	case 12: /* arg: the program's argument a0 (0 its name) */
+	case 12: /* arg: the command line's argument a0 after the kit's name (host_arg's; the bitcode's
+		  * sys maps the program's index to it: src/isa/cbc/sys.lisp) */
 	case 13: { /* env: the environment's a0 */
 		const char *v;
-		size_t len;
 
 		if (k == 12) {
-			v = a0 < (uint64_t)CTIL_N(argc) ? CTIL_N(argv)[a0] : NULL;
+			v = a0 + 1 < (uint64_t)CTIL_N(argc) ? CTIL_N(argv)[a0 + 1] : NULL;
 		} else {
-			if (!cbc_path(a0, p0, sizeof p0))
+			if (!CTIL_N(cbc_path)(a0, p0, sizeof p0))
 				return cbc_err(ENAMETOOLONG);
 			v = getenv(p0);
 		}
-		if (v == NULL)
-			return cbc_err(ENOENT);
-		len = strlen(v);
-		if (len + 1 <= a2) {
-			memcpy(CTIL_N(mem_at)((uint32_t)a1), v, len + 1);
-		}
-		return (int64_t)len;
+		return v == NULL ? cbc_err(ENOENT) : CTIL_N(cbc_string_out)(v, a1, a2);
 	}
 	}
 	fprintf(stderr, "cbc sys %" PRIu32 ": no such call (src/isa/cbc/sys.lisp: 1 to 13 reach the host, 0 ends "

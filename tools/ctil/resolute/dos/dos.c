@@ -531,6 +531,126 @@ static int32_t dos_call(uint32_t ax, uint32_t bx, uint32_t cx, const char *p1, c
 	return dos_sys(DOS_X_DOS, ax | cx << 16, bx, (uint32_t)(uintptr_t)dos_io, sizeof dos_io);
 }
 
+/* ---- the C bitcode's system calls (src/isa/cbc/sys.lisp), as unix.c answers them ----
+ * Through DOS handles (0 to 2 the console's): the loader's read, write, open, close and lseek, int 21h for
+ * the rest. Paths are DOS's as given (no FS_ROOT, no long names: the guest file system's are a machine's).
+ * A result is a value or minus one of the bitcode's error numbers (tools/xcc's <errno.h>, Linux's). */
+
+/* a DOS error (the loader's -AX) as the bitcode's */
+static int64_t cbc_dos_err(int32_t r)
+{
+	switch (-r) {
+	case 2: case 3: return -2;              /* file or path not found: ENOENT */
+	case 4: return -24;                     /* too many open files: EMFILE */
+	case 5: return -13;                     /* access denied: EACCES */
+	case 6: return -9;                      /* invalid handle: EBADF */
+	case 80: return -17;                    /* file exists: EEXIST */
+	}
+	dos_puts(CTIL_NAME ": cbc sys: DOS error ");
+	CTIL_N(host_write_dec)(-r);
+	dos_puts(" has no number in the bitcode's <errno.h>: EIO (5) in its place\n");
+	return -5;
+}
+
+int64_t CTIL_N(host_cbc_sys)(uint32_t k, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4,
+                             uint64_t a5)
+{
+	char p0[128], p1[128];
+	uint8_t *p;
+	uint32_t m;
+	int32_t r;
+
+	(void)a3, (void)a4, (void)a5;
+	switch (k) {
+	case 1: /* read */
+		m = CTIL_N(cbc_span)(a1, a2, &p);
+		r = dos_sys(DOS_SYS_READ, (uint32_t)a0, (uint32_t)(uintptr_t)p, m, 0);
+		return r < 0 ? cbc_dos_err(r) : r;
+	case 2: /* write: the console's own text first, in order */
+		if (a0 == 1 || a0 == 2)
+			dos_flush();
+		m = CTIL_N(cbc_span)(a1, a2, &p);
+		r = dos_sys(DOS_SYS_WRITE, (uint32_t)a0, (uint32_t)(uintptr_t)p, m, 0);
+		return r < 0 ? cbc_dos_err(r) : r;
+	case 3: /* open: O_CREAT and O_TRUNC by int 21h 3Ch (create, or truncate), then the access asked;
+		 * O_APPEND by a seek to the end */
+		if (!CTIL_N(cbc_path)(a0, p0, sizeof p0))
+			return -36;
+		if (a1 & 0x200 || a1 & 0x40) {
+			r = (a1 & 0x200) ? -2 : dos_sys(DOS_SYS_OPEN, (uint32_t)(uintptr_t)p0, 0, 0, 0);
+			if (r >= 0)
+				dos_sys(DOS_SYS_CLOSE, (uint32_t)r, 0, 0, 0);
+			else if ((r = dos_call(0x3C00, 0, 0, p0, NULL)) >= 0)
+				dos_sys(DOS_SYS_CLOSE, (uint32_t)r, 0, 0, 0);
+			else
+				return cbc_dos_err(r);
+		}
+		r = dos_sys(DOS_SYS_OPEN, (uint32_t)(uintptr_t)p0, (uint32_t)(a1 & 3), 0, 0);
+		if (r >= 0 && (a1 & 0x400))
+			dos_sys(DOS_SYS_LSEEK, (uint32_t)r, 0, 2, 0);
+		return r < 0 ? cbc_dos_err(r) : r;
+	case 4: /* close */
+		r = dos_sys(DOS_SYS_CLOSE, (uint32_t)a0, 0, 0, 0);
+		return r < 0 ? cbc_dos_err(r) : 0;
+	case 5: /* seek: DOS's offsets are 32 bits */
+		if ((int64_t)a1 != (int32_t)a1)
+			return -75;                     /* EOVERFLOW */
+		r = dos_sys(DOS_SYS_LSEEK, (uint32_t)a0, (uint32_t)a1, (uint32_t)a2, 0);
+		return r < 0 ? cbc_dos_err(r) : (int64_t)(uint32_t)r;
+	case 6: /* unlink */
+		if (!CTIL_N(cbc_path)(a0, p0, sizeof p0))
+			return -36;
+		r = dos_call(0x4100, 0, 0, p0, NULL);
+		return r < 0 ? cbc_dos_err(r) : 0;
+	case 7: /* rename: DOS's refuses an existing target, the bitcode's replaces it */
+		if (!CTIL_N(cbc_path)(a0, p0, sizeof p0) || !CTIL_N(cbc_path)(a1, p1, sizeof p1))
+			return -36;
+		dos_call(0x4100, 0, 0, p1, NULL);
+		r = dos_call(0x5600, 0, 0, p0, p1);
+		return r < 0 ? cbc_dos_err(r) : 0;
+	case 8: { /* clock: two 64-bit words, seconds then nanoseconds; DOS has no date (host_time_usec) */
+		uint64_t ns = usec_now() * 1000u;
+		uint64_t two[2];
+
+		if (a0 == 0) {
+			REFUSE("the date (the bitcode's sys clock 0): its seconds are 0");
+			ns = 0;
+		}
+		two[0] = ns / 1000000000u, two[1] = ns % 1000000000u;
+		if (CTIL_N(mem_room)((uint32_t)a1) < 16)
+			return -14;
+		CTIL_N(mem_copy_to)((uint32_t)a1, (const uint8_t *)two, 16);
+		return 0;
+	}
+	case 9: /* getpid: one program */
+		return 1;
+	case 10: { /* map */
+		uint64_t at = CTIL_N(cbc_map)(a0);
+
+		return at ? (int64_t)at : -12;
+	}
+	case 11: /* unmap: map never gives the pages again, so they stay as they are */
+		return 0;
+	case 12: /* arg: the command line's argument a0 after the kit's name (host_arg's) */
+		if (a0 + 1 >= (uint64_t)CTIL_N(argc))
+			return -2;
+		return CTIL_N(cbc_string_out)(CTIL_N(argv)[a0 + 1], a1, a2);
+	case 13: { /* env: the environment's a0 */
+		const char *v;
+
+		if (!CTIL_N(cbc_path)(a0, p0, sizeof p0))
+			return -36;
+		v = dos_getenv(p0);
+		return v == NULL ? -2 : CTIL_N(cbc_string_out)(v, a1, a2);
+	}
+	}
+	dos_puts(CTIL_NAME ": cbc sys ");
+	CTIL_N(host_write_udec)(k);
+	dos_puts(": no such call (src/isa/cbc/sys.lisp: 1 to 13 reach the host, 0 ends the program in the bitcode): "
+		 "-ENOSYS\n");
+	return -38;
+}
+
 /* a find's entry (the DTA of int 21h 4Eh and 4Fh: the attribute at 21, the time at 22, the date
  * at 24, the size at 26, the name at 30) *(unverified: the layout from memory of Ralf Brown's
  * Interrupt List; FreeDOS keeps the search's state in the DTA's first 21 bytes, so a copy of

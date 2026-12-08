@@ -597,6 +597,134 @@ int32_t CTIL_N(host_file_close)(uint32_t h)
 	return 0;
 }
 
+/* ---- the C bitcode's system calls (src/isa/cbc/sys.lisp), as unix.c answers them ----
+ * Through the C runtime's descriptors (fds 0 to 2 its standard streams). Guest pages are committed when the
+ * resolute touches them (the VEH), which a kernel read or write into them does not do: the bytes go through a
+ * buffer here. A result is a value or minus one of the bitcode's error numbers (tools/xcc's <errno.h>, Linux's),
+ * which the runtime's <errno.h> names map to. */
+
+static int64_t cbc_err(int e)
+{
+	static const struct { int host, cbc; } t[] = {
+		{ENOENT, 2}, {EINTR, 4}, {EIO, 5}, {EBADF, 9}, {EAGAIN, 11}, {ENOMEM, 12}, {EACCES, 13},
+		{EFAULT, 14}, {EEXIST, 17}, {ENOTDIR, 20}, {EISDIR, 21}, {EINVAL, 22}, {EMFILE, 24}, {ENOSPC, 28},
+		{ESPIPE, 29}, {EROFS, 30}, {EPIPE, 32}, {EDOM, 33}, {ERANGE, 34}, {ENAMETOOLONG, 36},
+		{ENOSYS, 38},
+	};
+	size_t i;
+
+	for (i = 0; i < sizeof t / sizeof t[0]; i++)
+		if (t[i].host == e)
+			return -(int64_t)t[i].cbc;
+	fprintf(stderr, "cbc sys: host error %d has no number in the bitcode's <errno.h>: EIO (5) in its place\n", e);
+	return -5;
+}
+
+/* a rename that replaces its target, as the bitcode's (POSIX's) does, and the runtime's does not */
+static int64_t cbc_rename(const char *from, const char *to)
+{
+	DWORD e;
+
+	if (MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING))
+		return 0;
+	e = GetLastError();
+	if (e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND)
+		return cbc_err(ENOENT);
+	if (e == ERROR_ACCESS_DENIED || e == ERROR_SHARING_VIOLATION)
+		return cbc_err(EACCES);
+	fprintf(stderr, "cbc sys rename %s to %s: Windows error %lu: EIO (5) in its place\n", from, to, (unsigned long)e);
+	return -5;
+}
+
+int64_t CTIL_N(host_cbc_sys)(uint32_t k, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4,
+                             uint64_t a5)
+{
+	static uint8_t buf[65536];
+	char p0[4096], p1[4096];
+	uint8_t *p;
+	uint32_t m;
+	int n, flags;
+	int64_t off;
+
+	(void)a3;
+	(void)a4;
+	(void)a5;
+	switch (k) {
+	case 1: /* read */
+		m = CTIL_N(cbc_span)(a1, a2, &p);
+		n = _read((int)a0, buf, m < sizeof buf ? m : (unsigned)sizeof buf);
+		if (n < 0)
+			return cbc_err(errno);
+		memcpy(p, buf, (size_t)n);
+		return n;
+	case 2: /* write: what the resolute's own streams hold on fd 1 and 2 first, in order */
+		if (a0 == 1)
+			fflush(stdout);
+		else if (a0 == 2)
+			fflush(stderr);
+		m = CTIL_N(cbc_span)(a1, a2, &p);
+		if (m > sizeof buf)
+			m = (uint32_t)sizeof buf;
+		memcpy(buf, p, m);
+		n = _write((int)a0, buf, m);
+		return n < 0 ? cbc_err(errno) : n;
+	case 3: /* open: the bitcode's flags are Linux's; binary, as unix's files are */
+		if (!CTIL_N(cbc_path)(a0, p0, sizeof p0))
+			return cbc_err(ENAMETOOLONG);
+		flags = (a1 & 3) == 0 ? _O_RDONLY : (a1 & 3) == 1 ? _O_WRONLY : _O_RDWR;
+		flags |= (a1 & 0x40 ? _O_CREAT : 0) | (a1 & 0x200 ? _O_TRUNC : 0) | (a1 & 0x400 ? _O_APPEND : 0);
+		n = _open(p0, flags | _O_BINARY | _O_NOINHERIT, (a2 & 0200) ? _S_IREAD | _S_IWRITE : _S_IREAD);
+		return n < 0 ? cbc_err(errno) : n;
+	case 4: /* close */
+		return _close((int)a0) < 0 ? cbc_err(errno) : 0;
+	case 5: /* seek */
+		off = _lseeki64((int)a0, (int64_t)a1, a2 == 0 ? SEEK_SET : a2 == 1 ? SEEK_CUR : SEEK_END);
+		return off < 0 ? cbc_err(errno) : off;
+	case 6: /* unlink */
+		if (!CTIL_N(cbc_path)(a0, p0, sizeof p0))
+			return cbc_err(ENAMETOOLONG);
+		return _unlink(p0) < 0 ? cbc_err(errno) : 0;
+	case 7: /* rename */
+		if (!CTIL_N(cbc_path)(a0, p0, sizeof p0) || !CTIL_N(cbc_path)(a1, p1, sizeof p1))
+			return cbc_err(ENAMETOOLONG);
+		return cbc_rename(p0, p1);
+	case 8: { /* clock: two 64-bit words, seconds then nanoseconds; 0 the real time, 1 monotonic */
+		uint64_t ns = a0 == 0 ? epoch_usec() * 1000u : mono_ns();
+		uint64_t two[2] = {ns / 1000000000u, ns % 1000000000u};
+
+		if (CTIL_N(mem_room)((uint32_t)a1) < 16)
+			return cbc_err(EFAULT);
+		CTIL_N(mem_copy_to)((uint32_t)a1, (const uint8_t *)two, 16);
+		return 0;
+	}
+	case 9: /* getpid */
+		return (int64_t)GetCurrentProcessId();
+	case 10: { /* map */
+		uint64_t at = CTIL_N(cbc_map)(a0);
+
+		return at ? (int64_t)at : cbc_err(ENOMEM);
+	}
+	case 11: /* unmap: map never gives the pages again, so they stay as they are */
+		return 0;
+	case 12: /* arg: the command line's argument a0 after the kit's name (host_arg's) */
+	case 13: { /* env: the environment's a0 */
+		const char *v;
+
+		if (k == 12) {
+			v = a0 + 1 < (uint64_t)CTIL_N(argc) ? CTIL_N(argv)[a0 + 1] : NULL;
+		} else {
+			if (!CTIL_N(cbc_path)(a0, p0, sizeof p0))
+				return cbc_err(ENAMETOOLONG);
+			v = getenv(p0);
+		}
+		return v == NULL ? cbc_err(ENOENT) : CTIL_N(cbc_string_out)(v, a1, a2);
+	}
+	}
+	fprintf(stderr, "cbc sys %" PRIu32 ": no such call (src/isa/cbc/sys.lisp: 1 to 13 reach the host, 0 ends "
+	    "the program in the bitcode): -ENOSYS\n", k);
+	return -38;
+}
+
 /* ---- guest file system (src/sys/ps3/lv2) ---- */
 
 enum {
