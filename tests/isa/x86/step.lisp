@@ -39,6 +39,15 @@
 (setf (aref (x86-gprs *cpu*) 0) #x6000)
 (check "movdqa xmm0, [rax] with REX.W steps" (step-bytes #x1300 #x66 #x48 #x0F #x6F #x00) +x86-ok+)
 (check "movdqa xmm0, [rax] with REX.W" (aref (x86-xmm *cpu*) 0) #x22222222222222221111111111111111)
+;;; CLFLUSH [RDX] (0F AE 3A) and CLFLUSHOPT [RDX] (66 0F AE 3A): no effect in a model with no caches
+;;; (tools/sdmgen/lisp.c); the step goes on to the next instruction and memory keeps its value
+(fresh 0 0 #x2000)
+(mem-write 8 #x2000 #x5A :le)
+(check "clflush steps" (step-bytes #x1020 #x0F #xAE #x3A) +x86-ok+)
+(check "clflush: next instruction" (x86-rip *cpu*) #x1023)
+(check "clflushopt steps" (step-bytes #x1030 #x66 #x0F #xAE #x3A) +x86-ok+)
+(check "clflushopt: next instruction" (x86-rip *cpu*) #x1034)
+(check "clflush: memory kept" (mem-read 8 #x2000) #x5A)
 
 (format t "~D checks, ~D failed~%" *checks* *failed*)
 (unless (= *failed* 0) (error "~D x86 step checks failed" *failed*))

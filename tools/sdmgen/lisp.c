@@ -2608,11 +2608,15 @@ static void exec(Cx* c, Buf* out, int ind, unsigned s) {
         }
         /* what the model of one thread in order doesn't see: PAUSE's hint, the fences' ordering (Vol. 3A, 9.2: a
            processor's own accesses are seen in order), prefetches (hints, no architectural effect), the multi-byte
-           NOP's prose; 'Continue' (WBINVD's: the execution goes on) */
+           NOP's prose; 'Continue' (WBINVD's: the execution goes on); the cache-line statements of CLFLUSH,
+           CLFLUSHOPT, CLWB and CLDEMOTE (the model has no caches: memory is what every access sees, so writing a line
+           back or dropping it changes nothing it can see) */
         if ((d->kind == X_NAME || d->kind == X_CALL || d->kind == X_PROSE) &&
             (!strcmp(tx, "Execute_Next_Instruction") || !strcmp(tx, "Continue") ||
              !strncmp(tx, "Wait_On_Following_", 18) ||
              !strcmp(tx, "FETCH") || !strcmp(tx, "FETCH_WITH_EXCLUSIVE_OWNERSHIP") ||
+             !strcmp(tx, "Flush_Cache_Line") || !strcmp(tx, "Flush_Cache_Line_Optimized") ||
+             !strcmp(tx, "Cache_Line_Write_Back") || !strcmp(tx, "Cache_Line_Demote") ||
              /* FWAIT's: no x87 exception is ever pending (the model raises none: Vol. 1, 8.6) */
              !strcmp(tx, "CheckForPendingUnmaskedFloatingPointExceptions") ||
              !strncmp(tx, "The one - byte NOP instruction", 30) || !strncmp(tx, "The one-byte NOP instruction", 28)))

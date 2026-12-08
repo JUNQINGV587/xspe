@@ -382,7 +382,9 @@ REX and VEX through per-opcode candidate tables and a decode cache, runs the
 register or memory function, and handles REP. What sdmgen learned to read for
 it: RIP/EIP, `Push`/`Pop`, `Memory[SS:RSP]`, `SS:RSP`, `EffectiveAddress`,
 the string instructions, `X.byte[i]`, `ORDER`, `BITWISE AND`, the no-effect
-statements (PAUSE, fences, prefetches), RDTSC's `TimeStampCounter`
+statements (PAUSE, fences, prefetches, the cache-line flushes and
+write-backs of CLFLUSH, CLFLUSHOPT, CLWB and CLDEMOTE: no caches are
+modelled), RDTSC's `TimeStampCounter`
 (`x86-tsc`, the machine's), the guest's mode (PE 1, VM 0, CPL 3, IOPL 0),
 section qualifiers ('When Destination Operand is ...', an opcode in
 parentheses), `FORM <name>` sections in overrides, and the masked moves'

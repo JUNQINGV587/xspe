@@ -678,18 +678,15 @@
 
 (defx86 cldemote.m8 "NP 0F 1C /0"
   ((dest :rm mem 8 :w :mem 8))
-  (:asm "CLDEMOTE m8") (:page "CLDEMOTE") (:opsize 32) (:cpuid :cldemote)
-  (:unread "a statement: Cache_Line_Demote"))
+  (:asm "CLDEMOTE m8") (:page "CLDEMOTE") (:opsize 32) (:cpuid :cldemote))
 
 (defx86 clflush.m8 "NP 0F AE /7"
   ((dest :rm mem 8 :w :mem 8))
-  (:asm "CLFLUSH m8") (:page "CLFLUSH") (:opsize 32)
-  (:unread "a statement: Flush_Cache_Line"))
+  (:asm "CLFLUSH m8") (:page "CLFLUSH") (:opsize 32))
 
 (defx86 m "NFx 66 0F AE /7"
   ()
-  (:asm "M") (:page "CLFLUSHOPT") (:opsize 32)
-  (:unread "a statement: Flush_Cache_Line_Optimized"))
+  (:asm "M") (:page "CLFLUSHOPT") (:opsize 32))
 
 (defx86 cli "FA"
   ()
@@ -708,7 +705,7 @@
 (defx86 clwb.m8 "66 0F AE /6"
   ((dest :rm mem 8 :w :mem 8))
   (:asm "CLWB m8") (:page "CLWB") (:opsize 32) (:cpuid :clwb)
-  (:unread "a statement: Cache_Line_Write_Back"))
+  (:unread "a statement: 1 . The Mod field of the ModR / M byte cannot have value 11B ."))
 
 (defx86 cmc "F5"
   ()
@@ -6604,4 +6601,4 @@
   (:asm "PREFETCHWT1 m8") (:page "PREFETCHWT1") (:opsize 32) (:cpuid :prefetchwt1)
   (:unread "a statement: PREFETCH ( mem , Level , State ) Prefetches a byte memory location pointed by ' mem ' into the cache level specified by ' Level '"))
 
-;;; 744 forms: 594 with semantics, 150 unread
+;;; 744 forms: 597 with semantics, 147 unread
