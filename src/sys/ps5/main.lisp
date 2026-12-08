@@ -1,4 +1,4 @@
-;;;; main.lisp - the PS5 as a program: load an executable and its modules, stop at the entry point.
+;;;; main.lisp - the PS5 as a program: load an executable and its modules, run it, show its frames.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The PS5's part of the emulator binary of XSPE_MACHINE=ps5; the command
@@ -6,9 +6,11 @@
 ;;;; interface's (src/run/machine.lisp). IMAGE is a game's directory (its
 ;;;; eboot.bin, sce_module/) or an executable (a SELF or an ELF): the
 ;;;; shared Orbis loader (src/sys/orbis/boot.lisp) loads and links it with
-;;;; the PS5's parameters (params.lisp). There is no x86-64 interpreter
-;;;; yet: the run stops at the executable's entry point and says so, with
-;;;; what its imports were bound to (src/sys/ps5/README.md, "Plan").
+;;;; the PS5's parameters (params.lisp), and the shared x86-64 interpreter
+;;;; (src/sys/orbis/cpu.lisp) runs it, as on the PS4; its flips are shown
+;;;; by the PS5's display (display.lisp). There is no GPU yet: a program that
+;;;; draws with the CPU into its scan-out buffers is shown, one that submits
+;;;; to libSceAgc is not.
 
 (defpackage :sys.ps5.main
   (:use :cl :core :lib :sys.orbis :sys.ps5 :run))
@@ -26,7 +28,7 @@
 ;;; ---- the run interface's hooks (src/run/machine.lisp) ----------------------------------------
 
 (defun machine-size () (+ 1920 (* 65536 1080)))
-(define-machine-counters :frames *ps5-frames* :insns *ps5-insns* :loaded ((apply-options)))
+(define-machine-counters :frames *dsp-flips* :insns *cpu-insns* :loaded ((apply-options)))
 
 (defun machine-boot ()
   (apply-options)
@@ -37,22 +39,30 @@
         (let ((r (orbis-load-game p (wrap 32 n))))
           (when (= r fmt-ok)
             (say 0 "ps5: entry " (hex (aref *mod-entry* 0) 8) " of " (udec *mod-count*) " modules; imports: "
-                 (udec *link-lle*) " from modules, " (udec *link-hle*) " HLE, " (udec *link-unknown*) " unknown"))
+                 (udec *link-lle*) " from modules, " (udec *link-hle*) " HLE, " (udec *link-unknown*) " unknown")
+            (orbis-start))
           r))))
 
-(defun machine-run (until)
-  "no x86-64 interpreter yet: the run ends at the entry point"
-  (declare (type u64 until) (ignorable until))
-  (say 0 "ps5: stopped at the entry point (no x86-64 interpreter yet)")
-  +run-exit+)
+(defun machine-peek (address) (declare (type u32 address)) (mem-read 32 address :le))
 
-(defun machine-status ()
-  (say 0 "ok frame " (udec *ps5-frames*) " insns " (udec *ps5-insns*)))
+;; the scheduler's timer (src/sys/orbis/cpu.lisp's hooks): the display's next vblank
+(defun sched-timer-next () *dsp-next-vblank*)
+(defun sched-timer-due () (display-tick) nil)
+
+(defun machine-run (until)
+  (declare (type u64 until) (ignorable until))
+  (let ((r (cpu-run 1000000)))
+    (when (= r +cpu-go+) (hle-tick) (display-tick))
+    (if (= r +cpu-go+) +run-go+ +run-exit+)))
 
 (defun machine-summary (real-us)
-  (declare (type u64 real-us) (ignorable real-us))
-  (say 0 "run: instructions " (udec *ps5-insns*) ", frames " (udec *ps5-frames*))
-  ;; the HLE's own count, in a build that has it (the hle switch)
-  (build-case (:hle (say 0 "run: hle todo calls " (udec *ps5-hle-todo*)))))
+  (declare (type u64 real-us))
+  (when (>= *fmt-verbose* 2)
+    (say 0 "cpu: at " (hex (isa.x86:x86-rip *cpu*) 8))
+    (say-trail)
+    (thread-say-all))
+  (say 0 "run: instructions " (udec *cpu-insns*) ", hle todo calls " (udec *hle-todo-calls*)
+       ", unknown calls " (udec *hle-unknown-calls*) ", real " (udec (floor real-us 1000)) " ms")
+  (say 0 "display: flips " (udec *dsp-flips*) ", shown " (udec *dsp-shown*)))
 
 (define-machine-entry)

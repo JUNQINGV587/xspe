@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The PS5 machine (src/sys/ps5), in a build of it (XSPE_MACHINE=ps5): the
-# binary loads an executable that mkps5.c writes (an ELF, and the same in
-# a SELF with the PS5's magic) through the shared Orbis loader and stops at
-# its entry point (ps5_load, load.cmake). No console's or game's file.
+# binary loads an executable that mkps5.c writes (an ELF and SELFs with the
+# PS4's and the PS5's magic, in the PS4's dynamic format and the PS5's)
+# through the shared Orbis loader and runs it to its call of sceAgcInit,
+# whose result is its exit code (ps5_load, load.cmake). No console's or
+# game's file.
 if(XSPE_MACHINE STREQUAL "ps5" AND TARGET ${XSPE_PREFIX})
     add_test(NAME ps5_load
         COMMAND ${CMAKE_COMMAND} -DCC=${CMAKE_C_COMPILER} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>

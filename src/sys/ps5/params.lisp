@@ -17,8 +17,11 @@
 ;;;; each. The version byte after the magic: 0, as the PS4's, unverified.
 ;;;;
 ;;;; The address layout is the PS4's in the core's flat 4 GiB
-;;;; (src/core/mem.lisp): the console's own layouts differ, but nothing a
-;;;; program can rely on does; see src/sys/ps4/params.lisp for the map.
+;;;; (src/core/mem.lisp; src/sys/ps4/params.lisp has the map): the
+;;;; console's own layout differs, but nothing a program can rely on does,
+;;;; and the shared kernel HLE hands out memory from the same two ranges.
+;;;; The direct memory the kernel reports is the second range's size, as
+;;;; on the PS4 (the console's 16 GiB do not fit the flat space).
 
 (in-package :sys.orbis)
 
@@ -27,22 +30,21 @@
     "the SELF magics the PS5 loads, as the first word read big-endian"))
 (defconstant +self-version+ 0)
 
+;; the address layout above (src/sys/ps4/params.lisp's)
 (defconstant +thunk-base+ #x00010000)
 (defconstant +thunk-size+ #x00100000)
 (defconstant +module-base+ #x00400000)
-(defconstant +module-end+ #x60000000)
-(defconstant +kmem-base+ #x80000000)
-(defconstant +kmem-end+ #xE0000000)
-(defconstant +stack-base+ #xE0000000)
-(defconstant +stack-end+ #xF0000000)
-(defconstant +tcb-base+ #xF0000000)
-(defconstant +tcb-end+ #xFFF00000)
-(defconstant +kdata-base+ #xFFF00000)
-(defconstant +kdata-end+ #xFFFFF000)
-;; the staging area's size: module files read from the host land there
-;; (src/sys/orbis/module.lisp), as on the PS4 (src/sys/ps4/params.lisp)
+(defconstant +module-end+ #x0C000000)
+(defconstant +stack-base+ #x0C000000)
+(defconstant +stack-end+ #x10000000)
+(defconstant +tcb-base+ #x10000000)
+(defconstant +tcb-end+ #x10400000)
+(defconstant +kdata-base+ #x10400000)
+(defconstant +kdata-end+ #x10800000)
+(defconstant +kmem-base+ #x10800000)
+(defconstant +kmem-end+ #x60000000)
+(defconstant +kmem2-base+ #x62000000)
+(defconstant +kmem2-end+ #xFFFF0000)
 (defconstant +stage-limit+ #x02000000)
 
-;; the direct memory the kernel reports: the share of the console's that
-;; the kernel's range of the flat space holds, as on the PS4
-(defconstant +direct-memory-size+ #x50000000)
+(defconstant +direct-memory-size+ (- +kmem2-end+ +kmem2-base+))

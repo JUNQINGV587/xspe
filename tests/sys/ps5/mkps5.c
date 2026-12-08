@@ -6,19 +6,31 @@
  * little-endian x86-64 ELF of type ET_SCE_DYNEXEC with what the Orbis
  * loader (src/sys/orbis) reads, DIR/eboot.bin, the same in a SELF
  * container with the PS5's magic, and DIR/eboot4.bin, the same with the
- * PS4's magic, which the PS5 also loads (src/sys/ps5/params.lisp):
+ * PS4's magic, which the PS5 also loads (src/sys/ps5/params.lisp), in the
+ * PS4's format of the dynamic section:
  *
  *   file    vaddr   what
  *   0x0000          the ELF header, four program headers
  *   0x1000  0x0000  PT_LOAD R X: the code at the entry point, 0
  *   0x2000  0x4000  PT_LOAD R W: the import's slot (the GOT)
- *   0x3000          PT_DYNAMIC: the Orbis dynamic tags
+ *   0x3000          PT_DYNAMIC: the Orbis dynamic tags (DT_SCE_...)
  *   0x3800          PT_SCE_DYNLIBDATA: string table, symbols, JMPREL
  *
- * The code calls the imported sceAgcInit of libSceAgc through its slot
- * (call [rip + slot]) and then loops (jmp $). The symbol is named
- * "kW3GLb7QfPg#B#B", the NID of sceAgcInit (src/sys/ps5/nid.lisp), the
- * library and module of id 1; a JUMP_SLOT relocation binds the slot.
+ * and DIR/eboot5.elf, DIR/eboot5.bin (with the PS5's magic), the same in
+ * the PS5's format (src/sys/orbis/module.lisp): no PT_SCE_DYNLIBDATA, the
+ * dynamic section and the tables in a PT_LOAD segment with no access
+ * flags, named by the standard tags as addresses from the base and by the
+ * _1 module and library tags:
+ *
+ *   0x3000  0x8000  PT_LOAD (no flags), PT_DYNAMIC: the dynamic tags
+ *   0x3800  0x8800  in the same segment: string table, symbols, JMPREL
+ *
+ * The code keeps the exit function the kernel passes in RSI, calls the
+ * imported sceAgcInit of libSceAgc through its slot (call [rip + slot]),
+ * and exits with its result (mov edi, eax; call the exit function). The
+ * symbol is named "kW3GLb7QfPg#B#B", the NID of sceAgcInit
+ * (src/sys/ps5/hle/agc.lisp), the library and module of id 1; a JUMP_SLOT
+ * relocation binds the slot.
  *
  * The SELF: a 32-byte header (the magic's bytes 54 14 F5 EE or 4F 15 3D
  * 1D, version 0,
@@ -44,6 +56,8 @@ enum {
     DYN = 0x3000,
     LIB = 0x3800,
     DATA_VADDR = 0x4000,
+    DYN_VADDR = 0x8000,     /* the PS5's format: the dynamic section's segment */
+    LIB_VADDR = 0x8800,
     NPH = 4
 };
 
@@ -96,13 +110,18 @@ static uint64_t libval(uint32_t name, uint32_t version, uint32_t id)
     return (uint64_t)name | (uint64_t)version << 32 | (uint64_t)id << 48;
 }
 
-static void make_elf(void)
+static void make_elf(int ps5)
 {
     static const char strtab[] = "\0libSceAgc\0kW3GLb7QfPg#B#B\0eboot";
     const uint32_t s_lib = 1, s_sym = 11, s_mod = 27;
     const uint32_t strsz = sizeof strtab, symtab = 0x40, jmprel = 0x80, libsz = 0x98;
     uint8_t *t = elf + TEXT, *l = elf + LIB;
-    int32_t disp = DATA_VADDR - 6;
+    int32_t disp = DATA_VADDR - 9;
+    /* the PS5's format: the tables at their addresses from the base */
+    const uint64_t at = ps5 ? LIB_VADDR : 0;
+
+    memset(elf, 0, sizeof elf);
+    dyn_n = 0;
 
     /* the header: ELFCLASS64, ELFDATA2LSB, EV_CURRENT, ELFOSABI_FREEBSD */
     memcpy(elf, "\177ELF\2\1\1\11", 8);
@@ -117,15 +136,18 @@ static void make_elf(void)
     put16(elf + 58, 0x40);
     phdr(0, 1, 5, TEXT, 0, 0x1000, 0x1000, 0x4000);
     phdr(1, 1, 6, DATA, DATA_VADDR, 0x10, 0x1000, 0x4000);
-    phdr(2, 2, 6, DYN, 0, 0x100, 0x100, 8);
-    phdr(3, 0x61000000, 4, LIB, 0, libsz, libsz, 16);
+    if (ps5) {
+        phdr(2, 1, 0, DYN, DYN_VADDR, 0x1000, 0x1000, 0x4000);
+        phdr(3, 2, 6, DYN, DYN_VADDR, 0x100, 0x100, 8);
+    } else {
+        phdr(2, 2, 6, DYN, 0, 0x100, 0x100, 8);
+        phdr(3, 0x61000000, 4, LIB, 0, libsz, libsz, 16);
+    }
 
-    /* the code: call [rip + disp32] to the slot, then jmp $ */
-    t[0] = 0xFF;
-    t[1] = 0x15;
-    put32(t + 2, (uint32_t)disp);
-    t[6] = 0xEB;
-    t[7] = 0xFE;
+    /* the code: mov rbx, rsi; call [rip + disp32] to the slot; mov edi, eax; call rbx; jmp $ */
+    memcpy(t, "\x48\x89\xF3\xFF\x15", 5);
+    put32(t + 5, (uint32_t)disp);
+    memcpy(t + 9, "\x89\xC7\xFF\xD3\xEB\xFE", 6);
 
     /* the dynamic library data: strings, then two symbols, then one relocation */
     memcpy(l, strtab, strsz);
@@ -134,15 +156,27 @@ static void make_elf(void)
     put64(l + jmprel, DATA_VADDR);  /* R_X86_64_JUMP_SLOT of symbol 1 */
     put64(l + jmprel + 8, (uint64_t)1 << 32 | 7);
 
-    dyn(0x61000035, 0);             /* DT_SCE_STRTAB */
-    dyn(0x61000037, strsz);         /* DT_SCE_STRSZ */
-    dyn(0x61000039, symtab);        /* DT_SCE_SYMTAB */
-    dyn(0x6100003F, 48);            /* DT_SCE_SYMTABSZ */
-    dyn(0x61000029, jmprel);        /* DT_SCE_JMPREL */
-    dyn(0x6100002D, 24);            /* DT_SCE_PLTRELSZ */
-    dyn(0x6100000D, libval(s_mod, 1, 0));       /* DT_SCE_MODULE_INFO */
-    dyn(0x6100000F, libval(s_lib, 1, 1));       /* DT_SCE_NEEDED_MODULE */
-    dyn(0x61000015, libval(s_lib, 1, 1));       /* DT_SCE_IMPORT_LIB */
+    if (ps5) {
+        dyn(0x05, at);                  /* DT_STRTAB */
+        dyn(0x0A, strsz);               /* DT_STRSZ */
+        dyn(0x06, at + symtab);         /* DT_SYMTAB */
+        dyn(0x6100003F, 48);            /* DT_SCE_SYMTABSZ */
+        dyn(0x17, at + jmprel);         /* DT_JMPREL */
+        dyn(0x02, 24);                  /* DT_PLTRELSZ */
+        dyn(0x61000043, libval(s_mod, 1, 0));   /* DT_SCE_MODULE_INFO_1 */
+        dyn(0x61000045, libval(s_lib, 1, 1));   /* DT_SCE_NEEDED_MODULE_1 */
+        dyn(0x61000049, libval(s_lib, 1, 1));   /* DT_SCE_IMPORT_LIB_1 */
+    } else {
+        dyn(0x61000035, 0);             /* DT_SCE_STRTAB */
+        dyn(0x61000037, strsz);         /* DT_SCE_STRSZ */
+        dyn(0x61000039, symtab);        /* DT_SCE_SYMTAB */
+        dyn(0x6100003F, 48);            /* DT_SCE_SYMTABSZ */
+        dyn(0x61000029, jmprel);        /* DT_SCE_JMPREL */
+        dyn(0x6100002D, 24);            /* DT_SCE_PLTRELSZ */
+        dyn(0x6100000D, libval(s_mod, 1, 0));   /* DT_SCE_MODULE_INFO */
+        dyn(0x6100000F, libval(s_lib, 1, 1));   /* DT_SCE_NEEDED_MODULE */
+        dyn(0x61000015, libval(s_lib, 1, 1));   /* DT_SCE_IMPORT_LIB */
+    }
     dyn(0, 0);
 }
 
@@ -204,8 +238,10 @@ int main(int argc, char **argv)
         return 2;
     }
     static const uint8_t ps5[4] = {0x54, 0x14, 0xF5, 0xEE}, ps4[4] = {0x4F, 0x15, 0x3D, 0x1D};
-    make_elf();
-    if (write_file(argv[1], "eboot.elf", elf, SIZE))
+    make_elf(0);
+    if (write_file(argv[1], "eboot.elf", elf, SIZE) || write_self(argv[1], "eboot.bin", ps5)
+        || write_self(argv[1], "eboot4.bin", ps4))
         return 1;
-    return write_self(argv[1], "eboot.bin", ps5) || write_self(argv[1], "eboot4.bin", ps4);
+    make_elf(1);
+    return write_file(argv[1], "eboot5.elf", elf, SIZE) || write_self(argv[1], "eboot5.bin", ps5);
 }
