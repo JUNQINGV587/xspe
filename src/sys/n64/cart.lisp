@@ -104,16 +104,7 @@
              (setq i (+ i 4))))))
   nil)
 
-(defun crc32 (ea n)
-  "the CRC-32 (IEEE 802.3, reflected, EDB88320h) of the N guest bytes at EA"
-  (declare (type u32 ea n))
-  (let ((crc #xFFFFFFFF))
-    (declare (type u32 crc))
-    (dotimes (i n)
-      (setq crc (logxor crc (mem-read 8 (+ ea i))))
-      (dotimes (b 8)
-        (setq crc (logxor (ash crc -1) (if (logbitp 0 crc) #xEDB88320 0)))))
-    (logxor crc #xFFFFFFFF)))
+;; CRC32 is lib's (src/lib/inflate.lisp): the same reflected EDB88320h, inverted in and out
 
 (defun detect-cic (crc)
   "the CIC whose IPL3 has CRC-32 CRC"
