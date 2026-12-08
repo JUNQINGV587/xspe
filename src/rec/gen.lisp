@@ -554,6 +554,9 @@
                             (loop for a in args for k in okinds
                                   when (eq k :i64) do (push `(rec-temp-free ,a ,r) forms))
                             (return-from node-1 r)))
+                        ;; a form with no EVEX encoding names no XMM register from 16 up (a VEX one keeps the low
+                        ;; four bits of the number): its operands there are copied below (rec-vlow), and its
+                        ;; result is made below, which the commit moves into an alias there (rec-vec-out)
                         (when bounce
                           (loop for a in args for ca in call-args for k in okinds
                                 when (and a (eq k :v128))
@@ -561,7 +564,8 @@
                         (when pool (push `(setq ,c (wrap 128 ,(second (second pool)))) forms))
                         (unless store
                           (push `(setq ,r (,(cond (vec 'rec-vdest) (kreg 'rec-kdest) (t 'rec-dest))
-                                           ,want ,rwin ,(or (first regargs) 255) ,(or (second regargs) 255)))
+                                           ,(if (and bounce vec) `(rec-vlow-want ,want) want)
+                                           ,rwin ,(or (first regargs) 255) ,(or (second regargs) 255)))
                                 forms))
                         (flet ((role (role)
                                  (let ((o (or (find role ops :key #'second)

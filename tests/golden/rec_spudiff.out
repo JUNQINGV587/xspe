@@ -22,6 +22,8 @@ a cached block, then a DMA get over it, no check: ran 1 status 02 pc 00054 same
   stop 0003
 a block rewriting itself: ran 17 status 02 pc 00024 same
   r4 33, stop 0005
+a compare's result read again in its block: ran 5 status 02 pc 00014 same
+  stop 0034
 a link, then DMA over the block it leads to: ran 76 status 02 pc 0008C same
   r4 202, stop 0033, runs that went on through a link 1
 an atomic update: ran 20 status 02 pc 00050 same
@@ -42,11 +44,17 @@ a list's stalls by interrupt: ran 41 status 02 pc 00060 same
   stop 0042, handler runs 2, third element 11110008, queue 0
 the decrementer's interrupt: ran 34 status 02 pc 0002C same
   stop 0043, handler runs 1, SRR0 00020
-lockstep: blocks 207, of them up to a call into the machine 73, mismatches 0, stale 0
+bisled, no event: ran 9 status 02 pc 00024 same
+  stop 0051, links 00010 0001C, went on 1 1
+  a mailbox word, from the first bisled: ran 4 status 02 pc 0002C same
+  stop 0052, word 0000BEEF, link 00010
+bisled on the decrementer: ran 8 status 02 pc 00024 same
+  stop 0053, events 20, link 00018
+lockstep: blocks 221, of them up to a call into the machine 82, mismatches 0, stale 0
 context after the SPU's blocks: gprs 0, aliases 0, pc bytes 4
 after a PPU block: gprs 32, aliases 5, pc bytes 8
-table: translated 124, found by content 31, new epochs 31, blocks run 223, instructions in them 842, natively 734
-run: code cache at the end: region 41 KiB used of 262144 (blocks found by address 0 KiB, by content 41 KiB), table 1 blocks of 524288
-run: code made in the run, dropped blocks too: found by address 0 KiB, by content 41 KiB
+table: translated 136, found by content 32, new epochs 34, blocks run 237, instructions in them 868, natively 841
+run: code cache at the end: region 54 KiB used of 262144 (blocks found by address 0 KiB, by content 54 KiB), table 1 blocks of 524288
+run: code made in the run, dropped blocks too: found by address 0 KiB, by content 54 KiB
 run: code cache at the end: region 0 KiB used of 262144 (blocks found by address 0 KiB, by content 0 KiB), table 0 blocks of 524288
-run: code made in the run, dropped blocks too: found by address 0 KiB, by content 41 KiB
+run: code made in the run, dropped blocks too: found by address 0 KiB, by content 54 KiB
