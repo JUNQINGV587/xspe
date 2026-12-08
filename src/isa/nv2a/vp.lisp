@@ -269,13 +269,13 @@
   "run the program of PROGRAM from slot START on SH (inputs and constants set, SHADE-RESET first) until a
    FINAL bit or the last slot -> the slots run"
   (declare (type shade sh) (type (simple-array (unsigned-byte 32) (544)) program) (type u32 start))
-  (setf (sh-pc sh) start)
+  (setf (sh-ip sh) start)
   (loop
-    (when (or (= (sh-done sh) 1) (>= (sh-pc sh) 136))
+    (when (or (= (sh-done sh) 1) (>= (sh-ip sh) 136))
       (return))
-    (let ((insn (nvp-word program (sh-pc sh))))
+    (let ((insn (nvp-word program (sh-ip sh))))
       (nvp-step sh insn)
-      (setf (sh-steps sh) (+ (sh-steps sh) 1) (sh-pc sh) (+ (sh-pc sh) 1))
+      (setf (sh-steps sh) (+ (sh-steps sh) 1) (sh-ip sh) (+ (sh-ip sh) 1))
       (when (= (ldb (byte 1 0) insn) 1)
         (setf (sh-done sh) 1))))
   (sh-steps sh))

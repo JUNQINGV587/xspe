@@ -334,17 +334,17 @@
    and branch bits set; SHADE-RESET first) until the end bit, a return from
    the program, or LIMIT instructions -> the instructions run"
   (declare (type shade sh) (type (simple-array (unsigned-byte 32) (2176)) program) (type u32 start limit))
-  (setf (sh-pc sh) start)
+  (setf (sh-ip sh) start)
   (loop
-    (when (or (= (sh-done sh) 1) (>= (sh-steps sh) limit) (>= (sh-pc sh) 544))
+    (when (or (= (sh-done sh) 1) (>= (sh-steps sh) limit) (>= (sh-ip sh) 544))
       (return))
-    (let ((insn (vp-word program (sh-pc sh))))
-      (setf (sh-next sh) (+ (sh-pc sh) 1))
+    (let ((insn (vp-word program (sh-ip sh))))
+      (setf (sh-next sh) (+ (sh-ip sh) 1))
       (vp-step sh insn)
       (setf (sh-steps sh) (+ (sh-steps sh) 1))
       (when (= (ldb (byte 1 0) insn) 1)
         (setf (sh-done sh) 1))
-      (setf (sh-pc sh) (sh-next sh))))
+      (setf (sh-ip sh) (sh-next sh))))
   (sh-steps sh))
 
 ;;; ---- assembling and listing (compile time: tests, harnesses, docs) -------------------------------

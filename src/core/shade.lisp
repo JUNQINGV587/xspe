@@ -400,7 +400,7 @@
   (addr (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0) ; s32 lanes
    :type (simple-array (unsigned-byte 32) (8)))
   ;; control
-  (pc 0 :type u32)
+  (ip 0 :type u32)
   (next 0 :type u32)                    ; the instruction after this one (set by the runner)
   (stack (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (16)))
@@ -468,7 +468,7 @@
   (dotimes (i 256) (setf (aref (sh-temp sh) i) 0))
   (dotimes (i 16) (shade-set-out sh i (vec4 0.0 0.0 0.0 1.0)))
   (dotimes (i 8) (setf (aref (sh-cc sh) i) 0 (aref (sh-addr sh) i) 0))
-  (setf (sh-pc sh) 0 (sh-next sh) 0 (sh-sp sh) 0 (sh-loops sh) 0 (sh-ifs sh) 0 (sh-killed sh) 0 (sh-done sh) 0
+  (setf (sh-ip sh) 0 (sh-next sh) 0 (sh-sp sh) 0 (sh-loops sh) 0 (sh-ifs sh) 0 (sh-killed sh) 0 (sh-done sh) 0
         (sh-steps sh) 0)
   (dotimes (i 64) (setf (aref (sh-taint sh) i) 0))
   (setf (sh-cc-taint sh) 0 (sh-src-taint sh) 0)
@@ -530,7 +530,7 @@
   (export '(sif-stage sif-in-kind sif-in-index sif-in-interp sif-in-used sif-out-kind sif-out-index
             sif-out-used sif-bank-size sif-sampler-used sif-sampler-dim sif-sampler-flags sif-kills
             sif-derivatives sif-reads-color
-            sh-temp sh-in sh-out sh-const sh-cc sh-addr sh-pc sh-next sh-stack sh-sp sh-loop-count
+            sh-temp sh-in sh-out sh-const sh-cc sh-addr sh-ip sh-next sh-stack sh-sp sh-loop-count
             sh-loop-index sh-loop-step sh-loop-start sh-loop-end sh-loops sh-if-else sh-if-end sh-ifs sh-base
             sh-branch-bits sh-facing
             sh-killed sh-done sh-steps sh-taint sh-cc-taint sh-src-taint)
