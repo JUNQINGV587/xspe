@@ -1,10 +1,11 @@
-;;;; spuchan.lisp - SPU channel call effects (rdch, wrch, rchcnt) in isel:
-;;;; declared side effects, SAT proofs, sample verification, x86 model runs, and mutant refutations.
+;;;; spuchan.lisp - SPU channel call effects (rdch, wrch, rchcnt) and bisled's read of the pending
+;;;; events in isel: declared side effects, SAT proofs, sample verification, x86 model runs, and mutant
+;;;; refutations.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (in-package :isel)
 
-(defparameter *chan-names* '(isa.spu::rdch isa.spu::wrch isa.spu::rchcnt))
+(defparameter *chan-names* '(isa.spu::rdch isa.spu::wrch isa.spu::rchcnt isa.spu::bisled))
 (defparameter *chan-tilings* (spu-x86-search *chan-names*))
 
 (let ((*print-pretty* nil))
@@ -14,7 +15,8 @@
 ;; 1. Verify every side-effect declaration of the SPU channel call effects
 (dolist (spec `((isa.spu:spu-chan-count nil nil nil nil nil t 1 32)
                 (isa.spu:spu-chan-read nil t t nil nil t 1 32)
-                (isa.spu:spu-chan-write t t t t nil t 2 nil)))
+                (isa.spu:spu-chan-write t t t t nil t 2 nil)
+                (isa.spu:spu-event-pending nil nil nil nil nil t 0 32)))
   (destructuring-bind (fn rw-mem blocks stalls halts flags end-blk nargs rbits) spec
     (let ((c (core:find-call fn t)))
       (unless (and (eq (core:call-writes-memory-p c) rw-mem)
@@ -43,7 +45,10 @@
              (isa.spu::rchcnt . isa.spu::rdch)
              (isa.spu::rchcnt . isa.spu::wrch)
              (isa.spu::rdch . isa.spu::a)
-             (isa.spu::wrch . isa.spu::stqd)))
+             (isa.spu::wrch . isa.spu::stqd)
+             ;; bisled against the branch that never asks, and against the count of the events' channel
+             (isa.spu::bisled . isa.spu::bisl)
+             (isa.spu::bisled . isa.spu::rchcnt)))
   (let ((v (second (assoc (car m) *chan-tilings*))))
     (format t "~(~A~)'s plan as ~(~A~): ~(~A~)~%"
             (car m) (cdr m) (car (prove-spu-variant (cdr m) v)))))
@@ -93,3 +98,29 @@
           (want (ldb (byte 32 96) q)))
       (if (= got want) (incf slot-ok) (format t "slot32 mismatch ~32,'0X: got ~8,'0X want ~8,'0X~%" q got want))))
   (format t "x86 model pref32: ~D/~D, slot32: ~D/~D~%" pref-ok pref-n slot-ok slot-n))
+;; 5. bisled: the slots its call reads and writes are the declaration's, and a plan that takes the branch
+;;    on no event, or that keeps the old target's low bits, is refuted
+(let* ((c (core:find-call 'isa.spu:spu-event-pending t))
+       (v (second (assoc 'isa.spu::bisled *chan-tilings*)))
+       (npc-plan (cdr (find-if (lambda (w) (and (eq (car (car w)) :slot) (string= (symbol-name (second (car w))) "NPC")))
+                               (third v))))
+       (host (isel-host :x86))
+       ;; pc is the instruction's address, known when it is translated: a field of the question
+       (fields '((isa.spu::rt . 7) (isa.spu::ra . 7) (pc . 32))))
+  (format t "spu-event-pending reads ~(~{~A~^ ~}~), writes ~(~{~A~^ ~}~)~%"
+          (core:call-reads-slots c) (core:call-writes-slots c))
+  (format t "bisled's guards: ~(~S~)~%" (second v))
+  (dolist (m (list (list "the branch taken on no event"
+                         '(if (= (:call-result isa.spu:spu-event-pending 32) 0)
+                              (wrap 18 (logandc2 (ash (:reg isa.spu::ra) -96) 3))
+                              (wrap 18 (+ pc 4))))
+                   (list "the target not masked to a word address"
+                         '(if (/= (:call-result isa.spu:spu-event-pending 32) 0)
+                              (wrap 18 (ash (:reg isa.spu::ra) -96))
+                              (wrap 18 (+ pc 4))))
+                   (list "its own (the control)"
+                         '(if (/= (:call-result isa.spu:spu-event-pending 32) 0)
+                              (wrap 18 (logandc2 (ash (:reg isa.spu::ra) -96) 3))
+                              (wrap 18 (+ pc 4))))))
+    (format t "bisled's npc plan as ~A: ~(~A~)~%" (first m)
+            (car (prove-write '(:slot npc 32) (second m) npc-plan :host host :fields fields :isa 'isa.spu::spu)))))
