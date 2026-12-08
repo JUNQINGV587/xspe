@@ -475,21 +475,27 @@
     (setf (aref *rec-cell-to* cell) (+ slot 1)))
   nil)
 
+;; the exit the last run returned from, which the next run's block fills: one host thread runs a hook guest's
+;; blocks, so it is kept here, where a define-rec-guest guest keeps it per host thread (host-rec-pending-set)
+(declaim (type u32 *rec-pend-cell* *rec-pend-gen*) (type u64 *rec-pend-pc*))
+(defparameter *rec-pend-cell* +code-full+ "the cell of the exit the last run returned from, +code-full+ for none")
+(defparameter *rec-pend-pc* 0 "the guest's pc (key) that exit left it at")
+(defparameter *rec-pend-gen* 0 "the drops of every block so far then (*rec-gen*)")
+
 (defun rec-link-after (pc slot need)
   "the run at PC (its key, as rec-link-fill takes it), its first block in SLOT (NEED its share of a run's
    budget), follows the exit the last run returned from: that exit's cell names this block, unless every block
-   was dropped in between. The exit is this host thread's (host-rec-pending-cell, whose pc rec-count-chain gave
-   it the same way), used once"
+   was dropped in between. The exit is the one rec-count-chain kept, used once"
   (declare (type u64 pc) (type u32 slot need))
-  (let ((cell (host-rec-pending-cell)))
-    (when (and (/= cell +code-full+) (= pc (host-rec-pending-pc)) (= (host-rec-pending-gen) *rec-gen*))
+  (let ((cell *rec-pend-cell*))
+    (when (and (/= cell +code-full+) (= pc *rec-pend-pc*) (= *rec-pend-gen* *rec-gen*))
       (rec-link-fill cell slot pc need)))
-  (host-rec-pending-set +code-full+ 0 0)
+  (setq *rec-pend-cell* +code-full+)
   nil)
 
 (defun rec-link-forget ()
   "the run loop went on otherwise than into a block (a step): the exit the last run returned from fills no cell"
-  (host-rec-pending-set +code-full+ 0 0)
+  (setq *rec-pend-cell* +code-full+)
   nil)
 
 (defun rec-count-chain (len n pc)
@@ -500,7 +506,7 @@
   (when (> n len) (host-rec-count-add +rec-count-linked+ 1))
   (host-rec-count-add +rec-count-ran+ n)
   (host-rec-count-add +rec-count-ran-native+ (host-code-chain-native))
-  (host-rec-pending-set (host-code-last-cell) pc *rec-gen*)
+  (setq *rec-pend-cell* (host-code-last-cell) *rec-pend-pc* pc *rec-pend-gen* *rec-gen*)
   n)
 
 (defun rec-unlink-dropped ()
