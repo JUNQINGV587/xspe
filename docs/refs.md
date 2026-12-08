@@ -1495,7 +1495,11 @@ they belong to.
   Not in the tree and never committed (its licence); a copy given by the
   maintainer. Cited by section. The Switch's T210 as src/sys/nx/soc and
   src/dev/tegra model it: CAR (chapter 5), the DFLL (CL-DVFS), the display
-  controller and host1x.
+  controller and host1x; the SPI controller (chapter 37: 37.1-37.2 its
+  modes, packing, byte and bit order, PIO transfers and interrupts, 37.3
+  its registers and reset values; src/dev/tegra/spi.lisp), SPI1-4's
+  windows (2.1, Table 1, "SPI 2B-1" to "SPI 2B-4") and interrupts 59, 82,
+  83, 93 (3.2, Tables 8 and 9).
 - **[NXDMESG]** fluxcoil wiki. *software:dmesg:aarch64_nintendo_switch*, a
   Nintendo Switch's Linux boot log,
   https://fluxcoil.net/wiki/software/dmesg/aarch64_nintendo_switch (read
@@ -3611,6 +3615,48 @@ code is never translated or copied. Cite the file and the commit.
   the MAX77686, 05h reserved there). Used by src/dev/i2c (parts.lisp).
   The MAX77620 datasheet (Maxim, now Analog Devices) is not read: its
   pages refuse automated clients.
+
+- **[LINUXSPI]** The Linux kernel, tag v6.12 (GPL-2.0),
+  drivers/spi/spi-tegra114.c
+  (https://raw.githubusercontent.com/torvalds/linux/v6.12/drivers/spi/spi-tegra114.c,
+  SHA-256 b552afa81249d5c9028c102220b008a3c6c956a9a10618fe8bd9b7a91eab6d26), read
+  2026-12-08 for facts only: DMA_CTL's IE_TX (28) and IE_RX (29), which
+  the T210 TRM's register table leaves out; RX_FIFO_FULL_COUNT and
+  TX_FIFO_EMPTY_COUNT as the words held and the room left
+  (tegra_spi_read_rx_fifo_to_client_rxbuf,
+  tegra_spi_fill_tx_fifo_from_client_txbuf); INTR_MASK's bits cleared to
+  enable the interrupts (tegra_spi_setup); RDY written back to clear it.
+  Used by src/dev/tegra/spi.lisp.
+
+- **[LINUXLSM6DSX]** The Linux kernel, tag v6.12 (GPL-2.0),
+  drivers/iio/imu/st_lsm6dsx/st_lsm6dsx_core.c (SHA-256
+  1aed297a428ac90bea9e241d56eff90b7f9dbe702bdb37e47773db50266554f7), read
+  2026-12-08 for facts only: the LSM6DS3H's entry, WHO_AM_I 69h, CTRL1_XL
+  (10h) ODR 7:4 and FS 3:2 (00 0.061, 10 0.122, 11 0.244, 01 0.488
+  mg/LSB), CTRL2_G (11h), CTRL3_C (12h) SW_RESET 0, BDU 6, BOOT 7: the
+  same fields as [LSM6DS3]'s. Used by src/dev/spi (parts.lisp).
+
+- **[LSM6DS3H]** STMicroelectronics. *LSM6DS3H: iNEMO inertial module:
+  always-on 3D accelerometer and 3D gyroscope*, datasheet, DocID028370
+  Rev 4, February 2016. st.com's copy is gone (its page answers 404); the
+  copy read, 2026-12-08, is https://datasheet.chipsmall.com/LSM6DS3HTR/662115.pdf
+  (SHA-256 497d1ebab373ed89bc079027ccf59495231da1cf3713bc8198a54a7f1c29f76b),
+  its first 26 of 104 pages: 4.1 Table 3 (LA_So 0.061, 0.122, 0.244,
+  0.488 mg/LSB at +-2, 4, 8, 16 g; G_So 4.375 to 70 mdps/LSB) and 4.3
+  Table 5 (16 LSB/°C, 0 LSB at 25 °C). Its register map (section 8) was
+  not read: [LSM6DS3]'s is used. Used by src/dev/spi (parts.lisp).
+
+- **[LSM6DS3]** STMicroelectronics. *LSM6DS3: iNEMO inertial module:
+  always-on 3D accelerometer and 3D gyroscope*, datasheet, DocID026899
+  Rev 10, August 2017, https://docs.arduino.cc/resources/datasheets/LSM6DS3-datasheet.pdf
+  (SHA-256 fe0f148006f671402b93f3625ed6574cdbd7ce720b4c1e2239ee0e371ed1919d),
+  read 2026-12-08: 6.2 (the SPI protocol: RW in bit 0 of the command,
+  the address, IF_INC), 8 Table 16 (the register map, which registers are
+  r/w, the reset values: WHO_AM_I 69h, CTRL3_C 04h, CTRL9_XL and
+  CTRL10_C 38h) and 9 (CTRL1_XL, CTRL2_G, CTRL3_C, CTRL9_XL, CTRL10_C,
+  STATUS_REG, the outputs, FIFO_STATUS1-4). The LSM6DS3, not the
+  LSM6DS3H of the Switch: the H's own map is *unverified* beyond
+  [LINUXLSM6DSX]. Used by src/dev/spi.
 
 - **[COREBOOT210]** coreboot, tag 4.11,
   src/soc/nvidia/tegra210/include/soc/clk_rst.h and clst_clk.h
