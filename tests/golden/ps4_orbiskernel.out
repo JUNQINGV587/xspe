@@ -21,6 +21,7 @@ kernel: cpuset_getaffinity level 3 which 2 id 5 has no HLE: EINVAL
 cpuset_getaffinity of process 5 FFFFFFFFFFFFFFFF errno 22
 sceKernelGetProcessTimeCounter at 3.2M instructions 30D400
 sceKernelGetProcessTimeCounterFrequency 5F5E1000
+_nanosleep has an HLE 1, as nanosleep has 1
 kernel: _exit (3)
 _exit 3 0
   stopped 1, exit code 3
