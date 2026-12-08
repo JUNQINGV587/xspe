@@ -23,13 +23,22 @@
 ;;;;    mips-retired, which the machine's clock reads in the middle of a slice
 ;;;;    (sys.ps2's EE-NOW: a timer's register, COP0's Count): before each
 ;;;;    instruction the interpreter runs in a block, and at its end, the
-;;;;    count is the block's start's plus the instructions before it.
+;;;;    count is the run's start's plus the instructions the run ran before
+;;;;    it, which the block hands the step (block.lisp's REC-STEP-POS-P): a
+;;;;    run goes on from block to block through their links.
 ;;;;  - VU0. After VCALLMS, the next 32-bit read of the bus runs VU0's
 ;;;;    program first (sys.ps2's vu.lisp); a block leaves after an interpreted
 ;;;;    instruction that starts one, and none starts while one waits.
 ;;;;
 ;;;; The run loop's steps (sys.ps2's CPU-STEPS, redefined here) run blocks one
 ;;;; after another while they fit, and step the instructions no block holds.
+;;;; The blocks link (block.lisp's header): a block's normal end goes on into
+;;;; the next within what is left of the slice, as the run loop would run it
+;;;; there, since a normal end leaves what the loop asks of a block's start
+;;;; (REC-MAY-RUN-P): no delay slot (the branch's slot ran in the block), no
+;;;; VU0 program waiting (an interpreted VCALLMS leaves), a stored line (a
+;;;; store into code leaves; its blocks are dropped and unlinked before the
+;;;; next run), RAM code (a linked block was made at the loop's pc).
 
 (in-package :rec)
 
@@ -80,9 +89,8 @@
 
 ;;; ---- the step entry ----------------------------------------------------------------------------------
 
-(declaim (type u64 *rec-blk-pc* *rec-blk-retired*))
-(defparameter *rec-blk-pc* 0 "the running block's start")
-(defparameter *rec-blk-retired* 0 "mips-retired as the running block started")
+(declaim (type u64 *rec-blk-retired*))
+(defparameter *rec-blk-retired* 0 "mips-retired as the running run of blocks started")
 
 (defmacro rec-vu0-waits-p (cpu)
   "is a VU0 program started by VCALLMS waiting for the next read of the bus (sys.ps2's MIPS-BUS-READ32)?"
@@ -90,15 +98,15 @@
 
 ;; the interpreter for one instruction, called from recompiled code: one
 ;; step at (mips-pc cpu) (pc, npc and nnpc made exact by the block), the
-;; instructions retired before it counted (header); true when the block
-;; must be left: an exception, the instruction went elsewhere than the next
-;; one, it wrote translated code, or it started a VU0 program. INSN, the
-;; word, is decoded again by the step.
-(define-entry rec-step "rec_step" (cpu insn)
-  (declare (type isa.mips::mips cpu) (type u32 insn) (ignore insn))
+;; instructions retired before it counted, POS of them in the run (header);
+;; true when the block must be left: an exception, the instruction went
+;; elsewhere than the next one, it wrote translated code, or it started a
+;; VU0 program. INSN, the word, is decoded again by the step.
+(define-entry rec-step "rec_step" (cpu insn pos)
+  (declare (type isa.mips::mips cpu) (type u32 insn pos) (ignore insn))
   (let ((pc (isa.mips::mips-pc cpu)))
     (declare (type u32 pc))
-    (setf (isa.mips::mips-retired cpu) (wrap 64 (+ *rec-blk-retired* (ash (wrap 32 (- pc *rec-blk-pc*)) -2))))
+    (setf (isa.mips::mips-retired cpu) (wrap 64 (+ *rec-blk-retired* pos)))
     (isa.mips::r5900-step cpu)
     (or (/= (isa.mips::mips-exc cpu) 0) (/= (isa.mips::mips-pc cpu) (wrap 32 (+ pc 4)))
         ;; a store into translated code (the next instruction may be new)
@@ -109,20 +117,19 @@
   (declare (type u32 insn) (ignore insn))
   (entry-address rec-step))
 
-;; a block of R5900 code: uint32_t (*)(mips *cpu, uint8_t *mem) -> the
-;; instructions run. A Lisp runs no machine code: the reference interprets
-;; the instructions the block was made from, with its exit rules.
-(defhost host-code-run ((entry u32) (cpu isa.mips::mips)) u32
-  (rec-reference-run entry cpu))
+;; a block of R5900 code: uint32_t (*)(mips *cpu, uint8_t *mem, chain *c) ->
+;; the instructions run (hosts.lisp). The blocks link (the header), and an
+;; interpreted instruction's entry takes its place in the run. A Lisp runs
+;; no machine code: the reference interprets the instructions the blocks
+;; were made from, with their exit rules.
+(defun rec-links-p () t)
+(defun rec-step-pos-p () t)
 
-(defun rec-reference-run (entry cpu)
-  (let* ((slot (rec-slot (isa.mips::mips-pc cpu))) (len (aref *rec-len* slot)) (n 0))
-    (unless (= (aref *rec-entry* slot) entry)
-      (error "no block at ~X has entry ~D" (isa.mips::mips-pc cpu) entry))
-    (loop
-      (when (>= n len) (return n))
-      (setq n (+ n 1))
-      (when (rec-step cpu (rec-fetch (isa.mips::mips-pc cpu))) (return n)))))
+(define-rec-reference-links isa.mips::mips (isa.mips::mips-pc cpu)
+  (rec-step cpu (rec-fetch (isa.mips::mips-pc cpu)) n))
+
+(defhost host-code-run-chain ((entry u32) (cpu isa.mips::mips) (left u32)) u32
+  (rec-reference-links entry cpu left))
 
 ;;; ---- the PS2's run loop ------------------------------------------------------------------------
 
@@ -150,6 +157,7 @@
                (rec-drop (logior #x80000000 a)))
       (setq *rec-dropped* (+ *rec-dropped* 1))))
   (setq sys.ps2::*code-ndirty* 0)
+  (rec-unlink-dropped)
   nil)
 
 (defun rec-may-run-p (cpu)
@@ -158,8 +166,9 @@
   (and (= *rec-enabled* 1) (= (isa.mips::mips-bd cpu) 0) (not (rec-vu0-waits-p cpu))
        (/= (rec-phys (isa.mips::mips-pc cpu)) #xFFFFFFFF)))
 
-;; sys.ps2's CPU-STEPS (run.lisp): blocks one after another while they fit in
-;; MAX, else one step, until an exception -> the instructions run
+;; sys.ps2's CPU-STEPS (run.lisp): blocks one after another, and those they
+;; link to, while they fit in MAX, else one step, until an exception -> the
+;; instructions run
 (defun sys.ps2::cpu-steps (cpu max)
   (declare (type isa.mips::mips cpu) (type u32 max))
   (if (= *rec-enabled* 0)
@@ -171,16 +180,19 @@
           (rec-code-check)
           (let ((ran 0))
             (declare (type u32 ran))
-            (when (rec-may-run-p cpu)
-              (let* ((slot (rec-lookup (isa.mips::mips-pc cpu))) (len (aref *rec-len* slot)))
-                (declare (type u32 slot len))
-                (cond ((= len 0))
-                      ((> len (- max total)) (setq *rec-fit-steps* (+ *rec-fit-steps* 1)))
-                      (t (setq *rec-entered* (+ *rec-entered* 1)
-                               *rec-blk-pc* (isa.mips::mips-pc cpu)
-                               *rec-blk-retired* (isa.mips::mips-retired cpu)
-                               ran (rec-count-run slot (host-code-run (aref *rec-entry* slot) cpu)))
-                         (setf (isa.mips::mips-retired cpu) (wrap 64 (+ *rec-blk-retired* ran)))))))
+            (if (rec-may-run-p cpu)
+                (let* ((pc (isa.mips::mips-pc cpu)) (slot (rec-lookup pc)) (len (aref *rec-len* slot)))
+                  (declare (type u32 slot len))
+                  (rec-link-after pc slot len)
+                  (cond ((= len 0))
+                        ((> len (- max total)) (setq *rec-fit-steps* (+ *rec-fit-steps* 1)))
+                        (t (setq *rec-entered* (+ *rec-entered* 1)
+                                 *rec-blk-retired* (isa.mips::mips-retired cpu))
+                           (let ((n (host-code-run-chain (aref *rec-entry* slot) cpu (- max total))))
+                             (declare (type u32 n))
+                             (setq ran (rec-count-chain len n (isa.mips::mips-pc cpu))))
+                           (setf (isa.mips::mips-retired cpu) (wrap 64 (+ *rec-blk-retired* ran))))))
+                (rec-link-forget))
             (when (= ran 0)
               (isa.mips::r5900-step cpu)
               (setq ran 1))
@@ -194,7 +206,9 @@
   (host-write-string ", lines dropped ") (host-write-udec *rec-dropped*)
   (host-write-string ", branches ") (host-write-udec *rec-branches*)
   (host-write-string " (native slots ") (host-write-udec *rec-slots-native*) (host-write-string ")")
-  (host-write-string "; ran ") (host-write-udec (rec-entered)) (host-write-string " blocks, ")
+  (host-write-string "; entered blocks ") (host-write-udec (rec-entered)) (host-write-string " times (")
+  (host-write-udec (rec-linked)) (host-write-string " went on through links; cells emptied for a dropped block ")
+  (host-write-udec *rec-unlinked*) (host-write-string "), ran ")
   (host-write-udec (rec-ran)) (host-write-string " instructions (") (host-write-udec (rec-ran-native))
   (host-write-string " native), stepped ") (host-write-udec (- sys.ps2::*ee-insns* (rec-ran)))
   (host-write-string " (a block too long for the slice's rest ") (host-write-udec *rec-fit-steps*)
