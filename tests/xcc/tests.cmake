@@ -135,7 +135,37 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
     xcc_program(printf printf.c libc/stdio.c libc/sys.c libc/malloc.c libc/string.c libc/ctype.c libc/stdlib.c)
     xcc_program(strtod strtod.c libc/strtod.c libc/string.c libc/ctype.c libc/stdlib.c)
     xcc_program(jmp jmp.c)
+    # 1 MiB and 8000 bytes nothing initialises: the image file stays under 64 KiB
+    xcc_program(bss bss.c)
+    add_test(NAME xcc_bss_size
+        COMMAND ${CMAKE_COMMAND} -DIMAGE=${CMAKE_CURRENT_BINARY_DIR}/xcc_bss.bin -DMAX=65536 -P ${cc_t}/imagesize.cmake)
     xcc_program(math math.c libc/math.c libc/stdlib.c libc/string.c libc/ctype.c)
+    # stage 3 of #214, in a build of the C bitcode's machine: ctil's C and the
+    # library built by xcc, run by the kit, lower lower_cbc's files to the C
+    # the ctil of the build's C compiler writes, byte for byte
+    if(XSPE_MACHINE STREQUAL "cbc" AND TARGET ${XSPE_PREFIX})
+        file(GLOB cc_ctil_srcs ${PROJECT_SOURCE_DIR}/tools/ctil/src/*.c)
+        list(SORT cc_ctil_srcs)
+        set(cc_ctil_lib)
+        foreach(f start.c stdio.c sys.c malloc.c string.c ctype.c stdlib.c strtod.c math.c)
+            list(APPEND cc_ctil_lib ${PROJECT_SOURCE_DIR}/tools/xcc/libc/${f})
+        endforeach()
+        set(cc_ctil_exe ${CMAKE_CURRENT_BINARY_DIR}/xcc_ctil.exe)
+        set(cc_lisp_dir ${PROJECT_SOURCE_DIR}/tools/ctil/lisp)
+        add_custom_command(OUTPUT ${cc_ctil_exe}
+            COMMAND xcc --exe ${cc_ctil_exe} "-DCTIL_PRELUDE=\"${cc_lisp_dir}/prelude.lisp\""
+                "-DCTIL_CLSYMS=\"${cc_lisp_dir}/clsyms.lisp\"" ${cc_ctil_srcs} ${cc_ctil_lib}
+            DEPENDS xcc ${cc_ctil_srcs} ${cc_ctil_lib}
+            WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools/ctil/src
+            COMMENT "xcc: tools/ctil/src with the library, a program for the kit (stage 3)"
+            VERBATIM)
+        list(APPEND cc_images ${cc_ctil_exe})
+        add_test(NAME xcc_stage3
+            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>
+                -DEXE=${cc_ctil_exe} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/stage3
+                "-DINPUT=${XSPE_CORE};${XSPE_CBC};${PROJECT_SOURCE_DIR}/tests/isa/cbc/prog.lisp" -P ${cc_t}/stage3.cmake)
+        set_tests_properties(xcc_stage3 PROPERTIES TIMEOUT 1800)
+    endif()
     add_custom_target(xcc_run_images ALL DEPENDS ${cc_images})
 endif()
 include(${CMAKE_CURRENT_LIST_DIR}/kitc.cmake)

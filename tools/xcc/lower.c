@@ -82,12 +82,18 @@ static const struct {
 #define R_SCR 253		/* a big frame's offsets, past 16 bits */
 #define MAXARG 8
 #define NOOFF 0xffffffffu
+/* the alignment of the zeroed data after the image (bss_base), the largest an object there takes */
+#define BSS_ALIGN 64u
 
 /* a unit's own tables, indexed by its symbols and nodes */
 struct lunit {
 	struct cf_unit *u;
 	uint32_t *symoff, *fnlab, *caselab, *stroff;
 	uint8_t *symreg;
+	/* inbss: an object with static storage that no declaration of its unit
+	 * initialises (hasinit 0), placed in the zeroed data after the image (its
+	 * symoff counts from there): the image keeps its size, not its zeros */
+	uint8_t *hasinit, *inbss;
 	uint32_t *sdecl, *shi, *npos;
 	uint64_t *sweight;
 	uint32_t *def;			/* the definition a name with linkage
@@ -121,6 +127,7 @@ static struct {
 	struct sbuf *lst;
 	uint32_t *lab, nlab, clab;	/* a label's word */
 	uint32_t *symoff;		/* a symbol's place: frame or data */
+	uint8_t *hasinit, *inbss;	/* the current unit's (struct lunit) */
 	uint32_t *fnlab;		/* a function symbol's label */
 	uint32_t *caselab;		/* a case node's label */
 	uint32_t *stroff;		/* a string node's place in the data */
@@ -138,6 +145,10 @@ static struct {
 	uint32_t *kept, nkept, ckept, *kfirst;
 	uint8_t *data;
 	uint32_t ndata, cdata;
+	/* the zeroed data after the image: nbss bytes; ndata_fixed the data's
+	 * size the first pass left, where the second takes the zeroed data to
+	 * start (the image's words: the code, the data, the thread copies) */
+	uint32_t nbss, ndata_fixed;
 	/* thread storage: each thread's block holds the objects with an
 	 * initialiser (their values, tls, ntinit bytes, are the image's copy),
 	 * then the others; a symbol's symoff is its place in the block */
@@ -214,6 +225,8 @@ enter(uint32_t k)
 	L.cur = k;
 	L.u = lu->u;
 	L.symoff = lu->symoff;
+	L.hasinit = lu->hasinit;
+	L.inbss = lu->inbss;
 	L.fnlab = lu->fnlab;
 	L.caselab = lu->caselab;
 	L.stroff = lu->stroff;
@@ -582,6 +595,17 @@ data_alloc(uint32_t s)
 
 	if (al == 0)
 		al = 1;
+	if (!L.hasinit[s]) {
+		if (al > BSS_ALIGN)
+			refuse("the object %s, aligned to %u bytes: the zeroed data after the image is aligned to %u",
+			    sym_str(S_.name[s]), al, BSS_ALIGN);
+		at = (L.nbss + al - 1) / al * al;
+		if ((uint64_t)at + size > 0xffffffffu)
+			refuse("the zeroed data past 4 GiB with %s", sym_str(S_.name[s]));
+		L.nbss = at + size;
+		L.inbss[s] = 1;
+		return at;
+	}
 	at = (L.ndata + al - 1) / al * al;
 	if (at + size > L.cdata) {
 		uint32_t old = L.cdata;
@@ -781,6 +805,17 @@ tls_layout(void)
 	free(init);
 }
 
+/* where the zeroed data starts: after the image's words (the code, the data
+ * the first pass left, the thread copies), at BSS_ALIGN; the first pass's
+ * value is not used (an address is one li in both) */
+static uint64_t
+bss_base(void)
+{
+	uint64_t end = L.base + 8ull * (L.codewords + (L.ndata_fixed + 7) / 8 + (L.ntinit + 7) / 8);
+
+	return (end + BSS_ALIGN - 1) / BSS_ALIGN * BSS_ALIGN;
+}
+
 static uint64_t
 data_addr(uint32_t s)
 {
@@ -809,6 +844,8 @@ data_addr(uint32_t s)
 	}
 	if (L.symoff[s] == NOOFF)
 		L.symoff[s] = data_alloc(s);
+	if (L.inbss[s])
+		return bss_base() + L.symoff[s];
 	return L.base + 8ull * L.codewords + L.symoff[s];
 }
 
@@ -2836,6 +2873,10 @@ static_init(uint32_t s, uint32_t t, uint32_t init)
 		}
 		return;
 	}
+	/* a static in a block has this one declaration, before any use; a
+	 * file's object, every declaration of its unit (find_defs) */
+	if (init)
+		L.hasinit[s] = 1;
 	(void)data_addr(s);
 	if (init)
 		init_data(t, init, L.symoff[s]);
@@ -3325,6 +3366,8 @@ find_defs(uint32_t n, struct sbuf *err)
 	case CA_DECL: case CA_GDECL:
 		is_def = S_.kind[A_.iv[n]] == CS_GLOBAL &&
 		    (S_.stclass[A_.iv[n]] != 'e' || A_.a[n] != 0);
+		if (A_.a[n] != 0 && S_.kind[A_.iv[n]] == CS_GLOBAL)
+			L.hasinit[A_.iv[n]] = 1;
 		break;
 	default:
 		return;
@@ -3392,6 +3435,8 @@ cc_lower(struct cf_unit **units, uint32_t nunit, const struct cc_target *tg,
 		lu->caselab = table(u->A.n, sizeof *lu->caselab, 0);
 		lu->stroff = table(u->A.n, sizeof *lu->stroff, 0xff);
 		lu->symreg = table(u->S.n, sizeof *lu->symreg, 0);
+		lu->hasinit = table(u->S.n, sizeof *lu->hasinit, 0);
+		lu->inbss = table(u->S.n, sizeof *lu->inbss, 0);
 		lu->sdecl = table(u->S.n, sizeof *lu->sdecl, 0);
 		lu->shi = table(u->S.n, sizeof *lu->shi, 0);
 		lu->sweight = table(u->S.n, sizeof *lu->sweight, 0);
@@ -3458,9 +3503,13 @@ cc_lower(struct cf_unit **units, uint32_t nunit, const struct cc_target *tg,
 			L.pass = 0;
 			continue;
 		}
-		if (L.pass == 1)
+		if (L.pass == 1) {
 			L.codewords = L.nw;
+			L.ndata_fixed = L.ndata;
+		}
 	}
+	if (L.ndata != L.ndata_fixed)
+		refuse("the data grew in the second pass: %u bytes, %u in the first", L.ndata, L.ndata_fixed);
 	if (L.keep_going) {
 		for (i = 0; i < L.nundef; i++)
 			sb_printf(L.err, "%sundefined: %s", L.err->n ? "\n" : "",
@@ -3515,6 +3564,7 @@ cc_lower(struct cf_unit **units, uint32_t nunit, const struct cc_target *tg,
 	img->tls_init_size = L.ntinit;
 	img->tls_size = (L.ntls + L.tlsalign - 1) / L.tlsalign * L.tlsalign;
 	img->tls_align = L.tlsalign;
+	img->bss = L.nbss ? bss_base() + L.nbss - (base + 8ull * img->nword) : 0;
 	img->base = base;
 	return 1;
 }

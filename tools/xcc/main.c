@@ -164,16 +164,18 @@ static int keep_going;
  * file then names FILE instead of holding them */
 static const char *image_file;
 
-/* --exe FILE: a program for src/sys/cbc's kit: eight words (the magic, the
+/* --exe FILE: a program for src/sys/cbc's kit: eleven words (the magic, the
  * base, the entry __xcc_start, the number of words, the flags, the TLS
- * block's size, the address and size of its initial values), then the words.
+ * block's size, the address and size of its initial values, the bytes after
+ * the words that start as zeros, the host table's address and its number of
+ * entries: 0 and 0 until a program calls the host), then the words.
  * Flags bit 0 (--native): the native memory mode of an ahead-of-time image,
  * C's own, not the bitcode's (mod 2^32), which the machine refuses it for;
  * 0 unless asked */
 static const char *exe_file;
 static int native_memory;
-#define EXE_MAGIC 0x3230455845434243ull	/* "CBCEXE02", little-endian */
-#define EXE_HEAD 8
+#define EXE_MAGIC 0x3330455845434243ull	/* "CBCEXE03", little-endian */
+#define EXE_HEAD 11
 #define EXE_NATIVE_MEMORY 1u
 
 static int
@@ -181,7 +183,7 @@ write_exe(const struct cc_image *img)
 {
 	uint64_t head[EXE_HEAD] = {EXE_MAGIC, img->base, 0, img->nword,
 	    native_memory ? EXE_NATIVE_MEMORY : 0, img->tls_size, img->tls_init,
-	    img->tls_init_size};
+	    img->tls_init_size, img->bss, 0, 0};
 	FILE *fp;
 	uint32_t i;
 	int k, ok;
@@ -289,6 +291,9 @@ code(struct cf_unit **u, uint32_t nu, const struct cc_target *tg, uint64_t base,
 			sb_printf(&out, "thread-local block %u bytes, aligned to %u, its first %u "
 			    "from %08llx\n", img.tls_size, img.tls_align, img.tls_init_size,
 			    (unsigned long long)img.tls_init);
+		if (img.bss)
+			sb_printf(&out, "zeroed %llu bytes after the words, from %08llx\n",
+			    (unsigned long long)img.bss, (unsigned long long)(base + 8ull * img.nword));
 	}
 	if (to == NULL) {
 		fputs(sb_str(&out), stdout);
