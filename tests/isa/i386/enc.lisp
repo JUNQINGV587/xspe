@@ -76,7 +76,7 @@
 (emits "pextrw ecx, mm2, 6" pextrw.r32.mm.imm8 1 2 6 #x0F #xC5 #xCA #x06)
 (emits "maskmovq mm1, mm2" rm~6 1 2 0 #x0F #xF7 #xCA)
 (emits "emms" emms 0 0 0 #x0F #x77)
-;; the x87 forms (x87f.lisp): ST(i) in the second byte, the memory operands' widths (llvm-mc19, Intel
+;; the x87 forms (src/isa/x86/x87forms.lisp): ST(i) in the second byte, the memory operands' widths (llvm-mc19, Intel
 ;; syntax; its AT&T listing swaps FSUB/FSUBR and FDIV/FDIVR of ST(i), ST(0), the Intel input does not)
 (emits "fadd st, st(3)" fadd.st0.sti 0 3 0 #xD8 #xC3)
 (emits "fadd st(3), st" fadd.sti.st0 0 3 0 #xDC #xC3)

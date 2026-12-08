@@ -48,15 +48,17 @@ xspe_lower_test(i386 ${XSPE_CORE} ${files_i686} ${i386_src}/guest.lisp ${i386_t}
 xspe_eval_test(i386_cost ${XSPE_CORE} ${files_i686} ${i386_src}/cost/i486.lisp ${i386_src}/cost/p5.lisp
     ${i386_src}/cost/p6.lisp ${i386_src}/cost.lisp ${i386_t}/cost.lisp)
 
-# the x87 forms (x87f.lisp) against this machine's own x87 (an x86 host only): x87diff.c runs each
-# instruction on random states and writes the cases, x87diff.lisp runs them through the step
+# the x87 forms (src/isa/x86/x87forms.lisp) against this machine's own x87 (an x86 host only): x87diff.c
+# runs each instruction on random states and writes the cases, tests/isa/x86/x87case.lisp's runner runs them
+# through the step
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(amd64|AMD64|x86_64)$")
     set(x87_cases ${CMAKE_CURRENT_BINARY_DIR}/isa/i386/x87cases.lisp)
     add_test(NAME i386_x87diff_cases
         COMMAND ${CMAKE_COMMAND} -DCC=${CMAKE_C_COMPILER} -DSRC=${i386_t}/x87diff.c "-DARGS=12;7"
             -DOUT=${x87_cases} -P ${PROJECT_SOURCE_DIR}/tests/core/fltcases.cmake)
     set_tests_properties(i386_x87diff_cases PROPERTIES FIXTURES_SETUP x87_cases)
-    xspe_eval_test(i386_x87diff ${XSPE_CORE} ${files_p3} ${i386_src}/guest.lisp ${x87_cases} ${i386_t}/x87diff.lisp)
+    xspe_eval_test(i386_x87diff ${XSPE_CORE} ${files_p3} ${i386_src}/guest.lisp ${x87_cases}
+        ${PROJECT_SOURCE_DIR}/tests/isa/x86/x87case.lisp ${i386_t}/x87diff.lisp)
     set_tests_properties(i386_x87diff PROPERTIES FIXTURES_REQUIRED x87_cases)
 endif()
 

@@ -4,7 +4,7 @@
 ;;;; The x87 computes on core's :ext80 (src/core/float.lisp, docs/float.md)
 ;;;; with these rules around the primitives. They are functions of values
 ;;;; and of the control word only: the register stack, the tags and the
-;;;; status word are the description's (src/isa/i386/x87.lisp), so that the
+;;;; status word are the description's (x87stack.lisp), so that the
 ;;;; x86-64 guest can take the same rules. [SDM] is the pinned Vol. 2; the
 ;;;; rules that Vol. 2 does not state are from Vol. 1, chapters 4 and 8
 ;;;; *(unverified: the kit pins Vol. 2 only)*, and each one is checked

@@ -28,7 +28,7 @@
   (fsw 0 :type u16)
   (ftw #xFFFF :type u16)
   ;; the x87's eight data registers R0-R7 (80 bits each; ST(i) is R((TOP + i) mod 8), TOP in FSW bits
-  ;; 13-11, src/isa/i386/x87.lisp); MMX's mm0-mm7 are their low 64 bits (mmx.lisp)
+  ;; 13-11, src/isa/x86/x87stack.lisp); MMX's mm0-mm7 are their low 64 bits (mmx.lisp)
   (st (make-array 8 :element-type '(unsigned-byte 128) :initial-element 0)
    :type (simple-array (unsigned-byte 128) (8)))
   (fault 0 :type u8)

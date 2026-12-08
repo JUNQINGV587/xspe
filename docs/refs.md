@@ -121,7 +121,7 @@ they belong to.
   in the Pentium Pro processor and the Pentium processor with MMX
   technology"), SYSENTER/SYSEXIT (.SEP), FXSAVE/FXRSTOR (.FXSR), and NOP's
   multi-byte form ("CPUID.01H:EAX[Bytes 11:8] = 0110B or 1111B"). The
-  x87 forms (src/isa/i386/x87.lisp, x87f.lisp; src/isa/x86/x87.lisp) are
+  x87 forms (src/isa/x86/x87stack.lisp, x87forms.lisp, x87.lisp) are
   the FPU pages' Operation sections and results tables, among them FBLD
   and FBSTP (Table 3-21, the packed BCD indefinite); the MMX forms
   (src/isa/i386/mmx.lisp) the MMX pages and the SSE pages whose rows name
