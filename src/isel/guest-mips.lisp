@@ -359,6 +359,11 @@
               (*field-widths* (mips-field-widths ,i)))
          ,@body)))
 
+  (defun mips-rec-kept (what key guest search)
+    "SEARCH's rows of WHAT for the MIPS model GUEST onto host KEY, through PAIR-SEARCH: a kit's lowering asks for
+     them at every build (src/rec/mips.lisp), and the build's search cache keeps them"
+    (pair-search (format nil "MIPS ~(~A~) -> ~(~A~) ~A" (mips-model-key guest) key what) search))
+
   (defun mips-rec-search (key insn writes &optional (tiles :safe))
     "the variants of host KEY's tiles that cover WRITES of INSN: :safe those
      that cannot trap, :all every one"
@@ -408,18 +413,21 @@
     "for each instruction of the MIPS model GUEST with one GPR result:
      (name variants traps), VARIANTS ((cost guards writes assume) ...) of
      host KEY's tiles, then the r0 one where it writes nothing there (nil
-     when there is none)"
-    (let ((out nil))
-      (dolist (insn (isa-insn-list guest) (nreverse out))
-        (with-mips-rec-leaves (key insn)
-          (multiple-value-bind (writes v traps) (mips-rec-writes key insn)
-            (declare (ignore v))
-            (when writes
-              (let ((noop (and (null traps) (mips-r0-noop insn (mips-guest-raw insn)))))
-                (push (list (insn-name insn)
-                            (append (mips-rec-search key insn writes (if traps :all :safe)) (and noop (list noop)))
-                            traps)
-                      out))))))))
+     when there is none); kept (MIPS-REC-KEPT)"
+    (mips-rec-kept
+     "variants" key guest
+     (lambda ()
+       (let ((out nil))
+         (dolist (insn (isa-insn-list guest) (nreverse out))
+           (with-mips-rec-leaves (key insn)
+             (multiple-value-bind (writes v traps) (mips-rec-writes key insn)
+               (declare (ignore v))
+               (when writes
+                 (let ((noop (and (null traps) (mips-r0-noop insn (mips-guest-raw insn)))))
+                   (push (list (insn-name insn)
+                               (append (mips-rec-search key insn writes (if traps :all :safe)) (and noop (list noop)))
+                               traps)
+                         out))))))))))
 
   (defun mips-rec-covered-p (row)
     "does ROW (MIPS-REC-VARIANTS) have a cover of the tiles, not the r0 variant alone?"
@@ -435,13 +443,16 @@
 
   (defun mips-rec-branch-variants (key guest)
     "(name variants) of each conditional branch of GUEST whose condition
-     (MIPS-REC-BRANCH-WRITES) host KEY's tiles cover"
-    (let ((out nil))
-      (dolist (insn (isa-insn-list guest) (nreverse out))
-        (with-mips-rec-leaves (key insn)
-          (let ((writes (mips-rec-branch-writes key insn)))
-            (when writes
-              (push (list (insn-name insn) (mips-rec-search key insn writes)) out)))))))
+     (MIPS-REC-BRANCH-WRITES) host KEY's tiles cover; kept (MIPS-REC-KEPT)"
+    (mips-rec-kept
+     "branches" key guest
+     (lambda ()
+       (let ((out nil))
+         (dolist (insn (isa-insn-list guest) (nreverse out))
+           (with-mips-rec-leaves (key insn)
+             (let ((writes (mips-rec-branch-writes key insn)))
+               (when writes
+                 (push (list (insn-name insn) (mips-rec-search key insn writes)) out)))))))))
 
   (defun mips-load-align-p (info)
     "are the trap conditions of load INFO (MIPS-LOAD-INFO) at most its
@@ -468,38 +479,44 @@
 
   (defun mips-rec-load-variants (key guest)
     "(name bits address-variants value-variants) of each load of GUEST
-     whose plans host KEY's tiles cover"
-    (let ((out nil))
-      (dolist (insn (isa-insn-list guest) (nreverse out))
-        ;; the fields' widths bound first: the base's offset is static (MIPS-BASE)
-        (with-mips-rec-leaves (key insn)
-          (multiple-value-bind (addr value) (mips-rec-load-writes key insn)
-            (when addr
-              (push (list (insn-name insn) (getf (mips-load-info insn) :n)
-                          (mips-rec-search key insn addr) (mips-rec-search key insn value))
-                    out)))))))
+     whose plans host KEY's tiles cover; kept (MIPS-REC-KEPT)"
+    (mips-rec-kept
+     "loads" key guest
+     (lambda ()
+       (let ((out nil))
+         (dolist (insn (isa-insn-list guest) (nreverse out))
+           ;; the fields' widths bound first: the base's offset is static (MIPS-BASE)
+           (with-mips-rec-leaves (key insn)
+             (multiple-value-bind (addr value) (mips-rec-load-writes key insn)
+               (when addr
+                 (push (list (insn-name insn) (getf (mips-load-info insn) :n)
+                             (mips-rec-search key insn addr) (mips-rec-search key insn value))
+                       out)))))))))
 
   (defun mips-rec-window-variants (key guest)
     "(name kind bits address-variants value-variants) of each load (KIND
      :load) and store (:store) of GUEST to a window (the Windows above)
      whose plans host KEY's tiles cover: the window offset into (:keep 0),
      and the loaded value into the register (the loaded bits (:reg +LOADED-REG+)), or
-     the stored register into (:keep 1)"
-    (let ((out nil))
-      (dolist (insn (isa-insn-list guest) (nreverse out))
-        (with-mips-rec-leaves (key insn)
-          (let* ((ld (window-load-info insn))
-                 (st (and (null ld) (mips-rec-host key guest :stored) (window-store-info insn)))
-                 (info (or ld st)))
-            (when info
-              (let ((addr (funcall (mips-rec-host key guest :address) insn (getf info :va) nil))
-                    (value (if ld
-                               (funcall (mips-rec-host key guest :value) insn (getf ld :dest) (getf ld :value))
-                               (funcall (mips-rec-host key guest :stored) insn (getf st :value)))))
-                (when (and addr value)
-                  (push (list (insn-name insn) (if ld :load :store) (getf info :n)
-                              (mips-rec-search key insn addr) (mips-rec-search key insn value))
-                        out)))))))))
+     the stored register into (:keep 1); kept (MIPS-REC-KEPT)"
+    (mips-rec-kept
+     "windows" key guest
+     (lambda ()
+       (let ((out nil))
+         (dolist (insn (isa-insn-list guest) (nreverse out))
+           (with-mips-rec-leaves (key insn)
+             (let* ((ld (window-load-info insn))
+                    (st (and (null ld) (mips-rec-host key guest :stored) (window-store-info insn)))
+                    (info (or ld st)))
+               (when info
+                 (let ((addr (funcall (mips-rec-host key guest :address) insn (getf info :va) nil))
+                       (value (if ld
+                                  (funcall (mips-rec-host key guest :value) insn (getf ld :dest) (getf ld :value))
+                                  (funcall (mips-rec-host key guest :stored) insn (getf st :value)))))
+                   (when (and addr value)
+                     (push (list (insn-name insn) (if ld :load :store) (getf info :n)
+                                 (mips-rec-search key insn addr) (mips-rec-search key insn value))
+                           out)))))))))))
 
   ;; ---- proofs -------------------------------------------------------------------------
 
