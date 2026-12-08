@@ -94,6 +94,7 @@ struct lunit {
 	 * initialises (hasinit 0), placed in the zeroed data after the image (its
 	 * symoff counts from there): the image keeps its size, not its zeros */
 	uint8_t *hasinit, *inbss;
+	uint8_t *live;			/* a function the program reaches (reach_statics) */
 	uint32_t *sdecl, *shi, *npos;
 	uint64_t *sweight;
 	uint32_t *def;			/* the definition a name with linkage
@@ -135,6 +136,7 @@ static struct {
 	uint32_t *lab, nlab, clab;	/* a label's word */
 	uint32_t *symoff;		/* a symbol's place: frame or data */
 	uint8_t *hasinit, *inbss;	/* the current unit's (struct lunit) */
+	uint8_t *live;
 	uint32_t *fnlab;		/* a function symbol's label */
 	uint32_t *caselab;		/* a case node's label */
 	uint32_t *stroff;		/* a string node's place in the data */
@@ -234,6 +236,7 @@ enter(uint32_t k)
 	L.symoff = lu->symoff;
 	L.hasinit = lu->hasinit;
 	L.inbss = lu->inbss;
+	L.live = lu->live;
 	L.fnlab = lu->fnlab;
 	L.caselab = lu->caselab;
 	L.stroff = lu->stroff;
@@ -3398,6 +3401,8 @@ top(uint32_t n, int what)
 			top(A_.lst[A_.a[n] + i], what);
 		return;
 	case CA_FUNC:
+		if (!L.live[A_.iv[n]])
+			return;
 		if (what == 0)
 			L.fnlab[A_.iv[n]] = newlab();
 		else if (what == 1)
@@ -3513,6 +3518,120 @@ find_defs(uint32_t n, struct sbuf *err)
 	def_add(L.ndef - 1);
 }
 
+/* ---- the static functions a program reaches ----
+ * From every function with linkage, every constructor and every declaration with an initialiser, through the
+ * names their tokens hold, the static functions they reach (a name its scope gives to something else counts
+ * too: a superset). The others are not lowered, so a name only they use need not be defined: the inline
+ * functions of a header that a unit never calls. */
+static uint32_t *reach_stack, reach_n, reach_cap;
+
+static void
+reach_push(uint32_t n)
+{
+	if (reach_n == reach_cap) {
+		reach_cap = reach_cap ? 2 * reach_cap : 256;
+		reach_stack = xrealloc(reach_stack, reach_cap * sizeof *reach_stack);
+	}
+	reach_stack[reach_n++] = n;
+}
+
+/* the names the tokens of node n hold, against map (cap entries: a unit's static function's CA_FUNC node + 1,
+ * by its name): each one not reached yet is, and its body is scanned in turn */
+static void
+reach_scan(uint32_t n, const uint32_t *map, uint32_t cap)
+{
+	uint32_t t, j;
+
+	for (t = A_.t0[n]; t <= A_.t1[n]; t++) {
+		if (L.u->tk.kind[t] != CK_ID)
+			continue;
+		for (j = (L.u->tk.sym[t] * 2654435761u) & (cap - 1); map[j]; j = (j + 1) & (cap - 1)) {
+			uint32_t fn = map[j] - 1, s = (uint32_t)A_.iv[fn];
+
+			if (S_.name[s] == L.u->tk.sym[t]) {
+				if (!L.live[s]) {
+					L.live[s] = 1;
+					reach_push(fn);
+				}
+				break;
+			}
+		}
+	}
+}
+
+/* does declaration n initialise something (a '=' among its tokens)? */
+static int
+reach_inits(uint32_t n)
+{
+	uint32_t t;
+
+	for (t = A_.t0[n]; t <= A_.t1[n]; t++)
+		if (L.u->tk.kind[t] == CK_PUNCT && strcmp(sym_str(L.u->tk.sym[t]), "=") == 0)
+			return 1;
+	return 0;
+}
+
+/* the roots among top-level item n (a CA_BLOCK's items in turn), and each static function into map */
+static void
+reach_roots(uint32_t n, uint32_t *map, uint32_t cap, int roots)
+{
+	uint32_t i, s, j;
+
+	switch (A_.kind[n]) {
+	case CA_BLOCK:
+		for (i = 0; i < A_.b[n]; i++)
+			reach_roots(A_.lst[A_.a[n] + i], map, cap, roots);
+		return;
+	case CA_FUNC:
+		s = (uint32_t)A_.iv[n];
+		if (!roots) {
+			if (S_.stclass[s] == 's') {
+				for (j = (S_.name[s] * 2654435761u) & (cap - 1); map[j]; j = (j + 1) & (cap - 1))
+					;
+				map[j] = n + 1;
+			}
+		} else if ((S_.stclass[s] != 's' || S_.ctor[s]) && !L.live[s]) {
+			L.live[s] = 1;
+			reach_push(n);
+		}
+		return;
+	case CA_DECL: case CA_GDECL:
+		if (roots && reach_inits(n))
+			reach_push(n);
+		return;
+	}
+}
+
+/* every unit's functions marked reached or not -> how many are not */
+static uint32_t
+reach_statics(void)
+{
+	uint32_t k, i, cap, nstatic, ndead = 0, *map;
+
+	for (k = 0; k < L.nunit; k++) {
+		enter(k);
+		nstatic = 0;
+		for (i = 1; i < S_.n; i++)
+			nstatic += S_.kind[i] == CS_FUNC;
+		for (cap = 16; cap < 2 * nstatic + 2; cap *= 2)
+			;
+		map = xcalloc(cap, sizeof *map);
+		for (i = 0; i < A_.d[0]; i++)
+			if (!(L.u->tk.fl[A_.t0[A_.lst[L.u->top + i]]] & CTF_BUILTIN))
+				reach_roots(A_.lst[L.u->top + i], map, cap, 0);
+		for (i = 0; i < A_.d[0]; i++)
+			if (!(L.u->tk.fl[A_.t0[A_.lst[L.u->top + i]]] & CTF_BUILTIN))
+				reach_roots(A_.lst[L.u->top + i], map, cap, 1);
+		while (reach_n > 0)
+			reach_scan(reach_stack[--reach_n], map, cap);
+		for (i = 0; i < cap; i++)
+			if (map[i] && !L.live[A_.iv[map[i] - 1]])
+				ndead++;
+		free(map);
+	}
+	return ndead;
+}
+
 static void *
 table(uint32_t n, size_t size, int fill)
 {
@@ -3530,7 +3649,7 @@ cc_lower(struct cf_unit **units, uint32_t nunit, const struct cc_target *tg,
     uint64_t base, struct cc_image *img, struct sbuf *listing, struct sbuf *err,
     int flags)
 {
-	uint32_t i, k, j, nfn = 0;
+	uint32_t i, k, j, nfn = 0, ndead;
 
 	memset(&L, 0, sizeof L);
 	L.tg = tg;
@@ -3565,6 +3684,7 @@ cc_lower(struct cf_unit **units, uint32_t nunit, const struct cc_target *tg,
 		lu->sweight = table(u->S.n, sizeof *lu->sweight, 0);
 		lu->npos = table(u->A.n, sizeof *lu->npos, 0);
 		lu->def = table(u->S.n, sizeof *lu->def, 0);
+		lu->live = table(u->S.n, sizeof *lu->live, 0);
 		for (j = 0; j < u->A.d[0]; j++)
 			if (u->A.kind[u->A.lst[u->top + j]] == CA_FUNC)
 				nfn++;
@@ -3596,6 +3716,7 @@ cc_lower(struct cf_unit **units, uint32_t nunit, const struct cc_target *tg,
 		return 0;
 	tls_layout();
 	ctor_order();
+	ndead = reach_statics();
 	if (flags & CC_LOWER_REGS)
 		each_top(3);
 	for (L.pass = 1; L.pass <= 2; L.pass++) {
@@ -3640,7 +3761,7 @@ cc_lower(struct cf_unit **units, uint32_t nunit, const struct cc_target *tg,
 			sb_printf(L.err, "%sundefined: %s", L.err->n ? "\n" : "",
 			    sym_str(L.undef[i]));
 		sb_printf(L.err, "%s%u of %u functions lowered, %u names undefined",
-		    L.err->n ? "\n" : "", nfn - L.nrefused_fn, nfn, L.nundef);
+		    L.err->n ? "\n" : "", nfn - ndead - L.nrefused_fn, nfn - ndead, L.nundef);
 		return L.nrefused == 0 && L.nundef == 0;
 	}
 	/* the public functions and objects, then the data after the code */

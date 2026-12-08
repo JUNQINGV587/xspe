@@ -236,6 +236,11 @@ struct in or out. The machine of `src/sys/cbc` calls no host function: it
 refuses an image with a host table. Without `--native` such a call is refused
 as a name no file defines.
 
+A static function that nothing reaches, from the functions with linkage,
+the constructors and the initialisers through the names their tokens hold,
+is not lowered: a name only it uses need not be defined (the inline
+functions of a header that a unit never calls).
+
 ## Ahead of time
 
 `tools/cbcaot` (built with `-DXSPE_BUILD_XCC=ON`, on x86-64 with the unix
