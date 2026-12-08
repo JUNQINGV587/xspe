@@ -311,5 +311,10 @@
 (x86-run vperm2f128.ymm.ymm.ymm/m256.imm8 0 1 2 #x80)
 (check "vperm2f128 imm8[7] zeroes the high half" (ymm 0) (lanes 64 1 2 0 0))
 
+;;; VPMAXUQ (PMAXUD_PMAXUQ.sdm, erratum L-79): each quadword whole, here two whose low dwords order the other way
+(fresh 0 (lanes 64 #x100000000 5) (lanes 64 #xFFFFFFFF #xFFFFFFFF00000001))
+(x86-run vpmaxuq.xmm.xmm.xmm/m128 0 1 2)
+(check "vpmaxuq xmm: 64-bit lanes, the low dwords ordered the other way" (ymm 0) (lanes 64 #x100000000 #xFFFFFFFF00000001))
+
 (format t "~D checks, ~D failed~%" *checks* *failed*)
 (unless (= *failed* 0) (error "~D x86 vector checks failed" *failed*))
