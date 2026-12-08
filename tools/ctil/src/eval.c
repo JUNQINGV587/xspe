@@ -13,55 +13,109 @@ static L S_IF, S_PROGN, S_LET, S_LETX, S_SETQ, S_FLET, S_LABELS, S_MACROLET,
     S_BLOCK, S_RETURN_FROM, S_TAGBODY, S_GO, S_CATCH, S_THROW, S_UNWIND_PROTECT,
     S_THE, S_LOCALLY, S_EVAL_WHEN, S_MVB, S_MVL, S_MVPROG1, S_MVCALL,
     S_LOAD_TIME_VALUE, S_DEFUN_, S_DEFMACRO_, S_SYMBOL_MACROLET, S_SETF,
-    S_BLOCK_MARK, S_TAG_MARK, S_MACRO_MARK, S_SPECIAL, S_FRAME_MARK, S_FRAME_FWD, S_MACRO_SITE;
+    S_BLOCK_MARK, S_TAG_MARK, S_MACRO_MARK, S_SPECIAL, S_FRAME_MARK, S_FRAME_FWD, S_MACRO_SITE, S_FN_SITE,
+    S_VAR_SITE, S_TYPE_SITE;
 
 int mv_set;
 L mv_list;
 
-/* Where a macro was defined, (file id . line), under S_MACRO_SITE in its name's plist. A DEFMACRO of a name
- * whose macro another file defined is refused, as that file's expansions would take the new one with no
- * word (#382); a DEFUN defined again stays allowed, as the hooks do it on purpose (docs/lisp.md). */
-static L macro_site(L name)
+/* Where a name was defined, (file id . line), in its plist: a macro's under S_MACRO_SITE, a function's under
+ * S_FN_SITE, a variable's or a constant's under S_VAR_SITE; a variable's first declaimed type, (file id line type),
+ * under S_TYPE_SITE. A name has one definition (#382, #798): a DEFMACRO, a
+ * DEFVAR, a DEFPARAMETER or a DEFCONSTANT of a name that another file defined is refused, and so is a DEFUN unless
+ * the name is declaimed notinline, the mark of a generic hook a machine defines again (docs/lisp.md). A file may
+ * define its own name again. */
+static L plist_get(L name, L key)
 {
 	L p;
 	for (p = SYM_PLIST(name); CONSP(p) && CONSP(CDR(p)); p = CDR(CDR(p)))
-		if (CAR(p) == S_MACRO_SITE)
+		if (CAR(p) == key)
 			return CAR(CDR(p));
 	return NIL;
 }
 
-static void macro_site_set(L name, unsigned file, unsigned line)
+static void site_set(L name, L key, unsigned file, unsigned line)
 {
 	L p, site = cons(mk_int64((int64_t)file), mk_int64((int64_t)line));
 	for (p = SYM_PLIST(name); CONSP(p) && CONSP(CDR(p)); p = CDR(CDR(p)))
-		if (CAR(p) == S_MACRO_SITE) {
+		if (CAR(p) == key) {
 			CAR(CDR(p)) = site;
 			return;
 		}
-	SYM_PLIST(name) = cons(S_MACRO_SITE, cons(site, SYM_PLIST(name)));
+	SYM_PLIST(name) = cons(key, cons(site, SYM_PLIST(name)));
 }
 
-static void macro_again_check(L name, L where, unsigned file)
+/* NAME declaimed notinline: its %INLINE property there and NIL (prelude.lisp, %DECLAIM-SPECS) */
+static int notinline_p(L name)
 {
-	L site = macro_site(name);
+	L k = intern("%INLINE"), p;
+	for (p = SYM_PLIST(name); CONSP(p) && CONSP(CDR(p)); p = CDR(CDR(p)))
+		if (CAR(p) == k)
+			return CAR(CDR(p)) == NIL;
+	return 0;
+}
+
+/* a definition (WHAT: "macro", "function", "variable", "constant") of NAME at WHERE, in FILE: refused when another
+ * file defined NAME first (its place under KEY), with both places; the first place kept */
+static void define_once(L name, L key, L where, unsigned file, const char *what)
+{
+	L site = plist_get(name, key);
 	unsigned file0, line0;
-	if (!(SYM_FLAGS(name) & SF_MACRO) || !CONSP(site) || file == 0)
+	if (file == 0)
 		return;
+	if (!CONSP(site)) {
+		site_set(name, key, file, where != ABSENT ? OBJ_LINE(where) : 0u);
+		return;
+	}
 	file0 = (unsigned)iv_to_i64(INT_IV(CAR(site)));
 	line0 = (unsigned)iv_to_i64(INT_IV(CDR(site)));
 	if (file0 == 0 || strcmp(ctil_file_name((int)file0), ctil_file_name((int)file)) == 0)
 		return;
+	if (key == S_FN_SITE && notinline_p(name))
+		return;
 	ctil_cur_form = where; /* the message's place: this second definition */
 	ctil_error(ABSENT,
-		   "the macro %s%s%s, defined first at %s:%u, is defined again here: refused, as a name has one "
-		   "macro (this one wants a name of its own)",
-		   SYM_HOME(name) ? SYM_HOME(name)->name : "#", (SYM_FLAGS(name) & SF_EXTERNAL) ? ":" : "::",
-		   SYM_NAME(name), ctil_file_name((int)file0), line0);
+		   "the %s %s%s%s, defined first at %s:%u, is defined again here: refused, as a name has one %s%s",
+		   what, SYM_HOME(name) ? SYM_HOME(name)->name : "#", (SYM_FLAGS(name) & SF_EXTERNAL) ? ":" : "::",
+		   SYM_NAME(name), ctil_file_name((int)file0), line0, key == S_MACRO_SITE ? "macro" : "definition",
+		   key == S_FN_SITE ? " (a hook a machine defines again is declaimed notinline, docs/lisp.md)"
+				    : " (this one wants a name of its own)");
 }
-static L exp_cache = ABSENT; /* form -> (macro key . expansion) */
+
 /* The macro call whose expansion is being evaluated: a DEFMACRO's own form, when its %DEFMACRO runs. The
  * conses an expansion makes carry the position of the macro's code (the prelude's), not the call's. */
 static L macro_call_form = ABSENT;
+
+/* the file LOAD_FILE reads (0: none) and the top-level form of it being evaluated */
+static int load_file_id;
+static L load_toplevel = ABSENT;
+
+/* F is written in the top-level form being evaluated: in its file, not before it. A form a macro of the same
+ * file expands to carries the macro's lines, which come before the call */
+static int in_toplevel(L f)
+{
+	return f != ABSENT && OBJ_LINE(f) && (int)OBJ_FILE(f) == load_file_id && OBJ_LINE(f) >= OBJ_LINE(load_toplevel);
+}
+
+/* the place a definition is written at, in the file whose top-level form makes it (a definition a macro expands
+ * to belongs to the macro's call, whichever file defines the macro): the DEFUN, DEFMACRO, DEFVAR... call whose
+ * expansion runs, else FORM written as it is, when either is in that top-level form; else that top-level form.
+ * Outside a LOAD, the call, FORM or the form being evaluated */
+static L definition_place(L form)
+{
+	if (load_file_id && load_toplevel != ABSENT) {
+		if (in_toplevel(macro_call_form))
+			return macro_call_form;
+		if (in_toplevel(form))
+			return form;
+		return load_toplevel;
+	}
+	return macro_call_form != ABSENT && OBJ_LINE(macro_call_form) ? macro_call_form
+	       : form != ABSENT && OBJ_LINE(form)			? form
+									: ctil_cur_form;
+}
+
+static L exp_cache = ABSENT; /* form -> (macro key . expansion) */
 static L macro_env_arg; /* the lexical environment a macro is expanded in (&environment) */
 
 static void exp_cache_clear(void) { exp_cache = ABSENT; }
@@ -1501,28 +1555,29 @@ L eval(L form, L env, L fenv)
 			L decls, doc, body = parse_body(CDR(CDR(CDR(form))), &decls, &doc);
 			L bname = SYMBOLP(car(CDR(form))) ? car(CDR(form)) : car(CDR(car(CDR(form))));
 			L fbody = append2(decls, list1(cons(S_BLOCK, cons(bname, body))));
-			L clo = mk_closure(name, car(CDR(CDR(form))), fbody,
+			L where = definition_place(form);
+			L clo;
+			define_once(name, S_FN_SITE, where, where != ABSENT ? OBJ_FILE(where) : 0u, "function");
+			clo = mk_closure(name, car(CDR(CDR(form))), fbody,
 					   closure_env(env, form, car(CDR(CDR(form))), fbody, fenv, NIL), fenv);
 			SYM_FN(name) = clo;
 			SYM_FLAGS(name) = (SYM_FLAGS(name) | SF_FBOUND) & ~SF_MACRO;
 			r = name;
 		} else if (op == S_DEFMACRO_) {
 			L name = car(CDR(form));
-			/* the DEFMACRO call this %DEFMACRO is the expansion of, else a %DEFMACRO written as it is */
-			L where = macro_call_form != ABSENT && OBJ_LINE(macro_call_form) ? macro_call_form
-				  : OBJ_LINE(form)					   ? form
-											   : ctil_cur_form;
+			L where = definition_place(form);
 			unsigned file = where != ABSENT ? OBJ_FILE(where) : 0u;
 			unsigned line = where != ABSENT ? OBJ_LINE(where) : 0u;
 			L clo;
-			macro_again_check(name, where, file);
+			if (SYM_FLAGS(name) & SF_MACRO)
+				define_once(name, S_MACRO_SITE, where, file, "macro");
 			clo = mk_closure(name, car(CDR(CDR(form))), CDR(CDR(CDR(form))),
 					 closure_env(env, form, car(CDR(CDR(form))), CDR(CDR(CDR(form))), fenv, NIL),
 					 fenv);
 			SYM_FN(name) = clo;
 			SYM_FLAGS(name) |= SF_FBOUND | SF_MACRO;
 			if (file)
-				macro_site_set(name, file, line);
+				site_set(name, S_MACRO_SITE, file, line);
 			r = name;
 		} else if (op == S_SYMBOL_MACROLET)
 			ctil_error(form, "SYMBOL-MACROLET is not supported");
@@ -1610,8 +1665,18 @@ void load_file(const char *path)
 	ctil_note_load(path, buf, (size_t)sz); /* an input of %INPUT-DIGEST (digest.c): its bytes */
 	id = ctil_add_file(path);
 	reader_init(&r, buf, (size_t)sz, id);
-	while (read_form(&r, &x))
-		eval_toplevel(x);
+	{
+		/* a LOAD inside a file's form loads another file and comes back to this one */
+		int outer_id = load_file_id;
+		L outer_top = load_toplevel;
+		load_file_id = id;
+		while (read_form(&r, &x)) {
+			load_toplevel = x;
+			eval_toplevel(x);
+		}
+		load_file_id = outer_id;
+		load_toplevel = outer_top;
+	}
 	free(buf);
 	SYM_VALUE(pk) = saved;
 }
@@ -1663,6 +1728,9 @@ void eval_init(void)
 	S_FRAME_MARK = make_symbol("FRAME-MARK");
 	S_FRAME_FWD = make_symbol("FRAME-FWD");
 	S_MACRO_SITE = make_symbol("MACRO-SITE");
+	S_FN_SITE = make_symbol("FN-SITE");
+	S_VAR_SITE = make_symbol("VAR-SITE");
+	S_TYPE_SITE = make_symbol("TYPE-SITE");
 	closed_env = cons(cons(S_FRAME_FWD, NIL), NIL);
 }
 
@@ -1698,6 +1766,58 @@ static L p_fn_name_sym(L args, L form)
 	return fn_name_sym(car(args));
 }
 
+/* (%DECLAIM-TYPES SPECS): a DECLAIM's (TYPE type var...) specs against the type each variable was declaimed with
+ * before (its %TYPE property): one that says another type, deftype names expanded (prelude.lisp's %TYPE-NORMAL), is
+ * refused with both places; the place of a variable's first type kept (#798). DECLAIM calls it before
+ * %DECLAIM-SPECS records the types */
+static L p_declaim_types(L args, L form)
+{
+	L specs = car(args), where = definition_place(ABSENT), k = intern("%TYPE"), norm = intern("%TYPE-NORMAL");
+	L s_type = intern("TYPE");
+	unsigned file = where != ABSENT ? OBJ_FILE(where) : 0u;
+	(void)form;
+	for (; CONSP(specs); specs = CDR(specs)) {
+		L spec = CAR(specs), type, v;
+		if (!CONSP(spec) || CAR(spec) != s_type || !CONSP(CDR(spec)))
+			continue;
+		type = CAR(CDR(spec));
+		for (v = CDR(CDR(spec)); CONSP(v); v = CDR(v)) {
+			L var = CAR(v), old = SYMBOLP(var) ? plist_get(var, k) : NIL;
+			if (old != NIL && !equal(old, type) &&
+			    !equal(apply_fn(norm, list1(old)), apply_fn(norm, list1(type)))) {
+				L site = plist_get(var, S_TYPE_SITE);
+				char *was = print_to_string(CONSP(site) ? car(CDR(CDR(site))) : old, 1);
+				char *now = print_to_string(type, 1);
+				ctil_cur_form = where; /* the message's place: this declaim */
+				ctil_error(ABSENT,
+					   "the type of %s%s%s, declaimed %s at %s:%u, is declaimed %s here: refused, as a "
+					   "variable has one type",
+					   SYM_HOME(var) ? SYM_HOME(var)->name : "#", (SYM_FLAGS(var) & SF_EXTERNAL) ? ":" : "::",
+					   SYM_NAME(var), was,
+					   CONSP(site) ? ctil_file_name((int)iv_to_i64(INT_IV(CAR(site)))) : "?",
+					   CONSP(site) ? (unsigned)iv_to_i64(INT_IV(car(CDR(site)))) : 0u, now);
+			}
+			if (old == NIL && SYMBOLP(var) && file) {
+				L site = cons(mk_int64((int64_t)file), cons(mk_int64((int64_t)OBJ_LINE(where)), list1(type)));
+				SYM_PLIST(var) = cons(S_TYPE_SITE, cons(site, SYM_PLIST(var)));
+			}
+		}
+	}
+	return NIL;
+}
+
+/* (%DEFINE-VARIABLE NAME KIND): the place of a DEFVAR or DEFPARAMETER (KIND :VARIABLE) or a DEFCONSTANT
+ * (:CONSTANT) of NAME, kept; refused when another file defined NAME (prelude.lisp's macros call it first) */
+static L p_define_variable(L args, L form)
+{
+	L name = car(args), where = definition_place(ABSENT);
+	if (!SYMBOLP(name))
+		ctil_error(form, "%%define-variable: %s is not a symbol", print_to_string(name, 1));
+	define_once(name, S_VAR_SITE, where, where != ABSENT ? OBJ_FILE(where) : 0u,
+		    car(CDR(args)) == intern(":CONSTANT") ? "constant" : "variable");
+	return name;
+}
+
 static void eval_roots(void)
 {
 	size_t i;
@@ -1722,6 +1842,8 @@ void eval_prims_init(void)
 	defprim("%DESTRUCTURE-VALUES", p_destructure_values, 3, 3);
 	defprim("%ESTACK-DEPTH", p_estack_depth, 0, 0);
 	defprim("%FN-NAME-SYM", p_fn_name_sym, 1, 1);
+	defprim("%DEFINE-VARIABLE", p_define_variable, 2, 2);
+	defprim("%DECLAIM-TYPES", p_declaim_types, 1, 1);
 	gc_root(&mv_list);
 	gc_root(&pending_val);
 	gc_root(&cur_call_form);
@@ -1730,6 +1852,11 @@ void eval_prims_init(void)
 	gc_root(&S_MACRO_MARK);
 	gc_root(&S_FRAME_MARK);
 	gc_root(&S_FRAME_FWD);
+	gc_root(&S_MACRO_SITE);
+	gc_root(&S_FN_SITE);
+	gc_root(&S_VAR_SITE);
+	gc_root(&S_TYPE_SITE);
+	gc_root(&load_toplevel);
 	gc_root(&closed_env);
 	gc_root(&fv_cache);
 	gc_root_fn(eval_roots);

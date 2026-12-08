@@ -1,0 +1,3 @@
+level 3
+ctil: <src>/tests/eval/err_declaim_type.lisp:<line>: the type of COMMON-LISP-USER::*LEVEL*, declaimed BYTE8 at <src>/tests/eval/err_declaim_type.lisp:5, is declaimed (UNSIGNED-BYTE 32) here: refused, as a variable has one type
+[exit 1]
