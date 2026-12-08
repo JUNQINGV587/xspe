@@ -10,6 +10,7 @@
 * [Discs: Amberlith](#discs-amberlith)
 * [Game runs](#game-runs)
 * [Continuous integration](#continuous-integration)
+* [The tests a change reaches](#the-tests-a-change-reaches)
 * [The documentation's check](#the-documentations-check)
 
 The tests are configured only in a tree given `-DXSPE_ENABLE_TESTING=ON`: a new tree takes OFF, so a
@@ -278,6 +279,37 @@ The choice and its reasons open each job's summary. A push to main, the `ci: ful
 choices on fixed trees.
 
 Tests that fail for an open issue are left out by name (`KNOWN_FAILURES` in the workflow, with the issue).
+
+## The tests a change reaches
+
+`tools/ci/affected-tests.py --build DIR RANGE` names the tests of a configured tree that a commit range reaches,
+so that a change runs those and not the whole suite. RANGE is `A..B` or `A...B` (what B changed since its merge
+base with A), or `B` alone (since its merge base with `origin/main`); DIR is a tree configured from B. A tree
+whose source is at another commit, or whose configure step is older than a file it read (ninja would run CMake
+again), is refused, with both values. A test reaches a changed file when it reads it:
+
+* a file or folder its command line names (and its `ENVIRONMENT` and `WORKING_DIRECTORY`): its golden file,
+  its Lisp files (ctil loads only the files it is given), a `cmake -P` script and what that script includes or
+  names under the source tree. A script that hands the source root itself on (`-S ${SRC}`, `-DXSPE_SRC=${SRC}`)
+  and a script run by its interpreter (Python, sh) read the whole tree;
+* for a file the build makes (ctil, the kit, the tiles and plans): what ninja reads to make it (`ninja -t
+  inputs`), the source files its objects' compile definitions name (ctil's `prelude.lisp` and `clsyms.lisp`) and
+  the headers each object was compiled with (`ninja -t deps`; in a tree not built yet, the object's source and
+  `-I` folders);
+* what the setup tests of a fixture it requires read (`rec_diff` reads what `rec_search` reads).
+
+A file the configure step reads (`CMakeLists.txt`, a `.cmake` file, `cpmfile.json`) whose comments or layout alone
+changed reaches nothing. Any other change to one reaches the tests that are new, or whose command line, build
+inputs or configure-written files differ from a tree configured from the merge base, as `suite-set.py` compares
+them. The script makes that tree itself in `DIR/affected-base` (a detached worktree and a configure-only build
+with DIR's cache keys; a key declared in a changed file takes the base's own default, said with both values),
+says where and how long it took, and keeps it for the next run; `--base-build` names one instead. A changed file
+that no test reads, and that the configure step does not read, is said with the tests that run its folder's
+targets in another configuration (a generator's `*_regen` tests, under `-DXSPE_REGEN=ON`).
+
+The output is the `ctest -R '^(...)$'` command, then each test with the changed files that reach it, how many
+tests reach none, and each changed file that reaches no test, with why. `ci_affected_tests` runs it on a
+throwaway project: a git repository with three tests and ranges of one and two commits, and its refusals.
 
 ## The documentation's check
 

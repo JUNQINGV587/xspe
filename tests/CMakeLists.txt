@@ -862,6 +862,15 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME claude_guard COMMAND sh ${PROJECT_SOURCE_DIR}/.claude/hooks/test-guard.sh)
     # the CI's choice of machines and heavy tests for a change (tools/ci/suite-set.py), on fixed trees
     add_test(NAME ci_suite_set COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/test-suite-set.py)
+    # the tests a commit range reaches in a configured tree (tools/ci/affected-tests.py), on a throwaway project
+    # configured with this build's CMake, and its Ninja where the build has one
+    if(CMAKE_GENERATOR MATCHES "Ninja")
+        set(xspe_ci_ninja ${CMAKE_MAKE_PROGRAM})
+    else()
+        set(xspe_ci_ninja)
+    endif()
+    add_test(NAME ci_affected_tests COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/test-affected-tests.py
+        ${CMAKE_COMMAND} ${xspe_ci_ninja})
     # the documentation held to the checkout (tools/ci/check-docs.py): each option and setting the binary's
     # declarations have is in docs/run.md and back, the modes, links, indexes; then the check itself on small
     # trees; then the build's own binary, each option and setting its --help lists

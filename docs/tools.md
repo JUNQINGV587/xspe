@@ -106,7 +106,7 @@ project").
 
 | Tool | What it does | Document |
 |---|---|---|
-| `tools/ci` | `check-docs.py` holds the documentation to the checkout; `suite-set.py` chooses the tests a change needs in continuous integration; each has its own test beside it | [tests.md](tests.md), "The documentation's check" and "Continuous integration" |
+| `tools/ci` | `check-docs.py` holds the documentation to the checkout; `suite-set.py` chooses the tests a change needs in continuous integration; `affected-tests.py` names the tests of a configured tree that a commit range reaches; each has its own test beside it | [tests.md](tests.md), "The documentation's check", "Continuous integration" and "The tests a change reaches" |
 
 ## The projects beside xspe
 

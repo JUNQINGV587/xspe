@@ -1,0 +1,794 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""affected-tests.py: the tests of a build tree a commit range reaches (docs/tests.md, "The tests a change reaches").
+
+  affected-tests.py --build DIR [--base-build DIR] RANGE
+
+RANGE is A..B or A...B (what B changed since the merge base of A and B), or B alone (since its merge base with
+origin/main). DIR is a tree configured from B: its source's HEAD is B, configured after B's last change to a
+file the configure step reads (ninja -t query build.ninja).
+
+A test reaches a changed file when it reads it:
+- a file or folder its command line names (a -D value's list too, and its ENVIRONMENT and WORKING_DIRECTORY):
+  its golden file, its Lisp files (ctil loads only the files it is given), a cmake -P script and what that
+  script includes or names under the source tree; a script that hands the source tree on whole (-S ${SRC},
+  -DXSPE_SRC=${SRC}) reads all of it;
+- for a file the build makes (ctil, the kit, the tiles and plans): what ninja reads to make it (ninja -t
+  inputs), the headers each object of it was compiled with (ninja -t deps, once the tree is built) and the
+  source files its compile definitions name (ctil's prelude.lisp and clsyms.lisp);
+- what the setup tests of a fixture it requires read.
+A changed file the configure step reads (CMakeLists.txt, a .cmake file, cpmfile.json): a change to its comments
+or layout alone reaches nothing; any other reaches the tests that are new, or whose command line, build inputs
+or configure-written files differ from a tree configured from the merge base (suite-set.py's comparison). That
+tree is made by this script in DIR/affected-base (a detached worktree and a configure-only build, with DIR's
+cache keys) and kept for the next run; --base-build names one instead. A changed file no test reads and the
+configure step does not read is said, with the tests that run its folder's targets in another configuration
+(a generator's regen tests under XSPE_REGEN=ON).
+
+Prints the ctest command, each test with the changed files that reach it, how many tests reach none, and each
+changed file that reaches no test, with why. Exit 0; 1 when git, cmake, ctest or ninja fails (its words); 2 on
+an argument refused (named, with the value given and the one in effect)."""
+import argparse, hashlib, importlib.util, json, os, re, subprocess, sys, time
+
+sys.dont_write_bytecode = True  # the source tree stays as it is
+_spec = importlib.util.spec_from_file_location(
+    'suite_set', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'suite-set.py'))
+ss = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(ss)
+
+# -D values that name an output, the build tree or a mode, not something the test reads
+NOT_INPUTS = {'OUT', 'BIN', 'ACCEPT', 'MODE', 'PREFIX', 'NAME', 'GOT'}
+# commands of a -P script whose arguments are text, not files it reads
+TEXT_COMMANDS = {'message', 'string'}
+# the cache keys of the build itself a base tree takes from DIR (the rest of CMAKE_* is CMake's own)
+CMAKE_KEYS = {'CMAKE_C_COMPILER', 'CMAKE_BUILD_TYPE', 'CMAKE_C_FLAGS', 'CMAKE_MAKE_PROGRAM'}
+BASE_DIR = 'affected-base'
+
+
+class Refused(Exception):
+    """an argument refused: exit 2"""
+
+
+class Failed(Exception):
+    """git, cmake, ctest or ninja failed: exit 1"""
+
+
+def run(cmd, cwd=None, env=None):
+    r = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True)
+    if r.returncode != 0:
+        raise Failed('%s failed (%d): %s' % (' '.join(cmd), r.returncode, (r.stderr or r.stdout).strip()[-600:]))
+    return r.stdout
+
+
+def cache_entries(build):
+    """CMakeCache.txt's entries: name -> (type, value)"""
+    out = {}
+    for line in open(os.path.join(build, 'CMakeCache.txt'), encoding='utf-8', errors='replace'):
+        m = re.match(r'^([^#/][^:=]*):([A-Z_]+)=(.*)$', line.rstrip('\n'))
+        if m:
+            out[m.group(1)] = (m.group(2), m.group(3))
+    return out
+
+
+# --- CMake's language, as far as this script needs it: tokens, commands, variables
+
+_BRACKET = re.compile(r'\[(=*)\[')
+
+
+def cmake_tokens(text):
+    """TEXT's tokens with (line, token): the comments and the space between tokens left out (cmake-language(7)):
+    a quoted or bracket argument whole, an unquoted one, a parenthesis"""
+    toks, i, n, line = [], 0, len(text), 1
+    while i < n:
+        c = text[i]
+        if c == '\n':
+            line += 1
+            i += 1
+            continue
+        if c.isspace():
+            i += 1
+            continue
+        if c == '#':
+            m = _BRACKET.match(text, i + 1)
+            if m:
+                end = text.find(']' + m.group(1) + ']', m.end())
+                j = n if end < 0 else end + len(m.group(1)) + 2
+            else:
+                j = text.find('\n', i)
+                j = n if j < 0 else j
+            line += text.count('\n', i, j)
+            i = j
+            continue
+        start = i
+        if c in '()':
+            j = i + 1
+        elif c == '"':
+            j = i + 1
+            while j < n and text[j] != '"':
+                j += 2 if text[j] == '\\' else 1
+            j += 1
+        else:
+            m = _BRACKET.match(text, i)
+            if m:
+                end = text.find(']' + m.group(1) + ']', m.end())
+                j = n if end < 0 else end + len(m.group(1)) + 2
+            else:
+                j = i
+                while j < n and not text[j].isspace() and text[j] not in '()#"':
+                    j += 2 if text[j] == '\\' else 1
+        toks.append((line, text[start:j]))
+        line += text.count('\n', start, j)
+        i = j
+    return toks
+
+
+def cmake_commands(text):
+    """TEXT's command invocations: (name in lower case, line, argument tokens, the enclosing if() conditions)"""
+    toks = cmake_tokens(text)
+    cmds, conds, i = [], [], 0
+    while i < len(toks):
+        line, name = toks[i]
+        if i + 1 < len(toks) and toks[i + 1][1] == '(' and re.match(r'^[A-Za-z_][A-Za-z0-9_]*$', name):
+            depth, j, args = 1, i + 2, []
+            while j < len(toks) and depth:
+                t = toks[j][1]
+                depth += (t == '(') - (t == ')')
+                if depth:
+                    args.append(t)
+                j += 1
+            lname = name.lower()
+            cmds.append((lname, line, args, list(conds)))
+            if lname == 'if':
+                conds.append(' '.join(args))
+            elif lname == 'endif' and conds:
+                conds.pop()
+            i = j
+        else:
+            i += 1
+    return cmds
+
+
+def unquote(tok):
+    if tok.startswith('"') and tok.endswith('"') and len(tok) >= 2:
+        return tok[1:-1]
+    m = _BRACKET.match(tok)
+    if m:
+        return tok[m.end():len(tok) - len(m.group(1)) - 2]
+    return tok
+
+
+def code_of(text):
+    """what CMake runs of TEXT: its tokens, comments and layout aside"""
+    return [t for _, t in cmake_tokens(text)]
+
+
+def cache_keys_declared(text):
+    """the cache variables TEXT declares (option(K ...), set(K ... CACHE ...))"""
+    keys = set()
+    for name, _, args, _ in cmake_commands(text):
+        if name == 'option' and args:
+            keys.add(unquote(args[0]))
+        elif name == 'set' and 'CACHE' in args[1:]:
+            keys.add(unquote(args[0]))
+    return keys
+
+
+# --- the trees
+
+class Reads:
+    """what each test of one configured build tree reads: per test its command line ($S and $B for the trees),
+    the source files and folders it reads, and the configure-written files it reads (their text)"""
+
+    def __init__(self, build):
+        self.build = os.path.realpath(build)
+        if not os.path.isfile(os.path.join(self.build, 'CMakeCache.txt')):
+            raise Refused('%s is not a configured build tree: it has no CMakeCache.txt' % build)
+        self.cache = cache_entries(self.build)
+        home = self.cache.get('CMAKE_HOME_DIRECTORY')
+        if not home:
+            raise Refused('%s has no CMAKE_HOME_DIRECTORY in its CMakeCache.txt' % build)
+        self.src = os.path.realpath(home[1])
+        gen = self.cache.get('CMAKE_GENERATOR', ('', ''))[1]
+        if 'Ninja' not in gen:
+            raise Refused('%s was generated for %s: this script reads ninja\'s graph (cmake -G Ninja)'
+                          % (build, gen or 'no generator'))
+        self.ninja_exe = self.cache.get('CMAKE_MAKE_PROGRAM', ('', 'ninja'))[1]
+        self.ctest_exe = self.cache.get('CMAKE_CTEST_COMMAND', ('', 'ctest'))[1]
+        self.tree = ss.Tree.__new__(ss.Tree)  # suite-set.py's path helpers on these two roots
+        self.tree.build, self.tree.src = self.build, self.src
+        self.tests = None
+
+    def ninja(self, *args):
+        # -n: a tool run keeps the logs of a build that may be running in the tree as they are
+        return run([self.ninja_exe, '-n', '-C', self.build] + list(args))
+
+    def configured(self):
+        """is the tree's configure step as new as the files it read (ninja's own answer, nothing run)"""
+        return 'no work to do' in self.ninja('build.ninja')
+
+    def configure_inputs(self):
+        """the files the configure step read, as source paths, and the newest one's (mtime, path)"""
+        got, newest = set(), (0, None)
+        for line in self.ninja('-t', 'query', 'build.ninja').splitlines():
+            p = line.strip().lstrip('|').strip()
+            if p.startswith('/'):
+                r = self.tree.rel(p)
+                if r is not None:
+                    got.add(r)
+                    if os.path.exists(p):
+                        newest = max(newest, (os.path.getmtime(p), r))
+        return got, newest
+
+    def load(self):
+        """read every test's command and what it reads"""
+        self.configure, _ = self.configure_inputs()
+        self._parse_ninja()
+        j = json.loads(run([self.ctest_exe, '--test-dir', self.build, '--show-only=json-v1']))
+        self._built = {}
+        tests, written = {}, None
+        for t in j['tests']:
+            props = {p['name']: p['value'] for p in t.get('properties', [])}
+            cmd = t.get('command')
+            if not cmd:
+                # ctest leaves out the command of a test whose program is not built yet (ctil, a C test)
+                written = self._ctest_files() if written is None else written
+                cmd = written.get(t['name'], [])
+            r = {'argv': [self.tree.norm(a) for a in cmd], 'files': set(), 'prefixes': set(), 'written': {},
+                 'hfiles': set(), 'hprefixes': set(), 'unbuilt': set(), 'whole': [],
+                 'setup': props.get('FIXTURES_SETUP') or [], 'requires': props.get('FIXTURES_REQUIRED') or [],
+                 'disabled': bool(props.get('DISABLED'))}
+            dvars = {}
+            # a -P script names what it reads under a folder it is given (_script): the folder is not all read
+            script = cmd[cmd.index('-P') + 1] if (cmd and os.path.basename(cmd[0]).startswith('cmake')
+                                                  and '-P' in cmd[:-1]) else None
+            for i, a in enumerate(cmd):
+                key, vals = None, [a]
+                if a.startswith('-D') and '=' in a:
+                    key, v = a[2:].split('=', 1)
+                    key = key.split(':', 1)[0]
+                    vals = v.split(';')
+                    dvars[key] = v
+                elif i > 0 and a.startswith('-') and '=' in a:
+                    vals = a.split('=', 1)[1].split(';')
+                if key in NOT_INPUTS:
+                    continue
+                for v in vals:
+                    if not (script and key and os.path.isdir(v)):
+                        self._arg(v, r, root_ok=False)
+            if script:
+                self._script(script, dvars, r, set())
+            for e in props.get('ENVIRONMENT') or []:
+                if '=' in e:
+                    for v in re.split(r'[:;]', e.split('=', 1)[1]):
+                        self._arg(v, r, root_ok=False)
+            wd = props.get('WORKING_DIRECTORY')
+            if wd:
+                self._arg(wd, r, root_ok=False)
+            # a script run by its interpreter reads what it opens, which its command line does not say
+            if cmd and re.match(r'^(python[0-9.]*|sh|bash|dash|perl)$', os.path.basename(cmd[0])):
+                own = [self.tree.rel(a) for a in cmd[1:] if a.startswith('/') and os.path.isfile(a)]
+                own = [x for x in own if x is not None]
+                if own:
+                    r['whole'].append('%s runs in its interpreter and reads what it opens' % own[0])
+                    r['prefixes'].add('')
+            r['own'] = {'files': r['files'] | r['hfiles'], 'prefixes': r['prefixes'] | r['hprefixes']}
+            tests[t['name']] = r
+        # a fixture's setup tests write what the tests that require it read: those read what the setups read
+        changed = True
+        while changed:
+            changed = False
+            for r in tests.values():
+                for f in r['requires']:
+                    for s in tests.values():
+                        if f in s['setup'] and s is not r:
+                            before = sum(len(r[k]) for k in ('files', 'prefixes', 'written', 'hfiles', 'hprefixes'))
+                            for k in ('files', 'prefixes', 'hfiles', 'hprefixes', 'unbuilt'):
+                                r[k] |= s[k]
+                            r['written'].update(s['written'])
+                            changed |= before != sum(len(r[k]) for k in ('files', 'prefixes', 'written', 'hfiles',
+                                                                          'hprefixes'))
+        self.tests = tests
+        return self
+
+    def _ctest_files(self):
+        """each test's command as the CTestTestfile.cmake files of the tree write it: name -> argv"""
+        out = {}
+        for root, dirs, files in os.walk(self.build):
+            dirs[:] = [d for d in dirs if d != BASE_DIR and not d.startswith('.')]
+            if 'CTestTestfile.cmake' not in files:
+                continue
+            text = open(os.path.join(root, 'CTestTestfile.cmake'), encoding='utf-8', errors='replace').read()
+            for name, _, args, _ in cmake_commands(text):
+                if name == 'add_test' and len(args) >= 2:
+                    out.setdefault(unquote(args[0]), [re.sub(r'\\([\\"$])', r'\1', unquote(x)) for x in args[1:]])
+        return out
+
+    # what one value of a command line reads
+    def _arg(self, v, r, root_ok):
+        for pre in ('-I', '-L'):
+            if v.startswith(pre + '/'):
+                v = v[len(pre):]
+        if not v.startswith('/'):
+            return
+        p = os.path.normpath(v)
+        if self.tree.inbuild(p):
+            if p == self.build or os.path.isdir(p):
+                return
+            self._built_reads(p, r)
+            return
+        rel = self.tree.rel(p)
+        if rel is None:
+            return
+        if rel == '.':
+            # the source root itself: a script decides what it reads of it (_script); elsewhere all of it
+            if root_ok:
+                r['prefixes'].add('')
+            return
+        if os.path.isdir(p):
+            r['prefixes'].add(rel.rstrip('/') + '/')
+        else:
+            r['files'].add(rel)
+
+    @staticmethod
+    def _ninja_paths(text):
+        """the paths of a build line's part, ninja's escapes ($ , $:, $$) undone"""
+        return [re.sub(r'\$(.)', r'\1', o) for o in re.split(r'(?<!\$) +', text.strip()) if o]
+
+    def _parse_ninja(self):
+        """build.ninja's outputs; for each object, the source files its compile definitions name and the folders
+        it may take headers from (its sources' and its INCLUDES' under the source tree); the headers each object
+        was compiled with (ninja -t deps), where the tree has been built"""
+        self.outputs, self.defines, self.objdirs = set(), {}, {}
+        out = None
+        for line in open(os.path.join(self.build, 'build.ninja'), encoding='utf-8', errors='replace'):
+            m = re.match(r'^build ((?:[^:$]|\$.)*):', line)
+            if m:
+                outs = [o for o in self._ninja_paths(m.group(1)) if o != '|']
+                self.outputs.update(outs)
+                out = outs[0] if outs else None
+                rest = self._ninja_paths(line[m.end():])
+                if out and rest and '_COMPILER__' in rest[0]:
+                    explicit = []
+                    for t in rest[1:]:
+                        if t in ('|', '||'):
+                            break
+                        explicit.append(t)
+                    self.objdirs[out] = {os.path.dirname(x) for x in map(self.tree.rel, explicit) if x is not None}
+            elif out and line.startswith('  DEFINES = '):
+                self.defines[out] = {self.tree.rel(p) for p in re.findall(r'(/[^\s"\\]+)', line)} - {None}
+            elif out in self.objdirs and line.startswith('  INCLUDES = '):
+                for d in re.findall(r'-I(/\S+)', line):
+                    rel = self.tree.rel(d)
+                    if rel is not None:
+                        self.objdirs[out].add(rel)
+            elif not line.startswith('  '):
+                out = None
+        self.deps = {}
+        cur = None
+        for line in self.ninja('-t', 'deps').splitlines():
+            if line and not line.startswith(' '):
+                cur = line.split(':', 1)[0]
+                self.deps[cur] = set()
+            elif cur and line.strip():
+                rel = self.tree.rel(line.strip())
+                if rel is not None:
+                    self.deps[cur].add(rel)
+
+    def _built_reads(self, path, r):
+        """what reading the build-tree file PATH reads: ninja's inputs to make it, the source files its objects'
+        compile definitions name, and its objects' headers (from the deps log, or for an object not built yet
+        its header folders, kept apart: a configure-only tree has no deps log to compare); a file the build does
+        not make is the configure step's (its text kept)"""
+        relb = os.path.relpath(path, self.build)
+        if relb not in self._built:
+            got = {'files': set(), 'written': {}, 'hfiles': set(), 'hprefixes': set(), 'unbuilt': set()}
+            if relb in self.outputs:
+                for line in self.ninja('-t', 'inputs', relb).splitlines():
+                    line = line.strip()
+                    if not line:
+                        continue
+                    if line.startswith('/'):
+                        rel = self.tree.rel(line)
+                        if rel is not None:
+                            got['files'].add(rel)
+                            continue
+                        if not self.tree.inbuild(line):
+                            continue
+                        line = os.path.relpath(line, self.build)
+                    if line in self.outputs:
+                        got['files'] |= self.defines.get(line, set())
+                        if line in self.deps:
+                            got['hfiles'] |= self.deps[line]
+                        elif line in self.objdirs:
+                            got['unbuilt'].add(line)
+                            got['hprefixes'] |= {d + '/' if d else '' for d in self.objdirs[line]}
+                    elif os.path.isfile(os.path.join(self.build, line)):
+                        got['written']['$B/' + line] = self.tree._digest(os.path.join(self.build, line))
+            elif os.path.isfile(path):
+                got['written']['$B/' + relb] = self.tree._digest(path)
+            self._built[relb] = got
+        got = self._built[relb]
+        r['files'] |= got['files']
+        r['written'].update(got['written'])
+        for k in ('hfiles', 'hprefixes', 'unbuilt'):
+            r[k] |= got[k]
+
+    def _script(self, script, dvars, r, seen):
+        """a cmake -P script: itself, what it includes, the source files and folders it names through a
+        variable that holds a source path; one that hands the source root itself on reads the whole tree"""
+        p = os.path.normpath(script)
+        rel = self.tree.rel(p)
+        if rel is None or p in seen or not os.path.isfile(p):
+            return
+        seen.add(p)
+        r['files'].add(rel)
+        vars_ = dict(dvars)
+        vars_['CMAKE_CURRENT_LIST_DIR'] = os.path.dirname(p)
+        vars_['CMAKE_CURRENT_LIST_FILE'] = p
+        for name, line, args, _ in cmake_commands(open(p, encoding='utf-8', errors='replace').read()):
+            if name == 'set' and len(args) >= 2 and re.match(r'^\w+$', args[0]) and 'CACHE' not in args:
+                v = ';'.join(unquote(a) for a in args[1:] if a != 'PARENT_SCOPE')
+                v = self._subst(v, vars_)
+                if v is not None:
+                    vars_[args[0]] = v
+            if name == 'include' and args:
+                v = self._subst(unquote(args[0]), vars_)
+                if v is None:
+                    r['whole'].append('%s:%d includes %s, which this script cannot resolve' % (rel, line, args[0]))
+                    r['prefixes'].add('')
+                elif v.startswith('/'):
+                    self._script(v, dvars, r, seen)
+                continue
+            if name in TEXT_COMMANDS:
+                continue
+            for a in args:
+                for m in re.finditer(r'\$\{(\w+)\}((?:/[A-Za-z0-9_.+\-/]*)?)', unquote(a)):
+                    val = vars_.get(m.group(1))
+                    if val is None:
+                        continue
+                    for item in val.split(';'):
+                        if not item.startswith('/') or self.tree.rel(item) is None:
+                            continue
+                        if not m.group(2) and os.path.normpath(item) == self.src:
+                            r['whole'].append('%s:%d hands on the source tree (%s)' % (rel, line, m.group(0)))
+                            r['prefixes'].add('')
+                            continue
+                        q = os.path.normpath(item + m.group(2))
+                        tail = a[a.index(m.group(0)) + len(m.group(0)):] if m.group(0) in a else ''
+                        if tail[:1] in ('*', '?', '['):
+                            q = os.path.dirname(q) if not os.path.isdir(q) else q
+                        if os.path.isfile(q) and q.endswith('.cmake'):
+                            self._script(q, dvars, r, seen)
+                        else:
+                            self._arg(q, r, root_ok=True)
+
+    @staticmethod
+    def _subst(text, vars_):
+        """TEXT with its ${V} from VARS_, or None where one is not known"""
+        miss = []
+
+        def sub(m):
+            if m.group(1) in vars_:
+                return vars_[m.group(1)]
+            miss.append(m.group(1))
+            return ''
+        out = re.sub(r'\$\{(\w+)\}', sub, text)
+        return None if miss else out
+
+
+HEADER = re.compile(r'\.(h|hh|hpp|inc|def)$')
+
+
+def hits(path, r, whole=True):
+    """does R (a test's reads) read PATH: one of its files or headers, a file under one of its folders, or a header
+    under one of the header folders of an object not built yet; with WHOLE false, not through the whole tree"""
+    if path in r['files'] or path in r.get('hfiles', ()):
+        return True
+    if any(path.startswith(p) for p in r['prefixes'] if p or whole):
+        return True
+    return bool(HEADER.search(path)) and any(path.startswith(p) for p in r.get('hprefixes', ()) if p or whole)
+
+
+# --- git
+
+class Range:
+    def __init__(self, src, spec):
+        self.src, self.spec = src, spec
+        if '...' in spec:
+            a, b = spec.split('...', 1)
+        elif '..' in spec:
+            a, b = spec.split('..', 1)
+        else:
+            a, b = 'origin/main', spec
+        if not a or not b:
+            raise Refused('RANGE %s needs a revision on each side (A..B, A...B, or B alone against origin/main)'
+                          % spec)
+        self.a, self.b = self._commit(a), self._commit(b)
+        self.a_name, self.b_name = a, b
+        r = subprocess.run(['git', '-C', src, 'merge-base', self.a, self.b], capture_output=True, text=True)
+        if r.returncode != 0:
+            raise Refused('%s and %s have no merge base in %s' % (a, b, src))
+        self.base = r.stdout.strip()
+        self.changes = []  # (status, path)
+        out = run(['git', '-C', src, 'diff', '--name-status', '--no-renames', '-z', self.base, self.b])
+        parts = out.split('\0')
+        for i in range(0, len(parts) - 1, 2):
+            self.changes.append((parts[i][:1], parts[i + 1]))
+
+    def _commit(self, rev):
+        r = subprocess.run(['git', '-C', self.src, 'rev-parse', '--verify', '--quiet', rev + '^{commit}'],
+                           capture_output=True, text=True)
+        if r.returncode != 0:
+            raise Refused('%s is not a commit of %s' % (rev, self.src))
+        return r.stdout.strip()
+
+    def text(self, rev, path):
+        r = subprocess.run(['git', '-C', self.src, 'show', '%s:%s' % (rev, path)], capture_output=True)
+        return r.stdout.decode('utf-8', 'replace') if r.returncode == 0 else ''
+
+
+# --- the base tree
+
+def base_keys(head, declared):
+    """-D arguments for a base tree from HEAD's cache: the user's keys and the build's, paths moved to the base's
+    trees later; the keys DECLARED in a changed configure file stay out (the base takes its own default)"""
+    keys, left = {}, []
+    for k, (typ, val) in sorted(head.cache.items()):
+        if typ in ('INTERNAL', 'STATIC'):
+            continue
+        if k.startswith('CMAKE_') and k not in CMAKE_KEYS:
+            continue
+        if k in declared:
+            left.append(k)
+            continue
+        keys[k] = (typ, val)
+    return keys, left
+
+
+def make_base(head, rng, declared):
+    """the merge base's configure-only tree in HEAD's build tree (BASE_DIR), made or brought to the merge base;
+    returns its Reads and what was done"""
+    top = os.path.join(head.build, BASE_DIR)
+    src, build = os.path.join(top, 'src'), os.path.join(top, 'build')
+    keys, left = base_keys(head, declared)
+    t0 = time.time()
+    if os.path.isdir(src):
+        if not os.path.exists(os.path.join(src, '.git')):
+            raise Refused('%s is not a worktree of %s: move it aside' % (src, head.src))
+        dirty = run(['git', '-C', src, 'status', '--porcelain', '--untracked-files=no']).split('\n')
+        dirty = [d for d in dirty if d.strip()]
+        if dirty:
+            raise Refused('%s, the base tree this script keeps, has changes of its own (%s): move it aside'
+                          % (src, ' '.join(d[3:] for d in dirty[:4])))
+        if run(['git', '-C', src, 'rev-parse', 'HEAD']).strip() != rng.base:
+            run(['git', '-C', src, 'checkout', '-q', '--detach', rng.base])
+    else:
+        os.makedirs(top, exist_ok=True)
+        run(['git', '-C', head.src, 'worktree', 'add', '-q', '--detach', src, rng.base])
+    src_r, build_r = os.path.realpath(src), os.path.realpath(build)
+    args = []
+    for k, (typ, val) in keys.items():
+        val = val.replace(head.build, build_r).replace(head.src, src_r)
+        # a key given on the command line and never declared has no type of its own
+        args.append('-D%s=%s' % (k, val) if typ == 'UNINITIALIZED' else '-D%s:%s=%s' % (k, typ, val))
+    key = hashlib.sha256(('\n'.join([rng.base] + args)).encode()).hexdigest()
+    stamp = os.path.join(build, 'affected-base.key')
+    fresh = not (os.path.isfile(stamp) and open(stamp).read().strip() == key)
+    if not fresh:
+        fresh = not Reads(build).configured()
+    if fresh:
+        gen = head.cache.get('CMAKE_GENERATOR', ('', 'Ninja'))[1]
+        cmake = head.cache.get('CMAKE_COMMAND', ('', 'cmake'))[1]
+        env = dict(os.environ, GIT_TERMINAL_PROMPT='0')
+        if os.path.isfile(stamp):
+            os.remove(stamp)
+        run([cmake, '--fresh', '-S', src, '-B', build, '-G', gen] + args, env=env)
+        with open(stamp, 'w') as f:
+            f.write(key + '\n')
+    what = '%s in %s (%.0f s)' % ('configured' if fresh else 'reused, already at the merge base', build_r,
+                                 time.time() - t0)
+    return Reads(build).load(), what, left
+
+
+def compare(head, base):
+    """the tests a configure change reaches: test -> why; and the tests it removed"""
+    out = {}
+    for n, h in head.tests.items():
+        b = base.tests.get(n)
+        if b is None:
+            out[n] = 'new'
+        elif h['argv'] != b['argv']:
+            out[n] = 'its command line changed'
+        elif h['files'] != b['files'] or h['prefixes'] != b['prefixes']:
+            more = sorted((h['files'] - b['files']) | (h['prefixes'] - b['prefixes']))
+            less = sorted((b['files'] - h['files']) | (b['prefixes'] - h['prefixes']))
+            out[n] = 'what it reads changed (%s)' % ', '.join(['+' + x for x in more[:3]] + ['-' + x for x in less[:3]])
+        elif h['written'] != b['written']:
+            keys = set(h['written']) | set(b['written'])
+            moved = sorted(k for k in keys if h['written'].get(k) != b['written'].get(k))
+            out[n] = 'a file the configure step writes for it changed (%s)' % ', '.join(moved[:3])
+    return out, sorted(set(base.tests) - set(head.tests))
+
+
+# --- a file nothing reads: the tests other configurations register for its folder
+
+def other_configurations(src, path):
+    """for a changed file of a folder that builds a target (tools/<x>/): the tests registered for that target
+    in another configuration, as [(name or file:line, condition)]"""
+    parts = path.split('/')
+    if len(parts) < 3 or parts[0] != 'tools':
+        return []
+    folder = os.path.join(src, parts[0], parts[1])
+    targets = set()
+    lists = os.path.join(folder, 'CMakeLists.txt')
+    if os.path.isfile(lists):
+        for name, _, args, _ in cmake_commands(open(lists, encoding='utf-8', errors='replace').read()):
+            if name == 'add_executable' and args:
+                targets.add(unquote(args[0]))
+    targets.add(parts[1])
+    found = []
+    pat = re.compile(r'TARGET_FILE:(%s)>|\bTARGET\s+(%s)\b' % ('|'.join(map(re.escape, targets)),
+                                                                '|'.join(map(re.escape, targets))))
+    for root, dirs, files in os.walk(src):
+        dirs[:] = sorted(d for d in dirs if not d.startswith('.') and d != BASE_DIR)
+        for f in sorted(files):
+            if not (f.endswith('.cmake') or f == 'CMakeLists.txt'):
+                continue
+            fp = os.path.join(root, f)
+            for name, line, args, conds in cmake_commands(open(fp, encoding='utf-8', errors='replace').read()):
+                if name != 'add_test':
+                    continue
+                joined = ' '.join(args)
+                if not (pat.search(joined) or any(pat.search(c) for c in conds)):
+                    continue
+                tname = unquote(args[1]) if len(args) > 1 and args[0] == 'NAME' else ''
+                if not tname or '${' in tname:
+                    tname = '%s:%d' % (os.path.relpath(fp, src), line)
+                found.append((tname, ' and '.join('if(%s)' % c for c in conds) or 'no condition'))
+    return found
+
+
+# --- the answer
+
+def ctest_regex(names):
+    return '^(' + '|'.join(re.sub(r'([.+*?\[\]()|^$\\])', r'\\\1', n) for n in names) + ')$'
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(prog='affected-tests.py', description=__doc__.splitlines()[0],
+                                 formatter_class=argparse.RawDescriptionHelpFormatter,
+                                 epilog='\n'.join(__doc__.splitlines()[2:]))
+    ap.add_argument('--build', required=True, help='a build tree configured from the end of RANGE')
+    ap.add_argument('--base-build', help='a tree configured from the merge base (default: made in BUILD/%s when '
+                                         'the range changes a file the configure step reads)' % BASE_DIR)
+    ap.add_argument('range', metavar='RANGE', help='A..B, A...B, or B (against origin/main)')
+    a = ap.parse_args(argv)
+    try:
+        return answer(a)
+    except Refused as e:
+        print('affected-tests.py: %s' % e, file=sys.stderr)
+        return 2
+    except Failed as e:
+        print('affected-tests.py: %s' % e, file=sys.stderr)
+        return 1
+
+
+def answer(a):
+    head = Reads(a.build)
+    rng = Range(head.src, a.range)
+    at = run(['git', '-C', head.src, 'rev-parse', 'HEAD']).strip()
+    if at != rng.b:
+        raise Refused('%s is configured from %s, whose HEAD is %s; the range ends at %s (%s): configure a tree of '
+                      'it, or give the range that ends at %s' % (a.build, head.src, at[:12], rng.b[:12], rng.b_name,
+                                                                 at[:12]))
+    configure, newest = head.configure_inputs()
+    if not head.configured():
+        raise Refused('%s needs its configure step again (ninja would re-run CMake; the newest file it read is %s, '
+                      'from %s): run cmake on it first' % (a.build, newest[1],
+                                                            time.strftime('%H:%M:%S', time.localtime(newest[0]))))
+    head.load()
+    names = sorted(head.tests)
+    reach = {n: [] for n in names}  # test -> [changed files it reads]
+    cfgwhy = {}  # test -> why the configure step's change reaches it
+    notes, unread, comments = [], [], []
+    cfg_changed, declared = [], set()
+    for st, path in rng.changes:
+        is_cfg = path in configure or (st == 'D' and (path.endswith('.cmake') or path.endswith('CMakeLists.txt')))
+        if is_cfg:
+            old, new = rng.text(rng.base, path), rng.text(rng.b, path)
+            if code_of(old) == code_of(new):
+                comments.append(path)
+                continue
+            cfg_changed.append(path)
+            declared |= cache_keys_declared(old) | cache_keys_declared(new)
+        hit = broad = False
+        for n in names:
+            r = head.tests[n]
+            if hits(path, r):
+                via = '' if hits(path, r['own']) else ' (through fixture %s)' % ', '.join(r['requires'])
+                reach[n].append(path + via)
+                if hits(path, r, whole=False):
+                    hit = True
+                else:
+                    broad = True
+        if not hit and not is_cfg:
+            unread.append((st, path, broad))
+    removed, base_note = [], None
+    if cfg_changed:
+        if a.base_build:
+            base = Reads(a.base_build).load()
+            bat = run(['git', '-C', base.src, 'rev-parse', 'HEAD']).strip()
+            base_note = 'given, %s, its source at %s%s' % (base.build, bat[:12], '' if bat == rng.base else
+                                                         ' (the merge base is %s: what main changed between them '
+                                                         'counts too)' % rng.base[:12])
+            left = []
+        else:
+            base, base_note, left = make_base(head, rng, declared)
+        for k in left:
+            bv, hv = base.cache.get(k, ('', None))[1], head.cache.get(k, ('', None))[1]
+            if bv != hv:
+                notes.append('%s is %s in the tree and %s in the base tree, which takes its own default (the range '
+                             'changes a file that declares it): the tests that differ by it count'
+                             % (k, hv, bv if bv is not None else 'not set'))
+        moved, removed = compare(head, base)
+        for n, why in moved.items():
+            cfgwhy[n] = 'the configure step (%s): %s' % (', '.join(cfg_changed[:3]) +
+                                                          (' ...' if len(cfg_changed) > 3 else ''), why)
+    hit = [n for n in names if (reach[n] or n in cfgwhy) and not head.tests[n]['disabled']]
+    disabled = [n for n in names if (reach[n] or n in cfgwhy) and head.tests[n]['disabled']]
+    print('affected-tests: %s, %d file(s) changed since the merge base %s; %s, %d tests'
+          % (a.range, len(rng.changes), rng.base[:12], head.build, len(names)))
+    if hit:
+        print("ctest --test-dir %s -R '%s'" % (head.build, ctest_regex(hit)))
+    for n in hit + disabled:
+        why = []
+        if cfgwhy.get(n):
+            why.append(cfgwhy[n])
+        files = reach[n]
+        if head.tests[n]['whole'] and files:
+            why.append('every changed file (it reads the whole source tree: %s)' % head.tests[n]['whole'][0])
+        elif files:
+            why.append(', '.join(files[:3]) + (' +%d more' % (len(files) - 3) if len(files) > 3 else ''))
+        line = '%s: %s' % (n, '; '.join(why))
+        if n in disabled:
+            print('disabled, not run: ' + line)
+        else:
+            print('  ' + line)
+    print('reached: %d of %d tests; %d reach none of the changed files'
+          % (len(hit), len(names), len(names) - len(hit) - len(disabled)))
+    if cfg_changed:
+        print('configure: %s changed; base tree %s' % (', '.join(cfg_changed), base_note))
+    if removed:
+        print('removed by the range: %s' % ', '.join(removed))
+    if comments:
+        print('comments only: %s (what CMake runs of it is the merge base\'s: no test)' % ', '.join(comments))
+    unbuilt = set()
+    for n in names:
+        unbuilt |= head.tests[n]['unbuilt']
+    wholes = [n for n in names if head.tests[n]['whole']]
+    for st, path, broad in unread:
+        others = other_configurations(head.src, path)
+        if broad:
+            why = 'no other test of this tree reads it'
+        elif st == 'D':
+            why = 'deleted; no test of this tree read it'
+        else:
+            why = 'no test of this tree reads it'
+        if others:
+            regen = any('XSPE_REGEN' in c for _, c in others)
+            why += '; %s: %s' % ('XSPE_REGEN=ON runs the regen' if regen else 'another configuration runs it',
+                                 ', '.join('%s (under %s)' % o for o in others[:6]) + (' ...' if len(others) > 6 else ''))
+        else:
+            why += ', nor its configure step'
+            if HEADER.search(path) and unbuilt:
+                why += (' (%d objects of the tests\' inputs have no header list yet: build the tree, then run this '
+                        'again)' % len(unbuilt))
+        print('%s: %s: %s' % ('read only by the %d tests that read the whole tree' % len(wholes) if broad
+                              else 'not reached', path, why))
+    for n in notes:
+        print('note: %s' % n)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

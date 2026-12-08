@@ -85,6 +85,7 @@ OTHER_OPTIONS = {
     '--exfat': 'tools/emummc',
     '--disassemble': 'llvm-mc',
     '--cpu-caches': 'the aether64 emulator',
+    '--base-build': 'tools/ci/affected-tests.py',
 }
 
 FENCE = re.compile(r'^\s*(```|~~~)')
