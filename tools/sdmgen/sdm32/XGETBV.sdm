@@ -1,0 +1,5 @@
+# XGETBV—Get Value of Extended Control Register -- override
+# 32-bit mode (sdmgen --mode 32): the page's own Operation, which stays unread, as CPUID.sdm here says why: sdm/
+# XGETBV.sdm (L-83) reads XCR(ECX) from x86-xcr, a hook of x86-64's state that IA-32's description does not have.
+@operation
+EDX:EAX := XCR[ECX];
