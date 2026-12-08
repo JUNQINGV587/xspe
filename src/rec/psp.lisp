@@ -28,6 +28,14 @@
 ;;;;
 ;;;; The run loop's steps (sys.psp's CPU-STEPS, redefined here) run blocks one
 ;;;; after another while they fit, and step the instructions no block holds.
+;;;; The blocks link (block.lisp's header): a block's normal end goes on into
+;;;; the next within what is left of the run's instructions, as the run loop
+;;;; would run it there, since a normal end leaves what the loop asks of a
+;;;; block's start (REC-MAY-RUN-P): no delay slot (the branch's slot ran in
+;;;; the block), no hazard (an interpreted compare that starts one leaves),
+;;;; a stored line (a store into code leaves; its blocks are dropped and
+;;;; unlinked before the next run), RAM code (a linked block was made at the
+;;;; run loop's pc, which REC-PHYS passed).
 
 (in-package :rec)
 
@@ -99,20 +107,18 @@
   (declare (type u32 insn) (ignore insn))
   (entry-address rec-step))
 
-;; a block of Allegrex code: uint32_t (*)(mips *cpu, uint8_t *mem) -> the
-;; instructions run. A Lisp runs no machine code: the reference interprets
-;; the instructions the block was made from, with its exit rules.
-(defhost host-code-run ((entry u32) (cpu isa.mips::mips)) u32
-  (rec-reference-run entry cpu))
+;; a block of Allegrex code: uint32_t (*)(mips *cpu, uint8_t *mem, chain *c) ->
+;; the instructions run, the block's and those of the blocks its normal end
+;; went on into (the header; hosts.lisp). A Lisp runs no machine code: the
+;; reference interprets the instructions the blocks were made from, with
+;; their exit rules.
+(defun rec-links-p () t)
 
-(defun rec-reference-run (entry cpu)
-  (let* ((slot (rec-slot (isa.mips::mips-pc cpu))) (len (aref *rec-len* slot)) (n 0))
-    (unless (= (aref *rec-entry* slot) entry)
-      (error "no block at ~X has entry ~D" (isa.mips::mips-pc cpu) entry))
-    (loop
-      (when (>= n len) (return n))
-      (setq n (+ n 1))
-      (when (rec-step cpu (rec-fetch (isa.mips::mips-pc cpu))) (return n)))))
+(define-rec-reference-links isa.mips::mips (isa.mips::mips-pc cpu)
+  (rec-step cpu (rec-fetch (isa.mips::mips-pc cpu))))
+
+(defhost host-code-run-chain ((entry u32) (cpu isa.mips::mips) (left u32)) u32
+  (rec-reference-links entry cpu left))
 
 ;;; ---- the PSP's run loop ------------------------------------------------------------------------
 
@@ -140,6 +146,7 @@
                (rec-drop (logior #x80000000 a)))
       (setq *rec-dropped* (+ *rec-dropped* 1))))
   (setq sys.psp::*code-ndirty* 0)
+  (rec-unlink-dropped)
   nil)
 
 (defun rec-may-run-p (cpu)
@@ -148,8 +155,9 @@
   (and (= *rec-enabled* 1) (= (isa.mips::mips-bd cpu) 0) (= (isa.mips::mips-slotk cpu) 0)
        (= (isa.mips::mips-fcch cpu) 0) (/= (rec-phys (isa.mips::mips-pc cpu)) #xFFFFFFFF)))
 
-;; sys.psp's CPU-STEPS (cpu.lisp): blocks one after another while they fit in
-;; MAX, else one step, until an exception -> the instructions run
+;; sys.psp's CPU-STEPS (cpu.lisp): blocks one after another, and those they
+;; link to, while they fit in MAX, else one step, until an exception -> the
+;; instructions run
 (defun sys.psp::cpu-steps (cpu max)
   (declare (type isa.mips::mips cpu) (type u32 max))
   (if (= *rec-enabled* 0)
@@ -161,13 +169,17 @@
           (rec-code-check)
           (let ((ran 0))
             (declare (type u32 ran))
-            (when (rec-may-run-p cpu)
-              (let* ((slot (rec-lookup (isa.mips::mips-pc cpu))) (len (aref *rec-len* slot)))
-                (declare (type u32 slot len))
-                (cond ((= len 0))
-                      ((> len (- max total)) (setq *rec-fit-steps* (+ *rec-fit-steps* 1)))
-                      (t (setq *rec-entered* (+ *rec-entered* 1)
-                               ran (rec-count-run slot (host-code-run (aref *rec-entry* slot) cpu)))))))
+            (if (rec-may-run-p cpu)
+                (let* ((pc (isa.mips::mips-pc cpu)) (slot (rec-lookup pc)) (len (aref *rec-len* slot)))
+                  (declare (type u32 slot len))
+                  (rec-link-after pc slot len)
+                  (cond ((= len 0))
+                        ((> len (- max total)) (setq *rec-fit-steps* (+ *rec-fit-steps* 1)))
+                        (t (setq *rec-entered* (+ *rec-entered* 1))
+                           (let ((n (host-code-run-chain (aref *rec-entry* slot) cpu (- max total))))
+                             (declare (type u32 n))
+                             (setq ran (rec-count-chain len n (isa.mips::mips-pc cpu)))))))
+                (rec-link-forget))
             (when (= ran 0)
               (isa.mips::allegrex-step cpu)
               (setq ran 1))
@@ -181,7 +193,9 @@
   (host-write-string ", lines dropped ") (host-write-udec *rec-dropped*)
   (host-write-string ", branches ") (host-write-udec *rec-branches*)
   (host-write-string " (native slots ") (host-write-udec *rec-slots-native*) (host-write-string ")")
-  (host-write-string "; ran ") (host-write-udec (rec-entered)) (host-write-string " blocks, ")
+  (host-write-string "; entered blocks ") (host-write-udec (rec-entered)) (host-write-string " times (")
+  (host-write-udec (rec-linked)) (host-write-string " went on through links; cells emptied for a dropped block ")
+  (host-write-udec *rec-unlinked*) (host-write-string "), ran ")
   (host-write-udec (rec-ran)) (host-write-string " instructions (") (host-write-udec (rec-ran-native))
   (host-write-string " native), stepped ") (host-write-udec (- sys.psp:*cpu-insns* (rec-ran)))
   (host-write-string " (a block too long for the run's rest ") (host-write-udec *rec-fit-steps*)

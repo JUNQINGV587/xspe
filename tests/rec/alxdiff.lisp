@@ -14,7 +14,10 @@
 ;; likely ones too (never in a delay slot), random register fields (r0 among them, and equal fields) of r1 to
 ;; r25, random immediates. The registers start as random 32-bit values. Then a program that rewrites an
 ;; instruction of its own loop each time round (a store into translated code: the block leaves, its line's blocks
-;; are dropped and made again from the new word).
+;; are dropped and made again from the new word), and one whose loop rewrites a block that a block of another
+;; line goes on into (the blocks link: the cell that names the dropped block is emptied, or the old code runs).
+;; Each line says how many times blocks were entered from the run loop and how many of those runs went on into
+;; another block through a link.
 (in-package :rec)
 
 (defconstant +org+ #x08900000 "the code's physical address")
@@ -102,14 +105,27 @@
      :allegrex
      '(start (lui 20 #x0890) (ori 20 20 #x2000) (lui 4 #x2401) (addu 3 0 0)
        loop (addiu 1 0 0) (addiu 3 3 1) (addu 5 4 3) (sw 5 #x10 20) (addu 6 6 1) (j loop) (sll 0 0 0))
-     #x08902000)))
+     #x08902000))
+
+  ;; the same rewrite, made by a block of the next line, FAR (08904100h, which a drop of LOOP's line keeps), whose
+  ;; second block goes on into LOOP through its cell
+  (defparameter *selfmod-far*
+    (isa.mips::mips-assemble
+     :allegrex
+     (append '(start (lui 20 #x0890) (ori 20 20 #x4000) (lui 4 #x2401) (addu 3 0 0)
+               loop (addiu 1 0 0) (addu 6 6 1) (j far) (sll 0 0 0))
+             (loop repeat 56 collect 0)
+             '(far (addiu 3 3 1) (addu 5 4 3) (sw 5 #x10 20) (addu 7 7 6) (j loop) (sll 0 0 0)))
+     #x08904000)))
 
 (defmacro define-programs ()
-  (let* ((progs (all-programs)) (words (append (apply #'append progs) *selfmod*)))
+  (let* ((progs (all-programs)) (words (append (apply #'append progs) *selfmod* *selfmod-far*)))
     `(progn
        (defconstant +nprogs+ ,(length progs))
        (defconstant +selfmod-at+ ,(* +rlen+ (length progs)) "where the self-modifying loop's words are in *WORDS*")
        (defconstant +selfmod-len+ ,(length *selfmod*))
+       (defconstant +selfmod-far-at+ ,(+ (* +rlen+ (length progs)) (length *selfmod*)) "and the far one's")
+       (defconstant +selfmod-far-len+ ,(length *selfmod-far*))
        (declaim (type (simple-array u32 (,(length words))) *words*)
                 (type (simple-array u32 (,(* 32 (length progs)))) *init*))
        (defparameter *words* (make-array ,(length words) :element-type '(unsigned-byte 32) :initial-contents ',words))
@@ -230,8 +246,8 @@
   (declare (type u32 pc from n) (type s32 k))
   (arm pc from n k 0)
   (dotimes (i +parts+) (setf (aref *was* i) (aref *got* i)))
-  (let ((e0 (rec-entered)) (same t))
-    (declare (type u64 e0))
+  (let ((e0 (rec-entered)) (l0 (rec-linked)) (same t))
+    (declare (type u64 e0 l0))
     (arm pc from n k 1)
     (dotimes (i +parts+) (unless (= (aref *was* i) (aref *got* i)) (setq same nil)))
     (host-write-string ": state ") (host-write-hex (parts-hash *was*) 16)
@@ -239,7 +255,8 @@
     (host-write-string ", ran ") (host-write-udec (aref *was* 48))
     (host-write-string ", exc ") (host-write-udec (aref *was* 39))
     (if same
-        (progn (host-write-string ": same, ") (host-write-udec (- (rec-entered) e0)) (host-write-string " blocks run"))
+        (progn (host-write-string ": same, entered ") (host-write-udec (- (rec-entered) e0))
+               (host-write-string " times, ") (host-write-udec (- (rec-linked) l0)) (host-write-string " through links"))
         (progn
           (host-write-string ": DIFFER")
           (dotimes (i +parts+)
@@ -254,12 +271,15 @@
     (compare (+ (if (= (mod k 3) 2) #x80000000 0) +org+) (* k +rlen+) +rlen+ k))
   (host-write-string "self-modifying loop")
   (compare #x08902000 +selfmod-at+ +selfmod-len+ -1)
+  (host-write-string "a loop rewritten from another line")
+  (compare #x08904000 +selfmod-far-at+ +selfmod-far-len+ -1)
   (host-write-string "blocks ") (host-write-udec *rec-blocks*)
   (host-write-string "; instructions native ") (host-write-udec *rec-native*)
   (host-write-string ", interpreted ") (host-write-udec *rec-fallback*)
   (host-write-string "; branches ") (host-write-udec *rec-branches*)
   (host-write-string " (native slots ") (host-write-udec *rec-slots-native*) (host-write-string ")")
   (host-write-string ", lines dropped ") (host-write-udec *rec-dropped*)
+  (host-write-string ", cells emptied for a dropped block ") (host-write-udec *rec-unlinked*)
   (host-newline))
 
 #-ctil (main)
