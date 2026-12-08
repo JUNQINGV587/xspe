@@ -6105,6 +6105,32 @@
   (:asm "VPDPWUSDS ymm1, ymm2, ymm3/m256") (:page "VPDPWSSDS") (:vlen 256) (:cpuid :avx-vnni-int16)
   (:unread "no Operation section for this form"))
 
+(defx86 vperm2f128.ymm.ymm.ymm/m256.imm8 "VEX.256.66.0F3A.W0 06 /r ib"
+  ((dest :reg vec 256 :w) (src1 :vvvv vec 256 :r) (src2 :rm vec 256 :r :mem 256) (src3 :imm imm 8 :r))
+  (:asm "VPERM2F128 ymm1, ymm2, ymm3/m256, imm8") (:page "VPERM2F128") (:vlen 256) (:cpuid :avx)
+  (cond
+    ((= (wrap 2 src3) 0)
+      (setq dest (dpb (wrap 128 src1) (byte 128 0) dest)))
+    ((= (wrap 2 src3) 1)
+      (setq dest (dpb (bit-field src1 128 128) (byte 128 0) dest)))
+    ((= (wrap 2 src3) 2)
+      (setq dest (dpb (wrap 128 src2) (byte 128 0) dest)))
+    ((= (wrap 2 src3) 3)
+      (setq dest (dpb (bit-field src2 128 128) (byte 128 0) dest))))
+  (cond
+    ((= (bit-field src3 4 2) 0)
+      (setq dest (dpb (wrap 128 src1) (byte 128 128) dest)))
+    ((= (bit-field src3 4 2) 1)
+      (setq dest (dpb (bit-field src1 128 128) (byte 128 128) dest)))
+    ((= (bit-field src3 4 2) 2)
+      (setq dest (dpb (wrap 128 src2) (byte 128 128) dest)))
+    ((= (bit-field src3 4 2) 3)
+      (setq dest (dpb (bit-field src2 128 128) (byte 128 128) dest))))
+  (when (/= (bit-at src3 3) 0)
+    (setq dest (dpb 0 (byte 128 0) dest)))
+  (when (/= (bit-at src3 7) 0)
+    (setq dest (dpb 0 (byte 128 128) dest))))
+
 (defx86 vperm2i128.ymm.ymm.ymm/m256.imm8 "VEX.256.66.0F3A.W0 46 /r ib"
   ((dest :reg vec 256 :w) (src1 :vvvv vec 256 :r) (src2 :rm vec 256 :r :mem 256) (src3 :imm imm 8 :r))
   (:asm "VPERM2I128 ymm1, ymm2, ymm3/m256, imm8") (:page "VPERM2I128") (:vlen 256) (:cpuid :avx2)
@@ -6862,4 +6888,4 @@
   (:asm "VXORPS ymm1, ymm2, ymm3/m256") (:page "XORPS") (:vlen 256) (:cpuid :avx)
   (setq dest (x86-vmap256 32 (lambda (a b) (logxor a b)) src1 src2)))
 
-;;; 688 forms: 590 with semantics, 98 unread
+;;; 689 forms: 591 with semantics, 98 unread

@@ -284,6 +284,7 @@ L-*n* found here.
 | L-75 | PMINUD | the legacy and VEX sections begin with a line read as a heading of their own (`PMINUD instruction for 128-bit operands:`), which leaves each empty; the middle dwords in a comment | every dword per form, the EVEX.128 forms too | `PMINUD_PMINUQ.sdm` |
 | L-76 | PABSB, PABSW, PABSD | each element assigned to `Unsigned DEST[..]`, the middle ones in a line of prose (`Repeat operation for 2nd through 7th 16-bit words`) | every element per form, its low bits written | `PABSB_PABSW_PABSD_PABSQ.sdm` |
 | L-77 | PSADBW | the sums written `SUM(TEMP0:TEMP7)`, the middle differences left out; the VEX.256 version zeroes `DEST[223:208]` | every difference, each sum written out, each group's 48 high bits: `DEST[255:208]` | `PSADBW.sdm` |
+| L-78 | VPERM2F128 | (pdftotext) the row's Op/En, `RVMI`, broken over two lines; `IF (imm8[7]) DEST[MAXVL-1:128] := 0`, read as the bits past the vector length | the row whole; `DEST[255:128]` | `VPERM2F128.sdm` |
 | L-19 | COMISD, COMISS, UCOMISD, UCOMISS | `RESULT := OrderedCompare(DEST[63:0] <> SRC[63:0]) { CASE (RESULT) OF UNORDERED: ZF,PF,CF := 111; ... }` | the compare of two operands, then each flag | the four `.sdm` |
 
 Floating-point pages (a title that says `Floating-Point`, a precision, or
