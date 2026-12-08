@@ -23,7 +23,10 @@
 ;;;;
 ;;;; The results are the same with any count of workers only when FN gives
 ;;;; the same result for an item whatever items it did before (the cover's
-;;;; memo table keeps only such results: tile.lisp, *COVER-SCRATCH*).
+;;;; memo table keeps only such results: tile.lisp, *COVER-SCRATCH*). A
+;;;; global that FN sets keeps its new value in ctil with 1 worker and not
+;;;; with more, so FN binds one that the build keeps or kit.c reads (the x86
+;;;; flag pairs' samples bind core's *UNDEFINED*: host-x86.lisp).
 ;;;;
 ;;;; CTIL_WORKERS gives the count (docs/ctil.md). With 1 worker, and in ECL
 ;;;; and where ctil has no fork (MS-DOS), WORKER-MAP is MAPCAR. It is MAPCAR
