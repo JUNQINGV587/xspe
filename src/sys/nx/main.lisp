@@ -46,6 +46,9 @@
 (declaim (type u32 *opt-title-keys* *opt-update*))
 (defparameter *opt-title-keys* arg-none)
 (defparameter *opt-update* arg-none)
+(declaim (type u64 *opt-watch* *opt-watch-pa*))
+(defparameter *opt-watch* 0)
+(defparameter *opt-watch-pa* 0)
 (declaim (type u64 *opt-ldn-addr*))
 (defparameter *opt-ldn-addr* 0)               ; 0 iface, 1 loop
 
@@ -54,7 +57,9 @@
    (define-machine-options "IMAGE: a payload for the BPMP (as RCM loads one: Hekate's, say)"
      (:path "--sd" *opt-sd* "FILE" "the SD card's backing image, raw or Android sparse (img2simg), in SDMMC1's slot; writes last the run")
      (:path "--emmc" *opt-emmc* "FILE|@SECTOR" "the eMMC in SDMMC4: an image laid out as an emuMMC (BOOT0, BOOT1, the user area; its writes refused), or @SECTOR: the SD card's image from that sector (an emuMMC there; writes as the card's)")
-     (:path "--keys" *opt-keys* "FILE" "a keys file (name = hex): with tsec_key and tsec_root_key_0N the TSEC answers its keygen firmware (HLE, an open issue)")))
+     (:path "--keys" *opt-keys* "FILE" "a keys file (name = hex): with tsec_key and tsec_root_key_0N the TSEC answers its keygen firmware (HLE, an open issue)")
+     (:number "--watch" *opt-watch* "VA" "say each CPU write to the 64 bytes from virtual VA (#x hex), any process's, with its pc (--log 1; default 0: none)")
+     (:number "--watch-pa" *opt-watch-pa* "PA" "say each CPU write to the 64 bytes from physical PA, at any EL (default 0: none)")))
   (t (define-machine-options "IMAGE: a Switch program: an NRO, an NSP or XCI (read in place, with the keys), or an ExeFS folder (main.npdm, main, subsdk*)"
        (:path "--keys" *opt-keys* "FILE" "prod.keys, read in place (default: ScarletNX's, in its data folder, else ~/.switch's)")
        (:path "--title-keys" *opt-title-keys* "FILE" "title.keys, for an NCA whose ticket the dump lacks (default: found as prod.keys is)")
@@ -83,6 +88,7 @@
 (defun apply-options ()
   (setq *fmt-verbose* (min *opt-log* 3) *horizon-trace* (if (>= *opt-log* 4) 1 0))
   (nx-apply-ldn)
+  (setq *a64-watch-va* *opt-watch* *a64-watch-pa* *opt-watch-pa*)
   ;; the kernel's threads on host threads, unless the run is to be the same every time (--deterministic)
   (build-case (:services (horizon-threads *opt-deterministic*)) (t nil)))
 

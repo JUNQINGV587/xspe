@@ -243,15 +243,24 @@
         (setq done 1))))
   nil)
 
+(declaim (type u32 *ccplex-in-svc-next*))
+(defparameter *ccplex-in-svc-next* 0)
+
 (defun ccplex-note-svc (c imm)
-  "--log 3: the thread on core C entered SVC IMM: its result is said at its return"
+  "--log 3: the thread on core C entered SVC IMM: its result is said at its return. A thread is in one SVC
+   at a time, so its own slot is taken again (one that never came back, ExitThread's, is left behind); with
+   no slot free the oldest taken in turn"
   (declare (type a64 c) (type u32 imm))
-  (let ((done 0))
+  (let ((slot 32) (tid (a64-tpidrro c)) (asid (ccplex-asid c)))
     (dotimes (i 32)
-      (when (and (= done 0) (= (aref *ccplex-in-svc* (* 3 i)) 0))
-        (setf (aref *ccplex-in-svc* (* 3 i)) (a64-tpidrro c) (aref *ccplex-in-svc* (+ (* 3 i) 1)) (ccplex-asid c)
-              (aref *ccplex-in-svc* (+ (* 3 i) 2)) (+ imm 1))
-        (setq done 1))))
+      (when (and (= slot 32) (= (aref *ccplex-in-svc* (* 3 i)) tid) (= (aref *ccplex-in-svc* (+ (* 3 i) 1)) asid))
+        (setq slot i)))
+    (dotimes (i 32)
+      (when (and (= slot 32) (= (aref *ccplex-in-svc* (* 3 i)) 0)) (setq slot i)))
+    (when (= slot 32)
+      (setq slot *ccplex-in-svc-next* *ccplex-in-svc-next* (logand (+ *ccplex-in-svc-next* 1) 31)))
+    (setf (aref *ccplex-in-svc* (* 3 slot)) tid (aref *ccplex-in-svc* (+ (* 3 slot) 1)) asid
+          (aref *ccplex-in-svc* (+ (* 3 slot) 2)) (+ imm 1)))
   nil)
 
 (defun ccplex-note-return (n c)
@@ -337,6 +346,22 @@
                 " x1 " (hex (aref (a64-x c) 1) 16) " x2 " (hex (aref (a64-x c) 2) 16)))))
   nil)
 
+;; the watch's writes said (isa.a64's *A64-WATCH*, set by --watch and --watch-pa): how many were said
+(declaim (type u64 *ccplex-watch-said*))
+(defparameter *ccplex-watch-said* 0)
+
+(defun ccplex-say-watch (n c)
+  "the writes to the watched bytes core N (state C) made since the last said: pc, VA, PA, value, EL, ASID"
+  (declare (type u32 n) (type a64 c))
+  (loop while (/= *ccplex-watch-said* *a64-watch-n*) do
+    (let ((i (* 5 (logand *ccplex-watch-said* 15))))
+      (say 1 "nx ccplex: core " (udec n) " asid " (hex (ccplex-asid c) 4) " EL" (udec (a64-el c))
+           " watch: pc " (hex (aref *a64-watch* i) 10) " va " (hex (aref *a64-watch* (+ i 1)) 10)
+           " pa " (hex (aref *a64-watch* (+ i 2)) 10) " <- " (hex (aref *a64-watch* (+ i 3)) 16)
+           " (" (udec (aref *a64-watch* (+ i 4))) " bytes) lr " (hex (aref (a64-x c) 30) 10))
+      (setq *ccplex-watch-said* (wrap 64 (+ *ccplex-watch-said* 1)))))
+  nil)
+
 (defun ccplex-step ()
   "an instruction of each core the SoC lets run; a core released starts at its reset, one held stops"
   (dotimes (n +ccplex-cores+)
@@ -353,6 +378,7 @@
               (setf (a64-irq c) (gic-irq *gic* n) (a64-fiq c) (gic-fiq *gic* n))
               (let ((el (a64-el c)))
                 (a64-step c)
+                (unless (= *ccplex-watch-said* *a64-watch-n*) (ccplex-say-watch n c))
                 (unless (= (a64-el c) el)
                   (when (> (a64-el c) el) (ccplex-note-entry n c el))
                   (when (and (= (a64-el c) 0) (>= *fmt-verbose* 2)) (ccplex-note-return n c))))

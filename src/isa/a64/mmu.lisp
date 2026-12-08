@@ -72,6 +72,38 @@
 
 (in-package :isa.a64)
 
+;; a write watch, for a machine's debugging (sys/nx's --watch): a write whose VA, or PA, falls in the
+;; 64 bytes from *A64-WATCH-VA* (*A64-WATCH-PA*) (or that covers its first) is counted in *A64-WATCH-N* and its last 16 kept in
+;; *A64-WATCH* (pc, VA, PA, value, bytes) for the machine to say; 0 watches nothing
+(declaim (type u64 *a64-watch-va* *a64-watch-pa* *a64-watch-n*))
+(defparameter *a64-watch-va* 0)
+(defparameter *a64-watch-pa* 0)
+(defparameter *a64-watch-n* 0)
+(declaim (type (simple-array u64 (80)) *a64-watch*))
+(defparameter *a64-watch* (make-array 80 :element-type 'u64 :initial-element 0))
+
+(defun a64-watch-note (cpu va pa bytes v)
+  "a write to the watched bytes kept (see *A64-WATCH*)"
+  (declare (type a64 cpu) (type u64 va pa v) (type (unsigned-byte 8) bytes))
+  (let ((i (* 5 (logand *a64-watch-n* 15))))
+    (setf (aref *a64-watch* i) (a64-pc cpu) (aref *a64-watch* (+ i 1)) va (aref *a64-watch* (+ i 2)) pa
+          (aref *a64-watch* (+ i 3)) v (aref *a64-watch* (+ i 4)) bytes)
+    (setq *a64-watch-n* (wrap 64 (+ *a64-watch-n* 1))))
+  nil)
+
+(defun a64-watch-hit (cpu va pa bytes v)
+  "a write of BYTES at VA (PA) checked against the watch, and kept when it touches it"
+  (declare (type a64 cpu) (type u64 va pa v) (type (unsigned-byte 8) bytes))
+  (when (or (and (/= *a64-watch-va* 0)
+                 (or (< (wrap 64 (- va *a64-watch-va*)) 64) (< (wrap 64 (- *a64-watch-va* va)) bytes)))
+            (and (/= *a64-watch-pa* 0)
+                 (or (< (wrap 64 (- pa *a64-watch-pa*)) 64) (< (wrap 64 (- *a64-watch-pa* pa)) bytes))))
+    (a64-watch-note cpu va pa bytes v))
+  nil)
+
+(defmacro a64-watch-check (cpu va pa bytes v)
+  `(unless (= (logior *a64-watch-va* *a64-watch-pa*) 0) (a64-watch-hit ,cpu ,va ,pa ,bytes ,v)))
+
 ;; the bus of the bodies' MEM in a57: macros on the body's CPU; empty in el0
 (defmacro a64-va-read (bytes a)
   (let ((v (gensym "V")))
@@ -351,6 +383,7 @@
           (if (/= (logand p +xl-fault+) 0)
               (a64-abort cpu va (logand p 63) +acc-write+)
               (let ((pa (logand p #xFFFFFFFFFFFF)) (ns (bit-at p 48)))
+                (a64-watch-check cpu va pa bytes v)
                 (case bytes
                   (1 (a64-bus-write8 pa ns (wrap 8 v)))
                   (2 (a64-bus-write16 pa ns (wrap 16 v)))
@@ -363,6 +396,7 @@
                 (when (/= (logand p +xl-fault+) 0)
                   (a64-abort cpu a (logand p 63) +acc-write+)
                   (return-from wr nil))
+                (a64-watch-check cpu a (logand p #xFFFFFFFFFFFF) 1 (wrap 8 (ash v (- (* 8 i)))))
                 (a64-bus-write8 (logand p #xFFFFFFFFFFFF) (bit-at p 48) (wrap 8 (ash v (- (* 8 i))))))))))
   nil)
 
@@ -399,7 +433,9 @@
          (p (a64-translate cpu base (logior +acc-write+ +acc-zva+) (a64-el cpu))))
     (if (/= (logand p +xl-fault+) 0)
         (a64-abort cpu va (logand p 63) (logior +acc-write+ +acc-zva+))
-        (dotimes (i 8) (a64-bus-write64 (+ (logand p #xFFFFFFFFFFFF) (* 8 i)) (bit-at p 48) 0))))
+        (progn
+          (a64-watch-check cpu base (logand p #xFFFFFFFFFFFF) 64 0)
+          (dotimes (i 8) (a64-bus-write64 (+ (logand p #xFFFFFFFFFFFF) (* 8 i)) (bit-at p 48) 0)))))
   nil)
 
 (defun a64-at (cpu va el write)
