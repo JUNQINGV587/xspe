@@ -235,8 +235,8 @@
   (check "vgf2p8affineqb q1=id ^ 0x63 on 0x53" (ldb (byte 8 64) (xmm 0)) (logxor #x53 #x63))
   (check "vgf2p8affineqb clears upper ymmh" (aref (x86-ymmh *cpu*) 0) 0))
 
-;;; the forms tools/sdmgen/sdm's override pages read (PTEST, VTESTPD/VTESTPS, PMINUD, SHUFPD, PABS*), each value
-;;; worked out from the SDM's Operation by hand
+;;; the forms tools/sdmgen/sdm's override pages read (PTEST, VTESTPD/VTESTPS, PMINUD, SHUFPD, PABS*, PSADBW),
+;;; each value worked out from the SDM's Operation by hand
 (defun flags-on ()
   "PF, AF, SF and OF set, by an ADD that overflows, so that a form that clears them shows it"
   (setf (aref (x86-gprs *cpu*) 0) #x7FFFFFFFFFFFFFFF (aref (x86-gprs *cpu*) 1) 1)
@@ -301,6 +301,9 @@
 (fresh 0 (lanes 16 -1 #x8000 5 -32767))
 (x86-run vpabsw.xmm.xmm/m128 0 1)
 (check "vpabsw: -32768 stays #x8000" (ymm 0) (lanes 16 1 #x8000 5 32767))
+(fresh 0 (lanes 8 1 2 3 4 5 6 7 8 255 0) (lanes 8 8 7 6 5 4 3 2 1 0 255))
+(x86-run vpsadbw.xmm.xmm.xmm/m128 0 1 2)
+(check "vpsadbw" (ymm 0) (lanes 64 32 510))
 
 (format t "~D checks, ~D failed~%" *checks* *failed*)
 (unless (= *failed* 0) (error "~D x86 vector checks failed" *failed*))
