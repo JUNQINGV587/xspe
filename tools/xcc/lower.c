@@ -107,7 +107,8 @@ static struct {
 	struct lunit *units;
 	uint32_t nunit, cur;
 	struct ldef *defs;
-	uint32_t ndef;
+	uint32_t ndef, cdef;
+	uint32_t *defh, cdefh;		/* each definition by its name, a hash */
 	/* -k: a refused function or object is reported, left out, and the
 	 * next one lowered; the names no unit defines are listed */
 	int keep_going;
@@ -130,6 +131,11 @@ static struct {
 	uint32_t *npos;			/* a node's position in its function */
 	uint32_t *regsym, nregsym, cregsym;	/* the symbols with a register */
 	uint32_t *fregs;		/* a function's first entry in regsym */
+	/* a function's entries of regsym by register, each register's in
+	 * the order of their ranges (kept), from kfirst[fi * (number of
+	 * object registers + 1) + register - R_OBJ]: at a call, the live
+	 * object of each register is one search */
+	uint32_t *kept, nkept, ckept, *kfirst;
 	uint8_t *data;
 	uint32_t ndata, cdata;
 	/* thread storage: each thread's block holds the objects with an
@@ -1282,10 +1288,54 @@ an_walk(uint32_t n, int depth)
 }
 
 /* the registers of function fn's objects */
+/* a candidate's place in the order registers are given: the largest gain
+ * first, equal gains in the order of declaration */
+struct an_rank {
+	uint64_t gain;
+	uint32_t at;
+};
+
+static int
+an_rank_cmp(const void *x, const void *y)
+{
+	const struct an_rank *a = x, *b = y;
+
+	if (a->gain != b->gain)
+		return a->gain > b->gain ? -1 : 1;
+	return a->at < b->at ? -1 : a->at > b->at;
+}
+
+/* the first of the n sorted values v that is above x */
+static uint32_t
+above(const uint32_t *v, uint32_t n, uint32_t x)
+{
+	uint32_t lo = 0, hi = n;
+
+	while (lo < hi) {
+		uint32_t mid = lo + (hi - lo) / 2;
+
+		if (v[mid] <= x)
+			lo = mid + 1;
+		else
+			hi = mid;
+	}
+	return lo;
+}
+
+/* each object register's live ranges in the function being analysed,
+ * disjoint, in the order of their starts */
+static struct {
+	uint32_t *lo, *hi, *k, n, cap;	/* k: the entry in L.regsym */
+} RI[R_OBJ_END - R_OBJ];
+
 static void
 analyse(uint32_t fn)
 {
-	uint32_t i, j, k, r;
+	uint32_t i, j, r;
+	static uint64_t *pre;		/* the calls' costs, summed up to each */
+	static uint32_t cpre;
+	static struct an_rank *rank;
+	static uint32_t crank;
 
 	AN.n = AN.ncall = AN.counter = AN.nlab = 0;
 	for (i = 0; i < A_.d[fn]; i++) {
@@ -1297,50 +1347,80 @@ analyse(uint32_t fn)
 	an_walk(A_.a[fn], 0);
 	L.fregs[L.fi] = L.nregsym;
 	/* the gain: the uses, less a store and a load at each call it is
-	 * live at */
+	 * live at; the calls' positions rise, so the ones in a range are a
+	 * difference of sums */
+	if (AN.ncall + 1 > cpre) {
+		cpre = newcap(cpre, AN.ncall + 1);
+		pre = xrealloc(pre, cpre * sizeof *pre);
+	}
+	pre[0] = 0;
+	for (j = 0; j < AN.ncall; j++)
+		pre[j + 1] = pre[j] + 2 * AN.cw[j];
+	if (AN.n > crank) {
+		crank = newcap(crank, AN.n);
+		rank = xrealloc(rank, crank * sizeof *rank);
+	}
 	for (i = 0; i < AN.n; i++) {
 		uint32_t s = AN.sym[i];
-		uint64_t cost = 0;
+		uint64_t cost = pre[above(AN.cpos, AN.ncall, L.shi[s])] -
+		    pre[above(AN.cpos, AN.ncall, L.sdecl[s])];
 
-		for (j = 0; j < AN.ncall; j++)
-			if (L.sdecl[s] < AN.cpos[j] && AN.cpos[j] <= L.shi[s])
-				cost += 2 * AN.cw[j];
 		L.symreg[s] = 0;
 		L.sweight[s] = L.sweight[s] > cost ? L.sweight[s] - cost : 0;
+		rank[i].gain = L.sweight[s];
+		rank[i].at = i;
 	}
-	/* the largest gain first (a selection sort: the lists are short);
-	 * equal gains in the order of declaration */
+	qsort(rank, AN.n, sizeof *rank, an_rank_cmp);
+	for (r = R_OBJ; r < R_OBJ_END; r++)
+		RI[r - R_OBJ].n = 0;
+	/* each in turn the lowest register none of whose ranges meets its own */
 	for (i = 0; i < AN.n; i++) {
-		uint32_t best = i, s;
+		uint32_t s = AN.sym[rank[i].at], k = 0;
 
-		for (j = i + 1; j < AN.n; j++)
-			if (L.sweight[AN.sym[j]] > L.sweight[AN.sym[best]])
-				best = j;
-		s = AN.sym[best];
-		for (j = best; j > i; j--)
-			AN.sym[j] = AN.sym[j - 1];
-		AN.sym[i] = s;
 		if (L.sweight[s] == 0)
 			continue;
 		for (r = R_OBJ; r < R_OBJ_END; r++) {
-			for (k = L.fregs[L.fi]; k < L.nregsym; k++) {
-				uint32_t o = L.regsym[k];
-
-				if (L.symreg[o] == r && L.sdecl[s] <= L.shi[o] &&
-				    L.sdecl[o] <= L.shi[s])
-					break;
-			}
-			if (k == L.nregsym)
+			k = above(RI[r - R_OBJ].lo, RI[r - R_OBJ].n, L.shi[s]);
+			if (k == 0 || RI[r - R_OBJ].hi[k - 1] < L.sdecl[s])
 				break;
 		}
 		if (r == R_OBJ_END)
 			continue;
+		{
+			uint32_t *n = &RI[r - R_OBJ].n, *cap = &RI[r - R_OBJ].cap;
+
+			if (*n == *cap) {
+				*cap = newcap(*cap, *n + 1);
+				RI[r - R_OBJ].lo = xrealloc(RI[r - R_OBJ].lo, *cap * sizeof *RI[r - R_OBJ].lo);
+				RI[r - R_OBJ].hi = xrealloc(RI[r - R_OBJ].hi, *cap * sizeof *RI[r - R_OBJ].hi);
+				RI[r - R_OBJ].k = xrealloc(RI[r - R_OBJ].k, *cap * sizeof *RI[r - R_OBJ].k);
+			}
+			memmove(RI[r - R_OBJ].lo + k + 1, RI[r - R_OBJ].lo + k, (*n - k) * sizeof (uint32_t));
+			memmove(RI[r - R_OBJ].hi + k + 1, RI[r - R_OBJ].hi + k, (*n - k) * sizeof (uint32_t));
+			memmove(RI[r - R_OBJ].k + k + 1, RI[r - R_OBJ].k + k, (*n - k) * sizeof (uint32_t));
+			RI[r - R_OBJ].lo[k] = L.sdecl[s];
+			RI[r - R_OBJ].hi[k] = L.shi[s];
+			RI[r - R_OBJ].k[k] = L.nregsym;
+			(*n)++;
+		}
 		L.symreg[s] = (uint8_t)r;
 		if (L.nregsym == L.cregsym) {
 			L.cregsym = newcap(L.cregsym, L.nregsym + 1);
 			L.regsym = xrealloc(L.regsym, L.cregsym * sizeof *L.regsym);
 		}
 		L.regsym[L.nregsym++] = s;
+	}
+	/* the entries by register, for keep() */
+	for (r = R_OBJ; r <= R_OBJ_END; r++) {
+		L.kfirst[L.fi * (R_OBJ_END - R_OBJ + 1) + (r - R_OBJ)] = L.nkept;
+		if (r == R_OBJ_END)
+			break;
+		if (L.nkept + RI[r - R_OBJ].n > L.ckept) {
+			L.ckept = newcap(L.ckept, L.nkept + RI[r - R_OBJ].n);
+			L.kept = xrealloc(L.kept, L.ckept * sizeof *L.kept);
+		}
+		memcpy(L.kept + L.nkept, RI[r - R_OBJ].k, RI[r - R_OBJ].n * sizeof *L.kept);
+		L.nkept += RI[r - R_OBJ].n;
 	}
 	L.fi++;
 	L.fregs[L.fi] = L.nregsym;
@@ -1351,13 +1431,43 @@ analyse(uint32_t fn)
 static void
 keep(uint32_t n, int op)
 {
-	uint32_t k, p = L.npos[n];
+	uint32_t k, p = L.npos[n], live[R_OBJ_END - R_OBJ], nlive = 0, r, i;
+	const uint32_t *first = L.kfirst + L.fi * (R_OBJ_END - R_OBJ + 1);
 
-	for (k = L.fregs[L.fi]; k < L.fregs[L.fi + 1]; k++) {
-		uint32_t s = L.regsym[k];
+	if (L.fregs[L.fi + 1] - L.fregs[L.fi] <= R_OBJ_END - R_OBJ) {
+		for (k = L.fregs[L.fi]; k < L.fregs[L.fi + 1]; k++) {
+			uint32_t s = L.regsym[k];
 
-		if (L.sdecl[s] < p && p <= L.shi[s])
-			mem(op, tw(S_.ty[s], NULL), L.symreg[s], R_SP, local_off(s));
+			if (L.sdecl[s] < p && p <= L.shi[s])
+				mem(op, tw(S_.ty[s], NULL), L.symreg[s], R_SP, local_off(s));
+		}
+		return;
+	}
+	/* more objects than registers: in each register's ranges, the last
+	 * that starts before p is the one that can hold it (they are
+	 * disjoint); then in the order of regsym, as above */
+	for (r = 0; r < R_OBJ_END - R_OBJ; r++) {
+		uint32_t lo = first[r], hi = first[r + 1];
+
+		while (lo < hi) {
+			uint32_t mid = lo + (hi - lo) / 2;
+
+			if (L.sdecl[L.regsym[L.kept[mid]]] < p)
+				lo = mid + 1;
+			else
+				hi = mid;
+		}
+		if (lo > first[r] && p <= L.shi[L.regsym[L.kept[lo - 1]]]) {
+			for (i = nlive; i > 0 && live[i - 1] > L.kept[lo - 1]; i--)
+				live[i] = live[i - 1];
+			live[i] = L.kept[lo - 1];
+			nlive++;
+		}
+	}
+	for (i = 0; i < nlive; i++) {
+		uint32_t s = L.regsym[live[i]];
+
+		mem(op, tw(S_.ty[s], NULL), L.symreg[s], R_SP, local_off(s));
 	}
 }
 
@@ -3093,6 +3203,46 @@ each_top(int what)
 	}
 }
 
+/* the definition of the name (an interned name): its entry of L.defs, 0 for
+ * none; one step, since a program of thousands of names with linkage asks
+ * once for each */
+static uint32_t
+def_find(uint32_t name)
+{
+	uint32_t j;
+
+	if (L.cdefh == 0)
+		return 0;
+	for (j = (name * 2654435761u) & (L.cdefh - 1); L.defh[j]; j = (j + 1) & (L.cdefh - 1))
+		if (L.defs[L.defh[j]].name == name)
+			return L.defh[j];
+	return 0;
+}
+
+static void
+def_add(uint32_t d)
+{
+	uint32_t j, k;
+
+	if (2 * (L.ndef + 1) > L.cdefh) {
+		uint32_t *old = L.defh, cap = L.cdefh;
+
+		L.cdefh = cap ? 2 * cap : 1024;
+		L.defh = xcalloc(L.cdefh, sizeof *L.defh);
+		for (k = 0; k < cap; k++)
+			if (old[k])
+				for (j = (L.defs[old[k]].name * 2654435761u) & (L.cdefh - 1); ; j = (j + 1) & (L.cdefh - 1))
+					if (!L.defh[j]) {
+						L.defh[j] = old[k];
+						break;
+					}
+		free(old);
+	}
+	for (j = (L.defs[d].name * 2654435761u) & (L.cdefh - 1); L.defh[j]; j = (j + 1) & (L.cdefh - 1))
+		;
+	L.defh[j] = d;
+}
+
 /* the definitions with external linkage of unit k's top-level item n */
 static void
 find_defs(uint32_t n, struct sbuf *err)
@@ -3118,18 +3268,21 @@ find_defs(uint32_t n, struct sbuf *err)
 	s = (uint32_t)A_.iv[n];
 	if (!is_def || S_.stclass[s] == 's')
 		return;
-	for (j = 1; j < L.ndef; j++)
-		if (L.defs[j].name == S_.name[s]) {
-			if (L.defs[j].unit == L.cur && L.defs[j].sym == s)
-				return;		/* int x; ... int x = 1; */
-			sb_printf(err, "%s%s: %s is defined here and in %s", err->n ? "\n" : "",
-			    L.u->path, sym_str(S_.name[s]), L.units[L.defs[j].unit].u->path);
-			return;
-		}
-	L.defs = xrealloc(L.defs, (L.ndef + 1) * sizeof *L.defs);
+	if ((j = def_find(S_.name[s])) != 0) {
+		if (L.defs[j].unit == L.cur && L.defs[j].sym == s)
+			return;		/* int x; ... int x = 1; */
+		sb_printf(err, "%s%s: %s is defined here and in %s", err->n ? "\n" : "",
+		    L.u->path, sym_str(S_.name[s]), L.units[L.defs[j].unit].u->path);
+		return;
+	}
+	if (L.ndef == L.cdef) {
+		L.cdef = newcap(L.cdef, L.ndef + 1);
+		L.defs = xrealloc(L.defs, L.cdef * sizeof *L.defs);
+	}
 	L.defs[L.ndef].name = S_.name[s];
 	L.defs[L.ndef].unit = L.cur;
 	L.defs[L.ndef++].sym = s;
+	def_add(L.ndef - 1);
 }
 
 static void *
@@ -3163,7 +3316,7 @@ cc_lower(struct cf_unit **units, uint32_t nunit, const struct cc_target *tg,
 	}
 	L.nunit = nunit;
 	L.units = xcalloc(nunit, sizeof *L.units);
-	L.ndef = 1;				/* entry 0: no definition */
+	L.ndef = L.cdef = 1;			/* entry 0: no definition */
 	L.defs = xcalloc(1, sizeof *L.defs);
 	for (k = 0; k < nunit; k++) {
 		struct cf_unit *u = units[k];
@@ -3200,16 +3353,13 @@ cc_lower(struct cf_unit **units, uint32_t nunit, const struct cc_target *tg,
 		for (i = 1; i < S->n; i++)
 			if ((S->kind[i] == CS_FUNC || S->kind[i] == CS_GLOBAL) &&
 			    S->stclass[i] != 's')
-				for (j = 1; j < L.ndef; j++)
-					if (L.defs[j].name == S->name[i]) {
-						L.units[k].def[i] = j;
-						break;
-					}
+				L.units[k].def[i] = def_find(S->name[i]);
 	}
 	L.locs = xcalloc(nfn + 1, sizeof *L.locs);
 	L.saves = xcalloc(nfn + 1, sizeof *L.saves);
 	L.big = xcalloc(nfn + 1, 1);
 	L.fregs = xcalloc(nfn + 2, sizeof *L.fregs);
+	L.kfirst = xcalloc((size_t)(nfn + 1) * (R_OBJ_END - R_OBJ + 1), sizeof *L.kfirst);
 	if (setjmp(L.jb))
 		return 0;
 	tls_layout();
