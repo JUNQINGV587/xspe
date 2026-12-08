@@ -1,11 +1,14 @@
 ;;;; runfile.lisp - a C program lowered by tools/xcc, its image in a file, run by the C bitcode's interpreter.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; As run.lisp, but the words come from the file xcc --image wrote, read
-;;;; into guest memory at run time through the host's files (src/lib/hosts.lisp;
-;;;; the unix resolute), which a large program needs: ctil lowers an image
-;;;; held as a Lisp constant ever more slowly as it grows. The stack is at 8
-;;;; MiB, above any image so far.
+;;;; The words come from the file xcc --image wrote, read into guest memory
+;;;; at run time through the host's files (src/lib/hosts.lisp; the unix
+;;;; resolute): ctil lowers an image held as a Lisp constant ever more slowly
+;;;; as it grows. check(k) is called for each k below ncheck as tools/xcc's
+;;;; convention has it: the argument in r0, the return address in r254 (a
+;;;; halt), the stack in r255 (at 8 MiB, above any image so far), the result
+;;;; in r0. tests/xcc/driver.c prints the same lines from the program built by
+;;;; the C compiler of the build.
 (in-package :isa.cbc)
 
 (defconstant +stack+ #x800000)

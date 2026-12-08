@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* tools/xcc's calls past the registers: functions with variable arguments
  * (<stdarg.h>, a va_list handed on, va_copy) and with more than eight
- * parameters. check(k) is one answer each (tests/xcc/run.lisp, driver.c). */
+ * parameters. check(k) is one answer each (tests/xcc/runfile.lisp, driver.c). */
 #include <stdarg.h>
 #include <stdint.h>
 #include <string.h>

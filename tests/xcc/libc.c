@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* xcc's C library (tools/xcc/libc): <string.h>, <ctype.h>, and <stdlib.h>'s
  * conversions and sort. Lowered with the library's files and run by the C
- * bitcode's interpreter (tests/xcc/run.lisp), and built by the C compiler of
+ * bitcode's interpreter (tests/xcc/runfile.lisp), and built by the C compiler of
  * the build with the host's C library (driver.c): the same answers. */
 #define _POSIX_C_SOURCE 200809L	/* the host's strnlen and strtok_r */
 #include <ctype.h>
