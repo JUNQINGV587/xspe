@@ -1,5 +1,7 @@
 return to 0, recompiler 0: 2 run, pc 0000000000, exception 0, x0 5
 return to 0, recompiler 1: 2 run, pc 0000000000, exception 0, x0 5
+other code at the address, the old said gone 0: x0 5 then 5
+other code at the address, the old said gone 1: x0 5 then 7
 eight shifted sums and a BRK: 9 run in 1 block(s), entered 1 time(s)
 calls and returns, budget 100: 12 run, x2 8, stops at word 13 same
 calls and returns, budget 100: 12 run, x2 8, stops at word 13 same
@@ -124,4 +126,4 @@ prog 38 budget 4: 42 steps to word 48 exception 3, state 64A899A54D742EFA same
 prog 39 budget 10000: 40 steps to word 48 exception 3, state 0A424A67FECFFA06 same
 prog 39 budget 10000: 40 steps to word 48 exception 3, state 0A424A67FECFFA06 same
 prog 39 budget 5: 40 steps to word 48 exception 3, state 0A424A67FECFFA06 same
-blocks 816, run 665, went on through a link 66; translated native 2987, interpreted 907; run in blocks 3766, native 2967
+blocks 819, run 669, went on through a link 66; translated native 2993, interpreted 907; run in blocks 3774, native 2975
