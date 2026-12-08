@@ -734,6 +734,10 @@
            (declare (ignorable ,@vars))
            ,@words)))))
 
+;; Each format file defines these again over the formats registered so far (a trace that loads vk's and dx12's
+;; takes both), so they are hooks: notinline, the mark ctil takes for a name another file defines again (docs/lisp.md)
+(declaim (notinline texfmt-texel texfmt-texel-p texfmt-texel-bytes))
+
 (defmacro define-texfmt-texel ()
   "TEXFMT-TEXEL and TEXFMT-TEXEL-P over every format registered so far"
   (let ((entries (loop for f in *texfmts*
