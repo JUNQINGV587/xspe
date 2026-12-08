@@ -92,6 +92,26 @@
   (soc-advance 1)
   (check "cleared: the level line low, not pending" (logbitp 26 (soc-read32 #x50041208)) nil))
 
+(defun test-spi4 ()
+  "SPI1-4 at 7000_D400h + 200h each ([T210TRM] 2.1), the six-axis sensor on SPI4's chip select 0, its interrupt
+   93 (interrupt id 125, [T210TRM] 3.2 Table 9) at the GIC"
+  (soc-reset)
+  (check "SPI1 and SPI4: FIFO_STATUS at its reset value"
+         (list (soc-read32 #x7000D414) (soc-read32 #x7000DA14) *soc-unmapped*) '(#x00400005 #x00400005 0))
+  (w32 #x7000DA0C #x20)                       ; TIMING2: CS0 active between packets
+  (w32 #x7000DA20 #x20000000)                 ; DMA_CTL: IE_RX
+  (w32 #x7000DB08 #x8F)                       ; TX_FIFO: read WHO_AM_I
+  (w32 #x7000DB08 0)
+  (w32 #x7000DA24 1)                          ; two packets
+  (w32 #x7000DA00 #xC0401807)                 ; PIO, master, CS0 by hardware, Tx_EN, Rx_EN, 8 bits
+  (check "SPI4: the sensor's WHO_AM_I (69h) in the RX FIFO" (list (soc-read32 #x7000DB88) (soc-read32 #x7000DB88))
+         '(#xFF #x69))
+  (soc-advance 1)
+  (check "GICD_ISPENDR3 bit 29: id 125 pending" (logbitp 29 (soc-read32 #x5004120C)) t)
+  (w32 #x7000DA10 #x40FF0000)                 ; RDY cleared
+  (soc-advance 1)
+  (check "RDY cleared: not pending" (logbitp 29 (soc-read32 #x5004120C)) nil))
+
 (defun test-smmu-clients ()
   "the SE and SDMMC1 as the MC's SMMU clients (MC at 7001_9000h): ASID 5's directory at 8010_0000h, its entry 200h
    a table at 8010_1000h whose entry 3 maps 8000_3000h to 8023_4000h; SE_ASID (ABCh) and SDMMC1A_ASID (A94h) ASID 5"
@@ -129,6 +149,7 @@
 
 (test-cpu-start)
 (test-irq-lines)
+(test-spi4)
 (test-smmu-clients)
 (test-sbk)
 (test-tzram)

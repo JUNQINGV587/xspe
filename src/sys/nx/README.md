@@ -54,12 +54,13 @@ program, but the hardware a payload such as Hekate's drives, with no boot
 ROM run (the T210's boot ROM is not described: the payload starts as its
 RCM leaves one). `SYS.NX.SOC` (soc/soc.lisp) is the T210 as a bus: IRAM and DRAM
 in the wide space at their physical addresses, the devices of src/dev in
-their windows (Tegra's blocks, src/dev/tegra: I2C1-6, GPIO, MC and EMC,
+their windows (Tegra's blocks, src/dev/tegra: I2C1-6, SPI1-4, GPIO, MC and EMC,
 SDMMC1-4, DC, DSI, SE, TSEC; TMR, the RTC, CAR, APB_MISC, PMC, PINMUX and
 FUSE as baseline devices with what their drivers wait for), and the board
 around them (the SD card in SDMMC1 with its detect pin PZ1, the charger,
 fuel gauge and temperature sensor on I2C1, the PMIC, its RTC and the CPU
-and GPU regulators on I2C5). The binary takes a payload and `--sd FILE`
+and GPU regulators on I2C5, the LSM6DS3H six-axis sensor on SPI4's chip
+select 0, src/dev/spi). The binary takes a payload and `--sd FILE`
 (the card's backing image: a raw disk image or an Android sparse image,
 `img2simg`, so a large card needs no large file): soc/boot.lisp places the payload in IRAM at
 4001_0000h, as RCM does, with the SoC at reset.
@@ -158,7 +159,8 @@ pinmux gets 0x000FA602 from FS (FS 2003, in SdCardAccessFailed,
 and asks Exosphère for a reboot to its fatal payload; the reboot is not
 described, and the BPMP stops on an undefined instruction. The cause of
 2003 is not found yet. With
-`--log 2` each I2C transfer is said (`i2c:` lines), with `--log 3` each
+`--log 2` each I2C transfer is said (`i2c:` lines) and each SPI command
+(`spi:` lines), with `--log 3` each
 device access of a core at EL0. The end of a
 run says each core's pc, EL,
 wait, instructions and ELR/ESR at EL3 and EL1. The fuses read as

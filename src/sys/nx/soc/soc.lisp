@@ -14,6 +14,8 @@
 ;;;;   6000_6000h  CAR (clocks and resets)   6000_D000h  GPIO
 ;;;;   7000_0000h  APB_MISC                  7000_3000h  PINMUX
 ;;;;   7000_C000h  I2C1-6 (at +0, +400h, +500h, +700h, +1000h, +1100h)
+;;;;   7000_D400h  SPI1-4 (+200h each; [T210TRM] 2.1 Table 1, "SPI 2B-1" to
+;;;;               "SPI 2B-4")
 ;;;;   7000_E000h  RTC                       7000_E400h  PMC
 ;;;;   7000_F800h  FUSE                      7001_2000h  SE
 ;;;;   7001_9000h  MC (7001_C000h, 7001_D000h its channels)
@@ -34,7 +36,12 @@
 ;;;; while a card is in it; I2C1 has the BQ24193 charger (6Bh), the MAX17050
 ;;;; fuel gauge (36h) and the TMP451 sensor (4Ch); I2C5 has the MAX77620 PMIC
 ;;;; (3Ch) with its RTC (68h) and the MAX77621 CPU and GPU regulators (1Bh,
-;;;; 1Ch) ([HEKATE]'s bdk/power and bdk/thermal drivers address them so).
+;;;; 1Ch) ([HEKATE]'s bdk/power and bdk/thermal drivers address them so);
+;;;; SPI4 has the LSM6DS3H six-axis sensor on its chip select 0 (the
+;;;; console's six-axis sensor, CAL0's ConsoleSixAxisSensorModuleType 1
+;;;; ([SWITCHBREW] "Calibration"); SPI4 and chip select 0 are those Horizon's
+;;;; Bus sysmodule drives, seen in its accesses: COMMAND 4060_0007h, CS_SEL
+;;;; 0).
 ;;;;
 ;;;; The SoC's own small blocks are baseline devices (src/dev/dev) with what
 ;;;; their drivers wait for:
@@ -96,6 +103,7 @@
          (type tegra-se *se*) (type tegra-tsec *tsec*) (type tegra-gpio *gpio*) (type tegra-host1x *host1x*)
          (type tegra-dfll *dfll*)
          (type tegra-i2c *i2c1* *i2c2* *i2c3* *i2c4* *i2c5* *i2c6*)
+         (type tegra-spi *spi1* *spi2* *spi3* *spi4*)
          (type tegra-sdmmc *sdmmc1* *sdmmc2* *sdmmc3* *sdmmc4*)
          (type dev *car* *tmr* *rtc* *pmc* *misc* *pinmux* *fuse* *bpcache* *flow* *sb* *sysctr* *uart*)
          (type u32 *uart-line* *uart-len*)
@@ -117,6 +125,10 @@
 (defparameter *i2c4* (make-tegra-i2c))
 (defparameter *i2c5* (make-tegra-i2c))
 (defparameter *i2c6* (make-tegra-i2c))
+(defparameter *spi1* (make-tegra-spi))
+(defparameter *spi2* (make-tegra-spi))
+(defparameter *spi3* (make-tegra-spi))
+(defparameter *spi4* (make-tegra-spi))
 (defparameter *sdmmc1* (make-tegra-sdmmc))
 (defparameter *sdmmc2* (make-tegra-sdmmc))
 (defparameter *sdmmc3* (make-tegra-sdmmc))
@@ -176,6 +188,8 @@
   (setf (sdhci-client *sdmmc1*) #xA94 (sdhci-client *sdmmc2*) #xA98
         (sdhci-client *sdmmc3*) #xA9C (sdhci-client *sdmmc4*) #xAA0)
   (tse-attach *se*)
+  (tspi-reset *spi1*) (tspi-reset *spi2*) (tspi-reset *spi3*) (tspi-reset *spi4*)
+  (spi-attach (tspi-bus *spi4*) 0 +lsm6ds3h+)
   (let ((b1 (ti2c-bus *i2c1*)) (b5 (ti2c-bus *i2c5*)))
     (i2c-attach b1 #x6B +bq24193+)
     (i2c-attach b1 #x36 +max17050+)
@@ -233,7 +247,7 @@
 
 ;; The devices' interrupt lines on the GIC's shared ones (SPI n is interrupt 32 + n): SDMMC1-4 14, 15,
 ;; 19, 31, the DC 73, GPIO banks A-H 32-35, 55, 87, 89, 125, I2C1-6 38, 84, 92, 120, 53, 63
-;; ([FREEBSDDT] tegra210.dtsi); the SE 58
+;; ([FREEBSDDT] tegra210.dtsi); SPI1-4 59, 82, 83, 93 ([T210TRM] 3.2, Tables 8 and 9); the SE 58
 ;; ([AMS] secmon_setup.cpp, SecurityEngineInterruptId 90). Told to the GIC when they change, each
 ;; microsecond of the machine's time.
 (declaim (type u32 *soc-lines*))
@@ -262,6 +276,10 @@
   (soc-line 17 120 (dev-irq *i2c4*))
   (soc-line 18 53 (dev-irq *i2c5*))
   (soc-line 19 63 (dev-irq *i2c6*))
+  (soc-line 20 59 (dev-irq *spi1*))
+  (soc-line 21 82 (dev-irq *spi2*))
+  (soc-line 22 83 (dev-irq *spi3*))
+  (soc-line 23 93 (dev-irq *spi4*))
   nil)
 
 (defun soc-advance (us)
@@ -533,6 +551,7 @@
           ((and (>= w #x70006000) (< w #x70006500)) (uart-read (logand w #xFFF)))
           ((and (>= w #x70003000) (< w #x70004000)) (dev-read *pinmux* (logand w #xFFF)))
           ((and (>= w #x7000C000) (< w #x7000D200)) (soc-i2c-read w))
+          ((and (>= w #x7000D400) (< w #x7000DC00)) (soc-spi-read w))
           ((and (>= w #x7000E000) (< w #x7000E400)) (rtc-read (logand w #x3FF)))
           ((and (>= w #x7000E400) (< w #x7000F000)) (pmc-read (- w #x7000E400)))
           ((and (>= w #x700F0000) (< w #x700F1000)) (sysctr-read (logand w #xFFF)))
@@ -583,6 +602,7 @@
           ((and (>= w #x70003000) (< w #x70004000)) (dev-store *pinmux* (logand w #xFFF) v mask))
           ((and (>= w #x70006000) (< w #x70006500)) (uart-write (logand w #xFFF) v mask))
           ((and (>= w #x7000C000) (< w #x7000D200)) (soc-i2c-write w v mask))
+          ((and (>= w #x7000D400) (< w #x7000DC00)) (soc-spi-write w v mask))
           ((and (>= w #x7000E000) (< w #x7000E400)) (dev-store *rtc* (logand w #x3FF) v mask))
           ((and (>= w #x7000E400) (< w #x7000F000)) (pmc-write (- w #x7000E400) v mask))
           ((and (>= w #x700F0000) (< w #x700F1000)) (sysctr-write (logand w #xFFF) v mask))
@@ -622,6 +642,18 @@
           ((< o #x1000) (ti2c-write *i2c4* (logand o #xFF) v mask))
           ((< o #x1100) (ti2c-write *i2c5* (logand o #xFF) v mask))
           (t (ti2c-write *i2c6* (logand o #xFF) v mask)))))
+
+(defun soc-spi-read (w)
+  (declare (type u64 w))
+  (let ((o (logand w #x1FF)) (n (ldb (byte 2 9) (- w #x7000D400))))
+    (cond ((= n 0) (tspi-read *spi1* o)) ((= n 1) (tspi-read *spi2* o))
+          ((= n 2) (tspi-read *spi3* o)) (t (tspi-read *spi4* o)))))
+
+(defun soc-spi-write (w v mask)
+  (declare (type u64 w) (type u32 v mask))
+  (let ((o (logand w #x1FF)) (n (ldb (byte 2 9) (- w #x7000D400))))
+    (cond ((= n 0) (tspi-write *spi1* o v mask)) ((= n 1) (tspi-write *spi2* o v mask))
+          ((= n 2) (tspi-write *spi3* o v mask)) (t (tspi-write *spi4* o v mask)))))
 
 (defun sdhci-iova (h a)
   "an SDMMC controller's bus address through the MC's SMMU, by its ASID register (SDHCI-CLIENT)"
