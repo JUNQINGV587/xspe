@@ -40,6 +40,36 @@
 (defposix ("unlink" "_unlink") (path) (path-unlink path))
 (defposix ("fsync" "_fsync") (fd) (if (fd-ok fd) 0 (kerr -9)))
 
+;; the platform's file system's own (the unix resolute's, as the PS3's lv2 declares them with their
+;; reference implementations), declared again here
+(defhost host-fs-rmdir ((path u32) (len u32)) s32 -1)
+(defhost host-fs-ftruncate ((h u32) (size u64)) s32 -4)
+
+(defun path-rmdir (path)
+  "remove the empty directory guest path PATH -> 0 or a kernel error (EROFS outside a writable mount)"
+  (declare (type u64 path))
+  (let* ((top *stage-top*) (m (mount-of path)) (r (kerr -30)))
+    (declare (type u64 r))
+    (when (>= m 0)
+      (let* ((p (fs-path path (wrap 32 m))) (e (host-fs-rmdir p *app-path-len*)))
+        (setq r (if (< e 0) (kerr (fs-errno e)) 0))))
+    (setq *stage-top* top)
+    r))
+(defposix ("rmdir" "_rmdir") (path) (path-rmdir path))
+(defhle "libkernel" "sceKernelRmdir" (path) (path-rmdir path))
+
+(defun fd-truncate (fd len)
+  "cut or extend FD's file to LEN bytes -> 0 or a kernel error: EBADF for no descriptor, EINVAL for one
+   of the game's read-only files or the console, as FreeBSD's ftruncate answers a descriptor not open
+   for writing"
+  (declare (type u64 fd len))
+  (cond ((not (fd-ok fd)) (if (< fd 3) (kerr -22) (kerr -9)))
+        ((/= (aref *fd-kind* fd) +fd-fs+) (kerr -22))
+        (t (let ((e (host-fs-ftruncate (fd-h fd) len)))
+             (cond ((= e 0) 0) ((= e -4) (kerr -22)) (t (kerr (fs-errno e))))))))
+(defposix ("ftruncate" "_ftruncate") (fd len) (fd-truncate fd len))
+(defhle "libkernel" "sceKernelFtruncate" (fd len) (fd-truncate fd len))
+
 ;; (fd *iov count): struct iovec {base, len}
 (defun iov-each (fd iov count wr)
   (declare (type u64 fd iov count wr))

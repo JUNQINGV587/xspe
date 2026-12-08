@@ -1,7 +1,7 @@
 mount of /data/orbisfs 10
 mount of /data 10
 mount of /datax FFFFFFFFFFFFFFFF
-mkdir, made or there 0
+mkdir 0
 open for writing 3
 write 5
 close 0
@@ -10,6 +10,16 @@ size 5
 the host's ps4/data/orbisfs/f.txt 5
 read 5
 hello
+ftruncate to 2 0
+fstat size 2
+ftruncate of standard output 80020016
+ftruncate of no descriptor 80020009
 unmount /data 809F0004
 unlink 0
 stat after 80020002
+mkdir sub 0
+rmdir of a folder that holds a file 80020042
+rmdir sub 0
+rmdir 0
+rmdir again 80020002
+rmdir outside a writable mount 8002001E
