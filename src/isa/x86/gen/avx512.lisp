@@ -2324,25 +2324,25 @@
 (defx86 vcvtusi2ss.xmm.xmm.r32.rn-sae "EVEX.LLIG.F3.0F.W0 7B /r {rn-sae}"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm gpr 32 :r))
   (:asm "VCVTUSI2SS xmm1, xmm2, r32{rn-sae}") (:page "VCVTUSI2SS") (:opsize 32) (:vlen 128) (:cpuid :avx512f)
-  (setq dest (dpb (x86-fp-from-int :f32 (src2) :er :rne) (byte 32 0) dest))
+  (setq dest (dpb (x86-fp-from-int :f32 ((wrap 32 src2)) :er :rne) (byte 32 0) dest))
   (setq dest (dpb (bit-field src1 32 96) (byte 96 32) dest)))
 
 (defx86 vcvtusi2ss.xmm.xmm.r32.rd-sae "EVEX.LLIG.F3.0F.W0 7B /r {rd-sae}"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm gpr 32 :r))
   (:asm "VCVTUSI2SS xmm1, xmm2, r32{rd-sae}") (:page "VCVTUSI2SS") (:opsize 32) (:vlen 128) (:cpuid :avx512f)
-  (setq dest (dpb (x86-fp-from-int :f32 (src2) :er :rdn) (byte 32 0) dest))
+  (setq dest (dpb (x86-fp-from-int :f32 ((wrap 32 src2)) :er :rdn) (byte 32 0) dest))
   (setq dest (dpb (bit-field src1 32 96) (byte 96 32) dest)))
 
 (defx86 vcvtusi2ss.xmm.xmm.r32.ru-sae "EVEX.LLIG.F3.0F.W0 7B /r {ru-sae}"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm gpr 32 :r))
   (:asm "VCVTUSI2SS xmm1, xmm2, r32{ru-sae}") (:page "VCVTUSI2SS") (:opsize 32) (:vlen 128) (:cpuid :avx512f)
-  (setq dest (dpb (x86-fp-from-int :f32 (src2) :er :rup) (byte 32 0) dest))
+  (setq dest (dpb (x86-fp-from-int :f32 ((wrap 32 src2)) :er :rup) (byte 32 0) dest))
   (setq dest (dpb (bit-field src1 32 96) (byte 96 32) dest)))
 
 (defx86 vcvtusi2ss.xmm.xmm.r32.rz-sae "EVEX.LLIG.F3.0F.W0 7B /r {rz-sae}"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm gpr 32 :r))
   (:asm "VCVTUSI2SS xmm1, xmm2, r32{rz-sae}") (:page "VCVTUSI2SS") (:opsize 32) (:vlen 128) (:cpuid :avx512f)
-  (setq dest (dpb (x86-fp-from-int :f32 (src2) :er :rtz) (byte 32 0) dest))
+  (setq dest (dpb (x86-fp-from-int :f32 ((wrap 32 src2)) :er :rtz) (byte 32 0) dest))
   (setq dest (dpb (bit-field src1 32 96) (byte 96 32) dest)))
 
 (defx86 vcvtusi2ss.xmm.xmm.r64.rn-sae "EVEX.LLIG.F3.0F.W1 7B /r {rn-sae}"

@@ -723,8 +723,11 @@ static V convert(Cx* c, const char* fn, V x) {
     c->used_float = 1;
     if (trunc && c->er) return unreadable(c, "a truncation in an embedded rounding"), vnone();
     if (ffl && tfl) return vbits(tw, fmt("(x86-fp-cvt :f%d :f%d (%s)%s)", tw, fw, x.s, er_option(c)));
+    /* a source of fewer than 64 bits is the low bits of what it names (SRC2[31:0] of a 32-bit form's register,
+       which holds 64): signed, its sign extended; unsigned, the rest dropped */
     if (tfl)
-        return vbits(tw, fmt("(x86-fp-from-int :f%d (%s)%s)", tw, fs ? fmt("(sext %d %s)", x.w, x.s) : x.s,
+        return vbits(tw, fmt("(x86-fp-from-int :f%d (%s)%s)", tw,
+                             fs ? fmt("(sext %d %s)", x.w, x.s) : x.w < 64 ? fmt("(wrap %d %s)", x.w, x.s) : x.s,
                              er_option(c)));
     if (ffl) return vbits(tw, fmt("(x86-fp-to-int :f%d %d %s%s%s (%s))", fw, tw, ts ? ":signed" : ":unsigned",
                                   trunc ? " :truncate" : "", er_option(c), x.s));
