@@ -9,10 +9,10 @@
 
 (in-package :core)
 
-(defvar *calls* 0)
+(defvar *work-calls* 0)
 
 (defun work (i)
-  (incf *calls*)
+  (incf *work-calls*)
   (format t "item ~D~%" i)
   (let* ((l (list i (* i i)))
          (g (make-symbol "G")))
@@ -28,7 +28,7 @@
     (format t "~S~%" (first rs)))
   (format t "~S~%" (mapcar #'first rs))
   (format t "shared: ~S~%" (mapcar #'shared-p rs))
-  (format t "calls in ctil: ~D~%" *calls*))
+  (format t "calls in ctil: ~D~%" *work-calls*))
 
 ;; more workers than items: one worker for each item
 (format t "~S~%" (worker-map (lambda (i) (* i 10)) '(1 2)))
@@ -42,4 +42,4 @@
 (let ((*workers* 1))
   (format t "workers: ~D~%" (worker-count))
   (format t "~S~%" (mapcar #'first (worker-map #'work '(8 9))))
-  (format t "calls in ctil: ~D~%" *calls*))
+  (format t "calls in ctil: ~D~%" *work-calls*))
