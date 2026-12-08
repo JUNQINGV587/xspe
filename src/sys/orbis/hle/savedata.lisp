@@ -148,7 +148,7 @@
   "unmount the mount point named at MP (a SceSaveDataMountPoint) -> 0 or an error"
   (declare (type u64 mp))
   (let ((n (if (= mp 0) -1 (mount-of mp))))
-    (if (< n 0)
+    (if (or (< n 0) (= n +data-mount+))
         (if (= mp 0) +sd-error-parameter+ +sd-error-not-mounted+)
         (progn (setf (aref *mount-len* n) 0) 0))))
 (defhle "libSceSaveData" "sceSaveDataUmount" (mp) (sd-umount mp))
