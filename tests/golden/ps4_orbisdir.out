@@ -1,0 +1,20 @@
+open the folder 3
+getdents 44
+  1 C 4 .
+  2 C 4 ..
+  3 10 8 a.txt
+  4 10 8 b.txt
+  5 C 4 sub
+getdents at the end 0
+lseek to 0 0
+getdents of 20 bytes C
+  1 C 4 .
+getdents of 8 bytes 80020016
+fstat 0
+  st_mode 41FF
+read 80020015
+close 0
+getdents of a file 80020016
+getdents of no descriptor 80020009
+open the folder for writing FFFFFFFFFFFFFFEB
+rmdir 0

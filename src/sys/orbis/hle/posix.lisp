@@ -56,6 +56,9 @@
     (setq *stage-top* top)
     r))
 (defposix ("rmdir" "_rmdir") (path) (path-rmdir path))
+;; getdents(fd, buf, nbytes): a directory's entries (kernel.lisp's FD-GETDENTS); musl's readdir
+(defposix ("getdents" "_getdents") (fd buf n) (fd-getdents fd buf n))
+(defhle "libkernel" "sceKernelGetdents" (fd buf n) (fd-getdents fd buf n))
 (defhle "libkernel" "sceKernelRmdir" (path) (path-rmdir path))
 
 (defun fd-truncate (fd len)
