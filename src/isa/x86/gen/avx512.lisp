@@ -1270,10 +1270,10 @@
 (defx86 vpmaxuq.xmm.xmm.xmm/m128 "EVEX.128.66.0F38.W1 3F /r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
   (:asm "VPMAXUQ xmm1, xmm2, xmm3/m128") (:page "PMAXUD/PMAXUQ") (:vlen 128) (:cpuid :avx512vl :avx512f)
-  (if (> (wrap 32 src1) (wrap 32 src2))
+  (if (> (wrap 64 src1) (wrap 64 src2))
       (setq dest (dpb (wrap 64 src1) (byte 64 0) dest))
       (setq dest (dpb (wrap 64 src2) (byte 64 0) dest)))
-  (if (> (bit-field src1 64 32) (bit-field src2 64 32))
+  (if (> (bit-field src1 64 64) (bit-field src2 64 64))
       (setq dest (dpb (bit-field src1 64 64) (byte 64 64) dest))
       (setq dest (dpb (bit-field src2 64 64) (byte 64 64) dest))))
 

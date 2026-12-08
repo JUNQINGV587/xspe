@@ -1,0 +1,94 @@
+# PMAXUD/PMAXUQ—Maximum of Packed Unsigned Integers -- override
+# Erratum L-79: VPMAXUQ's register case compares 'SRC1[i+31:i] > SRC2[i+31:i]', the low dword of each quadword,
+# then moves the whole quadword; its broadcast case and VPMINUQ's page compare all 64 bits. The page's Operation
+# as it is, with that comparison on SRC1[i+63:i] and SRC2[i+63:i].
+@operation
+PMAXUD (128-bit Legacy SSE Version)
+   IF DEST[31:0] >SRC[31:0] THEN
+        DEST[31:0] := DEST[31:0];
+   ELSE
+        DEST[31:0] := SRC[31:0]; FI;
+   (* Repeat operation for 2nd through 7th words in source and destination operands *)
+   IF DEST[127:96] >SRC[127:96] THEN
+        DEST[127:96] := DEST[127:96];
+   ELSE
+        DEST[127:96] := SRC[127:96]; FI;
+DEST[MAXVL-1:128] (Unmodified)
+
+VPMAXUD (VEX.128 Encoded Version)
+   IF SRC1[31:0] > SRC2[31:0] THEN
+        DEST[31:0] := SRC1[31:0];
+   ELSE
+        DEST[31:0] := SRC2[31:0]; FI;
+   (* Repeat operation for 2nd through 3rd dwords in source and destination operands *)
+   IF SRC1[127:96] > SRC2[127:96] THEN
+        DEST[127:96] := SRC1[127:96];
+   ELSE
+        DEST[127:96] := SRC2[127:96]; FI;
+DEST[MAXVL-1:128] := 0
+
+VPMAXUD (VEX.256 Encoded Version)
+   IF SRC1[31:0] > SRC2[31:0] THEN
+        DEST[31:0] := SRC1[31:0];
+   ELSE
+        DEST[31:0] := SRC2[31:0]; FI;
+   (* Repeat operation for 2nd through 7th dwords in source and destination operands *)
+   IF SRC1[255:224] > SRC2[255:224] THEN
+        DEST[255:224] := SRC1[255:224];
+   ELSE
+        DEST[255:224] := SRC2[255:224]; FI;
+DEST[MAXVL-1:256] := 0
+
+VPMAXUD (EVEX Encoded Versions)
+(KL, VL) = (4, 128), (8, 256), (16, 512)
+FOR j := 0 TO KL-1
+    i := j * 32
+    IF k1[j] OR *no writemask* THEN
+           IF (EVEX.b = 1) AND (SRC2 *is memory*)
+                THEN
+                     IF SRC1[i+31:i] > SRC2[31:0]
+                          THEN DEST[i+31:i] := SRC1[i+31:i];
+                          ELSE DEST[i+31:i] := SRC2[31:0];
+                     FI;
+                ELSE
+                     IF SRC1[i+31:i] > SRC2[i+31:i]
+                          THEN DEST[i+31:i] := SRC1[i+31:i];
+                          ELSE DEST[i+31:i] := SRC2[i+31:i];
+                FI;
+           FI;
+           ELSE
+                IF *merging-masking*                  ; merging-masking
+                     THEN *DEST[i+31:i] remains unchanged*
+                     ELSE                             ; zeroing-masking
+                          THEN DEST[i+31:i] := 0
+                FI
+    FI;
+ENDFOR;
+DEST[MAXVL-1:VL] := 0
+
+VPMAXUQ (EVEX Encoded Versions)
+(KL, VL) = (2, 128), (4, 256), (8, 512)
+FOR j := 0 TO KL-1
+    i := j * 64
+    IF k1[j] OR *no writemask* THEN
+           IF (EVEX.b = 1) AND (SRC2 *is memory*)
+                THEN
+                     IF SRC1[i+63:i] > SRC2[63:0]
+                          THEN DEST[i+63:i] := SRC1[i+63:i];
+                          ELSE DEST[i+63:i] := SRC2[63:0];
+                     FI;
+                ELSE
+                     IF SRC1[i+63:i] > SRC2[i+63:i]
+                          THEN DEST[i+63:i] := SRC1[i+63:i];
+                          ELSE DEST[i+63:i] := SRC2[i+63:i];
+                FI;
+           FI;
+           ELSE
+                IF *merging-masking*                  ; merging-masking
+                     THEN *DEST[i+63:i] remains unchanged*
+                     ELSE                             ; zeroing-masking
+                          THEN DEST[i+63:i] := 0
+                FI
+    FI;
+ENDFOR;
+DEST[MAXVL-1:VL] := 0

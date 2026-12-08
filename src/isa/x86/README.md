@@ -285,6 +285,7 @@ L-*n* found here.
 | L-76 | PABSB, PABSW, PABSD | each element assigned to `Unsigned DEST[..]`, the middle ones in a line of prose (`Repeat operation for 2nd through 7th 16-bit words`) | every element per form, its low bits written | `PABSB_PABSW_PABSD_PABSQ.sdm` |
 | L-77 | PSADBW | the sums written `SUM(TEMP0:TEMP7)`, the middle differences left out; the VEX.256 version zeroes `DEST[223:208]` | every difference, each sum written out, each group's 48 high bits: `DEST[255:208]` | `PSADBW.sdm` |
 | L-78 | VPERM2F128 | (pdftotext) the row's Op/En, `RVMI`, broken over two lines; `IF (imm8[7]) DEST[MAXVL-1:128] := 0`, read as the bits past the vector length | the row whole; `DEST[255:128]` | `VPERM2F128.sdm` |
+| L-79 | VPMAXUQ | the register case compares `SRC1[i+31:i] > SRC2[i+31:i]`, the low dword of each quadword it moves whole | `SRC1[i+63:i] > SRC2[i+63:i]`, as its broadcast case and VPMINUQ compare | `PMAXUD_PMAXUQ.sdm` |
 | L-19 | COMISD, COMISS, UCOMISD, UCOMISS | `RESULT := OrderedCompare(DEST[63:0] <> SRC[63:0]) { CASE (RESULT) OF UNORDERED: ZF,PF,CF := 111; ... }` | the compare of two operands, then each flag | the four `.sdm` |
 
 Floating-point pages (a title that says `Floating-Point`, a precision, or
