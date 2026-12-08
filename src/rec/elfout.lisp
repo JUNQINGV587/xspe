@@ -168,15 +168,16 @@
 
 ;;; ---- the file --------------------------------------------------------------------------
 ;;; Sections: 0 null, 1 .text, 2 .data, 3 .bss, 4 .symtab, 5 .strtab, 6 .rela.text, 7 .rela.data,
-;;; 8 .shstrtab. The symbol table holds the null symbol, then the locals, then the globals (gABI): the
+;;; 8 .shstrtab, 9 .note.GNU-stack (empty: the stack is not executable, which a linker otherwise takes
+;;; an object without it to ask). The symbol table holds the null symbol, then the locals, then the globals (gABI): the
 ;;; symbols are written in that order, an index map turning the caller's into the file's.
 
 (defmacro elf-put (n ea v)
   `(dotimes (i ,n) (mem-write 8 (+ ,ea i) (ldb (byte 8 (* 8 i)) ,v))))
 
 ;; the section names, each | a zero byte: .text at 1, .data 7, .bss 13, .symtab 18, .strtab 26, .rela.text 34,
-;; .rela.data 45, .shstrtab 56
-(defconstant +elf-shstrtab+ "|.text|.data|.bss|.symtab|.strtab|.rela.text|.rela.data|.shstrtab|")
+;; .rela.data 45, .shstrtab 56, .note.GNU-stack 66
+(defconstant +elf-shstrtab+ "|.text|.data|.bss|.symtab|.strtab|.rela.text|.rela.data|.shstrtab|.note.GNU-stack|")
 (defconstant +elf-shstrtab-len+ (length +elf-shstrtab+))
 
 ;; the names' bytes at EA, written out when the writer is built (a string has no run-time form)
@@ -221,11 +222,11 @@
            (off-sh (+ off-rd (* 24 nreldata))) (off-shdr (elf-align (+ off-sh +elf-shstrtab-len+) 8)))
       (declare (type u64 off-rt off-rd off-sh off-shdr))
       ;; the header
-      (dotimes (i (+ off-shdr (* 9 64))) (mem-write 8 (+ ea i) 0))
+      (dotimes (i (+ off-shdr (* 10 64))) (mem-write 8 (+ ea i) 0))
       (elf-put 4 ea #x464C457F)
       (mem-write 8 (+ ea 4) 2) (mem-write 8 (+ ea 5) 1) (mem-write 8 (+ ea 6) 1)
       (elf-put 2 (+ ea 16) 1) (elf-put 2 (+ ea 18) 62) (elf-put 4 (+ ea 20) 1)
-      (elf-put 8 (+ ea 40) off-shdr) (elf-put 2 (+ ea 52) 64) (elf-put 2 (+ ea 58) 64) (elf-put 2 (+ ea 60) 9)
+      (elf-put 8 (+ ea 40) off-shdr) (elf-put 2 (+ ea 52) 64) (elf-put 2 (+ ea 58) 64) (elf-put 2 (+ ea 60) 10)
       (elf-put 2 (+ ea 62) 8)
       ;; the sections' bytes
       (dotimes (i ntext) (mem-write 8 (+ ea off-text i) (mem-read 8 (+ *elf-text* i))))
@@ -257,5 +258,6 @@
         (elf-shdr (+ sh 320) 26 3 0 off-str *elf-nstrtab* 0 0 1 0)       ; .strtab
         (elf-shdr (+ sh 384) 34 4 #x40 off-rt (* 24 nreltext) 4 1 8 24)  ; .rela.text
         (elf-shdr (+ sh 448) 45 4 #x40 off-rd (* 24 nreldata) 4 2 8 24)  ; .rela.data
-        (elf-shdr (+ sh 512) 56 3 0 off-sh +elf-shstrtab-len+ 0 0 1 0)) ; .shstrtab
-      (+ off-shdr (* 9 64)))))
+        (elf-shdr (+ sh 512) 56 3 0 off-sh +elf-shstrtab-len+ 0 0 1 0)  ; .shstrtab
+        (elf-shdr (+ sh 576) 66 1 0 off-sh 0 0 0 1 0))                  ; .note.GNU-stack, no flags
+      (+ off-shdr (* 10 64)))))
