@@ -484,9 +484,10 @@ build's recompiled code (rec_diff, rec_bench, gamerun_rec_disc) load instead of
 searching again (`*ppu-x86-tilings*`): the kit's lowering went from about
 87 s to 31-48 s, rec_diff and rec_bench from minutes to 20-30 s.
 
-The searches of the generic front (`guest-search`: the SPU, the PPU, A64)
-and of AArch32 (`a32-x86-search`) give the instructions to worker
-processes (`worker-map`, `src/core/worker.lisp`; `CTIL_WORKERS`,
+The searches of the generic front (`guest-search`: the SPU, the PPU, A64),
+of AArch32 (`a32-x86-search`) and of the MIPS recompiler's emitters
+(`mips-rec-variants`, which a kit's lowering runs) give the instructions to
+worker processes (`worker-map`, `src/core/worker.lisp`; `CTIL_WORKERS`,
 [ctil.md](ctil.md)). The build's own searches use `XSPE_CTIL_WORKERS`
 workers (by default one for each physical core, at most one for each 2 GiB
 of memory). With 1 worker the search
