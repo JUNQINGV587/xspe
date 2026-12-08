@@ -15,7 +15,9 @@
 ;; turn at one address in two SPUs, and budgets that end inside a block;
 ;; interrupts, taken between two blocks as the interpreter takes them
 ;; between two instructions (on the inbound mailbox while the program
-;; spins, on a list's stall-and-notify, on the decrementer);
+;; spins, on a list's stall-and-notify, on the decrementer); bisled with no
+;; event pending, with its link register its own target, on a mailbox word
+;; and on the decrementer's underflow;
 ;; then the emitter's guest context, the SPU's and again the PPU's.
 (in-package :rec)
 
@@ -192,6 +194,25 @@
   out (rdch 21 8) (stop #x43)
   handler (rdch 11 0) (wrch 2 11) (rdch 14 15) (ila 15 out) (wrch 14 15) (ai 3 3 1) (iret))
 
+;; bisled with the mailbox's event let through and none pending: the next instruction, its link written; the
+;; same with the link register its own target (the old target is the one read); run again from the first bisled
+;; with a word in the mailbox, it branches
+(defprogram *bisled* 0
+  (il 1 #x10) (wrch 1 1)
+  (ila 2 seen) (bisled 5 2) (il 20 1)
+  (ila 6 seen) (bisled 6 6) (il 21 1)
+  (stop #x51)
+  seen (rdch 12 29) (stop #x52))
+
+;; bisled on the decrementer's event: its read of the pending events looks for the underflow. The write of the
+;; decrementer and each bisled are the first instruction of a block (the write of the mask ends the block before
+;; the one, the write of the decrementer and the branch back the block before the other), as *dec*'s, so that both
+;; runs read one time
+(defprogram *bisled-dec* 0
+  (il 1 #x20) (il 3 20) (ila 2 seen) (wrch 1 1) (wrch 7 3)
+  top (bisled 5 2) (br top)
+  seen (rdch 11 0) (stop #x53))
+
 (declaim (type (simple-array isa.spu:spu (2)) *ref* *rec*))
 (defparameter *ref* (let ((v (make-array 2))) (dotimes (i 2 v) (setf (aref v i) (isa.spu:make-spu)))))
 (defparameter *rec* (let ((v (make-array 2))) (dotimes (i 2 v) (setf (aref v i) (isa.spu:make-spu)))))
@@ -330,6 +351,22 @@
   (host-write-string ", handler runs ") (host-write-udec (ldb (byte 32 96) (aref (isa.spu:spu-gpr (aref *rec* 0)) 3)))
   (host-write-string ", SRR0 ") (host-write-hex (ldb (byte 32 96) (aref (isa.spu:spu-gpr (aref *rec* 0)) 14)) 5)
   (host-newline)
+  (host-write-string "bisled, no event:") (fresh 0) (program 0 *bisled*) (run-both 0 0 100)
+  (host-write-string "  stop ") (host-write-hex (isa.spu:spu-stop-code (aref *rec* 0)) 4)
+  (host-write-string ", links ") (host-write-hex (ldb (byte 32 96) (aref (isa.spu:spu-gpr (aref *rec* 0)) 5)) 5)
+  (host-write-string " ") (host-write-hex (ldb (byte 32 96) (aref (isa.spu:spu-gpr (aref *rec* 0)) 6)) 5)
+  (host-write-string ", went on ") (host-write-udec (ldb (byte 32 96) (aref (isa.spu:spu-gpr (aref *rec* 0)) 20)))
+  (host-write-string " ") (host-write-udec (ldb (byte 32 96) (aref (isa.spu:spu-gpr (aref *rec* 0)) 21))) (host-newline)
+  (isa.spu::spu-write-in-mbox (aref *ref* 0) #xBEEF)
+  (isa.spu::spu-write-in-mbox (aref *rec* 0) #xBEEF)
+  (host-write-string "  a mailbox word, from the first bisled:") (run-both 0 8 100)
+  (host-write-string "  stop ") (host-write-hex (isa.spu:spu-stop-code (aref *rec* 0)) 4)
+  (host-write-string ", word ") (host-write-hex (ldb (byte 32 96) (aref (isa.spu:spu-gpr (aref *rec* 0)) 12)) 8)
+  (host-write-string ", link ") (host-write-hex (ldb (byte 32 96) (aref (isa.spu:spu-gpr (aref *rec* 0)) 5)) 5) (host-newline)
+  (host-write-string "bisled on the decrementer:") (fresh 0) (program 0 *bisled-dec*) (run-both 0 0 1000)
+  (host-write-string "  stop ") (host-write-hex (isa.spu:spu-stop-code (aref *rec* 0)) 4)
+  (host-write-string ", events ") (host-write-hex (ldb (byte 32 96) (aref (isa.spu:spu-gpr (aref *rec* 0)) 11)) 2)
+  (host-write-string ", link ") (host-write-hex (ldb (byte 32 96) (aref (isa.spu:spu-gpr (aref *rec* 0)) 5)) 5) (host-newline)
   (host-write-string "lockstep: blocks ") (host-write-udec *spu-rec-checked*)
   (host-write-string ", of them up to a call into the machine ") (host-write-udec *spu-rec-calls*)
   (host-write-string ", mismatches ") (host-write-udec *spu-rec-mismatches*)

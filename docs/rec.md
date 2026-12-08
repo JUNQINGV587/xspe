@@ -387,7 +387,16 @@ local store through the declared space (`(define-rec-space isa.spu::spu)`,
 `space.lisp`: a native store calls `spu-mem-wrote`, and a hit on a code
 page leaves the block); every other one is a direct call of its
 interpreter entry (`spu_rec_step_<index>`). The runs count how many of
-their instructions ran natively (`*lcode-ran-native*`). `(spu-rec-run cpu inst limit)` is `spu-run`'s
+their instructions ran natively (`*lcode-ran-native*`). An instruction
+that calls into the machine has native code through a declared call effect
+(`defcall`, `src/core/call.lisp`: the slots the call reads and writes, its
+memory, whether it stalls or halts, all declared, and isel plans the call
+with its arguments and its result): rdch, wrch and rchcnt
+(`spu-chan-read`, `spu-chan-write`, `spu-chan-count`), and bisled, whose
+read of the pending events is `spu-event-pending` (it looks for the
+decrementer's underflow, so it reads the time base and may record the
+event): its link is written, and npc is the target or the next instruction
+by a CMOV on the call's result. `(spu-rec-run cpu inst limit)` is `spu-run`'s
 contract with blocks. With `*spu-rec-lockstep*` 1 every block is checked
 against the interpreter run from the same state, every slot of the state
 compared (`define-state-mirror`, src/core/host.lisp), a difference said
