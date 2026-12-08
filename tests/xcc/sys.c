@@ -2,7 +2,7 @@
 /* the bitcode's sys call (src/isa/cbc/sys.lisp) through xcc's C library
  * (tools/xcc/libc/sys.c) and <xcc/sys.h>, answered by the unix resolute: run
  * lowered only, since a native build has no __xcc_sys. check(k) is one
- * answer each (tests/xcc/run.lisp); what write(1, ...) writes comes first. */
+ * answer each (tests/xcc/runfile.lisp); what write(1, ...) writes comes first. */
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>

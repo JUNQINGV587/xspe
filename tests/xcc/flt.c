@@ -2,7 +2,7 @@
 /* tools/xcc's float and double: arithmetic, comparisons (a NaN unordered),
  * conversions both ways, tests, increments, static initialisers, and floating
  * arguments, results and members. check(k) is one answer each, the bits of
- * a result where it is floating (tests/xcc/run.lisp, driver.c); no NaN's bits
+ * a result where it is floating (tests/xcc/runfile.lisp, driver.c); no NaN's bits
  * are printed, which C leaves open (src/isa/cbc/README.md fixes them). */
 #include <stdarg.h>
 #include <stdint.h>

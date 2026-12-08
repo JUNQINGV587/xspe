@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* tools/xcc's programs of several files: a name with external linkage stands
  * for its one definition in another file, a static one is each file's own.
- * check(k) is one answer each (tests/xcc/run.lisp, driver.c). */
+ * check(k) is one answer each (tests/xcc/runfile.lisp, driver.c). */
 #include "link.h"
 
 /* the same name as link_b.c's, which keeps its own */

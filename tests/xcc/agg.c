@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* tools/xcc's structs and unions as values: passed, returned, assigned and
  * initialised whole, compound literals and designated initialisers. check(k)
- * is one answer each; tests/xcc/run.lisp prints them from the C bitcode's
+ * is one answer each; tests/xcc/runfile.lisp prints them from the C bitcode's
  * interpreter, tests/xcc/driver.c from the same file built by the C compiler
  * of the build, against one golden file. */
 #include <stdint.h>

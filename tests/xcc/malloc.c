@@ -4,7 +4,7 @@
  * zeros from calloc, the errors), so the program built by the C compiler of
  * the build with the host's allocator gives the same (driver.c). Lowered with
  * the library, its pages come from __xcc_pages below, high in the
- * interpreter's memory (tests/xcc/run.lisp). */
+ * interpreter's memory (tests/xcc/runfile.lisp). */
 #include <errno.h>
 #include <stdint.h>
 #include <stdlib.h>

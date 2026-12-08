@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* tools/xcc's static objects that hold addresses (of strings, objects,
  * members, elements and functions), and goto. check(k) is one answer each
- * (tests/xcc/run.lisp, driver.c). */
+ * (tests/xcc/runfile.lisp, driver.c). */
 #include <stdint.h>
 
 struct entry {
