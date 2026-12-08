@@ -214,7 +214,8 @@
 ;;; An extended mnemonic is taken where its expansion only places its operands: it is expanded with
 ;;; two sets of probe values, and an argument is an operand where it is a probe, a constant where both
 ;;; expansions have it; one computed from an operand (subi's negation, slwi's 31 - n) leaves the
-;;; alias at that count of operands out.
+;;; alias at that count of operands out. An expansion that is the word itself (mfcr) is probed one
+;;; operand at a time, the others 0; REC-XASM-OPERAND checks that each one only places its bits.
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun ppu-explore-operand (name spec preset base plist)
@@ -237,6 +238,18 @@
     (let* ((p1 (loop for k below count collect (+ 100001 k)))
            (p2 (loop for k below count collect (+ 200001 k)))
            (r1 (apply fn p1)) (r2 (apply fn p2)))
+      ;; an expansion that encodes the word itself (mfcr, mtcrf, mftb): each operand alone, the others 0
+      (when (integerp r1)
+        (let* ((zeros (make-list count :initial-element 0))
+               (base (apply fn zeros)))
+          (return-from ppu-explore-alias
+            (list* mn base
+                   (loop for k below count
+                         collect (let ((k k))
+                                   (list nil 0 (lambda (x)
+                                                 (let ((args (copy-list zeros)))
+                                                   (setf (nth k args) x)
+                                                   (logxor base (apply fn args)))))))))))
       (when (and (consp r1) (consp r2) (symbolp (car r1)) (eq (car r1) (car r2))
                  (= (length r1) (length r2)))
         (let* ((tmn (string-downcase (symbol-name (car r1))))

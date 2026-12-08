@@ -830,7 +830,7 @@ one line on stderr, `kit: FILE:LINE: what is wrong`, and exit status 1.
 | Machine | `--explore` |
 |---|---|
 | nx, ounce (A64) | yes, words only: xspe has no A64 assembler, so the program is `.word` lines |
-| ps3 (PPU), gc (Gekko) | yes, with the PPU assembler of src/isa/ppc/asm.lisp and its extended mnemonics (`li`, `mr`, `bne`, `blr`, ...); gc is not tested |
+| ps3 (PPU), gc (Gekko) | yes, with the PPU assembler of src/isa/ppc/asm.lisp and its extended mnemonics (`li`, `mr`, `bne`, `blr`, `mfcr`, ...), except those that compute a field from an operand (`subi`, `slwi`, `sldi`, `srdi`); gc is not tested |
 | n64, ps1, ps2, psp (MIPS); ctr, gba, nds, vita (A32) | refused: their recompilers translate through block.lisp's hooks, which the explorer does not drive yet |
 | a build with `-DXSPE_MACHINE_INTERP=ON`, or a machine with no recompiler on the host | refused, with the reason |
 | an i386 host | the host code as bytes only (the disassembler is x86-64's) |
