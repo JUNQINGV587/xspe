@@ -604,6 +604,10 @@
                  (let ((patch (- *rec-pos* 1)) (past ,(cut '(+ at 8))))
                    (rec-store-pc (rec-pc-off) past)
                    (rec-npc-sync past)
+                   (when (= *rec-chain* 1)
+                     ;; a linked block's native instructions, the branch's own too, in the chain record
+                     (rec-x86-at (rec-form mov.r64.r/m64) 1 4 (rec-chain-arg) 0)
+                     (rec-x86-at (rec-form add.r/m32.imm32) 0 1 16 (+ *rec-native-before* 1)))
                    (rec-x86 (rec-form mov.r32.imm32) 0 0 0 (+ i 1))
                    (rec-emit-jmp *rec-exit*)
                    (setf (aref *rec-code* patch) (- *rec-pos* (+ patch 1)))))
