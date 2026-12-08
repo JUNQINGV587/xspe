@@ -208,6 +208,9 @@
   ;; level interrupt (its INT_LVL 0): idle *(the pad's use on the Switch unverified)*
   (tgpio-drive *gpio* +port-x+ #xE0 1)
   (tgpio-drive *gpio* +port-y+ 1 1)
+  ;; PMC GPU_RG_CNTRL (2D4h): RAIL_CLAMP set at reset, the GPU rail clamped until pcv removes it ([T210TRM]
+  ;; 12.6.178, 12.4.8)
+  (setf (dev-reg *pmc* #x2D4) 1)
   (setf (dev-reg *misc* #x804) (logior (ash 2 16) (ash #x21 8) (ash 1 4)))
   ;; the fuses: SKU_INFO (110h) 83h, the Switch's T210 (ODIN): Minerva checks it ([HEKATE]
   ;; modules/hekate_libsys_minerva, mtc_mc_emc_regs.h SKU_ODIN)
