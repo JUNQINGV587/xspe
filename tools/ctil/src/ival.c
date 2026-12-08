@@ -11,6 +11,29 @@
 #define W IV_WORDS
 #define TOP(a) ((a).w[W - 1] >> 63)
 
+/* a word's leading zeros (not 0) and set bits: the compiler's instruction where it has one */
+#if defined(__GNUC__)
+#define CLZ64(x) __builtin_clzll(x)
+#define POPCOUNT64(x) __builtin_popcountll(x)
+#else
+static int CLZ64(uint64_t x)
+{
+	int n = 0;
+	while (!(x >> 63)) {
+		x <<= 1;
+		n++;
+	}
+	return n;
+}
+static int POPCOUNT64(uint64_t x)
+{
+	int n = 0;
+	for (; x; x &= x - 1)
+		n++;
+	return n;
+}
+#endif
+
 iv iv_from_i64(int64_t v)
 {
 	iv r;
@@ -302,36 +325,48 @@ int iv_bit(iv a, int n)
 	return (int)((a.w[n / 64] >> (n % 64)) & 1);
 }
 
+/* by words, not bits: the lowering asks for the length of each literal it writes */
 int iv_length(iv a)
 {
-	int n;
+	int i;
 	if (TOP(a))
 		a = iv_not(a);
-	for (n = 64 * W - 1; n >= 0; n--)
-		if (iv_bit(a, n))
-			return n + 1;
+	for (i = W - 1; i >= 0; i--)
+		if (a.w[i])
+			return 64 * i + 64 - CLZ64(a.w[i]);
 	return 0;
 }
 
 int iv_logcount(iv a)
 {
-	int n, c = 0;
+	int i, c = 0;
 	if (TOP(a))
 		a = iv_not(a);
-	for (n = 0; n < 64 * W; n++)
-		c += iv_bit(a, n);
+	for (i = 0; i < W; i++)
+		c += POPCOUNT64(a.w[i]);
 	return c;
 }
 
 char *iv_to_str(iv a, int radix, char *buf)
 {
 	char tmp[64 * IV_WORDS + 8];
-	int n = 0, neg = (int)TOP(a), i;
+	int n = 0, neg = (int)TOP(a), i, top = W - 1;
 	iv x = uabs(a);
+	/* the words above the highest one set are not divided, and once the value fits a word the machine's
+	 * division gives the rest (the lowering writes most literals so) */
 	for (;;) {
 		uint64_t rem = 0;
-		int zero = 1;
-		for (i = W - 1; i >= 0; i--) {
+		while (top > 0 && !x.w[top])
+			top--;
+		if (top == 0) {
+			uint64_t v = x.w[0];
+			do {
+				tmp[n++] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"[v % (uint64_t)radix];
+				v /= (uint64_t)radix;
+			} while (v);
+			break;
+		}
+		for (i = top; i >= 0; i--) {
 			/* divide the 64-bit word with the running remainder by radix,
 			 * 32 bits at a time so nothing exceeds 64 bits */
 			uint64_t hi = (rem << 32) | (x.w[i] >> 32);
@@ -341,12 +376,8 @@ char *iv_to_str(iv a, int radix, char *buf)
 			lo = (rem << 32) | (x.w[i] & 0xffffffffu);
 			x.w[i] = (qh << 32) | (lo / (uint64_t)radix);
 			rem = lo % (uint64_t)radix;
-			if (x.w[i])
-				zero = 0;
 		}
 		tmp[n++] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"[rem];
-		if (zero)
-			break;
 	}
 	{
 		char *p = buf;
