@@ -62,7 +62,9 @@
 
 ;; 4. Mutants: one instruction's plan against another's meaning must be refuted.
 (dolist (m '((isa.a64::ldr-64-uimm . isa.a64::ldrsw-uimm) (isa.a64::str-64-uimm . isa.a64::str-32-uimm)
-             (isa.a64::cbz-64 . isa.a64::cbnz-64) (isa.a64::movz-64 . isa.a64::movk-64)))
+             (isa.a64::cbz-64 . isa.a64::cbnz-64) (isa.a64::movz-64 . isa.a64::movk-64)
+             (isa.a64::add-advsimd-single-simd . isa.a64::sub-advsimd-single-simd)
+             (isa.a64::cmgt-advsimd-reg-int-simd . isa.a64::cmhi-advsimd-int-simd)))
   (let ((v (second (assoc (car m) *a64-x86-tilings*))))
     (format t "~(~A~)'s plan as ~(~A~): ~(~A~)~%" (car m) (cdr m) (car (prove-a64-variant (cdr m) v)))))
 
@@ -82,7 +84,7 @@
           (first (third (canon '(set-reg isa.a64::vreg isa.a64::rd
                                  (vlanes-le 16 4 (i) (progn (set-reg-field isa.a64::fpsr isa.a64::qc 1) i))))))))
 
-;; 6. The lane alternatives of MAX, MIN, ABS and the negation (src/isel/x86vec.lisp, X86-LANE-ALTERNATIVES),
+;; 7. The lane alternatives of MAX, MIN, ABS and the negation (src/isel/x86vec.lisp, X86-LANE-ALTERNATIVES),
 ;;    each an identity of a lane's bits, here at 8 bits; and one that is not.
 (show "a lane's signed maximum is the operand its comparison takes"
       (prove-same '(wrap 8 (max (sext 8 (:reg a)) (sext 8 (:reg b))))

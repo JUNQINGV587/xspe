@@ -1193,6 +1193,7 @@ the groups whose search ends and proves.
 | integer | ADD, ADDS, SUB, SUBS (immediate; shifted register; extended register, but ADDS-32 and SUBS), AND, ANDS-32, ORR-32, EOR, BIC, BICS, ORN, EON (shifted register), MOVZ-32, MOVN, MOVK-32, BFM-32, EXTR, SDIV, UDIV, LSLV, LSRV, ASRV, RORV, ADC, ADCS, SBC, SBCS, CLS, CLZ, RBIT, REV-64, REV16, REV32, CSEL-32, CSINC, CSINV, CSNEG, CCMP, CCMN (register and immediate), ADR, ADRP: 88 instructions; the 64-bit sums of a shifted register proved at 20 times the prover's budget |
 | loads and stores | LDR, LDRB, LDRH, LDRSB, LDRSH, LDRSW in every addressing form (unsigned, unscaled and register offsets, pre and post-indexed, the literal), STR, STRB, STRH but of a register's offset, LDP, LDPSW, LDNP, PRFM: 71 instructions |
 | branches | BR, BLR, RET, BL, CBZ-32, CBNZ, TBNZ: 8 instructions |
+| Advanced SIMD, the integer forms (`src/isa/a64/vint.lisp`: the maps of whole registers' elements, `a64-vmap`) | ADD and SUB (scalar and vector), MUL, MLA and MLS (halfwords and words), URHADD, SMAX, SMIN, UMAX, UMIN, SABD, UABD, SABA, UABA, ADDP (scalar), SADDLP, UADDLP, SADALP, UADALP, ADDV, UADDLV, ABS (vector), NEG, CLZ, CNT, NOT, REV16, REV32, REV64, AND, BIC, ORR, ORN, EOR, BSL, BIT, BIF, CMGT, CMGE, CMHI, CMHS, CMEQ, CMTST (register) and CMGT, CMGE, CMEQ, CMLE, CMLT (zero), each scalar and vector: 62 instructions (SABA and UABA proved at 20 times the prover's budget), both arrangements where the instruction has them: a lane map the x86 lane tiles take, the 64-bit arrangement the whole register's map cut to its low half |
 
 Not yet, each searched alone: the products (MADD, MSUB, SMADDL ...
 UMULH: their general variant is unknown to the prover at its budget, and
@@ -1205,11 +1206,21 @@ whose second store would hide the first). A plan proved against an effect
 that is not the instruction's fails its samples, which run the semantics:
 `isel_a64x86` names every variant that fails one.
 
+Of Advanced SIMD's integer forms, not yet, each searched alone and with no
+covering: the halving sums and differences (SHADD, UHADD, SRHADD, SHSUB,
+UHSUB), PMUL, CLS, RBIT, URECPE, URSQRTE, the scalar ABS, the pairwise forms
+of a vector (ADDP, SMAXP ... UMINP), the across-lanes forms but ADDV and
+UADDLV (SADDLV, SMAXV ... UMINV), and the saturating forms (SQADD ...
+SQRDMULH, SQABS, SQNEG: FPSR.QC is set inside the lane); the shifts, the
+widening and narrowing forms, the permutes and the floats were not searched.
+
 **Tests.** `rec_a64_x86`: 40 random programs of 48 instructions with
 forward branches, each run whole, again through the cells its first run
 filled, and with small budgets, as x86-64 code: every run ends in the
-interpreter's state with as many instructions counted, a whole run's all
-in blocks; a thread's return to 0 stops `os-run` there, recompiled and
+interpreter's state (X0-X30, the SP, V0-V31, NZCV, FPSR, the data) with as
+many instructions counted, a whole run's all in blocks; V0-V31 start with
+random halves, and an Advanced SIMD form's arrangement is drawn until a
+variant of its plan takes it; a thread's return to 0 stops `os-run` there, recompiled and
 interpreted; other code written where a block ran runs its old block until
 `os-code-gone` says the code went, then its own; eight shifted sums and a
 BRK are one block; calls and returns through registers (BLR, BL, RET, BR)

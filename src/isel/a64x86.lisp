@@ -76,7 +76,33 @@
       ;; the branches: to a register (BR, BLR, RET), the call (BL), and the tests of a register the sample
       ;; has not (CBZ-32, CBNZ, TBNZ)
       (:branches isa.a64::br isa.a64::blr isa.a64::ret isa.a64::bl isa.a64::cbz-32 isa.a64::cbnz-32
-       isa.a64::cbnz-64 isa.a64::tbnz))
+       isa.a64::cbnz-64 isa.a64::tbnz)
+      ;; Advanced SIMD's integer forms (src/isa/a64/vint.lisp), scalar and vector: the maps of whole
+      ;; registers' elements (a64-vmap, simd.lisp), each a lane map the x86 lane tiles take, in both
+      ;; arrangements (the 64-bit one is the whole map cut to its low half: match.lisp, VLANES-LE);
+      ;; MAX, MIN, ABS and the negation of a sign-extended lane through their lane alternatives
+      ;; (x86vec.lisp); SABA and UABA proved at 20 times the prover's budget (isel_a64x86). Not yet,
+      ;; no covering: the halving sums and differences, PMUL, CLS, RBIT, the scalar ABS, the pairwise
+      ;; forms of a vector, the across-lanes forms but ADDV and UADDLV, and the saturating forms
+      ;; (FPSR.QC is set inside the lane)
+      (:advsimd isa.a64::add-advsimd isa.a64::add-advsimd-single-simd isa.a64::sub-advsimd
+       isa.a64::sub-advsimd-single-simd isa.a64::urhadd-advsimd isa.a64::smax-advsimd isa.a64::smin-advsimd
+       isa.a64::umax-advsimd isa.a64::umin-advsimd isa.a64::sabd-advsimd isa.a64::uabd-advsimd
+       isa.a64::saba-advsimd isa.a64::uaba-advsimd isa.a64::mla-advsimd-vec isa.a64::mls-advsimd-vec
+       isa.a64::mul-advsimd-vec isa.a64::addp-advsimd-pair isa.a64::saddlp-advsimd isa.a64::uaddlp-advsimd
+       isa.a64::sadalp-advsimd isa.a64::uadalp-advsimd isa.a64::addv-advsimd isa.a64::uaddlv-advsimd
+       isa.a64::abs-advsimd-int-simd isa.a64::neg-advsimd isa.a64::neg-advsimd-int-simd isa.a64::clz-advsimd
+       isa.a64::cnt-advsimd isa.a64::not-advsimd isa.a64::rev16-advsimd isa.a64::rev32-advsimd
+       isa.a64::rev64-advsimd isa.a64::and-advsimd isa.a64::bic-advsimd-reg isa.a64::orr-advsimd-reg
+       isa.a64::orn-advsimd isa.a64::eor-advsimd isa.a64::bsl-advsimd isa.a64::bit-advsimd isa.a64::bif-advsimd
+       isa.a64::cmgt-advsimd-reg isa.a64::cmgt-advsimd-reg-int-simd isa.a64::cmge-advsimd-reg
+       isa.a64::cmge-advsimd-reg-int-simd isa.a64::cmhi-advsimd isa.a64::cmhi-advsimd-int-simd
+       isa.a64::cmhs-advsimd isa.a64::cmhs-advsimd-int-simd isa.a64::cmeq-advsimd-reg
+       isa.a64::cmeq-advsimd-reg-bitwise-simd isa.a64::cmtst-advsimd isa.a64::cmtst-advsimd-bitwise-simd
+       isa.a64::cmgt-advsimd-zero isa.a64::cmgt-advsimd-zero-bulk-simd isa.a64::cmge-advsimd-zero
+       isa.a64::cmge-advsimd-zero-bulk-simd isa.a64::cmeq-advsimd-zero isa.a64::cmeq-advsimd-zero-bulk-simd
+       isa.a64::cmle-advsimd isa.a64::cmle-advsimd-bulk-simd isa.a64::cmlt-advsimd
+       isa.a64::cmlt-advsimd-lessthan-simd))
     "(group name ...) ...: the A64 instructions the recompiler takes plans for")
 
   (defun a64-x86-names ()
@@ -90,8 +116,10 @@
 
   (defun a64-x86-tilings ()
     "the recompiler's plans: A64-X86-SEARCH of its groups, from the build's search cache when it has
-     them (PAIR-SEARCH)"
-    (or *a64-x86-tilings* (pair-search "A64 -> x86-64" (lambda () (a64-x86-search (a64-x86-names))))))
+     them (PAIR-SEARCH); searched once in a run of ctil, so that a test reads the guards of the very
+     plans the recompiler took (tests/rec/a64diff.lisp)"
+    (or *a64-x86-tilings*
+        (setq *a64-x86-tilings* (pair-search "A64 -> x86-64" (lambda () (a64-x86-search (a64-x86-names)))))))
 
   (defun verify-a64-x86 (name variant samples)
     (verify-guest-variant 'isa.a64::a64 (isel-host :x86) name variant samples))
