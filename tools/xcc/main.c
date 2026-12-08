@@ -183,7 +183,7 @@ write_exe(const struct cc_image *img)
 {
 	uint64_t head[EXE_HEAD] = {EXE_MAGIC, img->base, 0, img->nword,
 	    native_memory ? EXE_NATIVE_MEMORY : 0, img->tls_size, img->tls_init,
-	    img->tls_init_size, img->bss, 0, 0};
+	    img->tls_init_size, img->bss, img->hosts, img->nhosts};
 	FILE *fp;
 	uint32_t i;
 	int k, ok;
@@ -238,7 +238,8 @@ code(struct cf_unit **u, uint32_t nu, const struct cc_target *tg, uint64_t base,
 	uint32_t i;
 
 	i = (uint32_t)cc_lower(u, nu, tg, base, &img, lisp || exe_file ? NULL : &out, &err,
-	    (frame_only ? 0 : CC_LOWER_REGS) | (keep_going ? CC_LOWER_KEEP_GOING : 0));
+	    (frame_only ? 0 : CC_LOWER_REGS) | (keep_going ? CC_LOWER_KEEP_GOING : 0) |
+	    (native_memory ? CC_LOWER_HOST : 0));
 	if (keep_going || !i) {
 		fprintf(stderr, "%s\n", sb_str(&err));
 		return !i;
@@ -294,6 +295,9 @@ code(struct cf_unit **u, uint32_t nu, const struct cc_target *tg, uint64_t base,
 		if (img.bss)
 			sb_printf(&out, "zeroed %llu bytes after the words, from %08llx\n",
 			    (unsigned long long)img.bss, (unsigned long long)(base + 8ull * img.nword));
+		for (i = 0; i < img.nhosts; i++)
+			sb_printf(&out, "host %u %s %s, entry at %08llx\n", i, img.host_name[i], img.host_sig[i],
+			    (unsigned long long)(img.hosts + 24ull * i));
 	}
 	if (to == NULL) {
 		fputs(sb_str(&out), stdout);
@@ -394,8 +398,11 @@ main(int argc, char **argv)
 	}
 	if (npath == 0 || (!want_tree && !want_code) || (want_tree && npath > 1))
 		return usage();
-	if (native_memory && !exe_file) {
-		fprintf(stderr, "xcc: --native marks an --exe program, and no --exe was given\n");
+	/* --native lowers calls of the host (hcall) and marks an --exe image:
+	 * --bitcode lists what it makes, the other outputs have no place for it */
+	if (native_memory && !exe_file && !(want_code == 1 && !image_file)) {
+		fprintf(stderr, "xcc: --native marks an --exe program or a --bitcode listing, and was given with "
+		    "neither\n");
 		return usage();
 	}
 	if (exe_file && (want_tree || want_code == 2 || image_file || to)) {

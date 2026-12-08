@@ -43,6 +43,8 @@ int32_t CTIL_N(host_file_close)(uint32_t h);
 /* the C bitcode's system calls (src/isa/cbc/sys.lisp): its numbering, its error numbers */
 int64_t CTIL_N(host_cbc_sys)(uint32_t k, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4,
                              uint64_t a5);
+/* the bitcode's hcall K (src/isa/cbc/sys.lisp): no host function here, said, -ENOSYS */
+int64_t CTIL_N(host_cbc_hcall)(uint32_t k);
 void CTIL_N(host_write_bytes)(uint32_t ea, uint32_t len);
 int32_t CTIL_N(host_arg)(uint32_t i, uint32_t ea, uint32_t max);
 int32_t CTIL_N(host_disc_key)(uint32_t ea);

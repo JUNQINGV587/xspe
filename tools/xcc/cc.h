@@ -280,11 +280,19 @@ struct cc_image {
 	/* the bytes after the words that start as zeros: the objects with
 	 * static storage that nothing initialises, from a 64-byte boundary */
 	uint64_t bss;
+	/* the host table (CC_LOWER_HOST): nhosts entries of three words at the
+	 * image address hosts: the name's address, the signature's, 0 */
+	uint64_t hosts;
+	uint32_t nhosts;
+	const char **host_name, **host_sig;	/* each entry's, for the listing */
 };
 /* flags: CC_LOWER_REGS, objects in registers; CC_LOWER_KEEP_GOING (-k),
  * every refusal said and no image */
 #define CC_LOWER_REGS 1
 #define CC_LOWER_KEEP_GOING 2
+/* CC_LOWER_HOST (--native): a call of a function no file defines is the
+ * bitcode's hcall K, the function entry K of the image's host table */
+#define CC_LOWER_HOST 4
 int cc_lower(struct cf_unit **units, uint32_t nunit, const struct cc_target *tg,
     uint64_t base, struct cc_image *img, struct sbuf *listing, struct sbuf *err,
     int flags);

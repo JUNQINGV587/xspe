@@ -137,6 +137,10 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
     xcc_program(jmp jmp.c)
     # 1 MiB and 8000 bytes nothing initialises: the image file stays under 64 KiB
     xcc_program(bss bss.c)
+    # calls of the host with --native: hcall and the host table, a second
+    # signature refused by name, no host without --native
+    add_test(NAME xcc_hostcall
+        COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DSRC=${PROJECT_SOURCE_DIR} -P ${cc_t}/hostcall.cmake)
     add_test(NAME xcc_bss_size
         COMMAND ${CMAKE_COMMAND} -DIMAGE=${CMAKE_CURRENT_BINARY_DIR}/xcc_bss.bin -DMAX=65536 -P ${cc_t}/imagesize.cmake)
     xcc_program(math math.c libc/math.c libc/stdlib.c libc/string.c libc/ctype.c)
@@ -165,6 +169,10 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
                 -DEXE=${cc_ctil_exe} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/stage3
                 "-DINPUT=${XSPE_CORE};${XSPE_CBC};${PROJECT_SOURCE_DIR}/tests/isa/cbc/prog.lisp" -P ${cc_t}/stage3.cmake)
         set_tests_properties(xcc_stage3 PROPERTIES TIMEOUT 1800)
+        # an image with a host table: refused by the kit, which calls no host
+        add_test(NAME xcc_kithost
+            COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> -DXCC=$<TARGET_FILE:xcc>
+                -DSRC=${PROJECT_SOURCE_DIR} -DOUT=${CMAKE_CURRENT_BINARY_DIR} -P ${cc_t}/kithost.cmake)
     endif()
     add_custom_target(xcc_run_images ALL DEPENDS ${cc_images})
 endif()

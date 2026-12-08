@@ -725,6 +725,13 @@ int64_t CTIL_N(host_cbc_sys)(uint32_t k, uint64_t a0, uint64_t a1, uint64_t a2, 
 	return -38;
 }
 
+int64_t CTIL_N(host_cbc_hcall)(uint32_t k)
+{
+	fprintf(stderr, "cbc hcall %" PRIu32 ": this machine calls no host function (an ahead-of-time object does): "
+	    "-ENOSYS\n", k);
+	return -38;
+}
+
 /* ---- guest file system (src/sys/ps3/lv2) ---- */
 
 enum {

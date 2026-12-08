@@ -37,7 +37,7 @@
                      ((atom x) nil)
                      ((eq (car x) 'quote) nil)
                      (t (or (npc-p (car x)) (npc-p (cdr x)))))))
-      (or (member (symbol-name (insn-name insn)) '("SYS" "HALT") :test #'string=)
+      (or (member (symbol-name (insn-name insn)) '("SYS" "HCALL" "HALT") :test #'string=)
           (npc-p (isel::insn-canon insn))))))
 
 (defmacro cbc-step-body (fn)
