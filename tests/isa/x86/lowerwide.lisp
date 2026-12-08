@@ -1,5 +1,6 @@
 ;;;; lowerwide.lisp - forms whose temporaries are wider than 64 bits, lowered to C and run: PMOVZXBW, PMOVSXBW,
-;;;; PACKUSDW, PUNPCKLBW, VPMOVZXBW ymm, GF2P8AFFINEQB and VPMOVM2B, each on a register whose bytes all differ.
+;;;; PACKUSDW, PUNPCKLBW, VPMOVZXBW ymm, GF2P8AFFINEQB, VPMOVM2B and EVEX.128 VPERMILPS, each on a register whose
+;;;; bytes all differ.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; ctil grows a local's type at each assignment and freezes it at its storage class after a few: a TEMP
@@ -40,5 +41,7 @@
   (t-fill) (x86/vpmovzxbw.ymm.xmm/m128 *t-cpu* 0 1) (t-show "vpmovzxbw ymm")
   (t-fill) (x86/gf2p8affineqb.xmm.xmm/m128.imm8 *t-cpu* 0 2 #x63) (t-show "gf2p8affineqb")
   (t-fill) (setf (aref (x86-k *t-cpu*) 1) #xA55A) (x86/vpmovm2b.xmm.k *t-cpu* 0 1) (t-show "vpmovm2b k1")
+  ;; a form whose page's temporary is 512 bits (TMP_DEST[511:0]), wider than ctil stores: left undeclared
+  (t-fill) (x86/vpermilps.xmm.xmm/m128.imm8~2 *t-cpu* 0 1 #x1B) (t-show "vpermilps imm 1B (EVEX.128)")
   nil)
 #-ctil (main)
