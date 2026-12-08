@@ -5583,9 +5583,14 @@ static int value_zero(L v, lt *t)
 
 /* A large global that is mostly zeros (a framebuffer, a table in a struct) is not written out
  * as an initialiser: C would put all its bytes in .data, in the binary and in memory at load.
- * It is zero (.bss), and a constructor stores its nonzero leaves. */
+ * It is zero (.bss), and a constructor stores its nonzero leaves. A run of GZERO_RUN or more
+ * equal nonzero leaves of an array is one loop there, one store against GZERO_MAX: a table
+ * filled with one value (a cache's empty tags, an erased memory card) would otherwise be one
+ * initialiser per element, and the C file hundreds of megabytes. A shorter run, as in a
+ * state's arrays of a few slots, stays single stores. */
 #define GZERO_MIN 65536 /* leaves */
 #define GZERO_MAX 4096	/* nonzero leaves */
+#define GZERO_RUN 64	/* equal leaves */
 
 /* the leaves of type T, at most LIMIT (then LIMIT) */
 static long leaves_of(lt *t, long limit)
@@ -5604,6 +5609,30 @@ static long leaves_of(lt *t, long limit)
 		return n < limit ? n : limit;
 	}
 	return 1;
+}
+
+/* whether leaves A and B of scalar type T write the same C: two integers of one value, two
+ * booleans both true or both false, two floats of one bit pattern. A value of another kind
+ * equals nothing, so gzero_stores meets it alone and refuses it. */
+static int leaf_same(L a, L b, lt *t)
+{
+	switch (t->k) {
+	case LT_INT:
+		return !is_wide_t(t) && INTP(a) && INTP(b) && (a == b || iv_eq(INT_IV(a), INT_IV(b)));
+	case LT_BOOL:
+		return (a == NIL) == (b == NIL);
+	case LT_F32:
+	case LT_F64: {
+		double x, y;
+		if ((KIND(a) != K_FLT && !INTP(a)) || (KIND(b) != K_FLT && !INTP(b)))
+			return 0;
+		x = KIND(a) == K_FLT ? FLT_V(a) : iv_to_double(INT_IV(a));
+		y = KIND(b) == K_FLT ? FLT_V(b) : iv_to_double(INT_IV(b));
+		return memcmp(&x, &y, sizeof x) == 0;
+	}
+	default:
+		return 0;
+	}
 }
 
 /* the stores of the nonzero leaves of value V of type T at LHS into B; -> their count, or -1
@@ -5672,29 +5701,59 @@ static long gzero_stores(sbuf *b, const char *lhs, L v, lt *t, L sname, long cou
 		return count;
 	}
 	case LT_ARRAY: {
-		long i, n;
+		long i, j, n;
 		if (KIND(v) == K_STR) {
 			/* another length is emit_init's to refuse */
 			if ((long)STR_N(v) != t->n)
 				return -1;
-			for (i = 0; i < (long)STR_N(v); i++) {
-				if (STR_P(v)[i] == 0)
+			for (i = 0; i < t->n; i = j) {
+				unsigned char c = (unsigned char)STR_P(v)[i];
+				for (j = i + 1; j < t->n && (unsigned char)STR_P(v)[j] == c; j++)
+					;
+				if (c == 0)
 					continue;
-				if (count >= GZERO_MAX)
-					return -1;
-				sb_printf(b, "\t%s[%ld] = %u;\n", lhs, i, (unsigned char)STR_P(v)[i]);
-				count++;
+				if (j - i >= GZERO_RUN) {
+					if (count >= GZERO_MAX)
+						return -1;
+					sb_printf(b, "\tfor (size_t i = %ld; i < %ld; i++)\n\t\t%s[i] = %u;\n", i, j, lhs, c);
+					count++;
+					continue;
+				}
+				for (; i < j; i++) {
+					if (count >= GZERO_MAX)
+						return -1;
+					sb_printf(b, "\t%s[%ld] = %u;\n", lhs, i, c);
+					count++;
+				}
 			}
 			return count;
 		}
 		if (KIND(v) != K_VEC || (long)VEC_N(v) != t->n)
 			return -1;
-		n = (long)VEC_N(v);
-		for (i = 0; i < n; i++) {
-			count = gzero_stores(b, fmt("%s[%ld]", lhs, i), VEC_P(v)[i], t->elem,
-					     t->elem->k == LT_STRUCT ? t->elem->sname : ABSENT, count, form);
-			if (count < 0)
-				return -1;
+		n = t->n;
+		for (i = 0; i < n; i = j) {
+			L e = VEC_P(v)[i];
+			for (j = i + 1; j < n && leaf_same(e, VEC_P(v)[j], t->elem); j++)
+				;
+			/* leaf_same joins scalar leaves alone, and a run of zeros among them has
+			   nothing to store */
+			if (j - i > 1 && value_zero(e, t->elem))
+				continue;
+			if (j - i >= GZERO_RUN) {
+				if (count >= GZERO_MAX)
+					return -1;
+				sb_printf(b, "\tfor (size_t i = %ld; i < %ld; i++)\n\t\t%s[i] = ", i, j, lhs);
+				emit_init(b, e, t->elem, form);
+				sb_add(b, ";\n");
+				count++;
+				continue;
+			}
+			for (; i < j; i++) {
+				count = gzero_stores(b, fmt("%s[%ld]", lhs, i), VEC_P(v)[i], t->elem,
+						     t->elem->k == LT_STRUCT ? t->elem->sname : ABSENT, count, form);
+				if (count < 0)
+					return -1;
+			}
 		}
 		return count;
 	}

@@ -445,6 +445,17 @@ add_test(NAME lower_gzero_c
         "-DMATCH=^static struct s_core__gz g_core__SgzS\\;$;ctil_globals_init;g_core__SgzS\\.base\\.f_core__id = ;^static uint8_t g_core__Sgz_denseS\\[70000\\] = ;^static struct s_core__z_nest g_core__Sz_empty_vecS\\[8\\] = \\{0\\};$;^static int g_core__Sz_boolS\\[4\\] = \\{1, 1, 0, 0\\};$"
         "-DNOMATCH=^static struct s_core__gz g_core__SgzS = ;^static struct s_core__z_nest g_core__Sz_empty_vecS\\[8\\] = \\{\\{"
         -P ${xspe_tests}/cmatch.cmake)
+# a large global filled with one nonzero value: its values as the lowered program reads them (lower_gfill) and as
+# the evaluator does (lower_gfill_eval: the same lines), and in the C no initialiser for it, a loop over each run of
+# 64 or more equal leaves, single stores for a shorter one, and the 4096 stores counting a loop as one (lower_gfill_c)
+xspe_lower_test(gfill ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/gfill.lisp)
+xspe_eval_test(lower_gfill_eval ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/gfill.lisp ${xspe_tests}/core/run.lisp)
+add_test(NAME lower_gfill_c
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower -DNAME=gfill_c
+        "-DINPUT=${XSPE_CORE};${CMAKE_CURRENT_SOURCE_DIR}/lower/gfill.lisp"
+        "-DMATCH=^static uint8_t g_core__Sgf_fillS\\[1048576\\]\\;$;^\tfor \\(size_t i = 0\\; i < 1048576\\; i\\+\\+\\)$;^\t\t\\(g_core__Sgf_fillS\\)\\[i\\] = UINT64_C\\(0xA5\\)\\;$;^\t\t\\(g_core__Sgf_tagsS\\)\\[i\\] = UINT64_C\\(0xFFFFFFFFFFFFFFFF\\)\\;$;^\t\t\\(g_core__Sgf_formS\\)\\[i\\] = INT64_C\\(-1\\)\\;$;^\t\t\\(g_core__Sgf_onS\\)\\[i\\] = 1\\;$;^\t\t\\(g_core__Sgf_halfS\\)\\[i\\] = 0\\.5f\\;$;^\t\t\\(g_core__Sgf_negzS\\)\\[i\\] = -0\\.0\\;$;^\t\tg_core__Sgf_boxS\\.f_core__tab\\[i\\] = UINT64_C\\(0x3\\)\\;$;^static uint16_t g_core__Sgf_runsS\\[70000\\]\\;$;^\tfor \\(size_t i = 5000\\; i < 5064\\; i\\+\\+\\)$;^\t\\(g_core__Sgf_runsS\\)\\[6062\\] = UINT64_C\\(0x77\\)\\;$;^static uint8_t g_core__Sgf_edgeS\\[70000\\]\\;$;^\tfor \\(size_t i = 60000\\; i < 70000\\; i\\+\\+\\)$;^static uint8_t g_core__Sgf_overS\\[70000\\] = "
+        "-DNOMATCH=^static uint8_t g_core__Sgf_fillS\\[1048576\\] = ;UINT64_C\\(0xA5\\), ;^\t\\(g_core__Sgf_fillS\\)\\[;^\tfor \\(size_t i = 6000\\; ;^\t\\(g_core__Sgf_runsS\\)\\[(0|1000|1999)\\] = "
+        -P ${xspe_tests}/cmatch.cmake)
 # the same with every heap block the C library hands back filled with a pattern (glibc's
 # MALLOC_PERTURB_; the threshold keeps ctil's arena chunks off mmap's zeroed pages): ctil
 # reads no record field it did not set
