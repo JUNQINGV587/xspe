@@ -1,0 +1,8 @@
+ok FIFO_STATUS at reset: 400005
+ok TRANSFER_STATUS: RDY, 2 packets: 40FF0002
+ok WHO_AM_I: FF69
+ok the line up at RDY: 01
+ok packed word 0: FFh, X, Y low: FF
+ok packed word 1: Y high, Z = 4009h: 400900
+ok the line down at RDY's clear: 00
+failures: 0

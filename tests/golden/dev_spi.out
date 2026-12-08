@@ -1,0 +1,31 @@
+ok spi reset: COMMAND, TIMING2, TRANSFER_STATUS, FIFO_STATUS, SPARE_CTLR ([T210TRM] 37.3)
+ok spi: COMMAND reads back, CS0 active by software
+ok spi: a flush of both FIFOs is done at once: flush bits 0, both FIFOs empty
+ok spi: CS_SW_VAL at the inactive level deselects
+ok lsm6ds3h: WHO_AM_I 69h (the command byte answered FFh)
+ok spi: the transfer done: PIO clear, RDY, BLOCK_COUNT 2
+ok spi: RDY is write one to clear, BLOCK_COUNT read only
+ok lsm6ds3h: reset values: CTRL1_XL, CTRL2_G, CTRL3_C, ..., CTRL9_XL, CTRL10_C ([LSM6DS3] Table 16)
+ok lsm6ds3h: powered down: STATUS_REG 0, the accelerometer's Z 0
+ok lsm6ds3h: powered down: OUTZ_XL 0
+ok lsm6ds3h: CTRL1_XL written
+ok lsm6ds3h: STATUS_REG: XLDA and TDA
+ok lsm6ds3h: a packed read of OUT_TEMP and the outputs: 30 °C, no rotation, 1 g on Z at +-2 g
+ok lsm6ds3h: the gyroscope on: GDA too, its outputs 0
+ok lsm6ds3h: 1 g at +-4 g (0.122 mg/LSB)
+ok lsm6ds3h: WHO_AM_I is read only
+ok lsm6ds3h: SW_RESET: CTRL1_XL and CTRL3_C at their reset values
+ok lsm6ds3h: IF_INC clear: the address stays
+ok spi: hardware CS inactive between packets: the read byte is a new command (FFh)
+ok spi: hardware CS active between packets: WHO_AM_I, CS inactive after
+ok spi: paused for the TX FIFO: PIO set, no RDY, one RX word
+ok spi: filled, the transfer ends: RDY, BLOCK_COUNT 2, WHO_AM_I received
+ok spi: a read of the empty RX FIFO: RX_FIFO_UNR and ERR
+ok spi: write one to clear them
+ok spi: 64 TX words: TX_FIFO_FULL, no room
+ok spi: a 65th: TX_FIFO_OVF and ERR
+ok spi: the TX flush and the clear
+ok spi: RDY with IE_RX raises the line; no slave: FFh received
+ok spi: INTR_MASK's RDY masks it
+ok spi: RDY cleared, the line drops
+[exit 0]
