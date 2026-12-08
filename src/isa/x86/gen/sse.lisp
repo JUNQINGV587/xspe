@@ -1366,7 +1366,7 @@
 (defx86 pminud.xmm.xmm/m128 "66 0F 38 3B /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
   (:asm "PMINUD xmm1, xmm2/m128") (:page "PMINUD/PMINUQ") (:vlen 128) (:cpuid :sse4-1)
-  (:unread "an empty section"))
+  (setq dest (vmap 32 (lambda (a b) (if (< a b) a b)) dest src)))
 
 (defx86 pmovmskb.reg.xmm "66 0F D7 /r"
   ((dest :reg gpr 32 :w) (src :rm vec 128 :r))
@@ -2401,4 +2401,4 @@
   (:asm "XORPS xmm1, xmm2/m128") (:page "XORPS") (:vlen 128) (:cpuid :sse)
   (setq dest (vmap 32 (lambda (a b) (logxor a b)) dest src)))
 
-;;; 281 forms: 239 with semantics, 42 unread
+;;; 281 forms: 240 with semantics, 41 unread

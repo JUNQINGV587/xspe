@@ -2810,12 +2810,12 @@
 (defx86 vpminud.xmm.xmm.xmm/m128 "VEX.128.66.0F38.WIG 3B /r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
   (:asm "VPMINUD xmm1, xmm2, xmm3/m128") (:page "PMINUD/PMINUQ") (:vlen 128) (:cpuid :avx)
-  (:unread "an empty section"))
+  (setq dest (vmap 32 (lambda (a b) (if (< a b) a b)) src1 src2)))
 
 (defx86 vpminud.ymm.ymm.ymm/m256 "VEX.256.66.0F38.WIG 3B /r"
   ((dest :reg vec 256 :w) (src1 :vvvv vec 256 :r) (src2 :rm vec 256 :r :mem 256))
   (:asm "VPMINUD ymm1, ymm2, ymm3/m256") (:page "PMINUD/PMINUQ") (:vlen 256) (:cpuid :avx2)
-  (:unread "an empty section"))
+  (setq dest (x86-vmap256 32 (lambda (a b) (if (< a b) a b)) src1 src2)))
 
 (defx86 vpmovmskb.reg.xmm "VEX.128.66.0F.WIG D7 /r"
   ((dest :reg gpr 32 :w) (src :rm vec 128 :r))
@@ -6786,4 +6786,4 @@
   (:asm "VXORPS ymm1, ymm2, ymm3/m256") (:page "XORPS") (:vlen 256) (:cpuid :avx)
   (setq dest (x86-vmap256 32 (lambda (a b) (logxor a b)) src1 src2)))
 
-;;; 688 forms: 578 with semantics, 110 unread
+;;; 688 forms: 580 with semantics, 108 unread

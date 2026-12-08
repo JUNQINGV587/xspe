@@ -235,8 +235,8 @@
   (check "vgf2p8affineqb q1=id ^ 0x63 on 0x53" (ldb (byte 8 64) (xmm 0)) (logxor #x53 #x63))
   (check "vgf2p8affineqb clears upper ymmh" (aref (x86-ymmh *cpu*) 0) 0))
 
-;;; the forms tools/sdmgen/sdm's override pages read (PTEST, VTESTPD/VTESTPS), each value worked out from the
-;;; SDM's Operation by hand
+;;; the forms tools/sdmgen/sdm's override pages read (PTEST, VTESTPD/VTESTPS, PMINUD), each value worked out
+;;; from the SDM's Operation by hand
 (defun flags-on ()
   "PF, AF, SF and OF set, by an ADD that overflows, so that a form that clears them shows it"
   (setf (aref (x86-gprs *cpu*) 0) #x7FFFFFFFFFFFFFFF (aref (x86-gprs *cpu*) 1) 1)
@@ -277,6 +277,15 @@
 (fresh 0 0 0 0 (lanes 64 1 1 1 (ash 1 63)) (lanes 64 1 1 1 (ash 1 63)))
 (x86-run vtestpd.ymm.ymm/m256 4 5)
 (check "vtestpd ymm: the fourth element's sign" (zc) '(0 1))
+(fresh 0 (lanes 32 1 #xFFFFFFFF 5 #x80000000) (lanes 32 2 1 5 #x7FFFFFFF))
+(x86-run vpminud.xmm.xmm.xmm/m128 0 1 2)
+(check "vpminud xmm unsigned" (ymm 0) (lanes 32 1 1 5 #x7FFFFFFF))
+(fresh (lanes 32 1 #xFFFFFFFF 5 #x80000000) (lanes 32 2 1 5 #x7FFFFFFF))
+(x86-run pminud.xmm.xmm/m128 0 1)
+(check "pminud" (xmm 0) (lanes 32 1 1 5 #x7FFFFFFF))
+(fresh 0 (lanes 32 9 0 0 0 0 0 0 #xFFFFFFFF) (lanes 32 3 0 0 0 0 0 0 7))
+(x86-run vpminud.ymm.ymm.ymm/m256 0 1 2)
+(check "vpminud ymm" (ymm 0) (lanes 32 3 0 0 0 0 0 0 7))
 
 (format t "~D checks, ~D failed~%" *checks* *failed*)
 (unless (= *failed* 0) (error "~D x86 vector checks failed" *failed*))

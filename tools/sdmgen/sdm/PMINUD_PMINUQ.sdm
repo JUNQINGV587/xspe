@@ -1,0 +1,78 @@
+# PMINUD/PMINUQ—Minimum of Packed Unsigned Integers -- override
+# Erratum L-75: the PMINUD and VEX versions' sections begin with a line that reads as a heading of its own ('PMINUD
+# instruction for 128-bit operands:'), which leaves each section empty, and they show the first and the last dword
+# with the others in a comment ('(* Repeat operation for 2nd through 7th words ... *)'; a 128-bit operand has four
+# dwords). The same per form with every dword, under 'FORM <its Lisp name>'; the EVEX.128 forms, which the
+# page's loops gave before (their masks are not modelled), with every element too.
+@operation
+FORM pminud.xmm.xmm/m128
+IF DEST[31:0] < SRC[31:0]
+    THEN DEST[31:0] := DEST[31:0];
+    ELSE DEST[31:0] := SRC[31:0]; FI;
+IF DEST[63:32] < SRC[63:32]
+    THEN DEST[63:32] := DEST[63:32];
+    ELSE DEST[63:32] := SRC[63:32]; FI;
+IF DEST[95:64] < SRC[95:64]
+    THEN DEST[95:64] := DEST[95:64];
+    ELSE DEST[95:64] := SRC[95:64]; FI;
+IF DEST[127:96] < SRC[127:96]
+    THEN DEST[127:96] := DEST[127:96];
+    ELSE DEST[127:96] := SRC[127:96]; FI;
+FORM vpminud.xmm.xmm.xmm/m128
+IF SRC1[31:0] < SRC2[31:0]
+    THEN DEST[31:0] := SRC1[31:0];
+    ELSE DEST[31:0] := SRC2[31:0]; FI;
+IF SRC1[63:32] < SRC2[63:32]
+    THEN DEST[63:32] := SRC1[63:32];
+    ELSE DEST[63:32] := SRC2[63:32]; FI;
+IF SRC1[95:64] < SRC2[95:64]
+    THEN DEST[95:64] := SRC1[95:64];
+    ELSE DEST[95:64] := SRC2[95:64]; FI;
+IF SRC1[127:96] < SRC2[127:96]
+    THEN DEST[127:96] := SRC1[127:96];
+    ELSE DEST[127:96] := SRC2[127:96]; FI;
+FORM vpminud.ymm.ymm.ymm/m256
+IF SRC1[31:0] < SRC2[31:0]
+    THEN DEST[31:0] := SRC1[31:0];
+    ELSE DEST[31:0] := SRC2[31:0]; FI;
+IF SRC1[63:32] < SRC2[63:32]
+    THEN DEST[63:32] := SRC1[63:32];
+    ELSE DEST[63:32] := SRC2[63:32]; FI;
+IF SRC1[95:64] < SRC2[95:64]
+    THEN DEST[95:64] := SRC1[95:64];
+    ELSE DEST[95:64] := SRC2[95:64]; FI;
+IF SRC1[127:96] < SRC2[127:96]
+    THEN DEST[127:96] := SRC1[127:96];
+    ELSE DEST[127:96] := SRC2[127:96]; FI;
+IF SRC1[159:128] < SRC2[159:128]
+    THEN DEST[159:128] := SRC1[159:128];
+    ELSE DEST[159:128] := SRC2[159:128]; FI;
+IF SRC1[191:160] < SRC2[191:160]
+    THEN DEST[191:160] := SRC1[191:160];
+    ELSE DEST[191:160] := SRC2[191:160]; FI;
+IF SRC1[223:192] < SRC2[223:192]
+    THEN DEST[223:192] := SRC1[223:192];
+    ELSE DEST[223:192] := SRC2[223:192]; FI;
+IF SRC1[255:224] < SRC2[255:224]
+    THEN DEST[255:224] := SRC1[255:224];
+    ELSE DEST[255:224] := SRC2[255:224]; FI;
+FORM vpminud.xmm.xmm.xmm/m128~2
+IF SRC1[31:0] < SRC2[31:0]
+    THEN DEST[31:0] := SRC1[31:0];
+    ELSE DEST[31:0] := SRC2[31:0]; FI;
+IF SRC1[63:32] < SRC2[63:32]
+    THEN DEST[63:32] := SRC1[63:32];
+    ELSE DEST[63:32] := SRC2[63:32]; FI;
+IF SRC1[95:64] < SRC2[95:64]
+    THEN DEST[95:64] := SRC1[95:64];
+    ELSE DEST[95:64] := SRC2[95:64]; FI;
+IF SRC1[127:96] < SRC2[127:96]
+    THEN DEST[127:96] := SRC1[127:96];
+    ELSE DEST[127:96] := SRC2[127:96]; FI;
+FORM vpminuq.xmm.xmm.xmm/m128
+IF SRC1[63:0] < SRC2[63:0]
+    THEN DEST[63:0] := SRC1[63:0];
+    ELSE DEST[63:0] := SRC2[63:0]; FI;
+IF SRC1[127:64] < SRC2[127:64]
+    THEN DEST[127:64] := SRC1[127:64];
+    ELSE DEST[127:64] := SRC2[127:64]; FI;
