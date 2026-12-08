@@ -77,6 +77,12 @@
 (defhle "libkernel" "clock_gettime" (clock tp) (put-timespec tp))
 (defhle "libkernel" "sceKernelGettimeofday" (tv) (put-timeval tv))
 (defhle "libkernel" "gettimeofday" (tv tz) (if (= tv 0) 0 (put-timeval tv)))
+;; libSceRtc's tick: microseconds since 0001-01-01, the realtime clock's (here the guest's) plus
+;; #xDCBFFEFF2BC000, the Unix epoch's; no tick, #x7FFEF9FE (shadPS4's rtc.cpp, rtc.h, rtc_error.h [SHADPS4])
+(defhle "libSceRtc" "sceRtcGetCurrentTick" (tick)
+  (if (= tick 0)
+      #x7FFEF9FE
+      (progn (mem-write 64 tick (+ (guest-usec) #xDCBFFEFF2BC000) :le) 0)))
 ;;; ---- memory ---------------------------------------------------------------------------------
 
 (defhle "libkernel" "sceKernelGetDirectMemorySize" () +direct-memory-size+)

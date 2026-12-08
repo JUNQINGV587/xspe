@@ -44,6 +44,10 @@
     ;; handle 0, the executable's, with no module loaded: not found (it indexed module -1)
     (put-literal u "scriptingGetMem") (mem-write 8 (+ u 15) 0)
     (t-call "sceKernelDlsym handle 0, no module" hle/scekerneldlsym 0 u a)
+    ;; the RTC's tick: the guest's microseconds from the Unix epoch's tick
+    (t-call "sceRtcGetCurrentTick" hle/scertcgetcurrenttick u 0 0)
+    (say 0 "  tick " (hex (- (mem-read 64 u :le) #xDCBFFEFF2BC000) 1))
+    (t-call "sceRtcGetCurrentTick null" hle/scertcgetcurrenttick 0 0 0)
     (t-cpuid 0)
     (t-cpuid 1)
     (t-cpuid 7)
