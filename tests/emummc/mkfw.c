@@ -7,16 +7,23 @@
      mkfw check DIR OUT   OUT (emummc's sparse image of DIR/sd.img) read back on its own: emummc/emummc.ini on the
                           SD card's FAT32 and its sector; BOOT0's BCTs and package1, BOOT1's; the GPT (its CRCs, the
                           backup, the names); BCPKG2-1 to -4; PRODINFO's calibration binary decrypted with BIS key 0
-                          (its header, CRC-16 blocks and hashes: check_cal0) and PRODINFOF's empty FAT12; SYSTEM's FAT32 decrypted with the derived BIS key, every NCA at
+                          (its header, CRC-16 blocks and hashes, the eTicket device key and certificate:
+                          check_cal0) and PRODINFOF's empty FAT12; SYSTEM's FAT32 decrypted with the derived BIS
+                          key, every NCA at
                           Contents/registered/<id>.nca (flat, as ncm's BuiltInSystem storage has it),
                           its bytes the firmware's; USER's boot sector with it too. Prints PASS, or what failed.
-     mkfw prodinfo OUT SECTOR KEY  the same PRODINFO and PRODINFOF checks of the emuMMC at SECTOR of the sparse
-                          image OUT, with BIS key 0 KEY (64 hex digits), for an image made from a console's keys
+     mkfw prodinfo OUT SECTOR KEY [EKEK]  the same PRODINFO and PRODINFOF checks of the emuMMC at SECTOR of the
+                          sparse image OUT, with BIS key 0 KEY (64 hex digits) and eticket_rsa_kek EKEK (32), for an
+                          image made from a console's keys
 
    The ciphers are tools/emummc's; they are checked first against known answers: FIPS 197's appendix C.1, the
    SHA-256 of "abc" (FIPS 180-4's example), and an XTS sector pair (key 00..1Fh, sectors 5 and 6 of 200h bytes, the
-   Switch's big-endian tweak) as pyca/cryptography 50.0.1 computes it. */
+   Switch's big-endian tweak) as pyca/cryptography 50.0.1 computes it; GMAC (key and 16-byte IV 00..0Fh, 30h bytes
+   3i of additional data) and a 2048-bit modular exponentiation (byte i of the modulus 7i+3 with its top and low bit
+   set, of the base 13i+5 with its first byte 12h, of the exponent 31i+11; the SHA-256 of the result) as pyca and
+   Python's pow compute them. */
 #include "crypt.h"
+#include "rsa.h"
 #include "fat32.h"
 #include "image.h"
 #include "nca.h"
@@ -264,6 +271,9 @@ static int make(const char *dir)
     key_of(12, b, 32);
     fprintf(k, "\nbis_key_source_02 = ");
     hex(k, b, 32);
+    key_of(14, b, 16);
+    fprintf(k, "\neticket_rsa_kek = ");
+    hex(k, b, 16);
     fprintf(k, "\n");
     fclose(k);
     snprintf(p, sizeof p, "%s/fw", dir);
@@ -578,10 +588,53 @@ static void check_cal0(const uint8_t *c)
           (const char *)c + 0x250);
     CHECK(r32(c + 0x3510) == 1, "PRODINFO: RegionCode 1 (USA)");
     CHECK(r32(c + 0x3740) == 1, "PRODINFO: ProductModel 1 (Nx)");
+    CHECK(crc16_nibbles(c + 0x2A90, 0x24E) == r16(c + 0x2A90 + 0x24E), "PRODINFO: Rsa2048ETicketCertificate's CRC-16");
+    CHECK(crc16_nibbles(c + 0x3890, 0x24E) == r16(c + 0x3890 + 0x24E), "PRODINFO: ExtendedRsa2048ETicketKey's CRC-16");
+}
+
+static uint32_t be32r(const uint8_t *p)
+{
+    return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
+}
+
+/* the eTicket device key of C as Exosphère imports it ([AMS] secmon_smc_device_unique_data.cpp: the IV, AES-CTR
+   over 220h bytes, the GMAC of the plain bytes after them; d, n, e, zeros, the device id 0 in its last 8 bytes),
+   decrypted with KEK: the GMAC, the layout, an RSA key that undoes itself (m^e^d = m for two m), and the
+   certificate's modulus and exponent the same ([3DBREW] "Certificates", the ECDSA-signed layout) */
+static void check_es(const uint8_t *c, const uint8_t kek[16])
+{
+    const uint8_t *k = c + 0x3890, *iv = k;
+    uint8_t p[0x220], tag[16];
+    memcpy(p, k + 16, sizeof p);
+    aes128 a;
+    aes128_init(&a, kek);
+    aes128_ctr(&a, iv, p, sizeof p);
+    aes128_gmac(&a, iv, p, sizeof p, tag);
+    CHECK(!memcmp(tag, k + 0x230, 16), "eTicket key: its GMAC");
+    int zero = 1;
+    for (int i = 0x204; i < 0x220; i++)
+        zero &= p[i] == 0;
+    CHECK(be32r(p + 0x200) == 65537 && zero, "eTicket key: e 65537, the padding and the device id 0");
+    const uint8_t *d = p, *n = p + 0x100;
+    CHECK(n[0] & 0x80 && n[255] & 1, "eTicket key: a 2048-bit odd modulus");
+    static const uint8_t e[3] = {0x01, 0x00, 0x01};
+    for (int t = 0; t < 2; t++) {
+        uint8_t m[256], x[256], y[256];
+        for (int i = 0; i < 256; i++)
+            m[i] = (uint8_t)(t ? 0x5A ^ i : i * 37 + 1);
+        m[0] = 0x01;
+        rsa_modexp(x, m, e, 3, n, 256);
+        rsa_modexp(y, x, d, 256, n, 256);
+        CHECK(memcmp(x, m, 256) && !memcmp(y, m, 256), "eTicket key: (m^e)^d = m, m %d", t);
+    }
+    const uint8_t *cert = c + 0x2A90;
+    CHECK(be32r(cert) == 0x10005 && be32r(cert + 0xC0) == 1 && !memcmp(cert + 0xC4, "NX0000000000000000-0", 21),
+          "eTicket certificate: ECDSA-SHA256 signed, an RSA-2048 key, the name");
+    CHECK(!memcmp(cert + 0x108, n, 256) && be32r(cert + 0x208) == 65537, "eTicket certificate: the key's n and e");
 }
 
 /* PRODINFO and PRODINFOF of the user area at U (GPT entries ENTS) decrypted with BIS key 0 */
-static void check_prodinfo(uint64_t U, const uint8_t *ents, const uint8_t bis0[32])
+static void check_prodinfo(uint64_t U, const uint8_t *ents, const uint8_t bis0[32], const uint8_t *ekek)
 {
     xts128 x;
     xts128_init(&x, bis0);
@@ -589,6 +642,8 @@ static void check_prodinfo(uint64_t U, const uint8_t *ents, const uint8_t bis0[3
     sread(U + 512 * r64(ents + 32), c, 0x8000);
     xts128_dec(&x, 0, 0x4000, c, 0x8000);
     check_cal0(c);
+    if (ekek)
+        check_es(c, ekek);
     sread(U + 512 * r64(ents + 128 + 32), c, 0x4000);
     xts128_dec(&x, 0, 0x4000, c, 0x4000);
     CHECK(r16(c + 510) == 0xAA55 && r16(c + 11) == 512 && !memcmp(c + 54, "FAT12", 5) &&
@@ -602,9 +657,14 @@ static void check_prodinfo(uint64_t U, const uint8_t *ents, const uint8_t bis0[3
 
 /* mkfw prodinfo OUT.simg SECTOR KEY: an emuMMC at SECTOR of OUT, its PRODINFO and PRODINFOF with BIS key 0 KEY (64
    hex digits) */
-static int check_image(const char *out, const char *sector, const char *key)
+static int check_image(const char *out, const char *sector, const char *key, const char *ekeys)
 {
-    uint8_t bis0[32];
+    uint8_t bis0[32], ekek[16];
+    for (int i = 0; ekeys && i < 16; i++) {
+        unsigned v;
+        sscanf(ekeys + 2 * i, "%2x", &v);
+        ekek[i] = (uint8_t)v;
+    }
     if (simg_open(out) || strlen(key) != 64) {
         printf("FAIL: cannot read %s, or the key is not 64 hex digits\n", out);
         return 1;
@@ -619,7 +679,7 @@ static int check_image(const char *out, const char *sector, const char *key)
     sread(U + 512, g, 512);
     CHECK(!memcmp(g, "EFI PART", 8), "the GPT");
     sread(U + 512 * r64(g + 72), ents, sizeof ents);
-    check_prodinfo(U, ents, bis0);
+    check_prodinfo(U, ents, bis0, ekeys ? ekek : NULL);
     printf(fails ? "FAILED\n" : "PASS\n");
     return fails != 0;
 }
@@ -654,6 +714,28 @@ static int check(const char *dir, const char *out)
     static const uint8_t xh[32] = {0x55, 0xe7, 0x27, 0xa0, 0x27, 0xc7, 0x2c, 0x10, 0x5b, 0x20, 0x2a, 0xc5, 0xcc, 0xc3, 0xc1, 0xd8, 0x5a, 0x4f, 0x44, 0x74, 0xa7, 0x35, 0x72, 0x36, 0x2e, 0xe3, 0x6a, 0xea, 0xdd, 0x34, 0xd3, 0x23};
     sha256(xb, sizeof xb, h);
     CHECK(!memcmp(h, xh, 32), "AES-XTS with the big-endian tweak: pyca/cryptography's answer");
+    uint8_t aad[0x30], tag[16];
+    for (int i = 0; i < 0x30; i++)
+        aad[i] = (uint8_t)(3 * i);
+    aes128_gmac(&a, k16, aad, sizeof aad, tag);
+    static const uint8_t gt[16] = {0x3b, 0xff, 0x81, 0x98, 0x4e, 0xab, 0xd4, 0x8c,
+                                   0x2c, 0x7e, 0xf1, 0x03, 0x29, 0x0e, 0x2e, 0x1a};
+    CHECK(!memcmp(tag, gt, 16), "GMAC with a 16-byte IV: pyca/cryptography's answer");
+    uint8_t mn[256], ma[256], me[256], mr[256];
+    for (int i = 0; i < 256; i++) {
+        mn[i] = (uint8_t)(i * 7 + 3);
+        ma[i] = (uint8_t)(i * 13 + 5);
+        me[i] = (uint8_t)(i * 31 + 11);
+    }
+    mn[0] |= 0x80;
+    mn[255] |= 1;
+    ma[0] = 0x12;
+    rsa_modexp(mr, ma, me, 256, mn, 256);
+    sha256(mr, 256, h);
+    static const uint8_t mh[32] = {0x34, 0x9d, 0x2d, 0x4c, 0x20, 0x18, 0x3f, 0xce, 0x94, 0xe8, 0x20,
+                                   0x71, 0x6e, 0xef, 0x88, 0x78, 0x93, 0x1a, 0x41, 0x4b, 0xba, 0x8c,
+                                   0x43, 0xf7, 0x8b, 0xf4, 0xba, 0x8f, 0xeb, 0x07, 0x3f, 0xb4};
+    CHECK(!memcmp(h, mh, 32), "a 2048-bit modular exponentiation: Python's pow");
 
     char p[1024];
     keyset k;
@@ -744,7 +826,9 @@ static int check(const char *dir, const char *out)
     static const uint8_t bis0[32] = {
         0xC2, 0x27, 0x79, 0xA7, 0x65, 0x42, 0xCC, 0xE0, 0xAD, 0xC5, 0x82, 0x86, 0x3A, 0xDA, 0x00, 0x13,
         0x6E, 0xED, 0xE3, 0x6D, 0x9A, 0x6C, 0x75, 0xC2, 0x61, 0xDA, 0xCD, 0x2B, 0xE7, 0xAD, 0x21, 0x0D};
-    check_prodinfo(U, ents, bis0);
+    uint8_t ekek[16];
+    key_of(14, ekek, 16);
+    check_prodinfo(U, ents, bis0, ekek);
 
     /* SYSTEM and USER */
     /* the BIS key of the made-up keys with a zero SBK, worked out apart from tools/emummc (pyca/cryptography's
@@ -796,8 +880,8 @@ int main(int argc, char **argv)
         return make(argv[2]);
     if (argc == 4 && !strcmp(argv[1], "check"))
         return check(argv[2], argv[3]);
-    if (argc == 5 && !strcmp(argv[1], "prodinfo"))
-        return check_image(argv[2], argv[3], argv[4]);
-    fprintf(stderr, "usage: mkfw make DIR | mkfw check DIR OUT.simg | mkfw prodinfo OUT.simg SECTOR KEY\n");
+    if ((argc == 5 || argc == 6) && !strcmp(argv[1], "prodinfo"))
+        return check_image(argv[2], argv[3], argv[4], argc == 6 ? argv[5] : NULL);
+    fprintf(stderr, "usage: mkfw make DIR | mkfw check DIR OUT.simg | mkfw prodinfo OUT.simg SECTOR KEY [EKEK]\n");
     return 2;
 }
