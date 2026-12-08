@@ -79,6 +79,7 @@ project").
 | `tools/vnidgen` | the `.hook` specifications of ScarletNX's Vita driver | the Vita's functions by NID, `src/sys/vita/gen/nid.lisp` | [src/sys/vita/README.md](../src/sys/vita/README.md) |
 | `tools/pspgen` | pspsdk's `pspkerror.h`, for its facts | the PSP's kernel error codes, `src/sys/psp/gen/sce.lisp` | [refs.md](refs.md) |
 | `tools/xkgen` | nxdk's `xboxkrnl.exe.def` | the Xbox kernel's exports by ordinal, `src/sys/xbox/kernel/gen/exports.lisp` | [src/sys/xbox/README.md](../src/sys/xbox/README.md) |
+| `tools/agcdefs` | KytyPS5's `agcRegisterDefaults.inc` (its values, as data) and Mesa's `gfx103.json` (the registers' names by address) | libSceAgc's register-default tables, `src/sys/ps5/hle/agcregs.lisp` | [refs.md](refs.md) ([KYTYPS5], [MESAREGS]); its usage in `tools/agcdefs/agcdefs.py` |
 
 ## Costs and measurements
 
