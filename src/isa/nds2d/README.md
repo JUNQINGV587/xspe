@@ -67,3 +67,11 @@ master brightness, the 3D BG0 and its alpha, the VRAM and main memory
 display modes, engine B, a capture into bank B), then a frame of every part (a rotated extended
 bitmap, an affine BG, an affine object, mosaic, both windows, darken)
 hashed; evaluated and lowered, the same output.
+
+`lower_nds2d_random`, `lower_nds2d_agb_random` (random.lisp, as the DS's
+engines and as the GBA's): 64 frames of pseudo-random registers, palette,
+OAM and VRAM, some registers written again between lines, each frame's
+hash of what the engine shows and of its graphics before the master
+brightness. No label is worked out by hand: they hold the engine's
+pixels, so that a rewrite of how a line is made shows any pixel it
+changes. Lowered only (an evaluated frame takes seconds).
