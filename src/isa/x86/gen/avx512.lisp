@@ -1601,7 +1601,27 @@
 (defx86 vpsadbw.xmm.xmm.xmm/m128~2 "EVEX.128.66.0F.WIG F6 /r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
   (:asm "VPSADBW xmm1, xmm2, xmm3/m128") (:page "PSADBW") (:vlen 128) (:cpuid :avx512vl :avx512bw)
-  (:unread "a condition in words: SUM ( TEMP0 : TEMP7"))
+  (let ((temp0 0) (temp1 0) (temp2 0) (temp3 0) (temp4 0) (temp5 0) (temp6 0) (temp7 0) (temp8 0) (temp9 0) (temp10 0) (temp11 0) (temp12 0) (temp13 0) (temp14 0) (temp15 0))
+    (setq temp0 (abs (- (wrap 8 src1) (wrap 8 src2))))
+    (setq temp1 (abs (- (bit-field src1 8 8) (bit-field src2 8 8))))
+    (setq temp2 (abs (- (bit-field src1 16 8) (bit-field src2 16 8))))
+    (setq temp3 (abs (- (bit-field src1 24 8) (bit-field src2 24 8))))
+    (setq temp4 (abs (- (bit-field src1 32 8) (bit-field src2 32 8))))
+    (setq temp5 (abs (- (bit-field src1 40 8) (bit-field src2 40 8))))
+    (setq temp6 (abs (- (bit-field src1 48 8) (bit-field src2 48 8))))
+    (setq temp7 (abs (- (bit-field src1 56 8) (bit-field src2 56 8))))
+    (setq temp8 (abs (- (bit-field src1 64 8) (bit-field src2 64 8))))
+    (setq temp9 (abs (- (bit-field src1 72 8) (bit-field src2 72 8))))
+    (setq temp10 (abs (- (bit-field src1 80 8) (bit-field src2 80 8))))
+    (setq temp11 (abs (- (bit-field src1 88 8) (bit-field src2 88 8))))
+    (setq temp12 (abs (- (bit-field src1 96 8) (bit-field src2 96 8))))
+    (setq temp13 (abs (- (bit-field src1 104 8) (bit-field src2 104 8))))
+    (setq temp14 (abs (- (bit-field src1 112 8) (bit-field src2 112 8))))
+    (setq temp15 (abs (- (bit-field src1 120 8) (bit-field src2 120 8))))
+    (setq dest (dpb (+ (+ (+ (+ (+ (+ (+ temp0 temp1) temp2) temp3) temp4) temp5) temp6) temp7) (byte 16 0) dest))
+    (setq dest (dpb 0 (byte 48 16) dest))
+    (setq dest (dpb (+ (+ (+ (+ (+ (+ (+ temp8 temp9) temp10) temp11) temp12) temp13) temp14) temp15) (byte 16 64) dest))
+    (setq dest (dpb 0 (byte 48 80) dest))))
 
 (defx86 vpshufb.xmm.xmm.xmm/m128~2 "EVEX.128.66.0F38.WIG 00 /r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
@@ -4791,4 +4811,4 @@
   (setq dest (dpb (logxor (bit-field src1 64 32) (bit-field src2 64 32)) (byte 32 64) dest))
   (setq dest (dpb (logxor (bit-field src1 96 32) (bit-field src2 96 32)) (byte 32 96) dest)))
 
-;;; 580 forms: 347 with semantics, 233 unread
+;;; 580 forms: 348 with semantics, 232 unread
