@@ -38,9 +38,24 @@
 ;;;;    after a load to r0) and the pc is no delay slot. Inside,
 ;;;;    only an instruction the interpreter runs can make an interrupt
 ;;;;    pending (MTC0, RFE): the block leaves after it.
+;;;;  - Links. A block's normal end goes on into the next block through its
+;;;;    cell (block.lisp's header) when the next one's worst cost, all its
+;;;;    instructions' (REC-CHAIN-COST), fits in what is left of the cycles
+;;;;    before the next event, each block before it counted at its own worst
+;;;;    (the run loop gives the run those cycles, less one: every instruction
+;;;;    of a linked block starts before the event), and when the state is
+;;;;    what REC-MAY-RUN-P asks: no load in flight (the block's last
+;;;;    instruction may be a load) and the cache not isolated (an interpreted
+;;;;    MTC0 may set SR.IsC), which the exit tests (REC-EMIT-LINK-GUARD); the
+;;;;    rest a normal end leaves (no delay slot, no device access, no
+;;;;    interrupt pending: an instruction that would leave the state otherwise
+;;;;    leaves the block). The time of a run of several blocks is charged as a
+;;;;    block's, in order, the blocks found by their cells (REC-ACCOUNT), and
+;;;;    an interpreted instruction knows its place in the run (block.lisp's
+;;;;    REC-STEP-POS-P).
 ;;;;
 ;;;; The run loop's step (sys.ps1's PS1-CPU-RUN, redefined here) runs one
-;;;; block, or one step when none may run.
+;;;; block and those it links to, or one step when none may run.
 
 (in-package :rec)
 
@@ -92,37 +107,59 @@
 
 ;;; ---- time ----------------------------------------------------------------------------------------
 
-(declaim (type u32 *rec-blk-pc* *rec-acc*) (type u64 *rec-blk-loads*))
-(defparameter *rec-blk-pc* 0 "the address of the block that runs")
-(defparameter *rec-blk-loads* 0 "its loads with a native way (REC-LOAD-MASK's, bit i the i-th)")
-(defparameter *rec-acc* 0 "its instructions charged so far (REC-ACCOUNT)")
+(declaim (type u32 *rec-acc* *rec-acc-slot* *rec-acc-base*))
+(defparameter *rec-acc* 0 "the run's instructions charged so far (REC-ACCOUNT)")
+(defparameter *rec-acc-slot* 0 "the slot of the block of the run the next of them is in")
+(defparameter *rec-acc-base* 0 "the run's instructions before that block")
 
 (defmacro define-ps1-slot-tables ()
-  "a block's loads with a native way and its worst cost (REC-WORST), by its slot in the table"
+  "a block's loads with a native way and its worst costs (REC-WORST), by its slot in the table"
   (let ((n (ash 1 (rec-slot-bits))))
     `(progn
-       (declaim (type (simple-array u64 (,n)) *rec-loads*) (type (simple-array u32 (,n)) *rec-worst*))
+       (declaim (type (simple-array u64 (,n)) *rec-loads*) (type (simple-array u32 (,n)) *rec-worst* *rec-worst-all*))
        (defparameter *rec-loads* (make-array ,n :element-type '(unsigned-byte 64) :initial-element 0)
          "the loads with a native way of the block in each slot (bit i: its i-th instruction)")
        (defparameter *rec-worst* (make-array ,n :element-type '(unsigned-byte 32) :initial-element 0)
-         "the most cycles the instructions of the block in each slot but its last may take (REC-WORST)"))))
+         "the most cycles the instructions of the block in each slot but its last may take (REC-WORST)")
+       (defparameter *rec-worst-all* (make-array ,n :element-type '(unsigned-byte 32) :initial-element 0)
+         "the most cycles all its instructions may take, its share of a linked run's cycles (REC-CHAIN-COST)"))))
 
 (define-ps1-slot-tables)
 
 (defun rec-account (upto)
-  "the running block's instructions from *REC-ACC* to UPTO (not included)
-   ran natively: each one's cycles on *NOW*, as the interpreter's step
-   charges them (sys.ps1's PS1-CPU-CHARGE): its fetch through the cache, and
-   a load's 6 (RAM's); with --cpi N, N. The step's own record of the last
-   one (its fetch's and its loads' cycles, its word) as the step leaves it"
+  "the run's instructions from *REC-ACC* to UPTO (not included) ran
+   natively: each one's cycles on *NOW*, as the interpreter's step charges
+   them (sys.ps1's PS1-CPU-CHARGE): its fetch through the cache, and a
+   load's 6 (RAM's); with --cpi N, N. The blocks of the run, from its first
+   (*REC-ACC-SLOT* at the run's start), one after the other through the
+   cells their normal ends went on through, as the run loop last filled
+   them (no fill comes in a run). The step's own record of the last one (its
+   fetch's and its loads' cycles, its word) as the step leaves it"
   (declare (type u32 upto))
-  (let ((f 0) (d 0) (a 0))
-    (declare (type u32 f d a))
+  (let ((f 0) (d 0) (a 0) (i 0))
+    (declare (type u32 f d a i))
     (loop
       (when (>= *rec-acc* upto) (return))
-      (setq a (wrap 32 (+ *rec-blk-pc* (* 4 *rec-acc*)))
+      ;; past the block's end: the run went on into the block its cell names
+      (loop
+        (when (< (- *rec-acc* *rec-acc-base*) (aref *rec-len* *rec-acc-slot*)) (return))
+        (let ((to (aref *rec-cell-to* (aref *rec-cell* *rec-acc-slot*))))
+          (declare (type u32 to))
+          (when (= to 0)
+            ;; a run goes on only through a cell the run loop filled: none here is a fault of the links, said
+            ;; with where, and the run's time left as charged so far
+            (host-write-string "rec: the run's time is charged up to instruction ") (host-write-udec *rec-acc*)
+            (host-write-string " of ") (host-write-udec upto) (host-write-string ": it went past the block at ")
+            (host-write-hex (wrap 32 (- (aref *rec-tag* *rec-acc-slot*) 1)) 8)
+            (host-write-string " (") (host-write-udec (aref *rec-len* *rec-acc-slot*))
+            (host-write-string " instructions), whose cell names no block") (host-newline)
+            (setq *rec-acc* upto)
+            (return-from rec-account nil))
+          (setq *rec-acc-base* (+ *rec-acc-base* (aref *rec-len* *rec-acc-slot*)) *rec-acc-slot* (- to 1))))
+      (setq i (- *rec-acc* *rec-acc-base*)
+            a (wrap 32 (+ (- (aref *rec-tag* *rec-acc-slot*) 1) (* 4 i)))
             f (sys.ps1::fetch-cycles a (logand a #x1FFFFFFF))
-            d (if (logbitp *rec-acc* *rec-blk-loads*) 6 0))
+            d (if (logbitp i (aref *rec-loads* *rec-acc-slot*)) 6 0))
       (setq sys.ps1::*now* (+ sys.ps1::*now* (if (= sys.ps1::*cpi* 0) (+ f d) sys.ps1::*cpi*)))
       (setq *rec-acc* (+ *rec-acc* 1)))
     (unless (= f 0)
@@ -151,12 +188,12 @@
 
 ;; the interpreter for one instruction, called from recompiled code: one
 ;; step at (mips-pc cpu) (pc, npc and nnpc made exact by the block), with
-;; the block's native instructions before it charged first and its own
-;; cycles after it (header); true when the block must be left: an
-;; exception, the instruction went elsewhere than the next one, it wrote
-;; translated code, or an interrupt is pending (the run loop takes it before
-;; the next step). INSN, the word, is decoded again by the step. A device's
-;; access is not run: the block leaves before it.
+;; the run's native instructions before it (POS of the run's before it)
+;; charged first and its own cycles after it (header); true when the block
+;; must be left: an exception, the instruction went elsewhere than the next
+;; one, it wrote translated code, or an interrupt is pending (the run loop
+;; takes it before the next step). INSN, the word, is decoded again by the
+;; step. A device's access is not run: the block leaves before it.
 (declaim (type u8 *rec-unrun* *rec-step-next*) (type u64 *rec-io-exits* *rec-worst-steps*))
 (defparameter *rec-unrun* 0 "1: the block left before its last instruction (REC-STEP)")
 (defparameter *rec-step-next* 0 "1: the run loop steps the next instruction (one a block left unrun)")
@@ -175,11 +212,11 @@
                (let ((p (logand a #x1FFFFFFF)))
                  (not (or (< p #x800000) (and (>= p #x1F800000) (< p #x1F800400))))))))))
 
-(define-entry rec-step "rec_step" (cpu insn)
-  (declare (type isa.mips::mips cpu) (type u32 insn))
-  (let* ((pc (isa.mips::mips-pc cpu)) (i (ash (wrap 32 (- pc *rec-blk-pc*)) -2)))
-    (declare (type u32 pc i))
-    (rec-account i)
+(define-entry rec-step "rec_step" (cpu insn pos)
+  (declare (type isa.mips::mips cpu) (type u32 insn pos))
+  (let ((pc (isa.mips::mips-pc cpu)))
+    (declare (type u32 pc))
+    (rec-account pos)
     (if (rec-io-p insn cpu)
         (progn (setq *rec-unrun* 1 *rec-io-exits* (+ *rec-io-exits* 1))
                t)
@@ -187,7 +224,7 @@
           (setq sys.ps1::*fetch-cycles* 1 sys.ps1::*data-cycles* 0 sys.ps1::*fetch-word* 0)
           (isa.mips::r3000a-step cpu)
           (sys.ps1::ps1-cpu-charge cpu)
-          (setq *rec-acc* (+ i 1))
+          (setq *rec-acc* (+ pos 1))
           (or (/= (isa.mips::mips-exc cpu) 0) (/= (isa.mips::mips-pc cpu) (wrap 32 (+ pc 4)))
               ;; a store into translated code (the next instruction may be new)
               (/= sys.ps1::*code-ndirty* 0) (/= sys.ps1::*code-overflow* 0)
@@ -197,20 +234,37 @@
   (declare (type u32 insn) (ignore insn))
   (entry-address rec-step))
 
-;; a block of R3000A code: uint32_t (*)(mips *cpu, uint8_t *mem) -> the
-;; instructions run. A Lisp runs no machine code: the reference interprets
-;; the instructions the block was made from, with its exit rules.
-(defhost host-code-run ((entry u32) (cpu isa.mips::mips)) u32
-  (rec-reference-run entry cpu))
+;; a block of R3000A code: uint32_t (*)(mips *cpu, uint8_t *mem, chain *c) ->
+;; the instructions run, its own and those of the blocks its normal end went
+;; on into (the header; hosts.lisp). A Lisp runs no machine code: the
+;; reference interprets the instructions the blocks were made from, with
+;; their exit rules.
+(defun rec-links-p () t)
+(defun rec-step-pos-p () t)
 
-(defun rec-reference-run (entry cpu)
-  (let* ((slot (rec-slot (isa.mips::mips-pc cpu))) (len (aref *rec-len* slot)) (n 0))
-    (unless (= (aref *rec-entry* slot) entry)
-      (error "no block at ~X has entry ~D" (isa.mips::mips-pc cpu) entry))
-    (loop
-      (when (>= n len) (return n))
-      (setq n (+ n 1))
-      (when (rec-step cpu (rec-fetch (isa.mips::mips-pc cpu))) (return n)))))
+(defun rec-chain-cost (pc n)
+  "the block's share of a run's cycles before the next event: the most its N instructions may take (header)"
+  (declare (type u64 pc) (type u32 n))
+  (rec-worst pc (+ n 1)))
+
+(defun rec-emit-link-guard ()
+  "before an exit goes on (emit.lisp, RCX and RDX kept): back to the run loop unless no load is in flight (ldr 0,
+   lfv as ldv) and SR.IsC is clear (header), the three tested at once in RAX, R8 a scratch"
+  (rec-x86-ctx (rec-form mov.r64.r/m64) 0 (rec-lfv-off))                       ; rax: lfv
+  (rec-x86-ctx (rec-form xor.r64.r/m64) 0 (rec-ldv-off))                       ; 0 when lfv is ldv
+  (rec-x86-ctx (rec-form movzx.r32.r/m8) 8 (rec-ldr-off))                      ; r8d: ldr
+  (rec-x86 (rec-form or.r64.r/m64) 0 8 0 0)
+  (rec-x86-ctx (rec-form mov.r32.r/m32) 8 (+ (slot-offset isa.mips::mips isa.mips::cop0) (* 4 12))) ; r8d: SR
+  (rec-x86 (rec-form and.r/m32.imm32) 0 8 0 #x10000)                           ; its IsC
+  (rec-x86 (rec-form or.r64.r/m64) 0 8 0 0)
+  (rec-x86 (rec-form jne.rel32) 0 0 0 0)
+  *rec-pos*)
+
+(define-rec-reference-links isa.mips::mips (isa.mips::mips-pc cpu)
+  (rec-step cpu (rec-fetch (isa.mips::mips-pc cpu)) n) (= *rec-unrun* 1) (aref *rec-worst-all* slot))
+
+(defhost host-code-run-chain ((entry u32) (cpu isa.mips::mips) (left u32)) u32
+  (rec-reference-links entry cpu left))
 
 ;;; ---- the PS1's run loop ------------------------------------------------------------------------
 
@@ -238,6 +292,7 @@
                (rec-drop (logior #xA0000000 a)))
       (setq *rec-dropped* (+ *rec-dropped* 1))))
   (setq sys.ps1::*code-ndirty* 0)
+  (rec-unlink-dropped)
   nil)
 
 (defun rec-may-run-p (cpu)
@@ -253,17 +308,19 @@
        (not (isa.mips::r3000a-interrupt-pending-p cpu))))
 
 (defun rec-run-block (cpu)
-  "the block at the pc, when its worst cost ends before the next event, else
-   one step: its instructions charged and counted, an exception it left
-   taken"
+  "the block at the pc and those it links to, when its worst cost ends before
+   the next event, else one step: their instructions charged and counted, an
+   exception they left taken"
   (declare (type isa.mips::mips cpu))
   (rec-code-check)
   (let* ((pc (isa.mips::mips-pc cpu)) (made *rec-blocks*) (slot (rec-lookup pc)) (len (aref *rec-len* slot)))
     (declare (type u32 pc slot len) (type u64 made))
     (unless (= made *rec-blocks*)
-      ;; translated now: its loads and its worst cost
+      ;; translated now: its loads and its worst costs
       (setf (aref *rec-loads* slot) *rec-load-mask*
-            (aref *rec-worst* slot) (rec-worst pc len)))
+            (aref *rec-worst* slot) (rec-worst pc len)
+            (aref *rec-worst-all* slot) (rec-worst pc (+ len 1))))
+    (rec-link-after pc slot (aref *rec-worst-all* slot))
     (cond
       ;; an instruction no block holds (JR, a branch with no plan) at the pc
       ((= len 0) (sys.ps1::ps1-cpu-step cpu))
@@ -271,15 +328,18 @@
        (setq *rec-worst-steps* (+ *rec-worst-steps* 1))
        (sys.ps1::ps1-cpu-step cpu))
       (t
-       (setq *rec-blk-pc* pc *rec-blk-loads* (aref *rec-loads* slot) *rec-acc* 0
-             *rec-entered* (+ *rec-entered* 1))
-       (let ((n (host-code-run (aref *rec-entry* slot) cpu)))
-         (declare (type u32 n))
+       (setq *rec-acc* 0 *rec-acc-slot* slot *rec-acc-base* 0 *rec-entered* (+ *rec-entered* 1))
+       ;; the run's cycles: those before the next event less one (header), at least this block's worst, which its
+       ;; normal end takes from them (it runs on the worst of all but its last instruction)
+       (let* ((room (- sys.ps1::*next-event* sys.ps1::*now* 1))
+              (left (min #xFFFFFFFF (max room (aref *rec-worst-all* slot))))
+              (n (host-code-run-chain (aref *rec-entry* slot) cpu left)))
+         (declare (type u64 room left) (type u32 n))
          (when (= *rec-unrun* 1)
            ;; it left before its last instruction, a device's access
            (setq *rec-unrun* 0 n (- n 1) *rec-step-next* 1))
          (rec-account n)
-         (rec-count-run slot n)
+         (rec-count-chain len n (isa.mips::mips-pc cpu))
          (setq sys.ps1::*insns* (+ sys.ps1::*insns* n))
          (unless (= (isa.mips::mips-exc cpu) 0)
            (isa.mips::r3000a-take-exception cpu))))))
@@ -291,6 +351,7 @@
   (if (rec-may-run-p cpu)
       (rec-run-block cpu)
       (progn (setq *rec-step-next* 0)
+             (rec-link-forget)
              (sys.ps1::ps1-cpu-step cpu))))
 
 (defun rec-summary ()
@@ -302,7 +363,9 @@
   (host-write-string ", branches ") (host-write-udec *rec-branches*)
   (host-write-string " (native slots ") (host-write-udec *rec-slots-native*) (host-write-string ")")
   (host-write-string ", device exits ") (host-write-udec *rec-io-exits*)
-  (host-write-string "; ran ") (host-write-udec (rec-entered)) (host-write-string " blocks, ")
+  (host-write-string "; entered blocks ") (host-write-udec (rec-entered)) (host-write-string " times (")
+  (host-write-udec (rec-linked)) (host-write-string " went on through links; cells emptied for a dropped block ")
+  (host-write-udec *rec-unlinked*) (host-write-string "), ran ")
   (host-write-udec (rec-ran)) (host-write-string " instructions (") (host-write-udec (rec-ran-native))
   (host-write-string " native), stepped ") (host-write-udec (- sys.ps1::*insns* (rec-ran)))
   (host-write-string " (for an event ") (host-write-udec *rec-worst-steps*) (host-write-string ")")
