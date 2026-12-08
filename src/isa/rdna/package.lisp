@@ -4,6 +4,8 @@
 (defpackage :isa.rdna
   (:use :cl :core)
   (:export
+    ;; the render-target tiling (tile.lisp)
+    #:rt-tile-offset #:+tile-mode-render-target+
     ;; the state (state.lisp)
     #:rdna #:make-rdna #:rdna-p #:copy-rdna
     #:rdna-sgpr #:rdna-vgpr #:rdna-scc #:rdna-wave64 #:rdna-mode #:rdna-status #:rdna-trapsts

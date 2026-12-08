@@ -18,6 +18,7 @@ its VALU opcodes are the tiles a guest's shader is covered with).
 | `package.lisp` | `ISA.RDNA` and its exports |
 | `state.lisp` | `defisa rdna` (32-bit little-endian dwords), the state of one wave (`rdna`: the scalar operand space with the SGPRs, VCC, TTMP, M0, NULL and EXEC in it; VGPRs by lane; SCC; wave32/64; MODE, STATUS, TRAPSTS; PC), docs/norm.md's declarations (`defregs`: NULL hard-wired to zero; `defexceptions`; `defcontrol`: branches relative to the next instruction, a 48-bit PC; `defmem`: little-endian), the operand codes (`+src-...+`) |
 | `model/gfx1013.lisp`, `model/gfx1030.lisp`, `model/xbsx.lisp` | the models (core `defmodel`), one loaded per build (`XSPE_RDNA_MODEL`): what differs between gfx10 GPUs (below) |
+| `tile.lisp` | `rt-tile-offset`: where an element of a surface of the render-target tile mode (#x1B, every PS5 scan-out buffer's) lies: 64 KiB blocks in rows, the XOR swizzle inside a block for 1 to 16 bytes an element [KYTYPS5] |
 | `defrdna.lisp` | the tables: `defrdnafmt` (an encoding family), `defrdnaenc` (an instruction: its family and opcode), `defrdnavop3` (a family's VOP3 forms), `defrdnatail` (the dwords after a family's own); `rdna-encoding`, `rdna-field`, `define-rdna-classifier` |
 | `gen/fmt-rdna1.lisp`, `gen/fmt-rdna2.lisp` | each table's 25 encoding families and the VOP3 offsets of VOPC, VOP2, VOP1 and VINTRP (generated: `tools/gcngen --family gfx10 --xml`) |
 | `formats.lisp` | what the hand adds to the families: EXP's one instruction and the tails; the run-time classifier `rdna-format-of` / `rdna-format-dwords` |

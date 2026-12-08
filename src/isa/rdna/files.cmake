@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # AMD RDNA (gfx10), the shader ISA of the PS5's and the Xbox Series' GPUs
-# (src/isa/rdna/README.md). The state of a wave, the model's encoding
+# (src/isa/rdna/README.md). The state of a wave, the render-target tiling (tile.lisp), the model's encoding
 # families and opcode table (gen/fmt-<table>.lisp, gen/<table>.lisp, by
 # tools/gcngen --family gfx10 --xml from AMD's machine-readable
 # specification), the tails and the classifier (formats.lisp), the decoder (decode.lisp), the encoder
@@ -31,7 +31,8 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
     ${CMAKE_CURRENT_LIST_DIR}/model/${XSPE_RDNA_MODEL}.lisp
     ${CMAKE_CURRENT_LIST_DIR}/state.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/defrdna.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/defrdna.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/tile.lisp)
 # the model's table (its :opcodes): the families (gen/fmt-<table>.lisp), what the hand adds to them (formats.lisp),
 # the opcodes (gen/<table>.lisp)
 file(STRINGS ${CMAKE_CURRENT_LIST_DIR}/model/${XSPE_RDNA_MODEL}.lisp xspe_rdna_opcodes REGEX ":opcodes :[a-z0-9]+")
