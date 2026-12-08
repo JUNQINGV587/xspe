@@ -1,0 +1,15 @@
+sceKernelIsTrinityMode 0
+sceKernelGetOperationMode 0
+  mode 2 submode 0
+sceKernelUuidCreate 0
+sceKernelUuidCreate 0
+  differ 1
+sceKernelUuidCreate null 80020016
+sceKernelSyncOnAddressWait value 5, expected 4 0
+sceKernelSyncOnAddressWait64 value 5, expected 4 0
+sceKernelSyncOnAddressWake 0
+  cpuid 0: 0000000D 68747541 444D4163 69746E65
+  cpuid 1: 00870F10 00100800 1CD83201 07888111
+  cpuid 7: 00000000 00000128 00000000 00000000
+  cpuid 80000001: 00000000 00000000 00000121 20100800
+  xcr0 7

@@ -58,6 +58,7 @@
 (defconstant +wait-sleep+ 6)
 (defconstant +wait-equeue+ 7)
 (defconstant +wait-evf+ 8)
+(defconstant +wait-addr+ 10)            ; sceKernelSyncOnAddressWait: an address (+wait-net+ is 9)
 
 (declaim (type (simple-array u64 (64)) *thr-state* *thr-wait-kind* *thr-wait-obj* *thr-wake-at* *thr-timed-out*
                *thr-phase* *thr-seq* *thr-rip* *thr-rflags* *thr-mxcsr* *thr-x87* *thr-fs* *thr-gs* *thr-entry*
@@ -465,6 +466,32 @@
              (setq *cpu-insns* (wrap 64 (+ *cpu-insns* (* usec 1600)))))
            0)))
 (defhle "libkernel" "sceKernelUsleep" (usec) (thread-sleep usec))
+
+;; the PS5's waits on an address (a futex): (addr expected *timeout-usec): when the value there is
+;; still EXPECTED, block until a wake on the address or the timeout (ETIMEDOUT); else return at once.
+;; A wake (addr count) wakes them all, the count not kept to (a woken thread finds the value changed
+;; or waits again: the guest loops). Arguments as [KYTYPS5] src/libs/libKernel.cpp has them.
+(defun sync-wait (addr same timeout)
+  (declare (type u64 addr timeout) (type boolean same))
+  (cond ((= (thread-phase) 1)
+         (set-thread-phase 0)
+         (if (= (thread-timed-out-p) 1)
+             (progn (setf (aref *thr-timed-out* *cur-thread*) 0) #x8002003C)
+             0))
+        ((not same) 0)
+        (t (set-thread-phase 1)
+           (when (= (thread-block +wait-addr+ addr (if (= timeout 0) 0 (max 1 (mem-read 32 timeout :le)))) 0)
+             (set-thread-phase 0))
+           0)))
+(defhle "libkernel" "sceKernelSyncOnAddressWait" (addr expected timeout)
+  (sync-wait addr (= (mem-read 32 addr :le) (wrap 32 expected)) timeout))
+(defhle "libkernel" "sceKernelSyncOnAddressWait32" (addr expected timeout)
+  (sync-wait addr (= (mem-read 32 addr :le) (wrap 32 expected)) timeout))
+(defhle "libkernel" "sceKernelSyncOnAddressWait64" (addr expected timeout)
+  (sync-wait addr (= (mem-read 64 addr :le) expected) timeout))
+(defhle "libkernel" "sceKernelSyncOnAddressWake" (addr count)
+  (thread-wake +wait-addr+ addr)
+  0)
 (defhle "libkernel" "usleep" (usec) (thread-sleep usec))
 (defun timespec-usec (ts) (declare (type u64 ts)) (+ (* 1000000 (mem-read 64 ts :le)) (floor (mem-read 64 (+ ts 8) :le) 1000)))
 (defhle "libkernel" "nanosleep" (req rem) (thread-sleep (timespec-usec req)))

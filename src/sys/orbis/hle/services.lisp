@@ -291,3 +291,22 @@
 (defhle "libSceAjm" "sceAjmModuleRegister" (ctx codec reserved) 0)
 (defhle "libSceAjm" "sceAjmModuleUnregister" (ctx codec) 0)
 (defhle "libSceAjm" "sceAjmFinalize" (ctx) 0)
+
+;;; ---- the PS5's system state ---------------------------------------------------------------------
+;;; Not a PS5 Pro ("Trinity"): the operation mode 2, submode 0; the GPO lights set nothing; a UUID
+;;; from a counter (a run is the same each time). As [KYTYPS5] src/libs/libKernel.cpp answers them.
+(declaim (type u64 *uuid-seq*))
+(defparameter *uuid-seq* 0)
+(defhle "libkernel" "sceKernelIsTrinityMode" () 0)
+(defhle "libkernel" "sceKernelGetOperationMode" (mode submode)
+  (when (/= mode 0) (mem-write 32 mode 2 :le))
+  (when (/= submode 0) (mem-write 32 submode 0 :le))
+  0)
+(defhle "libkernel" "sceKernelSetGPO" (bits) 0)
+(defhle "libkernel" "sceKernelUuidCreate" (uuid)
+  (if (= uuid 0)
+      #x80020016
+      (progn (setq *uuid-seq* (wrap 64 (+ *uuid-seq* 1)))
+             (mem-write 64 uuid #x4B49543A55554944 :le)       ; "DIUU:TIK", then the counter
+             (mem-write 64 (+ uuid 8) *uuid-seq* :le)
+             0)))
