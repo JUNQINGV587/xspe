@@ -9,5 +9,6 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/videoout.lisp
     ${CMAKE_CURRENT_LIST_DIR}/agcregs.lisp
     ${CMAKE_CURRENT_LIST_DIR}/agc.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/agcdcb.lisp
     ${CMAKE_CURRENT_LIST_DIR}/ampr.lisp
     ${CMAKE_CURRENT_LIST_DIR}/dispatch.lisp)

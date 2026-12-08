@@ -7,4 +7,6 @@
 ;;;; buffer (display.lisp), its own libraries' HLE (hle/).
 
 (defpackage :sys.ps5
-  (:use :cl :core :lib :sys.orbis))
+  (:use :cl :core :lib :sys.orbis :isa.pm4)
+  (:export
+    #:gpu-submit #:gpu-take-irq #:*gpu-submits* #:*gpu-flips*))

@@ -7,7 +7,10 @@
 # cmake -DCTIL=... -DCC=... -DRT=<resolute dir> -DOUT=<dir> -DNAME=... -DINPUT="a;b"
 #       (-DEXPECTED=<golden> [-DSRC=...] [-DBIN=...] [-DACCEPT=ON] | -DECL=...) -P lowcmp.cmake
 # INPUT entries ending in .c are compiled with the generated C, those ending
-# in .h force-included into it (test-only host functions); the rest is Lisp.
+# in .h force-included into it (test-only host functions), their directories
+# searched for what the .c files include (a resolute's interface: the vulkan
+# resolute's vulkan.h with nogpu/nogpu.c, the presenter answering as with no
+# GPU); the rest is Lisp.
 # MEDIA, when given, is the media layer's FFmpeg: its define, include and
 # libraries (xspe_lower_media in tests/CMakeLists.txt). ARGS, when given, is
 # the program's command line (host-arg), for a test that reads host files.
@@ -43,6 +46,12 @@ endif()
 # feature macros, and their system includes hid pread under -std=c99.
 set(sources)
 set(n 0)
+set(extra_h_dirs)
+foreach(h ${extra_h})
+    get_filename_component(d ${h} DIRECTORY)
+    list(APPEND extra_h_dirs -I${d})
+endforeach()
+list(REMOVE_DUPLICATES extra_h_dirs)
 foreach(src ${OUT}/${NAME}.c ${extra_c})
     if(extra_h)
         math(EXPR n "${n} + 1")
@@ -60,7 +69,7 @@ foreach(src ${OUT}/${NAME}.c ${extra_c})
 endforeach()
 execute_process(COMMAND ${CC} -std=c99 -ffp-contract=off -O2 -Wall -Wextra -Werror -Wno-unused-variable -Wno-unused-label
         -Wno-unused-parameter -Wno-unused-function -Wno-unused-but-set-variable ${cc_prefix}
-        -I${RT}/common -I${RT}/unix ${sources} ${RT}/unix/unix.c ${RT}/unix/media.c ${MEDIA} -lm
+        -I${RT}/common -I${RT}/unix ${extra_h_dirs} ${sources} ${RT}/unix/unix.c ${RT}/unix/media.c ${MEDIA} -lm
         -pthread -o ${OUT}/${NAME}
     OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)

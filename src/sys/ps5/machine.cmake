@@ -2,12 +2,13 @@
 # The PlayStation 5 (src/sys/ps5/README.md): its CPU is x86-64 (src/isa/x86
 # as a guest, interpreted as the PS4's), its GPU's shader ISA RDNA
 # (src/isa/rdna: encodings, and the render-target tiling the display reads
-# its buffers with; no command processor yet). The executable loader, the
+# its buffers with), its command processor's packets PM4 (src/isa/pm4,
+# with gfx10's; not the PS4's pair onto Vulkan, which is GCN's). The executable loader, the
 # CPU, the display and the kernel's HLE are the Orbis ones the PS4 and the
 # PS5 share (src/sys/orbis, loaded first, XSPE_MACHINE_BASE), with the PS5's
 # differences here. No recompiler and no isel pair yet: the guests run in
 # their interpreters.
-set(XSPE_GUESTS x86 rdna)
+set(XSPE_GUESTS x86 rdna pm4)
 # the Orbis family's shared area, before the machine's own files; its
 # build-time parameters for this machine (SELF magic, address layout)
 set(XSPE_MACHINE_BASE sys/orbis)

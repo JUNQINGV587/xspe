@@ -6,4 +6,5 @@
 list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
     ${CMAKE_CURRENT_LIST_DIR}/cpu.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/display.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/display.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/gpu.lisp)

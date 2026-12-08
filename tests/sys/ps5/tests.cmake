@@ -49,7 +49,9 @@ if(XSPE_MACHINE STREQUAL "ps5" AND XSPE_MODE STREQUAL "hle")
             -DEXPECTED=${XSPE_GOLDEN_DIR}/ps5_ampr.out ${xspe_golden_args} -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
     set_tests_properties(ps5_ampr PROPERTIES LABELS golden)
 endif()
-# libSceAgc's first calls: init, a release-mem packet, a shader (agc.lisp)
+# libSceAgc: init, the register defaults, packets, a shader, a frame's command buffer submitted
+# and flipped (agc.lisp); the flip reaches the presenter, here the one of a build with no GPU
 if(XSPE_MACHINE STREQUAL "ps5" AND XSPE_MODE STREQUAL "hle")
-    xspe_lower_run(ps5_agc agc NO_ECL ${XSPE_LISP} ${CMAKE_CURRENT_LIST_DIR}/agc.lisp)
+    xspe_lower_run(ps5_agc agc NO_ECL ${XSPE_LISP} ${CMAKE_CURRENT_LIST_DIR}/agc.lisp
+        ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/vulkan/vulkan.h ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/nogpu/nogpu.c)
 endif()

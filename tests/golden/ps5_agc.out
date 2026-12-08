@@ -34,3 +34,14 @@ sceAgcCreateShader 0
   0000AB00
 agc: shader 60000400 not one this knows
 sceAgcCreateShader, version #x17 8A6C0035
+sceKernelCreateEqueue 0
+sceAgcDriverAddEqEvent 0 0
+sceAgcDcbWaitUntilSafeForRendering 0 60001000
+sceAgcDcbPushMarker 60001080
+sceAgcDcbSetIndexSize 16-bit 6000108C
+sceAgcDcbDrawIndex 3 60001098
+sceAgcDcbPopMarker 600010B0
+sceAgcDcbSetFlip 0, #x1234 600010B8
+  dwords 110
+sceAgcDriverSubmitDcb 0
+  draws 1 unknown 0 waits failed 0 flips 1 queued 1 label 0 1 event triggered 1

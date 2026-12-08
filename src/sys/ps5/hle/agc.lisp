@@ -112,8 +112,12 @@
         (mem-write 64 (+ buf #x10) (+ p (* 4 dw)) :le)
         p)))
 
-;; a type-3 header of LEN dwords in all
-(defmacro agc-pm4 (len op) `(logior #xC0000000 (ash (- ,len 2) 16) (ash ,op 8)))
+;; a type-3 header of LEN dwords in all; R, the PS5's driver's field in bits 7:2 (KytyPS5's KYTY_PM4
+;; macro, pm4.h: a marker's kind)
+(defmacro agc-pm4 (len op &optional (r 0)) `(logior #xC0000000 (ash (- ,len 2) 16) (ash ,op 8) (ash (logand ,r #x3F) 2)))
+
+;; dword I of the packet at P
+(defmacro agc-w (p i v) `(mem-write 32 (+ ,p ,(* 4 i)) (wrap 32 ,v) :le))
 
 ;; RELEASE_MEM (#x49), 8 dwords: (buf action gcr_cntl dst cache_policy address | data_sel data gds_offset
 ;; gds_size interrupt interrupt_ctx_id) -> the packet. Event index 6 from action #x2F, else 5; a
