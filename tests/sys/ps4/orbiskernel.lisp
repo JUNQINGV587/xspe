@@ -1,5 +1,5 @@
 ;; libkernel's calls a homebrew C library makes (OpenOrbis's musl), through the HLE's own functions with
-;; their arguments in the registers the guest passes them in, lowered to C: ioctl on standard output and on no descriptor; fcntl's commands; cpuset_getaffinity's set and its refusals. Each line: the call, RAX,
+;; their arguments in the registers the guest passes them in, lowered to C: ioctl on standard output and on no descriptor; fcntl's commands; cpuset_getaffinity's set and its refusals; the process time counter and its frequency. Each line: the call, RAX,
 ;; and errno when it is -1.
 (in-package :sys.orbis)
 
@@ -49,10 +49,16 @@
     (t-call "cpuset_getaffinity level root" hle/cpuset_getaffinity 1 2 none 16 mask)
     (t-call "cpuset_getaffinity of process 5" hle/cpuset_getaffinity 3 2 5 16 mask)))
 
+(defun t-counter ()
+  (setq *cpu-insns* 3200000)
+  (t-call "sceKernelGetProcessTimeCounter at 3.2M instructions" hle/scekernelgetprocesstimecounter 0 0 0 0 0)
+  (t-call "sceKernelGetProcessTimeCounterFrequency" hle/scekernelgetprocesstimecounterfrequency 0 0 0 0 0))
+
 (define-entry main "main" ()
   (stage-reset)
   (t-ioctl)
   (t-fcntl)
   (t-cpuset)
+  (t-counter)
   nil)
 #-ctil (main)
