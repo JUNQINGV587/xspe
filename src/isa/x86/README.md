@@ -192,7 +192,7 @@ L-*n* found here.
 | # | Page | What the text says | What is meant | Handled by |
 |---|---|---|---|---|
 | E-1 | DIV | the remainder `AH := AX MOD SRC` after AL has changed AX | the remainder of the original dividend | `DIV.sdm` |
-| E-2 | IDIV | as E-1, and a range check on constants read as unsigned | signed comparisons; the 8- and 16-bit forms left unread | `IDIV.sdm` |
+| E-2 | IDIV | as E-1, and a range check on constants read as unsigned | signed comparisons, at every operand size | `IDIV.sdm` |
 | E-4, E-18 | CMPXCHG | flags 'according to the comparison', none made; `accumulator` a word | CMP's flags; AL/AX/EAX/RAX | `CMPXCHG.sdm` |
 | E-7 | CMOVcc | `CMOVG r64`'s modes `V/N.E.` | valid in 64-bit mode | `forms.c` |
 | E-9 | IMUL | the product's signedness in a comment | a signed product | `code.c` reads the comment |

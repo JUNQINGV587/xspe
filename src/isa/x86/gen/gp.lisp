@@ -2475,12 +2475,36 @@
 (defx86 idiv.r/m8 "F6 /7"
   ((src :rm gpr 8 :r :mem 8))
   (:asm "IDIV r/m8") (:page "IDIV") (:opsize 8)
-  (:unread "a fault whatever the operands (#UD)"))
+  (:undefined cf pf af zf sf of)
+  (let ((temp 0) (rem 0))
+    (when (= src 0)
+      (raise :divide-error))
+    (setq temp (truncate (sext 16 (wrap 16 rax)) (sext 8 src)))
+    (setq rem (rem (sext 16 (wrap 16 rax)) (sext 8 src)))
+    (if (or (> temp 127) (< temp -128))
+        (progn
+          (raise :divide-error))
+        (progn
+          (setq rax (dpb temp (byte 8 0) rax))
+          (setq rax (dpb rem (byte 8 8) rax))))
+    (setq cf (undefined 1) pf (undefined 1) af (undefined 1) zf (undefined 1) sf (undefined 1) of (undefined 1))))
 
 (defx86 idiv.r/m16 "F7 /7"
   ((src :rm gpr 16 :r :mem 16))
   (:asm "IDIV r/m16") (:page "IDIV") (:opsize 16)
-  (:unread "a fault whatever the operands (#UD)"))
+  (:undefined cf pf af zf sf of)
+  (let ((temp 0) (rem 0))
+    (when (= src 0)
+      (raise :divide-error))
+    (setq temp (truncate (sext 32 (logior (ash (wrap 16 rdx) 16) (wrap 16 rax))) (sext 16 src)))
+    (setq rem (rem (sext 32 (logior (ash (wrap 16 rdx) 16) (wrap 16 rax))) (sext 16 src)))
+    (if (or (> temp 32767) (< temp -32768))
+        (progn
+          (raise :divide-error))
+        (progn
+          (setq rax (dpb temp (byte 16 0) rax))
+          (setq rdx (dpb rem (byte 16 0) rdx))))
+    (setq cf (undefined 1) pf (undefined 1) af (undefined 1) zf (undefined 1) sf (undefined 1) of (undefined 1))))
 
 (defx86 idiv.r/m32 "F7 /7"
   ((src :rm gpr 32 :r :mem 32))
@@ -8052,4 +8076,4 @@
   (:asm "PREFETCHWT1 m8") (:page "PREFETCHWT1") (:opsize 32) (:cpuid :prefetchwt1)
   (:unread "a statement: PREFETCH ( mem , Level , State ) Prefetches a byte memory location pointed by ' mem ' into the cache level specified by ' Level '"))
 
-;;; 876 forms: 698 with semantics, 178 unread
+;;; 876 forms: 700 with semantics, 176 unread
