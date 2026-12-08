@@ -91,9 +91,10 @@
 
   (defun rec-word-type (guest ib)
     "the type of GUEST's instruction word, from DEFCONTROL's :insn-bytes IB: u32 for 4 bytes (every guest
-     with words), u64 for 8 (the C bitcode's)"
+     with words) and for instructions of varying size (the 68000's, whose decoder takes their first two 16-bit
+     words), u64 for 8 (the C bitcode's)"
     (case ib
-      (4 'u32)
+      ((4 :variable) 'u32)
       (8 'u64)
       (t (error "the recompiler takes instruction words of 4 or 8 bytes; ~S's DEFCONTROL :insn-bytes is ~S"
                 guest ib))))
