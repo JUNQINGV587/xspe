@@ -414,12 +414,12 @@
 (defmacro define-flag-notes ()
   `(progn
      (declaim (type (simple-array u32 (,+rec-max-insns+)) *rec-word-at*)
-              (type (simple-array u64 (,+rec-max-insns+)) *rec-pc-at*)
+              (type (simple-array u64 (,+rec-max-insns+)) *rec-insn-pcs*)
               (type (simple-array u32 (,+rec-max-insns+)) *rec-it-at*)
               (type (simple-array u32 (,+rec-max-insns+)) *rec-dead-at*))
      (defparameter *rec-word-at* (make-array ,+rec-max-insns+ :element-type 'u32 :initial-element 0)
        "each instruction of the block, as the first pass read it")
-     (defparameter *rec-pc-at* (make-array ,+rec-max-insns+ :element-type 'u64 :initial-element 0)
+     (defparameter *rec-insn-pcs* (make-array ,+rec-max-insns+ :element-type 'u64 :initial-element 0)
        "its address")
      (defparameter *rec-it-at* (make-array ,+rec-max-insns+ :element-type 'u32 :initial-element 0)
        "ITSTATE before it")
@@ -534,7 +534,7 @@
     (setq *rec-last-native* (if (rec-insn-plan *rec-insn-pc* insn nil) 1 0))
     (setq *rec-dead-fields* 0 *rec-counting* 1)
     (when (< i +rec-max-insns+)
-      (setf (aref *rec-word-at* i) insn (aref *rec-pc-at* i) *rec-insn-pc* (aref *rec-it-at* i) *rec-it-now*)
+      (setf (aref *rec-word-at* i) insn (aref *rec-insn-pcs* i) *rec-insn-pc* (aref *rec-it-at* i) *rec-it-now*)
       (setq *rec-count-i* (+ i 1))))
   nil)
 
@@ -542,9 +542,9 @@
   "instruction I of the block, as the first pass read it, under its condition with the flags DEAD after it: its
    variant counted (when *REC-COUNTING*), its flag writes and CPSR read noted -> true when native"
   (declare (type u32 i dead))
-  (setq *rec-it-now* (aref *rec-it-at* i) *rec-insn-pc* (aref *rec-pc-at* i)
+  (setq *rec-it-now* (aref *rec-it-at* i) *rec-insn-pc* (aref *rec-insn-pcs* i)
         *rec-writes-npc* 0 *rec-noted-writes* 0 *rec-noted-read* 0 *rec-dead-fields* dead)
-  (rec-insn-plan (aref *rec-pc-at* i) (aref *rec-word-at* i) nil))
+  (rec-insn-plan (aref *rec-insn-pcs* i) (aref *rec-word-at* i) nil))
 
 (defun rec-block-counted (n)
   "after the first pass read N instructions: the flags dead after each, from the last to the first; one the
