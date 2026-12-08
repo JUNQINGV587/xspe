@@ -22,9 +22,10 @@
 ;;;; and the shared kernel HLE hands out memory from the same two ranges.
 ;;;; The direct memory the kernel reports is the second range's size, as
 ;;;; on the PS4 (the console's 16 GiB do not fit the flat space). One
-;;;; difference: the staging area's part for files read whole is 64 MiB,
-;;;; not 32 (a PS5 game's eboot.bin can be near 40 MB), so the second
-;;;; range starts at #x64000000.
+;;;; difference: the staging area's part for files read whole is 128 MiB,
+;;;; not 32 (a PS5 game's eboot.bin can be near 40 MB, a Unity game's
+;;;; Il2CppUserAssemblies.prx near 124 MB), so the second range starts at
+;;;; #x68000000.
 
 (in-package :sys.orbis)
 
@@ -33,7 +34,7 @@
     "the SELF magics the PS5 loads, as the first word read big-endian"))
 (defconstant +self-version+ 0)
 
-;; the address layout above (src/sys/ps4/params.lisp's, the staging part 64 MiB)
+;; the address layout above (src/sys/ps4/params.lisp's, the staging part 128 MiB)
 (defconstant +thunk-base+ #x00010000)
 (defconstant +thunk-size+ #x00100000)
 (defconstant +module-base+ #x00400000)
@@ -46,8 +47,8 @@
 (defconstant +kdata-end+ #x10800000)
 (defconstant +kmem-base+ #x10800000)
 (defconstant +kmem-end+ #x60000000)
-(defconstant +kmem2-base+ #x64000000)
+(defconstant +kmem2-base+ #x68000000)
 (defconstant +kmem2-end+ #xFFFF0000)
-(defconstant +stage-limit+ #x04000000)
+(defconstant +stage-limit+ #x08000000)
 
 (defconstant +direct-memory-size+ (- +kmem2-end+ +kmem2-base+))
