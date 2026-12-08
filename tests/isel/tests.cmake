@@ -556,6 +556,9 @@ add_test(NAME isel_pairsearchw
 set_tests_properties(isel_pairsearchw PROPERTIES ENVIRONMENT CTIL_WORKERS=4
     PASS_REGULAR_EXPRESSION "the spu plan search: [a-z0-9]+, in one of 4 workers, failed: [^\n]*search ran past its limit of 0 s"
     FAIL_REGULAR_EXPRESSION "not reached")
+# the MCA price of a plan holding a subplan many times (x86.lisp, X86-PLAN-COST): the tree's, had walking the
+# shared subplans once (an SPU single's FPSCR flags: 63 nodes, 2466 as a tree)
+xspe_eval_test(isel_plancost ${XSPE_CORE} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${CMAKE_CURRENT_LIST_DIR}/plancost.lisp)
 # the float exact cases (src/isel/fexact.lisp): facts, conditions, sampled checks in every mode,
 # and the prover's float questions
 xspe_eval_test(isel_fexact ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/fexact.lisp)
