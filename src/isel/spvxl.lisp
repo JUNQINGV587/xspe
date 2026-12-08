@@ -315,8 +315,10 @@
                                            names decode guard skip arrays io
                                            (code-words 4096) (uniform-range 16384) (combine 1))
   "the run-time translator NAME of ISA's programs onto SPIR-V (see the header); COMBINE, the most
-   modifiers one variant sets at once (GUEST-FRONT)"
-  (let* ((entries (spvxl-entries (or hosts (list host)) device-modes))
+   modifiers one variant sets at once, or the sets of them it plans together (GUEST-FRONT), a variable
+   naming them taken for its value"
+  (let* ((combine (if (and combine (symbolp combine)) (symbol-value combine) combine))
+         (entries (spvxl-entries (or hosts (list host)) device-modes))
          (host-table (second (first entries)))
          ;; each host with a tile for each declared array (gpuxl.lisp): a word at an index read at run time
          (all-tilings (mapcar (lambda (e) (guest-search isa (gpuxl-array-host (second e) arrays #'spvxl-array-cost)

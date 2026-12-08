@@ -107,7 +107,7 @@
 ;;; rounded product, then the rounded sum (spv.lisp, FLOAT-RELAX).
 
 (defmacro mx-define-spv ()
-  `(isel:define-spv-translator mxspv :isa isa.sm53::sm53 :combine 2
+  `(isel:define-spv-translator mxspv :isa isa.sm53::sm53 :combine isa.sm53::*sm53-modifier-sets*
      :hosts ,(let ((fma (and (isa.vk:vk-extension "VK_KHR_shader_fma") (isa.vk:vk-feature isa.vk::shader-fma-float32)))
                    (mle (eq (build-value :mode :hle) :mle)))
                (cond ((and fma mle) '(:spv-float-flush-fma :spv-float-fma))

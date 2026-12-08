@@ -741,13 +741,16 @@
      the most field changes one variant makes. At 1, each change alone (a flag
      set, a register its special); above, also every set of up to COMBINE of
      the changes that alone give other effects than the base's (an SM53 FFMA
-     with neg-b and sat), after those, so the variants of 1 keep their order"
+     with neg-b and sat), after those, so the variants of 1 keep their order.
+     COMBINE may instead be lists of field names, the sets the pair plans
+     together: then only a set of changes that one list holds all the fields of"
     (let ((sl (or slots (guest-slots isa)))
           (fl (if files files (guest-files isa))))
       (lambda (insn)
         (let* ((seen nil) (out nil) (changes nil) (base-effects :fail)
                (singles (guest-variant-assumptions insn))
-               (base (first singles)))
+               (base (first singles))
+               (most (if (listp combine) (reduce #'max (mapcar #'length combine) :initial-value 1) combine)))
           (flet ((variant (assume)
                    ;; ASSUME's effects (:fail for none), a variant when no other had them
                    (multiple-value-bind (effects static-guards seed-guards)
@@ -777,12 +780,15 @@
                      effects)))
             (dolist (assume singles)
               (let ((effects (variant assume)))
-                (cond ((eq assume base) (setq base-effects effects))
-                      ;; a single's change is its first assumption (GUEST-VARIANT-ASSUMPTIONS)
-                      ((not (or (eq effects :fail) (equal effects base-effects)))
-                       (push (car assume) changes)))))
-            (when (> combine 1)
-              (dolist (assume (guest-combined-assumptions base (reverse changes) combine))
+                ;; which changes alter the effects: only where sets of them are tried
+                (when (> most 1)
+                  (cond ((eq assume base) (setq base-effects effects))
+                        ;; a single's change is its first assumption (GUEST-VARIANT-ASSUMPTIONS)
+                        ((not (or (eq effects :fail) (equal effects base-effects)))
+                         (push (car assume) changes))))))
+            (when (> most 1)
+              (dolist (assume (guest-combined-assumptions base (reverse changes) most
+                                                          (and (listp combine) combine)))
                 (variant assume)))
             (nreverse out))))))
 

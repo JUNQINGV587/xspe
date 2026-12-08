@@ -278,6 +278,7 @@ i2i-i [4012] (:SLOT CC 4): 35 steps (:GPR ISA.SM53::RD): 11 steps when 7 guards 
 i2i-i [0] (:GPR ISA.SM53::RD): 11 steps when 7 guards verified 8/8
 i2i-i [0] (:GPR ISA.SM53::RD): 11 steps when 7 guards verified 8/8
 i2i-i [0] when 3 guards verified 8/8
+i2i-i [0] (:GPR ISA.SM53::RD): 29 steps when 8 guards verified 8/8
 ldg [0] (:GPR ISA.SM53::RD): 1 steps (:GPR (WRAP 8 (+ ISA.SM53::RD 3))): 2 steps (:GPR (WRAP 8 (+ ISA.SM53::RD 2))): 2 steps (:GPR (WRAP 8 (+ ISA.SM53::RD 1))): 2 steps (:GPR (WRAP 8 (+ ISA.SM53::RD 0))): 1 steps when 7 guards verified 0/0
 ldg [0] (:GPR ISA.SM53::RD): 1 steps (:GPR (WRAP 8 (+ ISA.SM53::RD 3))): 2 steps (:GPR (WRAP 8 (+ ISA.SM53::RD 2))): 2 steps (:GPR (WRAP 8 (+ ISA.SM53::RD 1))): 2 steps (:GPR (WRAP 8 (+ ISA.SM53::RD 0))): 1 steps when 7 guards verified 0/0
 ldg [0] (:GPR (WRAP 8 (+ ISA.SM53::RD 3))): 2 steps (:GPR (WRAP 8 (+ ISA.SM53::RD 2))): 2 steps (:GPR (WRAP 8 (+ ISA.SM53::RD 1))): 2 steps when 5 guards verified 8/8
@@ -564,6 +565,7 @@ i2i-i/4: proved
 i2i-i/5: proved
 i2i-i/6: proved
 i2i-i/7: proved
+i2i-i/8: proved
 ldg: proved
 ldg/2: proved
 ldg/3: proved
@@ -583,7 +585,7 @@ p2r-c: proved
 p2r-i: proved
 r2p-i: proved
 r2p-i/2: proved
-sm53 on spv: 286 coverings, unsupported 2, unknown 9, proved 275
+sm53 on spv: 287 coverings, unsupported 2, unknown 9, proved 276
 covered: 76 bfe-i bfi-i cset csetp flo-i i2i-c i2i-i i2i-r iadd-c iadd-i iadd-r iadd3-c iadd3-i iadd3-r iadd32i icmp-cr icmp-i icmp-r icmp-rc imad-cr imad-i imad-r imad-rc imad32i imnmx-c imnmx-i imnmx-r imul-c imul-i imul-r imul32i iscadd-c iscadd-i iscadd-r iscadd32i iset-c iset-i iset-r isetp-c isetp-i isetp-r ldg lea-hc lea-hr lea-lc lea-li lea-lr lop-c lop-i lop-r lop3-c lop3-i lop3-r lop32i mov-c mov-i mov-r mov32i popc-c popc-i popc-r pset psetp r2p-i sel-c sel-i sel-r shf-li shf-ri shf-rr shl-i shr-i xmad-cr xmad-i xmad-r xmad-rc
 no-write: 20 bfe-c bfe-r bfi-cr bfi-r bfi-rc flo-c flo-r p2r-c p2r-i p2r-r prmt-cr prmt-i prmt-r prmt-rc shf-lr shl-c shl-r shr-c shr-r stg
 front-fails: 0
@@ -591,58 +593,58 @@ no-cover: 2 r2p-c r2p-r
 shf-li's plan as shf-ri: refuted
 popc-r's plan as flo-r: refuted
 == :spv-float
-fadd-r: 8 plans, verified 64/64
-fadd-c: 8 plans, verified 64/64
-fadd-i: 8 plans, verified 64/64
-fadd32i: 7 plans, verified 56/56
-fmul-r: 4 plans, verified 14/14
+fadd-r: 10 plans, verified 80/80
+fadd-c: 10 plans, verified 80/80
+fadd-i: 10 plans, verified 80/80
+fadd32i: 8 plans, verified 64/64
+fmul-r: 5 plans, verified 16/16
 fmul32i: 3 plans, verified 24/24
 ffma-r: 1 plans, verified 8/8
-fmnmx-r: 7 plans, verified 56/56
-fsetp-r: 6 plans, verified 48/48
-fset-r: 9 plans, verified 72/72
+fmnmx-r: 8 plans, verified 64/64
+fsetp-r: 7 plans, verified 56/56
+fset-r: 10 plans, verified 80/80
 mufu: 1 plans, verified 8/8
 rro-r: 4 plans, verified 32/32
 fcmp-r: 3 plans, verified 24/24
 fchk-r: 1 plans, verified 8/8
 dadd-r: 0 plans, verified 0/0
-:spv-float proofs: proved 44, unsupported 6, not proved 20
+:spv-float proofs: proved 50, unsupported 7, not proved 24
 :spv-float no plan: dadd-r ffma-r mufu
 == :spv-float-flush
 fadd-r: 2 plans, verified 12/12
 fadd-c: 2 plans, verified 10/10
-fadd-i: 2 plans, verified 16/16
-fadd32i: 2 plans, verified 16/16
+fadd-i: 3 plans, verified 24/24
+fadd32i: 3 plans, verified 24/24
 fmul-r: 3 plans, verified 8/8
 fmul32i: 3 plans, verified 16/16
 ffma-r: 1 plans, verified 8/8
 fmnmx-r: 1 plans, verified 8/8
-fsetp-r: 6 plans, verified 48/48
-fset-r: 9 plans, verified 44/44
+fsetp-r: 7 plans, verified 56/56
+fset-r: 10 plans, verified 48/48
 mufu: 1 plans, verified 8/8
 rro-r: 3 plans, verified 24/24
 fcmp-r: 3 plans, verified 24/24
 fchk-r: 1 plans, verified 8/8
 dadd-r: 0 plans, verified 0/0
-:spv-float-flush proofs: proved 29, unsupported 6, not proved 4
+:spv-float-flush proofs: proved 32, unsupported 7, not proved 4
 :spv-float-flush no plan: dadd-r ffma-r fmnmx-r mufu
 == :spv-float-any
-fadd-r: 8 plans, verified 64/64
-fadd-c: 8 plans, verified 64/64
-fadd-i: 8 plans, verified 63/64
-fadd32i: 7 plans, verified 55/56
-fmul-r: 4 plans, verified 14/14
+fadd-r: 10 plans, verified 80/80
+fadd-c: 10 plans, verified 80/80
+fadd-i: 10 plans, verified 80/80
+fadd32i: 8 plans, verified 64/64
+fmul-r: 5 plans, verified 16/16
 fmul32i: 3 plans, verified 24/24
-ffma-r: 5 plans, verified 39/40
-fmnmx-r: 7 plans, verified 56/56
-fsetp-r: 6 plans, verified 48/48
-fset-r: 9 plans, verified 72/72
+ffma-r: 7 plans, verified 56/56
+fmnmx-r: 8 plans, verified 64/64
+fsetp-r: 7 plans, verified 56/56
+fset-r: 10 plans, verified 80/80
 mufu: 5 plans, verified 32/40
 rro-r: 4 plans, verified 32/32
 fcmp-r: 3 plans, verified 24/24
 fchk-r: 1 plans, verified 8/8
 dadd-r: 0 plans, verified 0/0
-:spv-float-any proofs: proved 32, unsupported 10, not proved 36
+:spv-float-any proofs: proved 35, unsupported 11, not proved 45
 :spv-float-any no plan: dadd-r
 fadd-r's plan: proved
 fadd-r's plan with rm for rp: not proved
@@ -658,4 +660,11 @@ ldc/3: proved
 the tile's word at an unknown index: proved
 at the index wrapped to 14 bits (false): refuted
 at the next word (false): refuted
+ffma-rc neg-b=1 sat=1 on :spv-float-fma: combine 1 0 variants, the sets 1; verified 8/8, unknown
+ffma-rc neg-c=1 sat=1 on :spv-float-fma: combine 1 0 variants, the sets 1; verified 8/8, unknown
+ffma-r neg-b=1 sat=1 on :spv-float-fma: combine 1 0 variants, the sets 1; verified 8/8, unknown
+fadd-r neg-b=1 ftz=1 on :spv-float: combine 1 0 variants, the sets 1; verified 8/8, unknown
+f2f-r ftz=1 int-rnd=1 on :spv-float: combine 1 0 variants, the sets 1; verified 0/0, unsupported
+f2f-c ftz=1 int-rnd=1 on :spv-float: combine 1 0 variants, the sets 1; verified 0/0, unsupported
+texs fp32=1 rd2=255 on :spv-float: combine 1 0 variants, the sets 1; verified 8/8, unsupported
 [exit 0]
