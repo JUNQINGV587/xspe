@@ -13,4 +13,5 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/module.lisp
     ${CMAKE_CURRENT_LIST_DIR}/link.lisp
     ${CMAKE_CURRENT_LIST_DIR}/cpu.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/display.lisp
     ${CMAKE_CURRENT_LIST_DIR}/boot.lisp)

@@ -16,9 +16,8 @@ no x86 -> x86 pair yet, and guest code is never run natively.
 | `params.lisp` | the PS4's constants for src/sys/orbis: SELF magic and version, the address layout |
 | `package.lisp` | `SYS.PS4` |
 | `main.lisp` | the binary's entry (docs/run.md) |
-| `display.lisp` | the display: 16 scan-out buffers (address, VideoOut pixel format, tiling, size, pitch), flips, buffer labels at `+display-labels+`; a flipped buffer is read from guest memory, detiled (`isa.pm4:tile-offset`, Display2DThin) and shown as a picture through the presenter |
+| `display.lisp` | how the display shows a buffer (`display-show`; the scan-out buffers, flips and labels are src/sys/orbis/display.lisp's): a buffer the GPU drew from its image, otherwise read from guest memory, detiled (`isa.pm4:tile-offset`, Display2DThin) and shown as a picture through the presenter |
 | `gpu.lisp` | submissions: `gpu-submit` runs a command buffer on `*lvp*` at once (its clock the guest's), `gpu-take-irq` hands the interrupts it raised to the libraries |
-| `hle/videoout.lisp` | libSceVideoOut (HLE area): the main port, buffers, flips, flip and vblank events, statuses |
 | `hle/gnm.lisp` | libSceGnmDriver (HLE area): submissions (with a flip, and what the prepare-flip NOP asks), the helpers writing PM4 (shaders, draws, dispatches, flip waits, markers, the default state as CLEAR_STATE), the end-of-pipe event |
 
 The event queues the display and the GPU signal are libkernel's

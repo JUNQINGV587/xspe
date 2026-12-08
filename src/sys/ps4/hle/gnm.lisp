@@ -253,7 +253,7 @@
   (let ((r (gnm-submit count dcbs sizes)))
     (if (/= r 0)
         r
-        (progn (vo-flip index arg) (gnm-prepared-flip count dcbs sizes) 0))))
+        (progn (sys.orbis::vo-flip index arg) (gnm-prepared-flip count dcbs sizes) 0))))
 
 ;; (count *dcb *dcb-sizes *ccb *ccb-sizes)
 (defhle "libSceGnmDriver" "sceGnmSubmitCommandBuffers" (count dcbs sizes ccbs csizes)

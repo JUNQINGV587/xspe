@@ -19,9 +19,10 @@ guest address layout. Nothing here tests the machine at run time
 | `<machine>/params.lisp` | the machine's constants (not in this directory) |
 | `nid.lisp` | NIDs (`orbis-nid`, SHA-1 of the name and a salt, as a 64-bit number), their eleven-character spelling, library and module ids, library name hashes |
 | `self.lisp` | SELF (fake SELF: decrypted dumps) and ELF headers, where a program header's bytes are in the file |
-| `module.lisp` | loading a module: segments (PT_LOAD, PT_SCE_RELRO), the dynamic section and dynamic library data copied after the image, TLS, process parameters, the module's import and export libraries |
+| `module.lisp` | loading a module: segments (PT_LOAD, PT_SCE_RELRO), the dynamic section and dynamic library data copied after the image (the PS4's format) or read where the image has them (the PS5's: standard tags relative to the base, the `_1` library tags), TLS, process parameters, the module's import and export libraries |
 | `link.lisp` | the export table (library hash + NID), relocations (x86-64 psABI types incl. TLS), imports bound to a loaded module (LLE), the HLE (`hle-resolve`), or an unknown import's thunk; late modules (`link-module`) |
 | `cpu.lisp` | the x86 state, HLE thunks, calls into guest code, the main thread's stack and static TLS |
+| `display.lisp` | the display: 16 scan-out buffers (address, VideoOut pixel format, tiling, size, pitch), the flip queue, vblanks every 1/60 s of the guest's clock, buffer labels at `+display-labels+`; how a buffer is laid out and shown is the machine's hook `display-show` (src/sys/ps4/display.lisp, src/sys/ps5/display.lisp) |
 | `hle/` (its own area) | the HLE: `defhle`, the NID dispatch (`define-orbis-dispatch`), the libraries; detachable: the loader, the CPU, the memory map and the GPU call only its hooks (`hle-resolve`, `hle-call`, `hle-name`, `orbis-exit-thunk`), which do nothing without it |
 | `hle/kernel.lisp` | libkernel: the kernel's memory range (one bump allocator in two parts for direct and flexible memory and the heap), the guest's clock (instructions at 1.6 GHz; the time-stamp and process time counters count them), files (`/app0` read-only; the save data mounts `/savedataN` and the user's `/data`, `ps4/data` below KIT_FS_ROOT, host directories written in place; a mount's directory opened to list, getdents's FreeBSD 9 records), `__tls_get_addr`, `sceKernelLoadStartModule` (once per module; the start runs as guest code, returning through `_kit_start_done`), `sceKernelDlsym` (`nid-of`, the NID of a name at run time) |
 | `hle/posix.lisp` | libkernel's POSIX calls (open, read, write, mmap, rmdir, ftruncate, getdents, ioctl (ENOTTY), fcntl, _exit, cpuset_getaffinity (the six cores of a game), ... and their `_` system call wrappers: -1 and errno), the process's modules and parameters, debug exceptions |
@@ -30,6 +31,7 @@ guest address layout. Nothing here tests the machine at run time
 | `hle/math.lisp` | `<math.h>`'s functions the game imports (libc.prx computes them on the x87 stack, not modelled): the exact ones with core's IEEE primitives, the transcendental ones the host's; `defhle-fp` (hle.lisp) takes float parameters and results in the xmm registers |
 | `hle/services.lisp` | the system services a game initializes: UserService (user 1, its login event), AppContent, CommonDialog, Sysmodule (a game's own system modules, `sce_module/libSceNpToolkit.prx`..., load as guest code), SystemService, Ime (a keyboard that types nothing), DiscMap (no bitmap), signals and exception handlers (none delivered), Pad (host-pad-state), Move (none), AudioOut (paces the caller, plays nothing yet), Ajm (a context) |
 | `hle/net.lisp` | libkernel's BSD sockets (`__sys_socketex`, bind, listen, accept, connect, getsockname, sendto, recvfrom, poll; read, write and close of a socket): descriptors of kernel.lisp's table on the network state (src/lib/net.lisp, the run's `--net`, the console's loopback by default), FreeBSD's numbers and errno; a call that would block waits for a change of the state |
+| `hle/videoout.lisp` | libSceVideoOut: the main port, buffers, flips, flip and vblank events, statuses (the PS5's version 2 buffers are src/sys/ps5/hle/videoout.lisp's) |
 | `hle/savedata.lisp` | save data: a directory `ps4/savedata/1/<title id>/<dirName>` below KIT_FS_ROOT mounted at `/savedataN`; the search; the save data dialog, answered at once |
 | `boot.lisp` | a game: `eboot.bin`, then `sce_module/libc.prx` and `libSceFios2.prx` when shipped, linked; the HLE's state made fresh first (`hle-boot`: the network's) |
 
@@ -83,3 +85,6 @@ unknown thunk are bound again).
   behaviour only (the SELF and ELF structures of
   `src/core/loader/elf.h`, the module loading of `src/core/module.cpp`
   and `src/core/linker.cpp`); no code is translated from it.
+* KytyPS5 [KYTYPS5] (GPL-2.0-only): facts only, the PS5's format of the
+  dynamic section (`src/loader/elf.h`, `src/loader/runtimeLinker.cpp`);
+  no code is translated from it.

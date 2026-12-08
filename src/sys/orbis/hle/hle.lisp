@@ -53,6 +53,10 @@
            (when (= *cpu-rip-set* 0) (setf (aref (isa.x86:x86-gprs cpu) 0) v)))
          nil))))
 
+(defmacro stack-arg (i)
+  "the (I+7)th integer argument of an HLE function: on the stack above the return address"
+  `(mem-read 64 (+ (aref (isa.x86:x86-gprs cpu) 4) ,(+ 8 (* 8 i))) :le))
+
 (defmacro hle-xmm (i) `(aref (isa.x86:x86-xmm cpu) ,i))
 
 ;; (defhle-fp "libc" "atan2f" :f32 ((y :f32) (x :f32)) body...): a function of floating-point

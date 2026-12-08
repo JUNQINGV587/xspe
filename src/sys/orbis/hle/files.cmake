@@ -13,4 +13,5 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/services.lisp
     ${CMAKE_CURRENT_LIST_DIR}/savedata.lisp
     ${CMAKE_CURRENT_LIST_DIR}/equeue.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/net.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/net.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/videoout.lisp)

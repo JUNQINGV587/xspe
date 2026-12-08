@@ -1,8 +1,10 @@
 ;;;; videoout.lisp - libSceVideoOut's HLE: the main port, its buffers, flips, vblanks and their events.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; One port (the main bus, handle 1) at 1920 x 1080, 59.94 Hz. Buffers
-;;;; and flips go to the machine's display (src/sys/ps4/display.lisp),
+;;;; The PS4's and the PS5's library alike (the PS5's own functions are
+;;;; src/sys/ps5/hle/videoout.lisp's). One port (the main bus, handle 1) at
+;;;; 1920 x 1080, 59.94 Hz. Buffers and flips go to the Orbis display
+;;;; (src/sys/orbis/display.lisp; the machine's display shows them),
 ;;;; which queues a flip and does it at a vblank (1/60 s of the guest's
 ;;;; clock); the flip's event (ident 6, filter VideoOut, data: the flip
 ;;;; argument << 16) at that vblank, and each vblank's event (ident 7), are
@@ -15,7 +17,7 @@
 ;;;; src/core/libraries/videoout/{video_out,buffer,driver}.{h,cpp} declare
 ;;;; them [SHADPS4].
 
-(in-package :sys.ps4)
+(in-package :sys.orbis)
 
 (defconstant +vo-handle+ 1)
 (defconstant +vo-error-invalid-handle+ #x8029000B)
@@ -23,10 +25,6 @@
 (defconstant +vo-flip-ident+ 6)
 (defconstant +vo-vblank-ident+ 7)
 (defconstant +vo-filter+ #xFFF3)            ; -13
-
-(defmacro stack-arg (i)
-  "the (I+7)th integer argument of an HLE function: on the stack above the return address"
-  `(mem-read 64 (+ (aref (isa.x86:x86-gprs cpu) 4) ,(+ 8 (* 8 i))) :le))
 
 (declaim (type u32 *vo-groups*))
 (defparameter *vo-groups* 0)
@@ -73,13 +71,13 @@
   0)
 
 (defhle "libSceVideoOut" "sceVideoOutAddFlipEvent" (eq handle udata)
-  (sys.orbis::equeue-add eq +vo-flip-ident+ +vo-filter+ #x21 udata))     ; EV_ADD | EV_CLEAR
+  (equeue-add eq +vo-flip-ident+ +vo-filter+ #x21 udata))     ; EV_ADD | EV_CLEAR
 (defhle "libSceVideoOut" "sceVideoOutAddVblankEvent" (eq handle udata)
-  (sys.orbis::equeue-add eq +vo-vblank-ident+ +vo-filter+ #x21 udata))
+  (equeue-add eq +vo-vblank-ident+ +vo-filter+ #x21 udata))
 (defhle "libSceVideoOut" "sceVideoOutDeleteFlipEvent" (eq handle)
-  (sys.orbis::equeue-delete eq +vo-flip-ident+ +vo-filter+))
+  (equeue-delete eq +vo-flip-ident+ +vo-filter+))
 (defhle "libSceVideoOut" "sceVideoOutDeleteVblankEvent" (eq handle)
-  (sys.orbis::equeue-delete eq +vo-vblank-ident+ +vo-filter+))
+  (equeue-delete eq +vo-vblank-ident+ +vo-filter+))
 
 (defun vo-flip (index arg)
   "flip to buffer INDEX with argument ARG at a coming vblank (its event then: display-tick)"
@@ -161,7 +159,7 @@
   "a vblank when its time has come, and its events"
   (let ((r (display-vblank-due)))
     (unless (= r 0)
-      (sys.orbis::equeue-trigger +vo-vblank-ident+ +vo-filter+ 0))
+      (equeue-trigger +vo-vblank-ident+ +vo-filter+ 0))
     (when (= r 3)
-      (sys.orbis::equeue-trigger +vo-flip-ident+ +vo-filter+ (wrap 64 (ash *dsp-flip-arg* 16)))))
+      (equeue-trigger +vo-flip-ident+ +vo-filter+ (wrap 64 (ash *dsp-flip-arg* 16)))))
   nil)

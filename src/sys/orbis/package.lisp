@@ -28,4 +28,9 @@
     #:defhle #:defhle-todo #:hle-arg #:define-orbis-dispatch #:*hle-log* #:*hle-todo-calls* #:*hle-unknown-calls*
     #:*cpu* #:*cpu-insns* #:*cpu-stopped* #:*exit-code* #:cpu-run #:cpu-reset #:guest-call #:cpu-push #:cpu-pop
     #:+cpu-go+ #:+cpu-returned+ #:+cpu-stop+ #:orbis-start #:gpr #:say-trail #:hle-tick #:*cpu-rip-set*
-    #:thread-say-all #:sched-timer-next #:sched-timer-due))
+    #:thread-say-all #:sched-timer-next #:sched-timer-due #:stack-arg
+    ;; the display (display.lisp): scan-out buffers, flips, vblanks; DISPLAY-SHOW is the machine's
+    #:display-register #:display-flip #:display-show #:display-tick #:display-queue-flip #:display-vblank-due
+    #:+display-labels+ #:+display-buffers+ #:+dsp-refresh-insns+ #:*dsp-flips* #:*dsp-shown* #:*dsp-current*
+    #:*dsp-vblanks* #:*dsp-flip-arg* #:*dsp-next-vblank* #:*dsp-q-count* #:*dsp-rate* #:*dsp-address*
+    #:*dsp-format* #:*dsp-tiling* #:*dsp-width* #:*dsp-height* #:*dsp-pitch*))
