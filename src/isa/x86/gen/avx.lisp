@@ -1581,32 +1581,32 @@
 (defx86 vpabsb.xmm.xmm/m128 "VEX.128.66.0F38.WIG 1C /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 128))
   (:asm "VPABSB xmm1, xmm2/m128") (:page "PABSB/PABSW/PABSD/PABSQ") (:vlen 128) (:cpuid :avx)
-  (:unread "an assignment to Unsigned DEST [ 7 : 0 ]"))
+  (setq dest (vmap 8 (lambda (a) (abs (sext 8 a))) src)))
 
 (defx86 vpabsw.xmm.xmm/m128 "VEX.128.66.0F38.WIG 1D /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 128))
   (:asm "VPABSW xmm1, xmm2/m128") (:page "PABSB/PABSW/PABSD/PABSQ") (:vlen 128) (:cpuid :avx)
-  (:unread "an assignment to Unsigned DEST [ 15 : 0 ]"))
+  (setq dest (vmap 16 (lambda (a) (abs (sext 16 a))) src)))
 
 (defx86 vpabsd.xmm.xmm/m128 "VEX.128.66.0F38.WIG 1E /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 128))
   (:asm "VPABSD xmm1, xmm2/m128") (:page "PABSB/PABSW/PABSD/PABSQ") (:vlen 128) (:cpuid :avx)
-  (:unread "an assignment to Unsigned DEST [ 31 : 0 ]"))
+  (setq dest (vmap 32 (lambda (a) (abs (sext 32 a))) src)))
 
 (defx86 vpabsb.ymm.ymm/m256 "VEX.256.66.0F38.WIG 1C /r"
   ((dest :reg vec 256 :w) (src :rm vec 256 :r :mem 256))
   (:asm "VPABSB ymm1, ymm2/m256") (:page "PABSB/PABSW/PABSD/PABSQ") (:vlen 256) (:cpuid :avx2)
-  (:unread "an assignment to Unsigned DEST [ 7 : 0 ]"))
+  (setq dest (x86-vmap256 8 (lambda (a) (abs (sext 8 a))) src)))
 
 (defx86 vpabsw.ymm.ymm/m256 "VEX.256.66.0F38.WIG 1D /r"
   ((dest :reg vec 256 :w) (src :rm vec 256 :r :mem 256))
   (:asm "VPABSW ymm1, ymm2/m256") (:page "PABSB/PABSW/PABSD/PABSQ") (:vlen 256) (:cpuid :avx2)
-  (:unread "an assignment to Unsigned DEST [ 15 : 0 ]"))
+  (setq dest (x86-vmap256 16 (lambda (a) (abs (sext 16 a))) src)))
 
 (defx86 vpabsd.ymm.ymm/m256 "VEX.256.66.0F38.WIG 1E /r"
   ((dest :reg vec 256 :w) (src :rm vec 256 :r :mem 256))
   (:asm "VPABSD ymm1, ymm2/m256") (:page "PABSB/PABSW/PABSD/PABSQ") (:vlen 256) (:cpuid :avx2)
-  (:unread "an assignment to Unsigned DEST [ 31 : 0 ]"))
+  (setq dest (x86-vmap256 32 (lambda (a) (abs (sext 32 a))) src)))
 
 (defx86 vpacksswb.xmm.xmm.xmm/m128 "VEX.128.66.0F.WIG 63 /r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
@@ -6802,4 +6802,4 @@
   (:asm "VXORPS ymm1, ymm2, ymm3/m256") (:page "XORPS") (:vlen 256) (:cpuid :avx)
   (setq dest (x86-vmap256 32 (lambda (a b) (logxor a b)) src1 src2)))
 
-;;; 688 forms: 582 with semantics, 106 unread
+;;; 688 forms: 588 with semantics, 100 unread

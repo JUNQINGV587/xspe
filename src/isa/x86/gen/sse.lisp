@@ -819,17 +819,17 @@
 (defx86 pabsb.xmm.xmm/m128 "66 0F 38 1C /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 128))
   (:asm "PABSB xmm1, xmm2/m128") (:page "PABSB/PABSW/PABSD/PABSQ") (:vlen 128) (:cpuid :ssse3)
-  (:unread "an assignment to Unsigned DEST [ 7 : 0 ]"))
+  (setq dest (vmap 8 (lambda (a) (abs (sext 8 a))) src)))
 
 (defx86 pabsw.xmm.xmm/m128 "66 0F 38 1D /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 128))
   (:asm "PABSW xmm1, xmm2/m128") (:page "PABSB/PABSW/PABSD/PABSQ") (:vlen 128) (:cpuid :ssse3)
-  (:unread "an assignment to Unsigned DEST [ 15 : 0 ]"))
+  (setq dest (vmap 16 (lambda (a) (abs (sext 16 a))) src)))
 
 (defx86 pabsd.xmm.xmm/m128 "66 0F 38 1E /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 128))
   (:asm "PABSD xmm1, xmm2/m128") (:page "PABSB/PABSW/PABSD/PABSQ") (:vlen 128) (:cpuid :ssse3)
-  (:unread "an assignment to Unsigned DEST [ 31 : 0 ]"))
+  (setq dest (vmap 32 (lambda (a) (abs (sext 32 a))) src)))
 
 (defx86 packsswb.xmm.xmm/m128 "66 0F 63 /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
@@ -2408,4 +2408,4 @@
   (:asm "XORPS xmm1, xmm2/m128") (:page "XORPS") (:vlen 128) (:cpuid :sse)
   (setq dest (vmap 32 (lambda (a b) (logxor a b)) dest src)))
 
-;;; 281 forms: 241 with semantics, 40 unread
+;;; 281 forms: 244 with semantics, 37 unread
