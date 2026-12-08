@@ -107,11 +107,18 @@
                    (no-imm (not (find "release" (butlast *present-mtl-trace*) :key #'car :test #'equal)))
                    (retired-ok (and (= (pr-pipe-retired-count p) 1)
                                     (= (aref (pr-pipe-retired p) 0) ds1))))
-              (dotimes (k 3) (declare (ignore k)) (present-destroy-retired p))
-              (let ((rel-ok (and (= (pr-pipe-retired-count p) 0)
-                                 (find (list "release" ds1) (butlast *present-mtl-trace*) :test #'equal))))
-                (present-close)
-                (format t "ds-retire-ok=~D~%"
-                        (if (and (/= ds1 0) (/= ds2 0) no-imm retired-ok rel-ok) 1 0))))))))))
+              ;; the evicted state may be in any of the frames in flight: it is released at the rotation that
+              ;; retires the oldest of them, not before
+              (let ((in-flight (pr-in-flight p)) (released 0))
+                (dotimes (k in-flight)
+                  (present-destroy-retired p)
+                  (when (and (= released 0)
+                             (find (list "release" ds1) (butlast *present-mtl-trace*) :test #'equal))
+                    (setq released (+ k 1))))
+                (let ((rel-ok (and (= (pr-pipe-retired-count p) 0) (/= released 0))))
+                  (present-close)
+                  (format t "ds-retire-ok=~D~%"
+                          (if (and (/= ds1 0) (/= ds2 0) no-imm retired-ok rel-ok) 1 0))
+                  (format t "ds-held: released at rotation ~D of ~D frames in flight~%" released in-flight))))))))))
 
 (run-mtl-trace-test)
