@@ -82,3 +82,4 @@ prog 39 budget 7: state 6355A00AD87CB967 same
 blocks 1125, run 571; instructions native 35056, interpreted 1047; branches 631 (native slots 511)
 native loads: lb lbu lh lhu lw ld lwu
 byte slots: ldv FFFFFFFF0107F008, r1-r4 A5A5A5A5 0000002F 12345678 9ABCDEF0 same
+linked block left at an interpreted instruction: ran 1, natives 3 same

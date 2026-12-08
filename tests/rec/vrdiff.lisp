@@ -281,6 +281,42 @@
     (host-newline)
     (rec-reset)))
 
+;; A linked block's interpreted instruction that leaves (emit.lisp's rec-emit-fallback with *rec-chain*): the
+;; native instructions before it go into the run's chain record, which on IA-32 is the block's third argument
+;; (rec-chain-arg), above its pushes, not at the stack pointer. A block made by hand, linked, whose one instruction,
+;; SYSCALL, the interpreter runs (it raises, so the block leaves there), with 3 native ones said to come before it,
+;; run through host-code-run-chain: it ran 1 instruction, and the run's record holds 3 natives. Only lowered code
+;; runs it: a Lisp runs no machine code.
+(defhost host-code-run-chain ((entry u32) (cpu isa.mips::mips) (left u32)) u32
+  (declare (ignore entry cpu left))
+  (error "host-code-run-chain: a block made by hand runs only in lowered code"))
+
+(defun linked-exit ()
+  (let ((entry 0) (slot 0) (n 0) (native 0))
+    (declare (type u32 entry slot n native))
+    (rec-reset)
+    (isa.mips::mips-bus-write32 0 #x0000000C)
+    (rec-lock)
+    (setq *rec-chain* 1 *rec-native-before* 3)
+    (setq entry (rec-emit-prologue))
+    (rec-emit-fallback #x80000000 0 #x0000000C)
+    (rec-x86 (rec-form mov.r32.imm32) 0 0 0 1)
+    (rec-emit-jmp *rec-exit*)
+    (setq *rec-chain* 0 *rec-native-before* 0)
+    (setq slot (rec-commit-block #x80000000 1 entry 0))
+    (host-rec-unlock)
+    (init *b* 0)
+    (isa.mips::mips-reset *b* #x80000000)
+    (setq n (host-code-run-chain (aref *rec-entry* slot) *b* 100) native (host-code-chain-native))
+    (host-write-string "linked block left at an interpreted instruction: ran ") (host-write-udec n)
+    (host-write-string ", natives ") (host-write-udec native)
+    (host-write-string (if (and (= n 1) (= native 3) (/= (isa.mips::mips-exc *b*) 0))
+                           " same"
+                           " DIFFER: want ran 1, natives 3, the exception raised"))
+    (host-newline)
+    (setf (isa.mips::mips-exc *b*) 0)
+    (rec-reset)))
+
 (define-entry main "main" ()
   (run-unaligned)
   (dotimes (k +nprogs+)
@@ -300,6 +336,7 @@
     (unless (= (rec-load-bits (aref *load-words* k)) 0)
       (host-write-string " ") (host-write-string (load-name k))))
   (host-newline)
-  #+ctil (byte-slots))
+  #+ctil (byte-slots)
+  #+ctil (linked-exit))
 
 #-ctil (main)
