@@ -22,6 +22,8 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
     xcc_program(gnu gnu.c)
     # the constructors' table, in the order a start calls them
     xcc_program(ctor ctor.c XCC_ONLY)
+    # a struct of more than 256 members
+    xcc_program(wide wide.c)
     add_custom_target(xcc_kitc_images ALL DEPENDS ${cc_images})
     # this tree's kit.c, every function lowered (kitc_check.cmake)
     if(TARGET ${XSPE_PREFIX} AND XSPE_PLATFORM STREQUAL "unix")

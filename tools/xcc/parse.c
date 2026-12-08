@@ -2157,10 +2157,12 @@ struct_spec(int kind)
 	}
 	mk = CT.nfl;
 	{
-		uint32_t fst = CT.nfl, nf = 0, maxsz = 0;
-		/* fields are appended contiguously: collect then copy */
-		uint32_t fn[256], ft[256], fa[256], k;
-		int fw[256];	/* bit-field widths, -1 for a plain field */
+		uint32_t fst = CT.nfl, nf = 0, maxsz = 0, cap = 0;
+		/* fields are appended contiguously: collect then copy (a
+		 * struct of its own, which a member's own struct does not
+		 * overwrite) */
+		uint32_t *fn = NULL, *ft = NULL, *fa = NULL, k;
+		int *fw = NULL;	/* bit-field widths, -1 for a plain field */
 		while (!accept("}")) {
 			struct dspec d;
 			if (static_assert_decl())
@@ -2174,8 +2176,13 @@ struct_spec(int kind)
 					fty = d.ty;
 				else
 					fty = declarator(d.ty, &name, &nt, NULL, NULL);
-				if (nf == 256)
-					perr("too many fields");
+				if (nf == cap) {
+					cap = newcap(cap, nf + 1);
+					fn = xrealloc(fn, cap * sizeof *fn);
+					ft = xrealloc(ft, cap * sizeof *ft);
+					fa = xrealloc(fa, cap * sizeof *fa);
+					fw = xrealloc(fw, cap * sizeof *fw);
+				}
 				fw[nf] = -1;
 				if (accept(":")) {
 					int64_t w;
@@ -2259,6 +2266,10 @@ struct_spec(int kind)
 		CT.align[t] = align;
 		CT.complete[t] = 1;
 		(void)mk;
+		free(fn);
+		free(ft);
+		free(fa);
+		free(fw);
 	}
 	skip_attribute();
 	return t;
