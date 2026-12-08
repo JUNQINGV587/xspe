@@ -10,7 +10,8 @@
 ;;;; (isa.rdna's rt-tile-offset): VideoOut takes only tiling mode 0, and
 ;;;; lays the buffer out as kRenderTarget (KytyPS5's
 ;;;; src/graphics/presentation/videoOut.cpp, BufferAttributeGroup::ImageInfo
-;;;; [KYTYPS5]). There is no GPU yet: a buffer's pixels are read from guest
+;;;; [KYTYPS5]). A buffer the GPU drew is shown from its image on the device
+;;;; (src/isel/rdnavk.lisp); another one's pixels are read from guest
 ;;;; memory, detiled, and shown as a picture (src/present/picture.lisp).
 ;;;;
 ;;;; The pixel formats (64-bit codes) and their layouts as KytyPS5's
@@ -86,6 +87,14 @@
         (setq *dsp-refused* format)
         (say 0 "display: buffer " (udec i) " of pixel format " (hex format 16) " not shown (a format not described)"))
       (return-from display-show 0))
+    ;; a buffer the GPU drew: its image on the device (src/isel/rdnavk.lisp)
+    (let ((image (rdnavk:present-ps5-target-image base)))
+      (unless (= image 0)
+        (say 2 "display: buffer " (udec i) " from the GPU's image (draws " (udec rdnavk:*ps5-draws*) ", skipped "
+             (udec rdnavk:*ps5-skips*) ")")
+        (present:present-frame-end present:*present* image)
+        (setq *dsp-shown* (+ *dsp-shown* 1))
+        (return-from display-show 1)))
     (when (or (= base 0) (= (present:present-picture w h) 0))
       (return-from display-show 0))
     (dotimes (y h)

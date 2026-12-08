@@ -13,7 +13,9 @@
 ;;;; src/graphics/guest_gpu/pm4.h [KYTYPS5]). The tag marks a flip pending;
 ;;;; the end of pipe after it queues it on the display (src/sys/orbis/display.lisp).
 ;;;; Interrupts wait in *lvp* until the machine's libraries take them
-;;;; (gpu-take-irq). Nothing here depends on the HLE.
+;;;; (gpu-take-irq). A draw goes to the presenter (src/isel/rdnavk.lisp:
+;;;; the programs translated, the colour target an image). Nothing here
+;;;; depends on the HLE.
 
 (in-package :sys.ps5)
 
@@ -87,7 +89,9 @@
 
 (defun pm4-event (lvp kind)
   (declare (type lvp lvp) (type u8 kind))
-  (cond ((= kind +pm4-event-draw+) (when (>= *fmt-verbose* 3) (gpu-say-draw lvp)))
+  (cond ((= kind +pm4-event-draw+)
+         (when (>= *fmt-verbose* 3) (gpu-say-draw lvp))
+         (rdnavk:present-ps5-draw lvp))
         ((= kind +pm4-event-userdata+)
          (let ((v (pm4-reg lvp +reg-userdata-2+)))
            (when (= (ldb (byte 8 24) v) +flip-tag+)

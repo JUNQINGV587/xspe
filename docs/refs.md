@@ -3750,7 +3750,7 @@ code is never translated or copied. Cite the file and the commit.
   gfx10's resource descriptors by word and field: the V#'s FORMAT (word 3
   [18:12]), the T#'s BASE_ADDRESS, FORMAT, WIDTH, HEIGHT, DST_SEL,
   SW_MODE and TYPE, the S#'s words, and the GFX10_FORMAT enumeration
-  (src/isa/rdna/desc.lisp, src/isel/rdnaspv.lisp).
+  (src/isa/rdna/desc.lisp, src/isel/rdnaspv.lisp, src/isel/rdnavk.lisp).
 - **[MESAARGS]** Mesa 26.3.1 (cpmfile `mesa`, the release tarball),
   `src/amd/common/nir/ac_nir_lower_intrinsics_to_args.c` (SHA-256
   `9a2bdbbe0b6515d6ed503fd88bf2a2c8640bc25d02cb0136caaddcd3e90ad5fe`), MIT:
